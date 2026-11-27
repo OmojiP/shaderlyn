@@ -336,7 +336,10 @@ internal sealed partial class ShaderPreprocessor
                 }
 
                 // 名前が読めなかった行は、構成によって変わるものとして扱う (並べない側へ倒す)。
-                _conditionals[^1].IsConfigurationDependent = symbol is null || IsConfigurationDependentName(symbol);
+                // 値を持つシンボル (QUALITY) は、どの構成でも定義されている。定義されているかだけを見る条件は構成で変わらない
+                // (Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush の #ifndef SHADERLYN_VERTEX_FACTORY)。
+                _conditionals[^1].IsConfigurationDependent = symbol is null
+                                                             || (IsConfigurationDependentName(symbol) && !_options.ValueSymbols.ContainsKey(symbol));
 
                 if (symbol is not null)
                 {
@@ -466,11 +469,24 @@ internal sealed partial class ShaderPreprocessor
         EndInactiveBranch(state, directiveToken);
         AddConditionSymbols(state, line);
         NoteRegionDependencies(state, line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text), readsValues: true);
-        state.IsConfigurationDependent |= !neverTrue && ReferencesConfigurationDependentName(line);
+
+        // 前の分岐がどれも構成によらず外れていれば、この #elif が実際の最初の分岐である。#if と同じく並べるかを決める。
+        // 連なりが構成によって変わるかは、この行を数える前の値で見る (数えると、外側を並べていないと判断される)。
+        bool dependentLine = !neverTrue && ReferencesConfigurationDependentName(line);
+        bool startsFolding = !state.Folded && !neverTrue && CanStartFoldingAtElif(state);
+
+        if (!startsFolding)
+        {
+            state.IsConfigurationDependent |= dependentLine;
+        }
 
         if (state.Folded)
         {
             EnterFoldedBranch(state, neverTrue ? NeverBranch(state) : ReadElifCondition(state, line, directiveToken));
+        }
+        else if (startsFolding && TryReadDefinedCondition(line) is { IsUnknown: false } readable)
+        {
+            StartFoldingAtElif(state, line, directiveToken, readable);
         }
         else
         {
@@ -481,8 +497,13 @@ internal sealed partial class ShaderPreprocessor
                     ? macros
                     : null;
 
+                // 最初の分岐として並べられたのに条件を読めなかった #elif は、前の分岐ではなく条件のために並べられない。
                 DeclineBothBranchSymbolsIn(
-                    line, directiveToken, BothBranchDeclineReason.FollowsUnmergedBranch, _conditionals.Count - 1, hoistable);
+                    line,
+                    directiveToken,
+                    startsFolding ? BothBranchDeclineReason.UnreadableCondition : BothBranchDeclineReason.FollowsUnmergedBranch,
+                    _conditionals.Count - 1,
+                    hoistable);
             }
 
             if (!state.IsParentSkipping)
@@ -498,9 +519,120 @@ internal sealed partial class ShaderPreprocessor
             state.HasTakenBranch = state.HasTakenBranch || state.IsBranchActive;
         }
 
+        if (startsFolding)
+        {
+            state.IsConfigurationDependent |= dependentLine;
+        }
+
         RecordBareKeywords(line, recordedBefore);
         StartInactiveBranch(state, directiveToken);
         EnterPathBranch(state, directiveToken, TryReadPathCondition(line, directiveToken));
+    }
+
+    /// <summary>
+    /// その連なりの前の分岐が、どれも構成によらず外れたかを判定する。
+    /// </summary>
+    /// <param name="state">対象の条件ブロック。</param>
+    /// <returns>外れていれば <see langword="true"/>。次の <c>#elif</c> が、実際の最初の分岐になる。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>前の分岐がどの構成でも外れるなら、その <c>#elif</c> は <c>#if</c> と同じである。</b>
+    /// 以前は、並べなかった <c>#if</c> に続く <c>#elif</c> として、条件のシンボルをすべて構成ごとに展開していた。
+    /// </para>
+    /// <code>
+    /// #if SHADERLYN_VERTEX_FACTORY == 0      // 宣言した値 (4 と 10) に無い。どの構成でも偽
+    /// …
+    /// #elif SHADERLYN_VERTEX_FACTORY == 4    // ここから並べる
+    /// </code>
+    /// <para>
+    /// Shaderlyn が Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush がこの形で、
+    /// Unreal のコーパスの「並べなかった <c>#if</c> に続く <c>#elif</c>」の大半を占めていた。
+    /// </para>
+    /// </remarks>
+    private static bool CanStartFoldingAtElif(ConditionalState state)
+        => !state.HasTakenBranch && !state.IsParentSkipping && !state.SeenElse && !state.IsConfigurationDependent;
+
+    /// <summary>
+    /// 前の分岐がどれも構成によらず外れた <c>#elif</c> から、<c>#if</c> と同じく分岐を並べるかを決めて始める。
+    /// </summary>
+    /// <param name="state">対象の条件ブロック。</param>
+    /// <param name="line">条件式の行。</param>
+    /// <param name="directive">指令名のトークン。</param>
+    /// <param name="read">記号として読んだ条件。</param>
+    /// <remarks>
+    /// 並べるかの判断・並べなかったときの記録・並べたときの範囲の始め方は、<c>#if</c> (<see cref="ProcessConditionalDirective"/> と
+    /// <see cref="BeginConditional"/>) と同じにする。外側の条件の数には、この連なり自身を数えない。
+    /// </remarks>
+    private void StartFoldingAtElif(
+        ConditionalState state,
+        ImmutableArray<ShaderSyntaxToken> line,
+        ShaderSyntaxToken directive,
+        SymbolCondition read)
+    {
+        int enclosing = _conditionals.Count - 1;
+        bool isStatic = !read.EnumerateSymbols().Any() && !ReferencesConfigurationDependentMacro(line);
+        SymbolCondition? kept = isStatic ? null : ChooseKeptCondition(read, directive, enclosing);
+
+        if (isStatic)
+        {
+            // どの構成でも同じ分岐を通るので、その行のキーワードは構成ごとに展開し直さなくてよい。
+            foreach (ShaderSyntaxToken token in line)
+            {
+                if (token.Kind == ShaderSyntaxKind.IdentifierToken && _options.BothBranchSymbols.Contains(token.Text))
+                {
+                    AddMergedSymbols(SymbolCondition.Symbol(token.Text));
+                }
+            }
+        }
+        else if (kept is null)
+        {
+            ImmutableArray<string>? hoistable = _hoistableRegionMacros.TryGetValue(directive, out ImmutableArray<string> macros)
+                ? macros
+                : null;
+
+            DeclineBothBranchSymbolsIn(line, directive, null, enclosing, hoistable);
+            NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+        }
+
+        _evaluatingKeptCondition = kept is not null;
+        bool taken = EvaluateCondition(line);
+        _evaluatingKeptCondition = false;
+
+        if (kept is not { } first)
+        {
+            state.IsBranchActive = taken;
+            state.HasTakenBranch = taken;
+            return;
+        }
+
+        bool impossible = !IsPossibleBranch(first, enclosing);
+
+        // 入れ子に入るときと同じく、外側の並べた分岐の範囲をここで区切る。
+        if (_conditionals.Any(outer => outer.KeptCondition is not null))
+        {
+            CloseConditionalRange();
+
+            foreach (ConditionalState outer in _conditionals)
+            {
+                outer.BranchSplit |= outer.BranchStart is not null;
+            }
+        }
+
+        state.Folded = true;
+        state.IsBranchActive = taken && !impossible;
+        state.HasTakenBranch = state.IsBranchActive;
+        state.KeptCondition = impossible ? null : first;
+        state.Remaining = first.Negate();
+
+        OpenConditionalRange();
+        StartBranchRange(state);
+
+        MergedRegion region = new(directive.Source.FilePath, directive.Span.Start);
+
+        _mergedRegions.Add(region);
+        Record(recording => recording.MergedRegions.Add(region));
+
+        AddMergedSymbols(first);
     }
 
     /// <summary>
@@ -717,6 +849,19 @@ internal sealed partial class ShaderPreprocessor
 
         for (int i = start; i < end && i < tokens.Length; i++)
         {
+            // 指令の行の名前は呼び出しではない。
+            // - 入れ子の条件 (#ifndef USE_APV_PROBE_OCCLUSION) は、外側を並べれば、定義がある条件として読める
+            // - #define の本体 (LOAD_APV_RES_L1) は、そのマクロを展開したときに、並べ直しが必要かを判断する (NoteMergedMacroUse)
+            // 数えると、条件付きで定義したマクロを条件や本体で見るだけの領域も並べず、その条件を並べ直しの原因にしていた (HDRP の ProbeVolume.hlsl)。
+            if (IsDirectiveAt(tokens, i))
+            {
+                for (i++; i + 1 < tokens.Length && !tokens[i + 1].IsAtLineStart; i++)
+                {
+                }
+
+                continue;
+            }
+
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
                 && IsConditionallyDefined(tokens[i].Text)
                 && !IsCoveredByHoisting(tokens[i].Text))
@@ -727,6 +872,13 @@ internal sealed partial class ShaderPreprocessor
 
         return false;
     }
+
+    /// <summary>その位置が、指令の行の始まり (行頭の <c>#</c>) かを判定する。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="index">位置。</param>
+    /// <returns>指令の <c>#</c> なら <see langword="true"/>。</returns>
+    private static bool IsDirectiveAt(ImmutableArray<ShaderSyntaxToken> tokens, int index)
+        => tokens[index].Kind == ShaderSyntaxKind.HashToken && tokens[index].IsAtLineStart;
 
     /// <summary>
     /// その条件式に出てくるシンボルを「残せなかった」と記録する。

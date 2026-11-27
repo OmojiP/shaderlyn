@@ -847,4 +847,76 @@ public sealed class VariantShapeTests
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOfDeclaration(first, "_OnlyWithA"));
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOfDeclaration(second, "_OnlyWithA"));
     }
+
+    /// <summary>
+    /// 前の分岐がどの構成でも成り立たない <c>#elif</c> を、最初の <c>#if</c> と同じく並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 前の分岐が構成によらず外れると、その <c>#elif</c> が実際の最初の分岐になる。
+    /// 以前は「並べなかった <c>#if</c> に続く <c>#elif</c>」と数え、構成ごとに展開していた。
+    /// Shaderlyn が Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、頂点ファクトリの番号ごとに
+    /// <c>#if SHADERLYN_VERTEX_FACTORY == 0</c> / <c>#elif ... == 1</c> と分けるので、宣言した値より前の分岐はすべてこの形になる。
+    /// </remarks>
+    [Fact]
+    public void 前の分岐がどの構成でも外れる_elif_は最初の分岐として並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\nfloat F() {\n#if defined(NOT_DEFINED_ANYWHERE)\n    return 0;\n#elif defined(_A)\n    return 1;\n#else\n    return 2;\n#endif\n}");
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.DoesNotContain(
+            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
+            d => d.Reason == BothBranchDeclineReason.FollowsUnmergedBranch);
+    }
+
+    /// <summary>
+    /// 条件付きで定義したマクロを、入れ子の条件や <c>#define</c> の本体で見るだけの領域を並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 指令の行の名前は呼び出しではない。以前は「構成で変わるマクロを呼んでいる」(CallsConfigurationDependentMacro) と数え、
+    /// 構成ごとに展開していた (HDRP の ProbeVolume.hlsl の <c>#ifndef PROBE_VOLUMES_L2</c> の中の <c>#ifndef USE_APV_PROBE_OCCLUSION</c>)。
+    /// </remarks>
+    [Fact]
+    public void 条件付きのマクロを入れ子の条件と定義の本体で見るだけの領域は並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#ifdef _A\n#define USE_A\n#define SCALE 2\n#endif\n"
+            + "#ifdef _B\n    #ifdef USE_A\n    #define FACTOR SCALE\n    #endif\nfloat4 _WithB;\n#else\nfloat4 _WithoutB;\n#endif\n"
+            + "float F() { return 1; }");
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.DoesNotContain(
+            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
+            d => d.Reason == BothBranchDeclineReason.CallsConfigurationDependentMacro);
+    }
+
+    /// <summary>
+    /// 値の軸で、宣言した値より前の分岐が外れる <c>#elif</c> の連なりを並べることを検証する。
+    /// </summary>
+    [Fact]
+    public void 値の軸で前の値の分岐が外れる_elif_は並べる()
+    {
+        // 値の軸は、パーミュテーションの設定 (ShaderCompilationBuilder.BlockOptions) と同じく渡す。
+        // 既定の構成は、値のどれか 1 つ (最初の値) を定義する (ConfigurationMacros)。生成するファイルの #ifndef は、その値があれば読み飛ばす。
+        ImmutableHashSet<string> symbols = ["Q==1", "Q==2"];
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = symbols,
+            DeclaredSymbols = symbols,
+            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
+            ValueSymbols = VariantValues.Collect(symbols),
+            PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("Q", "1"),
+        };
+
+        SourceText root = SourceText.From(
+            "#ifndef Q\n#define Q 1\n#endif\n#if Q == 0\nfloat4 _Zero;\n#elif Q == 1\nfloat4 _One;\n#elif Q == 2\nfloat4 _Two;\n#elif Q == 3\nfloat4 _Three;\n#endif\n",
+            "Root.hlsl");
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(root);
+
+        Assert.Empty(result.BothBranchDeclines);
+        Assert.Contains(result.Tokens, t => t.Text == "_One");
+        Assert.Contains(result.Tokens, t => t.Text == "_Two");
+        Assert.DoesNotContain(result.Tokens, t => t.Text == "_Zero");
+    }
 }

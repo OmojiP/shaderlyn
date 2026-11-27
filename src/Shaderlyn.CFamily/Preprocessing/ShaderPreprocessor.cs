@@ -72,7 +72,7 @@ internal sealed partial class ShaderPreprocessor
     /// <b>この名前は、構成が変われば別のものになりうる。</b>
     /// URP の <c>SAMPLE_GI</c> は 8 通りに定義され、引数の数まで違う。
     /// こういう名前を呼んでいる領域は、両方の分岐を並べられない
-    /// (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken)"/>)。
+    /// (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken, int?)"/>)。
     /// </remarks>
     private readonly TrackedNameSet _conditionallyDefinedMacros = new();
 

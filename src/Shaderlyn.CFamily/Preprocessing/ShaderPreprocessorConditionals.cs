@@ -67,8 +67,11 @@ internal sealed partial class ShaderPreprocessor
         /// 条件を付けずに読み飛ばすためである。
         /// そこでも領域そのものは残す扱いのままにしておかないと、
         /// その次の <c>#else</c> に条件を付けられなくなる。
+        /// <para>
+        /// 前の分岐がどれも構成によらず外れた <c>#elif</c> から、残し始めることがある (<c>StartFoldingAtElif</c>)。
+        /// </para>
         /// </remarks>
-        public bool Folded { get; init; }
+        public bool Folded { get; set; }
 
         /// <summary>
         /// まだどの分岐にも当たっていない条件。
@@ -158,7 +161,7 @@ internal sealed partial class ShaderPreprocessor
     /// <remarks>
     /// <b>見るのは一番内側だけで足りる。</b>
     /// 両方を残す条件は、外側から途切れずに続く範囲でしか選ばない
-    /// (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken)"/>)。
+    /// (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken, int?)"/>)。
     /// 片方だけを残す条件が 1 つでも挟まれば、その内側はもう選ばれない。
     /// </remarks>
     private bool IsInKeptBranch
@@ -236,12 +239,15 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <param name="candidate">変換した条件。変換できなかった場合は <see langword="null"/>。</param>
     /// <param name="directive">指令名のトークン。既定の構成と同じ領域だけを並べるのに使う。</param>
+    /// <param name="enclosing">
+    /// 外側の条件の数。省略すると今の条件の数。<c>#elif</c> から残し始めるときは、その連なり自身を数えない。
+    /// </param>
     /// <returns>残す場合は最初の分岐の条件。残さない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// シンボルを 1 つも含まない条件は残さない。
     /// 単一構成での値が決まっているので、並べる意味が無い。
     /// </remarks>
-    private SymbolCondition? ChooseKeptCondition(SymbolCondition? candidate, ShaderSyntaxToken directive)
+    private SymbolCondition? ChooseKeptCondition(SymbolCondition? candidate, ShaderSyntaxToken directive, int? enclosing = null)
     {
         if (candidate is not { } written || _options.BothBranchSymbols.IsEmpty)
         {
@@ -280,7 +286,7 @@ internal sealed partial class ShaderPreprocessor
         // 並べる意味も、並べられなかったと数える意味も無い。
         // そのキーワードを有効にして展開し直しても読めるものは増えないので、扱い済みとして数える
         // (別のカーネルの指定で読み飛ばしている分岐など)。
-        if (IsInStaticSkippedBranch(_conditionals.Count))
+        if (IsInStaticSkippedBranch(enclosing ?? _conditionals.Count))
         {
             AddMergedSymbols(condition);
             return null;
