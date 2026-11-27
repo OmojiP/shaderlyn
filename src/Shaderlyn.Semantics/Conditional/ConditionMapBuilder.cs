@@ -371,10 +371,10 @@ internal static class ConditionMapBuilder
         Dictionary<ShaderSyntaxToken, HoistedToken> hoisted,
         Dictionary<AnalyzedProgram, List<Location>> hoistedLocations)
     {
-        // 同じソース範囲を占める領域は、掛け合わせずに足し合わせる。
-        // 既定の木とバリアントの木は、同じ領域を同じ条件で並べている。
-        Dictionary<((int Start, string? Kernel) Block, SourceText Source, TextSpan Span), SymbolCondition> byLocation = [];
-        List<((int Start, string? Kernel) Block, SourceText Source, TextSpan Span)> order = [];
+        // 同じ木で同じソース範囲を占める領域は、掛け合わせずに足し合わせる (取り込みを繰り返したヘッダ)。
+        // ほかの木の領域とはまとめない。範囲は、それを並べた木のノードにだけ当てる (ConditionMap.FindRegions)。
+        Dictionary<(SyntaxNode Root, SourceText Source, TextSpan Span), SymbolCondition> byLocation = [];
+        List<(SyntaxNode Root, SourceText Source, TextSpan Span)> order = [];
 
         foreach (AnalyzedProgram program in programs)
         {
@@ -411,7 +411,7 @@ internal static class ConditionMapBuilder
 
                 foreach (Location location in GetRegionLocations(result.Tokens, range))
                 {
-                    ((int Start, string? Kernel) Block, SourceText Source, TextSpan Span) key = (program.BlockKey, location.Source, location.Span);
+                    (SyntaxNode Root, SourceText Source, TextSpan Span) key = (program.Tree.Root, location.Source, location.Span);
 
                     SymbolCondition present = range.Condition.And(analyzed);
 
@@ -427,9 +427,9 @@ internal static class ConditionMapBuilder
             }
         }
 
-        foreach (((int Start, string? Kernel) Block, SourceText Source, TextSpan Span) key in order)
+        foreach ((SyntaxNode Root, SourceText Source, TextSpan Span) key in order)
         {
-            regions.Add(new ConditionalRegion(Location.Create(key.Source, key.Span), byLocation[key], key.Block));
+            regions.Add(new ConditionalRegion(Location.Create(key.Source, key.Span), byLocation[key], key.Root));
         }
     }
 

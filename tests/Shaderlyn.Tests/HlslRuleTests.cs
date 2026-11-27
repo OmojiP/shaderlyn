@@ -137,6 +137,43 @@ public sealed class HlslRuleTests
     }
 
     [Fact]
+    public void 並べた分岐のうち同時に存在しないフィールドのセマンティクスは重複と数えない()
+    {
+        // HDRP の VaryingMesh.hlsl の形。#ifdef と #elif の分岐ごとに、同じセマンティクスを違う型で宣言している。
+        // 両方の分岐を 1 本の木に並べると、構造体にはどちらのフィールドも並ぶ。
+        // 型は分岐ごとに違うので、#ifdef の中の uv.zw を float2 に存在しない成分と言ってもいけない (CF0312)。
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma vertex vert",
+            "#pragma fragment frag",
+            "#pragma multi_compile _ _A",
+            "#pragma multi_compile _ _B",
+            "struct Varyings",
+            "{",
+            "    float4 positionCS : SV_POSITION;",
+            "#ifdef _A",
+            "    float4 uv : TEXCOORD3;",
+            "#elif defined(_B)",
+            "    float2 uv : TEXCOORD3;",
+            "#endif",
+            "    float2 other : TEXCOORD3;",
+            "};",
+            "Varyings vert(float4 p : POSITION) { Varyings o = (Varyings)0; o.positionCS = p; return o; }",
+            "half4 frag(Varyings i) : SV_Target",
+            "{",
+            "#ifdef _A",
+            "    return half4(i.uv.zw, 0, 1);",
+            "#else",
+            "    return 0;",
+            "#endif",
+            "}"));
+
+        // 常にある other だけが、uv と同時に存在する。報告は other の位置に 1 件。
+        Diagnostic duplicate = Assert.Single(diagnostics, d => d.Id == "HL0210");
+        Assert.Contains("TEXCOORD3", duplicate.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain(diagnostics, d => d.Id == "CF0312");
+    }
+
+    [Fact]
     public void レジスタ指定は重複の検査から外す()
     {
         // : register(t0) は構文上セマンティクスと同じ形をしているが意味が違う。

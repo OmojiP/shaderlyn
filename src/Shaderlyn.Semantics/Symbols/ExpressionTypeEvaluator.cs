@@ -1018,15 +1018,21 @@ public sealed class ExpressionTypeEvaluator
     /// 左辺が演算子を多重定義した構造体なら、その演算子の戻り値の型になる (HLSL 2021)。
     /// 演算子は構造体の中でしか定義できないので、多重定義が効くのは左辺が構造体のときだけである。
     /// </para>
+    /// <para>
+    /// 両辺は 1 回ずつ評価し、型を組み込みの演算に渡す。構造体の演算子を調べたあとに組み込みの演算で左辺をもう一度評価すると、
+    /// 二項演算の連なり (<c>(1 &lt;&lt; 0) | (1 &lt;&lt; 1) | ...</c>) で、評価の回数が連なりの深さに対して指数的に増える。
+    /// </para>
     /// </remarks>
     private string? EvaluateBinary(BinaryExpressionSyntax binary)
     {
-        if (StructFunctions.Count > 0 && AsStruct(Evaluate(binary.Left)) is { } left)
+        string? left = Evaluate(binary.Left);
+
+        if (StructFunctions.Count > 0 && AsStruct(left) is { } structName)
         {
-            return EvaluateStructCall(left, "operator" + binary.OperatorToken.Text, argumentCount: 1, binary.Left);
+            return EvaluateStructCall(structName, "operator" + binary.OperatorToken.Text, argumentCount: 1, binary.Left);
         }
 
-        return EvaluateBuiltInBinary(binary);
+        return EvaluateBuiltInBinary(binary.OperatorToken.Kind, left, Evaluate(binary.Right));
     }
 
     /// <summary>型名が、メソッドか演算子を持つ構造体ならその名前を返す。</summary>
@@ -1112,53 +1118,42 @@ public sealed class ExpressionTypeEvaluator
     }
 
     /// <summary>組み込みの二項演算の結果の型を求める。</summary>
-    /// <param name="binary">対象の演算。</param>
+    /// <param name="kind">演算子の種類。</param>
+    /// <param name="left">左辺の型名。</param>
+    /// <param name="right">右辺の型名。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
-    private string? EvaluateBuiltInBinary(BinaryExpressionSyntax binary) => binary.OperatorToken.Kind switch
+    private string? EvaluateBuiltInBinary(ShaderSyntaxKind kind, string? left, string? right) => kind switch
     {
         ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken
-            or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => Combine(binary.Left, binary.Right),
+            or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => Combine(left, right),
 
-        ShaderSyntaxKind.AsteriskToken => EvaluateMultiplication(binary),
+        ShaderSyntaxKind.AsteriskToken => EvaluateMultiplication(left, right),
 
         ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken
-            => TypeSystem.EqualityComparesWholeValues ? "bool" : ToBool(Combine(binary.Left, binary.Right)),
+            => TypeSystem.EqualityComparesWholeValues ? "bool" : ToBool(Combine(left, right)),
 
         ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
             or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken
             or ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken or ShaderSyntaxKind.CaretCaretToken
-            => TypeSystem.ComparesWholeValues ? "bool" : ToBool(Combine(binary.Left, binary.Right)),
+            => TypeSystem.ComparesWholeValues ? "bool" : ToBool(Combine(left, right)),
 
         // ビット演算は整数どうしに限る。型の揃え方は算術と同じである。
         ShaderSyntaxKind.AmpersandToken or ShaderSyntaxKind.BarToken or ShaderSyntaxKind.CaretToken
-            => EvaluateBitwise(binary),
+            => IsInteger(left) && IsInteger(right) ? Combine(left, right) : null,
 
         // シフトの結果は左辺の基本型になる。成分数は揃える (1 << uint3(...) は int3)。
         ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken
-            => EvaluateShift(binary),
+            => EvaluateShift(left, right),
 
         _ => null,
     };
 
-    /// <summary>ビットごとの論理演算の結果の型を求める。</summary>
-    /// <param name="binary">対象の式。</param>
-    /// <returns>両辺が整数型なら揃えた型。それ以外は <see langword="null"/>。</returns>
-    private string? EvaluateBitwise(BinaryExpressionSyntax binary)
-    {
-        string? left = Evaluate(binary.Left);
-        string? right = Evaluate(binary.Right);
-
-        return IsInteger(left) && IsInteger(right) ? Combine(left, right) : null;
-    }
-
     /// <summary>シフトの結果の型を求める。</summary>
-    /// <param name="binary">対象の式。</param>
+    /// <param name="left">左辺の型名。</param>
+    /// <param name="right">右辺の型名。</param>
     /// <returns>両辺が整数型なら、左辺の基本型で成分数を揃えた型。それ以外は <see langword="null"/>。</returns>
-    private string? EvaluateShift(BinaryExpressionSyntax binary)
+    private string? EvaluateShift(string? left, string? right)
     {
-        string? left = Evaluate(binary.Left);
-        string? right = Evaluate(binary.Right);
-
         if (!IsInteger(left) || !IsInteger(right)
             || !TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape leftShape)
             || !TypeSystem.TryDescribeNumeric(right, out ShaderNumericShape rightShape)
@@ -1253,21 +1248,19 @@ public sealed class ExpressionTypeEvaluator
     }
 
     /// <summary><c>*</c> の結果の型を求める。</summary>
-    /// <param name="binary">対象の式。</param>
+    /// <param name="left">左辺の型名。</param>
+    /// <param name="right">右辺の型名。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// HLSL は成分ごとの積である。GLSL は、行列とベクトルか行列どうしなら行列の積になる。
     /// 行列の形の持ち方 (<see cref="ShaderTypeSystem.MultipliesMatricesAlgebraically"/>) から、GLSL の <c>a * b</c> は <c>mul(b, a)</c> と同じ形になる。
     /// </remarks>
-    private string? EvaluateMultiplication(BinaryExpressionSyntax binary)
+    private string? EvaluateMultiplication(string? left, string? right)
     {
         if (!TypeSystem.MultipliesMatricesAlgebraically)
         {
-            return Combine(binary.Left, binary.Right);
+            return Combine(left, right);
         }
-
-        string? left = Evaluate(binary.Left);
-        string? right = Evaluate(binary.Right);
 
         return TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape a)
                && TypeSystem.TryDescribeNumeric(right, out ShaderNumericShape b)

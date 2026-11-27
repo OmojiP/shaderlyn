@@ -11,11 +11,11 @@ namespace Shaderlyn.Semantics.Conditional;
 /// </summary>
 /// <param name="Location">その範囲。</param>
 /// <param name="Condition">その範囲が存在する条件。</param>
-/// <param name="Block">その範囲を並べた展開の、コードブロック (<see cref="AnalyzedProgram.BlockKey"/>)。</param>
+/// <param name="Root">その範囲を並べた展開の、木の根。</param>
 /// <remarks>
 /// 展開が両方の分岐を 1 つの木に並べた場合、条件はノードではなく範囲で分かる。
 /// </remarks>
-internal readonly record struct ConditionalRegion(Location Location, SymbolCondition Condition, (int Start, string? Kernel) Block);
+internal readonly record struct ConditionalRegion(Location Location, SymbolCondition Condition, SyntaxNode Root);
 
 /// <summary>
 /// 定義ごとに複製した文 (条件の巻き上げ) のトークン 1 つ分の条件。
@@ -46,6 +46,7 @@ public sealed class ConditionMap
 
     private readonly Dictionary<ShaderSyntaxNode, SymbolCondition> _conditions;
     private readonly ImmutableArray<ConditionalRegion> _regions;
+    private readonly Dictionary<SyntaxNode, ImmutableArray<ConditionalRegion>> _regionsByRoot;
     private readonly Dictionary<ShaderSyntaxNode, List<ConditionalNode>> _inserted;
     private readonly SymbolConstraints _constraints;
     private readonly Dictionary<ShaderSyntaxToken, HoistedToken> _hoisted;
@@ -64,6 +65,9 @@ public sealed class ConditionMap
         _constraints = constraints;
         _conditions = conditions;
         _regions = regions;
+        _regionsByRoot = regions
+            .GroupBy(r => r.Root)
+            .ToDictionary(g => g.Key, g => g.ToImmutableArray());
         _inserted = inserted;
         _hoisted = hoisted;
         UnmergedLocations = unmergedLocations;
@@ -162,11 +166,10 @@ public sealed class ConditionMap
         // あるキーワードを宣言していない Pass には、その分岐の条件は無い (その Pass では常に既定の分岐を読む)。
         // 範囲の位置だけで引くと、キーワードを持つ Pass で付いた条件が持たない Pass の木にも付き、
         // 「そのキーワードのとき宣言が無い」(CF0310) や「値を返さない経路がある」(CF0501) と誤って報告していた。
-        (int Start, string? Kernel)? block = FindBlock(node);
-
-        foreach (ConditionalRegion region in _regions)
+        // 同じコードブロックでも、ほかの木 (既定の木とバリアントの木) の範囲は見ない (FindRegions)。
+        foreach (ConditionalRegion region in FindRegions(node))
         {
-            if ((block is null || region.Block == block.Value) && IsInside(node, region.Location))
+            if (IsInside(node, region.Location))
             {
                 condition = condition.And(region.Condition);
             }
@@ -181,14 +184,26 @@ public sealed class ConditionMap
         return _constraints.Apply(condition);
     }
 
-    /// <summary>ノードがある木のコードブロックを返す。</summary>
+    /// <summary>ノードがある木の展開が並べた範囲を返す。</summary>
     /// <param name="node">対象のノード。</param>
-    /// <returns>コードブロック。木の根が分からなければ <see langword="null"/> (どのコードブロックの範囲も見る)。</returns>
-    private (int Start, string? Kernel)? FindBlock(ShaderSyntaxNode node)
+    /// <returns>その木の範囲。木の根が分からなければ、すべての範囲。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>範囲は、それを並べた木のノードにだけ当てる。</b>
+    /// バリアントの木の範囲には、その木を解析した構成が掛けてある (<c>ConditionMapBuilder.CollectEmittedRegions</c>)。
+    /// 範囲の区切り方は木によって違う。入れ子の <c>#if</c> はバリアントで有効にしたキーワードでは区切らず、
+    /// 並べた分岐の中で定義ごとに複製した文はそれぞれの木で区切る。
+    /// 位置で引いてほかの木にも当てると、バリアントにしか無い範囲から、その構成が既定の木のノードに付いた。
+    /// HDRP の Lit.shader では、<c>!PROBE_VOLUMES_L1 &amp;&amp; !PROBE_VOLUMES_L2</c> を解析した木の範囲が、
+    /// <c>PROBE_VOLUMES_L1 || PROBE_VOLUMES_L2</c> の中にある構造体 <c>APVSample</c> のメンバーに掛かり、
+    /// メンバーがどの構成にも存在しないことになって、参照を CF0313 と報告していた。
+    /// </para>
+    /// </remarks>
+    private ImmutableArray<ConditionalRegion> FindRegions(ShaderSyntaxNode node)
     {
-        if (_regions.IsEmpty || _blockByRoot.Count == 0)
+        if (_regions.IsEmpty || _regionsByRoot.Count == 0)
         {
-            return null;
+            return _regions;
         }
 
         SyntaxNode root = node;
@@ -198,7 +213,12 @@ public sealed class ConditionMap
             root = parent;
         }
 
-        return _blockByRoot.TryGetValue(root, out (int Start, string? Kernel) block) ? block : null;
+        if (_regionsByRoot.TryGetValue(root, out ImmutableArray<ConditionalRegion> own))
+        {
+            return own;
+        }
+
+        return _blockByRoot.ContainsKey(root) ? [] : _regions;
     }
 
     /// <summary>

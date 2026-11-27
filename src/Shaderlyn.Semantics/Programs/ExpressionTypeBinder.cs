@@ -183,6 +183,13 @@ public sealed class ExpressionTypeBinder
     /// <para>
     /// 配列のフィールドも載せる。<c>data.v</c> そのものは型を持たず、<c>data.v[i]</c> が要素の型になる。
     /// </para>
+    /// <para>
+    /// <b>同じ名前で型の違うフィールドは載せない (型は不明)。</b>
+    /// 両方の分岐を並べた構造体には、分岐ごとに違う型で宣言したフィールドが並ぶ
+    /// (HDRP の VaryingMesh.hlsl の <c>#ifdef VARYINGS_NEED_TEXCOORD1</c> の <c>float4 interpolators3</c> と、
+    /// <c>#elif</c> の <c>float2 interpolators3</c>)。後のほうの型を使うと、
+    /// <c>#ifdef</c> の中の <c>interpolators3.zw</c> を、<c>float2</c> に存在しない成分と報告していた (CF0312)。
+    /// </para>
     /// </remarks>
     private static FrozenDictionary<string, FrozenDictionary<string, ResolvedTypeName>> CollectStructFields(
         AnalyzedProgram program,
@@ -200,6 +207,7 @@ public sealed class ExpressionTypeBinder
 
             Dictionary<string, ResolvedTypeName> fields = new(StringComparer.Ordinal);
             Dictionary<string, VariableDeclaratorSyntax> fieldDeclarators = new(StringComparer.Ordinal);
+            HashSet<string> varying = new(StringComparer.Ordinal);
 
             foreach (DeclarationSyntax member in declaration.Members)
             {
@@ -222,13 +230,26 @@ public sealed class ExpressionTypeBinder
 
                 foreach (VariableDeclaratorSyntax field in variable.Variables)
                 {
-                    fields[field.Name] = new ResolvedTypeName(
+                    ResolvedTypeName type = new(
                         variable.Type.Name,
                         field.IsArray,
                         GetTemplateArgument(variable.Type),
                         field.ArrayDimensions);
+
+                    if (fields.TryGetValue(field.Name, out ResolvedTypeName earlier) && earlier != type)
+                    {
+                        varying.Add(field.Name);
+                    }
+
+                    fields[field.Name] = type;
                     fieldDeclarators[field.Name] = field;
                 }
+            }
+
+            foreach (string name in varying)
+            {
+                fields.Remove(name);
+                fieldDeclarators.Remove(name);
             }
 
             byStruct[declaration.Name] = fields.ToFrozenDictionary(StringComparer.Ordinal);

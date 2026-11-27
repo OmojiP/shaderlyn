@@ -147,10 +147,15 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        // 両方の分岐を並べた構造体には、同時には存在しないフィールドが並ぶ (#ifdef A の float4 v : TEXCOORD3 と、#elif B の float2 v : TEXCOORD3)。
+        // 重複と数えるのは、同時に存在しうるフィールドどうしだけにする。条件が不明なら、今までどおり重複と数える。
+        ConditionMap conditions = compilation.GetConditionMap();
+        Dictionary<string, List<SymbolCondition>> seen = new(StringComparer.OrdinalIgnoreCase);
 
         foreach (VariableDeclarationSyntax field in declaration.Fields)
         {
+            SymbolCondition present = conditions.GetCondition(field);
+
             foreach (VariableDeclaratorSyntax variable in field.Variables)
             {
                 foreach (SemanticSyntax semantic in variable.Semantics)
@@ -162,12 +167,19 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
                         continue;
                     }
 
-                    if (seen.Add(semantic.Name))
+                    if (!seen.TryGetValue(semantic.Name, out List<SymbolCondition>? earlier))
                     {
+                        seen[semantic.Name] = [present];
                         continue;
                     }
 
-                    ReportDuplicate(context, declaration, semantic, error, reported);
+                    bool overlaps = earlier.Any(e => conditions.IsPossible(e.And(present)));
+                    earlier.Add(present);
+
+                    if (overlaps)
+                    {
+                        ReportDuplicate(context, declaration, semantic, error, reported);
+                    }
                 }
             }
         }
