@@ -164,10 +164,11 @@ public sealed class VariantShapeTests
             ""
         },
         {
-            // _B の分岐の中の V は、_A の値でしか展開されない。
+            // _B の分岐を並べ、その中の return V; を V の定義ごとに複製する (並べた分岐の中の巻き上げ)。
+            // 以前は、_B の分岐の中の V が _A の値でしか展開されないので、_B の構成を作っていた。
             "21 構成で変わるマクロを別のシンボルの分岐の中で使用する",
             "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#ifdef _A\n#define V 1\n#else\n#define V 2\n#endif\nfloat F() {\n#ifdef _B\n    return V;\n#else\n    return 0;\n#endif\n}",
-            "_B"
+            ""
         },
         {
             // 21 の書き換え。マクロを使う文を分岐の外へ出す。
@@ -317,8 +318,8 @@ public sealed class VariantShapeTests
     /// <param name="expected">作るはずの構成。</param>
     /// <remarks>
     /// <para>
-    /// ヘッダが定義したマクロをコードで使うと、その展開はどちらか 1 つの構成のものになる。
-    /// マクロをこのファイルの #ifdef で定義し直せば、使う文を定義ごとに複製できる。
+    /// ヘッダが定義したマクロをコードで使用しても、使用する文をヘッダの定義ごとに複製する (巻き上げ)。
+    /// 以前は、その展開がどちらか 1 つの構成のものになるので構成ごとに展開していた (2 つ目)。
     /// </para>
     /// <para>
     /// 3 つ目は、取り込みを切り替える領域の終わりを求めずに中身を調べていたとき、
@@ -331,11 +332,11 @@ public sealed class VariantShapeTests
         "")]
     [InlineData(
         "#pragma multi_compile _ _A\n#ifdef _A\n#include \"ma.hlsl\"\n#else\n#include \"mb.hlsl\"\n#endif\nfloat F() { VALUE_TYPE v = 1; return v.x; }",
-        "_A")]
+        "")]
     [InlineData(
         "#pragma multi_compile _ _A\n#ifdef _A\n#include \"a.hlsl\"\n#else\n#include \"b.hlsl\"\n#endif\n#ifdef _A\n#define VALUE_TYPE float3\n#else\n#define VALUE_TYPE float4\n#endif\nfloat F() { VALUE_TYPE v = Shade(); return v.x; }",
         "")]
-    public void 取り込みの切り替えはヘッダのマクロをコードで使わなければ並べる(string code, string expected)
+    public void 取り込みの切り替えはヘッダのマクロをコードで使用しても並べる(string code, string expected)
     {
         ShaderCompilation compilation = Compile(
             code,
@@ -422,8 +423,16 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
+    /// <summary>
+    /// 取り込むヘッダを切り替え、ヘッダごとに違う中身で定義したマクロをコードで使用する形を検証する。
+    /// </summary>
+    /// <remarks>
+    /// <b>使用する文を、ヘッダの定義ごとに複製する (巻き上げ)。</b>
+    /// 取り込みを並べると、ヘッダの <c>#define</c> は並べた分岐の条件付きで覚える。
+    /// 以前は条件しか覚えておらず、コードで使用するとそのシンボルを並べ直して構成ごとに展開していた。
+    /// </remarks>
     [Fact]
-    public void 取り込むヘッダを切り替えてマクロを使うならバリアントを作る()
+    public void 取り込むヘッダを切り替えてマクロを使用する文は定義ごとに複製する()
     {
         // 08: ヘッダごとに同じ名前のマクロを違う中身で定義していて、それをコードで使う。
         ShaderCompilation compilation = Compile(
@@ -431,7 +440,10 @@ public sealed class VariantShapeTests
             ("inc_a.hlsl", "#define VALUE_FROM_HEADER 1\n"),
             ("inc_b.hlsl", "#define VALUE_FROM_HEADER 2.0\n"));
 
-        Assert.Equal("_A", DescribeVariants(compilation));
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(
+            [SymbolCondition.Symbol("_A"), SymbolCondition.Symbol("_A").Negate()],
+            compilation.Programs[0].Tree.PreprocessResult.ConditionalRegions.Where(r => r.IsHoisted).Select(r => r.Condition));
     }
 
     [Fact]

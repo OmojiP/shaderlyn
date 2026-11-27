@@ -247,7 +247,7 @@ public sealed partial class BothBranchConsistencyTests
     private static string WithoutAssumptionNote(string message)
         => UndeclaredCondition().Replace(AssumptionNote().Replace(message, string.Empty), "は(構成)宣言されていません。");
 
-    [GeneratedRegex(@"[^。]*のとき、この式は[^。]*です。")]
+    [GeneratedRegex(@"[^。]*のとき、(この式|引数の型)は[^。]*です。")]
     private static partial Regex AssumptionNote();
 
     [GeneratedRegex(@"は(どこにも| .+ のとき)宣言されていません。")]

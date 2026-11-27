@@ -69,6 +69,9 @@ internal sealed class TrackedTable<TValue>
     /// <returns>消したなら <see langword="true"/>。</returns>
     public bool RawRemove(string name) => _inner.Remove(name);
 
+    /// <summary>名前の数。知らせない。</summary>
+    public int RawCount => _inner.Count;
+
     /// <summary>今の中身を、変わらない表にして返す。展開を終えたあとで使う。</summary>
     /// <returns>中身の複製。</returns>
     public ImmutableDictionary<string, TValue> ToImmutableDictionary()

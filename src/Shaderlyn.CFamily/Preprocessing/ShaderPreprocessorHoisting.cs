@@ -189,7 +189,7 @@ internal sealed partial class ShaderPreprocessor
         TokenSource source = CurrentSource;
 
         // 目印はこの記号の「次」である。まだ出力へ足していないので、どちらも 1 つ進める。
-        _unitAnchor = source.IsFile && !IsInKeptBranch
+        _unitAnchor = source.IsFile
             ? (source, source.Index + 1, _output.Count + 1)
             : null;
     }
@@ -216,7 +216,30 @@ internal sealed partial class ShaderPreprocessor
 
         TokenSource source = CurrentSource;
 
-        _unitAnchor = source.IsFile && !IsInKeptBranch && !IsSkipping
+        _unitAnchor = source.IsFile && !IsSkipping
+            ? (source, source.Index, _output.Count)
+            : null;
+    }
+
+    /// <summary>
+    /// 取り込んだファイルを読み終えたので、取り込んだ側の今の位置へ、文の始まりの目印を置く。
+    /// </summary>
+    /// <remarks>
+    /// <b>ヘッダは文の切れ目で終わる。</b>
+    /// 置かずにいると、目印はヘッダの中に残り、<c>#include</c> の直後の文は、条件で中身が変わるマクロを使用していても複製されない。
+    /// 取り込みの結果を使い回したときも同じである (目印が消える)。
+    /// 括弧が閉じていなければ置かない。
+    /// </remarks>
+    private void MoveUnitAnchorPastInclude()
+    {
+        if (!IsHoistingEnabled || _sources.Count == 0)
+        {
+            return;
+        }
+
+        TokenSource source = CurrentSource;
+
+        _unitAnchor = source.IsFile && !IsSkipping && _unitParenDepth == 0 && _unitBracketDepth == 0 && _unitInitializerDepth == 0
             ? (source, source.Index, _output.Count)
             : null;
     }
@@ -226,19 +249,27 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <returns>複製した場合は <see langword="true"/>。</returns>
     /// <remarks>
+    /// <para>
     /// 複製できない形 (文の切れ目が見つからない、間に指令がある、定義が多すぎる) では何もしない。
     /// その場合は今までどおり 1 つの構成の値で展開する。
+    /// </para>
+    /// <para>
+    /// <b>並べた分岐の中でも複製する。</b>
+    /// 複製の条件は、分岐の条件と定義の条件の論理積にする。分岐の条件と同時に成り立たない定義は複製しない。
+    /// 以前は並べた分岐の中では複製せず、ヘッダが並べた分岐で書き分けたマクロをそこで使用すると、
+    /// そのシンボルを並べ直して構成ごとに展開していた。
+    /// </para>
     /// </remarks>
     private bool TryHoistConditionalMacro()
     {
-        if (!IsHoistingEnabled || _hoisting || IsInKeptBranch)
+        if (!IsHoistingEnabled || _hoisting)
         {
             return false;
         }
 
         ShaderSyntaxToken nameToken = PeekToken()!;
 
-        if (_conditionalMacros.Count == 0
+        if ((_conditionalMacros.Count == 0 && _headerDefinitions.RawCount == 0)
             || _unitAnchor is not { } anchor
             || !ReferenceEquals(anchor.Source, CurrentSource))
         {
@@ -264,6 +295,15 @@ internal sealed partial class ShaderPreprocessor
             return false;
         }
 
+        // 並べた分岐の中の場合は、文の手前までを分岐の条件の範囲として閉じる。複製はそれぞれの条件の範囲になる。
+        bool inKeptBranch = IsInKeptBranch;
+        SymbolCondition enclosing = CurrentCondition;
+
+        if (inKeptBranch)
+        {
+            CloseConditionalRangeAt(anchor.OutputIndex);
+        }
+
         int regionCount = _conditionalRegions.Count;
         int diagnosticCount = _diagnostics.Count;
 
@@ -274,12 +314,25 @@ internal sealed partial class ShaderPreprocessor
             anchor.Source.Index = unitEnd;
 
             ImmutableArray<ShaderSyntaxToken> unit = TakeUnit(anchor, unitEnd);
+            List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> combined =
+                WithinCondition(CombineWithOtherMacros(hoisted, branches, unit), enclosing);
 
-            if (TryExpandBranches(unit, CombineWithOtherMacros(hoisted, branches, unit)))
+            if (combined.Count == 0)
+            {
+                break;
+            }
+
+            if (TryExpandBranches(unit, combined))
             {
                 _hoistedUnits++;
                 MoveUnitAnchorPastUnit(anchor.Source);
                 _conditionalRangeStart = _output.Count;
+
+                if (inKeptBranch)
+                {
+                    SplitEnclosingBranchRanges();
+                }
+
                 return true;
             }
 
@@ -294,14 +347,76 @@ internal sealed partial class ShaderPreprocessor
         }
 
         // どの切れ目でも文にならなかった。並べるのを諦め、1 通りで展開する。
+        // 並べた分岐の中の場合は、展開したトークンは分岐の条件の範囲に入れたままにする。
         _hoistGiveUps++;
+        _output.RemoveRange(anchor.OutputIndex, _output.Count - anchor.OutputIndex);
         anchor.Source.Index = candidates[0];
         ExpandTokensAsUnit(TakeUnit(anchor, candidates[0]));
 
         MoveUnitAnchorPastUnit(anchor.Source);
-        _conditionalRangeStart = _output.Count;
+
+        if (!inKeptBranch)
+        {
+            _conditionalRangeStart = _output.Count;
+        }
 
         return true;
+    }
+
+    /// <summary>複製する分岐を、囲む条件の下で成り立つものに絞り、条件に囲む条件を掛ける。</summary>
+    /// <param name="branches">複製する分岐。</param>
+    /// <param name="enclosing">囲む並べた分岐の条件。並べた分岐の外の場合は「常に」。</param>
+    /// <returns>絞った分岐。</returns>
+    private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> WithinCondition(
+        List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> branches,
+        SymbolCondition enclosing)
+    {
+        if (enclosing.IsAlways)
+        {
+            return branches;
+        }
+
+        List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> within = [];
+
+        foreach ((SymbolCondition condition, ImmutableArray<(string Name, MacroDefinition? Definition)> definitions) in branches)
+        {
+            SymbolCondition both = _options.SymbolConstraints.Apply(enclosing.And(condition));
+
+            if (!both.IsNever && (both.IsUnknown || _options.SymbolConstraints.IsPossible(both)))
+            {
+                within.Add((both, definitions));
+            }
+        }
+
+        return within;
+    }
+
+    /// <summary>条件付きの範囲を、出力のその位置までで閉じる。</summary>
+    /// <param name="end">閉じる位置 (この位置は含まない)。</param>
+    private void CloseConditionalRangeAt(int end)
+    {
+        if (end > _conditionalRangeStart)
+        {
+            _conditionalRegions.Add(
+                new ConditionalTokenRange(
+                    _conditionalRangeStart,
+                    end - _conditionalRangeStart,
+                    _options.SymbolConstraints.Apply(CurrentCondition)));
+        }
+
+        _conditionalRangeStart = end;
+    }
+
+    /// <summary>
+    /// 囲む並べた分岐の範囲が、複製で区切られたことを覚える。分岐全体の範囲も記録させる (<see cref="CloseBranchRange"/>)。
+    /// </summary>
+    /// <remarks>入れ子の <c>#if</c> が区切ったときと同じである。分岐をまたぐノード (複製を含む関数) にも条件が付く。</remarks>
+    private void SplitEnclosingBranchRanges()
+    {
+        foreach (ConditionalState state in _conditionals)
+        {
+            state.BranchSplit |= state.BranchStart is not null;
+        }
     }
 
     /// <summary>
@@ -500,6 +615,7 @@ internal sealed partial class ShaderPreprocessor
             // 複製ごとに別のトークンを使う。同じインスタンスを並べると、
             // どのノードがどの複製のものかを、位置からもトークンからも引けなくなる。
             int start = _output.Count;
+            int diagnostics = _diagnostics.Count;
             ExpandTokensAsUnit([.. unit.Select(t => t.Duplicate())]);
 
             if (_output.Count > start)
@@ -508,7 +624,9 @@ internal sealed partial class ShaderPreprocessor
                     new ConditionalTokenRange(start, _output.Count - start, condition) { IsHoisted = true });
             }
 
-            complete &= IsSelfContained(start, _output.Count);
+            // 展開で誤りが出た複製 (引数の個数が定義と合わない呼び出しなど) は、その構成では文にならない。
+            // 定義の条件を追い切れていないことが多い (呼ぶ側も同じ条件で引数を書き分けている)。複製をやめ、今までどおり展開する。
+            complete &= IsSelfContained(start, _output.Count) && _diagnostics.Count == diagnostics;
         }
 
         _hoisting = false;
@@ -572,9 +690,15 @@ internal sealed partial class ShaderPreprocessor
         string name,
         bool checkCallForm = true)
     {
+        // 解析しているファイルと利用者のヘッダの定義を先に見る。利用者のヘッダの定義は、どちらの記録にもある。
         if (!_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? recorded))
         {
-            return null;
+            recorded = GetHoistableHeaderDefinitions(name);
+
+            if (recorded is null)
+            {
+                return null;
+            }
         }
 
         // 並べずに展開しているキーワードの値は決まっている。この構成では通らない定義は複製しない。
@@ -626,6 +750,38 @@ internal sealed partial class ShaderPreprocessor
         return branches.Count is >= 2 and <= MaxHoistedBranches ? branches : null;
     }
 
+    /// <summary>
+    /// 取り込んだヘッダが並べた分岐で書き分けたマクロの定義を、複製に使用する形で返す。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>条件付きの定義。複製に使用できない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>最後の定義が、今のマクロ表の定義と同じものである場合に限る。</b>
+    /// ヘッダの定義の記録は、並べた分岐の <c>#define</c> と、そのあとのヘッダの <c>#define</c> で更新する。
+    /// 解析しているファイルが再定義したときや、<c>#undef</c> したときは更新しない。
+    /// そのとき記録とマクロ表が一致しないので、古い記録で複製せず、今までどおり展開する (並べ直しになる)。
+    /// </para>
+    /// </remarks>
+    private List<ConditionalMacro>? GetHoistableHeaderDefinitions(string name)
+    {
+        if (!_headerDefinitions.TryGetValue(name, out ImmutableArray<ConditionalDefinition> definitions)
+            || definitions.Length < 2
+            || !_macros.TryGetValue(name, out MacroDefinition? current)
+            || !ReferenceEquals(current, definitions[^1].Definition))
+        {
+            return null;
+        }
+
+        return
+        [
+            .. definitions.Select(d => new ConditionalMacro(
+                HashMacro(name, d.Definition).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                d.Condition,
+                d.Definition)),
+        ];
+    }
+
     /// <summary>本体をたどる深さの上限。</summary>
     private const int MaxHoistLookupDepth = 8;
 
@@ -645,7 +801,7 @@ internal sealed partial class ShaderPreprocessor
     /// マクロの本体を通して参照している、条件で中身の変わるマクロを探す。
     /// </summary>
     /// <param name="name">文に書かれたマクロの名前。</param>
-    /// <returns>参照しているマクロ。無いか、2 つ以上あれば <see langword="null"/>。</returns>
+    /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
     /// <b>1 つの文で複製できるのは 1 つのマクロだけである。</b>
@@ -663,6 +819,29 @@ internal sealed partial class ShaderPreprocessor
             return null;
         }
 
+        return FindHoistableInBody(name, outer);
+    }
+
+    /// <summary>
+    /// その名前を使用する文を、定義ごとに複製できるかを判定する。
+    /// </summary>
+    /// <param name="name">構成によって定義が変わるマクロの名前。</param>
+    /// <returns>定義を条件付きですべて覚えている (本体を通して参照するマクロも含む) 場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 並べるかを決める時点では、使用する位置の形 (呼び出しの形か) は不明なので確認しない。
+    /// 複製できなかったら、展開のときに並べ直す (<see cref="NoteMergedMacroUse"/>)。
+    /// </remarks>
+    private bool IsCoveredByHoisting(string name)
+        => IsHoistingEnabled
+           && (GetHoistableDefinitions(name, checkCallForm: false) is not null
+               || (_macros.TryGetValue(name, out MacroDefinition? macro) && FindHoistableInBody(name, macro) is not null));
+
+    /// <summary>マクロの本体を通して参照している、条件で中身の変わるマクロを探す。</summary>
+    /// <param name="name">文に書かれたマクロの名前。</param>
+    /// <param name="outer">その定義。</param>
+    /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
+    private string? FindHoistableInBody(string name, MacroDefinition outer)
+    {
         if (_hoistLookups.TryGetValue(outer, out string? cached))
         {
             return cached;

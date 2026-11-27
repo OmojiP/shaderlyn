@@ -767,10 +767,10 @@ public sealed class ConditionMapTests
     [Fact]
     public void 別のシンボルの分岐の中で複製した文にもそのシンボルの条件が残る()
     {
-        // _B の分岐の中で CTYPE を使うと、_B は構成ごとに展開する (構成で定義が変わるマクロを分岐の中で使っている)。
-        // 既定の木の #else 側の複製には、突き合わせから !_B が付く。
-        // 複製の中だからと突き合わせの結果を捨てると !_B が消え、_B の木の複製と同時にあることになる
-        // (CF0314「既に宣言されています」の誤報告)。
+        // _B の分岐の中で CTYPE を使っても、_B の分岐を並べ、その中の文を CTYPE の定義ごとに複製する。
+        // 複製には、囲む分岐の条件 (_B か !_B) が残らなければならない。
+        // 消えると、_B の側の複製と #else の側の複製が同時にあることになる (CF0314「既に宣言されています」の誤報告)。
+        // 以前は _B を構成ごとに展開しており、#else の側の複製の !_B は突き合わせから付いていた。
         ShaderCompilation compilation = CompileFolded(
             """
             #ifdef _A
@@ -801,13 +801,20 @@ public sealed class ConditionMapTests
                 .Where(d => d.Variables.Any(v => v.Name == "d")),
         ];
 
-        Assert.NotEmpty(otherwise);
+        Assert.Equal(4, otherwise.Length);
 
+        // 初期値が 0 の複製は #else の側 (!_B)、1 の複製は _B の側にある。
         Assert.All(
             otherwise,
-            declaration => Assert.False(
-                condition.IsPossible(condition.GetCondition(declaration).And(SymbolCondition.Symbol("_B"))),
-                condition.GetCondition(declaration).ToString()));
+            declaration =>
+            {
+                bool inB = declaration.DescendantTokens().Any(t => t.Text == "1");
+                SymbolCondition other = SymbolCondition.Symbol("_B", isDefined: !inB);
+
+                Assert.False(
+                    condition.IsPossible(condition.GetCondition(declaration).And(other)),
+                    condition.GetCondition(declaration).ToString());
+            });
     }
 
     [Fact]

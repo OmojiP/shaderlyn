@@ -155,6 +155,7 @@ internal sealed partial class ShaderPreprocessor
         {
             _activeIncludePaths.Remove(source.IncludePath);
             EndRecording(source.IncludePath);
+            MoveUnitAnchorPastInclude();
         }
     }
 

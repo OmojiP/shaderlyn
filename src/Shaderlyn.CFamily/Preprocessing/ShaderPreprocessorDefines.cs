@@ -62,7 +62,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         RecordConditionalDefinition(nameToken, line);
-        RecordHeaderDefinition(nameToken);
+        RecordHeaderDefinition(nameToken, definition);
         RecordMergedDefinition(nameToken.Text);
         SetMacro(nameToken.Text, definition);
 
@@ -225,8 +225,16 @@ internal sealed partial class ShaderPreprocessor
     /// ヘッダの条件は解析しているファイルのシンボルを経路の条件として読まない (<see cref="TryReadPathCondition"/>) ので、
     /// 経路の条件では足りない。
     /// </para>
+    /// <para>
+    /// <b>定義の本体も覚える。</b>
+    /// 条件 C の下の定義は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮めてから加える。
+    /// 縮めた定義どうしは条件が重ならないので、使用する文を定義ごとに複製できる (条件の巻き上げ。<see cref="GetHoistableDefinitions"/>)。
+    /// 以前は条件しか覚えておらず、ヘッダが並べた分岐で書き分けたマクロをコードで使用すると、
+    /// そのシンボルを並べ直して構成ごとに展開していた (URP の <c>OUTPUT_DBUFFER</c>、HDRP の <c>DEBUG_DISPLAY</c> の分岐)。
+    /// </para>
     /// </remarks>
-    private void RecordHeaderDefinition(ShaderSyntaxToken nameToken)
+    /// <param name="definition">読み取った定義。</param>
+    private void RecordHeaderDefinition(ShaderSyntaxToken nameToken, MacroDefinition definition)
     {
         if (IsInRootFile(nameToken))
         {
@@ -234,37 +242,56 @@ internal sealed partial class ShaderPreprocessor
         }
 
         SymbolCondition condition = CurrentCondition;
+        bool tracked = _headerDefinitions.TryGetValue(nameToken.Text, out ImmutableArray<ConditionalDefinition> existing);
 
-        if (condition.IsAlways && !_headerDefinitions.ContainsKey(nameToken.Text))
+        if (condition.IsAlways && !tracked)
         {
             return;
         }
 
-        SetHeaderDefinition(
-            nameToken.Text,
-            _headerDefinitions.TryGetValue(nameToken.Text, out SymbolCondition existing) ? existing.Or(condition) : condition);
+        SetHeaderDefinition(nameToken.Text, [.. NarrowDefinitions(tracked ? existing : [], condition), new(condition, definition)]);
     }
 
-    /// <summary>ヘッダのマクロの、定義がある条件を書き換える。</summary>
+    /// <summary>定義の条件を、その条件の外に縮める。どの構成でも有効でなくなった定義は除く。</summary>
+    /// <param name="definitions">今までの定義。</param>
+    /// <param name="written">新しく書いた (定義・削除した) 条件。</param>
+    /// <returns>縮めた定義。</returns>
+    /// <remarks>書いた条件が不明な場合は縮めない (以前と同じく、条件の和をとるだけになる)。</remarks>
+    private IEnumerable<ConditionalDefinition> NarrowDefinitions(ImmutableArray<ConditionalDefinition> definitions, SymbolCondition written)
+    {
+        if (written.IsUnknown)
+        {
+            return definitions;
+        }
+
+        SymbolCondition kept = written.Negate();
+
+        return definitions
+            .Select(d => d with { Condition = d.Condition.And(kept) })
+            .Where(d => !d.Condition.IsNever && (d.Condition.IsUnknown || _options.SymbolConstraints.IsPossible(d.Condition)));
+    }
+
+    /// <summary>ヘッダのマクロの、条件付きの定義を書き換える。</summary>
     /// <param name="name">マクロの名前。</param>
-    /// <param name="condition">定義がある条件。<see langword="null"/> なら忘れる。</param>
-    private void SetHeaderDefinition(string name, SymbolCondition? condition)
+    /// <param name="definitions">条件付きの定義。<see langword="null"/> の場合は忘れる。</param>
+    private void SetHeaderDefinition(string name, ImmutableArray<ConditionalDefinition>? definitions)
     {
         NoteHeaderDefinitionWrite(name);
+        ForgetHoistLookups();
 
-        if (_headerDefinitions.RawTryGetValue(name, out SymbolCondition previous))
+        if (_headerDefinitions.RawTryGetValue(name, out ImmutableArray<ConditionalDefinition> previous))
         {
             _headerDefinitionsHash ^= HashHeaderDefinition(name, previous);
             _headerDefinitions.RawRemove(name);
         }
 
-        if (condition is { } present)
+        if (definitions is { } present)
         {
             _headerDefinitions.RawSet(name, present);
             _headerDefinitionsHash ^= HashHeaderDefinition(name, present);
         }
 
-        Record(recording => recording.HeaderDefinitionChanges.Add(new(name, condition)));
+        Record(recording => recording.HeaderDefinitionChanges.Add(new(name, definitions)));
     }
 
     /// <summary>条件の中で定義された名前 1 つ分のハッシュ。</summary>
@@ -275,10 +302,21 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>ヘッダのマクロ 1 つ分のハッシュ。</summary>
     /// <param name="name">マクロの名前。</param>
-    /// <param name="condition">定義がある条件。</param>
+    /// <param name="definitions">条件付きの定義。</param>
     /// <returns>ハッシュ。</returns>
-    private static ulong HashHeaderDefinition(string name, SymbolCondition condition)
-        => (ulong)(uint)HashCode.Combine(StringComparer.Ordinal.GetHashCode(name), condition.GetHashCode()) * 0xC2B2AE3D27D4EB4FUL;
+    /// <remarks>定義の本体も数える。条件が同じでも本体が違えば、巻き上げで複製する文が変わる。</remarks>
+    private static ulong HashHeaderDefinition(string name, ImmutableArray<ConditionalDefinition> definitions)
+    {
+        ulong hash = (ulong)(uint)StringComparer.Ordinal.GetHashCode(name);
+
+        foreach (ConditionalDefinition definition in definitions)
+        {
+            hash = (hash * 0x100000001B3UL) ^ (ulong)(uint)definition.Condition.GetHashCode();
+            hash = (hash * 0x100000001B3UL) ^ HashMacro(name, definition.Definition);
+        }
+
+        return hash * 0xC2B2AE3D27D4EB4FUL;
+    }
 
     /// <summary>
     /// 並べた分岐で定義したマクロが、コードとして展開されたことを覚える。
@@ -300,6 +338,30 @@ internal sealed partial class ShaderPreprocessor
         if (atExpansion && _hoisting && _hoistingMacros.Contains(name))
         {
             return;
+        }
+
+        // 並べた分岐の中で、定義ごとに複製できるマクロを 1 通りで展開した (複製を諦めた、文の始まりが不明)。
+        // その展開は、分岐の条件と同時に成り立つ定義が 1 つだけでなければ、どれか 1 つの構成のものでしかない。
+        // 呼ぶ領域を並べたのは複製できる前提なので (CallsConfigurationDependentMacro)、定義の条件のシンボルを並べ直す。
+        if (atExpansion && IsInKeptBranch && GetHoistableDefinitions(name, checkCallForm: false) is { } definitions)
+        {
+            SymbolCondition enclosing = CurrentCondition;
+            List<(SymbolCondition Condition, MacroDefinition? Definition)> live =
+            [
+                .. definitions.Where(d =>
+                {
+                    SymbolCondition both = _options.SymbolConstraints.Apply(enclosing.And(d.Condition));
+                    return !both.IsNever && (both.IsUnknown || _options.SymbolConstraints.IsPossible(both));
+                }),
+            ];
+
+            if (live.Count != 1 || !ReferenceEquals(live[0].Definition, _macros.GetValueOrDefault(name)))
+            {
+                ImmutableArray<string> conflicting = [.. definitions.SelectMany(d => d.Condition.EnumerateSymbols()).Distinct(StringComparer.Ordinal)];
+
+                _mergedMacroConflicts.UnionWith(conflicting);
+                Record(recording => recording.MergedMacroConflicts.UnionWith(conflicting));
+            }
         }
 
         // 定義した分岐の中 (定義の条件を含む条件の下) で使うなら、どの構成でもその定義が効いている。
@@ -609,7 +671,13 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private SymbolCondition? GetDefinedCondition(string name)
     {
-        bool fromHeader = _headerDefinitions.TryGetValue(name, out SymbolCondition header);
+        bool fromHeader = _headerDefinitions.TryGetValue(name, out ImmutableArray<ConditionalDefinition> headerDefinitions);
+        SymbolCondition header = SymbolCondition.Never;
+
+        foreach (ConditionalDefinition definition in fromHeader ? headerDefinitions : [])
+        {
+            header = header.Or(definition.Condition);
+        }
 
         if (!_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? definitions))
         {

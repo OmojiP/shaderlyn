@@ -606,6 +606,92 @@ public sealed class MacroHoistingTests
         Assert.Contains("_A", result.MergedMacroConflicts);
     }
 
+    /// <summary>ヘッダを取り込んで展開する。</summary>
+    /// <param name="code">解析しているファイルのコード。</param>
+    /// <param name="header">取り込むヘッダ (<c>h.hlsl</c>) の中身。</param>
+    /// <param name="kept">両方の分岐を残すシンボル。</param>
+    /// <returns>展開結果。</returns>
+    private static PreprocessResult PreprocessWithHeader(string code, string header, params string[] kept)
+    {
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = [.. kept],
+            DeclaredSymbols = [.. kept],
+            HoistConditionalMacros = true,
+            Language = HlslLanguageOptions.Default,
+            IncludeResolver = new DictionaryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["h.hlsl"] = header,
+            }),
+        };
+
+        return new ShaderPreprocessor(options).Preprocess(SourceText.From(code, "test.hlsl"));
+    }
+
+    /// <summary>
+    /// ヘッダが並べた分岐で書き分けたマクロを、解析しているファイルのコードで使用する形を検証する。
+    /// </summary>
+    /// <remarks>
+    /// ヘッダの <c>#define</c> は、並べた分岐の条件と本体を付けて覚える。使用する文を定義ごとに複製するので、並べ直しは不要である。
+    /// 以前は条件しか覚えておらず、そのシンボルを並べ直して構成ごとに展開していた (URP の <c>DBuffer.hlsl</c> の <c>OUTPUT_DBUFFER</c> など)。
+    /// </remarks>
+    [Fact]
+    public void ヘッダが並べた分岐で書き分けたマクロを使用する文は定義ごとに複製する()
+    {
+        PreprocessResult result = PreprocessWithHeader(
+            "#include \"h.hlsl\"\nVALUE_TYPE value;",
+            "#ifdef _A\n#define VALUE_TYPE float3\n#else\n#define VALUE_TYPE float4\n#endif\n",
+            "_A");
+
+        Assert.Empty(result.MergedMacroConflicts);
+        Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOf(result, "float3"));
+        Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOf(result, "float4"));
+    }
+
+    /// <summary>
+    /// 並べた分岐の中でも、使用する文を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 複製の条件は、囲む分岐の条件と定義の条件の論理積である。
+    /// 以前は並べた分岐の中では複製せず、そのシンボルを並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐の中で使用する文は分岐の条件を掛けて複製する()
+    {
+        PreprocessResult result = PreprocessWithHeader(
+            "#include \"h.hlsl\"\n#ifdef _B\nVALUE_TYPE inB;\n#endif\nfloat after;",
+            "#ifdef _A\n#define VALUE_TYPE float3\n#else\n#define VALUE_TYPE float4\n#endif\n",
+            "_A",
+            "_B");
+
+        SymbolCondition a = SymbolCondition.Symbol("_A");
+        SymbolCondition b = SymbolCondition.Symbol("_B");
+
+        Assert.Empty(result.MergedMacroConflicts);
+        Assert.Equal(b.And(a), ConditionOf(result, "float3"));
+        Assert.Equal(b.And(a.Negate()), ConditionOf(result, "float4"));
+        Assert.Equal(SymbolCondition.Always, ConditionOf(result, "after"));
+    }
+
+    /// <summary>
+    /// 解析しているファイルが削除したヘッダのマクロは、ヘッダの記録で複製しないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// ヘッダの記録は、解析しているファイルの <c>#undef</c> では更新しない。
+    /// 記録の最後の定義がマクロ表の定義と一致しないので、記録を使用せず、今のマクロ表で展開する。
+    /// </remarks>
+    [Fact]
+    public void 削除したヘッダのマクロはヘッダの記録で複製しない()
+    {
+        PreprocessResult result = PreprocessWithHeader(
+            "#include \"h.hlsl\"\n#undef VALUE_TYPE\nVALUE_TYPE value;",
+            "#ifdef _A\n#define VALUE_TYPE float3\n#else\n#define VALUE_TYPE float4\n#endif\n",
+            "_A");
+
+        Assert.Equal("VALUE_TYPE value ;", TextOf(result).Trim());
+        Assert.DoesNotContain(result.ConditionalRegions, r => r.IsHoisted);
+    }
+
     /// <summary>辞書から取り込みを解決する。</summary>
     /// <param name="files">ファイル名と中身。</param>
     private sealed class DictionaryIncludeResolver(Dictionary<string, string> files) : IIncludeResolver

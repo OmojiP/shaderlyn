@@ -3,6 +3,7 @@ using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
@@ -146,8 +147,11 @@ public sealed class CustomRuleTests
                     return;
                 }
 
-                string? type = c.Compilation.GetExpressionTypeBinder(c.Program).GetEvaluatorFor(c.Node).Evaluate(c.Node);
-                c.ReportDiagnostic(Rule, c.Node.Name, type ?? "不明");
+                // 1 本の木に並べた構成では、型が構成によって変わる。構成ごとに求める。
+                foreach (ConditionalType type in c.Compilation.GetExpressionTypeBinder(c.Program).GetTypesByConfiguration(c.Node))
+                {
+                    c.ReportDiagnostic(Rule, c.Node.Name, type.Type);
+                }
             });
         }
     }
@@ -157,10 +161,11 @@ public sealed class CustomRuleTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// ヘッダが分岐ごとに同じマクロを違う中身で定義しているので、両方の分岐を 1 本の木に並べられず、
-    /// <c>_LOW_PRECISION</c> の構成として別に展開される。
-    /// <c>PRECISE_VECTOR v = 0;</c> は既定の木にもバリアントの木にも同じ形であるので、
-    /// 突き合わせは「同じ」と見て既定の木へ足さない。
+    /// ヘッダが分岐ごとに同じマクロを違う中身で定義している。
+    /// 今は <c>PRECISE_VECTOR v = 0;</c> を定義ごとに複製して 1 本の木に並べるので、
+    /// 自作ルールは構成ごとの型 (<c>GetTypesByConfiguration</c>) で両方を見る。
+    /// 以前は <c>_LOW_PRECISION</c> の構成として別に展開しており、
+    /// 形が既定の木と同じなので、突き合わせは「同じ」と見て既定の木へ足さなかった。
     /// </para>
     /// <para>
     /// 既定の木だけを歩くと、<c>v</c> は <c>float3</c> にしか見えない。

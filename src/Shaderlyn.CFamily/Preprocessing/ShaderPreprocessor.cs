@@ -152,7 +152,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="MacroKeywordChanges">この展開の中で覚えた、マクロとそれを分岐で定義・削除したキーワードの組。</param>
     /// <param name="UnknownMacroSources">この展開の中で、どのキーワードで変わるのか分からない連なりで定義・削除されたマクロ。</param>
     /// <param name="CodeIdentifiers">この展開の中で、コードに現れた識別子。</param>
-    /// <param name="HeaderDefinitionChanges">この展開の中で変えた、ヘッダの定義がある条件。<see langword="null"/> は削除。</param>
+    /// <param name="HeaderDefinitionChanges">この展開の中で変えた、ヘッダの条件付きの定義。<see langword="null"/> は削除。</param>
     /// <param name="MergedMacros">この展開の中で、並べた分岐で定義したマクロと、その条件のシンボル。</param>
     /// <param name="MergedMacroConflicts">この展開の中で、並べた分岐のマクロがコードで使われたシンボル。</param>
     /// <param name="ResolvedIncludes">記録を始めたときの解決できた取り込み。</param>
@@ -179,7 +179,7 @@ internal sealed partial class ShaderPreprocessor
         List<KeyValuePair<string, string>> MacroKeywordChanges,
         HashSet<string> UnknownMacroSources,
         HashSet<string> CodeIdentifiers,
-        List<KeyValuePair<string, SymbolCondition?>> HeaderDefinitionChanges,
+        List<KeyValuePair<string, ImmutableArray<ConditionalDefinition>?>> HeaderDefinitionChanges,
         Dictionary<string, ImmutableArray<string>> MergedMacros,
         HashSet<string> MergedMacroConflicts,
         HashSet<string> ResolvedIncludes,
@@ -299,7 +299,7 @@ internal sealed partial class ShaderPreprocessor
     /// そちらは再定義の食い違いの報告にも使い、ヘッダの定義を入れるとヘッダ同士の差し替えまで報告してしまう。
     /// </para>
     /// </remarks>
-    private readonly TrackedTable<SymbolCondition> _headerDefinitions = new();
+    private readonly TrackedTable<ImmutableArray<ConditionalDefinition>> _headerDefinitions = new();
 
     /// <summary><see cref="_headerDefinitions"/> の中身のハッシュ。取り込みの展開結果を使い回す鍵に入れる。</summary>
     private ulong _headerDefinitionsHash;

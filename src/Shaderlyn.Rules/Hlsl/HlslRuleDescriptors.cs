@@ -421,7 +421,7 @@ internal static class HlslRuleDescriptors
     public static DiagnosticDescriptor ConstructorArgumentMismatch { get; } = new(
         id: "CF0404",
         title: "コンストラクタに渡す成分の数が一致しません",
-        messageFormat: "{0} のコンストラクタには成分を {1} 個渡してください (渡している成分は {2} 個です)。",
+        messageFormat: "{0} のコンストラクタには成分を {1} 個渡してください (渡している成分は {2} 個です)。{3}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "数値型のコンストラクタに渡した値の成分の数が、その型と合っていません。"

@@ -5,6 +5,7 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Glsl;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
@@ -76,7 +77,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             switch (node)
             {
                 case InvocationExpressionSyntax invocation:
-                    AnalyzeConstructor(context, compilation.GetExpressionTypeBinder(program), invocation, compilation.IsGlsl, compilation.IsSlang, reported);
+                    AnalyzeConstructor(context, compilation.GetExpressionTypeBinder(program), invocation, compilation.IsGlsl, compilation.IsSlang, reported, compilation.GetConditionMap);
                     break;
 
                 case ElementAccessExpressionSyntax access:
@@ -120,6 +121,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     /// <param name="glsl">GLSL のファイルか。</param>
     /// <param name="slang">Slang のファイルか。</param>
     /// <param name="reported">報告済みの位置。</param>
+    /// <param name="conditions">出現条件の索引を返す手続き。引数の型が構成によって変わるときだけ使用する。</param>
     /// <remarks>
     /// <para>
     /// 値を 1 つだけ渡す形は、スカラーの複製 (<c>float3(1)</c>) と
@@ -137,6 +139,11 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     /// <para>
     /// GLSL では閉じ括弧の位置で報告する。glslang は呼び出しの位置を閉じ括弧にする (glslang.y の <c>function_call_generic</c>)。
     /// </para>
+    /// <para>
+    /// <b>引数の型が構成によって変わるときは、構成ごとに数える</b> (<see cref="FindInvalidConfiguration"/>)。
+    /// 合わない構成があれば、その構成と引数の型を添えて報告する。
+    /// 以前は型が決まらないとして検査を省略しており、構成ごとに展開すれば見つかる誤りを、1 本の木に並べると見落としていた。
+    /// </para>
     /// </remarks>
     private static void AnalyzeConstructor(
         SyntaxTreeAnalysisContext context,
@@ -144,7 +151,8 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         InvocationExpressionSyntax invocation,
         bool glsl,
         bool slang,
-        ReportedLocations reported)
+        ReportedLocations reported,
+        Func<ConditionMap> conditions)
     {
         // WGSL の型を作る名前 (vec4(1, 2, 3)) も、成分の数は名前で決まる。
         if (invocation.TargetName is not { } name
@@ -157,27 +165,37 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         int required = shape.Rows * shape.Columns;
         ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
 
-        if (arguments.IsEmpty || CountComponents(binder, arguments) is not { } written)
+        if (arguments.IsEmpty)
         {
             return;
         }
 
-        // 1 つだけ渡す形は、複製も切り捨ても許される。
-        bool valid = arguments.Length == 1
-            ? written == 1 || written >= required || IsMatrixFromMatrix(binder, shape, arguments[0])
-            : binder.TypeSystem.ConstructorsDropExtraComponents
-                ? written >= required && CountComponents(binder, [arguments[^1]]) is { } last && written - last < required
-                : written == required;
+        string note = string.Empty;
+        ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
+
+        if (CountComponents(binder, arguments, evaluator) is not { } written)
+        {
+            // 引数の型が構成によって変わる場合は (条件ごとに違う型で宣言した変数を渡す)、構成ごとに数える。
+            if (FindInvalidConfiguration(binder, conditions(), invocation, shape, arguments) is not { } invalid)
+            {
+                return;
+            }
+
+            (written, note, evaluator) = invalid;
+        }
+        else if (IsValidConstructor(binder, shape, arguments, written, evaluator))
+        {
+            return;
+        }
 
         // Slang は、2 つ以上渡して足りない形のうち、ベクトルを含むもの (float4(v.xy, 1)) を非推奨の警告にとどめる (slangc 2026.19 の E31200)。
         // スカラーだけのもの (float4(1, 2, 3)) は、呼び出しが曖昧になるので誤りである。
         bool deprecated = slang
-                          && !valid
                           && arguments.Length > 1
                           && written < required
-                          && arguments.Any(a => CountComponents(binder, [a]) is > 1);
+                          && arguments.Any(a => CountComponents(binder, [a], evaluator) is > 1);
 
-        if (valid || (glsl ? invocation.CloseParen.GetLocation() : invocation.GetLocation()) is not { } location || !reported.Add(location))
+        if ((glsl ? invocation.CloseParen.GetLocation() : invocation.GetLocation()) is not { } location || !reported.Add(location))
         {
             return;
         }
@@ -195,8 +213,79 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             location,
             name,
             required,
-            written);
+            written,
+            note);
         context.ReportDiagnostic(deprecated ? diagnostic.WithSeverity(DiagnosticSeverity.Warning) : diagnostic);
+    }
+
+    /// <summary>渡した成分の数が、作る型に合っているかを判定する。</summary>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="shape">作る型の形。</param>
+    /// <param name="arguments">引数。</param>
+    /// <param name="written">渡した成分の数。</param>
+    /// <param name="evaluator">引数の型を求める評価器。</param>
+    /// <returns>合っていれば <see langword="true"/>。</returns>
+    private static bool IsValidConstructor(
+        ExpressionTypeBinder binder,
+        ShaderNumericShape shape,
+        ImmutableArray<ExpressionSyntax> arguments,
+        int written,
+        ExpressionTypeEvaluator evaluator)
+    {
+        int required = shape.Rows * shape.Columns;
+
+        // 1 つだけ渡す形は、複製も切り捨ても許される。
+        return arguments.Length == 1
+            ? written == 1 || written >= required || IsMatrixFromMatrix(binder, shape, arguments[0], evaluator)
+            : binder.TypeSystem.ConstructorsDropExtraComponents
+                ? written >= required && CountComponents(binder, [arguments[^1]], evaluator) is { } last && written - last < required
+                : written == required;
+    }
+
+    /// <summary>
+    /// 引数の型が構成によって変わる呼び出しで、成分の数が合わない構成を探す。
+    /// </summary>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <param name="invocation">呼び出し。</param>
+    /// <param name="shape">作る型の形。</param>
+    /// <param name="arguments">引数。</param>
+    /// <returns>合わない構成での成分の数と、その構成を示す文と、その構成の評価器。どの構成でも合っていれば <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <code>
+    /// #ifdef _HIGH_PRECISION
+    /// #define PRECISE_VECTOR float3
+    /// #else
+    /// #define PRECISE_VECTOR float2
+    /// #endif
+    /// PRECISE_VECTOR v = 0;   // 定義ごとに複製され、v は構成によって float3 か float2 になる
+    /// return half4(v, 1);     // _LOW_PRECISION では 2 + 1 で不足する
+    /// </code>
+    /// 仮定は、すべての引数をまとめて立てる。引数ごとに立てると、同時には成り立たない型の組で数えてしまう。
+    /// </remarks>
+    private static (int Written, string Note, ExpressionTypeEvaluator Evaluator)? FindInvalidConfiguration(
+        ExpressionTypeBinder binder,
+        ConditionMap conditions,
+        InvocationExpressionSyntax invocation,
+        ShaderNumericShape shape,
+        ImmutableArray<ExpressionSyntax> arguments)
+    {
+        foreach (SymbolCondition assumption in binder.EnumerateAssumptions(invocation, arguments, conditions))
+        {
+            ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation, assumption, conditions);
+
+            if (CountComponents(binder, arguments, evaluator) is not { } written
+                || IsValidConstructor(binder, shape, arguments, written, evaluator))
+            {
+                continue;
+            }
+
+            string types = string.Join(", ", arguments.Select(a => a is LiteralExpressionSyntax ? "リテラル" : evaluator.Evaluate(a)));
+
+            return (written, assumption.IsAlways ? string.Empty : $"構成：{assumption} のとき、引数の型は {types} です。", evaluator);
+        }
+
+        return null;
     }
 
     /// <summary>ノードのあるファイルの言語のバージョンが Slang の 2026 以降 (#language slang 2026 か latest) か。</summary>
@@ -208,11 +297,12 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     /// <param name="binder">式の型を引く仕組み。</param>
     /// <param name="shape">作る型の形。</param>
     /// <param name="argument">引数。</param>
+    /// <param name="evaluator">引数の型を求める評価器。</param>
     /// <returns>GLSL で、作る型も引数も行列なら <see langword="true"/>。</returns>
-    private static bool IsMatrixFromMatrix(ExpressionTypeBinder binder, ShaderNumericShape shape, ExpressionSyntax argument)
+    private static bool IsMatrixFromMatrix(ExpressionTypeBinder binder, ShaderNumericShape shape, ExpressionSyntax argument, ExpressionTypeEvaluator evaluator)
         => binder.TypeSystem.ConstructorsDropExtraComponents
            && shape.Kind == ShaderNumericKind.Matrix
-           && binder.TypeSystem.TryDescribeNumeric(binder.GetEvaluatorFor(argument).Evaluate(argument), out ShaderNumericShape value)
+           && binder.TypeSystem.TryDescribeNumeric(evaluator.Evaluate(argument), out ShaderNumericShape value)
            && value.Kind == ShaderNumericKind.Matrix;
 
     /// <summary>
@@ -220,21 +310,29 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     /// </summary>
     /// <param name="binder">式の型を引く仕組み。</param>
     /// <param name="arguments">対象の引数。</param>
+    /// <param name="evaluator">引数の型を求める評価器。</param>
     /// <returns>個数。1 つでも型が分からない引数があれば <see langword="null"/>。</returns>
     private static int? CountComponents(
         ExpressionTypeBinder binder,
-        ImmutableArray<ExpressionSyntax> arguments)
+        ImmutableArray<ExpressionSyntax> arguments,
+        ExpressionTypeEvaluator evaluator)
     {
         int total = 0;
 
         foreach (ExpressionSyntax argument in arguments)
         {
-            if (binder.CountComponents(argument) is not { } components)
+            if (argument is LiteralExpressionSyntax)
+            {
+                total++;
+                continue;
+            }
+
+            if (!binder.TypeSystem.TryDescribeNumeric(evaluator.Evaluate(argument), out ShaderNumericShape shape))
             {
                 return null;
             }
 
-            total += components;
+            total += shape.Rows * shape.Columns;
         }
 
         return total;

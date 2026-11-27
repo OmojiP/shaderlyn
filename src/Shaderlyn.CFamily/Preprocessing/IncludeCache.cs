@@ -39,7 +39,7 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// <param name="MacroKeywordChanges">マクロと、それを分岐で定義・削除したキーワードの組。</param>
 /// <param name="UnknownMacroSources">どのキーワードで変わるのか分からない連なりで定義・削除されたマクロ。</param>
 /// <param name="CodeIdentifiers">コードに現れた識別子。使い回すときに、その時点のマクロの記録で数え直す。</param>
-/// <param name="HeaderDefinitionChanges">変えた、ヘッダの定義がある条件。<see langword="null"/> は削除。順に当て直す。</param>
+/// <param name="HeaderDefinitionChanges">変えた、ヘッダの条件付きの定義。<see langword="null"/> は削除。順に当て直す。</param>
 /// <param name="MergedMacros">並べた分岐で定義したマクロと、その条件のシンボル。</param>
 /// <param name="MergedMacroConflicts">並べた分岐のマクロがコードで使われたシンボル。</param>
 /// <param name="Includes">この展開の中で現れた <c>#include</c>。</param>
@@ -64,7 +64,7 @@ public sealed record IncludeExpansion(
     ImmutableArray<KeyValuePair<string, string>> MacroKeywordChanges,
     ImmutableArray<string> UnknownMacroSources,
     ImmutableArray<string> CodeIdentifiers,
-    ImmutableArray<KeyValuePair<string, SymbolCondition?>> HeaderDefinitionChanges,
+    ImmutableArray<KeyValuePair<string, ImmutableArray<ConditionalDefinition>?>> HeaderDefinitionChanges,
     ImmutableArray<KeyValuePair<string, ImmutableArray<string>>> MergedMacros,
     ImmutableArray<string> MergedMacroConflicts,
     ImmutableArray<IncludeReference> Includes,
@@ -100,6 +100,13 @@ public sealed record IncludeExpansion(
 /// <param name="IncludingFilePath">取り込みを書いたファイル。</param>
 /// <param name="Condition">そのときの条件。</param>
 public readonly record struct FirstInclusion(string FilePath, string IncludingFilePath, SymbolCondition Condition);
+
+/// <summary>
+/// 条件付きで覚えたマクロの定義 1 つ。
+/// </summary>
+/// <param name="Condition">その定義が有効な条件。</param>
+/// <param name="Definition">定義。</param>
+public readonly record struct ConditionalDefinition(SymbolCondition Condition, MacroDefinition Definition);
 
 /// <summary>
 /// 1 つの取り込みの展開が、書く前に読んだ名前と、読んだときの状態。

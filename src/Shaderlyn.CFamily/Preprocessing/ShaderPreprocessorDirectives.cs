@@ -685,6 +685,12 @@ internal sealed partial class ShaderPreprocessor
     /// 並べると、有効な定義に対して引数の数が合わない呼び出しが現れ、
     /// そこから先の展開が丸ごと崩れる。実物の URP がこの形をしている。
     /// </para>
+    /// <para>
+    /// <b>定義をすべて条件付きで覚えているマクロは、呼んでいても並べる</b> (<see cref="IsCoveredByHoisting"/>)。
+    /// 並べた分岐の中で使用する文を、分岐の条件と同時に成り立つ定義ごとに複製するので、
+    /// 上の例の <c>#if</c> の側は 2 個の引数の定義だけで展開される。
+    /// 複製できずに 1 通りで展開したら、そのシンボルを並べ直す (<see cref="NoteMergedMacroUse"/>)。
+    /// </para>
     /// </remarks>
     private bool CallsConfigurationDependentMacro(int start, int end)
     {
@@ -698,7 +704,8 @@ internal sealed partial class ShaderPreprocessor
         for (int i = start; i < end && i < tokens.Length; i++)
         {
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
-                && _conditionallyDefinedMacros.Contains(tokens[i].Text))
+                && _conditionallyDefinedMacros.Contains(tokens[i].Text)
+                && !IsCoveredByHoisting(tokens[i].Text))
             {
                 return true;
             }

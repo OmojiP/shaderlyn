@@ -408,9 +408,9 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        foreach ((string name, SymbolCondition? condition) in expansion.HeaderDefinitionChanges)
+        foreach ((string name, ImmutableArray<ConditionalDefinition>? definitions) in expansion.HeaderDefinitionChanges)
         {
-            SetHeaderDefinition(name, condition);
+            SetHeaderDefinition(name, definitions);
         }
 
         foreach ((string name, ImmutableArray<string> symbols) in expansion.MergedMacros)
@@ -452,6 +452,7 @@ internal sealed partial class ShaderPreprocessor
 
         // 覚えたときと同じ位置から次の条件付き範囲が始まる。
         _conditionalRangeStart = _output.Count;
+        MoveUnitAnchorPastInclude();
     }
 
     /// <summary>
