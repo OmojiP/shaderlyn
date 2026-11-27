@@ -88,6 +88,61 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.Single(diagnostics, d => d.Id == "CF0312");
     }
 
+    /// <summary>
+    /// 並べ直しで値の一部を外すときは、その名前の値をすべて外すことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 並べた分岐で書き分けたマクロ <c>M</c> を複製できない位置で使用すると、定義がある値 (<c>Q==1</c>・<c>Q==2</c>) を並べ直す。
+    /// 定義が存在しない値 (<c>Q==3</c>) を並べたまま残すと、外した値の条件 (<c>#if Q == 1</c>) を <c>Q==3</c> のために解析できないとして並べず、
+    /// <c>Q==3</c> の構成を作っていた (Unreal の MeshDecals.usf。生成する ShaderlynVertexFactoryDefines.ush の <c>MANUAL_VERTEX_FETCH</c> など)。
+    /// </remarks>
+    [Fact]
+    public void 並べ直しで値の一部を外すときはその名前の値をすべて外す()
+    {
+        // 定義はパッケージのヘッダに書く (並べた分岐で書き分けたマクロとして覚え、使用したら並べ直す)。
+        Dictionary<string, string> headers = new()
+        {
+            ["Defs.hlsl"] = "#if Q == 1\n#define M 1\n#elif Q == 2\n#define M 2\n#endif\n#ifndef M\n#define M 0\n#endif\n",
+        };
+
+        // 使用する文は途中に指令があるので複製できない。
+        SourceText text = SourceText.From(
+            """
+            #include "Defs.hlsl"
+            float F()
+            {
+                return M
+            #ifdef EXTRA
+                    + 1
+            #endif
+                ;
+            }
+            #if Q == 3
+            float4 _Three;
+            #endif
+            [numthreads(1, 1, 1)] void main() { F(); }
+            """,
+            "test.hlsl");
+
+        ShaderCompilation compilation = ShaderCompilation.Create(
+            text,
+            [HlslEnvironment.WholeFile(text)],
+            text,
+            new HlslEnvironment(new HlslEnvironmentOptions { Variants = VariantSpace.ForValues("Q", [0, 1, 2, 3]) }),
+            ShaderSourceInfo.None,
+            new SemanticsOptions
+            {
+                IncludeResolver = new InMemoryIncludeResolver(headers),
+                IsUserInclude = _ => false,
+            });
+
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+        _output.WriteLine(string.Join("\n", result.BothBranchDeclines.Select(d => $"{d.Symbol} {d.Reason}")));
+        _output.WriteLine(string.Join(" ", result.MergedMacroConflicts.IsDefault ? [] : result.MergedMacroConflicts));
+
+        Assert.DoesNotContain(result.BothBranchDeclines, d => d.Symbol == "Q==3");
+    }
+
     [Fact]
     public void 値の構成の木はほかの値を持つシンボルを既定の値で読んだ構成である()
     {

@@ -1705,6 +1705,9 @@ internal static class ShaderCompilationBuilder
     /// これも、指令 (<c>#pragma target</c>) は取り込んだヘッダにも書けるので、展開してから判断する。
     /// </para>
     /// <para>
+    /// <b>値を持つシンボルは、値の一部だけを外さない。外す場合は、その名前の値をすべて外す</b> (<see cref="WithWholeValueAxes"/>)。
+    /// </para>
+    /// <para>
     /// 繰り返しは、外したシンボルが増えなくなるまで。並べる対象は毎回減るので必ず終わる。
     /// </para>
     /// </remarks>
@@ -1722,7 +1725,7 @@ internal static class ShaderCompilationBuilder
         {
             ImmutableArray<string> conflicts = tree.PreprocessResult.MergedMacroConflicts.IsDefault ? [] : tree.PreprocessResult.MergedMacroConflicts;
             ImmutableHashSet<string> kept = options.BothBranchSymbols
-                .Except(conflicts)
+                .Except(WithWholeValueAxes(conflicts, options.BothBranchSymbols))
                 .Except(SymbolsChangingEnvironmentMacros(environment, unit, tree.PreprocessResult, options));
 
             if (kept.Count == options.BothBranchSymbols.Count)
@@ -1758,6 +1761,31 @@ internal static class ShaderCompilationBuilder
                    && (adjusted.Count != options.PredefinedMacros.Count
                        || adjusted.Any(pair => !options.PredefinedMacros.TryGetValue(pair.Key, out string? value) || value != pair.Value));
         });
+
+    /// <summary>並べ直しで外すシンボルに、同じ名前の値の原子をすべて加える。</summary>
+    /// <param name="conflicts">並べ直しで外すシンボル。</param>
+    /// <param name="merged">今並べているシンボル。</param>
+    /// <returns>加えたシンボル。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>値の一部だけを外すと、残った値の条件を解析できない。</b>
+    /// 外した値 (既定の構成の値を含む) は、その木では決まった値で展開される。
+    /// 残った値の原子は並べる対象のままなので、<c>#if Q == 0</c> のような外した値の条件を、残った値のために並べられなかったと記録し、
+    /// 残った値の構成を作っていた。
+    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、頂点ファクトリの値ごとに書き分けたマクロの使用で、
+    /// 定義がある値 (0〜15) だけを並べ直す。MeshDecals.usf では、定義が存在しない値 (16〜20) の構成を作り、上限 (CF0102) に届いていた。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> WithWholeValueAxes(ImmutableArray<string> conflicts, ImmutableHashSet<string> merged)
+    {
+        HashSet<string> names = new(
+            conflicts.Select(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : null).OfType<string>(),
+            StringComparer.Ordinal);
+
+        return names.Count == 0
+            ? conflicts
+            : conflicts.Concat(merged.Where(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) && names.Contains(name)));
+    }
 
     /// <summary>既定の構成で定義するシンボルを求める。</summary>
     /// <param name="predefined">構成に関わらず定義するマクロ。</param>

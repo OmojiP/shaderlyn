@@ -809,6 +809,7 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <param name="start">領域の開始位置。</param>
     /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
+    /// <param name="first">最初の分岐の中で成り立つ条件 (囲む並べた分岐の条件も含む)。不明な場合は <see langword="null"/>。</param>
     /// <returns>呼んでいれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
@@ -837,8 +838,14 @@ internal sealed partial class ShaderPreprocessor
     /// 上の例の <c>#if</c> の側は 2 個の引数の定義だけで展開される。
     /// 複製できずに 1 通りで展開したら、そのシンボルを並べ直す (<see cref="NoteMergedMacroUse"/>)。
     /// </para>
+    /// <para>
+    /// <b>最初の分岐の中の使用は、その分岐の条件で定義を絞ってから、複製の上限と比較する</b> (<paramref name="first"/>)。
+    /// 複製するときも同じ条件で絞るので、上限を超えるマクロでも複製できる
+    /// (HDRP の LitDataIndividualLayer.hlsl の <c>#ifdef _THICKNESSMAP_IDX</c> の中の <c>SAMPLER_THICKNESSMAP_IDX</c>)。
+    /// <c>#elif</c>・<c>#else</c> の側は条件で絞らない。
+    /// </para>
     /// </remarks>
-    private bool CallsConfigurationDependentMacro(int start, int end)
+    private bool CallsConfigurationDependentMacro(int start, int end, SymbolCondition? first = null)
     {
         if (_conditionallyDefinedMacros.Count == 0)
         {
@@ -846,6 +853,8 @@ internal sealed partial class ShaderPreprocessor
         }
 
         ImmutableArray<ShaderSyntaxToken> tokens = CurrentSource.Tokens;
+        SymbolCondition? within = first;
+        int depth = 0;
 
         for (int i = start; i < end && i < tokens.Length; i++)
         {
@@ -855,6 +864,14 @@ internal sealed partial class ShaderPreprocessor
             // 数えると、条件付きで定義したマクロを条件や本体で見るだけの領域も並べず、その条件を並べ直しの原因にしていた (HDRP の ProbeVolume.hlsl)。
             if (IsDirectiveAt(tokens, i))
             {
+                switch (i + 1 < tokens.Length ? tokens[i + 1].Text : null)
+                {
+                    case "if" or "ifdef" or "ifndef": depth++; break;
+                    case "endif": depth--; break;
+                    case "elif" or "else" when depth == 0: within = null; break;
+                    default: break;
+                }
+
                 for (i++; i + 1 < tokens.Length && !tokens[i + 1].IsAtLineStart; i++)
                 {
                 }
@@ -864,7 +881,7 @@ internal sealed partial class ShaderPreprocessor
 
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
                 && IsConditionallyDefined(tokens[i].Text)
-                && !IsCoveredByHoisting(tokens[i].Text))
+                && !IsCoveredByHoisting(tokens[i].Text, within))
             {
                 return true;
             }
@@ -1273,7 +1290,7 @@ internal sealed partial class ShaderPreprocessor
         if (!reading.UseMacroConditions
             || index >= line.Length
             || line[index].Kind != ShaderSyntaxKind.IdentifierToken
-            || GetHoistableDefinitions(line[index].Text, checkCallForm: false) is not { } definitions
+            || GetHoistableDefinitions(line[index].Text, checkCallForm: false, anyCount: true) is not { } definitions
             || definitions.Any(d => d.Definition is { IsFunctionLike: true }))
         {
             return null;
@@ -2018,7 +2035,8 @@ internal sealed partial class ShaderPreprocessor
     {
         foreach (string name in names)
         {
-            if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols))
+            // どの構成でも同じ定義の場合は、条件の値は構成で変わらない (IsSameInEveryConfiguration)。
+            if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name))
             {
                 _mergedMacroConflicts.UnionWith(symbols);
                 Record(recording => recording.MergedMacroConflicts.UnionWith(symbols));

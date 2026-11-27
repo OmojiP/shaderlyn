@@ -369,7 +369,8 @@ internal sealed partial class ShaderPreprocessor
                 }),
             ];
 
-            if (live.Count != 1 || !ReferenceEquals(live[0].Definition, _macros.GetValueOrDefault(name)))
+            // 本体が同じ定義は 1 つの分岐にまとめてある (GetHoistableDefinitions)。同じ定義かは本体で比較する。
+            if (live.Count != 1 || !IsSameDefinition(name, live[0].Definition, _macros.GetValueOrDefault(name)))
             {
                 ImmutableArray<string> conflicting = [.. definitions.SelectMany(d => d.Condition.EnumerateSymbols()).Distinct(StringComparer.Ordinal)];
                 _mergedMacroConflicts.UnionWith(conflicting);
@@ -383,7 +384,8 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
-        if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols))
+        // どの構成でも同じ定義の場合は、展開は構成で変わらない (IsSameInEveryConfiguration)。
+        if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name))
         {
             _mergedMacroConflicts.UnionWith(symbols);
             Record(recording => recording.MergedMacroConflicts.UnionWith(symbols));
@@ -420,6 +422,95 @@ internal sealed partial class ShaderPreprocessor
 
         return !use.IsUnknown && !_options.SymbolConstraints.IsPossible(use.And(definition.Condition.Negate()));
     }
+
+    /// <summary>
+    /// 並べた分岐で定義したマクロが、今の位置ではどの構成でも同じ定義になるかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>どの構成でも定義があり、どの定義も今のマクロ表の定義と同じ本体の場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>どの構成でも同じ定義の場合は、使用しても展開は構成で変わらない。並べ直す必要はない。</b>
+    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、<c>MANUAL_VERTEX_FETCH</c> を頂点ファクトリの値ごとに <c>1</c> と定義する。
+    /// MeshDecals.usf が宣言した値はどれも定義する値なので、LocalVertexFactory.ush の <c>#ifndef</c> の側の <c>0</c> の定義は、どの構成にも存在しない。
+    /// 以前は並べた分岐で定義したマクロとして、<c>#if MANUAL_VERTEX_FETCH</c> の使用で値のシンボルをすべて並べ直していた。
+    /// </para>
+    /// <para>
+    /// どの構成でも定義があるかは、今いる並べた分岐の条件と宣言の制約の下で、定義がある条件が「常に」になるかで判定する (<see cref="GetDefinedCondition"/>)。
+    /// </para>
+    /// </remarks>
+    private bool IsSameInEveryConfiguration(string name)
+    {
+        // 答えは定義と今いる並べた分岐の条件で決まる。定義が変われば捨てる (ForgetHoistLookups)。
+        // マクロを使用するたびに求めると、Unreal の頂点ファクトリのヘッダを取り込むファイルで、確保量が 2 倍近くになった。
+        (string, SymbolCondition) key = (name, CurrentCondition);
+
+        if (!_everyConfigurationLookups.TryGetValue(key, out bool same))
+        {
+            same = ComputeIsSameInEveryConfiguration(name);
+            _everyConfigurationLookups[key] = same;
+        }
+
+        return same;
+    }
+
+    /// <summary><see cref="IsSameInEveryConfiguration"/> の結果。名前と、今いる並べた分岐の条件ごと。</summary>
+    private readonly Dictionary<(string Name, SymbolCondition Where), bool> _everyConfigurationLookups = [];
+
+    /// <summary><see cref="IsSameInEveryConfiguration"/> を求める。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>どの構成でも同じ定義の場合は <see langword="true"/>。</returns>
+    private bool ComputeIsSameInEveryConfiguration(string name)
+    {
+        if (!_macros.TryGetValue(name, out MacroDefinition? current))
+        {
+            return false;
+        }
+
+        // 本体の比較を先に行う。定義がある条件を求めるのは、宣言の制約で条件を調べるので重い (Unreal の頂点ファクトリの値は 20 を超える)。
+        bool any = false;
+
+        if (_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? root))
+        {
+            foreach (ConditionalMacro definition in root)
+            {
+                any = true;
+
+                if (!IsSameDefinition(name, definition.Definition, current))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (_headerDefinitions.TryGetValue(name, out ConditionalDefinitions? header))
+        {
+            if (!IsCurrent(name, header))
+            {
+                return false;
+            }
+
+            foreach (ConditionalDefinition definition in header.Definitions)
+            {
+                any = true;
+
+                if (!IsSameDefinition(name, definition.Definition, current))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return any && GetDefinedCondition(name) is { IsAlways: true };
+    }
+
+    /// <summary>2 つの定義が、同じ本体の定義かを判定する。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="a">一方の定義。定義が存在しない場合は <see langword="null"/>。</param>
+    /// <param name="b">もう一方の定義。</param>
+    /// <returns>どちらも存在しないか、同じ本体の場合は <see langword="true"/>。</returns>
+    private static bool IsSameDefinition(string name, MacroDefinition? a, MacroDefinition? b)
+        => ReferenceEquals(a, b) || (a is not null && b is not null && HashMacro(name, a) == HashMacro(name, b));
 
     /// <summary>条件付きで覚えるマクロの定義 1 つ。</summary>
     /// <param name="Body">名前より後ろの記述。仮引数の括弧も含む。</param>

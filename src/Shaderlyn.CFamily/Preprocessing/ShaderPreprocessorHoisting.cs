@@ -278,12 +278,17 @@ internal sealed partial class ShaderPreprocessor
 
         // 文に書かれた名前そのものが条件で中身の変わるマクロでなくても、
         // その本体を通して参照していれば、そのマクロの定義ごとに複製する (#define APPLY BODY の APPLY)。
-        string? hoisted = GetHoistableDefinitions(nameToken.Text) is not null
+        // 関数形式マクロの実引数に書かれていても同じである (SAMPLE_TEXTURE2D(_MaskMap, SAMPLER_MASKMAP_IDX, uv))。
+        string? hoisted = GetHoistableDefinitions(nameToken.Text, anyCount: true) is not null
             ? nameToken.Text
-            : FindHoistableThroughMacros(nameToken.Text);
+            : FindHoistableThroughMacros(nameToken.Text) ?? FindHoistableInArguments(nameToken.Text);
+
+        // 並べた分岐の中の場合は、分岐の条件と同時に成り立つ定義だけを複製する。上限もその数と比較する。
+        bool inKeptBranch = IsInKeptBranch;
+        SymbolCondition enclosing = CurrentCondition;
 
         if (hoisted is null
-            || GetHoistableDefinitions(hoisted, checkCallForm: hoisted == nameToken.Text) is not { } branches)
+            || GetHoistableDefinitions(hoisted, checkCallForm: hoisted == nameToken.Text, within: enclosing) is not { } branches)
         {
             return false;
         }
@@ -296,9 +301,6 @@ internal sealed partial class ShaderPreprocessor
         }
 
         // 並べた分岐の中の場合は、文の手前までを分岐の条件の範囲として閉じる。複製はそれぞれの条件の範囲になる。
-        bool inKeptBranch = IsInKeptBranch;
-        SymbolCondition enclosing = CurrentCondition;
-
         if (inKeptBranch)
         {
             CloseConditionalRangeAt(anchor.OutputIndex);
@@ -315,7 +317,7 @@ internal sealed partial class ShaderPreprocessor
 
             ImmutableArray<ShaderSyntaxToken> unit = TakeUnit(anchor, unitEnd);
             List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> combined =
-                WithinCondition(CombineWithOtherMacros(hoisted, branches, unit), enclosing);
+                WithinCondition(CombineWithOtherMacros(hoisted, branches, unit, enclosing), enclosing);
 
             if (combined.Count == 0)
             {
@@ -456,6 +458,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="hoisted">複製のきっかけになったマクロ。</param>
     /// <param name="branches">そのマクロの分岐。</param>
     /// <param name="unit">複製する文のトークン。</param>
+    /// <param name="enclosing">囲む並べた分岐の条件。ほかのマクロの定義も、この条件と同時に成り立つものに絞る。</param>
     /// <returns>分岐ごとの条件と、そのとき使う各マクロの定義。</returns>
     /// <remarks>
     /// <para>
@@ -476,7 +479,8 @@ internal sealed partial class ShaderPreprocessor
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> CombineWithOtherMacros(
         string hoisted,
         List<(SymbolCondition Condition, MacroDefinition? Definition)> branches,
-        ImmutableArray<ShaderSyntaxToken> unit)
+        ImmutableArray<ShaderSyntaxToken> unit,
+        SymbolCondition enclosing)
     {
         List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> single =
             [.. branches.Select(b => (b.Condition, ImmutableArray.Create<(string Name, MacroDefinition? Definition)>((hoisted, b.Definition))))];
@@ -492,7 +496,7 @@ internal sealed partial class ShaderPreprocessor
 
         foreach (string other in others)
         {
-            if (GetHoistableDefinitions(other, checkCallForm: false) is not { } otherBranches)
+            if (GetHoistableDefinitions(other, checkCallForm: false, within: enclosing) is not { } otherBranches)
             {
                 continue;
             }
@@ -542,7 +546,7 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            if (GetHoistableDefinitions(token.Text, checkCallForm: false) is not null)
+            if (GetHoistableDefinitions(token.Text, checkCallForm: false, anyCount: true) is not null)
             {
                 found.Add(token.Text);
                 continue;
@@ -572,7 +576,7 @@ internal sealed partial class ShaderPreprocessor
                     continue;
                 }
 
-                if (GetHoistableDefinitions(token.Text, checkCallForm: false) is not null)
+                if (GetHoistableDefinitions(token.Text, checkCallForm: false, anyCount: true) is not null)
                 {
                     found.Add(token.Text);
                 }
@@ -684,11 +688,29 @@ internal sealed partial class ShaderPreprocessor
     /// 別のマクロの本体を通して参照しているときは、呼び出しの形かを確かめない (<paramref name="checkCallForm"/>)。
     /// 次のトークンは外側のマクロの後ろであり、内側のマクロの後ろではない。
     /// </para>
+    /// <para>
+    /// <b>複製の数の上限 (<see cref="MaxHoistedBranches"/>) は、使用する位置の条件で絞ってから比較する</b> (<paramref name="within"/>)。
+    /// HDRP の LayeredLitData.hlsl は、層ごとのサンプラーを <c>#if</c>・<c>#elif</c> で 4 つ以上に書き分け、
+    /// LitDataIndividualLayer.hlsl はそれを層のキーワードの <c>#ifdef</c> の中で使用する。
+    /// 分岐の条件と同時に成り立つ定義は、多くの場合、上限より少ない。
+    /// <paramref name="within"/> を渡さない場合は、絞らずに上限と比較する。
+    /// 複製のきっかけを探すときだけは、上限と比較しない (<paramref name="anyCount"/>)。きっかけが見つかってから、使用する位置の条件で絞って比較する。
+    /// </para>
+    /// <para>
+    /// <b>領域を並べるかを決める判定 (<see cref="IsCoveredByHoisting"/>) では、上限と比較する。</b>
+    /// その時点では使用する位置が不明なので、絞れるかも不明である。
+    /// 比較しないと、上限を超えるマクロを定義する領域も並べ、使用する位置で複製できずに並べ直しになる
+    /// (URP の Shadows.hlsl の <c>SAMPLE_SHADOWMASK</c>)。
+    /// </para>
     /// </remarks>
     /// <param name="checkCallForm">関数形式マクロが呼び出しの形で書かれているかを確かめるかどうか。</param>
+    /// <param name="anyCount">定義の数を上限と比較しないかどうか。<paramref name="within"/> を渡した場合は使用しない。</param>
+    /// <param name="within">使用する位置の条件 (囲む並べた分岐の条件)。渡した場合は、この条件と同時に成り立つ分岐に絞り、条件を掛け合わせて返す。</param>
     private List<(SymbolCondition Condition, MacroDefinition? Definition)>? GetHoistableDefinitions(
         string name,
-        bool checkCallForm = true)
+        bool checkCallForm = true,
+        SymbolCondition? within = null,
+        bool anyCount = false)
     {
         // 解析しているファイルと利用者のヘッダの定義を先に見る。利用者のヘッダの定義は、どちらの記録にもある。
         bool fromHeader = false;
@@ -730,6 +752,19 @@ internal sealed partial class ShaderPreprocessor
             return null;
         }
 
+        // 本体が同じ定義は、条件の論理和で 1 つの分岐にする。展開は同じトークン列になる。
+        // Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、MANUAL_VERTEX_FETCH を頂点ファクトリの値ごとに同じ 1 と定義する。
+        // 分けたままだと、値の数だけ分岐ができて複製の上限を超えていた。
+        definitions =
+        [
+            .. definitions
+                .GroupBy(d => d.Body, StringComparer.Ordinal)
+                .Select(group => group.First() with
+                {
+                    Condition = group.Skip(1).Aggregate(group.First().Condition, (condition, d) => condition.Or(d.Condition)),
+                }),
+        ];
+
         List<(SymbolCondition, MacroDefinition?)> branches = [];
         SymbolCondition covered = SymbolCondition.Never;
 
@@ -753,7 +788,18 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        return branches.Count is >= 2 and <= MaxHoistedBranches ? branches : null;
+        if (within is not { } enclosing)
+        {
+            return branches.Count >= 2 && (anyCount || branches.Count <= MaxHoistedBranches) ? branches : null;
+        }
+
+        // 分岐の条件の下で 1 つの定義しか成り立たなくても複製する。マクロ表には既定の構成の定義が入っており、その定義とは限らない。
+        List<(SymbolCondition Condition, MacroDefinition? Definition)> live = enclosing.IsAlways
+            ? branches
+            : [.. WithinCondition([.. branches.Select(b => (b.Item1, ImmutableArray.Create<(string Name, MacroDefinition? Definition)>((name, b.Item2))))], enclosing)
+                .Select(b => (b.Condition, b.Definitions[0].Definition))];
+
+        return live.Count >= (enclosing.IsAlways ? 2 : 1) && live.Count <= MaxHoistedBranches ? live : null;
     }
 
     /// <summary>
@@ -802,8 +848,16 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private readonly Dictionary<MacroDefinition, string?> _hoistLookups = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary><see cref="_hoistLookups"/> と同じ。定義の数を複製の上限と比較せずに探した結果。</summary>
+    private readonly Dictionary<MacroDefinition, string?> _hoistLookupsAnyCount = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>本体をたどった結果を捨てる。条件付きで覚えた定義が変わったときに呼ぶ。</summary>
-    private void ForgetHoistLookups() => _hoistLookups.Clear();
+    private void ForgetHoistLookups()
+    {
+        _hoistLookups.Clear();
+        _hoistLookupsAnyCount.Clear();
+        _everyConfigurationLookups.Clear();
+    }
 
     /// <summary>
     /// マクロの本体を通して参照している、条件で中身の変わるマクロを探す。
@@ -827,30 +881,91 @@ internal sealed partial class ShaderPreprocessor
             return null;
         }
 
-        return FindHoistableInBody(name, outer);
+        return FindHoistableInBody(name, outer, anyCount: true);
+    }
+
+    /// <summary>
+    /// 関数形式マクロの呼び出しの実引数に書かれた、条件で中身の変わるマクロを探す。
+    /// </summary>
+    /// <param name="name">文に書かれたマクロの名前。今のトークンである。</param>
+    /// <returns>最初に見つかったマクロ。存在しない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>実引数の中のマクロは、外側のマクロを展開する途中で展開される。</b>
+    /// そこは文の途中なので、その名前を処理する時点では複製できない。
+    /// 外側のマクロの名前を処理する時点で、実引数のトークンを調べておく。
+    /// 見つからなければ、そのマクロは 1 つの構成の値でしか展開されず、使用したシンボルを並べ直すことになる
+    /// (HDRP の LitDataIndividualLayer.hlsl の <c>SAMPLE_UVMAPPING_TEXTURE2D(ADD_IDX(_MaskMap), SAMPLER_MASKMAP_IDX, ...)</c>)。
+    /// </para>
+    /// <para>
+    /// 2 つ以上見つかった場合も、最初のものを返す。ほかは組み合わせの複製に加わる (<see cref="CombineWithOtherMacros"/>)。
+    /// 閉じ括弧が見つからない呼び出しと、途中に指令がある呼び出しは調べない。
+    /// </para>
+    /// </remarks>
+    private string? FindHoistableInArguments(string name)
+    {
+        TokenSource source = CurrentSource;
+        ImmutableArray<ShaderSyntaxToken> tokens = source.Tokens;
+        int open = source.Index + 1;
+
+        if (!_macros.TryGetValue(name, out MacroDefinition? macro)
+            || !macro.IsFunctionLike
+            || open >= tokens.Length
+            || tokens[open].Kind != ShaderSyntaxKind.OpenParenToken)
+        {
+            return null;
+        }
+
+        int depth = 0;
+
+        for (int i = open; i < tokens.Length && i - open < MaxHoistedUnitTokens; i++)
+        {
+            ShaderSyntaxToken token = tokens[i];
+
+            if (token.Kind == ShaderSyntaxKind.HashToken && token.IsAtLineStart)
+            {
+                return null;
+            }
+
+            if (token.Kind == ShaderSyntaxKind.OpenParenToken)
+            {
+                depth++;
+            }
+            else if (token.Kind == ShaderSyntaxKind.CloseParenToken && --depth == 0)
+            {
+                List<string> found = CollectHoistableMacros([.. tokens.Skip(open + 1).Take(i - open - 1)]);
+                return found.Count > 0 ? found[0] : null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
     /// その名前を使用する文を、定義ごとに複製できるかを判定する。
     /// </summary>
     /// <param name="name">構成によって定義が変わるマクロの名前。</param>
+    /// <param name="within">使用する位置の条件。分かっていれば、定義をこの条件で絞ってから複製の上限と比較する。</param>
     /// <returns>定義を条件付きですべて覚えている (本体を通して参照するマクロも含む) 場合は <see langword="true"/>。</returns>
     /// <remarks>
     /// 並べるかを決める時点では、使用する位置の形 (呼び出しの形か) は不明なので確認しない。
     /// 複製できなかったら、展開のときに並べ直す (<see cref="NoteMergedMacroUse"/>)。
     /// </remarks>
-    private bool IsCoveredByHoisting(string name)
+    private bool IsCoveredByHoisting(string name, SymbolCondition? within = null)
         => IsHoistingEnabled
-           && (GetHoistableDefinitions(name, checkCallForm: false) is not null
+           && (GetHoistableDefinitions(name, checkCallForm: false, within: within) is not null
                || (_macros.TryGetValue(name, out MacroDefinition? macro) && FindHoistableInBody(name, macro) is not null));
 
     /// <summary>マクロの本体を通して参照している、条件で中身の変わるマクロを探す。</summary>
     /// <param name="name">文に書かれたマクロの名前。</param>
     /// <param name="outer">その定義。</param>
+    /// <param name="anyCount">定義の数を複製の上限と比較しないかどうか (<see cref="GetHoistableDefinitions"/>)。</param>
     /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
-    private string? FindHoistableInBody(string name, MacroDefinition outer)
+    private string? FindHoistableInBody(string name, MacroDefinition outer, bool anyCount = false)
     {
-        if (_hoistLookups.TryGetValue(outer, out string? cached))
+        Dictionary<MacroDefinition, string?> lookups = anyCount ? _hoistLookupsAnyCount : _hoistLookups;
+
+        if (lookups.TryGetValue(outer, out string? cached))
         {
             return cached;
         }
@@ -861,7 +976,7 @@ internal sealed partial class ShaderPreprocessor
         Walk(outer, depth: 1);
 
         string? result = found.Count == 1 ? found.First() : null;
-        _hoistLookups[outer] = result;
+        lookups[outer] = result;
 
         return result;
 
@@ -879,7 +994,7 @@ internal sealed partial class ShaderPreprocessor
                     continue;
                 }
 
-                if (GetHoistableDefinitions(token.Text, checkCallForm: false) is not null)
+                if (GetHoistableDefinitions(token.Text, checkCallForm: false, anyCount: anyCount) is not null)
                 {
                     found.Add(token.Text);
                 }

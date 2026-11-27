@@ -919,4 +919,100 @@ public sealed class VariantShapeTests
         Assert.Contains(result.Tokens, t => t.Text == "_Two");
         Assert.DoesNotContain(result.Tokens, t => t.Text == "_Zero");
     }
+
+    /// <summary>
+    /// ヘッダが書き分けたマクロを、別のマクロの実引数の中で使用する文も、定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 実引数の中のマクロは、外側のマクロを展開する途中で展開されるので、その名前を処理する時点では文の途中である。
+    /// 以前は複製せず、使用したシンボルを並べ直して構成ごとに展開していた
+    /// (HDRP の LitDataIndividualLayer.hlsl の <c>SAMPLE_UVMAPPING_TEXTURE2D(ADD_IDX(_MaskMap), SAMPLER_MASKMAP_IDX, ...)</c>)。
+    /// </remarks>
+    [Fact]
+    public void 書き分けたマクロを別のマクロの実引数で使用する文は定義ごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma shader_feature_local _M0\n#pragma shader_feature_local _M1\n#include \"Layer.hlsl\"\n"
+            + "Texture2D _T;\nSamplerState s0;\nSamplerState s1;\nSamplerState s2;\n"
+            + "float4 F(float2 uv)\n{\n    float4 c = SAMPLE(_T, SAMP, uv);\n    return c;\n}",
+            ("Layer.hlsl", "#define SAMPLE(t, s, uv) t.Sample(s, uv)\n#if defined(_M0)\n#define SAMP s0\n#elif defined(_M1)\n#define SAMP s1\n#else\n#define SAMP s2\n#endif\n"));
+
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(
+            ["s0", "s1", "s2"],
+            result.ConditionalRegions
+                .Where(r => r.IsHoisted)
+                .Select(r => result.Tokens.Skip(r.Start).Take(r.Length).First(t => t.Text.StartsWith('s') && t.Text.Length == 2).Text));
+    }
+
+    /// <summary>
+    /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <c>SAMP</c> は 4 つの定義と、どの定義も存在しない構成の 5 通りで、上限 (4) を超える。
+    /// <c>#ifdef _M1</c> の中で成り立つのは、<c>_M0</c> の定義と <c>_M1</c> の定義の 2 通りである。
+    /// 以前は 5 通りのまま上限と比較して複製せず、使用したシンボルを並べ直していた
+    /// (HDRP の LayeredLitData.hlsl の <c>SAMPLER_THICKNESSMAP_IDX</c>)。
+    /// </remarks>
+    [Fact]
+    public void 書き分けた定義が上限を超えても分岐の条件で絞れば複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma shader_feature_local _M0\n#pragma shader_feature_local _M1\n#pragma shader_feature_local _M2\n#pragma shader_feature_local _M3\n"
+            + "#include \"Layer.hlsl\"\n"
+            + "Texture2D _T;\nSamplerState s0;\nSamplerState s1;\nSamplerState s2;\nSamplerState s3;\n"
+            + "float4 F(float2 uv)\n{\n    float4 c = 0;\n#ifdef _M1\n    c = _T.Sample(SAMP, uv);\n#endif\n    return c;\n}",
+            ("Layer.hlsl", "#if defined(_M0)\n#define SAMP s0\n#elif defined(_M1)\n#define SAMP s1\n#elif defined(_M2)\n#define SAMP s2\n#elif defined(_M3)\n#define SAMP s3\n#endif\n"));
+
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(
+            ["s0", "s1"],
+            result.ConditionalRegions
+                .Where(r => r.IsHoisted)
+                .Select(r => result.Tokens.Skip(r.Start).Take(r.Length).First(t => t.Text.StartsWith('s') && t.Text.Length == 2).Text));
+    }
+
+    /// <summary>
+    /// 値の軸の値ごとに同じ本体で定義したマクロの値を、条件で読み取ることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、<c>MANUAL_VERTEX_FETCH</c> を頂点ファクトリの値ごとに <c>1</c> と定義し、
+    /// LocalVertexFactory.ush が <c>#ifndef</c> で <c>0</c> と定義してから <c>#if MANUAL_VERTEX_FETCH</c> で使用する。
+    /// 以前は値ごとの定義を別々の分岐として数え、複製の上限を超えるとして条件でマクロの値を読み取らず、値のシンボルをすべて並べ直していた。
+    /// 本体が同じ定義は 1 つの分岐にまとめ、条件でマクロの値を読み取る処理は上限と比較しない。
+    /// </remarks>
+    [Fact]
+    public void 値ごとに同じ本体で定義したマクロの値を条件で読み取る()
+    {
+        ImmutableHashSet<string> symbols = ["Q==1", "Q==2", "Q==3", "Q==4", "Q==5", "Q==6", "Q==7"];
+        string generated = "#ifndef Q\n#define Q 1\n#endif\n#if Q == 0\n"
+            + string.Concat(Enumerable.Range(1, 7).Select(v => $"#elif Q == {v}\n" + (v % 2 == 1 ? "#ifndef MVF\n#define MVF 1\n#endif\n" : "")))
+            + "#endif\n";
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = symbols,
+            DeclaredSymbols = symbols,
+            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
+            ValueSymbols = VariantValues.Collect(symbols),
+            PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("Q", "1"),
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
+            {
+                ["Generated.ush"] = generated,
+                ["Local.ush"] = "#ifndef MVF\n#define MVF 0\n#endif\n#if MVF\nfloat4 _Manual;\n#else\nfloat4 _Auto;\n#endif\n",
+            }),
+        };
+
+        SourceText root = SourceText.From("#include \"Generated.ush\"\n#include \"Local.ush\"\nfloat4 _Root;\n", "Root.usf");
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(root);
+
+        Assert.Empty(result.BothBranchDeclines);
+        Assert.True(result.MergedMacroConflicts.IsDefaultOrEmpty);
+        Assert.Contains(result.Tokens, t => t.Text == "_Manual");
+        Assert.Contains(result.Tokens, t => t.Text == "_Auto");
+    }
 }

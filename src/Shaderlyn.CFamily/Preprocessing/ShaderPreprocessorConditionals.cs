@@ -298,7 +298,7 @@ internal sealed partial class ShaderPreprocessor
         ConditionalRegionLayout layout =
             ConditionalRegionScanner.Scan(CurrentSource.Tokens, CurrentSource.Index, out int end);
 
-        if (FindDeclineReason(layout, end, directive) is { } reason)
+        if (FindDeclineReason(layout, end, directive, condition) is { } reason)
         {
             // #define しか無い領域なら、使う文を定義ごとに複製して補えることがある。
             // 補えたかは展開を終えてから決める (RestoreHoistedDeclines)。
@@ -498,8 +498,13 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="layout">領域の形。</param>
     /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
     /// <param name="directive">指令名のトークン。</param>
+    /// <param name="condition">最初の分岐の条件。</param>
     /// <returns>並べられない理由。並べてよければ <see langword="null"/>。</returns>
-    private BothBranchDeclineReason? FindDeclineReason(ConditionalRegionLayout layout, int end, ShaderSyntaxToken directive)
+    private BothBranchDeclineReason? FindDeclineReason(
+        ConditionalRegionLayout layout,
+        int end,
+        ShaderSyntaxToken directive,
+        SymbolCondition condition)
     {
         if (!CurrentSource.IsFile)
         {
@@ -523,7 +528,7 @@ internal sealed partial class ShaderPreprocessor
             };
         }
 
-        return CallsConfigurationDependentMacro(CurrentSource.Index, end)
+        return CallsConfigurationDependentMacro(CurrentSource.Index, end, CurrentCondition.And(condition))
             ? BothBranchDeclineReason.CallsConfigurationDependentMacro
             : null;
     }
