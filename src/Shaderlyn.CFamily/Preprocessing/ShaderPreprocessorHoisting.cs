@@ -691,9 +691,12 @@ internal sealed partial class ShaderPreprocessor
         bool checkCallForm = true)
     {
         // 解析しているファイルと利用者のヘッダの定義を先に見る。利用者のヘッダの定義は、どちらの記録にもある。
+        bool fromHeader = false;
+
         if (!_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? recorded))
         {
             recorded = GetHoistableHeaderDefinitions(name);
+            fromHeader = true;
 
             if (recorded is null)
             {
@@ -710,9 +713,12 @@ internal sealed partial class ShaderPreprocessor
                 .Where(d => !d.Condition.IsNever),
         ];
 
-        if (definitions.Count < 2
+        // ヘッダの定義が条件付きの 1 つだけの場合は、定義が存在する構成と存在しない構成に複製する。
+        bool single = fromHeader && definitions.Count == 1;
+
+        if ((definitions.Count < 2 && !single)
             || definitions.Any(d => d.Condition.IsUnknown || d.Condition.IsAlways)
-            || definitions.Select(d => d.Body).Distinct(StringComparer.Ordinal).Count() < 2)
+            || (!single && definitions.Select(d => d.Body).Distinct(StringComparer.Ordinal).Count() < 2))
         {
             return null;
         }
@@ -757,25 +763,27 @@ internal sealed partial class ShaderPreprocessor
     /// <returns>条件付きの定義。複製に使用できない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>最後の定義が、今のマクロ表の定義と同じものである場合に限る。</b>
-    /// ヘッダの定義の記録は、並べた分岐の <c>#define</c> と、そのあとのヘッダの <c>#define</c> で更新する。
+    /// <b>記録が今のマクロ表と一致する場合に限る</b> (<see cref="IsCurrent"/>)。
+    /// ヘッダの定義の記録は、ヘッダの <c>#define</c> と <c>#undef</c> で更新する。
     /// 解析しているファイルが再定義したときや、<c>#undef</c> したときは更新しない。
     /// そのとき記録とマクロ表が一致しないので、古い記録で複製せず、今までどおり展開する (並べ直しになる)。
+    /// </para>
+    /// <para>
+    /// 定義が条件付きの 1 つだけの名前 (並べた分岐でだけ定義した、並べた分岐で <c>#undef</c> した) も返す。使用する文は、定義が存在する構成と存在しない構成に複製する。
     /// </para>
     /// </remarks>
     private List<ConditionalMacro>? GetHoistableHeaderDefinitions(string name)
     {
-        if (!_headerDefinitions.TryGetValue(name, out ImmutableArray<ConditionalDefinition> definitions)
-            || definitions.Length < 2
-            || !_macros.TryGetValue(name, out MacroDefinition? current)
-            || !ReferenceEquals(current, definitions[^1].Definition))
+        if (!_headerDefinitions.TryGetValue(name, out ConditionalDefinitions? recorded)
+            || recorded.Definitions.IsEmpty
+            || !IsCurrent(name, recorded))
         {
             return null;
         }
 
         return
         [
-            .. definitions.Select(d => new ConditionalMacro(
+            .. recorded.Definitions.Select(d => new ConditionalMacro(
                 HashMacro(name, d.Definition).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 d.Condition,
                 d.Definition)),

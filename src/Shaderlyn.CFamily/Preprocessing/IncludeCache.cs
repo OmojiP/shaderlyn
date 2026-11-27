@@ -64,7 +64,7 @@ public sealed record IncludeExpansion(
     ImmutableArray<KeyValuePair<string, string>> MacroKeywordChanges,
     ImmutableArray<string> UnknownMacroSources,
     ImmutableArray<string> CodeIdentifiers,
-    ImmutableArray<KeyValuePair<string, ImmutableArray<ConditionalDefinition>?>> HeaderDefinitionChanges,
+    ImmutableArray<KeyValuePair<string, ConditionalDefinitions?>> HeaderDefinitionChanges,
     ImmutableArray<KeyValuePair<string, ImmutableArray<string>>> MergedMacros,
     ImmutableArray<string> MergedMacroConflicts,
     ImmutableArray<IncludeReference> Includes,
@@ -107,6 +107,26 @@ public readonly record struct FirstInclusion(string FilePath, string IncludingFi
 /// <param name="Condition">その定義が有効な条件。</param>
 /// <param name="Definition">定義。</param>
 public readonly record struct ConditionalDefinition(SymbolCondition Condition, MacroDefinition Definition);
+
+/// <summary>
+/// 1 つの名前の、条件付きで覚えたマクロの定義。
+/// </summary>
+/// <param name="Definitions">定義と、それぞれが有効な条件。どの定義も有効でない構成では、その名前は定義されていない。</param>
+/// <param name="Current">
+/// 最後に書いたときにマクロ表に入れた定義。<c>#undef</c> した場合は <see langword="null"/>。
+/// マクロ表がこれと違えば、記録の後に別の書き換え (解析しているファイルの再定義など) があったので、記録は古い。
+/// </param>
+public sealed record ConditionalDefinitions(ImmutableArray<ConditionalDefinition> Definitions, MacroDefinition? Current)
+{
+    /// <summary>
+    /// 定義に、キーワードそのもの (有効なら 1 と定義される) を含めているか。
+    /// </summary>
+    /// <remarks>
+    /// キーワードの名前は、ふだんは「キーワードそのもの ∨ 定義した条件」として読む。
+    /// 並べた分岐で <c>#undef</c> したキーワードは、その読み方では表せないので、キーワードそのものも定義の 1 つとして縮める。
+    /// </remarks>
+    public bool IncludesKeyword { get; init; }
+}
 
 /// <summary>
 /// 1 つの取り込みの展開が、書く前に読んだ名前と、読んだときの状態。

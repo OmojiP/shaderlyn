@@ -57,6 +57,12 @@ internal sealed partial class ShaderPreprocessor
 
         if (!_macros.TryGetValue(nameToken.Text, out MacroDefinition? macro))
         {
+            // ヘッダが並べた分岐で #undef した名前は、ほかの構成では定義されている。複製せずに名前のまま残す場合は並べ直す。
+            if (_headerDefinitions.TryGetValue(nameToken.Text, out ConditionalDefinitions? undefined) && !undefined.Definitions.IsEmpty)
+            {
+                NoteMergedMacroUse(nameToken.Text);
+            }
+
             return TryExpandPredefinedMacro(nameToken);
         }
 
@@ -550,6 +556,12 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>#if / #elif の条件式を展開しているか。</summary>
     private bool _expandingCondition;
+
+    /// <summary>
+    /// 並べた (両方の分岐を残す) <c>#if</c> か、どの構成でも読み飛ばす分岐の中の条件の式を評価しているか。
+    /// どちらも、展開した値を 1 つの構成の分岐を選ぶのに使用しない。
+    /// </summary>
+    private bool _evaluatingKeptCondition;
 
     /// <summary>
     /// トークン列をマクロ展開する。

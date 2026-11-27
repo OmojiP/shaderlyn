@@ -179,7 +179,7 @@ internal sealed partial class ShaderPreprocessor
         List<KeyValuePair<string, string>> MacroKeywordChanges,
         HashSet<string> UnknownMacroSources,
         HashSet<string> CodeIdentifiers,
-        List<KeyValuePair<string, ImmutableArray<ConditionalDefinition>?>> HeaderDefinitionChanges,
+        List<KeyValuePair<string, ConditionalDefinitions?>> HeaderDefinitionChanges,
         Dictionary<string, ImmutableArray<string>> MergedMacros,
         HashSet<string> MergedMacroConflicts,
         HashSet<string> ResolvedIncludes,
@@ -299,7 +299,7 @@ internal sealed partial class ShaderPreprocessor
     /// そちらは再定義の食い違いの報告にも使い、ヘッダの定義を入れるとヘッダ同士の差し替えまで報告してしまう。
     /// </para>
     /// </remarks>
-    private readonly TrackedTable<ImmutableArray<ConditionalDefinition>> _headerDefinitions = new();
+    private readonly TrackedTable<ConditionalDefinitions> _headerDefinitions = new();
 
     /// <summary><see cref="_headerDefinitions"/> の中身のハッシュ。取り込みの展開結果を使い回す鍵に入れる。</summary>
     private ulong _headerDefinitionsHash;
@@ -400,8 +400,7 @@ internal sealed partial class ShaderPreprocessor
             pragmas,
             [.. _resolvedIncludes],
             [.. _unresolvedIncludes],
-            _macros.ToImmutableDictionary().RemoveRange(
-                _macros.ToImmutableDictionary().Keys.Where(name => name.StartsWith(OnceMarkerPrefix, StringComparison.Ordinal))),
+            FinalMacros(),
             [.. _skippedIdentifiers],
             [.. _conditionalIdentifiers],
             [.. _includes],
@@ -437,6 +436,45 @@ internal sealed partial class ShaderPreprocessor
             ReachedErrorDirectives = [.. _reachedErrorDirectives.Distinct()],
             ConditionalErrorDirectives = [.. _conditionalErrorDirectives.Distinct()],
         };
+    }
+
+    /// <summary>展開を終えたときのマクロ表を、結果として返す形にする。</summary>
+    /// <returns>名前と定義。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>ヘッダが並べた分岐で書き分けた名前は、既定の構成で有効な定義にする。</b>
+    /// 並べた分岐はどれも実行されるので、マクロ表には最後に実行した分岐の定義が残っている。
+    /// 補完やホバー、宣言されていない名前の検査はこの表を見るので、既定の構成 (並べたキーワードがどれも無効) の定義にそろえる。
+    /// 以前は、こうした名前は並べ直しで既定の構成として展開し直していたので、同じ値になる。
+    /// </para>
+    /// <para><c>#pragma once</c> の目印の名前は除く。</para>
+    /// </remarks>
+    private ImmutableDictionary<string, MacroDefinition> FinalMacros()
+    {
+        ImmutableDictionary<string, MacroDefinition>.Builder macros = _macros.ToImmutableDictionary().ToBuilder();
+        macros.RemoveRange(macros.Keys.Where(name => name.StartsWith(OnceMarkerPrefix, StringComparison.Ordinal)).ToList());
+
+        foreach ((string name, ConditionalDefinitions recorded) in _headerDefinitions.ToImmutableDictionary())
+        {
+            if (recorded.Definitions.Any(d => d.Condition.IsUnknown) || !IsCurrent(name, recorded))
+            {
+                continue;
+            }
+
+            MacroDefinition? fallback = recorded.Definitions
+                .FirstOrDefault(d => FixUnmergedSymbols(d.Condition).IsSatisfiedBy(symbol => IsPredefined(symbol) == true)).Definition;
+
+            if (fallback is null)
+            {
+                macros.Remove(name);
+            }
+            else
+            {
+                macros[name] = fallback;
+            }
+        }
+
+        return macros.ToImmutable();
     }
 
     /// <summary>

@@ -554,21 +554,32 @@ public sealed class VariantShapeTests
     /// <remarks>
     /// HDRP の Lit.shader は <c>#ifdef _HEIGHTMAP</c> の中で <c>_CONSERVATIVE_DEPTH_OFFSET</c> を定義し、
     /// core の D3D11.hlsl がそれを見て <c>SV_POSITION_QUALIFIERS</c> を <c>#undef</c> して定義し直す。
-    /// <c>#undef</c> があるので <c>_HEIGHTMAP</c> は並べられない。その木でヘッダの分岐だけを並べると、
-    /// 既定の構成に <c>_HEIGHTMAP</c> のときの定義が漏れる。
+    /// <para>
+    /// ヘッダの <c>#ifdef _CONSERVATIVE</c> は <c>_HEIGHTMAP</c> の条件として並べ、その中の <c>#undef</c> は、それまでの定義の条件を縮める。
+    /// <c>QUALIFIERS</c> を使用する <c>struct V</c> は、定義ごとに複製する。
+    /// 既定の木のマクロ表には、既定の構成 (<c>_HEIGHTMAP</c> が無効) の定義が入る。
+    /// </para>
+    /// <para>
+    /// 以前は、並べた分岐の <c>#undef</c> を条件として書けないとして <c>_HEIGHTMAP</c> を並べ直し、構成を作っていた。
+    /// </para>
     /// </remarks>
     [Fact]
-    public void 並べなかったキーワードで定義したマクロの分岐はその木で並べない()
+    public void ヘッダの並べた分岐のundefは定義の条件を縮めて使用する文を複製する()
     {
         ShaderCompilation compilation = Compile(
             "#pragma shader_feature_local _HEIGHTMAP\n#pragma shader_feature_local _OTHER\n#ifdef _HEIGHTMAP\n#define _CONSERVATIVE\n#endif\n#include \"Api.hlsl\"\nstruct V { QUALIFIERS float4 p : SV_Position; };\nfloat F() { return 0; }",
             ("Api.hlsl", "#ifndef API_INCLUDED\n#define API_INCLUDED\n#define QUALIFIERS\n#ifdef _CONSERVATIVE\n#undef QUALIFIERS\n#define QUALIFIERS linear\n#endif\n#endif\n"));
 
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.Macros["QUALIFIERS"].Body);
-        Assert.Equal("_HEIGHTMAP", DescribeVariants(compilation));
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+
+        Assert.Empty(result.Macros["QUALIFIERS"].Body);
+        Assert.Equal("", DescribeVariants(compilation));
         Assert.Equal(
-            "linear",
-            string.Join(" ", compilation.SymbolVariants[0].Tree.PreprocessResult.Macros["QUALIFIERS"].Body.Select(t => t.Text)));
+            [SymbolCondition.Symbol("_HEIGHTMAP", false), SymbolCondition.Symbol("_HEIGHTMAP")],
+            result.ConditionalRegions.Where(r => r.IsHoisted).Select(r => r.Condition));
+        Assert.Equal(
+            SymbolCondition.Symbol("_HEIGHTMAP"),
+            result.ConditionalRegions.Single(r => r.IsHoisted && result.Tokens.Skip(r.Start).Take(r.Length).Any(t => t.Text == "linear")).Condition);
     }
 
     /// <summary>
@@ -756,8 +767,14 @@ public sealed class VariantShapeTests
     /// 並べ直しのために外したキーワードで、条件がヘッダにしか無いものも、有効にした構成を作ることを検証する。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 並べる対象から外したキーワードの条件は、並べられなかったとも記録されない。
     /// 解析しているファイルに条件が無いと、候補のどこにも入らず、何も伝えずに調べないままになっていた。
+    /// </para>
+    /// <para>
+    /// 今は、ヘッダが <c>#ifdef _A</c> の中で定義した <c>V</c> を使用する文を、定義が存在する構成と存在しない構成に複製するので、並べ直さない。
+    /// ヘッダの <c>_A</c> の分岐も既定の木に並ぶ。
+    /// </para>
     /// </remarks>
     [Fact]
     public void 並べ直しで外したキーワードは条件がヘッダにしか無くても展開する()
@@ -767,7 +784,11 @@ public sealed class VariantShapeTests
             ("Def.hlsl", "#ifndef DEF_INCLUDED\n#define DEF_INCLUDED\n#ifdef _A\n#define V 1\n#endif\n#endif\n"),
             ("Use.hlsl", "#ifndef USE_INCLUDED\n#define USE_INCLUDED\n#ifdef _A\nfloat4 _HeaderA;\n#endif\n#endif\n"));
 
-        Assert.Equal("_A", DescribeVariants(compilation));
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOfDeclaration(compilation, "_HeaderA"));
+        Assert.Equal(
+            [SymbolCondition.Symbol("_A"), SymbolCondition.Symbol("_A", false)],
+            compilation.Programs[0].Tree.PreprocessResult.ConditionalRegions.Where(r => r.IsHoisted).Select(r => r.Condition));
     }
 
     /// <summary>

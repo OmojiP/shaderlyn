@@ -421,6 +421,12 @@ internal sealed partial class ShaderPreprocessor
     {
         SymbolCondition keyword = SymbolCondition.Symbol(symbol);
 
+        // 並べた分岐で #undef したキーワードは、キーワードそのものも定義の 1 つとして縮めてある。
+        if (_headerDefinitions.TryGetValue(symbol, out ConditionalDefinitions? recorded) && recorded.IncludesKeyword && IsCurrent(symbol, recorded))
+        {
+            return GetDefinedCondition(symbol) ?? SymbolCondition.Never;
+        }
+
         return GetDefinedCondition(symbol) is { } defined ? keyword.Or(defined) : keyword;
     }
 
@@ -437,7 +443,7 @@ internal sealed partial class ShaderPreprocessor
            || _options.DeclaredSymbols.Contains(name)
            || _options.BothBranchSymbols.Contains(name)
            || _options.IncludedDeclaredSymbols.Contains(name)
-           || _conditionallyDefinedMacros.Contains(name)
+           || IsConditionallyDefined(name)
            || GetDefinedCondition(name) is { IsAlways: false };
 
     /// <summary>その行が、構成によって定義が変わる名前を参照しているかを判定する。</summary>
@@ -451,7 +457,7 @@ internal sealed partial class ShaderPreprocessor
     /// <returns>参照していれば <see langword="true"/>。</returns>
     private bool ReferencesConfigurationDependentMacro(IEnumerable<ShaderSyntaxToken> line)
         => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken
-                             && (_conditionallyDefinedMacros.Contains(token.Text)
+                             && (IsConditionallyDefined(token.Text)
                                  || GetDefinedCondition(token.Text) is { IsAlways: false }));
 
     /// <summary>今の位置が、構成によって結果が変わる条件の中にあるかどうか。</summary>
@@ -635,6 +641,9 @@ internal sealed partial class ShaderPreprocessor
     /// <c>#undef</c> がある領域は扱わない。並べた分岐の <c>#undef</c> は、後ろの分岐のマクロ表を変えてしまう。
     /// </para>
     /// <para>
+    /// 取り込んだヘッダの領域も並べる。ヘッダの定義も、並べた分岐の条件と本体を付けて覚える (<see cref="RecordHeaderDefinition"/>)。
+    /// </para>
+    /// <para>
     /// 入れ子の <c>#if</c> がある領域も並べる。並べた分岐を入れ子の <c>#if</c> が区切っても、
     /// 分岐全体の範囲を記録するので、分岐をまたぐノードにも条件が付く (CloseBranchRange)。
     /// </para>
@@ -644,9 +653,7 @@ internal sealed partial class ShaderPreprocessor
         TokenSource source = CurrentSource;
         ImmutableArray<ShaderSyntaxToken> tokens = source.Tokens;
 
-        if (!IsHoistingEnabled
-            || start >= tokens.Length
-            || !(IsInRootSource(tokens[start]) || IsUserHeaderDefinition(tokens[start])))
+        if (!IsHoistingEnabled || start >= tokens.Length)
         {
             return false;
         }

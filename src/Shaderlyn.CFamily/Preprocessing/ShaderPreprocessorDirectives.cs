@@ -261,6 +261,10 @@ internal sealed partial class ShaderPreprocessor
                     }
                 }
 
+                // 読み飛ばす分岐の中 (2 度目の取り込みでインクルードガードが外れた中身など) の条件は、この木の分岐を選ばない。
+                // 並べた分岐のマクロを使用したとは数えない。並べられなかったかは、今までどおり記録する (構成ごとの展開に必要)。
+                bool skipped = IsSkipping;
+
                 if (kept is null && !isStatic)
                 {
                     // #define しか無い領域として記録済みなら、巻き上げで補えたかの判断をここで確定させない。
@@ -275,11 +279,19 @@ internal sealed partial class ShaderPreprocessor
                         read is null || read.Value.IsUnknown ? BothBranchDeclineReason.UnreadableCondition : null,
                         _conditionals.Count,
                         hoistable);
-
-                    NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+                    if (!skipped)
+                    {
+                        NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+                    }
                 }
 
-                BeginConditional(directiveToken, EvaluateCondition(line), kept);
+                // 並べた条件の式を評価するときの展開は、どれか 1 つの構成の値のためではない (分岐はどちらも並ぶ)。
+                // 読み飛ばす分岐の中の式も、分岐を選ぶのに使用しない。どちらも、並べた分岐で定義したマクロを使用したとは数えない (#if USE_CLUSTER_LIGHT_LOOP)。
+                _evaluatingKeptCondition = kept is not null || skipped;
+                bool taken = EvaluateCondition(line);
+                _evaluatingKeptCondition = false;
+
+                BeginConditional(directiveToken, taken, kept);
                 _conditionals[^1].UndefinedName = ReadNotDefinedName(line);
                 _conditionals[^1].IsConfigurationDependent = !isStatic && ReferencesConfigurationDependentName(line);
                 AddConditionSymbols(_conditionals[^1], line);
@@ -478,7 +490,9 @@ internal sealed partial class ShaderPreprocessor
                 NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
             }
 
+            _evaluatingKeptCondition = state.IsParentSkipping;
             bool condition = EvaluateCondition(line);
+            _evaluatingKeptCondition = false;
 
             state.IsBranchActive = condition && !state.HasTakenBranch && !state.IsParentSkipping;
             state.HasTakenBranch = state.HasTakenBranch || state.IsBranchActive;
@@ -704,7 +718,7 @@ internal sealed partial class ShaderPreprocessor
         for (int i = start; i < end && i < tokens.Length; i++)
         {
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
-                && _conditionallyDefinedMacros.Contains(tokens[i].Text)
+                && IsConditionallyDefined(tokens[i].Text)
                 && !IsCoveredByHoisting(tokens[i].Text))
             {
                 return true;
@@ -794,7 +808,7 @@ internal sealed partial class ShaderPreprocessor
 
         foreach (ShaderSyntaxToken token in line)
         {
-            if (token.Kind == ShaderSyntaxKind.IdentifierToken && _conditionallyDefinedMacros.Contains(token.Text))
+            if (token.Kind == ShaderSyntaxKind.IdentifierToken && IsConditionallyDefined(token.Text))
             {
                 pending.Push((token.Text, 0));
             }
@@ -820,7 +834,7 @@ internal sealed partial class ShaderPreprocessor
                 {
                     found.UnionWith(symbols);
                 }
-                else if (_conditionallyDefinedMacros.Contains(token.Text))
+                else if (IsConditionallyDefined(token.Text))
                 {
                     pending.Push((token.Text, depth + 1));
                 }
@@ -1072,7 +1086,124 @@ internal sealed partial class ShaderPreprocessor
         return ReadDefinedAtom(line, ref index, reading)
                ?? ReadValueAtom(line, ref index, reading)
                ?? ReadSymbolAtom(line, ref index, reading)
+               ?? ReadMacroValueAtom(line, ref index, reading)
                ?? ReadConstantOperand(line, ref index);
+    }
+
+    /// <summary>
+    /// 条件付きで書き分けたマクロの値 (<c>USE_CLUSTER_LIGHT_LOOP</c>) か、その比較 (<c>QUALITY_LEVEL == 2</c>) を読む。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <param name="index">読み取り位置。</param>
+    /// <param name="reading">読み方。</param>
+    /// <returns>値が 0 でない (比較が成り立つ) 定義の条件の和。この形でなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <code>
+    /// #if defined(_CLUSTER_LIGHT_LOOP)
+    /// #define USE_CLUSTER_LIGHT_LOOP 1
+    /// #else
+    /// #define USE_CLUSTER_LIGHT_LOOP 0
+    /// #endif
+    /// #if USE_CLUSTER_LIGHT_LOOP      // _CLUSTER_LIGHT_LOOP のとき
+    /// </code>
+    /// <b>定義ごとに値を評価し、成り立つ定義の条件の和にする。</b> 定義が存在しない構成では値は 0 である (定義されていない名前と同じ)。
+    /// 以前は「定義されているか」でしか読めず、両方の分岐で定義したこの形はどの構成でも「定義されている」になった。
+    /// その場の値で分岐を選び、並べた分岐で定義したマクロを条件で使用したとして、そのシンボルを並べ直していた (URP の <c>RealtimeLights.hlsl</c>)。
+    /// </para>
+    /// <para>
+    /// 定義ごとに複製できるマクロ (<see cref="GetHoistableDefinitions"/>) で、どの定義もオブジェクト形式に限る。
+    /// 本体が構成によって変わる名前を含むか、整数に評価できない定義があれば読まない。
+    /// </para>
+    /// </remarks>
+    private SymbolCondition? ReadMacroValueAtom(ImmutableArray<ShaderSyntaxToken> line, ref int index, ConditionReading reading)
+    {
+        if (!reading.UseMacroConditions
+            || index >= line.Length
+            || line[index].Kind != ShaderSyntaxKind.IdentifierToken
+            || GetHoistableDefinitions(line[index].Text, checkCallForm: false) is not { } definitions
+            || definitions.Any(d => d.Definition is { IsFunctionLike: true }))
+        {
+            return null;
+        }
+
+        int position = index + 1;
+        Func<int, bool> holds = value => value != 0;
+        bool compares = false;
+
+        if (position + 1 < line.Length
+            && ComparisonOf(line[position].Kind) is { } compare
+            && TryReadIntegerOperand(line[position + 1], out int operand))
+        {
+            holds = value => compare(value, operand);
+            compares = true;
+            position += 2;
+        }
+
+        SymbolCondition condition = SymbolCondition.Never;
+
+        foreach ((SymbolCondition when, MacroDefinition? definition) in definitions)
+        {
+            int value = 0;
+
+            if (definition is not null
+                && (ReferencesConfigurationDependentName(definition.Body)
+                    || !TryEvaluateInteger(definition.Body, out value, out bool exact)
+                    || (compares && !exact)))
+            {
+                return null;
+            }
+
+            if (holds(value))
+            {
+                condition = condition.Or(when);
+            }
+        }
+
+        if (reading.Record)
+        {
+            RecordConditionalIdentifier(line[index]);
+        }
+
+        index = position;
+        return condition;
+    }
+
+    /// <summary>マクロの本体を、整数の値として評価する。</summary>
+    /// <param name="body">本体。</param>
+    /// <param name="value">値。式の場合は、真のとき 1、偽のとき 0。</param>
+    /// <param name="exact">値そのものか。式を真偽で評価したものの場合は <see langword="false"/> (比較には使用できない)。</param>
+    /// <returns>整数のリテラル (括弧で囲んだものも含む) か、真偽を評価できる式の場合は <see langword="true"/>。</returns>
+    private bool TryEvaluateInteger(ImmutableArray<ShaderSyntaxToken> body, out int value, out bool exact)
+    {
+        value = 0;
+        exact = false;
+
+        while (body.Length >= 3
+               && body[0].Kind == ShaderSyntaxKind.OpenParenToken
+               && body[^1].Kind == ShaderSyntaxKind.CloseParenToken)
+        {
+            body = body[1..^1];
+        }
+
+        if (body.IsEmpty)
+        {
+            return false;
+        }
+
+        if (body is [{ Kind: ShaderSyntaxKind.NumericLiteralToken } literal])
+        {
+            exact = int.TryParse(literal.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+            return exact;
+        }
+
+        if (!TryEvaluateSilently(body, out bool truth))
+        {
+            return false;
+        }
+
+        value = truth ? 1 : 0;
+        return true;
     }
 
     /// <summary>
@@ -1183,7 +1314,7 @@ internal sealed partial class ShaderPreprocessor
 
             if (token.Kind != ShaderSyntaxKind.IdentifierToken
                 || IsConfigurationDependentName(token.Text)
-                || _conditionallyDefinedMacros.Contains(token.Text)
+                || IsConditionallyDefined(token.Text)
                 || !_macros.TryGetValue(token.Text, out MacroDefinition? macro)
                 || macro.IsFunctionLike)
             {
@@ -1606,7 +1737,7 @@ internal sealed partial class ShaderPreprocessor
                 }
             }
 
-            if (_conditionallyDefinedMacros.Contains(name) || _macroKeywords.ContainsKey(name))
+            if (IsConditionallyDefined(name) || _macroKeywords.ContainsKey(name))
             {
                 // 定義を変えたキーワードと、本体に書かれたキーワードを見ている
                 // (HDRP の #define REQUIRE_NORMAL ... defined(_VERTEX_DISPLACEMENT) を #if REQUIRE_NORMAL で見る)。
@@ -1685,7 +1816,7 @@ internal sealed partial class ShaderPreprocessor
                     found.Add(token.Text);
                     bodyDepends = true;
                 }
-                else if (_conditionallyDefinedMacros.Contains(token.Text) || _macroKeywords.ContainsKey(token.Text))
+                else if (IsConditionallyDefined(token.Text) || _macroKeywords.ContainsKey(token.Text))
                 {
                     pending.Push((token.Text, depth + 1));
                     bodyDepends = true;
@@ -1693,7 +1824,7 @@ internal sealed partial class ShaderPreprocessor
             }
 
             // 構成で変わるマクロなのに、何で変わるのかを 1 つも見つけられなかった。
-            if (_conditionallyDefinedMacros.Contains(current) && changers is null && !bodyDepends && found.Count == before)
+            if (IsConditionallyDefined(current) && changers is null && !bodyDepends && found.Count == before)
             {
                 unknown = true;
             }
@@ -1742,6 +1873,7 @@ internal sealed partial class ShaderPreprocessor
             }
         }
     }
+
 
     /// <summary><c>#define</c> / <c>#undef</c> の指令名の次にある、マクロの名前を返す。</summary>
     /// <returns>名前のトークン。読めなければ <see langword="null"/>。</returns>
@@ -2115,10 +2247,12 @@ internal sealed partial class ShaderPreprocessor
         // この構成で定義されていなくても、構成によって定義が変わるマクロである。
         // 数えないと、そのマクロを見る条件を構成によらないものと取り違える
         // (ヘッダの #if defined(UNITY_DOTS_INSTANCING_ENABLED) は DOTS_INSTANCING_ON で切り替わる)。
+        // 並べた分岐は読み飛ばしの原因に数えない。並べた分岐の中で、構成によらない条件のために読み飛ばした定義は、どの構成でも有効にならない
+        // (#if defined(DEBUG_DISPLAY) の中で取り込んだ Common.hlsl の #if REAL_IS_HALF の中の #define half)。
         if (line.Length >= 2
             && line[0].Text is "define" or "undef"
             && line[1].Kind == ShaderSyntaxKind.IdentifierToken
-            && IsInConfigurationDependentBranch)
+            && _conditionals.Any(state => state.IsConfigurationDependent && state.KeptCondition is null && !state.Folded))
         {
             AddConditionallyDefined(line[1].Text);
         }

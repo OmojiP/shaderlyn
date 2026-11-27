@@ -107,7 +107,7 @@ internal sealed partial class ShaderPreprocessor
     /// <returns>名前と定義がある条件から求めた値。</returns>
     private ulong HeaderDefinitionFingerprint(string name)
         => Mix(NameHash(name) ^ HeaderDefinitionSalt
-               ^ (_headerDefinitions.RawTryGetValue(name, out ImmutableArray<ConditionalDefinition> definitions) ? HashHeaderDefinition(name, definitions) : 0UL));
+               ^ (_headerDefinitions.RawTryGetValue(name, out ConditionalDefinitions? definitions) ? HashHeaderDefinition(name, definitions) : 0UL));
 
     /// <summary>読んだ名前の状態を、今の状態で 1 つの値にまとめる。</summary>
     /// <param name="reads">読んだ名前。</param>

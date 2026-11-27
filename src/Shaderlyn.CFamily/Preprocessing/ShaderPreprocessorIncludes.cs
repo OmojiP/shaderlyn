@@ -408,7 +408,7 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        foreach ((string name, ImmutableArray<ConditionalDefinition>? definitions) in expansion.HeaderDefinitionChanges)
+        foreach ((string name, ConditionalDefinitions? definitions) in expansion.HeaderDefinitionChanges)
         {
             SetHeaderDefinition(name, definitions);
         }

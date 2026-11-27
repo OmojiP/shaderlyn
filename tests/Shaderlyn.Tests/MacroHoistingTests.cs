@@ -692,6 +692,57 @@ public sealed class MacroHoistingTests
         Assert.DoesNotContain(result.ConditionalRegions, r => r.IsHoisted);
     }
 
+    /// <summary>
+    /// ヘッダが並べた分岐で値を書き分けたマクロを、<c>#if</c> で値として読む形を検証する。
+    /// </summary>
+    /// <remarks>
+    /// 定義ごとに値を評価し、成り立つ定義の条件の和にする。
+    /// 以前は「定義されているか」でしか読めず、その場の値で分岐を選んで、そのシンボルを並べ直していた
+    /// (URP の <c>USE_CLUSTER_LIGHT_LOOP</c>)。
+    /// </remarks>
+    [Fact]
+    public void ヘッダが値を書き分けたマクロを条件で値として読む()
+    {
+        PreprocessResult result = PreprocessWithHeader(
+            "#include \"h.hlsl\"\n#if USE_X\nfloat4 withX;\n#endif\n#if USE_X == 0\nfloat4 withoutX;\n#endif\n",
+            "#ifdef _A\n#define USE_X 1\n#else\n#define USE_X 0\n#endif\n",
+            "_A");
+
+        Assert.Empty(result.MergedMacroConflicts);
+        Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOf(result, "withX"));
+        Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOf(result, "withoutX"));
+    }
+
+    /// <summary>
+    /// ヘッダが、値を書き分けたマクロの条件の中で、キーワードの名前を <c>#undef</c> する形を検証する。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// URP の <c>Core.hlsl</c> は、<c>#if USE_CLUSTER_LIGHT_LOOP</c> の中で <c>#undef _ADDITIONAL_LIGHTS_VERTEX</c> する。
+    /// キーワードそのものも定義の 1 つとして縮めるので、その後の <c>#ifdef _ADDITIONAL_LIGHTS_VERTEX</c> は
+    /// 「キーワードが有効で、<c>_CLUSTER</c> が無効」のときになる。
+    /// </para>
+    /// <para>
+    /// 以前は並べた分岐の <c>#undef</c> を条件として書けないとして並べ直し、<c>_CLUSTER</c> の構成を作っていた。
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void ヘッダが並べた分岐でキーワードをundefしても条件を縮めて並べる()
+    {
+        PreprocessResult result = PreprocessWithHeader(
+            "#include \"h.hlsl\"\n#ifdef _ADDITIONAL_LIGHTS_VERTEX\nfloat4 vertexLights;\n#endif\n#if USE_CLUSTER\nfloat4 clusterParams;\n#endif\n",
+            "#if defined(_CLUSTER)\n#define USE_CLUSTER 1\n#else\n#define USE_CLUSTER 0\n#endif\n#if USE_CLUSTER\n#define _ADDITIONAL_LIGHTS 1\n#undef _ADDITIONAL_LIGHTS_VERTEX\n#endif\n",
+            "_CLUSTER",
+            "_ADDITIONAL_LIGHTS",
+            "_ADDITIONAL_LIGHTS_VERTEX");
+
+        Assert.Empty(result.MergedMacroConflicts);
+        Assert.Equal(
+            SymbolCondition.Symbol("_ADDITIONAL_LIGHTS_VERTEX").And(SymbolCondition.Symbol("_CLUSTER", false)),
+            ConditionOf(result, "vertexLights"));
+        Assert.Equal(SymbolCondition.Symbol("_CLUSTER"), ConditionOf(result, "clusterParams"));
+    }
+
     /// <summary>辞書から取り込みを解決する。</summary>
     /// <param name="files">ファイル名と中身。</param>
     private sealed class DictionaryIncludeResolver(Dictionary<string, string> files) : IIncludeResolver
