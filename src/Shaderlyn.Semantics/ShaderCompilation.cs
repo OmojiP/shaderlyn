@@ -2214,14 +2214,14 @@ public sealed partial class ShaderCompilation
     /// </para>
     /// <para>
     /// <b>値を持つシンボルの値は、単位ごとに違うことがある。</b>
-    /// その木の単位に無い値の原子 (ほかの単位にだけある値) は、成り立たないとして掛ける。
+    /// その木の単位に無い値ごとのシンボル (ほかの単位にだけある値) は、成り立たないとして掛ける。
     /// 掛けないと、値が 0 から 3 の単位の木を、ほかの単位にだけある 4 の構成についても見ていることになり、
     /// その単位では読まない <c>#else</c> (4 のときの宣言) が無いと報告していた
     /// (Unreal の <c>SSRTReflections.usf</c> で CF0310。ステンシルの単位の <c>SSR_QUALITY</c> は 0 から 3)。
     /// </para>
     /// <para>
     /// <b>その単位で値を持たない名前は、その木のマクロの値で決まっている。</b>
-    /// ほかの単位がパーミュテーションにしている名前を、ヘッダが <c>#ifndef</c> で既定の値に定義していれば、その値の原子だけが成り立つ。
+    /// ほかの単位がパーミュテーションにしている名前を、ヘッダが <c>#ifndef</c> で既定の値に定義していれば、その値のシンボルだけが成り立つ。
     /// 定義されていなければ、条件式と同じく 0 と読む。整数でない定義なら決めない。
     /// 決めないと、その木の宣言をほかの値の構成でも見ていることになり、ほかの値の分岐の宣言が無いと報告していた
     /// (Unreal の <c>DistanceFieldLightingShared.ush</c> の <c>OFFSET_DATA_STRUCT</c> で CF0310)。
@@ -2371,7 +2371,7 @@ public sealed partial class ShaderCompilation
             : null;
     }
 
-    /// <summary>どれかの木の構成の空間にある、値を持つシンボルの原子。</summary>
+    /// <summary>どれかの木の構成の空間にある、値ごとのシンボル。</summary>
     private ImmutableArray<string> AllValueAtoms
         => _allValueAtoms ??=
         [

@@ -18,7 +18,7 @@ namespace Shaderlyn.Tests;
 /// </summary>
 /// <remarks>
 /// Unreal のパーミュテーション (<c>SHADER_PERMUTATION_INT</c>) や、独自エンジンが <c>-D QUALITY=2</c> の組を変えて
-/// コンパイルする構成である。値ごとの原子 (<c>QUALITY==2</c>) の「ちょうど 1 つ」の組として扱う。
+/// コンパイルする構成である。値ごとのシンボル (<c>QUALITY==2</c>) の「ちょうど 1 つ」の組として扱う。
 /// </remarks>
 public sealed class ValueSymbolTests(ITestOutputHelper output)
 {
@@ -184,7 +184,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void 原子を並べた値の名前は値の構成の木でも今の値に決めない()
+    public void 値ごとのシンボルを並べた名前は値の構成の木でも今の値に決めない()
     {
         // #if DEBUG は DEBUG==1 だけを並べ、DEBUG==0 は並べた記録に残らない。
         // KIND == 2 の木で DEBUG==0 を「成り立つ」と決めると、その木にある DEBUG==1 の側の宣言を使う文を
@@ -387,7 +387,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void ヘッダで並べられなかった値の連なりもほかの値の構成を作る()
     {
-        // Unreal の DistanceFieldLightingShared.ush の形。ヘッダの連なりを並べられず、記録に残った原子は既定の値 (== 0) だった。
+        // Unreal の DistanceFieldLightingShared.ush の形。ヘッダの連なりを並べられず、記録に残った値ごとのシンボルは既定の値 (== 0) だった。
         // == 1 の構成を作らずにいると、== 1 の側の宣言はどの木にも載らず、並べた == 0 の側の宣言しか見えないので、
         // 使う名前を「!= 0 のとき宣言されていない」(CF0310) と報告していた。
         ImmutableArray<Diagnostic> diagnostics = Analyze(
@@ -635,7 +635,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     public void 値の構成の木では有効にした値の分岐の定義を使う()
     {
         // QUALITY == 1 の木で、PASS の分岐ごとの定義を複製する (条件の巻き上げ)。
-        // 有効にした値 (QUALITY == 1) の原子を「成り立たない」と読み、その分岐の定義を外して
+        // 有効にした値 (QUALITY == 1) のシンボルを「成り立たない」と読み、その分岐の定義を外して
         // 名前の残った複製を作り、「宣言されていない」(CF0310) と報告していた。
         ImmutableArray<Diagnostic> diagnostics = Analyze(
             """
@@ -708,7 +708,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void 原子は値の比較として表示する()
+    public void 値ごとのシンボルは値の比較として表示する()
     {
         SymbolCondition two = SymbolCondition.Symbol(VariantValues.Atom("QUALITY", 2));
 

@@ -398,7 +398,7 @@ internal sealed class AnalysisSession
     }
 
     /// <summary>シンボルを <c>#define 名前 1</c> として足した設定を返す。</summary>
-    /// <param name="symbols">足すシンボル。値を持つシンボルの原子 (<c>QUALITY==2</c>) は、その値で定義する。</param>
+    /// <param name="symbols">足すシンボル。値ごとのシンボル (<c>QUALITY==2</c>) は、その値で定義する。</param>
     /// <returns>足した設定。</returns>
     private SemanticsOptions DefineSymbols(IReadOnlyCollection<string> symbols)
     {

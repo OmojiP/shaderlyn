@@ -115,7 +115,7 @@ public sealed class VariantSpace
     /// 値を持つシンボルと、その値の範囲。名前から、とりうる値 (小さい順) への対応。
     /// </summary>
     /// <remarks>
-    /// 宣言の原子 (<see cref="VariantValues.Atom"/>) から集める。値を持つシンボルが無ければ空。
+    /// 宣言した値ごとのシンボル (<see cref="VariantValues.Atom"/>) から集める。値を持つシンボルが無ければ空。
     /// </remarks>
     public ImmutableDictionary<string, ImmutableArray<int>> ValueSymbols => _valueSymbols ??= VariantValues.Collect(Symbols);
 
@@ -127,7 +127,7 @@ public sealed class VariantSpace
     /// <param name="name">シンボルの名前。</param>
     /// <param name="values">とりうる値。先頭が既定の値になる。</param>
     /// <param name="location">宣言の位置。設定ファイルなどソースの外なら <see langword="null"/>。</param>
-    /// <returns>値ごとの原子と、「ちょうど 1 つ」の組を持つ空間。</returns>
+    /// <returns>値ごとのシンボルと、「ちょうど 1 つ」の組を持つ空間。</returns>
     public static VariantSpace ForValues(string name, IReadOnlyList<int> values, Location? location = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);

@@ -5,12 +5,13 @@ using System.Globalization;
 namespace Shaderlyn.Core.Syntax;
 
 /// <summary>
-/// 値を持つシンボル (<c>QUALITY ∈ {0, 1, 2}</c>) を、論理値の原子として表す。
+/// 値を持つシンボル (<c>QUALITY ∈ {0, 1, 2}</c>) を、値ごとの論理値のシンボルとして表す。
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>値を持つシンボルは、「その値であること」の原子に落とす。</b>
-/// <c>QUALITY</c> が 0 / 1 / 2 をとるなら、<c>QUALITY==0</c> / <c>QUALITY==1</c> / <c>QUALITY==2</c> の 3 つの原子を作り、
+/// <b>値を持つシンボルは、「その値であること」を表すシンボルに落とす。</b>
+/// このシンボルを、値ごとのシンボルと呼ぶ。
+/// <c>QUALITY</c> が 0 / 1 / 2 をとるなら、<c>QUALITY==0</c> / <c>QUALITY==1</c> / <c>QUALITY==2</c> の 3 つのシンボルを作り、
 /// 「ちょうど 1 つが成り立つ」組にする (<see cref="VariantGroup"/> の <c>RequiresOne</c>)。
 /// 条件の代数 (<see cref="SymbolCondition"/>) と制約の仕組み (<see cref="SymbolConstraints"/>) は、論理値のまま使える。
 /// </para>
@@ -22,20 +23,20 @@ namespace Shaderlyn.Core.Syntax;
 /// </remarks>
 public static class VariantValues
 {
-    /// <summary>原子の名前の中で、名前と値を区切る文字列。</summary>
+    /// <summary>値ごとのシンボルの名前の中で、名前と値を区切る文字列。</summary>
     private const string Separator = "==";
 
-    /// <summary>「シンボルがその値である」原子の名前を作る。</summary>
+    /// <summary>「シンボルがその値である」ことを表す、値ごとのシンボルの名前を作る。</summary>
     /// <param name="name">シンボルの名前。</param>
     /// <param name="value">値。</param>
-    /// <returns>原子の名前 (<c>QUALITY==2</c>)。</returns>
+    /// <returns>値ごとのシンボルの名前 (<c>QUALITY==2</c>)。</returns>
     public static string Atom(string name, int value)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         return string.Create(CultureInfo.InvariantCulture, $"{name}{Separator}{value}");
     }
 
-    /// <summary>原子から、値を持つシンボルと値の範囲を集める。</summary>
+    /// <summary>値ごとのシンボルから、値を持つシンボルと値の範囲を集める。</summary>
     /// <param name="symbols">シンボルの名前。値を持たないシンボルは無視する。</param>
     /// <returns>名前から、とりうる値 (小さい順) への対応。</returns>
     public static ImmutableDictionary<string, ImmutableArray<int>> Collect(IEnumerable<string> symbols)
@@ -60,11 +61,11 @@ public static class VariantValues
         return values.ToImmutableDictionary(p => p.Key, p => p.Value.ToImmutableArray(), StringComparer.Ordinal);
     }
 
-    /// <summary>原子の名前を、シンボルの名前と値に分ける。</summary>
-    /// <param name="atom">原子の名前。</param>
+    /// <summary>値ごとのシンボルの名前を、シンボルの名前と値に分ける。</summary>
+    /// <param name="atom">値ごとのシンボルの名前。</param>
     /// <param name="name">シンボルの名前。</param>
     /// <param name="value">値。</param>
-    /// <returns>値を持つシンボルの原子なら <see langword="true"/>。</returns>
+    /// <returns>値ごとのシンボルなら <see langword="true"/>。</returns>
     public static bool TryParseAtom(string atom, [NotNullWhen(true)] out string? name, out int value)
     {
         ArgumentNullException.ThrowIfNull(atom);

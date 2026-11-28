@@ -1016,10 +1016,10 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>条件に書かれた名前が表す、並べる対象のシンボルを求める。</summary>
     /// <param name="name">条件に書かれた名前。</param>
     /// <returns>
-    /// 並べる対象のキーワードならその名前。値を持つシンボルの名前なら、並べる対象の原子 (<c>OFFSET==0</c> など)。どちらでもなければ空。
+    /// 並べる対象のキーワードならその名前。値を持つシンボルの名前なら、並べる対象の値ごとのシンボル (<c>OFFSET==0</c> など)。どちらでもなければ空。
     /// </returns>
     /// <remarks>
-    /// <b>値を持つシンボルは、条件には名前で書かれ、並べる対象は原子である。</b>
+    /// <b>値を持つシンボルは、条件には名前で書かれ、並べる対象は値ごとのシンボルである。</b>
     /// 名前で照らすと、読めない条件 (<c>#if (OFFSET == 0) * 1</c>) で並べられなかったことが記録に残らず、
     /// ほかの値の構成も作られなかった。その連なりのほかの値の側はどの木にも載らず、
     /// そこにある宣言を使う文を「宣言されていない」(CF0310) と報告していた。
@@ -1382,7 +1382,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="index">読み取り位置。</param>
     /// <param name="reading">読み方。</param>
     /// <returns>
-    /// 比較が成り立つ値の原子の論理和。値を持つシンボルでないか、記号として読めない値があれば <see langword="null"/>。
+    /// 比較が成り立つ値ごとのシンボルの論理和。値を持つシンボルでないか、記号として読めない値があれば <see langword="null"/>。
     /// </returns>
     /// <remarks>
     /// <para>
@@ -1392,7 +1392,7 @@ internal sealed partial class ShaderPreprocessor
     /// </para>
     /// <para>
     /// <b>成り立つ値のどれかが記号として残す名前に入っていなければ、記号としては読まない。</b>
-    /// その原子の構成は別に展開するので、値を解く側へ倒す。
+    /// そのシンボルの構成は別に展開するので、値を解く側へ倒す。
     /// </para>
     /// </remarks>
     private SymbolCondition? ReadValueAtom(ImmutableArray<ShaderSyntaxToken> line, ref int index, ConditionReading reading)
