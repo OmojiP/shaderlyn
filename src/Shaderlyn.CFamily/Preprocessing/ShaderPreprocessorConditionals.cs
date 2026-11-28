@@ -517,7 +517,7 @@ internal sealed partial class ShaderPreprocessor
             return BothBranchDeclineReason.OuterNotMerged;
         }
 
-        if (!CanMerge(layout, CurrentSource.Index, end))
+        if (!CanMerge(layout, CurrentSource.Index, end) && !IsReincludedGuardRegion(directive, CurrentSource.Index, end))
         {
             return layout switch
             {
@@ -587,6 +587,87 @@ internal sealed partial class ShaderPreprocessor
                 _options.MergeSwitchedIncludes && DefinesOnlyConditionMacros(start, end),
             _ => false,
         };
+
+    /// <summary>
+    /// その領域が、並べた分岐の中で最初に取り込んだヘッダを、もう一度取り込んだときのインクルードガードかを判定する。
+    /// </summary>
+    /// <param name="directive">指令名のトークン。</param>
+    /// <param name="start">領域の開始位置 (最初の分岐の先頭)。</param>
+    /// <param name="end">領域の終了位置 (<c>#endif</c> の行の次)。</param>
+    /// <returns>インクルードガードの場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>インクルードガードの領域は、取り込みを切り替えていても、コードで使用するマクロを書き分けていても並べる。</b>
+    /// 最初の取り込みが並べた分岐 (<c>#if defined(DEBUG_DISPLAY)</c>) の中にあると、2 度目の取り込みのガードの条件は
+    /// 「最初の取り込みが無かった構成」(<c>!DEBUG_DISPLAY</c>) になる。中身は最初の取り込みと同じ記述なので、
+    /// 中で定義するマクロも同じ本体になり、2 つの取り込みの定義を合わせると、どの構成でも同じ定義になる (<see cref="IsSameInEveryConfiguration"/>)。
+    /// 以前は、取り込みを切り替える領域 (<c>RegionSwitchesIncludes</c>) として並べず、ヘッダの中のほかの領域もすべて並べなかった
+    /// (URP の DebuggingCommon.hlsl が <c>DEBUG_DISPLAY</c> の中で取り込む Debug.hlsl、GlobalIllumination.hlsl、RealtimeLights.hlsl)。
+    /// </para>
+    /// <para>
+    /// 次の形に限る: ファイルの最初の指令が <c>#ifndef NAME</c>、その次の行が <c>#define NAME</c>、対応する <c>#endif</c> の後ろにトークンが存在しない、
+    /// <c>NAME</c> の定義はどれもこのファイルのもの。解析しているファイルは対象にしない (取り込まれるヘッダではない)。
+    /// </para>
+    /// </remarks>
+    private bool IsReincludedGuardRegion(ShaderSyntaxToken directive, int start, int end)
+    {
+        TokenSource source = CurrentSource;
+        ImmutableArray<ShaderSyntaxToken> tokens = source.Tokens;
+
+        if (!source.IsFile
+            || directive.Text != "ifndef"
+            || IsInRootFile(directive)
+            || directive.Source.FilePath is not { } file
+            || tokens.Length < 3
+            || !ReferenceEquals(tokens[1], directive)
+            || tokens[2].Kind != ShaderSyntaxKind.IdentifierToken
+            || start + 2 >= tokens.Length
+            || !IsDirectiveAt(tokens, start)
+            || tokens[start + 1].Text != "define"
+            || tokens[start + 2].Text != tokens[2].Text)
+        {
+            return false;
+        }
+
+        for (int i = end; i < tokens.Length; i++)
+        {
+            if (tokens[i].Kind != ShaderSyntaxKind.EndOfFileToken)
+            {
+                return false;
+            }
+        }
+
+        string name = tokens[2].Text;
+        bool any = false;
+
+        if (_headerDefinitions.TryGetValue(name, out ConditionalDefinitions? header))
+        {
+            foreach (ConditionalDefinition definition in header.Definitions)
+            {
+                any = true;
+
+                if (!string.Equals(definition.Definition.NameToken.Source.FilePath, file, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? root))
+        {
+            foreach (ConditionalMacro definition in root)
+            {
+                any = true;
+
+                if (!string.Equals(definition.Definition.NameToken.Source.FilePath, file, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return any;
+    }
 
     /// <summary>
     /// その領域が定義するマクロが、条件の中でしか使われていないかを判定する。

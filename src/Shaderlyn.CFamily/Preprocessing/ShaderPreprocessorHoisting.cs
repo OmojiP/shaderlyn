@@ -735,6 +735,21 @@ internal sealed partial class ShaderPreprocessor
                 .Where(d => !d.Condition.IsNever),
         ];
 
+        // 本体が同じ定義は、条件の論理和で 1 つの分岐にする。展開は同じトークン列になる。
+        // Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、MANUAL_VERTEX_FETCH を頂点ファクトリの値ごとに同じ 1 と定義する。
+        // 分けたままだと、値の数だけ分岐ができて複製の上限を超えていた。
+        // 下の「1 つだけ」の判定より前にまとめる。並べた分岐で 2 度取り込んだヘッダは、同じ本体の定義を 2 つ持つ
+        // (URP の GlobalIllumination.hlsl の #define _REFLECTION_PROBE_BLENDING 0)。
+        definitions =
+        [
+            .. definitions
+                .GroupBy(d => d.Body, StringComparer.Ordinal)
+                .Select(group => group.First() with
+                {
+                    Condition = group.Skip(1).Aggregate(group.First().Condition, (condition, d) => condition.Or(d.Condition)),
+                }),
+        ];
+
         // ヘッダの定義が条件付きの 1 つだけの場合は、定義が存在する構成と存在しない構成に複製する。
         bool single = fromHeader && definitions.Count == 1;
 
@@ -751,19 +766,6 @@ internal sealed partial class ShaderPreprocessor
         {
             return null;
         }
-
-        // 本体が同じ定義は、条件の論理和で 1 つの分岐にする。展開は同じトークン列になる。
-        // Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、MANUAL_VERTEX_FETCH を頂点ファクトリの値ごとに同じ 1 と定義する。
-        // 分けたままだと、値の数だけ分岐ができて複製の上限を超えていた。
-        definitions =
-        [
-            .. definitions
-                .GroupBy(d => d.Body, StringComparer.Ordinal)
-                .Select(group => group.First() with
-                {
-                    Condition = group.Skip(1).Aggregate(group.First().Condition, (condition, d) => condition.Or(d.Condition)),
-                }),
-        ];
 
         List<(SymbolCondition, MacroDefinition?)> branches = [];
         SymbolCondition covered = SymbolCondition.Never;

@@ -1015,4 +1015,52 @@ public sealed class VariantShapeTests
         Assert.Contains(result.Tokens, t => t.Text == "_Manual");
         Assert.Contains(result.Tokens, t => t.Text == "_Auto");
     }
+
+    /// <summary>
+    /// 最初の取り込みが並べた分岐の中にあるヘッダの、インクルードガードの領域を並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 2 度目の取り込みのガードの条件は「最初の取り込みが無かった構成」(<c>!DEBUG_DISPLAY</c>) になる。
+    /// 中身は最初の取り込みと同じなので、中で定義するマクロも、どの構成でも同じ本体の定義になる。
+    /// 以前は、中で <c>#include</c> し、コードで使用するマクロを書き分けているとして並べず (<c>RegionSwitchesIncludes</c>)、
+    /// ヘッダの中のほかの領域もすべて並べなかった (URP の GlobalIllumination.hlsl・Debug.hlsl)。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐の中で最初に取り込んだヘッダのインクルードガードは並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ DEBUG_DISPLAY\n#pragma multi_compile _ _OTHER\n"
+            + "#ifdef DEBUG_DISPLAY\n#include \"Guarded.hlsl\"\n#endif\n#include \"Guarded.hlsl\"\n"
+            + "float F(float v) { return SATURATE(v) + Inner(); }",
+            ("Guarded.hlsl", "#ifndef GUARDED_INCLUDED\n#define GUARDED_INCLUDED\n#include \"Inner.hlsl\"\n#if defined(SHADER_API_MOBILE)\n#define SATURATE(x) clamp(x, 0, 1)\n#else\n#define SATURATE(x) saturate(x)\n#endif\n"
+                + "#define HALF(v) ((v) * 0.5)\nfloat Half(float v) { return HALF(v); }\n#undef HALF\n#ifdef _OTHER\nfloat4 _WithOther;\n#endif\n#endif\n"),
+            ("Inner.hlsl", "#ifndef INNER_INCLUDED\n#define INNER_INCLUDED\nfloat Inner() { return 0; }\n#endif\n"));
+
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Empty(result.BothBranchDeclines);
+    }
+
+    /// <summary>
+    /// 2 度取り込んだヘッダが同じ本体で定義したマクロを、定義が存在する構成と存在しない構成に複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の GlobalIllumination.hlsl は、キーワード <c>_REFLECTION_PROBE_BLENDING</c> が無ければ <c>0</c> と定義し、コードで <c>if (_REFLECTION_PROBE_BLENDING)</c> と使用する。
+    /// 最初の取り込みが <c>DEBUG_DISPLAY</c> の中にあると、同じ本体の定義が 2 つ記録される。
+    /// 以前は「定義が 1 つだけ」の判定を、本体が同じ定義をまとめる前に行い、定義が 2 つあるのに本体が同じなので複製できないとして並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 二度取り込んだヘッダが同じ本体で定義したマクロも定義の有無で複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ DEBUG_DISPLAY\n#pragma multi_compile _ _BLEND\n"
+            + "#ifdef DEBUG_DISPLAY\n#include \"Guarded.hlsl\"\n#endif\n#include \"Guarded.hlsl\"\n"
+            + "float F() { return Blend(); }",
+            ("Guarded.hlsl", "#ifndef GUARDED_INCLUDED\n#define GUARDED_INCLUDED\n#if !defined(_BLEND)\n#define _BLEND 0\n#endif\n"
+                + "float Blend()\n{\n    if (_BLEND)\n    {\n        return 1;\n    }\n    return 0;\n}\n#endif\n"));
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.True(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts.IsDefaultOrEmpty);
+    }
 }
