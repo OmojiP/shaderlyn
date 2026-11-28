@@ -426,6 +426,20 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 並べた分岐の中の、if の頭だけを分ける <c>#if</c> も、文の外へ巻き上げて並べることを検証する。
+    /// </summary>
+    /// <remarks>URP の Lighting.hlsl の、<c>#if defined(_ADDITIONAL_LIGHTS)</c> の中の <c>#ifdef _LIGHT_LAYERS</c> の形。</remarks>
+    [Fact]
+    public void 並べた分岐の中のifの頭の分岐も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _ADDITIONAL\n#pragma multi_compile _ _LAYERS\nfloat F(float m, float n) {\n    float r = 0;\n#if defined(_ADDITIONAL)\n    for (int i = 0; i < 4; i++) {\n        float light = m * i;\n#ifdef _LAYERS\n        if (light < n)\n#endif\n        {\n            r += light;\n        }\n    }\n#endif\n    return r;\n}");
+
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 展開した本体が <c>;</c> で終わるマクロの呼び出しだけの分岐は、後ろの宣言まで含めて書き換えないことを検証する。
     /// </summary>
     /// <remarks>

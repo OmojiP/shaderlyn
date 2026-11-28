@@ -69,7 +69,6 @@ internal sealed partial class ShaderPreprocessor
         if (!IsHoistingEnabled
             || !FixUnmergedSymbols(first).EnumerateSymbols().Any()
             || _hoisting
-            || IsInKeptBranch
             || IsSkipping
             || !CurrentSource.IsFile
             || _unitAnchor is not { } anchor

@@ -113,10 +113,11 @@ internal static class ConditionalRegionScanner
             {
                 case "if" or "ifdef" or "ifndef":
                 {
-                    ConditionalRegionLayout inner =
-                        Scan(tokens, SkipDirectiveLine(tokens, i), out int innerEnd);
+                    int innerStart = SkipDirectiveLine(tokens, i);
+                    ConditionalRegionLayout inner = Scan(tokens, innerStart, out int innerEnd);
 
-                    if (inner is not (ConditionalRegionLayout.Mergeable or ConditionalRegionLayout.DefinesMacros))
+                    if (inner is not (ConditionalRegionLayout.Mergeable or ConditionalRegionLayout.DefinesMacros)
+                        && !(inner == ConditionalRegionLayout.NotSelfContained && IsControlHeadRegion(tokens, innerStart, innerEnd)))
                     {
                         // 中身を並べられなくても、終わる位置は求めておく (#include の場合と同じ)。
                         end = FindRegionEnd(tokens, i);
@@ -253,6 +254,35 @@ internal static class ConditionalRegionScanner
         return last.Kind is ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken
             ? null
             : ConditionalRegionLayout.NotSelfContained;
+    }
+
+    /// <summary>
+    /// 制御文の頭 (<c>if (…)</c> など) だけを書き分け、<c>#endif</c> の後ろに本体の <c>{</c> が続く領域かを判定する。
+    /// </summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start">領域の最初の分岐の先頭。</param>
+    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <returns>その形であれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// この領域そのものは構文の単位で閉じていないが、処理するときに文の外へ <c>#if</c> を巻き上げて並べる
+    /// (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。外側の領域から見れば、並べられる形である。
+    /// 外側まで並べないと、URP の Lighting.hlsl の <c>#if defined(_ADDITIONAL_LIGHTS)</c> が並ばず、中の <c>#ifdef _LIGHT_LAYERS</c> も並ばなかった。
+    /// </para>
+    /// <para>判定は書き換えるときと同じく、最初の分岐が <c>if</c> / <c>for</c> / <c>while</c> / <c>else</c> で始まるかで見る。</para>
+    /// </remarks>
+    private static bool IsControlHeadRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end)
+    {
+        if (start >= tokens.Length
+            || IsDirectiveStart(tokens, start, out _)
+            || tokens[start].Text is not ("if" or "for" or "while" or "else"))
+        {
+            return false;
+        }
+
+        return end < tokens.Length
+               && !IsDirectiveStart(tokens, end, out _)
+               && tokens[end].Kind == ShaderSyntaxKind.OpenBraceToken;
     }
 
     /// <summary>
