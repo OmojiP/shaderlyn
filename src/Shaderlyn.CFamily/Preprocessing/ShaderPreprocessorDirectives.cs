@@ -233,7 +233,7 @@ internal sealed partial class ShaderPreprocessor
                 if (!neverTrue
                     && read is { IsUnknown: false } readable
                     && readable.EnumerateSymbols().Any()
-                    && TryHoistRegion(directiveToken, readable))
+                    && (TryHoistRegion(directiveToken, readable) || TryRewriteEnclosingUnit(directiveToken, CurrentSource.Index, readable)))
                 {
                     break;
                 }
@@ -313,7 +313,9 @@ internal sealed partial class ShaderPreprocessor
                         ? SymbolOrDefinition(symbol)
                         : GetDefinedCondition(symbol);
 
-                if (defined is { } present && TryHoistRegion(directiveToken, expectDefined ? present : present.Negate()))
+                if (defined is { } present
+                    && (TryHoistRegion(directiveToken, expectDefined ? present : present.Negate())
+                        || TryRewriteEnclosingUnit(directiveToken, CurrentSource.Index, expectDefined ? present : present.Negate())))
                 {
                     break;
                 }
@@ -412,6 +414,7 @@ internal sealed partial class ShaderPreprocessor
         {
             IsBranchActive = active && !impossible,
             HasTakenBranch = active && !impossible,
+            IsImpossibleBranch = impossible,
             IsParentSkipping = parentSkipping,
             KeptCondition = impossible ? null : kept,
             Folded = kept is not null,
@@ -602,10 +605,12 @@ internal sealed partial class ShaderPreprocessor
         {
             state.IsBranchActive = taken;
             state.HasTakenBranch = taken;
+            state.IsImpossibleBranch = false;
             return;
         }
 
         bool impossible = !IsPossibleBranch(first, enclosing);
+        state.IsImpossibleBranch = impossible;
 
         // 入れ子に入るときと同じく、外側の並べた分岐の範囲をここで区切る。
         if (_conditionals.Any(outer => outer.KeptCondition is not null))
@@ -758,10 +763,12 @@ internal sealed partial class ShaderPreprocessor
         {
             state.KeptCondition = null;
             state.IsBranchActive = false;
+            state.IsImpossibleBranch = true;
         }
         else
         {
             state.KeptCondition = branch;
+            state.IsImpossibleBranch = false;
             AddMergedSymbols(branch);
         }
 
@@ -795,7 +802,14 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private void CloseBranchRange(ConditionalState state)
     {
-        if (state.BranchStart is { } start && state.BranchSplit && _output.Count > start)
+        // 単位の外へ巻き上げた #if の分岐は、どれも同じ位置から作った単位の複製である。位置ではなくトークンで条件を引く (TryRewriteEnclosingUnit)。
+        // 本体の #if で区切られても、分岐全体の範囲を 1 つの複製として記録する。区切った範囲ごとに複製を分けると、関数の先頭と末尾が別の複製になる。
+        if (state.BranchStart is { } rewrittenStart && _rewrittenDirectives.Contains(state.Directive) && _output.Count > rewrittenStart)
+        {
+            _conditionalRegions.Add(
+                new ConditionalTokenRange(rewrittenStart, _output.Count - rewrittenStart, state.BranchCondition) { IsHoisted = true });
+        }
+        else if (state.BranchStart is { } start && state.BranchSplit && _output.Count > start)
         {
             _conditionalRegions.Add(new ConditionalTokenRange(start, _output.Count - start, state.BranchCondition));
         }

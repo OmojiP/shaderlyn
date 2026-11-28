@@ -63,6 +63,8 @@ public abstract class ShaderSyntaxNode : SyntaxNode
     private TextSpan? _span;
     private ShaderSyntaxToken? _firstToken;
     private bool _firstTokenComputed;
+    private ShaderSyntaxToken? _lastToken;
+    private bool _lastTokenComputed;
 
     /// <inheritdoc/>
     public override TextSpan FullSpan => Span;
@@ -194,7 +196,7 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         // 別のファイルの位置を混ぜると、ファイルの長さを超える範囲になる (Unreal の --inspect が落ちていた)。
         if (first.MacroArgumentSpan is { } argument && first.Source is { } source && argument.End <= source.Length)
         {
-            ShaderSyntaxToken? last = LastToken();
+            ShaderSyntaxToken? last = LastToken;
             return Location.Create(
                 source,
                 last is { MacroArgumentSpan: { } end } && ReferenceEquals(last.Source, source) && end.End > argument.Start && end.End <= source.Length
@@ -205,15 +207,42 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         return Location.Create(first.Source, Span);
     }
 
-    /// <summary>このノードの最後のトークンを返す。</summary>
-    /// <returns>最後のトークン。トークンを含まなければ <see langword="null"/>。</returns>
-    private ShaderSyntaxToken? LastToken()
+    /// <summary>このノードの最後のトークン。トークンを含まなければ <see langword="null"/>。</summary>
+    /// <remarks>
+    /// <see cref="FirstToken"/> と同じく、子の分を使い回す。
+    /// 条件の索引は、条件を引くたびにノードの最後のトークンを見る (定義ごとに複製した範囲か)。
+    /// 子孫を毎回歩くと、関数の宣言のような大きなノードで条件を引くたびに本体をすべて歩いていた。
+    /// </remarks>
+    internal ShaderSyntaxToken? LastToken
+    {
+        get
+        {
+            if (!_lastTokenComputed)
+            {
+                _lastToken = FindLastToken();
+                _lastTokenComputed = true;
+            }
+
+            return _lastToken;
+        }
+    }
+
+    /// <summary>直接の子から最後のトークンを探す。</summary>
+    /// <returns>見つかったトークン。1 つも含まない場合は <see langword="null"/>。</returns>
+    private ShaderSyntaxToken? FindLastToken()
     {
         ShaderSyntaxToken? last = null;
 
-        foreach (ShaderSyntaxToken token in DescendantTokens())
+        foreach (ShaderNodeOrToken child in ChildNodesAndTokens())
         {
-            last = token;
+            if (child.Token is { } token)
+            {
+                last = token;
+            }
+            else if (child.Node?.LastToken is { } fromNode)
+            {
+                last = fromNode;
+            }
         }
 
         return last;

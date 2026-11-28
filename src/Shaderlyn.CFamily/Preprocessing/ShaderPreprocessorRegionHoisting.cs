@@ -142,7 +142,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="suffix"><c>#endif</c> の次から文の終わりまで。</param>
     /// <returns>どの分岐も文になった場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// 複製ごとに別のトークンを使う (<see cref="ShaderSyntaxToken.Duplicate"/>)。
+    /// 複製ごとに別のトークンを使う (<see cref="ShaderSyntaxToken.Duplicate()"/>)。
     /// 中で条件で中身が変わるマクロを使っていても、ここでは複製しない (1 つの単位で複製するのは 1 回まで)。
     /// </remarks>
     private bool TryExpandRegionBranches(

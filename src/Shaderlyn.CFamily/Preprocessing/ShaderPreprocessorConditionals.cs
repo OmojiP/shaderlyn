@@ -36,6 +36,15 @@ internal sealed partial class ShaderPreprocessor
         public bool SeenElse { get; set; }
 
         /// <summary>
+        /// 今の分岐が、外側の並べた分岐と合わせてどの構成でも通らない分岐かどうか (<see cref="IsPossibleBranch"/>)。
+        /// </summary>
+        /// <remarks>
+        /// 構成によらない条件で読み飛ばす分岐と同じく、中の <c>#if</c> を並べられなかったとは数えない (<see cref="IsInStaticSkippedBranch"/>)。
+        /// 仮引数の <c>#if</c> を関数の外へ巻き上げると、本体の同じ条件の <c>#if</c> の分岐がこの形になる (<see cref="TryRewriteEnclosingUnit"/>)。
+        /// </remarks>
+        public bool IsImpossibleBranch { get; set; }
+
+        /// <summary>
         /// この連なりの条件が、構成によって結果が変わるものを参照しているかどうか。
         /// </summary>
         /// <remarks>
@@ -485,7 +494,8 @@ internal sealed partial class ShaderPreprocessor
         {
             ConditionalState state = _conditionals[i];
 
-            if (state.KeptCondition is null && !state.IsConfigurationDependent && !state.IsBranchActive)
+            if (state.IsImpossibleBranch
+                || (state.KeptCondition is null && !state.IsConfigurationDependent && !state.IsBranchActive))
             {
                 return true;
             }
@@ -890,11 +900,6 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private bool IsPossibleBranch(SymbolCondition branch, int enclosingCount)
     {
-        if (_options.SymbolConstraints.IsEmpty)
-        {
-            return true;
-        }
-
         SymbolCondition path = branch;
 
         for (int i = 0; i < enclosingCount; i++)
@@ -905,7 +910,11 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        return _options.SymbolConstraints.IsPossible(path);
+        // 宣言の制約が無くても、外側と矛盾する分岐 (外側が !_A && !_B の中の #if defined(_A) || defined(_B)) は通らない。
+        // 仮引数の #if を関数の外へ巻き上げると、本体の同じ条件の #if がこの形になる (TryRewriteEnclosingUnit)。
+        return _options.SymbolConstraints.IsEmpty
+            ? !path.IsNever
+            : _options.SymbolConstraints.IsPossible(path);
     }
 
     /// <summary>

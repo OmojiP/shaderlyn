@@ -153,9 +153,10 @@ public sealed class VariantShapeTests
             ""
         },
         {
+            // 仮引数の #if を関数の外へ巻き上げ、条件ごとに関数を並べる。
             "19 仮引数を条件で足す",
             "#pragma multi_compile _ _A\nfloat Helper(float a\n#ifdef _A\n    , float b\n#endif\n    ) { return a; }",
-            "_A"
+            ""
         },
         {
             // 19 の書き換え。
@@ -395,13 +396,34 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
-    /// マクロの本体を通してキーワードを見る条件を読めなかったら、そのキーワードも並べられなかったと数えることを検証する。
+    /// 仮引数の並びの中の <c>#if</c> を関数の外へ巻き上げ、条件ごとに関数を並べることを検証する。
     /// </summary>
     /// <remarks>
-    /// HDRP の TemporalAntiAliasing.shader は <c>#define VELOCITY_REJECTION (defined(ENABLE_MV_REJECTION) &amp;&amp; 0)</c> を
-    /// 品質のキーワードごとに書き分け、<c>#if VELOCITY_REJECTION</c> で見る。行に <c>ENABLE_MV_REJECTION</c> は現れない。
-    /// その形は本体を条件として解析できるので、ここでは条件として解析できない本体 (<c>*</c> を含む) にする。
+    /// URP の DBuffer.hlsl の <c>EncodeIntoDBuffer</c> の形 (並びの中に <c>#if</c> が 2 つ) と、
+    /// 入れ子の <c>#if</c>、<c>#else</c> で同じ名前の仮引数を書き分ける形。本体の <c>#if</c> もそれぞれの関数の中で並ぶ。
     /// </remarks>
+    [Fact]
+    public void 仮引数の分岐は関数の外へ巻き上げて条件ごとに関数を並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n"
+            + "void Encode(float4 color, out float4 out0\n#if defined(_A) || defined(_B)\n    , out float4 out1\n#endif\n#if defined(_B)\n    , out float4 out2\n#endif\n)\n{\n    out0 = color;\n#if defined(_A) || defined(_B)\n    out1 = color;\n#endif\n#if defined(_B)\n    out2 = color;\n#endif\n}\n"
+            + "float Scale(\n#ifdef _A\n    float2 factor,\n#ifdef _B\n    float bias,\n#endif\n#else\n    float factor,\n#endif\n    float value) { return value * factor.x; }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal([2, 3, 4], ParameterCounts(compilation, "Encode").Order());
+        Assert.Equal([2, 3], ParameterCounts(compilation, "Scale").Order());
+
+        Semantics.Conditional.ConditionMap map = compilation.GetConditionMap();
+        Assert.Equal(
+            ["!_A && !_B", "_A && !_B", "_B"],
+            compilation.Programs[0].Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>()
+                .Where(f => f.Name == "Encode")
+                .Select(f => map.GetCondition(f).ToString())
+                .Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void キーワードごとに書き分けたマクロの本体の条件は定義の条件と合わせて並べる()
     {
@@ -415,6 +437,14 @@ public sealed class VariantShapeTests
             ConditionOfDeclaration(compilation, "_Rejected"));
     }
 
+    /// <summary>
+    /// マクロの本体を通してキーワードを見る条件を読めなかったら、そのキーワードも並べられなかったと数えることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TemporalAntiAliasing.shader は <c>#define VELOCITY_REJECTION (defined(ENABLE_MV_REJECTION) &amp;&amp; 0)</c> を
+    /// 品質のキーワードごとに書き分け、<c>#if VELOCITY_REJECTION</c> で見る。行に <c>ENABLE_MV_REJECTION</c> は現れない。
+    /// その形は本体を条件として解析できるので、ここでは条件として解析できない本体 (<c>*</c> を含む) にする。
+    /// </remarks>
     [Fact]
     public void マクロの本体を通して見るキーワードも並べられなかったと数える()
     {

@@ -292,7 +292,17 @@ public sealed class ShaderSyntaxToken
     /// (<see cref="Preprocessing.ConditionalTokenRange.IsHoisted"/>)。
     /// </remarks>
     internal ShaderSyntaxToken Duplicate()
-        => new(Kind, Source, Span, Text, IsAtLineStart, LeadingTrivia, TrailingTrivia, ValueText, IsMissing,
+        => Duplicate(IsAtLineStart);
+
+    /// <summary>行の先頭かどうかを変えて、同じ位置と中身の別のトークンを作る。</summary>
+    /// <param name="isAtLineStart">行の先頭のトークンとして扱うか。</param>
+    /// <returns>作ったトークン。</returns>
+    /// <remarks>
+    /// 指令の行の次に並べ替えたトークンは、行の先頭にしないと指令の行の続きとして読まれる
+    /// (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。
+    /// </remarks>
+    internal ShaderSyntaxToken Duplicate(bool isAtLineStart)
+        => new(Kind, Source, Span, Text, isAtLineStart, LeadingTrivia, TrailingTrivia, ValueText, IsMissing,
             IsFromMacroExpansion, MacroDefinitionSpan, MacroArgumentSpan, MacroDefinitionSource)
         {
             FollowsWithoutSpace = FollowsWithoutSpace,

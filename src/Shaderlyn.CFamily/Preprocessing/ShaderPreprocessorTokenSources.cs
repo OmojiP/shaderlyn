@@ -31,6 +31,12 @@ internal sealed partial class ShaderPreprocessor
         /// <summary>次に読むトークンの位置。</summary>
         public int Index { get; set; }
 
+        /// <summary>
+        /// 条件を単位の外へ巻き上げて並べ替えたトークンか (<see cref="TryRewriteEnclosingUnit"/>)。
+        /// 読み終えたら、元のファイルの位置へ文の始まりの目印を戻す。
+        /// </summary>
+        public bool IsRewrittenUnit { get; init; }
+
         /// <summary>すべて読み終えたかどうか。</summary>
         public bool IsExhausted => Index >= Tokens.Length;
     }
@@ -155,6 +161,10 @@ internal sealed partial class ShaderPreprocessor
         {
             _activeIncludePaths.Remove(source.IncludePath);
             EndRecording(source.IncludePath);
+            MoveUnitAnchorPastInclude();
+        }
+        else if (source.IsRewrittenUnit)
+        {
             MoveUnitAnchorPastInclude();
         }
     }

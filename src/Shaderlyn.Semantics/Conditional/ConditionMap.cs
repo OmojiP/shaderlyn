@@ -138,6 +138,38 @@ public sealed class ConditionMap
     {
         ArgumentNullException.ThrowIfNull(node);
 
+        // 複製した範囲が無い索引は、覚えずに求めたほうが速い (覚える費用のほうが大きい。Unreal の LumenScreenProbeTracing.usf で 5%)。
+        // 共有の Empty に覚えると、解析をまたいで増え続ける。
+        if (_hoisted.Count == 0)
+        {
+            return ComputeCondition(node);
+        }
+
+        if (_cache.TryGetValue(node, out SymbolCondition cached))
+        {
+            return cached;
+        }
+
+        SymbolCondition computed = ComputeCondition(node);
+        _cache.TryAdd(node, computed);
+        return computed;
+    }
+
+    /// <summary>引いた条件。ノードごとに覚える。</summary>
+    /// <remarks>
+    /// <b>ルールはそれぞれ、木のすべてのノードの条件を引く</b> (<c>ShaderCompilation.EnumerateRuleNodes</c> がバリアントと重なる報告を除くのに使う)。
+    /// 範囲の条件を掛け合わせるのは重く、仮引数の <c>#if</c> を関数の外へ巻き上げて大きな関数が条件付きで並ぶと、
+    /// Unreal の VolumetricRenderTarget.usf でルールの時間が 3.5 秒から 16 秒になった。
+    /// ルールは並列に走るので、同時に書き込める表にする。
+    /// </remarks>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ShaderSyntaxNode, SymbolCondition> _cache =
+        new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>ノードが存在する条件を求める (<see cref="GetCondition"/>)。</summary>
+    /// <param name="node">対象のノード。</param>
+    /// <returns>存在する条件。</returns>
+    private SymbolCondition ComputeCondition(ShaderSyntaxNode node)
+    {
         // 突き合わせられなかった箇所では、条件が分かっていない。
         // 「常に」を返すと、分からないものを分かったことにしてしまう。
         if (IsInUnmergedRegion(node))
@@ -229,7 +261,7 @@ public sealed class ConditionMap
     /// <remarks>
     /// <b>先頭と末尾のトークンが同じ複製のものであるときだけ、その中にある。</b>
     /// 複製を含むブロックは、先頭も末尾も複製の外にある。
-    /// 末尾を求めるには子孫を辿るので、先頭が複製のものだったときだけ求める。
+    /// 末尾のトークンはノードが覚えている (<see cref="ShaderSyntaxNode.LastToken"/>)。
     /// </remarks>
     private SymbolCondition? GetHoistedCondition(ShaderSyntaxNode node)
     {
@@ -240,7 +272,7 @@ public sealed class ConditionMap
             return null;
         }
 
-        ShaderSyntaxToken? last = node.DescendantTokens().LastOrDefault();
+        ShaderSyntaxToken? last = node.LastToken;
 
         return last is not null
                && _hoisted.TryGetValue(last, out HoistedToken end)
