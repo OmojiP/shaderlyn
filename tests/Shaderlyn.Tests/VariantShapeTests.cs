@@ -400,12 +400,26 @@ public sealed class VariantShapeTests
     /// <remarks>
     /// HDRP の TemporalAntiAliasing.shader は <c>#define VELOCITY_REJECTION (defined(ENABLE_MV_REJECTION) &amp;&amp; 0)</c> を
     /// 品質のキーワードごとに書き分け、<c>#if VELOCITY_REJECTION</c> で見る。行に <c>ENABLE_MV_REJECTION</c> は現れない。
+    /// その形は本体を条件として解析できるので、ここでは条件として解析できない本体 (<c>*</c> を含む) にする。
     /// </remarks>
+    [Fact]
+    public void キーワードごとに書き分けたマクロの本体の条件は定義の条件と合わせて並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile LOW HIGH\n#pragma multi_compile _ _REJECT\n#ifdef LOW\n#define REJECTION (defined(_REJECT) && 0)\n#else\n#define REJECTION defined(_REJECT)\n#endif\n#if REJECTION\nfloat _Rejected;\n#else\nfloat _Kept;\n#endif");
+
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_REJECT");
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(
+            SymbolCondition.Symbol("LOW", false).And(SymbolCondition.Symbol("_REJECT")),
+            ConditionOfDeclaration(compilation, "_Rejected"));
+    }
+
     [Fact]
     public void マクロの本体を通して見るキーワードも並べられなかったと数える()
     {
         ShaderCompilation compilation = Compile(
-            "#pragma multi_compile LOW HIGH\n#pragma multi_compile _ _REJECT\n#ifdef LOW\n#define REJECTION (defined(_REJECT) && 0)\n#else\n#define REJECTION defined(_REJECT)\n#endif\nfloat F() {\n#if REJECTION\n    return 1;\n#else\n    return 0;\n#endif\n}");
+            "#pragma multi_compile LOW HIGH\n#pragma multi_compile _ _REJECT\n#ifdef LOW\n#define REJECTION (defined(_REJECT) * 0)\n#else\n#define REJECTION (defined(_REJECT) * 2)\n#endif\nfloat F() {\n#if REJECTION\n    return 1;\n#else\n    return 0;\n#endif\n}");
 
         Assert.Contains(
             compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,

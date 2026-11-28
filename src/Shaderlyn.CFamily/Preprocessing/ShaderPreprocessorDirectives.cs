@@ -1425,7 +1425,8 @@ internal sealed partial class ShaderPreprocessor
     /// </para>
     /// <para>
     /// 定義ごとに複製できるマクロ (<see cref="GetHoistableDefinitions"/>) で、どの定義もオブジェクト形式に限る。
-    /// 本体が構成によって変わる名前を含むか、整数に評価できない定義があれば読まない。
+    /// 本体が構成によって変わる名前を含む定義は、本体を条件として解析する (<see cref="ReadDefinitionBodyCondition"/>。比較の左辺では解析しない)。
+    /// 条件として解析できない定義か、整数に評価できない定義があれば読まない。
     /// </para>
     /// </remarks>
     private SymbolCondition? ReadMacroValueAtom(ImmutableArray<ShaderSyntaxToken> line, ref int index, ConditionReading reading)
@@ -1458,9 +1459,20 @@ internal sealed partial class ShaderPreprocessor
         {
             int value = 0;
 
+            // 本体がキーワードを参照する定義は、本体を条件として解析する。
+            if (definition is not null && ReferencesConfigurationDependentName(definition.Body))
+            {
+                if (compares || ReadDefinitionBodyCondition(definition, reading) is not { } body)
+                {
+                    return null;
+                }
+
+                condition = condition.Or(when.And(body));
+                continue;
+            }
+
             if (definition is not null
-                && (ReferencesConfigurationDependentName(definition.Body)
-                    || !TryEvaluateInteger(definition.Body, out value, out bool exact)
+                && (!TryEvaluateInteger(definition.Body, out value, out bool exact)
                     || (compares && !exact)))
             {
                 return null;
@@ -1479,6 +1491,35 @@ internal sealed partial class ShaderPreprocessor
 
         index = position;
         return condition;
+    }
+
+    /// <summary>書き分けたマクロの 1 つの定義の本体を、条件として解析する。</summary>
+    /// <param name="definition">定義。</param>
+    /// <param name="reading">読み方。</param>
+    /// <returns>本体の条件。条件として解析できなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// HDRP の TemporalAntiAliasing.shader は、品質のキーワードごとに
+    /// <c>#define VELOCITY_REJECTION (defined(ENABLE_MV_REJECTION) &amp;&amp; 0)</c> と <c>#define VELOCITY_REJECTION defined(ENABLE_MV_REJECTION)</c> を書き分け、
+    /// <c>#if VELOCITY_REJECTION</c> で使用する。定義の条件と本体の条件の積を合わせると、分岐が通る構成 (高品質かつ <c>ENABLE_MV_REJECTION</c>) が決まる。
+    /// 以前は条件を解析できないとして並べず、品質と <c>ENABLE_MV_REJECTION</c> を別々の構成で展開したので、両方が有効な分岐はどの木にも載らなかった。
+    /// </remarks>
+    private SymbolCondition? ReadDefinitionBodyCondition(MacroDefinition definition, ConditionReading reading)
+    {
+        if (definition.IsFunctionLike || _conditionMacroDepth >= MaxConditionMacroDepth || HasDefinedWithoutOperand(definition.Body))
+        {
+            return null;
+        }
+
+        _conditionMacroDepth++;
+
+        try
+        {
+            return TryReadCondition(definition.Body, reading) is { IsUnknown: false } condition ? condition : null;
+        }
+        finally
+        {
+            _conditionMacroDepth--;
+        }
     }
 
     /// <summary>マクロの本体を、整数の値として評価する。</summary>
