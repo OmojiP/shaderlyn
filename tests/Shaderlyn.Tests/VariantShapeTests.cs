@@ -996,7 +996,7 @@ public sealed class VariantShapeTests
     /// <remarks>
     /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、<c>MANUAL_VERTEX_FETCH</c> を頂点ファクトリの値ごとに <c>1</c> と定義し、
     /// LocalVertexFactory.ush が <c>#ifndef</c> で <c>0</c> と定義してから <c>#if MANUAL_VERTEX_FETCH</c> で使用する。
-    /// 以前は値ごとの定義を別々の分岐として数え、複製の上限を超えるとして条件でマクロの値を読み取らず、値のシンボルをすべて並べ直していた。
+    /// 以前は値ごとの定義を別々の分岐として数え、複製の上限を超えるとして条件でマクロの値を読み取らず、値の条件をすべて並べ直していた。
     /// 本体が同じ定義は 1 つの分岐にまとめ、条件でマクロの値を読み取る処理は上限と比較しない。
     /// </remarks>
     [Fact]

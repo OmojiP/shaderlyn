@@ -75,7 +75,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
         {
             declared.UnionWith(program.Variants.Symbols);
 
-            // 値を持つシンボルは値ごとのシンボル (QUALITY==2) で宣言されるが、条件には名前 (QUALITY) で書く。
+            // 値を持つシンボルは値の条件 (QUALITY==2) で宣言されるが、条件には名前 (QUALITY) で書く。
             declared.UnionWith(program.Variants.ValueSymbols.Keys);
 
             foreach (ShaderSyntaxToken token in program.Tree.PreprocessResult.ConditionalIdentifiers)
@@ -207,7 +207,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
         // 名前が書かれていない宣言 (組み込みの宣言が作るもの) は、使うかどうかを利用者が選んでいない。
         foreach (VariantDeclaration declaration in variants.Declarations)
         {
-            // 値を持つシンボルは、値ごとのシンボル (QUALITY==2) として宣言されている。条件に書くのは名前 (QUALITY) である。
+            // 値を持つシンボルは、値の条件 (QUALITY==2) として宣言されている。条件に書くのは名前 (QUALITY) である。
             string name = VariantValues.TryParseAtom(declaration.Name, out string? valueName, out _) ? valueName : declaration.Name;
 
             if (declaration.IsImplicit

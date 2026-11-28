@@ -676,7 +676,7 @@ internal static class ShaderCompilationBuilder
         SortedSet<string> singles = new(StringComparer.Ordinal);
         SortedSet<string> fromIncluded = new(StringComparer.Ordinal);
 
-        // 値を持つシンボルは、条件には名前 (QUALITY) で書かれる。候補は値ごとのシンボル (QUALITY==2) である。
+        // 値を持つシンボルは、条件には名前 (QUALITY) で書かれる。候補は値の条件 (QUALITY==2) である。
         ImmutableDictionary<string, ImmutableArray<int>> valueSymbols = variants.ValueSymbols;
 
         foreach (ShaderSyntaxToken token in result.ConditionalIdentifiers)
@@ -731,8 +731,8 @@ internal static class ShaderCompilationBuilder
         // .shader で宣言して、共通の .hlsl の機能だけを切り替える書き方である。
         // ヘッダでその分岐を並べられなかったなら、有効にした構成を作らないと、その側はどの木にも載らない。
         // 並べ直しで外したシンボルも同じである。並べる対象でなくなったので、ヘッダの条件は並べられなかったとも記録されない。
-        // 値ごとのシンボルを並べられなかったなら、その名前のどの値も構成にする。
-        // 並べられなかった連なりは既定の値の側しか読んでいないが、記録に残る値ごとのシンボルは既定の値 (== 0) のことがある
+        // 値の条件を並べられなかったなら、その名前のどの値も構成にする。
+        // 並べられなかった連なりは既定の値の側しか読んでいないが、記録に残る値の条件は既定の値 (== 0) のことがある
         // (Unreal の DistanceFieldLightingShared.ush の OFFSET_DATA_STRUCT)。
         SortedSet<string> declinedInHeaders = new(
             result.DeclinedBothBranchSymbols
@@ -1395,7 +1395,7 @@ internal static class ShaderCompilationBuilder
 
         merged.ExceptWith(result.DeclinedBothBranchSymbols);
 
-        // 値ごとのシンボルが 1 つでも並べられなかったなら、その名前のほかの値ごとのシンボルも並べられていない。
+        // 値の条件が 1 つでも並べられなかったなら、その名前のほかの値の条件も並べられていない。
         // 並べられなかった #if PROBE_IRRADIANCE_FORMAT == 0 / #elif == 1 の連なりは、既定の値 (0) の側しか読んでいない。
         // ほかの場所で == 1 を並べていても、== 1 を有効にした構成を作らないと、この連なりの == 1 の側はどの木にも載らず、
         // そこで使う宣言を「== 1 のときは無い」(CF0315) と報告していた (Unreal の LumenScreenProbeFiltering.usf)。
@@ -1540,8 +1540,8 @@ internal static class ShaderCompilationBuilder
         ImmutableArray<string> treeDeclined = tree.PreprocessResult.DeclinedBothBranchSymbols.IsDefault ? [] : tree.PreprocessResult.DeclinedBothBranchSymbols;
         ImmutableArray<string> baselineDeclined = baseline.PreprocessResult.DeclinedBothBranchSymbols.IsDefault ? [] : baseline.PreprocessResult.DeclinedBothBranchSymbols;
 
-        // この木で値ごとのシンボルを 1 つでも並べた値の名前。その名前は今の値に決まっていない (#if DEBUG は DEBUG==1 だけを並べる)。
-        // ただし、どこかで値ごとのシンボルを並べられなかった名前は、そこを今の値で読んでいるので入れない (CollectMergedSymbols)。
+        // この木で値の条件を 1 つでも並べた値の名前。その名前は今の値に決まっていない (#if DEBUG は DEBUG==1 だけを並べる)。
+        // ただし、どこかで値の条件を並べられなかった名前は、そこを今の値で読んでいるので入れない (CollectMergedSymbols)。
         HashSet<string> declinedValueNames = [.. ValueNames(treeDeclined.Concat(baselineDeclined))];
         HashSet<string> mergedValueNames = [.. ValueNames(merged).Where(name => !declinedValueNames.Contains(name))];
 
@@ -1552,7 +1552,7 @@ internal static class ShaderCompilationBuilder
 
             // 値を持つシンボルは、どの木でも値の 1 つを定義して読む (ConfigurationMacros)。#if X == 1 はその値で決まり、
             // 並べた記録にも並べられなかった記録にも残らない。ほかの値は、その値を有効にしたバリアントで読む。
-            // この木で並べなかった値ごとのシンボルは、この木で定義した値で決まっている。
+            // この木で並べなかった値の条件は、この木で定義した値で決まっている。
             .Concat(declared.Where(symbol => VariantValues.TryParseAtom(symbol, out _, out _) && !merged.Contains(symbol)))
             .Distinct(StringComparer.Ordinal);
 
@@ -1568,7 +1568,7 @@ internal static class ShaderCompilationBuilder
                 bool isValue = macros.TryGetValue(name, out string? defined)
                                && defined == value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-                // 並べなかった値ごとのシンボルでも、ほかの値ごとのシンボルを並べた名前なら、今の値のシンボルが成り立つとは限らない。
+                // 並べなかった値の条件でも、ほかの値の条件を並べた名前なら、今の値の条件が成り立つとは限らない。
                 // #if DEBUG の DEBUG==1 を並べた木は、DEBUG==0 のときの中身も持つ。
                 // 成り立つと決めると、DEBUG==1 の側の宣言を使う文を「DEBUG == 0 では無い」と報告していた
                 // (Unreal の HairStrandsEnvironmentLighting.usf で CF0313)。成り立たないほうは決めてよい。
@@ -1581,7 +1581,7 @@ internal static class ShaderCompilationBuilder
             }
             else if (options.ValueSymbols.TryGetValue(symbol, out ImmutableArray<int> values))
             {
-                // 値を持つシンボルの名前。この木で読んだ値のシンボルが成り立つ (値ごとのシンボルを並べていなければ)。
+                // 値を持つシンボルの名前。この木で読んだ値の条件が成り立つ (値の条件を並べていなければ)。
                 if (!mergedValueNames.Contains(symbol)
                     && macros.TryGetValue(symbol, out string? defined)
                     && int.TryParse(defined, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int current)
@@ -1650,15 +1650,15 @@ internal static class ShaderCompilationBuilder
            && variant.ReachedErrorDirectives.Any(location => baseline.ReachedErrorDirectives.IsDefaultOrEmpty
                                                              || !baseline.ReachedErrorDirectives.Any(b => b.FilePath == location.FilePath && b.Span == location.Span));
 
-    /// <summary>値ごとのシンボルから、名前を取り出す。</summary>
-    /// <param name="symbols">シンボル。値ごとのシンボルでないものは飛ばす。</param>
+    /// <summary>値の条件から、名前を取り出す。</summary>
+    /// <param name="symbols">シンボル。値の条件でないものは飛ばす。</param>
     /// <returns>名前。</returns>
     private static IEnumerable<string> ValueNames(IEnumerable<string> symbols)
         => symbols.Select(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : null).OfType<string>();
 
     /// <summary>シンボルを有効にするマクロを定義する。</summary>
     /// <param name="macros">元のマクロ。</param>
-    /// <param name="symbol">シンボル。値ごとのシンボル (<c>QUALITY==2</c>) なら、その値で定義する。</param>
+    /// <param name="symbol">シンボル。値の条件 (<c>QUALITY==2</c>) なら、その値で定義する。</param>
     /// <returns>定義したマクロ。</returns>
     /// <remarks>Unity と同じく、値を持たないシンボルは値 1 のマクロとして定義する。</remarks>
     private static ImmutableDictionary<string, string> Define(ImmutableDictionary<string, string> macros, string symbol)
@@ -1668,7 +1668,7 @@ internal static class ShaderCompilationBuilder
 
     /// <summary>シンボルの値がマクロで決まっているかを判定する。</summary>
     /// <param name="macros">マクロ。</param>
-    /// <param name="symbol">シンボル。値ごとのシンボルなら、その名前が定義されているかを見る。</param>
+    /// <param name="symbol">シンボル。値の条件なら、その名前が定義されているかを見る。</param>
     /// <returns>決まっていれば <see langword="true"/>。</returns>
     private static bool IsDefinedBy(ImmutableDictionary<string, string> macros, string symbol)
         => VariantValues.TryParseAtom(symbol, out string? name, out _)
@@ -1762,7 +1762,7 @@ internal static class ShaderCompilationBuilder
                        || adjusted.Any(pair => !options.PredefinedMacros.TryGetValue(pair.Key, out string? value) || value != pair.Value));
         });
 
-    /// <summary>並べ直しで外すシンボルに、同じ名前の値ごとのシンボルをすべて加える。</summary>
+    /// <summary>並べ直しで外すシンボルに、同じ名前の値の条件をすべて加える。</summary>
     /// <param name="conflicts">並べ直しで外すシンボル。</param>
     /// <param name="merged">今並べているシンボル。</param>
     /// <returns>加えたシンボル。</returns>
@@ -1770,7 +1770,7 @@ internal static class ShaderCompilationBuilder
     /// <para>
     /// <b>値の一部だけを外すと、残った値の条件を解析できない。</b>
     /// 外した値 (既定の構成の値を含む) は、その木では決まった値で展開される。
-    /// 残った値ごとのシンボルは並べる対象のままなので、<c>#if Q == 0</c> のような外した値の条件を、残った値のために並べられなかったと記録し、
+    /// 残った値の条件は並べる対象のままなので、<c>#if Q == 0</c> のような外した値の条件を、残った値のために並べられなかったと記録し、
     /// 残った値の構成を作っていた。
     /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、頂点ファクトリの値ごとに書き分けたマクロの使用で、
     /// 定義がある値 (0〜15) だけを並べ直す。MeshDecals.usf では、定義が存在しない値 (16〜20) の構成を作り、上限 (CF0102) に届いていた。

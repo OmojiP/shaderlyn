@@ -126,7 +126,7 @@ internal static partial class CompletionBuilder
         {
             foreach (string symbol in program.Variants.Symbols)
             {
-                // 値を持つシンボルは値ごとのシンボル (QUALITY==2) ではなく名前を書く。
+                // 値を持つシンボルは値の条件 (QUALITY==2) ではなく名前を書く。
                 string label = VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol;
                 items.TryAdd(label, new CompletionItem(label, KindConstant, "シェーダーのシンボル"));
             }

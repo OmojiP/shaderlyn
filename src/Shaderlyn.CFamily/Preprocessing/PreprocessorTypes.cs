@@ -415,9 +415,9 @@ public sealed record PreprocessorOptions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>条件の中の比較を、値ごとのシンボル (<see cref="VariantValues.Atom"/>) の論理和として読む。</b>
+    /// <b>条件の中の比較を、値の条件 (<see cref="VariantValues.Atom"/>) の論理和として読む。</b>
     /// <c>QUALITY</c> が 0 / 1 / 2 をとるなら、<c>#if QUALITY &gt;= 1</c> は <c>QUALITY==1 ∨ QUALITY==2</c> である。
-    /// 値ごとのシンボルが、記号として残す名前 (<see cref="BothBranchSymbols"/> など) に入っていれば記号として、入っていなければ値を解いて読む。
+    /// 値の条件が、記号として残す名前 (<see cref="BothBranchSymbols"/> など) に入っていれば記号として、入っていなければ値を解いて読む。
     /// </para>
     /// <para>
     /// 値を持つシンボルは、どの構成でも定義されている (<c>defined(QUALITY)</c> は常に真)。

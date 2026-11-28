@@ -12,7 +12,7 @@ namespace Shaderlyn.LanguageServer;
 /// <summary>
 /// 利用者が選べる、条件のシンボル。
 /// </summary>
-/// <param name="Name">シンボルの名前。値を持つシンボルでは、値ごとのシンボル (<c>QUALITY==2</c>)。</param>
+/// <param name="Name">シンボルの名前。値を持つシンボルでは、値の条件 (<c>QUALITY==2</c>)。</param>
 /// <param name="Declared">
 /// 構成の軸として宣言されたシンボルかどうか。Unity なら <c>#pragma multi_compile</c> など、
 /// ほかの環境なら設定ファイルの <c>symbols:</c> で宣言したもの。
@@ -147,7 +147,7 @@ internal static class ConditionSymbols
                     continue;
                 }
 
-                // 値を持つシンボルは、値ごとのシンボルを並べる。画面は値を 1 つ選ばせる。
+                // 値を持つシンボルは、値の条件を並べる。画面は値を 1 つ選ばせる。
                 if (valueSymbols.TryGetValue(token.Text, out ImmutableArray<int> values))
                 {
                     symbols.UnionWith(values.Select(value => VariantValues.Atom(token.Text, value)));

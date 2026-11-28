@@ -327,7 +327,7 @@ internal static class ConditionMapBuilder
 
         foreach (ImmutableArray<string> group in candidates)
         {
-            // 値ごとのシンボルの集まりは、同じ名前のほかの値を宣言したブロックでも成り立たなければならない。
+            // 値の条件の集まりは、同じ名前のほかの値を宣言したブロックでも成り立たなければならない。
             // 4 だけの単位の集まり (QUALITY==4) を、1 と 2 の単位を見ずに残すと、どこでも QUALITY==4 が成り立つことになり、
             // 同じ名前の値の排他と合わせて、QUALITY==1 の構成がありえないことになる。
             ImmutableHashSet<string> names = [.. group.Select(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : null).OfType<string>()];

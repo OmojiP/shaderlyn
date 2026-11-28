@@ -433,7 +433,7 @@ internal sealed partial class ShaderPreprocessor
     /// <b>どの構成でも同じ定義の場合は、使用しても展開は構成で変わらない。並べ直す必要はない。</b>
     /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、<c>MANUAL_VERTEX_FETCH</c> を頂点ファクトリの値ごとに <c>1</c> と定義する。
     /// MeshDecals.usf が宣言した値はどれも定義する値なので、LocalVertexFactory.ush の <c>#ifndef</c> の側の <c>0</c> の定義は、どの構成にも存在しない。
-    /// 以前は並べた分岐で定義したマクロとして、<c>#if MANUAL_VERTEX_FETCH</c> の使用で値のシンボルをすべて並べ直していた。
+    /// 以前は並べた分岐で定義したマクロとして、<c>#if MANUAL_VERTEX_FETCH</c> の使用で値の条件をすべて並べ直していた。
     /// </para>
     /// <para>
     /// どの構成でも定義があるかは、今いる並べた分岐の条件と宣言の制約の下で、定義がある条件が「常に」になるかで判定する (<see cref="GetDefinedCondition"/>)。

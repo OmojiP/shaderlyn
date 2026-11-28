@@ -1243,7 +1243,7 @@ public sealed partial class ShaderLanguageServer
                         writer.WriteEndArray();
                     }
 
-                    // 値ごとのシンボル (QUALITY==2) は、名前と値を分けて添える。画面は「QUALITY = 2」と見せる。
+                    // 値の条件 (QUALITY==2) は、名前と値を分けて添える。画面は「QUALITY = 2」と見せる。
                     if (byName.TryGetValue(name, out ConditionSymbol valued) && valued.Variable is { } variable && valued.Value is { } value)
                     {
                         writer.WriteString("variable", variable);

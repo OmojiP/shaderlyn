@@ -382,11 +382,11 @@ internal sealed partial class ShaderPreprocessor
         => condition.Assume(symbol => _options.BothBranchSymbols.Contains(symbol) ? null : IsPredefined(symbol));
 
     /// <summary>並べずに展開しているシンボルが、この構成で成り立つかを判定する。</summary>
-    /// <param name="symbol">シンボル。値ごとのシンボル (<c>QUALITY==1</c>) のこともある。</param>
+    /// <param name="symbol">シンボル。値の条件 (<c>QUALITY==1</c>) のこともある。</param>
     /// <returns>成り立つか。値が整数として読めなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <b>値ごとのシンボルは、その名前のマクロの値と比較する。</b>
-    /// <c>QUALITY==1</c> という名前のマクロは無いので、定義されているかで判定するとどの値ごとのシンボルも成り立たない。
+    /// <b>値の条件は、その名前のマクロの値と比較する。</b>
+    /// <c>QUALITY==1</c> という名前のマクロは無いので、定義されているかで判定するとどの値の条件も成り立たない。
     /// <c>QUALITY == 1</c> の木で、その値の分岐の定義を消して、定義の無い名前を残した複製を作り、
     /// 「宣言されていない」(CF0310) と報告していた (Unreal の <c>TemporalAA.usf</c>)。
     /// 定義されていない名前は、条件式と同じく 0 と読む。

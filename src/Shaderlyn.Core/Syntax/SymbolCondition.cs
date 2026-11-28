@@ -21,7 +21,7 @@ internal readonly record struct SymbolTerm(string Symbol, bool IsDefined)
     /// <summary>条件式としての表記を返す。</summary>
     /// <returns>表示用の文字列。</returns>
     /// <remarks>
-    /// 値ごとのシンボル (<see cref="VariantValues.Atom"/>) は、<c>QUALITY == 2</c> / <c>QUALITY != 2</c> の形で書く。
+    /// 値の条件 (<see cref="VariantValues.Atom"/>) は、<c>QUALITY == 2</c> / <c>QUALITY != 2</c> の形で書く。
     /// </remarks>
     public override string ToString()
         => VariantValues.TryParseAtom(Symbol, out string? name, out int value)

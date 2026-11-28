@@ -190,7 +190,7 @@ public sealed class SymbolConstraints
     /// 値は「ちょうど 1 つ」の組なので、0 でなければ残りのどれかである。
     /// </para>
     /// <para>
-    /// 値を持つシンボルの組 (<see cref="VariantValues"/> の値ごとのシンボルだけの組) だけを対象にする。
+    /// 値を持つシンボルの組 (<see cref="VariantValues"/> の値の条件だけの組) だけを対象にする。
     /// Unity の <c>multi_compile A B C</c> を <c>!C</c> と書くと、どの構成かがかえって分かりにくい。
     /// </para>
     /// </remarks>
@@ -214,7 +214,7 @@ public sealed class SymbolConstraints
         });
     }
 
-    /// <summary>組が、1 つの名前の値ごとのシンボルだけでできているか。</summary>
+    /// <summary>組が、1 つの名前の値の条件だけでできているか。</summary>
     /// <param name="group">組。</param>
     /// <returns>3 つ以上の値を持つシンボルの組なら <see langword="true"/>。2 つなら否定と肯定が同じ長さなので対象にしない。</returns>
     private static bool IsValueGroup(ImmutableArray<string> group)

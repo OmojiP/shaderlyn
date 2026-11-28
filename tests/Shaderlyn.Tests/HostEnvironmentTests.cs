@@ -81,7 +81,7 @@ public sealed class HostEnvironmentTests(ITestOutputHelper output) : IDisposable
         Assert.Contains(diagnostics, d => d.Id == "CF0312" && d.GetMessage().Contains("QUALITY == 2", StringComparison.Ordinal));
 
         // エンジンの慣習 (USE_) に合う名前だけを、宣言し忘れとして報告する。
-        // 値を持つシンボルは名前 (QUALITY) で使われている。値ごとのシンボル (QUALITY==0) を使用していないとは言わない。
+        // 値を持つシンボルは名前 (QUALITY) で使われている。値の条件 (QUALITY==0) を使用していないとは言わない。
         Assert.DoesNotContain(diagnostics, d => d.Id == "CF0202");
 
         Diagnostic undeclared = Assert.Single(diagnostics, d => d.Id == "CF0201");
