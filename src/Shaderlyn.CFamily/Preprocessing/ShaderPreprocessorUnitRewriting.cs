@@ -5,7 +5,7 @@ using Shaderlyn.Core.Syntax;
 namespace Shaderlyn.CFamily.Preprocessing;
 
 /// <summary>
-/// 括弧の中で分かれる <c>#if</c> を、関数や文の全体の外へ巻き上げて並べ替える。
+/// 関数や文の頭で分かれる <c>#if</c> を、関数や文の全体の外へ巻き上げて並べ替える。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,7 +30,10 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// (URP の DBuffer.hlsl の <c>EncodeIntoDBuffer</c>、HDRP のパスの <c>Frag</c>)。
 /// </para>
 /// <para>
-/// 対象は、最初の <c>{</c> より前 (関数の頭) の括弧の中にある <c>#if</c> である。本体の中の <c>#if</c> はそのまま残す。
+/// 対象は、最初の <c>{</c> より前 (関数や文の頭) にある <c>#if</c> である。本体の中の <c>#if</c> はそのまま残す。
+/// 括弧の外の <c>#if</c> は、構文の単位で閉じていないものだけを書き換える。<c>if</c> の頭だけを分ける形がこれにあたる
+/// (URP の Lighting.hlsl の <c>#ifdef _LIGHT_LAYERS</c> / <c>if (IsMatchingLightLayer(…))</c> / <c>#endif</c> / <c>{ … }</c>。
+/// <c>if</c> 付きの文と <c>if</c> なしのブロックが並ぶ)。
 /// 1 つの文の中で閉じる形は、先に文の複製 (<see cref="TryHoistRegion"/>) が扱う。
 /// </para>
 /// </remarks>
@@ -49,7 +52,7 @@ internal sealed partial class ShaderPreprocessor
     private readonly HashSet<ShaderSyntaxToken> _rewrittenDirectives = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// 括弧の中で分かれる領域なら、その単位の外へ条件を巻き上げて並べ替え、続きとして前処理する。
+    /// 関数や文の頭で分かれる領域なら、その単位の外へ条件を巻き上げて並べ替え、続きとして前処理する。
     /// </summary>
     /// <param name="directive">領域を始めた指令名のトークン (<c>if</c> / <c>ifdef</c> / <c>ifndef</c>)。</param>
     /// <param name="regionStart">領域の最初の分岐の先頭。</param>
@@ -68,7 +71,6 @@ internal sealed partial class ShaderPreprocessor
             || _hoisting
             || IsInKeptBranch
             || IsSkipping
-            || _unitParenDepth <= 0
             || !CurrentSource.IsFile
             || _unitAnchor is not { } anchor
             || !ReferenceEquals(anchor.Source, CurrentSource)
@@ -81,6 +83,18 @@ internal sealed partial class ShaderPreprocessor
 
         TokenSource source = CurrentSource;
         ImmutableArray<ShaderSyntaxToken> tokens = source.Tokens;
+
+        // 括弧の外の領域は、制御文の頭 (if / for / while / else) で始まり、構文の単位で閉じていないものだけを書き換える。閉じていれば今までどおり並べる。
+        // それ以外の形は、展開する前のトークンから単位の終わりを決められない。URP の LightingUtility.hlsl の
+        // #if USE_SHAPE_LIGHT_TYPE_0 / SHAPE_LIGHT(0) / #endif は、展開した本体が ; で終わるが、書かれたトークンは ) で終わる。
+        // 単位の終わりを後ろの構造体の } まで探し、構造体の ; の手前で切っていた。
+        if (_unitParenDepth <= 0
+            && (regionStart >= tokens.Length
+                || tokens[regionStart].Text is not ("if" or "for" or "while" or "else")
+                || ConditionalRegionScanner.Scan(tokens, regionStart) != ConditionalRegionLayout.NotSelfContained))
+        {
+            return false;
+        }
 
         if (FindDirectiveHash(tokens, directive, anchor.SourceIndex) is not { } hash
             || hash >= regionStart
@@ -157,11 +171,36 @@ internal sealed partial class ShaderPreprocessor
         int brace = 0;
         bool opened = false;
 
+        // #if の分岐は最初のものだけを数える。ほかの分岐には別の文が書かれていることがある
+        // (#ifdef _A / if (y < b) / #else / y = d - y; if (y < d) / #endif / { … })。その ; で単位を切ると、領域の途中で終わる。
+        Stack<bool> skipping = [];
+
         for (int i = start; i < tokens.Length && i - start < MaxRewrittenTokens; i++)
         {
             if (IsDirectiveLineAt(tokens, i))
             {
+                switch (tokens[i + 1].Text)
+                {
+                    case "if" or "ifdef" or "ifndef":
+                        skipping.Push(skipping.Count > 0 && skipping.Peek());
+                        break;
+                    case "elif" or "else" when skipping.Count > 0:
+                        skipping.Pop();
+                        skipping.Push(true);
+                        break;
+                    case "endif" when skipping.Count > 0:
+                        skipping.Pop();
+                        break;
+                    default:
+                        break;
+                }
+
                 i = SkipToNextLine(tokens, i) - 1;
+                continue;
+            }
+
+            if (skipping.Count > 0 && skipping.Peek())
+            {
                 continue;
             }
 
@@ -214,7 +253,7 @@ internal sealed partial class ShaderPreprocessor
     }
 
     /// <summary>
-    /// 単位の頭の括弧の中にある最初の領域を外へ巻き上げ、分岐ごとに単位を並べる。並べた単位の中も同じく書き換える。
+    /// 単位の頭にある最初の領域を外へ巻き上げ、分岐ごとに単位を並べる。並べた単位の中も同じく書き換える。
     /// </summary>
     /// <param name="unit">単位のトークン。</param>
     /// <param name="output">書き換えたトークンを足す先。</param>
@@ -302,7 +341,7 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>単位の頭 (最初の <c>{</c> より前) の、括弧の中にある最初の領域を探す。</summary>
+    /// <summary>単位の頭 (最初の <c>{</c> より前) にある最初の領域を探す。</summary>
     /// <param name="unit">単位のトークン。</param>
     /// <returns>領域の <c>#</c> の位置。見つからなければ <see langword="null"/>。</returns>
     private static int? FindHeaderRegion(List<ShaderSyntaxToken> unit)
@@ -313,7 +352,7 @@ internal sealed partial class ShaderPreprocessor
         {
             if (IsDirectiveLineAt(unit, i))
             {
-                if (paren > 0 && unit[i + 1].Text is "if" or "ifdef" or "ifndef")
+                if (unit[i + 1].Text is "if" or "ifdef" or "ifndef")
                 {
                     return i;
                 }

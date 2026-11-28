@@ -392,15 +392,18 @@ public sealed class MacroHoistingTests
     }
 
     [Theory]
-    [InlineData("float Helper(float a\n#ifdef _A\n    , float b\n#endif\n    ) { return a; }")]
-    [InlineData("float F(float y) {\n#ifdef _A\n    if (y < 1)\n#else\n    if (y < 2)\n#endif\n    { return 1; }\n    return 0;\n}")]
-    public void ブロックを含む単位は複製しない(string code)
+    [InlineData("float Helper(float a\n#ifdef _A\n    , float b\n#endif\n    ) { return a; }", "Helper", 2)]
+    [InlineData("float F(float y) {\n#ifdef _A\n    if (y < 1)\n#else\n    if (y < 2)\n#endif\n    { return 1; }\n    return 0;\n}", "return", 3)]
+    public void ブロックを含む単位は頭の分岐を外へ巻き上げて並べる(string code, string repeated, int count)
     {
-        // 関数や if の本体まで複製すると、どの構成にもあるコードまで条件付きになる。今までどおり構成ごとに展開する。
+        // 文の複製 (TryHoistRegion) はブロックを含む単位を複製しない。関数や if の頭の #if は、単位の全体を囲む #if に書き換えて並べる
+        // (TryRewriteEnclosingUnit)。どの構成でも、通る側は元と同じトークンの並びになる。
         PreprocessResult result = Preprocess(code, "_A");
 
-        Assert.Empty(result.ConditionalRegions);
-        Assert.Contains("_A", result.DeclinedBothBranchSymbols);
+        Assert.NotEmpty(result.ConditionalRegions);
+        Assert.DoesNotContain("_A", result.DeclinedBothBranchSymbols);
+        // 関数の頭の #if は関数ごと、if の頭の #if は if の文ごと (本体の { return 1; } も) 並ぶ。
+        Assert.Equal(count, result.Tokens.Count(t => t.Text == repeated));
     }
 
     [Fact]

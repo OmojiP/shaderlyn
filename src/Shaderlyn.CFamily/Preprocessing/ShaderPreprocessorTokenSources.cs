@@ -76,7 +76,14 @@ internal sealed partial class ShaderPreprocessor
             ? tokens.RemoveAt(tokens.Length - 1)
             : tokens;
 
-        _sources.Add(new TokenSource(body, IsFile: true, MacroName: null, IncludePath: includePath));
+        TokenSource source = new(body, IsFile: true, MacroName: null, IncludePath: includePath);
+        _sources.Add(source);
+
+        // ファイルは文の切れ目から始まる。目印を置かないと、ファイルの最初の文 (先頭の関数) を複製できない。
+        if (IsHoistingEnabled && _unitParenDepth == 0 && _unitBracketDepth == 0 && _unitInitializerDepth == 0)
+        {
+            _unitAnchor = (source, 0, _output.Count);
+        }
 
         if (includePath is not null)
         {

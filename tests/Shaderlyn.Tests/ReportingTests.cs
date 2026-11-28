@@ -428,11 +428,11 @@ public sealed class ReportingTests : IDisposable
                         {
                             half m = 0;
                         #ifdef _SPLIT
-                            if (m < 1)
+                            if (m < 1) {
                         #else
-                            if (m < 2)
+                            if (m < 2) {
                         #endif
-                            { m = 1; }
+                            m = 1; }
                         #ifdef _CLOSED
                             m += 1;
                         #endif

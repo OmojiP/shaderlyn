@@ -102,9 +102,10 @@ public sealed class VariantShapeTests
             ""
         },
         {
+            // if の頭の #if を if の文の外へ巻き上げ、条件ごとに文を並べる。
             "03 if の頭だけを分ける",
             "#pragma multi_compile _ _A\nfloat F(float y, float b, float d) {\n#ifdef _A\n    if (y < b)\n#else\n    y = d - y;\n    if (y < d)\n#endif\n    { return 1; }\n    return 0;\n}",
-            "_A"
+            ""
         },
         {
             // 使う文を定義ごとに複製すれば (条件の巻き上げ)、どの構成の展開も 1 本の木に載る。
@@ -422,6 +423,22 @@ public sealed class VariantShapeTests
                 .Where(f => f.Name == "Encode")
                 .Select(f => map.GetCondition(f).ToString())
                 .Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// 展開した本体が <c>;</c> で終わるマクロの呼び出しだけの分岐は、後ろの宣言まで含めて書き換えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の LightingUtility.hlsl の <c>#if USE_SHAPE_LIGHT_TYPE_0</c> / <c>SHAPE_LIGHT(0)</c> / <c>#endif</c> の後ろに構造体が続く形。
+    /// 書かれたトークンは <c>)</c> で終わるので構文の単位で閉じていないように見え、単位の終わりを構造体の <c>}</c> と誤っていた。
+    /// </remarks>
+    [Fact]
+    public void マクロの呼び出しだけの分岐は後ろの宣言まで書き換えない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#define DECLARE(i) float _Value##i;\n#if _A\nDECLARE(0)\n#endif\nstruct Output\n{\n    float4 color : SV_Target0;\n};\nOutput F() { Output o = (Output)0; return o; }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
     }
 
     [Fact]

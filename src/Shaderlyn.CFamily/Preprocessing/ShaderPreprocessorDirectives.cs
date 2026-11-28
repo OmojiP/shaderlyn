@@ -1989,6 +1989,16 @@ internal sealed partial class ShaderPreprocessor
     {
         int length = _output.Count - _conditionalRangeStart;
 
+        // 単位の外へ巻き上げた #if の分岐の範囲は、位置では記録しない。複製はどれも同じ位置から作るので、
+        // 位置で引くと別の複製の範囲 (if 付きの複製の _FLIP と、if なしの複製の !_FLIP) が同じ本体に重なり、掛け合わせて「決して成り立たない」になる。
+        // 分岐全体をトークンで引く範囲として記録する (CloseBranchRange)。
+        if (length > 0 && _conditionals.LastOrDefault(state => state.KeptCondition is not null) is { } innermost
+            && _rewrittenDirectives.Contains(innermost.Directive))
+        {
+            _conditionalRangeStart = _output.Count;
+            return;
+        }
+
         if (length > 0)
         {
             _conditionalRegions.Add(
