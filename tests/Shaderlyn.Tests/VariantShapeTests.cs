@@ -1063,4 +1063,28 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
         Assert.True(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts.IsDefaultOrEmpty);
     }
+
+    /// <summary>
+    /// 本体に <c>defined</c> を含むマクロを条件に書いた <c>#if</c> を、本体の条件として並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LayeredLitData.hlsl は <c>#define LAYERS_HEIGHTMAP_ENABLE (defined(_HEIGHTMAP0) || ... || (_LAYER_COUNT &gt; 2 &amp;&amp; defined(_HEIGHTMAP2)))</c> と定義し、
+    /// <c>#if LAYERS_HEIGHTMAP_ENABLE</c> と書く。fxc と DXC は、展開から出てきた <c>defined</c> も評価する。
+    /// 以前は条件を解析できないとして並べず、構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 本体にdefinedを含むマクロの条件は本体の条件として並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma shader_feature_local _A\n#pragma shader_feature_local _B\n#pragma shader_feature_local _ _COUNT3\n"
+            + "#if defined(_COUNT3)\n#define COUNT 3\n#else\n#define COUNT 2\n#endif\n"
+            + "#define ENABLED (defined(_A) || (COUNT > 2 && defined(_B)))\n"
+            + "#if ENABLED\nfloat4 _Enabled;\n#endif\nfloat F() { return 0; }");
+
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+
+        Assert.Empty(result.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Contains(result.Tokens, t => t.Text == "_Enabled");
+    }
 }

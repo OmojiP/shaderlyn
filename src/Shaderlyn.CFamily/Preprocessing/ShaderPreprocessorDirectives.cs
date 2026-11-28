@@ -1256,7 +1256,150 @@ internal sealed partial class ShaderPreprocessor
                ?? ReadValueAtom(line, ref index, reading)
                ?? ReadSymbolAtom(line, ref index, reading)
                ?? ReadMacroValueAtom(line, ref index, reading)
+               ?? ReadMacroBodyCondition(line, ref index, reading)
                ?? ReadConstantOperand(line, ref index);
+    }
+
+    /// <summary>
+    /// マクロが、どの構成でも同じ本体で定義されているかを、記録した定義の条件そのもので判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="current">今のマクロ表の定義。</param>
+    /// <returns>記録した定義の条件を合わせると「常に」になり、どの定義も同じ本体の場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <b>並べずに展開しているキーワードを、この構成の値に置き換えずに判定する</b> (<see cref="FixUnmergedSymbols"/> を通さない)。
+    /// 置き換えると、キーワードごとに書き分けたマクロ (<c>#ifdef LOW</c> の中と外の <c>REJECTION</c>) も、この構成では 1 つの定義になる。
+    /// その本体で条件を解析すると、既定の構成の木ではその領域を並べず、ほかの構成の木もその領域を並べない (既定の木が並べた領域だけを並べる) ので、
+    /// 本体が別の構成の分岐はどの木にも載らなかった。
+    /// </remarks>
+    private bool IsDefinedSameInEveryConfiguration(string name, MacroDefinition current)
+    {
+        SymbolCondition covered = SymbolCondition.Never;
+        bool any = false;
+
+        if (_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? root))
+        {
+            foreach (ConditionalMacro definition in root)
+            {
+                if (definition.Condition.IsUnknown || !IsSameDefinition(name, definition.Definition, current))
+                {
+                    return false;
+                }
+
+                covered = covered.Or(definition.Condition);
+                any = true;
+            }
+        }
+
+        if (_headerDefinitions.TryGetValue(name, out ConditionalDefinitions? header))
+        {
+            if (!IsCurrent(name, header))
+            {
+                return false;
+            }
+
+            foreach (ConditionalDefinition definition in header.Definitions)
+            {
+                if (definition.Condition.IsUnknown || !IsSameDefinition(name, definition.Definition, current))
+                {
+                    return false;
+                }
+
+                covered = covered.Or(definition.Condition);
+                any = true;
+            }
+        }
+
+        return any
+               && (covered.IsAlways || !_options.SymbolConstraints.IsPossible(_options.SymbolConstraints.Apply(covered.Negate())));
+    }
+
+    /// <summary>本体に、名前が続かない <c>defined</c> があるかを判定する。</summary>
+    /// <param name="body">マクロの本体。</param>
+    /// <returns>ある場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <c>#define DEF defined</c> のような本体は、条件の行の続き (<c>#if DEF MAC</c> の <c>MAC</c>) と合わせて初めて意味を持つ。
+    /// 本体だけを条件として解析すると、<c>defined</c> の後に名前が存在しないとして CF0002 を報告してしまう。
+    /// </remarks>
+    private static bool HasDefinedWithoutOperand(ImmutableArray<ShaderSyntaxToken> body)
+    {
+        for (int i = 0; i < body.Length; i++)
+        {
+            if (body[i].Kind == ShaderSyntaxKind.IdentifierToken
+                && body[i].Text == "defined"
+                && (i + 1 >= body.Length
+                    || body[i + 1].Kind is not (ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.IdentifierToken)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>条件の中で本体を条件として解析しているマクロの深さの上限。</summary>
+    private const int MaxConditionMacroDepth = 8;
+
+    /// <summary>条件の中で本体を条件として解析しているマクロの深さ。</summary>
+    private int _conditionMacroDepth;
+
+    /// <summary>
+    /// 本体に条件を書いたマクロ (<c>#define ENABLED (defined(_A) || defined(_B))</c>) を、本体の条件として解析する。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <param name="index">読み取り位置。</param>
+    /// <param name="reading">読み方。</param>
+    /// <returns>本体の条件。この形でなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>条件の中のマクロは展開してから評価する。展開から出てきた <c>defined</c> も評価する</b> (fxc・DXC と同じ)。
+    /// HDRP の LayeredLitData.hlsl は <c>LAYERS_HEIGHTMAP_ENABLE</c> の本体に、層のキーワードの <c>defined</c> と <c>_LAYER_COUNT &gt; 2</c> を書き、
+    /// <c>#if LAYERS_HEIGHTMAP_ENABLE</c> と使用する。以前は条件を解析できないとして並べなかった。
+    /// </para>
+    /// <para>
+    /// 対象は、どの構成でも同じ本体で定義されているオブジェクト形式のマクロに限る。本体がキーワードを参照していてもよい (それを条件として解析する)。
+    /// 条件付きで書き分けたマクロは、定義ごとに値を読み取る (<see cref="ReadMacroValueAtom"/>)。
+    /// 比較の左辺 (<c>LEVEL &gt; 2</c>) は値として解析するので、ここでは扱わない。
+    /// </para>
+    /// </remarks>
+    private SymbolCondition? ReadMacroBodyCondition(ImmutableArray<ShaderSyntaxToken> line, ref int index, ConditionReading reading)
+    {
+        if (index >= line.Length
+            || line[index].Kind != ShaderSyntaxKind.IdentifierToken
+            || _conditionMacroDepth >= MaxConditionMacroDepth
+            || reading.Symbols.Contains(line[index].Text)
+            || _options.ValueSymbols.ContainsKey(line[index].Text)
+            || !_macros.TryGetValue(line[index].Text, out MacroDefinition? macro)
+            || macro.IsFunctionLike
+            || !macro.Body.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken)
+            || HasDefinedWithoutOperand(macro.Body)
+            || (index + 1 < line.Length && ComparisonOf(line[index + 1].Kind) is not null)
+
+            // 定義の条件を調べるのは重い (宣言の制約で条件を調べる)。安い判定を先に行う。
+            || !IsDefinedSameInEveryConfiguration(line[index].Text, macro))
+        {
+            return null;
+        }
+
+        SymbolCondition? condition;
+        _conditionMacroDepth++;
+
+        try
+        {
+            condition = TryReadCondition(macro.Body, reading);
+        }
+        finally
+        {
+            _conditionMacroDepth--;
+        }
+
+        if (condition is null)
+        {
+            return null;
+        }
+
+        index++;
+        return condition;
     }
 
     /// <summary>
