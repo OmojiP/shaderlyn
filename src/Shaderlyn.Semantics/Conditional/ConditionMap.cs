@@ -138,32 +138,11 @@ public sealed class ConditionMap
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        // 複製した範囲が無い索引は、覚えずに求めたほうが速い (覚える費用のほうが大きい。Unreal の LumenScreenProbeTracing.usf で 5%)。
-        // 共有の Empty に覚えると、解析をまたいで増え続ける。
-        if (_hoisted.Count == 0)
-        {
-            return ComputeCondition(node);
-        }
-
-        if (_cache.TryGetValue(node, out SymbolCondition cached))
-        {
-            return cached;
-        }
-
-        SymbolCondition computed = ComputeCondition(node);
-        _cache.TryAdd(node, computed);
-        return computed;
+        // 覚えない。すべてのノードの条件を引くのは、バリアントと重なる報告を除く判定 (ShaderCompilation.CoveredNodes) で、
+        // 解析ごとに 1 回だけ行う。ノードごとに同時に書き込める表へ覚えると、並列に走るルールが表のロックを待ち、
+        // HDRP の AxF.shader でルールの時間が 1 割ほど伸びた。
+        return ComputeCondition(node);
     }
-
-    /// <summary>引いた条件。ノードごとに覚える。</summary>
-    /// <remarks>
-    /// <b>ルールはそれぞれ、木のすべてのノードの条件を引く</b> (<c>ShaderCompilation.EnumerateRuleNodes</c> がバリアントと重なる報告を除くのに使う)。
-    /// 範囲の条件を掛け合わせるのは重く、仮引数の <c>#if</c> を関数の外へ巻き上げて大きな関数が条件付きで並ぶと、
-    /// Unreal の VolumetricRenderTarget.usf でルールの時間が 3.5 秒から 16 秒になった。
-    /// ルールは並列に走るので、同時に書き込める表にする。
-    /// </remarks>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<ShaderSyntaxNode, SymbolCondition> _cache =
-        new(ReferenceEqualityComparer.Instance);
 
     /// <summary>ノードが存在する条件を求める (<see cref="GetCondition"/>)。</summary>
     /// <param name="node">対象のノード。</param>

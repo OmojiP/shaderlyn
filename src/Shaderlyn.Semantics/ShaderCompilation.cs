@@ -1705,7 +1705,7 @@ public sealed partial class ShaderCompilation
     /// <remarks><see cref="EnumerateRuleDeclarations()"/> を見ること。</remarks>
     public IEnumerable<(DeclarationSyntax Declaration, AnalyzedProgram Program)> EnumerateRuleDeclarations(bool includeRepeated)
     {
-        Dictionary<(SymbolCondition, AnalyzedProgram), bool> covered = [];
+        HashSet<ShaderSyntaxNode> covered = CoveredNodes;
         FrozenSet<DeclarationSyntax> repeated = includeRepeated ? FrozenSet<DeclarationSyntax>.Empty : RepeatedDeclarations;
 
         foreach (AnalyzedProgram program in Programs.Concat(SymbolVariants))
@@ -1713,7 +1713,7 @@ public sealed partial class ShaderCompilation
             foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
             {
                 // このファイルが書いたマクロが作った宣言も歩く。本体は利用者が直せる。
-                if (!repeated.Contains(declaration) && IsReportable(declaration) && !IsCoveredByVariant(declaration, program, covered))
+                if (!repeated.Contains(declaration) && IsReportable(declaration) && !covered.Contains(declaration))
                 {
                     yield return (declaration, program);
                 }
@@ -2064,6 +2064,88 @@ public sealed partial class ShaderCompilation
         }
     }
 
+    /// <summary>ルールが検査する宣言の中で、バリアントの木で検査するノード (<see cref="IsCoveredByVariant"/>)。</summary>
+    private HashSet<ShaderSyntaxNode>? _coveredNodes;
+
+    /// <summary><see cref="_coveredNodes"/> を求めたかどうか。</summary>
+    private bool _coveredNodesComputed;
+
+    /// <summary><see cref="_coveredNodes"/> を求めるときの排他。</summary>
+    private object? _coveredNodesLock;
+
+    /// <summary>
+    /// ルールが検査する宣言 (前のコードブロックの繰り返しも含む) の中で、バリアントの木で検査するノード。
+    /// </summary>
+    /// <remarks>
+    /// <b>どのルールも同じノードについて同じ判定をするので、最初に 1 回だけ求める。</b>
+    /// ルールごとに判定すると、ルールは並列に走るので、ノードの条件を覚える表 (<c>ConditionMap</c>) への書き込みが競合した。
+    /// HDRP の AxF.shader で、CompileTargetAnalyzer の時間の 4 割がその待ちだった。
+    /// </remarks>
+    private HashSet<ShaderSyntaxNode> CoveredNodes
+        => LazyInitializer.EnsureInitialized(ref _coveredNodes, ref _coveredNodesComputed, ref _coveredNodesLock, ComputeCoveredNodes)!;
+
+    /// <summary><see cref="CoveredNodes"/> を求める。</summary>
+    /// <returns>バリアントの木で検査するノード。</returns>
+    /// <remarks>
+    /// 木ごとに並列に求める。求めている間、ほかのルールもこの結果を待つ (HDRP の AxF.shader では、1 つのスレッドで 4 秒かかった)。
+    /// ノードはどれか 1 つの木にだけ属するので、木ごとの結果を合わせればよい。
+    /// </remarks>
+    private HashSet<ShaderSyntaxNode> ComputeCoveredNodes()
+    {
+        HashSet<ShaderSyntaxNode> nodes = new(ReferenceEqualityComparer.Instance);
+
+        if (SymbolVariants.IsEmpty)
+        {
+            return nodes;
+        }
+
+        AnalyzedProgram[] programs = [.. Programs.Concat(SymbolVariants)];
+        List<ShaderSyntaxNode>[] found = new List<ShaderSyntaxNode>[programs.Length];
+
+        Parallel.For(0, programs.Length, i => found[i] = FindCoveredNodes(programs[i]));
+
+        foreach (List<ShaderSyntaxNode> list in found)
+        {
+            nodes.UnionWith(list);
+        }
+
+        return nodes;
+    }
+
+    /// <summary>1 つの木の中で、バリアントの木で検査するノードを集める (<see cref="ComputeCoveredNodes"/>)。</summary>
+    /// <param name="program">木。</param>
+    /// <returns>ノード。</returns>
+    private List<ShaderSyntaxNode> FindCoveredNodes(AnalyzedProgram program)
+    {
+        List<ShaderSyntaxNode> nodes = [];
+        Dictionary<(SymbolCondition, AnalyzedProgram), bool> cache = [];
+
+        foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
+        {
+            if (!IsReportable(declaration))
+            {
+                continue;
+            }
+
+            if (IsCoveredByVariant(declaration, program, cache))
+            {
+                // 宣言ごと渡らない (EnumerateRuleDeclarations)。中は見なくてよい。
+                nodes.Add(declaration);
+                continue;
+            }
+
+            foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
+            {
+                if (node is ShaderSyntaxNode hlsl && IsCoveredByVariant(hlsl, program, cache))
+                {
+                    nodes.Add(hlsl);
+                }
+            }
+        }
+
+        return nodes;
+    }
+
     /// <summary>
     /// ノードが、その木では有効にしていないシンボルを要し、そのシンボルを有効にしたバリアントがあるかを判定する。
     /// </summary>
@@ -2158,14 +2240,14 @@ public sealed partial class ShaderCompilation
     /// <remarks><see cref="EnumerateRuleNodes()"/> を見ること。</remarks>
     public IEnumerable<(ShaderSyntaxNode Node, AnalyzedProgram Program)> EnumerateRuleNodes(bool includeRepeated)
     {
-        Dictionary<(SymbolCondition, AnalyzedProgram), bool> covered = [];
+        HashSet<ShaderSyntaxNode> covered = CoveredNodes;
 
         foreach ((DeclarationSyntax declaration, AnalyzedProgram program) in EnumerateRuleDeclarations(includeRepeated))
         {
             foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
             {
                 // バリアントの構成でしか存在しない分岐は、そのバリアントの木で渡る (EnumerateRuleDeclarations)。
-                if (node is ShaderSyntaxNode hlsl && !IsCoveredByVariant(hlsl, program, covered))
+                if (node is ShaderSyntaxNode hlsl && !covered.Contains(hlsl))
                 {
                     yield return (hlsl, program);
                 }
