@@ -403,7 +403,7 @@ internal sealed partial class ShaderPreprocessor
                 new ConditionalTokenRange(
                     _conditionalRangeStart,
                     end - _conditionalRangeStart,
-                    _options.SymbolConstraints.Apply(CurrentCondition)));
+                    _options.SymbolConstraints.Apply(LocatedCondition)));
         }
 
         _conditionalRangeStart = end;

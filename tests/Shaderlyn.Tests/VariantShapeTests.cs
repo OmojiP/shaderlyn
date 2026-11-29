@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Cli;
+using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
 using Shaderlyn.Semantics;
@@ -426,6 +428,76 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 本体がキーワードを参照するマクロを <c>#elif</c> の条件に書いても、その分岐をキーワードの条件で並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の NaniteRasterizer.usf の <c>VSOut</c> の形。<c>BARYCENTRIC_MODE_INTRINSICS</c> は頂点シェーダーでは成り立たず、
+    /// <c>#elif BARYCENTRIC_MODE_EXPORT</c> の本体は <c>NANITE_PIXEL_PROGRAMMABLE</c> を参照する。
+    /// </remarks>
+    [Fact]
+    public void 本体がキーワードを参照するマクロをelifの条件に書いた分岐も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ PP\n#define INTR (PP && 0)\n#define EXPORT (PP)\nstruct S {\n#if INTR\n    uint a;\n#elif EXPORT\n    float2 c;\n#endif\n    float4 p;\n};\nS F() { S o = (S)0;\n#if PP\n    o.c = 1;\n#endif\n    return o; }\n");
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(SymbolCondition.Symbol("PP"), ConditionOfDeclaration(compilation, "c"));
+    }
+
+    /// <summary>
+    /// 並べなかった <c>#if</c> に続く <c>#elif</c> の条件のマクロが本体でキーワードを参照していれば、そのキーワードの構成も作ることを検証する。
+    /// </summary>
+    /// <remarks>行に書かれた名前 (<c>EXPORT</c>) にはキーワードが無いので、以前は構成を作らず、その分岐はどの木にも載らなかった。</remarks>
+    [Fact]
+    public void 並べなかったifに続くelifの本体のキーワードの構成も作る()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ PP\n#define EXPORT (PP)\n#if _A * 2\nfloat a;\n#elif EXPORT\nfloat b;\n#endif\n");
+
+        Assert.Contains(
+            compilation.Programs.Concat(compilation.SymbolVariants),
+            p => p.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().Any(d => d.Variables.Any(v => v.Name == "b")));
+    }
+
+    /// <summary>
+    /// <c>else</c> だけを書き分ける分岐は、前の <c>if</c> が別の <c>#if</c> の中にあっても、構文を壊さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の ReflectionEnvironmentComposite.ush の形。<c>else</c> から先だけを複製すると、
+    /// <c>_SPHERE</c> の <c>BRANCH if (…)</c> を並べなかった構成の木に <c>else</c> だけが残り、構文の誤り (CF0001) になった。
+    /// </remarks>
+    [Fact]
+    public void elseだけを書き分ける分岐は前のifと切り離さない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _BOX\n#pragma multi_compile _ _SPHERE\n#define BRANCH [branch]\nfloat F(float c)\n{\n    float v = 0;\n#if defined(_BOX)\n#if defined(_SPHERE)\n    BRANCH if (c > 0)\n#endif\n    {\n        v = 1;\n    }\n#endif\n#if defined(_SPHERE)\n#if defined(_BOX)\n    else\n#endif\n    {\n        v = 2;\n    }\n#endif\n    return v;\n}\n");
+
+        Assert.All(compilation.Programs.Concat(compilation.SymbolVariants), p => Assert.Empty(p.Tree.Diagnostics));
+    }
+
+    /// <summary>
+    /// 関数ごと並べた本体の、書き換えていない <c>#if</c> の分岐には、複製ごとの条件が重ならないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の VolumetricRenderTarget.usf の <c>ComposeVolumetricRTOverScenePS</c> の形。仮引数を <c>#if</c> で足し、
+    /// 本体の <c>#if PERMUTATION_RENDER_UNDERWATER_BUFFER</c> の <c>#else</c> の中で、同じ条件で書き分けた値を使って宣言する。
+    /// 位置で引く範囲に複製ごとの条件 (<c>_MSAA</c> と <c>!_MSAA</c>) を含めていたので、重なって「決して成り立たない」になり、
+    /// 「<c>!_WATER</c> のとき宣言されていない」(CF0310) と報告していた。
+    /// </remarks>
+    [Fact]
+    public void 関数ごと並べた本体の分岐に複製ごとの条件を重ねない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _MSAA\n#pragma multi_compile _ _WATER\nfloat F(float p\n#ifdef _MSAA\n    , uint s\n#endif\n)\n{\n#ifdef _WATER\n    float w = 1;\n#else\n#ifdef _MSAA\n    float d = 2 + s;\n#else\n    float d = 3;\n#endif\n    float w = d;\n#endif\n    return w;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.DoesNotContain(
+            new AnalyzerDriver(BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget()),
+            d => d.Id == "CF0310");
+    }
+
+    /// <summary>
     /// 並べた分岐の中の、if の頭だけを分ける <c>#if</c> も、文の外へ巻き上げて並べることを検証する。
     /// </summary>
     /// <remarks>URP の Lighting.hlsl の、<c>#if defined(_ADDITIONAL_LIGHTS)</c> の中の <c>#ifdef _LIGHT_LAYERS</c> の形。</remarks>
@@ -435,6 +507,69 @@ public sealed class VariantShapeTests
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _ _ADDITIONAL\n#pragma multi_compile _ _LAYERS\nfloat F(float m, float n) {\n    float r = 0;\n#if defined(_ADDITIONAL)\n    for (int i = 0; i < 4; i++) {\n        float light = m * i;\n#ifdef _LAYERS\n        if (light < n)\n#endif\n        {\n            r += light;\n        }\n    }\n#endif\n    return r;\n}");
 
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 展開すると <c>{</c> と <c>}</c> になるマクロでループを書く分岐も、展開したあとの形で見て並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の Lighting.hlsl の、<c>#ifdef _ADDITIONAL_LIGHTS_VERTEX</c> の中で <c>LIGHT_LOOP_BEGIN(…)</c> / <c>LIGHT_LOOP_END</c> を使う形。
+    /// 書かれたトークンは識別子で終わるので、閉じていないと判定していた。
+    /// 2 つ目は本体の中のマクロが <c>;</c> で終わる形、3 つ目は本体の中のマクロが <c>{</c> になる形と、空になる形。
+    /// </remarks>
+    [Theory]
+    [InlineData("#define LOOP_BEGIN(n) for (int i = 0; i < n; ++i) {\n#define LOOP_END }\n")]
+    [InlineData("#define CHECK if (i > 2) continue;\n#define LOOP_BEGIN(n) { int i = 0; while (i < n) { ++i; CHECK\n#define LOOP_END } }\n")]
+    [InlineData("#define CHECK\n#define OPEN {\n#define LOOP_BEGIN(n) for (int i = 0; i < n; ++i) OPEN CHECK\n#define LOOP_END }\n")]
+    public void ループを開くマクロを使う分岐は展開したあとの形で並べる(string loop)
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _ADDITIONAL\n#pragma multi_compile _ _LAYERS\n" + loop
+            + "float F(float m, float n) {\n    float r = 0;\n#ifdef _ADDITIONAL\n    float count = m;\n    LOOP_BEGIN(4)\n        float light = m * i;\n#ifdef _LAYERS\n        if (light < n)\n#endif\n        {\n            r += light;\n        }\n    LOOP_END\n#endif\n    return r;\n}");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>if (…) { … } else</c> までを書き分け、<c>#endif</c> の後ろに次の文が続く分岐も、文の外へ巻き上げて並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LightEvaluation.hlsl (後ろが <c>if</c> の文) と LightLoop.hlsl (後ろがブロック) の、<c>#if defined(SCREEN_SPACE_SHADOWS_ON)</c> の形。
+    /// </remarks>
+    [Theory]
+    [InlineData("    if (n > 1)\n    {\n        r = 2;\n    }\n")]
+    [InlineData("    if (n > 1)\n    {\n        r = 2;\n    }\n    else\n        r = 3;\n")]
+    [InlineData("    {\n        r = 2;\n    }\n")]
+    public void elseまでを書き分けた分岐も並べる(string next)
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SCREEN\nfloat F(float m, float n) {\n    float r = 0;\n#ifdef _SCREEN\n    if (m > 0)\n    {\n        r = 1;\n    }\n    else\n#endif\n" + next + "    return r;\n}");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐の中で、文の途中だけを分ける <c>#if</c> も並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 1 つ目は HDRP の BuiltinUtilities.hlsl の、<c>#ifdef DEBUG_DISPLAY</c> / <c>if (…)</c> / <c>#endif</c> の後ろが関数の呼び出しの文の形。
+    /// 2 つ目は HDRP の Lit.hlsl の、<c>#if HAS_REFRACTION</c> の中で実引数の途中を <c>#ifdef _REFRACTION_THIN</c> で書き分ける形。
+    /// </remarks>
+    [Theory]
+    [InlineData("#ifdef _INNER\n    if (n > 1)\n#endif\n        r = G(m, n);\n")]
+    [InlineData("    r = G(m,\n#ifdef _INNER\n        n,\n#else\n        m,\n#endif\n        n);\n")]
+    public void 並べた分岐の中の文の途中の分岐も並べる(string inner)
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _OUTER\n#pragma multi_compile _ _INNER\nfloat G(float a, float b) { return a + b; }\nfloat G(float a, float b, float c) { return a + b + c; }\nfloat F(float m, float n) {\n    float r = 0;\n#ifdef _OUTER\n    r = m;\n" + inner + "#endif\n    return r;\n}");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
         Assert.Equal("", DescribeVariants(compilation));
     }

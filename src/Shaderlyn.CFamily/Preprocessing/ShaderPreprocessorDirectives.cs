@@ -246,19 +246,13 @@ internal sealed partial class ShaderPreprocessor
                 bool isStatic = neverTrue
                                 || (read is { IsUnknown: false } resolved
                                     && !resolved.EnumerateSymbols().Any()
-                                    && !ReferencesConfigurationDependentMacro(line));
+                                    && !ReferencesValueOnlyMacro(line));
 
                 // どの構成でも同じ分岐を通るので、その行のキーワードは構成ごとに展開し直さなくてよい。
                 // 未定義の名前は 0 として解く (C の規則。fxc と DXC も同じ)。
                 if (isStatic)
                 {
-                    foreach (ShaderSyntaxToken token in line)
-                    {
-                        if (token.Kind == ShaderSyntaxKind.IdentifierToken && _options.BothBranchSymbols.Contains(token.Text))
-                        {
-                            AddMergedSymbols(SymbolCondition.Symbol(token.Text));
-                        }
-                    }
+                    AddStaticLineSymbols(line);
                 }
 
                 // 読み飛ばす分岐の中 (2 度目の取り込みでインクルードガードが外れた中身など) の条件は、この木の分岐を選ばない。
@@ -533,6 +527,31 @@ internal sealed partial class ShaderPreprocessor
     }
 
     /// <summary>
+    /// 構成によらない条件の行のキーワードを、扱い済みとして数える。マクロの本体を通して参照するキーワードも含める。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <remarks>
+    /// どの構成でも同じ分岐を通るので、それらのキーワードは構成ごとに展開し直さなくてよい。
+    /// 本体を通して参照するキーワードを数えないと、<c>#define INTRINSICS (PIXEL_PROGRAMMABLE &amp;&amp; 0)</c> の <c>#if INTRINSICS</c> のために、
+    /// <c>PIXEL_PROGRAMMABLE</c> を有効にした構成を作っていた。
+    /// </remarks>
+    private void AddStaticLineSymbols(ImmutableArray<ShaderSyntaxToken> line)
+    {
+        foreach (ShaderSyntaxToken token in line)
+        {
+            if (token.Kind == ShaderSyntaxKind.IdentifierToken && _options.BothBranchSymbols.Contains(token.Text))
+            {
+                AddMergedSymbols(SymbolCondition.Symbol(token.Text));
+            }
+        }
+
+        foreach (string symbol in CollectSymbolsThroughMacros(line))
+        {
+            AddMergedSymbols(SymbolCondition.Symbol(symbol));
+        }
+    }
+
+    /// <summary>
     /// その連なりの前の分岐が、どれも構成によらず外れたかを判定する。
     /// </summary>
     /// <param name="state">対象の条件ブロック。</param>
@@ -573,19 +592,13 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition read)
     {
         int enclosing = _conditionals.Count - 1;
-        bool isStatic = !read.EnumerateSymbols().Any() && !ReferencesConfigurationDependentMacro(line);
+        bool isStatic = !read.EnumerateSymbols().Any() && !ReferencesValueOnlyMacro(line);
         SymbolCondition? kept = isStatic ? null : ChooseKeptCondition(read, directive, enclosing);
 
         if (isStatic)
         {
             // どの構成でも同じ分岐を通るので、その行のキーワードは構成ごとに展開し直さなくてよい。
-            foreach (ShaderSyntaxToken token in line)
-            {
-                if (token.Kind == ShaderSyntaxKind.IdentifierToken && _options.BothBranchSymbols.Contains(token.Text))
-                {
-                    AddMergedSymbols(SymbolCondition.Symbol(token.Text));
-                }
-            }
+            AddStaticLineSymbols(line);
         }
         else if (kept is null)
         {
@@ -781,7 +794,10 @@ internal sealed partial class ShaderPreprocessor
     private void StartBranchRange(ConditionalState state)
     {
         state.BranchStart = state.KeptCondition is not null ? _output.Count : null;
-        state.BranchCondition = _options.SymbolConstraints.Apply(CurrentCondition);
+
+        // 巻き上げた #if の分岐はトークンで引くので、囲む条件をすべて含める。ほかの分岐は位置で引く (LocatedCondition)。
+        state.BranchCondition = _options.SymbolConstraints.Apply(
+            _rewrittenDirectives.Contains(state.Directive) ? CurrentCondition : LocatedCondition);
         state.BranchSplit = false;
     }
 
@@ -969,13 +985,12 @@ internal sealed partial class ShaderPreprocessor
 
         // 行にキーワードが書かれていなくても、マクロの本体を通してキーワードを見ていることがある。
         // #define VELOCITY_REJECTION defined(ENABLE_MV_REJECTION) を #if VELOCITY_REJECTION で見る形である。
-        // 読めなかったのなら、そのキーワードも並べられなかったと数える。
-        if (reason is BothBranchDeclineReason.UnreadableCondition)
+        // 並べられなかったのなら、理由によらず、そのキーワードも並べられなかったと数える。読めなかった場合に限ると、
+        // 並べなかった #if に続く #elif BARYCENTRIC_MODE_EXPORT (本体が NANITE_PIXEL_PROGRAMMABLE を参照する) のキーワードの構成を作らず、
+        // その分岐はどの木にも載らなかった (Unreal の NaniteRasterizer.usf)。
+        foreach (string symbol in CollectSymbolsThroughMacros(line))
         {
-            foreach (string symbol in CollectSymbolsThroughMacros(line))
-            {
-                AddDeclinedSymbol(symbol, reason, directive);
-            }
+            AddDeclinedSymbol(symbol, reason, directive);
         }
     }
 
@@ -2005,7 +2020,7 @@ internal sealed partial class ShaderPreprocessor
                 new ConditionalTokenRange(
                     _conditionalRangeStart,
                     length,
-                    _options.SymbolConstraints.Apply(CurrentCondition)));
+                    _options.SymbolConstraints.Apply(LocatedCondition)));
         }
 
         _conditionalRangeStart = _output.Count;

@@ -83,14 +83,16 @@ internal sealed partial class ShaderPreprocessor
         TokenSource source = CurrentSource;
         ImmutableArray<ShaderSyntaxToken> tokens = source.Tokens;
 
-        // 括弧の外の領域は、制御文の頭 (if / for / while / else) で始まり、構文の単位で閉じていないものだけを書き換える。閉じていれば今までどおり並べる。
+        // 括弧の外の領域は、制御文の頭 (if / for / while) で始まり、構文の単位で閉じていないものだけを書き換える。閉じていれば今までどおり並べる。
         // それ以外の形は、展開する前のトークンから単位の終わりを決められない。URP の LightingUtility.hlsl の
         // #if USE_SHAPE_LIGHT_TYPE_0 / SHAPE_LIGHT(0) / #endif は、展開した本体が ; で終わるが、書かれたトークンは ) で終わる。
         // 単位の終わりを後ろの構造体の } まで探し、構造体の ; の手前で切っていた。
+        // else で始まる領域は、前の if の文の続きである。else から先だけを複製すると、if が別の #if の中にあるとき、
+        // if の無い構成の木に else だけが残る (Unreal の ReflectionEnvironmentComposite.ush の #if REFLECTION_COMPOSITE_HAS_BOX_CAPTURES / else / #endif)。
         if (_unitParenDepth <= 0
             && (regionStart >= tokens.Length
-                || tokens[regionStart].Text is not ("if" or "for" or "while" or "else")
-                || ConditionalRegionScanner.Scan(tokens, regionStart) != ConditionalRegionLayout.NotSelfContained))
+                || tokens[regionStart].Text is not ("if" or "for" or "while")
+                || ConditionalRegionScanner.Scan(tokens, regionStart, GetMacroShape) != ConditionalRegionLayout.NotSelfContained))
         {
             return false;
         }
@@ -148,7 +150,7 @@ internal sealed partial class ShaderPreprocessor
 
         try
         {
-            ConditionalRegionLayout layout = ConditionalRegionScanner.Scan(rewritten, probe.Index, out int end);
+            ConditionalRegionLayout layout = ConditionalRegionScanner.Scan(rewritten, probe.Index, out int end, GetMacroShape);
             return FindDeclineReason(layout, end, rewritten[1], FixUnmergedSymbols(first)) is null;
         }
         finally
@@ -163,12 +165,22 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="tokens">トークン列。</param>
     /// <param name="start">単位の始まり。</param>
     /// <returns>単位の次の位置。見つからなければ <see langword="null"/>。</returns>
-    /// <remarks>指令の行は数えない。書き分けた分岐の括弧も数えるので、分岐ごとに開き方の違う書き方では見つからない。</remarks>
+    /// <remarks>
+    /// <para>指令の行は数えない。書き分けた分岐の括弧も数えるので、分岐ごとに開き方の違う書き方では見つからない。</para>
+    /// <para>
+    /// <b>文の後ろに <c>else</c> が続くときは、<c>if</c> の文がまだ続いている。</b>
+    /// HDRP の LightEvaluation.hlsl は、<c>if (…) { … } else</c> までを <c>#if</c> で書き分け、<c>#endif</c> の後ろに次の <c>if</c> の文を書く。
+    /// 最初の <c>}</c> で切ると、単位が領域の途中で終わって書き換えられなかった。
+    /// </para>
+    /// </remarks>
     private static int? FindRewriteUnitEnd(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         int paren = 0;
         int brace = 0;
         bool opened = false;
+
+        // 文が終わった位置。次のトークンが else なら、文は続く。
+        int? ended = null;
 
         // #if の分岐は最初のものだけを数える。ほかの分岐には別の文が書かれていることがある
         // (#ifdef _A / if (y < b) / #else / y = d - y; if (y < d) / #endif / { … })。その ; で単位を切ると、領域の途中で終わる。
@@ -203,6 +215,17 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
+            if (ended is { } end)
+            {
+                if (tokens[i].Text != "else")
+                {
+                    return end;
+                }
+
+                ended = null;
+                continue;
+            }
+
             switch (tokens[i].Kind)
             {
                 case ShaderSyntaxKind.OpenParenToken:
@@ -225,7 +248,7 @@ internal sealed partial class ShaderPreprocessor
 
                     if (brace == 0)
                     {
-                        return i + 1;
+                        ended = i + 1;
                     }
 
                     if (brace < 0)
@@ -235,9 +258,15 @@ internal sealed partial class ShaderPreprocessor
 
                     break;
                 case ShaderSyntaxKind.SemicolonToken when paren == 0 && brace == 0:
-                    return opened ? i + 1 : null;
+                    if (!opened)
+                    {
+                        return null;
+                    }
+
+                    ended = i + 1;
+                    break;
                 case ShaderSyntaxKind.EndOfFileToken:
-                    return null;
+                    return ended;
                 default:
                     break;
             }
@@ -248,7 +277,7 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        return null;
+        return ended;
     }
 
     /// <summary>

@@ -203,6 +203,43 @@ internal sealed partial class ShaderPreprocessor
     }
 
     /// <summary>
+    /// 今の位置に、位置で引く範囲として付ける条件。<see cref="CurrentCondition"/> から、単位の外へ巻き上げた <c>#if</c> の条件を除く。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 巻き上げた <c>#if</c> の条件は、分岐全体をトークンで引く範囲として記録してある (<see cref="CloseBranchRange"/>)。
+    /// 複製はどれも同じ位置から作るので、位置で引く範囲にその条件を含めると、別の複製の条件が同じ位置に重なる。
+    /// </para>
+    /// <para>
+    /// 仮引数を <c>#if PERMUTATION_MSAA_SAMPLE_COUNT &gt; 1</c> で足した関数の本体の、<c>#if PERMUTATION_RENDER_UNDERWATER_BUFFER</c> の <c>#else</c> の中の宣言は、
+    /// 一方の複製で <c>MSAA &gt; 1</c>、もう一方で <c>!(MSAA &gt; 1)</c> を掛けた範囲が重なり、「決して成り立たない」になった。
+    /// 「その構成で宣言が存在しない」(CF0310) と誤って報告していた (Unreal の VolumetricRenderTarget.usf)。
+    /// </para>
+    /// </remarks>
+    private SymbolCondition LocatedCondition
+    {
+        get
+        {
+            if (_rewrittenDirectives.Count == 0)
+            {
+                return CurrentCondition;
+            }
+
+            SymbolCondition current = SymbolCondition.Always;
+
+            foreach (ConditionalState state in _conditionals)
+            {
+                if (state.KeptCondition is { } kept && !_rewrittenDirectives.Contains(state.Directive))
+                {
+                    current = current.And(kept);
+                }
+            }
+
+            return current;
+        }
+    }
+
+    /// <summary>
     /// そのシンボルの条件で、両方の分岐を残すかどうかを決める。
     /// </summary>
     /// <param name="symbol">条件に書かれたシンボル。読み取れなかった場合は <see langword="null"/>。</param>
@@ -305,7 +342,7 @@ internal sealed partial class ShaderPreprocessor
         // 1 か所でも残せなかったシンボルは、まだ構成ごとの展開が要る。
         // 1 つずつ有効にしただけでは通らない組は、分岐ごとに別に記録する (RecordRequiredCombinations)。
         ConditionalRegionLayout layout =
-            ConditionalRegionScanner.Scan(CurrentSource.Tokens, CurrentSource.Index, out int end);
+            ConditionalRegionScanner.Scan(CurrentSource.Tokens, CurrentSource.Index, out int end, GetMacroShape);
 
         if (FindDeclineReason(layout, end, directive, condition) is { } reason)
         {
@@ -474,6 +511,53 @@ internal sealed partial class ShaderPreprocessor
         => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken
                              && (IsConditionallyDefined(token.Text)
                                  || GetDefinedCondition(token.Text) is { IsAlways: false }));
+
+    /// <summary>
+    /// 条件式の行が、この構成での値でしか読めないマクロを参照しているかを判定する。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>参照していれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>どの構成でも同じ本体で定義したマクロは、本体を条件として読む</b> (<see cref="ReadMacroBodyCondition"/>)。
+    /// 本体がキーワードを参照していても、読んだ条件がどの構成についても成り立つので、この構成の値にすぎないものではない。
+    /// </para>
+    /// <para>
+    /// 構成によらない条件か (<c>isStatic</c>) を決めるのに使う。以前は <see cref="ReferencesConfigurationDependentMacro"/> で決め、
+    /// <c>#define INTRINSICS (PIXEL_PROGRAMMABLE &amp;&amp; MESH_SHADER)</c> (<c>MESH_SHADER</c> は 0) の <c>#if INTRINSICS</c> を、本体を読んで「決して成り立たない」と分かっても
+    /// 構成によって変わる連なりとした。続く <c>#elif EXPORT</c> を最初の分岐として並べられず、行に書かれた名前 (<c>EXPORT</c>) に
+    /// キーワードが無いので構成も作らず、その分岐はどの木にも載らなかった (Unreal の NaniteRasterizer.usf の <c>VSOut</c>)。
+    /// </para>
+    /// </remarks>
+    private bool ReferencesValueOnlyMacro(IEnumerable<ShaderSyntaxToken> line)
+        => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken
+                             && (IsConditionallyDefined(token.Text) || GetDefinedCondition(token.Text) is { IsAlways: false })
+                             && !IsReadThroughBody(token.Text, depth: 0));
+
+    /// <summary>
+    /// 名前が、条件の中でどの構成についても読める形かを判定する。キーワード・値を持つシンボル・構成によらないマクロと、
+    /// それだけを参照する本体を、どの構成でも同じに定義したマクロである。
+    /// </summary>
+    /// <param name="name">名前。</param>
+    /// <param name="depth">本体をたどった深さ。</param>
+    /// <returns>読める形であれば <see langword="true"/>。</returns>
+    private bool IsReadThroughBody(string name, int depth)
+    {
+        if (_options.BothBranchSymbols.Contains(name)
+            || _options.ValueSymbols.ContainsKey(name)
+            || name == "defined"
+            || !(IsConditionallyDefined(name) || GetDefinedCondition(name) is { IsAlways: false }))
+        {
+            return true;
+        }
+
+        return depth < MaxConditionMacroDepth
+               && _macros.TryGetValue(name, out MacroDefinition? macro)
+               && !macro.IsFunctionLike
+               && !HasDefinedWithoutOperand(macro.Body)
+               && IsDefinedSameInEveryConfiguration(name, macro)
+               && macro.Body.All(token => token.Kind != ShaderSyntaxKind.IdentifierToken || IsReadThroughBody(token.Text, depth + 1));
+    }
 
     /// <summary>今の位置が、構成によって結果が変わる条件の中にあるかどうか。</summary>
     private bool IsInConfigurationDependentBranch

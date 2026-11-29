@@ -59,7 +59,7 @@ internal sealed partial class ShaderPreprocessor
         ImmutableArray<ShaderSyntaxToken> tokens = source.Tokens;
         int regionStart = source.Index;
 
-        if (ConditionalRegionScanner.Scan(tokens, regionStart, out int regionEnd) != ConditionalRegionLayout.NotSelfContained
+        if (ConditionalRegionScanner.Scan(tokens, regionStart, out int regionEnd, GetMacroShape) != ConditionalRegionLayout.NotSelfContained
             || CallsConfigurationDependentMacro(regionStart, regionEnd)
             || ReadRegionBranches(tokens, regionStart, regionEnd, FixUnmergedSymbols(written)) is not { } branches
             || FindDirectiveHash(tokens, directive, anchor.SourceIndex) is not { } hash)
