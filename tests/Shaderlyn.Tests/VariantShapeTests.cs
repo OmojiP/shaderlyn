@@ -498,6 +498,54 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 仮引数の並びの途中にある値の決まった <c>#if</c> をまたいでも、関数ごと並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassDepthOnly.hlsl の <c>Frag</c> は、パスごとに値の決まる <c>#if defined(SCENESELECTIONPASS)</c> の中で、
+    /// キーワードの <c>#ifdef</c> で仮引数を足す (1 つ目と 4 つ目)。ShaderPassForward.hlsl の <c>Frag</c> は、値の決まった
+    /// <c>#ifdef UNITY_VIRTUAL_TEXTURING</c> が閉じた後に、キーワードの <c>#ifdef</c> が続く (2 つ目)。3 つ目は、手前の文がマクロの展開の中で終わる形。
+    /// 文のトークンを出した後の指令で関数の始まりが不明になり、書き換えなかった。
+    /// </remarks>
+    [Theory]
+    [InlineData("", "#if defined(_PASS)\n    , out float4 color : SV_Target0\n#else\n#ifdef _MSAA\n    , out float4 depth : SV_Target0\n#ifdef _NORMAL\n    , out float4 normal : SV_Target1\n#endif\n#else\n#ifdef _NORMAL\n    , out float4 normal : SV_Target0\n#endif\n#endif\n#endif\n")]
+    [InlineData("", "#ifdef _PASS\n    , out float4 color : SV_Target3\n#endif\n#ifdef _MSAA\n    , out float4 depth : SV_Target0\n#endif\n#ifdef _NORMAL\n    , out float4 normal : SV_Target1\n#endif\n")]
+    [InlineData("#define DECLARE float g;\nDECLARE\n#define TARGET SV_Target3\n", "#ifdef _PASS\n    , out float4 color : TARGET\n#endif\n#ifdef _MSAA\n    , out float4 depth : SV_Target0\n#endif\n#ifdef _NORMAL\n    , out float4 normal : SV_Target1\n#endif\n")]
+    [InlineData("#define _PASS\n", "#if defined(_PASS)\n#ifdef _MSAA\n    , out float4 depth : SV_Target0\n#endif\n#else\n    , out float4 color : SV_Target0\n#endif\n#ifdef _NORMAL\n    , out float4 normal : SV_Target1\n#endif\n")]
+    public void 値の決まった分岐をまたぐ仮引数の並びも関数ごと並べる(string pass, string parameters)
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _MSAA\n#pragma multi_compile _ _NORMAL\n" + pass
+            + "void Frag(float4 position : SV_Position\n" + parameters + ")\n{\n#ifdef _NORMAL\n    normal = position;\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 仮引数の <c>#if</c> を関数ごと並べるときは、並べる関数の数を組の数として上限と比較することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の形 (2 × 4 × 2 = 16 組)。分岐の数を掛け合わせていたので、
+    /// <c>#elif</c> の中の <c>#ifdef</c> を兄弟の分岐でも掛けて 32 と数え、上限の 16 を超えたとして書き換えなかった。
+    /// </remarks>
+    [Fact]
+    public void 仮引数の分岐の組は並べる関数の数で数える()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _VT\n#pragma multi_compile _ _SPLIT _MOTION\n#pragma multi_compile _ _SORT\n#pragma multi_compile _ _DEPTH\n"
+            + "void Frag(float4 position : SV_Position\n    , out float4 color : SV_Target0\n"
+            + "#ifdef _VT\n    , out float4 feedback : SV_Target1\n#endif\n"
+            + "#ifdef _SPLIT\n    , out float4 diffuse : SV_Target2\n#elif defined(_MOTION)\n    , out float4 motion : SV_Target2\n#ifdef _SORT\n    , out float4 sorted : SV_Target3\n#endif\n#endif\n"
+            + "#ifdef _DEPTH\n    , out float depth : SV_Depth\n#endif\n"
+            + ")\n{\n    color = position;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べた分岐の中の、if の頭だけを分ける <c>#if</c> も、文の外へ巻き上げて並べることを検証する。
     /// </summary>
     /// <remarks>URP の Lighting.hlsl の、<c>#if defined(_ADDITIONAL_LIGHTS)</c> の中の <c>#ifdef _LIGHT_LAYERS</c> の形。</remarks>

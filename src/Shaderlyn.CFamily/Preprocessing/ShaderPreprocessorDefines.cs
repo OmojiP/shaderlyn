@@ -1132,6 +1132,7 @@ internal sealed partial class ShaderPreprocessor
         NoteMacroWrite(name);
         ForgetHoistLookups();
         _macroShapes.Clear();
+        _unrepeatableEvents++;
 
         if (_macroHashes.Remove(name, out ulong existing))
         {

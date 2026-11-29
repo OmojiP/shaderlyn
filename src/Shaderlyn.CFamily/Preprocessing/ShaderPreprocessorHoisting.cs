@@ -192,6 +192,7 @@ internal sealed partial class ShaderPreprocessor
         _unitAnchor = source.IsFile
             ? (source, source.Index + 1, _output.Count + 1)
             : null;
+        PlaceRewriteAnchor(_unitAnchor, resumeAt: _output.Count + 1);
     }
 
     /// <summary>
@@ -219,6 +220,12 @@ internal sealed partial class ShaderPreprocessor
         _unitAnchor = source.IsFile && !IsSkipping
             ? (source, source.Index, _output.Count)
             : null;
+
+        // 書き換えの目印は、文のトークンをまだ出していないときだけ進める (指令をまたいでも消さない)。
+        if (_rewriteAnchor is { } rewrite ? rewrite.OutputIndex == _output.Count : _rewriteResumeOutput == _output.Count)
+        {
+            PlaceRewriteAnchor(_unitAnchor, resumeAt: _output.Count);
+        }
     }
 
     /// <summary>
@@ -242,6 +249,9 @@ internal sealed partial class ShaderPreprocessor
         _unitAnchor = source.IsFile && !IsSkipping && _unitParenDepth == 0 && _unitBracketDepth == 0 && _unitInitializerDepth == 0
             ? (source, source.Index, _output.Count)
             : null;
+
+        // 文の途中で取り込んだ場合は、書き換えの目印も使用しない。単位を前処理し直すと、もう一度取り込む。
+        PlaceRewriteAnchor(_unitAnchor);
     }
 
     /// <summary>
@@ -435,6 +445,7 @@ internal sealed partial class ShaderPreprocessor
     private void MoveUnitAnchorPastUnit(TokenSource source)
     {
         _unitAnchor = (source, source.Index, _output.Count);
+        PlaceRewriteAnchor(_unitAnchor);
 
         // 文は括弧が閉じたところで終わっている。展開し直した分を数えた深さは捨てる。
         // 手前の部分は 1 度出してから分岐ごとに出し直すので、数えたままだと深さがずれる。

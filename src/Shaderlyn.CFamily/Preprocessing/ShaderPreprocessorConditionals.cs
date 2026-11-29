@@ -29,6 +29,12 @@ internal sealed partial class ShaderPreprocessor
         /// <summary>これまでにいずれかの分岐が採用されたかどうか。</summary>
         public bool HasTakenBranch { get; set; }
 
+        /// <summary>
+        /// 採用した分岐の指令名のトークン (<c>if</c>・<c>elif</c>・<c>else</c>)。まだ採用していなければ <see langword="null"/>。
+        /// 単位を書き換えるときに、目印から後ろで処理した並べない領域の、通った分岐を残すために使用する (<see cref="TryRewriteEnclosingUnit"/>)。
+        /// </summary>
+        public ShaderSyntaxToken? TakenBranch { get; set; }
+
         /// <summary>親が非活性であるために、このブロック全体が非活性かどうか。</summary>
         public bool IsParentSkipping { get; init; }
 
@@ -618,6 +624,7 @@ internal sealed partial class ShaderPreprocessor
                 ConditionalRegionLayout.DefinesMacros => BothBranchDeclineReason.RegionDefinesMacros,
                 ConditionalRegionLayout.SwitchesIncludes => BothBranchDeclineReason.RegionSwitchesIncludes,
                 ConditionalRegionLayout.Unterminated => BothBranchDeclineReason.RegionUnterminated,
+                _ when _rewriteDecline is { } rewrite && ReferenceEquals(rewrite.Directive, directive) => rewrite.Reason,
                 _ => BothBranchDeclineReason.RegionNotSelfContained,
             };
         }

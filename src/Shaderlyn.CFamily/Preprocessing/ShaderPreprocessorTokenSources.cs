@@ -83,6 +83,7 @@ internal sealed partial class ShaderPreprocessor
         if (IsHoistingEnabled && _unitParenDepth == 0 && _unitBracketDepth == 0 && _unitInitializerDepth == 0)
         {
             _unitAnchor = (source, 0, _output.Count);
+            PlaceRewriteAnchor(_unitAnchor);
         }
 
         if (includePath is not null)

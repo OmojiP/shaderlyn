@@ -366,7 +366,13 @@ internal sealed partial class ShaderPreprocessor
 
             case "endif":
                 ProcessEndif(directiveToken);
-                break;
+                return;
+        }
+
+        // 採用した分岐を覚える。巻き上げや書き換えで領域を読み終えた #if では、外側の状態が最後にあり、すでに覚えている。
+        if (_conditionals.Count > 0 && _conditionals[^1] is { IsBranchActive: true, TakenBranch: null } state)
+        {
+            state.TakenBranch = directiveToken;
         }
     }
 
@@ -1983,6 +1989,7 @@ internal sealed partial class ShaderPreprocessor
             }
 
             RecordKeywordRegion(_conditionals[^1], directiveToken);
+            NoteClosedFixedRegion(_conditionals[^1]);
             _conditionals.RemoveAt(_conditionals.Count - 1);
         }
 
@@ -1991,7 +1998,11 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>条件付きの範囲を開く。</summary>
     /// <remarks>出力のどこから条件が付くかを覚えておく。</remarks>
-    private void OpenConditionalRange() => _conditionalRangeStart = _output.Count;
+    private void OpenConditionalRange()
+    {
+        _conditionalRangeStart = _output.Count;
+        _unrepeatableEvents++;
+    }
 
     /// <summary>
     /// 条件付きの範囲を閉じ、記録する。
@@ -2003,6 +2014,7 @@ internal sealed partial class ShaderPreprocessor
     private void CloseConditionalRange()
     {
         int length = _output.Count - _conditionalRangeStart;
+        _unrepeatableEvents++;
 
         // 単位の外へ巻き上げた #if の分岐の範囲は、位置では記録しない。複製はどれも同じ位置から作るので、
         // 位置で引くと別の複製の範囲 (if 付きの複製の _FLIP と、if なしの複製の !_FLIP) が同じ本体に重なり、掛け合わせて「決して成り立たない」になる。
