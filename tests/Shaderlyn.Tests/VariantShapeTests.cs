@@ -523,6 +523,57 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 仮引数の <c>#if</c> の中で、構成によって定義の変わるマクロをセマンティクスに使用しても、関数ごと並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassDepthOnly.hlsl は、<c>SV_TARGET_DECAL</c> を <c>WRITE_NORMAL_BUFFER</c> と <c>WRITE_MSAA_DEPTH</c> の組で 3 通りに定義し、
+    /// <c>Frag</c> の仮引数のセマンティクスに使用する。このテストは定義を解析するファイルに書く形である。
+    /// HDRP と同じくヘッダに書く形は、まだ並べない。ヘッダの <c>#define</c> だけの領域は並べず、その定義を条件付きで覚えないためである。
+    /// 並べるようにすると、複製できない使用 (本体で 2 つ以上の書き分けたマクロを参照するマクロ) が 1 つでもあれば、シンボル全体を並べ直し、
+    /// ほかの領域まで並べなくなった (Unreal の Platform.ush の <c>PLATFORM_SUPPORTS_REAL_TYPES</c> で解析されない行が 2 行から 245 行)。
+    /// </remarks>
+    [Fact]
+    public void 仮引数のセマンティクスに書き分けたマクロを使用しても関数ごと並べる()
+    {
+        const string definitions = "#if defined(_NORMAL) && defined(_MSAA)\n#define TARGET_DECAL SV_Target2\n#elif defined(_NORMAL) || defined(_MSAA)\n#define TARGET_DECAL SV_Target1\n#else\n#define TARGET_DECAL SV_Target0\n#endif\n";
+        const string frag = "void Frag(float4 position : SV_Position\n#ifdef _MSAA\n    , out float4 depth : SV_Target0\n#endif\n#ifdef _NORMAL\n    , out float4 normal : SV_Target1\n#endif\n#ifdef _DECAL\n    , out float4 decal : TARGET_DECAL\n#endif\n)\n{\n}\n";
+        const string pragmas = "#pragma multi_compile _ _MSAA\n#pragma multi_compile _ _NORMAL\n#pragma multi_compile _ _DECAL\n";
+
+        ShaderCompilation compilation = Compile(pragmas + definitions + frag);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// ヘッダの <c>#define</c> だけの領域を並べても、その定義を条件に書いた後ろの <c>#elif</c> の分岐がどの木にも載ることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TerrainLit_Splatmap_Includes.hlsl は <c>#ifndef _TERRAIN_BLEND_HEIGHT</c> の中で <c>_TERRAIN_BLEND_DENSITY</c> を定義し、
+    /// TerrainLit_Splatmap.hlsl が <c>#ifdef _MASKMAP</c> の中の <c>#if defined(_TERRAIN_BLEND_HEIGHT)</c> / <c>#elif defined(_TERRAIN_BLEND_DENSITY)</c> で使用する。
+    /// </remarks>
+    [Fact]
+    public void ヘッダで書き分けた定義をelifの条件に書いた分岐もどの木にも載る()
+    {
+        const string function = "float F(float m)\n{\n    float r = 0;\n#ifdef _MASKMAP\n#if defined(_BLEND_HEIGHT)\n    float height = m;\n    r = height;\n#elif defined(_BLEND_DENSITY)\n    float density = m * 2;\n    r = density;\n#endif\n#endif\n    return r;\n}\n";
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _MASKMAP\n#pragma multi_compile _ _BLEND_HEIGHT\n#include \"Splatmap_Includes.hlsl\"\n" + function,
+            ("Splatmap_Includes.hlsl", "#ifndef _BLEND_HEIGHT\n#define _BLEND_DENSITY\n#endif\n"));
+
+        HashSet<string> names =
+        [
+            .. compilation.Programs.Concat(compilation.SymbolVariants)
+                .SelectMany(p => p.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>())
+                .SelectMany(f => f.Body!.DescendantTokens())
+                .Select(t => t.Text),
+        ];
+
+        Assert.Contains("height", names);
+        Assert.Contains("density", names);
+    }
+
+    /// <summary>
     /// 仮引数の <c>#if</c> を関数ごと並べるときは、並べる関数の数を組の数として上限と比較することを検証する。
     /// </summary>
     /// <remarks>
