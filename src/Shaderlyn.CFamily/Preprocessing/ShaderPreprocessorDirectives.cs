@@ -286,6 +286,7 @@ internal sealed partial class ShaderPreprocessor
                 _evaluatingKeptCondition = false;
 
                 BeginConditional(directiveToken, taken, kept);
+                EnterDefinitionBranch(_conditionals[^1], neverTrue ? SymbolCondition.Never : read, starts: true);
                 _conditionals[^1].UndefinedName = ReadNotDefinedName(line);
                 _conditionals[^1].IsConfigurationDependent = !isStatic && ReferencesConfigurationDependentName(line);
                 AddConditionSymbols(_conditionals[^1], line);
@@ -315,6 +316,7 @@ internal sealed partial class ShaderPreprocessor
                 }
 
                 BeginConditional(directiveToken, value, ChooseKeptCondition(symbol, expectDefined, directiveToken));
+                EnterDefinitionBranch(_conditionals[^1], expectDefined ? defined : defined?.Negate(), starts: true);
                 _conditionals[^1].UndefinedName = expectDefined ? null : symbol;
 
                 // インクルードガード: ヘッダが自分で定義した名前のために、2 度目の取り込みの中身を飛ばした。
@@ -530,6 +532,19 @@ internal sealed partial class ShaderPreprocessor
         RecordBareKeywords(line, recordedBefore);
         StartInactiveBranch(state, directiveToken);
         EnterPathBranch(state, directiveToken, TryReadPathCondition(line, directiveToken));
+
+        if (state.RecordsDefinitions)
+        {
+            EnterDefinitionBranch(
+                state,
+                neverTrue ? SymbolCondition.Never : TryReadCondition(line, new ConditionReading(_options.BothBranchSymbols, Record: false, UseMacroConditions: true)),
+                starts: false);
+        }
+        else if (_hoistableRegionMacros.ContainsKey(state.Directive) && !IsInRootFile(state.Directive))
+        {
+            // #elif から補えるかもしれない領域になったヘッダの連なりは、前の分岐の定義を記録していない。補えないものにする。
+            AbandonDefinitionRecording(state);
+        }
     }
 
     /// <summary>
@@ -1951,6 +1966,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         EndInactiveBranch(state, directiveToken);
+        EnterDefinitionBranch(state, SymbolCondition.Always, starts: false);
 
         state.SeenElse = true;
         state.IsBranchActive = !state.HasTakenBranch && !state.IsParentSkipping;
@@ -2638,6 +2654,12 @@ internal sealed partial class ShaderPreprocessor
         if (isDefine && line.Length >= 2 && line[1].Kind == ShaderSyntaxKind.IdentifierToken)
         {
             RecordConditionalDefinition(line[1], [.. line.Skip(1)], active: false);
+
+            // 巻き上げで補えるかもしれないヘッダの領域では、読み飛ばした分岐の定義も、定義の条件で記録する。
+            if (IsRecordingDefinitions)
+            {
+                RecordHeaderDefinition(line[1], ParseMacroDefinition([.. line.Skip(1)], report: false), skipped: true);
+            }
         }
 
         // 読み飛ばす分岐の #undef も、別の構成では効いている。
@@ -2646,6 +2668,11 @@ internal sealed partial class ShaderPreprocessor
         if (line.Length >= 2 && line[0].Text == "undef" && line[1].Kind == ShaderSyntaxKind.IdentifierToken)
         {
             ForgetConditionalDefinitions(line[1], active: false);
+
+            if (IsRecordingDefinitions)
+            {
+                ForgetHeaderDefinition(line[1], skipped: true);
+            }
         }
 
         // 構成によって変わる条件のために読み飛ばした定義は、別の構成では効いている。

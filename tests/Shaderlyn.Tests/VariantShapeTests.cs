@@ -547,6 +547,111 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// ヘッダで書き分けたマクロを仮引数のセマンティクスに使用しても、関数ごと並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassDepthOnly.hlsl の <c>SV_TARGET_DECAL</c> の形。1 つ目は関数を解析するファイルに、2 つ目は関数もヘッダに書く (HDRP と同じ)。
+    /// ヘッダの <c>#define</c> だけの領域は並べず、使用をすべて定義ごとに複製できたら、並べたものとして数え直す。
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ヘッダで書き分けたマクロを仮引数のセマンティクスに使用しても関数ごと並べる(bool fragInHeader)
+    {
+        const string definitions = "#if defined(_NORMAL) && defined(_MSAA)\n#define TARGET_DECAL SV_Target2\n#elif defined(_NORMAL) || defined(_MSAA)\n#define TARGET_DECAL SV_Target1\n#else\n#define TARGET_DECAL SV_Target0\n#endif\n";
+        const string frag = "void Frag(float4 position : SV_Position\n#ifdef _MSAA\n    , out float4 depth : SV_Target0\n#endif\n#ifdef _NORMAL\n    , out float4 normal : SV_Target1\n#endif\n#ifdef _DECAL\n    , out float4 decal : TARGET_DECAL\n#endif\n)\n{\n}\n";
+        const string pragmas = "#pragma multi_compile _ _MSAA\n#pragma multi_compile _ _NORMAL\n#pragma multi_compile _ _DECAL\n";
+
+        ShaderCompilation compilation = fragInHeader
+            ? Compile(pragmas + "#include \"Pass.hlsl\"\n", ("Pass.hlsl", definitions + frag))
+            : Compile(pragmas + "#include \"Defines.hlsl\"\n" + frag, ("Defines.hlsl", definitions));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// ヘッダで書き分けたマクロを文で使用しても、定義ごとに文を複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 定義が 2 通り、<c>#elif</c> で 3 通り、<c>#undef</c> してから定義し直す形。
+    /// どれもヘッダの中でも使用する。ヘッダの中で使用しなければ、定義が条件の中でしか使われないとして今までも並べていた
+    /// (DefinesOnlyConditionMacros は、そのヘッダのトークンだけを見る)。
+    /// </remarks>
+    [Theory]
+    [InlineData("#ifdef _A\n#define VALUE 1\n#else\n#define VALUE 2\n#endif\n")]
+    [InlineData("#ifdef _A\n#define VALUE 1\n#elif defined(_B)\n#define VALUE 2\n#else\n#define VALUE 3\n#endif\n")]
+    [InlineData("#define VALUE 0\n#ifdef _A\n#undef VALUE\n#define VALUE 1\n#endif\n")]
+    public void ヘッダで書き分けたマクロを文で使用しても並べる(string definitions)
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A _B\n#include \"Defines.hlsl\"\nfloat F()\n{\n    float v = VALUE;\n    return v;\n}\n",
+            ("Defines.hlsl", definitions + "static const float kValue = VALUE;\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// ヘッダで書き分けたマクロを複製できない使用があっても、その領域を並べないだけで、同じシンボルのほかの領域は並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TerrainLit_Splatmap.hlsl は、<c>#ifdef _MASKMAP</c> で <c>SampleMasks</c> と <c>NullMask</c> を書き分け、
+    /// 両方を本体で参照する <c>SampleResults</c> を使用する (1 つの文で複製できるのは 1 つのマクロだけ)。
+    /// 同じファイルのコードの <c>#ifdef _MASKMAP</c> の中に <c>#if defined(_TERRAIN_BLEND_HEIGHT)</c> がある。
+    /// 書き分けた領域を並べてから補えないと分かると、シンボル全体の並べ直しになり、内側の分岐がどの木にも載らなかった。
+    /// </remarks>
+    [Fact]
+    public void ヘッダで書き分けたマクロを複製できなくても同じシンボルのほかの領域は並べる()
+    {
+        const string definitions = "#ifdef _MASKMAP\n#define SAMPLE(i) (i)\n#define NULL_MASK(i) (i * 2)\n#else\n#define SAMPLE(i) 0\n#define NULL_MASK(i) 1\n#endif\n#define RESULTS(i) SAMPLE(i) + NULL_MASK(i)\nstatic const float kResult = RESULTS(1);\n#ifdef _BLEND_HEIGHT\nstatic const float kHeightResult = RESULTS(2);\n#endif\n";
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _MASKMAP\n#pragma multi_compile _ _BLEND_HEIGHT\n#include \"Defines.hlsl\"\n"
+            + "float F(float m)\n{\n    float r = RESULTS(m);\n#ifdef _MASKMAP\n#if defined(_BLEND_HEIGHT)\n    float height = m;\n    r += height;\n#endif\n#endif\n    return r;\n}\n",
+            ("Defines.hlsl", definitions));
+
+        HashSet<string> names =
+        [
+            .. compilation.Programs.Concat(compilation.SymbolVariants)
+                .SelectMany(p => p.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>())
+                .SelectMany(f => f.Body!.DescendantTokens())
+                .Select(t => t.Text),
+        ];
+
+        // 並べた分岐の中の使用 (#ifdef _BLEND_HEIGHT) は、複製できない構成で変わるマクロを使用するので、その領域は並べない。
+        Assert.Equal("_BLEND_HEIGHT / _MASKMAP", DescribeVariants(compilation));
+        Assert.Contains("height", names);
+    }
+
+    /// <summary>
+    /// 使い回したヘッダで書き分けたマクロも、使用をすべて定義ごとに複製できたら並べたものとして数え直すことを検証する。
+    /// </summary>
+    /// <remarks>ヘッダの展開結果は、別のファイルの解析でも使い回す。そのときも、補えたかの判断に使う記録を当て直す。</remarks>
+    [Fact]
+    public void 使い回したヘッダで書き分けたマクロも複製で補う()
+    {
+        const string code = "#pragma multi_compile _ _A\n#include \"Defines.hlsl\"\nfloat F()\n{\n    float v = VALUE;\n    return v;\n}\n";
+
+        SemanticsOptions options = new()
+        {
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
+            {
+                ["Defines.hlsl"] = "#ifndef DEFINES_INCLUDED\n#define DEFINES_INCLUDED\n#ifdef _A\n#define VALUE 1\n#else\n#define VALUE 2\n#endif\nstatic const float kValue = VALUE;\n#endif\n",
+            }),
+            IncludeCache = new IncludeCache(),
+        };
+
+        ShaderCompilation first = UnityCompilation.CreateForHlsl(SourceText.From(code, "First.hlsl"), options);
+        ShaderCompilation second = UnityCompilation.CreateForHlsl(SourceText.From(code, "Second.hlsl"), options);
+
+        Assert.Equal("", DescribeVariants(first));
+        Assert.Equal("", DescribeVariants(second));
+        Assert.Empty(second.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+    }
+
+    /// <summary>
     /// ヘッダの <c>#define</c> だけの領域を並べても、その定義を条件に書いた後ろの <c>#elif</c> の分岐がどの木にも載ることを検証する。
     /// </summary>
     /// <remarks>

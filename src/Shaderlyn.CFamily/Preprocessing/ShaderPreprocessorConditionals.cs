@@ -35,6 +35,18 @@ internal sealed partial class ShaderPreprocessor
         /// </summary>
         public ShaderSyntaxToken? TakenBranch { get; set; }
 
+        /// <summary>
+        /// このブロックの中の、ヘッダの <c>#define</c> と <c>#undef</c> を、定義の条件 (<see cref="DefinitionBranch"/>) で記録するか。
+        /// 巻き上げで補えるかもしれない領域 (<see cref="FindHoistableDefinitions"/>) のブロックと、その中で開いたブロックだけが立てる。
+        /// </summary>
+        public bool RecordsDefinitions { get; set; }
+
+        /// <summary>定義を記録するための、今の分岐の条件。並べたかによらず、分岐に書かれた条件で表す。</summary>
+        public SymbolCondition DefinitionBranch { get; set; } = SymbolCondition.Always;
+
+        /// <summary>定義を記録するための、まだ通っていない分岐の条件 (それまでの分岐がすべて偽)。</summary>
+        public SymbolCondition DefinitionRemaining { get; set; } = SymbolCondition.Always;
+
         /// <summary>親が非活性であるために、このブロック全体が非活性かどうか。</summary>
         public bool IsParentSkipping { get; init; }
 
@@ -205,6 +217,104 @@ internal sealed partial class ShaderPreprocessor
             }
 
             return current;
+        }
+    }
+
+    /// <summary>
+    /// ヘッダの定義を、定義の条件で記録する位置か (<see cref="ConditionalState.RecordsDefinitions"/>)。
+    /// </summary>
+    private bool IsRecordingDefinitions => _conditionals.Count > 0 && _conditionals[^1].RecordsDefinitions;
+
+    /// <summary>
+    /// ヘッダの定義を記録するときの条件。巻き上げで補えるかもしれない領域では、並べていない分岐の条件も掛け合わせる。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>巻き上げで補えるかもしれない領域は、並べない。</b>
+    /// 並べた分岐の条件 (<see cref="CurrentCondition"/>) には、その領域の条件が入らない。
+    /// 使用する文を定義ごとに複製するには、定義がどの条件の下で有効かが必要である (<see cref="GetHoistableDefinitions"/>)。
+    /// </para>
+    /// <para>
+    /// 経路の条件 (<see cref="CurrentPathCondition"/>) は使わない。ヘッダでは、そのヘッダが宣言したシンボルしか読まない
+    /// (<see cref="PreprocessorOptions.IncludedDeclaredSymbols"/>)。読むシンボルを広げると、構成の候補の組も増える。
+    /// </para>
+    /// </remarks>
+    private SymbolCondition CurrentDefinitionCondition
+    {
+        get
+        {
+            SymbolCondition current = SymbolCondition.Always;
+
+            foreach (ConditionalState state in _conditionals)
+            {
+                if (state.RecordsDefinitions)
+                {
+                    current = current.And(state.DefinitionBranch);
+                }
+                else if (state.KeptCondition is { } kept)
+                {
+                    current = current.And(kept);
+                }
+            }
+
+            return current;
+        }
+    }
+
+    /// <summary>
+    /// ブロックの分岐に入ったので、定義を記録するための条件を進める。
+    /// </summary>
+    /// <param name="state">分岐に入ったブロック。</param>
+    /// <param name="written">分岐に書かれた条件。読めなかった場合は <see langword="null"/> か「不明」。<c>#else</c> は「常に」。</param>
+    /// <param name="starts">ブロックを始める <c>#if</c> か。</param>
+    /// <remarks>
+    /// <para>
+    /// <b>巻き上げで補えるかもしれない領域 (<see cref="FindHoistableDefinitions"/>) のブロックと、その中で開いたブロックだけを扱う。</b>
+    /// ほかのブロックの定義は、今までどおり並べた分岐の条件で記録する。条件を読む費用も増やさない。
+    /// </para>
+    /// <para>
+    /// 解析しているファイルの領域は、経路の条件で定義を記録している (<see cref="RecordConditionalDefinition"/>) ので扱わない。
+    /// 利用者が書いたヘッダは、定義を別の表にも並べた分岐の条件で記録しているので、この段階では扱わない (<see cref="FindHoistableDefinitions"/>)。
+    /// </para>
+    /// </remarks>
+    private void EnterDefinitionBranch(ConditionalState state, SymbolCondition? written, bool starts)
+    {
+        if (starts)
+        {
+            state.RecordsDefinitions = (_conditionals.Count >= 2 && _conditionals[^2].RecordsDefinitions)
+                                       || (_hoistableRegionMacros.ContainsKey(state.Directive) && !IsInRootFile(state.Directive));
+        }
+
+        if (!state.RecordsDefinitions)
+        {
+            return;
+        }
+
+        if (written is not { IsUnknown: false } condition)
+        {
+            state.DefinitionBranch = SymbolCondition.Unknown;
+            state.DefinitionRemaining = SymbolCondition.Unknown;
+            return;
+        }
+
+        state.DefinitionBranch = state.DefinitionRemaining.And(condition);
+        state.DefinitionRemaining = state.DefinitionRemaining.And(condition.Negate());
+    }
+
+    /// <summary>
+    /// 定義の条件を読めなかったので、囲む巻き上げで補えるかもしれない領域を、補えないものにする。
+    /// </summary>
+    /// <param name="region">補えないものにする領域のブロック。<see langword="null"/> なら、定義を記録している囲むブロックのすべて。</param>
+    /// <remarks>記録が欠けた定義で複製すると、どれかの構成の定義を取りこぼした文になる。今までどおり構成ごとに展開する。</remarks>
+    private void AbandonDefinitionRecording(ConditionalState? region = null)
+    {
+        foreach (ConditionalState state in region is null ? _conditionals : [region])
+        {
+            if ((region is not null || state.RecordsDefinitions) && _hoistableRegions.TryGetValue(state.Directive, out ImmutableArray<string> symbols))
+            {
+                _firmDeclines.UnionWith(symbols);
+                Record(recording => recording.FirmDeclines.UnionWith(symbols));
+            }
         }
     }
 

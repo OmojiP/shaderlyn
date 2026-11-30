@@ -234,24 +234,44 @@ internal sealed partial class ShaderPreprocessor
     /// </para>
     /// </remarks>
     /// <param name="definition">読み取った定義。</param>
-    private void RecordHeaderDefinition(ShaderSyntaxToken nameToken, MacroDefinition definition)
+    /// <param name="skipped">読み飛ばした分岐の定義か。マクロ表には入らないので、記録の今の定義 (<see cref="ConditionalDefinitions.Current"/>) は変えない。</param>
+    /// <remarks>
+    /// <para>
+    /// <b>巻き上げで補えるかもしれない領域 (<see cref="ConditionalState.RecordsDefinitions"/>) では、定義の条件 (<see cref="CurrentDefinitionCondition"/>) で記録する。</b>
+    /// その領域は並べないので、並べた分岐の条件には領域の条件が入らない。読み飛ばした分岐の定義も記録する。
+    /// まだ記録していない名前は、それまでの定義を「常に」の定義として縮める (定義が書かれない分岐では、それまでの定義が有効なまま)。
+    /// 条件を読めなければ、領域を補えないものにする (<see cref="AbandonDefinitionRecording"/>)。
+    /// </para>
+    /// </remarks>
+    private void RecordHeaderDefinition(ShaderSyntaxToken nameToken, MacroDefinition definition, bool skipped = false)
     {
         if (IsInRootFile(nameToken))
         {
             return;
         }
 
-        SymbolCondition condition = CurrentCondition;
+        bool recording = IsRecordingDefinitions;
+        SymbolCondition condition = recording ? _options.SymbolConstraints.Apply(CurrentDefinitionCondition) : CurrentCondition;
         bool tracked = _headerDefinitions.TryGetValue(nameToken.Text, out ConditionalDefinitions? existing);
+
+        if (recording && condition.IsUnknown)
+        {
+            AbandonDefinitionRecording();
+            return;
+        }
 
         if (condition.IsAlways && !tracked)
         {
             return;
         }
 
+        ImmutableArray<ConditionalDefinition> before = existing?.Definitions
+            ?? (recording && _macros.TryGetValue(nameToken.Text, out MacroDefinition? current) ? [new(SymbolCondition.Always, current)] : []);
+        MacroDefinition? present = skipped ? (existing is not null ? existing.Current : _macros.GetValueOrDefault(nameToken.Text)) : definition;
+
         SetHeaderDefinition(
             nameToken.Text,
-            new ConditionalDefinitions([.. NarrowDefinitions(existing?.Definitions ?? [], condition), new(condition, definition)], definition)
+            new ConditionalDefinitions([.. NarrowDefinitions(before, condition), new(condition, definition)], present)
             {
                 IncludesKeyword = existing?.IncludesKeyword ?? false,
             });
@@ -357,7 +377,10 @@ internal sealed partial class ShaderPreprocessor
         // 並べた分岐の中で、定義ごとに複製できるマクロを 1 通りで展開した (複製を諦めた、文の始まりが不明)。
         // その展開は、分岐の条件と同時に成り立つ定義が 1 つだけでなければ、どれか 1 つの構成のものでしかない。
         // 呼ぶ領域を並べたのは複製できる前提なので (CallsConfigurationDependentMacro)、定義の条件のシンボルを並べ直す。
-        if (atExpansion && IsInKeptBranch && GetHoistableDefinitions(name, checkCallForm: false) is { } definitions)
+        // 巻き上げで補えるかもしれない領域 (並べていない) のマクロは並べ直さない。補えなかった使用として数えたので (NoteUnhoistedExpansion)、
+        // その領域は並べないまま、構成ごとに展開する。並べ直すと、同じシンボルのほかの領域まで並べなくなる
+        // (HDRP の TerrainLit_Splatmap.hlsl の SampleResults を #ifdef _TERRAIN_8_LAYERS の中で使用すると、_MASKMAP の領域のすべてを並べなくなった)。
+        if (atExpansion && IsInKeptBranch && !_hoistableMacros.Contains(name) && GetHoistableDefinitions(name, checkCallForm: false) is { } definitions)
         {
             SymbolCondition enclosing = CurrentCondition;
             List<(SymbolCondition Condition, MacroDefinition? Definition)> live =
@@ -749,7 +772,8 @@ internal sealed partial class ShaderPreprocessor
     /// 記録が古い (解析しているファイルが書き換えた) 場合は、今までどおり並べ直す。
     /// </para>
     /// </remarks>
-    private void ForgetHeaderDefinition(ShaderSyntaxToken nameToken)
+    /// <param name="skipped">読み飛ばした分岐の <c>#undef</c> か。マクロ表は変わらないので、記録の今の定義は変えない。</param>
+    private void ForgetHeaderDefinition(ShaderSyntaxToken nameToken, bool skipped = false)
     {
         if (IsInRootFile(nameToken))
         {
@@ -757,8 +781,16 @@ internal sealed partial class ShaderPreprocessor
         }
 
         string name = nameToken.Text;
-        SymbolCondition condition = CurrentCondition;
+        bool recording = IsRecordingDefinitions;
+        SymbolCondition condition = recording ? _options.SymbolConstraints.Apply(CurrentDefinitionCondition) : CurrentCondition;
         bool tracked = _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? existing);
+
+        // 巻き上げで補えるかもしれない領域 (並べない) の #undef は、定義の条件で縮める。並べた分岐の #undef と違い、1 通りの使用で並べ直す記録 (_mergedMacros) は作らない。
+        if (recording)
+        {
+            ForgetRecordedHeaderDefinition(nameToken, condition, existing, skipped);
+            return;
+        }
 
         if (condition.IsAlways)
         {
@@ -807,6 +839,39 @@ internal sealed partial class ShaderPreprocessor
         _mergedMacros[name] = symbols;
         Record(recording => recording.MergedMacros[name] = symbols);
         _mergedMacroDefinitions[name] = (condition, 2);
+    }
+
+    /// <summary>
+    /// 巻き上げで補えるかもしれない領域の <c>#undef</c> を、ヘッダの記録に反映する。それまでの定義の条件を、定義の条件の外に縮める。
+    /// </summary>
+    /// <param name="nameToken">マクロ名のトークン。</param>
+    /// <param name="condition">定義の条件 (<see cref="CurrentDefinitionCondition"/>)。</param>
+    /// <param name="existing">今までの記録。</param>
+    /// <param name="skipped">読み飛ばした分岐の <c>#undef</c> か。</param>
+    private void ForgetRecordedHeaderDefinition(ShaderSyntaxToken nameToken, SymbolCondition condition, ConditionalDefinitions? existing, bool skipped)
+    {
+        string name = nameToken.Text;
+
+        if (condition.IsUnknown || (existing is not null && !IsCurrent(name, existing)))
+        {
+            AbandonDefinitionRecording();
+            return;
+        }
+
+        ImmutableArray<ConditionalDefinition> before = existing?.Definitions
+            ?? (_macros.TryGetValue(name, out MacroDefinition? current) ? [new(SymbolCondition.Always, current)] : []);
+
+        if (before.IsEmpty)
+        {
+            return;
+        }
+
+        SetHeaderDefinition(
+            name,
+            new ConditionalDefinitions([.. NarrowDefinitions(before, condition)], skipped ? _macros.GetValueOrDefault(name) : null)
+            {
+                IncludesKeyword = existing?.IncludesKeyword ?? false,
+            });
     }
 
     /// <summary>その名前が、構成によって定義が変わるマクロかを判定する。</summary>
