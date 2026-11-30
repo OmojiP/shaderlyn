@@ -963,6 +963,60 @@ internal sealed partial class ShaderPreprocessor
     private SymbolCondition? GetDefinedCondition(string name)
     {
         bool fromHeader = _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? headerDefinitions);
+        _conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? rootDefinitions);
+
+        // 定義の記録と、今いる並べた分岐の条件が同じなら、前に求めた条件と同じである。
+        // 論理和の否定 (Simplify) は重く、Unreal のエンジンのシェーダーでは前処理の時間の半分を超えていた。
+        SymbolCondition enclosing = CurrentCondition;
+
+        if (_definedConditions.TryGetValue(name, out DefinedConditionEntry cached)
+            && ReferenceEquals(cached.Header, headerDefinitions)
+            && ReferenceEquals(cached.Root, rootDefinitions)
+            && cached.RootCount == (rootDefinitions?.Count ?? 0)
+            && cached.Enclosing.Equals(enclosing))
+        {
+            return cached.Result;
+        }
+
+        SymbolCondition? result = ComputeDefinedCondition(fromHeader, headerDefinitions, rootDefinitions, enclosing);
+        _definedConditions[name] = new DefinedConditionEntry(headerDefinitions, rootDefinitions, rootDefinitions?.Count ?? 0, enclosing, result);
+        return result;
+    }
+
+    /// <summary>
+    /// <see cref="GetDefinedCondition"/> が前に求めた条件と、そのときの定義の記録と並べた分岐の条件。
+    /// </summary>
+    /// <remarks>
+    /// 定義の記録は、変わるたびに別のオブジェクトに置き換わる (ヘッダの記録は <see cref="SetHeaderDefinition"/>、解析しているファイルの記録は、縮めると別の並びにし、加えると数が増える)。
+    /// 参照と数が同じなら、記録は同じである。
+    /// </remarks>
+    private readonly Dictionary<string, DefinedConditionEntry> _definedConditions = new(StringComparer.Ordinal);
+
+    /// <summary><see cref="_definedConditions"/> の 1 項目。</summary>
+    /// <param name="Header">ヘッダの定義の記録。</param>
+    /// <param name="Root">解析しているファイルの定義の記録。</param>
+    /// <param name="RootCount">解析しているファイルの定義の数。</param>
+    /// <param name="Enclosing">求めたときの、並べた分岐の条件。</param>
+    /// <param name="Result">求めた条件。</param>
+    private readonly record struct DefinedConditionEntry(
+        ConditionalDefinitions? Header,
+        List<ConditionalMacro>? Root,
+        int RootCount,
+        SymbolCondition Enclosing,
+        SymbolCondition? Result);
+
+    /// <summary>その名前が定義されている条件を求める (<see cref="GetDefinedCondition"/>)。</summary>
+    /// <param name="fromHeader">ヘッダの定義の記録があるか。</param>
+    /// <param name="headerDefinitions">ヘッダの定義の記録。</param>
+    /// <param name="definitions">解析しているファイルの定義の記録。</param>
+    /// <param name="enclosing">今いる並べた分岐の条件。</param>
+    /// <returns>定義されている条件。条件付きで覚えていなければ <see langword="null"/>。</returns>
+    private SymbolCondition? ComputeDefinedCondition(
+        bool fromHeader,
+        ConditionalDefinitions? headerDefinitions,
+        List<ConditionalMacro>? definitions,
+        SymbolCondition enclosing)
+    {
         SymbolCondition header = SymbolCondition.Never;
 
         foreach (ConditionalDefinition definition in headerDefinitions?.Definitions ?? [])
@@ -970,7 +1024,7 @@ internal sealed partial class ShaderPreprocessor
             header = header.Or(definition.Condition);
         }
 
-        if (!_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? definitions))
+        if (definitions is null)
         {
             return fromHeader ? Simplify(header) : null;
         }
@@ -989,7 +1043,7 @@ internal sealed partial class ShaderPreprocessor
         // 今いる並べた分岐の条件の下で覆っていれば、その分岐の中では「常に」である。
         SymbolCondition Simplify(SymbolCondition written)
             => written.IsAlways || written.IsUnknown || written.IsNever
-               || _options.SymbolConstraints.IsPossible(FixUnmergedSymbols(CurrentCondition.And(written.Negate())))
+               || _options.SymbolConstraints.IsPossible(FixUnmergedSymbols(enclosing.And(written.Negate())))
                 ? written
                 : SymbolCondition.Always;
     }
