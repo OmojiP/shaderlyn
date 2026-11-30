@@ -99,8 +99,7 @@ internal sealed partial class ShaderPreprocessor
     /// <c>multi_compile _A _B</c> の <c>#ifdef _A</c> の <c>#else</c> は、<c>_B</c> を有効にした構成でしか通らない。
     /// 補えたなら、その構成を作ってもどの木にも新しいものは載らない。
     /// </remarks>
-    private readonly List<(ImmutableArray<string> Symbols, ImmutableArray<string> Combination, ShaderSyntaxToken Directive)>
-        _deferredCombinations = [];
+    private readonly List<DeferredCombination> _deferredCombinations = [];
 
     /// <summary>定義ごとに複製した回数。</summary>
     private int _hoistedUnits;
@@ -1218,6 +1217,20 @@ internal sealed partial class ShaderPreprocessor
 
         names.UnionWith(macros);
         _hoistableMacros.UnionWith(macros);
+
+        if (_recordings.Count > 0)
+        {
+            Record(recording =>
+            {
+                if (!recording.HoistableDeclines.TryGetValue(symbol, out HashSet<string>? recorded))
+                {
+                    recorded = new HashSet<string>(StringComparer.Ordinal);
+                    recording.HoistableDeclines[symbol] = recorded;
+                }
+
+                recorded.UnionWith(macros);
+            });
+        }
     }
 
     /// <summary>
@@ -1225,16 +1238,69 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <param name="name">展開したマクロの名前。</param>
     /// <remarks>
+    /// <para>
     /// 定義ごとに複製している最中の、そのマクロ自身の展開だけが補えた展開である。
     /// 複製を諦めて 1 通りで展開したもの、別のマクロの本体や取り込んだヘッダの中で展開されたもの、
     /// 同じ文で別のマクロを複製している最中の展開は、どれか 1 つの構成の値でしかない。
+    /// </para>
+    /// <para>
+    /// 取り込みの結果を使い回すときのために、補える対象かによらず名前を記録する。
+    /// 使い回す時点で補える対象になっていれば、そのとき数える (<see cref="ReplayHoistableDeclines"/>)。
+    /// </para>
     /// </remarks>
     private void NoteUnhoistedExpansion(string name)
     {
-        if (_hoistableMacros.Contains(name)
-            && !(_hoisting && _hoistingMacros.Contains(name)))
+        if (_hoisting && _hoistingMacros.Contains(name))
+        {
+            return;
+        }
+
+        if (_hoistableMacros.Contains(name))
         {
             _unhoistedMacros.Add(name);
+        }
+
+        if (_recordings.Count > 0)
+        {
+            Record(recording => recording.UnhoistedExpansions.Add(name));
+        }
+    }
+
+    /// <summary>
+    /// 使い回した取り込みの結果から、巻き上げで補えたかの判断に使う記録を当て直す。
+    /// </summary>
+    /// <param name="expansion">使い回した展開結果。</param>
+    /// <remarks>
+    /// 補えるかもしれない理由で並べなかったシンボルを先に足し、その後で巻き上げ以外の展開を数える。
+    /// 取り込みの中で、補える対象になる前に展開した名前も数えることになるが、補えなかった側 (構成ごとの展開) に倒れるだけである。
+    /// </remarks>
+    private void ReplayHoistableDeclines(IncludeExpansion expansion)
+    {
+        _firmDeclines.UnionWith(expansion.FirmDeclines);
+
+        foreach ((string symbol, ImmutableArray<string> macros) in expansion.HoistableDeclines)
+        {
+            NoteHoistableDecline(symbol, macros);
+        }
+
+        foreach (string name in expansion.UnhoistedExpansions)
+        {
+            if (_hoistableMacros.Contains(name))
+            {
+                _unhoistedMacros.Add(name);
+            }
+        }
+
+        _deferredCombinations.AddRange(expansion.DeferredCombinations);
+
+        if (_recordings.Count > 0)
+        {
+            Record(recording =>
+            {
+                recording.FirmDeclines.UnionWith(expansion.FirmDeclines);
+                recording.UnhoistedExpansions.UnionWith(expansion.UnhoistedExpansions);
+                recording.DeferredCombinations.AddRange(expansion.DeferredCombinations);
+            });
         }
     }
 

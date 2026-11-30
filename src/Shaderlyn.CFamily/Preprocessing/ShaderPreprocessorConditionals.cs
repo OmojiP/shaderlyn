@@ -1094,7 +1094,9 @@ internal sealed partial class ShaderPreprocessor
         {
             if (!hoistable.IsDefault)
             {
-                _deferredCombinations.Add((hoistable, combination, directive));
+                DeferredCombination deferred = new(hoistable, combination, directive);
+                _deferredCombinations.Add(deferred);
+                Record(recording => recording.DeferredCombinations.Add(deferred));
                 continue;
             }
 

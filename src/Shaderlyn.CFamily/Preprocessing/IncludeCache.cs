@@ -91,7 +91,28 @@ public sealed record IncludeExpansion(
 
     /// <summary>この展開の中で、並べた分岐の中で到達した <c>#error</c> の位置と、その分岐の条件。</summary>
     public ImmutableArray<KeyValuePair<Location, SymbolCondition>> ConditionalErrorDirectives { get; init; } = [];
+
+    /// <summary>巻き上げでは補えない理由で並べなかったシンボル。</summary>
+    /// <remarks>使い回したときに、ほかの並べなかったシンボルと区別して、補えたかの判断 (並べたものとして数え直すか) から外す。</remarks>
+    internal ImmutableArray<string> FirmDeclines { get; init; } = [];
+
+    /// <summary>巻き上げで補えるかもしれない理由で並べなかったシンボルと、その領域で定義したマクロ。</summary>
+    internal ImmutableArray<KeyValuePair<string, ImmutableArray<string>>> HoistableDeclines { get; init; } = [];
+
+    /// <summary>巻き上げ以外で展開したマクロの名前。使い回したときに、補える対象のマクロなら「補えなかった使用」として数える。</summary>
+    internal ImmutableArray<string> UnhoistedExpansions { get; init; } = [];
+
+    /// <summary>補えたかが決まるまで記録を待った、同時に有効にする組。</summary>
+    internal ImmutableArray<DeferredCombination> DeferredCombinations { get; init; } = [];
 }
+
+/// <summary>
+/// 巻き上げで補えるかもしれない領域で求めた、同時に有効にする組。補えなかった場合にだけ記録する。
+/// </summary>
+/// <param name="Symbols">その領域の条件のシンボル。どれも補えたら記録しない。</param>
+/// <param name="Combination">同時に有効にする組。</param>
+/// <param name="Directive">組を求めた指令名のトークン。</param>
+internal readonly record struct DeferredCombination(ImmutableArray<string> Symbols, ImmutableArray<string> Combination, ShaderSyntaxToken Directive);
 
 /// <summary>
 /// ファイルを初めて取り込んだときの記録。

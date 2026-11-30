@@ -304,6 +304,10 @@ internal sealed partial class ShaderPreprocessor
             SkippedReincludes = [.. recording.SkippedReincludes],
             ReachedErrorDirectives = [.. recording.ReachedErrorDirectives],
             ConditionalErrorDirectives = [.. recording.ConditionalErrorDirectives],
+            FirmDeclines = [.. recording.FirmDeclines],
+            HoistableDeclines = [.. recording.HoistableDeclines.Select(p => new KeyValuePair<string, ImmutableArray<string>>(p.Key, [.. p.Value]))],
+            UnhoistedExpansions = [.. recording.UnhoistedExpansions],
+            DeferredCombinations = [.. recording.DeferredCombinations],
         });
     }
 
@@ -381,9 +385,9 @@ internal sealed partial class ShaderPreprocessor
             NoteMergedMacroUse(name, atExpansion: false);
         }
 
-        // ヘッダの領域は巻き上げで補わない (FindHoistableDefinitions)。
+        // 巻き上げで補えるかもしれない理由で並べなかったシンボルは、使い回した先でも補えたかを判断する。
         _declinedBothBranchSymbols.UnionWith(expansion.DeclinedBothBranchSymbols);
-        _firmDeclines.UnionWith(expansion.DeclinedBothBranchSymbols);
+        ReplayHoistableDeclines(expansion);
         _bothBranchDeclines.UnionWith(expansion.BothBranchDeclines);
         _mergedSymbols.UnionWith(expansion.MergedSymbols);
         _mergedRegions.UnionWith(expansion.MergedRegions);

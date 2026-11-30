@@ -994,6 +994,7 @@ internal sealed partial class ShaderPreprocessor
         else
         {
             _firmDeclines.Add(name);
+            Record(recording => recording.FirmDeclines.Add(name));
         }
 
         _declinedBothBranchSymbols.Add(name);

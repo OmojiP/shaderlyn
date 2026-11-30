@@ -222,6 +222,18 @@ internal sealed partial class ShaderPreprocessor
 
         /// <summary>この展開が書いたヘッダの定義の名前。</summary>
         public HashSet<string> HeaderDefinitionWrites { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>この展開の中で、巻き上げでは補えない理由で並べなかったシンボル。</summary>
+        public HashSet<string> FirmDeclines { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>この展開の中で、巻き上げで補えるかもしれない理由で並べなかったシンボルと、その領域で定義したマクロ。</summary>
+        public Dictionary<string, HashSet<string>> HoistableDeclines { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>この展開の中で、巻き上げ以外で展開したマクロの名前。使い回すときに、その時点で補える対象のマクロだけを数える。</summary>
+        public HashSet<string> UnhoistedExpansions { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>この展開の中で、補えたかが決まるまで記録を待った組。</summary>
+        public List<DeferredCombination> DeferredCombinations { get; } = [];
     }
 
     /// <summary>今の条件付き範囲が、出力のどこから始まっているか。</summary>
