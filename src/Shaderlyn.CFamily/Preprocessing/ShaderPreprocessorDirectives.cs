@@ -344,7 +344,10 @@ internal sealed partial class ShaderPreprocessor
                     _conditionals[^1].ConditionSymbols.Add(symbol);
                     NoteRegionDependencies(_conditionals[^1], [symbol], readsValues: false);
 
-                    if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping)
+                    // 外側と合わせて決して成り立たない分岐 (並べた分岐の条件が空になる) は、並べなかったのではない。どの構成でも通らないので、並べ直す必要も無い。
+                    // 数えると、HDRP の VaryingMesh.hlsl を !WRITE_NORMAL_BUFFER の分岐で読むときの #ifdef VARYINGS_NEED_TEXCOORD1 (WRITE_NORMAL_BUFFER のときだけ定義される) のために、
+                    // WRITE_NORMAL_BUFFER 全体を並べ直していた。
+                    if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping && !_conditionals[^1].IsImpossibleBranch)
                     {
                         NoteMergedMacroConditionUse([symbol]);
                     }

@@ -652,6 +652,26 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 並べた分岐で定義したマクロを、外側と合わせて決して成り立たない <c>#ifdef</c> で参照しても、そのシンボルを並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の VaryingMesh.hlsl は、<c>WRITE_NORMAL_BUFFER</c> のときだけ定義される <c>VARYINGS_NEED_TEXCOORD1</c> を <c>#ifdef</c> で参照する。
+    /// そのファイルを <c>!WRITE_NORMAL_BUFFER</c> の分岐で読むと、その <c>#ifdef</c> はどの構成でも通らない。
+    /// 並べなかった分岐と数え、<c>WRITE_NORMAL_BUFFER</c> 全体を並べ直していた (DepthOnly の <c>Frag</c> の仮引数も並べられなかった)。
+    /// </remarks>
+    [Fact]
+    public void 決して成り立たない分岐で並べた分岐のマクロを参照しても並べ直さない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _NORMAL\n#ifdef _NORMAL\n#define NEED_UV1\n#endif\n"
+            + "#ifndef _NORMAL\nstruct Varyings\n{\n    float4 position;\n#ifdef NEED_UV1\n    float2 uv1;\n#endif\n};\n#endif\n"
+            + "float F() { return 0; }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// ヘッダの <c>#define</c> だけの領域を並べても、その定義を条件に書いた後ろの <c>#elif</c> の分岐がどの木にも載ることを検証する。
     /// </summary>
     /// <remarks>
