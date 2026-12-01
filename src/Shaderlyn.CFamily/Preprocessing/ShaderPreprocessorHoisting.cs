@@ -622,7 +622,7 @@ internal sealed partial class ShaderPreprocessor
         {
             foreach ((string name, MacroDefinition? definition) in definitions)
             {
-                SetMacro(name, definition);
+                SetMacro(name, definition, recordCondition: false);
             }
 
 
@@ -648,7 +648,7 @@ internal sealed partial class ShaderPreprocessor
 
         foreach ((string name, MacroDefinition? definition) in saved)
         {
-            SetMacro(name, definition);
+            SetMacro(name, definition, recordCondition: false);
         }
 
         return complete;

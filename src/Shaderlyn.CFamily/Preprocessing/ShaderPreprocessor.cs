@@ -223,6 +223,9 @@ internal sealed partial class ShaderPreprocessor
         /// <summary>この展開が書いたヘッダの定義の名前。</summary>
         public HashSet<string> HeaderDefinitionWrites { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>この展開が変えたマクロの、条件付きのマクロ表の最後の状態。条件付きで覚えていない名前は <see langword="null"/>。</summary>
+        public Dictionary<string, ImmutableArray<ConditionalTableDefinition>?> ConditionalTableChanges { get; } = new(StringComparer.Ordinal);
+
         /// <summary>この展開の中で、巻き上げでは補えない理由で並べなかったシンボル。</summary>
         public HashSet<string> FirmDeclines { get; } = new(StringComparer.Ordinal);
 

@@ -104,7 +104,20 @@ public sealed record IncludeExpansion(
 
     /// <summary>補えたかが決まるまで記録を待った、同時に有効にする組。</summary>
     internal ImmutableArray<DeferredCombination> DeferredCombinations { get; init; } = [];
+
+    /// <summary>
+    /// この展開が変えたマクロの、条件付きのマクロ表の最後の状態 (<see cref="MacroChanges"/> と同じ名前)。条件付きで覚えていない名前は入らない。
+    /// </summary>
+    internal ImmutableDictionary<string, ImmutableArray<ConditionalTableDefinition>> ConditionalTableChanges { get; init; } =
+        ImmutableDictionary<string, ImmutableArray<ConditionalTableDefinition>>.Empty;
 }
+
+/// <summary>
+/// 条件付きのマクロ表の、1 つの名前の書き換え 1 つ。
+/// </summary>
+/// <param name="Condition">書き換えた条件。後ろの書き換えの条件と重なる構成では、後ろの書き換えが優先する。</param>
+/// <param name="Definition">定義。その構成で定義されていない場合は <see langword="null"/>。</param>
+internal readonly record struct ConditionalTableDefinition(SymbolCondition Condition, MacroDefinition? Definition);
 
 /// <summary>
 /// 巻き上げで補えるかもしれない領域で求めた、同時に有効にする組。補えなかった場合にだけ記録する。

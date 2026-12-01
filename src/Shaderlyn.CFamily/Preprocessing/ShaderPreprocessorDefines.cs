@@ -1239,14 +1239,27 @@ internal sealed partial class ShaderPreprocessor
     /// マクロ表のハッシュ (<see cref="_macroTableHash"/>) が実際の表とずれると、
     /// 取り込みの展開結果を**別の状態のもので使い回してしまう**。
     /// ずれても症状は「違う展開結果が返る」ことだけで、エラーにも例外にもならない。
+    /// <para>
+    /// 条件付きのマクロ表 (<see cref="_conditionalTable"/>) にも、今いる並べた分岐の条件で記録する。
+    /// その状態も、名前ごとのハッシュに含める。取り込みの展開結果は、読んだ名前のハッシュで照合するので、条件付きの定義の違いも照合に入る。
+    /// </para>
     /// </remarks>
-    private void SetMacro(string name, MacroDefinition? definition)
+    /// <param name="recordCondition">
+    /// 条件付きのマクロ表にも記録するか。巻き上げで定義ごとに一時的に書き換えるときと、取り込みの展開結果を当て直すときは <see langword="false"/>。
+    /// </param>
+    private void SetMacro(string name, MacroDefinition? definition, bool recordCondition = true)
     {
+        if (recordCondition)
+        {
+            RecordConditionalTable(name, definition);
+        }
+
         // 覚えている最中なら、この名前が最後にどうなったかを記録する。
         // 入れ子で覚えている場合、変化は外側の取り込みの分にも入る。
         foreach (IncludeRecording recording in _recordings)
         {
             recording.MacroChanges[name] = definition;
+            recording.ConditionalTableChanges[name] = _conditionalTable.TryGetValue(name, out ImmutableArray<ConditionalTableDefinition> table) ? table : null;
         }
 
         NoteMacroWrite(name);
@@ -1259,16 +1272,23 @@ internal sealed partial class ShaderPreprocessor
             _macroTableHash ^= existing;
         }
 
+        ulong hash = HashConditionalTable(name);
+
         if (definition is null)
         {
             _macros.RawRemove(name);
-            return;
+        }
+        else
+        {
+            hash ^= HashMacro(name, definition);
+            _macros.RawSet(name, definition);
         }
 
-        ulong hash = HashMacro(name, definition);
-        _macros.RawSet(name, definition);
-        _macroHashes[name] = hash;
-        _macroTableHash ^= hash;
+        if (hash != 0)
+        {
+            _macroHashes[name] = hash;
+            _macroTableHash ^= hash;
+        }
     }
 
     /// <summary>

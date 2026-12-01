@@ -308,6 +308,9 @@ internal sealed partial class ShaderPreprocessor
             HoistableDeclines = [.. recording.HoistableDeclines.Select(p => new KeyValuePair<string, ImmutableArray<string>>(p.Key, [.. p.Value]))],
             UnhoistedExpansions = [.. recording.UnhoistedExpansions],
             DeferredCombinations = [.. recording.DeferredCombinations],
+            ConditionalTableChanges = recording.ConditionalTableChanges
+                .Where(p => p.Value is not null)
+                .ToImmutableDictionary(p => p.Key, p => p.Value!.Value, StringComparer.Ordinal),
         });
     }
 
@@ -334,9 +337,11 @@ internal sealed partial class ShaderPreprocessor
             _conditionalRegions.Add(range with { Start = range.Start + start });
         }
 
+        // 条件付きのマクロ表は、記録した最後の状態をそのまま当てる。今の条件で記録し直さない (取り込みを使い回すのは条件の外だけである)。
         foreach ((string name, MacroDefinition? definition) in expansion.MacroChanges)
         {
-            SetMacro(name, definition);
+            ApplyConditionalTable(name, expansion.ConditionalTableChanges.TryGetValue(name, out ImmutableArray<ConditionalTableDefinition> table) ? table : null);
+            SetMacro(name, definition, recordCondition: false);
         }
 
         foreach (string name in expansion.ConditionallyDefined)
