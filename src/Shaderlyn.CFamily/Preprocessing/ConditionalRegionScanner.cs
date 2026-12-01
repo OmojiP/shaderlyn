@@ -129,6 +129,8 @@ internal static class ConditionalRegionScanner
     {
         int branchStart = start;
         bool definesMacros = false;
+        bool elseBranch = false;
+        bool otherBranch = false;
         bool? allowed = null;
         bool BlockAllowed() => allowed ??= AllowsBlockBranch(tokens, start);
         end = tokens.Length;
@@ -178,6 +180,8 @@ internal static class ConditionalRegionScanner
                     return ConditionalRegionLayout.SwitchesIncludes;
 
                 case "else" or "elif":
+                    NoteBranchStart(tokens, branchStart, i, ref elseBranch, ref otherBranch);
+
                     if (ClassifyBranch(tokens, branchStart, i, BlockAllowed, macros) is { } branchShape)
                     {
                         // 分岐ごとに文を複製するとき (条件の巻き上げ) は、領域の後ろから文の切れ目を探す。
@@ -190,6 +194,13 @@ internal static class ConditionalRegionScanner
 
                 case "endif":
                     end = SkipDirectiveLine(tokens, i);
+                    NoteBranchStart(tokens, branchStart, i, ref elseBranch, ref otherBranch);
+
+                    // else で始まる分岐は、領域の前の if 文の続きである (NoteBranchStart)。ほかの分岐の文の後ろに並べると、構文として通らない。
+                    if (elseBranch && otherBranch)
+                    {
+                        return ConditionalRegionLayout.NotSelfContained;
+                    }
 
                     return ClassifyBranch(tokens, branchStart, i, BlockAllowed, macros)
                         ?? (definesMacros ? ConditionalRegionLayout.DefinesMacros : ConditionalRegionLayout.Mergeable);
@@ -200,6 +211,48 @@ internal static class ConditionalRegionScanner
         }
 
         return ConditionalRegionLayout.Unterminated;
+    }
+
+    /// <summary>
+    /// 分岐が <c>else</c> で始まるかを記録する。空の分岐は数えない。
+    /// </summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start">分岐の開始位置。</param>
+    /// <param name="end">分岐の終了位置 (この位置は含まない)。</param>
+    /// <param name="elseBranch"><c>else</c> で始まる分岐があったか。</param>
+    /// <param name="otherBranch"><c>else</c> 以外で始まる分岐があったか。</param>
+    /// <remarks>
+    /// <para>
+    /// <b><c>else</c> で始まる分岐は、領域の前の <c>if</c> 文の続きである。</b>
+    /// ほかの分岐が文を持つと、並べたときにその文の後ろに <c>else</c> が続き、構文として通らない
+    /// (HDRP の ShaderPassRaytracingVisibility.hlsl の <c>#if defined(TRANSPARENT_COLOR_SHADOW) &amp;&amp; defined(_SURFACE_TYPE_TRANSPARENT)</c> / <c>#else</c> / <c>else { … }</c>)。
+    /// </para>
+    /// <para>
+    /// 文を持つ分岐が <c>else</c> で始まるものだけなら並べられる (<c>#ifdef _A</c> / <c>else if (b) { … }</c> / <c>#endif</c>)。
+    /// 分岐ごとに見ると、この形まで並べなくなり、Unreal の HZB.usf などで構成ごとの展開が増えた。
+    /// </para>
+    /// </remarks>
+    private static void NoteBranchStart(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, ref bool elseBranch, ref bool otherBranch)
+    {
+        for (int i = start; i < end; i++)
+        {
+            if (IsDirectiveStart(tokens, i, out _))
+            {
+                i = SkipDirectiveLine(tokens, i) - 1;
+                continue;
+            }
+
+            if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i].TextIs("else"))
+            {
+                elseBranch = true;
+            }
+            else
+            {
+                otherBranch = true;
+            }
+
+            return;
+        }
     }
 
     /// <summary>

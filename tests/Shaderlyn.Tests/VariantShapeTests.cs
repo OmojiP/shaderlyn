@@ -3,6 +3,7 @@ using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Cli;
 using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
 using Shaderlyn.Semantics;
@@ -669,6 +670,25 @@ public sealed class VariantShapeTests
 
         Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>else</c> で始まる分岐 (領域の前の <c>if</c> 文の続き) を持つ領域は、そのまま並べないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassRaytracingVisibility.hlsl の形。並べると、<c>#if</c> の側の文の後ろに <c>else</c> が続き、構文の誤り (CF0001) になった。
+    /// </remarks>
+    [Fact]
+    public void elseで始まる分岐はそのまま並べない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n"
+            + "float F(float v)\n{\n    float r = 0;\n    if (v < 0)\n    {\n        return r;\n    }\n"
+            + "#ifdef _A\n    r = v;\n#else\n    else\n    {\n        r = -v;\n    }\n#endif\n    return r;\n}\n");
+
+        Assert.DoesNotContain(
+            compilation.Programs.Concat(compilation.SymbolVariants).SelectMany(p => p.Tree.Diagnostics),
+            d => d.Severity == DiagnosticSeverity.Error);
     }
 
     /// <summary>
