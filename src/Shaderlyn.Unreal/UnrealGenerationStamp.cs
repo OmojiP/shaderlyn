@@ -26,7 +26,7 @@ public static class UnrealGenerationStamp
     public const string FileName = "ShaderlynGenerationStamp.tsv";
 
     /// <summary>記録の形式の版。形式を変えたら上げる。</summary>
-    private const string FormatVersion = "1";
+    private const string FormatVersion = "2";
 
     /// <summary>
     /// 読んだ ini と C++ を記録する。

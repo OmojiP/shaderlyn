@@ -13,7 +13,8 @@ namespace Shaderlyn.Unreal;
 /// </summary>
 /// <param name="Name">クラスの名前。</param>
 /// <param name="Defines">
-/// <c>ModifyCompilationEnvironment</c> の <c>SetDefine</c> で定義するマクロ。値が決まらないもの (条件付き、式) は <see langword="null"/>。
+/// <c>ModifyCompilationEnvironment</c> の <c>SetDefine</c> で定義するマクロ。定義するかが決まらないもの (条件付き) は <see langword="null"/>。
+/// 必ず定義するが値が決まらないもの (式) は <see cref="UnrealShaderClasses.DefinedWithUnknownValue"/>。
 /// </param>
 /// <param name="Permutations">パーミュテーションの次元のマクロと、とりうる値。値が決まらないものは <see langword="null"/>。</param>
 /// <param name="CompilerFlags">立てるコンパイラのフラグ (<c>CFLAG_InlineRayTracing</c> など)。条件付きのものは <see langword="null"/>。</param>
@@ -69,6 +70,20 @@ public static partial class UnrealShaderClasses
 
     /// <summary>値が決まらないことを表す欄。</summary>
     private const string UnknownValue = "?";
+
+    /// <summary>
+    /// 必ず定義するが、値が決まらないマクロの値 (<c>OutEnvironment.SetDefine(TEXT("THREADGROUP_SIZE"), GetGroupSize())</c>)。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>定義するかが決まらないもの (決まらない if の中の <c>SetDefine</c>) と分ける。</b>
+    /// 必ず定義するなら、シェーダーの <c>#ifndef THREADGROUP_SIZE</c> / <c>#define THREADGROUP_SIZE 1</c> の既定の値の側は、どの組でも通らない。
+    /// 分けずに定義されている・いないの軸にすると、既定の値の側も読み、その定義をコードで使用するたびに並べ直していた
+    /// (Unreal の HeterogeneousVolumesVoxelGridPipeline.usf の <c>[numthreads(THREADGROUP_SIZE_3D, …)]</c>)。
+    /// </para>
+    /// <para><c>#</c> で始めて、エンジンがどのシェーダーにも定義するマクロ (<c>EvaluateGlobalDefines</c>) からは外す。</para>
+    /// </remarks>
+    internal const string DefinedWithUnknownValue = "#?";
 
     /// <summary>呼び出しを追う深さの上限。</summary>
     private const int MaxCallDepth = 16;
@@ -684,8 +699,9 @@ public static partial class UnrealShaderClasses
                 Execute(modify, new ClassDeclaration(owner, modify.File, ["FVertexFactory"]), new(StringComparer.Ordinal), environment, certain: true, depth: 0, vector: null);
             }
 
+            // 値の決まらないもの (必ず定義するものも) は書かない。ヘッダに書く値が無い。
             return environment.Defines
-                .Where(p => p.Value is not null)
+                .Where(p => p.Value is not null and not DefinedWithUnknownValue)
                 .ToImmutableSortedDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal);
         }
 
@@ -1893,7 +1909,7 @@ public static partial class UnrealShaderClasses
                 if (text == "SetDefine" && arguments.Count == 2 && DefineName(arguments[0]) is { } name)
                 {
                     Value value = Evaluate(arguments[1], context, 0);
-                    context.Environment.Set(context.Environment.Defines, name, certain ? value.AsDefine : null);
+                    context.Environment.Set(context.Environment.Defines, name, certain ? value.AsDefine ?? DefinedWithUnknownValue : null);
                     i = close - 1;
                 }
 
@@ -1903,7 +1919,7 @@ public static partial class UnrealShaderClasses
                     if (!context.Environment.Defines.ContainsKey(unsetName))
                     {
                         Value value = Evaluate(arguments[1], context, 0);
-                        context.Environment.Set(context.Environment.Defines, unsetName, certain ? value.AsDefine : null);
+                        context.Environment.Set(context.Environment.Defines, unsetName, certain ? value.AsDefine ?? DefinedWithUnknownValue : null);
                     }
 
                     i = close - 1;
@@ -1911,7 +1927,7 @@ public static partial class UnrealShaderClasses
                 else if (text == "SET_SHADER_DEFINE" && arguments.Count == 3 && arguments[1] is [{ Kind: ShaderSyntaxKind.IdentifierToken } macro])
                 {
                     Value value = Evaluate(arguments[2], context, 0);
-                    context.Environment.Set(context.Environment.Defines, macro.Text, certain ? value.AsDefine : null);
+                    context.Environment.Set(context.Environment.Defines, macro.Text, certain ? value.AsDefine ?? DefinedWithUnknownValue : null);
                     i = close - 1;
                 }
                 else if (text == "Add" && i >= 2 && statement[i - 2].Text == "CompilerFlags"
@@ -3228,7 +3244,7 @@ public static partial class UnrealShaderClasses
         IReadOnlyDictionary<string, string>? globalDefines = null)
     {
         StringBuilder text = new();
-        text.Append("# Shaderlyn が C++ のシェーダーのクラスから作った。クラス\t種類 (define / permutation / flag / varies / exclude / never / global)\t名前\t値 (? は決まらない)\n");
+        text.Append("# Shaderlyn が C++ のシェーダーのクラスから作った。クラス\t種類 (define / permutation / flag / varies / exclude / never / global)\t名前\t値 (? は決まらない。#? は必ず定義するが値が決まらない)\n");
         text.Append("# varies はパーミュテーションの組で値の変わる定義とフラグ。exclude は、コンパイルされる組では同時に現れない 2 つの値。\n");
         text.Append("# global (クラスは *) は、エンジンがどのシェーダーにも定義するマクロ (GlobalBeginCompileShader)。\n");
 

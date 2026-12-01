@@ -367,7 +367,9 @@ public sealed partial record UnrealOptions
     /// (UE 5.5 の PathTracingMaterialHitShader.usf。交差シェーダーを使うクラスは髪の頂点ファクトリとだけコンパイルされる)。
     /// </remarks>
     private static string DefaultVertexFactory(ImmutableDictionary<string, UnrealShaderClass> classes, string className)
-        => FindClass(classes, className)?.Defines.GetValueOrDefault(UnrealVertexFactories.DefaultMacro) ?? string.Empty;
+        => FindClass(classes, className)?.Defines.GetValueOrDefault(UnrealVertexFactories.DefaultMacro) is { } factory and not UnrealShaderClasses.DefinedWithUnknownValue
+            ? factory
+            : string.Empty;
 
     /// <summary>クラスが定義するもの (マクロ・パーミュテーション・フラグ) を表す文字列。同じなら、同じ単位にまとめられる。</summary>
     /// <param name="classes">C++ のシェーダーのクラス。</param>
@@ -411,7 +413,7 @@ public sealed partial record UnrealOptions
         ImmutableArray<UnrealShaderClass?> found = [.. group.Select(r => FindClass(classes, r.ShaderClass))];
         // 値の決まらないマクロとパーミュテーションは構成の軸にする。両方の分岐を読み、値の分かるものはその値のそれぞれを読む。
         (ImmutableDictionary<string, string> classMacros, VariantSpace classVariants) =
-            MergeClasses(found, name => ComparedValues(whole.Text, name));
+            MergeClasses(found, name => ComparedValues(whole.Text, name), name => HasFallbackDefinition(whole.Text, name));
 
         ImmutableArray<string> functions = UnrealShaderRegistrations.EntryFunctions(registration.EntryPoint);
         HlslShaderStage? stage = UnrealShaderRegistrations.ToStage(registration.Frequency);
@@ -456,6 +458,7 @@ public sealed partial record UnrealOptions
     /// <param name="comparedValues">
     /// 値の分からないマクロについて、シェーダーが比べている整数を返すもの。比べていなければ空を返す。
     /// </param>
+    /// <param name="hasFallback">シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いているかを返すもの (<see cref="HasFallbackDefinition"/>)。</param>
     /// <returns>どのクラスでも同じ値のマクロと、それ以外を構成の軸にした空間。</returns>
     /// <remarks>
     /// <para>
@@ -476,7 +479,8 @@ public sealed partial record UnrealOptions
     /// </remarks>
     internal static (ImmutableDictionary<string, string> Macros, VariantSpace Variants) MergeClasses(
         ImmutableArray<UnrealShaderClass?> classes,
-        Func<string, ImmutableArray<int>>? comparedValues = null)
+        Func<string, ImmutableArray<int>>? comparedValues = null,
+        Func<string, bool>? hasFallback = null)
     {
         // マクロの名前から、クラスごとの値 (無ければ "0"、決まらなければ null)。
         Dictionary<string, List<string?>> defines = new(StringComparer.Ordinal);
@@ -535,6 +539,24 @@ public sealed partial record UnrealOptions
 
         foreach ((string name, List<string?> values) in defines.Where(p => !permutations.ContainsKey(p.Key)))
         {
+            // どのクラスも必ず定義するが値が決まらないマクロで、シェーダーが #ifndef で既定の値を書いているものは、構成の軸にしない (UnrealShaderClasses.DefinedWithUnknownValue)。
+            // 既定の値の側だけを読む。エンジンの値は決まらないので、既定の値を代わりに読む。定義されている側に 1 を与えて読むと、値で長さを決める配列などを誤りと報告する。
+            if (!anyMissing
+                && values.All(v => v == UnrealShaderClasses.DefinedWithUnknownValue)
+                && comparedValues?.Invoke(name) is null or { IsEmpty: true }
+                && hasFallback?.Invoke(name) == true)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < values.Count; i++)
+            {
+                if (values[i] == UnrealShaderClasses.DefinedWithUnknownValue)
+                {
+                    values[i] = null;
+                }
+            }
+
             if (values.All(v => v is not null) && values.Distinct(StringComparer.Ordinal).Count() == 1)
             {
                 // どのクラスも定義しない ("0" のフラグのマクロ以外) ものは、すでに定義しないことで表している。
@@ -567,6 +589,60 @@ public sealed partial record UnrealOptions
             => comparedValues?.Invoke(name) is { IsEmpty: false } values
                 ? VariantSpace.ForValues(name, values)
                 : new([new VariantDeclaration(name, VariantSymbolKind.Compiled, null)], []);
+    }
+
+    /// <summary>シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いていて、値を条件で見ていないかを判定する。</summary>
+    /// <param name="text">シェーダーのファイル。</param>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>
+    /// <c>#ifndef NAME</c> か <c>#if !defined(NAME)</c> の直後の行で <c>#define NAME</c> していて、
+    /// <c>#if</c>・<c>#elif</c> の条件に <c>defined</c> の被演算子のほかでその名前を書いていなければ <see langword="true"/>。
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>エンジンが必ず定義するが値が決まらないマクロは、既定の値の側を読む</b> (<see cref="MergeClasses"/>)。
+    /// Unreal の HeterogeneousVolumesVoxelGridPipeline.usf は <c>#ifndef THREADGROUP_SIZE_3D</c> / <c>#define THREADGROUP_SIZE_3D 1</c> と書く。
+    /// 定義されている・いないの軸にすると、既定の値の定義をコードで使用するたびに並べ直し、構成も 2 倍にしていた。
+    /// </para>
+    /// <para>
+    /// <b>次の名前は、今までどおり軸にする。</b>
+    /// 既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の <c>RADIX</c>。値 1 を与えると、値で長さを決める配列を誤りと報告した)。
+    /// <c>#ifndef</c> の中が <c>#error</c> の名前 (HairStrandsVisibilityPS.usf の <c>HAIR_RENDER_MODE</c>。既定の側は #error に到達し、どの構成も解析しなくなった)。
+    /// 値を条件で見ている名前 (エンジンの値によって通る分岐が変わる。既定の値の側だけでは、ほかの分岐を解析しない)。
+    /// 取り込んだヘッダは見ない (<see cref="ComparedValues"/> と同じ)。
+    /// </para>
+    /// </remarks>
+    internal static bool HasFallbackDefinition(SourceText text, string name)
+    {
+        string content = text.ToString();
+
+        if (!content.Contains(name, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string escaped = Regex.Escape(name);
+
+        if (!Regex.IsMatch(
+                content,
+                $@"^[ \t]*#[ \t]*(?:ifndef[ \t]+{escaped}\b|if[ \t]+!\s*defined[ \t]*\(?[ \t]*{escaped}\b)[^\r\n]*\r?\n[ \t]*#[ \t]*define[ \t]+{escaped}\b",
+                RegexOptions.Multiline | RegexOptions.CultureInvariant))
+        {
+            return false;
+        }
+
+        // 条件の行で、defined の被演算子を除いても名前が残れば、値を見ている。
+        foreach (Match condition in Regex.Matches(content, @"^[ \t]*#[ \t]*(?:if|elif)\b[^\r\n]*", RegexOptions.Multiline | RegexOptions.CultureInvariant))
+        {
+            string rest = Regex.Replace(condition.Value, $@"\bdefined[ \t]*\(?[ \t]*{escaped}\b", string.Empty, RegexOptions.CultureInvariant);
+
+            if (Regex.IsMatch(rest, $@"\b{escaped}\b", RegexOptions.CultureInvariant))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>シェーダーの <c>#if</c> / <c>#elif</c> で、その名前と比べている整数を集める。</summary>

@@ -832,7 +832,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("64", plain.Defines["THREADGROUP_SIZE"]);
         Assert.Equal("2", plain.Defines["USE_TEXT"]);
         Assert.Equal("1", plain.Defines["ENABLED"]);
-        Assert.Null(plain.Defines["FROM_FUNCTION"]);
+        // 必ず通る文で、値の決まらない式を定義したもの。定義するかが決まらないもの (null) とは分ける。
+        Assert.Equal(UnrealShaderClasses.DefinedWithUnknownValue, plain.Defines["FROM_FUNCTION"]);
         Assert.Equal("1", plain.Defines["ALWAYS"]);
         Assert.False(plain.Defines.ContainsKey("NEVER"));
         Assert.Equal("2", plain.Defines["BIN_PASS"]);
@@ -1059,6 +1060,58 @@ public sealed class UnrealEnvironmentTests : IDisposable
         (ImmutableDictionary<string, string> withMissing, VariantSpace missingVariants) = UnrealOptions.MergeClasses([first, null]);
         Assert.False(withMissing.ContainsKey("SAME"));
         Assert.Contains("SAME", missingVariants.Symbols);
+    }
+
+    /// <summary>
+    /// どのクラスも必ず定義するが値が決まらないマクロで、シェーダーが既定の値を書いているものは、構成の軸にしないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の HeterogeneousVolumesVoxelGridPipeline.usf は <c>#ifndef THREADGROUP_SIZE_3D</c> / <c>#define THREADGROUP_SIZE_3D 1</c> と書き、
+    /// C++ は <c>SetDefine</c> で必ず値を与える。定義されている・いないの軸にすると、既定の値の定義を使用するたびに並べ直していた。
+    /// 既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の <c>RADIX</c>) に値 1 を与えると、値で長さを決める配列を誤りと報告した。
+    /// </remarks>
+    [Fact]
+    public void 必ず定義するが値が決まらないマクロは既定の値の側を読む()
+    {
+        static UnrealShaderClass Class(string name, string? value)
+            => new(
+                name,
+                ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [new KeyValuePair<string, string?>("THREADGROUP_SIZE", value)]),
+                ImmutableSortedDictionary<string, ImmutableArray<int>?>.Empty.WithComparers(StringComparer.Ordinal),
+                ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal));
+
+        ImmutableArray<UnrealShaderClass?> always = [Class("FFirst", UnrealShaderClasses.DefinedWithUnknownValue), Class("FSecond", UnrealShaderClasses.DefinedWithUnknownValue)];
+        SourceText withFallback = SourceText.From("#ifndef THREADGROUP_SIZE\n#define THREADGROUP_SIZE 64\n#endif\n", "Pass.usf");
+        SourceText withoutFallback = SourceText.From("[numthreads(THREADGROUP_SIZE, 1, 1)]\n", "Pass.usf");
+
+        Assert.True(UnrealOptions.HasFallbackDefinition(withFallback, "THREADGROUP_SIZE"));
+        Assert.True(UnrealOptions.HasFallbackDefinition(SourceText.From("#if !defined(THREADGROUP_SIZE)\n#define THREADGROUP_SIZE 8\n#endif\n#if defined(THREADGROUP_SIZE)\n#endif\n", "Pass.usf"), "THREADGROUP_SIZE"));
+        Assert.False(UnrealOptions.HasFallbackDefinition(withoutFallback, "THREADGROUP_SIZE"));
+
+        // #ifndef の中が #error のもの (HairStrandsVisibilityPS.usf の HAIR_RENDER_MODE) と、値を条件で見るものは、既定の値の側だけを読まない。
+        Assert.False(UnrealOptions.HasFallbackDefinition(SourceText.From("#ifndef THREADGROUP_SIZE\n#error Undefined\n#endif\n", "Pass.usf"), "THREADGROUP_SIZE"));
+        Assert.False(UnrealOptions.HasFallbackDefinition(SourceText.From("#ifndef THREADGROUP_SIZE\n#define THREADGROUP_SIZE 0\n#endif\n#if THREADGROUP_SIZE\n#endif\n", "Pass.usf"), "THREADGROUP_SIZE"));
+        Assert.False(UnrealOptions.HasFallbackDefinition(SourceText.From("#ifndef THREADGROUP_SIZE_X\n#endif\n", "Pass.usf"), "THREADGROUP_SIZE"));
+
+        // 既定の値を書いていれば、定義も構成の軸もしない (既定の値の側を読む)。
+        (ImmutableDictionary<string, string> fallback, VariantSpace fallbackVariants) = UnrealOptions.MergeClasses(
+            always, hasFallback: name => UnrealOptions.HasFallbackDefinition(withFallback, name));
+        Assert.False(fallback.ContainsKey("THREADGROUP_SIZE"));
+        Assert.DoesNotContain("THREADGROUP_SIZE", fallbackVariants.Symbols);
+
+        // 既定の値を書いていなければ、今までどおり定義されている・いないの軸にする。
+        (_, VariantSpace noFallback) = UnrealOptions.MergeClasses(
+            always, hasFallback: name => UnrealOptions.HasFallbackDefinition(withoutFallback, name));
+        Assert.Contains("THREADGROUP_SIZE", noFallback.Symbols);
+
+        // シェーダーが値を比べていれば、比べている値を軸にする。
+        (_, VariantSpace compared) = UnrealOptions.MergeClasses(always, name => name == "THREADGROUP_SIZE" ? [0, 64] : [], _ => true);
+        Assert.Equal([0, 64], compared.ValueSymbols["THREADGROUP_SIZE"].ToArray());
+
+        // 定義するかが決まらないクラスがあれば、既定の値を書いていても、定義されている・いないの軸にする。
+        (_, VariantSpace maybe) = UnrealOptions.MergeClasses(
+            [Class("FFirst", UnrealShaderClasses.DefinedWithUnknownValue), Class("FSecond", null)], hasFallback: _ => true);
+        Assert.Contains("THREADGROUP_SIZE", maybe.Symbols);
     }
 
     /// <summary>
