@@ -533,6 +533,121 @@ internal sealed partial class ShaderPreprocessor
         return outermost;
     }
 
+    /// <summary>
+    /// 並べなかった領域の条件が見る、並べた分岐で定義したマクロを、この木で定義されているとして扱うかを、定義の条件から決める。
+    /// </summary>
+    /// <param name="defined">そのマクロが定義されている条件 (<see cref="GetDefinedCondition"/>)。</param>
+    /// <returns>定義されているとして扱うなら <see langword="true"/>。決められなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>並べた分岐の <c>#define</c> は、マクロ表ではどの構成にも反映される。</b>
+    /// 並べなかった領域がマクロ表で分岐を選ぶと、定義が存在しない構成でも定義がある側を通る。
+    /// そのため、定義の条件のシンボルを並べ直していた (<see cref="NoteMergedMacroConditionUse"/>)。並べ直すと、そのシンボルのほかの領域もすべて並べなくなる。
+    /// HDRP の LitData.hlsl は <c>#ifdef _DETAIL_MAP</c> の中で <c>_DETAIL_MAP_IDX</c> を定義し、LitDataIndividualLayer.hlsl が関数の本体の <c>#ifdef _DETAIL_MAP_IDX</c> で使用する。
+    /// 最初の展開では、その領域が DOTS インスタンシングのときだけマクロになるマテリアルのプロパティを使用するので並べられず、<c>_DETAIL_MAP</c> を並べ直していた。
+    /// DOTS インスタンシングを並べ直した次の展開では並べられる領域なのに、<c>_DETAIL_MAP</c> の領域はすべて並ばなかった。
+    /// </para>
+    /// <para>
+    /// <b>定義の条件のシンボルを、この領域で、巻き上げで補えない理由で並べなかったと記録した (<see cref="_firmDeclineSites"/>) 場合だけ、既定の構成の側を選ぶ。</b>
+    /// そのシンボルを有効にした構成は、別に展開する。この木は、キーワードを直接書いた <c>#ifdef</c> と同じく、既定の構成の値で分岐を選べばよい。
+    /// 記録していないシンボルを既定の値に決めると、そのシンボルを有効にした構成で、選ばなかった側がどの木にも載らない。
+    /// ほかの領域で並べなかった記録は根拠にしない。HDRP の ShaderPassForward.hlsl の <c>#if defined(_WRITE_TRANSPARENT_MOTION_VECTOR)</c> を、別の領域で <c>_SURFACE_TYPE_TRANSPARENT</c> を並べなかった記録をもとに選ぶと、
+    /// <c>_SURFACE_TYPE_TRANSPARENT</c> を並べたまま残し、既定の構成で VertMesh.hlsl の構造体のメンバーが存在しない (CF0313) と誤って報告した。
+    /// 今いる並べた分岐の条件から値が決まるシンボルは、その値で読む。
+    /// </para>
+    /// </remarks>
+    /// <param name="at">領域の指令名のトークン。</param>
+    private bool? ChooseByDefinitionCondition(SymbolCondition defined, ShaderSyntaxToken at)
+    {
+        SymbolCondition current = CurrentCondition;
+
+        if (defined.IsUnknown || current.IsUnknown)
+        {
+            return null;
+        }
+
+        SymbolCondition enclosing = FixUnmergedSymbols(current);
+        SymbolCondition decided = FixUnmergedSymbols(defined).Assume(symbol =>
+        {
+            SymbolCondition atom = SymbolCondition.Symbol(symbol);
+
+            if (!_options.SymbolConstraints.IsPossible(enclosing.And(atom.Negate())))
+            {
+                return true;
+            }
+
+            if (!_options.SymbolConstraints.IsPossible(enclosing.And(atom)))
+            {
+                return false;
+            }
+
+            return _firmDeclineSites.Contains((at.Source.FilePath, at.Span.Start, symbol)) ? IsPredefined(symbol) : null;
+        });
+
+        return decided.IsAlways ? true : decided.IsNever ? false : null;
+    }
+
+    /// <summary>
+    /// 並べなかった <c>#if</c>・<c>#elif</c> の条件式を評価する間か。立っている間、並べた分岐で定義したマクロの <c>defined</c> は、定義の条件で決める (<see cref="ResolveDefinedOperators"/>)。
+    /// </summary>
+    private bool _choosingByDefinition;
+
+    /// <summary><see cref="_choosingByDefinition"/> が立っている間の、条件式の指令名のトークン。</summary>
+    private ShaderSyntaxToken? _choosingAt;
+
+    /// <summary>並べなかった条件式の <c>defined</c> のうち、定義の条件で決めた名前。決められなかった名前は入らない。</summary>
+    private readonly HashSet<string> _chosenByDefinition = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 条件式を評価する。並べなかった条件式なら、並べた分岐で定義したマクロの <c>defined</c> を、定義の条件で決める。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <param name="choosing">並べなかった条件式で、この木の分岐を選ぶか。</param>
+    /// <returns>評価の結果。</returns>
+    /// <remarks>
+    /// <c>#ifdef</c> と同じ規則で決める (<see cref="ChooseByDefinitionCondition"/>)。<c>#ifdef M</c> と <c>#if defined(M)</c> で選ぶ分岐が食い違うと、
+    /// 宣言と使用の片方だけが残る (HDRP の TerrainLitData.hlsl の <c>#if defined(VARYINGS_NEED_TEXCOORD0)</c> と、VaryingMesh.hlsl の <c>#ifdef ATTRIBUTES_NEED_TEXCOORD0</c> のメンバー)。
+    /// </remarks>
+    /// <param name="at">指令名のトークン。</param>
+    private bool EvaluateUnmergedCondition(ImmutableArray<ShaderSyntaxToken> line, bool choosing, ShaderSyntaxToken at)
+    {
+        _choosingAt = at;
+        _chosenByDefinition.Clear();
+        _choosingByDefinition = choosing;
+
+        try
+        {
+            return EvaluateCondition(line);
+        }
+        finally
+        {
+            _choosingByDefinition = false;
+        }
+    }
+
+    /// <summary>
+    /// 並べなかった条件式の名前のうち、並べ直しの判断 (<see cref="NoteMergedMacroConditionUse"/>) に渡すもの。
+    /// 出現がすべて <c>defined</c> の被演算子で、定義の条件で決めた名前は除く。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>名前。</returns>
+    private IEnumerable<string> NamesNotChosenByDefinition(ImmutableArray<ShaderSyntaxToken> line)
+    {
+        HashSet<string> bare = new(StringComparer.Ordinal);
+
+        for (int i = 0; i < line.Length; i++)
+        {
+            if (line[i].Kind == ShaderSyntaxKind.IdentifierToken && !IsDefinedOperand(line, i))
+            {
+                bare.Add(line[i].Text);
+            }
+        }
+
+        return line
+            .Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken && (bare.Contains(t.Text) || !_chosenByDefinition.Contains(t.Text)))
+            .Select(t => t.Text);
+    }
+
     /// <summary>並べずに展開しているキーワードを、この構成での値で置き換える。</summary>
     /// <param name="condition">対象の条件。</param>
     /// <returns>置き換えた条件。</returns>
@@ -1531,7 +1646,21 @@ internal sealed partial class ShaderPreprocessor
 
             RecordConditionalIdentifier(tokens[index]);
 
-            bool defined = _macros.ContainsKey(tokens[index].Text);
+            string name = tokens[index].Text;
+            bool defined = _macros.ContainsKey(name);
+
+            // 並べなかった条件式では、並べた分岐で定義したマクロを、マクロ表ではなく定義の条件で決める (EvaluateUnmergedCondition)。
+            if (_choosingByDefinition
+                && _mergedMacros.ContainsKey(name)
+                && !IsSameInEveryConfiguration(name)
+                && (_options.BothBranchSymbols.Contains(name) ? SymbolOrDefinition(name) : GetDefinedCondition(name)) is { } condition
+                && _choosingAt is { } choosingAt
+                && ChooseByDefinitionCondition(condition, choosingAt) is { } chosen)
+            {
+                defined = chosen;
+                _chosenByDefinition.Add(name);
+            }
+
             index++;
 
             if (parenthesized)

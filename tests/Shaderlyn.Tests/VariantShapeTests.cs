@@ -673,6 +673,34 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 並べられない領域の条件が、並べた分岐で定義したマクロを見ていても、そのシンボルを並べなかったと記録すれば、ほかの領域は並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LitData.hlsl の <c>#ifdef _DETAIL_MAP</c> / <c>#define _DETAIL_MAP_IDX</c> と、LitDataIndividualLayer.hlsl の <c>#ifdef _DETAIL_MAP_IDX</c> の形。
+    /// 以前は <c>_A</c> を並べ直し、<c>#ifdef _A</c> の中の <c>G</c> も既定の木に載らなかった。
+    /// </remarks>
+    /// <param name="condition">派生したマクロを見る条件。</param>
+    [Theory]
+    [InlineData("#ifdef USE_A")]
+    [InlineData("#if defined(USE_A)")]
+    public void 並べられない領域が派生したマクロを見てもほかの領域は並べる(string condition)
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#include \"Packages/com.example/Derived.hlsl\"\n"
+            + $"float F(float v)\n{{\n    float r = 0;\n{condition}\n    if (v > 0) {{\n#else\n    {{\n#endif\n        r = v;\n    }}\n    return r;\n}}\n"
+            + "#ifdef _A\nfloat G() { return 1; }\n#endif\n",
+            ("Packages/com.example/Derived.hlsl", "#ifdef _A\n#define USE_A\n#endif\n"));
+
+        string tree = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
+        Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_A" && d.Reason == BothBranchDeclineReason.RegionNotSelfContained);
+        Assert.Equal("_A", DescribeVariants(compilation));
+        Assert.Contains("float G ( )", tree);
+        Assert.DoesNotContain("if ( v > 0 )", tree);
+    }
+
+    /// <summary>
     /// <c>else</c> で始まる分岐 (領域の前の <c>if</c> 文の続き) を持つ領域は、そのまま並べないことを検証する。
     /// </summary>
     /// <remarks>

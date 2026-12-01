@@ -1113,6 +1113,7 @@ internal sealed partial class ShaderPreprocessor
         else
         {
             _firmDeclines.Add(name);
+            _firmDeclineSites.Add((at.Source.FilePath, at.Span.Start, name));
             Record(recording => recording.FirmDeclines.Add(name));
         }
 

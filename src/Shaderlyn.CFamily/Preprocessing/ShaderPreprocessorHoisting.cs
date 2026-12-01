@@ -83,6 +83,9 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>巻き上げでは補えない理由でも並べなかったシンボル。</summary>
     private readonly HashSet<string> _firmDeclines = new(StringComparer.Ordinal);
 
+    /// <summary>巻き上げで補えない理由で並べなかったシンボルと、並べなかった指令の位置 (<see cref="ChooseByDefinitionCondition"/>)。</summary>
+    private readonly HashSet<(string? File, int Start, string Symbol)> _firmDeclineSites = [];
+
     /// <summary>巻き上げで補えるかもしれない領域の、開始の指令と、その条件のシンボル。</summary>
     private readonly Dictionary<ShaderSyntaxToken, ImmutableArray<string>> _hoistableRegions = [];
 

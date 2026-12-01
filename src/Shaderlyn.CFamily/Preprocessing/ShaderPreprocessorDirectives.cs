@@ -273,17 +273,19 @@ internal sealed partial class ShaderPreprocessor
                         read is null || read.Value.IsUnknown ? BothBranchDeclineReason.UnreadableCondition : null,
                         _conditionals.Count,
                         hoistable);
-                    if (!skipped)
-                    {
-                        NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
-                    }
                 }
 
                 // 並べた条件の式を評価するときの展開は、どれか 1 つの構成の値のためではない (分岐はどちらも並ぶ)。
                 // 読み飛ばす分岐の中の式も、分岐を選ぶのに使用しない。どちらも、並べた分岐で定義したマクロを使用したとは数えない (#if USE_CLUSTER_LIGHT_LOOP)。
+                bool choosing = kept is null && !isStatic && !skipped;
                 _evaluatingKeptCondition = kept is not null || skipped;
-                bool taken = EvaluateCondition(line);
+                bool taken = EvaluateUnmergedCondition(line, choosing, directiveToken);
                 _evaluatingKeptCondition = false;
+
+                if (choosing)
+                {
+                    NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line));
+                }
 
                 BeginConditional(directiveToken, taken, kept);
                 EnterDefinitionBranch(_conditionals[^1], neverTrue ? SymbolCondition.Never : read, starts: true);
@@ -315,7 +317,25 @@ internal sealed partial class ShaderPreprocessor
                     break;
                 }
 
-                BeginConditional(directiveToken, value, ChooseKeptCondition(symbol, expectDefined, directiveToken));
+                SymbolCondition? kept = ChooseKeptCondition(symbol, expectDefined, directiveToken);
+
+                // 並べなかった #ifdef が並べた分岐で定義したマクロを見るなら、分岐はマクロ表ではなく、定義の条件で選ぶ (ChooseByDefinitionCondition)。
+                // 選べたら、そのシンボルを並べ直さなくてよい。
+                bool chosenByDefinition = false;
+
+                if (kept is null
+                    && symbol is not null
+                    && defined is { } definedCondition
+                    && !IsSkipping
+                    && _mergedMacros.ContainsKey(symbol)
+                    && !IsSameInEveryConfiguration(symbol)
+                    && ChooseByDefinitionCondition(definedCondition, directiveToken) is { } isDefined)
+                {
+                    value = isDefined == expectDefined;
+                    chosenByDefinition = true;
+                }
+
+                BeginConditional(directiveToken, value, kept);
                 EnterDefinitionBranch(_conditionals[^1], expectDefined ? defined : defined?.Negate(), starts: true);
                 _conditionals[^1].UndefinedName = expectDefined ? null : symbol;
 
@@ -347,7 +367,7 @@ internal sealed partial class ShaderPreprocessor
                     // 外側と合わせて決して成り立たない分岐 (並べた分岐の条件が空になる) は、並べなかったのではない。どの構成でも通らないので、並べ直す必要も無い。
                     // 数えると、HDRP の VaryingMesh.hlsl を !WRITE_NORMAL_BUFFER の分岐で読むときの #ifdef VARYINGS_NEED_TEXCOORD1 (WRITE_NORMAL_BUFFER のときだけ定義される) のために、
                     // WRITE_NORMAL_BUFFER 全体を並べ直していた。
-                    if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping && !_conditionals[^1].IsImpossibleBranch)
+                    if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping && !_conditionals[^1].IsImpossibleBranch && !chosenByDefinition)
                     {
                         NoteMergedMacroConditionUse([symbol]);
                     }
@@ -514,14 +534,14 @@ internal sealed partial class ShaderPreprocessor
                     hoistable);
             }
 
+            _evaluatingKeptCondition = state.IsParentSkipping;
+            bool condition = EvaluateUnmergedCondition(line, !state.IsParentSkipping, directiveToken);
+            _evaluatingKeptCondition = false;
+
             if (!state.IsParentSkipping)
             {
-                NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+                NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line));
             }
-
-            _evaluatingKeptCondition = state.IsParentSkipping;
-            bool condition = EvaluateCondition(line);
-            _evaluatingKeptCondition = false;
 
             state.IsBranchActive = condition && !state.HasTakenBranch && !state.IsParentSkipping;
             state.HasTakenBranch = state.HasTakenBranch || state.IsBranchActive;
