@@ -170,6 +170,12 @@ internal sealed partial class ShaderPreprocessor
         /// (<see cref="RecordConditionalDefinition"/>)。<c>#else</c> と <c>#elif</c> で外す。
         /// </remarks>
         public string? UndefinedName { get; set; }
+
+        /// <summary>
+        /// 単位ごとの複製で作った <c>#if</c> なら、分岐で定義を差し替えるマクロの、差し替える前の定義 (<see cref="BeginHoistedUnit"/>)。
+        /// ほかの <c>#if</c> では空。
+        /// </summary>
+        public ImmutableArray<(string Name, MacroDefinition? Definition)> HoistedUnitSaved { get; set; } = [];
     }
 
     /// <summary>
@@ -657,6 +663,41 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private SymbolCondition FixUnmergedSymbols(SymbolCondition condition)
         => condition.Assume(symbol => _options.BothBranchSymbols.Contains(symbol) ? null : IsPredefined(symbol));
+
+    /// <summary>
+    /// 囲む領域のうち、並べずに分岐を選んだ領域の条件のシンボルを、既定の値に決める。
+    /// </summary>
+    /// <param name="condition">条件。</param>
+    /// <returns>決めた条件。そうした領域の中でなければ、そのまま返す。</returns>
+    /// <remarks>
+    /// <para>
+    /// 並べなかった領域の分岐は、マクロ表 (既定の構成) の値で選んでいる。その中の位置では、条件のシンボルは既定の値である。
+    /// 決めないと、その位置で使用する、書き分けたマクロの定義を絞れず、通らない定義の複製を残す。
+    /// </para>
+    /// <para>
+    /// Unreal の TSRUpdateHistory.usf は <c>#if CONFIG_SCENE_COLOR_ALPHA</c> (<c>DIM_ALPHA_CHANNEL</c> を見る) の <c>#else</c> で <c>const tsr_halfC ColorNull = ….xxx;</c> と書く。
+    /// バリアントの木はこの領域を並べず (外側を並べていない)、<c>#else</c> を選ぶ。文を <c>tsr_halfC</c> の定義ごとに複製すると、
+    /// <c>DIM_ALPHA_CHANNEL == 1</c> の <c>float4</c> の複製が残り、<c>float3</c> を代入できないと報告した (CF0410)。
+    /// </para>
+    /// </remarks>
+    private SymbolCondition FixChosenSymbols(SymbolCondition condition)
+    {
+        HashSet<string>? chosen = null;
+
+        foreach (ConditionalState state in _conditionals)
+        {
+            if (state.KeptCondition is null && !state.Folded && !state.IsParentSkipping && state.IsConfigurationDependent && state.RegionSymbols.Count > 0)
+            {
+                (chosen ??= new HashSet<string>(StringComparer.Ordinal)).UnionWith(state.RegionSymbols);
+            }
+        }
+
+        return chosen is null
+            ? condition
+            : condition.Assume(symbol => chosen.Contains(VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol)
+                ? IsPredefined(symbol)
+                : null);
+    }
 
     /// <summary>並べずに展開しているシンボルが、この構成で成り立つかを判定する。</summary>
     /// <param name="symbol">シンボル。値の条件 (<c>QUALITY==1</c>) のこともある。</param>

@@ -820,7 +820,8 @@ public sealed class ConditionMapTests
     [Fact]
     public void 巻き上げを諦めた箇所があればシンボルは構成ごとに展開し直す()
     {
-        // 間に指令がある文は複製しない。その文の CTYPE は既定の構成の値でしか展開されない。
+        // 間に #define がある文は複製しない (#if 系の指令なら単位ごと複製するが、#define は複製の数だけ処理し直すことになる)。
+        // その文の CTYPE は既定の構成の値でしか展開されない。
         // ほかの使い方を補えていても、そのシンボルは構成ごとの展開がまだ要る。
         ShaderCompilation compilation = CompileFolded(
             """
@@ -834,11 +835,8 @@ public sealed class ConditionMapTests
             {
                 CTYPE d = 1.0;
                 CTYPE e = CTYPE(
-            #ifdef _B
-                    1, 2, 3, 4
-            #else
-                    0, 0, 0, 0
-            #endif
+            #define ONE 1
+                    ONE, 2, 3, 4
                 );
                 return d.x + e.x;
             }

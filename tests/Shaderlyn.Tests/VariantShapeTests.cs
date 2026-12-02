@@ -247,11 +247,11 @@ public sealed class VariantShapeTests
             ""
         },
         {
-            // #ifdef _B の領域は文ごと複製するが、その中の CTYPE は複製しない (1 つの単位で複製するのは 1 回まで)。
-            // CTYPE は既定の構成の値でしか展開されないので、_A は構成ごとに展開する。
+            // 文の途中に #if があるので、文を指令ごと CTYPE の定義の数だけ複製する (単位ごとの複製)。
+            // #ifdef _B の領域は、複製ごとに文を複製して並べる。
             "34 条件で中身が変わるマクロを使用する文の中に #if がある",
             "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#ifdef _A\n#define CTYPE float3\n#else\n#define CTYPE float4\n#endif\nfloat F() {\n    CTYPE d = CTYPE(\n#ifdef _B\n        1, 2, 3, 4\n#else\n        0, 0, 0, 0\n#endif\n    );\n    return d.x;\n}",
-            "_A"
+            ""
         },
         {
             // 34 の書き換え。#if で分ける部分を、マクロを使わない文にする。
@@ -570,6 +570,80 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
         Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 書き分けたマクロを使用する単位に <c>#if</c> があれば、単位ごと定義の数だけ複製して並べることを検証する。
+    /// </summary>
+    /// <param name="definitions">マクロを書き分けるヘッダ。</param>
+    /// <param name="body">関数の定義。</param>
+    /// <param name="inHeader">関数の定義もヘッダに書くか。</param>
+    /// <remarks>
+    /// <para>
+    /// 1 つ目は HDRP の TemporalAntialiasing.hlsl の <c>CTYPE Max3Color(CTYPE a, …)</c> の形 (関数の頭で使用し、本体に <c>#ifdef ENABLE_ALPHA</c>)。
+    /// 2 つ目は URP の Lighting.hlsl の <c>LIGHT_LOOP_BEGIN(…)</c> / <c>LIGHT_LOOP_END</c> の形 (定義ごとに開く括弧の数が違い、ループの中に <c>#ifdef</c>)。
+    /// 3 つ目は URP の GlobalIllumination.hlsl の <c>if (_REFLECTION_PROBE_BOX_PROJECTION) { #if … #endif }</c> の形。
+    /// </para>
+    /// <para>以前は文の複製の切れ目が見つからず、マクロの定義の条件のシンボルを並べ直していた。</para>
+    /// </remarks>
+    [Theory]
+    [InlineData(
+        "#if !defined(_ALPHA)\n#define CTYPE float3\n#define CTYPE_SWIZZLE xyz\n#else\n#define CTYPE float4\n#define CTYPE_SWIZZLE xyzw\n#endif\n",
+        "CTYPE Max3(CTYPE a, CTYPE b)\n{\n#ifdef _ALPHA\n    return max(a, b).CTYPE_SWIZZLE;\n#else\n    return min(a, b).CTYPE_SWIZZLE;\n#endif\n}\nfloat4 F(float4 c) { CTYPE v = Max3(c.CTYPE_SWIZZLE, c.CTYPE_SWIZZLE); return c; }\n",
+        false)]
+    [InlineData(
+        "#if !defined(_ALPHA)\n#define CTYPE float3\n#define CTYPE_SWIZZLE xyz\n#else\n#define CTYPE float4\n#define CTYPE_SWIZZLE xyzw\n#endif\n",
+        "CTYPE Max3(CTYPE a, CTYPE b)\n{\n#ifdef _ALPHA\n    return max(a, b).CTYPE_SWIZZLE;\n#else\n    return min(a, b).CTYPE_SWIZZLE;\n#endif\n}\nfloat4 F(float4 c) { CTYPE v = Max3(c.CTYPE_SWIZZLE, c.CTYPE_SWIZZLE); return c; }\n",
+        true)]
+    [InlineData(
+        "#ifdef _ALPHA\n#define LOOP_BEGIN(n) { int i = 0; while (i < n) { ++i;\n#define LOOP_END } }\n#else\n#define LOOP_BEGIN(n) for (int i = 0; i < n; ++i) {\n#define LOOP_END }\n#endif\n",
+        "float F(float m)\n{\n    float r = 0;\n    LOOP_BEGIN(4)\n        float light = m * i;\n#ifdef _LAYERS\n        if (light < m)\n#endif\n        {\n            r += light;\n        }\n    LOOP_END\n    return r;\n}\n",
+        false)]
+    [InlineData(
+        "#ifdef _ALPHA\n#define LOOP_BEGIN(n) { int i = 0; while (i < n) { ++i;\n#define LOOP_END } }\n#else\n#define LOOP_BEGIN(n) for (int i = 0; i < n; ++i) {\n#define LOOP_END }\n#endif\n",
+        "float F(float m)\n{\n    float r = 0;\n    LOOP_BEGIN(4)\n        float light = m * i;\n#ifdef _LAYERS\n        if (light < m)\n#endif\n        {\n            r += light;\n        }\n    LOOP_END\n    return r;\n}\n",
+        true)]
+    [InlineData(
+        "#ifdef _ALPHA\n#define USE_BOX 1\n#else\n#define USE_BOX 0\n#endif\n",
+        "float F(float m)\n{\n    float r = m;\n    if (USE_BOX)\n    {\n#ifdef _LAYERS\n        r = m * 2;\n#else\n        r = m * 3;\n#endif\n    }\n    return r;\n}\n",
+        false)]
+    [InlineData(
+        "#ifdef _ALPHA\n#define USE_BOX 1\n#else\n#define USE_BOX 0\n#endif\n",
+        "float F(float m)\n{\n    float r = m;\n    if (USE_BOX)\n    {\n#ifdef _LAYERS\n        r = m * 2;\n#else\n        r = m * 3;\n#endif\n    }\n    return r;\n}\n",
+        true)]
+    public void 書き分けたマクロを使用する単位に分岐があれば単位ごと複製する(string definitions, string body, bool inHeader)
+    {
+        const string pragmas = "#pragma multi_compile _ _ALPHA\n#pragma multi_compile _ _LAYERS\n";
+
+        ShaderCompilation compilation = inHeader
+            ? Compile(pragmas + "#include \"Pass.hlsl\"\n", ("Pass.hlsl", "#include \"Defines.hlsl\"\n" + body), ("Defines.hlsl", definitions))
+            : Compile(pragmas + "#include \"Defines.hlsl\"\n" + body, ("Defines.hlsl", definitions));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べずに分岐を選んだ領域の中では、書き分けたマクロを、その分岐で成り立つ定義でだけ複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRUpdateHistory.usf の <c>#if CONFIG_SCENE_COLOR_ALPHA</c> / <c>#else</c> / <c>const tsr_halfC ColorNull = ….xxx;</c> の形。
+    /// 外側を並べないので内側も並べず、<c>#else</c> を選ぶ。以前は文を <c>CTYPE</c> のどちらの定義でも複製し、
+    /// <c>_A</c> の <c>float4</c> の複製に <c>float3</c> を代入できないと報告した (CF0410)。
+    /// </remarks>
+    [Fact]
+    public void 並べずに選んだ分岐の中では成り立つ定義でだけ複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _Q\n"
+            + "#ifdef _A\n#define CTYPE float4\n#else\n#define CTYPE float3\n#endif\n"
+            + "float F()\n{\n    float r = 0;\n#if _Q == 1\n    r = 1;\n#ifdef _A\n    const CTYPE c = float4(0, 0, 0, 0);\n#else\n    const CTYPE c = float3(0, 0, 0);\n#endif\n    r += c.x;\n#endif\n    return r;\n}\n");
+
+        Assert.DoesNotContain(
+            new AnalyzerDriver(BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget()),
+            d => d.Severity == DiagnosticSeverity.Error);
     }
 
     /// <summary>

@@ -369,7 +369,8 @@ internal sealed partial class ShaderPreprocessor
 
         // 定義ごとに複製している最中の展開は、それぞれの定義の条件付きで並ぶ。どれか 1 つの構成のものではない。
         // 利用者が書いたヘッダで書き分けたマクロは、これで構成ごとの展開をしなくて済む。
-        if (atExpansion && _hoisting && _hoistingMacros.Contains(name))
+        // 単位ごとに複製している最中も同じである。定義は、分岐の条件の下の定義に差し替えてある (TryHoistUnitWithDirectives)。
+        if (atExpansion && ((_hoisting && _hoistingMacros.Contains(name)) || IsUnitHoisting(name)))
         {
             return;
         }

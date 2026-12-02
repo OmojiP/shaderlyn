@@ -217,6 +217,11 @@ internal sealed partial class ShaderPreprocessor
     {
         switch (directive)
         {
+            case "if" when _hoistedUnitBranches.TryGetValue(directiveToken, out HoistedUnitBranch? hoistedBranch):
+                // 単位ごとの複製で作った #if は、書かれた条件を持たない。分岐の条件は定義の条件である (TryHoistUnitWithDirectives)。
+                BeginHoistedUnit(directiveToken, hoistedBranch);
+                break;
+
             case "if":
             {
                 // #if defined(X) は #ifdef X と同じ形である。
@@ -479,6 +484,12 @@ internal sealed partial class ShaderPreprocessor
 
         ConditionalState state = _conditionals[^1];
         state.UndefinedName = null;
+
+        if (_hoistedUnitBranches.TryGetValue(directiveToken, out HoistedUnitBranch? hoistedBranch) && !state.HoistedUnitSaved.IsEmpty)
+        {
+            EnterHoistedUnitBranch(state, directiveToken, hoistedBranch);
+            return;
+        }
 
         if (state.SeenElse)
         {
@@ -953,8 +964,10 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
+            // 単位ごとの複製で定義を差し替えているマクロは、複製の中では 1 通りに決まっている (TryHoistUnitWithDirectives)。
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
                 && IsConditionallyDefined(tokens[i].Text)
+                && !IsUnitHoisting(tokens[i].Text)
                 && !IsCoveredByHoisting(tokens[i].Text, within))
             {
                 return true;
@@ -2029,6 +2042,12 @@ internal sealed partial class ShaderPreprocessor
 
             RecordKeywordRegion(_conditionals[^1], directiveToken);
             NoteClosedFixedRegion(_conditionals[^1]);
+
+            if (!_conditionals[^1].HoistedUnitSaved.IsEmpty)
+            {
+                EndHoistedUnit(_conditionals[^1]);
+            }
+
             _conditionals.RemoveAt(_conditionals.Count - 1);
         }
 
@@ -2310,7 +2329,8 @@ internal sealed partial class ShaderPreprocessor
         foreach (string name in names)
         {
             // どの構成でも同じ定義の場合は、条件の値は構成で変わらない (IsSameInEveryConfiguration)。
-            if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name))
+            // 単位ごとの複製で定義を差し替えている最中のマクロは、分岐の条件の下の値で読んでいる。
+            if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name) && !IsUnitHoisting(name))
             {
                 _mergedMacroConflicts.UnionWith(symbols);
                 Record(recording => recording.MergedMacroConflicts.UnionWith(symbols));

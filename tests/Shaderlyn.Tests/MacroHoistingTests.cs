@@ -250,9 +250,9 @@ public sealed class MacroHoistingTests
     }
 
     [Fact]
-    public void 間に指令がある文は複製しない()
+    public void 間に指令がある文は単位ごと複製する()
     {
-        // 複製すると指令を 2 度処理することになる。
+        // 文の複製は指令をまたがない。単位ごと複製し、指令は複製ごとに処理する (TryHoistUnitWithDirectives)。
         PreprocessResult result = Preprocess(
             """
             #ifdef _A
@@ -273,9 +273,11 @@ public sealed class MacroHoistingTests
 
         string text = TextOf(result);
 
-        // 1 通りでしか展開していないこと。複製していれば float3 の分岐も出る。
-        Assert.DoesNotContain("float3", text, StringComparison.Ordinal);
-        Assert.Equal(1, text.Split("color", StringSplitOptions.None).Length - 1);
+        // 定義ごとに 1 つずつ並ぶ。_B は並べないので、どちらの複製も #else の側である。
+        Assert.Contains("float3 color = float3 ( 0 , 0 , 0 ) ;", text, StringComparison.Ordinal);
+        Assert.Contains("float4 color = float4 ( 0 , 0 , 0 ) ;", text, StringComparison.Ordinal);
+        Assert.Equal(2, text.Split("color", StringSplitOptions.None).Length - 1);
+        Assert.Empty(result.MergedMacroConflicts);
     }
 
     [Fact]

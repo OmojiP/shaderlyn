@@ -299,7 +299,9 @@ internal sealed partial class ShaderPreprocessor
         bool inKeptBranch = IsInKeptBranch;
         SymbolCondition enclosing = CurrentCondition;
 
+        // 単位ごとの複製で定義を差し替えている最中のマクロは、分岐の条件の下の定義になっている。複製し直さない。
         if (hoisted is null
+            || IsUnitHoisting(hoisted)
             || GetHoistableDefinitions(hoisted, checkCallForm: hoisted == nameToken.Text, within: enclosing) is not { } branches)
         {
             return false;
@@ -307,9 +309,10 @@ internal sealed partial class ShaderPreprocessor
 
         ImmutableArray<int> candidates = [.. EnumerateUnitEnds(anchor.Source, anchor.SourceIndex)];
 
+        // 文の途中に指令があれば、単位ごと複製する。
         if (candidates.IsEmpty)
         {
-            return false;
+            return TryHoistUnitWithDirectives(anchor, hoisted, branches, enclosing, nameToken);
         }
 
         // 並べた分岐の中の場合は、文の手前までを分岐の条件の範囲として閉じる。複製はそれぞれの条件の範囲になる。
@@ -329,7 +332,7 @@ internal sealed partial class ShaderPreprocessor
 
             ImmutableArray<ShaderSyntaxToken> unit = TakeUnit(anchor, unitEnd);
             List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> combined =
-                WithinCondition(CombineWithOtherMacros(hoisted, branches, unit, enclosing), enclosing);
+                ExcludeUnchosen(WithinCondition(CombineWithOtherMacros(hoisted, branches, unit, enclosing), enclosing));
 
             if (combined.Count == 0)
             {
@@ -360,7 +363,15 @@ internal sealed partial class ShaderPreprocessor
             _diagnostics.RemoveRange(diagnosticCount, _diagnostics.Count - diagnosticCount);
         }
 
-        // どの切れ目でも文にならなかった。並べるのを諦め、1 通りで展開する。
+        // どの切れ目でも文にならなかった。指令の手前で切ったか、マクロが括弧を開いている (LIGHT_LOOP_BEGIN)。単位ごと複製する。
+        _output.RemoveRange(anchor.OutputIndex, _output.Count - anchor.OutputIndex);
+
+        if (TryHoistUnitWithDirectives(anchor, hoisted, branches, enclosing, nameToken))
+        {
+            return true;
+        }
+
+        // 並べるのを諦め、1 通りで展開する。
         // 並べた分岐の中の場合は、展開したトークンは分岐の条件の範囲に入れたままにする。
         _hoistGiveUps++;
         _output.RemoveRange(anchor.OutputIndex, _output.Count - anchor.OutputIndex);
@@ -404,6 +415,19 @@ internal sealed partial class ShaderPreprocessor
 
         return within;
     }
+
+    /// <summary>
+    /// 並べずに分岐を選んだ囲む領域の中では、通らない複製を外す (<see cref="FixChosenSymbols"/>)。
+    /// </summary>
+    /// <param name="branches">複製する分岐。</param>
+    /// <returns>外した分岐。</returns>
+    /// <remarks>
+    /// 複製する箇所でだけ外す。領域を並べるかの判定 (<see cref="IsCoveredByHoisting"/>) で外すと、
+    /// 定義が 1 つに決まったマクロを「複製で補えない」と数え、領域を並べなくなる (URP の Lit.shader で、ヘッダの領域を並べず、構成の上限を超えた)。
+    /// </remarks>
+    private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> ExcludeUnchosen(
+        List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> branches)
+        => [.. branches.Where(b => !FixChosenSymbols(b.Condition).IsNever)];
 
     /// <summary>条件付きの範囲を、出力のその位置までで閉じる。</summary>
     /// <param name="end">閉じる位置 (この位置は含まない)。</param>
@@ -1258,7 +1282,7 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private void NoteUnhoistedExpansion(string name)
     {
-        if (_hoisting && _hoistingMacros.Contains(name))
+        if ((_hoisting && _hoistingMacros.Contains(name)) || IsUnitHoisting(name))
         {
             return;
         }
