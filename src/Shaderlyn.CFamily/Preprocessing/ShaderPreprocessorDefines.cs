@@ -345,6 +345,28 @@ internal sealed partial class ShaderPreprocessor
         return hash * 0xC2B2AE3D27D4EB4FUL;
     }
 
+    /// <summary>並べ直すシンボルを覚える。定義ごとに複製している最中は保留する (<see cref="_pendingHoistConflicts"/>)。</summary>
+    /// <param name="symbols">並べ直すシンボル。</param>
+    private void AddMergedMacroConflicts(ImmutableArray<string> symbols)
+    {
+        if (_hoisting)
+        {
+            _pendingHoistConflicts.UnionWith(symbols);
+            return;
+        }
+
+        _mergedMacroConflicts.UnionWith(symbols);
+        Record(recording => recording.MergedMacroConflicts.UnionWith(symbols));
+    }
+
+    /// <summary>その条件の下で、マクロの定義が 1 つに決まり、それが今のマクロ表の定義かを判定する。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="within">条件。</param>
+    /// <returns>決まれば <see langword="true"/>。</returns>
+    private bool IsDeterminedWithin(string name, SymbolCondition within)
+        => GetHoistableDefinitions(name, checkCallForm: false, within: within) is [var only]
+           && IsSameDefinition(name, only.Definition, _macros.GetValueOrDefault(name));
+
     /// <summary>
     /// 並べた分岐で定義したマクロが、コードとして展開されたことを覚える。
     /// </summary>
@@ -375,6 +397,14 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
+        // 複製の中で展開した別のマクロは、複製の条件の下で定義が 1 つに決まり、それがマクロ表の定義なら、その複製の構成の展開である。
+        // 複製の条件を見ないと、URP の LIGHT_LOOP_BEGIN を _CLUSTER_LIGHT_LOOP の定義で複製したときに、本体の URP_FP_DIRECTIONAL_LIGHTS_COUNT
+        // (_CLUSTER_LIGHT_LOOP のときだけ定義される) を「どれか 1 つの構成の展開」と数え、_CLUSTER_LIGHT_LOOP を並べ直していた。
+        if (atExpansion && _hoisting && IsDeterminedWithin(name, CurrentCondition.And(_hoistingCondition)))
+        {
+            return;
+        }
+
         // 並べた分岐の中で、定義ごとに複製できるマクロを 1 通りで展開した (複製を諦めた、文の始まりが不明)。
         // その展開は、分岐の条件と同時に成り立つ定義が 1 つだけでなければ、どれか 1 つの構成のものでしかない。
         // 呼ぶ領域を並べたのは複製できる前提なので (CallsConfigurationDependentMacro)、定義の条件のシンボルを並べ直す。
@@ -396,9 +426,7 @@ internal sealed partial class ShaderPreprocessor
             // 本体が同じ定義は 1 つの分岐にまとめてある (GetHoistableDefinitions)。同じ定義かは本体で比較する。
             if (live.Count != 1 || !IsSameDefinition(name, live[0].Definition, _macros.GetValueOrDefault(name)))
             {
-                ImmutableArray<string> conflicting = [.. definitions.SelectMany(d => d.Condition.EnumerateSymbols()).Distinct(StringComparer.Ordinal)];
-                _mergedMacroConflicts.UnionWith(conflicting);
-                Record(recording => recording.MergedMacroConflicts.UnionWith(conflicting));
+                AddMergedMacroConflicts([.. definitions.SelectMany(d => d.Condition.EnumerateSymbols()).Distinct(StringComparer.Ordinal)]);
             }
         }
 
@@ -411,8 +439,7 @@ internal sealed partial class ShaderPreprocessor
         // どの構成でも同じ定義の場合は、展開は構成で変わらない (IsSameInEveryConfiguration)。
         if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name))
         {
-            _mergedMacroConflicts.UnionWith(symbols);
-            Record(recording => recording.MergedMacroConflicts.UnionWith(symbols));
+            AddMergedMacroConflicts(symbols);
         }
 
         // 取り込みの結果は使い回される。そのときは展開をやり直さないので、記録から知るしかない。

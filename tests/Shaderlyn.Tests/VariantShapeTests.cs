@@ -626,6 +626,31 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 書き分けたマクロの本体が、同じ条件のときだけ定義されるマクロを使用しても、複製の条件で決まるので並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の RealtimeLights.hlsl の <c>LIGHT_LOOP_BEGIN</c> (<c>USE_CLUSTER_LIGHT_LOOP</c> の側の本体が、Input.hlsl で同じ条件のときだけ定義する
+    /// <c>URP_FP_DIRECTIONAL_LIGHTS_COUNT</c> を使用する) の形。以前は複製の条件を見ずに、内側のマクロの展開を「どれか 1 つの構成の展開」と数えていた。
+    /// </remarks>
+    /// <param name="inHeader">定義をヘッダに書くか。</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 複製の中で同じ条件のときだけ定義されるマクロを使用しても並べ直さない(bool inHeader)
+    {
+        const string definitions = "#ifdef _A\n#define EXTRA 2\n#define VALUE (EXTRA + 1)\n#else\n#define VALUE 0\n#endif\n";
+        const string body = "float F()\n{\n    float v = VALUE;\n    return v;\n}\n";
+
+        ShaderCompilation compilation = inHeader
+            ? Compile("#pragma multi_compile _ _A\n#include \"Defines.hlsl\"\n" + body, ("Defines.hlsl", definitions))
+            : Compile("#pragma multi_compile _ _A\n" + definitions + body);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べずに分岐を選んだ領域の中では、書き分けたマクロを、その分岐で成り立つ定義でだけ複製することを検証する。
     /// </summary>
     /// <remarks>

@@ -54,6 +54,18 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>今、定義ごとに複製しているマクロの名前。組み合わせごとに複製しているときは 2 つ以上。</summary>
     private readonly HashSet<string> _hoistingMacros = new(StringComparer.Ordinal);
 
+    /// <summary>今展開している複製の条件。</summary>
+    private SymbolCondition _hoistingCondition = SymbolCondition.Always;
+
+    /// <summary>
+    /// 定義ごとに複製している最中に、並べ直すと決めたシンボル。どの複製も文になったときだけ確定する。
+    /// </summary>
+    /// <remarks>
+    /// 文にならなかった複製は取り消して、別の切れ目か単位ごとの複製で展開し直す。そのときに改めて判断する。
+    /// 取り消した試みの判断を残すと、展開し直した側では要らない並べ直しになる。
+    /// </remarks>
+    private readonly HashSet<string> _pendingHoistConflicts = new(StringComparer.Ordinal);
+
     /// <summary>1 つの文で、定義の組み合わせごとに複製するマクロの数の上限。</summary>
     private const int MaxHoistedMacrosPerUnit = 3;
 
@@ -644,6 +656,7 @@ internal sealed partial class ShaderPreprocessor
         _hoisting = true;
         _hoistingMacros.Clear();
         _hoistingMacros.UnionWith(saved.Select(s => s.Name));
+        _pendingHoistConflicts.Clear();
 
         foreach ((SymbolCondition condition, ImmutableArray<(string Name, MacroDefinition? Definition)> definitions) in branches)
         {
@@ -651,6 +664,8 @@ internal sealed partial class ShaderPreprocessor
             {
                 SetMacro(name, definition, recordCondition: false);
             }
+
+            _hoistingCondition = condition;
 
 
             // 複製ごとに別のトークンを使う。同じインスタンスを並べると、
@@ -672,6 +687,14 @@ internal sealed partial class ShaderPreprocessor
 
         _hoisting = false;
         _hoistingMacros.Clear();
+        _hoistingCondition = SymbolCondition.Always;
+
+        if (complete && _pendingHoistConflicts.Count > 0)
+        {
+            AddMergedMacroConflicts([.. _pendingHoistConflicts]);
+        }
+
+        _pendingHoistConflicts.Clear();
 
         foreach ((string name, MacroDefinition? definition) in saved)
         {
