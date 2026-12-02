@@ -1532,20 +1532,21 @@ public sealed class VariantShapeTests
     /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
     /// </summary>
     /// <remarks>
-    /// <c>SAMP</c> は 4 つの定義と、どの定義も存在しない構成の 5 通りで、上限 (4) を超える。
+    /// <c>SAMP</c> は 16 の定義と、どの定義も存在しない構成の 17 通りで、上限 (16) を超える。
     /// <c>#ifdef _M1</c> の中で成り立つのは、<c>_M0</c> の定義と <c>_M1</c> の定義の 2 通りである。
-    /// 以前は 5 通りのまま上限と比較して複製せず、使用したシンボルを並べ直していた
+    /// 以前は絞らずに上限と比較して複製せず、使用したシンボルを並べ直していた
     /// (HDRP の LayeredLitData.hlsl の <c>SAMPLER_THICKNESSMAP_IDX</c>)。
     /// </remarks>
     [Fact]
     public void 書き分けた定義が上限を超えても分岐の条件で絞れば複製する()
     {
+        IEnumerable<int> layers = Enumerable.Range(0, 16);
         ShaderCompilation compilation = Compile(
-            "#pragma shader_feature_local _M0\n#pragma shader_feature_local _M1\n#pragma shader_feature_local _M2\n#pragma shader_feature_local _M3\n"
+            string.Concat(layers.Select(i => $"#pragma shader_feature_local _M{i}\n"))
             + "#include \"Layer.hlsl\"\n"
-            + "Texture2D _T;\nSamplerState s0;\nSamplerState s1;\nSamplerState s2;\nSamplerState s3;\n"
+            + "Texture2D _T;\n" + string.Concat(layers.Select(i => $"SamplerState s{i};\n"))
             + "float4 F(float2 uv)\n{\n    float4 c = 0;\n#ifdef _M1\n    c = _T.Sample(SAMP, uv);\n#endif\n    return c;\n}",
-            ("Layer.hlsl", "#if defined(_M0)\n#define SAMP s0\n#elif defined(_M1)\n#define SAMP s1\n#elif defined(_M2)\n#define SAMP s2\n#elif defined(_M3)\n#define SAMP s3\n#endif\n"));
+            ("Layer.hlsl", string.Concat(layers.Select(i => $"#{(i == 0 ? "if" : "elif")} defined(_M{i})\n#define SAMP s{i}\n")) + "#endif\n"));
 
         PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
 

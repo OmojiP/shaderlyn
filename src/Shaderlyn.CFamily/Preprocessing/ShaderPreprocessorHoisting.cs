@@ -35,8 +35,16 @@ namespace Shaderlyn.CFamily.Preprocessing;
 internal sealed partial class ShaderPreprocessor
 {
     /// <summary>複製する定義の数の上限。</summary>
-    /// <remarks>定義が多いマクロを複製すると、同じ文が何本も並ぶ。読み手にも解析にも重い。</remarks>
-    private const int MaxHoistedBranches = 4;
+    /// <remarks>
+    /// <para>定義が多いマクロを複製すると、同じ文が何本も並ぶ。読み手にも解析にも重い。</para>
+    /// <para>
+    /// ただし、複製しないとそのシンボルを並べ直し、構成ごとに解析することになる。そのほうが重い。
+    /// 以前は 4 通りまでで、HDRP の LayeredLitData.hlsl の <c>SAMPLER_NORMALMAP_IDX</c>
+    /// (層ごとのキーワードで 16 通りに書き分け、使用する位置の条件で絞っても 5〜14 通り残る) を複製できず、
+    /// 層のキーワードを並べ直していた。16 通りにすると、どの構成でも解析されない行が URP で 325 → 139、HDRP で 561 → 399 に減った。
+    /// </para>
+    /// </remarks>
+    private const int MaxHoistedBranches = 16;
 
     /// <summary>複製する文の長さの上限 (トークン数)。</summary>
     private const int MaxHoistedUnitTokens = 512;
@@ -73,10 +81,10 @@ internal sealed partial class ShaderPreprocessor
     /// 組み合わせごとに複製するときの、複製の数の上限。成り立たない組み合わせは数えない。
     /// </summary>
     /// <remarks>
-    /// 1 つのマクロの上限 (<see cref="MaxHoistedBranches"/>) より大きくする。
-    /// 2 通りのマクロを 2 つ使えば 4、3 つなら 8 になる。
+    /// 1 つのマクロの上限 (<see cref="MaxHoistedBranches"/>) 以上にする。
+    /// 2 通りのマクロを 2 つ使えば 4、3 つなら 8、4 通りのマクロを 2 つなら 16 になる。
     /// </remarks>
-    private const int MaxHoistedCombinations = 8;
+    private const int MaxHoistedCombinations = 16;
 
     /// <summary>
     /// 定義するマクロがコードで使われるために並べなかったシンボルと、その領域で定義したマクロ。

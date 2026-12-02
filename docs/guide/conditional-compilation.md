@@ -262,11 +262,11 @@ float4 color = Load(uv);   // !_A
 Unity や外部パッケージのヘッダの定義は複製しません。
 別々の `#ifdef` で同じ名前を定義する形（`#ifdef _A` で 1 つ、`#ifdef _B` でもう 1 つ）も複製します。
 どの定義も当てはまらない構成のために、定義が存在しない側も作ります（`#else` で全構成を覆っていれば作りません）。
-複製は、定義が存在しない側も含めて 4 通りまでです。
+複製は、定義が存在しない側も含めて 16 通りまでです。
 1 つの文で条件によって中身が変わるマクロを 2 つ以上使用している場合は、定義の組み合わせごとに複製します
 （`VTYPE n = SCALE * v;` の `VTYPE` が `_NORMALMAP` で、`SCALE` が `_DETAIL` で変わる場合は 4 通り）。
 組み合わせの条件は各定義の条件の論理積で、宣言の制約で成り立たない組み合わせは作りません。
-マクロは 3 つまで、組み合わせは 8 通りまでです。
+マクロは 3 つまで、組み合わせは 16 通りまでです。
 
 定義を書き分けた分岐に `#define` 以外のコード（関数や変数の宣言）もある領域は、両方の分岐を並べたうえで、
 マクロを使用する文を定義ごとに複製します。複製できない使用方法（別のマクロの本体や並べた分岐の中での展開、複製を諦めた文）が見つかれば、
@@ -288,10 +288,10 @@ Unity や外部パッケージのヘッダの定義は複製しません。
 | コードの形 | 方法 B になる理由 |
 | --- | --- |
 | 定義を書き分けた分岐にコードもあり、さらに `#undef` か `#include` もある | 並べた分岐の `#undef` は後ろの分岐のマクロ表を変える。`#include` の中身は並べるかを決める時点では解析していない |
-| 定義が 5 通り以上になる（どの定義も当てはまらない構成の分を含む） | 同じ文が何本も並ぶ |
+| 定義が 17 通り以上になる（どの定義も当てはまらない構成の分を含む） | 同じ文が何本も並ぶ |
 | `#elif` の条件をシンボルの条件として解析できない | その分岐の定義の条件が不明 |
 | マクロを使用する文の中に `#if` がある | 複製すると指令を 2 度処理することになる |
-| 1 つの文で、条件によって中身が変わるマクロを 4 つ以上使用する、または組み合わせが 9 通り以上になる | 同じ文が何本も並ぶ |
+| 1 つの文で、条件によって中身が変わるマクロを 4 つ以上使用する、または組み合わせが 17 通り以上になる | 同じ文が何本も並ぶ |
 
 複製した文は同じ行に並びますが、どれがどの構成のものかは区別されています。
 エディタのホバーは構成ごとの型と展開結果を並べて示し（`CTYPE` の上の場合は「`_A` のとき `float3`」「`!_A` のとき `float4`」）、
@@ -623,18 +623,15 @@ HELPER_DECL
 同じ場所が構成によって**別の種類の文**になる場合です。
 
 ```hlsl
-#pragma multi_compile _ _MODE_A _MODE_B
+#pragma multi_compile _ _MODE_A _MODE_B _MODE_C _MODE_D _MODE_E _MODE_F _MODE_G _MODE_H _MODE_I _MODE_J _MODE_K _MODE_L _MODE_M _MODE_N _MODE_O _MODE_P
 
 #if defined(_MODE_A)
 #define BODY { v = 1; }
 #elif defined(_MODE_B)
 #define BODY v = 2;
-#elif defined(_MODE_C)
-#define BODY v = 3;
-#elif defined(_MODE_D)
-#define BODY v = 4;
+// … _MODE_C から _MODE_P まで、同じ形で v = 3; から v = 16; を定義する
 #else
-#define BODY v = 5;             // 定義が 5 通りあるので、3.3 の複製で補えず方法 B になる
+#define BODY v = 17;            // 定義が 17 通りあるので、3.3 の複製で補えず方法 B になる
 #endif
 
 if (v > 0)
@@ -742,7 +739,7 @@ half4 frag() : SV_Target { half v = VALUE; return v; }
 | 7 | 5 | **上限に達したときに落ちるシンボルは名前順で決まる。** 重要度は見ない |
 | 8 | 8 | **`CF0102` は、同じシンボルを見ている条件のうち最初の 1 か所にしか出ない。** 2 つ目以降の `#ifdef` の中も解析されていないが、そこには指摘が出ない |
 | 9 | 5 | **`_` が存在しない `shader_feature` の行は、「どれも存在しない」構成もあるものとして扱う。** Unity 2019.4 の説明ではそうなっているが、Unity 6 の説明でははっきりしない。違っていれば、実在しない構成の中を検査して誤りを報告する |
-| 10 | 3 | **条件で中身が変わるマクロの複製には上限と例外がある。** 定義が 5 通り以上になる場合、1 つの文で 4 つ以上のマクロを使用するか組み合わせが 9 通り以上になる場合、定義を書き分けた分岐にコードがあり `#undef` か `#include` もある場合は、そのシンボルは方法 B になる。Unity や外部パッケージのヘッダの定義も複製しない |
+| 10 | 3 | **条件で中身が変わるマクロの複製には上限と例外がある。** 定義が 17 通り以上になる場合、1 つの文で 4 つ以上のマクロを使用するか組み合わせが 17 通り以上になる場合、定義を書き分けた分岐にコードがあり `#undef` か `#include` もある場合は、そのシンボルは方法 B になる。Unity や外部パッケージのヘッダの定義も複製しない |
 
 1 は報告もされない「調べていないのに報告しない」形で、「見送ったことは報告する」という原則から外れる唯一の項目です。
 
@@ -878,9 +875,9 @@ CLI から対象を変える手段はありません（`--keep-both-branches` �
 
 - 定義は、解析を省略する分岐のものも条件付きで覚える（[RecordConditionalDefinition](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDefines.cs)）。`#undef` は、解析を省略する分岐のものも含めて、それまでの定義の条件を「元の条件 ∧ ¬（`#undef` の経路の条件）」に縮める（[ForgetConditionalDefinitions](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDefines.cs)）。条件を特定できないか「常に」の場合は記録を捨てる。縮めずに残すと、`#undef` してから再定義した中身を「`#undef` せずに再定義した」（CF0002）と誤って報告する
 - 利用者が書いたヘッダの定義は、並べた分岐の条件（`CurrentCondition`）付きで覚える。ヘッダの条件は解析しているファイルのシンボルを経路の条件として扱わないので、経路の条件は使用できない。解析を省略した分岐の定義は覚えない。複製している最中の展開は、並べた分岐のマクロをコードで使用したこと（`MergedMacroConflicts`）に数えない（[NoteMergedMacroUse](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDefines.cs)）。利用者が書いたヘッダは取り込み結果を覚えず、再利用もしない（条件付きの定義が展開結果に入らないため、`IsUserHeaderInclude`）
-- 複製するのは、条件付きの定義が 2 つ以上あり、中身が違い、条件が分かっていて、分岐の数（定義が存在しない分岐を含む）が 4 以下のマクロ（[GetHoistableDefinitions](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）
+- 複製するのは、条件付きの定義が 2 つ以上あり、中身が違い、条件が分かっていて、分岐の数（定義が存在しない分岐を含む）が 16 以下のマクロ（[GetHoistableDefinitions](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）
 - 文に書かれた名前が、条件で中身が変わるマクロでなくても、その本体を 8 段までたどって条件で中身が変わるマクロをちょうど 1 つ参照していれば、そのマクロの定義ごとに複製する（[FindHoistableThroughMacros](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）。たどった結果はマクロの定義ごとに覚え、マクロ表か条件付きの定義が変わったら捨てる
-- 1 つの文に条件で中身の変わるマクロが 2 つ以上あれば、定義の組み合わせごとに複製する（[CombineWithOtherMacros](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）。マクロは 3 つまで、組み合わせは 8 通りまで。超えるときは、きっかけのマクロだけを複製する
+- 1 つの文に条件で中身の変わるマクロが 2 つ以上あれば、定義の組み合わせごとに複製する（[CombineWithOtherMacros](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）。マクロは 3 つまで、組み合わせは 16 通りまで。超えるときは、きっかけのマクロだけを複製する
 - 定義を書き分けた分岐にコードもある領域は、`#undef` / `#include` が存在しなければ並べる（[CanMergeWithHoisting](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorConditionals.cs)）。マクロを使用する文は複製し、複製できない展開は `MergedMacroConflicts` で並べ直す
 - 並べた分岐を入れ子の `#if` が区切ったときは、分岐全体の範囲も分岐の条件付きで記録する（[CloseBranchRange](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDirectives.cs)）。条件の付く範囲は入れ子の前・中・後に分かれ、ノードに条件を付けるのは 1 つの範囲の内側にあるときだけなので、本体に `#if` を持つ関数には条件が付かなかった（「常に」になり、分岐ごとの同じ名前の関数を CF0314 と報告していた）
 - 文の切れ目の候補（[EnumerateUnitEnds](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）は、括弧の釣り合った `;` と `}` の後ろに加え、指令の手前と、外側のブロックを閉じる `}` の手前も含む。マクロ自身が文を閉じる形（`if (v > 0) BODY` の後ろに `#ifdef` が続く、`{ … BODY }`）では、展開前のトークンに `;` も `}` も存在しないためである

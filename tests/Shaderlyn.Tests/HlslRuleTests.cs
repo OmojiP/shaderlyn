@@ -1894,23 +1894,18 @@ public sealed class HlslRuleTests
     /// <c>if</c> の本体が、一方ではブロック、もう一方では文になり、対応が取れない。
     /// </para>
     /// <para>
-    /// 定義が 5 通りあるので、この文は定義ごとに複製されない (巻き上げの対象外)。
+    /// 定義が 17 通りあり、複製の上限 (16 通り) を超えるので、この文は定義ごとに複製されない (巻き上げの対象外)。
     /// <c>if</c> 文自身のトークンは構成で変わらないので、
     /// 選択肢として分ける単位も見つからない (<c>ConditionalMerge.AlignOrChoose</c>)。
     /// </para>
     /// </remarks>
-    private const string UntrackableSource =
-        "#pragma multi_compile _ _MODE_A _MODE_B _MODE_C _MODE_D\n"
+    private static readonly string UntrackableSource =
+        "#pragma multi_compile _ " + string.Join(" ", Enumerable.Range(0, 16).Select(i => $"_MODE_{(char)('A' + i)}")) + "\n"
         + "#ifdef _MODE_A\n"
         + "#define BODY { v = 1; }\n"
-        + "#elif defined(_MODE_B)\n"
-        + "#define BODY v = 2;\n"
-        + "#elif defined(_MODE_C)\n"
-        + "#define BODY v = 3;\n"
-        + "#elif defined(_MODE_D)\n"
-        + "#define BODY v = 4;\n"
+        + string.Concat(Enumerable.Range(1, 15).Select(i => $"#elif defined(_MODE_{(char)('A' + i)})\n#define BODY v = {i + 1};\n"))
         + "#else\n"
-        + "#define BODY v = 5;\n"
+        + "#define BODY v = 17;\n"
         + "#endif\n"
         + "half4 frag() : SV_Target\n"
         + "{\n"
@@ -3012,23 +3007,16 @@ public sealed class HlslRuleTests
     {
         // Unity の CGPROGRAM の fixed4 はマクロである。インスタンシングの有無で初期化子が変わる形 (Animation Rigging の BoneHandles.shader)。
         // 先頭がマクロの展開だと選択肢にできず、対応が取れなかった (CF0103)。条件が付かず、構成：_M1 のとき '_Color' が無い (CF0315) とも報告していた。
-        // 定義を 5 通りにして、巻き上げではなく構成ごとの展開で扱わせる。
+        // 定義を 17 通りにして (複製の上限は 16 通り)、巻き上げではなく構成ごとの展開で扱わせる。
         ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
-            "#pragma multi_compile _ _M1 _M2 _M3 _M4",
+        [
+            "#pragma multi_compile _ " + string.Join(" ", Enumerable.Range(1, 16).Select(i => $"_M{i}")),
             "#define fixed4 half4",
             "#if defined(_M1)",
             "struct PropsData { half4 _Color; };",
             "StructuredBuffer<PropsData> PropsArray;",
             "#define ACCESS(v) PropsArray[0].v",
-            "#elif defined(_M2)",
-            "half4 _Color;",
-            "#define ACCESS(v) (v * 2)",
-            "#elif defined(_M3)",
-            "half4 _Color;",
-            "#define ACCESS(v) (v * 3)",
-            "#elif defined(_M4)",
-            "half4 _Color;",
-            "#define ACCESS(v) (v * 4)",
+            .. Enumerable.Range(2, 15).SelectMany(i => new[] { $"#elif defined(_M{i})", "half4 _Color;", $"#define ACCESS(v) (v * {i})" }),
             "#else",
             "half4 _Color;",
             "#define ACCESS(v) v",
@@ -3037,7 +3025,8 @@ public sealed class HlslRuleTests
             "{",
             "    fixed4 col = ACCESS(_Color);",
             "    return col;",
-            "}"));
+            "}",
+        ]));
 
         Assert.False(Has(diagnostics, "CF0103"), Describe(diagnostics));
         Assert.False(Has(diagnostics, "CF0315"), Describe(diagnostics));

@@ -219,29 +219,27 @@ public sealed class ProgramTests : IDisposable
     /// 利用者が書いたヘッダの中で条件を追えなかった箇所も、CF0103 で伝えることを検証する。
     /// </summary>
     /// <remarks>
-    /// 定義が 5 通りあるので複製しない。Unity やパッケージのヘッダと違い、利用者が直せる。
+    /// 定義が 17 通りあり、複製の上限 (16 通り) を超えるので複製しない。Unity やパッケージのヘッダと違い、利用者が直せる。
     /// </remarks>
     [Fact]
     public async Task 利用者のヘッダで条件を追えなかった箇所を報告する()
     {
+        string[] modes = [.. Enumerable.Range(0, 16).Select(i => $"_MODE_{(char)('A' + i)}")];
         File.WriteAllText(
             Path.Combine(_workDirectory, "Body.hlsl"),
             string.Join(
                 Environment.NewLine,
-                "#if defined(_MODE_A)",
-                "#define BODY { v = 1; }",
-                "#elif defined(_MODE_B)",
-                "#define BODY v = 2;",
-                "#elif defined(_MODE_C)",
-                "#define BODY v = 3;",
-                "#elif defined(_MODE_D)",
-                "#define BODY v = 4;",
-                "#else",
-                "#define BODY v = 5;",
-                "#endif"));
+                [
+                    "#if defined(_MODE_A)",
+                    "#define BODY { v = 1; }",
+                    .. modes.Skip(1).SelectMany((mode, i) => new[] { $"#elif defined({mode})", $"#define BODY v = {i + 2};" }),
+                    "#else",
+                    "#define BODY v = 17;",
+                    "#endif",
+                ]));
         CreateShaderFile(
             "Test.shader",
-            """
+            $$"""
             Shader "Test"
             {
                 SubShader
@@ -251,7 +249,7 @@ public sealed class ProgramTests : IDisposable
                         HLSLPROGRAM
                         #pragma vertex vert
                         #pragma fragment frag
-                        #pragma multi_compile _ _MODE_A _MODE_B _MODE_C _MODE_D
+                        #pragma multi_compile _ {{string.Join(" ", modes)}}
                         #include "Body.hlsl"
                         float4 vert(float4 p : POSITION) : SV_POSITION { return p; }
                         float4 frag() : SV_Target
