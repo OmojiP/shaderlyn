@@ -1669,4 +1669,34 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
         Assert.Contains(result.Tokens, t => t.Text == "_Enabled");
     }
+
+    /// <summary>
+    /// 並べた分岐で書き分けたマクロを、定義が 1 つに決まる分岐の中で使用しても並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>_DEBUG</c> の中で初めて取り込んだヘッダは、<c>_DEBUG</c> と <c>!_DEBUG</c> の 2 回、<c>_B</c> で書き分けた定義を記録する。
+    /// Keys.hlsl が <c>_B</c> のときに <c>_A</c> を <c>#undef</c> するので、<c>#ifdef _A</c> の中は <c>_A &amp;&amp; !_B</c> で、どちらの記録も同じ定義
+    /// (<c>for</c> のループを開く側) になり、マクロ表の定義 (最後に実行した <c>#else</c> の側) と同じである。
+    /// </para>
+    /// <para>
+    /// ループを開くマクロで、本体に <c>#ifdef _L</c> があるので、文を複製しないで展開する。
+    /// 以前は「並べた分岐で定義したマクロをコードで使用した」と数え、<c>_DEBUG</c> と <c>_B</c> を並べ直していた
+    /// (URP の Lighting.hlsl の <c>#ifdef _ADDITIONAL_LIGHTS_VERTEX</c> の中の <c>LIGHT_LOOP_BEGIN</c>。RealtimeLights.hlsl を <c>DEBUG_DISPLAY</c> の中で初めて取り込み、
+    /// Core.hlsl が <c>_CLUSTER_LIGHT_LOOP</c> のときに <c>_ADDITIONAL_LIGHTS_VERTEX</c> を <c>#undef</c> する)。
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐で書き分けたマクロを定義が1つに決まる分岐で使用しても並べ直さない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _DEBUG\n#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#pragma multi_compile _ _L\n"
+            + "#include \"Keys.hlsl\"\n#ifdef _DEBUG\n#include \"Loop.hlsl\"\n#endif\n#include \"Loop.hlsl\"\n"
+            + "float G(uint n)\n{\n    float v = 0;\n#ifdef _A\n    LOOP_BEGIN(n)\n#ifdef _L\n        if (v > 2)\n#endif\n        {\n            v += 1;\n        }\n    LOOP_END\n#endif\n    return v;\n}\n",
+            ("Keys.hlsl", "#ifdef _B\n#undef _A\n#endif\n"),
+            ("Loop.hlsl", "#ifndef LOOP_INCLUDED\n#define LOOP_INCLUDED\n#ifdef _B\n#define LOOP_BEGIN(n) { uint i = 0; [loop] while (i < n) { ++i;\n#define LOOP_END } }\n#else\n#define LOOP_BEGIN(n) for (uint i = 0u; i < n; ++i) {\n#define LOOP_END }\n#endif\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols.IsDefault ? [] : compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
 }

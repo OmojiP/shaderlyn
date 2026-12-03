@@ -478,12 +478,21 @@ public sealed class BothBranchSymbolTests
         // 定義を切り替えている領域を並べないのと同じ理由が、使う側にもある。
         // 並べると、有効な定義に対して引数の数が合わない呼び出しが現れ、
         // そこから先の展開が丸ごと崩れる (実物の URP の SAMPLE_GI がこの形)。
+        // 定義は並べなかった領域の中にあるが、その条件 (_NORMALMAP) で呼び分けているので、呼ぶ領域も並べない。
         PreprocessResult result = Preprocess(
             """
             #ifdef USE_LIGHTMAP
-            #define SAMPLE_GI(lm, sh, normal) Lightmap(lm, normal)
+                #ifdef _NORMALMAP
+                #define SAMPLE_GI(lm, sh, normal) Lightmap(lm, normal)
+                #else
+                #define SAMPLE_GI(sh, normal) Probe(sh, normal)
+                #endif
             #else
-            #define SAMPLE_GI(sh, normal) Probe(sh, normal)
+                #ifdef _NORMALMAP
+                #define SAMPLE_GI(lm, sh, normal) Dynamic(lm, normal)
+                #else
+                #define SAMPLE_GI(sh, normal) Probe(sh, normal)
+                #endif
             #endif
 
             #ifdef _NORMALMAP
@@ -497,6 +506,40 @@ public sealed class BothBranchSymbolTests
 
         Assert.Empty(result.ConditionalRegions);
         Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    /// <summary>
+    /// 並べなかった領域の中だけで定義したマクロを、別のシンボルの領域で呼んでも並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 並べなかった領域は、木ごとにどれか 1 つの分岐を選ぶので、その中だけで定義したマクロは木の中では 1 通りに決まる。
+    /// 以前は、呼ぶ領域も並べず、そのシンボルの構成を作っていた
+    /// (URP の LitInput.hlsl の <c>SAMPLE_METALLICSPECULAR</c>、UnityInstancing.hlsl の <c>unity_SHBr</c>)。
+    /// </remarks>
+    [Fact]
+    public void 並べなかった領域で定義したマクロを別のシンボルの領域で呼んでもまとめる()
+    {
+        PreprocessResult result = Preprocess(
+            """
+            #ifdef USE_LIGHTMAP
+            #define SAMPLE_GI(sh, normal) Lightmap(sh, normal)
+            #else
+            #define SAMPLE_GI(sh, normal) Probe(sh, normal)
+            #endif
+
+            #ifdef _NORMALMAP
+            float4 a = SAMPLE_GI(sh, n);
+            #else
+            float4 b = SAMPLE_GI(sh, n);
+            #endif
+            """,
+            ["_NORMALMAP"],
+            ["USE_LIGHTMAP"]);
+
+        Assert.NotEmpty(result.ConditionalRegions);
+        Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.Contains("Probe", TextOf(result));
     }
 
     /// <summary>
@@ -531,35 +574,53 @@ public sealed class BothBranchSymbolTests
     }
 
     /// <summary>
-    /// 構成によって変わる条件のために読み飛ばした定義も、構成によって変わるマクロとして数えることを検証する。
+    /// 読み飛ばした分岐の定義から導いたマクロで書き分けたマクロを、その分岐のシンボルで呼び分ける領域は並べないことを検証する。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// URP のヘッダは <c>DOTS_INSTANCING_ON</c> から <c>UNITY_DOTS_INSTANCING_ENABLED</c> を導き、
     /// それを見て <c>SAMPLE_TEXTURE2D_LIGHTMAP</c> の中身 (引数の個数) を切り替える。
     /// 既定の構成では導く側が読み飛ばされるので、定義されたものだけを数えると
     /// 切り替える側の条件を構成によらないものと取り違え、その中のマクロを呼ぶ領域を並べてしまう。
+    /// </para>
+    /// <para>
+    /// 並べなかった領域の中だけで定義したマクロは、その領域のシンボルが呼ぶ領域の条件に現れなければ並べる (<c>IsDecidedByUnmergedRegions</c>)。
+    /// ここでは導く側が <c>_NORMALMAP</c> でも分かれるので、<c>#ifdef _NORMALMAP</c> で呼ぶ領域は並べない。
+    /// </para>
     /// </remarks>
     [Fact]
-    public void 読み飛ばした分岐の定義も構成によって変わるマクロとして数える()
+    public void 読み飛ばした分岐から導いたマクロをその分岐のシンボルで呼ぶ領域はまとめない()
     {
-        PreprocessResult result = Preprocess(
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = ["_NORMALMAP"],
+            ConfigurationSymbols = ["DOTS_INSTANCING_ON"],
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
+            {
+                ["Lightmap.hlsl"] = """
+                    #ifdef DOTS_INSTANCING_ON
+                        #ifdef _NORMALMAP
+                        #define DOTS_ENABLED
+                        #endif
+                    #endif
+
+                    #if defined(DOTS_ENABLED)
+                    #define SAMPLE_LM(t, s, uv, slice) SampleArray(t, s, uv, slice)
+                    #else
+                    #define SAMPLE_LM(t, s, uv) Sample(t, s, uv)
+                    #endif
+                    """,
+            }),
+        };
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(SourceText.From(
             """
-            #ifdef DOTS_INSTANCING_ON
-            #define DOTS_ENABLED
-            #endif
-
-            #if defined(DOTS_ENABLED)
-            #define SAMPLE_LM(t, s, uv, slice) SampleArray(t, s, uv, slice)
-            #else
-            #define SAMPLE_LM(t, s, uv) Sample(t, s, uv)
-            #endif
-
+            #include "Lightmap.hlsl"
             #ifdef _NORMALMAP
             float4 a = SAMPLE_LM(t, s, uv);
             #endif
             """,
-            ["_NORMALMAP"],
-            ["DOTS_INSTANCING_ON"]);
+            "test.hlsl"));
 
         Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
     }
@@ -695,5 +756,59 @@ public sealed class BothBranchSymbolTests
 
         Assert.Equal(expectOn, text.Contains("_WhenOn", StringComparison.Ordinal));
         Assert.Equal(expectOff, text.Contains("_WhenOff", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 並べた分岐の中で取り込んだヘッダが、並べなかった領域で書き分けたマクロを、その領域のシンボルで呼び分ける領域は並べないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// ヘッダの定義の記録の条件は、並べた分岐の条件 (<c>_DEBUG</c> と <c>!_DEBUG</c>) だけで書く。<c>#if defined(_DYN)</c> は外側 (<c>#ifndef _CFG</c>) を並べないので並べず、
+    /// 並べなかった領域が選んだ定義は記録の上で区別できず、
+    /// 2 つの取り込みの定義が同じ中身に見える。以前は「どの構成でも同じ定義」として呼ぶ領域を並べ、選ばなかった側の呼び出しを
+    /// その定義で展開して、引数の個数が一致しないと報告していた (URP の GlobalIllumination.hlsl の <c>SAMPLE_GI</c> を Debugging3D.hlsl で呼ぶ形)。
+    /// </remarks>
+    [Fact]
+    public void 並べなかった領域で選んだ定義はヘッダの記録が同じでも構成で変わるマクロとして数える()
+    {
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = ["_DEBUG", "_DYN"],
+            ConfigurationSymbols = ["_CFG"],
+            MergeSwitchedIncludes = true,
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
+            {
+                ["GI.hlsl"] = """
+                    #ifndef GI_INCLUDED
+                    #define GI_INCLUDED
+                    #ifndef _CFG
+                        #if defined(_DYN)
+                        #define F(a, b) (a + b)
+                        #else
+                        #define F(a) (a)
+                        #endif
+                    #else
+                    #define F(a) (a)
+                    #endif
+                    #endif
+                    """,
+            }),
+        };
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(SourceText.From(
+            """
+            #ifdef _DEBUG
+            #include "GI.hlsl"
+            #endif
+            #include "GI.hlsl"
+            #ifdef _DYN
+            float a = F(1, 2);
+            #else
+            float b = F(1);
+            #endif
+            """,
+            "test.hlsl"));
+
+        Assert.Contains("_DYN", result.DeclinedBothBranchSymbols);
+        Assert.Empty(result.Diagnostics);
     }
 }

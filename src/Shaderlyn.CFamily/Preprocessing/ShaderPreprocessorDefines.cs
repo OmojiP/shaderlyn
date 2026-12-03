@@ -69,9 +69,14 @@ internal sealed partial class ShaderPreprocessor
         // 構成によって変わる条件の中で定義された名前は、構成が変われば別のものになる。
         // 本体が構成によって変わる名前を参照していても同じである。
         // インクルードガードや SHADER_API_* の中の定義は、どの構成でも同じなので数えない。
-        if (IsInConfigurationDependentBranch || ReferencesConfigurationDependentName(line.Skip(1)))
+        // 並べなかった領域の中だけの定義は、その領域の条件のシンボルとともに覚える (_unmergedDefinitionSymbols)。
+        bool inBranch = IsInConfigurationDependentBranch;
+
+        if (inBranch || ReferencesConfigurationDependentName(line.Skip(1)))
         {
-            AddConditionallyDefined(nameToken.Text);
+            AddConditionallyDefined(
+                nameToken.Text,
+                inBranch && UnmergedDefinitionSymbolsHere() is { } symbols ? AddBodyUnmergedSymbols(line.Skip(1), symbols) : null);
         }
     }
 
@@ -322,9 +327,42 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>条件の中で定義された名前 1 つ分のハッシュ。</summary>
     /// <param name="name">名前。</param>
+    /// <returns>ハッシュ。並べなかった領域の中だけで定義した名前は、その領域の条件のシンボルも数える。</returns>
+    private ulong HashConditionallyDefined(string name)
+        => ((ulong)StringComparer.Ordinal.GetHashCode(name) * 0x9E3779B97F4A7C15UL) ^ HashUnmergedDefinitionSymbols(name);
+
+    /// <summary>
+    /// 並べなかった領域に関わる、名前 1 つの記録のハッシュ (<see cref="_unmergedDefinitionSymbols"/> と <see cref="_unmergedChoiceSymbols"/>)。
+    /// </summary>
+    /// <param name="name">名前。</param>
+    /// <returns>ハッシュ。どちらにも存在しなければ 0。</returns>
+    private ulong HashUnmergedDefinitionSymbols(string name)
+        => HashSymbolSet(_unmergedDefinitionSymbols.TryGetValue(name, out ImmutableHashSet<string>? definition) ? definition : null, 0x2545F4914F6CDD1DUL)
+           ^ (_unmergedChoiceSymbols.TryGetValue(name, out ImmutableHashSet<string>? choice)
+               ? (choice is null ? 0x6A09E667F3BCC909UL : HashSymbolSet(choice, 0x3C6EF372FE94F82BUL))
+               : 0UL);
+
+    /// <summary>シンボルの集合のハッシュ。</summary>
+    /// <param name="symbols">シンボル。<see langword="null"/> なら 0。</param>
+    /// <param name="seed">集合の種類ごとに変える初期値。</param>
     /// <returns>ハッシュ。</returns>
-    private static ulong HashConditionallyDefined(string name)
-        => (ulong)StringComparer.Ordinal.GetHashCode(name) * 0x9E3779B97F4A7C15UL;
+    /// <remarks>シンボルの順序によらない値にする。</remarks>
+    private static ulong HashSymbolSet(ImmutableHashSet<string>? symbols, ulong seed)
+    {
+        if (symbols is null)
+        {
+            return 0UL;
+        }
+
+        ulong hash = seed;
+
+        foreach (string symbol in symbols)
+        {
+            hash ^= Mix(NameHash(symbol));
+        }
+
+        return Mix(hash);
+    }
 
     /// <summary>ヘッダのマクロ 1 つ分のハッシュ。</summary>
     /// <param name="name">マクロの名前。</param>
@@ -400,7 +438,11 @@ internal sealed partial class ShaderPreprocessor
         // 複製の中で展開した別のマクロは、複製の条件の下で定義が 1 つに決まり、それがマクロ表の定義なら、その複製の構成の展開である。
         // 複製の条件を見ないと、URP の LIGHT_LOOP_BEGIN を _CLUSTER_LIGHT_LOOP の定義で複製したときに、本体の URP_FP_DIRECTIONAL_LIGHTS_COUNT
         // (_CLUSTER_LIGHT_LOOP のときだけ定義される) を「どれか 1 つの構成の展開」と数え、_CLUSTER_LIGHT_LOOP を並べ直していた。
-        if (atExpansion && _hoisting && IsDeterminedWithin(name, CurrentCondition.And(_hoistingCondition)))
+        // ヘッダの定義の記録は並べた分岐の条件しか持たないので、並べなかった領域で選んだ定義がその条件のシンボルで変わるなら判断できない (DependsOnUnmergedChoice)。
+        if (atExpansion
+            && _hoisting
+            && IsDeterminedWithin(name, CurrentCondition.And(_hoistingCondition))
+            && !DependsOnUnmergedChoice(name, CurrentCondition.And(_hoistingCondition)))
         {
             return;
         }
@@ -432,6 +474,17 @@ internal sealed partial class ShaderPreprocessor
 
         // 定義した分岐の中 (定義の条件を含む条件の下) で使うなら、どの構成でもその定義が効いている。
         if (atExpansion && IsUsedWhereDefined(name))
+        {
+            return;
+        }
+
+        // 今いる並べた分岐の条件の下で定義が 1 つに決まり、それがマクロ表の定義なら、その分岐のどの構成でもその定義で展開される。
+        // 複製の中の展開 (上の _hoistingCondition) と同じ判定である。見ないと、URP の Lighting.hlsl の #ifdef _ADDITIONAL_LIGHTS_VERTEX の中の LIGHT_LOOP_BEGIN
+        // (!_CLUSTER_LIGHT_LOOP の側で、for のループを開く定義だけが残る) を「どれか 1 つの構成の展開」と数え、
+        // RealtimeLights.hlsl を最初に取り込んだ DEBUG_DISPLAY の分岐のシンボルまで並べ直していた。
+        // DEBUG_DISPLAY を並べ直すと、既定の木にその分岐の中身が無くなり、DEBUG_DISPLAY の構成も中の領域を並べられない (MergeOnlyRegions)。
+        // ただし、ヘッダの定義の記録は並べた分岐の条件しか持たない。並べなかった領域で選んだ定義が、その条件のシンボルで変わるなら判断できない (DependsOnUnmergedChoice)。
+        if (atExpansion && IsInKeptBranch && IsDeterminedWithin(name, CurrentCondition) && !DependsOnUnmergedChoice(name, CurrentCondition))
         {
             return;
         }
@@ -513,7 +566,9 @@ internal sealed partial class ShaderPreprocessor
     /// <returns>どの構成でも同じ定義の場合は <see langword="true"/>。</returns>
     private bool ComputeIsSameInEveryConfiguration(string name)
     {
-        if (!_macros.TryGetValue(name, out MacroDefinition? current))
+        // 並べなかった領域で選んだ定義は、ヘッダの記録では区別できない (_unmergedChoiceSymbols)。
+        // その領域のシンボルが今いる並べた分岐の条件に現れれば、記録が同じでも構成で変わる。
+        if (!_macros.TryGetValue(name, out MacroDefinition? current) || DependsOnUnmergedChoice(name, CurrentCondition))
         {
             return false;
         }
@@ -918,6 +973,11 @@ internal sealed partial class ShaderPreprocessor
     /// 後で取り込むと残りの条件で中身がもう一度並ぶ (URP の <c>DebuggingCommon.hlsl</c> が <c>#if defined(DEBUG_DISPLAY)</c> の中で <c>Common.hlsl</c> を取り込む)。
     /// その中の <c>#define half min16float</c> などは、<c>DEBUG_DISPLAY</c> と <c>!DEBUG_DISPLAY</c> に同じ中身で定義される。
     /// </para>
+    /// <para>
+    /// ただし、記録の条件は並べた分岐の条件だけで書く。並べなかった領域で選んだ定義は、記録が同じ中身でも、その領域のシンボルで変わる
+    /// (<see cref="_unmergedChoiceSymbols"/>。URP の GlobalIllumination.hlsl の <c>SAMPLE_GI</c>)。
+    /// 呼ぶ領域を並べるかは、そのシンボルが呼ぶ領域の条件に現れるかで別に判断する (<see cref="ChoiceOverlaps"/>)。
+    /// </para>
     /// </remarks>
     private bool IsConditionallyDefined(string name)
     {
@@ -1193,20 +1253,311 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>条件の中で定義された名前を覚える。</summary>
     /// <param name="name">名前。</param>
-    private void AddConditionallyDefined(string name)
+    /// <param name="unmergedSymbols">
+    /// 並べなかった領域の中だけで定義・削除した場合は、その領域の条件のシンボル (<see cref="UnmergedDefinitionSymbolsHere"/>)。
+    /// それ以外は <see langword="null"/>。
+    /// </param>
+    private void AddConditionallyDefined(string name, ImmutableHashSet<string>? unmergedSymbols = null)
     {
-
         // 足したあとは、外の状態によらず「ある」し、集合は空でない。
         NoteConditionallyDefinedWrite(name);
         NoteConditionallyDefinedWrite(TrackedNameSet.CountName);
 
-        if (_conditionallyDefinedMacros.RawAdd(name))
+        bool present = _conditionallyDefinedMacros.RawContains(name);
+        ulong before = present ? HashConditionallyDefined(name) : 0UL;
+
+        if (!present)
         {
-            _conditionallyDefinedHash ^= HashConditionallyDefined(name);
+            _conditionallyDefinedMacros.RawAdd(name);
+
+            if (unmergedSymbols is not null)
+            {
+                _unmergedDefinitionSymbols[name] = unmergedSymbols;
+            }
+        }
+        else if (_unmergedDefinitionSymbols.TryGetValue(name, out ImmutableHashSet<string>? existing))
+        {
+            if (unmergedSymbols is null)
+            {
+                _unmergedDefinitionSymbols.Remove(name);
+            }
+            else
+            {
+                _unmergedDefinitionSymbols[name] = existing.Union(unmergedSymbols);
+            }
         }
 
-        Record(recording => recording.ConditionallyDefined.Add(name));
+        _conditionallyDefinedHash ^= before ^ HashConditionallyDefined(name);
+
+        Record(recording =>
+        {
+            recording.ConditionallyDefined.Add(name);
+
+            if (!recording.UnmergedDefinitionSymbols.TryGetValue(name, out ImmutableHashSet<string>? recorded))
+            {
+                recording.UnmergedDefinitionSymbols[name] = unmergedSymbols;
+            }
+            else if (recorded is not null)
+            {
+                recording.UnmergedDefinitionSymbols[name] = unmergedSymbols is null ? null : recorded.Union(unmergedSymbols);
+            }
+        });
     }
+
+    /// <summary>
+    /// マクロを定義・削除する位置で、囲む並べなかった領域の条件のシンボルを覚える (<see cref="_unmergedChoiceSymbols"/>)。
+    /// </summary>
+    /// <param name="nameToken">マクロの名前のトークン。</param>
+    /// <remarks>
+    /// <para>通る分岐でも読み飛ばす分岐でも数える。どちらも、並べなかった領域が選んだ結果である。</para>
+    /// <para>
+    /// 巻き上げのために定義を記録する領域 (<see cref="ConditionalState.RecordsDefinitions"/>) は数えない。
+    /// ヘッダの定義の記録に、その領域の条件も入る (URP の RealtimeLights.hlsl の <c>#if USE_CLUSTER_LIGHT_LOOP</c> の <c>LIGHT_LOOP_BEGIN</c>)。
+    /// </para>
+    /// <para>
+    /// 解析しているファイルの定義も数えない。並べなかった領域の条件も含めた経路の条件で記録する (<see cref="RecordConditionalDefinition"/>)。
+    /// 経路に読めない条件があれば、記録の条件は実際より広いので数える。
+    /// 数えると、Unreal の DOFSetup.usf の <c>#if DIM_OUTPUT_RES_DIVISOR == 0</c> で書き分けた <c>GROUP_BORDER_SIZE</c> を、同じ条件の領域で複製せず、その領域を並べなかった。
+    /// </para>
+    /// </remarks>
+    private void NoteUnmergedChoice(ShaderSyntaxToken nameToken)
+    {
+        string name = nameToken.Text;
+
+        if (IsInRootFile(nameToken) && !_conditionals.Exists(state => state.IsPathUnreadable))
+        {
+            return;
+        }
+
+        // どの構成でも通らない分岐 (インクルードガードで 2 度目の取り込みを飛ばした中など) の定義は、どの構成でも選ばれない。
+        if (IsInStaticSkippedBranch(_conditionals.Count))
+        {
+            return;
+        }
+
+        ImmutableHashSet<string>.Builder? symbols = null;
+        bool unknown = false;
+
+        // 今いる並べた分岐の条件で値が決まるシンボルは数えない。その分岐の中では変わらず、分岐の外の構成の定義はヘッダの記録が分岐の条件で区別する
+        // (Unreal の SkyAtmosphere.usf は #if SECOND_ATMOSPHERE_LIGHT_ENABLED の中で VOLUME_SHADOW_SAMPLING_INPUT を 1 にして
+        // VolumeLightingCommonSampling.ush を取り込み、ヘッダの #elif VOLUME_SHADOW_SAMPLING_INPUT==1 で VSSPREFIX を選ぶ)。
+        HashSet<string>? fixedNames = null;
+
+        // 条件を読めなければ、記録しない (RecordHeaderDefinition)。そのときは記録する領域も数える。
+        bool recorded = IsRecordingDefinitions && !CurrentDefinitionCondition.IsUnknown;
+
+        foreach (ConditionalState state in _conditionals)
+        {
+            // #ifndef NAME の中の #define NAME (既定の値を与える書き方) の選択は、NAME が定義されているかだけで決まる。それは NAME の定義の記録にある
+            // (Unreal の HairStrandsVoxelPageTraversal.ush の #ifndef VOXEL_TRAVERSAL_DEBUG)。
+            if (!state.IsConfigurationDependent
+                || state.KeptCondition is not null
+                || state.Folded
+                || (recorded && state.RecordsDefinitions)
+                || state.UndefinedName == name)
+            {
+                continue;
+            }
+
+            unknown |= state.RegionDependsOnMacros;
+            symbols ??= ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
+            fixedNames ??= FixedSymbolNames(CurrentCondition);
+
+            foreach (string symbol in state.RegionSymbols)
+            {
+                if (!fixedNames.Contains(SymbolName(symbol)))
+                {
+                    symbols.Add(SymbolName(symbol));
+                }
+            }
+        }
+
+        if (symbols is not null && (unknown || symbols.Count > 0))
+        {
+            AddUnmergedChoiceSymbols(name, unknown ? null : symbols.ToImmutable());
+        }
+    }
+
+    /// <summary>条件が成り立つなら値が 1 つに決まるシンボルの名前を集める。</summary>
+    /// <param name="condition">条件。</param>
+    /// <returns>名前。値の条件 (<c>QUALITY==1</c>) は名前 (<c>QUALITY</c>) にする。</returns>
+    /// <remarks>
+    /// 成り立たないとすると条件が成り立たなくなる項は、値が決まる。キーワードは偽と決まる場合も値が決まるが、
+    /// 値の条件の否定 (<c>QUALITY != 1</c>) は、ほかの値が残るので決まらない。
+    /// </remarks>
+    private static HashSet<string> FixedSymbolNames(SymbolCondition condition)
+    {
+        HashSet<string> names = new(StringComparer.Ordinal);
+
+        if (condition.IsAlways || condition.IsNever || condition.IsUnknown)
+        {
+            return names;
+        }
+
+        foreach (string atom in condition.EnumerateSymbols())
+        {
+            bool isValue = VariantValues.TryParseAtom(atom, out _, out _);
+
+            if (condition.Assume(s => s == atom ? false : null).IsNever
+                || (!isValue && condition.Assume(s => s == atom ? true : null).IsNever))
+            {
+                names.Add(SymbolName(atom));
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>マクロを定義・削除した位置を囲む、並べなかった領域の条件のシンボルを加える。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="symbols">シンボル。どのキーワードで変わるのか分からない領域なら <see langword="null"/>。</param>
+    private void AddUnmergedChoiceSymbols(string name, ImmutableHashSet<string>? symbols)
+    {
+        bool exists = _unmergedChoiceSymbols.TryGetValue(name, out ImmutableHashSet<string>? existing);
+
+        if (exists && existing is null)
+        {
+            return;
+        }
+
+        ImmutableHashSet<string>? combined = symbols is null ? null : existing is null ? symbols : existing.Union(symbols);
+
+        if (exists && combined is not null && combined.SetEquals(existing!))
+        {
+            return;
+        }
+
+        // 「条件の中で定義された名前」の状態に含めて数える (取り込みの展開結果を使い回す鍵と、読んだ名前の照合)。
+        // どの構成でも同じ定義かの答え (IsSameInEveryConfiguration) も変わりうるので捨てる。
+        NoteConditionallyDefinedWrite(name);
+        ForgetHoistLookups();
+        bool present = _conditionallyDefinedMacros.RawContains(name);
+        ulong before = present ? HashConditionallyDefined(name) : 0UL;
+        _unmergedChoiceSymbols[name] = combined;
+
+        if (present)
+        {
+            _conditionallyDefinedHash ^= before ^ HashConditionallyDefined(name);
+        }
+
+        Record(recording =>
+        {
+            if (!recording.UnmergedChoiceSymbols.TryGetValue(name, out ImmutableHashSet<string>? recorded))
+            {
+                recording.UnmergedChoiceSymbols[name] = symbols;
+            }
+            else if (recorded is not null)
+            {
+                recording.UnmergedChoiceSymbols[name] = symbols is null ? null : recorded.Union(symbols);
+            }
+        });
+    }
+
+    /// <summary>
+    /// マクロの定義が、その条件に現れるシンボルの、並べなかった領域での選択によって変わりうるかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="where">使用する位置の条件。</param>
+    /// <returns>変わりうれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// URP の GlobalIllumination.hlsl は <c>#elif defined(DYNAMICLIGHTMAP_ON)</c> などで <c>SAMPLE_GI</c> を書き分ける。
+    /// その領域を並べずに既定の分岐を選ぶと、ヘッダの定義の記録には既定の分岐の定義しか残らない。
+    /// 並べた <c>#elif defined(DYNAMICLIGHTMAP_ON)</c> の中 (Debugging3D.hlsl) で使用しても、記録の上では定義が 1 つに決まって見える。
+    /// </remarks>
+    private bool DependsOnUnmergedChoice(string name, SymbolCondition where)
+    {
+        if (!_conditionallyDefinedMacros.Contains(name) || !_unmergedChoiceSymbols.TryGetValue(name, out ImmutableHashSet<string>? symbols))
+        {
+            return false;
+        }
+
+        if (symbols is null || where.IsUnknown)
+        {
+            return true;
+        }
+
+        foreach (string symbol in where.EnumerateSymbols())
+        {
+            if (symbols.Contains(SymbolName(symbol)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 今の位置が、構成で変わる条件のうち並べなかった領域の中だけにあれば、その領域の条件が見ているシンボルを返す。
+    /// </summary>
+    /// <returns>シンボル。並べた領域の中にある場合と、どのキーワードで変わるのか分からない領域の中にある場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 値の条件 (<c>QUALITY==1</c>) は名前 (<c>QUALITY</c>) にする。呼ぶ側の領域の条件と名前で照らす (<see cref="IsDecidedByUnmergedRegions"/>)。
+    /// </remarks>
+    private ImmutableHashSet<string>? UnmergedDefinitionSymbolsHere()
+    {
+        ImmutableHashSet<string>.Builder? symbols = null;
+
+        foreach (ConditionalState state in _conditionals)
+        {
+            if (!state.IsConfigurationDependent)
+            {
+                continue;
+            }
+
+            if (state.KeptCondition is not null || state.Folded || state.RegionDependsOnMacros)
+            {
+                return null;
+            }
+
+            symbols ??= ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
+
+            foreach (string symbol in state.RegionSymbols)
+            {
+                symbols.Add(SymbolName(symbol));
+            }
+        }
+
+        return symbols is { Count: > 0 } ? symbols.ToImmutable() : null;
+    }
+
+    /// <summary>
+    /// <c>#define</c> の本体が参照する、構成で変わる名前が、どれも並べなかった領域の中だけで定義したマクロなら、そのシンボルを加える。
+    /// </summary>
+    /// <param name="body">本体。</param>
+    /// <param name="symbols">今の位置の、並べなかった領域の条件のシンボル。</param>
+    /// <returns>加えたシンボル。それ以外の構成で変わる名前を参照していれば <see langword="null"/>。</returns>
+    /// <remarks>
+    /// Unity の UnityInstancing.hlsl は、インスタンシングの領域の中で <c>#define unity_SHBr UNITY_ACCESS_INSTANCED_PROP(...)</c> と書く。
+    /// 本体のマクロも同じ領域の中で定義しているので、どの木でも 1 通りに決まる。
+    /// </remarks>
+    private ImmutableHashSet<string>? AddBodyUnmergedSymbols(IEnumerable<ShaderSyntaxToken> body, ImmutableHashSet<string> symbols)
+    {
+        foreach (ShaderSyntaxToken token in body)
+        {
+            if (token.Kind != ShaderSyntaxKind.IdentifierToken || !IsConfigurationDependentName(token.Text))
+            {
+                continue;
+            }
+
+            if (!IsConditionallyDefined(token.Text)
+                || GetDefinedCondition(token.Text) is { IsAlways: false }
+                || !_unmergedDefinitionSymbols.TryGetValue(token.Text, out ImmutableHashSet<string>? referenced))
+            {
+                return null;
+            }
+
+            symbols = symbols.Union(referenced);
+        }
+
+        return symbols;
+    }
+
+    /// <summary>値の条件 (<c>QUALITY==1</c>) なら名前 (<c>QUALITY</c>) を、それ以外はそのまま返す。</summary>
+    /// <param name="symbol">シンボル。</param>
+    /// <returns>名前。</returns>
+    private static string SymbolName(string symbol)
+        => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol;
 
     /// <summary>解決できた取り込み先を覚える。</summary>
     /// <param name="path">パス。</param>
@@ -1445,7 +1796,7 @@ internal sealed partial class ShaderPreprocessor
         // 構成によって変わる条件の中で消した名前も、構成によって定義が変わる。
         if (IsInConfigurationDependentBranch)
         {
-            AddConditionallyDefined(line[0].Text);
+            AddConditionallyDefined(line[0].Text, UnmergedDefinitionSymbolsHere());
         }
     }
 

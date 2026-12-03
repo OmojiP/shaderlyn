@@ -390,7 +390,7 @@ VALUE_TYPE v = Shade();
 | 分岐の中で、コードで使用するマクロを定義している | 3.3 の表に示した形 |
 | 分岐で取り込むファイルを切り替えている | 取り込みと、コードで使用するマクロの定義を同じ分岐に書く |
 | `#endif` が存在しない | `#endif` の書き忘れ（[CF0002](../rules/CF0002.md) も出る） |
-| 分岐の中で、構成によって定義が変わるマクロを使用している | `#ifdef _B` の中で、`_A` で中身が変わるマクロを使用する |
+| 分岐の中で、構成によって定義が変わるマクロを使用している | `#ifdef _B` の中で、`_A` で中身が変わるマクロを使用する。`_A` の分岐を並べずに書き分けたマクロは、使用する側の条件に `_A` が現れるときだけ該当する |
 | 条件式をシンボルの条件として解析できない | `#if _A == 1`、`#if defined(_A) + 1 > 1` |
 | 外側の `#if` を並べていない | 並べられない `#if` の中に `#if` を書く |
 | 並べなかった `#if` に続く `#elif` | 最初の分岐が並べられない `#if … #elif … #endif` |
@@ -863,6 +863,12 @@ CLI から対象を変える手段はありません（`--keep-both-branches` �
 - 並べ直しで並べる対象から外したキーワードは、条件がヘッダにしか存在しなくても構成の候補に含める。並べる対象でないキーワードの条件は、並べられなかったとも記録されない
 - 並べずに展開しているキーワードは、その構成では値が決まっている。条件付きで覚えたマクロの条件にそうしたキーワードが現れたら、その値で置き換えてから並べるかを決める（`SymbolCondition.Assume`）。置き換えずに並べると、そのキーワードのときだけの分岐の `#define` がこの構成に漏れる（HDRP の Lit.shader の `_HEIGHTMAP` → `_CONSERVATIVE_DEPTH_OFFSET` → `SV_POSITION_QUALIFIERS`）。条件の巻き上げも、その構成で経由しない定義は複製しない
 - 並べた分岐で定義したマクロがコードとして展開されたら、そのシンボルを並べずにブロックを展開し直す（`PreprocessResult.MergedMacroConflicts`、[ParseWithoutMergedMacroConflicts](../../src/Shaderlyn.Semantics/Programs/ShaderCompilationBuilder.cs)）。取り込んだヘッダが使用している場合も、取り込みの記録に残した名前から分かる
+- 構成によって定義が変わるマクロを使用する領域でも、そのマクロを並べなかった領域の中だけで定義・削除していて、その領域の条件のシンボルが、使用する領域と囲む並べた領域の条件に現れなければ並べる（[IsDecidedByUnmergedRegions](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDirectives.cs)）。並べなかった領域は構成ごとにどれか 1 つの分岐を選ぶので、そのマクロは構成の中では 1 通りに決まる。並べた分岐の中の定義、本体が構成によって変わる名前を参照する定義（同じく並べなかった領域の中だけで定義したマクロは除く）が 1 つでもあれば、この扱いにしない。以前はこの場合も並べず、Unity の `unity_SHBr`（インスタンシングの領域で定義する）を使用する領域のシンボルを方法 B にしていた
+- ヘッダの定義の記録（`_headerDefinitions`）の条件は、並べた分岐の条件だけで書く。並べなかった領域が選んだ定義は、記録の上では区別できない。そのため、マクロを定義・削除した位置を囲む並べなかった領域の条件のシンボルを、マクロごとに覚える（`_unmergedChoiceSymbols`、[NoteUnmergedChoice](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDefines.cs)）。そのシンボルが使用する位置の条件に現れれば、記録から「定義が 1 つに決まる」「どの構成でも同じ」と判断しない（[DependsOnUnmergedChoice](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDefines.cs)）。呼ぶ領域も、複製で補えるとはせずに並べない（[ChoiceOverlaps](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDirectives.cs)）。URP の GlobalIllumination.hlsl は、`DEBUG_DISPLAY` の中で取り込まれ、並べない `#elif defined(DYNAMICLIGHTMAP_ON)` などで `SAMPLE_GI` の引数の数を変える。記録には既定の分岐の 3 個の引数の定義しか残らないのに、Debugging3D.hlsl の `#elif defined(DYNAMICLIGHTMAP_ON)` で 4 個の引数で呼ぶ領域を並べていた。次のものは数えない
+  - 巻き上げのために定義を記録する領域（`RecordsDefinitions`）と、解析しているファイルの定義。どちらも、並べなかった領域の条件まで含めて記録する
+  - `#ifndef NAME` の中の `#define NAME`（既定の値を与える書き方）。選択は `NAME` が定義されているかだけで決まる
+  - どの構成でも通らない分岐（インクルードガードで 2 度目の取り込みを飛ばした中など）の定義と、定義した位置の並べた分岐の条件で値が決まるシンボル
+- 並べた分岐の中で使用したマクロの定義が、その分岐の条件の下で 1 つに決まり、マクロ表の定義と同じなら並べ直さない（[NoteMergedMacroUse](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDefines.cs)）。文を複製している最中の展開と同じ判断である。以前は URP の Lighting.hlsl の `#ifdef _ADDITIONAL_LIGHTS_VERTEX`（Core.hlsl が `_CLUSTER_LIGHT_LOOP` のときに `#undef` するので `!_CLUSTER_LIGHT_LOOP` も成り立つ）の中の `LIGHT_LOOP_BEGIN` で、RealtimeLights.hlsl を最初に取り込んだ `DEBUG_DISPLAY` を並べ直していた。並べ直すと既定の木に `DEBUG_DISPLAY` の中身が存在しなくなり、`DEBUG_DISPLAY` の構成も中の領域を並べられない（`MergeOnlyRegions`）
 
 並べられなかった領域に現れたシンボルは `DeclinedBothBranchSymbols` に記録され、方法 B の候補になります
 （[DeclineBothBranchSymbolsIn](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDirectives.cs)、

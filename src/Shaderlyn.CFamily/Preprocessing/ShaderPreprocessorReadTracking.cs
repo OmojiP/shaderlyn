@@ -92,14 +92,17 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>「条件の中で定義された名前」1 つの今の状態。</summary>
     /// <param name="name">名前。<see cref="TrackedNameSet.CountName"/> なら、集合が空かどうか。</param>
-    /// <returns>名前とあるかどうかから求めた値。</returns>
+    /// <returns>名前とあるかどうか (並べなかった領域の中だけで定義した名前は、その領域の条件のシンボルも) から求めた値。</returns>
     private ulong ConditionallyDefinedFingerprint(string name)
     {
-        bool present = name == TrackedNameSet.CountName
-            ? _conditionallyDefinedMacros.RawCount > 0
-            : _conditionallyDefinedMacros.RawContains(name);
+        if (name == TrackedNameSet.CountName)
+        {
+            return Mix(NameHash(name) ^ ConditionallyDefinedSalt ^ (_conditionallyDefinedMacros.RawCount > 0 ? 1UL : 0UL));
+        }
 
-        return Mix(NameHash(name) ^ ConditionallyDefinedSalt ^ (present ? 1UL : 0UL));
+        return _conditionallyDefinedMacros.RawContains(name)
+            ? Mix(NameHash(name) ^ ConditionallyDefinedSalt ^ 1UL ^ HashUnmergedDefinitionSymbols(name))
+            : Mix(NameHash(name) ^ ConditionallyDefinedSalt);
     }
 
     /// <summary>ヘッダの定義 1 つの今の状態。</summary>

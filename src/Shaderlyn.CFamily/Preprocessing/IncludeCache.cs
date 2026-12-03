@@ -110,6 +110,19 @@ public sealed record IncludeExpansion(
     /// </summary>
     internal ImmutableDictionary<string, ImmutableArray<ConditionalTableDefinition>> ConditionalTableChanges { get; init; } =
         ImmutableDictionary<string, ImmutableArray<ConditionalTableDefinition>>.Empty;
+
+    /// <summary>
+    /// <see cref="ConditionallyDefined"/> のうち、この展開の中では並べなかった領域の中だけで定義・削除した名前と、その領域の条件のシンボル。
+    /// ここに無い名前は、並べなかった領域の外でも定義・削除した。
+    /// </summary>
+    internal ImmutableDictionary<string, ImmutableHashSet<string>> UnmergedDefinitionSymbols { get; init; } =
+        ImmutableDictionary<string, ImmutableHashSet<string>>.Empty;
+
+    /// <summary>
+    /// この展開の中で、マクロを定義・削除した位置を囲む並べなかった領域の条件のシンボル。
+    /// どのキーワードで変わるのか分からない領域があったマクロは <see langword="null"/>。
+    /// </summary>
+    internal ImmutableArray<KeyValuePair<string, ImmutableHashSet<string>?>> UnmergedChoiceSymbols { get; init; } = [];
 }
 
 /// <summary>

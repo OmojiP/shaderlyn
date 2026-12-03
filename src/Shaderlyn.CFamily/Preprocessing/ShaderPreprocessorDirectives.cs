@@ -54,8 +54,17 @@ internal sealed partial class ShaderPreprocessor
             // 通る分岐でも読み飛ばす分岐でも数える。どちらも、その連なりのキーワードでマクロ表や取り込みが変わる。
             case "define":
             case "undef":
-                NoteMacroKeywords(NameAfterDirective());
+            {
+                ShaderSyntaxToken? name = NameAfterDirective();
+                NoteMacroKeywords(name);
+
+                if (name is not null)
+                {
+                    NoteUnmergedChoice(name);
+                }
+
                 break;
+            }
 
             case "include":
                 NoteMacroAffectingSymbols();
@@ -929,8 +938,15 @@ internal sealed partial class ShaderPreprocessor
     /// (HDRP の LitDataIndividualLayer.hlsl の <c>#ifdef _THICKNESSMAP_IDX</c> の中の <c>SAMPLER_THICKNESSMAP_IDX</c>)。
     /// <c>#elif</c>・<c>#else</c> の側は条件で絞らない。
     /// </para>
+    /// <para>
+    /// <b>並べなかった領域の中だけで定義したマクロは、その領域の条件のシンボルが、この領域と囲む並べた領域の条件に現れなければ、呼んでいても並べる</b>
+    /// (<see cref="IsDecidedByUnmergedRegions"/>)。
+    /// </para>
     /// </remarks>
-    private bool CallsConfigurationDependentMacro(int start, int end, SymbolCondition? first = null)
+    /// <param name="regionSymbols">
+    /// この領域と囲む並べた領域の条件が見ているシンボル (<see cref="CollectMergingSymbols"/>)。求められなければ <see langword="null"/>。
+    /// </param>
+    private bool CallsConfigurationDependentMacro(int start, int end, SymbolCondition? first = null, HashSet<string>? regionSymbols = null)
     {
         if (_conditionallyDefinedMacros.Count == 0)
         {
@@ -965,16 +981,163 @@ internal sealed partial class ShaderPreprocessor
             }
 
             // 単位ごとの複製で定義を差し替えているマクロは、複製の中では 1 通りに決まっている (TryHoistUnitWithDirectives)。
+            // 記録の上で構成で変わらないマクロでも、並べなかった領域で選んだ定義がこの領域のシンボルで変わるなら呼んでいる (ChoiceOverlaps)。
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
-                && IsConditionallyDefined(tokens[i].Text)
                 && !IsUnitHoisting(tokens[i].Text)
-                && !IsCoveredByHoisting(tokens[i].Text, within))
+                && (IsConditionallyDefined(tokens[i].Text)
+                    ? !IsDecidedByUnmergedRegions(tokens[i].Text, regionSymbols)
+                      && (!IsCoveredByHoisting(tokens[i].Text, within) || ChoiceOverlaps(tokens[i].Text, regionSymbols))
+                    : ChoiceOverlaps(tokens[i].Text, regionSymbols)))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// そのマクロの定義を選んだ並べなかった領域のシンボルが、並べようとしている領域の条件に現れるかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="regionSymbols">並べようとしている領域と、囲む並べた領域の条件が見ているシンボル。求められなければ <see langword="null"/>。</param>
+    /// <returns>現れるか、判断できなければ <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>複製は、ヘッダの定義の記録から定義を選ぶ。記録の条件は並べた分岐の条件だけで書くので、並べなかった領域で選んだ定義は区別できない</b> (<see cref="_unmergedChoiceSymbols"/>)。
+    /// </para>
+    /// <para>
+    /// URP の GlobalIllumination.hlsl は、<c>#if defined(DEBUG_DISPLAY)</c> の中で取り込まれ、<c>#elif defined(DYNAMICLIGHTMAP_ON)</c> などで <c>SAMPLE_GI</c> の引数の数を変える。
+    /// その領域を並べないと、記録には既定の分岐の 3 個の引数の定義しか残らない。それでも複製で補えるとして、Debugging3D.hlsl の
+    /// <c>#elif defined(DYNAMICLIGHTMAP_ON)</c> で 4 個の引数で呼ぶ領域を並べ、引数の個数が一致しないと報告していた (CF0002)。
+    /// 以前は、別のマクロの使用で <c>DEBUG_DISPLAY</c> を並べ直していたので表に出なかった。
+    /// </para>
+    /// </remarks>
+    private bool ChoiceOverlaps(string name, HashSet<string>? regionSymbols)
+    {
+        if (!_conditionallyDefinedMacros.Contains(name) || !_unmergedChoiceSymbols.TryGetValue(name, out ImmutableHashSet<string>? symbols))
+        {
+            return false;
+        }
+
+        return symbols is null || regionSymbols is null || symbols.Overlaps(regionSymbols);
+    }
+
+    /// <summary>
+    /// そのマクロが、並べなかった領域の中だけで定義され、その領域の条件のシンボルが、並べようとしている領域の条件に現れないかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="regionSymbols">並べようとしている領域と、囲む並べた領域の条件が見ているシンボル。</param>
+    /// <returns>現れなければ <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 並べなかった領域は、木ごとにどれか 1 つの分岐を選ぶ。その中だけで定義したマクロは、木の中では 1 通りに決まっている。
+    /// 並べようとしている領域の条件にそのシンボルが現れなければ、どちらの分岐の展開も、その木の構成の定義で正しい。
+    /// </para>
+    /// <code>
+    /// #ifdef _SPECULAR_SETUP          // 並べない (ほかの理由で)
+    /// #define SAMPLE_METALLICSPECULAR(uv) SAMPLE_TEXTURE2D(_SpecGlossMap, ...)
+    /// #else
+    /// #define SAMPLE_METALLICSPECULAR(uv) SAMPLE_TEXTURE2D(_MetallicGlossMap, ...)
+    /// #endif
+    ///
+    /// #ifdef _METALLICSPECGLOSSMAP    // _SPECULAR_SETUP を見ないので並べる
+    ///     specGloss = SAMPLE_METALLICSPECULAR(uv);
+    /// #endif
+    /// </code>
+    /// <para>
+    /// 現れれば並べない。<c>#ifdef _SPECULAR_SETUP</c> で呼び分ける領域を並べると、選ばなかった側の呼び出しも、その木の定義で展開される。
+    /// 以前は、並べなかった領域で定義したマクロを呼ぶ領域をすべて並べず、URP の LitInput.hlsl や、
+    /// インスタンシングの領域で定義する <c>unity_SHBr</c> を呼ぶ領域のシンボルを、構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
+    private bool IsDecidedByUnmergedRegions(string name, HashSet<string>? regionSymbols)
+        => regionSymbols is not null
+           && _unmergedDefinitionSymbols.TryGetValue(name, out ImmutableHashSet<string>? symbols)
+           && !symbols.Overlaps(regionSymbols);
+
+    /// <summary>
+    /// 並べようとしている領域と、囲む並べた領域の条件が見ているシンボルを集める。
+    /// </summary>
+    /// <param name="directive">領域の指令名のトークン。</param>
+    /// <param name="condition">最初の分岐の条件。</param>
+    /// <param name="start">領域の開始位置 (最初の分岐の先頭)。</param>
+    /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
+    /// <returns>シンボルの名前。どのキーワードで変わるのか分からない条件があれば <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 最初の分岐の条件のほかに、この領域の <c>#elif</c> の条件も読む (読む前に並べるかを決めるため)。
+    /// 入れ子の <c>#if</c> は、その領域を並べるかを決めるときに読む。そのときは、この領域が囲む並べた領域になる。
+    /// </remarks>
+    private HashSet<string>? CollectMergingSymbols(ShaderSyntaxToken directive, SymbolCondition condition, int start, int end)
+    {
+        HashSet<string> symbols = new(StringComparer.Ordinal);
+
+        foreach (string symbol in condition.EnumerateSymbols())
+        {
+            symbols.Add(SymbolName(symbol));
+        }
+
+        foreach (ConditionalState state in _conditionals)
+        {
+            if (state.RegionDependsOnMacros)
+            {
+                return null;
+            }
+
+            foreach (string symbol in state.RegionSymbols)
+            {
+                symbols.Add(SymbolName(symbol));
+            }
+        }
+
+        ImmutableArray<ShaderSyntaxToken> tokens = CurrentSource.Tokens;
+        ConditionalState scratch = new(directive);
+        int depth = 0;
+
+        for (int i = start; i < end && i < tokens.Length; i++)
+        {
+            if (!IsDirectiveAt(tokens, i) || i + 1 >= tokens.Length)
+            {
+                continue;
+            }
+
+            switch (tokens[i + 1].Text)
+            {
+                case "if" or "ifdef" or "ifndef":
+                    depth++;
+                    break;
+                case "endif":
+                    depth--;
+                    break;
+                case "elif" when depth == 0:
+                    List<string> names = [];
+
+                    for (int j = i + 2; j < tokens.Length && !tokens[j].IsAtLineStart; j++)
+                    {
+                        if (tokens[j].Kind == ShaderSyntaxKind.IdentifierToken)
+                        {
+                            names.Add(tokens[j].Text);
+                        }
+                    }
+
+                    NoteRegionDependencies(scratch, names, readsValues: true);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if (scratch.RegionDependsOnMacros)
+        {
+            return null;
+        }
+
+        foreach (string symbol in scratch.RegionSymbols)
+        {
+            symbols.Add(SymbolName(symbol));
+        }
+
+        return symbols;
     }
 
     /// <summary>その位置が、指令の行の始まり (行頭の <c>#</c>) かを判定する。</summary>
@@ -2729,7 +2892,15 @@ internal sealed partial class ShaderPreprocessor
             && line[1].Kind == ShaderSyntaxKind.IdentifierToken
             && _conditionals.Any(state => state.IsConfigurationDependent && state.KeptCondition is null && !state.Folded))
         {
-            AddConditionallyDefined(line[1].Text);
+            // 別の木でこの分岐を通るときと同じく、並べなかった領域の中だけの定義なら、その領域の条件のシンボルとともに覚える。
+            ImmutableHashSet<string>? symbols = UnmergedDefinitionSymbolsHere();
+
+            if (symbols is not null && line[0].Text == "define")
+            {
+                symbols = AddBodyUnmergedSymbols(line.Skip(2), symbols);
+            }
+
+            AddConditionallyDefined(line[1].Text, symbols);
         }
 
         foreach (ShaderSyntaxToken token in line)

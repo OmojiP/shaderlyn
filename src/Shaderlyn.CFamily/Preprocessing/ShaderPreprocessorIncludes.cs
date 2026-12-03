@@ -311,6 +311,10 @@ internal sealed partial class ShaderPreprocessor
             ConditionalTableChanges = recording.ConditionalTableChanges
                 .Where(p => p.Value is not null)
                 .ToImmutableDictionary(p => p.Key, p => p.Value!.Value, StringComparer.Ordinal),
+            UnmergedDefinitionSymbols = recording.UnmergedDefinitionSymbols
+                .Where(p => p.Value is not null)
+                .ToImmutableDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal),
+            UnmergedChoiceSymbols = [.. recording.UnmergedChoiceSymbols],
         });
     }
 
@@ -346,7 +350,12 @@ internal sealed partial class ShaderPreprocessor
 
         foreach (string name in expansion.ConditionallyDefined)
         {
-            AddConditionallyDefined(name);
+            AddConditionallyDefined(name, expansion.UnmergedDefinitionSymbols.GetValueOrDefault(name));
+        }
+
+        foreach ((string name, ImmutableHashSet<string>? symbols) in expansion.UnmergedChoiceSymbols)
+        {
+            AddUnmergedChoiceSymbols(name, symbols);
         }
         _skippedIdentifiers.UnionWith(expansion.SkippedIdentifiers);
         _skippedIncludedIdentifiers.UnionWith(expansion.SkippedIdentifiers);

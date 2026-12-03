@@ -895,7 +895,11 @@ internal sealed partial class ShaderPreprocessor
             };
         }
 
-        return CallsConfigurationDependentMacro(CurrentSource.Index, end, CurrentCondition.And(condition))
+        return CallsConfigurationDependentMacro(
+                CurrentSource.Index,
+                end,
+                CurrentCondition.And(condition),
+                _unmergedDefinitionSymbols.Count == 0 && _unmergedChoiceSymbols.Count == 0 ? null : CollectMergingSymbols(directive, condition, CurrentSource.Index, end))
             ? BothBranchDeclineReason.CallsConfigurationDependentMacro
             : null;
     }

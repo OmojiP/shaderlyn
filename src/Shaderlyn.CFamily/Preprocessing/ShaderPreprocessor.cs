@@ -83,6 +83,38 @@ internal sealed partial class ShaderPreprocessor
     /// 同じマクロ表でも、どのマクロが構成によって変わるかが違えば、並べる分岐が変わる。
     /// </remarks>
     private ulong _conditionallyDefinedHash;
+
+    /// <summary>
+    /// <see cref="_conditionallyDefinedMacros"/> のうち、並べなかった領域の中だけで定義・削除した名前と、その領域の条件が見ているシンボル。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>並べなかった領域は、木ごとにどれか 1 つの分岐を選ぶ。その中だけで定義したマクロは、木の中では 1 通りに決まっている。</b>
+    /// 呼ぶ側の領域を並べても、条件にそのシンボルが現れなければ、どちらの分岐の展開もその木の定義で正しい
+    /// (<see cref="IsDecidedByUnmergedRegions"/>)。
+    /// </para>
+    /// <para>
+    /// 並べた分岐の中の定義、本体が構成で変わる名前を参照する定義、どのキーワードで変わるのか分からない領域の中の定義が 1 つでもあれば、ここから外す。
+    /// </para>
+    /// </remarks>
+    private readonly Dictionary<string, ImmutableHashSet<string>> _unmergedDefinitionSymbols = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// マクロの名前と、そのマクロを定義・削除した位置を囲む、構成で変わる条件のうち並べなかった領域の条件のシンボル。
+    /// どのキーワードで変わるのか分からない領域があれば <see langword="null"/>。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>ヘッダの定義の記録 (<see cref="_headerDefinitions"/>) の条件は、並べた分岐の条件だけで書く。</b>
+    /// 並べなかった領域で選んだ定義は、記録の上ではどの構成でも同じ定義に見える。
+    /// 記録から「その条件の下で定義が 1 つに決まる」と判断するときは、ここにあるシンボルが条件に現れないことも確認する
+    /// (<see cref="DependsOnUnmergedChoice"/>)。
+    /// </para>
+    /// <para>
+    /// <see cref="_unmergedDefinitionSymbols"/> と違い、並べた分岐の中の定義があっても残す。
+    /// </para>
+    /// </remarks>
+    private readonly Dictionary<string, ImmutableHashSet<string>?> _unmergedChoiceSymbols = new(StringComparer.Ordinal);
     private readonly List<TokenSource> _sources = [];
     private readonly List<ConditionalState> _conditionals = [];
 
@@ -237,6 +269,15 @@ internal sealed partial class ShaderPreprocessor
 
         /// <summary>この展開の中で、補えたかが決まるまで記録を待った組。</summary>
         public List<DeferredCombination> DeferredCombinations { get; } = [];
+
+        /// <summary>
+        /// この展開の中で「条件の中で定義された名前」に加えた名前と、並べなかった領域の条件のシンボル (<see cref="_unmergedDefinitionSymbols"/>)。
+        /// 並べなかった領域の外でも加えた名前は <see langword="null"/>。
+        /// </summary>
+        public Dictionary<string, ImmutableHashSet<string>?> UnmergedDefinitionSymbols { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>この展開の中で覚えた、マクロを定義・削除した位置を囲む並べなかった領域の条件のシンボル (<see cref="_unmergedChoiceSymbols"/>)。</summary>
+        public Dictionary<string, ImmutableHashSet<string>?> UnmergedChoiceSymbols { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>今の条件付き範囲が、出力のどこから始まっているか。</summary>
