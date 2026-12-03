@@ -603,9 +603,10 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            if (GetHoistableDefinitions(token.Text, checkCallForm: false, anyCount: true) is not null)
+            if (GetHoistableDefinitions(token.Text, checkCallForm: false, anyCount: true) is { } definitions)
             {
                 found.Add(token.Text);
+                WalkDefinitions(definitions, depth: 1);
                 continue;
             }
 
@@ -633,13 +634,27 @@ internal sealed partial class ShaderPreprocessor
                     continue;
                 }
 
-                if (GetHoistableDefinitions(token.Text, checkCallForm: false, anyCount: true) is not null)
+                if (GetHoistableDefinitions(token.Text, checkCallForm: false, anyCount: true) is { } definitions)
                 {
                     found.Add(token.Text);
+                    WalkDefinitions(definitions, depth + 1);
                 }
                 else if (_macros.TryGetValue(token.Text, out MacroDefinition? inner))
                 {
                     Walk(inner, depth + 1);
+                }
+            }
+        }
+
+        // 書き分けたマクロは、どの定義の本体も見る。マクロ表の定義の本体だけを見ると、ほかの定義の本体で使用する書き分けたマクロを組み合わせに加えず、
+        // その複製の中の展開で並べ直していた (URP の LIGHT_LOOP_BEGIN は _CLUSTER_LIGHT_LOOP の側の本体だけが CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK を使用する)。
+        void WalkDefinitions(List<(SymbolCondition Condition, MacroDefinition? Definition)> definitions, int depth)
+        {
+            foreach ((_, MacroDefinition? definition) in definitions)
+            {
+                if (definition is not null)
+                {
+                    Walk(definition, depth);
                 }
             }
         }

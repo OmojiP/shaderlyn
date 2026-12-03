@@ -651,6 +651,113 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 単位ごと複製するマクロの、マクロ表に無いほうの定義の本体が使用する書き分けたマクロも、組み合わせて複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の RealtimeLights.hlsl の形。<c>LIGHT_LOOP_BEGIN</c> は <c>USE_CLUSTER_LIGHT_LOOP</c> の側の本体だけが
+    /// <c>CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK</c> (<c>LIGHTMAP_ON</c> などとの組で書き分ける) を使用する。
+    /// 以前はマクロ表の定義の本体だけを見て組み合わせを作り、複製の中の展開で並べ直していた。
+    /// </remarks>
+    /// <param name="inHeader">関数の定義もヘッダに書くか。</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 単位ごと複製するマクロのほかの定義の本体が使用する書き分けたマクロも組み合わせる(bool inHeader)
+    {
+        const string pragmas = "#pragma multi_compile _ _ALPHA\n#pragma multi_compile _ _LAYERS\n";
+        const string definitions =
+            "#if defined(_ALPHA) && defined(_LAYERS)\n#define CHECK if (r > 8) continue;\n#else\n#define CHECK\n#endif\n"
+            + "#ifdef _ALPHA\n#define LOOP_BEGIN(n) { int i = 0; while (i < n) { ++i; CHECK\n#define LOOP_END } }\n#else\n#define LOOP_BEGIN(n) for (int i = 0; i < n; ++i) {\n#define LOOP_END }\n#endif\n";
+        const string body =
+            "float F(float m)\n{\n    float r = 0;\n    LOOP_BEGIN(4)\n        float light = m * i;\n#ifdef _LAYERS\n        if (light < m)\n#endif\n        {\n            r += light;\n        }\n    LOOP_END\n    return r;\n}\n";
+
+        ShaderCompilation compilation = inHeader
+            ? Compile(pragmas + "#include \"Pass.hlsl\"\n", ("Pass.hlsl", "#include \"Defines.hlsl\"\n" + body), ("Defines.hlsl", definitions))
+            : Compile(pragmas + "#include \"Defines.hlsl\"\n" + body, ("Defines.hlsl", definitions));
+
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // 取り込んだヘッダの関数の中身は、構文解析で読み飛ばす (ShaderParser)。
+        if (!inHeader)
+        {
+            Assert.Contains("if ( r > 8 ) continue ;", text);
+        }
+    }
+
+    /// <summary>
+    /// コードで使用するマクロを書き分けた <c>#define</c> だけの領域は、条件が派生したマクロを見ていれば並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// URP の GBufferCommon.hlsl の形。<c>#if defined(_RENDER_PASS_ENABLED)</c> の中で <c>GBUFFER_FEATURE_DEPTH</c> を定義し、
+    /// 後ろの <c>#if defined(GBUFFER_FEATURE_DEPTH)</c> の領域が、入れ子の <c>#if</c> で <c>GBUFFER_IDX_R_RENDERING_LAYERS</c> などを書き分ける。
+    /// 2 度定義する <c>GBUFFER_IDX_R_RENDERING_LAYERS</c> を、同じ領域の <c>GBUFFER_IDX_RGBA_SHADOWMASK</c> の本体で使用する。
+    /// </para>
+    /// <para>
+    /// 以前はこの領域を並べなかった (RegionDefinesMacros)。並べなかった領域は分岐をマクロ表で選び、並べた分岐の <c>#define</c> はマクロ表ではどの構成にも反映されるので、
+    /// 派生したマクロを条件で見た時点で <c>_RP</c> を並べ直していた。並べると、中の定義は条件付きで記録され、使用する文を定義ごとに複製する。
+    /// </para>
+    /// </remarks>
+    /// <param name="definitions">マクロを書き分けるヘッダ。</param>
+    /// <param name="body">関数の定義。</param>
+    /// <param name="first">1 つ目の定義で複製した文。</param>
+    /// <param name="second">2 つ目の定義で複製した文。</param>
+    /// <param name="inHeader">関数の定義もヘッダに書くか。</param>
+    [Theory]
+    [InlineData(
+        "#if defined(_RP)\n#define FEATURE_D 1\n#endif\n#if defined(FEATURE_D)\n#define IDX_D 3\n#if defined(_LL)\n#define IDX_L 4\n#define IDX_S (IDX_L + 1)\n#endif\n#elif defined(_LL)\n#define IDX_L 3\n#define IDX_S (IDX_L + 1)\n#endif\n",
+        "float F()\n{\n    float r = 0;\n#if defined(FEATURE_D)\n    r = IDX_D;\n#endif\n#ifdef _LL\n    r = IDX_S;\n#endif\n    return r;\n}\n",
+        "r = ( 4 + 1 ) ;",
+        "r = ( 3 + 1 ) ;",
+        false)]
+    [InlineData(
+        "#if defined(_RP)\n#define FEATURE_D 1\n#endif\n#if defined(FEATURE_D)\n#define IDX_D 3\n#if defined(_LL)\n#define IDX_L 4\n#define IDX_S (IDX_L + 1)\n#endif\n#elif defined(_LL)\n#define IDX_L 3\n#define IDX_S (IDX_L + 1)\n#endif\n",
+        "float F()\n{\n    float r = 0;\n#if defined(FEATURE_D)\n    r = IDX_D;\n#endif\n#ifdef _LL\n    r = IDX_S;\n#endif\n    return r;\n}\n",
+        "r = ( 4 + 1 ) ;",
+        "r = ( 3 + 1 ) ;",
+        true)]
+    [InlineData(
+        "#if defined(_RP)\n#define FEATURE_D 1\n#endif\n#if defined(FEATURE_D)\n#define IDX_D 3\n#define IDX_L (IDX_D + 1)\n#else\n#define IDX_L 3\n#endif\n#define IDX_S (IDX_L + 1)\n",
+        "float F()\n{\n    float r = IDX_S;\n    return r;\n}\n",
+        "r = ( ( 3 + 1 ) + 1 ) ;",
+        "r = ( 3 + 1 ) ;",
+        false)]
+    [InlineData(
+        "#if defined(_RP)\n#define FEATURE_D 1\n#endif\n#if defined(FEATURE_D)\n#define IDX_D 3\n#define IDX_L (IDX_D + 1)\n#else\n#define IDX_L 3\n#endif\n#define IDX_S (IDX_L + 1)\n",
+        "float F()\n{\n    float r = IDX_S;\n    return r;\n}\n",
+        "r = ( ( 3 + 1 ) + 1 ) ;",
+        "r = ( 3 + 1 ) ;",
+        true)]
+    public void 派生したマクロを条件に書いた定義だけの領域は並べる(string definitions, string body, string first, string second, bool inHeader)
+    {
+        const string pragmas = "#pragma multi_compile _ _RP\n#pragma multi_compile _ _LL\n";
+
+        ShaderCompilation compilation = inHeader
+            ? Compile(pragmas + "#include \"Packages/com.example/Pass.hlsl\"\n",
+                ("Packages/com.example/Pass.hlsl", "#include \"Packages/com.example/GBuffer.hlsl\"\n" + body),
+                ("Packages/com.example/GBuffer.hlsl", definitions))
+            : Compile(pragmas + "#include \"Packages/com.example/GBuffer.hlsl\"\n" + body, ("Packages/com.example/GBuffer.hlsl", definitions));
+
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // 取り込んだヘッダの関数の中身は、構文解析で読み飛ばす (ShaderParser)。
+        if (!inHeader)
+        {
+            Assert.Contains(first, text);
+            Assert.Contains(second, text);
+        }
+    }
+
+    /// <summary>
     /// 並べずに分岐を選んだ領域の中では、書き分けたマクロを、その分岐で成り立つ定義でだけ複製することを検証する。
     /// </summary>
     /// <remarks>

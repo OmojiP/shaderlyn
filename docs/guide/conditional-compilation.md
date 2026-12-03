@@ -848,7 +848,7 @@ CLI から対象を変える手段はありません（`--keep-both-branches` �
 | --- | --- |
 | `Mergeable` | 各分岐で括弧（`{} () []`）が釣り合い、最後のトークンが `;` か `}`。空の分岐も可 |
 | `NotSelfContained` | 上を満たさない（文の途中、仮引数の並び、`,` で終わるなど）。複製する単位にブロックが入らなければ、分岐ごとに文を複製して並べる（次の節） |
-| `DefinesMacros` | 領域の中に `#define` / `#undef` がある。定義した名前が条件の中でしか使用されていなければ並べる（[CanMerge](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorConditionals.cs)） |
+| `DefinesMacros` | 領域の中に `#define` / `#undef` がある。定義した名前が条件の中でしか使用されていなければ並べる（[CanMerge](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorConditionals.cs)）。領域の条件が、並べた分岐で定義した、構成によって定義が変わるマクロを見る場合も並べる（下の補足） |
 | `SwitchesIncludes` | 領域の中に `#include` がある。領域の中の `#define` については `DefinesMacros` と同じ条件で並べる（`MergeSwitchedIncludes`）。領域の終わりは中身を調べずに求める（[FindRegionEnd](../../src/Shaderlyn.CFamily/Preprocessing/ConditionalRegionScanner.cs)）。求めずに返していたときは、領域の後ろの `#define` まで中身として解析し、並べられるものを並べていなかった |
 | `Unterminated` | `#endif` が存在しない |
 
@@ -860,6 +860,7 @@ CLI から対象を変える手段はありません（`--keep-both-branches` �
 - バリアントは、既定の構成が並べた領域だけを並べる（`PreprocessorOptions.MergeOnlyRegions`）。並べてよいかはマクロの状態にも依存するので、構成ごとに判断が変わると、既定の木との違いが「そのシンボルで変わる部分」だけではなくなる。領域は指令の（ファイル, 位置）で持ち、取り込んだヘッダの領域も含める。取り込みの記録にも残すので、再利用したヘッダの分も欠けない
 - バリアントは宣言したキーワード (`DeclaredSymbols`) を既定の構成と同じにして展開する。条件付きで覚えるマクロの条件 (`#if !defined(_B)` の中の `#define WNB`) はこれで書くので、空にするとバリアントだけが `#ifdef WNB` を並べず、関係がないキーワードの否定が条件に付く (HDRP の Lit.shader の `WRITE_NORMAL_BUFFER`)
 - 並べなかった条件が、並べた分岐で定義したマクロを参照していたら、その分岐のシンボルは並べずに展開し直す (`NoteMergedMacroConditionUse`)。並べた `#define` はどの構成でも有効なので、その場の定義の有無で分岐を選ぶと、定義が存在しない構成でも定義のある側を解析する
+- `#define` / `#undef` がある領域（`DefinesMacros`）は、コードで使用するマクロを書き分けていても、領域の条件が、並べた分岐で定義した、構成によって定義が変わるマクロを見るなら並べる（[ReadsConfigurationDependentMergedMacro](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorConditionals.cs)）。並べなければ、条件を読んだ時点で、定義の条件のシンボルを並べ直す（上の `NoteMergedMacroConditionUse`）ので、並べても悪くならない。並べると、中の定義は並べた分岐の条件付きで記録され、使用する文を定義ごとに複製する。複製できない使用は、今までどおり並べ直す。URP の GBufferCommon.hlsl の `#if defined(GBUFFER_FEATURE_DEPTH)`（`_RENDER_PASS_ENABLED` から派生）の領域は、2 度定義する `GBUFFER_IDX_R_RENDERING_LAYERS` を同じ領域の `#define` の本体で使用するので並べず、`_RENDER_PASS_ENABLED` を並べ直していた
 - 並べ直しで並べる対象から外したキーワードは、条件がヘッダにしか存在しなくても構成の候補に含める。並べる対象でないキーワードの条件は、並べられなかったとも記録されない
 - 並べずに展開しているキーワードは、その構成では値が決まっている。条件付きで覚えたマクロの条件にそうしたキーワードが現れたら、その値で置き換えてから並べるかを決める（`SymbolCondition.Assume`）。置き換えずに並べると、そのキーワードのときだけの分岐の `#define` がこの構成に漏れる（HDRP の Lit.shader の `_HEIGHTMAP` → `_CONSERVATIVE_DEPTH_OFFSET` → `SV_POSITION_QUALIFIERS`）。条件の巻き上げも、その構成で経由しない定義は複製しない
 - 並べた分岐で定義したマクロがコードとして展開されたら、そのシンボルを並べずにブロックを展開し直す（`PreprocessResult.MergedMacroConflicts`、[ParseWithoutMergedMacroConflicts](../../src/Shaderlyn.Semantics/Programs/ShaderCompilationBuilder.cs)）。取り込んだヘッダが使用している場合も、取り込みの記録に残した名前から分かる
@@ -883,7 +884,7 @@ CLI から対象を変える手段はありません（`--keep-both-branches` �
 - 利用者が書いたヘッダの定義は、並べた分岐の条件（`CurrentCondition`）付きで覚える。ヘッダの条件は解析しているファイルのシンボルを経路の条件として扱わないので、経路の条件は使用できない。解析を省略した分岐の定義は覚えない。複製している最中の展開は、並べた分岐のマクロをコードで使用したこと（`MergedMacroConflicts`）に数えない（[NoteMergedMacroUse](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDefines.cs)）。利用者が書いたヘッダは取り込み結果を覚えず、再利用もしない（条件付きの定義が展開結果に入らないため、`IsUserHeaderInclude`）
 - 複製するのは、条件付きの定義が 2 つ以上あり、中身が違い、条件が分かっていて、分岐の数（定義が存在しない分岐を含む）が 16 以下のマクロ（[GetHoistableDefinitions](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）
 - 文に書かれた名前が、条件で中身が変わるマクロでなくても、その本体を 8 段までたどって条件で中身が変わるマクロをちょうど 1 つ参照していれば、そのマクロの定義ごとに複製する（[FindHoistableThroughMacros](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）。たどった結果はマクロの定義ごとに覚え、マクロ表か条件付きの定義が変わったら捨てる
-- 1 つの文に条件で中身の変わるマクロが 2 つ以上あれば、定義の組み合わせごとに複製する（[CombineWithOtherMacros](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）。マクロは 3 つまで、組み合わせは 16 通りまで。超えるときは、きっかけのマクロだけを複製する
+- 1 つの文に条件で中身の変わるマクロが 2 つ以上あれば、定義の組み合わせごとに複製する（[CombineWithOtherMacros](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）。マクロは 3 つまで、組み合わせは 16 通りまで。超えるときは、きっかけのマクロだけを複製する。文の中のマクロの本体もたどって探す（[CollectHoistableMacros](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）。条件で中身の変わるマクロは、マクロ表の定義だけでなく、どの定義の本体もたどる。マクロ表の定義の本体だけをたどると、URP の `LIGHT_LOOP_BEGIN`（`_CLUSTER_LIGHT_LOOP` の側の本体だけが `CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK` を使用する）の複製の中の展開で並べ直していた
 - 定義を書き分けた分岐にコードもある領域は、`#undef` / `#include` が存在しなければ並べる（[CanMergeWithHoisting](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorConditionals.cs)）。マクロを使用する文は複製し、複製できない展開は `MergedMacroConflicts` で並べ直す
 - 並べた分岐を入れ子の `#if` が区切ったときは、分岐全体の範囲も分岐の条件付きで記録する（[CloseBranchRange](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorDirectives.cs)）。条件の付く範囲は入れ子の前・中・後に分かれ、ノードに条件を付けるのは 1 つの範囲の内側にあるときだけなので、本体に `#if` を持つ関数には条件が付かなかった（「常に」になり、分岐ごとの同じ名前の関数を CF0314 と報告していた）
 - 文の切れ目の候補（[EnumerateUnitEnds](../../src/Shaderlyn.CFamily/Preprocessing/ShaderPreprocessorHoisting.cs)）は、括弧の釣り合った `;` と `}` の後ろに加え、指令の手前と、外側のブロックを閉じる `}` の手前も含む。マクロ自身が文を閉じる形（`if (v > 0) BODY` の後ろに `#ifdef` が続く、`{ … BODY }`）では、展開前のトークンに `;` も `}` も存在しないためである

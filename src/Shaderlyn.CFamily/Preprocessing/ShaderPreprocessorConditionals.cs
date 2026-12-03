@@ -785,6 +785,29 @@ internal sealed partial class ShaderPreprocessor
                                  || GetDefinedCondition(token.Text) is { IsAlways: false }));
 
     /// <summary>
+    /// 今の領域の条件が、並べた分岐で定義した、構成によって定義が変わるマクロを見るか。並べるかを決める間だけ立てる (<see cref="CanMerge"/>)。
+    /// </summary>
+    private bool _conditionReadsMergedMacro;
+
+    /// <summary>
+    /// 条件式の行が、並べた分岐で定義した、構成によって定義が変わるマクロを見るかを判定する。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>見ていれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 並べなかった領域がこうしたマクロで分岐を選ぶと、定義の条件のシンボルを並べ直す (<see cref="NoteMergedMacroConditionUse"/>)。
+    /// </remarks>
+    private bool ReadsConfigurationDependentMergedMacro(IEnumerable<ShaderSyntaxToken> line)
+        => _mergedMacros.Count > 0
+           && line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken && IsConfigurationDependentMergedMacro(token.Text));
+
+    /// <summary>並べた分岐で定義した、構成によって定義が変わるマクロかを判定する。</summary>
+    /// <param name="name">名前。</param>
+    /// <returns>そうしたマクロなら <see langword="true"/>。</returns>
+    private bool IsConfigurationDependentMergedMacro(string name)
+        => _mergedMacros.ContainsKey(name) && !IsSameInEveryConfiguration(name);
+
+    /// <summary>
     /// 条件式の行が、この構成での値でしか読めないマクロを参照しているかを判定する。
     /// </summary>
     /// <param name="line">条件式の行。</param>
@@ -945,12 +968,19 @@ internal sealed partial class ShaderPreprocessor
     /// 取り込むヘッダが使っているかどうかは、この時点では分からない。
     /// 実際に展開されたら、そのときに後戻りする (<see cref="NoteMergedMacroUse"/>)。
     /// </para>
+    /// <para>
+    /// <b>領域の条件が、並べた分岐で定義した、構成によって定義が変わるマクロを見るなら、コードで使用するマクロを書き分けていても並べる</b> (<see cref="_conditionReadsMergedMacro"/>)。
+    /// 並べなければ、条件を読んだ時点で定義の条件のシンボルを並べ直す (<see cref="NoteMergedMacroConditionUse"/>) ので、並べても悪くならない。
+    /// 並べると、中の定義は並べた分岐の条件付きで記録され、使用する文を定義ごとに複製できる。
+    /// URP の GBufferCommon.hlsl の <c>#if defined(GBUFFER_FEATURE_DEPTH)</c> (<c>_RENDER_PASS_ENABLED</c> から派生) は、
+    /// 2 度定義する <c>GBUFFER_IDX_R_RENDERING_LAYERS</c> を同じ領域の <c>#define</c> の本体で使用するので並べず、<c>_RENDER_PASS_ENABLED</c> を並べ直していた。
+    /// </para>
     /// </remarks>
     private bool CanMerge(ConditionalRegionLayout layout, int start, int end)
         => layout switch
         {
             ConditionalRegionLayout.Mergeable => true,
-            ConditionalRegionLayout.DefinesMacros => DefinesOnlyConditionMacros(start, end) || CanMergeWithHoisting(start, end),
+            ConditionalRegionLayout.DefinesMacros => DefinesOnlyConditionMacros(start, end) || CanMergeWithHoisting(start, end) || _conditionReadsMergedMacro,
 
             // 取り込みの中身は、並べるかを決める時点では読んでいない。
             // ヘッダが定義したマクロがコードとして使われたら、そのときに並べ直す。

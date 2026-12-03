@@ -252,7 +252,9 @@ internal sealed partial class ShaderPreprocessor
                     break;
                 }
 
+                _conditionReadsMergedMacro = ReadsConfigurationDependentMergedMacro(line);
                 SymbolCondition? kept = neverTrue ? null : ChooseKeptCondition(read, directiveToken);
+                _conditionReadsMergedMacro = false;
 
                 // キーワード以外を値に解いたらキーワードが残らなかった条件 (defined(_A) && SHADER_TARGET >= 45 で
                 // SHADER_TARGET が 35 のときなど) は、どの構成でも同じ分岐を通る。並べられなかったとは数えない。
@@ -331,7 +333,9 @@ internal sealed partial class ShaderPreprocessor
                     break;
                 }
 
+                _conditionReadsMergedMacro = symbol is not null && IsConfigurationDependentMergedMacro(symbol);
                 SymbolCondition? kept = ChooseKeptCondition(symbol, expectDefined, directiveToken);
+                _conditionReadsMergedMacro = false;
 
                 // 並べなかった #ifdef が並べた分岐で定義したマクロを見るなら、分岐はマクロ表ではなく、定義の条件で選ぶ (ChooseByDefinitionCondition)。
                 // 選べたら、そのシンボルを並べ直さなくてよい。
@@ -657,7 +661,9 @@ internal sealed partial class ShaderPreprocessor
     {
         int enclosing = _conditionals.Count - 1;
         bool isStatic = !read.EnumerateSymbols().Any() && !ReferencesValueOnlyMacro(line);
+        _conditionReadsMergedMacro = ReadsConfigurationDependentMergedMacro(line);
         SymbolCondition? kept = isStatic ? null : ChooseKeptCondition(read, directive, enclosing);
+        _conditionReadsMergedMacro = false;
 
         if (isStatic)
         {
