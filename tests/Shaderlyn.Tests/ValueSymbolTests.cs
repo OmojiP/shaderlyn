@@ -183,6 +183,51 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.False(size16.AnalyzedCondition.IsSatisfiedBy(s => s is "SIZE==16" or "FORMAT==1"), condition);
     }
 
+    /// <summary>
+    /// 値の構成の木は、有効にした値と同時には成り立たないほかの値を、両立する値に替えて読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRDecimateHistory.usf の <c>DIM_16BIT_VALU</c> は、<c>PLATFORM_SUPPORTS_REAL_TYPES</c> が 0 なら 1 にならない (<c>exclude</c> の組)。
+    /// 以前は <c>DIM_16BIT_VALU == 1</c> の木で <c>PLATFORM_SUPPORTS_REAL_TYPES</c> を既定の値 0 のまま読み、実在しない構成を解析した。
+    /// その木の構成の条件が「決して成り立たない」になり、値ごとに複製した宣言の別の側を参照して、型を変換できないと報告していた (CF0410)。
+    /// </remarks>
+    [Fact]
+    public void 値の構成の木は同時に成り立たないほかの値を両立する値に替える()
+    {
+        SourceText text = SourceText.From(
+            """
+            #if WIDE >= 1
+            float3
+            #else
+            float4
+            #endif
+            Get() { return 1; }
+            RWBuffer<float> Output;
+            [numthreads(1, 1, 1)] void main() { Output[0] = Get().x; }
+            """,
+            "test.hlsl");
+
+        HlslEnvironment environment = new(new HlslEnvironmentOptions
+        {
+            Variants = VariantSpace.ForValues("REAL", [0, 1])
+                .Union(VariantSpace.ForValues("WIDE", [0, 1]))
+                .Union(new VariantSpace([], [new VariantGroup(["REAL==0", "WIDE==1"], RequiresOne: false), new VariantGroup(["REAL==1", "WIDE==0"], RequiresOne: false)])),
+        });
+
+        ShaderCompilation compilation = ShaderCompilation.Create(
+            text,
+            [new ShaderCompilationUnit(text, new TextSpan(0, text.Length))],
+            text,
+            environment,
+            ShaderSourceInfo.None);
+
+        AnalyzedProgram wide = Assert.Single(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("WIDE==1"));
+        string condition = wide.AnalyzedCondition.ToString();
+
+        Assert.False(wide.AnalyzedCondition.IsNever, condition);
+        Assert.True(wide.AnalyzedCondition.IsSatisfiedBy(s => s is "WIDE==1" or "REAL==1"), condition);
+    }
+
     [Fact]
     public void 値の条件を並べた名前は値の構成の木でも今の値に決めない()
     {

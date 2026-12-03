@@ -1510,6 +1510,69 @@ internal static class ShaderCompilationBuilder
             }
         }
 
+        return ResolveExcludedValues(macros, enabledSymbols, constraints);
+    }
+
+    /// <summary>
+    /// 有効にした値の条件と同時には成り立たない、別の名前の今の値を、両立する値に替える。
+    /// </summary>
+    /// <param name="macros">構成のマクロ。</param>
+    /// <param name="enabledSymbols">有効にしたシンボル。</param>
+    /// <param name="constraints">宣言から分かる構成の制約。</param>
+    /// <returns>替えたマクロ。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>値の条件どうしの制約は、片方の値を決めるともう片方の値も決めることがある。</b>
+    /// Unreal の TSRDecimateHistory.usf の <c>DIM_16BIT_VALU</c> は、<c>CFLAG_AllowRealTypes</c> (<c>PLATFORM_SUPPORTS_REAL_TYPES</c>) が 0 なら 1 にならない (<c>exclude</c>)。
+    /// <c>DIM_16BIT_VALU==1</c> の構成を既定の値 0 のまま解析すると、実在しない構成になる。その木の構成の条件が「決して成り立たない」になり、
+    /// 中の宣言と使用の条件を照らせず、値ごとに複製した宣言の別の側を参照して、型を変換できないと報告していた (CF0410)。
+    /// </para>
+    /// <para>
+    /// 替える値は、制約に現れる同じ名前の値の条件から選ぶ。有効にしたどのシンボルとも同時に成り立たないものは選ばない。
+    /// 選べなければ替えない (今までどおり)。
+    /// </para>
+    /// </remarks>
+    private static ImmutableDictionary<string, string> ResolveExcludedValues(
+        ImmutableDictionary<string, string> macros,
+        ImmutableArray<string> enabledSymbols,
+        SymbolConstraints constraints)
+    {
+        if (enabledSymbols.IsDefaultOrEmpty || constraints.IsEmpty)
+        {
+            return macros;
+        }
+
+        HashSet<string> enabledNames = [.. enabledSymbols.Select(s => VariantValues.TryParseAtom(s, out string? n, out _) ? n : s)];
+
+        foreach (string symbol in enabledSymbols)
+        {
+            foreach ((string first, string second) in constraints.ExclusivePairs)
+            {
+                string? other = first == symbol ? second : second == symbol ? first : null;
+
+                if (other is null
+                    || !VariantValues.TryParseAtom(other, out string? name, out int value)
+                    || enabledNames.Contains(name)
+                    || !macros.TryGetValue(name, out string? current)
+                    || current != value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                {
+                    continue;
+                }
+
+                string? replacement = constraints.ExclusivePairs
+                    .SelectMany(p => new[] { p.First, p.Second })
+                    .Where(atom => VariantValues.TryParseAtom(atom, out string? n, out int v) && n == name && v != value)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal)
+                    .FirstOrDefault(atom => !enabledSymbols.Any(e => constraints.AreExclusive(e, atom)));
+
+                if (replacement is not null)
+                {
+                    macros = Define(macros, replacement);
+                }
+            }
+        }
+
         return macros;
     }
 

@@ -923,6 +923,8 @@ CLI から対象を変える手段はありません（`--keep-both-branches` �
 既定の構成もバリアントも、この 4 つを同じ順で重ねて作ります（`ConfigurationMacros`）。
 どれか 1 つでも別々に扱うと、片方の経路にだけ穴が空きます。実際、カーネルのマクロをバリアントに渡し忘れていた不具合がありました。
 
+有効にした値の条件と、ほかの名前の今の値の条件が宣言の制約で同時に成り立たなければ、ほかの名前を両立する値に替えます（[ResolveExcludedValues](../../src/Shaderlyn.Semantics/Programs/ShaderCompilationBuilder.cs)）。Unreal の TSRDecimateHistory.usf の `DIM_16BIT_VALU` は `PLATFORM_SUPPORTS_REAL_TYPES` が 0 なら 1 にならない（`exclude`）。替えないと `DIM_16BIT_VALU == 1` の木が実在しない構成になり、その木の構成の条件が「決して成り立たない」になって、値ごとに複製した宣言の別の側を参照していました（CF0410）。
+
 ### 付録 4: 構文解析
 
 [HlslParser](../../src/Shaderlyn.Hlsl/Parsing/HlslParser.cs) は `PreprocessResult.Tokens` だけを受け取ります。条件の範囲の表は渡しません。
