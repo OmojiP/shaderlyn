@@ -143,6 +143,70 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.DoesNotContain(result.BothBranchDeclines, d => d.Symbol == "Q==3");
     }
 
+    /// <summary>
+    /// 並べ直しで外した値の条件で、条件がヘッダにしか無いものも、その値の構成を作ることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 構成の候補を選ぶとき、並べ直しで外した値の条件 (<c>Q==1</c>) を、条件に書かれた名前 (<c>Q</c>) でなく値の条件のまま探していた。
+    /// 見つからないので候補にならず、何も伝えずに <c>Q==1</c>・<c>Q==2</c> の側を解析しないままにしていた
+    /// (Unreal の TSRRejectShading.usf の <c>DIM_ALPHA_CHANNEL==1</c>)。
+    /// </para>
+    /// <para>
+    /// 並べ直しで外しても構成にしない名前 (<see cref="VariantSpace.DefaultOnConflictNames"/>、Unreal の頂点ファクトリ) は、構成を作らない。
+    /// </para>
+    /// </remarks>
+    /// <param name="defaultOnConflict">Q を並べ直しで外しても構成にしない名前にするか。</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 並べ直しで外した値の条件はヘッダにしか無くてもその値の構成を作る(bool defaultOnConflict)
+    {
+        // M は Q の値ごとに 18 通りに書き分ける。複製の上限 (16 通り) を超えるので、使用すると Q を並べ直す。Q の条件はヘッダにしか無い。
+        Dictionary<string, string> headers = new()
+        {
+            ["Defs.hlsl"] = "#if Q == 1\n#define M 1\n"
+                + string.Concat(Enumerable.Range(2, 16).Select(i => $"#elif Q == {i}\n#define M {i}\n"))
+                + "#endif\n#ifndef M\n#define M 0\n#endif\n",
+        };
+
+        SourceText text = SourceText.From(
+            """
+            #include "Defs.hlsl"
+            float F() { return M; }
+            [numthreads(1, 1, 1)] void main() { F(); }
+            """,
+            "test.hlsl");
+
+        VariantSpace variants = VariantSpace.ForValues("Q", [.. Enumerable.Range(0, 18)]);
+
+        ShaderCompilation compilation = ShaderCompilation.Create(
+            text,
+            [HlslEnvironment.WholeFile(text)],
+            text,
+            new HlslEnvironment(new HlslEnvironmentOptions { Variants = defaultOnConflict ? variants.WithDefaultOnConflict("Q") : variants }),
+            ShaderSourceInfo.None,
+            new SemanticsOptions
+            {
+                IncludeResolver = new InMemoryIncludeResolver(headers),
+                IsUserInclude = _ => false,
+            });
+
+        Assert.Contains("Q==1", compilation.Programs[0].MacroConflictSymbols);
+
+        if (defaultOnConflict)
+        {
+            Assert.Empty(compilation.SymbolVariants);
+        }
+        else
+        {
+            // 構成の上限まで、外した値の構成を作る。
+            Assert.NotEmpty(compilation.SymbolVariants);
+            Assert.All(compilation.SymbolVariants, v => Assert.StartsWith("Q==", Assert.Single(v.EnabledSymbols), StringComparison.Ordinal));
+            Assert.Contains(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("Q==1"));
+        }
+    }
+
     [Fact]
     public void 値の構成の木はほかの値を持つシンボルを既定の値で読んだ構成である()
     {

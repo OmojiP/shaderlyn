@@ -1010,6 +1010,17 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal([0, 1], variants.ValueSymbols["DIM"].ToArray());
         Assert.Equal([0, 1], variants.ValueSymbols["PLATFORM_SUPPORTS_INLINE_RAY_TRACING"].ToArray());
         Assert.Contains("UNKNOWN", variants.Symbols);
+        Assert.Empty(variants.DefaultOnConflictNames);
+
+        // 頂点ファクトリの軸は、値ごとに取り込む .ush が違い 1 つの木に並べられないので、並べ直しで外したときは既定の値だけを解析する。
+        UnrealShaderClass mesh = new(
+            "FMeshVS",
+            ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal),
+            ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [new KeyValuePair<string, ImmutableArray<int>?>(UnrealVertexFactories.Macro, [0, 1])]),
+            ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal));
+        (_, VariantSpace meshVariants) = UnrealOptions.MergeClasses([mesh]);
+        Assert.Equal([0, 1], meshVariants.ValueSymbols[UnrealVertexFactories.Macro].ToArray());
+        Assert.Equal([UnrealVertexFactories.Macro], meshVariants.DefaultOnConflictNames);
 
         // 値の分からないマクロも、シェーダーが整数と比べていれば、その整数を値にする。
         SourceText shader = SourceText.From(

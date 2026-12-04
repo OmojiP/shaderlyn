@@ -1160,13 +1160,16 @@ Shaderlyn.Core.Syntax.VariantGroup :: virtual System.Int32 GetHashCode()
 Shaderlyn.Core.Syntax.VariantGroup :: virtual System.String ToString()
 Shaderlyn.Core.Syntax.VariantSpace : sealed class
 Shaderlyn.Core.Syntax.VariantSpace :: .ctor(System.Collections.Generic.IEnumerable`1[Shaderlyn.Core.Syntax.VariantDeclaration], System.Collections.Generic.IEnumerable`1[Shaderlyn.Core.Syntax.VariantGroup])
+Shaderlyn.Core.Syntax.VariantSpace :: .ctor(System.Collections.Generic.IEnumerable`1[Shaderlyn.Core.Syntax.VariantDeclaration], System.Collections.Generic.IEnumerable`1[Shaderlyn.Core.Syntax.VariantGroup], System.Collections.Generic.IEnumerable`1[System.String])
 Shaderlyn.Core.Syntax.VariantSpace :: Shaderlyn.Core.Syntax.SymbolConstraints Constraints { get; }
 Shaderlyn.Core.Syntax.VariantSpace :: Shaderlyn.Core.Syntax.VariantSpace Union(Shaderlyn.Core.Syntax.VariantSpace)
+Shaderlyn.Core.Syntax.VariantSpace :: Shaderlyn.Core.Syntax.VariantSpace WithDefaultOnConflict(System.String)
 Shaderlyn.Core.Syntax.VariantSpace :: System.Boolean IsDeclared(System.String)
 Shaderlyn.Core.Syntax.VariantSpace :: System.Boolean IsEmpty { get; }
 Shaderlyn.Core.Syntax.VariantSpace :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Syntax.VariantDeclaration] Declarations { get; }
 Shaderlyn.Core.Syntax.VariantSpace :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Syntax.VariantGroup] Groups { get; }
 Shaderlyn.Core.Syntax.VariantSpace :: System.Collections.Immutable.ImmutableDictionary`2[System.String,System.Collections.Immutable.ImmutableArray`1[System.Int32]] ValueSymbols { get; }
+Shaderlyn.Core.Syntax.VariantSpace :: System.Collections.Immutable.ImmutableHashSet`1[System.String] DefaultOnConflictNames { get; }
 Shaderlyn.Core.Syntax.VariantSpace :: System.Collections.Immutable.ImmutableHashSet`1[System.String] Symbols { get; }
 Shaderlyn.Core.Syntax.VariantSpace :: static Shaderlyn.Core.Syntax.VariantSpace Empty { get; }
 Shaderlyn.Core.Syntax.VariantSpace :: static Shaderlyn.Core.Syntax.VariantSpace ForValues(System.String, System.Collections.Generic.IReadOnlyList`1[System.Int32], Shaderlyn.Core.Diagnostics.Location = null)

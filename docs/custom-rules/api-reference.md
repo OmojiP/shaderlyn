@@ -1022,6 +1022,8 @@ CTYPE d = 1.0;   // float3 d = 1.0; (_A) と float4 d = 1.0; (!_A) の 2 つの�
 構成の空間です。宣言 (`VariantDeclaration`) と、同時には有効にならない組 (`VariantGroup`) を持ちます。
 値を持つシンボルは `VariantSpace.ForValues("QUALITY", [0, 1, 2])` で作ります。
 値ごとの条件式 (`QUALITY == 2` など) のうち、ちょうど 1 つだけを有効にする組を作ります。条件は `QUALITY == 2` の形で表示します。
+`WithDefaultOnConflict("QUALITY")` を指定すると、その名前の値の分岐を並べ直しで外したときに、ほかの値の構成を作らず、既定の値 (先頭の値) の側だけを解析します (`DefaultOnConflictNames`)。
+値ごとに取り込むファイルが違い、1 つの木に並べられない軸に使用します (Unreal の頂点ファクトリ)。
 
 ### `HostEnvironment` (`Shaderlyn.Cli`)
 

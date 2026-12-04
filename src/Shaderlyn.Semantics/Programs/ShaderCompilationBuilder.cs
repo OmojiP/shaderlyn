@@ -734,20 +734,33 @@ internal static class ShaderCompilationBuilder
         // 値の条件を並べられなかったなら、その名前のどの値も構成にする。
         // 並べられなかった連なりは既定の値の側しか読んでいないが、記録に残る値の条件は既定の値 (== 0) のことがある
         // (Unreal の DistanceFieldLightingShared.ush の OFFSET_DATA_STRUCT)。
+        // 並べ直しで外した値の条件 (QUALITY==1) は、条件に書かれた名前 (QUALITY) で探す。値の条件のままで探すと見つからず、
+        // その値の構成を作らなかった (Unreal の TSRRejectShading.usf の DIM_ALPHA_CHANNEL==1)。
+        // ただし、VariantSpace.DefaultOnConflictNames の名前 (Unreal の頂点ファクトリ) は、並べ直しで外しても構成にしない。どの値も並べ直しになり、構成の上限をこの名前だけで使い切る。
         SortedSet<string> declinedInHeaders = new(
             result.DeclinedBothBranchSymbols
                 .SelectMany(s => VariantValues.TryParseAtom(s, out string? name, out _) && valueSymbols.TryGetValue(name, out ImmutableArray<int> values)
                     ? values.Select(value => VariantValues.Atom(name, value))
                     : [s])
-                .Concat(macroConflicts.Where(s => result.ConditionalIdentifiers.Any(t => t.Text == s)))
+                .Concat(macroConflicts.Where(IsConflictCandidate))
                 .Where(s => declared.Contains(s) && !defaults.Contains(s)),
             StringComparer.Ordinal);
 
         declinedInHeaders.ExceptWith(singles);
         declinedInHeaders.ExceptWith(fromIncluded);
-        candidates.AddRange(declinedInHeaders.Select(s => ImmutableArray.Create(s)));
+
+        // 組の構成ですでに有効になるシンボルは後ろに置く。上限に達したときは、どの構成でも有効にならないシンボルを先に作る
+        // (TSRRejectShading.usf は DIM_ALPHA_CHANNEL==1 を DIM_HISTORY_RESURRECTION==1 との組で解析している。名前の順で先に作ると、
+        // PLATFORM_SUPPORTS_REAL_TYPES を上限で押し出し、その 245 行をどの構成でも解析しなかった)。
+        HashSet<string> inCombinations = [.. candidates.Where(c => c.Length > 1).SelectMany(c => c)];
+        candidates.AddRange(declinedInHeaders.OrderBy(inCombinations.Contains).Select(s => ImmutableArray.Create(s)));
 
         return [.. candidates];
+
+        bool IsConflictCandidate(string symbol)
+            => VariantValues.TryParseAtom(symbol, out string? name, out _)
+                ? !variants.DefaultOnConflictNames.Contains(name) && result.ConditionalIdentifiers.Any(t => t.Text == name)
+                : result.ConditionalIdentifiers.Any(t => t.Text == symbol);
     }
 
     /// <summary>展開する構成の計画。</summary>
