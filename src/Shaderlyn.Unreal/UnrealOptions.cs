@@ -534,7 +534,7 @@ public sealed partial record UnrealOptions
         {
             variants = variants.Union(values.Any(v => v is null)
                 ? Unknown(name)
-                : VariantSpace.ForValues(name, [.. values.SelectMany(v => v!.Value).Distinct().Order()]));
+                : VariantSpace.ForValues(name, OrderAxisValues(name, [.. values.SelectMany(v => v!.Value).Distinct().Order()])));
         }
 
         foreach ((string name, List<string?> values) in defines.Where(p => !permutations.ContainsKey(p.Key)))
@@ -590,6 +590,30 @@ public sealed partial record UnrealOptions
         }
 
         return (macros.ToImmutable(), variants);
+
+        // 軸の値の先頭が、既定の構成で解析する値になる (VariantSpace.ForValues)。
+        // 頂点ファクトリは、クラスが軸にしない解析で使うもの (UnrealVertexFactories.DefaultMacro。FLocalVertexFactory、
+        // コンパイルされなければ最初のもの) を先頭にする。番号の順では、名前の順で先頭のパーティクルのスプライトの頂点ファクトリになり、
+        // VelocityShader.usf などをパーティクルの .ush で解析していた。クラスごとに違えば、多くのクラスが使うものにする。
+        ImmutableArray<int> OrderAxisValues(string name, ImmutableArray<int> values)
+        {
+            if (name != UnrealVertexFactories.Macro)
+            {
+                return values;
+            }
+
+            int? preferred = classes
+                .Select(c => c?.Defines.GetValueOrDefault(UnrealVertexFactories.DefaultMacro))
+                .Select(v => int.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) && values.Contains(n) ? n : (int?)null)
+                .OfType<int>()
+                .GroupBy(n => n)
+                .OrderByDescending(g => g.Count())
+                .ThenBy(g => g.Key)
+                .Select(g => (int?)g.Key)
+                .FirstOrDefault();
+
+            return preferred is { } first ? [first, .. values.Where(v => v != first)] : values;
+        }
 
         VariantSpace Unknown(string name)
             => comparedValues?.Invoke(name) is { IsEmpty: false } values

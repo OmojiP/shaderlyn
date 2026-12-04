@@ -693,10 +693,16 @@ public static partial class UnrealShaderClasses
             string owner = VertexFactoryOwner(factory.Name);
             Environment environment = new();
 
+            // Parameters.VertexFactoryType は、その頂点ファクトリにする。決めないと、LocalVertexFactory.cpp の
+            // VF_SUPPORTS_PRIMITIVE_SCENE_DATA (VertexFactoryType->SupportsPrimitiveIdStream() && UseGPUScene(...)) の値が決まらず、
+            // シェーダーが 0 として読み、レイトレーシングのヒットシェーダーの #error "HGS requires GPU Scene support" に到達していた。
+            int index = _vertexFactories.IndexOf(factory);
+            Dictionary<string, long>? vector = index >= 0 ? new(StringComparer.Ordinal) { [VertexFactoryDimension] = index } : null;
+
             if ((_functions.TryGetValue(owner, out ConcurrentBag<ModifyFunction>? found) || _functions.TryGetValue(factory.Name, out found))
                 && found.FirstOrDefault(f => f.Parameters.Length == 2) is { } modify)
             {
-                Execute(modify, new ClassDeclaration(owner, modify.File, ["FVertexFactory"]), new(StringComparer.Ordinal), environment, certain: true, depth: 0, vector: null);
+                Execute(modify, new ClassDeclaration(owner, modify.File, ["FVertexFactory"]), new(StringComparer.Ordinal), environment, certain: true, depth: 0, vector);
             }
 
             // 値の決まらないもの (必ず定義するものも) は書かない。ヘッダに書く値が無い。
@@ -1090,7 +1096,7 @@ public static partial class UnrealShaderClasses
                 return;
             }
 
-            string? owner = at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken ? tokens[at - 2].Text : enclosing;
+            string? owner = at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken ? QualifierName(tokens, at - 2) : enclosing;
 
             if (owner is null)
             {
@@ -1099,6 +1105,49 @@ public static partial class UnrealShaderClasses
 
             ImmutableArray<string> names = [.. parameters.Select(ParameterName)];
             into.GetOrAdd(owner, _ => []).Add(new ModifyFunction(owner, path, names, tokens[(body + 1)..match[body]]));
+        }
+
+        /// <summary>
+        /// <c>X::F</c> の <c>X</c> の名前を取る。テンプレートのクラスの関数 (<c>TGPUSkinVertexFactory&lt;BoneInfluenceType&gt;::F</c>) は、
+        /// テンプレートの引数を除いたクラスの名前にする。
+        /// </summary>
+        /// <param name="tokens">トークン。</param>
+        /// <param name="last"><c>::</c> の直前のトークンの位置。</param>
+        /// <returns>名前。取れなければ <see langword="null"/>。</returns>
+        /// <remarks>
+        /// 以前は <c>&gt;</c> を名前として覚え、スキンメッシュの頂点ファクトリの <c>ModifyCompilationEnvironment</c> を実行していなかった
+        /// (<c>GPU_SKINNED_MESH_FACTORY</c> などを生成物に書いていなかった)。
+        /// </remarks>
+        private static string? QualifierName(ShaderSyntaxToken[] tokens, int last)
+        {
+            if (tokens[last].Kind == ShaderSyntaxKind.IdentifierToken)
+            {
+                return tokens[last].Text;
+            }
+
+            if (tokens[last].Kind != ShaderSyntaxKind.GreaterThanToken)
+            {
+                return null;
+            }
+
+            int depth = 0;
+
+            for (int i = last; i >= 1; i--)
+            {
+                depth += tokens[i].Kind switch
+                {
+                    ShaderSyntaxKind.GreaterThanToken => 1,
+                    ShaderSyntaxKind.LessThanToken => -1,
+                    _ => 0,
+                };
+
+                if (depth == 0)
+                {
+                    return tokens[i - 1].Kind == ShaderSyntaxKind.IdentifierToken ? tokens[i - 1].Text : null;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>引数の宣言から名前を取る (<c>const FFoo&amp; Parameters = X</c> → <c>Parameters</c>)。</summary>
@@ -2241,6 +2290,9 @@ public static partial class UnrealShaderClasses
             ["DoesPlatformSupportVirtualShadowMaps"] = true,
             ["DoesPlatformSupportNanite"] = true,
             ["DoesPlatformSupportLumenGI"] = true,
+
+            // GPU Scene は SM5 以上の PC で使用する (RenderUtils.cpp)。LocalVertexFactory.cpp などが VF_SUPPORTS_PRIMITIVE_SCENE_DATA を決める。
+            ["UseGPUScene"] = true,
         };
 
         /// <summary>

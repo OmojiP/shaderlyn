@@ -1022,6 +1022,17 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal([0, 1], meshVariants.ValueSymbols[UnrealVertexFactories.Macro].ToArray());
         Assert.Equal([UnrealVertexFactories.Macro], meshVariants.DefaultOnConflictNames);
 
+        // 頂点ファクトリの軸は、クラスが軸にしない解析で使う頂点ファクトリ (FLocalVertexFactory など) を先頭 (既定の構成) にする。
+        UnrealShaderClass localMesh = new(
+            "FLocalMeshVS",
+            ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [new KeyValuePair<string, string?>(UnrealVertexFactories.DefaultMacro, "2")]),
+            ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [new KeyValuePair<string, ImmutableArray<int>?>(UnrealVertexFactories.Macro, [0, 1, 2, 3])]),
+            ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal));
+        (_, VariantSpace localVariants) = UnrealOptions.MergeClasses([localMesh]);
+        Assert.Equal(
+            [.. new[] { 2, 0, 1, 3 }.Select(v => VariantValues.Atom(UnrealVertexFactories.Macro, v))],
+            localVariants.Groups.Single(g => g.Symbols.Contains(VariantValues.Atom(UnrealVertexFactories.Macro, 0))).Symbols.ToArray());
+
         // 値の分からないマクロも、シェーダーが整数と比べていれば、その整数を値にする。
         SourceText shader = SourceText.From(
             """
@@ -1730,6 +1741,58 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("#include \"/Engine/Generated/ShaderlynVertexFactoryDefines.ush\"", vertexFactory, StringComparison.Ordinal);
         string vertexFactoryDefines = File.ReadAllText(Path.Combine(output, UnrealVertexFactories.DefinesFileName));
         Assert.Contains("#define SHADERLYN_VERTEX_FACTORY SHADERLYN_DEFAULT_VERTEX_FACTORY", vertexFactoryDefines, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 頂点ファクトリの <c>ModifyCompilationEnvironment</c> は、<c>Parameters.VertexFactoryType</c> をその頂点ファクトリとして実行する。
+    /// <c>UseGPUScene</c> は、解析するプラットフォーム (PC の Direct3D 12、SM6) の答え (使用する) にする。
+    /// 決まらないと、<c>VF_SUPPORTS_PRIMITIVE_SCENE_DATA</c> を生成物に書かず、シェーダーが 0 として読んでいた
+    /// (UE 5.5 の <c>LocalVertexFactory.cpp</c>。レイトレーシングのヒットシェーダーで <c>#error</c> に到達した)。
+    /// </summary>
+    [Fact]
+    public void 頂点ファクトリのマクロをその頂点ファクトリの答えで決める()
+    {
+        (string Path, string Text)[] sources =
+        [
+            ("VertexFactories.cpp", """
+                void FLocalVertexFactory::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                {
+                	const bool bVFSupportsPrimtiveSceneData = Parameters.VertexFactoryType->SupportsPrimitiveIdStream() && UseGPUScene(Parameters.Platform, GetMaxSupportedFeatureLevel(Parameters.Platform));
+                	OutEnvironment.SetDefine(TEXT("VF_SUPPORTS_PRIMITIVE_SCENE_DATA"), bVFSupportsPrimtiveSceneData);
+                }
+                void FOtherVertexFactory::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                {
+                	OutEnvironment.SetDefine(TEXT("VF_SUPPORTS_PRIMITIVE_SCENE_DATA"), Parameters.VertexFactoryType->SupportsPrimitiveIdStream() && UseGPUScene(Parameters.Platform));
+                }
+                IMPLEMENT_VERTEX_FACTORY_TYPE(FLocalVertexFactory, "/Engine/Private/LocalVertexFactory.ush",
+                	EVertexFactoryFlags::UsedWithMaterials | EVertexFactoryFlags::SupportsPrimitiveIdStream);
+                IMPLEMENT_VERTEX_FACTORY_TYPE(FOtherVertexFactory, "/Engine/Private/OtherVertexFactory.ush",
+                	EVertexFactoryFlags::UsedWithMaterials);
+                template <GPUSkinBoneInfluenceType BoneInfluenceType>
+                void TGPUSkinVertexFactory<BoneInfluenceType>::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                {
+                	OutEnvironment.SetDefine(TEXT("GPU_SKINNED_MESH_FACTORY"), 1);
+                }
+                IMPLEMENT_GPUSKINNING_VERTEX_FACTORY_TYPE(TGPUSkinVertexFactory, "/Engine/Private/GpuSkinVertexFactory.ush", EVertexFactoryFlags::UsedWithMaterials);
+                """),
+        ];
+
+        string output = Path.Combine(_workDirectory, "Generated");
+        UnrealUniformBufferGenerator.GenerateFromTexts(sources, output);
+
+        // 名前の順: 0 FLocalVertexFactory、1 FOtherVertexFactory、2 TGPUSkinVertexFactoryDefault、3 TGPUSkinVertexFactoryUnlimited。
+        string defines = File.ReadAllText(Path.Combine(output, UnrealVertexFactories.DefinesFileName)).ReplaceLineEndings("\n");
+        string local = Between("#if SHADERLYN_VERTEX_FACTORY == 0", "#elif SHADERLYN_VERTEX_FACTORY == 1");
+        string other = Between("#elif SHADERLYN_VERTEX_FACTORY == 1", "#elif SHADERLYN_VERTEX_FACTORY == 2");
+        string skin = Between("#elif SHADERLYN_VERTEX_FACTORY == 2", "#elif SHADERLYN_VERTEX_FACTORY == 3");
+        Assert.Contains("#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 1\n", local, StringComparison.Ordinal);
+        Assert.Contains("#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 0\n", other, StringComparison.Ordinal);
+
+        // テンプレートのクラスの関数 (TGPUSkinVertexFactory<BoneInfluenceType>::ModifyCompilationEnvironment) も実行する。
+        Assert.Contains("#define GPU_SKINNED_MESH_FACTORY 1\n", skin, StringComparison.Ordinal);
+
+        string Between(string start, string end)
+            => defines[defines.IndexOf(start, StringComparison.Ordinal)..defines.IndexOf(end, StringComparison.Ordinal)];
     }
 
     /// <summary>
