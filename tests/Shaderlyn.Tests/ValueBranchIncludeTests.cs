@@ -95,6 +95,35 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// 値の分岐の中で、その値の下で決まる条件でマクロを書き分ける領域は、決まった分岐を読む。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の GeometryCollectionVertexFactory.ush。頂点ファクトリ 2 の分岐の中で取り込まれ、
+    /// <c>#if MANUAL_VERTEX_FETCH</c> の両方の分岐で <c>GCVF_GET_INPUT_VERTEX_ID</c> を書き分ける。<c>MANUAL_VERTEX_FETCH</c> は多くの頂点ファクトリが 1 に定義し、ほかは定義しない。条件はそれらの値の和になるが、頂点ファクトリ 2 の分岐の中では 1 に決まる。
+    /// 以前は構成で変わる条件として、マクロを定義する領域を並べず (RegionDefinesMacros)、<c>V</c> を値ごとの構成に展開し直していた。
+    /// </remarks>
+    [Fact]
+    public void 値の分岐の中でその値の下で決まる条件は決まった分岐を読む()
+    {
+        ShaderCompilation compilation = Analyze(
+            """
+            #include "Fetch.hlsl"
+            #if V == 1
+            #include "Collection.hlsl"
+            #endif
+            float4 main() : SV_Target { return 0; }
+            """,
+            packages: new() { ["Fetch.hlsl"] = "#if V == 1\n#define FETCH 1\n#elif V == 2\n#define FETCH 1\n#endif\n" },
+            users: new()
+            {
+                ["Collection.hlsl"] = "#if FETCH\n#define GET_ID(s) (s.Id)\n#else\n#define GET_ID(s) 0\n#endif\nstruct In { uint Id; };\nuint Get(In i) { return GET_ID(i); }\nfloat4 _Collection;\n",
+            });
+
+        Assert.Empty(compilation.SymbolVariants);
+        Assert.Equal("V==1", ConditionOf(compilation, "_Collection"));
+    }
+
+    /// <summary>
     /// <c>#pragma once</c> のヘッダを値の分岐で初めて取り込み、別の値の分岐の取り込みを飛ばしても、定義はその値でも有効とする。
     /// </summary>
     /// <remarks>

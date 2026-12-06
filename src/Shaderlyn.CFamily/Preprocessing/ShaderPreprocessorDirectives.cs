@@ -243,8 +243,12 @@ internal sealed partial class ShaderPreprocessor
                 // 構成によらない条件と同じく、並べる必要も、そのシンボルを有効にした構成を作る必要も無い。
                 bool neverTrue = NoteIfNeverTrue(line, directiveToken, _conditionals.Count);
 
+                // 並べた分岐の中で、外側の条件の下では値が決まる条件 (DecideUnderEnclosing)。構成によらない条件と同じく扱う。
+                bool? enclosed = neverTrue ? null : DecideUnderEnclosing(read);
+
                 // 文の途中で分かれる領域は、分岐ごとに文を複製して並べる。複製したら領域は読み終えている。
                 if (!neverTrue
+                    && enclosed is null
                     && read is { IsUnknown: false } readable
                     && readable.EnumerateSymbols().Any()
                     && (TryHoistRegion(directiveToken, readable) || TryRewriteEnclosingUnit(directiveToken, CurrentSource.Index, readable)))
@@ -253,13 +257,14 @@ internal sealed partial class ShaderPreprocessor
                 }
 
                 _conditionReadsMergedMacro = ReadsConfigurationDependentMergedMacro(line);
-                SymbolCondition? kept = neverTrue ? null : ChooseKeptCondition(read, directiveToken);
+                SymbolCondition? kept = neverTrue || enclosed is not null ? null : ChooseKeptCondition(read, directiveToken);
                 _conditionReadsMergedMacro = false;
 
                 // キーワード以外を値に解いたらキーワードが残らなかった条件 (defined(_A) && SHADER_TARGET >= 45 で
                 // SHADER_TARGET が 35 のときなど) は、どの構成でも同じ分岐を通る。並べられなかったとは数えない。
                 // 構成によって定義が変わるマクロを値に解いていれば、その値はこの構成でのものにすぎない。
                 bool isStatic = neverTrue
+                                || enclosed is not null
                                 || (read is { IsUnknown: false } resolved
                                     && !resolved.EnumerateSymbols().Any()
                                     && !ReferencesValueOnlyMacro(line));
@@ -296,9 +301,10 @@ internal sealed partial class ShaderPreprocessor
                 // 構成によらない値に読めた条件 (決して成り立たない・常に成り立つ) も、展開した値ではなく読んだ条件で分岐を選ぶ。
                 // 並べた分岐の中のマクロ表は既定の構成の定義を持つので、展開した値はその分岐の構成のものとは限らない。
                 // Unreal の頂点ファクトリの分岐の中の #if NEEDS_PER_INSTANCE_PARAMS は、本体が参照する USE_DITHERED_LOD_TRANSITION を、別の頂点ファクトリの定義で展開していた。
-                bool? readValue = isStatic && !neverTrue && read is { IsUnknown: false } constant
-                    ? constant.IsAlways ? true : constant.IsNever ? false : null
-                    : null;
+                bool? readValue = enclosed
+                    ?? (isStatic && !neverTrue && read is { IsUnknown: false } constant
+                        ? constant.IsAlways ? true : constant.IsNever ? false : null
+                        : null);
 
                 bool choosing = kept is null && !isStatic && !skipped;
                 _evaluatingKeptCondition = kept is not null || skipped || readValue is not null;
@@ -604,6 +610,39 @@ internal sealed partial class ShaderPreprocessor
             // #elif から補えるかもしれない領域になったヘッダの連なりは、前の分岐の定義を記録していない。補えないものにする。
             AbandonDefinitionRecording(state);
         }
+    }
+
+    /// <summary>
+    /// 並べた分岐の中の <c>#if</c> の条件が、その分岐の条件の下で必ず成り立つか、決して成り立たないかを判定する。
+    /// </summary>
+    /// <param name="read">読んだ条件。</param>
+    /// <returns>必ず成り立つなら <see langword="true"/>、決して成り立たないなら <see langword="false"/>。どちらでもなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>外側の並べた分岐の条件の下で値が決まる条件は、構成で変わる条件として扱わない。</b>
+    /// Unreal の GeometryCollectionVertexFactory.ush は、頂点ファクトリ 2 の分岐の中で取り込まれ、
+    /// <c>#if MANUAL_VERTEX_FETCH</c> の両方の分岐でマクロを書き分ける。<c>MANUAL_VERTEX_FETCH</c> は頂点ファクトリごとに定義が違うので、
+    /// 条件にはほかの頂点ファクトリの値も現れるが、この分岐の中では 1 に決まっている。
+    /// 以前は構成で変わる領域としてマクロの定義を理由に並べず (RegionDefinesMacros)、頂点ファクトリを値ごとの構成に展開し直していた。
+    /// </para>
+    /// <para>決まった分岐だけを読む (構成によらない条件と同じ)。</para>
+    /// </remarks>
+    private bool? DecideUnderEnclosing(SymbolCondition? read)
+    {
+        if (read is not { IsUnknown: false, IsAlways: false, IsNever: false } condition
+            || !condition.EnumerateSymbols().Any()
+            || !IsInsideKeptBranch
+            || CurrentCondition is not { IsUnknown: false, IsAlways: false } enclosing)
+        {
+            return null;
+        }
+
+        if (!_options.SymbolConstraints.IsPossible(FixUnmergedSymbols(enclosing.And(condition.Negate()))))
+        {
+            return true;
+        }
+
+        return !_options.SymbolConstraints.IsPossible(FixUnmergedSymbols(enclosing.And(condition))) ? false : null;
     }
 
     /// <summary>
