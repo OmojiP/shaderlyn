@@ -37,6 +37,9 @@ public sealed class SymbolConstraints
     private readonly FrozenSet<(string First, string Second)> _exclusivePairs;
     private readonly ImmutableArray<ImmutableArray<string>> _requiredGroups;
 
+    /// <summary><see cref="IsImpossible"/> のデリゲート。メソッドグループを渡すたびに作ると、条件を引くたびに確保する。</summary>
+    private readonly Func<ImmutableArray<SymbolTerm>, bool> _isImpossible;
+
     /// <summary>制約から作る。</summary>
     /// <param name="exclusivePairs">同時には定義されない 2 つのシンボル。向きは問わない。</param>
     /// <param name="requiredGroups">どれか 1 つが必ず定義されるシンボルの集まり。</param>
@@ -53,6 +56,7 @@ public sealed class SymbolConstraints
             .ToFrozenSet();
 
         _requiredGroups = [.. requiredGroups.Where(g => g.Count > 0).Select(g => g.ToImmutableArray())];
+        _isImpossible = IsImpossible;
     }
 
     /// <summary>宣言の行から作る。</summary>
@@ -107,7 +111,7 @@ public sealed class SymbolConstraints
     /// <param name="condition">対象の条件。</param>
     /// <returns>落とした条件。</returns>
     public SymbolCondition Apply(SymbolCondition condition)
-        => IsEmpty ? condition : condition.WithoutTerms(IsImpossible);
+        => IsEmpty ? condition : condition.WithoutTerms(_isImpossible);
 
     /// <summary>
     /// 制約から決まる部分を省いて、短く書き直した条件を返す。

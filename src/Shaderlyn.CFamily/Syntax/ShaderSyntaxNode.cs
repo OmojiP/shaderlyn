@@ -117,24 +117,57 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         }
     }
 
+    /// <inheritdoc/>
+    /// <remarks><see cref="ChildNodes"/> を挟まず、子とトークンの列挙を直に使う (<see cref="WireChildren"/> と同じ)。</remarks>
+    internal override void AddChildNodes(List<SyntaxNode> target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        foreach (ShaderNodeOrToken child in ChildNodesAndTokens())
+        {
+            if (child.Node is { } node)
+            {
+                target.Add(node);
+            }
+        }
+    }
+
     /// <summary>
     /// このノードに含まれるすべてのトークンを、出現順に列挙する。
     /// </summary>
     /// <returns>トークンの列。</returns>
+    /// <remarks>
+    /// 明示的なスタックで歩く。入れ子の列挙子で書くと、トークン 1 つごとに木の深さの分だけ列挙子をたどり、
+    /// ノードごとに列挙子を確保する。ルールが式や宣言のトークンを歩くたびに通る。
+    /// </remarks>
     public IEnumerable<ShaderSyntaxToken> DescendantTokens()
     {
-        foreach (ShaderNodeOrToken child in ChildNodesAndTokens())
+        Stack<ShaderNodeOrToken> pending = new();
+        List<ShaderNodeOrToken> buffer = [];
+        Push(this);
+
+        while (pending.Count > 0)
         {
-            if (child.Token is not null)
+            ShaderNodeOrToken current = pending.Pop();
+
+            if (current.Token is { } token)
             {
-                yield return child.Token;
+                yield return token;
             }
-            else if (child.Node is not null)
+            else if (current.Node is { } node)
             {
-                foreach (ShaderSyntaxToken token in child.Node.DescendantTokens())
-                {
-                    yield return token;
-                }
+                Push(node);
+            }
+        }
+
+        void Push(ShaderSyntaxNode node)
+        {
+            buffer.Clear();
+            buffer.AddRange(node.ChildNodesAndTokens());
+
+            for (int i = buffer.Count - 1; i >= 0; i--)
+            {
+                pending.Push(buffer[i]);
             }
         }
     }

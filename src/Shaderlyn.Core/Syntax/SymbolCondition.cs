@@ -190,6 +190,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
     /// <remarks>
     /// 条件の代数だけでは分からない事実 (同じ <c>#pragma</c> 行のシンボルは同時に有効にならない) を
     /// 当てはめるためにある (<see cref="SymbolConstraints"/>)。
+    /// ノードの条件を引くたびに通る。ほとんどの条件は項を落とさないので、落とす項が見つかるまでは何も確保しない。
     /// </remarks>
     internal SymbolCondition WithoutTerms(Func<ImmutableArray<SymbolTerm>, bool> isImpossible)
     {
@@ -198,9 +199,29 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
             return this;
         }
 
-        List<ImmutableArray<SymbolTerm>> kept = [.. _terms.Where(term => !isImpossible(term))];
+        int first = 0;
 
-        return kept.Count == _terms.Length ? this : Normalize(kept);
+        while (first < _terms.Length && !isImpossible(_terms[first]))
+        {
+            first++;
+        }
+
+        if (first == _terms.Length)
+        {
+            return this;
+        }
+
+        List<ImmutableArray<SymbolTerm>> kept = new(_terms.Length - 1);
+
+        for (int i = 0; i < _terms.Length; i++)
+        {
+            if (i < first || (i > first && !isImpossible(_terms[i])))
+            {
+                kept.Add(_terms[i]);
+            }
+        }
+
+        return Normalize(kept);
     }
 
     /// <summary>
@@ -215,7 +236,24 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         if (IsAlways) { return true; }
         if (IsNever || IsUnknown) { return false; }
 
-        return _terms.Any(term => term.All(literal => isDefined(literal.Symbol) == literal.IsDefined));
+        // 構成ごとにすべての条件を確認するときに通るので、クロージャを作らずに回す。
+        foreach (ImmutableArray<SymbolTerm> term in _terms)
+        {
+            bool satisfied = true;
+
+            foreach (SymbolTerm literal in term)
+            {
+                if (isDefined(literal.Symbol) != literal.IsDefined)
+                {
+                    satisfied = false;
+                    break;
+                }
+            }
+
+            if (satisfied) { return true; }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -546,13 +584,24 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
     /// <param name="merged">組み立てた項。</param>
     /// <returns>成り立ちうる項になれば <see langword="true"/>。</returns>
     /// <remarks>
-    /// 同じシンボルの真と偽が同居したら、その項は決して成り立たないので落とす。
+    /// <para>同じシンボルの真と偽が同居したら、その項は決して成り立たないので落とす。</para>
+    /// <para>
+    /// <b>項は名前順に並んでいるので、先頭から突き合わせて合わせる。</b>
+    /// 以前は項ごとに辞書を作って並べ直していた。論理積はルールが最も多く呼ぶ計算で、
+    /// Unreal のシェーダーでは確保するメモリの 2 割がこの辞書だった。
+    /// 片方がもう片方に含まれるなら、新しい項を作らずにそのまま返す。
+    /// </para>
     /// </remarks>
     private static bool TryMergeTerm(
         ImmutableArray<SymbolTerm> left,
         ImmutableArray<SymbolTerm> right,
         out ImmutableArray<SymbolTerm> merged)
     {
+        if (IsSortedTerm(left) && IsSortedTerm(right))
+        {
+            return TryMergeSortedTerms(left, right, out merged);
+        }
+
         Dictionary<string, bool> literals = new(StringComparer.Ordinal);
 
         foreach (SymbolTerm literal in left.Concat(right))
@@ -572,6 +621,111 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         }
 
         merged = SortTerm(literals);
+        return true;
+    }
+
+    /// <summary>項が、名前順に重なり無く並んでいるかを判定する。</summary>
+    private static bool IsSortedTerm(ImmutableArray<SymbolTerm> term)
+    {
+        for (int i = 1; i < term.Length; i++)
+        {
+            if (string.CompareOrdinal(term[i - 1].Symbol, term[i].Symbol) >= 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>名前順に並んだ 2 つの項を、先頭から突き合わせて論理積で 1 つにする (<see cref="TryMergeTerm"/>)。</summary>
+    private static bool TryMergeSortedTerms(
+        ImmutableArray<SymbolTerm> left,
+        ImmutableArray<SymbolTerm> right,
+        out ImmutableArray<SymbolTerm> merged)
+    {
+        // まず、片方がもう片方に含まれるか (矛盾も) を、確保せずに調べる。
+        int i = 0;
+        int j = 0;
+        int onlyLeft = 0;
+        int onlyRight = 0;
+
+        while (i < left.Length && j < right.Length)
+        {
+            int order = string.CompareOrdinal(left[i].Symbol, right[j].Symbol);
+
+            if (order < 0)
+            {
+                onlyLeft++;
+                i++;
+            }
+            else if (order > 0)
+            {
+                onlyRight++;
+                j++;
+            }
+            else
+            {
+                if (left[i].IsDefined != right[j].IsDefined)
+                {
+                    merged = default;
+                    return false;
+                }
+
+                i++;
+                j++;
+            }
+        }
+
+        onlyLeft += left.Length - i;
+        onlyRight += right.Length - j;
+
+        if (onlyRight == 0)
+        {
+            merged = left;
+            return true;
+        }
+
+        if (onlyLeft == 0)
+        {
+            merged = right;
+            return true;
+        }
+
+        ImmutableArray<SymbolTerm>.Builder builder = ImmutableArray.CreateBuilder<SymbolTerm>(left.Length + onlyRight);
+        i = 0;
+        j = 0;
+
+        while (i < left.Length && j < right.Length)
+        {
+            int order = string.CompareOrdinal(left[i].Symbol, right[j].Symbol);
+
+            if (order < 0)
+            {
+                builder.Add(left[i++]);
+            }
+            else if (order > 0)
+            {
+                builder.Add(right[j++]);
+            }
+            else
+            {
+                builder.Add(left[i++]);
+                j++;
+            }
+        }
+
+        while (i < left.Length)
+        {
+            builder.Add(left[i++]);
+        }
+
+        while (j < right.Length)
+        {
+            builder.Add(right[j++]);
+        }
+
+        merged = builder.MoveToImmutable();
         return true;
     }
 
@@ -608,34 +762,39 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
     /// 吸収も行う。<c>A ∨ (A ∧ B)</c> は <c>A</c> と同じである。
     /// 入れ子の <c>#if</c> と <c>#else</c> を重ねると、この形が素直に出てくる。
     /// </para>
+    /// <para>
+    /// <paramref name="terms"/> は呼び出し側が新しく作ったリストで、並べ替えに使う (呼び出し側はこのあと使わない)。
+    /// 条件を組み立てるたびに通るので、項ごとのクロージャやデリゲートを作らない。
+    /// </para>
     /// </remarks>
     private static SymbolCondition Normalize(List<ImmutableArray<SymbolTerm>> terms)
     {
         if (terms.Count == 0) { return Never; }
 
         // 空の項は「無条件」を意味する。1 つでもあれば全体が常に成り立つ。
-        if (terms.Any(t => t.IsEmpty)) { return Always; }
+        if (HasEmptyTerm(terms)) { return Always; }
+
+        if (terms.Count == 1) { return new([terms[0]]); }
 
         List<ImmutableArray<SymbolTerm>> current = terms;
 
         // まとめるたびに新しい組み合わせが生まれうるので、変化が止まるまで繰り返す。
         // 項は上限で抑えてあるため、この繰り返しは必ず終わる。
-        while (TryCombineComplementaryTerms(current, out List<ImmutableArray<SymbolTerm>> combined))
+        while (TryCombineComplementaryTerms(current, out List<ImmutableArray<SymbolTerm>>? combined))
         {
-            if (combined.Any(t => t.IsEmpty)) { return Always; }
+            if (HasEmptyTerm(combined)) { return Always; }
 
             current = combined;
         }
 
-        List<ImmutableArray<SymbolTerm>> sorted = [.. current];
-        sorted.Sort(CompareTerms);
+        current.Sort(CompareTerms);
 
-        List<ImmutableArray<SymbolTerm>> kept = [];
+        List<ImmutableArray<SymbolTerm>> kept = new(current.Count);
 
-        foreach (ImmutableArray<SymbolTerm> term in sorted)
+        foreach (ImmutableArray<SymbolTerm> term in current)
         {
             // 既にある、より短い項に含まれるなら、この項は何も足さない。
-            if (kept.Any(k => IsSubsetOf(k, term)))
+            if (IsAbsorbed(kept, term))
             {
                 continue;
             }
@@ -649,13 +808,33 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         }
 
         return new([.. kept]);
+
+        static bool HasEmptyTerm(List<ImmutableArray<SymbolTerm>> list)
+        {
+            foreach (ImmutableArray<SymbolTerm> term in list)
+            {
+                if (term.IsEmpty) { return true; }
+            }
+
+            return false;
+        }
+
+        static bool IsAbsorbed(List<ImmutableArray<SymbolTerm>> kept, ImmutableArray<SymbolTerm> term)
+        {
+            foreach (ImmutableArray<SymbolTerm> shorter in kept)
+            {
+                if (IsSubsetOf(shorter, term)) { return true; }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
     /// 1 つのシンボルの真偽だけが違う項を見つけて、そのシンボルを落とした項にまとめる。
     /// </summary>
     /// <param name="terms">対象の項。</param>
-    /// <param name="combined">まとめた結果。まとめられなかった場合は空。</param>
+    /// <param name="combined">まとめた結果。まとめられなかった場合は <see langword="null"/>。</param>
     /// <returns>1 組でもまとめられれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <c>(A ∧ B) ∨ (¬A ∧ B)</c> では、A が真でも偽でも B なら成り立つ。つまり <c>B</c> である。
@@ -663,7 +842,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
     /// </remarks>
     private static bool TryCombineComplementaryTerms(
         List<ImmutableArray<SymbolTerm>> terms,
-        out List<ImmutableArray<SymbolTerm>> combined)
+        [NotNullWhen(true)] out List<ImmutableArray<SymbolTerm>>? combined)
     {
         for (int i = 0; i < terms.Count; i++)
         {
@@ -674,7 +853,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
                     continue;
                 }
 
-                combined = [reduced];
+                combined = new(terms.Count - 1) { reduced };
 
                 for (int k = 0; k < terms.Count; k++)
                 {
@@ -688,7 +867,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
             }
         }
 
-        combined = [];
+        combined = null;
         return false;
     }
 
@@ -786,5 +965,14 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
     private static bool IsSubsetOf(
         ImmutableArray<SymbolTerm> smaller,
         ImmutableArray<SymbolTerm> larger)
-        => smaller.Length <= larger.Length && smaller.All(larger.Contains);
+    {
+        if (smaller.Length > larger.Length) { return false; }
+
+        foreach (SymbolTerm literal in smaller)
+        {
+            if (!larger.Contains(literal)) { return false; }
+        }
+
+        return true;
+    }
 }

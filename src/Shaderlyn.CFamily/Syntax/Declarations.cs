@@ -55,10 +55,13 @@ public sealed class TypeSyntax(
     /// 書かれたとおりの名前は <see cref="NameToken"/> にある。
     /// ポインターの型 (Slang の <c>float4*</c>) と、型引数を書いた型の中の型 (<c>RWStructuredBuffer&lt;float&gt;.Handle</c>) は、
     /// 指す先の型や外側の型とは別の型なので、名前に <c>*</c> と <c>.Handle</c> を付ける。
+    /// ルールが型を比較するたびに参照するので、付けるものが存在しない場合は文字列を作らずに返す。
     /// </remarks>
-    public string Name => (AliasOf ?? CanonicalName ?? NameToken.Text)
-                          + string.Concat(NestedTypeTokens.Select(t => t.Text))
-                          + string.Concat(PointerTokens.Select(t => t.Text));
+    public string Name => NestedTypeTokens.IsEmpty && PointerTokens.IsEmpty
+        ? AliasOf ?? CanonicalName ?? NameToken.Text
+        : (AliasOf ?? CanonicalName ?? NameToken.Text)
+          + string.Concat(NestedTypeTokens.Select(t => t.Text))
+          + string.Concat(PointerTokens.Select(t => t.Text));
 
     /// <summary>
     /// シェーダー言語が決めた、同じ型の短い名前。当てはまらなければ <see langword="null"/>。
@@ -613,9 +616,11 @@ public sealed class FunctionDeclarationSyntax(
 
     /// <summary>ジェネリックの仮引数の並びのうち、可変長の型の名前 (<c>each T</c> の <c>T</c>)。</summary>
     public IEnumerable<string> GenericPackNames
-        => GenericParameterTokens.Select((t, i) => (t, i))
-            .Where(p => p.t.Text == "each" && p.i + 1 < GenericParameterTokens.Length && GenericParameterTokens[p.i + 1].Kind == ShaderSyntaxKind.IdentifierToken)
-            .Select(p => GenericParameterTokens[p.i + 1].Text);
+        => GenericParameterTokens.IsEmpty
+            ? []
+            : GenericParameterTokens.Select((t, i) => (t, i))
+                .Where(p => p.t.Text == "each" && p.i + 1 < GenericParameterTokens.Length && GenericParameterTokens[p.i + 1].Kind == ShaderSyntaxKind.IdentifierToken)
+                .Select(p => GenericParameterTokens[p.i + 1].Text);
     /// <summary>明示的な特殊化の、関数名に付く型引数 (山括弧を含む)。ふつうの関数では空。</summary>
     public ImmutableArray<ShaderSyntaxToken> SpecializationTokens { get; } = specializationTokens.IsDefault ? [] : specializationTokens;
 

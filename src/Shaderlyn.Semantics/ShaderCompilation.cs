@@ -76,6 +76,30 @@ public sealed partial class ShaderCompilation
     private static (SourceText Source, int Start, string Shape) FunctionKey(FunctionDeclarationSyntax function, ShaderSyntaxToken first)
         => (first.Source, first.Span.Start, function.Name + "(" + string.Join(",", function.ParameterList.Select(p => p.Type.OverloadShape + new string('#', p.ArrayDimensions))) + ")");
 
+    /// <summary>関数の宣言ごとの鍵 (<see cref="FunctionKey"/>)。</summary>
+    /// <remarks>
+    /// 呼び出しごとに候補の宣言を絞る (<see cref="GetFunctionDeclarations(string, AnalyzedProgram)"/>) ときに、
+    /// 候補ごとに仮引数の型の文字列を作り直していた。1 つのファイルのルールは順に実行するので、ロックは必要ない。
+    /// </remarks>
+    private Dictionary<FunctionDeclarationSyntax, (SourceText Source, int Start, string Shape)>? _functionKeys;
+
+    /// <summary>関数の宣言の鍵を、覚えておいたものから返す (<see cref="FunctionKey"/>)。</summary>
+    /// <param name="function">関数の宣言。</param>
+    /// <param name="first">その先頭のトークン。</param>
+    /// <returns>鍵。</returns>
+    private (SourceText Source, int Start, string Shape) CachedFunctionKey(FunctionDeclarationSyntax function, ShaderSyntaxToken first)
+    {
+        _functionKeys ??= new(ReferenceEqualityComparer.Instance);
+
+        if (!_functionKeys.TryGetValue(function, out (SourceText Source, int Start, string Shape) key))
+        {
+            key = FunctionKey(function, first);
+            _functionKeys[function] = key;
+        }
+
+        return key;
+    }
+
     internal ShaderCompilation(
         SourceText text,
         Environments.ShaderSourceInfo source,
@@ -1130,7 +1154,7 @@ public sealed partial class ShaderCompilation
             {
                 if (declaration is FunctionDeclarationSyntax function && function.FirstToken is { } first)
                 {
-                    (SourceText Source, int Start, string Shape) key = FunctionKey(function, first);
+                    (SourceText Source, int Start, string Shape) key = CachedFunctionKey(function, first);
 
                     if (!own.TryGetValue(key, out List<FunctionDeclarationSyntax>? copies))
                     {
@@ -1151,10 +1175,10 @@ public sealed partial class ShaderCompilation
         [
             .. all.Where(function => function.FirstToken is { } first
                                      && _functionBlocks is { } blocks
-                                     && blocks.TryGetValue(FunctionKey(function, first), out HashSet<(int Start, string? Kernel)>? inBlocks)
+                                     && blocks.TryGetValue(CachedFunctionKey(function, first), out HashSet<(int Start, string? Kernel)>? inBlocks)
                                      && inBlocks.Contains(program.BlockKey))
                   .SelectMany(function => function.FirstToken is { } first
-                                          && own.TryGetValue(FunctionKey(function, first), out List<FunctionDeclarationSyntax>? mine)
+                                          && own.TryGetValue(CachedFunctionKey(function, first), out List<FunctionDeclarationSyntax>? mine)
                 ? mine
                 : [function]),
         ];
@@ -2550,7 +2574,7 @@ public sealed partial class ShaderCompilation
 
         for (int mask = 0; mask < 1 << ordered.Length; mask++)
         {
-            if (exclusiveMasks.Any(values => System.Numerics.BitOperations.PopCount((uint)(mask & values)) > 1))
+            if (EnablesTwoValues(mask))
             {
                 continue;
             }
@@ -2570,7 +2594,10 @@ public sealed partial class ShaderCompilation
                 assignment = assignment.And(SymbolCondition.Symbol(ordered[i], on));
             }
 
-            if (!map.IsPossible(assignment) || !program.AnalyzedCondition.IsSatisfiedBy(enabled.Contains))
+            // 判定の処理は構成ごとに 1 度だけ作る。ノードごとにメソッドグループを渡すと、そのたびに確保する。
+            Func<string, bool> isEnabled = enabled.Contains;
+
+            if (!map.IsPossible(assignment) || !program.AnalyzedCondition.IsSatisfiedBy(isEnabled))
             {
                 continue;
             }
@@ -2579,7 +2606,7 @@ public sealed partial class ShaderCompilation
 
             foreach ((ShaderSyntaxNode node, SymbolCondition condition) in conditioned)
             {
-                if (condition.IsSatisfiedBy(enabled.Contains))
+                if (condition.IsSatisfiedBy(isEnabled))
                 {
                     present.Add(node);
                 }
@@ -2590,6 +2617,19 @@ public sealed partial class ShaderCompilation
 
         configurations = builder.ToImmutable();
         return true;
+
+        bool EnablesTwoValues(int mask)
+        {
+            foreach (int values in exclusiveMasks)
+            {
+                if (System.Numerics.BitOperations.PopCount((uint)(mask & values)) > 1)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
