@@ -2163,7 +2163,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         index++;
-        return reading.UseMacroConditions ? SymbolOrDefinition(name.Text) : SymbolCondition.Symbol(name.Text);
+        return reading.UseMacroConditions ? SymbolValueOrDefinition(name.Text) : SymbolCondition.Symbol(name.Text);
     }
 
     /// <summary><c>defined(X)</c> を読む。</summary>

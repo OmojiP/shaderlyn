@@ -764,6 +764,50 @@ internal sealed partial class ShaderPreprocessor
         return GetDefinedCondition(symbol) is { } defined ? keyword.Or(defined) : keyword;
     }
 
+    /// <summary>キーワードを値として読む (<c>#if X</c>) ときに、0 でない条件を求める。</summary>
+    /// <param name="symbol">宣言されたキーワード。</param>
+    /// <returns>
+    /// <c>#define</c> した構成では、その定義の値が 0 でない条件。<c>#define</c> していない構成では、キーワードそのものが有効な条件。
+    /// 定義の値が整数に評価できなければ、<see cref="SymbolOrDefinition"/> (定義されているか) と同じ。
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>値として読むときは、<c>#define</c> した値を見る。</b>
+    /// Unreal の MobileBasePassPixelShader.usf は、エンジンが定義する <c>MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING</c> などを、
+    /// 色を透過しないマテリアルの分岐 (<c>#else</c>) で 0 に定義し直す。以前は定義されているかで読み、その分岐でも <c>#if</c> が成り立つことにした。
+    /// 定義し直した 3 つのマクロの分岐がどれも成り立ち、<c>OutColor</c> を仮引数と局所変数の両方に宣言したと報告していた (CF0314)。
+    /// </para>
+    /// <para><c>defined(X)</c> と <c>#ifdef X</c> は、これまでどおり定義されているかで読む。</para>
+    /// </remarks>
+    private SymbolCondition SymbolValueOrDefinition(string symbol)
+    {
+        if ((_headerDefinitions.TryGetValue(symbol, out ConditionalDefinitions? recorded) && recorded.IncludesKeyword && IsCurrent(symbol, recorded))
+            || GetDefinedCondition(symbol) is not { IsUnknown: false, IsNever: false } defined)
+        {
+            return SymbolOrDefinition(symbol);
+        }
+
+        SymbolCondition value = SymbolCondition.Never;
+        IEnumerable<(SymbolCondition Condition, MacroDefinition Definition)> written =
+            (recorded?.Definitions ?? []).Select(d => (d.Condition, d.Definition))
+                .Concat(_conditionalMacros.TryGetValue(symbol, out List<ConditionalMacro>? root) ? root.Select(d => (d.Condition, d.Definition)) : []);
+
+        foreach ((SymbolCondition condition, MacroDefinition definition) in written)
+        {
+            if (definition.IsFunctionLike || !TryEvaluateInteger(definition.Body, out int number, out _))
+            {
+                return SymbolOrDefinition(symbol);
+            }
+
+            if (number != 0)
+            {
+                value = value.Or(condition);
+            }
+        }
+
+        return defined.IsAlways ? value : SymbolCondition.Symbol(symbol).And(defined.Negate()).Or(value);
+    }
+
     /// <summary>その名前が、構成によって定義が変わるものかを判定する。</summary>
     /// <param name="name">条件やマクロの本体に現れた名前。</param>
     /// <returns>変わるなら <see langword="true"/>。</returns>

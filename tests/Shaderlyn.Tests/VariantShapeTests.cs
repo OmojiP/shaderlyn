@@ -1182,6 +1182,37 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 並べた分岐で 0 に定義し直したキーワードを値として読む (<c>#if X</c>) ときは、その分岐では成り立たない。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の MobileBasePassPixelShader.usf は、エンジンが定義する <c>MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_*_BLENDING</c> を、
+    /// 色を透過しないマテリアルの分岐 (<c>#else</c>) で 0 に定義し直す。以前は定義されているかで読み、その分岐でも <c>#if</c> が成り立つことにして、
+    /// 書き分けた <c>OutColor</c> を二重の宣言と報告していた (CF0314)。<c>defined(X)</c> は、これまでどおり定義されているかで読む。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐で0に定義し直したキーワードを値として読む()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _THIN
+            #pragma multi_compile _ _DUAL
+            #if _THIN
+            #else
+            #define _DUAL 0
+            #endif
+            #if _DUAL
+            float4 _OnlyDual;
+            #endif
+            #if defined(_DUAL)
+            float4 _DefinedDual;
+            #endif
+            """);
+
+        Assert.Equal("_DUAL && _THIN", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_OnlyDual")).ToString());
+        Assert.Equal("(_DUAL) || (!_THIN)", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_DefinedDual")).ToString());
+    }
+
+    /// <summary>
     /// ヘッダの分岐で定義したマクロで、別のマクロの中身を切り替える形を検証する。
     /// </summary>
     /// <remarks>
