@@ -141,6 +141,13 @@ internal sealed partial class ShaderPreprocessor
     private readonly List<KeyValuePair<string, SymbolCondition>> _skippedReincludes = [];
 
     /// <summary>
+    /// ファイルから、そのファイルの定義を記録した名前 (解析しているファイルの記録とヘッダの記録)。
+    /// 飛ばした 2 度目の取り込みの条件を、そのファイルの定義の記録に足すために引く (<see cref="ExtendSkippedReincludeDefinitions"/>)。
+    /// 名前は消さない (引いたあとで記録を確かめる)。
+    /// </summary>
+    private readonly Dictionary<string, HashSet<string>> _recordedNamesByFile = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// 解析しているファイルそのもの。
     /// </summary>
     /// <remarks>

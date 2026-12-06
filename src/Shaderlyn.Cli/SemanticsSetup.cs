@@ -43,7 +43,7 @@ internal static class SemanticsSetup
         return new SemanticsOptions
         {
             IncludeResolver = CreateIncludeResolver(options, settings, editorData),
-            IsUserInclude = CreateUserIncludePredicate(options, editorData, GeneratedMaterialOf(settings)),
+            IsUserInclude = CreateUserIncludePredicate(options, editorData, GeneratedFilesOf(settings)),
             DescribeUnresolvedInclude = CreateUnresolvedIncludeDescriber(options, settings),
             PredefinedMacros = BuildPredefinedMacros(settings.Environment, settings.Defines),
 
@@ -502,20 +502,27 @@ internal static class SemanticsSetup
         return Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full;
     }
 
-    /// <summary>Unreal Engine の環境で使う、代わりの <c>Material.ush</c> のパス。Unreal の環境でなければ <see langword="null"/>。</summary>
+    /// <summary>
+    /// Unreal Engine の環境で使う生成物のうち、利用者のファイルとしないもののパス。Unreal の環境でなければ空。
+    /// 代わりの <c>Material.ush</c> と、頂点ファクトリの <c>VertexFactory.ush</c>・<c>ShaderlynVertexFactoryDefines.ush</c> である。
+    /// </summary>
     /// <param name="settings">設定。</param>
     /// <returns>ファイルの絶対パス。</returns>
-    private static string? GeneratedMaterialOf(EffectiveSettings settings)
+    private static ImmutableArray<string> GeneratedFilesOf(EffectiveSettings settings)
         => settings.Environment == UnrealOptions.EnvironmentName && CreateUnreal(settings).GeneratedDirectory is { } generated
-            ? Path.GetFullPath(Path.Combine(generated, Unreal.UnrealMaterialGenerator.FileName))
-            : null;
+            ?
+            [
+                .. new[] { Unreal.UnrealMaterialGenerator.FileName, Unreal.UnrealVertexFactories.FileName, Unreal.UnrealVertexFactories.DefinesFileName }
+                    .Select(name => Path.GetFullPath(Path.Combine(generated, name))),
+            ]
+            : [];
 
     /// <summary>
     /// 取り込んだファイルのうち、利用者が書いて直せるものを判定する関数を作る。
     /// </summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="editorData">Unity Editor のデータフォルダー。</param>
-    /// <param name="generatedMaterial">Unreal Engine の生成物の、代わりの <c>Material.ush</c> のパス。無ければ <see langword="null"/>。</param>
+    /// <param name="generatedFiles">Unreal Engine の生成物のうち、利用者のファイルとしないもののパス。無ければ <see langword="null"/>。</param>
     /// <returns>パスを受け取り、利用者のファイルなら <see langword="true"/> を返す関数。</returns>
     /// <remarks>
     /// <para>
@@ -533,8 +540,14 @@ internal static class SemanticsSetup
     /// Unreal Engine の代わりの <c>Material.ush</c> (<c>--unreal-generate</c> がテンプレートの穴を既定値で埋めたもの) も利用者のファイルとしない。
     /// その中の報告は利用者には直せない。uniform buffer の宣言などほかの生成物は、利用者のコードと重なる宣言 (CF0314) を報告するので、利用者のファイルのままにする。
     /// </para>
+    /// <para>
+    /// 頂点ファクトリの生成物 (<c>VertexFactory.ush</c>・<c>ShaderlynVertexFactoryDefines.ush</c>) も同じく利用者のファイルとしない。
+    /// 利用者のファイルとすると、その定義は解析しているファイルの定義の記録にも入る。
+    /// 同じ名前を <c>Material.ush</c> などで <c>#ifndef</c> を使って既定の値で定義すると、そちらは読み飛ばした分岐の定義なので記録に入らない。
+    /// 定義が 1 つしか無いように見え、<c>#if USE_INSTANCE_CULLING</c> を定義ごとの値の条件として読めず、頂点ファクトリの値を並べ直していた。
+    /// </para>
     /// </remarks>
-    public static Func<string, bool> CreateUserIncludePredicate(CommandLineOptions options, string? editorData, string? generatedMaterial = null)
+    public static Func<string, bool> CreateUserIncludePredicate(CommandLineOptions options, string? editorData, IReadOnlyCollection<string>? generatedFiles = null)
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -561,7 +574,7 @@ internal static class SemanticsSetup
 
         return path => Path.IsPathFullyQualified(path)
                        && !(externalRoots.IsRestricted && externalRoots.Allows(path))
-                       && !string.Equals(path, generatedMaterial, StringComparison.OrdinalIgnoreCase);
+                       && generatedFiles?.Any(generated => string.Equals(path, generated, StringComparison.OrdinalIgnoreCase)) != true;
     }
 
     /// <summary>

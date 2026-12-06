@@ -717,27 +717,43 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             ConditionMap map = compilation.GetConditionMap();
             SymbolCondition missing = SymbolCondition.Never;
 
-            foreach (Occurrence occurrence in Occurrences)
+            // 同じ木の同じ位置の使用 (取り込みを繰り返したヘッダの写し) は、見えた宣言の条件を足し合わせてから差し引く。
+            // 使用の条件は位置で引くので写しの和になるが、定義ごとに複製した宣言の条件は写しごとに違う。
+            // 写しごとに差し引くと、ほかの写しの構成が「宣言されていない」として残る (Unreal の LocalVertexFactory.ush は
+            // 頂点ファクトリ 5・10・15 の分岐でそれぞれ取り込まれ、VF_VertexOffset を使用する局所変数の宣言を複製する)。
+            foreach (IGrouping<AnalyzedProgram, Occurrence> copies in Occurrences.GroupBy(o => o.Program))
             {
-                if (occurrence.Visible && occurrence.DeclaredWhen is null)
+                if (copies.Any(o => o.Visible && o.DeclaredWhen is null))
                 {
                     continue;
                 }
 
                 // その木が表す構成を掛ける。どの木も解析していない組み合わせについては言わない。
-                SymbolCondition use = compilation.GetEffectiveCondition(occurrence.Node, occurrence.Program)
-                    .And(compilation.GetTreeConfiguration(occurrence.Program));
+                // 使用そのものを定義ごとに複製していれば、写しごとに条件が違うので足し合わせる。
+                AnalyzedProgram program = copies.Key;
+                SymbolCondition use = SymbolCondition.Never;
+                SymbolCondition declared = SymbolCondition.Never;
+
+                foreach (Occurrence copy in copies)
+                {
+                    use = use.Or(compilation.GetEffectiveCondition(copy.Node, program));
+
+                    if (copy.Visible)
+                    {
+                        declared = declared.Or(copy.DeclaredWhen!.Value);
+                    }
+                }
+
+                use = use.And(compilation.GetTreeConfiguration(program));
 
                 if (use.IsUnknown)
                 {
                     return null;
                 }
 
-                SymbolCondition hidden = occurrence.Visible
-                    ? use.And(occurrence.DeclaredWhen!.Value.Negate())
-                    : use;
+                SymbolCondition hidden = use.And(declared.Negate());
 
-                if (!hidden.IsUnknown && compilation.IsPossibleIn(occurrence.Program, hidden))
+                if (!hidden.IsUnknown && compilation.IsPossibleIn(program, hidden))
                 {
                     missing = missing.Or(hidden);
                 }

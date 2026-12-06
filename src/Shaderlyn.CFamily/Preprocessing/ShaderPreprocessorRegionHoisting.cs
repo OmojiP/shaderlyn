@@ -73,6 +73,18 @@ internal sealed partial class ShaderPreprocessor
         int savedParen = _unitParenDepth;
         int savedBracket = _unitBracketDepth;
         int savedInitializer = _unitInitializerDepth;
+
+        // 並べた分岐の中で取り込んだヘッダの中 (一番内側はインクルードガード) では、文の手前までを分岐の条件の範囲として閉じ、
+        // 複製の条件に分岐の条件を掛ける (文の複製の TryHoistUnit と同じ)。閉じないと、複製の後ろへ範囲の始まりだけが進む。
+        bool nested = IsInsideKeptBranch;
+
+        if (nested)
+        {
+            SymbolCondition enclosing = LocatedCondition;
+            CloseConditionalRangeAt(anchor.OutputIndex);
+            branches = [.. branches.Select(b => (_options.SymbolConstraints.Apply(b.Condition.And(enclosing)), b.Tokens))];
+        }
+
         int regionCount = _conditionalRegions.Count;
         int diagnosticCount = _diagnostics.Count;
         bool attempted = false;
@@ -96,6 +108,11 @@ internal sealed partial class ShaderPreprocessor
                 _hoistedUnits++;
                 MoveUnitAnchorPastUnit(source);
                 _conditionalRangeStart = _output.Count;
+
+                if (nested)
+                {
+                    SplitEnclosingBranchRanges();
+                }
 
                 // 並べたのと同じに数える。バリアントもこの領域を複製する (MergeOnlyRegions)。
                 MergedRegion region = new(directive.Source.FilePath, directive.Span.Start);

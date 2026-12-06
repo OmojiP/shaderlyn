@@ -316,7 +316,10 @@ internal sealed partial class ShaderPreprocessor
             : FindHoistableThroughMacros(nameToken.Text) ?? FindHoistableInArguments(nameToken.Text);
 
         // 並べた分岐の中の場合は、分岐の条件と同時に成り立つ定義だけを複製する。上限もその数と比較する。
-        bool inKeptBranch = IsInKeptBranch;
+        // 並べた分岐の中で取り込んだヘッダの中 (一番内側はインクルードガード) も、並べた分岐の中として範囲を区切る (IsInsideKeptBranch)。
+        // 区切らないと、複製の後ろへ範囲の始まりだけが進み、複製の手前のトークン (関数の頭) に分岐の条件が付かなかった
+        // (HDRP の FinalPass.shader が #if defined(HDR_ENCODING) の中で取り込む HDROutput.hlsl で、値を返さない経路があると報告した)。
+        bool inKeptBranch = IsInsideKeptBranch;
         SymbolCondition enclosing = CurrentCondition;
 
         // 単位ごとの複製で定義を差し替えている最中のマクロは、分岐の条件の下の定義になっている。複製し直さない。
@@ -798,7 +801,13 @@ internal sealed partial class ShaderPreprocessor
         // 解析しているファイルと利用者のヘッダの定義を先に見る。利用者のヘッダの定義は、どちらの記録にもある。
         bool fromHeader = false;
 
-        if (!_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? recorded))
+        // 利用者のヘッダが並べた分岐の中で書いた定義だけで、本体が 1 通りの場合は、ヘッダの記録を見る (IsWholeInHeaderRecord)。解析しているファイルの記録では定義が 1 つなので複製に使用しない。
+        // ヘッダの記録は、条件付きの 1 つだけの定義も返す (定義が存在する構成と存在しない構成に複製する)。
+        // Unreal の SceneData.ush は、頂点ファクトリで値の変わる USE_INSTANCE_CULLING の分岐の中でだけ USE_DITHERED_LOD_TRANSITION を定義し、
+        // LocalVertexFactoryCommon.ush の NEEDS_PER_INSTANCE_PARAMS の本体が参照する。以前はその条件を読めず、頂点ファクトリを並べ直していた。
+        if (!_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? recorded)
+            || (recorded.Select(d => d.Body).Distinct(StringComparer.Ordinal).Count() < 2
+                && IsWholeInHeaderRecord(name, recorded)))
         {
             recorded = GetHoistableHeaderDefinitions(name);
             fromHeader = true;

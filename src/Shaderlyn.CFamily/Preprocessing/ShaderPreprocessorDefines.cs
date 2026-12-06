@@ -40,6 +40,8 @@ internal sealed partial class ShaderPreprocessor
 
         MacroDefinition definition = ParseMacroDefinition(line, report: true);
         ShaderSyntaxToken nameToken = line[0];
+        bool inBranch = IsInConfigurationDependentBranch;
+        definition.IsDefinedOutsideBranches = !inBranch;
 
         // 中身の違う再定義は、どちらが使われるかが読み手に分からない。
         // #undef してから定義し直すのが正しい書き方である。
@@ -70,8 +72,6 @@ internal sealed partial class ShaderPreprocessor
         // 本体が構成によって変わる名前を参照していても同じである。
         // インクルードガードや SHADER_API_* の中の定義は、どの構成でも同じなので数えない。
         // 並べなかった領域の中だけの定義は、その領域の条件のシンボルとともに覚える (_unmergedDefinitionSymbols)。
-        bool inBranch = IsInConfigurationDependentBranch;
-
         if (inBranch || ReferencesConfigurationDependentName(line.Skip(1)))
         {
             AddConditionallyDefined(
@@ -318,11 +318,36 @@ internal sealed partial class ShaderPreprocessor
         if (definitions is not null)
         {
             ConditionalDefinitions present = definitions;
+
+            foreach (ConditionalDefinition definition in present.Definitions)
+            {
+                NoteRecordedName(name, definition.Definition);
+            }
+
             _headerDefinitions.RawSet(name, present);
             _headerDefinitionsHash ^= HashHeaderDefinition(name, present);
         }
 
         Record(recording => recording.HeaderDefinitionChanges.Add(new(name, definitions)));
+    }
+
+    /// <summary>定義を記録した名前を、定義を書いたファイルごとに覚える (<see cref="_recordedNamesByFile"/>)。</summary>
+    /// <param name="name">名前。</param>
+    /// <param name="definition">定義。マクロの展開から出た定義は、ファイルが決まらないので覚えない。</param>
+    private void NoteRecordedName(string name, MacroDefinition? definition)
+    {
+        if (definition is null || definition.NameToken.IsFromMacroExpansion || definition.NameToken.Source.FilePath is not { } file)
+        {
+            return;
+        }
+
+        if (!_recordedNamesByFile.TryGetValue(file, out HashSet<string>? names))
+        {
+            names = new(StringComparer.Ordinal);
+            _recordedNamesByFile[file] = names;
+        }
+
+        names.Add(name);
     }
 
     /// <summary>条件の中で定義された名前 1 つ分のハッシュ。</summary>
@@ -382,6 +407,9 @@ internal sealed partial class ShaderPreprocessor
 
         return hash * 0xC2B2AE3D27D4EB4FUL;
     }
+
+
+
 
     /// <summary>並べ直すシンボルを覚える。定義ごとに複製している最中は保留する (<see cref="_pendingHoistConflicts"/>)。</summary>
     /// <param name="symbols">並べ直すシンボル。</param>
@@ -715,6 +743,7 @@ internal sealed partial class ShaderPreprocessor
         MacroDefinition definition = ParseMacroDefinition(line, report: false);
 
         definitions.Add(new ConditionalMacro(body, condition, definition, uncertain));
+        NoteRecordedName(nameToken.Text, definition);
         ForgetHoistLookups();
 
         if (root)
@@ -982,7 +1011,7 @@ internal sealed partial class ShaderPreprocessor
     private bool IsConditionallyDefined(string name)
     {
         if (!_conditionallyDefinedMacros.Contains(name)
-            || _conditionalMacros.ContainsKey(name)
+            || (_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? root) && !IsWholeInHeaderRecord(name, root))
             || !_headerDefinitions.TryGetValue(name, out ConditionalDefinitions? recorded)
             || !IsCurrent(name, recorded))
         {
@@ -1023,6 +1052,28 @@ internal sealed partial class ShaderPreprocessor
 
         return first is null || _options.SymbolConstraints.IsPossible(FixUnmergedSymbols(enclosing.And(covered.Negate())));
     }
+
+    /// <summary>
+    /// 解析しているファイルの記録した定義が、すべてヘッダの記録にもあるかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="recorded">解析しているファイルの記録 (<see cref="_conditionalMacros"/>) の定義。</param>
+    /// <returns>どれも利用者のヘッダが並べた分岐の中で書いた定義で、ヘッダの記録が今のマクロ表と一致する場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 利用者のヘッダの定義は、どちらの記録にも入る。並べた分岐の中の定義は、ヘッダの記録にも分岐の条件付きで入る (<see cref="RecordHeaderDefinition"/>)。
+    /// ヘッダの記録は、今いる並べた分岐の条件の下で判定でき (<see cref="IsConditionallyDefined"/>)、条件付きの 1 つだけの定義も複製に使用できる (<see cref="GetHoistableDefinitions"/>)。
+    /// Unreal のエンジンのヘッダは利用者のファイルなので、頂点ファクトリの分岐の中で取り込んだ GpuSkinVertexFactory.ush の
+    /// <c>#define FIXED_VERTEX_INDEX 0xFFFF</c> を、以前はその分岐の中でも構成で変わる名前とし、呼ぶ領域を並べずに頂点ファクトリを並べ直していた。
+    /// </para>
+    /// <para>
+    /// 解析しているファイルの定義と、並べた分岐の外の定義 (条件が「常に」) は除く。並べた分岐の外の定義は、まだ記録していない名前ならヘッダの記録に入らない。
+    /// </para>
+    /// </remarks>
+    private bool IsWholeInHeaderRecord(string name, List<ConditionalMacro> recorded)
+        => recorded.TrueForAll(d => !d.Condition.IsAlways && !d.Condition.IsUnknown && !IsInRootFile(d.Definition.NameToken))
+           && _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? header)
+           && IsCurrent(name, header);
 
     /// <summary>キーワードが有効なときの定義 (値 1) を作る。</summary>
     /// <param name="nameToken">位置の基準とする名前のトークン。</param>

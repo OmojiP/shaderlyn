@@ -293,10 +293,22 @@ internal sealed partial class ShaderPreprocessor
 
                 // 並べた条件の式を評価するときの展開は、どれか 1 つの構成の値のためではない (分岐はどちらも並ぶ)。
                 // 読み飛ばす分岐の中の式も、分岐を選ぶのに使用しない。どちらも、並べた分岐で定義したマクロを使用したとは数えない (#if USE_CLUSTER_LIGHT_LOOP)。
+                // 構成によらない値に読めた条件 (決して成り立たない・常に成り立つ) も、展開した値ではなく読んだ条件で分岐を選ぶ。
+                // 並べた分岐の中のマクロ表は既定の構成の定義を持つので、展開した値はその分岐の構成のものとは限らない。
+                // Unreal の頂点ファクトリの分岐の中の #if NEEDS_PER_INSTANCE_PARAMS は、本体が参照する USE_DITHERED_LOD_TRANSITION を、別の頂点ファクトリの定義で展開していた。
+                bool? readValue = isStatic && !neverTrue && read is { IsUnknown: false } constant
+                    ? constant.IsAlways ? true : constant.IsNever ? false : null
+                    : null;
+
                 bool choosing = kept is null && !isStatic && !skipped;
-                _evaluatingKeptCondition = kept is not null || skipped;
+                _evaluatingKeptCondition = kept is not null || skipped || readValue is not null;
                 bool taken = EvaluateUnmergedCondition(line, choosing, directiveToken);
                 _evaluatingKeptCondition = false;
+
+                if (readValue is { } value && !skipped)
+                {
+                    taken = value;
+                }
 
                 if (choosing)
                 {
@@ -963,6 +975,16 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition? within = first;
         int depth = 0;
 
+        // 領域の分岐の中で (入れ子の条件の外で) 先に #define した名前。その後の使用は、その定義で展開される。
+        // Unreal の GpuSkinVertexFactory.ush は、頂点ファクトリ 17〜20 の分岐でそれぞれ取り込まれ、#if GPUSKIN_APEX_CLOTH の中で
+        // NUM_INFLUENCES_PER_VERTEX を定義して使用する。2 度目からは 1 度目の定義 (頂点ファクトリ 17 の条件付き) を呼ぶと数え、
+        // その領域を並べずに頂点ファクトリを並べ直していた。
+        HashSet<string>? definedHere = null;
+
+        // 最初の分岐が、囲む並べた分岐の条件の下でどの構成でも通らないなら、その中の名前は呼び出しではない。
+        // 頂点ファクトリ 19 の分岐の中の #if GPUSKIN_APEX_CLOTH (その頂点ファクトリでは 0) の中の NUM_INFLUENCES_PER_VERTEX (布の頂点ファクトリでだけ定義される) を、以前は呼んでいると数えていた。
+        bool unreachable = first is { } branch && (branch.IsNever || (!branch.IsUnknown && !_options.SymbolConstraints.IsPossible(branch)));
+
         for (int i = start; i < end && i < tokens.Length; i++)
         {
             // 指令の行の名前は呼び出しではない。
@@ -975,7 +997,13 @@ internal sealed partial class ShaderPreprocessor
                 {
                     case "if" or "ifdef" or "ifndef": depth++; break;
                     case "endif": depth--; break;
-                    case "elif" or "else" when depth == 0: within = null; break;
+                    case "elif" or "else" when depth == 0: within = null; definedHere = null; unreachable = false; break;
+                    case "define" when depth == 0 && i + 2 < tokens.Length && tokens[i + 2].Kind == ShaderSyntaxKind.IdentifierToken && !tokens[i + 2].IsAtLineStart:
+                        (definedHere ??= new(StringComparer.Ordinal)).Add(tokens[i + 2].Text);
+                        break;
+                    case "undef" when depth == 0 && i + 2 < tokens.Length && !tokens[i + 2].IsAtLineStart:
+                        definedHere?.Remove(tokens[i + 2].Text);
+                        break;
                     default: break;
                 }
 
@@ -989,6 +1017,7 @@ internal sealed partial class ShaderPreprocessor
             // 単位ごとの複製で定義を差し替えているマクロは、複製の中では 1 通りに決まっている (TryHoistUnitWithDirectives)。
             // 記録の上で構成で変わらないマクロでも、並べなかった領域で選んだ定義がこの領域のシンボルで変わるなら呼んでいる (ChoiceOverlaps)。
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
+                && !unreachable && definedHere?.Contains(tokens[i].Text) != true
                 && !IsUnitHoisting(tokens[i].Text)
                 && (IsConditionallyDefined(tokens[i].Text)
                     ? !IsDecidedByUnmergedRegions(tokens[i].Text, regionSymbols)
@@ -1520,15 +1549,34 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <param name="name">マクロの名前。</param>
     /// <param name="current">今のマクロ表の定義。</param>
-    /// <returns>記録した定義の条件を合わせると「常に」になり、どの定義も同じ本体の場合は <see langword="true"/>。</returns>
+    /// <returns>
+    /// 今いる並べた分岐の条件の下で、記録した定義の条件を合わせると「常に」になり、どの定義も同じ本体の場合は <see langword="true"/>。
+    /// </returns>
     /// <remarks>
+    /// <para>
+    /// <b>今いる並べた分岐の条件 (<see cref="CurrentCondition"/>) と同時に成り立たない定義は見ない。</b>
+    /// Unreal の頂点ファクトリの分岐 (<c>#if SHADERLYN_VERTEX_FACTORY == 2</c>) の中で取り込んだ LocalVertexFactoryCommon.ush は、
+    /// <c>NEEDS_PER_INSTANCE_PARAMS</c> をその分岐の条件の下で定義し、同じ分岐の中の <c>#if NEEDS_PER_INSTANCE_PARAMS</c> で使用する。
+    /// 以前はすべての構成を覆うかで判定したので本体を条件として解析せず、その場の値で分岐を選び、頂点ファクトリを並べ直していた。
+    /// </para>
+    /// <para>
     /// <b>並べずに展開しているキーワードを、この構成の値に置き換えずに判定する</b> (<see cref="FixUnmergedSymbols"/> を通さない)。
     /// 置き換えると、キーワードごとに書き分けたマクロ (<c>#ifdef LOW</c> の中と外の <c>REJECTION</c>) も、この構成では 1 つの定義になる。
     /// その本体で条件を解析すると、既定の構成の木ではその領域を並べず、ほかの構成の木もその領域を並べない (既定の木が並べた領域だけを並べる) ので、
     /// 本体が別の構成の分岐はどの木にも載らなかった。
+    /// </para>
+    /// <para>
+    /// <b>どの記録にも存在しない名前は、今の定義を書いた位置で判定する</b> (<see cref="MacroDefinition.IsDefinedOutsideBranches"/>)。
+    /// 利用者のファイルでないヘッダが並べた分岐の外で定義した名前は、記録しない (ヘッダの数千のマクロを抱えないため)。
+    /// Unreal の Material.ush (生成物) は <c>HAS_INSTANCE_LOCAL_TO_WORLD_PS</c> を、頂点ファクトリで値の変わる <c>USE_INSTANCE_CULLING</c> などを参照する本体で無条件に定義し、
+    /// <c>#if HAS_INSTANCE_LOCAL_TO_WORLD_PS</c> と使用する。以前は記録が存在しないので本体を条件として解析せず、その場の値で分岐を選び、
+    /// 頂点ファクトリを並べ直していた。
+    /// 並べなかった領域で選んだ定義 (<see cref="_unmergedChoiceSymbols"/>) は、別の構成では本体が変わるので除く。
+    /// </para>
     /// </remarks>
     private bool IsDefinedSameInEveryConfiguration(string name, MacroDefinition current)
     {
+        SymbolCondition enclosing = CurrentCondition;
         SymbolCondition covered = SymbolCondition.Never;
         bool any = false;
 
@@ -1536,13 +1584,19 @@ internal sealed partial class ShaderPreprocessor
         {
             foreach (ConditionalMacro definition in root)
             {
+                any = true;
+
+                if (IsOutside(definition.Condition))
+                {
+                    continue;
+                }
+
                 if (definition.Condition.IsUnknown || !IsSameDefinition(name, definition.Definition, current))
                 {
                     return false;
                 }
 
                 covered = covered.Or(definition.Condition);
-                any = true;
             }
         }
 
@@ -1555,18 +1609,35 @@ internal sealed partial class ShaderPreprocessor
 
             foreach (ConditionalDefinition definition in header.Definitions)
             {
+                any = true;
+
+                if (IsOutside(definition.Condition))
+                {
+                    continue;
+                }
+
                 if (definition.Condition.IsUnknown || !IsSameDefinition(name, definition.Definition, current))
                 {
                     return false;
                 }
 
                 covered = covered.Or(definition.Condition);
-                any = true;
             }
         }
 
-        return any
-               && (covered.IsAlways || !_options.SymbolConstraints.IsPossible(_options.SymbolConstraints.Apply(covered.Negate())));
+        // 記録が存在しないのは、利用者のファイルでないヘッダが、並べた分岐の外で定義した名前である。
+        // 構成によって結果が変わる条件の外の #define で定義し、並べなかった領域で選んだ定義でもなければ、どの構成でも同じ本体である。
+        if (!any)
+        {
+            return current.IsDefinedOutsideBranches
+                   && !(_conditionallyDefinedMacros.Contains(name) && _unmergedChoiceSymbols.ContainsKey(name));
+        }
+
+        return covered.IsAlways || !_options.SymbolConstraints.IsPossible(_options.SymbolConstraints.Apply(enclosing.And(covered.Negate())));
+
+        // 今いる並べた分岐の条件と同時に成り立たない定義は、ここでは有効でない。
+        bool IsOutside(SymbolCondition condition)
+            => !enclosing.IsAlways && !condition.IsUnknown && !_options.SymbolConstraints.IsPossible(enclosing.And(condition));
     }
 
     /// <summary>本体に、名前が続かない <c>defined</c> があるかを判定する。</summary>
@@ -1713,6 +1784,19 @@ internal sealed partial class ShaderPreprocessor
         foreach ((SymbolCondition when, MacroDefinition? definition) in definitions)
         {
             int value = 0;
+
+            // 本体が名前を参照する定義は、まず本体を条件として解析する。名前の値をマクロ表の定義で展開すると、
+            // 並べた分岐の中では既定の構成の定義で展開することになる (その分岐の構成の定義とは限らない)。
+            // Unreal の頂点ファクトリ 5 の分岐の中の NEEDS_PER_INSTANCE_PARAMS の本体は USE_INSTANCE_CULLING を参照する。
+            // その分岐の中では値が 1 に決まるので構成で変わる名前とは判定しないが、マクロ表には既定の構成の 0 が入っている。
+            if (definition is not null
+                && !compares
+                && definition.Body.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken)
+                && ReadDefinitionBodyCondition(definition, reading) is { } read)
+            {
+                condition = condition.Or(when.And(read));
+                continue;
+            }
 
             // 本体がキーワードを参照する定義は、本体を条件として解析する。
             if (definition is not null && ReferencesConfigurationDependentName(definition.Body))

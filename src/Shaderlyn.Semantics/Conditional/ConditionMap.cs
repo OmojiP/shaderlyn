@@ -25,6 +25,65 @@ internal readonly record struct ConditionalRegion(Location Location, SymbolCondi
 internal readonly record struct HoistedToken(ShaderSyntaxToken Copy, SymbolCondition Condition);
 
 /// <summary>
+/// 同じ木に 2 度以上取り込んだファイルの中の、条件付きで残された範囲 1 つ分。
+/// </summary>
+/// <param name="Start">その木のトークン列での、範囲の先頭の番号。</param>
+/// <param name="End">範囲の末尾の次の番号。</param>
+/// <param name="Condition">その範囲が存在する条件。</param>
+internal readonly record struct TokenRegion(int Start, int End, SymbolCondition Condition);
+
+/// <summary>
+/// 1 本の木の、トークンの番号で引く範囲 (<see cref="TokenRegion"/>)。
+/// </summary>
+/// <param name="Positions">
+/// 先頭か末尾のトークンが 2 度以上取り込んだファイルのものであるノードの、先頭と末尾のトークンの、木のトークン列での番号。
+/// </param>
+/// <param name="Regions">範囲。</param>
+/// <remarks>
+/// <para>
+/// <b>同じファイルを 2 度取り込んだ木では、範囲を位置で引けない。</b>
+/// 2 つの取り込みの範囲が同じ位置に重なり、どちらの取り込みのノードにも両方の条件が掛かる。
+/// HDRP の Lit.shader の DepthOnly パスは、<c>#ifdef WRITE_NORMAL_BUFFER</c> で LitSharePass.hlsl を、
+/// <c>#else</c> で LitDepthPass.hlsl を取り込み、どちらもインクルードガードの無い VaryingMesh.hlsl を取り込む。
+/// 両方の分岐を並べると、構造体 <c>AttributesMesh</c> が 1 本の木に 2 つ現れ、
+/// メンバーに <c>WRITE_NORMAL_BUFFER</c> と <c>!WRITE_NORMAL_BUFFER</c> の両方が掛かって「決して成り立たない」になった。
+/// そのメンバーの参照を、存在しない構成があると報告していた (CF0313)。
+/// </para>
+/// <para>
+/// トークンのインスタンスでは引けない。字句解析の結果を使うので、2 つの取り込みのトークンは同じインスタンスである。
+/// ノードの位置は、木をトークン列の順にたどって求める (<c>ConditionMapBuilder.FindPositions</c>)。
+/// </para>
+/// </remarks>
+internal sealed record TokenRegions(Dictionary<ShaderSyntaxNode, (int Start, int End)> Positions, List<TokenRegion> Regions)
+{
+    /// <summary>ノードを含む範囲の条件を掛け合わせる。</summary>
+    /// <param name="node">対象のノード。</param>
+    /// <returns>条件。含む範囲が無ければ「常に」。</returns>
+    /// <remarks>
+    /// 先頭と末尾のトークンがどちらも範囲の中にあれば、ノードはその範囲の中にある。
+    /// </remarks>
+    public SymbolCondition ConditionOf(ShaderSyntaxNode node)
+    {
+        SymbolCondition condition = SymbolCondition.Always;
+
+        if (!Positions.TryGetValue(node, out (int Start, int End) position))
+        {
+            return condition;
+        }
+
+        foreach (TokenRegion region in Regions)
+        {
+            if (region.Start <= position.Start && position.End < region.End)
+            {
+                condition = condition.And(region.Condition);
+            }
+        }
+
+        return condition;
+    }
+}
+
+/// <summary>
 /// 構文木のノードが、どのシンボルの組み合わせのもとで存在するか。
 /// </summary>
 /// <remarks>
@@ -42,7 +101,7 @@ public sealed class ConditionMap
 {
     /// <summary>すべてのノードが無条件で、突き合わせも済んでいる索引。</summary>
     /// <remarks>シンボルバリアントが無い場合に使う。条件を引くと必ず「常に」を返す。</remarks>
-    public static ConditionMap Empty { get; } = new([], [], [], [], SymbolConstraints.Empty, [], []);
+    public static ConditionMap Empty { get; } = new([], [], [], [], SymbolConstraints.Empty, [], [], []);
 
     private readonly Dictionary<ShaderSyntaxNode, SymbolCondition> _conditions;
     private readonly ImmutableArray<ConditionalRegion> _regions;
@@ -51,6 +110,7 @@ public sealed class ConditionMap
     private readonly SymbolConstraints _constraints;
     private readonly Dictionary<ShaderSyntaxToken, HoistedToken> _hoisted;
     private readonly Dictionary<SyntaxNode, (int Start, string? Kernel)> _blockByRoot;
+    private readonly Dictionary<SyntaxNode, TokenRegions> _tokenRegions;
 
     internal ConditionMap(
         Dictionary<ShaderSyntaxNode, SymbolCondition> conditions,
@@ -59,9 +119,11 @@ public sealed class ConditionMap
         Dictionary<ShaderSyntaxNode, List<ConditionalNode>> inserted,
         SymbolConstraints constraints,
         Dictionary<ShaderSyntaxToken, HoistedToken> hoisted,
-        Dictionary<SyntaxNode, (int Start, string? Kernel)> blockByRoot)
+        Dictionary<SyntaxNode, (int Start, string? Kernel)> blockByRoot,
+        Dictionary<SyntaxNode, TokenRegions> tokenRegions)
     {
         _blockByRoot = blockByRoot;
+        _tokenRegions = tokenRegions;
         _constraints = constraints;
         _conditions = conditions;
         _regions = regions;
@@ -186,6 +248,12 @@ public sealed class ConditionMap
             }
         }
 
+        // 同じ木に 2 度以上取り込んだファイルの範囲は、トークンの番号で引く (TokenRegions)。
+        if (_tokenRegions.Count > 0 && _tokenRegions.TryGetValue(RootOf(node), out TokenRegions? own))
+        {
+            condition = condition.And(own.ConditionOf(node));
+        }
+
         // 定義ごとに複製した文から出た条件。複製はどれも同じ位置にあるので、トークンで引く。
         if (GetHoistedCondition(node) is { } hoisted)
         {
@@ -217,12 +285,7 @@ public sealed class ConditionMap
             return _regions;
         }
 
-        SyntaxNode root = node;
-
-        while (root.Parent is { } parent)
-        {
-            root = parent;
-        }
+        SyntaxNode root = RootOf(node);
 
         if (_regionsByRoot.TryGetValue(root, out ImmutableArray<ConditionalRegion> own))
         {
@@ -230,6 +293,21 @@ public sealed class ConditionMap
         }
 
         return _blockByRoot.ContainsKey(root) ? [] : _regions;
+    }
+
+    /// <summary>ノードのある木の根を返す。</summary>
+    /// <param name="node">対象のノード。</param>
+    /// <returns>木の根。</returns>
+    private static SyntaxNode RootOf(SyntaxNode node)
+    {
+        SyntaxNode root = node;
+
+        while (root.Parent is { } parent)
+        {
+            root = parent;
+        }
+
+        return root;
     }
 
     /// <summary>

@@ -200,6 +200,16 @@ internal sealed partial class ShaderPreprocessor
     private bool IsInKeptBranch
         => _conditionals.Count > 0 && _conditionals[^1].KeptCondition is not null;
 
+    /// <summary>外側も含めて、両方の分岐を残す条件の中にいるかどうか。</summary>
+    /// <remarks>
+    /// <para>
+    /// 並べた分岐の中で取り込んだヘッダの中では、一番内側はインクルードガード (並べない <c>#ifndef</c>) なので <see cref="IsInKeptBranch"/> は成り立たないが、
+    /// 位置の条件 (<see cref="CurrentCondition"/>) は外側の並べた分岐の条件である。範囲を区切る処理 (文の複製) はこちらで判断する。
+    /// </para>
+    /// </remarks>
+    private bool IsInsideKeptBranch
+        => _conditionals.Exists(state => state.KeptCondition is not null);
+
     /// <summary>
     /// 今の位置に付ける条件。両方を残す条件の中でなければ「常に」。
     /// </summary>
@@ -831,11 +841,17 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>
     /// 名前が、条件の中でどの構成についても読める形かを判定する。キーワード・値を持つシンボル・構成によらないマクロと、
-    /// それだけを参照する本体を、どの構成でも同じに定義したマクロである。
+    /// それだけを参照する本体を、どの構成でも同じに定義したマクロか、定義ごとに書き分けたマクロである。
     /// </summary>
     /// <param name="name">名前。</param>
     /// <param name="depth">本体をたどった深さ。</param>
     /// <returns>読める形であれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <b>定義ごとに値を読むマクロ (<see cref="ReadMacroValueAtom"/>) も、どの定義の本体も読める形なら読める。</b>
+    /// Unreal の頂点ファクトリの分岐の中の <c>#if NEEDS_PER_INSTANCE_PARAMS</c> は、本体が参照する <c>USE_INSTANCE_CULLING</c> (生成物で頂点ファクトリごとに書き分けた) を
+    /// 定義ごとの値で読み、「決して成り立たない」と分かる。以前はこの構成の値でしか読めないとして構成によらない条件とせず、
+    /// その場の値で式を評価して、頂点ファクトリを並べ直していた。
+    /// </remarks>
     private bool IsReadThroughBody(string name, int depth)
     {
         if (_options.BothBranchSymbols.Contains(name)
@@ -846,12 +862,27 @@ internal sealed partial class ShaderPreprocessor
             return true;
         }
 
-        return depth < MaxConditionMacroDepth
-               && _macros.TryGetValue(name, out MacroDefinition? macro)
-               && !macro.IsFunctionLike
-               && !HasDefinedWithoutOperand(macro.Body)
-               && IsDefinedSameInEveryConfiguration(name, macro)
-               && macro.Body.All(token => token.Kind != ShaderSyntaxKind.IdentifierToken || IsReadThroughBody(token.Text, depth + 1));
+        if (depth >= MaxConditionMacroDepth)
+        {
+            return false;
+        }
+
+        if (_macros.TryGetValue(name, out MacroDefinition? macro)
+            && !macro.IsFunctionLike
+            && !HasDefinedWithoutOperand(macro.Body)
+            && IsDefinedSameInEveryConfiguration(name, macro)
+            && IsBodyReadThrough(macro))
+        {
+            return true;
+        }
+
+        // 条件付きで書き分けたマクロは、定義ごとに値を読む (ReadMacroValueAtom)。どの定義の本体も読める形なら、どの構成についても読める。
+        return GetHoistableDefinitions(name, checkCallForm: false, anyCount: true) is { } definitions
+               && definitions.TrueForAll(d => d.Definition is null
+                                              || (!d.Definition.IsFunctionLike && !HasDefinedWithoutOperand(d.Definition.Body) && IsBodyReadThrough(d.Definition)));
+
+        bool IsBodyReadThrough(MacroDefinition definition)
+            => definition.Body.All(token => token.Kind != ShaderSyntaxKind.IdentifierToken || IsReadThroughBody(token.Text, depth + 1));
     }
 
     /// <summary>今の位置が、構成によって結果が変わる条件の中にあるかどうか。</summary>

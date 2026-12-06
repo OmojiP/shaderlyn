@@ -89,11 +89,11 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         // 構造体の波括弧による初期化は、メンバーを平らにして数える。
         // 構成をまたいで集めると、別の構成のメンバー数で数えることになる。
         // 初期化を書いた木と同じ木の宣言だけを見る。
-        Dictionary<AnalyzedProgram, Dictionary<string, StructDeclarationSyntax>> structsByProgram = [];
+        Dictionary<AnalyzedProgram, ProgramStructs> structsByProgram = [];
 
         foreach ((DeclarationSyntax declaration, AnalyzedProgram program) in compilation.EnumerateRuleDeclarations())
         {
-            if (!structsByProgram.TryGetValue(program, out Dictionary<string, StructDeclarationSyntax>? structs))
+            if (!structsByProgram.TryGetValue(program, out ProgramStructs? structs))
             {
                 structs = structsByProgram[program] = CollectStructs(compilation, program);
             }
@@ -101,7 +101,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             // GLSL の関数の外の変数の初期値 (int a = true; など)。glslang は関数の中と同じく変換を検査する。WGSL の const・override・var も同じ (naga)。
             if ((compilation.IsGlsl || compilation.IsWgsl) && declaration is VariableDeclarationSyntax global && compilation.IsReportable(global))
             {
-                AnalyzeInitializers(context, compilation, program, conditions, compilation.GetExpressionTypeBinder(program), global, structs, reported);
+                AnalyzeInitializers(context, compilation, program, conditions, compilation.GetExpressionTypeBinder(program), global, structs.For(global, conditions), reported);
                 continue;
             }
 
@@ -141,7 +141,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         ConditionMap conditions,
         ExpressionTypeBinder binder,
         FunctionDeclarationSyntax function,
-        IReadOnlyDictionary<string, StructDeclarationSyntax> structs,
+        ProgramStructs structs,
         ReportedLocations reported)
     {
         foreach (SyntaxNode node in function.DescendantNodesAndSelf())
@@ -154,7 +154,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             switch (node)
             {
                 case VariableDeclarationSyntax declaration:
-                    AnalyzeInitializers(context, compilation, program, conditions, binder, declaration, structs, reported);
+                    AnalyzeInitializers(context, compilation, program, conditions, binder, declaration, structs.For(declaration, conditions), reported);
                     break;
 
                 case AssignmentExpressionSyntax assignment:
@@ -1349,21 +1349,96 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     /// どの構成でも釣り合っているのに食い違って見える。
     /// </para>
     /// </remarks>
-    private static Dictionary<string, StructDeclarationSyntax> CollectStructs(
+    private static ProgramStructs CollectStructs(
         ShaderCompilation compilation,
         AnalyzedProgram program)
     {
         Dictionary<string, StructDeclarationSyntax> structs = new(StringComparer.Ordinal);
+        Dictionary<string, List<StructDeclarationSyntax>> copies = new(StringComparer.Ordinal);
 
         foreach (StructDeclarationSyntax structure in program.Structs)
         {
             if (structure.Name.Length > 0 && compilation.IsReportable(structure))
             {
+                if (structs.TryGetValue(structure.Name, out StructDeclarationSyntax? earlier))
+                {
+                    if (!copies.TryGetValue(structure.Name, out List<StructDeclarationSyntax>? list))
+                    {
+                        list = [earlier];
+                        copies[structure.Name] = list;
+                    }
+
+                    list.Add(structure);
+                }
+
                 structs[structure.Name] = structure;
             }
         }
 
-        return structs;
+        return new ProgramStructs(structs, copies);
+    }
+
+    /// <summary>1 本の木の構造体。</summary>
+    /// <param name="Named">名前ごとの、後に現れた宣言。</param>
+    /// <param name="Copies">同じ名前の宣言が 2 つ以上ある構造体の、現れた順の宣言。</param>
+    /// <remarks>
+    /// <b>同じ名前の構造体が、条件の違う写しとして 1 本の木に並ぶことがある。</b>
+    /// 両方の分岐を並べた木には、同じヘッダが分岐ごとに現れることがある。
+    /// HDRP の Unlit.shader では、ACES.hlsl の構造体 <c>SegmentedSplineParams_c9</c> とその変数の初期化が、「常に」の写しと <c>!DEBUG_DISPLAY</c> の写しとして現れる。
+    /// 名前で 1 つだけ覚えると、<c>DEBUG_DISPLAY</c> の初期化を <c>!DEBUG_DISPLAY</c> の写しのメンバーで数え、
+    /// 要素が多すぎると報告していた (CF0412)。
+    /// </remarks>
+    private sealed record ProgramStructs(
+        Dictionary<string, StructDeclarationSyntax> Named,
+        Dictionary<string, List<StructDeclarationSyntax>> Copies)
+    {
+        /// <summary>宣言と同時に存在しうる構造体の宣言を、名前で引けるようにする。</summary>
+        /// <param name="declaration">初期化を書いた宣言。</param>
+        /// <param name="conditions">出現条件の索引。</param>
+        /// <returns>名前から構造体の宣言への表。</returns>
+        /// <remarks>
+        /// 写しのうち、宣言があるどの構成にも存在するもの (宣言の条件を包むもの) の最後を選ぶ。
+        /// 無ければ、宣言と同時に存在しうるものの最後を選ぶ。どれも存在しえなければ、後に現れた宣言のまま。
+        /// 2 度目の取り込みを飛ばしたヘッダ (<c>#pragma once</c> かインクルードガード) の中の写しは、2 度目の条件を足すので、後の写しと条件が重なることがある
+        /// (Unlit.shader の ACES.hlsl)。重なるだけの写しを選ぶと、包まない構成でメンバーが無いことになる。
+        /// </remarks>
+        public IReadOnlyDictionary<string, StructDeclarationSyntax> For(VariableDeclarationSyntax declaration, ConditionMap conditions)
+        {
+            if (Copies.Count == 0)
+            {
+                return Named;
+            }
+
+            SymbolCondition declared = conditions.GetCondition(declaration);
+
+            if (declared.IsUnknown)
+            {
+                return Named;
+            }
+
+            Dictionary<string, StructDeclarationSyntax> chosen = new(Named, StringComparer.Ordinal);
+
+            foreach ((string name, List<StructDeclarationSyntax> list) in Copies)
+            {
+                List<(StructDeclarationSyntax Structure, SymbolCondition Present)> known =
+                [
+                    .. list
+                        .Select(structure => (Structure: structure, Present: conditions.GetCondition(structure)))
+                        .Where(copy => !copy.Present.IsUnknown && conditions.IsPossible(copy.Present.And(declared))),
+                ];
+
+                if (known.FindLast(copy => !conditions.IsPossible(declared.And(copy.Present.Negate()))) is { Structure: not null } covering)
+                {
+                    chosen[name] = covering.Structure;
+                }
+                else if (known.Count > 0)
+                {
+                    chosen[name] = known[^1].Structure;
+                }
+            }
+
+            return chosen;
+        }
     }
 
 }

@@ -42,11 +42,12 @@ internal static class ConditionMapBuilder
             ImmutableArray.CreateBuilder<ConditionalRegion>();
         Dictionary<ShaderSyntaxToken, HoistedToken> hoisted = [];
         Dictionary<AnalyzedProgram, List<Location>> hoistedLocations = [];
+        Dictionary<SyntaxNode, TokenRegions> tokenRegions = new(ReferenceEqualityComparer.Instance);
 
         // バリアントが並べた範囲も集める。バリアントにしか無いノードも、その木で並べた分岐の中にあれば条件が付く
         // (LutBuilder3D.compute の TONEMAPPING_ACES_APPROX の木では、#ifdef HDR_COLORSPACE_CONVERSION を並べた中に呼び出しがある)。
         // 範囲の条件は、有効にしたキーワード以外のものなので、どの構成でも同じ意味を持つ。
-        CollectEmittedRegions([.. programs, .. variants], regions, hoisted, hoistedLocations);
+        CollectEmittedRegions([.. programs, .. variants], regions, hoisted, hoistedLocations, tokenRegions);
 
         foreach (AnalyzedProgram variant in variants)
         {
@@ -103,7 +104,7 @@ internal static class ConditionMapBuilder
             }
         }
 
-        if (conditions.Count == 0 && unmerged.Count == 0 && regions.Count == 0 && hoisted.Count == 0)
+        if (conditions.Count == 0 && unmerged.Count == 0 && regions.Count == 0 && hoisted.Count == 0 && tokenRegions.Count == 0)
         {
             return ConditionMap.Empty;
         }
@@ -121,7 +122,8 @@ internal static class ConditionMapBuilder
             inserted,
             CollectConstraints(programs),
             hoisted,
-            CollectBlocks([.. programs, .. variants]));
+            CollectBlocks([.. programs, .. variants]),
+            tokenRegions);
     }
 
     /// <summary>木の根から、その木のコードブロックを引く表を作る。</summary>
@@ -353,6 +355,7 @@ internal static class ConditionMapBuilder
     /// <param name="regions">集めた範囲を書き出す先。</param>
     /// <param name="hoisted">定義ごとに複製した文のトークンと、その条件を書き出す先。</param>
     /// <param name="hoistedLocations">定義ごとに複製した文の、ソース上の範囲を木ごとに書き出す先。</param>
+    /// <param name="tokenRegions">同じ木に 2 度以上取り込んだファイルの範囲を、木ごとに書き出す先 (<see cref="TokenRegions"/>)。</param>
     /// <remarks>
     /// <para>
     /// <b>これを読まないと、並べた分岐のノードが無条件に見える。</b>
@@ -363,13 +366,15 @@ internal static class ConditionMapBuilder
     /// <para>
     /// 記録はトークンの位置で持っているので、ソース上の範囲に直す。
     /// ノードとの対応は範囲の重なりで取る。
+    /// ただし、同じ木に 2 度以上取り込んだファイルの中の範囲は、トークンの番号のまま持つ (<see cref="TokenRegions"/>)。
     /// </para>
     /// </remarks>
     private static void CollectEmittedRegions(
         ImmutableArray<AnalyzedProgram> programs,
         ImmutableArray<ConditionalRegion>.Builder regions,
         Dictionary<ShaderSyntaxToken, HoistedToken> hoisted,
-        Dictionary<AnalyzedProgram, List<Location>> hoistedLocations)
+        Dictionary<AnalyzedProgram, List<Location>> hoistedLocations,
+        Dictionary<SyntaxNode, TokenRegions> tokenRegions)
     {
         // 同じ木で同じソース範囲を占める領域は、掛け合わせずに足し合わせる (取り込みを繰り返したヘッダ)。
         // ほかの木の領域とはまとめない。範囲は、それを並べた木のノードにだけ当てる (ConditionMap.FindRegions)。
@@ -385,6 +390,12 @@ internal static class ConditionMapBuilder
             // 同じ範囲になり、足すと内側の条件が消える。値で書き分けた宣言どうしを二重の宣言と報告していた
             // (Unreal の HairStrandsVelocity.usf の OutVelocityTexture)。
             SymbolCondition analyzed = program.AnalyzedCondition;
+
+            HashSet<SourceText>? repeated = result.ConditionalRegions.IsDefaultOrEmpty ? null : FindRepeatedSources(result.Tokens, result.ConditionalRegions);
+
+            // 同じトークンの範囲 (2 度目の取り込みを飛ばしたヘッダに写した範囲。ShaderPreprocessor.AddSkippedReincludeRanges) は、位置の範囲と同じく足し合わせる。
+            Dictionary<(int Start, int End), int> tokenRegionIndex = [];
+            TokenRegions? own = null;
 
             foreach (ConditionalTokenRange range in result.ConditionalRegions)
             {
@@ -409,11 +420,26 @@ internal static class ConditionMapBuilder
                     continue;
                 }
 
-                foreach (Location location in GetRegionLocations(result.Tokens, range))
+                foreach ((Location location, int start, int end) in GetRegionPieces(result.Tokens, range))
                 {
-                    (SyntaxNode Root, SourceText Source, TextSpan Span) key = (program.Tree.Root, location.Source, location.Span);
-
                     SymbolCondition present = range.Condition.And(analyzed);
+
+                    if (repeated is not null && repeated.Contains(location.Source))
+                    {
+                        own ??= new TokenRegions(FindPositions(program.Tree.Root, result.Tokens, repeated), []);
+
+                        if (tokenRegionIndex.TryGetValue((start, end), out int index))
+                        {
+                            own.Regions[index] = own.Regions[index] with { Condition = own.Regions[index].Condition.Or(present) };
+                            continue;
+                        }
+
+                        tokenRegionIndex[(start, end)] = own.Regions.Count;
+                        own.Regions.Add(new TokenRegion(start, end, present));
+                        continue;
+                    }
+
+                    (SyntaxNode Root, SourceText Source, TextSpan Span) key = (program.Tree.Root, location.Source, location.Span);
 
                     if (byLocation.TryGetValue(key, out SymbolCondition existing))
                     {
@@ -424,6 +450,11 @@ internal static class ConditionMapBuilder
                     byLocation[key] = present;
                     order.Add(key);
                 }
+            }
+
+            if (own is not null)
+            {
+                tokenRegions[program.Tree.Root] = own;
             }
         }
 
@@ -486,6 +517,17 @@ internal static class ConditionMapBuilder
     private static IEnumerable<Location> GetRegionLocations(
         ImmutableArray<ShaderSyntaxToken> tokens,
         ConditionalTokenRange range)
+        => GetRegionPieces(tokens, range).Select(piece => piece.Location);
+
+    /// <summary>
+    /// トークンの範囲を、出どころの続く区切りごとに、ソース上の範囲とトークンの番号の範囲に直す (<see cref="GetRegionLocations"/>)。
+    /// </summary>
+    /// <param name="tokens">展開後のトークン列。</param>
+    /// <param name="range">対象の範囲。</param>
+    /// <returns>区切りごとの位置と、その先頭の番号と末尾の次の番号。</returns>
+    private static IEnumerable<(Location Location, int Start, int End)> GetRegionPieces(
+        ImmutableArray<ShaderSyntaxToken> tokens,
+        ConditionalTokenRange range)
     {
         if (range.Start < 0 || range.Start >= tokens.Length || range.Length <= 0)
         {
@@ -493,6 +535,7 @@ internal static class ConditionMapBuilder
         }
 
         int last = Math.Min(range.Start + range.Length, tokens.Length);
+        int pieceStart = range.Start;
         ShaderSyntaxToken first = tokens[range.Start];
         int end = first.Span.End;
 
@@ -500,8 +543,9 @@ internal static class ConditionMapBuilder
         {
             if (!ReferenceEquals(tokens[i].Source, first.Source))
             {
-                yield return Location.Create(first.Source, TextSpan.FromBounds(first.Span.Start, end));
+                yield return (Location.Create(first.Source, TextSpan.FromBounds(first.Span.Start, end)), pieceStart, i);
 
+                pieceStart = i;
                 first = tokens[i];
                 end = first.Span.End;
                 continue;
@@ -510,8 +554,162 @@ internal static class ConditionMapBuilder
             end = Math.Max(end, tokens[i].Span.End);
         }
 
-        yield return Location.Create(first.Source, TextSpan.FromBounds(first.Span.Start, end));
+        yield return (Location.Create(first.Source, TextSpan.FromBounds(first.Span.Start, end)), pieceStart, last);
     }
+
+    /// <summary>
+    /// 同じ木に 2 度以上取り込んだファイルを求める。
+    /// </summary>
+    /// <param name="tokens">展開後のトークン列。</param>
+    /// <param name="ranges">条件付きで残したトークンの範囲。</param>
+    /// <returns>そのファイル。無ければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>同じファイルのトークンの位置が、前のトークンより前へ戻るファイルである。</b>
+    /// 1 度の取り込みの中では、位置は後ろへ進む。マクロ展開で生まれたトークンは呼び出し位置に揃えてある。
+    /// 2 度の取り込みは、トークン列の上で隣り合うこともある。
+    /// HDRP の LitDepthPass.hlsl は、VaryingMesh.hlsl を取り込む前の行が指令だけなので、
+    /// <c>#ifdef</c> の分岐で取り込んだ VaryingMesh.hlsl の直後に、<c>#else</c> の分岐で取り込んだものが続く。
+    /// </para>
+    /// <para>
+    /// 定義ごとに複製した文の境目でも位置が戻るが、数えない。複製はトークンで引いている (<see cref="AddHoistedRange"/>)。
+    /// </para>
+    /// </remarks>
+    private static HashSet<SourceText>? FindRepeatedSources(
+        ImmutableArray<ShaderSyntaxToken> tokens,
+        ImmutableArray<ConditionalTokenRange> ranges)
+    {
+        HashSet<int> copies = [.. ranges.Where(range => range.IsHoisted).Select(range => range.Start)];
+        Dictionary<SourceText, int> lastStarts = new(ReferenceEqualityComparer.Instance);
+        HashSet<SourceText>? repeated = null;
+        SourceText? current = null;
+        int lastStart = -1;
+
+        for (int i = 0; i < tokens.Length; i++)
+        {
+            ShaderSyntaxToken token = tokens[i];
+
+            if (!ReferenceEquals(token.Source, current))
+            {
+                if (current is not null)
+                {
+                    lastStarts[current] = lastStart;
+                }
+
+                current = token.Source;
+                lastStart = lastStarts.TryGetValue(current, out int previous) ? previous : -1;
+            }
+
+            if (token.Span.Start < lastStart && !copies.Contains(i))
+            {
+                (repeated ??= new(ReferenceEqualityComparer.Instance)).Add(current);
+            }
+
+            lastStart = token.Span.Start;
+        }
+
+        return repeated;
+    }
+
+    /// <summary>
+    /// 先頭か末尾のトークンが 2 度以上取り込んだファイルのものであるノードの、木のトークン列での位置を求める。
+    /// </summary>
+    /// <param name="root">木の根。</param>
+    /// <param name="tokens">展開後のトークン列。</param>
+    /// <param name="repeated">2 度以上取り込んだファイル。</param>
+    /// <returns>ノードから、先頭と末尾のトークンの番号への表。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>木の子を出現順にたどり、トークンをトークン列と前から順に照らし合わせる。</b>
+    /// 同じインスタンスが 2 か所に現れても、前から順に照らすので取り違えない。
+    /// 構文解析が補ったトークン (<see cref="ShaderSyntaxToken.IsMissing"/>) はトークン列に無いので飛ばす。
+    /// </para>
+    /// <para>
+    /// 2 度以上取り込んだファイルのトークンを含まない部分木は、たどらずに末尾のトークンまで進める。
+    /// そのトークンはどれも 1 か所にしか現れないので、末尾のトークンを前から探せば位置が決まる。
+    /// 展開後の木は数百万ノードあるので、すべてはたどらない。
+    /// </para>
+    /// </remarks>
+    private static Dictionary<ShaderSyntaxNode, (int Start, int End)> FindPositions(
+        SyntaxNode root,
+        ImmutableArray<ShaderSyntaxToken> tokens,
+        HashSet<SourceText> repeated)
+    {
+        Dictionary<ShaderSyntaxNode, (int Start, int End)> positions = new(ReferenceEqualityComparer.Instance);
+
+        if (root is not ShaderSyntaxNode shaderRoot)
+        {
+            return positions;
+        }
+
+        // 先頭から数えた、2 度以上取り込んだファイルのトークンの数。部分木に含まれるかを数の差で判定する。
+        int[] counts = new int[tokens.Length + 1];
+
+        for (int i = 0; i < tokens.Length; i++)
+        {
+            counts[i + 1] = counts[i] + (repeated.Contains(tokens[i].Source) ? 1 : 0);
+        }
+
+        int next = 0;
+        Walk(shaderRoot);
+        return positions;
+
+        void Walk(ShaderSyntaxNode node)
+        {
+            foreach (ShaderNodeOrToken child in node.ChildNodesAndTokens())
+            {
+                if (child.Token is { } token)
+                {
+                    if (!token.IsMissing && Find(token, next, Window) is int found and >= 0)
+                    {
+                        next = found + 1;
+                    }
+
+                    continue;
+                }
+
+                if (child.Node is not { } inner || inner.FirstToken is not { } first || inner.LastToken is not { } last)
+                {
+                    continue;
+                }
+
+                int start = first.IsMissing ? -1 : Find(first, next, Window);
+                bool own = repeated.Contains(first.Source) || repeated.Contains(last.Source);
+
+                if (start >= 0 && !own && !last.IsMissing && Find(last, start, tokens.Length) is int end and >= 0
+                    && counts[end + 1] == counts[start])
+                {
+                    next = end + 1;
+                    continue;
+                }
+
+                Walk(inner);
+
+                if (own && start >= 0 && next > start)
+                {
+                    positions[inner] = (start, next - 1);
+                }
+            }
+        }
+
+        int Find(ShaderSyntaxToken token, int from, int limit)
+        {
+            int stop = Math.Min(tokens.Length, from + limit);
+
+            for (int i = from; i < stop; i++)
+            {
+                if (ReferenceEquals(tokens[i], token))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    /// <summary>トークンをトークン列と照らすときに、前へ探す数の上限。構文解析が読み飛ばしたトークンがあっても先へ進める。</summary>
+    private const int Window = 256;
 
     /// <summary>バリアントに対応する既定の構成を探す。</summary>
     /// <param name="programs">既定の構成で解析したコードブロック。</param>

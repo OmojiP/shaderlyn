@@ -660,6 +660,96 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition condition = _options.SymbolConstraints.Apply(CurrentCondition);
         _skippedReincludes.Add(new(filePath, condition));
         Record(recording => recording.SkippedReincludes.Add(new(filePath, condition)));
+        ExtendSkippedReincludeDefinitions(filePath, condition);
+    }
+
+    /// <summary>
+    /// 飛ばした 2 度目の取り込みの条件を、1 度目の取り込みで記録したマクロの定義にも足す。
+    /// </summary>
+    /// <param name="filePath">飛ばしたファイル。</param>
+    /// <param name="second">2 度目の取り込みの条件。</param>
+    /// <remarks>
+    /// <para>
+    /// <b>2 度目の条件の構成では、そのファイルはここで初めて取り込まれ、定義もここで有効になる。</b>
+    /// ヘッダの範囲と同じく (<see cref="AddSkippedReincludeRanges"/>)、1 度目の取り込みの条件を外して、2 度目の条件 (1 度目と重ならない部分) を掛けた定義を足す。
+    /// Unreal の SplineMeshShaderParams.h (<c>#pragma once</c>) は、頂点ファクトリ 5 の分岐で初めて取り込まれ、10 と 15 の分岐の取り込みは飛ばす。
+    /// 以前は <c>SPLINE_MESH_PARAMS_FLOAT4_SIZE</c> の記録が頂点ファクトリ 5 の定義だけで、10 の分岐の中では構成で変わる名前と判定し、
+    /// それを使用する領域を並べずに頂点ファクトリを並べ直していた。
+    /// </para>
+    /// <para>
+    /// 記録のすべての定義が、そのファイルと、その 1 度目の取り込みの中で初めて取り込んだファイルのものである名前に限る。
+    /// ほかのファイルが後で書き換えた名前は、2 度目の条件の構成でどちらが後になるかが変わるので、足さない (今までどおり)。
+    /// </para>
+    /// </remarks>
+    private void ExtendSkippedReincludeDefinitions(string filePath, SymbolCondition second)
+    {
+        if (!_firstInclusions.TryGetValue(filePath, out FirstInclusion inclusion)
+            || inclusion.Condition is not { IsAlways: false, IsUnknown: false } first
+            || second.IsUnknown)
+        {
+            return;
+        }
+
+        SymbolCondition added = _options.SymbolConstraints.Apply(second.And(first.Negate()));
+
+        if (added.IsNever || !_options.SymbolConstraints.IsPossible(added) || ForcedValues(first) is not { } forced)
+        {
+            return;
+        }
+
+        ILookup<string, string> children = _firstInclusions.Values.ToLookup(i => i.IncludingFilePath, i => i.FilePath, StringComparer.OrdinalIgnoreCase);
+        HashSet<string> files = Descendants(filePath, children);
+        SortedSet<string> names = new(StringComparer.Ordinal);
+
+        foreach (string file in files)
+        {
+            if (_recordedNamesByFile.TryGetValue(file, out HashSet<string>? recorded))
+            {
+                names.UnionWith(recorded);
+            }
+        }
+
+        foreach (string name in names)
+        {
+            if (_headerDefinitions.TryGetValue(name, out ConditionalDefinitions? header)
+                && !header.Definitions.IsEmpty
+                && header.Definitions.All(d => IsInFiles(d.Definition) && !d.Condition.IsUnknown))
+            {
+                ConditionalDefinition[] extra = [.. header.Definitions.Select(d => d with { Condition = Moved(d.Condition) }).Where(d => IsLive(d.Condition))];
+
+                if (extra.Length > 0)
+                {
+                    SetHeaderDefinition(name, header with { Definitions = [.. header.Definitions, .. extra] });
+                }
+            }
+
+            if (_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? root)
+                && root.TrueForAll(d => IsInFiles(d.Definition) && !IsInRootFile(d.Definition.NameToken) && !d.Condition.IsUnknown))
+            {
+                ConditionalMacro[] extra = [.. root.Select(d => d with { Condition = Moved(d.Condition) }).Where(d => IsLive(d.Condition))];
+
+                if (extra.Length > 0)
+                {
+                    root.AddRange(extra);
+                    ForgetHoistLookups();
+
+                    // 解析しているファイルの記録は、取り込みの展開結果に入らない。使い回すと足した定義が消える。
+                    foreach (IncludeRecording outer in _recordings)
+                    {
+                        outer.Uncacheable = true;
+                    }
+                }
+            }
+        }
+
+        bool IsInFiles(MacroDefinition? definition)
+            => definition is not null && !definition.NameToken.IsFromMacroExpansion && files.Contains(definition.NameToken.Source.FilePath);
+
+        SymbolCondition Moved(SymbolCondition condition)
+            => _options.SymbolConstraints.Apply(condition.Assume(symbol => forced.TryGetValue(symbol, out bool value) ? value : null).And(added));
+
+        bool IsLive(SymbolCondition condition)
+            => !condition.IsNever && !condition.IsUnknown && _options.SymbolConstraints.IsPossible(condition);
     }
 
     /// <summary>
@@ -671,6 +761,22 @@ internal sealed partial class ShaderPreprocessor
     /// 1 度目の取り込みの中で初めて取り込んだファイル (<c>ShadingModels.ush</c> の中の <c>BRDF.ush</c>) の範囲も写す。
     /// 2 度目を飛ばすと、それらのファイルも取り込まれないからである。
     /// ヘッダの中の <c>#if</c> の条件は残る。写した範囲は元と同じ位置なので、条件は「または」で足される (<c>ConditionMapBuilder</c>)。
+    /// </para>
+    /// <para>
+    /// <b>定義ごとに複製した範囲 (<see cref="ConditionalTokenRange.IsHoisted"/>) は、写さずに条件を広げる。</b>
+    /// 複製した範囲はトークンで条件を引くので、写した範囲とは重ならない。以前は広げず、2 度目の条件の構成では複製した文が外れた。
+    /// Unreal の HairStrandsVertexFactoryCommon.ush (<c>#pragma once</c>) は頂点ファクトリ 3 の分岐で初めて取り込まれ、
+    /// 同じファイルの <c>HAIR_REN</c> を使用する <c>return</c> の文を頂点ファクトリ 3 の条件で複製する。
+    /// 頂点ファクトリ 10 の構成では関数だけが残り、値を返さない経路があると報告していた (CF0501)。
+    /// </para>
+    /// <para>
+    /// <b>写すのは、範囲のうち、それらのファイルのトークンの部分だけである。</b>
+    /// 範囲はヘッダの外まで続くことがある。以前は範囲の先頭のトークンがそれらのファイルにあれば範囲を丸ごと写し、
+    /// 取り込み直さないファイルにも 2 度目の条件を足していた。
+    /// HDRP の Lit.shader の GBuffer パスでは、<c>#ifdef DEBUG_DISPLAY</c> の範囲が DebugMipmapStreaming.hlsl の中身まで続き、
+    /// その先頭のファイルの 2 度目の取り込み (条件なし) を写すと、DebugMipmapStreaming.hlsl の関数が「常に」存在することになった。
+    /// 関数の中の定義ごとに複製した <c>return</c> の文は <c>DEBUG_DISPLAY</c> のままなので、
+    /// <c>IsStreaming</c> に値を返さない経路があると報告していた (CF0501)。
     /// </para>
     /// <para>
     /// 1 度目の条件が「かつ」で並べた形でないと外せない。その場合は足さない (今までどおり)。
@@ -686,6 +792,7 @@ internal sealed partial class ShaderPreprocessor
 
         List<ConditionalTokenRange> added = [];
         ILookup<string, string> children = _firstInclusions.Values.ToLookup(i => i.IncludingFilePath, i => i.FilePath, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, List<(int Start, int End)>>? runs = null;
 
         foreach ((string filePath, SymbolCondition second) in _skippedReincludes)
         {
@@ -706,28 +813,91 @@ internal sealed partial class ShaderPreprocessor
             }
 
             HashSet<string> files = Descendants(filePath, children);
+            runs ??= FindFileRuns();
 
-            foreach (ConditionalTokenRange range in _conditionalRegions)
+            // それらのファイルのトークンが続く部分 (トークンの番号の順)。
+            List<(int Start, int End)> spans = [.. files.SelectMany(file => runs.TryGetValue(file, out List<(int Start, int End)>? found) ? found : []).OrderBy(span => span.Start)];
+
+            for (int index = 0; index < _conditionalRegions.Count; index++)
             {
-                if (range.IsHoisted
-                    || range.Start < 0
-                    || range.Start >= _output.Count
-                    || _output[range.Start].Source.FilePath is not { } rangeFile
-                    || !files.Contains(rangeFile))
+                ConditionalTokenRange range = _conditionalRegions[index];
+
+                if (range.Start < 0 || range.Start >= _output.Count || range.Length <= 0)
                 {
                     continue;
                 }
 
                 SymbolCondition inner = range.Condition.Assume(symbol => forced.TryGetValue(symbol, out bool value) ? value : null);
 
-                if (!inner.IsNever && !inner.IsUnknown)
+                if (inner.IsNever || inner.IsUnknown)
                 {
-                    added.Add(range with { Condition = _options.SymbolConstraints.Apply(inner.And(second)) });
+                    continue;
+                }
+
+                // 定義ごとに複製した範囲は、位置ではなくトークンで条件を引く (IsHoisted)。写すと元と重ならないので、条件そのものを広げる。
+                if (range.IsHoisted)
+                {
+                    if (_output[range.Start].Source.FilePath is { } rangeFile && files.Contains(rangeFile))
+                    {
+                        _conditionalRegions[index] = range with { Condition = _options.SymbolConstraints.Apply(range.Condition.Or(inner.And(second))) };
+                    }
+
+                    continue;
+                }
+
+                SymbolCondition copied = _options.SymbolConstraints.Apply(inner.And(second));
+                int end = range.Start + range.Length;
+
+                foreach ((int spanStart, int spanEnd) in spans)
+                {
+                    if (spanEnd <= range.Start)
+                    {
+                        continue;
+                    }
+
+                    if (spanStart >= end)
+                    {
+                        break;
+                    }
+
+                    int start = Math.Max(spanStart, range.Start);
+                    added.Add(range with { Start = start, Length = Math.Min(spanEnd, end) - start, Condition = copied });
                 }
             }
         }
 
         _conditionalRegions.AddRange(added);
+    }
+
+    /// <summary>展開結果のトークンが、同じファイルから続く部分を、ファイルごとに求める。</summary>
+    /// <returns>ファイルのパスから、そのファイルのトークンが続く部分 (先頭の番号と末尾の次の番号) の並び。</returns>
+    private Dictionary<string, List<(int Start, int End)>> FindFileRuns()
+    {
+        Dictionary<string, List<(int Start, int End)>> runs = new(StringComparer.OrdinalIgnoreCase);
+        int start = 0;
+
+        for (int i = 1; i <= _output.Count; i++)
+        {
+            if (i < _output.Count && ReferenceEquals(_output[i].Source, _output[start].Source))
+            {
+                continue;
+            }
+
+            if (_output[start].Source.FilePath is { } path)
+            {
+                if (!runs.TryGetValue(path, out List<(int Start, int End)>? list))
+                {
+                    list = [];
+                    runs[path] = list;
+                }
+
+                list.Add((start, i));
+            }
+
+            start = i;
+        }
+
+        return runs;
     }
 
     /// <summary>ファイルと、その 1 度目の取り込みの中で初めて取り込んだファイルを、たどれる限り集める。</summary>
