@@ -598,6 +598,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
     /// <summary>
     /// マテリアルのシェーダーには、エンジンと同じく <c>IS_MATERIAL_SHADER=1</c> を定義する。
     /// ブレンドモードは既定のマテリアルと同じ不透明 (<c>MATERIALBLENDING_SOLID=1</c>) にする。
+    /// 仮想テクスチャのサンプル数 (<c>NUM_VIRTUALTEXTURE_SAMPLES</c>) も、既定のマテリアルと同じ 0 を定義する。
     /// </summary>
     [Fact]
     public async Task マテリアルのシェーダーにはマテリアルの印を定義する()
@@ -625,6 +626,11 @@ public sealed class UnrealEnvironmentTests : IDisposable
             #elif MATERIALBLENDING_TRANSLUCENT
             float MarkerTranslucent = ;
             #endif
+            #ifndef NUM_VIRTUALTEXTURE_SAMPLES
+            float MarkerNoVirtualTexture = ;
+            #elif NUM_VIRTUALTEXTURE_SAMPLES == 0 && NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS == 0
+            float MarkerNoSamples = ;
+            #endif
             """);
         Write("Shaders/Private/GlobalPass.usf", """
             #if IS_MATERIAL_SHADER
@@ -640,6 +646,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("MaterialPass.usf(5:", output, StringComparison.Ordinal);
         Assert.Contains("MaterialPass.usf(8:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("MaterialPass.usf(10:", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaterialPass.usf(13:", output, StringComparison.Ordinal);
+        Assert.Contains("MaterialPass.usf(15:", output, StringComparison.Ordinal);
         Assert.Contains("GlobalPass.usf(4:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("GlobalPass.usf(2:", output, StringComparison.Ordinal);
     }

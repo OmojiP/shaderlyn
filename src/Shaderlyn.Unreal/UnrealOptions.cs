@@ -1066,11 +1066,19 @@ public sealed partial record UnrealOptions
     /// どれも定義しないと、どのマテリアルにも無い構成を読み、どの <c>#elif</c> にも入らない関数を値を返さないと報告していた
     /// (<c>MobileBasePassPixelShader.usf</c> の <c>FrameBufferBlendOp</c>)。
     /// </para>
+    /// <para>
+    /// <b>仮想テクスチャのサンプル数は、既定のマテリアルと同じ 0 にする</b> (<c>NUM_VIRTUALTEXTURE_SAMPLES</c>、<c>NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS</c>)。
+    /// エンジンはマテリアルを翻訳するときに、サンプル数を必ず定義する (UE 5.5 の <c>HLSLMaterialTranslator.cpp</c>)。
+    /// 定義しないと、<c>VirtualTextureCommon.ush</c> の <c>#ifndef NUM_VIRTUALTEXTURE_SAMPLES</c> の <c>#error</c> に到達し、
+    /// <c>RayTracingMaterialHitShaders.usf</c> などをコンパイルされない構成と伝えていた (CF0104)。
+    /// </para>
     /// </remarks>
     public static ImmutableDictionary<string, string> MaterialShaderMacros { get; } =
         ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal)
             .Add("IS_MATERIAL_SHADER", "1")
-            .Add("MATERIALBLENDING_SOLID", "1");
+            .Add("MATERIALBLENDING_SOLID", "1")
+            .Add("NUM_VIRTUALTEXTURE_SAMPLES", "0")
+            .Add("NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS", "0");
 
     /// <summary>マテリアルのシェーダー (<c>/Engine/Generated/Material.ush</c> を取り込むもの) に、<see cref="MaterialShaderMacros"/> を足す手続きを作る。</summary>
     private static Func<string, IIncludeResolver?, ImmutableDictionary<string, string>> CreateMaterialMacroSelector()
