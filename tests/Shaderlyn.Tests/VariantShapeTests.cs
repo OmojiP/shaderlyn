@@ -779,6 +779,28 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// マクロの本体を通してキーワードを参照する <c>#if</c> の中で書き分けたマクロも、使用する文をすべて複製できたら並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.hlsl は、<c>#define HAS_REFRACTION (defined(_REFRACTION_PLANE) || ...)</c> の <c>#if HAS_REFRACTION</c> の中で
+    /// <c>REFRACTION_MODEL</c> を <c>#if</c>・<c>#elif</c> で書き分ける。行に書かれていないキーワードを複製で補えない理由で記録し、
+    /// 解析しているファイルに書いた場合も、使用する文をすべて複製できても、キーワードごとに展開し直していた。
+    /// </remarks>
+    [Fact]
+    public void マクロの本体を通してキーワードを参照する分岐の中で書き分けたマクロも複製で補う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _PLANE _SPHERE _THIN\n"
+            + "#define HAS_REFRACTION (defined(_PLANE) || defined(_SPHERE) || defined(_THIN))\n"
+            + "#if HAS_REFRACTION\n#if defined(_PLANE)\n#define MODEL(v) (v)\n#elif defined(_SPHERE)\n#define MODEL(v) (-v)\n#elif defined(_THIN)\n#define MODEL(v) (v * 2)\n#endif\n#endif\n"
+            + "float F(float v)\n{\n    float d = 0;\n#if HAS_REFRACTION\n    d = MODEL(v);\n#endif\n    return d;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// ヘッダで書き分けたマクロを文で使用しても、定義ごとに文を複製して並べることを検証する。
     /// </summary>
     /// <remarks>

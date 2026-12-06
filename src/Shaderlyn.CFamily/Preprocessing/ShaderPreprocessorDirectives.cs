@@ -1292,9 +1292,12 @@ internal sealed partial class ShaderPreprocessor
         // 並べられなかったのなら、理由によらず、そのキーワードも並べられなかったと数える。読めなかった場合に限ると、
         // 並べなかった #if に続く #elif BARYCENTRIC_MODE_EXPORT (本体が NANITE_PIXEL_PROGRAMMABLE を参照する) のキーワードの構成を作らず、
         // その分岐はどの木にも載らなかった (Unreal の NaniteRasterizer.usf)。
+        // #define しか無い領域なら、行に書かれたキーワードと同じく、使う文がすべて複製できたかで決める。
+        // 補えない理由として記録すると、#if HAS_REFRACTION (本体が _REFRACTION_PLANE などを参照する) の中で REFRACTION_MODEL を書き分ける形
+        // (HDRP の Lit.hlsl と同じ形) が、解析しているファイルに書いた場合も、使う文をすべて複製できても、キーワードごとに展開し直しになっていた。
         foreach (string symbol in CollectSymbolsThroughMacros(line))
         {
-            AddDeclinedSymbol(symbol, reason, directive);
+            AddDeclinedSymbol(symbol, reason, directive, hoistableMacros);
         }
     }
 
