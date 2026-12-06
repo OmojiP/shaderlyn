@@ -938,10 +938,115 @@ public sealed class UnrealEnvironmentTests : IDisposable
                     }
                 };
 
+                class FBlendPS : public FGlobalShader
+                {
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        EBlendMode Mode = EBlendMode::Default;
+                        if (UsesBlending(Parameters.MaterialParameters))
+                        {
+                            Mode = DefaultBlendMode(Parameters.Platform);
+                        }
+                        OutEnvironment.SetDefine(TEXT("BLEND_DUAL"), Mode == EBlendMode::Dual ? 1u : 0u);
+                        OutEnvironment.SetDefine(TEXT("BLEND_PROGRAMMABLE"), Mode == EBlendMode::Programmable ? 1u : 0u);
+                    }
+                };
+
                 IMPLEMENT_GLOBAL_SHADER(FShadowCS, "/Engine/Private/Shadow.usf", "MainCS", SF_Compute);
+                IMPLEMENT_GLOBAL_SHADER(FBlendPS, "/Engine/Private/Blend.usf", "MainPS", SF_Pixel);
                 IMPLEMENT_GLOBAL_SHADER(FRasterizeVS, "/Engine/Private/Rasterize.usf", "MainVS", SF_Vertex);
                 IMPLEMENT_SHADER_TYPE(template<>, TSimulationPS<PCM_DepthBuffer>, TEXT("/Engine/Private/Simulation.usf"), TEXT("MainPS"), SF_Pixel);
                 IMPLEMENT_SHADER_TYPE(template<>, TSimulationPS<PCM_None>, TEXT("/Engine/Private/Simulation.usf"), TEXT("MainPS"), SF_Pixel);
+                """),
+            ("HitShaders.cpp", """
+                static bool IsSupportedFactory(int32 Factory)
+                {
+                    return false;
+                }
+
+                static bool ShouldCompileForProject(EShaderPlatform Platform)
+                {
+                    return false;
+                }
+
+                static bool ShouldCompileForProject(const FGlobalShaderPermutationParameters& Parameters)
+                {
+                    return true;
+                }
+
+                class FTraceCS : public FGlobalShader
+                {
+                    class FTraceDim : SHADER_PERMUTATION_BOOL("DIM_TRACE");
+                    using FPermutationDomain = TShaderPermutationDomain<FTraceDim>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        return !PermutationVector.Get<FTraceDim>() || ShouldCompileForProject(Parameters);
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FTraceCS, "/Engine/Private/Trace.usf", "MainCS", SF_Compute);
+
+                static bool NeedsHitShader(EBlendMode BlendMode)
+                {
+                    switch (BlendMode)
+                    {
+                        case BLEND_Opaque: return false;
+                        case BLEND_Masked: return true;
+                        default: return false;
+                    }
+                }
+
+                static bool UsesEtcProfile(EShaderPlatform ShaderPlatform)
+                {
+                    switch (ShaderPlatform)
+                    {
+                    case SP_METAL:
+                    case SP_VULKAN_ES3_1_ANDROID:
+                        return true;
+                    default:
+                        break;
+                    }
+                    return false;
+                }
+
+                class FHitCS : public FGlobalShader
+                {
+                    class FHitDim : SHADER_PERMUTATION_BOOL("DIM_HIT");
+                    using FPermutationDomain = TShaderPermutationDomain<FHitDim>;
+
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        OutEnvironment.SetDefine(TEXT("ETC_LIKE"), UsesEtcProfile(Parameters.Platform) ? 1 : 0);
+                    }
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        return !PermutationVector.Get<FHitDim>() || NeedsHitShader(Parameters.MaterialParameters.BlendMode);
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FHitCS, "/Engine/Private/Hit.usf", "MainCS", SF_Compute);
+                """),
+            ("Voxelization.cpp", """
+                bool IsSupportedFactory(int32 Factory)
+                {
+                    return true;
+                }
+                """),
+            ("Voxelization.h", """
+                class FVoxelizeCS : public FGlobalShader
+                {
+                    class FFactoryDim : SHADER_PERMUTATION_BOOL("DIM_FACTORY");
+                    using FPermutationDomain = TShaderPermutationDomain<FFactoryDim>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        return !PermutationVector.Get<FFactoryDim>() || IsSupportedFactory(0);
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FVoxelizeCS, "/Engine/Private/Voxelize.usf", "MainCS", SF_Compute);
                 """),
         ],
         output,
@@ -971,11 +1076,34 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal([0], classes["FRasterizeVS"].Permutations["NANITE_PRIM_SHADER"]!.Value.ToArray());
         Assert.Equal([0, 1], classes["FRasterizeVS"].Permutations["NANITE_MESH_SHADER"]!.Value.ToArray());
 
+        // ほかのファイルの static の関数は呼べない。同じ名前の、ほかのファイルの static でない関数を呼ぶ
+        // (RayTracingMaterialHitShaders.cpp と GPULightmass の IsSupportedVertexFactoryType)。
+        Assert.Equal([0, 1], classes["FVoxelizeCS"].Permutations["DIM_FACTORY"]!.Value.ToArray());
+
+        // 仮引数の数が同じ多重定義は、実引数の名前と同じ名前の仮引数を持つものを呼ぶ (PathTracing.cpp の ShouldCompileGPULightmassShadersForProject)。
+        Assert.Equal([0, 1], classes["FTraceCS"].Permutations["DIM_TRACE"]!.Value.ToArray());
+
+        // 決まらない値の switch は、どの case の return も戻り値の候補にする。最初の case の false と決めない
+        // (PathTracing.cpp の NeedsAnyHitShader(EBlendMode))。
+        Assert.Equal([0, 1], classes["FHitCS"].Permutations["DIM_HIT"]!.Value.ToArray());
+
+        // シェーダープラットフォームで分ける switch は、解析するプラットフォーム (SP_PCD3D_SM6) の case が無ければ default を通る
+        // (RuntimeVirtualTextureRender.cpp の UseEtcProfile)。
+        Assert.Equal("0", classes["FHitCS"].Defines["ETC_LIKE"]);
+
         // 解析では、同時には現れない値の組を、同時には有効にならない組にする。フラグはエンジンが定義するマクロにする。
         (_, VariantSpace variants) = UnrealOptions.MergeClasses([shadow]);
         Assert.True(variants.Constraints.AreExclusive("DIM_INLINE==1", "SHADOW_TYPE==2"));
         Assert.True(variants.Constraints.AreExclusive("DIM_INLINE==1", "PLATFORM_SUPPORTS_REAL_TYPES==0"));
         Assert.Equal([0, 2], variants.ValueSymbols["LIGHT_SOURCE_MODE"].ToArray());
+
+        // 値の決まらない 1 つの変数を別々の定数と比べて決める定義は、どれも値が決まらないが、同時には有効にならない
+        // (MobileBasePassRendering.h の MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING と …_PROGRAMMABLE_BLENDING)。
+        UnrealShaderClass blend = classes["FBlendPS"];
+        Assert.Equal(UnrealShaderClasses.DefinedWithUnknownValue, blend.Defines["BLEND_DUAL"]);
+        Assert.Contains(new KeyValuePair<string, string>("BLEND_DUAL", "BLEND_PROGRAMMABLE"), blend.Exclusions);
+        (_, VariantSpace blendVariants) = UnrealOptions.MergeClasses([blend]);
+        Assert.True(blendVariants.Constraints.AreExclusive("BLEND_DUAL", "BLEND_PROGRAMMABLE"));
 
         // 1 つを除いて「無い」とした値は、残りの値である。DIM_INLINE == 1 と SHADOW_TYPE が 0 でも 1 でもないことは、同時には成り立たない。
         SymbolCondition receiverInline = SymbolCondition.Symbol("DIM_INLINE==1")
@@ -1748,6 +1876,9 @@ public sealed class UnrealEnvironmentTests : IDisposable
     /// <c>UseGPUScene</c> は、解析するプラットフォーム (PC の Direct3D 12、SM6) の答え (使用する) にする。
     /// 決まらないと、<c>VF_SUPPORTS_PRIMITIVE_SCENE_DATA</c> を生成物に書かず、シェーダーが 0 として読んでいた
     /// (UE 5.5 の <c>LocalVertexFactory.cpp</c>。レイトレーシングのヒットシェーダーで <c>#error</c> に到達した)。
+    /// スキンメッシュの頂点ファクトリのテンプレートの実引数 (骨の影響数) は、登録の型の名前 (<c>…Default</c> / <c>…Unlimited</c>) で決める。
+    /// ほかの頂点ファクトリの関数を呼び出しても (<c>FSplineMeshVertexFactory</c> から <c>FLocalVertexFactory::ModifyCompilationEnvironment</c>)、
+    /// <c>Parameters.VertexFactoryType</c> は呼び出した頂点ファクトリである。
     /// </summary>
     [Fact]
     public void 頂点ファクトリのマクロをその頂点ファクトリの答えで決める()
@@ -1768,10 +1899,27 @@ public sealed class UnrealEnvironmentTests : IDisposable
                 	EVertexFactoryFlags::UsedWithMaterials | EVertexFactoryFlags::SupportsPrimitiveIdStream);
                 IMPLEMENT_VERTEX_FACTORY_TYPE(FOtherVertexFactory, "/Engine/Private/OtherVertexFactory.ush",
                 	EVertexFactoryFlags::UsedWithMaterials);
+                void FSplineMeshVertexFactory::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                {
+                	OutEnvironment.SetDefine(TEXT("USE_SPLINEDEFORM"), TEXT("1"));
+                	FLocalVertexFactory::ModifyCompilationEnvironment(Parameters, OutEnvironment);
+                }
+                IMPLEMENT_VERTEX_FACTORY_TYPE(FSplineMeshVertexFactory, "/Engine/Private/LocalVertexFactory.ush",
+                	EVertexFactoryFlags::UsedWithMaterials | EVertexFactoryFlags::SupportsPrimitiveIdStream);
+                enum GPUSkinBoneInfluenceType
+                {
+                	DefaultBoneInfluence,
+                	UnlimitedBoneInfluence
+                };
+                template <GPUSkinBoneInfluenceType BoneInfluenceType>
+                class TGPUSkinVertexFactory : public FGPUBaseSkinVertexFactory
+                {
+                };
                 template <GPUSkinBoneInfluenceType BoneInfluenceType>
                 void TGPUSkinVertexFactory<BoneInfluenceType>::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
                 {
                 	OutEnvironment.SetDefine(TEXT("GPU_SKINNED_MESH_FACTORY"), 1);
+                	OutEnvironment.SetDefine(TEXT("GPUSKIN_UNLIMITED_BONE_INFLUENCE"), BoneInfluenceType == UnlimitedBoneInfluence ? 1 : 0);
                 }
                 IMPLEMENT_GPUSKINNING_VERTEX_FACTORY_TYPE(TGPUSkinVertexFactory, "/Engine/Private/GpuSkinVertexFactory.ush", EVertexFactoryFlags::UsedWithMaterials);
                 """),
@@ -1780,16 +1928,26 @@ public sealed class UnrealEnvironmentTests : IDisposable
         string output = Path.Combine(_workDirectory, "Generated");
         UnrealUniformBufferGenerator.GenerateFromTexts(sources, output);
 
-        // 名前の順: 0 FLocalVertexFactory、1 FOtherVertexFactory、2 TGPUSkinVertexFactoryDefault、3 TGPUSkinVertexFactoryUnlimited。
+        // 名前の順: 0 FLocalVertexFactory、1 FOtherVertexFactory、2 FSplineMeshVertexFactory、3 TGPUSkinVertexFactoryDefault、4 TGPUSkinVertexFactoryUnlimited。
         string defines = File.ReadAllText(Path.Combine(output, UnrealVertexFactories.DefinesFileName)).ReplaceLineEndings("\n");
         string local = Between("#if SHADERLYN_VERTEX_FACTORY == 0", "#elif SHADERLYN_VERTEX_FACTORY == 1");
         string other = Between("#elif SHADERLYN_VERTEX_FACTORY == 1", "#elif SHADERLYN_VERTEX_FACTORY == 2");
-        string skin = Between("#elif SHADERLYN_VERTEX_FACTORY == 2", "#elif SHADERLYN_VERTEX_FACTORY == 3");
+        string spline = Between("#elif SHADERLYN_VERTEX_FACTORY == 2", "#elif SHADERLYN_VERTEX_FACTORY == 3");
+        string skin = Between("#elif SHADERLYN_VERTEX_FACTORY == 3", "#elif SHADERLYN_VERTEX_FACTORY == 4");
+        string unlimited = defines[defines.IndexOf("#elif SHADERLYN_VERTEX_FACTORY == 4", StringComparison.Ordinal)..];
         Assert.Contains("#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 1\n", local, StringComparison.Ordinal);
         Assert.Contains("#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 0\n", other, StringComparison.Ordinal);
 
+        // 呼び出したほかの頂点ファクトリの関数でも、Parameters.VertexFactoryType は呼び出した頂点ファクトリである。
+        Assert.Contains("#define USE_SPLINEDEFORM 1\n", spline, StringComparison.Ordinal);
+        Assert.Contains("#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 1\n", spline, StringComparison.Ordinal);
+
         // テンプレートのクラスの関数 (TGPUSkinVertexFactory<BoneInfluenceType>::ModifyCompilationEnvironment) も実行する。
         Assert.Contains("#define GPU_SKINNED_MESH_FACTORY 1\n", skin, StringComparison.Ordinal);
+
+        // 骨の影響数は、登録の型の名前 (…Default / …Unlimited) が表すテンプレートの実引数で決める。
+        Assert.Contains("#define GPUSKIN_UNLIMITED_BONE_INFLUENCE 0\n", skin, StringComparison.Ordinal);
+        Assert.Contains("#define GPUSKIN_UNLIMITED_BONE_INFLUENCE 1\n", unlimited, StringComparison.Ordinal);
 
         string Between(string start, string end)
             => defines[defines.IndexOf(start, StringComparison.Ordinal)..defines.IndexOf(end, StringComparison.Ordinal)];

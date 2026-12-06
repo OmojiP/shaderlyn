@@ -808,10 +808,16 @@ public sealed partial record UnrealOptions
     /// 読むと、その組み合わせで宣言が無いと報告していた。
     /// </para>
     /// <para>同じ単位のクラスは定義するものが同じなので、どのクラスにもある組だけを使えば足りる。</para>
+    /// <para>
+    /// 値の決まらない定義どうしの組 (同じ式を別の定数と比べた定義。<c>UnrealShaderClasses</c> の <c>ComparisonExclusions</c>) は、定義の名前のまま書いてある。
+    /// 構成の軸ではその名前がシンボルになる。その組を書いていないクラスでも、どちらかの定義の値が 0 なら同時には有効にならない。
+    /// </para>
     /// </remarks>
     private static VariantSpace Exclusions(ImmutableArray<UnrealShaderClass?> classes, VariantSpace variants)
     {
         HashSet<(string, string)>? common = null;
+        HashSet<(string, string)> defineNames = [];
+        List<(UnrealShaderClass Class, HashSet<(string, string)> Own)> classesOwn = [];
 
         foreach (UnrealShaderClass shaderClass in classes.OfType<UnrealShaderClass>())
         {
@@ -823,9 +829,21 @@ public sealed partial record UnrealOptions
                 {
                     own.Add((a, b));
                 }
+                else if (IsDefineName(left) && IsDefineName(right))
+                {
+                    own.Add((left, right));
+                    defineNames.Add((left, right));
+                }
             }
 
-            common = common is null ? own : [.. common.Intersect(own)];
+            classesOwn.Add((shaderClass, own));
+        }
+
+        foreach ((UnrealShaderClass shaderClass, HashSet<(string, string)> own) in classesOwn)
+        {
+            // 定義の名前の組は、書いていないクラスでも、どちらかの定義の値が 0 なら成り立つ。
+            HashSet<(string, string)> holds = [.. own, .. defineNames.Where(pair => ClassDefine(shaderClass, pair.Item1) == "0" || ClassDefine(shaderClass, pair.Item2) == "0")];
+            common = common is null ? holds : [.. common.Intersect(holds)];
         }
 
         return common is null or { Count: 0 }
@@ -836,6 +854,9 @@ public sealed partial record UnrealOptions
             => VariantValues.TryParseAtom(atom, out string? name, out int value) && AxisName(name) is { } axis
                 ? VariantValues.Atom(axis, value)
                 : null;
+
+        bool IsDefineName(string atom)
+            => !VariantValues.TryParseAtom(atom, out _, out _) && variants.Symbols.Contains(atom);
     }
 
     /// <summary>クラスがマクロに与える値。定義しなければ <c>"0"</c>、決まらなければ <see langword="null"/>。</summary>
