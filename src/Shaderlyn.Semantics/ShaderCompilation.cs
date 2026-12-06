@@ -2535,8 +2535,26 @@ public sealed partial class ShaderCompilation
         ImmutableArray<Conditional.NodeConfiguration>.Builder builder =
             ImmutableArray.CreateBuilder<Conditional.NodeConfiguration>();
 
+        // 同じ名前の値のシンボル (QUALITY==1 と QUALITY==2) は、同時には成り立たない。2 つ以上を有効にする組み合わせは試さない。
+        // 試すと、組み合わせごとに論理積を作って成り立つかを判定することになる。Unreal の頂点ファクトリ (20 の値) を 1 本の木に並べると、
+        // 値のシンボルだけで組み合わせが数千になり、値を返さない経路の検査 (CF0501) の時間の大半を占めていた。
+        int[] exclusiveMasks =
+        [
+            .. ordered
+                .Select((symbol, index) => (Name: VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : null, Bit: 1 << index))
+                .Where(atom => atom.Name is not null)
+                .GroupBy(atom => atom.Name, StringComparer.Ordinal)
+                .Where(group => group.Skip(1).Any())
+                .Select(group => group.Aggregate(0, (mask, atom) => mask | atom.Bit)),
+        ];
+
         for (int mask = 0; mask < 1 << ordered.Length; mask++)
         {
+            if (exclusiveMasks.Any(values => System.Numerics.BitOperations.PopCount((uint)(mask & values)) > 1))
+            {
+                continue;
+            }
+
             HashSet<string> enabled = new(StringComparer.Ordinal);
             SymbolCondition assignment = SymbolCondition.Always;
 

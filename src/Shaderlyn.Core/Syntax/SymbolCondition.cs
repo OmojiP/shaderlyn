@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 
@@ -353,6 +354,12 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
             return new([[single.Negate()]]);
         }
 
+        // 同じ条件の否定は、覚えた結果を返す。
+        if (NegationCache.TryGetValue(this, out SymbolCondition cached))
+        {
+            return cached;
+        }
+
         // ¬(t1 ∨ t2) = ¬t1 ∧ ¬t2 であり、
         // ¬(a ∧ b) = ¬a ∨ ¬b なので、各項の否定を順に掛け合わせる。
         SymbolCondition result = Always;
@@ -368,11 +375,35 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
 
             result = result.And(Normalize(negatedTerm));
 
-            if (result.IsUnknown) { return Unknown; }
+            if (result.IsUnknown) { break; }
         }
 
+        if (NegationCache.Count >= MaxNegationCacheEntries)
+        {
+            NegationCache.Clear();
+        }
+
+        NegationCache.TryAdd(this, result);
         return result;
     }
+
+    /// <summary>覚える否定の数の上限。超えたら忘れる。</summary>
+    private const int MaxNegationCacheEntries = 8192;
+
+    /// <summary>
+    /// 否定した結果 (<see cref="Negate"/>)。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>論理和の否定は重く、同じ条件を何度も否定する。</b>
+    /// 積和形の否定は項を掛け合わせて積和形へ戻すので、項の数に対して急に重くなる。
+    /// ルールは、宣言や範囲の条件 (同じもの) を、参照のたびに否定して「無い構成」を求める。
+    /// Unreal の頂点ファクトリ (20 の値) を 1 本の木に並べると条件が大きな論理和になり、
+    /// VelocityShader.usf ではルールの時間の 6 割を否定が占めていた。
+    /// </para>
+    /// <para>条件は不変の値なので、覚えた結果をどこで使ってもよい。並列に走るルールから呼ばれるので、同時に書き込める表にする。</para>
+    /// </remarks>
+    private static readonly ConcurrentDictionary<SymbolCondition, SymbolCondition> NegationCache = new();
 
     /// <summary>
     /// この条件に現れるシンボルの名前を列挙する。

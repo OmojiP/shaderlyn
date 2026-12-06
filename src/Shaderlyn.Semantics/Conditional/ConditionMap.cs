@@ -106,6 +106,17 @@ public sealed class ConditionMap
     private readonly Dictionary<ShaderSyntaxNode, SymbolCondition> _conditions;
     private readonly ImmutableArray<ConditionalRegion> _regions;
     private readonly Dictionary<SyntaxNode, ImmutableArray<ConditionalRegion>> _regionsByRoot;
+
+    /// <summary>
+    /// 木ごと・ファイルごとの範囲。ノードと同じファイルの範囲だけを見れば足りる (<see cref="IsInside"/> はファイルが違えば成り立たない)。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の頂点ファクトリを 1 本の木に並べると、木の範囲が数百になる。ノードごとにすべてを見ると、条件を引く時間がルールの時間の 1 割を超えた。
+    /// </remarks>
+    private readonly Dictionary<SyntaxNode, Dictionary<SourceText, ImmutableArray<ConditionalRegion>>> _regionsByRootAndSource;
+
+    /// <summary>木の根が分からないノードのための、ファイルごとのすべての範囲。</summary>
+    private readonly Dictionary<SourceText, ImmutableArray<ConditionalRegion>> _regionsBySource;
     private readonly Dictionary<ShaderSyntaxNode, List<ConditionalNode>> _inserted;
     private readonly SymbolConstraints _constraints;
     private readonly Dictionary<ShaderSyntaxToken, HoistedToken> _hoisted;
@@ -130,6 +141,10 @@ public sealed class ConditionMap
         _regionsByRoot = regions
             .GroupBy(r => r.Root)
             .ToDictionary(g => g.Key, g => g.ToImmutableArray());
+        _regionsByRootAndSource = _regionsByRoot.ToDictionary(
+            p => p.Key,
+            p => BySource(p.Value));
+        _regionsBySource = BySource(regions);
         _inserted = inserted;
         _hoisted = hoisted;
         UnmergedLocations = unmergedLocations;
@@ -280,19 +295,53 @@ public sealed class ConditionMap
     /// </remarks>
     private ImmutableArray<ConditionalRegion> FindRegions(ShaderSyntaxNode node)
     {
-        if (_regions.IsEmpty || _regionsByRoot.Count == 0)
+        if (_regions.IsEmpty || node.Source is not { } source)
         {
-            return _regions;
+            return [];
+        }
+
+        if (_regionsByRoot.Count == 0)
+        {
+            return InSource(_regionsBySource);
         }
 
         SyntaxNode root = RootOf(node);
 
-        if (_regionsByRoot.TryGetValue(root, out ImmutableArray<ConditionalRegion> own))
+        if (_regionsByRootAndSource.TryGetValue(root, out Dictionary<SourceText, ImmutableArray<ConditionalRegion>>? own))
         {
-            return own;
+            return InSource(own);
         }
 
-        return _blockByRoot.ContainsKey(root) ? [] : _regions;
+        return _blockByRoot.ContainsKey(root) ? [] : InSource(_regionsBySource);
+
+        ImmutableArray<ConditionalRegion> InSource(Dictionary<SourceText, ImmutableArray<ConditionalRegion>> bySource)
+            => bySource.TryGetValue(source, out ImmutableArray<ConditionalRegion> found) ? found : [];
+    }
+
+    /// <summary>範囲をファイルごとに分ける。</summary>
+    private static Dictionary<SourceText, ImmutableArray<ConditionalRegion>> BySource(IEnumerable<ConditionalRegion> regions)
+    {
+        Dictionary<SourceText, ImmutableArray<ConditionalRegion>.Builder> builders = new(ReferenceEqualityComparer.Instance);
+
+        foreach (ConditionalRegion region in regions)
+        {
+            if (!builders.TryGetValue(region.Location.Source, out ImmutableArray<ConditionalRegion>.Builder? builder))
+            {
+                builder = ImmutableArray.CreateBuilder<ConditionalRegion>();
+                builders[region.Location.Source] = builder;
+            }
+
+            builder.Add(region);
+        }
+
+        Dictionary<SourceText, ImmutableArray<ConditionalRegion>> result = new(ReferenceEqualityComparer.Instance);
+
+        foreach ((SourceText source, ImmutableArray<ConditionalRegion>.Builder builder) in builders)
+        {
+            result[source] = builder.ToImmutable();
+        }
+
+        return result;
     }
 
     /// <summary>ノードのある木の根を返す。</summary>

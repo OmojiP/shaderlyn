@@ -1416,6 +1416,13 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 return Named;
             }
 
+            // 宣言の条件が同じなら、選ぶ写しも同じである。写しの条件も 1 度だけ求める。
+            // 宣言ごとにすべての写しの条件を引き直すと、Unreal の頂点ファクトリを並べた木では、このルールの時間の 2 割になっていた。
+            if (_chosen.TryGetValue(declared, out IReadOnlyDictionary<string, StructDeclarationSyntax>? remembered))
+            {
+                return remembered;
+            }
+
             Dictionary<string, StructDeclarationSyntax> chosen = new(Named, StringComparer.Ordinal);
 
             foreach ((string name, List<StructDeclarationSyntax> list) in Copies)
@@ -1423,7 +1430,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 List<(StructDeclarationSyntax Structure, SymbolCondition Present)> known =
                 [
                     .. list
-                        .Select(structure => (Structure: structure, Present: conditions.GetCondition(structure)))
+                        .Select(structure => (Structure: structure, Present: PresentCondition(structure, conditions)))
                         .Where(copy => !copy.Present.IsUnknown && conditions.IsPossible(copy.Present.And(declared))),
                 ];
 
@@ -1437,7 +1444,26 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            _chosen[declared] = chosen;
             return chosen;
+        }
+
+        /// <summary>宣言の条件ごとの、選んだ写し (<see cref="For"/>)。</summary>
+        private readonly Dictionary<SymbolCondition, IReadOnlyDictionary<string, StructDeclarationSyntax>> _chosen = [];
+
+        /// <summary>写しの出現条件。</summary>
+        private readonly Dictionary<StructDeclarationSyntax, SymbolCondition> _present = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>写しの出現条件を、1 度だけ求める。</summary>
+        private SymbolCondition PresentCondition(StructDeclarationSyntax structure, ConditionMap conditions)
+        {
+            if (!_present.TryGetValue(structure, out SymbolCondition present))
+            {
+                present = conditions.GetCondition(structure);
+                _present[structure] = present;
+            }
+
+            return present;
         }
     }
 
