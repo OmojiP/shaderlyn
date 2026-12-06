@@ -43,6 +43,7 @@ internal static class ConditionMapBuilder
         Dictionary<ShaderSyntaxToken, HoistedToken> hoisted = [];
         Dictionary<AnalyzedProgram, List<Location>> hoistedLocations = [];
         Dictionary<SyntaxNode, TokenRegions> tokenRegions = new(ReferenceEqualityComparer.Instance);
+        Dictionary<AnalyzedProgram, Dictionary<SourceText, (int[] Starts, int[] Ends)>> uncopiedIndex = new(ReferenceEqualityComparer.Instance);
 
         // バリアントが並べた範囲も集める。バリアントにしか無いノードも、その木で並べた分岐の中にあれば条件が付く
         // (LutBuilder3D.compute の TONEMAPPING_ACES_APPROX の木では、#ifdef HDR_COLORSPACE_CONVERSION を並べた中に呼び出しがある)。
@@ -70,7 +71,7 @@ internal static class ConditionMapBuilder
             unmerged.AddRange(merged.UnmergedLocations);
 
             // 定義ごとに複製した文の位置のうち、突き合わせが複製を取り違えうるところ。
-            List<Location> ambiguous = FindAmbiguousCopies(baseline, variant, hoistedLocations, hoisted);
+            List<Location> ambiguous = FindAmbiguousCopies(baseline, variant, hoistedLocations, hoisted, uncopiedIndex);
 
             // 1 本の木として見せるための挿入先。親ごとにまとめる。
             foreach (NodeInsertion addition in merged.NodeInsertions)
@@ -148,6 +149,7 @@ internal static class ConditionMapBuilder
     /// <param name="variant">バリアントの木。</param>
     /// <param name="hoistedLocations">木ごとの、複製した文の位置。</param>
     /// <param name="hoisted">複製した文のトークン。</param>
+    /// <param name="uncopiedIndex">木ごとの、複製していないトークンの位置 (<see cref="IndexUncopiedTokens"/>)。1 度だけ作る。</param>
     /// <returns>取り違えうる位置。</returns>
     /// <remarks>
     /// <para>
@@ -166,7 +168,8 @@ internal static class ConditionMapBuilder
         AnalyzedProgram baseline,
         AnalyzedProgram variant,
         Dictionary<AnalyzedProgram, List<Location>> hoistedLocations,
-        Dictionary<ShaderSyntaxToken, HoistedToken> hoisted)
+        Dictionary<ShaderSyntaxToken, HoistedToken> hoisted,
+        Dictionary<AnalyzedProgram, Dictionary<SourceText, (int[] Starts, int[] Ends)>> uncopiedIndex)
     {
         List<Location> ambiguous = [];
 
@@ -184,7 +187,13 @@ internal static class ConditionMapBuilder
 
             foreach (Location location in locations)
             {
-                if (HasUncopiedTokens(other.Tree.PreprocessResult.Tokens, location, hoisted))
+                if (!uncopiedIndex.TryGetValue(other, out Dictionary<SourceText, (int[] Starts, int[] Ends)>? index))
+                {
+                    index = IndexUncopiedTokens(other.Tree.PreprocessResult.Tokens, hoisted);
+                    uncopiedIndex[other] = index;
+                }
+
+                if (HasUncopiedTokens(index, location))
                 {
                     ambiguous.Add(location);
                 }
@@ -192,22 +201,80 @@ internal static class ConditionMapBuilder
         }
     }
 
-    /// <summary>その位置に、複製していないトークンがあるかを判定する。</summary>
+    /// <summary>
+    /// 複製していないトークンの位置を、ファイルごとに始まりの順で並べる (<see cref="HasUncopiedTokens"/>)。
+    /// </summary>
     /// <param name="tokens">展開後のトークン列。</param>
-    /// <param name="location">調べる位置。</param>
     /// <param name="hoisted">複製した文のトークン。</param>
-    /// <returns>あれば <see langword="true"/>。</returns>
-    private static bool HasUncopiedTokens(
+    /// <returns>ファイルから、トークンの始まりと終わりの並び (始まりの順)。</returns>
+    /// <remarks>
+    /// 以前は、複製した文の位置ごとに相手の木のトークンをすべて調べていた。
+    /// HDRP の LayeredLit.shader は構成の木が百を超え、複製した文も多いので、この判定が解析の時間の 2 割を超えていた。
+    /// </remarks>
+    private static Dictionary<SourceText, (int[] Starts, int[] Ends)> IndexUncopiedTokens(
         ImmutableArray<ShaderSyntaxToken> tokens,
-        Location location,
         Dictionary<ShaderSyntaxToken, HoistedToken> hoisted)
     {
+        Dictionary<SourceText, List<(int Start, int End)>> bySource = new(ReferenceEqualityComparer.Instance);
+
         foreach (ShaderSyntaxToken token in tokens)
         {
-            if (ReferenceEquals(token.Source, location.Source)
-                && location.Span.Start <= token.Span.Start
-                && token.Span.End <= location.Span.End
-                && !hoisted.ContainsKey(token))
+            if (hoisted.ContainsKey(token))
+            {
+                continue;
+            }
+
+            if (!bySource.TryGetValue(token.Source, out List<(int Start, int End)>? spans))
+            {
+                spans = [];
+                bySource[token.Source] = spans;
+            }
+
+            spans.Add((token.Span.Start, token.Span.End));
+        }
+
+        Dictionary<SourceText, (int[] Starts, int[] Ends)> index = new(ReferenceEqualityComparer.Instance);
+
+        foreach ((SourceText source, List<(int Start, int End)> spans) in bySource)
+        {
+            spans.Sort((a, b) => a.Start.CompareTo(b.Start));
+            index[source] = ([.. spans.Select(s => s.Start)], [.. spans.Select(s => s.End)]);
+        }
+
+        return index;
+    }
+
+    /// <summary>その位置に、複製していないトークンがあるかを判定する。</summary>
+    /// <param name="index">複製していないトークンの位置 (<see cref="IndexUncopiedTokens"/>)。</param>
+    /// <param name="location">調べる位置。</param>
+    /// <returns>あれば <see langword="true"/>。</returns>
+    private static bool HasUncopiedTokens(
+        Dictionary<SourceText, (int[] Starts, int[] Ends)> index,
+        Location location)
+    {
+        if (!index.TryGetValue(location.Source, out (int[] Starts, int[] Ends) spans))
+        {
+            return false;
+        }
+
+        // 位置の始まり以降に始まるトークンを、位置の終わりまで調べる。
+        int i = Array.BinarySearch(spans.Starts, location.Span.Start);
+
+        if (i < 0)
+        {
+            i = ~i;
+        }
+        else
+        {
+            while (i > 0 && spans.Starts[i - 1] == location.Span.Start)
+            {
+                i--;
+            }
+        }
+
+        for (; i < spans.Starts.Length && spans.Starts[i] < location.Span.End; i++)
+        {
+            if (spans.Ends[i] <= location.Span.End)
             {
                 return true;
             }
