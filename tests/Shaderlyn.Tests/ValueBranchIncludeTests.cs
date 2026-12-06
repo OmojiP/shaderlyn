@@ -251,6 +251,31 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
         Assert.Equal("V==1", ConditionOf(compilation, "_After"));
     }
 
+    /// <summary>
+    /// ヘッダの連なりの先頭に、どの構成でも偽の分岐が 2 つ続いても、その後ろの <c>#elif</c> から並べる。
+    /// </summary>
+    /// <remarks>
+    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush。頂点ファクトリ 0 と 1 がどちらも解析する値に無いと
+    /// (RayTracingDynamicMesh.usf など)、<c>#if … == 0</c> と <c>#elif … == 1</c> が続けて偽になる。
+    /// 以前は 2 つ目で連なりを構成で変わるものと記録し、後ろの <c>#elif</c> を並べずに値ごとの構成に展開し直していた。
+    /// </remarks>
+    [Fact]
+    public void 先頭の偽の分岐が2つ続いても後ろのelifから並べる()
+    {
+        ShaderCompilation compilation = Analyze(
+            """
+            #include "Defines.hlsl"
+            #if FLAG_B
+            float4 _B;
+            #endif
+            float4 main() : SV_Target { return 0; }
+            """,
+            packages: new() { ["Defines.hlsl"] = "#if V == 3\n#define FLAG_A 1\n#elif V == 4\n#elif V == 1\n#define FLAG_B 1\n#elif V == 2\n#define FLAG_C 1\n#endif\n" });
+
+        Assert.Empty(compilation.SymbolVariants);
+        Assert.Equal("V==1", ConditionOf(compilation, "_B"));
+    }
+
     /// <summary>宣言の、既定の木での条件を返す。</summary>
     /// <param name="compilation">解析した結果。</param>
     /// <param name="name">宣言した変数の名前。</param>

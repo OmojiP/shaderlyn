@@ -544,6 +544,7 @@ internal sealed partial class ShaderPreprocessor
         // 連なりが構成によって変わるかは、この行を数える前の値で見る (数えると、外側を並べていないと判断される)。
         bool dependentLine = !neverTrue && ReferencesConfigurationDependentName(line);
         bool startsFolding = !state.Folded && !neverTrue && CanStartFoldingAtElif(state);
+        bool staticStart = false;
 
         if (!startsFolding)
         {
@@ -556,7 +557,7 @@ internal sealed partial class ShaderPreprocessor
         }
         else if (startsFolding && TryReadDefinedCondition(line) is { IsUnknown: false } readable)
         {
-            StartFoldingAtElif(state, line, directiveToken, readable);
+            staticStart = StartFoldingAtElif(state, line, directiveToken, readable);
         }
         else
         {
@@ -589,7 +590,8 @@ internal sealed partial class ShaderPreprocessor
             state.HasTakenBranch = state.HasTakenBranch || state.IsBranchActive;
         }
 
-        if (startsFolding)
+        // 構成によらない条件の #elif は、並べ始めていない (次の #elif が実際の最初の分岐になりうる)。
+        if (startsFolding && !staticStart)
         {
             state.IsConfigurationDependent |= dependentLine;
         }
@@ -704,7 +706,14 @@ internal sealed partial class ShaderPreprocessor
     /// 並べるかの判断・並べなかったときの記録・並べたときの範囲の始め方は、<c>#if</c> (<see cref="ProcessConditionalDirective"/> と
     /// <see cref="BeginConditional"/>) と同じにする。外側の条件の数には、この連なり自身を数えない。
     /// </remarks>
-    private void StartFoldingAtElif(
+    /// <returns>
+    /// 条件が構成によらない (シンボルを含まない) なら <see langword="true"/>。その <c>#elif</c> では並べ始めていないので、
+    /// 成り立たなければ、次の <c>#elif</c> が実際の最初の分岐になりうる。
+    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、頂点ファクトリ 0 と 1 がどちらも解析する値に無いと、
+    /// <c>#if … == 0</c> と <c>#elif … == 1</c> が続けて偽になる。以前は 2 つ目で連なりを構成で変わるものと記録し、
+    /// その後ろの <c>#elif</c> を並べずに (FollowsUnmergedBranch)、頂点ファクトリを値ごとの構成に展開し直していた。
+    /// </returns>
+    private bool StartFoldingAtElif(
         ConditionalState state,
         ImmutableArray<ShaderSyntaxToken> line,
         ShaderSyntaxToken directive,
@@ -740,7 +749,7 @@ internal sealed partial class ShaderPreprocessor
             state.IsBranchActive = taken;
             state.HasTakenBranch = taken;
             state.IsImpossibleBranch = false;
-            return;
+            return isStatic;
         }
 
         bool impossible = !IsPossibleBranch(first, enclosing);
@@ -772,6 +781,7 @@ internal sealed partial class ShaderPreprocessor
         Record(recording => recording.MergedRegions.Add(region));
 
         AddMergedSymbols(first);
+        return false;
     }
 
     /// <summary>
