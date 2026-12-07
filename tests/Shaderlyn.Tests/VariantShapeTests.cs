@@ -842,6 +842,30 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 同じ領域で書き分けたマクロは、1 つの文に 3 つ以上あっても、まとめて定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unity の EntityLighting.hlsl は 1 つの <c>#if</c> で <c>TEXTURE2D_LIGHTMAP_PARAM</c>・<c>LIGHTMAP_EXTRA_ARGS</c> などを書き分け、
+    /// 関数の仮引数や呼び出しで 3 つ以上を使う。以前は文の中のマクロの数を上限と比較したので、きっかけのマクロだけを複製し、
+    /// 残りを 1 通りで展開して <c>DOTS_INSTANCING_ON</c> を並べ直していた。条件の分け方が同じマクロは、組み合わせても複製の数が増えない。
+    /// </remarks>
+    [Fact]
+    public void 同じ領域で書き分けたマクロは3つ以上でもまとめて複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _ARRAY\n#include \"Packages/com.example/Lightmap.hlsl\"\n"
+            + "float4 F(LM_PARAM(tex), LM_ARGS) { return LM_SAMPLE(tex, uv LM_SLICE); }\n"
+            + "float4 G(Texture2DArray a, Texture2D b, float2 uv) { return 0; }\n",
+            ("Packages/com.example/Lightmap.hlsl",
+                "#ifdef _ARRAY\n#define LM_PARAM(t) Texture2DArray t\n#define LM_ARGS float2 uv, float slice\n#define LM_SAMPLE(t, c) t.Load(int4(c, 0))\n#define LM_SLICE , slice\n"
+                + "#else\n#define LM_PARAM(t) Texture2D t\n#define LM_ARGS float2 uv\n#define LM_SAMPLE(t, c) t.Load(int3(c, 0))\n#define LM_SLICE\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(2, compilation.Programs[0].Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().Count(f => f.Name == "F"));
+    }
+
+    /// <summary>
     /// ヘッダで書き分けたマクロを文で使用しても、定義ごとに文を複製して並べることを検証する。
     /// </summary>
     /// <remarks>

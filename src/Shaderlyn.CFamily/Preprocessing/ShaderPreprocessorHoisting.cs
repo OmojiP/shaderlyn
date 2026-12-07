@@ -74,7 +74,7 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private readonly HashSet<string> _pendingHoistConflicts = new(StringComparer.Ordinal);
 
-    /// <summary>1 つの文で、定義の組み合わせごとに複製するマクロの数の上限。</summary>
+    /// <summary>1 つの文で、定義の組み合わせごとに複製するマクロの、定義の条件の分け方の数の上限。同じ分け方のマクロは 1 つと数える。</summary>
     private const int MaxHoistedMacrosPerUnit = 3;
 
     /// <summary>
@@ -547,10 +547,16 @@ internal sealed partial class ShaderPreprocessor
 
         List<string> others = [.. CollectHoistableMacros(unit).Where(name => !string.Equals(name, hoisted, StringComparison.Ordinal))];
 
-        if (others.Count == 0 || others.Count + 1 > MaxHoistedMacrosPerUnit)
+        if (others.Count == 0)
         {
             return single;
         }
+
+        // 上限は、マクロの数ではなく定義の条件の分け方の数で比較する。同じ領域で書き分けたマクロは分け方が同じで、
+        // 組み合わせても成り立つ組み合わせは増えない。Unity の EntityLighting.hlsl は 1 つの #if で TEXTURE2D_LIGHTMAP_PARAM・
+        // LIGHTMAP_EXTRA_ARGS・SAMPLE_TEXTURE2D_LIGHTMAP などを書き分け、関数の仮引数と呼び出しで 3 つ以上を使う。
+        // マクロの数で比較すると、きっかけのマクロだけを複製し、残りを 1 通りで展開して DOTS_INSTANCING_ON を並べ直していた。
+        HashSet<string> partitions = new(StringComparer.Ordinal) { PartitionKey(branches.Select(b => b.Condition)) };
 
         List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> combined = single;
 
@@ -559,6 +565,11 @@ internal sealed partial class ShaderPreprocessor
             if (GetHoistableDefinitions(other, checkCallForm: false, within: enclosing) is not { } otherBranches)
             {
                 continue;
+            }
+
+            if (partitions.Add(PartitionKey(otherBranches.Select(b => b.Condition))) && partitions.Count > MaxHoistedMacrosPerUnit)
+            {
+                return single;
             }
 
             List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> next = [];
@@ -588,6 +599,12 @@ internal sealed partial class ShaderPreprocessor
 
         return combined;
     }
+
+    /// <summary>定義の条件の分け方を表す文字列を作る (<see cref="CombineWithOtherMacros"/>)。</summary>
+    /// <param name="conditions">定義ごとの条件。</param>
+    /// <returns>条件を並べ替えてつないだ文字列。分け方が同じなら同じ文字列になる。</returns>
+    private static string PartitionKey(IEnumerable<SymbolCondition> conditions)
+        => string.Join("\u0001", conditions.Select(c => c.ToString()).Order(StringComparer.Ordinal));
 
     /// <summary>文のトークンに現れる、条件で中身の変わるマクロを集める。本体を通して参照するものも含める。</summary>
     /// <param name="unit">文のトークン。</param>
