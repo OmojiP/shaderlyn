@@ -49,11 +49,11 @@ public sealed record UnityOptions
     public IRenderPipelineProfile Profile { get; init; } = RenderPipelineProfiles.Default;
 
     /// <summary>
-    /// Unity のヘッダを取り込めなかった場合に備えて、既定のマクロ定義を先頭に差し込むかどうか。
+    /// Unity のヘッダを取り込めなかった場合に備えて、定義されていない名前にだけ使用する既定のマクロ定義を使うかどうか。
     /// </summary>
     /// <remarks>
     /// 既定で有効。詳細は <see cref="UnityShaderStubs"/> を参照。
-    /// 無効にするのは、先頭に差し込むコードの影響を切り分けて調べたい場合に限られる。
+    /// 無効にするのは、既定のマクロ定義の影響を切り分けて調べたい場合に限られる。
     /// </remarks>
     public bool UseFallbackMacros { get; init; } = true;
 

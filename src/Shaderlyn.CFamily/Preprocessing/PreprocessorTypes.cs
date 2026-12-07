@@ -327,6 +327,22 @@ public sealed record PreprocessorOptions
     public SourceText? Prelude { get; init; }
 
     /// <summary>
+    /// 定義されていない名前を展開するときにだけ使用するマクロの定義 (<c>#define</c> の行だけを書いたコード)。<see langword="null"/> の場合は使用しない。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Prelude"/> と同じく、ヘッダを取り込めない環境でも宣言を取り出すための代替である。
+    /// <b>マクロ表には入れない。</b><c>#ifdef</c> や <c>defined</c> からは定義されていないように見え、展開するときに定義が無い場合だけ使用する。
+    /// </para>
+    /// <para>
+    /// 先頭に差し込むコードで定義すると、実物のヘッダが <c>#if !defined(UNITY_VERTEX_INPUT_INSTANCE_ID)</c> のように確かめてから定義する名前は、
+    /// 代替の定義が残った。Unity の UnityInstancing.hlsl では、構造体のメンバーの <c>UNITY_VERTEX_INPUT_INSTANCE_ID</c> が空のまま、
+    /// 無条件に定義し直す <c>UNITY_TRANSFER_INSTANCE_ID</c> は <c>instanceID</c> を参照し、インスタンシングを有効にした構成で CF0312 と報告していた。
+    /// </para>
+    /// </remarks>
+    public SourceText? FallbackMacros { get; init; }
+
+    /// <summary>
     /// 対象ファイルより先に、対象ファイルの一部として読むコード。<see langword="null"/> の場合は何も読まない。
     /// </summary>
     /// <remarks>
@@ -498,6 +514,9 @@ public sealed record PreprocessorOptions
             hash.Add(Language?.GetType());
             hash.Add(DescribeUnavailable(), StringComparer.Ordinal);
             hash.Add(ReportUnresolvedIncludes);
+
+            // 代替のマクロはマクロ表に入らないので、ここで見る。定義されていない名前の展開が変わる。
+            hash.Add(FallbackMacros);
 
             // 利用者のファイルかどうかで、マクロの本体と実引数に残す位置が変わる。
             hash.Add(IsUserInclude);

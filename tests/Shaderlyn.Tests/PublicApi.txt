@@ -280,6 +280,7 @@ Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preproc
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions Language { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preprocessing.TokenCache TokenCache { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.Core.Syntax.SymbolConstraints SymbolConstraints { get; set; }
+Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.Core.Text.SourceText FallbackMacros { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.Core.Text.SourceText LeadingText { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.Core.Text.SourceText Prelude { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean CommentLineContinuation { get; set; }

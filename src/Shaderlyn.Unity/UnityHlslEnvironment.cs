@@ -62,8 +62,8 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Unity のヘッダが引けない環境でも宣言を取り出せるよう、最小限のマクロを先頭に差し込む
-    /// (<see cref="UnityOptions.UseFallbackMacros"/>、<see cref="UnityShaderStubs"/>)。
+    /// Unity のヘッダが引けない環境でも宣言を取り出せるよう、定義されていない名前にだけ使用する最小限のマクロを渡す
+    /// (<see cref="UnityOptions.UseFallbackMacros"/>、<see cref="UnityShaderStubs"/>、<see cref="PreprocessorOptions.FallbackMacros"/>)。
     /// </remarks>
     public PreprocessorOptions ConfigurePreprocessor(PreprocessorOptions options, SemanticsOptions semantics)
     {
@@ -82,7 +82,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             PragmaIncludeDirectives = _options.VersionBand is { } band && band != UnityVersionBand.Unity2022_3
                 ? UnityPreprocessorDirectives.IncludeDirectives
                 : null,
-            Prelude = _options.UseFallbackMacros ? UnityShaderStubs.Prelude : options.Prelude,
+            FallbackMacros = _options.UseFallbackMacros ? UnityShaderStubs.Prelude : options.FallbackMacros,
         };
 
         // 使えない構文の報告 (HL0003) は、Unity のコンパイルでエラーになることを伝える。

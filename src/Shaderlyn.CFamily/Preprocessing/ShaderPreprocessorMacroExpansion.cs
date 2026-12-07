@@ -47,6 +47,55 @@ internal sealed partial class ShaderPreprocessor
         _ => null,
     };
 
+    /// <summary>代替のマクロの定義 (<see cref="PreprocessorOptions.FallbackMacros"/>)。初めて使用するときに読む。</summary>
+    private Dictionary<string, MacroDefinition>? _fallbackMacros;
+
+    /// <summary>代替のマクロの定義を、名前ごとに返す。</summary>
+    /// <remarks><c>#define</c> の行だけを読む。ほかの行は無視する。</remarks>
+    private Dictionary<string, MacroDefinition> FallbackMacros
+    {
+        get
+        {
+            if (_fallbackMacros is not null)
+            {
+                return _fallbackMacros;
+            }
+
+            _fallbackMacros = new Dictionary<string, MacroDefinition>(StringComparer.Ordinal);
+
+            if (_options.FallbackMacros is not { } text)
+            {
+                return _fallbackMacros;
+            }
+
+            ImmutableArray<ShaderSyntaxToken> tokens = new ShaderLexer(text).Lex(out _);
+
+            for (int i = 0; i + 2 < tokens.Length; i++)
+            {
+                if (tokens[i].Kind != ShaderSyntaxKind.HashToken
+                    || !tokens[i].IsAtLineStart
+                    || tokens[i + 1].Text != "define"
+                    || tokens[i + 2].Kind != ShaderSyntaxKind.IdentifierToken)
+                {
+                    continue;
+                }
+
+                int end = i + 3;
+
+                while (end < tokens.Length && !tokens[end].IsAtLineStart && tokens[end].Kind != ShaderSyntaxKind.EndOfFileToken)
+                {
+                    end++;
+                }
+
+                MacroDefinition definition = ParseMacroDefinition([.. tokens[(i + 2)..end]], report: false);
+                _fallbackMacros[definition.Name] = definition;
+                i = end - 1;
+            }
+
+            return _fallbackMacros;
+        }
+    }
+
     /// <summary>
     /// 現在位置の識別子がマクロなら展開する。
     /// </summary>
@@ -63,7 +112,15 @@ internal sealed partial class ShaderPreprocessor
                 NoteMergedMacroUse(nameToken.Text);
             }
 
-            return TryExpandPredefinedMacro(nameToken);
+            // ヘッダを取り込めない環境のための代替の定義は、定義されていない名前にだけ使用する (PreprocessorOptions.FallbackMacros)。
+            if (FallbackMacros.TryGetValue(nameToken.Text, out MacroDefinition? fallback))
+            {
+                macro = fallback;
+            }
+            else
+            {
+                return TryExpandPredefinedMacro(nameToken);
+            }
         }
 
         if (IsMacroBeingExpanded(macro.Name))

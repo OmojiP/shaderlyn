@@ -15,11 +15,11 @@ namespace Shaderlyn.Unity;
 /// そこで解析が空振りするようでは PR 検査の道具として使えない。
 /// </para>
 /// <para>
-/// <b>実物のヘッダが取り込めた場合は、実物の定義が必ずこれを上書きする。</b>
-/// この先頭に差し込むコードは対象ファイルより前に処理されるため、
-/// 後から現れる <c>#define</c> が同じ名前を再定義する形になる。
-/// つまりここでの定義は「実物が無かった場合にだけ効く代替」であり、
-/// 実物の挙動を書き換えることはない。
+/// <b>実物のヘッダが取り込めた場合は、実物の定義が必ず使われる。</b>
+/// ここでの定義はマクロ表に入れず、展開するときに定義が無い名前にだけ使用する (<c>PreprocessorOptions.FallbackMacros</c>)。
+/// つまりここでの定義は「実物が無かった場合にだけ効く代替」であり、実物の挙動を書き換えることはない。
+/// 以前は先頭に差し込むコードとして定義していたので、<c>#if !defined(UNITY_VERTEX_INPUT_INSTANCE_ID)</c> のように確かめてから定義する実物の定義が使われず、
+/// インスタンシングを有効にした構成で、構造体に <c>instanceID</c> が無いと報告していた (CF0312)。
 /// </para>
 /// <para>
 /// 収録するのは<b>宣言の形を決めるマクロだけ</b>に限っている。
@@ -31,14 +31,14 @@ namespace Shaderlyn.Unity;
 /// </remarks>
 internal static class UnityShaderStubs
 {
-    /// <summary>先頭に差し込むコードとして使うソーステキスト。</summary>
+    /// <summary>代替のマクロの定義 (<c>#define</c> の行) のソーステキスト。</summary>
     /// <remarks>
     /// パスは実在しない識別子である。このパスでファイルを開こうとしてはならない。
     /// </remarks>
     public static SourceText Prelude { get; } = SourceText.From(PreludeText, "<shaderlyn 既定マクロ>");
 
     /// <summary>
-    /// 先頭に差し込むコードの内容。
+    /// 代替のマクロの定義の内容。
     /// </summary>
     /// <remarks>
     /// <para>
