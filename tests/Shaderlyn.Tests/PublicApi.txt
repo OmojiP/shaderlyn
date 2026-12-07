@@ -340,6 +340,7 @@ Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: static System.Boolean o
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean AllowsBareLineDirective { get; }
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions)
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean Equals(System.Object)
+Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean ExpandsMacroArgumentsBeforeSplitting { get; }
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean IsLanguageDirective(System.String)
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Int32 GetHashCode()
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Nullable`1[System.Boolean] HasFeature(System.String)
@@ -1335,6 +1336,7 @@ Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: static System.Boolean op_Equality(
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: static System.Boolean op_Inequality(Shaderlyn.Hlsl.Parsing.HlslLanguageOptions, Shaderlyn.Hlsl.Parsing.HlslLanguageOptions)
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual Shaderlyn.Hlsl.Parsing.HlslLanguageOptions <Clone>$()
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean Equals(System.Object)
+Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean ExpandsMacroArgumentsBeforeSplitting { get; }
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean IsCompleteUnits(System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken])
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Int32 GetHashCode()
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.String DescribeUnavailable()

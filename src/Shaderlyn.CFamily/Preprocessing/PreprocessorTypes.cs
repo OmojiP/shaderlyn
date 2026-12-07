@@ -512,6 +512,9 @@ public sealed record PreprocessorOptions
             // 使えない指令の報告の文 (DescribeUnavailable、HL0003) が変わる。
             // 言語の設定そのものは入れない。コンパイラと HLSL のバージョンの並びを作るたびに別の値になり、使い回しが当たらなくなる。
             hash.Add(Language?.GetType());
+
+            // FXC と DXC で、関数形式マクロの実引数の区切り方が違う (ShaderLanguageOptions.ExpandsMacroArgumentsBeforeSplitting)。
+            hash.Add(Language?.ExpandsMacroArgumentsBeforeSplitting);
             hash.Add(DescribeUnavailable(), StringComparer.Ordinal);
             hash.Add(ReportUnresolvedIncludes);
 

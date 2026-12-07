@@ -848,6 +848,7 @@ public sealed class VariantShapeTests
     /// Unity の EntityLighting.hlsl は 1 つの <c>#if</c> で <c>TEXTURE2D_LIGHTMAP_PARAM</c>・<c>LIGHTMAP_EXTRA_ARGS</c> などを書き分け、
     /// 関数の仮引数や呼び出しで 3 つ以上を使う。以前は文の中のマクロの数を上限と比較したので、きっかけのマクロだけを複製し、
     /// 残りを 1 通りで展開して <c>DOTS_INSTANCING_ON</c> を並べ直していた。条件の分け方が同じマクロは、組み合わせても複製の数が増えない。
+    /// 実引数の <c>LM_SLICE</c> (<c>, slice</c>) は、FXC の規則 (Unity の既定) で 3 個目の実引数になる。
     /// </remarks>
     [Fact]
     public void 同じ領域で書き分けたマクロは3つ以上でもまとめて複製する()
@@ -857,8 +858,9 @@ public sealed class VariantShapeTests
             + "float4 F(LM_PARAM(tex), LM_ARGS) { return LM_SAMPLE(tex, uv LM_SLICE); }\n"
             + "float4 G(Texture2DArray a, Texture2D b, float2 uv) { return 0; }\n",
             ("Packages/com.example/Lightmap.hlsl",
-                "#ifdef _ARRAY\n#define LM_PARAM(t) Texture2DArray t\n#define LM_ARGS float2 uv, float slice\n#define LM_SAMPLE(t, c) t.Load(int4(c, 0))\n#define LM_SLICE , slice\n"
-                + "#else\n#define LM_PARAM(t) Texture2D t\n#define LM_ARGS float2 uv\n#define LM_SAMPLE(t, c) t.Load(int3(c, 0))\n#define LM_SLICE\n#endif\n"));
+                "#define LOAD_ARRAY(t, c, s) t.Load(int4(c, s, 0))\n#define LOAD_2D(t, c) t.Load(int3(c, 0))\n"
+                + "#ifdef _ARRAY\n#define LM_PARAM(t) Texture2DArray t\n#define LM_ARGS float2 uv, float slice\n#define LM_SAMPLE LOAD_ARRAY\n#define LM_SLICE , slice\n"
+                + "#else\n#define LM_PARAM(t) Texture2D t\n#define LM_ARGS float2 uv\n#define LM_SAMPLE LOAD_2D\n#define LM_SLICE\n#endif\n"));
 
         Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));

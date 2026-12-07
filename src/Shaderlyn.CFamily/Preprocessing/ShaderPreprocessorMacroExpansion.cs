@@ -158,6 +158,8 @@ internal sealed partial class ShaderPreprocessor
             return true;
         }
 
+        arguments = SplitExpandedArguments(arguments.Value);
+
         if (!macro.AcceptsArgumentCount(arguments.Value.Length))
         {
             Report(ShaderDescriptors.PreprocessorError, nameToken.GetLocation(),
@@ -316,6 +318,62 @@ internal sealed partial class ShaderPreprocessor
 
             current.Add(TakeToken());
         }
+    }
+
+    /// <summary>
+    /// FXC の規則なら、実引数の中のマクロを展開し、展開で出てきたカンマでも区切り直す (<see cref="ShaderLanguageOptions.ExpandsMacroArgumentsBeforeSplitting"/>)。
+    /// </summary>
+    /// <param name="arguments">展開する前のトークンで区切った実引数。</param>
+    /// <returns>区切り直した実引数。C の規則なら、受け取ったまま返す。</returns>
+    /// <remarks>
+    /// <para>
+    /// 括弧の中のカンマは、展開の前も後も区切りではない。展開する前に区切った実引数をそれぞれ展開し、その中の括弧の外のカンマで分ければ、
+    /// 全体を展開してから区切るのと同じになる。
+    /// </para>
+    /// <para>
+    /// 展開した実引数は、置き換えでもう 1 度展開する (<see cref="SubstituteMacroBody"/>)。展開済みのトークンにマクロの名前は残らないので、結果は変わらない。
+    /// <c>#</c> と <c>##</c> の被演算子にも展開した実引数を使うことになり、FXC と同じになる (<c>STR(N)</c> は <c>"1"</c>)。
+    /// </para>
+    /// </remarks>
+    private ImmutableArray<ImmutableArray<ShaderSyntaxToken>> SplitExpandedArguments(ImmutableArray<ImmutableArray<ShaderSyntaxToken>> arguments)
+    {
+        if (_options.Language?.ExpandsMacroArgumentsBeforeSplitting != true
+            || !arguments.Any(argument => argument.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken && (_macros.ContainsKey(t.Text) || FallbackMacros.ContainsKey(t.Text)))))
+        {
+            return arguments;
+        }
+
+        ImmutableArray<ImmutableArray<ShaderSyntaxToken>>.Builder split = ImmutableArray.CreateBuilder<ImmutableArray<ShaderSyntaxToken>>();
+
+        foreach (ImmutableArray<ShaderSyntaxToken> argument in arguments)
+        {
+            ImmutableArray<ShaderSyntaxToken> expanded = ExpandTokenList(argument, depth: 0);
+            ImmutableArray<ShaderSyntaxToken>.Builder current = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
+            int depth = 0;
+
+            foreach (ShaderSyntaxToken token in expanded)
+            {
+                if (token.Kind == ShaderSyntaxKind.CommaToken && depth == 0)
+                {
+                    split.Add(current.ToImmutable());
+                    current.Clear();
+                    continue;
+                }
+
+                depth += token.Kind switch
+                {
+                    ShaderSyntaxKind.OpenParenToken => 1,
+                    ShaderSyntaxKind.CloseParenToken => -1,
+                    _ => 0,
+                };
+
+                current.Add(token);
+            }
+
+            split.Add(current.ToImmutable());
+        }
+
+        return split.ToImmutable();
     }
 
     /// <summary>
@@ -718,6 +776,11 @@ internal sealed partial class ShaderPreprocessor
             int index = i + 2;
             ImmutableArray<ImmutableArray<ShaderSyntaxToken>>? arguments =
                 ReadArgumentsFromList(tokens, ref index);
+
+            if (arguments is not null)
+            {
+                arguments = SplitExpandedArguments(arguments.Value);
+            }
 
             if (arguments is null || !macro.AcceptsArgumentCount(arguments.Value.Length))
             {

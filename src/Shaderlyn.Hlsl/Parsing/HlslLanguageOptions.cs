@@ -87,6 +87,22 @@ public sealed record HlslLanguageOptions : ShaderLanguageOptions
 
     /// <inheritdoc/>
     public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => HlslParser.IsCompleteUnits(tokens, Features);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <para>
+    /// コンパイラが FXC だけの場合に、FXC の規則で実引数を区切る。DXC は C の規則 (展開する前に区切る) で、
+    /// 同じコードでも結果が逆になる (<c>#define C , y</c> の <c>TWO(x C)</c> は FXC では 2 個、DXC では 1 個)。
+    /// FXC と DXC の両方でコンパイルされる場合は、今までどおり C の規則で区切る。
+    /// </para>
+    /// <para>
+    /// Unity の EntityLighting.hlsl の <c>SAMPLE_TEXTURE2D_LIGHTMAP(tex, smp, coord LIGHTMAP_SLICE_ARG_USE)</c> は、
+    /// DOTS インスタンシングの構成で <c>LIGHTMAP_SLICE_ARG_USE</c> が <c>, slice</c> になり、4 個の仮引数の <c>SAMPLE_TEXTURE2D_ARRAY</c> を呼ぶ。
+    /// C の規則で区切ると実引数が 3 個になり、FXC が通すコードを CF0002 と報告していた。
+    /// </para>
+    /// </remarks>
+    public override bool ExpandsMacroArgumentsBeforeSplitting
+        => !Dialects.IsDefaultOrEmpty && Dialects.All(d => d.Compiler == HlslCompiler.Fxc);
 }
 
 /// <summary>

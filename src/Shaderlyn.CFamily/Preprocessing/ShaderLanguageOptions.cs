@@ -38,4 +38,13 @@ public abstract record ShaderLanguageOptions
 
     /// <summary>行番号を書かない <c>#line</c> を許すか (Slang。行番号の付け替えを元に戻す)。既定は <see langword="false"/>。</summary>
     public virtual bool AllowsBareLineDirective => false;
+
+    /// <summary>
+    /// 関数形式マクロの実引数を、中のマクロを展開してから区切るか (FXC)。既定は <see langword="false"/> (C の規則。展開する前に区切る)。
+    /// </summary>
+    /// <remarks>
+    /// FXC は、実引数の中のマクロを先に展開し、展開で出てきたカンマも実引数の区切りにする。
+    /// <c>#</c> と <c>##</c> の被演算子にも展開した実引数を使う (Windows SDK 10.0.26100 の fxc で確認した)。
+    /// </remarks>
+    public virtual bool ExpandsMacroArgumentsBeforeSplitting => false;
 }
