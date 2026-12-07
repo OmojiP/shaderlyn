@@ -3029,10 +3029,14 @@ internal sealed partial class ShaderPreprocessor
         // (ヘッダの #if defined(UNITY_DOTS_INSTANCING_ENABLED) は DOTS_INSTANCING_ON で切り替わる)。
         // 並べた分岐は読み飛ばしの原因に数えない。並べた分岐の中で、構成によらない条件のために読み飛ばした定義は、どの構成でも有効にならない
         // (#if defined(DEBUG_DISPLAY) の中で取り込んだ Common.hlsl の #if REAL_IS_HALF の中の #define half)。
+        // 外側に構成によらず偽の条件があれば、内側の条件が構成で変わっても、この木のどの構成でも定義されないので数えない
+        // (UnityInstancing.hlsl の #if defined(UNITY_INSTANCED_SH) && !defined(LIGHTMAP_ON) の中の #if defined(SHADOWS_SHADOWMASK) の
+        // UNITY_USE_PROBESOCCLUSION_ARRAY。数えると、それを見て定義する unity_ProbesOcclusion を使用する RealtimeLights.hlsl の領域を並べなかった)。
         if (line.Length >= 2
             && line[0].Text is "define" or "undef"
             && line[1].Kind == ShaderSyntaxKind.IdentifierToken
-            && _conditionals.Any(state => state.IsConfigurationDependent && state.KeptCondition is null && !state.Folded))
+            && _conditionals.Any(state => state.IsConfigurationDependent && state.KeptCondition is null && !state.Folded)
+            && !IsInStaticSkippedBranch(_conditionals.Count))
         {
             // 別の木でこの分岐を通るときと同じく、並べなかった領域の中だけの定義なら、その領域の条件のシンボルとともに覚える。
             ImmutableHashSet<string>? symbols = UnmergedDefinitionSymbolsHere();

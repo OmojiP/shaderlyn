@@ -625,6 +625,59 @@ public sealed class BothBranchSymbolTests
         Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
     }
 
+    /// <summary>
+    /// どの構成でも通らない分岐の中で導いたマクロは、構成で変わるマクロに数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Unity の UnityInstancing.hlsl は、<c>#if defined(UNITY_INSTANCED_SH) &amp;&amp; !defined(LIGHTMAP_ON)</c> の中の <c>#if defined(SHADOWS_SHADOWMASK)</c> で
+    /// <c>UNITY_USE_PROBESOCCLUSION_ARRAY</c> を定義し、それを見て <c>unity_ProbesOcclusion</c> を定義する。
+    /// <c>UNITY_INSTANCED_SH</c> は <c>#pragma instancing_options</c> で指定しないと定義されないので、外側の条件はどの構成でも偽である。
+    /// </para>
+    /// <para>
+    /// 以前は、内側の <c>#if defined(SHADOWS_SHADOWMASK)</c> だけを見て、構成で変わるマクロに数えていた。
+    /// URP の RealtimeLights.hlsl の <c>#if defined(SHADOWS_SHADOWMASK) &amp;&amp; defined(LIGHTMAP_ON)</c> の連なりは、
+    /// <c>#elif !defined(LIGHTMAP_ON)</c> の分岐で <c>unity_ProbesOcclusion</c> を使用するので並べず、Lit などの構成の数が上限を超えていた。
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void どの構成でも通らない分岐の中で導いたマクロを呼ぶ領域はまとめる()
+    {
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = ["_NORMALMAP"],
+            ConfigurationSymbols = ["DOTS_INSTANCING_ON"],
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
+            {
+                ["Lightmap.hlsl"] = """
+                    #if defined(SUPPORTS_DOTS) && defined(DOTS_INSTANCING_ON)
+                        #ifdef _NORMALMAP
+                        #define DOTS_ENABLED
+                        #endif
+                    #endif
+
+                    #if defined(DOTS_ENABLED)
+                    #define SAMPLE_LM(t, s, uv, slice) SampleArray(t, s, uv, slice)
+                    #else
+                    #define SAMPLE_LM(t, s, uv) Sample(t, s, uv)
+                    #endif
+                    """,
+            }),
+        };
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(SourceText.From(
+            """
+            #include "Lightmap.hlsl"
+            #ifdef _NORMALMAP
+            float4 a = SAMPLE_LM(t, s, uv);
+            #endif
+            """,
+            "test.hlsl"));
+
+        Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.NotEmpty(result.ConditionalRegions);
+    }
+
     [Fact]
     public void 本体が構成によって変わる名前を参照するマクロは構成によって変わる()
     {
