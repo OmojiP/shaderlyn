@@ -69,8 +69,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                ImmutableArray<FunctionDeclarationSyntax> reached = [entry, .. compilation.EnumerateCallees(entry, program, int.MaxValue).Select(c => c.Function)];
-                Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>>? callSites = null;
+                (List<FunctionDeclarationSyntax> reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites) =
+                    ReachThroughTakenBranches(compilation, program, entry);
 
                 foreach (FunctionDeclarationSyntax function in reached)
                 {
@@ -97,7 +97,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     {
                         if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program)) is not { } feature
                             || !compilation.IsReportable(node)
-                            || IsInBranchNotTaken(node, function, () => callSites ??= CollectCallSites(compilation, program, reached)))
+                            || IsInBranchNotTaken(node, function, callSites))
                         {
                             continue;
                         }
@@ -143,7 +143,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     private static bool IsInBranchNotTaken(
         ShaderSyntaxNode node,
         FunctionDeclarationSyntax function,
-        Func<Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>>> callSites)
+        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites)
     {
         if (function.Body is not { } body)
         {
@@ -186,7 +186,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         BlockStatementSyntax body,
         ExpressionSyntax condition,
         bool whenTrue,
-        Func<Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>>> callSites)
+        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites)
     {
         bool negated = false;
         ExpressionSyntax operand = Unparenthesize(condition);
@@ -207,7 +207,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
         if (index < 0
             || IsAssigned(body, name)
-            || !callSites().TryGetValue(function, out List<InvocationExpressionSyntax>? calls)
+            || !callSites.TryGetValue(function, out List<InvocationExpressionSyntax>? calls)
             || calls.Count == 0)
         {
             return false;
@@ -280,43 +280,103 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         return expression;
     }
 
-    /// <summary>エントリポイントから届く関数の中の呼び出しを、呼ばれる関数ごとにまとめる。</summary>
+    /// <summary>
+    /// エントリポイントから、どれかの呼び出しで通る分岐の中の呼び出しだけをたどって、届く関数とその呼び出しを求める。
+    /// </summary>
     /// <param name="compilation">コンパイル。</param>
     /// <param name="program">木。</param>
-    /// <param name="reached">エントリポイントと、そこから届く関数。</param>
-    /// <returns>呼ばれる関数と、その呼び出し。多重定義が 1 つに決まらない呼び出しは、候補のすべてに入れる。</returns>
-    private static Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CollectCallSites(
+    /// <param name="entry">エントリポイント。</param>
+    /// <returns>
+    /// エントリポイントと、そこから届く関数 (たどった順)。呼ばれる関数ごとの、たどった呼び出し (多重定義が 1 つに決まらない呼び出しは、候補のすべてに入れる)。
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>報告する箇所と、通らない分岐は、別の関数にあることが多い。</b>
+    /// HDRP の <c>GetBlendMask</c> の通らない側が呼ぶ <c>SampleUVMapping</c> の中の SampleBias は、<c>SampleUVMapping</c> の中だけを見ても通らないと分からない。
+    /// 通らない分岐の中の呼び出し (<see cref="IsInBranchNotTaken"/>) はたどらない。
+    /// </para>
+    /// <para>
+    /// 呼び出しを外すと、呼ばれる関数の呼び出しが減り、別の分岐も通らなくなることがある。変わらなくなるまで、たどり直す。
+    /// 外すのは呼び出しだけなので、繰り返すたびに外す呼び出しは増えるだけで、必ず終わる。
+    /// </para>
+    /// </remarks>
+    private static (List<FunctionDeclarationSyntax> Reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CallSites) ReachThroughTakenBranches(
         ShaderCompilation compilation,
         AnalyzedProgram program,
-        ImmutableArray<FunctionDeclarationSyntax> reached)
+        FunctionDeclarationSyntax entry)
     {
-        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> sites = new(ReferenceEqualityComparer.Instance);
+        Dictionary<InvocationExpressionSyntax, IEnumerable<FunctionDeclarationSyntax>> resolved = new(ReferenceEqualityComparer.Instance);
+        HashSet<InvocationExpressionSyntax> notTaken = new(ReferenceEqualityComparer.Instance);
 
-        foreach (FunctionDeclarationSyntax caller in reached)
+        while (true)
         {
-            if (caller.Body is null)
-            {
-                continue;
-            }
+            List<FunctionDeclarationSyntax> reached = [entry];
+            HashSet<FunctionDeclarationSyntax> visited = new(ReferenceEqualityComparer.Instance) { entry };
+            Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> sites = new(ReferenceEqualityComparer.Instance);
 
-            foreach (InvocationExpressionSyntax call in caller.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+            for (int i = 0; i < reached.Count; i++)
             {
-                OverloadResolution resolution = compilation.ResolveCall(call, program);
-
-                foreach (FunctionDeclarationSyntax callee in resolution.Declaration is { } declaration ? [declaration] : resolution.Candidates)
+                if (reached[i].Body is not { } body)
                 {
-                    if (!sites.TryGetValue(callee, out List<InvocationExpressionSyntax>? list))
+                    continue;
+                }
+
+                foreach (InvocationExpressionSyntax call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                {
+                    if (notTaken.Contains(call))
                     {
-                        list = [];
-                        sites[callee] = list;
+                        continue;
                     }
 
-                    list.Add(call);
+                    if (!resolved.TryGetValue(call, out IEnumerable<FunctionDeclarationSyntax>? callees))
+                    {
+                        OverloadResolution resolution = compilation.ResolveCall(call, program);
+                        callees = resolution.Declaration is { } declaration ? [declaration] : [.. resolution.Candidates];
+                        resolved[call] = callees;
+                    }
+
+                    foreach (FunctionDeclarationSyntax callee in callees)
+                    {
+                        if (!sites.TryGetValue(callee, out List<InvocationExpressionSyntax>? list))
+                        {
+                            list = [];
+                            sites[callee] = list;
+                        }
+
+                        list.Add(call);
+
+                        if (visited.Add(callee))
+                        {
+                            reached.Add(callee);
+                        }
+                    }
                 }
             }
-        }
 
-        return sites;
+            bool changed = false;
+
+            foreach (FunctionDeclarationSyntax function in reached)
+            {
+                if (function.Body is not { } body)
+                {
+                    continue;
+                }
+
+                foreach (InvocationExpressionSyntax call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                {
+                    if (!notTaken.Contains(call) && resolved.ContainsKey(call) && IsInBranchNotTaken(call, function, sites))
+                    {
+                        notTaken.Add(call);
+                        changed = true;
+                    }
+                }
+            }
+
+            if (!changed)
+            {
+                return (reached, sites);
+            }
+        }
     }
 
     /// <summary><c>[require(…)]</c> に書いたステージの名前を、<see cref="Entries"/> のステージの名前にする。ステージでなければ <see langword="null"/>。</summary>

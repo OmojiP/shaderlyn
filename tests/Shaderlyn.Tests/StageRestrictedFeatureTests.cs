@@ -169,6 +169,43 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         Assert.Equal(expected, Reports(output, "HL0356").Length);
     }
 
+    /// <summary>
+    /// 定数の実引数で通らない分岐から呼ぶ関数の中の使用も、報告しないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の <c>GetBlendMask</c> の通らない側は <c>SAMPLE_UVMAPPING_TEXTURE2D</c> (関数 <c>SampleUVMapping</c>) を呼び、SampleBias はその関数の中にある。
+    /// 同じ関数を、頂点シェーダーから通る分岐で呼べば報告する。
+    /// </remarks>
+    [Theory]
+    [InlineData("Mask(uv, true)", 0)]
+    [InlineData("Mask(uv, true) + Biased(uv)", 1)]
+    public async Task 定数の実引数で通らない分岐から呼ぶ関数の中の使用は報告しない(string vertexCall, int expected)
+    {
+        string output = await AnalyzeAsync("Test.shader", $$"""
+            Shader "Test/Branch"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        Texture2D _Tex;
+                        SamplerState sampler_Tex;
+                        float4 Biased(float2 uv) { return _Tex.SampleBias(sampler_Tex, uv, 0.5); }
+                        float4 Mask(float2 uv, bool useLod = false) { return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : Biased(uv); }
+                        float4 vert(float4 p : POSITION, float2 uv : TEXCOORD0) : SV_POSITION { return p + {{vertexCall}}; }
+                        float4 frag(float2 uv : TEXCOORD0) : SV_Target { return Mask(uv); }
+                        ENDHLSL
+                    }
+                }
+            }
+            """, "--no-config");
+
+        Assert.Equal(expected, Reports(output, "HL0356").Length);
+    }
+
     [Fact]
     public async Task Unityのコンピュートシェーダーでは_FXCの場合に微分とサンプリングを報告する()
     {
