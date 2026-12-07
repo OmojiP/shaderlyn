@@ -682,6 +682,12 @@ internal sealed partial class ShaderPreprocessor
     /// ヘッダの条件は解析しているファイルのシンボルを経路の条件として読まない (<see cref="TryReadPathCondition"/>) ので、
     /// 経路の条件は使えない。読み飛ばした分岐の定義も、条件が分からないので覚えない (<paramref name="active"/>)。
     /// </para>
+    /// <para>
+    /// <b>巻き上げで補えるかもしれない領域 (<see cref="ConditionalState.RecordsDefinitions"/>) の中では、定義の条件 (<see cref="CurrentDefinitionCondition"/>) で覚える。</b>
+    /// その領域は並べないので、並べた分岐の条件には領域の条件が入らない。並べた分岐の条件で覚えると、ある分岐の定義が「常に」の定義になり、
+    /// ヘッダの記録 (<see cref="RecordHeaderDefinition"/>) にある、ほかの分岐の定義を使用できなかった。
+    /// 条件を読めなければ覚えない (ヘッダの記録の側で、その領域を補えないものにしている)。
+    /// </para>
     /// </remarks>
     /// <param name="active">読んでいる分岐の定義か。読み飛ばした分岐の定義なら <see langword="false"/>。</param>
     private void RecordConditionalDefinition(ShaderSyntaxToken nameToken, ImmutableArray<ShaderSyntaxToken> line, bool active = true)
@@ -693,9 +699,10 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
-        SymbolCondition condition = _options.SymbolConstraints.Apply(root ? CurrentPathCondition : CurrentCondition);
+        SymbolCondition condition = _options.SymbolConstraints.Apply(
+            root ? CurrentPathCondition : IsRecordingDefinitions ? CurrentDefinitionCondition : CurrentCondition);
 
-        if (condition.IsNever)
+        if (condition.IsNever || (!root && condition.IsUnknown))
         {
             return;
         }
@@ -827,7 +834,7 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition? undefined = IsInRootFile(nameToken)
             ? _options.SymbolConstraints.Apply(CurrentPathCondition)
             : active && IsUserHeaderDefinition(nameToken)
-                ? _options.SymbolConstraints.Apply(CurrentCondition)
+                ? _options.SymbolConstraints.Apply(IsRecordingDefinitions ? CurrentDefinitionCondition : CurrentCondition)
                 : null;
 
         if (undefined is not { IsAlways: false, IsUnknown: false } condition)

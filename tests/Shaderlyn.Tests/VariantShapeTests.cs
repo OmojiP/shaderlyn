@@ -40,6 +40,24 @@ public sealed class VariantShapeTests
         return UnityCompilation.CreateForHlsl(SourceText.From(code, "Shape.hlsl"), options);
     }
 
+    /// <summary>取り込むヘッダを利用者が書いたヘッダとしてコードを解析する。</summary>
+    /// <param name="code">解析するコード。</param>
+    /// <param name="headers">取り込むヘッダ。パスから中身への対応。</param>
+    /// <returns>解析結果。</returns>
+    /// <remarks>
+    /// Unity のプロジェクトの Packages フォルダーに置いたパッケージのヘッダと、Unreal のエンジンのヘッダは、利用者のファイルとして扱う。
+    /// </remarks>
+    private static ShaderCompilation CompileWithUserHeaders(string code, params (string Path, string Content)[] headers)
+    {
+        SemanticsOptions options = new()
+        {
+            IncludeResolver = new InMemoryIncludeResolver(headers.ToDictionary(h => h.Path, h => h.Content)),
+            IsUserInclude = _ => true,
+        };
+
+        return UnityCompilation.CreateForHlsl(SourceText.From(code, "Shape.hlsl"), options);
+    }
+
     /// <summary>条件の巻き上げを切ってコードを解析する。</summary>
     /// <param name="code">解析するコード。</param>
     /// <param name="options">ほかに変える設定。</param>
@@ -794,6 +812,29 @@ public sealed class VariantShapeTests
             + "#define HAS_REFRACTION (defined(_PLANE) || defined(_SPHERE) || defined(_THIN))\n"
             + "#if HAS_REFRACTION\n#if defined(_PLANE)\n#define MODEL(v) (v)\n#elif defined(_SPHERE)\n#define MODEL(v) (-v)\n#elif defined(_THIN)\n#define MODEL(v) (v * 2)\n#endif\n#endif\n"
             + "float F(float v)\n{\n    float d = 0;\n#if HAS_REFRACTION\n    d = MODEL(v);\n#endif\n    return d;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 利用者が書いたヘッダの <c>#define</c> だけの領域で書き分けたマクロも、使用する文をすべて複製できたら並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.hlsl の <c>#if HAS_REFRACTION</c> の中の <c>REFRACTION_MODEL</c> の形。
+    /// パッケージを Packages フォルダーに置いたプロジェクトでは、HDRP のヘッダも利用者のファイルになる。
+    /// 以前は利用者のヘッダの領域の定義を条件付きで記録せず、使用する <c>#if HAS_REFRACTION</c> も並べられずに、キーワードごとに展開し直していた。
+    /// </remarks>
+    [Fact]
+    public void 利用者のヘッダで書き分けたマクロも複製で補う()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma multi_compile _ _PLANE _SPHERE _THIN\n#include \"Refraction.hlsl\"\nfloat G(float v) { return F(v); }\n",
+            ("Refraction.hlsl",
+                "#define HAS_REFRACTION (defined(_PLANE) || defined(_SPHERE) || defined(_THIN))\n"
+                + "#if HAS_REFRACTION\n#if defined(_PLANE)\n#define MODEL(v) (v)\n#elif defined(_SPHERE)\n#define MODEL(v) (-v)\n#elif defined(_THIN)\n#define MODEL(v) (v * 2)\n#endif\n#endif\n"
+                + "float F(float v)\n{\n    float d = 0;\n#if HAS_REFRACTION\n    d = MODEL(v);\n#endif\n    return d;\n}\n"));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);

@@ -1232,7 +1232,12 @@ internal sealed partial class ShaderPreprocessor
     /// <b>パッケージのヘッダの領域も扱う。</b>その領域の定義は、並べていない分岐の条件も掛け合わせた定義の条件で記録する
     /// (<see cref="ConditionalState.RecordsDefinitions"/>)。以前は扱わず、ヘッダの中で使用するマクロを書き分けた領域のシンボルは、構成ごとに展開していた
     /// (HDRP の ShaderPassDepthOnly.hlsl の <c>SV_TARGET_DECAL</c> を、同じファイルの <c>Frag</c> の仮引数のセマンティクスに使用する)。
-    /// 利用者が書いたヘッダは扱わない。定義を別の表 (<see cref="_conditionalMacros"/>) にも並べた分岐の条件で記録しており、そちらを先に引く。
+    /// </para>
+    /// <para>
+    /// <b>利用者が書いたヘッダの領域も扱う。</b>読んでいる分岐の定義は、別の表 (<see cref="_conditionalMacros"/>) にも同じ定義の条件で記録する
+    /// (<see cref="RecordConditionalDefinition"/>)。以前は扱わず、パッケージをプロジェクトの Packages フォルダーに置いた場合 (Unity の Graphics リポジトリなど) と
+    /// Unreal のエンジンのヘッダ (どちらも利用者のファイルになる) では、HDRP の Lit.hlsl の <c>#if HAS_REFRACTION</c> の中で書き分けた <c>REFRACTION_MODEL</c> などを補えず、
+    /// キーワードごとに展開し直していた。
     /// </para>
     /// </remarks>
     private ImmutableArray<string>? FindHoistableDefinitions(int start, int end)
@@ -1241,7 +1246,7 @@ internal sealed partial class ShaderPreprocessor
 
         if (!IsHoistingEnabled
             || start >= source.Tokens.Length
-            || (!IsInRootSource(source.Tokens[start]) && (source.Tokens[start].Source.FilePath is not { } path || IsUserFile(path))))
+            || (!IsInRootSource(source.Tokens[start]) && source.Tokens[start].Source.FilePath is null))
         {
             return null;
         }

@@ -269,8 +269,17 @@ internal sealed class LocalScopes
             return null;
         }
 
-        ImmutableArray<LocalDeclaration>.Builder found = ImmutableArray.CreateBuilder<LocalDeclaration>();
         SymbolCondition use = _conditions.GetCondition(identifier);
+
+        // どの構成にも存在しない使用 (定義ごとに複製した文のうち、この木の構成では通らない複製) は判断しない。
+        // 「決して成り立たない」はどの条件にも含まれるので、最も近い宣言を確実に存在するものとして選び、別の複製の宣言の型で判定していた。
+        // Unreal の TSRResolveHistory.usf で、DIM_16BIT_VALU を既定の値で展開した木に残った 16 ビットの場合の複製の Color を float3 の複製と取り違え、CF0410 と報告していた。
+        if (use.IsNever)
+        {
+            return null;
+        }
+
+        ImmutableArray<LocalDeclaration>.Builder found = ImmutableArray.CreateBuilder<LocalDeclaration>();
         SyntaxNode child = identifier;
 
         // 内側の範囲で同じ名前の宣言が存在する構成。そこでは外側の宣言は隠れている。
