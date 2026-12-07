@@ -128,6 +128,47 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         Assert.Contains("エントリポイント 'vert' から届きます", report, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 仮引数を条件にした分岐で、頂点シェーダーからの呼び出しが定数を渡して通らない側の使用は報告しないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// FXC は定数の実引数で通らない側を消してから命令にする (Windows SDK 10.0.22621 の fxc で確認した)。
+    /// HDRP の LayeredLitData.hlsl の <c>GetBlendMask(..., bool useLodSampling = false, ...)</c> を、頂点の変位から <c>true</c> で呼ぶ形。
+    /// 既定値の <c>false</c> や実行時に決まる値を渡すと X4532 になるので報告する。
+    /// </remarks>
+    [Theory]
+    [InlineData("return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, true)", 0)]
+    [InlineData("if (useLod) return _Tex.SampleLevel(sampler_Tex, uv, 0); else return _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, true)", 0)]
+    [InlineData("return (!useLod) ? _Tex.SampleBias(sampler_Tex, uv, 0.5) : _Tex.SampleLevel(sampler_Tex, uv, 0);", "Mask(uv, 1)", 0)]
+    [InlineData("return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv)", 1)]
+    [InlineData("return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, uv.x > 0)", 1)]
+    [InlineData("useLod = uv.x > 0; return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, true)", 1)]
+    public async Task 定数の実引数で通らない分岐の使用は報告しない(string maskBody, string vertexCall, int expected)
+    {
+        string output = await AnalyzeAsync("Test.shader", $$"""
+            Shader "Test/Branch"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        Texture2D _Tex;
+                        SamplerState sampler_Tex;
+                        float4 Mask(float2 uv, bool useLod = false) { {{maskBody}} }
+                        float4 vert(float4 p : POSITION, float2 uv : TEXCOORD0) : SV_POSITION { return p + {{vertexCall}}; }
+                        float4 frag(float2 uv : TEXCOORD0) : SV_Target { return Mask(uv); }
+                        ENDHLSL
+                    }
+                }
+            }
+            """, "--no-config");
+
+        Assert.Equal(expected, Reports(output, "HL0356").Length);
+    }
+
     [Fact]
     public async Task Unityのコンピュートシェーダーでは_FXCの場合に微分とサンプリングを報告する()
     {

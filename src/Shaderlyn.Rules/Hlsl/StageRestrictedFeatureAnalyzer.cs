@@ -69,7 +69,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                IEnumerable<FunctionDeclarationSyntax> reached = [entry, .. compilation.EnumerateCallees(entry, program, int.MaxValue).Select(c => c.Function)];
+                ImmutableArray<FunctionDeclarationSyntax> reached = [entry, .. compilation.EnumerateCallees(entry, program, int.MaxValue).Select(c => c.Function)];
+                Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>>? callSites = null;
 
                 foreach (FunctionDeclarationSyntax function in reached)
                 {
@@ -95,7 +96,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     foreach (ShaderSyntaxNode node in function.Body.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
                     {
                         if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program)) is not { } feature
-                            || !compilation.IsReportable(node))
+                            || !compilation.IsReportable(node)
+                            || IsInBranchNotTaken(node, function, () => callSites ??= CollectCallSites(compilation, program, reached)))
                         {
                             continue;
                         }
@@ -112,6 +114,209 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// その箇所が、このエントリポイントからのどの呼び出しでも通らない分岐の中にあるかを判定する。
+    /// </summary>
+    /// <param name="node">報告しようとしている箇所。</param>
+    /// <param name="function">その箇所を含む関数。</param>
+    /// <param name="callSites">エントリポイントから届く関数の中の、関数ごとの呼び出し。</param>
+    /// <returns>どの呼び出しでも通らなければ <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>仮引数 1 つを条件にした三項演算子と <c>if</c> の片側で、どの呼び出しもその仮引数に定数を渡して通らない側なら、報告しない。</b>
+    /// FXC は、定数の実引数で通らない側を最適化で消してから命令にするので、その側の SampleBias などを誤りにしない
+    /// (Windows SDK 10.0.22621 の fxc で確認した。<c>useLod ? t.SampleLevel(...) : t.SampleBias(...)</c> を頂点シェーダーで
+    /// <c>true</c> を渡して呼ぶと通り、既定の <c>false</c> や実行時に決まる値を渡すと X4532 になる)。
+    /// </para>
+    /// <para>
+    /// HDRP の LayeredLitData.hlsl の <c>GetBlendMask(layerTexCoord, vertexColor, bool useLodSampling = false, float lod = 0)</c> は、
+    /// 頂点の変位 (LayeredLitDataDisplacement.hlsl) から <c>true</c> で呼ばれ、<c>useLodSampling ? SAMPLE_UVMAPPING_TEXTURE2D_LOD(...) : SAMPLE_UVMAPPING_TEXTURE2D(...)</c> の
+    /// 後ろの側 (HDRP では SampleBias になる) は通らない。
+    /// </para>
+    /// <para>
+    /// 条件は、仮引数そのものか、その否定 (<c>!</c>) に限る。実引数は <c>true</c>・<c>false</c>・整数のリテラル (省略した場合は既定値) に限る。
+    /// 関数の中で仮引数に代入していれば、判断しない。呼び出しが 1 つも見つからない関数 (エントリポイント) も判断しない。
+    /// </para>
+    /// </remarks>
+    private static bool IsInBranchNotTaken(
+        ShaderSyntaxNode node,
+        FunctionDeclarationSyntax function,
+        Func<Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>>> callSites)
+    {
+        if (function.Body is not { } body)
+        {
+            return false;
+        }
+
+        SyntaxNode child = node;
+
+        while (!ReferenceEquals(child, body) && child.Parent is { } parent)
+        {
+            (ExpressionSyntax Condition, bool WhenTrue)? branch = parent switch
+            {
+                ConditionalExpressionSyntax conditional when ReferenceEquals(child, conditional.WhenTrue) => (conditional.Condition, true),
+                ConditionalExpressionSyntax conditional when ReferenceEquals(child, conditional.WhenFalse) => (conditional.Condition, false),
+                IfStatementSyntax statement when ReferenceEquals(child, statement.ThenStatement) => (statement.Condition, true),
+                IfStatementSyntax statement when ReferenceEquals(child, statement.ElseStatement) => (statement.Condition, false),
+                _ => null,
+            };
+
+            if (branch is { } found && IsNeverTaken(function, body, found.Condition, found.WhenTrue, callSites))
+            {
+                return true;
+            }
+
+            child = parent;
+        }
+
+        return false;
+    }
+
+    /// <summary>仮引数を条件にした分岐の片側が、どの呼び出しでも通らないかを判定する (<see cref="IsInBranchNotTaken"/>)。</summary>
+    /// <param name="function">分岐を含む関数。</param>
+    /// <param name="body">その本体。</param>
+    /// <param name="condition">分岐の条件。</param>
+    /// <param name="whenTrue">条件が成り立つ側か。</param>
+    /// <param name="callSites">関数ごとの呼び出し。</param>
+    /// <returns>どの呼び出しでも通らなければ <see langword="true"/>。</returns>
+    private static bool IsNeverTaken(
+        FunctionDeclarationSyntax function,
+        BlockStatementSyntax body,
+        ExpressionSyntax condition,
+        bool whenTrue,
+        Func<Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>>> callSites)
+    {
+        bool negated = false;
+        ExpressionSyntax operand = Unparenthesize(condition);
+
+        while (operand is PrefixUnaryExpressionSyntax { OperatorToken.Text: "!" } not)
+        {
+            negated = !negated;
+            operand = Unparenthesize(not.Operand);
+        }
+
+        if (operand is not IdentifierExpressionSyntax { Name: var name })
+        {
+            return false;
+        }
+
+        ParameterSyntax[] parameters = [.. function.ParameterList];
+        int index = Array.FindIndex(parameters, p => p.Name == name);
+
+        if (index < 0
+            || IsAssigned(body, name)
+            || !callSites().TryGetValue(function, out List<InvocationExpressionSyntax>? calls)
+            || calls.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (InvocationExpressionSyntax call in calls)
+        {
+            ExpressionSyntax? argument = call.ArgumentExpressions.ElementAtOrDefault(index) ?? parameters[index].DefaultValue;
+
+            // 条件の値がこの側を選ぶ呼び出しがあれば、通る。
+            if (ConstantTruth(argument) is not { } value || (value != negated) == whenTrue)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>関数の本体で、その名前に代入しているかを判定する。</summary>
+    /// <param name="body">関数の本体。</param>
+    /// <param name="name">仮引数の名前。</param>
+    /// <returns>代入・増減していれば <see langword="true"/>。</returns>
+    private static bool IsAssigned(BlockStatementSyntax body, string name)
+    {
+        ShaderSyntaxToken? previous = null;
+        bool previousIsName = false;
+
+        foreach (ShaderSyntaxToken token in body.DescendantTokens())
+        {
+            if (previousIsName && token.Text is "=" or "+=" or "-=" or "*=" or "/=" or "%=" or "&=" or "|=" or "^=" or "<<=" or ">>=" or "++" or "--")
+            {
+                return true;
+            }
+
+            if (token.Text == name && previous?.Text is "++" or "--")
+            {
+                return true;
+            }
+
+            previousIsName = token.Kind == ShaderSyntaxKind.IdentifierToken && token.Text == name;
+            previous = token;
+        }
+
+        return false;
+    }
+
+    /// <summary>実引数が定数の真偽なら、その値を返す。</summary>
+    /// <param name="argument">実引数 (省略した場合は既定値)。</param>
+    /// <returns><c>true</c>・<c>false</c>・整数のリテラルなら、その真偽。それ以外は <see langword="null"/>。</returns>
+    /// <remarks><c>true</c>・<c>false</c> は識別子の式として解析される。</remarks>
+    private static bool? ConstantTruth(ExpressionSyntax? argument)
+        => (argument is null ? null : Unparenthesize(argument)) switch
+        {
+            IdentifierExpressionSyntax { Name: "true" } => true,
+            IdentifierExpressionSyntax { Name: "false" } => false,
+            LiteralExpressionSyntax { Token.Text: var text }
+                when long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long number) => number != 0,
+            _ => null,
+        };
+
+    /// <summary>括弧を外した式を返す。</summary>
+    private static ExpressionSyntax Unparenthesize(ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        return expression;
+    }
+
+    /// <summary>エントリポイントから届く関数の中の呼び出しを、呼ばれる関数ごとにまとめる。</summary>
+    /// <param name="compilation">コンパイル。</param>
+    /// <param name="program">木。</param>
+    /// <param name="reached">エントリポイントと、そこから届く関数。</param>
+    /// <returns>呼ばれる関数と、その呼び出し。多重定義が 1 つに決まらない呼び出しは、候補のすべてに入れる。</returns>
+    private static Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CollectCallSites(
+        ShaderCompilation compilation,
+        AnalyzedProgram program,
+        ImmutableArray<FunctionDeclarationSyntax> reached)
+    {
+        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> sites = new(ReferenceEqualityComparer.Instance);
+
+        foreach (FunctionDeclarationSyntax caller in reached)
+        {
+            if (caller.Body is null)
+            {
+                continue;
+            }
+
+            foreach (InvocationExpressionSyntax call in caller.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+            {
+                OverloadResolution resolution = compilation.ResolveCall(call, program);
+
+                foreach (FunctionDeclarationSyntax callee in resolution.Declaration is { } declaration ? [declaration] : resolution.Candidates)
+                {
+                    if (!sites.TryGetValue(callee, out List<InvocationExpressionSyntax>? list))
+                    {
+                        list = [];
+                        sites[callee] = list;
+                    }
+
+                    list.Add(call);
+                }
+            }
+        }
+
+        return sites;
     }
 
     /// <summary><c>[require(…)]</c> に書いたステージの名前を、<see cref="Entries"/> のステージの名前にする。ステージでなければ <see langword="null"/>。</summary>
