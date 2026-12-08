@@ -868,6 +868,54 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 最初の <c>#if</c> が構成によらず偽で、<c>#elif</c> から構成で変わるヘッダの連なりで書き分けたマクロも、使用する文を複製で補うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.hlsl は <c>#if defined(RENDERING_LAYERS) &amp;&amp; defined(SHADOWS_SHADOWMASK)</c> / <c>#elif defined(RENDERING_LAYERS)</c> /
+    /// <c>#elif defined(SHADOWS_SHADOWMASK)</c> で <c>OUT_GBUFFER_SHADOWMASK</c> を書き分け、<c>#ifdef SHADOWS_SHADOWMASK</c> の中で使用する。
+    /// <c>RENDERING_LAYERS</c> を宣言しないパスでは 3 つ目の分岐から構成で変わる。以前はその連なりの定義を記録せず、使用する領域を並べなかった。
+    /// </remarks>
+    [Fact]
+    public void elifから構成で変わるヘッダの連なりで書き分けたマクロも複製で補う()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma multi_compile _ _MASK\n#include \"Slots.hlsl\"\nfloat G() { float a, b; F(a, b); return a + b; }\n",
+            ("Slots.hlsl",
+                "#if defined(LAYERS) && defined(_MASK)\n#define MASK_SLOT b\n#elif defined(LAYERS)\n#define LAYER_SLOT a\n#elif defined(_MASK)\n#define MASK_SLOT a\n#endif\n"
+                + "void F(out float a, out float b)\n{\n    a = 0;\n    b = 0;\n#ifdef _MASK\n    MASK_SLOT = 1;\n#endif\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// キーワードで値を書き分けたマクロの和で決まる条件を、キーワードの条件として読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の MaterialGBufferMacros.hlsl は、<c>RENDERING_LAYERS</c> と <c>SHADOWS_SHADOWMASK</c> で値 (0 か 1) を書き分けたマクロの和で
+    /// <c>GBUFFERMATERIAL_COUNT</c> を定義し、<c>#ifdef GBUFFERMATERIAL_COUNT</c> の中の <c>#if GBUFFERMATERIAL_COUNT == 4</c> などで定義を選ぶ。
+    /// Lit.hlsl は <c>#if GBUFFERMATERIAL_COUNT &gt; 4</c> で関数の仮引数を加える。
+    /// 以前は条件を読めず、どの構成でも定義されている <c>GBUFFERMATERIAL_COUNT</c> の <c>#ifdef</c> も構成で変わる領域として扱い、2 つのキーワードを構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 書き分けた値の和で決まる条件はキーワードの条件として読む()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#include \"Packages/com.example/Count.hlsl\"\n"
+            + "float F(float x\n#if COUNT > 4\n    , float y\n#endif\n    )\n{\n    return x;\n}\n"
+            + "#ifdef COUNT\n#if COUNT > 5\nfloat _Both;\n#endif\n#endif\n",
+            ("Packages/com.example/Count.hlsl",
+                "#ifdef _A\n#define A_SLOT 1\n#else\n#define A_SLOT 0\n#endif\n#ifdef _B\n#define B_SLOT 1\n#else\n#define B_SLOT 0\n#endif\n"
+                + "#define COUNT (4 + A_SLOT + B_SLOT)\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(SymbolCondition.Symbol("_A").And(SymbolCondition.Symbol("_B")), ConditionOfDeclaration(compilation, "_Both"));
+    }
+
+    /// <summary>
     /// ヘッダで書き分けたマクロを文で使用しても、定義ごとに文を複製して並べることを検証する。
     /// </summary>
     /// <remarks>
@@ -1176,18 +1224,38 @@ public sealed class VariantShapeTests
     /// <remarks>
     /// HDRP の TemporalAntiAliasing.shader は <c>#define VELOCITY_REJECTION (defined(ENABLE_MV_REJECTION) &amp;&amp; 0)</c> を
     /// 品質のキーワードごとに書き分け、<c>#if VELOCITY_REJECTION</c> で見る。行に <c>ENABLE_MV_REJECTION</c> は現れない。
-    /// その形は本体を条件として解析できるので、ここでは条件として解析できない本体 (<c>*</c> を含む) にする。
+    /// その形は本体を条件として解析でき、算術を含む本体もキーワードの値を列挙して読めるので、ここでは関数形式で書き分けたマクロにする。
     /// </remarks>
     [Fact]
     public void マクロの本体を通して見るキーワードも並べられなかったと数える()
     {
         ShaderCompilation compilation = Compile(
-            "#pragma multi_compile LOW HIGH\n#pragma multi_compile _ _REJECT\n#ifdef LOW\n#define REJECTION (defined(_REJECT) * 0)\n#else\n#define REJECTION (defined(_REJECT) * 2)\n#endif\nfloat F() {\n#if REJECTION\n    return 1;\n#else\n    return 0;\n#endif\n}");
+            "#pragma multi_compile LOW HIGH\n#pragma multi_compile _ _REJECT\n#ifdef LOW\n#define REJECTION(k) (defined(_REJECT) * 0 * k)\n#else\n#define REJECTION(k) (defined(_REJECT) * k)\n#endif\nfloat F() {\n#if REJECTION(2)\n    return 1;\n#else\n    return 0;\n#endif\n}");
 
         Assert.Contains(
             compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
             d => d.Symbol == "_REJECT" && d.Reason == BothBranchDeclineReason.UnreadableCondition);
         Assert.Contains("_REJECT", DescribeVariants(compilation), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// キーワードで書き分けたマクロを算術で使用する条件を、キーワードの値を列挙して読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <c>*</c> を含む本体は、式の形では条件として解析できない。定義の条件 (<c>LOW</c>・<c>!LOW</c>) と <c>_REJECT</c> の値の組み合わせごとに評価すれば、
+    /// 分岐が通る構成 (<c>!LOW &amp;&amp; _REJECT</c>) が決まる。以前は読めないとして並べず、<c>_REJECT</c> の構成を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 書き分けたマクロを算術で使用する条件はキーワードの値を列挙して読む()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile LOW HIGH\n#pragma multi_compile _ _REJECT\n#ifdef LOW\n#define REJECTION (defined(_REJECT) * 0)\n#else\n#define REJECTION (defined(_REJECT) * 2)\n#endif\n#if REJECTION\nfloat _Rejected;\n#else\nfloat _Kept;\n#endif");
+
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_REJECT");
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(
+            SymbolCondition.Symbol("LOW", false).And(SymbolCondition.Symbol("_REJECT")),
+            ConditionOfDeclaration(compilation, "_Rejected"));
     }
 
     [Fact]

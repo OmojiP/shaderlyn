@@ -308,8 +308,10 @@ internal sealed partial class ShaderPreprocessor
 
                 bool choosing = kept is null && !isStatic && !skipped;
                 _evaluatingKeptCondition = kept is not null || skipped || readValue is not null;
+                _choosingRecordedBranch = kept is null && WillRecordDefinitions(directiveToken);
                 bool taken = EvaluateUnmergedCondition(line, choosing, directiveToken);
                 _evaluatingKeptCondition = false;
+                _choosingRecordedBranch = false;
 
                 if (readValue is { } value && !skipped)
                 {
@@ -392,8 +394,11 @@ internal sealed partial class ShaderPreprocessor
                 // 名前が読めなかった行は、構成によって変わるものとして扱う (並べない側へ倒す)。
                 // 値を持つシンボル (QUALITY) は、どの構成でも定義されている。定義されているかだけを見る条件は構成で変わらない
                 // (Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush の #ifndef SHADERLYN_VERTEX_FACTORY)。
+                // 値だけが構成で変わるマクロ (どの構成でも定義されている) も同じである (HDRP の MaterialGBufferMacros.hlsl の #ifdef GBUFFERMATERIAL_COUNT)。
                 _conditionals[^1].IsConfigurationDependent = symbol is null
-                                                             || (IsConfigurationDependentName(symbol) && !_options.ValueSymbols.ContainsKey(symbol));
+                                                             || (IsConfigurationDependentName(symbol)
+                                                                 && !_options.ValueSymbols.ContainsKey(symbol)
+                                                                 && !IsDefinedInEveryConfiguration(symbol));
 
                 if (symbol is not null)
                 {
@@ -558,6 +563,7 @@ internal sealed partial class ShaderPreprocessor
         else if (startsFolding && TryReadDefinedCondition(line) is { IsUnknown: false } readable)
         {
             staticStart = StartFoldingAtElif(state, line, directiveToken, readable);
+            BeginDefinitionRecordingAtElif(state, directiveToken);
         }
         else
         {
@@ -578,8 +584,10 @@ internal sealed partial class ShaderPreprocessor
             }
 
             _evaluatingKeptCondition = state.IsParentSkipping;
+            _choosingRecordedBranch = neverTrue || state.RecordsDefinitions;
             bool condition = EvaluateUnmergedCondition(line, !state.IsParentSkipping, directiveToken);
             _evaluatingKeptCondition = false;
+            _choosingRecordedBranch = false;
 
             if (!state.IsParentSkipping)
             {
@@ -696,6 +704,50 @@ internal sealed partial class ShaderPreprocessor
         => !state.HasTakenBranch && !state.IsParentSkipping && !state.SeenElse && !state.IsConfigurationDependent;
 
     /// <summary>
+    /// 並べるかを決めた指令の連なりが、ヘッダの定義を定義の条件で記録する領域になるかを判定する (<see cref="EnterDefinitionBranch"/> と同じ判定)。
+    /// </summary>
+    /// <param name="directive">並べるかを決めた指令名のトークン。</param>
+    /// <returns>記録する領域になるなら <see langword="true"/>。</returns>
+    private bool WillRecordDefinitions(ShaderSyntaxToken directive)
+        => (_conditionals.Count > 0 && _conditionals[^1].RecordsDefinitions && !ReferenceEquals(_conditionals[^1].Directive, directive))
+           || (_hoistableRegionMacros.ContainsKey(directive) && !IsInRootFile(directive));
+
+    /// <summary>
+    /// <c>#elif</c> から並べるかを決めた連なりが巻き上げで補えるかもしれない領域なら、その分岐からヘッダの定義を記録し始める。
+    /// </summary>
+    /// <param name="state">対象の条件ブロック。</param>
+    /// <param name="directive">並べるかを決めた <c>#elif</c> の指令名のトークン。</param>
+    /// <remarks>
+    /// <para>
+    /// <b>補えるかもしれない領域は、並べるかを決めた指令のトークンで覚える</b> (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken, int?)"/>)。
+    /// 定義を記録するかは連なりの <c>#if</c> のトークンで決める (<see cref="EnterDefinitionBranch"/>) ので、<c>#elif</c> から決めた連なりは記録せず、
+    /// 使用する文を複製できなかった。
+    /// HDRP の Lit.hlsl は <c>#if defined(RENDERING_LAYERS) &amp;&amp; defined(SHADOWS_SHADOWMASK)</c> / <c>#elif defined(RENDERING_LAYERS)</c> /
+    /// <c>#elif defined(SHADOWS_SHADOWMASK)</c> で <c>OUT_GBUFFER_SHADOWMASK</c> を書き分ける。<c>RENDERING_LAYERS</c> を宣言しないパスでは 3 つ目の分岐から決まり、
+    /// <c>#ifdef SHADOWS_SHADOWMASK</c> の中の使用 (CallsConfigurationDependentMacro) で <c>SHADOWS_SHADOWMASK</c> を並べなかった。
+    /// </para>
+    /// <para>
+    /// 前の分岐はどれも構成によらず外れている (<see cref="CanStartFoldingAtElif"/>) ので、その中の定義はどの構成でも有効にならない。この分岐から記録すれば足りる。
+    /// 連なりの <c>#if</c> のトークンでも覚え、後ろの <c>#elif</c> と、定義の条件を読めなかったときの扱い (<see cref="AbandonDefinitionRecording"/>) を <c>#if</c> から決めた連なりと同じにする。
+    /// </para>
+    /// </remarks>
+    private void BeginDefinitionRecordingAtElif(ConditionalState state, ShaderSyntaxToken directive)
+    {
+        if (state.RecordsDefinitions
+            || IsInRootFile(directive)
+            || !_hoistableRegionMacros.TryGetValue(directive, out ImmutableArray<string> macros)
+            || !_hoistableRegions.TryGetValue(directive, out ImmutableArray<string> symbols))
+        {
+            return;
+        }
+
+        _hoistableRegionMacros[state.Directive] = macros;
+        _hoistableRegions[state.Directive] = symbols;
+        state.RecordsDefinitions = true;
+        state.DefinitionRemaining = SymbolCondition.Always;
+    }
+
+    /// <summary>
     /// 前の分岐がどれも構成によらず外れた <c>#elif</c> から、<c>#if</c> と同じく分岐を並べるかを決めて始める。
     /// </summary>
     /// <param name="state">対象の条件ブロック。</param>
@@ -741,8 +793,10 @@ internal sealed partial class ShaderPreprocessor
         }
 
         _evaluatingKeptCondition = kept is not null;
+        _choosingRecordedBranch = kept is null && (isStatic || state.RecordsDefinitions || WillRecordDefinitions(directive));
         bool taken = EvaluateCondition(line);
         _evaluatingKeptCondition = false;
+        _choosingRecordedBranch = false;
 
         if (kept is not { } first)
         {
@@ -1450,7 +1504,7 @@ internal sealed partial class ShaderPreprocessor
 
         SymbolCondition? condition = ReadOrExpression(line, ref index, reading);
 
-        return condition is not null && index == line.Length ? condition : null;
+        return condition is not null && index == line.Length ? condition : ReadByEnumeratingDefinitions(line, reading);
     }
 
     /// <summary>条件式の読み方。</summary>
@@ -1912,6 +1966,267 @@ internal sealed partial class ShaderPreprocessor
             _conditionMacroDepth--;
         }
     }
+
+    /// <summary>条件を、キーワードの値の組み合わせを列挙して読むときの、キーワードの数の上限。組み合わせは 2 のこの数乗になる。</summary>
+    private const int MaxEnumeratedConditionSymbols = 6;
+
+    /// <summary>
+    /// 書き分けたマクロの値で決まる条件を、関わるキーワードの値の組み合わせを列挙して読む。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <param name="reading">読み方。</param>
+    /// <returns>条件。この方法で読めなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>式の形では読めない条件も、関わるキーワードの値を決めれば評価できる。</b>
+    /// HDRP の MaterialGBufferMacros.hlsl は、<c>RENDERING_LAYERS</c> と <c>SHADOWS_SHADOWMASK</c> で値 (0 か 1) を書き分けたマクロの和で
+    /// <c>GBUFFERMATERIAL_COUNT</c> を定義し、<c>#if GBUFFERMATERIAL_COUNT == 4</c> で <c>OUTPUT_GBUFFER</c> などの定義を選ぶ。
+    /// Lit.hlsl は <c>#if GBUFFERMATERIAL_COUNT &gt; 4</c> で関数の仮引数を加える。以前は条件を読めず、既定の構成の値で分岐を選び、
+    /// 書き分けたマクロをどれか 1 つの構成の値で展開したとして、2 つのキーワードを構成ごとに展開していた。
+    /// </para>
+    /// <para>
+    /// 行から (マクロの本体を通して) 参照する名前を集める。書き分けたマクロは記録した定義 (<see cref="GetHoistableDefinitions"/>) を使用し、
+    /// その条件のキーワードも列挙する。キーワードの値の組み合わせごとに、キーワードと書き分けたマクロの定義をマクロ表に一時的に入れて行を評価し、
+    /// 成り立つ組み合わせの条件の和にする。宣言の制約で成り立たない組み合わせは数えない。
+    /// </para>
+    /// <para>
+    /// 書き分けたマクロを 1 つも参照しない行は、この方法で読まない (今までどおり)。
+    /// 記録が無い構成で変わる名前、値を持つシンボル、関数形式の書き分けたマクロ、列挙するキーワードが多すぎる行も読まない。
+    /// マクロの本体を条件として解析している途中 (<see cref="_conditionMacroDepth"/>) では列挙しない。
+    /// </para>
+    /// </remarks>
+    private SymbolCondition? ReadByEnumeratingDefinitions(ImmutableArray<ShaderSyntaxToken> line, ConditionReading reading)
+    {
+        if (!reading.UseMacroConditions || _conditionMacroDepth > 0 || _conditionallyDefinedMacros.Count == 0 || line.IsEmpty)
+        {
+            return null;
+        }
+
+        Dictionary<string, List<(SymbolCondition Condition, MacroDefinition? Definition)>> written = new(StringComparer.Ordinal);
+        HashSet<string> symbols = new(StringComparer.Ordinal);
+        HashSet<string> visited = new(StringComparer.Ordinal);
+
+        if (!Collect(line, depth: 0) || written.Count == 0 || symbols.Count > MaxEnumeratedConditionSymbols)
+        {
+            return null;
+        }
+
+        string[] atoms = [.. symbols.Order(StringComparer.Ordinal)];
+        bool?[] truths = new bool?[1 << atoms.Length];
+        Dictionary<string, MacroDefinition?> saved = new(StringComparer.Ordinal);
+
+        foreach (string name in written.Keys.Concat(atoms))
+        {
+            saved[name] = _macros.RawTryGetValue(name, out MacroDefinition? present) ? present : null;
+        }
+
+        bool expanding = _expandingCondition;
+        bool evaluatingKept = _evaluatingKeptCondition;
+
+        // 列挙のための評価は、どれか 1 つの構成の値で分岐を選ぶものではない。並べた分岐のマクロを使用したとは数えない (NoteMergedMacroUse)。
+        _expandingCondition = true;
+        _evaluatingKeptCondition = true;
+
+        try
+        {
+            for (int mask = 0; mask < truths.Length; mask++)
+            {
+                SymbolCondition assignment = Assignment(mask);
+
+                if (!_options.SymbolConstraints.IsPossible(assignment))
+                {
+                    continue;
+                }
+
+                int bits = mask;
+                Func<string, bool> isDefined = symbol => ((bits >> Array.IndexOf(atoms, symbol)) & 1) != 0;
+
+                for (int i = 0; i < atoms.Length; i++)
+                {
+                    SetRaw(atoms[i], isDefined(atoms[i]) ? KeywordValue(atoms[i], line[0]) : null);
+                }
+
+                foreach ((string name, List<(SymbolCondition Condition, MacroDefinition? Definition)> definitions) in written)
+                {
+                    List<(SymbolCondition Condition, MacroDefinition? Definition)> chosen = definitions.FindAll(d => d.Condition.IsSatisfiedBy(isDefined));
+
+                    if (chosen.Count != 1)
+                    {
+                        return null;
+                    }
+
+                    SetRaw(name, chosen[0].Definition);
+                }
+
+                if (!TryEvaluateSilently(line, out bool truth))
+                {
+                    return null;
+                }
+
+                truths[mask] = truth;
+            }
+        }
+        finally
+        {
+            foreach ((string name, MacroDefinition? definition) in saved)
+            {
+                SetRaw(name, definition);
+            }
+
+            _expandingCondition = expanding;
+            _evaluatingKeptCondition = evaluatingKept;
+        }
+
+        if (reading.Record)
+        {
+            foreach (ShaderSyntaxToken token in line)
+            {
+                if (token.Kind == ShaderSyntaxKind.IdentifierToken && (written.ContainsKey(token.Text) || symbols.Contains(token.Text)))
+                {
+                    RecordConditionalIdentifier(token);
+                }
+            }
+        }
+
+        // どの組み合わせも成り立たなければ (宣言の制約で) 決して成り立たない。
+        return Build(0, 0) ?? SymbolCondition.Never;
+
+        SymbolCondition Assignment(int mask)
+        {
+            SymbolCondition assignment = SymbolCondition.Always;
+
+            for (int i = 0; i < atoms.Length; i++)
+            {
+                assignment = assignment.And(SymbolCondition.Symbol(atoms[i], ((mask >> i) & 1) != 0));
+            }
+
+            return assignment;
+        }
+
+        // キーワードを 1 つずつ真と偽に分けて条件を組み立てる。両側が同じ結果なら 1 つにまとめ、成り立たない組み合わせだけの側は他方に合わせる。
+        SymbolCondition? Build(int position, int mask)
+        {
+            if (position == atoms.Length)
+            {
+                return truths[mask] is { } truth ? (truth ? SymbolCondition.Always : SymbolCondition.Never) : null;
+            }
+
+            SymbolCondition? off = Build(position + 1, mask);
+            SymbolCondition? on = Build(position + 1, mask | (1 << position));
+
+            if (off is not { } whenOff)
+            {
+                return on;
+            }
+
+            if (on is not { } whenOn || whenOn.Equals(whenOff))
+            {
+                return whenOff;
+            }
+
+            return SymbolCondition.Symbol(atoms[position]).And(whenOn).Or(SymbolCondition.Symbol(atoms[position], isDefined: false).And(whenOff));
+        }
+
+        void SetRaw(string name, MacroDefinition? definition)
+        {
+            if (definition is null)
+            {
+                _macros.RawRemove(name);
+            }
+            else
+            {
+                _macros.RawSet(name, definition);
+            }
+        }
+
+        bool Collect(IEnumerable<ShaderSyntaxToken> tokens, int depth)
+        {
+            if (depth > MaxConditionMacroDepth)
+            {
+                return false;
+            }
+
+            foreach (ShaderSyntaxToken token in tokens)
+            {
+                if (token.Kind != ShaderSyntaxKind.IdentifierToken || token.Text == "defined" || !visited.Add(token.Text))
+                {
+                    continue;
+                }
+
+                string name = token.Text;
+
+                if (_options.ValueSymbols.ContainsKey(name))
+                {
+                    return false;
+                }
+
+                if (reading.Symbols.Contains(name))
+                {
+                    symbols.Add(name);
+                    continue;
+                }
+
+                if (GetHoistableDefinitions(name, checkCallForm: false, anyCount: true) is { } definitions)
+                {
+                    foreach ((SymbolCondition condition, MacroDefinition? definition) in definitions)
+                    {
+                        if (condition.IsUnknown || definition is { IsFunctionLike: true })
+                        {
+                            return false;
+                        }
+
+                        foreach (string symbol in condition.EnumerateSymbols())
+                        {
+                            if (!reading.Symbols.Contains(symbol) || _options.ValueSymbols.ContainsKey(SymbolName(symbol)))
+                            {
+                                return false;
+                            }
+
+                            symbols.Add(symbol);
+                        }
+
+                        if (definition is not null && !Collect(definition.Body, depth + 1))
+                        {
+                            return false;
+                        }
+                    }
+
+                    written[name] = definitions;
+                    continue;
+                }
+
+                if (!_macros.TryGetValue(name, out MacroDefinition? macro))
+                {
+                    // 定義されていない名前は 0 になる。構成で変わる名前 (記録の無いもの) なら、値を決められない。
+                    if (IsConfigurationDependentName(name))
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                if (IsConfigurationDependentName(name) && !IsDefinedSameInEveryConfiguration(name, macro))
+                {
+                    return false;
+                }
+
+                if (!Collect(macro.Body, depth + 1))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>キーワードが有効なときの定義 (値 1) を作る。</summary>
+    /// <param name="name">キーワードの名前。</param>
+    /// <param name="position">位置の基準とするトークン。</param>
+    /// <returns>定義。</returns>
+    private static MacroDefinition KeywordValue(string name, ShaderSyntaxToken position)
+        => new(name, position, isFunctionLike: false, [], isVariadic: false, [CreateNumericToken(position, 1)]);
 
     /// <summary>マクロの本体を、整数の値として評価する。</summary>
     /// <param name="body">本体。</param>

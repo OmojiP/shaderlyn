@@ -1343,6 +1343,23 @@ internal sealed partial class ShaderPreprocessor
     }
 
     /// <summary>
+    /// 定義を定義の条件で記録する領域 (<see cref="ConditionalState.RecordsDefinitions"/>) の分岐を選ぶ条件か、どの構成でも成り立たない <c>#elif</c> を評価している間だけ立てる。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// その評価での展開は、複製できなかった展開に数えない (<see cref="NoteUnhoistedExpansion"/>)。
+    /// 記録する領域の定義は、選んだ分岐によらず定義の条件で記録するので、使用する文は記録から複製できる。
+    /// 条件を読めなければ記録をやめ、領域を補えないものにする (<see cref="AbandonDefinitionRecording"/>)。
+    /// </para>
+    /// <para>
+    /// HDRP の MaterialGBufferMacros.hlsl は、<c>#elif GBUFFERMATERIAL_COUNT == 5</c> などで <c>OUTPUT_GBUFFER</c> を書き分ける。
+    /// <c>GBUFFERMATERIAL_COUNT</c> は、キーワードで値を書き分けた <c>GBUFFERMATERIAL_SHADOWMASK</c> などの和である。
+    /// 数えると、分岐を選ぶ評価のために、そのキーワードを構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
+    private bool _choosingRecordedBranch;
+
+    /// <summary>
     /// マクロがコードとして展開されたことを、巻き上げで補えたかどうかと合わせて覚える。
     /// </summary>
     /// <param name="name">展開したマクロの名前。</param>
@@ -1359,7 +1376,7 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private void NoteUnhoistedExpansion(string name)
     {
-        if ((_hoisting && _hoistingMacros.Contains(name)) || IsUnitHoisting(name))
+        if ((_hoisting && _hoistingMacros.Contains(name)) || IsUnitHoisting(name) || (_expandingCondition && _choosingRecordedBranch))
         {
             return;
         }

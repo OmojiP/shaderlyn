@@ -824,6 +824,31 @@ internal sealed partial class ShaderPreprocessor
            || IsConditionallyDefined(name)
            || GetDefinedCondition(name) is { IsAlways: false };
 
+    /// <summary>その名前が、どの構成でも定義されているマクロかを判定する。値は構成で変わってもよい。</summary>
+    /// <param name="name">名前。</param>
+    /// <returns>どの構成でも定義されていれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 本体が構成で変わる名前を参照するマクロ (<c>#define GBUFFERMATERIAL_COUNT (4 + GBUFFERMATERIAL_SHADOWMASK)</c>) は、構成で変わるマクロに数える
+    /// (<see cref="AddConditionallyDefined"/>)。値は変わるが、定義されているかは変わらない。
+    /// </para>
+    /// <para>
+    /// 今の定義が構成で変わる条件の外にあり (<see cref="MacroDefinition.IsDefinedOutsideBranches"/>)、
+    /// 並べた分岐での定義・削除の記録 (<see cref="GetDefinedCondition"/>) と、並べなかった領域での定義・削除の記録 (<see cref="_unmergedChoiceSymbols"/>) が存在しないものに限る。
+    /// キーワード (宣言されたシンボル) は対象にしない。
+    /// </para>
+    /// </remarks>
+    private bool IsDefinedInEveryConfiguration(string name)
+        => !_options.ConfigurationSymbols.Contains(name)
+           && !_options.DeclaredSymbols.Contains(name)
+           && !_options.BothBranchSymbols.Contains(name)
+           && !_options.IncludedDeclaredSymbols.Contains(name)
+           && _macros.TryGetValue(name, out MacroDefinition? macro)
+           && macro.IsDefinedOutsideBranches
+           && !_unmergedChoiceSymbols.ContainsKey(name)
+           && !_unmergedDefinitionSymbols.ContainsKey(name)
+           && GetDefinedCondition(name) is null or { IsAlways: true };
+
     /// <summary>その行が、構成によって定義が変わる名前を参照しているかを判定する。</summary>
     /// <param name="line">条件式の行か、マクロの本体。</param>
     /// <returns>参照していれば <see langword="true"/>。</returns>
