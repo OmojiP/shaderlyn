@@ -284,10 +284,10 @@ public sealed class VariantShapeTests
             ""
         },
         {
-            // 1 以外と比べる条件は、シンボルの条件として読めない。値として解いた構成を別に作る。
+            // 値の比較は式の形では読めないが、キーワードの値 (有効なら 1、Unity と同じ) を列挙して読む。構成は作らない。
             "33 シンボルを値で比べる",
             "#pragma multi_compile _ _A\nfloat F() {\n#if _A == 1\n    return 1;\n#else\n    return 2;\n#endif\n}",
-            "_A"
+            ""
         },
         {
             "07 キーワードと構成によらない比較",
@@ -1794,6 +1794,45 @@ public sealed class VariantShapeTests
         Assert.Contains(result.Tokens, t => t.Text == "_One");
         Assert.Contains(result.Tokens, t => t.Text == "_Two");
         Assert.DoesNotContain(result.Tokens, t => t.Text == "_Zero");
+    }
+
+    /// <summary>
+    /// 値の軸を別名のマクロを通して比べる条件も、値を列挙して読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSpatialAccumulation.usf は <c>#define CONFIG_SIGNAL_PROCESSING DIM_SIGNAL_PROCESSING</c> と書き、
+    /// 取り込む SSDCommon.ush などは <c>#if CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_REFLECTIONS</c> と比べる。
+    /// 以前は条件を読めず、値ごとの構成に展開していた。
+    /// </remarks>
+    [Fact]
+    public void 値の軸を別名のマクロを通して比べる条件も読む()
+    {
+        ImmutableHashSet<string> symbols = ["Q==1", "Q==2", "Q==3"];
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = symbols,
+            DeclaredSymbols = symbols,
+            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
+            ValueSymbols = VariantValues.Collect(symbols),
+            PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("Q", "1"),
+        };
+
+        SourceText root = SourceText.From(
+            "#define CONFIG Q\n#define MODE_B 2\n#if CONFIG == MODE_B\nfloat4 _B;\n#else\nfloat4 _NotB;\n#endif\n#if CONFIG >= 2 && CONFIG != 3\nfloat4 _AlsoB;\n#endif\n",
+            "Root.hlsl");
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(root);
+
+        Assert.Empty(result.BothBranchDeclines);
+        Assert.Equal(SymbolCondition.Symbol("Q==2"), ConditionOfToken(result, "_B"));
+        Assert.Equal(SymbolCondition.Symbol("Q==2"), ConditionOfToken(result, "_AlsoB"));
+        Assert.Contains(result.Tokens, t => t.Text == "_NotB");
+
+        static SymbolCondition ConditionOfToken(PreprocessResult result, string text)
+        {
+            int index = result.Tokens.ToList().FindIndex(t => t.Text == text);
+            return result.ConditionalRegions.Single(r => r.Start <= index && index < r.Start + r.Length).Condition;
+        }
     }
 
     /// <summary>

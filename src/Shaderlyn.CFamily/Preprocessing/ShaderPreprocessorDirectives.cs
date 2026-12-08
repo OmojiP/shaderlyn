@@ -1967,61 +1967,111 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>条件を、キーワードの値の組み合わせを列挙して読むときの、キーワードの数の上限。組み合わせは 2 のこの数乗になる。</summary>
-    private const int MaxEnumeratedConditionSymbols = 6;
+    /// <summary>条件を列挙して読むときの、評価する組み合わせの数の上限。</summary>
+    private const int MaxEnumeratedCombinations = 256;
 
     /// <summary>
-    /// 書き分けたマクロの値で決まる条件を、関わるキーワードの値の組み合わせを列挙して読む。
+    /// 式の形では読めない条件を、書き分けたマクロの定義の選び方と、関わるキーワードと値を持つシンボルの値を列挙して読む。
     /// </summary>
     /// <param name="line">条件式の行。</param>
     /// <param name="reading">読み方。</param>
     /// <returns>条件。この方法で読めなければ <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>式の形では読めない条件も、関わるキーワードの値を決めれば評価できる。</b>
+    /// <b>式の形では読めない条件も、関わる定義と値を決めれば評価できる。</b>
     /// HDRP の MaterialGBufferMacros.hlsl は、<c>RENDERING_LAYERS</c> と <c>SHADOWS_SHADOWMASK</c> で値 (0 か 1) を書き分けたマクロの和で
     /// <c>GBUFFERMATERIAL_COUNT</c> を定義し、<c>#if GBUFFERMATERIAL_COUNT == 4</c> で <c>OUTPUT_GBUFFER</c> などの定義を選ぶ。
     /// Lit.hlsl は <c>#if GBUFFERMATERIAL_COUNT &gt; 4</c> で関数の仮引数を加える。以前は条件を読めず、既定の構成の値で分岐を選び、
     /// 書き分けたマクロをどれか 1 つの構成の値で展開したとして、2 つのキーワードを構成ごとに展開していた。
     /// </para>
     /// <para>
-    /// 行から (マクロの本体を通して) 参照する名前を集める。書き分けたマクロは記録した定義 (<see cref="GetHoistableDefinitions"/>) を使用し、
-    /// その条件のキーワードも列挙する。キーワードの値の組み合わせごとに、キーワードと書き分けたマクロの定義をマクロ表に一時的に入れて行を評価し、
-    /// 成り立つ組み合わせの条件の和にする。宣言の制約で成り立たない組み合わせは数えない。
+    /// <b>値を持つシンボルも、宣言された値を 1 つずつ選んで列挙する。</b>
+    /// Unreal の SSDSpatialAccumulation.usf は <c>#define CONFIG_SIGNAL_PROCESSING DIM_SIGNAL_PROCESSING</c> と書き、取り込む SSDCommon.ush などは
+    /// <c>#if CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_REFLECTIONS</c> と比べる。<c>SIGNAL_ARRAY_SIZE</c> は信号の種類と段階ごとに
+    /// <c>CONFIG_SIGNAL_BATCH_SIZE</c> などで書き分け、<c>#if SIGNAL_ARRAY_SIZE &gt;= 2</c> と比べる。以前は条件を読めず、構成ごとに展開していた。
     /// </para>
     /// <para>
-    /// 書き分けたマクロを 1 つも参照しない行は、この方法で読まない (今までどおり)。
-    /// 記録が無い構成で変わる名前、値を持つシンボル、関数形式の書き分けたマクロ、列挙するキーワードが多すぎる行も読まない。
+    /// 行から (マクロの本体を通して) 参照する名前を集める。書き分けたマクロは、記録した定義 (<see cref="GetHoistableDefinitions"/>) の選び方で場合を分ける。
+    /// 同時に成り立たない定義の組は除く。行や本体が直接参照するキーワードと値を持つシンボルは、値を列挙する。
+    /// 場合と値ごとに、それらをマクロ表に一時的に入れて行を評価し、「定義の条件 ∧ 値の条件」のうち成り立つものの和にする。
+    /// 定義の条件にだけ現れるキーワードは列挙しない (定義の選び方で決まる)。
+    /// </para>
+    /// <para>
+    /// キーワードも値を持つシンボルも書き分けたマクロも参照しない行は、この方法で読まない。記録が無い構成で変わる名前、一部の値だけを並べる値を持つシンボル、
+    /// 関数形式の書き分けたマクロ、組み合わせが多すぎる行も読まない。
     /// マクロの本体を条件として解析している途中 (<see cref="_conditionMacroDepth"/>) では列挙しない。
     /// </para>
     /// </remarks>
     private SymbolCondition? ReadByEnumeratingDefinitions(ImmutableArray<ShaderSyntaxToken> line, ConditionReading reading)
     {
-        if (!reading.UseMacroConditions || _conditionMacroDepth > 0 || _conditionallyDefinedMacros.Count == 0 || line.IsEmpty)
+        if (!reading.UseMacroConditions || _conditionMacroDepth > 0 || line.IsEmpty)
         {
             return null;
         }
 
         Dictionary<string, List<(SymbolCondition Condition, MacroDefinition? Definition)>> written = new(StringComparer.Ordinal);
-        HashSet<string> symbols = new(StringComparer.Ordinal);
+        Dictionary<string, EnumeratedAxis> axes = new(StringComparer.Ordinal);
         HashSet<string> visited = new(StringComparer.Ordinal);
 
-        if (!Collect(line, depth: 0) || written.Count == 0 || symbols.Count > MaxEnumeratedConditionSymbols)
+        if (!Collect(line, depth: 0) || (axes.Count == 0 && written.Count == 0))
         {
             return null;
         }
 
-        string[] atoms = [.. symbols.Order(StringComparer.Ordinal)];
-        bool?[] truths = new bool?[1 << atoms.Length];
+        // 書き分けたマクロの定義の選び方。同時に成り立たない組は作らない。
+        string[] names = [.. written.Keys];
+        List<(SymbolCondition Condition, MacroDefinition?[] Chosen)> cases = [(SymbolCondition.Always, [])];
+
+        foreach (string name in names)
+        {
+            List<(SymbolCondition Condition, MacroDefinition?[] Chosen)> next = [];
+
+            foreach ((SymbolCondition condition, MacroDefinition?[] chosen) in cases)
+            {
+                foreach ((SymbolCondition when, MacroDefinition? definition) in written[name])
+                {
+                    SymbolCondition both = _options.SymbolConstraints.Apply(condition.And(when));
+
+                    if (!both.IsNever && _options.SymbolConstraints.IsPossible(both))
+                    {
+                        next.Add((both, [.. chosen, definition]));
+                    }
+                }
+            }
+
+            if (next.Count > MaxEnumeratedCombinations)
+            {
+                return null;
+            }
+
+            cases = next;
+        }
+
+        EnumeratedAxis[] ordered = [.. axes.Values.OrderBy(a => a.Name, StringComparer.Ordinal)];
+        int[] strides = new int[ordered.Length];
+        long total = 1;
+
+        for (int i = ordered.Length - 1; i >= 0; i--)
+        {
+            strides[i] = (int)total;
+            total *= ordered[i].Count;
+
+            if (total * cases.Count > MaxEnumeratedCombinations)
+            {
+                return null;
+            }
+        }
+
         Dictionary<string, MacroDefinition?> saved = new(StringComparer.Ordinal);
 
-        foreach (string name in written.Keys.Concat(atoms))
+        foreach (string name in names.Concat(ordered.Select(a => a.Name)))
         {
             saved[name] = _macros.RawTryGetValue(name, out MacroDefinition? present) ? present : null;
         }
 
         bool expanding = _expandingCondition;
         bool evaluatingKept = _evaluatingKeptCondition;
+        SymbolCondition result = SymbolCondition.Never;
 
         // 列挙のための評価は、どれか 1 つの構成の値で分岐を選ぶものではない。並べた分岐のマクロを使用したとは数えない (NoteMergedMacroUse)。
         _expandingCondition = true;
@@ -2029,41 +2079,44 @@ internal sealed partial class ShaderPreprocessor
 
         try
         {
-            for (int mask = 0; mask < truths.Length; mask++)
+            foreach ((SymbolCondition condition, MacroDefinition?[] chosen) in cases)
             {
-                SymbolCondition assignment = Assignment(mask);
-
-                if (!_options.SymbolConstraints.IsPossible(assignment))
+                for (int i = 0; i < names.Length; i++)
                 {
-                    continue;
+                    SetRaw(names[i], chosen[i]);
                 }
 
-                int bits = mask;
-                Func<string, bool> isDefined = symbol => ((bits >> Array.IndexOf(atoms, symbol)) & 1) != 0;
+                bool?[] truths = new bool?[total];
 
-                for (int i = 0; i < atoms.Length; i++)
+                for (int combination = 0; combination < truths.Length; combination++)
                 {
-                    SetRaw(atoms[i], isDefined(atoms[i]) ? KeywordValue(atoms[i], line[0]) : null);
-                }
+                    SymbolCondition assignment = condition;
 
-                foreach ((string name, List<(SymbolCondition Condition, MacroDefinition? Definition)> definitions) in written)
-                {
-                    List<(SymbolCondition Condition, MacroDefinition? Definition)> chosen = definitions.FindAll(d => d.Condition.IsSatisfiedBy(isDefined));
+                    for (int i = 0; i < ordered.Length; i++)
+                    {
+                        int digit = combination / strides[i] % ordered[i].Count;
+                        EnumeratedAxis axis = ordered[i];
+                        assignment = assignment.And(axis.ConditionOf(digit));
+                        SetRaw(axis.Name, axis.Values is { } values ? ValueDefinition(axis.Name, values[digit], line[0]) : digit == 1 ? ValueDefinition(axis.Name, 1, line[0]) : null);
+                    }
 
-                    if (chosen.Count != 1)
+                    if (assignment.IsNever || !_options.SymbolConstraints.IsPossible(_options.SymbolConstraints.Apply(assignment)))
+                    {
+                        continue;
+                    }
+
+                    if (!TryEvaluateSilently(line, out bool truth))
                     {
                         return null;
                     }
 
-                    SetRaw(name, chosen[0].Definition);
+                    truths[combination] = truth;
                 }
 
-                if (!TryEvaluateSilently(line, out bool truth))
+                if (Build(truths, 0, 0) is { } within)
                 {
-                    return null;
+                    result = result.Or(condition.And(within));
                 }
-
-                truths[mask] = truth;
             }
         }
         finally
@@ -2081,50 +2134,60 @@ internal sealed partial class ShaderPreprocessor
         {
             foreach (ShaderSyntaxToken token in line)
             {
-                if (token.Kind == ShaderSyntaxKind.IdentifierToken && (written.ContainsKey(token.Text) || symbols.Contains(token.Text)))
+                if (token.Kind == ShaderSyntaxKind.IdentifierToken && (written.ContainsKey(token.Text) || axes.ContainsKey(token.Text)))
                 {
                     RecordConditionalIdentifier(token);
                 }
             }
         }
 
-        // どの組み合わせも成り立たなければ (宣言の制約で) 決して成り立たない。
-        return Build(0, 0) ?? SymbolCondition.Never;
+        return _options.SymbolConstraints.Apply(result);
 
-        SymbolCondition Assignment(int mask)
+        // 軸を 1 つずつ値で分けて条件を組み立てる。同じ結果になる値はまとめ、成り立たない組み合わせだけの値は数えない。
+        SymbolCondition? Build(bool?[] truths, int position, int offset)
         {
-            SymbolCondition assignment = SymbolCondition.Always;
-
-            for (int i = 0; i < atoms.Length; i++)
+            if (position == ordered.Length)
             {
-                assignment = assignment.And(SymbolCondition.Symbol(atoms[i], ((mask >> i) & 1) != 0));
+                return truths[offset] is { } truth ? (truth ? SymbolCondition.Always : SymbolCondition.Never) : null;
             }
 
-            return assignment;
-        }
+            EnumeratedAxis axis = ordered[position];
+            SymbolCondition?[] parts = new SymbolCondition?[axis.Count];
+            List<SymbolCondition> distinct = [];
 
-        // キーワードを 1 つずつ真と偽に分けて条件を組み立てる。両側が同じ結果なら 1 つにまとめ、成り立たない組み合わせだけの側は他方に合わせる。
-        SymbolCondition? Build(int position, int mask)
-        {
-            if (position == atoms.Length)
+            for (int digit = 0; digit < axis.Count; digit++)
             {
-                return truths[mask] is { } truth ? (truth ? SymbolCondition.Always : SymbolCondition.Never) : null;
+                parts[digit] = Build(truths, position + 1, offset + (digit * strides[position]));
+
+                if (parts[digit] is { } part && !distinct.Contains(part))
+                {
+                    distinct.Add(part);
+                }
             }
 
-            SymbolCondition? off = Build(position + 1, mask);
-            SymbolCondition? on = Build(position + 1, mask | (1 << position));
-
-            if (off is not { } whenOff)
+            if (distinct.Count <= 1)
             {
-                return on;
+                return distinct.Count == 0 ? null : distinct[0];
             }
 
-            if (on is not { } whenOn || whenOn.Equals(whenOff))
+            SymbolCondition built = SymbolCondition.Never;
+
+            foreach (SymbolCondition part in distinct)
             {
-                return whenOff;
+                SymbolCondition when = SymbolCondition.Never;
+
+                for (int digit = 0; digit < axis.Count; digit++)
+                {
+                    if (parts[digit] is { } same && same.Equals(part))
+                    {
+                        when = when.Or(axis.ConditionOf(digit));
+                    }
+                }
+
+                built = built.Or(when.And(part));
             }
 
-            return SymbolCondition.Symbol(atoms[position]).And(whenOn).Or(SymbolCondition.Symbol(atoms[position], isDefined: false).And(whenOff));
+            return built;
         }
 
         void SetRaw(string name, MacroDefinition? definition)
@@ -2155,14 +2218,25 @@ internal sealed partial class ShaderPreprocessor
 
                 string name = token.Text;
 
-                if (_options.ValueSymbols.ContainsKey(name))
+                // 値を持つシンボルは、宣言されたすべての値を並べる場合だけ列挙する。どの値も並べない場合は、この構成で値が決まっている (マクロ表の値を使用する)。
+                if (_options.ValueSymbols.TryGetValue(name, out ImmutableArray<int> values))
                 {
-                    return false;
-                }
+                    int read = values.Count(value => reading.Symbols.Contains(VariantValues.Atom(name, value)));
 
-                if (reading.Symbols.Contains(name))
+                    if (read == values.Length)
+                    {
+                        axes[name] = new EnumeratedAxis(name, values);
+                        continue;
+                    }
+
+                    if (read != 0)
+                    {
+                        return false;
+                    }
+                }
+                else if (reading.Symbols.Contains(name))
                 {
-                    symbols.Add(name);
+                    axes[name] = new EnumeratedAxis(name, null);
                     continue;
                 }
 
@@ -2173,16 +2247,6 @@ internal sealed partial class ShaderPreprocessor
                         if (condition.IsUnknown || definition is { IsFunctionLike: true })
                         {
                             return false;
-                        }
-
-                        foreach (string symbol in condition.EnumerateSymbols())
-                        {
-                            if (!reading.Symbols.Contains(symbol) || _options.ValueSymbols.ContainsKey(SymbolName(symbol)))
-                            {
-                                return false;
-                            }
-
-                            symbols.Add(symbol);
                         }
 
                         if (definition is not null && !Collect(definition.Body, depth + 1))
@@ -2206,7 +2270,10 @@ internal sealed partial class ShaderPreprocessor
                     continue;
                 }
 
-                if (IsConfigurationDependentName(name) && !IsDefinedSameInEveryConfiguration(name, macro))
+                // 値が決まっている値を持つシンボル (このバリアントで有効にしたもの) は、そのまま値として使用する。
+                if (!_options.ValueSymbols.ContainsKey(name)
+                    && IsConfigurationDependentName(name)
+                    && !IsDefinedSameInEveryConfiguration(name, macro))
                 {
                     return false;
                 }
@@ -2221,12 +2288,30 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>キーワードが有効なときの定義 (値 1) を作る。</summary>
-    /// <param name="name">キーワードの名前。</param>
+    /// <summary>条件を列挙して読むときの 1 つの軸。キーワードか、値を持つシンボル。</summary>
+    /// <param name="Name">名前。</param>
+    /// <param name="Values">値を持つシンボルなら宣言された値。キーワードなら <see langword="null"/> (未定義と定義の 2 通り)。</param>
+    private sealed record EnumeratedAxis(string Name, ImmutableArray<int>? Values)
+    {
+        /// <summary>軸が取る値の数。</summary>
+        public int Count => Values is { } values ? values.Length : 2;
+
+        /// <summary>その値を選んだときの条件。</summary>
+        /// <param name="digit">値の番号。キーワードは 0 が未定義、1 が定義。</param>
+        /// <returns>条件。</returns>
+        public SymbolCondition ConditionOf(int digit)
+            => Values is { } values
+                ? SymbolCondition.Symbol(VariantValues.Atom(Name, values[digit]))
+                : SymbolCondition.Symbol(Name, isDefined: digit == 1);
+    }
+
+    /// <summary>キーワードか値を持つシンボルを、その値のマクロとして定義したもの (<c>#define NAME value</c>) を作る。</summary>
+    /// <param name="name">名前。</param>
+    /// <param name="value">値。</param>
     /// <param name="position">位置の基準とするトークン。</param>
     /// <returns>定義。</returns>
-    private static MacroDefinition KeywordValue(string name, ShaderSyntaxToken position)
-        => new(name, position, isFunctionLike: false, [], isVariadic: false, [CreateNumericToken(position, 1)]);
+    private static MacroDefinition ValueDefinition(string name, int value, ShaderSyntaxToken position)
+        => new(name, position, isFunctionLike: false, [], isVariadic: false, [CreateNumericToken(position, value)]);
 
     /// <summary>マクロの本体を、整数の値として評価する。</summary>
     /// <param name="body">本体。</param>
