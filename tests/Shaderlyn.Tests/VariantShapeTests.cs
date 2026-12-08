@@ -1190,6 +1190,44 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 1 つの文の途中に <c>#if</c> が続けて書かれていても、分岐の組み合わせごとに文を複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LayeredLitData.hlsl の <c>BlendLayeredDiffusionProfile</c> の形。<c>return</c> の式の途中で、<c>#if _LAYER_COUNT &gt;= 3</c> と
+    /// <c>#if _LAYER_COUNT &gt;= 4</c> で項を加える。<c>_LAYER_COUNT</c> は LayeredLit.shader が層のキーワードで 2〜4 に書き分ける。
+    /// 以前は 2 つ目の <c>#if</c> で単位の終わりを探すのをやめ、1 つ目の領域を並べられなかった。
+    /// その条件が並べた分岐で定義した <c>_LAYER_COUNT</c> の値を読むので、層のキーワードを並べ直していた。
+    /// 同時に成り立たない組み合わせ (4 層で 3 層未満) の複製は作らない。
+    /// </remarks>
+    [Fact]
+    public void 文の途中に続けて書いた分岐は組み合わせごとに文を複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _L3 _L4\n#if defined(_L4)\n#define COUNT 4\n#elif defined(_L3)\n#define COUNT 3\n#else\n#define COUNT 2\n#endif\n"
+            + "#include \"Packages/com.example/Blend.hlsl\"\n",
+            ("Packages/com.example/Blend.hlsl",
+                "uint Blend(uint x0, uint x1, uint x2, uint x3)\n{\n    return x0 + x1\n#if COUNT >= 3\n        + x2\n#endif\n#if COUNT >= 4\n        + x3\n#endif\n    ;\n}\n"));
+
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(result.BothBranchDeclines);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // return の文ごとの、複製の条件と式。
+        string[] returns =
+        [
+            .. result.Tokens
+                .Select((token, index) => (token, index))
+                .Where(pair => pair.token.Text == "return")
+                .Select(pair => result.ConditionalRegions.Single(r => r.IsHoisted && r.Start <= pair.index && pair.index < r.Start + r.Length).Condition
+                                + ": " + string.Join(" ", result.Tokens.Skip(pair.index + 1).TakeWhile(t => t.Text != ";").Select(t => t.Text))),
+        ];
+
+        Assert.Equal(["_L4: x0 + x1 + x2 + x3", "_L3 && !_L4: x0 + x1 + x2", "!_L3 && !_L4: x0 + x1"], returns);
+    }
+
+    /// <summary>
     /// 展開した本体が <c>;</c> で終わるマクロの呼び出しだけの分岐は、後ろの宣言まで含めて書き換えないことを検証する。
     /// </summary>
     /// <remarks>

@@ -68,7 +68,8 @@ internal sealed partial class ShaderPreprocessor
         }
 
         ImmutableArray<ShaderSyntaxToken> prefix = [.. tokens.Skip(anchor.SourceIndex).Take(hash - anchor.SourceIndex)];
-        ImmutableArray<int> candidates = [.. EnumerateRegionUnitEnds(tokens, prefix, branches[0].Tokens, regionEnd)];
+        List<FollowingRegion> following = [];
+        List<(int End, int Regions)> candidates = FindRegionUnitEnds(tokens, prefix, branches[0].Tokens, regionEnd, following);
 
         int savedParen = _unitParenDepth;
         int savedBracket = _unitBracketDepth;
@@ -89,12 +90,19 @@ internal sealed partial class ShaderPreprocessor
         int diagnosticCount = _diagnostics.Count;
         bool attempted = false;
 
-        foreach (int unitEnd in candidates)
+        foreach ((int unitEnd, int regions) in candidates)
         {
-            ImmutableArray<ShaderSyntaxToken> suffix = [.. tokens.Skip(regionEnd).Take(unitEnd - regionEnd)];
+            // 単位の中に続く領域があれば、分岐の組み合わせごとにつなぐ。
+            if (CombineFollowingRegions(tokens, branches, regionEnd, following, regions) is not { } combined)
+            {
+                break;
+            }
+
+            int tail = regions == 0 ? regionEnd : following[regions - 1].End;
+            ImmutableArray<ShaderSyntaxToken> suffix = [.. tokens.Skip(tail).Take(unitEnd - tail)];
 
             // 後ろの候補ほど単位が長くなる。ブロックが入ったら、それより先の候補にも入っている。
-            if (branches.Any(b => !HasOnlyInitializerBraces([.. prefix, .. b.Tokens, .. suffix])))
+            if (combined.Any(b => !HasOnlyInitializerBraces([.. prefix, .. b.Tokens, .. suffix])))
             {
                 break;
             }
@@ -102,7 +110,7 @@ internal sealed partial class ShaderPreprocessor
             attempted = true;
             _output.RemoveRange(anchor.OutputIndex, _output.Count - anchor.OutputIndex);
 
-            if (TryExpandRegionBranches(prefix, branches, suffix))
+            if (TryExpandRegionBranches(prefix, combined, suffix))
             {
                 source.Index = unitEnd;
                 _hoistedUnits++;
@@ -115,11 +123,14 @@ internal sealed partial class ShaderPreprocessor
                 }
 
                 // 並べたのと同じに数える。バリアントもこの領域を複製する (MergeOnlyRegions)。
-                MergedRegion region = new(directive.Source.FilePath, directive.Span.Start);
-                _mergedRegions.Add(region);
-                Record(recording => recording.MergedRegions.Add(region));
+                foreach (ShaderSyntaxToken regionDirective in following.Take(regions).Select(r => r.Directive).Prepend(directive))
+                {
+                    MergedRegion region = new(regionDirective.Source.FilePath, regionDirective.Span.Start);
+                    _mergedRegions.Add(region);
+                    Record(recording => recording.MergedRegions.Add(region));
+                }
 
-                foreach ((SymbolCondition condition, _) in branches)
+                foreach ((SymbolCondition condition, _) in combined)
                 {
                     AddMergedSymbols(condition);
                 }
@@ -308,6 +319,17 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
+    /// <summary>単位の中で、最初の領域に続く <c>#if</c> の領域。</summary>
+    /// <param name="Directive">領域を始めた指令名のトークン。</param>
+    /// <param name="Start">領域の <c>#</c> の位置。</param>
+    /// <param name="End">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="Branches">分岐ごとの条件と中身。</param>
+    private sealed record FollowingRegion(
+        ShaderSyntaxToken Directive,
+        int Start,
+        int End,
+        List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)> Branches);
+
     /// <summary>
     /// 複製する単位の終わりになりうる位置を、近いものから並べる。
     /// </summary>
@@ -315,26 +337,29 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="prefix">文の始まりから <c>#if</c> の手前まで。</param>
     /// <param name="firstBranch">最初の分岐の中身。括弧の深さを数えるのに使う。</param>
     /// <param name="from">領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <returns>単位の次の位置。</returns>
+    /// <param name="following">単位の中に続く領域。読んだ順に加える。</param>
+    /// <returns>単位の次の位置と、その手前にある続く領域の数。</returns>
     /// <remarks>
+    /// <para>
     /// 手前の部分と最初の分岐で開いた括弧が閉じ、<c>;</c> か <c>}</c> が来たところが切れ目の候補になる。
     /// 本当に文になるかは、展開してから構文解析に決めさせる (<see cref="IsSelfContained"/>)。
-    /// 指令があればそこで打ち切る。
+    /// </para>
+    /// <para>
+    /// <b>単位の中に続く <c>#if</c> の領域も読む</b> (<see cref="TryReadFollowingRegion"/>)。
+    /// HDRP の LayeredLitData.hlsl は、<c>return</c> の式の途中で <c>#if _LAYER_COUNT &gt;= 3</c> と <c>#if _LAYER_COUNT &gt;= 4</c> で項を加える。
+    /// 以前は 2 つ目の <c>#if</c> で打ち切り、文を複製できずに 2 つのキーワードを並べなかった。
+    /// 読めない指令や領域があれば、そこで打ち切る。
+    /// </para>
     /// </remarks>
-    private static IEnumerable<int> EnumerateRegionUnitEnds(
+    private List<(int End, int Regions)> FindRegionUnitEnds(
         ImmutableArray<ShaderSyntaxToken> tokens,
         ImmutableArray<ShaderSyntaxToken> prefix,
         ImmutableArray<ShaderSyntaxToken> firstBranch,
-        int from)
+        int from,
+        List<FollowingRegion> following)
     {
-        int depth = 0;
-
-        foreach (ShaderSyntaxToken token in prefix.Concat(firstBranch))
-        {
-            depth += DepthChange(token);
-        }
-
-        int found = 0;
+        List<(int End, int Regions)> ends = [];
+        int depth = prefix.Concat(firstBranch).Sum(DepthChange);
 
         for (int i = from; i < tokens.Length && i - from < MaxHoistedUnitTokens; i++)
         {
@@ -342,26 +367,38 @@ internal sealed partial class ShaderPreprocessor
 
             if (token.Kind == ShaderSyntaxKind.HashToken && token.IsAtLineStart)
             {
-                yield break;
+                // 分岐ごとに括弧の深さが変わる領域は、切れ目を数えられない。
+                if (TryReadFollowingRegion(tokens, i) is not { } region
+                    || region.Branches.Select(b => b.Tokens.Sum(DepthChange)).Distinct().Count() != 1)
+                {
+                    break;
+                }
+
+                depth += region.Branches[0].Tokens.Sum(DepthChange);
+                following.Add(region);
+                i = region.End - 1;
+                continue;
             }
 
             depth += DepthChange(token);
 
             if (depth == 0 && token.Kind is ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken)
             {
-                yield return i + 1;
+                ends.Add((i + 1, following.Count));
 
-                if (++found >= MaxUnitEndCandidates)
+                if (ends.Count >= MaxUnitEndCandidates)
                 {
-                    yield break;
+                    break;
                 }
             }
 
             if (depth < 0)
             {
-                yield break;
+                break;
             }
         }
+
+        return ends;
 
         static int DepthChange(ShaderSyntaxToken token) => token.Kind switch
         {
@@ -369,6 +406,134 @@ internal sealed partial class ShaderPreprocessor
             ShaderSyntaxKind.CloseParenToken or ShaderSyntaxKind.CloseBracketToken or ShaderSyntaxKind.CloseBraceToken => -1,
             _ => 0,
         };
+    }
+
+    /// <summary>
+    /// 単位の中に続く <c>#if</c>・<c>#ifdef</c>・<c>#ifndef</c> の領域を読む。
+    /// </summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="hash">領域の <c>#</c> の位置。</param>
+    /// <returns>読んだ領域。複製できない形なら <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 最初の領域と同じく、条件をシンボルの条件として読めて、分岐の中に <c>#elif</c>・<c>#else</c>・<c>#endif</c> 以外の指令が無く、
+    /// 構成で定義の変わるマクロを呼ばない領域だけを読む (<see cref="ReadRegionBranches"/>・<see cref="CallsConfigurationDependentMacro"/>)。
+    /// バリアントでは、既定の木で並べた領域だけを読む (<see cref="PreprocessorOptions.MergeOnlyRegions"/>)。
+    /// </remarks>
+    private FollowingRegion? TryReadFollowingRegion(ImmutableArray<ShaderSyntaxToken> tokens, int hash)
+    {
+        if (hash + 1 >= tokens.Length || tokens[hash + 1].Kind != ShaderSyntaxKind.IdentifierToken)
+        {
+            return null;
+        }
+
+        ShaderSyntaxToken directive = tokens[hash + 1];
+        string name = directive.Text;
+
+        if (name is not ("if" or "ifdef" or "ifndef")
+            || (_options.MergeOnlyRegions is { } allowed && !allowed.Contains(new MergedRegion(directive.Source.FilePath, directive.Span.Start))))
+        {
+            return null;
+        }
+
+        int lineEnd = SkipToNextLine(tokens, hash);
+        ImmutableArray<ShaderSyntaxToken> line = [.. tokens.Skip(hash + 2).Take(lineEnd - hash - 2)];
+        SymbolCondition? first;
+
+        if (name == "if")
+        {
+            int recordedBefore = _conditionalIdentifiers.Count;
+            first = TryReadDefinedCondition(line);
+            RecordBareKeywords(line, recordedBefore);
+        }
+        else
+        {
+            if (line.Length != 1 || line[0].Kind != ShaderSyntaxKind.IdentifierToken)
+            {
+                return null;
+            }
+
+            string symbol = line[0].Text;
+            RecordConditionalIdentifier(line[0]);
+            SymbolCondition? defined = _options.BothBranchSymbols.Contains(symbol) ? SymbolOrDefinition(symbol) : GetDefinedCondition(symbol);
+            first = name == "ifdef" ? defined : defined?.Negate();
+        }
+
+        if (first is not { IsUnknown: false } written || !written.EnumerateSymbols().Any())
+        {
+            return null;
+        }
+
+        for (int i = lineEnd; i < tokens.Length; i++)
+        {
+            if (tokens[i].Kind != ShaderSyntaxKind.HashToken || !tokens[i].IsAtLineStart || i + 1 >= tokens.Length)
+            {
+                continue;
+            }
+
+            if (tokens[i + 1].Text != "endif")
+            {
+                continue;
+            }
+
+            int end = SkipToNextLine(tokens, i);
+
+            return !CallsConfigurationDependentMacro(lineEnd, end)
+                   && ReadRegionBranches(tokens, lineEnd, end, FixUnmergedSymbols(written)) is { } branches
+                ? new FollowingRegion(directive, hash, end, branches)
+                : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 最初の領域の分岐に、単位の中に続く領域の分岐を組み合わせてつなぐ。
+    /// </summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="branches">最初の領域の分岐。</param>
+    /// <param name="regionEnd">最初の領域の終わり。</param>
+    /// <param name="following">続く領域。</param>
+    /// <param name="count">組み合わせる続く領域の数。</param>
+    /// <returns>組み合わせごとの条件と中身 (続く領域の間のトークンも含む)。組み合わせが上限を超えれば <see langword="null"/>。</returns>
+    /// <remarks>同時に成り立たない組み合わせは作らない (<c>_LAYER_COUNT &gt;= 4</c> なら <c>_LAYER_COUNT &gt;= 3</c> も成り立つ)。</remarks>
+    private List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)>? CombineFollowingRegions(
+        ImmutableArray<ShaderSyntaxToken> tokens,
+        List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)> branches,
+        int regionEnd,
+        List<FollowingRegion> following,
+        int count)
+    {
+        List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)> combined = branches;
+        int cursor = regionEnd;
+
+        foreach (FollowingRegion region in following.Take(count))
+        {
+            ImmutableArray<ShaderSyntaxToken> between = [.. tokens.Skip(cursor).Take(region.Start - cursor)];
+            List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)> next = [];
+
+            foreach ((SymbolCondition condition, ImmutableArray<ShaderSyntaxToken> body) in combined)
+            {
+                foreach ((SymbolCondition branchCondition, ImmutableArray<ShaderSyntaxToken> branchBody) in region.Branches)
+                {
+                    SymbolCondition both = _options.SymbolConstraints.Apply(condition.And(branchCondition));
+
+                    if (!both.IsNever && !both.IsUnknown && _options.SymbolConstraints.IsPossible(both))
+                    {
+                        next.Add((both, [.. body, .. between, .. branchBody]));
+                    }
+                }
+            }
+
+            if (next.Count > MaxHoistedBranches)
+            {
+                return null;
+            }
+
+            combined = next;
+            cursor = region.End;
+        }
+
+        return combined;
     }
 
     /// <summary>
