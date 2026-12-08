@@ -343,7 +343,7 @@ public sealed partial class ShaderCompilation
     /// </para>
     /// </remarks>
     public Conditional.ConditionMap GetConditionMap()
-        => _condition ??= Conditional.ConditionMapBuilder.Build(Programs, SymbolVariants);
+        => _condition ??= Conditional.ConditionMapBuilder.Build(Programs, SymbolVariants, IsUserInclude);
 
     /// <summary>
     /// <c>#include</c> に書かれていたパスと、解決できたファイルのパス。

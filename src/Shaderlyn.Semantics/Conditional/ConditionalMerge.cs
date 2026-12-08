@@ -63,7 +63,7 @@ public sealed class ConditionalMergeResult
     /// まとめて有効にした構成で、違いをどのキーワードのものか言えなかった箇所。
     /// </summary>
     /// <remarks>
-    /// 違いごとにキーワードを決める突き合わせ (<see cref="ConditionalMerge.Merge(ShaderSyntaxNode, ShaderSyntaxNode, ImmutableArray{string}, string?, Func{ShaderSyntaxNode, bool, string?})"/>)
+    /// 違いごとにキーワードを決める突き合わせ (<see cref="ConditionalMerge.Merge(ShaderSyntaxNode, ShaderSyntaxNode, ImmutableArray{string}, string?, Func{ShaderSyntaxNode, bool, string?}, Func{string, bool}?)"/>)
     /// でだけ埋まる。1 つでもあれば、その構成の条件は信用できない。
     /// </remarks>
     public ImmutableArray<Location> UnattributedLocations { get; }
@@ -153,6 +153,9 @@ internal static class ConditionalMerge
     /// <param name="variant">シンボルを有効にした構成で組み立てた木。</param>
     /// <param name="enabledSymbols">有効にしたシンボル。</param>
     /// <param name="ownFilePath">解析しているファイルのパス。選択肢にする単位を絞るのに使う。</param>
+    /// <param name="isUserFile">
+    /// 利用者が書いたヘッダかを答える処理。そのヘッダに書かれた文・宣言も選択肢にする。<see langword="null"/> なら解析しているファイルだけ。
+    /// </param>
     /// <param name="attribute">
     /// 片方の木にしか無い部分木の根が、どのシンボルのものかを答える処理。
     /// 2 つ目の引数は、そのノードがバリアントの木のものかどうか。言えなければ <see langword="null"/> を返す。
@@ -175,7 +178,8 @@ internal static class ConditionalMerge
         ShaderSyntaxNode variant,
         ImmutableArray<string> enabledSymbols,
         string? ownFilePath,
-        Func<ShaderSyntaxNode, bool, string?>? attribute)
+        Func<ShaderSyntaxNode, bool, string?>? attribute,
+        Func<string, bool>? isUserFile = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(variant);
@@ -193,7 +197,7 @@ internal static class ConditionalMerge
             enabled = enabled.And(SymbolCondition.Symbol(symbol));
         }
 
-        MergeState state = new(enabled, attribute, ownFilePath);
+        MergeState state = new(enabled, attribute, ownFilePath, isUserFile);
 
         Align(baseline, variant, state);
 
@@ -204,13 +208,47 @@ internal static class ConditionalMerge
     /// <param name="enabled">有効にしたシンボルの論理積。</param>
     /// <param name="attribute">違いのシンボルを答える処理。無ければ論理積を条件にする。</param>
     /// <param name="ownFilePath">解析しているファイルのパス。</param>
+    /// <param name="isUserFile">利用者が書いたヘッダかを答える処理。</param>
     private sealed class MergeState(
         SymbolCondition enabled,
         Func<ShaderSyntaxNode, bool, string?>? attribute,
-        string? ownFilePath)
+        string? ownFilePath,
+        Func<string, bool>? isUserFile)
     {
         /// <summary>解析しているファイルのパス。</summary>
         public string? OwnFilePath { get; } = ownFilePath;
+
+        /// <summary>パスごとの、選択肢にする単位を書いたファイルかの判定。ノードごとに判定し直さない。</summary>
+        private readonly Dictionary<string, bool> _choiceFiles = new(StringComparer.Ordinal);
+
+        /// <summary>そのファイルに書かれた文・宣言を選択肢にするかを判定する。</summary>
+        /// <param name="filePath">ファイルのパス。</param>
+        /// <returns>解析しているファイルか、利用者が書いたヘッダなら <see langword="true"/>。</returns>
+        public bool IsChoiceFile(string? filePath)
+        {
+            if (OwnFilePath is null || filePath is null)
+            {
+                return false;
+            }
+
+            if (string.Equals(filePath, OwnFilePath, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (isUserFile is null)
+            {
+                return false;
+            }
+
+            if (!_choiceFiles.TryGetValue(filePath, out bool user))
+            {
+                user = isUserFile(filePath);
+                _choiceFiles[filePath] = user;
+            }
+
+            return user;
+        }
 
         /// <summary>条件付きのノード。</summary>
         public ImmutableArray<ConditionalNode>.Builder Conditional { get; } = ImmutableArray.CreateBuilder<ConditionalNode>();
@@ -496,10 +534,12 @@ internal static class ConditionalMerge
     /// 構文木に残すのと同じ考え方を、文・宣言の単位で行うものである。
     /// </para>
     /// <para>
-    /// <b>対象は、解析しているファイルに書かれた文・宣言だけである。</b>
-    /// 取り込んだヘッダの中はもともと報告しないので、分けても使い道が無い。
-    /// トークンを数え直す費用も、ファイル自身のコードに限れば問題にならない
-    /// (ヘッダまで広げると、1 ブロックあたり数十万ノードを何度も走査することになる)。
+    /// <b>対象は、解析しているファイルと利用者が書いたヘッダに書かれた文・宣言である。</b>
+    /// Unity やパッケージのヘッダの中はもともと報告しないので、分けても使い道が無い。
+    /// トークンを数え直す費用も、利用者のコードに限れば問題にならない
+    /// (Unity やエンジンのヘッダまで広げると、1 ブロックあたり数十万ノードを何度も走査することになる)。
+    /// 利用者のヘッダは報告の対象なので含める。以前は含めず、パッケージをプロジェクトの Packages フォルダーに置いた HDRP の
+    /// HDShadowAlgorithms.hlsl などで、構成によって中身の変わる文の対応が取れなかった (CF0103)。
     /// </para>
     /// </remarks>
     private static void AlignOrChoose(
@@ -508,7 +548,7 @@ internal static class ConditionalMerge
         ShaderSyntaxNode parent,
         MergeState state)
     {
-        if (IsChoiceUnit(left, state.OwnFilePath) && !HasSameTokens(left, right))
+        if (IsChoiceUnit(left, state) && !HasSameTokens(left, right))
         {
             SymbolCondition leftCondition = AddRoot(left, fromVariant: false, null, state);
             SymbolCondition rightCondition = AddRoot(right, fromVariant: true, parent, state);
@@ -530,7 +570,7 @@ internal static class ConditionalMerge
     /// そのノードが、選択肢として分けてよい単位かを判定する。
     /// </summary>
     /// <param name="node">判定するノード。</param>
-    /// <param name="ownFilePath">解析しているファイルのパス。</param>
+    /// <param name="state">突き合わせの状態。選択肢にする単位を書いたファイルかを判定する。</param>
     /// <returns>分けてよければ <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
@@ -538,18 +578,17 @@ internal static class ConditionalMerge
     /// バリアントの側の断片だけを歩くことになり、囲む式の型が決められない。
     /// </para>
     /// </remarks>
-    private static bool IsChoiceUnit(ShaderSyntaxNode node, string? ownFilePath)
-        => ownFilePath is not null
-           && node is StatementSyntax or DeclarationSyntax
+    private static bool IsChoiceUnit(ShaderSyntaxNode node, MergeState state)
+        => node is StatementSyntax or DeclarationSyntax
            && node.FirstToken is { } token
-           && string.Equals(token.Source.FilePath, ownFilePath, StringComparison.Ordinal)
-           && (!token.IsFromMacroExpansion || IsWrittenInFile(node, ownFilePath));
+           && state.IsChoiceFile(token.Source.FilePath)
+           && (!token.IsFromMacroExpansion || IsWrittenInFile(node, token.Source.FilePath!));
 
     /// <summary>
     /// 先頭がマクロの展開でも、ファイルに直接書いたトークンを含む文・宣言かを判定する。
     /// </summary>
     /// <param name="node">判定するノード。</param>
-    /// <param name="ownFilePath">解析しているファイルのパス。</param>
+    /// <param name="ownFilePath">文・宣言の先頭のトークンが書かれたファイルのパス。</param>
     /// <returns>含んでいれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>

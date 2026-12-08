@@ -878,6 +878,34 @@ public sealed class ConditionMapTests
         Assert.Equal("_NORMALMAP", inserted.Condition.ToString());
     }
 
+    /// <summary>
+    /// 利用者が書いたヘッダの中でも、同じ場所が別の形になる文は両方を選択肢として残すことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 以前は解析しているファイルの文・宣言だけを選択肢にしていた。パッケージをプロジェクトの Packages フォルダーに置いた HDRP では、
+    /// HDShadowAlgorithms.hlsl などの利用者のヘッダで、構成によって中身の変わる文の対応が取れなかった (CF0103)。
+    /// </remarks>
+    [Fact]
+    public void 利用者のヘッダの中でも同じ場所が別の形になる文は両方を選択肢として残す()
+    {
+        ShaderCompilation compilation = CompileFolded(
+            "#include \"Assets/Use.hlsl\"",
+            "#pragma shader_feature_local _NORMALMAP",
+            hoist: false,
+            userFiles: new() { ["Assets/Use.hlsl"] = DifferentFormBody });
+
+        ConditionMap condition = compilation.GetConditionMap();
+
+        Assert.True(condition.IsComplete);
+
+        VariableDeclarationSyntax baseline = compilation.Programs
+            .SelectMany(p => p.Tree.Root.DescendantNodesAndSelf())
+            .OfType<VariableDeclarationSyntax>()
+            .Single(d => d.Variables.Any(v => v.Name == "varying"));
+
+        Assert.Equal("!_NORMALMAP", condition.GetCondition(baseline).ToString());
+    }
+
     [Fact]
     public void 違いのある文だけを分けまわりの文は無条件のままにする()
     {

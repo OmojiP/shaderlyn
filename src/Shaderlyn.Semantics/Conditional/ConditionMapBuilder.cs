@@ -29,10 +29,12 @@ internal static class ConditionMapBuilder
     /// </summary>
     /// <param name="programs">既定の構成で解析したコードブロック。</param>
     /// <param name="variants">シンボルを 1 つ有効にして解析したコードブロック。</param>
+    /// <param name="isUserFile">利用者が書いたヘッダかを答える処理。そのヘッダの文・宣言も、構成で中身が変われば選択肢にする (<see cref="ConditionalMerge"/>)。</param>
     /// <returns>組み立てた索引。</returns>
     public static ConditionMap Build(
         ImmutableArray<AnalyzedProgram> programs,
-        ImmutableArray<AnalyzedProgram> variants)
+        ImmutableArray<AnalyzedProgram> variants,
+        Func<string, bool>? isUserFile = null)
     {
 
         Dictionary<ShaderSyntaxNode, SymbolCondition> conditions = [];
@@ -66,7 +68,7 @@ internal static class ConditionMapBuilder
 
             // まとめた構成は、組み立てのときにキーワードごとの条件で突き合わせてある。
             ConditionalMergeResult merged = variant.PackedMerge ?? ConditionalMerge.Merge(
-                baseline.Tree.Root, variant.Tree.Root, variant.EnabledSymbols, baseline.Text.FilePath);
+                baseline.Tree.Root, variant.Tree.Root, variant.EnabledSymbols, baseline.Text.FilePath, attribute: null, isUserFile);
 
             unmerged.AddRange(merged.UnmergedLocations);
 

@@ -198,7 +198,7 @@ internal static class ShaderCompilationBuilder
                 }
 
                 // まとめた構成は、違いのそれぞれがどのキーワードのものか言えたときだけ使う。
-                if (VerifyPacked(tree, expanded[i], baselineRegions, constraints, text.FilePath) is { } packed)
+                if (VerifyPacked(tree, expanded[i], baselineRegions, constraints, text.FilePath, options.IsUserInclude) is { } packed)
                 {
                     accepted.Add((expanded[i], packed));
                 }
@@ -1009,6 +1009,7 @@ internal static class ShaderCompilationBuilder
     /// <param name="baselineRegions">既定の構成の、構成によって結果が変わる連なり。</param>
     /// <param name="constraints">宣言から分かる構成の制約。</param>
     /// <param name="filePath">解析しているファイルのパス。</param>
+    /// <param name="isUserFile">利用者が書いたヘッダかを答える処理 (<see cref="SemanticsOptions.IsUserInclude"/>)。そのヘッダの文・宣言も選択肢にする。</param>
     /// <returns>突き合わせた結果。1 つでも決められない違いがあれば <see langword="null"/>。</returns>
     /// <remarks>
     /// 違いのノードを囲む連なりが、まとめたキーワードのうち 1 つだけを見ていれば、そのキーワードの違いとする
@@ -1020,7 +1021,8 @@ internal static class ShaderCompilationBuilder
         SymbolExpansion packed,
         KeywordRegionIndex baselineRegions,
         SymbolConstraints constraints,
-        string filePath)
+        string filePath,
+        Func<string, bool>? isUserFile)
     {
         KeywordRegionIndex packedRegions = new(packed.Tree.PreprocessResult.KeywordRegions);
         ImmutableArray<string> members = packed.EnabledSymbols;
@@ -1034,7 +1036,8 @@ internal static class ShaderCompilationBuilder
             packed.Tree.Root,
             members,
             filePath,
-            (node, fromVariant) => (fromVariant ? packedRegions : baselineRegions).Attribute(node, MemberOf));
+            (node, fromVariant) => (fromVariant ? packedRegions : baselineRegions).Attribute(node, MemberOf),
+            isUserFile);
 
         return merged.IsComplete && merged.UnattributedLocations.IsEmpty && AreSeparated(merged) ? merged : null;
     }
