@@ -5,16 +5,14 @@ using Microsoft.VisualStudio.Shell.Interop;
 
 namespace Shaderlyn.VisualStudio;
 
-/// <summary>
-/// 設定のページ (<see cref="ShaderlynOptionsPage"/>) の値を、言語サーバーのクライアントに渡す。
-/// </summary>
+// 設定のページ (ShaderlynOptionsPage) の値を、言語サーバーのクライアントに渡す。
 internal static class ShaderlynOptions
 {
-    /// <summary>設定が変更されたとき (OK か適用を押したとき) に起きる。</summary>
+    // 設定が変更されたとき (OK か適用を押したとき) に起きる。
     public static event EventHandler? Changed;
 
-    /// <summary>設定の言語サーバーの実行ファイルを読む。未設定か、読めない場合は <see langword="null"/>。</summary>
-    /// <returns>実行ファイルのパス。</returns>
+    // 設定の言語サーバーの実行ファイルを読む。未設定か、読めない場合は null。
+    // 実行ファイルのパス。
     public static async Task<string?> GetServerPathAsync()
     {
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
@@ -35,6 +33,6 @@ internal static class ShaderlynOptions
         return string.IsNullOrWhiteSpace(path) ? null : path.Trim().Trim('"');
     }
 
-    /// <summary>設定が変更されたことを知らせる。</summary>
+    // 設定が変更されたことを知らせる。
     public static void NotifyChanged() => Changed?.Invoke(null, EventArgs.Empty);
 }

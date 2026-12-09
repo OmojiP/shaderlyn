@@ -2,47 +2,37 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.Godot;
 
-/// <summary>
-/// Godot のレンダラー (プロジェクトの設定 <c>rendering/renderer/rendering_method</c>)。
-/// </summary>
-/// <remarks>
-/// シェーダーのコンパイラ (Godot 4.7.2 の <c>ShaderLanguage</c> と <c>ShaderPreprocessor</c>) は、次のものをレンダラーで変える。
-/// <list type="bullet">
-///   <item><description>プリプロセッサの <c>CURRENT_RENDERER</c> の値</description></item>
-///   <item><description>Compatibility (<c>is_low_end</c>) では high-end の組み込み関数 (<c>textureGather</c> など) を使えない</description></item>
-///   <item><description><c>hint_normal_roughness_texture</c> は Forward+ でだけ使える</description></item>
-///   <item><description>varying の数の上限。Forward+ と Mobile は、組み込みの varying の分だけ利用者の varying の番号をずらす (<see cref="GodotRenderers.BaseVaryingIndex"/>)</description></item>
-/// </list>
-/// </remarks>
+// Godot のレンダラー (プロジェクトの設定 rendering/renderer/rendering_method)。
+// シェーダーのコンパイラ (Godot 4.7.2 の ShaderLanguage と ShaderPreprocessor) は、次のものをレンダラーで変える。
+// プリプロセッサの CURRENT_RENDERER の値
+// Compatibility (is_low_end) では high-end の組み込み関数 (textureGather など) を使えない
+// hint_normal_roughness_texture は Forward+ でだけ使える
+// varying の数の上限。Forward+ と Mobile は、組み込みの varying の分だけ利用者の varying の番号をずらす (GodotRenderers.BaseVaryingIndex)
 internal enum GodotRenderer
 {
-    /// <summary>Forward+ (<c>forward_plus</c>)。Godot の既定。</summary>
+    // Forward+ (forward_plus)。Godot の既定。
     ForwardPlus,
 
-    /// <summary>Mobile (<c>mobile</c>)。</summary>
+    // Mobile (mobile)。
     Mobile,
 
-    /// <summary>Compatibility (<c>gl_compatibility</c>)。OpenGL で描画する。</summary>
+    // Compatibility (gl_compatibility)。OpenGL で描画する。
     Compatibility,
 }
 
-/// <summary><see cref="GodotRenderer"/> の値ごとの性質。</summary>
+// GodotRenderer の値ごとの性質。
 internal static class GodotRenderers
 {
-    /// <summary>
-    /// varying の数の上限 (<c>get_maximum_shader_varyings</c>)。
-    /// </summary>
-    /// <remarks>
-    /// 本来は GPU で決まる。Vulkan と OpenGL は頂点の出力とフラグメントの入力の成分の数の小さい方を 4 で割ったもの、D3D12 は 32、Metal は 31。
-    /// デスクトップの GPU では Vulkan・D3D12・OpenGL のどれも 32 になる (Godot 4.7.2 で確かめた) ので、32 とする。
-    /// 上限の小さい GPU (Metal・携帯機器) では、Godot だけが誤りにすることがある。
-    /// </remarks>
+    // varying の数の上限 (get_maximum_shader_varyings)。
+    // 本来は GPU で決まる。Vulkan と OpenGL は頂点の出力とフラグメントの入力の成分の数の小さい方を 4 で割ったもの、D3D12 は 32、Metal は 31。
+    // デスクトップの GPU では Vulkan・D3D12・OpenGL のどれも 32 になる (Godot 4.7.2 で確かめた) ので、32 とする。
+    // 上限の小さい GPU (Metal・携帯機器) では、Godot だけが誤りにすることがある。
     public const int MaxVaryings = 32;
 
-    /// <summary>設定の名前 (<c>forward_plus</c> など) からレンダラーを読む。</summary>
-    /// <param name="name">設定の名前。</param>
-    /// <param name="renderer">読んだレンダラー。</param>
-    /// <returns>知っている名前なら <see langword="true"/>。</returns>
+    // 設定の名前 (forward_plus など) からレンダラーを読む。
+    // name は設定の名前。
+    // renderer は読んだレンダラー。
+    // 知っている名前なら true。
     public static bool TryParse(string? name, out GodotRenderer renderer)
     {
         switch (name)
@@ -65,9 +55,9 @@ internal static class GodotRenderers
         }
     }
 
-    /// <summary>Godot のエディターでの名前。</summary>
-    /// <param name="renderer">レンダラー。</param>
-    /// <returns>Forward+ / Mobile / Compatibility。</returns>
+    // Godot のエディターでの名前。
+    // renderer はレンダラー。
+    // Forward+ / Mobile / Compatibility。
     public static string DisplayName(this GodotRenderer renderer) => renderer switch
     {
         GodotRenderer.Mobile => "Mobile",
@@ -75,17 +65,15 @@ internal static class GodotRenderers
         _ => "Forward+",
     };
 
-    /// <summary>high-end の組み込み関数を使えないレンダラーか (<c>RenderingServer::is_low_end</c>)。</summary>
-    /// <param name="renderer">レンダラー。</param>
-    /// <returns>Compatibility なら <see langword="true"/>。</returns>
+    // high-end の組み込み関数を使えないレンダラーか (RenderingServer::is_low_end)。
+    // renderer はレンダラー。
+    // Compatibility なら true。
     public static bool IsLowEnd(this GodotRenderer renderer) => renderer == GodotRenderer.Compatibility;
 
-    /// <summary>
-    /// 利用者の varying の最初の番号 (<c>base_varying_index</c>)。組み込みの varying が前の番号を使う。
-    /// </summary>
-    /// <param name="renderer">レンダラー。</param>
-    /// <param name="shaderType">シェーダーの種類。</param>
-    /// <returns>Forward+ と Mobile の spatial は 15、canvas_item は 9。そのほかは 0。</returns>
+    // 利用者の varying の最初の番号 (base_varying_index)。組み込みの varying が前の番号を使う。
+    // renderer はレンダラー。
+    // shaderType はシェーダーの種類。
+    // Forward+ と Mobile の spatial は 15、canvas_item は 9。そのほかは 0。
     public static int BaseVaryingIndex(this GodotRenderer renderer, string? shaderType) => (renderer, shaderType) switch
     {
         (GodotRenderer.ForwardPlus or GodotRenderer.Mobile, "spatial") => 15,
@@ -93,11 +81,9 @@ internal static class GodotRenderers
         _ => 0,
     };
 
-    /// <summary>
-    /// Godot のプリプロセッサが定義するマクロ (<c>CURRENT_RENDERER</c> と、それと比べる <c>RENDERER_*</c>)。
-    /// </summary>
-    /// <param name="renderer">レンダラー。</param>
-    /// <returns>マクロの名前と値。</returns>
+    // Godot のプリプロセッサが定義するマクロ (CURRENT_RENDERER と、それと比べる RENDERER_*)。
+    // renderer はレンダラー。
+    // マクロの名前と値。
     public static ImmutableDictionary<string, string> CreateBuiltinMacros(this GodotRenderer renderer)
         => ImmutableDictionary.CreateRange(StringComparer.Ordinal,
         [

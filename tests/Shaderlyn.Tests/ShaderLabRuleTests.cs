@@ -8,12 +8,10 @@ using Shaderlyn.Unity.Rules;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// ルールを 1 つだけ動かして診断を取り出すための補助。
-/// </summary>
+// ルールを 1 つだけ動かして診断を取り出すための補助。
 internal static class RuleTestHarness
 {
-    /// <summary>指定したアナライザだけを適用して診断を得る。</summary>
+    // 指定したアナライザだけを適用して診断を得る。
     public static ImmutableArray<Diagnostic> Analyze(DiagnosticAnalyzer analyzer, string content)
     {
         SourceText text = SourceText.From(content, "test.shader");
@@ -22,11 +20,11 @@ internal static class RuleTestHarness
         return new AnalyzerDriver([analyzer]).Analyze(unit);
     }
 
-    /// <summary>指定したアナライザを適用し、報告されたルール ID の一覧を返す。</summary>
+    // 指定したアナライザを適用し、報告されたルール ID の一覧を返す。
     public static string[] Ids(DiagnosticAnalyzer analyzer, string content)
         => [.. Analyze(analyzer, content).Select(d => d.Id)];
 
-    /// <summary>構文エラーが混入していないことを確認したうえで診断を得る。</summary>
+    // 構文エラーが混入していないことを確認したうえで診断を得る。
     public static ImmutableArray<Diagnostic> AnalyzeValid(DiagnosticAnalyzer analyzer, string content)
     {
         SourceText text = SourceText.From(content, "test.shader");
@@ -544,14 +542,8 @@ public sealed class ShaderNameAnalyzerTests
 
 public sealed class RealisticShaderRuleTests
 {
-    /// <summary>
-    /// 現実的で正しく書かれたシェーダーに対して、指摘が 1 件も出ないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// リンタにとって最も重要な性質は「正しいコードを誤りと言わないこと」である。
-    /// 誤検出が出るルールは、そのルールだけでなくツール全体が信用されなくなり、
-    /// 最終的に丸ごと無効化される。
-    /// </remarks>
+    // 現実的で正しく書かれたシェーダーに対して、指摘が 1 件も出ないことを検証する。
+    // リンタにとって最も重要な性質は「正しいコードを誤りと言わないこと」である。誤検出が出るルールは、そのルールだけでなくツール全体が信用されなくなり、最終的に丸ごと無効化される。
     [Theory]
     [InlineData("UrpLit.shader")]
     [InlineData("BuiltInLegacy.shader")]

@@ -2,18 +2,14 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// Unity の環境でだけ働くルールのうち、ShaderLab と HLSL を突き合わせるものと、<c>#pragma</c> のエントリポイントを見るものの定義。
-/// </summary>
-/// <remarks>
-/// ID は v0.1 から変えていない。ベースライン・抑制コメント・設定の <c>rules:</c> がそのまま効く。
-/// </remarks>
+// Unity の環境でだけ働くルールのうち、ShaderLab と HLSL を突き合わせるものと、#pragma のエントリポイントを見るものの定義。
+// ID は v0.1 から変えていない。ベースライン・抑制コメント・設定の rules: がそのまま効く。
 internal static class UnityRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";
     private const string UsageCategory = "Usage";
 
-    /// <summary>プロパティに対応する uniform 宣言が無い。</summary>
+    // プロパティに対応する uniform 宣言が存在しない。
     public static DiagnosticDescriptor MissingUniformDeclaration { get; } = new(
         id: "SL1001",
         title: "プロパティに対応する HLSL の宣言が存在しません",
@@ -26,12 +22,8 @@ internal static class UnityRuleDescriptors
             + "プロパティ名のスペルミスか、使用しなくなったプロパティの消し忘れです。",
         helpLinkUri: DocumentationLinks.For("SL1001"));
 
-    /// <summary>マテリアル定数バッファの uniform が Properties に公開されていない。</summary>
-    /// <remarks>
-    /// 検査対象をマテリアル用の定数バッファに限っている。
-    /// HLSL の大域変数一般を対象にすると、スクリプトから設定する大域 uniform が
-    /// すべて指摘され、誤検出の山になる。
-    /// </remarks>
+    // マテリアル定数バッファの uniform が Properties に公開されていない。
+    // 検査対象をマテリアル用の定数バッファに限っている。HLSL の大域変数一般を対象にすると、スクリプトから設定する大域 uniform がすべて指摘され、誤検出の山になる。
     public static DiagnosticDescriptor UniformNotExposed { get; } = new(
         id: "SL1002",
         title: "定数バッファの uniform が Properties に公開されていません",
@@ -43,7 +35,7 @@ internal static class UnityRuleDescriptors
             + "スクリプトから設定する意図的な内部状態であれば、この指摘は抑制して構いません。",
         helpLinkUri: DocumentationLinks.For("SL1002"));
 
-    /// <summary>プロパティの型と uniform の型が食い違っている。</summary>
+    // プロパティの型と uniform の型が一致しない。
     public static DiagnosticDescriptor PropertyTypeMismatch { get; } = new(
         id: "SL1003",
         title: "プロパティの型と HLSL の型が一致しません",
@@ -57,7 +49,7 @@ internal static class UnityRuleDescriptors
             + "成分数の違い (Color を half3 で受けるなど) は正常な書き方なので報告しません。",
         helpLinkUri: DocumentationLinks.For("SL1003"));
 
-    /// <summary>宣言されているが一度も使われていないプロパティ。</summary>
+    // 宣言されているが一度も使われていないプロパティ。
     public static DiagnosticDescriptor UnusedProperty { get; } = new(
         id: "SL1004",
         title: "プロパティはシェーダー側で宣言されていますが、使用されていません",
@@ -70,7 +62,7 @@ internal static class UnityRuleDescriptors
             + "スクリプトから読み取る用途や、将来使用する予定がある場合は抑制して構いません。",
         helpLinkUri: DocumentationLinks.For("SL1004"));
 
-    /// <summary>シェーダーステージの指定が無い。</summary>
+    // シェーダーステージの指定が無い。
     public static DiagnosticDescriptor MissingShaderStage { get; } = new(
         id: "UN0301",
         title: "シェーダーステージが指定されていません",
@@ -83,16 +75,10 @@ internal static class UnityRuleDescriptors
             + "別の SubShader に属していて届いていない場合によく起きます。",
         helpLinkUri: DocumentationLinks.For("UN0301"));
 
-    /// <summary>コンパイラの指定 (<c>#pragma use_dxc</c> / <c>require</c>) が無視され、DXC に切り替わらない。</summary>
-    /// <remarks>
-    /// <para>Unity 2022.3〜6.6 の実測 (ShaderProbePack) による。</para>
-    /// <para>
-    /// コンパイラの指定の誤りは、直し方の種類で ID を分けてある。
-    /// 無視される指定 (UN0201)、DX11 で使えなくなる指定 (UN0203)、バージョンで結果が変わる組み合わせ (UN0204) である。
-    /// DX12 だけを対象にするプロジェクトは、UN0203 だけを無効にできる。
-    /// 文はどれも「何が起きているか。何でコンパイルされるか。どう直すか。」の 3 文で書く。
-    /// </para>
-    /// </remarks>
+    // コンパイラの指定 (#pragma use_dxc / require) が無視され、DXC に切り替わらない。
+    // Unity 2022.3〜6.6 の実測 (ShaderProbePack) による。
+    // コンパイラの指定の誤りは、直し方の種類で ID を分けてある。無視される指定 (UN0201)、DX11 で使えなくなる指定 (UN0203)、バージョンで結果が変わる組み合わせ (UN0204) である。
+    // DX12 だけを対象にするプロジェクトは、UN0203 だけを無効にできる。文はどれも「何が起きているか。何でコンパイルされるか。どう直すか。」の 3 文で書く。
     public static DiagnosticDescriptor CompilerPragmaIgnored { get; } = new(
         id: "UN0201",
         title: "コンパイラの指定が無視されます",
@@ -104,8 +90,8 @@ internal static class UnityRuleDescriptors
             + "require inlineraytracing (2022.3) が当たります。DXC に切り替わらず、ほかに DXC の指定が存在しなければ FXC でコンパイルされます。",
         helpLinkUri: DocumentationLinks.For("UN0201"));
 
-    /// <summary>コンパイラの指定で、パスが DX11 でも DXC でコンパイルされ、DX11 では使えなくなる。</summary>
-    /// <remarks>Unity 2022.3〜6.6 の実測 (ShaderProbePack) による。</remarks>
+    // コンパイラの指定で、パスが DX11 でも DXC でコンパイルされ、DX11 では使えなくなる。
+    // Unity 2022.3〜6.6 の実測 (ShaderProbePack) による。
     public static DiagnosticDescriptor CompilerPragmaBreaksDx11 { get; } = new(
         id: "UN0203",
         title: "DX11 で使用できなくなるコンパイラの指定です",
@@ -117,8 +103,8 @@ internal static class UnityRuleDescriptors
             + "DX11 でもパスを DXC でコンパイルさせます。対象の API に DX11 があるときだけ報告します。",
         helpLinkUri: DocumentationLinks.For("UN0203"));
 
-    /// <summary>Unity のバージョンで、コンパイラが FXC と DXC に分かれる組み合わせ。</summary>
-    /// <remarks>Unity 2022.3〜6.6 の実測 (ShaderProbePack) による。</remarks>
+    // Unity のバージョンで、コンパイラが FXC と DXC に分かれる組み合わせ。
+    // Unity 2022.3〜6.6 の実測 (ShaderProbePack) による。
     public static DiagnosticDescriptor CompilerPragmaVersionDependent { get; } = new(
         id: "UN0204",
         title: "Unity のバージョンでコンパイラが変わる指定です",
@@ -129,7 +115,7 @@ internal static class UnityRuleDescriptors
             + "Unity 6.5 以前は never_use_dxc が勝って FXC、6.6 からは require が勝って DXC でコンパイルされます。",
         helpLinkUri: DocumentationLinks.For("UN0204"));
 
-    /// <summary>コンパイラの指定について、知っておくとよいこと (非推奨の API 名など)。</summary>
+    // コンパイラの指定について、知っておくとよいこと (非推奨の API 名など)。
     public static DiagnosticDescriptor CompilerPragmaNote { get; } = new(
         id: "UN0202",
         title: "コンパイラの指定についての注意",
@@ -140,12 +126,9 @@ internal static class UnityRuleDescriptors
             + "エラーにはならないが意図と違う結果になりうる指定を伝えます。",
         helpLinkUri: DocumentationLinks.For("UN0202"));
 
-    /// <summary>Unity では効かない <c>#pragma once</c>。</summary>
-    /// <remarks>
-    /// Unity 2022.3 / 6.3 / 6.6 の実測 (ShaderProbePack の INCLUDE/HLSL_Include_PragmaOnce) による。
-    /// マニュアルには「Caching Shader Preprocessor が有効なときに使える」とあるが、
-    /// <c>#include</c> でも <c>#include_with_pragmas</c> でも 2 度目の取り込みが再定義のエラーになった。
-    /// </remarks>
+    // Unity では効かない #pragma once。
+    // Unity 2022.3 / 6.3 / 6.6 の実測 (ShaderProbePack の INCLUDE/HLSL_Include_PragmaOnce) による。
+    // マニュアルには「Caching Shader Preprocessor が有効なときに使える」とあるが、#include でも #include_with_pragmas でも 2 度目の取り込みが再定義のエラーになった。
     public static DiagnosticDescriptor PragmaOnceIgnored { get; } = new(
         id: "UN0101",
         title: "Unity では #pragma once が無効です",
@@ -157,11 +140,9 @@ internal static class UnityRuleDescriptors
             + "Unity のヘッダと同じく、#ifndef MY_HEADER_INCLUDED / #define MY_HEADER_INCLUDED / #endif で囲んでください。",
         helpLinkUri: DocumentationLinks.For("UN0101"));
 
-    /// <summary>Unity が読めない UTF-16 で保存したファイル。</summary>
-    /// <remarks>
-    /// Unity 2022.3 / 6.3 / 6.6 の実測 (ShaderProbePack の ENCODING) による。UTF-16 は BOM の有無によらず読めず、
-    /// <c>.shader</c> は「Parse error … expecting TOK_SHADER」、取り込んだヘッダは「Unexpected directive」や構文エラーになった。
-    /// </remarks>
+    // Unity が読めない UTF-16 で保存したファイル。
+    // Unity 2022.3 / 6.3 / 6.6 の実測 (ShaderProbePack の ENCODING) による。
+    // UTF-16 は BOM の有無によらず読めず、.shader は「Parse error … expecting TOK_SHADER」、取り込んだヘッダは「Unexpected directive」や構文エラーになった。
     public static DiagnosticDescriptor Utf16File { get; } = new(
         id: "UN0001",
         title: "Unity は UTF-16 のファイルを読み込めません",
@@ -173,11 +154,9 @@ internal static class UnityRuleDescriptors
             + "UTF-8 (BOM の有無はどちらでもよい) で保存し直してください。",
         helpLinkUri: DocumentationLinks.For("UN0001"));
 
-    /// <summary>ヘッダの中の取り込みを、ヘッダからではなく解析しているシェーダーからの相対で見つけた。</summary>
-    /// <remarks>
-    /// Unity は、ヘッダの中の <c>#include "..."</c> がヘッダから見つからなければ、解析しているシェーダーからの相対で探し直す
-    /// (Unity 6.6 で確かめた)。そのシェーダーでは通るが、別の場所のシェーダーから取り込むと見つからなくなる。
-    /// </remarks>
+    // ヘッダの中の取り込みを、ヘッダからではなく解析しているシェーダーからの相対で見つけた。
+    // Unity は、ヘッダの中の #include "..." がヘッダから見つからなければ、解析しているシェーダーからの相対で探し直す(Unity 6.6 で確かめた)。
+    // そのシェーダーでは通るが、別の場所のシェーダーから取り込むと見つからなくなる。
     public static DiagnosticDescriptor IncludeResolvedFromShader { get; } = new(
         id: "UN0102",
         title: "取り込みをシェーダーからの相対で見つけています",
@@ -191,12 +170,10 @@ internal static class UnityRuleDescriptors
             + "しかし、別のフォルダーにあるシェーダーがこのヘッダを取り込むと見つからず、エラーになります。"
             + "ヘッダからの相対パスに書き換えてください。",
         helpLinkUri: DocumentationLinks.For("UN0102"));
-    /// <summary>キーワードの構成が <c>#error</c> に到達する。</summary>
-    /// <remarks>
-    /// Unity 6.6 (FXC、DX12) の実測 (ShaderProbePack の ERROR) による。<c>multi_compile</c> の構成が <c>#error</c> に到達すると、
-    /// インポートがエラーになり、キーワードを有効にしていないマテリアルも含めてシェーダー全体がピンクになった。
-    /// <c>shader_feature</c> では、キーワードを有効にしたマテリアルだけがピンクになった。
-    /// </remarks>
+    // キーワードの構成が #error に到達する。
+    // Unity 6.6 (FXC、DX12) の実測 (ShaderProbePack の ERROR) による。
+    // multi_compile の構成が #error に到達すると、インポートがエラーになり、キーワードを有効にしていないマテリアルも含めてシェーダー全体がピンクになった。
+    // shader_feature では、キーワードを有効にしたマテリアルだけがピンクになった。
     public static DiagnosticDescriptor ErrorReachedByKeywords { get; } = new(
         id: "UN0103",
         title: "キーワードの構成が #error に到達します",
@@ -209,12 +186,10 @@ internal static class UnityRuleDescriptors
             + "その構成を宣言から除くか、#error の条件を見直してください。",
         helpLinkUri: DocumentationLinks.For("UN0103"));
 
-    /// <summary>16 ビットの型を有効にした DXC でコンパイルされる定数バッファに、half などを置いている。</summary>
-    /// <remarks>
-    /// <c>-enable-16bit-types</c> では <c>half</c> が <c>float16_t</c> になり、定数バッファの中で 2 バイトに詰められる。
-    /// Unity は値を 32 ビットの float で書き込むので、シェーダーは別の値を読む
-    /// (白 (1, 1, 1, 1) が DX12 で (0, 1.875, 0, 1.875)、Vulkan で 0)。Unity 2022.3〜6.6 で確かめた。
-    /// </remarks>
+    // 16 ビットの型を有効にした DXC でコンパイルされる定数バッファに、half などを置いている。
+    // -enable-16bit-types では half が float16_t になり、定数バッファの中で 2 バイトに詰められる。
+    // Unity は値を 32 ビットの float で書き込むので、シェーダーは別の値を読む(白 (1, 1, 1, 1) が DX12 で (0, 1.875, 0, 1.875)、Vulkan で 0)。
+    // Unity 2022.3〜6.6 で確かめた。
     public static DiagnosticDescriptor HalfInNative16BitConstantBuffer { get; } = new(
         id: "UN0205",
         title: "16 ビットの型を有効にしたパスの定数バッファに half があります",

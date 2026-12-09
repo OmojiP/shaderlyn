@@ -6,20 +6,11 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// あるシンボルが定義されている構成でのみ禁じられる関数を報告する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>構成の条件の掛け方は API に任せる。</b>
-/// <see cref="NodeActionOptions.When"/> で、その構成に存在しうる呼び出しだけを受け取る。
-/// <c>#ifdef</c> の外の呼び出しも、その構成で実行されるので報告する。<c>#ifndef</c> の中の呼び出しは受け取らない。
-/// </para>
-/// <para>
-/// 報告は <see cref="ShaderNodeAnalysisContext{TNode}.ReportWhen(SymbolCondition, DiagnosticDescriptor, TextSpan, object?[])"/> で出す。
-/// 木の構成を掛け、ありえない構成を除き、同じ位置の報告を 1 件にまとめて、メッセージの <c>{0}</c> に構成を入れる。
-/// </para>
-/// </remarks>
+// あるシンボルが定義されている構成でのみ禁じられる関数を報告する。
+// 構成の条件の掛け方は API に任せる。NodeActionOptions.When で、その構成に存在しうる呼び出しだけを受け取る。#ifdef の外の呼び出しも、その構成で実行されるので報告する。
+// #ifndef の中の呼び出しは受け取らない。
+// 報告は ShaderNodeAnalysisContext{TNode}.ReportWhen(SymbolCondition, DiagnosticDescriptor, TextSpan, object?[]) で出す。
+// 木の構成を掛け、ありえない構成を除き、同じ位置の報告を 1 件にまとめて、メッセージの {0} に構成を入れる。
 public sealed class BannedUnderSymbolAnalyzer(string keyword, string function) : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>

@@ -9,33 +9,23 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の式を検査する。定数の式 (GD0317)、関数を値として使う (GD0312)、再帰 (GD0332)、整数のベクトルの 0 での割り算 (GD0333)。
-/// </summary>
-/// <remarks>
-/// <para>Godot 4.7.2 で確かめた決まり。</para>
-/// <list type="bullet">
-/// <item><c>const</c> の初期値には、const でない変数・uniform・varying・利用者の関数の呼び出しを書けない。
-/// 組み込みの変数 (<c>TIME</c>) と組み込み関数 (<c>sin</c>) は書ける</item>
-/// <item>関数の名前 (利用者の関数と組み込み関数) は、呼び出しの外では使えない</item>
-/// <item>関数は自分自身を呼べない (Godot には前方宣言が無いので、再帰はこれだけ)</item>
-/// <item>定数の値の作成どうしの整数のベクトルの割り算 (<c>ivec2(4) / ivec2(0)</c>) と剰余 (<c>uvec2</c> を含む) で、右に 0 の成分があれば誤り。
-/// スカラーどうし (<c>4 / 0</c>) と <c>uvec</c> の割り算は Godot が何も言わない</item>
-/// </list>
-/// </remarks>
+// Godot シェーダー言語の式を検査する。定数の式 (GD0317)、関数を値として使う (GD0312)、再帰 (GD0332)、整数のベクトルの 0 での割り算 (GD0333)。
+// Godot 4.7.2 で確かめた決まり。
+// const の初期値には、const でない変数・uniform・varying・利用者の関数の呼び出しを書けない。組み込みの変数 (TIME) と組み込み関数 (sin) は書ける
+// 関数の名前 (利用者の関数と組み込み関数) は、呼び出しの外では使えない
+// 関数は自分自身を呼べない (Godot には前方宣言が存在しないので、再帰はこれだけ)
+// 定数の値の作成どうしの整数のベクトルの割り算 (ivec2(4) / ivec2(0)) と剰余 (uvec2 を含む) で、右に 0 の成分があれば誤り。
+// スカラーどうし (4 / 0) と uvec の割り算は Godot が何も言わない
 internal sealed class GodotExpressionAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         GodotRuleDescriptors.ConstantExpressionExpected, GodotRuleDescriptors.FunctionAsValue,
         GodotRuleDescriptors.Recursion, GodotRuleDescriptors.DivisionByZero,
     ];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -97,7 +87,7 @@ internal sealed class GodotExpressionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>const の初期値の中の、定数でないものを探す。</summary>
+    // const の初期値の中の、定数でないものを探す。
     private static (ShaderSyntaxToken Token, string Message)? FindNonConstant(ExpressionSyntax initializer, ExpressionTypeBinder binder, CompilationUnitSyntax root)
     {
         foreach (ShaderSyntaxNode node in initializer.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
@@ -133,7 +123,7 @@ internal sealed class GodotExpressionAnalyzer : SemanticRuleAnalyzer
         };
     }
 
-    /// <summary>名前が関数 (利用者の関数か組み込み関数) を指すか。</summary>
+    // 名前が関数 (利用者の関数か組み込み関数) を指すか。
     private static bool IsFunctionName(IdentifierExpressionSyntax identifier, ExpressionTypeBinder binder, CompilationUnitSyntax root)
     {
         if (GodotKeywords.BuiltInTypes.Contains(identifier.Name)
@@ -148,11 +138,11 @@ internal sealed class GodotExpressionAnalyzer : SemanticRuleAnalyzer
                    && !GodotBuiltins.Instance.ShaderTypes.Any(t => GodotBuiltins.Instance.GetVariables(t).Any(v => v.Name == identifier.Name)));
     }
 
-    /// <summary>呼び出しの関数の名前の位置か。</summary>
+    // 呼び出しの関数の名前の位置か。
     private static bool IsCallTarget(IdentifierExpressionSyntax identifier)
         => identifier.Parent is InvocationExpressionSyntax invocation && invocation.Target == identifier;
 
-    /// <summary>定数の整数のベクトルを、0 の成分を持つ定数で割っているか。</summary>
+    // 定数の整数のベクトルを、0 の成分を持つ定数で割っているか。
     private static bool IsDivisionByZero(BinaryExpressionSyntax binary, ExpressionTypeBinder binder)
     {
         if (binder.GetTypesByConfiguration(binary) is not [{ Type: { } type }])
@@ -170,7 +160,7 @@ internal sealed class GodotExpressionAnalyzer : SemanticRuleAnalyzer
         return Components(binary.Left) is not null && Components(binary.Right) is { } right && right.Contains(0);
     }
 
-    /// <summary>リテラルとリテラルだけの値の作成の、整数の成分。定数でなければ <see langword="null"/>。</summary>
+    // リテラルとリテラルだけの値の作成の、整数の成分。定数でなければ null。
     private static ImmutableArray<long>? Components(ExpressionSyntax expression)
     {
         switch (expression)

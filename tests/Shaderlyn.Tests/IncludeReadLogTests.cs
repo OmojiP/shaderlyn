@@ -3,13 +3,8 @@ using Shaderlyn.LanguageServer;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 言語サーバーが保存のときに取り込みのキャッシュを捨てるかの判断 (<see cref="IncludeReadLog"/>) の検証。
-/// </summary>
-/// <remarks>
-/// 捨てると次の解析がすべてのヘッダを読み直すので、読み込んだファイルが変わっていなければ捨てない。
-/// 変わっていれば捨てる (捨て損なうと、古い中身で解析し続ける)。
-/// </remarks>
+// 言語サーバーが保存のときに取り込みのキャッシュを捨てるかの判断 (IncludeReadLog) の検証。
+// 捨てると次の解析がすべてのヘッダを読み直すので、読み込んだファイルが変わっていなければ捨てない。変わっていれば捨てる (捨て損なうと、古い中身で解析し続ける)。
 public sealed class IncludeReadLogTests : IDisposable
 {
     private readonly string _workspace =

@@ -10,10 +10,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 独自エンジンの環境 (docs/custom-rules/cookbook.md の <see cref="MyEngineEnvironment"/>) と、
-/// 自前のホストが環境を足す口 (<see cref="HostEnvironment"/>) の検証。
-/// </summary>
+// 独自エンジンの環境 (docs/custom-rules/cookbook.md の MyEngineEnvironment) と、自前のホストが環境を足す口 (HostEnvironment) の検証。
 public sealed class HostEnvironmentTests(ITestOutputHelper output) : IDisposable
 {
     private const string Shader = """

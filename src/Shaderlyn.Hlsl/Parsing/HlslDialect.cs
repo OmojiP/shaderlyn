@@ -8,19 +8,13 @@ public enum HlslCompiler
     /// <summary>DirectX Shader Compiler (DXC)。言語のバージョンは <c>-HV</c> で選ぶ。</summary>
     Dxc,
 
-    /// <summary>
-    /// 旧来の D3DCompiler (FXC)。シェーダーモデル 5 まで。Unity の既定のコンパイラである。
-    /// </summary>
+    /// <summary>旧来の D3DCompiler (FXC)。シェーダーモデル 5 まで。Unity の既定のコンパイラである。</summary>
     Fxc,
 }
 
-/// <summary>
-/// コンパイラと HLSL のバージョンの組。どのコンパイラが、どの HLSL のバージョンでコンパイルするか。
-/// </summary>
+/// <summary>コンパイラと HLSL のバージョンの組。どのコンパイラが、どの HLSL のバージョンでコンパイルするか。</summary>
 /// <param name="Compiler">コンパイラ。</param>
-/// <param name="LanguageVersion">
-/// 言語のバージョン (DXC の <c>-HV</c>)。FXC には言語のバージョンが無いので <see langword="null"/>。
-/// </param>
+/// <param name="LanguageVersion">言語のバージョン (DXC の <c>-HV</c>)。FXC には言語のバージョンが無いので <see langword="null"/>。</param>
 /// <remarks>
 /// <para>
 /// 使える構文と型の規則は、コンパイラと HLSL のバージョンで決まる (<see cref="Features"/>)。
@@ -44,18 +38,11 @@ public sealed record HlslDialect(HlslCompiler Compiler, HlslLanguageVersion? Lan
     /// <summary>16 ビットの型を有効にしてコンパイルするか (DXC の <c>-enable-16bit-types</c>)。</summary>
     public bool Enable16BitTypes { get; init; }
 
-    /// <summary>
-    /// DX9 の書き方 (<c>sampler2D</c> / <c>tex2D</c> / <c>sampler_state</c>) を受け付けるか。
-    /// </summary>
-    /// <remarks>
-    /// FXC は受け付け、単体の DXC は受け付けない。
-    /// Unity の DXC は受け付ける (Unity がコンパイラへ渡す前に変換していると考えられる)。
-    /// </remarks>
+    /// <summary>DX9 の書き方 (<c>sampler2D</c> / <c>tex2D</c> / <c>sampler_state</c>) を受け付けるか。</summary>
+    /// <remarks>FXC は受け付け、単体の DXC は受け付けない。Unity の DXC は受け付ける (Unity がコンパイラへ渡す前に変換していると考えられる)。</remarks>
     public bool AcceptsLegacySamplerSyntax { get; init; } = Compiler == HlslCompiler.Fxc;
 
-    /// <summary>
-    /// HLSL 2018 で読むが、HLSL 2021 の宣言 (template、演算子の多重定義、ビットフィールド) も受け付けるか。
-    /// </summary>
+    /// <summary>HLSL 2018 で読むが、HLSL 2021 の宣言 (template、演算子の多重定義、ビットフィールド) も受け付けるか。</summary>
     /// <remarks>
     /// <para>
     /// コンパイルするバージョンを確かに知れないときに使う。Unreal Engine はプラットフォームの設定でバージョンを決めるが、
@@ -69,9 +56,7 @@ public sealed record HlslDialect(HlslCompiler Compiler, HlslLanguageVersion? Lan
     /// </remarks>
     public bool AcceptsHlsl2021Declarations { get; init; }
 
-    /// <summary>
-    /// 画面に出す名前 (<c>dx11 (FXC)</c> など)。<see langword="null"/> ならコンパイラと言語のバージョンから作る。
-    /// </summary>
+    /// <summary>画面に出す名前 (<c>dx11 (FXC)</c> など)。<see langword="null"/> ならコンパイラと言語のバージョンから作る。</summary>
     public string? Label { get; init; }
 
     /// <summary>このコンパイラと HLSL のバージョンで使える構文と型。</summary>
@@ -83,9 +68,7 @@ public sealed record HlslDialect(HlslCompiler Compiler, HlslLanguageVersion? Lan
         : $"HLSL {(int)(LanguageVersion ?? HlslLanguageVersion.Hlsl2018)}");
 }
 
-/// <summary>
-/// コンパイラと HLSL のバージョンで使える構文と型の表。
-/// </summary>
+/// <summary>コンパイラと HLSL のバージョンで使える構文と型の表。</summary>
 /// <remarks>
 /// <para>
 /// どの項目も「使える」の向きで持つ。複数のコンパイラと HLSL のバージョンの「どれかで使える」は論理和、「どれでも使える」は論理積になる
@@ -101,18 +84,24 @@ public sealed record HlslDialect(HlslCompiler Compiler, HlslLanguageVersion? Lan
 /// <param name="Bitfields">ビットフィールド (DXC 2021)。</param>
 /// <param name="Enums"><c>enum</c> / <c>enum class</c> (DXC 2017 以降)。</param>
 /// <param name="Int64Types"><c>int64_t</c> / <c>uint64_t</c> (DXC)。</param>
-/// <param name="ExplicitWidthTypes"><c>float32_t</c> / <c>int32_t</c> / <c>float64_t</c> などの明示のビット幅の型 (DXC 2018 以降)。</param>
-/// <param name="SixteenBitTypes"><c>float16_t</c> / <c>int16_t</c> など (DXC 2018 以降で <c>-enable-16bit-types</c>)。</param>
-/// <param name="ImplicitUserTypeConversion">
-/// メンバーの形が同じ別の構造体の値を、暗黙に代入できるか (DXC 2021 より前と FXC)。
+/// <param name="ExplicitWidthTypes">
+/// <c>float32_t</c> / <c>int32_t</c> / <c>float64_t</c> などの明示のビット幅の型 (DXC 2018 以降)。
 /// </param>
+/// <param name="SixteenBitTypes">
+/// <c>float16_t</c> / <c>int16_t</c> など (DXC 2018 以降で <c>-enable-16bit-types</c>)。
+/// </param>
+/// <param name="ImplicitUserTypeConversion">メンバーの形が同じ別の構造体の値を、暗黙に代入できるか (DXC 2021 より前と FXC)。</param>
 /// <param name="LoopVariableOutsideLoop"><c>for</c> の初期化で宣言した変数を、ループの外で使えるか (DXC 2021 より前と FXC)。</param>
-/// <param name="VectorLogicalOperators">ベクトルに <c>&amp;&amp;</c> / <c>||</c> / <c>?:</c> を使えるか (DXC 2021 より前と FXC)。</param>
+/// <param name="VectorLogicalOperators">
+/// ベクトルに <c>&amp;&amp;</c> / <c>||</c> / <c>?:</c> を使えるか (DXC 2021 より前と FXC)。
+/// </param>
 /// <param name="LogicalIntrinsics">
 /// 組み込み関数 <c>and</c> / <c>or</c> / <c>select</c> (DXC。1.8 はどの版でも使える。1.6 は 2021 だけ)。
 /// </param>
 /// <param name="StructIncrement">構造体そのものへの <c>++</c> / <c>--</c> (FXC だけが通す。何もしない)。</param>
-/// <param name="LegacySamplerSyntax"><c>sampler2D</c> / <c>tex2D</c> / <c>sampler_state</c> (<see cref="HlslDialect.AcceptsLegacySamplerSyntax"/>)。</param>
+/// <param name="LegacySamplerSyntax">
+/// <c>sampler2D</c> / <c>tex2D</c> / <c>sampler_state</c> (<see cref="HlslDialect.AcceptsLegacySamplerSyntax"/>)。
+/// </param>
 public sealed record HlslLanguageFeatures(
     bool Templates,
     bool OperatorOverloading,
@@ -173,24 +162,24 @@ public sealed record HlslLanguageFeatures(
             LegacySamplerSyntax: dialect.AcceptsLegacySamplerSyntax);
     }
 
-    /// <summary>並べたコンパイラと HLSL のバージョンの<b>どれかで</b>使えるものを集める (論理和)。</summary>
+    /// <summary>並べたコンパイラと HLSL のバージョンのどれかで使えるものを集める (論理和)。</summary>
     /// <param name="dialects">コンパイラと HLSL のバージョンの組。</param>
     /// <returns>表。組が無ければ、どれも使えない表。</returns>
     /// <remarks>パーサーは、どれかのコンパイラと HLSL のバージョンが受け付ける構文を読む。</remarks>
     public static HlslLanguageFeatures Any(IEnumerable<HlslDialect> dialects)
         => Combine(dialects, static (a, b) => a || b, seed: false);
 
-    /// <summary>並べたコンパイラと HLSL のバージョンの<b>どれでも</b>使えるものを集める (論理積)。</summary>
+    /// <summary>並べたコンパイラと HLSL のバージョンのどれでも使えるものを集める (論理積)。</summary>
     /// <param name="dialects">コンパイラと HLSL のバージョンの組。</param>
     /// <returns>表。組が無ければ、どれも使える表。</returns>
     public static HlslLanguageFeatures All(IEnumerable<HlslDialect> dialects)
         => Combine(dialects, static (a, b) => a && b, seed: true);
 
-    /// <summary>コンパイラと HLSL のバージョンごとの表を、項目ごとに組み合わせる。</summary>
-    /// <param name="dialects">コンパイラと HLSL のバージョンの組。</param>
-    /// <param name="combine">組み合わせ方。</param>
-    /// <param name="seed">組が無いときの値。</param>
-    /// <returns>表。</returns>
+    // コンパイラと HLSL のバージョンごとの表を、項目ごとに組み合わせる。
+    // dialects はコンパイラと HLSL のバージョンの組。
+    // combine は組み合わせ方。
+    // seed は組が無いときの値。
+    // 表。
     private static HlslLanguageFeatures Combine(IEnumerable<HlslDialect> dialects, Func<bool, bool, bool> combine, bool seed)
     {
         ArgumentNullException.ThrowIfNull(dialects);

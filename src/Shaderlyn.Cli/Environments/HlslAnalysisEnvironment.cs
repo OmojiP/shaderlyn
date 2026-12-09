@@ -9,29 +9,20 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// 汎用の HLSL 環境。DXC で直接コンパイルする構成 (DirectX 12 のエンジン、独自エンジン) に使う。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>コンパイル単位と構成の軸は、設定ファイルから作る。</b>
-/// <c>units:</c> に当てはまるファイルは、当てはまる単位ごとに 1 回ずつ解析する (エントリポイントとターゲットを変えた 2 回のコンパイルなど)。
-/// 当てはまらないファイル (取り込まれる断片) は、ファイル全体を 1 つの単位にし、<c>symbols:</c> のすべてを構成の軸にする。
-/// </para>
-/// <para>
-/// フォルダーを指定したときは <c>.hlsl</c> を探す。<c>.hlsli</c> は取り込まれる断片なので、名前を挙げたときだけ解析する。
-/// </para>
-/// </remarks>
+// 汎用の HLSL 環境。DXC で直接コンパイルする構成 (DirectX 12 のエンジン、独自エンジン) に使う。
+// コンパイル単位と構成の軸は、設定ファイルから作る。units: に当てはまるファイルは、当てはまる単位ごとに 1 回ずつ解析する (エントリポイントとターゲットを変えた 2 回のコンパイルなど)。
+// 当てはまらないファイル (取り込まれる断片) は、ファイル全体を 1 つの単位にし、symbols: のすべてを構成の軸にする。
+// フォルダーを指定したときは .hlsl を探す。.hlsli は取り込まれる断片なので、名前を挙げたときだけ解析する。
 internal sealed class HlslAnalysisEnvironment : IAnalysisEnvironment
 {
-    /// <summary>設定ファイルで指定したエントリポイントの出どころとして、診断に出す語。</summary>
+    // 設定ファイルで指定したエントリポイントの出どころとして、診断に出す語。
     private const string EntryOrigin = "設定ファイルの entry";
 
     private readonly ShaderlynConfiguration _configuration;
     private readonly IShaderEnvironment _environment;
 
-    /// <summary>設定ファイルから、汎用の HLSL 環境を作る。</summary>
-    /// <param name="configuration">設定ファイルの内容。</param>
+    // 設定ファイルから、汎用の HLSL 環境を作る。
+    // configuration は設定ファイルの内容。
     public HlslAnalysisEnvironment(ShaderlynConfiguration configuration)
         : this(
             configuration,
@@ -47,15 +38,13 @@ internal sealed class HlslAnalysisEnvironment : IAnalysisEnvironment
     {
     }
 
-    /// <summary>設定ファイルと、意味解析に渡す環境から作る。</summary>
-    /// <param name="configuration">設定ファイルの内容。<c>units:</c> と <c>symbols:</c> を読む。</param>
-    /// <param name="environment">意味解析に渡す環境 (Unreal なら名前と生成される取り込みが違う)。</param>
-    /// <param name="displayName">画面に出す名前。</param>
-    /// <param name="defaultExtensions">フォルダーを指定したときに探す拡張子。</param>
-    /// <param name="registeredUnits">
-    /// 設定の <c>units:</c> に書いていないファイルの単位を、環境が知っている登録から作るもの
-    /// (Unreal なら C++ のシェーダーの登録)。空を返せば、ファイル全体を 1 つの単位にする。<see langword="null"/> なら使わない。
-    /// </param>
+    // 設定ファイルと、意味解析に渡す環境から作る。
+    // configuration は設定ファイルの内容。units: と symbols: を読む。
+    // environment は意味解析に渡す環境 (Unreal なら名前と生成される取り込みが違う)。
+    // displayName は画面に出す名前。
+    // defaultExtensions はフォルダーを指定したときに探す拡張子。
+    // registeredUnits は設定の units: に書いていないファイルの単位を、環境が知っている登録から作るもの(Unreal なら C++ のシェーダーの登録)。
+    // 空を返せば、ファイル全体を 1 つの単位にする。null なら使わない。
     public HlslAnalysisEnvironment(
         ShaderlynConfiguration configuration,
         IShaderEnvironment environment,
@@ -75,19 +64,14 @@ internal sealed class HlslAnalysisEnvironment : IAnalysisEnvironment
 
     private readonly Func<ShaderCompilationUnit, ImmutableArray<ShaderCompilationUnit>>? _registeredUnits;
 
-    /// <inheritdoc/>
     public string Name => _environment.Name;
 
-    /// <inheritdoc/>
     public string DisplayName { get; }
 
-    /// <inheritdoc/>
     public ImmutableArray<string> DefaultExtensions { get; }
 
-    /// <inheritdoc/>
     public IShaderEnvironment ShaderEnvironment => _environment;
 
-    /// <inheritdoc/>
     public PreparedFile Prepare(SourceText text, SemanticsOptions? semantics, AnalysisTimings? timings)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -109,9 +93,9 @@ internal sealed class HlslAnalysisEnvironment : IAnalysisEnvironment
         return new PreparedFile(target, compilation.AllIncludePaths, compilation);
     }
 
-    /// <summary>ファイルのコンパイル単位を作る。</summary>
-    /// <param name="text">ファイル。</param>
-    /// <returns>単位。<c>units:</c> に当てはまらなければ、ファイル全体の 1 つ。</returns>
+    // ファイルのコンパイル単位を作る。
+    // text はファイル。
+    // 単位。units: に当てはまらなければ、ファイル全体の 1 つ。
     private ImmutableArray<ShaderCompilationUnit> CreateUnits(SourceText text)
     {
         // ターゲットが分からない単位では、ほかのライブラリとリンクするかも分からない。宣言だけの関数を誤りにしない (CF0311)。
@@ -150,16 +134,11 @@ internal sealed class HlslAnalysisEnvironment : IAnalysisEnvironment
         ];
     }
 
-    /// <summary>
-    /// 設定ファイルの <c>symbols:</c> から構成の空間を作る。
-    /// </summary>
-    /// <param name="configuration">設定ファイルの内容。</param>
-    /// <param name="only">使うシンボルの名前。<see langword="null"/> ならすべて。</param>
-    /// <returns>構成の空間。</returns>
-    /// <remarks>
-    /// 組 (<c>one-of</c> / <c>at-most-one</c>) は、組のシンボルがすべて使われるときだけ入れる。
-    /// 一部だけを使う単位では、残りのシンボルが無いので、組の制約が意味を持たない。
-    /// </remarks>
+    // 設定ファイルの symbols: から構成の空間を作る。
+    // configuration は設定ファイルの内容。
+    // only は使うシンボルの名前。null ならすべて。
+    // 構成の空間。
+    // 組 (one-of / at-most-one) は、組のシンボルがすべて使われるときだけ入れる。一部だけを使う単位では、残りのシンボルが無いので、組の制約が意味を持たない。
     internal static VariantSpace BuildVariants(ShaderlynConfiguration configuration, ImmutableArray<string>? only)
     {
         ArgumentNullException.ThrowIfNull(configuration);

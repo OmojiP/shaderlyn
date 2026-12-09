@@ -7,28 +7,20 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の初期化子の並び (<c>S s = { … };</c>) が、その型に合うかを検査する (SG0351)。
-/// </summary>
-/// <remarks>
-/// <para>slangc 2026.19 に読ませて確かめた決まり。</para>
-/// <list type="bullet">
-/// <item><c>__init</c> を書いた構造体は、並びの数を受け取る <c>__init</c> が要る (並びは <c>__init</c> の呼び出しになる。E39999「not enough / too many arguments」「no overload」)</item>
-/// <item><c>__init</c> を持つ構造体を継承した構造体には、並びを使えない (E30513「cannot use initializer list」)</item>
-/// <item>資源の型 (テクスチャ・バッファー・サンプラー) のフィールドは、並びで埋めなければならない (既定の値が無い。E39999)</item>
-/// <item>資源の型の変数には、並びを使えない (<c>Texture2D t = {};</c>。E30513)</item>
-/// </list>
-/// 並びの要素の数が多すぎるもの (C の書き方の並び) は、共通の CF0412 が見る。ジェネリックの構造体と、extension で <c>__init</c> が足されうる型は見ない。
-/// </remarks>
+// Slang の初期化子の並び (S s = { … };) が、その型に合うかを検査する (SG0351)。
+// slangc 2026.19 に読ませて確かめた決まり。
+// __init を書いた構造体は、並びの数を受け取る __init が要る (並びは __init の呼び出しになる。
+// E39999「not enough / too many arguments」「no overload」)
+// __init を持つ構造体を継承した構造体には、並びを使えない (E30513「cannot use initializer list」)
+// 資源の型 (テクスチャ・バッファー・サンプラー) のフィールドは、並びで埋めなければならない (既定の値が無い。E39999)
+// 資源の型の変数には、並びを使えない (Texture2D t = {};。E30513)
+// 並びの要素の数が多すぎるもの (C の書き方の並び) は、共通の CF0412 が見る。ジェネリックの構造体と、extension で __init が足されうる型は見ない。
 internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.InitializerListMismatch, SlangRuleDescriptors.RemovedDeclaration];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -139,7 +131,7 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>並びが合わない理由。合うか、決められなければ <see langword="null"/>。</summary>
+    // 並びが合わない理由。合うか、決められなければ null。
     private static string? Describe(Dictionary<string, StructDeclarationSyntax?> structs, StructDeclarationSyntax structure, int count, Func<StructDeclarationSyntax, string> visibilityOf, bool since2026)
     {
         string name = structure.Name;
@@ -206,10 +198,8 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>
-    /// S({ … }) の並びが合わない理由。__init を書いた構造体では、並びは 1 つの実引数になる。1 つの仮引数の __init が配列などを受け取るなら合いうるので見ず、
-    /// どれもスカラーを受け取るなら、要素が 2 つ以上の並びは多すぎる (E30523)。__init の無い構造体は、変数の並びと同じに見る。
-    /// </summary>
+    // S({ … }) の並びが合わない理由。__init を書いた構造体では、並びは 1 つの実引数になる。
+    // 1 つの仮引数の __init が配列などを受け取るなら合いうるので見ず、どれもスカラーを受け取るなら、要素が 2 つ以上の並びは多すぎる (E30523)。__init の無い構造体は、変数の並びと同じに見る。
     private static string? DescribeCall(Dictionary<string, StructDeclarationSyntax?> structs, StructDeclarationSyntax structure, int count, Func<StructDeclarationSyntax, string> visibilityOf, bool since2026, ExpressionTypeBinder binder)
     {
         FunctionDeclarationSyntax[] initializers = [.. structure.Members.OfType<FunctionDeclarationSyntax>().Where(f => f.Name == "__init")];
@@ -231,7 +221,7 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
         return $"{structure.Name} の __init はスカラーを 1 つ受け取るので、要素が {count} 個の並びは渡せません。";
     }
 
-    /// <summary>作られる __init の仮引数になるフィールドの数と、ならないフィールドの数。決められなければ <see langword="null"/>。</summary>
+    // 作られる __init の仮引数になるフィールドの数と、ならないフィールドの数。決められなければ null。
     private static (int Total, int Hidden)? VisibleFields(Dictionary<string, StructDeclarationSyntax?> structs, StructDeclarationSyntax structure, Func<StructDeclarationSyntax, string> visibilityOf, bool since2026, int depth)
     {
         if (depth > 8 || structure.Members.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == "__init"))
@@ -282,7 +272,7 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
         return (total, hidden);
     }
 
-    /// <summary>並びの要素の成分の数の合計。分からない要素があれば <see langword="null"/>。</summary>
+    // 並びの要素の成分の数の合計。分からない要素があれば null。
     private static int? CountComponents(ExpressionTypeBinder binder, InitializerListExpressionSyntax list)
     {
         int total = 0;
@@ -300,14 +290,14 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
         return total;
     }
 
-    /// <summary>式の成分の数 (スカラーは 1、ベクトルは長さ)。分からないか、数の型でなければ <see langword="null"/>。</summary>
+    // 式の成分の数 (スカラーは 1、ベクトルは長さ)。分からないか、数の型でなければ null。
     private static int? ComponentsOf(ExpressionTypeBinder binder, ExpressionSyntax expression)
         => expression is LiteralExpressionSyntax ? 1
             : binder.GetEvaluatorFor(expression).Evaluate(expression) is { } type && binder.TypeSystem.TryDescribeNumeric(type, out Semantics.Symbols.ShaderNumericShape shape)
                 ? shape.Rows * shape.Columns
                 : null;
 
-    /// <summary>既定の値の無い資源の型 (テクスチャ・バッファー・サンプラー)。</summary>
+    // 既定の値の無い資源の型 (テクスチャ・バッファー・サンプラー)。
     private static bool IsResource(string name)
         => name.StartsWith("Texture", StringComparison.Ordinal) || name.StartsWith("RWTexture", StringComparison.Ordinal)
            || name is "SamplerState" or "SamplerComparisonState" or "ByteAddressBuffer" or "RWByteAddressBuffer"

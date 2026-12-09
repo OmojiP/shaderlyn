@@ -7,19 +7,14 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// 指令の行の補完。
-/// </summary>
-/// <remarks>
-/// <b>指令の行で書けるのは、指令の名前・<c>#pragma</c> の名前・条件のシンボルとマクロだけである。</b>
-/// ここで組み込み関数や型を出すと、書けない名前を選ばせることになる。
-/// </remarks>
+// 指令の行の補完。
+// 指令の行で書けるのは、指令の名前・#pragma の名前・条件のシンボルとマクロだけである。ここで組み込み関数や型を出すと、書けない名前を選ばせることになる。
 internal static partial class CompletionBuilder
 {
-    /// <summary>LSP の CompletionItemKind (定数)。シンボルとマクロに使う。</summary>
+    // LSP の CompletionItemKind (定数)。シンボルとマクロに使う。
     private const int KindConstant = 21;
 
-    /// <summary>指令の名前と、その説明。</summary>
+    // 指令の名前と、その説明。
     private static readonly (string Name, string Description)[] Directives =
     [
         ("define", "マクロを定義する。"),
@@ -36,16 +31,15 @@ internal static partial class CompletionBuilder
         ("line", "以降の行番号とファイル名を付け替える。"),
     ];
 
-    /// <summary>GLSL にだけある指令の名前と、その説明。</summary>
+    // GLSL にだけある指令の名前と、その説明。
     private static readonly (string Name, string Description)[] GlslDirectives =
     [
         ("version", "GLSL のバージョンとプロファイル (450、310 es など)。ファイルの先頭に書く。"),
         ("extension", "拡張を使用する (#extension GL_EXT_… : require / enable)。"),
     ];
 
-    /// <summary>指令の名前を候補にする。</summary>
-    /// <param name="glsl">GLSL のファイルか。<c>#version</c> と <c>#extension</c> を足し、<c>#pragma</c> の説明を GLSL のものにする。</param>
-    /// <returns>候補。</returns>
+    // 指令の名前を候補にする。
+    // glsl はGLSL のファイルか。#version と #extension を足し、#pragma の説明を GLSL のものにする。
     private static ImmutableArray<CompletionItem> BuildDirectives(bool glsl)
         =>
         [
@@ -54,12 +48,8 @@ internal static partial class CompletionBuilder
             .. glsl ? GlslDirectives.Select(d => new CompletionItem(d.Name, KindKeyword, "指令", d.Description)) : [],
         ];
 
-    /// <summary><c>#pragma</c> の名前を候補にする。</summary>
-    /// <returns>候補。</returns>
-    /// <remarks>
-    /// シンボルを宣言する <c>#pragma</c> は、<c>_local</c> と段階の接尾辞を付けた形も並べる。
-    /// 説明はホバーと同じもの (<see cref="HoverBuilder.PragmaDescriptions"/>) を使う。
-    /// </remarks>
+    // #pragma の名前を候補にする。
+    // シンボルを宣言する #pragma は、_local と段階の接尾辞を付けた形も並べる。説明はホバーと同じもの (HoverBuilder.PragmaDescriptions) を使う。
     private static ImmutableArray<CompletionItem> BuildPragmas()
     {
         Dictionary<string, CompletionItem> items = new(StringComparer.Ordinal);
@@ -84,9 +74,8 @@ internal static partial class CompletionBuilder
         return [.. items.Values.OrderBy(i => i.Label, StringComparer.Ordinal)];
     }
 
-    /// <summary><c>#pragma vertex</c> などに続ける関数の名前を候補にする。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <returns>このファイルに書いた関数。</returns>
+    // #pragma vertex などに続ける関数の名前を候補にする。
+    // このファイルに書いた関数。
     private static ImmutableArray<CompletionItem> BuildEntryPoints(ShaderCompilation compilation)
     {
         Dictionary<string, CompletionItem> items = new(StringComparer.Ordinal);
@@ -105,13 +94,9 @@ internal static partial class CompletionBuilder
         return [.. items.Values.OrderBy(i => i.Label, StringComparer.Ordinal)];
     }
 
-    /// <summary>条件に書ける名前を候補にする。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="includeDefined"><c>defined</c> も出すなら <see langword="true"/> (<c>#if</c> / <c>#elif</c>)。</param>
-    /// <returns>
-    /// このファイルが <c>#pragma</c> で宣言したシンボル、条件で参照している名前、
-    /// 定義されているマクロの順に重複を除いたもの。
-    /// </returns>
+    // 条件に書ける名前を候補にする。
+    // includeDefined はdefined も出すなら true (#if / #elif)。
+    // このファイルが #pragma で宣言したシンボル、条件で参照している名前、定義されているマクロの順に重複を除いたもの。
     private static ImmutableArray<CompletionItem> BuildConditionNames(ShaderCompilation compilation, bool includeDefined)
     {
         Dictionary<string, CompletionItem> items = new(StringComparer.Ordinal);
@@ -145,9 +130,7 @@ internal static partial class CompletionBuilder
         return [.. items.Values.OrderBy(i => i.Label, StringComparer.Ordinal)];
     }
 
-    /// <summary>定義されているマクロの名前を候補にする。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <returns>候補。</returns>
+    // 定義されているマクロの名前を候補にする。
     private static ImmutableArray<CompletionItem> BuildMacroNames(ShaderCompilation compilation)
     {
         Dictionary<string, CompletionItem> items = new(StringComparer.Ordinal);
@@ -155,12 +138,9 @@ internal static partial class CompletionBuilder
         return [.. items.Values.OrderBy(i => i.Label, StringComparer.Ordinal)];
     }
 
-    /// <summary>展開の終わりに定義されているマクロを足す。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="items">足す先。先に入っている名前は残す。</param>
-    /// <remarks>
-    /// 取り込んだヘッダのマクロも含める。<c>#ifdef UNITY_REVERSED_Z</c> のように、ヘッダのマクロで分けるのは普通の書き方である。
-    /// </remarks>
+    // 展開の終わりに定義されているマクロを足す。
+    // items は足す先。先に入っている名前は残す。
+    // 取り込んだヘッダのマクロも含める。#ifdef UNITY_REVERSED_Z のように、ヘッダのマクロで分けるのは普通の書き方である。
     private static void AddMacros(ShaderCompilation compilation, Dictionary<string, CompletionItem> items)
     {
         foreach (AnalyzedProgram program in compilation.Programs)

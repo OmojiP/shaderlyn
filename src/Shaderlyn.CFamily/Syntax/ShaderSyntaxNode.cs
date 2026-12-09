@@ -4,9 +4,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Syntax;
 
-/// <summary>
-/// HLSL 構文木の子要素。ノードとトークンのどちらかを表す。
-/// </summary>
+/// <summary>HLSL 構文木の子要素。ノードとトークンのどちらかを表す。</summary>
 public readonly struct ShaderNodeOrToken
 {
     private ShaderNodeOrToken(ShaderSyntaxNode? node, ShaderSyntaxToken? token)
@@ -40,12 +38,10 @@ public readonly struct ShaderNodeOrToken
     public override string ToString() => Node?.GetType().Name ?? Token?.ToString() ?? "<空>";
 }
 
-/// <summary>
-/// HLSL の構文ノードに共通する基底クラス。
-/// </summary>
+/// <summary>HLSL の構文ノードに共通する基底クラス。</summary>
 /// <remarks>
 /// <para>
-/// <b>ShaderLab の構文木と違い、完全忠実性は成り立たない。</b>
+/// ShaderLab の構文木と違い、完全忠実性は成り立たない。
 /// この木はプリプロセス後のトークン列から組み立てられるため、
 /// マクロは展開済みで、条件分岐の非活性領域は存在せず、
 /// include されたファイルのトークンが混ざっている。
@@ -53,7 +49,7 @@ public readonly struct ShaderNodeOrToken
 /// </para>
 /// <para>
 /// その帰結として、1 つのノードに含まれるトークンが
-/// <b>複数のファイル由来である場合がある</b>。
+/// 複数のファイル由来である場合がある。
 /// <see cref="Span"/> は同一ファイル内でのみ意味を持つため、
 /// 診断の位置には <see cref="GetLocation"/> を使うこと。
 /// </para>
@@ -71,16 +67,12 @@ public abstract class ShaderSyntaxNode : SyntaxNode
 
     /// <inheritdoc/>
     /// <remarks>
-    /// 先頭のトークンから、同じファイルに属する最後のトークンまでを範囲とする。
-    /// 途中で別のファイル由来のトークンが現れた場合、そこで範囲を打ち切る。
-    /// 異なるファイルのオフセットを混ぜた範囲は無意味であり、
-    /// 診断の位置として使うと存在しない場所を指してしまうためである。
+    /// 先頭のトークンから、同じファイルに属する最後のトークンまでを範囲とする。途中で別のファイル由来のトークンが現れた場合、そこで範囲を打ち切る。
+    /// 異なるファイルのオフセットを混ぜた範囲は無意味であり、診断の位置として使うと存在しない場所を指してしまうためである。
     /// </remarks>
     public override TextSpan Span => _span ??= ComputeSpan();
 
-    /// <summary>
-    /// このノードの子要素を、トークン列に現れる順に列挙する。
-    /// </summary>
+    /// <summary>このノードの子要素を、トークン列に現れる順に列挙する。</summary>
     /// <returns>子のノードとトークンの列。</returns>
     public abstract IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens();
 
@@ -98,9 +90,7 @@ public abstract class ShaderSyntaxNode : SyntaxNode
 
     /// <inheritdoc/>
     /// <remarks>
-    /// <b>子とトークンの列挙を直に使う。</b>
-    /// <see cref="ChildNodes"/> はこの列挙を包んでおり、
-    /// 1 ノードにつき列挙子が 2 つ確保される。
+    /// 子とトークンの列挙を直に使う。<see cref="ChildNodes"/> はこの列挙を包んでおり、1 ノードにつき列挙子が 2 つ確保される。
     /// 展開後の木は数百万ノードあるので、包みを 1 枚外すだけで速くなる。
     /// </remarks>
     protected override void WireChildren(Stack<SyntaxNode> pending)
@@ -117,8 +107,7 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         }
     }
 
-    /// <inheritdoc/>
-    /// <remarks><see cref="ChildNodes"/> を挟まず、子とトークンの列挙を直に使う (<see cref="WireChildren"/> と同じ)。</remarks>
+    // ChildNodes を挟まず、子とトークンの列挙を直に使う (WireChildren と同じ)。
     internal override void AddChildNodes(List<SyntaxNode> target)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -132,14 +121,9 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         }
     }
 
-    /// <summary>
-    /// このノードに含まれるすべてのトークンを、出現順に列挙する。
-    /// </summary>
+    /// <summary>このノードに含まれるすべてのトークンを、出現順に列挙する。</summary>
     /// <returns>トークンの列。</returns>
-    /// <remarks>
-    /// 明示的なスタックで歩く。入れ子の列挙子で書くと、トークン 1 つごとに木の深さの分だけ列挙子をたどり、
-    /// ノードごとに列挙子を確保する。ルールが式や宣言のトークンを歩くたびに通る。
-    /// </remarks>
+    /// <remarks>明示的なスタックで歩く。入れ子の列挙子で書くと、トークン 1 つごとに木の深さの分だけ列挙子をたどり、ノードごとに列挙子を確保する。ルールが式や宣言のトークンを歩くたびに通る。</remarks>
     public IEnumerable<ShaderSyntaxToken> DescendantTokens()
     {
         Stack<ShaderNodeOrToken> pending = new();
@@ -172,13 +156,8 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         }
     }
 
-    /// <summary>
-    /// このノードの先頭のトークン。
-    /// </summary>
-    /// <remarks>
-    /// 診断の位置と、どのファイル由来かの判定に使う。
-    /// 子の分を使い回すので、木全体でもノード数に比例した走査で済む。
-    /// </remarks>
+    /// <summary>このノードの先頭のトークン。</summary>
+    /// <remarks>診断の位置と、どのファイル由来かの判定に使う。子の分を使い回すので、木全体でもノード数に比例した走査で済む。</remarks>
     public ShaderSyntaxToken? FirstToken
     {
         get
@@ -196,14 +175,10 @@ public abstract class ShaderSyntaxNode : SyntaxNode
     /// <summary>このノードが属するソーステキスト。</summary>
     public SourceText? Source => FirstToken?.Source;
 
-    /// <summary>
-    /// このノードの位置を診断用の位置情報として返す。
-    /// </summary>
+    /// <summary>このノードの位置を診断用の位置情報として返す。</summary>
     /// <returns>位置情報。トークンを 1 つも含まない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <b>診断を出すときは <see cref="Span"/> ではなくこれを使うこと。</b>
-    /// ノードがどのファイル由来かの情報を含んでおり、
-    /// include されたファイルの中の記述にも正しい位置を与えられる。
+    /// 診断を出すときは <see cref="Span"/> ではなくこれを使うこと。ノードがどのファイル由来かの情報を含んでおり、include されたファイルの中の記述にも正しい位置を与えられる。
     /// </remarks>
     public Location? GetLocation()
     {
@@ -240,12 +215,9 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         return Location.Create(first.Source, Span);
     }
 
-    /// <summary>このノードの最後のトークン。トークンを含まなければ <see langword="null"/>。</summary>
-    /// <remarks>
-    /// <see cref="FirstToken"/> と同じく、子の分を使い回す。
-    /// 条件の索引は、条件を引くたびにノードの最後のトークンを見る (定義ごとに複製した範囲か)。
-    /// 子孫を毎回歩くと、関数の宣言のような大きなノードで条件を引くたびに本体をすべて歩いていた。
-    /// </remarks>
+    // このノードの最後のトークン。トークンを含まなければ null。
+    // FirstToken と同じく、子の分を使い回す。条件の索引は、条件を取得するたびにノードの最後のトークンを見る (定義ごとに複製した範囲か)。
+    // 子孫を毎回歩くと、関数の宣言のような大きなノードで条件を取得するたびに本体をすべて歩いていた。
     internal ShaderSyntaxToken? LastToken
     {
         get
@@ -260,8 +232,8 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         }
     }
 
-    /// <summary>直接の子から最後のトークンを探す。</summary>
-    /// <returns>見つかったトークン。1 つも含まない場合は <see langword="null"/>。</returns>
+    // 直接の子から最後のトークンを探す。
+    // 見つかったトークン。1 つも含まない場合は null。
     private ShaderSyntaxToken? FindLastToken()
     {
         ShaderSyntaxToken? last = null;
@@ -281,12 +253,9 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         return last;
     }
 
-    /// <summary>直接の子から先頭のトークンを探す。</summary>
-    /// <returns>見つかったトークン。1 つも含まない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 子ノードの先頭トークンは覚えてあるので、子を順に見れば足りる。
-    /// 部分木のトークンを毎回すべて歩く必要は無い。
-    /// </remarks>
+    // 直接の子から先頭のトークンを探す。
+    // 見つかったトークン。1 つも含まない場合は null。
+    // 子ノードの先頭トークンは覚えてあるので、子を順に見れば足りる。部分木のトークンを毎回すべて歩く必要は無い。
     private ShaderSyntaxToken? FindFirstToken()
     {
         foreach (ShaderNodeOrToken child in ChildNodesAndTokens())
@@ -305,25 +274,11 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         return null;
     }
 
-    /// <summary>
-    /// 先頭のトークンと、それと同じファイルに属する末尾のトークンから範囲を求める。
-    /// </summary>
-    /// <returns>算出された範囲。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>直接の子だけを見る。</b>
-    /// 子ノードの範囲は同じ規則で求まっており、覚えてもある。
-    /// 部分木のトークンを毎回すべて歩くと、木全体では
-    /// ノード数 × 部分木の大きさに比例した走査になり、
-    /// 深く入れ子になったヘッダでは解析時間の大半がここに消える。
-    /// </para>
-    /// <para>
-    /// ファイルが変わったらそこで打ち切るのは、
-    /// 別ファイルのオフセットを混ぜた範囲が存在しない場所を指すためである。
-    /// 子ノードの範囲も同じ理由で既に打ち切られているので、
-    /// 直接の子だけを見ても同じ結果になる。
-    /// </para>
-    /// </remarks>
+    // 先頭のトークンと、それと同じファイルに属する末尾のトークンから範囲を求める。
+    // 算出された範囲。
+    // 直接の子だけを見る。子ノードの範囲は同じ規則で求まっており、覚えてもある。
+    // 部分木のトークンを毎回すべて歩くと、木全体ではノード数 × 部分木の大きさに比例した走査になり、深く入れ子になったヘッダでは解析時間の大半がここに消える。
+    // ファイルが変わったらそこで打ち切るのは、別ファイルのオフセットを混ぜた範囲が存在しない場所を指すためである。子ノードの範囲も同じ理由で既に打ち切られているので、直接の子だけを見ても同じ結果になる。
     private TextSpan ComputeSpan()
     {
         SourceText? source = null;

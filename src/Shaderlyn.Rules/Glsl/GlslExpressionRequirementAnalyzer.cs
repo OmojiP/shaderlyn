@@ -11,26 +11,17 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 式の演算子とリテラルを、使える版と拡張で検査する (GL0001)。
-/// </summary>
-/// <remarks>
-/// glslang.y の式の規則の動作を移したもの。
-/// <list type="bullet">
-///   <item><description>整数の演算子 (<c>%</c>、<c>&lt;&lt;</c>、<c>&amp;</c>、<c>~</c>、<c>%=</c> など) と <c>uint</c> のリテラルは、デスクトップの 1.30・ES の 3.00 から (fullIntegerCheck)</description></item>
-///   <item><description>配列 (と配列を含む構造体) の比較と代入は、デスクトップの 1.20・ES の 3.00 から (arrayObjectCheck)</description></item>
-///   <item><description>64 ビット・16 ビットの整数、double、half のリテラルに要る拡張と版</description></item>
-/// </list>
-/// </remarks>
+// 式の演算子とリテラルを、使える版と拡張で検査する (GL0001)。
+// glslang.y の式の規則の動作を移したもの。
+// 整数の演算子 (%、<<、&、~、%= など) と uint のリテラルは、デスクトップの 1.30・ES の 3.00 から (fullIntegerCheck)
+// 配列 (と配列を含む構造体) の比較と代入は、デスクトップの 1.20・ES の 3.00 から (arrayObjectCheck)
+// 64 ビット・16 ビットの整数、double、half のリテラルに要る拡張と版
 internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.NotAvailable, GlslRuleDescriptors.LiteralOutOfRange];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -158,7 +149,7 @@ internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAn
         }
     }
 
-    /// <summary>整数にしか使えない演算子の、glslang の機能の名前。</summary>
+    // 整数にしか使えない演算子の、glslang の機能の名前。
     private static string? IntegerOperation(ShaderSyntaxKind kind) => kind switch
     {
         ShaderSyntaxKind.PercentToken => "%",
@@ -176,10 +167,8 @@ internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAn
         _ => null,
     };
 
-    /// <summary>
-    /// 32 ビットの整数のリテラル (接尾辞が無いか u のもの) の大きさと、8 進数の桁 (glslang の Scan.cpp の字句の検査)。
-    /// 0xFFFFFFFF より大きいもの、8 進数に 8 と 9 を書いたものは誤りになる。
-    /// </summary>
+    // 32 ビットの整数のリテラル (接尾辞が無いか u のもの) の大きさと、8 進数の桁 (glslang の Scan.cpp の字句の検査)。
+    // 0xFFFFFFFF より大きいもの、8 進数に 8 と 9 を書いたものは誤りになる。
     private static void AnalyzeIntegerLiteral(GlslRequirements requirement, ShaderSyntaxToken token, HashSet<Shaderlyn.Core.Text.SourceText> hashLiterals)
     {
         // MSVC 流の無限大と非数 (1.#INF) は GLSL には無い (glslang は # を前処理の指令の始まりとして読み、誤りにする)。
@@ -250,7 +239,7 @@ internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAn
         }
     }
 
-    /// <summary>リテラルの接尾辞に要る版と拡張 (glslang の primary_expression の規則)。</summary>
+    // リテラルの接尾辞に要る版と拡張 (glslang の primary_expression の規則)。
     private static void AnalyzeLiteral(GlslRequirements requirement, ShaderSyntaxToken token)
     {
         if (token.Kind != ShaderSyntaxKind.NumericLiteralToken)
@@ -302,10 +291,8 @@ internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAn
         }
     }
 
-    /// <summary>
-    /// ES のジオメトリとテッセレーションのシェーダーの <c>gl_PointSize</c> に要る拡張 (glslang の Initialize.cpp の setVariableExtensions)。
-    /// そのまま書いたものと、<c>gl_in[i].gl_PointSize</c> / <c>gl_out[i].gl_PointSize</c> を見る。
-    /// </summary>
+    // ES のジオメトリとテッセレーションのシェーダーの gl_PointSize に要る拡張 (glslang の Initialize.cpp の setVariableExtensions)。
+    // そのまま書いたものと、gl_in[i].gl_PointSize / gl_out[i].gl_PointSize を見る。
     private static void AnalyzePointSize(GlslRequirements requirement, ShaderSyntaxToken at)
     {
         if (!requirement.IsEs)
@@ -328,7 +315,7 @@ internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAn
         }
     }
 
-    /// <summary>添字とメンバーを外した、もとの名前 (<c>gl_in[3].x</c> なら <c>gl_in</c>)。</summary>
+    // 添字とメンバーを外した、もとの名前 (gl_in[3].x なら gl_in)。
     private static string? RootName(ExpressionSyntax expression) => expression switch
     {
         IdentifierExpressionSyntax identifier => identifier.Name,
@@ -337,10 +324,8 @@ internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAn
         _ => null,
     };
 
-    /// <summary>
-    /// 定数でない添字で引く配列に要る版と拡張 (glslang の handleBracketDereference)。
-    /// サンプラーとイメージの配列、uniform と buffer のブロックの配列、フラグメントシェーダーの出力の配列を見る。
-    /// </summary>
+    // 定数でない添字で引く配列に要る版と拡張 (glslang の handleBracketDereference)。
+    // サンプラーとイメージの配列、uniform と buffer のブロックの配列、フラグメントシェーダーの出力の配列を見る。
     private static void AnalyzeVariableIndex(GlslRequirements requirement, ShaderCompilation compilation, AnalyzedProgram program, IdentifierExpressionSyntax array)
     {
         NameResolution resolution = compilation.GetExpressionTypeBinder(program).ResolveName(array);
@@ -400,11 +385,11 @@ internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAn
         }
     }
 
-    /// <summary>サンプラー・イメージ・テクスチャ・サブパスの入力の型 (glslang の EbtSampler)。</summary>
+    // サンプラー・イメージ・テクスチャ・サブパスの入力の型 (glslang の EbtSampler)。
     [GeneratedRegex(@"^[iu]?(sampler|image|texture|subpassInput)[0-9A-Za-z_]*$")]
     private static partial Regex OpaqueType();
 
-    /// <summary>式の値が配列か、配列を含む構造体か (glslang の containsArray)。</summary>
+    // 式の値が配列か、配列を含む構造体か (glslang の containsArray)。
     private static bool ContainsArray(ShaderCompilation compilation, AnalyzedProgram program, ExpressionSyntax expression)
     {
         ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
@@ -423,19 +408,19 @@ internal sealed partial class GlslExpressionRequirementAnalyzer : SemanticRuleAn
         return binder.GetEvaluatorFor(expression).Evaluate(expression) is { } type && StructContainsArray(program, type, expression);
     }
 
-    /// <summary>構造体が配列のメンバーを持つか。入れ子の構造体も見る。</summary>
-    /// <param name="program">木。</param>
-    /// <param name="type">構造体の名前。</param>
-    /// <param name="at">使う位置。それを囲む関数の中で、それより前に宣言した同じ名前の構造体を、関数の外のものより先に引く。</param>
-    /// <param name="depth">入れ子の深さ。</param>
+    // 構造体が配列のメンバーを持つか。入れ子の構造体も見る。
+    // program は木。
+    // type は構造体の名前。
+    // at は使う位置。それを囲む関数の中で、それより前に宣言した同じ名前の構造体を、関数の外のものより先に引く。
+    // depth は入れ子の深さ。
     internal static bool StructContainsArray(AnalyzedProgram program, string type, ShaderSyntaxNode? at = null, int depth = 0)
         => depth <= 8 && FindStruct(program, type, at) is { } structure && FieldsContainArray(program, structure, at, depth);
 
-    /// <summary>構造体のメンバーに、配列か配列を含む構造体があるか。</summary>
+    // 構造体のメンバーに、配列か配列を含む構造体があるか。
     private static bool FieldsContainArray(AnalyzedProgram program, StructDeclarationSyntax structure, ShaderSyntaxNode? at, int depth)
         => structure.Fields.Any(field => field.Variables.Any(v => v.IsArray) || StructContainsArray(program, field.Type.Name, at, depth + 1));
 
-    /// <summary>その位置から見える構造体の宣言を引く。関数の中で、使う位置より前に宣言したものを先に引く。</summary>
+    // その位置から見える構造体の宣言を引く。関数の中で、使う位置より前に宣言したものを先に引く。
     private static StructDeclarationSyntax? FindStruct(AnalyzedProgram program, string type, ShaderSyntaxNode? at)
     {
         if (at?.FirstToken is { } use)

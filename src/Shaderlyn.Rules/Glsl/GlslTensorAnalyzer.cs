@@ -9,30 +9,19 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// テンソル (<c>GL_ARM_tensors</c> の <c>tensorARM&lt;T, rank&gt;</c>) の組み込み関数の実引数を検査する (GL0303 / GL0304 / GL0306)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>tensorReadARM</c>・<c>tensorWriteARM</c>・<c>tensorSizeARM</c> の検査を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <c>tensorSizeARM(t, dim)</c> の <c>dim</c> は定数で、階数より小さくなければならない。
-/// <c>tensorReadARM</c> / <c>tensorWriteARM</c> の座標の配列の要素の数は階数と同じで、データの型は要素の型と同じでなければならない (変換しない)。
-/// 範囲の外の値 (<c>gl_TensorOperandsOutOfBoundsValueARM</c>) は読むときだけ書け、続けて要素と同じ型の定数を書く。
-/// </para>
-/// <para>
-/// テンソルの型と階数は、名前の宣言の型から求める。分からなければ見ない。
-/// </para>
-/// </remarks>
+// テンソル (GL_ARM_tensors の tensorARM<T, rank>) の組み込み関数の実引数を検査する (GL0303 / GL0304 / GL0306)。
+// glslang 16.6.0 の ParseHelper.cpp の tensorReadARM・tensorWriteARM・tensorSizeARM の検査を移したもの。
+// tensorSizeARM(t, dim) の dim は定数で、階数より小さくなければならない。
+// tensorReadARM / tensorWriteARM の座標の配列の要素の数は階数と同じで、データの型は要素の型と同じでなければならない (変換しない)。
+// 範囲の外の値 (gl_TensorOperandsOutOfBoundsValueARM) は読むときだけ書け、続けて要素と同じ型の定数を書く。
+// テンソルの型と階数は、名前の宣言の型から求める。分からなければ見ない。
 internal sealed class GlslTensorAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.ConstantArgumentRequired, GlslRuleDescriptors.ArgumentOutOfRange, GlslRuleDescriptors.VariableArgumentRequired, HlslRuleDescriptors.ArgumentNotConvertible];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.CodeTokens.Any(t => t.Text == "tensorARM"))
@@ -142,13 +131,11 @@ internal sealed class GlslTensorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>テンソルの要素の型と階数。</summary>
+    // テンソルの要素の型と階数。
     private sealed record Tensor(string Element, int? Rank);
 
-    /// <summary>
-    /// 利用者の関数のテンソルの仮引数。型の引数を書かない tensorARM はどのテンソルも受け取るが、要素の型を書いた仮引数は、
-    /// 同じ要素の型と階数 (書かなければ 1) のテンソルしか受け取らない (glslang の tensorParameterOK)。
-    /// </summary>
+    // 利用者の関数のテンソルの仮引数。
+    // 型の引数を書かない tensorARM はどのテンソルも受け取るが、要素の型を書いた仮引数は、同じ要素の型と階数 (書かなければ 1) のテンソルしか受け取らない (glslang の tensorParameterOK)。
     private static void CheckTensorParameters(GlslRequirements requirement, ExpressionTypeBinder binder, IdentifierExpressionSyntax callee, FunctionDeclarationSyntax function, ExpressionSyntax[] arguments)
     {
         ParameterSyntax[] parameters = [.. function.ParameterList];
@@ -167,7 +154,7 @@ internal sealed class GlslTensorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>名前の宣言の型から、テンソルを求める。</summary>
+    // 名前の宣言の型から、テンソルを求める。
     private static Tensor? TensorOf(ExpressionTypeBinder binder, ExpressionSyntax expression)
     {
         TypeSyntax? type = expression is IdentifierExpressionSyntax identifier && binder.ResolveName(identifier).Candidates is [{ Declarator: var declarator }]
@@ -182,10 +169,7 @@ internal sealed class GlslTensorAnalyzer : SemanticRuleAnalyzer
         return type is null ? null : FromType(type);
     }
 
-    /// <summary>
-    /// 型からテンソルを求める。階数を書かないもの (<c>tensorARM</c>、<c>tensorARM&lt;int&gt;</c>) は、glslang と同じく階数 1 とする。
-    /// 型の引数を書かない tensorARM の要素の型は空の文字列。
-    /// </summary>
+    // 型からテンソルを求める。階数を書かないもの (tensorARM、tensorARM<int>) は、glslang と同じく階数 1 とする。型の引数を書かない tensorARM の要素の型は空の文字列。
     private static Tensor? FromType(TypeSyntax type)
     {
         if (type is not { Name: "tensorARM" })
@@ -213,7 +197,7 @@ internal sealed class GlslTensorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>座標の配列の要素の数 (配列の値の作成 uint[](0, 0) か、大きさの分かる配列の名前)。</summary>
+    // 座標の配列の要素の数 (配列の値の作成 uint[](0, 0) か、大きさの分かる配列の名前)。
     private static int? CoordinateCount(ExpressionTypeBinder binder, ExpressionSyntax expression) => expression switch
     {
         InvocationExpressionSyntax { Target: ArrayTypeExpressionSyntax } constructor => constructor.ArgumentExpressions.Count(),
@@ -221,7 +205,7 @@ internal sealed class GlslTensorAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    /// <summary>式の型。分からないか構成で変わるなら <see langword="null"/>。</summary>
+    // 式の型。分からないか構成で変わるなら null。
     private static string? TypeOf(ExpressionTypeBinder binder, ExpressionSyntax expression)
         => binder.GetTypesByConfiguration(expression) is [{ Type: { } name }] ? name : null;
 

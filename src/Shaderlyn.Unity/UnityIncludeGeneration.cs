@@ -6,17 +6,15 @@ using System.Text.Json;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// <c>--unity-generate</c> が書き出すパッケージ 1 つ。
-/// </summary>
-/// <param name="Name">パッケージの名前 (<c>com.unity.render-pipelines.universal</c>)。</param>
-/// <param name="Source">出どころ (<c>packages-lock.json</c> の <c>source</c>。<c>registry</c> / <c>git</c> / <c>builtin</c> など)。</param>
-/// <param name="SourceDirectory">写す元のフォルダー。</param>
-/// <param name="OutputDirectory">書き出すフォルダーの中での置き場所 (<c>Library/PackageCache/com.unity.…@d9aadd996b24</c>)。区切りは <c>/</c>。</param>
-/// <param name="License">ライセンスの名前。見分けられなければ <see langword="null"/>。</param>
-/// <param name="LicenseNote">ライセンスについての補足 (LICENSE が無いなど)。無ければ <see langword="null"/>。</param>
-/// <param name="Files">写すファイル (元のフォルダーからの相対。区切りは <c>/</c>)。</param>
-/// <param name="Bytes">写すファイルの大きさの合計。</param>
+// --unity-generate が書き出すパッケージ 1 つ。
+// Name はパッケージの名前 (com.unity.render-pipelines.universal)。
+// Source は出どころ (packages-lock.json の source。registry / git / builtin など)。
+// SourceDirectory は写す元のフォルダー。
+// OutputDirectory は書き出すフォルダーの中での置き場所 (Library/PackageCache/com.unity.…@d9aadd996b24)。区切りは /。
+// License はライセンスの名前。見分けられなければ null。
+// LicenseNote はライセンスについての補足 (LICENSE が無いなど)。無ければ null。
+// Files は写すファイル (元のフォルダーからの相対。区切りは /)。
+// Bytes は写すファイルの大きさの合計。
 internal sealed record UnityGeneratedPackage(
     string Name,
     string Source,
@@ -27,15 +25,13 @@ internal sealed record UnityGeneratedPackage(
     ImmutableArray<string> Files,
     long Bytes);
 
-/// <summary>
-/// <c>--unity-generate</c> で書き出すものの一覧。書き出す前に利用者に見せて確かめる。
-/// </summary>
-/// <param name="Packages">書き出すパッケージ。シェーダーのファイルを持たないものは含まない。</param>
-/// <param name="CgIncludesDirectory">Unity Editor のヘッダのフォルダー。Editor が見つからなければ <see langword="null"/>。</param>
-/// <param name="CgIncludesFiles">Editor のヘッダのフォルダーのファイル (相対)。</param>
-/// <param name="MissingPackages"><c>packages-lock.json</c> にあるが、実体が見つからなかったパッケージ (名前と出どころ)。</param>
-/// <param name="ProjectEditorVersion">プロジェクトの <c>ProjectVersion.txt</c> のバージョン。読めなければ <see langword="null"/>。</param>
-/// <param name="LockHash"><c>packages-lock.json</c> のハッシュ。無ければ <see langword="null"/>。</param>
+// --unity-generate で書き出すものの一覧。書き出す前に利用者に見せて確かめる。
+// Packages は書き出すパッケージ。シェーダーのファイルを持たないものは含まない。
+// CgIncludesDirectory はUnity Editor のヘッダのフォルダー。Editor が見つからなければ null。
+// CgIncludesFiles はEditor のヘッダのフォルダーのファイル (相対)。
+// MissingPackages はpackages-lock.json にあるが、実体が見つからなかったパッケージ (名前と出どころ)。
+// ProjectEditorVersion はプロジェクトの ProjectVersion.txt のバージョン。読めなければ null。
+// LockHash はpackages-lock.json のハッシュ。無ければ null。
 internal sealed record UnityGenerationPlan(
     ImmutableArray<UnityGeneratedPackage> Packages,
     string? CgIncludesDirectory,
@@ -44,81 +40,58 @@ internal sealed record UnityGenerationPlan(
     string? ProjectEditorVersion,
     string? LockHash)
 {
-    /// <summary>書き出すファイルの数。</summary>
+    // 書き出すファイルの数。
     public int FileCount => Packages.Sum(p => p.Files.Length) + CgIncludesFiles.Length;
 
-    /// <summary>書き出すファイルの大きさの合計。</summary>
+    // 書き出すファイルの大きさの合計。
     public long Bytes => Packages.Sum(p => p.Bytes) + CgIncludesFiles.Sum(f => new FileInfo(Path.Combine(CgIncludesDirectory!, f)).Length);
 }
 
-/// <summary>
-/// Unity のプロジェクトの <c>Library</c> と Unity Editor から、シェーダーの解析に要るヘッダだけを書き出す (<c>--unity-generate</c>)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>GitHub のホストランナーには、プロジェクトの <c>Library</c> も Unity Editor も無い。</b>
-/// パッケージのヘッダ (<c>Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl</c> など) と
-/// Editor のヘッダ (<c>UnityCG.cginc</c> など) を読めないので、セルフホストランナーでしか解析できなかった。
-/// 手元で要るものだけを書き出してリポジトリに入れれば、ホストランナーでも解析できる。
-/// </para>
-/// <para>
-/// 書き出すフォルダーの中は、Editor のデータフォルダーとプロジェクトの <c>Library</c> と同じ形にする
-/// (<c>Editor/Data/Resources/CGIncludes</c>、<c>Editor/Data/Resources/PackageManager/BuiltInPackages</c>、<c>Library/PackageCache</c>)。
-/// 解析では、本物が見つからないときに、そのフォルダーを代わりに渡すだけで今の解決器がそのまま読める。
-/// </para>
-/// <para>
-/// 写すのは、取り込まれうる拡張子のファイル (<see cref="IncludableExtensions"/>) と、<c>package.json</c>、ライセンスの表示 (<c>LICENSE.md</c> と <c>Third Party Notices.md</c>) だけである。
-/// Unity のパッケージの多くは Unity Companion License で、写しにライセンスと著作権の表示を添えることを求める (5 項)。
-/// <c>Library/PackageCache</c> は URP のプロジェクトで 1.5 GB あるが、写すものは数 MB になる。
-/// </para>
-/// <para>
-/// <b>記録 (<see cref="RecordFileName"/>) にはマシンに依存するパスを書かない。</b> 書き出したものはリポジトリに入れて、ほかのマシンで読む。
-/// </para>
-/// </remarks>
+// Unity のプロジェクトの Library と Unity Editor から、シェーダーの解析に要るヘッダだけを書き出す (--unity-generate)。
+// GitHub のホストランナーには、プロジェクトの Library も Unity Editor も無い。
+// パッケージのヘッダ (Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl など) とEditor のヘッダ (UnityCG.cginc など) を読めないので、セルフホストランナーでしか解析できなかった。
+// 手元で要るものだけを書き出してリポジトリに入れれば、ホストランナーでも解析できる。
+// 書き出すフォルダーの中は、Editor のデータフォルダーとプロジェクトの Library と同じ形にする(Editor/Data/Resources/CGIncludes、Editor/Data/Resources/PackageManager/BuiltInPackages、Library/PackageCache)。
+// 解析では、本物が見つからないときに、そのフォルダーを代わりに渡すだけで今の解決器がそのまま読める。
+// 写すのは、取り込まれうる拡張子のファイル (IncludableExtensions) と、package.json、ライセンスの表示 (LICENSE.md と Third Party Notices.md) だけである。
+// Unity のパッケージの多くは Unity Companion License で、写しにライセンスと著作権の表示を添えることを求める (5 項)。
+// Library/PackageCache は URP のプロジェクトで 1.5 GB あるが、写すものは数 MB になる。
+// 記録 (RecordFileName) にはマシンに依存するパスを書かない。 書き出したものはリポジトリに入れて、ほかのマシンで読む。
 internal static class UnityIncludeGeneration
 {
-    /// <summary>記録のファイルの名前。書き出すフォルダーの直下に置く。</summary>
+    // 記録のファイルの名前。書き出すフォルダーの直下に置く。
     public const string RecordFileName = "ShaderlynUnityGeneration.tsv";
 
-    /// <summary>記録の形式のバージョン。形式を変えたら上げる。</summary>
+    // 記録の形式のバージョン。形式を変えたら上げる。
     private const string FormatVersion = "1";
 
-    /// <summary>書き出すフォルダーの中の、Editor のデータフォルダーの置き場所。</summary>
+    // 書き出すフォルダーの中の、Editor のデータフォルダーの置き場所。
     public const string EditorDataDirectory = "Editor/Data";
 
-    /// <summary>書き出すフォルダーの中の、プロジェクトの <c>Library/PackageCache</c> の置き場所。</summary>
+    // 書き出すフォルダーの中の、プロジェクトの Library/PackageCache の置き場所。
     public const string PackageCacheDirectory = "Library/PackageCache";
 
-    /// <summary>書き出すフォルダーの中の、Editor のヘッダの置き場所。</summary>
+    // 書き出すフォルダーの中の、Editor のヘッダの置き場所。
     private const string CgIncludesOutputDirectory = "Editor/Data/Resources/CGIncludes";
 
-    /// <summary>書き出すフォルダーの中の、Editor の同梱パッケージの置き場所。</summary>
+    // 書き出すフォルダーの中の、Editor の同梱パッケージの置き場所。
     private const string BuiltInPackagesOutputDirectory = "Editor/Data/Resources/PackageManager/BuiltInPackages";
 
-    /// <summary><c>#include</c> で取り込まれうるファイルの拡張子。</summary>
+    // #include で取り込まれうるファイルの拡張子。
     private static readonly HashSet<string> IncludableExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".hlsl", ".hlsli", ".cginc", ".cg", ".glslinc", ".glsl", ".inc", ".h",
     };
 
-    /// <summary>
-    /// 書き出すものを決める。何も書かない。
-    /// </summary>
-    /// <param name="projectDirectory">Unity のプロジェクトのルート。</param>
-    /// <param name="editorDataDirectory">Unity Editor のデータフォルダー。見つからなければ <see langword="null"/>。</param>
-    /// <param name="cgIncludesDirectory">Editor のヘッダのフォルダー。見つからなければ <see langword="null"/>。</param>
-    /// <returns>書き出すものの一覧。</returns>
-    /// <remarks>
-    /// <para>
-    /// <c>Packages/packages-lock.json</c> があれば、そこに並ぶパッケージを、出どころ (<c>source</c>) ごとの置き場所から写す。
-    /// <c>registry</c> と <c>git</c> は <c>Library/PackageCache/&lt;名前&gt;@&lt;ハッシュ&gt;</c>、<c>builtin</c> は Editor の同梱パッケージから。
-    /// <c>embedded</c> (プロジェクトの <c>Packages</c> の下) はリポジトリにあるので写さない。
-    /// <c>local</c> (<c>file:</c> で参照するもの) は、解析も読まないので写さない。
-    /// </para>
-    /// <para>
-    /// lock が無ければ、<c>Library/PackageCache</c> と同梱パッケージのうち、シェーダーのファイルを持つものを全部写す。
-    /// </para>
-    /// </remarks>
+    // 書き出すものを決める。何も書かない。
+    // projectDirectory はUnity のプロジェクトのルート。
+    // editorDataDirectory はUnity Editor のデータフォルダー。見つからなければ null。
+    // cgIncludesDirectory はEditor のヘッダのフォルダー。見つからなければ null。
+    // 書き出すものの一覧。
+    // Packages/packages-lock.json があれば、そこに並ぶパッケージを、出どころ (source) ごとの置き場所から写す。
+    // registry と git は Library/PackageCache/<名前>@<ハッシュ>、builtin は Editor の同梱パッケージから。
+    // embedded (プロジェクトの Packages の下) はリポジトリにあるので写さない。local (file: で参照するもの) は、解析も読まないので写さない。
+    // lock が無ければ、Library/PackageCache と同梱パッケージのうち、シェーダーのファイルを持つものを全部写す。
     public static UnityGenerationPlan Plan(string projectDirectory, string? editorDataDirectory, string? cgIncludesDirectory)
     {
         ArgumentNullException.ThrowIfNull(projectDirectory);
@@ -202,12 +175,10 @@ internal static class UnityIncludeGeneration
             => Path.GetFullPath(path).StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    /// 書き出す。前に書き出したもの (<see cref="RecordFileName"/> のあるフォルダー) は、消してから書き直す。
-    /// </summary>
-    /// <param name="plan">書き出すもの (<see cref="Plan"/>)。</param>
-    /// <param name="outputDirectory">書き出す先。</param>
-    /// <exception cref="InvalidOperationException">書き出す先に、記録の無いファイルがある (ほかのものを消さないため)。</exception>
+    // 書き出す。前に書き出したもの (RecordFileName のあるフォルダー) は、消してから書き直す。
+    // plan は書き出すもの (Plan)。
+    // outputDirectory は書き出す先。
+    // InvalidOperationException が発生する場合は 書き出す先に、記録の無いファイルがある (ほかのものを消さないため)。
     public static void Write(UnityGenerationPlan plan, string outputDirectory)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -254,21 +225,12 @@ internal static class UnityIncludeGeneration
         File.WriteAllText(Path.Combine(outputDirectory, RecordFileName), CreateRecord(plan));
     }
 
-    /// <summary>
-    /// 書き出したものが、今のプロジェクトと合っているかを確かめる。
-    /// </summary>
-    /// <param name="generatedDirectory">書き出したフォルダー (設定の <c>unity: generated</c>)。</param>
-    /// <param name="projectDirectory">Unity のプロジェクトのルート。</param>
-    /// <returns>合っていなければ、利用者に伝える文。合っていれば <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 比べるのは、<c>ProjectVersion.txt</c> の Unity のバージョンと、<c>packages-lock.json</c> の中身 (リポジトリにあるので CI でも比べられる)、
-    /// それに本物の <c>Library/PackageCache</c> があれば、書き出したパッケージのフォルダーの名前 (<c>名前@ハッシュ</c>)。
-    /// </para>
-    /// <para>
-    /// 手元で Unity かパッケージを上げたのに書き出し直さずにコミットすると、CI だけが古いヘッダで解析する。手元で解析したときに気づけるようにする。
-    /// </para>
-    /// </remarks>
+    // 書き出したものが、今のプロジェクトと合っているかを確認する。
+    // generatedDirectory は書き出したフォルダー (設定の unity: generated)。
+    // projectDirectory はUnity のプロジェクトのルート。
+    // 合っていなければ、利用者に伝える文。合っていれば null。
+    // 比べるのは、ProjectVersion.txt の Unity のバージョンと、packages-lock.json の中身 (リポジトリにあるので CI でも比べられる)、それに本物の Library/PackageCache があれば、書き出したパッケージのフォルダーの名前 (名前@ハッシュ)。
+    // 手元で Unity かパッケージを上げたのに書き出し直さずにコミットすると、CI だけが古いヘッダで解析する。手元で解析したときに気づけるようにする。
     public static string? DescribeMismatch(string generatedDirectory, string projectDirectory)
     {
         ArgumentNullException.ThrowIfNull(generatedDirectory);
@@ -338,7 +300,7 @@ internal static class UnityIncludeGeneration
             => lines.Select(line => line.Split('\t')).FirstOrDefault(fields => fields.Length == 2 && fields[0] == key)?[1];
     }
 
-    /// <summary>記録の中身を作る。</summary>
+    // 記録の中身を作る。
     private static string CreateRecord(UnityGenerationPlan plan)
     {
         StringBuilder builder = new();
@@ -368,7 +330,7 @@ internal static class UnityIncludeGeneration
         return builder.ToString();
     }
 
-    /// <summary>パッケージ 1 つの、写すファイルとライセンスを調べる。シェーダーのファイルが無ければ <see langword="null"/>。</summary>
+    // パッケージ 1 つの、写すファイルとライセンスを調べる。シェーダーのファイルが無ければ null。
     private static UnityGeneratedPackage? Describe(string name, string source, string directory, string outputDirectory)
     {
         List<string> files = [];
@@ -404,24 +366,19 @@ internal static class UnityIncludeGeneration
         return new UnityGeneratedPackage(name, source, directory, outputDirectory, license, note, [.. files.Order(StringComparer.Ordinal)], bytes);
     }
 
-    /// <summary>
-    /// Unity がアセットとして扱わないフォルダーの下か。名前が <c>~</c> で終わるか <c>.</c> で始まるフォルダー
-    /// (<c>Documentation~</c>、C++ のソースを置いた <c>COMIntegration~</c> など)。
-    /// </summary>
+    // Unity がアセットとして扱わないフォルダーの下か。名前が ~ で終わるか . で始まるフォルダー(Documentation~、C++ のソースを置いた COMIntegration~ など)。
     private static bool IsHiddenFromUnity(string relativePath)
         => relativePath.Split('/')[..^1].Any(folder => folder.EndsWith('~') || folder.StartsWith('.'));
 
-    /// <summary>ライセンスの表示のファイルか (<c>LICENSE.md</c> / <c>LICENSE</c> / <c>LICENSE.txt</c> / <c>Third Party Notices.md</c>)。</summary>
+    // ライセンスの表示のファイルか (LICENSE.md / LICENSE / LICENSE.txt / Third Party Notices.md)。
     private static bool IsNotice(string fileName)
         => !fileName.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)
            && (Path.GetFileNameWithoutExtension(fileName).Equals("LICENSE", StringComparison.OrdinalIgnoreCase)
                || fileName.StartsWith("Third Party Notices", StringComparison.OrdinalIgnoreCase)
                || fileName.StartsWith("Third-Party Notices", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// パッケージのライセンスを見分ける。LICENSE の中身を見て、見分けられなければ <c>package.json</c> の <c>license</c> を使う。
-    /// </summary>
-    /// <returns>ライセンスの名前と補足。見分けられなければ名前は <see langword="null"/>。</returns>
+    // パッケージのライセンスを見分ける。LICENSE の中身を見て、見分けられなければ package.json の license を使う。
+    // ライセンスの名前と補足。見分けられなければ名前は null。
     private static (string? License, string? Note) DetectLicense(string directory)
     {
         string? licenseFile = EnumerateTopFiles(directory)
@@ -450,7 +407,7 @@ internal static class UnityIncludeGeneration
                 : null;
     }
 
-    /// <summary><c>package.json</c> の <c>license</c> を読む。</summary>
+    // package.json の license を読む。
     private static string? ReadPackageLicense(string path)
     {
         try
@@ -471,7 +428,7 @@ internal static class UnityIncludeGeneration
         }
     }
 
-    /// <summary><c>packages-lock.json</c> の依存の名前と出どころを読む。読めなければ <see langword="null"/>。</summary>
+    // packages-lock.json の依存の名前と出どころを読む。読めなければ null。
     private static List<(string Name, string Source)>? ReadLock(string path)
     {
         try
@@ -508,7 +465,7 @@ internal static class UnityIncludeGeneration
         }
     }
 
-    /// <summary><c>Library/PackageCache</c> の中の、そのパッケージのフォルダー (<c>名前@ハッシュ</c>)。いくつかあれば新しいもの。</summary>
+    // Library/PackageCache の中の、そのパッケージのフォルダー (名前@ハッシュ)。いくつかあれば新しいもの。
     private static string? FindPackageCacheDirectory(string packageCache, string name)
     {
         if (!Directory.Exists(packageCache))
@@ -523,7 +480,7 @@ internal static class UnityIncludeGeneration
             : Directory.EnumerateDirectories(packageCache, $"{name}@*").OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
     }
 
-    /// <summary><c>ProjectSettings/ProjectVersion.txt</c> の <c>m_EditorVersion</c> を読む。</summary>
+    // ProjectSettings/ProjectVersion.txt の m_EditorVersion を読む。
     internal static string? ReadProjectEditorVersion(string projectDirectory)
     {
         string? text = ReadText(Path.Combine(projectDirectory, "ProjectSettings", "ProjectVersion.txt"));
@@ -535,7 +492,7 @@ internal static class UnityIncludeGeneration
             .Trim();
     }
 
-    /// <summary>ファイルの中身のハッシュ (SHA-256 の 16 進)。改行の違い (CRLF と LF) は同じとみなす。</summary>
+    // ファイルの中身のハッシュ (SHA-256 の 16 進)。改行の違い (CRLF と LF) は同じとみなす。
     internal static string HashFile(string path)
     {
         string text = (ReadText(path) ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal);

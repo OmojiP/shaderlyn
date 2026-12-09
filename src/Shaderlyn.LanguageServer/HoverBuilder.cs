@@ -10,39 +10,20 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// カーソルの下の要素についての説明。
-/// </summary>
-/// <param name="Markdown">表示する内容。</param>
-/// <param name="Span">対応するソース上の範囲。</param>
+// カーソルの下の要素についての説明。
+// Markdown は表示する内容。
+// Span は対応するソース上の範囲。
 internal readonly record struct HoverResult(string Markdown, TextSpan Span);
 
-/// <summary>
-/// カーソルの下の要素について答える。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>「型を判定できません」と答えてよいのは、値を表す式だけである。</b>
-/// 型名や宣言の上でそう答えると、
-/// 解析が壊れているという印象だけを与えて何の役にも立たない。
-/// 何であるかが分かる要素は、分かる形で答える。
-/// </para>
-/// <para>
-/// 値を表す式については、判定できなかったことも答える。
-/// 型を根拠にするルールが何も報告しないとき、
-/// 原因のほとんどはその式の型を判定できなかったことであり、
-/// 指摘が出ないという結果だけからは
-/// 「問題が無い」のか「判断できていない」のか区別が付かない。
-/// </para>
-/// </remarks>
+// カーソルの下の要素について答える。
+// 「型を判定できません」と答えてよいのは、値を表す式だけである。型名や宣言の上でそう答えると、解析が壊れているという印象だけを与えて何の役にも立たない。何であるかが分かる要素は、分かる形で答える。
+// 値を表す式については、判定できなかったことも答える。
+// 型を根拠にするルールが何も報告しないとき、原因のほとんどはその式の型を判定できなかったことであり、指摘が出ないという結果だけからは「問題が無い」のか「判断できていない」のか区別が付かない。
 internal static partial class HoverBuilder
 {
-    /// <summary>
-    /// 指定した位置の説明を組み立てる。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>説明。答えるものが無い場合は <see langword="null"/>。</returns>
+    // 指定した位置の説明を組み立てる。
+    // offset はカーソルのオフセット。
+    // 説明。答えるものが無い場合は null。
     public static HoverResult? Build(ShaderCompilation compilation, int offset)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -59,16 +40,10 @@ internal static partial class HoverBuilder
             : result;
     }
 
-    /// <summary>
-    /// 埋め込み HLSL の要素について答える。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>説明。答えるものが無い場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 最も内側のノードから外へ辿り、説明できるものが見つかった時点で止める。
-    /// 内側ほど利用者が指したものに近い。
-    /// </remarks>
+    // 埋め込み HLSL の要素について答える。
+    // offset はカーソルのオフセット。
+    // 説明。答えるものが無い場合は null。
+    // 最も内側のノードから外へ辿り、説明できるものが見つかった時点で止める。内側ほど利用者が指したものに近い。
     private static HoverResult? BuildForHlsl(ShaderCompilation compilation, int offset)
     {
         foreach (AnalyzedProgram program in compilation.Programs)
@@ -109,27 +84,13 @@ internal static partial class HoverBuilder
         return null;
     }
 
-    /// <summary>
-    /// カーソルの下にある最も内側のノードを探す。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">対象のコードブロック。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>見つかったノード。同じ位置に複製された文があれば、複製ごとに 1 つずつ。無い場合は空。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>範囲の内側にあることを、端に触れていることより優先する。</b>
-    /// <c>uv.x</c> の <c>.</c> は <c>uv</c> の終端でもある。
-    /// 短いほうを選ぶ規則だけで決めると、<c>.</c> の上で <c>uv</c> を答えることになり、
-    /// 利用者が見ている語と食い違う。
-    /// </para>
-    /// <para>
-    /// <b>同じ位置に、親子でないノードが並ぶことがある。</b>
-    /// 条件で中身が変わるマクロを使う文は、定義ごとに複製されて同じ位置に並ぶ (条件の巻き上げ)。
-    /// 1 つだけ選ぶと、どの構成の話なのかが分からないまま、片方の構成の型だけを答えることになる。
-    /// 複製ごとに最も内側のものを残す。
-    /// </para>
-    /// </remarks>
+    // カーソルの下にある最も内側のノードを探す。
+    // program は対象のコードブロック。
+    // offset はカーソルのオフセット。
+    // 見つかったノード。同じ位置に複製された文があれば、複製ごとに 1 つずつ。無い場合は空。
+    // 範囲の内側にあることを、端に触れていることより優先する。uv.x の . は uv の終端でもある。短いほうを選ぶ規則だけで決めると、. の上で uv を答えることになり、利用者が見ている語と食い違う。
+    // 同じ位置に、親子でないノードが並ぶことがある。条件で中身が変わるマクロを使う文は、定義ごとに複製されて同じ位置に並ぶ (条件の巻き上げ)。
+    // 1 つだけ選ぶと、どの構成の話なのかが分からないまま、片方の構成の型だけを答えることになる。複製ごとに最も内側のものを残す。
     private static List<ShaderSyntaxNode> FindInnermost(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -155,15 +116,10 @@ internal static partial class HoverBuilder
         return inside.Count > 0 ? inside : touching;
     }
 
-    /// <summary>
-    /// 候補に、より内側のノードを残す。
-    /// </summary>
-    /// <param name="candidates">これまでの候補。どれも同じ長さを持つ。</param>
-    /// <param name="node">新しく見つかったノード。木は親から子の順に辿るので、親より後に来る。</param>
-    /// <remarks>
-    /// 短いものが見つかれば入れ替える。同じ長さなら、直前の候補の子孫であれば置き換え
-    /// (内側のほうが利用者が指したものに近い)、そうでなければ別の複製として並べる。
-    /// </remarks>
+    // 候補に、より内側のノードを残す。
+    // candidates はこれまでの候補。どれも同じ長さを持つ。
+    // node は新しく見つかったノード。木は親から子の順に辿るので、親より後に来る。
+    // 短いものが見つかれば入れ替える。同じ長さなら、直前の候補の子孫であれば置き換え(内側のほうが利用者が指したものに近い)、そうでなければ別の複製として並べる。
     private static void KeepInnermost(List<ShaderSyntaxNode> candidates, ShaderSyntaxNode node)
     {
         if (candidates.Count > 0 && node.Span.Length > candidates[0].Span.Length)
@@ -185,10 +141,9 @@ internal static partial class HoverBuilder
         candidates.Add(node);
     }
 
-    /// <summary>一方が他方の祖先であるかを判定する。</summary>
-    /// <param name="ancestor">祖先かどうかを調べるノード。</param>
-    /// <param name="node">対象のノード。</param>
-    /// <returns>祖先であれば <see langword="true"/>。</returns>
+    // 一方が他方の祖先であるかを判定する。
+    // ancestor は祖先かどうかを調べるノード。
+    // 祖先であれば true。
     private static bool IsAncestorOf(SyntaxNode ancestor, SyntaxNode node)
     {
         for (SyntaxNode? current = node.Parent; current is not null; current = current.Parent)
@@ -202,22 +157,11 @@ internal static partial class HoverBuilder
         return false;
     }
 
-    /// <summary>
-    /// 同じ位置に複製された要素の説明を、構成ごとにまとめる。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="found">複製ごとの要素と説明。</param>
-    /// <returns>まとめた説明。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>説明が同じなら 1 つにまとめる。</b>
-    /// <c>CTYPE d = 1.0;</c> の <c>1.0</c> は、どの複製でも同じ <c>float</c> である。
-    /// 構成を並べても読み手に伝わることは増えない。
-    /// </para>
-    /// <para>
-    /// 違うなら、どの条件のときにどうなるかを並べる。
-    /// </para>
-    /// </remarks>
+    // 同じ位置に複製された要素の説明を、構成ごとにまとめる。
+    // found は複製ごとの要素と説明。
+    // まとめた説明。
+    // 説明が同じなら 1 つにまとめる。CTYPE d = 1.0; の 1.0 は、どの複製でも同じ float である。構成を並べても読み手に伝わることは増えない。
+    // 違うなら、どの条件のときにどうなるかを並べる。
     private static HoverResult CombineCopies(
         ShaderCompilation compilation,
         List<(SyntaxNode Node, HoverResult Described)> found)
@@ -258,9 +202,8 @@ internal static partial class HoverBuilder
             groups[0].Described.Span);
     }
 
-    /// <summary>条件を見出しとして表す。</summary>
-    /// <param name="condition">対象の条件。</param>
-    /// <returns>組み立てた文字列。</returns>
+    // 条件を見出しとして表す。
+    // 組み立てた文字列。
     private static string DescribeCondition(SymbolCondition condition)
         => condition.IsAlways
             ? "**既定**"
@@ -268,19 +211,13 @@ internal static partial class HoverBuilder
                 ? "**条件を追えていない構成**"
                 : $"**`#if {condition}`** のとき";
 
-    /// <summary>
-    /// ノード 1 つを説明する。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">対象のコードブロック。</param>
-    /// <param name="binder">型の評価器を用意する束縛器。</param>
-    /// <param name="node">説明するノード。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>説明。このノードでは答えられない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 宣言のほうを式より先に見る。
-    /// <c>half4 _BaseColor;</c> の <c>half4</c> は型であって、型が不明な式ではない。
-    /// </remarks>
+    // ノード 1 つを説明する。
+    // program は対象のコードブロック。
+    // binder は型の評価器を用意する束縛器。
+    // node は説明するノード。
+    // offset はカーソルのオフセット。
+    // 説明。このノードでは答えられない場合は null。
+    // 宣言のほうを式より先に見る。half4 _BaseColor; の half4 は型であって、型が不明な式ではない。
     private static HoverResult? Describe(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -323,26 +260,13 @@ internal static partial class HoverBuilder
         _ => null,
     };
 
-    /// <summary>
-    /// 説明に、その要素が存在する条件を添える。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="node">説明した要素。</param>
-    /// <param name="described">組み立てた説明。</param>
-    /// <returns>条件を添えた説明。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>条件付きの要素は、そう見えなければならない。</b>
-    /// <c>#ifdef</c> で囲まれた宣言は 1 本の木の中にあり、
-    /// 何も断らなければ無条件の宣言と区別が付かない。
-    /// 「ここにあるのだから使える」と読まれると、
-    /// 別の構成で壊れるコードがそのまま書かれる。
-    /// </para>
-    /// <para>
-    /// 条件を追えなかった箇所も、そう答える。
-    /// 何も伝えないと、無条件だと受け取られる。
-    /// </para>
-    /// </remarks>
+    // 説明に、その要素が存在する条件を添える。
+    // node は説明した要素。
+    // described は組み立てた説明。
+    // 条件を添えた説明。
+    // 条件付きの要素は、そう見えなければならない。#ifdef で囲まれた宣言は 1 本の木の中にあり、何も断らなければ無条件の宣言と区別が付かない。
+    // 「ここにあるのだから使える」と読まれると、別の構成で壊れるコードがそのまま書かれる。
+    // 条件を追えなかった箇所も、そう答える。何も伝えないと、無条件だと受け取られる。
     private static HoverResult WithCondition(
         ShaderCompilation compilation,
         SyntaxNode node,
@@ -356,10 +280,10 @@ internal static partial class HoverBuilder
         return WithCondition(compilation.GetConditionMap().GetCondition(hlsl), described);
     }
 
-    /// <summary>説明に、その要素が存在する条件を添える。</summary>
-    /// <param name="condition">存在する条件。</param>
-    /// <param name="described">組み立てた説明。</param>
-    /// <returns>条件を添えた説明。</returns>
+    // 説明に、その要素が存在する条件を添える。
+    // condition は存在する条件。
+    // described は組み立てた説明。
+    // 条件を添えた説明。
     private static HoverResult WithCondition(SymbolCondition condition, HoverResult described)
     {
         if (condition.IsAlways)
@@ -374,23 +298,21 @@ internal static partial class HoverBuilder
         return described with { Markdown = $"{described.Markdown}\n\n---\n\n{note}" };
     }
 
-    /// <summary>トークンがカーソルの下にあるかを判定する。</summary>
-    /// <param name="token">対象のトークン。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>下にある場合は <see langword="true"/>。</returns>
+    // トークンがカーソルの下にあるかを判定する。
+    // offset はカーソルのオフセット。
+    // 下にある場合は true。
     private static bool Touches(ShaderSyntaxToken token, int offset)
         => CursorTarget.Touches(token.Span, offset);
 
-    /// <summary>宣言の中で、カーソルの下にある宣言子を探す。</summary>
-    /// <param name="declaration">対象の宣言。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>見つかった宣言子。無い場合は <see langword="null"/>。</returns>
+    // 宣言の中で、カーソルの下にある宣言子を探す。
+    // offset はカーソルのオフセット。
+    // 見つかった宣言子。無い場合は null。
     private static VariableDeclaratorSyntax? TouchesDeclarator(VariableDeclarationSyntax declaration, int offset)
         => declaration.Variables.FirstOrDefault(v => Touches(v.NameToken, offset));
 
-    /// <summary>識別子が呼び出しの対象かどうかを判定する。</summary>
-    /// <param name="identifier">対象の識別子。</param>
-    /// <returns>呼び出しの対象であれば <see langword="true"/>。</returns>
+    // 識別子が呼び出しの対象かどうかを判定する。
+    // identifier は対象の識別子。
+    // 呼び出しの対象であれば true。
     private static bool IsCallee(IdentifierExpressionSyntax identifier)
         => identifier.Parent is InvocationExpressionSyntax invocation
            && ReferenceEquals(invocation.Target, identifier);

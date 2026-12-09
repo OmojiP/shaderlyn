@@ -13,45 +13,27 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 構造体の値に使えない演算子と、多重定義できない演算子の定義を検査する (CF0406)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 規則は DXC (<c>-HV 2021</c>) で確かめた。演算子は数値型の値にしか使えない。
-/// HLSL 2021 では、構造体の中で定義した演算子 (<c>S operator+(S o)</c>) を、その構造体を<b>左辺</b>にして使える。
-/// 右辺だけが構造体の演算 (<c>2 * s</c>) は使えない。<c>!=</c> は <c>==</c> から導かれない。
-/// </para>
-/// <para>
-/// 条件演算子 (<c>c ? a : b</c>) は、演算子を定義していても構造体の値を選べない。
-/// <c>++</c> / <c>--</c> / 複合代入 (<c>+=</c> など) / <c>=</c> / <c>&lt;&lt;</c> / <c>&gt;&gt;</c> / <c>-&gt;</c> は多重定義できない。
-/// </para>
-/// <para>
-/// 単項の <c>+ - ! ~</c> は、DXC 1.6 / 1.8 では定義していても使えなかった。Unity の DXC 1.10 は確かめていないので、
-/// 定義があれば報告しない。
-/// </para>
-/// <para>
-/// <b>型が構造体だと分かった値だけを見る。</b>型が分からない値 (template の型引数 <c>T</c> など) は見ない。
-/// </para>
-/// </remarks>
+// 構造体の値に使えない演算子と、多重定義できない演算子の定義を検査する (CF0406)。
+// 規則は DXC (-HV 2021) で確かめた。演算子は数値型の値にしか使えない。HLSL 2021 では、構造体の中で定義した演算子 (S operator+(S o)) を、その構造体を左辺にして使える。
+// 右辺だけが構造体の演算 (2 * s) は使えない。!= は == から導かれない。
+// 条件演算子 (c ? a : b) は、演算子を定義していても構造体の値を選べない。++ / -- / 複合代入 (+= など) / = / << / >> / -> は多重定義できない。
+// 単項の + - ! ~ は、DXC 1.6 / 1.8 では定義していても使えなかった。Unity の DXC 1.10 は確かめていないので、定義があれば報告しない。
+// 型が構造体だと分かった値だけを見る。型が分からない値 (template の型引数 T など) は見ない。
 internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
     // Godot では働かせない。Godot は構造体の ==・!=・?: を通し、通さない演算子は GD0301 (GodotOperatorAnalyzer) が Godot と同じ規則で報告する。
 
-    /// <summary>多重定義できない演算子。</summary>
+    // 多重定義できない演算子。
     private static readonly FrozenSet<string> NotOverloadable = new[]
     {
         "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "++", "--", "<<", ">>", "->",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [HlslRuleDescriptors.StructOperatorNotAvailable, HlslRuleDescriptors.StructIncrementIgnored];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じコードが Pass ごと・構成ごとに解析されるため、同じ位置を重ねて報告しない。
@@ -100,14 +82,10 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>多重定義できない演算子の定義と、構造体の外の演算子の定義を報告する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="declaration">演算子の定義。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <remarks>
-    /// 構造体の外の演算子 (<c>S operator*(float k, S s)</c>) は、DXC 1.8 では定義そのものがエラー
-    /// (<c>overloading non-member 'operator*' is not allowed</c>)。DXC 1.6 は定義だけ通すが、式には使わない。
-    /// </remarks>
+    // 多重定義できない演算子の定義と、構造体の外の演算子の定義を報告する。
+    // declaration は演算子の定義。
+    // 構造体の外の演算子 (S operator*(float k, S s)) は、DXC 1.8 では定義そのものがエラー(overloading non-member 'operator*' is not allowed)。
+    // DXC 1.6 は定義だけ通すが、式には使わない。
     private static void AnalyzeDeclaration(
         SyntaxTreeAnalysisContext context,
         FunctionDeclarationSyntax declaration,
@@ -127,11 +105,8 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>式 1 つについて、構造体に使えない演算子を使っていればその中身を返す。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="expression">対象の式。</param>
-    /// <returns>報告する位置と文。問題が無ければ <see langword="null"/>。</returns>
+    // 式 1 つについて、構造体に使えない演算子を使っていればその中身を返す。
+    // 報告する位置と文。問題が無ければ null。
     private static (ShaderSyntaxToken Token, string Message)? Describe(
         ShaderCompilation compilation,
         ExpressionTypeBinder binder,
@@ -209,21 +184,13 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>GLSL の式 1 つについて、構造体に使えない演算子を使っていればその中身を返す。</summary>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="program">式がある木。</param>
-    /// <param name="expression">対象の式。</param>
-    /// <returns>報告する位置と文。問題が無ければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// GLSL の構造体に使える演算子は、代入 (<c>=</c>)、比較 (<c>==</c> / <c>!=</c>)、条件演算子 (<c>?:</c>)、カンマ、メンバーの選択だけである
-    /// (GLSL 4.60 の 5.7 節)。演算子の多重定義は無い。増減も GLSL のどのコンパイラも受け付けない (HLSL の FXC と違う)。
-    /// </para>
-    /// <para>
-    /// <c>layout(buffer_reference)</c> のブロックの型はアドレスである (GL_EXT_buffer_reference2)。
-    /// 整数との <c>+</c> / <c>-</c>、<c>+=</c> / <c>-=</c>、アドレスどうしの <c>-</c> を使える (glslang の Intermediate.cpp の addBinaryMath)。
-    /// </para>
-    /// </remarks>
+    // GLSL の式 1 つについて、構造体に使えない演算子を使っていればその中身を返す。
+    // program は式がある木。
+    // 報告する位置と文。問題が無ければ null。
+    // GLSL の構造体に使える演算子は、代入 (=)、比較 (== / !=)、条件演算子 (?:)、カンマ、メンバーの選択だけである(GLSL 4.60 の 5.7 節)。演算子の多重定義は無い。
+    // 増減も GLSL のどのコンパイラも受け付けない (HLSL の FXC と違う)。
+    // layout(buffer_reference) のブロックの型はアドレスである (GL_EXT_buffer_reference2)。
+    // 整数との + / -、+= / -=、アドレスどうしの - を使える (glslang の Intermediate.cpp の addBinaryMath)。
     private static (ShaderSyntaxToken Token, string Message)? DescribeGlsl(
         ExpressionTypeBinder binder,
         AnalyzedProgram program,
@@ -269,11 +236,10 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>増減 (<c>++a</c> / <c>a++</c> / <c>--a</c> / <c>a--</c>) かを判定する。</summary>
-    /// <param name="expression">式。</param>
-    /// <param name="token">演算子のトークン。</param>
-    /// <param name="operand">増減する値。</param>
-    /// <returns>増減なら <see langword="true"/>。</returns>
+    // 増減 (++a / a++ / --a / a--) かを判定する。
+    // token は演算子のトークン。
+    // operand は増減する値。
+    // 増減なら true。
     private static bool IsIncrement(
         ExpressionSyntax expression,
         [NotNullWhen(true)] out ShaderSyntaxToken? token,
@@ -290,25 +256,14 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
         return token is not null && operand is not null;
     }
 
-    /// <summary>
-    /// 構造体の増減を、届くコンパイル先ごとに判定する。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="expression">増減の式。</param>
-    /// <param name="operand">増減する値。</param>
-    /// <param name="token">演算子のトークン。</param>
-    /// <returns>報告する中身。構造体でないか、報告しなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>構造体の増減は、FXC だけが受け付けて何もしない。</b> DXC はどの版でも拒む (CF0406)。
-    /// FXC だけでコンパイルされるなら、何も起きないことを HL0348 で警告する。
-    /// </para>
-    /// <para>
-    /// コンパイル先が分かれば (Unity)、届くコンパイル先に DXC があるかで決め、その API を文に添える。
-    /// 分からなければ、どれかのコンパイラと HLSL のバージョンが受け付けるか (<see cref="HlslLanguageFeatures.StructIncrement"/>) で決める。
-    /// </para>
-    /// </remarks>
+    // 構造体の増減を、届くコンパイル先ごとに判定する。
+    // expression は増減の式。
+    // operand は増減する値。
+    // token は演算子のトークン。
+    // 報告する中身。構造体でないか、報告しなければ null。
+    // 構造体の増減は、FXC だけが受け付けて何もしない。 DXC はどの版でも拒む (CF0406)。FXC だけでコンパイルされるなら、何も起きないことを HL0348 で警告する。
+    // コンパイル先が分かれば (Unity)、届くコンパイル先に DXC があるかで決め、その API を文に添える。
+    // 分からなければ、どれかのコンパイラと HLSL のバージョンが受け付けるか (HlslLanguageFeatures.StructIncrement) で決める。
     private static (ShaderSyntaxToken Token, string Message, DiagnosticDescriptor Descriptor)? DescribeIncrement(
         ShaderCompilation compilation,
         ExpressionTypeBinder binder,
@@ -342,38 +297,35 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
         return reaching.Length > 0 ? (token, IgnoredMessage(type, symbol), HlslRuleDescriptors.StructIncrementIgnored) : null;
     }
 
-    /// <summary>FXC で何もしないことを伝える文。</summary>
-    /// <param name="type">構造体の名前。</param>
-    /// <param name="symbol">演算子の記号。</param>
-    /// <returns>文。</returns>
+    // FXC で何もしないことを伝える文。
+    // type は構造体の名前。
+    // symbol は演算子の記号。
+    // 文。
     private static string IgnoredMessage(string type, string symbol)
         => $"構造体 '{type}' の値への '{symbol}' は、FXC ではエラーになりませんが無視されます。";
 
-    /// <summary>構造体がその演算子を定義しているかを調べる。</summary>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="structName">構造体の名前。</param>
-    /// <param name="symbol">演算子の記号。</param>
-    /// <param name="parameters">仮引数の個数 (二項なら 1、単項なら 0)。</param>
-    /// <returns>定義していれば <see langword="true"/>。</returns>
+    // 構造体がその演算子を定義しているかを調べる。
+    // structName は構造体の名前。
+    // symbol は演算子の記号。
+    // parameters は仮引数の個数 (二項なら 1、単項なら 0)。
+    // 定義していれば true。
     private static bool HasOperator(ExpressionTypeBinder binder, string structName, string symbol, int parameters)
         => binder.TryGetStructFunctions(structName, "operator" + symbol, out ImmutableArray<FunctionDeclarationSyntax> overloads)
            && overloads.Any(o => CallCompatibility.AcceptsArgumentCount(o.ParameterList, parameters));
 
-    /// <summary>直し方を添える。</summary>
-    /// <param name="structName">構造体の名前。</param>
-    /// <param name="symbol">演算子の記号。</param>
-    /// <returns>添える文。</returns>
+    // 直し方を添える。
+    // structName は構造体の名前。
+    // symbol は演算子の記号。
+    // 添える文。
     private static string HintFor(string structName, string symbol)
         => NotOverloadable.Contains(symbol)
             ? $"'{symbol}' はオーバーロードできないので、メンバーごとに計算してください。"
             : "HLSL 2021 以降の場合は演算子オーバーロードを行ってください。";
 
-    /// <summary>報告する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="token">報告する位置のトークン。</param>
-    /// <param name="message">文。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <param name="descriptor">ルール。省略すると CF0406。</param>
+    // 報告する。
+    // token は報告する位置のトークン。
+    // message は文。
+    // descriptor はルール。省略すると CF0406。
     private static void Report(
         SyntaxTreeAnalysisContext context,
         ShaderSyntaxToken token,

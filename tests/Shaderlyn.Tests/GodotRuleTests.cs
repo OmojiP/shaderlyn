@@ -2,13 +2,9 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// Godot シェーダー言語に当てる C 系の共通のルールの検証 (GD2)。
-/// </summary>
-/// <remarks>
-/// 誤りの例は、Godot 4.7.2 が同じ行で誤りにすることを確かめたもの (tools/oracles/godot-errors)。
-/// 通る例は、Godot が通すもの。CLI に .gdshader を渡して、Godot の環境で解析する。
-/// </remarks>
+// Godot シェーダー言語に当てる C 系の共通のルールの検証 (GD2)。
+// 誤りの例は、Godot 4.7.2 が同じ行で誤りにすることを確かめたもの (tools/oracles/godot-errors)。通る例は、Godot が通すもの。
+// CLI に .gdshader を渡して、Godot の環境で解析する。
 public sealed class GodotRuleTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -238,7 +234,7 @@ public sealed class GodotRuleTests : IDisposable
     public async Task Godotが通す書き方に誤りを出さない(string code)
         => Assert.Contains("1 ファイルを解析: エラー 0 件, 警告 0 件, 情報 0 件", await AnalyzeAsync(code), StringComparison.Ordinal);
 
-    /// <summary>project.godot にレンダラーを書いて解析する。<paramref name="renderer"/> が空なら書かない (Forward+)。</summary>
+    // project.godot にレンダラーを書いて解析する。renderer が空なら書かない (Forward+)。
     private Task<string> AnalyzeWithRendererAsync(string renderer, string code)
     {
         File.WriteAllText(Path.Combine(_workDirectory, "project.godot"),

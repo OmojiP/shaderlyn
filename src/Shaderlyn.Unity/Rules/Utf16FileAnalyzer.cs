@@ -8,27 +8,15 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// Unity が読めない UTF-16 で保存したファイルを報告する (UN0001)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Unity 2022.3 / 6.3 / 6.6 の実測では、UTF-16 のファイルは BOM があっても読めない。
-/// Shaderlyn は UTF-16 も読める (DXC は読めるので、汎用の HLSL の環境では読めなければならない) ので、
-/// 読めたうえで、Unity の環境ではこの規則で伝える。ほかの検査は続ける。
-/// </para>
-/// <para>
-/// 解析しているファイルそのものは先頭に、取り込んだヘッダは <c>#include</c> の行に報告する。
-/// ヘッダを直すのは利用者でも、どのシェーダーが壊れるかは取り込む側で分かる。
-/// 利用者が書いたファイルの <c>#include</c> だけを報告する。
-/// </para>
-/// </remarks>
+// Unity が読めない UTF-16 で保存したファイルを報告する (UN0001)。
+// Unity 2022.3 / 6.3 / 6.6 の実測では、UTF-16 のファイルは BOM があっても読めない。
+// Shaderlyn は UTF-16 も読める (DXC は読めるので、汎用の HLSL の環境では読めなければならない) ので、読めたうえで、Unity の環境ではこの規則で伝える。ほかの検査は続ける。
+// 解析しているファイルそのものは先頭に、取り込んだヘッダは #include の行に報告する。ヘッダを直すのは利用者でも、どのシェーダーが壊れるかは取り込む側で分かる。
+// 利用者が書いたファイルの #include だけを報告する。
 internal sealed class Utf16FileAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [UnityRuleDescriptors.Utf16File];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (compilation.Environment is not UnityHlslEnvironment)

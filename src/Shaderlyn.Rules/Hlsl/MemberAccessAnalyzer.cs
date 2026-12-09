@@ -12,40 +12,23 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// メンバー参照が成り立っているかを検査する (CF0313 / CF0312)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 2 つの検査は同じ場所を歩く。
-/// 「そのメンバーがあるか」(CF0312) と
-/// 「その構成にあるか」(CF0313) は、順に見なければならない。
-/// 無いものを条件で語っても仕方がなく、
-/// 条件付きで<b>ある</b>ものを「無い」と言ってもいけない。
-/// </para>
-/// <para>
-/// <b>そのシェーダー自身が書いた構造体と、成分の数が分かる数値型だけを見る。</b>
-/// 取り込んだヘッダの構造体を指摘しても直しようがなく、
-/// テクスチャのメソッド呼び出しは形が違う。
-/// </para>
-/// </remarks>
+// メンバー参照が成り立っているかを検査する (CF0313 / CF0312)。
+// 2 つの検査は同じ場所を歩く。「そのメンバーがあるか」(CF0312) と「その構成にあるか」(CF0313) は、順に見なければならない。
+// 無いものを条件で語っても仕方がなく、条件付きであるものを「無い」と言ってもいけない。
+// そのシェーダー自身が書いた構造体と、成分の数が分かる数値型だけを見る。取り込んだヘッダの構造体を指摘しても直しようがなく、テクスチャのメソッド呼び出しは形が違う。
 internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <summary>成分名の組を、利用者に見せるときの呼び名。</summary>
+    // 成分名の組を、利用者に見せるときの呼び名。
     private static readonly FrozenDictionary<string, string> ComponentSetNames = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["xyzw"] = "位置",
@@ -53,21 +36,19 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         ["stpq"] = "テクスチャ座標",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>スウィズルで取り出せる最大の成分数。</summary>
+    // スウィズルで取り出せる最大の成分数。
     private const int MaxSwizzleLength = 4;
 
-    /// <summary>行列の成分の書き方を示す文言。</summary>
+    // 行列の成分の書き方を示す文言。
     private const string MatrixFormHint =
         "行列の成分は _m00 形式か _11 形式で書きます。混ぜて書くことはできません。";
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         HlslRuleDescriptors.StructMemberNotPresent,
         HlslRuleDescriptors.MemberNotFound,
     ];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         ConditionMap condition = compilation.GetConditionMap();
@@ -101,18 +82,12 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>メンバー参照 1 か所を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="condition">出現条件の索引。</param>
-    /// <param name="structs">このシェーダーが書いた構造体のうち、参照と同じコードブロックのもの。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="access">検査する参照。</param>
-    /// <param name="program">
-    /// 参照のある木。既定の木なら解析した構成 (<see cref="AnalyzedProgram.AnalyzedCondition"/>) は「常に」で、構成ごとの型もそこでだけ求める。
-    /// </param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <param name="reports">構成の条件が付く報告を集める先。</param>
+    // メンバー参照 1 か所を検査する。
+    // condition は出現条件の索引。
+    // structs はこのシェーダーが書いた構造体のうち、参照と同じコードブロックのもの。
+    // access は検査する参照。
+    // program は参照のある木。既定の木なら解析した構成 (AnalyzedProgram.AnalyzedCondition) は「常に」で、構成ごとの型もそこでだけ求める。
+    // reports は構成の条件が付く報告を集める先。
     private static void AnalyzeAccess(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -232,15 +207,13 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         AnalyzeSwizzle(context, binder.TypeSystem, typeName, access, reported);
     }
 
-    /// <summary>構造体のメンバー参照を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="structs">同じコードブロックの構造体。継承した基底を引く。</param>
-    /// <param name="typeName">構造体の名前。</param>
-    /// <param name="structure">構造体の情報。</param>
-    /// <param name="access">検査する参照。</param>
-    /// <param name="program">参照のある木。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <param name="reports">構成の条件が付く報告を集める先。</param>
+    // 構造体のメンバー参照を検査する。
+    // structs は同じコードブロックの構造体。継承した基底を引く。
+    // typeName は構造体の名前。
+    // structure は構造体の情報。
+    // access は検査する参照。
+    // program は参照のある木。
+    // reports は構成の条件が付く報告を集める先。
     private static void AnalyzeStructMember(
         SyntaxTreeAnalysisContext context,
         Dictionary<string, StructInfo> structs,
@@ -310,17 +283,11 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>構造体のメソッドの呼び出し (HLSL 2021 の <c>s.Get()</c>) で、そのメソッドがあるかを検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="structs">このシェーダーが書いた構造体のうち、参照と同じコードブロックのもの。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="access">呼び出しの対象の参照。</param>
-    /// <param name="openTypes">メンバーが extension などから来うるので、見ない型 (Slang)。Slang でなければ <see langword="null"/>。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <remarks>
-    /// フィールドと同じ名前なら報告しない (フィールドを呼ぶ誤りは扱わない)。
-    /// 基底を引けない構造体では「無い」とは言わない。
-    /// </remarks>
+    // 構造体のメソッドの呼び出し (HLSL 2021 の s.Get()) で、そのメソッドがあるかを検査する。
+    // structs はこのシェーダーが書いた構造体のうち、参照と同じコードブロックのもの。
+    // access は呼び出しの対象の参照。
+    // openTypes はメンバーが extension などから来うるので、見ない型 (Slang)。Slang でなければ null。
+    // フィールドと同じ名前なら報告しない (フィールドを呼ぶ誤りは扱わない)。基底を引けない構造体では「無い」とは言わない。
     private static void AnalyzeMethodCall(
         SyntaxTreeAnalysisContext context,
         Dictionary<string, StructInfo> structs,
@@ -370,18 +337,11 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             DescribeCandidates(AllMembers(structs, structure, includeMethods: true), "メンバー")));
     }
 
-    /// <summary>
-    /// GLSL の <c>.length()</c> を、配列でもベクトルでも行列でもない値 (スカラー) に使っているかを検査する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="types">GLSL の型の仕組み。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="access">呼び出しの対象の参照 (<c>x.length</c>)。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <remarks>
-    /// glslang は「'length' : does not operate on this type」にする (<c>bool b; b.length()</c>、<c>m43[3][1].length()</c>)。
-    /// 対象は名前と、名前に添字を付けたものに限る。名前の候補がどれも配列でなく、添字の数が配列の次元以上で、型がスカラーと分かるときだけ報告する。
-    /// </remarks>
+    // GLSL の .length() を、配列でもベクトルでも行列でもない値 (スカラー) に使っているかを検査する。
+    // types はGLSL の型の仕組み。
+    // access は呼び出しの対象の参照 (x.length)。
+    // glslang は「'length' : does not operate on this type」にする (bool b; b.length()、m43[3][1].length())。
+    // 対象は名前と、名前に添字を付けたものに限る。名前の候補がどれも配列でなく、添字の数が配列の次元以上で、型がスカラーと分かるときだけ報告する。
     private static void AnalyzeGlslLength(
         SyntaxTreeAnalysisContext context,
         GlslTypeSystem types,
@@ -434,12 +394,10 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             "length() は配列・ベクトル・行列にだけ使用できます。"));
     }
 
-    /// <summary>
-    /// 型が構成によって変わる名前について、構成ごとに型を求めて成分の取り出しを検査する。
-    /// </summary>
+    /// <summary>型が構成によって変わる名前について、構成ごとに型を求めて成分の取り出しを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="condition">出現条件の索引。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="access">検査する参照。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>
@@ -482,19 +440,14 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>数値型のスウィズルを検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="types">型の形を尋ねる先。</param>
-    /// <param name="typeName">対象の型名。</param>
-    /// <param name="access">検査する参照。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <param name="note">理由の前に添える文。構成ごとに型を求めた場合に、その構成を示す。</param>
-    /// <returns>報告したら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 行列には <c>_m00</c> 形式 (0 始まり) と <c>_11</c> 形式 (1 始まり) があり、
-    /// 規則が違う。混ぜて書くこともできない。
-    /// 成分名の組は言語の型システムから引く (GLSL は <c>stpq</c> も使える)。行列の書き方 (<c>_m00</c>) は HLSL のもので、GLSL の行列は添字 (<c>m[i]</c>) で参照する。
-    /// </remarks>
+    // 数値型のスウィズルを検査する。
+    // types は型の形を尋ねる先。
+    // typeName は対象の型名。
+    // access は検査する参照。
+    // note は理由の前に添える文。構成ごとに型を求めた場合に、その構成を示す。
+    // 報告したら true。
+    // 行列には _m00 形式 (0 始まり) と _11 形式 (1 始まり) があり、規則が違う。混ぜて書くこともできない。成分名の組は言語の型システムから引く (GLSL は stpq も使える)。
+    // 行列の書き方 (_m00) は HLSL のもので、GLSL の行列は添字 (m[i]) で参照する。
     private static bool AnalyzeSwizzle(
         SyntaxTreeAnalysisContext context,
         ShaderTypeSystem types,
@@ -524,23 +477,12 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return true;
     }
 
-    /// <summary>
-    /// 行列の成分の取り出しとして成り立たない理由を返す。
-    /// </summary>
-    /// <param name="name">取り出そうとしている成分名。</param>
-    /// <param name="shape">元の行列の形。</param>
-    /// <returns>成り立たない理由。成り立つなら <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 行列には 2 通りの書き方がある。
-    /// <c>_m00</c> 形式は 0 始まり、<c>_11</c> 形式は 1 始まりで、
-    /// <b>混ぜて書くことはできない</b>。
-    /// </para>
-    /// <para>
-    /// 行列にはこれ以外のメンバーが無いので、
-    /// どちらの形にも当てはまらない名前も誤りである。
-    /// </para>
-    /// </remarks>
+    // 行列の成分の取り出しとして成り立たない理由を返す。
+    // name は取り出そうとしている成分名。
+    // shape は元の行列の形。
+    // 成り立たない理由。成り立つなら null。
+    // 行列には 2 通りの書き方がある。_m00 形式は 0 始まり、_11 形式は 1 始まりで、混ぜて書くことはできない。
+    // 行列にはこれ以外のメンバーが無いので、どちらの形にも当てはまらない名前も誤りである。
     private static string? DescribeMatrixSwizzleError(string name, ShaderNumericShape shape)
     {
         bool zeroBased = name.StartsWith("_m", StringComparison.Ordinal);
@@ -579,11 +521,11 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>行列の成分の添字を読む。</summary>
-    /// <param name="digit">読む文字。</param>
-    /// <param name="zeroBased">0 始まりの書き方かどうか。</param>
-    /// <param name="index">読み取った添字。0 始まりに揃える。</param>
-    /// <returns>読み取れたなら <see langword="true"/>。</returns>
+    // 行列の成分の添字を読む。
+    // digit は読む文字。
+    // zeroBased は0 始まりの書き方かどうか。
+    // index は読み取った添字。0 始まりに揃える。
+    // 読み取れたなら true。
     private static bool TryReadIndex(char digit, bool zeroBased, out int index)
     {
         index = 0;
@@ -606,18 +548,12 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return true;
     }
 
-    /// <summary>
-    /// スウィズルとして成り立たない理由を返す。
-    /// </summary>
-    /// <param name="name">取り出そうとしている成分名。</param>
-    /// <param name="components">元の型の成分数。</param>
-    /// <param name="sets">言語の成分名の組 (HLSL なら <c>xyzw</c> と <c>rgba</c>、GLSL はそれに <c>stpq</c>)。1 つの参照では 1 つの組の文字だけを使える。</param>
-    /// <returns>成り立たない理由。成り立つなら <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>スカラーとベクトルに、スウィズル以外のメンバーは無い。</b>
-    /// だからここでは「成り立たないものはすべて誤り」と言い切れる。
-    /// 規則の違う行列は、呼び出し元で除いてある。
-    /// </remarks>
+    // スウィズルとして成り立たない理由を返す。
+    // name は取り出そうとしている成分名。
+    // components は元の型の成分数。
+    // sets は言語の成分名の組 (HLSL なら xyzw と rgba、GLSL はそれに stpq)。1 つの参照では 1 つの組の文字だけを使える。
+    // 成り立たない理由。成り立つなら null。
+    // スカラーとベクトルに、スウィズル以外のメンバーは無い。だからここでは「成り立たないものはすべて誤り」と言い切れる。規則の違う行列は、呼び出し元で除いてある。
     private static string? DescribeSwizzleError(string name, int components, ImmutableArray<string> sets)
     {
         if (name.Length == 0)
@@ -652,52 +588,49 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>その型で使える成分名を並べた文字列を返す。</summary>
-    /// <param name="set">成分名の並び。</param>
-    /// <param name="components">成分数。</param>
-    /// <returns>画面に出す文字列。</returns>
+    // その型で使える成分名を並べた文字列を返す。
+    // set は成分名の並び。
+    // components は成分数。
+    // 画面に出す文字列。
     private static string DescribeComponents(string set, int components)
         => $"使用できる成分は {string.Join(", ", set[..components].Select(c => c.ToString()))} です。";
 
-    /// <summary>構造体にあるメンバーを並べた文字列を返す。</summary>
-    /// <param name="members">メンバーの名前。</param>
-    /// <returns>画面に出す文字列。</returns>
-    /// <remarks>
-    /// スペルミスのほとんどは、正しい名前を並べれば自分で気づける。
-    /// 多すぎる場合は並べない。読み手の助けにならない。
-    /// </remarks>
-    /// <param name="kind">何を並べるか (<c>メンバー</c> / <c>列挙子</c>)。</param>
+    // 構造体にあるメンバーを並べた文字列を返す。
+    // members はメンバーの名前。
+    // 画面に出す文字列。
+    // スペルミスのほとんどは、正しい名前を並べれば自分で気づける。多すぎる場合は並べない。読み手の助けにならない。
+    // kind は何を並べるか (メンバー / 列挙子)。
     private static string DescribeCandidates(IReadOnlySet<string> members, string kind)
         => members.Count is 0 or > 12
             ? string.Empty
             : $"存在する{kind}は {string.Join(", ", members.Order(StringComparer.Ordinal))} です。";
 
-    /// <summary>継承の深さの上限。循環した継承 (誤ったコード) で止まらなくならないようにする。</summary>
+    // 継承の深さの上限。循環した継承 (誤ったコード) で止まらなくならないようにする。
     private const int MaxInheritanceDepth = 8;
 
-    /// <summary>メンバーを探した結果。</summary>
+    // メンバーを探した結果。
     private enum MemberLookup
     {
-        /// <summary>その構造体自身にある。</summary>
+        // その構造体自身にある。
         Own,
 
-        /// <summary>継承した基底にある。</summary>
+        // 継承した基底にある。
         Inherited,
 
-        /// <summary>どこにも無い。基底もすべて引けた。</summary>
+        // どこにも無い。基底もすべて引けた。
         Missing,
 
-        /// <summary>基底を引けないので分からない。</summary>
+        // 基底を引けないので分からない。
         Unknown,
     }
 
-    /// <summary>構造体と、その基底からメンバーを探す。</summary>
-    /// <param name="structs">同じコードブロックの構造体。</param>
-    /// <param name="structure">探し始める構造体。</param>
-    /// <param name="name">メンバーの名前。</param>
-    /// <param name="depth">継承をたどった深さ。</param>
-    /// <param name="includeMethods">メソッドも探すかどうか。</param>
-    /// <returns>探した結果。</returns>
+    // 構造体と、その基底からメンバーを探す。
+    // structs は同じコードブロックの構造体。
+    // structure は探し始める構造体。
+    // name はメンバーの名前。
+    // depth は継承をたどった深さ。
+    // includeMethods はメソッドも探すかどうか。
+    // 探した結果。
     private static MemberLookup FindMember(
         Dictionary<string, StructInfo> structs,
         StructInfo structure,
@@ -728,11 +661,11 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return MemberLookup.Missing;
     }
 
-    /// <summary>構造体と、その基底のメンバーをすべて集める。</summary>
-    /// <param name="structs">同じコードブロックの構造体。</param>
-    /// <param name="structure">集め始める構造体。</param>
-    /// <param name="includeMethods">メソッドも集めるかどうか。</param>
-    /// <returns>メンバーの名前。</returns>
+    // 構造体と、その基底のメンバーをすべて集める。
+    // structs は同じコードブロックの構造体。
+    // structure は集め始める構造体。
+    // includeMethods はメソッドも集めるかどうか。
+    // メンバーの名前。
     private static HashSet<string> AllMembers(Dictionary<string, StructInfo> structs, StructInfo structure, bool includeMethods = false)
     {
         HashSet<string> members = new(structure.Members, StringComparer.Ordinal);
@@ -765,10 +698,9 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return members;
     }
 
-    /// <summary>GLSL の配列そのものの値 (添字を付けきっていない配列の名前) か。</summary>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="target">対象の式。</param>
-    /// <returns>どの候補も配列で、添字の数が次元より少なければ <see langword="true"/>。</returns>
+    // GLSL の配列そのものの値 (添字を付けきっていない配列の名前) か。
+    // target は対象の式。
+    // どの候補も配列で、添字の数が次元より少なければ true。
     private static bool IsGlslArrayValue(ExpressionTypeBinder binder, ExpressionSyntax target)
     {
         int indices = 0;
@@ -784,19 +716,19 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
                && candidates.All(c => Math.Max(c.Type.ArrayDimensions, c.Type.IsArray ? 1 : 0) > indices);
     }
 
-    /// <summary>メソッド呼び出しの対象かどうかを判定する。</summary>
-    /// <param name="access">対象の参照。</param>
-    /// <returns>メソッド呼び出しであれば <see langword="true"/>。</returns>
+    // メソッド呼び出しの対象かどうかを判定する。
+    // access は対象の参照。
+    // メソッド呼び出しであれば true。
     private static bool IsMethodCall(MemberAccessExpressionSyntax access)
         => access.Parent is InvocationExpressionSyntax invocation
            && ReferenceEquals(invocation.Target, access);
 
-    /// <summary>構造体 1 つ分の情報。</summary>
-    /// <param name="Members">すべてのメンバーの名前。</param>
-    /// <param name="Conditions">条件が付いたメンバーの、宣言がある条件。</param>
-    /// <param name="Bases">継承した基底の名前。</param>
-    /// <param name="Methods">メソッドの名前。</param>
-    /// <param name="Unconditional">どれかの木で、条件の付かない宣言があったメンバーの名前。</param>
+    // 構造体 1 つ分の情報。
+    // Members はすべてのメンバーの名前。
+    // Conditions は条件が付いたメンバーの、宣言がある条件。
+    // Bases は継承した基底の名前。
+    // Methods はメソッドの名前。
+    // Unconditional はどれかの木で、条件の付かない宣言があったメンバーの名前。
     private readonly record struct StructInfo(
         IReadOnlySet<string> Members,
         Dictionary<string, SymbolCondition> Conditions,
@@ -804,25 +736,12 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         HashSet<string> Methods,
         HashSet<string> Unconditional);
 
-    /// <summary>
-    /// このシェーダーが書いた構造体を集める。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="condition">出現条件の索引。</param>
-    /// <returns>コードブロックごとの、構造体の名前と、その情報。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>コードブロックごとに分けて集める (<see cref="AnalyzedProgram.BlockKey"/>)。</b>
-    /// 別の Pass に同じ名前の構造体があるのは普通である。
-    /// 名前だけでまとめると、片方ではメンバーが <c>#if</c> の中、もう片方では常にある、という食い違いを
-    /// 1 つの構造体の条件として取り違える (URP の Sprite-Lit-Default.shader の <c>Varyings</c>)。
-    /// </para>
-    /// <para>
-    /// <b>条件が付いたメンバーだけを条件の表に入れる。</b>
-    /// 木のほとんどのメンバーは無条件であり、
-    /// それを入れると表が膨らむだけで判定は 1 つも増えない。
-    /// </para>
-    /// </remarks>
+    // このシェーダーが書いた構造体を集める。
+    // condition は出現条件の索引。
+    // コードブロックごとの、構造体の名前と、その情報。
+    // コードブロックごとに分けて集める (AnalyzedProgram.BlockKey)。別の Pass に同じ名前の構造体があるのは普通である。
+    // 名前だけでまとめると、片方ではメンバーが #if の中、もう片方では常にある、という食い違いを1 つの構造体の条件として取り違える (URP の Sprite-Lit-Default.shader の Varyings)。
+    // 条件が付いたメンバーだけを条件の表に入れる。木のほとんどのメンバーは無条件であり、それを入れると表が膨らむだけで判定は 1 つも増えない。
     private static Dictionary<(int Start, string? Kernel), Dictionary<string, StructInfo>> CollectStructs(
         ShaderCompilation compilation,
         ConditionMap condition)
@@ -867,10 +786,10 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return blocks;
     }
 
-    /// <summary>構造体 1 つ分のメンバーを表へ足す。</summary>
-    /// <param name="info">書き足す先。</param>
-    /// <param name="structure">対象の構造体。</param>
-    /// <param name="condition">出現条件の索引。</param>
+    // 構造体 1 つ分のメンバーを表へ足す。
+    // info は書き足す先。
+    // structure は対象の構造体。
+    // condition は出現条件の索引。
     private static void Absorb(
         StructInfo info,
         StructDeclarationSyntax structure,

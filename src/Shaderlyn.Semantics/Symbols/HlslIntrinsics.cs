@@ -3,9 +3,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// 組み込み関数が結果の型をどう決めるか。
-/// </summary>
+/// <summary>組み込み関数が結果の型をどう決めるか。</summary>
 public enum IntrinsicResultRule
 {
     /// <summary>型が決まらない。表に無い関数はこれになる。</summary>
@@ -32,21 +30,15 @@ public enum IntrinsicResultRule
     /// <summary>行列式。<c>determinant</c>。</summary>
     Determinant,
 
-    /// <summary>
-    /// 引数と同じ形で、基底型だけが決まっている。
-    /// </summary>
+    /// <summary>引数と同じ形で、基底型だけが決まっている。</summary>
     /// <remarks>
-    /// <c>asfloat</c> のようにビット列を読み直すものも、
-    /// <c>sign(float3)</c> → <c>int3</c> のように型が決まっているものも同じ形である。
+    /// <c>asfloat</c> のようにビット列を読み直すものも、<c>sign(float3)</c> → <c>int3</c> のように型が決まっているものも同じ形である。
     /// 成分の数は引数のまま、基底型だけが関数ごとに決まっている。
     /// </remarks>
     FixedBaseType,
 
     /// <summary>値を返さない。<c>clip</c> や <c>sincos</c>。</summary>
-    /// <remarks>
-    /// 戻り値が無いことを知っていれば、値として使っている箇所を報告できる。
-    /// 「分からない」と扱うと、そこでは報告できない。
-    /// </remarks>
+    /// <remarks>戻り値が無いことを知っていれば、値として使っている箇所を報告できる。「分からない」と扱うと、そこでは報告できない。</remarks>
     Void,
 
     /// <summary>最初の実引数と同じ型を返す。<c>WaveReadLaneAt</c> など。</summary>
@@ -57,9 +49,7 @@ public enum IntrinsicResultRule
     FixedType,
 }
 
-/// <summary>
-/// テクスチャのメソッドが何を返すか。
-/// </summary>
+/// <summary>テクスチャのメソッドが何を返すか。</summary>
 public enum TextureMethodReturnType
 {
     /// <summary>型が決まらない。表に無いメソッドはこれになる。</summary>
@@ -75,23 +65,21 @@ public enum TextureMethodReturnType
     Gathered,
 }
 
-/// <summary>
-/// HLSL の組み込み関数のうち、結果の型を規則で決められるもの。
-/// </summary>
+/// <summary>HLSL の組み込み関数のうち、結果の型を規則で決められるもの。</summary>
 /// <remarks>
 /// <para>
-/// <b>組み込み関数には宣言が無い。</b>
+/// 組み込み関数には宣言が存在しない。
 /// コンパイラが持っているものであり、include したヘッダのどこにも書かれていない。
 /// 構文木から戻り値の型を引くことができないため、表として持つしかない。
 /// </para>
 /// <para>
-/// <b>載せるかどうかは、規則で結果の型が決まるかで決める。</b>
+/// 載せるかどうかは、規則で結果の型が決まるかで決める。
 /// 行列の規則が絡む <c>mul</c> も、ビット列を読み替える <c>asfloat</c> も、
 /// 規則が書けるので載せている。
 /// 載っていない関数は「型が分からない」として扱われ、何も報告されない。
 /// </para>
 /// <para>
-/// <b>何が載っていないかは、実物と一覧の両方で数えた。</b>
+/// 何が載っていないかは、実物と一覧の両方で数えた。
 /// Unity 同梱の 109 件に現れる呼び出し 245,665 か所のうち、
 /// 型が決まらなかったのは 11 種 3,722 か所だった。
 /// 実物に出ないものも含めて片付けるため、
@@ -99,7 +87,7 @@ public enum TextureMethodReturnType
 /// <see cref="FunctionNames"/> に載っている 172 件すべてで型が決まるようにした。
 /// </para>
 /// <para>
-/// <b>「実物に出ないから」は載せない理由にならない。</b>
+/// 「実物に出ないから」は載せない理由にならない。
 /// 出ないのは Unity 同梱のシェーダーの話であって、利用者のシェーダーの話ではない。
 /// 規則が書けるものは書く。書けないものだけを <see cref="IntrinsicResultRule.Unknown"/> に残す。
 /// </para>
@@ -110,13 +98,8 @@ public enum TextureMethodReturnType
 /// </remarks>
 public static class HlslIntrinsics
 {
-    /// <summary>
-    /// 引数と同じ型を返す関数。
-    /// </summary>
-    /// <remarks>
-    /// 成分ごとに計算する関数である。引数が複数ある場合、
-    /// 結果は引数どうしを揃えた型になる (<c>lerp(half3, half3, half)</c> は <c>half3</c>)。
-    /// </remarks>
+    // 引数と同じ型を返す関数。
+    // 成分ごとに計算する関数である。引数が複数ある場合、結果は引数どうしを揃えた型になる (lerp(half3, half3, half) は half3)。
     private static readonly string[] SameAsArgumentsNames =
     [
         // 1 引数
@@ -137,23 +120,15 @@ public static class HlslIntrinsics
         "dst", "fma",
     ];
 
-    /// <summary>
-    /// 成分ごとに <c>bool</c> を返す関数。
-    /// </summary>
-    /// <remarks>成分数は引数のまま。<c>isnan(float3)</c> は <c>bool3</c> である。</remarks>
+    // 成分ごとに bool を返す関数。
+    // 成分数は引数のまま。isnan(float3) は bool3 である。
     private static readonly string[] BoolPerComponentNames = ["isnan", "isinf", "isfinite"];
 
-    /// <summary>引数の基底型のスカラーを返す関数。</summary>
+    // 引数の基底型のスカラーを返す関数。
     private static readonly string[] ScalarOfArgumentsNames = ["dot", "length", "distance"];
 
-    /// <summary>
-    /// 引数と同じ形で、基底型が決まっている関数。
-    /// </summary>
-    /// <remarks>
-    /// <b>実物に多い。</b> Unity 同梱の 109 件を数えると、
-    /// <c>f32tof16</c> と <c>f16tof32</c> だけで 1,819 か所ある。
-    /// 表に載せないと、その戻り値を使った式はすべて「型が分からない」になる。
-    /// </remarks>
+    // 引数と同じ形で、基底型が決まっている関数。
+    // 実物に多い。 Unity 同梱の 109 件を数えると、f32tof16 と f16tof32 だけで 1,819 か所ある。表に載せないと、その戻り値を使った式はすべて「型が分からない」になる。
     private static readonly (string Name, string BaseType)[] FixedBaseTypeNames =
     [
         // ビット列をそのまま別の型として読み直す。
@@ -178,15 +153,9 @@ public static class HlslIntrinsics
         ("asdouble", "double"),
     ];
 
-    /// <summary>
-    /// 最初の実引数と同じ型を返す関数。
-    /// </summary>
-    /// <remarks>
-    /// 2 つ目以降の引数は、レーンの番号や標本の位置といった「どこを見るか」であり、
-    /// 結果の型には関わらない。
-    /// <see cref="SameAsArgumentsNames"/> のように引数どうしを揃えると、
-    /// <c>WaveReadLaneAt(float3, uint)</c> のような組み合わせで型を落とす。
-    /// </remarks>
+    // 最初の実引数と同じ型を返す関数。
+    // 2 つ目以降の引数は、レーンの番号や標本の位置といった「どこを見るか」であり、結果の型には関わらない。
+    // SameAsArgumentsNames のように引数どうしを揃えると、WaveReadLaneAt(float3, uint) のような組み合わせで型を落とす。
     private static readonly string[] SameAsFirstArgumentNames =
     [
         // 仮数部を返す。指数部は out の引数へ書く。
@@ -206,11 +175,8 @@ public static class HlslIntrinsics
         "QuadReadAcrossDiagonal", "QuadReadAcrossX", "QuadReadAcrossY", "QuadReadLaneAt",
     ];
 
-    /// <summary>値を返さない関数。</summary>
-    /// <remarks>
-    /// <c>sincos</c> や <c>InterlockedAdd</c> は結果を <c>out</c> の引数へ書く。
-    /// <c>clip</c> は値を捨てて描画そのものを止める。
-    /// </remarks>
+    // 値を返さない関数。
+    // sincos や InterlockedAdd は結果を out の引数へ書く。clip は値を捨てて描画そのものを止める。
     private static readonly string[] VoidNames =
     [
         "clip", "sincos", "abort", "errorf", "printf",
@@ -234,13 +200,8 @@ public static class HlslIntrinsics
         "TraceRay", "CallShader", "IgnoreHit", "AcceptHitAndEndSearch",
     ];
 
-    /// <summary>
-    /// 引数によらず型が決まっている関数。
-    /// </summary>
-    /// <remarks>
-    /// 型は Microsoft のリファレンス (dx-graphics-hlsl-intrinsic-functions) の
-    /// 各関数のページに書かれている戻り値をそのまま写した。
-    /// </remarks>
+    // 引数によらず型が決まっている関数。
+    // 型は Microsoft のリファレンス (dx-graphics-hlsl-intrinsic-functions) の各関数のページに書かれている戻り値をそのまま写した。
     private static readonly (string Name, string Type)[] FixedTypeNames =
     [
         // 旧世代のテクスチャ取得。サンプラの型に関わらず float4 を返す。
@@ -296,15 +257,12 @@ public static class HlslIntrinsics
         ("ReportHit", "bool"),
     ];
 
-    /// <summary>常に <c>bool</c> を返す関数。</summary>
-    /// <remarks>成分数によらず 1 つの真偽値へまとめる。</remarks>
+    // 常に bool を返す関数。
+    // 成分数によらず 1 つの真偽値へまとめる。
     private static readonly string[] BoolNames = ["all", "any"];
 
-    /// <summary>行列を扱う関数。</summary>
-    /// <remarks>
-    /// 成分ごとの演算ではないため、他とは別の規則で結果の形が決まる。
-    /// <c>mul</c> は行列の積であり、<c>*</c> (成分ごとの積) とは結果が違う。
-    /// </remarks>
+    // 行列を扱う関数。
+    // 成分ごとの演算ではないため、他とは別の規則で結果の形が決まる。mul は行列の積であり、* (成分ごとの積) とは結果が違う。
     private static readonly (string Name, IntrinsicResultRule Shape)[] MatrixNames =
     [
         ("mul", IntrinsicResultRule.MatrixProduct),
@@ -322,12 +280,8 @@ public static class HlslIntrinsics
         FixedTypeNames.ToFrozenDictionary(
             entry => entry.Name, entry => entry.Type, StringComparer.Ordinal);
 
-    /// <summary>
-    /// テクスチャのメソッドの名前から、返すものへの対応。
-    /// </summary>
-    /// <remarks>
-    /// <c>GetDimensions</c> は出力引数へ書き込むだけで値を返さないため載せない。
-    /// </remarks>
+    // テクスチャのメソッドの名前から、返すものへの対応。
+    // GetDimensions は出力引数へ書き込むだけで値を返さないため載せない。
     private static readonly FrozenDictionary<string, TextureMethodReturnType> TextureMethods =
         new Dictionary<string, TextureMethodReturnType>(StringComparer.Ordinal)
         {
@@ -353,29 +307,11 @@ public static class HlslIntrinsics
             ["SampleCmpLevelZero"] = TextureMethodReturnType.Scalar,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>
-    /// HLSL の組み込み関数の名前。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>これは「名前を知っているか」だけの表である。</b>
-    /// 引数や戻り値の型は分からなくてよい。
-    /// 「宣言されていない」と言ってよいかを決めるためだけに使う (CF0310)。
-    /// </para>
-    /// <para>
-    /// 元は Microsoft の
-    /// <see href="https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-intrinsic-functions">
-    /// Intrinsic Functions</see> の一覧である。
-    /// あの表はシェーダーモデル 5 までしか載っていないので、
-    /// 6 以降で入った波動関数と量子化の関数を足してある。
-    /// </para>
-    /// <para>
-    /// <b>足りなければ報告しないほうへ倒す。</b>
-    /// 表に無い名前を「宣言されていない」と言うと、
-    /// 正しく書かれたコードを誤りとして指摘することになる。
-    /// 実測で見つかったものは足していく。
-    /// </para>
-    /// </remarks>
+    // HLSL の組み込み関数の名前。
+    // これは「名前を知っているか」だけの表である。引数や戻り値の型は分からなくてよい。「宣言されていない」と言ってよいかを決めるためだけに使う (CF0310)。
+    // 元は Microsoft のhttps://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-intrinsic-functions の一覧である。
+    // あの表はシェーダーモデル 5 までしか載っていないので、6 以降で入った波動関数と量子化の関数を足してある。
+    // 足りなければ報告しないほうへ倒す。表に無い名前を「宣言されていない」と言うと、正しく書かれたコードを誤りとして指摘することになる。実測で見つかったものは足していく。
     private static readonly FrozenSet<string> IntrinsicNames = new[]
     {
         // シェーダーモデル 5 まで (Microsoft の一覧より)
@@ -445,18 +381,9 @@ public static class HlslIntrinsics
         "ObjectToWorld", "WorldToObject",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// コンパイラがあらかじめ定義している定数の名前。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// DXR の <c>HIT_KIND_*</c> と <c>RAY_FLAG_*</c> は、宣言もマクロも無しに使える。
-    /// 関数ではないので <see cref="IntrinsicNames"/> とは分けて持つ (補完で関数として出さない)。
-    /// </para>
-    /// <para>
-    /// 名前は DirectX Raytracing (DXR) Functional Spec の定義による。
-    /// </para>
-    /// </remarks>
+    // コンパイラがあらかじめ定義している定数の名前。
+    // DXR の HIT_KIND_* と RAY_FLAG_* は、宣言もマクロも無しに使える。関数ではないので IntrinsicNames とは分けて持つ (補完で関数として出さない)。
+    // 名前は DirectX Raytracing (DXR) Functional Spec の定義による。
     private static readonly FrozenSet<string> ConstantNames = new[]
     {
         "HIT_KIND_TRIANGLE_FRONT_FACE", "HIT_KIND_TRIANGLE_BACK_FACE",
@@ -481,31 +408,23 @@ public static class HlslIntrinsics
         "GROUP_SYNC", "GROUP_SCOPE", "DEVICE_SCOPE",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// その名前が、コンパイラがあらかじめ定義している定数かどうかを判定する。
-    /// </summary>
-    /// <param name="name">判定する名前。</param>
+    /// <summary>その名前が、コンパイラがあらかじめ定義している定数かどうかを判定する。</summary>
     /// <returns>定義済みの定数であれば <see langword="true"/>。</returns>
     public static bool IsKnownConstant(string? name)
         => name is not null && ConstantNames.Contains(name);
 
-    /// <summary>
-    /// その名前が組み込み関数かどうかを判定する。
-    /// </summary>
-    /// <param name="name">判定する名前。</param>
+    /// <summary>その名前が組み込み関数かどうかを判定する。</summary>
     /// <returns>組み込み関数であれば <see langword="true"/>。</returns>
     public static bool IsKnownFunction(string? name)
         => name is not null && IntrinsicNames.Contains(name);
 
-    /// <summary>
-    /// その名前が、その言語のバージョンで使える組み込み関数かどうかを判定する。
-    /// </summary>
+    /// <summary>その名前が、その言語のバージョンで使える組み込み関数かどうかを判定する。</summary>
     /// <param name="name">判定する名前。</param>
     /// <param name="features">このコードをコンパイルするコンパイラと HLSL のバージョンのどれかで使えるもの。</param>
     /// <returns>組み込み関数であれば <see langword="true"/>。</returns>
     /// <remarks>
-    /// <c>select</c> / <c>and</c> / <c>or</c> は DXC 2021 で入った。それより前と FXC では宣言されていない名前である
-    /// (2021 で <c>?:</c> と <c>&amp;&amp;</c> / <c>||</c> がベクトルに使えなくなった代わり)。
+    /// <c>select</c> / <c>and</c> / <c>or</c> は DXC 2021 で入った。
+    /// それより前と FXC では宣言されていない名前である(2021 で <c>?:</c> と <c>&amp;&amp;</c> / <c>||</c> がベクトルに使えなくなった代わり)。
     /// </remarks>
     public static bool IsKnownFunction(string? name, HlslLanguageFeatures features)
     {
@@ -515,7 +434,7 @@ public static class HlslIntrinsics
                || (features.LogicalIntrinsics && name is not null && Hlsl2021Names.Contains(name));
     }
 
-    /// <summary>HLSL 2021 で入った組み込み関数。</summary>
+    // HLSL 2021 で入った組み込み関数。
     private static readonly FrozenSet<string> Hlsl2021Names =
         new[] { "select", "and", "or" }.ToFrozenSet(StringComparer.Ordinal);
 
@@ -523,9 +442,7 @@ public static class HlslIntrinsics
     /// <remarks>補完の候補に出すために使う。</remarks>
     public static IReadOnlyCollection<string> FunctionNames => IntrinsicNames;
 
-    /// <summary>
-    /// テクスチャのメソッドが何を返すかを求める。
-    /// </summary>
+    /// <summary>テクスチャのメソッドが何を返すかを求める。</summary>
     /// <param name="name">メソッドの名前。</param>
     /// <returns>返すもの。表に無い場合は <see cref="TextureMethodReturnType.Unknown"/>。</returns>
     public static TextureMethodReturnType GetTextureMethodReturnType(string? name)
@@ -533,20 +450,18 @@ public static class HlslIntrinsics
             ? result
             : TextureMethodReturnType.Unknown;
 
-    /// <summary>
-    /// テクスチャを読む関数またはメソッドかどうかを判定する。
-    /// </summary>
+    /// <summary>テクスチャを読む関数またはメソッドかどうかを判定する。</summary>
     /// <param name="name">関数またはメソッドの名前。</param>
     /// <returns>テクスチャを読むものであれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>読み方は 2 通りある。</b>
+    /// 読み方は 2 通りある。
     /// <c>tex2D(...)</c> のような DirectX 9 時代の関数と、
     /// <c>tex.Sample(...)</c> のようなメソッドの形である。
     /// <c>SAMPLE_TEXTURE2D</c> のようなマクロは展開されて後者になる。
     /// </para>
     /// <para>
-    /// <b>サンプリングの回数を数えるルールが、この一覧を書き写さずに済むようにしている。</b>
+    /// サンプリングの回数を数えるルールが、この一覧を書き写さずに済むようにしている。
     /// 書き写した一覧は、新しい読み方が増えたときに古いままになる。
     /// </para>
     /// </remarks>
@@ -555,9 +470,7 @@ public static class HlslIntrinsics
            && (TextureMethods.ContainsKey(name)
                || (name.StartsWith("tex", StringComparison.Ordinal) && IntrinsicNames.Contains(name)));
 
-    /// <summary>
-    /// 組み込み関数の結果の型の決め方を返す。
-    /// </summary>
+    /// <summary>組み込み関数の結果の型の決め方を返す。</summary>
     /// <param name="name">関数の名前。</param>
     /// <returns>決め方。表に無い場合は <see cref="IntrinsicResultRule.Unknown"/>。</returns>
     public static IntrinsicResultRule GetResultShape(string? name)
@@ -565,24 +478,20 @@ public static class HlslIntrinsics
             ? shape
             : IntrinsicResultRule.Unknown;
 
-    /// <summary>
-    /// 引数と同じ形で返すときの、基底型を返す。
-    /// </summary>
+    /// <summary>引数と同じ形で返すときの、基底型を返す。</summary>
     /// <param name="name">関数の名前。</param>
     /// <returns>基底型。表に無い場合は <see langword="null"/>。</returns>
     public static string? GetFixedBaseType(string? name)
         => name is not null && FixedBaseTypes.TryGetValue(name, out string? baseType) ? baseType : null;
 
-    /// <summary>
-    /// 引数によらず決まっている結果の型を返す。
-    /// </summary>
+    /// <summary>引数によらず決まっている結果の型を返す。</summary>
     /// <param name="name">関数の名前。</param>
     /// <returns>型。表に無い場合は <see langword="null"/>。</returns>
     public static string? GetFixedType(string? name)
         => name is not null && FixedTypes.TryGetValue(name, out string? type) ? type : null;
 
-    /// <summary>表を組み立てる。</summary>
-    /// <returns>関数名から決め方への対応。</returns>
+    // 表を組み立てる。
+    // 関数名から決め方への対応。
     private static FrozenDictionary<string, IntrinsicResultRule> BuildShapes()
     {
         Dictionary<string, IntrinsicResultRule> shapes = new(StringComparer.Ordinal);

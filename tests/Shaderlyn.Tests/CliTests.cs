@@ -159,20 +159,10 @@ public sealed class ProgramTests : IDisposable
         }
     }
 
-    /// <summary>
-    /// 利用者が書いたヘッダで書き分けたマクロの誤りを、その構成のときとして報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 以前は、既定の構成で読み飛ばしたヘッダの分岐の名前を、名前だけで「解析されなかった場所にある名前」としていた。
-    /// 誤った名前そのものがその分岐にあるので、<c>_MODE_A</c> の木で見つけても報告されなかった。
-    /// CF0103 もヘッダの位置では出しておらず、検査を見送ったことも伝わらなかった。
-    /// </para>
-    /// <para>
-    /// 今は利用者のヘッダの定義も条件付きで覚え、使う文を定義ごとに複製する (条件の巻き上げ)。
-    /// 文の種類が構成で変わっても CF0103 にならない。
-    /// </para>
-    /// </remarks>
+    // 利用者が書いたヘッダで書き分けたマクロの誤りを、その構成のときとして報告することを検証する。
+    // 以前は、既定の構成で読み飛ばしたヘッダの分岐の名前を、名前だけで「解析されなかった場所にある名前」としていた。誤った名前そのものがその分岐にあるので、_MODE_A の木で見つけても報告されなかった。
+    // CF0103 もヘッダの位置では出しておらず、検査を見送ったことも伝わらなかった。
+    // 今は利用者のヘッダの定義も条件付きで覚え、使う文を定義ごとに複製する (条件の巻き上げ)。文の種類が構成で変わっても CF0103 にならない。
     [Theory]
     [InlineData("#ifdef _MODE_A\n#define BODY { v = missingA; }\n#else\n#define BODY v = 3;\n#endif", "_MODE_A")]
     [InlineData("#if defined(_MODE_B)\n#define BODY v = 2;\n#elif defined(_MODE_A)\n#define BODY { v = missingA; }\n#else\n#define BODY v = 3;\n#endif", "_MODE_A")]
@@ -215,12 +205,8 @@ public sealed class ProgramTests : IDisposable
         Assert.DoesNotContain("CF0103", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 利用者が書いたヘッダの中で条件を追えなかった箇所も、CF0103 で伝えることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 定義が 17 通りあり、複製の上限 (16 通り) を超えるので複製しない。Unity やパッケージのヘッダと違い、利用者が直せる。
-    /// </remarks>
+    // 利用者が書いたヘッダの中で条件を追えなかった箇所も、CF0103 で伝えることを検証する。
+    // 定義が 17 通りあり、複製の上限 (16 通り) を超えるので複製しない。Unity やパッケージのヘッダと違い、利用者が直せる。
     [Fact]
     public async Task 利用者のヘッダで条件を追えなかった箇所を報告する()
     {
@@ -271,14 +257,9 @@ public sealed class ProgramTests : IDisposable
         Assert.Contains("CF0103", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 別々のファイルの局所変数を、同じ範囲の重複した宣言 (CF0314) と報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 範囲を開き波括弧のファイルの中の位置だけで見分けていたので、
-    /// 別のファイルの関数の開き波括弧がたまたま同じ位置にあると、両方の局所変数を突き合わせていた。
-    /// Unreal Engine のエンジンのシェーダー (SobolRandom.ush の Result など) で起きていた。
-    /// </remarks>
+    // 別々のファイルの局所変数を、同じ範囲の重複した宣言 (CF0314) と報告しないことを検証する。
+    // 範囲を開き波括弧のファイルの中の位置だけで見分けていたので、別のファイルの関数の開き波括弧がたまたま同じ位置にあると、両方の局所変数を突き合わせていた。
+    // Unreal Engine のエンジンのシェーダー (SobolRandom.ush の Result など) で起きていた。
     [Fact]
     public async Task 別のファイルの局所変数を重複した宣言と報告しない()
     {
@@ -297,7 +278,7 @@ public sealed class ProgramTests : IDisposable
         Assert.DoesNotContain("CF0314", output, StringComparison.Ordinal);
     }
 
-    /// <summary>警告 (SL1021: Cull の不正な値) を 1 件出すシェーダー。</summary>
+    // 警告 (SL1021: Cull の不正な値) を 1 件出すシェーダー。
     private const string ShaderWithWarning = """
         Shader "Test/Warning"
         {
@@ -309,10 +290,7 @@ public sealed class ProgramTests : IDisposable
         }
         """;
 
-    /// <summary>
-    /// <c>--min-severity</c> は出力だけを絞り、終了コードは絞る前のすべての指摘で決める。
-    /// 表示を絞ったことで CI の合否が変わってはならない。
-    /// </summary>
+    // --min-severity は出力だけを絞り、終了コードは絞る前のすべての指摘で決める。表示を絞ったことで CI の合否が変わってはならない。
     [Fact]
     public async Task 重要度で出力を絞っても終了コードはすべての指摘で決める()
     {
@@ -325,10 +303,7 @@ public sealed class ProgramTests : IDisposable
         Assert.Contains("ほかに 1 件を出力していません", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 設定ファイルの <c>report: min-severity</c> は形式ごとに書ける。書かなかった形式はすべての指摘を出す。
-    /// 設定ファイルの問題は、絞っても隠さない (綴りの誤りに気付けなくなる)。
-    /// </summary>
+    // 設定ファイルの report: min-severity は形式ごとに書ける。書かなかった形式はすべての指摘を出す。設定ファイルの問題は、絞っても隠さない (綴りの誤りに気付けなくなる)。
     [Fact]
     public async Task 設定ファイルで出力の形式ごとに重要度を絞る()
     {
@@ -373,15 +348,9 @@ public sealed class ProgramTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    /// <summary>
-    /// ファイルを並列に解析しても、出力が実行のたびに変わらないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>出力が安定しないリンタは、差分での比較もベースラインの照合も成り立たない。</b>
-    /// 解析は複数のファイルを並列に処理するため、結果の整列に漏れがあると
-    /// 実行のたびに順序が入れ替わる。ファイル数を多めにして、
-    /// 処理順の揺らぎが出力に現れないことを確かめる。
-    /// </remarks>
+    // ファイルを並列に解析しても、出力が実行のたびに変わらないことを検証する。
+    // 出力が安定しないリンタは、差分での比較もベースラインの照合も成り立たない。解析は複数のファイルを並列に処理するため、結果の整列に漏れがあると実行のたびに順序が入れ替わる。
+    // ファイル数を多めにして、処理順の揺らぎが出力に現れないことを確かめる。
     [Fact]
     public async Task 並列に解析しても出力の順序が安定する()
     {
@@ -639,10 +608,8 @@ public sealed class ProgramTests : IDisposable
         Assert.Contains("unreel", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 設定ファイルの rules: に書いた、どのルールにも無い ID を、書いた行に伝える。
-    /// 0.3.0 の HL の ID (CF に振り直したもの) なら、振り直したことも伝える。正規表現のキーと、知っている ID は伝えない。
-    /// </summary>
+    // 設定ファイルの rules: に書いた、どのルールにも無い ID を、書いた行に伝える。0.3.0 の HL の ID (CF に振り直したもの) なら、振り直したことも伝える。
+    // 正規表現のキーと、知っている ID は伝えない。
     [Fact]
     public async Task 設定ファイルの知らないルールIDを書いた行に伝える()
     {
@@ -677,9 +644,7 @@ public sealed class ProgramTests : IDisposable
         Assert.Contains("環境: Unity (コマンドライン)", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 設定ファイルの unity: project を、--unity-project の代わりに使うことを検証する。
-    /// </summary>
+    // 設定ファイルの unity: project を、--unity-project の代わりに使うことを検証する。
     [Fact]
     public async Task 設定ファイルのUnityプロジェクトを使う()
     {
@@ -747,7 +712,7 @@ public sealed class ProgramTests : IDisposable
         Assert.Contains("TEST9001", output.ToString(), StringComparison.Ordinal);
     }
 
-    /// <summary>パッケージのヘッダを取り込むシェーダー。</summary>
+    // パッケージのヘッダを取り込むシェーダー。
     private const string PackageIncludingShader = """
         Shader "Test/Lit"
         {
@@ -767,23 +732,10 @@ public sealed class ProgramTests : IDisposable
         }
         """;
 
-    /// <summary>
-    /// ヘッダを 1 つも解決できない環境では、解析を続けずエラーにすることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>これは終了コードを決める仕様である。</b>
-    /// 前提が揃っていない CI で「指摘 0 件」の緑が出続ける状態は、
-    /// 誤検出よりも発見が遅れる。
-    /// 何も伝えずに警告へ緩んでも、利用者からは正常な結果と区別が付かないため、
-    /// ここで固定する。
-    /// </para>
-    /// <para>
-    /// <b>Unity が入っている機械でも同じ結果になるようにする。</b>
-    /// 指定が無ければインストール済みの Editor から同梱のヘッダを引けてしまうので、
-    /// <c>--unity-editor</c> に存在しないパスを渡して「Unity の無い CI」を再現する。
-    /// </para>
-    /// </remarks>
+    // ヘッダを 1 つも解決できない環境では、解析を続けずエラーにすることを検証する。
+    // これは終了コードを決める仕様である。前提が揃っていない CI で「指摘 0 件」の緑が出続ける状態は、誤検出よりも発見が遅れる。何も伝えずに警告へ緩んでも、利用者からは正常な結果と区別が付かないため、ここで固定する。
+    // Unity が入っている機械でも同じ結果になるようにする。
+    // 指定が無ければインストール済みの Editor から同梱のヘッダを引けてしまうので、--unity-editor に存在しないパスを渡して「Unity の無い CI」を再現する。
     [Fact]
     public async Task ヘッダを1つも解決できなければTOOL0004でエラーになる()
     {
@@ -799,13 +751,8 @@ public sealed class ProgramTests : IDisposable
         Assert.Contains("--unity-project", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Unity プロジェクトの指定が無くても、Editor 同梱のパッケージから解決できることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>Library/PackageCache</c> が無くても、Editor に同梱された URP のヘッダは引ける。
-    /// この経路が壊れると、Unity の入った機械でも TOOL0004 で落ちるようになる。
-    /// </remarks>
+    // Unity プロジェクトの指定が無くても、Editor 同梱のパッケージから解決できることを検証する。
+    // Library/PackageCache が無くても、Editor に同梱された URP のヘッダは引ける。この経路が壊れると、Unity の入った機械でも TOOL0004 で落ちるようになる。
     [Fact]
     public async Task Editor同梱のパッケージからヘッダを解決できる()
     {
@@ -818,9 +765,7 @@ public sealed class ProgramTests : IDisposable
         Assert.DoesNotContain("TOOL0004", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ほかのヘッダは引けて、Unity 同梱のヘッダだけを引けないとき (TOOL0004 にならないとき) も、--unity-editor を案内する。
-    /// </summary>
+    // ほかのヘッダは引けて、Unity 同梱のヘッダだけを引けないとき (TOOL0004 にならないとき) も、--unity-editor を案内する。
     [Fact]
     public async Task 同梱のヘッダだけを引けなければunity_editorを案内する()
     {
@@ -853,9 +798,7 @@ public sealed class ProgramTests : IDisposable
         Assert.Contains("--unity-editor", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Unity 6.3.26f1 以降の Editor (<c>Data/Resources/CGIncludes</c> に同梱のヘッダがある) からも、<c>UnityCG.cginc</c> を引く。
-    /// </summary>
+    // Unity 6.3.26f1 以降の Editor (Data/Resources/CGIncludes に同梱のヘッダがある) からも、UnityCG.cginc を引く。
     [Fact]
     public async Task Resourcesの下にあるCGIncludesからヘッダを引く()
     {
@@ -893,13 +836,8 @@ public sealed class ProgramTests : IDisposable
         Assert.DoesNotContain("CF0310", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>#include</c> を書いていないシェーダーは、ヘッダを引けない環境でも検査されることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 取り込むものが無いファイルに「1 つも解決できません」と言っても意味がなく、
-    /// ヘッダに依存しない検査まで巻き添えで止まるのは行き過ぎである。
-    /// </remarks>
+    // #include を書いていないシェーダーは、ヘッダを引けない環境でも検査されることを検証する。
+    // 取り込むものが無いファイルに「1 つも解決できません」と言っても意味がなく、ヘッダに依存しない検査まで巻き添えで止まるのは行き過ぎである。
     [Fact]
     public async Task includeを書いていないシェーダーはTOOL0004にならない()
     {
@@ -930,8 +868,8 @@ public sealed class ProgramTests : IDisposable
         Assert.DoesNotContain("TOOL0004", output, StringComparison.Ordinal);
     }
 
-    /// <summary>Editor 同梱パッケージのヘッダを用意し、Editor のデータフォルダーを返す。</summary>
-    /// <returns>作成した Editor のデータフォルダー。</returns>
+    // Editor 同梱パッケージのヘッダを用意し、Editor のデータフォルダーを返す。
+    // 作成した Editor のデータフォルダー。
     private string CreateBuiltInPackageHeader()
     {
         string editorData = Path.Combine(_workDirectory, "EditorData");
@@ -965,18 +903,10 @@ public sealed class ProgramTests : IDisposable
 
 public sealed class BuiltInAnalyzerRegistrationTests
 {
-    /// <summary>
-    /// Native AOT ではリフレクションによるアナライザの自動収集ができないため、
-    /// <see cref="BuiltInAnalyzers.All"/> への登録は手作業になる。
-    /// その登録漏れをテスト側のリフレクションで機械的に検出する。
-    /// テストは AOT の制約を受けないのでリフレクションを使ってよい。
-    /// </summary>
-    /// <remarks>
-    /// <b>走査するのはルールが実装されているアセンブリである。</b>
-    /// <see cref="BuiltInAnalyzers"/> 自身が属する CLI のアセンブリを走査しても、
-    /// そこにアナライザは 1 つも無いので何も検出しない。
-    /// 「検査しているように見えて何も検査していない」テストになる。
-    /// </remarks>
+    // Native AOT ではリフレクションによるアナライザの自動収集ができないため、BuiltInAnalyzers.All への登録は手作業になる。その登録漏れをテスト側のリフレクションで機械的に検出する。
+    // テストは AOT の制約を受けないのでリフレクションを使ってよい。
+    // 走査するのはルールが実装されているアセンブリである。BuiltInAnalyzers 自身が属する CLI のアセンブリを走査しても、そこにアナライザは 1 つも無いので何も検出しない。
+    // 「検査しているように見えて何も検査していない」テストになる。
     [Fact]
     public void アセンブリ内の全アナライザがBuiltInAnalyzersに登録されている()
     {

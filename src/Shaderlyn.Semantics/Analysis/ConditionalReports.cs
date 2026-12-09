@@ -5,12 +5,10 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Semantics.Analysis;
 
-/// <summary>
-/// 構成の条件が付く報告を集め、同じ位置の報告は条件の和をとって 1 件にする。
-/// </summary>
+/// <summary>構成の条件が付く報告を集め、同じ位置の報告は条件の和をとって 1 件にする。</summary>
 /// <remarks>
 /// <para>
-/// <b>条件の掛け方の順序をここに閉じ込める。</b> 組み込みのルールで何度も誤検出を出した手順である。
+/// 条件の掛け方の順序をここに閉じ込める。 組み込みのルールで何度も誤検出を出した手順である。
 /// </para>
 /// <list type="number">
 ///   <item><description>報告する構成 = ノードの条件 × その木が表す構成 (<see cref="ShaderCompilation.GetTreeConfiguration"/>) × 渡した条件</description></item>
@@ -30,16 +28,13 @@ public sealed class ConditionalReports
     private readonly List<(string Id, string FilePath, TextSpan Span, string Key)> _order = [];
 
     /// <summary>集める先を作る。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     public ConditionalReports(ShaderCompilation compilation)
     {
         ArgumentNullException.ThrowIfNull(compilation);
         _compilation = compilation;
     }
 
-    /// <summary>
-    /// 構成の条件が付く報告を足す。メッセージの <c>{0}</c> に「構成：○○ のとき、」(どの構成でもなら空) が入る。
-    /// </summary>
+    /// <summary>構成の条件が付く報告を足す。メッセージの <c>{0}</c> に「構成：○○ のとき、」(どの構成でもなら空) が入る。</summary>
     /// <param name="program">ノードのある木。</param>
     /// <param name="node">報告の元になったノード。この位置の条件を掛ける。</param>
     /// <param name="when">報告する構成。ノードがあればどの構成でも報告するなら <see cref="SymbolCondition.Always"/>。</param>
@@ -68,9 +63,7 @@ public sealed class ConditionalReports
             condition => [Describe(condition), .. copied]);
     }
 
-    /// <summary>
-    /// 構成の条件が付く報告を足す。メッセージの引数は、まとめた条件から作る。
-    /// </summary>
+    /// <summary>構成の条件が付く報告を足す。メッセージの引数は、まとめた条件から作る。</summary>
     /// <param name="program">ノードのある木。</param>
     /// <param name="node">報告の元になったノード。この位置の条件を掛ける。</param>
     /// <param name="when">報告する構成。</param>
@@ -80,8 +73,7 @@ public sealed class ConditionalReports
     /// <param name="arguments">まとめて短くした条件から、メッセージの引数を作る手続き。同じ鍵では最初に渡したものを使う。</param>
     /// <param name="withTreeConfiguration">
     /// 木が表す構成 (<see cref="ShaderCompilation.GetTreeConfiguration"/>) を掛けるか。
-    /// 両方の分岐を並べた木の中で、木の構成の外の構成について述べる報告 (「この構成では型が違う」) は掛けない。
-    /// その構成を表す木には、型が構成で変わることが見えないためである。
+    /// 両方の分岐を並べた木の中で、木の構成の外の構成について述べる報告 (「この構成では型が違う」) は掛けない。その構成を表す木には、型が構成で変わることが見えないためである。
     /// </param>
     /// <returns>報告する構成が残ったら <see langword="true"/>。</returns>
     public bool Add(
@@ -154,7 +146,7 @@ public sealed class ConditionalReports
     public static string Describe(SymbolCondition condition)
         => condition.IsAlways ? string.Empty : $"構成：{condition} のとき、";
 
-    /// <summary>1 件分。条件は足すたびに和をとる。</summary>
+    // 1 件分。条件は足すたびに和をとる。
     private sealed class Entry(DiagnosticDescriptor descriptor, Location location, Func<SymbolCondition, object?[]> arguments)
     {
         public DiagnosticDescriptor Descriptor { get; } = descriptor;

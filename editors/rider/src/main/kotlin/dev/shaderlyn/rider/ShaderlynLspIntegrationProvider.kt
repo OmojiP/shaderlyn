@@ -21,11 +21,7 @@ import com.intellij.platform.lsp.api.customization.LspHoverCustomizer
 import com.intellij.platform.lsp.api.customization.LspHoverDisabled
 import java.nio.file.Files
 
-/**
- * Shaderlyn が解析するファイルを開いたら、言語サーバーを起こす。
- *
- * 拡張子は VS Code 拡張の documentSelector と揃える (サーバーの ShaderSourceKinds・各環境の Extensions)。
- */
+/** 対応する拡張子は VS Code の documentSelector と言語サーバーの定義に合わせる。 */
 internal class ShaderlynLspIntegrationProvider : LspIntegrationProvider {
     override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspIntegrationProvider.LspClientStarter) {
         if (isShaderFile(file)) {
@@ -34,7 +30,6 @@ internal class ShaderlynLspIntegrationProvider : LspIntegrationProvider {
     }
 }
 
-/** Shaderlyn が解析するファイルの拡張子。 */
 private val shaderExtensions = setOf(
     "shader", "hlsl", "hlsli", "cginc", "hlslinc", "compute", "usf", "ush",
     "vert", "frag", "comp", "geom", "tesc", "tese", "task", "rgen", "rint", "rahit", "rchit", "rmiss", "rcall", "glsl",
@@ -43,15 +38,9 @@ private val shaderExtensions = setOf(
 
 internal fun isShaderFile(file: VirtualFile): Boolean = isShaderFileName(file.name)
 
-/** ファイル名の拡張子が、Shaderlyn が解析するものか (大文字・小文字を区別しない)。 */
 internal fun isShaderFileName(name: String): Boolean = name.substringAfterLast('.', "").lowercase() in shaderExtensions
 
-/**
- * プロジェクトに 1 つの言語サーバー。
- *
- * Rider は Unity の ShaderLab と HLSL の補完・ホバー・移動を自前で持つので、重ねずに指摘とコードアクションだけを使う。
- * サーバーにも初期化の設定 `languageFeatures: false` で同じことを伝え、提供する機能を絞らせる。
- */
+/** Rider の補完・ホバー・移動と重複しないよう、languageFeatures を無効にして診断とコードアクションだけを受け取る。 */
 private class ShaderlynLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "Shaderlyn") {
     override fun isSupportedFile(file: VirtualFile): Boolean = isShaderFile(file)
 
@@ -66,13 +55,7 @@ private class ShaderlynLspClientDescriptor(project: Project) : ProjectWideLspCli
         override val findReferencesCustomizer: LspFindReferencesCustomizer = LspFindReferencesDisabled
     }
 
-    /**
-     * 起動する言語サーバー。
-     *
-     * 設定の画面 (Settings > Tools > Shaderlyn) に実行ファイルがあればそれを、なければプラグインに同梱したものを使う。
-     * 実行ファイルの場所はユーザーごとの設定にだけ書ける。リポジトリのファイル (.shaderlyn.yaml) には書かせない。
-     * 設定の実行ファイルが見つからない場合は、そのことを通知して同梱したものを使う (指摘が止まらないように)。
-     */
+    // 実行ファイルはユーザー設定だけで指定できる。指定先が存在しない場合は通知し、同梱版で診断を続ける。
     private fun serverPath(): java.nio.file.Path {
         ShaderlynSettings.getInstance().state.serverPath?.takeIf { it.isNotBlank() }?.let { configured ->
             val path = java.nio.file.Path.of(configured.trim().trim('"'))

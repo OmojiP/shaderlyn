@@ -4,12 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// マテリアルのシェーダーが取り込む <c>/Engine/Generated/Material.ush</c> の代わりを作る。
-/// </summary>
+/// <summary>マテリアルのシェーダーが取り込む <c>/Engine/Generated/Material.ush</c> の代わりを作る。</summary>
 /// <remarks>
 /// <para>
-/// <b>エンジンは、マテリアルごとに <c>MaterialTemplate.ush</c> の穴 (<c>%{…}</c>) を埋めて <c>Material.ush</c> を作る。</b>
+/// エンジンは、マテリアルごとに <c>MaterialTemplate.ush</c> の穴 (<c>%{…}</c>) を埋めて <c>Material.ush</c> を作る。
 /// 穴の中身はマテリアルのアセットのノードから作るので、シェーダーのソースと C++ だけでは決まらない。
 /// ここでは、どのマテリアルでも形の決まっている部分を C++ から作り、マテリアルごとに変わる部分は既定値で埋める。
 /// </para>
@@ -35,9 +33,7 @@ public static partial class UnrealMaterialGenerator
     /// <summary>マテリアルの uniform buffer の名前 (<c>/Engine/Generated/UniformBuffers/Material.ush</c>)。</summary>
     public const string UniformBufferName = "Material";
 
-    /// <summary>
-    /// 代わりの <c>Material.ush</c> を書き出す。
-    /// </summary>
+    /// <summary>代わりの <c>Material.ush</c> を書き出す。</summary>
     /// <param name="outputDirectory">生成物のフォルダー。</param>
     /// <param name="engineDirectory">エンジンのフォルダー (<c>…/UE_5.5/Engine</c>)。</param>
     /// <returns>書き出したファイルのパス。テンプレートか C++ が見つからなければ <see langword="null"/>。</returns>
@@ -70,10 +66,10 @@ public static partial class UnrealMaterialGenerator
         return path;
     }
 
-    /// <summary>テンプレートの穴を埋める。</summary>
-    /// <param name="template"><c>MaterialTemplate.ush</c> の中身。</param>
-    /// <param name="pixelMaterialInputs"><c>FPixelMaterialInputs</c> のメンバー。</param>
-    /// <returns>埋めたもの。</returns>
+    // テンプレートの穴を埋める。
+    // template はMaterialTemplate.ush の中身。
+    // pixelMaterialInputs はFPixelMaterialInputs のメンバー。
+    // 埋めたもの。
     internal static string Fill(string template, string pixelMaterialInputs)
     {
         StringBuilder builder = new();
@@ -92,12 +88,10 @@ public static partial class UnrealMaterialGenerator
         return builder.ToString();
     }
 
-    /// <summary>
-    /// <c>FPixelMaterialInputs</c> のメンバーを、エンジンと同じく作る (<c>FHLSLMaterialTranslator::GetSharedInputsMaterialCode</c>)。
-    /// </summary>
-    /// <param name="definitions"><c>MaterialAttributeDefinitionMap.cpp</c> の中身。</param>
-    /// <param name="translator"><c>HLSLMaterialTranslator.cpp</c> の中身。</param>
-    /// <returns>メンバーの宣言。</returns>
+    // FPixelMaterialInputs のメンバーを、エンジンと同じく作る (FHLSLMaterialTranslator::GetSharedInputsMaterialCode)。
+    // definitions はMaterialAttributeDefinitionMap.cpp の中身。
+    // translator はHLSLMaterialTranslator.cpp の中身。
+    // メンバーの宣言。
     internal static string PixelMaterialInputs(string definitions, string translator)
     {
         // 属性の名前と型 (Add(FGuid(…), TEXT("BaseColor"), MP_BaseColor, MCT_Float3, …))。同じ属性の 2 度目は使わない。
@@ -128,7 +122,7 @@ public static partial class UnrealMaterialGenerator
         return builder.ToString();
     }
 
-    /// <summary>属性の値の型 (<c>EMaterialValueType</c>) を HLSL の型にする (<c>HLSLTypeString</c>)。</summary>
+    // 属性の値の型 (EMaterialValueType) を HLSL の型にする (HLSLTypeString)。
     private static string HlslType(string type) => type switch
     {
         "MCT_Float" or "MCT_Float1" => "MaterialFloat",

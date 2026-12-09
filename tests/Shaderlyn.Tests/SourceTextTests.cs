@@ -69,10 +69,8 @@ public sealed class SourceTextTests
         Assert.Equal("12:5", new LinePosition(11, 4).ToString());
     }
 
-    /// <summary>
-    /// BOM があればそれに従い、無くても UTF-16 は NUL の並び方で見分けて読む (DXC は UTF-16 を読める)。
-    /// UTF-16 として読んだことは <see cref="SourceText.IsUtf16"/> で分かる (Unity は読めないので UN0001 で伝える)。
-    /// </summary>
+    // BOM があればそれに従い、無くても UTF-16 は NUL の並び方で見分けて読む (DXC は UTF-16 を読める)。
+    // UTF-16 として読んだことは SourceText.IsUtf16 で分かる (Unity は読めないので UN0001 で伝える)。
     [Theory]
     [InlineData("utf8", false)]
     [InlineData("utf8bom", false)]

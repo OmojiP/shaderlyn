@@ -11,44 +11,27 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>補完の候補 1 つ。</summary>
-/// <param name="Label">表示する名前。</param>
-/// <param name="Kind">LSP の CompletionItemKind。</param>
-/// <param name="Detail">名前の右に出す短い説明。</param>
-/// <param name="Documentation">候補を選んだときに出す説明 (Markdown)。</param>
+// 補完の候補 1 つ。
+// Label は表示する名前。
+// Kind はLSP の CompletionItemKind。
+// Detail は名前の右に出す短い説明。
+// Documentation は候補を選んだときに出す説明 (Markdown)。
 internal readonly record struct CompletionItem(string Label, int Kind, string? Detail, string? Documentation = null);
 
-/// <summary>
-/// カーソルの位置で書ける名前を挙げる。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>この解析ツールが挙げる候補には条件が付く。</b>
-/// <c>#ifdef</c> で守られた構造体のメンバーは、
-/// その構成でだけ存在することを添えて出す。
-/// 何も断らずに並べると、別の構成で壊れるコードを書かせることになる。
-/// </para>
-/// <para>
-/// <b>絞り込みはエディタに任せる。</b>
-/// 打ちかけの語で候補を削ると、書き直したときに候補が戻らない。
-/// ここでは「その位置で書ける名前」をすべて返す。
-/// </para>
-/// </remarks>
+// カーソルの位置で書ける名前を挙げる。
+// この解析ツールが挙げる候補には条件が付く。#ifdef で守られた構造体のメンバーは、その構成でだけ存在することを添えて出す。何も断らずに並べると、別の構成で壊れるコードを書かせることになる。
+// 絞り込みはエディタに任せる。打ちかけの語で候補を削ると、書き直したときに候補が戻らない。ここでは「その位置で書ける名前」をすべて返す。
 internal static partial class CompletionBuilder
 {
-    /// <summary>LSP の CompletionItemKind。必要なものだけ。</summary>
+    // LSP の CompletionItemKind。必要なものだけ。
     private const int KindField = 5;
     private const int KindVariable = 6;
     private const int KindFunction = 3;
     private const int KindStruct = 22;
     private const int KindKeyword = 14;
 
-    /// <summary>
-    /// 補完の候補を組み立てる。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>候補。</returns>
+    // 補完の候補を組み立てる。
+    // offset はカーソルのオフセット。
     public static ImmutableArray<CompletionItem> Build(ShaderCompilation compilation, int offset)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -104,16 +87,10 @@ internal static partial class CompletionBuilder
         return BuildNames(compilation, offset);
     }
 
-    /// <summary>
-    /// カーソルの直前が <c>.</c> なら、その左側の式を返す。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>左側の式。<c>.</c> の直後でなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 打ちかけの <c>IN.</c> は構文としては壊れているので、
-    /// 構文木ではなく元のテキストを見る。
-    /// </remarks>
+    // カーソルの直前が . なら、その左側の式を返す。
+    // offset はカーソルのオフセット。
+    // 左側の式。. の直後でなければ null。
+    // 打ちかけの IN. は構文としては壊れているので、構文木ではなく元のテキストを見る。
     private static MemberAccessExpressionSyntax? FindMemberTarget(
         ShaderCompilation compilation,
         int offset)
@@ -134,16 +111,9 @@ internal static partial class CompletionBuilder
         return null;
     }
 
-    /// <summary>
-    /// メンバーの候補を挙げる。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="access">対象のメンバー参照。</param>
-    /// <returns>候補。</returns>
-    /// <remarks>
-    /// 構造体ならメンバーを、数値型ならスウィズルの成分を出す。
-    /// 型が分からなければ何も出さない。誤った候補を出すより空のほうがよい。
-    /// </remarks>
+    // メンバーの候補を挙げる。
+    // access は対象のメンバー参照。
+    // 構造体ならメンバーを、数値型ならスウィズルの成分を出す。型が分からなければ何も出さない。誤った候補を出すより空のほうがよい。
     private static ImmutableArray<CompletionItem> BuildMembers(
         ShaderCompilation compilation,
         MemberAccessExpressionSyntax access)
@@ -173,14 +143,9 @@ internal static partial class CompletionBuilder
             : [];
     }
 
-    /// <summary>構造体のメンバーを候補にする。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="structure">対象の構造体。</param>
-    /// <returns>候補。</returns>
-    /// <remarks>
-    /// <b>条件付きのメンバーには、その条件を添える。</b>
-    /// 断らずに並べると、別の構成で壊れるコードを書かせることになる。
-    /// </remarks>
+    // 構造体のメンバーを候補にする。
+    // structure は対象の構造体。
+    // 条件付きのメンバーには、その条件を添える。断らずに並べると、別の構成で壊れるコードを書かせることになる。
     private static ImmutableArray<CompletionItem> BuildStructMembers(
         ShaderCompilation compilation,
         StructDeclarationSyntax structure)
@@ -205,10 +170,9 @@ internal static partial class CompletionBuilder
         return items.ToImmutable();
     }
 
-    /// <summary>スウィズルの成分を候補にする。</summary>
-    /// <param name="types">成分の名前の組を尋ねる先。</param>
-    /// <param name="components">元の型の成分数。</param>
-    /// <returns>候補。</returns>
+    // スウィズルの成分を候補にする。
+    // types は成分の名前の組を尋ねる先。
+    // components は元の型の成分数。
     private static ImmutableArray<CompletionItem> BuildSwizzles(ShaderTypeSystem types, int components)
     {
         ImmutableArray<CompletionItem>.Builder items = ImmutableArray.CreateBuilder<CompletionItem>();
@@ -224,12 +188,8 @@ internal static partial class CompletionBuilder
         return items.ToImmutable();
     }
 
-    /// <summary>
-    /// その位置で書ける名前を挙げる。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>候補。</returns>
+    // その位置で書ける名前を挙げる。
+    // offset はカーソルのオフセット。
     private static ImmutableArray<CompletionItem> BuildNames(ShaderCompilation compilation, int offset)
     {
         Dictionary<string, CompletionItem> items = new(StringComparer.Ordinal);
@@ -379,10 +339,9 @@ internal static partial class CompletionBuilder
         return [.. items.Values.OrderBy(i => i.Label, StringComparer.Ordinal)];
     }
 
-    /// <summary>Godot の描画のモードかステンシルのモードを候補にする。選択肢のあるモードは「名前_選択肢」(<c>blend_mix</c>) で出す。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="stencil">ステンシルのモードか。</param>
-    /// <returns>候補。シェーダーの種類が分からなければ (<c>.gdshaderinc</c>)、どの種類のものも出す。</returns>
+    // Godot の描画のモードかステンシルのモードを候補にする。選択肢のあるモードは「名前_選択肢」(blend_mix) で出す。
+    // stencil はステンシルのモードか。
+    // 候補。シェーダーの種類が分からなければ (.gdshaderinc)、どの種類のものも出す。
     private static ImmutableArray<CompletionItem> BuildGodotModes(ShaderCompilation compilation, bool stencil)
     {
         string? shaderType = compilation.Programs.IsEmpty ? null : (compilation.Programs[0].Tree.Language as Godot.GodotLanguageOptions)?.ShaderType;
@@ -400,17 +359,16 @@ internal static partial class CompletionBuilder
         ];
     }
 
-    /// <summary>Godot の組み込みの変数の種類を短く表す。</summary>
-    /// <param name="variable">組み込みの変数。</param>
-    /// <returns>「組み込みの定数」「組み込み変数、読み取り専用」など。</returns>
+    // Godot の組み込みの変数の種類を短く表す。
+    // variable は組み込みの変数。
+    // 「組み込みの定数」「組み込み変数、読み取り専用」など。
     internal static string DescribeGodotBuiltin(GodotBuiltinVariable variable)
         => variable.Function == "constants"
             ? "組み込みの定数"
             : variable.IsConstant ? "組み込み変数、読み取り専用" : "組み込み変数";
 
-    /// <summary>関数の中で宣言された名前を候補に足す。</summary>
-    /// <param name="function">対象の関数。</param>
-    /// <param name="add">候補を足す手続き。</param>
+    // 関数の中で宣言された名前を候補に足す。
+    // add は候補を足す手続き。
     private static void AddLocals(
         FunctionDeclarationSyntax function,
         Action<string, int, string?> add)
@@ -437,18 +395,16 @@ internal static partial class CompletionBuilder
         }
     }
 
-    /// <summary>関数の形を 1 行で表す。</summary>
-    /// <param name="function">対象の関数。</param>
-    /// <returns>画面に出す文字列。</returns>
+    // 関数の形を 1 行で表す。
+    // 画面に出す文字列。
     internal static string DescribeSignature(FunctionDeclarationSyntax function)
         => $"{function.ReturnType.Name} {function.Name}("
            + string.Join(", ", function.ParameterList.Select(p => $"{p.Type.Name} {p.Name}"))
            + ")";
 
-    /// <summary>名前から、このシェーダーが書いた構造体を引く。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="name">構造体の名前。</param>
-    /// <returns>見つかった構造体。無ければ <see langword="null"/>。</returns>
+    // 名前から、このシェーダーが書いた構造体を引く。
+    // name は構造体の名前。
+    // 見つかった構造体。無ければ null。
     private static StructDeclarationSyntax? FindStruct(ShaderCompilation compilation, string name)
     {
         foreach (AnalyzedProgram program in compilation.Programs)

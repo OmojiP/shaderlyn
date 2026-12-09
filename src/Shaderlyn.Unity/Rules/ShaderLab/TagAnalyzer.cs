@@ -8,17 +8,10 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// タグ名と値を検査する (SL1010 / SL1011 / SL1012)。
-/// </summary>
-/// <remarks>
-/// Unity は不正なタグ名も不正なタグ値もエラーにしない。
-/// そのためスペルミスは「設定したつもりが効いていない」という形で現れ、
-/// 実行して初めて気づくことになる。静的に検出する価値が高い部類のルールである。
-/// </remarks>
+// タグ名と値を検査する (SL1010 / SL1011 / SL1012)。
+// Unity は不正なタグ名も不正なタグ値もエラーにしない。そのためスペルミスは「設定したつもりが効いていない」という形で現れ、実行して初めて気づくことになる。静的に検出する価値が高い部類のルールである。
 internal sealed class TagAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         ShaderLabRuleDescriptors.UnknownTag,
@@ -26,12 +19,10 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         ShaderLabRuleDescriptors.InvalidTagValue,
     ];
 
-    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
         => context.RegisterNodeAction<TagSyntax>(AnalyzeTag);
 
-    /// <summary>タグ 1 件を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
+    // タグ 1 件を検査する。
     private static void AnalyzeTag(NodeAnalysisContext<TagSyntax> context)
     {
         TagSyntax tag = context.Node;
@@ -58,35 +49,16 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         ValidateTagValue(context, tag);
     }
 
-    /// <summary>
-    /// 既知の名前のスペルミスに見えるかを判定する。
-    /// </summary>
-    /// <param name="key">判定する名前。</param>
-    /// <param name="known">照合先の既知の名前。</param>
-    /// <returns>スペルミスと思われる場合の正しい候補。該当しない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>「既知の一覧に無いから誤り」という判定にしてはならない。</b>
-    /// タグの名前空間は開かれており、レンダーパイプライン・地形・スプライト・
-    /// テクスチャストリーミングなど、各機能が独自のタグを追加する。
-    /// 一覧に無いものを報告する実装では、Unity 同梱のシェーダーに対してだけでも
-    /// 56 件の誤検出が出ていた。一覧を足して回っても追いつかない。
-    /// </para>
-    /// <para>
-    /// このルールの目的は「スペルミスに気づかせること」なので、
-    /// 既知のタグに十分近い名前だけを報告する。
-    /// <c>RendrType</c> は <c>RenderType</c> から 1 文字違いなので報告し、
-    /// <c>TerrainCompatible</c> はどの既知タグからも遠いので報告しない。
-    /// </para>
-    /// <para>
-    /// 短い名前を対象から外しているのは、短い語ほど無関係な名前同士でも
-    /// 編集距離が小さくなり、意味のない指摘が増えるためである。
-    /// </para>
-    /// <para>
-    /// タグ名にもタグ値にも同じ判定を使う。どちらも
-    /// 「一覧に無いこと」を根拠にできない一方、Unity がスペルミスを報告しない点は同じである。
-    /// </para>
-    /// </remarks>
+    // 既知の名前のスペルミスに見えるかを判定する。
+    // key は判定する名前。
+    // known は照合先の既知の名前。
+    // スペルミスと思われる場合の正しい候補。該当しない場合は null。
+    // 「既知の一覧に無いから誤り」という判定にしてはならない。タグの名前空間は開かれており、レンダーパイプライン・地形・スプライト・テクスチャストリーミングなど、各機能が独自のタグを追加する。
+    // 一覧に無いものを報告する実装では、Unity 同梱のシェーダーに対してだけでも56 件の誤検出が出ていた。一覧を足して回っても追いつかない。
+    // このルールの目的は「スペルミスに気づかせること」なので、既知のタグに十分近い名前だけを報告する。
+    // RendrType は RenderType から 1 文字違いなので報告し、TerrainCompatible はどの既知タグからも遠いので報告しない。
+    // 短い名前を対象から外しているのは、短い語ほど無関係な名前同士でも編集距離が小さくなり、意味のない指摘が増えるためである。
+    // タグ名にもタグ値にも同じ判定を使う。どちらも「一覧に無いこと」を根拠にできない一方、Unity がスペルミスを報告しない点は同じである。
     private static string? FindLikelyMisspelling(string key, FrozenSet<string> known)
     {
         const int minimumLength = 5;
@@ -120,17 +92,12 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         return bestDistance <= maximumDistance ? best : null;
     }
 
-    /// <summary>
-    /// 2 つの文字列の編集距離を求める。
-    /// </summary>
-    /// <param name="left">比較する文字列。</param>
-    /// <param name="right">比較する文字列。</param>
-    /// <param name="limit">この値を超えた時点で計算を打ち切る。</param>
-    /// <returns>編集距離。<paramref name="limit"/> を超える場合はそれより大きい値。</returns>
-    /// <remarks>
-    /// 大文字小文字は区別しない。ShaderLab のタグ名は区別するが、
-    /// 大小の誤りもスペルミスとして知らせる価値があるためである。
-    /// </remarks>
+    // 2 つの文字列の編集距離を求める。
+    // left は比較する文字列。
+    // right は比較する文字列。
+    // limit はこの値を超えた時点で計算を打ち切る。
+    // 編集距離。limit を超える場合はそれより大きい値。
+    // 大文字小文字は区別しない。ShaderLab のタグ名は区別するが、大小の誤りもスペルミスとして知らせる価値があるためである。
     private static int ComputeEditDistance(string left, string right, int limit)
     {
         int[] previous = new int[right.Length + 1];
@@ -169,9 +136,8 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         return previous[right.Length];
     }
 
-    /// <summary>既知のタグについて、値が妥当かを検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="tag">検査するタグ。</param>
+    // 既知のタグについて、値が妥当かを検査する。
+    // tag は検査するタグ。
     private static void ValidateTagValue(NodeAnalysisContext<TagSyntax> context, TagSyntax tag)
     {
         if (string.Equals(tag.Key, "Queue", StringComparison.OrdinalIgnoreCase))
@@ -213,24 +179,12 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         // RP プロファイルを持つルール (URP0005 など) の領分とする。
     }
 
-    /// <summary>
-    /// <c>RenderType</c> タグの値を検査する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="tag">検査するタグ。</param>
-    /// <remarks>
-    /// <para>
-    /// <b>既知の値でないこと自体は報告しない。</b>
-    /// <c>RenderType</c> は <c>Camera.RenderWithShader</c> によるシェーダー置き換えの目印であり、
-    /// プロジェクトが自由な値を付けてよい。「一覧に無いから誤り」とは言えない。
-    /// </para>
-    /// <para>
-    /// 一方で、<c>Opaque</c> を <c>Opaqu</c> と書いても Unity は何も言わない。
-    /// 置き換えの対象から外れたことにも、エディタが不透明として扱わなくなったことにも
-    /// 気づけないまま進むことになる。
-    /// 既知の値に十分近いものだけを、スペルミスの疑いとして報告する。
-    /// </para>
-    /// </remarks>
+    // RenderType タグの値を検査する。
+    // tag は検査するタグ。
+    // 既知の値でないこと自体は報告しない。RenderType は Camera.RenderWithShader によるシェーダー置き換えの目印であり、プロジェクトが自由な値を付けてよい。
+    // 「一覧に無いから誤り」とは言えない。
+    // 一方で、Opaque を Opaqu と書いても Unity は何も言わない。置き換えの対象から外れたことにも、エディタが不透明として扱わなくなったことにも気づけないまま進むことになる。
+    // 既知の値に十分近いものだけを、スペルミスの疑いとして報告する。
     private static void ValidateRenderType(NodeAnalysisContext<TagSyntax> context, TagSyntax tag)
     {
         if (ShaderLabKnownValues.RenderTypes.Contains(tag.Value))
@@ -251,20 +205,12 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    /// スペルミスを、修正の候補を添えて報告する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="descriptor">報告するルール。</param>
-    /// <param name="token">指摘するトークン。</param>
-    /// <param name="suggestion">正しい綴り。</param>
-    /// <param name="messageArguments">メッセージへ埋め込む引数。</param>
-    /// <remarks>
-    /// <b>正しい綴りを知っているのはここだけである。</b>
-    /// メッセージの文面から読み取らせると、文面を変えるたびに修正が壊れる。
-    /// 診断に添えておけば、エディタはそれを 1 回の操作で適用できる。
-    /// 編集距離で選んだ候補なので、既定の候補 (<see cref="DiagnosticFix.IsPreferred"/>) にはしない。
-    /// </remarks>
+    // スペルミスを、修正の候補を添えて報告する。
+    // token は指摘するトークン。
+    // suggestion は正しい綴り。
+    // messageArguments はメッセージへ埋め込む引数。
+    // 正しい綴りを知っているのはここだけである。メッセージの文面から読み取らせると、文面を変えるたびに修正が壊れる。診断に添えておけば、エディタはそれを 1 回の操作で適用できる。
+    // 編集距離で選んだ候補なので、既定の候補 (DiagnosticFix.IsPreferred) にはしない。
     private static void ReportMisspelling(
         NodeAnalysisContext<TagSyntax> context,
         DiagnosticDescriptor descriptor,
@@ -280,28 +226,17 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
                 .WithFix(DiagnosticFix.Replace($"{replacement} に修正する", token.Span, replacement, isPreferred: false)));
     }
 
-    /// <summary>
-    /// 元のトークンに合わせて引用符を付け直す。
-    /// </summary>
-    /// <param name="token">元のトークン。</param>
-    /// <param name="value">置き換える値。</param>
-    /// <returns>そのまま範囲を置き換えられる文字列。</returns>
-    /// <remarks>
-    /// 指摘の範囲は引用符を含む。引用符を外した値で置き換えると
-    /// <c>"Opaqu"</c> が <c>Opaque</c> になり、別の壊れ方をする。
-    /// </remarks>
+    // 元のトークンに合わせて引用符を付け直す。
+    // token は元のトークン。
+    // value は置き換える値。
+    // そのまま範囲を置き換えられる文字列。
+    // 指摘の範囲は引用符を含む。引用符を外した値で置き換えると"Opaqu" が Opaque になり、別の壊れ方をする。
     private static string Requote(SyntaxToken token, string value)
         => token.Text.StartsWith('"') ? $"\"{value}\"" : value;
 
-    /// <summary>
-    /// <c>Queue</c> タグの値を検査する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="tag">検査するタグ。</param>
-    /// <remarks>
-    /// 値は <c>Transparent+100</c> のように基準名と数値オフセットの組み合わせを取れる。
-    /// 純粋な数値 (<c>2500</c> など) も指定できるため、それらは妥当とみなす。
-    /// </remarks>
+    // Queue タグの値を検査する。
+    // tag は検査するタグ。
+    // 値は Transparent+100 のように基準名と数値オフセットの組み合わせを取れる。純粋な数値 (2500 など) も指定できるため、それらは妥当とみなす。
     private static void ValidateQueue(NodeAnalysisContext<TagSyntax> context, TagSyntax tag)
     {
         string value = tag.Value.Trim();
@@ -334,11 +269,9 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    /// 描画キューの値を基準名とオフセットに分解する。
-    /// </summary>
-    /// <param name="value">分解する値。</param>
-    /// <returns>基準名と、符号を含むオフセット文字列 (無い場合は空)。</returns>
+    // 描画キューの値を基準名とオフセットに分解する。
+    // value は分解する値。
+    // 基準名と、符号を含むオフセット文字列 (無い場合は空)。
     private static (string BaseName, string Offset) SplitQueueOffset(string value)
     {
         int signIndex = value.IndexOfAny(['+', '-']);
@@ -347,11 +280,10 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
             : (value[..signIndex].TrimEnd(), value[signIndex..].Trim());
     }
 
-    /// <summary>値が許容集合に含まれるかを検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="tag">検査するタグ。</param>
-    /// <param name="allowed">許容される値の集合。</param>
-    /// <param name="hint">エラーメッセージに添える助言。</param>
+    // 値が許容集合に含まれるかを検査する。
+    // tag は検査するタグ。
+    // allowed は許容される値の集合。
+    // hint はエラーメッセージに添える助言。
     private static void ValidateAgainstSet(
         NodeAnalysisContext<TagSyntax> context,
         TagSyntax tag,
@@ -364,15 +296,14 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>タグ値の不正を報告する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="tag">対象のタグ。</param>
-    /// <param name="hint">助言。</param>
+    // タグ値の不正を報告する。
+    // tag は対象のタグ。
+    // hint は助言。
     private static void Report(NodeAnalysisContext<TagSyntax> context, TagSyntax tag, string hint)
         => context.ReportDiagnostic(
             ShaderLabRuleDescriptors.InvalidTagValue, tag.ValueToken.Span, tag.Key, tag.Value, hint);
 
-    /// <summary>真偽値タグに指定できる値。</summary>
+    // 真偽値タグに指定できる値。
     private static readonly FrozenSet<string> BooleanValues =
         new[] { "True", "False" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 }

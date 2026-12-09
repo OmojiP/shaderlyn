@@ -1,31 +1,22 @@
 namespace Shaderlyn.Core.IO;
 
-/// <summary>
-/// ファイルを読み書きできなかった理由を、利用者が直せる言葉にする。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>例外のメッセージをそのまま出さない。</b>
-/// 配布する CLI は Native AOT で、<c>UseSystemResourceKeys</c> を有効にしている。
-/// 例外のメッセージは <c>UnauthorizedAccess_IODenied_Path</c> のようなリソースの名前になり、利用者には読めない。
-/// 例外の種類と、パスの実際の状態 (フォルダーか、上のフォルダーがあるか) から理由を作る。
-/// </para>
-/// <para>
-/// 決められないときだけ、例外の種類と HRESULT を添える (調べる手がかりになる)。
-/// </para>
-/// </remarks>
+// ファイルを読み書きできなかった理由を、利用者が直せる言葉にする。
+// 例外のメッセージをそのまま出さない。配布する CLI は Native AOT で、UseSystemResourceKeys を有効にしている。
+// 例外のメッセージは UnauthorizedAccess_IODenied_Path のようなリソースの名前になり、利用者には読めない。
+// 例外の種類と、パスの実際の状態 (フォルダーか、上のフォルダーがあるか) から理由を作る。
+// 決められないときだけ、例外の種類と HRESULT を添える (調べる手がかりになる)。
 internal static class FileErrorDescriber
 {
-    /// <summary>Windows の、ほかのプロセスが使っているときの HRESULT (ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION)。</summary>
+    // Windows の、ほかのプロセスが使っているときの HRESULT (ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION)。
     private static readonly int[] SharingViolations = [unchecked((int)0x80070020), unchecked((int)0x80070021)];
 
-    /// <summary>Windows の、ディスクの空きが無いときの HRESULT (ERROR_DISK_FULL / ERROR_HANDLE_DISK_FULL)。</summary>
+    // Windows の、ディスクの空きが無いときの HRESULT (ERROR_DISK_FULL / ERROR_HANDLE_DISK_FULL)。
     private static readonly int[] DiskFull = [unchecked((int)0x80070070), unchecked((int)0x80070027)];
 
-    /// <summary>Windows の、名前が正しくないときの HRESULT (ERROR_INVALID_NAME / ERROR_BAD_PATHNAME)。</summary>
+    // Windows の、名前が正しくないときの HRESULT (ERROR_INVALID_NAME / ERROR_BAD_PATHNAME)。
     private static readonly int[] InvalidName = [unchecked((int)0x8007007B), unchecked((int)0x800700A1)];
 
-    /// <summary>Windows で、ファイルの名前に使えない名前 (デバイス名)。</summary>
+    // Windows で、ファイルの名前に使えない名前 (デバイス名)。
     private static readonly HashSet<string> WindowsDeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "CON", "PRN", "AUX", "NUL",
@@ -33,12 +24,10 @@ internal static class FileErrorDescriber
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
-    /// <summary>
-    /// 例外から、読み書きできなかった理由を作る。
-    /// </summary>
-    /// <param name="exception">読み書きで起きた例外。</param>
-    /// <param name="path">読み書きしようとしたパス。</param>
-    /// <returns>理由 (「〜です」「〜がありません」の形の文)。</returns>
+    // 例外から、読み書きできなかった理由を作る。
+    // exception は読み書きで起きた例外。
+    // path は読み書きしようとしたパス。
+    // 理由 (「〜です」「〜がありません」の形の文)。
     public static string Describe(Exception exception, string path)
     {
         ArgumentNullException.ThrowIfNull(exception);
@@ -80,14 +69,10 @@ internal static class FileErrorDescriber
         };
     }
 
-    /// <summary>
-    /// パスが、ファイルとして書けない名前 (Windows のデバイス名 <c>NUL</c> など) かを判定する。
-    /// </summary>
-    /// <param name="path">調べるパス。</param>
-    /// <returns>デバイス名なら <see langword="true"/>。Windows 以外では常に <see langword="false"/>。</returns>
-    /// <remarks>
-    /// <c>NUL</c> に書くと、書き込みは成功したことになり、何も残らない。
-    /// </remarks>
+    // パスが、ファイルとして書けない名前 (Windows のデバイス名 NUL など) かを判定する。
+    // path は調べるパス。
+    // デバイス名なら true。Windows 以外では常に false。
+    // NUL に書くと、書き込みは成功したことになり、何も残らない。
     public static bool IsDeviceName(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -108,7 +93,7 @@ internal static class FileErrorDescriber
         }
     }
 
-    /// <summary>パスの途中にあるファイル (フォルダーであるべき位置) を探す。</summary>
+    // パスの途中にあるファイル (フォルダーであるべき位置) を探す。
     private static string? FindFileInAncestors(string fullPath)
     {
         for (string? current = Path.GetDirectoryName(fullPath); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))

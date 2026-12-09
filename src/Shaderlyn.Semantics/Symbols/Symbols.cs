@@ -6,25 +6,18 @@ using Shaderlyn.Hlsl.Syntax;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// HLSL 側で宣言された uniform 1 件。
-/// </summary>
+/// <summary>HLSL 側で宣言された uniform 1 件。</summary>
 /// <remarks>
 /// ここでいう uniform とは「関数の外で宣言された、<c>static</c> でない変数」である。
-/// マテリアルやエンジンから値が与えられる対象であり、
-/// <c>static const</c> な定数やローカル変数は含まない。
+/// マテリアルやエンジンから値が与えられる対象であり、<c>static const</c> な定数やローカル変数は含まない。
 /// </remarks>
 public sealed class UniformSymbol
 {
-    /// <summary>
-    /// uniform を表すシンボルを生成する。
-    /// </summary>
+    /// <summary>uniform を表すシンボルを生成する。</summary>
     /// <param name="name">変数名。</param>
     /// <param name="declaration">対応する宣言。</param>
     /// <param name="declarator">対応する宣言子。</param>
-    /// <param name="containingBufferName">
-    /// 含まれている定数バッファの名前。バッファの外で宣言されている場合は <see langword="null"/>。
-    /// </param>
+    /// <param name="containingBufferName">含まれている定数バッファの名前。バッファの外で宣言されている場合は <see langword="null"/>。</param>
     /// <param name="typeSystem">型を分類する言語の型システム。省略すると HLSL。</param>
     public UniformSymbol(
         string name,
@@ -66,13 +59,10 @@ public sealed class UniformSymbol
     /// <summary>配列として宣言されているかどうか。</summary>
     public bool IsArray => Declarator.IsArray;
 
-    /// <summary>
-    /// この宣言の位置。
-    /// </summary>
+    /// <summary>この宣言の位置。</summary>
     /// <remarks>
-    /// <b><see cref="ShaderSyntaxNode.GetLocation"/> を使うこと。</b>
-    /// uniform は include されたファイルの中で宣言されていることが多く、
-    /// 範囲だけではどのファイルの位置なのかが決まらない。
+    /// <see cref="ShaderSyntaxNode.GetLocation"/> を使うこと。
+    /// uniform は include されたファイルの中で宣言されていることが多く、範囲だけではどのファイルの位置なのかが決まらない。
     /// </remarks>
     public Location? GetLocation() => Declarator.GetLocation() ?? Declaration.GetLocation();
 
@@ -84,9 +74,7 @@ public sealed class UniformSymbol
            && string.Equals(ContainingBufferName, bufferName, StringComparison.Ordinal);
 }
 
-/// <summary>
-/// <c>cbuffer</c> 1 つ分。
-/// </summary>
+/// <summary><c>cbuffer</c> 1 つ分。</summary>
 /// <param name="Name">バッファ名。</param>
 /// <param name="Declaration">対応する構文ノード。</param>
 /// <param name="Members">含まれる uniform。</param>

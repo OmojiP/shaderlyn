@@ -3,19 +3,13 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// <c>#include</c> が読んでよい場所の検証。
-/// </summary>
-/// <remarks>
-/// <b>シェーダーは信頼できる入力とは限らない。</b>
-/// 制限が無いと、<c>#include</c> の 1 行で、解析を走らせた利用者が読めるファイルは
-/// 何でも読めてしまう。
-/// </remarks>
+// #include が読んでよい場所の検証。
+// シェーダーは信頼できる入力とは限らない。制限が無いと、#include の 1 行で、解析を走らせた利用者が読めるファイルは何でも読めてしまう。
 public sealed class IncludeBoundaryTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "shaderlyn-boundary-" + Guid.NewGuid().ToString("N"));
 
-    /// <summary>試験用のフォルダーを作る。</summary>
+    // 試験用のフォルダーを作る。
     public IncludeBoundaryTests()
     {
         Directory.CreateDirectory(Path.Combine(_root, "project", "Assets", "Shaders"));
@@ -23,7 +17,7 @@ public sealed class IncludeBoundaryTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "project", "Assets", "Common.hlsl"), "float4 _Shared;\n");
     }
 
-    /// <summary>試験用のフォルダーを片付ける。</summary>
+    // 試験用のフォルダーを片付ける。
     public void Dispose()
     {
         try

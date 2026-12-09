@@ -6,220 +6,127 @@ using Shaderlyn.Unity.Profiles;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// 診断の出力形式。
-/// </summary>
+// 診断の出力形式。
 internal enum OutputFormat
 {
-    /// <summary>人間が読むための整形テキスト。既定値。</summary>
+    // 人間が読むための整形テキスト。既定値。
     Text,
 
-    /// <summary>機械処理向けの JSON。</summary>
+    // 機械処理向けの JSON。
     Json,
 
-    /// <summary>GitHub Code Scanning へアップロードするための SARIF 2.1.0。</summary>
+    // GitHub Code Scanning へアップロードするための SARIF 2.1.0。
     Sarif,
 
-    /// <summary>
-    /// GitHub Actions のワークフローコマンド形式。
-/// Code Scanning を有効化していないリポジトリでも、PR にインライン注釈が表示される。
-    /// </summary>
+    // GitHub Actions のワークフローコマンド形式。Code Scanning を有効化していないリポジトリでも、PR にインライン注釈が表示される。
     GitHub,
 }
 
-/// <summary>
-/// 修正の適用のしかた (<c>--fix</c> / <c>--fix-dry-run</c>)。
-/// </summary>
+// 修正の適用のしかた (--fix / --fix-dry-run)。
 [Flags]
 internal enum FixMode
 {
-    /// <summary>修正しない。既定値。</summary>
+    // 修正しない。既定値。
     None = 0,
 
-    /// <summary>修正をファイルに書き込み、書き込んだ後のファイルを解析し直して報告する。</summary>
+    // 修正をファイルに書き込み、書き込んだ後のファイルを解析し直して報告する。
     Write = 1,
 
-    /// <summary>書き込まずに、適用する修正の差分を表示する。</summary>
+    // 書き込まずに、適用する修正の差分を表示する。
     DryRun = 2,
 }
 
-/// <summary>
-/// コマンドライン引数の解析結果。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 解析は失敗しうるので、コンストラクタではなく <see cref="TryParse"/> を通す。
-/// 引数の誤りは例外ではなくエラーメッセージとして返し、呼び出し側が
-/// <see cref="ExitCode.ToolError"/> で終了できるようにしている。
-/// </para>
-/// </remarks>
+// コマンドライン引数の解析結果。
+// 解析は失敗しうるので、コンストラクタではなく TryParse を通す。引数の誤りは例外ではなくエラーメッセージとして返し、呼び出し側がExitCode.ToolError で終了できるようにしている。
 internal sealed class CommandLineOptions
 {
-    /// <summary>既定の設定で作る。外からは <see cref="TryParse"/> を通す。</summary>
+    // 既定の設定で作る。外からは TryParse を通す。
     private CommandLineOptions()
     {
     }
 
-    /// <summary>
-    /// 適用するレンダーパイプラインプロファイルの名前。
-    /// 指定が無い場合は <see langword="null"/>。
-    /// </summary>
-    /// <remarks>
-    /// 指定が無い場合は設定ファイルの値を使い、それも無ければ既定値を使う。
-    /// </remarks>
+    // 適用するレンダーパイプラインプロファイルの名前。指定が無い場合は null。
+    // 指定が無い場合は設定ファイルの値を使い、それも無ければ既定値を使う。
     public string? Profile { get; private set; }
 
-    /// <summary>
-    /// 解析する環境の名前 (<c>--environment</c>)。指定が無い場合は <see langword="null"/>。
-    /// </summary>
-    /// <remarks>指定が無い場合は設定ファイルの <c>environment</c> を使い、それも無ければ <c>unity</c>。</remarks>
+    // 解析する環境の名前 (--environment)。指定が無い場合は null。
+    // 指定が無い場合は設定ファイルの environment を使い、それも無ければ unity。
     public string? Environment { get; private set; }
 
-    /// <summary>
-    /// 解析の内容を表示する HTML ビューアーの出力先。指定が無い場合は <see langword="null"/>。
-    /// </summary>
-    /// <remarks>
-    /// 構文木・トークン・解決した型を 1 つの HTML にまとめて出力する。
-    /// </remarks>
+    // 解析の内容を表示する HTML ビューアーの出力先。指定が無い場合は null。
+    // 構文木・トークン・解決した型を 1 つの HTML にまとめて出力する。
     public string? InspectOutputPath { get; private set; }
 
-    /// <summary>
-    /// Unreal の C++ から生成される取り込み (uniform buffer の宣言など) を作成して出力するフォルダー (<c>--unreal-generate</c>)。
-    /// 指定が無い場合は <see langword="null"/>。
-    /// </summary>
+    // Unreal の C++ から生成される取り込み (uniform buffer の宣言など) を作成して出力するフォルダー (--unreal-generate)。指定が無い場合は null。
     public string? UnrealGenerateOutputPath { get; private set; }
 
-    /// <summary>
-    /// 設定ファイルに書いていない Unreal Engine のエンジンとプロジェクトを、探し始める場所 (言語サーバーは開いたファイル)。
-    /// <see langword="null"/> なら最初の解析対象から探す (<see cref="Unreal.UnrealLocator"/>)。
-    /// </summary>
+    // 設定ファイルに書いていない Unreal Engine のエンジンとプロジェクトを、探し始める場所 (言語サーバーは開いたファイル)。null なら最初の解析対象から探す (Unreal.UnrealLocator)。
     internal string? UnrealSearchStart { get; set; }
 
-    /// <summary>
-    /// エンジンとプロジェクトを探すとき、これより上のフォルダーへたどらない (言語サーバーはワークスペースのルート)。
-    /// <see langword="null"/> なら止めない (CLI)。
-    /// </summary>
+    // エンジンとプロジェクトを探すとき、これより上のフォルダーへたどらない (言語サーバーはワークスペースのルート)。null なら止めない (CLI)。
     internal string? UnrealSearchStop { get; set; }
 
-    /// <summary>
-    /// Unity プロジェクトの <c>Library</c> と Unity Editor から、解析に必要なヘッダを出力するフォルダー (<c>--unity-generate</c>)。
-    /// 指定が無い場合は <see langword="null"/>。
-    /// </summary>
+    // Unity プロジェクトの Library と Unity Editor から、解析に必要なヘッダを出力するフォルダー (--unity-generate)。指定が無い場合は null。
     public string? UnityGenerateOutputPath { get; private set; }
 
-    /// <summary><c>--unity-generate</c> の実行前の確認に応答せず、「はい」と回答する (<c>--yes</c>)。</summary>
+    // --unity-generate の実行前の確認に応答せず、「はい」と回答する (--yes)。
     public bool AssumeYes { get; private set; }
 
-    /// <summary>設定ファイルのパス。指定が無い場合は <see langword="null"/>。</summary>
+    // 設定ファイルのパス。指定が無い場合は null。
     public string? ConfigPath { get; private set; }
 
-    /// <summary>設定ファイルを探さない場合 <see langword="true"/>。</summary>
+    // 設定ファイルを探さない場合 true。
     public bool NoConfig { get; private set; }
 
-    /// <summary>
-    /// 出力するファイルパスを相対化する基点。
-    /// </summary>
-    /// <remarks>
-    /// <b>SARIF と GitHub 形式では、これが正しくないと指摘が表示されない。</b>
-    /// GitHub はリポジトリのルートからの相対パスでファイルを特定するため、
-    /// 絶対パスのままではリポジトリ内のファイルへ対応づけられない。
-    /// 対応づかない指摘は何も伝えられずに捨てられ、
-    /// 「アップロードは成功したのに結果が表示されない」という分かりにくい失敗になる。
-    /// <para>
-    /// 省略時は現在の作業フォルダーを使う。
-    /// GitHub Actions では既定でリポジトリのルートになる。
-    /// </para>
-    /// </remarks>
+    // 出力するファイルパスを相対化する基点。
+    // SARIF と GitHub 形式では、これが正しくないと指摘が表示されない。GitHub はリポジトリのルートからの相対パスでファイルを特定するため、絶対パスのままではリポジトリ内のファイルへ対応づけられない。
+    // 対応づかない指摘は何も伝えられずに捨てられ、「アップロードは成功したのに結果が表示されない」という分かりにくい失敗になる。
+    // 省略時は現在の作業フォルダーを使う。GitHub Actions では既定でリポジトリのルートになる。
     public string? BasePath { get; private set; }
 
-    /// <summary>
-    /// 出力形式とは別に、ワークフローコマンドによる注釈も標準出力へ書くかどうか。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>--format sarif --output &lt;パス&gt; --annotate</c> という使い方を想定している。
-    /// SARIF をファイルへ出力しながら、PR に注釈をすぐに表示するという 2 つの目的を
-    /// <b>1 回の解析で</b>果たすためのものである。
-    /// </para>
-    /// </remarks>
+    // 出力形式とは別に、ワークフローコマンドによる注釈も標準出力へ書くかどうか。
+    // --format sarif --output <パス> --annotate という使い方を想定している。
+    // SARIF をファイルへ出力しながら、PR に注釈をすぐに表示するという 2 つの目的を1 回の解析で果たすためのものである。
     public bool Annotate { get; private set; }
 
-    /// <summary>
-    /// 解析の内訳を標準エラーへ出力するかどうか。
-    /// </summary>
-    /// <remarks>
-    /// <b>速さを測るためのもの。</b>
-    /// 標準出力ではなく標準エラーへ出力するのは、
-    /// JSON や SARIF の出力へ混ぜないためである。
-    /// </remarks>
+    // 解析の内訳を標準エラーへ出力するかどうか。
+    // 速さを測るためのもの。標準出力ではなく標準エラーへ出力するのは、JSON や SARIF の出力へ混ぜないためである。
     public bool ReportTimings { get; private set; }
 
-    /// <summary>
-    /// 実行のあいだで結果を持ち越すキャッシュファイルのパス。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>指定時にのみ有効になる。</b>
-    /// </para>
-    /// </remarks>
+    // 実行のあいだで結果を持ち越すキャッシュファイルのパス。
+    // 指定時にのみ有効になる。
     public string? CachePath { get; private set; }
 
-    /// <summary>照合に使うベースラインファイルのパス。</summary>
+    // 照合に使うベースラインファイルのパス。
     public string? BaselinePath { get; private set; }
 
-    /// <summary>ベースラインの出力先パス。</summary>
-    /// <remarks>
-    /// 指定された場合、解析結果をベースラインとして出力する。
-    /// 既存の指摘を凍結して導入するための操作であり、
-    /// このとき指摘があっても終了コードは 0 になる。
-    /// </remarks>
+    // ベースラインの出力先パス。
+    // 指定された場合、解析結果をベースラインとして出力する。既存の指摘を凍結して導入するための操作であり、このとき指摘があっても終了コードは 0 になる。
     public string? WriteBaselinePath { get; private set; }
 
-    /// <summary>
-    /// Unity プロジェクトのルートフォルダー。
-    /// </summary>
-    /// <remarks>
-    /// <b>利用者に明示的に指定してもらうものである。</b>
-    /// URP のシェーダーは <c>Packages/com.unity.render-pipelines.universal/...</c> の形で
-    /// ヘッダを参照しており、パッケージの実体はプロジェクト配下にある。
-    /// 指定が無い場合に解決できるのは、インストール済みの Editor に同梱されたパッケージだけになる。
-    /// どちらからも解決できなければ uniform の一覧が不完全になり、
-    /// 誤検出を避けるためにルールが自ら検査を見送る (<c>CF0101</c>)。
-    /// <c>#include</c> を 1 つも解決できなかった場合は <c>TOOL0004</c> のエラーになる。
-    /// </remarks>
+    // Unity プロジェクトのルートフォルダー。
+    // 利用者に明示的に指定してもらうものである。
+    // URP のシェーダーは Packages/com.unity.render-pipelines.universal/... の形でヘッダを参照しており、パッケージの実体はプロジェクト配下にある。
+    // 指定が無い場合に解決できるのは、インストール済みの Editor に同梱されたパッケージだけになる。
+    // どちらからも解決できなければ uniform の一覧が不完全になり、誤検出を避けるためにルールが自ら検査を見送る (CF0101)。
+    // #include を 1 つも解決できなかった場合は TOOL0004 のエラーになる。
     public string? UnityProjectPath { get; private set; }
 
-    /// <summary>
-    /// Unity Editor のデータフォルダー。
-    /// </summary>
-    /// <remarks>
-    /// Unity 同梱のヘッダ (<c>CGIncludes</c>) と、Editor に同梱された
-    /// URP / HDRP のパッケージ (<c>BuiltInPackages</c>) はここから解決する。
-    /// 省略した場合、<see cref="UnityProjectPath"/> の
-    /// <c>ProjectSettings/ProjectVersion.txt</c> から推定を試み、
-    /// プロジェクトの指定も無ければインストール済みで最も新しいものを使う。
-    /// </remarks>
+    // Unity Editor のデータフォルダー。
+    // Unity 同梱のヘッダ (CGIncludes) と、Editor に同梱されたURP / HDRP のパッケージ (BuiltInPackages) はここから解決する。
+    // 省略した場合、UnityProjectPath のProjectSettings/ProjectVersion.txt から推定を試み、プロジェクトの指定も無ければインストール済みで最も新しいものを使う。
     public string? UnityEditorDataPath { get; private set; }
 
-    /// <summary>
-    /// <c>--unity-generate</c> で生成したフォルダー (設定ファイルの <c>unity: generated</c>)。指定が無い場合は <see langword="null"/>。
-    /// </summary>
-    /// <remarks>
-    /// プロジェクトの <c>Library/PackageCache</c> と、プロジェクトと同じバージョンの Unity Editor が見つからないときに、代わりに読み込む。
-    /// コマンドラインでは指定しない (設定ファイルに書く)。
-    /// </remarks>
+    // --unity-generate で生成したフォルダー (設定ファイルの unity: generated)。指定が無い場合は null。
+    // プロジェクトの Library/PackageCache と、プロジェクトと同じバージョンの Unity Editor が見つからないときに、代わりに読み込む。コマンドラインでは指定しない (設定ファイルに書く)。
     internal string? UnityGeneratedDirectory { get; private set; }
 
-    /// <summary>
-    /// コマンドラインで指定されていない Unity のパスを、設定ファイルの値で埋める。
-    /// </summary>
-    /// <param name="projectPath">設定ファイルの <c>unity: project</c>。</param>
-    /// <param name="editorDataPath">設定ファイルの <c>unity: editor</c>。</param>
-    /// <param name="generatedDirectory">設定ファイルの <c>unity: generated</c>。</param>
-    /// <remarks>
-    /// <b>コマンドラインの指定が優先される。</b> 設定ファイルはリポジトリの既定で、コマンドラインは実行時の指定である。
-    /// ここで補完すると、パスを参照する側 (include の解決、環境の表示、キャッシュの鍵) は出どころを区別する必要がない。
-    /// </remarks>
+    // コマンドラインで指定されていない Unity のパスを、設定ファイルの値で埋める。
+    // projectPath は設定ファイルの unity: project。
+    // editorDataPath は設定ファイルの unity: editor。
+    // generatedDirectory は設定ファイルの unity: generated。
+    // コマンドラインの指定が優先される。 設定ファイルはリポジトリの既定で、コマンドラインは実行時の指定である。
+    // ここで補完すると、パスを参照する側 (include の解決、環境の表示、キャッシュの鍵) は出どころを区別する必要がない。
     internal void UseConfigurationDefaults(string? projectPath, string? editorDataPath, string? generatedDirectory = null)
     {
         UnityProjectPath ??= projectPath;
@@ -227,14 +134,10 @@ internal sealed class CommandLineOptions
         UnityGeneratedDirectory ??= generatedDirectory;
     }
 
-    /// <summary>
-    /// Unity だけの指定 (<c>--profile</c> / <c>--unity-project</c> / <c>--unity-editor</c>) を外す。
-    /// </summary>
-    /// <remarks>
-    /// Unity 以外の環境で、Unity のプロジェクトのパスが探索パスに混ざらないようにする。
-    /// CLI は外す前に指定を覚えておき、エラーにする (<see cref="EffectiveSettings.UnityOnlyCommandLineOptions"/>)。
-    /// 言語サーバーはワークスペースから推定した <c>--unity-project</c> を渡すため、この処理で通知せずに解除される。
-    /// </remarks>
+    // Unity だけの指定 (--profile / --unity-project / --unity-editor) を外す。
+    // Unity 以外の環境で、Unity のプロジェクトのパスが探索パスに混ざらないようにする。
+    // CLI は外す前に指定を覚えておき、エラーにする (EffectiveSettings.UnityOnlyCommandLineOptions)。
+    // 言語サーバーはワークスペースから推定した --unity-project を渡すため、この処理で通知せずに解除される。
     internal void ClearUnityOptions()
     {
         Profile = null;
@@ -243,17 +146,12 @@ internal sealed class CommandLineOptions
         UnityGeneratedDirectory = null;
     }
 
-    /// <summary>
-    /// 使う設定ファイルと環境を決めた写しを作る。ファイルを (設定ファイル, 環境) ごとに分けて解析するためにある。
-    /// </summary>
-    /// <param name="configPath">使う設定ファイル。<see langword="null"/> なら設定ファイルを使わない。</param>
-    /// <param name="environment">環境の名前。<see langword="null"/> なら変えない (コマンドラインか設定ファイルの指定)。</param>
-    /// <returns>写し。</returns>
-    /// <remarks>
-    /// 設定を作る処理 (<see cref="EffectiveSettings.Create(CommandLineOptions, ImmutableArray{HostEnvironment})"/>) は指定を書き換える
-    /// (<see cref="UseConfigurationDefaults"/> / <see cref="ClearUnityOptions"/>)。
-    /// 書き換える前の指定から写しを作ること。書き換えた後から作ると、ほかの設定ファイルの値がコマンドラインの指定として残る。
-    /// </remarks>
+    // 使う設定ファイルと環境を決めた写しを作る。ファイルを (設定ファイル, 環境) ごとに分けて解析するためにある。
+    // configPath は使う設定ファイル。null なら設定ファイルを使わない。
+    // environment は環境の名前。null なら変えない (コマンドラインか設定ファイルの指定)。
+    // 写し。
+    // 設定を作る処理 (EffectiveSettings.Create(CommandLineOptions, ImmutableArray{HostEnvironment})) は指定を書き換える(UseConfigurationDefaults / ClearUnityOptions)。
+    // 書き換える前の指定から写しを作ること。書き換えた後から作ると、ほかの設定ファイルの値がコマンドラインの指定として残る。
     internal CommandLineOptions For(string? configPath, string? environment)
     {
         CommandLineOptions copy = Clone();
@@ -268,89 +166,60 @@ internal sealed class CommandLineOptions
         return copy;
     }
 
-    /// <summary>そのままの写しを作る。設定を作る処理が書き換える前の指定を残すために使う。</summary>
-    /// <returns>写し。</returns>
+    // そのままの写しを作る。設定を作る処理が書き換える前の指定を残すために使う。
+    // 写し。
     internal CommandLineOptions Clone() => (CommandLineOptions)MemberwiseClone();
 
-    /// <summary><c>#include</c> の探索パス。</summary>
+    // #include の探索パス。
     public ImmutableArray<string> IncludePaths { get; private set; } = [];
 
-    /// <summary>
-    /// 解析時に定義済みとするマクロ。<c>NAME</c> または <c>NAME=VALUE</c> の形。
-    /// </summary>
-    /// <remarks>
-    /// 展開は単一構成でしか行わないため、どの構成で解析するかをここで選ぶ。
-    /// </remarks>
+    // 解析時に定義済みとするマクロ。NAME または NAME=VALUE の形。
+    // 展開は単一構成でしか行わないため、どの構成で解析するかをここで選ぶ。
     public ImmutableArray<string> Defines { get; private set; } = [];
 
-    /// <summary>
-    /// 展開するシンボルバリアントの上限。省略した場合は既定値。
-    /// </summary>
-    /// <remarks>
-    /// <b>上げると見落としは減り、解析時間は伸びる。</b>
-    /// 宣言されたシンボルはどれも C# から切り替えられるため、
-    /// 展開しなかった経路は一度も読まれない。
-    /// 調べきれなかったことは <c>CF0102</c> として報告する。
-    /// </remarks>
+    // 展開するシンボルバリアントの上限。省略した場合は既定値。
+    // 上げると見落としは減り、解析時間は伸びる。宣言されたシンボルはどれも C# から切り替えられるため、展開しなかった経路は一度も読まれない。調べきれなかったことは CF0102 として報告する。
     public int? MaxSymbolVariants { get; private set; }
 
-    /// <summary>解析対象のファイルまたはフォルダーのパス。</summary>
+    // 解析対象のファイルまたはフォルダーのパス。
     public ImmutableArray<string> InputPaths { get; private set; } = [];
 
-    /// <summary>診断の出力形式。</summary>
+    // 診断の出力形式。
     public OutputFormat Format { get; private set; }
 
-    /// <summary>
-    /// この重要度以上の指摘があれば <see cref="ExitCode.DiagnosticsFound"/> を返す、という閾値。
-    /// </summary>
+    // この重要度以上の指摘があれば ExitCode.DiagnosticsFound を返す、という閾値。
     public DiagnosticSeverity ErrorOn { get; private set; } = DiagnosticSeverity.Warning;
 
-    /// <summary>
-    /// 出力対象とする指摘の最低重要度 (<c>--min-severity</c>)。設定ファイルの <c>report: min-severity</c> より優先する。
-    /// </summary>
-    /// <remarks>
-    /// 出力対象を絞り込みますが、終了コードは <see cref="ErrorOn"/> に従い、すべての指摘を基に決定する。
-    /// 表示を絞ったことで CI の合否が変わらないようにするためである。
-    /// </remarks>
+    // 出力対象とする指摘の最低重要度 (--min-severity)。設定ファイルの report: min-severity より優先する。
+    // 出力対象を絞り込みますが、終了コードは ErrorOn に従い、すべての指摘を基に決定する。表示を絞ったことで CI の合否が変わらないようにするためである。
     public DiagnosticSeverity? MinSeverity { get; private set; }
 
-    /// <summary>
-    /// ヘッダ内の指摘に、どのシェーダーから取り込んだかの経路をどこまで表示するか (<c>--include-trace</c>)。
-    /// 設定ファイルの <c>report: include-trace</c> より優先する。指定が無ければ <see langword="null"/>。
-    /// </summary>
+    // ヘッダ内の指摘に、どのシェーダーから取り込んだかの経路をどこまで表示するか (--include-trace)。設定ファイルの report: include-trace より優先する。指定が無ければ null。
     public Reporting.IncludeTraceMode? IncludeTrace { get; private set; }
 
-    /// <summary>出力先ファイルのパス。<see langword="null"/> の場合は標準出力へ書く。</summary>
+    // 出力先ファイルのパス。null の場合は標準出力へ書く。
     public string? OutputPath { get; private set; }
 
-    /// <summary>実装されている全ルールを一覧表示するかどうか。</summary>
+    // 実装されている全ルールを一覧表示するかどうか。
     public bool ListRules { get; private set; }
 
-    /// <summary>
-    /// 解析はせずに、解析が使う環境 (設定ファイル・Unity のインストール先・パッケージの解決先) を表示するかどうか。
-    /// </summary>
+    // 解析はせずに、解析が使う環境 (設定ファイル・Unity のインストール先・パッケージの解決先) を表示するかどうか。
     public bool ShowEnvironment { get; private set; }
 
-    /// <summary>使い方を表示するかどうか。</summary>
+    // 使い方を表示するかどうか。
     public bool ShowHelp { get; private set; }
 
-    /// <summary>修正をファイルに書き込むか、差分を表示するか (<c>--fix</c> / <c>--fix-dry-run</c>)。</summary>
+    // 修正をファイルに書き込むか、差分を表示するか (--fix / --fix-dry-run)。
     public FixMode Fix { get; private set; }
 
-    /// <summary>
-    /// 修正するルールの ID (<c>--fix-rule</c>)。空ならすべてのルール。
-    /// </summary>
-    /// <remarks>
-    /// 指定したルールは、既定の候補でない修正も、候補が 1 つだけなら適用する (<see cref="Fixing.FixPlan"/>)。
-    /// </remarks>
+    // 修正するルールの ID (--fix-rule)。空ならすべてのルール。
+    // 指定したルールは、既定の候補でない修正も、候補が 1 つだけなら適用する (Fixing.FixPlan)。
     public ImmutableArray<string> FixRuleIds { get; private set; } = [];
 
-    /// <summary>バージョンを表示するかどうか。</summary>
+    // バージョンを表示するかどうか。
     public bool ShowVersion { get; private set; }
 
-    /// <summary>
-    /// 値を取らないオプションと、それが立てる設定。
-    /// </summary>
+    // 値を取らないオプションと、それが立てる設定。
     private static readonly FrozenDictionary<string, Action<CommandLineOptions>> Flags =
         new Dictionary<string, Action<CommandLineOptions>>(StringComparer.Ordinal)
         {
@@ -367,13 +236,8 @@ internal sealed class CommandLineOptions
             ["--fix-dry-run"] = o => o.Fix |= FixMode.DryRun,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 値を取るオプションと、その値の受け取り方。
-    /// </summary>
-    /// <remarks>
-    /// 受け取り方は、値が不正ならエラーメッセージを、受け取れたら <see langword="null"/> を返す。
-    /// 値が無いことは表を引く側で先に判定するので、ここに来る値は必ずある。
-    /// </remarks>
+    // 値を取るオプションと、その値の受け取り方。
+    // 受け取り方は、値が不正ならエラーメッセージを、受け取れたら null を返す。値が無いことは表を引く側で先に判定するので、ここに来る値は必ずある。
     private static readonly FrozenDictionary<string, Func<CommandLineOptions, string, string?>> ValueOptions =
         new Dictionary<string, Func<CommandLineOptions, string, string?>>(StringComparer.Ordinal)
         {
@@ -401,18 +265,13 @@ internal sealed class CommandLineOptions
             ["--fix-rule"] = ReadFixRules,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>
-    /// コマンドライン引数を解析する。
-    /// </summary>
-    /// <param name="args">解析する引数。</param>
-    /// <param name="options">解析に成功した場合の結果。</param>
-    /// <param name="error">解析に失敗した場合のエラーメッセージ。</param>
-    /// <returns>解析に成功した場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>オプションは表 (<see cref="Flags"/> / <see cref="ValueOptions"/>) を参照する。</b>
-    /// 値の取り出しと失敗したときの後始末をオプションごとに書くと、
-    /// オプションを追加するたびに同じ手順を記述することになり、記述漏れのあるオプションだけが機能しなくなる。
-    /// </remarks>
+    // コマンドライン引数を解析する。
+    // args は解析する引数。
+    // options は解析に成功した場合の結果。
+    // error は解析に失敗した場合のエラーメッセージ。
+    // 解析に成功した場合は true。
+    // オプションは表 (Flags / ValueOptions) を参照する。
+    // 値の取り出しと失敗したときの後始末をオプションごとに書くと、オプションを追加するたびに同じ手順を記述することになり、記述漏れのあるオプションだけが機能しなくなる。
     public static bool TryParse(
         string[] args,
         [NotNullWhen(true)] out CommandLineOptions? options,
@@ -440,10 +299,10 @@ internal sealed class CommandLineOptions
         return error is null;
     }
 
-    /// <summary>引数を先頭から読み、設定に反映する。</summary>
-    /// <param name="parsed">反映する先。</param>
-    /// <param name="args">全引数。</param>
-    /// <returns>エラーメッセージ。読み切れた場合は <see langword="null"/>。</returns>
+    // 引数を先頭から読み、設定に反映する。
+    // parsed は反映する先。
+    // args は全引数。
+    // エラーメッセージ。読み切れた場合は null。
     private static string? Read(CommandLineOptions parsed, string[] args)
     {
         for (int i = 0; i < args.Length; i++)
@@ -482,19 +341,18 @@ internal sealed class CommandLineOptions
         return null;
     }
 
-    /// <summary>そのまま受け取る値を反映する。</summary>
-    /// <param name="assign">反映する操作。</param>
-    /// <returns>常に <see langword="null"/> (受け取れた)。</returns>
+    // そのまま受け取る値を反映する。
+    // assign は反映する操作。
+    // 常に null (受け取れた)。
     private static string? Set(Action assign)
     {
         assign();
         return null;
     }
 
-    /// <summary><c>--fix-rule</c> の値を読む。カンマで区切って複数を書ける。</summary>
-    /// <param name="parsed">反映する先。</param>
-    /// <param name="value">指定された値。</param>
-    /// <returns>エラーメッセージ。受け取れた場合は <see langword="null"/>。</returns>
+    // --fix-rule の値を読む。カンマで区切って複数を書ける。
+    // parsed は反映する先。
+    // エラーメッセージ。受け取れた場合は null。
     private static string? ReadFixRules(CommandLineOptions parsed, string value)
     {
         string[] ids = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -508,13 +366,10 @@ internal sealed class CommandLineOptions
         return null;
     }
 
-    /// <summary>修正のオプションの組み合わせを確認する。</summary>
-    /// <param name="parsed">解析した指定。</param>
-    /// <returns>エラーメッセージ。問題が無ければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>ファイルを書き換える指定なので、ほかの動作と組み合わせたときの意味が決まらないものはエラーにする。</b>
-    /// 例えば <c>--write-baseline</c> と組み合わせると、修正の前と後のどちらの指摘を記録するのかが決まらない。
-    /// </remarks>
+    // 修正のオプションの組み合わせを確認する。
+    // parsed は解析した指定。
+    // エラーメッセージ。問題が無ければ null。
+    // ファイルを書き換える指定なので、ほかの動作と組み合わせたときの意味が決まらないものはエラーにする。例えば --write-baseline と組み合わせると、修正の前と後のどちらの指摘を記録するのかが決まらない。
     private static string? CheckFixOptions(CommandLineOptions parsed)
     {
         if (parsed.Fix == (FixMode.Write | FixMode.DryRun))
@@ -539,10 +394,9 @@ internal sealed class CommandLineOptions
         return conflicting is null ? null : $"{option} は {conflicting} と同時に指定できません。";
     }
 
-    /// <summary><c>--format</c> の値を読む。</summary>
-    /// <param name="parsed">反映する先。</param>
-    /// <param name="value">指定された値。</param>
-    /// <returns>エラーメッセージ。受け取れた場合は <see langword="null"/>。</returns>
+    // --format の値を読む。
+    // parsed は反映する先。
+    // エラーメッセージ。受け取れた場合は null。
     private static string? ReadFormat(CommandLineOptions parsed, string value)
     {
         if (!Enum.TryParse(value, ignoreCase: true, out OutputFormat format))
@@ -554,10 +408,9 @@ internal sealed class CommandLineOptions
         return null;
     }
 
-    /// <summary><c>--error-on</c> の値を読む。</summary>
-    /// <param name="parsed">反映する先。</param>
-    /// <param name="value">指定された値。</param>
-    /// <returns>エラーメッセージ。受け取れた場合は <see langword="null"/>。</returns>
+    // --error-on の値を読む。
+    // parsed は反映する先。
+    // エラーメッセージ。受け取れた場合は null。
     private static string? ReadErrorOn(CommandLineOptions parsed, string value)
     {
         if (!Enum.TryParse(value, ignoreCase: true, out DiagnosticSeverity severity)
@@ -570,10 +423,9 @@ internal sealed class CommandLineOptions
         return null;
     }
 
-    /// <summary><c>--min-severity</c> の値を読む。</summary>
-    /// <param name="parsed">反映する先。</param>
-    /// <param name="value">指定された値。</param>
-    /// <returns>エラーメッセージ。受け取れた場合は <see langword="null"/>。</returns>
+    // --min-severity の値を読む。
+    // parsed は反映する先。
+    // エラーメッセージ。受け取れた場合は null。
     private static string? ReadMinSeverity(CommandLineOptions parsed, string value)
     {
         if (!Enum.TryParse(value, ignoreCase: true, out DiagnosticSeverity severity)
@@ -586,10 +438,9 @@ internal sealed class CommandLineOptions
         return null;
     }
 
-    /// <summary><c>--include-trace</c> の値を読む。</summary>
-    /// <param name="parsed">反映する先。</param>
-    /// <param name="value">指定された値。</param>
-    /// <returns>エラーメッセージ。受け取れた場合は <see langword="null"/>。</returns>
+    // --include-trace の値を読む。
+    // parsed は反映する先。
+    // エラーメッセージ。受け取れた場合は null。
     private static string? ReadIncludeTrace(CommandLineOptions parsed, string value)
     {
         if (Reporting.IncludeTraceModes.TryParse(value) is not { } mode)
@@ -601,10 +452,9 @@ internal sealed class CommandLineOptions
         return null;
     }
 
-    /// <summary><c>--profile</c> の値を読む。</summary>
-    /// <param name="parsed">反映する先。</param>
-    /// <param name="value">指定された値。</param>
-    /// <returns>エラーメッセージ。受け取れた場合は <see langword="null"/>。</returns>
+    // --profile の値を読む。
+    // parsed は反映する先。
+    // エラーメッセージ。受け取れた場合は null。
     private static string? ReadProfile(CommandLineOptions parsed, string value)
     {
         if (!RenderPipelineProfiles.TryGet(value, out _))
@@ -617,14 +467,10 @@ internal sealed class CommandLineOptions
         return null;
     }
 
-    /// <summary><c>--max-symbol-variants</c> の値を読む。</summary>
-    /// <param name="parsed">反映する先。</param>
-    /// <param name="value">指定された値。</param>
-    /// <returns>エラーメッセージ。受け取れた場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 負の数は「上限なし」に見えるが、そうは動かない。
-    /// 意図と挙動がずれる指定は、何も伝えずに丸めることはせず断る。
-    /// </remarks>
+    // --max-symbol-variants の値を読む。
+    // parsed は反映する先。
+    // エラーメッセージ。受け取れた場合は null。
+    // 負の数は「上限なし」に見えるが、そうは動かない。意図と挙動がずれる指定は、何も伝えずに丸めることはせず断る。
     private static string? ReadMaxSymbolVariants(CommandLineOptions parsed, string value)
     {
         if (!int.TryParse(value, out int count) || count < 0)
@@ -636,8 +482,8 @@ internal sealed class CommandLineOptions
         return null;
     }
 
-    /// <summary>使い方の説明文を返す。</summary>
-    /// <returns>標準出力へ表示する説明文。</returns>
+    // 使い方の説明文を返す。
+    // 標準出力へ表示する説明文。
     public static string GetUsage() =>
         """
         shaderlyn - シェーダーの静的解析ツール (Unity ShaderLab / HLSL・Unreal Engine・GLSL)

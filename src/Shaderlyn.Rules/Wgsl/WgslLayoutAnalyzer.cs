@@ -7,27 +7,16 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// WGSL の型のメモリの配置 (WG0103) と大きさ (WG0339) を検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// WG0103: 構造体のメンバーの <c>@align(n)</c> は 2 の累乗で、型の揃え以上でなければならない。<c>@size(n)</c> は型の大きさ以上でなければならない。
-/// <c>var&lt;uniform&gt;</c> の配列 (構造体のメンバーの中も) の要素の間隔は 16 の倍数でなければならない。
-/// </para>
-/// <para>
-/// WG0339: 配列・構造体の大きさは 2147483647 バイトまで (naga の「type is too large」)。メンバーや要素が大きすぎればそこで、全体が大きすぎれば型の名前の位置で報告する。
-/// </para>
-/// </remarks>
+// WGSL の型のメモリの配置 (WG0103) と大きさ (WG0339) を検査する。
+// WG0103: 構造体のメンバーの @align(n) は 2 の累乗で、型の揃え以上でなければならない。@size(n) は型の大きさ以上でなければならない。
+// var<uniform> の配列 (構造体のメンバーの中も) の要素の間隔は 16 の倍数でなければならない。
+// WG0339: 配列・構造体の大きさは 2147483647 バイトまで (naga の「type is too large」)。メンバーや要素が大きすぎればそこで、全体が大きすぎれば型の名前の位置で報告する。
 internal sealed class WgslLayoutAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [WgslRuleDescriptors.InvalidLayout, WgslRuleDescriptors.TypeTooLarge];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -83,7 +72,7 @@ internal sealed class WgslLayoutAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>構造体のメンバーの @align / @size と、構造体の大きさ。</summary>
+    // 構造体のメンバーの @align / @size と、構造体の大きさ。
     private static void CheckStruct(WgslTypes types, WgslLayout layout, StructDeclarationSyntax structure, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         bool memberTooLarge = false;
@@ -126,7 +115,7 @@ internal sealed class WgslLayoutAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>型の大きさ (要素の中から先に見る)。</summary>
+    // 型の大きさ (要素の中から先に見る)。
     private static bool CheckSize(WgslLayout layout, WgslTypeRef type, ShaderSyntaxToken at, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         foreach (WgslTypeRef argument in type.Arguments.Where(a => a.Name.Length > 0))
@@ -146,7 +135,7 @@ internal sealed class WgslLayoutAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>var&lt;uniform&gt; の配列の要素の間隔 (16 の倍数)。</summary>
+    // var<uniform> の配列の要素の間隔 (16 の倍数)。
     private static void CheckUniformStride(WgslTypes types, WgslLayout layout, WgslTypeRef type, ShaderSyntaxToken at, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report, int depth)
     {
         if (depth > 16)

@@ -8,42 +8,34 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>GLSL のプロファイルの組み合わせ (glslang の <c>EProfile</c> のマスク)。</summary>
+// GLSL のプロファイルの組み合わせ (glslang の EProfile のマスク)。
 [Flags]
 internal enum GlslProfileMask
 {
-    /// <summary>プロファイルの無いデスクトップ (1.50 より前)。glslang の <c>ENoProfile</c>。</summary>
+    // プロファイルの無いデスクトップ (1.50 より前)。glslang の ENoProfile。
     None = 1,
 
-    /// <summary>デスクトップのコアプロファイル (1.50 以降)。</summary>
+    // デスクトップのコアプロファイル (1.50 以降)。
     Core = 2,
 
-    /// <summary>デスクトップの互換プロファイル。</summary>
+    // デスクトップの互換プロファイル。
     Compatibility = 4,
 
-    /// <summary>ES。</summary>
+    // ES。
     Es = 8,
 
-    /// <summary>ES 以外 (glslang の <c>~EEsProfile</c>)。</summary>
+    // ES 以外 (glslang の ~EEsProfile)。
     NotEs = None | Core | Compatibility,
 
-    /// <summary>すべて。</summary>
+    // すべて。
     All = NotEs | Es,
 }
 
-/// <summary>
-/// 1 つの GLSL の木について、glslang の <c>TParseVersions</c> の検査 (バージョン・プロファイル・拡張・ステージ・SPIR-V) を行う道具。
-/// glslang 16.6.0 の Versions.cpp を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// glslang の検査は <c>profileRequires(loc, EEsProfile, 310, ext, "feature")</c> のように書かれている。
-/// 同じ形の呼び出しにしておけば、glslang の検査をそのまま移せる。
-/// </para>
-/// <para>
-/// 拡張の振る舞いが <c>warn</c> のときに glslang が出す警告は出さない (使えるものとして扱う)。
-/// </para>
-/// </remarks>
+// 1 つの GLSL の木について、glslang の TParseVersions の検査 (バージョン・プロファイル・拡張・ステージ・SPIR-V) を行う道具。
+// glslang 16.6.0 の Versions.cpp を移したもの。
+// glslang の検査は profileRequires(loc, EEsProfile, 310, ext, "feature") のように書かれている。
+// 同じ形の呼び出しにしておけば、glslang の検査をそのまま移せる。
+// 拡張の振る舞いが warn のときに glslang が出す警告は出さない (使えるものとして扱う)。
 internal sealed partial class GlslRequirements
 {
     private readonly SyntaxTreeAnalysisContext _context;
@@ -76,42 +68,40 @@ internal sealed partial class GlslRequirements
         Extensions = new GlslExtensionTimeline(tree);
     }
 
-    /// <summary>言語のバージョン。</summary>
+    // 言語のバージョン。
     public int Version { get; }
 
-    /// <summary>ES か。</summary>
+    // ES か。
     public bool IsEs { get; }
 
-    /// <summary>プロファイル。</summary>
+    // プロファイル。
     public GlslProfileMask Profile { get; }
 
-    /// <summary>ステージ。</summary>
+    // ステージ。
     public GlslShaderStage? Stage { get; }
 
-    /// <summary>Vulkan 向けか。分からなければ <see langword="null"/>。</summary>
+    // Vulkan 向けか。分からなければ null。
     public bool? Vulkan { get; }
 
-    /// <summary>作る SPIR-V のバージョン (1.3 なら 103)。作らなければ 0、分からなければ <see langword="null"/>。</summary>
+    // 作る SPIR-V のバージョン (1.3 なら 103)。作らなければ 0、分からなければ null。
     public int? SpirvVersion { get; }
 
-    /// <summary>入力と出力の location をコンパイラが決めるか (glslang の <c>--auto-map-locations</c>)。</summary>
+    // 入力と出力の location をコンパイラが決めるか (glslang の --auto-map-locations)。
     public bool AutoMapLocations { get; }
 
-    /// <summary>uniform と buffer の binding をコンパイラが決めるか (glslang の <c>--auto-map-bindings</c>)。</summary>
+    // uniform と buffer の binding をコンパイラが決めるか (glslang の --auto-map-bindings)。
     public bool AutoMapBindings { get; }
 
-    /// <summary>拡張を有効にしていない <c>#include</c> を誤りにするか (設定ファイルの <c>glsl: compiler: glslang</c>)。</summary>
+    // 拡張を有効にしていない #include を誤りにするか (設定ファイルの glsl: compiler: glslang)。
     public bool IncludeRequiresExtension { get; }
 
-    /// <summary>位置ごとの拡張の振る舞い。</summary>
+    // 位置ごとの拡張の振る舞い。
     public GlslExtensionTimeline Extensions { get; }
 
-    /// <summary>木から作る。言語のバージョンが分からない木 (取り込まれる断片) なら作らない。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">木。</param>
-    /// <param name="reported">報告済みの位置と文。木をまたいで重ねて報告しないために、呼ぶ側で 1 つ持つ。</param>
-    /// <returns>道具。作れなければ <see langword="null"/>。</returns>
+    // 木から作る。言語のバージョンが分からない木 (取り込まれる断片) なら作らない。
+    // program は木。
+    // reported は報告済みの位置と文。木をまたいで重ねて報告しないために、呼ぶ側で 1 つ持つ。
+    // 道具。作れなければ null。
     public static GlslRequirements? Create(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -121,20 +111,18 @@ internal sealed partial class GlslRequirements
             ? new GlslRequirements(context, compilation, program.Tree, language, version, reported)
             : null;
 
-    /// <summary>トークンの時点で拡張を有効にしているか (glslang の <c>extensionTurnedOn</c>)。</summary>
-    /// <param name="extension">拡張の名前。</param>
-    /// <param name="at">位置のトークン。</param>
-    /// <returns>有効なら <see langword="true"/>。</returns>
+    // トークンの時点で拡張を有効にしているか (glslang の extensionTurnedOn)。
+    // extension は拡張の名前。
+    // at は位置のトークン。
+    // 有効なら true。
     public bool IsOn(string extension, ShaderSyntaxToken at) => Extensions.IsOn(extension, at);
 
-    /// <summary>
-    /// そのプロファイルなら、バージョンが <paramref name="minVersion"/> 以上か、拡張のどれかを有効にしていなければならない (glslang の <c>profileRequires</c>)。
-    /// </summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="profiles">検査するプロファイル。</param>
-    /// <param name="minVersion">使えるバージョン。0 ならバージョンでは使えない (拡張が要る)。</param>
-    /// <param name="extensions">使えるようにする拡張。</param>
-    /// <param name="feature">機能の名前。文に入れる。</param>
+    // そのプロファイルなら、バージョンが minVersion 以上か、拡張のどれかを有効にしていなければならない (glslang の profileRequires)。
+    // at は位置のトークン。
+    // profiles は検査するプロファイル。
+    // minVersion は使えるバージョン。0 ならバージョンでは使えない (拡張が要る)。
+    // extensions は使えるようにする拡張。
+    // feature は機能の名前。文に入れる。
     public void ProfileRequires(ShaderSyntaxToken at, GlslProfileMask profiles, int minVersion, IReadOnlyList<string> extensions, string feature)
     {
         if ((Profile & profiles) == 0
@@ -160,10 +148,10 @@ internal sealed partial class GlslRequirements
         Report(GlslRuleDescriptors.NotAvailable, at, $"{feature} は {DescribeVersion()} では使用できません。{hint}");
     }
 
-    /// <summary>そのプロファイルでなければならない (glslang の <c>requireProfile</c>)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="profiles">使えるプロファイル。</param>
-    /// <param name="feature">機能の名前。</param>
+    // そのプロファイルでなければならない (glslang の requireProfile)。
+    // at は位置のトークン。
+    // profiles は使えるプロファイル。
+    // feature は機能の名前。
     public void RequireProfile(ShaderSyntaxToken at, GlslProfileMask profiles, string feature)
     {
         if ((Profile & profiles) == 0)
@@ -172,11 +160,11 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>拡張のどれかを有効にしていなければならない (glslang の <c>requireExtensions</c>)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="extensions">拡張。</param>
-    /// <param name="feature">機能の名前。</param>
-    /// <returns>有効にしていれば <see langword="true"/>。</returns>
+    // 拡張のどれかを有効にしていなければならない (glslang の requireExtensions)。
+    // at は位置のトークン。
+    // extensions は拡張。
+    // feature は機能の名前。
+    // 有効にしていれば true。
     public bool RequireExtensions(ShaderSyntaxToken at, IReadOnlyList<string> extensions, string feature)
     {
         if (extensions.Count == 0 || extensions.Any(e => IsOn(e, at)))
@@ -191,10 +179,10 @@ internal sealed partial class GlslRequirements
         return false;
     }
 
-    /// <summary>そのステージでなければならない (glslang の <c>requireStage</c>)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="stages">使えるステージ。</param>
-    /// <param name="feature">機能の名前。</param>
+    // そのステージでなければならない (glslang の requireStage)。
+    // at は位置のトークン。
+    // stages は使えるステージ。
+    // feature は機能の名前。
     public void RequireStage(ShaderSyntaxToken at, IReadOnlyCollection<GlslShaderStage> stages, string feature)
     {
         if (Stage is { } stage && !stages.Contains(stage))
@@ -203,11 +191,11 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>SPIR-V のバージョンが <paramref name="minimum"/> 以上でなければならない (glslang の「requires SPIR-V 1.3」)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="minimum">要る SPIR-V のバージョン (1.3 なら 103)。</param>
-    /// <param name="feature">機能の名前。</param>
-    /// <remarks>SPIR-V を作らない (0) か、バージョンが分からなければ何もしない。</remarks>
+    // SPIR-V のバージョンが minimum 以上でなければならない (glslang の「requires SPIR-V 1.3」)。
+    // at は位置のトークン。
+    // minimum は要る SPIR-V のバージョン (1.3 なら 103)。
+    // feature は機能の名前。
+    // SPIR-V を作らない (0) か、バージョンが分からなければ何もしない。
     public void RequireSpirv(ShaderSyntaxToken at, int minimum, string feature)
     {
         if (SpirvVersion is { } current && current > 0 && current < minimum)
@@ -219,16 +207,12 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>
-    /// 拡張を有効にする行 (<c>#extension X : enable</c>) を加える修正を作る。
-    /// </summary>
-    /// <param name="at">報告する位置のトークン。</param>
-    /// <param name="extension">有効にする拡張。</param>
-    /// <returns>修正。作れない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 同じファイルの <c>#version</c> の行の次に加える。<c>#version</c> が無ければファイルの先頭に加える。
-    /// ファイルにその拡張の <c>#extension</c> がすでにある場合は作らない (後ろの行の <c>disable</c> などで打ち消され、指摘が消えないことがある)。
-    /// </remarks>
+    // 拡張を有効にする行 (#extension X : enable) を加える修正を作る。
+    // at は報告する位置のトークン。
+    // extension は有効にする拡張。
+    // 修正。作れない場合は null。
+    // 同じファイルの #version の行の次に加える。#version が無ければファイルの先頭に加える。
+    // ファイルにその拡張の #extension がすでにある場合は作らない (後ろの行の disable などで打ち消され、指摘が消えないことがある)。
     private static DiagnosticFix? EnableExtensionFix(ShaderSyntaxToken at, string extension)
     {
         if (!TokenFixes.CanEdit(at) || at.Source is not { } source)
@@ -256,15 +240,15 @@ internal sealed partial class GlslRequirements
         return DiagnosticFix.Insert($"'{directive}' を追加する", position, line);
     }
 
-    /// <summary>報告する。同じ位置の同じ文は 1 度だけ。報告できない位置 (利用者のファイルでない) なら報告しない。</summary>
+    // 報告する。同じ位置の同じ文は 1 度だけ。報告できない位置 (利用者のファイルでない) なら報告しない。
     public void Report(DiagnosticDescriptor descriptor, ShaderSyntaxToken at, params object?[] arguments)
         => ReportWithFix(descriptor, at, null, arguments);
 
-    /// <summary>修正を添えて報告する。同じ位置の同じ文は 1 度だけ。</summary>
-    /// <param name="descriptor">ルール。</param>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="fix">修正。書き換える位置のファイルが報告の位置と違う場合は添えない。</param>
-    /// <param name="arguments">文の引数。</param>
+    // 修正を添えて報告する。同じ位置の同じ文は 1 度だけ。
+    // descriptor はルール。
+    // at は位置のトークン。
+    // fix は修正。書き換える位置のファイルが報告の位置と違う場合は添えない。
+    // arguments は文の引数。
     private void ReportWithFix(DiagnosticDescriptor descriptor, ShaderSyntaxToken at, DiagnosticFix? fix, params object?[] arguments)
     {
         if (!_compilation.IsReportable(at) || at.GetLocation() is not { } location)
@@ -285,7 +269,7 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>文に入れる、言語のバージョンとプロファイル。</summary>
+    // 文に入れる、言語のバージョンとプロファイル。
     private string DescribeVersion() => IsEs
         ? $"#version {Version} es"
         : Profile switch
@@ -295,7 +279,7 @@ internal sealed partial class GlslRequirements
             _ => $"#version {Version}",
         };
 
-    /// <summary>文に入れる、プロファイル。</summary>
+    // 文に入れる、プロファイル。
     private string DescribeProfile() => Profile switch
     {
         GlslProfileMask.Es => "ES",
@@ -304,11 +288,11 @@ internal sealed partial class GlslRequirements
         _ => $"プロファイルが存在しない #version {Version}",
     };
 
-    /// <summary>SPIR-V のバージョンを <c>1.3</c> の形にする。</summary>
+    // SPIR-V のバージョンを 1.3 の形にする。
     private static string DescribeSpirv(int version)
         => string.Create(CultureInfo.InvariantCulture, $"{version / 100}.{version % 100}");
 
-    /// <summary>文に入れる、ステージの名前。</summary>
+    // 文に入れる、ステージの名前。
     public static string DescribeStage(GlslShaderStage stage) => stage switch
     {
         GlslShaderStage.Vertex => "頂点シェーダー",

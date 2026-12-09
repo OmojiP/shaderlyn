@@ -12,35 +12,18 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 規則ごとに、実際に違反するシェーダーを置いて報告されることを確かめる。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>規則を足したら、それを破るシェーダーも足す。</b>
-/// 単体テストは中の作りを知ったうえで書くため、
-/// 「その作りのまま壊れていない」ことしか確かめられない。
-/// ここでは利用者が書くのと同じ形のシェーダーを 1 本置き、
-/// 端から端まで通して報告されることを見る。
-/// </para>
-/// <para>
-/// <see cref="すべての規則に違反するシェーダーがある"/> が、
-/// 置き忘れを見つける。規則を足して違反シェーダーを置かなければ落ちる。
-/// </para>
-/// </remarks>
+// 規則ごとに、実際に違反するシェーダーを置いて報告されることを確かめる。
+// 規則を足したら、それを破るシェーダーも足す。単体テストは中の作りを知ったうえで書くため、「その作りのまま壊れていない」ことしか確かめられない。
+// ここでは利用者が書くのと同じ形のシェーダーを 1 本置き、端から端まで通して報告されることを見る。
+// すべての規則に違反するシェーダーがある が、置き忘れを見つける。規則を足して違反シェーダーを置かなければ落ちる。
 public sealed class RuleFixtureTests
 {
-    /// <summary>違反するシェーダーを置いてある場所。</summary>
+    // 違反するシェーダーを置いてある場所。
     private static string FixtureDirectory =>
         Path.Combine(AppContext.BaseDirectory, "fixtures", "rules");
 
-    /// <summary>
-    /// 違反するシェーダーを置けない規則と、その理由。
-    /// </summary>
-    /// <remarks>
-    /// <b>ここに足すときは理由を書くこと。</b>
-    /// 理由を書けないなら、それは置けないのではなく置いていないだけである。
-    /// </remarks>
+    // 違反するシェーダーを置けない規則と、その理由。
+    // ここに足すときは理由を書くこと。理由を書けないなら、それは置けないのではなく置いていないだけである。
     private static readonly Dictionary<string, string> Exempt = new(StringComparer.Ordinal)
     {
         ["TOOL0001"] = "アナライザが例外を投げたときの報告。シェーダーの内容では起こせない",
@@ -216,7 +199,7 @@ public sealed class RuleFixtureTests
         ["UN0202"] = "Unity のバージョンが分かるときだけ報告するので、バージョンを渡さない fixture では起こせない",
     };
 
-    /// <summary>違反するシェーダーを置いてある規則。</summary>
+    // 違反するシェーダーを置いてある規則。
     public static TheoryData<string> Rules
     {
         get
@@ -237,8 +220,8 @@ public sealed class RuleFixtureTests
         }
     }
 
-    /// <summary>置いてある違反シェーダーの規則を列挙する。</summary>
-    /// <returns>規則の名前。</returns>
+    // 置いてある違反シェーダーの規則を列挙する。
+    // 規則の名前。
     private static IEnumerable<string> FixtureIds()
         => Directory.EnumerateFiles(FixtureDirectory, "*.shader")
             .Select(Path.GetFileNameWithoutExtension)
@@ -307,9 +290,9 @@ public sealed class RuleFixtureTests
         Assert.Contains("--include-path", message, StringComparison.Ordinal);
     }
 
-    /// <summary>違反するシェーダーを解析して診断を得る。</summary>
-    /// <param name="ruleId">対象の規則。</param>
-    /// <returns>検出した診断。</returns>
+    // 違反するシェーダーを解析して診断を得る。
+    // ruleId は対象の規則。
+    // 検出した診断。
     private static ImmutableArray<Diagnostic> Analyze(string ruleId)
     {
         string path = Path.Combine(FixtureDirectory, $"{ruleId}.shader");
@@ -334,19 +317,11 @@ public sealed class RuleFixtureTests
             .Analyze(compilation.CreateAnalysisTarget());
     }
 
-    /// <summary>
-    /// Unity のヘッダを、中身の無いファイルとして返す。
-    /// </summary>
-    /// <remarks>
-    /// <b>Unity がインストールされていなくても検証できなければならない。</b>
-    /// ここで見たいのは規則が働くかどうかであって、
-    /// Unity のヘッダの中身ではない。
-    /// 解決できたことにしないと、依存が揃っていない扱いになり
-    /// プロパティと uniform の対応検査が丸ごと見送られる。
-    /// </remarks>
+    // Unity のヘッダを、中身の無いファイルとして返す。
+    // Unity がインストールされていなくても検証できなければならない。ここで見たいのは規則が働くかどうかであって、Unity のヘッダの中身ではない。
+    // 解決できたことにしないと、依存が揃っていない扱いになりプロパティと uniform の対応検査が丸ごと見送られる。
     internal sealed class UnityHeaderStubResolver : IIncludeResolver
     {
-        /// <inheritdoc/>
         public bool TryResolve(
             string path,
             string includingFilePath,

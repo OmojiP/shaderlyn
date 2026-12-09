@@ -10,20 +10,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// <c>layout(…)</c> の名前と値を検査する (GL0001 / GL0002 / GL0102 / GL0103)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>setLayoutQualifier</c> (2 つ) を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 名前ごとに、使えるバージョン・プロファイル・拡張・ステージ・向け (Vulkan か) と、値の範囲を確かめる。
-/// 名前は glslang と同じく、大文字と小文字を区別しない。
-/// </para>
-/// <para>
-/// 値の式は、リテラル・<c>const</c> の変数・演算子を畳んで求める。求められない値 (組み込みの定数など) は検査しない。
-/// ステージが分からないファイル (<c>.glsl</c>) では、ステージによって変わる名前を検査しない。
-/// </para>
-/// </remarks>
+// layout(…) の名前と値を検査する (GL0001 / GL0002 / GL0102 / GL0103)。
+// glslang 16.6.0 の ParseHelper.cpp の setLayoutQualifier (2 つ) を移したもの。
+// 名前ごとに、使えるバージョン・プロファイル・拡張・ステージ・向け (Vulkan か) と、値の範囲を確かめる。名前は glslang と同じく、大文字と小文字を区別しない。
+// 値の式は、リテラル・const の変数・演算子を畳んで求める。求められない値 (組み込みの定数など) は検査しない。ステージが分からないファイル (.glsl) では、ステージによって変わる名前を検査しない。
 internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
 {
     // glslang の既定の資源の上限 (glslang-default-resource-limits)。
@@ -59,7 +49,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
         "size1x8", "size1x16", "size1x32", "size2x32", "size4x32",
     ];
 
-    /// <summary>イメージの形式の名前すべて。</summary>
+    // イメージの形式の名前すべて。
     internal static readonly ImmutableHashSet<string> ImageFormats =
         [.. EsFloatFormats, .. FloatFormats, .. EsIntFormats, .. IntFormats, .. EsUintFormats, .. UintFormats];
 
@@ -75,10 +65,8 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
     private static readonly string[] AepMeshShader = ["GL_NV_mesh_shader", "GL_EXT_mesh_shader"];
     private static readonly string[] ExplicitLocation = ["GL_ARB_separate_shader_objects", "GL_ARB_explicit_attrib_location"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         GlslRuleDescriptors.NotAvailable, GlslRuleDescriptors.NotAvailableInStage,
@@ -86,7 +74,6 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
         GlslRuleDescriptors.InvalidLayoutValue, GlslRuleDescriptors.LayoutRequired,
     ];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -132,7 +119,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>1 つの木の <c>layout(…)</c> を検査する。</summary>
+    // 1 つの木の layout(…) を検査する。
     private sealed partial class Checker
     {
         private readonly GlslRequirements _r;
@@ -223,7 +210,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
 
         private bool IsStage(params GlslShaderStage[] stages) => Stage is { } stage && stages.Contains(stage);
 
-        /// <summary>値を取らない名前 (glslang の 1 つ目の setLayoutQualifier)。知っている名前なら <see langword="true"/>。</summary>
+        // 値を取らない名前 (glslang の 1 つ目の setLayoutQualifier)。知っている名前なら true。
         private bool CheckName(ShaderSyntaxToken at, string id)
         {
             switch (id)
@@ -372,7 +359,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
             _r.ProfileRequires(at, GlslProfileMask.Es, 310, ["GL_EXT_shader_quad_control"], feature);
         }
 
-        /// <summary>イメージの形式 (<c>rgba8</c> など)。</summary>
+        // イメージの形式 (rgba8 など)。
         private bool CheckFormat(ShaderSyntaxToken at, string id)
         {
             bool esFormat = EsFloatFormats.Contains(id) || EsIntFormats.Contains(id) || EsUintFormats.Contains(id);
@@ -392,7 +379,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
             return true;
         }
 
-        /// <summary>ジオメトリ・テッセレーションの評価・メッシュのシェーダーの、プリミティブの名前。</summary>
+        // ジオメトリ・テッセレーションの評価・メッシュのシェーダーの、プリミティブの名前。
         private bool CheckPrimitiveName(ShaderSyntaxToken at, string id)
         {
             if (id == "triangles")
@@ -428,7 +415,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
                 or "cw" or "ccw" or "point_mode";
         }
 
-        /// <summary>フラグメントシェーダーの名前。</summary>
+        // フラグメントシェーダーの名前。
         private bool CheckFragmentName(ShaderSyntaxToken at, string id)
         {
             switch (id)
@@ -520,7 +507,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
             return false;
         }
 
-        /// <summary>値を取る名前 (glslang の 2 つ目の setLayoutQualifier)。</summary>
+        // 値を取る名前 (glslang の 2 つ目の setLayoutQualifier)。
         private void CheckValue(GlslLayoutEntry entry, string id)
         {
             ShaderSyntaxToken at = entry.Name;
@@ -581,7 +568,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
             CheckValueName(at, id, name, value, nonLiteral);
         }
 
-        /// <summary>値を取る名前ごとの検査。<paramref name="value"/> が <see langword="null"/> なら、値によらない検査だけをする。</summary>
+        // 値を取る名前ごとの検査。value が null なら、値によらない検査だけをする。
         private void CheckValueName(ShaderSyntaxToken at, string id, string name, long? value, bool nonLiteral)
         {
             void Value(string message) => Invalid(GlslRuleDescriptors.InvalidLayoutValue, at, message);
@@ -804,7 +791,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
             Invalid(GlslRuleDescriptors.UnknownLayoutIdentifier, at, $"'{name}' は{StageName}の layout で値を取る名前ではありません。");
         }
 
-        /// <summary>ステージごとの、値を取る名前。知っている名前なら <see langword="true"/>。</summary>
+        // ステージごとの、値を取る名前。知っている名前なら true。
         private bool CheckStageValue(ShaderSyntaxToken at, string id, string name, long? value, bool nonLiteral, Action<string> report, Action literal)
         {
             switch (Stage)
@@ -879,7 +866,7 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>コンピュート・タスク・メッシュのシェーダーの、ワークグループの大きさなど。</summary>
+        // コンピュート・タスク・メッシュのシェーダーの、ワークグループの大きさなど。
         private bool CheckWorkGroupValue(ShaderSyntaxToken at, string id, string name, long? value, bool nonLiteral, Action<string> report, Action literal)
         {
             if (id.StartsWith("local_size_", StringComparison.Ordinal))
@@ -941,10 +928,10 @@ internal sealed partial class GlslLayoutAnalyzer : SemanticRuleAnalyzer
             return false;
         }
 
-        /// <summary>値の式の名前を、関数の外の <c>const</c> の変数の値にする。</summary>
+        // 値の式の名前を、関数の外の const の変数の値にする。
         private GlslConstant? Resolve(ShaderSyntaxToken name) => _constants.GetValueOrDefault(name.Text);
 
-        /// <summary>値の式が、<c>const</c> でない変数を使っているか。</summary>
+        // 値の式が、const でない変数を使っているか。
         private bool IsUndeclared(ShaderSyntaxToken token)
             => token.Kind == ShaderSyntaxKind.IdentifierToken
                && token.Text is not ("true" or "false" or "int" or "uint" or "bool" or "float" or "double")

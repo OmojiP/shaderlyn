@@ -5,14 +5,8 @@ using Shaderlyn.LanguageServer.Protocol;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// メッセージの枠の読み書きの検証。
-/// </summary>
-/// <remarks>
-/// <b>ここが壊れると、症状は「たまに違う要求として届く」という形で出る。</b>
-/// 解析やルールをいくら見直しても原因に辿り着けないので、
-/// 枠の層だけを取り出して確かめる。
-/// </remarks>
+// メッセージの枠の読み書きの検証。
+// ここが壊れると、症状は「たまに違う要求として届く」という形で出る。解析やルールをいくら見直しても原因に辿り着けないので、枠の層だけを取り出して確かめる。
 public sealed class LspConnectionTests
 {
     [Fact]
@@ -64,9 +58,8 @@ public sealed class LspConnectionTests
         Assert.Equal($"Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n\r\n{body}", written);
     }
 
-    /// <summary>本体に <c>Content-Length</c> の枠を付ける。</summary>
-    /// <param name="body">本体。</param>
-    /// <returns>枠を付けたバイト列。</returns>
+    // 本体に Content-Length の枠を付ける。
+    // 枠を付けたバイト列。
     private static byte[] Frame(string body)
     {
         byte[] content = Encoding.UTF8.GetBytes(body);
@@ -78,12 +71,9 @@ public sealed class LspConnectionTests
         ];
     }
 
-    /// <summary>同じ大きさの領域を借りて塗りつぶす。</summary>
-    /// <param name="length">受け取ったメッセージの長さ。</param>
-    /// <remarks>
-    /// プールは直前に返した配列を返すことが多い。
-    /// 返ってこなかった場合、この検証は何も起きないだけで、誤って失敗はしない。
-    /// </remarks>
+    // 同じ大きさの領域を借りて塗りつぶす。
+    // length は受け取ったメッセージの長さ。
+    // プールは直前に返した配列を返すことが多い。返ってこなかった場合、この検証は何も起きないだけで、誤って失敗はしない。
     private static void Clobber(int length)
     {
         for (int i = 0; i < 4; i++)

@@ -7,101 +7,71 @@ using Shaderlyn.Hlsl.Syntax;
 
 namespace Shaderlyn.Slang.Parsing;
 
-/// <summary>
-/// Slang の構文解析。HLSL (2021) の構文に、Slang に固有の構文を足す。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 構文木にするもの: <c>func</c> の関数、<c>let</c> / <c>var</c> の変数、<c>__init</c>、ジェネリックの関数と構造体 (仮引数は読み飛ばす)、
-/// ポインターの型、<c>;</c> を省いた構造体と列挙型、<c>cbuffer</c>、<c>namespace</c>。
-/// </para>
-/// <para>
-/// 読み飛ばすもの (中の名前は、名前を解析していない場所の名前として残す): <c>import</c> / <c>module</c> / <c>implementing</c> / <c>__include</c>、
-/// <c>extension</c>、<c>typealias</c>、<c>associatedtype</c>、<c>property</c>、<c>__subscript</c>、<c>where</c> の制約、
-/// <c>is</c> / <c>as</c> の式、ラムダ式、<c>__target_switch</c>、<c>spirv_asm</c>。
-/// 読み飛ばした所では、「宣言が無い」を根拠にする検査がその名前を報告しない。
-/// </para>
-/// </remarks>
+// Slang の構文解析。HLSL (2021) の構文に、Slang に固有の構文を足す。
+// 構文木にするもの: func の関数、let / var の変数、__init、ジェネリックの関数と構造体 (仮引数は読み飛ばす)、ポインターの型、; を省いた構造体と列挙型、cbuffer、namespace。
+// 読み飛ばすもの (中の名前は、名前を解析していない場所の名前として残す): import / module / implementing / __include、extension、typealias、associatedtype、property、__subscript、where の制約、is / as の式、ラムダ式、__target_switch、spirv_asm。
+// 読み飛ばした所では、「宣言が無い」を根拠にする検査がその名前を報告しない。
 internal sealed class SlangParser : ShaderParser
 {
-    /// <summary>トークン列から解析器を作る。</summary>
-    /// <param name="tokens">プリプロセス済みのトークン列。</param>
+    // トークン列から解析器を作る。
+    // tokens はプリプロセス済みのトークン列。
     public SlangParser(ImmutableArray<ShaderSyntaxToken> tokens)
         : base(tokens)
     {
     }
 
-    /// <summary>トークン列から解析器を作る。</summary>
-    /// <param name="tokens">プリプロセス済みのトークン列。</param>
-    /// <param name="ownSource">解析対象のファイル。</param>
-    /// <param name="isUserInclude">利用者の取り込みか。</param>
+    // トークン列から解析器を作る。
+    // tokens はプリプロセス済みのトークン列。
+    // ownSource は解析対象のファイル。
+    // isUserInclude は利用者の取り込みか。
     public SlangParser(ImmutableArray<ShaderSyntaxToken> tokens, SourceText? ownSource, Func<string, bool>? isUserInclude = null)
         : base(tokens, ownSource, isUserInclude)
     {
     }
 
-    /// <summary>トークン列が、宣言の区切りで終わっているか。</summary>
-    /// <param name="tokens">トークン列。</param>
-    /// <returns>区切りで終わっていれば <see langword="true"/>。</returns>
+    // トークン列が、宣言の区切りで終わっているか。
+    // 区切りで終わっていれば true。
     public static bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens)
         => IsCompleteUnits(tokens, static t => new SlangParser(t));
 
-    /// <inheritdoc/>
     protected override string UnavailableSubject => "Slang";
 
-    /// <inheritdoc/>
     protected override bool AcceptsEnums => true;
 
-    /// <inheritdoc/>
     protected override bool ReportsEndOfFileAtTextEnd => true;
 
-    /// <inheritdoc/>
     protected override bool AcceptsTemplates => true;
 
-    /// <inheritdoc/>
     protected override bool AcceptsOperatorOverloading => true;
 
-    /// <inheritdoc/>
     protected override bool AcceptsBitfields => true;
 
-    /// <inheritdoc/>
     protected override bool AcceptsPointerTypes => true;
 
-    /// <inheritdoc/>
     protected override bool AllowsOmittedTypeSemicolon => true;
 
-    /// <inheritdoc/>
     protected override bool ModifierWordsCanBeNames => true;
 
-    /// <inheritdoc/>
     protected override bool AcceptsDottedTypeNames => true;
 
-    /// <inheritdoc/>
     protected override bool AcceptsArrayTypes => true;
 
-    /// <inheritdoc/>
-    /// <remarks>型の並びを扱う組み込み (__first(T)・__last(T)・__trimFirst(T)・__trimLast(T)・__packBranch(…)) は、型の位置に書ける (__first(T).Element value;)。</remarks>
+    // 型の並びを扱う組み込み (__first(T)・__last(T)・__trimFirst(T)・__trimLast(T)・__packBranch(…)) は、型の位置に書ける (__first(T).Element value;)。
     protected override bool TakesParenthesizedTypeArguments(string name) => name is "__first" or "__last" or "__trimFirst" or "__trimLast" or "__packBranch" or "functype";
 
-    /// <inheritdoc/>
     protected override bool TypeArgumentsTakeReturnType(string name) => name == "functype";
 
-    /// <inheritdoc/>
-    /// <remarks>slangc は typedef int; の ; を「unexpected token」(E20001) にする。</remarks>
+    // slangc は typedef int; の ; を「unexpected token」(E20001) にする。
     protected override bool RequiresTypedefName => true;
 
-    /// <inheritdoc/>
-    /// <remarks>Slang の列挙子は、[UnscopedEnum] を付けなければ型の名前で修飾して書く (enum Fruit { Apple } の Apple は Fruit.Apple)。</remarks>
+    // Slang の列挙子は、[UnscopedEnum] を付けなければ型の名前で修飾して書く (enum Fruit { Apple } の Apple は Fruit.Apple)。
     protected override bool EnumMembersNeedQualificationByDefault => !UnscopedEnums;
 
-    /// <summary>どの列挙型の列挙子も修飾せずに書けるか (<see cref="SlangLanguageOptions.UnscopedEnums"/>)。</summary>
+    // どの列挙型の列挙子も修飾せずに書けるか (SlangLanguageOptions.UnscopedEnums)。
     public bool UnscopedEnums { get; init; }
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// slangc 2026.19 に読ませて確かめた形。浮動小数は f・h・l をそれぞれ 1 つまで (h と l は組めない)、大文字と小文字をそろえる (1.0hf・1.0LF・1.0fl)。
-    /// 整数は u を 1 つまでと、l・ll・z のどれか 1 つ (ll は大文字と小文字をそろえる。1ull・1zu・1Lu)。d (1.0d) は誤り。
-    /// </remarks>
+    // slangc 2026.19 に読ませて確かめた形。浮動小数は f・h・l をそれぞれ 1 つまで (h と l は組めない)、大文字と小文字をそろえる (1.0hf・1.0LF・1.0fl)。
+    // 整数は u を 1 つまでと、l・ll・z のどれか 1 つ (ll は大文字と小文字をそろえる。1ull・1zu・1Lu)。d (1.0d) は誤り。
     protected override bool IsNumericSuffixAccepted(string suffix, bool floating)
     {
         if (floating)
@@ -121,14 +91,10 @@ internal sealed class SlangParser : ShaderParser
         return suffix.All(c => c is 'f' or 'F' or 'h' or 'H' or 'u' or 'U' or 'l' or 'L');
     }
 
-    /// <inheritdoc/>
     protected override bool IsBuiltInTypeName(string name) => SlangKeywords.IsKnownTypeName(name);
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// <c>vector&lt;int, 4&gt;</c> を <c>int4</c>、<c>matrix&lt;float, 2, 3&gt;</c> を <c>float2x3</c> にする (HLSL と同じ)。
-    /// 大きさを数で書いたものだけ。型引数を書かない <c>vector</c> は Slang には無いので、そろえない。
-    /// </remarks>
+    // vector<int, 4> を int4、matrix<float, 2, 3> を float2x3 にする (HLSL と同じ)。大きさを数で書いたものだけ。
+    // 型引数を書かない vector は Slang には無いので、そろえない。
     protected override string? GetCanonicalTypeName(ShaderSyntaxToken name, ShaderSyntaxToken? openAngle, ImmutableArray<ShaderSyntaxToken> templateArguments)
     {
         bool isVector = name.Text == "vector";
@@ -158,20 +124,15 @@ internal sealed class SlangParser : ShaderParser
             : templateArguments[0].Text + templateArguments[2].Text + "x" + templateArguments[4].Text;
     }
 
-    /// <inheritdoc/>
-    /// <remarks>Slang の <c>unsigned</c> と <c>signed</c> は修飾子でなく、ふつうの名前である (<c>unsigned int x;</c> は slangc 2026.19 の誤り。<c>struct unsigned {}</c> も書ける)。</remarks>
+    // Slang の unsigned と signed は修飾子でなく、ふつうの名前である (unsigned int x; は slangc 2026.19 の誤り。struct unsigned {} も書ける)。
     protected override bool IsDeclarationModifier(string text) => text is not ("unsigned" or "signed") && SlangKeywords.IsDeclarationModifier(text);
 
-    /// <inheritdoc/>
     protected override bool IsTypePrefixModifier(string text) => text is not ("unsigned" or "signed") && HlslKeywords.TypePrefixModifiers.Contains(text);
 
-    /// <inheritdoc/>
     protected override bool IsParameterModifier(string text) => HlslKeywords.MeshParameterModifiers.Contains(text);
 
-    /// <inheritdoc/>
     protected override bool IsBuiltInTemplateTypeName(string name) => name is "vector" or "matrix";
 
-    /// <inheritdoc/>
     protected override bool LooksLikeLanguageDeclaration()
     {
         if (Current.Kind != ShaderSyntaxKind.IdentifierToken)
@@ -210,19 +171,13 @@ internal sealed class SlangParser : ShaderParser
         return false;
     }
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// <c>__transparent_block { … }</c> (中の宣言は外側の型か名前空間のもの) と <c>__file_decl { … }</c> (中の宣言はファイルのもので、ブロックの外から見えない)。
-    /// <c>__file_decl</c> の中の宣言がほかのブロックから見えないことは見ない。
-    /// </remarks>
+    // __transparent_block { … } (中の宣言は外側の型か名前空間のもの) と __file_decl { … } (中の宣言はファイルのもので、ブロックの外から見えない)。
+    // __file_decl の中の宣言がほかのブロックから見えないことは見ない。
     protected override bool OpensTransparentBlock()
         => Current.Text is "__transparent_block" or "__file_decl" && Peek(1).Kind == ShaderSyntaxKind.OpenBraceToken;
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// 型の名前の作成の後ろにメンバーか添字が続く形 (<c>Texture2D(h).GetDimensions(…);</c>・<c>float4(v)[0] = 1;</c>) は式である。
-    /// 括弧で囲んだ宣言子 (<c>float4 (x);</c>) の後ろには、. も [ も来ない。
-    /// </remarks>
+    // 型の名前の作成の後ろにメンバーか添字が続く形 (Texture2D(h).GetDimensions(…);・float4(v)[0] = 1;) は式である。
+    // 括弧で囲んだ宣言子 (float4 (x);) の後ろには、. も [ も来ない。
     protected override bool LooksLikeLanguageExpression()
     {
         if (Peek(1).Kind != ShaderSyntaxKind.OpenParenToken)
@@ -252,8 +207,7 @@ internal sealed class SlangParser : ShaderParser
         return false;
     }
 
-    /// <inheritdoc/>
-    /// <remarks>GLSL の書き方の <c>layout(…)</c> を、括弧ごと修飾子として読む (Slang は GLSL の書き方も読む)。</remarks>
+    // GLSL の書き方の layout(…) を、括弧ごと修飾子として読む (Slang は GLSL の書き方も読む)。
     protected override bool TryParseModifierGroup(ImmutableArray<ShaderSyntaxToken>.Builder modifiers)
     {
         // 可変長の仮引数 (expand each T values)。後ろに名前が続くときだけ修飾子として読む。
@@ -282,7 +236,6 @@ internal sealed class SlangParser : ShaderParser
         return true;
     }
 
-    /// <inheritdoc/>
     protected override DeclarationSyntax? TryParseLanguageDeclaration(ImmutableArray<AttributeSyntax> attributes)
     {
         int start = Position;
@@ -402,7 +355,6 @@ internal sealed class SlangParser : ShaderParser
         return null;
     }
 
-    /// <inheritdoc/>
     protected override bool TryParseGenericParameters()
     {
         if (Current.Kind != ShaderSyntaxKind.LessThanToken)
@@ -483,7 +435,6 @@ internal sealed class SlangParser : ShaderParser
         return true;
     }
 
-    /// <inheritdoc/>
     protected override void SkipDeclarationSuffix()
     {
         List<ShaderSyntaxToken> skipped = [];
@@ -539,7 +490,6 @@ internal sealed class SlangParser : ShaderParser
         MarkUnanalyzed(skipped);
     }
 
-    /// <inheritdoc/>
     protected override StatementSyntax? TryParseLanguageStatement()
     {
         // $for(i in Range(0, 5)) { … } (コンパイル時に展開する繰り返し)。( ) の中は読み飛ばし、本体は文として読む。
@@ -674,8 +624,7 @@ internal sealed class SlangParser : ShaderParser
         return null;
     }
 
-    /// <inheritdoc/>
-    /// <remarks><c>if (let x = optional)</c>: 値があるときだけ x を宣言して通る。</remarks>
+    // if (let x = optional): 値があるときだけ x を宣言して通る。
     protected override ExpressionSyntax? TryParseLanguageCondition()
     {
         if (!(CurrentTextIs("let") || CurrentTextIs("var")) || Peek(1).Kind != ShaderSyntaxKind.IdentifierToken)
@@ -694,7 +643,6 @@ internal sealed class SlangParser : ShaderParser
             [keyword], type, [ShaderNodeOrTokenEntry.FromNode(declarator)], CreateMissingToken(ShaderSyntaxKind.SemicolonToken)));
     }
 
-    /// <inheritdoc/>
     protected override ExpressionSyntax? TryParseLanguagePostfix(ExpressionSyntax expression)
     {
         // 引数の無い添字 (x[]。__subscript() -> T を呼ぶ)。何を返すかは決めないので、読み飛ばした式にする。
@@ -752,7 +700,6 @@ internal sealed class SlangParser : ShaderParser
         return null;
     }
 
-    /// <inheritdoc/>
     protected override ExpressionSyntax? TryParseLanguagePrimary()
     {
         // 1.0d・0ZZ・0x1p0g (数のすぐ後ろに続けた名前)。字句解析は数と名前に分けるが、slangc は数の接尾辞として読み、使えない接尾辞の誤りにする。
@@ -913,7 +860,7 @@ internal sealed class SlangParser : ShaderParser
         return null;
     }
 
-    /// <summary><c>func name&lt;T&gt;(a : T, b : U) -&gt; R where … { … }</c> を読む。</summary>
+    // func name<T>(a : T, b : U) -> R where … { … } を読む。
     private DeclarationSyntax ParseFunc(ImmutableArray<AttributeSyntax> attributes, ImmutableArray<ShaderSyntaxToken> modifiers)
     {
         ShaderSyntaxToken keyword = Advance();
@@ -947,7 +894,7 @@ internal sealed class SlangParser : ShaderParser
         return FinishFunction(attributes, [.. modifiers, keyword], returnType, name, openParen, parameters, closeParen);
     }
 
-    /// <summary><c>__init(…) { … }</c> (構造体の作り方) を読む。</summary>
+    // __init(…) { … } (構造体の作り方) を読む。
     private DeclarationSyntax ParseInitializerFunction(ImmutableArray<AttributeSyntax> attributes, ImmutableArray<ShaderSyntaxToken> modifiers)
     {
         ShaderSyntaxToken name = Advance();
@@ -963,7 +910,7 @@ internal sealed class SlangParser : ShaderParser
         return FinishFunction(attributes, modifiers, MakeType(SynthesizeVoid(name)), name, openParen, parameters, closeParen);
     }
 
-    /// <summary>関数の本体か <c>;</c> を読んで、関数の宣言を作る。</summary>
+    // 関数の本体か ; を読んで、関数の宣言を作る。
     private FunctionDeclarationSyntax FinishFunction(
         ImmutableArray<AttributeSyntax> attributes,
         ImmutableArray<ShaderSyntaxToken> modifiers,
@@ -991,8 +938,8 @@ internal sealed class SlangParser : ShaderParser
         };
     }
 
-    /// <summary>仮引数の並び <c>( … )</c> を読む。</summary>
-    /// <param name="typeAfterName"><c>func</c> の形 (<c>a : T</c>) か。</param>
+    // 仮引数の並び ( … ) を読む。
+    // typeAfterName はfunc の形 (a : T) か。
     private (ShaderSyntaxToken OpenParen, ImmutableArray<ShaderNodeOrTokenEntry> Parameters, ShaderSyntaxToken CloseParen) ParseParameterList(bool typeAfterName)
     {
         ShaderSyntaxToken openParen = Advance();
@@ -1026,7 +973,7 @@ internal sealed class SlangParser : ShaderParser
         return (openParen, parameters.ToImmutable(), closeParen);
     }
 
-    /// <summary>今の位置の仮引数が <c>名前 : 型</c> の形か (修飾子を越えて見る)。</summary>
+    // 今の位置の仮引数が 名前 : 型 の形か (修飾子を越えて見る)。
     private bool LooksLikeNameColonTypeParameter()
     {
         int i = 0;
@@ -1039,7 +986,7 @@ internal sealed class SlangParser : ShaderParser
         return Peek(i).Kind == ShaderSyntaxKind.IdentifierToken && Peek(i + 1).Kind == ShaderSyntaxKind.ColonToken;
     }
 
-    /// <summary><c>func</c> の仮引数 (<c>inout a : T = 1</c>) を読む。</summary>
+    // func の仮引数 (inout a : T = 1) を読む。
     private ParameterSyntax ParseNameColonTypeParameter()
     {
         ImmutableArray<ShaderSyntaxToken> modifiers = ParseModifiers();
@@ -1070,7 +1017,7 @@ internal sealed class SlangParser : ShaderParser
         return new ParameterSyntax(modifiers, type, name, ranks, semantics, equals, defaultValue);
     }
 
-    /// <summary>型か、関数の型 (<c>functype(int, int) -&gt; float</c>) を読む。関数の型は、名前だけの分からない型にする。</summary>
+    // 型か、関数の型 (functype(int, int) -> float) を読む。関数の型は、名前だけの分からない型にする。
     private TypeSyntax ParseTypeOrFunctionType()
     {
         if (!CurrentTextIs("functype") || Peek(1).Kind != ShaderSyntaxKind.OpenParenToken)
@@ -1092,8 +1039,8 @@ internal sealed class SlangParser : ShaderParser
         return MakeType(keyword);
     }
 
-    /// <summary><c>let x = 1;</c> / <c>var y : float = 2.0;</c> / <c>let a = 1, b = 2;</c> を読む。</summary>
-    /// <remarks>型を書かない <c>let</c> / <c>var</c> は、型の名前をキーワードのトークンにする (型は推論されるが、今は分からないものとして扱う)。</remarks>
+    // let x = 1; / var y : float = 2.0; / let a = 1, b = 2; を読む。
+    // 型を書かない let / var は、型の名前をキーワードのトークンにする (型は推論されるが、今は分からないものとして扱う)。
     private DeclarationSyntax ParseLetOrVar(ImmutableArray<ShaderSyntaxToken> modifiers)
     {
         ShaderSyntaxToken keyword = Advance();
@@ -1137,7 +1084,7 @@ internal sealed class SlangParser : ShaderParser
         return new VariableDeclarationSyntax(all, type ?? MakeType(keyword), declarators.ToImmutable(), semicolon);
     }
 
-    /// <summary><c>cbuffer</c> / <c>tbuffer</c> を読む (HLSL と同じ)。</summary>
+    // cbuffer / tbuffer を読む (HLSL と同じ)。
     private ConstantBufferDeclarationSyntax ParseConstantBuffer()
     {
         ShaderSyntaxToken keyword = Advance();
@@ -1159,7 +1106,7 @@ internal sealed class SlangParser : ShaderParser
         return new ConstantBufferDeclarationSyntax(keyword, name, semantics, openBrace, members, closeBrace, semicolon);
     }
 
-    /// <summary><c>namespace a.b { … }</c> を読む。名前は <c>.</c> と <c>::</c> で区切ってよい。</summary>
+    // namespace a.b { … } を読む。名前は . と :: で区切ってよい。
     private DeclarationSyntax ParseNamespace()
     {
         ShaderSyntaxToken keyword = Advance();
@@ -1189,8 +1136,8 @@ internal sealed class SlangParser : ShaderParser
         return new NamespaceDeclarationSyntax(keyword, name, openBrace, members, closeBrace);
     }
 
-    /// <summary><c>extension T : IFoo { … }</c> を読み飛ばす。</summary>
-    /// <param name="readBody">本体の中も宣言として読み、<see cref="IncompleteDeclarationSyntax.BodyMembers"/> に入れるなら <see langword="true"/>。</param>
+    // extension T : IFoo { … } を読み飛ばす。
+    // readBody は本体の中も宣言として読み、IncompleteDeclarationSyntax.BodyMembers に入れるなら true。
     private IncompleteDeclarationSyntax SkipTypeLikeDeclaration(bool readBody = false)
     {
         List<ShaderSyntaxToken> skipped = [];
@@ -1222,7 +1169,7 @@ internal sealed class SlangParser : ShaderParser
         return new IncompleteDeclarationSyntax([.. skipped]) { BodyMembers = members };
     }
 
-    /// <summary><c>property x : T { get { … } set { … } }</c> と <c>__subscript(…) -&gt; T { … }</c> を読み飛ばす。</summary>
+    // property x : T { get { … } set { … } } と __subscript(…) -> T { … } を読み飛ばす。
     private IncompleteDeclarationSyntax SkipPropertyOrSubscript()
     {
         List<ShaderSyntaxToken> skipped = [];
@@ -1267,10 +1214,8 @@ internal sealed class SlangParser : ShaderParser
         return new IncompleteDeclarationSyntax([.. skipped]);
     }
 
-    /// <summary>
-    /// property と __subscript の <c>{ get { … } set; }</c> を読む。accessor の本体は文として読み (構文の誤りを報告する)、木には残さない。
-    /// </summary>
-    /// <remarks>accessor の前には、属性 (<c>[mutating]</c>) と修飾子 (<c>constexpr</c>) を書ける。</remarks>
+    // property と __subscript の { get { … } set; } を読む。accessor の本体は文として読み (構文の誤りを報告する)、木には残さない。
+    // accessor の前には、属性 ([mutating]) と修飾子 (constexpr) を書ける。
     private void ReadAccessors(List<ShaderSyntaxToken> skipped)
     {
         skipped.Add(Advance());
@@ -1333,7 +1278,7 @@ internal sealed class SlangParser : ShaderParser
         skipped.Add(Expect(ShaderSyntaxKind.CloseBraceToken, "'}'"));
     }
 
-    /// <summary><c>;</c> まで読み飛ばす。</summary>
+    // ; まで読み飛ばす。
     private IncompleteDeclarationSyntax SkipToSemicolon(bool markNames)
     {
         List<ShaderSyntaxToken> skipped = [];
@@ -1353,7 +1298,7 @@ internal sealed class SlangParser : ShaderParser
         return new IncompleteDeclarationSyntax([.. skipped]);
     }
 
-    /// <summary>対応する閉じ括弧まで読み飛ばす (今の位置が開き括弧)。</summary>
+    // 対応する閉じ括弧まで読み飛ばす (今の位置が開き括弧)。
     private List<ShaderSyntaxToken> SkipBalanced(ShaderSyntaxKind open, ShaderSyntaxKind close)
     {
         List<ShaderSyntaxToken> skipped = [];
@@ -1377,7 +1322,7 @@ internal sealed class SlangParser : ShaderParser
         return skipped;
     }
 
-    /// <summary>型を読み飛ばす (名前、<c>.</c> / <c>::</c> の修飾、<c>&lt;…&gt;</c>、<c>*</c>、<c>[…]</c>)。</summary>
+    // 型を読み飛ばす (名前、. / :: の修飾、<…>、*、[…])。
     private List<ShaderSyntaxToken> SkipTypeTokens()
     {
         int start = Position;
@@ -1392,21 +1337,16 @@ internal sealed class SlangParser : ShaderParser
         return skipped;
     }
 
-    /// <summary>
-    /// 型引数を書いたメソッドの呼び出し (<c>buf.LoadAligned&lt;float&gt;(0, 16)</c>) で、型引数が名前と数だけか。
-    /// そうなら、共通の構文解析に呼び出しとして読ませる (実引数を検査できるようにする)。
-    /// </summary>
+    // 型引数を書いたメソッドの呼び出し (buf.LoadAligned<float>(0, 16)) で、型引数が名前と数だけか。そうなら、共通の構文解析に呼び出しとして読ませる (実引数を検査できるようにする)。
     private bool IsSimpleMethodTypeArguments(ExpressionSyntax expression, int close)
         => expression is MemberAccessExpressionSyntax
            && Peek(close + 1).Kind == ShaderSyntaxKind.OpenParenToken
            && Peek(close).Kind == ShaderSyntaxKind.GreaterThanToken
            && Enumerable.Range(1, close - 1).All(i => Peek(i).Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.CommaToken);
 
-    /// <summary>
-    /// 今の位置から <paramref name="offset"/> 先の <c>&lt;</c> から、型引数の並びの閉じ (<c>&gt;</c> か <c>&gt;&gt;</c>) までを調べる。
-    /// </summary>
-    /// <param name="offset">開き山括弧の位置 (今の位置からの差)。</param>
-    /// <returns>閉じの位置 (今の位置からの差)。型引数の並びでなければ <see langword="null"/>。</returns>
+    // 今の位置から offset 先の < から、型引数の並びの閉じ (> か >>) までを調べる。
+    // offset は開き山括弧の位置 (今の位置からの差)。
+    // 閉じの位置 (今の位置からの差)。型引数の並びでなければ null。
     private int? ScanTypeArgumentsEnd(int offset)
     {
         int depth = 0;
@@ -1475,11 +1415,9 @@ internal sealed class SlangParser : ShaderParser
         return null;
     }
 
-    /// <summary>
-    /// 今の位置から <paramref name="offset"/> 先の名前で始まる型 (<c>A.B</c>、<c>A&lt;T&gt;.B</c>、<c>A*</c>) の、後ろの位置を調べる。
-    /// </summary>
-    /// <param name="offset">名前の位置 (今の位置からの差)。</param>
-    /// <returns>型の後ろの位置 (今の位置からの差)。型として読めなければ <see langword="null"/>。</returns>
+    // 今の位置から offset 先の名前で始まる型 (A.B、A<T>.B、A*) の、後ろの位置を調べる。
+    // offset は名前の位置 (今の位置からの差)。
+    // 型の後ろの位置 (今の位置からの差)。型として読めなければ null。
     private int? ScanTypeEnd(int offset)
     {
         int i = offset + 1;
@@ -1514,7 +1452,7 @@ internal sealed class SlangParser : ShaderParser
         return i;
     }
 
-    /// <summary>今の位置の <c>struct</c> が、本体の代わりに <c>= 型;</c> を書いたものか。</summary>
+    // 今の位置の struct が、本体の代わりに = 型; を書いたものか。
     private bool LinksToType()
     {
         int angle = 0;
@@ -1551,22 +1489,22 @@ internal sealed class SlangParser : ShaderParser
         return false;
     }
 
-    /// <summary>今の位置が <c>-&gt;</c> (隣り合う <c>-</c> と <c>&gt;</c>) か。</summary>
+    // 今の位置が -> (隣り合う - と >) か。
     private bool IsArrow()
         => Current.Kind == ShaderSyntaxKind.MinusToken
            && Peek(1).Kind == ShaderSyntaxKind.GreaterThanToken
            && Peek(1).Span.Start == Current.Span.End;
 
-    /// <summary>今の位置が <c>=&gt;</c> (隣り合う <c>=</c> と <c>&gt;</c>) か。</summary>
+    // 今の位置が => (隣り合う = と >) か。
     private bool IsFatArrow()
         => Current.Kind == ShaderSyntaxKind.EqualsToken
            && Peek(1).Kind == ShaderSyntaxKind.GreaterThanToken
            && Peek(1).Span.Start == Current.Span.End;
 
-    /// <summary>書かれていない戻り値の型 void を、キーワードの位置に幅 0 のトークンとして作る。</summary>
+    // 書かれていない戻り値の型 void を、キーワードの位置に幅 0 のトークンとして作る。
     private static ShaderSyntaxToken SynthesizeVoid(ShaderSyntaxToken at)
         => new(ShaderSyntaxKind.IdentifierToken, at.Source, new TextSpan(at.Span.Start, 0), "void");
 
-    /// <summary>名前のトークンだけの型を作る。</summary>
+    // 名前のトークンだけの型を作る。
     private static TypeSyntax MakeType(ShaderSyntaxToken name) => new([], name, [], null, [], null, null, null);
 }

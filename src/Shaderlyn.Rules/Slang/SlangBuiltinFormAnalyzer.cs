@@ -8,40 +8,32 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の組み込みの書き方 (register・sizeof・bit_cast・エントリポイント) を検査する。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>SG0103: 番号の無い <c>register(t)</c> (E39008)、2 つ目が space でない <c>register(s0, s1)</c> (E39009)、番号の無い <c>space</c> (E39010)</item>
-/// <item>SG0301: 2 つ目に数か制約の無い型の仮引数を書いた <c>sizeof(T, L)</c> (E30086。データの並べ方の型を書く) と、エントリポイントの中の、大きさの違う型どうしの <c>bit_cast&lt;To, From&gt;</c> (E41202。コードを作るときに見る)</item>
-/// <item>SG0407: SV_DispatchThreadID・SV_GroupID・SV_GroupThreadID の仮引数の、整数の 1 から 3 個の成分でない型 (E38024)</item>
-/// <item>SG0304: <c>[shader("…")]</c> の、無いステージの名前 (E36105)</item>
-/// <item>SG0345: <c>throws</c> を書いたエントリポイント (E38053)</item>
-/// </list>
-/// </remarks>
+// Slang の組み込みの書き方 (register・sizeof・bit_cast・エントリポイント) を検査する。
+// SG0103: 番号の無い register(t) (E39008)、2 つ目が space でない register(s0, s1) (E39009)、番号の無い space (E39010)
+// SG0301: 2 つ目に数か制約の無い型の仮引数を書いた sizeof(T, L) (E30086。
+// データの並べ方の型を書く) と、エントリポイントの中の、大きさの違う型どうしの bit_cast<To, From> (E41202。コードを作るときに見る)
+// SG0407: SV_DispatchThreadID・SV_GroupID・SV_GroupThreadID の仮引数の、整数の 1 から 3 個の成分でない型 (E38024)
+// SG0304: [shader("…")] の、無いステージの名前 (E36105)
+// SG0345: throws を書いたエントリポイント (E38053)
 internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>[shader("…")] に書けるステージの名前。</summary>
+    // [shader("…")] に書けるステージの名前。
     private static readonly HashSet<string> Stages = new(StringComparer.Ordinal)
     {
         "vertex", "pixel", "fragment", "geometry", "hull", "domain", "compute", "raygeneration", "raygen", "intersection", "anyhit",
         "closesthit", "miss", "callable", "mesh", "amplification", "task", "node", "dispatch",
     };
 
-    /// <summary>組み込みの数の型 (スカラーとベクトル) の名前と、成分の大きさ (バイト)・成分の数。</summary>
+    // 組み込みの数の型 (スカラーとベクトル) の名前と、成分の大きさ (バイト)・成分の数。
     [GeneratedRegex(@"^(?<base>bool|int|uint|float|half|double|int8_t|uint8_t|int16_t|uint16_t|int32_t|uint32_t|int64_t|uint64_t|float16_t|float32_t|float64_t)(?<count>[1-4])?$")]
     private static partial Regex NumericType();
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [SlangRuleDescriptors.RegisterMismatch, SlangRuleDescriptors.WrongOperandTypes, SlangRuleDescriptors.InvalidDeclarationType,
          SlangRuleDescriptors.InvalidAttributeValue, SlangRuleDescriptors.ErrorHandling];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -71,9 +63,7 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// エントリポイント ([shader]・[numthreads] の関数) から届く関数の中の、インターフェイスの型への <c>bit_cast&lt;IFoo&gt;(x)</c> (E41204。コードを作るときに見る)。
-    /// </summary>
+    // エントリポイント ([shader]・[numthreads] の関数) から届く関数の中の、インターフェイスの型への bit_cast<IFoo>(x) (E41204。コードを作るときに見る)。
     private static void CheckExistentialBitCast(ShaderCompilation compilation, AnalyzedProgram program, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         CompilationUnitSyntax root = program.Tree.Root;
@@ -187,7 +177,7 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>( の中の深さ 0 の , の位置。無ければ <see langword="null"/>。</summary>
+    // ( の中の深さ 0 の , の位置。無ければ null。
     private static int? FindComma(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         int depth = 0;
@@ -215,7 +205,7 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>組み込みの数の型の大きさ (バイト)。分からなければ <see langword="null"/>。</summary>
+    // 組み込みの数の型の大きさ (バイト)。分からなければ null。
     private static int? SizeOf(string type)
     {
         if (NumericType().Match(type) is not { Success: true } match)
@@ -235,7 +225,7 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
         return element * (match.Groups["count"].Success ? int.Parse(match.Groups["count"].Value, System.Globalization.CultureInfo.InvariantCulture) : 1);
     }
 
-    /// <summary>エントリポイントの、ステージの名前・throws・スレッドの番号の仮引数の型を見る。</summary>
+    // エントリポイントの、ステージの名前・throws・スレッドの番号の仮引数の型を見る。
     private static void CheckEntryPoint(FunctionDeclarationSyntax function, ImmutableArray<ShaderSyntaxToken> tokens, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         bool isEntry = false;

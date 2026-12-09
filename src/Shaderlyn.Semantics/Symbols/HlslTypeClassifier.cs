@@ -2,27 +2,20 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// HLSL の型名を <see cref="ShaderTypeClass"/> へ分類する。
-/// </summary>
+/// <summary>HLSL の型名を <see cref="ShaderTypeClass"/> へ分類する。</summary>
 /// <remarks>
 /// <para>
 /// 分類は型名の文字列だけで行う。宣言の解決や typedef の追跡は行わない。
 /// 知らない名前はすべて <see cref="ShaderTypeClass.Unknown"/> に落ち、
 /// その場合ルールは何も報告しない。
-/// <b>知識が足りないときに報告しないのが正しい振る舞いである。</b>
+/// 知識が足りないときに報告しないのが正しい振る舞いである。
 /// </para>
 /// </remarks>
 public static class HlslTypeClassifier
 {
-    /// <summary>
-    /// スカラー型の基底名。
-    /// </summary>
-    /// <remarks>
-    /// <c>real</c> は Unity の SRP が定義するマクロで、プラットフォームによって
-    /// <c>half</c> か <c>float</c> のどちらかになる。実物のヘッダが取り込まれていれば
-    /// 展開されて消えるが、取り込めなかった場合は型名として残るため、ここでも認識する。
-    /// </remarks>
+    // スカラー型の基底名。
+    // real は Unity の SRP が定義するマクロで、プラットフォームによってhalf か float のどちらかになる。
+    // 実物のヘッダが取り込まれていれば展開されて消えるが、取り込めなかった場合は型名として残るため、ここでも認識する。
     private static readonly FrozenSet<string> ScalarBaseNames = new[]
     {
         "bool", "int", "uint", "dword", "half", "float", "double", "fixed", "real",
@@ -30,7 +23,7 @@ public static class HlslTypeClassifier
         "int16_t", "uint16_t", "float16_t", "int32_t", "uint32_t", "float32_t", "int64_t", "uint64_t", "float64_t",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>テクスチャ・サンプラ・バッファの型名から分類への対応表。</summary>
+    // テクスチャ・サンプラ・バッファの型名から分類への対応表。
     private static readonly FrozenDictionary<string, ShaderTypeClass> ObjectTypeClasses =
         new Dictionary<string, ShaderTypeClass>(StringComparer.Ordinal)
         {
@@ -69,9 +62,7 @@ public static class HlslTypeClassifier
             ["ConstantBuffer"] = ShaderTypeClass.Buffer,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 型名を分類する。
-    /// </summary>
+    /// <summary>型名を分類する。</summary>
     /// <param name="typeName">HLSL の型名。名前空間の修飾は含まない。</param>
     /// <returns>対応する分類。判別できない場合は <see cref="ShaderTypeClass.Unknown"/>。</returns>
     public static ShaderTypeClass Classify(string? typeName)
@@ -89,22 +80,11 @@ public static class HlslTypeClassifier
         return ClassifyNumeric(typeName);
     }
 
-    /// <summary>
-    /// 基底型の変換の順位。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 型の違う値を演算すると、順位の高いほうに揃えられる。
-    /// <c>half * float</c> は <c>float</c>、<c>int * float</c> も <c>float</c> である。
-    /// </para>
-    /// <para>
-    /// <b>順位の決まらない型はここに載せない。</b>
-    /// <c>real</c> は Unity の SRP がプラットフォームごとに <c>half</c> か <c>float</c> へ振り分けるマクロ、
-    /// <c>fixed</c> は現代の HLSL に対応物の無い Cg 時代の型、
-    /// <c>min16float</c> 系は 16 bit 型を有効にしているかどうかで実際の扱いが変わる。
-    /// これらが絡む演算については、結果の型を主張しない。
-    /// </para>
-    /// </remarks>
+    // 基底型の変換の順位。
+    // 型の違う値を演算すると、順位の高いほうに揃えられる。half * float は float、int * float も float である。
+    // 順位の決まらない型はここに載せない。
+    // real は Unity の SRP がプラットフォームごとに half か float へ振り分けるマクロ、fixed は現代の HLSL に対応物の無い Cg 時代の型、min16float 系は 16 bit 型を有効にしているかどうかで実際の扱いが変わる。
+    // これらが絡む演算については、結果の型を主張しない。
     private static readonly FrozenDictionary<string, int> ConversionRanks =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
@@ -117,9 +97,7 @@ public static class HlslTypeClassifier
             ["double"] = 6,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 2 つの基底型のうち、演算の結果が揃えられるほうを返す。
-    /// </summary>
+    /// <summary>2 つの基底型のうち、演算の結果が揃えられるほうを返す。</summary>
     /// <param name="left">一方の基底名。</param>
     /// <param name="right">もう一方の基底名。</param>
     /// <returns>結果の基底名。順位が決まらない型が含まれる場合は <see langword="null"/>。</returns>
@@ -138,17 +116,12 @@ public static class HlslTypeClassifier
             : null;
     }
 
-    /// <summary>
-    /// 数値型の名前を、基底名と成分数に分解する。
-    /// </summary>
+    /// <summary>数値型の名前を、基底名と成分数に分解する。</summary>
     /// <param name="typeName">HLSL の型名。</param>
     /// <param name="baseName">基底名 (<c>float4</c> なら <c>float</c>)。</param>
     /// <param name="components">成分数。スカラーは 1。</param>
     /// <returns>スカラーまたはベクトルとして分解できた場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// スウィズルの結果のように、行列があってはならない場所で使う。
-    /// 行列も含めて扱う場合は <see cref="TryDescribeNumeric"/> を使うこと。
-    /// </remarks>
+    /// <remarks>スウィズルの結果のように、行列があってはならない場所で使う。行列も含めて扱う場合は <see cref="TryDescribeNumeric"/> を使うこと。</remarks>
     public static bool TryDecomposeNumeric(string? typeName, out string baseName, out int components)
     {
         if (TryDescribeNumeric(typeName, out ShaderNumericShape shape)
@@ -164,16 +137,11 @@ public static class HlslTypeClassifier
         return false;
     }
 
-    /// <summary>
-    /// 数値型の名前を、基底名と行数・列数に分解する。
-    /// </summary>
+    /// <summary>数値型の名前を、基底名と行数・列数に分解する。</summary>
     /// <param name="typeName">HLSL の型名。</param>
     /// <param name="shape">分解した形。</param>
     /// <returns>数値型として分解できた場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// ベクトルは 1 行として表す。行と列を持たせておくと、
-    /// <c>mul</c> の規則をスカラー・ベクトル・行列で分けずに書ける。
-    /// </remarks>
+    /// <remarks>ベクトルは 1 行として表す。行と列を持たせておくと、<c>mul</c> の規則をスカラー・ベクトル・行列で分けずに書ける。</remarks>
     public static bool TryDescribeNumeric(string? typeName, out ShaderNumericShape shape)
     {
         shape = default;
@@ -204,16 +172,10 @@ public static class HlslTypeClassifier
         return true;
     }
 
-    /// <summary>
-    /// 形から数値型の名前を組み立てる。
-    /// </summary>
+    /// <summary>形から数値型の名前を組み立てる。</summary>
     /// <param name="shape">組み立てる形。</param>
     /// <returns>型名。組み立てられない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 1 成分のベクトルはスカラーとして表す。
-    /// 1 行 1 列の行列も同じで、<c>float1x1</c> と <c>float</c> は
-    /// 演算の結果としては区別する意味が無い。
-    /// </remarks>
+    /// <remarks>1 成分のベクトルはスカラーとして表す。1 行 1 列の行列も同じで、<c>float1x1</c> と <c>float</c> は 演算の結果としては区別する意味が無い。</remarks>
     public static string? Compose(ShaderNumericShape shape) => shape.Kind switch
     {
         ShaderNumericKind.Scalar => shape.BaseName,
@@ -224,14 +186,12 @@ public static class HlslTypeClassifier
         _ => null,
     };
 
-    /// <summary>成分数として妥当かどうかを判定する。</summary>
-    /// <param name="count">調べる数。</param>
-    /// <returns>1 から 4 の場合は <see langword="true"/>。</returns>
+    // 成分数として妥当かどうかを判定する。
+    // count は調べる数。
+    // 1 から 4 の場合は true。
     private static bool IsComponentCount(int count) => count is >= 1 and <= 4;
 
-    /// <summary>
-    /// 基底名と成分数から数値型の名前を組み立てる。
-    /// </summary>
+    /// <summary>基底名と成分数から数値型の名前を組み立てる。</summary>
     /// <param name="baseName">基底名。</param>
     /// <param name="components">成分数。1 から 4。</param>
     /// <returns>組み立てた型名。成分数が範囲外の場合は <see langword="null"/>。</returns>
@@ -243,21 +203,12 @@ public static class HlslTypeClassifier
         _ => null,
     };
 
-    /// <summary>
-    /// スカラー・ベクトル・行列を、型名の綴りから見分ける。
-    /// </summary>
-    /// <param name="typeName">HLSL の型名。</param>
-    /// <returns>対応する分類。</returns>
-    /// <remarks>
-    /// <para>
-    /// HLSL の数値型は「基底名 + 成分数」あるいは「基底名 + 行数 + <c>x</c> + 列数」という
-    /// 規則的な綴りを持つ。<c>float</c> から <c>float4x4</c> まで 273 通りあるため、
-    /// 表に列挙するのではなく綴りの規則で判定する。
-    /// </para>
-    /// <para>
-    /// 綴りが規則に合わない名前 (ユーザー定義の構造体など) は分類できない扱いにする。
-    /// </para>
-    /// </remarks>
+    // スカラー・ベクトル・行列を、型名の綴りから見分ける。
+    // typeName はHLSL の型名。
+    // 対応する分類。
+    // HLSL の数値型は「基底名 + 成分数」あるいは「基底名 + 行数 + x + 列数」という規則的な綴りを持つ。
+    // float から float4x4 まで 273 通りあるため、表に列挙するのではなく綴りの規則で判定する。
+    // 綴りが規則に合わない名前 (ユーザー定義の構造体など) は分類できない扱いにする。
     private static ShaderTypeClass ClassifyNumeric(string typeName)
     {
         // 末尾から数字と 'x' を取り除いて基底名を得る。

@@ -14,58 +14,32 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 宣言されていない識別子の使用を報告する (CF0310)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>この検査は「宣言をすべて把握できている」ことが前提である。</b>
-/// 取り込めなかったヘッダが 1 つでもあれば、そこにある宣言が見えないまま
-/// 「宣言されていない」と言うことになる。だから依存が揃うまでは何もしない。
-/// </para>
-/// <para>
-/// <b>呼び出しの対象も見る。</b>
-/// 組み込み関数の名前を <see cref="HlslIntrinsics.IsKnownFunction(string?, Hlsl.Parsing.HlslLanguageFeatures)"/> で除けるので、
-/// スペルミスの関数呼び出しも報告できる。
-/// 表に無い名前が出たら、それは表の不足である。報告しないのではなく表へ足す。
-/// </para>
-/// <para>
-/// <b>関数の中の変数としてしか宣言されていない名前は、その位置で見えるかを確かめる。</b>
-/// 別の関数の局所変数は、その位置からは見えない。
-/// 名前が指す宣言は <see cref="ExpressionTypeBinder.ResolveName"/> で引き、
-/// 同じ位置が現れるすべての木で何も指していない (<see cref="DeclaredNameKind.NotFound"/>) ときだけ報告する。
-/// 決められない (<see cref="DeclaredNameKind.Undecidable"/>) なら報告しない。
-/// 関数の外の宣言やマクロとしてどこかにある名前は、これまでどおり範囲を見ずに「宣言されている」とする。
-/// </para>
-/// </remarks>
+// 宣言されていない識別子の使用を報告する (CF0310)。
+// この検査は「宣言をすべて把握できている」ことが前提である。取り込めなかったヘッダが 1 つでもあれば、そこにある宣言が見えないまま「宣言されていない」と言うことになる。だから依存が揃うまでは何もしない。
+// 呼び出しの対象も見る。
+// 組み込み関数の名前を HlslIntrinsics.IsKnownFunction(string?, Hlsl.Parsing.HlslLanguageFeatures) で除けるので、スペルミスの関数呼び出しも報告できる。
+// 表に無い名前が出たら、それは表の不足である。報告しないのではなく表へ足す。
+// 関数の中の変数としてしか宣言されていない名前は、その位置で見えるかを確認する。別の関数の局所変数は、その位置からは見えない。
+// 名前が指す宣言は ExpressionTypeBinder.ResolveName で引き、同じ位置が現れるすべての木で何も指していない (DeclaredNameKind.NotFound) ときだけ報告する。
+// 決められない (DeclaredNameKind.Undecidable) なら報告しない。関数の外の宣言やマクロとしてどこかにある名前は、これまでどおり範囲を見ずに「宣言されている」とする。
 internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <summary>
-    /// 宣言なしで使える名前。
-    /// </summary>
-    /// <remarks>
-    /// 真偽値のリテラルは構文の上では識別子と同じ形をしている。
-    /// </remarks>
+    // 宣言なしで使える名前。
+    // 真偽値のリテラルは構文の上では識別子と同じ形をしている。
     private static readonly string[] AlwaysAvailable = ["true", "false"];
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [HlslRuleDescriptors.UndeclaredIdentifier];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 取り込めなかったヘッダがあるなら、宣言を把握できていない。
@@ -204,14 +178,12 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 組み込みの型の名前が、その位置のバージョンと拡張で型のキーワードになるか (glslang の Scan.cpp)。
-    /// <c>sampler2DMS</c> は 1.40 では名前で、型として書けば glslang は構文の誤りにする。予約語の誤りは構文の検査 (CF0001) が伝えるので、ここではキーワードとみなす。
-    /// </summary>
-    /// <param name="cache">木ごとの拡張の振る舞い。</param>
-    /// <param name="program">型を使う木。</param>
-    /// <param name="token">型の名前のトークン。</param>
-    /// <returns>キーワードになるか、バージョンが分からなければ <see langword="true"/>。</returns>
+    // 組み込みの型の名前が、その位置のバージョンと拡張で型のキーワードになるか (glslang の Scan.cpp)。sampler2DMS は 1.40 では名前で、型として書けば glslang は構文の誤りにする。
+    // 予約語の誤りは構文の検査 (CF0001) が伝えるので、ここではキーワードとみなす。
+    // cache は木ごとの拡張の振る舞い。
+    // program は型を使う木。
+    // token は型の名前のトークン。
+    // キーワードになるか、バージョンが分からなければ true。
     private static bool IsTypeKeywordHere(Dictionary<AnalyzedProgram, Glsl.GlslExtensionTimeline> cache, AnalyzedProgram program, ShaderSyntaxToken token)
     {
         if (program.Tree.Language is not Shaderlyn.Glsl.GlslLanguageOptions { Version: { } version } language)
@@ -230,13 +202,9 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return word.Kind == Shaderlyn.Glsl.Parsing.GlslWordKind.Keyword || word.IsReservedError;
     }
 
-    /// <summary>
-    /// Slang の関数の、throws の型と、ジェネリックの制約の型の名前のトークン (<c>throws E</c> の E、<c>&lt;T : IFoo&gt;</c> と <c>where T : IFoo</c> の IFoo)。
-    /// </summary>
-    /// <remarks>
-    /// 構文解析はこれらを読み飛ばした宣言の名前に入れる (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>) ので、宣言されているかは読み飛ばした名前を除いて確かめる。
-    /// 関数と、囲む型のジェネリックの仮引数の名前は除く。<c>where</c> の型の側 (T) は見ず、<c>:</c> の後ろだけを見る。
-    /// </remarks>
+    // Slang の関数の、throws の型と、ジェネリックの制約の型の名前のトークン (throws E の E、<T : IFoo> と where T : IFoo の IFoo)。
+    // 構文解析はこれらを解析を省略した宣言の名前に入れる (ShaderCompilation.UnanalyzedIdentifiers) ので、宣言されているかは読み飛ばした名前を除いて確かめる。
+    // 関数と、囲む型のジェネリックの仮引数の名前は除く。where の型の側 (T) は見ず、: の後ろだけを見る。
     private static IEnumerable<ShaderSyntaxToken> SlangSignatureTypes(AnalyzedProgram program, FunctionDeclarationSyntax function, ref Dictionary<AnalyzedProgram, Dictionary<ShaderSyntaxToken, int>>? positions)
     {
         positions ??= [];
@@ -307,28 +275,22 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return found.Where(t => !generic.Contains(t.Text));
     }
 
-    /// <summary>ジェネリックの仮引数の並び (<c>&lt;T : IFoo, let N : int&gt;</c>) の、仮引数の名前 (T・N)。: の後ろの型の名前は含まない。</summary>
+    // ジェネリックの仮引数の並び (<T : IFoo, let N : int>) の、仮引数の名前 (T・N)。: の後ろの型の名前は含まない。
     private static IEnumerable<string> ParameterNames(ImmutableArray<ShaderSyntaxToken> parameters)
         => parameters.IsDefaultOrEmpty ? [] : parameters.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("let" or "each")
                                                 && (i == 0 || parameters[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken || parameters[i - 1].Text is "let" or "each")).Select(t => t.Text);
 
-    /// <summary>Slang の型の名前が、どこにも宣言されていないか。</summary>
-    /// <param name="compilation">対象のモデル。</param>
-    /// <param name="program">型を使う木。</param>
-    /// <param name="name">型の名前。</param>
-    /// <param name="cache">モデルの中で宣言した名前 (初めて使うときに集める)。</param>
-    /// <param name="ignoreUnanalyzed">読み飛ばした宣言の名前を、宣言として数えないか (読み飛ばした位置そのものの型を確かめるとき)。</param>
-    /// <returns>宣言されていなければ <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 名前は範囲を見ずに、モデルのどの木 (構成の木と、取り込んだモジュール) のどこかで宣言されていればよいとする。
-    /// 名前空間の中の型、構造体の中の型、ジェネリックの仮引数も、名前が同じならどこからでも見えるとみなす (見落としの側に倒す)。
-    /// </para>
-    /// <para>
-    /// 構文木に残らない宣言 (ジェネリックの仮引数・typealias・associatedtype・extension・GLSL の書き方のブロック) の名前は、
-    /// 読み飛ばした宣言の名前 (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>) から足す。マクロの名前も足す。
-    /// </para>
-    /// </remarks>
+    // Slang の型の名前が、どこにも宣言されていないか。
+    // compilation は対象のモデル。
+    // program は型を使う木。
+    // name は型の名前。
+    // cache はモデルの中で宣言した名前 (初めて使うときに集める)。
+    // ignoreUnanalyzed は解析を省略した宣言の名前を、宣言として数えないか (読み飛ばした位置そのものの型を確かめるとき)。
+    // 宣言されていなければ true。
+    // 名前は範囲を見ずに、モデルのどの木 (構成の木と、取り込んだモジュール) のどこかで宣言されていればよいとする。
+    // 名前空間の中の型、構造体の中の型、ジェネリックの仮引数も、名前が同じならどこからでも見えるとみなす (見落としの側に倒す)。
+    // 構文木に残らない宣言 (ジェネリックの仮引数・typealias・associatedtype・extension・GLSL の書き方のブロック) の名前は、解析を省略した宣言の名前 (ShaderCompilation.UnanalyzedIdentifiers) から足す。
+    // マクロの名前も足す。
     private static bool IsUndeclaredSlangType(ShaderCompilation compilation, AnalyzedProgram program, string name, ref HashSet<string>? cache, bool ignoreUnanalyzed = false)
     {
         // 型を書かない let / var と functype は、キーワードを型の名前にしている (SlangParser)。This は型の中の自分の型。
@@ -393,10 +355,10 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return !cache.Contains(name);
     }
 
-    /// <summary>GLSL の木で宣言した型の名前 (構造体、ブロック、buffer_reference の前方宣言の名前)。取り込んだヘッダも含む。</summary>
-    /// <param name="cache">木ごとに求めた結果。</param>
-    /// <param name="program">型を使う木。</param>
-    /// <returns>名前の集まり。</returns>
+    // GLSL の木で宣言した型の名前 (構造体、ブロック、buffer_reference の前方宣言の名前)。取り込んだヘッダも含む。
+    // cache は木ごとに求めた結果。
+    // program は型を使う木。
+    // 名前の集まり。
     private static HashSet<string> TypeNamesOf(Dictionary<AnalyzedProgram, HashSet<string>> cache, AnalyzedProgram program)
     {
         if (!cache.TryGetValue(program, out HashSet<string>? names))
@@ -433,23 +395,14 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    /// <summary>
-    /// GLSL で、関数の外の名前を、その宣言より前で使っているかを調べる。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">識別子がある木。</param>
-    /// <param name="identifier">検査する識別子。</param>
-    /// <returns>そうなら識別子の位置。そうでなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// GLSL では、関数の外の変数も、使う位置より前に宣言しなければならない (glslang は前から順に読み、まだ宣言していない名前を
-    /// 「undeclared identifier」にする)。名前の解決は位置を見ずに関数の外の宣言を引くので、ここで位置を比べる。
-    /// </para>
-    /// <para>
-    /// 名前が関数の外の宣言 (変数、ブロックのメンバー、ブロックのインスタンス) を指し、その候補がどれも、同じファイルの使う位置より後ろにあるときだけ報告する。
-    /// 別のファイル (取り込んだヘッダ) にある宣言は、前後を比べられないので見ない。
-    /// </para>
-    /// </remarks>
+    // GLSL で、関数の外の名前を、その宣言より前で使っているかを調べる。
+    // program は識別子がある木。
+    // identifier は検査する識別子。
+    // そうなら識別子の位置。そうでなければ null。
+    // GLSL では、関数の外の変数も、使う位置より前に宣言しなければならない (glslang は前から順に読み、まだ宣言していない名前を「undeclared identifier」にする)。
+    // 名前の解決は位置を見ずに関数の外の宣言を引くので、ここで位置を比べる。
+    // 名前が関数の外の宣言 (変数、ブロックのメンバー、ブロックのインスタンス) を指し、その候補がどれも、同じファイルの使う位置より後ろにあるときだけ報告する。
+    // 別のファイル (取り込んだヘッダ) にある宣言は、前後を比べられないので見ない。
     private static Location? FindDeclaredLater(ShaderCompilation compilation, AnalyzedProgram program, IdentifierExpressionSyntax identifier)
     {
         bool isCall = identifier.Parent is InvocationExpressionSyntax call && ReferenceEquals(call.Target, identifier);
@@ -498,20 +451,18 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return location;
     }
 
-    /// <summary>
-    /// 型引数を書いた組み込みの型の値の作成 (<c>vector&lt;float, 2&gt;(x, y)</c>、<c>matrix&lt;T, 2, 2&gt;(…)</c>) の型の名前か。
-    /// </summary>
-    /// <param name="identifier">識別子。</param>
-    /// <returns>そうなら <see langword="true"/>。</returns>
+    // 型引数を書いた組み込みの型の値の作成 (vector<float, 2>(x, y)、matrix<T, 2, 2>(…)) の型の名前か。
+    // identifier は識別子。
+    // そうなら true。
     private static bool IsBuiltInTemplateConstruction(IdentifierExpressionSyntax identifier)
         => identifier.Name is "vector" or "matrix"
            && identifier.Parent is InvocationExpressionSyntax { OpenAngle: not null } invocation
            && ReferenceEquals(invocation.Target, identifier);
 
-    /// <summary>識別子を囲んでいる関数の名前。関数の外なら <see langword="null"/>。</summary>
-    /// <param name="node">識別子。</param>
-    /// <returns>関数の名前。</returns>
-    /// <remarks>Godot の組み込みの変数は、囲んでいる関数 (ステージ関数か、利用者の関数か) で使えるものが変わる。</remarks>
+    // 識別子を囲んでいる関数の名前。関数の外なら null。
+    // node は識別子。
+    // 関数の名前。
+    // Godot の組み込みの変数は、囲んでいる関数 (ステージ関数か、利用者の関数か) で使えるものが変わる。
     private static string? EnclosingFunctionName(ShaderSyntaxNode node)
     {
         for (Core.Syntax.SyntaxNode? current = node.Parent; current is not null; current = current.Parent)
@@ -525,13 +476,12 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>識別子 1 つを、それがある木で見えるかどうかとともに覚える。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">識別子がある木。</param>
-    /// <param name="declared">宣言されている名前。</param>
-    /// <param name="identifier">検査する識別子。</param>
-    /// <param name="qualifiers">名前空間の修飾として現れた識別子の位置。</param>
-    /// <param name="uses">位置ごとの、木ごとの使用。</param>
+    // 識別子 1 つを、それがある木で見えるかどうかとともに覚える。
+    // program は識別子がある木。
+    // declared は宣言されている名前。
+    // identifier は検査する識別子。
+    // qualifiers は名前空間の修飾として現れた識別子の位置。
+    // uses は位置ごとの、木ごとの使用。
     private static void AnalyzeIdentifier(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -624,9 +574,9 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         use.Occurrences.Add(new Occurrence(identifier, program, visible, declaredWhen));
     }
 
-    /// <summary>見えた宣言のどれかがある条件を求める。</summary>
-    /// <param name="resolution">名前の解決の結果。</param>
-    /// <returns>条件。どの構成にもあるか、条件が分からなければ <see langword="null"/> (どの構成でも見えるとみなす)。</returns>
+    // 見えた宣言のどれかがある条件を求める。
+    // resolution は名前の解決の結果。
+    // 条件。どの構成にもあるか、条件が分からなければ null (どの構成でも見えるとみなす)。
     private static SymbolCondition? CandidatesCondition(NameResolution resolution)
     {
         SymbolCondition present = SymbolCondition.Never;
@@ -644,23 +594,21 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return resolution.Candidates.IsEmpty ? null : present;
     }
 
-    /// <summary>1 つの木での、1 つの位置の使用。</summary>
-    /// <param name="Node">識別子。</param>
-    /// <param name="Program">その木。</param>
-    /// <param name="Visible">宣言が見えたかどうか。</param>
-    /// <param name="DeclaredWhen">見えた宣言が一部の構成にしか無いなら、その条件。</param>
+    // 1 つの木での、1 つの位置の使用。
+    // Node は識別子。
+    // Program はその木。
+    // Visible は宣言が見えたかどうか。
+    // DeclaredWhen は見えた宣言が一部の構成にしか無いなら、その条件。
     private readonly record struct Occurrence(
         IdentifierExpressionSyntax Node,
         AnalyzedProgram Program,
         bool Visible,
         SymbolCondition? DeclaredWhen);
 
-    /// <summary>
-    /// 1 つの位置の使用を、木をまたいで集めたもの。
-    /// </summary>
+    /// <summary>1 つの位置の使用を、木をまたいで集めたもの。</summary>
     /// <remarks>
     /// <para>
-    /// <b>ある木で見えなくても、その構成で誤りとは限らない。逆に、別の木で見えても誤りでないとは限らない。</b>
+    /// ある木で見えなくても、その構成で誤りとは限らない。逆に、別の木で見えても誤りでないとは限らない。
     /// どちらも、木を解析した構成を踏まえて判断する。
     /// </para>
     /// <para>
@@ -691,18 +639,16 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// </remarks>
     private sealed class Uses(Location location, string name)
     {
-        /// <summary>報告する位置。</summary>
+        // 報告する位置。
         public Location Location { get; } = location;
 
-        /// <summary>名前。</summary>
         public string Name { get; } = name;
 
-        /// <summary>木ごとの使用。</summary>
+        // 木ごとの使用。
         public List<Occurrence> Occurrences { get; } = [];
 
-        /// <summary>宣言が見えない構成を求める。</summary>
-        /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-        /// <returns>そういう構成があればその条件。無いか判断できなければ <see langword="null"/>。</returns>
+        // 宣言が見えない構成を求める。
+        // そういう構成があればその条件。無いか判断できなければ null。
         public SymbolCondition? Missing(ShaderCompilation compilation)
         {
             if (Occurrences.TrueForAll(o => o.Visible && o.DeclaredWhen is null))
@@ -763,44 +709,22 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 木ごとに、宣言されている名前を引く。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 取り込んだヘッダの宣言も含める。使ってよいかどうかとは別の話である。
-    /// </para>
-    /// <para>
-    /// <b>どの構成でも解析されない領域に現れた名前は、宣言されているものとして扱う。</b>
-    /// <c>SHADER_API_*</c> のような環境の条件は 1 通りにしか解かないため、
-    /// その裏側で宣言される名前はこの解析からは見えない。
-    /// バリアントの上限を超えたシンボルの領域も同じである。
-    /// </para>
-    /// <para>
-    /// <b>マクロは木ごとに見る。</b>
-    /// 同じコードブロックの木をまとめると、<c>#ifdef _B</c> の中でだけ定義したマクロを、
-    /// <c>_B</c> を有効にしていない木でも「宣言されている」とすることになる。
-    /// 条件ごとに見え方が違うことは <see cref="Uses"/> が判断する。
-    /// 関数の中の変数も、使う位置で木ごとに解決する。
-    /// </para>
-    /// <para>
-    /// シンボル・uniform・関数の外の宣言は、コードブロックごとにまとめる。
-    /// 一部の構成でだけある変数と関数は、CF0315 と CF0311 が構成を添えて報告する。
-    /// </para>
-    /// <para>
-    /// <b>取り込んだヘッダの宣言はコードブロックごとに見る</b> (<see cref="ShaderCompilation.GetHeaderDeclaredNames"/>)。
-    /// 別の Pass が取り込んだヘッダの宣言は、そのコードからは見えない。
-    /// ヘッダの中で条件付きの宣言は、変数は CF0315、関数は CF0311 が構成ごとに判断している。
-    /// </para>
-    /// </remarks>
+    // 木ごとに、宣言されている名前を引く。
+    // 取り込んだヘッダの宣言も含める。使ってよいかどうかとは別の話である。
+    // どの構成でも解析されない領域に現れた名前は、宣言されているものとして扱う。SHADER_API_* のような環境の条件は 1 通りにしか解かないため、その裏側で宣言される名前はこの解析からは見えない。
+    // バリアントの上限を超えたシンボルの領域も同じである。
+    // マクロは木ごとに見る。同じコードブロックの木をまとめると、#ifdef _B の中でだけ定義したマクロを、_B を有効にしていない木でも「宣言されている」とすることになる。
+    // 条件ごとに見え方が違うことは Uses が判断する。関数の中の変数も、使う位置で木ごとに解決する。
+    // シンボル・uniform・関数の外の宣言は、コードブロックごとにまとめる。一部の構成でだけある変数と関数は、CF0315 と CF0311 が構成を添えて報告する。
+    // 取り込んだヘッダの宣言はコードブロックごとに見る (ShaderCompilation.GetHeaderDeclaredNames)。別の Pass が取り込んだヘッダの宣言は、そのコードからは見えない。
+    // ヘッダの中で条件付きの宣言は、変数は CF0315、関数は CF0311 が構成ごとに判断している。
     private sealed class DeclaredNames
     {
         private readonly ShaderCompilation _compilation;
         private readonly HashSet<string> _common = new(StringComparer.Ordinal);
         private readonly Dictionary<(int Start, string? Kernel), HashSet<string>> _own = [];
 
-        /// <summary>組み立てる。</summary>
-        /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+        // 組み立てる。
         public DeclaredNames(ShaderCompilation compilation)
         {
             _compilation = compilation;
@@ -811,25 +735,17 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             MayBeHidden = !compilation.SymbolVariants.IsEmpty || compilation.Programs.Length > 1;
         }
 
-        /// <summary>木によって見え方が違いうるか。違わないなら、見える位置を覚えておく必要が無い。</summary>
+        // 木によって見え方が違いうるか。違わないなら、見える位置を覚えておく必要がない。
         public bool MayBeHidden { get; }
 
-        /// <summary>その木で名前が宣言されているかを判定する。</summary>
-        /// <param name="name">木に残っている識別子の名前。</param>
-        /// <param name="program">木。</param>
-        /// <param name="invoked">括弧を付けて呼んでいるかどうか。</param>
-        /// <returns>宣言されていれば <see langword="true"/>。</returns>
-        /// <remarks>
-        /// <para>
-        /// <b>マクロの名前が識別子のまま木に残っているなら、その位置ではそのマクロは定義されていない。</b>
-        /// 定義されていれば展開されて消えている。マクロの表は展開を終えたときのもので、
-        /// <c>#ifdef _B</c> の中の <c>#define</c> も条件付きで載っている。
-        /// 表に名前があることだけで「宣言されている」とすると、<c>!_B</c> の構成で使っている箇所を見落とす。
-        /// </para>
-        /// <para>
-        /// 関数形式マクロは、括弧を付けずに名前だけを書けば展開されない。それは定義されていても残る (GLSL では glslang と同じく宣言されていない名前にする)。
-        /// </para>
-        /// </remarks>
+        // その木で名前が宣言されているかを判定する。
+        // name は木に残っている識別子の名前。
+        // program は木。
+        // invoked は括弧を付けて呼んでいるかどうか。
+        // 宣言されていれば true。
+        // マクロの名前が識別子のまま木に残っているなら、その位置ではそのマクロは定義されていない。定義されていれば展開されて消えている。
+        // マクロの表は展開を終えたときのもので、#ifdef _B の中の #define も条件付きで載っている。表に名前があることだけで「宣言されている」とすると、!_B の構成で使っている箇所を見落とす。
+        // 関数形式マクロは、括弧を付けずに名前だけを書けば展開されない。それは定義されていても残る (GLSL では glslang と同じく宣言されていない名前にする)。
         public bool Contains(string name, AnalyzedProgram program, bool invoked)
             => _common.Contains(name)
                || (_compilation.GetHeaderDeclaredNames(program.BlockKey).Contains(name)
@@ -840,16 +756,10 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                    && !_compilation.IsGlsl)
                || Own(program).Contains(name);
 
-        /// <summary>
-        /// そのコードブロックの名前 (シンボル・uniform・このファイルに書いた関数の外の宣言) を返す。
-        /// </summary>
-        /// <param name="program">木。</param>
-        /// <returns>同じコードブロックのどの木かで宣言された名前。</returns>
-        /// <remarks>
-        /// <b>これらはコードブロックごとにまとめる。</b>
-        /// 一部の構成でだけある変数や関数は、CF0315 / CF0311 が構成を添えて報告する。
-        /// ここで木ごとに見ると、同じ誤りを 2 つのルールが報告し、並べ方によって報告が変わる。
-        /// </remarks>
+        // そのコードブロックの名前 (シンボル・uniform・このファイルに書いた関数の外の宣言) を返す。
+        // program は木。
+        // 同じコードブロックのどの木かで宣言された名前。
+        // これらはコードブロックごとにまとめる。一部の構成でだけある変数や関数は、CF0315 / CF0311 が構成を添えて報告する。ここで木ごとに見ると、同じ誤りを 2 つのルールが報告し、並べ方によって報告が変わる。
         private HashSet<string> Own(AnalyzedProgram program)
         {
             if (!_own.TryGetValue(program.BlockKey, out HashSet<string>? names))
@@ -875,10 +785,9 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>このファイルに書かれた宣言の名前を足す。関数の中の変数と仮引数は除く。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">対象の木。</param>
-    /// <param name="declared">足す先。</param>
+    // このファイルに書かれた宣言の名前を足す。関数の中の変数と仮引数は除く。
+    // program は対象の木。
+    // declared は足す先。
     private static void AddWrittenDeclarations(ShaderCompilation compilation, AnalyzedProgram program, HashSet<string> declared)
     {
         foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
@@ -939,18 +848,14 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 構造体のメソッドの中かを判定する。メソッドの中では <c>this</c> が使える (DXC で確かめた)。
-    /// </summary>
-    /// <param name="node">対象のノード。</param>
-    /// <returns>構造体の中のメソッドか、構造体の外で定義したメソッド (<c>uint Wave::GetIndex()</c>) の中なら <see langword="true"/>。</returns>
+    // 構造体のメソッドの中かを判定する。メソッドの中では this が使える (DXC で確かめた)。
+    // 構造体の中のメソッドか、構造体の外で定義したメソッド (uint Wave::GetIndex()) の中なら true。
     private static bool IsInsideMethod(SyntaxNode node)
         => node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
            && (function.IsMethodDefinition || function.Ancestors().Any(a => a is StructDeclarationSyntax));
 
-    /// <summary>変数の宣言が関数の中の変数かを判定する。構造体のフィールドは変数ではない。</summary>
-    /// <param name="declaration">対象の宣言。</param>
-    /// <returns>関数の中の変数なら <see langword="true"/>。</returns>
+    // 変数の宣言が関数の中の変数かを判定する。構造体のフィールドは変数ではない。
+    // 関数の中の変数なら true。
     private static bool IsInsideFunction(VariableDeclarationSyntax declaration)
     {
         foreach (SyntaxNode ancestor in declaration.Ancestors())

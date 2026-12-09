@@ -5,22 +5,10 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 関数の長さを制限する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>自分で書いた文だけを数える。</b>
-/// マクロが展開した文まで数えると、
-/// ヘッダのマクロを 1 行書いただけの関数が長い関数として報告される。
-/// </para>
-/// <para>
-/// <b>構成ごとに数える。</b>
-/// <c>#ifdef _A</c> と <c>#else</c> の文は、両方の分岐を並べた木には並んでいるが、同時には存在しない。
-/// 木の文をそのまま数えると、どの構成でも起きない長さを報告する
-/// (<see cref="Semantics.ShaderCompilation.TryEnumerateConfigurations"/>)。
-/// </para>
-/// </remarks>
+// 関数の長さを制限する。
+// 自分で書いた文だけを数える。マクロが展開した文まで数えると、ヘッダのマクロを 1 行書いただけの関数が長い関数として報告される。
+// 構成ごとに数える。#ifdef _A と #else の文は、両方の分岐を並べた木には並んでいるが、同時には存在しない。
+// 木の文をそのまま数えると、どの構成でも起きない長さを報告する(Semantics.ShaderCompilation.TryEnumerateConfigurations)。
 public sealed class FunctionLengthLimitAnalyzer(int maxStatements) : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.FunctionTooLong];

@@ -9,37 +9,25 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cookbook.Environment;
 
-/// <summary>
-/// 独自エンジンの環境の例。エンジン独自の <c>#pragma</c> で、構成の軸とエントリポイントを宣言する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// このエンジン (架空の「MyEngine」) の決まり:
-/// </para>
-/// <list type="bullet">
-///   <item><description><c>#pragma variant QUALITY 0 1 2</c>: 値を持つ構成の軸。先頭の値が既定</description></item>
-///   <item><description><c>#pragma variant USE_FOG</c>: 定義されるか・されないかの構成の軸</description></item>
-///   <item><description><c>#pragma entry MainPS ps_6_6</c>: エントリポイントとコンパイルのターゲット</description></item>
-///   <item><description><c>USE_</c> で始まる名前は構成の軸の慣習。宣言し忘れを CF0201 で報告させる</description></item>
-///   <item><description><c>Generated/</c> で始まる取り込みは、ビルドのときにエンジンが生成する</description></item>
-///   <item><description>エンジンのシェーダーコンパイラは <c>MYENGINE=1</c> を定義し、DXC (HLSL 2021) でコンパイルする</description></item>
-/// </list>
-/// <para>
-/// 字句解析・プリプロセッサ・型・ルールは組み込みのものがそのまま働く。環境が教えるのは、エンジンの決まりだけである。
-/// </para>
-/// </remarks>
+// 独自エンジンの環境の例。エンジン独自の #pragma で、構成の軸とエントリポイントを宣言する。
+// このエンジン (架空の「MyEngine」) の決まり:
+// #pragma variant QUALITY 0 1 2: 値を持つ構成の軸。先頭の値が既定
+// #pragma variant USE_FOG: 定義されるか・されないかの構成の軸
+// #pragma entry MainPS ps_6_6: エントリポイントとコンパイルのターゲット
+// USE_ で始まる名前は構成の軸の慣習。宣言し忘れを CF0201 で報告させる
+// Generated/ で始まる取り込みは、ビルドのときにエンジンが生成する
+// エンジンのシェーダーコンパイラは MYENGINE=1 を定義し、DXC (HLSL 2021) でコンパイルする
+// 字句解析・プリプロセッサ・型・ルールは組み込みのものがそのまま働く。環境が教えるのは、エンジンの決まりだけである。
 public sealed class MyEngineEnvironment : IHlslEnvironment
 {
-    /// <summary>構成の軸を宣言する <c>#pragma</c>。</summary>
+    // 構成の軸を宣言する #pragma。
     private const string VariantPragma = "variant";
 
-    /// <summary>エントリポイントを指定する <c>#pragma</c>。</summary>
+    // エントリポイントを指定する #pragma。
     private const string EntryPragma = "entry";
 
-    /// <inheritdoc/>
     public string Name => "myengine";
 
-    /// <inheritdoc/>
     public PreprocessorOptions ConfigurePreprocessor(PreprocessorOptions options, SemanticsOptions semantics)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -55,7 +43,6 @@ public sealed class MyEngineEnvironment : IHlslEnvironment
         };
     }
 
-    /// <inheritdoc/>
     public PreprocessorOptions PrepareUnit(
         ShaderCompilationUnit unit,
         ImmutableArray<ShaderSyntaxToken> tokens,
@@ -81,15 +68,12 @@ public sealed class MyEngineEnvironment : IHlslEnvironment
         return options;
     }
 
-    /// <inheritdoc/>
     public VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens)
         => ReadVariantSpace(ReadPragmas(tokens));
 
-    /// <inheritdoc/>
     public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result)
         => ReadVariantSpace(result.Pragmas);
 
-    /// <inheritdoc/>
     public ImmutableArray<ShaderEntryPoint> ReadEntryPoints(ShaderCompilationUnit unit, PreprocessResult result)
     {
         List<ShaderEntryPoint> entryPoints = [];
@@ -117,17 +101,15 @@ public sealed class MyEngineEnvironment : IHlslEnvironment
         return [.. entryPoints];
     }
 
-    /// <inheritdoc/>
     public bool LooksLikeVariantSymbol(string name)
         => name.StartsWith("USE_", StringComparison.Ordinal);
 
-    /// <inheritdoc/>
     public bool IsGeneratedInclude(string path)
         => path.Replace('\\', '/').StartsWith("Generated/", StringComparison.Ordinal);
 
-    /// <summary><c>#pragma variant</c> から構成の空間を作る。</summary>
-    /// <param name="pragmas">読む <c>#pragma</c>。</param>
-    /// <returns>構成の空間。</returns>
+    // #pragma variant から構成の空間を作る。
+    // pragmas は読む #pragma。
+    // 構成の空間。
     private static VariantSpace ReadVariantSpace(IEnumerable<PragmaDirective> pragmas)
     {
         VariantSpace space = VariantSpace.Empty;
@@ -161,10 +143,10 @@ public sealed class MyEngineEnvironment : IHlslEnvironment
         return space;
     }
 
-    /// <summary>字句解析しただけのトークンから <c>#pragma</c> の行を読む。</summary>
-    /// <param name="tokens">トークン。</param>
-    /// <returns><c>#pragma</c> の行。</returns>
-    /// <remarks>展開の前に構成の軸を知るために使う。展開の後は <see cref="PreprocessResult.Pragmas"/> を読む。</remarks>
+    // 字句解析しただけのトークンから #pragma の行を読む。
+    // tokens はトークン。
+    // #pragma の行。
+    // 展開の前に構成の軸を知るために使う。展開の後は PreprocessResult.Pragmas を読む。
     private static IEnumerable<PragmaDirective> ReadPragmas(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i + 2 < tokens.Length; i++)

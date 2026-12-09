@@ -11,12 +11,10 @@ using Shaderlyn.Unity.Profiles;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// Unity のシェーダー 1 つ分の、ShaderLab の側の情報。
-/// </summary>
+/// <summary>Unity のシェーダー 1 つ分の、ShaderLab の側の情報。</summary>
 /// <remarks>
 /// <para>
-/// <b>解析そのもの (展開・構成・型) は、この中身を見ない。</b>
+/// 解析そのもの (展開・構成・型) は、この中身を見ない。
 /// ShaderLab の <c>Properties</c> と HLSL の uniform の対応を見るルールと、エディタが使う。
 /// セマンティックモデルから引くには <see cref="UnityCompilationExtensions.GetUnity"/> を使う。
 /// </para>
@@ -31,11 +29,11 @@ public sealed class UnityShaderModel
     private ShaderCompilation? _compilation;
     private Lazy<Dictionary<string, int>>? _occurrences;
 
-    /// <summary>作る。</summary>
-    /// <param name="text">解析しているファイル。</param>
-    /// <param name="tree">ShaderLab の構文木。HLSL 単体のファイルでは、全部を空白でマスクしたテキストから作った空の木。</param>
-    /// <param name="profile">レンダーパイプラインのプロファイル。</param>
-    /// <param name="isStandaloneHlsl">HLSL 単体のファイルかどうか。</param>
+    // 作る。
+    // text は解析しているファイル。
+    // tree はShaderLab の構文木。HLSL 単体のファイルでは、全部を空白でマスクしたテキストから作った空の木。
+    // profile はレンダーパイプラインのプロファイル。
+    // isStandaloneHlsl はHLSL 単体のファイルかどうか。
     internal UnityShaderModel(SourceText text, ShaderLabSyntaxTree tree, IRenderPipelineProfile profile, bool isStandaloneHlsl)
     {
         Tree = tree;
@@ -46,44 +44,31 @@ public sealed class UnityShaderModel
     }
 
     /// <summary>ShaderLab としての構文木。</summary>
-    /// <remarks>
-    /// HLSL 単体ファイルでは、全部を空白でマスクしたテキストから作った空の木である。
-    /// <see cref="IsStandaloneHlsl"/> を参照。
-    /// </remarks>
+    /// <remarks>HLSL 単体ファイルでは、全部を空白でマスクしたテキストから作った空の木である。<see cref="IsStandaloneHlsl"/> を参照。</remarks>
     public ShaderLabSyntaxTree Tree { get; }
 
     /// <summary>適用するレンダーパイプラインプロファイル。</summary>
     public IRenderPipelineProfile Profile { get; }
 
-    /// <summary>
-    /// HLSL 単体ファイル (<c>.compute</c> など) を解析したものかどうか。
-    /// </summary>
-    /// <remarks>
-    /// <b>ShaderLab の構造を持たないので、それを根拠にする検査は対象が無い。</b>
-    /// 「対象が無いので報告しない」は「検査できなかった」とは違うので、
-    /// 見送ったことを報告する必要も無い。
-    /// </remarks>
+    /// <summary>HLSL 単体ファイル (<c>.compute</c> など) を解析したものかどうか。</summary>
+    /// <remarks>ShaderLab の構造を持たないので、それを根拠にする検査は対象が無い。「対象が無いので報告しない」は「検査できなかった」とは違うので、見送ったことを報告する必要も無い。</remarks>
     public bool IsStandaloneHlsl { get; }
 
     /// <summary><c>Properties</c> に宣言されたプロパティ。</summary>
     public ImmutableArray<PropertySymbol> Properties { get; }
 
-    /// <summary>シェーダー名。<c>Shader</c> 宣言が無い場合は空文字列。</summary>
+    /// <summary>シェーダー名。<c>Shader</c> 宣言が存在しない場合は空文字列。</summary>
     public string ShaderName => Tree.Root.Shader?.Name ?? string.Empty;
 
-    /// <summary>このモデルを持つセマンティックモデル。</summary>
+    // このモデルを持つセマンティックモデル。
     private ShaderCompilation Compilation
         => _compilation ?? throw new InvalidOperationException("セマンティックモデルに結び付けられていません。");
 
-    /// <summary>
-    /// 名前が ShaderLab 側から参照されているかどうかを判定する。
-    /// </summary>
-    /// <param name="name">調べる名前。</param>
+    /// <summary>名前が ShaderLab 側から参照されているかどうかを判定する。</summary>
     /// <returns>参照されている場合は <see langword="true"/>。</returns>
     /// <remarks>
     /// <c>Cull [_Cull]</c> のように、プロパティをレンダーステートの値として使う記法がある。
-    /// この形で使われるプロパティは HLSL 側に uniform を持たないのが正常であり、
-    /// 「対応する宣言が無い」という指摘の対象から外さなければならない。
+    /// この形で使われるプロパティは HLSL 側に uniform を持たないのが正常であり、「対応する宣言が無い」という指摘の対象から外さなければならない。
     /// </remarks>
     public bool IsReferencedFromShaderLab(string name)
     {
@@ -91,10 +76,7 @@ public sealed class UnityShaderModel
         return _propertyReferences.Contains(name);
     }
 
-    /// <summary>
-    /// プロパティの名前が HLSL のコード中に現れた回数を返す。
-    /// </summary>
-    /// <param name="name">調べる名前。</param>
+    /// <summary>プロパティの名前が HLSL のコード中に現れた回数を返す。</summary>
     /// <returns>出現回数。マクロ展開後のトークン列を数えたもの。</returns>
     /// <remarks>
     /// <para>
@@ -105,7 +87,7 @@ public sealed class UnityShaderModel
     /// <para>
     /// ブロックが複数ある場合はブロックごとに数えて合算する。
     /// 同じ共通コード片が複数の Pass へ差し込まれれば、その分だけ回数が増える。
-    /// したがって<b>回数そのものに意味があるのは「1 かどうか」だけ</b>である。
+    /// したがって回数そのものに意味があるのは「1 かどうか」だけである。
     /// </para>
     /// <para>
     /// 数えるのは、プロパティの名前と頭文字が同じ識別子だけである。プロパティでない名前には 0 を返しうる。
@@ -117,10 +99,7 @@ public sealed class UnityShaderModel
         return _occurrences!.Value.GetValueOrDefault(name);
     }
 
-    /// <summary>
-    /// プロパティの名前が uniform として宣言されているのに、宣言以外のどこにも現れないかを判定する。
-    /// </summary>
-    /// <param name="name">調べる名前。</param>
+    /// <summary>プロパティの名前が uniform として宣言されているのに、宣言以外のどこにも現れないかを判定する。</summary>
     /// <returns>宣言だけで一度も使われていない場合は <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
@@ -142,9 +121,7 @@ public sealed class UnityShaderModel
                && !Compilation.AppearsOutsideAnalyzedCode(name);
     }
 
-    /// <summary>
-    /// プロファイルが指定する、マテリアル用の定数バッファを列挙する。
-    /// </summary>
+    /// <summary>プロファイルが指定する、マテリアル用の定数バッファを列挙する。</summary>
     /// <returns>該当する定数バッファ。プロファイルがこの概念を持たない場合は空。</returns>
     public ImmutableArray<ConstantBufferSymbol> GetMaterialConstantBuffers()
     {
@@ -161,8 +138,8 @@ public sealed class UnityShaderModel
         ];
     }
 
-    /// <summary>セマンティックモデルに結び付ける。作り方 (<see cref="UnityCompilation"/>) が 1 度だけ呼ぶ。</summary>
-    /// <param name="compilation">このモデルを持つセマンティックモデル。</param>
+    // セマンティックモデルに結び付ける。作り方 (UnityCompilation) が 1 度だけ呼ぶ。
+    // compilation はこのモデルを持つセマンティックモデル。
     internal void Attach(ShaderCompilation compilation)
     {
         _compilation = compilation;
@@ -171,16 +148,10 @@ public sealed class UnityShaderModel
         _occurrences = new(() => CountOccurrences([.. compilation.Programs, .. compilation.SymbolVariants]));
     }
 
-    /// <summary>
-    /// プロパティの名前と同じ頭文字を持つ識別子が、展開後のコードに現れた回数を数える。
-    /// </summary>
-    /// <param name="trees">数える木。既定の構成とバリアントのすべて。</param>
-    /// <returns>名前ごとの回数。</returns>
-    /// <remarks>
-    /// プロパティ名の先頭文字だけを集めて、トークン走査の足切りに使う。
-    /// URP のヘッダ群を展開すると 1 ブロックあたり数十万トークンになるため、
-    /// 全トークンに対して辞書を引くと解析時間がここに吸われる。
-    /// </remarks>
+    // プロパティの名前と同じ頭文字を持つ識別子が、展開後のコードに現れた回数を数える。
+    // trees は数える木。既定の構成とバリアントのすべて。
+    // 名前ごとの回数。
+    // プロパティ名の先頭文字だけを集めて、トークン走査の足切りに使う。URP のヘッダ群を展開すると 1 ブロックあたり数十万トークンになるため、全トークンに対して辞書を引くと解析時間がここに吸われる。
     private Dictionary<string, int> CountOccurrences(IEnumerable<AnalyzedProgram> trees)
     {
         SearchValues<char> initials = SearchValues.Create(
@@ -206,10 +177,9 @@ public sealed class UnityShaderModel
         return occurrences;
     }
 
-    /// <summary><c>Properties</c> ブロックからプロパティを集める。</summary>
-    /// <param name="tree">ShaderLab の構文木。</param>
-    /// <param name="text">ソーステキスト。</param>
-    /// <returns>見つかったプロパティ。</returns>
+    // Properties ブロックからプロパティを集める。
+    // tree はShaderLab の構文木。
+    // 見つかったプロパティ。
     private static ImmutableArray<PropertySymbol> CollectProperties(ShaderLabSyntaxTree tree, SourceText text)
     {
         ImmutableArray<PropertySymbol>.Builder properties = ImmutableArray.CreateBuilder<PropertySymbol>();
@@ -227,14 +197,10 @@ public sealed class UnityShaderModel
         return properties.ToImmutable();
     }
 
-    /// <summary>
-    /// ShaderLab の側からプロパティを参照している名前を集める。
-    /// </summary>
-    /// <param name="tree">ShaderLab の構文木。</param>
-    /// <returns>参照されている名前。</returns>
-    /// <remarks>
-    /// <c>Cull [_Cull]</c> のように、プロパティをレンダーステートの値として使う記法がある。
-    /// </remarks>
+    // ShaderLab の側からプロパティを参照している名前を集める。
+    // tree はShaderLab の構文木。
+    // 参照されている名前。
+    // Cull [_Cull] のように、プロパティをレンダーステートの値として使う記法がある。
     private static HashSet<string> CollectShaderLabPropertyReferences(ShaderLabSyntaxTree tree)
     {
         HashSet<string> references = new(StringComparer.Ordinal);

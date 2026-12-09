@@ -3,28 +3,24 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>型のメモリの配置 (大きさと揃え)。</summary>
-/// <param name="Size">大きさ (バイト)。大きさを決めない配列は、要素 1 つ分。</param>
-/// <param name="Align">揃え (バイト)。</param>
+// 型のメモリの配置 (大きさと揃え)。
+// Size は大きさ (バイト)。大きさを決めない配列は、要素 1 つ分。
+// Align は揃え (バイト)。
 internal readonly record struct WgslTypeLayout(long Size, long Align);
 
-/// <summary>
-/// WGSL の型のメモリの配置を、仕様の規則 (Alignment and Size) で求める。
-/// </summary>
-/// <remarks>
-/// スカラーは 4 バイト (f16 / i16 / u16 は 2、64 ビットの型は 8)。vec2 は要素の 2 倍、vec3 と vec4 は 4 倍の揃えで、vec3 の大きさは 3 倍。
-/// 行列は列のベクトルの配列。配列の要素の間隔は、要素の大きさを揃えに切り上げたもの。構造体は、メンバーを揃えに合わせて並べ、全体を最大の揃えに切り上げる
-/// (<c>@align</c> と <c>@size</c> も入れる)。求められない型 (資源、大きさが定数でない配列) は <see langword="null"/> にする。
-/// </remarks>
+// WGSL の型のメモリの配置を、仕様の規則 (Alignment and Size) で求める。
+// スカラーは 4 バイト (f16 / i16 / u16 は 2、64 ビットの型は 8)。vec2 は要素の 2 倍、vec3 と vec4 は 4 倍の揃えで、vec3 の大きさは 3 倍。
+// 行列は列のベクトルの配列。配列の要素の間隔は、要素の大きさを揃えに切り上げたもの。構造体は、メンバーを揃えに合わせて並べ、全体を最大の揃えに切り上げる(@align と @size も入れる)。
+// 求められない型 (資源、大きさが定数でない配列) は null にする。
 internal sealed class WgslLayout(WgslTypes types, WgslConstants constants)
 {
-    /// <summary>naga が受け付ける型の大きさの上限 (バイト)。</summary>
+    // naga が受け付ける型の大きさの上限 (バイト)。
     public const long MaxSize = int.MaxValue;
 
     private readonly Dictionary<string, WgslTypeLayout?> _structs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _computing = new(StringComparer.Ordinal);
 
-    /// <summary>型の配置を求める。</summary>
+    // 型の配置を求める。
     public WgslTypeLayout? Of(WgslTypeRef type)
     {
         if (ScalarSize(type.Name) is { } scalar)
@@ -69,11 +65,11 @@ internal sealed class WgslLayout(WgslTypes types, WgslConstants constants)
         return types.MembersOf(type.Name) is { } members ? Struct(type.Name, members) : null;
     }
 
-    /// <summary>配列の要素の間隔。</summary>
+    // 配列の要素の間隔。
     public long? StrideOf(WgslTypeRef array)
         => array is { Name: "array", Arguments.Length: >= 1 } && Of(array.Arguments[0]) is { } element ? RoundUp(element.Align, element.Size) : null;
 
-    /// <summary>構造体のメンバーの、<c>@align</c> と <c>@size</c> を入れない配置。</summary>
+    // 構造体のメンバーの、@align と @size を入れない配置。
     public WgslTypeLayout? MemberLayout(VariableDeclarationSyntax member) => Of(types.Of(member.Type));
 
     private WgslTypeLayout? Struct(string name, ImmutableArray<(string Name, WgslTypeRef Type, VariableDeclarationSyntax Declaration)> members)
@@ -117,7 +113,7 @@ internal sealed class WgslLayout(WgslTypes types, WgslConstants constants)
         }
     }
 
-    /// <summary>属性の数の値 (<c>@align(16)</c> の 16)。</summary>
+    // 属性の数の値 (@align(16) の 16)。
     public long? Number(ImmutableArray<WgslAttribute> attributes, string name)
         => attributes.FirstOrDefault(a => a.Name.Text == name) is { Name: not null } attribute
            && constants.EvaluateTokens(attribute.Arguments) is { Kind: WgslValueKind.Integer } value

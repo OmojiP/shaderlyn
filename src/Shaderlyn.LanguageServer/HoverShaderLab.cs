@@ -10,17 +10,12 @@ using Shaderlyn.Unity.Rules;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// ShaderLab 側の要素の説明。
-/// </summary>
+// ShaderLab 側の要素の説明。
 internal static partial class HoverBuilder
 {
-    /// <summary>
-    /// ShaderLab の要素について答える。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>説明。答えるものが無い場合は <see langword="null"/>。</returns>
+    // ShaderLab の要素について答える。
+    // offset はカーソルのオフセット。
+    // 説明。答えるものが無い場合は null。
     private static HoverResult? BuildForProperty(ShaderCompilation compilation, int offset)
     {
         foreach (SyntaxNode node in (compilation.Source.Root?.DescendantNodesAndSelf() ?? []))
@@ -39,11 +34,10 @@ internal static partial class HoverBuilder
         return null;
     }
 
-    /// <summary>ShaderLab のノード 1 つを説明する。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="node">説明するノード。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>説明。答えられない場合は <see langword="null"/>。</returns>
+    // ShaderLab のノード 1 つを説明する。
+    // node は説明するノード。
+    // offset はカーソルのオフセット。
+    // 説明。答えられない場合は null。
     private static HoverResult? DescribeShaderLab(ShaderCompilation compilation, SyntaxNode node, int offset)
         => node switch
         {
@@ -90,19 +84,13 @@ internal static partial class HoverBuilder
             _ => null,
         };
 
-    /// <summary>
-    /// カーソルが <c>*PROGRAM</c> ブロックの開始・終了キーワードの上にあるかを判定する。
-    /// </summary>
-    /// <param name="block">対象のブロック。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>キーワードの上にあれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>ブロックのトークンは中身を丸ごと含んでいる。</b>
-    /// <c>HLSLPROGRAM</c> から <c>ENDHLSL</c> までが 1 つのトークンであり、
-    /// 範囲に入っているかだけで判定すると、
-    /// コードのどこを指しても「HLSLPROGRAM」と答えることになる。
-    /// コメントや <c>{</c> の上でブロックの説明が出るのは、利用者にとって何の意味も無い。
-    /// </remarks>
+    // カーソルが *PROGRAM ブロックの開始・終了キーワードの上にあるかを判定する。
+    // block は対象のブロック。
+    // offset はカーソルのオフセット。
+    // キーワードの上にあれば true。
+    // ブロックのトークンは中身を丸ごと含んでいる。
+    // HLSLPROGRAM から ENDHLSL までが 1 つのトークンであり、範囲に入っているかだけで判定すると、コードのどこを指しても「HLSLPROGRAM」と答えることになる。
+    // コメントや { の上でブロックの説明が出るのは、利用者にとって何の意味も無い。
     private static bool TouchesProgramKeyword(ProgramBlockSyntax block, int offset)
     {
         if (block.Delimiter is not { } delimiter)
@@ -123,16 +111,11 @@ internal static partial class HoverBuilder
         return onStart || onEnd;
     }
 
-    /// <summary>
-    /// タグを説明する。
-    /// </summary>
-    /// <param name="tag">対象のタグ。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>説明。タグの上に無い場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>Unity はタグのスペルミスをエラーにしない。</b>
-    /// 知っているタグかどうか、指定できる値は何かを出す。
-    /// </remarks>
+    // タグを説明する。
+    // tag は対象のタグ。
+    // offset はカーソルのオフセット。
+    // 説明。タグの上に無い場合は null。
+    // Unity はタグのスペルミスをエラーにしない。知っているタグかどうか、指定できる値は何かを出す。
     private static HoverResult? DescribeTag(TagSyntax tag, int offset)
     {
         if (Touches(tag.KeyToken, offset))
@@ -155,9 +138,9 @@ internal static partial class HoverBuilder
             $"```shaderlab\n\"{tag.Key}\" = \"{tag.Value}\"\n```{values}", tag.ValueToken.Span);
     }
 
-    /// <summary>タグに指定できる値を説明する。</summary>
-    /// <param name="key">タグの名前。</param>
-    /// <returns>説明。分からない場合は空。</returns>
+    // タグに指定できる値を説明する。
+    // key はタグの名前。
+    // 説明。分からない場合は空。
     private static string DescribeAllowedTagValues(string key)
     {
         if (string.Equals(key, "RenderType", StringComparison.OrdinalIgnoreCase))
@@ -180,16 +163,11 @@ internal static partial class HoverBuilder
         return string.Empty;
     }
 
-    /// <summary>
-    /// レンダーステート命令を説明する。
-    /// </summary>
-    /// <param name="command">対象の命令。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>説明。命令の上に無い場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>Unity は不正な値をエラーにせず既定値へ倒す。</b>
-    /// 指定できる値をその場で見られると、スペルミスに気づける。
-    /// </remarks>
+    // レンダーステート命令を説明する。
+    // command は対象の命令。
+    // offset はカーソルのオフセット。
+    // 説明。命令の上に無い場合は null。
+    // Unity は不正な値をエラーにせず既定値へ倒す。指定できる値をその場で見られると、スペルミスに気づける。
     private static HoverResult? DescribeCommand(CommandSyntax command, int offset)
     {
         if (!Touches(command.NameToken, offset)
@@ -207,9 +185,9 @@ internal static partial class HoverBuilder
             command.NameToken.Span);
     }
 
-    /// <summary>命令に指定できる値を説明する。</summary>
-    /// <param name="name">命令の名前。</param>
-    /// <returns>説明。分からない場合は空。</returns>
+    // 命令に指定できる値を説明する。
+    // name は命令の名前。
+    // 説明。分からない場合は空。
     private static string DescribeAllowedCommandValues(string name)
     {
         FrozenSet<string>? allowed = name.ToUpperInvariant() switch
@@ -226,29 +204,22 @@ internal static partial class HoverBuilder
         return allowed is null ? string.Empty : "\n\n指定できる値: " + Join(allowed);
     }
 
-    /// <summary>値の一覧を読みやすく並べる。</summary>
-    /// <param name="values">並べる値。</param>
-    /// <returns>組み立てた文字列。</returns>
+    // 値の一覧を読みやすく並べる。
+    // values は並べる値。
+    // 組み立てた文字列。
     private static string Join(FrozenSet<string> values)
         => string.Join(", ", values.Order(StringComparer.Ordinal));
 
-    /// <summary>ShaderLab のトークンがカーソルの下にあるかを判定する。</summary>
-    /// <param name="token">対象のトークン。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>下にある場合は <see langword="true"/>。</returns>
+    // ShaderLab のトークンがカーソルの下にあるかを判定する。
+    // offset はカーソルのオフセット。
+    // 下にある場合は true。
     private static bool Touches(SyntaxToken token, int offset)
         => CursorTarget.Touches(token.Span, offset);
 
-    /// <summary>
-    /// プロパティの宣言を説明する。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="property">対象のプロパティ。</param>
-    /// <returns>説明。</returns>
-    /// <remarks>
-    /// プロパティと uniform の対応が取れているかは目で追いにくい。
-    /// HLSL 側にどう見えているかをここで出す。
-    /// </remarks>
+    // プロパティの宣言を説明する。
+    // property は対象のプロパティ。
+    // 説明。
+    // プロパティと uniform の対応が取れているかは目で追いにくい。HLSL 側にどう見えているかをここで出す。
     private static HoverResult DescribeProperty(
         ShaderCompilation compilation,
         PropertyDeclarationSyntax property)

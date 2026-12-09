@@ -7,35 +7,21 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// レンダーステート命令の引数の値を検査する (SL1021)。
-/// </summary>
-/// <remarks>
-/// Unity は不正な値を指定してもエラーにせず既定値へ倒して動作を続けるため、
-/// スペルミスは「設定したつもりが効いていない」という形でしか現れない。
-/// </remarks>
+// レンダーステート命令の引数の値を検査する (SL1021)。
+// Unity は不正な値を指定してもエラーにせず既定値へ倒して動作を続けるため、スペルミスは「設定したつもりが効いていない」という形でしか現れない。
 internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [ShaderLabRuleDescriptors.InvalidRenderStateValue];
 
-    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
     {
         context.RegisterNodeAction<CommandSyntax>(AnalyzeCommand);
         context.RegisterNodeAction<StencilBlockSyntax>(AnalyzeStencilBlock);
     }
 
-    /// <summary>
-    /// 通常のレンダーステート命令を検査する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <remarks>
-    /// ステンシルブロック内の命令はここでは扱わない。
-    /// <c>Pass</c> や <c>Comp</c> はステンシル文脈でのみ意味を持ち、
-    /// 同名の命令が別の意味で使われる可能性があるためである。
-    /// </remarks>
+    // 通常のレンダーステート命令を検査する。
+    // ステンシルブロック内の命令はここでは扱わない。Pass や Comp はステンシル文脈でのみ意味を持ち、同名の命令が別の意味で使われる可能性があるためである。
     private static void AnalyzeCommand(NodeAnalysisContext<CommandSyntax> context)
     {
         CommandSyntax command = context.Node;
@@ -62,8 +48,7 @@ internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>ステンシルブロック内の命令を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
+    // ステンシルブロック内の命令を検査する。
     private static void AnalyzeStencilBlock(NodeAnalysisContext<StencilBlockSyntax> context)
     {
         foreach (CommandSyntax command in context.Node.Commands)
@@ -80,27 +65,12 @@ internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    /// <c>Blend</c> 命令を検査する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="command">検査する命令。</param>
-    /// <remarks>
-    /// <para>
-    /// <c>Blend</c> は他の命令と形が違うため個別に扱う。
-    /// <c>Blend Off</c> でブレンドを無効化でき、
-    /// <c>Blend 1 SrcAlpha OneMinusSrcAlpha</c> のように先頭にレンダーターゲット番号を取れる。
-    /// </para>
-    /// <para>
-    /// <b><c>Off</c> はどの位置にあっても妥当とする。</b>
-    /// レンダーターゲット番号を伴う <c>Blend 1 Off</c> という書き方があり、
-    /// 引数が 1 つの場合だけを例外にしていた時期には、
-    /// Unity 同梱のシェーダーに 5 件の誤検出が出ていた。
-    /// </para>
-    /// <para>
-    /// 数値の引数はレンダーターゲット番号とみなして検証しない。
-    /// </para>
-    /// </remarks>
+    // Blend 命令を検査する。
+    // command は検査する命令。
+    // Blend は他の命令と形が違うため個別に扱う。Blend Off でブレンドを無効化でき、Blend 1 SrcAlpha OneMinusSrcAlpha のように先頭にレンダーターゲット番号を取れる。
+    // Off はどの位置にあっても妥当とする。
+    // レンダーターゲット番号を伴う Blend 1 Off という書き方があり、引数が 1 つの場合だけを例外にしていた時期には、Unity 同梱のシェーダーに 5 件の誤検出が出ていた。
+    // 数値の引数はレンダーターゲット番号とみなして検証しない。
     private static void ValidateBlend(NodeAnalysisContext<CommandSyntax> context, CommandSyntax command)
     {
         foreach (CommandArgumentSyntax argument in command.ValueArguments)
@@ -114,21 +84,12 @@ internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    /// 引数 1 つを許容値の集合と照合する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="commandName">命令名。メッセージに使う。</param>
-    /// <param name="argument">検査する引数。</param>
-    /// <param name="allowed">許容される値の集合。</param>
-    /// <remarks>
-    /// <para>
-    /// <b>プロパティ参照と数値は検証しない。</b>
-    /// <c>Cull [_Cull]</c> の実際の値はマテリアル側で決まるため静的には分からず、
-    /// 数値はレンダーターゲット番号やマスク値など命令ごとに意味が異なる。
-    /// 判断できないものを誤りとして報告しないことが、誤検出を出さないための原則である。
-    /// </para>
-    /// </remarks>
+    // 引数 1 つを許容値の集合と照合する。
+    // commandName は命令名。メッセージに使う。
+    // argument は検査する引数。
+    // allowed は許容される値の集合。
+    // プロパティ参照と数値は検証しない。Cull [_Cull] の実際の値はマテリアル側で決まるため静的には分からず、数値はレンダーターゲット番号やマスク値など命令ごとに意味が異なる。
+    // 判断できないものを誤りとして報告しないことが、誤検出を出さないための原則である。
     private static void ValidateArgument<TNode>(
         NodeAnalysisContext<TNode> context,
         string commandName,

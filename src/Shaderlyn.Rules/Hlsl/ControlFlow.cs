@@ -2,44 +2,22 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 文を通ったあと、必ず関数を抜けるかを判定する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>知らない形は「抜ける」に倒す。</b>
-/// この判定は「抜けない経路がある」ことを根拠に指摘を出すために使う。
-/// 分からない形を「抜けない」と扱うと、
-/// 実際には必ず返している関数を誤って指摘することになる。
-/// 逆に倒せば、見落とすだけで済む。
-/// </para>
-/// <para>
-/// <b>規則は実物のコンパイラに合わせてある。</b>
-/// Unity 6 (DX11 / FXC) で 1 件ずつ確かめた結果を反映している。
-/// 推測で決めた最初のバージョンは、<c>discard</c> とループの両方で実物と逆だった。
-/// </para>
-/// </remarks>
+// 文を通ったあと、必ず関数を抜けるかを判定する。
+// 知らない形は「抜ける」に倒す。この判定は「抜けない経路がある」ことを根拠に指摘を出すために使う。分からない形を「抜けない」と扱うと、実際には必ず返している関数を誤って指摘することになる。逆に倒せば、見落とすだけで済む。
+// 規則は実物のコンパイラに合わせてある。Unity 6 (DX11 / FXC) で 1 件ずつ確かめた結果を反映している。推測で決めた最初のバージョンは、discard とループの両方で実物と逆だった。
 internal static class ControlFlow
 {
-    /// <summary>
-    /// その文を通ると必ず関数を抜けるかを判定する。
-    /// </summary>
-    /// <param name="statement">対象の文。</param>
-    /// <returns>必ず抜けるなら <see langword="true"/>。</returns>
+    // その文を通ると必ず関数を抜けるかを判定する。
+    // statement は対象の文。
+    // 必ず抜けるなら true。
     public static bool AlwaysExits(StatementSyntax? statement) => AlwaysExits(statement, static _ => true);
 
-    /// <summary>
-    /// 1 つの構成に存在する文だけを見て、その文を通ると必ず関数を抜けるかを判定する。
-    /// </summary>
-    /// <param name="statement">対象の文。</param>
-    /// <param name="present">その構成に文が存在するかを答える。</param>
-    /// <returns>必ず抜けるなら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>両方の分岐を並べた木には、同時には存在しない文が並んでいる。</b>
-    /// <c>#ifdef _B</c> の中の <c>return</c> を、並べた木のまま数えると、
-    /// <c>!_B</c> の構成でも必ず返すように見える。
-    /// 存在しない文は、無いもの (空の文) として扱う。
-    /// </remarks>
+    // 1 つの構成に存在する文だけを見て、その文を通ると必ず関数を抜けるかを判定する。
+    // statement は対象の文。
+    // present はその構成に文が存在するかを答える。
+    // 必ず抜けるなら true。
+    // 両方の分岐を並べた木には、同時には存在しない文が並んでいる。#ifdef _B の中の return を、並べた木のまま数えると、!_B の構成でも必ず返すように見える。
+    // 存在しない文は、無いもの (空の文) として扱う。
     public static bool AlwaysExits(StatementSyntax? statement, Func<ShaderSyntaxNode, bool> present) => statement switch
     {
         null => false,

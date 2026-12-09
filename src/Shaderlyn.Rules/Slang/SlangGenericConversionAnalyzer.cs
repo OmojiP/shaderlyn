@@ -8,19 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、型引数の違うジェネリックの型どうしと、種類の違うテクスチャどうしの代入と初期化を検査する (CF0410)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 型の名前だけを比べる共通の検査は、<c>G&lt;int&gt;</c> と <c>G&lt;float&gt;</c>、<c>Texture1D&lt;int&gt;</c> と <c>Texture1D&lt;float&gt;</c> を同じ型と見る。
-/// slangc はどれも暗黙に変換しない (E30019「type mismatch in expression」)。
-/// </para>
-/// <para>
-/// 見るのは、右辺が名前 (変数・仮引数) のときだけである。両方の型引数を書いていて、その綴りが違うときと、読むだけのテクスチャ (Texture1D・Texture2D など) の次元が違うときに報告する。
-/// 型引数を書かない型 (既定の型引数) と、ジェネリックの仮引数を型引数にしたものは見ない。
-/// </para>
-/// </remarks>
+// Slang の、型引数の違うジェネリックの型どうしと、種類の違うテクスチャどうしの代入と初期化を検査する (CF0410)。
+// 型の名前だけを比べる共通の検査は、G<int> と G<float>、Texture1D<int> と Texture1D<float> を同じ型と見る。
+// slangc はどれも暗黙に変換しない (E30019「type mismatch in expression」)。
+// 見るのは、右辺が名前 (変数・仮引数) のときだけである。両方の型引数を書いていて、その綴りが違うときと、読むだけのテクスチャ (Texture1D・Texture2D など) の次元が違うときに報告する。
+// 型引数を書かない型 (既定の型引数) と、ジェネリックの仮引数を型引数にしたものは見ない。
 internal sealed class SlangGenericConversionAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] Textures =
@@ -28,13 +20,10 @@ internal sealed class SlangGenericConversionAnalyzer : SemanticRuleAnalyzer
         "Texture1D", "Texture1DArray", "Texture2D", "Texture2DArray", "Texture2DMS", "Texture2DMSArray", "Texture3D", "TextureCube", "TextureCubeArray",
     ];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.ValueNotConvertible];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -278,7 +267,7 @@ internal sealed class SlangGenericConversionAnalyzer : SemanticRuleAnalyzer
 
     private static string Show(ResolvedTypeName type) => type.TemplateArgument is { } arguments ? $"{type.TypeName}<{arguments}>" : type.TypeName;
 
-    /// <summary>暗黙に変換できない理由。変換できるか、決められなければ <see langword="null"/>。</summary>
+    // 暗黙に変換できない理由。変換できるか、決められなければ null。
     private static string? Describe(ResolvedTypeName target, ResolvedTypeName source, HashSet<string> generics, Func<string, bool> known)
     {
         bool targetTexture = Textures.Contains(target.TypeName);
@@ -310,6 +299,6 @@ internal sealed class SlangGenericConversionAnalyzer : SemanticRuleAnalyzer
 
     private static string[] Normalize(string arguments) => [.. arguments.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
 
-    /// <summary>型引数が名前か数だけか (式や入れ子の型引数は綴りの違いが型の違いとは限らない)。</summary>
+    // 型引数が名前か数だけか (式や入れ子の型引数は綴りの違いが型の違いとは限らない)。
     private static bool IsPlainName(string argument) => argument.Length > 0 && argument.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 }

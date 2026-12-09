@@ -7,22 +7,15 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// WGSL の関数の再帰の呼び出しを検査する (WG0332)。
-/// </summary>
-/// <remarks>
-/// 関数が、直接 (<c>f</c> の中で <c>f()</c>) か、別の関数を通して (<c>f</c> → <c>g</c> → <c>f</c>) 自分自身を呼べば誤りである
-/// (naga 30 の「declaration of `f` is recursive」と「is cyclic」)。輪に入る関数ごとに、関数の名前の位置で報告する。
-/// </remarks>
+// WGSL の関数の再帰の呼び出しを検査する (WG0332)。
+// 関数が、直接 (f の中で f()) か、別の関数を通して (f → g → f) 自分自身を呼べば誤りである(naga 30 の「declaration of `f` is recursive」と「is cyclic」)。
+// 輪に入る関数ごとに、関数の名前の位置で報告する。
 internal sealed class WgslRecursionAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [WgslRuleDescriptors.RecursiveCall];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -62,7 +55,7 @@ internal sealed class WgslRecursionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>関数から自分自身へ戻る呼び出しの道 (最初の関数を除き、最後が自分)。戻らなければ <see langword="null"/>。</summary>
+    // 関数から自分自身へ戻る呼び出しの道 (最初の関数を除き、最後が自分)。戻らなければ null。
     private static List<string>? FindPath(Dictionary<string, string[]> calls, string start)
     {
         Dictionary<string, string?> previous = new(StringComparer.Ordinal);

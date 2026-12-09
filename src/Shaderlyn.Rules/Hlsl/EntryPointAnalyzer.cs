@@ -11,35 +11,18 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 環境が指定したエントリポイントの関数があるかを検査する (CF0301)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// エントリポイント名のスペルミスは、そのシェーダーが丸ごとコンパイルできなくなる誤りである。
-/// Unity はシェーダーを必要になった時点でコンパイルするため、
-/// 該当のマテリアルを画面に出すまで気づけないことがある。
-/// </para>
-/// <para>
-/// エントリポイントは環境が読む (<see cref="IShaderEnvironment.ReadEntryPoints"/>)。
-/// Unity なら <c>#pragma vertex</c> などに書いた名前、設定でコンパイル単位を与える環境なら設定に書いた名前である。
-/// </para>
-/// <para>
-/// <b>依存関係が完全に解決できている場合にのみ検査する。</b>
-/// 取り込めなかったヘッダにエントリポイントが定義されている可能性がある以上、
-/// 「見つからない」ことを根拠にはできない。
-/// </para>
-/// </remarks>
+// 環境が指定したエントリポイントの関数があるかを検査する (CF0301)。
+// エントリポイント名のスペルミスは、そのシェーダーが丸ごとコンパイルできなくなる誤りである。Unity はシェーダーを必要になった時点でコンパイルするため、該当のマテリアルを画面に出すまで気づけないことがある。
+// エントリポイントは環境が読む (IShaderEnvironment.ReadEntryPoints)。
+// Unity なら #pragma vertex などに書いた名前、設定でコンパイル単位を与える環境なら設定に書いた名前である。
+// 依存関係が完全に解決できている場合にのみ検査する。取り込めなかったヘッダにエントリポイントが定義されている可能性がある以上、「見つからない」ことを根拠にはできない。
 internal sealed class EntryPointAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [HlslRuleDescriptors.EntryPointNotFound, HlslRuleDescriptors.EntryPointInConstantBuffer, HlslRuleDescriptors.EntryPointInConstantBufferWithDxc];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.HasCompleteDependencies)
@@ -57,23 +40,13 @@ internal sealed class EntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// エントリポイントの関数が cbuffer の中にあれば報告する (HL0303 / HL0304)。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">検査するコードブロック。</param>
-    /// <param name="entryPoint">エントリポイント。</param>
-    /// <remarks>
-    /// <para>
-    /// FXC はコンパイルできる。DXC はエントリポイントを見つけられない (Unity の DXC は落ちる)。Unity 6.6 と、スタンドアロンの FXC / DXC 1.8 で確かめた。
-    /// cbuffer の中で呼ぶだけの関数は、FXC も DXC もコンパイルできるので報告しない。
-    /// </para>
-    /// <para>
-    /// 関数に届くコンパイル先に DXC があればエラー (HL0304)、FXC だけなら警告 (HL0303) にする。
-    /// コンパイル先が分からない環境 (汎用の HLSL) は、木のコンパイラと HLSL のバージョンで決める。
-    /// </para>
-    /// </remarks>
+    // エントリポイントの関数が cbuffer の中にあれば報告する (HL0303 / HL0304)。
+    // program は検査するコードブロック。
+    // entryPoint はエントリポイント。
+    // FXC はコンパイルできる。DXC はエントリポイントを見つけられない (Unity の DXC は落ちる)。Unity 6.6 と、スタンドアロンの FXC / DXC 1.8 で確かめた。
+    // cbuffer の中で呼ぶだけの関数は、FXC も DXC もコンパイルできるので報告しない。
+    // 関数に届くコンパイル先に DXC があればエラー (HL0304)、FXC だけなら警告 (HL0303) にする。
+    // コンパイル先が分からない環境 (汎用の HLSL) は、木のコンパイラと HLSL のバージョンで決める。
     private static void CheckConstantBufferEntryPoint(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -119,9 +92,9 @@ internal sealed class EntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>関数の宣言を列挙する。cbuffer の中に書いた関数も含む。</summary>
-    /// <param name="declarations">宣言の並び。</param>
-    /// <returns>関数の宣言。</returns>
+    // 関数の宣言を列挙する。cbuffer の中に書いた関数も含む。
+    // declarations は宣言の並び。
+    // 関数の宣言。
     internal static IEnumerable<FunctionDeclarationSyntax> EnumerateFunctions(IEnumerable<DeclarationSyntax> declarations)
     {
         foreach (DeclarationSyntax declaration in declarations)
@@ -140,11 +113,9 @@ internal sealed class EntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>エントリポイントの関数が存在するかを確かめる。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">検査するコードブロック。</param>
-    /// <param name="entryPoint">エントリポイント。</param>
+    // エントリポイントの関数が存在するかを確認する。
+    // program は検査するコードブロック。
+    // entryPoint はエントリポイント。
     private static void CheckEntryPoint(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -178,25 +149,15 @@ internal sealed class EntryPointAnalyzer : SemanticRuleAnalyzer
             suffix));
     }
 
-    /// <summary>入口の関数が無い構成を求める。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">既定の構成の木。</param>
-    /// <param name="name">入口の関数の名前。</param>
-    /// <param name="nowhere">どの木にも無かったかどうか。</param>
-    /// <returns>無い構成の条件。どの構成にもあるか、判断できなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 木ごとに、その木が表す構成 (<see cref="ShaderCompilation.GetTreeConfiguration"/>) の中で無い部分を求めて足し合わせる。
-    /// 木が表す構成は木どうしで重ならないので、別の木にあることを差し引く必要は無い。
-    /// どの木も解析していない組み合わせについては何も言わない。
-    /// </para>
-    /// <para>
-    /// 既定の木では、関数の先頭 (戻り値の型) の出現条件でその木の中のどこにあるかを見る。
-    /// 出現条件は #if の領域が内側の指令で切れた単位で付き、関数全体のように複数の切れ目にまたがるノードには付かない。
-    /// バリアントの木では、木にあればその木の構成全体にあるとする。
-    /// ノードの出現条件は既定の木を基準にしたもので、バリアントの木の中では合わないことがある。
-    /// </para>
-    /// </remarks>
+    // 入口の関数が無い構成を求める。
+    // program は既定の構成の木。
+    // name は入口の関数の名前。
+    // nowhere はどの木にも無かったかどうか。
+    // 無い構成の条件。どの構成にもあるか、判断できなければ null。
+    // 木ごとに、その木が表す構成 (ShaderCompilation.GetTreeConfiguration) の中で無い部分を求めて足し合わせる。
+    // 木が表す構成は木どうしで重ならないので、別の木にあることを差し引く必要は無い。どの木も解析していない組み合わせについては何も言わない。
+    // 既定の木では、関数の先頭 (戻り値の型) の出現条件でその木の中のどこにあるかを見る。出現条件は #if の領域が内側の指令で切れた単位で付き、関数全体のように複数の切れ目にまたがるノードには付かない。
+    // バリアントの木では、木にあればその木の構成全体にあるとする。ノードの出現条件は既定の木を基準にしたもので、バリアントの木の中では合わないことがある。
     private static SymbolCondition? MissingEntryPoint(
         ShaderCompilation compilation,
         AnalyzedProgram program,

@@ -8,38 +8,25 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の、書き込めない値への書き込み (GD0309) と、out / inout の仮引数に渡せない値 (GD0306) を検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Godot 4.7.2 の <c>ShaderLanguage::_validate_assign</c> と、関数の呼び出しの out の実引数の検査を写した。
-/// 代入 (<c>=</c>、<c>+=</c> など) と <c>++</c> / <c>--</c> の左は、添字とメンバーを外した元の名前で決まる。
-/// <list type="bullet">
-/// <item>uniform と const の変数 (関数の外・関数の中・<c>const</c> の仮引数) には書き込めない</item>
-/// <item>組み込みの変数は、その関数で書き込めないもの (<c>TIME</c>、<c>fragment</c> の <c>VERTEX</c>、<c>VIEWPORT_SIZE</c> など) に書き込めない</item>
-/// <item>関数の呼び出しの結果と、同じ成分を 2 度選んだスウィズル (<c>v.xx</c>) には書き込めない</item>
-/// </list>
-/// varying への書き込みは、ステージの規則が別にあるので、ここでは見ない。
-/// </para>
-/// <para>
-/// 利用者の関数の out / inout の仮引数 (<c>const</c> の仮引数でないもの) には、リテラル・式・関数の呼び出しの結果・const の変数・uniform・
-/// 書き込めない組み込みを渡せない。ベクトルと行列の添字 (<c>v[0]</c>) は Godot では演算なので渡せない (配列の要素 <c>a[0]</c> は渡せる)。
-/// メンバー (<c>v.x</c>) は、元の変数が const のときだけ渡せない。組み込み関数の out の仮引数 (<c>modf</c> の 2 番目など) も同じに扱う。
-/// </para>
-/// </remarks>
+// Godot シェーダー言語の、書き込めない値への書き込み (GD0309) と、out / inout の仮引数に渡せない値 (GD0306) を検査する。
+// Godot 4.7.2 の ShaderLanguage::_validate_assign と、関数の呼び出しの out の実引数の検査を写した。
+// 代入 (=、+= など) と ++ / -- の左は、添字とメンバーを外した元の名前で決まる。
+// uniform と const の変数 (関数の外・関数の中・const の仮引数) には書き込めない
+// 組み込みの変数は、その関数で書き込めないもの (TIME、fragment の VERTEX、VIEWPORT_SIZE など) に書き込めない
+// 関数の呼び出しの結果と、同じ成分を 2 度選んだスウィズル (v.xx) には書き込めない
+// varying への書き込みは、ステージの規則が別にあるので、ここでは見ない。
+// 利用者の関数の out / inout の仮引数 (const の仮引数でないもの) には、リテラル・式・関数の呼び出しの結果・const の変数・uniform・書き込めない組み込みを渡せない。
+// ベクトルと行列の添字 (v[0]) は Godot では演算なので渡せない (配列の要素 a[0] は渡せる)。メンバー (v.x) は、元の変数が const のときだけ渡せない。
+// 組み込み関数の out の仮引数 (modf の 2 番目など) も同じに扱う。
 internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>スウィズルの成分の文字。</summary>
+    // スウィズルの成分の文字。
     private const string SwizzleLetters = "xyzwrgbastpq";
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GodotRuleDescriptors.ReadOnlyTarget, GodotRuleDescriptors.InvalidOutArgument];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -102,7 +89,7 @@ internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>out / inout の仮引数に渡した実引数を調べる。</summary>
+    // out / inout の仮引数に渡した実引数を調べる。
     private static void CheckOutArguments(
         InvocationExpressionSyntax invocation,
         CompilationUnitSyntax root,
@@ -154,10 +141,10 @@ internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
                : parameter.ModifierTokens.FirstOrDefault(t => t.Text is "out" or "inout")?.Text ?? "in";
     }
 
-    /// <summary>関数の中の、名前の書き込めるかどうかを調べる。</summary>
+    // 関数の中の、名前の書き込めるかどうかを調べる。
     private sealed class Access(ExpressionTypeBinder binder, GodotTypeSystem types, string function)
     {
-        /// <summary>代入の左を調べ、書き込めなければ、報告する位置と文を返す。</summary>
+        // 代入の左を調べ、書き込めなければ、報告する位置と文を返す。
         public (ShaderSyntaxToken Token, string Message)? FindReadOnly(ExpressionSyntax target)
         {
             while (true)
@@ -199,7 +186,7 @@ internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>out の実引数が書き込めるものかを調べ、書き込めなければ報告する位置を返す。</summary>
+        // out の実引数が書き込めるものかを調べ、書き込めなければ報告する位置を返す。
         public ShaderSyntaxToken? FindNotWritable(ExpressionSyntax argument)
         {
             switch (argument)
@@ -252,7 +239,7 @@ internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>名前が指すものの、書き込みに関わる種類。</summary>
+        // 名前が指すものの、書き込みに関わる種類。
         private NameKind KindOf(IdentifierExpressionSyntax identifier)
         {
             NameResolution resolution = binder.ResolveName(identifier);
@@ -279,7 +266,7 @@ internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
             _ => NameKind.Other,
         };
 
-        /// <summary>同じ成分を 2 度選んだスウィズルか (<c>v.xx</c>)。</summary>
+        // 同じ成分を 2 度選んだスウィズルか (v.xx)。
         private bool HasDuplicateSwizzle(MemberAccessExpressionSyntax member)
         {
             string name = member.Name;
@@ -292,19 +279,19 @@ internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>名前が指すものの種類。</summary>
+    // 名前が指すものの種類。
     private enum NameKind
     {
-        /// <summary>書き込める (か、分からない)。</summary>
+        // 書き込める (か、分からない)。
         Other,
 
-        /// <summary>uniform。</summary>
+        // uniform。
         Uniform,
 
-        /// <summary>const の変数か仮引数。</summary>
+        // const の変数か仮引数。
         Constant,
 
-        /// <summary>その関数で書き込めない組み込み。</summary>
+        // その関数で書き込めない組み込み。
         ReadOnlyBuiltin,
     }
 }

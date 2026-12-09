@@ -8,24 +8,13 @@ using Shaderlyn.LanguageServer.Protocol;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// エディタに常駐して診断を返すサーバの検証。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>やり取りの枠が壊れると、以降のすべてが読めなくなる。</b>
-/// <c>Content-Length</c> の数え方を 1 バイト誤るだけで、
-/// エディタ側は何の知らせもなく表示をやめる。ここは実際に往復させて確かめる。
-/// </para>
-/// <para>
-/// 解析そのものの正しさは他のテストが見ている。
-/// ここで見るのは、要求を受けて応答が返り、指摘が正しい位置で届くことである。
-/// </para>
-/// </remarks>
+// エディタに常駐して診断を返すサーバの検証。
+// やり取りの枠が壊れると、以降のすべてが読めなくなる。Content-Length の数え方を 1 バイト誤るだけで、エディタ側は何の知らせもなく表示をやめる。ここは実際に往復させて確かめる。
+// 解析そのものの正しさは他のテストが見ている。ここで見るのは、要求を受けて応答が返り、指摘が正しい位置で届くことである。
 public sealed class LanguageServerTests
 {
-    /// <summary>応答を待つ上限。</summary>
-    /// <remarks>解析が終わらない不具合をテストの停止で表すため、無限には待たない。</remarks>
+    // 応答を待つ上限。
+    // 解析が終わらない不具合をテストの停止で表すため、無限には待たない。
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     private const string BrokenShader = """
@@ -128,14 +117,8 @@ public sealed class LanguageServerTests
         Assert.Equal(0, afterFix.GetArrayLength());
     }
 
-    /// <summary>
-    /// 自作ルールを足したサーバが、そのルールの指摘を返すことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>エディタと CLI で同じルールが働くことを保つための検証である。</b>
-    /// サーバが組み込みルールを固定していると、CI では落ちるのに編集中は何も出ない状態になる。
-    /// 利用者から見れば「ルールが効いていない」としか見えない。
-    /// </remarks>
+    // 自作ルールを足したサーバが、そのルールの指摘を返すことを検証する。
+    // エディタと CLI で同じルールが働くことを保つための検証である。サーバが組み込みルールを固定していると、CI では落ちるのに編集中は何も出ない状態になる。利用者から見れば「ルールが効いていない」としか見えない。
     [Fact]
     public async Task 自作ルールを足したサーバがその指摘を返す()
     {
@@ -160,11 +143,11 @@ public sealed class LanguageServerTests
             d => d.GetProperty("code").GetString() == "COOK0008");
     }
 
-    /// <summary>HLSL の断片を単体で開いたときの URI。</summary>
+    // HLSL の断片を単体で開いたときの URI。
     private static string HlslDocumentUri { get; } =
         DocumentUri.FromFilePath(Path.Combine(Path.GetTempPath(), "shaderlyn-lsp-test", "Common.hlsl"));
 
-    /// <summary>シンボルの条件の中にだけ誤りを置いた HLSL の断片。</summary>
+    // シンボルの条件の中にだけ誤りを置いた HLSL の断片。
     private const string SymbolFragment = """
         #ifdef _FOO
         float3 InFoo(float2 uv) { return uv; }
@@ -173,14 +156,8 @@ public sealed class LanguageServerTests
         float4 Always() { return 0; }
         """;
 
-    /// <summary>
-    /// HLSL の断片を単体で開いても解析し、断片では判断できない指摘を出さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unity では <c>.hlsl</c> だけを編集することも多い。
-    /// ステージの <c>#pragma</c> やシンボルの宣言は取り込む側の <c>.shader</c> にあるので、
-    /// 断片を開くたびにそれが「無い」と並ぶと、ほかの指摘が読めなくなる。
-    /// </remarks>
+    // HLSL の断片を単体で開いても解析し、断片では判断できない指摘を出さないことを検証する。
+    // Unity では .hlsl だけを編集することも多い。ステージの #pragma やシンボルの宣言は取り込む側の .shader にあるので、断片を開くたびにそれが「無い」と並ぶと、ほかの指摘が読めなくなる。
     [Fact]
     public async Task HLSLの断片を単体で解析する()
     {
@@ -201,20 +178,9 @@ public sealed class LanguageServerTests
         Assert.DoesNotContain(diagnostics.EnumerateArray(), d => d.GetProperty("code").GetString() == "CF0201");
     }
 
-    /// <summary>
-    /// 直しは、カーソルの下の指摘に対するものだけを返すことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>抑制コメントの見出しにはルール ID しか出ない。</b>
-    /// 同じ ID の指摘がスクリプトの別の場所にもあると、見出しが同じ候補が並び、
-    /// どれがカーソルの行のものか区別できない。選び違えれば関係のない行が書き換わる。
-    /// </para>
-    /// <para>
-    /// 1 行に同じ ID の指摘が複数あるときも、抑制コメントの差し込みは同じ編集になる。
-    /// 重なった候補は 1 つにまとめる。
-    /// </para>
-    /// </remarks>
+    // 直しは、カーソルの下の指摘に対するものだけを返すことを検証する。
+    // 抑制コメントの見出しにはルール ID しか出ない。同じ ID の指摘がスクリプトの別の場所にもあると、見出しが同じ候補が並び、どれがカーソルの行のものか区別できない。選び違えれば関係のない行が書き換わる。
+    // 1 行に同じ ID の指摘が複数あるときも、抑制コメントの差し込みは同じ編集になる。重なった候補は 1 つにまとめる。
     [Fact]
     public async Task カーソルの下の指摘に対する直しだけを返す()
     {
@@ -250,13 +216,8 @@ public sealed class LanguageServerTests
         Assert.Contains("shaderlyn-disable-next-line CF0310", edit.GetProperty("newText").GetString());
     }
 
-    /// <summary>
-    /// 1 行に同じ ID の指摘が複数あっても、抑制の候補を 1 つにまとめることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 範囲で絞っても、行を選んで直しを求めれば複数の指摘が同時に重なる。
-    /// 同じ編集を並べても選びようがない。
-    /// </remarks>
+    // 1 行に同じ ID の指摘が複数あっても、抑制の候補を 1 つにまとめることを検証する。
+    // 範囲で絞っても、行を選んで直しを求めれば複数の指摘が同時に重なる。同じ編集を並べても選びようがない。
     [Fact]
     public async Task 同じ行の同じ指摘に対する抑制を1つにまとめる()
     {
@@ -280,14 +241,8 @@ public sealed class LanguageServerTests
         Assert.Equal("この行で CF0310 を抑制する", action.GetProperty("title").GetString());
     }
 
-    /// <summary>
-    /// 選んだシンボルを定義済みにして解析し直し、条件の中のコードも検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>断片の中には、条件のシンボルを定義する場所が無い。</b>
-    /// 取り込む側が定義するためである。定義しないまま解析すると、
-    /// その分岐の中は一度も検査されない。
-    /// </remarks>
+    // 選んだシンボルを定義済みにして解析し直し、条件の中のコードも検査することを検証する。
+    // 断片の中には、条件のシンボルを定義する場所が無い。取り込む側が定義するためである。定義しないまま解析すると、その分岐の中は一度も検査されない。
     [Fact]
     public async Task 選んだシンボルを定義済みにして解析し直す()
     {
@@ -310,13 +265,8 @@ public sealed class LanguageServerTests
         Assert.Contains(("_FOO", true, false), await harness.RequestConditionSymbolsAsync());
     }
 
-    /// <summary>
-    /// このファイルが宣言したシンボルも候補に含め、定義の無いシンボルと見分けられることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// シンボルを選ぶ意味は「その構成で表示する」ことであり、定義を足して解析し直すこととは違う。
-    /// エディタが分けて見せられるよう、サーバが種類と今の表示の仕方を返す。
-    /// </remarks>
+    // このファイルが宣言したシンボルも候補に含め、定義の無いシンボルと見分けられることを検証する。
+    // シンボルを選ぶ意味は「その構成で表示する」ことであり、定義を足して解析し直すこととは違う。エディタが分けて見せられるよう、サーバが種類と今の表示の仕方を返す。
     [Fact]
     public async Task シンボルを候補に含めて見分けられるようにする()
     {
@@ -348,19 +298,9 @@ public sealed class LanguageServerTests
         Assert.Equal("selectedConfiguration", await harness.RequestConditionSymbolsDisplayAsync());
     }
 
-    /// <summary>
-    /// 同じ <c>#pragma</c> の行で宣言されたシンボルが、まとまりとして分かることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 同じ行のシンボルは同時に有効にならず、<c>_</c> の無い行はどれか 1 つが必ず有効になる。
-    /// エディタはこれを見て、実在しない構成を選ばせないようにする。
-    /// </para>
-    /// <para>
-    /// 返さないと、<c>multi_compile _A _B</c> の両方を外した構成を選べてしまう。
-    /// そんな構成は無く、解析は先頭のシンボルを補って別の構成を見ることになる。
-    /// </para>
-    /// </remarks>
+    // 同じ #pragma の行で宣言されたシンボルが、まとまりとして分かることを検証する。
+    // 同じ行のシンボルは同時に有効にならず、_ の無い行はどれか 1 つが必ず有効になる。エディタはこれを見て、実在しない構成を選ばせないようにする。
+    // 返さないと、multi_compile _A _B の両方を外した構成を選べてしまう。そんな構成は無く、解析は先頭のシンボルを補って別の構成を見ることになる。
     [Fact]
     public async Task 同じ行で宣言したシンボルをまとまりとして返す()
     {
@@ -440,7 +380,7 @@ public sealed class LanguageServerTests
             d => d.GetProperty("code").GetString() == "SL0001");
     }
 
-    /// <summary>型を辿れる式と辿れない式を並べたシェーダー。</summary>
+    // 型を辿れる式と辿れない式を並べたシェーダー。
     private const string TypedShader = """
         Shader "Company/Typed"
         {
@@ -461,7 +401,7 @@ public sealed class LanguageServerTests
         }
         """;
 
-    /// <summary>条件付きの宣言を持つシェーダー。</summary>
+    // 条件付きの宣言を持つシェーダー。
     private const string ConditionalShader = """
         Shader "Company/Conditional"
         {
@@ -529,15 +469,8 @@ public sealed class LanguageServerTests
         Assert.Contains("float", markdown, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 条件ごとに違う型で宣言した名前について、構成ごとの型を答えることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>1 本の木で型が決まらないことは、型が分からないことではない。</b>
-    /// 診断は構成ごとに型を求めて判断している。
-    /// ホバーだけが「判定できません」と答えると、
-    /// 指摘が出ない理由を調べる利用者を誤った方向へ導く。
-    /// </remarks>
+    // 条件ごとに違う型で宣言した名前について、構成ごとの型を答えることを検証する。
+    // 1 本の木で型が決まらないことは、型が分からないことではない。診断は構成ごとに型を求めて判断している。ホバーだけが「判定できません」と答えると、指摘が出ない理由を調べる利用者を誤った方向へ導く。
     [Fact]
     public async Task 条件ごとに型が変わる名前は構成ごとの型を答える()
     {
@@ -566,9 +499,9 @@ public sealed class LanguageServerTests
         Assert.DoesNotContain("型は構成によって変わります", swizzle, StringComparison.Ordinal);
     }
 
-    /// <summary>条件で中身が変わるマクロで宣言するシェーダー。</summary>
-    /// <param name="pragma">シンボルの宣言。</param>
-    /// <returns>シェーダーの中身。</returns>
+    // 条件で中身が変わるマクロで宣言するシェーダー。
+    // pragma はシンボルの宣言。
+    // シェーダーの中身。
     private static string ConditionalMacroShader(string pragma) => $$"""
         Shader "Company/ConditionalMacro"
         {
@@ -595,15 +528,9 @@ public sealed class LanguageServerTests
         }
         """;
 
-    /// <summary>
-    /// 条件で中身が変わるマクロの上で、構成ごとの展開結果を答えることを検証する。
-    /// </summary>
-    /// <param name="pragma">シンボルの宣言。</param>
-    /// <remarks>
-    /// <b>マクロ表には既定の構成の定義しか残らない。</b>
-    /// それだけを出すと、既定の構成で <c>_A</c> が有効かどうかで <c>float3</c> とも <c>float4</c> とも答え、
-    /// どちらにしても、もう一方の構成が見えない。
-    /// </remarks>
+    // 条件で中身が変わるマクロの上で、構成ごとの展開結果を答えることを検証する。
+    // pragma はシンボルの宣言。
+    // マクロ表には既定の構成の定義しか残らない。それだけを出すと、既定の構成で _A が有効かどうかで float3 とも float4 とも答え、どちらにしても、もう一方の構成が見えない。
     [Theory]
     [InlineData("#pragma multi_compile _ _A")]
     [InlineData("#pragma multi_compile _A _B")]
@@ -623,14 +550,9 @@ public sealed class LanguageServerTests
         Assert.Contains("`!_A` のとき **`float4`**", markdown, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>#define</c> の行の名前の上では、その行に書かれた定義と条件を答えることを検証する。
-    /// </summary>
-    /// <param name="pragma">シンボルの宣言。</param>
-    /// <remarks>
-    /// マクロ表には既定の構成で最後に効いた定義しか残らない。
-    /// それを答えると、<c>#define CTYPE float4</c> の上で <c>#define CTYPE float3</c> と答えることがある。
-    /// </remarks>
+    // #define の行の名前の上では、その行に書かれた定義と条件を答えることを検証する。
+    // pragma はシンボルの宣言。
+    // マクロ表には既定の構成で最後に効いた定義しか残らない。それを答えると、#define CTYPE float4 の上で #define CTYPE float3 と答えることがある。
     [Theory]
     [InlineData("#pragma multi_compile _ _A")]
     [InlineData("#pragma multi_compile _A _B")]
@@ -655,13 +577,9 @@ public sealed class LanguageServerTests
         Assert.Contains("`#if _A` のときの定義", whenA, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 定義ごとに複製された宣言の上で、構成ごとの宣言を答えることを検証する。
-    /// </summary>
-    /// <param name="pragma">シンボルの宣言。</param>
-    /// <remarks>
-    /// 複製は同じ位置に並ぶ。1 つだけ選ぶと、後ろの複製 (<c>float4 d</c>) だけを答えることになる。
-    /// </remarks>
+    // 定義ごとに複製された宣言の上で、構成ごとの宣言を答えることを検証する。
+    // pragma はシンボルの宣言。
+    // 複製は同じ位置に並ぶ。1 つだけ選ぶと、後ろの複製 (float4 d) だけを答えることになる。
     [Theory]
     [InlineData("#pragma multi_compile _ _A")]
     [InlineData("#pragma multi_compile _A _B")]
@@ -692,7 +610,7 @@ public sealed class LanguageServerTests
         Assert.Contains("型: **`float`**", swizzle, StringComparison.Ordinal);
     }
 
-    /// <summary>同じ名前を条件ごとに違う型で宣言した HLSL の断片。</summary>
+    // 同じ名前を条件ごとに違う型で宣言した HLSL の断片。
     private const string VaryingTypeFragment = """
         float ReturnFloat()
         {
@@ -746,7 +664,7 @@ public sealed class LanguageServerTests
         Assert.DoesNotContain("判定できません", markdown, StringComparison.Ordinal);
     }
 
-    /// <summary>宣言をひととおり並べたシェーダー。</summary>
+    // 宣言をひととおり並べたシェーダー。
     private const string DeclarationShader = """
         Shader "Company/Declarations"
         {
@@ -1028,7 +946,7 @@ public sealed class LanguageServerTests
     // ホバー: 答えるものが無い場所では何も返さない
     // ------------------------------------------------------------------
 
-    /// <summary>ホバーと定義の検証に使うシェーダー。</summary>
+    // ホバーと定義の検証に使うシェーダー。
     private const string NavigableShader = """
         Shader "Company/Navigable"
         {
@@ -1110,7 +1028,7 @@ public sealed class LanguageServerTests
         Assert.Contains("出力先", hover, StringComparison.Ordinal);
     }
 
-    /// <summary><c>#pragma</c> の説明の検証に使うシェーダー。</summary>
+    // #pragma の説明の検証に使うシェーダー。
     private const string PragmaShader = """
         Shader "Company/Pragmas"
         {
@@ -1303,14 +1221,11 @@ public sealed class LanguageServerTests
         Assert.Equal(11, reported.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
     }
 
-    /// <summary>開いているスクリプトの隣にヘッダを置く。</summary>
-    /// <param name="fileName">ヘッダのファイル名。</param>
-    /// <param name="content">ヘッダの中身。</param>
-    /// <returns>置いたファイルのパス。</returns>
-    /// <remarks>
-    /// <c>#include</c> はまず、書いているファイルからの相対で解決される。
-    /// 実際にファイルを置かないと、解決も、飛び先の検証もできない。
-    /// </remarks>
+    // 開いているスクリプトの隣にヘッダを置く。
+    // fileName はヘッダのファイル名。
+    // content はヘッダの中身。
+    // 置いたファイルのパス。
+    // #include はまず、書いているファイルからの相対で解決される。実際にファイルを置かないと、解決も、飛び先の検証もできない。
     private static async Task<string> WriteHeaderBesideDocumentAsync(string fileName, string content)
     {
         string directory = Path.GetDirectoryName(

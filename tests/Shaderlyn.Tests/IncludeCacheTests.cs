@@ -5,29 +5,21 @@ using Shaderlyn.Hlsl;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 取り込みの展開結果を使い回す仕組みの検証。
-/// </summary>
-/// <remarks>
-/// <b>誤って使い回すと、症状は「違う展開結果が返る」ことだけになる。</b>
-/// 構文エラーにも例外にもならず、指摘だけが変わる。
-/// だからここでは「使い回した結果」と「使い回さない結果」を
-/// 突き合わせる形で確かめる。
-/// </remarks>
+// 取り込みの展開結果を使い回す仕組みの検証。
+// 誤って使い回すと、症状は「違う展開結果が返る」ことだけになる。構文エラーにも例外にもならず、指摘だけが変わる。だからここでは「使い回した結果」と「使い回さない結果」を突き合わせる形で確かめる。
 public sealed class IncludeCacheTests
 {
-    /// <summary>ヘッダを 1 つ持つ解決器を作る。</summary>
-    /// <param name="files">パスと中身。</param>
-    /// <returns>解決器。</returns>
+    // ヘッダを 1 つ持つ解決器を作る。
+    // files はパスと中身。
+    // 解決器。
     private static InMemoryIncludeResolver Resolver(params (string Path, string Content)[] files)
         => new(files.ToDictionary(f => f.Path, f => f.Content, StringComparer.Ordinal));
 
-    /// <summary>展開する。</summary>
-    /// <param name="code">展開するコード。</param>
-    /// <param name="resolver">取り込みの解決器。</param>
-    /// <param name="cache">使い回しのキャッシュ。</param>
-    /// <param name="defines">定義済みマクロ。</param>
-    /// <returns>展開結果。</returns>
+    // 展開する。
+    // code は展開するコード。
+    // resolver は取り込みの解決器。
+    // cache は使い回しのキャッシュ。
+    // defines は定義済みマクロ。
     private static PreprocessResult Preprocess(
         string code,
         InMemoryIncludeResolver resolver,
@@ -45,9 +37,8 @@ public sealed class IncludeCacheTests
         return new ShaderPreprocessor(options).Preprocess(SourceText.From(code, "test.hlsl"));
     }
 
-    /// <summary>展開結果をトークンの並びとして表す。</summary>
-    /// <param name="result">展開結果。</param>
-    /// <returns>連ねた文字列。</returns>
+    // 展開結果をトークンの並びとして表す。
+    // 連ねた文字列。
     private static string TextOf(PreprocessResult result)
         => string.Join(" ", result.Tokens.Select(t => t.Text));
 
@@ -98,14 +89,9 @@ public sealed class IncludeCacheTests
             string.Join(",", reused.ResolvedIncludes.Select(p => "[" + p + "]")));
     }
 
-    /// <summary>
-    /// 入れ子で使い回した取り込みの結果 (解決できなかった取り込みなど) も、外側の取り込みの記録に入る。
-    /// </summary>
-    /// <remarks>
-    /// 1 度目に once.hlsl を覚え、2 度目に h.hlsl の中で once.hlsl を使い回すと、h.hlsl の記録から once.hlsl の
-    /// 解決できなかった取り込み (missing.hlsl) が抜けていた。3 度目に h.hlsl を使い回すと、解決できなかった取り込みが 0 件になる。
-    /// Unreal Engine の解析で、生成される取り込みが消えて宣言が揃っていると判断し、CF0310 を出したり出さなかったりした。
-    /// </remarks>
+    // 入れ子で使い回した取り込みの結果 (解決できなかった取り込みなど) も、外側の取り込みの記録に入る。
+    // 1 度目に once.hlsl を覚え、2 度目に h.hlsl の中で once.hlsl を使い回すと、h.hlsl の記録から once.hlsl の解決できなかった取り込み (missing.hlsl) が抜けていた。
+    // 3 度目に h.hlsl を使い回すと、解決できなかった取り込みが 0 件になる。Unreal Engine の解析で、生成される取り込みが消えて宣言が揃っていると判断し、CF0310 を出したり出さなかったりした。
     [Fact]
     public void 入れ子で使い回した取り込みの結果も外側の記録に入る()
     {
@@ -143,13 +129,8 @@ public sealed class IncludeCacheTests
         Assert.Equal(2, cache.Misses);
     }
 
-    /// <summary>
-    /// ヘッダが読まない名前だけが違うなら、展開結果を使い回すことを確かめる。
-    /// </summary>
-    /// <remarks>
-    /// バリアントごとの展開は <c>#define _KEYWORD 1</c> だけが違う。
-    /// そのキーワードを見ないヘッダまで展開し直していたのが、展開の大半だった。
-    /// </remarks>
+    // ヘッダが読まない名前だけが違うなら、展開結果を使い回すことを確かめる。
+    // バリアントごとの展開は #define _KEYWORD 1 だけが違う。そのキーワードを見ないヘッダまで展開し直していたのが、展開の大半だった。
     [Fact]
     public void ヘッダが読まない名前だけが違うなら使い回す()
     {
@@ -167,14 +148,8 @@ public sealed class IncludeCacheTests
         Assert.Equal(TextOf(fresh), TextOf(reused));
     }
 
-    /// <summary>
-    /// 使い回した内側のヘッダが読んだ名前も、外側のヘッダの鍵に入ることを確かめる。
-    /// </summary>
-    /// <remarks>
-    /// 使い回した中身は展開し直さないので、読みは表から知らされない。
-    /// 足し忘れると、外側は <c>ON</c> を読んでいないことになり、
-    /// <c>ON</c> だけが違う状態で外側ごと使い回して <c>_WhenOff</c> を返す。
-    /// </remarks>
+    // 使い回した内側のヘッダが読んだ名前も、外側のヘッダの鍵に入ることを確かめる。
+    // 使い回した中身は展開し直さないので、読みは表から知らされない。足し忘れると、外側は ON を読んでいないことになり、ON だけが違う状態で外側ごと使い回して _WhenOff を返す。
     [Fact]
     public void 使い回した内側が読んだ名前は外側の鍵にも入る()
     {
@@ -192,9 +167,7 @@ public sealed class IncludeCacheTests
         Assert.DoesNotContain("_WhenOff", TextOf(reused), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ヘッダが自分で定義してから読んだ名前は、外の状態に左右されないことを確かめる。
-    /// </summary>
+    // ヘッダが自分で定義してから読んだ名前は、外の状態に左右されないことを確かめる。
     [Fact]
     public void ヘッダが定義してから読んだ名前の外の状態は問わない()
     {
@@ -244,23 +217,10 @@ public sealed class IncludeCacheTests
         Assert.Equal(first, second);
     }
 
-    /// <summary>
-    /// 記録の中身が、そのヘッダより前に何を見たかで変わらないことを確かめる。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>これを取り違えると、実行するたびに指摘が変わる。</b>
-    /// 記録を「全体の集合に新しいときだけ」書き足すと、
-    /// 記録の中身が手前の経路に依存する。取り込みの手前の状態は鍵に入っていないので、
-    /// 同じ鍵で中身の違う記録ができ、どちらが先に記録されたかで結果が変わる。
-    /// 並列に解析すると、その順序は実行のたびに変わる。
-    /// </para>
-    /// <para>
-    /// Unity 同梱の <c>RestirSpatial.compute</c> で実際に起きていた。
-    /// <c>RingBuffer</c> が「どこにも宣言されていません」(CF0310) と、
-    /// 出たり出なかったりしていた。
-    /// </para>
-    /// </remarks>
+    // 記録の中身が、そのヘッダより前に何を見たかで変わらないことを確かめる。
+    // これを取り違えると、実行するたびに指摘が変わる。記録を「全体の集合に新しいときだけ」書き足すと、記録の中身が手前の経路に依存する。
+    // 取り込みの手前の状態は鍵に入っていないので、同じ鍵で中身の違う記録ができ、どちらが先に記録されたかで結果が変わる。並列に解析すると、その順序は実行のたびに変わる。
+    // Unity 同梱の RestirSpatial.compute で実際に起きていた。RingBuffer が「どこにも宣言されていません」(CF0310) と、出たり出なかったりしていた。
     [Fact]
     public void 記録の中身は手前に何を見たかで変わらない()
     {
@@ -291,15 +251,8 @@ public sealed class IncludeCacheTests
         AssertSameAsFresh(resolver, WarmUp: Seen, Target: Unseen);
     }
 
-    /// <summary>
-    /// 取り込みの解決状況が、手前に何を取り込んだかで変わらないことを確かめる。
-    /// </summary>
-    /// <remarks>
-    /// <b>これは <c>SkippedIdentifiers</c> より影響が広い。</b>
-    /// 解決できた取り込みの一覧は、実行のあいだで結果を持ち越す鍵
-    /// (<c>--cache</c>) にも入る。取りこぼすと、ヘッダを直しても
-    /// 古い結果が返ってくることになる。
-    /// </remarks>
+    // 取り込みの解決状況が、手前に何を取り込んだかで変わらないことを確かめる。
+    // これは SkippedIdentifiers より影響が広い。解決できた取り込みの一覧は、実行のあいだで結果を持ち越す鍵(--cache) にも入る。取りこぼすと、ヘッダを直しても古い結果が返ってくることになる。
     [Fact]
     public void 解決できた取り込みは手前に何を取り込んだかで変わらない()
     {
@@ -315,13 +268,8 @@ public sealed class IncludeCacheTests
             Target: "#include \"outer.hlsl\"");
     }
 
-    /// <summary>
-    /// 解決できなかった取り込みが、手前の経路で消えないことを確かめる。
-    /// </summary>
-    /// <remarks>
-    /// <b>取りこぼすと「依存が揃っている」と誤って判断する。</b>
-    /// 揃っていない前提で報告しないはずのルールが動いてしまう。
-    /// </remarks>
+    // 解決できなかった取り込みが、手前の経路で消えないことを確かめる。
+    // 取りこぼすと「依存が揃っている」と誤って判断する。揃っていない前提で報告しないはずのルールが動いてしまう。
     [Fact]
     public void 解決できなかった取り込みは手前の経路で消えない()
     {
@@ -334,13 +282,8 @@ public sealed class IncludeCacheTests
             Target: "#include \"outer.hlsl\"");
     }
 
-    /// <summary>
-    /// 取り込む順序を変えても、使い回した結果が変わらないことを確かめる。
-    /// </summary>
-    /// <remarks>
-    /// <b>並列に解析すると、どちらが先にキャッシュへ入るかは実行のたびに変わる。</b>
-    /// 順序で結果が変わるなら、それは実行のたびに結果が変わるということである。
-    /// </remarks>
+    // 取り込む順序を変えても、使い回した結果が変わらないことを確かめる。
+    // 並列に解析すると、どちらが先にキャッシュへ入るかは実行のたびに変わる。順序で結果が変わるなら、それは実行のたびに結果が変わるということである。
     [Fact]
     public void 覚える順序を変えても結果が変わらない()
     {
@@ -374,17 +317,11 @@ public sealed class IncludeCacheTests
             afterInnerFirst.SkippedIdentifiers.Order().ToArray());
     }
 
-    /// <summary>
-    /// 使い回した結果が、使い回さない結果と一致することを確かめる。
-    /// </summary>
-    /// <param name="resolver">取り込みの解決器。</param>
-    /// <param name="WarmUp">先にキャッシュを埋める側のコード。</param>
-    /// <param name="Target">使い回す側のコード。</param>
-    /// <remarks>
-    /// <b>使い回さない結果を正解とする。</b>
-    /// 記録の中身がずれていても、構文エラーにも例外にもならない。
-    /// 突き合わせる相手を用意しないと気づけない。
-    /// </remarks>
+    // 使い回した結果が、使い回さない結果と一致することを確かめる。
+    // resolver は取り込みの解決器。
+    // WarmUp は先にキャッシュを埋める側のコード。
+    // Target は使い回す側のコード。
+    // 使い回さない結果を正解とする。記録の中身がずれていても、構文エラーにも例外にもならない。突き合わせる相手を用意しないと気づけない。
     private static void AssertSameAsFresh(
         InMemoryIncludeResolver resolver,
         string WarmUp,
@@ -424,10 +361,8 @@ public sealed class IncludeCacheTests
         Assert.Equal(fresh.Diagnostics.Length, reused.Diagnostics.Length);
     }
 
-    /// <summary>
-    /// 使い回しの鍵には言語が入る。巻き上げの判定と使えない指令の報告が言語で変わるため。
-    /// 同じ値の設定を作り直しても鍵は変わらない (コンパイラと HLSL のバージョンの並びを作るたびに別の値になると、使い回しが当たらない)。
-    /// </summary>
+    // 使い回しの鍵には言語が入る。巻き上げの判定と使えない指令の報告が言語で変わるため。
+    // 同じ値の設定を作り直しても鍵は変わらない (コンパイラと HLSL のバージョンの並びを作るたびに別の値になると、使い回しが当たらない)。
     [Fact]
     public void 使い回しの鍵は言語を見て同じ値の設定では変わらない()
     {

@@ -106,7 +106,9 @@ public sealed class ConditionMap
     public bool IsComplete => UnmergedLocations.IsEmpty;
 
     /// <summary>ノードの出現条件を返す。</summary>
-    /// <returns>無条件の場合は <see cref="SymbolCondition.Always"/>、突き合わせができなかった範囲では <see cref="SymbolCondition.Unknown"/>。</returns>
+    /// <returns>
+    /// 無条件の場合は <see cref="SymbolCondition.Always"/>、突き合わせができなかった範囲では <see cref="SymbolCondition.Unknown"/>。
+    /// </returns>
     public SymbolCondition GetCondition(ShaderSyntaxNode node)
     {
         ArgumentNullException.ThrowIfNull(node);

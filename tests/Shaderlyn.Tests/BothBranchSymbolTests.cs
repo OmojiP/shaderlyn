@@ -5,31 +5,20 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 両方の分岐を残す展開の検証。
-/// </summary>
-/// <remarks>
-/// <b>既定では 1 か所も挙動が変わらないことが前提である。</b>
-/// この仕組みは指定したシンボルにだけ効く。
-/// 指定しなければ、この仕組みが無かったときと同じ結果になる。
-/// </remarks>
+// 両方の分岐を残す展開の検証。
+// 既定では 1 か所も挙動が変わらないことが前提である。この仕組みは指定したシンボルにだけ効く。指定しなければ、この仕組みが無かったときと同じ結果になる。
 public sealed class BothBranchSymbolTests
 {
-    /// <summary>コードを展開する。</summary>
-    /// <param name="code">展開するコード。</param>
-    /// <param name="kept">両方の分岐を残すシンボル。</param>
-    /// <returns>展開結果。</returns>
+    // コードを展開する。
+    // code は展開するコード。
+    // kept は両方の分岐を残すシンボル。
     private static PreprocessResult Preprocess(string code, params string[] kept)
         => Preprocess(code, kept, []);
 
-    /// <summary>構成によって定義が変わるシンボルも指定して展開する。</summary>
-    /// <param name="code">対象のコード。</param>
-    /// <param name="kept">両方の分岐を残すシンボル。</param>
-    /// <param name="configuration">
-    /// 両方の分岐は残さないが、構成によって定義が変わるシンボル。
-    /// 宣言されているのに並べる対象から外れたシンボル (コードで使われたマクロのものなど) にあたる。
-    /// </param>
-    /// <returns>展開結果。</returns>
+    // 構成によって定義が変わるシンボルも指定して展開する。
+    // code は対象のコード。
+    // kept は両方の分岐を残すシンボル。
+    // configuration は両方の分岐は残さないが、構成によって定義が変わるシンボル。宣言されているのに並べる対象から外れたシンボル (コードで使われたマクロのものなど) にあたる。
     private static PreprocessResult Preprocess(string code, string[] kept, string[] configuration)
     {
         PreprocessorOptions options = new()
@@ -41,16 +30,14 @@ public sealed class BothBranchSymbolTests
         return new ShaderPreprocessor(options).Preprocess(SourceText.From(code, "test.hlsl"));
     }
 
-    /// <summary>展開結果のトークンを 1 つの文字列にする。</summary>
-    /// <param name="result">展開結果。</param>
-    /// <returns>連ねた文字列。</returns>
+    // 展開結果のトークンを 1 つの文字列にする。
+    // 連ねた文字列。
     private static string TextOf(PreprocessResult result)
         => string.Join(" ", result.Tokens.Select(t => t.Text));
 
-    /// <summary>指定した位置のトークンに付いている条件を返す。</summary>
-    /// <param name="result">展開結果。</param>
-    /// <param name="text">探すトークンのテキスト。</param>
-    /// <returns>付いている条件。</returns>
+    // 指定した位置のトークンに付いている条件を返す。
+    // text は探すトークンのテキスト。
+    // 付いている条件。
     private static SymbolCondition ConditionOf(PreprocessResult result, string text)
     {
         int index = -1;
@@ -166,7 +153,7 @@ public sealed class BothBranchSymbolTests
         Assert.Empty(result.ConditionalRegions);
     }
 
-    /// <summary>入れ子の条件を持つコード。前後にも同じ外側の条件のコードがある。</summary>
+    // 入れ子の条件を持つコード。前後にも同じ外側の条件のコードがある。
     private const string NestedBranches = """
         #ifdef _NORMALMAP
         float4 _Before;
@@ -233,14 +220,9 @@ public sealed class BothBranchSymbolTests
         Assert.Contains("_DETAIL", result.DeclinedBothBranchSymbols);
     }
 
-    /// <summary>
-    /// 構成によらない外側の条件は、内側のシンボルの条件を並べる妨げにならないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// インクルードガードや <c>#if SHADER_TARGET &gt;= 30</c> は、単一構成で決めた分岐がどの構成でも通る。
-    /// 以前はこれも「外側が並べていない」と数え、中のシンボルを構成ごとに展開し直していた。
-    /// ヘッダはほぼすべてインクルードガードで囲まれているので、ヘッダの中のシンボルの条件は並べられなかった。
-    /// </remarks>
+    // 構成によらない外側の条件は、内側のシンボルの条件を並べる妨げにならないことを検証する。
+    // インクルードガードや #if SHADER_TARGET >= 30 は、単一構成で決めた分岐がどの構成でも通る。以前はこれも「外側が並べていない」と数え、中のシンボルを構成ごとに展開し直していた。
+    // ヘッダはほぼすべてインクルードガードで囲まれているので、ヘッダの中のシンボルの条件は並べられなかった。
     [Theory]
     [InlineData("#ifndef GUARD_INCLUDED\n#define GUARD_INCLUDED")]
     [InlineData("#if !defined(SHADER_API_GLES2) && 1")]
@@ -271,13 +253,8 @@ public sealed class BothBranchSymbolTests
         Assert.DoesNotContain("_WhenOn", TextOf(result), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// キーワード以外を値に解いたらキーワードが残らなかった条件を、並べられなかったと数えないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>#if defined(_A) &amp;&amp; (SHADER_TARGET &gt;= 45)</c> は、<c>SHADER_TARGET</c> が 35 の構成ではどの構成でも偽である。
-    /// <c>_A</c> を有効にして展開し直しても、読めるコードは増えない。
-    /// </remarks>
+    // キーワード以外を値に解いたらキーワードが残らなかった条件を、並べられなかったと数えないことを検証する。
+    // #if defined(_A) && (SHADER_TARGET >= 45) は、SHADER_TARGET が 35 の構成ではどの構成でも偽である。_A を有効にして展開し直しても、読めるコードは増えない。
     [Fact]
     public void キーワードが残らない条件は並べられなかったと数えない()
     {
@@ -318,7 +295,7 @@ public sealed class BothBranchSymbolTests
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOf(result, "_AfterB"));
     }
 
-    /// <summary>分岐が 3 つある領域。</summary>
+    // 分岐が 3 つある領域。
     private const string ThreeBranches = """
         #ifdef _NORMALMAP
         float4 _WhenOn;
@@ -509,14 +486,9 @@ public sealed class BothBranchSymbolTests
         Assert.Empty(result.Diagnostics);
     }
 
-    /// <summary>
-    /// 並べなかった領域の中だけで定義したマクロを、別のシンボルの領域で呼んでも並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 並べなかった領域は、木ごとにどれか 1 つの分岐を選ぶので、その中だけで定義したマクロは木の中では 1 通りに決まる。
-    /// 以前は、呼ぶ領域も並べず、そのシンボルの構成を作っていた
-    /// (URP の LitInput.hlsl の <c>SAMPLE_METALLICSPECULAR</c>、UnityInstancing.hlsl の <c>unity_SHBr</c>)。
-    /// </remarks>
+    // 並べなかった領域の中だけで定義したマクロを、別のシンボルの領域で呼んでも並べることを検証する。
+    // 並べなかった領域は、木ごとにどれか 1 つの分岐を選ぶので、その中だけで定義したマクロは木の中では 1 通りに決まる。
+    // 以前は、呼ぶ領域も並べず、そのシンボルの構成を作っていた(URP の LitInput.hlsl の SAMPLE_METALLICSPECULAR、UnityInstancing.hlsl の unity_SHBr)。
     [Fact]
     public void 並べなかった領域で定義したマクロを別のシンボルの領域で呼んでもまとめる()
     {
@@ -542,14 +514,9 @@ public sealed class BothBranchSymbolTests
         Assert.Contains("Probe", TextOf(result));
     }
 
-    /// <summary>
-    /// 構成によらない条件の中で定義したマクロは、呼んでも並べる妨げにならないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// インクルードガードや <c>SHADER_API_*</c> の中の定義は、どの構成でも同じである。
-    /// 以前は条件の中の定義をすべて「構成によって変わる」と数えていたため、
-    /// ヘッダのマクロ (<c>FLT_MIN</c>、<c>SAMPLE_TEXTURE2D</c> など) を呼ぶだけで並べられなかった。
-    /// </remarks>
+    // 構成によらない条件の中で定義したマクロは、呼んでも並べる妨げにならないことを検証する。
+    // インクルードガードや SHADER_API_* の中の定義は、どの構成でも同じである。
+    // 以前は条件の中の定義をすべて「構成によって変わる」と数えていたため、ヘッダのマクロ (FLT_MIN、SAMPLE_TEXTURE2D など) を呼ぶだけで並べられなかった。
     [Fact]
     public void 構成によらない条件の中で定義したマクロを呼ぶ領域はまとめる()
     {
@@ -573,21 +540,11 @@ public sealed class BothBranchSymbolTests
         Assert.Equal(SymbolCondition.Symbol("_NORMALMAP"), ConditionOf(result, "a"));
     }
 
-    /// <summary>
-    /// 読み飛ばした分岐の定義から導いたマクロで書き分けたマクロを、その分岐のシンボルで呼び分ける領域は並べないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// URP のヘッダは <c>DOTS_INSTANCING_ON</c> から <c>UNITY_DOTS_INSTANCING_ENABLED</c> を導き、
-    /// それを見て <c>SAMPLE_TEXTURE2D_LIGHTMAP</c> の中身 (引数の個数) を切り替える。
-    /// 既定の構成では導く側が読み飛ばされるので、定義されたものだけを数えると
-    /// 切り替える側の条件を構成によらないものと取り違え、その中のマクロを呼ぶ領域を並べてしまう。
-    /// </para>
-    /// <para>
-    /// 並べなかった領域の中だけで定義したマクロは、その領域のシンボルが呼ぶ領域の条件に現れなければ並べる (<c>IsDecidedByUnmergedRegions</c>)。
-    /// ここでは導く側が <c>_NORMALMAP</c> でも分かれるので、<c>#ifdef _NORMALMAP</c> で呼ぶ領域は並べない。
-    /// </para>
-    /// </remarks>
+    // 読み飛ばした分岐の定義から導いたマクロで書き分けたマクロを、その分岐のシンボルで呼び分ける領域は並べないことを検証する。
+    // URP のヘッダは DOTS_INSTANCING_ON から UNITY_DOTS_INSTANCING_ENABLED を導き、それを見て SAMPLE_TEXTURE2D_LIGHTMAP の中身 (引数の個数) を切り替える。
+    // 既定の構成では導く側が読み飛ばされるので、定義されたものだけを数えると切り替える側の条件を構成によらないものと取り違え、その中のマクロを呼ぶ領域を並べてしまう。
+    // 並べなかった領域の中だけで定義したマクロは、その領域のシンボルが呼ぶ領域の条件に現れなければ並べる (IsDecidedByUnmergedRegions)。
+    // ここでは導く側が _NORMALMAP でも分かれるので、#ifdef _NORMALMAP で呼ぶ領域は並べない。
     [Fact]
     public void 読み飛ばした分岐から導いたマクロをその分岐のシンボルで呼ぶ領域はまとめない()
     {
@@ -625,21 +582,11 @@ public sealed class BothBranchSymbolTests
         Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
     }
 
-    /// <summary>
-    /// どの構成でも通らない分岐の中で導いたマクロは、構成で変わるマクロに数えないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Unity の UnityInstancing.hlsl は、<c>#if defined(UNITY_INSTANCED_SH) &amp;&amp; !defined(LIGHTMAP_ON)</c> の中の <c>#if defined(SHADOWS_SHADOWMASK)</c> で
-    /// <c>UNITY_USE_PROBESOCCLUSION_ARRAY</c> を定義し、それを見て <c>unity_ProbesOcclusion</c> を定義する。
-    /// <c>UNITY_INSTANCED_SH</c> は <c>#pragma instancing_options</c> で指定しないと定義されないので、外側の条件はどの構成でも偽である。
-    /// </para>
-    /// <para>
-    /// 以前は、内側の <c>#if defined(SHADOWS_SHADOWMASK)</c> だけを見て、構成で変わるマクロに数えていた。
-    /// URP の RealtimeLights.hlsl の <c>#if defined(SHADOWS_SHADOWMASK) &amp;&amp; defined(LIGHTMAP_ON)</c> の連なりは、
-    /// <c>#elif !defined(LIGHTMAP_ON)</c> の分岐で <c>unity_ProbesOcclusion</c> を使用するので並べず、Lit などの構成の数が上限を超えていた。
-    /// </para>
-    /// </remarks>
+    // どの構成でも通らない分岐の中で導いたマクロは、構成で変わるマクロに数えないことを検証する。
+    // Unity の UnityInstancing.hlsl は、#if defined(UNITY_INSTANCED_SH) && !defined(LIGHTMAP_ON) の中の #if defined(SHADOWS_SHADOWMASK) でUNITY_USE_PROBESOCCLUSION_ARRAY を定義し、それを見て unity_ProbesOcclusion を定義する。
+    // UNITY_INSTANCED_SH は #pragma instancing_options で指定しないと定義されないので、外側の条件はどの構成でも偽である。
+    // 以前は、内側の #if defined(SHADOWS_SHADOWMASK) だけを見て、構成で変わるマクロに数えていた。
+    // URP の RealtimeLights.hlsl の #if defined(SHADOWS_SHADOWMASK) && defined(LIGHTMAP_ON) の連なりは、#elif !defined(LIGHTMAP_ON) の分岐で unity_ProbesOcclusion を使用するので並べず、Lit などの構成の数が上限を超えていた。
     [Fact]
     public void どの構成でも通らない分岐の中で導いたマクロを呼ぶ領域はまとめる()
     {
@@ -799,10 +746,9 @@ public sealed class BothBranchSymbolTests
         Assert.Empty(result.DeclinedBothBranchSymbols);
     }
 
-    /// <summary>出力にどちらの分岐が含まれるかを確かめる。</summary>
-    /// <param name="result">展開結果。</param>
-    /// <param name="expectOn">有効側が含まれることを期待するか。</param>
-    /// <param name="expectOff">無効側が含まれることを期待するか。</param>
+    // 出力にどちらの分岐が含まれるかを確認する。
+    // expectOn は有効側が含まれることを期待するか。
+    // expectOff は無効側が含まれることを期待するか。
     private static void ConditionResultAssert(PreprocessResult result, bool expectOn, bool expectOff)
     {
         string text = TextOf(result);
@@ -811,15 +757,10 @@ public sealed class BothBranchSymbolTests
         Assert.Equal(expectOff, text.Contains("_WhenOff", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// 並べた分岐の中で取り込んだヘッダが、並べなかった領域で書き分けたマクロを、その領域のシンボルで呼び分ける領域は並べないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// ヘッダの定義の記録の条件は、並べた分岐の条件 (<c>_DEBUG</c> と <c>!_DEBUG</c>) だけで書く。<c>#if defined(_DYN)</c> は外側 (<c>#ifndef _CFG</c>) を並べないので並べず、
-    /// 並べなかった領域が選んだ定義は記録の上で区別できず、
-    /// 2 つの取り込みの定義が同じ中身に見える。以前は「どの構成でも同じ定義」として呼ぶ領域を並べ、選ばなかった側の呼び出しを
-    /// その定義で展開して、引数の個数が一致しないと報告していた (URP の GlobalIllumination.hlsl の <c>SAMPLE_GI</c> を Debugging3D.hlsl で呼ぶ形)。
-    /// </remarks>
+    // 並べた分岐の中で取り込んだヘッダが、並べなかった領域で書き分けたマクロを、その領域のシンボルで呼び分ける領域は並べないことを検証する。
+    // ヘッダの定義の記録の条件は、並べた分岐の条件 (_DEBUG と !_DEBUG) だけで書く。
+    // #if defined(_DYN) は外側 (#ifndef _CFG) を並べないので並べず、並べなかった領域が選んだ定義は記録の上で区別できず、2 つの取り込みの定義が同じ中身に見える。
+    // 以前は「どの構成でも同じ定義」として呼ぶ領域を並べ、選ばなかった側の呼び出しをその定義で展開して、引数の個数が一致しないと報告していた (URP の GlobalIllumination.hlsl の SAMPLE_GI を Debugging3D.hlsl で呼ぶ形)。
     [Fact]
     public void 並べなかった領域で選んだ定義はヘッダの記録が同じでも構成で変わるマクロとして数える()
     {

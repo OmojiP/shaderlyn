@@ -7,22 +7,13 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// Godot シェーダー言語の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ書き方)。<c>units:</c> は読まない。
-/// シェーダーの種類はファイルの <c>shader_type</c> で決まる (<see cref="GodotEnvironment"/>)。
-/// </para>
-/// <para>
-/// <b>ルールは、Godot で確かめたものだけが働く</b> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesGodot"/>)。
-/// </para>
-/// </remarks>
-/// <param name="configuration">設定ファイルの内容。</param>
+// Godot シェーダー言語の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
+// 設定ファイルの symbols: を構成の軸にする (GLSL の環境と同じ書き方)。units: は読まない。シェーダーの種類はファイルの shader_type で決まる (GodotEnvironment)。
+// ルールは、Godot で確かめたものだけが働く (Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesGodot)。
+// configuration は設定ファイルの内容。
 internal sealed class GodotAnalysisEnvironment(ShaderlynConfiguration configuration) : IAnalysisEnvironment
 {
-    /// <summary>Godot のシェーダーと、取り込まれる側の <c>.gdshaderinc</c>。</summary>
+    // Godot のシェーダーと、取り込まれる側の .gdshaderinc。
     public static ImmutableArray<string> Extensions { get; } = [".gdshader", ".gdshaderinc"];
 
     private readonly GodotEnvironment _environment = new(
@@ -30,19 +21,14 @@ internal sealed class GodotAnalysisEnvironment(ShaderlynConfiguration configurat
         Godot.GodotRenderers.TryParse(configuration.GodotRenderer, out Godot.GodotRenderer renderer) ? renderer : null,
         configuration.GodotProjectPath);
 
-    /// <inheritdoc/>
     public string Name => GodotEnvironment.EnvironmentName;
 
-    /// <inheritdoc/>
     public string DisplayName => "Godot";
 
-    /// <inheritdoc/>
     public ImmutableArray<string> DefaultExtensions => Extensions;
 
-    /// <inheritdoc/>
     public IShaderEnvironment ShaderEnvironment => _environment;
 
-    /// <inheritdoc/>
     public PreparedFile Prepare(SourceText text, SemanticsOptions? semantics, AnalysisTimings? timings)
     {
         ArgumentNullException.ThrowIfNull(text);

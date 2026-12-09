@@ -7,9 +7,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Semantics.Environments;
 
-/// <summary>
-/// 汎用の HLSL 環境の設定。
-/// </summary>
+/// <summary>汎用の HLSL 環境の設定。</summary>
 public sealed record HlslEnvironmentOptions
 {
     /// <summary>既定の設定。HLSL 2021、構成の軸なし。</summary>
@@ -47,9 +45,7 @@ public sealed record HlslEnvironmentOptions
     /// <remarks>Unreal Engine がエンジンの設定に従ってバージョンを決めるときに立てる。C++ が個別に 2021 にするシェーダーがある。</remarks>
     public bool AcceptHlsl2021DeclarationsIn2018 { get; init; }
 
-    /// <summary>
-    /// 単位ごとに言語のバージョンを決める手続き。<see langword="null"/> なら、どの単位も <see cref="LanguageVersion"/> で読む。
-    /// </summary>
+    /// <summary>単位ごとに言語のバージョンを決める手続き。<see langword="null"/> なら、どの単位も <see cref="LanguageVersion"/> で読む。</summary>
     /// <remarks>
     /// <para>
     /// 引数は単位のファイルのパスと、取り込みを解決する手続き (無ければ <see langword="null"/>)。DXC のときだけ使う。
@@ -61,26 +57,19 @@ public sealed record HlslEnvironmentOptions
     /// </remarks>
     public Func<string, IIncludeResolver?, HlslLanguageVersion>? SelectUnitLanguageVersion { get; init; }
 
-    /// <summary>
-    /// 単位ごとに足すマクロを決める手続き。引数は <see cref="SelectUnitLanguageVersion"/> と同じ。
-    /// </summary>
-    /// <remarks>
-    /// 設定で同じ名前を定義していれば、そちらを使う。
-    /// Unreal Engine は、マテリアルのシェーダーに <c>IS_MATERIAL_SHADER=1</c> を定義する。
-    /// </remarks>
+    /// <summary>単位ごとに足すマクロを決める手続き。引数は <see cref="SelectUnitLanguageVersion"/> と同じ。</summary>
+    /// <remarks>設定で同じ名前を定義していれば、そちらを使う。Unreal Engine は、マテリアルのシェーダーに <c>IS_MATERIAL_SHADER=1</c> を定義する。</remarks>
     public Func<string, IIncludeResolver?, ImmutableDictionary<string, string>>? SelectUnitMacros { get; init; }
 
-    /// <summary>
-    /// 単位ごとに取り込みの解決を差し替える手続き。引数は単位のファイルのパスと、取り込みを解決する手続き。
-    /// </summary>
+    /// <summary>単位ごとに取り込みの解決を差し替える手続き。引数は単位のファイルのパスと、取り込みを解決する手続き。</summary>
     /// <remarks>
-    /// Unreal Engine は、uniform buffer の宣言を取り込む生成ファイル (<c>GeneratedUniformBuffers.ush</c>) の中身を、
-    /// 単位が名前で参照する uniform buffer だけにする。
+    /// Unreal Engine は、uniform buffer の宣言を取り込む生成ファイル (<c>GeneratedUniformBuffers.ush</c>) の中身を、単位が名前で参照する uniform buffer だけにする。
     /// </remarks>
     public Func<string, IIncludeResolver, IIncludeResolver>? SelectUnitIncludeResolver { get; init; }
 
     /// <summary>
-    /// 単位ごとに、どのファイルよりも先に読むコード (<see cref="PreprocessorOptions.Prelude"/>) を決める手続き。無ければ <see langword="null"/> を返す。
+    /// 単位ごとに、どのファイルよりも先に読むコード (<see cref="PreprocessorOptions.Prelude"/>) を決める手続き。
+    /// 無ければ <see langword="null"/> を返す。
     /// </summary>
     /// <remarks>
     /// Unreal Engine は、メッシュに描くマテリアルのシェーダーに、頂点ファクトリの定義するマクロをコマンドラインで定義する。
@@ -88,47 +77,30 @@ public sealed record HlslEnvironmentOptions
     /// </remarks>
     public Func<ShaderCompilationUnit, string?>? SelectUnitPrelude { get; init; }
 
-    /// <summary>
-    /// HLSL 2021 で読む単位にだけ定義するマクロ (Unreal Engine の <c>COMPILER_SUPPORTS_HLSL2021</c>)。DXC のときだけ使う。
-    /// </summary>
+    /// <summary>HLSL 2021 で読む単位にだけ定義するマクロ (Unreal Engine の <c>COMPILER_SUPPORTS_HLSL2021</c>)。DXC のときだけ使う。</summary>
     public ImmutableDictionary<string, string> Hlsl2021Macros { get; init; } = ImmutableDictionary<string, string>.Empty;
 
-    /// <summary>
-    /// 16 ビットの型を使うか (DXC の <c>-enable-16bit-types</c>)。立っていれば <c>__HLSL_ENABLE_16_BIT</c> を 1 で定義する。
-    /// </summary>
-    /// <remarks>
-    /// DXC の版によって、このオプションでマクロを定義するかが違う (1.6 は定義しない)。設定で明示したときだけ定義する。
-    /// </remarks>
+    /// <summary>16 ビットの型を使うか (DXC の <c>-enable-16bit-types</c>)。立っていれば <c>__HLSL_ENABLE_16_BIT</c> を 1 で定義する。</summary>
+    /// <remarks>DXC の版によって、このオプションでマクロを定義するかが違う (1.6 は定義しない)。設定で明示したときだけ定義する。</remarks>
     public bool Enable16BitTypes { get; init; }
 
-    /// <summary>
-    /// どの単位にも共通する構成の空間。単位ごとの指定 (<see cref="ShaderCompilationUnit.Variants"/>) があれば、そちらを使う。
-    /// </summary>
+    /// <summary>どの単位にも共通する構成の空間。単位ごとの指定 (<see cref="ShaderCompilationUnit.Variants"/>) があれば、そちらを使う。</summary>
     public VariantSpace Variants { get; init; } = VariantSpace.Empty;
 
-    /// <summary>
-    /// ビルドのときに生成される <c>#include</c> のパスの接頭辞 (<c>/Engine/Generated/</c>)。
-    /// </summary>
+    /// <summary>ビルドのときに生成される <c>#include</c> のパスの接頭辞 (<c>/Engine/Generated/</c>)。</summary>
     /// <remarks><see cref="IShaderEnvironment.IsGeneratedInclude"/> を見ること。</remarks>
     public ImmutableArray<string> GeneratedIncludePrefixes { get; init; } = [];
 
-    /// <summary>
-    /// 生成される取り込みのうち、宣言する関数が分かっているもの。キーはパスで、<c>/</c> で終わるものはその下のすべてを指す。
-    /// 値は宣言しうる関数の名前 (関数を宣言しないなら空)。
-    /// </summary>
+    /// <summary>生成される取り込みのうち、宣言する関数が分かっているもの。キーはパスで、<c>/</c> で終わるものはその下のすべてを指す。値は宣言しうる関数の名前 (関数を宣言しないなら空)。</summary>
     /// <remarks><see cref="IShaderEnvironment.GetFunctionsDeclaredIn"/> を見ること。</remarks>
     public ImmutableDictionary<string, ImmutableArray<string>> GeneratedIncludeFunctions { get; init; } =
         ImmutableDictionary<string, ImmutableArray<string>>.Empty;
 
-    /// <summary>
-    /// どの単位にも共通する定義済みマクロ。DXC が定義するものの後、解析の設定で与えたものの前に重ねる。
-    /// </summary>
+    /// <summary>どの単位にも共通する定義済みマクロ。DXC が定義するものの後、解析の設定で与えたものの前に重ねる。</summary>
     /// <remarks>エンジンのシェーダーコンパイラが定義するもの (Unreal の <c>COMPILER_HLSL</c> など) を与える。</remarks>
     public ImmutableDictionary<string, string> PredefinedMacros { get; init; } = ImmutableDictionary<string, string>.Empty;
 
-    /// <summary>
-    /// エンジンがシェーダーごとに定義するマクロの名前 (値は分からない)。
-    /// </summary>
+    /// <summary>エンジンがシェーダーごとに定義するマクロの名前 (値は分からない)。</summary>
     /// <remarks><see cref="IShaderEnvironment.IsDefinedByEngine"/> を見ること。</remarks>
     public ImmutableHashSet<string> EngineDefinedMacros { get; init; } = ImmutableHashSet<string>.Empty;
 
@@ -137,13 +109,11 @@ public sealed record HlslEnvironmentOptions
     public ImmutableHashSet<string> EngineDefinedFunctions { get; init; } = ImmutableHashSet<string>.Empty;
 }
 
-/// <summary>
-/// 汎用の HLSL 環境。DXC で直接コンパイルする構成 (DirectX 12 のエンジン、独自エンジン) に使う。
-/// </summary>
+/// <summary>汎用の HLSL 環境。DXC で直接コンパイルする構成 (DirectX 12 のエンジン、独自エンジン) に使う。</summary>
 /// <param name="options">環境の設定。</param>
 /// <remarks>
 /// <para>
-/// <b>構成の空間・エントリポイント・ターゲットは、ソースの中からは読まない。</b>
+/// 構成の空間・エントリポイント・ターゲットは、ソースの中からは読まない。
 /// どれも設定ファイルで単位ごとに与える (<see cref="ShaderCompilationUnit.Variants"/> /
 /// <see cref="ShaderCompilationUnit.EntryPoints"/> / <see cref="ShaderCompilationUnit.Target"/>)。
 /// <c>#pragma</c> は DXC と同じく読み流す。
@@ -308,9 +278,7 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
         return null;
     }
 
-    /// <summary>
-    /// ファイル全体を 1 つの単位にする。
-    /// </summary>
+    /// <summary>ファイル全体を 1 つの単位にする。</summary>
     /// <param name="text">ファイル。</param>
     /// <returns>単位。構成の空間・エントリポイント・ターゲットは持たない。</returns>
     public static ShaderCompilationUnit WholeFile(SourceText text)
@@ -319,9 +287,9 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
         return new ShaderCompilationUnit(text, new TextSpan(0, text.Length));
     }
 
-    /// <summary>単位の構成の空間。単位の指定が無ければ共通のもの。</summary>
-    /// <param name="unit">単位。</param>
-    /// <returns>構成の空間。</returns>
+    // 単位の構成の空間。単位の指定が無ければ共通のもの。
+    // unit は単位。
+    // 構成の空間。
     private VariantSpace VariantsOf(ShaderCompilationUnit unit)
     {
         ArgumentNullException.ThrowIfNull(unit);

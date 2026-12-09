@@ -6,44 +6,27 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 展開が <c>#error</c> に到達した構成を伝える (CF0104)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Unreal Engine と汎用の HLSL では、その構成はコンパイルされない (C++ の <c>ShouldCompilePermutation</c> や
-/// コンパイルの指定が除く)。誤りではないので情報として伝える。その構成のコードは、宣言の有無を見る検査で考えない。
-/// </para>
-/// <para>
-/// Unity では、宣言したキーワードの構成はすべてコンパイルされ、<c>#error</c> に到達すればシェーダーが壊れる。
-/// キーワードの構成なら Unity のルール (UN0103、エラー) が伝える。キーワードに関わらない構成 (どの構成でも到達する) は、
-/// 解析のマクロの状態が実際と違うためのことが多いので、Unity でもここで情報として伝える。
-/// </para>
-/// <para>
-/// GLSL には構成を選ぶエンジンが無いので、どの構成でも到達するものは GL0003 (エラー) が伝え、ここでは伝えない。
-/// </para>
-/// </remarks>
+// 展開が #error に到達した構成を伝える (CF0104)。
+// Unreal Engine と汎用の HLSL では、その構成はコンパイルされない (C++ の ShouldCompilePermutation やコンパイルの指定が除く)。誤りではないので情報として伝える。
+// その構成のコードは、宣言の有無を見る検査で考えない。
+// Unity では、宣言したキーワードの構成はすべてコンパイルされ、#error に到達すればシェーダーが壊れる。キーワードの構成なら Unity のルール (UN0103、エラー) が伝える。
+// キーワードに関わらない構成 (どの構成でも到達する) は、解析のマクロの状態が実際と違うためのことが多いので、Unity でもここで情報として伝える。
+// GLSL には構成を選ぶエンジンが無いので、どの構成でも到達するものは GL0003 (エラー) が伝え、ここでは伝えない。
 internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [SemanticRuleDescriptors.ErrorConfiguration];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         bool unity = compilation.Environment.Name == "unity";
@@ -64,12 +47,12 @@ internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>報告 1 件分。</summary>
-    /// <param name="Condition">構成の条件。</param>
-    /// <param name="Configuration">メッセージの頭 (<c>構成：_A は </c>)。どの構成でもなら空。</param>
-    /// <param name="ErrorFile">到達した <c>#error</c> のファイルの名前。</param>
-    /// <param name="ErrorLine">到達した <c>#error</c> の行 (1 から)。</param>
-    /// <param name="Location">報告の位置。</param>
+    // 報告 1 件分。
+    // Condition は構成の条件。
+    // Configuration はメッセージの頭 (構成：_A は )。どの構成でもなら空。
+    // ErrorFile は到達した #error のファイルの名前。
+    // ErrorLine は到達した #error の行 (1 から)。
+    // Location は報告の位置。
     public readonly record struct ErrorConfigurationReport(
         SymbolCondition Condition,
         string Configuration,
@@ -77,14 +60,9 @@ internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
         int ErrorLine,
         Location Location);
 
-    /// <summary>
-    /// <c>#error</c> に到達した構成ごとに、報告の内容を求める。同じ <c>#error</c> と同じ条件は 1 件にする。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <returns>報告の内容。</returns>
-    /// <remarks>
-    /// 位置は、到達した <c>#error</c> がこのファイルにあればその行、無ければファイルの先頭である。
-    /// </remarks>
+    // #error に到達した構成ごとに、報告の内容を求める。同じ #error と同じ条件は 1 件にする。
+    // 報告の内容。
+    // 位置は、到達した #error がこのファイルにあればその行、無ければファイルの先頭である。
     public static IEnumerable<ErrorConfigurationReport> Describe(ShaderCompilation compilation)
     {
         ArgumentNullException.ThrowIfNull(compilation);

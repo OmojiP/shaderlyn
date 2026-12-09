@@ -7,25 +7,17 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// 解析の対象外のコードブロックがあることを伝える (SL0005)。
-/// </summary>
-/// <remarks>
-/// <b>GLSLPROGRAM / GLSLINCLUDE の中は読まない。</b>
-/// 何も伝えないと、検査して問題が無かったのと区別が付かない。
-/// </remarks>
+// 解析の対象外のコードブロックがあることを伝える (SL0005)。
+// GLSLPROGRAM / GLSLINCLUDE の中は読まない。何も伝えないと、検査して問題が無かったのと区別が付かない。
 internal sealed class UnanalyzedBlockAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [ShaderLabRuleDescriptors.UnanalyzedBlock];
 
-    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
         => context.RegisterNodeAction<ProgramBlockSyntax>(AnalyzeBlock);
 
-    /// <summary>コードブロック 1 つを見る。</summary>
-    /// <param name="context">解析コンテキスト。</param>
+    // コードブロック 1 つを見る。
     private static void AnalyzeBlock(NodeAnalysisContext<ProgramBlockSyntax> context)
     {
         ProgramBlockSyntax block = context.Node;

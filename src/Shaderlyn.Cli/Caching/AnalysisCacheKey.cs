@@ -8,32 +8,18 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cli.Caching;
 
-/// <summary>
-/// キャッシュした結果を使ってよいかを決める鍵。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>ファイルの内容以外で結果を変えうるものは、すべてここに入れる。</b>
-/// 入れ忘れた項目の症状は「設定を変えたのに指摘が変わらない」であり、
-/// 利用者からは原因が全く見えない。
-/// 迷ったら入れる。余分に入れて困るのは、無駄に解析し直すことだけである。
-/// </para>
-/// <para>
-/// <b>解析ツールそのものの同一性は、組み立てられたアセンブリの識別子で見る。</b>
-/// バージョン番号は開発中に変わらないため、ルールを直しても古い結果が出続けることになる。
-/// <see cref="Module.ModuleVersionId"/> はビルドのたびに変わるので、
-/// 「直したのに指摘が消えない」を構造的に防げる。
-/// </para>
-/// </remarks>
+// キャッシュした結果を使ってよいかを決める鍵。
+// ファイルの内容以外で結果を変えうるものは、すべてここに入れる。入れ忘れた項目の症状は「設定を変えたのに指摘が変わらない」であり、利用者からは原因が全く見えない。迷ったら入れる。
+// 余分に入れて困るのは、無駄に解析し直すことだけである。
+// 解析ツールそのものの同一性は、組み立てられたアセンブリの識別子で見る。バージョン番号は開発中に変わらないため、ルールを直しても古い結果が出続けることになる。
+// Module.ModuleVersionId はビルドのたびに変わるので、「直したのに指摘が消えない」を構造的に防げる。
 internal static class AnalysisCacheKey
 {
-    /// <summary>
-    /// 鍵を計算する。
-    /// </summary>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
-    /// <param name="analyzers">実行するアナライザ。</param>
-    /// <returns>16 進数の文字列。</returns>
+    // 鍵を計算する。
+    // options はコマンドライン引数の解析結果。
+    // settings は設定ファイルを反映した実行時の設定。
+    // analyzers は実行するアナライザ。
+    // 16 進数の文字列。
     public static string Compute(
         CommandLineOptions options,
         EffectiveSettings settings,
@@ -51,17 +37,11 @@ internal static class AnalysisCacheKey
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(material.ToString())));
     }
 
-    /// <summary>
-    /// 解析ツールの同一性を書き出す。
-    /// </summary>
-    /// <param name="material">書き出し先。</param>
-    /// <param name="analyzers">実行するアナライザ。</param>
-    /// <param name="hostEnvironments">自前のホストが足した環境。環境を作る関数のアセンブリも混ぜる。</param>
-    /// <remarks>
-    /// 自作のアナライザを渡して実行する経路 (<see cref="Program.RunAsync(string[], System.Collections.Immutable.ImmutableArray{Core.Analysis.DiagnosticAnalyzer}, TextWriter, TextWriter, CancellationToken)"/> の第 2 引数) があるため、
-    /// 組み込みのアセンブリに加えて、渡されたアナライザのアセンブリと
-    /// 報告しうるルール ID も混ぜる。
-    /// </remarks>
+    // 解析ツールの同一性を書き出す。
+    // material は書き出し先。
+    // analyzers は実行するアナライザ。
+    // hostEnvironments は自前のホストが足した環境。環境を作る関数のアセンブリも混ぜる。
+    // 自作のアナライザを渡して実行する経路 (Program.RunAsync(string[], System.Collections.Immutable.ImmutableArray{Core.Analysis.DiagnosticAnalyzer}, TextWriter, TextWriter, CancellationToken) の第 2 引数) があるため、組み込みのアセンブリに加えて、渡されたアナライザのアセンブリと報告しうるルール ID も混ぜる。
     private static void AppendAnalyzerIdentity(
         StringBuilder material,
         ImmutableArray<DiagnosticAnalyzer> analyzers,
@@ -106,14 +86,10 @@ internal static class AnalysisCacheKey
         }
     }
 
-    /// <summary>アセンブリの識別子を加える。</summary>
-    /// <param name="modules">加える先。</param>
-    /// <param name="assembly">対象のアセンブリ。</param>
-    /// <remarks>
-    /// 識別子を取れない環境では、代わりに完全名を使う。
-    /// 鍵が緩くなるのは避けたいが、取れないことを理由に
-    /// キャッシュ全体を使えなくするほどではない。
-    /// </remarks>
+    // アセンブリの識別子を加える。
+    // modules は加える先。
+    // assembly は対象のアセンブリ。
+    // 識別子を取れない環境では、代わりに完全名を使う。鍵が緩くなるのは避けたいが、取れないことを理由にキャッシュ全体を使えなくするほどではない。
     private static void AddModule(SortedSet<string> modules, Assembly assembly)
     {
         try
@@ -126,17 +102,10 @@ internal static class AnalysisCacheKey
         }
     }
 
-    /// <summary>
-    /// 設定ファイルの内容を書き出す。
-    /// </summary>
-    /// <param name="material">書き出し先。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
-    /// <remarks>
-    /// <b>設定ファイルは中身をそのまま混ぜる。</b>
-    /// 重要度の上書き・ルールごとの設定・利用者定義のルールは、
-    /// どれも指摘の内容を変える。項目ごとに拾うと、
-    /// 設定の書式が増えたときに拾い忘れる。
-    /// </remarks>
+    // 設定ファイルの内容を書き出す。
+    // material は書き出し先。
+    // settings は設定ファイルを反映した実行時の設定。
+    // 設定ファイルは中身をそのまま混ぜる。重要度の上書き・ルールごとの設定・利用者定義のルールは、どれも指摘の内容を変える。項目ごとに拾うと、設定の書式が増えたときに拾い忘れる。
     private static void AppendConfiguration(StringBuilder material, EffectiveSettings settings)
     {
         material.AppendLine("configuration");
@@ -160,24 +129,12 @@ internal static class AnalysisCacheKey
         }
     }
 
-    /// <summary>
-    /// コマンドライン引数のうち、解析結果を変えるものを書き出す。
-    /// </summary>
-    /// <param name="material">書き出し先。</param>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
-    /// <remarks>
-    /// <para>
-    /// 出力形式や終了コードの閾値は入れない。これらは解析そのものを変えないため、
-    /// 入れると <c>--format text</c> と <c>--format json</c> で
-    /// キャッシュが別々になるだけで、得るものが無い。
-    /// </para>
-    /// <para>
-    /// <b>Unity Editor のパスは、推定した結果を入れる。</b>
-    /// 指定が無い場合はインストール済みのものから選ぶため、
-    /// Editor を入れ替えると、指定を変えていなくても読まれるヘッダが変わる。
-    /// </para>
-    /// </remarks>
+    // コマンドライン引数のうち、解析結果を変えるものを書き出す。
+    // material は書き出し先。
+    // options はコマンドライン引数の解析結果。
+    // settings は設定ファイルを反映した実行時の設定。
+    // 出力形式や終了コードの閾値は入れない。これらは解析そのものを変えないため、入れると --format text と --format json でキャッシュが別々になるだけで、得るものが無い。
+    // Unity Editor のパスは、推定した結果を入れる。指定が無い場合はインストール済みのものから選ぶため、Editor を入れ替えると、指定を変えていなくても読まれるヘッダが変わる。
     private static void AppendOptions(
         StringBuilder material,
         CommandLineOptions options,

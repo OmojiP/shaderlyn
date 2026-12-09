@@ -2,13 +2,10 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Diagnostics;
 
-/// <summary>
-/// 診断が指し示すソースコード上の位置。
-/// </summary>
+/// <summary>診断が指し示すソースコード上の位置。</summary>
 /// <remarks>
-/// <see cref="SourceText"/> への参照を保持しているため、出力層は
-/// 位置オブジェクトだけを受け取れば行番号も該当行のテキストも取り出せる。
-/// 診断を作る側がファイルを開き直す必要が無いようにするための設計である。
+/// <see cref="SourceText"/> への参照を保持しているため、出力層は位置オブジェクトだけを受け取れば行番号も該当行のテキストも取り出せる。
+/// 診断を作る側がファイルを開き直す必要がないようにするための設計である。
 /// </remarks>
 public sealed class Location
 {
@@ -30,9 +27,7 @@ public sealed class Location
     /// <summary>行・桁で表した範囲。</summary>
     public LinePositionSpan LineSpan => Source.GetLinePositionSpan(Span);
 
-    /// <summary>
-    /// ソーステキストと文字範囲から位置を生成する。
-    /// </summary>
+    /// <summary>ソーステキストと文字範囲から位置を生成する。</summary>
     /// <param name="source">対象のソーステキスト。</param>
     /// <param name="span">対象の文字範囲。</param>
     /// <returns>生成された位置。</returns>
@@ -44,9 +39,7 @@ public sealed class Location
         return new Location(source, span);
     }
 
-    /// <summary>
-    /// この位置が含まれる行のテキストを返す。
-    /// </summary>
+    /// <summary>この位置が含まれる行のテキストを返す。</summary>
     /// <returns>該当行の文字列 (改行文字を含まない)。複数行にまたがる場合は開始行を返す。</returns>
     /// <remarks>コンソール出力で指摘箇所のソース断片を表示するために使う。</remarks>
     public string GetLineText() => Source.GetLineText(LineSpan.Start.Line);

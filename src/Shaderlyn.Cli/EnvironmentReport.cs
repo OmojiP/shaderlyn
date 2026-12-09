@@ -11,44 +11,28 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// 解析はせずに、解析が使う環境 (設定ファイル・Unity のインストール先・パッケージの解決先) を書き出す。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>環境の誤りは、指摘が「出ない」ことでしか現れない。</b>
-/// Editor やパッケージの場所を取り違えるとヘッダが読めず、ルールは誤検出を避けるために自ら検査を見送る
-/// (<c>CF0101</c>)。設定ファイルを拾えていなければ、書いたはずの重要度が効かない。
-/// どちらも解析結果だけを見ていては気づきにくいので、解析の前に確かめられるようにする。
-/// </para>
-/// <para>
-/// <b>解析と同じ手順で決める。</b>
-/// ここで独自に探すと、表示と実際の解析が食い違う。Editor の決め方は <see cref="UnityInstallation.Lookup"/>、
-/// 探索順は <see cref="SemanticsSetup.GetIncludeSearchPaths"/>、パッケージは解析と同じ解決器に尋ねる。
-/// </para>
-/// </remarks>
+// 解析はせずに、解析が使う環境 (設定ファイル・Unity のインストール先・パッケージの解決先) を書き出す。
+// 環境の誤りは、指摘が「出ない」ことでしか現れない。Editor やパッケージの場所を取り違えるとヘッダが読めず、ルールは誤検出を避けるために自ら検査を見送る(CF0101)。
+// 設定ファイルを拾えていなければ、書いたはずの重要度が効かない。どちらも解析結果だけを見ていては気づきにくいので、解析の前に確かめられるようにする。
+// 解析と同じ手順で決める。ここで独自に探すと、表示と実際の解析が食い違う。
+// Editor の決め方は UnityInstallation.Lookup、探索順は SemanticsSetup.GetIncludeSearchPaths、パッケージは解析と同じ解決器に尋ねる。
 internal static partial class EnvironmentReport
 {
-    /// <summary>解決できなかった <c>#include</c> を並べる上限。</summary>
+    // 解決できなかった #include を並べる上限。
     private const int MaxListedUnresolved = 20;
 
-    /// <summary>問題を示す印。</summary>
+    // 問題を示す印。
     private const string Warning = "⚠ ";
 
-    /// <summary>
-    /// 環境を書き出した文字列を作る。
-    /// </summary>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
-    /// <param name="environment">解析する環境。</param>
-    /// <param name="files">見つかった解析対象のファイル。</param>
-    /// <param name="missingPaths">存在しなかった解析対象のパス。</param>
-    /// <param name="version">このツールのバージョン。</param>
-    /// <param name="group">
-    /// 解析設定 (設定ファイルと環境) が複数あるときの、この解析設定の番号 (1 から) と数。1 つなら <see langword="null"/>。
-    /// 見出し (ツールのバージョン) は最初の解析設定にだけ書き、解析設定ごとに区切りを書く。
-    /// </param>
-    /// <returns>書き出した文字列。</returns>
+    // 環境を書き出した文字列を作る。
+    // options はコマンドライン引数の解析結果。
+    // settings は設定ファイルを反映した実行時の設定。
+    // environment は解析する環境。
+    // files は見つかった解析対象のファイル。
+    // missingPaths は存在しなかった解析対象のパス。
+    // version はこのツールのバージョン。
+    // group は解析設定 (設定ファイルと環境) が複数あるときの、この解析設定の番号 (1 から) と数。1 つなら null。見出し (ツールのバージョン) は最初の解析設定にだけ書き、解析設定ごとに区切りを書く。
+    // 書き出した文字列。
     public static string Build(
         CommandLineOptions options,
         EffectiveSettings settings,
@@ -133,12 +117,11 @@ internal static partial class EnvironmentReport
         return builder.ToString();
     }
 
-    /// <summary>解析対象を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
-    /// <param name="environment">解析する環境。</param>
-    /// <param name="files">見つかった解析対象のファイル。</param>
-    /// <param name="missingPaths">存在しなかった解析対象のパス。</param>
+    // 解析対象を書き出す。
+    // options はコマンドライン引数の解析結果。
+    // environment は解析する環境。
+    // files は見つかった解析対象のファイル。
+    // missingPaths は存在しなかった解析対象のパス。
     private static void WriteInputs(
         StringBuilder builder,
         CommandLineOptions options,
@@ -169,11 +152,10 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>設定ファイルと、それを反映した設定を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
-    /// <param name="environment">解析する環境。</param>
+    // 設定ファイルと、それを反映した設定を書き出す。
+    // options はコマンドライン引数の解析結果。
+    // settings は設定ファイルを反映した実行時の設定。
+    // environment は解析する環境。
     private static void WriteConfiguration(
         StringBuilder builder,
         CommandLineOptions options,
@@ -257,9 +239,8 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>Unity プロジェクトを書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
+    // Unity プロジェクトを書き出す。
+    // options はコマンドライン引数の解析結果。
     private static void WriteProject(StringBuilder builder, CommandLineOptions options)
     {
         Section(builder, "Unity プロジェクト");
@@ -300,10 +281,9 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>Unity がシェーダーをどのコンパイラでコンパイルするかの設定を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
-    /// <remarks>パスごとの判定 (<c>#pragma use_dxc</c> など) は解析するときに決まるので、ここでは規則だけを書く。</remarks>
+    // Unity がシェーダーをどのコンパイラでコンパイルするかの設定を書き出す。
+    // settings は設定ファイルを反映した実行時の設定。
+    // パスごとの判定 (#pragma use_dxc など) は解析するときに決まるので、ここでは規則だけを書く。
     private static void WriteUnityCompiler(StringBuilder builder, EffectiveSettings settings)
     {
         Section(builder, "シェーダーのコンパイラ");
@@ -332,9 +312,8 @@ internal static partial class EnvironmentReport
         Line(builder, "  DXC (HLSL 2018) になります。DXC になるパスは DX11 では使用できません。");
     }
 
-    /// <summary>Unreal の仮想パスの割り当てと、生成される取り込みを書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
+    // Unreal の仮想パスの割り当てと、生成される取り込みを書き出す。
+    // settings は設定ファイルを反映した実行時の設定。
     private static void WriteUnreal(StringBuilder builder, EffectiveSettings settings)
     {
         Section(builder, "Unreal Engine");
@@ -377,11 +356,10 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>汎用の HLSL 環境の設定 (言語のバージョン・構成の軸・コンパイル単位) を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="configuration">設定ファイルの内容。</param>
-    /// <param name="defaultVersion">指定が無いときの言語のバージョン。</param>
-    /// <param name="versionFromEngine">言語のバージョンを Unreal Engine の設定から決めるか (Unreal の節に書く)。</param>
+    // 汎用の HLSL 環境の設定 (言語のバージョン・構成の軸・コンパイル単位) を書き出す。
+    // configuration は設定ファイルの内容。
+    // defaultVersion は指定が無いときの言語のバージョン。
+    // versionFromEngine は言語のバージョンを Unreal Engine の設定から決めるか (Unreal の節に書く)。
     private static void WriteHlsl(StringBuilder builder, ShaderlynConfiguration configuration, int defaultVersion, bool versionFromEngine = false)
     {
         Section(builder, "HLSL");
@@ -411,9 +389,8 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>GLSL の環境の設定を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="configuration">設定ファイルの内容。</param>
+    // GLSL の環境の設定を書き出す。
+    // configuration は設定ファイルの内容。
     private static void WriteGlsl(StringBuilder builder, ShaderlynConfiguration configuration)
     {
         Section(builder, "GLSL");
@@ -422,11 +399,10 @@ internal static partial class EnvironmentReport
         WriteSymbols(builder, configuration);
     }
 
-    /// <summary>Godot の環境の設定 (プロジェクトのフォルダーとレンダラー) を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="configuration">設定ファイルの内容。</param>
-    /// <param name="environment">Godot の環境。</param>
-    /// <param name="files">解析対象のファイル。プロジェクトは最初のファイルから探す。</param>
+    // Godot の環境の設定 (プロジェクトのフォルダーとレンダラー) を書き出す。
+    // configuration は設定ファイルの内容。
+    // environment はGodot の環境。
+    // files は解析対象のファイル。プロジェクトは最初のファイルから探す。
     private static void WriteGodot(StringBuilder builder, ShaderlynConfiguration configuration, Semantics.Environments.GodotEnvironment environment, ImmutableArray<string> files)
     {
         Section(builder, "Godot");
@@ -446,9 +422,8 @@ internal static partial class EnvironmentReport
         WriteSymbols(builder, configuration);
     }
 
-    /// <summary>構成の軸 (<c>symbols:</c>) を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="configuration">設定ファイルの内容。</param>
+    // 構成の軸 (symbols:) を書き出す。
+    // configuration は設定ファイルの内容。
     private static void WriteSymbols(StringBuilder builder, ShaderlynConfiguration configuration)
     {
         string symbols = string.Join(
@@ -458,11 +433,10 @@ internal static partial class EnvironmentReport
         Line(builder, $"  構成の軸 (symbols): {(symbols.Length == 0 ? "(なし)" : symbols)}");
     }
 
-    /// <summary>Unity Editor を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="editor">インストール済みの Editor を探した結果。</param>
-    /// <param name="editorData">解析で使うデータフォルダー。</param>
-    /// <param name="generated">使うのが <c>--unity-generate</c> で書き出したものか。</param>
+    // Unity Editor を書き出す。
+    // editor はインストール済みの Editor を探した結果。
+    // editorData は解析で使うデータフォルダー。
+    // generated は使うのが --unity-generate で書き出したものか。
     private static void WriteEditor(StringBuilder builder, EditorDataLookup editor, string? editorData, bool generated)
     {
         Section(builder, "Unity Editor");
@@ -500,9 +474,8 @@ internal static partial class EnvironmentReport
         Line(builder, $"  インストール済み: {(editor.InstalledVersions.IsEmpty ? "(なし)" : string.Join(", ", editor.InstalledVersions))}");
     }
 
-    /// <summary><c>--unity-generate</c> で書き出したフォルダー (<c>unity: generated</c>) を書き出す。指定が無ければ何も書かない。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
+    // --unity-generate で書き出したフォルダー (unity: generated) を書き出す。指定が無ければ何も書かない。
+    // options はコマンドライン引数の解析結果。
     private static void WriteGenerated(StringBuilder builder, CommandLineOptions options)
     {
         if (options.UnityGeneratedDirectory is not { } generated)
@@ -522,13 +495,12 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary><c>#include</c> を探す順序を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
-    /// <param name="editorData">Editor のデータフォルダー。</param>
-    /// <param name="packages">パッケージの解決器。</param>
-    /// <param name="isUnity">Unity の環境かどうか。Packages/ の行は Unity の環境でだけ出す。</param>
+    // #include を探す順序を書き出す。
+    // options はコマンドライン引数の解析結果。
+    // settings は設定ファイルを反映した実行時の設定。
+    // editorData はEditor のデータフォルダー。
+    // packages はパッケージの解決器。
+    // isUnity はUnity の環境かどうか。Packages/ の行は Unity の環境でだけ出す。
     private static void WriteSearchOrder(
         StringBuilder builder,
         CommandLineOptions options,
@@ -561,14 +533,11 @@ internal static partial class EnvironmentReport
         Line(builder, $"  {index}. ヘッダの中の #include は、ここまでで見つからなければ、解析しているシェーダーからの相対");
     }
 
-    /// <summary>パッケージの解決先を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
-    /// <param name="packages">パッケージの解決器。</param>
-    /// <param name="includes">解析対象に直接書かれた <c>#include</c>。</param>
-    /// <remarks>
-    /// プロジェクトの <c>Packages/manifest.json</c> の依存と、解析対象が <c>Packages/</c> で参照しているパッケージを並べる。
-    /// </remarks>
+    // パッケージの解決先を書き出す。
+    // options はコマンドライン引数の解析結果。
+    // packages はパッケージの解決器。
+    // includes は解析対象に直接書かれた #include。
+    // プロジェクトの Packages/manifest.json の依存と、解析対象が Packages/ で参照しているパッケージを並べる。
     private static void WritePackages(
         StringBuilder builder,
         CommandLineOptions options,
@@ -605,9 +574,9 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>パッケージがどの置き場所にあったかを表す。</summary>
-    /// <param name="packageDirectory">パッケージのフォルダー。</param>
-    /// <returns>置き場所の説明。</returns>
+    // パッケージがどの置き場所にあったかを表す。
+    // packageDirectory はパッケージのフォルダー。
+    // 置き場所の説明。
     private static string DescribePackageRoot(string packageDirectory)
     {
         string? root = Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(packageDirectory)));
@@ -621,10 +590,9 @@ internal static partial class EnvironmentReport
         };
     }
 
-    /// <summary>解析対象に直接書かれた <c>#include</c> の解決結果を書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="resolver">解析と同じ解決器。</param>
-    /// <param name="includes">解析対象に直接書かれた <c>#include</c>。</param>
+    // 解析対象に直接書かれた #include の解決結果を書き出す。
+    // resolver は解析と同じ解決器。
+    // includes は解析対象に直接書かれた #include。
     private static void WriteIncludes(StringBuilder builder, IIncludeResolver resolver, ImmutableArray<IncludeLine> includes)
     {
         Section(builder, "解析対象に書かれた #include (直接書かれたものだけ。#if の条件は見ていません)");
@@ -650,9 +618,8 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>展開に使う定義済みマクロを書き出す。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
+    // 展開に使う定義済みマクロを書き出す。
+    // settings は設定ファイルを反映した実行時の設定。
     private static void WriteMacros(StringBuilder builder, EffectiveSettings settings)
     {
         Section(builder, "定義済みマクロ (展開に使用する値)");
@@ -665,18 +632,16 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>解析対象に直接書かれた <c>#include</c> 1 行。</summary>
-    /// <param name="FilePath">書かれたファイル。</param>
-    /// <param name="Line">行番号 (1 始まり)。</param>
-    /// <param name="Path">書かれたパス。</param>
+    // 解析対象に直接書かれた #include 1 行。
+    // FilePath は書かれたファイル。
+    // Line は行番号 (1 始まり)。
+    // Path は書かれたパス。
     private readonly record struct IncludeLine(string FilePath, int Line, string Path);
 
-    /// <summary>解析対象に直接書かれた <c>#include</c> を集める。</summary>
-    /// <param name="files">解析対象のファイル。</param>
-    /// <returns>集めた行。</returns>
-    /// <remarks>
-    /// 展開はしない。環境が揃っているかを見るためのものなので、条件で外れる行も数える。
-    /// </remarks>
+    // 解析対象に直接書かれた #include を集める。
+    // files は解析対象のファイル。
+    // 集めた行。
+    // 展開はしない。環境が揃っているかを見るためのものなので、条件で外れる行も数える。
     private static ImmutableArray<IncludeLine> ReadDirectIncludes(ImmutableArray<string> files)
     {
         ImmutableArray<IncludeLine>.Builder lines = ImmutableArray.CreateBuilder<IncludeLine>();
@@ -705,9 +670,9 @@ internal static partial class EnvironmentReport
         return lines.ToImmutable();
     }
 
-    /// <summary><c>Packages/&lt;名前&gt;/...</c> の形のパスからパッケージ名を取り出す。</summary>
-    /// <param name="path">書かれたパス。</param>
-    /// <returns>パッケージ名。その形でなければ <see langword="null"/>。</returns>
+    // Packages/<名前>/... の形のパスからパッケージ名を取り出す。
+    // path は書かれたパス。
+    // パッケージ名。その形でなければ null。
     private static string? PackageNameOf(string path)
     {
         string normalized = path.Replace('\\', '/');
@@ -721,9 +686,9 @@ internal static partial class EnvironmentReport
         return end > "Packages/".Length ? normalized["Packages/".Length..end] : null;
     }
 
-    /// <summary><c>Packages/manifest.json</c> の依存を読む。</summary>
-    /// <param name="manifestPath">ファイルのパス。</param>
-    /// <returns>パッケージ名。読めなければ空。</returns>
+    // Packages/manifest.json の依存を読む。
+    // manifestPath はファイルのパス。
+    // パッケージ名。読めなければ空。
     private static SortedSet<string> ReadManifestDependencies(string manifestPath)
     {
         SortedSet<string> names = new(StringComparer.Ordinal);
@@ -754,9 +719,8 @@ internal static partial class EnvironmentReport
         return names;
     }
 
-    /// <summary>絶対パスにする。できなければそのまま返す。</summary>
-    /// <param name="path">対象のパス。</param>
-    /// <returns>絶対パス。</returns>
+    // 絶対パスにする。できなければそのまま返す。
+    // 絶対パス。
     private static string FullPath(string path)
     {
         try
@@ -769,23 +733,21 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>見出しを書く。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="title">見出し。</param>
+    // 見出しを書く。
+    // title は見出し。
     private static void Section(StringBuilder builder, string title)
     {
         builder.AppendLine();
         Line(builder, $"■ {title}");
     }
 
-    /// <summary>1 行書く。</summary>
-    /// <param name="builder">書き出し先。</param>
-    /// <param name="text">内容。</param>
+    // 1 行書く。
+    // text は内容。
     private static void Line(StringBuilder builder, string text)
         => builder.Append(CultureInfo.InvariantCulture, $"{text}").AppendLine();
 
-    /// <summary><c>#include</c> と <c>#include_with_pragmas</c> の行。</summary>
-    /// <returns>正規表現。</returns>
+    // #include と #include_with_pragmas の行。
+    // 正規表現。
     [GeneratedRegex("""^\s*#\s*include(?:_with_pragmas)?\s*[<"](?<path>[^">]+)[">]""")]
     private static partial Regex IncludePattern();
 }

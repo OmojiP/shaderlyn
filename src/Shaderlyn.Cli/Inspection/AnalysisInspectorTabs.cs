@@ -1,11 +1,9 @@
 namespace Shaderlyn.Cli.Inspection;
 
-/// <summary>
-/// ビューアーのタブを組み立てる JavaScript。
-/// </summary>
+// ビューアーのタブを組み立てる JavaScript。
 internal static partial class AnalysisInspector
 {
-    /// <summary>タブの定義と初期化。</summary>
+    // タブの定義と初期化。
     private const string TabsScript = """
         const tabs = [];
 

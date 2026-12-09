@@ -8,33 +8,18 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 利用者の関数の呼び出しに合う多重定義が 2 つ以上あり、どれを呼ぶか決まらないものを検査する (GL0320)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>findFunction120</c> (「ambiguous function signature match」) と、
-/// <c>findFunction400</c> / <c>findFunctionExplicitTypes</c> と ParseContextBase.cpp の <c>selectFunction</c> (「ambiguous best function under implicit type conversion」) を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 型がすべて同じ宣言があれば、それを呼ぶ。無ければ、暗黙の変換で合う宣言を探す。
-/// デスクトップの 1.20 から 4.00 より前 (<c>GL_ARB_gpu_shader5</c> などが無いとき) と、ES の <c>GL_EXT_shader_implicit_conversions</c> では、
-/// 合う宣言が 2 つ以上あれば誤りである。4.00 からと、明示的な幅の算術型の拡張を有効にしたときは、
-/// 仮引数ごとの変換の良さを比べていちばん良い宣言を選び、決まらなければ誤りである
-/// (<see cref="GlslTypeSystem.IsBetterConversion"/>)。
-/// </para>
-/// <para>
-/// GLSL では関数を呼ぶ位置より前に宣言しなければならないので、呼び出しより前の宣言だけを候補にする。
-/// 仮引数と実引数がどれも数値の型 (配列でない) のときだけ見る。同じ名前の組み込み関数がある名前は見ない。
-/// </para>
-/// </remarks>
+// 利用者の関数の呼び出しに合う多重定義が 2 つ以上あり、どれを呼ぶか決まらないものを検査する (GL0320)。
+// glslang 16.6.0 の ParseHelper.cpp の findFunction120 (「ambiguous function signature match」) と、findFunction400 / findFunctionExplicitTypes と ParseContextBase.cpp の selectFunction (「ambiguous best function under implicit type conversion」) を移したもの。
+// 型がすべて同じ宣言があれば、それを呼ぶ。無ければ、暗黙の変換で合う宣言を探す。
+// デスクトップの 1.20 から 4.00 より前 (GL_ARB_gpu_shader5 などが無いとき) と、ES の GL_EXT_shader_implicit_conversions では、合う宣言が 2 つ以上あれば誤りである。
+// 4.00 からと、明示的な幅の算術型の拡張を有効にしたときは、仮引数ごとの変換の良さを比べていちばん良い宣言を選び、決まらなければ誤りである(GlslTypeSystem.IsBetterConversion)。
+// GLSL では関数を呼ぶ位置より前に宣言しなければならないので、呼び出しより前の宣言だけを候補にする。仮引数と実引数がどれも数値の型 (配列でない) のときだけ見る。同じ名前の組み込み関数がある名前は見ない。
 internal sealed class GlslOverloadAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.AmbiguousCall];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.SymbolVariants.IsEmpty)
@@ -68,10 +53,10 @@ internal sealed class GlslOverloadAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>仮引数 1 つ。型の名前と形、値を受け取るか、書き戻すか。</summary>
+    // 仮引数 1 つ。型の名前と形、値を受け取るか、書き戻すか。
     private readonly record struct Parameter(string TypeName, ShaderNumericShape Shape, bool Input, bool Output);
 
-    /// <summary>どれを呼ぶか決まらない、2 つの宣言の仮引数の型を返す。決まるか、判断できなければ <see langword="null"/>。</summary>
+    // どれを呼ぶか決まらない、2 つの宣言の仮引数の型を返す。決まるか、判断できなければ null。
     private static (string First, string Second)? FindTie(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -168,7 +153,7 @@ internal sealed class GlslOverloadAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>実引数を仮引数に渡せるか。形が同じで、受け取る向きと書き戻す向きの要素の型の変換があること。</summary>
+    // 実引数を仮引数に渡せるか。形が同じで、受け取る向きと書き戻す向きの要素の型の変換があること。
     private static bool IsViable(GlslTypeSystem types, ShaderNumericShape argument, Parameter parameter)
         => argument.Kind == parameter.Shape.Kind
            && argument.Rows == parameter.Shape.Rows
@@ -176,11 +161,11 @@ internal sealed class GlslOverloadAnalyzer : SemanticRuleAnalyzer
            && (!parameter.Input || types.IsBaseConvertible(argument.BaseName, parameter.Shape.BaseName))
            && (!parameter.Output || types.IsBaseConvertible(parameter.Shape.BaseName, argument.BaseName));
 
-    /// <summary><paramref name="second"/> のほうが良い変換の仮引数が 1 つでもあるか (selectFunction の betterParam)。</summary>
+    // second のほうが良い変換の仮引数が 1 つでもあるか (selectFunction の betterParam)。
     private static bool HasBetterParameter(GlslTypeSystem types, List<ShaderNumericShape> arguments, Parameter[] first, Parameter[] second)
         => arguments.Select((a, i) => types.IsBetterConversion(a.BaseName, first[i].Shape.BaseName, second[i].Shape.BaseName)).Any(better => better);
 
-    /// <summary>仮引数の型を並べた文字列 (<c>(float, int)</c>)。</summary>
+    // 仮引数の型を並べた文字列 ((float, int))。
     private static string Describe(Parameter[] signature)
         => $"({string.Join(", ", signature.Select(p => (p.Output ? p.Input ? "inout " : "out " : string.Empty) + p.TypeName))})";
 }

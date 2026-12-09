@@ -8,25 +8,16 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、書き換えられない値への <c>[mutating]</c> のメソッドの呼び出しを検査する (SG0309)。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item><c>[mutating]</c> でないメソッドの中の、同じ型の <c>[mutating]</c> のメソッドの修飾しない呼び出し (自分は書き換えられない。E30050)</item>
-/// <item>定数バッファーのメンバー・関数の外の static でない変数 (uniform)・<c>ParameterBlock&lt;T&gt;</c> と <c>ConstantBuffer&lt;T&gt;</c> の値への、<c>[mutating]</c> のメソッドの呼び出し (E30050)</item>
-/// <item>コピーできない型 (<c>[__NonCopyableType]</c>) の <c>in</c> の仮引数への、<c>[mutating]</c> のメソッドの呼び出し (E30067。コピーできる型では slangc の警告だけなので報告しない)</item>
-/// </list>
-/// </remarks>
+// Slang の、書き換えられない値への [mutating] のメソッドの呼び出しを検査する (SG0309)。
+// [mutating] でないメソッドの中の、同じ型の [mutating] のメソッドの修飾しない呼び出し (自分は書き換えられない。E30050)
+// 定数バッファーのメンバー・関数の外の static でない変数 (uniform)・ParameterBlock<T> と ConstantBuffer<T> の値への、[mutating] のメソッドの呼び出し (E30050)
+// コピーできない型 ([__NonCopyableType]) の in の仮引数への、[mutating] のメソッドの呼び出し (E30067。コピーできる型では slangc の警告だけなので報告しない)
 internal sealed class SlangMutatingCallAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.NotWritable];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -115,7 +106,7 @@ internal sealed class SlangMutatingCallAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary><c>[__NonCopyableType]</c> を付けた struct の名前を、トークンの並びから集める。</summary>
+    // [__NonCopyableType] を付けた struct の名前を、トークンの並びから集める。
     private static HashSet<string> NonCopyableTypes(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
@@ -139,7 +130,7 @@ internal sealed class SlangMutatingCallAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    /// <summary>書き換えられない値の説明と、その値の型の名前。書き換えられるか、分からなければ (null, null)。</summary>
+    // 書き換えられない値の説明と、その値の型の名前。書き換えられるか、分からなければ (null, null)。
     private static (string? What, string? Type) DescribeImmutable(ShaderSyntaxNode declarator, HashSet<string> nonCopyable)
     {
         (TypeSyntax? type, string? what) = declarator switch

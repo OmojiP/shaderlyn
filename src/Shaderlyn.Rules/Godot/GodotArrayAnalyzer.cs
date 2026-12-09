@@ -7,30 +7,19 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の配列を検査する。大きさ (GD0308)、要素の数と配列どうしの大きさ (GD0319)、要素の型 (CF0410)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Godot 4.7.2 の <c>_parse_array_size</c>・<c>_parse_array_constructor</c>・局所変数と const の宣言の検査を写し、Godot に読ませて確かめた。
-/// <list type="bullet">
-/// <item>大きさは正の整数の定数式 (<c>2</c>、<c>2u</c>、<c>N + 1</c>)。0・負の数・浮動小数点数・変数は書けない</item>
-/// <item>大きさを省けるのは、<c>{ }</c> で初期化する局所変数と const だけ。仮引数・戻り値・uniform・varying・構造体のメンバーでは省けない</item>
-/// <item>初期値の要素の数 (<c>{ … }</c> と <c>float[](…)</c>) は大きさと同じ。配列どうしの代入と仮引数への受け渡しも大きさが同じ</item>
-/// <item><c>{ … }</c> の要素は配列の要素と同じ型 (整数のリテラルも変換しない)。<c>int[2](…)</c> を <c>float[2]</c> にも代入できない</item>
-/// </list>
-/// </para>
-/// </remarks>
+// Godot シェーダー言語の配列を検査する。大きさ (GD0308)、要素の数と配列どうしの大きさ (GD0319)、要素の型 (CF0410)。
+// Godot 4.7.2 の _parse_array_size・_parse_array_constructor・局所変数と const の宣言の検査を写し、Godot に読ませて確かめた。
+// 大きさは正の整数の定数式 (2、2u、N + 1)。0・負の数・浮動小数点数・変数は書けない
+// 大きさを省けるのは、{ } で初期化する局所変数と const だけ。仮引数・戻り値・uniform・varying・構造体のメンバーでは省けない
+// 初期値の要素の数 ({ … } と float[](…)) は大きさと同じ。配列どうしの代入と仮引数への受け渡しも大きさが同じ
+// { … } の要素は配列の要素と同じ型 (整数のリテラルも変換しない)。int[2](…) を float[2] にも代入できない
 internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GodotRuleDescriptors.InvalidArraySize, GodotRuleDescriptors.ArraySizeMismatch, HlslRuleDescriptors.ValueNotConvertible];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -61,10 +50,10 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
 
     private sealed class Checker(CompilationUnitSyntax root, ExpressionTypeBinder binder, Action<DiagnosticDescriptor, ShaderSyntaxToken?, object[]> report)
     {
-        /// <summary>整数の const の値 (関数の外と、今の関数の中)。</summary>
+        // 整数の const の値 (関数の外と、今の関数の中)。
         private readonly Dictionary<string, long?> _constants = new(StringComparer.Ordinal);
 
-        /// <summary>const でない変数の名前 (関数の外の uniform・varying と、今の関数の中の変数と仮引数)。</summary>
+        // const でない変数の名前 (関数の外の uniform・varying と、今の関数の中の変数と仮引数)。
         private readonly HashSet<string> _variables = new(StringComparer.Ordinal);
 
         public void Run()
@@ -155,7 +144,7 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             _variables.UnionWith(globalVariables);
         }
 
-        /// <summary>変数の宣言の、大きさ・初期値の要素の数と型を調べる。</summary>
+        // 変数の宣言の、大きさ・初期値の要素の数と型を調べる。
         private void CheckDeclaration(VariableDeclarationSyntax variable)
         {
             bool constant = variable.HasModifier("const");
@@ -185,7 +174,7 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>配列の初期値の要素の数と型を調べる。</summary>
+        // 配列の初期値の要素の数と型を調べる。
         private void CheckInitializer(VariableDeclaratorSyntax declarator, TypeSyntax type, ExpressionSyntax initializer)
         {
             long? length = LengthOfRanks(declarator.ArrayRankTokens) ?? LengthOfRanks(type.ArrayRanks);
@@ -247,7 +236,7 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>配列の仮引数に渡した配列の大きさを調べる。</summary>
+        // 配列の仮引数に渡した配列の大きさを調べる。
         private void CheckArguments(InvocationExpressionSyntax invocation, string name)
         {
             ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
@@ -273,7 +262,7 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>大きさの書き方を調べる。</summary>
+        // 大きさの書き方を調べる。
         private void CheckSize(ImmutableArray<ShaderSyntaxToken> ranks, bool allowUnsized)
         {
             if (ranks.IsEmpty || ranks[0].Kind != ShaderSyntaxKind.OpenBracketToken)
@@ -308,7 +297,7 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>配列の値の大きさ (名前と、大きさを書いた配列の値の作成)。分からなければ <see langword="null"/>。</summary>
+        // 配列の値の大きさ (名前と、大きさを書いた配列の値の作成)。分からなければ null。
         private long? LengthOf(ExpressionSyntax expression) => expression switch
         {
             ParenthesizedExpressionSyntax parenthesized => LengthOf(parenthesized.Expression),
@@ -320,13 +309,13 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             _ => null,
         };
 
-        /// <summary>配列の仮引数の大きさ。</summary>
+        // 配列の仮引数の大きさ。
         private long? ParameterLength(IdentifierExpressionSyntax identifier)
             => binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: ParameterSyntax parameter, Type.IsArray: true }] }
                 ? LengthOfRanks(parameter.ArrayRankTokens) ?? LengthOfRanks(parameter.Type.ArrayRanks)
                 : null;
 
-        /// <summary>大きさの <c>[ … ]</c> を計算する。</summary>
+        // 大きさの [ … ] を計算する。
         private long? LengthOfRanks(ImmutableArray<ShaderSyntaxToken> ranks)
         {
             if (ranks.Length < 3 || ranks[0].Kind != ShaderSyntaxKind.OpenBracketToken || ranks[^1].Kind != ShaderSyntaxKind.CloseBracketToken)
@@ -337,7 +326,7 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             return EvaluateTokens(ranks[1..^1]);
         }
 
-        /// <summary>整数の定数式を計算する (リテラル・整数の const・+ - * / %・括弧)。分からなければ <see langword="null"/>。</summary>
+        // 整数の定数式を計算する (リテラル・整数の const・+ - * / %・括弧)。分からなければ null。
         private long? EvaluateTokens(ImmutableArray<ShaderSyntaxToken> tokens)
         {
             int position = 0;
@@ -400,7 +389,7 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>整数の定数式 (式の木) を計算する。</summary>
+        // 整数の定数式 (式の木) を計算する。
         private long? Evaluate(ExpressionSyntax expression) => expression switch
         {
             LiteralExpressionSyntax literal => GodotLiterals.TryParseInteger(literal.Token.Text, out long value) ? value : null,
@@ -419,7 +408,7 @@ internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
             _ => null,
         };
 
-        /// <summary>型の名前が組み込みの型か、構造体か (型の分からない名前と比べない)。</summary>
+        // 型の名前が組み込みの型か、構造体か (型の分からない名前と比べない)。
         private bool IsKnownType(string type)
             => Shaderlyn.Godot.Parsing.GodotKeywords.BuiltInTypes.Contains(type) || root.Declarations.OfType<StructDeclarationSyntax>().Any(s => s.Name == type);
     }

@@ -3,13 +3,9 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL の、そのステージで使用できない機能 (HL0356) と GetAttributeAtVertex の実引数 (HL0355) の検証。
-/// </summary>
-/// <remarks>
-/// 報告する例は、FXC (Windows SDK 10.0.26100.0) か DXC 1.8 がエラーにすることを確かめたもの。報告しない例は、そのコンパイラが通すもの。
-/// Slang の SG0364・SG0365 は <see cref="SlangRuleTests"/> で確かめている。
-/// </remarks>
+// HLSL の、そのステージで使用できない機能 (HL0356) と GetAttributeAtVertex の実引数 (HL0355) の検証。
+// 報告する例は、FXC (Windows SDK 10.0.26100.0) か DXC 1.8 がエラーにすることを確かめたもの。報告しない例は、そのコンパイラが通すもの。
+// Slang の SG0364・SG0365 は SlangRuleTests で確かめている。
 public sealed class StageRestrictedFeatureTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -40,7 +36,7 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         return output.ToString();
     }
 
-    /// <summary>そのルールの文を取り出す。</summary>
+    // そのルールの文を取り出す。
     private static string[] Reports(string output, string id)
     {
         using JsonDocument document = JsonDocument.Parse(output);
@@ -52,7 +48,7 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         ];
     }
 
-    /// <summary>頂点シェーダーとピクセルシェーダーの本体を入れた Unity の .shader。</summary>
+    // 頂点シェーダーとピクセルシェーダーの本体を入れた Unity の .shader。
     private static string UnityShader(string vertexBody, string fragmentBody, string pragmas = "") => $$"""
         Shader "Test/Stage"
         {
@@ -128,14 +124,10 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         Assert.Contains("エントリポイント 'vert' から届きます", report, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 仮引数を条件にした分岐で、頂点シェーダーからの呼び出しが定数を渡して通らない側の使用は報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// FXC は定数の実引数で通らない側を消してから命令にする (Windows SDK 10.0.22621 の fxc で確認した)。
-    /// HDRP の LayeredLitData.hlsl の <c>GetBlendMask(..., bool useLodSampling = false, ...)</c> を、頂点の変位から <c>true</c> で呼ぶ形。
-    /// 既定値の <c>false</c> や実行時に決まる値を渡すと X4532 になるので報告する。
-    /// </remarks>
+    // 仮引数を条件にした分岐で、頂点シェーダーからの呼び出しが定数を渡して通らない側の使用は報告しないことを検証する。
+    // FXC は定数の実引数で通らない側を消してから命令にする (Windows SDK 10.0.22621 の fxc で確認した)。
+    // HDRP の LayeredLitData.hlsl の GetBlendMask(..., bool useLodSampling = false, ...) を、頂点の変位から true で呼ぶ形。
+    // 既定値の false や実行時に決まる値を渡すと X4532 になるので報告する。
     [Theory]
     [InlineData("return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, true)", 0)]
     [InlineData("if (useLod) return _Tex.SampleLevel(sampler_Tex, uv, 0); else return _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, true)", 0)]
@@ -169,13 +161,9 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         Assert.Equal(expected, Reports(output, "HL0356").Length);
     }
 
-    /// <summary>
-    /// 定数の実引数で通らない分岐から呼ぶ関数の中の使用も、報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の <c>GetBlendMask</c> の通らない側は <c>SAMPLE_UVMAPPING_TEXTURE2D</c> (関数 <c>SampleUVMapping</c>) を呼び、SampleBias はその関数の中にある。
-    /// 同じ関数を、頂点シェーダーから通る分岐で呼べば報告する。
-    /// </remarks>
+    // 定数の実引数で通らない分岐から呼ぶ関数の中の使用も、報告しないことを検証する。
+    // HDRP の GetBlendMask の通らない側は SAMPLE_UVMAPPING_TEXTURE2D (関数 SampleUVMapping) を呼び、SampleBias はその関数の中にある。
+    // 同じ関数を、頂点シェーダーから通る分岐で呼べば報告する。
     [Theory]
     [InlineData("Mask(uv, true)", 0)]
     [InlineData("Mask(uv, true) + Biased(uv)", 1)]

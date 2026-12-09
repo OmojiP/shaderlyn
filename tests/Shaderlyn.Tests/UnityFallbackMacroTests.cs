@@ -3,12 +3,8 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// Unity のヘッダを取り込めない環境のための既定のマクロ (<c>UnityShaderStubs</c>) の検証。
-/// </summary>
-/// <remarks>
-/// 既定のマクロは、展開するときに定義が無い名前にだけ使用する。実物のヘッダが <c>#if !defined(...)</c> で確かめてから定義する名前も、実物の定義になる。
-/// </remarks>
+// Unity のヘッダを取り込めない環境のための既定のマクロ (UnityShaderStubs) の検証。
+// 既定のマクロは、展開するときに定義が存在しない名前にだけ使用する。実物のヘッダが #if !defined(...) で確かめてから定義する名前も、実物の定義になる。
 public sealed class UnityFallbackMacroTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -44,7 +40,7 @@ public sealed class UnityFallbackMacroTests : IDisposable
         return output.ToString();
     }
 
-    /// <summary>その識別子の報告を取り出す。</summary>
+    // その識別子の報告を取り出す。
     private static string[] Reports(string output, string id)
     {
         using JsonDocument document = JsonDocument.Parse(output);
@@ -84,14 +80,10 @@ public sealed class UnityFallbackMacroTests : IDisposable
         }
         """;
 
-    /// <summary>
-    /// 実物のヘッダが、定義されていないことを確かめてから定義するマクロも、実物の定義で展開することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unity の UnityInstancing.hlsl の形。<c>UNITY_VERTEX_INPUT_INSTANCE_ID</c> は <c>#if !defined(...)</c> の中で定義し、
-    /// <c>UNITY_TRANSFER_INSTANCE_ID</c> は無条件に定義する。既定のマクロを先に定義していたときは、構造体に <c>instanceID</c> が入らず、
-    /// インスタンシングを有効にした構成で CF0312 と報告していた。
-    /// </remarks>
+    // 実物のヘッダが、定義されていないことを確かめてから定義するマクロも、実物の定義で展開することを検証する。
+    // Unity の UnityInstancing.hlsl の形。
+    // UNITY_VERTEX_INPUT_INSTANCE_ID は #if !defined(...) の中で定義し、UNITY_TRANSFER_INSTANCE_ID は無条件に定義する。
+    // 既定のマクロを先に定義していたときは、構造体に instanceID が入らず、インスタンシングを有効にした構成で CF0312 と報告していた。
     [Fact]
     public async Task 実物のヘッダが確かめてから定義するマクロは実物の定義で展開する()
     {
@@ -112,7 +104,7 @@ public sealed class UnityFallbackMacroTests : IDisposable
         Assert.Empty(Reports(output, "SL1003"));
     }
 
-    /// <summary>ヘッダを取り込めない場合は、既定のマクロで展開することを検証する。</summary>
+    // ヘッダを取り込めない場合は、既定のマクロで展開することを検証する。
     [Fact]
     public async Task ヘッダが無い場合は既定のマクロで展開する()
     {

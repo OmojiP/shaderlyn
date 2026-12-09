@@ -2,19 +2,11 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// リリースの概要 (docs/releases) の検証。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>概要はリリースの本文の先頭に置かれ、GitHub の外 (Marketplace などから来た人) にも読まれる。</b>
-/// 書き忘れはリリースのワークフローが止めるが、それはタグを push した後である。PR の時点で見つける。
-/// </para>
-/// <para>
-/// 概要のリンクは、リリースのページから開けるように <c>https://github.com/OmojiP/shaderlyn/blob/main/...</c> の形で書く。
-/// 外部の URL として扱うとリンクの検証から漏れるので、リポジトリの中のファイルと見出しに置き換えて照合する。
-/// </para>
-/// </remarks>
+// リリースの概要 (docs/releases) の検証。
+// 概要はリリースの本文の先頭に置かれ、GitHub の外 (Marketplace などから来た人) にも読まれる。書き忘れはリリースのワークフローが止めるが、それはタグを push した後である。
+// PR の時点で見つける。
+// 概要のリンクは、リリースのページから開けるように https://github.com/OmojiP/shaderlyn/blob/main/... の形で書く。
+// 外部の URL として扱うとリンクの検証から漏れるので、リポジトリの中のファイルと見出しに置き換えて照合する。
 public sealed partial class DocumentationLinkTests
 {
     private const string RepositoryBlobUrl = "https://github.com/OmojiP/shaderlyn/blob/main/";
@@ -89,7 +81,7 @@ public sealed partial class DocumentationLinkTests
         Assert.True(broken.Count == 0, "切れているリンクがあります:" + Environment.NewLine + string.Join(Environment.NewLine, broken));
     }
 
-    /// <summary>CHANGELOG のリリース済みのバージョンの見出し (<c>## [0.3.5] - 2026-11-22</c>)。</summary>
+    // CHANGELOG のリリース済みのバージョンの見出し (## [0.3.5] - 2026-11-22)。
     [GeneratedRegex(@"(?m)^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}\s*$")]
     private static partial Regex ReleasedVersionHeading();
 

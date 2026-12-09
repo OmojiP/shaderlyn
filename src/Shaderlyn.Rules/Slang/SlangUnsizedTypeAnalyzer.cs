@@ -8,31 +8,22 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、大きさの決まらない型 (大きさを書かない配列 <c>int a[]</c> と、それを最後のフィールドに持つ構造体) の使い方を検査する (SG0308)。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>構造体の、最後でないフィールドの大きさの決まらない型 (E30070「unsized member must be last」)</item>
-/// <item>大きさの決まらない構造体をフィールドに持つ構造体 (E30072。slangc はその構造体の名前に報告する)</item>
-/// <item>局所変数の、大きさの決まらない型 (初期値の無い <c>float a[]</c> と、大きさの決まらない構造体。E30071)</item>
-/// <item>StructuredBuffer などの要素の、大きさの決まらない構造体 (E30031)</item>
-/// <item>定数バッファー (cbuffer) のメンバーの、大きさを書かない配列 (E31215)</item>
-/// </list>
-/// 関数の外の <c>int a[];</c> (大きさを決めない資源の配列) は通る。
-/// </remarks>
+// Slang の、大きさの決まらない型 (大きさを書かない配列 int a[] と、それを最後のフィールドに持つ構造体) の使い方を検査する (SG0308)。
+// 構造体の、最後でないフィールドの大きさの決まらない型 (E30070「unsized member must be last」)
+// 大きさの決まらない構造体をフィールドに持つ構造体 (E30072。slangc はその構造体の名前に報告する)
+// 局所変数の、大きさの決まらない型 (初期値の無い float a[] と、大きさの決まらない構造体。E30071)
+// StructuredBuffer などの要素の、大きさの決まらない構造体 (E30031)
+// 定数バッファー (cbuffer) のメンバーの、大きさを書かない配列 (E31215)
+// 関数の外の int a[]; (大きさを決めない資源の配列) は通る。
 internal sealed class SlangUnsizedTypeAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] StructuredBuffers =
         ["StructuredBuffer", "RWStructuredBuffer", "AppendStructuredBuffer", "ConsumeStructuredBuffer", "RasterizerOrderedStructuredBuffer"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.UnsizedType, SlangRuleDescriptors.InvalidArraySize];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -189,13 +180,13 @@ internal sealed class SlangUnsizedTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>構造体の static でないフィールドを、書いた順に並べる。</summary>
+    // 構造体の static でないフィールドを、書いた順に並べる。
     private static IEnumerable<(VariableDeclarationSyntax Declaration, VariableDeclaratorSyntax Variable)> Fields(StructDeclarationSyntax structure)
         => structure.Members.OfType<VariableDeclarationSyntax>()
             .Where(d => !d.ModifierTokens.Any(t => t.Text is "static" or "const"))
             .SelectMany(d => d.Variables.Select(v => (d, v)));
 
-    /// <summary>いちばん外側の次元が大きさを書かない配列 (<c>a[]</c>・<c>int[] a</c>) か。</summary>
+    // いちばん外側の次元が大きさを書かない配列 (a[]・int[] a) か。
     private static bool OutermostRankIsEmpty(VariableDeclaratorSyntax variable, TypeSyntax type)
     {
         ImmutableArray<ShaderSyntaxToken> ranks = variable.ArrayRankTokens.IsDefaultOrEmpty ? type.ArrayRanks : variable.ArrayRankTokens;

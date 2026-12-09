@@ -4,19 +4,10 @@ using Shaderlyn.Hlsl.Syntax;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の整数の定数式を、値が確実に決まるときだけ計算する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 読むのは、整数のリテラル、列挙子 (<c>E.A</c>・<c>E::A</c>、<c>[UnscopedEnum]</c> の <c>A</c>)、ファイルの直下と構造体の <c>static const</c> の整数の変数、
-/// 括弧、整数の型への型変換、単項の <c>-</c> / <c>~</c> / <c>!</c> / <c>+</c>、二項の算術・ビット・シフト・比較・論理の演算子、<c>?:</c> である。
-/// それ以外 (関数の呼び出し・ジェネリックの仮引数・浮動小数) は決まらないものとして <see langword="null"/> を返す。
-/// </para>
-/// <para>
-/// 同じ名前の列挙子や定数が 2 つ以上あるときは、どれを指すか決めないので値を返さない。0 での割り算も値を返さない (別のルールが報告する)。
-/// </para>
-/// </remarks>
+// Slang の整数の定数式を、値が確実に決まるときだけ計算する。
+// 読むのは、整数のリテラル、列挙子 (E.A・E::A、[UnscopedEnum] の A)、ファイルの直下と構造体の static const の整数の変数、括弧、整数の型への型変換、単項の - / ~ / ! / +、二項の算術・ビット・シフト・比較・論理の演算子、?: である。
+// それ以外 (関数の呼び出し・ジェネリックの仮引数・浮動小数) は決まらないものとして null を返す。
+// 同じ名前の列挙子や定数が 2 つ以上あるときは、どれを指すか決めないので値を返さない。0 での割り算も値を返さない (別のルールが報告する)。
 internal sealed class SlangConstants
 {
     private readonly Dictionary<(string Enum, string Member), long?> _members = [];
@@ -29,7 +20,7 @@ internal sealed class SlangConstants
     {
     }
 
-    /// <summary>ファイルの宣言から作る。</summary>
+    // ファイルの宣言から作る。
     public static SlangConstants Of(CompilationUnitSyntax root)
     {
         SlangConstants constants = new();
@@ -60,7 +51,7 @@ internal sealed class SlangConstants
         return constants;
     }
 
-    /// <summary>整数の型の名前か (スカラー)。</summary>
+    // 整数の型の名前か (スカラー)。
     public static bool IsIntegerType(string name) => name is "int" or "uint" or "int8_t" or "uint8_t" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t"
         or "int64_t" or "uint64_t" or "dword" or "min16int" or "min16uint" or "min12int" or "intptr_t" or "uintptr_t" or "bool";
 
@@ -83,7 +74,7 @@ internal sealed class SlangConstants
         }
     }
 
-    /// <summary>式の値。決まらなければ <see langword="null"/>。</summary>
+    // 式の値。決まらなければ null。
     public long? Evaluate(ExpressionSyntax expression) => Evaluate(expression, null);
 
     private long? Evaluate(ExpressionSyntax expression, EnumDeclarationSyntax? inside)
@@ -192,7 +183,7 @@ internal sealed class SlangConstants
         return value;
     }
 
-    /// <summary>型変換で切り詰める。値の決まらない型 (bool 以外の 64 ビット) はそのまま。</summary>
+    // 型変換で切り詰める。値の決まらない型 (bool 以外の 64 ビット) はそのまま。
     private static long? Truncate(long? value, string type) => value is not { } v ? null : type switch
     {
         "bool" => v != 0 ? 1 : 0,

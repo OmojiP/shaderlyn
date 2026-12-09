@@ -1,8 +1,6 @@
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// プロセスの終了コード。
-/// </summary>
+/// <summary>プロセスの終了コード。</summary>
 /// <remarks>
 /// <para>
 /// 「指摘が見つかった (1)」と「ツール自体が失敗した (2)」を明確に分けているのが要点である。

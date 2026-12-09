@@ -7,38 +7,28 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 配列の代入と初期化で、大きさが合っているかを検査する (CF0410)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>addConversion</c> が、配列どうしの型を完全に一致させることを移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// GLSL の配列は、大きさまで同じでなければ代入できない。大きさを書かない配列 (<c>float u[];</c>) へも、それからも代入できない。
-/// 初期化では、宣言の外側の大きさを省けば値の大きさになる (<c>float a[] = float[](1.0, 2.0);</c>)。
-/// </para>
-/// <para>
-/// 大きさが分かるものだけを見る。名前 (変数と仮引数)・配列の値の作成 (<c>float[3](…)</c>)・波括弧の初期化子 (外側の要素の数だけ) である。
-/// 大きさが数で書かれていない次元 (定数の名前、特殊化定数) と、次元の数が違うものは見ない。
-/// </para>
-/// </remarks>
+// 配列の代入と初期化で、大きさが合っているかを検査する (CF0410)。
+// glslang 16.6.0 の ParseHelper.cpp の addConversion が、配列どうしの型を完全に一致させることを移したもの。
+// GLSL の配列は、大きさまで同じでなければ代入できない。大きさを書かない配列 (float u[];) へも、それからも代入できない。
+// 初期化では、宣言の外側の大きさを省けば値の大きさになる (float a[] = float[](1.0, 2.0);)。
+// 大きさが分かるものだけを見る。名前 (変数と仮引数)・配列の値の作成 (float[3](…))・波括弧の初期化子 (外側の要素の数だけ) である。
+// 大きさが数で書かれていない次元 (定数の名前、特殊化定数) と、次元の数が違うものは見ない。
 internal sealed class GlslArrayAssignmentAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>大きさを書かない次元。</summary>
+    // 大きさを書かない次元。
     private const int Unsized = -1;
 
-    /// <summary>名前から宣言の初期化子をたどる深さの上限。</summary>
+    // 名前から宣言の初期化子をたどる深さの上限。
     private const int MaxDepth = 4;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.ValueNotConvertible];
 
-    /// <summary>配列の型。</summary>
-    /// <param name="Element">要素の型の名前。分からなければ <see langword="null"/>。</param>
-    /// <param name="Dimensions">外側からの各次元の大きさ。<see cref="Unsized"/> は大きさを書かない次元、<see langword="null"/> は分からない次元。</param>
-    /// <param name="IsList">波括弧の初期化子か。外側の次元だけが分かる。</param>
+    // 配列の型。
+    // Element は要素の型の名前。分からなければ null。
+    // Dimensions は外側からの各次元の大きさ。Unsized は大きさを書かない次元、null は分からない次元。
+    // IsList は波括弧の初期化子か。外側の次元だけが分かる。
     private sealed record ArrayShape(string? Element, int?[] Dimensions, bool IsList = false)
     {
         public override string ToString()
@@ -47,7 +37,6 @@ internal sealed class GlslArrayAssignmentAnalyzer : SemanticRuleAnalyzer
                 : Element + string.Concat(Dimensions.Select(d => d switch { Unsized => "[]", null => "[…]", _ => $"[{d}]" }));
     }
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -102,7 +91,7 @@ internal sealed class GlslArrayAssignmentAnalyzer : SemanticRuleAnalyzer
     private static void Report(GlslRequirements requirement, ShaderSyntaxToken at, ArrayShape target, ArrayShape value)
         => requirement.Report(HlslRuleDescriptors.ValueNotConvertible, at, target.ToString(), value.ToString(), "配列は大きさまで同じでなければ代入できません。");
 
-    /// <summary>値の配列の型が、代入先の型と合わないか。分からない次元は比べない。</summary>
+    // 値の配列の型が、代入先の型と合わないか。分からない次元は比べない。
     private static bool Mismatches(ArrayShape target, ArrayShape value, bool initializing)
     {
         if (value.IsList)
@@ -132,7 +121,7 @@ internal sealed class GlslArrayAssignmentAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>式の配列の型。配列でないか、分からなければ <see langword="null"/>。</summary>
+    // 式の配列の型。配列でないか、分からなければ null。
     private static ArrayShape? ShapeOf(ExpressionTypeBinder binder, ExpressionSyntax expression, int depth)
     {
         switch (expression)
@@ -178,7 +167,7 @@ internal sealed class GlslArrayAssignmentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>名前の宣言の配列の型。外側の大きさを省いた初期化つきの宣言は、初期化子の大きさにする。</summary>
+    // 名前の宣言の配列の型。外側の大きさを省いた初期化つきの宣言は、初期化子の大きさにする。
     private static ArrayShape? ResolvedShape(ExpressionTypeBinder binder, VariableDeclarationSyntax declaration, VariableDeclaratorSyntax variable, int depth)
     {
         if (DeclaredShape(declaration, variable) is not { } shape)
@@ -199,11 +188,11 @@ internal sealed class GlslArrayAssignmentAnalyzer : SemanticRuleAnalyzer
         return shape;
     }
 
-    /// <summary>宣言の配列の型。変数の名前の後ろの次元が外側、型の側 (<c>float[3] a</c>) の次元が内側になる。</summary>
+    // 宣言の配列の型。変数の名前の後ろの次元が外側、型の側 (float[3] a) の次元が内側になる。
     private static ArrayShape? DeclaredShape(VariableDeclarationSyntax declaration, VariableDeclaratorSyntax variable)
         => Shape(declaration.Type.Name, [.. variable.ArrayRankTokens, .. declaration.Type.ArrayRanks]);
 
-    /// <summary>角括弧の並びから配列の型を作る。配列でなければ <see langword="null"/>。</summary>
+    // 角括弧の並びから配列の型を作る。配列でなければ null。
     private static ArrayShape? Shape(string element, ImmutableArray<ShaderSyntaxToken> ranks)
     {
         List<int?> dimensions = [];

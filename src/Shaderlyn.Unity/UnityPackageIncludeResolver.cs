@@ -6,33 +6,17 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// Unity のパッケージ参照形式の <c>#include</c> を解決する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Unity のシェーダーは他パッケージのヘッダを
-/// <c>#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"</c>
-/// という形で参照する。この <c>Packages/</c> は実在するフォルダーではなく、
-/// Unity がパッケージの実体へ読み替える仮想的な接頭辞である。
-/// </para>
-/// <para>
-/// <b>この解決器が無いと URP のシェーダーはほぼ解析できない。</b>
-/// パッケージのヘッダが読めなければ <c>TEXTURE2D</c> をはじめとする
-/// マクロがすべて未定義のままになり、構文エラーの山になる。
-/// </para>
-/// <para>
-/// パッケージの実体は次の場所にある。
-/// </para>
-/// <list type="bullet">
-///   <item><description>プロジェクトの <c>Library/PackageCache</c> (バージョン付きの名前)</description></item>
-///   <item><description>プロジェクトの <c>Packages</c> (埋め込みパッケージ)</description></item>
-///   <item><description>Editor の <c>Resources/PackageManager/BuiltInPackages</c> (同梱パッケージ)</description></item>
-/// </list>
-/// </remarks>
+// Unity のパッケージ参照形式の #include を解決する。
+// Unity のシェーダーは他パッケージのヘッダを#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"という形で参照する。
+// この Packages/ は実在するフォルダーではなく、Unity がパッケージの実体へ読み替える仮想的な接頭辞である。
+// この解決器が無いと URP のシェーダーはほぼ解析できない。パッケージのヘッダが読めなければ TEXTURE2D をはじめとするマクロがすべて未定義のままになり、構文エラーの山になる。
+// パッケージの実体は次の場所にある。
+// プロジェクトの Library/PackageCache (バージョン付きの名前)
+// プロジェクトの Packages (埋め込みパッケージ)
+// Editor の Resources/PackageManager/BuiltInPackages (同梱パッケージ)
 internal sealed class UnityPackageIncludeResolver : IIncludeResolver
 {
-    /// <summary>Unity のパッケージ参照を表す接頭辞。</summary>
+    // Unity のパッケージ参照を表す接頭辞。
     private const string PackagePrefix = "Packages/";
 
     private readonly ImmutableArray<string> _packageRoots;
@@ -46,13 +30,9 @@ internal sealed class UnityPackageIncludeResolver : IIncludeResolver
 
     private readonly IncludeBoundary _boundary;
 
-    /// <summary>
-    /// 解決器を生成する。
-    /// </summary>
-    /// <param name="packageRoots">パッケージが置かれているフォルダー。指定された順に探す。</param>
-    /// <param name="boundary">
-    /// 読み込みを許す範囲。省略すると、パッケージのフォルダーの中だけを許す。
-    /// </param>
+    // 解決器を生成する。
+    // packageRoots はパッケージが置かれているフォルダー。指定された順に探す。
+    // boundary は読み込みを許す範囲。省略すると、パッケージのフォルダーの中だけを許す。
     public UnityPackageIncludeResolver(IEnumerable<string> packageRoots, IncludeBoundary? boundary = null)
     {
         ArgumentNullException.ThrowIfNull(packageRoots);
@@ -63,16 +43,12 @@ internal sealed class UnityPackageIncludeResolver : IIncludeResolver
         _boundary = boundary ?? new IncludeBoundary(_packageRoots);
     }
 
-    /// <summary>
-    /// Unity プロジェクトのフォルダーから、標準的なパッケージの置き場所を推定して解決器を作る。
-    /// </summary>
-    /// <param name="projectDirectory">Unity プロジェクトのルート。</param>
-    /// <param name="unityEditorDataDirectory">Unity Editor のデータフォルダー。無い場合は <see langword="null"/>。</param>
-    /// <param name="generatedDirectory">
-    /// <c>--unity-generate</c> で書き出したフォルダー。無い場合は <see langword="null"/>。
-    /// その中の <c>Library/PackageCache</c> を、本物の置き場所のどれにも無いパッケージのために最後に探す。
-    /// </param>
-    /// <returns>生成した解決器。</returns>
+    // Unity プロジェクトのフォルダーから、標準的なパッケージの置き場所を推定して解決器を作る。
+    // projectDirectory はUnity プロジェクトのルート。
+    // unityEditorDataDirectory はUnity Editor のデータフォルダー。無い場合は null。
+    // generatedDirectory は--unity-generate で書き出したフォルダー。無い場合は null。
+    // その中の Library/PackageCache を、本物の置き場所のどれにも無いパッケージのために最後に探す。
+    // 生成した解決器。
     public static UnityPackageIncludeResolver ForProject(
         string projectDirectory,
         string? unityEditorDataDirectory = null,
@@ -99,22 +75,19 @@ internal sealed class UnityPackageIncludeResolver : IIncludeResolver
         return new UnityPackageIncludeResolver(roots);
     }
 
-    /// <summary>パッケージを探すフォルダー。存在するものだけを、探す順に並べる。</summary>
+    // パッケージを探すフォルダー。存在するものだけを、探す順に並べる。
     public ImmutableArray<string> PackageRoots => _packageRoots;
 
-    /// <summary>
-    /// パッケージ名から実体のフォルダーを探す。
-    /// </summary>
-    /// <param name="packageName"><c>com.unity.render-pipelines.universal</c> のようなパッケージ名。</param>
-    /// <returns>見つかったフォルダー。無ければ <see langword="null"/>。</returns>
-    /// <remarks><c>#include</c> を解決するときと同じ順序で探す。</remarks>
+    // パッケージ名から実体のフォルダーを探す。
+    // packageName はcom.unity.render-pipelines.universal のようなパッケージ名。
+    // 見つかったフォルダー。無ければ null。
+    // #include を解決するときと同じ順序で探す。
     public string? FindPackage(string packageName)
     {
         ArgumentNullException.ThrowIfNull(packageName);
         return FindPackageDirectory(packageName);
     }
 
-    /// <inheritdoc/>
     public bool TryResolve(string path, string includingFilePath, [NotNullWhen(true)] out SourceText? resolved)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -156,17 +129,11 @@ internal sealed class UnityPackageIncludeResolver : IIncludeResolver
         return resolved is not null;
     }
 
-    /// <summary>
-    /// パッケージ名から実体のフォルダーを探す。
-    /// </summary>
-    /// <param name="packageName">パッケージ名。</param>
-    /// <returns>見つかったフォルダー。無ければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <c>Library/PackageCache</c> のフォルダー名は
-    /// <c>com.unity.render-pipelines.universal@14.0.8</c> のようにバージョンを含む。
-    /// バージョンは include のパスには現れないため、
-    /// <c>@</c> より前の部分で照合する必要がある。
-    /// </remarks>
+    // パッケージ名から実体のフォルダーを探す。
+    // packageName はパッケージ名。
+    // 見つかったフォルダー。無ければ null。
+    // Library/PackageCache のフォルダー名はcom.unity.render-pipelines.universal@14.0.8 のようにバージョンを含む。
+    // バージョンは include のパスには現れないため、@ より前の部分で照合する必要がある。
     private string? FindPackageDirectory(string packageName)
     {
         if (_packageDirectoryCache.TryGetValue(packageName, out string? cached))
@@ -196,10 +163,10 @@ internal sealed class UnityPackageIncludeResolver : IIncludeResolver
         return found;
     }
 
-    /// <summary>バージョン付きの名前を持つパッケージフォルダーを探す。</summary>
-    /// <param name="root">探索するフォルダー。</param>
-    /// <param name="packageName">パッケージ名。</param>
-    /// <returns>見つかったフォルダー。無ければ <see langword="null"/>。</returns>
+    // バージョン付きの名前を持つパッケージフォルダーを探す。
+    // root は探索するフォルダー。
+    // packageName はパッケージ名。
+    // 見つかったフォルダー。無ければ null。
     private static string? FindVersionedPackageDirectory(string root, string packageName)
     {
         try
@@ -217,16 +184,11 @@ internal sealed class UnityPackageIncludeResolver : IIncludeResolver
         return null;
     }
 
-    /// <summary>ファイルを読み込む。失敗した結果も含めてキャッシュする。</summary>
-    /// <param name="fullPath">読み込む絶対パス。</param>
-    /// <returns>読み込めたソーステキスト。読み込めない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>1 つのパスからは 1 つのインスタンスしか作らない。</b>
-    /// 字句解析のキャッシュ (<see cref="TokenCache"/>) はソーステキストの
-    /// <b>参照</b>をキーにしているため、
-    /// 同じファイルから別々のインスタンスが生まれると、
-    /// 同じヘッダを何度も字句解析し直すことになる。
-    /// </remarks>
+    // ファイルを読み込む。失敗した結果も含めてキャッシュする。
+    // fullPath は読み込む絶対パス。
+    // 読み込めたソーステキスト。読み込めない場合は null。
+    // 1 つのパスからは 1 つのインスタンスしか作らない。
+    // 字句解析のキャッシュ (TokenCache) はソーステキストの参照をキーにしているため、同じファイルから別々のインスタンスが生まれると、同じヘッダを何度も字句解析し直すことになる。
     private SourceText? Load(string fullPath)
         => _fileCache.GetOrAdd(fullPath, static path =>
         {

@@ -7,33 +7,24 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の型の宣言と、その使い方を検査する。class の作り方 (SG0346)、継承と override (SG0347)、property と __subscript (SG0348)。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>SG0346: <c>new</c> を書かない class の作成 (<c>MyClass()</c>・<c>(MyClass)4</c>。E30066)</item>
-/// <item>SG0347: 2 つ以上の構造体からの継承と、最初でない構造体の基底 (E30820)。インターフェイスの既定の実装と同じ名前のメソッドの <c>override</c> の書き忘れ (E30853) と、
-/// 基底に同じ名前と仮引数の数のメソッドが無い <c>override</c> (E30854)。構造体と class の間の継承と <c>#lang 2026</c> の構造体の継承 (E30811・E30814)、
-/// インターフェイスの要件の <c>override</c> (E30312)、<c>[COM]</c> のインターフェイスの継承 (E31124・E31126)</item>
-/// <item>SG0101: インターフェイスの <c>__init</c> と property の要件の本体 (E30317)、<c>[COM]</c> のインターフェイスの associatedtype (E31122)</item>
-/// <item>SG0301: <c>as</c> の右のインターフェイス (E30302) と、制約の無いジェネリックの型の値の <c>is</c> (E30301)</item>
-/// <item>SG0348: <c>-&gt;</c> で戻り値の型を書かない <c>__subscript</c> (E30901)。property の <c>get</c> などの仮引数 (E31112)、<c>set</c> の 2 つ以上の仮引数 (E31108)、
-/// 型を書かない仮引数 (E30621)、property の型と違う <c>set</c> の仮引数の型 (E31109)、インターフェイスの accessor の片方だけの既定の実装 (E30318)</item>
-/// </list>
-/// 構文解析は <c>new</c>・<c>property</c>・<c>__subscript</c> を構文木に残さないので、トークンの並びを読む。
-/// </remarks>
+// Slang の型の宣言と、その使い方を検査する。class の作り方 (SG0346)、継承と override (SG0347)、property と __subscript (SG0348)。
+// SG0346: new を書かない class の作成 (MyClass()・(MyClass)4。E30066)
+// SG0347: 2 つ以上の構造体からの継承と、最初でない構造体の基底 (E30820)。
+// インターフェイスの既定の実装と同じ名前のメソッドの override の書き忘れ (E30853) と、基底に同じ名前と仮引数の数のメソッドが無い override (E30854)。
+// 構造体と class の間の継承と #lang 2026 の構造体の継承 (E30811・E30814)、インターフェイスの要件の override (E30312)、[COM] のインターフェイスの継承 (E31124・E31126)
+// SG0101: インターフェイスの __init と property の要件の本体 (E30317)、[COM] のインターフェイスの associatedtype (E31122)
+// SG0301: as の右のインターフェイス (E30302) と、制約の無いジェネリックの型の値の is (E30301)
+// SG0348: -> で戻り値の型を書かない __subscript (E30901)。
+// property の get などの仮引数 (E31112)、set の 2 つ以上の仮引数 (E31108)、型を書かない仮引数 (E30621)、property の型と違う set の仮引数の型 (E31109)、インターフェイスの accessor の片方だけの既定の実装 (E30318)
+// 構文解析は new・property・__subscript を構文木に残さないので、トークンの並びを読む。
 internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [SlangRuleDescriptors.ClassWithoutNew, SlangRuleDescriptors.InheritanceAndOverride, SlangRuleDescriptors.AccessorForm, SlangRuleDescriptors.WrongOperandTypes, SlangRuleDescriptors.InterfaceRequirement, SlangRuleDescriptors.DeclarationNotAllowed,
          SlangRuleDescriptors.InvalidDeclarationType, SlangRuleDescriptors.NotWritable];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -209,9 +200,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 自分を (フィールドを通して) 含む構造体 (E41001)。ポインターと、資源などの型引数の中のものは含まない。
-    /// </summary>
+    // 自分を (フィールドを通して) 含む構造体 (E41001)。ポインターと、資源などの型引数の中のものは含まない。
     private static void CheckCycles(StructDeclarationSyntax[] types, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         Dictionary<string, StructDeclarationSyntax?> byName = new(StringComparer.Ordinal);
@@ -269,7 +258,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>get だけの property への書き込み (t.prop.x += 1。E30047)。</summary>
+    // get だけの property への書き込み (t.prop.x += 1。E30047)。
     private static void CheckReadOnlyProperties(ImmutableArray<ShaderSyntaxToken> tokens, StructDeclarationSyntax[] types, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         // property NAME … { get … } (set・ref・modify の無いもの) の名前。同じ名前のフィールドと、書ける property があれば外す。
@@ -443,9 +432,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// [COM] のインターフェイスの使い方を見る。associatedtype の要件 (E31122)、[COM] でないインターフェイスの継承 (E31126)、構造体の適合 (E31124)。
-    /// </summary>
+    // [COM] のインターフェイスの使い方を見る。associatedtype の要件 (E31122)、[COM] でないインターフェイスの継承 (E31126)、構造体の適合 (E31124)。
     private static void CheckCom(ImmutableArray<ShaderSyntaxToken> tokens, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         HashSet<string> com = new(StringComparer.Ordinal);
@@ -518,9 +505,8 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// インターフェイスの中の書き方を見る。本体のある __init と、すべてに本体のある property の accessor (E30317。__subscript は通る)、override (E30312)、property と __subscript の get・set の片方だけの既定の実装 (E30318)。
-    /// </summary>
+    // インターフェイスの中の書き方を見る。本体のある __init と、すべてに本体のある property の accessor (E30317。
+    // __subscript は通る)、override (E30312)、property と __subscript の get・set の片方だけの既定の実装 (E30318)。
     private static void CheckInterfaceMembers(ImmutableArray<ShaderSyntaxToken> tokens, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         for (int i = 0; i + 2 < tokens.Length; i++)
@@ -637,10 +623,8 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// [require(…)] を書いたインターフェイス (かその要件) を満たすメソッドが、呼んでいる関数の [require(…)] で、許されない機能を使うもの (E36110)。
-    /// 機能の間の含み合いは決めないので、どの機能も SPIR-V の拡張 (spv で始まる名前) のときだけを見る。
-    /// </summary>
+    // [require(…)] を書いたインターフェイス (かその要件) を満たすメソッドが、呼んでいる関数の [require(…)] で、許されない機能を使うもの (E36110)。
+    // 機能の間の含み合いは決めないので、どの機能も SPIR-V の拡張 (spv で始まる名前) のときだけを見る。
     private static void CheckCapabilities(ImmutableArray<ShaderSyntaxToken> tokens, StructDeclarationSyntax[] types, CompilationUnitSyntax root, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         if (!tokens.Any(t => t.Text == "require"))
@@ -752,10 +736,8 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// メソッドの、throws の有無と、where nonempty(…) を付けた型の仮引数の位置 (ビットの並び) と、型の仮引数ごとの制約 (<c>&lt;T : IA &amp; IB&gt;</c> と <c>where T : IA</c>)。
-    /// 読めない書き方 (型引数のある制約・where の別の書き方) があれば <see langword="null"/>。
-    /// </summary>
+    // メソッドの、throws の有無と、where nonempty(…) を付けた型の仮引数の位置 (ビットの並び) と、型の仮引数ごとの制約 (<T : IA & IB> と where T : IA)。
+    // 読めない書き方 (型引数のある制約・where の別の書き方) があれば null。
     private static (bool Throws, int NonEmpty, List<List<string>> Constraints)? Signature(ImmutableArray<ShaderSyntaxToken> tokens, FunctionDeclarationSyntax function)
     {
         List<string> names = [];
@@ -836,7 +818,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         return (throws, nonEmpty, constraints);
     }
 
-    /// <summary>インターフェイスと、その継承したインターフェイスのすべて。利用者の (1 度だけ宣言した) インターフェイスでないものを継承していれば <see langword="null"/>。</summary>
+    // インターフェイスと、その継承したインターフェイスのすべて。利用者の (1 度だけ宣言した) インターフェイスでないものを継承していれば null。
     private static List<StructDeclarationSyntax>? Ancestors(List<StructDeclarationSyntax> bases, Dictionary<string, StructDeclarationSyntax> interfaces)
     {
         List<StructDeclarationSyntax> all = [];
@@ -882,7 +864,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         return all;
     }
 
-    /// <summary>{ に対応する } の位置。</summary>
+    // { に対応する } の位置。
     private static int? MatchingBrace(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         int depth = 0;
@@ -986,7 +968,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>property の本体の accessor (get・set・ref) の仮引数を見る。</summary>
+    // property の本体の accessor (get・set・ref) の仮引数を見る。
     private static void CheckProperty(ImmutableArray<ShaderSyntaxToken> tokens, int keyword, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         // property p : int { … } と property int p { … }。
@@ -1061,7 +1043,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>インターフェイスの既定の実装と override の対応。</summary>
+    // インターフェイスの既定の実装と override の対応。
     private static void CheckOverrides(ImmutableArray<ShaderSyntaxToken> tokens, StructDeclarationSyntax[] types, Dictionary<string, int> kinds, HashSet<string> extended, SlangConformanceModel model, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report, Action<DiagnosticDescriptor, ShaderSyntaxToken, string, TokenFix?> reportFix)
     {
         Dictionary<string, StructDeclarationSyntax> interfaces = types.Where(t => t.Keyword.Text == "interface" && kinds[t.NameToken!.Text] == 3)
@@ -1209,7 +1191,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>index の ( に対応する ) の位置。</summary>
+    // index の ( に対応する ) の位置。
     private static int? Matching(ImmutableArray<ShaderSyntaxToken> tokens, int index)
     {
         int depth = 0;
@@ -1229,7 +1211,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>start から end の前までを、深さ 0 の , で分ける。空なら 0 個。</summary>
+    // start から end の前までを、深さ 0 の , で分ける。空なら 0 個。
     private static List<ShaderSyntaxToken[]> Split(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end)
     {
         List<ShaderSyntaxToken[]> parts = [];

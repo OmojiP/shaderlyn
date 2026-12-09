@@ -3,26 +3,16 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// ShaderLab 単体で検査できるルールの定義。
-/// </summary>
-/// <remarks>
-/// HLSL 側の情報を必要とするルール (プロパティと uniform の対応など) はここには含まれない。
-/// それらは意味解析層が入る M3 以降で追加する。
-/// </remarks>
+// ShaderLab 単体で検査できるルールの定義。
+// HLSL 側の情報を必要とするルール (プロパティと uniform の対応など) はここには含まれない。それらは意味解析層が入る M3 以降で追加する。
 internal static class ShaderLabRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";
     private const string NamingCategory = "Naming";
     private const string UsageCategory = "Usage";
 
-    /// <summary>タグ名のスペルミス。</summary>
-    /// <remarks>
-    /// <b>未知のタグ名それ自体は報告しない。</b>
-    /// タグの名前空間は開かれており、レンダーパイプラインや地形システムなどが
-    /// 独自のタグを自由に追加するためである。
-    /// 既知のタグに十分近い名前だけを、スペルミスの疑いとして報告する。
-    /// </remarks>
+    // タグ名のスペルミス。
+    // 未知のタグ名それ自体は報告しない。タグの名前空間は開かれており、レンダーパイプラインや地形システムなどが独自のタグを自由に追加するためである。既知のタグに十分近い名前だけを、スペルミスの疑いとして報告する。
     public static DiagnosticDescriptor UnknownTag { get; } = new(
         id: "SL1010",
         title: "タグ名にスペルミスの可能性があります",
@@ -35,7 +25,7 @@ internal static class ShaderLabRuleDescriptors
             + "独自に定義したタグであれば、この指摘は無視して構いません。",
         helpLinkUri: DocumentationLinks.For("SL1010"));
 
-    /// <summary>Pass 名の重複。</summary>
+    // Pass 名の重複。
     public static DiagnosticDescriptor DuplicatePassName { get; } = new(
         id: "SL1041",
         title: "Pass 名が重複しています",
@@ -47,16 +37,9 @@ internal static class ShaderLabRuleDescriptors
             + "UsePass で参照した場合にどちらが使用されるかは保証されません。",
         helpLinkUri: DocumentationLinks.For("SL1041"));
 
-    /// <summary>
-    /// タグの値にスペルミスの可能性がある。
-    /// </summary>
-    /// <remarks>
-    /// <b>未知の値それ自体は報告しない。</b>
-    /// <c>RenderType</c> のようにプロジェクトが自由な値を付けられるタグがあり、
-    /// 一覧に無いことを根拠にすると正しいシェーダーを誤りとして指摘することになる。
-    /// 既知の値に十分近いものだけを、スペルミスの疑いとして報告する。
-    /// 判定の考え方は <see cref="UnknownTag"/> と同じである。
-    /// </remarks>
+    // タグの値にスペルミスの可能性がある。
+    // 未知の値それ自体は報告しない。RenderType のようにプロジェクトが自由な値を付けられるタグがあり、一覧に無いことを根拠にすると正しいシェーダーを誤りとして指摘することになる。
+    // 既知の値に十分近いものだけを、スペルミスの疑いとして報告する。判定の考え方は UnknownTag と同じである。
     public static DiagnosticDescriptor MisspelledTagValue { get; } = new(
         id: "SL1012",
         title: "タグの値にスペルミスの可能性があります",
@@ -69,7 +52,7 @@ internal static class ShaderLabRuleDescriptors
             + "意図してその値を使用している場合、この指摘は無視して構いません。",
         helpLinkUri: DocumentationLinks.For("SL1012"));
 
-    /// <summary>タグの値が不正。</summary>
+    // タグの値が不正。
     public static DiagnosticDescriptor InvalidTagValue { get; } = new(
         id: "SL1011",
         title: "タグの値が不正です",
@@ -81,7 +64,7 @@ internal static class ShaderLabRuleDescriptors
             + "意図した設定になっていないことに気づきにくい不具合になります。",
         helpLinkUri: DocumentationLinks.For("SL1011"));
 
-    /// <summary>半透明描画と深度書き込みの矛盾。</summary>
+    // 半透明描画と深度書き込みの矛盾。
     public static DiagnosticDescriptor TransparentWithZWrite { get; } = new(
         id: "SL1020",
         title: "半透明描画で深度書き込みが有効になっています",
@@ -94,7 +77,7 @@ internal static class ShaderLabRuleDescriptors
             + "意図的に深度を書き込む場合はこのルールを抑制してください。",
         helpLinkUri: DocumentationLinks.For("SL1020"));
 
-    /// <summary>レンダーステートの値が不正。</summary>
+    // レンダーステートの値が不正。
     public static DiagnosticDescriptor InvalidRenderStateValue { get; } = new(
         id: "SL1021",
         title: "レンダーステートの値が不正です",
@@ -106,12 +89,8 @@ internal static class ShaderLabRuleDescriptors
             + "意図した描画設定になっていないことに実行するまで気づけません。",
         helpLinkUri: DocumentationLinks.For("SL1021"));
 
-    /// <summary>プロパティ名の命名規約違反。</summary>
-    /// <remarks>
-    /// アンダースコア始まりのみを検査し、それ以降の綴り方 (PascalCase など) は検査しない。
-    /// 適切な綴り方はプロジェクトごとに異なるため、
-    /// 設定ファイルで宣言できるユーザー定義ルール (M4) の領分としている。
-    /// </remarks>
+    // プロパティ名の命名規約違反。
+    // アンダースコア始まりのみを検査し、それ以降の綴り方 (PascalCase など) は検査しない。適切な綴り方はプロジェクトごとに異なるため、設定ファイルで宣言できるユーザー定義ルール (M4) の領分としている。
     public static DiagnosticDescriptor PropertyNamingConvention { get; } = new(
         id: "SL1030",
         title: "プロパティ名がアンダースコア '_' で始まっていません",
@@ -123,11 +102,8 @@ internal static class ShaderLabRuleDescriptors
             + "またプロジェクト内で機械的にプロパティを探す仕組みからも漏れます。",
         helpLinkUri: DocumentationLinks.For("SL1030"));
 
-    /// <summary>プロパティ属性の引数が不正。</summary>
-    /// <remarks>
-    /// 未知の属性名は報告しない。属性は <c>MaterialPropertyDrawer</c> を継承することで
-    /// プロジェクトごとに追加できるため、未知であること自体は誤りではない。
-    /// </remarks>
+    // プロパティ属性の引数が不正。
+    // 未知の属性名は報告しない。属性は MaterialPropertyDrawer を継承することでプロジェクトごとに追加できるため、未知であること自体は誤りではない。
     public static DiagnosticDescriptor InvalidAttributeArguments { get; } = new(
         id: "SL1031",
         title: "プロパティ属性の引数が不正です",
@@ -139,11 +115,9 @@ internal static class ShaderLabRuleDescriptors
             + "意図した表示にならない原因になります。",
         helpLinkUri: DocumentationLinks.For("SL1031"));
 
-    /// <summary>ファイルの先頭に BOM が重なっている。</summary>
-    /// <remarks>
-    /// Unity 6.6 は BOM (U+FEFF) が 2 つ重なった .shader を読める (2026-10-16 に確かめた)。
-    /// ゼロ幅スペースやノーブレークスペースは読めないので、それらは構文エラー (SL0001) にする。
-    /// </remarks>
+    // ファイルの先頭に BOM が重なっている。
+    // Unity 6.6 は BOM (U+FEFF) が 2 つ重なった .shader を読める (2026-10-16 に確かめた)。
+    // ゼロ幅スペースやノーブレークスペースは読めないので、それらは構文エラー (SL0001) にする。
     public static DiagnosticDescriptor DuplicatedByteOrderMark { get; } = new(
         id: "UN0002",
         title: "ファイルの先頭に BOM が重なっています",
@@ -155,11 +129,8 @@ internal static class ShaderLabRuleDescriptors
             + "構文エラーになることがあります。BOM を 1 つにするか、BOM なしの UTF-8 で保存し直してください。",
         helpLinkUri: DocumentationLinks.For("UN0002"));
 
-    /// <summary>解析の対象外のコードブロックがある。</summary>
-    /// <remarks>
-    /// <b>読んでいないことを伝えるためのルールである。</b>
-    /// 何も報告しないと、検査して問題が無かったのと区別が付かない。
-    /// </remarks>
+    // 解析の対象外のコードブロックがある。
+    // 読んでいないことを伝えるためのルールである。何も報告しないと、検査して問題が無かったのと区別が付かない。
     public static DiagnosticDescriptor UnanalyzedBlock { get; } = new(
         id: "SL0005",
         title: "解析の対象外のコードブロックです",
@@ -170,7 +141,7 @@ internal static class ShaderLabRuleDescriptors
             + "このブロックについては、構文の誤りもプロパティとの対応も検査していません。",
         helpLinkUri: DocumentationLinks.For("SL0005"));
 
-    /// <summary>シェーダー名の構造が不正。</summary>
+    // シェーダー名の構造が不正。
     public static DiagnosticDescriptor InvalidShaderName { get; } = new(
         id: "SL1040",
         title: "シェーダー名の構造が不正です",

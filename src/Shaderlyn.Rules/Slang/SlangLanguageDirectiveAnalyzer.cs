@@ -8,28 +8,20 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の言語を選ぶ指令 (<c>#language</c>・<c>#lang</c>・GLSL の <c>#version</c>) を検査する (SG0366)。
-/// </summary>
-/// <remarks>
-/// slangc 2026.19 で確認した条件。
-/// <list type="bullet">
-/// <item><c>#language</c> は <c>[slang] &lt;バージョン&gt;</c> と書く。バージョンは <c>2018</c>・<c>2025</c>・<c>2026</c>・<c>legacy</c> (2018)・<c>latest</c> (2026)。<c>202a</c> (2025)・<c>202b</c> (2026)・<c>202c</c>・<c>202e</c> も書ける。
-/// 知らない数は E15207、知らない名前 (<c>glsl</c>・<c>hlsl</c>・大文字の <c>LATEST</c> など) は E15208、バージョンがないか整数でないものは E15206</item>
-/// <item>1 つの翻訳単位 (#include で取り込んだファイルを含む) で、<c>#language</c> (Slang) と <c>#version</c> (GLSL) を両方書くと E00121</item>
-/// <item>違うバージョンの <c>#language</c> を 2 つ書くと E00126 (<c>latest</c> と <c>2026</c>、<c>legacy</c> と <c>2018</c> は同じ)</item>
-/// </list>
-/// <c>__include</c> で取り込む別のファイルとの食い違い (E00123) と、<c>#version</c> で GLSL として解析すること (警告 E00120) は見ない。
-/// </remarks>
+// Slang の言語を選ぶ指令 (#language・#lang・GLSL の #version) を検査する (SG0366)。
+// slangc 2026.19 で確認した条件。
+// #language は [slang] <バージョン> と書く。バージョンは 2018・2025・2026・legacy (2018)・latest (2026)。
+// 202a (2025)・202b (2026)・202c・202e も書ける。
+// 知らない数は E15207、知らない名前 (glsl・hlsl・大文字の LATEST など) は E15208、バージョンがないか整数でないものは E15206
+// 1 つの翻訳単位 (#include で取り込んだファイルを含む) で、#language (Slang) と #version (GLSL) を両方書くと E00121
+// 違うバージョンの #language を 2 つ書くと E00126 (latest と 2026、legacy と 2018 は同じ)
+// __include で取り込む別のファイルとの食い違い (E00123) と、#version で GLSL として解析すること (警告 E00120) は見ない。
 internal sealed class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.LanguageDirective];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -109,13 +101,13 @@ internal sealed class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>指令の位置の説明 (「3 行目の #language」)。</summary>
+    // 指令の位置の説明 (「3 行目の #language」)。
     private static string Describe(RecordedDirective directive)
         => directive.Directive.GetLocation() is { } location
             ? $"{(location.LineSpan.Start.Line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} 行目の #{directive.Directive.Text}"
             : $"前の #{directive.Directive.Text}";
 
-    /// <summary><c>#language</c> の後ろを読み、バージョン (legacy・latest は数に直す) を返す。誤りならその説明を返す。</summary>
+    // #language の後ろを読み、バージョン (legacy・latest は数に直す) を返す。誤りならその説明を返す。
     private static string? ParseVersion(ImmutableArray<ShaderSyntaxToken> tokens, out string? version)
     {
         version = null;

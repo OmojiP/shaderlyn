@@ -7,22 +7,15 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の宣言の置き場所を検査する (SG0101)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// slangc 2026.19 の「declaration not allowed here」(E30102) に当たる。トークンの並びと、波括弧の入れ物の種類 (ファイルの直下・構造体・インターフェイス・extension・関数) で見る。
-/// </para>
-/// <list type="bullet">
-/// <item>型を書く位置の構造体の定義 (<c>void f(struct {} a)</c>、<c>-&gt; struct S {}</c>、<c>typealias A = struct S {}</c>、<c>x as struct S {}</c> など)。
-/// 文の頭 (<c>;</c> <c>{</c> <c>}</c> <c>]</c> と修飾子の後ろ) に書いた構造体だけが宣言である。<c>struct S {} f()</c> (戻り値の型の構造体) も誤り</item>
-/// <item>構造体・extension の中の namespace・extension・interface・__constraint。インターフェイスの中の、それに加えて enum・struct・class</item>
-/// <item>ファイルの直下の __init と associatedtype。extension の中の仮引数の無い __init (E30851)</item>
-/// <item>関数の中の関数の定義 (<c>float g(int x) { … }</c>)</item>
-/// <item>extension とインターフェイスの中の、static でないフィールド (E31400)</item>
-/// </list>
-/// </remarks>
+// Slang の宣言の置き場所を検査する (SG0101)。
+// slangc 2026.19 の「declaration not allowed here」(E30102) に当たる。
+// トークンの並びと、波括弧の入れ物の種類 (ファイルの直下・構造体・インターフェイス・extension・関数) で見る。
+// 型を書く位置の構造体の定義 (void f(struct {} a)、-> struct S {}、typealias A = struct S {}、x as struct S {} など)。
+// 文の頭 (; { } ] と修飾子の後ろ) に書いた構造体だけが宣言である。struct S {} f() (戻り値の型の構造体) も誤り
+// 構造体・extension の中の namespace・extension・interface・__constraint。インターフェイスの中の、それに加えて enum・struct・class
+// ファイルの直下の __init と associatedtype。extension の中の仮引数の無い __init (E30851)
+// 関数の中の関数の定義 (float g(int x) { … })
+// extension とインターフェイスの中の、static でないフィールド (E31400)
 internal sealed class SlangDeclarationPlacementAnalyzer : SemanticRuleAnalyzer
 {
     private enum Container
@@ -36,17 +29,14 @@ internal sealed class SlangDeclarationPlacementAnalyzer : SemanticRuleAnalyzer
         Block,
     }
 
-    /// <summary>構造体の宣言の前に書ける語。</summary>
+    // 構造体の宣言の前に書ける語。
     private static readonly string[] Modifiers =
         ["public", "private", "internal", "export", "static", "extern", "typedef", "const", "uniform", "groupshared", "__exported", "inline", "partial", "dyn"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.DeclarationNotAllowed];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -216,7 +206,7 @@ internal sealed class SlangDeclarationPlacementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>文の頭か (修飾子と属性を除いて、<paramref name="index"/> が文の最初の語か)。</summary>
+    // 文の頭か (修飾子と属性を除いて、index が文の最初の語か)。
     private static bool IsAtStatementStart(ShaderSyntaxToken[] tokens, int start, int index)
     {
         int i = start;
@@ -295,7 +285,7 @@ internal sealed class SlangDeclarationPlacementAnalyzer : SemanticRuleAnalyzer
         return i == index;
     }
 
-    /// <summary>文の頭から <c>{</c> までが構造体の見出し (<c>struct S</c>) か。</summary>
+    // 文の頭から { までが構造体の見出し (struct S) か。
     private static bool IsStructHeader(ShaderSyntaxToken[] tokens, int start, int end)
     {
         for (int i = start; i < end; i++)
@@ -309,7 +299,7 @@ internal sealed class SlangDeclarationPlacementAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary><c>{</c> が開く入れ物の種類。</summary>
+    // { が開く入れ物の種類。
     private static Container Classify(ShaderSyntaxToken[] tokens, int start, int brace, bool inFunction)
     {
         for (int i = start; i < brace; i++)

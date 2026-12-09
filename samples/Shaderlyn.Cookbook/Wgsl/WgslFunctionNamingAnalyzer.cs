@@ -6,19 +6,11 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// WGSL の関数の名前が小文字と <c>_</c> だけ (<c>snake_case</c>) で書かれているかを検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>WGSL だけに当てる例である。</b> <see cref="Languages"/> を <see cref="ShaderLanguages.Wgsl"/> にすると、<c>.wgsl</c> だけが渡ってくる。
-/// HLSL や GLSL では <c>camelCase</c> の名前が普通なので、言語を絞らないと誤検出になる。
-/// </para>
-/// <para>
-/// WGSL の <c>fn</c> は、ほかの言語の関数と同じ <see cref="FunctionDeclarationSyntax"/> として渡ってくる。
-/// <c>@vertex</c>・<c>@fragment</c> などの属性は <see cref="FunctionDeclarationSyntax.Attributes"/> に入る。
-/// </para>
-/// </remarks>
+// WGSL の関数の名前が小文字と _ だけ (snake_case) で書かれているかを検査する。
+// WGSL だけに当てる例である。 Languages を ShaderLanguages.Wgsl にすると、.wgsl だけが渡ってくる。
+// HLSL や GLSL では camelCase の名前が普通なので、言語を絞らないと誤検出になる。
+// WGSL の fn は、ほかの言語の関数と同じ FunctionDeclarationSyntax として渡ってくる。
+// @vertex・@fragment などの属性は FunctionDeclarationSyntax.Attributes に入る。
 public sealed class WgslFunctionNamingAnalyzer : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.WgslFunctionNaming];
@@ -40,9 +32,8 @@ public sealed class WgslFunctionNamingAnalyzer : ShaderRuleAnalyzer
         });
     }
 
-    /// <summary><c>shadeSurface</c> を <c>shade_surface</c> にする。</summary>
-    /// <param name="name">名前。</param>
-    /// <returns>小文字と <c>_</c> の名前。</returns>
+    // shadeSurface を shade_surface にする。
+    // 小文字と _ の名前。
     private static string ToSnakeCase(string name)
     {
         StringBuilder builder = new();

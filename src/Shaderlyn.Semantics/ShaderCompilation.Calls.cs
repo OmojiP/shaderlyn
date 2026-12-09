@@ -7,23 +7,18 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Semantics;
 
-/// <summary>
-/// 関数から呼ばれる関数をたどる。
-/// </summary>
+/// <summary>関数から呼ばれる関数をたどる。</summary>
 public sealed partial class ShaderCompilation
 {
-    /// <summary>木ごとの、エントリポイントから届く関数 (<see cref="GetReachableFunctions"/>)。</summary>
+    // 木ごとの、エントリポイントから届く関数 (GetReachableFunctions)。
     private Dictionary<AnalyzedProgram, FrozenSet<FunctionDeclarationSyntax>?>? _reachableFunctions;
 
-    /// <summary>
-    /// 関数から呼ばれる関数を、呼び出しをたどって列挙する。
-    /// </summary>
+    /// <summary>関数から呼ばれる関数を、呼び出しをたどって列挙する。</summary>
     /// <param name="function">たどり始める関数。</param>
     /// <param name="program">関数のある木。</param>
     /// <param name="maxDepth">たどる深さの上限。<paramref name="function"/> が直接呼ぶ関数が 1。</param>
     /// <returns>
-    /// 呼ばれる関数と、その呼び出し、そこへ至る構成、深さ。同じ関数は最初に (浅いところで) 見つけた 1 件だけを返す。
-    /// <paramref name="function"/> 自身は含まない。
+    /// 呼ばれる関数と、その呼び出し、そこへ至る構成、深さ。同じ関数は最初に (浅いところで) 見つけた 1 件だけを返す。<paramref name="function"/> 自身は含まない。
     /// </returns>
     /// <remarks>
     /// <para>
@@ -77,11 +72,9 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// 木のエントリポイントから届く関数を返す。エントリポイントが分からなければ <see langword="null"/>。
-    /// </summary>
-    /// <param name="program">対象の木。</param>
-    /// <returns>エントリポイントと、そこから届く関数。</returns>
+    // 木のエントリポイントから届く関数を返す。エントリポイントが分からなければ null。
+    // program は対象の木。
+    // エントリポイントと、そこから届く関数。
     internal FrozenSet<FunctionDeclarationSyntax>? GetReachableFunctions(AnalyzedProgram program)
     {
         _reachableFunctions ??= [];

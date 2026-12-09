@@ -5,12 +5,10 @@ using System.Text;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// <c>--unreal-generate</c> が読んだ ini と C++ の記録。生成した後に変わったかを確かめるのに使う。
-/// </summary>
+/// <summary><c>--unreal-generate</c> が読んだ ini と C++ の記録。生成した後に変わったかを確認するのに使う。</summary>
 /// <remarks>
 /// <para>
-/// <b>生成物は、生成したときの ini と C++ から作った写しである。</b>
+/// 生成物は、生成したときの ini と C++ から作った写しである。
 /// プロジェクトの設定 (ini) を変えたり、エンジンやプロジェクトの C++ を変えたりしても、生成し直すまで解析は古い値で読む。
 /// Substrate を有効にしたのに <c>SUBSTRATE_ENABLED=0</c> のまま読むと、黙って誤検出が出る。
 /// </para>
@@ -25,12 +23,10 @@ public static class UnrealGenerationStamp
     /// <summary>記録のファイルの名前。生成物のフォルダーの直下に置く。</summary>
     public const string FileName = "ShaderlynGenerationStamp.tsv";
 
-    /// <summary>記録の形式の版。形式を変えたら上げる。</summary>
+    // 記録の形式の版。形式を変えたら上げる。
     private const string FormatVersion = "2";
 
-    /// <summary>
-    /// 読んだ ini と C++ を記録する。
-    /// </summary>
+    /// <summary>読んだ ini と C++ を記録する。</summary>
     /// <param name="outputDirectory">生成物のフォルダー。</param>
     /// <param name="engineDirectory">エンジンのフォルダー。</param>
     /// <param name="projectDirectory">プロジェクトのフォルダー。無ければ <see langword="null"/>。</param>
@@ -65,9 +61,7 @@ public static class UnrealGenerationStamp
         File.WriteAllText(Path.Combine(outputDirectory, FileName), builder.ToString());
     }
 
-    /// <summary>
-    /// 生成した後に ini と C++ が変わったかを確かめる。
-    /// </summary>
+    /// <summary>生成した後に ini と C++ が変わったかを確認する。</summary>
     /// <param name="generatedDirectory">生成物のフォルダー (設定の <c>unreal: generated</c>)。</param>
     /// <returns>確かめた結果。生成物のフォルダーが無ければ <see langword="null"/>。</returns>
     public static UnrealGenerationStaleness? Check(string generatedDirectory)
@@ -158,7 +152,7 @@ public static class UnrealGenerationStamp
         };
     }
 
-    /// <summary>生成が読む ini (コンソール変数の ini と、プラットフォームの設定)。</summary>
+    // 生成が読む ini (コンソール変数の ini と、プラットフォームの設定)。
     private static IEnumerable<string> IniFiles(string engineDirectory, string? projectDirectory)
     {
         foreach (string ini in UnrealConsoleVariables.IniFiles(engineDirectory, projectDirectory))
@@ -178,7 +172,7 @@ public static class UnrealGenerationStamp
         }
     }
 
-    /// <summary>ファイルの中身のハッシュ。無ければ <c>-</c>。</summary>
+    // ファイルの中身のハッシュ。無ければ -。
     private static string HashFile(string path)
     {
         try
@@ -191,7 +185,7 @@ public static class UnrealGenerationStamp
         }
     }
 
-    /// <summary>フォルダーの下の C++ のファイル (<see cref="UnrealUniformBufferGenerator.IsSourceFile"/>)。</summary>
+    // フォルダーの下の C++ のファイル (UnrealUniformBufferGenerator.IsSourceFile)。
     private static IEnumerable<(string Relative, long Ticks, long Length)> EnumerateSources(string root)
     {
         if (!Directory.Exists(root))
@@ -211,9 +205,7 @@ public static class UnrealGenerationStamp
     }
 }
 
-/// <summary>
-/// 生成した後に ini と C++ が変わったかを確かめた結果 (<see cref="UnrealGenerationStamp.Check"/>)。
-/// </summary>
+/// <summary>生成した後に ini と C++ が変わったかを確かめた結果 (<see cref="UnrealGenerationStamp.Check"/>)。</summary>
 public sealed class UnrealGenerationStaleness
 {
     /// <summary>記録があったか。この版より前の Shaderlyn で生成したものには無い。</summary>

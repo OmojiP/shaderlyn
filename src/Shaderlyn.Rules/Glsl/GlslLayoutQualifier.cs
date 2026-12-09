@@ -3,24 +3,19 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary><c>layout(…)</c> の中の 1 つ (<c>std140</c> や <c>location = 2</c>)。</summary>
-/// <param name="Name">名前のトークン。</param>
-/// <param name="Value">値の式のトークン (<c>=</c> より後ろ)。値が無ければ空。</param>
-/// <param name="HasValue"><c>=</c> を書いたか。</param>
+// layout(…) の中の 1 つ (std140 や location = 2)。
+// Name は名前のトークン。
+// Value は値の式のトークン (= より後ろ)。値が無ければ空。
+// HasValue は= を書いたか。
 internal readonly record struct GlslLayoutEntry(ShaderSyntaxToken Name, ImmutableArray<ShaderSyntaxToken> Value, bool HasValue);
 
-/// <summary>
-/// 修飾子のトークン (<c>layout(std140, binding = 2) uniform</c>) から <c>layout(…)</c> の中身を取り出し、値の式を畳む。
-/// </summary>
-/// <remarks>
-/// GLSL の構文木は <c>layout(…)</c> を括弧ごと修飾子のトークンとして持ち、中の式を構文木にしない。
-/// そのため値の式は、ここでトークンから読んで畳む (<see cref="Evaluate"/>)。
-/// </remarks>
+// 修飾子のトークン (layout(std140, binding = 2) uniform) から layout(…) の中身を取り出し、値の式を畳む。
+// GLSL の構文木は layout(…) を括弧ごと修飾子のトークンとして持ち、中の式を構文木にしない。そのため値の式は、ここでトークンから読んで畳む (Evaluate)。
 internal static class GlslLayoutQualifier
 {
-    /// <summary>修飾子のトークンから、<c>layout(…)</c> の中の 1 つずつを取り出す。</summary>
-    /// <param name="modifiers">修飾子のトークン。</param>
-    /// <returns><c>layout(…)</c> の中の 1 つずつ。</returns>
+    // 修飾子のトークンから、layout(…) の中の 1 つずつを取り出す。
+    // modifiers は修飾子のトークン。
+    // layout(…) の中の 1 つずつ。
     public static IEnumerable<GlslLayoutEntry> Read(ImmutableArray<ShaderSyntaxToken> modifiers)
     {
         for (int i = 0; i < modifiers.Length; i++)
@@ -72,10 +67,10 @@ internal static class GlslLayoutQualifier
             : new GlslLayoutEntry(name, [], false);
     }
 
-    /// <summary>値の式のトークンを畳む。</summary>
-    /// <param name="tokens">式のトークン。</param>
-    /// <param name="resolve">名前の値 (<c>const</c> の変数)。分からなければ <see langword="null"/>。</param>
-    /// <returns>値。畳めなければ <see langword="null"/>。</returns>
+    // 値の式のトークンを畳む。
+    // tokens は式のトークン。
+    // resolve は名前の値 (const の変数)。分からなければ null。
+    // 値。畳めなければ null。
     public static GlslConstant? Evaluate(ImmutableArray<ShaderSyntaxToken> tokens, Func<ShaderSyntaxToken, GlslConstant?> resolve)
     {
         Reader reader = new(tokens, resolve);
@@ -83,7 +78,7 @@ internal static class GlslLayoutQualifier
         return reader.AtEnd ? value : null;
     }
 
-    /// <summary>トークンの並びを、演算子の優先順位どおりに読んで畳む。</summary>
+    // トークンの並びを、演算子の優先順位どおりに読んで畳む。
     private sealed class Reader(ImmutableArray<ShaderSyntaxToken> tokens, Func<ShaderSyntaxToken, GlslConstant?> resolve)
     {
         private int _position;
@@ -194,7 +189,7 @@ internal static class GlslLayoutQualifier
             return resolve(token) is { } resolved ? resolved with { IsLiteral = false } : null;
         }
 
-        /// <summary>二項の演算子の優先順位。大きいほど強く結び付く。</summary>
+        // 二項の演算子の優先順位。大きいほど強く結び付く。
         private static int? Precedence(ShaderSyntaxKind kind) => kind switch
         {
             ShaderSyntaxKind.BarBarToken => 0,

@@ -2,13 +2,9 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.CFamily.Syntax;
 
-/// <summary>
-/// 構文の上で決まっている事実を答える。
-/// </summary>
+/// <summary>構文の上で決まっている事実を答える。</summary>
 /// <remarks>
-/// <b>言語の規則をルールの側に書き写させない。</b>
-/// 「どれが代入演算子か」「角括弧の並びが何要素を表すか」「その文のキーワードはどれか」は
-/// どれも HLSL の規則であって、ルールごとの判断ではない。
+/// 言語の規則をルールの側に書き写させない。「どれが代入演算子か」「角括弧の並びが何要素を表すか」「その文のキーワードはどれか」はどれも HLSL の規則であって、ルールごとの判断ではない。
 /// 書き写されたものは、片方だけが直されて食い違う。
 /// </remarks>
 public static class ShaderSyntaxFacts
@@ -26,17 +22,13 @@ public static class ShaderSyntaxFacts
     public static bool IsCompoundAssignment(ShaderSyntaxKind kind)
         => GetCompoundAssignmentOperand(kind) is not null;
 
-    /// <summary>
-    /// 複合代入が行う演算を返す。
-    /// </summary>
+    /// <summary>複合代入が行う演算を返す。</summary>
     /// <param name="kind">判定するトークン種別。</param>
     /// <returns>
-    /// <c>%=</c> なら <see cref="ShaderSyntaxKind.PercentToken"/>。
-    /// 複合代入でない場合は <see langword="null"/>。
+    /// <c>%=</c> なら <see cref="ShaderSyntaxKind.PercentToken"/>。 複合代入でない場合は <see langword="null"/>。
     /// </returns>
     /// <remarks>
-    /// 「<c>%</c> を禁じる」ようなルールが <c>%=</c> を取りこぼさないために要る。
-    /// 末尾の <c>=</c> を落とす形で自前に求めると、<c>&lt;=</c> のような比較を巻き込む。
+    /// 「<c>%</c> を禁じる」ようなルールが <c>%=</c> を取りこぼさないために要る。末尾の <c>=</c> を落とす形で自前に求めると、<c>&lt;=</c> のような比較を巻き込む。
     /// </remarks>
     public static ShaderSyntaxKind? GetCompoundAssignmentOperand(ShaderSyntaxKind kind) => kind switch
     {
@@ -53,15 +45,10 @@ public static class ShaderSyntaxFacts
         _ => null,
     };
 
-    /// <summary>
-    /// その文を始めるキーワードのトークンを返す。
-    /// </summary>
+    /// <summary>その文を始めるキーワードのトークンを返す。</summary>
     /// <param name="statement">対象の文。</param>
     /// <returns>キーワードのトークン。キーワードで始まらない文では <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>報告はキーワードだけを指すべきである。</b>
-    /// 文全体を指すと、中身が数十行ある <c>for</c> では波線もそれだけ広がる。
-    /// </remarks>
+    /// <remarks>報告はキーワードだけを指すべきである。文全体を指すと、中身が数十行ある <c>for</c> では波線もそれだけ広がる。</remarks>
     public static ShaderSyntaxToken? GetKeyword(StatementSyntax statement) => statement switch
     {
         IfStatementSyntax s => s.IfKeyword,
@@ -80,9 +67,7 @@ public static class ShaderSyntaxFacts
     public static int CountArrayDimensions(ImmutableArray<ShaderSyntaxToken> rankTokens)
         => rankTokens.Count(token => token.Kind == ShaderSyntaxKind.OpenBracketToken);
 
-    /// <summary>
-    /// 角括弧の並びが表す要素の総数を求める。
-    /// </summary>
+    /// <summary>角括弧の並びが表す要素の総数を求める。</summary>
     /// <param name="rankTokens">角括弧のトークン。</param>
     /// <param name="length">要素の総数。</param>
     /// <returns>数として書かれていた場合は <see langword="true"/>。</returns>
@@ -91,7 +76,7 @@ public static class ShaderSyntaxFacts
     /// 1 つの次元は <c>[</c> 数 <c>]</c> の 3 トークンである。多次元は次元の積になる。
     /// </para>
     /// <para>
-    /// <b>長さが式やマクロで書かれている場合は <see langword="false"/> を返す。</b>
+    /// 長さが式やマクロで書かれている場合は <see langword="false"/> を返す。
     /// 分からないものを 0 や 1 として扱うと、それを根拠にした指摘が出る。
     /// </para>
     /// </remarks>

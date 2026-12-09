@@ -3,9 +3,7 @@ using System.Globalization;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// シェーダーのコンパイラの選び方が同じ、Unity のバージョンのまとまり。
-/// </summary>
+/// <summary>シェーダーのコンパイラの選び方が同じ、Unity のバージョンのまとまり。</summary>
 /// <remarks>
 /// <para>
 /// 2022.3 / 2023.2 / 6.0〜6.6 の実測で分かれたまとまりである。2023.2 / 6.1 / 6.2 は 6.0 / 6.3 と同じだった。
@@ -32,9 +30,7 @@ public enum UnityVersionBand
     Unity6_6OrLater,
 }
 
-/// <summary>
-/// Unity のバージョンの読み取り。
-/// </summary>
+/// <summary>Unity のバージョンの読み取り。</summary>
 public static class UnityVersions
 {
     /// <summary>まとまりの一覧 (古い順)。</summary>
@@ -52,12 +48,10 @@ public static class UnityVersions
         _ => "Unity 6.6 以降",
     };
 
-    /// <summary>
-    /// バージョンを読んで、まとまりを返す。
-    /// </summary>
+    /// <summary>バージョンを読んで、まとまりを返す。</summary>
     /// <param name="version">
-    /// バージョン。<c>ProjectVersion.txt</c> の書き方 (<c>6000.3.0f1</c> / <c>2022.3.62f2</c>) と、
-    /// 短い書き方 (<c>6.3</c> / <c>2022.3</c>) を受け付ける。
+    /// バージョン。
+    /// <c>ProjectVersion.txt</c> の書き方 (<c>6000.3.0f1</c> / <c>2022.3.62f2</c>) と、 短い書き方 (<c>6.3</c> / <c>2022.3</c>) を受け付ける。
     /// </param>
     /// <param name="band">まとまり。</param>
     /// <returns>読めたら <see langword="true"/>。</returns>
@@ -102,9 +96,8 @@ public static class UnityVersions
         return band is not null;
     }
 
-    /// <summary>先頭の数字だけを取り出す (<c>0f1</c> → <c>0</c>)。</summary>
-    /// <param name="text">文字列。</param>
-    /// <returns>数字の部分。</returns>
+    // 先頭の数字だけを取り出す (0f1 → 0)。
+    // 数字の部分。
     private static string LeadingDigits(string text)
     {
         int length = 0;

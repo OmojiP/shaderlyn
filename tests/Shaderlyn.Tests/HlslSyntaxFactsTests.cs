@@ -5,18 +5,13 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// リテラルの読み解きと、構文の上の事実を答える仕組みの検証。
-/// </summary>
-/// <remarks>
-/// <b>ここが答えられないものは、ルールの側で文字列を切り刻むことになる。</b>
-/// 接尾辞・16 進・8 進は、書き写されるたびに片方だけが取りこぼす。
-/// </remarks>
+// リテラルの読み解きと、構文の上の事実を答える仕組みの検証。
+// ここが答えられないものは、ルールの側で文字列を切り刻むことになる。接尾辞・16 進・8 進は、書き写されるたびに片方だけが取りこぼす。
 public sealed class HlslSyntaxFactsTests
 {
-    /// <summary>1 つの式を字句解析して、最初のトークンを返す。</summary>
-    /// <param name="text">リテラルの表記。</param>
-    /// <returns>最初のトークン。</returns>
+    // 1 つの式を字句解析して、最初のトークンを返す。
+    // text はリテラルの表記。
+    // 最初のトークン。
     private static ShaderSyntaxToken Lex(string text)
     {
         ImmutableArray<ShaderSyntaxToken> tokens = new ShaderLexer(SourceText.From(text, "Assets/Test.hlsl")).Lex(out _);
@@ -79,13 +74,8 @@ public sealed class HlslSyntaxFactsTests
         Assert.Equal(expected, value);
     }
 
-    /// <summary>
-    /// 16 進の桁を接尾辞や指数と読み違えないことの確認。
-    /// </summary>
-    /// <remarks>
-    /// <c>0x1e</c> の <c>e</c> を指数と読むと、値も型も求まらなくなる。
-    /// <c>0xff</c> の <c>f</c> を <c>float</c> の接尾辞と読むのも同じ間違いである。
-    /// </remarks>
+    // 16 進の桁を接尾辞や指数と読み違えないことの確認。
+    // 0x1e の e を指数と読むと、値も型も求まらなくなる。0xff の f を float の接尾辞と読むのも同じ間違いである。
     [Theory]
     [InlineData("0x1e", 30)]
     [InlineData("0xff", 255)]
@@ -124,10 +114,8 @@ public sealed class HlslSyntaxFactsTests
         Assert.Equal(expected, ShaderSyntaxFacts.GetCompoundAssignmentOperand(compound));
     }
 
-    /// <summary>
-    /// 比較演算子を複合代入として扱わないことの確認。
-    /// </summary>
-    /// <remarks>末尾の等号を落とす形で自前に求めると、ここを取り違える。</remarks>
+    // 比較演算子を複合代入として扱わないことの確認。
+    // 末尾の等号を落とす形で自前に求めると、ここを取り違える。
     [Theory]
     [InlineData(ShaderSyntaxKind.LessThanEqualsToken)]
     [InlineData(ShaderSyntaxKind.EqualsEqualsToken)]
@@ -145,9 +133,9 @@ public sealed class HlslSyntaxFactsTests
         Assert.False(ShaderSyntaxFacts.IsCompoundAssignment(ShaderSyntaxKind.EqualsToken));
     }
 
-    /// <summary>角括弧のトークンを字句解析で作る。</summary>
-    /// <param name="text">角括弧の並び。</param>
-    /// <returns>トークン。終端は含まない。</returns>
+    // 角括弧のトークンを字句解析で作る。
+    // text は角括弧の並び。
+    // トークン。終端は含まない。
     private static ImmutableArray<ShaderSyntaxToken> LexRank(string text)
     {
         ImmutableArray<ShaderSyntaxToken> tokens =

@@ -11,61 +11,29 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// すべての構成を 1 つずつ解析した結果を正解として、既定の解析と突き合わせる。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>既定の解析は、構成の組み合わせを近似している。</b>
-/// 両方の分岐を 1 本の木に並べる経路と、構成ごとに展開して突き合わせる経路があり、
-/// どちらも「どの構成でその誤りが起きるか」を条件で推し量っている。
-/// 近似どうしを比べても (<see cref="BothBranchConsistencyTests"/>)、両方に同じ穴があれば見つからない。
-/// </para>
-/// <para>
-/// <b>構成を 1 つに固定した解析は近似しない。</b>
-/// 小さなシェーダーなら、Unity が作る構成をすべて列挙できる。
-/// 各構成で見つかった誤りの和が、そのシェーダーの誤りの正解である。
-/// 既定の解析にしか無い指摘は誤検出で、正解にしか無い指摘は見逃しである。
-/// </para>
-/// <para>
-/// 構成の列挙は、実装 (<see cref="ShaderSymbols"/>) を使わずにここで独自に行う。
-/// 実装と同じ読み方をすると、読み方の誤りが両方に入って見えなくなる。
-/// </para>
-/// </remarks>
+// すべての構成を 1 つずつ解析した結果を正解として、既定の解析と突き合わせる。
+// 既定の解析は、構成の組み合わせを近似している。両方の分岐を 1 本の木に並べる経路と、構成ごとに展開して突き合わせる経路があり、どちらも「どの構成でその誤りが起きるか」を条件で推し量っている。
+// 近似どうしを比べても (BothBranchConsistencyTests)、両方に同じ穴があれば見つからない。
+// 構成を 1 つに固定した解析は近似しない。小さなシェーダーなら、Unity が作る構成をすべて列挙できる。各構成で見つかった誤りの和が、そのシェーダーの誤りの正解である。
+// 既定の解析にしか無い指摘は誤検出で、正解にしか無い指摘は見逃しである。
+// 構成の列挙は、実装 (ShaderSymbols) を使わずにここで独自に行う。実装と同じ読み方をすると、読み方の誤りが両方に入って見えなくなる。
 public sealed partial class ConfigurationOracleTests
 {
     private static string FixtureRoot => Path.Combine(AppContext.BaseDirectory, "fixtures");
 
-    /// <summary>突き合わせる fixture のフォルダー。</summary>
+    // 突き合わせる fixture のフォルダー。
     private static readonly string[] FixtureFolders = ["conditional", "valid", "rules"];
 
-    /// <summary>突き合わせないルール。</summary>
-    /// <remarks>
-    /// <list type="bullet">
-    ///   <item><description>
-    ///     CF0101 / CF0102 / CF0103 / TOOL0004 は「どこまで調べたか」の報告で、構成を固定すると出方が変わるのが正しい
-    ///   </description></item>
-    ///   <item><description>
-    ///     SL1001 / SL1002 / SL1004 / CF0201 / CF0202 は、構成をまたいで「どこにも無い」ことを判断する。
-    ///     1 つの構成で無いことは、どの構成でも無いことを意味しない
-    ///   </description></item>
-    ///   <item><description>
-    ///     CF0413 は、構成をまたいで「型を書き分けている」ことを判断する。
-    ///     構成を固定すると、その構成の宣言しか残らない。
-    ///     <c>float3</c> を <c>float</c> へ渡す形はただの切り捨てになり、
-    ///     それは意図して書く場面が多いので報告しない。
-    ///     書き分けたという事実そのものが、構成を固定すると消える
-    ///   </description></item>
-    /// </list>
-    /// </remarks>
+    // 突き合わせないルール。
+    // CF0101 / CF0102 / CF0103 / TOOL0004 は「どこまで調べたか」の報告で、構成を固定すると出方が変わるのが正しい
+    // SL1001 / SL1002 / SL1004 / CF0201 / CF0202 は、構成をまたいで「どこにも無い」ことを判断する。1 つの構成で無いことは、どの構成でも無いことを意味しない
+    // CF0413 は、構成をまたいで「型を書き分けている」ことを判断する。構成を固定すると、その構成の宣言しか残らない。
+    // float3 を float へ渡す形はただの切り捨てになり、それは意図して書く場面が多いので報告しない。書き分けたという事実そのものが、構成を固定すると消える
     private static readonly HashSet<string> FamilyRules =
         ["CF0101", "CF0102", "CF0103", "TOOL0004", "SL1001", "SL1002", "SL1004", "CF0201", "CF0202", "CF0413"];
 
-    /// <summary>構成を固定すると別の ID で出る、同じ誤り。</summary>
-    /// <remarks>
-    /// 既定の解析は「その構成には定義が無い」(CF0311 / CF0313 / CF0315) と条件付きで言う。
-    /// 構成を固定すれば、それはただの「無い」(CF0310 / CF0312) である。
-    /// </remarks>
+    // 構成を固定すると別の ID で出る、同じ誤り。
+    // 既定の解析は「その構成には定義が無い」(CF0311 / CF0313 / CF0315) と条件付きで言う。構成を固定すれば、それはただの「無い」(CF0310 / CF0312) である。
     private static readonly Dictionary<string, string> SameError = new(StringComparer.Ordinal)
     {
         ["CF0311"] = "CF0310",
@@ -73,18 +41,13 @@ public sealed partial class ConfigurationOracleTests
         ["CF0313"] = "CF0312",
     };
 
-    /// <summary>
-    /// 見逃すと分かっているシェーダーと、その理由。
-    /// </summary>
-    /// <remarks>
-    /// ここに入れたシェーダーは、正解との食い違いが<b>まだあること</b>を確かめる。
-    /// 直ったら、ここから外す。
-    /// </remarks>
+    // 見逃すと分かっているシェーダーと、その理由。
+    // ここに入れたシェーダーは、正解との食い違いがまだあることを確かめる。直ったら、ここから外す。
     private static readonly Dictionary<string, string> KnownGaps = new(StringComparer.Ordinal)
     {
     };
 
-    /// <summary>突き合わせるシェーダー。</summary>
+    // 突き合わせるシェーダー。
     public static TheoryData<string> Shaders
     {
         get
@@ -159,25 +122,14 @@ public sealed partial class ConfigurationOracleTests
         Assert.Contains(configurations, c => !c.Contains("_X") && !c.Contains("_F"));
     }
 
-    /// <summary>
-    /// シェーダーのソースに、同じフォルダーから取り込むヘッダのソースをつなげる。
-    /// </summary>
-    /// <param name="path">対象のシェーダー。</param>
-    /// <param name="source">シェーダーのソース。</param>
-    /// <returns>つなげたソース。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>ヘッダも <c>#pragma multi_compile</c> を書ける。</b>
-    /// 共通の関数を切り出したヘッダに宣言を置く書き方では、シェーダー側に宣言が 1 つも無い。
-    /// シェーダーのソースだけを読むと、そのシェーダーの構成は 1 つしか無いことになり、
-    /// ヘッダの分岐を検査できているかを確かめられない。
-    /// </para>
-    /// <para>
-    /// 解決できる取り込みだけを読む。Unity のヘッダ (<c>Packages/...</c>) は
-    /// 宣言を持たないうえ、ここで読むとスタブと食い違う。
-    /// 実装の取り込み解決は使わない。同じ読み方をすると、読み方の誤りが両方に入って見えなくなる。
-    /// </para>
-    /// </remarks>
+    // シェーダーのソースに、同じフォルダーから取り込むヘッダのソースをつなげる。
+    // path は対象のシェーダー。
+    // source はシェーダーのソース。
+    // つなげたソース。
+    // ヘッダも #pragma multi_compile を書ける。共通の関数を切り出したヘッダに宣言を置く書き方では、シェーダー側に宣言が 1 つも無い。
+    // シェーダーのソースだけを読むと、そのシェーダーの構成は 1 つしか無いことになり、ヘッダの分岐を検査できているかを確かめられない。
+    // 解決できる取り込みだけを読む。Unity のヘッダ (Packages/...) は宣言を持たないうえ、ここで読むとスタブと食い違う。実装の取り込み解決は使わない。
+    // 同じ読み方をすると、読み方の誤りが両方に入って見えなくなる。
     private static string WithIncludedSources(string path, string source)
     {
         string folder = Path.GetDirectoryName(path)!;
@@ -196,13 +148,10 @@ public sealed partial class ConfigurationOracleTests
         return string.Join("\n", sources);
     }
 
-    /// <summary>Unity が作る構成をすべて列挙する。</summary>
-    /// <param name="source">シェーダーのソース。</param>
-    /// <returns>構成ごとの、定義するシンボル。</returns>
-    /// <remarks>
-    /// <c>#pragma multi_compile</c> は書いた数だけの構成を作り、「無し」は <c>_</c> を書いたときだけ作る。
-    /// <c>#pragma shader_feature</c> は「無し」も必ず作る。
-    /// </remarks>
+    // Unity が作る構成をすべて列挙する。
+    // source はシェーダーのソース。
+    // 構成ごとの、定義するシンボル。
+    // #pragma multi_compile は書いた数だけの構成を作り、「無し」は _ を書いたときだけ作る。#pragma shader_feature は「無し」も必ず作る。
     private static IEnumerable<ImmutableArray<string>> EnumerateConfigurations(string source)
     {
         List<List<string?>> choices = [];
@@ -233,13 +182,11 @@ public sealed partial class ConfigurationOracleTests
         return configurations;
     }
 
-    /// <summary>シェーダーを解析する。</summary>
-    /// <param name="path">対象のシェーダー。</param>
-    /// <param name="source">シェーダーのソース。</param>
-    /// <param name="configuration">
-    /// 定義するシンボル。<see langword="null"/> なら既定の解析 (構成を固定しない)。
-    /// </param>
-    /// <returns>検出した診断。</returns>
+    // シェーダーを解析する。
+    // path は対象のシェーダー。
+    // source はシェーダーのソース。
+    // configuration は定義するシンボル。null なら既定の解析 (構成を固定しない)。
+    // 検出した診断。
     private static ImmutableArray<Diagnostic> Analyze(string path, string source, ImmutableArray<string>? configuration)
     {
         SourceText text = SourceText.From(source, path);
@@ -276,12 +223,10 @@ public sealed partial class ConfigurationOracleTests
         return new AnalyzerDriver(BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }
 
-    /// <summary>比べるために、診断を ID と位置の文字列にする。</summary>
-    /// <param name="diagnostics">対象の診断。</param>
-    /// <returns>突き合わせる診断。</returns>
-    /// <remarks>
-    /// メッセージは比べない。既定の解析は「(_A &amp;&amp; _B のとき)」のように構成を添えるためである。
-    /// </remarks>
+    // 比べるために、診断を ID と位置の文字列にする。
+    // diagnostics は対象の診断。
+    // 突き合わせる診断。
+    // メッセージは比べない。既定の解析は「(_A && _B のとき)」のように構成を添えるためである。
     private static IEnumerable<string> Describe(ImmutableArray<Diagnostic> diagnostics)
         => diagnostics
             .Where(d => !FamilyRules.Contains(d.Id))

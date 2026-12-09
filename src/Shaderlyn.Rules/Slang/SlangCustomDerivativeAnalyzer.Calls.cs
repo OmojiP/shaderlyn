@@ -8,26 +8,17 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// 微分する関数の戻り値に流れ込む、微分しない関数の呼び出し (E41022)。
-/// </summary>
+// 微分する関数の戻り値に流れ込む、微分しない関数の呼び出し (E41022)。
 internal sealed partial class SlangCustomDerivativeAnalyzer
 {
-    /// <summary>
-    /// 微分する関数 (<c>[ForwardDifferentiable]</c>・<c>[Differentiable]</c>) の中で、微分しない (か弱い微分の属性の) 利用者の関数を呼び、
-    /// その結果が戻り値に流れ込むものを報告する (slangc の E41022)。
-    /// </summary>
-    /// <remarks>
-    /// slangc 2026.19 で確かめた条件。
-    /// <list type="bullet">
-    /// <item>結果が戻り値に流れ込む呼び出しだけが誤り。文として書いた呼び出し、使わない局所変数への代入、if の条件、out の仮引数への代入は通る</item>
-    /// <item>微分しない仮引数 (no_diff) でない仮引数への実引数がすべてリテラル (か、リテラルで初期化して代入し直さない局所変数) なら通る。static const の値や uniform は誤り</item>
-    /// <item><c>no_diff g(x)</c>・<c>no_diff(g(x))</c> と書けば通る</item>
-    /// <item>前向きの微分の属性の関数は、後ろ向きに微分する関数からは呼べない</item>
-    /// </list>
-    /// 見るのは、戻り値が微分する組み込みの型 (float・half・double とそのベクトル・行列) で、ジェネリックでない関数の外の関数だけである。
-    /// 自分で書いた微分 (<c>[ForwardDerivative]</c> など) と <c>[PrimalSubstitute]</c> のある関数は、その微分で満たすので見ない。組み込みの関数は見ない。
-    /// </remarks>
+    // 微分する関数 ([ForwardDifferentiable]・[Differentiable]) の中で、微分しない (か弱い微分の属性の) 利用者の関数を呼び、その結果が戻り値に流れ込むものを報告する (slangc の E41022)。
+    // slangc 2026.19 で確かめた条件。
+    // 結果が戻り値に流れ込む呼び出しだけが誤り。文として書いた呼び出し、使わない局所変数への代入、if の条件、out の仮引数への代入は通る
+    // 微分しない仮引数 (no_diff) でない仮引数への実引数がすべてリテラル (か、リテラルで初期化して代入し直さない局所変数) なら通る。static const の値や uniform は誤り
+    // no_diff g(x)・no_diff(g(x)) と書けば通る
+    // 前向きの微分の属性の関数は、後ろ向きに微分する関数からは呼べない
+    // 見るのは、戻り値が微分する組み込みの型 (float・half・double とそのベクトル・行列) で、ジェネリックでない関数の外の関数だけである。
+    // 自分で書いた微分 ([ForwardDerivative] など) と [PrimalSubstitute] のある関数は、その微分で満たすので見ない。組み込みの関数は見ない。
     private static void CheckNonDifferentiableCalls(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax[] all, ImmutableArray<ShaderSyntaxToken> tokens, SyntaxTreeAnalysisContext context)
     {
         Dictionary<ShaderSyntaxToken, int> positions = new(ReferenceEqualityComparer.Instance);
@@ -88,7 +79,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
         }
     }
 
-    /// <summary>戻り値に流れ込む式の中の呼び出し (比較・条件・添字・整数への変換の中のものを除く)。</summary>
+    // 戻り値に流れ込む式の中の呼び出し (比較・条件・添字・整数への変換の中のものを除く)。
     private static IEnumerable<InvocationExpressionSyntax> FlowingCalls(BlockStatementSyntax body)
     {
         List<ExpressionSyntax> roots = [.. body.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Select(r => r.Expression).OfType<ExpressionSyntax>()];
@@ -130,7 +121,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
         }
     }
 
-    /// <summary>呼び出しの値が、根の式の値まで微分を運ぶか (比較・論理・条件・添字・整数への変換を通らないか)。</summary>
+    // 呼び出しの値が、根の式の値まで微分を運ぶか (比較・論理・条件・添字・整数への変換を通らないか)。
     private static bool Flows(ExpressionSyntax call, ExpressionSyntax root)
     {
         Shaderlyn.Core.Syntax.SyntaxNode child = call;
@@ -153,7 +144,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
         return true;
     }
 
-    /// <summary>微分する仮引数への実引数が、どれもリテラル (か、リテラルで初期化して代入し直さない局所変数) か。</summary>
+    // 微分する仮引数への実引数が、どれもリテラル (か、リテラルで初期化して代入し直さない局所変数) か。
     private static bool OnlyLiterals(InvocationExpressionSyntax call, FunctionDeclarationSyntax callee, BlockStatementSyntax body)
     {
         ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
@@ -187,7 +178,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
         };
     }
 
-    /// <summary>呼び出しの前に no_diff を書いたか (<c>no_diff g(x)</c>・<c>no_diff(g(x))</c>)。構文木は no_diff を残さないので、トークンを読む。</summary>
+    // 呼び出しの前に no_diff を書いたか (no_diff g(x)・no_diff(g(x)))。構文木は no_diff を残さないので、トークンを読む。
     private static bool IsNoDiff(InvocationExpressionSyntax call, ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<ShaderSyntaxToken, int> positions)
     {
         if (call.FirstToken is not { } first || !positions.TryGetValue(first, out int index))

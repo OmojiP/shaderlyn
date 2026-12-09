@@ -4,9 +4,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Semantics;
 
-/// <summary>
-/// ヘッダの中の指摘に、解析したファイルからそのヘッダを取り込んだ経路 (<see cref="IncludeRoute"/>) を添える。
-/// </summary>
+/// <summary>ヘッダの中の指摘に、解析したファイルからそのヘッダを取り込んだ経路 (<see cref="IncludeRoute"/>) を添える。</summary>
 /// <remarks>
 /// <para>
 /// 経路は、コードブロックごとの展開の結果に残った <c>#include</c> (<see cref="PreprocessResult.Includes"/>) をたどって求める。
@@ -19,9 +17,7 @@ namespace Shaderlyn.Semantics;
 /// </remarks>
 public static class IncludeRouteFinder
 {
-    /// <summary>
-    /// 解析したファイルの外にある指摘に、経路を添える。
-    /// </summary>
+    /// <summary>解析したファイルの外にある指摘に、経路を添える。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="diagnostics">指摘。</param>
     /// <returns>経路を添えた指摘。解析したファイルの中の指摘はそのまま。</returns>
@@ -93,7 +89,7 @@ public static class IncludeRouteFinder
         return [.. routes];
     }
 
-    /// <summary>取り込みの記録から、<paramref name="root"/> から <paramref name="target"/> までの最短の並びを探す。</summary>
+    // 取り込みの記録から、root から target までの最短の並びを探す。
     private static List<IncludeReference>? FindPath(ImmutableArray<IncludeReference> includes, string root, string target)
     {
         Dictionary<string, List<IncludeReference>> outgoing = new(StringComparer.OrdinalIgnoreCase);

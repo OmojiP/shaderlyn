@@ -12,25 +12,14 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL 2021 の構文を受け付ける環境での解析の検証。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 既定のコンパイラ (FXC。Unity の既定のコンパイラ) は <c>template</c> / <c>enum</c> / 演算子の多重定義 / ビットフィールドを受け付けないので、
-/// 使えない構文 (HL0003) として報告する。DXC の HLSL 2021 は受け付ける。
-/// <c>class</c> / <c>interface</c> は FXC でも DXC でも使える。
-/// </para>
-/// <para>
-/// <c>enum</c>・演算子の多重定義・<c>template</c>・<c>class</c>・<c>interface</c> は構文木にする
-/// (<see cref="Hlsl2021EnumTests"/>、<see cref="Hlsl2021OperatorTests"/>、<see cref="Hlsl2021TemplateTests"/>)。
-/// まだ構文木にしない構文は読み飛ばし、その名前を「解析していない場所の名前」として扱う。
-/// 呼び出しを「宣言されていない」と報告すると、正しいコードを誤りとして指摘することになる。
-/// </para>
-/// </remarks>
+// HLSL 2021 の構文を受け付ける環境での解析の検証。
+// 既定のコンパイラ (FXC。Unity の既定のコンパイラ) は template / enum / 演算子の多重定義 / ビットフィールドを受け付けないので、使えない構文 (HL0003) として報告する。
+// DXC の HLSL 2021 は受け付ける。class / interface は FXC でも DXC でも使える。
+// enum・演算子の多重定義・template・class・interface は構文木にする(Hlsl2021EnumTests、Hlsl2021OperatorTests、Hlsl2021TemplateTests)。
+// まだ構文木にしない構文は読み飛ばし、その名前を「解析していない場所の名前」として扱う。呼び出しを「宣言されていない」と報告すると、正しいコードを誤りとして指摘することになる。
 public sealed class Hlsl2021Tests
 {
-    /// <summary>HLSL 2021 で書いた、FXC (Unity の既定) では使えない構文。</summary>
+    // HLSL 2021 で書いた、FXC (Unity の既定) では使えない構文。
     public static TheoryData<string, string> Constructs { get; } = new()
     {
         { "template<typename T> T Twice(T x) { return x + x; }", "template" },
@@ -63,7 +52,7 @@ public sealed class Hlsl2021Tests
         Assert.Empty(tree.Diagnostics);
     }
 
-    /// <summary>型引数の並びを読めない template (既定値の中の <c>&gt;&gt;</c> を 1 つの記号として読む) は読み飛ばし、名前を残すことを検証する。</summary>
+    // 型引数の並びを読めない template (既定値の中の >> を 1 つの記号として読む) は読み飛ばし、名前を残すことを検証する。
     [Fact]
     public void 読み飛ばした宣言の名前を残す()
     {
@@ -75,9 +64,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains(tree.UnanalyzedIdentifiers, t => t.Text == "Make");
     }
 
-    /// <summary>
-    /// 読み飛ばした template の関数を呼んでも、宣言されていないと報告しないことを検証する。
-    /// </summary>
+    // 読み飛ばした template の関数を呼んでも、宣言されていないと報告しないことを検証する。
     [Fact]
     public void 読み飛ばした宣言を呼んでも宣言が無いとは言わない()
     {
@@ -93,10 +80,8 @@ public sealed class Hlsl2021Tests
         Assert.Empty(diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning));
     }
 
-    /// <summary>
-    /// HLSL 2021 / SM6 で正しく書いたコードに、警告やエラーを出さないことを検証する。
-    /// </summary>
-    /// <param name="code">正しいコード。</param>
+    // HLSL 2021 / SM6 で正しく書いたコードに、警告やエラーを出さないことを検証する。
+    // code は正しいコード。
     [Theory]
     [InlineData("struct S { float x; float Get() { return x; } }; float4 main() : SV_Target { S s; s.x = 1; return s.Get(); }")]
     [InlineData("struct S { float x; S operator+(S o) { S r; r.x = x + o.x; return r; } }; float4 main() : SV_Target { S a; S b; a.x = 1; b.x = 2; S c = a + b; return c.x; }")]
@@ -117,9 +102,7 @@ public sealed class Hlsl2021Tests
             string.Join("\n", diagnostics.Select(d => $"{d.Id} {d.Severity}: {d.GetMessage()}")));
     }
 
-    /// <summary>
-    /// ビットフィールドを構造体のフィールドとして読み、無いメンバーを DXC と同じく報告することを検証する (U9e)。
-    /// </summary>
+    // ビットフィールドを構造体のフィールドとして読み、無いメンバーを DXC と同じく報告することを検証する (U9e)。
     [Fact]
     public void ビットフィールドをフィールドとして読む()
     {
@@ -142,9 +125,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains("a, b, f", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// HLSL 2021 では for の初期化の変数をループの外で使えないことを検証する (DXC 1.8: use of undeclared identifier)。
-    /// </summary>
+    // HLSL 2021 では for の初期化の変数をループの外で使えないことを検証する (DXC 1.8: use of undeclared identifier)。
     [Fact]
     public void forの変数をループの外で使うと報告する()
     {
@@ -162,9 +143,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains("'i'", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// HLSL 2021 ではベクトルと行列に &amp;&amp; / || / ?: を使えないことを検証する (HL0349)。行は DXC 1.8 がエラーにした式。
-    /// </summary>
+    // HLSL 2021 ではベクトルと行列に && / || / ?: を使えないことを検証する (HL0349)。行は DXC 1.8 がエラーにした式。
     [Fact]
     public void ベクトルへの論理演算子と条件演算子を報告する()
     {
@@ -187,10 +166,8 @@ public sealed class Hlsl2021Tests
         Assert.DoesNotContain(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning && d.Id != "HL0349");
     }
 
-    /// <summary>
-    /// HL0349 の修正で、&amp;&amp; / || を and() / or() に、?: を select() に書き換え、書き換えた後は報告されないことを検証する。
-    /// 書き換えた後のコードは DXC 1.8 (-HV 2021) でコンパイルできた。
-    /// </summary>
+    // HL0349 の修正で、&& / || を and() / or() に、?: を select() に書き換え、書き換えた後は報告されないことを検証する。
+    // 書き換えた後のコードは DXC 1.8 (-HV 2021) でコンパイルできた。
     [Fact]
     public void ベクトルへの論理演算子と条件演算子を関数の呼び出しに書き換える()
     {
@@ -233,7 +210,7 @@ public sealed class Hlsl2021Tests
         Assert.DoesNotContain(Analyze(fixedCode), d => d.Severity >= DiagnosticSeverity.Warning);
     }
 
-    /// <summary>演算子の前後にコメントがある場合は、消してしまうので修正を添えない。</summary>
+    // 演算子の前後にコメントがある場合は、消してしまうので修正を添えない。
     [Fact]
     public void 演算子の前後にコメントがあれば書き換えの修正を添えない()
     {
@@ -248,7 +225,7 @@ public sealed class Hlsl2021Tests
         Assert.Empty(Assert.Single(diagnostics, d => d.Id == "HL0349").Fixes);
     }
 
-    /// <summary>FXC では for の変数をループの後でも使え、ベクトルへの論理演算子は成分ごとに計算することを検証する。</summary>
+    // FXC では for の変数をループの後でも使え、ベクトルへの論理演算子は成分ごとに計算することを検証する。
     [Fact]
     public void FXCではforの変数とベクトルへの論理演算子を報告しない()
     {
@@ -274,10 +251,8 @@ public sealed class Hlsl2021Tests
         Assert.DoesNotContain(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
     }
 
-    /// <summary>
-    /// FXC と DXC 2021 より前では、for の変数をループの外で使う箇所を、2021 へ移せないと情報で伝えることを検証する (HL0354)。
-    /// </summary>
-    /// <param name="compiler">コンパイラ。</param>
+    // FXC と DXC 2021 より前では、for の変数をループの外で使う箇所を、2021 へ移せないと情報で伝えることを検証する (HL0354)。
+    // compiler はコンパイラ。
     [Theory]
     [InlineData(HlslCompiler.Fxc)]
     [InlineData(HlslCompiler.Dxc)]
@@ -309,7 +284,7 @@ public sealed class Hlsl2021Tests
         Assert.DoesNotContain(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
     }
 
-    /// <summary>HLSL 2021 だけなら、HL0354 ではなく CF0310 (宣言されていない) になることを検証する。</summary>
+    // HLSL 2021 だけなら、HL0354 ではなく CF0310 (宣言されていない) になることを検証する。
     [Fact]
     public void HLSL2021ではforの変数の情報を出さない()
     {
@@ -326,9 +301,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains(diagnostics, d => d.Id == "CF0310");
     }
 
-    /// <summary>HLSL 2021 の環境で 1 ファイルを解析する。</summary>
-    /// <param name="code">コード。</param>
-    /// <returns>診断。</returns>
+    // HLSL 2021 の環境で 1 ファイルを解析する。
     private static ImmutableArray<Diagnostic> Analyze(string code)
     {
         SourceText text = SourceText.From(code, "test.hlsl");
@@ -343,7 +316,7 @@ public sealed class Hlsl2021Tests
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }
 
-    /// <summary>HLSL 2021 を受け付け、構成のシンボルを持たない環境。</summary>
+    // HLSL 2021 を受け付け、構成のシンボルを持たない環境。
     private sealed class Hlsl2021Environment : IHlslEnvironment
     {
         public string Name => "test-hlsl2021";

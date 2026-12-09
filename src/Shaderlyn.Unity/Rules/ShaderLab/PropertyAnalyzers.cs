@@ -6,26 +6,18 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// プロパティ名の命名規約を検査する (SL1030)。
-/// </summary>
-/// <remarks>
-/// アンダースコア始まりのみを検査する。それ以降の綴り方 (PascalCase かどうかなど) は
-/// プロジェクトごとに方針が異なるため、既定で有効なルールとしては強すぎる。
-/// 綴り方の規約は設定ファイルで宣言できるユーザー定義ルール (M4) の領分とする。
-/// </remarks>
+// プロパティ名の命名規約を検査する (SL1030)。
+// アンダースコア始まりのみを検査する。それ以降の綴り方 (PascalCase かどうかなど) はプロジェクトごとに方針が異なるため、既定で有効なルールとしては強すぎる。
+// 綴り方の規約は設定ファイルで宣言できるユーザー定義ルール (M4) の領分とする。
 internal sealed class PropertyNamingAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [ShaderLabRuleDescriptors.PropertyNamingConvention];
 
-    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
         => context.RegisterNodeAction<PropertyDeclarationSyntax>(AnalyzeProperty);
 
-    /// <summary>プロパティ名を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
+    // プロパティ名を検査する。
     private static void AnalyzeProperty(NodeAnalysisContext<PropertyDeclarationSyntax> context)
     {
         SyntaxToken nameToken = context.Node.NameToken;
@@ -52,28 +44,18 @@ internal sealed class PropertyNamingAnalyzer : DiagnosticAnalyzer
     }
 }
 
-/// <summary>
-/// プロパティ属性の引数を検査する (SL1031)。
-/// </summary>
-/// <remarks>
-/// <b>未知の属性名は報告しない。</b>
-/// 属性は <c>MaterialPropertyDrawer</c> を継承したクラスを書くことで
-/// プロジェクトごとに自由に追加できるため、このツールが知らないこと自体は誤りではない。
-/// 未知の名前を報告する実装にすると、独自ドロワーを使っているプロジェクトで
-/// 大量の誤検出が出て、ルール全体が無効化される。
-/// </remarks>
+// プロパティ属性の引数を検査する (SL1031)。
+// 未知の属性名は報告しない。属性は MaterialPropertyDrawer を継承したクラスを書くことでプロジェクトごとに自由に追加できるため、このツールが知らないこと自体は誤りではない。
+// 未知の名前を報告する実装にすると、独自ドロワーを使っているプロジェクトで大量の誤検出が出て、ルール全体が無効化される。
 internal sealed class PropertyAttributeAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [ShaderLabRuleDescriptors.InvalidAttributeArguments];
 
-    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
         => context.RegisterNodeAction<PropertyAttributeSyntax>(AnalyzeAttribute);
 
-    /// <summary>属性 1 件を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
+    // 属性 1 件を検査する。
     private static void AnalyzeAttribute(NodeAnalysisContext<PropertyAttributeSyntax> context)
     {
         PropertyAttributeSyntax attribute = context.Node;
@@ -108,18 +90,12 @@ internal sealed class PropertyAttributeAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    /// <c>Enum</c> 属性を検査する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="attribute">検査する属性。</param>
-    /// <param name="argumentCount">引数の個数。</param>
-    /// <remarks>
-    /// <c>Enum</c> は引数の形が 2 通りある。
-    /// C# の列挙型名を 1 つ渡す形 (<c>Enum(UnityEngine.Rendering.CullMode)</c>) と、
-    /// 名前と値の組を並べる形 (<c>Enum(Off, 0, On, 1)</c>) である。
-    /// 後者は必ず偶数個になるため、個数だけで両者を区別できる。
-    /// </remarks>
+    // Enum 属性を検査する。
+    // attribute は検査する属性。
+    // argumentCount は引数の個数。
+    // Enum は引数の形が 2 通りある。
+    // C# の列挙型名を 1 つ渡す形 (Enum(UnityEngine.Rendering.CullMode)) と、名前と値の組を並べる形 (Enum(Off, 0, On, 1)) である。
+    // 後者は必ず偶数個になるため、個数だけで両者を区別できる。
     private static void ValidateEnum(
         NodeAnalysisContext<PropertyAttributeSyntax> context,
         PropertyAttributeSyntax attribute,
@@ -138,16 +114,10 @@ internal sealed class PropertyAttributeAnalyzer : DiagnosticAnalyzer
             "列挙型名 1 つか、名前と値の組を偶数個指定する必要があります (例: Enum(Off, 0, On, 1))");
     }
 
-    /// <summary>
-    /// 属性の引数の個数を数える。
-    /// </summary>
-    /// <param name="attribute">対象の属性。</param>
-    /// <returns>引数の個数。</returns>
-    /// <remarks>
-    /// 修飾名 <c>UnityEngine.Rendering.CullMode</c> は 1 つの引数として数える必要がある。
-    /// 字句解析の段階では識別子とドットに分かれているため、ドットで連結された並びを
-    /// 1 つにまとめてから数える。
-    /// </remarks>
+    // 属性の引数の個数を数える。
+    // attribute は対象の属性。
+    // 引数の個数。
+    // 修飾名 UnityEngine.Rendering.CullMode は 1 つの引数として数える必要がある。字句解析の段階では識別子とドットに分かれているため、ドットで連結された並びを1 つにまとめてから数える。
     private static int CountArguments(PropertyAttributeSyntax attribute)
     {
         int count = 0;
@@ -179,35 +149,26 @@ internal sealed class PropertyAttributeAnalyzer : DiagnosticAnalyzer
         return count;
     }
 
-    /// <summary>期待される引数の個数を説明する文字列を作る。</summary>
-    /// <param name="expected">期待される個数の範囲。</param>
-    /// <returns>説明文。</returns>
+    // 期待される引数の個数を説明する文字列を作る。
+    // expected は期待される個数の範囲。
+    // 説明文。
     private static string DescribeExpectedCount((int Min, int Max) expected)
         => expected.Min == expected.Max
             ? $"{expected.Min} 個の引数が必要です"
             : $"{expected.Min} 個から {expected.Max} 個の引数が必要です";
 }
 
-/// <summary>
-/// シェーダー名の構造を検査する (SL1040)。
-/// </summary>
-/// <remarks>
-/// シェーダー名は Unity のマテリアルインスペクタでスラッシュ区切りのメニュー階層になる。
-/// 構造が壊れているとメニューに現れない、あるいは選択できない項目になるが、
-/// Unity は警告を出さないため気づきにくい。
-/// </remarks>
+// シェーダー名の構造を検査する (SL1040)。
+// シェーダー名は Unity のマテリアルインスペクタでスラッシュ区切りのメニュー階層になる。構造が壊れているとメニューに現れない、あるいは選択できない項目になるが、Unity は警告を出さないため気づきにくい。
 internal sealed class ShaderNameAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [ShaderLabRuleDescriptors.InvalidShaderName];
 
-    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
         => context.RegisterNodeAction<ShaderDeclarationSyntax>(AnalyzeShaderName);
 
-    /// <summary>シェーダー名を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
+    // シェーダー名を検査する。
     private static void AnalyzeShaderName(NodeAnalysisContext<ShaderDeclarationSyntax> context)
     {
         SyntaxToken nameToken = context.Node.NameToken;
@@ -227,15 +188,10 @@ internal sealed class ShaderNameAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    /// シェーダー名の構造上の問題を探す。
-    /// </summary>
-    /// <param name="name">検査するシェーダー名。</param>
-    /// <returns>問題の説明。問題が無ければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// スラッシュを含まない名前は問題としない。
-    /// 階層に属さないシェーダーはメニューの最上位に表示されるだけで、正常に動作する。
-    /// </remarks>
+    // シェーダー名の構造上の問題を探す。
+    // name は検査するシェーダー名。
+    // 問題の説明。問題が無ければ null。
+    // スラッシュを含まない名前は問題としない。階層に属さないシェーダーはメニューの最上位に表示されるだけで、正常に動作する。
     private static string? FindProblem(string name)
     {
         if (name.Length == 0)

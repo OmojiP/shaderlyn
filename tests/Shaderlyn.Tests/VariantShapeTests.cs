@@ -11,25 +11,14 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// <c>#if</c> の書き方ごとに、両方の分岐を 1 本の木に並べるか、構成ごとに展開し直す (バリアント) かを検証する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>並べられる形でバリアントを作ると、解析が遅くなるうえに上限 (<c>CF0102</c>) に早く届く。</b>
-/// 並べられない形で並べると、別の構成の中身で型を求めて誤検出になる。
-/// どちらに倒れたかは指摘の数には現れにくいので、形ごとに作った構成を直接確かめる。
-/// </para>
-/// <para>
-/// 期待値の「バリアント」は、有効にしたシンボルを <c>+</c> でつなぎ、構成を <c> / </c> で区切ったものである。
-/// </para>
-/// </remarks>
+// #if の書き方ごとに、両方の分岐を 1 本の木に並べるか、構成ごとに展開し直す (バリアント) かを検証する。
+// 並べられる形でバリアントを作ると、解析が遅くなるうえに上限 (CF0102) に早く届く。並べられない形で並べると、別の構成の中身で型を求めて誤検出になる。
+// どちらに倒れたかは指摘の数には現れにくいので、形ごとに作った構成を直接確かめる。
+// 期待値の「バリアント」は、有効にしたシンボルを + でつなぎ、構成を  /  で区切ったものである。
 public sealed class VariantShapeTests
 {
-    /// <summary>コードを解析する。</summary>
-    /// <param name="code">解析するコード。</param>
-    /// <param name="headers">取り込むヘッダ。パスから中身への対応。</param>
-    /// <returns>解析結果。</returns>
+    // コードを解析する。
+    // headers は取り込むヘッダ。パスから中身への対応。
     private static ShaderCompilation Compile(string code, params (string Path, string Content)[] headers)
     {
         SemanticsOptions options = new()
@@ -40,13 +29,9 @@ public sealed class VariantShapeTests
         return UnityCompilation.CreateForHlsl(SourceText.From(code, "Shape.hlsl"), options);
     }
 
-    /// <summary>取り込むヘッダを利用者が書いたヘッダとしてコードを解析する。</summary>
-    /// <param name="code">解析するコード。</param>
-    /// <param name="headers">取り込むヘッダ。パスから中身への対応。</param>
-    /// <returns>解析結果。</returns>
-    /// <remarks>
-    /// Unity のプロジェクトの Packages フォルダーに置いたパッケージのヘッダと、Unreal のエンジンのヘッダは、利用者のファイルとして扱う。
-    /// </remarks>
+    // 取り込むヘッダを利用者が書いたヘッダとしてコードを解析する。
+    // headers は取り込むヘッダ。パスから中身への対応。
+    // Unity のプロジェクトの Packages フォルダーに置いたパッケージのヘッダと、Unreal のエンジンのヘッダは、利用者のファイルとして扱う。
     private static ShaderCompilation CompileWithUserHeaders(string code, params (string Path, string Content)[] headers)
     {
         SemanticsOptions options = new()
@@ -58,33 +43,26 @@ public sealed class VariantShapeTests
         return UnityCompilation.CreateForHlsl(SourceText.From(code, "Shape.hlsl"), options);
     }
 
-    /// <summary>条件の巻き上げを切ってコードを解析する。</summary>
-    /// <param name="code">解析するコード。</param>
-    /// <param name="options">ほかに変える設定。</param>
-    /// <returns>解析結果。</returns>
-    /// <remarks>
-    /// <b>構成ごとの展開 (方法 B) の仕組みそのものを確かめるテストが使う。</b>
-    /// 文の途中で分かれる <c>#if</c> は、巻き上げると分岐ごとに文を複製して並べ (方法 A)、構成を作らない。
-    /// まとめた構成や、並べなかった分岐の数え方を確かめるには、その形を方法 B に残す必要がある。
-    /// </remarks>
+    // 条件の巻き上げを切ってコードを解析する。
+    // options はほかに変える設定。
+    // 構成ごとの展開 (方法 B) の仕組みそのものを確かめるテストが使う。文の途中で分かれる #if は、巻き上げると分岐ごとに文を複製して並べ (方法 A)、構成を作らない。
+    // まとめた構成や、並べなかった分岐の数え方を確かめるには、その形を方法 B に残す必要がある。
     private static ShaderCompilation CompileWithoutHoisting(string code, SemanticsOptions? options = null)
         => UnityCompilation.CreateForHlsl(
             SourceText.From(code, "Shape.hlsl"),
             (options ?? new SemanticsOptions()) with { HoistConditionalMacros = false });
 
-    /// <summary>作った構成を、期待値と同じ書き方にする。</summary>
-    /// <param name="compilation">解析結果。</param>
-    /// <returns>構成を並べた文字列。</returns>
-    /// <remarks>まとめて有効にした構成は <c>{_A,_B}</c> と書く。論理積の組 (<c>_A+_B</c>) とは意味が違う。</remarks>
+    // 作った構成を、期待値と同じ書き方にする。
+    // 構成を並べた文字列。
+    // まとめて有効にした構成は {_A,_B} と書く。論理積の組 (_A+_B) とは意味が違う。
     private static string DescribeVariants(ShaderCompilation compilation)
         => string.Join(" / ", compilation.SymbolVariants.Select(v => v.IsPacked
             ? "{" + string.Join(",", v.EnabledSymbols) + "}"
             : string.Join("+", v.EnabledSymbols)));
 
-    /// <summary>どれかの木にある、その名前の関数の仮引数の数を集める。</summary>
-    /// <param name="compilation">解析結果。</param>
-    /// <param name="name">関数の名前。</param>
-    /// <returns>仮引数の数。</returns>
+    // どれかの木にある、その名前の関数の仮引数の数を集める。
+    // name は関数の名前。
+    // 仮引数の数。
     private static HashSet<int> ParameterCounts(ShaderCompilation compilation, string name)
         => [
             .. compilation.Programs.Concat(compilation.SymbolVariants)
@@ -93,10 +71,9 @@ public sealed class VariantShapeTests
                 .Select(f => f.ParameterList.Count()),
         ];
 
-    /// <summary>名前のトークンを含む宣言の、既定の木での出現条件を求める。</summary>
-    /// <param name="compilation">解析結果。</param>
-    /// <param name="name">宣言の名前。</param>
-    /// <returns>出現条件。</returns>
+    // 名前のトークンを含む宣言の、既定の木での出現条件を求める。
+    // name は宣言の名前。
+    // 出現条件。
     private static SymbolCondition ConditionOfDeclaration(ShaderCompilation compilation, string name)
     {
         VariableDeclarationSyntax declaration = compilation.Programs[0].Tree.Root
@@ -107,8 +84,8 @@ public sealed class VariantShapeTests
         return compilation.GetConditionMap().GetCondition(declaration);
     }
 
-    /// <summary>並べられる形と、並べられない形。</summary>
-    /// <returns>コードと、作るはずの構成。</returns>
+    // 並べられる形と、並べられない形。
+    // コードと、作るはずの構成。
     public static TheoryData<string, string, string> Shapes() => new()
     {
         {
@@ -334,21 +311,10 @@ public sealed class VariantShapeTests
         Assert.True(expected == DescribeVariants(compilation), $"{shape}: {DescribeVariants(compilation)}");
     }
 
-    /// <summary>
-    /// 取り込みの切り替えを、取り込んだヘッダのマクロの使い方ごとに検証する。
-    /// </summary>
-    /// <param name="code">解析するコード。</param>
-    /// <param name="expected">作るはずの構成。</param>
-    /// <remarks>
-    /// <para>
-    /// ヘッダが定義したマクロをコードで使用しても、使用する文をヘッダの定義ごとに複製する (巻き上げ)。
-    /// 以前は、その展開がどちらか 1 つの構成のものになるので構成ごとに展開していた (2 つ目)。
-    /// </para>
-    /// <para>
-    /// 3 つ目は、取り込みを切り替える領域の終わりを求めずに中身を調べていたとき、
-    /// 後ろの #define VALUE_TYPE まで領域の中身として読んで並べられなかった形である。
-    /// </para>
-    /// </remarks>
+    // 取り込みの切り替えを、取り込んだヘッダのマクロの使い方ごとに検証する。
+    // expected は作るはずの構成。
+    // ヘッダが定義したマクロをコードで使用しても、使用する文をヘッダの定義ごとに複製する (巻き上げ)。以前は、その展開がどちらか 1 つの構成のものになるので構成ごとに展開していた (2 つ目)。
+    // 3 つ目は、取り込みを切り替える領域の終わりを求めずに中身を調べていたとき、後ろの #define VALUE_TYPE まで領域の中身として読んで並べられなかった形である。
     [Theory]
     [InlineData(
         "#pragma multi_compile _ _A\n#ifdef _A\n#include \"a.hlsl\"\n#else\n#include \"b.hlsl\"\n#endif\nfloat F() { return Shade(); }",
@@ -401,13 +367,8 @@ public sealed class VariantShapeTests
         Assert.Equal("_A", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 未定義の名前を 0 として解くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// C の規則では、マクロ展開の後に <c>#if</c> に残った識別子は 0 である。fxc と DXC も同じ。
-    /// キーワード以外の項が解けてキーワードが残らなければ、どの構成でも同じ分岐を通るので展開し直さない。
-    /// </remarks>
+    // 未定義の名前を 0 として解くことを検証する。
+    // C の規則では、マクロ展開の後に #if に残った識別子は 0 である。fxc と DXC も同じ。キーワード以外の項が解けてキーワードが残らなければ、どの構成でも同じ分岐を通るので展開し直さない。
     [Fact]
     public void 未定義の名前は0として解きキーワードが残らなければ展開しない()
     {
@@ -417,13 +378,9 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 仮引数の並びの中の <c>#if</c> を関数の外へ巻き上げ、条件ごとに関数を並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// URP の DBuffer.hlsl の <c>EncodeIntoDBuffer</c> の形 (並びの中に <c>#if</c> が 2 つ) と、
-    /// 入れ子の <c>#if</c>、<c>#else</c> で同じ名前の仮引数を書き分ける形。本体の <c>#if</c> もそれぞれの関数の中で並ぶ。
-    /// </remarks>
+    // 仮引数の並びの中の #if を関数の外へ巻き上げ、条件ごとに関数を並べることを検証する。
+    // URP の DBuffer.hlsl の EncodeIntoDBuffer の形 (並びの中に #if が 2 つ) と、入れ子の #if、#else で同じ名前の仮引数を書き分ける形。
+    // 本体の #if もそれぞれの関数の中で並ぶ。
     [Fact]
     public void 仮引数の分岐は関数の外へ巻き上げて条件ごとに関数を並べる()
     {
@@ -446,13 +403,9 @@ public sealed class VariantShapeTests
                 .Order(StringComparer.Ordinal));
     }
 
-    /// <summary>
-    /// 本体がキーワードを参照するマクロを <c>#elif</c> の条件に書いても、その分岐をキーワードの条件で並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の NaniteRasterizer.usf の <c>VSOut</c> の形。<c>BARYCENTRIC_MODE_INTRINSICS</c> は頂点シェーダーでは成り立たず、
-    /// <c>#elif BARYCENTRIC_MODE_EXPORT</c> の本体は <c>NANITE_PIXEL_PROGRAMMABLE</c> を参照する。
-    /// </remarks>
+    // 本体がキーワードを参照するマクロを #elif の条件に書いても、その分岐をキーワードの条件で並べることを検証する。
+    // Unreal の NaniteRasterizer.usf の VSOut の形。
+    // BARYCENTRIC_MODE_INTRINSICS は頂点シェーダーでは成り立たず、#elif BARYCENTRIC_MODE_EXPORT の本体は NANITE_PIXEL_PROGRAMMABLE を参照する。
     [Fact]
     public void 本体がキーワードを参照するマクロをelifの条件に書いた分岐も並べる()
     {
@@ -463,10 +416,8 @@ public sealed class VariantShapeTests
         Assert.Equal(SymbolCondition.Symbol("PP"), ConditionOfDeclaration(compilation, "c"));
     }
 
-    /// <summary>
-    /// 並べなかった <c>#if</c> に続く <c>#elif</c> の条件のマクロが本体でキーワードを参照していれば、そのキーワードの構成も作ることを検証する。
-    /// </summary>
-    /// <remarks>行に書かれた名前 (<c>EXPORT</c>) にはキーワードが無いので、以前は構成を作らず、その分岐はどの木にも載らなかった。</remarks>
+    // 並べなかった #if に続く #elif の条件のマクロが本体でキーワードを参照していれば、そのキーワードの構成も作ることを検証する。
+    // 行に書かれた名前 (EXPORT) にはキーワードが無いので、以前は構成を作らず、その分岐はどの木にも載らなかった。
     [Fact]
     public void 並べなかったifに続くelifの本体のキーワードの構成も作る()
     {
@@ -478,13 +429,9 @@ public sealed class VariantShapeTests
             p => p.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().Any(d => d.Variables.Any(v => v.Name == "b")));
     }
 
-    /// <summary>
-    /// <c>else</c> だけを書き分ける分岐は、前の <c>if</c> が別の <c>#if</c> の中にあっても、構文を壊さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の ReflectionEnvironmentComposite.ush の形。<c>else</c> から先だけを複製すると、
-    /// <c>_SPHERE</c> の <c>BRANCH if (…)</c> を並べなかった構成の木に <c>else</c> だけが残り、構文の誤り (CF0001) になった。
-    /// </remarks>
+    // else だけを書き分ける分岐は、前の if が別の #if の中にあっても、構文を壊さないことを検証する。
+    // Unreal の ReflectionEnvironmentComposite.ush の形。
+    // else から先だけを複製すると、_SPHERE の BRANCH if (…) を並べなかった構成の木に else だけが残り、構文の誤り (CF0001) になった。
     [Fact]
     public void elseだけを書き分ける分岐は前のifと切り離さない()
     {
@@ -494,15 +441,10 @@ public sealed class VariantShapeTests
         Assert.All(compilation.Programs.Concat(compilation.SymbolVariants), p => Assert.Empty(p.Tree.Diagnostics));
     }
 
-    /// <summary>
-    /// 関数ごと並べた本体の、書き換えていない <c>#if</c> の分岐には、複製ごとの条件が重ならないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の VolumetricRenderTarget.usf の <c>ComposeVolumetricRTOverScenePS</c> の形。仮引数を <c>#if</c> で足し、
-    /// 本体の <c>#if PERMUTATION_RENDER_UNDERWATER_BUFFER</c> の <c>#else</c> の中で、同じ条件で書き分けた値を使って宣言する。
-    /// 位置で引く範囲に複製ごとの条件 (<c>_MSAA</c> と <c>!_MSAA</c>) を含めていたので、重なって「決して成り立たない」になり、
-    /// 「<c>!_WATER</c> のとき宣言されていない」(CF0310) と報告していた。
-    /// </remarks>
+    // 関数ごと並べた本体の、書き換えていない #if の分岐には、複製ごとの条件が重ならないことを検証する。
+    // Unreal の VolumetricRenderTarget.usf の ComposeVolumetricRTOverScenePS の形。
+    // 仮引数を #if で足し、本体の #if PERMUTATION_RENDER_UNDERWATER_BUFFER の #else の中で、同じ条件で書き分けた値を使って宣言する。
+    // 位置で引く範囲に複製ごとの条件 (_MSAA と !_MSAA) を含めていたので、重なって「決して成り立たない」になり、「!_WATER のとき宣言されていない」(CF0310) と報告していた。
     [Fact]
     public void 関数ごと並べた本体の分岐に複製ごとの条件を重ねない()
     {
@@ -516,15 +458,10 @@ public sealed class VariantShapeTests
             d => d.Id == "CF0310");
     }
 
-    /// <summary>
-    /// 仮引数の並びの途中にある値の決まった <c>#if</c> をまたいでも、関数ごと並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の ShaderPassDepthOnly.hlsl の <c>Frag</c> は、パスごとに値の決まる <c>#if defined(SCENESELECTIONPASS)</c> の中で、
-    /// キーワードの <c>#ifdef</c> で仮引数を足す (1 つ目と 4 つ目)。ShaderPassForward.hlsl の <c>Frag</c> は、値の決まった
-    /// <c>#ifdef UNITY_VIRTUAL_TEXTURING</c> が閉じた後に、キーワードの <c>#ifdef</c> が続く (2 つ目)。3 つ目は、手前の文がマクロの展開の中で終わる形。
-    /// 文のトークンを出した後の指令で関数の始まりが不明になり、書き換えなかった。
-    /// </remarks>
+    // 仮引数の並びの途中にある値の決まった #if をまたいでも、関数ごと並べることを検証する。
+    // HDRP の ShaderPassDepthOnly.hlsl の Frag は、パスごとに値の決まる #if defined(SCENESELECTIONPASS) の中で、キーワードの #ifdef で仮引数を足す (1 つ目と 4 つ目)。
+    // ShaderPassForward.hlsl の Frag は、値の決まった#ifdef UNITY_VIRTUAL_TEXTURING が閉じた後に、キーワードの #ifdef が続く (2 つ目)。
+    // 3 つ目は、手前の文がマクロの展開の中で終わる形。文のトークンを出した後の指令で関数の始まりが不明になり、書き換えなかった。
     [Theory]
     [InlineData("", "#if defined(_PASS)\n    , out float4 color : SV_Target0\n#else\n#ifdef _MSAA\n    , out float4 depth : SV_Target0\n#ifdef _NORMAL\n    , out float4 normal : SV_Target1\n#endif\n#else\n#ifdef _NORMAL\n    , out float4 normal : SV_Target0\n#endif\n#endif\n#endif\n")]
     [InlineData("", "#ifdef _PASS\n    , out float4 color : SV_Target3\n#endif\n#ifdef _MSAA\n    , out float4 depth : SV_Target0\n#endif\n#ifdef _NORMAL\n    , out float4 normal : SV_Target1\n#endif\n")]
@@ -541,16 +478,10 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 仮引数の <c>#if</c> の中で、構成によって定義の変わるマクロをセマンティクスに使用しても、関数ごと並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の ShaderPassDepthOnly.hlsl は、<c>SV_TARGET_DECAL</c> を <c>WRITE_NORMAL_BUFFER</c> と <c>WRITE_MSAA_DEPTH</c> の組で 3 通りに定義し、
-    /// <c>Frag</c> の仮引数のセマンティクスに使用する。このテストは定義を解析するファイルに書く形である。
-    /// HDRP と同じくヘッダに書く形は、まだ並べない。ヘッダの <c>#define</c> だけの領域は並べず、その定義を条件付きで覚えないためである。
-    /// 並べるようにすると、複製できない使用 (本体で 2 つ以上の書き分けたマクロを参照するマクロ) が 1 つでもあれば、シンボル全体を並べ直し、
-    /// ほかの領域まで並べなくなった (Unreal の Platform.ush の <c>PLATFORM_SUPPORTS_REAL_TYPES</c> で解析されない行が 2 行から 245 行)。
-    /// </remarks>
+    // 仮引数の #if の中で、構成によって定義の変わるマクロをセマンティクスに使用しても、関数ごと並べることを検証する。
+    // HDRP の ShaderPassDepthOnly.hlsl は、SV_TARGET_DECAL を WRITE_NORMAL_BUFFER と WRITE_MSAA_DEPTH の組で 3 通りに定義し、Frag の仮引数のセマンティクスに使用する。
+    // このテストは定義を解析するファイルに書く形である。HDRP と同じくヘッダに書く形は、まだ並べない。ヘッダの #define だけの領域は並べず、その定義を条件付きで覚えないためである。
+    // 並べるようにすると、複製できない使用 (本体で 2 つ以上の書き分けたマクロを参照するマクロ) が 1 つでもあれば、シンボル全体を並べ直し、ほかの領域まで並べなくなった (Unreal の Platform.ush の PLATFORM_SUPPORTS_REAL_TYPES で解析されない行が 2 行から 245 行)。
     [Fact]
     public void 仮引数のセマンティクスに書き分けたマクロを使用しても関数ごと並べる()
     {
@@ -565,13 +496,9 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// ヘッダで書き分けたマクロを仮引数のセマンティクスに使用しても、関数ごと並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の ShaderPassDepthOnly.hlsl の <c>SV_TARGET_DECAL</c> の形。1 つ目は関数を解析するファイルに、2 つ目は関数もヘッダに書く (HDRP と同じ)。
-    /// ヘッダの <c>#define</c> だけの領域は並べず、使用をすべて定義ごとに複製できたら、並べたものとして数え直す。
-    /// </remarks>
+    // ヘッダで書き分けたマクロを仮引数のセマンティクスに使用しても、関数ごと並べることを検証する。
+    // HDRP の ShaderPassDepthOnly.hlsl の SV_TARGET_DECAL の形。1 つ目は関数を解析するファイルに、2 つ目は関数もヘッダに書く (HDRP と同じ)。
+    // ヘッダの #define だけの領域は並べず、使用をすべて定義ごとに複製できたら、並べたものとして数え直す。
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -590,20 +517,14 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 書き分けたマクロを使用する単位に <c>#if</c> があれば、単位ごと定義の数だけ複製して並べることを検証する。
-    /// </summary>
-    /// <param name="definitions">マクロを書き分けるヘッダ。</param>
-    /// <param name="body">関数の定義。</param>
-    /// <param name="inHeader">関数の定義もヘッダに書くか。</param>
-    /// <remarks>
-    /// <para>
-    /// 1 つ目は HDRP の TemporalAntialiasing.hlsl の <c>CTYPE Max3Color(CTYPE a, …)</c> の形 (関数の頭で使用し、本体に <c>#ifdef ENABLE_ALPHA</c>)。
-    /// 2 つ目は URP の Lighting.hlsl の <c>LIGHT_LOOP_BEGIN(…)</c> / <c>LIGHT_LOOP_END</c> の形 (定義ごとに開く括弧の数が違い、ループの中に <c>#ifdef</c>)。
-    /// 3 つ目は URP の GlobalIllumination.hlsl の <c>if (_REFLECTION_PROBE_BOX_PROJECTION) { #if … #endif }</c> の形。
-    /// </para>
-    /// <para>以前は文の複製の切れ目が見つからず、マクロの定義の条件のシンボルを並べ直していた。</para>
-    /// </remarks>
+    // 書き分けたマクロを使用する単位に #if があれば、単位ごと定義の数だけ複製して並べることを検証する。
+    // definitions はマクロを書き分けるヘッダ。
+    // body は関数の定義。
+    // inHeader は関数の定義もヘッダに書くか。
+    // 1 つ目は HDRP の TemporalAntialiasing.hlsl の CTYPE Max3Color(CTYPE a, …) の形 (関数の頭で使用し、本体に #ifdef ENABLE_ALPHA)。
+    // 2 つ目は URP の Lighting.hlsl の LIGHT_LOOP_BEGIN(…) / LIGHT_LOOP_END の形 (定義ごとに開く括弧の数が違い、ループの中に #ifdef)。
+    // 3 つ目は URP の GlobalIllumination.hlsl の if (_REFLECTION_PROBE_BOX_PROJECTION) { #if … #endif } の形。
+    // 以前は文の複製の切れ目が見つからず、マクロの定義の条件のシンボルを並べ直していた。
     [Theory]
     [InlineData(
         "#if !defined(_ALPHA)\n#define CTYPE float3\n#define CTYPE_SWIZZLE xyz\n#else\n#define CTYPE float4\n#define CTYPE_SWIZZLE xyzw\n#endif\n",
@@ -643,14 +564,10 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 書き分けたマクロの本体が、同じ条件のときだけ定義されるマクロを使用しても、複製の条件で決まるので並べ直さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// URP の RealtimeLights.hlsl の <c>LIGHT_LOOP_BEGIN</c> (<c>USE_CLUSTER_LIGHT_LOOP</c> の側の本体が、Input.hlsl で同じ条件のときだけ定義する
-    /// <c>URP_FP_DIRECTIONAL_LIGHTS_COUNT</c> を使用する) の形。以前は複製の条件を見ずに、内側のマクロの展開を「どれか 1 つの構成の展開」と数えていた。
-    /// </remarks>
-    /// <param name="inHeader">定義をヘッダに書くか。</param>
+    // 書き分けたマクロの本体が、同じ条件のときだけ定義されるマクロを使用しても、複製の条件で決まるので並べ直さないことを検証する。
+    // URP の RealtimeLights.hlsl の LIGHT_LOOP_BEGIN (USE_CLUSTER_LIGHT_LOOP の側の本体が、Input.hlsl で同じ条件のときだけ定義するURP_FP_DIRECTIONAL_LIGHTS_COUNT を使用する) の形。
+    // 以前は複製の条件を見ずに、内側のマクロの展開を「どれか 1 つの構成の展開」と数えていた。
+    // inHeader は定義をヘッダに書くか。
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -668,15 +585,11 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 単位ごと複製するマクロの、マクロ表に無いほうの定義の本体が使用する書き分けたマクロも、組み合わせて複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// URP の RealtimeLights.hlsl の形。<c>LIGHT_LOOP_BEGIN</c> は <c>USE_CLUSTER_LIGHT_LOOP</c> の側の本体だけが
-    /// <c>CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK</c> (<c>LIGHTMAP_ON</c> などとの組で書き分ける) を使用する。
-    /// 以前はマクロ表の定義の本体だけを見て組み合わせを作り、複製の中の展開で並べ直していた。
-    /// </remarks>
-    /// <param name="inHeader">関数の定義もヘッダに書くか。</param>
+    // 単位ごと複製するマクロの、マクロ表に無いほうの定義の本体が使用する書き分けたマクロも、組み合わせて複製することを検証する。
+    // URP の RealtimeLights.hlsl の形。
+    // LIGHT_LOOP_BEGIN は USE_CLUSTER_LIGHT_LOOP の側の本体だけがCLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK (LIGHTMAP_ON などとの組で書き分ける) を使用する。
+    // 以前はマクロ表の定義の本体だけを見て組み合わせを作り、複製の中の展開で並べ直していた。
+    // inHeader は関数の定義もヘッダに書くか。
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -706,25 +619,18 @@ public sealed class VariantShapeTests
         }
     }
 
-    /// <summary>
-    /// コードで使用するマクロを書き分けた <c>#define</c> だけの領域は、条件が派生したマクロを見ていれば並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// URP の GBufferCommon.hlsl の形。<c>#if defined(_RENDER_PASS_ENABLED)</c> の中で <c>GBUFFER_FEATURE_DEPTH</c> を定義し、
-    /// 後ろの <c>#if defined(GBUFFER_FEATURE_DEPTH)</c> の領域が、入れ子の <c>#if</c> で <c>GBUFFER_IDX_R_RENDERING_LAYERS</c> などを書き分ける。
-    /// 2 度定義する <c>GBUFFER_IDX_R_RENDERING_LAYERS</c> を、同じ領域の <c>GBUFFER_IDX_RGBA_SHADOWMASK</c> の本体で使用する。
-    /// </para>
-    /// <para>
-    /// 以前はこの領域を並べなかった (RegionDefinesMacros)。並べなかった領域は分岐をマクロ表で選び、並べた分岐の <c>#define</c> はマクロ表ではどの構成にも反映されるので、
-    /// 派生したマクロを条件で見た時点で <c>_RP</c> を並べ直していた。並べると、中の定義は条件付きで記録され、使用する文を定義ごとに複製する。
-    /// </para>
-    /// </remarks>
-    /// <param name="definitions">マクロを書き分けるヘッダ。</param>
-    /// <param name="body">関数の定義。</param>
-    /// <param name="first">1 つ目の定義で複製した文。</param>
-    /// <param name="second">2 つ目の定義で複製した文。</param>
-    /// <param name="inHeader">関数の定義もヘッダに書くか。</param>
+    // コードで使用するマクロを書き分けた #define だけの領域は、条件が派生したマクロを見ていれば並べることを検証する。
+    // URP の GBufferCommon.hlsl の形。
+    // #if defined(_RENDER_PASS_ENABLED) の中で GBUFFER_FEATURE_DEPTH を定義し、後ろの #if defined(GBUFFER_FEATURE_DEPTH) の領域が、入れ子の #if で GBUFFER_IDX_R_RENDERING_LAYERS などを書き分ける。
+    // 2 度定義する GBUFFER_IDX_R_RENDERING_LAYERS を、同じ領域の GBUFFER_IDX_RGBA_SHADOWMASK の本体で使用する。
+    // 以前はこの領域を並べなかった (RegionDefinesMacros)。
+    // 並べなかった領域は分岐をマクロ表で選び、並べた分岐の #define はマクロ表ではどの構成にも反映されるので、派生したマクロを条件で見た時点で _RP を並べ直していた。
+    // 並べると、中の定義は条件付きで記録され、使用する文を定義ごとに複製する。
+    // definitions はマクロを書き分けるヘッダ。
+    // body は関数の定義。
+    // first は1 つ目の定義で複製した文。
+    // second は2 つ目の定義で複製した文。
+    // inHeader は関数の定義もヘッダに書くか。
     [Theory]
     [InlineData(
         "#if defined(_RP)\n#define FEATURE_D 1\n#endif\n#if defined(FEATURE_D)\n#define IDX_D 3\n#if defined(_LL)\n#define IDX_L 4\n#define IDX_S (IDX_L + 1)\n#endif\n#elif defined(_LL)\n#define IDX_L 3\n#define IDX_S (IDX_L + 1)\n#endif\n",
@@ -775,14 +681,9 @@ public sealed class VariantShapeTests
         }
     }
 
-    /// <summary>
-    /// 並べずに分岐を選んだ領域の中では、書き分けたマクロを、その分岐で成り立つ定義でだけ複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の TSRUpdateHistory.usf の <c>#if CONFIG_SCENE_COLOR_ALPHA</c> / <c>#else</c> / <c>const tsr_halfC ColorNull = ….xxx;</c> の形。
-    /// 外側を並べないので内側も並べず、<c>#else</c> を選ぶ。以前は文を <c>CTYPE</c> のどちらの定義でも複製し、
-    /// <c>_A</c> の <c>float4</c> の複製に <c>float3</c> を代入できないと報告した (CF0410)。
-    /// </remarks>
+    // 並べずに分岐を選んだ領域の中では、書き分けたマクロを、その分岐で成り立つ定義でだけ複製することを検証する。
+    // Unreal の TSRUpdateHistory.usf の #if CONFIG_SCENE_COLOR_ALPHA / #else / const tsr_halfC ColorNull = ….xxx; の形。
+    // 外側を並べないので内側も並べず、#else を選ぶ。以前は文を CTYPE のどちらの定義でも複製し、_A の float4 の複製に float3 を代入できないと報告した (CF0410)。
     [Fact]
     public void 並べずに選んだ分岐の中では成り立つ定義でだけ複製する()
     {
@@ -796,14 +697,9 @@ public sealed class VariantShapeTests
             d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    /// <summary>
-    /// マクロの本体を通してキーワードを参照する <c>#if</c> の中で書き分けたマクロも、使用する文をすべて複製できたら並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の Lit.hlsl は、<c>#define HAS_REFRACTION (defined(_REFRACTION_PLANE) || ...)</c> の <c>#if HAS_REFRACTION</c> の中で
-    /// <c>REFRACTION_MODEL</c> を <c>#if</c>・<c>#elif</c> で書き分ける。行に書かれていないキーワードを複製で補えない理由で記録し、
-    /// 解析しているファイルに書いた場合も、使用する文をすべて複製できても、キーワードごとに展開し直していた。
-    /// </remarks>
+    // マクロの本体を通してキーワードを参照する #if の中で書き分けたマクロも、使用する文をすべて複製できたら並べることを検証する。
+    // HDRP の Lit.hlsl は、#define HAS_REFRACTION (defined(_REFRACTION_PLANE) || ...) の #if HAS_REFRACTION の中でREFRACTION_MODEL を #if・#elif で書き分ける。
+    // 行に書かれていないキーワードを複製で補えない理由で記録し、解析しているファイルに書いた場合も、使用する文をすべて複製できても、キーワードごとに展開し直していた。
     [Fact]
     public void マクロの本体を通してキーワードを参照する分岐の中で書き分けたマクロも複製で補う()
     {
@@ -818,14 +714,10 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 利用者が書いたヘッダの <c>#define</c> だけの領域で書き分けたマクロも、使用する文をすべて複製できたら並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の Lit.hlsl の <c>#if HAS_REFRACTION</c> の中の <c>REFRACTION_MODEL</c> の形。
-    /// パッケージを Packages フォルダーに置いたプロジェクトでは、HDRP のヘッダも利用者のファイルになる。
-    /// 以前は利用者のヘッダの領域の定義を条件付きで記録せず、使用する <c>#if HAS_REFRACTION</c> も並べられずに、キーワードごとに展開し直していた。
-    /// </remarks>
+    // 利用者が書いたヘッダの #define だけの領域で書き分けたマクロも、使用する文をすべて複製できたら並べることを検証する。
+    // HDRP の Lit.hlsl の #if HAS_REFRACTION の中の REFRACTION_MODEL の形。
+    // パッケージを Packages フォルダーに置いたプロジェクトでは、HDRP のヘッダも利用者のファイルになる。
+    // 以前は利用者のヘッダの領域の定義を条件付きで記録せず、使用する #if HAS_REFRACTION も並べられずに、キーワードごとに展開し直していた。
     [Fact]
     public void 利用者のヘッダで書き分けたマクロも複製で補う()
     {
@@ -841,15 +733,10 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 同じ領域で書き分けたマクロは、1 つの文に 3 つ以上あっても、まとめて定義ごとに複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unity の EntityLighting.hlsl は 1 つの <c>#if</c> で <c>TEXTURE2D_LIGHTMAP_PARAM</c>・<c>LIGHTMAP_EXTRA_ARGS</c> などを書き分け、
-    /// 関数の仮引数や呼び出しで 3 つ以上を使う。以前は文の中のマクロの数を上限と比較したので、きっかけのマクロだけを複製し、
-    /// 残りを 1 通りで展開して <c>DOTS_INSTANCING_ON</c> を並べ直していた。条件の分け方が同じマクロは、組み合わせても複製の数が増えない。
-    /// 実引数の <c>LM_SLICE</c> (<c>, slice</c>) は、FXC の規則 (Unity の既定) で 3 個目の実引数になる。
-    /// </remarks>
+    // 同じ領域で書き分けたマクロは、1 つの文に 3 つ以上あっても、まとめて定義ごとに複製することを検証する。
+    // Unity の EntityLighting.hlsl は 1 つの #if で TEXTURE2D_LIGHTMAP_PARAM・LIGHTMAP_EXTRA_ARGS などを書き分け、関数の仮引数や呼び出しで 3 つ以上を使う。
+    // 以前は文の中のマクロの数を上限と比較したので、きっかけのマクロだけを複製し、残りを 1 通りで展開して DOTS_INSTANCING_ON を並べ直していた。
+    // 条件の分け方が同じマクロは、組み合わせても複製の数が増えない。実引数の LM_SLICE (, slice) は、FXC の規則 (Unity の既定) で 3 個目の実引数になる。
     [Fact]
     public void 同じ領域で書き分けたマクロは3つ以上でもまとめて複製する()
     {
@@ -867,14 +754,9 @@ public sealed class VariantShapeTests
         Assert.Equal(2, compilation.Programs[0].Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().Count(f => f.Name == "F"));
     }
 
-    /// <summary>
-    /// 最初の <c>#if</c> が構成によらず偽で、<c>#elif</c> から構成で変わるヘッダの連なりで書き分けたマクロも、使用する文を複製で補うことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の Lit.hlsl は <c>#if defined(RENDERING_LAYERS) &amp;&amp; defined(SHADOWS_SHADOWMASK)</c> / <c>#elif defined(RENDERING_LAYERS)</c> /
-    /// <c>#elif defined(SHADOWS_SHADOWMASK)</c> で <c>OUT_GBUFFER_SHADOWMASK</c> を書き分け、<c>#ifdef SHADOWS_SHADOWMASK</c> の中で使用する。
-    /// <c>RENDERING_LAYERS</c> を宣言しないパスでは 3 つ目の分岐から構成で変わる。以前はその連なりの定義を記録せず、使用する領域を並べなかった。
-    /// </remarks>
+    // 最初の #if が構成によらず偽で、#elif から構成で変わるヘッダの連なりで書き分けたマクロも、使用する文を複製で補うことを検証する。
+    // HDRP の Lit.hlsl は #if defined(RENDERING_LAYERS) && defined(SHADOWS_SHADOWMASK) / #elif defined(RENDERING_LAYERS) / #elif defined(SHADOWS_SHADOWMASK) で OUT_GBUFFER_SHADOWMASK を書き分け、#ifdef SHADOWS_SHADOWMASK の中で使用する。
+    // RENDERING_LAYERS を宣言しないパスでは 3 つ目の分岐から構成で変わる。以前はその連なりの定義を記録せず、使用する領域を並べなかった。
     [Fact]
     public void elifから構成で変わるヘッダの連なりで書き分けたマクロも複製で補う()
     {
@@ -889,15 +771,10 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// キーワードで値を書き分けたマクロの和で決まる条件を、キーワードの条件として読むことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の MaterialGBufferMacros.hlsl は、<c>RENDERING_LAYERS</c> と <c>SHADOWS_SHADOWMASK</c> で値 (0 か 1) を書き分けたマクロの和で
-    /// <c>GBUFFERMATERIAL_COUNT</c> を定義し、<c>#ifdef GBUFFERMATERIAL_COUNT</c> の中の <c>#if GBUFFERMATERIAL_COUNT == 4</c> などで定義を選ぶ。
-    /// Lit.hlsl は <c>#if GBUFFERMATERIAL_COUNT &gt; 4</c> で関数の仮引数を加える。
-    /// 以前は条件を読めず、どの構成でも定義されている <c>GBUFFERMATERIAL_COUNT</c> の <c>#ifdef</c> も構成で変わる領域として扱い、2 つのキーワードを構成ごとに展開していた。
-    /// </remarks>
+    // キーワードで値を書き分けたマクロの和で決まる条件を、キーワードの条件として読むことを検証する。
+    // HDRP の MaterialGBufferMacros.hlsl は、RENDERING_LAYERS と SHADOWS_SHADOWMASK で値 (0 か 1) を書き分けたマクロの和でGBUFFERMATERIAL_COUNT を定義し、#ifdef GBUFFERMATERIAL_COUNT の中の #if GBUFFERMATERIAL_COUNT == 4 などで定義を選ぶ。
+    // Lit.hlsl は #if GBUFFERMATERIAL_COUNT > 4 で関数の仮引数を加える。
+    // 以前は条件を読めず、どの構成でも定義されている GBUFFERMATERIAL_COUNT の #ifdef も構成で変わる領域として扱い、2 つのキーワードを構成ごとに展開していた。
     [Fact]
     public void 書き分けた値の和で決まる条件はキーワードの条件として読む()
     {
@@ -915,14 +792,9 @@ public sealed class VariantShapeTests
         Assert.Equal(SymbolCondition.Symbol("_A").And(SymbolCondition.Symbol("_B")), ConditionOfDeclaration(compilation, "_Both"));
     }
 
-    /// <summary>
-    /// ヘッダで書き分けたマクロを文で使用しても、定義ごとに文を複製して並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 定義が 2 通り、<c>#elif</c> で 3 通り、<c>#undef</c> してから定義し直す形。
-    /// どれもヘッダの中でも使用する。ヘッダの中で使用しなければ、定義が条件の中でしか使われないとして今までも並べていた
-    /// (DefinesOnlyConditionMacros は、そのヘッダのトークンだけを見る)。
-    /// </remarks>
+    // ヘッダで書き分けたマクロを文で使用しても、定義ごとに文を複製して並べることを検証する。
+    // 定義が 2 通り、#elif で 3 通り、#undef してから定義し直す形。どれもヘッダの中でも使用する。
+    // ヘッダの中で使用しなければ、定義が条件の中でしか使われないとして今までも並べていた(DefinesOnlyConditionMacros は、そのヘッダのトークンだけを見る)。
     [Theory]
     [InlineData("#ifdef _A\n#define VALUE 1\n#else\n#define VALUE 2\n#endif\n")]
     [InlineData("#ifdef _A\n#define VALUE 1\n#elif defined(_B)\n#define VALUE 2\n#else\n#define VALUE 3\n#endif\n")]
@@ -938,15 +810,10 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// ヘッダで書き分けたマクロを複製できない使用があっても、その領域を並べないだけで、同じシンボルのほかの領域は並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の TerrainLit_Splatmap.hlsl は、<c>#ifdef _MASKMAP</c> で <c>SampleMasks</c> と <c>NullMask</c> を書き分け、
-    /// 両方を本体で参照する <c>SampleResults</c> を使用する (1 つの文で複製できるのは 1 つのマクロだけ)。
-    /// 同じファイルのコードの <c>#ifdef _MASKMAP</c> の中に <c>#if defined(_TERRAIN_BLEND_HEIGHT)</c> がある。
-    /// 書き分けた領域を並べてから補えないと分かると、シンボル全体の並べ直しになり、内側の分岐がどの木にも載らなかった。
-    /// </remarks>
+    // ヘッダで書き分けたマクロを複製できない使用があっても、その領域を並べないだけで、同じシンボルのほかの領域は並べることを検証する。
+    // HDRP の TerrainLit_Splatmap.hlsl は、#ifdef _MASKMAP で SampleMasks と NullMask を書き分け、両方を本体で参照する SampleResults を使用する (1 つの文で複製できるのは 1 つのマクロだけ)。
+    // 同じファイルのコードの #ifdef _MASKMAP の中に #if defined(_TERRAIN_BLEND_HEIGHT) がある。
+    // 書き分けた領域を並べてから補えないと分かると、シンボル全体の並べ直しになり、内側の分岐がどの木にも載らなかった。
     [Fact]
     public void ヘッダで書き分けたマクロを複製できなくても同じシンボルのほかの領域は並べる()
     {
@@ -969,10 +836,8 @@ public sealed class VariantShapeTests
         Assert.Contains("height", names);
     }
 
-    /// <summary>
-    /// 使い回したヘッダで書き分けたマクロも、使用をすべて定義ごとに複製できたら並べたものとして数え直すことを検証する。
-    /// </summary>
-    /// <remarks>ヘッダの展開結果は、別のファイルの解析でも使い回す。そのときも、補えたかの判断に使う記録を当て直す。</remarks>
+    // 使い回したヘッダで書き分けたマクロも、使用をすべて定義ごとに複製できたら並べたものとして数え直すことを検証する。
+    // ヘッダの展開結果は、別のファイルの解析でも使い回す。そのときも、補えたかの判断に使う記録を当て直す。
     [Fact]
     public void 使い回したヘッダで書き分けたマクロも複製で補う()
     {
@@ -995,14 +860,10 @@ public sealed class VariantShapeTests
         Assert.Empty(second.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
     }
 
-    /// <summary>
-    /// 並べた分岐で定義したマクロを、外側と合わせて決して成り立たない <c>#ifdef</c> で参照しても、そのシンボルを並べ直さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の VaryingMesh.hlsl は、<c>WRITE_NORMAL_BUFFER</c> のときだけ定義される <c>VARYINGS_NEED_TEXCOORD1</c> を <c>#ifdef</c> で参照する。
-    /// そのファイルを <c>!WRITE_NORMAL_BUFFER</c> の分岐で読むと、その <c>#ifdef</c> はどの構成でも通らない。
-    /// 並べなかった分岐と数え、<c>WRITE_NORMAL_BUFFER</c> 全体を並べ直していた (DepthOnly の <c>Frag</c> の仮引数も並べられなかった)。
-    /// </remarks>
+    // 並べた分岐で定義したマクロを、外側と合わせて決して成り立たない #ifdef で参照しても、そのシンボルを並べ直さないことを検証する。
+    // HDRP の VaryingMesh.hlsl は、WRITE_NORMAL_BUFFER のときだけ定義される VARYINGS_NEED_TEXCOORD1 を #ifdef で参照する。
+    // そのファイルを !WRITE_NORMAL_BUFFER の分岐で読むと、その #ifdef はどの構成でも通らない。
+    // 並べなかった分岐と数え、WRITE_NORMAL_BUFFER 全体を並べ直していた (DepthOnly の Frag の仮引数も並べられなかった)。
     [Fact]
     public void 決して成り立たない分岐で並べた分岐のマクロを参照しても並べ直さない()
     {
@@ -1015,14 +876,10 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 並べられない領域の条件が、並べた分岐で定義したマクロを見ていても、そのシンボルを並べなかったと記録すれば、ほかの領域は並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の LitData.hlsl の <c>#ifdef _DETAIL_MAP</c> / <c>#define _DETAIL_MAP_IDX</c> と、LitDataIndividualLayer.hlsl の <c>#ifdef _DETAIL_MAP_IDX</c> の形。
-    /// 以前は <c>_A</c> を並べ直し、<c>#ifdef _A</c> の中の <c>G</c> も既定の木に載らなかった。
-    /// </remarks>
-    /// <param name="condition">派生したマクロを見る条件。</param>
+    // 並べられない領域の条件が、並べた分岐で定義したマクロを見ていても、そのシンボルを並べなかったと記録すれば、ほかの領域は並べることを検証する。
+    // HDRP の LitData.hlsl の #ifdef _DETAIL_MAP / #define _DETAIL_MAP_IDX と、LitDataIndividualLayer.hlsl の #ifdef _DETAIL_MAP_IDX の形。
+    // 以前は _A を並べ直し、#ifdef _A の中の G も既定の木に載らなかった。
+    // condition は派生したマクロを見る条件。
     [Theory]
     [InlineData("#ifdef USE_A")]
     [InlineData("#if defined(USE_A)")]
@@ -1043,12 +900,8 @@ public sealed class VariantShapeTests
         Assert.DoesNotContain("if ( v > 0 )", tree);
     }
 
-    /// <summary>
-    /// <c>else</c> で始まる分岐 (領域の前の <c>if</c> 文の続き) を持つ領域は、そのまま並べないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の ShaderPassRaytracingVisibility.hlsl の形。並べると、<c>#if</c> の側の文の後ろに <c>else</c> が続き、構文の誤り (CF0001) になった。
-    /// </remarks>
+    // else で始まる分岐 (領域の前の if 文の続き) を持つ領域は、そのまま並べないことを検証する。
+    // HDRP の ShaderPassRaytracingVisibility.hlsl の形。並べると、#if の側の文の後ろに else が続き、構文の誤り (CF0001) になった。
     [Fact]
     public void elseで始まる分岐はそのまま並べない()
     {
@@ -1062,13 +915,8 @@ public sealed class VariantShapeTests
             d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    /// <summary>
-    /// ヘッダの <c>#define</c> だけの領域を並べても、その定義を条件に書いた後ろの <c>#elif</c> の分岐がどの木にも載ることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の TerrainLit_Splatmap_Includes.hlsl は <c>#ifndef _TERRAIN_BLEND_HEIGHT</c> の中で <c>_TERRAIN_BLEND_DENSITY</c> を定義し、
-    /// TerrainLit_Splatmap.hlsl が <c>#ifdef _MASKMAP</c> の中の <c>#if defined(_TERRAIN_BLEND_HEIGHT)</c> / <c>#elif defined(_TERRAIN_BLEND_DENSITY)</c> で使用する。
-    /// </remarks>
+    // ヘッダの #define だけの領域を並べても、その定義を条件に書いた後ろの #elif の分岐がどの木にも載ることを検証する。
+    // HDRP の TerrainLit_Splatmap_Includes.hlsl は #ifndef _TERRAIN_BLEND_HEIGHT の中で _TERRAIN_BLEND_DENSITY を定義し、TerrainLit_Splatmap.hlsl が #ifdef _MASKMAP の中の #if defined(_TERRAIN_BLEND_HEIGHT) / #elif defined(_TERRAIN_BLEND_DENSITY) で使用する。
     [Fact]
     public void ヘッダで書き分けた定義をelifの条件に書いた分岐もどの木にも載る()
     {
@@ -1089,13 +937,9 @@ public sealed class VariantShapeTests
         Assert.Contains("density", names);
     }
 
-    /// <summary>
-    /// 仮引数の <c>#if</c> を関数ごと並べるときは、並べる関数の数を組の数として上限と比較することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の形 (2 × 4 × 2 = 16 組)。分岐の数を掛け合わせていたので、
-    /// <c>#elif</c> の中の <c>#ifdef</c> を兄弟の分岐でも掛けて 32 と数え、上限の 16 を超えたとして書き換えなかった。
-    /// </remarks>
+    // 仮引数の #if を関数ごと並べるときは、並べる関数の数を組の数として上限と比較することを検証する。
+    // HDRP の ShaderPassForward.hlsl の Frag の形 (2 × 4 × 2 = 16 組)。
+    // 分岐の数を掛け合わせていたので、#elif の中の #ifdef を兄弟の分岐でも掛けて 32 と数え、上限の 16 を超えたとして書き換えなかった。
     [Fact]
     public void 仮引数の分岐の組は並べる関数の数で数える()
     {
@@ -1112,10 +956,8 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 並べた分岐の中の、if の頭だけを分ける <c>#if</c> も、文の外へ巻き上げて並べることを検証する。
-    /// </summary>
-    /// <remarks>URP の Lighting.hlsl の、<c>#if defined(_ADDITIONAL_LIGHTS)</c> の中の <c>#ifdef _LIGHT_LAYERS</c> の形。</remarks>
+    // 並べた分岐の中の、if の頭だけを分ける #if も、文の外へ巻き上げて並べることを検証する。
+    // URP の Lighting.hlsl の、#if defined(_ADDITIONAL_LIGHTS) の中の #ifdef _LIGHT_LAYERS の形。
     [Fact]
     public void 並べた分岐の中のifの頭の分岐も並べる()
     {
@@ -1126,14 +968,9 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 展開すると <c>{</c> と <c>}</c> になるマクロでループを書く分岐も、展開したあとの形で見て並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// URP の Lighting.hlsl の、<c>#ifdef _ADDITIONAL_LIGHTS_VERTEX</c> の中で <c>LIGHT_LOOP_BEGIN(…)</c> / <c>LIGHT_LOOP_END</c> を使う形。
-    /// 書かれたトークンは識別子で終わるので、閉じていないと判定していた。
-    /// 2 つ目は本体の中のマクロが <c>;</c> で終わる形、3 つ目は本体の中のマクロが <c>{</c> になる形と、空になる形。
-    /// </remarks>
+    // 展開すると { と } になるマクロでループを書く分岐も、展開したあとの形で見て並べることを検証する。
+    // URP の Lighting.hlsl の、#ifdef _ADDITIONAL_LIGHTS_VERTEX の中で LIGHT_LOOP_BEGIN(…) / LIGHT_LOOP_END を使う形。
+    // 書かれたトークンは識別子で終わるので、閉じていないと判定していた。2 つ目は本体の中のマクロが ; で終わる形、3 つ目は本体の中のマクロが { になる形と、空になる形。
     [Theory]
     [InlineData("#define LOOP_BEGIN(n) for (int i = 0; i < n; ++i) {\n#define LOOP_END }\n")]
     [InlineData("#define CHECK if (i > 2) continue;\n#define LOOP_BEGIN(n) { int i = 0; while (i < n) { ++i; CHECK\n#define LOOP_END } }\n")]
@@ -1149,12 +986,8 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// <c>if (…) { … } else</c> までを書き分け、<c>#endif</c> の後ろに次の文が続く分岐も、文の外へ巻き上げて並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の LightEvaluation.hlsl (後ろが <c>if</c> の文) と LightLoop.hlsl (後ろがブロック) の、<c>#if defined(SCREEN_SPACE_SHADOWS_ON)</c> の形。
-    /// </remarks>
+    // if (…) { … } else までを書き分け、#endif の後ろに次の文が続く分岐も、文の外へ巻き上げて並べることを検証する。
+    // HDRP の LightEvaluation.hlsl (後ろが if の文) と LightLoop.hlsl (後ろがブロック) の、#if defined(SCREEN_SPACE_SHADOWS_ON) の形。
     [Theory]
     [InlineData("    if (n > 1)\n    {\n        r = 2;\n    }\n")]
     [InlineData("    if (n > 1)\n    {\n        r = 2;\n    }\n    else\n        r = 3;\n")]
@@ -1169,15 +1002,11 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 並べた分岐の中で、文の途中だけを分ける <c>#if</c> も並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 1 つ目は HDRP の BuiltinUtilities.hlsl の、<c>#ifdef DEBUG_DISPLAY</c> / <c>if (…)</c> / <c>#endif</c> の後ろが関数の呼び出しの文の形。
-    /// 2 つ目は HDRP の Lit.hlsl の、<c>#if HAS_REFRACTION</c> の中で実引数の途中を <c>#ifdef _REFRACTION_THIN</c> で書き分ける形。
-    /// 3 つ目と 4 つ目は HDRP の LitBuiltinData.hlsl の、<c>#ifdef _EMISSIVE_COLOR_MAP</c> の中で呼び出す関数の名前を <c>#ifndef LAYERED_LIT_SHADER</c> で書き分ける形。
-    /// 内側の条件がキーワードの場合 (3 つ目) と、どの構成でも同じ場合 (4 つ目) を確認する。
-    /// </remarks>
+    // 並べた分岐の中で、文の途中だけを分ける #if も並べることを検証する。
+    // 1 つ目は HDRP の BuiltinUtilities.hlsl の、#ifdef DEBUG_DISPLAY / if (…) / #endif の後ろが関数の呼び出しの文の形。
+    // 2 つ目は HDRP の Lit.hlsl の、#if HAS_REFRACTION の中で実引数の途中を #ifdef _REFRACTION_THIN で書き分ける形。
+    // 3 つ目と 4 つ目は HDRP の LitBuiltinData.hlsl の、#ifdef _EMISSIVE_COLOR_MAP の中で呼び出す関数の名前を #ifndef LAYERED_LIT_SHADER で書き分ける形。
+    // 内側の条件がキーワードの場合 (3 つ目) と、どの構成でも同じ場合 (4 つ目) を確認する。
     [Theory]
     [InlineData("#ifdef _INNER\n    if (n > 1)\n#endif\n        r = G(m, n);\n")]
     [InlineData("    r = G(m,\n#ifdef _INNER\n        n,\n#else\n        m,\n#endif\n        n);\n")]
@@ -1193,16 +1022,11 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 1 つの文の途中に <c>#if</c> が続けて書かれていても、分岐の組み合わせごとに文を複製して並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の LayeredLitData.hlsl の <c>BlendLayeredDiffusionProfile</c> の形。<c>return</c> の式の途中で、<c>#if _LAYER_COUNT &gt;= 3</c> と
-    /// <c>#if _LAYER_COUNT &gt;= 4</c> で項を加える。<c>_LAYER_COUNT</c> は LayeredLit.shader が層のキーワードで 2〜4 に書き分ける。
-    /// 以前は 2 つ目の <c>#if</c> で単位の終わりを探すのをやめ、1 つ目の領域を並べられなかった。
-    /// その条件が並べた分岐で定義した <c>_LAYER_COUNT</c> の値を読むので、層のキーワードを並べ直していた。
-    /// 同時に成り立たない組み合わせ (4 層で 3 層未満) の複製は作らない。
-    /// </remarks>
+    // 1 つの文の途中に #if が続けて書かれていても、分岐の組み合わせごとに文を複製して並べることを検証する。
+    // HDRP の LayeredLitData.hlsl の BlendLayeredDiffusionProfile の形。
+    // return の式の途中で、#if _LAYER_COUNT >= 3 と#if _LAYER_COUNT >= 4 で項を加える。
+    // _LAYER_COUNT は LayeredLit.shader が層のキーワードで 2〜4 に書き分ける。以前は 2 つ目の #if で単位の終わりを探すのをやめ、1 つ目の領域を並べられなかった。
+    // その条件が並べた分岐で定義した _LAYER_COUNT の値を読むので、層のキーワードを並べ直していた。同時に成り立たない組み合わせ (4 層で 3 層未満) の複製は作らない。
     [Fact]
     public void 文の途中に続けて書いた分岐は組み合わせごとに文を複製する()
     {
@@ -1231,13 +1055,9 @@ public sealed class VariantShapeTests
         Assert.Equal(["_L4: x0 + x1 + x2 + x3", "_L3 && !_L4: x0 + x1 + x2", "!_L3 && !_L4: x0 + x1"], returns);
     }
 
-    /// <summary>
-    /// 展開した本体が <c>;</c> で終わるマクロの呼び出しだけの分岐は、後ろの宣言まで含めて書き換えないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// URP の LightingUtility.hlsl の <c>#if USE_SHAPE_LIGHT_TYPE_0</c> / <c>SHAPE_LIGHT(0)</c> / <c>#endif</c> の後ろに構造体が続く形。
-    /// 書かれたトークンは <c>)</c> で終わるので構文の単位で閉じていないように見え、単位の終わりを構造体の <c>}</c> と誤っていた。
-    /// </remarks>
+    // 展開した本体が ; で終わるマクロの呼び出しだけの分岐は、後ろの宣言まで含めて書き換えないことを検証する。
+    // URP の LightingUtility.hlsl の #if USE_SHAPE_LIGHT_TYPE_0 / SHAPE_LIGHT(0) / #endif の後ろに構造体が続く形。
+    // 書かれたトークンは ) で終わるので構文の単位で閉じていないように見え、単位の終わりを構造体の } と誤っていた。
     [Fact]
     public void マクロの呼び出しだけの分岐は後ろの宣言まで書き換えない()
     {
@@ -1247,14 +1067,9 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
     }
 
-    /// <summary>
-    /// 本体で同じ条件の 2 つの <c>#if</c> がブロックの始まりと終わりを書き分けていても、仮引数の <c>#if</c> を関数の外へ巻き上げて並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の形。本体の <c>#ifdef DEBUG_DISPLAY</c> の組のために、書き換えた関数を囲む <c>#if</c> が並べられなかった。
-    /// 仮引数の <c>MV_TARGET</c> を構成ごとに展開し、その定義を書き分けた <c>_TRANSPARENT</c> を並べなかった。
-    /// <c>DEBUG_DISPLAY</c> の組は、それぞれ単独では閉じていないので並べない (構成ごとに展開する)。
-    /// </remarks>
+    // 本体で同じ条件の 2 つの #if がブロックの始まりと終わりを書き分けていても、仮引数の #if を関数の外へ巻き上げて並べることを検証する。
+    // HDRP の ShaderPassForward.hlsl の Frag の形。本体の #ifdef DEBUG_DISPLAY の組のために、書き換えた関数を囲む #if が並べられなかった。
+    // 仮引数の MV_TARGET を構成ごとに展開し、その定義を書き分けた _TRANSPARENT を並べなかった。DEBUG_DISPLAY の組は、それぞれ単独では閉じていないので並べない (構成ごとに展開する)。
     [Fact]
     public void 本体でブロックの始まりと終わりを書き分けた関数も仮引数の分岐を巻き上げて並べる()
     {
@@ -1274,13 +1089,9 @@ public sealed class VariantShapeTests
         Assert.Equal("DEBUG_DISPLAY", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// どの構成でも同じ定義になるマクロを呼ぶ領域は、定義を書き分けていても並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の TemporalAA.usf の <c>AA_MANUALLY_CLAMP_HISTORY_UV</c> の形。パスの種類のどの分岐でも <c>1</c> と定義し、残りの <c>#else</c> は <c>#error</c>。
-    /// 以前は構成で定義が変わるマクロと数え、それを呼ぶ <c>#if _BICUBIC</c> の領域を並べなかった。
-    /// </remarks>
+    // どの構成でも同じ定義になるマクロを呼ぶ領域は、定義を書き分けていても並べることを検証する。
+    // Unreal の TemporalAA.usf の AA_MANUALLY_CLAMP_HISTORY_UV の形。パスの種類のどの分岐でも 1 と定義し、残りの #else は #error。
+    // 以前は構成で定義が変わるマクロと数え、それを呼ぶ #if _BICUBIC の領域を並べなかった。
     [Fact]
     public void どの構成でも同じ定義のマクロを呼ぶ領域は並べる()
     {
@@ -1295,13 +1106,9 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 巻き上げで補えない領域で定義したマクロでも、どの構成でも同じ展開になる場合は、呼ぶ領域を並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// パスの種類の領域は宣言も書き分けるので、定義だけの領域として巻き上げで補うことはできない (RegionDefinesMacros)。
-    /// <c>CLAMP_UV</c> はどの分岐でも <c>1</c> なので、それを呼ぶ <c>#if _BICUBIC</c> は並べてよい。
-    /// </remarks>
+    // 巻き上げで補えない領域で定義したマクロでも、どの構成でも同じ展開になる場合は、呼ぶ領域を並べることを検証する。
+    // パスの種類の領域は宣言も書き分けるので、定義だけの領域として巻き上げで補うことはできない (RegionDefinesMacros)。
+    // CLAMP_UV はどの分岐でも 1 なので、それを呼ぶ #if _BICUBIC は並べてよい。
     [Fact]
     public void 巻き上げで補えない領域でもどの構成でも同じ定義のマクロを呼ぶ領域は並べる()
     {
@@ -1314,13 +1121,9 @@ public sealed class VariantShapeTests
         Assert.DoesNotContain("_BICUBIC", DescribeVariants(compilation), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の MotionBlurApply.usf の形。最初の領域は <c>else</c> と <c>else if (b)</c> を書き分けるので並べず、既定の構成の分岐だけを残す。
-    /// 後ろの領域を並べると <c>else { … } else { … }</c> が続き、構文として成り立たない。
-    /// </remarks>
+    // 並べなかった領域を含む if 文の続きを else で書き分ける領域は、並べないことを検証する。
+    // Unreal の MotionBlurApply.usf の形。最初の領域は else と else if (b) を書き分けるので並べず、既定の構成の分岐だけを残す。
+    // 後ろの領域を並べると else { … } else { … } が続き、構文として成り立たない。
     [Fact]
     public void 並べなかった領域を含むif文の続きのelseは並べない()
     {
@@ -1352,14 +1155,9 @@ public sealed class VariantShapeTests
             ConditionOfDeclaration(compilation, "_Rejected"));
     }
 
-    /// <summary>
-    /// マクロの本体を通してキーワードを見る条件を読めなかったら、そのキーワードも並べられなかったと数えることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の TemporalAntiAliasing.shader は <c>#define VELOCITY_REJECTION (defined(ENABLE_MV_REJECTION) &amp;&amp; 0)</c> を
-    /// 品質のキーワードごとに書き分け、<c>#if VELOCITY_REJECTION</c> で見る。行に <c>ENABLE_MV_REJECTION</c> は現れない。
-    /// その形は本体を条件として解析でき、算術を含む本体もキーワードの値を列挙して読めるので、ここでは関数形式で書き分けたマクロにする。
-    /// </remarks>
+    // マクロの本体を通してキーワードを見る条件を読めなかったら、そのキーワードも並べられなかったと数えることを検証する。
+    // HDRP の TemporalAntiAliasing.shader は #define VELOCITY_REJECTION (defined(ENABLE_MV_REJECTION) && 0) を品質のキーワードごとに書き分け、#if VELOCITY_REJECTION で見る。
+    // 行に ENABLE_MV_REJECTION は現れない。その形は本体を条件として解析でき、算術を含む本体もキーワードの値を列挙して読めるので、ここでは関数形式で書き分けたマクロにする。
     [Fact]
     public void マクロの本体を通して見るキーワードも並べられなかったと数える()
     {
@@ -1372,13 +1170,9 @@ public sealed class VariantShapeTests
         Assert.Contains("_REJECT", DescribeVariants(compilation), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// キーワードで書き分けたマクロを算術で使用する条件を、キーワードの値を列挙して読むことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>*</c> を含む本体は、式の形では条件として解析できない。定義の条件 (<c>LOW</c>・<c>!LOW</c>) と <c>_REJECT</c> の値の組み合わせごとに評価すれば、
-    /// 分岐が通る構成 (<c>!LOW &amp;&amp; _REJECT</c>) が決まる。以前は読めないとして並べず、<c>_REJECT</c> の構成を作っていた。
-    /// </remarks>
+    // キーワードで書き分けたマクロを算術で使用する条件を、キーワードの値を列挙して読むことを検証する。
+    // * を含む本体は、式の形では条件として解析できない。定義の条件 (LOW・!LOW) と _REJECT の値の組み合わせごとに評価すれば、分岐が通る構成 (!LOW && _REJECT) が決まる。
+    // 以前は読めないとして並べず、_REJECT の構成を作っていた。
     [Fact]
     public void 書き分けたマクロを算術で使用する条件はキーワードの値を列挙して読む()
     {
@@ -1402,14 +1196,9 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 取り込むヘッダを切り替え、ヘッダごとに違う中身で定義したマクロをコードで使用する形を検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>使用する文を、ヘッダの定義ごとに複製する (巻き上げ)。</b>
-    /// 取り込みを並べると、ヘッダの <c>#define</c> は並べた分岐の条件付きで覚える。
-    /// 以前は条件しか覚えておらず、コードで使用するとそのシンボルを並べ直して構成ごとに展開していた。
-    /// </remarks>
+    // 取り込むヘッダを切り替え、ヘッダごとに違う中身で定義したマクロをコードで使用する形を検証する。
+    // 使用する文を、ヘッダの定義ごとに複製する (巻き上げ)。取り込みを並べると、ヘッダの #define は並べた分岐の条件付きで覚える。
+    // 以前は条件しか覚えておらず、コードで使用するとそのシンボルを並べ直して構成ごとに展開していた。
     [Fact]
     public void 取り込むヘッダを切り替えてマクロを使用する文は定義ごとに複製する()
     {
@@ -1436,14 +1225,9 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 解析するファイルが宣言したキーワードで、ヘッダの機能だけを切り替える形を検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>.shader</c> で <c>#pragma multi_compile _ _FOG_ON</c> を宣言し、共通の <c>.hlsl</c> の中身だけを切り替える運用がある。
-    /// 解析するファイルには <c>_FOG_ON</c> の条件が 1 つも無い。
-    /// ヘッダの分岐を並べられないなら、キーワードを有効にした構成を作らないと、その側はどの木にも載らない。
-    /// </remarks>
+    // 解析するファイルが宣言したキーワードで、ヘッダの機能だけを切り替える形を検証する。
+    // .shader で #pragma multi_compile _ _FOG_ON を宣言し、共通の .hlsl の中身だけを切り替える運用がある。解析するファイルには _FOG_ON の条件が 1 つも無い。
+    // ヘッダの分岐を並べられないなら、キーワードを有効にした構成を作らないと、その側はどの木にも載らない。
     [Fact]
     public void ヘッダの条件でしか使わないキーワードの両側を読む()
     {
@@ -1454,13 +1238,8 @@ public sealed class VariantShapeTests
         Assert.Equal([1, 2], ParameterCounts(compilation, "ApplyFog").Order());
     }
 
-    /// <summary>
-    /// ヘッダの分岐で定義したマクロを、条件の中でだけ使う形を検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>#ifdef _A</c> の中の <c>#define USE_A</c> は、<c>_A</c> のときだけ定義される。
-    /// その条件を覚えていれば、後の <c>#if defined(USE_A)</c> を「<c>_A</c> のとき」と読めるので、両方の分岐を並べられる。
-    /// </remarks>
+    // ヘッダの分岐で定義したマクロを、条件の中でだけ使う形を検証する。
+    // #ifdef _A の中の #define USE_A は、_A のときだけ定義される。その条件を覚えていれば、後の #if defined(USE_A) を「_A のとき」と読めるので、両方の分岐を並べられる。
     [Fact]
     public void ヘッダの分岐で定義して条件でだけ使うマクロは並べる()
     {
@@ -1472,14 +1251,9 @@ public sealed class VariantShapeTests
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOfDeclaration(compilation, "_OnlyWithA"));
     }
 
-    /// <summary>
-    /// 並べた分岐で 0 に定義し直したキーワードを値として読む (<c>#if X</c>) ときは、その分岐では成り立たない。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の MobileBasePassPixelShader.usf は、エンジンが定義する <c>MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_*_BLENDING</c> を、
-    /// 色を透過しないマテリアルの分岐 (<c>#else</c>) で 0 に定義し直す。以前は定義されているかで読み、その分岐でも <c>#if</c> が成り立つことにして、
-    /// 書き分けた <c>OutColor</c> を二重の宣言と報告していた (CF0314)。<c>defined(X)</c> は、これまでどおり定義されているかで読む。
-    /// </remarks>
+    // 並べた分岐で 0 に定義し直したキーワードを値として読む (#if X) ときは、その分岐では成り立たない。
+    // Unreal の MobileBasePassPixelShader.usf は、エンジンが定義する MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_*_BLENDING を、色を透過しないマテリアルの分岐 (#else) で 0 に定義し直す。
+    // 以前は定義されているかで読み、その分岐でも #if が成り立つことにして、書き分けた OutColor を二重の宣言と報告していた (CF0314)。defined(X) は、これまでどおり定義されているかで読む。
     [Fact]
     public void 並べた分岐で0に定義し直したキーワードを値として読む()
     {
@@ -1503,14 +1277,9 @@ public sealed class VariantShapeTests
         Assert.Equal("(_DUAL) || (!_THIN)", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_DefinedDual")).ToString());
     }
 
-    /// <summary>
-    /// ヘッダの分岐で定義したマクロで、別のマクロの中身を切り替える形を検証する。
-    /// </summary>
-    /// <remarks>
-    /// URP のヘッダは <c>DOTS_INSTANCING_ON</c> から <c>UNITY_DOTS_INSTANCING_ENABLED</c> を導き、
-    /// それを見て <c>SAMPLE_TEXTURE2D_LIGHTMAP</c> の引数の個数を切り替える。
-    /// 導く側を並べても、切り替える側を既定の構成で正しく選べなければならない。
-    /// </remarks>
+    // ヘッダの分岐で定義したマクロで、別のマクロの中身を切り替える形を検証する。
+    // URP のヘッダは DOTS_INSTANCING_ON から UNITY_DOTS_INSTANCING_ENABLED を導き、それを見て SAMPLE_TEXTURE2D_LIGHTMAP の引数の個数を切り替える。
+    // 導く側を並べても、切り替える側を既定の構成で正しく選べなければならない。
     [Fact]
     public void ヘッダの分岐で導いたマクロで中身を切り替えても既定の構成を崩さない()
     {
@@ -1521,14 +1290,9 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Diagnostics);
     }
 
-    /// <summary>
-    /// 古いキーワードが新しいキーワードの名前を定義する形を検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の Lit は、廃止した <c>_ENABLESPECULAROCCLUSION</c> が有効なら
-    /// <c>_SPECULAR_OCCLUSION_FROM_BENT_NORMAL_MAP</c> を定義して、新しいコードを通す。
-    /// 新しいキーワードの分岐は「新しいキーワードか古いキーワードのとき」に存在する。
-    /// </remarks>
+    // 古いキーワードが新しいキーワードの名前を定義する形を検証する。
+    // HDRP の Lit は、廃止した _ENABLESPECULAROCCLUSION が有効なら_SPECULAR_OCCLUSION_FROM_BENT_NORMAL_MAP を定義して、新しいコードを通す。
+    // 新しいキーワードの分岐は「新しいキーワードか古いキーワードのとき」に存在する。
     [Fact]
     public void キーワードの名前を別のキーワードで定義する形は条件を足し合わせて並べる()
     {
@@ -1541,13 +1305,8 @@ public sealed class VariantShapeTests
             ConditionOfDeclaration(compilation, "_WithFeature"));
     }
 
-    /// <summary>
-    /// ヘッダの並べた分岐の中の <c>#undef</c> を、条件として扱えないものとして並べ直すことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 「<c>_A</c> のときは定義されていない」は、定義がある条件を足し合わせても書けない。
-    /// 並べたままにすると <c>X</c> がどの構成でも消え、<c>_WithX</c> がどの構成にも無いことになる。
-    /// </remarks>
+    // ヘッダの並べた分岐の中の #undef を、条件として扱えないものとして並べ直すことを検証する。
+    // 「_A のときは定義されていない」は、定義がある条件を足し合わせても書けない。並べたままにすると X がどの構成でも消え、_WithX がどの構成にも無いことになる。
     [Fact]
     public void ヘッダの並べた分岐でマクロを消すなら並べずに展開し直す()
     {
@@ -1558,21 +1317,11 @@ public sealed class VariantShapeTests
         Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOfDeclaration(compilation, "_WithX"));
     }
 
-    /// <summary>
-    /// 並べられなかったキーワードで定義したマクロを、ヘッダの条件で見る形を検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の Lit.shader は <c>#ifdef _HEIGHTMAP</c> の中で <c>_CONSERVATIVE_DEPTH_OFFSET</c> を定義し、
-    /// core の D3D11.hlsl がそれを見て <c>SV_POSITION_QUALIFIERS</c> を <c>#undef</c> して定義し直す。
-    /// <para>
-    /// ヘッダの <c>#ifdef _CONSERVATIVE</c> は <c>_HEIGHTMAP</c> の条件として並べ、その中の <c>#undef</c> は、それまでの定義の条件を縮める。
-    /// <c>QUALIFIERS</c> を使用する <c>struct V</c> は、定義ごとに複製する。
-    /// 既定の木のマクロ表には、既定の構成 (<c>_HEIGHTMAP</c> が無効) の定義が入る。
-    /// </para>
-    /// <para>
-    /// 以前は、並べた分岐の <c>#undef</c> を条件として書けないとして <c>_HEIGHTMAP</c> を並べ直し、構成を作っていた。
-    /// </para>
-    /// </remarks>
+    // 並べられなかったキーワードで定義したマクロを、ヘッダの条件で見る形を検証する。
+    // HDRP の Lit.shader は #ifdef _HEIGHTMAP の中で _CONSERVATIVE_DEPTH_OFFSET を定義し、core の D3D11.hlsl がそれを見て SV_POSITION_QUALIFIERS を #undef して定義し直す。
+    // ヘッダの #ifdef _CONSERVATIVE は _HEIGHTMAP の条件として並べ、その中の #undef は、それまでの定義の条件を縮める。
+    // QUALIFIERS を使用する struct V は、定義ごとに複製する。既定の木のマクロ表には、既定の構成 (_HEIGHTMAP が無効) の定義が入る。
+    // 以前は、並べた分岐の #undef を条件として書けないとして _HEIGHTMAP を並べ直し、構成を作っていた。
     [Fact]
     public void ヘッダの並べた分岐のundefは定義の条件を縮めて使用する文を複製する()
     {
@@ -1592,13 +1341,8 @@ public sealed class VariantShapeTests
             result.ConditionalRegions.Single(r => r.IsHoisted && result.Tokens.Skip(r.Start).Take(r.Length).Any(t => t.Text == "linear")).Condition);
     }
 
-    /// <summary>
-    /// 並べてよい領域を、取り込んだヘッダの中でも位置で決めることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// バリアントは既定の構成が並べた領域だけを並べる。ヘッダの判断もマクロの状態で変わるので、
-    /// ヘッダの領域も記録と制限の対象にする。
-    /// </remarks>
+    // 並べてよい領域を、取り込んだヘッダの中でも位置で決めることを検証する。
+    // バリアントは既定の構成が並べた領域だけを並べる。ヘッダの判断もマクロの状態で変わるので、ヘッダの領域も記録と制限の対象にする。
     [Fact]
     public void 並べてよい領域はヘッダの中でも位置で決める()
     {
@@ -1628,15 +1372,9 @@ public sealed class VariantShapeTests
             d => d.Symbol == "_A" && d.Reason == BothBranchDeclineReason.OutsideDefaultMergedRegions);
     }
 
-    /// <summary>
-    /// バリアントが、キーワードで導いたマクロの条件を既定の構成と同じに読むことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の Lit.shader は <c>#if !defined(_DISABLE_SSR_TRANSPARENT)</c> の中で <c>WRITE_NORMAL_BUFFER</c> を定義し、
-    /// <c>#ifdef WRITE_NORMAL_BUFFER</c> で取り込むヘッダを切り替える。
-    /// バリアントがマクロの条件を覚えずに展開すると、その分岐を並べず、関係の無いキーワードのバリアントでも
-    /// 既定の木との違いが出て、そのキーワードの否定が条件に付く。
-    /// </remarks>
+    // バリアントが、キーワードで導いたマクロの条件を既定の構成と同じに読むことを検証する。
+    // HDRP の Lit.shader は #if !defined(_DISABLE_SSR_TRANSPARENT) の中で WRITE_NORMAL_BUFFER を定義し、#ifdef WRITE_NORMAL_BUFFER で取り込むヘッダを切り替える。
+    // バリアントがマクロの条件を覚えずに展開すると、その分岐を並べず、関係の無いキーワードのバリアントでも既定の木との違いが出て、そのキーワードの否定が条件に付く。
     [Fact]
     public void バリアントもキーワードで導いたマクロの条件を覚えて並べる()
     {
@@ -1648,28 +1386,23 @@ public sealed class VariantShapeTests
         Assert.Equal(SymbolCondition.Symbol("_B", false), ConditionOfDeclaration(compilation, "_WithWnb"));
     }
 
-    /// <summary>関数 2 つが、それぞれ別のキーワードで文の途中から分かれるコード。</summary>
+    // 関数 2 つが、それぞれ別のキーワードで文の途中から分かれるコード。
     private const string TwoIndependentSplits =
         "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n"
         + "float F() {\n    float m\n#ifdef _A\n        = 1\n#else\n        = 2\n#endif\n        ;\n    return m;\n}\n"
         + "float G() {\n    float n\n#ifdef _B\n        = 3\n#else\n        = 4\n#endif\n        ;\n    return n;\n}";
 
-    /// <summary>木の中から、その名前の変数の宣言を探す。</summary>
-    /// <param name="program">対象の木。</param>
-    /// <param name="name">変数の名前。</param>
-    /// <returns>見つかった宣言。</returns>
+    // 木の中から、その名前の変数の宣言を探す。
+    // program は対象の木。
+    // name は変数の名前。
+    // 見つかった宣言。
     private static VariableDeclarationSyntax FindDeclaration(AnalyzedProgram program, string name)
         => program.Tree.Root.DescendantNodesAndSelf()
             .OfType<VariableDeclarationSyntax>()
             .First(d => d.Variables.Any(v => v.Name == name));
 
-    /// <summary>
-    /// 互いに関係しないキーワードを 1 つの構成にまとめ、違いごとにそのキーワードの条件を付けることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// まとめた木の <c>float m = 1</c> は <c>_A</c> だけで現れる。論理積 (<c>_A かつ _B</c>) を付けると、
-    /// <c>_A</c> だけを有効にした構成にこの宣言が無いことになる。
-    /// </remarks>
+    // 互いに関係しないキーワードを 1 つの構成にまとめ、違いごとにそのキーワードの条件を付けることを検証する。
+    // まとめた木の float m = 1 は _A だけで現れる。論理積 (_A かつ _B) を付けると、_A だけを有効にした構成にこの宣言が存在しないことになる。
     [Fact]
     public void 互いに関係しないキーワードは1つの構成にまとめる()
     {
@@ -1686,13 +1419,8 @@ public sealed class VariantShapeTests
         Assert.Equal(SymbolCondition.Symbol("_B"), map.GetCondition(FindDeclaration(packed, "n")));
     }
 
-    /// <summary>
-    /// 一方のキーワードの違いが、もう一方の違いで使う名前を宣言するならまとめないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>_A</c> だけを有効にした構成では <c>_Extra</c> が宣言されておらず、コンパイルできない。
-    /// まとめた木では <c>_B</c> が <c>_Extra</c> を宣言するので、その誤りが隠れる。
-    /// </remarks>
+    // 一方のキーワードの違いが、もう一方の違いで使う名前を宣言するならまとめないことを検証する。
+    // _A だけを有効にした構成では _Extra が宣言されておらず、コンパイルできない。まとめた木では _B が _Extra を宣言するので、その誤りが隠れる。
     [Fact]
     public void 一方が宣言する名前をもう一方が使うならまとめない()
     {
@@ -1755,14 +1483,9 @@ public sealed class VariantShapeTests
             compilation.GetConditionMap().GetCondition(FindDeclaration(compilation.SymbolVariants[0], "m")));
     }
 
-    /// <summary>
-    /// 並べなかった <c>#elif</c> に <c>defined</c> 無しで書いたキーワードも、条件に現れたものとして数えることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// core の FunctionTestsWave.compute は <c>#if EMULATE_WAVE_SIZE_8 ... #elif EMULATE_WAVE_SIZE_16</c> の形で見る。
-    /// 並べなかった <c>#elif</c> の名前は記録されず、「条件のどこにも現れない」(CF0202) と報告され、
-    /// そのキーワードを有効にした構成も作られなかった。
-    /// </remarks>
+    // 並べなかった #elif に defined 無しで書いたキーワードも、条件に現れたものとして数えることを検証する。
+    // core の FunctionTestsWave.compute は #if EMULATE_WAVE_SIZE_8 ... #elif EMULATE_WAVE_SIZE_16 の形で見る。
+    // 並べなかった #elif の名前は記録されず、「条件のどこにも現れない」(CF0202) と報告され、そのキーワードを有効にした構成も作られなかった。
     [Fact]
     public void 並べなかったelifに書いたキーワードも条件に現れたものとして展開する()
     {
@@ -1773,19 +1496,9 @@ public sealed class VariantShapeTests
         Assert.Equal("_A / _B", DescribeVariants(compilation));
     }
 
-    /// <summary>
-    /// 並べ直しのために外したキーワードで、条件がヘッダにしか無いものも、有効にした構成を作ることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 並べる対象から外したキーワードの条件は、並べられなかったとも記録されない。
-    /// 解析しているファイルに条件が無いと、候補のどこにも入らず、何も伝えずに調べないままになっていた。
-    /// </para>
-    /// <para>
-    /// 今は、ヘッダが <c>#ifdef _A</c> の中で定義した <c>V</c> を使用する文を、定義が存在する構成と存在しない構成に複製するので、並べ直さない。
-    /// ヘッダの <c>_A</c> の分岐も既定の木に並ぶ。
-    /// </para>
-    /// </remarks>
+    // 並べ直しのために外したキーワードで、条件がヘッダにしか無いものも、有効にした構成を作ることを検証する。
+    // 並べる対象から外したキーワードの条件は、並べられなかったとも記録されない。解析しているファイルに条件が無いと、候補のどこにも入らず、何も伝えずに調べないままになっていた。
+    // 今は、ヘッダが #ifdef _A の中で定義した V を使用する文を、定義が存在する構成と存在しない構成に複製するので、並べ直さない。ヘッダの _A の分岐も既定の木に並ぶ。
     [Fact]
     public void 並べ直しで外したキーワードは条件がヘッダにしか無くても展開する()
     {
@@ -1801,14 +1514,9 @@ public sealed class VariantShapeTests
             compilation.Programs[0].Tree.PreprocessResult.ConditionalRegions.Where(r => r.IsHoisted).Select(r => r.Condition));
     }
 
-    /// <summary>
-    /// バリアントにしか無いノードに、そのバリアントが並べた分岐の条件も付くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の LutBuilder3D.compute は、<c>TONEMAPPING_ACES_APPROX</c> の木でだけ現れる呼び出しが
-    /// 並べた <c>#ifdef HDR_COLORSPACE_CONVERSION</c> の中にある。並べた範囲を既定の木からしか集めていなかったため、
-    /// 呼び出しに <c>HDR_COLORSPACE_CONVERSION</c> が付かず、その定義が無い構成があると誤って報告していた (CF0311)。
-    /// </remarks>
+    // バリアントにしか無いノードに、そのバリアントが並べた分岐の条件も付くことを検証する。
+    // HDRP の LutBuilder3D.compute は、TONEMAPPING_ACES_APPROX の木でだけ現れる呼び出しが並べた #ifdef HDR_COLORSPACE_CONVERSION の中にある。
+    // 並べた範囲を既定の木からしか集めていなかったため、呼び出しに HDR_COLORSPACE_CONVERSION が付かず、その定義が存在しない構成があると誤って報告していた (CF0311)。
     [Fact]
     public void バリアントにしか無いノードにもその木で並べた分岐の条件が付く()
     {
@@ -1858,15 +1566,9 @@ public sealed class VariantShapeTests
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOfDeclaration(second, "_OnlyWithA"));
     }
 
-    /// <summary>
-    /// 前の分岐がどの構成でも成り立たない <c>#elif</c> を、最初の <c>#if</c> と同じく並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 前の分岐が構成によらず外れると、その <c>#elif</c> が実際の最初の分岐になる。
-    /// 以前は「並べなかった <c>#if</c> に続く <c>#elif</c>」と数え、構成ごとに展開していた。
-    /// Shaderlyn が Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、頂点ファクトリの番号ごとに
-    /// <c>#if SHADERLYN_VERTEX_FACTORY == 0</c> / <c>#elif ... == 1</c> と分けるので、宣言した値より前の分岐はすべてこの形になる。
-    /// </remarks>
+    // 前の分岐がどの構成でも成り立たない #elif を、最初の #if と同じく並べることを検証する。
+    // 前の分岐が構成によらず外れると、その #elif が実際の最初の分岐になる。以前は「並べなかった #if に続く #elif」と数え、構成ごとに展開していた。
+    // Shaderlyn が Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、頂点ファクトリの番号ごとに#if SHADERLYN_VERTEX_FACTORY == 0 / #elif ... == 1 と分けるので、宣言した値より前の分岐はすべてこの形になる。
     [Fact]
     public void 前の分岐がどの構成でも外れる_elif_は最初の分岐として並べる()
     {
@@ -1879,13 +1581,9 @@ public sealed class VariantShapeTests
             d => d.Reason == BothBranchDeclineReason.FollowsUnmergedBranch);
     }
 
-    /// <summary>
-    /// 条件付きで定義したマクロを、入れ子の条件や <c>#define</c> の本体で見るだけの領域を並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 指令の行の名前は呼び出しではない。以前は「構成で変わるマクロを呼んでいる」(CallsConfigurationDependentMacro) と数え、
-    /// 構成ごとに展開していた (HDRP の ProbeVolume.hlsl の <c>#ifndef PROBE_VOLUMES_L2</c> の中の <c>#ifndef USE_APV_PROBE_OCCLUSION</c>)。
-    /// </remarks>
+    // 条件付きで定義したマクロを、入れ子の条件や #define の本体で見るだけの領域を並べることを検証する。
+    // 指令の行の名前は呼び出しではない。
+    // 以前は「構成で変わるマクロを呼んでいる」(CallsConfigurationDependentMacro) と数え、構成ごとに展開していた (HDRP の ProbeVolume.hlsl の #ifndef PROBE_VOLUMES_L2 の中の #ifndef USE_APV_PROBE_OCCLUSION)。
     [Fact]
     public void 条件付きのマクロを入れ子の条件と定義の本体で見るだけの領域は並べる()
     {
@@ -1900,9 +1598,7 @@ public sealed class VariantShapeTests
             d => d.Reason == BothBranchDeclineReason.CallsConfigurationDependentMacro);
     }
 
-    /// <summary>
-    /// 値の軸で、宣言した値より前の分岐が外れる <c>#elif</c> の連なりを並べることを検証する。
-    /// </summary>
+    // 値の軸で、宣言した値より前の分岐が外れる #elif の連なりを並べることを検証する。
     [Fact]
     public void 値の軸で前の値の分岐が外れる_elif_は並べる()
     {
@@ -1930,14 +1626,9 @@ public sealed class VariantShapeTests
         Assert.DoesNotContain(result.Tokens, t => t.Text == "_Zero");
     }
 
-    /// <summary>
-    /// 値の軸を別名のマクロを通して比べる条件も、値を列挙して読むことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の SSDSpatialAccumulation.usf は <c>#define CONFIG_SIGNAL_PROCESSING DIM_SIGNAL_PROCESSING</c> と書き、
-    /// 取り込む SSDCommon.ush などは <c>#if CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_REFLECTIONS</c> と比べる。
-    /// 以前は条件を読めず、値ごとの構成に展開していた。
-    /// </remarks>
+    // 値の軸を別名のマクロを通して比べる条件も、値を列挙して読むことを検証する。
+    // Unreal の SSDSpatialAccumulation.usf は #define CONFIG_SIGNAL_PROCESSING DIM_SIGNAL_PROCESSING と書き、取り込む SSDCommon.ush などは #if CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_REFLECTIONS と比べる。
+    // 以前は条件を読めず、値ごとの構成に展開していた。
     [Fact]
     public void 値の軸を別名のマクロを通して比べる条件も読む()
     {
@@ -1969,14 +1660,9 @@ public sealed class VariantShapeTests
         }
     }
 
-    /// <summary>
-    /// ヘッダが書き分けたマクロを、別のマクロの実引数の中で使用する文も、定義ごとに複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 実引数の中のマクロは、外側のマクロを展開する途中で展開されるので、その名前を処理する時点では文の途中である。
-    /// 以前は複製せず、使用したシンボルを並べ直して構成ごとに展開していた
-    /// (HDRP の LitDataIndividualLayer.hlsl の <c>SAMPLE_UVMAPPING_TEXTURE2D(ADD_IDX(_MaskMap), SAMPLER_MASKMAP_IDX, ...)</c>)。
-    /// </remarks>
+    // ヘッダが書き分けたマクロを、別のマクロの実引数の中で使用する文も、定義ごとに複製することを検証する。
+    // 実引数の中のマクロは、外側のマクロを展開する途中で展開されるので、その名前を処理する時点では文の途中である。
+    // 以前は複製せず、使用したシンボルを並べ直して構成ごとに展開していた(HDRP の LitDataIndividualLayer.hlsl の SAMPLE_UVMAPPING_TEXTURE2D(ADD_IDX(_MaskMap), SAMPLER_MASKMAP_IDX, ...))。
     [Fact]
     public void 書き分けたマクロを別のマクロの実引数で使用する文は定義ごとに複製する()
     {
@@ -1996,15 +1682,9 @@ public sealed class VariantShapeTests
                 .Select(r => result.Tokens.Skip(r.Start).Take(r.Length).First(t => t.Text.StartsWith('s') && t.Text.Length == 2).Text));
     }
 
-    /// <summary>
-    /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>SAMP</c> は 16 の定義と、どの定義も存在しない構成の 17 通りで、上限 (16) を超える。
-    /// <c>#ifdef _M1</c> の中で成り立つのは、<c>_M0</c> の定義と <c>_M1</c> の定義の 2 通りである。
-    /// 以前は絞らずに上限と比較して複製せず、使用したシンボルを並べ直していた
-    /// (HDRP の LayeredLitData.hlsl の <c>SAMPLER_THICKNESSMAP_IDX</c>)。
-    /// </remarks>
+    // 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
+    // SAMP は 16 の定義と、どの定義も存在しない構成の 17 通りで、上限 (16) を超える。#ifdef _M1 の中で成り立つのは、_M0 の定義と _M1 の定義の 2 通りである。
+    // 以前は絞らずに上限と比較して複製せず、使用したシンボルを並べ直していた(HDRP の LayeredLitData.hlsl の SAMPLER_THICKNESSMAP_IDX)。
     [Fact]
     public void 書き分けた定義が上限を超えても分岐の条件で絞れば複製する()
     {
@@ -2026,15 +1706,9 @@ public sealed class VariantShapeTests
                 .Select(r => result.Tokens.Skip(r.Start).Take(r.Length).First(t => t.Text.StartsWith('s') && t.Text.Length == 2).Text));
     }
 
-    /// <summary>
-    /// 値の軸の値ごとに同じ本体で定義したマクロの値を、条件で読み取ることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、<c>MANUAL_VERTEX_FETCH</c> を頂点ファクトリの値ごとに <c>1</c> と定義し、
-    /// LocalVertexFactory.ush が <c>#ifndef</c> で <c>0</c> と定義してから <c>#if MANUAL_VERTEX_FETCH</c> で使用する。
-    /// 以前は値ごとの定義を別々の分岐として数え、複製の上限を超えるとして条件でマクロの値を読み取らず、値の条件をすべて並べ直していた。
-    /// 本体が同じ定義は 1 つの分岐にまとめ、条件でマクロの値を読み取る処理は上限と比較しない。
-    /// </remarks>
+    // 値の軸の値ごとに同じ本体で定義したマクロの値を、条件で読み取ることを検証する。
+    // Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、MANUAL_VERTEX_FETCH を頂点ファクトリの値ごとに 1 と定義し、LocalVertexFactory.ush が #ifndef で 0 と定義してから #if MANUAL_VERTEX_FETCH で使用する。
+    // 以前は値ごとの定義を別々の分岐として数え、複製の上限を超えるとして条件でマクロの値を読み取らず、値の条件をすべて並べ直していた。本体が同じ定義は 1 つの分岐にまとめ、条件でマクロの値を読み取る処理は上限と比較しない。
     [Fact]
     public void 値ごとに同じ本体で定義したマクロの値を条件で読み取る()
     {
@@ -2066,15 +1740,9 @@ public sealed class VariantShapeTests
         Assert.Contains(result.Tokens, t => t.Text == "_Auto");
     }
 
-    /// <summary>
-    /// 最初の取り込みが並べた分岐の中にあるヘッダの、インクルードガードの領域を並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 2 度目の取り込みのガードの条件は「最初の取り込みが無かった構成」(<c>!DEBUG_DISPLAY</c>) になる。
-    /// 中身は最初の取り込みと同じなので、中で定義するマクロも、どの構成でも同じ本体の定義になる。
-    /// 以前は、中で <c>#include</c> し、コードで使用するマクロを書き分けているとして並べず (<c>RegionSwitchesIncludes</c>)、
-    /// ヘッダの中のほかの領域もすべて並べなかった (URP の GlobalIllumination.hlsl・Debug.hlsl)。
-    /// </remarks>
+    // 最初の取り込みが並べた分岐の中にあるヘッダの、インクルードガードの領域を並べることを検証する。
+    // 2 度目の取り込みのガードの条件は「最初の取り込みが無かった構成」(!DEBUG_DISPLAY) になる。中身は最初の取り込みと同じなので、中で定義するマクロも、どの構成でも同じ本体の定義になる。
+    // 以前は、中で #include し、コードで使用するマクロを書き分けているとして並べず (RegionSwitchesIncludes)、ヘッダの中のほかの領域もすべて並べなかった (URP の GlobalIllumination.hlsl・Debug.hlsl)。
     [Fact]
     public void 並べた分岐の中で最初に取り込んだヘッダのインクルードガードは並べる()
     {
@@ -2092,14 +1760,10 @@ public sealed class VariantShapeTests
         Assert.Empty(result.BothBranchDeclines);
     }
 
-    /// <summary>
-    /// 2 度取り込んだヘッダが同じ本体で定義したマクロを、定義が存在する構成と存在しない構成に複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// URP の GlobalIllumination.hlsl は、キーワード <c>_REFLECTION_PROBE_BLENDING</c> が無ければ <c>0</c> と定義し、コードで <c>if (_REFLECTION_PROBE_BLENDING)</c> と使用する。
-    /// 最初の取り込みが <c>DEBUG_DISPLAY</c> の中にあると、同じ本体の定義が 2 つ記録される。
-    /// 以前は「定義が 1 つだけ」の判定を、本体が同じ定義をまとめる前に行い、定義が 2 つあるのに本体が同じなので複製できないとして並べ直していた。
-    /// </remarks>
+    // 2 度取り込んだヘッダが同じ本体で定義したマクロを、定義が存在する構成と存在しない構成に複製することを検証する。
+    // URP の GlobalIllumination.hlsl は、キーワード _REFLECTION_PROBE_BLENDING が無ければ 0 と定義し、コードで if (_REFLECTION_PROBE_BLENDING) と使用する。
+    // 最初の取り込みが DEBUG_DISPLAY の中にあると、同じ本体の定義が 2 つ記録される。
+    // 以前は「定義が 1 つだけ」の判定を、本体が同じ定義をまとめる前に行い、定義が 2 つあるのに本体が同じなので複製できないとして並べ直していた。
     [Fact]
     public void 二度取り込んだヘッダが同じ本体で定義したマクロも定義の有無で複製する()
     {
@@ -2114,14 +1778,9 @@ public sealed class VariantShapeTests
         Assert.True(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts.IsDefaultOrEmpty);
     }
 
-    /// <summary>
-    /// 本体に <c>defined</c> を含むマクロを条件に書いた <c>#if</c> を、本体の条件として並べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の LayeredLitData.hlsl は <c>#define LAYERS_HEIGHTMAP_ENABLE (defined(_HEIGHTMAP0) || ... || (_LAYER_COUNT &gt; 2 &amp;&amp; defined(_HEIGHTMAP2)))</c> と定義し、
-    /// <c>#if LAYERS_HEIGHTMAP_ENABLE</c> と書く。fxc と DXC は、展開から出てきた <c>defined</c> も評価する。
-    /// 以前は条件を解析できないとして並べず、構成ごとに展開していた。
-    /// </remarks>
+    // 本体に defined を含むマクロを条件に書いた #if を、本体の条件として並べることを検証する。
+    // HDRP の LayeredLitData.hlsl は #define LAYERS_HEIGHTMAP_ENABLE (defined(_HEIGHTMAP0) || ... || (_LAYER_COUNT > 2 && defined(_HEIGHTMAP2))) と定義し、#if LAYERS_HEIGHTMAP_ENABLE と書く。
+    // fxc と DXC は、展開から出てきた defined も評価する。以前は条件を解析できないとして並べず、構成ごとに展開していた。
     [Fact]
     public void 本体にdefinedを含むマクロの条件は本体の条件として並べる()
     {
@@ -2138,22 +1797,12 @@ public sealed class VariantShapeTests
         Assert.Contains(result.Tokens, t => t.Text == "_Enabled");
     }
 
-    /// <summary>
-    /// 並べた分岐で書き分けたマクロを、定義が 1 つに決まる分岐の中で使用しても並べ直さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>_DEBUG</c> の中で初めて取り込んだヘッダは、<c>_DEBUG</c> と <c>!_DEBUG</c> の 2 回、<c>_B</c> で書き分けた定義を記録する。
-    /// Keys.hlsl が <c>_B</c> のときに <c>_A</c> を <c>#undef</c> するので、<c>#ifdef _A</c> の中は <c>_A &amp;&amp; !_B</c> で、どちらの記録も同じ定義
-    /// (<c>for</c> のループを開く側) になり、マクロ表の定義 (最後に実行した <c>#else</c> の側) と同じである。
-    /// </para>
-    /// <para>
-    /// ループを開くマクロで、本体に <c>#ifdef _L</c> があるので、文を複製しないで展開する。
-    /// 以前は「並べた分岐で定義したマクロをコードで使用した」と数え、<c>_DEBUG</c> と <c>_B</c> を並べ直していた
-    /// (URP の Lighting.hlsl の <c>#ifdef _ADDITIONAL_LIGHTS_VERTEX</c> の中の <c>LIGHT_LOOP_BEGIN</c>。RealtimeLights.hlsl を <c>DEBUG_DISPLAY</c> の中で初めて取り込み、
-    /// Core.hlsl が <c>_CLUSTER_LIGHT_LOOP</c> のときに <c>_ADDITIONAL_LIGHTS_VERTEX</c> を <c>#undef</c> する)。
-    /// </para>
-    /// </remarks>
+    // 並べた分岐で書き分けたマクロを、定義が 1 つに決まる分岐の中で使用しても並べ直さないことを検証する。
+    // _DEBUG の中で初めて取り込んだヘッダは、_DEBUG と !_DEBUG の 2 回、_B で書き分けた定義を記録する。
+    // Keys.hlsl が _B のときに _A を #undef するので、#ifdef _A の中は _A && !_B で、どちらの記録も同じ定義(for のループを開く側) になり、マクロ表の定義 (最後に実行した #else の側) と同じである。
+    // ループを開くマクロで、本体に #ifdef _L があるので、文を複製しないで展開する。
+    // 以前は「並べた分岐で定義したマクロをコードで使用した」と数え、_DEBUG と _B を並べ直していた(URP の Lighting.hlsl の #ifdef _ADDITIONAL_LIGHTS_VERTEX の中の LIGHT_LOOP_BEGIN。
+    // RealtimeLights.hlsl を DEBUG_DISPLAY の中で初めて取り込み、Core.hlsl が _CLUSTER_LIGHT_LOOP のときに _ADDITIONAL_LIGHTS_VERTEX を #undef する)。
     [Fact]
     public void 並べた分岐で書き分けたマクロを定義が1つに決まる分岐で使用しても並べ直さない()
     {

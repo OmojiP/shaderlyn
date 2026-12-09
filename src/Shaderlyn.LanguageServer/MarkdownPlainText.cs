@@ -2,28 +2,16 @@ using System.Text;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// ホバーと補完の説明の Markdown を、プレーンテキストに書き換える。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Markdown を表示できないエディタ (Visual Studio 2022 など) は、初期化の要求で
-/// ホバーの <c>contentFormat</c> や補完の <c>documentationFormat</c> に <c>plaintext</c> だけを申告する。
-/// Markdown のまま送ると、<c>`float4 frag()`</c> のように記号がそのまま表示される。
-/// </para>
-/// <para>
-/// 説明で使う書き方は、コードブロック・行内のコード・太字・箇条書きだけである。
-/// コードブロックは囲みの行を外して中身を残し、行内のコードと太字は記号を外す。
-/// 箇条書きの <c>- </c> はプレーンテキストでも読めるので残す。コードブロックの中は書き換えない。
-/// </para>
-/// </remarks>
+// ホバーと補完の説明の Markdown を、プレーンテキストに書き換える。
+// Markdown を表示できないエディタ (Visual Studio 2022 など) は、初期化の要求でホバーの contentFormat や補完の documentationFormat に plaintext だけを申告する。
+// Markdown のまま送ると、`float4 frag()` のように記号がそのまま表示される。
+// 説明で使う書き方は、コードブロック・行内のコード・太字・箇条書きだけである。コードブロックは囲みの行を外して中身を残し、行内のコードと太字は記号を外す。箇条書きの -  はプレーンテキストでも読めるので残す。
+// コードブロックの中は書き換えない。
 internal static class MarkdownPlainText
 {
-    /// <summary>
-    /// Markdown をプレーンテキストに書き換える。
-    /// </summary>
-    /// <param name="markdown">ホバーや補完の説明の Markdown。</param>
-    /// <returns>プレーンテキスト。</returns>
+    // Markdown をプレーンテキストに書き換える。
+    // markdown はホバーや補完の説明の Markdown。
+    // プレーンテキスト。
     public static string Convert(string markdown)
     {
         string[] lines = markdown.Split('\n');

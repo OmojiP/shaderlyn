@@ -7,26 +7,22 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Semantics;
 
-/// <summary>
-/// 識別子が指すグローバル変数の宣言が、どの構成にあるかを求める。
-/// </summary>
+/// <summary>識別子が指すグローバル変数の宣言が、どの構成にあるかを求める。</summary>
 public sealed partial class ShaderCompilation
 {
-    /// <summary>グローバル変数の宣言の索引 (<see cref="TryGetIdentifierUndeclaredCondition"/>)。初めて使うときに作る。</summary>
+    // グローバル変数の宣言の索引 (TryGetIdentifierUndeclaredCondition)。初めて使うときに作る。
     private GlobalVariableIndex? _globalVariables;
 
-    /// <summary>
-    /// 識別子が指すグローバル変数が宣言されていない構成があるかを調べ、あればその構成を返す。
-    /// </summary>
+    /// <summary>識別子が指すグローバル変数が宣言されていない構成があるかを調べ、あればその構成を返す。</summary>
     /// <param name="identifier">使っている識別子。</param>
     /// <param name="program">識別子のある木。</param>
-    /// <param name="undeclared">識別子を使っていて、宣言が無い構成 (読める形に簡約したもの)。どの構成でもなら <see cref="SymbolCondition.Always"/>。</param>
-    /// <returns>
-    /// 宣言が無い構成があれば <see langword="true"/>。どの構成にも宣言があるか、判断できなければ <see langword="false"/>。
-    /// </returns>
+    /// <param name="undeclared">
+    /// 識別子を使っていて、宣言が存在しない構成 (読める形に簡約したもの)。どの構成でもなら <see cref="SymbolCondition.Always"/>。
+    /// </param>
+    /// <returns>宣言が存在しない構成があれば <see langword="true"/>。どの構成にも宣言があるか、判断できなければ <see langword="false"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>対象はグローバル変数 (定数バッファのメンバーを含む) である。</b>
+    /// 対象はグローバル変数 (定数バッファのメンバーを含む) である。
     /// その位置で局所変数か仮引数を指す名前、そのコードブロックのどの木でもグローバル変数として宣言されていない名前
     /// (関数や構造体のメンバー、どこにも宣言の無い名前。後者は CF0310 の範囲) には <see langword="false"/> を返す。
     /// </para>
@@ -36,7 +32,7 @@ public sealed partial class ShaderCompilation
     /// <list type="number">
     ///   <item><description>使う側の条件 = その位置の条件 × その木が表す構成 (<see cref="GetTreeConfiguration"/>)</description></item>
     ///   <item><description>宣言がある条件 = その木の、同じ名前のグローバル変数の宣言の条件の和</description></item>
-    ///   <item><description>宣言が無い構成 = 使う側の条件 ∧ ¬宣言がある条件</description></item>
+    ///   <item><description>宣言が存在しない構成 = 使う側の条件 ∧ ¬宣言がある条件</description></item>
     ///   <item><description>ありえない構成と、<c>#error</c> に到達する構成を除く (<see cref="IsPossibleIn"/>)</description></item>
     /// </list>
     /// <para>
@@ -94,37 +90,27 @@ public sealed partial class ShaderCompilation
         return true;
     }
 
-    /// <summary>グローバル変数の宣言を、コードブロックごとの名前と、木ごとの「宣言がある条件」に分けて持つ。</summary>
-    /// <remarks>
-    /// <para>
-    /// 木ごとに、その木の宣言 (取り込んだヘッダのものも含む) を数える。既定の木には、バリアントの木から足す宣言も数える。
-    /// 同じ名前の宣言が複数の条件の下にあるなら、その和が宣言のある条件である。
-    /// </para>
-    /// <para>
-    /// <b>使う側も宣言の側も、木ごとに比べる (使う側にはその木が表す構成を掛ける)。</b>
-    /// 以前は既定の木の宣言とバリアントの木から足す宣言だけを数え、バリアントの木にしか無い宣言は条件を分からないとしていた。
-    /// 既定の値で読んだ連なりの宣言 (<c>#if LIGHT_SOURCE_MODE == 0</c> の側) は木の中で条件を持たないので、
-    /// ほかの値の構成にも宣言があることになるか、その構成の宣言を「無い」と取り違えていた
-    /// (Unreal の CapsuleShadowShaders.usf)。
-    /// </para>
-    /// </remarks>
+    // グローバル変数の宣言を、コードブロックごとの名前と、木ごとの「宣言がある条件」に分けて持つ。
+    // 木ごとに、その木の宣言 (取り込んだヘッダのものも含む) を数える。既定の木には、バリアントの木から足す宣言も数える。同じ名前の宣言が複数の条件の下にあるなら、その和が宣言のある条件である。
+    // 使う側も宣言の側も、木ごとに比べる (使う側にはその木が表す構成を掛ける)。以前は既定の木の宣言とバリアントの木から足す宣言だけを数え、バリアントの木にしか無い宣言は条件を分からないとしていた。
+    // 既定の値で読んだ連なりの宣言 (#if LIGHT_SOURCE_MODE == 0 の側) は木の中で条件を持たないので、ほかの値の構成にも宣言があることになるか、その構成の宣言を「無い」と取り違えていた(Unreal の CapsuleShadowShaders.usf)。
     private sealed class GlobalVariableIndex
     {
         private readonly Dictionary<(int Start, string? Kernel), HashSet<string>> _names = [];
         private readonly Dictionary<AnalyzedProgram, Dictionary<string, SymbolCondition>> _byTree = [];
 
-        /// <summary>そのコードブロックのどれかの木で、グローバル変数として宣言されているか。</summary>
+        // そのコードブロックのどれかの木で、グローバル変数として宣言されているか。
         public bool IsDeclaredInBlock((int Start, string? Kernel) block, string name)
             => _names.TryGetValue(block, out HashSet<string>? names) && names.Contains(name);
 
-        /// <summary>その木で宣言がある条件。無ければ <see cref="SymbolCondition.Never"/>、分からなければ <see cref="SymbolCondition.Unknown"/>。</summary>
+        // その木で宣言がある条件。無ければ SymbolCondition.Never、分からなければ SymbolCondition.Unknown。
         public SymbolCondition ConditionIn(AnalyzedProgram program, string name)
             => _byTree.TryGetValue(program, out Dictionary<string, SymbolCondition>? declared)
                && declared.TryGetValue(name, out SymbolCondition present)
                 ? present
                 : SymbolCondition.Never;
 
-        /// <summary>すべての木の宣言を集める。</summary>
+        // すべての木の宣言を集める。
         public static GlobalVariableIndex Collect(ShaderCompilation compilation, ConditionMap condition)
         {
             GlobalVariableIndex index = new();
@@ -174,7 +160,7 @@ public sealed partial class ShaderCompilation
             }
         }
 
-        /// <summary>グローバル変数の宣言を列挙する。定数バッファの中も見る。</summary>
+        // グローバル変数の宣言を列挙する。定数バッファの中も見る。
         private static IEnumerable<VariableDeclarationSyntax> EnumerateGlobalVariables(IEnumerable<DeclarationSyntax> declarations)
         {
             foreach (DeclarationSyntax declaration in declarations)

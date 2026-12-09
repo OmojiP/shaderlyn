@@ -6,98 +6,78 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Configuration;
 
-/// <summary>
-/// <c>.shaderlyn.yaml</c> を読み込む。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>知らないキーは誤りとして報告する。</b>
-/// 綴りを間違えたキーを、何も伝えずに無視すると、
-/// 設定したつもりのルールが効かないまま運用されることになる。
-/// これは静的解析の導入で最も避けたい失敗である。
-/// </para>
-/// <para>
-/// 一方で、問題があっても読み込み自体は失敗させない。
-/// 読めた範囲を返し、問題は <see cref="ShaderlynConfiguration.Problems"/> で報告する。
-/// </para>
-/// </remarks>
+// .shaderlyn.yaml を読み込む。
+// 知らないキーは誤りとして報告する。綴りを間違えたキーを、何も伝えずに無視すると、設定したつもりのルールが効かないまま運用されることになる。これは静的解析の導入で最も避けたい失敗である。
+// 一方で、問題があっても読み込み自体は失敗させない。読めた範囲を返し、問題は ShaderlynConfiguration.Problems で報告する。
 internal static class ConfigurationLoader
 {
-    /// <summary>最上位で認識するキー。</summary>
-    /// <remarks>
-    /// <c>profile</c> は v0.1 の書き方である。今は <c>unity:</c> の節に書く。節の外も、警告を出して読む。
-    /// </remarks>
+    // 最上位で認識するキー。
+    // profile は v0.1 の書き方である。今は unity: の節に書く。節の外も、警告を出して読む。
     private static readonly string[] KnownRootKeys =
     [
         "version", "environment", "unity", "unreal", "hlsl", "glsl", "godot", "slang", "profile", "include-paths", "defines", "symbols", "units", "rules", "report",
     ];
 
-    /// <summary><c>report:</c> の節で認識するキー。</summary>
+    // report: の節で認識するキー。
     private static readonly string[] KnownReportKeys = ["min-severity", "include-trace"];
 
-    /// <summary><c>report: min-severity</c> に形式ごとに書くときの、形式の名前。</summary>
+    // report: min-severity に形式ごとに書くときの、形式の名前。
     private static readonly string[] KnownReportFormats = ["text", "json", "sarif", "github"];
 
-    /// <summary><c>unity:</c> の節で認識するキー。</summary>
+    // unity: の節で認識するキー。
     private static readonly string[] KnownUnityKeys = ["profile", "project", "editor", "generated", "version", "graphics-apis", "shader-compiler-backend"];
 
-    /// <summary><c>unity: graphics-apis</c> で受け付ける名前。</summary>
+    // unity: graphics-apis で受け付ける名前。
     private static readonly string[] KnownGraphicsApis = ["dx11", "dx12", "vulkan", "metal", "gles3", "glcore"];
 
-    /// <summary><c>unreal:</c> の節で認識するキー。</summary>
+    // unreal: の節で認識するキー。
     private static readonly string[] KnownUnrealKeys = ["engine", "project", "generated", "virtual-paths", "permutations"];
 
-    /// <summary><c>hlsl:</c> の節で認識するキー。</summary>
+    // hlsl: の節で認識するキー。
     private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types"];
 
-    /// <summary><c>glsl:</c> の節で認識するキー。</summary>
+    // glsl: の節で認識するキー。
     private static readonly string[] KnownGlslKeys = ["compiler", "target", "spirv", "auto-map-locations", "auto-map-bindings"];
 
-    /// <summary><c>glsl: target</c> に書ける値 (glslang の <c>--target-env</c> と同じ名前)。</summary>
+    // glsl: target に書ける値 (glslang の --target-env と同じ名前)。
     private static readonly string[] KnownGlslTargets = ["vulkan", "vulkan1.0", "vulkan1.1", "vulkan1.2", "vulkan1.3", "vulkan1.4", "opengl"];
 
-    /// <summary><c>slang:</c> の節で認識するキー。</summary>
+    // slang: の節で認識するキー。
     private static readonly string[] KnownSlangKeys = ["target", "unscoped-enums", "experimental-features", "generic-entry-points"];
 
-    /// <summary><c>slang: target</c> に書ける値 (slangc の <c>-target</c> の名前)。</summary>
+    // slang: target に書ける値 (slangc の -target の名前)。
     private static readonly string[] KnownSlangTargets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp"];
 
-    /// <summary><c>godot:</c> の節で認識するキー。</summary>
+    // godot: の節で認識するキー。
     private static readonly string[] KnownGodotKeys = ["project", "renderer"];
 
-    /// <summary><c>godot: renderer</c> に書ける値 (Godot のプロジェクトの設定 <c>rendering/renderer/rendering_method</c> と同じ名前)。</summary>
+    // godot: renderer に書ける値 (Godot のプロジェクトの設定 rendering/renderer/rendering_method と同じ名前)。
     private static readonly string[] KnownGodotRenderers = ["forward_plus", "mobile", "gl_compatibility"];
 
-    /// <summary><c>glsl: spirv</c> に書ける値。</summary>
+    // glsl: spirv に書ける値。
     private static readonly string[] KnownSpirvVersions = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];
 
-    /// <summary><c>units:</c> の要素で認識するキー。</summary>
+    // units: の要素で認識するキー。
     private static readonly string[] KnownUnitKeys = ["files", "entry", "target", "stage", "defines", "symbols"];
 
-    /// <summary>units の stage に書けるステージ (slangc の -stage)。</summary>
+    // units の stage に書けるステージ (slangc の -stage)。
     private static readonly string[] KnownStages =
     [
         "vertex", "fragment", "pixel", "compute", "geometry", "hull", "domain", "mesh", "amplification",
         "raygeneration", "intersection", "anyhit", "closesthit", "miss", "callable",
     ];
 
-    /// <summary><c>symbols:</c> の要素で認識するキー。</summary>
+    // symbols: の要素で認識するキー。
     private static readonly string[] KnownSymbolKeys = ["name", "values", "one-of", "at-most-one"];
 
-    /// <summary>コンパイルのターゲットの形 (<c>ps_6_6</c>)。</summary>
+    // コンパイルのターゲットの形 (ps_6_6)。
     private static readonly System.Text.RegularExpressions.Regex TargetPattern =
         new("^(ps|vs|gs|hs|ds|cs|lib|ms|as)_[0-9]+_[0-9]+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    /// <summary>
-    /// 指定したフォルダーから上へ辿って設定ファイルを探す。
-    /// </summary>
-    /// <param name="startDirectory">探索を開始するフォルダー。</param>
-    /// <returns>見つかった設定ファイルのパス。見つからない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// リポジトリのルートに置く運用を想定している。
-    /// 解析対象のパスからルートまでを辿ることで、
-    /// どのフォルダーから実行しても同じ設定が使われるようにする。
-    /// </remarks>
+    // 指定したフォルダーから上へ辿って設定ファイルを探す。
+    // startDirectory は探索を開始するフォルダー。
+    // 見つかった設定ファイルのパス。見つからない場合は null。
+    // リポジトリのルートに置く運用を想定している。解析対象のパスからルートまでを辿ることで、どのフォルダーから実行しても同じ設定が使われるようにする。
     public static string? FindConfigurationFile(string startDirectory)
     {
         ArgumentNullException.ThrowIfNull(startDirectory);
@@ -126,14 +106,10 @@ internal static class ConfigurationLoader
         return null;
     }
 
-    /// <summary>
-    /// 設定ファイルを読み込む。
-    /// </summary>
-    /// <param name="filePath">設定ファイルのパス。</param>
-    /// <returns>読み込んだ設定。</returns>
-    /// <remarks>
-    /// ファイルが読めない場合も例外にはせず、問題として報告した空の設定を返す。
-    /// </remarks>
+    // 設定ファイルを読み込む。
+    // filePath は設定ファイルのパス。
+    // 読み込んだ設定。
+    // ファイルが読めない場合も例外にはせず、問題として報告した空の設定を返す。
     public static ShaderlynConfiguration Load(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -155,14 +131,10 @@ internal static class ConfigurationLoader
         return Parse(content, filePath);
     }
 
-    /// <summary>
-    /// 設定の内容を読み取る。
-    /// </summary>
-    /// <param name="content">設定ファイルの内容。</param>
-    /// <param name="filePath">
-    /// 設定ファイルのパス。相対パスの解決と診断の位置に使う。
-    /// </param>
-    /// <returns>読み込んだ設定。</returns>
+    // 設定の内容を読み取る。
+    // content は設定ファイルの内容。
+    // filePath は設定ファイルのパス。相対パスの解決と診断の位置に使う。
+    // 読み込んだ設定。
     public static ShaderlynConfiguration Parse(string content, string filePath)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -193,10 +165,10 @@ internal static class ConfigurationLoader
         return reader.Read();
     }
 
-    /// <summary>設定ファイル 1 つ分の読み取り。</summary>
-    /// <param name="root">最上位の写像。</param>
-    /// <param name="filePath">設定ファイルのパス。</param>
-    /// <param name="problems">問題の報告先。</param>
+    // 設定ファイル 1 つ分の読み取り。
+    // root は最上位の写像。
+    // filePath は設定ファイルのパス。
+    // problems は問題の報告先。
     private sealed class Reader(
         YamlMapping root,
         string filePath,
@@ -309,14 +281,8 @@ internal static class ConfigurationLoader
             };
         }
 
-        /// <summary>
-        /// 設定ファイルのバージョンを確かめる。
-        /// </summary>
-        /// <remarks>
-        /// バージョンが無いことは誤りにしない。書き始めの障壁を上げないためである。
-        /// 知らないバージョンは報告する。読み方が変わっている可能性があり、
-        /// 何も伝えずに古い解釈を当てはめると意図と違う設定になる。
-        /// </remarks>
+        // 設定ファイルのバージョンを確かめる。
+        // バージョンが無いことは誤りにしない。書き始めの障壁を上げないためである。知らないバージョンは報告する。読み方が変わっている可能性があり、何も伝えずに古い解釈を当てはめると意図と違う設定になる。
         private void CheckVersion()
         {
             if (!root.TryGetScalar("version", out YamlScalar? version))
@@ -340,16 +306,11 @@ internal static class ConfigurationLoader
             }
         }
 
-        /// <summary>
-        /// 値を 1 つだけ書くキーに、並びや写像が書かれていないかを確かめる。
-        /// </summary>
-        /// <param name="mapping">確かめる写像。無ければ何もしない。</param>
-        /// <param name="context">メッセージに含める文脈 (<c>unity:</c> など)。最上位なら空。</param>
-        /// <param name="keys">値を 1 つだけ書くキー。</param>
-        /// <remarks>
-        /// <b>型の違う値を黙って捨てない。</b> <c>environment: [unreal]</c> を読めないまま捨てると、
-        /// 既定の Unity の環境で解析し、設定が効いていないことに気づけない。
-        /// </remarks>
+        // 値を 1 つだけ書くキーに、並びや写像が書かれていないかを確認する。
+        // mapping は確かめる写像。無ければ何もしない。
+        // context はメッセージに含める文脈 (unity: など)。最上位なら空。
+        // keys は値を 1 つだけ書くキー。
+        // 型の違う値を黙って捨てない。 environment: [unreal] を読めないまま捨てると、既定の Unity の環境で解析し、設定が効いていないことに気づけない。
         private void ReportNonScalars(YamlMapping? mapping, string context, params string[] keys)
         {
             if (mapping is null)
@@ -367,18 +328,18 @@ internal static class ConfigurationLoader
             }
         }
 
-        /// <summary>写像からスカラーの値を読む。</summary>
-        /// <param name="mapping">読む写像。無ければ値も無い。</param>
-        /// <param name="key">キー。</param>
-        /// <returns>値。無いか空なら <see langword="null"/>。</returns>
+        // 写像からスカラーの値を読む。
+        // mapping は読む写像。無ければ値も無い。
+        // key はキー。
+        // 値。無いか空なら null。
         private static string? ReadOptionalScalar(YamlMapping? mapping, string key)
             => mapping is not null && mapping.TryGetScalar(key, out YamlScalar? scalar) && scalar.Value.Length > 0
                 ? scalar.Value
                 : null;
 
-        /// <summary>最上位の節 (キーと値の対) を読む。</summary>
-        /// <param name="key">節の名前。</param>
-        /// <returns>節。無いか空なら <see langword="null"/>。</returns>
+        // 最上位の節 (キーと値の対) を読む。
+        // key は節の名前。
+        // 節。無いか空なら null。
         private YamlMapping? ReadSection(string key)
         {
             if (!root.TryGet(key, out YamlNode? node) || node is YamlScalar { Value.Length: 0 })
@@ -395,20 +356,11 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>
-        /// レンダーパイプラインのプロファイルを読む。
-        /// </summary>
-        /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>プロファイルの名前。指定が無ければ <see langword="null"/>。</returns>
-        /// <remarks>
-        /// <para>
-        /// <b>節の外の <c>profile</c> も読む。</b> v0.1 の設定ファイルをそのまま使えるようにするためである。
-        /// ただし、Unity の環境だけの設定であることが分かるよう、<c>unity:</c> の下へ移すよう伝える。
-        /// </para>
-        /// <para>
-        /// 両方あれば <c>unity:</c> の節が勝つ。食い違っていれば、どちらを使ったかを伝える。
-        /// </para>
-        /// </remarks>
+        // レンダーパイプラインのプロファイルを読む。
+        // unity はunity: の節。無ければ null。
+        // プロファイルの名前。指定が無ければ null。
+        // 節の外の profile も読む。 v0.1 の設定ファイルをそのまま使えるようにするためである。ただし、Unity の環境だけの設定であることが分かるよう、unity: の下へ移すよう伝える。
+        // 両方あれば unity: の節が勝つ。食い違っていれば、どちらを使ったかを伝える。
         private string? ReadProfile(YamlMapping? unity)
         {
             string? inSection = ReadOptionalScalar(unity, "profile");
@@ -434,9 +386,7 @@ internal static class ConfigurationLoader
             return inSection;
         }
 
-        /// <summary>
-        /// Unreal の仮想パスの割り当て (<c>unreal: virtual-paths</c>) を読む。
-        /// </summary>
+        /// <summary>Unreal の仮想パスの割り当て (<c>unreal: virtual-paths</c>) を読む。</summary>
         /// <param name="unreal"><c>unreal:</c> の節。無ければ <see langword="null"/>。</param>
         /// <returns>仮想パスから、設定ファイルからの相対で解決したフォルダーへの対応。</returns>
         /// <remarks>
@@ -481,19 +431,19 @@ internal static class ConfigurationLoader
             return paths.ToImmutable();
         }
 
-        /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>) を、問題を報告せずに読む。</summary>
-        /// <param name="hlsl"><c>hlsl:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>読めた値。</returns>
+        // 16 ビットの型を使うか (hlsl: enable-16bit-types) を、問題を報告せずに読む。
+        // hlsl はhlsl: の節。無ければ null。
+        // 読めた値。
         private static bool? ReadHlslEnable16BitTypesQuietly(YamlMapping? hlsl)
             => hlsl is not null && hlsl.TryGetScalar("enable-16bit-types", out YamlScalar? value) && value.TryGetBoolean(out bool enabled)
                 ? enabled
                 : null;
 
-        /// <summary>節の中の真偽の値を読む。</summary>
-        /// <param name="section">節。無ければ <see langword="null"/>。</param>
-        /// <param name="key">キー。</param>
-        /// <param name="sectionName">報告に書く節の名前 (<c>unreal:</c>)。</param>
-        /// <returns>値。書いていないか、真偽でなければ <see langword="null"/>。</returns>
+        // 節の中の真偽の値を読む。
+        // section は節。無ければ null。
+        // key はキー。
+        // sectionName は報告に書く節の名前 (unreal:)。
+        // 値。書いていないか、真偽でなければ null。
         private bool? ReadOptionalBoolean(YamlMapping? section, string key, string sectionName)
         {
             if (section is null || !section.TryGetScalar(key, out YamlScalar? value) || value.Value.Length == 0)
@@ -511,9 +461,9 @@ internal static class ConfigurationLoader
             return result;
         }
 
-        /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>) を読む。</summary>
-        /// <param name="hlsl"><c>hlsl:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>指定があればその値。無いか読めなければ <see langword="null"/>。</returns>
+        // 16 ビットの型を使うか (hlsl: enable-16bit-types) を読む。
+        // hlsl はhlsl: の節。無ければ null。
+        // 指定があればその値。無いか読めなければ null。
         private bool? ReadHlslEnable16BitTypes(YamlMapping? hlsl)
         {
             if (hlsl is null || !hlsl.TryGetScalar("enable-16bit-types", out YamlScalar? value) || value.Value.Length == 0)
@@ -543,13 +493,11 @@ internal static class ConfigurationLoader
             return enabled;
         }
 
-        /// <summary>
-        /// 16 ビットの型を使う設定で、シェーダーモデル 6.2 より前のターゲットの単位を報告する。
-        /// </summary>
-        /// <param name="units">コンパイル単位。</param>
-        /// <param name="enabled">16 ビットの型を使うか。</param>
-        /// <returns>コンパイル単位 (そのまま)。</returns>
-        /// <remarks>DXC は 6.2 より前のターゲットで <c>-enable-16bit-types</c> を拒む。</remarks>
+        // 16 ビットの型を使う設定で、シェーダーモデル 6.2 より前のターゲットの単位を報告する。
+        // units はコンパイル単位。
+        // enabled は16 ビットの型を使うか。
+        // コンパイル単位 (そのまま)。
+        // DXC は 6.2 より前のターゲットで -enable-16bit-types を拒む。
         private ImmutableArray<ConfiguredUnit> CheckSixteenBitTargets(ImmutableArray<ConfiguredUnit> units, bool? enabled)
         {
             if (enabled != true)
@@ -574,9 +522,9 @@ internal static class ConfigurationLoader
             return units;
         }
 
-        /// <summary>コンパイラ (<c>hlsl: compiler</c>) を読む。</summary>
-        /// <param name="hlsl"><c>hlsl:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns><c>dxc</c> か <c>fxc</c>。指定が無いか読めなければ <see langword="null"/>。</returns>
+        // コンパイラ (hlsl: compiler) を読む。
+        // hlsl はhlsl: の節。無ければ null。
+        // dxc か fxc。指定が無いか読めなければ null。
         private string? ReadHlslCompiler(YamlMapping? hlsl)
         {
             if (hlsl is null || !hlsl.TryGetScalar("compiler", out YamlScalar? compiler) || compiler.Value.Length == 0)
@@ -596,9 +544,9 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>GLSL のコンパイラ (<c>glsl: compiler</c>) を読む。</summary>
-        /// <param name="glsl"><c>glsl:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns><c>glslang</c> か <c>glslc</c>。指定が無いか読めなければ <see langword="null"/>。</returns>
+        // GLSL のコンパイラ (glsl: compiler) を読む。
+        // glsl はglsl: の節。無ければ null。
+        // glslang か glslc。指定が無いか読めなければ null。
         private string? ReadGlslCompiler(YamlMapping? glsl)
         {
             if (glsl is null || !glsl.TryGetScalar("compiler", out YamlScalar? compiler) || compiler.Value.Length == 0)
@@ -618,9 +566,9 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>GLSL をどちら向けにコンパイルするか (<c>glsl: target</c>) を読む。</summary>
-        /// <param name="glsl"><c>glsl:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns><c>vulkan</c> / <c>vulkan1.0</c> ～ <c>vulkan1.4</c> / <c>opengl</c>。指定が無いか読めなければ <see langword="null"/>。</returns>
+        // GLSL をどちら向けにコンパイルするか (glsl: target) を読む。
+        // glsl はglsl: の節。無ければ null。
+        // vulkan / vulkan1.0 ～ vulkan1.4 / opengl。指定が無いか読めなければ null。
         private string? ReadGlslTarget(YamlMapping? glsl)
         {
             if (glsl is null || !glsl.TryGetScalar("target", out YamlScalar? target) || target.Value.Length == 0)
@@ -640,9 +588,9 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>Slang のコンパイル先 (<c>slang: target</c>) を読む。</summary>
-        /// <param name="slang"><c>slang:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>コンパイル先の名前。指定が無いか読めなければ <see langword="null"/>。</returns>
+        // Slang のコンパイル先 (slang: target) を読む。
+        // slang はslang: の節。無ければ null。
+        // コンパイル先の名前。指定が無いか読めなければ null。
         private string? ReadSlangTarget(YamlMapping? slang)
         {
             if (slang is null || !slang.TryGetScalar("target", out YamlScalar? target) || target.Value.Length == 0)
@@ -662,9 +610,9 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>Godot のレンダラー (<c>godot: renderer</c>) を読む。</summary>
-        /// <param name="godot"><c>godot:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns><c>forward_plus</c> / <c>mobile</c> / <c>gl_compatibility</c>。指定が無いか読めなければ <see langword="null"/>。</returns>
+        // Godot のレンダラー (godot: renderer) を読む。
+        // godot はgodot: の節。無ければ null。
+        // forward_plus / mobile / gl_compatibility。指定が無いか読めなければ null。
         private string? ReadGodotRenderer(YamlMapping? godot)
         {
             if (godot is null || !godot.TryGetScalar("renderer", out YamlScalar? renderer) || renderer.Value.Length == 0)
@@ -684,9 +632,9 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>SPIR-V のバージョン (<c>glsl: spirv</c>) を読む。</summary>
-        /// <param name="glsl"><c>glsl:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns><c>1.0</c> ～ <c>1.6</c>。指定が無いか読めなければ <see langword="null"/>。</returns>
+        // SPIR-V のバージョン (glsl: spirv) を読む。
+        // glsl はglsl: の節。無ければ null。
+        // 1.0 ～ 1.6。指定が無いか読めなければ null。
         private string? ReadGlslSpirv(YamlMapping? glsl)
         {
             if (glsl is null || !glsl.TryGetScalar("spirv", out YamlScalar? spirv) || spirv.Value.Length == 0)
@@ -706,13 +654,10 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>Unity のバージョン (<c>unity: version</c>) を読む。</summary>
-        /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>バージョン。指定が無いか読めなければ <see langword="null"/>。</returns>
-        /// <remarks>
-        /// <c>6.3</c> / <c>6000.3.0f1</c> / <c>2022.3</c> のように、主番号と副番号が数字で始まるものを受け付ける。
-        /// どのまとまりに当たるかは Unity の環境が決める。
-        /// </remarks>
+        // Unity のバージョン (unity: version) を読む。
+        // unity はunity: の節。無ければ null。
+        // バージョン。指定が無いか読めなければ null。
+        // 6.3 / 6000.3.0f1 / 2022.3 のように、主番号と副番号が数字で始まるものを受け付ける。どのまとまりに当たるかは Unity の環境が決める。
         private string? ReadUnityVersion(YamlMapping? unity)
         {
             if (unity is null || !unity.TryGetScalar("version", out YamlScalar? version) || version.Value.Length == 0)
@@ -734,9 +679,9 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>シェーダーをコンパイルするグラフィックス API (<c>unity: graphics-apis</c>) を読む。</summary>
-        /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>API の名前 (小文字)。指定が無ければ空。</returns>
+        // シェーダーをコンパイルするグラフィックス API (unity: graphics-apis) を読む。
+        // unity はunity: の節。無ければ null。
+        // API の名前 (小文字)。指定が無ければ空。
         private ImmutableArray<string> ReadUnityGraphicsApis(YamlMapping? unity)
         {
             if (unity is null)
@@ -770,9 +715,9 @@ internal static class ConfigurationLoader
             return [.. apis.Distinct(StringComparer.Ordinal)];
         }
 
-        /// <summary>Shader Compiler Backend (<c>unity: shader-compiler-backend</c>) を読む。</summary>
-        /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns><c>fxc</c> か <c>dxc</c>。指定が無いか読めなければ <see langword="null"/>。</returns>
+        // Shader Compiler Backend (unity: shader-compiler-backend) を読む。
+        // unity はunity: の節。無ければ null。
+        // fxc か dxc。指定が無いか読めなければ null。
         private string? ReadUnityShaderCompilerBackend(YamlMapping? unity)
         {
             if (unity is null || !unity.TryGetScalar("shader-compiler-backend", out YamlScalar? backend) || backend.Value.Length == 0)
@@ -792,10 +737,10 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>HLSL の言語のバージョン (<c>hlsl: version</c>、DXC の <c>-HV</c>) を読む。</summary>
-        /// <param name="hlsl"><c>hlsl:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>2016 / 2017 / 2018 / 2021。指定が無いか読めなければ <see langword="null"/>。</returns>
-        /// <remarks>DXC 1.8 は 2015 をコンパイルできない (言語サービス専用) ので、受け付けない。</remarks>
+        // HLSL の言語のバージョン (hlsl: version、DXC の -HV) を読む。
+        // hlsl はhlsl: の節。無ければ null。
+        // 2016 / 2017 / 2018 / 2021。指定が無いか読めなければ null。
+        // DXC 1.8 は 2015 をコンパイルできない (言語サービス専用) ので、受け付けない。
         private int? ReadHlslVersion(YamlMapping? hlsl)
         {
             if (hlsl is null || !hlsl.TryGetScalar("version", out YamlScalar? version) || version.Value.Length == 0)
@@ -813,9 +758,7 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>
-        /// 構成の軸になるシンボル (<c>symbols:</c>) を読む。
-        /// </summary>
+        /// <summary>構成の軸になるシンボル (<c>symbols:</c>) を読む。</summary>
         /// <returns>シンボルと、同時には有効にならない組。</returns>
         /// <remarks>
         /// <code>
@@ -889,9 +832,9 @@ internal static class ConfigurationLoader
             return (symbols.ToImmutable(), groups.ToImmutable());
         }
 
-        /// <summary><c>symbols:</c> の <c>name</c> の要素を読む。</summary>
-        /// <param name="item">要素。</param>
-        /// <returns>シンボル。読めなければ <see langword="null"/>。</returns>
+        // symbols: の name の要素を読む。
+        // item は要素。
+        // シンボル。読めなければ null。
         private ConfiguredSymbol? ReadSymbol(YamlMapping item)
         {
             if (!item.TryGetScalar("name", out YamlScalar? name) || name.Value.Length == 0)
@@ -941,9 +884,7 @@ internal static class ConfigurationLoader
             return new ConfiguredSymbol(name.Value, [.. values], name.Line);
         }
 
-        /// <summary>
-        /// コンパイル単位 (<c>units:</c>) を読む。
-        /// </summary>
+        /// <summary>コンパイル単位 (<c>units:</c>) を読む。</summary>
         /// <param name="symbols">宣言したシンボル。単位が使うシンボルの名前を確かめる。</param>
         /// <param name="groups">宣言した組。</param>
         /// <returns>単位。</returns>
@@ -1029,9 +970,9 @@ internal static class ConfigurationLoader
             return units.ToImmutable();
         }
 
-        /// <summary>最上位の、写像の並びを読む。</summary>
-        /// <param name="key">キー。</param>
-        /// <returns>写像の要素。写像でない要素は報告して飛ばす。</returns>
+        // 最上位の、写像の並びを読む。
+        // key はキー。
+        // 写像の要素。写像でない要素は報告して飛ばす。
         private IEnumerable<YamlMapping> ReadMappingSequence(string key)
         {
             if (!root.TryGet(key, out YamlNode? node) || node is YamlScalar { Value.Length: 0 })
@@ -1058,9 +999,9 @@ internal static class ConfigurationLoader
             }
         }
 
-        /// <summary>設定ファイルからの相対パスを解決する。</summary>
-        /// <param name="path">設定に書かれたパス。</param>
-        /// <returns>絶対パス。指定が無ければ <see langword="null"/>。</returns>
+        // 設定ファイルからの相対パスを解決する。
+        // path は設定に書かれたパス。
+        // 絶対パス。指定が無ければ null。
         private string? ResolvePath(string? path)
         {
             if (path is null)
@@ -1075,16 +1016,9 @@ internal static class ConfigurationLoader
                 : Path.GetFullPath(Path.Combine(baseDirectory, path));
         }
 
-        /// <summary>
-        /// <c>include-paths</c> を読み、設定ファイルからの相対で解決する。
-        /// </summary>
-        /// <returns>絶対パスに直した探索パス。</returns>
-        /// <remarks>
-        /// <b>相対の基点は設定ファイルの場所である。</b>
-        /// 実行時の作業フォルダーを基点にすると、
-        /// どこから実行したかによって解決結果が変わり、
-        /// CI とローカルで挙動が食い違う。
-        /// </remarks>
+        // include-paths を読み、設定ファイルからの相対で解決する。
+        // 絶対パスに直した探索パス。
+        // 相対の基点は設定ファイルの場所である。実行時の作業フォルダーを基点にすると、どこから実行したかによって解決結果が変わり、CI とローカルで挙動が食い違う。
         private ImmutableArray<string> ReadIncludePaths()
         {
             string? baseDirectory = Path.GetDirectoryName(Path.GetFullPath(filePath));
@@ -1135,9 +1069,7 @@ internal static class ConfigurationLoader
             return values.ToImmutable();
         }
 
-        /// <summary>
-        /// <c>rules</c> の内容を読む。
-        /// </summary>
+        /// <summary><c>rules</c> の内容を読む。</summary>
         /// <param name="options">読み取ったルール固有のオプション。</param>
         /// <param name="patterns">ルール ID の正規表現と重要度 (書いた順)。</param>
         /// <returns>ルール ID から重要度への対応。</returns>
@@ -1202,13 +1134,11 @@ internal static class ConfigurationLoader
             return severities.ToImmutable();
         }
 
-        /// <summary><c>rules:</c> の、ルール ID を正規表現で書いた項目 (<c>/SL.*/: error</c>) を読む。</summary>
-        /// <param name="key">書かれたキー (<c>/</c> で囲んだもの)。</param>
-        /// <param name="value">値。重要度か、<c>severity</c> だけを持つ写像。</param>
-        /// <param name="patterns">読んだものを足す先。</param>
-        /// <remarks>
-        /// <c>options</c> は書けない。オプションはルールごとに意味が違うので、まとめて渡すとどのルールにも合わない値を渡すことになる。
-        /// </remarks>
+        // rules: の、ルール ID を正規表現で書いた項目 (/SL.*/: error) を読む。
+        // key は書かれたキー (/ で囲んだもの)。
+        // value は値。重要度か、severity だけを持つ写像。
+        // patterns は読んだものを足す先。
+        // options は書けない。オプションはルールごとに意味が違うので、まとめて渡すとどのルールにも合わない値を渡すことになる。
         private void ReadRulePattern(string key, YamlNode value, ImmutableArray<RuleSeverityPattern>.Builder patterns)
         {
             YamlScalar? scalar = value as YamlScalar;
@@ -1421,17 +1351,11 @@ internal static class ConfigurationLoader
                 + "none, info, warning, error のいずれかを指定してください。"));
         }
 
-        /// <summary>
-        /// 認識できないキーを報告する。
-        /// </summary>
-        /// <param name="mapping">検査する写像。</param>
-        /// <param name="knownKeys">認識するキー。</param>
-        /// <param name="context">メッセージに含める文脈。</param>
-        /// <remarks>
-        /// <b>綴りを間違えたキーを、何も伝えずに無視してはならない。</b>
-        /// 「設定したつもりで効いていない」ことに気づけないまま運用されるのは、
-        /// 設定を書けないことよりも悪い。
-        /// </remarks>
+        // 認識できないキーを報告する。
+        // mapping は検査する写像。
+        // knownKeys は認識するキー。
+        // context はメッセージに含める文脈。
+        // 綴りを間違えたキーを、何も伝えずに無視してはならない。「設定したつもりで効いていない」ことに気づけないまま運用されるのは、設定を書けないことよりも悪い。
         private void ReportUnknownKeys(YamlMapping mapping, string[] knownKeys, string context)
         {
             foreach (string key in mapping.Keys)
@@ -1447,10 +1371,10 @@ internal static class ConfigurationLoader
         }
     }
 
-    /// <summary>重要度の綴りを解釈する。</summary>
-    /// <param name="text">設定に書かれた文字列。</param>
-    /// <param name="severity">解釈できた重要度。</param>
-    /// <returns>解釈できた場合は <see langword="true"/>。</returns>
+    // 重要度の綴りを解釈する。
+    // text は設定に書かれた文字列。
+    // severity は解釈できた重要度。
+    // 解釈できた場合は true。
     private static bool TryParseSeverity(string text, out DiagnosticSeverity severity)
         => Enum.TryParse(text, ignoreCase: true, out severity);
 }

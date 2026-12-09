@@ -7,28 +7,17 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の switch の札 (SG0321) と、static const の初期値の循環 (SG0317) を検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// SG0321: <c>case</c> と <c>default</c> は、<c>switch</c> の本体の直下にだけ書ける。<c>switch</c> の外と、<c>case</c> の中の <c>{ }</c> の中は誤り
-/// (slangc 2026.19 の「'case' is not allowed outside a 'switch' body」)。HLSL の DXC は入れ子のブロックの中の <c>case</c> も読むが、Slang は読まない。
-/// </para>
-/// <para>
-/// SG0317: <c>static const</c> の初期値が、直接か、同じ入れ物 (ファイルの直下か同じ構造体) のほかの <c>static const</c> を通して自分自身を使えば誤り
-/// (「the initial-value expression for variable depends on the value of the variable itself」)。
-/// </para>
-/// </remarks>
+// Slang の switch の札 (SG0321) と、static const の初期値の循環 (SG0317) を検査する。
+// SG0321: case と default は、switch の本体の直下にだけ書ける。
+// switch の外と、case の中の { } の中は誤り(slangc 2026.19 の「'case' is not allowed outside a 'switch' body」)。
+// HLSL の DXC は入れ子のブロックの中の case も読むが、Slang は読まない。
+// SG0317: static const の初期値が、直接か、同じ入れ物 (ファイルの直下か同じ構造体) のほかの static const を通して自分自身を使えば誤り(「the initial-value expression for variable depends on the value of the variable itself」)。
 internal sealed class SlangStatementAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.SwitchStatement, SlangRuleDescriptors.CyclicConstant, SlangRuleDescriptors.DiscardedResult];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -59,11 +48,8 @@ internal sealed class SlangStatementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// [NoDiscard] の関数の戻り値を捨てる式を報告する (SG0338)。文として書いた呼び出し、for の更新の式と、
-    /// それが括弧・?: の枝・&amp;&amp; と || の右にあるものを、捨てたものとする。
-    /// </summary>
-    /// <remarks>同じ名前の宣言 (多重定義) がどれも [NoDiscard] の関数だけを見る。__init は見ない (slangc も見ない)。</remarks>
+    // [NoDiscard] の関数の戻り値を捨てる式を報告する (SG0338)。文として書いた呼び出し、for の更新の式と、それが括弧・?: の枝・&& と || の右にあるものを、捨てたものとする。
+    // 同じ名前の宣言 (多重定義) がどれも [NoDiscard] の関数だけを見る。__init は見ない (slangc も見ない)。
     private static void CheckDiscardedResults(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, CompilationUnitSyntax root, ExpressionTypeBinder binder)
     {
         FunctionDeclarationSyntax[] functions = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()];
@@ -166,7 +152,7 @@ internal sealed class SlangStatementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>同じ入れ物の static const の初期値の依存をたどり、自分自身に戻るものを報告する。</summary>
+    // 同じ入れ物の static const の初期値の依存をたどり、自分自身に戻るものを報告する。
     private static void CheckConstants(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, ImmutableArray<DeclarationSyntax> declarations)
     {
         Dictionary<string, VariableDeclaratorSyntax> constants = new(StringComparer.Ordinal);

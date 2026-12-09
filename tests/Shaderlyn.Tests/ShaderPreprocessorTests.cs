@@ -6,28 +6,26 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// プリプロセッサの検証を短く書くための補助。
-/// </summary>
+// プリプロセッサの検証を短く書くための補助。
 internal static class PreprocessorHarness
 {
-    /// <summary>プリプロセスして結果を返す。</summary>
+    // プリプロセスして結果を返す。
     public static PreprocessResult Run(string content, PreprocessorOptions? options = null)
         => new ShaderPreprocessor(options).Preprocess(SourceText.From(content, "test.hlsl"));
 
-    /// <summary>プリプロセス結果のトークンを空白区切りの文字列にする。</summary>
+    // プリプロセス結果のトークンを空白区切りの文字列にする。
     public static string Text(string content, PreprocessorOptions? options = null)
         => Join(Run(content, options).Tokens);
 
-    /// <summary>トークン列を空白区切りの文字列にする。</summary>
+    // トークン列を空白区切りの文字列にする。
     public static string Join(ImmutableArray<ShaderSyntaxToken> tokens)
         => string.Join(" ", tokens.Where(t => t.Kind != ShaderSyntaxKind.EndOfFileToken).Select(t => t.Text));
 
-    /// <summary>診断メッセージを連結する。デバッグ表示用。</summary>
+    // 診断メッセージを連結する。デバッグ表示用。
     public static string Describe(PreprocessResult result)
         => string.Join("\n", result.Diagnostics.Select(d => $"  {d.Id}: {d.GetMessage()}"));
 
-    /// <summary>診断が 1 件も無いことを確認したうえでトークンを文字列にする。</summary>
+    // 診断が 1 件も無いことを確認したうえでトークンを文字列にする。
     public static string TextWithoutDiagnostics(string content, PreprocessorOptions? options = null)
     {
         PreprocessResult result = Run(content, options);
@@ -38,8 +36,8 @@ internal static class PreprocessorHarness
 
 public sealed class MacroExpansionTests
 {
-    /// <summary>名前の無い <c>#define</c> / <c>#undef</c> / <c>#ifdef</c> は、そのファイルの指令名を指すことを検証する (以前は「&lt;不明&gt;」を指していた)。</summary>
-    /// <param name="content">指令の行。</param>
+    // 名前の無い #define / #undef / #ifdef は、そのファイルの指令名を指すことを検証する (以前は「<不明>」を指していた)。
+    // content は指令の行。
     [Theory]
     [InlineData("#define\n")]
     [InlineData("#undef\n")]
@@ -53,19 +51,15 @@ public sealed class MacroExpansionTests
         Assert.Equal(1, diagnostic.Location.LineSpan.Start.Character);
     }
 
-    /// <summary>FXC の規則 (Unity の既定) で読む設定。</summary>
+    // FXC の規則 (Unity の既定) で読む設定。
     private static PreprocessorOptions Fxc => new() { Language = Shaderlyn.Hlsl.Parsing.HlslLanguageOptions.Default };
 
-    /// <summary>DXC の規則 (C の規則) で読む設定。</summary>
+    // DXC の規則 (C の規則) で読む設定。
     private static PreprocessorOptions Dxc => new() { Language = new Shaderlyn.Hlsl.Parsing.HlslLanguageOptions { LanguageVersion = Shaderlyn.Hlsl.Parsing.HlslLanguageVersion.Hlsl2018 } };
 
-    /// <summary>
-    /// FXC では、実引数の中のマクロを展開してから区切り、展開で出てきたカンマも実引数の区切りにすることを検証する。DXC は C の規則で区切る。
-    /// </summary>
-    /// <remarks>
-    /// Windows SDK 10.0.26100 の fxc と DXC 1.8 で確認した。Unity の EntityLighting.hlsl の
-    /// <c>SAMPLE_TEXTURE2D_LIGHTMAP(tex, smp, coord LIGHTMAP_SLICE_ARG_USE)</c> (DOTS インスタンシングで <c>, slice</c>) の形。
-    /// </remarks>
+    // FXC では、実引数の中のマクロを展開してから区切り、展開で出てきたカンマも実引数の区切りにすることを検証する。DXC は C の規則で区切る。
+    // Windows SDK 10.0.26100 の fxc と DXC 1.8 で確認した。
+    // Unity の EntityLighting.hlsl のSAMPLE_TEXTURE2D_LIGHTMAP(tex, smp, coord LIGHTMAP_SLICE_ARG_USE) (DOTS インスタンシングで , slice) の形。
     [Fact]
     public void FXCは実引数のマクロを展開してから区切る()
     {
@@ -75,17 +69,16 @@ public sealed class MacroExpansionTests
         Assert.Contains(PreprocessorHarness.Run(code, Dxc).Diagnostics, d => d.GetMessage().Contains("引数の個数が一致しません", StringComparison.Ordinal));
     }
 
-    /// <summary>括弧の中のカンマは、FXC でも展開の後で区切りにならないことを検証する。</summary>
+    // 括弧の中のカンマは、FXC でも展開の後で区切りにならないことを検証する。
     [Fact]
     public void FXCでも括弧の中の展開したカンマは区切りにならない()
     {
         Assert.Equal("( x , y )", PreprocessorHarness.TextWithoutDiagnostics("#define ONE(a) a\n#define C , y\nONE((x C))\n", Fxc));
     }
 
-    /// <summary>FXC は <c>#</c> と <c>##</c> の被演算子にも展開した実引数を使うことを検証する (C の規則では展開しない)。</summary>
-    /// <param name="code">コード。</param>
-    /// <param name="fxc">FXC の結果。</param>
-    /// <param name="dxc">DXC の結果。</param>
+    // FXC は # と ## の被演算子にも展開した実引数を使うことを検証する (C の規則では展開しない)。
+    // fxc はFXC の結果。
+    // dxc はDXC の結果。
     [Theory]
     [InlineData("#define CAT(a, b) a##b\n#define N 1\nCAT(x, N)\n", "x1", "xN")]
     [InlineData("#define STR(a) #a\n#define N 1\nSTR(N)\n", "\"1\"", "\"N\"")]
@@ -835,13 +828,9 @@ public sealed class IncludeHandlingTests
                 """))));
     }
 
-    /// <summary>
-    /// <c>#pragma once</c> を書いたファイルを、2 度目からは取り込まないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal Engine のヘッダは、インクルードガードではなく <c>#pragma once</c> で二重の取り込みを防ぐ。
-    /// 扱わずにいると、同じヘッダを何度も展開し、宣言の重複や再定義を誤って報告し、展開の量も膨れ上がっていた。
-    /// </remarks>
+    // #pragma once を書いたファイルを、2 度目からは取り込まないことを検証する。
+    // Unreal Engine のヘッダは、インクルードガードではなく #pragma once で二重の取り込みを防ぐ。
+    // 扱わずにいると、同じヘッダを何度も展開し、宣言の重複や再定義を誤って報告し、展開の量も膨れ上がっていた。
     [Fact]
     public void pragma_onceがあれば二重取り込みしない()
     {

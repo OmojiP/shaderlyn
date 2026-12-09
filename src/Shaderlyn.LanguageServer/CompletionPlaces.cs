@@ -9,71 +9,60 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>補完するカーソルの位置が、何を書く場所か。</summary>
+// 補完するカーソルの位置が、何を書く場所か。
 internal enum CompletionPlace
 {
-    /// <summary>何も出さない (コメント・文字列・ShaderLab の部分・新しく付ける名前など)。</summary>
+    // 何も出さない (コメント・文字列・ShaderLab の部分・新しく付ける名前など)。
     None,
 
-    /// <summary>HLSL のコード。</summary>
+    // HLSL のコード。
     Code,
 
-    /// <summary><c>#</c> に続く指令の名前。</summary>
+    // # に続く指令の名前。
     DirectiveName,
 
-    /// <summary><c>#pragma</c> に続く名前。</summary>
+    // #pragma に続く名前。
     PragmaName,
 
-    /// <summary><c>#pragma vertex</c> などに続く関数の名前。</summary>
+    // #pragma vertex などに続く関数の名前。
     EntryPoint,
 
-    /// <summary><c>#if</c> / <c>#elif</c> の条件。<c>defined</c> も書ける。</summary>
+    // #if / #elif の条件。defined も書ける。
     Condition,
 
-    /// <summary><c>#ifdef</c> / <c>#ifndef</c> の名前。</summary>
+    // #ifdef / #ifndef の名前。
     DefinedName,
 
-    /// <summary><c>#undef</c> の名前。</summary>
+    // #undef の名前。
     MacroName,
 
-    /// <summary>Godot の <c>shader_type</c> に続く、シェーダーの種類。</summary>
+    // Godot の shader_type に続く、シェーダーの種類。
     GodotShaderType,
 
-    /// <summary>Godot の <c>render_mode</c> に続く、描画のモード。</summary>
+    // Godot の render_mode に続く、描画のモード。
     GodotRenderMode,
 
-    /// <summary>Godot の <c>stencil_mode</c> に続く、ステンシルのモード。</summary>
+    // Godot の stencil_mode に続く、ステンシルのモード。
     GodotStencilMode,
 
-    /// <summary>Godot の uniform の <c>:</c> に続く、ヒント・フィルター・繰り返し。</summary>
+    // Godot の uniform の : に続く、ヒント・フィルター・繰り返し。
     GodotUniformHint,
 }
 
-/// <summary>
-/// カーソルの位置が何を書く場所かを決める。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>指令の行は構文木に残らないので、展開前のトークン列から決める。</b>
-/// 木だけを見ていると、<c>#</c> の後ろでも HLSL のコードの候補 (組み込み関数や型) を出してしまう。
-/// </para>
-/// <para>
-/// <b>分からない場所では何も出さない。</b>
-/// 書けない名前を並べると、選んだ利用者がコンパイルの失敗で初めて気づくことになる。
-/// </para>
-/// </remarks>
+// カーソルの位置が何を書く場所かを決める。
+// 指令の行は構文木に残らないので、展開前のトークン列から決める。木だけを見ていると、# の後ろでも HLSL のコードの候補 (組み込み関数や型) を出してしまう。
+// 分からない場所では何も出さない。書けない名前を並べると、選んだ利用者がコンパイルの失敗で初めて気づくことになる。
 internal static class CompletionPlaces
 {
-    /// <summary>関数の名前を続けて書く <c>#pragma</c>。</summary>
+    // 関数の名前を続けて書く #pragma。
     private static readonly HashSet<string> EntryPointPragmas = new(StringComparer.Ordinal)
     {
         "vertex", "fragment", "geometry", "hull", "domain", "kernel", "surface",
     };
 
-    /// <summary>カーソルの位置が何を書く場所かを決める。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>場所。</returns>
+    // カーソルの位置が何を書く場所かを決める。
+    // offset はカーソルのオフセット。
+    // 場所。
     public static CompletionPlace Find(ShaderCompilation compilation, int offset)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -116,13 +105,11 @@ internal static class CompletionPlaces
         return FindInDirective(line, offset);
     }
 
-    /// <summary>
-    /// Godot の、関数の外の宣言の中で何を書く場所かを決める (<c>render_mode</c> のモード、uniform のヒントなど)。
-    /// </summary>
-    /// <param name="tokens">展開前のトークン列。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>場所。宣言の中でなければ <see cref="CompletionPlace.Code"/>。</returns>
-    /// <remarks>宣言は複数の行にまたがることがあるので、カーソルの前の <c>;</c>・<c>{</c>・<c>}</c> の後ろから、書きかけの文を読む。</remarks>
+    // Godot の、関数の外の宣言の中で何を書く場所かを決める (render_mode のモード、uniform のヒントなど)。
+    // tokens は展開前のトークン列。
+    // offset はカーソルのオフセット。
+    // 場所。宣言の中でなければ CompletionPlace.Code。
+    // 宣言は複数の行にまたがることがあるので、カーソルの前の ;・{・} の後ろから、書きかけの文を読む。
     private static CompletionPlace FindInGodotDeclaration(ImmutableArray<ShaderSyntaxToken> tokens, int offset)
     {
         List<ShaderSyntaxToken> statement = [];
@@ -196,10 +183,10 @@ internal static class CompletionPlaces
                 : CompletionPlace.None;
     }
 
-    /// <summary>指令の行の中で、何を書く場所かを決める。</summary>
-    /// <param name="line"><c>#</c> から、カーソルより前から始まるトークンまで。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>場所。</returns>
+    // 指令の行の中で、何を書く場所かを決める。
+    // line は# から、カーソルより前から始まるトークンまで。
+    // offset はカーソルのオフセット。
+    // 場所。
     private static CompletionPlace FindInDirective(List<ShaderSyntaxToken> line, int offset)
     {
         // 書きかけの語はカーソルの直前で終わっている。空白を挟めば、次の語を書き始める位置である。
@@ -230,9 +217,9 @@ internal static class CompletionPlaces
         };
     }
 
-    /// <summary>関数形式マクロの仮引数を書いているかを判定する。</summary>
-    /// <param name="line"><c>#</c> から、カーソルより前から始まるトークンまで。</param>
-    /// <returns>名前の直後の <c>(</c> がまだ閉じていなければ <see langword="true"/>。</returns>
+    // 関数形式マクロの仮引数を書いているかを判定する。
+    // line は# から、カーソルより前から始まるトークンまで。
+    // 名前の直後の ( がまだ閉じていなければ true。
     private static bool IsInParameters(List<ShaderSyntaxToken> line)
     {
         // #define NAME( は、名前と ( の間に空白が無いときだけ仮引数になる。
@@ -246,20 +233,16 @@ internal static class CompletionPlaces
         return !line.Skip(4).Any(t => t.Kind == ShaderSyntaxKind.CloseParenToken);
     }
 
-    /// <summary>名前として書きかけうるトークンかを判定する。</summary>
-    /// <param name="token">対象のトークン。</param>
-    /// <returns>識別子かキーワードなら <see langword="true"/>。</returns>
-    /// <remarks><c>#if</c> の <c>if</c> は、識別子ではなくキーワードとして字句解析される。</remarks>
+    // 名前として書きかけうるトークンかを判定する。
+    // 識別子かキーワードなら true。
+    // #if の if は、識別子ではなくキーワードとして字句解析される。
     private static bool IsWord(ShaderSyntaxToken token)
         => token.Text.Length > 0 && (char.IsLetter(token.Text[0]) || token.Text[0] == '_');
 
-    /// <summary>カーソルが HLSL のコードの中にあるかを判定する。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>HLSL 単体のファイルか、<c>.shader</c> の HLSL のブロックの中なら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <c>.shader</c> の ShaderLab の部分 (<c>Properties</c> や <c>Tags</c>) で HLSL の候補を出しても、書ける場所ではない。
-    /// </remarks>
+    // カーソルが HLSL のコードの中にあるかを判定する。
+    // offset はカーソルのオフセット。
+    // HLSL 単体のファイルか、.shader の HLSL のブロックの中なら true。
+    // .shader の ShaderLab の部分 (Properties や Tags) で HLSL の候補を出しても、書ける場所ではない。
     private static bool IsInHlsl(ShaderCompilation compilation, int offset)
     {
         if (compilation.GetUnity() is not { IsStandaloneHlsl: false })
@@ -280,11 +263,11 @@ internal static class CompletionPlaces
         return false;
     }
 
-    /// <summary>カーソルがコメントか文字列の中にあるかを判定する。</summary>
-    /// <param name="text">トークンを切り出したテキスト。</param>
-    /// <param name="tokens">展開前のトークン。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>中にあれば <see langword="true"/>。</returns>
+    // カーソルがコメントか文字列の中にあるかを判定する。
+    // text はトークンを切り出したテキスト。
+    // tokens は展開前のトークン。
+    // offset はカーソルのオフセット。
+    // 中にあれば true。
     private static bool IsInCommentOrString(SourceText text, ImmutableArray<ShaderSyntaxToken> tokens, int offset)
     {
         foreach (ShaderSyntaxToken token in tokens)
@@ -327,9 +310,9 @@ internal static class CompletionPlaces
         return false;
     }
 
-    /// <summary>文字列のトークンが閉じているかを判定する。</summary>
-    /// <param name="token">文字列のトークン。</param>
-    /// <returns>閉じていれば <see langword="true"/>。</returns>
+    // 文字列のトークンが閉じているかを判定する。
+    // token は文字列のトークン。
+    // 閉じていれば true。
     private static bool IsClosedString(ShaderSyntaxToken token)
         => token.Text.Length >= 2 && token.Text[^1] == '"';
 }

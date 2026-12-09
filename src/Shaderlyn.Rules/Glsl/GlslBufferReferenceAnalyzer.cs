@@ -9,28 +9,19 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// バッファの参照 (<c>layout(buffer_reference) buffer T { … };</c> の型 <c>T</c>) の演算と修飾子を検査する (GL0301 / GL0101)。
-/// glslang 16.6.0 の ParseHelper.cpp と Intermediate.cpp の参照の型の検査を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 参照の型には <c>==</c> と <c>!=</c> を使えない。足し引き (<c>GL_EXT_buffer_reference2</c>) は、参照と整数の <c>+</c>、参照から整数の <c>-</c>、
-/// 整数と参照の <c>+</c>、<c>+=</c> と <c>-=</c> の整数、参照どうしの <c>-</c> (差) だけで、参照どうしの <c>+</c> と <c>+=</c> / <c>-=</c>、整数から参照を引くものは書けない。
-/// 大きさの決まっていない配列を含むブロックの参照は足し引きできない。
-/// </para>
-/// <para>参照の型の変数には <c>const</c> を書けない。</para>
-/// </remarks>
+// バッファの参照 (layout(buffer_reference) buffer T { … }; の型 T) の演算と修飾子を検査する (GL0301 / GL0101)。
+// glslang 16.6.0 の ParseHelper.cpp と Intermediate.cpp の参照の型の検査を移したもの。
+// 参照の型には == と != を使えない。
+// 足し引き (GL_EXT_buffer_reference2) は、参照と整数の +、参照から整数の -、整数と参照の +、+= と -= の整数、参照どうしの - (差) だけで、参照どうしの + と += / -=、整数から参照を引くものは書けない。
+// 大きさの決まっていない配列を含むブロックの参照は足し引きできない。
+// 参照の型の変数には const を書けない。
 internal sealed class GlslBufferReferenceAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.WrongOperandTypes, GlslRuleDescriptors.QualifierNotAllowed, GlslRuleDescriptors.NotAvailable, GlslRuleDescriptors.UnsizedArrayUse];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -138,7 +129,7 @@ internal sealed class GlslBufferReferenceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>参照の型を含む演算。</summary>
+    // 参照の型を含む演算。
     private static void Check(
         GlslRequirements requirement,
         ExpressionTypeBinder binder,
@@ -188,7 +179,7 @@ internal sealed class GlslBufferReferenceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>式が参照の型の名前を指すなら、その型の名前。</summary>
+    // 式が参照の型の名前を指すなら、その型の名前。
     private static string? ReferenceOf(ExpressionTypeBinder binder, Dictionary<string, bool> references, ExpressionSyntax expression) => expression switch
     {
         ParenthesizedExpressionSyntax parenthesized => ReferenceOf(binder, references, parenthesized.Expression),
@@ -197,14 +188,14 @@ internal sealed class GlslBufferReferenceAnalyzer : SemanticRuleAnalyzer
         _ => binder.GetTypesByConfiguration(expression) is [{ Type: { } name }] && references.ContainsKey(name) ? name : null,
     };
 
-    /// <summary>参照の型のブロックの、その名前のメンバーが大きさを書かない配列か。</summary>
+    // 参照の型のブロックの、その名前のメンバーが大きさを書かない配列か。
     private static bool IsUnsizedMember(AnalyzedProgram program, string reference, string member)
         => program.Tree.Root.DescendantNodesAndSelf()
             .Where(n => n is InterfaceBlockDeclarationSyntax { Name: var name } && name == reference || n is StructDeclarationSyntax { NameToken.Text: var structName } && structName == reference)
             .SelectMany(n => n.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>())
             .Any(v => v.Name == member && v.ArrayRankTokens is [.., { Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }]);
 
-    /// <summary>参照の型の名前と、そのブロックが大きさの決まっていない配列を含むか。</summary>
+    // 参照の型の名前と、そのブロックが大きさの決まっていない配列を含むか。
     private static Dictionary<string, bool> CollectReferences(AnalyzedProgram program)
     {
         Dictionary<string, bool> references = new(StringComparer.Ordinal);

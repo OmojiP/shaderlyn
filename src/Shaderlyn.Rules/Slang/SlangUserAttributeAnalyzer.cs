@@ -7,32 +7,23 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の利用者が定義した属性 (<c>[__AttributeUsage(_AttributeTargets.Struct)] struct MyStructAttribute { … }</c>) の使い方を検査する。
-/// 置き場所 (SG0102) と、実引数の数と型 (SG0304)。
-/// </summary>
-/// <remarks>
-/// <para>slangc 2026.19 で確かめた決まり。</para>
-/// <list type="bullet">
-/// <item><c>Struct</c> は struct の宣言にだけ書ける (class・enum・interface も誤り)。<c>Var</c> は大域の変数・局所変数・フィールドに書ける (仮引数は誤り)。
-/// <c>Param</c> は仮引数にだけ書ける。<c>Function</c> は関数とメソッドにだけ書ける (E31002)</item>
-/// <item>実引数は、static でないフィールドに順に入る。初期値の存在しないフィールドの数より少なければ E31001、フィールドの数より多ければ E39999</item>
-/// <item>数のフィールドに文字列のリテラル、String のフィールドに文字列でないリテラルを書くと E30019</item>
-/// </list>
-/// <para>関数の外の宣言の属性は構文木に残らないので、トークンの並びを読む。属性の名前は、構造体の名前から Attribute を除いたもの。</para>
-/// </remarks>
+// Slang の利用者が定義した属性 ([__AttributeUsage(_AttributeTargets.Struct)] struct MyStructAttribute { … }) の使い方を検査する。
+// 置き場所 (SG0102) と、実引数の数と型 (SG0304)。
+// slangc 2026.19 で確かめた決まり。
+// Struct は struct の宣言にだけ書ける (class・enum・interface も誤り)。Var は大域の変数・局所変数・フィールドに書ける (仮引数は誤り)。Param は仮引数にだけ書ける。
+// Function は関数とメソッドにだけ書ける (E31002)
+// 実引数は、static でないフィールドに順に入る。初期値の存在しないフィールドの数より少なければ E31001、フィールドの数より多ければ E39999
+// 数のフィールドに文字列のリテラル、String のフィールドに文字列でないリテラルを書くと E30019
+// 関数の外の宣言の属性は構文木に残らないので、トークンの並びを読む。属性の名前は、構造体の名前から Attribute を除いたもの。
 internal sealed class SlangUserAttributeAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>利用者の属性 1 つ。</summary>
+    // 利用者の属性 1 つ。
     private sealed record UserAttribute(ImmutableHashSet<string> Targets, int Required, ImmutableArray<string> FieldTypes);
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.ModifierNotAllowed, SlangRuleDescriptors.InvalidAttributeValue];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -172,10 +163,8 @@ internal sealed class SlangUserAttributeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// struct の前の [__AttributeUsage(_AttributeTargets.X)] の X (複数書けば、そのすべて)。
-    /// 書いていないか、読めない形 (<c>_AttributeTargets.Struct | …</c> など) があれば <see langword="null"/>。
-    /// </summary>
+    // struct の前の [__AttributeUsage(_AttributeTargets.X)] の X (複数書けば、そのすべて)。
+    // 書いていないか、読めない形 (_AttributeTargets.Struct | … など) があれば null。
     private static ImmutableHashSet<string>? UsageTargets(ImmutableArray<ShaderSyntaxToken> tokens, int keyword)
     {
         HashSet<string> targets = new(StringComparer.Ordinal);
@@ -219,7 +208,7 @@ internal sealed class SlangUserAttributeAnalyzer : SemanticRuleAnalyzer
         return targets.Count == 0 ? null : targets.ToImmutableHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>属性の名前の後ろの (…) の実引数 (深さ 0 の , で分けたもの) と、閉じの後ろの位置。( が存在しなければ実引数は 0 個。</summary>
+    // 属性の名前の後ろの (…) の実引数 (深さ 0 の , で分けたもの) と、閉じの後ろの位置。( が存在しなければ実引数は 0 個。
     private static (List<List<ShaderSyntaxToken>> Arguments, int Close)? ReadArguments(ImmutableArray<ShaderSyntaxToken> tokens, int at)
     {
         if (at >= tokens.Length || tokens[at].Kind != ShaderSyntaxKind.OpenParenToken)
@@ -265,7 +254,7 @@ internal sealed class SlangUserAttributeAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>属性の後ろの宣言の種類 (Struct・Var・Function・Param)。決められなければ <see langword="null"/>。class・enum・interface は "Other"。</summary>
+    // 属性の後ろの宣言の種類 (Struct・Var・Function・Param)。決められなければ null。class・enum・interface は "Other"。
     private static string? Construct(ImmutableArray<ShaderSyntaxToken> tokens, int at, bool parameter)
     {
         int j = at;
@@ -348,7 +337,7 @@ internal sealed class SlangUserAttributeAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>置き場所の説明。</summary>
+    // 置き場所の説明。
     private static string Describe(string target) => target switch
     {
         "Struct" => "struct の宣言",
@@ -357,7 +346,7 @@ internal sealed class SlangUserAttributeAnalyzer : SemanticRuleAnalyzer
         _ => "仮引数",
     };
 
-    /// <summary>数とベクトルの組み込みの型の名前か。</summary>
+    // 数とベクトルの組み込みの型の名前か。
     private static bool IsNumericName(string name)
         => name.TrimEnd('1', '2', '3', '4', 'x') is "int" or "uint" or "float" or "half" or "double" or "bool"
                or "int8_t" or "int16_t" or "int32_t" or "int64_t" or "uint8_t" or "uint16_t" or "uint32_t" or "uint64_t"

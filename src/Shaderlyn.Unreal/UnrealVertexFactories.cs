@@ -11,13 +11,13 @@ namespace Shaderlyn.Unreal;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>メッシュに描くマテリアルのシェーダー (<c>FMeshMaterialShader</c> の派生) は、頂点ファクトリごとにコンパイルされる。</b>
+/// メッシュに描くマテリアルのシェーダー (<c>FMeshMaterialShader</c> の派生) は、頂点ファクトリごとにコンパイルされる。
 /// エンジンは <c>VertexFactory.ush</c> を、その頂点ファクトリの <c>.ush</c> (<c>LocalVertexFactory.ush</c> など) を取り込むものにする。
 /// 頂点ファクトリによって、入力の構造体のメンバーや関数が違う。
 /// </para>
 /// <para>
 /// どの頂点ファクトリとコンパイルするかは、シェーダーのクラスの <c>ShouldCompilePermutation</c> が
-/// <c>Parameters.VertexFactoryType->GetFName()</c> や <c>->SupportsLumenMeshCards()</c> で決める。
+/// <c>Parameters.VertexFactoryType-&gt;GetFName()</c> や <c>-&gt;SupportsLumenMeshCards()</c> で決める。
 /// 頂点ファクトリを、パーミュテーションと同じく構成の軸 (<see cref="Macro"/> の値) にし、組ごとにこれを実行する
 /// (<see cref="UnrealShaderClasses"/>)。
 /// </para>
@@ -28,8 +28,7 @@ public static partial class UnrealVertexFactories
     public const string Macro = "SHADERLYN_VERTEX_FACTORY";
 
     /// <summary>
-    /// <see cref="Macro"/> が決まらないとき (パーミュテーションを軸にしない解析) に使う頂点ファクトリの番号。
-    /// シェーダーのクラスが、コンパイルされる頂点ファクトリから決めて定義する。
+    /// <see cref="Macro"/> が決まらないとき (パーミュテーションを軸にしない解析) に使う頂点ファクトリの番号。シェーダーのクラスが、コンパイルされる頂点ファクトリから決めて定義する。
     /// </summary>
     public const string DefaultMacro = "SHADERLYN_DEFAULT_VERTEX_FACTORY";
 
@@ -42,14 +41,12 @@ public static partial class UnrealVertexFactories
     /// <summary>軸の値が決まらないとき (パーミュテーションを軸にしない解析) に使う頂点ファクトリ。静的メッシュのもの。</summary>
     public const string DefaultName = "FLocalVertexFactory";
 
-    /// <summary>C++ のコードから頂点ファクトリの登録を集める。</summary>
-    /// <param name="text">ファイルの中身。フラグをマクロで書いた登録 (<c>NIAGARA_MESH_VF_FLAGS</c>) の定義を引く。</param>
-    /// <param name="code">コメントとマクロの定義を除いたコード。</param>
-    /// <param name="found">集める先。名前から頂点ファクトリ。</param>
-    /// <remarks>
-    /// スキンメッシュの頂点ファクトリ (<c>IMPLEMENT_GPUSKINNING_VERTEX_FACTORY_TYPE</c>) は、骨の影響数の 2 通りの型を作る。
-    /// 名前は <c>TGPUSkinVertexFactoryDefault</c> と <c>…Unlimited</c> で (C++ が <c>FName</c> で比べる名前)、フラグに <c>SupportsPrimitiveIdStream</c> が付く。
-    /// </remarks>
+    // C++ のコードから頂点ファクトリの登録を集める。
+    // text はファイルの中身。フラグをマクロで書いた登録 (NIAGARA_MESH_VF_FLAGS) の定義を引く。
+    // code はコメントとマクロの定義を除いたコード。
+    // found は集める先。名前から頂点ファクトリ。
+    // スキンメッシュの頂点ファクトリ (IMPLEMENT_GPUSKINNING_VERTEX_FACTORY_TYPE) は、骨の影響数の 2 通りの型を作る。
+    // 名前は TGPUSkinVertexFactoryDefault と …Unlimited で (C++ が FName で比べる名前)、フラグに SupportsPrimitiveIdStream が付く。
     internal static void Collect(string text, string code, ConcurrentDictionary<string, UnrealVertexFactory> found)
     {
         if (!code.Contains("VERTEX_FACTORY_TYPE", StringComparison.Ordinal))
@@ -75,7 +72,7 @@ public static partial class UnrealVertexFactories
         }
     }
 
-    /// <summary>登録の引数のフラグを読む。マクロの名前なら、そのファイルの定義 (最初のもの) を読む。</summary>
+    // 登録の引数のフラグを読む。マクロの名前なら、そのファイルの定義 (最初のもの) を読む。
     private static ImmutableHashSet<string> Flags(string text, string argument)
     {
         if (!argument.Contains("EVertexFactoryFlags", StringComparison.Ordinal)
@@ -88,20 +85,18 @@ public static partial class UnrealVertexFactories
         return [.. Flag().Matches(argument).Select(m => m.Groups["flag"].Value)];
     }
 
-    /// <summary>マテリアルと使う頂点ファクトリを、名前の順に並べる。この順の番号が <see cref="Macro"/> の値である。</summary>
-    /// <param name="found">集めた頂点ファクトリ。</param>
-    /// <returns>並べたもの。</returns>
+    // マテリアルと使う頂点ファクトリを、名前の順に並べる。この順の番号が Macro の値である。
+    // found は集めた頂点ファクトリ。
+    // 並べたもの。
     internal static ImmutableArray<UnrealVertexFactory> Order(IEnumerable<UnrealVertexFactory> found)
         => [.. found.Where(f => f.Flags.Contains("UsedWithMaterials")).OrderBy(f => f.Name, StringComparer.Ordinal)];
 
-    /// <summary><c>VertexFactory.ush</c> の代わりと、頂点ファクトリの定義するマクロのファイル (<see cref="DefinesFileName"/>) を書き出す。</summary>
-    /// <param name="outputDirectory">生成物のフォルダー。</param>
-    /// <param name="factories">並べた頂点ファクトリ (<see cref="Order"/>)。</param>
-    /// <param name="defines">
-    /// 頂点ファクトリの名前から、その <c>ModifyCompilationEnvironment</c> が定義するマクロ。
-    /// シェーダーはこのマクロ (<c>PARTICLE_SPRITE_FACTORY</c> など) で頂点ファクトリごとのコードを書き分ける。
-    /// </param>
-    /// <returns>書き出したファイルのパス。頂点ファクトリが無ければ空。</returns>
+    // VertexFactory.ush の代わりと、頂点ファクトリの定義するマクロのファイル (DefinesFileName) を書き出す。
+    // outputDirectory は生成物のフォルダー。
+    // factories は並べた頂点ファクトリ (Order)。
+    // defines は頂点ファクトリの名前から、その ModifyCompilationEnvironment が定義するマクロ。
+    // シェーダーはこのマクロ (PARTICLE_SPRITE_FACTORY など) で頂点ファクトリごとのコードを書き分ける。
+    // 書き出したファイルのパス。頂点ファクトリが無ければ空。
     internal static ImmutableArray<string> Write(
         string outputDirectory,
         ImmutableArray<UnrealVertexFactory> factories,
@@ -154,14 +149,12 @@ public static partial class UnrealVertexFactories
         return [path, definesPath];
     }
 
-    /// <summary>
-    /// メッシュに描くマテリアルのシェーダーの単位で、先頭に差し込むコード。頂点ファクトリの定義するマクロを、どのファイルよりも先に定義する。
-    /// </summary>
+    /// <summary>メッシュに描くマテリアルのシェーダーの単位で、先頭に差し込むコード。頂点ファクトリの定義するマクロを、どのファイルよりも先に定義する。</summary>
     /// <param name="generatedDirectory">生成物のフォルダー。</param>
     /// <returns>コード。頂点ファクトリのマクロのファイルが無ければ <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>エンジンは、頂点ファクトリの <c>ModifyCompilationEnvironment</c> のマクロをコマンドラインで定義する。</b>
+    /// エンジンは、頂点ファクトリの <c>ModifyCompilationEnvironment</c> のマクロをコマンドラインで定義する。
     /// マテリアルのテンプレート (<c>MaterialTemplate.ush</c>) は、<c>VertexFactory.ush</c> を取り込む前にこれを使い、
     /// <c>Definitions.usf</c> は定義されていなければ 0 にする。<c>VertexFactory.ush</c> で定義しては遅い。
     /// </para>
@@ -192,9 +185,7 @@ public static partial class UnrealVertexFactories
 /// <param name="Flags">対応する機能 (<c>EVertexFactoryFlags</c> の名前。<c>SupportsLumenMeshCards</c> など)。</param>
 public sealed record UnrealVertexFactory(string Name, string ShaderFile, ImmutableHashSet<string> Flags)
 {
-    /// <summary>
-    /// 頂点ファクトリの型のメソッド (<c>VertexFactoryType->SupportsLumenMeshCards()</c>) に、登録のフラグで答える。
-    /// </summary>
+    /// <summary>頂点ファクトリの型のメソッド (<c>VertexFactoryType-&gt;SupportsLumenMeshCards()</c>) に、登録のフラグで答える。</summary>
     /// <param name="method">メソッドの名前。</param>
     /// <returns>答え。フラグで決まらないメソッドなら <see langword="null"/>。</returns>
     public bool? Answer(string method) => method switch

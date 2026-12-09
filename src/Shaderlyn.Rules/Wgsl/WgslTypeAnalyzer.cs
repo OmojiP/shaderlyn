@@ -7,37 +7,21 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// WGSL の型の書き方 (WG0324) と、宣言ごとに使える型 (WG0403) を検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// WG0324: ベクトルの要素がスカラーでない (<c>vec2&lt;vec2f&gt;</c>)、行列の要素が浮動小数点数でない (<c>mat3x3&lt;i32&gt;</c>)、
-/// 標本を取るテクスチャの要素の型が f32・i32・u32 でない、アトミックの型が整数でない、ストレージのテクスチャの形式・アクセスが無い名前、
-/// <c>var</c> のアドレス空間・アクセスが無い名前、型引数を書かず実引数も無い値の作成 (<c>mat2x2()</c>)。
-/// </para>
-/// <para>
-/// WG0403: 構造体のメンバー・配列の要素の資源の型、最後でないメンバーの大きさを決めない配列と、それを含む構造体のメンバー、
-/// 局所の <c>var</c> のアトミック・ポインター・資源・大きさを決めない配列、大きさを決めない配列を含む仮引数、function・private 以外のポインターの仮引数、
-/// アトミック・ポインター・資源を含む戻り値、アドレス空間を書かない数の変数、private・function・workgroup の binding_array、構造体でない binding_array の要素 (storage と uniform)、
-/// var&lt;immediate&gt; の 16 ビットの型、var&lt;workgroup&gt; の初期値、作れない値 (大きさを決めない配列、override で大きさを決める配列、アトミック、それを含む構造体)。
-/// </para>
-/// naga 30 はどれもコンパイルの誤りにする。
-/// </remarks>
+// WGSL の型の書き方 (WG0324) と、宣言ごとに使える型 (WG0403) を検査する。
+// WG0324: ベクトルの要素がスカラーでない (vec2<vec2f>)、行列の要素が浮動小数点数でない (mat3x3<i32>)、標本を取るテクスチャの要素の型が f32・i32・u32 でない、アトミックの型が整数でない、ストレージのテクスチャの形式・アクセスが無い名前、var のアドレス空間・アクセスが無い名前、型引数を書かず実引数も無い値の作成 (mat2x2())。
+// WG0403: 構造体のメンバー・配列の要素の資源の型、最後でないメンバーの大きさを決めない配列と、それを含む構造体のメンバー、局所の var のアトミック・ポインター・資源・大きさを決めない配列、大きさを決めない配列を含む仮引数、function・private 以外のポインターの仮引数、アトミック・ポインター・資源を含む戻り値、アドレス空間を書かない数の変数、private・function・workgroup の binding_array、構造体でない binding_array の要素 (storage と uniform)、var<immediate> の 16 ビットの型、var<workgroup> の初期値、作れない値 (大きさを決めない配列、override で大きさを決める配列、アトミック、それを含む構造体)。
+// naga 30 はどれもコンパイルの誤りにする。
 internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] AddressSpaces = ["function", "private", "workgroup", "uniform", "storage", "immediate", "handle", "task_payload", "ray_payload", "incoming_ray_payload"];
 
     private static readonly string[] AccessModes = ["read", "write", "read_write", "atomic"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [WgslRuleDescriptors.InvalidTypeArgument, WgslRuleDescriptors.InvalidTypeForDeclaration];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -107,7 +91,7 @@ internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>型引数の決まり (WG0324) と配列の要素 (WG0403)。</summary>
+    // 型引数の決まり (WG0324) と配列の要素 (WG0403)。
     private static void CheckType(WgslTypes types, WgslTypeRef type, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         ImmutableArray<WgslTypeRef> arguments = type.Arguments;
@@ -170,7 +154,7 @@ internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>構造体のメンバーの型。</summary>
+    // 構造体のメンバーの型。
     private static void CheckStruct(WgslTypes types, StructDeclarationSyntax structure, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         VariableDeclarationSyntax[] members = [.. structure.Members.OfType<VariableDeclarationSyntax>()];
@@ -198,7 +182,7 @@ internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>関数の外の変数。</summary>
+    // 関数の外の変数。
     private static void CheckGlobal(WgslTypes types, VariableDeclarationSyntax declaration, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         if (WgslConstants.Keyword(declaration) != "var")
@@ -258,7 +242,7 @@ internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>関数の仮引数と戻り値。</summary>
+    // 関数の仮引数と戻り値。
     private static void CheckFunction(WgslTypes types, FunctionDeclarationSyntax function, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         foreach (ParameterSyntax parameter in function.ParameterList)
@@ -294,7 +278,7 @@ internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>局所の var と let。</summary>
+    // 局所の var と let。
     private static void CheckLocal(WgslTypes types, HashSet<string> overrides, VariableDeclarationSyntax declaration, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         string? keyword = WgslConstants.Keyword(declaration);
@@ -319,7 +303,7 @@ internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>値の作成 (array&lt;u32&gt;(…)・atomic&lt;i32&gt;(0)・S()・mat2x2())。vec2() は要素が抽象的な整数の 0 になるので通す。</summary>
+    // 値の作成 (array<u32>(…)・atomic<i32>(0)・S()・mat2x2())。vec2() は要素が抽象的な整数の 0 になるので通す。
     private static void CheckConstruction(WgslTypes types, HashSet<string> overrides, InvocationExpressionSyntax invocation, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         if (invocation.Target is not IdentifierExpressionSyntax { Identifier: { } name })
@@ -360,7 +344,7 @@ internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>大きさを override で決める配列か。</summary>
+    // 大きさを override で決める配列か。
     private static bool OverrideSized(HashSet<string> overrides, WgslTypeRef type)
         => type is { Name: "array", Arguments: [_, { Tokens: [{ Kind: ShaderSyntaxKind.IdentifierToken } size] }] } && overrides.Contains(size.Text);
 }

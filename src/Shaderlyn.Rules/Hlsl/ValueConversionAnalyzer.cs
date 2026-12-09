@@ -14,18 +14,14 @@ namespace Shaderlyn.Rules;
 // 代入・初期化・戻り値の型変換を検査する。単一の構文木で型を特定できない場合は、構成ごとに評価する。
 internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
     private const string VoidTypeName = "void";
@@ -33,7 +29,6 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     // 解析中は構造体の参照が循環しうるため、深さの上限で成分数の集計を打ち切る。
     private const int MaxStructDepth = 8;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         HlslRuleDescriptors.ValueNotConvertible,
@@ -50,7 +45,6 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             .Where(s => s.NameToken is not null && s.Members.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == "__init"))
             .Select(s => s.NameToken!.Text)]);
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じ位置の条件付き診断は、Pass や構成をまたいで統合する。

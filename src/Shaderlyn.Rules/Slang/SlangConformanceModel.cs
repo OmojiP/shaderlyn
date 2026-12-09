@@ -5,27 +5,18 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の型が、どのインターフェイスに適合するか。利用者の宣言 (継承の並び・extension・インターフェイスの継承) と、標準ライブラリの表 (<see cref="SlangStandardConformance"/>) から決める。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 適合するのは、次のどれかでインターフェイスに届くときである。
-/// </para>
-/// <list type="bullet">
-/// <item>型の継承の並び (<c>struct S : IFoo</c>) と <c>extension S : IFoo</c>。基底の構造体の適合は受け継がない (slangc 2026.19 で確かめた)</item>
-/// <item>インターフェイスの継承 (<c>interface IBar : IFoo</c>)</item>
-/// <item>どの型にも当たる extension (<c>extension&lt;T : IBar&gt; T : IFoo</c>)。T の制約に適合する型は IFoo にも適合する。適合が増えなくなるまで繰り返す</item>
-/// <item>標準ライブラリの表。ベクトルと行列は、要素の型の適合で決まる (<c>float3</c> は <c>IFloat</c> に適合する)</item>
-/// </list>
-/// <para>
-/// 決められないときは <see langword="null"/> を返す。標準のモジュール (slang.numerics など) を取り込んだファイルでは、適合しないと言わない (モジュールが C++ の部分で組み込みの型の適合を足すため)。利用者のジェネリックの型に extension を書いたもの (<c>extension&lt;T&gt; Box&lt;T&gt; : IFoo</c>)、修飾した基底、2 度宣言した名前、
-/// 表で閉じていない標準ライブラリの型 (数の型・ベクトル・行列でないもの。C++ の部分が作る適合があるかもしれない)、知らない名前は決めない。
-/// </para>
-/// </remarks>
+// Slang の型が、どのインターフェイスに適合するか。利用者の宣言 (継承の並び・extension・インターフェイスの継承) と、標準ライブラリの表 (SlangStandardConformance) から決める。
+// 適合するのは、次のどれかでインターフェイスに届くときである。
+// 型の継承の並び (struct S : IFoo) と extension S : IFoo。基底の構造体の適合は受け継がない (slangc 2026.19 で確かめた)
+// インターフェイスの継承 (interface IBar : IFoo)
+// どの型にも当たる extension (extension<T : IBar> T : IFoo)。T の制約に適合する型は IFoo にも適合する。適合が増えなくなるまで繰り返す
+// 標準ライブラリの表。ベクトルと行列は、要素の型の適合で決まる (float3 は IFloat に適合する)
+// 決められないときは null を返す。標準のモジュール (slang.numerics など) を取り込んだファイルでは、適合しないと言わない (モジュールが C++ の部分で組み込みの型の適合を足すため)。
+// 利用者のジェネリックの型に extension を書いたもの (extension<T> Box<T> : IFoo)、修飾した基底、2 度宣言した名前、表で閉じていない標準ライブラリの型 (数の型・ベクトル・行列でないもの。
+// C++ の部分が作る適合があるかもしれない)、知らない名前は決めない。
 internal sealed partial class SlangConformanceModel
 {
-    /// <summary>組み込みの数の型の名前と、別名 (float32_t は float)。</summary>
+    // 組み込みの数の型の名前と、別名 (float32_t は float)。
     [GeneratedRegex(@"^(?<base>bool|int|uint|float|half|double|int8_t|uint8_t|int16_t|uint16_t|int32_t|uint32_t|int64_t|uint64_t|float16_t|float32_t|float64_t|intptr_t|uintptr_t)(?:(?<rows>[1-4])(?:x(?<columns>[1-4]))?)?$")]
     private static partial Regex NumericShape();
 
@@ -35,24 +26,24 @@ internal sealed partial class SlangConformanceModel
     private readonly List<(ImmutableArray<string> Constraints, ImmutableArray<string> Interfaces)> _blankets = [];
     private readonly Func<string, bool> _isImported;
 
-    /// <summary>型引数で決まる適合 (extension&lt;T : IScalar&gt; Shape&lt;T&gt; : IShaped)。型ごとの、型の仮引数ごとの制約と、足すインターフェイス。</summary>
+    // 型引数で決まる適合 (extension<T : IScalar> Shape<T> : IShaped)。型ごとの、型の仮引数ごとの制約と、足すインターフェイス。
     private readonly Dictionary<string, List<(List<List<string>> Constraints, HashSet<string> Interfaces)>> _conditional = new(StringComparer.Ordinal);
 
-    /// <summary>型引数で決まる適合を、上の形で読めなかった型。</summary>
+    // 型引数で決まる適合を、上の形で読めなかった型。
     private readonly HashSet<string> _unrepresentable = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (HashSet<string> Set, bool Complete)> _cache = new(StringComparer.Ordinal);
 
     private SlangConformanceModel(Func<string, bool> isImported) => _isImported = isImported;
 
-    /// <summary>利用者のインターフェイスの名前 (ジェネリックでなく、1 度だけ宣言したもの)。</summary>
+    // 利用者のインターフェイスの名前 (ジェネリックでなく、1 度だけ宣言したもの)。
     public IEnumerable<string> UserInterfaces => _interfaces.Where(p => p.Value is not null).Select(p => p.Key);
 
-    /// <summary>利用者のインターフェイスか (2 度宣言したものやジェネリックのものも含む)。</summary>
+    // 利用者のインターフェイスか (2 度宣言したものやジェネリックのものも含む)。
     public bool IsUserInterface(string name) => _interfaces.ContainsKey(name);
 
-    /// <summary>トークンの並び (解析するファイルと取り込んだモジュール) から作る。</summary>
-    /// <param name="tokens">トークンの並び。</param>
-    /// <param name="typeSystem">ファイルの型システム (import した標準のモジュールを見る)。</param>
+    // トークンの並び (解析するファイルと取り込んだモジュール) から作る。
+    // tokens はトークンの並び。
+    // typeSystem はファイルの型システム (import した標準のモジュールを見る)。
     public static SlangConformanceModel Build(ImmutableArray<ShaderSyntaxToken> tokens, ShaderTypeSystem typeSystem)
     {
         SlangConformanceModel model = new(module => module.Length == 0 || (typeSystem is SlangTypeSystem slang && slang.IsImported(module)));
@@ -63,22 +54,17 @@ internal sealed partial class SlangConformanceModel
         return model;
     }
 
-    /// <summary>
-    /// 型がインターフェイスに適合するか。決められなければ <see langword="null"/>。
-    /// </summary>
-    /// <param name="type">型の名前 (型引数を除いたもの。<c>float3</c>・<c>S</c>)。</param>
-    /// <param name="requirement">インターフェイスの名前。</param>
+    // 型がインターフェイスに適合するか。決められなければ null。
+    // type は型の名前 (型引数を除いたもの。float3・S)。
+    // requirement はインターフェイスの名前。
     public bool? Conforms(string type, string requirement)
     {
         (HashSet<string> set, bool complete) = ConformanceOf(type, 0);
         return set.Contains(requirement) ? true : (complete || ClosedStandardLacks(type, requirement)) && !_undecidedEverything ? false : null;
     }
 
-    /// <summary>
-    /// 標準ライブラリのジェネリックの型 <paramref name="type"/> の、型の仮引数 (位置) の制約。利用者が同じ名前の型を宣言していれば無い。
-    /// コンパイラが自分で適合を足すインターフェイス (IDifferentiable など) の制約は、<paramref name="synthesized"/> が true のときだけ含める
-    /// (利用者の構造体には足すが、組み込みの数の型には足さない)。
-    /// </summary>
+    // 標準ライブラリのジェネリックの型 type の、型の仮引数 (位置) の制約。利用者が同じ名前の型を宣言していれば無い。
+    // コンパイラが自分で適合を足すインターフェイス (IDifferentiable など) の制約は、synthesized が true のときだけ含める(利用者の構造体には足すが、組み込みの数の型には足さない)。
     public IEnumerable<(int Index, string Parameter, string Constraint)> StandardConstraints(string type, bool synthesized = false)
     {
         SlangStandardConformance table = SlangStandardConformance.Instance;
@@ -97,10 +83,8 @@ internal sealed partial class SlangConformanceModel
         }
     }
 
-    /// <summary>
-    /// 適合を全部表に書いた標準ライブラリの型 (<c>RWBuffer</c>・<c>ParameterBlock</c> など) が、インターフェイスに適合しないと言えるか。
-    /// 要素の型の条件を問わずに表の行を全部数えても届かず、利用者のコードが extension で広げておらず、コンパイラが自分で足すインターフェイスでないときに言える。
-    /// </summary>
+    // 適合を全部表に書いた標準ライブラリの型 (RWBuffer・ParameterBlock など) が、インターフェイスに適合しないと言えるか。
+    // 要素の型の条件を問わずに表の行を全部数えても届かず、利用者のコードが extension で広げておらず、コンパイラが自分で足すインターフェイスでないときに言える。
     private bool ClosedStandardLacks(string type, string requirement)
     {
         SlangStandardConformance table = SlangStandardConformance.Instance;
@@ -125,10 +109,8 @@ internal sealed partial class SlangConformanceModel
         return !possible.Contains(requirement);
     }
 
-    /// <summary>
-    /// 制約 <paramref name="constraints"/> を持つ型の仮引数が、インターフェイスに適合するか (制約から、インターフェイスの継承とどの型にも当たる extension で届くか)。
-    /// 何に適合するか決められない extension があれば、適合するものとする。
-    /// </summary>
+    // 制約 constraints を持つ型の仮引数が、インターフェイスに適合するか (制約から、インターフェイスの継承とどの型にも当たる extension で届くか)。
+    // 何に適合するか決められない extension があれば、適合するものとする。
     public bool ConformsThrough(IEnumerable<string> constraints, string requirement)
     {
         HashSet<string> set = new(constraints, StringComparer.Ordinal);
@@ -136,17 +118,13 @@ internal sealed partial class SlangConformanceModel
         return set.Contains(requirement) || _undecidedEverything;
     }
 
-    /// <summary>
-    /// どの型にも当たる extension (<c>extension&lt;T : IBar&gt; T { … }</c>) が、型 <paramref name="type"/> にメソッドを足しうるか。
-    /// 制約に適合するか、適合するか決められなければ足しうる。制約の無いもの (書けない) と、制約に適合しないと言えるものは足さない。
-    /// </summary>
+    // どの型にも当たる extension (extension<T : IBar> T { … }) が、型 type にメソッドを足しうるか。制約に適合するか、適合するか決められなければ足しうる。
+    // 制約の無いもの (書けない) と、制約に適合しないと言えるものは足さない。
     public bool MethodExtensionsMayApply(string type)
         => _undecidedEverything || _undecided.Contains(type) || _blankets.Any(b => b.Constraints.Length > 0 && b.Constraints.All(c => Conforms(type, c) != false));
 
-    /// <summary>
-    /// 利用者のジェネリックの型 <paramref name="type"/> に型引数を当てた型 (Shape&lt;T&gt;) が、インターフェイスに適合するか。決められなければ <see langword="null"/>。
-    /// 型引数で決まる適合 (extension&lt;T : IScalar&gt; Shape&lt;T&gt; : IShaped) は、型引数ごとの適合 (<paramref name="argumentConforms"/>) で確かめる。
-    /// </summary>
+    // 利用者のジェネリックの型 type に型引数を当てた型 (Shape<T>) が、インターフェイスに適合するか。決められなければ null。
+    // 型引数で決まる適合 (extension<T : IScalar> Shape<T> : IShaped) は、型引数ごとの適合 (argumentConforms) で確かめる。
     public bool? ConformsInstance(string type, IReadOnlyList<Func<string, bool?>> argumentConforms, string requirement)
     {
         if (_undecidedEverything || _unrepresentable.Contains(type) || !_types.TryGetValue(type, out HashSet<string>? own) || own is null
@@ -183,7 +161,7 @@ internal sealed partial class SlangConformanceModel
         return undecided ? null : false;
     }
 
-    /// <summary>インターフェイスの並びを、継承で閉じたもの。</summary>
+    // インターフェイスの並びを、継承で閉じたもの。
     private HashSet<string> Closed(IEnumerable<string> interfaces)
     {
         HashSet<string> set = new(interfaces, StringComparer.Ordinal);
@@ -191,7 +169,7 @@ internal sealed partial class SlangConformanceModel
         return set;
     }
 
-    /// <summary>型が適合するインターフェイスの全部と、それで全部と言えるか。</summary>
+    // 型が適合するインターフェイスの全部と、それで全部と言えるか。
     private (HashSet<string> Set, bool Complete) ConformanceOf(string type, int depth)
     {
         if (_cache.TryGetValue(type, out (HashSet<string>, bool) known))
@@ -254,7 +232,7 @@ internal sealed partial class SlangConformanceModel
         return (set, complete);
     }
 
-    /// <summary>標準ライブラリの表の、型 <paramref name="type"/> の適合を足す。<paramref name="element"/> は型の最初の型引数 (ベクトルの要素)。</summary>
+    // 標準ライブラリの表の、型 type の適合を足す。element は型の最初の型引数 (ベクトルの要素)。
     private void AddStandard(string type, string? element, HashSet<string> set, ref bool complete, int depth)
     {
         if (!SlangStandardConformance.Instance.Types.TryGetValue(type, out ImmutableArray<SlangStandardConformance.Row> rows))
@@ -294,7 +272,7 @@ internal sealed partial class SlangConformanceModel
         }
     }
 
-    /// <summary>インターフェイスの継承と、どの型にも当たる extension で、適合が増えなくなるまで足す。</summary>
+    // インターフェイスの継承と、どの型にも当たる extension で、適合が増えなくなるまで足す。
     private void Close(HashSet<string> set)
     {
         bool grew = true;
@@ -359,7 +337,7 @@ internal sealed partial class SlangConformanceModel
         _ => name,
     };
 
-    /// <summary>トークンの並びから、インターフェイス・型の継承の並び・extension を集める。</summary>
+    // トークンの並びから、インターフェイス・型の継承の並び・extension を集める。
     private void Collect(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         HashSet<string> declared = new(StringComparer.Ordinal);
@@ -544,13 +522,13 @@ internal sealed partial class SlangConformanceModel
         }
     }
 
-    /// <summary>何に適合するか決められない、どの型にも当たる extension があるか。あれば、どの型の適合も決めない。</summary>
+    // 何に適合するか決められない、どの型にも当たる extension があるか。あれば、どの型の適合も決めない。
     private bool _undecidedEverything;
 
-    /// <summary>どの型の適合も決められないか。</summary>
+    // どの型の適合も決められないか。
     public bool IsUndecided => _undecidedEverything;
 
-    /// <summary><c>&lt;T : I, let N : int&gt;</c> を読み、型の仮引数と制約を足す。閉じの後ろの位置を返す。</summary>
+    // <T : I, let N : int> を読み、型の仮引数と制約を足す。閉じの後ろの位置を返す。
     private static int ReadParameters(ImmutableArray<ShaderSyntaxToken> tokens, int open, List<(string Name, List<string> Constraints)> parameters)
     {
         int depth = 0;
@@ -621,7 +599,7 @@ internal sealed partial class SlangConformanceModel
         return i;
     }
 
-    /// <summary>位置 <paramref name="close"/> の &gt; に対応する、前の __generic&lt; の &lt; の位置。無ければ <see langword="null"/>。</summary>
+    // 位置 close の > に対応する、前の __generic< の < の位置。無ければ null。
     private static int? FindGenericBefore(ImmutableArray<ShaderSyntaxToken> tokens, int close)
     {
         int depth = 0;
@@ -645,7 +623,7 @@ internal sealed partial class SlangConformanceModel
         return null;
     }
 
-    /// <summary>&lt; から対応する &gt; の後ろまで飛ばす。</summary>
+    // < から対応する > の後ろまで飛ばす。
     private static int SkipAngles(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         int depth = 0;

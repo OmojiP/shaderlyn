@@ -9,46 +9,34 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 型の引数 (<c>coopmat&lt;float16_t, gl_ScopeSubgroup, 16, 8, gl_MatrixUseA&gt;</c> など) を検査する (GL0324)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>typeParametersCheck</c> と <c>declareVariable</c> の型の引数の検査を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 型の引数を取るのは、協調行列 (<c>coopmat</c>、<c>fcoopmatNV</c> など)、協調ベクトル (<c>coopvecNV</c>)、長いベクトル (<c>vector</c>)、
-/// テンソル (<c>tensorARM</c>、<c>tensorLayoutNV</c>、<c>tensorViewNV</c>) だけである。ほかの型 (<c>float&lt;16&gt;</c>) には書けない。
-/// 引数の数、要素の型、数の引数が定数の整数の式であることを見る。
-/// </para>
-/// <para>
-/// 協調行列は、shared の変数とブロックのメンバーにできない (GL0403)。
-/// </para>
-/// </remarks>
+// 型の引数 (coopmat<float16_t, gl_ScopeSubgroup, 16, 8, gl_MatrixUseA> など) を検査する (GL0324)。
+// glslang 16.6.0 の ParseHelper.cpp の typeParametersCheck と declareVariable の型の引数の検査を移したもの。
+// 型の引数を取るのは、協調行列 (coopmat、fcoopmatNV など)、協調ベクトル (coopvecNV)、長いベクトル (vector)、テンソル (tensorARM、tensorLayoutNV、tensorViewNV) だけである。
+// ほかの型 (float<16>) には書けない。引数の数、要素の型、数の引数が定数の整数の式であることを見る。
+// 協調行列は、shared の変数とブロックのメンバーにできない (GL0403)。
 internal sealed class GlslTypeParameterAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>KHR の協調行列の要素に使える型。</summary>
+    // KHR の協調行列の要素に使える型。
     private static readonly HashSet<string> CoopmatElements = new(StringComparer.Ordinal)
     {
         "float", "float32_t", "float16_t", "bfloat16_t", "floate5m2_t", "floate4m3_t",
         "int", "int32_t", "int8_t", "int16_t", "uint", "uint32_t", "uint8_t", "uint16_t",
     };
 
-    /// <summary>テンソルの要素に使える型。</summary>
+    // テンソルの要素に使える型。
     private static readonly HashSet<string> TensorElements = new(StringComparer.Ordinal)
     {
         "bool", "int8_t", "int16_t", "int", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint", "uint32_t", "uint64_t",
         "float16_t", "float", "float32_t", "double", "float64_t", "bfloat16_t", "floate5m2_t", "floate4m3_t",
     };
 
-    /// <summary>協調行列の型の名前。</summary>
+    // 協調行列の型の名前。
     private static readonly HashSet<string> CooperativeMatrices = new(StringComparer.Ordinal) { "coopmat", "fcoopmatNV", "icoopmatNV", "ucoopmatNV" };
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.InvalidTypeParameters, GlslRuleDescriptors.TypeNotAllowedHere, GlslRuleDescriptors.NotAvailable];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -152,17 +140,17 @@ internal sealed class GlslTypeParameterAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>const の変数の名前 (constant_id の特殊化の定数も)。型の引数に書ける。</summary>
+    // const の変数の名前 (constant_id の特殊化の定数も)。型の引数に書ける。
     private static HashSet<string> CollectConstants(AnalyzedProgram program)
         => [.. program.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>()
             .Where(d => d.HasModifier("const") || d.ModifierTokens.Any(t => t.Text == "constant_id"))
             .SelectMany(d => d.Variables.Select(v => v.Name))];
 
-    /// <summary>型の引数の誤りを述べる。誤りが無ければ <see langword="null"/>。</summary>
+    // 型の引数の誤りを述べる。誤りが無ければ null。
     private static string? DescribeError(TypeSyntax type, HashSet<string> constants)
         => DescribeError(type.Name, type.OpenAngle is not null, type.TemplateArguments, constants);
 
-    /// <summary>型の名前と型の引数のトークンから、型の引数の誤りを述べる。誤りが無ければ <see langword="null"/>。</summary>
+    // 型の名前と型の引数のトークンから、型の引数の誤りを述べる。誤りが無ければ null。
     private static string? DescribeError(string name, bool hasArguments, ImmutableArray<ShaderSyntaxToken> tokens, HashSet<string> constants)
     {
         List<ImmutableArray<ShaderSyntaxToken>> arguments = Split(tokens);
@@ -261,10 +249,10 @@ internal sealed class GlslTypeParameterAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>型の名前 (switch の型を TypeSyntax と同じ形で書くため)。</summary>
+    // 型の名前 (switch の型を TypeSyntax と同じ形で書くため)。
     private readonly record struct TypeName(string Name);
 
-    /// <summary>数の引数が、定数の整数の式でないものを述べる。</summary>
+    // 数の引数が、定数の整数の式でないものを述べる。
     private static string? DescribeNonConstant(IEnumerable<ImmutableArray<ShaderSyntaxToken>> arguments, HashSet<string> constants)
     {
         foreach (ImmutableArray<ShaderSyntaxToken> argument in arguments)
@@ -280,16 +268,16 @@ internal sealed class GlslTypeParameterAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>0 か負の数のリテラルか。</summary>
+    // 0 か負の数のリテラルか。
     private static bool IsNonPositive(ImmutableArray<ShaderSyntaxToken> argument)
         => argument is [{ Kind: ShaderSyntaxKind.MinusToken }, { Kind: ShaderSyntaxKind.NumericLiteralToken }]
            || argument is [{ Kind: ShaderSyntaxKind.NumericLiteralToken } literal]
               && long.TryParse(literal.Text.TrimEnd('u', 'U'), NumberStyles.Integer, CultureInfo.InvariantCulture, out long value) && value <= 0;
 
-    /// <summary>引数のトークンを文字列にする。</summary>
+    // 引数のトークンを文字列にする。
     private static string Describe(ImmutableArray<ShaderSyntaxToken> argument) => string.Join(" ", argument.Select(t => t.Text));
 
-    /// <summary>型の引数のトークンを、括弧の外のカンマで分ける。</summary>
+    // 型の引数のトークンを、括弧の外のカンマで分ける。
     private static List<ImmutableArray<ShaderSyntaxToken>> Split(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         List<ImmutableArray<ShaderSyntaxToken>> arguments = [];

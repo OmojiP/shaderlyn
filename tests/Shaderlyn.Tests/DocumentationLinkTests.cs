@@ -3,24 +3,13 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// ドキュメントのリンクと、コードからドキュメントを指すパスが切れていないことの検証。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>ドキュメントを動かしたり見出しを変えたりすると、どこかのリンクが黙って切れる。</b>
-/// GitHub は切れたリンクを 404 にするだけで、書いた側には何も知らせない。
-/// 読む人がたどれない案内は、無いのと同じである。
-/// </para>
-/// <para>
-/// 見るのはリポジトリの中を指すリンクだけである。外部の URL は、ネットワークに依存させないために見ない。
-/// 見出しへのリンク (<c>#...</c>) は、GitHub が見出しから作るアンカーの規則で照合する。
-/// </para>
-/// </remarks>
+// ドキュメントのリンクと、コードからドキュメントを指すパスが切れていないことの検証。
+// ドキュメントを動かしたり見出しを変えたりすると、どこかのリンクが黙って切れる。GitHub は切れたリンクを 404 にするだけで、書いた側には何も知らせない。読む人がたどれない案内は、無いのと同じである。
+// 見るのはリポジトリの中を指すリンクだけである。外部の URL は、ネットワークに依存させないために見ない。見出しへのリンク (#...) は、GitHub が見出しから作るアンカーの規則で照合する。
 public sealed partial class DocumentationLinkTests
 {
-    /// <summary>走査しないフォルダー。</summary>
-    /// <remarks><c>.work</c> は手元の作業用 (取ってきたシェーダー集や作業の記録) で、リポジトリには入れない。</remarks>
+    // 走査しないフォルダー。
+    // .work は手元の作業用 (取ってきたシェーダー集や作業の記録) で、リポジトリには入れない。
     private static readonly string[] ExcludedDirectories = ["node_modules", "bin", "obj", "out", "artifacts", ".git", ".vs", ".work"];
 
     [Fact]
@@ -110,19 +99,19 @@ public sealed partial class DocumentationLinkTests
         Assert.True(broken.Count == 0, "存在しないドキュメントを指しています:" + Environment.NewLine + string.Join(Environment.NewLine, broken.Distinct()));
     }
 
-    /// <summary>コードに書かれたドキュメントのパスが指すものがあるかを調べる。</summary>
-    /// <param name="root">リポジトリのルート。</param>
-    /// <param name="reference"><c>docs/guide/cli-usage.md</c> のような参照。</param>
-    /// <returns>存在すれば <see langword="true"/>。</returns>
+    // コードに書かれたドキュメントのパスが指すものがあるかを調べる。
+    // root はリポジトリのルート。
+    // reference はdocs/guide/cli-usage.md のような参照。
+    // 存在すれば true。
     private static bool DocumentExists(string root, string reference)
     {
         string full = Path.Combine(root, reference.Replace('/', Path.DirectorySeparatorChar));
         return File.Exists(full) || Directory.Exists(full);
     }
 
-    /// <summary>GitHub が見出しから作るアンカーを集める。</summary>
-    /// <param name="markdown">ドキュメント。</param>
-    /// <returns>小文字にしたアンカー。</returns>
+    // GitHub が見出しから作るアンカーを集める。
+    // markdown はドキュメント。
+    // 小文字にしたアンカー。
     private static HashSet<string> Anchors(string markdown)
     {
         HashSet<string> anchors = new(StringComparer.Ordinal);
@@ -175,7 +164,7 @@ public sealed partial class DocumentationLinkTests
     private static bool IsExternal(string target)
         => target.Contains("://", StringComparison.Ordinal) || target.StartsWith("mailto:", StringComparison.Ordinal);
 
-    /// <summary>コードブロックとインラインコードを消す。その中の <c>[x](y)</c> はリンクではない。</summary>
+    // コードブロックとインラインコードを消す。その中の [x](y) はリンクではない。
     private static string StripCode(string markdown)
         => InlineCode().Replace(FencedCode().Replace(markdown, ""), "");
 

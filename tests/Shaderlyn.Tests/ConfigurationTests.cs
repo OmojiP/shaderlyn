@@ -6,15 +6,8 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 設定ファイル用の YAML パーサーの検証。
-/// </summary>
-/// <remarks>
-/// <b>読み取りの誤りは、壊れたことが表に出ない種類の不具合である。</b>
-/// 入れ子の深さを 1 つ取り違えただけで設定が別の意味になり、
-/// それでもツールは正常に動いているように見える。
-/// 書式ごとに 1 つずつ検証する。
-/// </remarks>
+// 設定ファイル用の YAML パーサーの検証。
+// 読み取りの誤りは、壊れたことが表に出ない種類の不具合である。入れ子の深さを 1 つ取り違えただけで設定が別の意味になり、それでもツールは正常に動いているように見える。書式ごとに 1 つずつ検証する。
 public sealed class MinimalYamlParserTests
 {
     private static YamlNode ParseWithoutErrors(string text)
@@ -214,9 +207,7 @@ public sealed class MinimalYamlParserTests
     }
 }
 
-/// <summary>
-/// 設定ファイルの読み込みの検証。
-/// </summary>
+// 設定ファイルの読み込みの検証。
 public sealed class ConfigurationLoaderTests
 {
     private static ShaderlynConfiguration Parse(string content)
@@ -284,9 +275,7 @@ public sealed class ConfigurationLoaderTests
         Assert.NotNull(configuration.UnityEditorPath);
     }
 
-    /// <summary>
-    /// v0.1 の書き方 (節の外の profile) も読み、unity: の下へ移すよう伝えることを検証する。
-    /// </summary>
+    // v0.1 の書き方 (節の外の profile) も読み、unity: の下へ移すよう伝えることを検証する。
     [Fact]
     public void 節の外のprofileも警告して読む()
     {
@@ -382,10 +371,7 @@ public sealed class ConfigurationLoaderTests
         Assert.Contains(configuration.Problems, p => p.Message.Contains("severty", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// <c>/</c> で囲んだキーを、ルール ID の正規表現として読むことを検証する。
-    /// ID をそのまま書いた設定が先に効き、正規表現どうしは後に書いたものが効く。ID の一部にだけ当たる式は当たらない。
-    /// </summary>
+    // / で囲んだキーを、ルール ID の正規表現として読むことを検証する。ID をそのまま書いた設定が先に効き、正規表現どうしは後に書いたものが効く。ID の一部にだけ当たる式は当たらない。
     [Fact]
     public void ルールIDを正規表現で指定して重要度を変える()
     {

@@ -8,50 +8,36 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、ジェネリックの制約を満たさない型引数を検査する (SG0349)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 制約 (<c>&lt;T : IFoo&gt;</c>・<c>where T : IFoo</c>) が利用者のインターフェイスで、型引数が利用者の構造体か組み込みの型のときに、
-/// その型がインターフェイスに適合しなければ誤り (slangc 2026.19 の E38029「type argument doesn't conform to interface」)。
-/// </para>
-/// <para>
-/// 型が適合するのは、型の継承の並び (<c>struct S : IFoo</c>) か、その型の <c>extension S : IFoo</c> に、そのインターフェイスか、それを継承したインターフェイスを書いたときだけである。
-/// 基底の構造体の適合は受け継がない (<c>struct Child : Parent</c> の Parent が IFoo に適合していても、Child は適合しない。slangc で確かめた)。
-/// </para>
-/// <para>
-/// 見る使い方は、型引数を書いた呼び出し (<c>f&lt;X&gt;(…)</c>)、仮引数の型がそのまま型の仮引数の呼び出し (<c>f(x)</c> の x の型)、型引数を書いた型 (<c>G&lt;X&gt;</c>) である。
-/// 同じ名前の関数か型が 2 つ以上あるもの、ジェネリックのインターフェイス、インターフェイスそのものを型引数にしたもの (存在型) は見ない。
-/// </para>
-/// </remarks>
+// Slang の、ジェネリックの制約を満たさない型引数を検査する (SG0349)。
+// 制約 (<T : IFoo>・where T : IFoo) が利用者のインターフェイスで、型引数が利用者の構造体か組み込みの型のときに、その型がインターフェイスに適合しなければ誤り (slangc 2026.19 の E38029「type argument doesn't conform to interface」)。
+// 型が適合するのは、型の継承の並び (struct S : IFoo) か、その型の extension S : IFoo に、そのインターフェイスか、それを継承したインターフェイスを書いたときだけである。
+// 基底の構造体の適合は受け継がない (struct Child : Parent の Parent が IFoo に適合していても、Child は適合しない。slangc で確かめた)。
+// 見る使い方は、型引数を書いた呼び出し (f<X>(…))、仮引数の型がそのまま型の仮引数の呼び出し (f(x) の x の型)、型引数を書いた型 (G<X>) である。
+// 同じ名前の関数か型が 2 つ以上あるもの、ジェネリックのインターフェイス、インターフェイスそのものを型引数にしたもの (存在型) は見ない。
 internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>ジェネリックの宣言の仮引数と、その制約 (利用者のインターフェイスの名前)。</summary>
+    // ジェネリックの宣言の仮引数と、その制約 (利用者のインターフェイスの名前)。
     private sealed record Generic(string Name, ImmutableArray<string> Parameters, ImmutableArray<ImmutableArray<string>> Constraints)
     {
-        /// <summary>仮引数ごとの既定の型引数 (名前 1 つのもの)。無ければ <see langword="null"/>。</summary>
+        // 仮引数ごとの既定の型引数 (名前 1 つのもの)。無ければ null。
         public ImmutableArray<ShaderSyntaxToken?> Defaults { get; init; } = [];
 
-        /// <summary>仮引数ごとの、関数の仮引数の並び (型と配列の大きさ) に出てくるか。関数でなければ空。</summary>
+        // 仮引数ごとの、関数の仮引数の並び (型と配列の大きさ) に出てくるか。関数でなければ空。
         public ImmutableArray<bool> Mentioned { get; init; } = [];
 
-        /// <summary>インターフェイスでない制約 (<c>where T == int</c>・<c>where int(T)</c>・<c>where __hasDiffTypeInfo(T)</c>)。仮引数の位置と、種類 (==・()・diff) と、右の型。</summary>
+        // インターフェイスでない制約 (where T == int・where int(T)・where __hasDiffTypeInfo(T))。仮引数の位置と、種類 (==・()・diff) と、右の型。
         public ImmutableArray<(int Index, string Kind, string Target)> Special { get; init; } = [];
 
-        /// <summary>関連型の制約 (<c>where T.Element : IMarker</c>・<c>where T.Element == int</c>)。仮引数の位置と、関連型の名前と、種類 (: か ==) と、右の型。</summary>
+        // 関連型の制約 (where T.Element : IMarker・where T.Element == int)。仮引数の位置と、関連型の名前と、種類 (: か ==) と、右の型。
         public ImmutableArray<(int Index, string Member, string Kind, string Target)> Associated { get; init; } = [];
     }
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [SlangRuleDescriptors.ConstraintNotSatisfied, SlangRuleDescriptors.GenericArgumentNotInferred, HlslRuleDescriptors.ArgumentNotConvertible,
          SlangRuleDescriptors.InterfaceRequirement, SlangRuleDescriptors.CyclicConstant];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -1238,10 +1224,8 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 構造体の本体の深さ 1 の関連型 (<c>typealias Element = X;</c>・<c>typedef X Element;</c>) と、本体の無い extern の構造体 (<c>extern struct S : I;</c>)。
-    /// 2 度宣言した型の関連型は読まない。
-    /// </summary>
+    // 構造体の本体の深さ 1 の関連型 (typealias Element = X;・typedef X Element;) と、本体の無い extern の構造体 (extern struct S : I;)。
+    // 2 度宣言した型の関連型は読まない。
     private static (Dictionary<(string, string), string> Aliases, HashSet<string> Externs) CollectMembers(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         Dictionary<(string, string), string> aliases = [];
@@ -1325,7 +1309,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return (aliases, externs);
     }
 
-    /// <summary>型の宣言の <c>where T.Element : I</c>・<c>where T.Element == X</c> を読む。</summary>
+    // 型の宣言の where T.Element : I・where T.Element == X を読む。
     private static ImmutableArray<(int Index, string Member, string Kind, string Target)> ReadAssociated(ImmutableArray<ShaderSyntaxToken> tokens, int start, List<string> parameters)
     {
         ImmutableArray<(int, string, string, string)>.Builder associated = ImmutableArray.CreateBuilder<(int, string, string, string)>();
@@ -1343,9 +1327,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
         return associated.ToImmutable();
     }
-    /// <summary>
-    /// 利用者のインターフェイスの本体の深さ 1 の、メソッドの名前と戻り値の型 (名前 1 つのもの) と、関連型の名前と最初の制約。2 度出てくる名前は null。
-    /// </summary>
+    // 利用者のインターフェイスの本体の深さ 1 の、メソッドの名前と戻り値の型 (名前 1 つのもの) と、関連型の名前と最初の制約。2 度出てくる名前は null。
     private static (Dictionary<string, Dictionary<string, string?>> Returns, Dictionary<string, Dictionary<string, string?>> Associated) CollectInterfaceMembers(
         ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<string, HashSet<string>?> interfaces)
     {
@@ -1418,9 +1400,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return (returns, associated);
     }
 
-    /// <summary>
-    /// どの型にも当たる extension (<c>extension&lt;T : I&gt; T { … }</c>) の本体のメソッドの名前と、それ以外の型・インターフェイス・extension の本体のメソッドの名前。
-    /// </summary>
+    // どの型にも当たる extension (extension<T : I> T { … }) の本体のメソッドの名前と、それ以外の型・インターフェイス・extension の本体のメソッドの名前。
     private static (HashSet<string> Blanket, HashSet<string> Declared) CollectExtensionMethods(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         HashSet<string> blanket = new(StringComparer.Ordinal);
@@ -1478,7 +1458,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return (blanket, declared);
     }
 
-    /// <summary>ジェネリックの関数とメソッドの、型の仮引数と、仮引数の型 (名前 1 つのもの。ほかは null) と、型の仮引数ごとの制約の有無。名前ごとの全部の宣言。</summary>
+    // ジェネリックの関数とメソッドの、型の仮引数と、仮引数の型 (名前 1 つのもの。ほかは null) と、型の仮引数ごとの制約の有無。名前ごとの全部の宣言。
     private static Dictionary<string, List<(List<string> TypeParameters, List<string?> ParameterTypes, List<List<string>> Constraints)>> CollectGenericShapes(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         Dictionary<string, List<(List<string>, List<string?>, List<List<string>>)>> shapes = new(StringComparer.Ordinal);
@@ -1560,7 +1540,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return shapes;
     }
 
-    /// <summary>ファイル <paramref name="files"/> の extension の宣言を除いたトークン。</summary>
+    // ファイル files の extension の宣言を除いたトークン。
     private static ImmutableArray<ShaderSyntaxToken> WithoutExtensions(ImmutableArray<ShaderSyntaxToken> tokens, HashSet<string> files)
     {
         ImmutableArray<ShaderSyntaxToken>.Builder kept = ImmutableArray.CreateBuilder<ShaderSyntaxToken>(tokens.Length);
@@ -1593,7 +1573,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return kept.ToImmutable();
     }
 
-    /// <summary>推論できなかった仮引数に、既定の型引数を当てる。</summary>
+    // 推論できなかった仮引数に、既定の型引数を当てる。
     private static List<string?> WithDefaults(Generic generic, List<string?> inferred)
     {
         List<string?> result = [.. inferred];
@@ -1606,12 +1586,12 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return result;
     }
 
-    /// <summary>インターフェイス <paramref name="name"/> が、<paramref name="requirement"/> そのものか、それを継承したものか。</summary>
+    // インターフェイス name が、requirement そのものか、それを継承したものか。
     private static bool Derives(Dictionary<string, HashSet<string>?> interfaces, string name, string requirement, int depth)
         => name == requirement
            || (depth < 256 && interfaces.TryGetValue(name, out HashSet<string>? bases) && bases is not null && bases.Any(b => Derives(interfaces, b, requirement, depth + 1)));
 
-    /// <summary>型引数の並び (<c>X, int</c>) を、名前 1 つだけの引数ごとに分ける。名前でない引数は <see langword="null"/>。</summary>
+    // 型引数の並び (X, int) を、名前 1 つだけの引数ごとに分ける。名前でない引数は null。
     private static List<string?> SimpleArguments(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         List<string?> arguments = [];
@@ -1656,7 +1636,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         };
     }
 
-    /// <summary>仮引数の型が型の仮引数そのもの (<c>T x</c>) の位置の実引数の型から、型引数を求める。求まらない位置は <see langword="null"/>。</summary>
+    // 仮引数の型が型の仮引数そのもの (T x) の位置の実引数の型から、型引数を求める。求まらない位置は null。
     private static List<string?>? Inferred(ShaderCompilation compilation, AnalyzedProgram program, ExpressionTypeBinder binder, InvocationExpressionSyntax call, Generic generic, bool literals)
     {
         ImmutableArray<FunctionDeclarationSyntax> declarations = compilation.GetFunctionDeclarations(generic.Name, program);
@@ -1703,7 +1683,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return [.. inferred];
     }
 
-    /// <summary>トークンの並びから、インターフェイス・型の継承の並びと、ジェネリックの関数と構造体の制約を集める。2 度宣言した名前は null にする。</summary>
+    // トークンの並びから、インターフェイス・型の継承の並びと、ジェネリックの関数と構造体の制約を集める。2 度宣言した名前は null にする。
     private static void Collect(
         ImmutableArray<ShaderSyntaxToken> tokens,
         Dictionary<string, HashSet<string>?> interfaces,
@@ -1921,7 +1901,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>位置 <paramref name="close"/> の &gt; に対応する、前の __generic&lt; の &lt; の位置。無ければ <see langword="null"/>。</summary>
+    // 位置 close の > に対応する、前の __generic< の < の位置。無ければ null。
     private static int? GenericBefore(ImmutableArray<ShaderSyntaxToken> tokens, int close)
     {
         int depth = 0;
@@ -1945,13 +1925,11 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>
-    /// <c>&lt;T : I, let N : int, U&gt;</c> を読む。型の仮引数の名前と、それぞれの制約 (名前だけのもの)。<c>let</c> の仮引数は値なので、制約を持たない名前として数える。
-    /// </summary>
+    // <T : I, let N : int, U> を読む。型の仮引数の名前と、それぞれの制約 (名前だけのもの)。let の仮引数は値なので、制約を持たない名前として数える。
     private static (List<string> Parameters, List<List<string>> Constraints, int Next) ReadGenericParameters(ImmutableArray<ShaderSyntaxToken> tokens, int start)
         => ReadGenericParameters(tokens, start, []);
 
-    /// <summary><c>&lt;T : I = D&gt;</c> を読む。<paramref name="defaults"/> に、仮引数ごとの既定の型引数 (名前 1 つのもの) を足す。</summary>
+    // <T : I = D> を読む。defaults に、仮引数ごとの既定の型引数 (名前 1 つのもの) を足す。
     private static (List<string> Parameters, List<List<string>> Constraints, int Next) ReadGenericParameters(ImmutableArray<ShaderSyntaxToken> tokens, int start, List<ShaderSyntaxToken?> defaults)
     {
         List<string> parameters = [];
@@ -2056,7 +2034,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return (parameters, constraints, i);
     }
 
-    /// <summary><c>where T : I</c> の並びを読み、仮引数の制約に足す。</summary>
+    // where T : I の並びを読み、仮引数の制約に足す。
     private static void ReadWhere(ImmutableArray<ShaderSyntaxToken> tokens, int start, List<string> parameters, List<List<string>> constraints)
     {
         for (int i = start; i + 2 < tokens.Length && tokens[i].Kind is not (ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken); i++)
@@ -2071,7 +2049,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary><c>where T == X</c>・<c>where X(T)</c>・<c>where __hasDiffTypeInfo(T)</c> を読む。</summary>
+    // where T == X・where X(T)・where __hasDiffTypeInfo(T) を読む。
     private static ImmutableArray<(int Index, string Kind, string Target)> ReadSpecial(ImmutableArray<ShaderSyntaxToken> tokens, int start, List<string> parameters)
     {
         ImmutableArray<(int, string, string)>.Builder special = ImmutableArray.CreateBuilder<(int, string, string)>();
@@ -2110,7 +2088,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         return special.ToImmutable();
     }
 
-    /// <summary><c>Box&lt;X&gt; == Box&lt;X&gt;.Nested&lt;X&gt;</c> の、両辺の最後の名前と両辺の文字列 (| で区切る)。どちらかの辺が名前 1 つなら <see langword="null"/>。</summary>
+    // Box<X> == Box<X>.Nested<X> の、両辺の最後の名前と両辺の文字列 (| で区切る)。どちらかの辺が名前 1 つなら null。
     private static string? TypesEquality(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         int depth = 0;

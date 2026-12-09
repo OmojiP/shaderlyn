@@ -7,23 +7,10 @@ using Shaderlyn.Core.Analysis;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// 解析の内訳を測る。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>速さを直す前に、どこに時間が行っているかを測れるようにする。</b>
-/// 合計だけが分かっても、展開・構文解析・ルールのどれを直せばよいかは決まらない。
-/// </para>
-/// <para>
-/// <b>足すのは CPU 時間であり、実時間ではない。</b>
-/// ファイルは並列に解析するので、合計は実時間より大きくなる。
-/// 比率を見るためのものである。
-/// </para>
-/// <para>
-/// 計測していないときの費用は、null かどうかの判定 1 回だけである。
-/// </para>
-/// </remarks>
+// 解析の内訳を測る。
+// 速さを直す前に、どこに時間が行っているかを測れるようにする。合計だけが分かっても、展開・構文解析・ルールのどれを直せばよいかは決まらない。
+// 足すのは CPU 時間であり、実時間ではない。ファイルは並列に解析するので、合計は実時間より大きくなる。比率を見るためのものである。
+// 計測していないときの費用は、null かどうかの判定 1 回だけである。
 internal sealed class AnalysisTimings : IAnalyzerTimingRecorder, ISyntaxTimingRecorder
 {
     private readonly ConcurrentDictionary<string, long> _byAnalyzer = new(StringComparer.Ordinal);
@@ -38,13 +25,13 @@ internal sealed class AnalysisTimings : IAnalyzerTimingRecorder, ISyntaxTimingRe
     private long _variants;
     private long _tokens;
 
-    /// <summary>今の時刻を返す。</summary>
-    /// <returns>時刻。<see cref="Add"/> に渡す。</returns>
+    // 今の時刻を返す。
+    // 時刻。Add に渡す。
     public static long Now() => Stopwatch.GetTimestamp();
 
-    /// <summary>ある段の時間を足す。</summary>
-    /// <param name="phase">段。</param>
-    /// <param name="start"><see cref="Now"/> で取った開始時刻。</param>
+    // ある段の時間を足す。
+    // phase は段。
+    // start はNow で取った開始時刻。
     public void Add(AnalysisStep phase, long start)
     {
         long elapsed = Stopwatch.GetTimestamp() - start;
@@ -59,10 +46,10 @@ internal sealed class AnalysisTimings : IAnalyzerTimingRecorder, ISyntaxTimingRe
         }
     }
 
-    /// <summary>1 ファイル分の規模を足す。</summary>
-    /// <param name="programs">コードブロックの数。</param>
-    /// <param name="variants">シンボルのバリアントの数。</param>
-    /// <param name="tokens">展開後のトークンの数。</param>
+    // 1 ファイル分の規模を足す。
+    // programs はコードブロックの数。
+    // variants はシンボルのバリアントの数。
+    // tokens は展開後のトークンの数。
     public void AddScale(int programs, int variants, int tokens)
     {
         Interlocked.Add(ref _programs, programs);
@@ -70,11 +57,9 @@ internal sealed class AnalysisTimings : IAnalyzerTimingRecorder, ISyntaxTimingRe
         Interlocked.Add(ref _tokens, tokens);
     }
 
-    /// <inheritdoc/>
     public void Record(string analyzer, long elapsedTicks)
         => _byAnalyzer.AddOrUpdate(analyzer, elapsedTicks, (_, v) => v + elapsedTicks);
 
-    /// <inheritdoc/>
     public void RecordSyntaxStep(SyntaxStep phase, long elapsedTicks)
     {
         switch (phase)
@@ -86,10 +71,10 @@ internal sealed class AnalysisTimings : IAnalyzerTimingRecorder, ISyntaxTimingRe
         }
     }
 
-    /// <summary>測った内訳を人が読む形にする。</summary>
-    /// <returns>内訳。</returns>
-    /// <param name="includeCache">取り込みのキャッシュ。null なら出さない。</param>
-    /// <param name="analysisCache">実行をまたぐ結果のキャッシュ。null なら出さない。</param>
+    // 測った内訳を人が読む形にする。
+    // 内訳。
+    // includeCache は取り込みのキャッシュ。null なら出さない。
+    // analysisCache は実行をまたぐ結果のキャッシュ。null なら出さない。
     public string Describe(IncludeCache? includeCache = null, Caching.AnalysisCache? analysisCache = null)
     {
         long total = _shaderLabTicks + _expandTicks + _unitTicks + _ruleTicks;
@@ -139,11 +124,11 @@ internal sealed class AnalysisTimings : IAnalyzerTimingRecorder, ISyntaxTimingRe
         return text.ToString();
     }
 
-    /// <summary>1 行を書き出す。</summary>
-    /// <param name="text">書き出し先。</param>
-    /// <param name="name">段の名前。</param>
-    /// <param name="ticks">時間。</param>
-    /// <param name="total">合計。割合を出すのに使う。</param>
+    // 1 行を書き出す。
+    // text は書き出し先。
+    // name は段の名前。
+    // ticks は時間。
+    // total は合計。割合を出すのに使う。
     private static void Append(StringBuilder text, string name, long ticks, long total)
     {
         double ms = ticks * 1000.0 / Stopwatch.Frequency;
@@ -153,18 +138,18 @@ internal sealed class AnalysisTimings : IAnalyzerTimingRecorder, ISyntaxTimingRe
     }
 }
 
-/// <summary>解析の段。</summary>
+// 解析の段。
 internal enum AnalysisStep
 {
-    /// <summary>ShaderLab の構文解析。</summary>
+    // ShaderLab の構文解析。
     ShaderLab,
 
-    /// <summary>埋め込み HLSL の展開とセマンティックモデルの組み立て。</summary>
+    // 埋め込み HLSL の展開とセマンティックモデルの組み立て。
     Expand,
 
-    /// <summary>解析対象の組み立て。</summary>
+    // 解析対象の組み立て。
     Target,
 
-    /// <summary>ルールの実行。</summary>
+    // ルールの実行。
     Rules,
 }

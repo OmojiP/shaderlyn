@@ -5,20 +5,18 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Semantics;
 
-/// <summary>
-/// 展開が <c>#error</c> に到達した構成 1 つ。その構成はコンパイルできない。
-/// </summary>
+/// <summary>展開が <c>#error</c> に到達した構成 1 つ。その構成はコンパイルできない。</summary>
 /// <param name="BlockKey">構成を展開したコードブロック (<see cref="AnalyzedProgram.BlockKey"/>)。</param>
 /// <param name="EnabledSymbols">その構成で有効にしたシンボル。既定の構成なら空。</param>
 /// <param name="ErrorDirectives">到達した <c>#error</c> の位置。既定の構成の木も到達するものは含まない (既定の構成でなければ)。</param>
 /// <param name="IsBaseline">既定の構成か。</param>
 /// <param name="BranchCondition">
 /// 並べた分岐の中の <c>#error</c> なら、その分岐の条件 (<see cref="PreprocessResult.ConditionalErrorDirectives"/>)。
-/// そのときは、木の構成のうちこの条件の部分だけがコンパイルできない。木そのものは使う。
+///  そのときは、木の構成のうちこの条件の部分だけがコンパイルできない。木そのものは使う。
 /// </param>
 /// <remarks>
 /// <para>
-/// <b>その構成はコンパイルされない (Unreal、汎用の HLSL) か、コンパイルに失敗する (Unity)。</b>
+/// その構成はコンパイルされない (Unreal、汎用の HLSL) か、コンパイルに失敗する (Unity)。
 /// Unreal はその構成を C++ の <c>ShouldCompilePermutation</c> で除き、シェーダーは <c>#else</c> / <c>#error</c> で念を押す。
 /// Unity は宣言したキーワードの構成をすべてコンパイルするので、到達すればシェーダーが壊れる。
 /// </para>

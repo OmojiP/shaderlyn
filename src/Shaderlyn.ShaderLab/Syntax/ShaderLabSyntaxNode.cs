@@ -3,13 +3,9 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.ShaderLab.Syntax;
 
-/// <summary>
-/// 構文木の子要素。ノードとトークンのどちらかを表す。
-/// </summary>
+/// <summary>構文木の子要素。ノードとトークンのどちらかを表す。</summary>
 /// <remarks>
-/// ノードとトークンを同じ列で扱えるようにすることで、
-/// 構文木を「元のテキストの順序どおりに、1 要素も漏らさず」走査できる。
-/// この性質がラウンドトリップ (元テキストの完全復元) の根拠になる。
+/// ノードとトークンを同じ列で扱えるようにすることで、構文木を「元のテキストの順序どおりに、1 要素も漏らさず」走査できる。この性質がラウンドトリップ (元テキストの完全復元) の根拠になる。
 /// </remarks>
 public readonly struct SyntaxNodeOrToken
 {
@@ -50,9 +46,7 @@ public readonly struct SyntaxNodeOrToken
     public override string ToString() => Node?.GetType().Name ?? Token?.ToString() ?? "<空>";
 }
 
-/// <summary>
-/// ShaderLab の構文ノードに共通する基底クラス。
-/// </summary>
+/// <summary>ShaderLab の構文ノードに共通する基底クラス。</summary>
 /// <remarks>
 /// <para>
 /// 範囲は子要素から導出する。派生クラスは <see cref="ChildNodesAndTokens"/> を
@@ -60,7 +54,7 @@ public readonly struct SyntaxNodeOrToken
 /// 範囲の計算を個別に書く必要はない。
 /// </para>
 /// <para>
-/// <b>この「漏らさず」という条件がラウンドトリップの前提である。</b>
+/// この「漏らさず」という条件がラウンドトリップの前提である。
 /// 実装を忘れた要素があると、その部分がテキスト復元から欠落する。
 /// ラウンドトリップテストはまさにこの漏れを検出するために存在する。
 /// </para>
@@ -76,14 +70,10 @@ public abstract class ShaderLabSyntaxNode : SyntaxNode
     /// <inheritdoc/>
     public override TextSpan Span => _span ??= ComputeSpan(useFullSpan: false);
 
-    /// <summary>
-    /// このノードの子要素を、ソースコード上の出現順に列挙する。
-    /// </summary>
+    /// <summary>このノードの子要素を、ソースコード上の出現順に列挙する。</summary>
     /// <returns>子のノードとトークンの列。</returns>
     /// <remarks>
-    /// <b>実装時はトークンを 1 つも省略してはならない。</b>
-    /// 括弧やカンマのように意味を持たないトークンも必ず含めること。
-    /// 省略するとラウンドトリップが壊れ、将来のフォーマッタや自動修正の土台も失われる。
+    /// 実装時はトークンを 1 つも省略してはならない。括弧やカンマのように意味を持たないトークンも必ず含めること。省略するとラウンドトリップが壊れ、将来のフォーマッタや自動修正の土台も失われる。
     /// </remarks>
     public abstract IEnumerable<SyntaxNodeOrToken> ChildNodesAndTokens();
 
@@ -99,9 +89,7 @@ public abstract class ShaderLabSyntaxNode : SyntaxNode
         }
     }
 
-    /// <summary>
-    /// このノードに含まれるすべてのトークンを、出現順に列挙する。
-    /// </summary>
+    /// <summary>このノードに含まれるすべてのトークンを、出現順に列挙する。</summary>
     /// <returns>トークンの列。</returns>
     public IEnumerable<SyntaxToken> DescendantTokens()
     {
@@ -121,11 +109,9 @@ public abstract class ShaderLabSyntaxNode : SyntaxNode
         }
     }
 
-    /// <summary>
-    /// 子要素の範囲からこのノードの範囲を求める。
-    /// </summary>
-    /// <param name="useFullSpan">trivia を含めた範囲を求める場合は <see langword="true"/>。</param>
-    /// <returns>算出された範囲。子要素が 1 つも無い場合は長さ 0 の範囲。</returns>
+    // 子要素の範囲からこのノードの範囲を求める。
+    // useFullSpan はtrivia を含めた範囲を求める場合は true。
+    // 算出された範囲。子要素が 1 つも無い場合は長さ 0 の範囲。
     private TextSpan ComputeSpan(bool useFullSpan)
     {
         int start = -1;

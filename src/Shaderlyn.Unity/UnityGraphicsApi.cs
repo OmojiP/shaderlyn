@@ -3,9 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// Unity がシェーダーをコンパイルするグラフィックス API。
-/// </summary>
+/// <summary>Unity がシェーダーをコンパイルするグラフィックス API。</summary>
 /// <remarks>値は Unity の <c>GraphicsDeviceType</c> と同じ (<c>ProjectSettings.asset</c> に書かれる番号)。</remarks>
 public enum UnityGraphicsApi
 {
@@ -28,15 +26,13 @@ public enum UnityGraphicsApi
     Vulkan = 21,
 }
 
-/// <summary>
-/// グラフィックス API の名前と番号の対応。
-/// </summary>
+/// <summary>グラフィックス API の名前と番号の対応。</summary>
 public static class UnityGraphicsApis
 {
     /// <summary>設定が無いときに対象とする API。Windows の既定 (DX11 と DX12)。</summary>
     public static ImmutableArray<UnityGraphicsApi> Default { get; } = [UnityGraphicsApi.Direct3D11, UnityGraphicsApi.Direct3D12];
 
-    /// <summary>設定に書く名前。</summary>
+    // 設定に書く名前。
     private static readonly ImmutableArray<(string Name, UnityGraphicsApi Api)> Names =
     [
         ("dx11", UnityGraphicsApi.Direct3D11),

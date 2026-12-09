@@ -6,26 +6,14 @@ using Shaderlyn.ShaderLab;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 抑制コメントの検証。
-/// </summary>
-/// <remarks>
-/// <b>抑制は「指摘が消える」機能なので、効きすぎる誤りに気づきにくい。</b>
-/// 意図した範囲だけが抑制されること、意図しない範囲が抑制されないことを、
-/// 同じ重みで検証する。
-/// </remarks>
+// 抑制コメントの検証。
+// 抑制は「指摘が消える」機能なので、効きすぎる誤りに気づきにくい。意図した範囲だけが抑制されること、意図しない範囲が抑制されないことを、同じ重みで検証する。
 public sealed class SuppressionTests
 {
-    /// <summary>
-    /// Pass の中身を指定してシェーダーを組み立てる。
-    /// </summary>
-    /// <param name="passLines">Pass の中に置く行。</param>
-    /// <returns>組み立てたシェーダーのソース。</returns>
-    /// <remarks>
-    /// 文字列の置換ではなく組み立てにしているのは、
-    /// 字下げの取り違えでテストが空振りするのを避けるためである。
-    /// 抑制のテストが空振りすると「抑制できている」ように見えてしまう。
-    /// </remarks>
+    // Pass の中身を指定してシェーダーを組み立てる。
+    // passLines はPass の中に置く行。
+    // 組み立てたシェーダーのソース。
+    // 文字列の置換ではなく組み立てにしているのは、字下げの取り違えでテストが空振りするのを避けるためである。抑制のテストが空振りすると「抑制できている」ように見えてしまう。
     private static string Shader(params string[] passLines)
         => "Shader \"Test/Suppression\"\n"
            + "{\n"
@@ -38,11 +26,8 @@ public sealed class SuppressionTests
            + "    }\n"
            + "}\n";
 
-    /// <summary>指摘が 2 件出るシェーダー。</summary>
-    /// <remarks>
-    /// 不正なレンダーステート値 (SL1021) を 2 か所に置き、
-    /// 片方だけを抑制できることを確かめられるようにしている。
-    /// </remarks>
+    // 指摘が 2 件出るシェーダー。
+    // 不正なレンダーステート値 (SL1021) を 2 か所に置き、片方だけを抑制できることを確かめられるようにしている。
     private static string TwoProblems => Shader("Cull Sideways", "ZWrite Perhaps");
 
     private static ImmutableArray<Diagnostic> Analyze(string source)

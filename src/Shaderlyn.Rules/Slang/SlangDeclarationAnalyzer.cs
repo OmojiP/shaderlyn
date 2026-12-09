@@ -8,31 +8,24 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の変数の宣言の決まりを検査する (SG0102・SG0103・SG0316・SG0403)。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>SG0102: 関数の外の static の無い const の初期値つきの変数と constexpr の変数、初期値つきの uniform (slangc の E31224)、
-/// 局所変数の groupshared、構造体のフィールドの __ref / __constref (E31201)</item>
-/// <item>SG0103: register(…) の種類 (t・u・s・b) が資源の型と合わない (E31222)</item>
-/// <item>SG0316: static const の初期値の、uniform・定数バッファーのメンバー・関数の外の変数・利用者の関数とメソッドの呼び出し (E31226)</item>
-/// <item>SG0403: ParameterBlock・大きさを決めない配列・それを含む構造体の配列 (E30028)</item>
-/// <item>SG0405: テクスチャと型付きバッファーの要素の、行列・構造体・bool・資源の型 (E38029)</item>
-/// <item>SG0406: 構造体のフィールドの、参照の型 (Ref&lt;T&gt; など。E30030)</item>
-/// </list>
-/// GLSL の書き方のファイル (#version のあるもの) は、GLSL の決まりで読むので見ない。
-/// </remarks>
+// Slang の変数の宣言の決まりを検査する (SG0102・SG0103・SG0316・SG0403)。
+// SG0102: 関数の外の static の無い const の初期値つきの変数と constexpr の変数、初期値つきの uniform (slangc の E31224)、局所変数の groupshared、構造体のフィールドの __ref / __constref (E31201)
+// SG0103: register(…) の種類 (t・u・s・b) が資源の型と合わない (E31222)
+// SG0316: static const の初期値の、uniform・定数バッファーのメンバー・関数の外の変数・利用者の関数とメソッドの呼び出し (E31226)
+// SG0403: ParameterBlock・大きさを決めない配列・それを含む構造体の配列 (E30028)
+// SG0405: テクスチャと型付きバッファーの要素の、行列・構造体・bool・資源の型 (E38029)
+// SG0406: 構造体のフィールドの、参照の型 (Ref<T> など。E30030)
+// GLSL の書き方のファイル (#version のあるもの) は、GLSL の決まりで読むので見ない。
 internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>t (読むだけ) のレジスタの資源。</summary>
+    // t (読むだけ) のレジスタの資源。
     private static readonly string[] ShaderResources =
     [
         "Texture1D", "Texture1DArray", "Texture2D", "Texture2DArray", "Texture2DMS", "Texture2DMSArray", "Texture3D", "TextureCube", "TextureCubeArray",
         "StructuredBuffer", "ByteAddressBuffer", "Buffer", "RaytracingAccelerationStructure",
     ];
 
-    /// <summary>u (書ける) のレジスタの資源。</summary>
+    // u (書ける) のレジスタの資源。
     private static readonly string[] UnorderedResources =
     [
         "RWTexture1D", "RWTexture1DArray", "RWTexture2D", "RWTexture2DArray", "RWTexture2DMS", "RWTexture2DMSArray", "RWTexture3D",
@@ -44,10 +37,8 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
 
     private static readonly string[] Samplers = ["SamplerState", "SamplerComparisonState"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         SlangRuleDescriptors.ModifierNotAllowed,
@@ -61,7 +52,6 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         HlslRuleDescriptors.Redeclaration,
     ];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -305,24 +295,12 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// <c>import</c> したモジュールと同じ名前の大域の変数を、このファイルでも宣言している場合に、その名前の使用を報告する
-    /// (slangc 2026.19 の E39999「ambiguous reference」)。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">対象のプログラム。モジュールの宣言は、ファイルの宣言の前に並ぶ (SlangModules)。</param>
-    /// <param name="conditions">宣言の条件。どの構成にもある宣言だけを比べる。</param>
-    /// <remarks>
-    /// <para>
-    /// モジュールは別の名前の空間なので、同じ名前を宣言すること自体は誤りではない。使うと、どちらを指すか決まらない。
-    /// 宣言の行には報告しない (slangc も使用の行だけを誤りにする)。
-    /// </para>
-    /// <para>
-    /// 見るのは大域の変数だけである。関数は多重定義として並ぶので、同じ形のものだけがあいまいになるが、それは比べていない。
-    /// 関数の中で同じ名前の局所変数・仮引数を宣言していれば、そちらを指すので報告しない。<c>#include</c> で取り込んだファイルは同じモジュールなので比べない。
-    /// </para>
-    /// </remarks>
+    // import したモジュールと同じ名前の大域の変数を、このファイルでも宣言している場合に、その名前の使用を報告する(slangc 2026.19 の E39999「ambiguous reference」)。
+    // program は対象のプログラム。モジュールの宣言は、ファイルの宣言の前に並ぶ (SlangModules)。
+    // conditions は宣言の条件。どの構成にもある宣言だけを比べる。
+    // モジュールは別の名前の空間なので、同じ名前を宣言すること自体は誤りではない。使うと、どちらを指すか決まらない。宣言の行には報告しない (slangc も使用の行だけを誤りにする)。
+    // 見るのは大域の変数だけである。関数は多重定義として並ぶので、同じ形のものだけがあいまいになるが、それは比べていない。関数の中で同じ名前の局所変数・仮引数を宣言していれば、そちらを指すので報告しない。
+    // #include で取り込んだファイルは同じモジュールなので比べない。
     private static void ReportAmbiguousModuleGlobals(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -407,7 +385,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>同じ入れ物 (ファイル・名前空間・構造体) の、名前と仮引数の型が同じ関数の 2 つ目の本体を報告する。</summary>
+    // 同じ入れ物 (ファイル・名前空間・構造体) の、名前と仮引数の型が同じ関数の 2 つ目の本体を報告する。
     private static void ReportRedefinitions(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, CompilationUnitSyntax root, Semantics.Conditional.ConditionMap conditions)
     {
         Dictionary<(object Container, string Key), FunctionDeclarationSyntax> first = [];
@@ -443,16 +421,10 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// レイトレーシングのエントリポイントの仮引数の向きを検査する (slangc 2026.19 で確かめた)。
-    /// </summary>
-    /// <remarks>
-    /// <list type="bullet">
-    ///   <item>miss と callable の仮引数 (ペイロード) は <c>inout</c> でなければならない。<c>in</c> (向きを書かないものを含む) は E39018</item>
-    ///   <item>intersection の仮引数は <c>out</c>・<c>inout</c> にできない (E39017)。交差の属性は ReportHit で渡す</item>
-    /// </list>
-    /// <c>uniform</c> の仮引数は、どのステージでも書ける。
-    /// </remarks>
+    // レイトレーシングのエントリポイントの仮引数の向きを検査する (slangc 2026.19 で確かめた)。
+    // miss と callable の仮引数 (ペイロード) は inout でなければならない。in (向きを書かないものを含む) は E39018
+    // intersection の仮引数は out・inout にできない (E39017)。交差の属性は ReportHit で渡す
+    // uniform の仮引数は、どのステージでも書ける。
     private static void CheckRayTracingParameters(FunctionDeclarationSyntax function, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is not { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] })
@@ -491,11 +463,9 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 同じコンパイル先の <c>__target_intrinsic</c> を書いた、名前と仮引数が同じ関数の 2 つ目を報告する
-    /// (slangc 2026.19 の E30201「function already has a body」。コンパイル先の実装は、そのコンパイル先の本体になる)。
-    /// </summary>
-    /// <remarks>コンパイル先が違うもの (hlsl と glsl) と、本体のある宣言との組は報告しない (コンパイル先ごとの実装を選ぶ書き方)。</remarks>
+    // 同じコンパイル先の __target_intrinsic を書いた、名前と仮引数が同じ関数の 2 つ目を報告する(slangc 2026.19 の E30201「function already has a body」。
+    // コンパイル先の実装は、そのコンパイル先の本体になる)。
+    // コンパイル先が違うもの (hlsl と glsl) と、本体のある宣言との組は報告しない (コンパイル先ごとの実装を選ぶ書き方)。
     private static void ReportTargetIntrinsicRedefinitions(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, CompilationUnitSyntax root, Semantics.Conditional.ConditionMap conditions)
     {
         Dictionary<(object Container, string Key), FunctionDeclarationSyntax> first = [];
@@ -529,7 +499,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>仮引数の閉じ括弧と本体の間に where の制約があるか。</summary>
+    // 仮引数の閉じ括弧と本体の間に where の制約があるか。
     private static bool HasWhereClause(FunctionDeclarationSyntax function)
     {
         bool after = false;
@@ -553,14 +523,14 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>要素の型を ITexelElement に限る型 (テクスチャ・組み合わせたサンプラー・型付きバッファー)。Feedback のテクスチャは要素の型の代わりに種類を書くので除く。</summary>
+    // 要素の型を ITexelElement に限る型 (テクスチャ・組み合わせたサンプラー・型付きバッファー)。Feedback のテクスチャは要素の型の代わりに種類を書くので除く。
     private static bool IsTexelContainer(string name)
         => !name.StartsWith("Feedback", StringComparison.Ordinal)
            && (name is "Buffer" or "RWBuffer" or "RasterizerOrderedBuffer"
                || (name.Contains("Texture", StringComparison.Ordinal) && name != "TextureBuffer" && (ShaderResources.Contains(name) || UnorderedResources.Contains(name)))
                || (name.StartsWith("Sampler", StringComparison.Ordinal) && name.Length > 7 && char.IsDigit(name[7]) && !name.EndsWith("Shadow", StringComparison.Ordinal)));
 
-    /// <summary>テクスチャの要素にできない型なら、その説明 (行列・構造体など)。できるか分からなければ <see langword="null"/>。</summary>
+    // テクスチャの要素にできない型なら、その説明 (行列・構造体など)。できるか分からなければ null。
     private static string? DescribeNonTexel(ShaderCompilation compilation, AnalyzedProgram program, Dictionary<string, StructDeclarationSyntax> structs, string name)
     {
         if (program.Tree.Root.TypeAliases.ContainsKey(name))
@@ -583,12 +553,12 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         return structs.TryGetValue(name, out StructDeclarationSyntax? structure) && structure.Keyword.Text is "struct" or "class" ? "構造体" : null;
     }
 
-    /// <summary>資源の型 (テクスチャ・サンプラー・バッファー・ParameterBlock・ConstantBuffer)。</summary>
+    // 資源の型 (テクスチャ・サンプラー・バッファー・ParameterBlock・ConstantBuffer)。
     private static bool IsResource(string name)
         => ShaderResources.Contains(name) || UnorderedResources.Contains(name) || Samplers.Contains(name)
            || name is "ParameterBlock" or "ConstantBuffer" or "TextureBuffer" || name.StartsWith("Sampler", StringComparison.Ordinal) && name.Length > 7 && char.IsDigit(name[7]);
 
-    /// <summary>資源の型か、資源をメンバーに持つ構造体か。</summary>
+    // 資源の型か、資源をメンバーに持つ構造体か。
     private static bool ContainsResource(Dictionary<string, StructDeclarationSyntax> structs, string name, int depth)
         => IsResource(name)
            || (depth < 16 && structs.TryGetValue(name, out StructDeclarationSyntax? structure)
@@ -596,11 +566,11 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
                    .Where(m => !m.ModifierTokens.Any(t => t.Text == "static"))
                    .Any(m => m.Type.NestedTypeTokens.IsDefaultOrEmpty && ContainsResource(structs, m.Type.NameToken.Text, depth + 1)));
 
-    /// <summary>資源への参照 (Texture2D.Handle・DescriptorHandle&lt;T&gt;) か。資源そのものではないので包める。</summary>
+    // 資源への参照 (Texture2D.Handle・DescriptorHandle<T>) か。資源そのものではないので包める。
     private static bool IsHandle(ImmutableArray<ShaderSyntaxToken> arguments)
         => arguments.Any(t => t.Text is "Handle" or "DescriptorHandle");
 
-    /// <summary>1 つしか書けない属性の繰り返しと、可視性の重ね書き (E31202)。</summary>
+    // 1 つしか書けない属性の繰り返しと、可視性の重ね書き (E31202)。
     private static void CheckAttributesAndVisibility(
         ImmutableArray<AttributeSyntax> attributes,
         ImmutableArray<ShaderSyntaxToken> modifiers,
@@ -624,7 +594,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>1 つしか書けない属性。</summary>
+    // 1 つしか書けない属性。
     private static readonly string[] SingletonAttributes =
     [
         "numthreads", "shader", "NodeLaunch", "NodeMaxDispatchGrid", "NodeDispatchGrid", "NodeIsProgramEntry", "NodeID", "NodeShareInputOf",
@@ -632,7 +602,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         "instance", "outputcontrolpoints", "patchconstantfunc",
     ];
 
-    /// <summary>関数の外の const / constexpr / uniform の決まり (E31224)。</summary>
+    // 関数の外の const / constexpr / uniform の決まり (E31224)。
     private static void CheckGlobalModifiers(
         VariableDeclarationSyntax declaration,
         VariableDeclaratorSyntax declarator,
@@ -657,7 +627,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>初期値の中の、定数でない値。無ければ <see langword="null"/>。</summary>
+    // 初期値の中の、定数でない値。無ければ null。
     private static string? FindNonConstant(ExpressionTypeBinder binder, HashSet<string> userFunctions, ImmutableArray<ShaderSyntaxToken> tokens, ExpressionSyntax initializer)
     {
         foreach (ShaderSyntaxNode node in initializer.DescendantNodesAndSelf())
@@ -686,7 +656,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>register(…) の種類と資源の型 (E31222)。</summary>
+    // register(…) の種類と資源の型 (E31222)。
     private static void CheckRegister(VariableDeclarationSyntax declaration, VariableDeclaratorSyntax declarator, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         string type = declaration.Type.NameToken.Text;
@@ -714,7 +684,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>配列にできない理由 (ParameterBlock、大きさを決めない配列、それを含む構造体)。配列にできれば <see langword="null"/>。</summary>
+    // 配列にできない理由 (ParameterBlock、大きさを決めない配列、それを含む構造体)。配列にできれば null。
     private static string? NonAddressable(Dictionary<string, StructDeclarationSyntax> structs, TypeSyntax type, VariableDeclaratorSyntax? declarator, int depth)
     {
         if (depth > 16)
@@ -757,11 +727,11 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>どこかの次元が大きさを決めない ([]) か。</summary>
+    // どこかの次元が大きさを決めない ([]) か。
     private static bool IsUnbounded(ImmutableArray<ShaderSyntaxToken> ranks)
         => ranks.Select((t, i) => (t, i)).Any(p => p.t.Kind == ShaderSyntaxKind.OpenBracketToken && p.i + 1 < ranks.Length && ranks[p.i + 1].Kind == ShaderSyntaxKind.CloseBracketToken);
 
-    /// <summary>2 つ目より後ろの次元が大きさを決めない ([]) か。</summary>
+    // 2 つ目より後ろの次元が大きさを決めない ([]) か。
     private static bool UnboundedInnerRank(ImmutableArray<ShaderSyntaxToken> ranks)
     {
         int rank = 0;
@@ -784,7 +754,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>宣言の前に、特殊化定数の属性 (vk::constant_id・vk::specialization_constant・SpecializationConstant) があるか。</summary>
+    // 宣言の前に、特殊化定数の属性 (vk::constant_id・vk::specialization_constant・SpecializationConstant) があるか。
     private static bool IsSpecializationConstant(ImmutableArray<ShaderSyntaxToken> tokens, VariableDeclarationSyntax declaration)
     {
         // layout(constant_id = 0) const int N = 1; の layout は宣言の修飾子に入る。
@@ -811,7 +781,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>GLSL の書き方のファイルか (#version がある)。</summary>
+    // GLSL の書き方のファイルか (#version がある)。
     private static bool IsGlslSource(CFamily.Syntax.ShaderSyntaxTree tree)
         => System.Text.RegularExpressions.Regex.IsMatch(tree.Text.ToString(), @"^\s*#\s*version\b", System.Text.RegularExpressions.RegexOptions.Multiline);
 }

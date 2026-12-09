@@ -9,58 +9,26 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Caching;
 
-/// <summary>
-/// 実行のあいだで解析結果を持ち越す仕組み。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>CI と pre-commit では、前回から変わっていないファイルを解析し直す必要が無い。</b>
-/// 1 ファイルの解析には include の連鎖の展開が伴うため、
-/// 変えていないファイルを飛ばせるかどうかで所要時間が桁で変わる。
-/// </para>
-/// <para>
-/// <b>鍵に取り込むファイル一式を含めるのが要点である。</b>
-/// シェーダー自身が変わっていなくても、取り込んでいるヘッダが変われば結果は変わる。
-/// 取り込むファイル一式を見ないキャッシュは「ヘッダを修正したのに指摘が消えない」あるいは
-/// 「ヘッダを壊したのに指摘が出ない」という、静的解析として最悪の壊れ方をする。
-/// </para>
-/// <para>
-/// <b>既定では作らない。</b>
-/// 消し方の分からないキャッシュは、誤った結果が出たときに利用者を袋小路へ追い込む。
-/// <c>--cache</c> で明示的に指定されたときだけ働き、
-/// そのファイルを消せば必ず元の挙動に戻る。
-/// </para>
-/// <para>
-/// <b>キャッシュファイルはバージョン管理へ入れるものではない。</b>
-/// パスは絶対パスで記録する。取り込み先には Unity のインストール先も含まれ、
-/// そこは元からマシンごとに違うためである。
-/// 別のマシンへ持って行った場合は、鍵が一致せず全件が解析し直しになる。
-/// </para>
-/// </remarks>
+// --cache を指定した実行間で解析結果を再利用する。ヘッダの変更でも無効になるよう、取り込み先をキーに含める。
+// 絶対パスを記録するため、別マシンに移してもキーが一致しない。
 internal sealed class AnalysisCache
 {
-    /// <summary>このツールが理解するキャッシュの書式のバージョン。</summary>
+    // このツールが理解するキャッシュの書式のバージョン。
     public const int SupportedVersion = 3;
 
-    /// <summary>ファイルが存在しない (あるいは読めない) ことを表すハッシュ。</summary>
-    /// <remarks>
-    /// 実際のハッシュと衝突しない値にしてある。
-    /// 「無かった」ことを記録しないと、あとからヘッダが増えても使い回してしまう。
-    /// </remarks>
+    // ファイルが存在しない (あるいは読めない) ことを表すハッシュ。
+    // 実際のハッシュと衝突しない値にしてある。「無かった」ことを記録しないと、あとからヘッダが増えても使い回してしまう。
     private const string MissingHash = "-";
 
-    /// <summary>パスの比較に使う比較子。</summary>
-    /// <remarks>
-    /// Windows では大文字小文字が区別されない。
-    /// セマンティックモデルが取り込み先を集める際も同じ比較をしている。
-    /// </remarks>
+    // パスの比較に使う比較子。
+    // Windows では大文字小文字が区別されない。セマンティックモデルが取り込み先を集める際も同じ比較をしている。
     private static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
 
     private readonly ConcurrentDictionary<string, Entry> _loaded;
     private readonly ConcurrentDictionary<string, Entry> _fresh = new(PathComparer);
     private readonly ConcurrentDictionary<string, string> _fileHashes = new(PathComparer);
 
-    /// <summary>復元のために読んだ、取り込んだファイルのテキスト。</summary>
+    // 復元のために読んだ、取り込んだファイルのテキスト。
     private readonly ConcurrentDictionary<string, SourceText?> _includedTexts = new(PathComparer);
     private readonly string _key;
     private int _hits;
@@ -72,29 +40,22 @@ internal sealed class AnalysisCache
         _loaded = loaded;
     }
 
-    /// <summary>前回の結果を使い回せた件数。</summary>
+    // 前回の結果を使い回せた件数。
     public int Hits => _hits;
 
-    /// <summary>使い回せず解析した件数。</summary>
+    // 使い回せず解析した件数。
     public int Misses => _misses;
 
-    /// <summary>読み込めた記録の件数。</summary>
+    // 読み込めた記録の件数。
     public int LoadedCount => _loaded.Count;
 
-    /// <summary>
-    /// キャッシュファイルを読み込む。
-    /// </summary>
-    /// <param name="filePath">キャッシュファイルのパス。存在しなくてよい。</param>
-    /// <param name="key">解析ツールと設定を表す鍵。一致しない記録は捨てる。</param>
-    /// <param name="warning">読み込めなかった場合の説明。捨てて続行してよい。</param>
-    /// <returns>読み込んだキャッシュ。読めなかった場合は空のキャッシュ。</returns>
-    /// <remarks>
-    /// <b>読み込みの失敗は解析の失敗ではない。</b>
-    /// キャッシュはあくまで速さのための仕組みであり、
-    /// 壊れていたら捨てて全件を解析し直せば正しい結果になる。
-    /// ベースライン (<see cref="Baseline.DiagnosticBaseline"/>) が読み込み失敗を
-    /// ツールエラーにするのとは、ここが決定的に違う。
-    /// </remarks>
+    // キャッシュファイルを読み込む。
+    // filePath はキャッシュファイルのパス。存在しなくてよい。
+    // key は解析ツールと設定を表す鍵。一致しない記録は捨てる。
+    // warning は読み込めなかった場合の説明。捨てて続行してよい。
+    // 読み込んだキャッシュ。読めなかった場合は空のキャッシュ。
+    // 読み込みの失敗は解析の失敗ではない。キャッシュはあくまで速さのための仕組みであり、壊れていたら捨てて全件を解析し直せば正しい結果になる。
+    // ベースライン (Baseline.DiagnosticBaseline) が読み込み失敗をツールエラーにするのとは、ここが決定的に違う。
     public static AnalysisCache Load(string filePath, string key, out string? warning)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -140,16 +101,11 @@ internal sealed class AnalysisCache
         return new AnalysisCache(key, loaded);
     }
 
-    /// <summary>
-    /// 前回の結果を使い回せるかを調べる。
-    /// </summary>
-    /// <param name="text">解析対象のソーステキスト。</param>
-    /// <param name="diagnostics">使い回せた場合の診断。</param>
-    /// <returns>使い回せた場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// ファイル自身の内容と、取り込むファイル一式にあるすべてのファイルの内容を突き合わせる。
-    /// 1 つでも違えば使い回さない。
-    /// </remarks>
+    // 前回の結果を使い回せるかを調べる。
+    // text は解析対象のソーステキスト。
+    // diagnostics は使い回せた場合の診断。
+    // 使い回せた場合は true。
+    // ファイル自身の内容と、取り込むファイル一式にあるすべてのファイルの内容を突き合わせる。1 つでも違えば使い回さない。
     public bool TryGetDiagnostics(SourceText text, out ImmutableArray<Diagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -197,26 +153,13 @@ internal sealed class AnalysisCache
         return true;
     }
 
-    /// <summary>
-    /// 解析結果を記録する。
-    /// </summary>
-    /// <param name="text">解析したソーステキスト。</param>
-    /// <param name="includePaths">解析中に解決した取り込み先。解決できなかったパスも含む。</param>
-    /// <param name="diagnostics">そのファイルで報告された指摘。</param>
-    /// <remarks>
-    /// <para>
-    /// <b>取り込むファイル一式の外を指す指摘があれば、そのファイルは記録しない。</b>
-    /// 復元にはその指摘が指すファイルの内容が要る。
-    /// 利用者が書いて取り込んだヘッダの指摘は記録する。ヘッダの内容は取り込むファイル一式の照合で確かめられる。
-    /// </para>
-    /// <para>
-    /// <b>同じパスであれば、別のソーステキストを指していてもよい。</b>
-    /// 埋め込み HLSL は元のファイルをマスクした複製の上で解析される。
-    /// 複製は元のファイルと同じパス・同じ長さを持ち、
-    /// 埋め込みコードの範囲では中身も一致するため、
-    /// 位置を元のファイルの上に作り直しても同じ行を指す。
-    /// </para>
-    /// </remarks>
+    // 解析結果を記録する。
+    // text は解析したソーステキスト。
+    // includePaths は解析中に解決した取り込み先。解決できなかったパスも含む。
+    // diagnostics はそのファイルで報告された指摘。
+    // 取り込むファイル一式の外を指す指摘があれば、そのファイルは記録しない。復元にはその指摘が指すファイルの内容が要る。利用者が書いて取り込んだヘッダの指摘は記録する。ヘッダの内容は取り込むファイル一式の照合で確かめられる。
+    // 同じパスであれば、別のソーステキストを指していてもよい。埋め込み HLSL は元のファイルをマスクした複製の上で解析される。
+    // 複製は元のファイルと同じパス・同じ長さを持ち、埋め込みコードの範囲では中身も一致するため、位置を元のファイルの上に作り直しても同じ行を指す。
     public void Store(SourceText text, ImmutableArray<string> includePaths, ImmutableArray<Diagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -254,24 +197,12 @@ internal sealed class AnalysisCache
             HashContent(text.Content), includes.MoveToImmutable(), entries.MoveToImmutable());
     }
 
-    /// <summary>
-    /// キャッシュファイルを書き出す。
-    /// </summary>
-    /// <param name="filePath">書き出す先のパス。</param>
-    /// <param name="error">書き出せなかった場合の説明。</param>
-    /// <returns>書き出せた場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>今回解析しなかったファイルの記録も残す。</b>
-    /// 1 ファイルだけを指定して実行するたびに他のファイルの記録が消えるようでは、
-    /// pre-commit で使ったあとの CI が全件解析になる。
-    /// </para>
-    /// <para>
-    /// 一時ファイルへ書いてから置き換える。
-    /// 書き出しの途中で中断されたキャッシュファイルが残ると、
-    /// 次回は読み込みに失敗して全件解析になる。
-    /// </para>
-    /// </remarks>
+    // キャッシュファイルを書き出す。
+    // filePath は書き出す先のパス。
+    // error は書き出せなかった場合の説明。
+    // 書き出せた場合は true。
+    // 今回解析しなかったファイルの記録も残す。1 ファイルだけを指定して実行するたびに他のファイルの記録が消えるようでは、pre-commit で使ったあとの CI が全件解析になる。
+    // 一時ファイルへ書いてから置き換える。書き出しの途中で中断されたキャッシュファイルが残ると、次回は読み込みに失敗して全件解析になる。
     public bool TrySave(string filePath, out string? error)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -306,16 +237,11 @@ internal sealed class AnalysisCache
             out error);
     }
 
-    /// <summary>
-    /// キャッシュを書き出せるかを、解析の前に確かめる。
-    /// </summary>
-    /// <param name="filePath">書き出す先のパス。</param>
-    /// <param name="error">書き出せない理由。</param>
-    /// <returns>書き出せるなら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 書き出すのは解析の後なので、確かめずにいると、全件の解析が終わってから書けないことが分かる。
-    /// 同じ手順 (フォルダーを作り、一時ファイルに書いて置き換える) で、一時ファイルだけを書いて消す。
-    /// </remarks>
+    // キャッシュを書き出せるかを、解析の前に確かめる。
+    // filePath は書き出す先のパス。
+    // error は書き出せない理由。
+    // 書き出せるなら true。
+    // 書き出すのは解析の後なので、確かめずにいると、全件の解析が終わってから書けないことが分かる。同じ手順 (フォルダーを作り、一時ファイルに書いて置き換える) で、一時ファイルだけを書いて消す。
     public static bool CanWrite(string filePath, out string? error)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -348,7 +274,7 @@ internal sealed class AnalysisCache
         return true;
     }
 
-    /// <summary>一時ファイルに書いてから置き換える。失敗したら一時ファイルを消す。</summary>
+    // 一時ファイルに書いてから置き換える。失敗したら一時ファイルを消す。
     private static bool TryWrite(string filePath, string content, out string? error)
     {
         if (!TryPrepare(filePath, out error))
@@ -375,7 +301,7 @@ internal sealed class AnalysisCache
         return true;
     }
 
-    /// <summary>書き出す先のフォルダーを作る。デバイス名 (<c>NUL</c> など) は書き出せないものとする。</summary>
+    // 書き出す先のフォルダーを作る。デバイス名 (NUL など) は書き出せないものとする。
     private static bool TryPrepare(string filePath, out string? error)
     {
         // NUL へ書くと書き込みは成功し、何も残らない。黙って毎回全件を解析することになる。
@@ -414,10 +340,10 @@ internal sealed class AnalysisCache
         }
     }
 
-    /// <summary>取り込んだファイルを読む。同じ実行の中では 1 度しか読まない。</summary>
-    /// <param name="path">指摘に記録されたパス。</param>
-    /// <returns>読んだテキスト。読めない場合は <see langword="null"/>。</returns>
-    /// <remarks>取り込みの解決と同じ形で読む。位置と周辺の行を同じに作るためである。</remarks>
+    // 取り込んだファイルを読む。同じ実行の中では 1 度しか読まない。
+    // path は指摘に記録されたパス。
+    // 読んだテキスト。読めない場合は null。
+    // 取り込みの解決と同じ形で読む。位置と周辺の行を同じに作るためである。
     private SourceText? LoadIncludedText(string path)
         => _includedTexts.GetOrAdd(path, static p =>
         {
@@ -431,9 +357,8 @@ internal sealed class AnalysisCache
             }
         });
 
-    /// <summary>パスを比較できる形に揃える。</summary>
-    /// <param name="path">対象のパス。</param>
-    /// <returns>絶対パス。求められない場合は元のパス。</returns>
+    // パスを比較できる形に揃える。
+    // 絶対パス。求められない場合は元のパス。
     private static string Normalize(string path)
     {
         try
@@ -446,22 +371,17 @@ internal sealed class AnalysisCache
         }
     }
 
-    /// <summary>文字列の内容からハッシュを求める。</summary>
-    /// <param name="content">対象の内容。</param>
-    /// <returns>16 桁の 16 進数。</returns>
-    /// <remarks>
-    /// <b><see cref="string.GetHashCode()"/> は使えない。</b>
-    /// .NET の文字列ハッシュはプロセスごとに変わるため、
-    /// 実行をまたいで比較する用途には使えない。
-    /// </remarks>
+    // 文字列の内容からハッシュを求める。
+    // content は対象の内容。
+    // 16 桁の 16 進数。
+    // string.GetHashCode() は使えない。.NET の文字列ハッシュはプロセスごとに変わるため、実行をまたいで比較する用途には使えない。
     private static string HashContent(string content)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)).AsSpan(0, 8));
 
-    /// <summary>表に無ければ加えて、添字を返す。</summary>
-    /// <param name="index">これまでに割り当てた添字。</param>
-    /// <param name="value">対象の値。</param>
-    /// <param name="table">値を並べる表。</param>
-    /// <returns>割り当てられた添字。</returns>
+    // 表に無ければ加えて、添字を返す。
+    // index はこれまでに割り当てた添字。
+    // table は値を並べる表。
+    // 割り当てられた添字。
     private static int Index(Dictionary<string, int> index, string value, List<string> table)
     {
         if (index.TryGetValue(value, out int existing))
@@ -474,14 +394,11 @@ internal sealed class AnalysisCache
         return table.Count - 1;
     }
 
-    /// <summary>記録されたファイル 1 つ分を復元する。</summary>
-    /// <param name="document">キャッシュファイルの内容。</param>
-    /// <param name="file">復元する記録。</param>
-    /// <returns>復元した記録。復元できない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 添字が範囲外であるような壊れた内容は、その記録だけを捨てる。
-    /// キャッシュ全体を捨てるほどのことではない。
-    /// </remarks>
+    // 記録されたファイル 1 つ分を復元する。
+    // document はキャッシュファイルの内容。
+    // file は復元する記録。
+    // 復元した記録。復元できない場合は null。
+    // 添字が範囲外であるような壊れた内容は、その記録だけを捨てる。キャッシュ全体を捨てるほどのことではない。
     private static Entry? TryRestoreEntry(AnalysisCacheDocument document, CachedFile file)
     {
         if (file.Source < 0 || file.Source >= document.Sources.Count)
@@ -531,13 +448,9 @@ internal sealed class AnalysisCache
         return new Entry(file.Hash, includes.MoveToImmutable(), diagnostics.MoveToImmutable());
     }
 
-    /// <summary>ファイルの内容からハッシュを求める。同じ実行の中では 1 度しか読まない。</summary>
-    /// <param name="path">対象のパス。</param>
-    /// <returns>16 桁の 16 進数。読めない場合は <see cref="MissingHash"/>。</returns>
-    /// <remarks>
-    /// 中規模プロジェクトでは同じヘッダを数百のシェーダーが取り込む。
-    /// 覚えずに毎回読むと、キャッシュの照合そのものが解析より重くなる。
-    /// </remarks>
+    // ファイルの内容からハッシュを求める。同じ実行の中では 1 度しか読まない。
+    // 16 桁の 16 進数。読めない場合は MissingHash。
+    // 中規模プロジェクトでは同じヘッダを数百のシェーダーが取り込む。覚えずに毎回読むと、キャッシュの照合そのものが解析より重くなる。
     private string HashFile(string path)
         => _fileHashes.GetOrAdd(path, static p =>
         {
@@ -552,26 +465,26 @@ internal sealed class AnalysisCache
             }
         });
 
-    /// <summary>取り込んだファイル 1 つと、記録した時点での内容のハッシュ。</summary>
-    /// <param name="Path">取り込んだファイルの絶対パス。</param>
-    /// <param name="Hash">記録した時点での内容のハッシュ。</param>
+    // 取り込んだファイル 1 つと、記録した時点での内容のハッシュ。
+    // Path は取り込んだファイルの絶対パス。
+    // Hash は記録した時点での内容のハッシュ。
     private readonly record struct IncludeStamp(string Path, string Hash);
 
-    /// <summary>1 ファイル分の記録。</summary>
-    /// <param name="Hash">記録した時点でのそのファイルの内容のハッシュ。</param>
-    /// <param name="Includes">取り込むファイル一式。</param>
-    /// <param name="Diagnostics">報告された指摘。</param>
+    // 1 ファイル分の記録。
+    // Hash は記録した時点でのそのファイルの内容のハッシュ。
+    // Includes は取り込むファイル一式。
+    // Diagnostics は報告された指摘。
     private sealed record Entry(
         string Hash,
         ImmutableArray<IncludeStamp> Includes,
         ImmutableArray<EntryDiagnostic> Diagnostics)
     {
-        /// <summary>キャッシュファイルへ書き出す形へ直す。</summary>
-        /// <param name="sourceIndex">このファイルのパスの添字。</param>
-        /// <param name="sources">パスに割り当てた添字。</param>
-        /// <param name="rules">ルール ID に割り当てた添字。</param>
-        /// <param name="document">書き出し先。</param>
-        /// <returns>書き出す内容。</returns>
+        // キャッシュファイルへ書き出す形へ直す。
+        // sourceIndex はこのファイルのパスの添字。
+        // sources はパスに割り当てた添字。
+        // rules はルール ID に割り当てた添字。
+        // document は書き出し先。
+        // 書き出す内容。
         public CachedFile ToDocument(
             int sourceIndex,
             Dictionary<string, int> sources,
@@ -598,30 +511,27 @@ internal sealed class AnalysisCache
         }
     }
 
-    /// <summary>記録した経路 1 本。</summary>
-    /// <param name="Origin">解析したファイルの中のどこから取り込んだか。</param>
-    /// <param name="Steps">たどった <c>#include</c> の位置。</param>
+    // 記録した経路 1 本。
+    // Origin は解析したファイルの中のどこから取り込んだか。
+    // Steps はたどった #include の位置。
     private sealed record EntryRoute(string? Origin, ImmutableArray<EntryRouteStep> Steps);
 
-    /// <summary>記録した経路の <c>#include</c> 1 つの位置。</summary>
-    /// <param name="FilePath">書いたファイル。解析したファイル自身なら <see langword="null"/>。</param>
-    /// <param name="Start">開始位置。</param>
-    /// <param name="Length">長さ。</param>
+    // 記録した経路の #include 1 つの位置。
+    // FilePath は書いたファイル。解析したファイル自身なら null。
+    // Start は開始位置。
+    // Length は長さ。
     private sealed record EntryRouteStep(string? FilePath, int Start, int Length);
 
-    /// <summary>記録された指摘 1 件。</summary>
-    /// <param name="Descriptor">
-    /// 報告元のルール定義。<see cref="DiagnosticDescriptor.MessageFormat"/> には
-    /// 組み立て終わったメッセージが入っている。
-    /// </param>
-    /// <param name="Start">指摘箇所の開始位置。</param>
-    /// <param name="Length">指摘箇所の長さ。</param>
-    /// <param name="Severity">実効重要度。</param>
-    /// <param name="IsSeverityExplicit">報告元が重要度を明示しているかどうか。</param>
-    /// <param name="SuggestedReplacement">指摘箇所を置き換える文字列。</param>
-    /// <param name="FilePath">指摘箇所がある取り込んだファイル。解析したファイル自身なら <see langword="null"/>。</param>
-    /// <param name="Routes">ヘッダの中の指摘を取り込んだ経路。</param>
-    /// <param name="Fixes">指摘の修正。</param>
+    // 記録された指摘 1 件。
+    // Descriptor は報告元のルール定義。DiagnosticDescriptor.MessageFormat には組み立て終わったメッセージが入っている。
+    // Start は指摘箇所の開始位置。
+    // Length は指摘箇所の長さ。
+    // Severity は実効重要度。
+    // IsSeverityExplicit は報告元が重要度を明示しているかどうか。
+    // SuggestedReplacement は指摘箇所を置き換える文字列。
+    // FilePath は指摘箇所がある取り込んだファイル。解析したファイル自身なら null。
+    // Routes はヘッダの中の指摘を取り込んだ経路。
+    // Fixes は指摘の修正。
     private sealed record EntryDiagnostic(
         DiagnosticDescriptor Descriptor,
         int Start,
@@ -633,11 +543,10 @@ internal sealed class AnalysisCache
         ImmutableArray<EntryRoute> Routes = default,
         ImmutableArray<DiagnosticFix> Fixes = default)
     {
-        /// <summary>診断から記録を作る。</summary>
-        /// <param name="diagnostic">対象の診断。</param>
-        /// <param name="filePath">指摘箇所がある取り込んだファイル。解析したファイル自身なら <see langword="null"/>。</param>
-        /// <param name="rootPath">解析したファイル。</param>
-        /// <returns>作った記録。作れない場合は <see langword="null"/>。</returns>
+        // 診断から記録を作る。
+        // filePath は指摘箇所がある取り込んだファイル。解析したファイル自身なら null。
+        // rootPath は解析したファイル。
+        // 作った記録。作れない場合は null。
         public static EntryDiagnostic? TryCreate(Diagnostic diagnostic, string? filePath, string rootPath)
         {
             string message = diagnostic.GetMessage();
@@ -664,12 +573,12 @@ internal sealed class AnalysisCache
                 diagnostic.Fixes);
         }
 
-        /// <summary>キャッシュファイルの内容から記録を復元する。</summary>
-        /// <param name="rule">ルール定義。</param>
-        /// <param name="diagnostic">記録された指摘。</param>
-        /// <param name="filePath">指摘箇所がある取り込んだファイル。解析したファイル自身なら <see langword="null"/>。</param>
-        /// <param name="sources">ファイルのパスの一覧 (<see cref="AnalysisCacheDocument.Sources"/>)。</param>
-        /// <returns>復元した記録。復元できない場合は <see langword="null"/>。</returns>
+        // キャッシュファイルの内容から記録を復元する。
+        // rule はルール定義。
+        // diagnostic は記録された指摘。
+        // filePath は指摘箇所がある取り込んだファイル。解析したファイル自身なら null。
+        // sources はファイルのパスの一覧 (AnalysisCacheDocument.Sources)。
+        // 復元した記録。復元できない場合は null。
         public static EntryDiagnostic? TryRestore(CachedRule rule, CachedDiagnostic diagnostic, string? filePath, IReadOnlyList<string> sources)
         {
             if (!Enum.TryParse(rule.DefaultSeverity, out DiagnosticSeverity defaultSeverity)
@@ -710,7 +619,7 @@ internal sealed class AnalysisCache
                 RestoreFixes(diagnostic.Fixes));
         }
 
-        /// <summary>記録した修正を復元する。位置が負のものがあれば、修正は捨てる (指摘は残す)。</summary>
+        // 記録した修正を復元する。位置が負のものがあれば、修正は捨てる (指摘は残す)。
         private static ImmutableArray<DiagnosticFix> RestoreFixes(List<CachedFix>? fixes)
         {
             if (fixes is null || fixes.Any(f => f.Edits.Any(e => e.Start < 0 || e.Length < 0)))
@@ -727,7 +636,7 @@ internal sealed class AnalysisCache
             ];
         }
 
-        /// <summary>記録した経路を復元する。添字が範囲外なら経路は捨てる (指摘は残す)。</summary>
+        // 記録した経路を復元する。添字が範囲外なら経路は捨てる (指摘は残す)。
         private static ImmutableArray<EntryRoute> RestoreRoutes(List<CachedRoute>? routes, IReadOnlyList<string> sources)
         {
             if (routes is null
@@ -744,14 +653,11 @@ internal sealed class AnalysisCache
             ];
         }
 
-        /// <summary>記録から診断を組み立て直す。</summary>
-        /// <param name="text">解析対象のソーステキスト。</param>
-        /// <param name="loadText">経路のファイルを読む手続き。<see langword="null"/> は解析対象。</param>
-        /// <returns>組み立て直した診断。</returns>
-        /// <remarks>
-        /// 位置は今回読み込んだソーステキストの上に作り直す。
-        /// 内容が一致していることは呼び出し側が確かめている。
-        /// </remarks>
+        // 記録から診断を組み立て直す。
+        // text は解析対象のソーステキスト。
+        // loadText は経路のファイルを読む手続き。null は解析対象。
+        // 組み立て直した診断。
+        // 位置は今回読み込んだソーステキストの上に作り直す。内容が一致していることは呼び出し側が確かめている。
         public Diagnostic Restore(SourceText text, Func<string?, SourceText?> loadText)
         {
             Location location = Location.Create(text, new TextSpan(Start, Length));
@@ -776,7 +682,7 @@ internal sealed class AnalysisCache
             return Routes.IsDefaultOrEmpty ? diagnostic : diagnostic.WithIncludeRoutes(RestoreRoutes(text.FilePath, loadText));
         }
 
-        /// <summary>経路を、今回読み込んだテキストの上に作り直す。読めないファイルがあれば、その経路は捨てる。</summary>
+        // 経路を、今回読み込んだテキストの上に作り直す。読めないファイルがあれば、その経路は捨てる。
         private ImmutableArray<IncludeRoute> RestoreRoutes(string rootPath, Func<string?, SourceText?> loadText)
         {
             ImmutableArray<IncludeRoute>.Builder routes = ImmutableArray.CreateBuilder<IncludeRoute>();
@@ -804,11 +710,11 @@ internal sealed class AnalysisCache
             return routes.ToImmutable();
         }
 
-        /// <summary>キャッシュファイルへ書き出す形へ直す。</summary>
-        /// <param name="rules">ルール ID に割り当てた添字。</param>
-        /// <param name="sources">パスに割り当てた添字。</param>
-        /// <param name="document">書き出し先。</param>
-        /// <returns>書き出す内容。</returns>
+        // キャッシュファイルへ書き出す形へ直す。
+        // rules はルール ID に割り当てた添字。
+        // sources はパスに割り当てた添字。
+        // document は書き出し先。
+        // 書き出す内容。
         public CachedDiagnostic ToDocument(
             Dictionary<string, int> rules,
             Dictionary<string, int> sources,
@@ -860,15 +766,11 @@ internal sealed class AnalysisCache
             };
         }
 
-        /// <summary>メッセージを差し替えたルール定義を作る。</summary>
-        /// <param name="descriptor">元のルール定義。</param>
-        /// <param name="message">組み立て終わったメッセージ。</param>
-        /// <returns>差し替えたルール定義。</returns>
-        /// <remarks>
-        /// <see cref="Diagnostic.GetMessage"/> は引数が無ければ書式をそのまま返すため、
-        /// 書式の位置へ完成したメッセージを入れておけば、
-        /// 波括弧を含むメッセージでも書式として解釈されずに復元できる。
-        /// </remarks>
+        // メッセージを差し替えたルール定義を作る。
+        // descriptor は元のルール定義。
+        // message は組み立て終わったメッセージ。
+        // 差し替えたルール定義。
+        // Diagnostic.GetMessage は引数が無ければ書式をそのまま返すため、書式の位置へ完成したメッセージを入れておけば、波括弧を含むメッセージでも書式として解釈されずに復元できる。
         private static DiagnosticDescriptor Rebuild(DiagnosticDescriptor descriptor, string message)
             => new(
                 descriptor.Id,

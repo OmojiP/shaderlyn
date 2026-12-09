@@ -11,9 +11,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL 2021 の <c>enum</c> / <c>enum class</c> を構文木にして検査することの検証 (U9b)。
-/// </summary>
+// HLSL 2021 の enum / enum class を構文木にして検査することの検証 (U9b)。
 public sealed class Hlsl2021EnumTests
 {
     [Fact]
@@ -90,12 +88,10 @@ public sealed class Hlsl2021EnumTests
         Assert.Contains(diagnostics, d => d.Id == "CF0310" && d.GetMessage().Contains("Transparent", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// enum の列挙子・変換・演算子を、DXC (<c>-HV 2021</c>) と同じに扱うことを検証する (G5)。
-    /// </summary>
-    /// <param name="statement">main の中に書く文。</param>
-    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
-    /// <remarks>どの行も DXC で結果を確かめた。</remarks>
+    // enum の列挙子・変換・演算子を、DXC (-HV 2021) と同じに扱うことを検証する (G5)。
+    // statement はmain の中に書く文。
+    // expected は報告されるはずの規則。正しいなら null。
+    // どの行も DXC で結果を確かめた。
     [Theory]
     [InlineData("Mode m = Mode::C", "CF0312")]
     [InlineData("Plain p = Plain::P2", "CF0312")]

@@ -3,11 +3,14 @@ using System.Globalization;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// Unity プロジェクトの設定のうち、シェーダーのコンパイラの選び方に関わるもの。
-/// </summary>
-/// <param name="EditorVersion">Unity のバージョン (<c>ProjectSettings/ProjectVersion.txt</c> の <c>m_EditorVersion</c>)。読めなければ <see langword="null"/>。</param>
-/// <param name="GraphicsApis">Windows 向けのグラフィックス API (<c>ProjectSettings.asset</c> の <c>m_BuildTargetGraphicsAPIs</c>)。読めなければ空。</param>
+/// <summary>Unity プロジェクトの設定のうち、シェーダーのコンパイラの選び方に関わるもの。</summary>
+/// <param name="EditorVersion">
+/// Unity のバージョン (<c>ProjectSettings/ProjectVersion.txt</c> の <c>m_EditorVersion</c>)。
+/// 読めなければ <see langword="null"/>。
+/// </param>
+/// <param name="GraphicsApis">
+/// Windows 向けのグラフィックス API (<c>ProjectSettings.asset</c> の <c>m_BuildTargetGraphicsAPIs</c>)。読めなければ空。
+/// </param>
 /// <param name="DxcBackendApis">
 /// Shader Compiler Backend を DXC にした API (Unity 6.6 の <c>compilerToolchainOverride: 2</c>)。無ければ空。
 /// </param>
@@ -19,22 +22,20 @@ public sealed record UnityProjectSettings(
     /// <summary>何も読めなかったときの値。</summary>
     public static UnityProjectSettings Empty { get; } = new(null, [], []);
 
-    /// <summary>Unity の <c>BuildTarget.StandaloneWindows</c> / <c>StandaloneWindows64</c> の番号。</summary>
+    // Unity の BuildTarget.StandaloneWindows / StandaloneWindows64 の番号。
     private static readonly string[] WindowsBuildTargets = ["5", "19"];
 
-    /// <summary>
-    /// プロジェクトのフォルダーから設定を読む。
-    /// </summary>
+    /// <summary>プロジェクトのフォルダーから設定を読む。</summary>
     /// <param name="projectPath">プロジェクトのルート (<c>Assets</c> と <c>ProjectSettings</c> があるフォルダー)。</param>
     /// <returns>設定。読めなかったものは空。</returns>
     /// <remarks>
     /// <para>
-    /// <b>グラフィックス API は Windows のスタンドアロン向けだけを読む。</b>
+    /// グラフィックス API は Windows のスタンドアロン向けだけを読む。
     /// 解析の既定が Windows (DX11 と DX12) で、実測もそこで行ったためである。
     /// Android などは <c>unity: graphics-apis</c> で指定する。
     /// </para>
     /// <para>
-    /// <b>Shader Compiler Backend は、<c>GraphicsSettings.asset</c> と Windows のビルドプロファイルを読む。</b>
+    /// Shader Compiler Backend は、<c>GraphicsSettings.asset</c> と Windows のビルドプロファイルを読む。
     /// どのビルドプロファイルが選ばれているかはライブラリのフォルダーにしか無いので、
     /// どれかで DXC にしていれば DXC として扱う。
     /// </para>
@@ -72,15 +73,10 @@ public sealed record UnityProjectSettings(
         return new UnityProjectSettings(version, apis, [.. dxc.Order()]);
     }
 
-    /// <summary>
-    /// <c>m_BuildTargetGraphicsAPIs</c> から Windows のスタンドアロン向けの API を読む。
-    /// </summary>
-    /// <param name="lines">ファイルの行。</param>
-    /// <returns>API。無ければ空。</returns>
-    /// <remarks>
-    /// <c>m_APIs</c> は 4 バイトずつのリトルエンディアンの番号を 16 進で並べたもの (<c>1200000002000000</c> = DX12, DX11)。
-    /// Unity 6.6 は末尾に <c>i</c> が付く。
-    /// </remarks>
+    // m_BuildTargetGraphicsAPIs から Windows のスタンドアロン向けの API を読む。
+    // lines はファイルの行。
+    // API。無ければ空。
+    // m_APIs は 4 バイトずつのリトルエンディアンの番号を 16 進で並べたもの (1200000002000000 = DX12, DX11)。Unity 6.6 は末尾に i が付く。
     internal static ImmutableArray<UnityGraphicsApi> ReadWindowsGraphicsApis(string[] lines)
     {
         bool inWindows = false;
@@ -118,9 +114,7 @@ public sealed record UnityProjectSettings(
         return [];
     }
 
-    /// <summary>
-    /// <c>compilerSettings</c> から、DXC にした API を読む。
-    /// </summary>
+    /// <summary><c>compilerSettings</c> から、DXC にした API を読む。</summary>
     /// <param name="lines">ファイルの行。</param>
     /// <returns>API。</returns>
     /// <remarks>
@@ -157,9 +151,8 @@ public sealed record UnityProjectSettings(
         }
     }
 
-    /// <summary>ファイルの行を読む。読めなければ空。</summary>
-    /// <param name="path">パス。</param>
-    /// <returns>行。</returns>
+    // ファイルの行を読む。読めなければ空。
+    // 行。
     private static string[] ReadLines(string path)
     {
         try
@@ -176,10 +169,10 @@ public sealed record UnityProjectSettings(
         }
     }
 
-    /// <summary>フォルダーのファイルを列挙する。無いか読めなければ空。</summary>
-    /// <param name="directory">フォルダー。</param>
-    /// <param name="pattern">名前の型。</param>
-    /// <returns>パス。</returns>
+    // フォルダーのファイルを列挙する。無いか読めなければ空。
+    // directory はフォルダー。
+    // pattern は名前の型。
+    // パス。
     private static IEnumerable<string> SafeEnumerate(string directory, string pattern)
     {
         try

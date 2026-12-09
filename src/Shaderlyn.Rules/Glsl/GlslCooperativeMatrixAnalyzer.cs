@@ -8,42 +8,26 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 協調行列 (<c>coopmat</c>、<c>fcoopmatNV</c> など) の式を検査する (GL0325 / CF0410)。
-/// glslang 16.6.0 の Intermediate.cpp の <c>promoteBinary</c> と <c>addConversion</c>、ParseHelper.cpp の協調行列の検査を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 協調行列の型は、要素の型と型の引数 (スコープ・行の数・列の数・用途) で決まる。型の引数は、書いた式のまま比べる
-/// (特殊化の定数の <c>Y</c> と <c>(Y+1)</c> は別の型)。整数のリテラルだけの式は値で比べる。
-/// </para>
-/// <para>
-/// 型の違う協調行列どうしの代入と演算、協調行列でない値の代入 (値の作成を除く)、協調行列と協調行列でない値の <c>+</c>・<c>-</c>・<c>/</c>、
-/// 要素の型と違う型のスカラーとの <c>*</c>、NV の協調行列どうしの <c>*</c>、<c>[ ][ ]</c> と成分の選択 (<c>.x</c>)、
-/// 値の作成の 2 つ以上の実引数と、スカラーでも協調行列でもない実引数を報告する。
-/// </para>
-/// <para>
-/// 式の型は、名前 (宣言の型)、値の作成、括弧、演算子、代入から求める。分からない式は見ない。
-/// </para>
-/// </remarks>
+// 協調行列 (coopmat、fcoopmatNV など) の式を検査する (GL0325 / CF0410)。
+// glslang 16.6.0 の Intermediate.cpp の promoteBinary と addConversion、ParseHelper.cpp の協調行列の検査を移したもの。
+// 協調行列の型は、要素の型と型の引数 (スコープ・行の数・列の数・用途) で決まる。型の引数は、書いた式のまま比べる(特殊化の定数の Y と (Y+1) は別の型)。整数のリテラルだけの式は値で比べる。
+// 型の違う協調行列どうしの代入と演算、協調行列でない値の代入 (値の作成を除く)、協調行列と協調行列でない値の +・-・/、要素の型と違う型のスカラーとの *、NV の協調行列どうしの *、[ ][ ] と成分の選択 (.x)、値の作成の 2 つ以上の実引数と、スカラーでも協調行列でもない実引数を報告する。
+// 式の型は、名前 (宣言の型)、値の作成、括弧、演算子、代入から求める。分からない式は見ない。
 internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.CooperativeMatrixUse, HlslRuleDescriptors.ValueNotConvertible];
 
-    /// <summary>協調行列の型。</summary>
-    /// <param name="Nv">NV の協調行列か。</param>
-    /// <param name="Element">要素の型。</param>
-    /// <param name="Parameters">要素の型の後ろの型の引数。</param>
+    // 協調行列の型。
+    // Nv はNV の協調行列か。
+    // Element は要素の型。
+    // Parameters は要素の型の後ろの型の引数。
     private sealed record CoopType(bool Nv, string Element, string Parameters)
     {
         public override string ToString() => Nv ? $"協調行列<{Element}, {Parameters}> (NV)" : $"coopmat<{Element}, {Parameters}>";
     }
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.CodeTokens.Any(t => t.Text is "coopmat" or "fcoopmatNV" or "icoopmatNV" or "ucoopmatNV"))
@@ -83,13 +67,13 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>特殊化の定数 (layout(constant_id = …) const) の名前。</summary>
+    // 特殊化の定数 (layout(constant_id = …) const) の名前。
     private static HashSet<string> CollectSpecConstants(AnalyzedProgram program)
         => [.. program.Tree.Root.ChildNodes().OfType<VariableDeclarationSyntax>()
             .Where(d => GlslLayoutQualifier.Read(d.ModifierTokens).Any(e => e.Name.Text == "constant_id"))
             .SelectMany(d => d.Variables.Select(v => v.Name))];
 
-    /// <summary>1 つの木の協調行列の式を検査する。</summary>
+    // 1 つの木の協調行列の式を検査する。
     private sealed class Checker(GlslRequirements requirement, ExpressionTypeBinder binder, Func<string, ImmutableArray<FunctionDeclarationSyntax>> functions, HashSet<string> specConstants)
     {
         public void Check(ShaderSyntaxNode node)
@@ -139,7 +123,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>代入と初期値。協調行列には、同じ型の協調行列しか代入できない。</summary>
+        // 代入と初期値。協調行列には、同じ型の協調行列しか代入できない。
         private void CheckAssign(ShaderSyntaxToken at, CoopType target, ExpressionSyntax value)
         {
             if (TypeOf(value) is { } source)
@@ -158,7 +142,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>代入の演算子 (<c>=</c>、<c>+=</c> など)。</summary>
+        // 代入の演算子 (=、+= など)。
         private void CheckCompound(AssignmentExpressionSyntax assignment, CoopType left)
         {
             if (assignment.OperatorToken.Kind != ShaderSyntaxKind.EqualsToken && IsLimited(left))
@@ -193,7 +177,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>二項演算子。</summary>
+        // 二項演算子。
         private void CheckBinary(ShaderSyntaxToken op, ExpressionSyntax leftExpression, ExpressionSyntax rightExpression)
         {
             CoopType? left = TypeOf(leftExpression);
@@ -250,17 +234,15 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             void Report(string message) => requirement.Report(GlslRuleDescriptors.CooperativeMatrixUse, op, message);
         }
 
-        /// <summary>bfloat16_t と 8 ビットの浮動小数の協調行列か。代入のほかの演算子を使えない (glslang の hasLimitedFloatCoopMat)。</summary>
+        // bfloat16_t と 8 ビットの浮動小数の協調行列か。代入のほかの演算子を使えない (glslang の hasLimitedFloatCoopMat)。
         private static bool IsLimited(CoopType type)
             => type.Element is "bfloat16_t" or "floate5m2_t" or "floate4m3_t";
 
         private void ReportLimited(ShaderSyntaxToken op, CoopType type)
             => requirement.Report(GlslRuleDescriptors.CooperativeMatrixUse, op, $"要素が {type.Element} の協調行列には、代入のほかの演算子 ('{op.Text}') を使用できません。");
 
-        /// <summary>
-        /// 協調行列の組み込み関数 (glslang の ParseHelper.cpp の coopMatTranspose・coopMatReduce・coopMatPerElement の検査)。
-        /// 行と列の数は、どちらも整数のリテラルのときだけ比べる。
-        /// </summary>
+        // 協調行列の組み込み関数 (glslang の ParseHelper.cpp の coopMatTranspose・coopMatReduce・coopMatPerElement の検査)。
+        // 行と列の数は、どちらも整数のリテラルのときだけ比べる。
         private void CheckBuiltin(IdentifierExpressionSyntax callee, ExpressionSyntax[] arguments)
         {
             ShaderSyntaxToken at = callee.Identifier;
@@ -461,22 +443,20 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>スコープが違うと分かるか。組み込みの定数 (gl_Scope…) か整数のリテラルどうしだけを比べる (特殊化の定数は値が分からない)。</summary>
+        // スコープが違うと分かるか。組み込みの定数 (gl_Scope…) か整数のリテラルどうしだけを比べる (特殊化の定数は値が分からない)。
         private static bool ScopesDiffer(string left, string right)
             => left != right && IsKnownScope(left) && IsKnownScope(right);
 
         private static bool IsKnownScope(string scope) => scope.StartsWith("gl_", StringComparison.Ordinal) || scope.All(char.IsAsciiDigit);
 
-        /// <summary>組み込みの定数か、const の変数の名前か (値の分からない定数)。</summary>
+        // 組み込みの定数か、const の変数の名前か (値の分からない定数)。
         private bool IsConstantName(ExpressionSyntax expression)
             => expression is IdentifierExpressionSyntax identifier
                && (identifier.Name.StartsWith("gl_", StringComparison.Ordinal)
                    || binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } }] && declaration.HasModifier("const"));
 
-        /// <summary>
-        /// coopMatLoadTensorNV (mat, buf, off, t [, view] [, decodeFunc [, decodeVectorFunc]]) の復号の関数。
-        /// 仮引数は 3 つ (バッファの参照、uint32_t の配列 2 つ) で、decodeFunc は要素の型を、decodeVectorFunc は要素の型の 2・4・8 成分のベクトルを返す。
-        /// </summary>
+        // coopMatLoadTensorNV (mat, buf, off, t [, view] [, decodeFunc [, decodeVectorFunc]]) の復号の関数。
+        // 仮引数は 3 つ (バッファの参照、uint32_t の配列 2 つ) で、decodeFunc は要素の型を、decodeVectorFunc は要素の型の 2・4・8 成分のベクトルを返す。
         private void CheckDecode(ExpressionSyntax[] arguments, Action<string> report)
         {
             if (arguments.Length < 5 || TypeOf(arguments[0]) is not { } matrix)
@@ -535,10 +515,8 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>
-        /// coopMatMulAdd (A, B, C) の形と用途 (glslang の ParseHelper.cpp の MulAdd の検査)。A の列と B の行、A の行と C の行、B の列と C の列が同じで、
-        /// 用途は A・B・Accumulator の順でなければならない。
-        /// </summary>
+        // coopMatMulAdd (A, B, C) の形と用途 (glslang の ParseHelper.cpp の MulAdd の検査)。
+        // A の列と B の行、A の行と C の行、B の列と C の列が同じで、用途は A・B・Accumulator の順でなければならない。
         private void CheckMulAdd(ExpressionSyntax[] arguments, Action<string> report)
         {
             if (arguments.Length != 3 || TypeOf(arguments[0]) is not { } a || TypeOf(arguments[1]) is not { } b || TypeOf(arguments[2]) is not { } c)
@@ -575,10 +553,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>
-        /// 型の引数の大きさが同じか。整数のリテラルどうしは値を、特殊化の定数は名前を比べる (glslang は特殊化の定数とリテラルを違う大きさとみなす)。
-        /// 分からなければ <see langword="null"/>。
-        /// </summary>
+        // 型の引数の大きさが同じか。整数のリテラルどうしは値を、特殊化の定数は名前を比べる (glslang は特殊化の定数とリテラルを違う大きさとみなす)。分からなければ null。
         private bool? SameSize(string left, string right)
         {
             if (left == right)
@@ -597,7 +572,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             return (leftLiteral || specConstants.Contains(left)) && (rightLiteral || specConstants.Contains(right)) ? false : null;
         }
 
-        /// <summary>組み込みのベクトルの型 (vec2、f16vec3 など) の成分の型と数。</summary>
+        // 組み込みのベクトルの型 (vec2、f16vec3 など) の成分の型と数。
         private static (string Component, int Size)? VectorOf(string type)
         {
             int at = type.IndexOf("vec", StringComparison.Ordinal);
@@ -627,11 +602,11 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             return component is null ? null : (component, type[^1] - '0');
         }
 
-        /// <summary>関数を渡す実引数 (利用者の関数の名前) の定義。</summary>
+        // 関数を渡す実引数 (利用者の関数の名前) の定義。
         private FunctionDeclarationSyntax? Callback(ExpressionSyntax argument)
             => argument is IdentifierExpressionSyntax identifier && functions(identifier.Name) is [var only, ..] ? only : null;
 
-        /// <summary>渡す関数の仮引数は、どれも const in (const だけでもよい) でなければならない。</summary>
+        // 渡す関数の仮引数は、どれも const in (const だけでもよい) でなければならない。
         private static void CheckConstIn(FunctionDeclarationSyntax function, Action<string> report)
         {
             if (function.ParameterList.Any(p => !p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(t => t.Text == "const")
@@ -641,7 +616,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>行と列の数 (結果の行・列、入力の行・列)。どれかが整数のリテラルでなければ <see langword="null"/>。</summary>
+        // 行と列の数 (結果の行・列、入力の行・列)。どれかが整数のリテラルでなければ null。
         private static (long Rows, long Cols, long InRows, long InCols)? Numbers(string[] result, string[] input)
             => long.TryParse(result[1], out long rows) && long.TryParse(result[2], out long cols)
                && long.TryParse(input[1], out long inRows) && long.TryParse(input[2], out long inCols)
@@ -657,7 +632,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             _ => type,
         };
 
-        /// <summary>値の作成。実引数は 1 つで、スカラーか協調行列。</summary>
+        // 値の作成。実引数は 1 つで、スカラーか協調行列。
         private void CheckConstructor(InvocationExpressionSyntax invocation)
         {
             ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
@@ -679,10 +654,8 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>
-        /// 値の作成で変えられない形が違うか。スコープと、値の分かる行と列の数を比べる。
-        /// 用途は、GL_EXT_cooperative_matrix_maintenance1 なら Accumulator と A / B の間で、GL_NV_cooperative_matrix2 なら Accumulator から A / B へ変えられる。
-        /// </summary>
+        // 値の作成で変えられない形が違うか。スコープと、値の分かる行と列の数を比べる。
+        // 用途は、GL_EXT_cooperative_matrix_maintenance1 なら Accumulator と A / B の間で、GL_NV_cooperative_matrix2 なら Accumulator から A / B へ変えられる。
         private bool ShapeDiffers(CoopType source, CoopType target, ShaderSyntaxToken at)
         {
             string[] from = source.Parameters.Split(", ");
@@ -714,7 +687,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
                 : true;
         }
 
-        /// <summary>式の協調行列の型。協調行列でないか分からなければ <see langword="null"/>。</summary>
+        // 式の協調行列の型。協調行列でないか分からなければ null。
         private CoopType? TypeOf(ExpressionSyntax expression) => expression switch
         {
             ParenthesizedExpressionSyntax parenthesized => TypeOf(parenthesized.Expression),
@@ -729,25 +702,25 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             _ => null,
         };
 
-        /// <summary>協調行列でない式の型 (スカラー・ベクトル・行列など)。分からないか協調行列なら <see langword="null"/>。</summary>
+        // 協調行列でない式の型 (スカラー・ベクトル・行列など)。分からないか協調行列なら null。
         private string? KnownNonCoopType(ExpressionSyntax expression)
             => TypeOf(expression) is null && ContainsNoCoop(expression) && binder.GetTypesByConfiguration(expression) is [{ Type: { } name }]
                && binder.TypeSystem.TryDescribeNumeric(name, out _)
                 ? name
                 : null;
 
-        /// <summary>式の中に、協調行列の名前と値の作成が無いか (型を求められない協調行列の式を、協調行列でないと取り違えないため)。</summary>
+        // 式の中に、協調行列の名前と値の作成が無いか (型を求められない協調行列の式を、協調行列でないと取り違えないため)。
         private static bool ContainsNoCoop(ExpressionSyntax expression)
             => !expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(i => i.Target is IdentifierExpressionSyntax { Name: "coopmat" or "fcoopmatNV" or "icoopmatNV" or "ucoopmatNV" })
                && !expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name.StartsWith("coopMat", StringComparison.Ordinal));
 
-        /// <summary>値の作成 (<c>coopmat&lt;…&gt;(x)</c>) の型。</summary>
+        // 値の作成 (coopmat<…>(x)) の型。
         private static CoopType? ConstructedType(InvocationExpressionSyntax invocation)
             => invocation.Target is IdentifierExpressionSyntax { Name: var name } && invocation.OpenAngle is not null
                 ? FromParts(name, invocation.TypeArgumentTokens)
                 : null;
 
-        /// <summary>宣言の型。</summary>
+        // 宣言の型。
         private static CoopType? FromDeclarator(ShaderSyntaxNode declarator) => declarator switch
         {
             VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax declaration } => FromType(declaration.Type),
@@ -757,7 +730,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
 
         private static CoopType? FromType(TypeSyntax type) => type.OpenAngle is null ? null : FromParts(type.Name, type.TemplateArguments);
 
-        /// <summary>型の名前と型の引数のトークンから、協調行列の型を作る。</summary>
+        // 型の名前と型の引数のトークンから、協調行列の型を作る。
         private static CoopType? FromParts(string name, ImmutableArray<ShaderSyntaxToken> arguments)
         {
             List<string> parts = Split(arguments);
@@ -772,7 +745,7 @@ internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
             };
         }
 
-        /// <summary>型の引数を括弧の外のカンマで分け、空白を詰めた文字列にする。整数のリテラルを括弧で囲んだだけのものは、括弧を外す。</summary>
+        // 型の引数を括弧の外のカンマで分け、空白を詰めた文字列にする。整数のリテラルを括弧で囲んだだけのものは、括弧を外す。
         private static List<string> Split(ImmutableArray<ShaderSyntaxToken> tokens)
         {
             List<string> parts = [];

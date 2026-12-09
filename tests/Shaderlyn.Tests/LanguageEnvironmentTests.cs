@@ -2,13 +2,8 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL 以外の言語の環境 (GLSL・Godot・Slang・WGSL) の検証。
-/// </summary>
-/// <remarks>
-/// どの言語も意味解析のモデルを作り、その言語で確かめた C 系の言語に共通のルールを働かせる。
-/// GLSL の型と組み込みを知っているので、<c>vec3</c> を宣言されていない名前と読むような誤検出は出ない。
-/// </remarks>
+// HLSL 以外の言語の環境 (GLSL・Godot・Slang・WGSL) の検証。
+// どの言語も意味解析のモデルを作り、その言語で確かめた C 系の言語に共通のルールを働かせる。GLSL の型と組み込みを知っているので、vec3 を宣言されていない名前と読むような誤検出は出ない。
 public sealed class LanguageEnvironmentTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -62,10 +57,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.DoesNotContain("error CF0310", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// GLSL の取り込み (<c>GL_GOOGLE_include_directive</c>) を解決して、取り込んだ先の構文も読む。
-    /// 解決できない取り込みは、その中を読めていないので CF0021 で伝える。
-    /// </summary>
+    // GLSL の取り込み (GL_GOOGLE_include_directive) を解決して、取り込んだ先の構文も読む。解決できない取り込みは、その中を読めていないので CF0021 で伝える。
     [Fact]
     public async Task GLSLの取り込みを読み_解決できなければ伝える()
     {
@@ -86,10 +78,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.Contains("common.glsl(1:", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Unity のプロジェクトに GLSL のファイルが混ざっていれば、拡張子で GLSL として読む。
-    /// Unity の環境で取り込まれる側の <c>.hlsl</c> は、今までどおり単体では読まない。
-    /// </summary>
+    // Unity のプロジェクトに GLSL のファイルが混ざっていれば、拡張子で GLSL として読む。Unity の環境で取り込まれる側の .hlsl は、今までどおり単体では読まない。
     [Fact]
     public async Task HLSL以外の言語のファイルは拡張子の環境で読む()
     {
@@ -106,10 +95,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.DoesNotContain("Common.hlsl", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>.mesh</c> は Unity のメッシュのアセット (YAML) と重なるので、拡張子だけでは GLSL として読まない。
-    /// GLSL の環境を指定したときだけ読む。
-    /// </summary>
+    // .mesh は Unity のメッシュのアセット (YAML) と重なるので、拡張子だけでは GLSL として読まない。GLSL の環境を指定したときだけ読む。
     [Fact]
     public async Task meshは拡張子だけではGLSLとして読まない()
     {
@@ -129,9 +115,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.Contains("meshlet.mesh", glsl, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ファイルごとに一番近い設定ファイルを使う。入れ子の設定ファイルは、その下のファイルにだけ効く。
-    /// </summary>
+    // ファイルごとに一番近い設定ファイルを使う。入れ子の設定ファイルは、その下のファイルにだけ効く。
     [Fact]
     public async Task 入れ子の設定ファイルはその下のファイルにだけ効く()
     {
@@ -153,9 +137,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.DoesNotContain("old.hlsl", text, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// GLSL の取り込みも、解析対象の外のファイルは読まない (HLSL と同じ <c>IncludeBoundary</c>)。中のファイルは読む。
-    /// </summary>
+    // GLSL の取り込みも、解析対象の外のファイルは読まない (HLSL と同じ IncludeBoundary)。中のファイルは読む。
     [Fact]
     public async Task GLSLの取り込みは解析対象の外を読まない()
     {
@@ -190,10 +172,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         }
     }
 
-    /// <summary>
-    /// 解析設定 (設定ファイルと環境) をまたいでも、指摘はファイルの順に並ぶ。
-    /// 同じヘッダを 2 つの解析設定が取り込んでも、ヘッダの指摘は 1 件にまとまる。
-    /// </summary>
+    // 解析設定 (設定ファイルと環境) をまたいでも、指摘はファイルの順に並ぶ。同じヘッダを 2 つの解析設定が取り込んでも、ヘッダの指摘は 1 件にまとまる。
     [Fact]
     public async Task 解析設定をまたいでも並び順と重複のまとめ方は変わらない()
     {
@@ -222,7 +201,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.Single(text.Split('\n'), line => line.Contains("Common.hlsli(", StringComparison.Ordinal) && line.Contains("CF0310", StringComparison.Ordinal));
     }
 
-    /// <summary>入れ子の設定ファイルに知らない環境を書いたら、黙って飛ばさず、書いた行に報告する。</summary>
+    // 入れ子の設定ファイルに知らない環境を書いたら、黙って飛ばさず、書いた行に報告する。
     [Fact]
     public async Task 入れ子の設定ファイルの知らない環境は報告する()
     {
@@ -242,9 +221,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.Contains(".shaderlyn.yaml(2", text, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 解析設定が複数あっても、変わっていなければキャッシュを使い回す。入れ子の設定ファイルを変えたら使い回さない。
-    /// </summary>
+    // 解析設定が複数あっても、変わっていなければキャッシュを使い回す。入れ子の設定ファイルを変えたら使い回さない。
     [Fact]
     public async Task 解析設定が複数あっても設定ファイルを変えたらキャッシュを使い回さない()
     {
@@ -272,7 +249,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.Contains("前回の結果の使い回し 0 件 / 解析 3 件", await RunWithCacheAsync(), StringComparison.Ordinal);
     }
 
-    /// <summary>名前を挙げたファイルは、拡張子に関わらず設定の環境で読む (今までどおり)。</summary>
+    // 名前を挙げたファイルは、拡張子に関わらず設定の環境で読む (今までどおり)。
     [Fact]
     public async Task 名前を挙げたファイルは拡張子に関わらず設定の環境で読む()
     {
@@ -287,7 +264,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.Contains("CF0001", output.ToString(), StringComparison.Ordinal);
     }
 
-    /// <summary><c>--env</c> は、解析設定が複数あれば見出しを 1 回だけ書き、解析設定ごとに区切る。</summary>
+    // --env は、解析設定が複数あれば見出しを 1 回だけ書き、解析設定ごとに区切る。
     [Fact]
     public async Task 環境の表示は解析設定ごとに区切り見出しは1回()
     {

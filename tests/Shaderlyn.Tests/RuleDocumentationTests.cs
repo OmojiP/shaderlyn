@@ -4,37 +4,24 @@ using Shaderlyn.ShaderLab;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// すべてのルールに説明ドキュメントが存在することを検証する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 「なぜ問題なのか」が読めない指摘は、理解されないまま抑制されるか、
-/// 意味が分からないまま機械的に潰されて別の不具合を生む。
-/// ドキュメントの有無を人間のレビューに任せると必ず抜けるため、テストで強制する。
-/// </para>
-/// <para>
-/// ルールを追加したら <c>docs/rules/&lt;ID&gt;.md</c> も追加すること。
-/// </para>
-/// </remarks>
+// すべてのルールに説明ドキュメントが存在することを検証する。
+// 「なぜ問題なのか」が読めない指摘は、理解されないまま抑制されるか、意味が分からないまま機械的に潰されて別の不具合を生む。ドキュメントの有無を人間のレビューに任せると必ず抜けるため、テストで強制する。
+// ルールを追加したら docs/rules/<ID>.md も追加すること。
 public sealed class RuleDocumentationTests
 {
     private static string DocumentationDirectory
         => Path.Combine(AppContext.BaseDirectory, "docs", "rules");
 
-    /// <summary>ルールの一覧を載せているドキュメント。</summary>
-    /// <remarks>
-    /// ここに挙げたドキュメントは、実装されているルールと過不足なく一致していなければならない。
-    /// 一覧から漏れたルールは、利用者から見れば存在しないのと同じである。
-    /// </remarks>
+    // ルールの一覧を載せているドキュメント。
+    // ここに挙げたドキュメントは、実装されているルールと過不足なく一致していなければならない。一覧から漏れたルールは、利用者から見れば存在しないのと同じである。
     public static TheoryData<string> RuleListDocuments =>
     [
         Path.Combine(AppContext.BaseDirectory, "docs", "rules", "README.md"),
     ];
 
-    /// <summary>重要度をドキュメントの表記へ直す。</summary>
-    /// <param name="severity">対象の重要度。</param>
-    /// <returns>ドキュメントに書かれている表記。</returns>
+    // 重要度をドキュメントの表記へ直す。
+    // severity は対象の重要度。
+    // ドキュメントに書かれている表記。
     private static string DescribeSeverity(DiagnosticSeverity severity) => severity switch
     {
         DiagnosticSeverity.Error => "エラー",
@@ -43,15 +30,8 @@ public sealed class RuleDocumentationTests
         _ => severity.ToString(),
     };
 
-    /// <summary>
-    /// 実装されているすべてのルール定義を集める。
-    /// </summary>
-    /// <remarks>
-    /// <b>製品コードと同じ一覧を使う。</b>
-    /// テスト側で一覧を作り直すと、SARIF が出力するルールと
-    /// ドキュメントを検証するルールがずれる。
-    /// ずれた側にドキュメントが無くても、テストは通ってしまう。
-    /// </remarks>
+    // 実装されているすべてのルール定義を集める。
+    // 製品コードと同じ一覧を使う。テスト側で一覧を作り直すと、SARIF が出力するルールとドキュメントを検証するルールがずれる。ずれた側にドキュメントが無くても、テストは通ってしまう。
     private static IEnumerable<DiagnosticDescriptor> AllDescriptors()
         => RuleCatalog.GetShaderRules(BuiltInAnalyzers.All);
 
@@ -160,15 +140,10 @@ public sealed class RuleDocumentationTests
             + $" / 実装に無い ID: {string.Join(", ", extra)}");
     }
 
-    /// <summary>
-    /// 表の行からルール ID を取り出す。
-    /// </summary>
-    /// <param name="line">表の 1 行。</param>
-    /// <returns>ルール ID。ルールの行でない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <c>| SL1001 | …</c> と <c>| [SL1001](docs/rules/SL1001.md) | …</c> の
-    /// 両方の書き方を受け付ける。ドキュメントによって書き方が違うためである。
-    /// </remarks>
+    // 表の行からルール ID を取り出す。
+    // line は表の 1 行。
+    // ルール ID。ルールの行でない場合は null。
+    // | SL1001 | … と | [SL1001](docs/rules/SL1001.md) | … の両方の書き方を受け付ける。ドキュメントによって書き方が違うためである。
     private static string? ExtractRuleId(string line)
     {
         string cell = line.Split('|', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? string.Empty;

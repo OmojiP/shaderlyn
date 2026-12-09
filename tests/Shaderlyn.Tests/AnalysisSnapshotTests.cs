@@ -12,31 +12,17 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 解析の結果 (すべての診断) を記録し、作り替えの前後で変わっていないことを確かめる。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>形を変える作業 (層の分け直し・型の移動) のためのものである。</b>
-/// 規則ごとの件数が同じでも、位置やメッセージが変わっていれば利用者には別の結果である。
-/// ID・重要度・位置・メッセージをすべて並べて比べる。
-/// </para>
-/// <para>
-/// <b>環境変数 <c>SHADERLYN_SNAPSHOT</c> に記録の置き場所を与えたときだけ動く。</b>
-/// 記録は手元の Unity のバージョンに依るので、リポジトリには入れない。
-/// 置き場所にファイルが無ければ記録し、あれば比べる。違えば、今の結果を <c>.received</c> を付けて隣に書き出す。
-/// </para>
-/// <para>
-/// 対象は Unity 同梱の <c>.shader</c> と <c>.compute</c>、およびこのテストの fixtures のすべてである。
-/// Unity が見つからなければ飛ばす。
-/// </para>
-/// </remarks>
+// 解析の結果 (すべての診断) を記録し、作り替えの前後で変わっていないことを確かめる。
+// 形を変える作業 (層の分け直し・型の移動) のためのものである。規則ごとの件数が同じでも、位置やメッセージが変わっていれば利用者には別の結果である。ID・重要度・位置・メッセージをすべて並べて比べる。
+// 環境変数 SHADERLYN_SNAPSHOT に記録の置き場所を与えたときだけ動く。記録は手元の Unity のバージョンに依るので、リポジトリには入れない。置き場所にファイルが無ければ記録し、あれば比べる。
+// 違えば、今の結果を .received を付けて隣に書き出す。
+// 対象は Unity 同梱の .shader と .compute、およびこのテストの fixtures のすべてである。Unity が見つからなければ飛ばす。
 public sealed class AnalysisSnapshotTests(ITestOutputHelper output)
 {
-    /// <summary>記録の置き場所を与える環境変数。</summary>
+    // 記録の置き場所を与える環境変数。
     private const string SnapshotVariable = "SHADERLYN_SNAPSHOT";
 
-    /// <summary>食い違いを出力に並べる上限。</summary>
+    // 食い違いを出力に並べる上限。
     private const int MaxReportedDifferences = 40;
 
     private readonly ITestOutputHelper _output = output;
@@ -96,9 +82,9 @@ public sealed class AnalysisSnapshotTests(ITestOutputHelper output)
             + string.Join("\n", differences.Take(MaxReportedDifferences)));
     }
 
-    /// <summary>すべての対象を解析し、診断を 1 行ずつ並べる。</summary>
-    /// <param name="editorData">Unity Editor のデータフォルダー。</param>
-    /// <returns>ファイルの順、ファイルの中では位置の順に並べた行。</returns>
+    // すべての対象を解析し、診断を 1 行ずつ並べる。
+    // editorData はUnity Editor のデータフォルダー。
+    // ファイルの順、ファイルの中では位置の順に並べた行。
     private static IEnumerable<string> CollectResults(string editorData)
     {
         PreprocessorOptions preprocessor = UnityCorpusTests.CreateOptions(editorData);
@@ -137,12 +123,11 @@ public sealed class AnalysisSnapshotTests(ITestOutputHelper output)
             .ToList();
     }
 
-    /// <summary>1 つのファイルを解析し、診断を 1 行ずつ並べる。</summary>
-    /// <param name="root">名前の基準のフォルダー。</param>
-    /// <param name="path">ファイルのパス。</param>
-    /// <param name="options">解析の設定。</param>
-    /// <param name="driver">ルールを走らせる仕組み。</param>
-    /// <returns>位置の順に並べた行。</returns>
+    // 1 つのファイルを解析し、診断を 1 行ずつ並べる。
+    // root は名前の基準のフォルダー。
+    // options は解析の設定。
+    // driver はルールを走らせる仕組み。
+    // 位置の順に並べた行。
     private static List<string> Analyze(string root, string path, SemanticsOptions options, AnalyzerDriver driver)
     {
         string name = Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -162,17 +147,16 @@ public sealed class AnalysisSnapshotTests(ITestOutputHelper output)
         ];
     }
 
-    /// <summary>診断の位置が解析したファイルの外 (取り込んだヘッダ) なら、そのファイル名を示す。</summary>
-    /// <param name="diagnostic">診断。</param>
-    /// <param name="path">解析したファイル。</param>
-    /// <returns><c>@ファイル名</c>。解析したファイルの中なら空。</returns>
+    // 診断の位置が解析したファイルの外 (取り込んだヘッダ) なら、そのファイル名を示す。
+    // path は解析したファイル。
+    // @ファイル名。解析したファイルの中なら空。
     private static string Where(Diagnostic diagnostic, string path)
         => string.Equals(diagnostic.Location.FilePath, path, StringComparison.Ordinal)
             ? string.Empty
             : "@" + Path.GetFileName(diagnostic.Location.FilePath);
 
-    /// <summary>メッセージを 1 行にする。</summary>
-    /// <param name="message">元のメッセージ。</param>
-    /// <returns>改行を空白にしたもの。</returns>
+    // メッセージを 1 行にする。
+    // message は元のメッセージ。
+    // 改行を空白にしたもの。
     private static string Flatten(string message) => message.Replace("\r", "", StringComparison.Ordinal).Replace('\n', ' ');
 }

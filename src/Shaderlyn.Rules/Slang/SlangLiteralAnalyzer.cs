@@ -9,31 +9,22 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang のリテラルの書き方を検査する (SG0004)。
-/// </summary>
-/// <remarks>
-/// <para>slangc 2026.19 の字句の誤りに当たる (slangc で確かめた)。</para>
-/// <list type="bullet">
-/// <item>知らないエスケープ (<c>\q</c>・<c>\e</c>・<c>\8</c>)、中身の無い <c>\x</c>・<c>\x{}</c>、閉じない <c>\u{12</c>、32 ビットに収まらない <c>\x</c> の値 (E10007)</item>
-/// <item>16 進の桁の足りない <c>\u</c> (4 桁) と <c>\U</c> (8 桁) (E10008)</item>
-/// <item>文字列の中の、0～255 に収まらない <c>\x</c> の値 (E10009) と、UTF-8 にできない符号位置 (0x1FFFFF を超える。E10013)</item>
-/// <item>中身がちょうど 1 文字でない文字のリテラル (<c>''</c>・<c>'ab'</c>。E10001)</item>
-/// <item>64 ビットの符号無しの整数に収まらない整数のリテラル (E10012)</item>
-/// </list>
-/// <para>使えるエスケープ: <c>\' \" \\ \? \a \b \f \n \r \t \v</c>、8 進 (1～3 桁)、<c>\x</c> (16 進、<c>\x{…}</c> も)、<c>\u</c> (4 桁か <c>\u{…}</c>)、<c>\U</c> (8 桁)。</para>
-/// </remarks>
+// Slang のリテラルの書き方を検査する (SG0004)。
+// slangc 2026.19 の字句の誤りに当たる (slangc で確かめた)。
+// 知らないエスケープ (\q・\e・\8)、中身の無い \x・\x{}、閉じない \u{12、32 ビットに収まらない \x の値 (E10007)
+// 16 進の桁の足りない \u (4 桁) と \U (8 桁) (E10008)
+// 文字列の中の、0～255 に収まらない \x の値 (E10009) と、UTF-8 にできない符号位置 (0x1FFFFF を超える。E10013)
+// 中身がちょうど 1 文字でない文字のリテラル (''・'ab'。E10001)
+// 64 ビットの符号無しの整数に収まらない整数のリテラル (E10012)
+// 使えるエスケープ: \' \" \\ \? \a \b \f \n \r \t \v、8 進 (1～3 桁)、\x (16 進、\x{…} も)、\u (4 桁か \u{…})、\U (8 桁)。
 internal sealed class SlangLiteralAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly BigInteger MaxUInt64 = ulong.MaxValue;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.InvalidLiteral, SlangRuleDescriptors.InvalidUtf8];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -78,10 +69,8 @@ internal sealed class SlangLiteralAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// UTF-8 として読めないバイト (E10006) を、行ごとに 1 つ報告する。コメントの中も見る。
-    /// </summary>
-    /// <remarks>位置は、ファイルを読んだときに SourceText が覚える (本物の U+FFFD は含まない)。</remarks>
+    // UTF-8 として読めないバイト (E10006) を、行ごとに 1 つ報告する。コメントの中も見る。
+    // 位置は、ファイルを読んだときに SourceText が覚える (本物の U+FFFD は含まない)。
     private static void CheckEncoding(SyntaxTreeAnalysisContext context, Core.Text.SourceText text)
     {
         int lastLine = -1;
@@ -98,7 +87,7 @@ internal sealed class SlangLiteralAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>64 ビットの符号無しの整数に収まらない整数のリテラル。</summary>
+    // 64 ビットの符号無しの整数に収まらない整数のリテラル。
     private static string? CheckInteger(ShaderSyntaxToken token)
     {
         // 大きさの整数の接尾辞 (Z・UZ・ZU) は、共通の接尾辞の読み方 (ShaderLiteral) が数えないので除く。
@@ -156,7 +145,7 @@ internal sealed class SlangLiteralAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>文字と文字列のリテラルのエスケープと、文字のリテラルの長さ。</summary>
+    // 文字と文字列のリテラルのエスケープと、文字のリテラルの長さ。
     private static string? CheckQuoted(string text, bool character)
     {
         if (text.Length < 2 || text[0] != text[^1] || text[0] is not ('"' or '\''))
@@ -287,7 +276,7 @@ internal sealed class SlangLiteralAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
-    /// <summary>文字列の中の値: \x は 1 バイト (0～255)、\u と \U は UTF-8 にできる符号位置 (0x1FFFFF まで)。</summary>
+    // 文字列の中の値: \x は 1 バイト (0～255)、\u と \U は UTF-8 にできる符号位置 (0x1FFFFF まで)。
     private static string? CheckCodeUnit(char kind, BigInteger value, string escape)
         => kind == 'x'
             ? value > 255 ? $"文字列の中のエスケープ '{escape}' の値 {value} (0x{value:X}) は、1 バイト (0～255) に収まりません。" : null

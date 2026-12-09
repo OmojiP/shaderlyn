@@ -10,38 +10,24 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// <c>GetAttributeAtVertex(value, i)</c> の value が、補間しない頂点の入力でないものを報告する (HLSL は HL0355、Slang は SG0364)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 誤りになる条件は、DXC 1.8 (ps_6_1) と slangc 2026.19 (-target spirv) にコンパイルさせて決めた (2026-11-24)。コンパイラで条件が違うので、規則を分けている。
-/// </para>
-/// <list type="table">
-/// <item><term>nointerpolation のない入力の仮引数・構造体のフィールド</term><description>DXC は型によらず誤り。slangc はスカラーの値だけ誤り (ベクトルは通す)</description></item>
-/// <item><term>入力を入れた局所変数</term><description>DXC は通す。slangc は誤り (E39027)</description></item>
-/// <item><term>グローバル変数</term><description>どちらも誤り</description></item>
-/// <item><term>入力のベクトルの成分 (<c>c.x</c>)</term><description>slangc は誤り。DXC は見ない</description></item>
-/// </list>
-/// <para>
-/// ピクセルシェーダーのエントリポイントの本体に直接書いた呼び出しだけを見る。ほかの関数の仮引数を渡す呼び出しは、
-/// DXC は展開してから判断し、slangc は落ちる (E99997) ので見ない。FXC はこの関数を持たないので、HLSL は DXC でコンパイルする場合だけ見る。
-/// Slang の <c>pervertex</c> は <c>nointerpolation</c> と同じに扱う。
-/// </para>
-/// </remarks>
+// GetAttributeAtVertex(value, i) の value が、補間しない頂点の入力でないものを報告する (HLSL は HL0355、Slang は SG0364)。
+// 誤りになる条件は、DXC 1.8 (ps_6_1) と slangc 2026.19 (-target spirv) にコンパイルさせて決めた (2026-11-24)。コンパイラで条件が違うので、規則を分けている。
+// nointerpolation のない入力の仮引数・構造体のフィールドDXC は型によらず誤り。slangc はスカラーの値だけ誤り (ベクトルは通す)
+// 入力を入れた局所変数DXC は通す。slangc は誤り (E39027)
+// グローバル変数どちらも誤り
+// 入力のベクトルの成分 (c.x)slangc は誤り。DXC は見ない
+// ピクセルシェーダーのエントリポイントの本体に直接書いた呼び出しだけを見る。ほかの関数の仮引数を渡す呼び出しは、DXC は展開してから判断し、slangc は落ちる (E99997) ので見ない。
+// FXC はこの関数を持たないので、HLSL は DXC でコンパイルする場合だけ見る。Slang の pervertex は nointerpolation と同じに扱う。
 internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>スカラーの型。</summary>
+    // スカラーの型。
     private static readonly ImmutableHashSet<string> Scalars =
         ["float", "half", "double", "int", "uint", "bool", "int16_t", "uint16_t", "int64_t", "uint64_t", "float16_t", "float64_t", "min16float", "min16int", "min16uint"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.AttributeAtVertexInput, Slang.SlangRuleDescriptors.AttributeAtVertexInput];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         HashSet<Location> reported = [];
@@ -88,7 +74,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>渡した値の問題。問題がなければ (か判断できなければ) <see langword="null"/>。</summary>
+    // 渡した値の問題。問題がなければ (か判断できなければ) null。
     private static string? Problem(ExpressionTypeBinder binder, AnalyzedProgram program, FunctionDeclarationSyntax entry, ExpressionSyntax value, bool slang)
     {
         // s.a.b のメンバーの並びを、根の名前から順に集める。
@@ -124,7 +110,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>エントリポイントの仮引数 (とそのフィールド) の問題。</summary>
+    // エントリポイントの仮引数 (とそのフィールド) の問題。
     private static string? InputProblem(AnalyzedProgram program, ParameterSyntax parameter, List<string> members, bool slang)
     {
         bool interpolationFree = IsNotInterpolated(parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens));

@@ -7,44 +7,29 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// Unity の環境。
-/// </summary>
-/// <param name="options">Unity の環境の設定。</param>
-/// <remarks>
-/// <para>
-/// <c>.shader</c> は ShaderLab として読み、埋め込みの HLSL をコードブロックごとに解析する。
-/// <c>.compute</c> / <c>.hlsl</c> / <c>.cginc</c> / <c>.hlslinc</c> は HLSL だけのファイルとして読む。
-/// どの言語として読むかは拡張子だけで決める。<c>.compute</c> を ShaderLab として読むと、正しいファイルに SL0001 が出る。
-/// </para>
-/// <para>
-/// フォルダーを指定したときは <c>.shader</c> と <c>.compute</c> を探す。
-/// <c>.hlsl</c> と <c>.cginc</c> は単体では成立しない断片であることが多いので、名前を挙げたときだけ解析する。
-/// </para>
-/// </remarks>
+// Unity の環境。
+// options はUnity の環境の設定。
+// .shader は ShaderLab として読み、埋め込みの HLSL をコードブロックごとに解析する。
+// .compute / .hlsl / .cginc / .hlslinc は HLSL だけのファイルとして読む。どの言語として読むかは拡張子だけで決める。
+// .compute を ShaderLab として読むと、正しいファイルに SL0001 が出る。
+// フォルダーを指定したときは .shader と .compute を探す。.hlsl と .cginc は単体では成立しない断片であることが多いので、名前を挙げたときだけ解析する。
 internal sealed class UnityAnalysisEnvironment(UnityOptions options) : IAnalysisEnvironment
 {
-    /// <summary>名前。</summary>
     public const string EnvironmentName = "unity";
 
-    /// <summary>Unity の環境の設定。</summary>
+    // Unity の環境の設定。
     public UnityOptions Options { get; } = options;
 
-    /// <inheritdoc/>
     public string Name => EnvironmentName;
 
-    /// <inheritdoc/>
     public string DisplayName => "Unity";
 
-    /// <inheritdoc/>
     public ImmutableArray<string> DefaultExtensions { get; } = [".shader", ".compute"];
 
-    /// <inheritdoc/>
     public Semantics.Environments.IShaderEnvironment ShaderEnvironment => _shaderEnvironment ??= new UnityHlslEnvironment(Options);
 
     private UnityHlslEnvironment? _shaderEnvironment;
 
-    /// <inheritdoc/>
     public PreparedFile Prepare(SourceText text, SemanticsOptions? semantics, AnalysisTimings? timings)
     {
         ArgumentNullException.ThrowIfNull(text);

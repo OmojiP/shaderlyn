@@ -7,34 +7,24 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang のポインター (<c>Ptr&lt;T, Access, AddressSpace&gt;</c>・<c>T*</c>) の暗黙の変換と、読むだけのポインターへの書き込みを検査する (CF0410・SG0309)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// ポインターは、要素の型・アクセス (<c>Access::Read</c> / <c>Access::ReadWrite</c>。書かなければ ReadWrite)・アドレス空間 (書かなければ Device) の
-/// どれかが違えば、暗黙に変換されない (slangc 2026.19 の E30019)。変換するなら <c>Ptr&lt;…&gt;(p)</c> と書く。<c>T*</c> は <c>Ptr&lt;T&gt;</c> と同じである。
-/// </para>
-/// <para>
-/// <c>Access::Read</c> のポインターの指す先 (<c>p[i]</c>・<c>*p</c>) には書き込めない (E30011)。out / inout の仮引数にも渡せない (E30047)。
-/// <c>typealias ReadPtr = Ptr&lt;int, Access::Read&gt;;</c> の別名も読む。
-/// </para>
-/// </remarks>
+// Slang のポインター (Ptr<T, Access, AddressSpace>・T*) の暗黙の変換と、読むだけのポインターへの書き込みを検査する (CF0410・SG0309)。
+// ポインターは、要素の型・アクセス (Access::Read / Access::ReadWrite。
+// 書かなければ ReadWrite)・アドレス空間 (書かなければ Device) のどれかが違えば、暗黙に変換されない (slangc 2026.19 の E30019)。変換するなら Ptr<…>(p) と書く。
+// T* は Ptr<T> と同じである。
+// Access::Read のポインターの指す先 (p[i]・*p) には書き込めない (E30011)。out / inout の仮引数にも渡せない (E30047)。
+// typealias ReadPtr = Ptr<int, Access::Read>; の別名も読む。
 internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>ポインターの型の 3 つの部分。</summary>
+    // ポインターの型の 3 つの部分。
     private readonly record struct PointerType(string Element, string Access, string Space)
     {
         public override string ToString() => $"Ptr<{Element}, Access::{Access}, AddressSpace::{Space}>";
     }
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.ValueNotConvertible, SlangRuleDescriptors.NotWritable, SlangRuleDescriptors.AddressNotTakable];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -225,7 +215,7 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>Ptr の型引数 (<c>int, Access::Read, AddressSpace::Device</c>) を読む。読めなければ <see langword="null"/>。</summary>
+    // Ptr の型引数 (int, Access::Read, AddressSpace::Device) を読む。読めなければ null。
     private static PointerType? Parse(ImmutableArray<ShaderSyntaxToken> arguments)
     {
         List<List<ShaderSyntaxToken>> parts = [[]];
@@ -254,7 +244,7 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
         return access is null || space is null ? null : new PointerType(element.Text, access, space);
     }
 
-    /// <summary><c>Access::Read</c> の <c>Read</c>。その形でなければ <see langword="null"/>。</summary>
+    // Access::Read の Read。その形でなければ null。
     private static string? Member(List<ShaderSyntaxToken> part, string owner)
         => part is [{ Text: var o }, { Kind: ShaderSyntaxKind.ColonColonToken or ShaderSyntaxKind.DotToken }, { Kind: ShaderSyntaxKind.IdentifierToken } member] && o == owner
             ? member.Text

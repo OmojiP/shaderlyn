@@ -8,28 +8,17 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// WGSL の代入・増減の書き込み先 (WG0309) と、<c>&amp;</c> のアドレスの取り先 (WG0330) を検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 書き込めるのは、<c>var</c> の変数 (<c>var&lt;uniform&gt;</c> と、<c>read_write</c> でない <c>var&lt;storage&gt;</c> を除く) と、そのメンバー・要素・1 成分のスウィズルだけである。
-/// <c>let</c>・<c>const</c>・<c>override</c>・仮引数・2 つ以上の成分のスウィズル・変数でない値 (演算の結果、呼び出しの結果) には書けない (naga 30 の「invalid left-hand side of assignment」と
-/// 「doesn't relate to a valid destination for a store」)。ポインターを通した書き込み (<c>*p = 1.0</c>) は、ポインターの指す先が分からないので見ない。
-/// </para>
-/// <para>
-/// ベクトルの成分 (<c>v.x</c>・<c>v[0]</c>・<c>m[0][0]</c>) のアドレスは取れない (「cannot take the address of a vector component」)。行列の列 (<c>m[0]</c>) は取れる。
-/// </para>
-/// </remarks>
+// WGSL の代入・増減の書き込み先 (WG0309) と、& のアドレスの取り先 (WG0330) を検査する。
+// 書き込めるのは、var の変数 (var<uniform> と、read_write でない var<storage> を除く) と、そのメンバー・要素・1 成分のスウィズルだけである。
+// let・const・override・仮引数・2 つ以上の成分のスウィズル・変数でない値 (演算の結果、呼び出しの結果) には書けない (naga 30 の「invalid left-hand side of assignment」と「doesn't relate to a valid destination for a store」)。
+// ポインターを通した書き込み (*p = 1.0) は、ポインターの指す先が分からないので見ない。
+// ベクトルの成分 (v.x・v[0]・m[0][0]) のアドレスは取れない (「cannot take the address of a vector component」)。行列の列 (m[0]) は取れる。
 internal sealed class WgslAssignmentAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [WgslRuleDescriptors.NotWritable, WgslRuleDescriptors.NotAddressable];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -68,7 +57,7 @@ internal sealed class WgslAssignmentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>書き込めない理由。書き込めるか、分からなければ <see langword="null"/>。</summary>
+    // 書き込めない理由。書き込めるか、分からなければ null。
     private static string? WhyNotWritable(ExpressionTypeBinder binder, ExpressionSyntax target)
     {
         ExpressionSyntax current = target;
@@ -110,7 +99,7 @@ internal sealed class WgslAssignmentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>名前が指す宣言に書き込めない理由。</summary>
+    // 名前が指す宣言に書き込めない理由。
     private static string? WhyNotWritable(NameResolution resolution)
     {
         if (resolution.Kind is not (DeclaredNameKind.Local or DeclaredNameKind.Global) || resolution.Candidates is not [{ } candidate])
@@ -154,7 +143,7 @@ internal sealed class WgslAssignmentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>式がベクトルの成分 (スウィズルか添字) か。</summary>
+    // 式がベクトルの成分 (スウィズルか添字) か。
     private static bool IsVectorComponent(ExpressionTypeBinder binder, ExpressionSyntax expression) => expression switch
     {
         ParenthesizedExpressionSyntax parenthesized => IsVectorComponent(binder, parenthesized.Expression),

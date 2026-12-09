@@ -5,23 +5,10 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 使ってはいけない演算子を報告する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>演算子は 4 つのノードに分かれて現れる。</b>
-/// 二項演算・代入・前置・後置のどれかを忘れると、
-/// 「<c>%</c> を禁じたのに <c>%=</c> が素通りする」という穴になる。
-/// </para>
-/// <para>
-/// <b>複合代入は同じ演算として扱う。</b>
-/// <c>%</c> を渡せば <c>%=</c> も報告する。
-/// <b>末尾の等号を自分で落としてはいけない。</b>
-/// <c>&lt;=</c> まで巻き込む。複合代入かどうかは
-/// <see cref="ShaderSyntaxFacts.IsCompoundAssignment"/> が答える。
-/// </para>
-/// </remarks>
+// 使ってはいけない演算子を報告する。
+// 演算子は 4 つのノードに分かれて現れる。二項演算・代入・前置・後置のどれかを忘れると、「% を禁じたのに %= が素通りする」という穴になる。
+// 複合代入は同じ演算として扱う。% を渡せば %= も報告する。末尾の等号を自分で落としてはいけない。<= まで巻き込む。
+// 複合代入かどうかはShaderSyntaxFacts.IsCompoundAssignment が答える。
 public sealed class BannedOperatorAnalyzer(params string[] banned) : ShaderRuleAnalyzer
 {
     private readonly ImmutableHashSet<string> _banned = [.. banned];
@@ -38,10 +25,9 @@ public sealed class BannedOperatorAnalyzer(params string[] banned) : ShaderRuleA
         context.RegisterNodeAction<PostfixUnaryExpressionSyntax>(c => Check(c, c.Node.OperatorToken));
     }
 
-    /// <summary>演算子のトークンを照合して報告する。</summary>
-    /// <typeparam name="TNode">対象ノードの型。</typeparam>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="operatorToken">演算子のトークン。</param>
+    // 演算子のトークンを照合して報告する。
+    // TNode は対象ノードの型。
+    // operatorToken は演算子のトークン。
     private void Check<TNode>(ShaderNodeAnalysisContext<TNode> context, ShaderSyntaxToken operatorToken)
         where TNode : ShaderSyntaxNode
     {

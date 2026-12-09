@@ -3,52 +3,36 @@ using Microsoft.Win32;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// 設定ファイルに書いていないエンジンとプロジェクトの場所を、解析するファイルから見つけた結果。
-/// </summary>
-/// <param name="EngineDirectory">エンジンの <c>Engine</c> フォルダー。見つからなければ <see langword="null"/>。</param>
-/// <param name="ProjectDirectory">プロジェクトのフォルダー (<c>.uproject</c> のあるフォルダー)。見つからなければ <see langword="null"/>。</param>
-/// <param name="Description">どう見つけたか、なぜ見つからなかったか (<c>--env</c> と言語サーバーの記録に出す)。</param>
+// 設定ファイルに書いていないエンジンとプロジェクトの場所を、解析するファイルから見つけた結果。
+// EngineDirectory はエンジンの Engine フォルダー。見つからなければ null。
+// ProjectDirectory はプロジェクトのフォルダー (.uproject のあるフォルダー)。見つからなければ null。
+// Description はどう見つけたか、なぜ見つからなかったか (--env と言語サーバーの記録に出す)。
 internal sealed record UnrealLocations(string? EngineDirectory, string? ProjectDirectory, string Description)
 {
-    /// <summary>探さなかった、または何も見つからなかった。</summary>
+    // 探さなかった、または何も見つからなかった。
     public static UnrealLocations None { get; } = new(null, null, "見つかりませんでした");
 }
 
-/// <summary>
-/// 設定ファイルに書いていないエンジンとプロジェクトの場所を、解析するファイルから見つける。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 手がかりは 2 つある。どちらも、設定ファイルの <c>unreal: engine</c> / <c>unreal: project</c> を書いていない場合だけ使う。
-/// </para>
-/// <list type="number">
-///   <item>
-///     <b>ファイルがエンジンの中にある。</b> <c>&lt;X&gt;/Engine</c> の中のファイル (<c>Engine/Shaders/…</c> とエンジンのプラグインの <c>Engine/Plugins/…/Shaders/…</c>) なら、エンジンは <c>&lt;X&gt;/Engine</c> である。
-///     ファイルの場所だけで決まる。
-///   </item>
-///   <item>
-///     <b>上のフォルダーに <c>.uproject</c> がある。</b> そのフォルダーがプロジェクトで、エンジンは <c>EngineAssociation</c> から決める。
-///     空ならプロジェクトを含むエンジンの木 (エンジンのソースの中のプロジェクト)、<c>5.5</c> のようなバージョンならインストールしたエンジン、
-///     <c>{GUID}</c> ならソースからビルドして登録したエンジンである (エディタの「エンジンのバージョンの切り替え」と同じ)。
-///     PC に何がインストールされているかで結果が変わる。
-///   </item>
-/// </list>
-/// <para>
-/// <b><c>.uproject</c> をどこまで上へ探すかは呼び出し側が決める</b> (手がかり 1 は取り違えがないので、止める場所より上も見る)。CLI は止めずにたどり、言語サーバーはワークスペースのルートで止める (利用者の決定)。
-/// 同じフォルダーに <c>.uproject</c> が複数あれば、どれか決められないので使わない (そこで探すのをやめる)。
-/// エンジンのフォルダーは、印のファイル (<c>Build/Build.version</c> と <c>Shaders/Public/Platform.ush</c>) があるものだけを使う。
-/// </para>
-/// </remarks>
+// 設定ファイルに書いていないエンジンとプロジェクトの場所を、解析するファイルから見つける。
+// 手がかりは 2 つある。どちらも、設定ファイルの unreal: engine / unreal: project を書いていない場合だけ使う。
+// ファイルがエンジンの中にある。
+//  <X>/Engine の中のファイル (Engine/Shaders/… とエンジンのプラグインの Engine/Plugins/…/Shaders/…) なら、エンジンは <X>/Engine である。
+// ファイルの場所だけで決まる。
+// 上のフォルダーに .uproject がある。 そのフォルダーがプロジェクトで、エンジンは EngineAssociation から決める。
+// 空ならプロジェクトを含むエンジンの木 (エンジンのソースの中のプロジェクト)、5.5 のようなバージョンならインストールしたエンジン、{GUID} ならソースからビルドして登録したエンジンである (エディタの「エンジンのバージョンの切り替え」と同じ)。
+// PC に何がインストールされているかで結果が変わる。
+// .uproject をどこまで上へ探すかは呼び出し側が決める (手がかり 1 は取り違えがないので、止める場所より上も見る)。CLI は止めずにたどり、言語サーバーはワークスペースのルートで止める (利用者の決定)。
+// 同じフォルダーに .uproject が複数あれば、どれか決められないので使わない (そこで探すのをやめる)。
+// エンジンのフォルダーは、印のファイル (Build/Build.version と Shaders/Public/Platform.ush) があるものだけを使う。
 internal static class UnrealLocator
 {
-    /// <summary>エンジンのフォルダーにある印のファイル。</summary>
+    // エンジンのフォルダーにある印のファイル。
     private static readonly string[] EngineMarkers = [Path.Combine("Build", "Build.version"), Path.Combine("Shaders", "Public", "Platform.ush")];
 
-    /// <summary>解析するファイルかフォルダーから、エンジンとプロジェクトを探す。</summary>
-    /// <param name="start">解析するファイルかフォルダー。</param>
-    /// <param name="stopAt">ここより上へはたどらない (このフォルダーまでは見る)。<see langword="null"/> なら止めない。</param>
-    /// <returns>見つけた場所。</returns>
+    // 解析するファイルかフォルダーから、エンジンとプロジェクトを探す。
+    // start は解析するファイルかフォルダー。
+    // stopAt はここより上へはたどらない (このフォルダーまでは見る)。null なら止めない。
+    // 見つけた場所。
     public static UnrealLocations Find(string start, string? stopAt)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -105,9 +89,9 @@ internal static class UnrealLocator
     private static StringComparison PathComparison
         => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    /// <summary>エンジンの Engine フォルダーか (印のファイルがあるか)。</summary>
-    /// <param name="directory">調べるフォルダー。</param>
-    /// <returns>そうなら <see langword="true"/>。</returns>
+    // エンジンの Engine フォルダーか (印のファイルがあるか)。
+    // directory は調べるフォルダー。
+    // そうなら true。
     public static bool IsEngine(string directory)
         => EngineMarkers.All(marker => File.Exists(Path.Combine(directory, marker)));
 
@@ -123,9 +107,9 @@ internal static class UnrealLocator
         }
     }
 
-    /// <summary><c>.uproject</c> の <c>EngineAssociation</c> から、エンジンの Engine フォルダーを決める。</summary>
-    /// <param name="uproject">.uproject のパス。</param>
-    /// <returns>Engine フォルダー (見つからなければ <see langword="null"/>) と、どう決めたか。</returns>
+    // .uproject の EngineAssociation から、エンジンの Engine フォルダーを決める。
+    // uproject は.uproject のパス。
+    // Engine フォルダー (見つからなければ null) と、どう決めたか。
     private static (string? Engine, string How) EngineOf(string uproject)
     {
         string association;
@@ -169,15 +153,12 @@ internal static class UnrealLocator
         return (null, $"決めようとしましたが、{association} のエンジンがこの PC に見つかりませんでした");
     }
 
-    /// <summary>EngineAssociation に当たる、インストールしたエンジンのルートの候補を、優先する順に返す。</summary>
-    /// <param name="association">EngineAssociation の値。</param>
-    /// <returns>ルートのフォルダーと、どこに登録されていたか。</returns>
-    /// <remarks>
-    /// エンジン自身 (DesktopPlatform) が探す場所と同じ所を見る。
-    /// Windows: ソースのビルドは HKCU\Software\Epic Games\Unreal Engine\Builds、インストールしたものは
-    /// HKLM\SOFTWARE\EpicGames\Unreal Engine\&lt;バージョン&gt; の InstalledDirectory と Epic Games Launcher の LauncherInstalled.dat。
-    /// Linux・macOS: Install.ini の [Installations] と、macOS の LauncherInstalled.dat。
-    /// </remarks>
+    // EngineAssociation に当たる、インストールしたエンジンのルートの候補を、優先する順に返す。
+    // association はEngineAssociation の値。
+    // ルートのフォルダーと、どこに登録されていたか。
+    // エンジン自身 (DesktopPlatform) が探す場所と同じ所を見る。
+    // Windows: ソースのビルドは HKCU\Software\Epic Games\Unreal Engine\Builds、インストールしたものはHKLM\SOFTWARE\EpicGames\Unreal Engine\<バージョン> の InstalledDirectory と Epic Games Launcher の LauncherInstalled.dat。
+    // Linux・macOS: Install.ini の [Installations] と、macOS の LauncherInstalled.dat。
     private static IEnumerable<(string Root, string Source)> InstalledEngines(string association)
     {
         if (OperatingSystem.IsWindows())
@@ -234,7 +215,7 @@ internal static class UnrealLocator
         }
     }
 
-    /// <summary>LauncherInstalled.dat から、<c>UE_&lt;バージョン&gt;</c> のインストール先を読む。</summary>
+    // LauncherInstalled.dat から、UE_<バージョン> のインストール先を読む。
     private static IEnumerable<string> LauncherInstalls(string path, string association)
     {
         List<string> found = [];
@@ -267,7 +248,7 @@ internal static class UnrealLocator
         return found;
     }
 
-    /// <summary>Install.ini の [Installations] から、識別子 (GUID かバージョン) のエンジンのルートを読む。</summary>
+    // Install.ini の [Installations] から、識別子 (GUID かバージョン) のエンジンのルートを読む。
     private static IEnumerable<string> InstallIni(string path, string association)
     {
         List<string> found = [];

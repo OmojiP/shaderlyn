@@ -8,32 +8,24 @@ using Shaderlyn.Godot.Parsing;
 
 namespace Shaderlyn.Godot;
 
-/// <summary>
-/// 共通の構文解析器は読めるが、Godot のシェーダーのコンパイラ (<c>ShaderLanguage</c>) が構文の段階で誤りにする書き方を報告する (CF0001)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Godot の文法は C 系の言語より狭い。関数の外の変数は <c>const</c> / <c>uniform</c> / <c>varying</c> だけ、配列は 1 次元だけ、
-/// サンプラーは uniform と仮引数だけ、文字列はヒントと <c>#include</c> の中だけである。
-/// </para>
-/// <para>
-/// どれも Godot 4.7.2 が誤りにすることを、Godot に読ませて確かめた (<c>tools/oracles/godot-errors</c>)。
-/// 構文木は壊れていないので、解析は止めない (<see cref="ShaderDescriptors.RecoverableSyntaxError"/>)。
-/// </para>
-/// </remarks>
+// 共通の構文解析器は読めるが、Godot のシェーダーのコンパイラ (ShaderLanguage) が構文の段階で誤りにする書き方を報告する (CF0001)。
+// Godot の文法は C 系の言語より狭い。
+// 関数の外の変数は const / uniform / varying だけ、配列は 1 次元だけ、サンプラーは uniform と仮引数だけ、文字列はヒントと #include の中だけである。
+// どれも Godot 4.7.2 が誤りにすることを、Godot に読ませて確かめた (tools/oracles/godot-errors)。
+// 構文木は壊れていないので、解析は止めない (ShaderDescriptors.RecoverableSyntaxError)。
 internal static class GodotGrammar
 {
-    /// <summary>精度の修飾子。</summary>
+    // 精度の修飾子。
     private static readonly FrozenSet<string> Precisions = new[] { "lowp", "mediump", "highp" }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>補間の修飾子。</summary>
+    // 補間の修飾子。
     private static readonly FrozenSet<string> Interpolations = new[] { "flat", "smooth" }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>構文木と展開したトークンを調べ、Godot が誤りにする書き方を報告に足す。</summary>
-    /// <param name="root">構文木の根。</param>
-    /// <param name="tokens">展開したトークン。</param>
-    /// <param name="text">解析しているファイル。このファイルに書いたものだけを報告する。</param>
-    /// <param name="diagnostics">報告を足す先。</param>
+    // 構文木と展開したトークンを調べ、Godot が誤りにする書き方を報告に足す。
+    // root は構文木の根。
+    // tokens は展開したトークン。
+    // text は解析しているファイル。このファイルに書いたものだけを報告する。
+    // diagnostics は報告を足す先。
     public static void Check(CompilationUnitSyntax root, ImmutableArray<ShaderSyntaxToken> tokens, SourceText text, ImmutableArray<Diagnostic>.Builder diagnostics)
     {
         void Report(ShaderSyntaxToken token, string message)
@@ -73,10 +65,8 @@ internal static class GodotGrammar
         CheckBrackets(tokens, Report);
     }
 
-    /// <summary>
-    /// 閉じていない [ と ( を、Godot と同じく、閉じる前に出会った ; や波括弧の位置で報告する
-    /// (共通の構文解析器は、ファイルの末尾まで読んでから報告する)。for の ( ) の中の ; は区切りである。最初の 1 つだけを報告する。
-    /// </summary>
+    // 閉じていない [ と ( を、Godot と同じく、閉じる前に出会った ; や波括弧の位置で報告する(共通の構文解析器は、ファイルの末尾まで読んでから報告する)。for の ( ) の中の ; は区切りである。
+    // 最初の 1 つだけを報告する。
     private static void CheckBrackets(ImmutableArray<ShaderSyntaxToken> tokens, Action<ShaderSyntaxToken, string> report)
     {
         Stack<(ShaderSyntaxKind Kind, bool For)> open = new();
@@ -120,7 +110,7 @@ internal static class GodotGrammar
         }
     }
 
-    /// <summary>構造体・switch・式の、Godot の文法で書けない形を調べる。</summary>
+    // 構造体・switch・式の、Godot の文法で書けない形を調べる。
     private static void CheckStatementsAndExpressions(CompilationUnitSyntax root, ImmutableArray<ShaderSyntaxToken> tokens, Action<ShaderSyntaxToken, string> report)
     {
         Dictionary<ShaderSyntaxToken, int> positions = new(ReferenceEqualityComparer.Instance);
@@ -187,7 +177,7 @@ internal static class GodotGrammar
     }
 
 
-    /// <summary><c>shader_type</c> / <c>render_mode</c> / <c>stencil_mode</c> / <c>group_uniforms</c> の形を調べる。</summary>
+    // shader_type / render_mode / stencil_mode / group_uniforms の形を調べる。
     private static void CheckModes(CompilationUnitSyntax root, Action<ShaderSyntaxToken, string> report)
     {
         bool shaderType = false;
@@ -254,7 +244,7 @@ internal static class GodotGrammar
         }
     }
 
-    /// <summary>関数の外の変数を調べる。</summary>
+    // 関数の外の変数を調べる。
     private static void CheckGlobal(VariableDeclarationSyntax declaration, Action<ShaderSyntaxToken, string> report)
     {
         ImmutableArray<ShaderSyntaxToken> modifiers = declaration.ModifierTokens;
@@ -304,7 +294,7 @@ internal static class GodotGrammar
         CheckArrayDimensions(declaration, report);
     }
 
-    /// <summary>関数の宣言 (戻り値と仮引数) を調べる。</summary>
+    // 関数の宣言 (戻り値と仮引数) を調べる。
     private static void CheckFunction(FunctionDeclarationSyntax function, Action<ShaderSyntaxToken, string> report)
     {
         // float f(float x); (Godot には関数の前方宣言が無い)
@@ -348,7 +338,7 @@ internal static class GodotGrammar
         }
     }
 
-    /// <summary>関数の中の変数を調べる。</summary>
+    // 関数の中の変数を調べる。
     private static void CheckLocal(VariableDeclarationSyntax declaration, Action<ShaderSyntaxToken, string> report)
     {
         if (IsSampler(declaration.Type))
@@ -399,12 +389,12 @@ internal static class GodotGrammar
         CheckArrayDimensions(declaration, report);
     }
 
-    /// <summary>大きさを書かない配列 (<c>float a[]</c>、<c>float[] a</c>) か。</summary>
+    // 大きさを書かない配列 (float a[]、float[] a) か。
     private static bool IsUnsized(VariableDeclaratorSyntax variable)
         => variable.ArrayRankTokens is [{ Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }]
            || (variable.ArrayRankTokens.IsEmpty && variable.Parent is VariableDeclarationSyntax { Type.ArrayRanks: [{ Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }] });
 
-    /// <summary>配列の配列 (<c>float a[2][3]</c>) を報告する。Godot の配列は 1 次元だけである。</summary>
+    // 配列の配列 (float a[2][3]) を報告する。Godot の配列は 1 次元だけである。
     private static void CheckArrayDimensions(VariableDeclarationSyntax declaration, Action<ShaderSyntaxToken, string> report)
     {
         foreach (VariableDeclaratorSyntax variable in declaration.Variables.Where(v => v.ArrayDimensions > 1))
@@ -415,7 +405,7 @@ internal static class GodotGrammar
         }
     }
 
-    /// <summary>文字列のリテラルを報告する。Godot で文字列を書けるのは、ヒントの引数 (<c>hint_enum("A")</c>) と <c>#include</c> だけである。</summary>
+    // 文字列のリテラルを報告する。Godot で文字列を書けるのは、ヒントの引数 (hint_enum("A")) と #include だけである。
     private static void CheckStrings(CompilationUnitSyntax root, ImmutableArray<ShaderSyntaxToken> tokens, Action<ShaderSyntaxToken, string> report)
     {
         HashSet<ShaderSyntaxToken> allowed = [.. root.DescendantNodesAndSelf().OfType<SemanticSyntax>().SelectMany(s => s.ArgumentTokens)];
@@ -426,7 +416,7 @@ internal static class GodotGrammar
         }
     }
 
-    /// <summary>ヒントの引数がカンマで区切られているかを調べる (<c>hint_range(0.0 1.0)</c> は誤り)。</summary>
+    // ヒントの引数がカンマで区切られているかを調べる (hint_range(0.0 1.0) は誤り)。
     private static void CheckHintArguments(CompilationUnitSyntax root, Action<ShaderSyntaxToken, string> report)
     {
         foreach (SemanticSyntax hint in root.DescendantNodesAndSelf().OfType<SemanticSyntax>())
@@ -450,6 +440,6 @@ internal static class GodotGrammar
             => token.Kind is ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.StringLiteralToken;
     }
 
-    /// <summary>サンプラーの型か。</summary>
+    // サンプラーの型か。
     private static bool IsSampler(TypeSyntax type) => type.Name.Contains("sampler", StringComparison.Ordinal);
 }

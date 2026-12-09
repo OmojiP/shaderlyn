@@ -2,37 +2,28 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Glsl.Parsing;
 
-/// <summary>GLSL の語を、言語のバージョンと有効にした拡張で分けた種類。</summary>
+// GLSL の語を、言語のバージョンと有効にした拡張で分けた種類。
 internal enum GlslWordKind
 {
-    /// <summary>キーワード (型・修飾子・文の語)。</summary>
+    // キーワード (型・修飾子・文の語)。
     Keyword,
 
-    /// <summary>名前 (そのバージョンと拡張ではキーワードでない)。</summary>
+    // 名前 (そのバージョンと拡張ではキーワードでない)。
     Identifier,
 
-    /// <summary>予約語。名前にも使えない (glslang の「Reserved word.」)。</summary>
+    // 予約語。名前にも使えない (glslang の「Reserved word.」)。
     Reserved,
 }
 
-/// <summary>
-/// GLSL の語が、キーワードか名前か予約語かを決める規則。glslang 16.6.0 の Scan.cpp の <c>TScanContext::tokenizeIdentifier</c> を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 同じ語でも、言語のバージョン・ES か・有効にした拡張・Vulkan か OpenGL か で扱いが変わる。
-/// たとえば <c>sample</c> はデスクトップの 4.00 より前では名前で (LearnOpenGL の <c>vec3 sample[9];</c>)、4.00 以降はキーワードである。
-/// <c>double</c> を 1.50 より前に書くと予約語で、誤りになる。
-/// </para>
-/// <para>
-/// glslang が組み込みの宣言を読むとき (<c>atBuiltInLevel</c>) の分かれ道は、利用者のコードには関わらないので落とした。
-/// 前方互換 (<c>isForwardCompatible</c>) の警告も出さない。
-/// キーワードであっても、予約語として誤りにするものがある (<see cref="GlslWord.IsReservedError"/>)。
-/// </para>
-/// </remarks>
+// GLSL の語が、キーワードか名前か予約語かを決める規則。glslang 16.6.0 の Scan.cpp の TScanContext::tokenizeIdentifier を移したもの。
+// 同じ語でも、言語のバージョン・ES か・有効にした拡張・Vulkan か OpenGL か で扱いが変わる。
+// たとえば sample はデスクトップの 4.00 より前では名前で (LearnOpenGL の vec3 sample[9];)、4.00 以降はキーワードである。
+// double を 1.50 より前に書くと予約語で、誤りになる。
+// glslang が組み込みの宣言を読むとき (atBuiltInLevel) の分かれ道は、利用者のコードには関わらないので落とした。前方互換 (isForwardCompatible) の警告も出さない。
+// キーワードであっても、予約語として誤りにするものがある (GlslWord.IsReservedError)。
 internal sealed class GlslWordRules
 {
-    /// <summary>どのバージョンでも予約語である語 (glslang の ReservedSet)。</summary>
+    // どのバージョンでも予約語である語 (glslang の ReservedSet)。
     public static FrozenSet<string> ReservedWords { get; } = new[]
     {
         "common", "partition", "active", "asm", "class", "union", "enum", "typedef", "template", "this",
@@ -50,12 +41,12 @@ internal sealed class GlslWordRules
     private readonly Func<string, bool> _isExtensionOn;
     private bool _reserve;
 
-    /// <summary>規則を作る。</summary>
-    /// <param name="version">言語のバージョン。</param>
-    /// <param name="es">ES か。</param>
-    /// <param name="stage">ステージ。分からなければ <see langword="null"/>。</param>
-    /// <param name="vulkan">Vulkan 向けか (glslang の <c>-V</c>)。分からなければ <see langword="null"/> で、Vulkan にだけある型もキーワードとする。</param>
-    /// <param name="isExtensionOn">拡張を有効にしているか。</param>
+    // 規則を作る。
+    // version は言語のバージョン。
+    // es はES か。
+    // stage はステージ。分からなければ null。
+    // vulkan はVulkan 向けか (glslang の -V)。分からなければ null で、Vulkan にだけある型もキーワードとする。
+    // isExtensionOn は拡張を有効にしているか。
     public GlslWordRules(int version, bool es, GlslShaderStage? stage, bool? vulkan, Func<string, bool> isExtensionOn)
     {
         Version = version;
@@ -73,12 +64,12 @@ internal sealed class GlslWordRules
 
     private bool? VulkanTarget { get; }
 
-    /// <summary>Vulkan 向けか。分からなければ Vulkan とみなす (Vulkan にだけある型を名前と取り違えない)。</summary>
+    // Vulkan 向けか。分からなければ Vulkan とみなす (Vulkan にだけある型を名前と取り違えない)。
     private bool Vulkan => VulkanTarget ?? true;
 
-    /// <summary>語を分ける。</summary>
-    /// <param name="word">語。</param>
-    /// <returns>種類。GLSL のキーワードの表 (<see cref="GlslKeywords"/>) に無い語は名前。</returns>
+    // 語を分ける。
+    // word は語。
+    // 種類。GLSL のキーワードの表 (GlslKeywords) に無い語は名前。
     public GlslWord Classify(string word)
     {
         if (ReservedWords.Contains(word))
@@ -99,7 +90,7 @@ internal sealed class GlslWordRules
 
     private bool AnyOn(string[] extensions) => extensions.Any(_isExtensionOn);
 
-    /// <summary>予約語として誤りにする (キーワードとしては読む)。</summary>
+    // 予約語として誤りにする (キーワードとしては読む)。
     private void Reserve() => _reserve = true;
 
     private GlslWordKind ClassifyCore(string word)
@@ -1280,7 +1271,7 @@ internal sealed class GlslWordRules
 
     private GlslWordKind IdentifierOrReserved(bool reserved) => reserved ? Reserved : Identifier;
 
-    /// <summary>ES の 3.00 で予約語になり、デスクトップでは version からキーワードになった語。</summary>
+    // ES の 3.00 で予約語になり、デスクトップでは version からキーワードになった語。
     private GlslWordKind Es30ReservedFromGlsl(int version)
     {
         if ((Es && Version < 300) || (!Es && Version < version))
@@ -1296,7 +1287,7 @@ internal sealed class GlslWordRules
         return Keyword;
     }
 
-    /// <summary>予約されないまま、ES とデスクトップのあるバージョンからキーワードになった語。</summary>
+    // 予約されないまま、ES とデスクトップのあるバージョンからキーワードになった語。
     private GlslWordKind NonreservedKeyword(int esVersion, int nonEsVersion)
         => (Es && Version < esVersion) || (!Es && Version < nonEsVersion) ? Identifier : Keyword;
 
@@ -1351,7 +1342,7 @@ internal sealed class GlslWordRules
     }
 }
 
-/// <summary>語を分けた結果。</summary>
-/// <param name="Kind">種類。</param>
-/// <param name="IsReservedError">予約語として誤りにするか。キーワードとして読むが、そのバージョンでは使えない語 (<c>double</c> を 1.40 で書くなど) も含む。</param>
+// 語を分けた結果。
+// Kind は種類。
+// IsReservedError は予約語として誤りにするか。キーワードとして読むが、そのバージョンでは使えない語 (double を 1.40 で書くなど) も含む。
 internal readonly record struct GlslWord(GlslWordKind Kind, bool IsReservedError);

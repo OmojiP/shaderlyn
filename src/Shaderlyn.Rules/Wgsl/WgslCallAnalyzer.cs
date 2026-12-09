@@ -8,29 +8,21 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// WGSL の組み込み関数と値の作成の実引数の型 (WG0302) と、論理演算子の型 (WG0301) を検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 実引数の型が分かるときだけ見る (分からない実引数は、どの形にも合うとする)。抽象的な数は、具体的な型に変換できる。
-/// </para>
-/// <list type="bullet">
-/// <item>スカラーの値の作成 (<c>i32(…)</c>) にベクトルを渡す</item>
-/// <item>ベクトルの値の作成 (<c>vec2f(…)</c>) の、要素の型と違う具体的なスカラーやベクトル、成分の数の違う 1 つのベクトル</item>
-/// <item>型引数を書いた配列の値の作成 (<c>array&lt;i32, 1&gt;(1.0)</c>) の、要素の型に変換できない実引数</item>
-/// <item>行列の値の作成の、数でない実引数 (<c>mat2x2&lt;f32&gt;(array(0, 1), …)</c>)</item>
-/// <item><c>cross</c> の 3 成分の浮動小数点数のベクトルでない実引数、<c>dot</c>・<c>distance</c> などの形の違う実引数、浮動小数点数だけの関数の整数の実引数</item>
-/// <item><c>select</c> の、スカラーとベクトルでない値 (構造体・配列・ポインター) と、型の合わない 2 つの値</item>
-/// <item><c>textureSample</c> などの、テクスチャでない 1 つ目の実引数</item>
-/// <item><c>subgroupAnd</c>・<c>subgroupOr</c>・<c>subgroupXor</c> の、i32・u32 でない実引数</item>
-/// <item>WG0301: <c>&amp;&amp;</c> と <c>||</c> の、bool のスカラーでない値</item>
-/// </list>
-/// naga 30 はどれもコンパイルの誤りにする。
-/// </remarks>
+// WGSL の組み込み関数と値の作成の実引数の型 (WG0302) と、論理演算子の型 (WG0301) を検査する。
+// 実引数の型が分かるときだけ見る (分からない実引数は、どの形にも合うとする)。抽象的な数は、具体的な型に変換できる。
+// スカラーの値の作成 (i32(…)) にベクトルを渡す
+// ベクトルの値の作成 (vec2f(…)) の、要素の型と違う具体的なスカラーやベクトル、成分の数の違う 1 つのベクトル
+// 型引数を書いた配列の値の作成 (array<i32, 1>(1.0)) の、要素の型に変換できない実引数
+// 行列の値の作成の、数でない実引数 (mat2x2<f32>(array(0, 1), …))
+// cross の 3 成分の浮動小数点数のベクトルでない実引数、dot・distance などの形の違う実引数、浮動小数点数だけの関数の整数の実引数
+// select の、スカラーとベクトルでない値 (構造体・配列・ポインター) と、型の合わない 2 つの値
+// textureSample などの、テクスチャでない 1 つ目の実引数
+// subgroupAnd・subgroupOr・subgroupXor の、i32・u32 でない実引数
+// WG0301: && と || の、bool のスカラーでない値
+// naga 30 はどれもコンパイルの誤りにする。
 internal sealed class WgslCallAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>実引数が浮動小数点数でなければならない組み込み関数。</summary>
+    // 実引数が浮動小数点数でなければならない組み込み関数。
     private static readonly string[] FloatOnly =
     [
         "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "atan2",
@@ -39,18 +31,15 @@ internal sealed class WgslCallAnalyzer : SemanticRuleAnalyzer
         "radians", "degrees", "fma", "ldexp", "determinant", "transpose", "quantizeToF16",
     ];
 
-    /// <summary>すべての実引数が同じ形でなければならない組み込み関数。</summary>
+    // すべての実引数が同じ形でなければならない組み込み関数。
     private static readonly string[] SameShape = ["dot", "distance", "cross", "atan2", "pow", "reflect", "step", "min", "max", "clamp", "fma", "smoothstep"];
 
     private static readonly string[] ImplicitTextures = ["textureSample", "textureSampleBias", "textureSampleGrad", "textureSampleLevel", "textureSampleCompare", "textureSampleCompareLevel", "textureDimensions", "textureLoad"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [WgslRuleDescriptors.NoMatchingBuiltin, WgslRuleDescriptors.OperatorNotApplicable];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -104,7 +93,7 @@ internal sealed class WgslCallAnalyzer : SemanticRuleAnalyzer
     private static bool IsUserFunction(AnalyzedProgram program, string name)
         => program.Tree.Root.Declarations.Any(d => d is FunctionDeclarationSyntax f && f.Name == name || d is StructDeclarationSyntax { NameToken.Text: { } s } && s == name);
 
-    /// <summary>呼び出しの実引数の型を調べ、合わなければその説明を返す。</summary>
+    // 呼び出しの実引数の型を調べ、合わなければその説明を返す。
     private static string? CheckCall(ExpressionTypeBinder binder, HashSet<string> structs, InvocationExpressionSyntax call, string name)
     {
         ShaderTypeSystem types = binder.TypeSystem;
@@ -234,7 +223,7 @@ internal sealed class WgslCallAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>数でないと分かっている値 (配列・構造体の値、配列の値の作成)。</summary>
+    // 数でないと分かっている値 (配列・構造体の値、配列の値の作成)。
     private static bool IsKnownNonNumeric(HashSet<string> structs, ExpressionSyntax argument, string type)
         => type is "array" || structs.Contains(type) || argument is InvocationExpressionSyntax { TargetName: "array" };
 

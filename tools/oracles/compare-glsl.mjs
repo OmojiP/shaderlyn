@@ -1,8 +1,5 @@
-// GLSL のシェーダーを glslang と Shaderlyn の両方に掛け、指摘を行ごとに比べる。
-//
-// 使い方 (リポジトリのルートで):
-//   node tools/oracles/compare-glsl.mjs <ファイルかフォルダー>... [オプション]
-//
+// glslang と Shaderlyn の診断を行単位で比較する。
+// node tools/oracles/compare-glsl.mjs <ファイルかフォルダー>... [オプション]
 //   # glslang の Test を、付いている正解 (baseResults) と比べる
 //   node tools/oracles/compare-glsl.mjs .work/corpus/glslang/Test --baseline=.work/corpus/glslang/Test/baseResults --gtests=.work/corpus/glslang/gtests
 //   # glslang を動かして比べる (OpenGL の意味。--vulkan で Vulkan の意味の SPIR-V を作る)
@@ -20,14 +17,9 @@
 //   --details                食い違いを 1 件ずつ出す
 //   --json=<パス>            ファイルごとの結果を JSON で書く
 //
-// 道具の場所は環境変数で渡す。SHADERLYN_GLSLANG (無ければ PATH の glslang)、
-// SHADERLYN_CLI (無ければ src/Shaderlyn.Cli.App の Release のビルドの出力)。
-//
-// glslang は #line で付け替えた行番号で報告する。Shaderlyn の指摘の行番号も、ファイルの #line を読んで同じ番号に変換してから比べる (logicalLines)。
-//
-// 「誤報告」は glslang が誤りにしないファイルに Shaderlyn が出したエラー、
-// 「見落とし」は glslang の誤りの行に Shaderlyn のエラーが無いもの。行の無い誤り (リンクなど) は、ファイルにエラーがあればよいとする。
-// 終了コードは、食い違いが無ければ 0、あれば 1、使い方の誤りは 2。
+// SHADERLYN_GLSLANG と SHADERLYN_CLI で実行ファイルを指定する。未指定時は PATH と Release ビルドを参照する。
+// #line を適用した論理行で突き合わせる。位置を持たない glslang の診断はファイル単位で比較する。
+// 終了コードは一致が 0、不一致が 1、使い方の誤りが 2。
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";

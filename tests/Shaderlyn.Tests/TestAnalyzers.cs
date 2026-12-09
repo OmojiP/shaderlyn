@@ -4,7 +4,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>解析ドライバの検証に使うルール定義。</summary>
+// 解析ドライバの検証に使うルール定義。
 internal static class TestDescriptors
 {
     public static DiagnosticDescriptor Declaration { get; } = new(
@@ -20,7 +20,7 @@ internal static class TestDescriptors
         "TEST0004", "ファイル全体の検査", "ファイル全体を検査しました", "Test", DiagnosticSeverity.Info);
 }
 
-/// <summary>具象ノード型に登録し、宣言ごとに 1 件報告するアナライザ。</summary>
+// 具象ノード型に登録し、宣言ごとに 1 件報告するアナライザ。
 internal sealed class DeclarationAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [TestDescriptors.Declaration];
@@ -30,7 +30,7 @@ internal sealed class DeclarationAnalyzer : DiagnosticAnalyzer
             c => c.ReportDiagnostic(TestDescriptors.Declaration, c.Node.Name));
 }
 
-/// <summary>基底ノード型に登録し、派生ノードすべてで発火することを確認するためのアナライザ。</summary>
+// 基底ノード型に登録し、派生ノードすべてで発火することを確認するためのアナライザ。
 internal sealed class ExpressionAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [TestDescriptors.Expression];
@@ -39,10 +39,7 @@ internal sealed class ExpressionAnalyzer : DiagnosticAnalyzer
         => context.RegisterNodeAction<TestExpressionNode>(c => c.ReportDiagnostic(TestDescriptors.Expression));
 }
 
-/// <summary>
-/// ファイル単位の状態を使い、走査後にまとめて判定するアナライザ。
-/// 「どこからも参照されていない宣言」という集約型ルールの雛形。
-/// </summary>
+// ファイル単位の状態を使い、走査後にまとめて判定するアナライザ。「どこからも参照されていない宣言」という集約型ルールの雛形。
 internal sealed class UnusedDeclarationAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [TestDescriptors.Unused];
@@ -69,7 +66,7 @@ internal sealed class UnusedDeclarationAnalyzer : DiagnosticAnalyzer
         });
 }
 
-/// <summary>ファイル全体に対して 1 回だけ報告するアナライザ。</summary>
+// ファイル全体に対して 1 回だけ報告するアナライザ。
 internal sealed class WholeFileAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [TestDescriptors.WholeFile];
@@ -79,7 +76,7 @@ internal sealed class WholeFileAnalyzer : DiagnosticAnalyzer
             c => c.ReportDiagnostic(TestDescriptors.WholeFile, new Core.Text.TextSpan(0, 0)));
 }
 
-/// <summary>必ず例外を投げるアナライザ。ドライバの例外隔離を検証するために使う。</summary>
+// 必ず例外を投げるアナライザ。ドライバの例外隔離を検証するために使う。
 internal sealed class ThrowingAnalyzer : DiagnosticAnalyzer
 {
     public const string FailureMessage = "意図的な失敗";

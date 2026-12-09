@@ -4,9 +4,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// HLSL の型と組み込み関数 (<see cref="ShaderTypeSystem"/>)。
-/// </summary>
+/// <summary>HLSL の型と組み込み関数 (<see cref="ShaderTypeSystem"/>)。</summary>
 /// <remarks>
 /// 中身は HLSL の表 (<see cref="HlslTypeClassifier"/>・<see cref="HlslIntrinsics"/>・<see cref="HlslConversion"/>) を引くだけである。
 /// </remarks>
@@ -25,7 +23,6 @@ public sealed class HlslTypeSystem : ShaderTypeSystem
     /// <inheritdoc/>
     public override IReadOnlyCollection<string> FunctionNames => HlslIntrinsics.FunctionNames;
 
-    /// <inheritdoc/>
     internal override bool TryGetIntrinsicArity(string name, out IntrinsicArity arity)
         => HlslIntrinsicArity.Functions.TryGetValue(name, out arity);
 

@@ -3,20 +3,16 @@ using Shaderlyn.Glsl;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 型と修飾子のキーワードの検査。glslang 16.6.0 の glslang.y の type_specifier_nonarray と修飾子の規則の動作と、
-/// そこから呼ぶ Versions.cpp の検査 (doubleCheck、int16ScalarVectorCheck など) を移したもの。
-/// </summary>
-/// <remarks>
-/// 機能の名前 (<c>'16-bit signed integer'</c> など) は glslang の文のまま使う。glslang の出力と照らしやすくするためである。
-/// </remarks>
+// 型と修飾子のキーワードの検査。
+// glslang 16.6.0 の glslang.y の type_specifier_nonarray と修飾子の規則の動作と、そこから呼ぶ Versions.cpp の検査 (doubleCheck、int16ScalarVectorCheck など) を移したもの。
+// 機能の名前 ('16-bit signed integer' など) は glslang の文のまま使う。glslang の出力と照らしやすくするためである。
 internal sealed partial class GlslRequirements
 {
     private static readonly string[] AepGpuShader5 = ["GL_EXT_gpu_shader5", "GL_OES_gpu_shader5"];
 
-    /// <summary>型のキーワードを、使える版と拡張で検査する (glslang の type_specifier_nonarray)。</summary>
-    /// <param name="at">キーワードのトークン。</param>
-    /// <remarks>case は glslang.y から機械的に写した。</remarks>
+    // 型のキーワードを、使える版と拡張で検査する (glslang の type_specifier_nonarray)。
+    // at はキーワードのトークン。
+    // case は glslang.y から機械的に写した。
     public void CheckTypeKeyword(ShaderSyntaxToken at)
     {
         switch (at.Text)
@@ -419,13 +415,11 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>修飾子のキーワードを検査する (glslang の storage_qualifier などの規則)。</summary>
-    /// <param name="at">キーワードのトークン。</param>
-    /// <param name="global">関数の外の宣言か。関数の中に書けない修飾子がある (glslang の globalCheck)。</param>
-    /// <remarks>
-    /// case は glslang.y から機械的に写した。<c>subroutine</c> は glslang が対応していない (unimplemented) が、それは報告しない
-    /// (ドライバーの GLSL のコンパイラは受け付ける)。
-    /// </remarks>
+    // 修飾子のキーワードを検査する (glslang の storage_qualifier などの規則)。
+    // at はキーワードのトークン。
+    // global は関数の外の宣言か。関数の中に書けない修飾子がある (glslang の globalCheck)。
+    // case は glslang.y から機械的に写した。
+    // subroutine は glslang が対応していない (unimplemented) が、それは報告しない(ドライバーの GLSL のコンパイラは受け付ける)。
     public void CheckQualifierKeyword(ShaderSyntaxToken at, bool global)
     {
         switch (at.Text)
@@ -692,18 +686,18 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>整数の演算に要る版 (glslang の fullIntegerCheck)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // 整数の演算に要る版 (glslang の fullIntegerCheck)。
+    // at は位置のトークン。
+    // feature は機能の名前。
     public void FullIntegerCheck(ShaderSyntaxToken at, string feature)
     {
         ProfileRequires(at, GlslProfileMask.None, 130, [], $"'{feature}'");
         ProfileRequires(at, GlslProfileMask.Es, 300, [], $"'{feature}'");
     }
 
-    /// <summary>double に要る版と拡張 (glslang の doubleCheck)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // double に要る版と拡張 (glslang の doubleCheck)。
+    // at は位置のトークン。
+    // feature は機能の名前。
     public void DoubleCheck(ShaderSyntaxToken at, string feature)
         => ProfileRequires(
             at,
@@ -712,10 +706,10 @@ internal sealed partial class GlslRequirements
             Stage == GlslShaderStage.Vertex ? ["GL_ARB_gpu_shader_fp64", "GL_ARB_vertex_attrib_64bit"] : ["GL_ARB_gpu_shader_fp64"],
             $"'{feature}'");
 
-    /// <summary>関数の中に書けない (glslang の globalCheck。「not allowed in nested scope」)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="global">関数の外の宣言か。</param>
-    /// <param name="feature">機能の名前。</param>
+    // 関数の中に書けない (glslang の globalCheck。「not allowed in nested scope」)。
+    // at は位置のトークン。
+    // global は関数の外の宣言か。
+    // feature は機能の名前。
     public void GlobalCheck(ShaderSyntaxToken at, bool global, string feature)
     {
         if (!global)
@@ -724,11 +718,11 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>そのプロファイルでは、そのバージョンで取り除かれた (glslang の requireNotRemoved)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="profiles">取り除いたプロファイル。</param>
-    /// <param name="removedVersion">取り除いたバージョン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // そのプロファイルでは、そのバージョンで取り除かれた (glslang の requireNotRemoved)。
+    // at は位置のトークン。
+    // profiles は取り除いたプロファイル。
+    // removedVersion は取り除いたバージョン。
+    // feature は機能の名前。
     public void RequireNotRemoved(ShaderSyntaxToken at, GlslProfileMask profiles, int removedVersion, string feature)
     {
         if ((Profile & profiles) != 0 && Version >= removedVersion)
@@ -737,9 +731,9 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>SPIR-V を作るときは使えない (glslang の spvRemoved)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // SPIR-V を作るときは使えない (glslang の spvRemoved)。
+    // at は位置のトークン。
+    // feature は機能の名前。
     public void SpvRemoved(ShaderSyntaxToken at, string feature)
     {
         if (SpirvVersion > 0)
@@ -748,9 +742,9 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>Vulkan 向けでは使えない (glslang の vulkanRemoved)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // Vulkan 向けでは使えない (glslang の vulkanRemoved)。
+    // at は位置のトークン。
+    // feature は機能の名前。
     public void VulkanRemoved(ShaderSyntaxToken at, string feature)
     {
         if (Vulkan == true)
@@ -759,9 +753,9 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>Vulkan 向けでなければ使えない (glslang の requireVulkan)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // Vulkan 向けでなければ使えない (glslang の requireVulkan)。
+    // at は位置のトークン。
+    // feature は機能の名前。
     public void RequireVulkan(ShaderSyntaxToken at, string feature)
     {
         if (Vulkan == false)
@@ -770,9 +764,9 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>SPIR-V を作るときでなければ使えない (glslang の requireSpv)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // SPIR-V を作るときでなければ使えない (glslang の requireSpv)。
+    // at は位置のトークン。
+    // feature は機能の名前。
     public void RequireSpv(ShaderSyntaxToken at, string feature)
     {
         if (SpirvVersion == 0)
@@ -850,24 +844,24 @@ internal sealed partial class GlslRequirements
 
     private void LongVectorCheck(ShaderSyntaxToken at, string feature) => RequireExtensions(at, ["GL_EXT_long_vector"], $"'{feature}'");
 
-    /// <summary>16 ビットの整数に要る拡張 (glslang の explicitInt16Check)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // 16 ビットの整数に要る拡張 (glslang の explicitInt16Check)。
+    // at は位置のトークン。
+    // feature は機能の名前。
     public void ExplicitInt16Check(ShaderSyntaxToken at, string feature)
         => RequireExtensions(at, ["GL_AMD_gpu_shader_int16", "GL_EXT_shader_explicit_arithmetic_types", "GL_EXT_shader_explicit_arithmetic_types_int16"], $"'{feature}'");
 
-    /// <summary>配列 (と配列を含む構造体) の比較と代入に要る版 (glslang の arrayObjectCheck)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="feature">機能の名前。</param>
+    // 配列 (と配列を含む構造体) の比較と代入に要る版 (glslang の arrayObjectCheck)。
+    // at は位置のトークン。
+    // feature は機能の名前。
     public void ArrayObjectCheck(ShaderSyntaxToken at, string feature)
     {
         ProfileRequires(at, GlslProfileMask.None, 120, ["GL_3DL_array_objects"], $"'{feature}'");
         ProfileRequires(at, GlslProfileMask.Es, 300, [], $"'{feature}'");
     }
 
-    /// <summary>配列の配列に要る版 (glslang の arrayOfArrayVersionCheck)。</summary>
-    /// <param name="at">位置のトークン。</param>
-    /// <param name="dimensions">配列の次元の数。</param>
+    // 配列の配列に要る版 (glslang の arrayOfArrayVersionCheck)。
+    // at は位置のトークン。
+    // dimensions は配列の次元の数。
     public void ArrayOfArrayVersionCheck(ShaderSyntaxToken at, int dimensions)
     {
         if (dimensions <= 1)

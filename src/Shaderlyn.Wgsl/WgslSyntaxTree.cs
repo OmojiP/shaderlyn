@@ -8,19 +8,13 @@ using Shaderlyn.Wgsl.Parsing;
 
 namespace Shaderlyn.Wgsl;
 
-/// <summary>
-/// WGSL のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。
-/// </summary>
-/// <remarks>
-/// WGSL にプリプロセッサは無いが、字句はプリプロセッサを通して読む (取り込みもマクロも無いので、トークンはそのまま出る)。
-/// 条件の範囲などの、木の外の情報をほかの言語と同じ形で持つためである。
-/// </remarks>
+// WGSL のコードを解析して、構文木 (ShaderSyntaxTree) を作る入口。
+// WGSL にプリプロセッサは無いが、字句はプリプロセッサを通して読む (取り込みもマクロも無いので、トークンはそのまま出る)。条件の範囲などの、木の外の情報をほかの言語と同じ形で持つためである。
 internal static class WgslSyntaxTree
 {
-    /// <summary>WGSL のコードを解析して構文木を作る。</summary>
-    /// <param name="text">解析対象のソーステキスト。</param>
-    /// <param name="options">プリプロセッサの設定。</param>
-    /// <returns>解析結果。</returns>
+    // WGSL のコードを解析して構文木を作る。
+    // text は解析対象のソーステキスト。
+    // options はプリプロセッサの設定。
     public static ShaderSyntaxTree Parse(SourceText text, PreprocessorOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(text);

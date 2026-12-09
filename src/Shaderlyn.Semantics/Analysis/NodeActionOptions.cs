@@ -7,14 +7,10 @@ namespace Shaderlyn.Semantics.Analysis;
 /// <summary>
 /// ノードに対するアクションを、どのノードで呼ぶかの指定 (<see cref="ShaderAnalysisContext.RegisterNodeAction{TNode}(Action{ShaderNodeAnalysisContext{TNode}}, NodeActionOptions)"/>)。
 /// </summary>
-/// <remarks>
-/// 何も指定しなければ、今までどおりすべてのノードで呼ぶ。
-/// </remarks>
+/// <remarks>何も指定しなければ、今までどおりすべてのノードで呼ぶ。</remarks>
 public sealed class NodeActionOptions
 {
-    /// <summary>
-    /// エントリポイントから呼び出しをたどって届く関数の中のノードだけで呼ぶ。
-    /// </summary>
+    /// <summary>エントリポイントから呼び出しをたどって届く関数の中のノードだけで呼ぶ。</summary>
     /// <remarks>
     /// 関数の外のノード (グローバルの宣言など) では、今までどおり呼ぶ。
     /// エントリポイントが分からない木 (Unity の <c>HLSLINCLUDE</c> だけのブロックなど) では、すべての関数の中で呼ぶ。
@@ -23,22 +19,21 @@ public sealed class NodeActionOptions
     public bool ReachableFromEntryPoints { get; init; }
 
     /// <summary>
-    /// この構成で存在しうるノードだけで呼ぶ。その中の <see cref="ShaderNodeAnalysisContext{TNode}.ReportWhen(SymbolCondition, Core.Diagnostics.DiagnosticDescriptor, object?[])"/> には、この条件も掛かる。
+    /// この構成で存在しうるノードだけで呼ぶ。
+    /// その中の <see cref="ShaderNodeAnalysisContext{TNode}.ReportWhen(SymbolCondition, Core.Diagnostics.DiagnosticDescriptor, object?[])"/> には、この条件も掛かる。
     /// </summary>
     /// <remarks>
     /// <see cref="SymbolCondition"/> のほか、<c>#if</c> と同じ書き方の文字列を渡せる。
     /// <code>
     /// When = SymbolCondition.Symbol("SHADER_API_MOBILE").And(SymbolCondition.Symbol("_A", isDefined: false))
-    /// When = "defined(SHADER_API_MOBILE) &amp;&amp; !defined(_A) &amp;&amp; QUALITY >= 2"
+    /// When = "defined(SHADER_API_MOBILE) &amp;&amp; !defined(_A) &amp;&amp; QUALITY &gt;= 2"
     /// </code>
-    /// 値を持つシンボル (<c>QUALITY</c>) は、その単位の値の一覧で読む (<c>QUALITY >= 2</c> は <c>QUALITY == 2 || QUALITY == 3</c>)。
+    /// 値を持つシンボル (<c>QUALITY</c>) は、その単位の値の一覧で読む (<c>QUALITY &gt;= 2</c> は <c>QUALITY == 2 || QUALITY == 3</c>)。
     /// </remarks>
     public NodeCondition? When { get; init; }
 }
 
-/// <summary>
-/// ノードを選ぶ構成の条件。<see cref="SymbolCondition"/> か、<c>#if</c> と同じ書き方の文字列から作る。
-/// </summary>
+/// <summary>ノードを選ぶ構成の条件。<see cref="SymbolCondition"/> か、<c>#if</c> と同じ書き方の文字列から作る。</summary>
 /// <remarks>
 /// <para>
 /// 文字列で書けるのは、<c>defined(X)</c> / <c>defined X</c> / <c>X</c> (値を持つシンボルなら <c>X != 0</c>)、
@@ -66,7 +61,6 @@ public sealed class NodeCondition
     public string Text { get; }
 
     /// <summary><see cref="SymbolCondition"/> から作る。</summary>
-    /// <param name="condition">条件。</param>
     public static implicit operator NodeCondition(SymbolCondition condition) => FromCondition(condition);
 
     /// <summary><c>#if</c> と同じ書き方の文字列から作る。</summary>
@@ -74,7 +68,6 @@ public sealed class NodeCondition
     public static implicit operator NodeCondition(string text) => Parse(text);
 
     /// <summary><see cref="SymbolCondition"/> から作る。</summary>
-    /// <param name="condition">条件。</param>
     /// <returns>作った条件。</returns>
     public static NodeCondition FromCondition(SymbolCondition condition) => new(condition, null, condition.ToString());
 
@@ -105,7 +98,7 @@ public sealed class NodeCondition
     /// <inheritdoc/>
     public override string ToString() => Text;
 
-    /// <summary>読んだ式。</summary>
+    // 読んだ式。
     private abstract record Expression
     {
         public abstract SymbolCondition Resolve(ImmutableDictionary<string, ImmutableArray<int>> values, string text);
@@ -125,14 +118,14 @@ public sealed class NodeCondition
                 : Left.Resolve(values, text).Or(Right.Resolve(values, text));
     }
 
-    /// <summary><c>defined(X)</c>。値を持つシンボルなら、どれかの値のとき (宣言した値のどれかは必ず定義される)。</summary>
+    // defined(X)。値を持つシンボルなら、どれかの値のとき (宣言した値のどれかは必ず定義される)。
     private sealed record Defined(string Name) : Expression
     {
         public override SymbolCondition Resolve(ImmutableDictionary<string, ImmutableArray<int>> values, string text)
             => values.ContainsKey(Name) ? SymbolCondition.Always : SymbolCondition.Symbol(Name);
     }
 
-    /// <summary><c>X</c> だけ。値を持つシンボルなら <c>X != 0</c>、そうでなければ定義されているか。</summary>
+    // X だけ。値を持つシンボルなら X != 0、そうでなければ定義されているか。
     private sealed record Name(string Symbol) : Expression
     {
         public override SymbolCondition Resolve(ImmutableDictionary<string, ImmutableArray<int>> values, string text)
@@ -174,7 +167,7 @@ public sealed class NodeCondition
         }
     }
 
-    /// <summary>条件式の読み手。</summary>
+    // 条件式の読み手。
     private sealed class Parser(string text)
     {
         private int _position;

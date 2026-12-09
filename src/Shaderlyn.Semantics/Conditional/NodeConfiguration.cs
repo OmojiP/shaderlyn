@@ -3,12 +3,10 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Semantics.Conditional;
 
-/// <summary>
-/// ノードの出現条件に現れるシンボルを 1 通りに決めた構成と、そこに存在するノード。
-/// </summary>
+/// <summary>ノードの出現条件に現れるシンボルを 1 通りに決めた構成と、そこに存在するノード。</summary>
 /// <remarks>
 /// <para>
-/// <b>数えたり合計したりするルールのためにある。</b>
+/// 数えたり合計したりするルールのためにある。
 /// 両方の分岐を並べた木には、同時には存在しないノードが並んでいる。
 /// <c>#ifdef _A</c> と <c>#else</c> にサンプリングを 1 回ずつ書けば、木には 2 回あるが、どの構成でも 1 回である。
 /// 木のノードをそのまま数えると、実在しない構成の数を報告することになる。
@@ -22,18 +20,16 @@ public sealed class NodeConfiguration
 {
     private readonly HashSet<ShaderSyntaxNode> _present;
 
-    /// <summary>構成を作る。</summary>
-    /// <param name="enabledSymbols">有効にしたシンボル。</param>
-    /// <param name="present">この構成で存在するノード。</param>
+    // 構成を作る。
+    // enabledSymbols は有効にしたシンボル。
+    // present はこの構成で存在するノード。
     internal NodeConfiguration(ImmutableHashSet<string> enabledSymbols, HashSet<ShaderSyntaxNode> present)
     {
         EnabledSymbols = enabledSymbols;
         _present = present;
     }
 
-    /// <summary>
-    /// この構成で有効にしたシンボル。出現条件に現れたシンボルのうち、有効な側を並べる。
-    /// </summary>
+    /// <summary>この構成で有効にしたシンボル。出現条件に現れたシンボルのうち、有効な側を並べる。</summary>
     public ImmutableHashSet<string> EnabledSymbols { get; }
 
     /// <summary>そのノードが、この構成で存在するかを判定する。</summary>

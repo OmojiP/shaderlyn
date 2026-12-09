@@ -7,28 +7,19 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Godot;
 
-/// <summary>
-/// Godot のプリプロセッサ (<c>servers/rendering/shader_preprocessor.cpp</c>) の規則で、C の規則と違うものを当てる。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Godot は、C のプリプロセッサが警告に留めるもの (マクロの中身を変えた定義し直し、<c>#ifdef A B</c> の余分な語) も誤りにする。
-/// 共通のプリプロセッサの報告の重要度をエラーに差し替える。設定で重要度を書けば、そちらが勝つ。
-/// </para>
-/// <para>
-/// 共通のプリプロセッサが何も言わないもの (<c>#define F(a b)</c>、マクロの本体の先頭と末尾の <c>##</c>、条件の無い <c>#if</c>、
-/// Godot が知らない <c>#pragma</c>、到達する <c>#error</c>) は、ファイルの指令の行を読んで報告する。
-/// </para>
-/// </remarks>
+// Godot のプリプロセッサ (servers/rendering/shader_preprocessor.cpp) の規則で、C の規則と違うものを当てる。
+// Godot は、C のプリプロセッサが警告に留めるもの (マクロの中身を変えた定義し直し、#ifdef A B の余分な語) も誤りにする。共通のプリプロセッサの報告の重要度をエラーに差し替える。
+// 設定で重要度を書けば、そちらが勝つ。
+// 共通のプリプロセッサが何も言わないもの (#define F(a b)、マクロの本体の先頭と末尾の ##、条件の無い #if、Godot が知らない #pragma、到達する #error) は、ファイルの指令の行を読んで報告する。
 internal static class GodotDirectives
 {
-    /// <summary>Godot が知っている <c>#pragma</c>。</summary>
+    // Godot が知っている #pragma。
     private const string KnownPragma = "disable_preprocessor";
 
-    /// <summary>共通のプリプロセッサの報告を Godot の規則に合わせ、Godot にだけある誤りを足す。</summary>
-    /// <param name="text">解析しているファイル。</param>
-    /// <param name="preprocessed">展開の結果。</param>
-    /// <param name="diagnostics">報告を足す先。</param>
+    // 共通のプリプロセッサの報告を Godot の規則に合わせ、Godot にだけある誤りを足す。
+    // text は解析しているファイル。
+    // preprocessed は展開の結果。
+    // diagnostics は報告を足す先。
     public static void Check(SourceText text, PreprocessResult preprocessed, ImmutableArray<Diagnostic>.Builder diagnostics)
     {
         foreach (Diagnostic diagnostic in preprocessed.Diagnostics)
@@ -50,7 +41,7 @@ internal static class GodotDirectives
         }
     }
 
-    /// <summary>指令 1 行を調べる。<paramref name="line"/> は <c>#</c> から行の終わりまで。</summary>
+    // 指令 1 行を調べる。line は # から行の終わりまで。
     private static void CheckLine(ImmutableArray<ShaderSyntaxToken> line, ImmutableArray<Diagnostic>.Builder diagnostics)
     {
         if (line.Length < 2)
@@ -89,7 +80,7 @@ internal static class GodotDirectives
         }
     }
 
-    /// <summary><c>#define</c> の仮引数の並びと、本体の <c>##</c> の位置を調べる。</summary>
+    // #define の仮引数の並びと、本体の ## の位置を調べる。
     private static void CheckDefine(ImmutableArray<ShaderSyntaxToken> rest, Action<ShaderSyntaxToken, string> report)
     {
         ShaderSyntaxToken name = rest[0];
@@ -126,7 +117,7 @@ internal static class GodotDirectives
         }
     }
 
-    /// <summary>ファイルを字句に分け、行の頭の <c>#</c> から始まる指令の行 (行の継続を含む) を返す。</summary>
+    // ファイルを字句に分け、行の頭の # から始まる指令の行 (行の継続を含む) を返す。
     private static IEnumerable<ImmutableArray<ShaderSyntaxToken>> DirectiveLines(SourceText text)
     {
         ImmutableArray<ShaderSyntaxToken> tokens = new ShaderLexer(text) { ReportsUnterminatedComment = false }.Lex(out _);

@@ -5,9 +5,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Analysis;
 
-/// <summary>
-/// 解析 1 回分の入力。1 つのシェーダーファイルとその構文木、字句・構文解析の段階で出た診断を保持する。
-/// </summary>
+/// <summary>解析 1 回分の入力。1 つのシェーダーファイルとその構文木、字句・構文解析の段階で出た診断を保持する。</summary>
 /// <remarks>
 /// <para>
 /// 構文エラーがあっても解析は続行できなければならないため、<see cref="Root"/> は
@@ -25,9 +23,7 @@ public sealed class AnalysisTarget
 {
     private readonly ImmutableDictionary<Type, object> _models;
 
-    /// <summary>
-    /// 解析単位を生成する。
-    /// </summary>
+    /// <summary>解析単位を生成する。</summary>
     /// <param name="text">対象のソーステキスト。</param>
     /// <param name="root">構文木の根。パースに至らなかった場合は <see langword="null"/>。</param>
     /// <param name="syntaxDiagnostics">字句・構文解析の段階で出た診断。</param>
@@ -53,13 +49,10 @@ public sealed class AnalysisTarget
     /// <summary>対象のソーステキスト。</summary>
     public SourceText Text { get; }
 
-    /// <summary>
-    /// 構文木の根。
-    /// </summary>
+    /// <summary>構文木の根。</summary>
     /// <remarks>
     /// パース自体が行われなかった場合は <see langword="null"/> になる。
-    /// この場合ノードに登録されたアクションは一切実行されないが、
-    /// <see cref="AnalysisContext.RegisterSyntaxTreeAction"/> で登録されたアクションは実行される。
+    /// この場合ノードに登録されたアクションは一切実行されないが、<see cref="AnalysisContext.RegisterSyntaxTreeAction"/> で登録されたアクションは実行される。
     /// </remarks>
     public SyntaxNode? Root { get; }
 
@@ -69,14 +62,12 @@ public sealed class AnalysisTarget
     /// <summary>対象ファイルのパス。</summary>
     public string FilePath => Text.FilePath;
 
-    /// <summary>
-    /// 意味解析の結果などの付随モデルを添えた複製を返す。
-    /// </summary>
+    /// <summary>意味解析の結果などの付随モデルを添えた複製を返す。</summary>
     /// <typeparam name="TModel">添えるモデルの型。取り出す際のキーになる。</typeparam>
     /// <param name="model">添えるモデル。</param>
     /// <returns>モデルを添えた新しい解析単位。</returns>
     /// <remarks>
-    /// <b>これは層の依存方向を守るための仕組みである。</b>
+    /// これは層の依存方向を守るための仕組みである。
     /// 依存方向は <c>Core ← ShaderLab / Hlsl ← Semantics ← Rules</c> の一方向であり、
     /// Core が意味解析層の型 (<c>ShaderCompilation</c> など) を直接知ることはできない。
     /// かといってルールが意味解析の結果を受け取れなければ、
@@ -94,17 +85,13 @@ public sealed class AnalysisTarget
         return new AnalysisTarget(Text, Root, SyntaxDiagnostics, _models.SetItem(typeof(TModel), model));
     }
 
-    /// <summary>
-    /// 添えられたモデルを取り出す。
-    /// </summary>
+    /// <summary>添えられたモデルを取り出す。</summary>
     /// <typeparam name="TModel">取り出すモデルの型。</typeparam>
     /// <returns>添えられていればそのモデル。無ければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <b>ルールは <see langword="null"/> が返る場合を必ず扱わなければならない。</b>
-    /// モデルの構築には include の解決など重いプリプロセスが必要であり、
-    /// 呼び出し側の設定によっては用意されないことがある。
-    /// モデルが無いときは「判断できない」のであって「問題が無い」のではないため、
-    /// その場合は診断を出さずに何もしないのが正しい。
+    /// ルールは <see langword="null"/> が返る場合を必ず扱わなければならない。
+    /// モデルの構築には include の解決など重いプリプロセスが必要であり、呼び出し側の設定によっては用意されないことがある。
+    /// モデルが無いときは「判断できない」のであって「問題が無い」のではないため、その場合は診断を出さずに何もしないのが正しい。
     /// </remarks>
     public TModel? GetModel<TModel>()
         where TModel : class

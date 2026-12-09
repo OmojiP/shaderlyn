@@ -10,12 +10,10 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// Unreal Engine の環境の設定。
-/// </summary>
+/// <summary>Unreal Engine の環境の設定。</summary>
 /// <remarks>
 /// <para>
-/// <b>エンジン本体が無くても解析できる。</b> エンジンのフォルダーを与えなければ <c>/Engine/…</c> は解決できず、
+/// エンジン本体が無くても解析できる。 エンジンのフォルダーを与えなければ <c>/Engine/…</c> は解決できず、
 /// 「宣言が無いこと」を根拠にする検査を行わない (CF0101 で伝える)。型の誤りなど、取り込んだ先を見なくてよい検査は行う。
 /// </para>
 /// <para>
@@ -29,14 +27,10 @@ public sealed partial record UnrealOptions
     /// <summary>環境の名前。</summary>
     public const string EnvironmentName = "unreal";
 
-    /// <summary>
-    /// ビルドのときにエンジンが生成する取り込みの接頭辞。uniform buffer・マテリアル・頂点ファクトリの宣言が入る。
-    /// </summary>
+    /// <summary>ビルドのときにエンジンが生成する取り込みの接頭辞。uniform buffer・マテリアル・頂点ファクトリの宣言が入る。</summary>
     public static ImmutableArray<string> GeneratedIncludePrefixes { get; } = ["/Engine/Generated/"];
 
-    /// <summary>
-    /// 生成される取り込みのうち、宣言する関数がエンジンの C++ で決まっているもの。
-    /// </summary>
+    /// <summary>生成される取り込みのうち、宣言する関数がエンジンの C++ で決まっているもの。</summary>
     /// <remarks>
     /// <para>
     /// uniform buffer の宣言 (<c>ShaderParameters.cpp</c> が作る) は cbuffer と構造体だけで、関数を宣言しない。
@@ -56,8 +50,7 @@ public sealed partial record UnrealOptions
         }.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 生成される取り込みのうち、マテリアルと頂点ファクトリごとに作られるもの。C++ からは作れない
-    /// (<see cref="UnrealUniformBufferGenerator"/> が作らない)。
+    /// 生成される取り込みのうち、マテリアルと頂点ファクトリごとに作られるもの。C++ からは作れない(<see cref="UnrealUniformBufferGenerator"/> が作らない)。
     /// </summary>
     public static ImmutableArray<string> MaterialGeneratedIncludes { get; } =
         ["/Engine/Generated/Material.ush", "/Engine/Generated/VertexFactory.ush"];
@@ -73,9 +66,7 @@ public sealed partial record UnrealOptions
         return MaterialGeneratedIncludes.Any(include => string.Equals(normalized, include, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>
-    /// シェーダーコンパイラが定義するマクロの既定値。PC の Direct3D 12 (シェーダーモデル 6) を想定する。
-    /// </summary>
+    /// <summary>シェーダーコンパイラが定義するマクロの既定値。PC の Direct3D 12 (シェーダーモデル 6) を想定する。</summary>
     /// <remarks>
     /// <para>
     /// エンジンの <c>Platform.ush</c> などが、コンパイラとプラットフォームを見分けるのに使う。
@@ -117,9 +108,7 @@ public sealed partial record UnrealOptions
     /// <summary>コンパイラ。既定は DXC。設定の <c>hlsl: compiler</c> で変える。</summary>
     public HlslCompiler Compiler { get; init; } = HlslCompiler.Dxc;
 
-    /// <summary>
-    /// HLSL の言語のバージョン。既定は 2018。
-    /// </summary>
+    /// <summary>HLSL の言語のバージョン。既定は 2018。</summary>
     /// <remarks>
     /// <see cref="FollowEngineLanguageVersion"/> が立っていて、エンジンの設定を読めたときは使わない。
     /// 設定の <c>hlsl: version</c> を書いたときは、すべてのシェーダーをこのバージョンで読む。
@@ -127,21 +116,19 @@ public sealed partial record UnrealOptions
     public HlslLanguageVersion LanguageVersion { get; init; } = HlslLanguageVersion.Hlsl2018;
 
     /// <summary>
-    /// 言語のバージョンを、エンジンの設定 (<c>DataDrivenPlatformInfo.ini</c> の <c>EnablesHLSL2021ByDefault</c>) に合わせて
-    /// シェーダーごとに決めるか。CLI と言語サーバーは、設定に <c>hlsl: version</c> が無ければ立てる。
+    /// 言語のバージョンを、エンジンの設定 (<c>DataDrivenPlatformInfo.ini</c> の <c>EnablesHLSL2021ByDefault</c>) に合わせてシェーダーごとに決めるか。
+    /// CLI と言語サーバーは、設定に <c>hlsl: version</c> が無ければ立てる。
     /// </summary>
     /// <remarks>
-    /// UE 5.5 の PC (<c>PCD3D_SM6</c>) は、グローバルシェーダーを HLSL 2021、マテリアルのシェーダーを 2018 でコンパイルする
-    /// (<see cref="UnrealShaderLanguageVersions"/>)。エンジンのフォルダーが無いか、設定を読めなければ <see cref="LanguageVersion"/> を使う。
+    /// UE 5.5 の PC (<c>PCD3D_SM6</c>) は、グローバルシェーダーを HLSL 2021、マテリアルのシェーダーを 2018 でコンパイルする(<see cref="UnrealShaderLanguageVersions"/>)。
+    /// エンジンのフォルダーが無いか、設定を読めなければ <see cref="LanguageVersion"/> を使う。
     /// </remarks>
     public bool FollowEngineLanguageVersion { get; init; }
 
     /// <summary>エンジンの設定を読むシェーダープラットフォーム。既定は <c>PCD3D_SM6</c>。</summary>
     public string ShaderPlatform { get; init; } = UnrealShaderLanguageVersions.DefaultShaderPlatform;
 
-    /// <summary>
-    /// エンジンの設定から読んだ <c>EnablesHLSL2021ByDefault</c>。読まないか、読めなければ <see langword="null"/>。
-    /// </summary>
+    /// <summary>エンジンの設定から読んだ <c>EnablesHLSL2021ByDefault</c>。読まないか、読めなければ <see langword="null"/>。</summary>
     public int? EngineHlsl2021Default
         => FollowEngineLanguageVersion && Compiler == HlslCompiler.Dxc && EngineDirectory is { } engine
             ? UnrealShaderLanguageVersions.ReadEnablesHlsl2021ByDefault(engine, ShaderPlatform)
@@ -150,9 +137,7 @@ public sealed partial record UnrealOptions
     /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>)。立っていれば <c>__HLSL_ENABLE_16_BIT</c> を定義する。</summary>
     public bool Enable16BitTypes { get; init; }
 
-    /// <summary>
-    /// パーミュテーションと、値の決まらないマクロを構成の軸にするか (<c>unreal: permutations</c>)。既定は <see langword="false"/>。
-    /// </summary>
+    /// <summary>パーミュテーションと、値の決まらないマクロを構成の軸にするか (<c>unreal: permutations</c>)。既定は <see langword="false"/>。</summary>
     /// <remarks>
     /// <para>
     /// 立てると、C++ の登録の単位ごとに、パーミュテーションの値のそれぞれと、組で値の変わる定義を読む。
@@ -166,9 +151,7 @@ public sealed partial record UnrealOptions
     /// </remarks>
     public bool PermutationAxes { get; init; }
 
-    /// <summary>
-    /// 仮想パスの割り当てをすべて集める。
-    /// </summary>
+    /// <summary>仮想パスの割り当てをすべて集める。</summary>
     /// <returns>仮想パスからディスクのフォルダーへの割り当て。</returns>
     public ImmutableDictionary<string, string> GetVirtualPathMappings()
     {
@@ -200,15 +183,13 @@ public sealed partial record UnrealOptions
         return mappings;
     }
 
-    /// <summary>生成される取り込みの仮想パス。</summary>
+    // 生成される取り込みの仮想パス。
     private const string GeneratedVirtualPath = "/Engine/Generated";
 
-    /// <summary>エディタが書き出す GBuffer の取り込みの仮想パス。</summary>
+    // エディタが書き出す GBuffer の取り込みの仮想パス。
     private const string ShaderAutogenVirtualPath = "/Engine/Generated/ShaderAutogen";
 
-    /// <summary>
-    /// <see cref="GeneratedDirectory"/> にある、エンジンがシェーダーごとに定義するマクロの名前を読む。
-    /// </summary>
+    /// <summary><see cref="GeneratedDirectory"/> にある、エンジンがシェーダーごとに定義するマクロの名前を読む。</summary>
     /// <returns>マクロの名前。フォルダーが無いか、読めなければ空。</returns>
     public ImmutableHashSet<string> ReadEngineDefinedMacros()
     {
@@ -234,17 +215,14 @@ public sealed partial record UnrealOptions
         }
     }
 
-    /// <summary>
-    /// 生成のフォルダーにあるシェーダーの登録 (<see cref="UnrealShaderRegistrations"/>) から、ファイルの単位を作るものを返す。
-    /// </summary>
+    /// <summary>生成のフォルダーにあるシェーダーの登録 (<see cref="UnrealShaderRegistrations"/>) から、ファイルの単位を作るものを返す。</summary>
     /// <param name="variants">設定の構成の軸。単位の構成の軸 (パーミュテーションなど) に重ねる。</param>
     /// <returns>
-    /// ファイル全体の単位を受け取り、登録されたエントリポイントごとの単位を返す。登録が無いファイルは空を返す。
-    /// 生成のフォルダーが無いか、登録の一覧が無ければ <see langword="null"/>。
+    /// ファイル全体の単位を受け取り、登録されたエントリポイントごとの単位を返す。登録が無いファイルは空を返す。生成のフォルダーが無いか、登録の一覧が無ければ <see langword="null"/>。
     /// </returns>
     /// <remarks>
     /// <para>
-    /// <b>エンジンが実際にコンパイルする単位で解析する。</b>
+    /// エンジンが実際にコンパイルする単位で解析する。
     /// 単位は、エントリポイントとステージ (シェーダーモデル 6.6) を持ち、ステージのマクロ (<c>PIXELSHADER=1</c> など、ほかのステージは 0) を定義する。
     /// エンジンの C++ がそうするためである (UE 5.5 の <c>ShaderCompiler.cpp</c>)。
     /// </para>
@@ -338,10 +316,10 @@ public sealed partial record UnrealOptions
             => (UnrealShaderRegistrations.EntryFunctions(entryPoint).FirstOrDefault() ?? entryPoint, frequency);
     }
 
-    /// <summary>ファイルのパスを仮想パスにする。</summary>
-    /// <param name="filePath">ファイルのパス。</param>
-    /// <param name="mappings">仮想パスの割り当て (長いフォルダーが先)。</param>
-    /// <returns>仮想パス。どの割り当ての下にも無ければ <see langword="null"/>。</returns>
+    // ファイルのパスを仮想パスにする。
+    // filePath はファイルのパス。
+    // mappings は仮想パスの割り当て (長いフォルダーが先)。
+    // 仮想パス。どの割り当ての下にも無ければ null。
     private static string? ToVirtualPath(string filePath, (string Virtual, string Directory)[] mappings)
     {
         string full = Path.GetFullPath(filePath);
@@ -359,22 +337,18 @@ public sealed partial record UnrealOptions
         return null;
     }
 
-    /// <summary>
-    /// クラスが読む頂点ファクトリ (<see cref="UnrealVertexFactories.DefaultMacro"/>)。パーミュテーションを軸にしない解析で、これが違うクラスは別の単位にする。
-    /// </summary>
-    /// <remarks>
-    /// まとめると値が決まらず、どの頂点ファクトリの <c>.ush</c> も読んで、同じ関数の定義が重なっていた
-    /// (UE 5.5 の PathTracingMaterialHitShader.usf。交差シェーダーを使うクラスは髪の頂点ファクトリとだけコンパイルされる)。
-    /// </remarks>
+    // クラスが読む頂点ファクトリ (UnrealVertexFactories.DefaultMacro)。パーミュテーションを軸にしない解析で、これが違うクラスは別の単位にする。
+    // まとめると値が決まらず、どの頂点ファクトリの .ush も読んで、同じ関数の定義が重なっていた(UE 5.5 の PathTracingMaterialHitShader.usf。
+    // 交差シェーダーを使うクラスは髪の頂点ファクトリとだけコンパイルされる)。
     private static string DefaultVertexFactory(ImmutableDictionary<string, UnrealShaderClass> classes, string className)
         => FindClass(classes, className)?.Defines.GetValueOrDefault(UnrealVertexFactories.DefaultMacro) is { } factory and not UnrealShaderClasses.DefinedWithUnknownValue
             ? factory
             : string.Empty;
 
-    /// <summary>クラスが定義するもの (マクロ・パーミュテーション・フラグ) を表す文字列。同じなら、同じ単位にまとめられる。</summary>
-    /// <param name="classes">C++ のシェーダーのクラス。</param>
-    /// <param name="className">登録のクラスの名前。</param>
-    /// <returns>文字列。クラスが見つからなければ、クラスごとに違う文字列。</returns>
+    // クラスが定義するもの (マクロ・パーミュテーション・フラグ) を表す文字列。同じなら、同じ単位にまとめられる。
+    // classes はC++ のシェーダーのクラス。
+    // className は登録のクラスの名前。
+    // 文字列。クラスが見つからなければ、クラスごとに違う文字列。
     private static string ClassShape(ImmutableDictionary<string, UnrealShaderClass> classes, string className)
     {
         if (FindClass(classes, className) is not { } shaderClass)
@@ -391,15 +365,15 @@ public sealed partial record UnrealOptions
                 .Concat(shaderClass.Exclusions.Select(p => $"x:{p.Key}/{p.Value}")));
     }
 
-    /// <summary>同じエントリポイントとステージで、定義するものが同じクラスの登録から単位を作る。</summary>
-    /// <param name="whole">ファイル全体の単位。</param>
-    /// <param name="group">登録 (パーミュテーションを C++ のテンプレートで分けたクラスなど、定義するものが同じクラスのもの)。</param>
-    /// <param name="classes">C++ のシェーダーのクラス。</param>
-    /// <param name="platformMacros">シェーダープラットフォームでエンジンが定義するマクロ。</param>
-    /// <param name="baseVariants">設定の構成の軸。パーミュテーションを構成の軸にしないなら <see langword="null"/> (環境の構成の軸を使う)。</param>
-    /// <param name="named">同じファイルにほかの単位があり、名前で見分ける必要があるか。</param>
-    /// <param name="distinguisher">同じエントリポイントとステージのほかの単位と見分けるために、名前に添える語 (クラスの名前)。</param>
-    /// <returns>単位。</returns>
+    // 同じエントリポイントとステージで、定義するものが同じクラスの登録から単位を作る。
+    // whole はファイル全体の単位。
+    // group は登録 (パーミュテーションを C++ のテンプレートで分けたクラスなど、定義するものが同じクラスのもの)。
+    // classes はC++ のシェーダーのクラス。
+    // platformMacros はシェーダープラットフォームでエンジンが定義するマクロ。
+    // baseVariants は設定の構成の軸。パーミュテーションを構成の軸にしないなら null (環境の構成の軸を使う)。
+    // named は同じファイルにほかの単位があり、名前で見分ける必要があるか。
+    // distinguisher は同じエントリポイントとステージのほかの単位と見分けるために、名前に添える語 (クラスの名前)。
+    // 単位。
     private static ShaderCompilationUnit CreateRegisteredUnit(
         ShaderCompilationUnit whole,
         ImmutableArray<UnrealShaderRegistration> group,
@@ -443,40 +417,25 @@ public sealed partial record UnrealOptions
         };
     }
 
-    /// <summary>登録のクラスを引く。テンプレートのクラスは引数ごとに読んであるので、まず引数を含めて引く。</summary>
-    /// <param name="classes">C++ のシェーダーのクラス。</param>
-    /// <param name="className">登録のクラスの名前。</param>
-    /// <returns>クラス。見つからなければ <see langword="null"/>。</returns>
+    // 登録のクラスを引く。テンプレートのクラスは引数ごとに読んであるので、まず引数を含めて引く。
+    // classes はC++ のシェーダーのクラス。
+    // className は登録のクラスの名前。
+    // クラス。見つからなければ null。
     private static UnrealShaderClass? FindClass(ImmutableDictionary<string, UnrealShaderClass> classes, string className)
         => classes.GetValueOrDefault(UnrealShaderClasses.ClassKey(className))
            ?? classes.GetValueOrDefault(UnrealShaderClasses.BareClassName(className));
 
-    /// <summary>
-    /// 同じ単位を登録したクラスの、定義するマクロとパーミュテーションを合わせる。
-    /// </summary>
-    /// <param name="classes">クラス。見つからなかったクラスは <see langword="null"/>。</param>
-    /// <param name="comparedValues">
-    /// 値の分からないマクロについて、シェーダーが比べている整数を返すもの。比べていなければ空を返す。
-    /// </param>
-    /// <param name="hasFallback">シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いているかを返すもの (<see cref="HasFallbackDefinition"/>)。</param>
-    /// <returns>どのクラスでも同じ値のマクロと、それ以外を構成の軸にした空間。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>値が 1 つに決まるマクロは定義し、決まらないものは構成の軸にする。</b>
-    /// 構成の軸にしたマクロは、両方の分岐を読む (値が分かっていれば、その値のそれぞれを読む)。
-    /// どのクラスも定義しないマクロは定義しない。エンジンもそのマクロを定義しないからである。
-    /// </para>
-    /// <para>
-    /// コンパイラのフラグは、エンジンが定義するマクロにする (<see cref="CompilerFlagMacros"/>)。
-    /// </para>
-    /// <para>
-    /// <b>値の分からないマクロは、シェーダーが比べている整数を値にする。</b>
-    /// <c>#if RESOURCE_TYPE == 0</c> / <c>#elif RESOURCE_TYPE == 1</c> と書き分けたマクロを、
-    /// 定義されているか・いないかの軸にすると、どの比べ方も同じ条件 (定義されている) で読み、
-    /// 分岐ごとの定義を「定義し直し」(CF0004) と報告していた (Unreal の <c>ClearReplacementShaders.usf</c>)。
-    /// 比べていなければ、定義されているか・いないかの軸にする (<c>#if NAME</c> の書き方)。
-    /// </para>
-    /// </remarks>
+    // 同じ単位を登録したクラスの、定義するマクロとパーミュテーションを合わせる。
+    // classes はクラス。見つからなかったクラスは null。
+    // comparedValues は値の分からないマクロについて、シェーダーが比べている整数を返すもの。比べていなければ空を返す。
+    // hasFallback はシェーダーが、その名前の既定の値を #ifndef で書いているかを返すもの (HasFallbackDefinition)。
+    // どのクラスでも同じ値のマクロと、それ以外を構成の軸にした空間。
+    // 値が 1 つに決まるマクロは定義し、決まらないものは構成の軸にする。構成の軸にしたマクロは、両方の分岐を読む (値が分かっていれば、その値のそれぞれを読む)。どのクラスも定義しないマクロは定義しない。
+    // エンジンもそのマクロを定義しないからである。
+    // コンパイラのフラグは、エンジンが定義するマクロにする (CompilerFlagMacros)。
+    // 値の分からないマクロは、シェーダーが比べている整数を値にする。
+    // #if RESOURCE_TYPE == 0 / #elif RESOURCE_TYPE == 1 と書き分けたマクロを、定義されているか・いないかの軸にすると、どの比べ方も同じ条件 (定義されている) で読み、分岐ごとの定義を「定義し直し」(CF0004) と報告していた (Unreal の ClearReplacementShaders.usf)。
+    // 比べていなければ、定義されているか・いないかの軸にする (#if NAME の書き方)。
     internal static (ImmutableDictionary<string, string> Macros, VariantSpace Variants) MergeClasses(
         ImmutableArray<UnrealShaderClass?> classes,
         Func<string, ImmutableArray<int>>? comparedValues = null,
@@ -621,27 +580,16 @@ public sealed partial record UnrealOptions
                 : new([new VariantDeclaration(name, VariantSymbolKind.Compiled, null)], []);
     }
 
-    /// <summary>シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いていて、値を条件で見ていないかを判定する。</summary>
-    /// <param name="text">シェーダーのファイル。</param>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>
-    /// <c>#ifndef NAME</c> か <c>#if !defined(NAME)</c> の直後の行で <c>#define NAME</c> していて、
-    /// <c>#if</c>・<c>#elif</c> の条件に <c>defined</c> の被演算子のほかでその名前を書いていなければ <see langword="true"/>。
-    /// </returns>
-    /// <remarks>
-    /// <para>
-    /// <b>エンジンが必ず定義するが値が決まらないマクロは、既定の値の側を読む</b> (<see cref="MergeClasses"/>)。
-    /// Unreal の HeterogeneousVolumesVoxelGridPipeline.usf は <c>#ifndef THREADGROUP_SIZE_3D</c> / <c>#define THREADGROUP_SIZE_3D 1</c> と書く。
-    /// 定義されている・いないの軸にすると、既定の値の定義をコードで使用するたびに並べ直し、構成も 2 倍にしていた。
-    /// </para>
-    /// <para>
-    /// <b>次の名前は、今までどおり軸にする。</b>
-    /// 既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の <c>RADIX</c>。値 1 を与えると、値で長さを決める配列を誤りと報告した)。
-    /// <c>#ifndef</c> の中が <c>#error</c> の名前 (HairStrandsVisibilityPS.usf の <c>HAIR_RENDER_MODE</c>。既定の側は #error に到達し、どの構成も解析しなくなった)。
-    /// 値を条件で見ている名前 (エンジンの値によって通る分岐が変わる。既定の値の側だけでは、ほかの分岐を解析しない)。
-    /// 取り込んだヘッダは見ない (<see cref="ComparedValues"/> と同じ)。
-    /// </para>
-    /// </remarks>
+    // シェーダーが、その名前の既定の値を #ifndef で書いていて、値を条件で見ていないかを判定する。
+    // text はシェーダーのファイル。
+    // name はマクロの名前。
+    // #ifndef NAME か #if !defined(NAME) の直後の行で #define NAME していて、#if・#elif の条件に defined の被演算子のほかでその名前を書いていなければ true。
+    // エンジンが必ず定義するが値が決まらないマクロは、既定の値の側を読む (MergeClasses)。
+    // Unreal の HeterogeneousVolumesVoxelGridPipeline.usf は #ifndef THREADGROUP_SIZE_3D / #define THREADGROUP_SIZE_3D 1 と書く。
+    // 定義されている・いないの軸にすると、既定の値の定義をコードで使用するたびに並べ直し、構成も 2 倍にしていた。
+    // 次の名前は、今までどおり軸にする。既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の RADIX。値 1 を与えると、値で長さを決める配列を誤りと報告した)。
+    // #ifndef の中が #error の名前 (HairStrandsVisibilityPS.usf の HAIR_RENDER_MODE。既定の側は #error に到達し、どの構成も解析しなくなった)。
+    // 値を条件で見ている名前 (エンジンの値によって通る分岐が変わる。既定の値の側だけでは、ほかの分岐を解析しない)。取り込んだヘッダは見ない (ComparedValues と同じ)。
     internal static bool HasFallbackDefinition(SourceText text, string name)
     {
         string content = text.ToString();
@@ -675,24 +623,16 @@ public sealed partial record UnrealOptions
         return true;
     }
 
-    /// <summary>シェーダーの <c>#if</c> / <c>#elif</c> で、その名前と比べている整数を集める。</summary>
-    /// <param name="text">シェーダーのファイル。</param>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>比べている整数と 0 (小さい順)。比べていなければ空。</returns>
-    /// <remarks>
-    /// <para>取り込んだヘッダは見ない。単位を作る時点では、ファイルのテキストしか無いからである。</para>
-    /// <para>
-    /// 比べる相手は、整数のリテラルか、そのファイルで整数に定義したマクロ
-    /// (<c>#define LIGHT_SOURCE_PUNCTUAL 0</c>、<c>#if LIGHT_SOURCE_MODE == LIGHT_SOURCE_PUNCTUAL</c>。Unreal の <c>CapsuleShadowShaders.usf</c>) である。
-    /// </para>
-    /// <para>
-    /// <b>比べた値のどれでもないときの分岐 (<c>#if MIXED_RADIX == 1</c> の <c>#else</c>) も読めるよう、0 も入れる。</b>
-    /// ただし、その名前を比べた条件の直後に <c>#error</c> があれば (<c>#if MAX_VECTOR_FIELDS != 4 &amp;&amp; MAX_VECTOR_FIELDS != 1</c>)、
-    /// 比べた値のほかはエンジンがコンパイルしない値なので入れない。
-    /// 入れると、その値でしか通らない分岐を読み、宣言されていない名前を報告していた
-    /// (Unreal の <c>ParticleSimulationShader.usf</c> で CF0315)。
-    /// </para>
-    /// </remarks>
+    // シェーダーの #if / #elif で、その名前と比べている整数を集める。
+    // text はシェーダーのファイル。
+    // name はマクロの名前。
+    // 比べている整数と 0 (小さい順)。比べていなければ空。
+    // 取り込んだヘッダは見ない。単位を作る時点では、ファイルのテキストしか無いからである。
+    // 比べる相手は、整数のリテラルか、そのファイルで整数に定義したマクロ(#define LIGHT_SOURCE_PUNCTUAL 0、#if LIGHT_SOURCE_MODE == LIGHT_SOURCE_PUNCTUAL。
+    // Unreal の CapsuleShadowShaders.usf) である。
+    // 比べた値のどれでもないときの分岐 (#if MIXED_RADIX == 1 の #else) も読めるよう、0 も入れる。
+    // ただし、その名前を比べた条件の直後に #error があれば (#if MAX_VECTOR_FIELDS != 4 && MAX_VECTOR_FIELDS != 1)、比べた値のほかはエンジンがコンパイルしない値なので入れない。
+    // 入れると、その値でしか通らない分岐を読み、宣言されていない名前を報告していた(Unreal の ParticleSimulationShader.usf で CF0315)。
     internal static ImmutableArray<int> ComparedValues(SourceText text, string name)
     {
         string content = text.ToString();
@@ -747,33 +687,33 @@ public sealed partial record UnrealOptions
         return [.. values];
     }
 
-    /// <summary><c>#if</c> と <c>#elif</c> の行。条件を 1 番目のグループに取る。</summary>
-    /// <returns>正規表現。</returns>
+    // #if と #elif の行。条件を 1 番目のグループに取る。
+    // 正規表現。
     [GeneratedRegex(@"^[ \t]*#[ \t]*(?:el)?if\b(.*)$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex ConditionDirective();
 
-    /// <summary>整数に定義したマクロ (<c>#define NAME 0</c>、<c>#define NAME (0)</c>)。名前と値をグループに取る。</summary>
-    /// <returns>正規表現。</returns>
+    // 整数に定義したマクロ (#define NAME 0、#define NAME (0))。名前と値をグループに取る。
+    // 正規表現。
     [GeneratedRegex(@"^[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+\(?[ \t]*(\d+)[ \t]*\)?[ \t]*(?://.*)?\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex IntegerDefinition();
 
-    /// <summary>次の行 (空行を除く) が <c>#error</c> であること。条件の行の終わりから当てる。</summary>
-    /// <returns>正規表現。</returns>
+    // 次の行 (空行を除く) が #error であること。条件の行の終わりから当てる。
+    // 正規表現。
     [GeneratedRegex(@"\G\r?\n(?:[ \t]*\r?\n)*[ \t]*#[ \t]*error\b", RegexOptions.CultureInvariant)]
     private static partial Regex ErrorDirective();
 
-    /// <summary>定義かフラグの名前から、構成の軸の名前を求める。フラグはエンジンが定義するマクロにする。</summary>
-    /// <param name="name">定義かフラグの名前。</param>
-    /// <returns>軸の名前。マクロにならないフラグなら <see langword="null"/>。</returns>
+    // 定義かフラグの名前から、構成の軸の名前を求める。フラグはエンジンが定義するマクロにする。
+    // name は定義かフラグの名前。
+    // 軸の名前。マクロにならないフラグなら null。
     private static string? AxisName(string name)
         => name.StartsWith("CFLAG_", StringComparison.Ordinal)
             ? CompilerFlagMacros.FirstOrDefault(p => p.Flag == name).Macro
             : name;
 
-    /// <summary>クラスで、その構成の軸がとる値。</summary>
-    /// <param name="shaderClass">クラス。</param>
-    /// <param name="axis">軸の名前 (パーミュテーション、定義、フラグのマクロ)。</param>
-    /// <returns>値。決まらなければ <see langword="null"/>。そのクラスが定義しなければ 0。</returns>
+    // クラスで、その構成の軸がとる値。
+    // shaderClass はクラス。
+    // axis は軸の名前 (パーミュテーション、定義、フラグのマクロ)。
+    // 値。決まらなければ null。そのクラスが定義しなければ 0。
     private static ImmutableArray<int>? AxisValues(UnrealShaderClass shaderClass, string axis)
     {
         if (shaderClass.Permutations.TryGetValue(axis, out ImmutableArray<int>? permutation))
@@ -794,25 +734,16 @@ public sealed partial record UnrealOptions
             : ClassDefine(shaderClass, axis) is null ? null : [0];
     }
 
-    /// <summary>
-    /// どのクラスでも同時には現れない値の組を、同時には有効にならない組 (<see cref="VariantGroup"/>) にする。
-    /// </summary>
-    /// <param name="classes">クラス (どれも見つかっている)。</param>
-    /// <param name="variants">構成の軸。両方の値が軸にある組だけを使う。</param>
-    /// <returns>組の制約だけを持つ空間。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>エンジンがコンパイルしない組み合わせを、構成として読まない。</b>
-    /// <c>ShouldCompilePermutation</c> で除かれる組 (Lumen の Inline の HitLighting など) や、組から決まる 2 つの定義
-    /// (<c>CapsuleShadowShaders</c> の <c>LIGHT_SOURCE_MODE</c> と <c>APPLY_TO_BENT_NORMAL</c>) の、実在しない組み合わせである。
-    /// 読むと、その組み合わせで宣言が無いと報告していた。
-    /// </para>
-    /// <para>同じ単位のクラスは定義するものが同じなので、どのクラスにもある組だけを使えば足りる。</para>
-    /// <para>
-    /// 値の決まらない定義どうしの組 (同じ式を別の定数と比べた定義。<c>UnrealShaderClasses</c> の <c>ComparisonExclusions</c>) は、定義の名前のまま書いてある。
-    /// 構成の軸ではその名前がシンボルになる。その組を書いていないクラスでも、どちらかの定義の値が 0 なら同時には有効にならない。
-    /// </para>
-    /// </remarks>
+    // どのクラスでも同時には現れない値の組を、同時には有効にならない組 (VariantGroup) にする。
+    // classes はクラス (どれも見つかっている)。
+    // variants は構成の軸。両方の値が軸にある組だけを使う。
+    // 組の制約だけを持つ空間。
+    // エンジンがコンパイルしない組み合わせを、構成として読まない。
+    // ShouldCompilePermutation で除かれる組 (Lumen の Inline の HitLighting など) や、組から決まる 2 つの定義(CapsuleShadowShaders の LIGHT_SOURCE_MODE と APPLY_TO_BENT_NORMAL) の、実在しない組み合わせである。
+    // 読むと、その組み合わせで宣言が存在しないと報告していた。
+    // 同じ単位のクラスは定義するものが同じなので、どのクラスにもある組だけを使えば足りる。
+    // 値の決まらない定義どうしの組 (同じ式を別の定数と比べた定義。UnrealShaderClasses の ComparisonExclusions) は、定義の名前のまま書いてある。
+    // 構成の軸ではその名前がシンボルになる。その組を書いていないクラスでも、どちらかの定義の値が 0 なら同時には有効にならない。
     private static VariantSpace Exclusions(ImmutableArray<UnrealShaderClass?> classes, VariantSpace variants)
     {
         HashSet<(string, string)>? common = null;
@@ -859,7 +790,7 @@ public sealed partial record UnrealOptions
             => !VariantValues.TryParseAtom(atom, out _, out _) && variants.Symbols.Contains(atom);
     }
 
-    /// <summary>クラスがマクロに与える値。定義しなければ <c>"0"</c>、決まらなければ <see langword="null"/>。</summary>
+    // クラスがマクロに与える値。定義しなければ "0"、決まらなければ null。
     private static string? ClassDefine(UnrealShaderClass shaderClass, string name)
     {
         if (shaderClass.Defines.TryGetValue(name, out string? value))
@@ -878,9 +809,7 @@ public sealed partial record UnrealOptions
         return "0";
     }
 
-    /// <summary>
-    /// コンパイラのフラグと、それを見てエンジンが定義するマクロ (UE 5.5 の <c>ShaderFormatD3D.cpp</c>、シェーダーモデル 6.6 以上)。
-    /// </summary>
+    /// <summary>コンパイラのフラグと、それを見てエンジンが定義するマクロ (UE 5.5 の <c>ShaderFormatD3D.cpp</c>、シェーダーモデル 6.6 以上)。</summary>
     public static ImmutableArray<(string Flag, string Macro)> CompilerFlagMacros { get; } =
     [
         ("CFLAG_InlineRayTracing", "PLATFORM_SUPPORTS_INLINE_RAY_TRACING"),
@@ -890,9 +819,7 @@ public sealed partial record UnrealOptions
     /// <summary>
     /// PC の Direct3D 12 (<c>PCD3D_SM6</c>) で、エンジンがどのシェーダーにも定義するマクロ (UE 5.5 の <c>ShaderFormatD3D.cpp</c>)。
     /// </summary>
-    /// <remarks>
-    /// シェーダーモデル 6.6 でコンパイルする場合の値である。コンパイラのフラグで決まるものは <see cref="CompilerFlagMacros"/> にある。
-    /// </remarks>
+    /// <remarks>シェーダーモデル 6.6 でコンパイルする場合の値である。コンパイラのフラグで決まるものは <see cref="CompilerFlagMacros"/> にある。</remarks>
     public static ImmutableDictionary<string, string> PcD3DSm6Macros { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -912,9 +839,7 @@ public sealed partial record UnrealOptions
             ["__SHADER_TARGET_MINOR"] = "6",
         }.ToImmutableDictionary(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 登録から作る単位に定義する、シェーダープラットフォームのマクロ。
-    /// </summary>
+    /// <summary>登録から作る単位に定義する、シェーダープラットフォームのマクロ。</summary>
     /// <remarks>
     /// 分かっているのは PC の Direct3D 12 (<c>PCD3D_SM6</c>) を DXC でコンパイルする場合だけである。
     /// ほかのプラットフォームでは定義しない (設定の <c>defines</c> で与える)。
@@ -943,12 +868,9 @@ public sealed partial record UnrealOptions
     }
 
     /// <summary>
-    /// エンジンが、シェーダープラットフォームの設定 (<c>DataDrivenPlatformInfo.ini</c>) からそのまま決めるマクロと、その設定のキー
-    /// (UE 5.5 の <c>ShaderCompiler.cpp</c> の <c>GlobalBeginCompileShader</c>)。
+    /// エンジンが、シェーダープラットフォームの設定 (<c>DataDrivenPlatformInfo.ini</c>) からそのまま決めるマクロと、その設定のキー(UE 5.5 の <c>ShaderCompiler.cpp</c> の <c>GlobalBeginCompileShader</c>)。
     /// </summary>
-    /// <remarks>
-    /// プロジェクトの設定 (コンソール変数) で決まるもの (<c>SUBSTRATE_ENABLED</c> など) は含めない。値はプロジェクトごとに違う。
-    /// </remarks>
+    /// <remarks>プロジェクトの設定 (コンソール変数) で決まるもの (<c>SUBSTRATE_ENABLED</c> など) は含めない。値はプロジェクトごとに違う。</remarks>
     public static ImmutableArray<(string Macro, string Key)> DataDrivenMacroKeys { get; } =
     [
         ("PLATFORM_SUPPORTS_CLIP_DISTANCE", "bSupportsClipDistance"),
@@ -967,14 +889,12 @@ public sealed partial record UnrealOptions
         ("PLATFORM_SUPPORTS_BARYCENTRICS_SEMANTIC", "SupportsBarycentricsSemantic"),
     ];
 
-    /// <summary>シェーダープラットフォームの設定から、<see cref="DataDrivenMacroKeys"/> のマクロを作る。</summary>
-    /// <param name="settings">設定の節 (<see cref="UnrealShaderLanguageVersions.ReadShaderPlatformSettings"/>)。</param>
-    /// <returns>マクロ。書いていないキーはエンジンの既定値 (<see cref="UnrealShaderLanguageVersions.DefaultTrueSettings"/> は 1、ほかは 0)。</returns>
-    /// <remarks>
-    /// 値は <c>true</c> / <c>false</c> か、機能の有無 (<c>Unsupported</c> / <c>RuntimeDependent</c> / <c>RuntimeGuaranteed</c>) である。
-    /// 機能の有無は、<c>Unsupported</c> 以外を 1 にする (エンジンも <c>!= ERHIFeatureSupport::Unsupported</c> で決める)。
-    /// <c>PLATFORM_MAX_SAMPLERS</c> は書いてあるときだけ定義する。
-    /// </remarks>
+    // シェーダープラットフォームの設定から、DataDrivenMacroKeys のマクロを作る。
+    // settings は設定の節 (UnrealShaderLanguageVersions.ReadShaderPlatformSettings)。
+    // マクロ。書いていないキーはエンジンの既定値 (UnrealShaderLanguageVersions.DefaultTrueSettings は 1、ほかは 0)。
+    // 値は true / false か、機能の有無 (Unsupported / RuntimeDependent / RuntimeGuaranteed) である。
+    // 機能の有無は、Unsupported 以外を 1 にする (エンジンも != ERHIFeatureSupport::Unsupported で決める)。
+    // PLATFORM_MAX_SAMPLERS は書いてあるときだけ定義する。
     internal static ImmutableDictionary<string, string> CreateDataDrivenMacros(ImmutableDictionary<string, string> settings)
     {
         ImmutableDictionary<string, string>.Builder macros = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
@@ -1000,9 +920,7 @@ public sealed partial record UnrealOptions
         return macros.ToImmutable();
     }
 
-    /// <summary>
-    /// この設定の、意味解析に渡す環境を作る。
-    /// </summary>
+    /// <summary>この設定の、意味解析に渡す環境を作る。</summary>
     /// <param name="variants">どの単位にも共通する構成の空間 (パーミュテーション)。</param>
     /// <returns>環境。</returns>
     public HlslEnvironment CreateEnvironment(VariantSpace? variants = null)
@@ -1039,20 +957,12 @@ public sealed partial record UnrealOptions
         });
     }
 
-    /// <summary>
-    /// エンジンの前処理が置き換える名前 (UE 5.5 の <c>ShaderPreprocessor.cpp</c>)。
-    /// </summary>
-    /// <remarks>
-    /// <c>TEXT("…")</c> は、ShaderPrint の文字列 (<c>FShaderPrintText</c>) に置き換わる。シェーダーの中に定義は無い。
-    /// </remarks>
+    /// <summary>エンジンの前処理が置き換える名前 (UE 5.5 の <c>ShaderPreprocessor.cpp</c>)。</summary>
+    /// <remarks><c>TEXT("…")</c> は、ShaderPrint の文字列 (<c>FShaderPrintText</c>) に置き換わる。シェーダーの中に定義は無い。</remarks>
     public static ImmutableHashSet<string> PreprocessorDefinedNames { get; } = ImmutableHashSet.Create(StringComparer.Ordinal, "TEXT");
 
-    /// <summary>
-    /// エンジンの前処理が、どのシェーダーにも定義を足す関数 (UE 5.5 の <c>ShaderPreprocessor.cpp</c>)。
-    /// </summary>
-    /// <remarks>
-    /// シェーダーの中の <c>TEXT("…")</c> の文字を引く関数である。<c>ShaderPrintCommon.ush</c> は宣言だけを書く。
-    /// </remarks>
+    /// <summary>エンジンの前処理が、どのシェーダーにも定義を足す関数 (UE 5.5 の <c>ShaderPreprocessor.cpp</c>)。</summary>
+    /// <remarks>シェーダーの中の <c>TEXT("…")</c> の文字を引く関数である。<c>ShaderPrintCommon.ush</c> は宣言だけを書く。</remarks>
     public static ImmutableHashSet<string> EngineDefinedFunctions { get; } =
         ImmutableHashSet.Create(StringComparer.Ordinal, "ShaderPrintGetChar", "ShaderPrintGetOffset", "ShaderPrintGetHash");
 
@@ -1061,13 +971,13 @@ public sealed partial record UnrealOptions
     /// エンジンはマテリアルを翻訳するときに <c>IS_MATERIAL_SHADER=1</c> を定義する (UE 5.5 の <c>HLSLMaterialTranslator.cpp</c>)。
     /// エンジンのヘッダ (<c>LumenRadianceCacheMarkCommon.ush</c> など) は、このマクロで宣言を切り替える。
     /// <para>
-    /// <b>ブレンドモードは、既定のマテリアルと同じ不透明 (<c>MATERIALBLENDING_SOLID=1</c>) にする。</b>
+    /// ブレンドモードは、既定のマテリアルと同じ不透明 (<c>MATERIALBLENDING_SOLID=1</c>) にする。
     /// エンジンはマテリアルのブレンドモードから <c>MATERIALBLENDING_*</c> のどれか 1 つを必ず定義する (UE 5.5 の <c>MaterialShared.cpp</c>)。
     /// どれも定義しないと、どのマテリアルにも無い構成を読み、どの <c>#elif</c> にも入らない関数を値を返さないと報告していた
     /// (<c>MobileBasePassPixelShader.usf</c> の <c>FrameBufferBlendOp</c>)。
     /// </para>
     /// <para>
-    /// <b>仮想テクスチャのサンプル数は、既定のマテリアルと同じ 0 にする</b> (<c>NUM_VIRTUALTEXTURE_SAMPLES</c>、<c>NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS</c>)。
+    /// 仮想テクスチャのサンプル数は、既定のマテリアルと同じ 0 にする (<c>NUM_VIRTUALTEXTURE_SAMPLES</c>、<c>NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS</c>)。
     /// エンジンはマテリアルを翻訳するときに、サンプル数を必ず定義する (UE 5.5 の <c>HLSLMaterialTranslator.cpp</c>)。
     /// 定義しないと、<c>VirtualTextureCommon.ush</c> の <c>#ifndef NUM_VIRTUALTEXTURE_SAMPLES</c> の <c>#error</c> に到達し、
     /// <c>RayTracingMaterialHitShaders.usf</c> などをコンパイルされない構成と伝えていた (CF0104)。
@@ -1080,7 +990,7 @@ public sealed partial record UnrealOptions
             .Add("NUM_VIRTUALTEXTURE_SAMPLES", "0")
             .Add("NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS", "0");
 
-    /// <summary>マテリアルのシェーダー (<c>/Engine/Generated/Material.ush</c> を取り込むもの) に、<see cref="MaterialShaderMacros"/> を足す手続きを作る。</summary>
+    // マテリアルのシェーダー (/Engine/Generated/Material.ush を取り込むもの) に、MaterialShaderMacros を足す手続きを作る。
     private static Func<string, IIncludeResolver?, ImmutableDictionary<string, string>> CreateMaterialMacroSelector()
     {
         ConcurrentDictionary<string, bool> materialByFile = new(StringComparer.OrdinalIgnoreCase);
@@ -1090,23 +1000,18 @@ public sealed partial record UnrealOptions
             : ImmutableDictionary<string, string>.Empty;
     }
 
-    /// <summary>
-    /// HLSL 2021 で読むシェーダーにだけ定義するマクロ。
-    /// </summary>
+    /// <summary>HLSL 2021 で読むシェーダーにだけ定義するマクロ。</summary>
     /// <remarks>
-    /// エンジンは C++ でシェーダーに <c>CFLAG_HLSL2021</c> を立てると、DXC に <c>-HV 2021</c> を渡し、
-    /// <c>COMPILER_SUPPORTS_HLSL2021=1</c> を定義する (<c>ShaderCompiler.cpp</c>)。
+    /// エンジンは C++ でシェーダーに <c>CFLAG_HLSL2021</c> を立てると、DXC に <c>-HV 2021</c> を渡し、<c>COMPILER_SUPPORTS_HLSL2021=1</c> を定義する (<c>ShaderCompiler.cpp</c>)。
     /// </remarks>
     public static ImmutableDictionary<string, string> Hlsl2021Macros { get; } =
         ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal).Add("COMPILER_SUPPORTS_HLSL2021", "1");
 
-    /// <summary>
-    /// この設定で定義するマクロ。既定のマクロ (<see cref="DefaultPredefinedMacros"/>) に、言語のバージョンで決まるものを足す。
-    /// </summary>
+    /// <summary>この設定で定義するマクロ。既定のマクロ (<see cref="DefaultPredefinedMacros"/>) に、言語のバージョンで決まるものを足す。</summary>
     /// <remarks>
-    /// <b>HLSL 2021 なら <c>COMPILER_SUPPORTS_HLSL2021=1</c> を定義する。</b>
-    /// エンジンは C++ でシェーダーに <c>CFLAG_HLSL2021</c> を立てると、DXC に <c>-HV 2021</c> を渡し、このマクロを定義する
-    /// (<c>ShaderCompiler.cpp</c>)。エンジンのヘッダ (<c>DoubleFloat.ush</c> など) は、このマクロで HLSL 2021 の書き方に切り替える。
+    /// HLSL 2021 なら <c>COMPILER_SUPPORTS_HLSL2021=1</c> を定義する。
+    /// エンジンは C++ でシェーダーに <c>CFLAG_HLSL2021</c> を立てると、DXC に <c>-HV 2021</c> を渡し、このマクロを定義する(<c>ShaderCompiler.cpp</c>)。
+    /// エンジンのヘッダ (<c>DoubleFloat.ush</c> など) は、このマクロで HLSL 2021 の書き方に切り替える。
     /// 定義しないと、<c>hlsl: version: 2021</c> にしても 2018 向けの分岐を読むことになる。
     /// </remarks>
     public ImmutableDictionary<string, string> PredefinedMacros

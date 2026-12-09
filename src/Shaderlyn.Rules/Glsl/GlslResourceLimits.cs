@@ -2,13 +2,11 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 組み込みの整数の定数 (<c>gl_MaxDrawBuffers</c> など) の値。glslang 16.6.0 の既定の資源 (<c>glslang -c</c> が出す値) と同じ。
-/// </summary>
-/// <remarks>glslang は、この値を定数として畳んで添字や配列の大きさを検査する。</remarks>
+// 組み込みの整数の定数 (gl_MaxDrawBuffers など) の値。glslang 16.6.0 の既定の資源 (glslang -c が出す値) と同じ。
+// glslang は、この値を定数として畳んで添字や配列の大きさを検査する。
 internal static class GlslResourceLimits
 {
-    /// <summary>名前と値。</summary>
+    // 名前と値。
     public static FrozenDictionary<string, int> Values { get; } = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         ["gl_MaxLights"] = 32,

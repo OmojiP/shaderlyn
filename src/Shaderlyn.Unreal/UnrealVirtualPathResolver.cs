@@ -5,12 +5,10 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// Unreal の仮想パス (<c>/Engine/Private/Common.ush</c>) をディスクのファイルに解決する。
-/// </summary>
+/// <summary>Unreal の仮想パス (<c>/Engine/Private/Common.ush</c>) をディスクのファイルに解決する。</summary>
 /// <remarks>
 /// <para>
-/// <b>Unreal のシェーダーは、ディスクの場所ではなく仮想パスで取り込む。</b>
+/// Unreal のシェーダーは、ディスクの場所ではなく仮想パスで取り込む。
 /// エンジンは <c>/Engine</c> を <c>Engine/Shaders</c> に、プラグインは <c>/Plugin/名前</c> をプラグインの <c>Shaders</c> に割り当てる
 /// (C++ の <c>AddShaderSourceDirectoryMapping</c>)。割り当ては設定で与える (<see cref="UnrealOptions"/>)。
 /// </para>
@@ -30,9 +28,9 @@ public sealed class UnrealVirtualPathResolver : IIncludeResolver
     {
     }
 
-    /// <summary>割り当てと、読み込みを許す範囲から作る。</summary>
-    /// <param name="mappings">仮想パス (<c>/Engine</c>) から、ディスクのフォルダーへの割り当て。</param>
-    /// <param name="boundary">読み込みを許す範囲。<see langword="null"/> なら制限しない。</param>
+    // 割り当てと、読み込みを許す範囲から作る。
+    // mappings は仮想パス (/Engine) から、ディスクのフォルダーへの割り当て。
+    // boundary は読み込みを許す範囲。null なら制限しない。
     internal UnrealVirtualPathResolver(IReadOnlyDictionary<string, string> mappings, IncludeBoundary? boundary)
     {
         ArgumentNullException.ThrowIfNull(mappings);
@@ -66,9 +64,9 @@ public sealed class UnrealVirtualPathResolver : IIncludeResolver
         return false;
     }
 
-    /// <summary>仮想パスの書き方を揃える (<c>/</c> で始め、末尾の <c>/</c> を外す)。</summary>
-    /// <param name="virtualPath">仮想パス。</param>
-    /// <returns>揃えた仮想パス。</returns>
+    // 仮想パスの書き方を揃える (/ で始め、末尾の / を外す)。
+    // virtualPath は仮想パス。
+    // 揃えた仮想パス。
     private static string Normalize(string virtualPath)
     {
         string normalized = virtualPath.Replace('\\', '/').TrimEnd('/');

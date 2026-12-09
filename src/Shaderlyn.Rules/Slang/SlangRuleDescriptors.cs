@@ -2,18 +2,13 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang にしか無いルール (SG) の定義。
-/// </summary>
-/// <remarks>
-/// どれも slangc 2026.19 が誤りにするもので、slangc に読ませて確かめた。
-/// 番号は、同じ種類の GLSL のルール (GL) にそろえる。
-/// </remarks>
+// Slang にしか無いルール (SG) の定義。
+// どれも slangc 2026.19 が誤りにするもので、slangc に読ませて確かめた。番号は、同じ種類の GLSL のルール (GL) にそろえる。
 internal static class SlangRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";
 
-    /// <summary>リテラルの書き方が正しくない。</summary>
+    // リテラルの書き方が正しくない。
     public static DiagnosticDescriptor InvalidLiteral { get; } = new(
         id: "SG0004",
         title: "リテラルの書き方が正しくありません",
@@ -24,7 +19,7 @@ internal static class SlangRuleDescriptors
             + "64 ビットの整数に収まらない整数のリテラルを書いています。slangc は字句の誤り (E10001・E10007・E10008・E10009・E10012・E10013) にします。",
         helpLinkUri: DocumentationLinks.For("SG0004"));
 
-    /// <summary>UTF-8 として読めないバイト。</summary>
+    // UTF-8 として読めないバイト。
     public static DiagnosticDescriptor InvalidUtf8 { get; } = new(
         id: "SG0005",
         title: "UTF-8 として認識できないバイトがあります",
@@ -35,7 +30,7 @@ internal static class SlangRuleDescriptors
             + "slangc はソースを UTF-8 として扱うため、字句の誤り (E10006) にします。",
         helpLinkUri: DocumentationLinks.For("SG0005"));
 
-    /// <summary>その場所に書けない宣言。</summary>
+    // その場所に書けない宣言。
     public static DiagnosticDescriptor DeclarationNotAllowed { get; } = new(
         id: "SG0101",
         title: "この宣言はここに書けません",
@@ -48,7 +43,7 @@ internal static class SlangRuleDescriptors
             + "extension のジェネリックの仮引数に既定値を書いているか、名前が存在しない enum class か、型と extension の中の演算子 (operator() を除く) か、インターフェイスの __init と property の要件の本体か、[COM] のインターフェイスの associatedtype を書いています。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0101"));
 
-    /// <summary>修飾子をその宣言に書けない。</summary>
+    // 修飾子をその宣言に書けない。
     public static DiagnosticDescriptor ModifierNotAllowed { get; } = new(
         id: "SG0102",
         title: "この修飾子はここに書けません",
@@ -61,7 +56,7 @@ internal static class SlangRuleDescriptors
             + "static の特殊化定数、push constant でもある特殊化定数、標準のモジュールにだけ書ける修飾子 (__magic_type など)、インターフェイスの要件でない関数の [MaybeDifferentiable]、インターフェイスの要件の [TreatAsDifferentiable] を書いています。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0102"));
 
-    /// <summary>レジスタの書き方が正しくないか、種類が資源の型と合わない。</summary>
+    // レジスタの書き方が正しくないか、種類が資源の型と合わない。
     public static DiagnosticDescriptor RegisterMismatch { get; } = new(
         id: "SG0103",
         title: "レジスタの書き方か種類が正しくありません",
@@ -72,7 +67,7 @@ internal static class SlangRuleDescriptors
             + "s はサンプラー、b は定数バッファーです。番号が存在しない register(t)、2 つ目が space でない register(s0, s1)、番号が存在しない space も報告します。slangc はコンパイルの誤り (E31222・E39008・E39009・E39010) にします。",
         helpLinkUri: DocumentationLinks.For("SG0103"));
 
-    /// <summary>形の合わない値どうしの演算子。</summary>
+    // 形の合わない値どうしの演算子。
     public static DiagnosticDescriptor WrongOperandTypes { get; } = new(
         id: "SG0301",
         title: "この型には演算子を使用できません",
@@ -84,7 +79,7 @@ internal static class SlangRuleDescriptors
             + "ビット演算とシフト (& | ^ ~ << >>) を浮動小数の値に使用しているものと、演算子を定義していない構造体の値に組み込みの演算子を使用しているもの、?: の 2 つの枝の型が合わないもの、ポインターでない構造体の値への ->、スカラーの値への添字、関数の名前の sizeof、関わりがない具体的な型どうしの is / as、as の右のインターフェイス、制約が存在しないジェネリックの型の値の is (右がインターフェイス) と算術の演算子、並べ方の型でない sizeof の 2 つ目、大きさの違う型どうしの bit_cast とインターフェイスの型への bit_cast も報告します。",
         helpLinkUri: DocumentationLinks.For("SG0301"));
 
-    /// <summary>書き換えられないメソッドの中で、フィールドに書き込んだ。</summary>
+    // 書き換えられないメソッドの中で、フィールドに書き込んだ。
     public static DiagnosticDescriptor NotWritable { get; } = new(
         id: "SG0309",
         title: "書き込めない値です",
@@ -96,7 +91,7 @@ internal static class SlangRuleDescriptors
             + "読み取り専用の資源 (StructuredBuffer・Texture2D など) の要素への書き込み (Interlocked の書き込み先・out の実引数・& を含む) も報告します。Access::Read のポインターの指す先と、get だけの property への書き込みも報告します。",
         helpLinkUri: DocumentationLinks.For("SG0309"));
 
-    /// <summary>条件がスカラーでない。</summary>
+    // 条件がスカラーでない。
     public static DiagnosticDescriptor ScalarConditionExpected { get; } = new(
         id: "SG0311",
         title: "条件にはスカラーの値が必要です",
@@ -107,7 +102,7 @@ internal static class SlangRuleDescriptors
             + "条件にできるのはスカラー (bool・int など) だけなので、slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0311"));
 
-    /// <summary>static const の初期値が定数式でない。</summary>
+    // static const の初期値が定数式でない。
     public static DiagnosticDescriptor StaticConstNotConstant { get; } = new(
         id: "SG0316",
         title: "static const の初期値には定数式が必要です",
@@ -117,7 +112,7 @@ internal static class SlangRuleDescriptors
         description: "関数の外の static const の初期値に、uniform・定数バッファーのメンバー・関数の外の変数の値か、利用者の関数やメソッドの呼び出しを使用しています。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0316"));
 
-    /// <summary>配列にできない型の配列。</summary>
+    // 配列にできない型の配列。
     public static DiagnosticDescriptor ArrayOfNonAddressable { get; } = new(
         id: "SG0403",
         title: "この型の配列は作れません",
@@ -127,7 +122,7 @@ internal static class SlangRuleDescriptors
         description: "ParameterBlock・大きさを決めない配列 (x[])・それを含む構造体の配列を宣言しています。それらはアドレスを持たない型なので、配列にできません。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0403"));
 
-    /// <summary>資源を包めない型に資源を入れた。</summary>
+    // 資源を包めない型に資源を入れた。
     public static DiagnosticDescriptor ResourceInContainer { get; } = new(
         id: "SG0404",
         title: "この型は資源を包めません",
@@ -138,7 +133,7 @@ internal static class SlangRuleDescriptors
             + "それをメンバーに持つ構造体を書いています。slangc はコンパイルの誤り (E38204・E30902) にします。",
         helpLinkUri: DocumentationLinks.For("SG0404"));
 
-    /// <summary>フィールドにできない型。</summary>
+    // フィールドにできない型。
     public static DiagnosticDescriptor ReferenceField { get; } = new(
         id: "SG0406",
         title: "この型はフィールドにできません",
@@ -149,7 +144,7 @@ internal static class SlangRuleDescriptors
             + "参照は値を持たないので、slangc はコンパイルの誤り (E30030) にします。",
         helpLinkUri: DocumentationLinks.For("SG0406"));
 
-    /// <summary>テクスチャの要素にできない型。</summary>
+    // テクスチャの要素にできない型。
     public static DiagnosticDescriptor InvalidTexelType { get; } = new(
         id: "SG0405",
         title: "テクスチャの要素にできない型です",
@@ -160,7 +155,7 @@ internal static class SlangRuleDescriptors
             + "要素にできるのは bool でないスカラーとベクトル (ITexelElement) だけなので、slangc はコンパイルの誤り (E38029) にします。",
         helpLinkUri: DocumentationLinks.For("SG0405"));
 
-    /// <summary>[NoDiscard] の関数の戻り値を捨てた。</summary>
+    // [NoDiscard] の関数の戻り値を捨てた。
     public static DiagnosticDescriptor DiscardedResult { get; } = new(
         id: "SG0338",
         title: "戻り値を使用しなければならない関数です",
@@ -170,7 +165,7 @@ internal static class SlangRuleDescriptors
         description: "[NoDiscard] を書いた関数・メソッドの戻り値を捨てています (文として呼ぶ、for の更新の式、括弧・?: の枝・&& と || の右に書いて捨てる)。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0338"));
 
-    /// <summary>取り除かれた宣言を使った。</summary>
+    // 取り除かれた宣言を使った。
     public static DiagnosticDescriptor RemovedDeclaration { get; } = new(
         id: "SG0341",
         title: "取り除かれた宣言を使用しています",
@@ -181,7 +176,7 @@ internal static class SlangRuleDescriptors
             + "言語のバージョン 2026 で取り除かれた書き方 (ベクトルを含んで成分が不足している値の作成と並び。float4(v.xy, 1)) も報告します。",
         helpLinkUri: DocumentationLinks.For("SG0341"));
 
-    /// <summary>インターフェイスの適合が循環している。</summary>
+    // インターフェイスの適合が循環している。
     public static DiagnosticDescriptor CyclicConformance { get; } = new(
         id: "SG0342",
         title: "インターフェイスの適合が循環しています",
@@ -192,7 +187,7 @@ internal static class SlangRuleDescriptors
             + "動的なディスパッチでは値の大きさが決まらないので、slangc はコンパイルの誤り (E41002・E41003) にします。",
         helpLinkUri: DocumentationLinks.For("SG0342"));
 
-    /// <summary>アクセスできない宣言を使った。</summary>
+    // アクセスできない宣言を使った。
     public static DiagnosticDescriptor NotAccessible { get; } = new(
         id: "SG0401",
         title: "その宣言にはアクセスできません",
@@ -203,7 +198,7 @@ internal static class SlangRuleDescriptors
             + "private のメンバーはその構造体 (と中の構造体) の中で、internal の宣言はそのモジュールの中でだけ使用できます。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0401"));
 
-    /// <summary>可視性の書き方が正しくない。</summary>
+    // 可視性の書き方が正しくない。
     public static DiagnosticDescriptor InvalidVisibility { get; } = new(
         id: "SG0402",
         title: "可視性の書き方が正しくありません",
@@ -214,7 +209,7 @@ internal static class SlangRuleDescriptors
             + "public の宣言 (関数・変数・typealias・public の構造体の public のメンバー) が public でない型を使用しています。slangc はコンパイルの誤り (E30603・E30601・E30604) にします。",
         helpLinkUri: DocumentationLinks.For("SG0402"));
 
-    /// <summary>定数の初期値が、自分自身に依っている。</summary>
+    // 定数の初期値が、自分自身に依っている。
     public static DiagnosticDescriptor CyclicConstant { get; } = new(
         id: "SG0317",
         title: "定数の初期値が自分自身に依っています",
@@ -224,7 +219,7 @@ internal static class SlangRuleDescriptors
         description: "static const の初期値が、直接か、ほかの static const を通して自分自身の値を使用しているか、ジェネリックの型の別の特殊化の同じ定数をたどり続けます (Loop<x + 1>::value)。値が決まらないので、slangc はコンパイルの誤り (E39998 など) にします。",
         helpLinkUri: DocumentationLinks.For("SG0317"));
 
-    /// <summary>switch と break / continue の書き方の誤り。</summary>
+    // switch と break / continue の書き方の誤り。
     public static DiagnosticDescriptor SwitchStatement { get; } = new(
         id: "SG0321",
         title: "switch と break / continue の書き方が正しくありません",
@@ -236,7 +231,7 @@ internal static class SlangRuleDescriptors
             + "switch の値が整数でも列挙型でもないか、case の値が定数でない変数です。slangc はコンパイルの誤り (E30003・E30004・E30602・E30605・E30607・E39999) にします。",
         helpLinkUri: DocumentationLinks.For("SG0321"));
 
-    /// <summary>属性の値が正しくない。</summary>
+    // 属性の値が正しくない。
     public static DiagnosticDescriptor InvalidAttributeValue { get; } = new(
         id: "SG0304",
         title: "属性の値が正しくありません",
@@ -248,7 +243,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E31102・E31103・E31123・E31209・E31211・E31210) にします。",
         helpLinkUri: DocumentationLinks.For("SG0304"));
 
-    /// <summary>初期値の無い static const。</summary>
+    // 初期値の無い static const。
     public static DiagnosticDescriptor StaticConstWithoutInitializer { get; } = new(
         id: "SG0318",
         title: "static const には初期値が必要です",
@@ -259,7 +254,7 @@ internal static class SlangRuleDescriptors
             + "インターフェイスの要件 (static const int N;) と extern の変数は除きます。",
         helpLinkUri: DocumentationLinks.For("SG0318"));
 
-    /// <summary>その宣言に使えない型。</summary>
+    // その宣言に使えない型。
     public static DiagnosticDescriptor InvalidDeclarationType { get; } = new(
         id: "SG0407",
         title: "この宣言には使用できない型です",
@@ -272,7 +267,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30009・E31300・E31301・E32000・E31218・E41001・E38024・E38050) にします。",
         helpLinkUri: DocumentationLinks.For("SG0407"));
 
-    /// <summary>大きさの決まらない型の使い方の誤り。</summary>
+    // 大きさの決まらない型の使い方の誤り。
     public static DiagnosticDescriptor UnsizedType { get; } = new(
         id: "SG0308",
         title: "大きさの決まらない型はここに使用できません",
@@ -284,7 +279,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30070・E30071・E30072・E30031・E31215) にします。",
         helpLinkUri: DocumentationLinks.For("SG0308"));
 
-    /// <summary>static の関数から、static でないメンバーを使っている。</summary>
+    // static の関数から、static でないメンバーを使っている。
     public static DiagnosticDescriptor NonStaticMemberFromStatic { get; } = new(
         id: "SG0344",
         title: "static でないメンバーは値から使用してください",
@@ -295,7 +290,7 @@ internal static class SlangRuleDescriptors
             + "static のメソッドと型には、そのメンバーを持つ値がありません。slangc はコンパイルの誤り (E30100・E30120) にします。",
         helpLinkUri: DocumentationLinks.For("SG0344"));
 
-    /// <summary>throw と try の書き方の誤り。</summary>
+    // throw と try の書き方の誤り。
     public static DiagnosticDescriptor ErrorHandling { get; } = new(
         id: "SG0345",
         title: "throw と try の書き方が正しくありません",
@@ -306,7 +301,7 @@ internal static class SlangRuleDescriptors
             + "関数の throws の列挙型と違う列挙型の値を throw しています。slangc はコンパイルの誤り (E30093・E30113・E30114・E30115・E30116) にします。",
         helpLinkUri: DocumentationLinks.For("SG0345"));
 
-    /// <summary>new を書かない class の作成。</summary>
+    // new を書かない class の作成。
     public static DiagnosticDescriptor ClassWithoutNew { get; } = new(
         id: "SG0346",
         title: "class の値は new で作ってください",
@@ -316,7 +311,7 @@ internal static class SlangRuleDescriptors
         description: "class の値を、new を書かずに作っています (MyClass()・(MyClass)4)。class は参照の型なので、slangc は new で作るものとしてコンパイルの誤り (E30066) にします。",
         helpLinkUri: DocumentationLinks.For("SG0346"));
 
-    /// <summary>継承と override の書き方の誤り。</summary>
+    // 継承と override の書き方の誤り。
     public static DiagnosticDescriptor InheritanceAndOverride { get; } = new(
         id: "SG0347",
         title: "継承と override の書き方が正しくありません",
@@ -329,7 +324,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30820・E30853・E30854・E30811・E30814・E30312・E31124・E31126) にします。",
         helpLinkUri: DocumentationLinks.For("SG0347"));
 
-    /// <summary>property と __subscript の書き方の誤り。</summary>
+    // property と __subscript の書き方の誤り。
     public static DiagnosticDescriptor AccessorForm { get; } = new(
         id: "SG0348",
         title: "property と __subscript の書き方が正しくありません",
@@ -340,7 +335,7 @@ internal static class SlangRuleDescriptors
             + "accessor に型が存在しない仮引数を書いているか、インターフェイスの property や __subscript の accessor の片方だけに既定の実装を書いています。slangc はコンパイルの誤り (E30901・E31112・E31108・E31109・E30621・E30318) にします。",
         helpLinkUri: DocumentationLinks.For("SG0348"));
 
-    /// <summary>ジェネリックの制約を満たさない型引数。</summary>
+    // ジェネリックの制約を満たさない型引数。
     public static DiagnosticDescriptor ConstraintNotSatisfied { get; } = new(
         id: "SG0349",
         title: "型引数がジェネリックの制約を満たしません",
@@ -354,7 +349,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E38029・E30440・E33180) にします。",
         helpLinkUri: DocumentationLinks.For("SG0349"));
 
-    /// <summary>微分する関数の、繰り返しの回数を決められないループと、展開できない [ForceUnroll] のループ。</summary>
+    // 微分する関数の、繰り返しの回数を決められないループと、展開できない [ForceUnroll] のループ。
     public static DiagnosticDescriptor LoopNeedsIterationCount { get; } = new(
         id: "SG0350",
         title: "ループの繰り返しの回数を決められません",
@@ -366,7 +361,7 @@ internal static class SlangRuleDescriptors
             + "[ForceUnroll] のループの回数が決まらないもの (条件で比較する値が uniform やエントリポイントの仮引数、回数が負の数) も、展開できないので誤り (E40020) です。",
         helpLinkUri: DocumentationLinks.For("SG0350"));
 
-    /// <summary>初期化子の並びが型に合わない。</summary>
+    // 初期化子の並びが型に合わない。
     public static DiagnosticDescriptor InitializerListMismatch { get; } = new(
         id: "SG0351",
         title: "初期化子の並びがこの型に合いません",
@@ -378,7 +373,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30513・E39999) にします。",
         helpLinkUri: DocumentationLinks.For("SG0351"));
 
-    /// <summary>コンパイル時の定数でなければならない実引数。</summary>
+    // コンパイル時の定数でなければならない実引数。
     public static DiagnosticDescriptor ArgumentMustBeConstant { get; } = new(
         id: "SG0352",
         title: "この実引数はコンパイル時の定数でなければなりません",
@@ -389,7 +384,7 @@ internal static class SlangRuleDescriptors
             + "offset は命令に埋め込むので、slangc はコンパイルの誤り (E40012) にします。__floatAsInt の実引数も、浮動小数のリテラルでなければなりません (E30084・E30085)。",
         helpLinkUri: DocumentationLinks.For("SG0352"));
 
-    /// <summary>構文の誤りのあるモジュールの import。</summary>
+    // 構文の誤りのあるモジュールの import。
     public static DiagnosticDescriptor ModuleHasErrors { get; } = new(
         id: "SG0353",
         title: "取り込んだモジュールに誤りがあります",
@@ -399,7 +394,7 @@ internal static class SlangRuleDescriptors
         description: "import したモジュール (それがたどって取り込んだモジュールを含む) に構文の誤りがあります。slangc はそのモジュールを読み込めないため、import の行もコンパイルの誤り (E39999) にします。",
         helpLinkUri: DocumentationLinks.For("SG0353"));
 
-    /// <summary>空でありうる値の並びの使い方。</summary>
+    // 空でありうる値の並びの使い方。
     public static DiagnosticDescriptor PackMayBeEmpty { get; } = new(
         id: "SG0354",
         title: "空でありうる並びには使用できません",
@@ -412,7 +407,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30411・E30412・E30415・E30440・E30430～E30437) にします。",
         helpLinkUri: DocumentationLinks.For("SG0354"));
 
-    /// <summary>ラムダ式の書き方の誤り。</summary>
+    // ラムダ式の書き方の誤り。
     public static DiagnosticDescriptor LambdaForm { get; } = new(
         id: "SG0355",
         title: "ラムダ式の書き方が正しくありません",
@@ -423,7 +418,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30111・E30112) にします。",
         helpLinkUri: DocumentationLinks.For("SG0355"));
 
-    /// <summary>アドレスを取れない値。</summary>
+    // アドレスを取れない値。
     public static DiagnosticDescriptor AddressNotTakable { get; } = new(
         id: "SG0356",
         title: "この値のアドレスは取れません",
@@ -434,7 +429,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30079・E31160) にします。",
         helpLinkUri: DocumentationLinks.For("SG0356"));
 
-    /// <summary>配列の大きさの式の誤り。</summary>
+    // 配列の大きさの式の誤り。
     public static DiagnosticDescriptor InvalidArraySize { get; } = new(
         id: "SG0357",
         title: "配列の大きさが正しくありません",
@@ -444,7 +439,7 @@ internal static class SlangRuleDescriptors
         description: "配列の大きさの式が 0 で割っているか、配列の大きさを負の数にしています。slangc はコンパイルの誤り (E30002・E30025) にします。",
         helpLinkUri: DocumentationLinks.For("SG0357"));
 
-    /// <summary>ジェネリックの仮引数の書き方の誤り。</summary>
+    // ジェネリックの仮引数の書き方の誤り。
     public static DiagnosticDescriptor GenericParameterForm { get; } = new(
         id: "SG0358",
         title: "ジェネリックの仮引数の書き方が正しくありません",
@@ -459,7 +454,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30624・E30625・E30401・E30117・E30855・E30408・E30441・E30522・E30122・E30402・E30404・E30413・E30416・E30852・E30850・E38014・E38207・E39999・E30075) にします。",
         helpLinkUri: DocumentationLinks.For("SG0358"));
 
-    /// <summary>インターフェイスの要件を満たしていない。</summary>
+    // インターフェイスの要件を満たしていない。
     public static DiagnosticDescriptor InterfaceRequirement { get; } = new(
         id: "SG0359",
         title: "インターフェイスの要件を満たしていません",
@@ -471,7 +466,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E38100・E38105・E41019・E36110) にします。",
         helpLinkUri: DocumentationLinks.For("SG0359"));
 
-    /// <summary>自分で書いた微分の関数と no_diff の書き方の誤り。</summary>
+    // 自分で書いた微分の関数と no_diff の書き方の誤り。
     public static DiagnosticDescriptor CustomDerivative { get; } = new(
         id: "SG0360",
         title: "微分の関数の書き方が正しくありません",
@@ -483,7 +478,7 @@ internal static class SlangRuleDescriptors
             + "微分する仮引数に __constref を書いているか、インターフェイスの要件と微分の関数を当てています。slangc はコンパイルの誤り (E31149・E31150・E31156・E38031・E38033・E38037・E30047・E38034・E38036・E31152・E31153) にします。",
         helpLinkUri: DocumentationLinks.For("SG0360"));
 
-    /// <summary>微分の型と [DerivativeMember] の書き方の誤り。</summary>
+    // 微分の型と [DerivativeMember] の書き方の誤り。
     public static DiagnosticDescriptor DifferentialType { get; } = new(
         id: "SG0361",
         title: "微分の型の書き方が正しくありません",
@@ -496,7 +491,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30121・E31130・E30310・E31132・E30125) にします。",
         helpLinkUri: DocumentationLinks.For("SG0361"));
 
-    /// <summary>実験中のモジュールの import。</summary>
+    // 実験中のモジュールの import。
     public static DiagnosticDescriptor ExperimentalModule { get; } = new(
         id: "SG0362",
         title: "実験中のモジュールを import するには、実験中の機能を有効にしてください",
@@ -507,7 +502,7 @@ internal static class SlangRuleDescriptors
             + "slangc は -experimental-feature を渡さない場合は読み込みません (E00104)。-experimental-feature でコンパイルする場合は、設定ファイルの slang: experimental-features を true にしてください。",
         helpLinkUri: DocumentationLinks.For("SG0362"));
 
-    /// <summary>実引数から決まらないジェネリックの型引数。</summary>
+    // 実引数から決まらないジェネリックの型引数。
     public static DiagnosticDescriptor GenericArgumentNotInferred { get; } = new(
         id: "SG0363",
         title: "ジェネリックの型引数が決まりません",
@@ -519,7 +514,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E30439・E30442・E39999) にします。f<int>() のように型引数を書いてください。",
         helpLinkUri: DocumentationLinks.For("SG0363"));
 
-    /// <summary>GetAttributeAtVertex に、頂点の入力でない値を渡している。</summary>
+    // GetAttributeAtVertex に、頂点の入力でない値を渡している。
     public static DiagnosticDescriptor AttributeAtVertexInput { get; } = new(
         id: "SG0364",
         title: "GetAttributeAtVertex に頂点の入力でない値を渡しています",
@@ -530,7 +525,7 @@ internal static class SlangRuleDescriptors
             + "局所変数・グローバル変数・ベクトルの成分と、nointerpolation (か pervertex) のないスカラーの入力を渡すと、slangc はコンパイルの誤り (E39027) にします。",
         helpLinkUri: DocumentationLinks.For("SG0364"));
 
-    /// <summary>そのステージで使用できない機能に、エントリポイントから届く。</summary>
+    // そのステージで使用できない機能に、エントリポイントから届く。
     public static DiagnosticDescriptor StageRestrictedFeature { get; } = new(
         id: "SG0365",
         title: "エントリポイントから、そのステージでは使用できない機能に届きます",
@@ -542,7 +537,7 @@ internal static class SlangRuleDescriptors
             + "エントリポイントから直接か間接にこれらに届くと、slangc はコンパイルの誤り (E36107・E36100) にします。",
         helpLinkUri: DocumentationLinks.For("SG0365"));
 
-    /// <summary>Slang の言語を選ぶ指令 (#language・#version) の誤りと食い違い。</summary>
+    // Slang の言語を選ぶ指令 (#language・#version) の誤りと食い違い。
     public static DiagnosticDescriptor LanguageDirective { get; } = new(
         id: "SG0366",
         title: "#language の指令が誤っているか、ほかの指令と一致しません",
@@ -554,7 +549,7 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E00121・E00126・E15206・E15207・E15208) にします。",
         helpLinkUri: DocumentationLinks.For("SG0366"));
 
-    /// <summary>条件の中の代入。</summary>
+    // 条件の中の代入。
     public static DiagnosticDescriptor AssignmentInCondition { get; } = new(
         id: "SG0343",
         title: "条件に代入は書けません",

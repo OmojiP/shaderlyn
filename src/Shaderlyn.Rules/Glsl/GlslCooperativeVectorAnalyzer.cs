@@ -9,36 +9,24 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 協調ベクトル (<c>GL_NV_cooperative_vector</c> の <c>coopvecNV&lt;T, N&gt;</c>) の使い方を検査する (GL0306 / GL0302 / GL0307 / CF0312)。
-/// glslang 16.6.0 の ParseHelper.cpp と ParseContextBase.cpp の協調ベクトルの検査を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <c>coopVecMatMulNV</c> と <c>coopVecMatMulAddNV</c> の解釈・M・K・行列の配置・転置の実引数、<c>coopVecOuterProductAccumulateNV</c> の行列の配置と解釈の実引数は、
-/// 定数の式でなければならない。<c>coopVecOuterProductAccumulateNV</c> の 2 つの協調ベクトルは、要素の型が同じでなければならない。
-/// </para>
-/// <para>
-/// 協調ベクトルの定数の添字は要素の数より小さくなければならず、成分の選択 (<c>.x</c>) は書けない。
-/// 定数でないと言い切れるのは、const の付いていない変数の名前だけ (特殊化の定数の式などは報告しない)。
-/// </para>
-/// </remarks>
+// 協調ベクトル (GL_NV_cooperative_vector の coopvecNV<T, N>) の使い方を検査する (GL0306 / GL0302 / GL0307 / CF0312)。
+// glslang 16.6.0 の ParseHelper.cpp と ParseContextBase.cpp の協調ベクトルの検査を移したもの。
+// coopVecMatMulNV と coopVecMatMulAddNV の解釈・M・K・行列の配置・転置の実引数、coopVecOuterProductAccumulateNV の行列の配置と解釈の実引数は、定数の式でなければならない。
+// coopVecOuterProductAccumulateNV の 2 つの協調ベクトルは、要素の型が同じでなければならない。
+// 協調ベクトルの定数の添字は要素の数より小さくなければならず、成分の選択 (.x) は書けない。定数でないと言い切れるのは、const の付いていない変数の名前だけ (特殊化の定数の式などは報告しない)。
 internal sealed class GlslCooperativeVectorAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.VariableArgumentRequired, GlslRuleDescriptors.NoMatchingBuiltin, GlslRuleDescriptors.IndexOutOfRange, HlslRuleDescriptors.MemberNotFound];
 
-    /// <summary>協調ベクトルの型。</summary>
+    // 協調ベクトルの型。
     private sealed record CoopVector(string Element, string Count)
     {
         public override string ToString() => $"coopvecNV<{Element}, {Count}>";
     }
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.CodeTokens.Any(t => t.Text == "coopvecNV"))
@@ -97,7 +85,7 @@ internal sealed class GlslCooperativeVectorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>協調ベクトルの組み込み関数の実引数。</summary>
+    // 協調ベクトルの組み込み関数の実引数。
     private static void CheckCall(GlslRequirements requirement, ExpressionTypeBinder binder, IdentifierExpressionSyntax callee, ExpressionSyntax[] arguments)
     {
         (int Index, string Name)[] constants = callee.Name switch
@@ -133,7 +121,7 @@ internal sealed class GlslCooperativeVectorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>const の付いていない変数の名前か。</summary>
+    // const の付いていない変数の名前か。
     private static bool IsVariable(ExpressionTypeBinder binder, ExpressionSyntax expression)
         => expression is IdentifierExpressionSyntax identifier
            && !identifier.Name.StartsWith("gl_", StringComparison.Ordinal)
@@ -163,7 +151,7 @@ internal sealed class GlslCooperativeVectorAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    /// <summary>型の引数 (要素の型、要素の数) から作る。</summary>
+    // 型の引数 (要素の型、要素の数) から作る。
     private static CoopVector? FromArguments(ImmutableArray<ShaderSyntaxToken> tokens)
         => tokens is [var element, { Kind: ShaderSyntaxKind.CommaToken }, .. var rest] && rest.Length > 0 && rest.All(t => t.Kind != ShaderSyntaxKind.CommaToken)
             ? new CoopVector(element.Text, string.Concat(rest.Select(t => t.Text)))

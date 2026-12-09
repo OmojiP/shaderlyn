@@ -4,59 +4,39 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.ShaderLab.Parsing;
 
-/// <summary>
-/// ShaderLab のソーステキストをトークン列へ分解する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>字句解析は決して例外を投げない。</b>
-/// 未知の文字は <see cref="SyntaxKind.BadToken"/> として 1 文字ずつ返し、
-/// 閉じられていない文字列やコメントはファイル末尾までを 1 つのトークンとして返す。
-/// 壊れた入力に対しても必ずトークン列が最後まで生成されることを保証しており、
-/// これがパーサの「例外を投げない」という性質の土台になっている。
-/// </para>
-/// <para>
-/// 生成されるトークンの <see cref="SyntaxToken.FullSpan"/> は隙間なく連結し、
-/// 全体でファイル全体を覆う。この性質はラウンドトリップテストで検証している。
-/// </para>
-/// </remarks>
+// ShaderLab のソーステキストをトークン列へ分解する。
+// 字句解析は決して例外を投げない。未知の文字は SyntaxKind.BadToken として 1 文字ずつ返し、閉じられていない文字列やコメントはファイル末尾までを 1 つのトークンとして返す。
+// 壊れた入力に対しても必ずトークン列が最後まで生成されることを保証しており、これがパーサの「例外を投げない」という性質の土台になっている。
+// 生成されるトークンの SyntaxToken.FullSpan は隙間なく連結し、全体でファイル全体を覆う。この性質はラウンドトリップテストで検証している。
 internal sealed class ShaderLabLexer
 {
     private readonly SourceText _text;
     private readonly List<LexerDiagnostic> _diagnostics = [];
 
-    /// <summary>trivia を集める作業用の Builder。トークンごとに作らず使い回す (<see cref="LexTrivia"/> は入れ子に呼ばれない)。</summary>
+    // trivia を集める作業用の Builder。トークンごとに作らず使い回す (LexTrivia は入れ子に呼ばれない)。
     private readonly ImmutableArray<SyntaxTrivia>.Builder _trivia = ImmutableArray.CreateBuilder<SyntaxTrivia>();
 
     private int _position;
 
-    /// <summary>まだ最初のトークンを読んでいないか (ファイルの先頭の trivia を読んでいるか)。</summary>
+    // まだ最初のトークンを読んでいないか (ファイルの先頭の trivia を読んでいるか)。
     private bool _beforeFirstToken = true;
 
-    /// <summary>
-    /// 字句解析ツールを生成する。
-    /// </summary>
-    /// <param name="text">解析対象のソーステキスト。</param>
+    // 字句解析ツールを生成する。
+    // text は解析対象のソーステキスト。
     public ShaderLabLexer(SourceText text)
     {
         ArgumentNullException.ThrowIfNull(text);
         _text = text;
     }
 
-    /// <summary>
-    /// 字句解析の過程で検出した問題。
-    /// </summary>
-    /// <param name="Span">問題のある範囲。</param>
-    /// <param name="Message">問題の内容。</param>
+    // 字句解析の過程で検出した問題。
+    // Span は問題のある範囲。
+    // Message は問題の内容。
     public readonly record struct LexerDiagnostic(TextSpan Span, string Message);
 
-    /// <summary>
-    /// ソーステキスト全体をトークン列へ分解する。
-    /// </summary>
-    /// <param name="diagnostics">字句解析の過程で検出した問題。</param>
-    /// <returns>
-    /// トークンの列。末尾には必ず <see cref="SyntaxKind.EndOfFileToken"/> が 1 つ含まれる。
-    /// </returns>
+    // ソーステキスト全体をトークン列へ分解する。
+    // diagnostics は字句解析の過程で検出した問題。
+    // トークンの列。末尾には必ず SyntaxKind.EndOfFileToken が 1 つ含まれる。
     public ImmutableArray<SyntaxToken> Lex(out ImmutableArray<LexerDiagnostic> diagnostics)
     {
         ImmutableArray<SyntaxToken>.Builder tokens = ImmutableArray.CreateBuilder<SyntaxToken>();
@@ -76,32 +56,19 @@ internal sealed class ShaderLabLexer
         return tokens.ToImmutable();
     }
 
-    /// <summary>空白として読み飛ばす文字か。</summary>
-    /// <param name="c">文字。</param>
-    /// <returns>空白なら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>ファイルの先頭 (最初のトークンより前) だけ、Unity に合わせて読み方を変える</b> (Unity 6.6 で確かめた)。
-    /// </para>
-    /// <list type="bullet">
-    ///   <item><description>
-    ///     重なった BOM (U+FEFF) は空白として読む。Unity は BOM が 2 つ重なっていても読める
-    ///     (1 つ目は読み込みで取り除いている。重なっていることは UN0002 で伝える)。
-    ///   </description></item>
-    ///   <item><description>
-    ///     ノーブレークスペース (U+00A0) は空白として読まない。.NET では空白だが、Unity は「expecting TOK_SHADER」の構文エラーにする。
-    ///   </description></item>
-    /// </list>
-    /// </remarks>
+    // 空白として読み飛ばす文字か。
+    // c は文字。
+    // 空白なら true。
+    // ファイルの先頭 (最初のトークンより前) だけ、Unity に合わせて読み方を変える (Unity 6.6 で確かめた)。
+    // 重なった BOM (U+FEFF) は空白として読む。Unity は BOM が 2 つ重なっていても読める(1 つ目は読み込みで取り除いている。重なっていることは UN0002 で伝える)。
+    // ノーブレークスペース (U+00A0) は空白として読まない。.NET では空白だが、Unity は「expecting TOK_SHADER」の構文エラーにする。
     private bool IsWhiteSpaceTrivia(char c)
         => _beforeFirstToken
             ? c == '﻿' || (char.IsWhiteSpace(c) && c != ' ')
             : char.IsWhiteSpace(c);
 
-    /// <summary>
-    /// 先行 trivia、トークン本体、後続 trivia をこの順に読んで 1 つのトークンを組み立てる。
-    /// </summary>
-    /// <returns>読み取ったトークン。</returns>
+    // 先行 trivia、トークン本体、後続 trivia をこの順に読んで 1 つのトークンを組み立てる。
+    // 読み取ったトークン。
     private SyntaxToken LexToken()
     {
         ImmutableArray<SyntaxTrivia> leading = LexTrivia(isTrailing: false);
@@ -119,19 +86,11 @@ internal sealed class ShaderLabLexer
         return new SyntaxToken(kind, span, text, leading, trailing, valueText);
     }
 
-    /// <summary>
-    /// 空白・改行・コメントを読み進める。
-    /// </summary>
-    /// <param name="isTrailing">
-    /// 後続 trivia として読んでいるかどうか。後続の場合は改行を 1 つ読んだ時点で打ち切る。
-    /// </param>
-    /// <returns>読み取った trivia の列。</returns>
-    /// <remarks>
-    /// 後続 trivia を改行までで打ち切るのは Roslyn と同じ帰属規則である。
-    /// これにより行末コメントは直前のトークンに付き、
-    /// 次の行の先頭にあるコメントは次のトークンに付く。
-    /// 抑制コメントを「どの行に対する指示か」で解釈するために必要な区別である。
-    /// </remarks>
+    // 空白・改行・コメントを読み進める。
+    // isTrailing は後続 trivia として読んでいるかどうか。後続の場合は改行を 1 つ読んだ時点で打ち切る。
+    // 読み取った trivia の列。
+    // 後続 trivia を改行までで打ち切るのは Roslyn と同じ帰属規則である。これにより行末コメントは直前のトークンに付き、次の行の先頭にあるコメントは次のトークンに付く。
+    // 抑制コメントを「どの行に対する指示か」で解釈するために必要な区別である。
     private ImmutableArray<SyntaxTrivia> LexTrivia(bool isTrailing)
     {
         ImmutableArray<SyntaxTrivia>.Builder trivia = _trivia;
@@ -190,15 +149,9 @@ internal sealed class ShaderLabLexer
         return trivia.ToImmutable();
     }
 
-    /// <summary>
-    /// 複数行コメントを読み進める。
-    /// </summary>
-    /// <returns>読み取った trivia。</returns>
-    /// <remarks>
-    /// 閉じられていない場合はファイル末尾までをコメントとみなし、診断を 1 件出す。
-    /// 例外にせず読み進めるのは、閉じ忘れの 1 か所で解析が止まると
-    /// ファイル内の他の問題が一切報告されなくなるためである。
-    /// </remarks>
+    // 複数行コメントを読み進める。
+    // 読み取った trivia。
+    // 閉じられていない場合はファイル末尾までをコメントとみなし、診断を 1 件出す。例外にせず読み進めるのは、閉じ忘れの 1 か所で解析が止まるとファイル内の他の問題が一切報告されなくなるためである。
     private SyntaxTrivia LexMultiLineComment()
     {
         int start = _position;
@@ -222,10 +175,8 @@ internal sealed class ShaderLabLexer
         return new SyntaxTrivia(SyntaxKind.MultiLineCommentTrivia, TextSpan.FromBounds(start, _position));
     }
 
-    /// <summary>
-    /// トークン本体を 1 つ読み進める。
-    /// </summary>
-    /// <returns>読み取ったトークンの種別と、文字列リテラルの場合はその値。</returns>
+    // トークン本体を 1 つ読み進める。
+    // 読み取ったトークンの種別と、文字列リテラルの場合はその値。
     private (SyntaxKind Kind, string? ValueText) LexTokenCore()
     {
         if (_position >= _text.Length)
@@ -274,15 +225,9 @@ internal sealed class ShaderLabLexer
         return (SyntaxKind.BadToken, null);
     }
 
-    /// <summary>
-    /// 二重引用符で囲まれた文字列を読み進める。
-    /// </summary>
-    /// <returns>トークンの種別と、引用符を外した値。</returns>
-    /// <remarks>
-    /// ShaderLab の文字列にエスケープシーケンスは無い。
-    /// シェーダー名・表示名・タグの値のいずれも、引用符で囲んだ生の文字列である。
-    /// 改行をまたぐこともできないため、改行に達した時点で閉じ忘れとみなす。
-    /// </remarks>
+    // 二重引用符で囲まれた文字列を読み進める。
+    // トークンの種別と、引用符を外した値。
+    // ShaderLab の文字列にエスケープシーケンスは無い。シェーダー名・表示名・タグの値のいずれも、引用符で囲んだ生の文字列である。改行をまたぐこともできないため、改行に達した時点で閉じ忘れとみなす。
     private (SyntaxKind Kind, string? ValueText) LexStringLiteral()
     {
         int start = _position;
@@ -306,28 +251,13 @@ internal sealed class ShaderLabLexer
         return (SyntaxKind.StringLiteralToken, _text.ToString(TextSpan.FromBounds(start + 1, _position - 1)));
     }
 
-    /// <summary>
-    /// 数値、または数字で始まる識別子を読み進める。
-    /// </summary>
-    /// <returns>トークンの種別。</returns>
-    /// <remarks>
-    /// <para>
-    /// 符号・小数点・指数表記を受け付ける。値の妥当性 (範囲や桁数) は検査しない。
-    /// 数値として解釈できるかどうかは、その値が何を表すかを知っている構文解析側で判断する。
-    /// </para>
-    /// <para>
-    /// <b>ShaderLab には数字で始まる識別子がある。</b>
-    /// プロパティの型名 <c>2D</c> / <c>3D</c> / <c>2DArray</c> がそれで、
-    /// これらを数値と識別子に分割してしまうと、
-    /// テクスチャプロパティを持つほぼすべてのシェーダーが構文エラーになる。
-    /// そのため数字の並びの直後に英字が続く場合は、全体を識別子として読み直す。
-    /// </para>
-    /// <para>
-    /// 指数表記との区別は「<c>e</c> の後ろに (符号付きの) 数字が続くか」で行う。
-    /// <c>1e-5</c> は数値、<c>2D</c> は識別子になる。
-    /// 符号が付いている場合 (<c>-1</c> など) は識別子になりえないため、この読み直しは行わない。
-    /// </para>
-    /// </remarks>
+    // 数値、または数字で始まる識別子を読み進める。
+    // トークンの種別。
+    // 符号・小数点・指数表記を受け付ける。値の妥当性 (範囲や桁数) は検査しない。数値として解釈できるかどうかは、その値が何を表すかを知っている構文解析側で判断する。
+    // ShaderLab には数字で始まる識別子がある。
+    // プロパティの型名 2D / 3D / 2DArray がそれで、これらを数値と識別子に分割してしまうと、テクスチャプロパティを持つほぼすべてのシェーダーが構文エラーになる。
+    // そのため数字の並びの直後に英字が続く場合は、全体を識別子として読み直す。
+    // 指数表記との区別は「e の後ろに (符号付きの) 数字が続くか」で行う。1e-5 は数値、2D は識別子になる。符号が付いている場合 (-1 など) は識別子になりえないため、この読み直しは行わない。
     private (SyntaxKind Kind, string? ValueText) LexNumericLiteral()
     {
         bool hasSign = _text[_position] is '-' or '+';
@@ -379,10 +309,8 @@ internal sealed class ShaderLabLexer
         return (SyntaxKind.NumericLiteralToken, null);
     }
 
-    /// <summary>
-    /// 識別子を読み進める。埋め込みコードブロックの開始キーワードだった場合はブロック全体を読む。
-    /// </summary>
-    /// <returns>トークンの種別。</returns>
+    // 識別子を読み進める。埋め込みコードブロックの開始キーワードだった場合はブロック全体を読む。
+    // トークンの種別。
     private (SyntaxKind Kind, string? ValueText) LexIdentifierOrProgramBlock()
     {
         int start = _position;
@@ -403,30 +331,15 @@ internal sealed class ShaderLabLexer
         return (SyntaxKind.IdentifierToken, null);
     }
 
-    /// <summary>
-    /// 埋め込みコードブロックの中身を、対応する終了キーワードまで読み飛ばす。
-    /// </summary>
-    /// <param name="blockStart">ブロック開始位置 (開始キーワードの先頭)。</param>
-    /// <param name="startKeyword">開始キーワード。診断メッセージに使う。</param>
-    /// <param name="endKeyword">対応する終了キーワード。</param>
-    /// <remarks>
-    /// <para>
-    /// 中身は HLSL / Cg / GLSL であり ShaderLab の字句規則が通用しないため、
-    /// 終了キーワードの探索だけを行う。
-    /// </para>
-    /// <para>
-    /// 終了キーワードは<b>識別子として独立している場合のみ</b>一致とみなす。
-    /// 単純な部分文字列検索にすると <c>MY_ENDCG</c> のような識別子の一部に反応して
-    /// ブロックが途中で切れてしまう。
-    /// </para>
-    /// <para>
-    /// <b>コメントと文字列の中は探索対象から外す。</b>
-    /// <c>// ENDCG</c> と書かれたコメントで終端したと誤判定すると、
-    /// そこから先の HLSL コードが ShaderLab として解釈され、
-    /// 実際には正しいファイルに対して大量の誤ったエラーが出る。
-    /// リンタとして、正しいコードを誤りと報告することは最も避けるべき失敗である。
-    /// </para>
-    /// </remarks>
+    // 埋め込みコードブロックの中身を、対応する終了キーワードまで読み飛ばす。
+    // blockStart はブロック開始位置 (開始キーワードの先頭)。
+    // startKeyword は開始キーワード。診断メッセージに使う。
+    // endKeyword は対応する終了キーワード。
+    // 中身は HLSL / Cg / GLSL であり ShaderLab の字句規則が通用しないため、終了キーワードの探索だけを行う。
+    // 終了キーワードは識別子として独立している場合のみ一致とみなす。単純な部分文字列検索にすると MY_ENDCG のような識別子の一部に反応してブロックが途中で切れてしまう。
+    // コメントと文字列の中は探索対象から外す。
+    // // ENDCG と書かれたコメントで終端したと誤判定すると、そこから先の HLSL コードが ShaderLab として解釈され、実際には正しいファイルに対して大量の誤ったエラーが出る。
+    // リンタとして、正しいコードを誤りと報告することは最も避けるべき失敗である。
     private void ConsumeProgramBlockBody(int blockStart, string startKeyword, string endKeyword)
     {
         while (_position < _text.Length)
@@ -484,16 +397,10 @@ internal sealed class ShaderLabLexer
             $"'{startKeyword}' に対応する '{endKeyword}' が見つかりません。"));
     }
 
-    /// <summary>
-    /// 埋め込みコードブロック内の文字列リテラルを読み飛ばす。
-    /// </summary>
-    /// <param name="quote">文字列を囲む引用符。</param>
-    /// <remarks>
-    /// HLSL の <c>#include "..."</c> や文字列を、終了キーワードの探索対象から外すために使う。
-    /// バックスラッシュによるエスケープを解釈する点が ShaderLab の文字列と異なる。
-    /// 行をまたいだ時点で打ち切るのは、閉じ忘れがあった場合に
-    /// ファイル末尾まで読み飛ばしてブロック全体を失うのを避けるためである。
-    /// </remarks>
+    // 埋め込みコードブロック内の文字列リテラルを読み飛ばす。
+    // quote は文字列を囲む引用符。
+    // HLSL の #include "..." や文字列を、終了キーワードの探索対象から外すために使う。バックスラッシュによるエスケープを解釈する点が ShaderLab の文字列と異なる。
+    // 行をまたいだ時点で打ち切るのは、閉じ忘れがあった場合にファイル末尾まで読み飛ばしてブロック全体を失うのを避けるためである。
     private void SkipProgramBlockStringLiteral(char quote)
     {
         _position++;
@@ -516,22 +423,22 @@ internal sealed class ShaderLabLexer
         }
     }
 
-    /// <summary>指定した相対位置の文字を取得する。範囲外の場合は終端文字を返す。</summary>
-    /// <param name="offset">現在位置からの相対オフセット。</param>
-    /// <returns>その位置の文字。範囲外の場合は <c>'\0'</c>。</returns>
+    // 指定した相対位置の文字を取得する。範囲外の場合は終端文字を返す。
+    // offset は現在位置からの相対オフセット。
+    // その位置の文字。範囲外の場合は '\0'。
     private char Peek(int offset)
     {
         int index = _position + offset;
         return index < _text.Length ? _text[index] : '\0';
     }
 
-    /// <summary>識別子の先頭に使える文字かを判定する。</summary>
-    /// <param name="c">判定する文字。</param>
-    /// <returns>使える場合は <see langword="true"/>。</returns>
+    // 識別子の先頭に使える文字かを判定する。
+    // c は判定する文字。
+    // 使える場合は true。
     private static bool IsIdentifierStart(char c) => char.IsLetter(c) || c == '_';
 
-    /// <summary>識別子の 2 文字目以降に使える文字かを判定する。</summary>
-    /// <param name="c">判定する文字。</param>
-    /// <returns>使える場合は <see langword="true"/>。</returns>
+    // 識別子の 2 文字目以降に使える文字かを判定する。
+    // c は判定する文字。
+    // 使える場合は true。
     private static bool IsIdentifierPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 }

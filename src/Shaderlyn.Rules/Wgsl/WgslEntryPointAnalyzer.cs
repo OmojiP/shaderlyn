@@ -7,13 +7,13 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>書いた属性 1 つ (<c>@location(0)</c> の名前と、括弧の中のトークン)。</summary>
+// 書いた属性 1 つ (@location(0) の名前と、括弧の中のトークン)。
 internal readonly record struct WgslAttribute(ShaderSyntaxToken Name, ImmutableArray<ShaderSyntaxToken> Arguments)
 {
-    /// <summary>括弧の中が 1 つの名前か数なら、その字面。</summary>
+    // 括弧の中が 1 つの名前か数なら、その字面。
     public string? Value => Arguments is [{ } only] ? only.Text : null;
 
-    /// <summary>修飾子のトークンに並んだ属性を読む (<c>@ location ( 0 )</c>)。</summary>
+    // 修飾子のトークンに並んだ属性を読む (@ location ( 0 ))。
     public static ImmutableArray<WgslAttribute> Read(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         ImmutableArray<WgslAttribute>.Builder attributes = ImmutableArray.CreateBuilder<WgslAttribute>();
@@ -63,28 +63,20 @@ internal readonly record struct WgslAttribute(ShaderSyntaxToken Name, ImmutableA
         return attributes.ToImmutable();
     }
 
-    /// <summary>属性のノードから読む (関数の属性と戻り値の属性)。</summary>
+    // 属性のノードから読む (関数の属性と戻り値の属性)。
     public static WgslAttribute From(AttributeSyntax attribute) => new(attribute.NameToken, attribute.ArgumentTokens);
 
-    /// <summary>戻り値の属性 (関数の後ろの修飾にしてある) から読む。</summary>
+    // 戻り値の属性 (関数の後ろの修飾にしてある) から読む。
     public static WgslAttribute From(SemanticSyntax semantic) => new(semantic.NameToken, semantic.ArgumentTokens);
 }
 
-/// <summary>
-/// WGSL のエントリポイント (WG0322) と、ステージで使えない操作 (WG0002) を検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// WG0322: エントリポイントの仮引数と戻り値 (構造体ならそのメンバー) には <c>@location</c> か <c>@builtin</c> が要る。頂点シェーダーは <c>@builtin(position)</c> を返す。
-/// <c>@blend_src</c> は、構造体の location 0 のメンバー 2 つに 0 と 1 を書き (型は同じ、ほかに @location のメンバーは無い)、頂点シェーダーでは使えない。
-/// <c>@builtin(clip_distances)</c> は 8 以下の大きさの <c>array&lt;f32, N&gt;</c>。
-/// </para>
-/// <para>
-/// WG0002: 頂点・計算のエントリポイントから呼ぶ関数の、discard・微分 (dpdx など)・暗黙の微分の標本 (textureSample・textureSampleBias・textureSampleCompare)。
-/// 頂点・フラグメントのエントリポイントから呼ぶ関数の、同期 (workgroupBarrier・storageBarrier・textureBarrier・subgroupBarrier) と workgroupUniformLoad。
-/// </para>
-/// naga 30 はどれもコンパイルの誤りにする。
-/// </remarks>
+// WGSL のエントリポイント (WG0322) と、ステージで使えない操作 (WG0002) を検査する。
+// WG0322: エントリポイントの仮引数と戻り値 (構造体ならそのメンバー) には @location か @builtin が要る。頂点シェーダーは @builtin(position) を返す。
+// @blend_src は、構造体の location 0 のメンバー 2 つに 0 と 1 を書き (型は同じ、ほかに @location のメンバーは無い)、頂点シェーダーでは使えない。
+// @builtin(clip_distances) は 8 以下の大きさの array<f32, N>。
+// WG0002: 頂点・計算のエントリポイントから呼ぶ関数の、discard・微分 (dpdx など)・暗黙の微分の標本 (textureSample・textureSampleBias・textureSampleCompare)。
+// 頂点・フラグメントのエントリポイントから呼ぶ関数の、同期 (workgroupBarrier・storageBarrier・textureBarrier・subgroupBarrier) と workgroupUniformLoad。
+// naga 30 はどれもコンパイルの誤りにする。
 internal sealed class WgslEntryPointAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] FragmentOnly =
@@ -95,13 +87,10 @@ internal sealed class WgslEntryPointAnalyzer : SemanticRuleAnalyzer
 
     private static readonly string[] ComputeOnly = ["workgroupBarrier", "storageBarrier", "textureBarrier", "subgroupBarrier", "workgroupUniformLoad"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [WgslRuleDescriptors.InvalidEntryPoint, WgslRuleDescriptors.NotAvailableInStage];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -158,11 +147,11 @@ internal sealed class WgslEntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>エントリポイントのステージ (<c>vertex</c> / <c>fragment</c> / <c>compute</c>)。</summary>
+    // エントリポイントのステージ (vertex / fragment / compute)。
     private static string? StageOf(FunctionDeclarationSyntax function)
         => function.Attributes.Select(a => a.NameToken.Text).FirstOrDefault(n => n is "vertex" or "fragment" or "compute");
 
-    /// <summary>仮引数と戻り値の、@location / @builtin。</summary>
+    // 仮引数と戻り値の、@location / @builtin。
     private static void CheckInterface(
         Dictionary<string, StructDeclarationSyntax> structs,
         FunctionDeclarationSyntax function,
@@ -207,7 +196,7 @@ internal sealed class WgslEntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>入出力 1 つの @location / @builtin。構造体ならメンバーごとに見る。</summary>
+    // 入出力 1 つの @location / @builtin。構造体ならメンバーごとに見る。
     private static void CheckBinding(
         Dictionary<string, StructDeclarationSyntax> structs,
         ImmutableArray<WgslAttribute> attributes,
@@ -249,7 +238,7 @@ internal sealed class WgslEntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>@blend_src を書いた構造体の決まり。</summary>
+    // @blend_src を書いた構造体の決まり。
     private static void CheckBlendSource(StructDeclarationSyntax structure, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         (VariableDeclarationSyntax Member, ImmutableArray<WgslAttribute> Attributes)[] members =
@@ -296,7 +285,7 @@ internal sealed class WgslEntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>@builtin(clip_distances) の型。</summary>
+    // @builtin(clip_distances) の型。
     private static void CheckClipDistances(StructDeclarationSyntax structure, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         foreach (VariableDeclarationSyntax member in structure.Members.OfType<VariableDeclarationSyntax>())
@@ -317,7 +306,7 @@ internal sealed class WgslEntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>ステージで使えない操作 (エントリポイントから呼ぶ関数の中も)。</summary>
+    // ステージで使えない操作 (エントリポイントから呼ぶ関数の中も)。
     private static void CheckStageOperations(
         Dictionary<string, FunctionDeclarationSyntax> functions,
         FunctionDeclarationSyntax entry,

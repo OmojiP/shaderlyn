@@ -6,29 +6,18 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unreal.Rules;
 
-/// <summary>
-/// エンジンが生成するファイルが無いために、宣言の検査を行っていないことを報告する (UE0001 / UE0002)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 解決できなかった取り込みが、どれもエンジンが生成するファイルであるときだけ報告する。
-/// ほかの取り込みも解決できていなければ、設定の誤りの見込みが高いので <c>CF0101</c> に任せる (こちらは報告しない)。
-/// </para>
-/// <para>
-/// C++ から作れるもの (uniform buffer の宣言など) が欠けていれば UE0001 で <c>--unreal-generate</c> を案内する。
-/// 欠けているのがマテリアルごとに作られるもの (<see cref="UnrealOptions.MaterialGeneratedIncludes"/>) だけなら UE0002 にする。
-/// </para>
-/// </remarks>
+// エンジンが生成するファイルが無いために、宣言の検査を行っていないことを報告する (UE0001 / UE0002)。
+// 解決できなかった取り込みが、どれもエンジンが生成するファイルであるときだけ報告する。ほかの取り込みも解決できていなければ、設定の誤りの見込みが高いので CF0101 に任せる (こちらは報告しない)。
+// C++ から作れるもの (uniform buffer の宣言など) が欠けていれば UE0001 で --unreal-generate を案内する。
+// 欠けているのがマテリアルごとに作られるもの (UnrealOptions.MaterialGeneratedIncludes) だけなら UE0002 にする。
 internal sealed class GeneratedIncludeAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>メッセージに列挙するファイルの最大数。</summary>
+    // メッセージに列挙するファイルの最大数。
     private const int MaxListedIncludes = 3;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [UnrealRuleDescriptors.GeneratedFilesMissing, UnrealRuleDescriptors.MaterialGeneratedFilesUnknown, UnrealRuleDescriptors.NotCompiledOnPlatform];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 登録したシェーダーがどれもこのプラットフォームではコンパイルされず、読まなかった (UE0003)。
@@ -56,9 +45,8 @@ internal sealed class GeneratedIncludeAnalyzer : SemanticRuleAnalyzer
             List(buildable.IsEmpty ? missing : buildable));
     }
 
-    /// <summary>Unreal の環境で、宣言の一覧が欠けている理由がエンジンが生成するファイルだけかを判定する。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <returns>そうなら <see langword="true"/>。<c>CF0101</c> (<see cref="SkippedCheckAnalyzer"/>) は、このときは報告しない。</returns>
+    // Unreal の環境で、宣言の一覧が欠けている理由がエンジンが生成するファイルだけかを判定する。
+    // そうなら true。CF0101 (SkippedCheckAnalyzer) は、このときは報告しない。
     private static bool IsOnlyGeneratedMissing(ShaderCompilation compilation)
         => compilation.Environment.Name == UnrealOptions.EnvironmentName
            && SkippedCheckAnalyzer.IsOnlyGeneratedIncludeMissing(compilation);

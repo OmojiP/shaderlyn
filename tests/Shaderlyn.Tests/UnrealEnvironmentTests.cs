@@ -6,9 +6,7 @@ using Shaderlyn.Unreal;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// Unreal Engine の環境の検証。エンジン本体は使わず、同じ形のフォルダーを作って確かめる。
-/// </summary>
+// Unreal Engine の環境の検証。エンジン本体は使わず、同じ形のフォルダーを作って確かめる。
 public sealed class UnrealEnvironmentTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -119,10 +117,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("1 ファイルを解析", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 宣言する関数が決まっている生成される取り込み (uniform buffer の宣言、GeneratedInstancedStereo.ush) だけが欠けているなら、
-    /// ほかの名前の呼び出しは多重定義と照らす (CF0402)。以前はエンジンのシェーダーのほとんどで検査を止めていた。
-    /// </summary>
+    // 宣言する関数が決まっている生成される取り込み (uniform buffer の宣言、GeneratedInstancedStereo.ush) だけが欠けているなら、ほかの名前の呼び出しは多重定義と照らす (CF0402)。
+    // 以前はエンジンのシェーダーのほとんどで検査を止めていた。
     [Fact]
     public async Task 宣言する関数が決まっている生成ファイルだけが欠けていれば呼び出しを検査する()
     {
@@ -158,14 +154,9 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("'GetPrimaryView'", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>hlsl: version</c> を書かなければ、エンジンの設定 (<c>EnablesHLSL2021ByDefault=1</c>) に合わせて、
-    /// グローバルシェーダーは HLSL 2021、マテリアルのシェーダー (ヘッダを経由して Material.ush を取り込むもの) は 2018 で読む。
-    /// </summary>
-    /// <remarks>
-    /// どちらで読んだかは <c>COMPILER_SUPPORTS_HLSL2021</c> の分岐で見分ける (分岐の中にわざと構文エラーを置く)。
-    /// マテリアルのシェーダーでも template は誤りにしない。シェーダーの C++ が個別に 2021 にすることがある (Nanite など)。
-    /// </remarks>
+    // hlsl: version を書かなければ、エンジンの設定 (EnablesHLSL2021ByDefault=1) に合わせて、グローバルシェーダーは HLSL 2021、マテリアルのシェーダー (ヘッダを経由して Material.ush を取り込むもの) は 2018 で読む。
+    // どちらで読んだかは COMPILER_SUPPORTS_HLSL2021 の分岐で見分ける (分岐の中にわざと構文エラーを置く)。マテリアルのシェーダーでも template は誤りにしない。
+    // シェーダーの C++ が個別に 2021 にすることがある (Nanite など)。
     [Fact]
     public async Task エンジンの設定に合わせてシェーダーごとに言語のバージョンを決める()
     {
@@ -203,7 +194,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("HL0003", output, StringComparison.Ordinal);
     }
 
-    /// <summary><c>hlsl: version</c> を書けば、エンジンの設定によらず、すべてのシェーダーをそのバージョンで厳しく読む。</summary>
+    // hlsl: version を書けば、エンジンの設定によらず、すべてのシェーダーをそのバージョンで厳しく読む。
     [Fact]
     public async Task 言語のバージョンを書けばエンジンの設定より優先する()
     {
@@ -218,7 +209,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("HL0003", output, StringComparison.Ordinal);
     }
 
-    /// <summary>エンジンの設定が無ければ、今までどおり HLSL 2018 で読む。</summary>
+    // エンジンの設定が無ければ、今までどおり HLSL 2018 で読む。
     [Fact]
     public async Task エンジンの設定が無ければHLSL2018で読む()
     {
@@ -240,10 +231,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("HL0003", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// プラットフォームの設定から作るマクロで、節に書いていないキーはエンジンの既定値にする。
-    /// <c>bSupportsVertexShaderSRVs</c> と <c>bSupportsClipDistance</c> は既定が true なので 1、ほかは 0。
-    /// </summary>
+    // プラットフォームの設定から作るマクロで、節に書いていないキーはエンジンの既定値にする。
+    // bSupportsVertexShaderSRVs と bSupportsClipDistance は既定が true なので 1、ほかは 0。
     [Fact]
     public void プラットフォームの設定に無いキーはエンジンの既定値にする()
     {
@@ -258,9 +247,9 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("0", macros["PLATFORM_SUPPORTS_MESH_SHADERS_TIER0"]);
     }
 
-    /// <summary>エンジンのプラットフォームの設定と、設定ファイルを書く。</summary>
-    /// <param name="enablesHlsl2021ByDefault"><c>PCD3D_SM6</c> の <c>EnablesHLSL2021ByDefault</c>。</param>
-    /// <param name="hlslVersion">設定ファイルの <c>hlsl: version</c>。書かなければ <see langword="null"/>。</param>
+    // エンジンのプラットフォームの設定と、設定ファイルを書く。
+    // enablesHlsl2021ByDefault はPCD3D_SM6 の EnablesHLSL2021ByDefault。
+    // hlslVersion は設定ファイルの hlsl: version。書かなければ null。
     private void WriteEngineDefault(int enablesHlsl2021ByDefault, int? hlslVersion = null)
     {
         Write(".shaderlyn.yaml", $"""
@@ -281,7 +270,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
             """);
     }
 
-    /// <summary>関数を含みうる生成される取り込み (Material.ush) が欠けていれば、呼び出しは照らさない。</summary>
+    // 関数を含みうる生成される取り込み (Material.ush) が欠けていれば、呼び出しは照らさない。
     [Fact]
     public async Task 関数を含みうる生成ファイルが欠けていれば呼び出しを検査しない()
     {
@@ -344,15 +333,9 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("言語のバージョン: エンジンの設定を読み込めないため 2018 (既定)", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>--unreal-generate</c> で C++ から uniform buffer の宣言とエンジンが定義するマクロの名前を書き出し、
-    /// <c>unreal: generated</c> に書けば、宣言が揃ったものとして宣言の検査 (CF0310) を行う。
-    /// </summary>
-    /// <summary>
-    /// エンジンと同じく、単位が名前で参照する uniform buffer だけを取り込む。
-    /// すべてを取り込むと、シェーダーが自分で宣言した同じ名前 (uniform buffer のリソースを平らにした名前) と重なり、
-    /// 二重の宣言 (CF0314) と報告していた (Unreal の HairStrandsTangent.usf の HairStrandsVF_CullingIndexBuffer)。
-    /// </summary>
+    // --unreal-generate で C++ から uniform buffer の宣言とエンジンが定義するマクロの名前を書き出し、unreal: generated に書けば、宣言が揃ったものとして宣言の検査 (CF0310) を行う。
+    // エンジンと同じく、単位が名前で参照する uniform buffer だけを取り込む。
+    // すべてを取り込むと、シェーダーが自分で宣言した同じ名前 (uniform buffer のリソースを平らにした名前) と重なり、二重の宣言 (CF0314) と報告していた (Unreal の HairStrandsTangent.usf の HairStrandsVF_CullingIndexBuffer)。
     [Fact]
     public async Task 名前で参照するuniform_bufferだけを取り込む()
     {
@@ -493,10 +476,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Single(output.Split('\n'), line => line.Contains("CF0310", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// 欠けているのが生成されるファイルだけなら、CF0101 ではなく Unreal のルールで伝える。
-    /// C++ から作れるものが欠けていれば UE0001、マテリアルごとに作られるものだけなら UE0002。
-    /// </summary>
+    // 欠けているのが生成されるファイルだけなら、CF0101 ではなく Unreal のルールで伝える。C++ から作れるものが欠けていれば UE0001、マテリアルごとに作られるものだけなら UE0002。
     [Fact]
     public async Task 生成されるファイルが欠けていればUnrealのルールで伝える()
     {
@@ -595,11 +575,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("#include \"/Engine/Generated/UniformBuffers/Outer.ush\"", File.ReadAllText(Path.Combine(output, "GeneratedUniformBuffers.ush")), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// マテリアルのシェーダーには、エンジンと同じく <c>IS_MATERIAL_SHADER=1</c> を定義する。
-    /// ブレンドモードは既定のマテリアルと同じ不透明 (<c>MATERIALBLENDING_SOLID=1</c>) にする。
-    /// 仮想テクスチャのサンプル数 (<c>NUM_VIRTUALTEXTURE_SAMPLES</c>) も、既定のマテリアルと同じ 0 を定義する。
-    /// </summary>
+    // マテリアルのシェーダーには、エンジンと同じく IS_MATERIAL_SHADER=1 を定義する。ブレンドモードは既定のマテリアルと同じ不透明 (MATERIALBLENDING_SOLID=1) にする。
+    // 仮想テクスチャのサンプル数 (NUM_VIRTUALTEXTURE_SAMPLES) も、既定のマテリアルと同じ 0 を定義する。
     [Fact]
     public async Task マテリアルのシェーダーにはマテリアルの印を定義する()
     {
@@ -669,13 +646,9 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal(Path.Combine(_workDirectory, "Generated"), mappings["/Engine/Generated"]);
     }
 
-    /// <summary>
-    /// C++ のシェーダーの登録 (3 つの形とヒットグループ) を読み、読めなかった独自のマクロを数える。
-    /// コメントとマクロの定義の中は読まない。シェーダーのパイプラインは登録ではないので数えない。
-    /// 登録を包んだ独自のマクロは、定義が見つかれば呼び出しを展開して読む (マクロを呼ぶマクロも、<c>#</c> と <c>##</c> も)。
-    /// 展開した中の <c>typedef</c> の名前で登録したクラスは、テンプレートの引数を書いたクラスにする。
-    /// ファイルに直接書いた <c>using</c> の別名で登録したクラスも同じ。
-    /// </summary>
+    // C++ のシェーダーの登録 (3 つの形とヒットグループ) を読み、読めなかった独自のマクロを数える。コメントとマクロの定義の中は読まない。シェーダーのパイプラインは登録ではないので数えない。
+    // 登録を包んだ独自のマクロは、定義が見つかれば呼び出しを展開して読む (マクロを呼ぶマクロも、# と ## も)。展開した中の typedef の名前で登録したクラスは、テンプレートの引数を書いたクラスにする。
+    // ファイルに直接書いた using の別名で登録したクラスも同じ。
     [Fact]
     public void CPlusPlusのシェーダーの登録を読む()
     {
@@ -723,12 +696,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("THit<false,true>", Assert.Single(read, r => r.VirtualPath == "/Engine/Private/Hit.usf").ShaderClass);
     }
 
-    /// <summary>
-    /// C++ のシェーダーのクラスから、定義するマクロとパーミュテーションを読む。
-    /// 継承をたどり、ほかのクラスの <c>ModifyCompilationEnvironment</c> には引数を渡して追う。
-    /// 引数と定数で決まる <c>if</c> は評価し、決まらないものの中の定義は値を決めない。
-    /// クラスを作るマクロは、ほかのファイルで定義されていても、マクロを呼ぶマクロを通しても展開する。
-    /// </summary>
+    // C++ のシェーダーのクラスから、定義するマクロとパーミュテーションを読む。継承をたどり、ほかのクラスの ModifyCompilationEnvironment には引数を渡して追う。
+    // 引数と定数で決まる if は評価し、決まらないものの中の定義は値を決めない。クラスを作るマクロは、ほかのファイルで定義されていても、マクロを呼ぶマクロを通しても展開する。
     [Fact]
     public void CPlusPlusのシェーダーのクラスを読む()
     {
@@ -848,11 +817,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Empty(plain.Permutations);
     }
 
-    /// <summary>
-    /// パーミュテーションの値の組ごとに、エンジンと同じく <c>ShouldCompilePermutation</c> と <c>ModifyCompilationEnvironment</c> を実行する。
-    /// コンパイルされない組の値は除き、組で値の変わる定義は軸にして、同時には現れない値の組を書き出す。
-    /// テンプレートのクラスは、登録に書かれた引数ごとに読む。
-    /// </summary>
+    // パーミュテーションの値の組ごとに、エンジンと同じく ShouldCompilePermutation と ModifyCompilationEnvironment を実行する。
+    // コンパイルされない組の値は除き、組で値の変わる定義は軸にして、同時には現れない値の組を書き出す。テンプレートのクラスは、登録に書かれた引数ごとに読む。
     [Fact]
     public void CPlusPlusのクラスをパーミュテーションの組ごとに読む()
     {
@@ -1120,9 +1086,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.False(variants.Constraints.IsPossible(receiverInline));
     }
 
-    /// <summary>
-    /// 同じ単位を登録したクラスの定義を合わせる。どのクラスでも同じ値なら定義し、違えば構成の軸にする。
-    /// </summary>
+    // 同じ単位を登録したクラスの定義を合わせる。どのクラスでも同じ値なら定義し、違えば構成の軸にする。
     [Fact]
     public void 同じ単位のクラスの定義を合わせる()
     {
@@ -1220,14 +1184,10 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("SAME", missingVariants.Symbols);
     }
 
-    /// <summary>
-    /// どのクラスも必ず定義するが値が決まらないマクロで、シェーダーが既定の値を書いているものは、構成の軸にしないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の HeterogeneousVolumesVoxelGridPipeline.usf は <c>#ifndef THREADGROUP_SIZE_3D</c> / <c>#define THREADGROUP_SIZE_3D 1</c> と書き、
-    /// C++ は <c>SetDefine</c> で必ず値を与える。定義されている・いないの軸にすると、既定の値の定義を使用するたびに並べ直していた。
-    /// 既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の <c>RADIX</c>) に値 1 を与えると、値で長さを決める配列を誤りと報告した。
-    /// </remarks>
+    // どのクラスも必ず定義するが値が決まらないマクロで、シェーダーが既定の値を書いているものは、構成の軸にしないことを検証する。
+    // Unreal の HeterogeneousVolumesVoxelGridPipeline.usf は #ifndef THREADGROUP_SIZE_3D / #define THREADGROUP_SIZE_3D 1 と書き、C++ は SetDefine で必ず値を与える。
+    // 定義されている・いないの軸にすると、既定の値の定義を使用するたびに並べ直していた。
+    // 既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の RADIX) に値 1 を与えると、値で長さを決める配列を誤りと報告した。
     [Fact]
     public void 必ず定義するが値が決まらないマクロは既定の値の側を読む()
     {
@@ -1272,10 +1232,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("THREADGROUP_SIZE", maybe.Symbols);
     }
 
-    /// <summary>
-    /// 設定の <c>units:</c> に書かなくても、C++ の登録からエントリポイントとステージの単位を作って解析する。
-    /// 単位ごとに、ステージのマクロ (<c>PIXELSHADER=1</c> など、ほかは 0) を定義する。
-    /// </summary>
+    // 設定の units: に書かなくても、C++ の登録からエントリポイントとステージの単位を作って解析する。単位ごとに、ステージのマクロ (PIXELSHADER=1 など、ほかは 0) を定義する。
     [Fact]
     public async Task CPlusPlusの登録から単位を作って解析する()
     {
@@ -1328,10 +1285,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("IMPLEMENT_GLOBAL_SHADER", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じエントリポイントとステージでも、定義するものの違うクラスの登録は別の単位にする。
-    /// まとめると、片方のクラスのマクロともう片方のパーミュテーションの、実在しない組み合わせを読んでしまう。
-    /// </summary>
+    // 同じエントリポイントとステージでも、定義するものの違うクラスの登録は別の単位にする。まとめると、片方のクラスのマクロともう片方のパーミュテーションの、実在しない組み合わせを読んでしまう。
     [Fact]
     public async Task 定義するものの違うクラスは別の単位にする()
     {
@@ -1389,11 +1343,9 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("onlyAcrossClasses", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 登録したクラスがどれも PC ではコンパイルされないファイルは解析せず、そのことを伝える (UE0003)。
-    /// プラットフォームを問う小さな関数 (RHI のヘッダの <c>RHISupportsRenderTargetWriteMask</c>) は、
-    /// 本体の式を読んでプラットフォームの設定で答える。PC でもコンパイルされるクラスがあれば、そのクラスで解析する。
-    /// </summary>
+    // 登録したクラスがどれも PC ではコンパイルされないファイルは解析せず、そのことを伝える (UE0003)。
+    // プラットフォームを問う小さな関数 (RHI のヘッダの RHISupportsRenderTargetWriteMask) は、本体の式を読んでプラットフォームの設定で答える。
+    // PC でもコンパイルされるクラスがあれば、そのクラスで解析する。
     [Fact]
     public async Task PCでコンパイルされないシェーダーは解析しない()
     {
@@ -1471,11 +1423,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("'undeclaredOnDesktop'", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// コンソール変数の値 (C++ の既定値と、ini の値) で、<c>GlobalBeginCompileShader</c> がどのシェーダーにも定義するマクロを求め、
-    /// <c>ShouldCompilePermutation</c> にも答える。引数の無い 1 段の関数 (<c>Substrate::IsSubstrateEnabled()</c>) と、
-    /// クラスの <c>bool</c> を返す関数 (<c>IsSupported</c>) も実行する。答えられない呼び出しがあっても、式の残りは読む。
-    /// </summary>
+    // コンソール変数の値 (C++ の既定値と、ini の値) で、GlobalBeginCompileShader がどのシェーダーにも定義するマクロを求め、ShouldCompilePermutation にも答える。
+    // 引数の無い 1 段の関数 (Substrate::IsSubstrateEnabled()) と、クラスの bool を返す関数 (IsSupported) も実行する。答えられない呼び出しがあっても、式の残りは読む。
     [Fact]
     public void コンソール変数の値でエンジンが定義するマクロとコンパイルされる組を求める()
     {
@@ -1565,24 +1514,10 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.False(UnrealShaderClasses.Read(enabled)["FVisualizeCS"].NeverCompiled);
     }
 
-    /// <summary>
-    /// <c>GlobalBeginCompileShader</c> の後半のマクロも求める (UE 5.5 で <c>SHADING_PATH_DEFERRED</c> と
-    /// <c>FORWARD_SHADING_FORCES_SKYLIGHT_CUBEMAPS_BLENDING</c> が抜けていた)。
-    /// </summary>
-    /// <remarks>
-    /// <list type="bullet">
-    ///   <item><description>
-    ///     エンジンの C++ に <c>enum EShadingPath</c> があると、<c>EShadingPath::Deferred</c> は数になる。
-    ///     <c>GetShadingPath</c> の答えも数にしないと、比べられずに決まらなかった
-    ///   </description></item>
-    ///   <item><description>
-    ///     プラットフォームを問う関数が、シェーダーの登録の無いファイル (<c>RenderUtils.cpp</c>) にあると、読んでいなかった
-    ///   </description></item>
-    ///   <item><description>
-    ///     プラットフォームごとの ini の値 (<c>static FShaderPlatformCachedIniValue&lt;int32&gt; CVar(TEXT("r.X"));</c>) を、コンソール変数として読む
-    ///   </description></item>
-    /// </list>
-    /// </remarks>
+    // GlobalBeginCompileShader の後半のマクロも求める (UE 5.5 で SHADING_PATH_DEFERRED とFORWARD_SHADING_FORCES_SKYLIGHT_CUBEMAPS_BLENDING が抜けていた)。
+    // エンジンの C++ に enum EShadingPath があると、EShadingPath::Deferred は数になる。GetShadingPath の答えも数にしないと、比べられずに決まらなかった
+    // プラットフォームを問う関数が、シェーダーの登録の無いファイル (RenderUtils.cpp) にあると、読んでいなかった
+    // プラットフォームごとの ini の値 (static FShaderPlatformCachedIniValue<int32> CVar(TEXT("r.X"));) を、コンソール変数として読む
     [Fact]
     public void GlobalBeginCompileShaderの後半のマクロも求める()
     {
@@ -1666,24 +1601,12 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("1", UnrealShaderClasses.ReadGlobalDefines(forced)["FORWARD_SHADING_FORCES_SKYLIGHT_CUBEMAPS_BLENDING"]);
     }
 
-    /// <summary>
-    /// 条件の決まらない分岐の中の <c>return</c> も、関数の戻り値に入れる。
-    /// </summary>
-    /// <remarks>
-    /// <list type="bullet">
-    ///   <item><description>
-    ///     <c>if (決まらない) { return true; } return false;</c> は決まらない。後ろの <c>return false;</c> だけを見ると、
-    ///     コンパイルされるクラスを、されないと読む (PostProcessMaterial.cpp の FPostProcessMaterialPS)
-    ///   </description></item>
-    ///   <item><description>
-    ///     <c>if (決まらない) { return false; } return false;</c> は false である (Substrate.cpp の FSubstrateClosureTilePassCS)
-    ///   </description></item>
-    ///   <item><description>
-    ///     決まらない分岐が戻るだけなら、そのあとのローカル変数の値は使える。交差シェーダーを使うクラスは、
-    ///     プロシージャルなプリミティブを扱える頂点ファクトリとだけコンパイルされる (PathTracing.cpp の TPathTracingMaterial)
-    ///   </description></item>
-    /// </list>
-    /// </remarks>
+    // 条件の決まらない分岐の中の return も、関数の戻り値に入れる。
+    // if (決まらない) { return true; } return false; は決まらない。
+    // 後ろの return false; だけを見ると、コンパイルされるクラスを、されないと読む (PostProcessMaterial.cpp の FPostProcessMaterialPS)
+    // if (決まらない) { return false; } return false; は false である (Substrate.cpp の FSubstrateClosureTilePassCS)
+    // 決まらない分岐が戻るだけなら、そのあとのローカル変数の値は使える。
+    // 交差シェーダーを使うクラスは、プロシージャルなプリミティブを扱える頂点ファクトリとだけコンパイルされる (PathTracing.cpp の TPathTracingMaterial)
     [Fact]
     public void 決まらない分岐の中のreturnも戻り値に入れる()
     {
@@ -1756,10 +1679,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("TPathTracingMaterial<true>\tpermutation\tSHADERLYN_VERTEX_FACTORY\t0", lines);
     }
 
-    /// <summary>
-    /// 名前空間に書いた <c>ModifyCompilationEnvironment</c> を、名前空間の名前を付けた呼び出しから追う
-    /// (UE 5.5 の <c>DecalRendering::ModifyCompilationEnvironment</c>。デカールのクラスが呼び、<c>IS_DECAL</c> を定義する)。
-    /// </summary>
+    // 名前空間に書いた ModifyCompilationEnvironment を、名前空間の名前を付けた呼び出しから追う(UE 5.5 の DecalRendering::ModifyCompilationEnvironment。
+    // デカールのクラスが呼び、IS_DECAL を定義する)。
     [Fact]
     public void 名前空間のModifyCompilationEnvironmentの呼び出しを追う()
     {
@@ -1792,11 +1713,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("1", UnrealShaderClasses.Read(output)["FDecalPS"].Defines["IS_DECAL"]);
     }
 
-    /// <summary>
-    /// メッシュに描くマテリアルのシェーダーは、頂点ファクトリを構成の軸にする。
-    /// シェーダーのクラスの <c>ShouldCompilePermutation</c> と、頂点ファクトリの側の <c>ShouldCompilePermutation</c> (ステージで答える) で、
-    /// 組み合わせる頂点ファクトリを絞る。
-    /// </summary>
+    // メッシュに描くマテリアルのシェーダーは、頂点ファクトリを構成の軸にする。
+    // シェーダーのクラスの ShouldCompilePermutation と、頂点ファクトリの側の ShouldCompilePermutation (ステージで答える) で、組み合わせる頂点ファクトリを絞る。
     [Fact]
     public void 頂点ファクトリを軸にしてクラスごとに絞る()
     {
@@ -1879,15 +1797,11 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("#define SHADERLYN_VERTEX_FACTORY SHADERLYN_DEFAULT_VERTEX_FACTORY", vertexFactoryDefines, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 頂点ファクトリの <c>ModifyCompilationEnvironment</c> は、<c>Parameters.VertexFactoryType</c> をその頂点ファクトリとして実行する。
-    /// <c>UseGPUScene</c> は、解析するプラットフォーム (PC の Direct3D 12、SM6) の答え (使用する) にする。
-    /// 決まらないと、<c>VF_SUPPORTS_PRIMITIVE_SCENE_DATA</c> を生成物に書かず、シェーダーが 0 として読んでいた
-    /// (UE 5.5 の <c>LocalVertexFactory.cpp</c>。レイトレーシングのヒットシェーダーで <c>#error</c> に到達した)。
-    /// スキンメッシュの頂点ファクトリのテンプレートの実引数 (骨の影響数) は、登録の型の名前 (<c>…Default</c> / <c>…Unlimited</c>) で決める。
-    /// ほかの頂点ファクトリの関数を呼び出しても (<c>FSplineMeshVertexFactory</c> から <c>FLocalVertexFactory::ModifyCompilationEnvironment</c>)、
-    /// <c>Parameters.VertexFactoryType</c> は呼び出した頂点ファクトリである。
-    /// </summary>
+    // 頂点ファクトリの ModifyCompilationEnvironment は、Parameters.VertexFactoryType をその頂点ファクトリとして実行する。
+    // UseGPUScene は、解析するプラットフォーム (PC の Direct3D 12、SM6) の答え (使用する) にする。
+    // 決まらないと、VF_SUPPORTS_PRIMITIVE_SCENE_DATA を生成物に書かず、シェーダーが 0 として読んでいた(UE 5.5 の LocalVertexFactory.cpp。
+    // レイトレーシングのヒットシェーダーで #error に到達した)。スキンメッシュの頂点ファクトリのテンプレートの実引数 (骨の影響数) は、登録の型の名前 (…Default / …Unlimited) で決める。
+    // ほかの頂点ファクトリの関数を呼び出しても (FSplineMeshVertexFactory から FLocalVertexFactory::ModifyCompilationEnvironment)、Parameters.VertexFactoryType は呼び出した頂点ファクトリである。
     [Fact]
     public void 頂点ファクトリのマクロをその頂点ファクトリの答えで決める()
     {
@@ -1961,10 +1875,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
             => defines[defines.IndexOf(start, StringComparison.Ordinal)..defines.IndexOf(end, StringComparison.Ordinal)];
     }
 
-    /// <summary>
-    /// 列挙のメンバーを 1 つずつマクロにするループ (<c>SetDefine(XToString(static_cast&lt;EX&gt;(i)), i)</c>) のメンバーを、
-    /// エンジンが定義するマクロの名前に足す (UE 5.5 の <c>DebugViewModeRendering.cpp</c> の <c>DVSM_*</c>)。
-    /// </summary>
+    // 列挙のメンバーを 1 つずつマクロにするループ (SetDefine(XToString(static_cast<EX>(i)), i)) のメンバーを、エンジンが定義するマクロの名前に足す (UE 5.5 の DebugViewModeRendering.cpp の DVSM_*)。
     [Fact]
     public void 列挙のメンバーを1つずつマクロにするループを読む()
     {
@@ -1998,11 +1909,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("DVSM_MAX", defines);
     }
 
-    /// <summary>
-    /// 頂点ファクトリの <c>ModifyCompilationEnvironment</c> が定義するマクロを、エンジンのコマンドラインと同じく、どのファイルよりも先に定義する。
-    /// 定義されているかで分けるコード (<c>#ifdef HAIR_CARD_MESH_FACTORY</c>) も、その頂点ファクトリでだけ通る。
-    /// パーミュテーションを軸にしてもしなくても同じ。
-    /// </summary>
+    // 頂点ファクトリの ModifyCompilationEnvironment が定義するマクロを、エンジンのコマンドラインと同じく、どのファイルよりも先に定義する。
+    // 定義されているかで分けるコード (#ifdef HAIR_CARD_MESH_FACTORY) も、その頂点ファクトリでだけ通る。パーミュテーションを軸にしてもしなくても同じ。
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -2077,10 +1985,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("#define HAIR_CARD_MESH_FACTORY 2", defines, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 最初のエントリ関数とステージが同じで登録の文字列が違う単位 (<c>closesthit=A</c> と <c>closesthit=A anyhit=B</c>) は、クラスの名前で見分ける。
-    /// 見分けないと単位の名前 (コードブロックの鍵) が重なり、ほかの単位の分岐の宣言と重なると報告していた (CF0314)。
-    /// </summary>
+    // 最初のエントリ関数とステージが同じで登録の文字列が違う単位 (closesthit=A と closesthit=A anyhit=B) は、クラスの名前で見分ける。
+    // 見分けないと単位の名前 (コードブロックの鍵) が重なり、ほかの単位の分岐の宣言と重なると報告していた (CF0314)。
     [Fact]
     public async Task 最初のエントリ関数が同じ単位をクラスの名前で見分ける()
     {
@@ -2133,10 +2039,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("エラー 0 件", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// マテリアルのシェーダーの代わりの <c>Material.ush</c> は、テンプレートの穴を既定値で埋め、
-    /// <c>FPixelMaterialInputs</c> のメンバーをエンジンと同じく C++ の属性から作る。
-    /// </summary>
+    // マテリアルのシェーダーの代わりの Material.ush は、テンプレートの穴を既定値で埋め、FPixelMaterialInputs のメンバーをエンジンと同じく C++ の属性から作る。
     [Fact]
     public void マテリアルのテンプレートの穴を埋める()
     {
@@ -2169,11 +2072,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("MaterialFloat3 BaseColor;", filled, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ブロックごとに同じ名前で宣言したポインタの局所変数 (<c>static IConsoleVariable* CVar = …;</c>) を、それぞれの宣言の値で読む。
-    /// 読まずにいると、前のブロックの <c>static const auto CVar</c> (別のコンソール変数) の値を使っていた
-    /// (UE 5.5 の <c>GlobalBeginCompileShader</c> の <c>PROJECT_SUPPORTS_LUMEN</c> が 0 になった)。
-    /// </summary>
+    // ブロックごとに同じ名前で宣言したポインタの局所変数 (static IConsoleVariable* CVar = …;) を、それぞれの宣言の値で読む。
+    // 読まずにいると、前のブロックの static const auto CVar (別のコンソール変数) の値を使っていた(UE 5.5 の GlobalBeginCompileShader の PROJECT_SUPPORTS_LUMEN が 0 になった)。
     [Fact]
     public void ポインタで宣言した局所変数をブロックごとに読む()
     {
@@ -2208,10 +2108,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("1", defines["PROJECT_SUPPORTS_LUMEN"]);
     }
 
-    /// <summary>
-    /// ini のコンソール変数を、エンジンの ini、プロジェクトの ini の順に読み、後のものを優先する。
-    /// コンソール変数の節だけを読み、名前に点の無い設定の項目と配列の書き方は読まない。
-    /// </summary>
+    // ini のコンソール変数を、エンジンの ini、プロジェクトの ini の順に読み、後のものを優先する。コンソール変数の節だけを読み、名前に点の無い設定の項目と配列の書き方は読まない。
     [Fact]
     public void iniのコンソール変数を読む()
     {
@@ -2243,10 +2140,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.False(values.ContainsKey("r.Other"));
     }
 
-    /// <summary>
-    /// 生成した、エンジンがどのシェーダーにも定義するマクロ (SUBSTRATE_ENABLED など) を、登録から作る単位に定義する。
-    /// 定義しないと、Substrate.ush の <c>#ifndef SUBSTRATE_ENABLED</c> の見張りで 1 にされ、<c>#error</c> に到達したまま読んでいた。
-    /// </summary>
+    // 生成した、エンジンがどのシェーダーにも定義するマクロ (SUBSTRATE_ENABLED など) を、登録から作る単位に定義する。
+    // 定義しないと、Substrate.ush の #ifndef SUBSTRATE_ENABLED の見張りで 1 にされ、#error に到達したまま読んでいた。
     [Fact]
     public async Task エンジンがどのシェーダーにも定義するマクロを単位に定義する()
     {
@@ -2335,7 +2230,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         File.WriteAllText(path, content);
     }
 
-    /// <summary>手で作った生成物のフォルダーに、--unreal-generate が書く記録を足す (無いと、記録が無いことを標準エラーに出す)。</summary>
+    // 手で作った生成物のフォルダーに、--unreal-generate が書く記録を足す (無いと、記録が無いことを標準エラーに出す)。
     private void WriteGenerationStamp()
         => UnrealGenerationStamp.Write(
             Path.Combine(_workDirectory, "Generated"),

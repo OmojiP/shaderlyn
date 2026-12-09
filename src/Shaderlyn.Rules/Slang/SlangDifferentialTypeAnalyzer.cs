@@ -8,18 +8,13 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、微分の型 (<c>IDifferentiable</c> の型の <c>Differential</c>) と <c>[DerivativeMember]</c> の書き方を検査する (SG0361)。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item><c>typealias Differential = D;</c> の D が自分でないのに、微分するフィールドに <c>[DerivativeMember]</c> も <c>no_diff</c> も書いていない (E30121。D に同じ名前のフィールドがあっても当てない)</item>
-/// <item><c>[DerivativeMember(D.m)]</c> の m が D のフィールドでない (E31130)。指したフィールドの型が微分しない型 (int など。E30310)</item>
-/// <item>関数の外の変数の <c>[DerivativeMember]</c> (E31132。型のメンバーにだけ書ける)</item>
-/// </list>
-/// 見るのは、微分するかどうかが型の名前で決まるフィールド (float・half・double とそのベクトル・行列と、その配列) と、ファイルの中の構造体の D だけである。
-/// 構文木はフィールドの属性と、型の中の typealias を残さないので、トークンの並びを読む。
-/// </remarks>
+// Slang の、微分の型 (IDifferentiable の型の Differential) と [DerivativeMember] の書き方を検査する (SG0361)。
+// typealias Differential = D; の D が自分でないのに、微分するフィールドに [DerivativeMember] も no_diff も書いていない (E30121。
+// D に同じ名前のフィールドがあっても当てない)
+// [DerivativeMember(D.m)] の m が D のフィールドでない (E31130)。指したフィールドの型が微分しない型 (int など。E30310)
+// 関数の外の変数の [DerivativeMember] (E31132。型のメンバーにだけ書ける)
+// 見るのは、微分するかどうかが型の名前で決まるフィールド (float・half・double とそのベクトル・行列と、その配列) と、ファイルの中の構造体の D だけである。
+// 構文木はフィールドの属性と、型の中の typealias を残さないので、トークンの並びを読む。
 internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyzer
 {
     [GeneratedRegex(@"^(float|half|double)([1-4](x[1-4])?)?$")]
@@ -28,13 +23,10 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
     [GeneratedRegex(@"^(u?int|bool|u?int(8|16|32|64)_t)([1-4](x[1-4])?)?$")]
     private static partial Regex PlainType();
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.DifferentialType];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -180,7 +172,7 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
         }
     }
 
-    /// <summary>型の直下の <c>typealias Differential = D;</c> の D。書いていなければ <see langword="null"/>。</summary>
+    // 型の直下の typealias Differential = D; の D。書いていなければ null。
     private static string? DifferentialName(ImmutableArray<ShaderSyntaxToken> tokens, int open, int close)
     {
         string? name = null;
@@ -200,7 +192,7 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
         return name;
     }
 
-    /// <summary>型の宣言の基底の名前 (: の後ろの、{ の前の名前)。</summary>
+    // 型の宣言の基底の名前 (: の後ろの、{ の前の名前)。
     private static IEnumerable<string> Bases(StructDeclarationSyntax type, ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<ShaderSyntaxToken, int> index)
     {
         if (type.NameToken is not { } name || !index.TryGetValue(name, out int start) || !index.TryGetValue(type.OpenBrace, out int open))
@@ -232,7 +224,7 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
         }
     }
 
-    /// <summary>宣言の前の <c>[DerivativeMember(D.m)]</c>。無ければ <see langword="null"/>。</summary>
+    // 宣言の前の [DerivativeMember(D.m)]。無ければ null。
     private static (ShaderSyntaxToken Name, ShaderSyntaxToken? Owner, ShaderSyntaxToken? Member)? DerivativeMemberBefore(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         // 前の属性 [ … ] を、後ろからたどる。

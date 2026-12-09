@@ -8,11 +8,8 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 宣言ごとの <c>layout(…)</c> の検査。glslang 16.6.0 の ParseHelper.cpp の
-/// <c>checkNoShaderLayouts</c>、<c>updateStandaloneQualifierDefaults</c>、<c>layoutQualifierCheck</c>、
-/// <c>layoutTypeCheck</c>、<c>layoutObjectCheck</c>、<c>declareBlock</c> のメンバーの検査を移したもの。
-/// </summary>
+// 宣言ごとの layout(…) の検査。
+// glslang 16.6.0 の ParseHelper.cpp のcheckNoShaderLayouts、updateStandaloneQualifierDefaults、layoutQualifierCheck、layoutTypeCheck、layoutObjectCheck、declareBlock のメンバーの検査を移したもの。
 internal sealed partial class GlslLayoutAnalyzer
 {
     // glslang の既定の資源の上限 (glslang-default-resource-limits)。
@@ -36,41 +33,41 @@ internal sealed partial class GlslLayoutAnalyzer
         "highp", "mediump", "lowp",
     };
 
-    /// <summary>ブロック (<c>uniform UBO { … }</c>) か。<c>struct</c> でない <see cref="StructDeclarationSyntax"/> はブロックである。</summary>
+    // ブロック (uniform UBO { … }) か。struct でない StructDeclarationSyntax はブロックである。
     private static bool IsBlock(StructDeclarationSyntax structure) => structure.Keyword.Text != "struct";
 
-    /// <summary>記憶域の修飾子 (glslang の <c>TStorageQualifier</c> のうち、layout の検査に要るもの)。</summary>
+    // 記憶域の修飾子 (glslang の TStorageQualifier のうち、layout の検査に要るもの)。
     private enum Storage
     {
-        /// <summary>無い (関数の外なら EvqGlobal、中なら EvqTemporary)。</summary>
+        // 無い (関数の外なら EvqGlobal、中なら EvqTemporary)。
         None,
 
-        /// <summary><c>const</c>。</summary>
+        // const。
         Const,
 
-        /// <summary><c>in</c> (と <c>attribute</c>)。</summary>
+        // in (と attribute)。
         In,
 
-        /// <summary><c>out</c>。</summary>
+        // out。
         Out,
 
-        /// <summary><c>uniform</c>。</summary>
+        // uniform。
         Uniform,
 
-        /// <summary><c>buffer</c>。</summary>
+        // buffer。
         Buffer,
 
-        /// <summary><c>shared</c>。</summary>
+        // shared。
         Shared,
 
-        /// <summary>ディスクリプターヒープ (<c>resourceheap</c> / <c>samplerheap</c>)。</summary>
+        // ディスクリプターヒープ (resourceheap / samplerheap)。
         Heap,
 
-        /// <summary>そのほか (レイトレーシングの <c>rayPayloadEXT</c>、<c>taskNV</c>、<c>tileImageEXT</c> など)。検査しない。</summary>
+        // そのほか (レイトレーシングの rayPayloadEXT、taskNV、tileImageEXT など)。検査しない。
         Other,
     }
 
-    /// <summary>宣言の中の layout の一揃い。名前は小文字にしてある。後に書いたものが勝つ。</summary>
+    // 宣言の中の layout の一揃い。名前は小文字にしてある。後に書いたものが勝つ。
     private sealed class LayoutSet
     {
         private readonly Dictionary<string, GlslLayoutEntry> _entries = new(StringComparer.Ordinal);
@@ -108,7 +105,7 @@ internal sealed partial class GlslLayoutAnalyzer
         public bool IsShaderRecord => Has("shaderrecordnv") || Has("shaderrecordext");
     }
 
-    /// <summary>修飾子の記憶域。括弧の中 (<c>layout(shared)</c>) は見ない。</summary>
+    // 修飾子の記憶域。括弧の中 (layout(shared)) は見ない。
     private static Storage StorageOf(ImmutableArray<ShaderSyntaxToken> modifiers, GlslShaderStage? stage)
     {
         int depth = 0;
@@ -159,7 +156,7 @@ internal sealed partial class GlslLayoutAnalyzer
         return storage;
     }
 
-    /// <summary>修飾子の位置 (glslang の type_qualifier の位置)。layout が先頭なら、その中の最初の名前。</summary>
+    // 修飾子の位置 (glslang の type_qualifier の位置)。layout が先頭なら、その中の最初の名前。
     private static ShaderSyntaxToken QualifierLocation(ImmutableArray<ShaderSyntaxToken> modifiers, LayoutSet layout)
         => modifiers[0].Text == "layout" && layout.Entries.Count > 0 ? layout.Entries[0].Name : modifiers[0];
 
@@ -168,20 +165,20 @@ internal sealed partial class GlslLayoutAnalyzer
         private readonly Dictionary<string, long> _shaderSettings = new(StringComparer.Ordinal);
         private string? _uniformPacking;
 
-        /// <summary>atomic_uint の binding ごとの、次の既定の offset (glslang の atomicUintOffsets)。</summary>
+        // atomic_uint の binding ごとの、次の既定の offset (glslang の atomicUintOffsets)。
         private readonly Dictionary<long, long> _atomicNextOffsets = [];
 
-        /// <summary>atomic_uint の binding ごとの、使った offset の範囲。</summary>
+        // atomic_uint の binding ごとの、使った offset の範囲。
         private readonly Dictionary<long, List<(long Start, long End)>> _atomicRanges = [];
 
-        /// <summary>offset を数えた atomic_uint の名前。</summary>
+        // offset を数えた atomic_uint の名前。
         private readonly HashSet<string> _atomicNames = new(StringComparer.Ordinal);
 
-        /// <summary>行の順の行列を既定にした宣言 (<c>layout(row_major) uniform;</c>) があったか。</summary>
+        // 行の順の行列を既定にした宣言 (layout(row_major) uniform;) があったか。
         private bool _rowMajorDefault;
         private string? _bufferPacking;
 
-        /// <summary>宣言を検査する。</summary>
+        // 宣言を検査する。
         public void Visit(ShaderSyntaxNode node)
         {
             switch (node)
@@ -246,7 +243,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>型の無い宣言 (<c>layout(…) in;</c>) と、既にある名前に修飾子を足す宣言 (<c>invariant gl_Position;</c>)。</summary>
+        // 型の無い宣言 (layout(…) in;) と、既にある名前に修飾子を足す宣言 (invariant gl_Position;)。
         private void VisitQualifierOnly(ImmutableArray<ShaderSyntaxToken> tokens)
         {
             ImmutableArray<ShaderSyntaxToken> qualifiers = tokens[..^1];
@@ -291,7 +288,7 @@ internal sealed partial class GlslLayoutAnalyzer
             CheckDefaults(qualifiers, layout);
         }
 
-        /// <summary>型の無い宣言の検査 (glslang の updateStandaloneQualifierDefaults)。</summary>
+        // 型の無い宣言の検査 (glslang の updateStandaloneQualifierDefaults)。
         private void CheckDefaults(ImmutableArray<ShaderSyntaxToken> qualifiers, LayoutSet layout)
         {
             ShaderSyntaxToken at = QualifierLocation(qualifiers, layout);
@@ -440,7 +437,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>シェーダー全体の設定を覚え、前と違う値なら報告する (glslang の「cannot change previously set …」)。</summary>
+        // シェーダー全体の設定を覚え、前と違う値なら報告する (glslang の「cannot change previously set …」)。
         private void Setting(ShaderSyntaxToken at, string key, long? value, string name)
         {
             if (value is not { } v)
@@ -470,7 +467,7 @@ internal sealed partial class GlslLayoutAnalyzer
 
         private readonly Dictionary<string, string> _settingNames = new(StringComparer.Ordinal);
 
-        /// <summary>プリミティブの名前 (glslang の updateStandaloneQualifierDefaults の geometry)。</summary>
+        // プリミティブの名前 (glslang の updateStandaloneQualifierDefaults の geometry)。
         private void CheckPrimitive(ShaderSyntaxToken at, string id, string name, Storage storage)
         {
             void Place(string message) => Invalid(GlslRuleDescriptors.QualifierNotAllowed, at, message);
@@ -514,7 +511,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>ワークグループの大きさ (glslang の updateStandaloneQualifierDefaults の localSize)。</summary>
+        // ワークグループの大きさ (glslang の updateStandaloneQualifierDefaults の localSize)。
         private void CheckLocalSize(ShaderSyntaxToken at, string id, GlslLayoutEntry entry)
         {
             if (id.EndsWith("_id", StringComparison.Ordinal))
@@ -569,7 +566,7 @@ internal sealed partial class GlslLayoutAnalyzer
                && (id is "local_size_x" or "local_size_y" or "local_size_z" or "shading_rate_xqcom" or "shading_rate_yqcom" or "shading_rate_zqcom"
                    || _r.SpirvVersion != 0 && id is "local_size_x_id" or "local_size_y_id" or "local_size_z_id");
 
-        /// <summary>型の無い宣言にだけ書ける名前を、型のある宣言に書いていないか (glslang の checkNoShaderLayouts)。</summary>
+        // 型の無い宣言にだけ書ける名前を、型のある宣言に書いていないか (glslang の checkNoShaderLayouts)。
         private void CheckNoShaderLayouts(LayoutSet layout)
         {
             foreach (GlslLayoutEntry entry in layout.Entries)
@@ -597,10 +594,10 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>layout の値。求められなければ <see langword="null"/>。</summary>
+        // layout の値。求められなければ null。
         private long? ValueOf(GlslLayoutEntry entry) => GlslLayoutQualifier.Evaluate(entry.Value, Resolve)?.Integer;
 
-        /// <summary>修飾子どうしの検査 (glslang の layoutQualifierCheck)。</summary>
+        // 修飾子どうしの検査 (glslang の layoutQualifierCheck)。
         private void CheckQualifier(ShaderSyntaxToken at, LayoutSet layout, Storage storage)
         {
             void Place(string message) => Invalid(GlslRuleDescriptors.QualifierNotAllowed, at, message);
@@ -736,7 +733,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>location を書ける版とステージ (glslang の layoutQualifierCheck の hasAnyLocation)。</summary>
+        // location を書ける版とステージ (glslang の layoutQualifierCheck の hasAnyLocation)。
         private void CheckLocationVersion(ShaderSyntaxToken at, Storage storage)
         {
             GlslShaderStage[] notCompute = [.. Enum.GetValues<GlslShaderStage>().Where(s => s != GlslShaderStage.Compute)];
@@ -795,10 +792,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>
-        /// <c>origin_upper_left</c> / <c>pixel_center_integer</c> は gl_FragCoord に、深度の layout (<c>depth_less</c> など) は gl_FragDepth にだけ書ける
-        /// (glslang の declareVariable)。
-        /// </summary>
+        // origin_upper_left / pixel_center_integer は gl_FragCoord に、深度の layout (depth_less など) は gl_FragDepth にだけ書ける(glslang の declareVariable)。
         private void CheckFragmentBuiltinLayouts(LayoutSet layout, VariableDeclarationSyntax variable)
         {
             foreach (GlslLayoutEntry entry in layout.Entries)
@@ -818,9 +812,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>
-        /// atomic_uint の offset の範囲を使う (glslang の fixOffset)。offset を書かなければその binding の次の offset を使い、前の範囲と重なれば誤り。
-        /// </summary>
+        // atomic_uint の offset の範囲を使う (glslang の fixOffset)。offset を書かなければその binding の次の offset を使い、前の範囲と重なれば誤り。
         private void AddAtomicOffsets(ShaderSyntaxToken at, string name, long binding, LayoutSet layout, bool isArray, long? arraySize)
         {
             // 同じ名前の 2 度目の宣言は、glslang が宣言し直しの誤りにして登録しない。
@@ -850,7 +842,7 @@ internal sealed partial class GlslLayoutAnalyzer
             _atomicNextOffsets[binding] = offset + count;
         }
 
-        /// <summary>関数の外の変数の宣言 (glslang の layoutObjectCheck)。</summary>
+        // 関数の外の変数の宣言 (glslang の layoutObjectCheck)。
         private void VisitVariable(VariableDeclarationSyntax variable)
         {
             LayoutSet layout = new(variable.ModifierTokens);
@@ -884,7 +876,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>構造体が bool のメンバーを持つか。入れ子の構造体も見る。</summary>
+        // 構造体が bool のメンバーを持つか。入れ子の構造体も見る。
         private bool StructContainsBool(string name, int depth)
         {
             _structs ??= ReadStructs();
@@ -894,7 +886,7 @@ internal sealed partial class GlslLayoutAnalyzer
                    && members.Any(m => TypeShape.Of(_types, m.Type).IsBool || StructContainsBool(m.Type, depth + 1));
         }
 
-        /// <summary>変数とブロックの、型と組み合わせた検査 (glslang の layoutTypeCheck と layoutObjectCheck)。</summary>
+        // 変数とブロックの、型と組み合わせた検査 (glslang の layoutTypeCheck と layoutObjectCheck)。
         private void CheckObject(
             ShaderSyntaxToken at,
             string name,
@@ -1175,7 +1167,7 @@ internal sealed partial class GlslLayoutAnalyzer
             static bool uniformOrBuffer(Storage s) => s is Storage.Uniform or Storage.Buffer;
         }
 
-        /// <summary>イメージの形式 (glslang の layoutTypeCheck の hasFormat)。</summary>
+        // イメージの形式 (glslang の layoutTypeCheck の hasFormat)。
         private void CheckFormat(ShaderSyntaxToken at, LayoutSet layout, TypeShape type, ImmutableArray<ShaderSyntaxToken> modifiers)
         {
             bool bindless = _r.IsOn("GL_ARB_bindless_texture", at);
@@ -1221,7 +1213,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>ブロック (glslang の declareBlock)。</summary>
+        // ブロック (glslang の declareBlock)。
         private void VisitBlock(
             ImmutableArray<ShaderSyntaxToken> modifiers,
             string? name,
@@ -1383,7 +1375,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        /// <summary>ステージの入出力で、頂点ごとに配列になるもの (glslang の isArrayedIo)。</summary>
+        // ステージの入出力で、頂点ごとに配列になるもの (glslang の isArrayedIo)。
         private bool IsArrayedIo(Storage storage, ImmutableArray<ShaderSyntaxToken> modifiers)
         {
             bool patch = modifiers.Any(t => t.Text == "patch");
@@ -1400,7 +1392,7 @@ internal sealed partial class GlslLayoutAnalyzer
         }
     }
 
-    /// <summary>layout の検査に要る、型の形。</summary>
+    // layout の検査に要る、型の形。
     private sealed record TypeShape(string Name)
     {
         public static TypeShape Block { get; } = new("block") { IsBlock = true };
@@ -1419,7 +1411,7 @@ internal sealed partial class GlslLayoutAnalyzer
 
         public bool IsBool { get; private init; }
 
-        /// <summary>スカラーの型の名前 (<c>float</c>・<c>int</c> など)。数でなければ型の名前。</summary>
+        // スカラーの型の名前 (float・int など)。数でなければ型の名前。
         public string BaseType { get; private init; } = Name;
 
         public bool ContainsBool => IsBool;
@@ -1428,7 +1420,7 @@ internal sealed partial class GlslLayoutAnalyzer
 
         public bool IsOpaque { get; private init; }
 
-        /// <summary>glslang の EbtSampler (サンプラー・テクスチャ・イメージ・サブパスの入力)。</summary>
+        // glslang の EbtSampler (サンプラー・テクスチャ・イメージ・サブパスの入力)。
         public bool IsSampler { get; private init; }
 
         public bool IsImage { get; private init; }
@@ -1439,7 +1431,7 @@ internal sealed partial class GlslLayoutAnalyzer
 
         public bool IsAtomic { get; private init; }
 
-        /// <summary>イメージの値の型 (<c>f</c>・<c>i</c>・<c>u</c>)。</summary>
+        // イメージの値の型 (f・i・u)。
         public char ImageKind { get; private init; }
 
         public static TypeShape Of(GlslTypeSystem? types, string name)

@@ -8,29 +8,17 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の switch と break / continue の書き方 (SG0321) と、条件の中の代入 (SG0343) を検査する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// SG0321: <c>break</c> はループか <c>switch</c> の中 (E30003)、<c>continue</c> はループの中 (E30004) にだけ書ける。
-/// 1 つの <c>switch</c> の 2 つ目の <c>default</c> (E30602) と、値の同じ <c>case</c> (E30605) は誤り。値は、両方が整数の定数に決まるときだけ比べる
-/// (列挙子は値で比べるので、<c>F.X</c> と <c>F.Y</c> が同じ値なら重なる)。<c>switch</c> の値は整数か列挙型でなければならない (E30607)。
-/// </para>
-/// <para>
-/// SG0343: <c>if</c>・<c>while</c>・<c>for</c>・<c>do</c> の条件に、括弧で包まない代入 (<c>if (a = 0)</c>) は書けない (E30057)。
-/// <c>if ((a = 0))</c> と <c>?:</c> の条件は通る。
-/// </para>
-/// </remarks>
+// Slang の switch と break / continue の書き方 (SG0321) と、条件の中の代入 (SG0343) を検査する。
+// SG0321: break はループか switch の中 (E30003)、continue はループの中 (E30004) にだけ書ける。
+// 1 つの switch の 2 つ目の default (E30602) と、値の同じ case (E30605) は誤り。
+// 値は、両方が整数の定数に決まるときだけ比べる(列挙子は値で比べるので、F.X と F.Y が同じ値なら重なる)。switch の値は整数か列挙型でなければならない (E30607)。
+// SG0343: if・while・for・do の条件に、括弧で包まない代入 (if (a = 0)) は書けない (E30057)。if ((a = 0)) と ?: の条件は通る。
 internal sealed class SlangControlFlowAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.SwitchStatement, SlangRuleDescriptors.AssignmentInCondition];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -122,7 +110,7 @@ internal sealed class SlangControlFlowAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>定数でない変数の説明 (uniform・仮引数・局所変数)。定数か、決められなければ <see langword="null"/>。</summary>
+    // 定数でない変数の説明 (uniform・仮引数・局所変数)。定数か、決められなければ null。
     private static string? NonConstantVariable(ExpressionTypeBinder binder, IdentifierExpressionSyntax name)
         => binder.ResolveName(name).Candidates is [{ Declarator: var declarator }]
             ? declarator switch
@@ -136,7 +124,7 @@ internal sealed class SlangControlFlowAnalyzer : SemanticRuleAnalyzer
             }
             : null;
 
-    /// <summary>関数の中で、ループ (と、<paramref name="loopOrSwitch"/> なら switch) の中にあるか。分からない書き方の中にあれば、中にあるものとする。</summary>
+    // 関数の中で、ループ (と、loopOrSwitch なら switch) の中にあるか。分からない書き方の中にあれば、中にあるものとする。
     private static bool Inside(ShaderSyntaxNode node, bool loopOrSwitch)
     {
         for (ShaderSyntaxNode? current = node.Parent as ShaderSyntaxNode; current is not null; current = current.Parent as ShaderSyntaxNode)

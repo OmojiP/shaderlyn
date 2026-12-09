@@ -3,18 +3,9 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 構文の誤りのあるシェーダー (<c>fixtures/broken</c>) で、宣言の検査をどこまで続けるかを確かめる。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 構文の誤りがどれも関数の本体の中にあり、本体の { と } が対応していれば、誤りを含む文からその関数の終わりの外で、
-/// 宣言が無いことを根拠にする検査 (CF0310 など) を続ける (ShaderCompilation.BrokenFunctionSpans)。
-/// </para>
-/// <para>
-/// 各ファイルの先頭の <c>// 期待: 行 ID</c> が、そのファイルに出るエラーと警告のすべてである (同じ行に 2 つあれば 2 行書く。無ければ <c>// 期待: なし</c>)。
-/// </para>
-/// </remarks>
+// 構文の誤りのあるシェーダー (fixtures/broken) で、宣言の検査をどこまで続けるかを確認する。
+// 構文の誤りがどれも関数の本体の中にあり、本体の { と } が対応していれば、誤りを含む文からその関数の終わりの外で、宣言が存在しないことを根拠にする検査 (CF0310 など) を続ける (ShaderCompilation.BrokenFunctionSpans)。
+// 各ファイルの先頭の // 期待: 行 ID が、そのファイルに出るエラーと警告のすべてである (同じ行に 2 つあれば 2 行書く。無ければ // 期待: なし)。
 public sealed partial class BrokenCodeTests
 {
     private static readonly string FixtureDirectory = Path.Combine(AppContext.BaseDirectory, "fixtures", "broken");
@@ -25,7 +16,7 @@ public sealed partial class BrokenCodeTests
     [GeneratedRegex(@"[\\/](?<file>[^\\/(]+)\((?<line>\d+):\d+\): (?:error|warning) (?<id>[A-Z]+\d+):")]
     private static partial Regex Reported();
 
-    /// <summary>試すファイルの名前。</summary>
+    // 試すファイルの名前。
     public static TheoryData<string> Files()
     {
         TheoryData<string> data = [];

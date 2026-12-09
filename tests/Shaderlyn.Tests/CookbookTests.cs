@@ -7,18 +7,13 @@ using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// docs/custom-rules/cookbook.md に載せたルールが動くことの検証。
-/// </summary>
-/// <remarks>
-/// <b>「出ること」と「正しいコードに出ないこと」を対で確かめる。</b>
-/// 手引きを写した人が最初に踏むのは誤検出であり、それは例のほうの責任である。
-/// </remarks>
+// docs/custom-rules/cookbook.md に載せたルールが動くことの検証。
+// 「出ること」と「正しいコードに出ないこと」を対で確かめる。手引きを写した人が最初に踏むのは誤検出であり、それは例のほうの責任である。
 public sealed class CookbookTests
 {
-    /// <summary>コードブロックを 1 つ持つシェーダーを組み立てる。</summary>
-    /// <param name="body">埋め込む HLSL。</param>
-    /// <returns>シェーダーのソース。</returns>
+    // コードブロックを 1 つ持つシェーダーを組み立てる。
+    // body は埋め込む HLSL。
+    // シェーダーのソース。
     private static string Shader(string body) =>
         $$"""
         Shader "Test/Cookbook"
@@ -153,13 +148,8 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>
-    /// シンボルが定義された構成でだけ禁じられる関数を報告する。
-    /// </summary>
-    /// <remarks>
-    /// 出現条件を使うので、#ifdef の外に書いた同じ呼び出しは報告されない。
-    /// これが「条件付きの禁止」の意味である。
-    /// </remarks>
+    // シンボルが定義された構成でだけ禁じられる関数を報告する。
+    // 出現条件を使うので、#ifdef の外に書いた同じ呼び出しは報告されない。これが「条件付きの禁止」の意味である。
     [Fact]
     public void 特定の構成でだけ禁じた関数を報告する()
     {
@@ -183,9 +173,7 @@ public sealed class CookbookTests
         Assert.Equal("構成：_LOW_QUALITY のとき、関数 'ExpensiveCall' は使用できません。", diagnostic.GetMessage());
     }
 
-    /// <summary>
-    /// <c>#ifdef</c> の外の呼び出しも、その構成で実行されるので報告する。その構成に無い呼び出し (<c>#ifndef</c> の中) は報告しない。
-    /// </summary>
+    // #ifdef の外の呼び出しも、その構成で実行されるので報告する。その構成に無い呼び出し (#ifndef の中) は報告しない。
     [Fact]
     public void 条件の外の呼び出しもその構成のものとして報告する()
     {
@@ -278,14 +266,8 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>
-    /// 書かれた型が仮引数の型と違っても、解決先が禁じた形なら報告することの確認。
-    /// </summary>
-    /// <remarks>
-    /// <b>実引数に書かれた型で照合していたら、この呼び出しは素通りする。</b>
-    /// <c>1</c> の型は <c>int</c> であって <c>float</c> ではないが、
-    /// 呼ばれるのは <c>Mix(float, float2)</c> のほうである。
-    /// </remarks>
+    // 書かれた型が仮引数の型と違っても、解決先が禁じた形なら報告することの確認。
+    // 実引数に書かれた型で照合していたら、この呼び出しは素通りする。1 の型は int であって float ではないが、呼ばれるのは Mix(float, float2) のほうである。
     [Fact]
     public void 暗黙の変換で禁じた形に落ちる呼び出しも報告する()
     {
@@ -321,13 +303,8 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>
-    /// どれが呼ばれるか決まらない呼び出しは見送ることの確認。
-    /// </summary>
-    /// <remarks>
-    /// 型の分からない引数が、そのまま候補を分けている。
-    /// <b>決まっていないものを「その形で呼んでいる」とは言えない。</b>
-    /// </remarks>
+    // どれが呼ばれるか決まらない呼び出しは見送ることの確認。
+    // 型の分からない引数が、そのまま候補を分けている。決まっていないものを「その形で呼んでいる」とは言えない。
     [Fact]
     public void 呼ばれる先が決まらなければ見送る()
         => AssertNone(
@@ -342,13 +319,8 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>
-    /// メンバー呼び出しは報告しないことの確認。
-    /// </summary>
-    /// <remarks>
-    /// テクスチャのメソッドには宣言が無く、解決先を指せない。
-    /// <see cref="OverloadResolutionStatus.Intrinsic"/> が返るので、この例は報告しない。
-    /// </remarks>
+    // メンバー呼び出しは報告しないことの確認。
+    // テクスチャのメソッドには宣言が無く、解決先を指せない。OverloadResolutionStatus.Intrinsic が返るので、この例は報告しない。
     [Fact]
     public void メンバー呼び出しは報告しない()
         => AssertNone(
@@ -954,7 +926,7 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>キーワードで書き分けたサンプリング。木には 4 回あるが、どの構成でも 3 回である。</summary>
+    // キーワードで書き分けたサンプリング。木には 4 回あるが、どの構成でも 3 回である。
     private const string SamplesByKeyword = """
                             #pragma multi_compile _ _A
                             sampler2D _MainTex;
@@ -1101,17 +1073,15 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>仮引数が 4 個の関数。上限を変えると結果が変わる。</summary>
+    // 仮引数が 4 個の関数。上限を変えると結果が変わる。
     private const string FourParameterFunction = """
                             float4 mix4(float a, float b, float c, float d) { return a + b + c + d; }
                             float4 frag() : SV_Target { return mix4(1, 2, 3, 4); }
         """;
 
-    /// <summary>設定ファイルの options を再現する。</summary>
-    /// <param name="ruleId">ルール ID。</param>
-    /// <param name="name">オプション名。</param>
-    /// <param name="value">値。</param>
-    /// <returns>そのオプションだけを持つ実行時設定。</returns>
+    // 設定ファイルの options を再現する。
+    // name はオプション名。
+    // そのオプションだけを持つ実行時設定。
     private static AnalyzerOptions RuleOption(string ruleId, string name, string value)
         => new(ruleOptions: ImmutableDictionary<string, ImmutableDictionary<string, string>>.Empty
             .Add(ruleId, ImmutableDictionary<string, string>.Empty.Add(name, value)));
@@ -1134,13 +1104,8 @@ public sealed class CookbookTests
         Assert.Contains("2", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 数値として読めない値でも解析が止まらないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 書き間違いは設定の読み込み側が <c>TOOL0003</c> で報告する。
-    /// ルールの側は既定値へ倒し、解析そのものは続ける。
-    /// </remarks>
+    // 数値として読めない値でも解析が止まらないことを検証する。
+    // 書き間違いは設定の読み込み側が TOOL0003 で報告する。ルールの側は既定値へ倒し、解析そのものは続ける。
     [Fact]
     public void 読めない値のoptionsは既定値へ倒す()
         => AssertNone(
@@ -1235,7 +1200,7 @@ public sealed class CookbookTests
     // ------------------------------------------------------------------
     // Unity 以外の言語と環境
 
-    /// <summary>言語ごとの、仮引数が 3 つの関数。</summary>
+    // 言語ごとの、仮引数が 3 つの関数。
     public static TheoryData<string, string, string?> ThreeParameterFunctions => new()
     {
         { "Shaders/Lit.hlsl", "float f(float a, float b, float c) { return a + b + c; }\n", "hlsl" },
@@ -1354,7 +1319,7 @@ public sealed class CookbookTests
         Assert.True(hlsl.IsEmpty, ShaderRuleVerifier.Describe(hlsl));
     }
 
-    /// <summary>Unreal の <c>Common.ush</c> を短くしたもの。</summary>
+    // Unreal の Common.ush を短くしたもの。
     private const string UnrealCommon = """
         float4 Texture2DSample(Texture2D Tex, SamplerState Sampler, float2 UV) { return Tex.Sample(Sampler, UV); }
         """;

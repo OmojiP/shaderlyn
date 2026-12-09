@@ -4,9 +4,7 @@ using Shaderlyn.Core.Analysis;
 
 namespace Shaderlyn.Semantics;
 
-/// <summary>
-/// 意味解析の実行時設定。
-/// </summary>
+/// <summary>意味解析の実行時設定。</summary>
 /// <remarks>
 /// <para>
 /// 設定ファイルの書式からは独立している。
@@ -14,7 +12,7 @@ namespace Shaderlyn.Semantics;
 /// 読み込み結果をこの型へ詰め替えて渡す。
 /// </para>
 /// <para>
-/// <b>record にしてあるのは、一部だけを差し替えた複製を <c>with</c> で作るためである。</b>
+/// record にしてあるのは、一部だけを差し替えた複製を <c>with</c> で作るためである。
 /// エディタでは、ファイルごとに定義済みマクロを足した設定を作る。
 /// 項目を 1 つずつ書き写すと、項目が増えたときにそこだけ古いままになる。
 /// </para>
@@ -24,35 +22,26 @@ public sealed record SemanticsOptions
     /// <summary>既定の設定。</summary>
     public static SemanticsOptions Default { get; } = new();
 
-    /// <summary>
-    /// <c>#include</c> を解決する仕組み。<see langword="null"/> の場合、include は解決されない。
-    /// </summary>
+    /// <summary><c>#include</c> を解決する仕組み。<see langword="null"/> の場合、include は解決されない。</summary>
     /// <remarks>
     /// 解決できない include があると uniform の一覧が不完全になる。
     /// その場合に何が起きるかは <see cref="ShaderCompilation.HasCompleteDependencies"/> を参照。
     /// </remarks>
     public IIncludeResolver? IncludeResolver { get; init; }
 
-    /// <summary>
-    /// 解析開始時に定義済みとするマクロ。<see langword="null"/> (既定) なら環境の既定を使う。
-    /// </summary>
-    /// <remarks>
-    /// Unity の環境は、D3D11 向けの代表的な構成 (<c>SHADER_API_D3D11</c> など) を既定にする。
-    /// 指定した場合は、環境の既定に重ねずにそのまま使う。
-    /// </remarks>
+    /// <summary>解析開始時に定義済みとするマクロ。<see langword="null"/> (既定) なら環境の既定を使う。</summary>
+    /// <remarks>Unity の環境は、D3D11 向けの代表的な構成 (<c>SHADER_API_D3D11</c> など) を既定にする。指定した場合は、環境の既定に重ねずにそのまま使う。</remarks>
     public ImmutableDictionary<string, string>? PredefinedMacros { get; init; }
 
-    /// <summary>
-    /// 構成ごとに展開し直すのではなく、両方の分岐を 1 つの木に残すシンボル。
-    /// </summary>
+    /// <summary>構成ごとに展開し直すのではなく、両方の分岐を 1 つの木に残すシンボル。</summary>
     /// <remarks>
     /// <para>
-    /// ここに入れたシンボルは<b>バリアントとして展開し直さない</b>。
+    /// ここに入れたシンボルはバリアントとして展開し直さない。
     /// 代わりに、その <c>#ifdef</c> の両方の分岐を 1 本のトークン列へ並べ、
     /// どちらの条件のもとにあるかを構文木の脇に記録する。
     /// </para>
     /// <para>
-    /// <b>並べられない領域では、今までどおりバリアントとして展開する。</b>
+    /// 並べられない領域では、今までどおりバリアントとして展開する。
     /// マクロや取り込みを切り替えている領域、構文の単位で閉じていない領域、
     /// 入れ子の中は並べられない。
     /// その場合このシンボルはバリアントの対象に戻る。
@@ -71,12 +60,11 @@ public sealed record SemanticsOptions
     public ImmutableHashSet<string>? BothBranchSymbols { get; init; }
 
     /// <summary>
-    /// 取り込んだファイルが、利用者が書いて直せるファイルかを、そのパスから判定する。
-    /// <see langword="null"/> (既定) なら、解析しているファイルだけを利用者のファイルとする。
+    /// 取り込んだファイルが、利用者が書いて直せるファイルかを、そのパスから判定する。<see langword="null"/> (既定) なら、解析しているファイルだけを利用者のファイルとする。
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>利用者のファイルは、解析しているファイルと同じく指摘の対象になる。</b>
+    /// 利用者のファイルは、解析しているファイルと同じく指摘の対象になる。
     /// 共通の <c>.hlsl</c> を取り込むのはよくある書き方であり、その中身も利用者が直すコードである。
     /// 関数の中身まで構文木にし、取り込む側の文脈で検査する (<see cref="ShaderCompilation.IsReportable(CFamily.Syntax.ShaderSyntaxNode)"/>)。
     /// </para>
@@ -88,52 +76,36 @@ public sealed record SemanticsOptions
     public Func<string, bool>? IsUserInclude { get; init; }
 
     /// <summary>
-    /// 解決できなかった <c>#include</c> について、理由と直し方を述べる文を作る。<see langword="null"/> (既定) か、
-    /// 返した文が <see langword="null"/> なら、ルールが既定の文を使う。
+    /// 解決できなかった <c>#include</c> について、理由と直し方を述べる文を作る。
+    /// <see langword="null"/> (既定) か、 返した文が <see langword="null"/> なら、ルールが既定の文を使う。
     /// </summary>
     /// <remarks>
-    /// <b>理由を知っているのは、探索パスと読んでよい範囲を組み立てた呼び出し側である。</b>
+    /// 理由を知っているのは、探索パスと読んでよい範囲を組み立てた呼び出し側である。
     /// CLI は、<c>--unity-project</c> を付けていないために引けない <c>Assets/...</c> などに、見つけたプロジェクトを添える。
     /// </remarks>
     public Func<IncludeReference, string?>? DescribeUnresolvedInclude { get; init; }
 
-    /// <summary>
-    /// 字句解析の結果を共有するキャッシュ。
-    /// </summary>
-    /// <remarks>
-    /// <b>複数のファイルを解析する場合は必ず指定すること。</b>
-    /// 指定しないと、同じ URP のヘッダ群を Pass ごと・ファイルごとに字句解析し直すことになる。
-    /// </remarks>
+    /// <summary>字句解析の結果を共有するキャッシュ。</summary>
+    /// <remarks>複数のファイルを解析する場合は必ず指定すること。指定しないと、同じ URP のヘッダ群を Pass ごと・ファイルごとに字句解析し直すことになる。</remarks>
     public TokenCache? TokenCache { get; init; }
 
-    /// <summary>
-    /// 取り込みの展開結果を共有するキャッシュ。
-    /// </summary>
-    /// <remarks>
-    /// <b>複数のファイルを解析する場合は必ず指定すること。</b>
-    /// 指定しないと、同じヘッダを同じ状態で Pass ごと・ファイルごとに展開し直すことになる。
-    /// </remarks>
+    /// <summary>取り込みの展開結果を共有するキャッシュ。</summary>
+    /// <remarks>複数のファイルを解析する場合は必ず指定すること。指定しないと、同じヘッダを同じ状態で Pass ごと・ファイルごとに展開し直すことになる。</remarks>
     public IncludeCache? IncludeCache { get; init; }
 
-    /// <summary>
-    /// 構文木を作る段ごとの時間を受け取る先。<see langword="null"/> の場合は測らない。
-    /// </summary>
-    /// <remarks>
-    /// 展開・構文解析・親の設定のどれが重いかで、次に直す場所が変わる。
-    /// </remarks>
+    /// <summary>構文木を作る段ごとの時間を受け取る先。<see langword="null"/> の場合は測らない。</summary>
+    /// <remarks>展開・構文解析・親の設定のどれが重いかで、次に直す場所が変わる。</remarks>
     public ISyntaxTimingRecorder? SyntaxTimings { get; init; }
 
-    /// <summary>
-    /// 1 つのコードブロックについて、追加で展開するシンボル構成の上限。
-    /// </summary>
+    /// <summary>1 つのコードブロックについて、追加で展開するシンボル構成の上限。</summary>
     /// <remarks>
     /// <para>
-    /// <b>シンボルの組み合わせをすべて展開することはできない。</b>
+    /// シンボルの組み合わせをすべて展開することはできない。
     /// Unity 同梱の URP シェーダーは 1 ファイルで 40 を超えるシンボルを宣言しており、
     /// 組み合わせは 2 の 40 乗になる。
     /// </para>
     /// <para>
-    /// 代わりに<b>そのファイル自身が条件で見ているシンボル</b>だけを対象にし、
+    /// 代わりにそのファイル自身が条件で見ているシンボルだけを対象にし、
     /// 1 つずつ有効にした構成を追加で展開する。
     /// URP 同梱の 70 件で数えると、自分の条件でシンボルを見ているのは 28 件だけで、
     /// そのうち 25 件は 3 個以下である。この絞り込みで現実的な回数に収まる。
@@ -145,12 +117,10 @@ public sealed record SemanticsOptions
     /// </remarks>
     public int MaxSymbolVariants { get; init; } = DefaultMaxSymbolVariants;
 
-    /// <summary>
-    /// シンボルの構成を <see cref="PredefinedMacros"/> で 1 つに固定して解析するかどうか。
-    /// </summary>
+    /// <summary>シンボルの構成を <see cref="PredefinedMacros"/> で 1 つに固定して解析するかどうか。</summary>
     /// <remarks>
     /// <para>
-    /// <b>固定すると、シンボルで外れた分岐はこの構成ではコンパイルされないコードになる。</b>
+    /// 固定すると、シンボルで外れた分岐はこの構成ではコンパイルされないコードになる。
     /// 既定では、どの構成でも解析しなかった分岐に名前があれば「見えていないだけかもしれない」として、
     /// 「無いこと」を根拠にする検査を見送る (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>)。
     /// 構成を固定した解析では、その分岐は別の構成の話なので、見送る理由にならない。
@@ -167,33 +137,24 @@ public sealed record SemanticsOptions
     /// </remarks>
     public bool FixedSymbolConfiguration { get; init; }
 
-    /// <summary>
-    /// 条件によって中身が変わるマクロを使っている文と、文の途中で分かれる <c>#if</c> を含む文を、
-    /// 定義・分岐ごとに複製するかどうか。既定は有効。
-    /// </summary>
+    /// <summary>条件によって中身が変わるマクロを使っている文と、文の途中で分かれる <c>#if</c> を含む文を、定義・分岐ごとに複製するかどうか。既定は有効。</summary>
     /// <remarks>
-    /// SuperC の条件の巻き上げを文・宣言の単位で行う
-    /// (<see cref="PreprocessorOptions.HoistConditionalMacros"/>)。
-    /// 無効にすると、その形は構成ごとの展開で扱う。
+    /// SuperC の条件の巻き上げを文・宣言の単位で行う(<see cref="PreprocessorOptions.HoistConditionalMacros"/>)。
+    ///  無効にすると、その形は構成ごとの展開で扱う。
     /// </remarks>
     public bool HoistConditionalMacros { get; init; } = true;
 
-    /// <summary>
-    /// 取り込みを切り替えている分岐も、両方の分岐を並べるかどうか。既定は有効。
-    /// </summary>
+    /// <summary>取り込みを切り替えている分岐も、両方の分岐を並べるかどうか。既定は有効。</summary>
     /// <remarks>
-    /// 両方のヘッダを、それぞれの条件のもとで処理する
-    /// (<see cref="PreprocessorOptions.MergeSwitchedIncludes"/>)。
-    /// 無効にすると、その形は構成ごとの展開で扱う。
+    /// 両方のヘッダを、それぞれの条件のもとで処理する(<see cref="PreprocessorOptions.MergeSwitchedIncludes"/>)。
+    ///  無効にすると、その形は構成ごとの展開で扱う。
     /// </remarks>
     public bool MergeSwitchedIncludes { get; init; } = true;
 
-    /// <summary>
-    /// 互いに関係しないキーワードを、1 つの構成でまとめて有効にして展開するかどうか。既定は有効。
-    /// </summary>
+    /// <summary>互いに関係しないキーワードを、1 つの構成でまとめて有効にして展開するかどうか。既定は有効。</summary>
     /// <remarks>
     /// <para>
-    /// <b>展開の回数を減らし、上限 (<see cref="MaxSymbolVariants"/>) に届きにくくする。</b>
+    /// 展開の回数を減らし、上限 (<see cref="MaxSymbolVariants"/>) に届きにくくする。
     /// まとめた構成の木と既定の木との違いは、違いを囲む <c>#if</c> の連なりが見ているキーワードで、
     /// それぞれどのキーワードのものかを決める。
     /// </para>
@@ -211,9 +172,6 @@ public sealed record SemanticsOptions
     public bool PackIndependentSymbols { get; init; } = true;
 
     /// <summary><see cref="MaxSymbolVariants"/> の既定値。</summary>
-    /// <remarks>
-    /// URP 同梱の 70 件では、条件でシンボルを見ているシェーダーの
-    /// ほとんどが 3 個以下だった。8 はその裾を十分に覆う。
-    /// </remarks>
+    /// <remarks>URP 同梱の 70 件では、条件でシンボルを見ているシェーダーのほとんどが 3 個以下だった。8 はその裾を十分に覆う。</remarks>
     public const int DefaultMaxSymbolVariants = 8;
 }

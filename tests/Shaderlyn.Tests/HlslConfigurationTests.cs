@@ -6,9 +6,7 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 汎用の HLSL 環境の設定 (<c>hlsl:</c> / <c>symbols:</c> / <c>units:</c>) と、CLI を通した解析の検証。
-/// </summary>
+// 汎用の HLSL 環境の設定 (hlsl: / symbols: / units:) と、CLI を通した解析の検証。
 public sealed class HlslConfigurationTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -195,11 +193,8 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.DoesNotContain("'MainVS'", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 既定の構成では <c>#error</c> の分岐に入る関数を、値を返さない (CF0501) と報告しない
-    /// (Unreal Engine の DOFPostfiltering.usf)。本当に値を返さない関数は報告する。
-    /// <c>#error</c> の文の中のアポストロフィ (<c>doesn't</c>) を、閉じていない文字のリテラルにしない。
-    /// </summary>
+    // 既定の構成では #error の分岐に入る関数を、値を返さない (CF0501) と報告しない(Unreal Engine の DOFPostfiltering.usf)。本当に値を返さない関数は報告する。
+    // #error の文の中のアポストロフィ (doesn't) を、閉じていない文字のリテラルにしない。
     [Fact]
     public async Task error指令に到達する関数を値を返さないと報告しない()
     {
@@ -247,9 +242,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.DoesNotContain("CF0001", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// プラグマ演算子 <c>_Pragma("…")</c> を、<c>#pragma</c> と同じくコードに残さない (Unreal Engine の <c>SHADER_PUSH_WARNINGS_STATE</c>)。
-    /// </summary>
+    // プラグマ演算子 _Pragma("…") を、#pragma と同じくコードに残さない (Unreal Engine の SHADER_PUSH_WARNINGS_STATE)。
     [Fact]
     public async Task プラグマ演算子をコードに残さない()
     {
@@ -289,10 +282,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("エラー 0 件", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 組み込みの型の値の作成 (<c>vector&lt;float, 2&gt;(x, y)</c>) と、型でない引数の式を書いた型の静的メンバー
-    /// (<c>FLayout&lt;T, X * Y&gt;::RowSize</c>) を読む (Unreal Engine の LaneVectorization.ush)。
-    /// </summary>
+    // 組み込みの型の値の作成 (vector<float, 2>(x, y)) と、型でない引数の式を書いた型の静的メンバー(FLayout<T, X * Y>::RowSize) を読む (Unreal Engine の LaneVectorization.ush)。
     [Fact]
     public async Task 型引数を書いた組み込みの型と静的メンバーを読む()
     {
@@ -344,10 +334,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("エラー 0 件", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 関数の本体を値ごとの <c>#if</c> で書き分けても、本体を 2 つ並べて構文の誤りにしない
-    /// (Unreal Engine の HairStrandsCoverage.usf)。
-    /// </summary>
+    // 関数の本体を値ごとの #if で書き分けても、本体を 2 つ並べて構文の誤りにしない(Unreal Engine の HairStrandsCoverage.usf)。
     [Fact]
     public async Task 値ごとに書き分けた関数の本体を並べない()
     {
@@ -385,10 +372,8 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("'Missing'", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 既定の値では読まない <c>#if</c> の中で、別の値の軸で書き分けた宣言を、二重の宣言と報告しない
-    /// (Unreal Engine の HairStrandsVelocity.usf)。その変数へ代入する値の成分が落ちるとも報告しない。本当に二重の宣言は報告する。
-    /// </summary>
+    // 既定の値では読まない #if の中で、別の値の軸で書き分けた宣言を、二重の宣言と報告しない(Unreal Engine の HairStrandsVelocity.usf)。
+    // その変数へ代入する値の成分が落ちるとも報告しない。本当に二重の宣言は報告する。
     [Fact]
     public async Task 値の軸の中で書き分けた宣言を二重の宣言にしない()
     {
@@ -437,10 +422,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("'Twice'", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 条件ごとに違う型で宣言した uniform は、構成ごとの型で成分が落ちるかを判断する。
-    /// 以前は型を不明にして、本当に成分が落ちる構成も報告していなかった。
-    /// </summary>
+    // 条件ごとに違う型で宣言した uniform は、構成ごとの型で成分が落ちるかを判断する。以前は型を不明にして、本当に成分が落ちる構成も報告していなかった。
     [Fact]
     public async Task 条件ごとに型の違うuniformは構成ごとの型で成分の切り捨てを判断する()
     {
@@ -479,10 +461,8 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("FORMAT == 1", truncated, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ある単位では関数の外の変数、別の単位では仮引数として宣言される名前を、未宣言と報告しない
-    /// (Unreal Engine の CapsuleShadowShaders.usf の LightDirection)。本当に宣言されていない名前は報告する。
-    /// </summary>
+    // ある単位では関数の外の変数、別の単位では仮引数として宣言される名前を、未宣言と報告しない(Unreal Engine の CapsuleShadowShaders.usf の LightDirection)。
+    // 本当に宣言されていない名前は報告する。
     [Fact]
     public async Task 単位によって関数の外の変数か仮引数になる名前を未宣言にしない()
     {
@@ -519,11 +499,9 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("'Missing' はどこにも宣言されていません", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 構成の軸で切り替わる <c>#include</c> で取り込んだヘッダを、あとで条件無しにもう一度取り込んでも、
-    /// ヘッダの宣言はどの構成にもあることを検証する。2 度目の取り込みは <c>#pragma once</c> かインクルードガードで飛ばされる。
-    /// </summary>
-    /// <param name="header">ヘッダの中身。</param>
+    // 構成の軸で切り替わる #include で取り込んだヘッダを、あとで条件無しにもう一度取り込んでも、ヘッダの宣言はどの構成にもあることを検証する。
+    // 2 度目の取り込みは #pragma once かインクルードガードで飛ばされる。
+    // header はヘッダの中身。
     [Theory]
     [InlineData("#pragma once\nstruct S { float x; };\n")]
     [InlineData("#ifndef H_INCLUDED\n#define H_INCLUDED\nstruct S { float x; };\n#endif\n")]
@@ -551,9 +529,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.DoesNotContain("CF0313", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じ文脈の単位が同じに展開したヘッダの宣言は 1 度だけ検査する。単位によって展開が違う宣言は、それぞれの単位で検査する。
-    /// </summary>
+    // 同じ文脈の単位が同じに展開したヘッダの宣言は 1 度だけ検査する。単位によって展開が違う宣言は、それぞれの単位で検査する。
     [Fact]
     public async Task 単位が同じに展開したヘッダは一度だけ検査する()
     {
@@ -590,9 +566,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("Common.hlsli(4:", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じステージの単位でもエントリポイントは違う。エントリ関数の uniform 引数の検査は、後の単位でも行う。
-    /// </summary>
+    // 同じステージの単位でもエントリポイントは違う。エントリ関数の uniform 引数の検査は、後の単位でも行う。
     [Fact]
     public async Task エントリポイントで変わる検査は後の単位でも行う()
     {
@@ -619,10 +593,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("エントリ関数 MainB の uniform 引数 scale", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じに展開したヘッダの宣言でも、単位ごとの文脈 (ほかの宣言) で検査する。
-    /// ヘッダが呼ぶ関数の定義が単位で違えば、後の単位でだけ成り立つ指摘も出す。
-    /// </summary>
+    // 同じに展開したヘッダの宣言でも、単位ごとの文脈 (ほかの宣言) で検査する。ヘッダが呼ぶ関数の定義が単位で違えば、後の単位でだけ成り立つ指摘も出す。
     [Fact]
     public async Task 同じに展開したヘッダの宣言も単位ごとの文脈で検査する()
     {

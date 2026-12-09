@@ -10,8 +10,7 @@ using Shaderlyn.Core.Text;
 namespace Shaderlyn.Unreal;
 
 /// <summary>
-/// エンジンとプロジェクトの C++ から、ビルドのときに生成される uniform buffer の宣言
-/// (<c>/Engine/Generated/UniformBuffers/&lt;名前&gt;.ush</c>、<c>GeneratedUniformBuffers.ush</c>、<c>GeneratedInstancedStereo.ush</c>) を作る。
+/// エンジンとプロジェクトの C++ から、ビルドのときに生成される uniform buffer の宣言(<c>/Engine/Generated/UniformBuffers/&lt;名前&gt;.ush</c>、<c>GeneratedUniformBuffers.ush</c>、<c>GeneratedInstancedStereo.ush</c>) を作る。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,7 +19,7 @@ namespace Shaderlyn.Unreal;
 /// それを使うシェーダーは宣言が揃わず、宣言の検査ができなかった。同じ C++ を読んで宣言を作る。
 /// </para>
 /// <para>
-/// <b>C++ のマクロは、Shaderlyn のプリプロセッサで、ファイルの中で定義された順に展開する。</b>
+/// C++ のマクロは、Shaderlyn のプリプロセッサで、ファイルの中で定義された順に展開する。
 /// View のメンバーはマクロの表 (<c>VIEW_UNIFORM_BUFFER_MEMBER_TABLE</c>) で書かれ、表の中のマクロは
 /// View と InstancedView で定義し直されている。<c>SHADER_PARAMETER</c> などは定義せずに残し、それを拾う。
 /// <c>#if</c> はすべての分岐を読む (どれかの構成にあるメンバーは、宣言されているものとする)。<c>#include</c> は読まない。
@@ -34,27 +33,23 @@ namespace Shaderlyn.Unreal;
 /// </remarks>
 public static partial class UnrealUniformBufferGenerator
 {
-    /// <summary>
-    /// エンジンの C++ がシェーダーに定義するマクロの名前を、1 行に 1 つ書いたファイル。書き出す先の直下に置く。
-    /// </summary>
+    /// <summary>エンジンの C++ がシェーダーに定義するマクロの名前を、1 行に 1 つ書いたファイル。書き出す先の直下に置く。</summary>
     public const string EngineDefinesFileName = "ShaderlynEngineDefines.txt";
 
-    /// <summary>Scene の uniform buffer の名前。</summary>
+    // Scene の uniform buffer の名前。
     private const string SceneUniformBufferName = "Scene";
 
-    /// <summary>配列の要素数を読めなかったときに使う数。添字の範囲の検査で誤検出を出さないよう大きくする。</summary>
+    // 配列の要素数を読めなかったときに使う数。添字の範囲の検査で誤検出を出さないよう大きくする。
     private const int UnknownArraySize = 4096;
 
-    /// <summary>
-    /// C++ を読んで、生成される取り込みを書き出す。
-    /// </summary>
+    /// <summary>C++ を読んで、生成される取り込みを書き出す。</summary>
     /// <param name="sourceRoots">
     /// C++ を探すフォルダー (エンジンの <c>Source</c> と <c>Plugins</c> と <c>Shaders/Shared</c>、プロジェクトの <c>Source</c> と <c>Plugins</c>)。
     /// </param>
     /// <param name="outputDirectory">書き出す先。<c>/Engine/Generated</c> に割り当てるフォルダー。</param>
     /// <param name="platformSettings">
     /// 解析するシェーダープラットフォームの設定 (<see cref="UnrealShaderLanguageVersions.ReadShaderPlatformSettings"/>)。
-    /// パーミュテーションを読むとき、<c>FDataDrivenShaderPlatformInfo</c> の問い合わせに答えるのに使う。
+    ///  パーミュテーションを読むとき、<c>FDataDrivenShaderPlatformInfo</c> の問い合わせに答えるのに使う。
     /// </param>
     /// <param name="consoleVariableOverrides">
     /// ini に書かれたコンソール変数の値 (<see cref="UnrealConsoleVariables.ReadOverrides"/>)。C++ に書いた既定値より優先する。
@@ -81,12 +76,12 @@ public static partial class UnrealUniformBufferGenerator
         return Write(parsed, outputDirectory);
     }
 
-    /// <summary>C++ のテキストから、構造体の定義と uniform buffer の登録を読む (テスト用)。</summary>
-    /// <param name="files">ファイルのパスと中身。</param>
-    /// <param name="outputDirectory">書き出す先。</param>
-    /// <param name="platformSettings">解析するシェーダープラットフォームの設定。</param>
-    /// <param name="consoleVariableOverrides">ini に書かれたコンソール変数の値。</param>
-    /// <returns>書き出した結果。</returns>
+    // C++ のテキストから、構造体の定義と uniform buffer の登録を読む (テスト用)。
+    // files はファイルのパスと中身。
+    // outputDirectory は書き出す先。
+    // platformSettings は解析するシェーダープラットフォームの設定。
+    // consoleVariableOverrides はini に書かれたコンソール変数の値。
+    // 書き出した結果。
     internal static UnrealUniformBufferGeneration GenerateFromTexts(
         IEnumerable<(string Path, string Text)> files,
         string outputDirectory,
@@ -109,87 +104,84 @@ public static partial class UnrealUniformBufferGenerator
     // 読み取り
     // ------------------------------------------------------------------
 
-    /// <summary>読み取った構造体と登録。</summary>
+    // 読み取った構造体と登録。
     private sealed class ParsedSources
     {
-        /// <summary>構造体の名前から定義 (同じ名前が別のファイルにあることがある)。</summary>
+        // 構造体の名前から定義 (同じ名前が別のファイルにあることがある)。
         public ConcurrentDictionary<string, ConcurrentBag<StructDefinition>> Structs { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>uniform buffer の名前から構造体の名前と、登録したファイル。</summary>
+        // uniform buffer の名前から構造体の名前と、登録したファイル。
         public ConcurrentDictionary<string, (string Struct, string File)> UniformBuffers { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>Scene の uniform buffer のメンバーの名前から構造体の名前と、登録したファイル (<c>IMPLEMENT_SCENE_UB_STRUCT</c>)。</summary>
+        // Scene の uniform buffer のメンバーの名前から構造体の名前と、登録したファイル (IMPLEMENT_SCENE_UB_STRUCT)。
         public ConcurrentDictionary<string, (string Struct, string File)> SceneMembers { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>エンジンの C++ がシェーダーに定義するマクロの名前。</summary>
+        // エンジンの C++ がシェーダーに定義するマクロの名前。
         public ConcurrentDictionary<string, byte> EngineDefines { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>シェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など)。</summary>
+        // シェーダーの登録 (IMPLEMENT_GLOBAL_SHADER など)。
         public ConcurrentBag<UnrealShaderRegistration> ShaderRegistrations { get; } = [];
 
-        /// <summary>読めなかったシェーダーの登録のマクロの名前と数。</summary>
+        // 読めなかったシェーダーの登録のマクロの名前と数。
         public ConcurrentDictionary<string, int> UnreadShaderRegistrations { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>シェーダーのクラス (定義するマクロとパーミュテーション) を読むために集めたもの。</summary>
+        // シェーダーのクラス (定義するマクロとパーミュテーション) を読むために集めたもの。
         public UnrealShaderClasses.Collector Classes { get; } = new();
 
-        /// <summary>登録を包んだ独自のマクロの定義と呼び出し。すべてのファイルを読んでから展開する。</summary>
+        // 登録を包んだ独自のマクロの定義と呼び出し。すべてのファイルを読んでから展開する。
         public UnrealShaderRegistrations.MacroRegistrations RegistrationMacros { get; } = new();
 
-        /// <summary>
-        /// メンバーを 1 つずつマクロとして定義する列挙の名前 (<c>SetDefine(DebugViewShaderModeToString(static_cast&lt;EDebugViewShaderMode&gt;(i)), i)</c>)。
-        /// </summary>
+        // メンバーを 1 つずつマクロとして定義する列挙の名前 (SetDefine(DebugViewShaderModeToString(static_cast<EDebugViewShaderMode>(i)), i))。
         public ConcurrentDictionary<string, byte> EnumsDefinedAsMacros { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>列挙の名前からメンバーの名前 (宣言の順)。<see cref="EnumsDefinedAsMacros"/> のメンバーを引く。</summary>
+        // 列挙の名前からメンバーの名前 (宣言の順)。EnumsDefinedAsMacros のメンバーを引く。
         public ConcurrentDictionary<string, ImmutableArray<string>> EnumMembers { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>頂点ファクトリの名前から登録 (<c>IMPLEMENT_VERTEX_FACTORY_TYPE</c>)。</summary>
+        // 頂点ファクトリの名前から登録 (IMPLEMENT_VERTEX_FACTORY_TYPE)。
         public ConcurrentDictionary<string, UnrealVertexFactory> VertexFactories { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>シェーダーのファイルを解析で解決できるかを判定する手続き (<see cref="Generate"/>)。</summary>
+        // シェーダーのファイルを解析で解決できるかを判定する手続き (Generate)。
         public Func<string, bool>? ShaderFileExists { get; set; }
 
-        /// <summary>読んだファイルの数。</summary>
+        // 読んだファイルの数。
         public int FileCount;
     }
 
-    /// <summary>C++ の構造体 1 つ。</summary>
-    /// <param name="Name">構造体の名前。</param>
-    /// <param name="File">書いたファイル。</param>
-    /// <param name="Members">メンバー。</param>
-    /// <param name="UnknownMacros">メンバーとして読めなかったマクロ (別のファイルで定義されたもの)。</param>
+    // C++ の構造体 1 つ。
+    // Name は構造体の名前。
+    // File は書いたファイル。
+    // Members はメンバー。
+    // UnknownMacros はメンバーとして読めなかったマクロ (別のファイルで定義されたもの)。
     private sealed record StructDefinition(string Name, string File, ImmutableArray<MemberDefinition> Members, ImmutableArray<string> UnknownMacros);
 
-    /// <summary>構造体のメンバー 1 つ (C++ のマクロ 1 つ)。</summary>
-    /// <param name="Kind">種類。</param>
-    /// <param name="Type">C++ の型 (定数) か、HLSL の型 (資源)、構造体の名前 (入れ子・取り込み)。</param>
-    /// <param name="Name">メンバーの名前。</param>
-    /// <param name="ArraySize">配列の要素数。配列でなければ 0。</param>
+    // 構造体のメンバー 1 つ (C++ のマクロ 1 つ)。
+    // Kind は種類。
+    // Type はC++ の型 (定数) か、HLSL の型 (資源)、構造体の名前 (入れ子・取り込み)。
+    // Name はメンバーの名前。
+    // ArraySize は配列の要素数。配列でなければ 0。
     private sealed record MemberDefinition(MemberKind Kind, string Type, string Name, int ArraySize);
 
-    /// <summary>メンバーの種類。</summary>
+    // メンバーの種類。
     private enum MemberKind
     {
-        /// <summary>定数バッファに入る値 (<c>SHADER_PARAMETER</c>)。</summary>
+        // 定数バッファに入る値 (SHADER_PARAMETER)。
         Constant,
 
-        /// <summary>4 つずつ詰めた値の配列 (<c>SHADER_PARAMETER_SCALAR_ARRAY</c>)。</summary>
+        // 4 つずつ詰めた値の配列 (SHADER_PARAMETER_SCALAR_ARRAY)。
         PackedScalarArray,
 
-        /// <summary>テクスチャ・バッファ・サンプラー。</summary>
+        // テクスチャ・バッファ・サンプラー。
         Resource,
 
-        /// <summary>入れ子の構造体 (<c>SHADER_PARAMETER_STRUCT</c>)。</summary>
+        // 入れ子の構造体 (SHADER_PARAMETER_STRUCT)。
         Nested,
 
-        /// <summary>メンバーを平らに取り込む構造体 (<c>SHADER_PARAMETER_STRUCT_INCLUDE</c>)。</summary>
+        // メンバーを平らに取り込む構造体 (SHADER_PARAMETER_STRUCT_INCLUDE)。
         Included,
     }
 
-    /// <summary>読む C++ のファイルか (<c>.h</c> / <c>.cpp</c> / <c>.inl</c>)。</summary>
-    /// <param name="path">パス。</param>
-    /// <returns>読むなら <see langword="true"/>。</returns>
+    // 読む C++ のファイルか (.h / .cpp / .inl)。
+    // 読むなら true。
     internal static bool IsSourceFile(string path)
         => path.EndsWith(".h", StringComparison.OrdinalIgnoreCase)
            || path.EndsWith(".cpp", StringComparison.OrdinalIgnoreCase)
@@ -251,9 +243,9 @@ public static partial class UnrealUniformBufferGenerator
         return parsed;
     }
 
-    /// <summary>列挙の宣言を読み、メンバーの名前を覚える (<see cref="ParsedSources.EnumMembers"/>)。</summary>
-    /// <param name="code">コメントとマクロの定義を除いたコード。</param>
-    /// <param name="parsed">覚える先。</param>
+    // 列挙の宣言を読み、メンバーの名前を覚える (ParsedSources.EnumMembers)。
+    // code はコメントとマクロの定義を除いたコード。
+    // parsed は覚える先。
     private static void CollectEnums(string code, ParsedSources parsed)
     {
         foreach (Match match in EnumDeclaration().Matches(code))
@@ -268,9 +260,8 @@ public static partial class UnrealUniformBufferGenerator
         }
     }
 
-    /// <summary>C++ とシェーダーが共有するヘッダ (<c>Shaders/Shared</c> の下) かを判定する。</summary>
-    /// <param name="path">ファイルのパス。</param>
-    /// <returns>共有するヘッダなら <see langword="true"/>。整数の <c>#define</c> を、クラスの値を読むのに使う。</returns>
+    // C++ とシェーダーが共有するヘッダ (Shaders/Shared の下) かを判定する。
+    // 共有するヘッダなら true。整数の #define を、クラスの値を読むのに使う。
     private static bool IsSharedShaderHeader(string path)
         => path.Replace('\\', '/').Contains("/Shaders/Shared/", StringComparison.OrdinalIgnoreCase);
 
@@ -343,9 +334,7 @@ public static partial class UnrealUniformBufferGenerator
         }
     }
 
-    /// <summary>
-    /// ファイルの中で定義されたマクロを展開する。<c>#if</c> はすべての分岐を読み、<c>#include</c> は読まない。
-    /// </summary>
+    // ファイルの中で定義されたマクロを展開する。#if はすべての分岐を読み、#include は読まない。
     internal static ImmutableArray<ShaderSyntaxToken> Expand(string path, string text)
     {
         StringBuilder kept = new(text.Length);
@@ -374,7 +363,7 @@ public static partial class UnrealUniformBufferGenerator
         return new ShaderPreprocessor(options).Preprocess(SourceText.From(kept.ToString(), path)).Tokens;
     }
 
-    /// <summary>コメントと、<c>#</c> で始まる行 (マクロの定義など) を消したテキスト。</summary>
+    // コメントと、# で始まる行 (マクロの定義など) を消したテキスト。
     private static string WithoutCommentsAndDefines(string text)
     {
         StringBuilder kept = new(text.Length);
@@ -393,7 +382,7 @@ public static partial class UnrealUniformBufferGenerator
         return kept.ToString();
     }
 
-    /// <summary>行の継続 (<c>\</c> と改行) を、改行を空白に置き換えてつなげた行を返す。</summary>
+    // 行の継続 (\ と改行) を、改行を空白に置き換えてつなげた行を返す。
     private static IEnumerable<string> LogicalLines(string text)
     {
         StringBuilder current = new();
@@ -454,7 +443,7 @@ public static partial class UnrealUniformBufferGenerator
         return (members.ToImmutable(), unknown.ToImmutable());
     }
 
-    /// <summary>メンバーにならないマクロ (RDG のアクセスの印、ほかの uniform buffer への参照)。</summary>
+    // メンバーにならないマクロ (RDG のアクセスの印、ほかの uniform buffer への参照)。
     private static readonly HashSet<string> IgnoredMacros = new(StringComparer.Ordinal)
     {
         "RDG_BUFFER_ACCESS", "RDG_BUFFER_ACCESS_DYNAMIC", "RDG_BUFFER_ACCESS_ARRAY",
@@ -489,7 +478,7 @@ public static partial class UnrealUniformBufferGenerator
         };
     }
 
-    /// <summary><c>[4]</c> や <c>[2 * 3]</c> を数にする。読めなければ <see cref="UnknownArraySize"/>。</summary>
+    // [4] や [2 * 3] を数にする。読めなければ UnknownArraySize。
     private static int EvaluateArraySize(string declaration)
     {
         string inner = declaration.Trim().TrimStart('[').TrimEnd(']');
@@ -588,7 +577,7 @@ public static partial class UnrealUniformBufferGenerator
         }
     }
 
-    /// <summary>開き括弧の位置から、対応する閉じ括弧の次の位置を返す。</summary>
+    // 開き括弧の位置から、対応する閉じ括弧の次の位置を返す。
     private static int SkipParenthesized(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         int depth = 0;
@@ -608,7 +597,7 @@ public static partial class UnrealUniformBufferGenerator
         return tokens.Length;
     }
 
-    /// <summary>括弧の中を、最上位のカンマで分ける。<c>&lt;&gt;</c> の中のカンマでは分けない。</summary>
+    // 括弧の中を、最上位のカンマで分ける。<> の中のカンマでは分けない。
     private static List<string> SplitArguments(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end)
     {
         List<string> arguments = [];
@@ -658,7 +647,7 @@ public static partial class UnrealUniformBufferGenerator
     // 書き出し
     // ------------------------------------------------------------------
 
-    /// <summary>C++ の型から、定数バッファに置く HLSL の型 (UE 5.5 の <c>TShaderParameterTypeInfo</c>)。</summary>
+    // C++ の型から、定数バッファに置く HLSL の型 (UE 5.5 の TShaderParameterTypeInfo)。
     private static readonly Dictionary<string, string> ConstantTypes = new(StringComparer.Ordinal)
     {
         ["float"] = "float",
@@ -687,13 +676,11 @@ public static partial class UnrealUniformBufferGenerator
         ["unsigned int"] = "uint",
     };
 
-    /// <summary>C++ の型を、定数バッファに置く HLSL の型にする。</summary>
-    /// <param name="type">C++ の型。</param>
-    /// <returns>HLSL の型。知らない型なら <see langword="null"/>。</returns>
-    /// <remarks>
-    /// InstancedView のメンバーは <c>TShaderParameterTypeInfo&lt;T&gt;::TInstancedType</c> の配列で書かれる
-    /// (ビューごとの値を 4 成分のベクトルに入れる)。UE 5.5 の定義に合わせて、行列はそのまま、整数は int4 / uint4、ほかは float4 にする。
-    /// </remarks>
+    // C++ の型を、定数バッファに置く HLSL の型にする。
+    // type はC++ の型。
+    // HLSL の型。知らない型なら null。
+    // InstancedView のメンバーは TShaderParameterTypeInfo<T>::TInstancedType の配列で書かれる(ビューごとの値を 4 成分のベクトルに入れる)。
+    // UE 5.5 の定義に合わせて、行列はそのまま、整数は int4 / uint4、ほかは float4 にする。
     private static string? MapConstantType(string type)
     {
         if (ConstantTypes.TryGetValue(type, out string? mapped))
@@ -715,7 +702,7 @@ public static partial class UnrealUniformBufferGenerator
         return null;
     }
 
-    /// <summary>詰めた配列の要素の型 (<c>TShaderParameterScalarArrayTypeInfo</c>)。</summary>
+    // 詰めた配列の要素の型 (TShaderParameterScalarArrayTypeInfo)。
     private static string PackedType(string scalar) => scalar switch
     {
         "int32" or "int" => "int4",
@@ -723,11 +710,11 @@ public static partial class UnrealUniformBufferGenerator
         _ => "float4",
     };
 
-    /// <summary>平らにしたメンバー 1 つ。</summary>
-    /// <param name="Path">構造体の中の道筋 (入れ子の名前の並び)。</param>
-    /// <param name="IsResource">資源か。</param>
-    /// <param name="Type">HLSL の型。</param>
-    /// <param name="ArraySize">配列の要素数。配列でなければ 0。</param>
+    // 平らにしたメンバー 1 つ。
+    // Path は構造体の中の道筋 (入れ子の名前の並び)。
+    // IsResource は資源か。
+    // Type はHLSL の型。
+    // ArraySize は配列の要素数。配列でなければ 0。
     private sealed record FlatMember(ImmutableArray<string> Path, bool IsResource, string Type, int ArraySize);
 
     private static UnrealUniformBufferGeneration Write(ParsedSources parsed, string outputDirectory)
@@ -844,13 +831,9 @@ public static partial class UnrealUniformBufferGenerator
             missingClasses);
     }
 
-    /// <summary>
-    /// Scene の uniform buffer を、<c>IMPLEMENT_SCENE_UB_STRUCT</c> で登録したメンバーから組み立てる (UE 5.5 の <c>SceneUniformBuffer.cpp</c>)。
-    /// </summary>
-    /// <remarks>
-    /// Scene は C++ の構造体を持たない。描画の機能が、それぞれの構造体を名前付きのメンバーとして登録し、
-    /// エンジンが名前の順に並べた入れ子の構造体を作る (<c>Scene.GPUScene.GPUSceneFrameNumber</c>)。
-    /// </remarks>
+    // Scene の uniform buffer を、IMPLEMENT_SCENE_UB_STRUCT で登録したメンバーから組み立てる (UE 5.5 の SceneUniformBuffer.cpp)。
+    // Scene は C++ の構造体を持たない。
+    // 描画の機能が、それぞれの構造体を名前付きのメンバーとして登録し、エンジンが名前の順に並べた入れ子の構造体を作る (Scene.GPUScene.GPUSceneFrameNumber)。
     private static void AddSceneUniformBuffer(ParsedSources parsed)
     {
         if (parsed.SceneMembers.IsEmpty || parsed.UniformBuffers.ContainsKey(SceneUniformBufferName))
@@ -873,7 +856,7 @@ public static partial class UnrealUniformBufferGenerator
 
     private static string Dimension(FlatMember member) => member.ArraySize > 0 ? $"[{member.ArraySize}]" : string.Empty;
 
-    /// <summary>構造体の名前から定義を引く。同じ名前が複数あれば、登録したファイルと同じファイルのものを使う。</summary>
+    // 構造体の名前から定義を引く。同じ名前が複数あれば、登録したファイルと同じファイルのものを使う。
     private static StructDefinition? Resolve(ParsedSources parsed, string structName, string? preferredFile)
     {
         // 名前空間付きの参照 (LightFunctionAtlas::FLightFunctionAtlasGlobalParameters) は、名前空間を外して引く。
@@ -900,7 +883,7 @@ public static partial class UnrealUniformBufferGenerator
               ?? all.OrderBy(d => d.File, StringComparer.Ordinal).First();
     }
 
-    /// <summary>構造体の型を書き、メンバーを平らにして集める。</summary>
+    // 構造体の型を書き、メンバーを平らにして集める。
     private static void EmitStruct(
         ParsedSources parsed,
         StructDefinition definition,
@@ -1020,13 +1003,8 @@ public static partial class UnrealUniformBufferGenerator
         }
     }
 
-    /// <summary>
-    /// <c>GeneratedInstancedStereo.ush</c> を書く (UE 5.5 の <c>ShaderCompiler.cpp</c> の <c>GenerateInstancedStereoCode</c>)。
-    /// </summary>
-    /// <remarks>
-    /// <c>ViewState</c> は、View の先頭から InstancedView のメンバーの数だけのメンバーと、倍精度の行列・位置を持つ。
-    /// 関数の本体は、宣言の検査に要る形だけにする (View の値を写す)。
-    /// </remarks>
+    // GeneratedInstancedStereo.ush を書く (UE 5.5 の ShaderCompiler.cpp の GenerateInstancedStereoCode)。
+    // ViewState は、View の先頭から InstancedView のメンバーの数だけのメンバーと、倍精度の行列・位置を持つ。関数の本体は、宣言の検査に要る形だけにする (View の値を写す)。
     private static string? WriteInstancedStereo(ParsedSources parsed, string outputDirectory, SortedSet<string> unknownTypes)
     {
         if (!parsed.UniformBuffers.TryGetValue("View", out (string Struct, string File) view)
@@ -1103,30 +1081,24 @@ public static partial class UnrealUniformBufferGenerator
     [GeneratedRegex("""IMPLEMENT_SCENE_UB_STRUCT\s*\(\s*(?<struct>[\w:]+)\s*,\s*(?<field>\w+)\s*,""", RegexOptions.CultureInvariant)]
     private static partial Regex SceneMember();
 
-    /// <summary>
-    /// エンジンの C++ がシェーダーに定義するマクロ。<c>SetDefine(TEXT("NAME"), …)</c>、<c>SET_SHADER_DEFINE(Environment, NAME, …)</c>、
-    /// パーミュテーションの次元 (<c>SHADER_PERMUTATION_BOOL("NAME")</c> など)。
-    /// </summary>
+    // エンジンの C++ がシェーダーに定義するマクロ。
+    // SetDefine(TEXT("NAME"), …)、SET_SHADER_DEFINE(Environment, NAME, …)、パーミュテーションの次元 (SHADER_PERMUTATION_BOOL("NAME") など)。
     [GeneratedRegex(""""\bSetDefine(?:IfUnset)?\s*\(\s*(?:TEXT\s*\(\s*)?"(?<name>[A-Za-z_]\w*)"|\bSET_SHADER_DEFINE\s*\([^,()]*,\s*(?<name>[A-Za-z_]\w*)\s*,|\bSHADER_PERMUTATION_\w+\s*\(\s*(?:TEXT\s*\(\s*)?"(?<name>[A-Za-z_]\w*)"""", RegexOptions.CultureInvariant)]
     private static partial Regex EngineDefine();
 
-    /// <summary>列挙のメンバーを 1 つずつマクロにするループの <c>SetDefine</c> (<c>SetDefine(XToString(static_cast&lt;EX&gt;(i)), i)</c>)。</summary>
+    // 列挙のメンバーを 1 つずつマクロにするループの SetDefine (SetDefine(XToString(static_cast<EX>(i)), i))。
     [GeneratedRegex("""SetDefine\(\s*[A-Za-z_]\w*ToString\s*\(\s*static_cast\s*<\s*(?<enum>[A-Za-z_]\w*)\s*>""", RegexOptions.CultureInvariant)]
     private static partial Regex EnumDefine();
 
-    /// <summary>列挙の宣言 (<c>enum EX { A, B = 2, }</c>、<c>enum class EX : uint8 { … }</c>)。</summary>
+    // 列挙の宣言 (enum EX { A, B = 2, }、enum class EX : uint8 { … })。
     [GeneratedRegex("""\benum\s+(?:class\s+)?(?<name>[A-Za-z_]\w*)\s*(?::\s*[A-Za-z_]\w*\s*)?\{(?<body>[^{}]*)\}""", RegexOptions.CultureInvariant)]
     private static partial Regex EnumDeclaration();
 
-    /// <summary>
-    /// メンバーを 1 つずつマクロにする列挙の、メンバーの名前。数を表す最後のメンバー (<c>DVSM_MAX</c>) は除く (ループはその手前まで)。
-    /// </summary>
-    /// <param name="parsed">読んだもの。</param>
-    /// <returns>マクロの名前。</returns>
-    /// <remarks>
-    /// <c>DebugViewModeRendering.cpp</c> は <c>for (int i = 0; i &lt; DVSM_MAX; ++i) SetDefine(DebugViewShaderModeToString(…(i)), i)</c> で、
-    /// <c>DVSM_None</c> などをすべて定義する。名前が式から作られるので、ふつうの <c>SetDefine(TEXT("…"))</c> としては読めない。
-    /// </remarks>
+    // メンバーを 1 つずつマクロにする列挙の、メンバーの名前。数を表す最後のメンバー (DVSM_MAX) は除く (ループはその手前まで)。
+    // parsed は読んだもの。
+    // マクロの名前。
+    // DebugViewModeRendering.cpp は for (int i = 0; i < DVSM_MAX; ++i) SetDefine(DebugViewShaderModeToString(…(i)), i) で、DVSM_None などをすべて定義する。
+    // 名前が式から作られるので、ふつうの SetDefine(TEXT("…")) としては読めない。
     private static IEnumerable<string> EnumMacroNames(ParsedSources parsed)
     {
         foreach (string name in parsed.EnumsDefinedAsMacros.Keys)
@@ -1162,14 +1134,12 @@ public static partial class UnrealUniformBufferGenerator
     private static partial Regex ResourceMacro();
 }
 
-/// <summary>
-/// <see cref="UnrealUniformBufferGenerator.Generate"/> の結果。
-/// </summary>
+/// <summary><see cref="UnrealUniformBufferGenerator.Generate"/> の結果。</summary>
 /// <param name="SourceFileCount">読んだ C++ のファイルの数 (構造体か登録を含むもの)。</param>
 /// <param name="UniformBufferCount">見つけた uniform buffer の数。</param>
 /// <param name="EngineDefineCount">見つけた、エンジンの C++ がシェーダーに定義するマクロの数。</param>
 /// <param name="WrittenFiles">書き出したファイル。</param>
-/// <param name="Incomplete">メンバーを読み切れなかった uniform buffer (定義が無い、別のファイルのマクロでメンバーを書いている)。</param>
+/// <param name="Incomplete">メンバーを読み切れなかった uniform buffer (定義が存在しない、別のファイルのマクロでメンバーを書いている)。</param>
 /// <param name="UnknownTypes">知らない C++ の型 (float4 として書いた)。</param>
 /// <param name="ShaderRegistrationCount">見つけたシェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など) の数。</param>
 /// <param name="UnreadShaderRegistrations">読めなかったシェーダーの登録のマクロの名前と数 (パスをマクロの定義の中に書いた独自のマクロなど)。</param>

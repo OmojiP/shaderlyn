@@ -2,12 +2,10 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// エンジンとプロジェクトの ini に書かれた、コンソール変数の値を読む。
-/// </summary>
+/// <summary>エンジンとプロジェクトの ini に書かれた、コンソール変数の値を読む。</summary>
 /// <remarks>
 /// <para>
-/// <b>シェーダーに定義されるマクロの多くは、プロジェクトの設定 (コンソール変数) で決まる。</b>
+/// シェーダーに定義されるマクロの多くは、プロジェクトの設定 (コンソール変数) で決まる。
 /// エンジンは <c>GlobalBeginCompileShader</c> でコンソール変数を読み、どのシェーダーにも <c>SUBSTRATE_ENABLED</c> などを定義する。
 /// クラスの <c>ShouldCompilePermutation</c> もコンソール変数を読む (<c>Substrate::IsSubstrateEnabled()</c>)。
 /// 値は C++ に書いた既定値 (<c>TAutoConsoleVariable</c> の宣言) を、ini の値が上書きする。
@@ -21,7 +19,7 @@ namespace Shaderlyn.Unreal;
 /// </remarks>
 public static class UnrealConsoleVariables
 {
-    /// <summary>コンソール変数を書く節。</summary>
+    // コンソール変数を書く節。
     private static readonly string[] Sections =
     [
         "/Script/Engine.RendererSettings",
@@ -48,10 +46,10 @@ public static class UnrealConsoleVariables
         return values.ToImmutable();
     }
 
-    /// <summary>読む ini を、優先の低い順に並べる。</summary>
-    /// <param name="engineDirectory">エンジンのフォルダー。</param>
-    /// <param name="projectDirectory">プロジェクトのフォルダー。無ければ <see langword="null"/>。</param>
-    /// <returns>ini のパス。無いファイルも含む。</returns>
+    // 読む ini を、優先の低い順に並べる。
+    // engineDirectory はエンジンのフォルダー。
+    // projectDirectory はプロジェクトのフォルダー。無ければ null。
+    // ini のパス。無いファイルも含む。
     internal static IEnumerable<string> IniFiles(string engineDirectory, string? projectDirectory)
     {
         yield return Path.Combine(engineDirectory, "Config", "BaseEngine.ini");
@@ -65,7 +63,7 @@ public static class UnrealConsoleVariables
         }
     }
 
-    /// <summary>ini を 1 つ読み、コンソール変数の節の値を足す。</summary>
+    // ini を 1 つ読み、コンソール変数の節の値を足す。
     private static void Read(string file, ImmutableDictionary<string, string>.Builder values)
     {
         IEnumerable<string> lines;

@@ -10,34 +10,21 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// <c>switch</c> の文の組み立てと、<c>break</c> / <c>continue</c> の置き場所を検査する (GL0321)。文の属性に要る拡張 (GL0001) と値 (GL0304) も見る。
-/// glslang 16.6.0 の glslang.y の <c>case_label</c> と <c>jump_statement</c>、ParseHelper.cpp の <c>wrapupSwitchSubsequence</c> と <c>addSwitch</c> を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <c>case</c> / <c>default</c> は、<c>switch</c> の波括弧の中にそのまま書く。波括弧や <c>if</c> の中に入れたものと、<c>switch</c> の外のものは誤り。
-/// 同じ値の <c>case</c> と 2 つ目の <c>default</c> も誤り (値は両方が定数に決まるときだけ比べる)。
-/// </para>
-/// <para>
-/// 最初のラベルより前の文と、最後のラベルの後に文が無い <c>switch</c> も誤り。glslang はコードを作らない文 (初期値の無い宣言、空の文) を数えない。
-/// 最後のラベルの後に文が無いものは、ES の 3.00 まで・3.20 から、デスクトップの 4.30 まで・4.60 からの誤りで、ほかのバージョンでは警告 (ここでは伝えない)。
-/// 誤報告を避けるため、前の文はコードを作ると決まる文だけを数え、後ろの文はコードを作らないと決まる文だけのときに伝える。
-/// </para>
-/// <para>
-/// <c>break</c> はループか <c>switch</c> の中、<c>continue</c> はループの中にだけ書ける。
-/// </para>
-/// </remarks>
+// switch の文の組み立てと、break / continue の置き場所を検査する (GL0321)。文の属性に要る拡張 (GL0001) と値 (GL0304) も見る。
+// glslang 16.6.0 の glslang.y の case_label と jump_statement、ParseHelper.cpp の wrapupSwitchSubsequence と addSwitch を移したもの。
+// case / default は、switch の波括弧の中にそのまま書く。波括弧や if の中に入れたものと、switch の外のものは誤り。
+// 同じ値の case と 2 つ目の default も誤り (値は両方が定数に決まるときだけ比べる)。
+// 最初のラベルより前の文と、最後のラベルの後に文が無い switch も誤り。glslang はコードを作らない文 (初期値の無い宣言、空の文) を数えない。
+// 最後のラベルの後に文が無いものは、ES の 3.00 まで・3.20 から、デスクトップの 4.30 まで・4.60 からの誤りで、ほかのバージョンでは警告 (ここでは伝えない)。
+// 誤報告を避けるため、前の文はコードを作ると決まる文だけを数え、後ろの文はコードを作らないと決まる文だけのときに伝える。
+// break はループか switch の中、continue はループの中にだけ書ける。
 internal sealed class GlslSwitchAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.SwitchStatement, GlslRuleDescriptors.NotAvailable, GlslRuleDescriptors.NotAvailableInStage, GlslRuleDescriptors.ArgumentOutOfRange];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -107,10 +94,8 @@ internal sealed class GlslSwitchAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 文の属性 (<c>[[unroll]]</c> など) は <c>GL_EXT_control_flow_attributes</c> が要る (ループは <c>GL_EXT_control_flow_attributes2</c> などでも良い)。
-    /// <c>dependency_length</c> の値は正の数でなければならない (glslang の glslang.y と attribute.cpp の handleLoopAttributes)。
-    /// </summary>
+    // 文の属性 ([[unroll]] など) は GL_EXT_control_flow_attributes が要る (ループは GL_EXT_control_flow_attributes2 などでも良い)。
+    // dependency_length の値は正の数でなければならない (glslang の glslang.y と attribute.cpp の handleLoopAttributes)。
     private static void CheckAttributes(GlslRequirements requirement, ShaderSyntaxNode node)
     {
         (ImmutableArray<AttributeSyntax> attributes, bool loop) = node switch
@@ -144,7 +129,7 @@ internal sealed class GlslSwitchAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary><c>switch</c> の中のラベルの重複と、最初のラベルの前・最後のラベルの後の文を見る。</summary>
+    // switch の中のラベルの重複と、最初のラベルの前・最後のラベルの後の文を見る。
     private static void CheckSwitch(GlslRequirements requirement, GlslConstantEvaluator evaluator, SwitchStatementSyntax statement)
     {
         bool labelSeen = false;
@@ -197,7 +182,7 @@ internal sealed class GlslSwitchAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>コードを作ると決まる文か。宣言は、const でない変数に初期値があるものだけ。</summary>
+    // コードを作ると決まる文か。宣言は、const でない変数に初期値があるものだけ。
     private static bool CertainlyMakesCode(StatementSyntax statement) => statement switch
     {
         ExpressionStatementSyntax or ReturnStatementSyntax or JumpStatementSyntax
@@ -207,7 +192,7 @@ internal sealed class GlslSwitchAnalyzer : SemanticRuleAnalyzer
         _ => false,
     };
 
-    /// <summary>コードを作らないと決まる文か (空の文と、初期値の無い変数の宣言)。</summary>
+    // コードを作らないと決まる文か (空の文と、初期値の無い変数の宣言)。
     private static bool CertainlyMakesNoCode(StatementSyntax statement) => statement switch
     {
         EmptyStatementSyntax => true,
@@ -215,12 +200,12 @@ internal sealed class GlslSwitchAnalyzer : SemanticRuleAnalyzer
         _ => false,
     };
 
-    /// <summary>関数の中で、その種類の文の中にあるか。</summary>
+    // 関数の中で、その種類の文の中にあるか。
     private static bool HasAncestor<T>(ShaderSyntaxNode node)
         where T : ShaderSyntaxNode
         => HasAncestor<T, T, T, T>(node);
 
-    /// <summary>関数の中で、どれかの種類の文の中にあるか。</summary>
+    // 関数の中で、どれかの種類の文の中にあるか。
     private static bool HasAncestor<T1, T2, T3, T4>(ShaderSyntaxNode node)
         where T1 : ShaderSyntaxNode
         where T2 : ShaderSyntaxNode

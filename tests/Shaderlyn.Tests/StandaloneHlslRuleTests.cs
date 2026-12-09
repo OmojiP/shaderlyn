@@ -7,22 +7,12 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 取り込まれる前提の断片 (<c>.hlsl</c> など) を単体で解析したときの検証。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>断片だけでは判断できないことを報告しない。</b>
-/// シェーダーステージの <c>#pragma</c> やシンボルの宣言は、取り込む側の <c>.shader</c> に書かれる。
-/// </para>
-/// <para>
-/// <c>.compute</c> は 1 ファイルで完結するので、今までどおり検査する。
-/// 断片と同じ扱いにすると、コンピュートシェーダーの宣言漏れが見えなくなる。
-/// </para>
-/// </remarks>
+// 取り込まれる前提の断片 (.hlsl など) を単体で解析したときの検証。
+// 断片だけでは判断できないことを報告しない。シェーダーステージの #pragma やシンボルの宣言は、取り込む側の .shader に書かれる。
+// .compute は 1 ファイルで完結するので、今までどおり検査する。断片と同じ扱いにすると、コンピュートシェーダーの宣言漏れが見えなくなる。
 public sealed class StandaloneHlslRuleTests
 {
-    /// <summary>ステージの指定も、シンボルの宣言も持たない HLSL。</summary>
+    // ステージの指定も、シンボルの宣言も持たない HLSL。
     private const string Fragment = """
         #ifdef _FOO
         float4 InFoo() { return 1; }
@@ -31,10 +21,10 @@ public sealed class StandaloneHlslRuleTests
         float4 Always() { return 0; }
         """;
 
-    /// <summary>HLSL 単体として解析して診断を得る。</summary>
-    /// <param name="source">解析するソース。</param>
-    /// <param name="fileName">ファイル名。拡張子で断片かどうかが決まる。</param>
-    /// <returns>検出した診断。</returns>
+    // HLSL 単体として解析して診断を得る。
+    // source は解析するソース。
+    // fileName はファイル名。拡張子で断片かどうかが決まる。
+    // 検出した診断。
     private static ImmutableArray<Diagnostic> Analyze(string source, string fileName)
     {
         SourceText text = SourceText.From(source, Path.Combine("Assets", fileName));

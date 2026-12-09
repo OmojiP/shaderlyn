@@ -5,7 +5,7 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>1 つの <c>SubShader</c> に置ける <c>Pass</c> の数を制限する。</summary>
+// 1 つの SubShader に置ける Pass の数を制限する。
 public sealed class PassCountLimitAnalyzer(int maximum) : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.TooManyPasses];

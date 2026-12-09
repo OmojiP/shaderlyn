@@ -4,16 +4,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Profiles;
 
-/// <summary>
-/// 利用できるレンダーパイプラインプロファイルの一覧。
-/// </summary>
-/// <remarks>
-/// Native AOT ではアセンブリを走査して実装を自動収集できないため、
-/// 静的な配列として明示的に列挙する。
-/// </remarks>
+// 利用できるレンダーパイプラインプロファイルの一覧。
+// Native AOT ではアセンブリを走査して実装を自動収集できないため、静的な配列として明示的に列挙する。
 internal static class RenderPipelineProfiles
 {
-    /// <summary>実装されている全プロファイル。</summary>
+    // 実装されている全プロファイル。
     public static ImmutableArray<IRenderPipelineProfile> All { get; } =
     [
         new UrpProfile(),
@@ -21,22 +16,15 @@ internal static class RenderPipelineProfiles
         new HdrpProfile(),
     ];
 
-    /// <summary>
-    /// 既定のプロファイル。
-    /// </summary>
-    /// <remarks>
-    /// URP を既定にしている。ただし URP 固有のルールは
-    /// <see cref="IRenderPipelineProfile.AppliesTo"/> による裏付けを取ってから適用されるため、
-    /// Built-in のシェーダーが混ざったプロジェクトでも誤検出にはならない。
-    /// </remarks>
+    // 既定のプロファイル。
+    // URP を既定にしている。
+    // ただし URP 固有のルールはIRenderPipelineProfile.AppliesTo による裏付けを取ってから適用されるため、Built-in のシェーダーが混ざったプロジェクトでも誤検出にはならない。
     public static IRenderPipelineProfile Default { get; } = All[0];
 
-    /// <summary>
-    /// 名前からプロファイルを引く。
-    /// </summary>
-    /// <param name="name">プロファイル名。</param>
-    /// <param name="profile">見つかったプロファイル。</param>
-    /// <returns>見つかった場合は <see langword="true"/>。</returns>
+    // 名前からプロファイルを引く。
+    // name はプロファイル名。
+    // profile は見つかったプロファイル。
+    // 見つかった場合は true。
     public static bool TryGet(string name, [NotNullWhen(true)] out IRenderPipelineProfile? profile)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -54,7 +42,7 @@ internal static class RenderPipelineProfiles
         return false;
     }
 
-    /// <summary>指定できるプロファイル名を並べた文字列を返す。</summary>
-    /// <returns>エラーメッセージやヘルプに使う文字列。</returns>
+    // 指定できるプロファイル名を並べた文字列を返す。
+    // エラーメッセージやヘルプに使う文字列。
     public static string GetAvailableNames() => string.Join(", ", All.Select(p => p.Name));
 }

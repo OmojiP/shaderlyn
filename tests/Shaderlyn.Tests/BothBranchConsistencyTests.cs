@@ -11,60 +11,23 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 両方の分岐を 1 本の木に並べても、並べなくても、指摘が変わらないことを検証する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>並べるのは速さのためであって、答えを変えるためではない。</b>
-/// 並べずに構成ごとに展開する経路 (方法 B) は、並べる経路 (方法 A) より単純である。
-/// 両者の指摘が食い違えば、並べ方のどこかが誤っている。
-/// ただし並べる経路のほうが多く見つけることはある (<see cref="MergedFindsMore"/>)。
-/// 正解との比較は <see cref="ConfigurationOracleTests"/> が受け持つ。
-/// </para>
-/// <para>
-/// 以前はこの突き合わせを CLI の <c>--keep-both-branches ""</c> で手で行っていた。
-/// オプションを外したので、テストとして常に走らせる。
-/// </para>
-/// </remarks>
+// 両方の分岐を 1 本の木に並べても、並べなくても、指摘が変わらないことを検証する。
+// 並べるのは速さのためであって、答えを変えるためではない。並べずに構成ごとに展開する経路 (方法 B) は、並べる経路 (方法 A) より単純である。両者の指摘が食い違えば、並べ方のどこかが誤っている。
+// ただし並べる経路のほうが多く見つけることはある (MergedFindsMore)。正解との比較は ConfigurationOracleTests が受け持つ。
+// 以前はこの突き合わせを CLI の --keep-both-branches "" で手で行っていた。オプションを外したので、テストとして常に走らせる。
 public sealed partial class BothBranchConsistencyTests
 {
     private static string FixtureRoot => Path.Combine(AppContext.BaseDirectory, "fixtures");
 
-    /// <summary>
-    /// 突き合わせから外す規則。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>CF0102</c> は「どこまで展開したか」の報告である。
-    /// 並べない経路は展開する構成が増えるので、上限との兼ね合いで出方が変わるのは正しい。
-    /// シェーダーの誤りについての答えではないので比べない。
-    /// </para>
-    /// <para>
-    /// <c>CF0103</c> は「どこまで条件を追えたか」の報告である。
-    /// 並べる経路は、条件によって中身が変わるマクロを使う文を定義ごとに複製して追えるようにする
-    /// (条件の巻き上げ)。追えた箇所が増えれば、この報告は減る。
-    /// </para>
-    /// </remarks>
+    // 突き合わせから外す規則。
+    // CF0102 は「どこまで展開したか」の報告である。並べない経路は展開する構成が増えるので、上限との兼ね合いで出方が変わるのは正しい。シェーダーの誤りについての答えではないので比べない。
+    // CF0103 は「どこまで条件を追えたか」の報告である。並べる経路は、条件によって中身が変わるマクロを使う文を定義ごとに複製して追えるようにする(条件の巻き上げ)。追えた箇所が増えれば、この報告は減る。
     private static readonly string[] ExplorationRules = ["CF0102", "CF0103"];
 
-    /// <summary>
-    /// 並べる経路のほうが多く見つけるシェーダーと、その理由。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>並べない経路は正解ではない。</b>構成を 1 つずつ (と、条件に書かれた組を) 展開するだけなので、
-    /// 条件に書かれていない組み合わせでしか起きない誤りは見つけられない。
-    /// 並べる経路は、同じ木の中で条件を掛け合わせてそれを見つけることがある。
-    /// 正解との比較は <see cref="ConfigurationOracleTests"/> が受け持つ。ここでは並べない経路の指摘を含むことだけを確かめる。
-    /// </para>
-    /// <para>
-    /// もう 1 つ、<b>構成をまたいで初めて言えること</b>がある。
-    /// 「同じ名前を条件ごとに違う型で宣言している」(CF0413) は、
-    /// 構成を固定すると、その構成の宣言しか残らないので観測できない。
-    /// 並べる経路にしか出ないのが正しい。
-    /// </para>
-    /// </remarks>
+    // 並べる経路のほうが多く見つけるシェーダーと、その理由。
+    // 並べない経路は正解ではない。構成を 1 つずつ (と、条件に書かれた組を) 展開するだけなので、条件に書かれていない組み合わせでしか起きない誤りは見つけられない。
+    // 並べる経路は、同じ木の中で条件を掛け合わせてそれを見つけることがある。正解との比較は ConfigurationOracleTests が受け持つ。ここでは並べない経路の指摘を含むことだけを確かめる。
+    // もう 1 つ、構成をまたいで初めて言えることがある。「同じ名前を条件ごとに違う型で宣言している」(CF0413) は、構成を固定すると、その構成の宣言しか残らないので観測できない。並べる経路にしか出ないのが正しい。
     private static readonly Dictionary<string, string> MergedFindsMore = new(StringComparer.Ordinal)
     {
         [Path.Combine("rules", "CF0413.shader")] =
@@ -80,20 +43,14 @@ public sealed partial class BothBranchConsistencyTests
             "_B と _D が同時に有効なときだけ float2 を float3 へ代入する。並べない経路はその構成を作らない",
     };
 
-    /// <summary>
-    /// 並べない経路のほうが多く見つけるシェーダーと、その理由。
-    /// </summary>
-    /// <remarks>
-    /// <b>並べる経路が見落とす形がまだある。</b>
-    /// 構成ごとに展開すれば、その構成での型がそのまま決まる。
-    /// 1 本の木では、同じ名前が条件ごとに違う型を持つことになり、型を決められない場合がある。
-    /// 正解との比較は <see cref="ConfigurationOracleTests"/> が受け持つ。
-    /// </remarks>
+    // 並べない経路のほうが多く見つけるシェーダーと、その理由。
+    // 並べる経路が見落とす形がまだある。構成ごとに展開すれば、その構成での型がそのまま決まる。1 本の木では、同じ名前が条件ごとに違う型を持つことになり、型を決められない場合がある。
+    // 正解との比較は ConfigurationOracleTests が受け持つ。
     private static readonly Dictionary<string, string> ExpandedFindsMore = new(StringComparer.Ordinal)
     {
     };
 
-    /// <summary>突き合わせに使うシェーダー。</summary>
+    // 突き合わせに使うシェーダー。
     public static TheoryData<string> Shaders
     {
         get
@@ -184,10 +141,10 @@ public sealed partial class BothBranchConsistencyTests
             d => d.Id == "CF0310" && d.GetMessage().Contains($"'{undeclared}'", StringComparison.Ordinal));
     }
 
-    /// <summary>シェーダーを解析する。</summary>
-    /// <param name="path">対象のシェーダー。</param>
-    /// <param name="bothBranchSymbols">並べる対象。<see langword="null"/> なら既定 (自動で拾う)。</param>
-    /// <returns>検出した診断。</returns>
+    // シェーダーを解析する。
+    // path は対象のシェーダー。
+    // bothBranchSymbols は並べる対象。null なら既定 (自動で拾う)。
+    // 検出した診断。
     private static ImmutableArray<Diagnostic> Analyze(string path, ImmutableHashSet<string>? bothBranchSymbols)
     {
         SourceText text = SourceText.Load(path);
@@ -215,9 +172,9 @@ public sealed partial class BothBranchConsistencyTests
         return new AnalyzerDriver(BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }
 
-    /// <summary>比べるために、診断を並べた文字列にする。</summary>
-    /// <param name="diagnostics">対象の診断。</param>
-    /// <returns>ID と位置を 1 行ずつ並べたもの。</returns>
+    // 比べるために、診断を並べた文字列にする。
+    // diagnostics は対象の診断。
+    // ID と位置を 1 行ずつ並べたもの。
     private static string Describe(ImmutableArray<Diagnostic> diagnostics)
         => string.Join(
             "\n",
@@ -226,24 +183,12 @@ public sealed partial class BothBranchConsistencyTests
                 .Select(d => $"{d.Id} {d.Location.LineSpan.Start} {WithoutAssumptionNote(d.GetMessage())}")
                 .Order(StringComparer.Ordinal));
 
-    /// <summary>
-    /// 「どの構成でそうなるか」の注記を外す。
-    /// </summary>
-    /// <param name="message">診断のメッセージ。</param>
-    /// <returns>注記を外したメッセージ。</returns>
-    /// <remarks>
-    /// <b>この注記は、並べる経路にしか付かない。</b>
-    /// 構成ごとに展開する経路では、その構成の型がそのまま決まるので添える構成が無い。
-    /// 同じ誤りを見つけているかを比べるのが目的なので、注記の有無は問わない。
-    /// </remarks>
-    /// <remarks>
-    /// <para>
-    /// <b>CF0310 の「どの構成で宣言が無いか」も外す。</b>
-    /// これは木ごとの結果を突き合わせて求めるので、どの組み合わせを 1 本の木で解析したかによって精度が変わる。
-    /// 並べる経路は <c>_A &amp;&amp; _B</c> を同じ木で見るが、構成ごとに展開する経路は見ない。
-    /// どちらも解析した構成についてだけ述べているので、書き方が違っても誤りの見つけ方は同じである。
-    /// </para>
-    /// </remarks>
+    // 「どの構成でそうなるか」の注記を外す。
+    // message は診断のメッセージ。
+    // 注記を外したメッセージ。
+    // この注記は、並べる経路にしか付かない。構成ごとに展開する経路では、その構成の型がそのまま決まるので添える構成が無い。同じ誤りを見つけているかを比べるのが目的なので、注記の有無は問わない。
+    // CF0310 の「どの構成で宣言が無いか」も外す。これは木ごとの結果を突き合わせて求めるので、どの組み合わせを 1 本の木で解析したかによって精度が変わる。
+    // 並べる経路は _A && _B を同じ木で見るが、構成ごとに展開する経路は見ない。どちらも解析した構成についてだけ述べているので、書き方が違っても誤りの見つけ方は同じである。
     private static string WithoutAssumptionNote(string message)
         => UndeclaredCondition().Replace(AssumptionNote().Replace(message, string.Empty), "は(構成)宣言されていません。");
 

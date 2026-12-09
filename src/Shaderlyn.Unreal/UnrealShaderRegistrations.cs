@@ -7,11 +7,11 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// C++ がシェーダーを登録した 1 件。どの <c>.usf</c> の、どの関数を、どのステージでコンパイルするか。
-/// </summary>
+/// <summary>C++ がシェーダーを登録した 1 件。どの <c>.usf</c> の、どの関数を、どのステージでコンパイルするか。</summary>
 /// <param name="VirtualPath">シェーダーのファイルの仮想パス (<c>/Engine/Private/CapsuleShadowShaders.usf</c>)。</param>
-/// <param name="EntryPoint">エントリポイントの欄。ふつうは関数の名前で、ヒットグループは関数を並べる (<see cref="UnrealShaderRegistrations.EntryFunctions"/>)。</param>
+/// <param name="EntryPoint">
+/// エントリポイントの欄。ふつうは関数の名前で、ヒットグループは関数を並べる (<see cref="UnrealShaderRegistrations.EntryFunctions"/>)。
+/// </param>
 /// <param name="Frequency">ステージ (C++ の <c>SF_Pixel</c> などから <c>SF_</c> を除いたもの)。</param>
 /// <param name="ShaderClass">登録した C++ のクラス。</param>
 /// <param name="Macro">登録に使ったマクロ (<c>IMPLEMENT_GLOBAL_SHADER</c> など)。</param>
@@ -24,12 +24,10 @@ public sealed record UnrealShaderRegistration(
     string Macro,
     string SourceFile);
 
-/// <summary>
-/// C++ のシェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など) を読み書きする。
-/// </summary>
+/// <summary>C++ のシェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など) を読み書きする。</summary>
 /// <remarks>
 /// <para>
-/// <b>登録から、<c>.usf</c> ごとのエントリポイントとステージが分かる。</b>
+/// 登録から、<c>.usf</c> ごとのエントリポイントとステージが分かる。
 /// 設定の <c>units:</c> に書かなくても、エンジンが実際にコンパイルする単位で解析できる。
 /// </para>
 /// <para>
@@ -54,17 +52,13 @@ public static partial class UnrealShaderRegistrations
     /// <summary>生成のフォルダーに書き出す一覧のファイルの名前。</summary>
     public const string FileName = "ShaderlynShaderRegistrations.tsv";
 
-    /// <summary>
-    /// C++ のコード (コメントとマクロの定義を除いたもの) から登録を拾う。
-    /// </summary>
-    /// <param name="sourceFile">C++ のファイル。</param>
-    /// <param name="code">コメントとマクロの定義を除いた中身。</param>
-    /// <param name="registrations">拾った登録を足す先。</param>
-    /// <param name="unread">読めなかった登録のマクロの名前と数を足す先。</param>
-    /// <remarks>
-    /// 登録のクラスが、同じファイルで付けた別名 (<c>using FPathTracingMaterialCHS_IS = TPathTracingMaterial&lt;false, true, false, false&gt;;</c>) なら、
-    /// 別名が指すクラスにする。クラスのマクロを、テンプレートの引数ごとに読める。
-    /// </remarks>
+    // C++ のコード (コメントとマクロの定義を除いたもの) から登録を拾う。
+    // sourceFile はC++ のファイル。
+    // code はコメントとマクロの定義を除いた中身。
+    // registrations は拾った登録を足す先。
+    // unread は読めなかった登録のマクロの名前と数を足す先。
+    // 登録のクラスが、同じファイルで付けた別名 (using FPathTracingMaterialCHS_IS = TPathTracingMaterial<false, true, false, false>;) なら、別名が指すクラスにする。
+    // クラスのマクロを、テンプレートの引数ごとに読める。
     internal static void Collect(
         string sourceFile,
         string code,
@@ -102,28 +96,23 @@ public static partial class UnrealShaderRegistrations
         }
     }
 
-    /// <summary>
-    /// 登録を包んだ独自のマクロの定義と、その呼び出しを集めたもの。すべてのファイルを読んでから展開する
-    /// (<see cref="ExpandMacros"/>)。定義と呼び出しは別のファイルにあることがある。
-    /// </summary>
+    // 登録を包んだ独自のマクロの定義と、その呼び出しを集めたもの。すべてのファイルを読んでから展開する(ExpandMacros)。定義と呼び出しは別のファイルにあることがある。
     internal sealed class MacroRegistrations
     {
-        /// <summary>マクロの名前から、定義したファイルと仮引数と本体。同じ名前をファイルごとに別に定義していることがある。</summary>
+        // マクロの名前から、定義したファイルと仮引数と本体。同じ名前をファイルごとに別に定義していることがある。
         public ConcurrentDictionary<string, ConcurrentBag<(string File, ImmutableArray<string> Parameters, string Body)>> Definitions { get; } =
             new(StringComparer.Ordinal);
 
-        /// <summary>呼び出し (マクロの名前、括弧の中、C++ のファイル)。</summary>
+        // 呼び出し (マクロの名前、括弧の中、C++ のファイル)。
         public ConcurrentBag<(string Name, string Arguments, string File)> Invocations { get; } = [];
     }
 
-    /// <summary>
-    /// 登録を包んだ独自のマクロ (<c>#define IMPLEMENT_RESOLVE_SHADER(Width, MSAA, UseFMask) … IMPLEMENT_SHADER_TYPE(…)</c>) の定義と、
-    /// <c>IMPLEMENT_</c> で始まるマクロの呼び出しを集める。並行して呼んでよい。
-    /// </summary>
-    /// <param name="sourceFile">C++ のファイル。</param>
-    /// <param name="text">ファイルの中身。</param>
-    /// <param name="code">コメントとマクロの定義を除いた中身。</param>
-    /// <param name="macros">集める先。</param>
+    // 登録を包んだ独自のマクロ (#define IMPLEMENT_RESOLVE_SHADER(Width, MSAA, UseFMask) … IMPLEMENT_SHADER_TYPE(…)) の定義と、IMPLEMENT_ で始まるマクロの呼び出しを集める。
+    // 並行して呼んでよい。
+    // sourceFile はC++ のファイル。
+    // text はファイルの中身。
+    // code はコメントとマクロの定義を除いた中身。
+    // macros は集める先。
     internal static void CollectMacros(string sourceFile, string text, string code, MacroRegistrations macros)
     {
         if (!text.Contains("#define", StringComparison.Ordinal) && !code.Contains("IMPLEMENT_", StringComparison.Ordinal))
@@ -161,23 +150,14 @@ public static partial class UnrealShaderRegistrations
         }
     }
 
-    /// <summary>
-    /// 集めた独自のマクロの呼び出しを展開し、中の登録を拾う。拾えた呼び出しは、読めなかった登録の数から引く。
-    /// </summary>
-    /// <param name="macros">集めた定義と呼び出し。</param>
-    /// <param name="registrations">拾った登録を足す先。</param>
-    /// <param name="unread">読めなかった登録のマクロの名前と数。</param>
-    /// <remarks>
-    /// <para>
-    /// C のプリプロセッサと同じく、引数は括弧の外のカンマで分け、<c>#引数</c> を文字列にし、<c>##</c> でつなぐ。
-    /// 展開した中にほかの独自のマクロがあれば、それも展開する (4 段まで)。
-    /// </para>
-    /// <para>
-    /// <b>展開した中の <c>typedef</c> から、クラスのテンプレートの引数が分かる。</b>
-    /// <c>typedef TShadowProjectionPS&lt;Quality, UseFadePlane, …&gt; FShadowProjectionPS##Quality##…;</c> の後に
-    /// その名前で登録するので、登録のクラスを <c>TShadowProjectionPS&lt;1,false,…&gt;</c> にする。クラスのマクロを引数ごとに読める。
-    /// </para>
-    /// </remarks>
+    // 集めた独自のマクロの呼び出しを展開し、中の登録を拾う。拾えた呼び出しは、読めなかった登録の数から引く。
+    // macros は集めた定義と呼び出し。
+    // registrations は拾った登録を足す先。
+    // unread は読めなかった登録のマクロの名前と数。
+    // C のプリプロセッサと同じく、引数は括弧の外のカンマで分け、#引数 を文字列にし、## でつなぐ。展開した中にほかの独自のマクロがあれば、それも展開する (4 段まで)。
+    // 展開した中の typedef から、クラスのテンプレートの引数が分かる。
+    // typedef TShadowProjectionPS<Quality, UseFadePlane, …> FShadowProjectionPS##Quality##…; の後にその名前で登録するので、登録のクラスを TShadowProjectionPS<1,false,…> にする。
+    // クラスのマクロを引数ごとに読める。
     internal static void ExpandMacros(
         MacroRegistrations macros,
         ConcurrentBag<UnrealShaderRegistration> registrations,
@@ -217,7 +197,7 @@ public static partial class UnrealShaderRegistrations
         }
     }
 
-    /// <summary>コードの <c>typedef 型 名前;</c> と <c>using 名前 = 型;</c> から、別名と、それが指す型 (空白を除いたもの)。</summary>
+    // コードの typedef 型 名前; と using 名前 = 型; から、別名と、それが指す型 (空白を除いたもの)。
     private static Dictionary<string, string> Aliases(string code)
     {
         Dictionary<string, string> aliases = new(StringComparer.Ordinal);
@@ -235,17 +215,15 @@ public static partial class UnrealShaderRegistrations
         return aliases;
     }
 
-    /// <summary>登録のクラスが別名なら、それが指すクラスにする。</summary>
+    // 登録のクラスが別名なら、それが指すクラスにする。
     private static UnrealShaderRegistration WithAlias(UnrealShaderRegistration registration, Dictionary<string, string> aliases)
         => aliases.TryGetValue(registration.ShaderClass, out string? target)
             ? registration with { ShaderClass = target }
             : registration;
 
-    /// <summary>独自のマクロの呼び出しを 1 つ展開する。</summary>
-    /// <returns>展開した中身。定義が無いか、引数の数が合わなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 同じ名前の定義が複数あれば、呼び出しと同じファイルの定義を使う。無ければ、引数の数が合うもののうちファイルの名前が先のもの。
-    /// </remarks>
+    // 独自のマクロの呼び出しを 1 つ展開する。
+    // 展開した中身。定義が存在しないか、引数の数が合わなければ null。
+    // 同じ名前の定義が複数あれば、呼び出しと同じファイルの定義を使う。無ければ、引数の数が合うもののうちファイルの名前が先のもの。
     private static string? Expand(MacroRegistrations macros, string name, string arguments, string file, int depth)
     {
         if (depth > 4 || !macros.Definitions.TryGetValue(name, out ConcurrentBag<(string File, ImmutableArray<string> Parameters, string Body)>? candidates))
@@ -303,10 +281,9 @@ public static partial class UnrealShaderRegistrations
         return result.Append(body, position, body.Length - position).ToString();
     }
 
-    /// <summary>開き括弧から、対応する閉じ括弧までの中身を返す。</summary>
-    /// <param name="text">文字列。</param>
-    /// <param name="open">開き括弧の位置。</param>
-    /// <returns>括弧の中身。閉じていなければ <see langword="null"/>。</returns>
+    // 開き括弧から、対応する閉じ括弧までの中身を返す。
+    // open は開き括弧の位置。
+    // 括弧の中身。閉じていなければ null。
     private static string? ReadParenthesized(string text, int open)
     {
         int depth = 0;
@@ -336,7 +313,7 @@ public static partial class UnrealShaderRegistrations
         return null;
     }
 
-    /// <summary>マクロの引数を、括弧の外のカンマで分ける。</summary>
+    // マクロの引数を、括弧の外のカンマで分ける。
     private static List<string> SplitArguments(string arguments)
     {
         List<string> values = [];
@@ -364,7 +341,7 @@ public static partial class UnrealShaderRegistrations
         return values;
     }
 
-    /// <summary>行の継続 (<c>\</c> と改行) をつなげた行を返す。</summary>
+    // 行の継続 (\ と改行) をつなげた行を返す。
     private static IEnumerable<string> JoinContinuations(string text)
     {
         StringBuilder current = new();
@@ -390,14 +367,14 @@ public static partial class UnrealShaderRegistrations
         }
     }
 
-    /// <summary>登録を読む 3 つの形のマクロ (<see cref="GlobalShader"/> と <see cref="ShaderType"/>) か。</summary>
+    // 登録を読む 3 つの形のマクロ (GlobalShader と ShaderType) か。
     private static bool IsBaseRegistration(string name)
         => name is "IMPLEMENT_GLOBAL_SHADER" or "IMPLEMENT_SHADER_TYPE" or "IMPLEMENT_MATERIAL_SHADER_TYPE";
 
-    /// <summary>シェーダーの登録ではない <c>IMPLEMENT_…SHADER…</c> のマクロ (構造体や uniform buffer の登録) か。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>シェーダーの登録ではなければ <see langword="true"/>。</returns>
-    /// <remarks>シェーダーのパイプライン (<c>IMPLEMENT_SHADERPIPELINE_TYPE_VSPS</c>) は、登録済みのシェーダーを組み合わせるだけなので数えない。</remarks>
+    // シェーダーの登録ではない IMPLEMENT_…SHADER… のマクロ (構造体や uniform buffer の登録) か。
+    // name はマクロの名前。
+    // シェーダーの登録ではなければ true。
+    // シェーダーのパイプライン (IMPLEMENT_SHADERPIPELINE_TYPE_VSPS) は、登録済みのシェーダーを組み合わせるだけなので数えない。
     private static bool IsNotShaderRegistration(string name)
         => name.Contains("PARAMETER", StringComparison.Ordinal)
            || name.Contains("UNIFORM_BUFFER", StringComparison.Ordinal)
@@ -408,8 +385,8 @@ public static partial class UnrealShaderRegistrations
     /// <param name="entryPoint">エントリポイントの欄。</param>
     /// <returns>関数の名前。</returns>
     /// <remarks>
-    /// レイトレーシングのヒットグループは、1 つの登録に関数を並べる
-    /// (<c>"closesthit=MainCHS anyhit=MainAHS intersection=MainIS"</c>)。どれもエントリポイントである。
+    /// レイトレーシングのヒットグループは、1 つの登録に関数を並べる(<c>"closesthit=MainCHS anyhit=MainAHS intersection=MainIS"</c>)。
+    /// どれもエントリポイントである。
     /// </remarks>
     public static ImmutableArray<string> EntryFunctions(string entryPoint)
     {
@@ -434,10 +411,10 @@ public static partial class UnrealShaderRegistrations
             macro,
             sourceFile);
 
-    /// <summary>登録の一覧を書き出す。</summary>
-    /// <param name="outputDirectory">書き出す先 (生成のフォルダー)。</param>
-    /// <param name="registrations">登録。</param>
-    /// <returns>書き出したファイル。</returns>
+    // 登録の一覧を書き出す。
+    // outputDirectory は書き出す先 (生成のフォルダー)。
+    // registrations は登録。
+    // 書き出したファイル。
     internal static string Write(string outputDirectory, IEnumerable<UnrealShaderRegistration> registrations)
     {
         StringBuilder text = new();
@@ -503,9 +480,7 @@ public static partial class UnrealShaderRegistrations
         _ => null,
     };
 
-    /// <summary>
-    /// エンジンの C++ が、ステージごとにシェーダーに定義するマクロ (UE 5.5 の <c>ShaderCompiler.cpp</c>)。
-    /// </summary>
+    /// <summary>エンジンの C++ が、ステージごとにシェーダーに定義するマクロ (UE 5.5 の <c>ShaderCompiler.cpp</c>)。</summary>
     /// <remarks>そのステージのものが 1、ほかは 0 である。</remarks>
     public static ImmutableArray<(string Macro, string Frequency)> StageMacros { get; } =
     [
@@ -541,11 +516,11 @@ public static partial class UnrealShaderRegistrations
     [GeneratedRegex("""\b(?<macro>IMPLEMENT_\w*SHADER\w*)\s*\(""", RegexOptions.CultureInvariant)]
     private static partial Regex AnyShaderMacro();
 
-    /// <summary><c>IMPLEMENT_</c> で始まるマクロの呼び出しの、開き括弧まで。</summary>
+    // IMPLEMENT_ で始まるマクロの呼び出しの、開き括弧まで。
     [GeneratedRegex("""\b(?<name>IMPLEMENT_\w+)\s*\(""", RegexOptions.CultureInvariant)]
     private static partial Regex MacroCall();
 
-    /// <summary>関数形式のマクロの定義 (行の継続をつなげた 1 行)。</summary>
+    // 関数形式のマクロの定義 (行の継続をつなげた 1 行)。
     [GeneratedRegex("""^\s*#\s*define\s+(?<name>[A-Za-z_]\w*)\((?<parameters>[^)]*)\)(?<body>.*)$""", RegexOptions.CultureInvariant)]
     private static partial Regex MacroDefinition();
 
@@ -555,22 +530,22 @@ public static partial class UnrealShaderRegistrations
     [GeneratedRegex("""//.*$""", RegexOptions.CultureInvariant)]
     private static partial Regex LineComment();
 
-    /// <summary>文字列にする仮引数 (<c>#Name</c>。<c>##</c> の片方ではないもの)。</summary>
+    // 文字列にする仮引数 (#Name。## の片方ではないもの)。
     [GeneratedRegex("""(?<!#)#\s*(?<name>[A-Za-z_]\w*)""", RegexOptions.CultureInvariant)]
     private static partial Regex Stringize();
 
     [GeneratedRegex("""\b[A-Za-z_]\w*\b""", RegexOptions.CultureInvariant)]
     private static partial Regex Identifier();
 
-    /// <summary>トークンをつなぐ <c>##</c> と、その前後の空白。</summary>
+    // トークンをつなぐ ## と、その前後の空白。
     [GeneratedRegex("""\s*##\s*""", RegexOptions.CultureInvariant)]
     private static partial Regex Paste();
 
-    /// <summary><c>typedef 型 名前;</c>。</summary>
+    // typedef 型 名前;。
     [GeneratedRegex("""\btypedef\s+(?<target>[^;]+?)\s+(?<alias>[A-Za-z_]\w*)\s*;""", RegexOptions.CultureInvariant)]
     private static partial Regex Typedef();
 
-    /// <summary><c>using 名前 = 型;</c>。</summary>
+    // using 名前 = 型;。
     [GeneratedRegex("""\busing\s+(?<alias>[A-Za-z_]\w*)\s*=\s*(?<target>[^;]+?)\s*;""", RegexOptions.CultureInvariant)]
     private static partial Regex UsingAlias();
 }

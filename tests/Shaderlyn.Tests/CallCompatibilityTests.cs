@@ -4,13 +4,8 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 呼び出しが宣言に合うかの小さな判定を検証する。
-/// </summary>
-/// <remarks>
-/// ルール (CF0401〜CF0403) と <c>ResolveCall</c> の両方がこれを使う。
-/// 振る舞いはそれぞれのテストでも確かめているが、公開 API としての約束はここで押さえる。
-/// </remarks>
+// 呼び出しが宣言に合うかの小さな判定を検証する。
+// ルール (CF0401〜CF0403) と ResolveCall の両方がこれを使う。振る舞いはそれぞれのテストでも確かめているが、公開 API としての約束はここで押さえる。
 public sealed class CallCompatibilityTests
 {
     private const string Source = """

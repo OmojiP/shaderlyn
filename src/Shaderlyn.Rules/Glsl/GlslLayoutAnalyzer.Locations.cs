@@ -6,13 +6,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// <c>location</c> の重なりの検査。glslang 16.6.0 の linkValidate.cpp の <c>addUsedLocation</c> と <c>computeTypeLocationSize</c>、
-/// ParseHelper.cpp の <c>fixBlockLocations</c> を移したもの。
-/// </summary>
+// location の重なりの検査。
+// glslang 16.6.0 の linkValidate.cpp の addUsedLocation と computeTypeLocationSize、ParseHelper.cpp の fixBlockLocations を移したもの。
 internal sealed partial class GlslLayoutAnalyzer
 {
-    /// <summary>使った location と成分の範囲 (glslang の <c>TIoRange</c>)。</summary>
+    // 使った location と成分の範囲 (glslang の TIoRange)。
     private sealed record UsedLocation(
         int Set,
         long First,
@@ -28,9 +26,7 @@ internal sealed partial class GlslLayoutAnalyzer
         private readonly List<UsedLocation> _usedLocations = [];
         private Dictionary<string, ImmutableArray<(string Type, VariableDeclaratorSyntax Declarator)>>? _structs;
 
-        /// <summary>
-        /// 変数の location を覚え、前の宣言と重なれば報告する (glslang の addUsedLocation)。
-        /// </summary>
+        // 変数の location を覚え、前の宣言と重なれば報告する (glslang の addUsedLocation)。
         private void AddUsedLocation(
             ShaderSyntaxToken at,
             LayoutSet layout,
@@ -175,7 +171,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return null;
         }
 
-        /// <summary>同じ location の別の成分に置ける型か。符号の有無だけが違う整数は置ける。</summary>
+        // 同じ location の別の成分に置ける型か。符号の有無だけが違う整数は置ける。
         private static bool CompatibleTypes(string a, string b)
             => a == b || Unsigned(a) == Unsigned(b) && a.Length > 0;
 
@@ -188,13 +184,10 @@ internal sealed partial class GlslLayoutAnalyzer
             _ => type,
         };
 
-        /// <summary>
-        /// 入力と出力の型が使う location の数 (glslang の computeTypeLocationSize)。分からなければ <see langword="null"/>。
-        /// </summary>
-        /// <param name="typeName">型の名前。</param>
-        /// <param name="declarator">配列の大きさを持つ宣言子。</param>
-        /// <param name="arrayedIo">いちばん外の配列の次元を除くか (ジオメトリシェーダーの入力など)。</param>
-        /// <param name="vertexInput">頂点シェーダーの入力か (dvec3 / dvec4 も 1 つ)。</param>
+        // 入力と出力の型が使う location の数 (glslang の computeTypeLocationSize)。分からなければ null。
+        // declarator は配列の大きさを持つ宣言子。
+        // arrayedIo はいちばん外の配列の次元を除くか (ジオメトリシェーダーの入力など)。
+        // vertexInput は頂点シェーダーの入力か (dvec3 / dvec4 も 1 つ)。
         private long? LocationSize(string typeName, VariableDeclaratorSyntax? declarator, bool arrayedIo, bool vertexInput)
         {
             long elements = 1;
@@ -277,7 +270,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return total;
         }
 
-        /// <summary>構造体の宣言 (<c>struct S { … };</c>) のメンバー。</summary>
+        // 構造体の宣言 (struct S { … };) のメンバー。
         private Dictionary<string, ImmutableArray<(string Type, VariableDeclaratorSyntax Declarator)>> ReadStructs()
         {
             Dictionary<string, ImmutableArray<(string, VariableDeclaratorSyntax)>> structs = new(StringComparer.Ordinal);
@@ -293,9 +286,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return structs;
         }
 
-        /// <summary>
-        /// in / out のブロックの location (glslang の fixBlockLocations と、メンバーの layoutTypeCheck)。
-        /// </summary>
+        // in / out のブロックの location (glslang の fixBlockLocations と、メンバーの layoutTypeCheck)。
         private void AddBlockLocations(
             ShaderSyntaxToken at,
             LayoutSet layout,

@@ -2,13 +2,8 @@ using System.Globalization;
 
 namespace Shaderlyn.CFamily.Syntax;
 
-/// <summary>
-/// 数値リテラルの書き方。
-/// </summary>
-/// <remarks>
-/// 桁の意味が書き方で変わる。
-/// <c>0x1e</c> の <c>e</c> は桁、<c>1e5</c> の <c>e</c> は指数である。
-/// </remarks>
+/// <summary>数値リテラルの書き方。</summary>
+/// <remarks>桁の意味が書き方で変わる。<c>0x1e</c> の <c>e</c> は桁、<c>1e5</c> の <c>e</c> は指数である。</remarks>
 public enum ShaderLiteralKind
 {
     /// <summary>数値リテラルとして読めない。</summary>
@@ -30,12 +25,10 @@ public enum ShaderLiteralKind
     Binary,
 }
 
-/// <summary>
-/// 数値リテラルの表記を読み解く。
-/// </summary>
+/// <summary>数値リテラルの表記を読み解く。</summary>
 /// <remarks>
 /// <para>
-/// <b>リテラルの表記を各所で自前に読んではいけない。</b>
+/// リテラルの表記を各所で自前に読んではいけない。
 /// HLSL の数値リテラルは 10 進・16 進・8 進があり、
 /// <c>f</c> <c>h</c> <c>u</c> <c>l</c> の接尾辞が付く。
 /// <c>int.TryParse(token.Text)</c> で済ませると
@@ -43,27 +36,21 @@ public enum ShaderLiteralKind
 /// 検査がそのまま素通りする。
 /// </para>
 /// <para>
-/// <b>読めないものは読めないと返す。</b>
+/// 読めないものは読めないと返す。
 /// 推測した値を返すと、それを根拠にした指摘が出る。
 /// </para>
 /// </remarks>
 public static class ShaderLiteral
 {
-    /// <summary>型を決める接尾辞に使える文字。<c>s</c> は GLSL の 16 ビットの整数 (<c>3s</c> / <c>3us</c>)。</summary>
+    // 型を決める接尾辞に使える文字。s は GLSL の 16 ビットの整数 (3s / 3us)。
     private const string SuffixCharacters = "uUlLfFhHsS";
 
-    /// <summary>GLSL の 8 ビットの浮動小数点数の接尾辞 (glslang)。文字ごとには落とせない (<c>e</c> は指数と紛れる) ので、まとめて落とす。</summary>
+    // GLSL の 8 ビットの浮動小数点数の接尾辞 (glslang)。文字ごとには落とせない (e は指数と紛れる) ので、まとめて落とす。
     private static readonly string[] Float8Suffixes = ["fe2m1", "fe3m2", "fe2m3", "fue8m0", "fmxint8"];
 
-    /// <summary>
-    /// リテラルの書き方を求める。
-    /// </summary>
-    /// <param name="token">対象のトークン。</param>
+    /// <summary>リテラルの書き方を求める。</summary>
     /// <returns>書き方。数値リテラルとして読めない場合は <see cref="ShaderLiteralKind.None"/>。</returns>
-    /// <remarks>
-    /// 桁の大きさを自分で数えるルール (CF0511 など) が、
-    /// 8 進や 16 進の見分け方を書き写さずに済むようにしている。
-    /// </remarks>
+    /// <remarks>桁の大きさを自分で数えるルール (CF0511 など) が、 8 進や 16 進の見分け方を書き写さずに済むようにしている。</remarks>
     public static ShaderLiteralKind GetKind(ShaderSyntaxToken token)
     {
         ArgumentNullException.ThrowIfNull(token);
@@ -103,10 +90,7 @@ public static class ShaderLiteral
         return digits.All(char.IsAsciiDigit) ? ShaderLiteralKind.Decimal : ShaderLiteralKind.None;
     }
 
-    /// <summary>
-    /// 接尾辞を除いた表記を返す。
-    /// </summary>
-    /// <param name="token">対象のトークン。</param>
+    /// <summary>接尾辞を除いた表記を返す。</summary>
     /// <returns>接尾辞を除いた表記。数値リテラルでない場合は空文字列。</returns>
     /// <remarks>16 進では末尾の <c>f</c> は桁なので、接尾辞として落とさない。</remarks>
     public static string GetDigits(ShaderSyntaxToken token)
@@ -116,10 +100,7 @@ public static class ShaderLiteral
         return token.Kind == ShaderSyntaxKind.NumericLiteralToken ? Split(token.Text).Digits : string.Empty;
     }
 
-    /// <summary>
-    /// 型を決める接尾辞を返す。
-    /// </summary>
-    /// <param name="token">対象のトークン。</param>
+    /// <summary>型を決める接尾辞を返す。</summary>
     /// <returns>接尾辞。無いか、数値リテラルでない場合は空文字列。</returns>
     public static string GetSuffix(ShaderSyntaxToken token)
     {
@@ -128,10 +109,7 @@ public static class ShaderLiteral
         return token.Kind == ShaderSyntaxKind.NumericLiteralToken ? Split(token.Text).Suffix : string.Empty;
     }
 
-    /// <summary>
-    /// 数値リテラルと文字リテラルの型名を求める。
-    /// </summary>
-    /// <param name="token">対象のトークン。</param>
+    /// <summary>数値リテラルと文字リテラルの型名を求める。</summary>
     /// <returns>型名。数値リテラルでも文字リテラルでもない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
@@ -139,14 +117,14 @@ public static class ShaderLiteral
     /// 小数点や指数を持つものを <c>float</c>、それ以外を <c>int</c> とする。
     /// </para>
     /// <para>
-    /// <b>文字リテラル (<c>'r'</c>) は <c>uint</c> である。</b>
+    /// 文字リテラル (<c>'r'</c>) は <c>uint</c> である。
     /// C の <c>int</c> とは違う。fxc (X3017: cannot convert from 'uint') と
     /// DXC (rvalue of type 'unsigned int') のどちらも <c>uint</c> と答えることを確かめた。
     /// HDRP のデバッグ表示は画面に文字を描くためにこれを多用しており、
     /// 型を答えないと、その引数を含む式が軒並み検査されなかった。
     /// </para>
     /// <para>
-    /// <b>接尾辞の無いリテラルの型は、厳密にはその場の文脈で決まる。</b>
+    /// 接尾辞の無いリテラルの型は、厳密にはその場の文脈で決まる。
     /// DXC は「リテラル float」という中間の型を持ち、
     /// <c>half</c> を受け取る所へ渡せば <c>half</c> として振る舞う。
     /// ここで <c>float</c> と答えるのは、その中間の型を最も広く言い換えたものである。
@@ -201,9 +179,7 @@ public static class ShaderLiteral
         return floating ? "float" : "int";
     }
 
-    /// <summary>
-    /// 整数リテラルの値を求める。
-    /// </summary>
+    /// <summary>整数リテラルの値を求める。</summary>
     /// <param name="token">対象のトークン。</param>
     /// <param name="value">読み取った値。</param>
     /// <returns>整数として読めた場合は <see langword="true"/>。</returns>
@@ -264,9 +240,7 @@ public static class ShaderLiteral
         return long.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
 
-    /// <summary>
-    /// 数値リテラルの値を求める。
-    /// </summary>
+    /// <summary>数値リテラルの値を求める。</summary>
     /// <param name="token">対象のトークン。</param>
     /// <param name="value">読み取った値。</param>
     /// <returns>数として読めた場合は <see langword="true"/>。</returns>
@@ -303,46 +277,38 @@ public static class ShaderLiteral
         return double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
-    /// <summary>
-    /// 小数点や指数を持つ表記かどうかを判定する。
-    /// </summary>
-    /// <param name="digits">接尾辞を除いた表記。</param>
-    /// <returns>浮動小数の表記なら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>16 進では <c>e</c> は指数ではなく桁である。</b>
-    /// <c>0x1e</c> を浮動小数と読むと、値が求まらなくなる。
-    /// </remarks>
+    // 小数点や指数を持つ表記かどうかを判定する。
+    // digits は接尾辞を除いた表記。
+    // 浮動小数の表記なら true。
+    // 16 進では e は指数ではなく桁である。0x1e を浮動小数と読むと、値が求まらなくなる。
     private static bool IsFloating(string digits)
         => !IsHex(digits)
            && (digits.Contains('.', StringComparison.Ordinal)
                || digits.Contains('e', StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>16 進の表記かどうかを判定する。</summary>
-    /// <param name="digits">接尾辞を除いた表記。</param>
-    /// <returns>16 進なら <see langword="true"/>。</returns>
+    // 16 進の表記かどうかを判定する。
+    // digits は接尾辞を除いた表記。
+    // 16 進なら true。
     private static bool IsHex(string digits)
         => digits.Length > 2 && digits[0] == '0' && (digits[1] is 'x' or 'X');
 
-    /// <summary>2 進の表記かどうかを判定する。</summary>
-    /// <param name="digits">接尾辞を除いた表記。</param>
-    /// <returns>2 進なら <see langword="true"/>。</returns>
+    // 2 進の表記かどうかを判定する。
+    // digits は接尾辞を除いた表記。
+    // 2 進なら true。
     private static bool IsBinary(string digits)
         => digits.Length > 2 && digits[0] == '0' && (digits[1] is 'b' or 'B') && digits[2..].All(c => c is '0' or '1');
 
-    /// <summary>8 進の表記かどうかを判定する。</summary>
-    /// <param name="digits">接尾辞を除いた表記。</param>
-    /// <returns>8 進なら <see langword="true"/>。</returns>
-    /// <remarks>先頭の <c>0</c> に数字が続くものが 8 進である。</remarks>
+    // 8 進の表記かどうかを判定する。
+    // digits は接尾辞を除いた表記。
+    // 8 進なら true。
+    // 先頭の 0 に数字が続くものが 8 進である。
     private static bool IsOctal(string digits)
         => digits.Length > 1 && digits[0] == '0' && digits.All(c => c is >= '0' and <= '7');
 
-    /// <summary>表記を、数の部分と接尾辞に分ける。</summary>
-    /// <param name="text">リテラルの表記。</param>
-    /// <returns>数の部分と接尾辞。</returns>
-    /// <remarks>
-    /// 16 進では末尾の <c>f</c> は桁である。
-    /// <c>0xff</c> を「接尾辞 ff」と読まないよう、16 進は分けない。
-    /// </remarks>
+    // 表記を、数の部分と接尾辞に分ける。
+    // text はリテラルの表記。
+    // 数の部分と接尾辞。
+    // 16 進では末尾の f は桁である。0xff を「接尾辞 ff」と読まないよう、16 進は分けない。
     private static (string Digits, string Suffix) Split(string text)
     {
         if (IsHex(text))

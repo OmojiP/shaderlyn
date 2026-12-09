@@ -7,25 +7,25 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>WGSL の定数式の値の種類。</summary>
+// WGSL の定数式の値の種類。
 internal enum WgslValueKind
 {
-    /// <summary>整数 (AbstractInt・i32・u32・i64・u64)。</summary>
+    // 整数 (AbstractInt・i32・u32・i64・u64)。
     Integer,
 
-    /// <summary>浮動小数点数 (AbstractFloat・f32・f16・f64)。</summary>
+    // 浮動小数点数 (AbstractFloat・f32・f16・f64)。
     Float,
 
-    /// <summary>真偽値。</summary>
+    // 真偽値。
     Bool,
 }
 
-/// <summary>WGSL の定数式の値。</summary>
-/// <param name="Kind">種類。</param>
-/// <param name="Integer">整数の値 (128 ビットで持ち、あふれを型の範囲で調べる)。</param>
-/// <param name="Float">浮動小数点数の値。</param>
-/// <param name="Bool">真偽値。</param>
-/// <param name="Type">型の名前 (<c>AbstractInt</c>・<c>i32</c> など)。</param>
+// WGSL の定数式の値。
+// Kind は種類。
+// Integer は整数の値 (128 ビットで持ち、あふれを型の範囲で調べる)。
+// Float は浮動小数点数の値。
+// Bool は真偽値。
+// Type は型の名前 (AbstractInt・i32 など)。
 internal readonly record struct WgslValue(WgslValueKind Kind, Int128 Integer, double Float, bool Bool, string Type)
 {
     public static WgslValue OfInteger(Int128 value, string type) => new(WgslValueKind.Integer, value, 0, false, type);
@@ -42,27 +42,19 @@ internal readonly record struct WgslValue(WgslValueKind Kind, Int128 Integer, do
     };
 }
 
-/// <summary>
-/// WGSL の定数式 (<c>const</c> と数のリテラルだけでできた式) の値を求める。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 求めるのは、数と真偽値のスカラーの演算 (単項の <c>-</c> <c>!</c> <c>~</c>、二項の算術・ビット・シフト・比較・論理) と、<c>const</c> の名前、
-/// スカラーの型の値の作成 (<c>u32(1)</c>) だけである。ベクトル・配列・組み込み関数は求めない (分からない値にする)。
-/// </para>
-/// <para>
-/// <b>あふれは型の範囲で調べる。</b> 具体的な型 (<c>i32</c>・<c>u32</c>) の演算が範囲を超えたら、その位置を <see cref="Overflows"/> に残す (naga の「operation overflowed」)。
-/// 抽象的な整数は 64 ビットの符号付きの範囲で調べる。
-/// </para>
-/// </remarks>
+// WGSL の定数式 (const と数のリテラルだけでできた式) の値を求める。
+// 求めるのは、数と真偽値のスカラーの演算 (単項の - ! ~、二項の算術・ビット・シフト・比較・論理) と、const の名前、スカラーの型の値の作成 (u32(1)) だけである。
+// ベクトル・配列・組み込み関数は求めない (分からない値にする)。
+// あふれは型の範囲で調べる。 具体的な型 (i32・u32) の演算が範囲を超えたら、その位置を Overflows に残す (naga の「operation overflowed」)。
+// 抽象的な整数は 64 ビットの符号付きの範囲で調べる。
 internal sealed class WgslConstants
 {
     private readonly ExpressionTypeBinder _binder;
     private readonly Dictionary<string, VariableDeclaratorSyntax> _globalConstants = new(StringComparer.Ordinal);
     private readonly HashSet<ShaderSyntaxNode> _evaluating = [];
 
-    /// <summary>定数式の値を求める仕組みを作る。</summary>
-    /// <param name="binder">名前の解決と式の型に使う。</param>
+    // 定数式の値を求める仕組みを作る。
+    // binder は名前の解決と式の型に使う。
     public WgslConstants(ExpressionTypeBinder binder)
     {
         _binder = binder;
@@ -79,14 +71,14 @@ internal sealed class WgslConstants
         }
     }
 
-    /// <summary>演算があふれた式と、そのときの説明。</summary>
+    // 演算があふれた式と、そのときの説明。
     public List<(ExpressionSyntax Expression, string Message)> Overflows { get; } = [];
 
-    /// <summary>宣言のキーワード (<c>var</c> / <c>let</c> / <c>const</c> / <c>override</c>)。</summary>
+    // 宣言のキーワード (var / let / const / override)。
     public static string? Keyword(VariableDeclarationSyntax declaration)
         => declaration.ModifierTokens.LastOrDefault(t => t.Text is "var" or "let" or "const" or "override")?.Text;
 
-    /// <summary>整数の型の範囲。</summary>
+    // 整数の型の範囲。
     public static (Int128 Min, Int128 Max)? RangeOf(string type) => type switch
     {
         "i32" => (int.MinValue, int.MaxValue),
@@ -98,7 +90,7 @@ internal sealed class WgslConstants
         _ => null,
     };
 
-    /// <summary>整数の型のビットの幅。</summary>
+    // 整数の型のビットの幅。
     public static int? WidthOf(string type) => type switch
     {
         "i32" or "u32" => 32,
@@ -107,7 +99,7 @@ internal sealed class WgslConstants
         _ => null,
     };
 
-    /// <summary>式の値を求める。定数式でないか、求められなければ <see langword="null"/>。</summary>
+    // 式の値を求める。定数式でないか、求められなければ null。
     public WgslValue? Evaluate(ExpressionSyntax expression)
     {
         switch (expression)
@@ -147,7 +139,7 @@ internal sealed class WgslConstants
         }
     }
 
-    /// <summary>名前が指す const の宣言子。const でなければ <see langword="null"/>。</summary>
+    // 名前が指す const の宣言子。const でなければ null。
     public VariableDeclaratorSyntax? ConstantDeclarator(IdentifierExpressionSyntax identifier)
     {
         NameResolution resolution = _binder.ResolveName(identifier);
@@ -158,10 +150,8 @@ internal sealed class WgslConstants
             : null;
     }
 
-    /// <summary>
-    /// 式が実行時の値を使っているか (<c>let</c>・<c>var</c>・仮引数・<c>override</c>・関数の外の <c>var</c> の名前を含む)。
-    /// </summary>
-    /// <returns>使っている名前の宣言の種類 (<c>let</c> など)。使っていなければ <see langword="null"/>。</returns>
+    // 式が実行時の値を使っているか (let・var・仮引数・override・関数の外の var の名前を含む)。
+    // 使っている名前の宣言の種類 (let など)。使っていなければ null。
     public string? FindRuntimeName(ExpressionSyntax expression)
     {
         foreach (IdentifierExpressionSyntax identifier in expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>())
@@ -192,7 +182,7 @@ internal sealed class WgslConstants
         return null;
     }
 
-    /// <summary>型引数に書いたトークン (<c>array&lt;f32, 1 &lt;&lt; 29&gt;</c> の <c>1 &lt;&lt; 29</c>) の値を求める。</summary>
+    // 型引数に書いたトークン (array<f32, 1 << 29> の 1 << 29) の値を求める。
     public WgslValue? EvaluateTokens(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         int index = 0;
@@ -307,10 +297,9 @@ internal sealed class WgslConstants
         };
     }
 
-    /// <summary>
-    /// 定数どうしのシフト。シフトの量は型のビットの幅より小さくなければならず、左シフトは型の範囲を超えてはならない (naga の「RHS of shift operation is greater than or equal to」と「operation overflowed」)。
-    /// シフトの量の検査そのものは <see cref="WgslConstantAnalyzer"/> が行うので、ここでは値を求めず、あふれだけを残す。
-    /// </summary>
+    // 定数どうしのシフト。
+    // シフトの量は型のビットの幅より小さくなければならず、左シフトは型の範囲を超えてはならない (naga の「RHS of shift operation is greater than or equal to」と「operation overflowed」)。
+    // シフトの量の検査そのものは WgslConstantAnalyzer が行うので、ここでは値を求めず、あふれだけを残す。
     private WgslValue? Shift(BinaryExpressionSyntax binary, WgslValue left, WgslValue right)
     {
         if (left.Kind != WgslValueKind.Integer || right.Kind != WgslValueKind.Integer
@@ -339,7 +328,7 @@ internal sealed class WgslConstants
             _ => WgslValue.OfInteger(~operand.Integer, operand.Type),
         };
 
-    /// <summary>整数の結果が型の範囲に収まるか調べる。収まらなければあふれとして残し、値は分からないものにする。</summary>
+    // 整数の結果が型の範囲に収まるか調べる。収まらなければあふれとして残し、値は分からないものにする。
     private WgslValue? Check(ExpressionSyntax expression, WgslValue value, string op)
     {
         if (value.Kind == WgslValueKind.Integer && RangeOf(value.Type) is { } range && (value.Integer < range.Min || value.Integer > range.Max))
@@ -353,11 +342,11 @@ internal sealed class WgslConstants
 
     private static string Describe(string type) => type == WgslTypeSystem.AbstractInt ? "抽象的な整数 (64 ビット)" : type;
 
-    /// <summary>抽象的な型と具体的な型を混ぜたら、具体的な型になる。</summary>
+    // 抽象的な型と具体的な型を混ぜたら、具体的な型になる。
     private static string MixType(string left, string right)
         => left is WgslTypeSystem.AbstractInt or WgslTypeSystem.AbstractFloat ? right : left;
 
-    /// <summary>値を型に変換する (const x: u32 = 1、u32(1))。整数どうしは範囲を、型の種類が違えば値の変換をする。</summary>
+    // 値を型に変換する (const x: u32 = 1、u32(1))。整数どうしは範囲を、型の種類が違えば値の変換をする。
     private static WgslValue? Convert(WgslValue value, string type) => (value.Kind, type) switch
     {
         (WgslValueKind.Integer, "i32" or "u32" or "i64" or "u64") => WgslValue.OfInteger(value.Integer, type),
@@ -369,7 +358,7 @@ internal sealed class WgslConstants
         _ => null,
     };
 
-    /// <summary>数のリテラルの値。</summary>
+    // 数のリテラルの値。
     public static WgslValue? ParseLiteral(ShaderSyntaxToken token)
     {
         if (token.Kind != ShaderSyntaxKind.NumericLiteralToken || WgslTypeSystem.Instance.GetLiteralTypeName(token) is not { } type)

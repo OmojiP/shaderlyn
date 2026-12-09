@@ -7,49 +7,27 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// GLSL のプリプロセッサの指令を検査する (GL0003)。glslang 16.6.0 の preprocessor/Pp.cpp の誤りを移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// ES では、<c>#if</c> / <c>#elif</c> の式に定義されていないマクロを書くと誤りである (<c>evalToToken</c> の
-/// 「undefined macro in expression not allowed in es profile」)。<c>&amp;&amp;</c> の左が 0、<c>||</c> の左が 0 でないときの右のように、
-/// 短絡で評価しない側は除く (<c>#if defined(A) &amp;&amp; A</c> は書ける)。
-/// 前処理が記録したもの (<see cref="PreprocessResult.UndefinedConditionIdentifiers"/>) を報告する。
-/// </para>
-/// <para>
-/// <c>#extension</c> の形 (<c>CPPextension</c> と Versions.cpp の <c>updateExtensionBehavior</c>) も見る。
-/// 名前・<c>:</c>・振る舞い (<c>require</c> / <c>enable</c> / <c>warn</c> / <c>disable</c>) の順に書き、後ろには何も書けない。
-/// <c>all</c> には <c>require</c> と <c>enable</c> を書けない。glslang が知らない拡張 (<see cref="GlslKnownExtensions"/> に存在しないもの) は <c>require</c> にできない。
-/// </para>
-/// <para>
-/// <c>GL_GOOGLE_include_directive</c> と <c>GL_ARB_shading_language_include</c> のどちらも有効でない位置の <c>#include</c> も誤りにする
-/// (Pp.cpp の <c>CPPinclude</c> の「required extension not requested」)。
-/// glslc (shaderc) は、ファイルの最初で <c>GL_GOOGLE_include_directive</c> を有効にする (<c>-E</c> の出力に <c>#extension</c> の行が入る)。
-/// そのため、設定ファイルの <c>glsl: compiler</c> が <c>glslang</c> のときだけ、拡張を書かない <c>#include</c> を誤りにする。
-/// <c>glslc</c> のときと指定が無いときは、<c>#extension</c> で無効にした (<c>disable</c>、<c>all : disable</c>) 後ろの <c>#include</c> だけを誤りにする (glslc も誤りにする)。
-/// </para>
-/// <para>
-/// 到達した <c>#error</c> も伝える (<c>CPPerror</c>)。GLSL には構成を選ぶエンジンが無く、到達すればコンパイルが止まる。
-/// HLSL と同じく情報として伝える CF0104 は、GLSL では構成によらないものを出さない (<see cref="ErrorConfigurationAnalyzer"/>)。
-/// </para>
-/// <para>
-/// <c>#define</c> と <c>#undef</c> の予約された名前 (ParseHelper.cpp の <c>reservedPpErrorCheck</c>) と、
-/// <c>#pragma optimize</c> / <c>#pragma debug</c> と、SPIR-V を作るときの <c>#pragma STDGL</c> の形 (<c>handlePragma</c>) も見る。
-/// </para>
-/// <para>
-/// <c>#version</c> は、ファイルの最初 (前にはコメントと空白だけ) に 1 つだけ書ける (Pp.cpp の <c>CPPversion</c> の「must occur first in shader」)。
-/// </para>
-/// </remarks>
+// GLSL のプリプロセッサの指令を検査する (GL0003)。glslang 16.6.0 の preprocessor/Pp.cpp の誤りを移したもの。
+// ES では、#if / #elif の式に定義されていないマクロを書くと誤りである (evalToToken の「undefined macro in expression not allowed in es profile」)。
+// && の左が 0、|| の左が 0 でないときの右のように、短絡で評価しない側は除く (#if defined(A) && A は書ける)。
+// 前処理が記録したもの (PreprocessResult.UndefinedConditionIdentifiers) を報告する。
+// #extension の形 (CPPextension と Versions.cpp の updateExtensionBehavior) も見る。
+// 名前・:・振る舞い (require / enable / warn / disable) の順に書き、後ろには何も書けない。all には require と enable を書けない。
+// glslang が知らない拡張 (GlslKnownExtensions に存在しないもの) は require にできない。
+// GL_GOOGLE_include_directive と GL_ARB_shading_language_include のどちらも有効でない位置の #include も誤りにする(Pp.cpp の CPPinclude の「required extension not requested」)。
+// glslc (shaderc) は、ファイルの最初で GL_GOOGLE_include_directive を有効にする (-E の出力に #extension の行が入る)。
+// そのため、設定ファイルの glsl: compiler が glslang のときだけ、拡張を書かない #include を誤りにする。
+// glslc のときと指定が無いときは、#extension で無効にした (disable、all : disable) 後ろの #include だけを誤りにする (glslc も誤りにする)。
+// 到達した #error も伝える (CPPerror)。GLSL には構成を選ぶエンジンが無く、到達すればコンパイルが止まる。
+// HLSL と同じく情報として伝える CF0104 は、GLSL では構成によらないものを出さない (ErrorConfigurationAnalyzer)。
+// #define と #undef の予約された名前 (ParseHelper.cpp の reservedPpErrorCheck) と、#pragma optimize / #pragma debug と、SPIR-V を作るときの #pragma STDGL の形 (handlePragma) も見る。
+// #version は、ファイルの最初 (前にはコメントと空白だけ) に 1 つだけ書ける (Pp.cpp の CPPversion の「must occur first in shader」)。
 internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.PreprocessorDirective];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -151,13 +129,11 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// #version の番号とプロファイルの誤り (glslang の ShaderLang.cpp の DeduceVersionProfile)。
-    /// 無いバージョン、SPIR-V を作るときの ES の 3.10 より前・互換のプロファイル・Vulkan 向けの 1.40 より前・OpenGL 向けの 3.30 より前。
-    /// </summary>
-    /// <param name="requirement">SPIR-V と Vulkan の設定。</param>
-    /// <param name="tokens">指令の名前の後ろのトークン。</param>
-    /// <returns>誤りの説明。誤りが無いか、番号が読めなければ <see langword="null"/>。</returns>
+    // #version の番号とプロファイルの誤り (glslang の ShaderLang.cpp の DeduceVersionProfile)。
+    // 無いバージョン、SPIR-V を作るときの ES の 3.10 より前・互換のプロファイル・Vulkan 向けの 1.40 より前・OpenGL 向けの 3.30 より前。
+    // requirement はSPIR-V と Vulkan の設定。
+    // tokens は指令の名前の後ろのトークン。
+    // 誤りの説明。誤りが無いか、番号が読めなければ null。
     private static string? DescribeVersionError(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (tokens.IsEmpty || !int.TryParse(tokens[0].Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int version))
@@ -185,17 +161,12 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
-    /// <summary>glslang の 1 つのトークンの長さの上限 (MaxTokenLength)。</summary>
+    // glslang の 1 つのトークンの長さの上限 (MaxTokenLength)。
     private const int MaxTokenLength = 1024;
 
-    /// <summary>
-    /// 1024 文字を越える名前と数のリテラルを報告する (PpScanner.cpp の「name too long」「numeric literal too long」「float literal too long」)。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="text">解析しているファイル。</param>
-    /// <remarks>
-    /// 前処理の指令の中のトークンも数えるので、展開した後のトークンでなく、ファイルの文字列をコメントと文字列を除いて読む。
-    /// </remarks>
+    // 1024 文字を越える名前と数のリテラルを報告する (PpScanner.cpp の「name too long」「numeric literal too long」「float literal too long」)。
+    // text は解析しているファイル。
+    // 前処理の指令の中のトークンも数えるので、展開した後のトークンでなく、ファイルの文字列をコメントと文字列を除いて読む。
     private static void ReportLongTokens(SyntaxTreeAnalysisContext context, Core.Text.SourceText text)
     {
         string content = text.ToString();
@@ -253,9 +224,9 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>指令の <c>#</c> より前に、空白とタブでないもの (コメントと改行を含む) があるか。ES の 3.00 からは、#version の前にはこれらも書けない (glslang の scanVersion)。</summary>
-    /// <param name="directive">指令の名前のトークン。</param>
-    /// <returns>あれば <see langword="true"/>。</returns>
+    // 指令の # より前に、空白とタブでないもの (コメントと改行を含む) があるか。ES の 3.00 からは、#version の前にはこれらも書けない (glslang の scanVersion)。
+    // directive は指令の名前のトークン。
+    // あれば true。
     private static bool HasNonBlankBefore(ShaderSyntaxToken directive)
     {
         string text = directive.Source.ToString();
@@ -263,9 +234,9 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
         return text.AsSpan(0, Math.Max(end, 0)).TrimStart('﻿').ContainsAnyExcept(' ', '	');
     }
 
-    /// <summary>指令の <c>#</c> より前に、コメントと空白でないものがあるか。</summary>
-    /// <param name="directive">指令の名前のトークン。</param>
-    /// <returns>あれば <see langword="true"/>。</returns>
+    // 指令の # より前に、コメントと空白でないものがあるか。
+    // directive は指令の名前のトークン。
+    // あれば true。
     private static bool HasTokenBefore(ShaderSyntaxToken directive)
     {
         string text = directive.Source.ToString();
@@ -305,38 +276,32 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>
-    /// <c>#pragma optimize</c> / <c>#pragma debug</c> の形か。名前・<c>(</c>・1 つのトークン・<c>)</c> の 4 つである。
-    /// </summary>
-    /// <param name="tokens">指令の名前の後ろのトークン。</param>
-    /// <returns>形が合えば <see langword="true"/>。</returns>
-    /// <remarks>括弧の中が <c>on</c> でも <c>off</c> でもないものは、glslang も誤りにしない (知らない <c>#pragma</c> と同じく無視する)。</remarks>
+    // #pragma optimize / #pragma debug の形か。名前・(・1 つのトークン・) の 4 つである。
+    // tokens は指令の名前の後ろのトークン。
+    // 形が合えば true。
+    // 括弧の中が on でも off でもないものは、glslang も誤りにしない (知らない #pragma と同じく無視する)。
     private static bool IsOnOffPragma(ImmutableArray<ShaderSyntaxToken> tokens)
         => tokens.Length == 4
            && tokens[1].Kind == ShaderSyntaxKind.OpenParenToken
            && (tokens[2].Text is not ("on" or "off") || tokens[3].Kind == ShaderSyntaxKind.CloseParenToken);
 
-    /// <summary><c>#pragma STDGL invariant(all)</c> の形か。</summary>
-    /// <param name="tokens">指令の名前の後ろのトークン。</param>
-    /// <returns>形が合えば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// glslang は、括弧の片方だけが合わないものは誤りにしない (<c>(</c> と <c>)</c> の両方が違うときだけ「Invalid STDGL declaration」)。
-    /// </remarks>
+    // #pragma STDGL invariant(all) の形か。
+    // tokens は指令の名前の後ろのトークン。
+    // 形が合えば true。
+    // glslang は、括弧の片方だけが合わないものは誤りにしない (( と ) の両方が違うときだけ「Invalid STDGL declaration」)。
     private static bool IsInvariantAllPragma(ImmutableArray<ShaderSyntaxToken> tokens)
         => tokens.Length == 5
            && (tokens[2].Kind == ShaderSyntaxKind.OpenParenToken || tokens[4].Kind == ShaderSyntaxKind.CloseParenToken)
            && tokens[1].Text == "invariant"
            && tokens[3].Text == "all";
 
-    /// <summary><c>#define</c> / <c>#undef</c> の名前が予約されていれば、その説明を返す。</summary>
-    /// <param name="requirement">バージョンと拡張。</param>
-    /// <param name="directive">指令。<see cref="RecordedDirective.Tokens"/> は名前のトークン 1 つ。</param>
-    /// <returns>誤りの説明。誤りが無ければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <c>GL_</c> で始まる名前と <c>defined</c> は定義も取り消しもできない。<c>__</c> を含む名前は、ES の 3.00 より前では誤り、
-    /// ES の 3.00 から (ES でなければ警告で、ここでは伝えない) は <c>__LINE__</c>・<c>__FILE__</c>・<c>__VERSION__</c> だけが誤りである。
-    /// <c>GL_EXT_spirv_intrinsics</c> を有効にすると、<c>GL_</c> と <c>__</c> の名前は書ける。
-    /// </remarks>
+    // #define / #undef の名前が予約されていれば、その説明を返す。
+    // requirement はバージョンと拡張。
+    // directive は指令。RecordedDirective.Tokens は名前のトークン 1 つ。
+    // 誤りの説明。誤りが無ければ null。
+    // GL_ で始まる名前と defined は定義も取り消しもできない。
+    // __ を含む名前は、ES の 3.00 より前では誤り、ES の 3.00 から (ES でなければ警告で、ここでは伝えない) は __LINE__・__FILE__・__VERSION__ だけが誤りである。
+    // GL_EXT_spirv_intrinsics を有効にすると、GL_ と __ の名前は書ける。
     private static string? DescribeReservedName(GlslRequirements requirement, RecordedDirective directive)
     {
         if (directive.Tokens is not [{ Kind: ShaderSyntaxKind.IdentifierToken } name])
@@ -370,9 +335,9 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
         return text is "__LINE__" or "__FILE__" or "__VERSION__" ? $"あらかじめ定義された名前 '{text}' は #{directive.Directive.Text} できません。" : null;
     }
 
-    /// <summary><c>#extension</c> の形の誤りを述べる。</summary>
-    /// <param name="tokens">指令の名前の後ろのトークン。</param>
-    /// <returns>誤りの説明。誤りが無ければ <see langword="null"/>。</returns>
+    // #extension の形の誤りを述べる。
+    // tokens は指令の名前の後ろのトークン。
+    // 誤りの説明。誤りが無ければ null。
     private static string? DescribeExtensionError(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (tokens.IsEmpty || tokens[0].Kind != ShaderSyntaxKind.IdentifierToken)

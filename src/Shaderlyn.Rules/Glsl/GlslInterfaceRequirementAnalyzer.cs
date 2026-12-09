@@ -8,23 +8,15 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// ステージの入力と出力の変数の宣言を、使える版とプロファイルで検査する (GL0001)。
-/// </summary>
-/// <remarks>
-/// glslang 16.6.0 の ParseHelper.cpp の <c>globalQualifierFixCheck</c> (<c>in</c> / <c>out</c> の版)、
-/// <c>globalQualifierTypeCheck</c> (入力と出力に使える型)、<c>arrayQualifierError</c> / <c>arrayError</c> (入力と出力の配列) を移したもの。
-/// 関数の外の変数の宣言 (ブロックのメンバーを除く) だけを見る。
-/// </remarks>
+// ステージの入力と出力の変数の宣言を、使える版とプロファイルで検査する (GL0001)。
+// glslang 16.6.0 の ParseHelper.cpp の globalQualifierFixCheck (in / out の版)、globalQualifierTypeCheck (入力と出力に使える型)、arrayQualifierError / arrayError (入力と出力の配列) を移したもの。
+// 関数の外の変数の宣言 (ブロックのメンバーを除く) だけを見る。
 internal sealed partial class GlslInterfaceRequirementAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.NotAvailable, GlslRuleDescriptors.TypeNotAllowedHere];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -61,7 +53,7 @@ internal sealed partial class GlslInterfaceRequirementAnalyzer : SemanticRuleAna
         }
     }
 
-    /// <summary>1 つの宣言を検査する。</summary>
+    // 1 つの宣言を検査する。
     private static void Check(
         GlslRequirements requirement,
         AnalyzedProgram program,
@@ -198,11 +190,11 @@ internal sealed partial class GlslInterfaceRequirementAnalyzer : SemanticRuleAna
         }
     }
 
-    /// <summary>整数の型 (glslang の isTypeInt)。</summary>
+    // 整数の型 (glslang の isTypeInt)。
     [GeneratedRegex(@"^(u?int|[iu]vec[234]|u?int(8|16|64)_t|[iu](8|16|64)vec[234])$")]
     private static partial Regex IntegerType();
 
-    /// <summary>double の型。</summary>
+    // double の型。
     [GeneratedRegex(@"^(double|dvec[234]|dmat[234](x[234])?)$")]
     private static partial Regex DoubleType();
 }

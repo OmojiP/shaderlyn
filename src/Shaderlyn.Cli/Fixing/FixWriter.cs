@@ -4,32 +4,19 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Fixing;
 
-/// <summary>
-/// 修正をファイルに書き込む。書き込まずに差分を作る。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>ファイルの BOM・エンコーディング・改行の書き方は変えない。</b>
-/// 読み込みは解析と同じ (<see cref="SourceText.FromBytes"/>) で、書き込みは読み込んだエンコーディングで行い、元の BOM を付け直す。
-/// 改行は修正の文字列が持つものだけが入る (修正を作るルールが、ファイルの改行に合わせる)。
-/// </para>
-/// <para>
-/// <b>解析の後にファイルが変わっていれば書き込まない。</b>
-/// 修正の位置は解析したときのテキストの位置なので、長さが違えばずれた位置を書き換える。
-/// UTF-8 として読めないバイトがあるファイルも書き込まない。読み込んだ文字列から書き戻すと、そのバイトが U+FFFD に変わる。
-/// </para>
-/// </remarks>
+// 修正をファイルに書き込む。書き込まずに差分を作る。
+// ファイルの BOM・エンコーディング・改行の書き方は変えない。読み込みは解析と同じ (SourceText.FromBytes) で、書き込みは読み込んだエンコーディングで行い、元の BOM を付け直す。
+// 改行は修正の文字列が持つものだけが入る (修正を作るルールが、ファイルの改行に合わせる)。
+// 解析の後にファイルが変わっていれば書き込まない。修正の位置は解析したときのテキストの位置なので、長さが違えばずれた位置を書き換える。UTF-8 として読めないバイトがあるファイルも書き込まない。
+// 読み込んだ文字列から書き戻すと、そのバイトが U+FFFD に変わる。
 internal static class FixWriter
 {
-    /// <summary>差分の前後に表示する、変わらない行の数。</summary>
+    // 差分の前後に表示する、変わらない行の数。
     private const int ContextLines = 3;
 
-    /// <summary>
-    /// ファイルを読み込み、修正を当てられるかを確認する。
-    /// </summary>
-    /// <param name="file">ファイルに当てる修正。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
-    /// <returns>読み込んだテキスト。当てられなければその理由。</returns>
+    // ファイルを読み込み、修正を当てられるかを確認する。
+    // file はファイルに当てる修正。
+    // 読み込んだテキスト。当てられなければその理由。
     public static async Task<(SourceText? Source, string? Error)> LoadAsync(
         FileFixes file, CancellationToken cancellationToken)
     {
@@ -50,11 +37,10 @@ internal static class FixWriter
         return (source, null);
     }
 
-    /// <summary>修正を当てた文字列を、元のエンコーディングと BOM で書き込む。</summary>
-    /// <param name="source">読み込んだテキスト。</param>
-    /// <param name="file">ファイルに当てる修正。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
-    /// <returns>書き込みの完了。</returns>
+    // 修正を当てた文字列を、元のエンコーディングと BOM で書き込む。
+    // source は読み込んだテキスト。
+    // file はファイルに当てる修正。
+    // 書き込みの完了。
     public static async Task WriteAsync(SourceText source, FileFixes file, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -69,17 +55,13 @@ internal static class FixWriter
         await File.WriteAllBytesAsync(source.FilePath, bytes, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// 修正を当てる前と後の差分を、unified diff の形で作る。
-    /// </summary>
-    /// <param name="displayPath">差分に書くパス (<c>--base-path</c> からの相対)。</param>
-    /// <param name="source">当てる前のテキスト。</param>
-    /// <param name="file">ファイルに当てる修正。</param>
-    /// <returns>差分。</returns>
-    /// <remarks>
-    /// 行どうしを照合して差分を求めることはしない。置き換えの位置が分かっているので、それを含む行を「変わった行」にする。
-    /// 同じ行を書き換える置き換えは 1 つにまとめ、変わらない行が <see cref="ContextLines"/> の 2 倍以下しか挟まらない所は 1 つの見出しにまとめる。
-    /// </remarks>
+    // 修正を当てる前と後の差分を、unified diff の形で作る。
+    // displayPath は差分に書くパス (--base-path からの相対)。
+    // source は当てる前のテキスト。
+    // file はファイルに当てる修正。
+    // 差分。
+    // 行どうしを照合して差分を求めることはしない。置き換えの位置が分かっているので、それを含む行を「変わった行」にする。
+    // 同じ行を書き換える置き換えは 1 つにまとめ、変わらない行が ContextLines の 2 倍以下しか挟まらない所は 1 つの見出しにまとめる。
     public static string Diff(string displayPath, SourceText source, FileFixes file)
     {
         ArgumentNullException.ThrowIfNull(displayPath);
@@ -148,19 +130,17 @@ internal static class FixWriter
         return builder.ToString();
     }
 
-    /// <summary>
-    /// 変わった行のまとまり。
-    /// </summary>
-    /// <param name="FirstLine">最初の行 (0 始まり)。</param>
-    /// <param name="LastLine">最後の行 (0 始まり。この行を含む)。</param>
-    /// <param name="OldLines">当てる前の行。</param>
-    /// <param name="NewLines">当てた後の行。</param>
-    /// <param name="OldEndsWithoutNewLine">当てる前の最後の行が、改行の無いファイルの終わりか。</param>
-    /// <param name="NewEndsWithoutNewLine">当てた後の最後の行が、改行の無いファイルの終わりか。</param>
+    // 変わった行のまとまり。
+    // FirstLine は最初の行 (0 始まり)。
+    // LastLine は最後の行 (0 始まり。この行を含む)。
+    // OldLines は当てる前の行。
+    // NewLines は当てた後の行。
+    // OldEndsWithoutNewLine は当てる前の最後の行が、改行の無いファイルの終わりか。
+    // NewEndsWithoutNewLine は当てた後の最後の行が、改行の無いファイルの終わりか。
     private sealed record Block(
         int FirstLine, int LastLine, List<string> OldLines, List<string> NewLines, bool OldEndsWithoutNewLine, bool NewEndsWithoutNewLine);
 
-    /// <summary>置き換えを、それが書き換える行ごとにまとめる。</summary>
+    // 置き換えを、それが書き換える行ごとにまとめる。
     private static List<Block> BuildBlocks(SourceText source, FileFixes file)
     {
         List<(int First, int Last, List<TextReplacement> Replacements)> groups = [];
@@ -213,11 +193,11 @@ internal static class FixWriter
         return blocks;
     }
 
-    /// <summary>テキストの最後の行の番号 (0 始まり)。末尾が改行なら、その前の行。</summary>
+    // テキストの最後の行の番号 (0 始まり)。末尾が改行なら、その前の行。
     private static int LastLine(SourceText source)
         => source.Length > 0 && source[source.Length - 1] == '\n' ? Math.Max(0, source.LineCount - 2) : source.LineCount - 1;
 
-    /// <summary>変わらない行を 1 つ書く。</summary>
+    // 変わらない行を 1 つ書く。
     private static void AppendContext(StringBuilder builder, SourceText source, int line, int lastLine, bool endsWithNewLine)
     {
         builder.Append(' ').Append(source.GetLineText(line).TrimEnd('\r')).Append('\n');
@@ -228,7 +208,7 @@ internal static class FixWriter
         }
     }
 
-    /// <summary>変わった行を書く。改行の無いファイルの終わりには、その旨の行を続ける。</summary>
+    // 変わった行を書く。改行の無いファイルの終わりには、その旨の行を続ける。
     private static void AppendLines(StringBuilder builder, char marker, List<string> lines, bool endsWithoutNewLine)
     {
         foreach (string line in lines)
@@ -242,12 +222,12 @@ internal static class FixWriter
         }
     }
 
-    /// <summary>見出しの範囲 (1 始まり。行が無いときは前の行の番号)。</summary>
+    // 見出しの範囲 (1 始まり。行が無いときは前の行の番号)。
     private static string Range(int start, int count) => count == 0 ? $"{start},0" : $"{start + 1},{count}";
 
-    /// <summary>行に分ける。行の終わりの <c>\r</c> は表示しないので除く。</summary>
-    /// <param name="text">行の始まりから行の終わり (改行を含む) までの文字列。</param>
-    /// <param name="endsWithoutNewLine">最後の行に改行が無いか (ファイルの終わり)。</param>
+    // 行に分ける。行の終わりの \r は表示しないので除く。
+    // text は行の始まりから行の終わり (改行を含む) までの文字列。
+    // endsWithoutNewLine は最後の行に改行が無いか (ファイルの終わり)。
     private static List<string> SplitLines(string text, out bool endsWithoutNewLine)
     {
         List<string> lines = [.. text.Split('\n').Select(l => l.EndsWith('\r') ? l[..^1] : l)];

@@ -9,30 +9,20 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の、関数の外の宣言を検査する。
-/// 修飾子 (GD0101)、描画のモードとステンシルのモード (GD0102)、uniform のヒントと既定値 (GD0103)、宣言に使えない型 (GD0403)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Godot 4.7.2 の <c>ShaderLanguage::_parse_shader</c> と <c>_parse_shader_mode</c> の検査を、同じ順に写した。
-/// Godot は最初の誤りで止まるので、1 つの宣言では最初の誤りだけを報告する。
-/// </para>
-/// <para>
-/// <c>render_mode</c> の名前は、表 (<see cref="GodotBuiltins.GetRenderModes"/>) の名前で始まるかを順に調べる。
-/// 選択肢のあるモード (<c>blend</c>) は「名前_選択肢」でなければならず、同じモードの別の選択肢を 2 度書けない。
-/// 選択肢の無いモードは、名前で始まれば通る (Godot と同じ)。<c>.gdshaderinc</c> (シェーダーの種類が無い) では、どの種類のモードも書ける。
-/// </para>
-/// <para>
-/// <c>hint_normal_roughness_texture</c> は Forward+ のレンダラーでだけ使える (GD0001)。Godot と同じく、シェーダーの種類より先に調べる。
-/// </para>
-/// </remarks>
+// Godot シェーダー言語の、関数の外の宣言を検査する。
+// 修飾子 (GD0101)、描画のモードとステンシルのモード (GD0102)、uniform のヒントと既定値 (GD0103)、宣言に使えない型 (GD0403)。
+// Godot 4.7.2 の ShaderLanguage::_parse_shader と _parse_shader_mode の検査を、同じ順に写した。
+// Godot は最初の誤りで止まるので、1 つの宣言では最初の誤りだけを報告する。
+// render_mode の名前は、表 (GodotBuiltins.GetRenderModes) の名前で始まるかを順に調べる。
+// 選択肢のあるモード (blend) は「名前_選択肢」でなければならず、同じモードの別の選択肢を 2 度書けない。選択肢の無いモードは、名前で始まれば通る (Godot と同じ)。
+// .gdshaderinc (シェーダーの種類が無い) では、どの種類のモードも書ける。
+// hint_normal_roughness_texture は Forward+ のレンダラーでだけ使える (GD0001)。Godot と同じく、シェーダーの種類より先に調べる。
 internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary><c>instance</c> の uniform の数の上限 (<c>MAX_INSTANCE_UNIFORM_INDICES</c>)。</summary>
+    // instance の uniform の数の上限 (MAX_INSTANCE_UNIFORM_INDICES)。
     private const int MaxInstanceUniforms = 16;
 
-    /// <summary>配列の uniform に書けるヒント。</summary>
+    // 配列の uniform に書けるヒント。
     private static readonly ImmutableHashSet<string> ArrayHints =
     [
         "source_color", "color_conversion_disabled", "repeat_disable", "repeat_enable",
@@ -40,30 +30,27 @@ internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
         "filter_nearest", "filter_nearest_mipmap", "filter_nearest_mipmap_anisotropic",
     ];
 
-    /// <summary>uniform の種類を決めるヒントのうち、サンプラーでない uniform にも書けるもの。</summary>
+    // uniform の種類を決めるヒントのうち、サンプラーでない uniform にも書けるもの。
     private static readonly ImmutableHashSet<string> ValueHints = ["source_color", "color_conversion_disabled", "hint_range", "hint_enum"];
 
-    /// <summary>ヒントでないもの (フィルター・繰り返し・<c>instance_index</c>)。</summary>
+    // ヒントでないもの (フィルター・繰り返し・instance_index)。
     private static readonly ImmutableHashSet<string> NonHints = ["instance_index"];
 
-    /// <summary>uniform にも varying にも使える、行列までの型 (Godot の <c>DataType</c> の <c>TYPE_MAT4</c> まで)。</summary>
+    // uniform にも varying にも使える、行列までの型 (Godot の DataType の TYPE_MAT4 まで)。
     private static readonly ImmutableHashSet<string> ValueTypes =
     [
         "bool", "bvec2", "bvec3", "bvec4", "int", "ivec2", "ivec3", "ivec4", "uint", "uvec2", "uvec3", "uvec4",
         "float", "vec2", "vec3", "vec4", "mat2", "mat3", "mat4",
     ];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         GodotRuleDescriptors.QualifierNotAllowed, GodotRuleDescriptors.InvalidMode,
         GodotRuleDescriptors.InvalidUniformHint, GodotRuleDescriptors.TypeNotAllowed, GodotRuleDescriptors.NotAvailableInRenderer,
     ];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -133,7 +120,7 @@ internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary><c>render_mode</c> / <c>stencil_mode</c> の名前を調べる (<c>_parse_shader_mode</c>)。</summary>
+    // render_mode / stencil_mode の名前を調べる (_parse_shader_mode)。
     private static void CheckModes(
         ImmutableArray<ShaderSyntaxToken> tokens,
         bool isStencil,
@@ -232,7 +219,7 @@ internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>構造体のメンバーの型を調べる。</summary>
+    // 構造体のメンバーの型を調べる。
     private static void CheckStruct(StructDeclarationSyntax structure, HashSet<string> structs, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         foreach (VariableDeclarationSyntax member in structure.Members.OfType<VariableDeclarationSyntax>())
@@ -253,7 +240,7 @@ internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>uniform の修飾子・型・ヒント・既定値を調べる。</summary>
+    // uniform の修飾子・型・ヒント・既定値を調べる。
     private static void CheckUniform(
         VariableDeclarationSyntax variable,
         string? shaderType,
@@ -345,7 +332,7 @@ internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>uniform のヒントを、Godot と同じ順に調べる。誤りがあれば最初の 1 つを報告して <see langword="false"/> を返す。</summary>
+    // uniform のヒントを、Godot と同じ順に調べる。誤りがあれば最初の 1 つを報告して false を返す。
     private static bool CheckHints(
         VariableDeclaratorSyntax declarator,
         string type,
@@ -549,7 +536,7 @@ internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
         return true;
     }
 
-    /// <summary>varying の修飾子と型を調べる。</summary>
+    // varying の修飾子と型を調べる。
     private static void CheckVarying(
         VariableDeclarationSyntax variable,
         string? shaderType,
@@ -575,29 +562,29 @@ internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>uniform の既定値の定数を、uniform の型へ変換できるか (<c>convert_constant</c>)。</summary>
+    // uniform の既定値の定数を、uniform の型へ変換できるか (convert_constant)。
     private static bool ConvertsConstant(string from, string to, ExpressionSyntax value)
         => from == to
            || (from is "int" or "uint" && to == "float")
            || (from == "int" && to == "uint" && value is not PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.MinusToken })
            || (from == "uint" && to == "int");
 
-    /// <summary>Godot の組み込みの型か。</summary>
+    // Godot の組み込みの型か。
     private static bool IsBuiltInType(string name) => name == "void" || ValueTypes.Contains(name) || IsSampler(name);
 
-    /// <summary>サンプラーの型か。</summary>
+    // サンプラーの型か。
     private static bool IsSampler(string name) => name.Contains("sampler", StringComparison.Ordinal);
 
-    /// <summary>1 つのファイルの <c>render_mode</c> か <c>stencil_mode</c> に書いたもの。</summary>
+    // 1 つのファイルの render_mode か stencil_mode に書いたもの。
     private sealed class ModeState
     {
-        /// <summary>書いた名前。</summary>
+        // 書いた名前。
         public HashSet<string> Written { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>選択肢のあるモードの、決めた選択肢 (<c>blend</c> → <c>blend_mix</c>)。</summary>
+        // 選択肢のあるモードの、決めた選択肢 (blend → blend_mix)。
         public Dictionary<string, string> Groups { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>ステンシルの参照値。</summary>
+        // ステンシルの参照値。
         public long? Reference { get; set; }
     }
 }

@@ -11,24 +11,16 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// ルールから出現条件をどう見るかの検証。
-/// </summary>
-/// <remarks>
-/// <b>ルールが実際に書く形で確かめる。</b>
-/// 索引を単体で突いても、ルールから素直に使えるかは分からない。
-/// ここでは「木を歩いて、条件を見て、報告するかを決める」という
-/// ルールと同じ順序で書く。
-/// </remarks>
+// ルールから出現条件をどう見るかの検証。
+// ルールが実際に書く形で確かめる。索引を単体で突いても、ルールから素直に使えるかは分からない。ここでは「木を歩いて、条件を見て、報告するかを決める」というルールと同じ順序で書く。
 public sealed class ConditionMapTests
 {
     private const string UrpCorePath =
         "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    /// <summary>ブロックを解析する。</summary>
-    /// <param name="body">HLSLPROGRAM の中身。</param>
-    /// <param name="pragmas">足す <c>#pragma</c> 行。</param>
-    /// <returns>解析結果。</returns>
+    // ブロックを解析する。
+    // body はHLSLPROGRAM の中身。
+    // pragmas は足す #pragma 行。
     private static ShaderCompilation Compile(string body, string pragmas)
     {
         string source = $$"""
@@ -62,16 +54,12 @@ public sealed class ConditionMapTests
         return UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), options);
     }
 
-    /// <summary>1 本の木にまとめた状態でブロックを解析する。</summary>
-    /// <param name="body">HLSLPROGRAM の中身。</param>
-    /// <param name="pragmas">足す <c>#pragma</c> 行。</param>
-    /// <param name="hoist">条件によって中身が変わるマクロを巻き上げるかどうか。</param>
-    /// <returns>解析結果。</returns>
-    /// <remarks>
-    /// 既定の経路である。#ifdef の両方の分岐が 1 本の木に載り、
-    /// 条件は展開が残した範囲から引ける。
-    /// </remarks>
-    /// <param name="userFiles">取り込める利用者のファイル (URP の Core.hlsl のほか)。</param>
+    // 1 本の木にまとめた状態でブロックを解析する。
+    // body はHLSLPROGRAM の中身。
+    // pragmas は足す #pragma 行。
+    // hoist は条件によって中身が変わるマクロを巻き上げるかどうか。
+    // 既定の経路である。#ifdef の両方の分岐が 1 本の木に載り、条件は展開が残した範囲から引ける。
+    // userFiles は取り込める利用者のファイル (URP の Core.hlsl のほか)。
     private static ShaderCompilation CompileFolded(
         string body,
         string pragmas,
@@ -107,11 +95,9 @@ public sealed class ConditionMapTests
         return UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), options);
     }
 
-    /// <summary>
-    /// ルールと同じ形で、宣言を歩いて条件を集める。
-    /// </summary>
-    /// <param name="compilation">対象のセマンティックモデル。</param>
-    /// <returns>変数名とその出現条件。</returns>
+    // ルールと同じ形で、宣言を歩いて条件を集める。
+    // compilation は対象のセマンティックモデル。
+    // 変数名とその出現条件。
     private static Dictionary<string, SymbolCondition> WalkDeclarations(ShaderCompilation compilation)
     {
         ConditionMap condition = compilation.GetConditionMap();
@@ -607,11 +593,8 @@ public sealed class ConditionMapTests
         Assert.Equal("_NORMALMAP", inserted.Condition.ToString());
     }
 
-    /// <summary>同じ場所が構成によって別のコードになるシェーダー。</summary>
-    /// <remarks>
-    /// <c>VALUE</c> は位置も種類も同じまま、トークンだけが入れ替わる。
-    /// 位置と種類で対応を取るだけでは「同じノード」と見なしてしまう。
-    /// </remarks>
+    // 同じ場所が構成によって別のコードになるシェーダー。
+    // VALUE は位置も種類も同じまま、トークンだけが入れ替わる。位置と種類で対応を取るだけでは「同じノード」と見なしてしまう。
     private const string DifferentFormBody = """
         #ifdef _NORMALMAP
             #define VALUE float2(1, 1)
@@ -663,24 +646,13 @@ public sealed class ConditionMapTests
                 "複製した宣言の条件が決して成り立たないものになっている"));
     }
 
-    /// <summary>
-    /// 定義ごとに複製した文のそれぞれに、その定義の条件が付くことを検証する。
-    /// </summary>
-    /// <param name="pragma">シンボルの宣言。</param>
-    /// <param name="whenA"><c>float3</c> の複製に付く条件。</param>
-    /// <param name="otherwise"><c>float4</c> の複製に付く条件。</param>
-    /// <remarks>
-    /// <para>
-    /// <b>和を取ると、どの複製も「常に」になる。</b>
-    /// <c>_A || !_A</c> はどの構成でも成り立つので、<c>float3 d</c> がどの構成にもあることになり、
-    /// <c>!_A</c> の構成で <c>d</c> の型を <c>float3</c> と取り違える。
-    /// </para>
-    /// <para>
-    /// 既定の構成で <c>_A</c> が有効な宣言 (<c>multi_compile _A _B</c>) でも同じでなければならない。
-    /// 以前は <c>_A</c> を有効にしない構成を別に展開して突き合わせており、
-    /// その 1 文が先頭の複製と対応して、<c>float4 d</c> に <c>!_B</c> が付いていた。
-    /// </para>
-    /// </remarks>
+    // 定義ごとに複製した文のそれぞれに、その定義の条件が付くことを検証する。
+    // pragma はシンボルの宣言。
+    // whenA はfloat3 の複製に付く条件。
+    // otherwise はfloat4 の複製に付く条件。
+    // 和を取ると、どの複製も「常に」になる。_A || !_A はどの構成でも成り立つので、float3 d がどの構成にもあることになり、!_A の構成で d の型を float3 と取り違える。
+    // 既定の構成で _A が有効な宣言 (multi_compile _A _B) でも同じでなければならない。
+    // 以前は _A を有効にしない構成を別に展開して突き合わせており、その 1 文が先頭の複製と対応して、float4 d に !_B が付いていた。
     [Theory]
     [InlineData("#pragma multi_compile _ _A", "_A", "!_A")]
     [InlineData("#pragma multi_compile _A _B", "_A", "!_A")]
@@ -878,13 +850,9 @@ public sealed class ConditionMapTests
         Assert.Equal("_NORMALMAP", inserted.Condition.ToString());
     }
 
-    /// <summary>
-    /// 利用者が書いたヘッダの中でも、同じ場所が別の形になる文は両方を選択肢として残すことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前は解析しているファイルの文・宣言だけを選択肢にしていた。パッケージをプロジェクトの Packages フォルダーに置いた HDRP では、
-    /// HDShadowAlgorithms.hlsl などの利用者のヘッダで、構成によって中身の変わる文の対応が取れなかった (CF0103)。
-    /// </remarks>
+    // 利用者が書いたヘッダの中でも、同じ場所が別の形になる文は両方を選択肢として残すことを検証する。
+    // 以前は解析しているファイルの文・宣言だけを選択肢にしていた。
+    // パッケージをプロジェクトの Packages フォルダーに置いた HDRP では、HDShadowAlgorithms.hlsl などの利用者のヘッダで、構成によって中身の変わる文の対応が取れなかった (CF0103)。
     [Fact]
     public void 利用者のヘッダの中でも同じ場所が別の形になる文は両方を選択肢として残す()
     {

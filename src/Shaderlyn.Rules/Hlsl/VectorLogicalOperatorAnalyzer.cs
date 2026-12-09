@@ -10,23 +10,14 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// HLSL 2021 で、ベクトルや行列に <c>&amp;&amp;</c> / <c>||</c> / <c>?:</c> を使っている式を報告する (HL0349)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// HLSL 2021 の <c>&amp;&amp;</c> / <c>||</c> / <c>?:</c> は C++ と同じく短絡評価になり、スカラーにしか使えない
-/// (<c>operands for short-circuiting logical binary operator must be scalar, for non-scalar types use 'and'</c>)。
-/// 成分ごとの計算は <c>and()</c> / <c>or()</c> / <c>select()</c> で書く。DXC 1.8 で確かめた。
-/// </para>
-/// <para>コードをコンパイルするコンパイラがどれも DXC の HLSL 2021 のときだけ見る。FXC と DXC 2021 より前は成分ごとに計算する。</para>
-/// </remarks>
+// HLSL 2021 で、ベクトルや行列に && / || / ?: を使っている式を報告する (HL0349)。
+// HLSL 2021 の && / || / ?: は C++ と同じく短絡評価になり、スカラーにしか使えない(operands for short-circuiting logical binary operator must be scalar, for non-scalar types use 'and')。
+// 成分ごとの計算は and() / or() / select() で書く。DXC 1.8 で確かめた。
+// コードをコンパイルするコンパイラがどれも DXC の HLSL 2021 のときだけ見る。FXC と DXC 2021 より前は成分ごとに計算する。
 internal sealed class VectorLogicalOperatorAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.VectorLogicalOperator];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         ReportedLocations reported = new();
@@ -64,18 +55,13 @@ internal sealed class VectorLogicalOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 演算子の式を関数の呼び出しに書き換える修正を作る (<c>a &amp;&amp; b</c> → <c>and(a, b)</c>、<c>c ? a : b</c> → <c>select(c, a, b)</c>)。
-    /// </summary>
-    /// <param name="function">呼び出す関数の名前。</param>
-    /// <param name="operands">被演算子。この順に実引数になる。</param>
-    /// <param name="operators">被演算子の間の演算子 (被演算子より 1 つ少ない)。</param>
-    /// <returns>修正。書き換えられない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 被演算子の文字はそのまま残し、前後に関数の名前と括弧を入れ、演算子 (と前後の空白) を <c>, </c> に置き換える。
-    /// 括弧で包むので、演算子の優先順位は変わらない。
-    /// 書き換える位置がマクロの展開から来たトークンか、別のファイルにある場合と、演算子の前後にコメントがある場合 (消してしまう) は、修正を添えない。
-    /// </remarks>
+    // 演算子の式を関数の呼び出しに書き換える修正を作る (a && b → and(a, b)、c ? a : b → select(c, a, b))。
+    // function は呼び出す関数の名前。
+    // operands は被演算子。この順に実引数になる。
+    // operators は被演算子の間の演算子 (被演算子より 1 つ少ない)。
+    // 修正。書き換えられない場合は null。
+    // 被演算子の文字はそのまま残し、前後に関数の名前と括弧を入れ、演算子 (と前後の空白) を ,  に置き換える。括弧で包むので、演算子の優先順位は変わらない。
+    // 書き換える位置がマクロの展開から来たトークンか、別のファイルにある場合と、演算子の前後にコメントがある場合 (消してしまう) は、修正を添えない。
     private static DiagnosticFix? CallFix(string function, ExpressionSyntax[] operands, ShaderSyntaxToken[] operators)
     {
         ShaderSyntaxToken? first = operands[0].FirstToken;
@@ -119,12 +105,10 @@ internal sealed class VectorLogicalOperatorAnalyzer : SemanticRuleAnalyzer
         return new DiagnosticFix($"{function}() に書き換える", replacements.ToImmutable(), IsPreferred: true);
     }
 
-    /// <summary>値の型がベクトルか行列だと分かるか。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">式が属する木。</param>
-    /// <param name="expression">式。</param>
-    /// <param name="operand">値。</param>
-    /// <returns>分かれば <see langword="true"/>。型が分からなければ <see langword="false"/>。</returns>
+    // 値の型がベクトルか行列だと分かるか。
+    // program は式が属する木。
+    // operand は値。
+    // 分かれば true。型が分からなければ false。
     private static bool IsNonScalar(ShaderCompilation compilation, AnalyzedProgram program, ExpressionSyntax expression, ExpressionSyntax operand)
     {
         ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);

@@ -11,44 +11,22 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 呼び出しが、その構成に存在する宣言と噛み合っているかを検査する
-/// (CF0401 / CF0402 / CF0403 / CF0405 / HL0345)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>3 つの検査を 1 つのアナライザに置いている。</b>
-/// どれも「その構成に存在する宣言はどれか」を決めたあとの話であり、
-/// そこが最も手のかかる部分だからである。分けると同じ絞り込みを 3 回書くことになる。
-/// </para>
-/// <para>
-/// <b>候補はその構成に存在する宣言だけに絞る。</b>
-/// <c>#ifdef</c> で仮引数が切り替わる関数では、
-/// 条件を見ないと別の構成の宣言が候補に混ざり、
-/// 合わない呼び出しが合っているように見える。
-/// </para>
-/// <para>
-/// <b>候補が 1 つも無い場合はここでは何も言わない。</b>
-/// その構成に定義が無いという話であり、CF0311 の担当である。
-/// </para>
-/// </remarks>
+// 呼び出しが、その構成に存在する宣言と噛み合っているかを検査する(CF0401 / CF0402 / CF0403 / CF0405 / HL0345)。
+// 3 つの検査を 1 つのアナライザに置いている。どれも「その構成に存在する宣言はどれか」を決めたあとの話であり、そこが最も手のかかる部分だからである。分けると同じ絞り込みを 3 回書くことになる。
+// 候補はその構成に存在する宣言だけに絞る。#ifdef で仮引数が切り替わる関数では、条件を見ないと別の構成の宣言が候補に混ざり、合わない呼び出しが合っているように見える。
+// 候補が 1 つも無い場合はここでは何も言わない。その構成に定義が存在しないという話であり、CF0311 の担当である。
 internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         HlslRuleDescriptors.ArgumentNotConvertible,
@@ -58,7 +36,6 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         HlslRuleDescriptors.TemplateArgumentConflict,
     ];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         ConditionMap condition = compilation.GetConditionMap();
@@ -98,15 +75,11 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>呼び出し 1 か所を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="condition">出現条件の索引。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="invocation">検査する呼び出し。</param>
-    /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
-    /// <param name="analyzed">この木が表す構成の条件 (<see cref="ShaderCompilation.GetTreeConfiguration"/>)。</param>
-    /// <param name="reported">報告済みの位置。</param>
+    // 呼び出し 1 か所を検査する。
+    // condition は出現条件の索引。
+    // invocation は検査する呼び出し。
+    // declaresArrays はこのシェーダーが長さの書かれた配列を 1 つでも宣言しているか。
+    // analyzed はこの木が表す構成の条件 (ShaderCompilation.GetTreeConfiguration)。
     private static void AnalyzeCall(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -268,36 +241,31 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         AddMismatch(reported, binder.Program, arguments[rejected.Mismatch.Index], typeMissing, location, name, rejected.Declaration, rejected.Mismatch);
     }
 
-    /// <summary>数えられない実引数 (Slang の expand / each を含む式と、読み飛ばしたラムダ式など)。</summary>
-    /// <param name="argument">実引数。</param>
-    /// <returns>数えられなければ <see langword="true"/>。</returns>
+    // 数えられない実引数 (Slang の expand / each を含む式と、読み飛ばしたラムダ式など)。
+    // argument は実引数。
+    // 数えられなければ true。
     private static bool IsUncountedArgument(ExpressionSyntax argument)
         => argument is IncompleteExpressionSyntax
            || argument.DescendantTokens().Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is "expand" or "each");
 
-    /// <summary>宣言が、その数の実引数を受け付けるか。</summary>
-    /// <param name="binder">式の型を引く仕組み。言語を見る。</param>
-    /// <param name="declaration">関数の宣言。</param>
-    /// <param name="count">実引数の数。</param>
-    /// <returns>受け付ければ <see langword="true"/>。</returns>
-    /// <remarks>
-    /// GLSL には仮引数の既定値が無い (書けば構文の誤り CF0001)。glslang は既定値を数えず、引数を省いた呼び出しを
-    /// 「no matching overloaded function found」にするので、仮引数と同じ数だけを受け付ける。
-    /// </remarks>
+    // 宣言が、その数の実引数を受け付けるか。
+    // binder は式の型を取得する仕組み。言語を見る。
+    // declaration は関数の宣言。
+    // count は実引数の数。
+    // 受け付ければ true。
+    // GLSL には仮引数の既定値が無い (書けば構文の誤り CF0001)。
+    // glslang は既定値を数えず、引数を省いた呼び出しを「no matching overloaded function found」にするので、仮引数と同じ数だけを受け付ける。
     private static bool AcceptsArgumentCount(ExpressionTypeBinder binder, FunctionDeclarationSyntax declaration, int count)
         => HonorsDefaults(binder)
             ? CallCompatibility.AcceptsArgumentCount([.. declaration.ParameterList], count)
             : declaration.ParameterList.Count() == count;
 
-    /// <summary>バリアントの木の呼び出しを、その木を 1 つの構成として検査する。</summary>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="invocation">検査する呼び出し。</param>
-    /// <param name="name">関数の名前。</param>
-    /// <param name="candidates">その構成に存在しうる宣言。</param>
-    /// <param name="arguments">実引数。</param>
-    /// <param name="intrinsicAccepts">同じ名前の組み込み関数がその個数を受け付けるか。</param>
-    /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
-    /// <param name="reported">報告済みの位置。</param>
+    // バリアントの木の呼び出しを、その木を 1 つの構成として検査する。
+    // invocation は検査する呼び出し。
+    // name は関数の名前。
+    // candidates はその構成に存在しうる宣言。
+    // intrinsicAccepts は同じ名前の組み込み関数がその個数を受け付けるか。
+    // declaresArrays はこのシェーダーが長さの書かれた配列を 1 つでも宣言しているか。
     private static void AnalyzeCallInVariant(
         ExpressionTypeBinder binder,
         InvocationExpressionSyntax invocation,
@@ -352,15 +320,15 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>食い違いを、木をまたいで条件の和をとる報告に足す。照らした宣言と食い違いの種類が違えば別の報告にする。</summary>
-    /// <param name="reported">報告を集める先。</param>
-    /// <param name="program">実引数のある木。</param>
-    /// <param name="argument">合わない実引数。</param>
-    /// <param name="when">報告する構成。</param>
-    /// <param name="location">報告位置。</param>
-    /// <param name="name">関数の名前。</param>
-    /// <param name="declaration">照らした宣言。</param>
-    /// <param name="found">食い違いの中身。</param>
+    // 食い違いを、木をまたいで条件の和をとる報告に足す。照らした宣言と食い違いの種類が違えば別の報告にする。
+    // reported は報告を集める先。
+    // program は実引数のある木。
+    // argument は合わない実引数。
+    // when は報告する構成。
+    // location は報告位置。
+    // name は関数の名前。
+    // declaration は照らした宣言。
+    // found は食い違いの中身。
     private static void AddMismatch(
         ReportedLocations reported,
         AnalyzedProgram program,
@@ -382,18 +350,13 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             describe);
     }
 
-    /// <summary>
-    /// 呼び出しのある構成のうち、受け付ける宣言がどれも存在しない構成を求める。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">呼び出しのある木。その単位の制約でも、構成がありうるかを確かめる。</param>
-    /// <param name="condition">出現条件の索引。</param>
-    /// <param name="call">呼び出しの出現条件。</param>
-    /// <param name="accepting">受け付ける宣言。</param>
-    /// <returns>そういう構成があればその条件 (読める形に簡約したもの)。無いか、判断できなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 条件の分からない宣言は、どの構成にもあるものとして扱う。分からないものを根拠に報告しない。
-    /// </remarks>
+    // 呼び出しのある構成のうち、受け付ける宣言がどれも存在しない構成を求める。
+    // program は呼び出しのある木。その単位の制約でも、構成がありうるかを確認する。
+    // condition は出現条件の索引。
+    // call は呼び出しの出現条件。
+    // accepting は受け付ける宣言。
+    // そういう構成があればその条件 (読める形に簡約したもの)。無いか、判断できなければ null。
+    // 条件の分からない宣言は、どの構成にもあるものとして扱う。分からないものを根拠に報告しない。
     private static SymbolCondition? FindUncovered(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -413,10 +376,10 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
-    /// <summary>宣言のどれかが存在する条件 (それぞれの条件の和) を求める。</summary>
-    /// <param name="condition">出現条件の索引。</param>
-    /// <param name="declarations">宣言。</param>
-    /// <returns>条件。条件の分からない宣言があれば <see langword="null"/>。</returns>
+    // 宣言のどれかが存在する条件 (それぞれの条件の和) を求める。
+    // condition は出現条件の索引。
+    // declarations は宣言。
+    // 条件。条件の分からない宣言があれば null。
     private static SymbolCondition? PresentCondition(ConditionMap condition, List<FunctionDeclarationSyntax> declarations)
     {
         SymbolCondition present = SymbolCondition.Never;
@@ -436,22 +399,11 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         return present;
     }
 
-    /// <summary>組み込み関数の呼び出しの引数の個数を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="invocation">検査する呼び出し。</param>
-    /// <param name="name">関数の名前。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <remarks>
-    /// <para>
-    /// 受け付ける個数は DirectXShaderCompiler の組み込み関数の表から作った (<see cref="HlslIntrinsicArity"/>)。
-    /// 表に無い名前は見ない。
-    /// </para>
-    /// <para>
-    /// <b>同じ名前の関数がどこかで宣言されていれば見ない。</b> ヘッダも含めて、取り込めなかったヘッダがあれば見ない。
-    /// そこに同じ名前の関数やマクロがあるかもしれない。
-    /// </para>
-    /// </remarks>
+    // 組み込み関数の呼び出しの引数の個数を検査する。
+    // invocation は検査する呼び出し。
+    // name は関数の名前。
+    // 受け付ける個数は DirectXShaderCompiler の組み込み関数の表から作った (HlslIntrinsicArity)。表に無い名前は見ない。
+    // 同じ名前の関数がどこかで宣言されていれば見ない。 ヘッダも含めて、取り込めなかったヘッダがあれば見ない。そこに同じ名前の関数やマクロがあるかもしれない。
     private static void AnalyzeIntrinsicCall(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -493,10 +445,10 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             string.Empty));
     }
 
-    /// <summary>食い違いを報告するルールと、構成の条件からメッセージの引数を作る手続きを返す。</summary>
-    /// <param name="found">食い違いの中身。</param>
-    /// <param name="name">関数の名前。</param>
-    /// <returns>ルールと手続き。</returns>
+    // 食い違いを報告するルールと、構成の条件からメッセージの引数を作る手続きを返す。
+    // found は食い違いの中身。
+    // name は関数の名前。
+    // ルールと手続き。
     private static (DiagnosticDescriptor Descriptor, Func<SymbolCondition, object?[]> Arguments) Describe(Mismatch found, string name)
         => found.Kind switch
         {
@@ -511,25 +463,13 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                 call => [name, found.Index + 1, found.ArgumentType, found.ParameterType, DescribeCondition(call)]),
         };
 
-    /// <summary>template の関数と同じ名前の関数の呼び出しを検査する (CF0402 / HL0345)。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="condition">出現条件の索引。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="invocation">検査する呼び出し。</param>
-    /// <param name="name">関数の名前。</param>
-    /// <param name="candidates">同じ名前の関数すべて (template でないものを含む)。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <remarks>
-    /// <para>
-    /// 候補は宣言の出現条件で絞らない。そのため、宣言にも呼び出しにも条件が付いていないときだけ報告する。
-    /// 取り込みを解決できていなければ、ほかの多重定義があるかもしれないので報告しない。
-    /// </para>
-    /// <para>
-    /// 型引数の食い違い (HL0345) は、同じ名前の関数が template の関数 1 つだけのときに見る。
-    /// 候補が複数あれば、どれが選ばれるかは実引数の型の変換で決まり、その規則は扱わない。
-    /// </para>
-    /// </remarks>
+    // template の関数と同じ名前の関数の呼び出しを検査する (CF0402 / HL0345)。
+    // condition は出現条件の索引。
+    // invocation は検査する呼び出し。
+    // name は関数の名前。
+    // candidates は同じ名前の関数すべて (template でないものを含む)。
+    // 候補は宣言の出現条件で絞らない。そのため、宣言にも呼び出しにも条件が付いていないときだけ報告する。取り込みを解決できていなければ、ほかの多重定義があるかもしれないので報告しない。
+    // 型引数の食い違い (HL0345) は、同じ名前の関数が template の関数 1 つだけのときに見る。候補が複数あれば、どれが選ばれるかは実引数の型の変換で決まり、その規則は扱わない。
     private static void AnalyzeTemplateCall(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -617,18 +557,11 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.TemplateArgumentConflict, location, message));
     }
 
-    /// <summary>構造体のメソッドの呼び出しで、引数の個数を検査する (CF0402、HLSL 2021)。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="condition">出現条件の索引。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="invocation">検査する呼び出し。</param>
-    /// <param name="access">呼び出しの対象 (<c>s.Get</c>)。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <remarks>
-    /// 宣言は出現条件で絞らない。そのため、宣言にも呼び出しにも条件が付いていないときだけ報告する。
-    /// template のメソッドがあれば、型引数で形が変わりうるので見ない。
-    /// </remarks>
+    // 構造体のメソッドの呼び出しで、引数の個数を検査する (CF0402、HLSL 2021)。
+    // condition は出現条件の索引。
+    // invocation は検査する呼び出し。
+    // access は呼び出しの対象 (s.Get)。
+    // 宣言は出現条件で絞らない。そのため、宣言にも呼び出しにも条件が付いていないときだけ報告する。template のメソッドがあれば、型引数で形が変わりうるので見ない。
     private static void AnalyzeMethodCall(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -664,7 +597,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ReportArity(context, invocation, $"{receiver}.{access.Name}", [.. overloads], actual, SymbolCondition.Always, reported);
     }
 
-    /// <summary>Slang の extension で、型にメソッドを足しうるか (その型の extension か、ジェネリックの extension がある)。</summary>
+    // Slang の extension で、型にメソッドを足しうるか (その型の extension か、ジェネリックの extension がある)。
     private static bool MayBeExtended(ImmutableArray<ShaderSyntaxToken> tokens, string receiver)
     {
         for (int i = 0; i + 1 < tokens.Length; i++)
@@ -679,23 +612,21 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>推論に使った実引数の型を、画面に出す形にする。</summary>
-    /// <param name="type">推論に使った型。</param>
-    /// <param name="argument">実引数。</param>
-    /// <returns>画面に出す文字列。</returns>
+    // 推論に使った実引数の型を、画面に出す形にする。
+    // type は推論に使った型。
+    // argument は実引数。
+    // 画面に出す文字列。
     private static string DescribeDeduced(string type, ExpressionSyntax argument)
         => TemplateDeduction.IsLiteral(type)
             ? TemplateDeduction.AsLiteral(argument)?.Text ?? type
             : type;
 
-    /// <summary>引数の個数が合わないことを報告する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="invocation">対象の呼び出し。</param>
-    /// <param name="name">関数の名前。</param>
-    /// <param name="candidates">その構成に存在する宣言。</param>
-    /// <param name="actual">渡している引数の個数。</param>
-    /// <param name="call">呼び出しの出現条件。</param>
-    /// <param name="reported">報告済みの位置。</param>
+    // 引数の個数が合わないことを報告する。
+    // invocation は対象の呼び出し。
+    // name は関数の名前。
+    // candidates はその構成に存在する宣言。
+    // actual は渡している引数の個数。
+    // call は呼び出しの出現条件。
     private static void ReportArity(
         SyntaxTreeAnalysisContext context,
         InvocationExpressionSyntax invocation,
@@ -719,10 +650,10 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             DescribeCondition(call)));
     }
 
-    /// <summary>宣言が受け付ける引数の個数を並べる。同じ個数の宣言が複数あっても 1 度だけ書く。</summary>
-    /// <param name="candidates">その構成に存在する宣言。</param>
-    /// <param name="honorDefaults">既定値のある仮引数を省けるか (GLSL では省けない)。</param>
-    /// <returns>「必要な引数は … です」。</returns>
+    // 宣言が受け付ける引数の個数を並べる。同じ個数の宣言が複数あっても 1 度だけ書く。
+    // candidates はその構成に存在する宣言。
+    // honorDefaults は既定値のある仮引数を省けるか (GLSL では省けない)。
+    // 「必要な引数は … です」。
     private static string DescribeAccepted(List<FunctionDeclarationSyntax> candidates, bool honorDefaults)
     {
         IEnumerable<string> accepted = candidates
@@ -734,14 +665,14 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         return $"必要な引数は {string.Join(" / ", accepted)}です";
     }
 
-    /// <summary>仮引数の既定値を数えるか。GLSL には既定値が無い (<see cref="AcceptsArgumentCount(ExpressionTypeBinder, FunctionDeclarationSyntax, int)"/>)。</summary>
-    /// <param name="binder">式の型を引く仕組み。言語を見る。</param>
-    /// <returns>数えるなら <see langword="true"/>。</returns>
+    // 仮引数の既定値を数えるか。GLSL には既定値が無い (AcceptsArgumentCount(ExpressionTypeBinder, FunctionDeclarationSyntax, int))。
+    // binder は式の型を取得する仕組み。言語を見る。
+    // 数えるなら true。
     private static bool HonorsDefaults(ExpressionTypeBinder binder) => binder.TypeSystem is not GlslTypeSystem;
 
-    /// <summary>宣言が受け付ける引数の個数を表す文字列を返す。</summary>
-    /// <param name="parameters">仮引数。</param>
-    /// <returns>画面に出す文字列。</returns>
+    // 宣言が受け付ける引数の個数を表す文字列を返す。
+    // parameters は仮引数。
+    // 画面に出す文字列。
     private static string DescribeArity(ImmutableArray<ParameterSyntax> parameters)
     {
         int required = parameters.Count(p => p.DefaultValue is null);
@@ -751,49 +682,44 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             : $"{required}〜{parameters.Length} 個";
     }
 
-    /// <summary>どの構成での話かを添える。</summary>
-    /// <param name="call">呼び出しの出現条件。</param>
-    /// <returns>添える文字列。無条件なら空。</returns>
+    // どの構成での話かを添える。
+    // call は呼び出しの出現条件。
+    // 添える文字列。無条件なら空。
     private static string DescribeCondition(SymbolCondition call)
         => call.IsAlways ? string.Empty : $" (構成：{call} のとき)";
 
-    /// <summary>食い違いの種類。</summary>
+    // 食い違いの種類。
     private enum MismatchKind
     {
-        /// <summary>仮引数の型へ変換できない。</summary>
+        // 仮引数の型へ変換できない。
         NotConvertible,
 
-        /// <summary>書き戻す先が無い。</summary>
+        // 書き戻す先が無い。
         NotAssignable,
 
-        /// <summary>配列の形が合わない。</summary>
+        // 配列の形が合わない。
         ArrayMismatch,
     }
 
-    /// <summary>合わない引数 1 つ分。</summary>
-    /// <param name="Kind">食い違いの種類。</param>
-    /// <param name="Index">何番目の引数か。</param>
-    /// <param name="ArgumentType">渡している値の型。</param>
-    /// <param name="ParameterType">仮引数の型。</param>
+    // 合わない引数 1 つ分。
+    // Kind は食い違いの種類。
+    // Index は何番目の引数か。
+    // ArgumentType は渡している値の型。
+    // ParameterType は仮引数の型。
     private readonly record struct Mismatch(
         MismatchKind Kind,
         int Index,
         string ArgumentType,
         string ParameterType);
 
-    /// <summary>
-    /// 渡せない引数を探す。
-    /// </summary>
-    /// <param name="parameters">仮引数。</param>
-    /// <param name="arguments">実引数の式。</param>
-    /// <param name="argumentTypes">実引数の型。分からないものは <see langword="null"/>。</param>
-    /// <param name="binder">名前が指す宣言を引く仕組み。</param>
-    /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
-    /// <returns>見つかった食い違い。無ければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>分からないものは合っているとみなす。</b>
-    /// 型が分からないことは「合っていない」ことの証拠にならない。
-    /// </remarks>
+    // 渡せない引数を探す。
+    // parameters は仮引数。
+    // arguments は実引数の式。
+    // argumentTypes は実引数の型。分からないものは null。
+    // binder は名前が指す宣言を引く仕組み。
+    // declaresArrays はこのシェーダーが長さの書かれた配列を 1 つでも宣言しているか。
+    // 見つかった食い違い。無ければ null。
+    // 分からないものは合っているとみなす。型が分からないことは「合っていない」ことの証拠にならない。
     private static Mismatch? FindMismatch(
         ImmutableArray<ParameterSyntax> parameters,
         ImmutableArray<ExpressionSyntax> arguments,
@@ -844,14 +770,12 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>
-    /// GLSL で、構造体の値と、別の型 (別の構造体か数値の型) の間で渡そうとしているか。
-    /// </summary>
-    /// <param name="binder">名前が指す宣言を引く仕組み。</param>
-    /// <param name="argumentType">実引数の型。分からなければ <see langword="null"/>。</param>
-    /// <param name="parameterType">仮引数の型。</param>
-    /// <returns>そうなら <see langword="true"/>。</returns>
-    /// <remarks>GLSL の暗黙の変換は数値の型にしかない。構造体の仮引数には、同じ構造体の値しか渡せない。</remarks>
+    // GLSL で、構造体の値と、別の型 (別の構造体か数値の型) の間で渡そうとしているか。
+    // binder は名前が指す宣言を引く仕組み。
+    // argumentType は実引数の型。分からなければ null。
+    // parameterType は仮引数の型。
+    // そうなら true。
+    // GLSL の暗黙の変換は数値の型にしかない。構造体の仮引数には、同じ構造体の値しか渡せない。
     private static bool IsGlslStructMismatch(ExpressionTypeBinder binder, string? argumentType, string parameterType)
     {
         if (binder.TypeSystem is not GlslTypeSystem types || argumentType is null || argumentType == parameterType)
@@ -868,9 +792,9 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         bool IsStruct(string name) => binder.Program.Structs.Any(s => s.Keyword.Text == "struct" && s.Name == name);
     }
 
-    /// <summary>書き戻す修飾の名前を返す。</summary>
-    /// <param name="parameter">対象の仮引数。</param>
-    /// <returns>修飾の名前。</returns>
+    // 書き戻す修飾の名前を返す。
+    // parameter は対象の仮引数。
+    // 修飾の名前。
     private static string DescribeModifier(ParameterSyntax parameter)
     {
         foreach (ShaderSyntaxToken modifier in parameter.ModifierTokens)
@@ -884,29 +808,15 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         return "out";
     }
 
-    /// <summary>
-    /// 配列の仮引数に対して、実引数の形が合わない理由を返す。
-    /// </summary>
-    /// <param name="parameter">対象の仮引数。</param>
-    /// <param name="argument">渡している実引数。</param>
-    /// <param name="binder">名前が指す宣言を引く仕組み。</param>
-    /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
-    /// <returns>合わない理由。合っているか判断できない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>実引数が名前で書かれている場合は、その位置で指している宣言の形で判断する。</b>
-    /// 別の関数に同じ名前で長さの違う配列があっても、取り違えない。
-    /// 名前が何を指すか決められない、または候補の形が 1 つに決まらないなら報告しない。
-    /// </para>
-    /// <para>
-    /// <b>構造体の配列のフィールド (<c>data.v</c>) も配列である。</b> フィールドの宣言の形で判断する。
-    /// </para>
-    /// <para>
-    /// それ以外の式は、型が数値型などと分かったときだけ「配列ではない」とする。
-    /// 多次元配列の一部 (<c>a[0]</c>) のように、型が分からない式は配列かもしれない。
-    /// 報告するのは、このシェーダーが配列を宣言している場合だけにしている。
-    /// </para>
-    /// </remarks>
+    // 配列の仮引数に対して、実引数の形が合わない理由を返す。
+    // parameter は対象の仮引数。
+    // argument は渡している実引数。
+    // binder は名前が指す宣言を引く仕組み。
+    // declaresArrays はこのシェーダーが長さの書かれた配列を 1 つでも宣言しているか。
+    // 合わない理由。合っているか判断できない場合は null。
+    // 実引数が名前で書かれている場合は、その位置で指している宣言の形で判断する。別の関数に同じ名前で長さの違う配列があっても、取り違えない。名前が何を指すか決められない、または候補の形が 1 つに決まらないなら報告しない。
+    // 構造体の配列のフィールド (data.v) も配列である。 フィールドの宣言の形で判断する。
+    // それ以外の式は、型が数値型などと分かったときだけ「配列ではない」とする。多次元配列の一部 (a[0]) のように、型が分からない式は配列かもしれない。報告するのは、このシェーダーが配列を宣言している場合だけにしている。
     private static string? DescribeArrayMismatch(
         ParameterSyntax parameter,
         ExpressionSyntax argument,
@@ -960,12 +870,11 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             : $"{elementType}[{actualLength}] を渡しています";
     }
 
-    /// <summary>構造体のフィールドを配列の仮引数へ渡す実引数を検査する。</summary>
-    /// <param name="parameter">配列の仮引数。</param>
-    /// <param name="member">実引数のメンバー参照。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を宣言しているか。</param>
-    /// <returns>合わない理由。合っているか判断できない場合は <see langword="null"/>。</returns>
+    // 構造体のフィールドを配列の仮引数へ渡す実引数を検査する。
+    // parameter は配列の仮引数。
+    // member は実引数のメンバー参照。
+    // declaresArrays はこのシェーダーが長さの書かれた配列を宣言しているか。
+    // 合わない理由。合っているか判断できない場合は null。
     private static string? DescribeFieldArrayMismatch(
         ParameterSyntax parameter,
         MemberAccessExpressionSyntax member,
@@ -1001,13 +910,11 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             : $"{elementType}[{actualLength}] を渡しています";
     }
 
-    /// <summary>
-    /// GLSL で、実引数が添字を付けない配列なら、その形 (<c>float[5]</c>) を返す。
-    /// </summary>
-    /// <param name="argument">実引数。</param>
-    /// <param name="binder">名前が指す宣言を引く仕組み。</param>
-    /// <returns>配列なら形。配列でないか、分からなければ <see langword="null"/>。</returns>
-    /// <remarks>名前の候補がどれも配列のときと、構造体の配列のフィールドだけを配列とする。</remarks>
+    // GLSL で、実引数が添字を付けない配列なら、その形 (float[5]) を返す。
+    // argument は実引数。
+    // binder は名前が指す宣言を引く仕組み。
+    // 配列なら形。配列でないか、分からなければ null。
+    // 名前の候補がどれも配列のときと、構造体の配列のフィールドだけを配列とする。
     private static string? DescribeGlslArrayArgument(ExpressionSyntax argument, ExpressionTypeBinder binder)
     {
         switch (argument)
@@ -1041,15 +948,10 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// GLSL の、大きさを書かずに宣言した配列の変数か (外側の次元を <c>[]</c> と書き、初期化子が無い)。
-    /// </summary>
-    /// <param name="variable">変数の宣言子。</param>
-    /// <returns>そうなら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 入力と出力の変数 (ジオメトリシェーダーの <c>in</c> の配列など) は glslang が別に大きさを決めるので除く。
-    /// 宣言の型の側に書いた次元 (<c>float[] a</c>) も見る。
-    /// </remarks>
+    // GLSL の、大きさを書かずに宣言した配列の変数か (外側の次元を [] と書き、初期化子が無い)。
+    // variable は変数の宣言子。
+    // そうなら true。
+    // 入力と出力の変数 (ジオメトリシェーダーの in の配列など) は glslang が別に大きさを決めるので除く。宣言の型の側に書いた次元 (float[] a) も見る。
     private static bool IsGlslUnsizedVariable(VariableDeclaratorSyntax variable)
     {
         if (variable.Initializer is not null
@@ -1065,17 +967,16 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                && ranks[1].Kind == ShaderSyntaxKind.CloseBracketToken;
     }
 
-    /// <summary>配列の仮引数を表す文字列を返す。</summary>
-    /// <param name="parameter">対象の仮引数。</param>
-    /// <returns>画面に出す文字列。</returns>
+    // 配列の仮引数を表す文字列を返す。
+    // parameter は対象の仮引数。
+    // 画面に出す文字列。
     private static string DescribeArrayParameter(ParameterSyntax parameter)
         => parameter.TryGetArrayLength(out int length)
             ? $"{parameter.Type.Name}[{length}]"
             : $"{parameter.Type.Name} の配列";
 
-    /// <summary>このシェーダーが、長さの書かれた配列を 1 つでも宣言しているかを調べる。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <returns>宣言していれば <see langword="true"/>。</returns>
+    // このシェーダーが、長さの書かれた配列を 1 つでも宣言しているかを調べる。
+    // 宣言していれば true。
     private static bool DeclaresArrays(ShaderCompilation compilation)
     {
         foreach ((ShaderSyntaxNode node, AnalyzedProgram _) in compilation.EnumerateRuleNodes())

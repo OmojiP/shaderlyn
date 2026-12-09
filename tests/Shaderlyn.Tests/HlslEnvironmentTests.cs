@@ -9,9 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 汎用の HLSL 環境 (<see cref="HlslEnvironment"/>) の検証。DXC で直接コンパイルする構成を想定する。
-/// </summary>
+// 汎用の HLSL 環境 (HlslEnvironment) の検証。DXC で直接コンパイルする構成を想定する。
 public sealed class HlslEnvironmentTests(ITestOutputHelper output)
 {
     private readonly ITestOutputHelper _output = output;
@@ -281,9 +279,7 @@ public sealed class HlslEnvironmentTests(ITestOutputHelper output)
         Assert.DoesNotContain(Analyze(code, Unit(code, "ps_6_6")), d => d.Id == "HL0003");
     }
 
-    /// <summary>
-    /// <c>enum</c> は DXC 2017 から使えることを検証する。2016 と FXC では報告する (手元の DXC 1.8 / FXC で確かめた)。
-    /// </summary>
+    // enum は DXC 2017 から使えることを検証する。2016 と FXC では報告する (手元の DXC 1.8 / FXC で確かめた)。
     [Fact]
     public void enumはDXC2017から使える()
     {
@@ -304,10 +300,8 @@ public sealed class HlslEnvironmentTests(ITestOutputHelper output)
         Assert.Equal("enum 宣言 は 環境：FXC では使用できません。", fxcDiagnostic.GetMessage());
     }
 
-    /// <summary>
-    /// select / and / or は DXC の組み込み関数で、FXC には無いことを検証する。
-    /// DXC 1.8 はどの版 (-HV 2016〜2021) でも受け付ける (1.6 は 2021 だけ)。基準は 1.8 (tools/dialects/probe.mjs)。
-    /// </summary>
+    // select / and / or は DXC の組み込み関数で、FXC には無いことを検証する。DXC 1.8 はどの版 (-HV 2016〜2021) でも受け付ける (1.6 は 2021 だけ)。
+    // 基準は 1.8 (tools/dialects/probe.mjs)。
     [Fact]
     public void selectはDXCの組み込み関数でFXCでは宣言されていない()
     {
@@ -326,22 +320,18 @@ public sealed class HlslEnvironmentTests(ITestOutputHelper output)
             d => d.Id == "CF0310");
     }
 
-    /// <summary>ファイル全体を、ターゲットを指定した 1 つの単位にする。</summary>
-    /// <param name="code">コード。</param>
-    /// <param name="target">ターゲット。</param>
-    /// <returns>単位。</returns>
+    // ファイル全体を、ターゲットを指定した 1 つの単位にする。
+    // target はターゲット。
+    // 単位。
     private static ShaderCompilationUnit Unit(string code, string target)
     {
         Assert.True(HlslShaderTarget.TryParse(target, out HlslShaderTarget? parsed));
         return HlslEnvironment.WholeFile(SourceText.From(code, "shader.hlsl")) with { Target = parsed };
     }
 
-    /// <summary>汎用の HLSL 環境で 1 つの単位を解析する。</summary>
-    /// <param name="code">コード。</param>
-    /// <param name="unit">単位。テキストはこのコードから作ったもの。</param>
-    /// <param name="path">ファイルのパス。</param>
-    /// <param name="environment">環境。省略すると既定の設定の汎用の HLSL 環境。</param>
-    /// <returns>診断。</returns>
+    // 汎用の HLSL 環境で 1 つの単位を解析する。
+    // unit は単位。テキストはこのコードから作ったもの。
+    // environment は環境。省略すると既定の設定の汎用の HLSL 環境。
     private ImmutableArray<Diagnostic> Analyze(
         string code,
         ShaderCompilationUnit unit,

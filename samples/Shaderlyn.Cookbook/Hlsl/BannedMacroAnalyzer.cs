@@ -6,14 +6,8 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 使ってはいけないマクロを報告する。
-/// </summary>
-/// <remarks>
-/// <b>マクロは展開後の構文木には残らない。</b>
-/// <c>UNITY_MATRIX_MVP</c> は展開されて跡形も無く消えるので、
-/// 構文木を歩いても見つからない。展開前のトークン列を見る。
-/// </remarks>
+// 使ってはいけないマクロを報告する。
+// マクロは展開後の構文木には残らない。UNITY_MATRIX_MVP は展開されて跡形も無く消えるので、構文木を歩いても見つからない。展開前のトークン列を見る。
 public sealed class BannedMacroAnalyzer(params string[] banned) : DiagnosticAnalyzer
 {
     private readonly ImmutableHashSet<string> _banned = [.. banned];

@@ -6,24 +6,15 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Semantics.Programs;
 
-/// <summary>
-/// 呼び出しの解決がどこまで行えたか。
-/// </summary>
+/// <summary>呼び出しの解決がどこまで行えたか。</summary>
 /// <remarks>
-/// <b>「解決できなかった」には種類がある。</b>
-/// 宣言が無いのか、渡せる宣言が無いのか、複数あって選べないのかは、
-/// ルールから見ると別の話である。
-/// 「選べなかった」を「呼ばれていない」と取り違えると、
-/// 分からないことを根拠にした指摘が出る。
+/// 「解決できなかった」には種類がある。宣言が存在しないのか、渡せる宣言が存在しないのか、複数あって選べないのかは、ルールから見ると別の話である。
+/// 「選べなかった」を「呼ばれていない」と取り違えると、分からないことを根拠にした指摘が出る。
 /// </remarks>
 public enum OverloadResolutionStatus
 {
     /// <summary>判断できなかった。</summary>
-    /// <remarks>
-    /// 実引数の型が分からない、呼び出しの出現条件が追えない、
-    /// <c>obj.Method(...)</c> の形である、などが当たる。
-    /// <b>この値を見たルールは報告しないこと。</b>
-    /// </remarks>
+    /// <remarks>実引数の型が分からない、呼び出しの出現条件が追えない、<c>obj.Method(...)</c> の形である、などが当たる。この値を見たルールは報告しないこと。</remarks>
     Unknown,
 
     /// <summary>宣言が 1 つに決まった。</summary>
@@ -33,10 +24,10 @@ public enum OverloadResolutionStatus
     /// <remarks><c>lerp</c> や <c>saturate</c> のように、宣言がどこにも書かれていない関数である。</remarks>
     Intrinsic,
 
-    /// <summary>その構成に、その名前の関数宣言が無い。</summary>
+    /// <summary>その構成に、その名前の関数宣言が存在しない。</summary>
     NotDeclared,
 
-    /// <summary>その個数の実引数を受け付ける宣言が無い。</summary>
+    /// <summary>その個数の実引数を受け付ける宣言が存在しない。</summary>
     ArgumentCountMismatch,
 
     /// <summary>個数は合うが、実引数を渡せる宣言が 1 つも無い。</summary>
@@ -46,16 +37,14 @@ public enum OverloadResolutionStatus
     Ambiguous,
 }
 
-/// <summary>
-/// 呼び出し 1 か所を解決した結果。
-/// </summary>
+/// <summary>呼び出し 1 か所を解決した結果。</summary>
 /// <remarks>
 /// <para>
-/// <b>これは HLSL のオーバーロード解決の近似である。</b>
+/// これは HLSL のオーバーロード解決の近似である。
 /// 実際のコンパイラは変換の費用で候補を順位づける。
 /// ここでは「渡せる候補」を絞ったうえで、実引数の型と厳密に一致する位置が
 /// 最も多い候補を選ぶ。決め手が無ければ <see cref="OverloadResolutionStatus.Ambiguous"/> を返し、
-/// <b>当てずっぽうで 1 つを選ぶことはしない。</b>
+/// 当てずっぽうで 1 つを選ぶことはしない。
 /// </para>
 /// <para>
 /// 同じ形の宣言が複数あっても曖昧とは呼ばない。
@@ -66,11 +55,11 @@ public enum OverloadResolutionStatus
 /// </remarks>
 public sealed class OverloadResolution
 {
-    /// <summary>解決結果を作る。</summary>
-    /// <param name="status">どこまで行えたか。</param>
-    /// <param name="declaration">解決先。決まらなかった場合は <see langword="null"/>。</param>
-    /// <param name="candidates">名前と出現条件で絞った候補。</param>
-    /// <param name="argumentTypes">実引数の型。分からないものは <see langword="null"/>。</param>
+    // 解決結果を作る。
+    // status はどこまで行えたか。
+    // declaration は解決先。決まらなかった場合は null。
+    // candidates は名前と出現条件で絞った候補。
+    // argumentTypes は実引数の型。分からないものは null。
     internal OverloadResolution(
         OverloadResolutionStatus status,
         FunctionDeclarationSyntax? declaration,
@@ -89,22 +78,12 @@ public sealed class OverloadResolution
     /// <summary>どこまで解決できたか。</summary>
     public OverloadResolutionStatus Status { get; }
 
-    /// <summary>
-    /// 呼ばれる関数の宣言。
-    /// </summary>
-    /// <remarks>
-    /// 1 つに決まらなかった場合は <see langword="null"/>。
-    /// <b><see langword="null"/> は「そんな関数は無い」ではなく「決められなかった」である。</b>
-    /// </remarks>
+    /// <summary>呼ばれる関数の宣言。</summary>
+    /// <remarks>1 つに決まらなかった場合は <see langword="null"/>。 <see langword="null"/> は「そんな関数は無い」ではなく「決められなかった」である。</remarks>
     public FunctionDeclarationSyntax? Declaration { get; }
 
-    /// <summary>
-    /// 名前と出現条件で絞った候補。
-    /// </summary>
-    /// <remarks>
-    /// 曖昧だったときに「何と何で迷ったか」を利用者へ見せるために残している。
-    /// 実引数を渡せるかどうかでは絞っていない。
-    /// </remarks>
+    /// <summary>名前と出現条件で絞った候補。</summary>
+    /// <remarks>曖昧だったときに「何と何で迷ったか」を利用者へ見せるために残している。実引数を渡せるかどうかでは絞っていない。</remarks>
     public ImmutableArray<FunctionDeclarationSyntax> Candidates { get; }
 
     /// <summary>実引数の型。分からなかったものは <see langword="null"/>。</summary>
@@ -118,33 +97,18 @@ public sealed class OverloadResolution
     public bool IsResolved => Declaration is not null;
 }
 
-/// <summary>
-/// 呼び出しを、その構成に存在する宣言のどれかへ結びつける。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>候補はその構成に存在する宣言だけに絞る。</b>
-/// <c>#ifdef</c> で仮引数が切り替わる関数では、条件を見ないと
-/// 別の構成の宣言が候補に混ざる。
-/// </para>
-/// <para>
-/// 入口は <see cref="ShaderCompilation.ResolveCall"/> である。
-/// 索引と型の評価器はそちらで使い回す。
-/// </para>
-/// </remarks>
+// 呼び出しを、その構成に存在する宣言のどれかへ結びつける。
+// 候補はその構成に存在する宣言だけに絞る。#ifdef で仮引数が切り替わる関数では、条件を見ないと別の構成の宣言が候補に混ざる。
+// 入口は ShaderCompilation.ResolveCall である。索引と型の評価器はそちらで使い回す。
 internal static class OverloadResolver
 {
-    /// <summary>判断できなかったことを表す結果。</summary>
+    // 判断できなかったことを表す結果。
     private static readonly OverloadResolution UnknownResult =
         new(OverloadResolutionStatus.Unknown, null, [], []);
 
-    /// <summary>
-    /// 呼び出しを解決する。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="invocation">解決する呼び出し。</param>
-    /// <param name="binder">実引数の型を求める仕組み。</param>
-    /// <returns>解決結果。</returns>
+    // 呼び出しを解決する。
+    // invocation は解決する呼び出し。
+    // binder は実引数の型を求める仕組み。
     public static OverloadResolution Resolve(
         ShaderCompilation compilation,
         InvocationExpressionSyntax invocation,
@@ -205,13 +169,10 @@ internal static class OverloadResolver
         return Choose(viable, candidates, argumentTypes);
     }
 
-    /// <summary>
-    /// 渡せる候補の中から 1 つを選ぶ。
-    /// </summary>
-    /// <param name="viable">実引数を渡せる候補。</param>
-    /// <param name="candidates">名前と条件で絞った候補。</param>
-    /// <param name="argumentTypes">実引数の型。</param>
-    /// <returns>解決結果。</returns>
+    // 渡せる候補の中から 1 つを選ぶ。
+    // viable は実引数を渡せる候補。
+    // candidates は名前と条件で絞った候補。
+    // argumentTypes は実引数の型。
     private static OverloadResolution Choose(
         ImmutableArray<FunctionDeclarationSyntax> viable,
         ImmutableArray<FunctionDeclarationSyntax> candidates,
@@ -241,18 +202,11 @@ internal static class OverloadResolver
             : new OverloadResolution(OverloadResolutionStatus.Ambiguous, null, candidates, argumentTypes);
     }
 
-    /// <summary>
-    /// 呼び出しの構成に存在しうる宣言だけへ絞る。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="invocation">対象の呼び出し。</param>
-    /// <param name="declared">同じ名前で宣言されているものすべて。</param>
-    /// <returns>絞った候補。</returns>
-    /// <remarks>
-    /// <b>条件が分からないものは、あるものとして扱う。</b>
-    /// 無いことにすると、追えなかっただけの宣言を候補から外したうえで
-    /// 「1 つに決まった」と言うことになる。
-    /// </remarks>
+    // 呼び出しの構成に存在しうる宣言だけへ絞る。
+    // invocation は対象の呼び出し。
+    // declared は同じ名前で宣言されているものすべて。
+    // 絞った候補。
+    // 条件が分からないものは、あるものとして扱う。無いことにすると、追えなかっただけの宣言を候補から外したうえで「1 つに決まった」と言うことになる。
     private static ImmutableArray<FunctionDeclarationSyntax> Narrow(
         ShaderCompilation compilation,
         InvocationExpressionSyntax invocation,
@@ -274,20 +228,14 @@ internal static class OverloadResolver
         return [.. declared.Where(c => CallCompatibility.IsPresentWith(condition, c, call))];
     }
 
-    /// <summary>
-    /// 実引数をすべて渡せるかを判定する。
-    /// </summary>
-    /// <param name="types">型と変換を尋ねる先。</param>
-    /// <param name="function">対象の宣言。</param>
-    /// <param name="arguments">実引数の式。</param>
-    /// <param name="argumentTypes">実引数の型。</param>
-    /// <returns>渡せるなら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>分からないものは渡せるとみなす。</b>
-    /// 型が分からないことは「渡せない」ことの証拠にならない。
-    /// そのぶん候補が絞りきれず <see cref="OverloadResolutionStatus.Ambiguous"/> や
-    /// <see cref="OverloadResolutionStatus.Unknown"/> になるが、それが正しい答えである。
-    /// </remarks>
+    // 実引数をすべて渡せるかを判定する。
+    // types は型と変換を尋ねる先。
+    // function は対象の宣言。
+    // arguments は実引数の式。
+    // argumentTypes は実引数の型。
+    // 渡せるなら true。
+    // 分からないものは渡せるとみなす。型が分からないことは「渡せない」ことの証拠にならない。
+    // そのぶん候補が絞りきれず OverloadResolutionStatus.Ambiguous やOverloadResolutionStatus.Unknown になるが、それが正しい答えである。
     private static bool Accepts(
         ShaderTypeSystem types,
         FunctionDeclarationSyntax function,
@@ -323,24 +271,12 @@ internal static class OverloadResolver
         return true;
     }
 
-    /// <summary>
-    /// 型の分からない引数のせいで候補を選べないかを判定する。
-    /// </summary>
-    /// <param name="viable">実引数を渡せる候補。</param>
-    /// <param name="argumentTypes">実引数の型。</param>
-    /// <returns>選べないなら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>型が分からないこと自体は、決め手を欠くことを意味しない。</b>
-    /// その位置の仮引数がどの候補でも同じ型なら、
-    /// そこで候補が分かれることはなく、順位は他の位置で決まる。
-    /// </para>
-    /// <para>
-    /// <c>Mix(Unknown(), uv)</c> のような呼び出しがこれに当たる。
-    /// 1 つ目の型は分からないが、どの候補も 1 つ目の仮引数が <c>float</c> なら、
-    /// そこで候補は分かれない。選ぶ根拠は 2 つ目にある。
-    /// </para>
-    /// </remarks>
+    // 型の分からない引数のせいで候補を選べないかを判定する。
+    // viable は実引数を渡せる候補。
+    // argumentTypes は実引数の型。
+    // 選べないなら true。
+    // 型が分からないこと自体は、決め手を欠くことを意味しない。その位置の仮引数がどの候補でも同じ型なら、そこで候補が分かれることはなく、順位は他の位置で決まる。
+    // Mix(Unknown(), uv) のような呼び出しがこれに当たる。1 つ目の型は分からないが、どの候補も 1 つ目の仮引数が float なら、そこで候補は分かれない。選ぶ根拠は 2 つ目にある。
     private static bool IsBlockedByUnknown(
         ImmutableArray<FunctionDeclarationSyntax> viable,
         ImmutableArray<string?> argumentTypes)
@@ -363,17 +299,17 @@ internal static class OverloadResolver
         return false;
     }
 
-    /// <summary>指定した位置の仮引数の型名を返す。</summary>
-    /// <param name="function">対象の宣言。</param>
-    /// <param name="index">何番目か。</param>
-    /// <returns>型名。その位置に仮引数が無ければ <see langword="null"/>。</returns>
+    // 指定した位置の仮引数の型名を返す。
+    // function は対象の宣言。
+    // index は何番目か。
+    // 型名。その位置に仮引数が無ければ null。
     private static string? ParameterTypeAt(FunctionDeclarationSyntax function, int index)
         => function.ParameterList.Skip(index).FirstOrDefault()?.Type.Name;
 
-    /// <summary>実引数の型と厳密に一致する仮引数の数を数える。</summary>
-    /// <param name="function">対象の宣言。</param>
-    /// <param name="argumentTypes">実引数の型。</param>
-    /// <returns>一致した位置の数。</returns>
+    // 実引数の型と厳密に一致する仮引数の数を数える。
+    // function は対象の宣言。
+    // argumentTypes は実引数の型。
+    // 一致した位置の数。
     private static int CountExactMatches(
         FunctionDeclarationSyntax function,
         ImmutableArray<string?> argumentTypes)
@@ -399,21 +335,21 @@ internal static class OverloadResolver
         return matches;
     }
 
-    /// <summary>候補がすべて同じ形かを判定する。</summary>
-    /// <param name="functions">対象の候補。</param>
-    /// <returns>同じ形なら <see langword="true"/>。</returns>
+    // 候補がすべて同じ形かを判定する。
+    // functions は対象の候補。
+    // 同じ形なら true。
     private static bool HasSingleShape(ImmutableArray<FunctionDeclarationSyntax> functions)
         => functions.Select(Describe).Distinct(StringComparer.Ordinal).Count() == 1;
 
-    /// <summary>宣言の形を文字列で表す。</summary>
-    /// <param name="function">対象の宣言。</param>
-    /// <returns>仮引数の型を並べた文字列。</returns>
+    // 宣言の形を文字列で表す。
+    // function は対象の宣言。
+    // 仮引数の型を並べた文字列。
     private static string Describe(FunctionDeclarationSyntax function)
         => string.Join(",", function.ParameterList.Select(p => p.Type.Name));
 
-    /// <summary>本体を持つ定義を優先して返す。</summary>
-    /// <param name="functions">同じ形の宣言。</param>
-    /// <returns>定義。無ければ先頭。</returns>
+    // 本体を持つ定義を優先して返す。
+    // functions は同じ形の宣言。
+    // 定義。無ければ先頭。
     private static FunctionDeclarationSyntax PreferDefinition(
         ImmutableArray<FunctionDeclarationSyntax> functions)
         => functions.FirstOrDefault(f => f.IsDefinition) ?? functions[0];

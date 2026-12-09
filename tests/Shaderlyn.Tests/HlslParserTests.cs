@@ -9,18 +9,18 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>HLSL の構文解析を短く検証するための補助。</summary>
+// HLSL の構文解析を短く検証するための補助。
 internal static class HlslHarness
 {
-    /// <summary>解析して構文木を返す。</summary>
+    // 解析して構文木を返す。
     public static ShaderSyntaxTree Parse(string content)
         => HlslSyntaxTree.Parse(SourceText.From(content, "test.hlsl"));
 
-    /// <summary>診断メッセージを連結する。</summary>
+    // 診断メッセージを連結する。
     public static string Describe(ImmutableArray<Diagnostic> diagnostics)
         => string.Join("\n", diagnostics.Select(d => $"  {d.Location.LineSpan.Start} {d.Id}: {d.GetMessage()}"));
 
-    /// <summary>診断が 1 件も出ないことを確認したうえで構文木を返す。</summary>
+    // 診断が 1 件も出ないことを確認したうえで構文木を返す。
     public static ShaderSyntaxTree ParseValid(string content)
     {
         ShaderSyntaxTree tree = Parse(content);
@@ -197,15 +197,9 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal("numthreads", Assert.Single(function.Attributes).Name);
     }
 
-    /// <summary>
-    /// 属性の引数に括弧が入れ子で現れても解析できることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>[numthreads(GROUP_SIZE, GROUP_SIZE, 1)]</c> の <c>GROUP_SIZE</c> が
-    /// <c>(TILE_SIZE / 2)</c> のようなマクロだと、展開後は括弧を含む式になる。
-    /// 深さを数えないと、内側の閉じ括弧で属性が終わったと読んでしまう。
-    /// HDRP の <c>.compute</c> がこの書き方をしている。
-    /// </remarks>
+    // 属性の引数に括弧が入れ子で現れても解析できることを検証する。
+    // [numthreads(GROUP_SIZE, GROUP_SIZE, 1)] の GROUP_SIZE が(TILE_SIZE / 2) のようなマクロだと、展開後は括弧を含む式になる。
+    // 深さを数えないと、内側の閉じ括弧で属性が終わったと読んでしまう。HDRP の .compute がこの書き方をしている。
     [Fact]
     public void 属性の引数に入れ子の括弧が来ても解析できる()
     {
@@ -220,14 +214,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal("numthreads", Assert.Single(function.Attributes).Name);
     }
 
-    /// <summary>
-    /// 型名の前に修飾子が付いた型変換を解析できることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>(const int)</c> や <c>(unsigned int)</c> は C 由来の書き方で、
-    /// HDRP の計算ユーティリティが使っている。
-    /// 修飾子を読み飛ばせないと、閉じ括弧を探す途中で型名にぶつかって失敗する。
-    /// </remarks>
+    // 型名の前に修飾子が付いた型変換を解析できることを検証する。
+    // (const int) や (unsigned int) は C 由来の書き方で、HDRP の計算ユーティリティが使っている。修飾子を読み飛ばせないと、閉じ括弧を探す途中で型名にぶつかって失敗する。
     [Theory]
     [InlineData("(const int) x")]
     [InlineData("(unsigned int) x")]
@@ -245,13 +233,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(tree.Root.Declarations));
     }
 
-    /// <summary>
-    /// 修飾子と同じ綴りの変数を、型変換と読み違えないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 修飾子とみなすのは、その次も識別子である場合だけである。
-    /// <c>(precise) - b</c> のような減算を型変換にしてはならない。
-    /// </remarks>
+    // 修飾子と同じ綴りの変数を、型変換と読み違えないことを検証する。
+    // 修飾子とみなすのは、その次も識別子である場合だけである。(precise) - b のような減算を型変換にしてはならない。
     [Fact]
     public void 修飾子だけの括弧は型変換にしない()
     {
@@ -265,10 +248,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(tree.Root.Declarations));
     }
 
-    /// <summary>
-    /// 型変換の修飾子を捨てずに木へ載せていることを検証する。
-    /// </summary>
-    /// <remarks>捨てると、その範囲を指す位置が作れなくなる。</remarks>
+    // 型変換の修飾子を捨てずに木へ載せていることを検証する。
+    // 捨てると、その範囲を指す位置が作れなくなる。
     [Fact]
     public void 型変換の修飾子は木に残る()
     {
@@ -286,13 +267,9 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal(["const", "unsigned"], cast.Type.ModifierTokens.Select(t => t.Text).ToArray());
     }
 
-    /// <summary>
-    /// 既定のコンパイラ (FXC) で使えない宣言 (<c>enum</c> / <c>template</c>) を報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// FXC は <c>enum</c> も <c>template</c> も "syntax error: unexpected token" で拒む (手元の FXC で確かめた)。
-    /// <c>class</c> / <c>interface</c> は FXC でも使えるので報告しない (<see cref="classとinterfaceは構造体として読む"/>)。
-    /// </remarks>
+    // 既定のコンパイラ (FXC) で使えない宣言 (enum / template) を報告することを検証する。
+    // FXC は enum も template も "syntax error: unexpected token" で拒む (手元の FXC で確かめた)。
+    // class / interface は FXC でも使えるので報告しない (classとinterfaceは構造体として読む)。
     [Theory]
     [InlineData("enum Mode { First, Second };", "enum")]
     [InlineData("enum class Mode : uint { First, Second };", "enum")]
@@ -307,13 +284,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Contains(keyword, diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 解釈できない型宣言を、変数宣言として取り込まないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 取り込むと、<c>enum</c> 型の uniform が一覧に載る。
-    /// 中身を読んでいない以上、名前だけを登録しても根拠にならない。
-    /// </remarks>
+    // 解釈できない型宣言を、変数宣言として取り込まないことを検証する。
+    // 取り込むと、enum 型の uniform が一覧に載る。中身を読んでいない以上、名前だけを登録しても根拠にならない。
     [Fact]
     public void 解釈できない型宣言は宣言として取り込まない()
     {
@@ -329,13 +301,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal("_BaseColor", Assert.Single(variable.Variables).Name);
     }
 
-    /// <summary>
-    /// 解釈できない型宣言の後ろから、通常どおり解析を続けることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 読み飛ばす範囲を誤ると、後続の宣言まで巻き込んで消える。
-    /// 消えたことは診断に現れないため、件数ではなく中身で確かめる。
-    /// </remarks>
+    // 解釈できない型宣言の後ろから、通常どおり解析を続けることを検証する。
+    // 読み飛ばす範囲を誤ると、後続の宣言まで巻き込んで消える。消えたことは診断に現れないため、件数ではなく中身で確かめる。
     [Theory]
     [InlineData("enum Mode { First, Second };")]
 
@@ -353,15 +320,9 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal("f", function.Name);
     }
 
-    /// <summary>
-    /// C のビットフィールドを、数値の位置で 1 件だけ報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HLSL にビットフィールドは無く、Unity も
-    /// 「syntax error: unexpected integer constant」として拒む。誤りであること自体は正しい。
-    /// ただしコロンは構造体のメンバーでは正しい記法 (セマンティクス) なので、
-    /// コロンを「余計なもの」として報告すると、本当におかしい数値を指さないまま 1 行に 2 件出る。
-    /// </remarks>
+    // C のビットフィールドを、数値の位置で 1 件だけ報告することを検証する。
+    // HLSL にビットフィールドは無く、Unity も「syntax error: unexpected integer constant」として拒む。誤りであること自体は正しい。
+    // ただしコロンは構造体のメンバーでは正しい記法 (セマンティクス) なので、コロンを「余計なもの」として報告すると、本当におかしい数値を指さないまま 1 行に 2 件出る。
     [Fact]
     public void ビットフィールドを数値の位置で報告する()
     {
@@ -381,13 +342,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Contains("FXC では使用できません", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>class</c> / <c>interface</c> を、どのコンパイラと HLSL のバージョンでも構造体と同じ形で読むことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// FXC でも DXC のどの版でも使える。Unity でも使える (利用者が Unity 6.3 / 6.6 で確かめた)。
-    /// 以前は解釈できない宣言として報告していた (誤検出)。
-    /// </remarks>
+    // class / interface を、どのコンパイラと HLSL のバージョンでも構造体と同じ形で読むことを検証する。
+    // FXC でも DXC のどの版でも使える。Unity でも使える (利用者が Unity 6.3 / 6.6 で確かめた)。以前は解釈できない宣言として報告していた (誤検出)。
     [Fact]
     public void classとinterfaceは構造体として読む()
     {
@@ -404,13 +360,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal("IBase", tree.Root.Declarations.OfType<StructDeclarationSyntax>().ElementAt(1).BaseTypeName);
     }
 
-    /// <summary>
-    /// operator による演算子の多重定義を、Unity で使えない構文として報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unity は "syntax error: unexpected token 'operator'" で拒む。
-    /// 構造体の中でも外でも報告し、後ろの宣言は読み続ける。
-    /// </remarks>
+    // operator による演算子の多重定義を、Unity で使えない構文として報告することを検証する。
+    // Unity は "syntax error: unexpected token 'operator'" で拒む。構造体の中でも外でも報告し、後ろの宣言は読み続ける。
     [Theory]
     [InlineData("struct S { float4 v; S operator+(S o) { S r; r.v = v + o.v; return r; } };")]
     [InlineData("struct S { float4 v; };\nS operator*(S a, S b) { return a; }")]
@@ -424,10 +375,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Contains(tree.Root.Declarations, d => d is FunctionDeclarationSyntax { Name: "f" });
     }
 
-    /// <summary>
-    /// <c>#line</c> を、Unity で使えない構文として報告することを検証する。
-    /// </summary>
-    /// <remarks>Unity は "syntax error: unexpected token 'line'" で拒む。</remarks>
+    // #line を、Unity で使えない構文として報告することを検証する。
+    // Unity は "syntax error: unexpected token 'line'" で拒む。
     [Fact]
     public void LineはUnityで使えない構文として報告する()
     {
@@ -440,12 +389,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Contains("#line", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 環境が受け付けない指令を与えなければ、<c>#line</c> を読み飛ばすことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// プリプロセッサは環境の決まりを持たない。DXC は <c>#line</c> をそのまま受け付ける。
-    /// </remarks>
+    // 環境が受け付けない指令を与えなければ、#line を読み飛ばすことを検証する。
+    // プリプロセッサは環境の決まりを持たない。DXC は #line をそのまま受け付ける。
     [Fact]
     public void 環境の指定が無ければLineを読み飛ばす()
     {
@@ -454,11 +399,9 @@ public sealed class HlslDeclarationParsingTests
         Assert.Contains(tree.Root.Declarations, d => d is FunctionDeclarationSyntax { Name: "f" });
     }
 
-    /// <summary>
-    /// 取り込んだファイルの <c>#pragma</c> は、設定した指令だけでたどれるものだけを伝えることを検証する。
-    /// Unity 2023.2 以降は <c>#include_with_pragmas</c> の連なりだけを使う (2022.3 / 2023.2〜6.6 で確かめた)。
-    /// </summary>
-    /// <param name="onlyWithPragmas">伝える指令を <c>include_with_pragmas</c> に限るか。</param>
+    // 取り込んだファイルの #pragma は、設定した指令だけでたどれるものだけを伝えることを検証する。
+    // Unity 2023.2 以降は #include_with_pragmas の連なりだけを使う (2022.3 / 2023.2〜6.6 で確かめた)。
+    // onlyWithPragmas は伝える指令を include_with_pragmas に限るか。
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -496,12 +439,10 @@ public sealed class HlslDeclarationParsingTests
         }
     }
 
-    /// <summary>
-    /// Unity の環境は、2023.2 以降でだけ <c>#include_with_pragmas</c> の <c>#pragma</c> に限ることを検証する。
-    /// 2022.3 と、バージョンが分からない場合は、どの取り込みの <c>#pragma</c> も使う。
-    /// </summary>
-    /// <param name="version">Unity のバージョン。<see langword="null"/> なら分からない。</param>
-    /// <param name="limited">限るか。</param>
+    // Unity の環境は、2023.2 以降でだけ #include_with_pragmas の #pragma に限ることを検証する。
+    // 2022.3 と、バージョンが分からない場合は、どの取り込みの #pragma も使う。
+    // version はUnity のバージョン。null なら分からない。
+    // limited は限るか。
     [Theory]
     [InlineData("2022.3", false)]
     [InlineData("2023.2", true)]
@@ -515,10 +456,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal(limited, options.PragmaIncludeDirectives is not null);
     }
 
-    /// <summary>
-    /// 環境が足した取り込みの指令を、<c>#include</c> と同じく扱うことを検証する。
-    /// </summary>
-    /// <param name="unity">Unity の指令の扱いを重ねるか。</param>
+    // 環境が足した取り込みの指令を、#include と同じく扱うことを検証する。
+    // unity はUnity の指令の扱いを重ねるか。
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -545,14 +484,8 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal(!unity, tree.Diagnostics.Any(d => d.Id == "CF0002"));
     }
 
-    /// <summary>
-    /// <c>[[vk::binding(0, 0)]]</c> のような二重角括弧の注釈を読み飛ばすことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 読み飛ばさないと、後ろの宣言が丸ごと <c>CF0001</c> になり、
-    /// その uniform を使っている場所が「宣言されていない」ことになる。
-    /// 注釈が指示するのはレジスタの割り当てで、この解析ツールはそれを検査しない。
-    /// </remarks>
+    // [[vk::binding(0, 0)]] のような二重角括弧の注釈を読み飛ばすことを検証する。
+    // 読み飛ばさないと、後ろの宣言が丸ごと CF0001 になり、その uniform を使っている場所が「宣言されていない」ことになる。注釈が指示するのはレジスタの割り当てで、この解析ツールはそれを検査しない。
     [Fact]
     public void 二重角括弧の注釈を読み飛ばす()
     {
@@ -880,10 +813,7 @@ public sealed class HlslRobustnessTests
         Assert.True(tree.Diagnostics.IsEmpty, HlslHarness.Describe(tree.Diagnostics));
     }
 
-    /// <summary>
-    /// 定義されていない関数形式のマクロは、マクロのことだと分かる 1 件の構文エラーにする。
-    /// 以前は「宣言する名前が必要ですが '(' がありました」などが同じ位置に 3 件出て、原因に気付きにくかった。
-    /// </summary>
+    // 定義されていない関数形式のマクロは、マクロのことだと分かる 1 件の構文エラーにする。以前は「宣言する名前が必要ですが '(' がありました」などが同じ位置に 3 件出て、原因に気付きにくかった。
     [Theory]
     [InlineData("DECLARE_TEX(_Main);", "DECLARE_TEX")]
     [InlineData("struct V { float4 p : SV_POSITION; DECL_UV(1) };", "DECL_UV")]

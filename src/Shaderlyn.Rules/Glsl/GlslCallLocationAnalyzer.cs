@@ -11,38 +11,23 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 呼べる場所の決まった組み込み関数を、その場所で検査する (GL0305)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>checkLocation</c> を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// テッセレーションの制御シェーダーの <c>barrier()</c> と、<c>beginInvocationInterlockARB()</c> / <c>endInvocationInterlockARB()</c> は、
-/// main の中で、流れを分ける文 (glslang の controlFlowNestingLevel が増える所) の外に、<c>return;</c> より前に書く。
-/// interlock の 2 つは、ファイルの中でそれぞれ 1 回だけ、begin を end より前に呼ぶ。
-/// </para>
-/// <para>
-/// 流れを分ける文は、if の枝、while・do・for の全体 (条件を含む)、switch の本体、<c>?:</c> の 2 つの枝。
-/// if と switch の条件、<c>?:</c> の条件は含まない。glslang の文法の動作 (glslang.y) に合わせている。
-/// </para>
-/// <para>
-/// テクスチャとサンプラーから作るサンプラーの値 (<c>sampler2D(t, s)</c>) は、使う場所 (組み込み関数の実引数など) に直接書く。
-/// 利用者の関数の実引数、<c>?:</c> の枝、カンマの演算子の項には書けない (glslang の <c>samplerConstructorLocationCheck</c>)。
-/// </para>
-/// </remarks>
+// 呼べる場所の決まった組み込み関数を、その場所で検査する (GL0305)。glslang 16.6.0 の ParseHelper.cpp の checkLocation を移したもの。
+// テッセレーションの制御シェーダーの barrier() と、beginInvocationInterlockARB() / endInvocationInterlockARB() は、main の中で、流れを分ける文 (glslang の controlFlowNestingLevel が増える所) の外に、return; より前に書く。
+// interlock の 2 つは、ファイルの中でそれぞれ 1 回だけ、begin を end より前に呼ぶ。
+// 流れを分ける文は、if の枝、while・do・for の全体 (条件を含む)、switch の本体、?: の 2 つの枝。if と switch の条件、?: の条件は含まない。
+// glslang の文法の動作 (glslang.y) に合わせている。
+// テクスチャとサンプラーから作るサンプラーの値 (sampler2D(t, s)) は、使う場所 (組み込み関数の実引数など) に直接書く。
+// 利用者の関数の実引数、?: の枝、カンマの演算子の項には書けない (glslang の samplerConstructorLocationCheck)。
 internal sealed class GlslCallLocationAnalyzer : SemanticRuleAnalyzer
 {
     private const string Barrier = "barrier";
     private const string BeginInterlock = "beginInvocationInterlockARB";
     private const string EndInterlock = "endInvocationInterlockARB";
 
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.CallNotAllowedHere];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -99,13 +84,13 @@ internal sealed class GlslCallLocationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>テクスチャとサンプラーから作るサンプラーの値 (<c>sampler2D(t, s)</c>) か。</summary>
+    // テクスチャとサンプラーから作るサンプラーの値 (sampler2D(t, s)) か。
     private static bool IsSamplerConstructor(InvocationExpressionSyntax invocation, IdentifierExpressionSyntax callee)
         => callee.Name.TrimStart('i', 'u').StartsWith("sampler", StringComparison.Ordinal)
            && GlslKeywords.IsBuiltInType(callee.Name)
            && invocation.ArgumentExpressions.Count() == 2;
 
-    /// <summary>サンプラーの値の作成を、使う場所に直接書いているか。</summary>
+    // サンプラーの値の作成を、使う場所に直接書いているか。
     private static void CheckSamplerConstructor(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -140,7 +125,7 @@ internal sealed class GlslCallLocationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>呼んだ場所の問題。glslang の checkLocation が最初に出す誤りに当たるもの。</summary>
+    // 呼んだ場所の問題。glslang の checkLocation が最初に出す誤りに当たるもの。
     private static string? Problem(IdentifierExpressionSyntax callee, State state)
     {
         FunctionDeclarationSyntax? function = callee.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault();
@@ -180,7 +165,7 @@ internal sealed class GlslCallLocationAnalyzer : SemanticRuleAnalyzer
         return problem;
     }
 
-    /// <summary>流れを分ける文の中か (glslang の controlFlowNestingLevel が 0 より大きいか)。関数の本体までを見る。</summary>
+    // 流れを分ける文の中か (glslang の controlFlowNestingLevel が 0 より大きいか)。関数の本体までを見る。
     private static bool IsInFlowControl(ShaderSyntaxNode node)
     {
         for (SyntaxNode child = node; child.Parent is { } parent && parent is not FunctionDeclarationSyntax; child = parent)
@@ -203,7 +188,7 @@ internal sealed class GlslCallLocationAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>1 つの木の状態。interlock の関数を呼んだ回数を数える。</summary>
+    // 1 つの木の状態。interlock の関数を呼んだ回数を数える。
     private sealed class State(GlslRequirements requirement, GlslTypeSystem types)
     {
         public GlslRequirements Requirement => requirement;

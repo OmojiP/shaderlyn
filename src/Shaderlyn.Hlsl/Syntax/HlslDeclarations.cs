@@ -3,9 +3,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Hlsl.Syntax;
 
-/// <summary>
-/// <c>cbuffer</c> / <c>tbuffer</c> の宣言。
-/// </summary>
+/// <summary><c>cbuffer</c> / <c>tbuffer</c> の宣言。</summary>
 /// <param name="keyword">キーワード。</param>
 /// <param name="nameToken">バッファ名。</param>
 /// <param name="semantics">レジスタ指定。</param>
@@ -14,8 +12,7 @@ namespace Shaderlyn.Hlsl.Syntax;
 /// <param name="closeBrace">閉じ波括弧。</param>
 /// <param name="semicolonToken">終端のセミコロン。省略可能。</param>
 /// <remarks>
-/// URP における <c>CBUFFER_START(UnityPerMaterial)</c> はマクロであり、
-/// 展開されると <c>cbuffer UnityPerMaterial {</c> になる。
+/// URP における <c>CBUFFER_START(UnityPerMaterial)</c> はマクロであり、展開されると <c>cbuffer UnityPerMaterial {</c> になる。
 /// SRP Batcher の互換性検査 (URP0001) はこのノードを対象に行う。
 /// </remarks>
 public sealed class ConstantBufferDeclarationSyntax(
@@ -85,9 +82,7 @@ public sealed class ConstantBufferDeclarationSyntax(
     }
 }
 
-/// <summary>
-/// <c>namespace</c> の宣言。
-/// </summary>
+/// <summary><c>namespace</c> の宣言。</summary>
 /// <param name="keyword"><c>namespace</c> キーワード。</param>
 /// <param name="nameToken">名前空間の名前。無名の場合は <see langword="null"/>。</param>
 /// <param name="openBrace">開き波括弧。</param>
@@ -95,8 +90,7 @@ public sealed class ConstantBufferDeclarationSyntax(
 /// <param name="closeBrace">閉じ波括弧。</param>
 /// <remarks>
 /// HLSL 2021 で追加された機能で、Unity のレイトレーシング関連のコードが使っている。
-/// 対応していないと、名前空間を含むファイルとそれを include するファイルが
-/// まとめて解析できなくなる。
+/// 対応していないと、名前空間を含むファイルとそれを include するファイルがまとめて解析できなくなる。
 /// </remarks>
 public sealed class NamespaceDeclarationSyntax(
     ShaderSyntaxToken keyword,

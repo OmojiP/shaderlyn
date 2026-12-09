@@ -9,24 +9,16 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 計算シェーダーで、ワークグループの大きさを決める前に <c>gl_WorkGroupSize</c> を読んでいないかを検査する (GL0104)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>rValueErrorCheck</c> の
-/// 「can't read from gl_WorkGroupSize before a fixed workgroup size has been declared」を移したもの。
-/// </summary>
-/// <remarks>
-/// 大きさは <c>layout(local_size_x = …) in;</c> (<c>local_size_x_id</c> などの特殊化の定数も) で決まる。
-/// その宣言より前 (宣言が無ければどこでも) の <c>gl_WorkGroupSize</c> を報告する。
-/// </remarks>
+// 計算シェーダーで、ワークグループの大きさを決める前に gl_WorkGroupSize を読んでいないかを検査する (GL0104)。
+// glslang 16.6.0 の ParseHelper.cpp の rValueErrorCheck の「can't read from gl_WorkGroupSize before a fixed workgroup size has been declared」を移したもの。
+// 大きさは layout(local_size_x = …) in; (local_size_x_id などの特殊化の定数も) で決まる。
+// その宣言より前 (宣言が無ければどこでも) の gl_WorkGroupSize を報告する。
 internal sealed class GlslWorkGroupSizeAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.LayoutRequired, GlslRuleDescriptors.InvalidLayoutValue, GlslRuleDescriptors.QualifierNotAllowed];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -86,11 +78,8 @@ internal sealed class GlslWorkGroupSizeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// glslang がリンクの時に調べる決まり (linkValidate.cpp の finalCheck)。main を定義したファイルだけを見て、main の名前の位置で報告する。
-    /// GL_EXT_post_depth_coverage の post_depth_coverage には early_fragment_tests が要り (GL_ARB_post_depth_coverage は自動で付ける)、
-    /// shared の変数はブロックの中と外に混ぜられない (GL_EXT_shared_memory_block)。
-    /// </summary>
+    // glslang がリンクの時に調べる決まり (linkValidate.cpp の finalCheck)。main を定義したファイルだけを見て、main の名前の位置で報告する。
+    // GL_EXT_post_depth_coverage の post_depth_coverage には early_fragment_tests が要り (GL_ARB_post_depth_coverage は自動で付ける)、shared の変数はブロックの中と外に混ぜられない (GL_EXT_shared_memory_block)。
     private static void CheckLinkRules(GlslRequirements requirement, AnalyzedProgram program)
     {
         if (program.Tree.Root.ChildNodes().OfType<FunctionDeclarationSyntax>().FirstOrDefault(f => f.Name == "main" && f.Body is not null) is not { } main
@@ -123,11 +112,8 @@ internal sealed class GlslWorkGroupSizeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// ジオメトリシェーダーの入力の配列は入力のプリミティブの頂点の数と、テッセレーションの制御シェーダーの出力の配列 (patch でないもの) は
-    /// layout(vertices = …) の数と、大きさが同じでなければならない (glslang の ParseHelper.cpp の checkIoArraysConsistency)。
-    /// 配列が layout より前にあれば layout の位置で、後にあれば配列の名前の位置で報告する。大きさが整数のリテラルの配列だけを見る。
-    /// </summary>
+    // ジオメトリシェーダーの入力の配列は入力のプリミティブの頂点の数と、テッセレーションの制御シェーダーの出力の配列 (patch でないもの) はlayout(vertices = …) の数と、大きさが同じでなければならない (glslang の ParseHelper.cpp の checkIoArraysConsistency)。
+    // 配列が layout より前にあれば layout の位置で、後にあれば配列の名前の位置で報告する。大きさが整数のリテラルの配列だけを見る。
     private static void CheckArrayedInterface(GlslRequirements requirement, AnalyzedProgram program)
     {
         (string storage, Func<ImmutableArray<ShaderSyntaxToken>, (ShaderSyntaxToken At, long Size)?> sizeOf, string what) = requirement.Stage switch
@@ -185,9 +171,7 @@ internal sealed class GlslWorkGroupSizeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 配列の一番外の大きさ。整数のリテラルか、大きさを書いた配列の length() (<c>gl_out.length()</c>。宣言し直した組み込みのブロックも) だけを求める。
-    /// </summary>
+    // 配列の一番外の大きさ。整数のリテラルか、大きさを書いた配列の length() (gl_out.length()。宣言し直した組み込みのブロックも) だけを求める。
     private static long? OuterSize(AnalyzedProgram program, ImmutableArray<ShaderSyntaxToken> ranks)
     {
         switch (ranks)
@@ -214,7 +198,7 @@ internal sealed class GlslWorkGroupSizeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>入力のプリミティブ (layout(triangles) in; など) の頂点の数。</summary>
+    // 入力のプリミティブ (layout(triangles) in; など) の頂点の数。
     private static (ShaderSyntaxToken At, long Size)? PrimitiveSize(ImmutableArray<ShaderSyntaxToken> tokens)
         => tokens.FirstOrDefault(t => t.Text is "points" or "lines" or "lines_adjacency" or "triangles" or "triangles_adjacency") is { } primitive
             ? (primitive, primitive.Text switch
@@ -227,18 +211,16 @@ internal sealed class GlslWorkGroupSizeAnalyzer : SemanticRuleAnalyzer
             })
             : null;
 
-    /// <summary>layout(vertices = N) out; の N。</summary>
+    // layout(vertices = N) out; の N。
     private static (ShaderSyntaxToken At, long Size)? OutputVertices(ImmutableArray<ShaderSyntaxToken> tokens)
         => GlslLayoutQualifier.Read(tokens).Where(e => e.Name.Text == "vertices").Select(e => (GlslLayoutEntry?)e).FirstOrDefault() is { } entry
            && GlslLayoutQualifier.Evaluate(entry.Value, _ => null) is { } value
             ? (entry.Name, (long)value.Value)
             : null;
 
-    /// <summary>
-    /// テッセレーションとジオメトリのシェーダーに要る、型の無い宣言の layout (glslang の linkValidate.cpp の finalCheck)。
-    /// 制御シェーダーは layout(vertices = …) out;、評価シェーダーは入力のプリミティブ、ジオメトリシェーダーは入力と出力のプリミティブと max_vertices が要る。
-    /// main を定義したファイルだけを見て、main の名前の位置で報告する。
-    /// </summary>
+    // テッセレーションとジオメトリのシェーダーに要る、型の無い宣言の layout (glslang の linkValidate.cpp の finalCheck)。
+    // 制御シェーダーは layout(vertices = …) out;、評価シェーダーは入力のプリミティブ、ジオメトリシェーダーは入力と出力のプリミティブと max_vertices が要る。
+    // main を定義したファイルだけを見て、main の名前の位置で報告する。
     private static void CheckStageLayouts(GlslRequirements requirement, AnalyzedProgram program)
     {
         if (program.Tree.Root.ChildNodes().OfType<FunctionDeclarationSyntax>().FirstOrDefault(f => f.Name == "main" && f.Body is not null) is not { } main

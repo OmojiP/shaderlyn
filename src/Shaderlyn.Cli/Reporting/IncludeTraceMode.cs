@@ -1,8 +1,7 @@
 namespace Shaderlyn.Cli.Reporting;
 
 /// <summary>
-/// ヘッダの中の指摘に、どのシェーダーから取り込んだかの経路 (<see cref="Core.Diagnostics.IncludeRoute"/>) をどこまで出すか
-/// (<c>--include-trace</c>、設定ファイルの <c>report: include-trace</c>)。
+/// ヘッダの中の指摘に、どのシェーダーから取り込んだかの経路 (<see cref="Core.Diagnostics.IncludeRoute"/>) をどこまで出すか(<c>--include-trace</c>、設定ファイルの <c>report: include-trace</c>)。
 /// </summary>
 public enum IncludeTraceMode
 {
@@ -16,12 +15,12 @@ public enum IncludeTraceMode
     All,
 }
 
-/// <summary><see cref="IncludeTraceMode"/> の名前 (<c>none</c> / <c>first</c> / <c>all</c>) を読む。</summary>
+// IncludeTraceMode の名前 (none / first / all) を読む。
 internal static class IncludeTraceModes
 {
-    /// <summary>名前を読む。</summary>
-    /// <param name="value">名前。</param>
-    /// <returns>読めた値。読めなければ <see langword="null"/>。</returns>
+    // 名前を読む。
+    // value は名前。
+    // 読めた値。読めなければ null。
     public static IncludeTraceMode? TryParse(string? value) => value switch
     {
         "none" => IncludeTraceMode.None,

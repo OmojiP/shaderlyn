@@ -2,13 +2,8 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// docs/custom-rules/cookbook.md に載せているルールの実物。
-/// </summary>
-/// <remarks>
-/// <b>手引きに載せたコードが動かないのは、書いていないのより悪い。</b>
-/// 載せた形をここに置き、<c>CookbookTests</c> (tests/Shaderlyn.Tests) で動くことを確かめる。
-/// </remarks>
+// docs/custom-rules/cookbook.md に載せているルールの実物。
+// 手引きに載せたコードが動かないのは、書いていないのより悪い。載せた形をここに置き、CookbookTests (tests/Shaderlyn.Tests) で動くことを確かめる。
 internal static class CookbookRules
 {
     public static DiagnosticDescriptor BannedMacro { get; } = new(
@@ -235,11 +230,8 @@ internal static class CookbookRules
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "テスト用。");
 
-    /// <summary>仮引数が多すぎる。上限を設定ファイルの <c>options</c> から読む例。</summary>
-    /// <remarks>
-    /// 読むオプション: <c>maxParameters</c> (整数)。
-    /// 書かれていなければ <see cref="ParameterCountLimitAnalyzer"/> のコンストラクタで渡した値を使う。
-    /// </remarks>
+    // 仮引数が多すぎる。上限を設定ファイルの options から読む例。
+    // 読むオプション: maxParameters (整数)。書かれていなければ ParameterCountLimitAnalyzer のコンストラクタで渡した値を使う。
     public static DiagnosticDescriptor TooManyParameters { get; } = new(
         id: "COOK0030",
         title: "仮引数が多すぎる",
@@ -248,7 +240,7 @@ internal static class CookbookRules
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "テスト用。");
 
-    /// <summary>GLSL の古い組み込み関数 (<c>texture2D</c> など) を使用している。</summary>
+    // GLSL の古い組み込み関数 (texture2D など) を使用している。
     public static DiagnosticDescriptor DeprecatedGlslFunction { get; } = new(
         id: "COOK0040",
         title: "GLSL の古い組み込み関数",
@@ -257,7 +249,7 @@ internal static class CookbookRules
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "テスト用。");
 
-    /// <summary>Slang のインターフェイスの名前が I で始まらない。</summary>
+    // Slang のインターフェイスの名前が I で始まらない。
     public static DiagnosticDescriptor SlangInterfaceNaming { get; } = new(
         id: "COOK0041",
         title: "インターフェイスの名前",
@@ -266,7 +258,7 @@ internal static class CookbookRules
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "テスト用。");
 
-    /// <summary>Godot の色のテクスチャに source_color のヒントがない。</summary>
+    // Godot の色のテクスチャに source_color のヒントがない。
     public static DiagnosticDescriptor GodotSourceColor { get; } = new(
         id: "COOK0042",
         title: "色のテクスチャの source_color",
@@ -275,7 +267,7 @@ internal static class CookbookRules
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "テスト用。");
 
-    /// <summary>WGSL の関数の名前が snake_case でない。</summary>
+    // WGSL の関数の名前が snake_case でない。
     public static DiagnosticDescriptor WgslFunctionNaming { get; } = new(
         id: "COOK0043",
         title: "関数の名前",
@@ -284,7 +276,7 @@ internal static class CookbookRules
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "テスト用。");
 
-    /// <summary>Unreal Engine で Texture2D の Sample を直接呼んでいる。</summary>
+    // Unreal Engine で Texture2D の Sample を直接呼んでいる。
     public static DiagnosticDescriptor UnrealTextureSample { get; } = new(
         id: "COOK0044",
         title: "Texture2D の Sample の直接の呼び出し",

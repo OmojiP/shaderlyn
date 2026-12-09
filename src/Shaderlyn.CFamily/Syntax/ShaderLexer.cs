@@ -3,12 +3,10 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Syntax;
 
-/// <summary>
-/// HLSL / Cg のソーステキストをトークン列へ分解する。
-/// </summary>
+/// <summary>HLSL / Cg のソーステキストをトークン列へ分解する。</summary>
 /// <remarks>
 /// <para>
-/// <b>この字句解析ツールは決して例外を投げない。</b>
+/// この字句解析ツールは決して例外を投げない。
 /// 未知の文字は <see cref="ShaderSyntaxKind.BadToken"/> として 1 文字ずつ返し、
 /// 閉じられていない文字列やコメントはその行またはファイル末尾までを 1 つのトークンとして返す。
 /// </para>
@@ -23,29 +21,23 @@ public sealed class ShaderLexer
     private readonly SourceText _text;
     private readonly List<LexerDiagnostic> _diagnostics = [];
 
-    /// <summary>
-    /// trivia を集める作業用の Builder。トークンごとに作らず使い回す。
-    /// </summary>
-    /// <remarks>
-    /// <see cref="LexTrivia"/> は入れ子に呼ばれず、結果は <c>ToImmutable</c> で写して返すので、使い回してよい。
-    /// trivia の無いトークンが大半で、毎回作ると Builder と内部の配列の確保が字句解析の確保の多くを占めていた。
-    /// </remarks>
+    // trivia を集める作業用の Builder。トークンごとに作らず使い回す。
+    // LexTrivia は入れ子に呼ばれず、結果は ToImmutable で写して返すので、使い回してよい。
+    // trivia の無いトークンが大半で、毎回作ると Builder と内部の配列の確保が字句解析の確保の多くを占めていた。
     private readonly ImmutableArray<ShaderSyntaxTrivia>.Builder _trivia = ImmutableArray.CreateBuilder<ShaderSyntaxTrivia>();
 
-    /// <summary>直前のトークンが、行頭の <c>#</c> か。</summary>
+    // 直前のトークンが、行頭の # か。
     private bool _afterDirectiveHash;
 
-    /// <summary>今の行が <c>#error</c> / <c>#warning</c> の行か。後ろは文なので、閉じていないリテラルを誤りにしない。</summary>
+    // 今の行が #error / #warning の行か。後ろは文なので、閉じていないリテラルを誤りにしない。
     private bool _inMessageDirective;
     private int _position;
     private bool _atLineStart = true;
 
-    /// <summary>直前のトークンの本体の終わり。まだ無ければ -1。</summary>
+    // 直前のトークンの本体の終わり。まだ無ければ -1。
     private int _previousEnd = -1;
 
-    /// <summary>
-    /// 字句解析ツールを生成する。
-    /// </summary>
+    /// <summary>字句解析ツールを生成する。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
     public ShaderLexer(SourceText text)
     {
@@ -53,12 +45,9 @@ public sealed class ShaderLexer
         _text = text;
     }
 
-    /// <summary>
-    /// 行末に <c>\</c> を書いた <c>//</c> のコメントを、次の行へ続けるか。既定は続ける (C と HLSL)。
-    /// </summary>
+    /// <summary>行末に <c>\</c> を書いた <c>//</c> のコメントを、次の行へ続けるか。既定は続ける (C と HLSL)。</summary>
     /// <remarks>
-    /// 行の継続の無い GLSL (ES の 3.00 より前と、デスクトップの 4.20 より前。glslang の lineContinuationCheck) では、
-    /// コメントは行の終わりで終わる。
+    /// 行の継続の無い GLSL (ES の 3.00 より前と、デスクトップの 4.20 より前。glslang の lineContinuationCheck) では、コメントは行の終わりで終わる。
     /// </remarks>
     public bool CommentLineContinuation { get; init; } = true;
 
@@ -70,16 +59,12 @@ public sealed class ShaderLexer
     /// <remarks>WGSL のコメントは入れ子にできる (<c>/* a /* b */ c */</c> の全体が 1 つのコメント)。</remarks>
     public bool NestedBlockComments { get; init; }
 
-    /// <summary>
-    /// 字句解析の過程で検出した問題。
-    /// </summary>
+    /// <summary>字句解析の過程で検出した問題。</summary>
     /// <param name="Span">問題のある範囲。</param>
     /// <param name="Message">問題の内容。</param>
     public readonly record struct LexerDiagnostic(TextSpan Span, string Message);
 
-    /// <summary>
-    /// ソーステキスト全体をトークン列へ分解する。
-    /// </summary>
+    /// <summary>ソーステキスト全体をトークン列へ分解する。</summary>
     /// <param name="diagnostics">字句解析の過程で検出した問題。</param>
     /// <returns>トークンの列。末尾には必ず終端トークンが 1 つ含まれる。</returns>
     public ImmutableArray<ShaderSyntaxToken> Lex(out ImmutableArray<LexerDiagnostic> diagnostics)
@@ -101,10 +86,8 @@ public sealed class ShaderLexer
         return tokens.ToImmutable();
     }
 
-    /// <summary>
-    /// 先行 trivia、トークン本体、後続 trivia をこの順に読んで 1 つのトークンを組み立てる。
-    /// </summary>
-    /// <returns>読み取ったトークン。</returns>
+    // 先行 trivia、トークン本体、後続 trivia をこの順に読んで 1 つのトークンを組み立てる。
+    // 読み取ったトークン。
     private ShaderSyntaxToken LexToken()
     {
         ImmutableArray<ShaderSyntaxTrivia> leading = LexTrivia(isTrailing: false);
@@ -144,16 +127,10 @@ public sealed class ShaderLexer
         };
     }
 
-    /// <summary>
-    /// 空白・改行・行継続・コメントを読み進める。
-    /// </summary>
-    /// <param name="isTrailing">後続 trivia として読んでいるかどうか。</param>
-    /// <returns>読み取った trivia の列。</returns>
-    /// <remarks>
-    /// 改行を読んだ時点で「次のトークンは行頭」と記録する。
-    /// <b>行継続 (<c>\</c> + 改行) では記録しない。</b>
-    /// 複数行にわたるマクロ定義の 2 行目以降が指令として誤解釈されるのを防ぐためである。
-    /// </remarks>
+    // 空白・改行・行継続・コメントを読み進める。
+    // isTrailing は後続 trivia として読んでいるかどうか。
+    // 読み取った trivia の列。
+    // 改行を読んだ時点で「次のトークンは行頭」と記録する。行継続 (\ + 改行) では記録しない。複数行にわたるマクロ定義の 2 行目以降が指令として誤解釈されるのを防ぐためである。
     private ImmutableArray<ShaderSyntaxTrivia> LexTrivia(bool isTrailing)
     {
         ImmutableArray<ShaderSyntaxTrivia>.Builder trivia = _trivia;
@@ -216,15 +193,9 @@ public sealed class ShaderLexer
         return trivia.ToImmutable();
     }
 
-    /// <summary>
-    /// 単一行コメントを読み進める。
-    /// </summary>
-    /// <returns>読み取った trivia。</returns>
-    /// <remarks>
-    /// 行継続で次の行へ続くコメントに対応する必要がある。
-    /// <c>// コメント \</c> と書くと次の行もコメントの一部になり、
-    /// これを見落とすと次の行のコードが有効なコードとして解析されてしまう。
-    /// </remarks>
+    // 単一行コメントを読み進める。
+    // 読み取った trivia。
+    // 行継続で次の行へ続くコメントに対応する必要がある。// コメント \ と書くと次の行もコメントの一部になり、これを見落とすと次の行のコードが有効なコードとして解析されてしまう。
     private ShaderSyntaxTrivia LexSingleLineComment()
     {
         int start = _position;
@@ -249,8 +220,8 @@ public sealed class ShaderLexer
         return new ShaderSyntaxTrivia(ShaderSyntaxKind.SingleLineCommentTrivia, TextSpan.FromBounds(start, _position));
     }
 
-    /// <summary>複数行コメントを読み進める。</summary>
-    /// <returns>読み取った trivia。</returns>
+    // 複数行コメントを読み進める。
+    // 読み取った trivia。
     private ShaderSyntaxTrivia LexMultiLineComment()
     {
         int start = _position;
@@ -292,8 +263,8 @@ public sealed class ShaderLexer
         return new ShaderSyntaxTrivia(ShaderSyntaxKind.MultiLineCommentTrivia, TextSpan.FromBounds(start, _position));
     }
 
-    /// <summary>トークン本体を 1 つ読み進める。</summary>
-    /// <returns>読み取ったトークンの種別と、リテラルの場合はその値。</returns>
+    // トークン本体を 1 つ読み進める。
+    // 読み取ったトークンの種別と、リテラルの場合はその値。
     private (ShaderSyntaxKind Kind, string? ValueText) LexTokenCore()
     {
         if (_position >= _text.Length)
@@ -337,15 +308,9 @@ public sealed class ShaderLexer
         return (LexPunctuation(), null);
     }
 
-    /// <summary>
-    /// 区切り記号と演算子を読み進める。
-    /// </summary>
-    /// <returns>読み取ったトークンの種別。</returns>
-    /// <remarks>
-    /// 長い記号から順に照合する (最長一致)。
-    /// <c>&gt;&gt;=</c> を <c>&gt;&gt;</c> と <c>=</c> に分けてしまうと式の意味が変わるため、
-    /// 3 文字・2 文字・1 文字の順に試す必要がある。
-    /// </remarks>
+    // 区切り記号と演算子を読み進める。
+    // 読み取ったトークンの種別。
+    // 長い記号から順に照合する (最長一致)。>>= を >> と = に分けてしまうと式の意味が変わるため、3 文字・2 文字・1 文字の順に試す必要がある。
     private ShaderSyntaxKind LexPunctuation()
     {
         char c0 = _text[_position];
@@ -433,8 +398,8 @@ public sealed class ShaderLexer
         return oneCharacter ?? ShaderSyntaxKind.BadToken;
     }
 
-    /// <summary>生の文字列 (<c>R"delim(…)delim"</c>) を読む。形が合わなければ読まない。</summary>
-    /// <returns>読んだトークン。生の文字列でなければ <see langword="null"/> (位置を動かさない)。</returns>
+    // 生の文字列 (R"delim(…)delim") を読む。形が合わなければ読まない。
+    // 読んだトークン。生の文字列でなければ null (位置を動かさない)。
     private (ShaderSyntaxKind Kind, string? ValueText)? TryLexRawString()
     {
         int open = _position + 2;
@@ -465,17 +430,11 @@ public sealed class ShaderLexer
         return (ShaderSyntaxKind.StringLiteralToken, value);
     }
 
-    /// <summary>
-    /// 引用符で囲まれたリテラルを読み進める。
-    /// </summary>
-    /// <param name="quote">囲んでいる引用符。</param>
-    /// <param name="kind">生成するトークンの種別。</param>
-    /// <returns>トークンの種別と、引用符を外した値。</returns>
-    /// <remarks>
-    /// バックスラッシュによるエスケープを解釈する。
-    /// 改行に達した時点で閉じ忘れとみなすのは、
-    /// 閉じ忘れ 1 か所でファイル全体を文字列として飲み込まないためである。
-    /// </remarks>
+    // 引用符で囲まれたリテラルを読み進める。
+    // quote は囲んでいる引用符。
+    // kind は生成するトークンの種別。
+    // トークンの種別と、引用符を外した値。
+    // バックスラッシュによるエスケープを解釈する。改行に達した時点で閉じ忘れとみなすのは、閉じ忘れ 1 か所でファイル全体を文字列として飲み込まないためである。
     private (ShaderSyntaxKind Kind, string? ValueText) LexStringLiteral(char quote, ShaderSyntaxKind kind)
     {
         int start = _position;
@@ -516,28 +475,18 @@ public sealed class ShaderLexer
         return (kind, _text.ToString(TextSpan.FromBounds(Math.Min(start + 1, _position), _position)));
     }
 
-    /// <summary>MSVC 流の、無限大と非数を表す浮動小数の書き方 (<c>1.#INF</c>)。長いものを先に並べる。</summary>
-    /// <summary>成分の名前の文字 (x・y・z・w・r・g・b・a) か。</summary>
-    /// <param name="c">文字。</param>
-    /// <returns>成分の名前なら <see langword="true"/>。</returns>
+    // MSVC 流の、無限大と非数を表す浮動小数の書き方 (1.#INF)。長いものを先に並べる。
+    // 成分の名前の文字 (x・y・z・w・r・g・b・a) か。
+    // c は文字。
+    // 成分の名前なら true。
     private static bool IsSwizzleLetter(char c) => c is 'x' or 'y' or 'z' or 'w' or 'r' or 'g' or 'b' or 'a';
 
     private static readonly string[] SpecialFloatSuffixes = ["#QNAN", "#SNAN", "#INF", "#IND"];
 
-    /// <summary>
-    /// 数値リテラルを読み進める。
-    /// </summary>
-    /// <returns>トークンの種別。</returns>
-    /// <remarks>
-    /// <para>
-    /// 10 進数・16 進数 (<c>0x</c>)・2 進数 (<c>0b</c>、DXC)・浮動小数・指数表記・型接尾辞に対応する。
-    /// HLSL の接尾辞は <c>f</c> (float)、<c>h</c> (half)、<c>u</c> (uint)、<c>l</c> (long) など。
-    /// </para>
-    /// <para>
-    /// 値の妥当性 (範囲や桁数) は検査しない。
-    /// リテラルとして読めることだけを保証し、意味の検査は後段に委ねる。
-    /// </para>
-    /// </remarks>
+    // 数値リテラルを読み進める。
+    // トークンの種別。
+    // 10 進数・16 進数 (0x)・2 進数 (0b、DXC)・浮動小数・指数表記・型接尾辞に対応する。HLSL の接尾辞は f (float)、h (half)、u (uint)、l (long) など。
+    // 値の妥当性 (範囲や桁数) は検査しない。リテラルとして読めることだけを保証し、意味の検査は後段に委ねる。
     private ShaderSyntaxKind LexNumericLiteral()
     {
         // 16 進数
@@ -650,22 +599,14 @@ public sealed class ShaderLexer
         return ShaderSyntaxKind.NumericLiteralToken;
     }
 
-    /// <summary>
-    /// 8 ビットの浮動小数点数のリテラルの接尾辞の、<c>f</c> の後ろ (glslang の <c>1.0fe2m1</c> など)。
-    /// </summary>
+    // 8 ビットの浮動小数点数のリテラルの接尾辞の、f の後ろ (glslang の 1.0fe2m1 など)。
     private static readonly string[] Float8SuffixTails = ["e2m1", "e3m2", "e2m3", "ue8m0", "mxint8"];
 
-    /// <summary>数値リテラルの型接尾辞を読み飛ばす。</summary>
-    /// <remarks>
-    /// <para>
-    /// HLSL の接尾辞 (<c>f</c> <c>h</c> <c>u</c> <c>l</c> の並び) に加えて、GLSL の接尾辞も 1 つのトークンにする。
-    /// 16 ビットの整数の <c>s</c> / <c>us</c> (GL_EXT_shader_explicit_arithmetic_types) と、
-    /// 8 ビットの浮動小数点数の <c>fe2m1</c> などである。分けて読むと、数値と識別子が並んだ構文エラーになる。
-    /// </para>
-    /// <para>
-    /// その言語で書ける接尾辞かは、構文解析が判定する (HLSL の <c>3s</c> は誤り)。
-    /// </para>
-    /// </remarks>
+    // 数値リテラルの型接尾辞を読み飛ばす。
+    // HLSL の接尾辞 (f h u l の並び) に加えて、GLSL の接尾辞も 1 つのトークンにする。
+    // 16 ビットの整数の s / us (GL_EXT_shader_explicit_arithmetic_types) と、8 ビットの浮動小数点数の fe2m1 などである。
+    // 分けて読むと、数値と識別子が並んだ構文エラーになる。
+    // その言語で書ける接尾辞かは、構文解析が判定する (HLSL の 3s は誤り)。
     private void ConsumeNumericSuffix()
     {
         // fue8m0 の u を、ほかの接尾辞の文字として先に読まないよう、8 ビットの浮動小数点数の接尾辞を先に試す。
@@ -700,7 +641,7 @@ public sealed class ShaderLexer
         }
     }
 
-    /// <summary>改行を 1 つ読み進める。CRLF は 1 つの改行として扱う。</summary>
+    // 改行を 1 つ読み進める。CRLF は 1 つの改行として扱う。
     private void ConsumeLineBreak()
     {
         if (_position < _text.Length && _text[_position] == '\r' && Peek(1) == '\n')
@@ -715,9 +656,9 @@ public sealed class ShaderLexer
         }
     }
 
-    /// <summary>指定位置から水平方向の空白を読み飛ばした位置を返す。</summary>
-    /// <param name="from">開始位置。</param>
-    /// <returns>空白でない最初の位置。</returns>
+    // 指定位置から水平方向の空白を読み飛ばした位置を返す。
+    // from は開始位置。
+    // 空白でない最初の位置。
     private int SkipHorizontalWhitespaceFrom(int from)
     {
         int index = from;
@@ -729,28 +670,28 @@ public sealed class ShaderLexer
         return index;
     }
 
-    /// <summary>指定位置が改行かどうかを判定する。</summary>
-    /// <param name="index">判定する位置。</param>
-    /// <returns>改行の場合は <see langword="true"/>。</returns>
+    // 指定位置が改行かどうかを判定する。
+    // index は判定する位置。
+    // 改行の場合は true。
     private bool IsLineBreakAt(int index)
         => index < _text.Length && _text[index] is '\r' or '\n';
 
-    /// <summary>指定した相対位置の文字を取得する。範囲外の場合は終端文字を返す。</summary>
-    /// <param name="offset">現在位置からの相対オフセット。</param>
-    /// <returns>その位置の文字。範囲外の場合は <c>'\0'</c>。</returns>
+    // 指定した相対位置の文字を取得する。範囲外の場合は終端文字を返す。
+    // offset は現在位置からの相対オフセット。
+    // その位置の文字。範囲外の場合は '\0'。
     private char Peek(int offset)
     {
         int index = _position + offset;
         return index < _text.Length ? _text[index] : '\0';
     }
 
-    /// <summary>識別子の先頭に使える文字かを判定する。</summary>
-    /// <param name="c">判定する文字。</param>
-    /// <returns>使える場合は <see langword="true"/>。</returns>
+    // 識別子の先頭に使える文字かを判定する。
+    // c は判定する文字。
+    // 使える場合は true。
     private static bool IsIdentifierStart(char c) => char.IsLetter(c) || c == '_';
 
-    /// <summary>識別子の 2 文字目以降に使える文字かを判定する。</summary>
-    /// <param name="c">判定する文字。</param>
-    /// <returns>使える場合は <see langword="true"/>。</returns>
+    // 識別子の 2 文字目以降に使える文字かを判定する。
+    // c は判定する文字。
+    // 使える場合は true。
     private static bool IsIdentifierPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 }

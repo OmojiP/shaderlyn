@@ -4,22 +4,13 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// このツールが持つ環境の一覧。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>環境は 1 つの CLI にまとめて持つ。</b> 環境ごとの差はコードと表で、バイナリはほとんど大きくならない。
-/// 分けると、配布物・VS Code 拡張・GitHub Action が環境の数だけ増える。
-/// 1 つのリポジトリで複数の環境を使うときも、設定ファイルの <c>environment</c> を切り替えるだけで済む。
-/// </para>
-/// <para>
-/// 自前のホストが足した環境 (<see cref="HostEnvironment"/>) は、組み込みの環境の後ろに並ぶ。
-/// </para>
-/// </remarks>
+// このツールが持つ環境の一覧。
+// 環境は 1 つの CLI にまとめて持つ。 環境ごとの差はコードと表で、バイナリはほとんど大きくならない。分けると、配布物・VS Code 拡張・GitHub Action が環境の数だけ増える。
+// 1 つのリポジトリで複数の環境を使うときも、設定ファイルの environment を切り替えるだけで済む。
+// 自前のホストが足した環境 (HostEnvironment) は、組み込みの環境の後ろに並ぶ。
 internal static class AnalysisEnvironments
 {
-    /// <summary>組み込みの環境の名前。</summary>
+    // 組み込みの環境の名前。
     public static ImmutableArray<string> BuiltInNames { get; } =
     [
         UnityAnalysisEnvironment.EnvironmentName,
@@ -31,17 +22,15 @@ internal static class AnalysisEnvironments
         Semantics.Environments.WgslEnvironment.EnvironmentName,
     ];
 
-    /// <summary>指定できる環境の名前。</summary>
-    /// <param name="hosts">自前のホストが足した環境。</param>
-    /// <returns>組み込みの名前と、足した環境の名前。</returns>
+    // 指定できる環境の名前。
+    // hosts は自前のホストが足した環境。
+    // 組み込みの名前と、足した環境の名前。
     public static ImmutableArray<string> Names(ImmutableArray<HostEnvironment> hosts)
         => [.. BuiltInNames, .. hosts.IsDefault ? [] : hosts.Select(h => h.Name)];
 
-    /// <summary>
-    /// 自前のホストが足した環境を確かめる。
-    /// </summary>
-    /// <param name="hosts">足した環境。</param>
-    /// <exception cref="ArgumentException">名前が組み込みの環境か、ほかの足した環境と重なっている。</exception>
+    // 自前のホストが足した環境を確かめる。
+    // hosts は足した環境。
+    // ArgumentException が発生する場合は 名前が組み込みの環境か、ほかの足した環境と重なっている。
     public static void Validate(ImmutableArray<HostEnvironment> hosts)
     {
         if (hosts.IsDefaultOrEmpty)
@@ -64,12 +53,10 @@ internal static class AnalysisEnvironments
         }
     }
 
-    /// <summary>
-    /// 設定から環境を作る。
-    /// </summary>
-    /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。足した環境も持つ。</param>
-    /// <param name="environment">作った環境。</param>
-    /// <returns>知っている名前なら <see langword="true"/>。</returns>
+    // 設定から環境を作る。
+    // settings は設定ファイルとコマンドラインを合わせた設定。足した環境も持つ。
+    // environment は作った環境。
+    // 知っている名前なら true。
     public static bool TryCreate(EffectiveSettings settings, [NotNullWhen(true)] out IAnalysisEnvironment? environment)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -92,12 +79,10 @@ internal static class AnalysisEnvironments
         return environment is not null;
     }
 
-    /// <summary>Unreal Engine の環境を作る。</summary>
-    /// <param name="settings">設定。</param>
-    /// <returns>環境。</returns>
-    /// <remarks>
-    /// 設定の <c>units:</c> に書いていない <c>.usf</c> は、C++ のシェーダーの登録 (<c>--unreal-generate</c> が書き出したもの) から単位を作る。
-    /// </remarks>
+    // Unreal Engine の環境を作る。
+    // settings は設定。
+    // 環境。
+    // 設定の units: に書いていない .usf は、C++ のシェーダーの登録 (--unreal-generate が書き出したもの) から単位を作る。
     private static HlslAnalysisEnvironment CreateUnreal(EffectiveSettings settings)
     {
         Unreal.UnrealOptions unreal = SemanticsSetup.CreateUnreal(settings);
@@ -110,10 +95,10 @@ internal static class AnalysisEnvironments
             unreal.CreateRegisteredUnits(HlslAnalysisEnvironment.BuildVariants(settings.Configuration, null)));
     }
 
-    /// <summary>知らない環境の名前を伝える文。</summary>
-    /// <param name="name">指定された名前。</param>
-    /// <param name="hosts">自前のホストが足した環境。</param>
-    /// <returns>指定できる名前を添えた文。</returns>
+    // 知らない環境の名前を伝える文。
+    // name は指定された名前。
+    // hosts は自前のホストが足した環境。
+    // 指定できる名前を添えた文。
     public static string DescribeUnknown(string name, ImmutableArray<HostEnvironment> hosts)
         => $"環境 '{name}' はありません。指定できる環境: {string.Join(", ", Names(hosts))}";
 }

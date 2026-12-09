@@ -7,25 +7,15 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang のエントリポイントの入力と出力 (仮引数と戻り値) に、受け渡せない型を使用していないかを検査する (SG0407)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// slangc 2026.19 が E38050 にするもののうち、宣言から決まるものを見る。
-/// </para>
-/// <list type="bullet">
-/// <item><c>DifferentialPair</c>・<c>DifferentialPtrPair</c>・<c>Atomic</c> は、どのステージの入力と出力にも使用できない (構造体のフィールドに含めても同じ)。</item>
-/// <item><c>CoopVec</c>・<c>CoopMat</c> は、頂点シェーダーとピクセルシェーダーの入力と出力に使用できない。</item>
-/// <item><c>OutputVertices</c>・<c>OutputIndices</c>・<c>OutputPrimitives</c> はメッシュシェーダーに、ストリーム (<c>TriangleStream</c> など) はジオメトリシェーダーにだけ使用できる。</item>
-/// <item><c>OutputIndices</c> の要素は <c>uint</c>・<c>uint2</c>・<c>uint3</c> にだけできる。</item>
-/// <item>行列 (<c>matrix&lt;float, 4, 5&gt;</c>) の行と列は 1 から 4 にだけできる。</item>
-/// </list>
-/// <para>
-/// slangc と同じく、構造体のフィールドの型が誤りでも、その構造体を受け渡す仮引数か関数に報告する。
-/// <c>uniform</c> の仮引数は入力と出力ではないので見ない。ステージの決め方は CF0302 と同じ (<see cref="SystemValueSemanticAnalyzer.EntryFunctions"/>)。
-/// </para>
-/// </remarks>
+// Slang のエントリポイントの入力と出力 (仮引数と戻り値) に、受け渡せない型を使用していないかを検査する (SG0407)。
+// slangc 2026.19 が E38050 にするもののうち、宣言から決まるものを見る。
+// DifferentialPair・DifferentialPtrPair・Atomic は、どのステージの入力と出力にも使用できない (構造体のフィールドに含めても同じ)。
+// CoopVec・CoopMat は、頂点シェーダーとピクセルシェーダーの入力と出力に使用できない。
+// OutputVertices・OutputIndices・OutputPrimitives はメッシュシェーダーに、ストリーム (TriangleStream など) はジオメトリシェーダーにだけ使用できる。
+// OutputIndices の要素は uint・uint2・uint3 にだけできる。
+// 行列 (matrix<float, 4, 5>) の行と列は 1 から 4 にだけできる。
+// slangc と同じく、構造体のフィールドの型が誤りでも、その構造体を受け渡す仮引数か関数に報告する。uniform の仮引数は入力と出力ではないので見ない。
+// ステージの決め方は CF0302 と同じ (SystemValueSemanticAnalyzer.EntryFunctions)。
 internal sealed class SlangEntryPointVaryingAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly ImmutableHashSet<string> NeverVarying = ["DifferentialPair", "DifferentialPtrPair", "Atomic"];
@@ -36,13 +26,10 @@ internal sealed class SlangEntryPointVaryingAnalyzer : SemanticRuleAnalyzer
 
     private static readonly ImmutableHashSet<string> Streams = ["PointStream", "LineStream", "TriangleStream"];
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.InvalidDeclarationType];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -79,12 +66,11 @@ internal sealed class SlangEntryPointVaryingAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>入力と出力に受け渡せない型なら、その説明を返す。</summary>
-    /// <param name="program">コードブロック。</param>
-    /// <param name="type">型。</param>
-    /// <param name="stage">ステージ。</param>
-    /// <param name="depth">構造体の入れ子の深さ。</param>
-    /// <returns>「型 X は…」で始まる説明。受け渡せれば <see langword="null"/>。</returns>
+    // 入力と出力に受け渡せない型なら、その説明を返す。
+    // program はコードブロック。
+    // stage はステージ。
+    // depth は構造体の入れ子の深さ。
+    // 「型 X は…」で始まる説明。受け渡せれば null。
     private static string? Problem(AnalyzedProgram program, TypeSyntax type, HlslShaderStage stage, int depth)
     {
         string name = type.NameToken.Text;

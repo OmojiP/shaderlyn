@@ -10,33 +10,19 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 決まった種類の変数でなければならない、組み込み関数の実引数を検査する (GL0306)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>builtInOpCheck</c> のうち、<c>traverseLValueBase</c> で実引数のもとの変数を見る検査を移したもの。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <c>interpolateAtCentroid</c> / <c>interpolateAtSample</c> / <c>interpolateAtOffset</c> の第 1 引数は、入力の変数 (<c>in</c>) か、その要素・ブロックのメンバー。
-/// 成分の選び出し (<c>.xy</c>) とベクトルの添字は、デスクトップの 4.40 からしか使えない。ES では、構造体 (ブロックでない) のメンバーも使えない。
-/// </para>
-/// <para>
-/// アトミックの関数 (<c>atomicAdd</c> など) の第 1 引数と、協調行列と協調ベクトルの読み書きの関数 (<c>coopMatLoad</c>、<c>coopVecLoadNV</c> など) の第 2 引数は、
-/// buffer のブロックか shared の変数 (アトミックは <c>taskPayloadSharedEXT</c> も) か、その要素・メンバー。
-/// </para>
-/// <para>
-/// もとの変数を言い切れるときだけ報告する。インスタンスの名前を持つブロック、<c>gl_</c> の組み込みの変数、
-/// バッファの参照 (<c>buffer_reference</c>) を通るかもしれない式は報告しない。
-/// </para>
-/// </remarks>
+// 決まった種類の変数でなければならない、組み込み関数の実引数を検査する (GL0306)。
+// glslang 16.6.0 の ParseHelper.cpp の builtInOpCheck のうち、traverseLValueBase で実引数のもとの変数を見る検査を移したもの。
+// interpolateAtCentroid / interpolateAtSample / interpolateAtOffset の第 1 引数は、入力の変数 (in) か、その要素・ブロックのメンバー。
+// 成分の選び出し (.xy) とベクトルの添字は、デスクトップの 4.40 からしか使えない。ES では、構造体 (ブロックでない) のメンバーも使えない。
+// アトミックの関数 (atomicAdd など) の第 1 引数と、協調行列と協調ベクトルの読み書きの関数 (coopMatLoad、coopVecLoadNV など) の第 2 引数は、buffer のブロックか shared の変数 (アトミックは taskPayloadSharedEXT も) か、その要素・メンバー。
+// もとの変数を言い切れるときだけ報告する。インスタンスの名前を持つブロック、gl_ の組み込みの変数、バッファの参照 (buffer_reference) を通るかもしれない式は報告しない。
 internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.VariableArgumentRequired];
 
-    /// <summary>実引数のもとの変数の記憶域。</summary>
+    // 実引数のもとの変数の記憶域。
     private enum Storage
     {
         Unknown,
@@ -47,7 +33,6 @@ internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
         Other,
     }
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -123,7 +108,7 @@ internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>関数が、決まった種類の変数を求める実引数。</summary>
+    // 関数が、決まった種類の変数を求める実引数。
     private static (int Index, bool Interpolant, bool TaskPayload)? Required(string name) => name switch
     {
         "interpolateAtCentroid" or "interpolateAtSample" or "interpolateAtOffset" => (0, true, false),
@@ -134,7 +119,7 @@ internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    /// <summary>括弧を外す。</summary>
+    // 括弧を外す。
     private static ExpressionSyntax Strip(ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -145,23 +130,21 @@ internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
         return expression;
     }
 
-    /// <summary>変数を指さない式 (演算・呼び出し・リテラル) か。glslang の traverseLValueBase が変数にたどり着かない式。</summary>
+    // 変数を指さない式 (演算・呼び出し・リテラル) か。glslang の traverseLValueBase が変数にたどり着かない式。
     private static bool IsValue(ExpressionSyntax expression) => expression is BinaryExpressionSyntax or AssignmentExpressionSyntax
         or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax or ConditionalExpressionSyntax
         or InvocationExpressionSyntax or LiteralExpressionSyntax or CastExpressionSyntax;
 
-    /// <summary>1 つの木の実引数を検査する。</summary>
+    // 1 つの木の実引数を検査する。
     private sealed class Checker(GlslRequirements requirement, GlslTypeSystem types, ExpressionTypeBinder binder, AnalyzedProgram program)
     {
         public GlslRequirements Requirement => requirement;
 
         public GlslTypeSystem Types => types;
 
-        /// <summary>
-        /// イメージのアトミックの関数に渡すイメージの形式 (glslang の builtInOpCheck の EOpImageAtomic*)。
-        /// 整数のイメージは r32i / r32ui (64 ビットは r64i / r64ui)、ES の浮動小数点数のイメージは r32f でなければならない。
-        /// 宣言を言い切れるイメージ (関数の外の変数と仮引数、その配列の要素) だけを見る。
-        /// </summary>
+        // イメージのアトミックの関数に渡すイメージの形式 (glslang の builtInOpCheck の EOpImageAtomic*)。
+        // 整数のイメージは r32i / r32ui (64 ビットは r64i / r64ui)、ES の浮動小数点数のイメージは r32f でなければならない。
+        // 宣言を言い切れるイメージ (関数の外の変数と仮引数、その配列の要素) だけを見る。
         public void CheckImageFormat(IdentifierExpressionSyntax callee, ExpressionSyntax argument)
         {
             ExpressionSyntax expression = Strip(argument);
@@ -207,7 +190,7 @@ internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>補間できる入力か。分からなければ <see langword="null"/>。</summary>
+        // 補間できる入力か。分からなければ null。
         public bool? IsInterpolant(ExpressionSyntax argument)
         {
             bool swizzleOkay = !requirement.IsEs && requirement.Version >= 440;
@@ -264,7 +247,7 @@ internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>buffer のブロックか shared の変数か。分からなければ <see langword="null"/>。</summary>
+        // buffer のブロックか shared の変数か。分からなければ null。
         public bool? IsMemoryVariable(ExpressionSyntax argument, bool taskPayload)
         {
             ExpressionSyntax expression = Strip(argument);
@@ -303,7 +286,7 @@ internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>名前が指す変数の記憶域と型。</summary>
+        // 名前が指す変数の記憶域と型。
         private (Storage Storage, string? Type) Resolve(IdentifierExpressionSyntax identifier)
         {
             if (identifier.Name.StartsWith("gl_", StringComparison.Ordinal))

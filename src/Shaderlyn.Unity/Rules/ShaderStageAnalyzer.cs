@@ -8,39 +8,21 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// コードブロックにシェーダーステージの <c>#pragma</c> があるかを検査する (UN0301)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 指定した関数があるかは、どの環境にも共通するルール (CF0301) が見る。
-/// ここで見るのは、Unity の <c>#pragma</c> でステージを指定しているかどうかだけである。
-/// </para>
-/// <para>
-/// <b>依存関係が完全に解決できている場合にのみ検査する。</b>
-/// 取り込めなかったヘッダにステージの指定があるかもしれない。
-/// </para>
-/// </remarks>
+// コードブロックにシェーダーステージの #pragma があるかを検査する (UN0301)。
+// 指定した関数があるかは、どの環境にも共通するルール (CF0301) が見る。ここで見るのは、Unity の #pragma でステージを指定しているかどうかだけである。
+// 依存関係が完全に解決できている場合にのみ検査する。取り込めなかったヘッダにステージの指定があるかもしれない。
 internal sealed class ShaderStageAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>
-    /// これがあればシェーダーステージが指定されているとみなす <c>#pragma</c>。
-    /// </summary>
-    /// <remarks>
-    /// <c>raytracing</c> のように、
-    /// 頂点・フラグメント以外の形でステージが決まる書き方も受け入れる。
-    /// 知らない書き方を「指定が無い」と報告すると誤検出になる。
-    /// </remarks>
+    // これがあればシェーダーステージが指定されているとみなす #pragma。
+    // raytracing のように、頂点・フラグメント以外の形でステージが決まる書き方も受け入れる。知らない書き方を「指定が無い」と報告すると誤検出になる。
     private static readonly FrozenSet<string> StagePragmas = new[]
     {
         "vertex", "fragment", "surface", "kernel", "raytracing", "geometry", "hull", "domain",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [UnityRuleDescriptors.MissingShaderStage];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 取り込まれる前提の断片 (.hlsl など) は、ステージの #pragma を持たないのが普通である。
@@ -73,19 +55,15 @@ internal sealed class ShaderStageAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>ステージの指定が足りない Pass について、Unity がすること。</summary>
+    // ステージの指定が足りない Pass について、Unity がすること。
     private const string PassExcluded = "Unity はこの Pass をコンパイルから外し、SubShader ごと使用できなくなります。";
 
-    /// <summary>
-    /// 頂点とフラグメントの片方だけを指定しているなら、足りない方の <c>#pragma</c> を返す。
-    /// </summary>
-    /// <param name="program">検査するコードブロック。</param>
-    /// <returns>足りない <c>#pragma</c>。足りていれば null。</returns>
-    /// <remarks>
-    /// Unity は「Both vertex and fragment programs must be present in a shader snippet. Excluding it from compilation.」の警告を出し、
-    /// その Pass を外す。ほかの Pass が正しくても SubShader ごと使えなくなる (Unity 6.3 で確かめた)。
-    /// サーフェスシェーダー (<c>surface</c>) とレイトレーシング (<c>raytracing</c>) は、頂点とフラグメントを書かない。
-    /// </remarks>
+    // 頂点とフラグメントの片方だけを指定しているなら、足りない方の #pragma を返す。
+    // program は検査するコードブロック。
+    // 足りない #pragma。足りていれば null。
+    // Unity は「Both vertex and fragment programs must be present in a shader snippet. Excluding it from compilation.」の警告を出し、その Pass を外す。
+    // ほかの Pass が正しくても SubShader ごと使えなくなる (Unity 6.3 で確かめた)。
+    // サーフェスシェーダー (surface) とレイトレーシング (raytracing) は、頂点とフラグメントを書かない。
     private static string? MissingVertexOrFragment(AnalyzedProgram program)
     {
         HashSet<string> names = [.. program.Tree.Pragmas.Select(pragma => pragma.Name)];

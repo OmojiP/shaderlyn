@@ -7,26 +7,16 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang のインターフェイスの適合の循環を検査する (SG0342)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// インターフェイス I に適合する構造体のフィールド (配列・<c>Optional&lt;J&gt;</c>・入れ子の構造体のフィールドを含む) に、インターフェイス型 J の値があれば、I から J へ辺を引く。
-/// 辺をたどって自分に戻り、適合する型がどれも輪に入るインターフェイスは「interface has cyclic dependency on itself」(E41002)、
-/// その輪の中のインターフェイスに適合し、フィールドが輪の中のインターフェイスへ戻る構造体は「type contains circular reference through conforming interface」(E41003) である。
-/// どちらも、そのインターフェイスの値の大きさが決まらないため (動的なディスパッチ)。
-/// </para>
-/// </remarks>
+// Slang のインターフェイスの適合の循環を検査する (SG0342)。
+// インターフェイス I に適合する構造体のフィールド (配列・Optional<J>・入れ子の構造体のフィールドを含む) に、インターフェイス型 J の値があれば、I から J へ辺を引く。
+// 辺をたどって自分に戻り、適合する型がどれも輪に入るインターフェイスは「interface has cyclic dependency on itself」(E41002)、その輪の中のインターフェイスに適合し、フィールドが輪の中のインターフェイスへ戻る構造体は「type contains circular reference through conforming interface」(E41003) である。
+// どちらも、そのインターフェイスの値の大きさが決まらないため (動的なディスパッチ)。
 internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.CyclicConformance];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -104,7 +94,7 @@ internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>構造体のフィールド (入れ子の構造体のフィールドを含む) の、インターフェイス型。</summary>
+    // 構造体のフィールド (入れ子の構造体のフィールドを含む) の、インターフェイス型。
     private static HashSet<string> FieldInterfaces(
         StructDeclarationSyntax structure,
         Dictionary<string, StructDeclarationSyntax> interfaces,
@@ -145,7 +135,7 @@ internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
         return found;
     }
 
-    /// <summary>構造体の基底の並び (<c>struct S : IA, IB</c> の IA と IB)。</summary>
+    // 構造体の基底の並び (struct S : IA, IB の IA と IB)。
     private static IEnumerable<string> Bases(StructDeclarationSyntax structure)
     {
         bool afterColon = false;

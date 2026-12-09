@@ -8,27 +8,18 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、static でないメンバーの使い方 (SG0344) と、式の形 (SG0301 の <c>-&gt;</c>・添字・sizeof、CF0510 の添字の範囲) を検査する。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>SG0344: static のメソッドの中の <c>this</c> (E30120) と、修飾しない static でないメソッドの呼び出しとフィールド (E30100)。
-/// 型の名前で書いた static でないフィールド (<c>Color.Red</c> の Color が構造体。E30100)</item>
-/// <item>SG0301: ポインターでない構造体の値への <c>-&gt;</c> (E30101)、スカラーの値への添字 (E30013)、関数の名前の <c>sizeof</c> (E30099)</item>
-/// <item>CF0510: 大きさを数で書いた配列の、負の数と定数の式の添字の範囲の外 (E30029。数のリテラルの添字は CF0510 の本体が見る)</item>
-/// </list>
-/// </remarks>
+// Slang の、static でないメンバーの使い方 (SG0344) と、式の形 (SG0301 の ->・添字・sizeof、CF0510 の添字の範囲) を検査する。
+// SG0344: static のメソッドの中の this (E30120) と、修飾しない static でないメソッドの呼び出しとフィールド (E30100)。
+// 型の名前で書いた static でないフィールド (Color.Red の Color が構造体。E30100)
+// SG0301: ポインターでない構造体の値への -> (E30101)、スカラーの値への添字 (E30013)、関数の名前の sizeof (E30099)
+// CF0510: 大きさを数で書いた配列の、負の数と定数の式の添字の範囲の外 (E30029。数のリテラルの添字は CF0510 の本体が見る)
 internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [SlangRuleDescriptors.NonStaticMemberFromStatic, SlangRuleDescriptors.WrongOperandTypes, HlslRuleDescriptors.ArrayIndexOutOfBounds];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -167,7 +158,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>構造体の static でないメソッドとフィールドの名前と、static のメンバーの名前。</summary>
+    // 構造体の static でないメソッドとフィールドの名前と、static のメンバーの名前。
     private static (HashSet<string> Methods, HashSet<string> Fields, HashSet<string> Statics) Members(StructDeclarationSyntax structure)
     {
         HashSet<string> methods = new(StringComparer.Ordinal);
@@ -200,7 +191,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
         return (methods, fields, statics);
     }
 
-    /// <summary>static のメソッドの中の this と、修飾しない static でないメンバーの使用。</summary>
+    // static のメソッドの中の this と、修飾しない static でないメンバーの使用。
     private static void CheckStaticMethods(StructDeclarationSyntax structure, HashSet<string> globalFunctions, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         (HashSet<string> methods, HashSet<string> fields, _) = Members(structure);

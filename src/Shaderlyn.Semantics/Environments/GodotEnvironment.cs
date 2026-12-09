@@ -8,45 +8,28 @@ using Shaderlyn.Godot;
 
 namespace Shaderlyn.Semantics.Environments;
 
-/// <summary>
-/// Godot シェーダー言語の環境。1 ファイルを 1 つの単位にする。
-/// </summary>
-/// <remarks>
-/// <para>
-/// シェーダーの種類はファイルの <c>shader_type</c> で決まる (<see cref="GodotLanguageOptions.ShaderType"/>)。組み込みの変数は種類で変わる (<see cref="Symbols.GodotTypeSystem"/>)。
-/// </para>
-/// <para>
-/// <b>エントリポイントを決めない。</b> Godot のステージ関数 (<c>vertex()</c> / <c>fragment()</c> など) は書かなくてもよい。
-/// <c>main</c> のような必ず要る関数は無いので、無いことを報告しない。
-/// </para>
-/// <para>
-/// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ)。
-/// </para>
-/// <para>
-/// レンダラーは、設定 (<c>godot: renderer</c>)、ファイルのプロジェクトの <c>project.godot</c>、Forward+ の順に決める (<see cref="ResolveRenderer"/>)。
-/// </para>
-/// </remarks>
-/// <param name="variants">構成の軸。</param>
-/// <param name="renderer">設定で決めたレンダラー。<see langword="null"/> なら <c>project.godot</c> から読む。</param>
-/// <param name="projectRoot">設定で決めたプロジェクトのフォルダー。<see langword="null"/> なら、ファイルから上へ辿って探す。</param>
+// Godot シェーダー言語の環境。1 ファイルを 1 つの単位にする。
+// シェーダーの種類はファイルの shader_type で決まる (GodotLanguageOptions.ShaderType)。組み込みの変数は種類で変わる (Symbols.GodotTypeSystem)。
+// エントリポイントを決めない。 Godot のステージ関数 (vertex() / fragment() など) は書かなくてもよい。main のような必ず要る関数は無いので、無いことを報告しない。
+// 設定ファイルの symbols: を構成の軸にする (GLSL の環境と同じ)。
+// レンダラーは、設定 (godot: renderer)、ファイルのプロジェクトの project.godot、Forward+ の順に決める (ResolveRenderer)。
+// variants は構成の軸。
+// renderer は設定で決めたレンダラー。null なら project.godot から読む。
+// projectRoot は設定で決めたプロジェクトのフォルダー。null なら、ファイルから上へ辿って探す。
 internal sealed class GodotEnvironment(VariantSpace? variants = null, GodotRenderer? renderer = null, string? projectRoot = null) : IShaderEnvironment
 {
-    /// <summary>環境の名前。</summary>
+    // 環境の名前。
     public const string EnvironmentName = "godot";
 
     private readonly VariantSpace _variants = variants ?? VariantSpace.Empty;
 
-    /// <inheritdoc/>
     public string Name => EnvironmentName;
 
-    /// <inheritdoc/>
     public Symbols.ShaderTypeSystem TypeSystem => Symbols.GodotTypeSystem.Instance;
 
-    /// <inheritdoc/>
     public ShaderSyntaxTree Parse(SourceText text, PreprocessorOptions options, ISyntaxTimingRecorder? timings)
         => GodotSyntaxTree.Parse(text, options);
 
-    /// <inheritdoc/>
     public PreprocessorOptions ConfigurePreprocessor(PreprocessorOptions options, SemanticsOptions semantics)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -61,7 +44,6 @@ internal sealed class GodotEnvironment(VariantSpace? variants = null, GodotRende
         };
     }
 
-    /// <inheritdoc/>
     public PreprocessorOptions PrepareUnit(
         ShaderCompilationUnit unit,
         ImmutableArray<ShaderSyntaxToken> tokens,
@@ -77,36 +59,31 @@ internal sealed class GodotEnvironment(VariantSpace? variants = null, GodotRende
         };
     }
 
-    /// <summary>ファイルを描くレンダラーを決める。設定、プロジェクトの <c>project.godot</c>、Forward+ の順。</summary>
-    /// <param name="filePath">ファイルのパス。</param>
-    /// <returns>レンダラー。</returns>
+    // ファイルを描くレンダラーを決める。設定、プロジェクトの project.godot、Forward+ の順。
+    // filePath はファイルのパス。
+    // レンダラー。
     public GodotRenderer ResolveRenderer(string? filePath)
         => renderer
             ?? ((projectRoot ?? GodotProject.FindRoot(filePath)) is { } root ? GodotProject.ReadRenderer(root) : null)
             ?? GodotRenderer.ForwardPlus;
 
-    /// <inheritdoc/>
     public VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens) => VariantsOf(unit);
 
-    /// <inheritdoc/>
     public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result) => VariantsOf(unit);
 
-    /// <inheritdoc/>
     public ImmutableArray<ShaderEntryPoint> ReadEntryPoints(ShaderCompilationUnit unit, PreprocessResult result)
     {
         ArgumentNullException.ThrowIfNull(unit);
         return unit.EntryPoints.IsDefault ? [] : unit.EntryPoints;
     }
 
-    /// <inheritdoc/>
     public bool LooksLikeVariantSymbol(string name) => false;
 
-    /// <inheritdoc/>
     public bool IsGeneratedInclude(string path) => false;
 
-    /// <summary>ファイル全体を 1 つの単位にする。取り込まれる断片 (<c>.gdshaderinc</c>) は、取り込む側で宣言した名前を使ってよい。</summary>
-    /// <param name="text">ファイル。</param>
-    /// <returns>単位。</returns>
+    // ファイル全体を 1 つの単位にする。取り込まれる断片 (.gdshaderinc) は、取り込む側で宣言した名前を使ってよい。
+    // text はファイル。
+    // 単位。
     public static ShaderCompilationUnit WholeFile(SourceText text)
     {
         ArgumentNullException.ThrowIfNull(text);

@@ -9,16 +9,14 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL のコードを対象にするルールの検証。
-/// </summary>
+// HLSL のコードを対象にするルールの検証。
 public sealed class HlslRuleTests
 {
     private const string UrpCorePath = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    /// <summary>埋め込みコードの中身を指定してシェーダーを組み立てる。</summary>
-    /// <param name="codeLines">HLSLPROGRAM の中に置く行。</param>
-    /// <returns>組み立てたシェーダーのソース。</returns>
+    // 埋め込みコードの中身を指定してシェーダーを組み立てる。
+    // codeLines はHLSLPROGRAM の中に置く行。
+    // 組み立てたシェーダーのソース。
     private static string Shader(params string[] codeLines)
         => "Shader \"Test/Hlsl\"\n"
            + "{\n"
@@ -34,10 +32,10 @@ public sealed class HlslRuleTests
            + "    }\n"
            + "}\n";
 
-    /// <summary>シェーダーを解析して診断を得る。</summary>
-    /// <param name="source">解析するシェーダーのソース。</param>
-    /// <param name="urpCoreContent">URP のヘッダの中身として与える内容。</param>
-    /// <returns>検出した診断。</returns>
+    // シェーダーを解析して診断を得る。
+    // source は解析するシェーダーのソース。
+    // urpCoreContent はURP のヘッダの中身として与える内容。
+    // 検出した診断。
     private static ImmutableArray<Diagnostic> Analyze(string source, string urpCoreContent = "")
     {
         SourceText text = SourceText.From(source, Path.Combine("Assets", "Test.shader"));
@@ -57,7 +55,7 @@ public sealed class HlslRuleTests
     private static string Describe(ImmutableArray<Diagnostic> diagnostics)
         => string.Join("\n", diagnostics.Select(d => $"  {d.Location.LineSpan.Start} {d.Id}: {d.GetMessage()}"));
 
-    /// <summary>正しく書かれた最小のシェーダー。</summary>
+    // 正しく書かれた最小のシェーダー。
     private static string[] ValidProgram =>
     [
         "#pragma vertex vert",
@@ -327,7 +325,7 @@ public sealed class HlslRuleTests
     // CF0201 / CF0202: シェーダーのシンボル
     // ------------------------------------------------------------------
 
-    /// <summary>シンボルの宣言と使用を並べたシェーダー。</summary>
+    // シンボルの宣言と使用を並べたシェーダー。
     private const string SymbolShader = """
         Shader "Test/Keyword"
         {
@@ -370,22 +368,13 @@ public sealed class HlslRuleTests
     // CF0203: どの構成でも成り立たない条件
     // ------------------------------------------------------------------
 
-    /// <summary>
-    /// どの構成でも成り立たない条件だけを報告することを検証する。
-    /// </summary>
-    /// <param name="pragmas">シンボルの宣言。行は <c>|</c> で区切る。</param>
-    /// <param name="condition">分岐の条件。</param>
-    /// <param name="expected">報告するはずなら <see langword="true"/>。</param>
-    /// <remarks>
-    /// <para>
-    /// Unity は有効なシンボルを値 1 で定義する。1 以外と比べる条件は、有効にしても無効にしても通らない。
-    /// 同じ行のシンボルは同時に有効にならず、<c>_</c> の無い <c>multi_compile</c> の行はどれか 1 つが必ず有効である。
-    /// </para>
-    /// <para>
-    /// 環境のマクロ (<c>SHADER_API_D3D11</c>) を含む条件は報告しない。1 通りの値を仮に選んでいるだけで、
-    /// 別のプラットフォームでは真になりうる。
-    /// </para>
-    /// </remarks>
+    // どの構成でも成り立たない条件だけを報告することを検証する。
+    // pragmas はシンボルの宣言。行は | で区切る。
+    // condition は分岐の条件。
+    // expected は報告するはずなら true。
+    // Unity は有効なシンボルを値 1 で定義する。1 以外と比べる条件は、有効にしても無効にしても通らない。
+    // 同じ行のシンボルは同時に有効にならず、_ の無い multi_compile の行はどれか 1 つが必ず有効である。
+    // 環境のマクロ (SHADER_API_D3D11) を含む条件は報告しない。1 通りの値を仮に選んでいるだけで、別のプラットフォームでは真になりうる。
     [Theory]
     [InlineData("#pragma multi_compile _ _A", "#if _A == 2", true)]
     [InlineData("#pragma multi_compile _ _A", "#if _A > 1", true)]
@@ -469,15 +458,9 @@ public sealed class HlslRuleTests
         Assert.Contains("_NEVER_USED", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 下線だけの名前をシンボルとして数えないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>multi_compile</c> の「シンボル無しの構成」は <c>_</c> とも <c>__</c> とも書ける。
-    /// Unity 同梱のシェーダーは <c>_</c> を 1,323 回、<c>__</c> を 28 回使っている。
-    /// <c>_</c> だけを除いていたため、<c>__</c> が
-    /// 「宣言したのに使っていない」として報告されていた。
-    /// </remarks>
+    // 下線だけの名前をシンボルとして数えないことを検証する。
+    // multi_compile の「シンボル無しの構成」は _ とも __ とも書ける。Unity 同梱のシェーダーは _ を 1,323 回、__ を 28 回使っている。
+    // _ だけを除いていたため、__ が「宣言したのに使っていない」として報告されていた。
     [Theory]
     [InlineData("_")]
     [InlineData("__")]
@@ -514,16 +497,10 @@ public sealed class HlslRuleTests
         Assert.Empty(diagnostics.Where(d => d.Id is "CF0201" or "CF0202"));
     }
 
-    /// <summary>
-    /// <c>#if _A</c> の形もシンボルとして扱うことを検証する。
-    /// </summary>
-    /// <param name="directive">条件の書き方。</param>
-    /// <remarks>
-    /// Unity は有効なシンボルを値 1 のマクロとして定義するため、
-    /// URP 自身も <c>#if _ALPHATEST_ON</c> の形を使っている。
-    /// 記号として扱わないと、参照しているのに「使われていない」(CF0202) と報告され、
-    /// その分岐のコードも検査されない。
-    /// </remarks>
+    // #if _A の形もシンボルとして扱うことを検証する。
+    // directive は条件の書き方。
+    // Unity は有効なシンボルを値 1 のマクロとして定義するため、URP 自身も #if _ALPHATEST_ON の形を使っている。
+    // 記号として扱わないと、参照しているのに「使われていない」(CF0202) と報告され、その分岐のコードも検査されない。
     [Theory]
     [InlineData("#ifdef _NORMALMAP")]
     [InlineData("#if _NORMALMAP")]
@@ -547,11 +524,8 @@ public sealed class HlslRuleTests
         Assert.Contains(diagnostics, d => d.Id == "CF0310");
     }
 
-    /// <summary>HLSLINCLUDE を複数のパスが共有するシェーダー。</summary>
-    /// <remarks>
-    /// HLSLINCLUDE の中身は SubShader のすべてのパスに入る。
-    /// パスごとに判定すると、同じ 1 行がパスの数だけ報告される。
-    /// </remarks>
+    // HLSLINCLUDE を複数のパスが共有するシェーダー。
+    // HLSLINCLUDE の中身は SubShader のすべてのパスに入る。パスごとに判定すると、同じ 1 行がパスの数だけ報告される。
     private const string SharedSymbolShader = """
         Shader "Test/SharedKeyword"
         {
@@ -652,8 +626,8 @@ public sealed class HlslRuleTests
     // CF0001: 埋め込み HLSL の構文エラーの報告
     // ------------------------------------------------------------------
 
-    /// <summary>14 行目の <c>}</c> の位置に CF0001 が出るシェーダー。</summary>
-    /// <remarks><c>return 0</c> のセミコロンが無い。</remarks>
+    // 14 行目の } の位置に CF0001 が出るシェーダー。
+    // return 0 のセミコロンが無い。
     private const string BrokenShader = """
         Shader "Test/Broken"
         {
@@ -704,10 +678,8 @@ public sealed class HlslRuleTests
         Assert.Contains("14:13", message, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 共通コード片は、ファイルの中の同じ種類のものをすべてファイルの順につなぎ、どのコードブロックの前にも置く (Unity 6.6 で確かめた)。
-    /// Pass より後のものも、別の SubShader のものも入る。CGINCLUDE は HLSLPROGRAM に入らない。
-    /// </summary>
+    // 共通コード片は、ファイルの中の同じ種類のものをすべてファイルの順につなぎ、どのコードブロックの前にも置く (Unity 6.6 で確かめた)。Pass より後のものも、別の SubShader のものも入る。
+    // CGINCLUDE は HLSLPROGRAM に入らない。
     [Theory]
     [InlineData("AfterPass")]
     [InlineData("OtherSubShader")]
@@ -779,7 +751,7 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0001"), Describe(diagnostics));
     }
 
-    /// <summary>2 つの共通コード片が同じマクロを定義し直していれば、どの Pass も後のほうの値を見る。</summary>
+    // 2 つの共通コード片が同じマクロを定義し直していれば、どの Pass も後のほうの値を見る。
     [Fact]
     public void 共通コード片はファイルの順に読む()
     {
@@ -814,7 +786,7 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0310"), Describe(diagnostics));
     }
 
-    /// <summary>CGINCLUDE は HLSLPROGRAM に、HLSLINCLUDE は CGPROGRAM に入らない (Unity 6.6 で確かめた)。</summary>
+    // CGINCLUDE は HLSLPROGRAM に、HLSLINCLUDE は CGPROGRAM に入らない (Unity 6.6 で確かめた)。
     [Fact]
     public void 共通コード片は同じ種類のコードブロックにだけ入る()
     {
@@ -965,14 +937,10 @@ public sealed class HlslRuleTests
         Assert.Contains("どの構成でも", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// エントリポイントから届かない関数の中で、定義の無い関数を呼んでいても報告しない。コンパイラは使われない関数を捨てる
-    /// (UE 5.5 の SubstrateSubsurface.ush。Substrate を使わない構成では、使われない関数が宣言だけの関数を呼ぶ)。
-    /// </summary>
-    /// <remarks>
-    /// DXC (ps_6_0) と FXC (ps_5_0) で確かめた。使われない関数の中なら通り、エントリポイントから呼ぶとエラーになる
-    /// (DXC は External function used in non-library profile、FXC は X3510)。
-    /// </remarks>
+    // エントリポイントから届かない関数の中で、定義の無い関数を呼んでいても報告しない。コンパイラは使われない関数を捨てる(UE 5.5 の SubstrateSubsurface.ush。
+    // Substrate を使わない構成では、使われない関数が宣言だけの関数を呼ぶ)。
+    // DXC (ps_6_0) と FXC (ps_5_0) で確かめた。
+    // 使われない関数の中なら通り、エントリポイントから呼ぶとエラーになる(DXC は External function used in non-library profile、FXC は X3510)。
     [Fact]
     public void エントリポイントから届かない関数の中の呼び出しは報告しない()
     {
@@ -997,21 +965,10 @@ public sealed class HlslRuleTests
         Assert.True(Has(used, "CF0311"), Describe(used));
     }
 
-    /// <summary>
-    /// 取り込んだヘッダ自身が宣言したシンボルの分岐にしか定義が無い関数を報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 共通の関数を <c>Common.hlsl</c> に切り出し、<c>#pragma multi_compile</c> もそこに置く書き方である。
-    /// シェーダー側には宣言が 1 つも無いので、ヘッダを取り込むまでそのシンボルの存在が分からない。
-    /// </para>
-    /// <para>
-    /// ヘッダの宣言を拾わないと、<c>#ifdef</c> の既定の側しか読まれず、
-    /// もう一方でしか定義されていない関数は「どこにも無い」ことにされる。
-    /// 実際にはヘッダの非活性領域に名前があるため「見えていないだけ」として検査を見送り、
-    /// 何も報告されなかった。
-    /// </para>
-    /// </remarks>
+    // 取り込んだヘッダ自身が宣言したシンボルの分岐にしか定義が存在しない関数を報告することを検証する。
+    // 共通の関数を Common.hlsl に切り出し、#pragma multi_compile もそこに置く書き方である。シェーダー側には宣言が 1 つも無いので、ヘッダを取り込むまでそのシンボルの存在が分からない。
+    // ヘッダの宣言を拾わないと、#ifdef の既定の側しか読まれず、もう一方でしか定義されていない関数は「どこにも無い」ことにされる。
+    // 実際にはヘッダの非活性領域に名前があるため「見えていないだけ」として検査を見送り、何も報告されなかった。
     [Fact]
     public void ヘッダが宣言したシンボルの分岐にしか定義が無い関数を報告する()
     {
@@ -1032,13 +989,8 @@ public sealed class HlslRuleTests
         Assert.Contains("!_HEADER_QUALITY", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ヘッダが宣言したシンボルで中身が変わるマクロを、構成ごとに展開して検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 分岐ごとに同じマクロを違う中身で定義しているので、両方の分岐を 1 本の木には並べられない。
-    /// 構成として作り直さなければ、既定の側しか読まれない。
-    /// </remarks>
+    // ヘッダが宣言したシンボルで中身が変わるマクロを、構成ごとに展開して検査することを検証する。
+    // 分岐ごとに同じマクロを違う中身で定義しているので、両方の分岐を 1 本の木には並べられない。構成として作り直さなければ、既定の側しか読まれない。
     [Fact]
     public void ヘッダが宣言したシンボルで型が変わるマクロを構成ごとに検査する()
     {
@@ -1136,9 +1088,9 @@ public sealed class HlslRuleTests
     // CF0313: 構造体のメンバーがその構成に無い
     // ------------------------------------------------------------------
 
-    /// <summary>条件付きのメンバーを持つ構造体を組み立てる。</summary>
-    /// <param name="frag">frag の中身。</param>
-    /// <returns>組み立てたシェーダーのソース。</returns>
+    // 条件付きのメンバーを持つ構造体を組み立てる。
+    // frag はfrag の中身。
+    // 組み立てたシェーダーのソース。
     private static string ConditionalMemberShader(params string[] frag)
         => Shader([
             "#pragma multi_compile _ SHADER_DEBUG",
@@ -1212,9 +1164,9 @@ public sealed class HlslRuleTests
     // CF0401: 実引数を仮引数の型へ変換できない
     // ------------------------------------------------------------------
 
-    /// <summary>条件で仮引数の型が変わる関数を持つシェーダーを組み立てる。</summary>
-    /// <param name="otherParameter">#else 側の仮引数の宣言。</param>
-    /// <returns>組み立てたシェーダーのソース。</returns>
+    // 条件で仮引数の型が変わる関数を持つシェーダーを組み立てる。
+    // otherParameter は#else 側の仮引数の宣言。
+    // 組み立てたシェーダーのソース。
     private static string OverloadedShader(string otherParameter)
         => Shader(
             "#pragma multi_compile _ SHADER_DEBUG",
@@ -1390,14 +1342,9 @@ public sealed class HlslRuleTests
     // CF0312: そのメンバーが存在しない
     // ------------------------------------------------------------------
 
-    /// <summary>
-    /// 関数の外の <c>static</c> / <c>groupshared</c> の変数も、型を引いて検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// uniform ではないので uniform の一覧には無い。
-    /// そこしか見ていなかったため型が分からず、成分の検査を見送っていた。
-    /// HDRP の <c>static const float4 KERNEL_WEIGHTS</c> がこの形である。
-    /// </remarks>
+    // 関数の外の static / groupshared の変数も、型を引いて検査することを検証する。
+    // uniform ではないので uniform の一覧には無い。そこしか見ていなかったため型が分からず、成分の検査を見送っていた。
+    // HDRP の static const float4 KERNEL_WEIGHTS がこの形である。
     [Theory]
     [InlineData("static const float2 WEIGHTS = float2(1, 2);")]
     [InlineData("static float2 WEIGHTS;")]
@@ -1413,14 +1360,9 @@ public sealed class HlslRuleTests
         Assert.Contains("float2", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 並べた分岐の中を、そのキーワードを有効にした構成の型で検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// ヘッダが <c>CTYPE</c> をキーワードで書き分けている。既定の木の <c>CTYPE c</c> は <c>float3</c> だが、
-    /// 既定の木に並べた <c>#ifdef ENABLE_ALPHA</c> の中では <c>float4</c> である。
-    /// Unity 同梱の HDRP のポストプロセス (PostProcessDefines.hlsl) の形。
-    /// </remarks>
+    // 並べた分岐の中を、そのキーワードを有効にした構成の型で検査することを検証する。
+    // ヘッダが CTYPE をキーワードで書き分けている。既定の木の CTYPE c は float3 だが、既定の木に並べた #ifdef ENABLE_ALPHA の中では float4 である。
+    // Unity 同梱の HDRP のポストプロセス (PostProcessDefines.hlsl) の形。
     [Fact]
     public void 並べた分岐はそのキーワードを有効にした構成の型で検査する()
     {
@@ -1446,16 +1388,11 @@ public sealed class HlslRuleTests
         Assert.Contains("成分 q ", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 既定の構成で並べるのをやめたシンボルを、ほかのバリアントでも並べないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// ヘッダが <c>#if !defined(ENABLE_ALPHA)</c> で <c>CTYPE</c> を書き分けていて、コードで <c>CTYPE</c> を使う。
-    /// 既定の構成では、並べた分岐のマクロがコードで使われたので <c>ENABLE_ALPHA</c> を並べずに展開し直す。
-    /// <c>DITHER</c> のバリアントでまた並べると、<c>CTYPE</c> の定義が両方実行されて <c>float4</c> が残り、
-    /// <c>ENABLE_ALPHA</c> を無効にした構成で <c>float4(c, 1)</c> を成分 5 個と数えてしまう。
-    /// Unity 同梱の HDRP の FinalPass.shader の形。
-    /// </remarks>
+    // 既定の構成で並べるのをやめたシンボルを、ほかのバリアントでも並べないことを検証する。
+    // ヘッダが #if !defined(ENABLE_ALPHA) で CTYPE を書き分けていて、コードで CTYPE を使う。
+    // 既定の構成では、並べた分岐のマクロがコードで使われたので ENABLE_ALPHA を並べずに展開し直す。
+    // DITHER のバリアントでまた並べると、CTYPE の定義が両方実行されて float4 が残り、ENABLE_ALPHA を無効にした構成で float4(c, 1) を成分 5 個と数えてしまう。
+    // Unity 同梱の HDRP の FinalPass.shader の形。
     [Fact]
     public void 既定の構成で並べるのをやめたシンボルはバリアントでも並べない()
     {
@@ -1485,14 +1422,10 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0404"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 呼び出しを、呼び出しと同じ構成の木の関数の宣言と比べることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// ヘッダの関数の仮引数がキーワードで書き分けたマクロ (<c>inout CTYPE c</c>) だと、構成ごとに型が違う。
-    /// 同じ位置の宣言を 1 つにまとめて最初の木のものを使うと、<c>ENABLE_ALPHA</c> の構成の呼び出しを
-    /// 既定の構成の <c>float3</c> の仮引数と比べてしまう。Unity 同梱の HDRP の FinalPass.shader (RunFXAA) の形。
-    /// </remarks>
+    // 呼び出しを、呼び出しと同じ構成の木の関数の宣言と比べることを検証する。
+    // ヘッダの関数の仮引数がキーワードで書き分けたマクロ (inout CTYPE c) だと、構成ごとに型が違う。
+    // 同じ位置の宣言を 1 つにまとめて最初の木のものを使うと、ENABLE_ALPHA の構成の呼び出しを既定の構成の float3 の仮引数と比べてしまう。
+    // Unity 同梱の HDRP の FinalPass.shader (RunFXAA) の形。
     [Fact]
     public void 呼び出しは同じ構成の木の関数の宣言と比べる()
     {
@@ -1515,14 +1448,8 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0401"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 名前の範囲を波括弧ごとに追って、使っている位置が指す宣言の型で検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前は関数の中のすべての宣言を 1 つの表に集め、
-    /// 同じ名前が違う型で宣言されていたら、その名前の型を関数全体で不明にしていた。
-    /// 分岐ごとに一時変数を宣言する普通の書き方で、成分の検査が軒並み見送られていた。
-    /// </remarks>
+    // 名前の範囲を波括弧ごとに追って、使っている位置が指す宣言の型で検査することを検証する。
+    // 以前は関数の中のすべての宣言を 1 つの表に集め、同じ名前が違う型で宣言されていたら、その名前の型を関数全体で不明にしていた。分岐ごとに一時変数を宣言する普通の書き方で、成分の検査が軒並み見送られていた。
     [Theory]
 
     // 内側の波括弧での覆い隠し。外の v は float2 のまま。
@@ -1549,12 +1476,8 @@ public sealed class HlslRuleTests
         Assert.Contains("float2", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// for の初期化の変数は、ループの後でも囲む波括弧の中で見えることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unity (fxc) はこの読み方で通す。同じ波括弧の前の同じ名前より優先する (警告 X3078)。
-    /// </remarks>
+    // for の初期化の変数は、ループの後でも囲む波括弧の中で見えることを検証する。
+    // Unity (fxc) はこの読み方で通す。同じ波括弧の前の同じ名前より優先する (警告 X3078)。
     [Fact]
     public void ループの初期化の変数はループの後でも見える()
     {
@@ -1654,9 +1577,9 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0312"), Describe(diagnostics));
     }
 
-    /// <summary>条件ごとに違う型で <c>color</c> を宣言し、<c>_B</c> のときだけ成分を取り出す関数。</summary>
-    /// <param name="member">取り出す成分。</param>
-    /// <returns>HLSLPROGRAM の中に置く行。</returns>
+    // 条件ごとに違う型で color を宣言し、_B のときだけ成分を取り出す関数。
+    // member は取り出す成分。
+    // HLSLPROGRAM の中に置く行。
     private static string[] ColorByCondition(string member) =>
     [
         "#pragma fragment frag",
@@ -1687,13 +1610,8 @@ public sealed class HlslRuleTests
         Assert.Contains("float3", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 文の途中で分かれる別々の <c>#if</c> が、同時に有効なときだけ起きる誤りを報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// どちらの領域も分岐ごとに文を複製して並べる (条件の巻き上げ)。構成ごとに展開していたときは、
-    /// <c>_A</c> だけ・<c>_B</c> だけの構成しか作らず、両方が有効な構成のこの誤りは調べていなかった。
-    /// </remarks>
+    // 文の途中で分かれる別々の #if が、同時に有効なときだけ起きる誤りを報告することを検証する。
+    // どちらの領域も分岐ごとに文を複製して並べる (条件の巻き上げ)。構成ごとに展開していたときは、_A だけ・_B だけの構成しか作らず、両方が有効な構成のこの誤りは調べていなかった。
     [Fact]
     public void 文の途中で分かれる別々のifの組み合わせも検査する()
     {
@@ -1887,18 +1805,10 @@ public sealed class HlslRuleTests
     // CF0103: 条件を追えなかった箇所
     // ------------------------------------------------------------------
 
-    /// <summary>条件を追えない箇所があるシェーダー。</summary>
-    /// <remarks>
-    /// <para>
-    /// 同じ場所が構成によって別の形に解釈される。
-    /// <c>if</c> の本体が、一方ではブロック、もう一方では文になり、対応が取れない。
-    /// </para>
-    /// <para>
-    /// 定義が 17 通りあり、複製の上限 (16 通り) を超えるので、この文は定義ごとに複製されない (巻き上げの対象外)。
-    /// <c>if</c> 文自身のトークンは構成で変わらないので、
-    /// 選択肢として分ける単位も見つからない (<c>ConditionalMerge.AlignOrChoose</c>)。
-    /// </para>
-    /// </remarks>
+    // 条件を追えない箇所があるシェーダー。
+    // 同じ場所が構成によって別の形に解釈される。if の本体が、一方ではブロック、もう一方では文になり、対応が取れない。
+    // 定義が 17 通りあり、複製の上限 (16 通り) を超えるので、この文は定義ごとに複製されない (巻き上げの対象外)。
+    // if 文自身のトークンは構成で変わらないので、選択肢として分ける単位も見つからない (ConditionalMerge.AlignOrChoose)。
     private static readonly string UntrackableSource =
         "#pragma multi_compile _ " + string.Join(" ", Enumerable.Range(0, 16).Select(i => $"_MODE_{(char)('A' + i)}")) + "\n"
         + "#ifdef _MODE_A\n"
@@ -1936,14 +1846,8 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0103"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// <c>#elif</c> や別々の <c>#ifdef</c> で 3 通りに書き分けたマクロでも、使う文を定義ごとに複製して条件を追うことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>if</c> の本体が、構成によってブロックにも文にもなる形である。
-    /// 以前は <c>#elif</c> のシンボルを構成ごとの展開に回し、木の対応が取れずに CF0103 になっていた。
-    /// 複製した分岐の中の誤りは、その定義の条件付きで報告する。
-    /// </remarks>
+    // #elif や別々の #ifdef で 3 通りに書き分けたマクロでも、使う文を定義ごとに複製して条件を追うことを検証する。
+    // if の本体が、構成によってブロックにも文にもなる形である。以前は #elif のシンボルを構成ごとの展開に回し、木の対応が取れずに CF0103 になっていた。複製した分岐の中の誤りは、その定義の条件付きで報告する。
     [Theory]
     [InlineData("#if defined(_MODE_A)", "#elif defined(_MODE_B)", "#else", "#endif")]
     [InlineData("#ifdef _MODE_A", "#elif defined(_MODE_B)", "#else", "#endif")]
@@ -1979,13 +1883,8 @@ public sealed class HlslRuleTests
         Assert.Contains(diagnostics, d => d.Id == "CF0310");
     }
 
-    /// <summary>
-    /// マクロ自身が文を閉じていて、後ろに指令や外側の <c>}</c> が続いても、使う文を複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 展開前のトークンには <c>;</c> も <c>}</c> も無いので、以前は文の切れ目の候補が見つからず、
-    /// 複製を諦めて CF0103 になっていた。
-    /// </remarks>
+    // マクロ自身が文を閉じていて、後ろに指令や外側の } が続いても、使う文を複製することを検証する。
+    // 展開前のトークンには ; も } も無いので、以前は文の切れ目の候補が見つからず、複製を諦めて CF0103 になっていた。
     [Theory]
     [InlineData("    if (v > 0)\n        BODY\n#ifdef _C\n    v += 1;\n#endif")]
     [InlineData("    if (v > 0)\n    {\n        BODY\n    }\n#ifdef _C\n    v += 1;\n#endif")]
@@ -2013,13 +1912,8 @@ public sealed class HlslRuleTests
         Assert.Contains("構成：!_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>#undef</c> してから定義し直したマクロも、使う文を定義ごとに複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>#undef</c> は、それまでの定義の条件を縮める (常に → <c>!_A</c>)。
-    /// 以前は <c>#undef</c> された名前を覚えるのをやめていたので、構成ごとに展開して CF0103 になっていた。
-    /// </remarks>
+    // #undef してから定義し直したマクロも、使う文を定義ごとに複製することを検証する。
+    // #undef は、それまでの定義の条件を縮める (常に → !_A)。以前は #undef された名前を覚えるのをやめていたので、構成ごとに展開して CF0103 になっていた。
     [Fact]
     public void undefしてから定義し直したマクロも定義ごとに複製する()
     {
@@ -2060,14 +1954,9 @@ public sealed class HlslRuleTests
         Assert.Contains(diagnostics, d => d.Id == "CF0004" && d.GetMessage().Contains("!_A のとき", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// 本体に <c>#if</c> を書いた関数にも、それを囲む <c>#elif</c> の分岐の条件が付くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 条件の付く範囲は、入れ子の <c>#if</c> の前・中・後に分かれて記録される。
-    /// 関数はどの範囲にも収まらず条件が付かなかったので、分岐ごとの同じ名前の関数を重複した宣言 (CF0314) と報告していた
-    /// (HDRP の MotionBlurMotionVecPrep.compute)。
-    /// </remarks>
+    // 本体に #if を書いた関数にも、それを囲む #elif の分岐の条件が付くことを検証する。
+    // 条件の付く範囲は、入れ子の #if の前・中・後に分かれて記録される。
+    // 関数はどの範囲にも収まらず条件が付かなかったので、分岐ごとの同じ名前の関数を重複した宣言 (CF0314) と報告していた(HDRP の MotionBlurMotionVecPrep.compute)。
     [Theory]
     [InlineData(null)]
     [InlineData("#define K 3")]
@@ -2113,13 +2002,8 @@ public sealed class HlslRuleTests
         Assert.Contains("(_A のとき)", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 1 つの文で条件で中身の変わるマクロを 2 つ使っても、定義の組み合わせごとに複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前は 1 つだけを複製し、もう一方は構成ごとに展開していた。
-    /// 名前と数値のように同じ位置が別の種類の式になると、木の対応が取れず CF0103 になっていた。
-    /// </remarks>
+    // 1 つの文で条件で中身の変わるマクロを 2 つ使っても、定義の組み合わせごとに複製することを検証する。
+    // 以前は 1 つだけを複製し、もう一方は構成ごとに展開していた。名前と数値のように同じ位置が別の種類の式になると、木の対応が取れず CF0103 になっていた。
     [Fact]
     public void 一つの文で二つのマクロを使っても組み合わせごとに複製する()
     {
@@ -2177,13 +2061,8 @@ public sealed class HlslRuleTests
         Assert.Contains(diagnostics, d => d.Id == "CF0310" && d.GetMessage().Contains("'missingC' は 構成：_C のとき", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// マクロを書き分けた分岐にコードもある領域も並べ、マクロを使う文は定義ごとに複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前はこの領域を並べず構成ごとに展開しており、文の種類が構成で変わる箇所は CF0103 になっていた。
-    /// 分岐の中のコードは、それぞれの分岐の条件付きで検査する。
-    /// </remarks>
+    // マクロを書き分けた分岐にコードもある領域も並べ、マクロを使う文は定義ごとに複製することを検証する。
+    // 以前はこの領域を並べず構成ごとに展開しており、文の種類が構成で変わる箇所は CF0103 になっていた。分岐の中のコードは、それぞれの分岐の条件付きで検査する。
     [Fact]
     public void 分岐にdefine以外もある領域を並べてマクロを使う文は複製する()
     {
@@ -2275,10 +2154,10 @@ public sealed class HlslRuleTests
     // CF0413: 構成によっては成分が切り捨てられる
     // ------------------------------------------------------------------
 
-    /// <summary>条件ごとに違う型で宣言した名前を返す関数。</summary>
-    /// <param name="returnType">関数の戻り値の型。</param>
-    /// <param name="secondType">2 つ目の宣言の型。</param>
-    /// <returns>シェーダーのソース。</returns>
+    // 条件ごとに違う型で宣言した名前を返す関数。
+    // returnType は関数の戻り値の型。
+    // secondType は2 つ目の宣言の型。
+    // シェーダーのソース。
     private static string VaryingTypeShader(string returnType, string secondType)
         => Shader(
             returnType + " Varying()",
@@ -2293,14 +2172,9 @@ public sealed class HlslRuleTests
             "}",
             "half4 frag() : SV_Target { return 0; }");
 
-    /// <summary>
-    /// 代入先の型が構成によって変わる代入も、構成ごとに検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前は代入先の型が決まらないと、代入の検査そのものをやめていた。
-    /// <c>_A</c> と <c>_D</c> の構成では float4 を float へ、<c>_B</c> と <c>_D</c> の構成では float3 へ代入しており、
-    /// どちらでも成分が落ちるのに何も報告しなかった。
-    /// </remarks>
+    // 代入先の型が構成によって変わる代入も、構成ごとに検査することを検証する。
+    // 以前は代入先の型が決まらないと、代入の検査そのものをやめていた。
+    // _A と _D の構成では float4 を float へ、_B と _D の構成では float3 へ代入しており、どちらでも成分が落ちるのに何も報告しなかった。
     [Fact]
     public void 代入先の型が構成で変わる代入を構成ごとに検査する()
     {
@@ -2572,19 +2446,9 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0412"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 論理積でだけ通る領域も検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>;</c> が領域の外にあるため、この <c>#if</c> は 1 本の木に並べられず、
-    /// 構成ごとの展開へ回る。<c>_A</c> だけ・<c>_B</c> だけの構成では、この分岐は通らない。
-    /// </para>
-    /// <para>
-    /// 条件に書かれた論理積をそのまま 1 つの構成として作らないと、
-    /// この中のコードはどの構成にも現れず、何も伝えられないまま検査から漏れる。
-    /// </para>
-    /// </remarks>
+    // 論理積でだけ通る領域も検査することを検証する。
+    // ; が領域の外にあるため、この #if は 1 本の木に並べられず、構成ごとの展開へ回る。_A だけ・_B だけの構成では、この分岐は通らない。
+    // 条件に書かれた論理積をそのまま 1 つの構成として作らないと、この中のコードはどの構成にも現れず、何も伝えられないまま検査から漏れる。
     [Fact]
     public void 論理積でだけ通る領域も検査する()
     {
@@ -2627,15 +2491,9 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0410"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// メンバーと要素の両方が条件付きの初期化を報告しないことを検証する。
-    /// </summary>
-    /// <param name="directive">条件の書き方。</param>
-    /// <remarks>
-    /// どの構成でも釣り合っているコードである (fxc で両方の構成がコンパイルできる)。
-    /// 構成をまたいで平らに数えると食い違って見えるため、数えない。
-    /// TextMesh Pro の同梱シェーダーがこの形で、誤検出になっていた。
-    /// </remarks>
+    // メンバーと要素の両方が条件付きの初期化を報告しないことを検証する。
+    // directive は条件の書き方。
+    // どの構成でも釣り合っているコードである (fxc で両方の構成がコンパイルできる)。構成をまたいで平らに数えると食い違って見えるため、数えない。TextMesh Pro の同梱シェーダーがこの形で、誤検出になっていた。
     [Theory]
     [InlineData("#ifdef _A")]
     [InlineData("#if _A")]
@@ -2664,13 +2522,8 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0412"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 条件の付いた要素が書いた側にしか無い初期化も、構成ごとに数えて報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前は条件の組ごとに突き合わせ、片側にしか無い条件があると判断しなかった。
-    /// <c>!_A</c> の構成では 3 個しか書いていない。
-    /// </remarks>
+    // 条件の付いた要素が書いた側にしか無い初期化も、構成ごとに数えて報告することを検証する。
+    // 以前は条件の組ごとに突き合わせ、片側にしか無い条件があると判断しなかった。!_A の構成では 3 個しか書いていない。
     [Fact]
     public void 要素だけが条件で増える初期化は足りない構成を報告する()
     {
@@ -2693,9 +2546,7 @@ public sealed class HlslRuleTests
         Assert.Contains("!_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// メンバーだけが条件で増える構造体の初期化を、増える構成で報告することを検証する。
-    /// </summary>
+    // メンバーだけが条件で増える構造体の初期化を、増える構成で報告することを検証する。
     [Fact]
     public void メンバーだけが条件で増える構造体の初期化は足りない構成を報告する()
     {
@@ -2719,9 +2570,7 @@ public sealed class HlslRuleTests
         Assert.Contains("(構成：_A のとき)", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 要素が条件で増えても、どの構成でも釣り合っていれば報告しないことを検証する。
-    /// </summary>
+    // 要素が条件で増えても、どの構成でも釣り合っていれば報告しないことを検証する。
     [Theory]
     [InlineData("float4 c = { 1, 2, 3", ", 4", ", 5")]   // _A では 4 個、!_A でも 4 個
     [InlineData("float4 c = { 1, 2", ", float2(3, 4)", ", 3, 4")]
@@ -2840,15 +2689,9 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0310"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 名前空間の修飾を、宣言されていない識別子として報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>UnifiedRT::TraceRay(...)</c> の構文の形はメンバーアクセスと同じなので、
-    /// 左側の <c>UnifiedRT</c> は識別子の式として現れる。
-    /// これは変数でも関数でもないため、宣言を探しても見つからない。
-    /// Unity 同梱のレイトレーシング関連のヘッダがこの書き方をしている。
-    /// </remarks>
+    // 名前空間の修飾を、宣言されていない識別子として報告しないことを検証する。
+    // UnifiedRT::TraceRay(...) の構文の形はメンバーアクセスと同じなので、左側の UnifiedRT は識別子の式として現れる。これは変数でも関数でもないため、宣言を探しても見つからない。
+    // Unity 同梱のレイトレーシング関連のヘッダがこの書き方をしている。
     [Fact]
     public void 名前空間の修飾を未宣言として報告しない()
     {
@@ -2862,14 +2705,9 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0310"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 構造体の外でのメソッドの定義を読めることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// SRP の ThreadingEmuImpl.hlsl が <c>uint Wave::GetIndex() { return indexW; }</c> と書いていて、D3D11 でもコンパイルされる。
-    /// 読めなかったため構文の誤りになり、それを取り込む STP などの .compute の検査が止まっていた。
-    /// メソッドの中のフィールド (<c>indexW</c>) は、宣言されていない名前として報告しない。
-    /// </remarks>
+    // 構造体の外でのメソッドの定義を読めることを検証する。
+    // SRP の ThreadingEmuImpl.hlsl が uint Wave::GetIndex() { return indexW; } と書いていて、D3D11 でもコンパイルされる。
+    // 読めなかったため構文の誤りになり、それを取り込む STP などの .compute の検査が止まっていた。メソッドの中のフィールド (indexW) は、宣言されていない名前として報告しない。
     [Fact]
     public void 構造体の外でのメソッドの定義を読む()
     {
@@ -3062,14 +2900,9 @@ public sealed class HlslRuleTests
         Assert.Contains("scale", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 局所変数の名前は、同じ位置が現れるどれかの木で見えれば報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 使う側だけが既定の木へ並べられ、宣言の側がバリアントの木にしか無い形。
-    /// Unity 同梱の HDRP のシェーダー (DepthOfFieldGather.compute / VolumetricCloudsCombine.shader /
-    /// VolumeVoxelization.compute) がこの形で、既定の木だけで判断すると誤検出になっていた。
-    /// </remarks>
+    // 局所変数の名前は、同じ位置が現れるどれかの木で見えれば報告しないことを検証する。
+    // 使う側だけが既定の木へ並べられ、宣言の側がバリアントの木にしか無い形。
+    // Unity 同梱の HDRP のシェーダー (DepthOfFieldGather.compute / VolumetricCloudsCombine.shader / VolumeVoxelization.compute) がこの形で、既定の木だけで判断すると誤検出になっていた。
     [Theory]
 
     // 関数の頭を #if で切り替え、仮引数を使う側も同じ条件の中にある。
@@ -3131,14 +2964,9 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0310"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 戻り値の型がヘッダのマクロでも、利用者が書いた関数を検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>HLSLSupport.cginc</c> は D3D11 で <c>#define fixed4 half4</c> と定義する。
-    /// 先頭のトークンだけで判定していたため、<c>UnityCG.cginc</c> を取り込んだシェーダーの
-    /// <c>fixed4 frag(...)</c> がまるごとヘッダのコードとして扱われ、どのルールにも検査されていなかった。
-    /// </remarks>
+    // 戻り値の型がヘッダのマクロでも、利用者が書いた関数を検査することを検証する。
+    // HLSLSupport.cginc は D3D11 で #define fixed4 half4 と定義する。
+    // 先頭のトークンだけで判定していたため、UnityCG.cginc を取り込んだシェーダーのfixed4 frag(...) がまるごとヘッダのコードとして扱われ、どのルールにも検査されていなかった。
     [Fact]
     public void 戻り値の型がヘッダのマクロでも関数を検査する()
     {
@@ -3149,14 +2977,9 @@ public sealed class HlslRuleTests
         Assert.True(Has(diagnostics, "CF0310"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// マクロの実引数に書いたコードを検査することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 実引数は利用者が呼び出し位置に書いたコードである。展開の結果としか分からなかったため、
-    /// <c>SAMPLE_TEXTURE2D(tex, smp, uvTypo)</c> のような誤りはどのルールにも検査されていなかった。
-    /// 報告は実引数を書いた位置に出す。
-    /// </remarks>
+    // マクロの実引数に書いたコードを検査することを検証する。
+    // 実引数は利用者が呼び出し位置に書いたコードである。展開の結果としか分からなかったため、SAMPLE_TEXTURE2D(tex, smp, uvTypo) のような誤りはどのルールにも検査されていなかった。
+    // 報告は実引数を書いた位置に出す。
     [Theory]
     [InlineData("float2 a = ID(undeclaredC);", "CF0310", "undeclaredC")]           // このファイルのマクロ
     [InlineData("float2 a = HEADER_ID(undeclaredD);", "CF0310", "undeclaredD")]    // ヘッダのマクロ
@@ -3174,13 +2997,8 @@ public sealed class HlslRuleTests
         Assert.Equal(reportedText, diagnostic.Location.Source.ToString(diagnostic.Location.Span));
     }
 
-    /// <summary>
-    /// マクロの本体が作った部分は、実引数と組み合わさっていても報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>UNITY_SETUP_INSTANCE_ID(v)</c> の <c>v.instanceID</c> は、<c>v</c> は利用者が書いたものだが
-    /// <c>.instanceID</c> はヘッダのマクロの本体である。利用者に直しようがない。
-    /// </remarks>
+    // マクロの本体が作った部分は、実引数と組み合わさっていても報告しないことを検証する。
+    // UNITY_SETUP_INSTANCE_ID(v) の v.instanceID は、v は利用者が書いたものだが.instanceID はヘッダのマクロの本体である。利用者に直しようがない。
     [Fact]
     public void マクロの本体が作ったメンバー参照は報告しない()
     {
@@ -3193,10 +3011,8 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0312"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// ヘッダのマクロがまるごと作った宣言は、利用者のコードとして扱わないことを検証する。
-    /// </summary>
-    /// <remarks>実引数も展開の結果になるので、利用者が書いたトークンは 1 つも残らない。</remarks>
+    // ヘッダのマクロがまるごと作った宣言は、利用者のコードとして扱わないことを検証する。
+    // 実引数も展開の結果になるので、利用者が書いたトークンは 1 つも残らない。
     [Fact]
     public void ヘッダのマクロがまるごと作った宣言は検査しない()
     {
@@ -3211,13 +3027,8 @@ public sealed class HlslRuleTests
     // ある構成でだけ壊れるコードを、別の構成の情報で隠さない
     // ------------------------------------------------------------------
 
-    /// <summary>
-    /// ある構成でだけ宣言が無い名前を、その構成を添えて報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>_B</c> のときだけ宣言する名前を常に使えば、<c>!_B</c> の構成で壊れる。
-    /// <c>_B</c> の木では見えるので、「どれかの木で見えれば誤りではない」とすると隠れていた。
-    /// </remarks>
+    // ある構成でだけ宣言が存在しない名前を、その構成を添えて報告することを検証する。
+    // _B のときだけ宣言する名前を常に使えば、!_B の構成で壊れる。_B の木では見えるので、「どれかの木で見えれば誤りではない」とすると隠れていた。
     [Theory]
     [InlineData("#ifdef _B\n#define EXTRA 1\n#endif", "half4 frag() : SV_Target { return EXTRA; }", "EXTRA")]
     [InlineData("#ifdef _B\n#define EXTRA_FN(x) (x * 2)\n#endif", "half4 frag() : SV_Target { return EXTRA_FN(1); }", "EXTRA_FN")]
@@ -3237,9 +3048,7 @@ public sealed class HlslRuleTests
         Assert.Contains("!_B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 別の Pass が取り込んだヘッダの宣言を、取り込んでいない Pass では見えないものとすることを検証する。
-    /// </summary>
+    // 別の Pass が取り込んだヘッダの宣言を、取り込んでいない Pass では見えないものとすることを検証する。
     [Fact]
     public void 別のPassが取り込んだヘッダの宣言は見えない()
     {
@@ -3281,12 +3090,8 @@ public sealed class HlslRuleTests
         Assert.All(undeclared, d => Assert.Equal(20, d.Location.LineSpan.Start.Line));
     }
 
-    /// <summary>
-    /// ある構成でだけ引数が合わない呼び出しを報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 存在しうる宣言のどれか 1 つが合えば通すと、<c>_B</c> の宣言にだけ合う呼び出しを <c>!_B</c> でも通してしまう。
-    /// </remarks>
+    // ある構成でだけ引数が合わない呼び出しを報告することを検証する。
+    // 存在しうる宣言のどれか 1 つが合えば通すと、_B の宣言にだけ合う呼び出しを !_B でも通してしまう。
     [Theory]
     [InlineData(
         "float4 F(float a, float b) { return a; }", "float4 F(float a) { return a; }", "F(1, 2)", "CF0402", "!_B のとき")]
@@ -3313,9 +3118,7 @@ public sealed class HlslRuleTests
         Assert.Contains(condition, diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ある構成でだけ値を返さない関数を報告することを検証する。
-    /// </summary>
+    // ある構成でだけ値を返さない関数を報告することを検証する。
     [Theory]
     [InlineData("#ifdef _B\n    return 1;\n#endif")]
     [InlineData("#ifdef _B\n    return 1;\n#else\n    if (x > 0) return 2;\n#endif")]
@@ -3336,9 +3139,7 @@ public sealed class HlslRuleTests
         Assert.Contains("!_B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// どの構成でも返す、分岐ごとに書き分けた関数は報告しないことを検証する。
-    /// </summary>
+    // どの構成でも返す、分岐ごとに書き分けた関数は報告しないことを検証する。
     [Fact]
     public void 分岐ごとに返す関数は報告しない()
     {
@@ -3364,9 +3165,7 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0501"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// ある構成でだけ入口の関数が無いことを報告することを検証する。
-    /// </summary>
+    // ある構成でだけ入口の関数が無いことを報告することを検証する。
     [Fact]
     public void ある構成でだけ入口の関数が無いことを報告する()
     {
@@ -3383,9 +3182,7 @@ public sealed class HlslRuleTests
         Assert.Contains("!_B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同時には存在しない宣言どうしの同じレジスタは報告しないことを検証する。
-    /// </summary>
+    // 同時には存在しない宣言どうしの同じレジスタは報告しないことを検証する。
     [Fact]
     public void 同時には存在しない宣言どうしの同じレジスタは報告しない()
     {
@@ -3507,13 +3304,8 @@ public sealed class HlslRuleTests
         Assert.Contains("3", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 別々の関数に長さの違う同じ名前の配列があっても、その位置で指している配列の長さで判定することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前はシェーダー全体で「名前 → 長さ」の表を作っており、
-    /// 同じ名前が違う長さで現れると、その名前をすべて見送っていた。
-    /// </remarks>
+    // 別々の関数に長さの違う同じ名前の配列があっても、その位置で指している配列の長さで判定することを検証する。
+    // 以前はシェーダー全体で「名前 → 長さ」の表を作っており、同じ名前が違う長さで現れると、その名前をすべて見送っていた。
     [Fact]
     public void 別の関数の同じ名前の配列の長さで判定しない()
     {
@@ -3556,13 +3348,8 @@ public sealed class HlslRuleTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
     }
 
-    /// <summary>
-    /// 別々の関数に長さの違う同じ名前の配列があっても、渡している配列の長さで判定することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前はシェーダー全体で「名前 → 長さ」の表を作っており、
-    /// 同じ名前が違う長さで現れると、その名前をすべて見送っていた。
-    /// </remarks>
+    // 別々の関数に長さの違う同じ名前の配列があっても、渡している配列の長さで判定することを検証する。
+    // 以前はシェーダー全体で「名前 → 長さ」の表を作っており、同じ名前が違う長さで現れると、その名前をすべて見送っていた。
     [Fact]
     public void 別の関数の同じ名前の配列と取り違えない()
     {
@@ -3575,13 +3362,9 @@ public sealed class HlslRuleTests
         Assert.Contains("float[2] を渡しています", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 構造体の配列のフィールドを、配列の仮引数へ渡せることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の HairMultipleScatteringPreIntegration.compute は <c>GetAlphaScalesFromAlpha(data.alpha, data.sinAlpha, ...)</c>
-    /// のように、構造体の配列のフィールドを渡す。名前でない実引数をすべて「配列ではない」としていた。
-    /// </remarks>
+    // 構造体の配列のフィールドを、配列の仮引数へ渡せることを検証する。
+    // HDRP の HairMultipleScatteringPreIntegration.compute は GetAlphaScalesFromAlpha(data.alpha, data.sinAlpha, ...)のように、構造体の配列のフィールドを渡す。
+    // 名前でない実引数をすべて「配列ではない」としていた。
     [Theory]
     [InlineData("float v[3];", false)]
     [InlineData("float v[2];", true)]
@@ -3596,13 +3379,9 @@ public sealed class HlslRuleTests
         Assert.True(Has(diagnostics, "CF0405") == reported, Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 多次元配列の添字を、次元の数だけ重ねて要素の型にすることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// HDRP の FourierTransform.compute は <c>groupshared float3 pingPongArray[4][N]</c> の
-    /// <c>pingPongArray[0][x].xyz</c> を読む。添字 1 つで要素、2 つめはベクトルの成分と読んで <c>float</c> にしていた。
-    /// </remarks>
+    // 多次元配列の添字を、次元の数だけ重ねて要素の型にすることを検証する。
+    // HDRP の FourierTransform.compute は groupshared float3 pingPongArray[4][N] のpingPongArray[0][x].xyz を読む。
+    // 添字 1 つで要素、2 つめはベクトルの成分と読んで float にしていた。
     [Theory]
     [InlineData("a[0][1].xyz", false)]
     [InlineData("a[0][1].w", true)]
@@ -3617,13 +3396,8 @@ public sealed class HlslRuleTests
         Assert.True(Has(diagnostics, "CF0312") == reported, Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 型ごとに多重定義された関数の戻り値を、実引数の型が完全に一致する候補から決めることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unity のヘッダは <c>Max3</c> や <c>LinearToSRGB</c> を <c>float</c> / <c>float3</c> などの型ごとに多重定義している。
-    /// 候補の戻り値が割れていると型を決めず、その式の検査を見送っていた。
-    /// </remarks>
+    // 型ごとに多重定義された関数の戻り値を、実引数の型が完全に一致する候補から決めることを検証する。
+    // Unity のヘッダは Max3 や LinearToSRGB を float / float3 などの型ごとに多重定義している。候補の戻り値が割れていると型を決めず、その式の検査を見送っていた。
     [Theory]
     [InlineData("Max3(c, c, c).w", true)]
     [InlineData("Max3(c, c, c).z", false)]
@@ -3638,13 +3412,9 @@ public sealed class HlslRuleTests
         Assert.True(Has(diagnostics, "CF0312") == reported, Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 完全に一致する候補が無いとき、成分を切り捨てる候補を除いて戻り値の型を決めることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// SRP の <c>LinearToSRGB</c> は <c>real</c> から <c>real4</c> まで多重定義してあり、D3D11 では <c>real</c> は <c>float</c> になる。
-    /// <c>half4</c> を渡すと <c>float4</c> の候補は基底型を変えるだけで済み、ほかの候補は成分を切り捨てる。
-    /// </remarks>
+    // 完全に一致する候補が無いとき、成分を切り捨てる候補を除いて戻り値の型を決めることを検証する。
+    // SRP の LinearToSRGB は real から real4 まで多重定義してあり、D3D11 では real は float になる。
+    // half4 を渡すと float4 の候補は基底型を変えるだけで済み、ほかの候補は成分を切り捨てる。
     [Theory]
     [InlineData("half4 c = 1;", "ToSRGB(c).w", false)]      // float4 の候補
     [InlineData("half3 c = 1;", "ToSRGB(c).w", true)]       // float3 の候補。float4 へは渡せない
@@ -3660,10 +3430,8 @@ public sealed class HlslRuleTests
         Assert.True(Has(diagnostics, "CF0312") == reported, Describe(diagnostics));
     }
 
-    /// <summary>
-    /// typedef の別名を、元の型として読むことを検証する。
-    /// </summary>
-    /// <remarks>typedef は Unity でも使える。別名は分からない型になり、その式の検査を見送っていた。</remarks>
+    // typedef の別名を、元の型として読むことを検証する。
+    // typedef は Unity でも使える。別名は分からない型になり、その式の検査を見送っていた。
     [Theory]
     [InlineData("V2 b = 0;", "b.y", false)]
     [InlineData("V2 b = 0;", "b.z", true)]
@@ -3709,10 +3477,8 @@ public sealed class HlslRuleTests
         Assert.True(Has(diagnostics, "CF0312") == reported, Describe(diagnostics));
     }
 
-    /// <summary>
-    /// ある引数では切り捨てるが別の引数では良い候補は、除かないことを検証する。
-    /// </summary>
-    /// <remarks>順位の付け方によっては選ばれうるので、型を決めない。</remarks>
+    // ある引数では切り捨てるが別の引数では良い候補は、除かないことを検証する。
+    // 順位の付け方によっては選ばれうるので、型を決めない。
     [Fact]
     public void 別の引数で良い候補は切り捨てでも除かない()
     {
@@ -3871,13 +3637,8 @@ public sealed class HlslRuleTests
         Assert.Contains("!_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 局所変数に隠されているのは、その範囲の中だけであることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 以前は、どこかの関数で同じ名前の局所変数を宣言していれば、
-    /// 別の関数でグローバル変数を使っている箇所まで見送っていた。
-    /// </remarks>
+    // 局所変数に隠されているのは、その範囲の中だけであることを検証する。
+    // 以前は、どこかの関数で同じ名前の局所変数を宣言していれば、別の関数でグローバル変数を使っている箇所まで見送っていた。
     [Fact]
     public void 別の関数の局所変数はグローバル変数を隠さない()
     {
@@ -3991,14 +3752,8 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0314"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 同じ波括弧の直下に並ぶ局所変数の二重宣言を報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 条件で分けた宣言どうしでも、同時に成り立つ構成があれば二重宣言になる。
-    /// <c>multi_compile _A _B</c> と <c>multi_compile _C _D</c> は別の行なので、
-    /// <c>_A</c> と <c>_D</c> は同時に有効になる。
-    /// </remarks>
+    // 同じ波括弧の直下に並ぶ局所変数の二重宣言を報告することを検証する。
+    // 条件で分けた宣言どうしでも、同時に成り立つ構成があれば二重宣言になる。multi_compile _A _B と multi_compile _C _D は別の行なので、_A と _D は同時に有効になる。
     [Theory]
     [InlineData("float a = 1;", "float a = 2;")]
     [InlineData("float a = 1;", "#if defined(_D)\nfloat4 a = 2;\n#endif")]
@@ -4020,13 +3775,8 @@ public sealed class HlslRuleTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
     }
 
-    /// <summary>
-    /// 別の波括弧で宣言された同じ名前を、二重宣言として報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 内側の波括弧は覆い隠し (shadowing)、兄弟の波括弧と別の関数は別の範囲である。
-    /// いずれも HLSL として正しい。
-    /// </remarks>
+    // 別の波括弧で宣言された同じ名前を、二重宣言として報告しないことを検証する。
+    // 内側の波括弧は覆い隠し (shadowing)、兄弟の波括弧と別の関数は別の範囲である。いずれも HLSL として正しい。
     [Theory]
 
     // 内側の波括弧での覆い隠し。
@@ -4090,7 +3840,7 @@ public sealed class HlslRuleTests
         Assert.Single(diagnostics, d => d.Id == "CF0314");
     }
 
-    /// <summary>同じ宣言に並べた場合と、別々に宣言した場合。</summary>
+    // 同じ宣言に並べた場合と、別々に宣言した場合。
     public static TheoryData<string, bool> ExclusiveOrIndependent => new()
     {
         { "#pragma multi_compile _ _X _Y", false },                                // 同時には有効にならない
@@ -4301,15 +4051,9 @@ public sealed class HlslRuleTests
         Assert.Single(diagnostics, d => d.Id == "CF0314");
     }
 
-    /// <summary>
-    /// 関数の中の範囲を、名前の解決と同じ単位で見ることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// fxc で次のとおりであることを確かめた。
-    /// 仮引数と同じ名前をいちばん外の波括弧で宣言すると X3036、
-    /// switch の別の case で同じ名前を宣言すると X3003 になる。
-    /// 内側の波括弧で宣言するのは覆い隠しで、誤りではない。
-    /// </remarks>
+    // 関数の中の範囲を、名前の解決と同じ単位で見ることを検証する。
+    // fxc で次のとおりであることを確かめた。仮引数と同じ名前をいちばん外の波括弧で宣言すると X3036、switch の別の case で同じ名前を宣言すると X3003 になる。
+    // 内側の波括弧で宣言するのは覆い隠しで、誤りではない。
     [Theory]
     [InlineData("half4 frag(float a : TEXCOORD0) : SV_Target { float a = 1; return a; }", true)]
     [InlineData("half4 frag(float a : TEXCOORD0) : SV_Target { { float a = 1; return a; } }", false)]
@@ -4323,13 +4067,8 @@ public sealed class HlslRuleTests
         Assert.True(diagnostics.Count(d => d.Id == "CF0314") <= 1, Describe(diagnostics));
     }
 
-    /// <summary>
-    /// for の初期化の変数を、囲む波括弧の宣言として突き合わせることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// fxc で確かめた。ループの後で同じ名前を宣言すると X3003。
-    /// 初期化の変数のほうが後なら、前の宣言より優先する旨の警告 (X3078) で済む。
-    /// </remarks>
+    // for の初期化の変数を、囲む波括弧の宣言として突き合わせることを検証する。
+    // fxc で確かめた。ループの後で同じ名前を宣言すると X3003。初期化の変数のほうが後なら、前の宣言より優先する旨の警告 (X3078) で済む。
     [Theory]
     [InlineData("for (int i = 0; i < 2; i++) { } float i = 1; return i;", true)]
     [InlineData("float i = 1; for (int i = 0; i < 2; i++) { } return i;", false)]
@@ -4372,13 +4111,8 @@ public sealed class HlslRuleTests
         Assert.False(Has(Analyze(source), "CF0314"), Describe(Analyze(source)));
     }
 
-    /// <summary>
-    /// 別の Pass にだけある宣言を、この Pass で使っていれば報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Pass ごとに別のコードとして組み立てられるので、別の Pass の宣言は見えない。
-    /// 名前だけでシェーダー全体の宣言を集めると、別の Pass にあるだけで「宣言されている」ことになっていた。
-    /// </remarks>
+    // 別の Pass にだけある宣言を、この Pass で使っていれば報告することを検証する。
+    // Pass ごとに別のコードとして組み立てられるので、別の Pass の宣言は見えない。名前だけでシェーダー全体の宣言を集めると、別の Pass にあるだけで「宣言されている」ことになっていた。
     [Theory]
     [InlineData("float4 Helper() { return 1; }", "return Helper();", "CF0311")]
     [InlineData("float4 _OnlyFirst;", "return _OnlyFirst;", "CF0310")]
@@ -4414,14 +4148,9 @@ public sealed class HlslRuleTests
         Assert.True(Has(diagnostics, id), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 別の Pass の同じ名前の構造体を取り違えないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// URP の Sprite-Lit-Default.shader は、1 つめの Pass の <c>Varyings</c> では <c>normalWS</c> を
-    /// <c>#if defined(DEBUG_DISPLAY)</c> の中に置き、2 つめの Pass の <c>Varyings</c> では常に置く。
-    /// 名前だけでまとめると、2 つめの Pass の参照を「DEBUG_DISPLAY が無いときは無い」と報告してしまう。
-    /// </remarks>
+    // 別の Pass の同じ名前の構造体を取り違えないことを検証する。
+    // URP の Sprite-Lit-Default.shader は、1 つめの Pass の Varyings では normalWS を#if defined(DEBUG_DISPLAY) の中に置き、2 つめの Pass の Varyings では常に置く。
+    // 名前だけでまとめると、2 つめの Pass の参照を「DEBUG_DISPLAY が無いときは無い」と報告してしまう。
     [Fact]
     public void 別のPassの同じ名前の構造体を取り違えない()
     {
@@ -4481,17 +4210,9 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0313"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// <c>class</c> / <c>interface</c> を使ったシェーダーで、
-    /// 解釈できないことを報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>この変更の前は、診断が 1 件も出なかった。</b>
-    /// 宣言は「<c>interface</c> 型の変数」として取り込まれ、
-    /// 中身のメソッドは存在しないものとして扱われ、
-    /// それを呼ぶ式も、何も指摘されずに通っていた。
-    /// 指摘が出ないことを「問題が無い」と受け取られてはならない。
-    /// </remarks>
+    // class / interface を使ったシェーダーで、解釈できないことを報告することを検証する。
+    // この変更の前は、診断が 1 件も出なかった。宣言は「interface 型の変数」として取り込まれ、中身のメソッドは存在しないものとして扱われ、それを呼ぶ式も、何も指摘されずに通っていた。
+    // 指摘が出ないことを「問題が無い」と受け取られてはならない。
     [Fact]
     public void クラスとインターフェイスはUnityでも使えるので報告しない()
     {
@@ -4511,15 +4232,8 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0101"), Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 解釈できない宣言があるブロックでは、
-    /// 「宣言が見つからない」ことを根拠とする検査を見送り、その事実を報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 中身を読んでいない宣言がある以上、uniform の一覧には抜けがある。
-    /// その状態で「対応する宣言が無い」と言えば、正しいシェーダーを誤りとして指摘する。
-    /// 見送ったこと自体は <c>CF0101</c> が伝える。
-    /// </remarks>
+    // 解釈できない宣言があるブロックでは、「宣言が見つからない」ことを根拠とする検査を見送り、その事実を報告することを検証する。
+    // 中身を読んでいない宣言がある以上、uniform の一覧には抜けがある。その状態で「対応する宣言が無い」と言えば、正しいシェーダーを誤りとして指摘する。見送ったこと自体は CF0101 が伝える。
     [Fact]
     public void 解釈できない宣言があるブロックでは対応検査を見送る()
     {

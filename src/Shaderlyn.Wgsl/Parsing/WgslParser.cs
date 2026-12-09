@@ -6,30 +6,18 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Wgsl.Parsing;
 
-/// <summary>
-/// WGSL のトークン列を、C 系の言語と共通の構文木 (<see cref="CompilationUnitSyntax"/>) に読む。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>木の形は C 系の言語にそろえる。</b>意味解析とルールを、HLSL・GLSL・Slang と同じものにするためである。
-/// WGSL の書き方は、次のように C 系のノードにする。
-/// </para>
-/// <list type="bullet">
-/// <item><c>var</c> / <c>let</c> / <c>const</c> / <c>override</c> は変数の宣言。キーワード (と <c>var&lt;storage, read&gt;</c> の山括弧の中) と属性のトークンは修飾子にする。
-/// 型を書かなければ、型の名前をキーワードのトークンにする (Slang の <c>let</c> と同じ。型は意味解析が初期値から求める)。</item>
-/// <item><c>fn</c> は関数の宣言。<c>-&gt;</c> が無ければ <c>void</c> を返す。戻り値の属性 (<c>-&gt; @location(0)</c>) は、関数の後ろの修飾 (セマンティクス) にする。</item>
-/// <item>構造体のメンバーは、1 つずつ変数の宣言にする (区切りの <c>,</c> を終端のトークンにする)。</item>
-/// <item><c>if</c> / <c>while</c> / <c>switch</c> の条件は、括弧を書かないので、欠けた括弧を補う。</item>
-/// <item><c>loop { … continuing { … } }</c> は、条件が <c>true</c> の <c>while</c> にする。<c>continuing</c> の中身は、本体の最後のブロックにする。</item>
-/// <item><c>break if c;</c> は、<c>if (c) break;</c> にする。</item>
-/// <item><c>case 1, 2:</c> は、選ぶ値ごとの <c>case</c> の札にして、後ろにブロックを置く。</item>
-/// </list>
-/// <para>
-/// <b>テンプレートの山括弧は、WGSL の仕様の手順で見つける</b> (template list discovery)。
-/// <c>a &lt; b</c> と <c>vec3&lt;f32&gt;</c> は、名前を知らなくても、後ろのトークンから見分けられる。
-/// <c>array&lt;vec3&lt;f32&gt;&gt;</c> の <c>&gt;&gt;</c> は、2 つの <c>&gt;</c> に分ける。
-/// </para>
-/// </remarks>
+// WGSL のトークン列を、C 系の言語と共通の構文木 (CompilationUnitSyntax) に読む。
+// 木の形は C 系の言語にそろえる。意味解析とルールを、HLSL・GLSL・Slang と同じものにするためである。WGSL の書き方は、次のように C 系のノードにする。
+// var / let / const / override は変数の宣言。キーワード (と var<storage, read> の山括弧の中) と属性のトークンは修飾子にする。
+// 型を書かなければ、型の名前をキーワードのトークンにする (Slang の let と同じ。型は意味解析が初期値から求める)。
+// fn は関数の宣言。-> が無ければ void を返す。戻り値の属性 (-> @location(0)) は、関数の後ろの修飾 (セマンティクス) にする。
+// 構造体のメンバーは、1 つずつ変数の宣言にする (区切りの , を終端のトークンにする)。
+// if / while / switch の条件は、括弧を書かないので、欠けた括弧を補う。
+// loop { … continuing { … } } は、条件が true の while にする。continuing の中身は、本体の最後のブロックにする。
+// break if c; は、if (c) break; にする。
+// case 1, 2: は、選ぶ値ごとの case の札にして、後ろにブロックを置く。
+// テンプレートの山括弧は、WGSL の仕様の手順で見つける (template list discovery)。a < b と vec3<f32> は、名前を知らなくても、後ろのトークンから見分けられる。
+// array<vec3<f32>> の >> は、2 つの > に分ける。
 internal sealed class WgslParser
 {
     private const int MaxReportedErrors = 100;
@@ -43,8 +31,8 @@ internal sealed class WgslParser
     private int _reportedErrors;
     private ShaderSyntaxToken? _lastErrorToken;
 
-    /// <summary>解析ツールを作る。</summary>
-    /// <param name="tokens">プリプロセス後のトークン列。</param>
+    // 解析ツールを作る。
+    // tokens はプリプロセス後のトークン列。
     public WgslParser(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         List<ShaderSyntaxToken> list = MergeIntegerSuffixes(tokens.IsDefault ? [] : tokens);
@@ -62,16 +50,14 @@ internal sealed class WgslParser
         _aliases = ScanAliases();
     }
 
-    /// <summary>構文木にせずに読み飛ばした所に現れた識別子。</summary>
+    // 構文木にせずに読み飛ばした所に現れた識別子。
     public ImmutableArray<ShaderSyntaxToken> UnanalyzedIdentifiers => [.. _unanalyzed];
 
     // --------------------------------------------------------------------
     // トークンの下ごしらえ
     // --------------------------------------------------------------------
 
-    /// <summary>
-    /// 整数の接尾辞 <c>i</c> (<c>1i</c>) を数のトークンに含める。C 系の字句解析は <c>i</c> を接尾辞として読まない。
-    /// </summary>
+    // 整数の接尾辞 i (1i) を数のトークンに含める。C 系の字句解析は i を接尾辞として読まない。
     private static List<ShaderSyntaxToken> MergeIntegerSuffixes(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         List<ShaderSyntaxToken> list = new(tokens.Length + 1);
@@ -102,15 +88,10 @@ internal sealed class WgslParser
         return list;
     }
 
-    /// <summary>
-    /// テンプレートの山括弧を見つける (WGSL の仕様の template list discovery)。
-    /// </summary>
-    /// <returns>開きの <c>&lt;</c> の位置から、閉じの <c>&gt;</c> の位置への対応。</returns>
-    /// <remarks>
-    /// 名前の後ろの <c>&lt;</c> を候補にし、同じ括弧の深さで <c>&gt;</c> が来れば山括弧とする。
-    /// <c>;</c> ・ <c>{</c> ・ <c>:</c> ・代入の <c>=</c> は候補をすべて捨て、<c>&amp;&amp;</c> と <c>||</c> は今の深さの候補を捨てる。
-    /// 閉じの <c>&gt;</c> が <c>&gt;&gt;</c> ・ <c>&gt;=</c> ・ <c>&gt;&gt;=</c> の頭なら、トークンを分ける。
-    /// </remarks>
+    // テンプレートの山括弧を見つける (WGSL の仕様の template list discovery)。
+    // 開きの < の位置から、閉じの > の位置への対応。
+    // 名前の後ろの < を候補にし、同じ括弧の深さで > が来れば山括弧とする。; ・ { ・ : ・代入の = は候補をすべて捨て、&& と || は今の深さの候補を捨てる。
+    // 閉じの > が >> ・ >= ・ >>= の頭なら、トークンを分ける。
     private static Dictionary<int, int> DiscoverTemplates(List<ShaderSyntaxToken> tokens)
     {
         Dictionary<int, int> ends = [];
@@ -206,7 +187,7 @@ internal sealed class WgslParser
         return ends;
     }
 
-    /// <summary><c>&gt;&gt;</c> ・ <c>&gt;=</c> ・ <c>&gt;&gt;=</c> を、頭の <c>&gt;</c> と残りに分ける。</summary>
+    // >> ・ >= ・ >>= を、頭の > と残りに分ける。
     private static (ShaderSyntaxToken First, ShaderSyntaxToken Remainder) Split(ShaderSyntaxToken token)
     {
         string restText = token.Text[1..];
@@ -231,9 +212,7 @@ internal sealed class WgslParser
         return (head, rest);
     }
 
-    /// <summary>
-    /// ファイルの直下の <c>alias A = T;</c> を先に読む。WGSL の宣言は順序に依らず使えるので、使う所より後ろにあってもよい。
-    /// </summary>
+    // ファイルの直下の alias A = T; を先に読む。WGSL の宣言は順序に依らず使えるので、使う所より後ろにあってもよい。
     private Dictionary<string, string> ScanAliases()
     {
         Dictionary<string, (ShaderSyntaxToken Name, ImmutableArray<ShaderSyntaxToken> Arguments)> raw = new(StringComparer.Ordinal);
@@ -287,10 +266,8 @@ internal sealed class WgslParser
         return aliases;
     }
 
-    /// <summary>
-    /// 型引数を書いたベクトルと行列 (<c>vec3&lt;f32&gt;</c>、<c>mat4x4&lt;f16&gt;</c>) を、短い名前 (<c>vec3f</c>、<c>mat4x4h</c>) にする。短い名前の無いもの (<c>vec3&lt;bool&gt;</c>) は、型引数を付けた名前にする。
-    /// </summary>
-    /// <returns>短い名前。そう書けない型なら <see langword="null"/>。</returns>
+    // 型引数を書いたベクトルと行列 (vec3<f32>、mat4x4<f16>) を、短い名前 (vec3f、mat4x4h) にする。短い名前の無いもの (vec3<bool>) は、型引数を付けた名前にする。
+    // 短い名前。そう書けない型なら null。
     internal static string? Canonicalize(string name, ImmutableArray<ShaderSyntaxToken> arguments)
     {
         if (arguments is not [{ Kind: ShaderSyntaxKind.IdentifierToken } element])
@@ -326,9 +303,9 @@ internal sealed class WgslParser
     // ファイル
     // --------------------------------------------------------------------
 
-    /// <summary>ファイル全体を読む。</summary>
-    /// <param name="diagnostics">構文エラー。</param>
-    /// <returns>木の根。</returns>
+    // ファイル全体を読む。
+    // diagnostics は構文エラー。
+    // 木の根。
     public CompilationUnitSyntax ParseCompilationUnit(out ImmutableArray<Diagnostic> diagnostics)
     {
         ImmutableArray<DeclarationSyntax>.Builder declarations = ImmutableArray.CreateBuilder<DeclarationSyntax>();
@@ -361,7 +338,7 @@ internal sealed class WgslParser
         };
     }
 
-    /// <summary>ファイルの直下の宣言を 1 つ読む。</summary>
+    // ファイルの直下の宣言を 1 つ読む。
     private DeclarationSyntax? ParseGlobalDeclaration()
     {
         if (Current.Kind == ShaderSyntaxKind.IdentifierToken)
@@ -399,7 +376,7 @@ internal sealed class WgslParser
         return attributes.IsEmpty ? null : Recover(DescribeExpected("宣言"), [.. AttributeTokens(attributes)]);
     }
 
-    /// <summary><c>alias A = T;</c> を読む。</summary>
+    // alias A = T; を読む。
     private DeclarationSyntax ParseAlias()
     {
         ShaderSyntaxToken keyword = Advance();
@@ -410,7 +387,7 @@ internal sealed class WgslParser
         return new TypedefDeclarationSyntax(keyword, tokens.ToImmutable(), Expect(ShaderSyntaxKind.SemicolonToken, "';'"));
     }
 
-    /// <summary><c>struct S { a: f32, @location(0) b: vec4f, }</c> を読む。</summary>
+    // struct S { a: f32, @location(0) b: vec4f, } を読む。
     private DeclarationSyntax ParseStruct()
     {
         ShaderSyntaxToken keyword = Advance();
@@ -453,7 +430,7 @@ internal sealed class WgslParser
         return new StructDeclarationSyntax(keyword, name, openBrace, members.ToImmutable(), closeBrace, [], semicolon);
     }
 
-    /// <summary><c>@vertex fn main(@location(0) p: vec3f) -&gt; @builtin(position) vec4f { … }</c> を読む。</summary>
+    // @vertex fn main(@location(0) p: vec3f) -> @builtin(position) vec4f { … } を読む。
     private DeclarationSyntax ParseFunction(ImmutableArray<AttributeSyntax> attributes)
     {
         ShaderSyntaxToken keyword = Advance();
@@ -516,9 +493,9 @@ internal sealed class WgslParser
             body is null ? CreateMissingToken(ShaderSyntaxKind.SemicolonToken) : null);
     }
 
-    /// <summary><c>var&lt;private&gt; x: f32 = 1.0;</c> ・ <c>let y = 2;</c> ・ <c>const N = 4u;</c> ・ <c>override k: f32;</c> を読む。</summary>
-    /// <param name="prefix">前に書いた属性のトークン。</param>
-    /// <param name="requireSemicolon"><c>;</c> を読むか (<c>for</c> の初期化の宣言も <c>;</c> で終わる)。</param>
+    // var<private> x: f32 = 1.0; ・ let y = 2; ・ const N = 4u; ・ override k: f32; を読む。
+    // prefix は前に書いた属性のトークン。
+    // requireSemicolon は; を読むか (for の初期化の宣言も ; で終わる)。
     private VariableDeclarationSyntax ParseVariable(ImmutableArray<ShaderSyntaxToken> prefix, bool requireSemicolon = true)
     {
         ShaderSyntaxToken keyword = Advance();
@@ -582,7 +559,7 @@ internal sealed class WgslParser
     // 型と属性
     // --------------------------------------------------------------------
 
-    /// <summary>型 (<c>f32</c>、<c>vec3&lt;f32&gt;</c>、<c>array&lt;f32, 4&gt;</c>、<c>ptr&lt;function, i32&gt;</c>) を読む。</summary>
+    // 型 (f32、vec3<f32>、array<f32, 4>、ptr<function, i32>) を読む。
     private TypeSyntax ParseType()
     {
         if (Current.Kind != ShaderSyntaxKind.IdentifierToken)
@@ -615,11 +592,11 @@ internal sealed class WgslParser
         return new TypeSyntax([], name, [], openAngle, arguments, closeAngle, aliasOf, canonical);
     }
 
-    /// <summary>名前のトークンだけの型を作る。</summary>
+    // 名前のトークンだけの型を作る。
     private static TypeSyntax MakeType(ShaderSyntaxToken name) => new([], name, [], null, [], null, null, null);
 
-    /// <summary>属性 (<c>@group(0)</c>、<c>@vertex</c>、<c>@workgroup_size(8, 8)</c>) を並びの終わりまで読む。</summary>
-    /// <remarks>C 系の属性のノードにする。<c>@</c> を開きの角括弧の位置に置き、閉じの角括弧は欠けたものにする。</remarks>
+    // 属性 (@group(0)、@vertex、@workgroup_size(8, 8)) を並びの終わりまで読む。
+    // C 系の属性のノードにする。@ を開きの角括弧の位置に置き、閉じの角括弧は欠けたものにする。
     private ImmutableArray<AttributeSyntax> ParseAttributes()
     {
         ImmutableArray<AttributeSyntax>.Builder attributes = ImmutableArray.CreateBuilder<AttributeSyntax>();
@@ -657,7 +634,7 @@ internal sealed class WgslParser
         return attributes.ToImmutable();
     }
 
-    /// <summary>属性のトークンを並べる (変数・引数・メンバーの修飾子にする)。</summary>
+    // 属性のトークンを並べる (変数・引数・メンバーの修飾子にする)。
     private static ImmutableArray<ShaderSyntaxToken> AttributeTokens(ImmutableArray<AttributeSyntax> attributes)
         => [.. attributes.SelectMany(a => a.DescendantTokens()).Where(t => !t.IsMissing)];
 
@@ -665,7 +642,7 @@ internal sealed class WgslParser
     // 文
     // --------------------------------------------------------------------
 
-    /// <summary><c>{ … }</c> を読む。</summary>
+    // { … } を読む。
     private BlockStatementSyntax ParseBlock()
     {
         ShaderSyntaxToken openBrace = ExpectOpenBrace();
@@ -674,13 +651,13 @@ internal sealed class WgslParser
         return new BlockStatementSyntax(openBrace, statements, Expect(ShaderSyntaxKind.CloseBraceToken, "'}'"));
     }
 
-    /// <summary>波括弧の入れ子の深さ (関数の本体が 1)。naga は 127 までしか読まない。</summary>
+    // 波括弧の入れ子の深さ (関数の本体が 1)。naga は 127 までしか読まない。
     private int _braceDepth;
 
-    /// <summary>今読んでいる continuing のブロックの深さ。continuing の外なら 0。break if はこの深さでだけ書ける。</summary>
+    // 今読んでいる continuing のブロックの深さ。continuing の外なら 0。break if はこの深さでだけ書ける。
     private int _continuingDepth;
 
-    /// <summary>文の並びを開く <c>{</c> を読み、入れ子の深さを 1 つ増やす (閉じるときに呼び手が減らす)。</summary>
+    // 文の並びを開く { を読み、入れ子の深さを 1 つ増やす (閉じるときに呼び手が減らす)。
     private ShaderSyntaxToken ExpectOpenBrace()
     {
         ShaderSyntaxToken openBrace = Expect(ShaderSyntaxKind.OpenBraceToken, "'{'");
@@ -695,7 +672,7 @@ internal sealed class WgslParser
 
     private const int MaxBraceDepth = 127;
 
-    /// <summary><c>}</c> の手前までの文を読む。</summary>
+    // } の手前までの文を読む。
     private ImmutableArray<StatementSyntax> ParseStatements(bool inLoop = false)
     {
         ImmutableArray<StatementSyntax>.Builder statements = ImmutableArray.CreateBuilder<StatementSyntax>();
@@ -728,7 +705,7 @@ internal sealed class WgslParser
         return statements.ToImmutable();
     }
 
-    /// <summary>文を 1 つ読む。</summary>
+    // 文を 1 つ読む。
     private StatementSyntax ParseStatement()
     {
         ImmutableArray<AttributeSyntax> attributes = ParseAttributes();
@@ -830,7 +807,7 @@ internal sealed class WgslParser
         return new ExpressionStatementSyntax(simple, ExpectSemicolon());
     }
 
-    /// <summary>代入・増減・呼び出しの文 (<c>;</c> を除く) を読む。<c>for</c> の初期化と更新にも使う。</summary>
+    // 代入・増減・呼び出しの文 (; を除く) を読む。for の初期化と更新にも使う。
     private ExpressionSyntax? ParseSimpleStatement()
     {
         if (!StartsExpression())
@@ -863,7 +840,7 @@ internal sealed class WgslParser
         return left;
     }
 
-    /// <summary><c>if c { … } else if d { … } else { … }</c> を読む。</summary>
+    // if c { … } else if d { … } else { … } を読む。
     private IfStatementSyntax ParseIf(ImmutableArray<AttributeSyntax> attributes)
     {
         ShaderSyntaxToken keyword = Advance();
@@ -883,7 +860,7 @@ internal sealed class WgslParser
         return new IfStatementSyntax(attributes, keyword, openParen, condition, closeParen, then, elseKeyword, otherwise);
     }
 
-    /// <summary><c>switch e { case 1, 2: { … } default { … } }</c> を読む。</summary>
+    // switch e { case 1, 2: { … } default { … } } を読む。
     private SwitchStatementSyntax ParseSwitch(ImmutableArray<AttributeSyntax> attributes)
     {
         ShaderSyntaxToken keyword = Advance();
@@ -962,7 +939,7 @@ internal sealed class WgslParser
         return new SwitchStatementSyntax(attributes, keyword, openParen, value, closeParen, openBrace, statements.ToImmutable(), closeBrace);
     }
 
-    /// <summary><c>loop { … continuing { … break if c; } }</c> を読む。条件が <c>true</c> の <c>while</c> にする。</summary>
+    // loop { … continuing { … break if c; } } を読む。条件が true の while にする。
     private WhileStatementSyntax ParseLoop(ImmutableArray<AttributeSyntax> attributes)
     {
         ShaderSyntaxToken keyword = Advance();
@@ -979,7 +956,7 @@ internal sealed class WgslParser
         return new WhileStatementSyntax(attributes, keyword, openParen, new IdentifierExpressionSyntax(alwaysTrue), closeParen, body);
     }
 
-    /// <summary><c>for (var i = 0; i &lt; n; i++) { … }</c> を読む。</summary>
+    // for (var i = 0; i < n; i++) { … } を読む。
     private ForStatementSyntax ParseFor(ImmutableArray<AttributeSyntax> attributes)
     {
         ShaderSyntaxToken keyword = Advance();
@@ -1014,10 +991,10 @@ internal sealed class WgslParser
     // 式
     // --------------------------------------------------------------------
 
-    /// <summary>式を読む。</summary>
+    // 式を読む。
     private ExpressionSyntax ParseExpression() => ParseBinary(1);
 
-    /// <summary>二項演算子の優先順位。演算子でなければ 0。</summary>
+    // 二項演算子の優先順位。演算子でなければ 0。
     private static int Precedence(ShaderSyntaxKind kind) => kind switch
     {
         ShaderSyntaxKind.BarBarToken => 1,
@@ -1161,7 +1138,7 @@ internal sealed class WgslParser
         return new IncompleteExpressionSyntax([CreateMissingToken(ShaderSyntaxKind.IdentifierToken)]);
     }
 
-    /// <summary>呼び出しの引数を、<c>)</c> の手前まで読む (最後の <c>,</c> は書いてよい)。</summary>
+    // 呼び出しの引数を、) の手前まで読む (最後の , は書いてよい)。
     private ImmutableArray<ShaderNodeOrTokenEntry> ParseArguments()
     {
         ImmutableArray<ShaderNodeOrTokenEntry>.Builder arguments = ImmutableArray.CreateBuilder<ShaderNodeOrTokenEntry>();
@@ -1187,7 +1164,7 @@ internal sealed class WgslParser
         return arguments.ToImmutable();
     }
 
-    /// <summary>今の位置から式が始まるか。</summary>
+    // 今の位置から式が始まるか。
     private bool StartsExpression()
         => Current.Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.OpenParenToken
             or ShaderSyntaxKind.MinusToken or ShaderSyntaxKind.ExclamationToken or ShaderSyntaxKind.TildeToken
@@ -1197,7 +1174,7 @@ internal sealed class WgslParser
     // 立て直しとトークンの操作
     // --------------------------------------------------------------------
 
-    /// <summary><c>;</c> までを読み飛ばして、1 つの宣言にする。</summary>
+    // ; までを読み飛ばして、1 つの宣言にする。
     private IncompleteDeclarationSyntax SkipToSemicolon(bool markNames)
     {
         ImmutableArray<ShaderSyntaxToken>.Builder tokens = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
@@ -1217,7 +1194,7 @@ internal sealed class WgslParser
         return new IncompleteDeclarationSyntax(tokens.ToImmutable());
     }
 
-    /// <summary>構文エラーを報告し、次の宣言の始まりまで読み飛ばす。</summary>
+    // 構文エラーを報告し、次の宣言の始まりまで読み飛ばす。
     private IncompleteDeclarationSyntax Recover(string message, IEnumerable<ShaderSyntaxToken>? prefix = null)
     {
         ReportError(message);
@@ -1248,7 +1225,7 @@ internal sealed class WgslParser
         return new IncompleteDeclarationSyntax([.. tokens]);
     }
 
-    /// <summary>指定の種類のトークンの手前まで (括弧の中は飛ばして) 読み飛ばす。</summary>
+    // 指定の種類のトークンの手前まで (括弧の中は飛ばして) 読み飛ばす。
     private void SkipUntil(params ShaderSyntaxKind[] kinds)
     {
         int depth = 0;
@@ -1289,10 +1266,10 @@ internal sealed class WgslParser
 
     private bool CurrentText(string text) => Current.Kind == ShaderSyntaxKind.IdentifierToken && Current.Text == text;
 
-    /// <summary>今の位置 (から <paramref name="offset"/> 先) が属性の <c>@</c> か。</summary>
+    // 今の位置 (から offset 先) が属性の @ か。
     private bool IsAt(int offset = 0) => Peek(offset) is { Kind: ShaderSyntaxKind.BadToken, Text: "@" };
 
-    /// <summary>今の位置が <c>-&gt;</c> か。</summary>
+    // 今の位置が -> か。
     private bool IsArrow()
         => Current.Kind == ShaderSyntaxKind.MinusToken && Peek(1) is { Kind: ShaderSyntaxKind.GreaterThanToken, FollowsWithoutSpace: true };
 
@@ -1309,7 +1286,7 @@ internal sealed class WgslParser
 
     private ShaderSyntaxToken ExpectSemicolon() => Expect(ShaderSyntaxKind.SemicolonToken, "';'");
 
-    /// <summary>宣言する名前を読む。キーワード・予約語・<c>__</c> で始まる語は、名前にできないと報告する (読み進める)。</summary>
+    // 宣言する名前を読む。キーワード・予約語・__ で始まる語は、名前にできないと報告する (読み進める)。
     private ShaderSyntaxToken ExpectName(string expectation)
     {
         if (Current is { Kind: ShaderSyntaxKind.IdentifierToken } name && WgslKeywords.IsReserved(name.Text))
@@ -1333,7 +1310,7 @@ internal sealed class WgslParser
             ? $"ファイルの末尾には {expectation} が必要です。"
             : $"{expectation} が必要ですが '{Current.Text}' がありました。";
 
-    /// <summary>指定のトークンの位置で構文エラーを記録する。</summary>
+    // 指定のトークンの位置で構文エラーを記録する。
     private void ReportErrorAt(ShaderSyntaxToken token, string message)
     {
         if (_reportedErrors >= MaxReportedErrors)

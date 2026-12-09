@@ -9,19 +9,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL ではない言語の環境でも、CLI の実行から出力までが通ることの検証 (Godot の余地)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// Godot のシェーダー言語は HLSL の字句解析・型を使えない。それでも、言語ごとの解析器が解析単位
-/// (<see cref="AnalysisTarget"/>) を返せば、ファイルの探索・抑制コメント・ベースライン・出力・キャッシュは
-/// HLSL の型に触れずに働くはずである。それを作り物の言語 (「Toy」) で確かめる。
-/// </para>
-/// <para>
-/// Toy の決まり: 1 行が 1 つの文。<c>TODO</c> を含む行を TOY0001 として報告する。
-/// </para>
-/// </remarks>
+// HLSL ではない言語の環境でも、CLI の実行から出力までが通ることの検証 (Godot の余地)。
+// Godot のシェーダー言語は HLSL の字句解析・型を使えない。
+// それでも、言語ごとの解析器が解析単位(AnalysisTarget) を返せば、ファイルの探索・抑制コメント・ベースライン・出力・キャッシュはHLSL の型に触れずに働くはずである。
+// それを作り物の言語 (「Toy」) で確かめる。
+// Toy の決まり: 1 行が 1 つの文。TODO を含む行を TOY0001 として報告する。
 public sealed class NonHlslLanguageTests : IDisposable
 {
     private const string Source = """
@@ -110,7 +102,7 @@ public sealed class NonHlslLanguageTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    /// <summary>Toy の環境。1 行を 1 つのノードにする。</summary>
+    // Toy の環境。1 行を 1 つのノードにする。
     private sealed class ToyEnvironment : IAnalysisEnvironment
     {
         public string Name => "toy";
@@ -166,7 +158,7 @@ public sealed class NonHlslLanguageTests : IDisposable
         public override IEnumerable<SyntaxNode> ChildNodes() => [];
     }
 
-    /// <summary><c>TODO</c> を含む行を報告する。</summary>
+    // TODO を含む行を報告する。
     private sealed class TodoAnalyzer : DiagnosticAnalyzer
     {
         private static readonly DiagnosticDescriptor Rule = new(

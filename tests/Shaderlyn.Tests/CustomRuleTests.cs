@@ -8,14 +8,8 @@ using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 利用者が自作するルールの経路 (docs/custom-rules/tutorial.md) の検証。
-/// </summary>
-/// <remarks>
-/// <b>これは利用者との契約である。</b>
-/// 手順書に書いたとおりに書けば動くこと、
-/// 実装を間違えたときに、何も伝えられないまま壊れないことを、ここで確かめる。
-/// </remarks>
+// 利用者が自作するルールの経路 (docs/custom-rules/tutorial.md) の検証。
+// これは利用者との契約である。手順書に書いたとおりに書けば動くこと、実装を間違えたときに、何も伝えられないまま壊れないことを、ここで確かめる。
 public sealed class CustomRuleTests
 {
     private const string SampleShader = """
@@ -41,7 +35,7 @@ public sealed class CustomRuleTests
         }
         """;
 
-    /// <summary>手順書どおりに書いた、最小のルール。</summary>
+    // 手順書どおりに書いた、最小のルール。
     private sealed class HalfIsBannedAnalyzer : ShaderRuleAnalyzer
     {
         public static DiagnosticDescriptor Rule { get; } = new(
@@ -68,20 +62,9 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// バリアントにしか現れないコードも歩くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>#ifdef</c> が文の途中で切れているため、この領域は 1 本の木に並べられず、
-    /// シンボルを有効にした構成として別に展開される。
-    /// その木にしか無いノードは、突き合わせのときに「足すノード」として記録されている。
-    /// </para>
-    /// <para>
-    /// 歩かないと、この分岐の中のコードだけ検査されない。
-    /// CI では落ちるのにエディタでは何も出ない、という食い違いになる。
-    /// </para>
-    /// </remarks>
+    // バリアントにしか現れないコードも歩くことを検証する。
+    // #ifdef が文の途中で切れているため、この領域は 1 本の木に並べられず、シンボルを有効にした構成として別に展開される。その木にしか無いノードは、突き合わせのときに「足すノード」として記録されている。
+    // 歩かないと、この分岐の中のコードだけ検査されない。CI では落ちるのにエディタでは何も出ない、という食い違いになる。
     [Fact]
     public void バリアントにしか無いコードも検査する()
     {
@@ -123,7 +106,7 @@ public sealed class CustomRuleTests
         Assert.Contains("half4", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>識別子 <c>v</c> の型を、そのノードが属する構成で求めて報告するルール。</summary>
+    // 識別子 v の型を、そのノードが属する構成で求めて報告するルール。
     private sealed class VariableTypeAnalyzer : ShaderRuleAnalyzer
     {
         public static DiagnosticDescriptor Rule { get; } = new(
@@ -156,23 +139,11 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 形は同じでも構成によって意味が変わるコードを、その構成の文脈で渡すことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ヘッダが分岐ごとに同じマクロを違う中身で定義している。
-    /// 今は <c>PRECISE_VECTOR v = 0;</c> を定義ごとに複製して 1 本の木に並べるので、
-    /// 自作ルールは構成ごとの型 (<c>GetTypesByConfiguration</c>) で両方を見る。
-    /// 以前は <c>_LOW_PRECISION</c> の構成として別に展開しており、
-    /// 形が既定の木と同じなので、突き合わせは「同じ」と見て既定の木へ足さなかった。
-    /// </para>
-    /// <para>
-    /// 既定の木だけを歩くと、<c>v</c> は <c>float3</c> にしか見えない。
-    /// 組み込みルールはバリアントの木も歩いて <c>float2</c> の構成の誤りを見つけるのに、
-    /// 自作ルールだけがそれを見られない、という食い違いになる。
-    /// </para>
-    /// </remarks>
+    // 形は同じでも構成によって意味が変わるコードを、その構成の文脈で渡すことを検証する。
+    // ヘッダが分岐ごとに同じマクロを違う中身で定義している。
+    // 今は PRECISE_VECTOR v = 0; を定義ごとに複製して 1 本の木に並べるので、自作ルールは構成ごとの型 (GetTypesByConfiguration) で両方を見る。
+    // 以前は _LOW_PRECISION の構成として別に展開しており、形が既定の木と同じなので、突き合わせは「同じ」と見て既定の木へ足さなかった。
+    // 既定の木だけを歩くと、v は float3 にしか見えない。組み込みルールはバリアントの木も歩いて float2 の構成の誤りを見つけるのに、自作ルールだけがそれを見られない、という食い違いになる。
     [Fact]
     public void バリアントの構成の文脈でも渡す()
     {
@@ -226,12 +197,8 @@ public sealed class CustomRuleTests
         Assert.Contains("half4", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 自作ルールのテストに組み込みルールが混ざらないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 混ざると、自作ルールのテストが組み込みルールの変更で落ちるようになる。
-    /// </remarks>
+    // 自作ルールのテストに組み込みルールが混ざらないことを検証する。
+    // 混ざると、自作ルールのテストが組み込みルールの変更で落ちるようになる。
     [Fact]
     public void 渡したアナライザだけが走る()
     {
@@ -255,13 +222,8 @@ public sealed class CustomRuleTests
         Assert.True(diagnostics.IsEmpty, ShaderRuleVerifier.Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 取り込んだヘッダの中身は歩かないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>他人のコードを指摘しても直しようがない。</b>
-    /// あわせて、テストがディスク上の Unity のインストール状態に依存しないことも確かめる。
-    /// </remarks>
+    // 取り込んだヘッダの中身は歩かないことを検証する。
+    // 他人のコードを指摘しても直しようがない。あわせて、テストがディスク上の Unity のインストール状態に依存しないことも確かめる。
     [Fact]
     public void 取り込んだヘッダの中身は指摘しない()
     {
@@ -290,13 +252,8 @@ public sealed class CustomRuleTests
         Assert.True(diagnostics.IsEmpty, ShaderRuleVerifier.Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 共通コード片を Pass の数だけ報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>HLSLINCLUDE</c> のコードは各 Pass の木に現れる。
-    /// 素朴に歩くと、同じ 1 行が Pass の数だけ指摘される。
-    /// </remarks>
+    // 共通コード片を Pass の数だけ報告しないことを検証する。
+    // HLSLINCLUDE のコードは各 Pass の木に現れる。素朴に歩くと、同じ 1 行が Pass の数だけ指摘される。
     [Fact]
     public void 共通コード片は一度しか指摘しない()
     {
@@ -367,7 +324,7 @@ public sealed class CustomRuleTests
     // 実装を間違えたときに、何も伝えられないまま壊れないこと
     // ------------------------------------------------------------------
 
-    /// <summary>SupportedDiagnostics に申告し忘れたルール。</summary>
+    // SupportedDiagnostics に申告し忘れたルール。
     private sealed class UndeclaredRuleAnalyzer : DiagnosticAnalyzer
     {
         public static DiagnosticDescriptor Declared { get; } = new(
@@ -395,14 +352,8 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 申告漏れを、何も伝えずに通さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>申告漏れのルールは設定ファイルから無効にできない。</b>
-    /// 利用者から見ると「消し方の分からない指摘」になる。
-    /// Roslyn では実行時に壊れても何も知らせない種類の誤りなので、ここでは必ず表に出す。
-    /// </remarks>
+    // 申告漏れを、何も伝えずに通さないことを検証する。
+    // 申告漏れのルールは設定ファイルから無効にできない。利用者から見ると「消し方の分からない指摘」になる。Roslyn では実行時に壊れても何も知らせない種類の誤りなので、ここでは必ず表に出す。
     [Fact]
     public void 申告していないルールを報告したら知らせる()
     {
@@ -417,7 +368,7 @@ public sealed class CustomRuleTests
         Assert.Contains("TEST0003", reported.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>メッセージの引数を渡し忘れたルール。</summary>
+    // メッセージの引数を渡し忘れたルール。
     private sealed class MissingArgumentAnalyzer : DiagnosticAnalyzer
     {
         public static DiagnosticDescriptor Rule { get; } = new(
@@ -439,13 +390,8 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 書式の穴が埋まらないまま表示されるのを知らせることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 出力としては成立してしまうので、これを見ていないと
-    /// 「'{1}' が食い違っています」という文面が利用者に届く。
-    /// </remarks>
+    // 書式の穴が埋まらないまま表示されるのを知らせることを検証する。
+    // 出力としては成立してしまうので、これを見ていないと「'{1}' が食い違っています」という文面が利用者に届く。
     [Fact]
     public void メッセージの引数が足りなければ知らせる()
     {
@@ -458,12 +404,8 @@ public sealed class CustomRuleTests
         Assert.Contains("2", reported.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じ誤りを何度も報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// ノードごとに報告するルールで誤ると、出力が同じ行で埋まって元の指摘が読めなくなる。
-    /// </remarks>
+    // 同じ誤りを何度も報告しないことを検証する。
+    // ノードごとに報告するルールで誤ると、出力が同じ行で埋まって元の指摘が読めなくなる。
     [Fact]
     public void 同じ実装の誤りは一度だけ知らせる()
     {
@@ -474,7 +416,7 @@ public sealed class CustomRuleTests
         Assert.True(diagnostics.Count(d => d.Id == "TEST0005") > 1, ShaderRuleVerifier.Describe(diagnostics));
     }
 
-    /// <summary>申告漏れのルールを、ノードごとに何度も報告するアナライザ。</summary>
+    // 申告漏れのルールを、ノードごとに何度も報告するアナライザ。
     private sealed class NoisyUndeclaredAnalyzer : ShaderRuleAnalyzer
     {
         public static DiagnosticDescriptor Declared { get; } = new(
@@ -502,13 +444,8 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 手順書に載せた ShaderLab のルールが、そのまま動くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>手順書のコードが動かないのは、書いていないのより悪い。</b>
-    /// 載せた形はここで固定する。
-    /// </remarks>
+    // 手順書に載せた ShaderLab のルールが、そのまま動くことを検証する。
+    // 手順書のコードが動かないのは、書いていないのより悪い。載せた形はここで固定する。
     [Fact]
     public void 手順書のShaderLabのルールが動く()
     {
@@ -518,7 +455,7 @@ public sealed class CustomRuleTests
         Assert.Equal("TEST0008", Assert.Single(diagnostics).Id);
     }
 
-    /// <summary>ShaderLab のノードを見るルール。手順書の 6 章と同じ形。</summary>
+    // ShaderLab のノードを見るルール。手順書の 6 章と同じ形。
     private sealed class PassCountAnalyzer : DiagnosticAnalyzer
     {
         public static DiagnosticDescriptor Rule { get; } = new(
@@ -538,9 +475,7 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 手順書に載せた「集めてから判定する」形が動くことを検証する。
-    /// </summary>
+    // 手順書に載せた「集めてから判定する」形が動くことを検証する。
     [Fact]
     public void 手順書の集計するルールが動く()
     {
@@ -551,7 +486,7 @@ public sealed class CustomRuleTests
         Assert.Contains("1", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>ファイル単位の状態を持つルール。手順書の 7 章と同じ形。</summary>
+    // ファイル単位の状態を持つルール。手順書の 7 章と同じ形。
     private sealed class CountingAnalyzer : DiagnosticAnalyzer
     {
         public static DiagnosticDescriptor Rule { get; } = new(

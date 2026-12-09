@@ -10,25 +10,15 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// GLSL の組み込みの関数と変数の表 (<see cref="GlslBuiltins"/>) の検証。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 表は glslang の <c>--dump-builtin-symbols</c> から作る (<c>tools/glsl/builtins.mjs</c>)。
-/// 環境変数 <c>SHADERLYN_GLSLANG</c> に glslang の実行ファイルを渡すと、表を作り直して、リポジトリの表と同じかを確かめる。
-/// </para>
-/// <para>
-/// 環境変数 <c>SHADERLYN_GLSL_CORPUS</c> にコーパスの置き場所を渡すと、コーパスの関数の呼び出しと <c>gl_</c> の名前がすべて解決することを確かめる。
-/// </para>
-/// </remarks>
+// GLSL の組み込みの関数と変数の表 (GlslBuiltins) の検証。
+// 表は glslang の --dump-builtin-symbols から作る (tools/glsl/builtins.mjs)。
+// 環境変数 SHADERLYN_GLSLANG に glslang の実行ファイルを渡すと、表を作り直して、リポジトリの表と同じかを確認する。
+// 環境変数 SHADERLYN_GLSL_CORPUS にコーパスの置き場所を渡すと、コーパスの関数の呼び出しと gl_ の名前がすべて解決することを確かめる。
 public sealed class GlslBuiltinsTests(ITestOutputHelper output)
 {
     private readonly ITestOutputHelper _output = output;
 
-    /// <summary>
-    /// 関数の中の宣言の後に置いた <c>r</c> の初期化の式の型を求める。
-    /// </summary>
+    // 関数の中の宣言の後に置いた r の初期化の式の型を求める。
     private static string? TypeOf(string fileName, string declarations, string expression, string version = "#version 450")
     {
         string code = $$"""
@@ -141,7 +131,7 @@ public sealed class GlslBuiltinsTests(ITestOutputHelper output)
         Assert.False(compilation.TypeSystem.IsKnownFunction("lerp", program.Tree));
     }
 
-    /// <summary>表を作り直しても、リポジトリの表から 1 文字も変わらない。</summary>
+    // 表を作り直しても、リポジトリの表から 1 文字も変わらない。
     [Fact]
     public void 表を作り直しても変わらない()
     {
@@ -181,7 +171,7 @@ public sealed class GlslBuiltinsTests(ITestOutputHelper output)
         Assert.True(after == before, "作り直した表がリポジトリの表と違います。");
     }
 
-    /// <summary>コーパスの関数の呼び出しと <c>gl_</c> の名前が、すべて組み込みか宣言に解決する。</summary>
+    // コーパスの関数の呼び出しと gl_ の名前が、すべて組み込みか宣言に解決する。
     [Fact]
     public void コーパスの関数の呼び出しがすべて解決する()
     {

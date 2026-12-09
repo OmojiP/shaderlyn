@@ -8,9 +8,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// Unreal Engine がシェーダーごとに HLSL のどのバージョンでコンパイルするかを決める。
-/// </summary>
+/// <summary>Unreal Engine がシェーダーごとに HLSL のどのバージョンでコンパイルするかを決める。</summary>
 /// <remarks>
 /// <para>
 /// エンジンはプラットフォームの設定 (<c>Engine/Config/&lt;プラットフォーム&gt;/DataDrivenPlatformInfo.ini</c> の
@@ -35,10 +33,8 @@ public static partial class UnrealShaderLanguageVersions
     /// <summary>既定のシェーダープラットフォーム (PC の Direct3D 12、シェーダーモデル 6)。</summary>
     public const string DefaultShaderPlatform = "PCD3D_SM6";
 
-    /// <summary>
-    /// エンジンの既定値が <c>true</c> の、プラットフォームの設定 (UE 5.5 の <c>FGenericDataDrivenShaderPlatformInfo::SetDefaultValues</c>)。
-    /// <c>DataDrivenPlatformInfo.ini</c> の節に書いていなければ、これらは <c>true</c>、ほかの真偽の設定は <c>false</c> である。
-    /// </summary>
+    // エンジンの既定値が true の、プラットフォームの設定 (UE 5.5 の FGenericDataDrivenShaderPlatformInfo::SetDefaultValues)。
+    // DataDrivenPlatformInfo.ini の節に書いていなければ、これらは true、ほかの真偽の設定は false である。
     internal static FrozenSet<string> DefaultTrueSettings { get; } = new[]
     {
         "bSupportsMSAA",
@@ -54,12 +50,10 @@ public static partial class UnrealShaderLanguageVersions
         "bSupportsShaderPipelines",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>取り込みをたどる深さの上限。</summary>
+    // 取り込みをたどる深さの上限。
     private const int MaxIncludeDepth = 64;
 
-    /// <summary>
-    /// エンジンの設定から、そのシェーダープラットフォームの <c>EnablesHLSL2021ByDefault</c> を読む。
-    /// </summary>
+    /// <summary>エンジンの設定から、そのシェーダープラットフォームの <c>EnablesHLSL2021ByDefault</c> を読む。</summary>
     /// <param name="engineDirectory">エンジンのフォルダー (<c>…/UE_5.5/Engine</c>)。</param>
     /// <param name="shaderPlatform">シェーダープラットフォームの名前 (<c>PCD3D_SM6</c>)。</param>
     /// <returns>値 (0 / 1 / 2)。設定が見つからなければ <see langword="null"/>。節はあるが書いていなければ 0。</returns>
@@ -73,9 +67,7 @@ public static partial class UnrealShaderLanguageVersions
         return settings.TryGetValue("EnablesHLSL2021ByDefault", out string? text) && int.TryParse(text, out int value) ? value : 0;
     }
 
-    /// <summary>
-    /// エンジンの設定 (<c>DataDrivenPlatformInfo.ini</c>) から、そのシェーダープラットフォームの節を読む。
-    /// </summary>
+    /// <summary>エンジンの設定 (<c>DataDrivenPlatformInfo.ini</c>) から、そのシェーダープラットフォームの節を読む。</summary>
     /// <param name="engineDirectory">エンジンのフォルダー (<c>…/UE_5.5/Engine</c>)。</param>
     /// <param name="shaderPlatform">シェーダープラットフォームの名前 (<c>PCD3D_SM6</c>)。</param>
     /// <returns>キーから値 (大文字と小文字を区別しない)。節が見つからなければ <see langword="null"/>。</returns>
@@ -133,13 +125,11 @@ public static partial class UnrealShaderLanguageVersions
         return null;
     }
 
-    /// <summary>
-    /// その設定の値で、単位ごとに言語のバージョンを決める手続きを作る。
-    /// </summary>
+    /// <summary>その設定の値で、単位ごとに言語のバージョンを決める手続きを作る。</summary>
     /// <param name="enablesHlsl2021ByDefault"><see cref="ReadEnablesHlsl2021ByDefault"/> の値。</param>
     /// <returns>
-    /// 単位ごとに決める手続き。どの単位も同じバージョンなら <see langword="null"/>
-    /// (そのバージョンは <see cref="EnvironmentLanguageVersion"/>)。
+    /// 単位ごとに決める手続き。
+    /// どの単位も同じバージョンなら <see langword="null"/> (そのバージョンは <see cref="EnvironmentLanguageVersion"/>)。
     /// </returns>
     public static Func<string, IIncludeResolver?, HlslLanguageVersion>? CreateSelector(int enablesHlsl2021ByDefault)
     {
@@ -162,13 +152,11 @@ public static partial class UnrealShaderLanguageVersions
     public static HlslLanguageVersion EnvironmentLanguageVersion(int enablesHlsl2021ByDefault)
         => enablesHlsl2021ByDefault is 1 or 2 ? HlslLanguageVersion.Hlsl2021 : HlslLanguageVersion.Hlsl2018;
 
-    /// <summary>
-    /// そのファイルが、取り込みをたどって <see cref="MaterialInclude"/> に届くかを判定する。
-    /// </summary>
-    /// <param name="filePath">単位のファイル。</param>
-    /// <param name="resolver">取り込みを解決する手続き。無ければ、そのファイルに直接書いた取り込みだけを見る。</param>
-    /// <param name="cache">ファイルごとの結果。</param>
-    /// <returns>届くなら <see langword="true"/>。</returns>
+    // そのファイルが、取り込みをたどって MaterialInclude に届くかを判定する。
+    // filePath は単位のファイル。
+    // resolver は取り込みを解決する手続き。無ければ、そのファイルに直接書いた取り込みだけを見る。
+    // cache はファイルごとの結果。
+    // 届くなら true。
     internal static bool IncludesMaterial(string filePath, IIncludeResolver? resolver, ConcurrentDictionary<string, bool>? cache = null)
     {
         if (!File.Exists(filePath))

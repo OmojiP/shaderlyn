@@ -3,49 +3,22 @@ using System.Text;
 
 namespace Shaderlyn.Configuration.Yaml;
 
-/// <summary>
-/// YAML の読み取りで見つかった誤り。
-/// </summary>
-/// <param name="Line">誤りのある 0 始まりの行番号。</param>
-/// <param name="Message">誤りの内容。</param>
+// YAML の読み取りで見つかった誤り。
+// Line は誤りのある 0 始まりの行番号。
+// Message は誤りの内容。
 internal readonly record struct YamlError(int Line, string Message);
 
-/// <summary>
-/// 設定ファイルに必要な範囲だけを扱う YAML のパーサー。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>YAML の全仕様は実装しない。</b>
-/// 設定ファイルの表現に必要なのは、写像・並び・スカラーと、
-/// それらの入れ子だけである。アンカー、別名、複数ドキュメント、
-/// 複数行スカラー、明示的な型指定は扱わない。
-/// </para>
-/// <para>
-/// 外部のライブラリを使わないのは Native AOT のためである。
-/// 一般的な YAML ライブラリはリフレクションで型に対応付ける設計になっており、
-/// AOT ではトリミング警告 (このリポジトリではビルドエラー) になるか、
-/// 追加のコード生成器を要求する。
-/// </para>
-/// <para>
-/// <b>扱えない書き方は、何も伝えずに無視するのではなく誤りとして報告する。</b>
-/// 設定ファイルが読めていないことに気づかないまま
-/// 「ルールを設定したつもり」で運用されるのが最悪の結果である。
-/// </para>
-/// </remarks>
+// 設定ファイルに必要な範囲だけを扱う YAML のパーサー。
+// YAML の全仕様は実装しない。設定ファイルの表現に必要なのは、写像・並び・スカラーと、それらの入れ子だけである。アンカー、別名、複数ドキュメント、複数行スカラー、明示的な型指定は扱わない。
+// 外部のライブラリを使わないのは Native AOT のためである。
+// 一般的な YAML ライブラリはリフレクションで型に対応付ける設計になっており、AOT ではトリミング警告 (このリポジトリではビルドエラー) になるか、追加のコード生成器を要求する。
+// 扱えない書き方は、何も伝えずに無視するのではなく誤りとして報告する。設定ファイルが読めていないことに気づかないまま「ルールを設定したつもり」で運用されるのが最悪の結果である。
 internal static class MinimalYamlParser
 {
-    /// <summary>
-    /// YAML のテキストを読み取る。
-    /// </summary>
-    /// <param name="text">対象のテキスト。</param>
-    /// <param name="errors">見つかった誤り。</param>
-    /// <returns>
-    /// 最上位の要素。内容が空の場合や読み取れなかった場合は <see langword="null"/>。
-    /// </returns>
-    /// <remarks>
-    /// <b>このメソッドは入力がどれだけ壊れていても例外を投げない。</b>
-    /// 解釈できない行は誤りとして報告し、可能な範囲を読み取って返す。
-    /// </remarks>
+    // YAML のテキストを読み取る。
+    // errors は見つかった誤り。
+    // 最上位の要素。内容が空の場合や読み取れなかった場合は null。
+    // このメソッドは入力がどれだけ壊れていても例外を投げない。解釈できない行は誤りとして報告し、可能な範囲を読み取って返す。
     public static YamlNode? Parse(string text, out ImmutableArray<YamlError> errors)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -56,16 +29,14 @@ internal static class MinimalYamlParser
         return root;
     }
 
-    /// <summary>
-    /// 意味のある 1 行。
-    /// </summary>
-    /// <param name="Number">0 始まりの行番号。</param>
+    // 意味のある 1 行。
+    // Number は0 始まりの行番号。
     private sealed record Line(int Number)
     {
-        /// <summary>行頭の空白の数。入れ子の深さを表す。</summary>
+        // 行頭の空白の数。入れ子の深さを表す。
         public required int Indent { get; set; }
 
-        /// <summary>行頭の空白とコメントを除いた内容。</summary>
+        // 行頭の空白とコメントを除いた内容。
         public required string Text { get; set; }
     }
 
@@ -79,10 +50,7 @@ internal static class MinimalYamlParser
 
         public ImmutableArray<YamlError> Errors => _errors.ToImmutable();
 
-        /// <summary>
-        /// テキストを行へ分解し、空行とコメント行を取り除く。
-        /// </summary>
-        /// <param name="text">対象のテキスト。</param>
+        // テキストを行へ分解し、空行とコメント行を取り除く。
         private void ReadLines(string text)
         {
             string[] rawLines = text.Split('\n');
@@ -123,15 +91,10 @@ internal static class MinimalYamlParser
             }
         }
 
-        /// <summary>
-        /// 行末のコメントを取り除く。
-        /// </summary>
-        /// <param name="content">行の内容 (字下げを除く)。</param>
-        /// <returns>コメントを除いた内容。</returns>
-        /// <remarks>
-        /// 引用符の中の <c>#</c> はコメントの開始とみなさない。
-        /// メッセージ文字列に <c>#</c> を書けなくなるためである。
-        /// </remarks>
+        // 行末のコメントを取り除く。
+        // content は行の内容 (字下げを除く)。
+        // コメントを除いた内容。
+        // 引用符の中の # はコメントの開始とみなさない。メッセージ文字列に # を書けなくなるためである。
         private static string StripComment(string content)
         {
             char quote = '\0';
@@ -169,8 +132,8 @@ internal static class MinimalYamlParser
 
         private Line? Current => _index < _lines.Count ? _lines[_index] : null;
 
-        /// <summary>ドキュメント全体を読み取る。</summary>
-        /// <returns>最上位の要素。内容が無い場合は <see langword="null"/>。</returns>
+        // ドキュメント全体を読み取る。
+        // 最上位の要素。内容が無い場合は null。
         public YamlNode? ParseDocument()
         {
             if (Current is null)
@@ -188,31 +151,24 @@ internal static class MinimalYamlParser
             return root;
         }
 
-        /// <summary>
-        /// 指定した深さのブロックを読み取る。
-        /// </summary>
-        /// <param name="indent">読み取る深さ。</param>
-        /// <returns>読み取った要素。</returns>
+        // 指定した深さのブロックを読み取る。
+        // indent は読み取る深さ。
+        // 読み取った要素。
         private YamlNode ParseBlock(int indent)
             => Current is { } line && line.Text.StartsWith('-') && IsSequenceEntry(line.Text)
                 ? ParseSequence(indent)
                 : ParseMapping(indent);
 
-        /// <summary>
-        /// 行の内容が並びの要素かどうかを判定する。
-        /// </summary>
-        /// <param name="text">行の内容。</param>
-        /// <returns>並びの要素であれば <see langword="true"/>。</returns>
-        /// <remarks>
-        /// <c>-</c> 単独、または <c>-</c> の直後が空白であるものを並びの要素とみなす。
-        /// <c>-5</c> のような負の数をスカラーとして扱えるようにするための区別である。
-        /// </remarks>
+        // 行の内容が並びの要素かどうかを判定する。
+        // text は行の内容。
+        // 並びの要素であれば true。
+        // - 単独、または - の直後が空白であるものを並びの要素とみなす。-5 のような負の数をスカラーとして扱えるようにするための区別である。
         private static bool IsSequenceEntry(string text)
             => text == "-" || (text.Length > 1 && text[0] == '-' && text[1] == ' ');
 
-        /// <summary>写像を読み取る。</summary>
-        /// <param name="indent">読み取る深さ。</param>
-        /// <returns>読み取った写像。</returns>
+        // 写像を読み取る。
+        // indent は読み取る深さ。
+        // 読み取った写像。
         private YamlMapping ParseMapping(int indent)
         {
             int startLine = Current?.Number ?? 0;
@@ -260,9 +216,9 @@ internal static class MinimalYamlParser
             };
         }
 
-        /// <summary>並びを読み取る。</summary>
-        /// <param name="indent">読み取る深さ。</param>
-        /// <returns>読み取った並び。</returns>
+        // 並びを読み取る。
+        // indent は読み取る深さ。
+        // 読み取った並び。
         private YamlSequence ParseSequence(int indent)
         {
             int startLine = Current?.Number ?? 0;
@@ -301,14 +257,10 @@ internal static class MinimalYamlParser
             return new YamlSequence { Line = startLine, Items = items.ToImmutable() };
         }
 
-        /// <summary>
-        /// より深い字下げのブロックを読み取る。
-        /// </summary>
-        /// <param name="parentIndent">親の深さ。</param>
-        /// <param name="parentLine">親の行番号。</param>
-        /// <returns>
-        /// 読み取った要素。より深い行が無い場合は空のスカラー。
-        /// </returns>
+        // より深い字下げのブロックを読み取る。
+        // parentIndent は親の深さ。
+        // parentLine は親の行番号。
+        // 読み取った要素。より深い行が無い場合は空のスカラー。
         private YamlNode ParseNestedBlock(int parentIndent, int parentLine)
         {
             if (Current is not { } line || line.Indent <= parentIndent)
@@ -319,15 +271,10 @@ internal static class MinimalYamlParser
             return ParseBlock(line.Indent);
         }
 
-        /// <summary>
-        /// キーと値を区切るコロンの位置を探す。
-        /// </summary>
-        /// <param name="text">行の内容。</param>
-        /// <returns>コロンの位置。見つからない場合は -1。</returns>
-        /// <remarks>
-        /// 引用符と流れ形式の括弧の中にあるコロンは区切りとみなさない。
-        /// 値が <c>{ a: 1 }</c> や <c>"http://..."</c> の場合に誤って切らないための規則である。
-        /// </remarks>
+        // キーと値を区切るコロンの位置を探す。
+        // text は行の内容。
+        // コロンの位置。見つからない場合は -1。
+        // 引用符と流れ形式の括弧の中にあるコロンは区切りとみなさない。値が { a: 1 } や "http://..." の場合に誤って切らないための規則である。
         private static int FindKeySeparator(string text)
         {
             char quote = '\0';
@@ -369,12 +316,10 @@ internal static class MinimalYamlParser
             return -1;
         }
 
-        /// <summary>
-        /// 行に直接書かれた値を読み取る。
-        /// </summary>
-        /// <param name="text">値の文字列。</param>
-        /// <param name="lineNumber">行番号。</param>
-        /// <returns>読み取った要素。</returns>
+        // 行に直接書かれた値を読み取る。
+        // text は値の文字列。
+        // lineNumber は行番号。
+        // 読み取った要素。
         private YamlNode ParseInlineValue(string text, int lineNumber)
         {
             if (text.StartsWith('[') || text.StartsWith('{'))
@@ -387,18 +332,15 @@ internal static class MinimalYamlParser
         }
     }
 
-    /// <summary>
-    /// 流れ形式 (<c>[a, b]</c> や <c>{ k: v }</c>) を読み取る。
-    /// </summary>
-    /// <param name="text">対象の文字列。</param>
-    /// <param name="lineNumber">行番号。</param>
-    /// <param name="errors">誤りの報告先。</param>
+    // 流れ形式 ([a, b] や { k: v }) を読み取る。
+    // lineNumber は行番号。
+    // errors は誤りの報告先。
     private sealed class FlowParser(string text, int lineNumber, ImmutableArray<YamlError>.Builder errors)
     {
         private int _position;
 
-        /// <summary>流れ形式の値を読み取る。</summary>
-        /// <returns>読み取った要素。</returns>
+        // 流れ形式の値を読み取る。
+        // 読み取った要素。
         public YamlNode Parse()
         {
             YamlNode node = ParseValue();
@@ -528,10 +470,8 @@ internal static class MinimalYamlParser
         private YamlScalar ParseScalar()
             => new() { Line = lineNumber, Value = ReadScalarText() };
 
-        /// <summary>
-        /// 流れ形式の中のスカラーを読み取る。
-        /// </summary>
-        /// <returns>引用符を外した値。</returns>
+        // 流れ形式の中のスカラーを読み取る。
+        // 引用符を外した値。
         private string ReadScalarText()
         {
             SkipWhitespace();
@@ -596,11 +536,8 @@ internal static class MinimalYamlParser
         }
     }
 
-    /// <summary>
-    /// スカラーの引用符を外す。
-    /// </summary>
-    /// <param name="text">対象の文字列。</param>
-    /// <returns>引用符を外した値。引用符で囲まれていない場合はそのまま。</returns>
+    // スカラーの引用符を外す。
+    // 引用符を外した値。引用符で囲まれていない場合はそのまま。
     private static string UnquoteScalar(string text)
     {
         if (text.Length < 2)
@@ -638,9 +575,9 @@ internal static class MinimalYamlParser
         return builder.ToString();
     }
 
-    /// <summary>二重引用符の中のエスケープを解決する。</summary>
-    /// <param name="escaped">バックスラッシュに続く文字。</param>
-    /// <returns>対応する文字。</returns>
+    // 二重引用符の中のエスケープを解決する。
+    // escaped はバックスラッシュに続く文字。
+    // 対応する文字。
     private static char UnescapeCharacter(char escaped) => escaped switch
     {
         'n' => '\n',

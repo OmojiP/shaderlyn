@@ -8,24 +8,14 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// ヘッダの中の取り込みを、ヘッダからではなく解析しているシェーダーからの相対で見つけたことを報告する (UN0102)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 取り込みは見つかっているので、解析はそのまま続ける (Unity と同じく、そのファイルを読む)。
-/// </para>
-/// <para>
-/// 直し方は一意に決まる。ヘッダから、見つけたファイルへの相対パスである。<see cref="Diagnostic.SuggestedReplacement"/> に添える。
-/// 利用者が書いたヘッダの <c>#include</c> だけを報告する (Unity や外部パッケージのヘッダは直せない)。
-/// </para>
-/// </remarks>
+// ヘッダの中の取り込みを、ヘッダからではなく解析しているシェーダーからの相対で見つけたことを報告する (UN0102)。
+// 取り込みは見つかっているので、解析はそのまま続ける (Unity と同じく、そのファイルを読む)。
+// 直し方は一意に決まる。ヘッダから、見つけたファイルへの相対パスである。Diagnostic.SuggestedReplacement に添える。
+// 利用者が書いたヘッダの #include だけを報告する (Unity や外部パッケージのヘッダは直せない)。
 internal sealed class FallbackIncludeAnalyzer : SemanticRuleAnalyzer
 {
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [UnityRuleDescriptors.IncludeResolvedFromShader];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // シェーダーから引き直すのは Unity だけである (UnityHlslEnvironment.PrepareUnit)。
@@ -58,7 +48,7 @@ internal sealed class FallbackIncludeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>取り込みを書いたファイルから、見つけたファイルへの相対パス (区切りは <c>/</c>)。</summary>
+    // 取り込みを書いたファイルから、見つけたファイルへの相対パス (区切りは /)。
     private static string RelativePath(string includingFile, string resolved)
     {
         string directory = Path.GetDirectoryName(Path.GetFullPath(includingFile)) ?? string.Empty;

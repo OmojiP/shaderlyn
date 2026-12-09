@@ -5,39 +5,24 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// エディタが 1 回の操作で適用できる修正 1 つ分。
-/// </summary>
-/// <param name="Title">操作の名前。</param>
-/// <param name="Edits">置き換えの並び。重ならない。</param>
-/// <param name="IsPreferred">既定の候補として扱ってよいか。</param>
+// エディタが 1 回の操作で適用できる修正 1 つ分。
+// Title は操作の名前。
+// Edits は置き換えの並び。重ならない。
+// IsPreferred は既定の候補として扱ってよいか。
 internal readonly record struct CodeActionEdit(string Title, ImmutableArray<TextReplacement> Edits, bool IsPreferred)
 {
-    /// <summary>同じ修正を 1 つにまとめるための鍵。</summary>
+    // 同じ修正を 1 つにまとめるための鍵。
     public string Key => Title + "\n" + string.Join("\n", Edits.Select(e => $"{e.Span.Start}:{e.Span.Length}:{e.NewText}"));
 }
 
-/// <summary>
-/// 指摘に対して提示できる修正を組み立てる。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>修正はルールが決める (<see cref="Diagnostic.SuggestedReplacement"/> と <see cref="Diagnostic.Fixes"/>)。</b>
-/// ここでは並べるだけで、メッセージの文面から修正の方法を読み取らない。
-/// </para>
-/// <para>
-/// 抑制コメントはどの指摘にも提示する。
-/// 直せない事情があるときに、理由を書いて抑制する手段は常に必要である。
-/// </para>
-/// </remarks>
+// 指摘に対して提示できる修正を組み立てる。
+// 修正はルールが決める (Diagnostic.SuggestedReplacement と Diagnostic.Fixes)。ここでは並べるだけで、メッセージの文面から修正の方法を読み取らない。
+// 抑制コメントはどの指摘にも提示する。直せない事情があるときに、理由を書いて抑制する手段は常に必要である。
 internal static class CodeActionBuilder
 {
-    /// <summary>
-    /// 指摘に対する修正を列挙する。
-    /// </summary>
-    /// <param name="text">対象のソーステキスト。</param>
-    /// <param name="diagnostic">対象の指摘。</param>
-    /// <returns>提示する修正。</returns>
+    // 指摘に対する修正を列挙する。
+    // diagnostic は対象の指摘。
+    // 提示する修正。
     public static ImmutableArray<CodeActionEdit> Build(SourceText text, Diagnostic diagnostic)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -55,23 +40,11 @@ internal static class CodeActionBuilder
         return actions.ToImmutable();
     }
 
-    /// <summary>
-    /// 抑制コメントを差し込む修正を作る。
-    /// </summary>
-    /// <param name="text">対象のソーステキスト。</param>
-    /// <param name="diagnostic">対象の指摘。</param>
-    /// <returns>作った修正。</returns>
-    /// <remarks>
-    /// <para>
-    /// 指摘の行と同じ字下げでその上の行へ入れる。
-    /// 字下げが崩れたコメントは、後から読む人に「機械が書いたもの」として軽く扱われる。
-    /// </para>
-    /// <para>
-    /// <b>ルール ID を必ず書く。</b>
-    /// ID を省くとその行のすべての指摘が抑制される。
-    /// 1 つを抑制するつもりで、まだ見ぬ指摘まで巻き添えにしてはならない。
-    /// </para>
-    /// </remarks>
+    // 抑制コメントを差し込む修正を作る。
+    // diagnostic は対象の指摘。
+    // 作った修正。
+    // 指摘の行と同じ字下げでその上の行へ入れる。字下げが崩れたコメントは、後から読む人に「機械が書いたもの」として軽く扱われる。
+    // ルール ID を必ず書く。ID を省くとその行のすべての指摘が抑制される。1 つを抑制するつもりで、まだ見ぬ指摘まで巻き添えにしてはならない。
     private static CodeActionEdit CreateSuppression(SourceText text, Diagnostic diagnostic)
     {
         int line = diagnostic.Location.LineSpan.Start.Line;

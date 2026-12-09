@@ -5,29 +5,21 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Godot;
 
-/// <summary>
-/// Godot のプロジェクト (<c>project.godot</c> のあるフォルダー) を探して、その設定を読む。
-/// </summary>
-/// <remarks>
-/// <para>
-/// プロジェクトのフォルダーは <c>res://</c> の根であり、<c>#include "res://..."</c> はそこから探す。
-/// レンダラー (<c>rendering/renderer/rendering_method</c>) はシェーダーのコンパイルの結果を変える (<see cref="GodotRenderer"/>)。
-/// </para>
-/// <para>
-/// 解析は複数のファイルを並列に読むので、探した結果は並行に使える辞書に覚える。
-/// </para>
-/// </remarks>
+// Godot のプロジェクト (project.godot のあるフォルダー) を探して、その設定を読む。
+// プロジェクトのフォルダーは res:// の根であり、#include "res://..." はそこから探す。
+// レンダラー (rendering/renderer/rendering_method) はシェーダーのコンパイルの結果を変える (GodotRenderer)。
+// 解析は複数のファイルを並列に読むので、探した結果は並行に使える辞書に覚える。
 internal static class GodotProject
 {
-    /// <summary>プロジェクトのファイルの名前。</summary>
+    // プロジェクトのファイルの名前。
     public const string FileName = "project.godot";
 
     private static readonly ConcurrentDictionary<string, string?> Roots = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, (DateTime Written, GodotRenderer? Renderer)> Renderers = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>ファイルから上へ辿って、最初に見つけた <c>project.godot</c> のフォルダーを返す。</summary>
-    /// <param name="filePath">ファイルかフォルダーのパス。</param>
-    /// <returns>プロジェクトのフォルダー。見つからなければ <see langword="null"/>。</returns>
+    // ファイルから上へ辿って、最初に見つけた project.godot のフォルダーを返す。
+    // filePath はファイルかフォルダーのパス。
+    // プロジェクトのフォルダー。見つからなければ null。
     public static string? FindRoot(string? filePath)
     {
         if (string.IsNullOrEmpty(filePath))
@@ -50,9 +42,9 @@ internal static class GodotProject
         return directory is null ? null : FindRootFrom(directory);
     }
 
-    /// <summary>プロジェクトのレンダラー (<c>rendering/renderer/rendering_method</c>) を読む。</summary>
-    /// <param name="root">プロジェクトのフォルダー。</param>
-    /// <returns>書いてあればそのレンダラー。書いていないか読めなければ <see langword="null"/> (Godot の既定は Forward+)。</returns>
+    // プロジェクトのレンダラー (rendering/renderer/rendering_method) を読む。
+    // root はプロジェクトのフォルダー。
+    // 書いてあればそのレンダラー。書いていないか読めなければ null (Godot の既定は Forward+)。
     public static GodotRenderer? ReadRenderer(string root)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -71,13 +63,11 @@ internal static class GodotProject
         return renderer;
     }
 
-    /// <summary><c>project.godot</c> の中身からレンダラーを読む。</summary>
-    /// <param name="text"><c>project.godot</c> の中身。</param>
-    /// <returns>書いてあればそのレンダラー。</returns>
-    /// <remarks>
-    /// Godot は設定を <c>[rendering]</c> の節に <c>renderer/rendering_method="mobile"</c> の形で書く。
-    /// 既定 (Forward+) のときは書かない。<c>rendering_method.mobile</c> と <c>rendering_method.web</c> は、それぞれの書き出し先だけの設定なので読まない (エディターでは使わない)。
-    /// </remarks>
+    // project.godot の中身からレンダラーを読む。
+    // text はproject.godot の中身。
+    // 書いてあればそのレンダラー。
+    // Godot は設定を [rendering] の節に renderer/rendering_method="mobile" の形で書く。既定 (Forward+) のときは書かない。
+    // rendering_method.mobile と rendering_method.web は、それぞれの書き出し先だけの設定なので読まない (エディターでは使わない)。
     public static GodotRenderer? ParseRenderer(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -133,23 +123,17 @@ internal static class GodotProject
     }
 }
 
-/// <summary>
-/// <c>#include "res://..."</c> を、プロジェクトのフォルダー (<see cref="GodotProject"/>) から解決する。
-/// </summary>
-/// <remarks>
-/// <c>res://</c> で始まらないパスは、後に続く解決器 (取り込むファイルからの相対) に任せる。
-/// 読んでよい範囲 (<see cref="IncludeBoundary"/>) は、後に続く解決器と同じものを使う。
-/// </remarks>
-/// <param name="projectRoot">設定で決めたプロジェクトのフォルダー。<see langword="null"/> なら、取り込むファイルから上へ辿って探す。</param>
-/// <param name="boundary">読んでよい範囲。</param>
+// #include "res://..." を、プロジェクトのフォルダー (GodotProject) から解決する。
+// res:// で始まらないパスは、後に続く解決器 (取り込むファイルからの相対) に任せる。読んでよい範囲 (IncludeBoundary) は、後に続く解決器と同じものを使う。
+// projectRoot は設定で決めたプロジェクトのフォルダー。null なら、取り込むファイルから上へ辿って探す。
+// boundary は読んでよい範囲。
 internal sealed class GodotResourceIncludeResolver(string? projectRoot, IncludeBoundary boundary) : IIncludeResolver
 {
-    /// <summary><c>res://</c> の接頭辞。</summary>
+    // res:// の接頭辞。
     public const string Prefix = "res://";
 
     private readonly ConcurrentDictionary<string, FileSystemIncludeResolver> _resolvers = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <inheritdoc/>
     public bool TryResolve(string path, string includingFilePath, [NotNullWhen(true)] out SourceText? resolved)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -165,7 +149,6 @@ internal sealed class GodotResourceIncludeResolver(string? projectRoot, IncludeB
             .TryResolve(path[Prefix.Length..], Path.Combine(root, GodotProject.FileName), out resolved);
     }
 
-    /// <inheritdoc/>
     public string? FindOutsideBoundary(string path, string includingFilePath)
     {
         ArgumentNullException.ThrowIfNull(path);

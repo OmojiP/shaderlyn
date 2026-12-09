@@ -1,16 +1,6 @@
-// GLSL の組み込みの関数と変数の表を、glslang が書き出す組み込みの表 (--dump-builtin-symbols) から作る。
-//
-// 使い方 (リポジトリのルートで):
-//   GLSLANG=<glslang の実行ファイル> node tools/glsl/builtins.mjs
-//
-// GLSLANG を渡さなければ、PATH の glslang を使う。glslang はリポジトリに入れない
-// (https://github.com/KhronosGroup/glslang/releases から取る)。
-// 構成 (Vulkan か OpenGL、プロファイル、バージョン、ステージ) ごとに空の main を glslang に渡し、書き出した表を集めて
-// src/Shaderlyn.Semantics/Symbols/GlslBuiltins.g.txt を書き出す。解析の実行時には glslang を使わない。
-//
-// 同じ glslang で作り直せば、表は 1 文字も変わらない (並びはすべて決めている)。
-// 表は glslang の Initialize.cpp に書かれた組み込みの宣言を元にするので、生成したファイルの先頭に glslang の名前と版を入れる
-// (ライセンスは THIRD-PARTY-NOTICES.txt)。
+// glslang --dump-builtin-symbols から構成別の表 (GlslBuiltins.g.txt) を生成する。
+// リポジトリのルートで GLSLANG=<実行ファイル> node tools/glsl/builtins.mjs を実行する。未指定時は PATH を参照する。
+// 生成順を固定しており、同じ glslang バージョンでは同じ表になる。出典とライセンスは THIRD-PARTY-NOTICES.txt。
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

@@ -9,36 +9,19 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// 定義の位置 1 つ分。
-/// </summary>
-/// <param name="FilePath">定義があるファイル。</param>
-/// <param name="Range">定義の範囲。</param>
+// 定義の位置 1 つ分。
+// FilePath は定義があるファイル。
+// Range は定義の範囲。
 internal readonly record struct DefinitionTarget(string FilePath, LinePositionSpan Range);
 
-/// <summary>
-/// カーソルの下の名前の定義を探す。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>取り込んだヘッダの中も対象にする。</b>
-/// Unity のシェーダーはマクロと関数のほとんどを URP のヘッダから受け取っており、
-/// このファイルの中しか探さないのでは、ほとんどの名前で飛べないことになる。
-/// </para>
-/// <para>
-/// <b>プロパティと uniform の間も繋ぐ。</b>
-/// この 2 つは別の言語で別々に書かれており、
-/// 対応が取れているかを目で追うのが最も面倒な部分である。
-/// </para>
-/// </remarks>
+// カーソルの下の名前の定義を探す。
+// 取り込んだヘッダの中も対象にする。Unity のシェーダーはマクロと関数のほとんどを URP のヘッダから受け取っており、このファイルの中しか探さないのでは、ほとんどの名前で飛べないことになる。
+// プロパティと uniform の間も繋ぐ。この 2 つは別の言語で別々に書かれており、対応が取れているかを目で追うのが最も面倒な部分である。
 internal static partial class DefinitionBuilder
 {
-    /// <summary>
-    /// 指定した位置にある名前の定義を探す。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>見つかった定義。無い場合は空。</returns>
+    // 指定した位置にある名前の定義を探す。
+    // offset はカーソルのオフセット。
+    // 見つかった定義。無い場合は空。
     public static IReadOnlyList<DefinitionTarget> Build(ShaderCompilation compilation, int offset)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -72,33 +55,13 @@ internal static partial class DefinitionBuilder
         return OnlyOpenableFiles(compilation, targets);
     }
 
-    /// <summary>
-    /// エディタが開ける先を指す定義だけを残す。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="targets">絞り込む定義。</param>
-    /// <returns>開ける先を指すもの。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>解析の中には、ファイルに対応しない出所がある。</b>
-    /// 定義済みマクロは <c>&lt;定義済みマクロ&gt;</c>、
-    /// トークン連結や構文エラーからの復元は <c>&lt;トークン連結&gt;</c> や <c>&lt;合成&gt;</c> を
-    /// 出所として持つ。これらはファイル名ではない。
-    /// </para>
-    /// <para>
-    /// そのまま返すと、エディタは作業フォルダーからの相対パスとして解釈し、
-    /// 「ファイルが見つからなかったため、エディターを開くことができませんでした」
-    /// と書かれたタブを開く。
-    /// <b>飛べない先を返すくらいなら、何も返さないほうがよい。</b>
-    /// 何も返さなければ、エディタは「定義が見つかりません」と正しく言う。
-    /// </para>
-    /// <para>
-    /// <b>解析中のファイル自身は、実在を確かめない。</b>
-    /// エディタが開いている以上、そこへは必ず飛べる。
-    /// まだ保存していない新規ファイルはディスクに無いが、
-    /// そこで自分の関数へ飛べなくなるのは明らかにおかしい。
-    /// </para>
-    /// </remarks>
+    // エディタが開ける先を指す定義だけを残す。
+    // targets は絞り込む定義。
+    // 開ける先を指すもの。
+    // 解析の中には、ファイルに対応しない出所がある。定義済みマクロは <定義済みマクロ>、トークン連結や構文エラーからの復元は <トークン連結> や <合成> を出所として持つ。これらはファイル名ではない。
+    // そのまま返すと、エディタは作業フォルダーからの相対パスとして解釈し、「ファイルが見つからなかったため、エディターを開くことができませんでした」と書かれたタブを開く。飛べない先を返すくらいなら、何も返さないほうがよい。
+    // 何も返さなければ、エディタは「定義が見つかりません」と正しく言う。
+    // 解析中のファイル自身は、実在を確かめない。エディタが開いている以上、そこへは必ず飛べる。まだ保存していない新規ファイルはディスクに無いが、そこで自分の関数へ飛べなくなるのは明らかにおかしい。
     private static IReadOnlyList<DefinitionTarget> OnlyOpenableFiles(
         ShaderCompilation compilation,
         List<DefinitionTarget> targets)
@@ -110,9 +73,9 @@ internal static partial class DefinitionBuilder
         return targets;
     }
 
-    /// <summary>パスが実在するファイルを指しているかを判定する。</summary>
-    /// <param name="filePath">判定するパス。</param>
-    /// <returns>実在するファイルであれば <see langword="true"/>。</returns>
+    // パスが実在するファイルを指しているかを判定する。
+    // filePath は判定するパス。
+    // 実在するファイルであれば true。
     private static bool IsRealFile(string filePath)
     {
         if (string.IsNullOrEmpty(filePath) || filePath.StartsWith('<'))
@@ -131,9 +94,9 @@ internal static partial class DefinitionBuilder
         }
     }
 
-    /// <summary>見つかった定義を、重複を避けて加える。</summary>
-    /// <param name="targets">加える先。</param>
-    /// <param name="target">加える定義。</param>
+    // 見つかった定義を、重複を避けて加える。
+    // targets は加える先。
+    // target は加える定義。
     private static void Add(List<DefinitionTarget> targets, DefinitionTarget? target)
     {
         if (target is { } found && !targets.Contains(found))
@@ -142,9 +105,9 @@ internal static partial class DefinitionBuilder
         }
     }
 
-    /// <summary>見つかった定義をまとめて、重複を避けて加える。</summary>
-    /// <param name="targets">加える先。</param>
-    /// <param name="found">加える定義。</param>
+    // 見つかった定義をまとめて、重複を避けて加える。
+    // targets は加える先。
+    // found は加える定義。
     private static void AddRange(List<DefinitionTarget> targets, IEnumerable<DefinitionTarget> found)
     {
         foreach (DefinitionTarget target in found)
@@ -153,15 +116,14 @@ internal static partial class DefinitionBuilder
         }
     }
 
-    /// <summary>位置を定義として表す。</summary>
-    /// <param name="location">対象の位置。</param>
-    /// <returns>定義。</returns>
+    // 位置を定義として表す。
+    // location は対象の位置。
+    // 定義。
     private static DefinitionTarget ToTarget(Core.Diagnostics.Location location)
         => new(location.FilePath, location.LineSpan);
 
-    /// <summary>位置を定義として表す。</summary>
-    /// <param name="token">対象のトークン。</param>
-    /// <returns>定義。</returns>
+    // 位置を定義として表す。
+    // 定義。
     private static DefinitionTarget ToTarget(ShaderSyntaxToken token)
         => new(token.Source.FilePath, token.Source.GetLinePositionSpan(token.Span));
 }

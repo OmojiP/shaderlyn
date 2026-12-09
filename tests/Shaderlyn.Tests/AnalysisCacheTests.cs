@@ -2,16 +2,9 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 実行のあいだで結果を持ち越すキャッシュの検証。
-/// </summary>
-/// <remarks>
-/// <b>ここで守りたいのは速さではなく、結果が変わらないことである。</b>
-/// キャッシュの壊れ方は「直したのに指摘が消えない」「壊したのに指摘が出ない」であり、
-/// どちらも利用者からは原因が見えない。
-/// そのため、シェーダー・ヘッダ・設定のそれぞれを変えたときに
-/// キャッシュ無しの結果と一致することを確かめる。
-/// </remarks>
+// 実行のあいだで結果を持ち越すキャッシュの検証。
+// ここで守りたいのは速さではなく、結果が変わらないことである。キャッシュの壊れ方は「直したのに指摘が消えない」「壊したのに指摘が出ない」であり、どちらも利用者からは原因が見えない。
+// そのため、シェーダー・ヘッダ・設定のそれぞれを変えたときにキャッシュ無しの結果と一致することを確かめる。
 public sealed class AnalysisCacheTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -38,16 +31,9 @@ public sealed class AnalysisCacheTests : IDisposable
 
     private string CachePath => Path.Combine(_workDirectory, "cache.json");
 
-    /// <summary>
-    /// 共通ヘッダを書き出す。
-    /// </summary>
-    /// <param name="parameterType">関数の仮引数の型。</param>
-    /// <remarks>
-    /// <c>float4</c> にすると、<c>float3</c> を渡している呼び出しが
-    /// CF0401 (成分が増える向きの変換) になる。
-    /// <c>float3</c> に戻せば指摘は消える。
-    /// ヘッダを直したことが結果に届くかを、この 1 文字で確かめる。
-    /// </remarks>
+    // 共通ヘッダを書き出す。
+    // parameterType は関数の仮引数の型。
+    // float4 にすると、float3 を渡している呼び出しがCF0401 (成分が増える向きの変換) になる。float3 に戻せば指摘は消える。ヘッダを直したことが結果に届くかを、この 1 文字で確かめる。
     private void WriteHeader(string parameterType)
         => File.WriteAllText(
             Path.Combine(_workDirectory, "Common.hlsl"),
@@ -107,10 +93,7 @@ public sealed class AnalysisCacheTests : IDisposable
     private Task<(string Output, string Error)> RunWithCacheAsync(params string[] extra)
         => RunAsync(["--cache", CachePath, .. extra]);
 
-    /// <summary>
-    /// 書き出せない先を指定したら、解析の前に、直せる理由を伝える。
-    /// 以前は解析の後に例外のメッセージ (配布物ではリソースの名前) を出し、置き換えに失敗した一時ファイルも残していた。
-    /// </summary>
+    // 書き出せない先を指定したら、解析の前に、直せる理由を伝える。以前は解析の後に例外のメッセージ (配布物ではリソースの名前) を出し、置き換えに失敗した一時ファイルも残していた。
     [Fact]
     public async Task 書き出せないキャッシュは理由を伝えて一時ファイルを残さない()
     {
@@ -132,7 +115,7 @@ public sealed class AnalysisCacheTests : IDisposable
         Assert.Contains("フォルダーではなくファイル", nested, StringComparison.Ordinal);
     }
 
-    /// <summary>Windows のデバイス名 (NUL) は、書き込みが成功しても何も残らない。それを伝える。</summary>
+    // Windows のデバイス名 (NUL) は、書き込みが成功しても何も残らない。それを伝える。
     [Fact]
     public async Task デバイス名のキャッシュは書き出せないと伝える()
     {
@@ -167,14 +150,8 @@ public sealed class AnalysisCacheTests : IDisposable
         Assert.Contains("前回の結果の使い回し 1 件 / 解析 0 件", error, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ヘッダを直した結果が、キャッシュを通しても届くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>これがこの仕組みで最も壊れやすい箇所である。</b>
-    /// シェーダー自身は 1 文字も変わっていないため、
-    /// 取り込むファイル一式を鍵に含めていなければ、古い指摘を出し続ける。
-    /// </remarks>
+    // ヘッダを直した結果が、キャッシュを通しても届くことを検証する。
+    // これがこの仕組みで最も壊れやすい箇所である。シェーダー自身は 1 文字も変わっていないため、取り込むファイル一式を鍵に含めていなければ、古い指摘を出し続ける。
     [Fact]
     public async Task ヘッダを直すと指摘が消える()
     {
@@ -191,13 +168,8 @@ public sealed class AnalysisCacheTests : IDisposable
         Assert.Contains("前回の結果の使い回し 0 件 / 解析 1 件", error, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ヘッダを壊した結果も、キャッシュを通して届くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 消える向きだけを確かめても足りない。
-    /// 「壊したのに指摘が出ない」ほうが、静的解析としては重い誤りである。
-    /// </remarks>
+    // ヘッダを壊した結果も、キャッシュを通して届くことを検証する。
+    // 消える向きだけを確かめても足りない。「壊したのに指摘が出ない」ほうが、静的解析としては重い誤りである。
     [Fact]
     public async Task ヘッダを壊すと指摘が出る()
     {
@@ -223,13 +195,8 @@ public sealed class AnalysisCacheTests : IDisposable
         Assert.Contains("前回の結果の使い回し 0 件 / 解析 1 件", error, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 設定を変えたら使い回さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 定義済みマクロは展開の結果を変えるため、鍵に含めなければならない。
-    /// 含め忘れると「<c>--define</c> を変えても結果が変わらない」ことになる。
-    /// </remarks>
+    // 設定を変えたら使い回さないことを検証する。
+    // 定義済みマクロは展開の結果を変えるため、鍵に含めなければならない。含め忘れると「--define を変えても結果が変わらない」ことになる。
     [Fact]
     public async Task 設定が変われば使い回さない()
     {
@@ -239,15 +206,8 @@ public sealed class AnalysisCacheTests : IDisposable
         Assert.Contains("前回の結果の使い回し 0 件 / 解析 1 件", error, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 壊れたキャッシュファイルは捨てて続行することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// キャッシュは速さのための仕組みでしかない。
-    /// 読めないことを理由に解析を止めるのは、目的に対して過剰である。
-    /// ただし何も伝えずに捨てると「なぜか毎回遅い」に気づけないので、
-    /// 読めなかったことは標準エラーへ伝える。
-    /// </remarks>
+    // 壊れたキャッシュファイルは捨てて続行することを検証する。
+    // キャッシュは速さのための仕組みでしかない。読めないことを理由に解析を止めるのは、目的に対して過剰である。ただし何も伝えずに捨てると「なぜか毎回遅い」に気づけないので、読めなかったことは標準エラーへ伝える。
     [Fact]
     public async Task 壊れたキャッシュファイルは捨てて解析する()
     {
@@ -263,13 +223,8 @@ public sealed class AnalysisCacheTests : IDisposable
         Assert.Contains("前回の結果の使い回し 1 件", second, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 今回解析しなかったファイルの記録が残ることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 1 ファイルだけを指定して実行するたびに他の記録が消えるようでは、
-    /// pre-commit で使ったあとの CI が毎回全件解析になる。
-    /// </remarks>
+    // 今回解析しなかったファイルの記録が残ることを検証する。
+    // 1 ファイルだけを指定して実行するたびに他の記録が消えるようでは、pre-commit で使ったあとの CI が毎回全件解析になる。
     [Fact]
     public async Task 今回解析しなかったファイルの記録も残る()
     {

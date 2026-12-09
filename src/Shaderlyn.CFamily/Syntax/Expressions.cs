@@ -42,8 +42,7 @@ public sealed class IdentifierExpressionSyntax(ShaderSyntaxToken identifier) : E
 /// <param name="typeArguments">型引数のトークン。</param>
 /// <param name="closeAngle">閉じ山括弧。</param>
 /// <remarks>
-/// <c>TLaneVector2D&lt;float, 2&gt;::Const(1.0)</c> の <c>::</c> の左側である。
-/// 式としての型は求めない (分からない型として扱う)。
+/// <c>TLaneVector2D&lt;float, 2&gt;::Const(1.0)</c> の <c>::</c> の左側である。式としての型は求めない (分からない型として扱う)。
 /// </remarks>
 public sealed class GenericNameExpressionSyntax(
     ShaderSyntaxToken identifier,
@@ -257,20 +256,18 @@ public sealed class ConditionalExpressionSyntax(
     }
 }
 
-/// <summary>
-/// 関数呼び出し、および型のコンストラクタ呼び出し。
-/// </summary>
+/// <summary>関数呼び出し、および型のコンストラクタ呼び出し。</summary>
 /// <param name="target">呼び出す対象。</param>
 /// <param name="openParen">開き括弧。</param>
 /// <param name="arguments">引数。区切りのカンマを含む。</param>
 /// <param name="closeParen">閉じ括弧。</param>
-/// <param name="openAngle">型引数 (HLSL 2021 の <c>Twice&lt;float4&gt;(x)</c>) の開き山括弧。無ければ <see langword="null"/>。</param>
+/// <param name="openAngle">
+/// 型引数 (HLSL 2021 の <c>Twice&lt;float4&gt;(x)</c>) の開き山括弧。無ければ <see langword="null"/>。
+/// </param>
 /// <param name="typeArgumentTokens">型引数のトークン。カンマを含む。無ければ空。</param>
 /// <param name="closeAngle">型引数の閉じ山括弧。無ければ <see langword="null"/>。</param>
 /// <remarks>
-/// <c>float4(1, 0, 0, 1)</c> のような型のコンストラクタも同じ形で表す。
-/// 構文の上では関数呼び出しと区別がつかず、
-/// 区別するには型の情報が必要なため意味解析層の仕事になる。
+/// <c>float4(1, 0, 0, 1)</c> のような型のコンストラクタも同じ形で表す。構文の上では関数呼び出しと区別がつかず、区別するには型の情報が必要なため意味解析層の仕事になる。
 /// </remarks>
 public sealed class InvocationExpressionSyntax(
     ExpressionSyntax target,
@@ -348,10 +345,7 @@ public sealed class InvocationExpressionSyntax(
 /// <param name="target">対象の式。</param>
 /// <param name="dotToken"><c>.</c>。</param>
 /// <param name="nameToken">メンバー名。</param>
-/// <remarks>
-/// <c>color.rgb</c> のようなスウィズルも構文上はメンバーアクセスと同じ形である。
-/// 区別には型の情報が必要なため意味解析層で行う。
-/// </remarks>
+/// <remarks><c>color.rgb</c> のようなスウィズルも構文上はメンバーアクセスと同じ形である。区別には型の情報が必要なため意味解析層で行う。</remarks>
 public sealed class MemberAccessExpressionSyntax(
     ExpressionSyntax target,
     ShaderSyntaxToken dotToken,
@@ -476,9 +470,7 @@ public sealed class InitializerListExpressionSyntax(
     }
 }
 
-/// <summary>
-/// 配列の型を名前として書いた式。GLSL の配列のコンストラクタ (<c>float[](0.1, 0.2)</c>) の呼び出し先になる。
-/// </summary>
+/// <summary>配列の型を名前として書いた式。GLSL の配列のコンストラクタ (<c>float[](0.1, 0.2)</c>) の呼び出し先になる。</summary>
 /// <param name="elementType">要素の型の名前 (<c>float</c>)。</param>
 /// <param name="arrayRanks">配列の指定。角括弧と大きさの式を含む (<c>[]</c> / <c>[3]</c>)。</param>
 /// <remarks>HLSL では書けないので、HLSL の木には現れない。</remarks>
@@ -505,15 +497,11 @@ public sealed class ArrayTypeExpressionSyntax(
 }
 
 /// <summary>解釈できなかった式。</summary>
-/// <param name="tokens">読み飛ばしたトークン。</param>
-/// <remarks>
-/// 構文エラーからの回復で使う。式が必要な位置に何も置かないと
-/// 木の形が崩れて後続のルールが場合分けを強いられるため、
-/// 「解釈できなかった」ことを表すノードを置く。
-/// </remarks>
+/// <param name="tokens">解析を省略したトークン。</param>
+/// <remarks>構文エラーからの回復で使う。式が必要な位置に何も置かないと木の形が崩れて後続のルールが場合分けを強いられるため、「解釈できなかった」ことを表すノードを置く。</remarks>
 public sealed class IncompleteExpressionSyntax(ImmutableArray<ShaderSyntaxToken> tokens) : ExpressionSyntax
 {
-    /// <summary>読み飛ばしたトークン。</summary>
+    /// <summary>解析を省略したトークン。</summary>
     public ImmutableArray<ShaderSyntaxToken> Tokens { get; } = tokens;
 
     /// <inheritdoc/>
@@ -526,13 +514,8 @@ public sealed class IncompleteExpressionSyntax(ImmutableArray<ShaderSyntaxToken>
     }
 }
 
-/// <summary>
-/// ノードとトークンのどちらかを保持する、配列に格納できる要素。
-/// </summary>
-/// <remarks>
-/// <see cref="ShaderNodeOrToken"/> は構造体で暗黙変換を持つため
-/// 配列の要素としては扱いにくい。区切り記号を含む一覧を保持するために用意している。
-/// </remarks>
+/// <summary>ノードとトークンのどちらかを保持する、配列に格納できる要素。</summary>
+/// <remarks><see cref="ShaderNodeOrToken"/> は構造体で暗黙変換を持つため配列の要素としては扱いにくい。区切り記号を含む一覧を保持するために用意している。</remarks>
 public sealed class ShaderNodeOrTokenEntry
 {
     private ShaderNodeOrTokenEntry(ShaderSyntaxNode? node, ShaderSyntaxToken? token)

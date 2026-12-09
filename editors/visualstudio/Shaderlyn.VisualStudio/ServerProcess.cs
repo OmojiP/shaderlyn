@@ -6,29 +6,18 @@ using Microsoft.VisualStudio.Shell.Interop;
 
 namespace Shaderlyn.VisualStudio;
 
-/// <summary>
-/// Shaderlyn の言語サーバーを起動する。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 設定のページ (ツール &gt; オプション &gt; Shaderlyn) に実行ファイルがあればそれを、なければ拡張機能に同梱したもの
-/// (server/shaderlyn-lsp.exe。arm64 の Visual Studio では server/arm64/shaderlyn-lsp.exe) を起動する。実行ファイルの場所はユーザーごとの設定にだけ書ける。
-/// リポジトリのファイル (.shaderlyn.yaml) には書かせない。
-/// </para>
-/// <para>
-/// 設定の実行ファイルが見つからない場合は、そのことを伝えて同梱したものを起動する。
-/// 起動を失敗させると、Visual Studio は「クライアントが有効な接続を返しませんでした」(InvalidOperationException) という通知を出し、
-/// 前のサーバーの指摘も画面に残り続ける。
-/// </para>
-/// </remarks>
+// Shaderlyn の言語サーバーを起動する。
+// 設定のページ (ツール > オプション > Shaderlyn) に実行ファイルがあればそれを、なければ拡張機能に同梱したもの(server/shaderlyn-lsp.exe。
+// arm64 の Visual Studio では server/arm64/shaderlyn-lsp.exe) を起動する。実行ファイルの場所はユーザーごとの設定にだけ書ける。
+// リポジトリのファイル (.shaderlyn.yaml) には書かせない。
+// 設定の実行ファイルが見つからない場合は、そのことを伝えて同梱したものを起動する。
+// 起動を失敗させると、Visual Studio は「クライアントが有効な接続を返しませんでした」(InvalidOperationException) という通知を出し、前のサーバーの指摘も画面に残り続ける。
 internal static class ServerProcess
 {
-    /// <summary>拡張機能に同梱した言語サーバー。</summary>
-    /// <remarks>
-    /// arm64 の Visual Studio では arm64 のものを使う。入っていない場合 (手元で x64 のものだけを入れて組んだ場合) は、
-    /// x64 のものを起動する (Windows 11 の arm64 はエミュレーションで x64 を実行できる)。
-    /// x64 の Visual Studio をエミュレーションで動かしている場合は、プロセスが x64 なので x64 のものを使う。
-    /// </remarks>
+    // 拡張機能に同梱した言語サーバー。
+    // arm64 の Visual Studio では arm64 のものを使う。
+    // 入っていない場合 (手元で x64 のものだけを入れて組んだ場合) は、x64 のものを起動する (Windows 11 の arm64 はエミュレーションで x64 を実行できる)。
+    // x64 の Visual Studio をエミュレーションで動かしている場合は、プロセスが x64 なので x64 のものを使う。
     private static string BundledServer
     {
         get
@@ -42,9 +31,9 @@ internal static class ServerProcess
         }
     }
 
-    /// <summary>サーバーを起動する。起動できなければ <see langword="null"/>。</summary>
-    /// <param name="configuredPath">設定のページの実行ファイル。未設定なら <see langword="null"/>。</param>
-    /// <returns>起動したプロセス。</returns>
+    // サーバーを起動する。起動できなければ null。
+    // configuredPath は設定のページの実行ファイル。未設定なら null。
+    // 起動したプロセス。
     public static async Task<Process?> StartAsync(string? configuredPath)
     {
         string server = BundledServer;
@@ -85,12 +74,11 @@ internal static class ServerProcess
         return process;
     }
 
-    /// <summary>最後に「見つからない」と伝えたパス。言語クライアントが 2 つあるので、同じパスでは 1 度だけ伝える。</summary>
+    // 最後に「見つからない」と伝えたパス。言語クライアントが 2 つあるので、同じパスでは 1 度だけ伝える。
     private static string? s_reportedMissing;
 
-    /// <summary>設定の実行ファイルが見つからないことを、メッセージで伝える。</summary>
-    /// <param name="server">見つからなかった実行ファイル。</param>
-    /// <returns>完了を表すタスク。</returns>
+    // 設定の実行ファイルが見つからないことを、メッセージで伝える。
+    // server は見つからなかった実行ファイル。
     private static async Task ReportMissingAsync(string server)
     {
         if (Interlocked.Exchange(ref s_reportedMissing, server) == server)
@@ -109,16 +97,14 @@ internal static class ServerProcess
             OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
     }
 
-    /// <summary>見つからないと伝えたパスを忘れる。設定を変えたあと、また見つからなければもう一度伝える。</summary>
+    // 見つからないと伝えたパスを忘れる。設定を変えたあと、また見つからなければもう一度伝える。
     public static void ForgetReportedMissing() => Interlocked.Exchange(ref s_reportedMissing, null);
 
-    /// <summary>サーバーとやり取りするストリームを返す。</summary>
-    /// <param name="process">起動したサーバー。</param>
-    /// <param name="logName">記録のファイル名に付ける名前 (Debug のビルドだけ)。</param>
-    /// <returns>サーバーから読むストリームと、サーバーへ書くストリーム。</returns>
-    /// <remarks>
-    /// Debug のビルドでは、環境変数 <c>SHADERLYN_LSP_LOG</c> にフォルダーを指定すると、やり取りをそこへ書き出す (開発用)。
-    /// </remarks>
+    // サーバーとやり取りするストリームを返す。
+    // process は起動したサーバー。
+    // logName は記録のファイル名に付ける名前 (Debug のビルドだけ)。
+    // サーバーから読むストリームと、サーバーへ書くストリーム。
+    // Debug のビルドでは、環境変数 SHADERLYN_LSP_LOG にフォルダーを指定すると、やり取りをそこへ書き出す (開発用)。
     public static (Stream FromServer, Stream ToServer) Streams(Process process, string logName)
     {
         Stream fromServer = process.StandardOutput.BaseStream;

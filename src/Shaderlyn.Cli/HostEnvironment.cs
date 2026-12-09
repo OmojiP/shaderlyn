@@ -3,12 +3,10 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// 自前のホスト (自作ルール入りの CLI や言語サーバー) が足す、独自エンジンの環境。
-/// </summary>
+/// <summary>自前のホスト (自作ルール入りの CLI や言語サーバー) が足す、独自エンジンの環境。</summary>
 /// <remarks>
 /// <para>
-/// <b>独自エンジンの決まりは <see cref="IHlslEnvironment"/> (HLSL を使う環境) に書く。</b>
+/// 独自エンジンの決まりは <see cref="IHlslEnvironment"/> (HLSL を使う環境) に書く。
 /// 構成の軸をどこから読むか (エンジン独自の <c>#pragma</c> など)、エントリポイント、定義済みマクロ、
 /// ビルドのときに生成される取り込みを、環境が解析に教える。字句解析・プリプロセッサ・型・ルールはそのまま使える。
 /// </para>
@@ -33,17 +31,9 @@ public sealed record HostEnvironment(
     ImmutableArray<string> DefaultExtensions,
     Func<IShaderEnvironment> CreateEnvironment)
 {
-    /// <summary>
-    /// HLSL ではない言語の環境が、ファイルを解析単位にする口。設定されていれば <see cref="CreateEnvironment"/> は使わない。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Godot のシェーダー言語のように、HLSL の字句解析・型を使えない言語を足すための口である。</b>
-    /// 解析単位 (<see cref="Core.Analysis.AnalysisTarget"/>) を返せば、CLI の実行・抑制コメント・ベースライン・出力・キャッシュはそのまま働く。
-    /// </para>
-    /// <para>
-    /// 今は内部の口である (テストが作り物の言語で通り道を確かめている)。公開の形は、その言語を入れるときに決める。
-    /// </para>
-    /// </remarks>
+    // HLSL ではない言語の環境が、ファイルを解析単位にする口。設定されていれば CreateEnvironment は使わない。
+    // Godot のシェーダー言語のように、HLSL の字句解析・型を使えない言語を足すための口である。
+    // 解析単位 (Core.Analysis.AnalysisTarget) を返せば、CLI の実行・抑制コメント・ベースライン・出力・キャッシュはそのまま働く。
+    // 今は内部の口である (テストが作り物の言語で通り道を確かめている)。公開の形は、その言語を入れるときに決める。
     internal Func<Environments.IAnalysisEnvironment>? CreateAnalysisEnvironment { get; init; }
 }

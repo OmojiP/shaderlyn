@@ -1,11 +1,12 @@
 namespace Shaderlyn.Semantics.Symbols;
 
 /// <summary>
-/// 型を、プロパティとの対応を判定できる粒度まで丸めた分類。言語に依らない (GLSL の <c>vec3</c> も HLSL の <c>float3</c> も <see cref="Vector"/>)。
+/// 型を、プロパティとの対応を判定できる粒度まで丸めた分類。
+/// 言語に依らない (GLSL の <c>vec3</c> も HLSL の <c>float3</c> も <see cref="Vector"/>)。
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>意図的に粗い。</b>
+/// 意図的に粗い。
 /// <c>float4</c> と <c>half3</c> を区別しても、プロパティとの対応の観点では意味が無い。
 /// <c>Color</c> のプロパティを <c>half3</c> で受けるのは Unity のシェーダーでも普通に行われており、
 /// 成分数の違いまで報告すると誤検出になる。
@@ -18,13 +19,8 @@ namespace Shaderlyn.Semantics.Symbols;
 /// </remarks>
 public enum ShaderTypeClass
 {
-    /// <summary>
-    /// このツールが判別できない型。ユーザー定義の構造体や、未解決のマクロなど。
-    /// </summary>
-    /// <remarks>
-    /// <b>この分類に対して型の不一致を報告してはならない。</b>
-    /// 判別できないことは「合っていない」ことの証拠にならない。
-    /// </remarks>
+    /// <summary>このツールが判別できない型。ユーザー定義の構造体や、未解決のマクロなど。</summary>
+    /// <remarks>この分類に対して型の不一致を報告してはならない。判別できないことは「合っていない」ことの証拠にならない。</remarks>
     Unknown,
 
     /// <summary><c>float</c> / <c>half</c> / <c>int</c> など 1 成分の数値型。</summary>
@@ -58,9 +54,7 @@ public enum ShaderTypeClass
     Buffer,
 }
 
-/// <summary>
-/// 数値型の形。
-/// </summary>
+/// <summary>数値型の形。</summary>
 public enum ShaderNumericKind
 {
     /// <summary>数値型ではない。</summary>
@@ -76,42 +70,31 @@ public enum ShaderNumericKind
     Matrix,
 }
 
-/// <summary>
-/// 数値型を、基底名と行数・列数に分けて表したもの。
-/// </summary>
+/// <summary>数値型を、基底名と行数・列数に分けて表したもの。</summary>
 /// <param name="Kind">形。</param>
 /// <param name="BaseName">基底名 (<c>float4x4</c> なら <c>float</c>)。</param>
 /// <param name="Rows">行数。スカラーとベクトルは 1。</param>
 /// <param name="Columns">列数。スカラーは 1、ベクトルは成分数。</param>
-/// <remarks>
-/// ベクトルを 1 行として表すことで、<c>mul</c> の規則を
-/// スカラー・ベクトル・行列で場合分けせずに書ける。
-/// </remarks>
+/// <remarks>ベクトルを 1 行として表すことで、<c>mul</c> の規則をスカラー・ベクトル・行列で場合分けせずに書ける。</remarks>
 public readonly record struct ShaderNumericShape(ShaderNumericKind Kind, string BaseName, int Rows, int Columns);
 
 /// <summary>型の分類 (<see cref="ShaderTypeClass"/>) についての判定。</summary>
 public static class ShaderTypeClassExtensions
 {
-    /// <summary>
-    /// 分類が値型 (テクスチャやサンプラではない) かどうかを判定する。
-    /// </summary>
+    /// <summary>分類が値型 (テクスチャやサンプラではない) かどうかを判定する。</summary>
     /// <param name="typeClass">判定する分類。</param>
     /// <returns>スカラー・ベクトル・行列のいずれかであれば <see langword="true"/>。</returns>
     /// <remarks>定数バッファへ入れられるかどうかの判定に使う。</remarks>
     public static bool IsNumeric(this ShaderTypeClass typeClass) => typeClass is
         ShaderTypeClass.Scalar or ShaderTypeClass.Vector or ShaderTypeClass.Matrix;
 
-    /// <summary>
-    /// 分類がテクスチャまたはサンプラかどうかを判定する。
-    /// </summary>
+    /// <summary>分類がテクスチャまたはサンプラかどうかを判定する。</summary>
     /// <param name="typeClass">判定する分類。</param>
     /// <returns>テクスチャかサンプラであれば <see langword="true"/>。</returns>
     public static bool IsTextureOrSampler(this ShaderTypeClass typeClass)
         => typeClass.IsTexture() || typeClass == ShaderTypeClass.Sampler;
 
-    /// <summary>
-    /// 分類がテクスチャかどうかを判定する。
-    /// </summary>
+    /// <summary>分類がテクスチャかどうかを判定する。</summary>
     /// <param name="typeClass">判定する分類。</param>
     /// <returns>テクスチャであれば <see langword="true"/>。</returns>
     /// <remarks>サンプラは含まない。サンプリングのメソッドを持つのはテクスチャの側である。</remarks>

@@ -2,18 +2,14 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語にしか無いルール (GD) の定義。
-/// </summary>
-/// <remarks>
-/// どれも Godot 4.7.2 のシェーダーのコンパイラ (<c>servers/rendering/shader_language.cpp</c>) が誤りにするもので、Godot に読ませて確かめた。
-/// 番号は、同じ種類の GLSL のルール (GL) にそろえる (演算子は GL0301 と GD0301)。
-/// </remarks>
+// Godot シェーダー言語にしか無いルール (GD) の定義。
+// どれも Godot 4.7.2 のシェーダーのコンパイラ (servers/rendering/shader_language.cpp) が誤りにするもので、Godot に読ませて確かめた。
+// 番号は、同じ種類の GLSL のルール (GL) にそろえる (演算子は GL0301 と GD0301)。
 internal static class GodotRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";
 
-    /// <summary>そのレンダラーでは使えない。</summary>
+    // そのレンダラーでは使えない。
     public static DiagnosticDescriptor NotAvailableInRenderer { get; } = new(
         id: "GD0001",
         title: "このレンダラーでは使用できません",
@@ -25,7 +21,7 @@ internal static class GodotRuleDescriptors
             + "レンダラーは godot: renderer か project.godot で決まります。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0001"));
 
-    /// <summary>そのステージ (シェーダーの種類・ステージ関数) では使えない。</summary>
+    // そのステージ (シェーダーの種類・ステージ関数) では使えない。
     public static DiagnosticDescriptor NotAvailableInStage { get; } = new(
         id: "GD0002",
         title: "そのステージでは使用できません",
@@ -38,7 +34,7 @@ internal static class GodotRuleDescriptors
             + "Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0002"));
 
-    /// <summary>修飾子を、書けないところに書いた。</summary>
+    // 修飾子を、書けないところに書いた。
     public static DiagnosticDescriptor QualifierNotAllowed { get; } = new(
         id: "GD0101",
         title: "この修飾子はここに書けません",
@@ -49,7 +45,7 @@ internal static class GodotRuleDescriptors
             + "または、global uniform を配列にするか、varying を particles・sky・fog のシェーダーで使用するか、整数の varying に flat を書いていません。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0101"));
 
-    /// <summary>描画のモードかステンシルのモードが正しくない。</summary>
+    // 描画のモードかステンシルのモードが正しくない。
     public static DiagnosticDescriptor InvalidMode { get; } = new(
         id: "GD0102",
         title: "描画のモードかステンシルのモードが正しくありません",
@@ -61,7 +57,7 @@ internal static class GodotRuleDescriptors
             + "Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0102"));
 
-    /// <summary>uniform のヒントか既定値が正しくない。</summary>
+    // uniform のヒントか既定値が正しくない。
     public static DiagnosticDescriptor InvalidUniformHint { get; } = new(
         id: "GD0103",
         title: "uniform のヒントか既定値が正しくありません",
@@ -73,7 +69,7 @@ internal static class GodotRuleDescriptors
             + "または、instance_index の範囲・instance uniform の数・既定値の型が正しくありません。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0103"));
 
-    /// <summary>varying が多すぎる。</summary>
+    // varying が多すぎる。
     public static DiagnosticDescriptor TooManyVaryings { get; } = new(
         id: "GD0104",
         title: "varying が多すぎます",
@@ -84,7 +80,7 @@ internal static class GodotRuleDescriptors
             + "Forward+ と Mobile のレンダラーでは、組み込みの varying が spatial で 15、canvas_item で 9 を先に使用します。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0104"));
 
-    /// <summary>その宣言には使えない型。</summary>
+    // その宣言には使えない型。
     public static DiagnosticDescriptor TypeNotAllowed { get; } = new(
         id: "GD0403",
         title: "その宣言には使用できない型です",
@@ -95,7 +91,7 @@ internal static class GodotRuleDescriptors
             + "Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0403"));
 
-    /// <summary>out / inout の仮引数に渡せない値。</summary>
+    // out / inout の仮引数に渡せない値。
     public static DiagnosticDescriptor InvalidOutArgument { get; } = new(
         id: "GD0306",
         title: "out の実引数に渡せない値です",
@@ -106,7 +102,7 @@ internal static class GodotRuleDescriptors
             + "Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0306"));
 
-    /// <summary>添字が正しくない。</summary>
+    // 添字が正しくない。
     public static DiagnosticDescriptor InvalidIndex { get; } = new(
         id: "GD0307",
         title: "添字が正しくありません",
@@ -117,7 +113,7 @@ internal static class GodotRuleDescriptors
             + "配列・ベクトル・行列でない値 (float、構造体など) に添字を付けています。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0307"));
 
-    /// <summary>配列の大きさが正しくない。</summary>
+    // 配列の大きさが正しくない。
     public static DiagnosticDescriptor InvalidArraySize { get; } = new(
         id: "GD0308",
         title: "配列の大きさが正しくありません",
@@ -128,7 +124,7 @@ internal static class GodotRuleDescriptors
             + "(仮引数・戻り値・uniform・varying・構造体のメンバー) で大きさを省いています。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0308"));
 
-    /// <summary>関数の名前を値として使った。</summary>
+    // 関数の名前を値として使った。
     public static DiagnosticDescriptor FunctionAsValue { get; } = new(
         id: "GD0312",
         title: "関数を値として使用しています",
@@ -138,7 +134,7 @@ internal static class GodotRuleDescriptors
         description: "利用者の関数か組み込み関数の名前を、呼び出しの外で値として使用しています (float a = f;)。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0312"));
 
-    /// <summary>定数の式が要る。</summary>
+    // 定数の式が要る。
     public static DiagnosticDescriptor ConstantExpressionExpected { get; } = new(
         id: "GD0317",
         title: "定数の式が必要です",
@@ -148,7 +144,7 @@ internal static class GodotRuleDescriptors
         description: "const の初期値に、const でない変数・uniform・varying か、利用者の関数の呼び出しを書いています。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0317"));
 
-    /// <summary>配列の大きさが合わない。</summary>
+    // 配列の大きさが合わない。
     public static DiagnosticDescriptor ArraySizeMismatch { get; } = new(
         id: "GD0319",
         title: "配列の大きさが合いません",
@@ -159,7 +155,7 @@ internal static class GodotRuleDescriptors
             + "Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0319"));
 
-    /// <summary>再帰。</summary>
+    // 再帰。
     public static DiagnosticDescriptor Recursion { get; } = new(
         id: "GD0332",
         title: "関数は自分自身を呼べません",
@@ -169,7 +165,7 @@ internal static class GodotRuleDescriptors
         description: "関数の中で、その関数自身を呼んでいます。Godot シェーダー言語では再帰を使用できません。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0332"));
 
-    /// <summary>整数のベクトルの 0 での割り算。</summary>
+    // 整数のベクトルの 0 での割り算。
     public static DiagnosticDescriptor DivisionByZero { get; } = new(
         id: "GD0333",
         title: "整数のベクトルを 0 で割っています",
@@ -180,7 +176,7 @@ internal static class GodotRuleDescriptors
             + "Godot はコンパイルのときに計算し、誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0333"));
 
-    /// <summary>サンプラーの仮引数に、設定の違うテクスチャを渡した。</summary>
+    // サンプラーの仮引数に、設定の違うテクスチャを渡した。
     public static DiagnosticDescriptor SamplerArgumentMismatch { get; } = new(
         id: "GD0334",
         title: "サンプラーの仮引数に設定の違うテクスチャを渡しています",
@@ -191,7 +187,7 @@ internal static class GodotRuleDescriptors
             + "違う組み込みのテクスチャを渡しています。sky の RADIANCE は利用者の関数に渡せません。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0334"));
 
-    /// <summary>書き込めない値に書き込んだ。</summary>
+    // 書き込めない値に書き込んだ。
     public static DiagnosticDescriptor ReadOnlyTarget { get; } = new(
         id: "GD0309",
         title: "書き込めない値です",
@@ -202,7 +198,7 @@ internal static class GodotRuleDescriptors
             + "同じ成分を 2 度選んだスウィズルに、代入か ++ / -- で書き込んでいます。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0309"));
 
-    /// <summary>switch と break / continue の書き方が正しくない。</summary>
+    // switch と break / continue の書き方が正しくない。
     public static DiagnosticDescriptor SwitchStatement { get; } = new(
         id: "GD0321",
         title: "switch と break / continue の書き方が正しくありません",
@@ -214,7 +210,7 @@ internal static class GodotRuleDescriptors
             + "Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0321"));
 
-    /// <summary>組み込みの名前を宣言し直した。</summary>
+    // 組み込みの名前を宣言し直した。
     public static DiagnosticDescriptor BuiltinRedefinition { get; } = new(
         id: "GD0405",
         title: "組み込みの名前を再宣言できません",
@@ -225,7 +221,7 @@ internal static class GodotRuleDescriptors
             + "関数の外の宣言・関数・仮引数には、そのシェーダーの種類のどの関数の組み込みの名前も使用できません。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0405"));
 
-    /// <summary>ステージ関数の形が正しくない。</summary>
+    // ステージ関数の形が正しくない。
     public static DiagnosticDescriptor StageFunctionSignature { get; } = new(
         id: "GD0322",
         title: "ステージ関数の形が正しくありません",
@@ -236,7 +232,7 @@ internal static class GodotRuleDescriptors
             + "Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0322"));
 
-    /// <summary>演算子を使えない型の組に使った。</summary>
+    // 演算子を使えない型の組に使った。
     public static DiagnosticDescriptor WrongOperandTypes { get; } = new(
         id: "GD0301",
         title: "この型には演算子を使用できません",
@@ -247,7 +243,7 @@ internal static class GodotRuleDescriptors
             + "Godot シェーダー言語には暗黙の変換がありません。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0301"));
 
-    /// <summary>組み込み関数と値の作成に、実引数の型に合う形が無い。</summary>
+    // 組み込み関数と値の作成に、実引数の型に合う形が無い。
     public static DiagnosticDescriptor NoMatchingBuiltin { get; } = new(
         id: "GD0302",
         title: "組み込み関数に、実引数の型に合う形がありません",
@@ -258,7 +254,7 @@ internal static class GodotRuleDescriptors
             + "Godot シェーダー言語には暗黙の変換がありません。Godot はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GD0302"));
 
-    /// <summary>条件が bool ではない。</summary>
+    // 条件が bool ではない。
     public static DiagnosticDescriptor BooleanExpected { get; } = new(
         id: "GD0311",
         title: "条件が bool ではありません",

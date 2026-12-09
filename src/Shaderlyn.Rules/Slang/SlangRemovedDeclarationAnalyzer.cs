@@ -8,30 +8,18 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、取り除かれた宣言 (<c>[RemovedSince(版, "説明")]</c>) の使用を検査する (SG0341)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// 版が、ファイルの言語のバージョン (<c>#language slang 2026</c>。書かなければ slangc 2026.19 の既定の 2025) 以下なら取り除かれている (slangc の E31207)。
-/// <c>-1</c> はいつも取り除かれている。
-/// </para>
-/// <para>
-/// 属性は木に残らない宣言 (構造体・フィールド) もあるので、トークンの並びから、属性の後ろの宣言の名前を読む。
-/// その名前の識別子のうち、宣言そのもの以外のすべてを使用とする。
-/// </para>
-/// </remarks>
+// Slang の、取り除かれた宣言 ([RemovedSince(版, "説明")]) の使用を検査する (SG0341)。
+// 版が、ファイルの言語のバージョン (#language slang 2026。書かなければ slangc 2026.19 の既定の 2025) 以下なら取り除かれている (slangc の E31207)。
+// -1 はいつも取り除かれている。
+// 属性は木に残らない宣言 (構造体・フィールド) もあるので、トークンの並びから、属性の後ろの宣言の名前を読む。その名前の識別子のうち、宣言そのもの以外のすべてを使用とする。
 internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
 {
     private const int DefaultLanguageVersion = 2025;
 
-    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
-    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.RemovedDeclaration];
 
-    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -97,7 +85,7 @@ internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary><c>RemovedSince(</c> の後ろの、版と説明。</summary>
+    // RemovedSince( の後ろの、版と説明。
     private static (int Version, string? Reason)? Since(ShaderSyntaxToken[] tokens, int start)
     {
         bool negative = tokens[start].Kind == ShaderSyntaxKind.MinusToken;
@@ -114,7 +102,7 @@ internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
         return (negative ? -version : version, reason);
     }
 
-    /// <summary>属性の後ろの宣言の名前 (struct S・interface I・enum E・typedef … N・型 名前 ( / ; / =)。</summary>
+    // 属性の後ろの宣言の名前 (struct S・interface I・enum E・typedef … N・型 名前 ( / ; / =)。
     private static ShaderSyntaxToken? DeclaredName(ShaderSyntaxToken[] tokens, int start)
     {
         int i = start;
@@ -150,7 +138,7 @@ internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>ファイルの <c>#language slang 2026</c> の版。プリプロセス後のトークンには残らないので、テキストから読む。</summary>
+    // ファイルの #language slang 2026 の版。プリプロセス後のトークンには残らないので、テキストから読む。
     private static int? LanguageVersion(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (tokens.IsDefaultOrEmpty || tokens[0].Source is not { } source)

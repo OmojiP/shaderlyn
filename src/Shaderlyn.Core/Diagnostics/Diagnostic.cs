@@ -3,13 +3,10 @@ using System.Globalization;
 
 namespace Shaderlyn.Core.Diagnostics;
 
-/// <summary>
-/// 1 件の指摘。どのルールが、どこで、どの重要度で何を報告したかを表す。
-/// </summary>
+/// <summary>1 件の指摘。どのルールが、どこで、どの重要度で何を報告したかを表す。</summary>
 /// <remarks>
 /// <see cref="Severity"/> は <see cref="DiagnosticDescriptor.DefaultSeverity"/> とは別に保持している。
-/// 設定ファイルによる重要度の上書きが適用された結果をここに入れるためであり、
-/// 出力層はルール定義を見ずにこの値だけを見ればよい。
+/// 設定ファイルによる重要度の上書きが適用された結果をここに入れるためであり、出力層はルール定義を見ずにこの値だけを見ればよい。
 /// </remarks>
 public sealed class Diagnostic
 {
@@ -35,12 +32,10 @@ public sealed class Diagnostic
         SuggestedReplacement = suggestedReplacement;
     }
 
-    /// <summary>
-    /// 指摘箇所をそのまま置き換えられる文字列。無い場合は <see langword="null"/>。
-    /// </summary>
+    /// <summary>指摘箇所をそのまま置き換えられる文字列。無い場合は <see langword="null"/>。</summary>
     /// <remarks>
     /// <para>
-    /// <b>修正の方法が一意に決まる指摘だけが持つ。</b>
+    /// 修正の方法が一意に決まる指摘だけが持つ。
     /// スペルミスのように「正しい綴りが分かっている」場合、
     /// その知識はルールの側にしかない。
     /// メッセージの文面から読み取らせると、文面を変えるたびに修正が壊れる。
@@ -52,18 +47,14 @@ public sealed class Diagnostic
     /// </remarks>
     public string? SuggestedReplacement { get; }
 
-    /// <summary>
-    /// 指摘の修正。無ければ空。
-    /// </summary>
+    /// <summary>指摘の修正。無ければ空。</summary>
     /// <remarks>
     /// <see cref="SuggestedReplacement"/> と違い、指摘の範囲の外も書き換えられる (<see cref="DiagnosticFix"/>)。
-    /// エディタは <see cref="SuggestedReplacement"/> とこれの両方を修正として出す。
+    ///  エディタは <see cref="SuggestedReplacement"/> とこれの両方を修正として出す。
     /// </remarks>
     public ImmutableArray<DiagnosticFix> Fixes { get; }
 
-    /// <summary>
-    /// 修正を 1 つ添えた複製を返す。
-    /// </summary>
+    /// <summary>修正を 1 つ添えた複製を返す。</summary>
     /// <param name="fix">添える修正。置き換えの位置は、この指摘と同じファイルの中のものであること。</param>
     /// <returns>修正を添えた診断。元の診断は変更しない。</returns>
     public Diagnostic WithFix(DiagnosticFix fix)
@@ -73,9 +64,7 @@ public sealed class Diagnostic
             Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes.Add(fix));
     }
 
-    /// <summary>
-    /// 指摘がヘッダの中にあるとき、解析したファイルからそのヘッダを取り込んだ経路。無ければ空。
-    /// </summary>
+    /// <summary>指摘がヘッダの中にあるとき、解析したファイルからそのヘッダを取り込んだ経路。無ければ空。</summary>
     /// <remarks>同じ指摘を複数のシェーダーや Pass から報告したときは、経路が並ぶ (<see cref="IncludeRoute"/>)。</remarks>
     public ImmutableArray<IncludeRoute> IncludeRoutes { get; }
 
@@ -94,9 +83,7 @@ public sealed class Diagnostic
     /// <summary>設定の上書きを適用したあとの実効重要度。</summary>
     public DiagnosticSeverity Severity { get; }
 
-    /// <summary>
-    /// 報告元が重要度を明示しているかどうか。
-    /// </summary>
+    /// <summary>報告元が重要度を明示しているかどうか。</summary>
     /// <remarks>
     /// <para>
     /// 設定ファイルで 1 件ずつ重要度を指定できるルール
@@ -105,7 +92,7 @@ public sealed class Diagnostic
     /// これらは同じルール ID の中で件ごとに重要度が異なる。
     /// </para>
     /// <para>
-    /// <b>ルールを無効化する設定は、明示された重要度より優先される。</b>
+    /// ルールを無効化する設定は、明示された重要度より優先される。
     /// 無効化はその指摘を見たくないという意思表示であり、
     /// 個別の重要度指定で覆されてはならない。
     /// </para>
@@ -115,18 +102,13 @@ public sealed class Diagnostic
     /// <summary>ルール ID。</summary>
     public string Id => Descriptor.Id;
 
-    /// <summary>
-    /// メッセージ書式へ渡された引数の数。
-    /// </summary>
+    /// <summary>メッセージ書式へ渡された引数の数。</summary>
     /// <remarks>
-    /// <see cref="DiagnosticDescriptor.RequiredMessageArgumentCount"/> と突き合わせて、
-    /// 書式の穴が埋まらないまま利用者へ表示されるのを防ぐために使う (<c>TOOL0006</c>)。
+    /// <see cref="DiagnosticDescriptor.RequiredMessageArgumentCount"/> と突き合わせて、書式の穴が埋まらないまま利用者へ表示されるのを防ぐために使う (<c>TOOL0006</c>)。
     /// </remarks>
     public int MessageArgumentCount => _messageArguments.Length;
 
-    /// <summary>
-    /// 診断を生成する。重要度はルールの既定値を使う。
-    /// </summary>
+    /// <summary>診断を生成する。重要度はルールの既定値を使う。</summary>
     /// <param name="descriptor">報告元のルール定義。</param>
     /// <param name="location">指摘箇所。</param>
     /// <param name="messageArguments">メッセージ書式へ埋め込む引数。</param>
@@ -140,25 +122,17 @@ public sealed class Diagnostic
             suggestedReplacement: null);
     }
 
-    /// <summary>
-    /// 修正の方法を添えた複製を返す。
-    /// </summary>
+    /// <summary>修正の方法を添えた複製を返す。</summary>
     /// <param name="replacement">指摘箇所を置き換える文字列。</param>
     /// <returns>修正の方法を添えた診断。元の診断は変更しない。</returns>
-    /// <remarks>
-    /// <b>修正の方法が一意に決まる場合にだけ添えること。</b>
-    /// 「たぶんこうだろう」を添えると、
-    /// エディタがそれを 1 回の操作で適用できてしまい、誤りが広がる。
-    /// </remarks>
+    /// <remarks>修正の方法が一意に決まる場合にだけ添えること。「たぶんこうだろう」を添えると、エディタがそれを 1 回の操作で適用できてしまい、誤りが広がる。</remarks>
     public Diagnostic WithSuggestedReplacement(string replacement)
     {
         ArgumentNullException.ThrowIfNull(replacement);
         return new Diagnostic(Descriptor, Location, Severity, IsSeverityExplicit, _messageArguments, replacement, IncludeRoutes, Fixes);
     }
 
-    /// <summary>
-    /// 重要度を明示して診断を生成する。
-    /// </summary>
+    /// <summary>重要度を明示して診断を生成する。</summary>
     /// <param name="descriptor">報告元のルール定義。</param>
     /// <param name="location">指摘箇所。</param>
     /// <param name="severity">適用する実効重要度。</param>
@@ -187,9 +161,7 @@ public sealed class Diagnostic
             suggestedReplacement: null);
     }
 
-    /// <summary>
-    /// 重要度だけを差し替えた複製を返す。
-    /// </summary>
+    /// <summary>重要度だけを差し替えた複製を返す。</summary>
     /// <param name="severity">新しい重要度。</param>
     /// <returns>重要度を差し替えた診断。元の診断は変更しない。</returns>
     public Diagnostic WithSeverity(DiagnosticSeverity severity)
@@ -197,15 +169,12 @@ public sealed class Diagnostic
             ? this
             : new Diagnostic(Descriptor, Location, severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes);
 
-    /// <summary>
-    /// 位置だけを差し替えた複製を返す。
-    /// </summary>
+    /// <summary>位置だけを差し替えた複製を返す。</summary>
     /// <param name="location">新しい位置。</param>
     /// <returns>位置を差し替えた診断。元の診断は変更しない。</returns>
     /// <remarks>
-    /// <b>同じ指摘を別のソーステキスト上の位置として言い直すための手段である。</b>
-    /// 埋め込み HLSL は元のファイルをマスクした複製の上で解析されるため、
-    /// そこで出た診断は元のファイルを指すものとして報告し直す必要がある。
+    /// 同じ指摘を別のソーステキスト上の位置として言い直すための手段である。
+    /// 埋め込み HLSL は元のファイルをマスクした複製の上で解析されるため、そこで出た診断は元のファイルを指すものとして報告し直す必要がある。
     /// オフセットは複製と元のファイルで完全に一致するので、範囲はそのまま持ち替えてよい。
     /// </remarks>
     public Diagnostic WithLocation(Location location)
@@ -217,14 +186,9 @@ public sealed class Diagnostic
             : new Diagnostic(Descriptor, location, Severity, IsSeverityExplicit, _messageArguments, SuggestedReplacement, IncludeRoutes, Fixes);
     }
 
-    /// <summary>
-    /// 書式に引数を埋め込んだ最終的なメッセージを返す。
-    /// </summary>
+    /// <summary>書式に引数を埋め込んだ最終的なメッセージを返す。</summary>
     /// <returns>利用者に提示するメッセージ。</returns>
-    /// <remarks>
-    /// 書式指定子と引数の数が食い違っていても例外にせず、書式文字列をそのまま返す。
-    /// ルール実装の記述ミスでツール全体が停止するのは、リンタとして望ましくないためである。
-    /// </remarks>
+    /// <remarks>書式指定子と引数の数が食い違っていても例外にせず、書式文字列をそのまま返す。ルール実装の記述ミスでツール全体が停止するのは、リンタとして望ましくないためである。</remarks>
     public string GetMessage()
     {
         if (_messageArguments.Length == 0)
@@ -242,14 +206,8 @@ public sealed class Diagnostic
         }
     }
 
-    /// <summary>
-    /// 診断をソースコード上の出現順に並べるための比較子。
-    /// </summary>
-    /// <remarks>
-    /// ファイルパス、位置、ルール ID の順で比較する。
-    /// 出力順が実行ごとに揺れるとゴールデンテストが不安定になり、
-    /// SARIF の差分も無意味に膨らむため、完全に決定的な順序を与える必要がある。
-    /// </remarks>
+    /// <summary>診断をソースコード上の出現順に並べるための比較子。</summary>
+    /// <remarks>ファイルパス、位置、ルール ID の順で比較する。出力順が実行ごとに揺れるとゴールデンテストが不安定になり、SARIF の差分も無意味に膨らむため、完全に決定的な順序を与える必要がある。</remarks>
     public static IComparer<Diagnostic> DocumentOrderComparer { get; } = new DocumentOrderComparerImpl();
 
     /// <summary>この診断を <c>パス(行,桁): 重要度 ID: メッセージ</c> 形式で表す。</summary>
