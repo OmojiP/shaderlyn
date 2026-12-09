@@ -239,18 +239,68 @@ public sealed class ConditionalRegionScannerTests
     }
 
     /// <summary>
-    /// 内側の領域の分岐ごとに括弧の増え方が違う場合、<c>#else</c> が存在しない場合、さらに入れ子の条件を含む場合は、外側も並べないことを検証する。
+    /// 内側の領域の分岐ごとに括弧の増え方が違う場合、<c>#else</c> が存在しない場合、さらに並べられない入れ子の条件を含む場合は、外側も並べないことを検証する。
     /// </summary>
     /// <param name="inner">内側の領域。</param>
     [Theory]
     [InlineData("#ifndef B\n    Compute(\n#else\n    Compute0((x,\n#endif\n")]
     [InlineData("#ifndef B\n    Compute(\n#endif\n")]
-    [InlineData("#ifndef B\n    Compute(\n#else\n    Compute0(\n#ifdef C\n#endif\n#endif\n")]
+    [InlineData("#ifndef B\n    Compute(\n#else\n    Compute0(\n#ifdef C\n    x = 1\n#endif\n#endif\n")]
     public void 入れ子の分岐ごとに括弧の増え方が違えば外側も並べない(string inner)
     {
         Assert.Equal(
             ConditionalRegionLayout.NotSelfContained,
             Scan("#ifdef A\n    float4 x = 0;\n" + inner + "        x, 1);\n#endif\n"));
+    }
+
+    /// <summary>
+    /// 同じ条件の 2 つの入れ子の領域で、ブロックの始まりと終わりを書き分けていれば、外側を並べてよい形と判定することを検証する。
+    /// </summary>
+    /// <remarks>HDRP の ShaderPassForward.hlsl の <c>Frag</c> の本体の、<c>#ifdef DEBUG_DISPLAY</c> の組の形。</remarks>
+    [Fact]
+    public void 同じ条件の入れ子でブロックの始まりと終わりを書き分けていれば外側は並べてよい()
+    {
+        Assert.Equal(
+            ConditionalRegionLayout.Mergeable,
+            Scan("""
+                #ifdef A
+                #ifdef DEBUG
+                #ifdef C
+                    x = 2;
+                #endif
+                    if (x > 0)
+                    {
+                        if (x > 1)
+                            x = 1;
+                        else
+                #endif
+                        {
+                #ifdef E
+                            x = 3;
+                #endif
+                        }
+                #ifdef DEBUG
+                    }
+                #endif
+                    x = 4;
+                #endif
+                """));
+    }
+
+    /// <summary>
+    /// 2 つの入れ子の領域の条件が違う場合や、間で <c>#define</c> する場合は、外側も並べないことを検証する。
+    /// </summary>
+    /// <param name="second">後ろの領域の条件の行。</param>
+    /// <param name="middle">2 つの領域の間のコード。</param>
+    [Theory]
+    [InlineData("#ifdef DEBUG2", "")]
+    [InlineData("#ifndef DEBUG", "")]
+    [InlineData("#ifdef DEBUG", "#define DEBUG\n")]
+    public void 同じ条件でない入れ子の組は外側も並べない(string second, string middle)
+    {
+        Assert.Equal(
+            ConditionalRegionLayout.NotSelfContained,
+            Scan("#ifdef A\n#ifdef DEBUG\n    if (x > 0)\n    {\n        x = 1;\n    }\n    else\n    {\n#endif\n        x = 2;\n" + middle + second + "\n    }\n#endif\n#endif\n"));
     }
 
     [Fact]

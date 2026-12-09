@@ -1247,6 +1247,33 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
     }
 
+    /// <summary>
+    /// 本体で同じ条件の 2 つの <c>#if</c> がブロックの始まりと終わりを書き分けていても、仮引数の <c>#if</c> を関数の外へ巻き上げて並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の形。本体の <c>#ifdef DEBUG_DISPLAY</c> の組のために、書き換えた関数を囲む <c>#if</c> が並べられなかった。
+    /// 仮引数の <c>MV_TARGET</c> を構成ごとに展開し、その定義を書き分けた <c>_TRANSPARENT</c> を並べなかった。
+    /// <c>DEBUG_DISPLAY</c> の組は、それぞれ単独では閉じていないので並べない (構成ごとに展開する)。
+    /// </remarks>
+    [Fact]
+    public void 本体でブロックの始まりと終わりを書き分けた関数も仮引数の分岐を巻き上げて並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ DEBUG_DISPLAY\n#ifdef _TRANSPARENT\n#define _WRITE_MV\n#endif\n"
+            + "#include \"Packages/com.example/Forward.hlsl\"\n",
+            ("Packages/com.example/Forward.hlsl",
+                "#ifdef _WRITE_MV\n#define MV_TARGET SV_Target1\n#endif\n"
+                + "void Frag(float4 p : SV_Position\n    , out float4 outColor : SV_Target0\n#ifdef _WRITE_MV\n    , out float4 outMV : MV_TARGET\n#endif\n)\n{\n    outColor = 0;\n"
+                + "#ifdef DEBUG_DISPLAY\n    if (p.x > 0)\n    {\n        outColor = 1;\n    }\n    else\n    {\n#endif\n        outColor = 2;\n#ifdef DEBUG_DISPLAY\n    }\n#endif\n"
+                + "#ifdef _WRITE_MV\n    outMV = 0;\n#endif\n}\n"));
+
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.All(result.BothBranchDeclines, d => Assert.Equal("DEBUG_DISPLAY", d.Symbol));
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("DEBUG_DISPLAY", DescribeVariants(compilation));
+    }
+
     [Fact]
     public void キーワードごとに書き分けたマクロの本体の条件は定義の条件と合わせて並べる()
     {
