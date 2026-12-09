@@ -190,9 +190,12 @@ internal sealed partial class ShaderPreprocessor
         // 単位の終わりを後ろの構造体の } まで探し、構造体の ; の手前で切っていた。
         // else で始まる領域は、前の if の文の続きである。else から先だけを複製すると、if が別の #if の中にあるとき、
         // if の無い構成の木に else だけが残る (Unreal の ReflectionEnvironmentComposite.ush の #if REFLECTION_COMPOSITE_HAS_BOX_CAPTURES / else / #endif)。
+        // 制御文の前の属性 (BRANCH など) は除き、その次のトークンで判定する (ConditionalRegionScanner.SkipStatementAttributes)。
+        int head = ConditionalRegionScanner.SkipStatementAttributes(tokens, regionStart, tokens.Length, GetMacroShape);
+
         if (_unitParenDepth <= 0
-            && (regionStart >= tokens.Length
-                || tokens[regionStart].Text is not ("if" or "for" or "while")
+            && (head >= tokens.Length
+                || tokens[head].Text is not ("if" or "for" or "while")
                 || ConditionalRegionScanner.Scan(tokens, regionStart, GetMacroShape) != ConditionalRegionLayout.NotSelfContained))
         {
             return false;

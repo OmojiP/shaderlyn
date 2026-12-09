@@ -159,7 +159,7 @@ internal static class ConditionalRegionScanner
 
                     if (inner == ConditionalRegionLayout.NotSelfContained)
                     {
-                        if (!IsControlHeadRegion(tokens, innerStart, innerEnd)
+                        if (!IsControlHeadRegion(tokens, innerStart, innerEnd, macros)
                             && !IsInParenthesesRegion(tokens, branchStart, i, innerEnd, macros)
                             && TryReadShiftingRegion(tokens, i, innerEnd, macros) is { } shift)
                         {
@@ -183,7 +183,7 @@ internal static class ConditionalRegionScanner
 
                     if (inner is not (ConditionalRegionLayout.Mergeable or ConditionalRegionLayout.DefinesMacros)
                         && !(inner == ConditionalRegionLayout.NotSelfContained
-                             && (IsControlHeadRegion(tokens, innerStart, innerEnd)
+                             && (IsControlHeadRegion(tokens, innerStart, innerEnd, macros)
                                  || IsInParenthesesRegion(tokens, branchStart, i, innerEnd, macros))))
                     {
                         // 中身を並べられなくても、終わる位置は求めておく (#include の場合と同じ)。
@@ -483,6 +483,7 @@ internal static class ConditionalRegionScanner
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="start">領域の最初の分岐の先頭。</param>
     /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める (<see cref="SkipStatementAttributes"/>)。</param>
     /// <returns>その形であれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
@@ -492,8 +493,11 @@ internal static class ConditionalRegionScanner
     /// </para>
     /// <para>判定は書き換えるときと同じく、最初の分岐が <c>if</c> / <c>for</c> / <c>while</c> で始まるかで見る。本体は <c>{ … }</c> のブロックとは限らない (HDRP の BuiltinUtilities.hlsl の <c>#ifdef DEBUG_DISPLAY</c> / <c>if (…)</c> / <c>#endif</c> の後ろは関数の呼び出しの文)。</para>
     /// </remarks>
-    private static bool IsControlHeadRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end)
+    private static bool IsControlHeadRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
     {
+        // 制御文の前の属性は除いて判定する (SkipStatementAttributes)。
+        start = SkipStatementAttributes(tokens, start, end, macros);
+
         if (start >= tokens.Length
             || IsDirectiveStart(tokens, start, out _)
             || tokens[start].Text is not ("if" or "for" or "while"))
@@ -504,6 +508,66 @@ internal static class ConditionalRegionScanner
         return end < tokens.Length
                && !IsDirectiveStart(tokens, end, out _)
                && tokens[end].Kind is not (ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.EndOfFileToken);
+    }
+
+    /// <summary>
+    /// 制御文の前に書く属性 (<c>[branch]</c> と、それに展開されるマクロ) の次の位置を求める。
+    /// </summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start">読み始める位置。</param>
+    /// <param name="end">読む範囲の終わり (この位置は含まない)。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。<see langword="null"/> の場合は、書かれた <c>[ … ]</c> だけを属性とみなす。</param>
+    /// <returns>属性の次の位置。属性が無ければ <paramref name="start"/>。</returns>
+    /// <remarks>
+    /// Unreal は <c>BRANCH</c> (<c>[branch]</c> か空に展開される) を <c>if</c> の前に書く。
+    /// TSRRejectShading.usf は <c>#if CONFIG_MOIRE_DETECTION</c> / <c>BRANCH if (…) { … } else</c> / <c>#endif</c> / <c>{ … }</c> の形で、
+    /// 以前は最初のトークンが <c>if</c> でないので制御文の頭の領域と認識せず、構成ごとに展開していた。
+    /// </remarks>
+    internal static int SkipStatementAttributes(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
+    {
+        int i = start;
+
+        while (i < end && i < tokens.Length && !IsDirectiveStart(tokens, i, out _))
+        {
+            if (tokens[i].Kind == ShaderSyntaxKind.OpenBracketToken)
+            {
+                int depth = 0;
+                int j = i;
+
+                for (; j < end && j < tokens.Length; j++)
+                {
+                    if (tokens[j].Kind == ShaderSyntaxKind.OpenBracketToken)
+                    {
+                        depth++;
+                    }
+                    else if (tokens[j].Kind == ShaderSyntaxKind.CloseBracketToken && --depth == 0)
+                    {
+                        break;
+                    }
+                }
+
+                if (depth != 0)
+                {
+                    return i;
+                }
+
+                i = j + 1;
+                continue;
+            }
+
+            if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
+                && macros?.Invoke(tokens[i].Text) is { IsFunctionLike: false, Brace: 0, Paren: 0, Bracket: 0 } shape
+                && shape.First is null or ShaderSyntaxKind.OpenBracketToken
+                && shape.Last is null or ShaderSyntaxKind.CloseBracketToken)
+            {
+                i++;
+                continue;
+            }
+
+            break;
+        }
+
+        return i;
     }
 
     /// <summary>

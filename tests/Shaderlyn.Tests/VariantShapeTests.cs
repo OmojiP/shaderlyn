@@ -1315,6 +1315,25 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 属性のマクロを前に書いた <c>if (…) { … } else</c> までを書き分ける領域も、文の外へ巻き上げて並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRRejectShading.usf の <c>#if CONFIG_MOIRE_DETECTION</c> / <c>BRANCH if (…) { … } else</c> / <c>#endif</c> / <c>{ … }</c> の形。
+    /// 以前は最初のトークンが <c>if</c> でないので制御文の頭の領域と認識せず、構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 属性のマクロを前に書いたif文の頭を書き分ける領域も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _MOIRE\n#define BRANCH [branch]\n"
+            + "float F(bool b)\n{\n    float x;\n#ifdef _MOIRE\n    BRANCH\n    if (b)\n    {\n        x = 1;\n    }\n    else\n#endif\n    {\n        x = 2;\n    }\n    return x;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_MOIRE");
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
     /// </summary>
     /// <remarks>

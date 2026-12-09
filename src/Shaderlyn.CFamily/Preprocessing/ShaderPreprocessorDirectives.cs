@@ -1168,17 +1168,60 @@ internal sealed partial class ShaderPreprocessor
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
                 && !unreachable && definedHere?.Contains(tokens[i].Text) != true
                 && !IsUnitHoisting(tokens[i].Text)
-                && (IsConditionallyDefined(tokens[i].Text)
-                    ? !IsDecidedByUnmergedRegions(tokens[i].Text, regionSymbols)
-                      && !HasSameExpansionInEveryConfiguration(tokens[i].Text)
-                      && (!IsCoveredByHoisting(tokens[i].Text, within) || ChoiceOverlaps(tokens[i].Text, regionSymbols))
-                    : ChoiceOverlaps(tokens[i].Text, regionSymbols)))
+                && !ExpandsSameWithinRegion(tokens[i].Text, regionSymbols, within, MaxSameExpansionDepth))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// 並べようとしている領域の中で、マクロの展開が木ごとに 1 通りに決まるかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="regionSymbols">並べようとしている領域と、囲む並べた領域の条件が見ているシンボル。求められなければ <see langword="null"/>。</param>
+    /// <param name="within">使用する位置で成り立つ条件 (<see cref="IsCoveredByHoisting"/>)。不明な場合は <see langword="null"/>。</param>
+    /// <param name="depth">本体の参照をたどる残りの深さ。0 になった場合は、本体をたどらない。</param>
+    /// <returns>1 通りに決まるか、使用する文を定義ごとに複製して補える場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 構成で定義が変わらないマクロは、並べなかった領域で選んだ定義がこの領域のシンボルで変わらない限り 1 通りである (<see cref="ChoiceOverlaps"/>)。
+    /// 構成で定義が変わるマクロは、次のどれかの場合に 1 通りに決まるか、複製で補える。
+    /// 並べなかった領域の中だけで定義した場合 (<see cref="IsDecidedByUnmergedRegions"/>)、
+    /// どの構成でも同じ展開になる場合 (<see cref="HasSameExpansionInEveryConfiguration(string)"/>)、
+    /// 定義をすべて条件付きで覚えている場合 (<see cref="IsCoveredByHoisting"/>)。
+    /// </para>
+    /// <para>
+    /// <b>定義が 1 つのマクロは、本体が参照するマクロがどれも 1 通りに決まれば、1 通りに決まる。</b>
+    /// Unreal の TSRConvolutionNetworkPass.ush は、<c>tsr_tensor_half</c> を <c>TLaneVector2D&lt;tsr_half, 1, LANE_STRIDE_X, LANE_STRIDE_Y&gt;</c> と 1 つだけ定義する。
+    /// <c>LANE_STRIDE_X</c> などは、ウェーブの大きさ (<c>DIM_WAVE_SIZE</c>) の並べなかった領域の中だけで定義する。
+    /// 以前は構成で定義が変わるマクロを呼ぶと数え、TSRRejectShading.usf の <c>#if CONFIG_HISTORY_RESURRECTION</c> などで型を使用する領域を並べず、
+    /// <c>DIM_HISTORY_RESURRECTION</c> などを構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
+    private bool ExpandsSameWithinRegion(string name, HashSet<string>? regionSymbols, SymbolCondition? within, int depth)
+    {
+        if (!IsConditionallyDefined(name))
+        {
+            return !ChoiceOverlaps(name, regionSymbols);
+        }
+
+        if (IsDecidedByUnmergedRegions(name, regionSymbols)
+            || HasSameExpansionInEveryConfiguration(name)
+            || (IsCoveredByHoisting(name, within) && !ChoiceOverlaps(name, regionSymbols)))
+        {
+            return true;
+        }
+
+        return depth > 0
+               && IsSameInEveryConfiguration(name)
+               && _macros.TryGetValue(name, out MacroDefinition? definition)
+               && definition.Body.All(token => token.Kind != ShaderSyntaxKind.IdentifierToken
+                                               || token.Text == name
+                                               || definition.Parameters.Contains(token.Text)
+                                               || ExpandsSameWithinRegion(token.Text, regionSymbols, null, depth - 1));
     }
 
     /// <summary>
