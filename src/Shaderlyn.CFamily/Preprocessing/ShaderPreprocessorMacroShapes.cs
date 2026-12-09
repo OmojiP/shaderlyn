@@ -3,9 +3,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>
-/// マクロを展開したときのトークン列の形 (<see cref="MacroShape"/>) を求める。
-/// </summary>
+/// <summary>マクロを展開したときのトークン列の形 (<see cref="MacroShape"/>) を求める。</summary>
 /// <remarks>
 /// <para>
 /// 条件領域を並べてよいか (<see cref="ConditionalRegionScanner"/>) は、括弧の釣り合いと文の切れ目で決める。
@@ -24,20 +22,15 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {
-    /// <summary>本体をたどる深さの上限。</summary>
+    // 本体をたどる深さの上限。
     private const int MaxMacroShapeDepth = 16;
 
-    /// <summary>
-    /// マクロの名前ごとの形。マクロ表が変わったら捨てる (<see cref="SetMacro"/>)。
-    /// </summary>
-    /// <remarks>形は本体の中で使うマクロの今の定義にもよるので、どの定義が変わっても捨てる。</remarks>
+    // マクロの名前ごとの形。マクロ表が変わったら捨てる (SetMacro)。
+    // 形は本体の中で使うマクロの今の定義にもよるので、どの定義が変わっても捨てる。
     private readonly Dictionary<string, MacroShape?> _macroShapes = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 名前が今の定義で展開されたときの形を求める。
-    /// </summary>
-    /// <param name="name">名前。</param>
-    /// <returns>形。マクロでない場合や、形を求められない場合は <see langword="null"/>。</returns>
+    // 名前が今の定義で展開されたときの形を求める。
+    // 形。マクロでない場合や、形を求められない場合は null。
     private MacroShape? GetMacroShape(string name)
     {
         if (_macroShapes.TryGetValue(name, out MacroShape? cached))
@@ -50,23 +43,12 @@ internal sealed partial class ShaderPreprocessor
         return shape;
     }
 
-    /// <summary>
-    /// マクロの本体をたどって形を求める。
-    /// </summary>
-    /// <param name="name">名前。</param>
-    /// <param name="expanding">たどっている途中のマクロ。自分自身を参照する名前は展開されないので、識別子として扱う。</param>
-    /// <returns>形。マクロでない場合や、深すぎる場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 本体の中のマクロも、同じように形を求めて足し合わせる。関数形式のマクロは、後ろに <c>(</c> が続くときだけ展開されるとみなし、
-    /// 実引数は括弧が釣り合うところまでとする。
-    /// </para>
-    /// <para>
-    /// 仮引数の位置は、実引数で置き換わるので種類が決まらない。識別子として扱い、文の切れ目とは見ない。
-    /// 実引数に括弧の釣り合わないものを渡す書き方は扱わない (呼び出しの側の括弧は釣り合っている)。
-    /// <c>#</c>・<c>##</c> の演算は、文字列か 1 つの名前になるので、識別子として扱う。
-    /// </para>
-    /// </remarks>
+    // マクロの本体をたどって形を求める。
+    // expanding はたどっている途中のマクロ。自分自身を参照する名前は展開されないので、識別子として扱う。
+    // 形。マクロでない場合や、深すぎる場合は null。
+    // 本体の中のマクロも、同じように形を求めて足し合わせる。関数形式のマクロは、後ろに ( が続くときだけ展開されるとみなし、実引数は括弧が釣り合うところまでとする。
+    // 仮引数の位置は、実引数で置き換わるので種類が決まらない。識別子として扱い、文の切れ目とは見ない。実引数に括弧の釣り合わないものを渡す書き方は扱わない (呼び出しの側の括弧は釣り合っている)。
+    // #・## の演算は、文字列か 1 つの名前になるので、識別子として扱う。
     private MacroShape? ComputeMacroShape(string name, ImmutableHashSet<string> expanding)
     {
         if (expanding.Count >= MaxMacroShapeDepth
@@ -143,18 +125,12 @@ internal sealed partial class ShaderPreprocessor
         return new MacroShape(definition.IsFunctionLike, brace, paren, bracket, first, last);
     }
 
-    /// <summary>
-    /// 本体の中のマクロの呼び出しの終わりを求める。
-    /// </summary>
-    /// <param name="body">本体。</param>
-    /// <param name="index">マクロの名前の位置。</param>
-    /// <param name="shape">マクロの形。</param>
-    /// <param name="next">呼び出しの次の位置。</param>
-    /// <returns>展開される呼び出しであれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 関数形式のマクロの名前で本体が終わる場合は、呼び出しの後ろのトークンで展開されることがある。
-    /// その形は求めず、識別子として扱う。
-    /// </remarks>
+    // 本体の中のマクロの呼び出しの終わりを求める。
+    // index はマクロの名前の位置。
+    // shape はマクロの形。
+    // next は呼び出しの次の位置。
+    // 展開される呼び出しであれば true。
+    // 関数形式のマクロの名前で本体が終わる場合は、呼び出しの後ろのトークンで展開されることがある。その形は求めず、識別子として扱う。
     private static bool TrySkipBodyInvocation(
         ImmutableArray<ShaderSyntaxToken> body,
         int index,

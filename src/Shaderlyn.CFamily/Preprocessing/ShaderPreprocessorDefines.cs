@@ -6,27 +6,17 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>
-/// #define と #undef。マクロ表の更新。
-/// </summary>
+// #define と #undef。マクロ表の更新。
 internal sealed partial class ShaderPreprocessor
 {
     // --------------------------------------------------------------------
     // #define / #undef
     // --------------------------------------------------------------------
 
-    /// <summary>
-    /// <c>#define</c> を処理する。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 関数形式かオブジェクト形式かは
-    /// <b>マクロ名の直後に空白を挟まず開き括弧が続くか</b>で決まる。
-    /// <c>#define A(x) x</c> は関数形式、<c>#define A (x) x</c> はオブジェクト形式で
-    /// 本体が <c>(x) x</c> になる。この区別を誤ると展開結果がまったく別のものになる。
-    /// </para>
-    /// </remarks>
-    /// <param name="directiveToken">指令名のトークン。</param>
+    // #define を処理する。
+    // 関数形式かオブジェクト形式かはマクロ名の直後に空白を挟まず開き括弧が続くかで決まる。#define A(x) x は関数形式、#define A (x) x はオブジェクト形式で本体が (x) x になる。
+    // この区別を誤ると展開結果がまったく別のものになる。
+    // directiveToken は指令名のトークン。
     private void ProcessDefine(ShaderSyntaxToken directiveToken)
     {
         ImmutableArray<ShaderSyntaxToken> line = ReadDirectiveLine();
@@ -80,25 +70,13 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>
-    /// <c>#define</c> の行をマクロ定義として読む。
-    /// </summary>
-    /// <param name="line">指令の行のトークン。先頭はマクロ名。</param>
-    /// <param name="report">書き方の誤りを報告するかどうか。</param>
-    /// <returns>読み取った定義。</returns>
-    /// <remarks>
-    /// <para>
-    /// 関数形式かオブジェクト形式かは
-    /// <b>マクロ名の直後に空白を挟まず開き括弧が続くか</b>で決まる。
-    /// <c>#define A(x) x</c> は関数形式、<c>#define A (x) x</c> はオブジェクト形式で
-    /// 本体が <c>(x) x</c> になる。この区別を誤ると展開結果がまったく別のものになる。
-    /// </para>
-    /// <para>
-    /// 読み飛ばす分岐の <c>#define</c> も、条件付きで覚えるために同じ読み方をする。
-    /// そちらでは報告しない。その分岐はこの構成では処理していないので、
-    /// 同じ誤りを構成ごとに何度も報告することになる。
-    /// </para>
-    /// </remarks>
+    // #define の行をマクロ定義として読む。
+    // line は指令の行のトークン。先頭はマクロ名。
+    // report は書き方の誤りを報告するかどうか。
+    // 読み取った定義。
+    // 関数形式かオブジェクト形式かはマクロ名の直後に空白を挟まず開き括弧が続くかで決まる。#define A(x) x は関数形式、#define A (x) x はオブジェクト形式で本体が (x) x になる。
+    // この区別を誤ると展開結果がまったく別のものになる。
+    // 読み飛ばす分岐の #define も、条件付きで覚えるために同じ読み方をする。そちらでは報告しない。その分岐はこの構成では処理していないので、同じ誤りを構成ごとに何度も報告することになる。
     private MacroDefinition ParseMacroDefinition(ImmutableArray<ShaderSyntaxToken> line, bool report)
     {
         ShaderSyntaxToken nameToken = line[0];
@@ -178,16 +156,10 @@ internal sealed partial class ShaderPreprocessor
             [.. line.Skip(index)]);
     }
 
-    /// <summary>
-    /// 並べた分岐の中の定義を覚える。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <remarks>
-    /// <b>並べた分岐の <c>#define</c> は、どの構成でも効いてしまう。</b>
-    /// マクロ表は 1 つしかなく、展開も 1 回しか行わない。
-    /// 条件の中でしか使われない前提で並べているので (<c>CanMerge</c>)、
-    /// コードとして展開されたら前提が崩れる。そのときに並べ直せるよう、条件のシンボルを覚えておく。
-    /// </remarks>
+    // 並べた分岐の中の定義を覚える。
+    // name はマクロの名前。
+    // 並べた分岐の #define は、どの構成でも効いてしまう。マクロ表は 1 つしかなく、展開も 1 回しか行わない。
+    // 条件の中でしか使われない前提で並べているので (CanMerge)、コードとして展開されたら前提が崩れる。そのときに並べ直せるよう、条件のシンボルを覚えておく。
     private void RecordMergedDefinition(string name)
     {
         if (!IsInKeptBranch)
@@ -208,46 +180,24 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>取り込みの展開結果を使い回す鍵に入れる、マクロの状態のハッシュ。</summary>
-    /// <remarks>
-    /// 同じマクロ表でも、どのマクロが構成によって変わるか、ヘッダのマクロがどの条件で定義されたかが違えば、
-    /// 並べる分岐も条件の読み方も変わる。
-    /// </remarks>
+    // 取り込みの展開結果を使い回す鍵に入れる、マクロの状態のハッシュ。
+    // 同じマクロ表でも、どのマクロが構成によって変わるか、ヘッダのマクロがどの条件で定義されたかが違えば、並べる分岐も条件の読み方も変わる。
     private ulong CacheStateHash => _macroTableHash ^ _conditionallyDefinedHash ^ _headerDefinitionsHash;
 
-    /// <summary>
-    /// 取り込んだヘッダのマクロ定義を、定義がある条件とともに覚える。
-    /// </summary>
-    /// <param name="nameToken">マクロ名のトークン。</param>
-    /// <remarks>
-    /// <para>
-    /// 並べた分岐の中の定義は、その分岐の条件のもとで定義されたものとして覚える。
-    /// 並べた分岐の外の定義は、すでに条件付きで覚えている名前だけを「常に」として覚え直す。
-    /// すべての名前を覚えると、ヘッダの数千のマクロを抱えることになる。
-    /// </para>
-    /// <para>
-    /// 条件は並べた分岐の条件 (<see cref="CurrentCondition"/>) を使う。
-    /// ヘッダの条件は解析しているファイルのシンボルを経路の条件として読まない (<see cref="TryReadPathCondition"/>) ので、
-    /// 経路の条件では足りない。
-    /// </para>
-    /// <para>
-    /// <b>定義の本体も覚える。</b>
-    /// 条件 C の下の定義は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮めてから加える。
-    /// 縮めた定義どうしは条件が重ならないので、使用する文を定義ごとに複製できる (条件の巻き上げ。<see cref="GetHoistableDefinitions"/>)。
-    /// 以前は条件しか覚えておらず、ヘッダが並べた分岐で書き分けたマクロをコードで使用すると、
-    /// そのシンボルを並べ直して構成ごとに展開していた (URP の <c>OUTPUT_DBUFFER</c>、HDRP の <c>DEBUG_DISPLAY</c> の分岐)。
-    /// </para>
-    /// </remarks>
-    /// <param name="definition">読み取った定義。</param>
-    /// <param name="skipped">読み飛ばした分岐の定義か。マクロ表には入らないので、記録の今の定義 (<see cref="ConditionalDefinitions.Current"/>) は変えない。</param>
-    /// <remarks>
-    /// <para>
-    /// <b>巻き上げで補えるかもしれない領域 (<see cref="ConditionalState.RecordsDefinitions"/>) では、定義の条件 (<see cref="CurrentDefinitionCondition"/>) で記録する。</b>
-    /// その領域は並べないので、並べた分岐の条件には領域の条件が入らない。読み飛ばした分岐の定義も記録する。
-    /// まだ記録していない名前は、それまでの定義を「常に」の定義として縮める (定義が書かれない分岐では、それまでの定義が有効なまま)。
-    /// 条件を読めなければ、領域を補えないものにする (<see cref="AbandonDefinitionRecording"/>)。
-    /// </para>
-    /// </remarks>
+    // 取り込んだヘッダのマクロ定義を、定義がある条件とともに覚える。
+    // nameToken はマクロ名のトークン。
+    // 並べた分岐の中の定義は、その分岐の条件のもとで定義されたものとして覚える。並べた分岐の外の定義は、すでに条件付きで覚えている名前だけを「常に」として覚え直す。
+    // すべての名前を覚えると、ヘッダの数千のマクロを抱えることになる。
+    // 条件は並べた分岐の条件 (CurrentCondition) を使う。ヘッダの条件は解析しているファイルのシンボルを経路の条件として読まない (TryReadPathCondition) ので、経路の条件では足りない。
+    // 定義の本体も覚える。条件 C の下の定義は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮めてから加える。縮めた定義どうしは条件が重ならないので、使用する文を定義ごとに複製できる (条件の巻き上げ。
+    // GetHoistableDefinitions)。
+    // 以前は条件しか覚えておらず、ヘッダが並べた分岐で書き分けたマクロをコードで使用すると、そのシンボルを並べ直して構成ごとに展開していた (URP の OUTPUT_DBUFFER、HDRP の DEBUG_DISPLAY の分岐)。
+    // definition は読み取った定義。
+    // skipped は読み飛ばした分岐の定義か。マクロ表には入らないので、記録の今の定義 (ConditionalDefinitions.Current) は変えない。
+    // 巻き上げで補えるかもしれない領域 (ConditionalState.RecordsDefinitions) では、定義の条件 (CurrentDefinitionCondition) で記録する。
+    // その領域は並べないので、並べた分岐の条件には領域の条件が入らない。読み飛ばした分岐の定義も記録する。
+    // まだ記録していない名前は、それまでの定義を「常に」の定義として縮める (定義が書かれない分岐では、それまでの定義が有効なまま)。
+    // 条件を読めなければ、領域を補えないものにする (AbandonDefinitionRecording)。
     private void RecordHeaderDefinition(ShaderSyntaxToken nameToken, MacroDefinition definition, bool skipped = false)
     {
         if (IsInRootFile(nameToken))
@@ -282,11 +232,11 @@ internal sealed partial class ShaderPreprocessor
             });
     }
 
-    /// <summary>定義の条件を、その条件の外に縮める。どの構成でも有効でなくなった定義は除く。</summary>
-    /// <param name="definitions">今までの定義。</param>
-    /// <param name="written">新しく書いた (定義・削除した) 条件。</param>
-    /// <returns>縮めた定義。</returns>
-    /// <remarks>書いた条件が不明な場合は縮めない (以前と同じく、条件の和をとるだけになる)。</remarks>
+    // 定義の条件を、その条件の外に縮める。どの構成でも有効でなくなった定義は除く。
+    // definitions は今までの定義。
+    // written は新しく書いた (定義・削除した) 条件。
+    // 縮めた定義。
+    // 書いた条件が不明な場合は縮めない (以前と同じく、条件の和をとるだけになる)。
     private IEnumerable<ConditionalDefinition> NarrowDefinitions(ImmutableArray<ConditionalDefinition> definitions, SymbolCondition written)
     {
         if (written.IsUnknown)
@@ -301,9 +251,9 @@ internal sealed partial class ShaderPreprocessor
             .Where(d => !d.Condition.IsNever && (d.Condition.IsUnknown || _options.SymbolConstraints.IsPossible(d.Condition)));
     }
 
-    /// <summary>ヘッダのマクロの、条件付きの定義を書き換える。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="definitions">条件付きの定義。<see langword="null"/> の場合は忘れる。</param>
+    // ヘッダのマクロの、条件付きの定義を書き換える。
+    // name はマクロの名前。
+    // definitions は条件付きの定義。null の場合は忘れる。
     private void SetHeaderDefinition(string name, ConditionalDefinitions? definitions)
     {
         NoteHeaderDefinitionWrite(name);
@@ -331,9 +281,8 @@ internal sealed partial class ShaderPreprocessor
         Record(recording => recording.HeaderDefinitionChanges.Add(new(name, definitions)));
     }
 
-    /// <summary>定義を記録した名前を、定義を書いたファイルごとに覚える (<see cref="_recordedNamesByFile"/>)。</summary>
-    /// <param name="name">名前。</param>
-    /// <param name="definition">定義。マクロの展開から出た定義は、ファイルが決まらないので覚えない。</param>
+    // 定義を記録した名前を、定義を書いたファイルごとに覚える (_recordedNamesByFile)。
+    // definition は定義。マクロの展開から出た定義は、ファイルが決まらないので覚えない。
     private void NoteRecordedName(string name, MacroDefinition? definition)
     {
         if (definition is null || definition.NameToken.IsFromMacroExpansion || definition.NameToken.Source.FilePath is not { } file)
@@ -350,28 +299,24 @@ internal sealed partial class ShaderPreprocessor
         names.Add(name);
     }
 
-    /// <summary>条件の中で定義された名前 1 つ分のハッシュ。</summary>
-    /// <param name="name">名前。</param>
-    /// <returns>ハッシュ。並べなかった領域の中だけで定義した名前は、その領域の条件のシンボルも数える。</returns>
+    // 条件の中で定義された名前 1 つ分のハッシュ。
+    // ハッシュ。並べなかった領域の中だけで定義した名前は、その領域の条件のシンボルも数える。
     private ulong HashConditionallyDefined(string name)
         => ((ulong)StringComparer.Ordinal.GetHashCode(name) * 0x9E3779B97F4A7C15UL) ^ HashUnmergedDefinitionSymbols(name);
 
-    /// <summary>
-    /// 並べなかった領域に関わる、名前 1 つの記録のハッシュ (<see cref="_unmergedDefinitionSymbols"/> と <see cref="_unmergedChoiceSymbols"/>)。
-    /// </summary>
-    /// <param name="name">名前。</param>
-    /// <returns>ハッシュ。どちらにも存在しなければ 0。</returns>
+    // 並べなかった領域に関わる、名前 1 つの記録のハッシュ (_unmergedDefinitionSymbols と _unmergedChoiceSymbols)。
+    // ハッシュ。どちらにも存在しなければ 0。
     private ulong HashUnmergedDefinitionSymbols(string name)
         => HashSymbolSet(_unmergedDefinitionSymbols.TryGetValue(name, out ImmutableHashSet<string>? definition) ? definition : null, 0x2545F4914F6CDD1DUL)
            ^ (_unmergedChoiceSymbols.TryGetValue(name, out ImmutableHashSet<string>? choice)
                ? (choice is null ? 0x6A09E667F3BCC909UL : HashSymbolSet(choice, 0x3C6EF372FE94F82BUL))
                : 0UL);
 
-    /// <summary>シンボルの集合のハッシュ。</summary>
-    /// <param name="symbols">シンボル。<see langword="null"/> なら 0。</param>
-    /// <param name="seed">集合の種類ごとに変える初期値。</param>
-    /// <returns>ハッシュ。</returns>
-    /// <remarks>シンボルの順序によらない値にする。</remarks>
+    // シンボルの集合のハッシュ。
+    // symbols はシンボル。null なら 0。
+    // seed は集合の種類ごとに変える初期値。
+    // ハッシュ。
+    // シンボルの順序によらない値にする。
     private static ulong HashSymbolSet(ImmutableHashSet<string>? symbols, ulong seed)
     {
         if (symbols is null)
@@ -389,11 +334,11 @@ internal sealed partial class ShaderPreprocessor
         return Mix(hash);
     }
 
-    /// <summary>ヘッダのマクロ 1 つ分のハッシュ。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="definitions">条件付きの定義。</param>
-    /// <returns>ハッシュ。</returns>
-    /// <remarks>定義の本体と、マクロ表に入れた定義も数える。条件が同じでも本体が違えば、巻き上げで複製する文が変わる。</remarks>
+    // ヘッダのマクロ 1 つ分のハッシュ。
+    // name はマクロの名前。
+    // definitions は条件付きの定義。
+    // ハッシュ。
+    // 定義の本体と、マクロ表に入れた定義も数える。条件が同じでも本体が違えば、巻き上げで複製する文が変わる。
     private static ulong HashHeaderDefinition(string name, ConditionalDefinitions definitions)
     {
         ulong hash = (ulong)(uint)StringComparer.Ordinal.GetHashCode(name);
@@ -411,8 +356,8 @@ internal sealed partial class ShaderPreprocessor
 
 
 
-    /// <summary>並べ直すシンボルを覚える。定義ごとに複製している最中は保留する (<see cref="_pendingHoistConflicts"/>)。</summary>
-    /// <param name="symbols">並べ直すシンボル。</param>
+    // 並べ直すシンボルを覚える。定義ごとに複製している最中は保留する (_pendingHoistConflicts)。
+    // symbols は並べ直すシンボル。
     private void AddMergedMacroConflicts(ImmutableArray<string> symbols)
     {
         if (_hoisting)
@@ -425,25 +370,18 @@ internal sealed partial class ShaderPreprocessor
         Record(recording => recording.MergedMacroConflicts.UnionWith(symbols));
     }
 
-    /// <summary>その条件の下で、マクロの定義が 1 つに決まり、それが今のマクロ表の定義かを判定する。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="within">条件。</param>
-    /// <returns>決まれば <see langword="true"/>。</returns>
+    // その条件の下で、マクロの定義が 1 つに決まり、それが今のマクロ表の定義かを判定する。
+    // name はマクロの名前。
+    // within は条件。
+    // 決まれば true。
     private bool IsDeterminedWithin(string name, SymbolCondition within)
         => GetHoistableDefinitions(name, checkCallForm: false, within: within) is [var only]
            && IsSameDefinition(name, only.Definition, _macros.GetValueOrDefault(name));
 
-    /// <summary>
-    /// 並べた分岐で定義したマクロが、コードとして展開されたことを覚える。
-    /// </summary>
-    /// <param name="name">展開したマクロの名前。</param>
-    /// <param name="atExpansion">
-    /// 展開したその場で呼んでいるか。取り込みの結果を使い回したときは <see langword="false"/> で、使う位置の条件が分からない。
-    /// </param>
-    /// <remarks>
-    /// その展開はどれか 1 つの構成のものでしかない。
-    /// 呼び出し側は、このシンボルを並べずに展開し直す (<c>ShaderCompilation.Build</c>)。
-    /// </remarks>
+    // 並べた分岐で定義したマクロが、コードとして展開されたことを覚える。
+    // name は展開したマクロの名前。
+    // atExpansion は展開したその場で呼んでいるか。取り込みの結果を使い回したときは false で、使う位置の条件が分からない。
+    // その展開はどれか 1 つの構成のものでしかない。呼び出し側は、このシンボルを並べずに展開し直す (ShaderCompilation.Build)。
     private void NoteMergedMacroUse(string name, bool atExpansion = true)
     {
         // 並べた条件の式の評価では、分岐をどちらも並べるので、展開した値は分岐を選ぶのに使用しない。
@@ -555,22 +493,14 @@ internal sealed partial class ShaderPreprocessor
         return !use.IsUnknown && !_options.SymbolConstraints.IsPossible(use.And(definition.Condition.Negate()));
     }
 
-    /// <summary>
-    /// 並べた分岐で定義したマクロが、今の位置ではどの構成でも同じ定義になるかを判定する。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>どの構成でも定義があり、どの定義も今のマクロ表の定義と同じ本体の場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>どの構成でも同じ定義の場合は、使用しても展開は構成で変わらない。並べ直す必要はない。</b>
-    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、<c>MANUAL_VERTEX_FETCH</c> を頂点ファクトリの値ごとに <c>1</c> と定義する。
-    /// MeshDecals.usf が宣言した値はどれも定義する値なので、LocalVertexFactory.ush の <c>#ifndef</c> の側の <c>0</c> の定義は、どの構成にも存在しない。
-    /// 以前は並べた分岐で定義したマクロとして、<c>#if MANUAL_VERTEX_FETCH</c> の使用で値の条件をすべて並べ直していた。
-    /// </para>
-    /// <para>
-    /// どの構成でも定義があるかは、今いる並べた分岐の条件と宣言の制約の下で、定義がある条件が「常に」になるかで判定する (<see cref="GetDefinedCondition"/>)。
-    /// </para>
-    /// </remarks>
+    // 並べた分岐で定義したマクロが、今の位置ではどの構成でも同じ定義になるかを判定する。
+    // name はマクロの名前。
+    // どの構成でも定義があり、どの定義も今のマクロ表の定義と同じ本体の場合は true。
+    // どの構成でも同じ定義の場合は、使用しても展開は構成で変わらない。並べ直す必要はない。
+    // Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、MANUAL_VERTEX_FETCH を頂点ファクトリの値ごとに 1 と定義する。
+    // MeshDecals.usf が宣言した値はどれも定義する値なので、LocalVertexFactory.ush の #ifndef の側の 0 の定義は、どの構成にも存在しない。
+    // 以前は並べた分岐で定義したマクロとして、#if MANUAL_VERTEX_FETCH の使用で値の条件をすべて並べ直していた。
+    // どの構成でも定義があるかは、今いる並べた分岐の条件と宣言の制約の下で、定義がある条件が「常に」になるかで判定する (GetDefinedCondition)。
     private bool IsSameInEveryConfiguration(string name)
     {
         // 答えは定義と今いる並べた分岐の条件で決まる。定義が変われば捨てる (ForgetHoistLookups)。
@@ -586,12 +516,12 @@ internal sealed partial class ShaderPreprocessor
         return same;
     }
 
-    /// <summary><see cref="IsSameInEveryConfiguration"/> の結果。名前と、今いる並べた分岐の条件ごと。</summary>
+    // IsSameInEveryConfiguration の結果。名前と、今いる並べた分岐の条件ごと。
     private readonly Dictionary<(string Name, SymbolCondition Where), bool> _everyConfigurationLookups = [];
 
-    /// <summary><see cref="IsSameInEveryConfiguration"/> を求める。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>どの構成でも同じ定義の場合は <see langword="true"/>。</returns>
+    // IsSameInEveryConfiguration を求める。
+    // name はマクロの名前。
+    // どの構成でも同じ定義の場合は true。
     private bool ComputeIsSameInEveryConfiguration(string name)
     {
         // 並べなかった領域で選んだ定義は、ヘッダの記録では区別できない (_unmergedChoiceSymbols)。
@@ -638,58 +568,40 @@ internal sealed partial class ShaderPreprocessor
         return any && GetDefinedCondition(name) is { IsAlways: true };
     }
 
-    /// <summary>2 つの定義が、同じ本体の定義かを判定する。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="a">一方の定義。定義が存在しない場合は <see langword="null"/>。</param>
-    /// <param name="b">もう一方の定義。</param>
-    /// <returns>どちらも存在しないか、同じ本体の場合は <see langword="true"/>。</returns>
+    // 2 つの定義が、同じ本体の定義かを判定する。
+    // name はマクロの名前。
+    // a は一方の定義。定義が存在しない場合は null。
+    // b はもう一方の定義。
+    // どちらも存在しないか、同じ本体の場合は true。
     private static bool IsSameDefinition(string name, MacroDefinition? a, MacroDefinition? b)
         => ReferenceEquals(a, b) || (a is not null && b is not null && HashMacro(name, a) == HashMacro(name, b));
 
-    /// <summary>条件付きで覚えるマクロの定義 1 つ。</summary>
-    /// <param name="Body">名前より後ろの記述。仮引数の括弧も含む。</param>
-    /// <param name="Condition">その定義に通る条件。</param>
-    /// <param name="Definition">読み取った定義。巻き上げに使う。</param>
-    /// <param name="IsUncertain">
-    /// 条件が実際より広いかもしれないか (経路に読めない条件がある。<see cref="ConditionalState.IsPathUnreadable"/>)。
-    /// </param>
+    // 条件付きで覚えるマクロの定義 1 つ。
+    // Body は名前より後ろの記述。仮引数の括弧も含む。
+    // Condition はその定義に通る条件。
+    // Definition は読み取った定義。巻き上げに使う。
+    // IsUncertain は条件が実際より広いかもしれないか (経路に読めない条件がある。ConditionalState.IsPathUnreadable)。
     private readonly record struct ConditionalMacro(
         string Body,
         SymbolCondition Condition,
         MacroDefinition Definition,
         bool IsUncertain = false);
 
-    /// <summary>
-    /// 解析しているファイルのマクロ定義を、条件付きで覚える。
-    /// </summary>
-    /// <param name="nameToken">マクロ名のトークン。</param>
-    /// <param name="line">指令の行のトークン。先頭はマクロ名。</param>
-    /// <remarks>
-    /// <para>
-    /// <b>読み飛ばした分岐の定義も覚える。</b>
-    /// <c>#ifdef _A</c> と <c>#ifdef _B</c> の両方で同じ名前を違う中身で定義すると、
-    /// 両方が有効な構成では「中身を変えた再定義」になる。
-    /// 単一構成の展開ではどちらか一方しか通らないので、条件を持たなければ気づけない。
-    /// </para>
-    /// <para>
-    /// Unity やパッケージのヘッダの定義は覚えない。取り込む順序で中身を差し替える書き方を多用しており、
-    /// 条件も追えていない。利用者が直せる範囲でもない。
-    /// </para>
-    /// <para>
-    /// <b>利用者が書いたヘッダの定義は、並べた分岐の条件 (<see cref="CurrentCondition"/>) 付きで覚える。</b>
-    /// 使う文を定義ごとに複製できる (条件の巻き上げ)。覚えずにいると、ヘッダで書き分けたマクロを使うたびに
-    /// そのシンボルを構成ごとに展開し直し、文の種類が構成で変わる箇所は CF0103 になっていた。
-    /// ヘッダの条件は解析しているファイルのシンボルを経路の条件として読まない (<see cref="TryReadPathCondition"/>) ので、
-    /// 経路の条件は使えない。読み飛ばした分岐の定義も、条件が分からないので覚えない (<paramref name="active"/>)。
-    /// </para>
-    /// <para>
-    /// <b>巻き上げで補えるかもしれない領域 (<see cref="ConditionalState.RecordsDefinitions"/>) の中では、定義の条件 (<see cref="CurrentDefinitionCondition"/>) で覚える。</b>
-    /// その領域は並べないので、並べた分岐の条件には領域の条件が入らない。並べた分岐の条件で覚えると、ある分岐の定義が「常に」の定義になり、
-    /// ヘッダの記録 (<see cref="RecordHeaderDefinition"/>) にある、ほかの分岐の定義を使用できなかった。
-    /// 条件を読めなければ覚えない (ヘッダの記録の側で、その領域を補えないものにしている)。
-    /// </para>
-    /// </remarks>
-    /// <param name="active">読んでいる分岐の定義か。読み飛ばした分岐の定義なら <see langword="false"/>。</param>
+    // 解析しているファイルのマクロ定義を、条件付きで覚える。
+    // nameToken はマクロ名のトークン。
+    // line は指令の行のトークン。先頭はマクロ名。
+    // 読み飛ばした分岐の定義も覚える。#ifdef _A と #ifdef _B の両方で同じ名前を違う中身で定義すると、両方が有効な構成では「中身を変えた再定義」になる。
+    // 単一構成の展開ではどちらか一方しか通らないので、条件を持たなければ気づけない。
+    // Unity やパッケージのヘッダの定義は覚えない。取り込む順序で中身を差し替える書き方を多用しており、条件も追えていない。利用者が直せる範囲でもない。
+    // 利用者が書いたヘッダの定義は、並べた分岐の条件 (CurrentCondition) 付きで覚える。使う文を定義ごとに複製できる (条件の巻き上げ)。
+    // 覚えずにいると、ヘッダで書き分けたマクロを使うたびにそのシンボルを構成ごとに展開し直し、文の種類が構成で変わる箇所は CF0103 になっていた。
+    // ヘッダの条件は解析しているファイルのシンボルを経路の条件として読まない (TryReadPathCondition) ので、経路の条件は使えない。
+    // 読み飛ばした分岐の定義も、条件が分からないので覚えない (active)。
+    // 巻き上げで補えるかもしれない領域 (ConditionalState.RecordsDefinitions) の中では、定義の条件 (CurrentDefinitionCondition) で覚える。
+    // その領域は並べないので、並べた分岐の条件には領域の条件が入らない。
+    // 並べた分岐の条件で覚えると、ある分岐の定義が「常に」の定義になり、ヘッダの記録 (RecordHeaderDefinition) にある、ほかの分岐の定義を使用できなかった。
+    // 条件を読めなければ覚えない (ヘッダの記録の側で、その領域を補えないものにしている)。
+    // active は読んでいる分岐の定義か。読み飛ばした分岐の定義なら false。
     private void RecordConditionalDefinition(ShaderSyntaxToken nameToken, ImmutableArray<ShaderSyntaxToken> line, bool active = true)
     {
         bool root = IsInRootFile(nameToken);
@@ -759,22 +671,12 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>
-    /// 中身を変えた再定義を、条件付きで覚えた定義どうしの照合 (<see cref="RecordConditionalDefinition"/>) が報告するかを判定する。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>条件付きの照合が報告するなら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>同じ誤りを 2 つの木が別々に報告していた。</b>
-    /// 既定の木は読み飛ばした分岐の定義も条件付きで覚えて照合し、「(_A のとき)」を添えて報告する。
-    /// <c>_A</c> の木は両方の定義を実際に通るので、ここで条件の無い文で報告していた。
-    /// 条件の分かる側を残し、ここでは報告しない。
-    /// </para>
-    /// <para>
-    /// 条件付きの照合は、どちらの定義の条件も分かっていて、両方が「常に」でないときに報告する。
-    /// </para>
-    /// </remarks>
+    // 中身を変えた再定義を、条件付きで覚えた定義どうしの照合 (RecordConditionalDefinition) が報告するかを判定する。
+    // name はマクロの名前。
+    // 条件付きの照合が報告するなら true。
+    // 同じ誤りを 2 つの木が別々に報告していた。既定の木は読み飛ばした分岐の定義も条件付きで覚えて照合し、「(_A のとき)」を添えて報告する。_A の木は両方の定義を実際に通るので、ここで条件の無い文で報告していた。
+    // 条件の分かる側を残し、ここでは報告しない。
+    // 条件付きの照合は、どちらの定義の条件も分かっていて、両方が「常に」でないときに報告する。
     private bool IsReportedConditionally(string name)
     {
         if (!_conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? recorded))
@@ -792,22 +694,20 @@ internal sealed partial class ShaderPreprocessor
         return !current.IsAlways || recorded.Exists(d => !d.Condition.IsAlways);
     }
 
-    /// <summary>利用者が書いたヘッダの定義で、条件付きで覚えるものかを判定する。</summary>
-    /// <param name="nameToken">マクロ名のトークン。</param>
-    /// <returns>覚えるなら <see langword="true"/>。</returns>
+    // 利用者が書いたヘッダの定義で、条件付きで覚えるものかを判定する。
+    // nameToken はマクロ名のトークン。
+    // 覚えるなら true。
     private bool IsUserHeaderDefinition(ShaderSyntaxToken nameToken)
         => IsHoistingEnabled
            && !nameToken.IsFromMacroExpansion
            && IsUserFile(nameToken.Source.FilePath);
 
-    /// <summary>
-    /// <c>#undef</c> を、条件付きで覚えた定義に反映する。
-    /// </summary>
+    /// <summary><c>#undef</c> を、条件付きで覚えた定義に反映する。</summary>
     /// <param name="nameToken">マクロ名のトークン。</param>
     /// <param name="active">読んでいる分岐の <c>#undef</c> か。読み飛ばした分岐のものなら <see langword="false"/>。</param>
     /// <remarks>
     /// <para>
-    /// <b>条件 C の下の <c>#undef</c> は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮める。</b>
+    /// 条件 C の下の <c>#undef</c> は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮める。
     /// <code>
     /// #define BODY v = 3;      // 常に → !_A に縮む
     /// #ifdef _A
@@ -877,7 +777,7 @@ internal sealed partial class ShaderPreprocessor
     /// 並べた分岐の外の <c>#undef</c> は、それまでの定義を消すだけである。
     /// </para>
     /// <para>
-    /// <b>並べた分岐の中の <c>#undef</c> は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮める。</b>
+    /// 並べた分岐の中の <c>#undef</c> は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮める。
     /// まだ条件付きで覚えていない名前は、今の定義を「常に」の定義として縮める。
     /// <code>
     /// #if USE_CLUSTER_LIGHT_LOOP
@@ -960,13 +860,11 @@ internal sealed partial class ShaderPreprocessor
         _mergedMacroDefinitions[name] = (condition, 2);
     }
 
-    /// <summary>
-    /// 巻き上げで補えるかもしれない領域の <c>#undef</c> を、ヘッダの記録に反映する。それまでの定義の条件を、定義の条件の外に縮める。
-    /// </summary>
-    /// <param name="nameToken">マクロ名のトークン。</param>
-    /// <param name="condition">定義の条件 (<see cref="CurrentDefinitionCondition"/>)。</param>
-    /// <param name="existing">今までの記録。</param>
-    /// <param name="skipped">読み飛ばした分岐の <c>#undef</c> か。</param>
+    // 巻き上げで補えるかもしれない領域の #undef を、ヘッダの記録に反映する。それまでの定義の条件を、定義の条件の外に縮める。
+    // nameToken はマクロ名のトークン。
+    // condition は定義の条件 (CurrentDefinitionCondition)。
+    // existing は今までの記録。
+    // skipped は読み飛ばした分岐の #undef か。
     private void ForgetRecordedHeaderDefinition(ShaderSyntaxToken nameToken, SymbolCondition condition, ConditionalDefinitions? existing, bool skipped)
     {
         string name = nameToken.Text;
@@ -993,28 +891,16 @@ internal sealed partial class ShaderPreprocessor
             });
     }
 
-    /// <summary>その名前が、構成によって定義が変わるマクロかを判定する。</summary>
-    /// <param name="name">名前。</param>
-    /// <returns>条件の中で定義・削除されていて、構成によって定義の有無か中身が変わる場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>並べた分岐の中で定義してすぐ <c>#undef</c> した名前 (補助のマクロの <c>x</c> など) は、どの構成でも定義されていない。</b>
-    /// 条件の中で定義した時点で構成で変わる名前として覚えるが (<see cref="AddConditionallyDefined"/>)、
-    /// ヘッダの記録の定義がすべて縮んで消えていれば、構成で変わる名前ではない。
-    /// 外さないと、その名前 (<c>.x</c> のような成分の名前にもなる) を書いた領域をすべて並べられない。
-    /// </para>
-    /// <para>
-    /// <b>どの構成でも同じ中身で定義されている名前も、構成で変わる名前ではない。</b>
-    /// 並べた分岐の中で初めて取り込んだヘッダは、インクルードガードの名前がその分岐の条件付きになり、
-    /// 後で取り込むと残りの条件で中身がもう一度並ぶ (URP の <c>DebuggingCommon.hlsl</c> が <c>#if defined(DEBUG_DISPLAY)</c> の中で <c>Common.hlsl</c> を取り込む)。
-    /// その中の <c>#define half min16float</c> などは、<c>DEBUG_DISPLAY</c> と <c>!DEBUG_DISPLAY</c> に同じ中身で定義される。
-    /// </para>
-    /// <para>
-    /// ただし、記録の条件は並べた分岐の条件だけで書く。並べなかった領域で選んだ定義は、記録が同じ中身でも、その領域のシンボルで変わる
-    /// (<see cref="_unmergedChoiceSymbols"/>。URP の GlobalIllumination.hlsl の <c>SAMPLE_GI</c>)。
-    /// 呼ぶ領域を並べるかは、そのシンボルが呼ぶ領域の条件に現れるかで別に判断する (<see cref="ChoiceOverlaps"/>)。
-    /// </para>
-    /// </remarks>
+    // その名前が、構成によって定義が変わるマクロかを判定する。
+    // 条件の中で定義・削除されていて、構成によって定義の有無か中身が変わる場合は true。
+    // 並べた分岐の中で定義してすぐ #undef した名前 (補助のマクロの x など) は、どの構成でも定義されていない。
+    // 条件の中で定義した時点で構成で変わる名前として覚えるが (AddConditionallyDefined)、ヘッダの記録の定義がすべて縮んで消えていれば、構成で変わる名前ではない。
+    // 外さないと、その名前 (.x のような成分の名前にもなる) を書いた領域をすべて並べられない。
+    // どの構成でも同じ中身で定義されている名前も、構成で変わる名前ではない。
+    // 並べた分岐の中で初めて取り込んだヘッダは、インクルードガードの名前がその分岐の条件付きになり、後で取り込むと残りの条件で中身がもう一度並ぶ (URP の DebuggingCommon.hlsl が #if defined(DEBUG_DISPLAY) の中で Common.hlsl を取り込む)。
+    // その中の #define half min16float などは、DEBUG_DISPLAY と !DEBUG_DISPLAY に同じ中身で定義される。
+    // ただし、記録の条件は並べた分岐の条件だけで書く。並べなかった領域で選んだ定義は、記録が同じ中身でも、その領域のシンボルで変わる(_unmergedChoiceSymbols。
+    // URP の GlobalIllumination.hlsl の SAMPLE_GI)。呼ぶ領域を並べるかは、そのシンボルが呼ぶ領域の条件に現れるかで別に判断する (ChoiceOverlaps)。
     private bool IsConditionallyDefined(string name)
     {
         if (!_conditionallyDefinedMacros.Contains(name)
@@ -1060,52 +946,38 @@ internal sealed partial class ShaderPreprocessor
         return first is null || _options.SymbolConstraints.IsPossible(FixUnmergedSymbols(enclosing.And(covered.Negate())));
     }
 
-    /// <summary>
-    /// 解析しているファイルの記録した定義が、すべてヘッダの記録にもあるかを判定する。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="recorded">解析しているファイルの記録 (<see cref="_conditionalMacros"/>) の定義。</param>
-    /// <returns>どれも利用者のヘッダが並べた分岐の中で書いた定義で、ヘッダの記録が今のマクロ表と一致する場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 利用者のヘッダの定義は、どちらの記録にも入る。並べた分岐の中の定義は、ヘッダの記録にも分岐の条件付きで入る (<see cref="RecordHeaderDefinition"/>)。
-    /// ヘッダの記録は、今いる並べた分岐の条件の下で判定でき (<see cref="IsConditionallyDefined"/>)、条件付きの 1 つだけの定義も複製に使用できる (<see cref="GetHoistableDefinitions"/>)。
-    /// Unreal のエンジンのヘッダは利用者のファイルなので、頂点ファクトリの分岐の中で取り込んだ GpuSkinVertexFactory.ush の
-    /// <c>#define FIXED_VERTEX_INDEX 0xFFFF</c> を、以前はその分岐の中でも構成で変わる名前とし、呼ぶ領域を並べずに頂点ファクトリを並べ直していた。
-    /// </para>
-    /// <para>
-    /// 解析しているファイルの定義と、並べた分岐の外の定義 (条件が「常に」) は除く。並べた分岐の外の定義は、まだ記録していない名前ならヘッダの記録に入らない。
-    /// </para>
-    /// </remarks>
+    // 解析しているファイルの記録した定義が、すべてヘッダの記録にもあるかを判定する。
+    // name はマクロの名前。
+    // recorded は解析しているファイルの記録 (_conditionalMacros) の定義。
+    // どれも利用者のヘッダが並べた分岐の中で書いた定義で、ヘッダの記録が今のマクロ表と一致する場合は true。
+    // 利用者のヘッダの定義は、どちらの記録にも入る。並べた分岐の中の定義は、ヘッダの記録にも分岐の条件付きで入る (RecordHeaderDefinition)。
+    // ヘッダの記録は、今いる並べた分岐の条件の下で判定でき (IsConditionallyDefined)、条件付きの 1 つだけの定義も複製に使用できる (GetHoistableDefinitions)。
+    // Unreal のエンジンのヘッダは利用者のファイルなので、頂点ファクトリの分岐の中で取り込んだ GpuSkinVertexFactory.ush の#define FIXED_VERTEX_INDEX 0xFFFF を、以前はその分岐の中でも構成で変わる名前とし、呼ぶ領域を並べずに頂点ファクトリを並べ直していた。
+    // 解析しているファイルの定義と、並べた分岐の外の定義 (条件が「常に」) は除く。並べた分岐の外の定義は、まだ記録していない名前ならヘッダの記録に入らない。
     private bool IsWholeInHeaderRecord(string name, List<ConditionalMacro> recorded)
         => recorded.TrueForAll(d => !d.Condition.IsAlways && !d.Condition.IsUnknown && !IsInRootFile(d.Definition.NameToken))
            && _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? header)
            && IsCurrent(name, header);
 
-    /// <summary>キーワードが有効なときの定義 (値 1) を作る。</summary>
-    /// <param name="nameToken">位置の基準とする名前のトークン。</param>
-    /// <returns>定義。</returns>
+    // キーワードが有効なときの定義 (値 1) を作る。
+    // nameToken は位置の基準とする名前のトークン。
+    // 定義。
     private static MacroDefinition KeywordDefinition(ShaderSyntaxToken nameToken)
         => new(nameToken.Text, nameToken, isFunctionLike: false, [], isVariadic: false, [CreateNumericToken(nameToken, 1)]);
 
-    /// <summary>ヘッダの記録が、今のマクロ表と一致するかを判定する。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="definitions">記録。</param>
-    /// <returns>最後に書いたときの定義がマクロ表に入ったままの場合は <see langword="true"/>。</returns>
+    // ヘッダの記録が、今のマクロ表と一致するかを判定する。
+    // name はマクロの名前。
+    // definitions は記録。
+    // 最後に書いたときの定義がマクロ表に入ったままの場合は true。
     private bool IsCurrent(string name, ConditionalDefinitions definitions)
         => _macros.TryGetValue(name, out MacroDefinition? current)
             ? ReferenceEquals(current, definitions.Current)
             : definitions.Current is null;
 
-    /// <summary>
-    /// その名前が定義されている条件を返す。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>定義されている条件。条件付きで覚えていなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <c>#ifndef TINT</c> のような条件を読むのに使う。
-    /// 覚えていなければ、その場の定義の有無で解く (<see cref="ReadDefinedAtom"/>)。
-    /// </remarks>
+    // その名前が定義されている条件を返す。
+    // name はマクロの名前。
+    // 定義されている条件。条件付きで覚えていなければ null。
+    // #ifndef TINT のような条件を読むのに使う。覚えていなければ、その場の定義の有無で解く (ReadDefinedAtom)。
     private SymbolCondition? GetDefinedCondition(string name)
     {
         bool fromHeader = _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? headerDefinitions);
@@ -1129,21 +1001,17 @@ internal sealed partial class ShaderPreprocessor
         return result;
     }
 
-    /// <summary>
-    /// <see cref="GetDefinedCondition"/> が前に求めた条件と、そのときの定義の記録と並べた分岐の条件。
-    /// </summary>
-    /// <remarks>
-    /// 定義の記録は、変わるたびに別のオブジェクトに置き換わる (ヘッダの記録は <see cref="SetHeaderDefinition"/>、解析しているファイルの記録は、縮めると別の並びにし、加えると数が増える)。
-    /// 参照と数が同じなら、記録は同じである。
-    /// </remarks>
+    // GetDefinedCondition が前に求めた条件と、そのときの定義の記録と並べた分岐の条件。
+    // 定義の記録は、変わるたびに別のオブジェクトに置き換わる (ヘッダの記録は SetHeaderDefinition、解析しているファイルの記録は、縮めると別の並びにし、加えると数が増える)。
+    // 参照と数が同じなら、記録は同じである。
     private readonly Dictionary<string, DefinedConditionEntry> _definedConditions = new(StringComparer.Ordinal);
 
-    /// <summary><see cref="_definedConditions"/> の 1 項目。</summary>
-    /// <param name="Header">ヘッダの定義の記録。</param>
-    /// <param name="Root">解析しているファイルの定義の記録。</param>
-    /// <param name="RootCount">解析しているファイルの定義の数。</param>
-    /// <param name="Enclosing">求めたときの、並べた分岐の条件。</param>
-    /// <param name="Result">求めた条件。</param>
+    // _definedConditions の 1 項目。
+    // Header はヘッダの定義の記録。
+    // Root は解析しているファイルの定義の記録。
+    // RootCount は解析しているファイルの定義の数。
+    // Enclosing は求めたときの、並べた分岐の条件。
+    // Result は求めた条件。
     private readonly record struct DefinedConditionEntry(
         ConditionalDefinitions? Header,
         List<ConditionalMacro>? Root,
@@ -1151,12 +1019,12 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition Enclosing,
         SymbolCondition? Result);
 
-    /// <summary>その名前が定義されている条件を求める (<see cref="GetDefinedCondition"/>)。</summary>
-    /// <param name="fromHeader">ヘッダの定義の記録があるか。</param>
-    /// <param name="headerDefinitions">ヘッダの定義の記録。</param>
-    /// <param name="definitions">解析しているファイルの定義の記録。</param>
-    /// <param name="enclosing">今いる並べた分岐の条件。</param>
-    /// <returns>定義されている条件。条件付きで覚えていなければ <see langword="null"/>。</returns>
+    // その名前が定義されている条件を求める (GetDefinedCondition)。
+    // fromHeader はヘッダの定義の記録があるか。
+    // headerDefinitions はヘッダの定義の記録。
+    // definitions は解析しているファイルの定義の記録。
+    // enclosing は今いる並べた分岐の条件。
+    // 定義されている条件。条件付きで覚えていなければ null。
     private SymbolCondition? ComputeDefinedCondition(
         bool fromHeader,
         ConditionalDefinitions? headerDefinitions,
@@ -1194,28 +1062,14 @@ internal sealed partial class ShaderPreprocessor
                 : SymbolCondition.Always;
     }
 
-    /// <summary>非活性領域に現れた識別子を覚える。</summary>
-    /// <param name="token">識別子のトークン。</param>
-    /// <remarks>
-    /// <para>
-    /// <b>解析しているファイル自身のものは、位置ごと覚える。</b>
-    /// この構成で読み飛ばした場所を、別の構成が解析していることがある。
-    /// そこにある宣言は別の構成の木に見えているので、名前だけを「宣言済み」として扱う必要は無い。
-    /// どの構成でも読み飛ばされた場所かどうかは、位置が無いと見分けられない
-    /// (<see cref="PreprocessResult.SkippedRootIdentifiers"/>)。
-    /// </para>
-    /// <para>
-    /// <b>記録へは、全体の集合に新しいかどうかに関わらず足す。</b>
-    /// 詳しくは <see cref="Record"/> を見ること。
-    /// 取り込みの記録に入るのは取り込んだファイルのものだけなので、位置は要らない。
-    /// </para>
-    /// <para>
-    /// <b>利用者が書いたヘッダのものも、位置ごと覚える。</b>
-    /// 名前だけで覚えると、<c>#ifdef _A</c> の中で定義したマクロの本体にある誤った名前そのものが
-    /// 「読み飛ばした場所にある名前」になり、<c>_A</c> の木でその誤りを見つけても報告されない。
-    /// Unity やパッケージのヘッダは、取り込み結果の使い回しが多く、利用者も直せないので、名前のまま覚える。
-    /// </para>
-    /// </remarks>
+    // 非活性領域に現れた識別子を覚える。
+    // token は識別子のトークン。
+    // 解析しているファイル自身のものは、位置ごと覚える。この構成で読み飛ばした場所を、別の構成が解析していることがある。そこにある宣言は別の構成の木に見えているので、名前だけを「宣言済み」として扱う必要は無い。
+    // どの構成でも読み飛ばされた場所かどうかは、位置が無いと見分けられない(PreprocessResult.SkippedRootIdentifiers)。
+    // 記録へは、全体の集合に新しいかどうかに関わらず足す。詳しくは Record を見ること。取り込みの記録に入るのは取り込んだファイルのものだけなので、位置は要らない。
+    // 利用者が書いたヘッダのものも、位置ごと覚える。
+    // 名前だけで覚えると、#ifdef _A の中で定義したマクロの本体にある誤った名前そのものが「読み飛ばした場所にある名前」になり、_A の木でその誤りを見つけても報告されない。
+    // Unity やパッケージのヘッダは、取り込み結果の使い回しが多く、利用者も直せないので、名前のまま覚える。
     private void AddSkippedIdentifier(ShaderSyntaxToken token)
     {
         string name = token.Text;
@@ -1239,13 +1093,11 @@ internal sealed partial class ShaderPreprocessor
         Record(recording => recording.SkippedIdentifiers.Add(name));
     }
 
-    /// <summary>両方の分岐を残せなかったシンボルを覚える。</summary>
-    /// <param name="name">シンボル。</param>
-    /// <param name="reason">残せなかった理由。記録済みなら <see langword="null"/> (二重に数えない)。</param>
-    /// <param name="at">その条件の指令のトークン。書かれたファイルを覚えるのに使う。</param>
-    /// <param name="hoistableMacros">
-    /// 巻き上げで補えるかもしれない領域なら、その領域が定義するマクロ (<see cref="FindHoistableDefinitions"/>)。
-    /// </param>
+    // 両方の分岐を残せなかったシンボルを覚える。
+    // name はシンボル。
+    // reason は残せなかった理由。記録済みなら null (二重に数えない)。
+    // at はその条件の指令のトークン。書かれたファイルを覚えるのに使う。
+    // hoistableMacros は巻き上げで補えるかもしれない領域なら、その領域が定義するマクロ (FindHoistableDefinitions)。
     private void AddDeclinedSymbol(
         string name,
         BothBranchDeclineReason? reason,
@@ -1275,12 +1127,9 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>両方の分岐を並べた条件のシンボルを覚える。</summary>
-    /// <param name="condition">並べた分岐の条件。</param>
-    /// <remarks>
-    /// 中身が <c>#define</c> だけの分岐は、並べてもトークンを出さないので条件付きの範囲に現れない。
-    /// 範囲だけから数えると、並べたのに並べなかったことになり、要らない構成を展開する。
-    /// </remarks>
+    // 両方の分岐を並べた条件のシンボルを覚える。
+    // condition は並べた分岐の条件。
+    // 中身が #define だけの分岐は、並べてもトークンを出さないので条件付きの範囲に現れない。範囲だけから数えると、並べたのに並べなかったことになり、要らない構成を展開する。
     private void AddMergedSymbols(SymbolCondition condition)
     {
         foreach (string symbol in condition.EnumerateSymbols())
@@ -1292,14 +1141,10 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>1 つずつ有効にしただけでは通らないシンボルの組を覚える。</summary>
-    /// <param name="combination">同時に定義されている必要があるシンボル。</param>
-    /// <param name="directive">その組でしか通らない分岐を始めた指令の名前のトークン。</param>
-    /// <remarks>
-    /// 取り込んだヘッダに書かれた条件は覚えない。呼ぶ側が確かめる
-    /// (<see cref="RecordRequiredCombinations"/>)。
-    /// ヘッダの条件を満たす構成を作っても、解析しているファイルのコードは変わらない。
-    /// </remarks>
+    // 1 つずつ有効にしただけでは通らないシンボルの組を覚える。
+    // combination は同時に定義されている必要があるシンボル。
+    // directive はその組でしか通らない分岐を始めた指令の名前のトークン。
+    // 取り込んだヘッダに書かれた条件は覚えない。呼ぶ側が確かめる(RecordRequiredCombinations)。ヘッダの条件を満たす構成を作っても、解析しているファイルのコードは変わらない。
     private void AddRequiredCombination(ImmutableArray<string> combination, ShaderSyntaxToken directive)
     {
         ImmutableArray<string> sorted = [.. combination.Order(StringComparer.Ordinal)];
@@ -1309,12 +1154,8 @@ internal sealed partial class ShaderPreprocessor
             new SymbolCombination(sorted, directive.GetLocation()));
     }
 
-    /// <summary>条件の中で定義された名前を覚える。</summary>
-    /// <param name="name">名前。</param>
-    /// <param name="unmergedSymbols">
-    /// 並べなかった領域の中だけで定義・削除した場合は、その領域の条件のシンボル (<see cref="UnmergedDefinitionSymbolsHere"/>)。
-    /// それ以外は <see langword="null"/>。
-    /// </param>
+    // 条件の中で定義された名前を覚える。
+    // unmergedSymbols は並べなかった領域の中だけで定義・削除した場合は、その領域の条件のシンボル (UnmergedDefinitionSymbolsHere)。それ以外は null。
     private void AddConditionallyDefined(string name, ImmutableHashSet<string>? unmergedSymbols = null)
     {
         // 足したあとは、外の状態によらず「ある」し、集合は空でない。
@@ -1362,22 +1203,13 @@ internal sealed partial class ShaderPreprocessor
         });
     }
 
-    /// <summary>
-    /// マクロを定義・削除する位置で、囲む並べなかった領域の条件のシンボルを覚える (<see cref="_unmergedChoiceSymbols"/>)。
-    /// </summary>
-    /// <param name="nameToken">マクロの名前のトークン。</param>
-    /// <remarks>
-    /// <para>通る分岐でも読み飛ばす分岐でも数える。どちらも、並べなかった領域が選んだ結果である。</para>
-    /// <para>
-    /// 巻き上げのために定義を記録する領域 (<see cref="ConditionalState.RecordsDefinitions"/>) は数えない。
-    /// ヘッダの定義の記録に、その領域の条件も入る (URP の RealtimeLights.hlsl の <c>#if USE_CLUSTER_LIGHT_LOOP</c> の <c>LIGHT_LOOP_BEGIN</c>)。
-    /// </para>
-    /// <para>
-    /// 解析しているファイルの定義も数えない。並べなかった領域の条件も含めた経路の条件で記録する (<see cref="RecordConditionalDefinition"/>)。
-    /// 経路に読めない条件があれば、記録の条件は実際より広いので数える。
-    /// 数えると、Unreal の DOFSetup.usf の <c>#if DIM_OUTPUT_RES_DIVISOR == 0</c> で書き分けた <c>GROUP_BORDER_SIZE</c> を、同じ条件の領域で複製せず、その領域を並べなかった。
-    /// </para>
-    /// </remarks>
+    // マクロを定義・削除する位置で、囲む並べなかった領域の条件のシンボルを覚える (_unmergedChoiceSymbols)。
+    // nameToken はマクロの名前のトークン。
+    // 通る分岐でも読み飛ばす分岐でも数える。どちらも、並べなかった領域が選んだ結果である。
+    // 巻き上げのために定義を記録する領域 (ConditionalState.RecordsDefinitions) は数えない。
+    // ヘッダの定義の記録に、その領域の条件も入る (URP の RealtimeLights.hlsl の #if USE_CLUSTER_LIGHT_LOOP の LIGHT_LOOP_BEGIN)。
+    // 解析しているファイルの定義も数えない。並べなかった領域の条件も含めた経路の条件で記録する (RecordConditionalDefinition)。経路に読めない条件があれば、記録の条件は実際より広いので数える。
+    // 数えると、Unreal の DOFSetup.usf の #if DIM_OUTPUT_RES_DIVISOR == 0 で書き分けた GROUP_BORDER_SIZE を、同じ条件の領域で複製せず、その領域を並べなかった。
     private void NoteUnmergedChoice(ShaderSyntaxToken nameToken)
     {
         string name = nameToken.Text;
@@ -1436,13 +1268,9 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>条件が成り立つなら値が 1 つに決まるシンボルの名前を集める。</summary>
-    /// <param name="condition">条件。</param>
-    /// <returns>名前。値の条件 (<c>QUALITY==1</c>) は名前 (<c>QUALITY</c>) にする。</returns>
-    /// <remarks>
-    /// 成り立たないとすると条件が成り立たなくなる項は、値が決まる。キーワードは偽と決まる場合も値が決まるが、
-    /// 値の条件の否定 (<c>QUALITY != 1</c>) は、ほかの値が残るので決まらない。
-    /// </remarks>
+    // 条件が成り立つなら値が 1 つに決まるシンボルの名前を集める。
+    // 名前。値の条件 (QUALITY==1) は名前 (QUALITY) にする。
+    // 成り立たないとすると条件が成り立たなくなる項は、値が決まる。キーワードは偽と決まる場合も値が決まるが、値の条件の否定 (QUALITY != 1) は、ほかの値が残るので決まらない。
     private static HashSet<string> FixedSymbolNames(SymbolCondition condition)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
@@ -1466,9 +1294,9 @@ internal sealed partial class ShaderPreprocessor
         return names;
     }
 
-    /// <summary>マクロを定義・削除した位置を囲む、並べなかった領域の条件のシンボルを加える。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="symbols">シンボル。どのキーワードで変わるのか分からない領域なら <see langword="null"/>。</param>
+    // マクロを定義・削除した位置を囲む、並べなかった領域の条件のシンボルを加える。
+    // name はマクロの名前。
+    // symbols はシンボル。どのキーワードで変わるのか分からない領域なら null。
     private void AddUnmergedChoiceSymbols(string name, ImmutableHashSet<string>? symbols)
     {
         bool exists = _unmergedChoiceSymbols.TryGetValue(name, out ImmutableHashSet<string>? existing);
@@ -1511,17 +1339,13 @@ internal sealed partial class ShaderPreprocessor
         });
     }
 
-    /// <summary>
-    /// マクロの定義が、その条件に現れるシンボルの、並べなかった領域での選択によって変わりうるかを判定する。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="where">使用する位置の条件。</param>
-    /// <returns>変わりうれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// URP の GlobalIllumination.hlsl は <c>#elif defined(DYNAMICLIGHTMAP_ON)</c> などで <c>SAMPLE_GI</c> を書き分ける。
-    /// その領域を並べずに既定の分岐を選ぶと、ヘッダの定義の記録には既定の分岐の定義しか残らない。
-    /// 並べた <c>#elif defined(DYNAMICLIGHTMAP_ON)</c> の中 (Debugging3D.hlsl) で使用しても、記録の上では定義が 1 つに決まって見える。
-    /// </remarks>
+    // マクロの定義が、その条件に現れるシンボルの、並べなかった領域での選択によって変わりうるかを判定する。
+    // name はマクロの名前。
+    // where は使用する位置の条件。
+    // 変わりうれば true。
+    // URP の GlobalIllumination.hlsl は #elif defined(DYNAMICLIGHTMAP_ON) などで SAMPLE_GI を書き分ける。
+    // その領域を並べずに既定の分岐を選ぶと、ヘッダの定義の記録には既定の分岐の定義しか残らない。
+    // 並べた #elif defined(DYNAMICLIGHTMAP_ON) の中 (Debugging3D.hlsl) で使用しても、記録の上では定義が 1 つに決まって見える。
     private bool DependsOnUnmergedChoice(string name, SymbolCondition where)
     {
         if (!_conditionallyDefinedMacros.Contains(name) || !_unmergedChoiceSymbols.TryGetValue(name, out ImmutableHashSet<string>? symbols))
@@ -1545,13 +1369,9 @@ internal sealed partial class ShaderPreprocessor
         return false;
     }
 
-    /// <summary>
-    /// 今の位置が、構成で変わる条件のうち並べなかった領域の中だけにあれば、その領域の条件が見ているシンボルを返す。
-    /// </summary>
-    /// <returns>シンボル。並べた領域の中にある場合と、どのキーワードで変わるのか分からない領域の中にある場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 値の条件 (<c>QUALITY==1</c>) は名前 (<c>QUALITY</c>) にする。呼ぶ側の領域の条件と名前で照らす (<see cref="IsDecidedByUnmergedRegions"/>)。
-    /// </remarks>
+    // 今の位置が、構成で変わる条件のうち並べなかった領域の中だけにあれば、その領域の条件が見ているシンボルを返す。
+    // シンボル。並べた領域の中にある場合と、どのキーワードで変わるのか分からない領域の中にある場合は null。
+    // 値の条件 (QUALITY==1) は名前 (QUALITY) にする。呼ぶ側の領域の条件と名前で照らす (IsDecidedByUnmergedRegions)。
     private ImmutableHashSet<string>? UnmergedDefinitionSymbolsHere()
     {
         ImmutableHashSet<string>.Builder? symbols = null;
@@ -1579,16 +1399,11 @@ internal sealed partial class ShaderPreprocessor
         return symbols is { Count: > 0 } ? symbols.ToImmutable() : null;
     }
 
-    /// <summary>
-    /// <c>#define</c> の本体が参照する、構成で変わる名前が、どれも並べなかった領域の中だけで定義したマクロなら、そのシンボルを加える。
-    /// </summary>
-    /// <param name="body">本体。</param>
-    /// <param name="symbols">今の位置の、並べなかった領域の条件のシンボル。</param>
-    /// <returns>加えたシンボル。それ以外の構成で変わる名前を参照していれば <see langword="null"/>。</returns>
-    /// <remarks>
-    /// Unity の UnityInstancing.hlsl は、インスタンシングの領域の中で <c>#define unity_SHBr UNITY_ACCESS_INSTANCED_PROP(...)</c> と書く。
-    /// 本体のマクロも同じ領域の中で定義しているので、どの木でも 1 通りに決まる。
-    /// </remarks>
+    // #define の本体が参照する、構成で変わる名前が、どれも並べなかった領域の中だけで定義したマクロなら、そのシンボルを加える。
+    // symbols は今の位置の、並べなかった領域の条件のシンボル。
+    // 加えたシンボル。それ以外の構成で変わる名前を参照していれば null。
+    // Unity の UnityInstancing.hlsl は、インスタンシングの領域の中で #define unity_SHBr UNITY_ACCESS_INSTANCED_PROP(...) と書く。
+    // 本体のマクロも同じ領域の中で定義しているので、どの木でも 1 通りに決まる。
     private ImmutableHashSet<string>? AddBodyUnmergedSymbols(IEnumerable<ShaderSyntaxToken> body, ImmutableHashSet<string> symbols)
     {
         foreach (ShaderSyntaxToken token in body)
@@ -1611,54 +1426,32 @@ internal sealed partial class ShaderPreprocessor
         return symbols;
     }
 
-    /// <summary>値の条件 (<c>QUALITY==1</c>) なら名前 (<c>QUALITY</c>) を、それ以外はそのまま返す。</summary>
-    /// <param name="symbol">シンボル。</param>
-    /// <returns>名前。</returns>
+    // 値の条件 (QUALITY==1) なら名前 (QUALITY) を、それ以外はそのまま返す。
+    // symbol はシンボル。
     private static string SymbolName(string symbol)
         => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol;
 
-    /// <summary>解決できた取り込み先を覚える。</summary>
-    /// <param name="path">パス。</param>
+    // 解決できた取り込み先を覚える。
     private void AddResolvedInclude(string path)
     {
         _resolvedIncludes.Add(path);
         Record(recording => recording.ResolvedIncludes.Add(path));
     }
 
-    /// <summary>解決できなかった取り込みを覚える。</summary>
-    /// <param name="path">パス。</param>
+    // 解決できなかった取り込みを覚える。
     private void AddUnresolvedInclude(string path)
     {
         _unresolvedIncludes.Add(path);
         Record(recording => recording.UnresolvedIncludes.Add(path));
     }
 
-    /// <summary>
-    /// 記録中の取り込みすべてに、起きたことを書き足す。
-    /// </summary>
-    /// <param name="add">書き足す処理。</param>
-    /// <remarks>
-    /// <para>
-    /// <b>集合を複製しない。</b>
-    /// 記録の開始時に集合をまるごとコピーする形にすると、
-    /// 取り込み 1 つにつき集合の大きさに比例した費用がかかる。
-    /// 取り込みは 1 回の実行で 1,000 回近く起きるので、それだけで展開より高くつく。
-    /// </para>
-    /// <para>
-    /// <b>呼ぶ側は「全体の集合に新しいときだけ」という条件を付けてはならない。</b>
-    /// 記録は<b>そのヘッダが何を足したか</b>でなければならない。
-    /// 新しいときだけ書き足すと、記録の中身が<b>そのヘッダより前に何を見たか</b>に
-    /// 依存してしまう。取り込みの手前の状態は鍵 (<see cref="IncludeCacheKey"/>) に
-    /// 入っていないので、同じ鍵で中身の違う記録ができあがる。
-    /// </para>
-    /// <para>
-    /// 実際にそうなっていた。<c>RingBuffer.hlsl</c> を取り込み済みの経路で作られた記録は
-    /// 非活性領域の名前を 14 個しか持たず、未取り込みの経路で作られた記録は 19 個持つ。
-    /// 前者を後者の文脈で使い回すと <c>RingBuffer</c> が「どこにも宣言されていない」
-    /// (CF0310) になる。並列に解析するとどちらが先に記録されるかが変わるため、
-    /// <b>実行するたびに結果が変わっていた。</b>
-    /// </para>
-    /// </remarks>
+    // 記録中の取り込みすべてに、起きたことを書き足す。
+    // add は書き足す処理。
+    // 集合を複製しない。記録の開始時に集合をまるごとコピーする形にすると、取り込み 1 つにつき集合の大きさに比例した費用がかかる。取り込みは 1 回の実行で 1,000 回近く起きるので、それだけで展開より高くつく。
+    // 呼ぶ側は「全体の集合に新しいときだけ」という条件を付けてはならない。記録はそのヘッダが何を足したかでなければならない。新しいときだけ書き足すと、記録の中身がそのヘッダより前に何を見たかに依存してしまう。
+    // 取り込みの手前の状態は鍵 (IncludeCacheKey) に入っていないので、同じ鍵で中身の違う記録ができあがる。
+    // 実際にそうなっていた。RingBuffer.hlsl を取り込み済みの経路で作られた記録は非活性領域の名前を 14 個しか持たず、未取り込みの経路で作られた記録は 19 個持つ。
+    // 前者を後者の文脈で使い回すと RingBuffer が「どこにも宣言されていない」(CF0310) になる。並列に解析するとどちらが先に記録されるかが変わるため、実行するたびに結果が変わっていた。
     private void Record(Action<IncludeRecording> add)
     {
         foreach (IncludeRecording recording in _recordings)
@@ -1667,24 +1460,14 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>
-    /// マクロ表を書き換える。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="definition">新しい定義。<see langword="null"/> なら削除。</param>
-    /// <remarks>
-    /// <b>書き換えはすべてここを通す。</b>
-    /// マクロ表のハッシュ (<see cref="_macroTableHash"/>) が実際の表とずれると、
-    /// 取り込みの展開結果を**別の状態のもので使い回してしまう**。
-    /// ずれても症状は「違う展開結果が返る」ことだけで、エラーにも例外にもならない。
-    /// <para>
-    /// 条件付きのマクロ表 (<see cref="_conditionalTable"/>) にも、今いる並べた分岐の条件で記録する。
-    /// その状態も、名前ごとのハッシュに含める。取り込みの展開結果は、読んだ名前のハッシュで照合するので、条件付きの定義の違いも照合に入る。
-    /// </para>
-    /// </remarks>
-    /// <param name="recordCondition">
-    /// 条件付きのマクロ表にも記録するか。巻き上げで定義ごとに一時的に書き換えるときと、取り込みの展開結果を当て直すときは <see langword="false"/>。
-    /// </param>
+    // マクロ表を書き換える。
+    // name はマクロの名前。
+    // definition は新しい定義。null なら削除。
+    // 書き換えはすべてここを通す。マクロ表のハッシュ (_macroTableHash) が実際の表とずれると、取り込みの展開結果を**別の状態のもので使い回してしまう**。
+    // ずれても症状は「違う展開結果が返る」ことだけで、エラーにも例外にもならない。
+    // 条件付きのマクロ表 (_conditionalTable) にも、今いる並べた分岐の条件で記録する。その状態も、名前ごとのハッシュに含める。
+    // 取り込みの展開結果は、読んだ名前のハッシュで照合するので、条件付きの定義の違いも照合に入る。
+    // recordCondition は条件付きのマクロ表にも記録するか。巻き上げで定義ごとに一時的に書き換えるときと、取り込みの展開結果を当て直すときは false。
     private void SetMacro(string name, MacroDefinition? definition, bool recordCondition = true)
     {
         if (recordCondition)
@@ -1729,24 +1512,12 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>
-    /// マクロ 1 つ分のハッシュを求める。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="definition">定義。</param>
-    /// <returns>ハッシュ。</returns>
-    /// <remarks>
-    /// <para>
-    /// 本体はトークンの文字列を連ねて数える。
-    /// 同じ名前を同じ中身で定義し直した場合に鍵が変わらないようにするためである。
-    /// </para>
-    /// <para>
-    /// <b>64 ビットで数える。</b>
-    /// 排他的論理和で足し引きする表のハッシュなので、
-    /// 幅が足りないと「別の表なのに同じ鍵」が現実的な確率で起きる。
-    /// それは、誤りと分からないまま違う展開結果を使い回すことを意味する。
-    /// </para>
-    /// </remarks>
+    // マクロ 1 つ分のハッシュを求める。
+    // name はマクロの名前。
+    // definition は定義。
+    // ハッシュ。
+    // 本体はトークンの文字列を連ねて数える。同じ名前を同じ中身で定義し直した場合に鍵が変わらないようにするためである。
+    // 64 ビットで数える。排他的論理和で足し引きする表のハッシュなので、幅が足りないと「別の表なのに同じ鍵」が現実的な確率で起きる。それは、誤りと分からないまま違う展開結果を使い回すことを意味する。
     private static ulong HashMacro(string name, MacroDefinition definition)
     {
         const ulong Offset = 14695981039346656037;
@@ -1771,9 +1542,9 @@ internal sealed partial class ShaderPreprocessor
         return hash | 1UL;
     }
 
-    /// <summary>文字列を FNV-1a で畳み込む。</summary>
-    /// <param name="hash">畳み込む先。</param>
-    /// <param name="text">畳み込む文字列。</param>
+    // 文字列を FNV-1a で畳み込む。
+    // hash は畳み込む先。
+    // text は畳み込む文字列。
     private static void Fold(ref ulong hash, string text)
     {
         const ulong Prime = 1099511628211;
@@ -1787,24 +1558,19 @@ internal sealed partial class ShaderPreprocessor
         hash = (hash ^ 0xFF) * Prime;
     }
 
-    /// <summary>そのトークンが、解析しているファイルに書かれたものかを判定する。</summary>
-    /// <param name="token">対象のトークン。</param>
-    /// <returns>このファイルのものであれば <see langword="true"/>。</returns>
+    // そのトークンが、解析しているファイルに書かれたものかを判定する。
+    // このファイルのものであれば true。
     private bool IsInRootSource(ShaderSyntaxToken token)
         => _rootSource is { } root
            && (ReferenceEquals(token.Source, root) || ReferenceEquals(token.Source, _options.LeadingText));
 
-    /// <summary>
-    /// 2 つのマクロ定義が同じ中身かを判定する。
-    /// </summary>
-    /// <param name="left">比べる定義。</param>
-    /// <param name="right">比べる定義。</param>
-    /// <param name="spacing">トークンの間の空白の有無も比べるか。</param>
-    /// <returns>同じであれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// トークンの文字列で比べる。空白や改行の量の違いは中身の違いではない。
-    /// GLSL (glslang) は、トークンの間に空白があるかどうかの違いも誤りにする (<c>#define m (a)</c> と <c>#define m ( a)</c>)。
-    /// </remarks>
+    // 2 つのマクロ定義が同じ中身かを判定する。
+    // left は比べる定義。
+    // right は比べる定義。
+    // spacing はトークンの間の空白の有無も比べるか。
+    // 同じであれば true。
+    // トークンの文字列で比べる。空白や改行の量の違いは中身の違いではない。
+    // GLSL (glslang) は、トークンの間に空白があるかどうかの違いも誤りにする (#define m (a) と #define m ( a))。
     private static bool HasSameBody(MacroDefinition left, MacroDefinition right, bool spacing)
     {
         if (left.IsFunctionLike != right.IsFunctionLike
@@ -1834,8 +1600,8 @@ internal sealed partial class ShaderPreprocessor
             => body[i].Span.Start > body[i - 1].Span.End;
     }
 
-    /// <summary><c>#undef</c> を処理する。</summary>
-    /// <param name="directiveToken">指令名のトークン。</param>
+    // #undef を処理する。
+    // directiveToken は指令名のトークン。
     private void ProcessUndef(ShaderSyntaxToken directiveToken)
     {
         ImmutableArray<ShaderSyntaxToken> line = ReadDirectiveLine();
@@ -1858,7 +1624,7 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>設定で与えられた定義済みマクロを登録する。</summary>
+    // 設定で与えられた定義済みマクロを登録する。
     private void DefinePredefinedMacros()
     {
         foreach ((string name, string value) in _options.PredefinedMacros)

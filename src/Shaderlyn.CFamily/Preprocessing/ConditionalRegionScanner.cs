@@ -3,46 +3,34 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>
-/// 条件領域が、両方の分岐をそのまま並べられる形かどうか。
-/// </summary>
+// 条件領域が、両方の分岐をそのまま並べられる形かどうか。
 internal enum ConditionalRegionLayout
 {
-    /// <summary>両方の分岐がコードだけで、そのまま並べても構文として成立する。</summary>
+    // 両方の分岐がコードだけで、そのまま並べても構文として成立する。
     Mergeable,
 
-    /// <summary>取り込みを切り替えている。展開結果そのものが変わる。</summary>
+    // 取り込みを切り替えている。展開結果そのものが変わる。
     SwitchesIncludes,
 
-    /// <summary>
-    /// 形は並べられるが、分岐の中でマクロを定義している。
-    /// </summary>
-    /// <remarks>
-    /// 並べると <c>#define</c> がどの構成でも効くことになる。
-    /// 条件でしか使われないマクロなら、その定義がある条件として読めるので並べてよい
-    /// (<c>ShaderPreprocessor.CanMergeDefinedMacros</c>)。
-    /// </remarks>
+    // 形は並べられるが、分岐の中でマクロを定義している。
+    // 並べると #define がどの構成でも効くことになる。条件でしか使われないマクロなら、その定義がある条件として読めるので並べてよい(ShaderPreprocessor.CanMergeDefinedMacros)。
     DefinesMacros,
 
-    /// <summary>構文の単位で閉じていない。並べると構文として通らない。</summary>
+    // 構文の単位で閉じていない。並べると構文として通らない。
     NotSelfContained,
 
-    /// <summary>対応する <c>#endif</c> が見つからない。</summary>
+    // 対応する #endif が見つからない。
     Unterminated,
 }
 
-/// <summary>
-/// マクロを展開したときのトークン列の形。
-/// </summary>
-/// <param name="IsFunctionLike">関数形式マクロか。関数形式は、後ろに <c>(</c> が続くときだけ展開される。</param>
-/// <param name="Brace">展開で増える <c>{</c> の数 (<c>}</c> の分を引いた数)。</param>
-/// <param name="Paren">展開で増える <c>(</c> の数。</param>
-/// <param name="Bracket">展開で増える <c>[</c> の数。</param>
-/// <param name="First">展開した最初のトークンの種類。空に展開されるなら <see langword="null"/>。</param>
-/// <param name="Last">展開した最後のトークンの種類。空に展開されるなら <see langword="null"/>。</param>
-/// <remarks>
-/// 実引数で置き換わる位置のトークンは、種類が決まらないので識別子として扱う (文の切れ目とは見ない)。
-/// </remarks>
+// マクロを展開したときのトークン列の形。
+// IsFunctionLike は関数形式マクロか。関数形式は、後ろに ( が続くときだけ展開される。
+// Brace は展開で増える { の数 (} の分を引いた数)。
+// Paren は展開で増える ( の数。
+// Bracket は展開で増える [ の数。
+// First は展開した最初のトークンの種類。空に展開されるなら null。
+// Last は展開した最後のトークンの種類。空に展開されるなら null。
+// 実引数で置き換わる位置のトークンは、種類が決まらないので識別子として扱う (文の切れ目とは見ない)。
 internal readonly record struct MacroShape(
     bool IsFunctionLike,
     int Brace,
@@ -51,12 +39,10 @@ internal readonly record struct MacroShape(
     ShaderSyntaxKind? First,
     ShaderSyntaxKind? Last);
 
-/// <summary>
-/// <c>#if</c> の領域を先読みして、両方の分岐を並べてよい形かを判定する。
-/// </summary>
+/// <summary><c>#if</c> の領域を先読みして、両方の分岐を並べてよい形かを判定する。</summary>
 /// <remarks>
 /// <para>
-/// <b>両方の分岐を 1 本のトークン列に並べられるとは限らない。</b>
+/// 両方の分岐を 1 本のトークン列に並べられるとは限らない。
 /// 文や宣言の単位で閉じていれば並べても通る。
 /// </para>
 /// <code>
@@ -76,51 +62,32 @@ internal readonly record struct MacroShape(
 ///     ;
 /// </code>
 /// <para>
-/// <b>判定できないものは並べない側に倒す。</b>
+/// 判定できないものは並べない側に倒す。
 /// 誤って並べると構文木が壊れ、その先のすべての判断が狂う。
 /// 並べないほうへ倒しても、今までどおり構成ごとに展開し直すだけである。
 /// </para>
 /// </remarks>
 internal static class ConditionalRegionScanner
 {
-    /// <summary>
-    /// 条件領域の形を調べる。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。<see langword="null"/> なら、書かれたトークンのまま見る。</param>
-    /// <returns>領域の形。</returns>
+    // 条件領域の形を調べる。
+    // start は#if の行の次のトークンの位置。
+    // macros はマクロの名前から、展開したときの形を求める。null なら、書かれたトークンのまま見る。
+    // 領域の形。
     public static ConditionalRegionLayout Scan(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int start,
         Func<string, MacroShape?>? macros = null)
         => Scan(tokens, start, out _, macros);
 
-    /// <summary>
-    /// 条件領域の形を調べ、その領域が終わる位置も返す。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
-    /// <param name="end">対応する <c>#endif</c> の行の次のトークンの位置。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。<see langword="null"/> なら、書かれたトークンのまま見る。</param>
-    /// <returns>領域の形。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>入れ子は同じ規則で見る。</b>
-    /// 内側が並べてよい形なら、内側の 2 つの分岐を連ねたものも
-    /// 括弧が釣り合い、文の切れ目で終わる。
-    /// つまり外側から見れば、内側は 1 つのまとまったコードとして扱ってよい。
-    /// </para>
-    /// <para>
-    /// 終わる位置を返すのは、呼び出し側が領域の中身をもう一度見るためである。
-    /// 形が整っていても、中で呼んでいるマクロが構成ごとに変わるなら並べられない。
-    /// </para>
-    /// <para>
-    /// <b>括弧の数と文の切れ目は、マクロを展開したあとの形で見る</b> (<paramref name="macros"/>)。
-    /// 展開すると <c>{</c> と <c>}</c> になるマクロ (URP の <c>LIGHT_LOOP_BEGIN(…)</c> / <c>LIGHT_LOOP_END</c>) を使う分岐は、
-    /// 書かれたトークンでは識別子で終わり、閉じていないと判定していた。
-    /// </para>
-    /// </remarks>
+    // 条件領域の形を調べ、その領域が終わる位置も返す。
+    // start は#if の行の次のトークンの位置。
+    // end は対応する #endif の行の次のトークンの位置。
+    // macros はマクロの名前から、展開したときの形を求める。null なら、書かれたトークンのまま見る。
+    // 領域の形。
+    // 入れ子は同じ規則で見る。内側が並べてよい形なら、内側の 2 つの分岐を連ねたものも括弧が釣り合い、文の切れ目で終わる。つまり外側から見れば、内側は 1 つのまとまったコードとして扱ってよい。
+    // 終わる位置を返すのは、呼び出し側が領域の中身をもう一度見るためである。形が整っていても、中で呼んでいるマクロが構成ごとに変わるなら並べられない。
+    // 括弧の数と文の切れ目は、マクロを展開したあとの形で見る (macros)。
+    // 展開すると { と } になるマクロ (URP の LIGHT_LOOP_BEGIN(…) / LIGHT_LOOP_END) を使う分岐は、書かれたトークンでは識別子で終わり、閉じていないと判定していた。
     public static ConditionalRegionLayout Scan(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int start,
@@ -245,25 +212,15 @@ internal static class ConditionalRegionScanner
         return ConditionalRegionLayout.Unterminated;
     }
 
-    /// <summary>
-    /// 分岐が <c>else</c> で始まるかを記録する。空の分岐は数えない。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">分岐の開始位置。</param>
-    /// <param name="end">分岐の終了位置 (この位置は含まない)。</param>
-    /// <param name="elseBranch"><c>else</c> で始まる分岐があったか。</param>
-    /// <param name="otherBranch"><c>else</c> 以外で始まる分岐があったか。</param>
-    /// <remarks>
-    /// <para>
-    /// <b><c>else</c> で始まる分岐は、領域の前の <c>if</c> 文の続きである。</b>
-    /// ほかの分岐が文を持つと、並べたときにその文の後ろに <c>else</c> が続き、構文として通らない
-    /// (HDRP の ShaderPassRaytracingVisibility.hlsl の <c>#if defined(TRANSPARENT_COLOR_SHADOW) &amp;&amp; defined(_SURFACE_TYPE_TRANSPARENT)</c> / <c>#else</c> / <c>else { … }</c>)。
-    /// </para>
-    /// <para>
-    /// 文を持つ分岐が <c>else</c> で始まるものだけなら並べられる (<c>#ifdef _A</c> / <c>else if (b) { … }</c> / <c>#endif</c>)。
-    /// 分岐ごとに見ると、この形まで並べなくなり、Unreal の HZB.usf などで構成ごとの展開が増えた。
-    /// </para>
-    /// </remarks>
+    // 分岐が else で始まるかを記録する。空の分岐は数えない。
+    // start は分岐の開始位置。
+    // end は分岐の終了位置 (この位置は含まない)。
+    // elseBranch はelse で始まる分岐があったか。
+    // otherBranch はelse 以外で始まる分岐があったか。
+    // else で始まる分岐は、領域の前の if 文の続きである。
+    // ほかの分岐が文を持つと、並べたときにその文の後ろに else が続き、構文として通らない(HDRP の ShaderPassRaytracingVisibility.hlsl の #if defined(TRANSPARENT_COLOR_SHADOW) && defined(_SURFACE_TYPE_TRANSPARENT) / #else / else { … })。
+    // 文を持つ分岐が else で始まるものだけなら並べられる (#ifdef _A / else if (b) { … } / #endif)。
+    // 分岐ごとに見ると、この形まで並べなくなり、Unreal の HZB.usf などで構成ごとの展開が増えた。
     private static void NoteBranchStart(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, ref bool elseBranch, ref bool otherBranch)
     {
         for (int i = start; i < end; i++)
@@ -287,15 +244,17 @@ internal static class ConditionalRegionScanner
         }
     }
 
-    /// <summary>
-    /// 分岐 1 つ分が、そのまま並べられる形かを調べる。
-    /// </summary>
+    /// <summary>分岐 1 つ分が、そのまま並べられる形かを調べる。</summary>
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="start">分岐の開始位置。</param>
     /// <param name="end">分岐の終了位置 (この位置は含まない)。</param>
-    /// <param name="blockAllowed"><c>{</c> で始まる分岐を並べてよいかを求める (<see cref="AllowsBlockBranch"/>)。前を数えるので、要るときだけ呼ぶ。</param>
+    /// <param name="blockAllowed">
+    /// <c>{</c> で始まる分岐を並べてよいかを求める (<see cref="AllowsBlockBranch"/>)。前を数えるので、要るときだけ呼ぶ。
+    /// </param>
     /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <param name="shifting">どの分岐でも括弧の増え方が同じ内側の領域。<c>#if</c> の <c>#</c> の位置で参照する (<see cref="TryReadShiftingRegion"/>)。</param>
+    /// <param name="shifting">
+    /// どの分岐でも括弧の増え方が同じ内側の領域。<c>#if</c> の <c>#</c> の位置で参照する (<see cref="TryReadShiftingRegion"/>)。
+    /// </param>
     /// <returns>並べられない理由。並べられる場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
@@ -303,13 +262,13 @@ internal static class ConditionalRegionScanner
     /// 空の分岐は何も足さないので、そのまま並べてよい。
     /// </para>
     /// <para>
-    /// <b>指令の行は数えない。</b>
+    /// 指令の行は数えない。
     /// 指令そのものは出力に残らないので、並べたときの構文には現れない。
     /// 内側の条件は <see cref="Scan(ImmutableArray{ShaderSyntaxToken}, int, Func{string, MacroShape?})"/> が別に見ており、
     /// 並べてよい形だと分かっているものだけがここまで来る。
     /// </para>
     /// <para>
-    /// <b><c>{</c> で始まる分岐は、前のコードが文の切れ目で終わっているときだけ並べる</b> (<paramref name="blockAllowed"/>)。
+    /// <c>{</c> で始まる分岐は、前のコードが文の切れ目で終わっているときだけ並べる (<paramref name="blockAllowed"/>)。
     /// 関数の本体を値ごとに書き分けていると、並べた本体が 2 つ続いて構文として通らない (Unreal の HairStrandsCoverage.usf)。
     /// </para>
     /// <code>
@@ -417,20 +376,14 @@ internal static class ConditionalRegionScanner
             : ConditionalRegionLayout.NotSelfContained;
     }
 
-    /// <summary>
-    /// マクロの呼び出しの終わりを求める。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="index">マクロの名前の位置。</param>
-    /// <param name="end">分岐の終了位置 (この位置は含まない)。</param>
-    /// <param name="shape">マクロの形。</param>
-    /// <param name="invocationEnd">呼び出しの次の位置。</param>
-    /// <returns>展開される呼び出しであれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 関数形式のマクロは、後ろに <c>(</c> が続くときだけ展開される。実引数は括弧が釣り合うところまでで、
-    /// 置き換わったあとの形は <see cref="MacroShape"/> が識別子として見込んでいる。
-    /// 実引数の途中に指令の行があるもの、分岐の中で閉じないものは扱わない (書かれたトークンのまま見る)。
-    /// </remarks>
+    // マクロの呼び出しの終わりを求める。
+    // index はマクロの名前の位置。
+    // end は分岐の終了位置 (この位置は含まない)。
+    // shape はマクロの形。
+    // invocationEnd は呼び出しの次の位置。
+    // 展開される呼び出しであれば true。
+    // 関数形式のマクロは、後ろに ( が続くときだけ展開される。実引数は括弧が釣り合うところまでで、置き換わったあとの形は MacroShape が識別子として見込んでいる。
+    // 実引数の途中に指令の行があるもの、分岐の中で閉じないものは扱わない (書かれたトークンのまま見る)。
     private static bool TrySkipInvocation(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int index,
@@ -477,21 +430,15 @@ internal static class ConditionalRegionScanner
         return false;
     }
 
-    /// <summary>
-    /// 制御文の頭 (<c>if (…)</c> など) だけを書き分け、<c>#endif</c> の後ろに本体の文が続く領域かを判定する。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">領域の最初の分岐の先頭。</param>
-    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <returns>その形であれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// この領域そのものは構文の単位で閉じていないが、処理するときに文の外へ <c>#if</c> を巻き上げて並べる
-    /// (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。外側の領域から見れば、並べられる形である。
-    /// 外側まで並べないと、URP の Lighting.hlsl の <c>#if defined(_ADDITIONAL_LIGHTS)</c> が並ばず、中の <c>#ifdef _LIGHT_LAYERS</c> も並ばなかった。
-    /// </para>
-    /// <para>判定は書き換えるときと同じく、最初の分岐が <c>if</c> / <c>for</c> / <c>while</c> で始まるかで見る。本体は <c>{ … }</c> のブロックとは限らない (HDRP の BuiltinUtilities.hlsl の <c>#ifdef DEBUG_DISPLAY</c> / <c>if (…)</c> / <c>#endif</c> の後ろは関数の呼び出しの文)。</para>
-    /// </remarks>
+    // 制御文の頭 (if (…) など) だけを書き分け、#endif の後ろに本体の文が続く領域かを判定する。
+    // start は領域の最初の分岐の先頭。
+    // end は領域の終わり (#endif の行の次)。
+    // その形であれば true。
+    // この領域そのものは構文の単位で閉じていないが、処理するときに文の外へ #if を巻き上げて並べる(ShaderPreprocessor.TryRewriteEnclosingUnit)。
+    // 外側の領域から見れば、並べられる形である。
+    // 外側まで並べないと、URP の Lighting.hlsl の #if defined(_ADDITIONAL_LIGHTS) が並ばず、中の #ifdef _LIGHT_LAYERS も並ばなかった。
+    // 判定は書き換えるときと同じく、最初の分岐が if / for / while で始まるかで見る。
+    // 本体は { … } のブロックとは限らない (HDRP の BuiltinUtilities.hlsl の #ifdef DEBUG_DISPLAY / if (…) / #endif の後ろは関数の呼び出しの文)。
     private static bool IsControlHeadRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end)
     {
         if (start >= tokens.Length
@@ -506,23 +453,15 @@ internal static class ConditionalRegionScanner
                && tokens[end].Kind is not (ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.EndOfFileToken);
     }
 
-    /// <summary>
-    /// 外側の分岐の中で開いた括弧の中にあり、どの分岐も括弧が釣り合う領域かを判定する。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="branchStart">外側の分岐の先頭。</param>
-    /// <param name="hash">内側の領域の <c>#if</c> の <c>#</c> の位置。</param>
-    /// <param name="end">内側の領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <returns>その形であれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 実引数の途中で分かれる領域 (HDRP の Lit.hlsl の <c>FillMaterialTransparencyData(…, #ifdef _REFRACTION_THIN … #endif …)</c>) は、
-    /// 処理するときに文の外へ <c>#if</c> を巻き上げて並べる (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。
-    /// その文が外側の分岐の中で閉じていれば (外側の分岐を調べるときに見る)、外側から見て並べられる形である。
-    /// </para>
-    /// <para>書き換えは分岐ごとに括弧が釣り合うことを求めるので、ここでも同じく見る。</para>
-    /// </remarks>
+    // 外側の分岐の中で開いた括弧の中にあり、どの分岐も括弧が釣り合う領域かを判定する。
+    // branchStart は外側の分岐の先頭。
+    // hash は内側の領域の #if の # の位置。
+    // end は内側の領域の終わり (#endif の行の次)。
+    // macros はマクロの名前から、展開したときの形を求める。
+    // その形であれば true。
+    // 実引数の途中で分かれる領域 (HDRP の Lit.hlsl の FillMaterialTransparencyData(…, #ifdef _REFRACTION_THIN … #endif …)) は、処理するときに文の外へ #if を巻き上げて並べる (ShaderPreprocessor.TryRewriteEnclosingUnit)。
+    // その文が外側の分岐の中で閉じていれば (外側の分岐を調べるときに見る)、外側から見て並べられる形である。
+    // 書き換えは分岐ごとに括弧が釣り合うことを求めるので、ここでも同じく見る。
     private static bool IsInParenthesesRegion(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int branchStart,
@@ -572,49 +511,32 @@ internal static class ConditionalRegionScanner
         return true;
     }
 
-    /// <summary>
-    /// 外側の分岐から、どれか 1 つの分岐の分だけ数える内側の領域。
-    /// </summary>
-    /// <param name="End">領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <param name="Brace">最初の分岐で増える <c>{</c> の数。</param>
-    /// <param name="Paren">最初の分岐で増える <c>(</c> の数。</param>
-    /// <param name="Bracket">最初の分岐で増える <c>[</c> の数。</param>
-    /// <param name="StartsWithBrace"><c>{</c> で始まる分岐があるか。</param>
-    /// <param name="Last">
-    /// 領域の後ろで外側の分岐が終わるときの、最後のトークンの種類。どの分岐も文の切れ目で終わるとは限らなければ識別子とする。
-    /// 空の分岐があり、ほかの分岐が文の切れ目で終わる場合は <see langword="null"/> (領域の前のトークンのまま)。
-    /// </param>
+    // 外側の分岐から、どれか 1 つの分岐の分だけ数える内側の領域。
+    // End は領域の終わり (#endif の行の次)。
+    // Brace は最初の分岐で増える { の数。
+    // Paren は最初の分岐で増える ( の数。
+    // Bracket は最初の分岐で増える [ の数。
+    // StartsWithBrace は{ で始まる分岐があるか。
+    // Last は領域の後ろで外側の分岐が終わるときの、最後のトークンの種類。どの分岐も文の切れ目で終わるとは限らなければ識別子とする。
+    // 空の分岐があり、ほかの分岐が文の切れ目で終わる場合は null (領域の前のトークンのまま)。
     private sealed record ShiftingRegion(int End, int Brace, int Paren, int Bracket, bool StartsWithBrace, ShaderSyntaxKind? Last);
 
-    /// <summary>領域の分岐 1 つ。</summary>
-    /// <param name="Directive">分岐を始めた指令の <c>#</c> の位置。<c>#else</c> が存在しない領域の、どれも選ばれない場合の空の分岐は -1。</param>
-    /// <param name="Start">分岐の先頭。</param>
-    /// <param name="End">分岐の終わり (次の分岐の指令の <c>#</c> の位置)。</param>
+    // 領域の分岐 1 つ。
+    // Directive は分岐を始めた指令の # の位置。#else が存在しない領域の、どれも選ばれない場合の空の分岐は -1。
+    // Start は分岐の先頭。
+    // End は分岐の終わり (次の分岐の指令の # の位置)。
     private readonly record struct RegionBranch(int Directive, int Start, int End);
 
-    /// <summary>
-    /// 内側の領域が、どの分岐でも括弧の増え方が同じで、その数が 0 でないかを調べる。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="hash">領域の <c>#if</c> の <c>#</c> の位置。</param>
-    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <returns>その形であれば、括弧の増え方。そうでなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 呼び出す関数の名前だけを書き分ける領域 (HDRP の LitBuiltinData.hlsl の <c>#ifndef LAYERED_LIT_SHADER</c> / <c>ComputeLayerTexCoord(</c> /
-    /// <c>#else</c> / <c>ComputeLayerTexCoord0(</c> / <c>#endif</c> の後ろに実引数が続く形) は、それだけでは構文の単位で閉じていない。
-    /// どの分岐を選んでも <c>(</c> が 1 つ増えるので、外側の分岐が残りの実引数と <c>)</c> を含んでいれば、外側の分岐は閉じている。
-    /// 以前は内側が閉じていないので外側も並べず (<c>#ifdef _EMISSIVE_COLOR_MAP</c>)、構成ごとに展開していた。
-    /// </para>
-    /// <para>
-    /// 内側の領域そのものは、処理するときに、条件が構成によらない場合は分岐を 1 つ選び、構成による場合は文ごと複製して並べる (条件の巻き上げ)。
-    /// </para>
-    /// <para>
-    /// 次のものは対象にしない: <c>#else</c> が存在しない (選ばれない場合は括弧が増えない)、括弧が増えない (分岐の中で文が切れているかを外側から判定できない)、
-    /// 並べられない入れ子の条件や、<c>#define</c>・<c>#include</c> などの指令を含む (<see cref="ReadBranches"/>)。
-    /// </para>
-    /// </remarks>
+    // 内側の領域が、どの分岐でも括弧の増え方が同じで、その数が 0 でないかを調べる。
+    // hash は領域の #if の # の位置。
+    // end は領域の終わり (#endif の行の次)。
+    // macros はマクロの名前から、展開したときの形を求める。
+    // その形であれば、括弧の増え方。そうでなければ null。
+    // 呼び出す関数の名前だけを書き分ける領域 (HDRP の LitBuiltinData.hlsl の #ifndef LAYERED_LIT_SHADER / ComputeLayerTexCoord( / #else / ComputeLayerTexCoord0( / #endif の後ろに実引数が続く形) は、それだけでは構文の単位で閉じていない。
+    // どの分岐を選んでも ( が 1 つ増えるので、外側の分岐が残りの実引数と ) を含んでいれば、外側の分岐は閉じている。
+    // 以前は内側が閉じていないので外側も並べず (#ifdef _EMISSIVE_COLOR_MAP)、構成ごとに展開していた。
+    // 内側の領域そのものは、処理するときに、条件が構成によらない場合は分岐を 1 つ選び、構成による場合は文ごと複製して並べる (条件の巻き上げ)。
+    // 次のものは対象にしない: #else が存在しない (選ばれない場合は括弧が増えない)、括弧が増えない (分岐の中で文が切れているかを外側から判定できない)、並べられない入れ子の条件や、#define・#include などの指令を含む (ReadBranches)。
     private static ShiftingRegion? TryReadShiftingRegion(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int hash,
@@ -636,9 +558,7 @@ internal static class ConditionalRegionScanner
         return new ShiftingRegion(end, depth.Brace, depth.Paren, depth.Bracket, StartsWithBrace(tokens, branches), ShaderSyntaxKind.IdentifierToken);
     }
 
-    /// <summary>
-    /// 内側の領域と、同じ外側の分岐の後ろにある同じ条件の領域が、同じ分岐を選べば括弧の増え方の合計がどの分岐でも同じになるかを調べる。
-    /// </summary>
+    /// <summary>内側の領域と、同じ外側の分岐の後ろにある同じ条件の領域が、同じ分岐を選べば括弧の増え方の合計がどの分岐でも同じになるかを調べる。</summary>
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="hash">前の領域の <c>#if</c> の <c>#</c> の位置。</param>
     /// <param name="end">前の領域の終わり (<c>#endif</c> の行の次)。</param>
@@ -752,18 +672,13 @@ internal static class ConditionalRegionScanner
         return null;
     }
 
-    /// <summary>
-    /// 領域の分岐を読み取る。<c>#else</c> が存在しなければ、どれも選ばれない場合の空の分岐を最後に加える。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="hash">領域の <c>#if</c> の <c>#</c> の位置。</param>
-    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <returns>分岐。並べられない入れ子の条件や、条件以外の指令を含む場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 入れ子の条件は、そのまま並べられる形 (<see cref="ConditionalRegionLayout.Mergeable"/>) に限る。どの分岐も括弧が釣り合うので、
-    /// 括弧の増え方を数えるときに、すべての分岐を数えても変わらない (<see cref="CountDepth"/>)。
-    /// </remarks>
+    // 領域の分岐を読み取る。#else が存在しなければ、どれも選ばれない場合の空の分岐を最後に加える。
+    // hash は領域の #if の # の位置。
+    // end は領域の終わり (#endif の行の次)。
+    // macros はマクロの名前から、展開したときの形を求める。
+    // 分岐。並べられない入れ子の条件や、条件以外の指令を含む場合は null。
+    // 入れ子の条件は、そのまま並べられる形 (ConditionalRegionLayout.Mergeable) に限る。
+    // どの分岐も括弧が釣り合うので、括弧の増え方を数えるときに、すべての分岐を数えても変わらない (CountDepth)。
     private static List<RegionBranch>? ReadBranches(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int hash,
@@ -820,11 +735,10 @@ internal static class ConditionalRegionScanner
         return null;
     }
 
-    /// <summary>2 つの指令の行が、トークンとして同じかを判定する。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="left">1 つ目の指令の <c>#</c> の位置。</param>
-    /// <param name="right">2 つ目の指令の <c>#</c> の位置。</param>
-    /// <returns>同じ場合は <see langword="true"/>。</returns>
+    // 2 つの指令の行が、トークンとして同じかを判定する。
+    // left は1 つ目の指令の # の位置。
+    // right は2 つ目の指令の # の位置。
+    // 同じ場合は true。
     private static bool IsSameDirectiveLine(ImmutableArray<ShaderSyntaxToken> tokens, int left, int right)
     {
         int leftEnd = SkipDirectiveLine(tokens, left);
@@ -846,11 +760,10 @@ internal static class ConditionalRegionScanner
         return true;
     }
 
-    /// <summary>範囲に <c>#define</c>・<c>#undef</c>・<c>#include</c> があるかを判定する。入れ子の条件の中も調べる。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">範囲の先頭。</param>
-    /// <param name="end">範囲の終わり (この位置は含まない)。</param>
-    /// <returns>ある場合は <see langword="true"/>。</returns>
+    // 範囲に #define・#undef・#include があるかを判定する。入れ子の条件の中も調べる。
+    // start は範囲の先頭。
+    // end は範囲の終わり (この位置は含まない)。
+    // ある場合は true。
     private static bool HasDefinitionDirective(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end)
     {
         for (int i = start; i < end; i++)
@@ -864,19 +777,15 @@ internal static class ConditionalRegionScanner
         return false;
     }
 
-    /// <summary><c>{</c> で始まる分岐があるかを判定する。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="branches">分岐。</param>
-    /// <returns>ある場合は <see langword="true"/>。</returns>
+    // { で始まる分岐があるかを判定する。
+    // branches は分岐。
+    // ある場合は true。
     private static bool StartsWithBrace(ImmutableArray<ShaderSyntaxToken> tokens, List<RegionBranch> branches)
         => branches.Any(b => FindCodeToken(tokens, b.Start, b.End, fromEnd: false) is { } first && tokens[first].Kind == ShaderSyntaxKind.OpenBraceToken);
 
-    /// <summary>
-    /// 領域の後ろで外側の分岐が終わるときの、最後のトークンの種類を求める (<see cref="ShiftingRegion.Last"/>)。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="branches">分岐。</param>
-    /// <returns>最後のトークンの種類。領域の前のトークンのままでよければ <see langword="null"/>。</returns>
+    // 領域の後ろで外側の分岐が終わるときの、最後のトークンの種類を求める (ShiftingRegion.Last)。
+    // branches は分岐。
+    // 最後のトークンの種類。領域の前のトークンのままでよければ null。
     private static ShaderSyntaxKind? LastOfBranches(ImmutableArray<ShaderSyntaxToken> tokens, List<RegionBranch> branches)
     {
         bool hasEmpty = false;
@@ -896,12 +805,11 @@ internal static class ConditionalRegionScanner
         return hasEmpty ? null : ShaderSyntaxKind.CloseBraceToken;
     }
 
-    /// <summary>範囲の中で、指令の行を除いた最初または最後のトークンの位置を求める。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">範囲の先頭。</param>
-    /// <param name="end">範囲の終わり (この位置は含まない)。</param>
-    /// <param name="fromEnd">最後のトークンを求める場合は <see langword="true"/>。</param>
-    /// <returns>トークンの位置。存在しなければ <see langword="null"/>。</returns>
+    // 範囲の中で、指令の行を除いた最初または最後のトークンの位置を求める。
+    // start は範囲の先頭。
+    // end は範囲の終わり (この位置は含まない)。
+    // fromEnd は最後のトークンを求める場合は true。
+    // トークンの位置。存在しなければ null。
     private static int? FindCodeToken(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, bool fromEnd)
     {
         int? found = null;
@@ -925,13 +833,12 @@ internal static class ConditionalRegionScanner
         return found;
     }
 
-    /// <summary>範囲の括弧の増減を数える。指令の行は数えない。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">範囲の先頭。</param>
-    /// <param name="end">範囲の終わり (この位置は含まない)。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <returns><c>{</c>・<c>(</c>・<c>[</c> の増えた数。</returns>
-    /// <remarks>入れ子の <c>#if</c> はどの分岐も数える。</remarks>
+    // 範囲の括弧の増減を数える。指令の行は数えない。
+    // start は範囲の先頭。
+    // end は範囲の終わり (この位置は含まない)。
+    // macros はマクロの名前から、展開したときの形を求める。
+    // {・(・[ の増えた数。
+    // 入れ子の #if はどの分岐も数える。
     private static (int Brace, int Paren, int Bracket) CountDepth(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int start,
@@ -978,25 +885,12 @@ internal static class ConditionalRegionScanner
         return (brace, paren, bracket);
     }
 
-    /// <summary>
-    /// <c>{</c> で始まる分岐を、ブロックの文として並べてよいかを判定する。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
-    /// <returns>
-    /// <c>#if</c> より前のコード (指令の行を除く) が無いか、<c>;</c> か <c>{</c> で終わっていれば <see langword="true"/>。
-    /// </returns>
-    /// <remarks>
-    /// <para>
-    /// <c>)</c> や <c>else</c> の後なら、分岐は関数の本体か文の一部である。
-    /// </para>
-    /// <para>
-    /// <c>}</c> の後は、波括弧の中 (関数の中) にいるときだけ並べる。トップレベルの <c>{</c> は関数の本体であり、
-    /// その <c>}</c> は前の <c>#if</c> で書き分けた本体の終わりかもしれない。
-    /// 関数の中で <c>{ … }</c> のブロックを続けて書き分けるのはよくある書き方なので (URP の UberPost.shader)、
-    /// 一律に並べないと、構成ごとの展開が増えて上限を超える。
-    /// </para>
-    /// </remarks>
+    // { で始まる分岐を、ブロックの文として並べてよいかを判定する。
+    // start は#if の行の次のトークンの位置。
+    // #if より前のコード (指令の行を除く) が無いか、; か { で終わっていれば true。
+    // ) や else の後なら、分岐は関数の本体か文の一部である。
+    // } の後は、波括弧の中 (関数の中) にいるときだけ並べる。トップレベルの { は関数の本体であり、その } は前の #if で書き分けた本体の終わりかもしれない。
+    // 関数の中で { … } のブロックを続けて書き分けるのはよくある書き方なので (URP の UberPost.shader)、一律に並べないと、構成ごとの展開が増えて上限を超える。
     private static bool AllowsBlockBranch(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         // #if の行の # まで戻る。
@@ -1033,14 +927,10 @@ internal static class ConditionalRegionScanner
         return true;
     }
 
-    /// <summary>その位置の直後の、波括弧の深さを数える。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="index">数え終える位置 (含む)。</param>
-    /// <returns>深さ。トップレベルなら 0。</returns>
-    /// <remarks>
-    /// 指令の行は数えない。<c>#if</c> の分岐はどれも数えるので、分岐ごとに開き方の違う書き方では狂う。
-    /// 狂って 0 以下になれば、並べない側に倒れる。
-    /// </remarks>
+    // その位置の直後の、波括弧の深さを数える。
+    // index は数え終える位置 (含む)。
+    // 深さ。トップレベルなら 0。
+    // 指令の行は数えない。#if の分岐はどれも数えるので、分岐ごとに開き方の違う書き方では狂う。狂って 0 以下になれば、並べない側に倒れる。
     private static int BraceDepth(ImmutableArray<ShaderSyntaxToken> tokens, int index)
     {
         int depth = 0;
@@ -1064,16 +954,11 @@ internal static class ConditionalRegionScanner
         return depth;
     }
 
-    /// <summary>
-    /// 領域のどれかの分岐が <c>else</c> で始まるかを調べる。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
-    /// <returns><c>else</c> で始まる分岐があれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// そのような領域は、領域の前の <c>if</c> 文の続きである (<see cref="NoteBranchStart"/>)。
-    /// 並べてよいかは、前の <c>if</c> 文がどの構成でも同じ形かで変わる (<c>ShaderPreprocessor.FollowsUnmergedIfStatement</c>)。
-    /// </remarks>
+    // 領域のどれかの分岐が else で始まるかを調べる。
+    // start は#if の行の次のトークンの位置。
+    // else で始まる分岐があれば true。
+    // そのような領域は、領域の前の if 文の続きである (NoteBranchStart)。
+    // 並べてよいかは、前の if 文がどの構成でも同じ形かで変わる (ShaderPreprocessor.FollowsUnmergedIfStatement)。
     public static bool StartsWithElse(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         bool elseBranch = false;
@@ -1111,13 +996,10 @@ internal static class ConditionalRegionScanner
         return elseBranch;
     }
 
-    /// <summary>
-    /// その位置が指令の始まりかを判定し、指令の名前を取り出す。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="index">調べる位置。</param>
-    /// <param name="name">取り出した指令の名前。</param>
-    /// <returns>指令の始まりであれば <see langword="true"/>。</returns>
+    // その位置が指令の始まりかを判定し、指令の名前を取り出す。
+    // index は調べる位置。
+    // name は取り出した指令の名前。
+    // 指令の始まりであれば true。
     private static bool IsDirectiveStart(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int index,
@@ -1140,12 +1022,9 @@ internal static class ConditionalRegionScanner
         return true;
     }
 
-    /// <summary>
-    /// 中身を調べずに、領域が終わる位置だけを求める。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">領域の中の位置。</param>
-    /// <returns>対応する <c>#endif</c> の行の次のトークンの位置。見つからなければ末尾。</returns>
+    // 中身を調べずに、領域が終わる位置だけを求める。
+    // start は領域の中の位置。
+    // 対応する #endif の行の次のトークンの位置。見つからなければ末尾。
     private static int FindRegionEnd(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         int depth = 0;
@@ -1175,10 +1054,9 @@ internal static class ConditionalRegionScanner
         return tokens.Length;
     }
 
-    /// <summary>指令の行を読み飛ばした次の位置を返す。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="index">指令の <c>#</c> の位置。</param>
-    /// <returns>次の行の先頭の位置。</returns>
+    // 指令の行を読み飛ばした次の位置を返す。
+    // index は指令の # の位置。
+    // 次の行の先頭の位置。
     private static int SkipDirectiveLine(ImmutableArray<ShaderSyntaxToken> tokens, int index)
     {
         for (int i = index + 1; i < tokens.Length; i++)

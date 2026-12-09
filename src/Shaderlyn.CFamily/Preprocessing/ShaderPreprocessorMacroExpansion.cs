@@ -5,24 +5,17 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>
-/// マクロ展開。
-/// </summary>
+// マクロ展開。
 internal sealed partial class ShaderPreprocessor
 {
     // --------------------------------------------------------------------
     // マクロ展開
     // --------------------------------------------------------------------
 
-    /// <summary>
-    /// 現在位置の識別子が、コンパイラが定義する <c>__LINE__</c> / <c>__FILE__</c> なら展開する。
-    /// </summary>
-    /// <param name="nameToken">識別子のトークン。</param>
-    /// <returns>展開した場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// FXC も DXC も C のプリプロセッサと同じく定義する。展開しないと、宣言されていない名前 (CF0310) になる
-    /// (Unreal の D3DCommon.ush の <c>UE_DEBUG_BREAK</c>)。
-    /// </remarks>
+    // 現在位置の識別子が、コンパイラが定義する __LINE__ / __FILE__ なら展開する。
+    // nameToken は識別子のトークン。
+    // 展開した場合は true。
+    // FXC も DXC も C のプリプロセッサと同じく定義する。展開しないと、宣言されていない名前 (CF0310) になる(Unreal の D3DCommon.ush の UE_DEBUG_BREAK)。
     private bool TryExpandPredefinedMacro(ShaderSyntaxToken nameToken)
     {
         if (CreatePredefinedMacroToken(nameToken) is not { } replacement)
@@ -35,11 +28,9 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    /// <summary>
-    /// 識別子が、コンパイラが定義する <c>__LINE__</c> / <c>__FILE__</c> なら、展開した結果のトークンを作る。
-    /// </summary>
-    /// <param name="nameToken">識別子のトークン。</param>
-    /// <returns>展開した結果。そうでなければ <see langword="null"/>。</returns>
+    // 識別子が、コンパイラが定義する __LINE__ / __FILE__ なら、展開した結果のトークンを作る。
+    // nameToken は識別子のトークン。
+    // 展開した結果。そうでなければ null。
     private ShaderSyntaxToken? CreatePredefinedMacroToken(ShaderSyntaxToken nameToken) => nameToken.Text switch
     {
         "__LINE__" => CreateNumericToken(nameToken, (nameToken.GetLocation()?.LineSpan.Start.Line ?? 0) + 1),
@@ -47,11 +38,11 @@ internal sealed partial class ShaderPreprocessor
         _ => null,
     };
 
-    /// <summary>代替のマクロの定義 (<see cref="PreprocessorOptions.FallbackMacros"/>)。初めて使用するときに読む。</summary>
+    // 代替のマクロの定義 (PreprocessorOptions.FallbackMacros)。初めて使用するときに読む。
     private Dictionary<string, MacroDefinition>? _fallbackMacros;
 
-    /// <summary>代替のマクロの定義を、名前ごとに返す。</summary>
-    /// <remarks><c>#define</c> の行だけを読む。ほかの行は無視する。</remarks>
+    // 代替のマクロの定義を、名前ごとに返す。
+    // #define の行だけを読む。ほかの行は無視する。
     private Dictionary<string, MacroDefinition> FallbackMacros
     {
         get
@@ -96,10 +87,8 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>
-    /// 現在位置の識別子がマクロなら展開する。
-    /// </summary>
-    /// <returns>展開した場合は <see langword="true"/>。</returns>
+    // 現在位置の識別子がマクロなら展開する。
+    // 展開した場合は true。
     private bool TryExpandMacro()
     {
         ShaderSyntaxToken nameToken = PeekToken()!;
@@ -181,10 +170,8 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    /// <summary>
-    /// 実引数を展開した結果に、マクロの本体から出てきた閉じない関数形式マクロの呼び出し (<c>b (</c> で終わるもの) があれば、そのマクロの名前を返す。
-    /// 実引数にもとから書いてあるマクロの名前は見ない (後ろの括弧を展開で作るものは、glslang も呼び出しとみなさないため)。
-    /// </summary>
+    // 実引数を展開した結果に、マクロの本体から出てきた閉じない関数形式マクロの呼び出し (b ( で終わるもの) があれば、そのマクロの名前を返す。
+    // 実引数にもとから書いてあるマクロの名前は見ない (後ろの括弧を展開で作るものは、glslang も呼び出しとみなさないため)。
     private string? FindUnterminatedCall(ImmutableArray<ImmutableArray<ShaderSyntaxToken>> arguments)
     {
         foreach (ImmutableArray<ShaderSyntaxToken> argument in arguments)
@@ -236,8 +223,8 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    /// <summary>次に読めるトークンが開き括弧かどうかを判定する。</summary>
-    /// <returns>開き括弧の場合は <see langword="true"/>。</returns>
+    // 次に読めるトークンが開き括弧かどうかを判定する。
+    // 開き括弧の場合は true。
     private bool NextNonExhaustedTokenIsOpenParen()
     {
         // 現在のトークン (マクロ名) の 1 つ先を、ソース境界をまたいで探す。
@@ -255,16 +242,10 @@ internal sealed partial class ShaderPreprocessor
         return false;
     }
 
-    /// <summary>
-    /// 関数形式マクロの実引数を読み取る。
-    /// </summary>
-    /// <param name="nameToken">マクロ名のトークン。診断の位置に使う。</param>
-    /// <returns>引数ごとのトークン列。括弧が閉じられていない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 括弧の深さを数えながらカンマで区切る。
-    /// 入れ子の括弧の中にあるカンマは区切りではない
-    /// (<c>FOO(float2(1, 2))</c> の引数は 1 つである)。
-    /// </remarks>
+    // 関数形式マクロの実引数を読み取る。
+    // nameToken はマクロ名のトークン。診断の位置に使う。
+    // 引数ごとのトークン列。括弧が閉じられていない場合は null。
+    // 括弧の深さを数えながらカンマで区切る。入れ子の括弧の中にあるカンマは区切りではない(FOO(float2(1, 2)) の引数は 1 つである)。
     private ImmutableArray<ImmutableArray<ShaderSyntaxToken>>? ReadMacroArguments(ShaderSyntaxToken nameToken)
     {
         // 開き括弧を消費する。
@@ -320,21 +301,12 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>
-    /// FXC の規則なら、実引数の中のマクロを展開し、展開で出てきたカンマでも区切り直す (<see cref="ShaderLanguageOptions.ExpandsMacroArgumentsBeforeSplitting"/>)。
-    /// </summary>
-    /// <param name="arguments">展開する前のトークンで区切った実引数。</param>
-    /// <returns>区切り直した実引数。C の規則なら、受け取ったまま返す。</returns>
-    /// <remarks>
-    /// <para>
-    /// 括弧の中のカンマは、展開の前も後も区切りではない。展開する前に区切った実引数をそれぞれ展開し、その中の括弧の外のカンマで分ければ、
-    /// 全体を展開してから区切るのと同じになる。
-    /// </para>
-    /// <para>
-    /// 展開した実引数は、置き換えでもう 1 度展開する (<see cref="SubstituteMacroBody"/>)。展開済みのトークンにマクロの名前は残らないので、結果は変わらない。
-    /// <c>#</c> と <c>##</c> の被演算子にも展開した実引数を使うことになり、FXC と同じになる (<c>STR(N)</c> は <c>"1"</c>)。
-    /// </para>
-    /// </remarks>
+    // FXC の規則なら、実引数の中のマクロを展開し、展開で出てきたカンマでも区切り直す (ShaderLanguageOptions.ExpandsMacroArgumentsBeforeSplitting)。
+    // arguments は展開する前のトークンで区切った実引数。
+    // 区切り直した実引数。C の規則なら、受け取ったまま返す。
+    // 括弧の中のカンマは、展開の前も後も区切りではない。展開する前に区切った実引数をそれぞれ展開し、その中の括弧の外のカンマで分ければ、全体を展開してから区切るのと同じになる。
+    // 展開した実引数は、置き換えでもう 1 度展開する (SubstituteMacroBody)。展開済みのトークンにマクロの名前は残らないので、結果は変わらない。
+    // # と ## の被演算子にも展開した実引数を使うことになり、FXC と同じになる (STR(N) は "1")。
     private ImmutableArray<ImmutableArray<ShaderSyntaxToken>> SplitExpandedArguments(ImmutableArray<ImmutableArray<ShaderSyntaxToken>> arguments)
     {
         if (_options.Language?.ExpandsMacroArgumentsBeforeSplitting != true
@@ -376,17 +348,11 @@ internal sealed partial class ShaderPreprocessor
         return split.ToImmutable();
     }
 
-    /// <summary>
-    /// マクロ本体の仮引数を実引数で置き換える。
-    /// </summary>
-    /// <param name="macro">展開するマクロ。</param>
-    /// <param name="arguments">実引数。</param>
-    /// <param name="callSite">呼び出し位置のトークン。</param>
-    /// <returns>置換後のトークン列。</returns>
-    /// <remarks>
-    /// <c>#</c> (文字列化) と <c>##</c> (連結) に対応する。
-    /// これらの演算子の対象となる引数は、マクロ展開せずにそのまま使う必要がある。
-    /// </remarks>
+    // マクロ本体の仮引数を実引数で置き換える。
+    // macro は展開するマクロ。
+    // callSite は呼び出し位置のトークン。
+    // 置換後のトークン列。
+    // # (文字列化) と ## (連結) に対応する。これらの演算子の対象となる引数は、マクロ展開せずにそのまま使う必要がある。
     private ImmutableArray<ShaderSyntaxToken> SubstituteMacroBody(
         MacroDefinition macro,
         ImmutableArray<ImmutableArray<ShaderSyntaxToken>> arguments,
@@ -494,37 +460,22 @@ internal sealed partial class ShaderPreprocessor
         return RelocateSubstituted(result.ToImmutable(), argumentSpans, callSite);
     }
 
-    /// <summary>
-    /// 実引数のトークンが、利用者のファイルで書かれた位置を返す。
-    /// </summary>
-    /// <param name="token">実引数のトークン。</param>
-    /// <returns>書かれた位置。書かれたとおりのトークンでなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 入れ子のマクロの実引数として渡ってきたものは、最初に書かれた位置を引き継ぐ。
-    /// 実引数の中にあったマクロが作ったトークンは、書かれたとおりではないので付けない。
-    /// </remarks>
+    // 実引数のトークンが、利用者のファイルで書かれた位置を返す。
+    // token は実引数のトークン。
+    // 書かれた位置。書かれたとおりのトークンでなければ null。
+    // 入れ子のマクロの実引数として渡ってきたものは、最初に書かれた位置を引き継ぐ。実引数の中にあったマクロが作ったトークンは、書かれたとおりではないので付けない。
     private TextSpan? WrittenArgumentSpan(ShaderSyntaxToken token)
         => token.MacroArgumentSpan
            ?? (IsWrittenInUserFile(token) ? token.Span : null);
 
-    /// <summary>
-    /// 置換後のトークン列を呼び出し位置へ移す。実引数のトークンには書かれた位置を残す。
-    /// </summary>
-    /// <param name="tokens">置換後のトークン列。</param>
-    /// <param name="arguments">実引数として埋め込んだトークンの位置と、書かれた位置。</param>
-    /// <param name="callSite">呼び出し位置のトークン。</param>
-    /// <returns>位置を移したトークン列。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>実引数は、利用者が呼び出し位置に書いたコードである</b> (<see cref="ShaderSyntaxToken.MacroArgumentSpan"/>)。
-    /// 位置 (<see cref="ShaderSyntaxToken.Span"/>) は本体と同じく呼び出し位置へ移し、書かれた位置を別に残す。
-    /// 構成ごとの木の突き合わせは位置を鍵にしているので、実引数だけを元の位置に残すと対応が崩れる。
-    /// </para>
-    /// <para>
-    /// 書かれた位置は、呼び出しも利用者のファイルにある場合にだけ残す。
-    /// <c>#</c> や <c>##</c> で作ったトークンは本体の側に数える。書かれたとおりのトークンではない。
-    /// </para>
-    /// </remarks>
+    // 置換後のトークン列を呼び出し位置へ移す。実引数のトークンには書かれた位置を残す。
+    // tokens は置換後のトークン列。
+    // arguments は実引数として埋め込んだトークンの位置と、書かれた位置。
+    // callSite は呼び出し位置のトークン。
+    // 位置を移したトークン列。
+    // 実引数は、利用者が呼び出し位置に書いたコードである (ShaderSyntaxToken.MacroArgumentSpan)。
+    // 位置 (ShaderSyntaxToken.Span) は本体と同じく呼び出し位置へ移し、書かれた位置を別に残す。構成ごとの木の突き合わせは位置を鍵にしているので、実引数だけを元の位置に残すと対応が崩れる。
+    // 書かれた位置は、呼び出しも利用者のファイルにある場合にだけ残す。# や ## で作ったトークンは本体の側に数える。書かれたとおりのトークンではない。
     private ImmutableArray<ShaderSyntaxToken> RelocateSubstituted(
         ImmutableArray<ShaderSyntaxToken> tokens,
         Dictionary<int, TextSpan?> arguments,
@@ -551,10 +502,9 @@ internal sealed partial class ShaderPreprocessor
         return relocated.MoveToImmutable();
     }
 
-    /// <summary>連結演算子の対象を、仮引数なら実引数に置き換えて返す。</summary>
-    /// <param name="token">対象のトークン。</param>
-    /// <param name="bindings">仮引数から実引数への対応。</param>
-    /// <returns>置き換え後のトークン列。</returns>
+    // 連結演算子の対象を、仮引数なら実引数に置き換えて返す。
+    // bindings は仮引数から実引数への対応。
+    // 置き換え後のトークン列。
     private static ImmutableArray<ShaderSyntaxToken> ResolveOperand(
         ShaderSyntaxToken token,
         Dictionary<string, ImmutableArray<ShaderSyntaxToken>> bindings)
@@ -563,16 +513,11 @@ internal sealed partial class ShaderPreprocessor
             ? replacement
             : [token];
 
-    /// <summary>
-    /// 実引数の先頭が数字で始まる 1 つの字句 (C の pp-number。<c>1D</c> など) なら、その字句を成すトークンの数を返す。
-    /// </summary>
-    /// <param name="tokens">実引数のトークン列。</param>
-    /// <returns>先頭の字句のトークンの数。数字で始まらなければ 1。</returns>
-    /// <remarks>
-    /// 字句解析は <c>1D</c> を <c>1</c> と <c>D</c> に分ける。空白を挟まずに続く名前と数字は、同じ字句の続きである
-    /// (<see cref="ShaderSyntaxToken.FollowsWithoutSpace"/>)。<c>image ## 1D</c> を <c>image1 D</c> にしないために使う。
-    /// 空白を挟んだもの (<c>e1 D</c>) は別の字句なので、連結しない。
-    /// </remarks>
+    // 実引数の先頭が数字で始まる 1 つの字句 (C の pp-number。1D など) なら、その字句を成すトークンの数を返す。
+    // tokens は実引数のトークン列。
+    // 先頭の字句のトークンの数。数字で始まらなければ 1。
+    // 字句解析は 1D を 1 と D に分ける。空白を挟まずに続く名前と数字は、同じ字句の続きである(ShaderSyntaxToken.FollowsWithoutSpace)。
+    // image ## 1D を image1 D にしないために使う。空白を挟んだもの (e1 D) は別の字句なので、連結しない。
     private static int PpNumberLength(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (tokens.IsEmpty || tokens[0].Kind != ShaderSyntaxKind.NumericLiteralToken)
@@ -592,18 +537,13 @@ internal sealed partial class ShaderPreprocessor
         return length;
     }
 
-    /// <summary>
-    /// 2 つのトークン列を連結する。境界の 2 トークンは 1 つのトークンへ融合する。
-    /// </summary>
-    /// <param name="left">左側のトークン列。</param>
-    /// <param name="right">右側のトークン列。</param>
-    /// <param name="callSite">呼び出し位置のトークン。</param>
-    /// <param name="fuse">右側の先頭から融合するトークンの数 (<see cref="PpNumberLength"/>)。</param>
-    /// <returns>連結後のトークン列。</returns>
-    /// <remarks>
-    /// 融合結果を字句解析し直して種別を決める。
-    /// <c>a ## b</c> が識別子 <c>ab</c> になるのはこの再解析による。
-    /// </remarks>
+    // 2 つのトークン列を連結する。境界の 2 トークンは 1 つのトークンへ融合する。
+    // left は左側のトークン列。
+    // right は右側のトークン列。
+    // callSite は呼び出し位置のトークン。
+    // fuse は右側の先頭から融合するトークンの数 (PpNumberLength)。
+    // 連結後のトークン列。
+    // 融合結果を字句解析し直して種別を決める。a ## b が識別子 ab になるのはこの再解析による。
     private ImmutableArray<ShaderSyntaxToken> Paste(
         ImmutableArray<ShaderSyntaxToken> left,
         ImmutableArray<ShaderSyntaxToken> right,
@@ -647,7 +587,7 @@ internal sealed partial class ShaderPreprocessor
         return result.ToImmutable();
     }
 
-    /// <summary>GLSL の ## の連結の誤り (glslang の tokenPaste)。</summary>
+    // GLSL の ## の連結の誤り (glslang の tokenPaste)。
     private static string? PasteError(ShaderSyntaxToken left, string fused, int fusedCount)
     {
         if (left.Kind == ShaderSyntaxKind.IdentifierToken)
@@ -663,31 +603,23 @@ internal sealed partial class ShaderPreprocessor
         return fusedCount == 1 ? null : $"連結した '{fused}' は 1 つの演算子になりません。";
     }
 
-    /// <summary>トークン列を文字列リテラルの中身へ変換する。</summary>
-    /// <param name="tokens">変換するトークン列。</param>
-    /// <returns>文字列化した結果。</returns>
+    // トークン列を文字列リテラルの中身へ変換する。
+    // tokens は変換するトークン列。
+    // 文字列化した結果。
     private static string Stringize(ImmutableArray<ShaderSyntaxToken> tokens)
         => string.Join(" ", tokens.Select(t => t.Text));
 
-    /// <summary>#if / #elif の条件式を展開しているか。</summary>
+    // #if / #elif の条件式を展開しているか。
     private bool _expandingCondition;
 
-    /// <summary>
-    /// 並べた (両方の分岐を残す) <c>#if</c> か、どの構成でも読み飛ばす分岐の中の条件の式を評価しているか。
-    /// どちらも、展開した値を 1 つの構成の分岐を選ぶのに使用しない。
-    /// </summary>
+    // 並べた (両方の分岐を残す) #if か、どの構成でも読み飛ばす分岐の中の条件の式を評価しているか。どちらも、展開した値を 1 つの構成の分岐を選ぶのに使用しない。
     private bool _evaluatingKeptCondition;
 
-    /// <summary>
-    /// トークン列をマクロ展開する。
-    /// </summary>
-    /// <param name="tokens">展開するトークン列。</param>
-    /// <param name="depth">現在の再帰の深さ。</param>
-    /// <returns>展開後のトークン列。</returns>
-    /// <remarks>
-    /// 条件式の評価とマクロ引数の展開に使う。主ループとは別経路であり、
-    /// スタックへ積まずにその場で完結させる必要があるため独立した実装になっている。
-    /// </remarks>
+    // トークン列をマクロ展開する。
+    // tokens は展開するトークン列。
+    // depth は現在の再帰の深さ。
+    // 展開後のトークン列。
+    // 条件式の評価とマクロ引数の展開に使う。主ループとは別経路であり、スタックへ積まずにその場で完結させる必要があるため独立した実装になっている。
     private ImmutableArray<ShaderSyntaxToken> ExpandTokenList(ImmutableArray<ShaderSyntaxToken> tokens, int depth)
     {
         if (depth >= _options.MaxExpansionDepth)
@@ -812,18 +744,11 @@ internal sealed partial class ShaderPreprocessor
         return result.ToImmutable();
     }
 
-    /// <summary>
-    /// <c>defined</c> とその被演算子を、展開せずにそのまま複写する。
-    /// </summary>
-    /// <param name="tokens">対象のトークン列。</param>
-    /// <param name="index"><c>defined</c> の位置。</param>
-    /// <param name="result">複写先。</param>
-    /// <returns>複写し終えた最後のトークンの位置。</returns>
-    /// <remarks>
-    /// <c>defined X</c> と <c>defined ( X )</c> の 2 つの形に対応する。
-    /// 形が崩れている場合は <c>defined</c> だけを複写して呼び出し元へ戻す。
-    /// 誤った入力に対して読み進めすぎないためである。
-    /// </remarks>
+    // defined とその被演算子を、展開せずにそのまま複写する。
+    // index はdefined の位置。
+    // result は複写先。
+    // 複写し終えた最後のトークンの位置。
+    // defined X と defined ( X ) の 2 つの形に対応する。形が崩れている場合は defined だけを複写して呼び出し元へ戻す。誤った入力に対して読み進めすぎないためである。
     private static int CopyDefinedOperand(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int index,
@@ -833,17 +758,12 @@ internal sealed partial class ShaderPreprocessor
         return CopyOperandAfter(tokens, index, result);
     }
 
-    /// <summary>
-    /// マクロの展開が <c>defined</c> で終わったなら、その後ろの被演算子を展開せずに複写する。
-    /// </summary>
-    /// <param name="tokens">対象のトークン列。</param>
-    /// <param name="index">展開したマクロの呼び出しの最後のトークンの位置。</param>
-    /// <param name="result">複写先。展開の結果を足した後のもの。</param>
-    /// <returns>複写し終えた最後のトークンの位置。</returns>
-    /// <remarks>
-    /// <c>#define DEF defined</c> と <c>#if DEF MAC</c> の <c>MAC</c> は、展開すると <c>defined</c> の被演算子が消える。
-    /// C では未定義の振る舞いだが、clang と glslang はどちらも <c>defined</c> の演算子として読む (glslang は誤りとしても伝える)。
-    /// </remarks>
+    // マクロの展開が defined で終わったなら、その後ろの被演算子を展開せずに複写する。
+    // index は展開したマクロの呼び出しの最後のトークンの位置。
+    // result は複写先。展開の結果を足した後のもの。
+    // 複写し終えた最後のトークンの位置。
+    // #define DEF defined と #if DEF MAC の MAC は、展開すると defined の被演算子が消える。
+    // C では未定義の振る舞いだが、clang と glslang はどちらも defined の演算子として読む (glslang は誤りとしても伝える)。
     private static int CopyOperandOfExpandedDefined(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int index,
@@ -852,11 +772,10 @@ internal sealed partial class ShaderPreprocessor
             ? CopyOperandAfter(tokens, index, result)
             : index;
 
-    /// <summary><c>defined</c> の被演算子 (<c>X</c> か <c>( X )</c>) を複写する。</summary>
-    /// <param name="tokens">対象のトークン列。</param>
-    /// <param name="index">被演算子の直前のトークンの位置。</param>
-    /// <param name="result">複写先。</param>
-    /// <returns>複写し終えた最後のトークンの位置。</returns>
+    // defined の被演算子 (X か ( X )) を複写する。
+    // index は被演算子の直前のトークンの位置。
+    // result は複写先。
+    // 複写し終えた最後のトークンの位置。
     private static int CopyOperandAfter(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int index,
@@ -893,10 +812,9 @@ internal sealed partial class ShaderPreprocessor
         return index;
     }
 
-    /// <summary>トークン列から関数形式マクロの実引数を読み取る。</summary>
-    /// <param name="tokens">対象のトークン列。</param>
-    /// <param name="index">開き括弧の次の位置。読み終えた位置を返す。</param>
-    /// <returns>引数ごとのトークン列。括弧が閉じられていない場合は <see langword="null"/>。</returns>
+    // トークン列から関数形式マクロの実引数を読み取る。
+    // index は開き括弧の次の位置。読み終えた位置を返す。
+    // 引数ごとのトークン列。括弧が閉じられていない場合は null。
     private static ImmutableArray<ImmutableArray<ShaderSyntaxToken>>? ReadArgumentsFromList(
         ImmutableArray<ShaderSyntaxToken> tokens,
         ref int index)
@@ -947,24 +865,11 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    /// <summary>
-    /// トークン列の位置情報を呼び出し位置へ移す。
-    /// </summary>
-    /// <param name="tokens">対象のトークン列。</param>
-    /// <param name="callSite">呼び出し位置のトークン。</param>
-    /// <returns>位置を移したトークン列。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>診断は利用者がコードを書いた場所に出さなければならない。</b>
-    /// マクロ定義の中を指しても、利用者はそこを直せないし直すべきでもない。
-    /// そのため展開結果のトークンには、マクロを呼び出した位置を与える。
-    /// </para>
-    /// <para>
-    /// ただし<b>利用者のファイルが書いたマクロ</b>なら、本体も利用者が直せる。
-    /// 本体での位置を残しておき、報告に使えるようにする
-    /// (<see cref="ShaderSyntaxToken.MacroDefinitionSpan"/>)。
-    /// </para>
-    /// </remarks>
+    // トークン列の位置情報を呼び出し位置へ移す。
+    // callSite は呼び出し位置のトークン。
+    // 位置を移したトークン列。
+    // 診断は利用者がコードを書いた場所に出さなければならない。マクロ定義の中を指しても、利用者はそこを直せないし直すべきでもない。そのため展開結果のトークンには、マクロを呼び出した位置を与える。
+    // ただし利用者のファイルが書いたマクロなら、本体も利用者が直せる。本体での位置を残しておき、報告に使えるようにする(ShaderSyntaxToken.MacroDefinitionSpan)。
     private ImmutableArray<ShaderSyntaxToken> RelocateTokens(
         ImmutableArray<ShaderSyntaxToken> tokens,
         ShaderSyntaxToken callSite)
@@ -976,28 +881,12 @@ internal sealed partial class ShaderPreprocessor
         return [.. tokens.Select(t => t.RelocateToMacroCallSite(callSite.Source, callSite.Span, ownCallSite))];
     }
 
-    /// <summary>
-    /// マクロの本体のトークンに、本体での位置を付けたものを返す。
-    /// </summary>
-    /// <param name="macro">対象のマクロ。</param>
-    /// <returns>位置を付けたトークン列。付ける必要が無ければ本体そのもの。</returns>
-    /// <remarks>
-    /// <para>
-    /// 利用者のファイルが書いたマクロだけを対象にする。
-    /// Unity や外部パッケージのヘッダの本体は利用者に直しようがない。
-    /// </para>
-    /// <para>
-    /// <b>展開のたびに作り直さない。</b>
-    /// 本体は変わらないので、1 度作れば足りる。
-    /// Unity のヘッダはマクロを大量に展開するため、
-    /// ここで毎回トークンを作り直すと展開の費用がそのまま増える。
-    /// </para>
-    /// <para>
-    /// 覚えるのはこの展開器の中だけである。
-    /// マクロ定義は取り込みの記録として使い回されるので、そこへ書き込むと
-    /// 別のファイルを解析したときに、このファイルを指す位置が残る。
-    /// </para>
-    /// </remarks>
+    // マクロの本体のトークンに、本体での位置を付けたものを返す。
+    // macro は対象のマクロ。
+    // 位置を付けたトークン列。付ける必要が無ければ本体そのもの。
+    // 利用者のファイルが書いたマクロだけを対象にする。Unity や外部パッケージのヘッダの本体は利用者に直しようがない。
+    // 展開のたびに作り直さない。本体は変わらないので、1 度作れば足りる。Unity のヘッダはマクロを大量に展開するため、ここで毎回トークンを作り直すと展開の費用がそのまま増える。
+    // 覚えるのはこの展開器の中だけである。マクロ定義は取り込みの記録として使い回されるので、そこへ書き込むと別のファイルを解析したときに、このファイルを指す位置が残る。
     private ImmutableArray<ShaderSyntaxToken> MarkMacroBody(MacroDefinition macro)
     {
         if (_markedBodies.TryGetValue(macro, out ImmutableArray<ShaderSyntaxToken> marked))
