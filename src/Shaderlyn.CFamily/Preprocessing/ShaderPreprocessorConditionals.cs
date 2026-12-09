@@ -1018,6 +1018,11 @@ internal sealed partial class ShaderPreprocessor
             };
         }
 
+        if (FollowsUnmergedIfStatement(CurrentSource.Tokens, CurrentSource.Index))
+        {
+            return BothBranchDeclineReason.RegionNotSelfContained;
+        }
+
         return CallsConfigurationDependentMacro(
                 CurrentSource.Index,
                 end,
@@ -1026,6 +1031,100 @@ internal sealed partial class ShaderPreprocessor
             ? BothBranchDeclineReason.CallsConfigurationDependentMacro
             : null;
     }
+
+    /// <summary>並べなかった、構成で分岐が変わる領域の <c>#endif</c> の指令名のトークン (<see cref="FollowsUnmergedIfStatement"/>)。</summary>
+    private readonly HashSet<ShaderSyntaxToken> _unmergedRegionEnds = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// <c>else</c> で始まる分岐を持つ領域が、並べなかった領域を含む <c>if</c> 文の続きかを判定する。
+    /// </summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
+    /// <returns>並べなかった領域を含む <c>if</c> 文の続きであれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b><c>else</c> で始まる分岐は、前の <c>if</c> 文の終わりの形によって、文として成り立つかが変わる。</b>
+    /// Unreal の MotionBlurApply.usf は、<c>if (bSkip) { … }</c> の後ろを次のように書き分ける。
+    /// </para>
+    /// <code>
+    /// #if DIM_TILE_CLASSIFICATION == FILTER_TILE_CLASSIFY_GATHER_HALF_RES || …
+    /// else
+    /// #else
+    /// else if (bFastPath)
+    /// #endif
+    /// { … }
+    /// #if DIM_TILE_CLASSIFICATION == FILTER_TILE_CLASSIFY_SCATTER_AS_GATHER_1_VELOCITY_HALF_RES || …
+    /// else
+    /// { … }
+    /// #endif
+    /// </code>
+    /// <para>
+    /// 最初の領域は並べず、既定の構成の分岐 (<c>else</c>) だけを残す。
+    /// 後ろの領域を並べると <c>else { … } else { … }</c> が続き、構文として成り立たない。
+    /// 以前は後ろの領域が構成で定義の変わるマクロを呼ぶため並べておらず、表に出ていなかった。
+    /// </para>
+    /// <para>
+    /// 領域の手前から、括弧の釣り合う範囲を <c>if</c> 文の始まりまで戻り、並べなかった領域の <c>#endif</c> を探す。
+    /// 前の文の終わり (<c>;</c>)、囲むブロックの始まり、<c>else</c> の付かない <c>if</c> のどれかで探すのをやめる。
+    /// </para>
+    /// </remarks>
+    private bool FollowsUnmergedIfStatement(ImmutableArray<ShaderSyntaxToken> tokens, int start)
+    {
+        if (_unmergedRegionEnds.Count == 0 || !ConditionalRegionScanner.StartsWithElse(tokens, start))
+        {
+            return false;
+        }
+
+        int depth = 0;
+
+        for (int i = start - 1; i >= 0 && start - i <= MaxIfStatementLookBack; i--)
+        {
+            ShaderSyntaxToken token = tokens[i];
+            bool inDirective = i > 0 && tokens[i - 1].Kind == ShaderSyntaxKind.HashToken && tokens[i - 1].IsAtLineStart;
+
+            if (inDirective)
+            {
+                if (depth == 0 && _unmergedRegionEnds.Contains(token))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            switch (token.Kind)
+            {
+                case ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.CloseParenToken or ShaderSyntaxKind.CloseBracketToken:
+                    depth++;
+                    break;
+
+                case ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.OpenBracketToken:
+                    if (--depth < 0)
+                    {
+                        return false;
+                    }
+
+                    break;
+
+                case ShaderSyntaxKind.SemicolonToken when depth == 0:
+                    return false;
+
+                case ShaderSyntaxKind.IdentifierToken when depth == 0 && token.TextIs("if") && !IsPrecededByElse(tokens, i):
+                    return false;
+
+                default:
+                    break;
+            }
+        }
+
+        return false;
+
+        static bool IsPrecededByElse(ImmutableArray<ShaderSyntaxToken> tokens, int index)
+            => index > 0 && tokens[index - 1].Kind == ShaderSyntaxKind.IdentifierToken && tokens[index - 1].TextIs("else");
+    }
+
+    /// <summary><see cref="FollowsUnmergedIfStatement"/> が <c>if</c> 文の始まりを探して戻るトークンの数の上限。</summary>
+    private const int MaxIfStatementLookBack = 8192;
 
     /// <summary>
     /// 今の位置に至る条件。宣言されたシンボルで表す。

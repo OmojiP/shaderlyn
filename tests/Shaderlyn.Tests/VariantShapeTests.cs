@@ -1274,6 +1274,71 @@ public sealed class VariantShapeTests
         Assert.Equal("DEBUG_DISPLAY", DescribeVariants(compilation));
     }
 
+    /// <summary>
+    /// どの構成でも同じ定義になるマクロを呼ぶ領域は、定義を書き分けていても並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TemporalAA.usf の <c>AA_MANUALLY_CLAMP_HISTORY_UV</c> の形。パスの種類のどの分岐でも <c>1</c> と定義し、残りの <c>#else</c> は <c>#error</c>。
+    /// 以前は構成で定義が変わるマクロと数え、それを呼ぶ <c>#if _BICUBIC</c> の領域を並べなかった。
+    /// </remarks>
+    [Fact]
+    public void どの構成でも同じ定義のマクロを呼ぶ領域は並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _PASS_MAIN _PASS_HAIR\n#pragma multi_compile _ _BICUBIC\n"
+            + "#if defined(_PASS_MAIN)\n#define CLAMP_UV 1\n#elif defined(_PASS_HAIR)\n#define CLAMP_UV 1\n#else\n#error Unknown pass\n#endif\n"
+            + "float F(float x)\n{\n#if _BICUBIC\n    if (CLAMP_UV)\n    {\n        x = 1;\n    }\n#else\n    x = 2;\n#endif\n    return x;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 巻き上げで補えない領域で定義したマクロでも、どの構成でも同じ展開になる場合は、呼ぶ領域を並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// パスの種類の領域は宣言も書き分けるので、定義だけの領域として巻き上げで補うことはできない (RegionDefinesMacros)。
+    /// <c>CLAMP_UV</c> はどの分岐でも <c>1</c> なので、それを呼ぶ <c>#if _BICUBIC</c> は並べてよい。
+    /// </remarks>
+    [Fact]
+    public void 巻き上げで補えない領域でもどの構成でも同じ定義のマクロを呼ぶ領域は並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _PASS_MAIN _PASS_HAIR\n#pragma multi_compile _ _BICUBIC\n"
+            + "#if defined(_PASS_MAIN)\n#define CLAMP_UV 1\nfloat _MainOnly;\n#elif defined(_PASS_HAIR)\n#define CLAMP_UV 1\nfloat _HairOnly;\n#else\n#error Unknown pass\n#endif\n"
+            + "float F(float x)\n{\n#if _BICUBIC\n    if (CLAMP_UV)\n    {\n        x = 1;\n    }\n#else\n    x = 2;\n#endif\n    return x;\n}\n");
+
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_BICUBIC");
+        Assert.DoesNotContain("_BICUBIC", DescribeVariants(compilation), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の MotionBlurApply.usf の形。最初の領域は <c>else</c> と <c>else if (b)</c> を書き分けるので並べず、既定の構成の分岐だけを残す。
+    /// 後ろの領域を並べると <c>else { … } else { … }</c> が続き、構文として成り立たない。
+    /// </remarks>
+    [Fact]
+    public void 並べなかった領域を含むif文の続きのelseは並べない()
+    {
+        const string Source =
+            "#pragma multi_compile _MODE_A _MODE_B\n"
+            + "float F(bool a, bool b)\n{\n    float x = 0;\n    if (a)\n    {\n        x = 1;\n    }\n"
+            + "#if defined(_MODE_A)\n    else\n#else\n    else if (b)\n#endif\n    {\n        x = 2;\n    }\n"
+            + "#if !defined(_MODE_A)\n    else\n    {\n        x = 3;\n    }\n#endif\n    return x;\n}\n";
+        ShaderCompilation compilation = Compile(Source);
+        int second = Source.IndexOf("#if !defined", StringComparison.Ordinal);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.SymbolVariants.SelectMany(v => v.Tree.Diagnostics));
+        Assert.Contains(
+            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
+            d => d.Symbol == "_MODE_A" && d.Reason == BothBranchDeclineReason.RegionNotSelfContained && d.DirectiveSpan?.Start >= second);
+    }
+
     [Fact]
     public void キーワードごとに書き分けたマクロの本体の条件は定義の条件と合わせて並べる()
     {

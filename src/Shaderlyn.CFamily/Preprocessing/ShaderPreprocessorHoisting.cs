@@ -1298,6 +1298,11 @@ internal sealed partial class ShaderPreprocessor
                 case "if" or "ifdef" or "ifndef" or "elif" or "else" or "endif":
                     break;
 
+                // #error はトークンを出さない。その分岐に至る条件は、誤りの構成として別に覚える (NoteSkippedHoistableError)。
+                // Unreal の TemporalAA.usf は、パスの種類で書き分けた定義の残りの #else に #error を書く。
+                case "error":
+                    break;
+
                 // #undef してから定義し直す形も、#undef がそれまでの定義の条件を縮める (ForgetConditionalDefinitions)。
                 case "undef" when i + 2 < tokens.Length && tokens[i + 2].Kind == ShaderSyntaxKind.IdentifierToken:
                     defined.Add(tokens[i + 2].Text);
@@ -1370,6 +1375,11 @@ internal sealed partial class ShaderPreprocessor
     /// 同じ文で別のマクロを複製している最中の展開は、どれか 1 つの構成の値でしかない。
     /// </para>
     /// <para>
+    /// <b>どの構成でも同じ定義になるマクロの展開は、補えた展開と同じく数えない。</b>
+    /// Unreal の TemporalAA.usf は、<c>AA_MANUALLY_CLAMP_HISTORY_UV</c> を <c>TAA_PASS_CONFIG</c> のどの値の分岐でも <c>1</c> と定義する。
+    /// 以前は、それを書き分けた領域 (ほかのマクロも書き分けている) を補えなかったと数え、パスの種類を構成ごとに展開していた。
+    /// </para>
+    /// <para>
     /// 取り込みの結果を使い回すときのために、補える対象かによらず名前を記録する。
     /// 使い回す時点で補える対象になっていれば、そのとき数える (<see cref="ReplayHoistableDeclines"/>)。
     /// </para>
@@ -1381,7 +1391,8 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
-        if (_hoistableMacros.Contains(name))
+        // どの構成でも同じ定義になるマクロの展開は、どの構成の展開としても正しい (IsSameInEveryConfiguration)。
+        if (_hoistableMacros.Contains(name) && !IsSameInEveryConfiguration(name))
         {
             _unhoistedMacros.Add(name);
         }

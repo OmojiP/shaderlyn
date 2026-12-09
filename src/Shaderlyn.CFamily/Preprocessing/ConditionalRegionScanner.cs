@@ -1065,6 +1065,53 @@ internal static class ConditionalRegionScanner
     }
 
     /// <summary>
+    /// 領域のどれかの分岐が <c>else</c> で始まるかを調べる。
+    /// </summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
+    /// <returns><c>else</c> で始まる分岐があれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// そのような領域は、領域の前の <c>if</c> 文の続きである (<see cref="NoteBranchStart"/>)。
+    /// 並べてよいかは、前の <c>if</c> 文がどの構成でも同じ形かで変わる (<c>ShaderPreprocessor.FollowsUnmergedIfStatement</c>)。
+    /// </remarks>
+    public static bool StartsWithElse(ImmutableArray<ShaderSyntaxToken> tokens, int start)
+    {
+        bool elseBranch = false;
+        bool otherBranch = false;
+        int branchStart = start;
+
+        for (int i = start; i < tokens.Length; i++)
+        {
+            if (!IsDirectiveStart(tokens, i, out string? name))
+            {
+                continue;
+            }
+
+            switch (name)
+            {
+                case "if" or "ifdef" or "ifndef":
+                    i = FindRegionEnd(tokens, SkipDirectiveLine(tokens, i)) - 1;
+                    break;
+
+                case "else" or "elif":
+                    NoteBranchStart(tokens, branchStart, i, ref elseBranch, ref otherBranch);
+                    branchStart = SkipDirectiveLine(tokens, i);
+                    i = branchStart - 1;
+                    break;
+
+                case "endif":
+                    NoteBranchStart(tokens, branchStart, i, ref elseBranch, ref otherBranch);
+                    return elseBranch;
+
+                default:
+                    break;
+            }
+        }
+
+        return elseBranch;
+    }
+
+    /// <summary>
     /// その位置が指令の始まりかを判定し、指令の名前を取り出す。
     /// </summary>
     /// <param name="tokens">走査するトークン列。</param>

@@ -73,6 +73,10 @@ internal sealed partial class ShaderPreprocessor
             case var _ when _options.AdditionalIncludeDirectives.Contains(directive):
                 NoteMacroAffectingSymbols();
                 break;
+
+            case "error" when IsSkipping:
+                NoteSkippedHoistableError(next);
+                break;
         }
 
         if (IsSkipping)
@@ -217,6 +221,43 @@ internal sealed partial class ShaderPreprocessor
         _reachedErrorDirectives.Add(location);
         Record(recording => recording.ReachedErrorDirectives.Add(location));
         return true;
+    }
+
+    /// <summary>
+    /// 巻き上げで補えるかもしれない領域の、解析を省略する分岐の <c>#error</c> を、その分岐に至る条件と一緒に覚える。
+    /// </summary>
+    /// <param name="directive">指令名のトークン。</param>
+    /// <remarks>
+    /// <para>
+    /// <b>定義だけを書き分ける領域は、残りの <c>#else</c> に <c>#error</c> を書いても巻き上げで補う</b> (<see cref="FindHoistableDefinitions"/>)。
+    /// 補えると、その分岐の構成の木を作らないので、木が <c>#error</c> に到達することもない。
+    /// 並べた分岐の中の <c>#error</c> と同じく、分岐の条件の構成として覚える (<see cref="PreprocessResult.ConditionalErrorDirectives"/>)。
+    /// </para>
+    /// <para>
+    /// 補えずに構成ごとの木を作った場合は、その木も同じ <c>#error</c> に到達する。
+    /// 同じ <c>#error</c> と同じ条件の報告は 1 件にまとまる (<c>ErrorConfigurationAnalyzer</c>)。
+    /// </para>
+    /// </remarks>
+    private void NoteSkippedHoistableError(ShaderSyntaxToken directive)
+    {
+        if (directive.GetLocation() is not { } location
+            || IsInStaticSkippedBranch(_conditionals.Count)
+            || !_conditionals.Exists(state => state is { KeptCondition: null, IsConfigurationDependent: true }
+                                              && _hoistableRegions.ContainsKey(state.Directive)))
+        {
+            return;
+        }
+
+        SymbolCondition condition = _options.SymbolConstraints.Apply(CurrentPathCondition);
+
+        if (condition.IsNever || condition.IsUnknown || !_options.SymbolConstraints.IsPossible(condition))
+        {
+            return;
+        }
+
+        KeyValuePair<Location, SymbolCondition> entry = new(location, condition);
+        _conditionalErrorDirectives.Add(entry);
+        Record(recording => recording.ConditionalErrorDirectives.Add(entry));
     }
 
     /// <summary>条件分岐に関わる指令を処理する。</summary>
@@ -1063,6 +1104,11 @@ internal sealed partial class ShaderPreprocessor
     /// <b>並べなかった領域の中だけで定義したマクロは、その領域の条件のシンボルが、この領域と囲む並べた領域の条件に現れなければ、呼んでいても並べる</b>
     /// (<see cref="IsDecidedByUnmergedRegions"/>)。
     /// </para>
+    /// <para>
+    /// <b>どの構成でも同じ定義になり、本体が参照するマクロもどの構成でも同じ展開になるマクロは、呼んでいても並べる</b> (<see cref="HasSameExpansionInEveryConfiguration(string)"/>)。
+    /// Unreal の TemporalAA.usf は、<c>AA_MANUALLY_CLAMP_HISTORY_UV</c> を <c>TAA_PASS_CONFIG</c> のどの値の分岐でも <c>1</c> と定義する (残りの <c>#else</c> は <c>#error</c>)。
+    /// 以前は構成で定義が変わるマクロと数え、それを呼ぶ <c>#if AA_BICUBIC</c> などの領域を並べず、条件が見る <c>AA_BICUBIC</c> の定義を書き分けたシンボルを並べ直していた。
+    /// </para>
     /// </remarks>
     /// <param name="regionSymbols">
     /// この領域と囲む並べた領域の条件が見ているシンボル (<see cref="CollectMergingSymbols"/>)。求められなければ <see langword="null"/>。
@@ -1124,6 +1170,7 @@ internal sealed partial class ShaderPreprocessor
                 && !IsUnitHoisting(tokens[i].Text)
                 && (IsConditionallyDefined(tokens[i].Text)
                     ? !IsDecidedByUnmergedRegions(tokens[i].Text, regionSymbols)
+                      && !HasSameExpansionInEveryConfiguration(tokens[i].Text)
                       && (!IsCoveredByHoisting(tokens[i].Text, within) || ChoiceOverlaps(tokens[i].Text, regionSymbols))
                     : ChoiceOverlaps(tokens[i].Text, regionSymbols)))
             {
@@ -1133,6 +1180,36 @@ internal sealed partial class ShaderPreprocessor
 
         return false;
     }
+
+    /// <summary>
+    /// マクロの展開が、どの構成でも同じになるかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>どの構成でも同じ定義で (<see cref="IsSameInEveryConfiguration"/>)、本体が参照する構成で定義の変わるマクロも同じ展開になる場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 定義が 1 つでも、本体が参照するマクロが構成で変わる場合は、展開の結果も構成で変わる
+    /// (<c>#define SAMPLE_GI(x) GI_SOURCE(x)</c> と、構成ごとに書き分けた <c>GI_SOURCE</c>)。
+    /// 本体が参照するマクロも、同じ規則で調べる。
+    /// </remarks>
+    private bool HasSameExpansionInEveryConfiguration(string name)
+        => HasSameExpansionInEveryConfiguration(name, MaxSameExpansionDepth);
+
+    /// <summary><see cref="HasSameExpansionInEveryConfiguration(string)"/> が本体の参照をたどる深さの上限。</summary>
+    private const int MaxSameExpansionDepth = 8;
+
+    /// <summary><see cref="HasSameExpansionInEveryConfiguration(string)"/> を、本体の参照をたどる深さを限って求める。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="depth">残りの深さ。0 になった場合は、同じ展開とは見なさない。</param>
+    /// <returns>どの構成でも同じ展開になる場合は <see langword="true"/>。</returns>
+    private bool HasSameExpansionInEveryConfiguration(string name, int depth)
+        => depth > 0
+           && IsSameInEveryConfiguration(name)
+           && _macros.TryGetValue(name, out MacroDefinition? definition)
+           && definition.Body.All(token => token.Kind != ShaderSyntaxKind.IdentifierToken
+                                           || token.Text == name
+                                           || definition.Parameters.Contains(token.Text)
+                                           || !IsConditionallyDefined(token.Text)
+                                           || HasSameExpansionInEveryConfiguration(token.Text, depth - 1));
 
     /// <summary>
     /// そのマクロの定義を選んだ並べなかった領域のシンボルが、並べようとしている領域の条件に現れるかを判定する。
@@ -2751,6 +2828,12 @@ internal sealed partial class ShaderPreprocessor
             if (!_conditionals[^1].HoistedUnitSaved.IsEmpty)
             {
                 EndHoistedUnit(_conditionals[^1]);
+            }
+
+            // 後ろの else で始まる領域を並べるかの判断に使用する (FollowsUnmergedIfStatement)。
+            if (_conditionals[^1] is { KeptCondition: null, IsConfigurationDependent: true, IsParentSkipping: false })
+            {
+                _unmergedRegionEnds.Add(directiveToken);
             }
 
             _conditionals.RemoveAt(_conditionals.Count - 1);
