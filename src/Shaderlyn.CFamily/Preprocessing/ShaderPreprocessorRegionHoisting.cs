@@ -35,14 +35,21 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="first">最初の分岐に通る条件。シンボルの条件として読めなければ <see langword="null"/>。</param>
     /// <returns>複製した場合は <see langword="true"/>。領域は <c>#endif</c> の後ろの文の終わりまで読み終えている。</returns>
     /// <remarks>
+    /// <para>
     /// 複製できない場合は何も変えずに <see langword="false"/> を返す。
     /// 呼び出し側は今までどおり、並べるか、並べられなかったと記録する。
+    /// </para>
+    /// <para>
+    /// <b>並べた分岐の直下の領域も複製する。</b>
+    /// 呼び出す関数の名前だけを書き分ける内側の領域は、外側の分岐から見て閉じているので外側を並べる (<c>ConditionalRegionScanner</c>)。
+    /// 以前は並べた分岐の直下では複製せず、内側の条件がキーワードの場合は外側を並べても内側で構成ごとに展開していた。
+    /// 並べた分岐の中で取り込んだヘッダの中と同じく、複製の条件に外側の分岐の条件を掛ける。
+    /// </para>
     /// </remarks>
     private bool TryHoistRegion(ShaderSyntaxToken directive, SymbolCondition? first)
     {
         if (!IsHoistingEnabled
             || _hoisting
-            || IsInKeptBranch
             || IsSkipping
             || first is not { } written
             || !CurrentSource.IsFile
@@ -75,7 +82,7 @@ internal sealed partial class ShaderPreprocessor
         int savedBracket = _unitBracketDepth;
         int savedInitializer = _unitInitializerDepth;
 
-        // 並べた分岐の中で取り込んだヘッダの中 (一番内側はインクルードガード) では、文の手前までを分岐の条件の範囲として閉じ、
+        // 並べた分岐の直下と、並べた分岐の中で取り込んだヘッダの中 (一番内側はインクルードガード) では、文の手前までを分岐の条件の範囲として閉じ、
         // 複製の条件に分岐の条件を掛ける (文の複製の TryHoistUnit と同じ)。閉じないと、複製の後ろへ範囲の始まりだけが進む。
         bool nested = IsInsideKeptBranch;
 

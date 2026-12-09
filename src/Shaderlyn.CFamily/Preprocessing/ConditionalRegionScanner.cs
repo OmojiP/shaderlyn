@@ -133,6 +133,7 @@ internal static class ConditionalRegionScanner
         bool otherBranch = false;
         bool? allowed = null;
         bool BlockAllowed() => allowed ??= AllowsBlockBranch(tokens, start);
+        Dictionary<int, ShiftingRegion>? shifting = null;
         end = tokens.Length;
 
         for (int i = start; i < tokens.Length; i++)
@@ -148,6 +149,17 @@ internal static class ConditionalRegionScanner
                 {
                     int innerStart = SkipDirectiveLine(tokens, i);
                     ConditionalRegionLayout inner = Scan(tokens, innerStart, out int innerEnd, macros);
+
+                    if (inner == ConditionalRegionLayout.NotSelfContained
+                        && !IsControlHeadRegion(tokens, innerStart, innerEnd)
+                        && !IsInParenthesesRegion(tokens, branchStart, i, innerEnd, macros)
+                        && TryReadShiftingRegion(tokens, innerStart, innerEnd, macros) is { } shift)
+                    {
+                        // どの分岐を選んでも括弧の増え方は同じ。外側の分岐では、どれか 1 つの分岐の分だけ数える (ClassifyBranch)。
+                        (shifting ??= [])[i] = shift;
+                        i = innerEnd - 1;
+                        break;
+                    }
 
                     if (inner is not (ConditionalRegionLayout.Mergeable or ConditionalRegionLayout.DefinesMacros)
                         && !(inner == ConditionalRegionLayout.NotSelfContained
@@ -182,7 +194,7 @@ internal static class ConditionalRegionScanner
                 case "else" or "elif":
                     NoteBranchStart(tokens, branchStart, i, ref elseBranch, ref otherBranch);
 
-                    if (ClassifyBranch(tokens, branchStart, i, BlockAllowed, macros) is { } branchShape)
+                    if (ClassifyBranch(tokens, branchStart, i, BlockAllowed, macros, shifting) is { } branchShape)
                     {
                         // 分岐ごとに文を複製するとき (条件の巻き上げ) は、領域の後ろから文の切れ目を探す。
                         end = FindRegionEnd(tokens, i + 1);
@@ -202,7 +214,7 @@ internal static class ConditionalRegionScanner
                         return ConditionalRegionLayout.NotSelfContained;
                     }
 
-                    return ClassifyBranch(tokens, branchStart, i, BlockAllowed, macros)
+                    return ClassifyBranch(tokens, branchStart, i, BlockAllowed, macros, shifting)
                         ?? (definesMacros ? ConditionalRegionLayout.DefinesMacros : ConditionalRegionLayout.Mergeable);
 
                 default:
@@ -263,6 +275,7 @@ internal static class ConditionalRegionScanner
     /// <param name="end">分岐の終了位置 (この位置は含まない)。</param>
     /// <param name="blockAllowed"><c>{</c> で始まる分岐を並べてよいかを求める (<see cref="AllowsBlockBranch"/>)。前を数えるので、要るときだけ呼ぶ。</param>
     /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
+    /// <param name="shifting">どの分岐でも括弧の増え方が同じ内側の領域。<c>#if</c> の <c>#</c> の位置で参照する (<see cref="TryReadShiftingRegion"/>)。</param>
     /// <returns>並べられない理由。並べられる場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
@@ -294,7 +307,8 @@ internal static class ConditionalRegionScanner
         int start,
         int end,
         Func<bool> blockAllowed,
-        Func<string, MacroShape?>? macros)
+        Func<string, MacroShape?>? macros,
+        Dictionary<int, ShiftingRegion>? shifting = null)
     {
         int brace = 0;
         int paren = 0;
@@ -306,6 +320,18 @@ internal static class ConditionalRegionScanner
         {
             if (IsDirectiveStart(tokens, i, out _))
             {
+                if (shifting is not null && shifting.TryGetValue(i, out ShiftingRegion? shift))
+                {
+                    // 分岐のどれか 1 つ分だけ数える。終わりのトークンは分岐ごとに違うので、文の切れ目とはみなさない。
+                    brace += shift.Brace;
+                    paren += shift.Paren;
+                    bracket += shift.Bracket;
+                    first ??= shift.StartsWithBrace ? ShaderSyntaxKind.OpenBraceToken : ShaderSyntaxKind.IdentifierToken;
+                    last = ShaderSyntaxKind.IdentifierToken;
+                    i = shift.End - 1;
+                    continue;
+                }
+
                 i = SkipDirectiveLine(tokens, i) - 1;
                 continue;
             }
@@ -519,6 +545,87 @@ internal static class ConditionalRegionScanner
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// どの分岐も括弧の増え方が同じ内側の領域。
+    /// </summary>
+    /// <param name="End">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="Brace">分岐 1 つで増える <c>{</c> の数。</param>
+    /// <param name="Paren">分岐 1 つで増える <c>(</c> の数。</param>
+    /// <param name="Bracket">分岐 1 つで増える <c>[</c> の数。</param>
+    /// <param name="StartsWithBrace"><c>{</c> で始まる分岐があるか。</param>
+    private sealed record ShiftingRegion(int End, int Brace, int Paren, int Bracket, bool StartsWithBrace);
+
+    /// <summary>
+    /// 内側の領域が、どの分岐でも括弧の増え方が同じで、その数が 0 でないかを調べる。
+    /// </summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start">領域の最初の分岐の先頭。</param>
+    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
+    /// <returns>その形であれば、括弧の増え方。そうでなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 呼び出す関数の名前だけを書き分ける領域 (HDRP の LitBuiltinData.hlsl の <c>#ifndef LAYERED_LIT_SHADER</c> / <c>ComputeLayerTexCoord(</c> /
+    /// <c>#else</c> / <c>ComputeLayerTexCoord0(</c> / <c>#endif</c> の後ろに実引数が続く形) は、それだけでは構文の単位で閉じていない。
+    /// どの分岐を選んでも <c>(</c> が 1 つ増えるので、外側の分岐が残りの実引数と <c>)</c> を含んでいれば、外側の分岐は閉じている。
+    /// 以前は内側が閉じていないので外側も並べず (<c>#ifdef _EMISSIVE_COLOR_MAP</c>)、構成ごとに展開していた。
+    /// </para>
+    /// <para>
+    /// 内側の領域そのものは、処理するときに、条件が構成によらない場合は分岐を 1 つ選び、構成による場合は文ごと複製して並べる (条件の巻き上げ)。
+    /// </para>
+    /// <para>
+    /// 次のものは対象にしない: <c>#else</c> が存在しない (選ばれない場合は括弧が増えない)、括弧が増えない (分岐の中で文が切れているかを外側から判定できない)、
+    /// さらに入れ子の条件・<c>#define</c>・<c>#include</c> などの指令を含む。
+    /// </para>
+    /// </remarks>
+    private static ShiftingRegion? TryReadShiftingRegion(
+        ImmutableArray<ShaderSyntaxToken> tokens,
+        int start,
+        int end,
+        Func<string, MacroShape?>? macros)
+    {
+        (int Brace, int Paren, int Bracket)? depth = null;
+        int branch = start;
+        bool hasElse = false;
+        bool startsWithBrace = false;
+
+        for (int i = start; i < end; i++)
+        {
+            if (!IsDirectiveStart(tokens, i, out string? name))
+            {
+                continue;
+            }
+
+            if (name is not ("else" or "elif" or "endif"))
+            {
+                return null;
+            }
+
+            (int Brace, int Paren, int Bracket) branchDepth = CountDepth(tokens, branch, i, macros);
+
+            if (depth is { } expected ? expected != branchDepth : branchDepth == (0, 0, 0))
+            {
+                return null;
+            }
+
+            depth = branchDepth;
+            startsWithBrace |= branch < i && tokens[branch].Kind == ShaderSyntaxKind.OpenBraceToken;
+            hasElse |= name == "else";
+
+            if (name == "endif")
+            {
+                return hasElse
+                    ? new ShiftingRegion(end, branchDepth.Brace, branchDepth.Paren, branchDepth.Bracket, startsWithBrace)
+                    : null;
+            }
+
+            branch = SkipDirectiveLine(tokens, i);
+            i = branch - 1;
+        }
+
+        return null;
     }
 
     /// <summary>範囲の括弧の増減を数える。指令の行は数えない。</summary>

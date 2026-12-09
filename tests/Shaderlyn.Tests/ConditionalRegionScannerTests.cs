@@ -216,6 +216,43 @@ public sealed class ConditionalRegionScannerTests
                 """));
     }
 
+    /// <summary>
+    /// 呼び出す関数の名前だけを書き分ける内側の領域は、外側の分岐が実引数と <c>)</c> を含んでいれば、外側を並べてよい形と判定することを検証する。
+    /// </summary>
+    /// <remarks>HDRP の LitBuiltinData.hlsl の <c>#ifndef LAYERED_LIT_SHADER</c> / <c>ComputeLayerTexCoord(</c> の形。</remarks>
+    [Fact]
+    public void 入れ子のどの分岐も同じだけ括弧を開くなら外側は並べてよい()
+    {
+        Assert.Equal(
+            ConditionalRegionLayout.Mergeable,
+            Scan("""
+                #ifdef A
+                    float4 x = 0;
+                #ifndef B
+                    Compute(
+                #else
+                    Compute0(
+                #endif
+                        x, 1);
+                #endif
+                """));
+    }
+
+    /// <summary>
+    /// 内側の領域の分岐ごとに括弧の増え方が違う場合、<c>#else</c> が存在しない場合、さらに入れ子の条件を含む場合は、外側も並べないことを検証する。
+    /// </summary>
+    /// <param name="inner">内側の領域。</param>
+    [Theory]
+    [InlineData("#ifndef B\n    Compute(\n#else\n    Compute0((x,\n#endif\n")]
+    [InlineData("#ifndef B\n    Compute(\n#endif\n")]
+    [InlineData("#ifndef B\n    Compute(\n#else\n    Compute0(\n#ifdef C\n#endif\n#endif\n")]
+    public void 入れ子の分岐ごとに括弧の増え方が違えば外側も並べない(string inner)
+    {
+        Assert.Equal(
+            ConditionalRegionLayout.NotSelfContained,
+            Scan("#ifdef A\n    float4 x = 0;\n" + inner + "        x, 1);\n#endif\n"));
+    }
+
     [Fact]
     public void 分岐が3つ以上でも形が整っていれば並べる()
     {

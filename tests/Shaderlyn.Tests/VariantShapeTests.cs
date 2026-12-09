@@ -1175,10 +1175,14 @@ public sealed class VariantShapeTests
     /// <remarks>
     /// 1 つ目は HDRP の BuiltinUtilities.hlsl の、<c>#ifdef DEBUG_DISPLAY</c> / <c>if (…)</c> / <c>#endif</c> の後ろが関数の呼び出しの文の形。
     /// 2 つ目は HDRP の Lit.hlsl の、<c>#if HAS_REFRACTION</c> の中で実引数の途中を <c>#ifdef _REFRACTION_THIN</c> で書き分ける形。
+    /// 3 つ目と 4 つ目は HDRP の LitBuiltinData.hlsl の、<c>#ifdef _EMISSIVE_COLOR_MAP</c> の中で呼び出す関数の名前を <c>#ifndef LAYERED_LIT_SHADER</c> で書き分ける形。
+    /// 内側の条件がキーワードの場合 (3 つ目) と、どの構成でも同じ場合 (4 つ目) を確認する。
     /// </remarks>
     [Theory]
     [InlineData("#ifdef _INNER\n    if (n > 1)\n#endif\n        r = G(m, n);\n")]
     [InlineData("    r = G(m,\n#ifdef _INNER\n        n,\n#else\n        m,\n#endif\n        n);\n")]
+    [InlineData("#ifndef _INNER\n    r = G(\n#else\n    r = G(m,\n#endif\n        m, n);\n")]
+    [InlineData("#ifndef _LAYERED\n    r = G(\n#else\n    r = G(m,\n#endif\n        m, n);\n")]
     public void 並べた分岐の中の文の途中の分岐も並べる(string inner)
     {
         ShaderCompilation compilation = Compile(
