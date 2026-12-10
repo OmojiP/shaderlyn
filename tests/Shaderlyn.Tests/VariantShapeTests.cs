@@ -391,14 +391,22 @@ public sealed class VariantShapeTests
             ConditionOfDeclaration(compilation, "_Either"));
     }
 
+    /// <summary>
+    /// 分岐の中で定義したマクロを分岐の外で使用する文は、定義が存在する構成と存在しない構成に複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// _A が無い構成では USE_A は定義されていない。1 通りに展開したまま並べると、その構成の展開を取り違える。
+    /// 以前は _A の値ごとの木を作っていた。解析しているファイルの条件付きの 1 つだけの定義も複製に使用するので、木を作らずに済む。
+    /// </remarks>
     [Fact]
-    public void 分岐の中で定義したマクロを分岐の外でも使うならバリアントを作る()
+    public void 分岐の中で定義したマクロを分岐の外で使用する文は定義の有無で複製して並べる()
     {
-        // _A が無い構成では USE_A は定義されていない。並べたままでは、その構成の展開を取り違える。
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _ _A\n#ifdef _A\n#define USE_A 1\nfloat G() { return USE_A; }\n#endif\nfloat F() { return USE_A; }");
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
 
-        Assert.Equal("_A", DescribeVariants(compilation));
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Contains("F ( ) { return 1 ; return USE_A ; }", text, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1410,6 +1418,66 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 解析しているファイルが条件付きで 1 つだけ定義した別名のマクロを使用する文を、定義が存在する構成と存在しない構成に複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSpatialAccumulation.usf の <c>#if CONFIG_INPUT_TEXTURE_COUNT &gt; 1</c> / <c>FSSDTexture2D SignalInput_Textures_1;</c> /
+    /// <c>#else</c> / <c>#define SignalInput_Textures_1 SignalInput_Textures_0</c> / <c>#endif</c> の形。
+    /// 以前はヘッダの定義だけを複製し、この名前を使用する文のために、定義の条件のシンボルを並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 条件付きで1つだけ定義した別名のマクロを使用する文は複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TWO\nTexture2D T0;\n#ifdef _TWO\nTexture2D T1;\n#else\n#define T1 T0\n#endif\n"
+            + "float4 F()\n{\n    float4 a = T1.Load(int3(0, 0, 0));\n    return a;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Contains("T1 . Load", string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 解析しているファイルが条件付きで 1 つだけ定義したマクロは、<c>#if</c> の条件では今までどおりに読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DiffuseIndirectComposite.usf の形。<c>CONFIG_SIGNAL_PROCESSING</c> を値ごとの領域でだけ定義し、
+    /// 取り込む SSDSignalFramework.ush が <c>#if CONFIG_SIGNAL_PROCESSING == …</c> で関数の本体を書き分ける。
+    /// 条件でも定義ごとに読むと、既定の木で本体の無い関数が残って構文の誤りになり、この例では値ごとの木も増えた。
+    /// コードで使用する DUMMY は、定義の有無で文を複製して並べる。
+    /// </remarks>
+    [Fact]
+    public void 条件付きで1つだけ定義したマクロを条件で使用しても値ごとの木を増やさない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SSGI _PROBE\n#if defined(_SSGI)\n#define SP 6\n#define DUMMY 1\n#elif defined(_PROBE)\n#define SP 6\n#else\n#endif\n"
+            + "float H() { return DUMMY; }\n#if defined(_SSGI) || defined(_PROBE)\nfloat F(float x)\n#if SP == 0\n{ return x; }\n#elif SP == 6\n{ return 2 * x; }\n#else\n#error bad\n#endif\n#endif\n");
+
+        Assert.Empty(compilation.Programs.Concat(compilation.SymbolVariants).SelectMany(p => p.Tree.Diagnostics));
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐の中の文でも、条件付きで 1 つだけ定義した別名のマクロを使用する文を複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// SSDSpatialAccumulation.usf の <c>MainCS</c> の終わりの <c>#if DIM_STAGE == STAGE_FINAL_OUTPUT …</c> の中の
+    /// <c>if (MultiplexId == 1) SignalOutput_UAVs_1[…] = OutColor;</c> の形。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐の中でも条件付きで1つだけ定義した別名のマクロを使用する文は複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TWO\n#pragma multi_compile _ _FINAL\nRWTexture2D<float4> U0;\n#ifdef _TWO\nRWTexture2D<float4> U1;\n#else\n#define U1 U0\n#endif\n"
+            + "void F(uint i, float4 c)\n{\n#ifdef _FINAL\n    {\n        if (i == 0) U0[uint2(0, 0)] = c;\n        if (i == 1) U1[uint2(0, 0)] = c;\n    }\n#else\n    {\n        U0[uint2(1, 1)] = c;\n    }\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
     /// </summary>
     /// <remarks>
@@ -1907,8 +1975,9 @@ public sealed class VariantShapeTests
     [Fact]
     public void バリアントにしか無いノードにもその木で並べた分岐の条件が付く()
     {
-        // A_ON をコードで使うので _A は並べずに展開し直す。_A の木にしか #ifdef _H の中身が無い。
-        ShaderCompilation compilation = Compile(
+        // A_ON をコードで使うので _A は並べずに展開し直す (条件の巻き上げを切る。巻き上げると、使用する文を定義の有無で複製して並べる)。
+        // _A の木にしか #ifdef _H の中身が無い。
+        ShaderCompilation compilation = CompileWithoutHoisting(
             "#pragma multi_compile _ _A\n#pragma multi_compile _ _H\n#ifdef _A\n#define A_ON 1\n#endif\nfloat G() { return A_ON; }\n"
             + "float F() {\n    float m = 0;\n#ifdef _H\n#ifdef _A\n    float k = 5;\n#endif\n#endif\n    return m;\n}");
 

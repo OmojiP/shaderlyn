@@ -1986,7 +1986,7 @@ internal sealed partial class ShaderPreprocessor
         if (!reading.UseMacroConditions
             || index >= line.Length
             || line[index].Kind != ShaderSyntaxKind.IdentifierToken
-            || GetHoistableDefinitions(line[index].Text, checkCallForm: false, anyCount: true) is not { } definitions
+            || GetHoistableDefinitions(line[index].Text, checkCallForm: false, anyCount: true, inCondition: true) is not { } definitions
             || definitions.Any(d => d.Definition is { IsFunctionLike: true }))
         {
             return null;
@@ -2360,7 +2360,7 @@ internal sealed partial class ShaderPreprocessor
                     continue;
                 }
 
-                if (GetHoistableDefinitions(name, checkCallForm: false, anyCount: true) is { } definitions)
+                if (GetHoistableDefinitions(name, checkCallForm: false, anyCount: true, inCondition: true) is { } definitions)
                 {
                     foreach ((SymbolCondition condition, MacroDefinition? definition) in definitions)
                     {

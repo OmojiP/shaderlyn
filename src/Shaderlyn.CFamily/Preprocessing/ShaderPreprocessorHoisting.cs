@@ -809,16 +809,20 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="checkCallForm">関数形式マクロが呼び出しの形で書かれているかを確かめるかどうか。</param>
     /// <param name="anyCount">定義の数を上限と比較しないかどうか。<paramref name="within"/> を渡した場合は使用しない。</param>
     /// <param name="within">使用する位置の条件 (囲む並べた分岐の条件)。渡した場合は、この条件と同時に成り立つ分岐に絞り、条件を掛け合わせて返す。</param>
+    /// <param name="inCondition">
+    /// <c>#if</c> の条件を読むために求めるかどうか。その場合は、解析しているファイルの条件付きの 1 つだけの定義を返さない (ヘッダの定義は返す)。
+    /// </param>
     private List<(SymbolCondition Condition, MacroDefinition? Definition)>? GetHoistableDefinitions(
         string name,
         bool checkCallForm = true,
         SymbolCondition? within = null,
-        bool anyCount = false)
+        bool anyCount = false,
+        bool inCondition = false)
     {
         // 解析しているファイルと利用者のヘッダの定義を先に見る。利用者のヘッダの定義は、どちらの記録にもある。
         bool fromHeader = false;
 
-        // 利用者のヘッダが並べた分岐の中で書いた定義だけで、本体が 1 通りの場合は、ヘッダの記録を見る (IsWholeInHeaderRecord)。解析しているファイルの記録では定義が 1 つなので複製に使用しない。
+        // 利用者のヘッダが並べた分岐の中で書いた定義だけで、本体が 1 通りの場合は、ヘッダの記録を見る (IsWholeInHeaderRecord)。ヘッダの記録には、取り込みごとの定義の条件が入っている。
         // ヘッダの記録は、条件付きの 1 つだけの定義も返す (定義が存在する構成と存在しない構成に複製する)。
         // Unreal の SceneData.ush は、頂点ファクトリで値の変わる USE_INSTANCE_CULLING の分岐の中でだけ USE_DITHERED_LOD_TRANSITION を定義し、
         // LocalVertexFactoryCommon.ush の NEEDS_PER_INSTANCE_PARAMS の本体が参照する。以前はその条件を読めず、頂点ファクトリを並べ直していた。
@@ -859,8 +863,15 @@ internal sealed partial class ShaderPreprocessor
                 }),
         ];
 
-        // ヘッダの定義が条件付きの 1 つだけの場合は、定義が存在する構成と存在しない構成に複製する。
-        bool single = fromHeader && definitions.Count == 1;
+        // 定義が条件付きの 1 つだけの場合は、定義が存在する構成と存在しない構成に複製する。
+        // 解析しているファイルの定義も同じである。Unreal の SSDSpatialAccumulation.usf は、
+        // #if CONFIG_INPUT_TEXTURE_COUNT > 1 / FSSDTexture2D SignalInput_Textures_1; / #else / #define SignalInput_Textures_1 SignalInput_Textures_0 / #endif と書く。
+        // 以前はヘッダの定義だけを複製し、この名前を使用する文のために、定義の条件のシンボルを並べ直していた。
+        // ただし #if の条件を読む場合は、今までどおりヘッダの定義だけにする。Unreal の DiffuseIndirectComposite.usf は
+        // CONFIG_SIGNAL_PROCESSING を DIM_APPLY_DIFFUSE_INDIRECT の値ごとの領域 (並べない) でだけ定義し、並べた #if DIM_APPLY_DIFFUSE_INDIRECT の中で
+        // 取り込む SSDSignalFramework.ush が #if CONFIG_SIGNAL_PROCESSING == … で関数の本体を書き分ける。定義ごとに条件を読むと、既定の木では
+        // どの分岐も成り立たずに #error の分岐を通り、本体の無い関数が残って構文の誤りになった。
+        bool single = definitions.Count == 1 && (fromHeader || !inCondition);
 
         if ((definitions.Count < 2 && !single)
             || definitions.Any(d => d.Condition.IsUnknown || d.Condition.IsAlways)
