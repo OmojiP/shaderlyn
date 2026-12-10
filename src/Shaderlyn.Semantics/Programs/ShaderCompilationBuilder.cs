@@ -585,44 +585,11 @@ internal static class ShaderCompilationBuilder
             : path => !modules.Contains(path) && !modules.Contains(Path.GetFullPath(path)) && isUserInclude(path);
     }
 
-    /// <summary>追加で展開するシンボルを選ぶ。</summary>
-    /// <param name="tree">既定の構成での解析結果。</param>
-    /// <param name="variants">その木から読んだ構成の空間。</param>
-    /// <param name="text">解析対象のソーステキスト。</param>
-    /// <param name="defaults">既定の構成で定義するシンボル。1 つだけ有効にした構成は既定の構成と同じなので作らない。</param>
-    /// <param name="includedSymbols">取り込んだヘッダ自身が宣言したシンボル。</param>
-    /// <param name="macroConflicts">
-    /// 並べた分岐のマクロが使われたために、並べる対象から外して展開し直したシンボル。
-    /// 並べる対象でないシンボルの条件は、並べられなかったとも記録されないので、ここから拾う。
-    /// </param>
-    /// <returns>展開するシンボル。優先する順に並べる。上限は <see cref="PlanExpansions"/> が当てる。</returns>
+    /// <summary>同じ木に分岐を残せず、別構成での展開が必要なシンボルを選ぶ。</summary>
     /// <remarks>
-    /// <para>
-    /// そのファイル自身が条件で見ているシンボルだけを対象にする。
-    /// Unity 同梱の URP シェーダーは 40 を超えるシンボルを宣言することがあり、
-    /// すべてを展開すると現実的な時間で終わらない。
-    /// 一方、そのファイルの条件が見ていないシンボルを有効にしても、
-    /// そのファイルのコードは 1 行も変わらない。
-    /// </para>
-    /// <para>
-    /// 宣言されていないシンボルは対象にしない。
-    /// 宣言が無ければ切り替えようがなく、その分岐は決して通らない
-    /// (それ自体は CF0201 が報告する)。
-    /// </para>
-    /// <para>
-    /// 並び順を名前で固定するのは、上限に達したときにどれが選ばれるかを
-    /// 実行のたびに変えないためである。
-    /// </para>
-    /// <para>
-    /// ヘッダでしか条件に現れないキーワードも、そこで並べられなければ構成を作る。
-    /// <c>.shader</c> で宣言して共通の <c>.hlsl</c> の機能だけを切り替える運用では、
-    /// 解析しているファイルに条件が 1 つも無い。上限に達したときに落ちるのは、これらからにする。
-    /// </para>
-    /// <para>
-    /// 条件に書かれた論理積は、そのまま 1 つの構成として作る。
-    /// <c>#if defined(_A) &amp;&amp; defined(_B)</c> の中は、どちらか一方だけの構成には現れない。
-    /// 組み合わせをすべて作れば構成は 2ⁿ になるが、書かれている組だけなら書いた数で収まる。
-    /// </para>
+    /// 宣言済みで条件に現れるシンボルと、マクロの競合で統合対象から除いたシンボルを候補にする。
+    /// 入力ファイルの条件を取り込み先より優先し、明示された論理積は組のまま候補にする。
+    /// 展開数の上限に達した場合も選択が変わらないよう、同じ優先度では名前順に並べる。
     /// </remarks>
     private static ImmutableArray<ImmutableArray<string>> SelectVariantSymbols(
         ShaderSyntaxTree tree,
@@ -1116,50 +1083,11 @@ internal static class ShaderCompilationBuilder
                || other._declared.Overlaps(_identifiers);
     }
 
-    /// <summary>条件に書かれた論理積のうち、構成として作るものを選ぶ。</summary>
-    /// <param name="result">展開の結果。</param>
-    /// <param name="declared">宣言されているシンボル。</param>
-    /// <param name="alreadyMerged">両方の分岐を 1 つの木に残せたシンボル。</param>
-    /// <param name="defaults">既定の構成で定義するシンボル。</param>
-    /// <param name="singles">1 つずつの構成として作るシンボル。</param>
-    /// <param name="constraints">宣言から分かる構成の制約。</param>
-    /// <param name="filePath">解析しているファイル。ここに書かれた条件の組を先に置く。</param>
-    /// <returns>構成として作る組。並び順は決定的である。</returns>
+    /// <summary>条件式の論理積を満たすため、追加で展開するシンボルの組を選ぶ。</summary>
     /// <remarks>
-    /// <para>
-    /// 組の中のシンボルは、すべて宣言されていなければならない。
-    /// 宣言の無いシンボルは切り替えようがない (それ自体は CF0201 が報告する)。
-    /// </para>
-    /// <para>
-    /// 両方の分岐を並べたシンボルが混ざっていてもよい。
-    /// 並べた <c>#ifdef _A</c> の中の、並べられなかった <c>#ifdef _B</c> は、
-    /// 既定の構成では <c>_B</c> が無いので読み飛ばされ、<c>_B</c> の構成では <c>_A</c> が無いので読み飛ばされる。
-    /// 組の全部を並べたなら、その領域は既定の構成の木に載っているので作らない。
-    /// </para>
-    /// <para>
-    /// 同じ宣言に並べたシンボルどうしの組は作らない。
-    /// <c>#pragma multi_compile _ _X _Y</c> の <c>_X</c> と <c>_Y</c> は同時に有効にならない。
-    /// 取り込んだヘッダの宣言も見る (展開の途中では、このブロック自身の宣言しか見ていない)。
-    /// </para>
-    /// <para>
-    /// 既定の構成で定義するシンボルは組から除く。
-    /// <c>#pragma multi_compile MODE_A MODE_B</c> の <c>MODE_A</c> は既定の構成で定義してあるので、
-    /// <c>MODE_A</c> と <c>_X</c> の組は <c>_X</c> だけの構成と同じである。
-    /// </para>
-    /// <para>
-    /// 1 つだけの組も、1 つずつの構成に無ければ作る。
-    /// <c>#ifdef MODE_A ... #else</c> の <c>#else</c> は <c>MODE_B</c> を有効にしないと通らないが、
-    /// 条件に <c>MODE_B</c> が書かれていなければ、1 つずつの構成の候補には入らない
-    /// (<see cref="SymbolConstraints.EnumerateRequiredCombinations"/>)。
-    /// </para>
-    /// <para>
-    /// このファイルに書かれた条件の組を先に置く。
-    /// 取り込んだヘッダに書かれた条件の組も作るが、上限に達したときに落ちるのはヘッダ側からにする。
-    /// </para>
-    /// <para>
-    /// 並び順は、組の中身を並べた文字列で固定する。
-    /// 上限に達したときにどれが落ちるかを、実行のたびに変えない。
-    /// </para>
+    /// 未宣言または成立不能な組を除き、既定で定義するシンボルを取り除く。
+    /// 全シンボルの分岐を同じ木に残せた組や、単独のバリアントで扱える組は省く。
+    /// 入力ファイルの条件を取り込み先より優先し、同じ優先度ではシンボル名で順序を固定する。
     /// </remarks>
     private static IEnumerable<ImmutableArray<string>> SelectVariantCombinations(
         PreprocessResult result,
@@ -1686,39 +1614,11 @@ internal static class ShaderCompilationBuilder
             ? macros.ContainsKey(name)
             : macros.ContainsKey(symbol);
 
-    /// <summary>並べた分岐のマクロがコードとして展開されたら、そのシンボルを並べずに展開し直す。</summary>
-    /// <param name="environment">環境。単位のコードを読む言語を与える。</param>
-    /// <param name="unit">対象の単位。</param>
-    /// <param name="options">プリプロセッサの設定。</param>
-    /// <param name="syntaxTimings">段ごとの時間を受け取る先。測らない場合は <see langword="null"/>。</param>
-    /// <param name="removed">並べる対象から外したシンボル。名前順に並ぶ。</param>
-    /// <returns>展開して得た構文木。</returns>
+    /// <summary>マクロの競合が発生しなくなるまで、原因のシンボルを統合対象から除いて展開し直す。</summary>
     /// <remarks>
-    /// <para>
-    /// 並べてよいかは、展開してみるまで分からない。
-    /// 分岐の中の <c>#define</c> は、条件の中でしか使われていなければ並べてよい。
-    /// コードの中で使われていないことは、このファイルのトークンを見れば分かるが、
-    /// 取り込むヘッダが使うかどうかは並べるかを決める時点では分からない。
-    /// </para>
-    /// <para>
-    /// 先回りして諦めるのではなく、展開してから事実で判断する。
-    /// 実際に展開されたシンボルだけを並べる対象から外し、そのブロックを展開し直す
-    /// (<see cref="PreprocessResult.MergedMacroConflicts"/>)。
-    /// </para>
-    /// <para>
-    /// 有効にすると環境のマクロが変わるシンボルも並べない (<see cref="IShaderEnvironment.PrepareVariant"/>)。
-    /// Unity の <c>#pragma target 4.5 DOTS_INSTANCING_ON</c> は、<c>DOTS_INSTANCING_ON</c> の構成だけを <c>SHADER_TARGET</c> 45 でコンパイルする。
-    /// 並べると、その分岐の中の <c>#if (SHADER_TARGET &lt; 45)</c> を既定の構成の値 (<c>#pragma target 2.0</c> なら 20) で読み、
-    /// URP の <c>UnityInstancing.hlsl</c> の「4.5 以上が要る」<c>#error</c> に到達したことにしていた (Unity 6.6 の URP の Lit など)。
-    /// 並べなければ、そのシンボルを有効にした構成を、環境が調整したマクロで展開し直す。
-    /// これも、指令 (<c>#pragma target</c>) は取り込んだヘッダにも書けるので、展開してから判断する。
-    /// </para>
-    /// <para>
-    /// 値を持つシンボルは、値の一部だけを外さない。外す場合は、その名前の値をすべて外す (<see cref="WithWholeValueAxes"/>)。
-    /// </para>
-    /// <para>
-    /// 繰り返しは、外したシンボルが増えなくなるまで。並べる対象は毎回減るので必ず終わる。
-    /// </para>
+    /// ヘッダを展開して初めて分かるマクロの使用や、<c>#pragma target</c> のように構成次第で変わる環境マクロがあるため、
+    /// 初回の展開結果と <see cref="IShaderEnvironment.PrepareVariant"/> を使用して除外を判断する。
+    /// 値を持つシンボルを除外する場合は、その全値を除く。除外が増えなくなった時点で終了する。
     /// </remarks>
     private static ShaderSyntaxTree ParseWithoutMergedMacroConflicts(
         IShaderEnvironment environment,

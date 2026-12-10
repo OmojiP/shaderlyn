@@ -4,36 +4,10 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>関数や文の頭で分かれる <c>#if</c> を、関数や文の全体の外へ巻き上げて並べ替える。</summary>
+/// <summary>関数や制御文の途中で分かれる条件を、単位全体の分岐に巻き上げる。</summary>
 /// <remarks>
-/// <para>
-/// <code>
-/// void Encode(float4 color                #if defined(_A)
-///     , out float4 out0                    void Encode(float4 color, out float4 out0, out float4 out1) { … }
-/// #if defined(_A)                    →    #else
-///     , out float4 out1                    void Encode(float4 color, out float4 out0) { … }
-/// #endif                                   #endif
-/// ) { … }
-/// </code>
-/// 仮引数の並びの中の <c>#if</c> を、関数の全体を囲む <c>#if</c> に書き換える。
-/// どの構成でも、通る側の関数は元と同じトークンの並びになるので、書き換えても意味は変わらない。
-/// 書き換えたトークンは、元のファイルの続きとしてもう一度前処理する。囲んだ <c>#if</c> を並べるか、
-/// 関数の本体の中の <c>#if</c> をどう扱うかは、今までと同じ処理が決める。
-/// 意味の検査も、<c>#if</c> で書き分けた多重定義と同じ形として扱える (仮引数の条件を見なくて済む)。
-/// </para>
-/// <para>
-/// 並びの中の <c>#if</c> が複数あれば、書き換えた関数の中でもう一度書き換える (条件の組ごとに関数が並ぶ)。
-/// 組の数が <see cref="MaxRewrittenCopies"/> を、トークンの数が <see cref="MaxRewrittenTokens"/> を超える場合は書き換えない。
-/// 以前は構文の単位で閉じていない領域として並べず (RegionNotSelfContained)、構成ごとに展開していた
-/// (URP の DBuffer.hlsl の <c>EncodeIntoDBuffer</c>、HDRP のパスの <c>Frag</c>)。
-/// </para>
-/// <para>
-/// 対象は、最初の <c>{</c> より前 (関数や文の頭) にある <c>#if</c> である。本体の中の <c>#if</c> はそのまま残す。
-/// 括弧の外の <c>#if</c> は、構文の単位で閉じていないものだけを書き換える。<c>if</c> の頭だけを分ける形がこれにあたる
-/// (URP の Lighting.hlsl の <c>#ifdef _LIGHT_LAYERS</c> / <c>if (IsMatchingLightLayer(…))</c> / <c>#endif</c> / <c>{ … }</c>。
-/// <c>if</c> 付きの文と <c>if</c> なしのブロックが並ぶ)。
-/// 1 つの文の中で閉じる形は、先に文の複製 (<see cref="TryHoistRegion"/>) が扱う。
-/// </para>
+/// 構成ごとのトークン列を保って複製し、元のファイルの続きとして前処理する。
+/// 本体の条件は複製後に処理する。複製数やトークン数が上限を超える場合は巻き上げを見送る。
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {

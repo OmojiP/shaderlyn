@@ -11,38 +11,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>使っている変数の宣言が、その構成に存在するかを検査する (CF0315)。</summary>
+/// <summary>使用する構成にグローバル変数の宣言が存在するかを検査する (CF0315)。</summary>
 /// <remarks>
-/// <para>
-/// 関数についての CF0311 と同じことを、グローバル変数について見る。
-/// 宣言が <c>#ifdef</c> の中にだけあると、名前はどこかの構成で宣言されているので、
-/// 「宣言されていない識別子」(CF0310) にはならない。
-/// 食い違いは「使う側の条件」と「宣言がある条件」の組み合わせにしか現れない。
-/// </para>
-/// <code>
-/// #ifdef _A
-/// float4 _Tint;               // _A のときだけ
-/// #endif
-/// half4 frag() : SV_Target { return _Tint; }   // 常に使う → !_A のとき宣言が無い
-/// </code>
-/// <para>
-/// 対象はグローバル変数 (定数バッファのメンバーを含む) だけである。
-/// 名前が何を指すかは、使っている位置で解決する (<see cref="ExpressionTypeBinder.ResolveName"/>)。
-/// その位置で局所変数か仮引数を指す名前は見ない。別の関数に同じ名前の局所変数があっても、
-/// ここでグローバル変数を指しているなら検査する。
-/// 局所変数が一部の構成でしか宣言されていなくても、局所変数の候補があれば見送る。
-/// </para>
-/// <para>
-/// 次の場合は判断を見送る。
-/// </para>
-/// <list type="bullet">
-///   <item><description>依存関係が解決できていない</description></item>
-///   <item><description>どの構成でも解析しなかった領域に名前がある。そこで宣言されているかもしれない</description></item>
-///   <item><description>
-///     宣言がバリアントの木にしか無く、既定の木のどこへ足すかも分からない。その宣言の条件が分からない
-///   </description></item>
-///   <item><description>使う側か宣言の側の条件を追えなかった</description></item>
-/// </list>
+/// 定数バッファのメンバーも対象にし、参照位置で局所変数や仮引数の候補がある場合は判定を見送る。
+/// 依存関係が未解決、名前が未解析領域に出現、または参照・宣言の出現条件を特定できない場合も報告しない。
 /// </remarks>
 internal sealed class VariableDeclarationPresenceAnalyzer : SemanticRuleAnalyzer
 {

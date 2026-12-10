@@ -957,37 +957,8 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>並べなかった、構成で分岐が変わる領域の <c>#endif</c> の指令名のトークン (<see cref="FollowsUnmergedIfStatement"/>)。</summary>
     private readonly HashSet<ShaderSyntaxToken> _unmergedRegionEnds = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary><c>else</c> で始まる分岐を持つ領域が、並べなかった領域を含む <c>if</c> 文の続きかを判定する。</summary>
-    /// <param name="tokens">トークン列。</param>
-    /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
-    /// <returns>並べなかった領域を含む <c>if</c> 文の続きであれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <c>else</c> で始まる分岐は、前の <c>if</c> 文の終わりの形によって、文として成り立つかが変わる。
-    /// Unreal の MotionBlurApply.usf は、<c>if (bSkip) { … }</c> の後ろを次のように書き分ける。
-    /// </para>
-    /// <code>
-    /// #if DIM_TILE_CLASSIFICATION == FILTER_TILE_CLASSIFY_GATHER_HALF_RES || …
-    /// else
-    /// #else
-    /// else if (bFastPath)
-    /// #endif
-    /// { … }
-    /// #if DIM_TILE_CLASSIFICATION == FILTER_TILE_CLASSIFY_SCATTER_AS_GATHER_1_VELOCITY_HALF_RES || …
-    /// else
-    /// { … }
-    /// #endif
-    /// </code>
-    /// <para>
-    /// 最初の領域は並べず、既定の構成の分岐 (<c>else</c>) だけを残す。
-    /// 後ろの領域を並べると <c>else { … } else { … }</c> が続き、構文として成り立たない。
-    /// 以前は後ろの領域が構成で定義の変わるマクロを呼ぶため並べておらず、表に出ていなかった。
-    /// </para>
-    /// <para>
-    /// 領域の手前から、括弧の釣り合う範囲を <c>if</c> 文の始まりまで戻り、並べなかった領域の <c>#endif</c> を探す。
-    /// 前の文の終わり (<c>;</c>)、囲むブロックの始まり、<c>else</c> の付かない <c>if</c> のどれかで探すのをやめる。
-    /// </para>
-    /// </remarks>
+    /// <summary><c>else</c> で始まる分岐が、未統合の領域を含む <c>if</c> 文に続くかを判定する。</summary>
+    /// <remarks>統合すると <c>else</c> が二重になる場合があるため、括弧の対応を保って直前の <c>if</c> 文を逆にたどる。</remarks>
     private bool FollowsUnmergedIfStatement(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         if (_unmergedRegionEnds.Count == 0 || !ConditionalRegionScanner.StartsWithElse(tokens, start))
@@ -1215,37 +1186,11 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    /// <summary>コードと、コードで使うマクロの書き分けが同じ分岐にある領域を、並べてよいかを判定する。</summary>
-    /// <param name="start">領域の開始位置。</param>
-    /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
-    /// <returns>並べてよければ <see langword="true"/>。</returns>
+    /// <summary>コードとマクロ定義が同じ分岐にある領域を、巻き上げと併用して統合できるかを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// <code>
-    /// #ifdef _ALPHATEST_ON
-    /// #define CLIP_BODY { clip(v - _Cutoff); }
-    /// float _Cutoff;                 // #define 以外のコード
-    /// #else
-    /// #define CLIP_BODY ;
-    /// #endif
-    /// </code>
-    /// 並べても、マクロを使う文は定義ごとに複製するので、どれか 1 つの構成の展開にはならない。
-    /// 定義はどの分岐のものも条件付きで覚えてある (<see cref="RecordConditionalDefinition"/>)。
-    /// 複製できない使い方 (別のマクロの本体の中、並べた分岐の中、複製を諦めた文) が見つかれば、
-    /// 展開のときにそのシンボルを並べ直す (<see cref="NoteMergedMacroUse"/>)。以前と同じ構成ごとの展開に戻るだけである。
-    /// </para>
-    /// <para>
-    /// 以前はこの領域を並べず、構成ごとに展開していた。文の種類が構成で変わる箇所は CF0103 になっていた。
-    /// <c>#define</c> しか無い領域は、並べずに巻き上げで補えたかを後で決める (<see cref="FindHoistableDefinitions"/>) ので、ここでは扱わない。
-    /// <c>#undef</c> がある領域は扱わない。並べた分岐の <c>#undef</c> は、後ろの分岐のマクロ表を変えてしまう。
-    /// </para>
-    /// <para>
-    /// 取り込んだヘッダの領域も並べる。ヘッダの定義も、並べた分岐の条件と本体を付けて覚える (<see cref="RecordHeaderDefinition"/>)。
-    /// </para>
-    /// <para>
-    /// 入れ子の <c>#if</c> がある領域も並べる。並べた分岐を入れ子の <c>#if</c> が区切っても、
-    /// 分岐全体の範囲を記録するので、分岐をまたぐノードにも条件が付く (CloseBranchRange)。
-    /// </para>
+    /// マクロを使用する文は定義ごとに複製し、複製できなければ <see cref="NoteMergedMacroUse"/> で構成ごとの展開へ戻す。
+    /// 定義だけの領域は <see cref="FindHoistableDefinitions"/> が扱う。<c>#undef</c> は後続分岐のマクロ表を変えるため対象外。
+    /// 入れ子の指令をまたぐノードにも条件を付けられるよう、統合した分岐全体の範囲を記録する。
     /// </remarks>
     private bool CanMergeWithHoisting(int start, int end)
     {

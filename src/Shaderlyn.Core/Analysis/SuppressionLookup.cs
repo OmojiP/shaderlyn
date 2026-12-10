@@ -4,63 +4,18 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Analysis;
 
-/// <summary>ソースコード中の抑制コメントを集めて、どの指摘を抑制するかを判定する。</summary>
+/// <summary>抑制コメントを索引化し、診断が抑制対象かを判定する。</summary>
 /// <remarks>
-/// <para>
-/// 抑制コメントは 5 種類ある。いずれもコメントの中に書く。
-/// </para>
-/// <list type="table">
-///   <item>
-///     <term><c>shaderlyn-disable-next-line [ID...]</c></term>
-///     <description>次の 1 行を抑制する</description>
-///   </item>
-///   <item>
-///     <term><c>shaderlyn-disable-line [ID...]</c></term>
-///     <description>その行を抑制する (行末コメントとして書く)</description>
-///   </item>
-///   <item>
-///     <term><c>shaderlyn-disable [ID...]</c></term>
-///     <description>その行以降を抑制する</description>
-///   </item>
-///   <item>
-///     <term><c>shaderlyn-enable [ID...]</c></term>
-///     <description>抑制を解除する</description>
-///   </item>
-///   <item>
-///     <term><c>shaderlyn-disable-file [ID...]</c></term>
-///     <description>ファイル全体を抑制する</description>
-///   </item>
-/// </list>
-/// <para>
-/// ルール ID を省略すると、そのコメントはすべてのルールに効く。
-/// </para>
-/// <para>
-/// テキストとして走査する。 構文木の trivia を辿らないのは、
-/// ShaderLab と HLSL の両方に、さらに include されたファイルにも
-/// 同じ仕組みで対応するためである。
-/// 抑制の書き方が言語によって変わるのは利用者にとって理不尽であり、
-/// 木の形に依存させると必ずそうなる。
-/// </para>
+/// ShaderLab、埋め込みコード、取り込んだヘッダで共通に扱えるよう、ソーステキストを走査する。
+/// ルール ID の指定が存在しない場合は全ルールが対象になる。
 /// </remarks>
 internal sealed class SuppressionLookup
 {
     /// <summary>抑制コメントの目印。</summary>
     private const string Marker = "shaderlyn-";
 
-    /// <summary>ソーステキストごとの索引を共有するための保管庫。</summary>
-    /// <remarks>
-    /// <para>
-    /// 同じヘッダが多数のファイルから取り込まれるため、
-    /// 索引を毎回作り直すと走査の費用が積み上がる。
-    /// キーは参照であり、内容の比較ではない。
-    /// </para>
-    /// <para>
-    /// キーを弱参照で持つ。
-    /// この保管庫は <see langword="static"/> であり、プロセスの寿命まで残る。
-    /// 編集のたびに新しいソーステキストができる常駐プロセスで強参照にすると、
-    /// 一度解析したテキストがすべて解放されなくなる。
-    /// </para>
-    /// </remarks>
+    /// <summary>取り込み元が異なる場合も、同じソーステキストの索引を共有する。</summary>
+    /// <remarks>編集中の旧テキストを解放できるよう、キーは弱参照で保持する。</remarks>
     private static readonly ConditionalWeakTable<SourceText, SuppressionLookup> Cache = [];
 
     private readonly ImmutableArray<SuppressionRange> _ranges;

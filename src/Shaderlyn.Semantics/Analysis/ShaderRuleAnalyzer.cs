@@ -7,74 +7,19 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Semantics.Analysis;
 
-/// <summary>埋め込み HLSL のノードを見るルールの基底クラス。</summary>
+/// <summary>前処理後のシェーダー構文ノードを検査するアナライザの基底クラス。</summary>
 /// <remarks>
-/// <para>
-/// <see cref="AnalysisContext.RegisterNodeAction{TNode}"/> が歩くのは
-/// ShaderLab の構文木だけである。
-/// 埋め込み HLSL はコードブロックごとに別の構文木になっており、
-/// マクロ展開と <c>#include</c> の解決を経て初めて出来上がる。
-/// ShaderLab の木からは辿れない。
-/// </para>
-/// <para>
-/// この基底クラスは、その間を埋める。
-/// 派生クラスは <see cref="InitializeShader"/> で HLSL のノード型に対して登録するだけでよい。
-/// </para>
-/// <example>
-/// <code>
-/// public sealed class NoHalfAnalyzer : ShaderRuleAnalyzer
-/// {
-///     public override ImmutableArray&lt;DiagnosticDescriptor&gt; SupportedDiagnostics =&gt; [Rule];
-///
-///     protected override void InitializeShader(ShaderAnalysisContext context)
-///         =&gt; context.RegisterNodeAction&lt;TypeSyntax&gt;(c =&gt;
-///         {
-///             if (c.Node.Name == "half4")
-///             {
-///                 c.ReportDiagnostic(Rule, c.Node.Name);
-///             }
-///         });
-/// }
-/// </code>
-/// </example>
-/// <para>
-/// 歩くのは、そのシェーダーが自分で書いたコードだけである。
-/// 取り込んだヘッダの中身は歩かない。他人のコードを指摘しても直しようがなく、
-/// URP のヘッダは 1 ブロックあたり 1 万ノードを超えるため、
-/// 歩くだけで解析時間の大半を使ってしまう。
-/// </para>
-/// <para>
-/// ノードは、それが属する構成の文脈で渡ってくる。
-/// 既定の構成の木に加えて、キーワードを有効にした構成 (バリアント) の木も歩く
-/// (<see cref="ShaderCompilation.EnumerateRuleNodes()"/>)。
-/// <see cref="ShaderNodeAnalysisContext{TNode}.Program"/> はそのノードが属する木であり、
-/// そこから <see cref="ShaderCompilation.GetExpressionTypeBinder"/> を引けば、その構成の型が得られる。
-/// 形は同じでも構成によって型が変わるコード (マクロの中身を切り替えている場合など) を、構成ごとに検査できる。
-/// </para>
-/// <para>
-/// 同じ位置のコードは、Pass と構成の数だけ渡ってくる。
-/// <c>HLSLINCLUDE</c> に書いたコードは各 Pass の木に現れ、どのコードも各構成の木に現れる。
-/// Pass や構成が違えば、同じ位置でも意味 (有効なマクロや型) が違いうるので、それぞれの文脈で渡す。
-/// 渡ってきた回数を数えて集計するルールは、この重複を自分で除くこと。
-/// </para>
-/// <para>
-/// 同じルール・同じ位置・同じ引数の報告は 1 度にまとめる。
-/// どの Pass・どの構成でも同じ誤りなら、その数だけ並べない。
-/// 文面が変わる報告 (構成ごとの型の名前を載せるなど) は、それぞれ残る。
-/// </para>
-/// <para>
-/// そのノードが存在する条件は <see cref="ShaderNodeAnalysisContext{TNode}.Condition"/> で分かる。
-/// 構成の条件が付く報告は <see cref="ShaderNodeAnalysisContext{TNode}.ReportWhen(SymbolCondition, DiagnosticDescriptor, object?[])"/> で出す。
-/// 木の構成を掛け、ありえない構成を除き、同じ位置の報告は Pass と構成をまたいで条件の和をとって 1 件にする
-/// (<see cref="ConditionalReports"/>)。
-/// </para>
+/// <see cref="InitializeShader"/> で登録したアクションを、既定の構成とバリアントの利用者コードに適用する。
+/// <see cref="ShaderNodeAnalysisContext{TNode}.Program"/> を <see cref="ShaderCompilation.GetExpressionTypeBinder"/> に渡すと、その構成で型を評価できる。
+/// 同じ位置のノードが Pass や構成ごとに渡るため、集計時はルール側で重複を除く。
+/// ルール、位置、引数が同じ診断は基底クラスがまとめる。
+/// 出現条件は <see cref="ShaderNodeAnalysisContext{TNode}.Condition"/> で取得する。
+/// <see cref="ShaderNodeAnalysisContext{TNode}.ReportWhen(SymbolCondition, DiagnosticDescriptor, object?[])"/> は成立する構成だけを報告し、同じ診断の条件は論理和でまとめる。
 /// </remarks>
 public abstract class ShaderRuleAnalyzer : DiagnosticAnalyzer
 {
     /// <inheritdoc/>
-    /// <remarks>
-    /// 派生クラスはこれを上書きしない。上書きすると、セマンティックモデルが無い場合に報告しない仕組みが働かなくなる。登録は <see cref="InitializeShader"/> で行うこと。
-    /// </remarks>
+    /// <remarks>アクションは派生クラスの <see cref="InitializeShader"/> で登録する。</remarks>
     public sealed override void Initialize(AnalysisContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

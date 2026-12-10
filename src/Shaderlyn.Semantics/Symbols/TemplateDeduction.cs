@@ -50,34 +50,12 @@ internal readonly record struct TemplateDeductionResult(
     public bool Fails => Conflict is not null || Mismatch is not null;
 }
 
-/// <summary> template の関数の呼び出しで、型引数を実引数から決める (HLSL 2021)。</summary>
+/// <summary>HLSL 2021 の関数テンプレートで、実引数から型引数を推論する。</summary>
 /// <remarks>
-/// <para>
-/// 規則は DXC (<c>-HV 2021</c>) で確かめた。
-/// 仮引数の型が型引数そのもの (<c>T a</c>) なら、実引数の型がそのまま型引数になる。
-/// 同じ型引数に当たる実引数の型は完全に一致しなければならない。
-/// <c>float</c> と <c>half</c>、<c>float3</c> と <c>float</c>、<c>int</c> と <c>uint</c> はどれも呼び出せない。
-/// typedef で同じ型 (<c>dword</c> と <c>uint</c>、<c>float32_t</c> と <c>float</c>) は一致する。
-/// </para>
-/// <para>
-/// 接尾辞の無い数は、<c>float</c> / <c>int</c> とは別の型として推論される。
-/// <c>MaxOf(1.0, k)</c> (<c>k</c> は <c>float</c>) も <c>MaxOf(1, 2.0)</c> も呼び出せない。
-/// 括弧や符号 (<c>-1.0</c>) を付けてもリテラルのままである。式 (<c>k * 2.0</c>) は式の型になる。
-/// </para>
-/// <para>
-/// 仮引数が <c>vector&lt;T, N&gt;</c> なら、実引数のベクトルの基本型が <c>T</c>、成分の数が <c>N</c> になる。
-/// ベクトルでない実引数 (スカラー・行列) や、成分の数が書かれた数と違う実引数は呼び出せない。
-/// </para>
-/// <para>
-/// 型を比べてよいときだけ食い違いと言う。
-/// 数値型の基本型が確かめた範囲 (<see cref="ComparableBaseNames"/>) にあるものと、リテラルだけを比べる。
-/// 構造体や 16 ビットの型の別名は、同じ型かどうかを決めきれないので比べない。
-/// </para>
-/// <para>
-/// HLSL の型の表 (<see cref="HlslTypeClassifier"/>) を直接引く。
-/// <c>template</c> は HLSL 2021 にしか無く、ほかの言語の木にこの推論は現れないためである
-/// (言語の型システムは <see cref="ShaderTypeSystem"/> から尋ねるのが原則)。
-/// </para>
+/// DXC の <c>-HV 2021</c> に従い、同じ型引数に対応する実引数は別名の解決後に一致する必要がある。
+/// 接尾辞のない数値リテラルは <c>float</c> や <c>int</c> とは別の型として扱う。
+/// <c>vector&lt;T, N&gt;</c> はベクトルの要素型と成分数から推論する。
+/// 同一性を特定できる数値型とリテラルだけを比較し、不明な構造体や 16 ビット型の別名では不一致を確定しない。
 /// </remarks>
 internal static class TemplateDeduction
 {

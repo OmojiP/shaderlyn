@@ -204,36 +204,11 @@ internal sealed partial class ShaderPreprocessor
     /// <remarks>同じマクロ表でも、どのマクロが構成によって変わるか、ヘッダのマクロがどの条件で定義されたかが違えば、並べる分岐も条件の読み方も変わる。</remarks>
     private ulong CacheStateHash => _macroTableHash ^ _conditionallyDefinedHash ^ _headerDefinitionsHash;
 
-    /// <summary>取り込んだヘッダのマクロ定義を、定義がある条件とともに覚える。</summary>
-    /// <param name="nameToken">マクロ名のトークン。</param>
+    /// <summary>取り込み先のマクロ定義を、後で巻き上げに使用できるよう条件とともに記録する。</summary>
     /// <remarks>
-    /// <para>
-    /// 並べた分岐の中の定義は、その分岐の条件のもとで定義されたものとして覚える。
-    /// 並べた分岐の外の定義は、すでに条件付きで覚えている名前だけを「常に」として覚え直す。
-    /// すべての名前を覚えると、ヘッダの数千のマクロを抱えることになる。
-    /// </para>
-    /// <para>
-    /// 条件は並べた分岐の条件 (<see cref="CurrentCondition"/>) を使う。
-    /// ヘッダの条件は解析しているファイルのシンボルを経路の条件として読まない (<see cref="TryReadPathCondition"/>) ので、
-    /// 経路の条件では足りない。
-    /// </para>
-    /// <para>
-    /// 定義の本体も覚える。
-    /// 条件 C の下の定義は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮めてから加える。
-    /// 縮めた定義どうしは条件が重ならないので、使用する文を定義ごとに複製できる (条件の巻き上げ。<see cref="GetHoistableDefinitions"/>)。
-    /// 以前は条件しか覚えておらず、ヘッダが並べた分岐で書き分けたマクロをコードで使用すると、
-    /// そのシンボルを並べ直して構成ごとに展開していた (URP の <c>OUTPUT_DBUFFER</c>、HDRP の <c>DEBUG_DISPLAY</c> の分岐)。
-    /// </para>
-    /// </remarks>
-    /// <param name="definition">読み取った定義。</param>
-    /// <param name="skipped">読み飛ばした分岐の定義か。マクロ表には入らないので、記録の今の定義 (<see cref="ConditionalDefinitions.Current"/>) は変えない。</param>
-    /// <remarks>
-    /// <para>
-    /// 巻き上げで補えるかもしれない領域 (<see cref="ConditionalState.RecordsDefinitions"/>) では、定義の条件 (<see cref="CurrentDefinitionCondition"/>) で記録する。
-    /// その領域は並べないので、並べた分岐の条件には領域の条件が入らない。読み飛ばした分岐の定義も記録する。
-    /// まだ記録していない名前は、それまでの定義を「常に」の定義として縮める (定義が書かれない分岐では、それまでの定義が有効なまま)。
-    /// 条件を読めなければ、領域を補えないものにする (<see cref="AbandonDefinitionRecording"/>)。
-    /// </para>
+    /// 新しい定義の条件を先行する定義から除き、定義どうしが同時に成立しないようにする。
+    /// 未統合でも巻き上げ可能な領域では <see cref="CurrentDefinitionCondition"/> を使用し、省略した分岐の定義も記録する。
+    /// <paramref name="skipped"/> の場合、現在の定義とマクロ表は更新しない。
     /// </remarks>
     private void RecordHeaderDefinition(ShaderSyntaxToken nameToken, MacroDefinition definition, bool skipped = false)
     {

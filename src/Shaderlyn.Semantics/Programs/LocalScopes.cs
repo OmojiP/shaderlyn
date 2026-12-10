@@ -17,60 +17,13 @@ namespace Shaderlyn.Semantics.Programs;
 /// </param>
 internal readonly record struct LocalDeclaration(ResolvedTypeName Type, ShaderSyntaxNode Declarator, SymbolCondition Condition);
 
-/// <summary>関数 1 つの中で、名前がどの宣言を指すかを決める。</summary>
+/// <summary>関数内の参照位置から、名前に対応する局所宣言を解決する。</summary>
 /// <remarks>
-/// <para>
-/// 名前の範囲は波括弧ごとに追う。
-/// 使っている位置から外側へたどり、最初に見つかった範囲の宣言を採る。
-/// 範囲を作るのは次の 4 つである。
-/// </para>
-/// <list type="bullet">
-///   <item><description>波括弧 (<see cref="BlockStatementSyntax"/>)。使っている文より前の文の宣言が見える</description></item>
-///   <item><description><c>switch</c> の本体 (<see cref="SwitchStatementSyntax"/>)。波括弧と同じ扱い</description></item>
-///   <item><description>
-///     <c>for</c> の初期化 (<see cref="ForStatementSyntax"/>)。その <c>for</c> 文の中で見え、
-///     囲む波括弧の中ではその <c>for</c> 文より後でも見える (下記)
-///   </description></item>
-///   <item><description>関数の仮引数。関数の中のどこからでも見える</description></item>
-/// </list>
-/// <para>
-/// 前後は文の順番で比べる。文字位置では比べない。
-/// マクロ展開で生まれたトークンはすべて呼び出し位置の範囲を持つので、
-/// マクロが宣言と使用の両方を生むと、位置では前後が決まらない。
-/// </para>
-/// <para>
-/// 条件付きの宣言は、外側の宣言を確実には隠さない。
-/// <c>#ifdef _A</c> の中の <c>float4 a</c> は、<c>_A</c> が無い構成では存在しないので、
-/// そこでは外側の <c>float3 a</c> が見える。
-/// 使う位置で確実に存在する宣言が見つかるまで、外側の範囲の宣言も候補に加える。
-/// 候補の型が割れていれば型を決めず、構成ごとに決める仕組みに任せる
-/// (<see cref="ExpressionTypeBinder.EnumerateAssumptions(ShaderSyntaxNode, ExpressionSyntax, ConditionMap)"/>)。
-/// </para>
-/// <para>
-/// 範囲の規則に載らない場所の宣言は、その名前を判断しない。
-/// 波括弧を書かない <c>if (x) float a;</c> のような宣言は、どの範囲にも属さない。
-/// 位置を決められない宣言があるのに外側の宣言で型を決めると、別の変数の型で判定することになる。
-/// </para>
-/// <para>
-/// GLSL では、波括弧を書かない <c>if</c> / <c>else</c> / <c>while</c> / <c>do</c> / <c>for</c> の本体は、それだけで 1 つの範囲になる
-/// (glslang.y の <c>statement_scoped</c>)。そこに書いた宣言は、ほかのどの文からも見えないので、名前の解決に加えない。
-/// </para>
-/// <para>
-/// 同じ範囲に同じ名前の宣言が複数あれば、使う位置に近い (後に書いた) 宣言を採る。
-/// 条件付きの宣言なら、それが無い構成ではその前の宣言も候補に残す。
-/// </para>
-/// <para>
-/// <c>for</c> の初期化の変数は、囲む波括弧の範囲へ漏れる。
-/// Unity (fxc) が通すのはこの読み方である。ループの後でも見え、
-/// 同じ波括弧の前の同じ名前の宣言より優先する (警告 X3078 "most recent declaration will be used")。
-/// 漏れるのは囲む波括弧までで、その外では見えない。
-/// DXC の <c>-HV 2021</c> は C++ と同じく <c>for</c> 文の中に閉じ込める。コードをコンパイルするコンパイラがどれも DXC の HLSL 2021 なら、閉じ込める
-/// (<see cref="HlslLanguageFeatures.LoopVariableOutsideLoop"/>)。
-/// </para>
-/// <para>
-/// 波括弧を書かない <c>for</c> / <c>if</c> / <c>while</c> の本体にある <c>for</c> の変数は、
-/// 外の文の後で使うと fxc が内部エラーになる。その位置では名前を判断しない。
-/// </para>
+/// マクロ展開でトークンのソース位置が重複するため、宣言と参照の前後関係は文と宣言子の順序で判定する。
+/// 条件付き宣言が存在しない構成では、同じスコープの先行宣言や外側の宣言も候補に残す。
+/// <c>switch</c> の本体は単一のスコープで、仮引数は関数全体から参照できる。
+/// FXC では <c>for</c> の初期化変数が囲むブロックまで有効になる。DXC の HLSL 2021 はループ内に限る。
+/// 波括弧が省略された制御文の中の宣言は GLSL では外から参照できない。範囲を特定できない場合は名前解決を見送る。
 /// </remarks>
 internal sealed class LocalScopes
 {

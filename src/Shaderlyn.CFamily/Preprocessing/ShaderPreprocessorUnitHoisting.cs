@@ -4,37 +4,11 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>条件で中身が変わるマクロを使用する単位が指令を含むなら、単位ごと定義の数だけ複製し、定義の条件で分かれる <c>#if</c> として並べる。</summary>
+/// <summary>指令を含む関数や文を、参照するマクロの定義ごとに複製する。</summary>
 /// <remarks>
-/// <para>
-/// 文の複製 (<see cref="TryHoistConditionalMacro"/>) は、間に指令が無い文しか扱わない。
-/// 関数の頭でマクロを使用し、本体に <c>#if</c> がある関数は、どの切れ目でも複製できず、そのマクロの定義の条件のシンボルを並べ直していた。
-/// </para>
-/// <code>
-/// // HDRP の PostProcessDefines.hlsl が ENABLE_ALPHA で書き分け、TemporalAntialiasing.hlsl が使用する
-/// CTYPE Max3Color(CTYPE a, CTYPE b, CTYPE c)        #if (ENABLE_ALPHA のとき。差し替えた CTYPE は float4)
-/// {                                                  CTYPE Max3Color(CTYPE a, CTYPE b, CTYPE c) { #ifdef ENABLE_ALPHA … #endif }
-/// #ifdef ENABLE_ALPHA                         →      #elif (ENABLE_ALPHA でないとき。CTYPE は float3)
-///     return Max3Float4(a, b, c);                    CTYPE Max3Color(CTYPE a, CTYPE b, CTYPE c) { #ifdef ENABLE_ALPHA … #endif }
-/// #else                                              #endif
-///     return Max3Float3(a, b, c);
-/// #endif
-/// }
-/// </code>
-/// <para>
-/// 複製を、関数の頭の <c>#if</c> を巻き上げた単位 (<see cref="TryRewriteEnclosingUnit"/>) と同じ形で並べる。
-/// 作った <c>#if</c>・<c>#elif</c> は書かれた条件を持たず、分岐の条件は定義の条件である。
-/// 分岐に入るときに、マクロ表のそのマクロの定義を、分岐の条件の下の定義に差し替える。<c>#endif</c> で元に戻す。
-/// 本体の <c>#if</c> は、複製ごとに今までどおり処理する (分岐の条件と合わせて決して成り立たない側は並べない)。
-/// </para>
-/// <para>
-/// 単位の終わりは、マクロを展開したときの形で括弧を数えて探す (<see cref="FindHoistedUnitEnd"/>)。
-/// URP の Lighting.hlsl の <c>LIGHT_LOOP_BEGIN(…)</c> は <c>{</c> を開き、<c>LIGHT_LOOP_END</c> が閉じる。
-/// 書かれたトークンでは括弧が無いので、文の複製はループの途中で切って失敗していた。
-/// </para>
-/// <para>
-/// 単位の中に、<c>#if</c> 系のほかの指令 (<c>#define</c>・<c>#include</c> など) があれば複製しない。複製の数だけ処理し直すことになる。
-/// </para>
+/// 各分岐の処理中はマクロ表をその分岐の定義に差し替え、終了時に復元する。
+/// マクロが波括弧を生成する場合があるため、単位の終端は展開後の括弧の対応で判定する。
+/// <c>#define</c> や <c>#include</c> など、条件分岐以外の指令を含む単位は再実行を避けるため複製しない。
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {

@@ -1026,57 +1026,12 @@ internal sealed partial class ShaderPreprocessor
         state.BranchSplit = false;
     }
 
-    /// <summary>その領域が、構成によって定義が変わるマクロを呼んでいるかを調べる。</summary>
-    /// <param name="start">領域の開始位置。</param>
-    /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
-    /// <param name="first">最初の分岐の中で成り立つ条件 (囲む並べた分岐の条件も含む)。不明な場合は <see langword="null"/>。</param>
-    /// <returns>呼んでいれば <see langword="true"/>。</returns>
+    /// <summary>領域の統合を妨げる、構成依存のマクロ展開があるかを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// 並べてよいのは、並べたあとも同じように展開できる場合だけである。
-    /// 定義を切り替えている領域を並べない (<c>SwitchesMacros</c>) のと同じ理由が、
-    /// その名前を使う側にもある。
-    /// </para>
-    /// <code>
-    /// // 定義は構成ごとに 1 つだけ有効になる (引数の数まで違う)
-    /// #define SAMPLE_GI(staticLm, sh, normalWS) ...
-    ///
-    /// // 呼ぶ側を並べると、有効でない側の呼び出しも残る
-    /// #if defined(_SCREEN_SPACE_IRRADIANCE)
-    ///     SAMPLE_GI(_ScreenSpaceIrradiance, positionCS.xy)   // 引数 2 個
-    /// #else
-    ///     SAMPLE_GI(staticLightmapUV, vertexSH, normalWS)    // 引数 3 個
-    /// #endif
-    /// </code>
-    /// <para>
-    /// 並べると、有効な定義に対して引数の数が合わない呼び出しが現れ、
-    /// そこから先の展開が丸ごと崩れる。実物の URP がこの形をしている。
-    /// </para>
-    /// <para>
-    /// 定義をすべて条件付きで覚えているマクロは、呼んでいても並べる (<see cref="IsCoveredByHoisting"/>)。
-    /// 並べた分岐の中で使用する文を、分岐の条件と同時に成り立つ定義ごとに複製するので、
-    /// 上の例の <c>#if</c> の側は 2 個の引数の定義だけで展開される。
-    /// 複製できずに 1 通りで展開したら、そのシンボルを並べ直す (<see cref="NoteMergedMacroUse"/>)。
-    /// </para>
-    /// <para>
-    /// 最初の分岐の中の使用は、その分岐の条件で定義を絞ってから、複製の上限と比較する (<paramref name="first"/>)。
-    /// 複製するときも同じ条件で絞るので、上限を超えるマクロでも複製できる
-    /// (HDRP の LitDataIndividualLayer.hlsl の <c>#ifdef _THICKNESSMAP_IDX</c> の中の <c>SAMPLER_THICKNESSMAP_IDX</c>)。
-    /// <c>#elif</c>・<c>#else</c> の側は条件で絞らない。
-    /// </para>
-    /// <para>
-    /// 並べなかった領域の中だけで定義したマクロは、その領域の条件のシンボルが、この領域と囲む並べた領域の条件に現れなければ、呼んでいても並べる
-    /// (<see cref="IsDecidedByUnmergedRegions"/>)。
-    /// </para>
-    /// <para>
-    /// どの構成でも同じ定義になり、本体が参照するマクロもどの構成でも同じ展開になるマクロは、呼んでいても並べる (<see cref="HasSameExpansionInEveryConfiguration(string)"/>)。
-    /// Unreal の TemporalAA.usf は、<c>AA_MANUALLY_CLAMP_HISTORY_UV</c> を <c>TAA_PASS_CONFIG</c> のどの値の分岐でも <c>1</c> と定義する (残りの <c>#else</c> は <c>#error</c>)。
-    /// 以前は構成で定義が変わるマクロと数え、それを呼ぶ <c>#if AA_BICUBIC</c> などの領域を並べず、条件が見る <c>AA_BICUBIC</c> の定義を書き分けたシンボルを並べ直していた。
-    /// </para>
+    /// 構成で引数の数が変わるマクロ (URP の <c>SAMPLE_GI</c> など) を同じ定義で展開すると、片側の呼び出しが壊れる。
+    /// 巻き上げで扱える場合は統合を許す。上限との比較前に定義を絞るのは、<paramref name="first"/> がある最初の分岐だけ。
+    /// 展開結果が全構成で同じ場合や、定義が <paramref name="regionSymbols"/> と無関係な未統合領域で決まる場合も統合を許す。
     /// </remarks>
-    /// <param name="regionSymbols">
-    /// この領域と囲む並べた領域の条件が見ているシンボル (<see cref="CollectMergingSymbols"/>)。求められなければ <see langword="null"/>。
-    /// </param>
     private bool CallsConfigurationDependentMacro(int start, int end, SymbolCondition? first = null, HashSet<string>? regionSymbols = null)
     {
         if (_conditionallyDefinedMacros.Count == 0)

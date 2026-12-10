@@ -271,42 +271,11 @@ internal static class ConditionalRegionScanner
         }
     }
 
-    /// <summary>分岐 1 つ分が、そのまま並べられる形かを調べる。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">分岐の開始位置。</param>
-    /// <param name="end">分岐の終了位置 (この位置は含まない)。</param>
-    /// <param name="blockAllowed">
-    /// <c>{</c> で始まる分岐を並べてよいかを求める (<see cref="AllowsBlockBranch"/>)。前を数えるので、要るときだけ呼ぶ。
-    /// </param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <param name="shifting">
-    /// どの分岐でも括弧の増え方が同じ内側の領域。<c>#if</c> の <c>#</c> の位置で参照する (<see cref="TryReadShiftingRegion"/>)。
-    /// </param>
-    /// <returns>並べられない理由。並べられる場合は <see langword="null"/>。</returns>
+    /// <summary>分岐が文や宣言の境界で閉じており、そのまま統合できるかを判定する。</summary>
+    /// <returns>統合できない理由。統合できる場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 括弧が釣り合っていて、文か宣言の切れ目で終わっていることを見る。
-    /// 空の分岐は何も足さないので、そのまま並べてよい。
-    /// </para>
-    /// <para>
-    /// 指令の行は数えない。
-    /// 指令そのものは出力に残らないので、並べたときの構文には現れない。
-    /// 内側の条件は <see cref="Scan(ImmutableArray{ShaderSyntaxToken}, int, Func{string, MacroShape?})"/> が別に見ており、
-    /// 並べてよい形だと分かっているものだけがここまで来る。
-    /// </para>
-    /// <para>
-    /// <c>{</c> で始まる分岐は、前のコードが文の切れ目で終わっているときだけ並べる (<paramref name="blockAllowed"/>)。
-    /// 関数の本体を値ごとに書き分けていると、並べた本体が 2 つ続いて構文として通らない (Unreal の HairStrandsCoverage.usf)。
-    /// </para>
-    /// <code>
-    /// void MainCS(uint3 Id : SV_DispatchThreadID)
-    /// #if PERMUTATION_INPUT_TYPE == 0
-    /// { … }
-    /// #endif
-    /// #if PERMUTATION_INPUT_TYPE == 1
-    /// { … }
-    /// #endif
-    /// </code>
+    /// 出力に残らない前処理指令は数えない。<c>{</c> から始まる分岐は、関数本体が二重になるのを避けるため
+    /// <paramref name="blockAllowed"/> で直前が文の境界かを確認する。
     /// </remarks>
     private static ConditionalRegionLayout? ClassifyBranch(
         ImmutableArray<ShaderSyntaxToken> tokens,
@@ -612,38 +581,11 @@ internal static class ConditionalRegionScanner
         return new ShiftingRegion(end, depth.Brace, depth.Paren, depth.Bracket, StartsWithBrace(tokens, branches), ShaderSyntaxKind.IdentifierToken);
     }
 
-    /// <summary>内側の領域と、同じ外側の分岐の後ろにある同じ条件の領域が、同じ分岐を選べば括弧の増え方の合計がどの分岐でも同じになるかを調べる。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="hash">前の領域の <c>#if</c> の <c>#</c> の位置。</param>
-    /// <param name="end">前の領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <returns>その形であれば、2 つの領域それぞれの数え方と、後ろの領域の <c>#</c> の位置。そうでなければ <see langword="null"/>。</returns>
+    /// <summary>同じ条件の 2 領域を組み合わせ、括弧の増減が分岐によらず一致するかを判定する。</summary>
+    /// <returns>一致する場合は領域ごとの括弧の増減と後続領域の開始位置。それ以外は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 同じ条件の 2 つの領域で、ブロックの始まりと終わりを書き分ける形がある (HDRP の ShaderPassForward.hlsl の <c>Frag</c> の本体)。
-    /// </para>
-    /// <code>
-    /// #ifdef DEBUG_DISPLAY
-    ///     if (!viewMaterial)
-    ///     {
-    ///         …
-    ///         else
-    /// #endif
-    ///         { … }
-    /// #ifdef DEBUG_DISPLAY
-    ///     }
-    /// #endif
-    /// </code>
-    /// <para>
-    /// どちらの領域も単独では閉じていないが、どの構成でも 2 つの領域では同じ分岐が選ばれる。その分岐の組ごとに括弧の増え方の合計が同じ場合は、
-    /// 外側の分岐はどの構成でも同じ形で閉じる。以前は外側も並べられず、<c>Frag</c> の仮引数の <c>#if</c> を関数の外へ巻き上げる書き換えができなかった
-    /// (書き換えた関数を囲む <c>#if</c> が並べられない)。仮引数の <c>MOTION_VECTOR_TARGET</c> などを構成ごとに展開し、
-    /// その定義を書き分けた <c>_SURFACE_TYPE_TRANSPARENT</c> などを並べ直していた。
-    /// </para>
-    /// <para>
-    /// 2 つの領域は、条件の行と、<c>#elif</c> の条件の行がトークンとして同じものに限る。間に <c>#define</c>・<c>#undef</c>・<c>#include</c> があれば
-    /// 条件の値が変わりうるので対象にしない。2 つの領域そのものは、処理するときに今までどおり並べるかを判定する (並べられなければ構成ごとに展開する)。
-    /// </para>
+    /// ブロックの開始と終了を同じ条件で切り替える場合に使用する。
+    /// 条件式と <c>#elif</c> はトークンとして一致し、間に <c>#define</c>・<c>#undef</c>・<c>#include</c> がない場合に限る。
     /// </remarks>
     private static (ShiftingRegion First, int SecondHash, ShiftingRegion Second)? TryPairRegions(
         ImmutableArray<ShaderSyntaxToken> tokens,

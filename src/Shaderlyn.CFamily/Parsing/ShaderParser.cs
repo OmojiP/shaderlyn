@@ -559,44 +559,10 @@ internal abstract class ShaderParser
         return modifiers.ToImmutable();
     }
 
-    /// <summary>
-    /// この解析ツールが解釈しない宣言 (<c>class</c> / <c>interface</c>、HLSL 2018 の <c>enum</c> / <c>template</c> / <c>operator</c>、
-    /// HLSL 2021 の <c>template</c> の明示的な特殊化) を読み飛ばす。
-    /// </summary>
-    /// <param name="endsWithSemicolon">
-    /// 宣言がセミコロンで終わるかどうか。型宣言は <c>class Foo { ... } bar;</c> のように
-    /// 波括弧の後ろに宣言子が続きうるので真にする。
-    /// <c>template</c> が導くのは関数か変数で、関数は波括弧で終わるため偽にする。
-    /// 真のまま読み飛ばすと、次のセミコロンまで、つまり後ろの宣言を丸ごと捨ててしまう。
-    /// </param>
-    /// <param name="report">
-    /// HL0003 として報告するか。どのコンパイラと HLSL のバージョンでも使えない構文なら報告する。
-    /// 使えるが読めない形 (型引数の並びを読めない template) なら報告せず、名前を解析していない場所の名前として残す。
-    /// </param>
-    /// <returns>解析を省略したトークンを保持するノード。</returns>
-    /// <remarks>
-    /// <para>
-    /// 何も伝えずに読み飛ばしてはならない。
-    /// この経路が無かったとき、<c>interface IBase { ... };</c> は
-    /// <see cref="ParseFunctionOrVariable"/> に落ちて
-    /// 「<c>interface</c> 型の変数 <c>IBase</c>」として解析され、
-    /// 波括弧の中身は <see cref="ParseDeclaratorRest"/> の
-    /// <c>sampler_state { ... }</c> を読み飛ばす経路が捨てていた。
-    /// 診断は 1 件も出ず、中のメソッドもフィールドも無かったことになる。
-    /// </para>
-    /// <para>
-    /// 報告は <c>HL0003</c> で行う。これはブロックの診断として残るため、
-    /// <c>ShaderCompilation.HasCompleteDependencies</c> が偽になり、
-    /// 「無いこと」を根拠とするルールはこのブロックで報告しない。
-    /// </para>
-    /// <para>
-    /// 読み飛ばしは宣言の終わりまで行う。
-    /// 中身を変数宣言として取り込むと、存在しない uniform を一覧に載せることになる。
-    /// <c>class Foo { ... } bar;</c> の <c>bar</c> も取り込まない。
-    /// このブロックでは「宣言が見つからない」を根拠にする検査が働かないため、
-    /// 取りこぼしても誤検出にはならない。
-    /// </para>
-    /// </remarks>
+    /// <summary>解析できない宣言を、不完全な宣言ノードとして保持する。</summary>
+    /// <param name="endsWithSemicolon">型宣言は波括弧の後ろに宣言子が続きうるため真。関数本体で終われる template 宣言では偽。</param>
+    /// <param name="report">対象のコンパイラと HLSL バージョンで使用できない構文を HL0003 として報告するか。</param>
+    /// <remarks>解析されなかった名前を保持し、不完全な宣言の不在を根拠とした誤報告を防ぐ。</remarks>
     private IncompleteDeclarationSyntax ParseUnsupportedTypeDeclaration(bool endsWithSemicolon, bool report)
     {
         ShaderSyntaxToken keyword = Current;

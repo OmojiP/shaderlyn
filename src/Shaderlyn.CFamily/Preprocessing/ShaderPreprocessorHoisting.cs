@@ -719,42 +719,13 @@ internal sealed partial class ShaderPreprocessor
     private bool IsSelfContained(int start, int end)
         => _options.Language?.IsCompleteUnits([.. _output.Skip(start).Take(end - start)]) == true;
 
-    /// <summary>その名前が、定義ごとに複製すべきマクロかを判定する。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>複製する分岐。複製しない場合は <see langword="null"/>。</returns>
+    /// <summary>使用箇所で有効になりうるマクロ定義を、巻き上げで作る分岐として返す。</summary>
+    /// <returns>定義と出現条件の組。巻き上げの対象外なら <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 条件付きで覚えた定義が 2 つ以上あり、中身が違い、条件が分かっている場合に複製する。
-    /// 定義がどの構成も覆っていなければ、「どの定義も無い」分岐も作る。
-    /// </para>
-    /// <para>
-    /// 関数形式マクロも複製する。
-    /// 引数は文の単位の中に入っているので、分岐ごとに展開し直せば、その定義の引数として読まれる。
-    /// ただし、どの定義も関数形式で、次が <c>(</c> でなければ展開されない。
-    /// そのときはどの分岐も同じトークン列になるので、複製しない。
-    /// </para>
-    /// <para>
-    /// 別のマクロの本体を通して参照しているときは、呼び出しの形かを確かめない (<paramref name="checkCallForm"/>)。
-    /// 次のトークンは外側のマクロの後ろであり、内側のマクロの後ろではない。
-    /// </para>
-    /// <para>
-    /// 複製の数の上限 (<see cref="MaxHoistedBranches"/>) は、使用する位置の条件で絞ってから比較する (<paramref name="within"/>)。
-    /// HDRP の LayeredLitData.hlsl は、層ごとのサンプラーを <c>#if</c>・<c>#elif</c> で 4 つ以上に書き分け、
-    /// LitDataIndividualLayer.hlsl はそれを層のキーワードの <c>#ifdef</c> の中で使用する。
-    /// 分岐の条件と同時に成り立つ定義は、多くの場合、上限より少ない。
-    /// <paramref name="within"/> を渡さない場合は、絞らずに上限と比較する。
-    /// 複製のきっかけを探すときだけは、上限と比較しない (<paramref name="anyCount"/>)。きっかけが見つかってから、使用する位置の条件で絞って比較する。
-    /// </para>
-    /// <para>
-    /// 領域を並べるかを決める判定 (<see cref="IsCoveredByHoisting"/>) では、上限と比較する。
-    /// その時点では使用する位置が不明なので、絞れるかも不明である。
-    /// 比較しないと、上限を超えるマクロを定義する領域も並べ、使用する位置で複製できずに並べ直しになる
-    /// (URP の Shadows.hlsl の <c>SAMPLE_SHADOWMASK</c>)。
-    /// </para>
+    /// 定義されない構成も分岐に含める。関数形式の定義しかない場合は、<paramref name="checkCallForm"/> が有効なら呼び出しの形を確認する。
+    /// <paramref name="within"/> を指定すると、使用箇所の条件と同時に成立する定義に絞ったうえで上限を適用する。
+    /// 条件が未確定で複製候補を探す場合に限り、<paramref name="anyCount"/> で上限の確認を省ける。
     /// </remarks>
-    /// <param name="checkCallForm">関数形式マクロが呼び出しの形で書かれているかを確認するかどうか。</param>
-    /// <param name="anyCount">定義の数を上限と比較しないかどうか。<paramref name="within"/> を渡した場合は使用しない。</param>
-    /// <param name="within">使用する位置の条件 (囲む並べた分岐の条件)。渡した場合は、この条件と同時に成り立つ分岐に絞り、条件を掛け合わせて返す。</param>
     private List<(SymbolCondition Condition, MacroDefinition? Definition)>? GetHoistableDefinitions(
         string name,
         bool checkCallForm = true,
