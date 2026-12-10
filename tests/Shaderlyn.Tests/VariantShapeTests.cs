@@ -1334,6 +1334,82 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 関数の頭を 1 つだけ書き、本体の <c>{ … }</c> を書き分ける領域を、頭を複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSignalFramework.ush の <c>GetSignalLuma4</c> などの形。
+    /// 最後の分岐は <c>#error</c> だけを書く (<c>GetSignalWorldBluringRadius</c>)。
+    /// 以前は構文の単位で閉じていない領域として並べず、構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 関数の本体だけを書き分ける領域は頭を複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _MODE_A _MODE_B _MODE_C\n"
+            + "float F(float x)\n#if defined(_MODE_A)\n{\n    return x;\n}\n#elif defined(_MODE_B)\n{\n    return x * 2;\n}\n#else\n#error Unknown mode.\n#endif\n"
+            + "float G(float x) { return F(x); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol is "_MODE_A" or "_MODE_B");
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 本体を別の <c>#if</c> で続けて書き分ける関数は、頭を複製しないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の HairStrandsCoverage.usf の形。最初の領域だけ頭を複製すると、後ろの本体が頭のないまま残る。
+    /// </remarks>
+    [Fact]
+    public void 本体を続けて別の領域で書き分ける関数は頭を複製しない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _MODE_A _MODE_B\n"
+            + "float F(float x)\n#if defined(_MODE_A)\n{\n    return x;\n}\n#endif\n#if defined(_MODE_B)\n{\n    return x * 2;\n}\n#endif\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.SymbolVariants.SelectMany(v => v.Tree.Diagnostics));
+        Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_MODE_A");
+    }
+
+    /// <summary>
+    /// 閉じた文の後ろに制御文の頭を書く領域を、文ごと複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSpatialAccumulation.usf の <c>#if CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_VIRTUAL_SHADOW_MAP_MASK</c> の形。
+    /// </remarks>
+    [Fact]
+    public void 閉じた文の後ろにif文の頭を書き分ける領域も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SKIP\n#define BRANCH [branch]\n"
+            + "float F(float a)\n{\n    float x = 0;\n#ifdef _SKIP\n    bool b = false;\n    for (int i = 0; i < 2; i++)\n    {\n        b = b || a > i;\n    }\n    BRANCH\n    if (b)\n#endif\n    {\n        x = a;\n    }\n    return x;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_SKIP");
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 制御文の前の属性だけを書き分ける領域を含む外側の領域も並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSpatialKernel.ush の <c>#if COMPILE_DISK_KERNEL</c> の中の <c>#if 1</c> / <c>LOOP</c> / <c>#else</c> / <c>UNROLL</c> / <c>#endif</c> / <c>for (…)</c>。
+    /// 以前は内側の領域が構文の単位で閉じていないので、外側まで並べなかった。
+    /// </remarks>
+    [Fact]
+    public void 属性だけを書き分ける領域を含む外側の領域も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _DISK\n#define LOOP [loop]\n#define UNROLL [unroll]\n"
+            + "#ifdef _DISK\nfloat F(float a)\n{\n    float x = 0;\n#if 1\n    LOOP\n#else\n    UNROLL\n#endif\n    for (int i = 0; i < 2; i++)\n    {\n        x += a;\n    }\n    return x;\n}\n#endif\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_DISK");
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
     /// </summary>
     /// <remarks>

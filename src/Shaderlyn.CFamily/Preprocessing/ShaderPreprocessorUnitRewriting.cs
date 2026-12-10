@@ -191,14 +191,19 @@ internal sealed partial class ShaderPreprocessor
         // else で始まる領域は、前の if の文の続きである。else から先だけを複製すると、if が別の #if の中にあるとき、
         // if の無い構成の木に else だけが残る (Unreal の ReflectionEnvironmentComposite.ush の #if REFLECTION_COMPOSITE_HAS_BOX_CAPTURES / else / #endif)。
         // 制御文の前の属性 (BRANCH など) は除き、その次のトークンで判定する (ConditionalRegionScanner.SkipStatementAttributes)。
-        int head = ConditionalRegionScanner.SkipStatementAttributes(tokens, regionStart, tokens.Length, GetMacroShape);
-
-        if (_unitParenDepth <= 0
-            && (head >= tokens.Length
-                || tokens[head].Text is not ("if" or "for" or "while")
-                || ConditionalRegionScanner.Scan(tokens, regionStart, GetMacroShape) != ConditionalRegionLayout.NotSelfContained))
+        // 閉じた文の後ろに制御文の頭を書く形と、属性だけを書き分ける形も同じく扱う (ConditionalRegionScanner.IsControlHeadRegion)。
+        // 関数や制御文の頭の後ろで本体の { … } だけを書き分ける形は、頭を分岐ごとに複製する (ConditionalRegionScanner.IsBodyAlternativeRegion)。
+        if (_unitParenDepth <= 0)
         {
-            return false;
+            int head = ConditionalRegionScanner.SkipStatementAttributes(tokens, regionStart, tokens.Length, GetMacroShape);
+
+            if (ConditionalRegionScanner.Scan(tokens, regionStart, out int regionEnd, GetMacroShape) != ConditionalRegionLayout.NotSelfContained
+                || !((head < tokens.Length && tokens[head].Text is "if" or "for" or "while")
+                     || ConditionalRegionScanner.IsControlHeadRegion(tokens, regionStart, regionEnd, GetMacroShape)
+                     || ConditionalRegionScanner.IsBodyAlternativeRegion(tokens, regionStart, regionEnd, GetMacroShape)))
+            {
+                return false;
+            }
         }
 
         // 目印から後ろで処理した並べない領域の、通った分岐。閉じていないブロックは、今の分岐を通っている。
@@ -212,7 +217,7 @@ internal sealed partial class ShaderPreprocessor
 
         if (FindDirectiveHash(tokens, directive, anchor.SourceIndex) is not { } hash
             || hash >= regionStart
-            || FindRewriteUnitEnd(tokens, anchor.SourceIndex, selections) is not { } unitEnd
+            || FindRewriteUnitEnd(tokens, anchor.SourceIndex, directive, selections) is not { } unitEnd
             || unitEnd <= regionStart
             || FindOpenRegionEnds(tokens, regionStart, unitEnd, open.Count) is not { } ends)
         {
@@ -367,6 +372,7 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <param name="tokens">トークン列。</param>
     /// <param name="start">単位の始まり。</param>
+    /// <param name="directive">書き換える領域を始めた指令名のトークン。</param>
     /// <param name="selections">処理した並べない領域の、通った分岐 (<see cref="TryRewriteEnclosingUnit"/>)。その領域は、通った分岐だけを数える。</param>
     /// <returns>単位の次の位置。見つからなければ <see langword="null"/>。</returns>
     /// <remarks>
@@ -376,9 +382,17 @@ internal sealed partial class ShaderPreprocessor
     /// HDRP の LightEvaluation.hlsl は、<c>if (…) { … } else</c> までを <c>#if</c> で書き分け、<c>#endif</c> の後ろに次の <c>if</c> の文を書く。
     /// 最初の <c>}</c> で切ると、単位が領域の途中で終わって書き換えられなかった。
     /// </para>
+    /// <para>
+    /// <b>書き換える領域の中で文が終わっても、その領域の <c>#endif</c> までは単位を切らない。</b>
+    /// 関数の本体だけを書き分ける形 (<c>f(…)</c> / <c>#if A</c> / <c>{ … }</c> / <c>#else</c> / <c>{ … }</c> / <c>#endif</c>) は、最初の分岐の <c>}</c> で関数が終わる。
+    /// 閉じた文の後ろに制御文の頭を書く形 (<c>#if A</c> / <c>x = 0; if (x)</c> / <c>#endif</c> / <c>{ … }</c>) は、最初の分岐の中に文の切れ目がある。
+    /// どちらも、そこで切ると単位が領域の途中で終わる。領域の中で文が続けば (後ろにコードがあれば)、切れ目は取り消す。
+    /// ほかの領域の中の切れ目は今までどおりに切る。後ろの別の <c>#if</c> の中で文が終わる形 (Unreal の ReflectionEnvironmentComposite.ush) は、
+    /// その領域の途中で切ったまま書き換え、残りの指令は元のファイルの続きとして処理する。
+    /// </para>
     /// </remarks>
     private static int? FindRewriteUnitEnd(
-        ImmutableArray<ShaderSyntaxToken> tokens, int start, Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections)
+        ImmutableArray<ShaderSyntaxToken> tokens, int start, ShaderSyntaxToken directive, Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections)
     {
         int paren = 0;
         int brace = 0;
@@ -386,6 +400,12 @@ internal sealed partial class ShaderPreprocessor
 
         // 文が終わった位置。次のトークンが else なら、文は続く。
         int? ended = null;
+
+        // 書き換える領域の中で文が終わったときの、領域の数。その領域の #endif まで切れ目を待つ。-1 なら待っていない。
+        int deferred = -1;
+
+        // 書き換える領域を開いたときの領域の数。開いていなければ -1。
+        int rewritten = -1;
 
         // #if の分岐は最初のものだけを数える。ほかの分岐には別の文が書かれていることがある
         // (#ifdef _A / if (y < b) / #else / y = d - y; if (y < d) / #endif / { … })。その ; で単位を切ると、領域の途中で終わる。
@@ -407,6 +427,12 @@ internal sealed partial class ShaderPreprocessor
                         bool parent = skipping.Count > 0 && skipping.Peek();
                         bool selected = selections.TryGetValue(name, out ShaderSyntaxToken? taken);
                         regions.Push((selected, taken, parent));
+
+                        if (ReferenceEquals(name, directive))
+                        {
+                            rewritten = regions.Count;
+                        }
+
                         skipping.Push(parent || (selected && !ReferenceEquals(taken, name)));
                         break;
                     }
@@ -422,6 +448,18 @@ internal sealed partial class ShaderPreprocessor
                     case "endif" when skipping.Count > 0:
                         skipping.Pop();
                         regions.Pop();
+
+                        if (deferred >= 0 && regions.Count < deferred)
+                        {
+                            ended = SkipToNextLine(tokens, i);
+                            deferred = -1;
+                        }
+
+                        if (regions.Count < rewritten)
+                        {
+                            rewritten = -1;
+                        }
+
                         break;
                     default:
                         break;
@@ -447,6 +485,9 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
+            // 領域の中で文が続く。待っていた切れ目は取り消す。
+            deferred = -1;
+
             switch (tokens[i].Kind)
             {
                 case ShaderSyntaxKind.OpenParenToken:
@@ -469,7 +510,7 @@ internal sealed partial class ShaderPreprocessor
 
                     if (brace == 0)
                     {
-                        ended = i + 1;
+                        EndStatement(i + 1);
                     }
 
                     if (brace < 0)
@@ -479,12 +520,13 @@ internal sealed partial class ShaderPreprocessor
 
                     break;
                 case ShaderSyntaxKind.SemicolonToken when paren == 0 && brace == 0:
-                    if (!opened)
+                    // 単位の中で開いた領域の中の文 (閉じた文の後ろに制御文の頭を書く形) は、括弧が無くてもよい。
+                    if (!opened && regions.Count != rewritten)
                     {
                         return null;
                     }
 
-                    ended = i + 1;
+                    EndStatement(i + 1);
                     break;
                 case ShaderSyntaxKind.EndOfFileToken:
                     return ended;
@@ -499,6 +541,19 @@ internal sealed partial class ShaderPreprocessor
         }
 
         return ended;
+
+        // 書き換える領域の中なら、その #endif まで待つ。
+        void EndStatement(int position)
+        {
+            if (regions.Count == rewritten)
+            {
+                deferred = regions.Count;
+            }
+            else
+            {
+                ended = position;
+            }
+        }
     }
 
     /// <summary>
@@ -573,7 +628,7 @@ internal sealed partial class ShaderPreprocessor
                 _rewrittenDirectives.Add(output[lineStart + 1]);
             }
 
-            if (!RewriteUnit([.. prefix, .. unit.GetRange(lineEnd, end - lineEnd), .. suffix], output, ref copies, selections))
+            if (!RewriteUnit(TerminateHeader([.. prefix, .. unit.GetRange(lineEnd, end - lineEnd), .. suffix]), output, ref copies, selections))
             {
                 return false;
             }
@@ -585,7 +640,7 @@ internal sealed partial class ShaderPreprocessor
             output.Add(unit[endifHash].Duplicate(isAtLineStart: true));
             output.Add(new ShaderSyntaxToken(ShaderSyntaxKind.IdentifierToken, unit[endifHash + 1].Source, unit[endifHash + 1].Span, "else"));
 
-            if (!RewriteUnit([.. prefix, .. suffix], output, ref copies, selections))
+            if (!RewriteUnit(TerminateHeader([.. prefix, .. suffix]), output, ref copies, selections))
             {
                 return false;
             }
@@ -593,6 +648,37 @@ internal sealed partial class ShaderPreprocessor
 
         AppendLine(unit, endifHash, regionEnd, output);
         return output.Count <= MaxRewrittenTokens;
+    }
+
+    /// <summary>単位が関数や制御文の頭で終わっていれば、宣言として読めるように <c>;</c> を足す。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <returns>同じリスト。</returns>
+    /// <remarks>
+    /// 本体だけを書き分ける形 (<see cref="ConditionalRegionScanner.IsBodyAlternativeRegion"/>) では、#else の無い構成と、
+    /// #error だけを書いた分岐の構成で、頭だけが残る。元のコードでも構文の誤りになる構成である。
+    /// </remarks>
+    private static List<ShaderSyntaxToken> TerminateHeader(List<ShaderSyntaxToken> unit)
+    {
+        int? last = null;
+
+        for (int i = 0; i < unit.Count; i++)
+        {
+            if (IsDirectiveLineAt(unit, i))
+            {
+                i = SkipToNextLine(unit, i) - 1;
+                continue;
+            }
+
+            last = i;
+        }
+
+        if (last is { } index && unit[index].Kind == ShaderSyntaxKind.CloseParenToken)
+        {
+            ShaderSyntaxToken close = unit[index];
+            unit.Add(new ShaderSyntaxToken(ShaderSyntaxKind.SemicolonToken, close.Source, close.Span, ";").Duplicate(isAtLineStart: true));
+        }
+
+        return unit;
     }
 
     /// <summary>単位のトークンを複製して足す。最初のトークンは行の先頭にする (指令の行の続きとして読まれない)。</summary>
