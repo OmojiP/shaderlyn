@@ -146,21 +146,21 @@ public static class UnityCompilerSelection
         return merged.ToImmutable();
     }
 
-    // そのまとまりで効く #pragma。2022.3 は include ファイルの中の use_dxc / require も効く。
-    // pragmas はコードブロックに直接書いたもの。
-    // included はinclude ファイルの中のもの。
-    // band はUnity のバージョンのまとまり。
-    // 効くもの。
+    /// <summary>そのまとまりで効く <c>#pragma</c>。2022.3 は include ファイルの中の <c>use_dxc</c> / <c>require</c> も効く。</summary>
+    /// <param name="pragmas">コードブロックに直接書いたもの。</param>
+    /// <param name="included">include ファイルの中のもの。</param>
+    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <returns>効くもの。</returns>
     private static UnityCompilerPragmas Effective(UnityCompilerPragmas pragmas, UnityCompilerPragmas? included, UnityVersionBand band)
         => band == UnityVersionBand.Unity2022_3 && included is not null ? pragmas.WithIncluded(included) : pragmas;
 
-    // 1 つの API と 1 つのまとまりでのコンパイル先を決める。
-    // pragmas は読み取った #pragma。
-    // isCompute はコンピュートシェーダーか。
-    // options はUnity の環境の設定。
-    // api はAPI。
-    // band はUnity のバージョンのまとまり。
-    // コンパイル先。
+    /// <summary>1 つの API と 1 つのまとまりでのコンパイル先を決める。</summary>
+    /// <param name="pragmas">読み取った <c>#pragma</c>。</param>
+    /// <param name="isCompute">コンピュートシェーダーか。</param>
+    /// <param name="options">Unity の環境の設定。</param>
+    /// <param name="api">API。</param>
+    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <returns>コンパイル先。</returns>
     private static IEnumerable<HlslCompileTarget> Decide(
         UnityCompilerPragmas pragmas,
         bool isCompute,
@@ -324,10 +324,11 @@ public static class UnityCompilerSelection
         return targets;
     }
 
-    // Unity 6.6 がその API でコンパイルしない #pragma require の値か。
-    // api はAPI。
-    // コンパイルしないなら true。
-    // Vulkan は wavemultiprefix、Metal はそれと 64 ビットのアトミック 2 つ (実測)。
+    /// <summary> Unity 6.6 がその API でコンパイルしない <c>#pragma require</c> の値か。</summary>
+    /// <param name="api">API。</param>
+    /// <param name="value">値。</param>
+    /// <returns>コンパイルしないなら <see langword="true"/>。</returns>
+    /// <remarks>Vulkan は <c>wavemultiprefix</c>、Metal はそれと 64 ビットのアトミック 2 つ (実測)。</remarks>
     private static bool IsNotCompiled(UnityGraphicsApi api, string value) => api switch
     {
         UnityGraphicsApi.Vulkan => value == "wavemultiprefix",
@@ -335,10 +336,10 @@ public static class UnityCompilerSelection
         _ => false,
     };
 
-    // 理由を除いて同じコンパイル先か。
-    // a は1 つ目。
-    // b は2 つ目。
-    // 同じなら true。
+    /// <summary>理由を除いて同じコンパイル先か。</summary>
+    /// <param name="a">1 つ目。</param>
+    /// <param name="b">2 つ目。</param>
+    /// <returns>同じなら <see langword="true"/>。</returns>
     private static bool SameTarget(HlslCompileTarget a, HlslCompileTarget b)
         => a.Platform == b.Platform
            && a.Dialect == b.Dialect
@@ -347,16 +348,16 @@ public static class UnityCompilerSelection
            && a.WhenAnySymbol.SequenceEqual(b.WhenAnySymbol)
            && a.UnlessAnySymbol.SequenceEqual(b.UnlessAnySymbol);
 
-    // 理由にまとまりを添える。
-    // reason は理由。
-    // bands はまとまり。
-    // 添えた理由。
+    /// <summary>理由にまとまりを添える。</summary>
+    /// <param name="reason">理由。</param>
+    /// <param name="bands">まとまり。</param>
+    /// <returns>添えた理由。</returns>
     private static string JoinReason(string? reason, string bands)
         => reason is null ? bands : $"{reason}、{bands}";
 
-    // まとまりの並びを短く言う (Unity 6.5 以前 など)。
-    // bands はまとまり (古い順)。
-    // 言葉。
+    /// <summary>まとまりの並びを短く言う (<c>Unity 6.5 以前</c> など)。</summary>
+    /// <param name="bands">まとまり (古い順)。</param>
+    /// <returns>言葉。</returns>
     internal static string DescribeBands(IReadOnlyList<UnityVersionBand> bands)
     {
         string[] lower = ["2022.3", "2023.2", "6.4", "6.6"];
@@ -387,7 +388,7 @@ public static class UnityCompilerSelection
 /// <summary>コンパイラの選び方に関わる <c>#pragma</c> を読んだもの。</summary>
 public sealed class UnityCompilerPragmas
 {
-    // multi_compile などの名前の先頭。
+    /// <summary><c>multi_compile</c> などの名前の先頭。</summary>
     private static readonly string[] KeywordPragmas = ["multi_compile", "shader_feature"];
 
     /// <summary>API の指定の無い <c>#pragma use_dxc</c> があるか。</summary>
@@ -566,12 +567,12 @@ public sealed class UnityCompilerPragmas
     public bool NeverUseDxcApplies(UnityGraphicsApi api, UnityVersionBand band)
         => Applies(NeverUseDxcForAll, NeverUseDxcApis, api, band);
 
-    // API の名前の並びが、その API に効くか。
-    // all はAPI の指定が無いものがあるか。
-    // names はAPI の名前。
-    // api はAPI。
-    // band はUnity のバージョンのまとまり。
-    // 効くなら true。
+    /// <summary>API の名前の並びが、その API に効くか。</summary>
+    /// <param name="all">API の指定が無いものがあるか。</param>
+    /// <param name="names">API の名前。</param>
+    /// <param name="api">API。</param>
+    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <returns>効くなら <see langword="true"/>。</returns>
     private static bool Applies(bool all, ImmutableHashSet<string> names, UnityGraphicsApi api, UnityVersionBand band)
     {
         if (all)

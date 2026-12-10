@@ -13,20 +13,32 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules;
 
-// 構造体の中でセマンティクスが重複していないかを検査する (HL0210)。
-// 検査するのは、そのシェーダー自身が書いた構造体だけである。Unity のヘッダで定義された構造体を指摘しても直しようがない。
-// DXC でコンパイルするエントリポイントの入出力に届く構造体 (メンバーの構造体を含む) なら、エラーにする。DXC は検証の誤り (「Semantic 'TEXCOORD' overlap」) でコンパイルを止める。
-// FXC は警告 X4711 で通し、どちらのコンパイラも、入出力に使わない構造体の重複は何も言わない (FXC / DXC 1.8 と Unity 6.3 で確かめた)。
+/// <summary>構造体の中でセマンティクスが重複していないかを検査する (HL0210)。</summary>
+/// <remarks>
+/// 検査するのは、そのシェーダー自身が書いた構造体だけである。
+/// Unity のヘッダで定義された構造体を指摘しても直しようがない。
+/// <para>
+/// DXC でコンパイルするエントリポイントの入出力に届く構造体 (メンバーの構造体を含む) なら、エラーにする。
+/// DXC は検証の誤り (「Semantic 'TEXCOORD' overlap」) でコンパイルを止める。FXC は警告 X4711 で通し、
+/// どちらのコンパイラも、入出力に使わない構造体の重複は何も言わない (FXC / DXC 1.8 と Unity 6.3 で確かめた)。
+/// </para>
+/// </remarks>
 internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
 {
-    // セマンティクスではない修飾。
-    // : register(t0) や : packoffset(c0) は構文上セマンティクスと同じ形をしているが、意味が違うので重複の検査から外す。これらは引数を伴うので、引数の有無で見分けられる。
+    /// <summary>セマンティクスではない修飾。</summary>
+    /// <remarks>
+    /// <c>: register(t0)</c> や <c>: packoffset(c0)</c> は構文上セマンティクスと同じ形をしているが、
+    /// 意味が違うので重複の検査から外す。
+    /// これらは引数を伴うので、引数の有無で見分けられる。
+    /// </remarks>
     private static readonly FrozenSet<string> NonSemanticAnnotations =
         new[] { "register", "packoffset" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [HlslRuleDescriptors.DuplicateSemantic];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じ構造体が複数の Pass で解析されるため、重ねて報告しないようにする。
@@ -42,9 +54,9 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // DXC でコンパイルするエントリポイントの入出力に届く構造体の名前を集める。
-    // 構造体の名前。メンバーの構造体も含む。
-    // コンパイル先が分からない環境 (汎用の HLSL) は、木のコンパイラで決める (HL0304 と同じ)。
+    /// <summary>DXC でコンパイルするエントリポイントの入出力に届く構造体の名前を集める。</summary>
+    /// <returns>構造体の名前。メンバーの構造体も含む。</returns>
+    /// <remarks>コンパイル先が分からない環境 (汎用の HLSL) は、木のコンパイラで決める (HL0304 と同じ)。</remarks>
     private static HashSet<string> CollectDxcEntryStructs(ShaderCompilation compilation)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
@@ -93,10 +105,11 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    // 関数を DXC でコンパイルするかを決める。
-    // program は関数が属する木。
-    // function はエントリポイントの関数。
-    // 届くコンパイル先に DXC があれば true。
+    /// <summary>関数を DXC でコンパイルするかを決める。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">関数が属する木。</param>
+    /// <param name="function">エントリポイントの関数。</param>
+    /// <returns>届くコンパイル先に DXC があれば true。</returns>
     private static bool CompiledByDxc(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax function)
     {
         ImmutableArray<HlslCompileTarget> targets = [.. CompileTargets.Reaching(compilation, function, program)];
@@ -106,10 +119,12 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
             : targets.Any(t => t.Dialect.Compiler == HlslCompiler.Dxc);
     }
 
-    // 構造体 1 つ分を検査する。
-    // declaration は検査する構造体。
-    // error はエラーにするか (DXC でコンパイルするエントリポイントの入出力に届く)。
-    // reported は報告済みの組み合わせ。
+    /// <summary>構造体 1 つ分を検査する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="declaration">検査する構造体。</param>
+    /// <param name="error">エラーにするか (DXC でコンパイルするエントリポイントの入出力に届く)。</param>
+    /// <param name="reported">報告済みの組み合わせ。</param>
     private static void AnalyzeStruct(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -163,11 +178,12 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 重複を報告する。
-    // declaration は対象の構造体。
-    // semantic は重複しているセマンティクス。
-    // error はエラーにするか。
-    // reported は報告済みの組み合わせ。
+    /// <summary>重複を報告する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="declaration">対象の構造体。</param>
+    /// <param name="semantic">重複しているセマンティクス。</param>
+    /// <param name="error">エラーにするか。</param>
+    /// <param name="reported">報告済みの組み合わせ。</param>
     private static void ReportDuplicate(
         SyntaxTreeAnalysisContext context,
         StructDeclarationSyntax declaration,

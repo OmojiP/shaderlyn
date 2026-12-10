@@ -10,37 +10,46 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-// Unity が同梱している実際のシェーダーコードに対する堅牢性の検証。
-// 自分で書いた fixture は、無意識のうちに自分の実装が扱える範囲に収まってしまう。
-// 他人が書いた大量の実コードに当てることでしか見つからない不具合があるため、Unity のインストール先にある数百ファイルを解析対象にする。
-// Unity が見つからない環境ではテストを飛ばす。CI の Linux ランナーには Unity が無く、そこで失敗させると本質的でない理由でビルドが赤くなる。
+/// <summary> Unity が同梱している実際のシェーダーコードに対する堅牢性の検証。</summary>
+/// <remarks>
+/// <para>
+/// 自分で書いた fixture は、無意識のうちに自分の実装が扱える範囲に収まってしまう。
+/// 他人が書いた大量の実コードに当てることでしか見つからない不具合があるため、
+/// Unity のインストール先にある数百ファイルを解析対象にする。
+/// </para>
+/// <para>
+/// Unity が見つからない環境ではテストを飛ばす。
+/// CI の Linux ランナーには Unity が無く、
+/// そこで失敗させると本質的でない理由でビルドが赤くなる。
+/// </para>
+/// </remarks>
 public sealed class UnityCorpusTests(ITestOutputHelper output)
 {
-    // 解析に許容する 1 ファイルあたりの時間。
+    /// <summary>解析に許容する 1 ファイルあたりの時間。</summary>
     private const int PerFileTimeoutMilliseconds = 5000;
 
-    // 検証に使うファイル数の上限。
-    // 全件を対象にするとテストが長くなりすぎる。不具合の検出には十分な数を、決定的な順序で選ぶ。
+    /// <summary>検証に使うファイル数の上限。</summary>
+    /// <remarks>全件を対象にするとテストが長くなりすぎる。不具合の検出には十分な数を、決定的な順序で選ぶ。</remarks>
     private const int MaxFiles = 400;
 
-    // 埋め込みコードの検証に使う .shader の数の上限。
-    // 埋め込みブロックごとに include の連鎖をすべて展開し直すため、1 件あたりの処理が重い。全件を対象にするとテストだけで数分かかる。
+    /// <summary>埋め込みコードの検証に使う .shader の数の上限。</summary>
+    /// <remarks>埋め込みブロックごとに include の連鎖をすべて展開し直すため、1 件あたりの処理が重い。全件を対象にするとテストだけで数分かかる。</remarks>
     private const int MaxEmbeddedBlockShaders = 60;
 
-    // Pass やカーネルに分けて比べるファイルの数の上限。
-    // 分けた数だけ解析し直すので、全件 (187 本) では 7 分かかる。
+    /// <summary>Pass やカーネルに分けて比べるファイルの数の上限。</summary>
+    /// <remarks>分けた数だけ解析し直すので、全件 (187 本) では 7 分かかる。</remarks>
     private const int MaxSplitFiles = 100;
 
-    // 1 つのルールについて出力する実例の最大数。
-    // 分布だけでは誤検出かどうかを判断できない。1 件だけだと、それを調べて納得した時点で残りを見落とす。
+    /// <summary>1 つのルールについて出力する実例の最大数。</summary>
+    /// <remarks>分布だけでは誤検出かどうかを判断できない。1 件だけだと、それを調べて納得した時点で残りを見落とす。</remarks>
     private const int MaxExamplesPerRule = 5;
 
     private readonly ITestOutputHelper _output = output;
 
-    // 診断メッセージを、種類を数えるための短い形へ丸める。
-    // message は元のメッセージ。
-    // 丸めたメッセージ。
-    // メッセージには具体的な識別子が埋め込まれているため、そのまま数えるとすべてが別種になって分布が見えない。
+    /// <summary>診断メッセージを、種類を数えるための短い形へ丸める。</summary>
+    /// <param name="message">元のメッセージ。</param>
+    /// <returns>丸めたメッセージ。</returns>
+    /// <remarks>メッセージには具体的な識別子が埋め込まれているため、そのまま数えるとすべてが別種になって分布が見えない。</remarks>
     private static string Summarize(string message)
     {
         System.Text.StringBuilder builder = new();
@@ -68,10 +77,13 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         return builder.ToString();
     }
 
-    // Unity のインストール先を探す。
-    // 見つかった Editor のデータフォルダー。無ければ null。
-    // 環境変数 SHADERLYN_UNITY_EDITOR にデータフォルダー (…/Editor/Data) を与えればそれを使う(Unity Hub の既定とは別の場所に入れた Editor や、記録を取ったときと同じバージョンを使うため)。
-    // 無ければ Unity Hub の既定の場所から、新しいバージョンを探す。
+    /// <summary>Unity のインストール先を探す。</summary>
+    /// <returns>見つかった Editor のデータフォルダー。無ければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 環境変数 <c>SHADERLYN_UNITY_EDITOR</c> にデータフォルダー (<c>…/Editor/Data</c>) を与えればそれを使う
+    /// (Unity Hub の既定とは別の場所に入れた Editor や、記録を取ったときと同じバージョンを使うため)。
+    /// 無ければ Unity Hub の既定の場所から、新しいバージョンを探す。
+    /// </remarks>
     internal static string? FindUnityEditorData()
     {
         if (TestPaths.FromEnvironment("SHADERLYN_UNITY_EDITOR") is { } explicitData)
@@ -100,9 +112,9 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         return null;
     }
 
-    // 解析対象のファイルを集める。
-    // editorData はEditor のデータフォルダー。
-    // 対象ファイルのパス。
+    /// <summary>解析対象のファイルを集める。</summary>
+    /// <param name="editorData">Editor のデータフォルダー。</param>
+    /// <returns>対象ファイルのパス。</returns>
     private static ImmutableArray<string> CollectShaderSources(string editorData)
     {
         EnumerationOptions options = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
@@ -121,9 +133,9 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         ];
     }
 
-    // Unity の標準的なインクルードパスを組み立てる。
-    // editorData はEditor のデータフォルダー。
-    // include の解決に使う設定。
+    /// <summary>Unity の標準的なインクルードパスを組み立てる。</summary>
+    /// <param name="editorData">Editor のデータフォルダー。</param>
+    /// <returns>include の解決に使う設定。</returns>
     internal static PreprocessorOptions CreateOptions(string editorData)
     {
         List<string> searchPaths =
@@ -348,10 +360,21 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             $"次のファイルでラウンドトリップが成立しませんでした:\n{string.Join("\n", roundTripFailures.Take(10))}");
     }
 
-    // 実際の .shader に埋め込まれた HLSL を、依存関係を解決したうえで解析できるかを検証する。
-    // これが M2 の完了条件そのものである。ヘッダファイルを単体で解析する検証とは意味が違う。.cginc や .hlsl の多くは、あらかじめ別のヘッダが取り込まれていることを前提に書かれており、単体では成立しない。
-    // Unity 自身もそれらを単体でコンパイルすることはできない。
-    // 一方 .shader に埋め込まれた HLSL は、自分に必要な include を自分で書いている。実際の利用場面と一致するのはこちらであり、解析できるかどうかを問う意味があるのもこちらである。
+    /// <summary>実際の .shader に埋め込まれた HLSL を、依存関係を解決したうえで解析できるかを検証する。</summary>
+    /// <remarks>
+    /// <para>
+    /// これが M2 の完了条件そのものである。
+    /// ヘッダファイルを単体で解析する検証とは意味が違う。
+    /// <c>.cginc</c> や <c>.hlsl</c> の多くは、あらかじめ別のヘッダが
+    /// 取り込まれていることを前提に書かれており、単体では成立しない。
+    /// Unity 自身もそれらを単体でコンパイルすることはできない。
+    /// </para>
+    /// <para>
+    /// 一方 <c>.shader</c> に埋め込まれた HLSL は、自分に必要な include を自分で書いている。
+    /// 実際の利用場面と一致するのはこちらであり、
+    /// 解析できるかどうかを問う意味があるのもこちらである。
+    /// </para>
+    /// </remarks>
     [Fact]
     public void 実シェーダーに埋め込まれたHLSLを依存関係ごと解析できる()
     {
@@ -447,9 +470,9 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             $"次のファイルの解析で例外が発生しました:\n{string.Join("\n", failures.Take(10))}");
     }
 
-    // 埋め込みコードブロックのトークンから、開始・終了シンボルを除いた中身を取り出す。
-    // blockText はブロック全体のテキスト。
-    // 中身のコード。取り出せない場合は null。
+    /// <summary>埋め込みコードブロックのトークンから、開始・終了シンボルを除いた中身を取り出す。</summary>
+    /// <param name="blockText">ブロック全体のテキスト。</param>
+    /// <returns>中身のコード。取り出せない場合は <see langword="null"/>。</returns>
     private static string? ExtractProgramBody(string blockText)
     {
         int start = blockText.IndexOf('\n', StringComparison.Ordinal);
@@ -515,10 +538,20 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         Assert.True(true);
     }
 
-    // 意味解析まで含めた解析を Unity 公式のシェーダーへ適用し、誤検出を測る。
-    // 意味解析のルールは、実コードに当てて初めて誤検出が見える。
-    // 自分で書いた fixture は無意識のうちに自分の実装が扱える範囲へ収まるため、「単一構成での展開では見えない宣言」や「マクロで組み立てられる宣言」といった現実の書き方に当たらない。
-    // Unity 公式のシェーダーは正しく書かれている前提なので、ここで出る指摘は原則としてすべて誤検出である。件数を出力し、増えたときに気づけるようにする。
+    /// <summary>意味解析まで含めた解析を Unity 公式のシェーダーへ適用し、誤検出を測る。</summary>
+    /// <remarks>
+    /// <para>
+    /// 意味解析のルールは、実コードに当てて初めて誤検出が見える。
+    /// 自分で書いた fixture は無意識のうちに自分の実装が扱える範囲へ収まるため、
+    /// 「単一構成での展開では見えない宣言」や「マクロで組み立てられる宣言」といった
+    /// 現実の書き方に当たらない。
+    /// </para>
+    /// <para>
+    /// Unity 公式のシェーダーは正しく書かれている前提なので、
+    /// ここで出る指摘は原則としてすべて誤検出である。
+    /// 件数を出力し、増えたときに気づけるようにする。
+    /// </para>
+    /// </remarks>
     [Fact]
     public void Unity同梱のShaderLabに意味解析ルールを適用して誤検出を測る()
     {
@@ -634,10 +667,22 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             $"次のファイルの解析で例外が発生しました:\n{string.Join("\n", failures.Take(10))}");
     }
 
-    // 条件によって中身が変わるマクロの巻き上げが、実コードで構文木を壊さないことを確かめる。
-    // 自分で書いた fixture では、単位の取り違えは現れない。扱える形しか書かないためである。他人が書いた実コードに当てるしかない(条件の巻き上げ)。
-    // 見るのは CF0001 (構文エラー) が増えていないことである。複製する単位を取り違えると、文にならない断片が並び、そこから先の構文解析が総崩れになる。
-    // 併せて、複製した回数・切れ目を読み直した回数・諦めた回数を出す。指摘が変わらないことは「働いている」ことを示さないので、数えて確かめる。
+    /// <summary>条件によって中身が変わるマクロの巻き上げが、実コードで構文木を壊さないことを確かめる。</summary>
+    /// <remarks>
+    /// <para>
+    /// 自分で書いた fixture では、単位の取り違えは現れない。
+    /// 扱える形しか書かないためである。他人が書いた実コードに当てるしかない
+    /// (条件の巻き上げ)。
+    /// </para>
+    /// <para>
+    /// 見るのは <c>CF0001</c> (構文エラー) が増えていないことである。
+    /// 複製する単位を取り違えると、文にならない断片が並び、そこから先の構文解析が総崩れになる。
+    /// </para>
+    /// <para>
+    /// 併せて、複製した回数・切れ目を読み直した回数・諦めた回数を出す。
+    /// 指摘が変わらないことは「働いている」ことを示さないので、数えて確かめる。
+    /// </para>
+    /// </remarks>
     [Fact]
     public void 巻き上げは実シェーダーの構文木を壊さない()
     {
@@ -730,10 +775,18 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         Assert.True(hoisted > 0, "巻き上げが 1 度も起きていません。この検証は何も確かめていません。");
     }
 
-    // 構成ごとの展開 (バリアント) を、なぜ作ったのかを数える。
-    // 両方の分岐を並べられなかったシンボルは、有効にして展開し直す。並べなかった理由は展開の結果に残っている (PreprocessResult.BothBranchDeclines)。
-    // 1 つのシンボルが何か所かで並べられなかったなら、バリアントを要らなくするにはそのすべてを直す必要がある。そこで理由ごとに「関わっているバリアント」と「その理由だけで作ったバリアント」を数える。
-    // 理由の記録が無いバリアントは、記録の漏れか、まだ分かっていない理由である。例を出す。
+    /// <summary>構成ごとの展開 (バリアント) を、なぜ作ったのかを数える。</summary>
+    /// <remarks>
+    /// <para>
+    /// 両方の分岐を並べられなかったシンボルは、有効にして展開し直す。
+    /// 並べなかった理由は展開の結果に残っている (<see cref="PreprocessResult.BothBranchDeclines"/>)。
+    /// 1 つのシンボルが何か所かで並べられなかったなら、バリアントを要らなくするにはそのすべてを直す必要がある。
+    /// そこで理由ごとに「関わっているバリアント」と「その理由だけで作ったバリアント」を数える。
+    /// </para>
+    /// <para>
+    /// 理由の記録が無いバリアントは、記録の漏れか、まだ分かっていない理由である。例を出す。
+    /// </para>
+    /// </remarks>
     [Fact]
     public void バリアントを作った理由を測る()
     {
@@ -926,10 +979,11 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         }
     }
 
-    // 構文エラーの数を数える。
-    // text はシェーダーのテキスト。
-    // results はコードブロックごとの展開結果。
-    // CF0001 の数。
+    /// <summary>構文エラーの数を数える。</summary>
+    /// <param name="text">シェーダーのテキスト。</param>
+    /// <param name="options">実行時設定。</param>
+    /// <param name="results">コードブロックごとの展開結果。</param>
+    /// <returns><c>CF0001</c> の数。</returns>
     private static int CountSyntaxErrors(
         SourceText text,
         Semantics.SemanticsOptions options,
@@ -947,19 +1001,32 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             .Count(d => d.Id == "CF0001");
     }
 
-    // シェーダー全体で判定するルール。Pass やカーネルに分けると答えが変わるのが正しいので、分割の比較から外す。
-    // SL1001 / SL1004: プロパティがどれかの Pass で宣言・使用されているか
-    // CF0201 / CF0202: キーワードがどれかの Pass で宣言・使用されているか
-    // CF0101 / CF0102: ファイルとして何を調べなかったか
-    // SL1041: 同じ SubShader の Pass 名の重複。Pass が 2 つ以上なければ起きない
+    /// <summary>シェーダー全体で判定するルール。Pass やカーネルに分けると答えが変わるのが正しいので、分割の比較から外す。</summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item><description><c>SL1001</c> / <c>SL1004</c>: プロパティがどれかの Pass で宣言・使用されているか</description></item>
+    ///   <item><description><c>CF0201</c> / <c>CF0202</c>: キーワードがどれかの Pass で宣言・使用されているか</description></item>
+    ///   <item><description><c>CF0101</c> / <c>CF0102</c>: ファイルとして何を調べなかったか</description></item>
+    ///   <item><description><c>SL1041</c>: 同じ SubShader の Pass 名の重複。Pass が 2 つ以上なければ起きない</description></item>
+    /// </list>
+    /// </remarks>
     private static readonly ImmutableHashSet<string> ShaderWideRules =
         ["SL1001", "SL1004", "CF0201", "CF0202", "CF0101", "CF0102", "SL1041"];
 
-    // Pass やカーネルを 1 つずつに分けて解析しても、Pass ごとに判定するルールの指摘が変わらないことを確かめる。
-    // 別々にコンパイルされるコードを同じものと見なしていないかを測る。1 つの .shader の Pass、1 つの .compute のカーネルは別々にコンパイルされる。
-    // 解析がそれらの宣言を混ぜると、ほかの Pass にしか無い宣言で誤りを見落としたり (分けると増える指摘)、ほかの Pass の型で誤りを報告したり (分けると消える指摘) する。
-    // 分け方は、ほかの Pass (カーネルでは #pragma kernel の行) を空白で塗りつぶす。位置が変わらないので、元の指摘とそのまま比べられる。
-    // シェーダー全体で判定するルールは比べない (ShaderWideRules)。
+    /// <summary> Pass やカーネルを 1 つずつに分けて解析しても、Pass ごとに判定するルールの指摘が変わらないことを確かめる。</summary>
+    /// <remarks>
+    /// <para>
+    /// 別々にコンパイルされるコードを同じものと見なしていないかを測る。
+    /// 1 つの <c>.shader</c> の Pass、1 つの <c>.compute</c> のカーネルは別々にコンパイルされる。
+    /// 解析がそれらの宣言を混ぜると、ほかの Pass にしか無い宣言で誤りを見落としたり (分けると増える指摘)、
+    /// ほかの Pass の型で誤りを報告したり (分けると消える指摘) する。
+    /// </para>
+    /// <para>
+    /// 分け方は、ほかの Pass (カーネルでは <c>#pragma kernel</c> の行) を空白で塗りつぶす。
+    /// 位置が変わらないので、元の指摘とそのまま比べられる。
+    /// シェーダー全体で判定するルールは比べない (<see cref="ShaderWideRules"/>)。
+    /// </para>
+    /// </remarks>
     [Fact]
     public void Passやカーネルに分けて解析しても指摘は変わらない()
     {
@@ -1055,11 +1122,12 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         }
     }
 
-    // シェーダーを、Pass (カーネル) を 1 つだけ残したものに分ける。ほかは空白で塗りつぶし、位置を保つ。
-    // content はファイルの中身。
-    // options は解析の設定。カーネルを見つけるのに使う。
-    // 分けたもの。分ける必要が無ければ空。
-    // カーネルは、解析が読んだ #pragma kernel の行で分ける。コメントの中や、読み飛ばした分岐の中の行を数えると、カーネルの無いものを作ってしまう。
+    /// <summary>シェーダーを、Pass (カーネル) を 1 つだけ残したものに分ける。ほかは空白で塗りつぶし、位置を保つ。</summary>
+    /// <param name="path">ファイルのパス。</param>
+    /// <param name="content">ファイルの中身。</param>
+    /// <param name="options">解析の設定。カーネルを見つけるのに使う。</param>
+    /// <returns>分けたもの。分ける必要が無ければ空。</returns>
+    /// <remarks>カーネルは、解析が読んだ <c>#pragma kernel</c> の行で分ける。コメントの中や、読み飛ばした分岐の中の行を数えると、カーネルの無いものを作ってしまう。</remarks>
     private static ImmutableArray<string> SplitIntoBlocks(string path, string content, Semantics.SemanticsOptions options)
     {
         List<TextSpan> blocks = [];

@@ -3,9 +3,13 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-// 出力形式の検証。
-// 出力形式の誤りは「アップロードは成功したのに何も表示されない」という形で現れる。
-// 絶対パスを出す、行番号を 0 始まりのまま出す、といった誤りはツール側では何のエラーにもならず、GitHub 側で、何も伝えられずに捨てられる。そのため構造と値を明示的に検証する。
+/// <summary>出力形式の検証。</summary>
+/// <remarks>
+/// 出力形式の誤りは「アップロードは成功したのに何も表示されない」という形で現れる。
+/// 絶対パスを出す、行番号を 0 始まりのまま出す、といった誤りは
+/// ツール側では何のエラーにもならず、GitHub 側で、何も伝えられずに捨てられる。
+/// そのため構造と値を明示的に検証する。
+/// </remarks>
 public sealed class ReportingTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -466,9 +470,9 @@ public sealed class ReportingTests : IDisposable
         Assert.Equal(["_SPLIT"], program.GetProperty("configurations").EnumerateArray().Select(c => c.GetString()));
     }
 
-    // 条件が書き出されたノードを集める。
-    // node は調べる木。
-    // found は集めた先。
+    /// <summary>条件が書き出されたノードを集める。</summary>
+    /// <param name="node">調べる木。</param>
+    /// <param name="found">集めた先。</param>
     private static void CollectConditions(JsonElement node, List<(string Text, string Condition)> found)
     {
         if (node.TryGetProperty("condition", out JsonElement condition))
@@ -485,10 +489,10 @@ public sealed class ReportingTests : IDisposable
         }
     }
 
-    // 木のどこかに、その語を含むノードがあるかを調べる。
-    // node は調べる木。
-    // text は探す語。
-    // 見つかれば true。
+    /// <summary>木のどこかに、その語を含むノードがあるかを調べる。</summary>
+    /// <param name="node">調べる木。</param>
+    /// <param name="text">探す語。</param>
+    /// <returns>見つかれば <see langword="true"/>。</returns>
     private static bool ContainsNodeText(JsonElement node, string text)
     {
         if (node.TryGetProperty("text", out JsonElement own)
@@ -511,8 +515,11 @@ public sealed class ReportingTests : IDisposable
         return false;
     }
 
-    // 取り込む側で定義したマクロを、取り込んだファイルの中でマクロの実引数に書いても書き出せる。
-    // 展開したトークンの実引数の位置が取り込む側を指し、取り込んだファイルの長さを超えて落ちていた(Unreal の LargeWorldCoordinates.ush の #define FBoolType bool と、LWCOperations.ush の LWC_COMPARE_OP(…, FBoolType))。
+    /// <summary>
+    /// 取り込む側で定義したマクロを、取り込んだファイルの中でマクロの実引数に書いても書き出せる。
+    /// 展開したトークンの実引数の位置が取り込む側を指し、取り込んだファイルの長さを超えて落ちていた
+    /// (Unreal の LargeWorldCoordinates.ush の <c>#define FBoolType bool</c> と、LWCOperations.ush の <c>LWC_COMPARE_OP(…, FBoolType)</c>)。
+    /// </summary>
     [Fact]
     public async Task 取り込む側のマクロを実引数に書いた宣言も書き出せる()
     {
@@ -626,11 +633,15 @@ public sealed class ReportingTests : IDisposable
             e => e.GetProperty("type").GetString() == "half4");
     }
 
-    // ビューアーの HTML から、埋め込まれた JSON を取り出す。
-    // html はビューアーの HTML。
-    // JSON 文字列。
-    // 改行の種類を当てにしない。雛形は C# の生文字列リテラルであり、改行はソースファイルのものがそのまま入る。";\n" を探すと、チェックアウトの改行設定しだいで見つからなくなる。
-    // JSON は 1 行に収まっているので、この行の終わりが値の終わりである。
+    /// <summary>ビューアーの HTML から、埋め込まれた JSON を取り出す。</summary>
+    /// <param name="html">ビューアーの HTML。</param>
+    /// <returns>JSON 文字列。</returns>
+    /// <remarks>
+    /// 改行の種類を当てにしない。
+    /// 雛形は C# の生文字列リテラルであり、改行はソースファイルのものがそのまま入る。
+    /// <c>";\n"</c> を探すと、チェックアウトの改行設定しだいで見つからなくなる。
+    /// JSON は 1 行に収まっているので、この行の終わりが値の終わりである。
+    /// </remarks>
     private static string ExtractData(string html)
     {
         const string marker = "const DATA = ";

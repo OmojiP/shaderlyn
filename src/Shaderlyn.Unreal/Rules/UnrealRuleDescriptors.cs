@@ -2,14 +2,17 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Unreal.Rules;
 
-// Unreal Engine の環境だけのルールの定義。
-// どちらも「検査していない」ことを伝えるルールである (CF0101 と同じ考え方)。原因と直し方が Unreal に固有なので、CF0101 から分けて別の ID にしている。
-// 分けておくと、直せないもの (MaterialGeneratedFilesUnknown) だけを設定で止められる。
+/// <summary> Unreal Engine の環境だけのルールの定義。</summary>
+/// <remarks>
+/// どちらも「検査していない」ことを伝えるルールである (<c>CF0101</c> と同じ考え方)。
+/// 原因と直し方が Unreal に固有なので、<c>CF0101</c> から分けて別の ID にしている。
+/// 分けておくと、直せないもの (<see cref="MaterialGeneratedFilesUnknown"/>) だけを設定で止められる。
+/// </remarks>
 internal static class UnrealRuleDescriptors
 {
     private const string UsageCategory = "Usage";
 
-    // C++ から作れる生成ファイルが無いので、宣言の検査を行っていない。
+    /// <summary>C++ から作れる生成ファイルが無いので、宣言の検査を行っていない。</summary>
     public static DiagnosticDescriptor GeneratedFilesMissing { get; } = new(
         id: "UE0001",
         title: "エンジンが生成するファイルが存在しないため、一部の検査を行っていません",
@@ -24,7 +27,7 @@ internal static class UnrealRuleDescriptors
             + "--unreal-generate で同じ宣言をエンジンとプロジェクトの C++ から作り、unreal: generated に書くと検査できます。",
         helpLinkUri: DocumentationLinks.For("UE0001"));
 
-    // マテリアルのシェーダーが取り込む生成ファイルが無いので、宣言の検査を行っていない。
+    /// <summary>マテリアルのシェーダーが取り込む生成ファイルが無いので、宣言の検査を行っていない。</summary>
     public static DiagnosticDescriptor MaterialGeneratedFilesUnknown { get; } = new(
         id: "UE0002",
         title: "マテリアルのシェーダーが取り込む生成ファイルが存在しないため、一部の検査を行っていません",
@@ -38,7 +41,7 @@ internal static class UnrealRuleDescriptors
             + "--unreal-generate で代わりを作り、unreal: generated に書くと検査できます。",
         helpLinkUri: DocumentationLinks.For("UE0002"));
 
-    // 登録したシェーダーがどれも、解析するプラットフォームではコンパイルされないので、解析していない。
+    /// <summary>登録したシェーダーがどれも、解析するプラットフォームではコンパイルされないので、解析していない。</summary>
     public static DiagnosticDescriptor NotCompiledOnPlatform { get; } = new(
         id: "UE0003",
         title: "このプラットフォームではコンパイルされないシェーダーのため、解析していません",

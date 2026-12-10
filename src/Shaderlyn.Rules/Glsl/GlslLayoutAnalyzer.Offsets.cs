@@ -5,14 +5,24 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// uniform と buffer のブロックのメンバーの offset を、std140 / std430 の規則で並べて検査する(glslang 16.6.0 の ParseHelper.cpp の fixBlockUniformOffsets と linkValidate.cpp の getBaseAlignment)。
-// 書いた offset はメンバーの型の揃えの倍数でなければならず、SPIR-V を作らないときは前のメンバーの範囲に重なってはならない。
-// 型の大きさと揃えが分からないメンバー (大きさを式で書いた配列、行の順の行列、分からない型など) があれば、そこから後ろは見ない。scalar のパッキングも見ない。
+/// <summary>
+/// uniform と buffer のブロックのメンバーの <c>offset</c> を、std140 / std430 の規則で並べて検査する
+/// (glslang 16.6.0 の ParseHelper.cpp の <c>fixBlockUniformOffsets</c> と linkValidate.cpp の <c>getBaseAlignment</c>)。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 書いた <c>offset</c> はメンバーの型の揃えの倍数でなければならず、SPIR-V を作らないときは前のメンバーの範囲に重なってはならない。
+/// </para>
+/// <para>
+/// 型の大きさと揃えが分からないメンバー (大きさを式で書いた配列、行の順の行列、分からない型など) があれば、そこから後ろは見ない。
+/// scalar のパッキングも見ない。
+/// </para>
+/// </remarks>
 internal sealed partial class GlslLayoutAnalyzer
 {
     private sealed partial class Checker
     {
-        // ブロックのメンバーの offset を並べて検査する。
+        /// <summary>ブロックのメンバーの offset を並べて検査する。</summary>
         private void CheckBlockOffsets(ImmutableArray<DeclarationSyntax> members, string? packing, bool rowMajorBlock)
         {
             if (packing is not ("std140" or "std430") || rowMajorBlock)
@@ -75,7 +85,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        // std140 / std430 の型の揃えと大きさ (getBaseAlignment)。分からなければ null。
+        /// <summary>std140 / std430 の型の揃えと大きさ (getBaseAlignment)。分からなければ <see langword="null"/>。</summary>
         private (int Alignment, long Size)? BaseLayout(string typeName, VariableDeclaratorSyntax? declarator, bool std140, int depth)
         {
             if (depth > 8)
@@ -140,7 +150,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return maxAlignment == 0 ? null : (maxAlignment, RoundUp(size, maxAlignment));
         }
 
-        // 列の順の行列 (列ベクトルの配列) の揃えと大きさ。
+        /// <summary>列の順の行列 (列ベクトルの配列) の揃えと大きさ。</summary>
         private static (int Alignment, long Size)? MatrixLayout(int scalar, ShaderNumericShape shape, bool std140)
         {
             // 列ベクトルの成分の数は行の数。GLSL の matCxR は C 列 R 行。

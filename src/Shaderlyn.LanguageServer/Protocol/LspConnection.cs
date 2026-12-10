@@ -75,9 +75,9 @@ public sealed class LspConnection
         }
     }
 
-    // ヘッダを読み、本体の長さを求める。
-    // 本体の長さ。ストリームが閉じた場合は 0。
-    // ヘッダは ASCII の行の並びで、空行で終わる。Content-Type は現れても無視してよい。
+    /// <summary>ヘッダを読み、本体の長さを求める。</summary>
+    /// <returns>本体の長さ。ストリームが閉じた場合は 0。</returns>
+    /// <remarks>ヘッダは ASCII の行の並びで、空行で終わる。<c>Content-Type</c> は現れても無視してよい。</remarks>
     private async Task<int> ReadContentLengthAsync(CancellationToken cancellationToken)
     {
         int length = 0;
@@ -104,8 +104,8 @@ public sealed class LspConnection
         }
     }
 
-    // ヘッダの 1 行を読む。
-    // 改行を除いた行。ストリームが閉じた場合は null。
+    /// <summary>ヘッダの 1 行を読む。</summary>
+    /// <returns>改行を除いた行。ストリームが閉じた場合は <see langword="null"/>。</returns>
     private async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
     {
         StringBuilder line = new();

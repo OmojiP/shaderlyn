@@ -9,43 +9,58 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 組み込みの変数とブロックの宣言し直しを検査する (GL0406)。
-// glslang 16.6.0 の ParseHelper.cpp の redeclareBuiltinVariable・redeclareBuiltinBlock と、declareVariable の型と配列の大きさの検査を移したもの。
-// 関数の外の変数の宣言のうち、組み込みの変数を再宣言できるもの (GlslReservedNameAnalyzer.MayRedeclare) を、書いた順に見る。
-// glslang と同じく、前の宣言し直しで決まったこと (gl_FragCoord の layout、gl_FragDepth の depth、配列の大きさ) と比べる。
-// 型 (要素の型) は変えられない
-// gl_FrontColor などの色は、layout を書けず、記憶域・メモリ・補助の修飾子を変えられない
-// gl_TexCoord・gl_ClipDistance・gl_CullDistance は、layout・メモリ・補助・flat・noperspective・記憶域を変えられない。
-// 大きさを書いた後は、違う大きさにできない
-// gl_FragCoord は、最初の宣言し直しを使った後に書けない。2 つ目からは、それまでと同じ layout (origin_upper_left・pixel_center_integer) でなければならない
-// gl_FragDepth は、depth の layout を書くなら使う前で、それまでと同じ depth でなければならない
-// 1.40 以前で GL_ARB_separate_shader_objects を有効にした gl_Position などは、使う前に、そのステージの向きの記憶域で、補間を変えずに書く
-// ブロック (out gl_PerVertex { … };、in gl_PerVertex { … } gl_in[];) は、再宣言できる名前か、インスタンスの名前が組み込みのものか、1 度だけか、組み込みのメンバーだけか、メンバーの型と配列かどうかを変えていないかを見る。
-// 名前の無い出力のブロックを宣言し直した後は、含めなかったメンバー (gl_PointSize など) を使えない。
+/// <summary>
+/// 組み込みの変数とブロックの宣言し直しを検査する (GL0406)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>redeclareBuiltinVariable</c>・<c>redeclareBuiltinBlock</c> と、<c>declareVariable</c> の型と配列の大きさの検査を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 関数の外の変数の宣言のうち、組み込みの変数を再宣言できるもの (<see cref="GlslReservedNameAnalyzer.MayRedeclare"/>) を、書いた順に見る。
+/// glslang と同じく、前の宣言し直しで決まったこと (<c>gl_FragCoord</c> の layout、<c>gl_FragDepth</c> の depth、配列の大きさ) と比べる。
+/// </para>
+/// <list type="bullet">
+///   <item><description>型 (要素の型) は変えられない</description></item>
+///   <item><description><c>gl_FrontColor</c> などの色は、layout を書けず、記憶域・メモリ・補助の修飾子を変えられない</description></item>
+///   <item><description><c>gl_TexCoord</c>・<c>gl_ClipDistance</c>・<c>gl_CullDistance</c> は、layout・メモリ・補助・<c>flat</c>・<c>noperspective</c>・記憶域を変えられない。大きさを書いた後は、違う大きさにできない</description></item>
+///   <item><description><c>gl_FragCoord</c> は、最初の宣言し直しを使った後に書けない。2 つ目からは、それまでと同じ layout (<c>origin_upper_left</c>・<c>pixel_center_integer</c>) でなければならない</description></item>
+///   <item><description><c>gl_FragDepth</c> は、depth の layout を書くなら使う前で、それまでと同じ depth でなければならない</description></item>
+///   <item><description>1.40 以前で <c>GL_ARB_separate_shader_objects</c> を有効にした <c>gl_Position</c> などは、使う前に、そのステージの向きの記憶域で、補間を変えずに書く</description></item>
+/// </list>
+/// <para>
+/// ブロック (<c>out gl_PerVertex { … };</c>、<c>in gl_PerVertex { … } gl_in[];</c>) は、再宣言できる名前か、インスタンスの名前が組み込みのものか、
+/// 1 度だけか、組み込みのメンバーだけか、メンバーの型と配列かどうかを変えていないかを見る。
+/// 名前の無い出力のブロックを宣言し直した後は、含めなかったメンバー (<c>gl_PointSize</c> など) を使えない。
+/// </para>
+/// </remarks>
 internal sealed class GlslBuiltinRedeclarationAnalyzer : SemanticRuleAnalyzer
 {
-    // 再宣言できるブロック (redeclareBuiltinBlock)。
+    /// <summary>再宣言できるブロック (redeclareBuiltinBlock)。</summary>
     private static readonly HashSet<string> RedeclarableBlocks =
         ["gl_PerVertex", "gl_PerFragment", "gl_MeshPerVertexNV", "gl_MeshPerPrimitiveNV", "gl_MeshPerVertexEXT", "gl_MeshPerPrimitiveEXT"];
 
-    // 名前の存在しない gl_PerVertex のメンバーになりうる組み込みの変数。
-    // 名前の存在しないブロックを書けるのは、頂点・テッセレーションの評価・ジオメトリシェーダーの出力である。
-    // glslang の Initialize.cpp は、これらのステージの gl_ViewportMask などの NV の変数を、ブロックの外の変数として宣言している。
-    // そのため、表の gl_out のメンバー (テッセレーションの制御シェーダーのもの) と違い、これらはメンバーにできない (「block redeclaration has extra members」)。
+    /// <summary>名前の存在しない gl_PerVertex のメンバーになりうる組み込みの変数。</summary>
+    /// <remarks>
+    /// 名前の存在しないブロックを書けるのは、頂点・テッセレーションの評価・ジオメトリシェーダーの出力である。
+    /// glslang の Initialize.cpp は、これらのステージの <c>gl_ViewportMask</c> などの NV の変数を、ブロックの外の変数として宣言している。
+    /// そのため、表の gl_out のメンバー (テッセレーションの制御シェーダーのもの) と違い、これらはメンバーにできない (「block redeclaration has extra members」)。
+    /// </remarks>
     private static readonly HashSet<string> PerVertexMembers =
     [
         "gl_Position", "gl_PointSize", "gl_ClipDistance", "gl_CullDistance", "gl_ClipVertex", "gl_FrontColor", "gl_BackColor",
         "gl_FrontSecondaryColor", "gl_BackSecondaryColor", "gl_TexCoord", "gl_FogFragCoord",
     ];
 
-    // 色の組み込みの変数。補間の修飾子だけを変えられる。
+    /// <summary>色の組み込みの変数。補間の修飾子だけを変えられる。</summary>
     private static readonly HashSet<string> Colors =
         ["gl_FrontColor", "gl_BackColor", "gl_FrontSecondaryColor", "gl_BackSecondaryColor", "gl_SecondaryColor", "gl_Color"];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.BuiltinVariableRedeclaration];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -105,7 +120,7 @@ internal sealed class GlslBuiltinRedeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 組み込みのブロックの宣言し直しを検査する (redeclareBuiltinBlock)。
+    /// <summary>組み込みのブロックの宣言し直しを検査する (redeclareBuiltinBlock)。</summary>
     private static void CheckBlocks(ShaderCompilation compilation, AnalyzedProgram program, GlslRequirements requirement, GlslTypeSystem types)
     {
         HashSet<string> redeclared = new(StringComparer.Ordinal);
@@ -236,15 +251,15 @@ internal sealed class GlslBuiltinRedeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // GL0406 を報告する。
+    /// <summary>GL0406 を報告する。</summary>
     private static void Report(GlslRequirements requirement, ShaderSyntaxToken at, string name, string reason)
         => requirement.Report(GlslRuleDescriptors.BuiltinVariableRedeclaration, at, name, reason);
 
-    // ブロックの修飾子の記憶域 (in / out など)。
+    /// <summary>ブロックの修飾子の記憶域 (in / out など)。</summary>
     private static string Storage(ImmutableArray<ShaderSyntaxToken> modifiers)
         => modifiers.LastOrDefault(t => t.Text is "in" or "out" or "uniform" or "buffer")?.Text ?? string.Empty;
 
-    // 宣言し直し 1 つを検査する。
+    /// <summary>宣言し直し 1 つを検査する。</summary>
     private static IEnumerable<string> Check(
         GlslRequirements requirement,
         GlslShaderStage stage,
@@ -419,14 +434,14 @@ internal sealed class GlslBuiltinRedeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 表の型の、配列を除いた型 (float[] → float)。
+    /// <summary>表の型の、配列を除いた型 (<c>float[]</c> → <c>float</c>)。</summary>
     private static string ElementType(string type) => type.IndexOf('[', StringComparison.Ordinal) is var bracket and >= 0 ? type[..bracket] : type;
 
-    // 同じファイルで、left が right より前にあるか。
+    /// <summary>同じファイルで、<paramref name="left"/> が <paramref name="right"/> より前にあるか。</summary>
     private static bool IsBefore(ShaderSyntaxToken left, ShaderSyntaxToken right)
         => ReferenceEquals(left.Source, right.Source) && left.Span.Start < right.Span.Start;
 
-    // それまでの宣言し直しで決まったこと。
+    /// <summary>それまでの宣言し直しで決まったこと。</summary>
     private sealed class State
     {
         public HashSet<string> Redeclared { get; } = new(StringComparer.Ordinal);
@@ -440,16 +455,16 @@ internal sealed class GlslBuiltinRedeclarationAnalyzer : SemanticRuleAnalyzer
         public string? Depth { get; set; }
     }
 
-    // 宣言の修飾子。
+    /// <summary>宣言の修飾子。</summary>
     private sealed record Qualifiers(string Storage, bool Flat, bool NoPerspective, bool HasMemoryOrAuxiliary, bool HasLayout, ImmutableHashSet<string> Layout)
     {
-        // ステージの入力か (in、フラグメントシェーダーの varying)。
+        /// <summary>ステージの入力か (<c>in</c>、フラグメントシェーダーの <c>varying</c>)。</summary>
         public bool IsInput => Storage == "in";
 
-        // ステージの出力か (out、フラグメントシェーダーでない varying)。
+        /// <summary>ステージの出力か (<c>out</c>、フラグメントシェーダーでない <c>varying</c>)。</summary>
         public bool IsOutput => Storage == "out";
 
-        // 修飾子のトークンから読む。記憶域は表と同じ書き方 (in / out など) にそろえる。
+        /// <summary>修飾子のトークンから読む。記憶域は表と同じ書き方 (<c>in</c> / <c>out</c> など) にそろえる。</summary>
         public static Qualifiers Read(ImmutableArray<ShaderSyntaxToken> tokens, GlslShaderStage stage)
         {
             string storage = "global";

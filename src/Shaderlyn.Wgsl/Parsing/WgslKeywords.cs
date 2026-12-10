@@ -2,18 +2,21 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Wgsl.Parsing;
 
-// WGSL のキーワードと予約語。名前 (変数・関数・構造体・メンバー・仮引数) にできない。
-// WGSL の仕様の表 (Keyword Summary。naga 30 の keywords/wgsl.rs の RESERVED と同じもの) から写した。__ で始まる名前も予約されている。
+/// <summary> WGSL のキーワードと予約語。名前 (変数・関数・構造体・メンバー・仮引数) にできない。</summary>
+/// <remarks>
+/// WGSL の仕様の表 (Keyword Summary。naga 30 の <c>keywords/wgsl.rs</c> の RESERVED と同じもの) から写した。
+/// <c>__</c> で始まる名前も予約されている。
+/// </remarks>
 internal static class WgslKeywords
 {
-    // キーワード。
+    /// <summary>キーワード。</summary>
     public static FrozenSet<string> Keywords { get; } = FrozenSet.ToFrozenSet(
     [
         "alias", "break", "case", "const", "const_assert", "continue", "continuing", "default", "diagnostic", "discard", "else", "enable", "false",
         "fn", "for", "if", "let", "loop", "override", "requires", "return", "struct", "switch", "true", "var", "while",
     ], StringComparer.Ordinal);
 
-    // 予約語 (今は使っていないが、将来の言語のために名前にできない語)。
+    /// <summary>予約語 (今は使っていないが、将来の言語のために名前にできない語)。</summary>
     public static FrozenSet<string> Reserved { get; } = FrozenSet.ToFrozenSet(
     [
         "NULL", "Self", "abstract", "active", "alignas", "alignof", "as", "asm", "asm_fragment", "async", "attribute", "auto", "await", "become",
@@ -30,8 +33,8 @@ internal static class WgslKeywords
         "volatile", "wgsl", "where", "with", "writeonly", "yield",
     ], StringComparer.Ordinal);
 
-    // 名前にできない語か (キーワード、予約語、__ で始まる語)。
-    // 名前にできなければ true。
+    /// <summary>名前にできない語か (キーワード、予約語、__ で始まる語)。</summary>
+    /// <returns>名前にできなければ <see langword="true"/>。</returns>
     public static bool IsReserved(string name)
         => Keywords.Contains(name) || Reserved.Contains(name) || name.StartsWith("__", StringComparison.Ordinal);
 }

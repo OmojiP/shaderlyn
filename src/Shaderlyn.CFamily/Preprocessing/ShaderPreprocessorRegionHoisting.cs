@@ -4,22 +4,44 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-// 文の途中で分かれる #if を、分岐ごとに文を複製して並べる (条件の巻き上げ)。
-// 両方の分岐をそのまま並べると文にならない領域がある。float m / #ifdef _A / = 1 / #else / = 2 / #endif / ; を並べるとfloat m = 1 = 2 ; になる。
-// これまでは構成ごとに展開し直していた (方法 B)。
-// 条件で中身が変わるマクロの複製 (TryHoistConditionalMacro) と同じく、条件をその文の外へ巻き上げ、分岐ごとに文を複製する。
-// float m = 1 ; (_A) と float m = 2 ; (!_A) が並び、方法 A と同じ形になる。構成ごとの展開は要らず、別々の #if の組み合わせも、型を求めるときに構成を仮定して調べられる。
-// { } のブロックを含む単位は複製しない。関数の本体や if の本体まで複製すると、どの構成にもあるコードまで条件付きになり、同じ誤りが構成ごとに報告される。
-// 仮引数を条件で足す形や if の頭だけを分ける形がこれにあたる。初期化の波括弧 (= {) は単位の中で閉じるので複製する。
+/// <summary>文の途中で分かれる <c>#if</c> を、分岐ごとに文を複製して並べる (条件の巻き上げ)。</summary>
+/// <remarks>
+/// <para>
+/// 両方の分岐をそのまま並べると文にならない領域がある。
+/// <c>float m</c> / <c>#ifdef _A</c> / <c>= 1</c> / <c>#else</c> / <c>= 2</c> / <c>#endif</c> / <c>;</c> を並べると
+/// <c>float m = 1 = 2 ;</c> になる。これまでは構成ごとに展開し直していた (方法 B)。
+/// </para>
+/// <para>
+/// 条件で中身が変わるマクロの複製 (<see cref="TryHoistConditionalMacro"/>) と同じく、
+/// 条件をその文の外へ巻き上げ、分岐ごとに文を複製する。
+/// <c>float m = 1 ;</c> (<c>_A</c>) と <c>float m = 2 ;</c> (<c>!_A</c>) が並び、方法 A と同じ形になる。
+/// 構成ごとの展開は要らず、別々の <c>#if</c> の組み合わせも、型を求めるときに構成を仮定して調べられる。
+/// </para>
+/// <para>
+/// <c>{ }</c> のブロックを含む単位は複製しない。
+/// 関数の本体や <c>if</c> の本体まで複製すると、どの構成にもあるコードまで条件付きになり、
+/// 同じ誤りが構成ごとに報告される。仮引数を条件で足す形や <c>if</c> の頭だけを分ける形がこれにあたる。
+/// 初期化の波括弧 (<c>= {</c>) は単位の中で閉じるので複製する。
+/// </para>
+/// </remarks>
 internal sealed partial class ShaderPreprocessor
 {
-    // 文の途中で分かれる領域なら、分岐ごとに文を複製する。
-    // directive は領域を始めた指令名のトークン (if / ifdef / ifndef)。
-    // first は最初の分岐に通る条件。シンボルの条件として読めなければ null。
-    // 複製した場合は true。領域は #endif の後ろの文の終わりまで読み終えている。
-    // 複製できない場合は何も変えずに false を返す。呼び出し側は今までどおり、並べるか、並べられなかったと記録する。
-    // 並べた分岐の直下の領域も複製する。呼び出す関数の名前だけを書き分ける内側の領域は、外側の分岐から見て閉じているので外側を並べる (ConditionalRegionScanner)。
-    // 以前は並べた分岐の直下では複製せず、内側の条件がキーワードの場合は外側を並べても内側で構成ごとに展開していた。並べた分岐の中で取り込んだヘッダの中と同じく、複製の条件に外側の分岐の条件を掛ける。
+    /// <summary>文の途中で分かれる領域なら、分岐ごとに文を複製する。</summary>
+    /// <param name="directive">領域を始めた指令名のトークン (<c>if</c> / <c>ifdef</c> / <c>ifndef</c>)。</param>
+    /// <param name="first">最初の分岐に通る条件。シンボルの条件として読めなければ <see langword="null"/>。</param>
+    /// <returns>複製した場合は <see langword="true"/>。領域は <c>#endif</c> の後ろの文の終わりまで読み終えている。</returns>
+    /// <remarks>
+    /// <para>
+    /// 複製できない場合は何も変えずに <see langword="false"/> を返す。
+    /// 呼び出し側は今までどおり、並べるか、並べられなかったと記録する。
+    /// </para>
+    /// <para>
+    /// 並べた分岐の直下の領域も複製する。
+    /// 呼び出す関数の名前だけを書き分ける内側の領域は、外側の分岐から見て閉じているので外側を並べる (<c>ConditionalRegionScanner</c>)。
+    /// 以前は並べた分岐の直下では複製せず、内側の条件がキーワードの場合は外側を並べても内側で構成ごとに展開していた。
+    /// 並べた分岐の中で取り込んだヘッダの中と同じく、複製の条件に外側の分岐の条件を掛ける。
+    /// </para>
+    /// </remarks>
     private bool TryHoistRegion(ShaderSyntaxToken directive, SymbolCondition? first)
     {
         if (!IsHoistingEnabled
@@ -143,12 +165,15 @@ internal sealed partial class ShaderPreprocessor
         return false;
     }
 
-    // 分岐ごとに、手前の部分・分岐の中身・後ろの部分をつないで展開する。
-    // prefix は文の始まりから #if の手前まで。
-    // branches は分岐ごとの条件と中身。
-    // suffix は#endif の次から文の終わりまで。
-    // どの分岐も文になった場合は true。
-    // 複製ごとに別のトークンを使う (ShaderSyntaxToken.Duplicate())。中で条件で中身が変わるマクロを使っていても、ここでは複製しない (1 つの単位で複製するのは 1 回まで)。
+    /// <summary>分岐ごとに、手前の部分・分岐の中身・後ろの部分をつないで展開する。</summary>
+    /// <param name="prefix">文の始まりから <c>#if</c> の手前まで。</param>
+    /// <param name="branches">分岐ごとの条件と中身。</param>
+    /// <param name="suffix"><c>#endif</c> の次から文の終わりまで。</param>
+    /// <returns>どの分岐も文になった場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 複製ごとに別のトークンを使う (<see cref="ShaderSyntaxToken.Duplicate()"/>)。
+    /// 中で条件で中身が変わるマクロを使っていても、ここでは複製しない (1 つの単位で複製するのは 1 回まで)。
+    /// </remarks>
     private bool TryExpandRegionBranches(
         ImmutableArray<ShaderSyntaxToken> prefix,
         List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)> branches,
@@ -178,13 +203,23 @@ internal sealed partial class ShaderPreprocessor
         return complete;
     }
 
-    // 領域を分岐に分け、それぞれに通る条件を求める。
-    // start は最初の分岐の先頭。
-    // end は領域の終わり (#endif の行の次)。
-    // first は最初の分岐の条件。
-    // 分岐ごとの条件と中身。複製できない形なら null。
-    // #elif は「それまでの分岐がすべて外れ、自分の条件が成り立つとき」に通る。#else が無ければ、どの分岐も通らない構成のために中身の無い分岐を作る。実在しない構成でしか通らない分岐は作らない。
-    // 分岐の中に #elif / #else / #endif 以外の指令があれば複製しない。複製すると指令を何度も処理することになる。
+    /// <summary>領域を分岐に分け、それぞれに通る条件を求める。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="start">最初の分岐の先頭。</param>
+    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="first">最初の分岐の条件。</param>
+    /// <returns>分岐ごとの条件と中身。複製できない形なら <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>#elif</c> は「それまでの分岐がすべて外れ、自分の条件が成り立つとき」に通る。
+    /// <c>#else</c> が無ければ、どの分岐も通らない構成のために中身の無い分岐を作る。
+    /// 実在しない構成でしか通らない分岐は作らない。
+    /// </para>
+    /// <para>
+    /// 分岐の中に <c>#elif</c> / <c>#else</c> / <c>#endif</c> 以外の指令があれば複製しない。
+    /// 複製すると指令を何度も処理することになる。
+    /// </para>
+    /// </remarks>
     private List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)>? ReadRegionBranches(
         ImmutableArray<ShaderSyntaxToken> tokens,
         int start,
@@ -265,10 +300,11 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 指令名のトークンの手前にある # の位置を探す。
-    // directive は指令名のトークン。
-    // from は探し始める位置 (文の始まり)。
-    // # の位置。見つからなければ null。
+    /// <summary>指令名のトークンの手前にある <c>#</c> の位置を探す。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="directive">指令名のトークン。</param>
+    /// <param name="from">探し始める位置 (文の始まり)。</param>
+    /// <returns><c>#</c> の位置。見つからなければ <see langword="null"/>。</returns>
     private static int? FindDirectiveHash(ImmutableArray<ShaderSyntaxToken> tokens, ShaderSyntaxToken directive, int from)
     {
         for (int i = Math.Max(from, 1); i < tokens.Length; i++)
@@ -282,27 +318,36 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    // 単位の中で、最初の領域に続く #if の領域。
-    // Directive は領域を始めた指令名のトークン。
-    // Start は領域の # の位置。
-    // End は領域の終わり (#endif の行の次)。
-    // Branches は分岐ごとの条件と中身。
+    /// <summary>単位の中で、最初の領域に続く <c>#if</c> の領域。</summary>
+    /// <param name="Directive">領域を始めた指令名のトークン。</param>
+    /// <param name="Start">領域の <c>#</c> の位置。</param>
+    /// <param name="End">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="Branches">分岐ごとの条件と中身。</param>
     private sealed record FollowingRegion(
         ShaderSyntaxToken Directive,
         int Start,
         int End,
         List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)> Branches);
 
-    // 複製する単位の終わりになりうる位置を、近いものから並べる。
-    // prefix は文の始まりから #if の手前まで。
-    // firstBranch は最初の分岐の中身。括弧の深さを数えるのに使う。
-    // from は領域の終わり (#endif の行の次)。
-    // following は単位の中に続く領域。読んだ順に加える。
-    // 単位の次の位置と、その手前にある続く領域の数。
-    // 手前の部分と最初の分岐で開いた括弧が閉じ、; か } が来たところが切れ目の候補になる。本当に文になるかは、展開してから構文解析に決めさせる (IsSelfContained)。
-    // 単位の中に続く #if の領域も読む (TryReadFollowingRegion)。
-    // HDRP の LayeredLitData.hlsl は、return の式の途中で #if _LAYER_COUNT >= 3 と #if _LAYER_COUNT >= 4 で項を加える。
-    // 以前は 2 つ目の #if で打ち切り、文を複製できずに 2 つのキーワードを並べなかった。読めない指令や領域があれば、そこで打ち切る。
+    /// <summary>複製する単位の終わりになりうる位置を、近いものから並べる。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="prefix">文の始まりから <c>#if</c> の手前まで。</param>
+    /// <param name="firstBranch">最初の分岐の中身。括弧の深さを数えるのに使う。</param>
+    /// <param name="from">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="following">単位の中に続く領域。読んだ順に加える。</param>
+    /// <returns>単位の次の位置と、その手前にある続く領域の数。</returns>
+    /// <remarks>
+    /// <para>
+    /// 手前の部分と最初の分岐で開いた括弧が閉じ、<c>;</c> か <c>}</c> が来たところが切れ目の候補になる。
+    /// 本当に文になるかは、展開してから構文解析に決めさせる (<see cref="IsSelfContained"/>)。
+    /// </para>
+    /// <para>
+    /// 単位の中に続く <c>#if</c> の領域も読む (<see cref="TryReadFollowingRegion"/>)。
+    /// HDRP の LayeredLitData.hlsl は、<c>return</c> の式の途中で <c>#if _LAYER_COUNT &gt;= 3</c> と <c>#if _LAYER_COUNT &gt;= 4</c> で項を加える。
+    /// 以前は 2 つ目の <c>#if</c> で打ち切り、文を複製できずに 2 つのキーワードを並べなかった。
+    /// 読めない指令や領域があれば、そこで打ち切る。
+    /// </para>
+    /// </remarks>
     private List<(int End, int Regions)> FindRegionUnitEnds(
         ImmutableArray<ShaderSyntaxToken> tokens,
         ImmutableArray<ShaderSyntaxToken> prefix,
@@ -360,11 +405,15 @@ internal sealed partial class ShaderPreprocessor
         };
     }
 
-    // 単位の中に続く #if・#ifdef・#ifndef の領域を読む。
-    // hash は領域の # の位置。
-    // 読んだ領域。複製できない形なら null。
-    // 最初の領域と同じく、条件をシンボルの条件として読めて、分岐の中に #elif・#else・#endif 以外の指令が無く、構成で定義の変わるマクロを呼ばない領域だけを読む (ReadRegionBranches・CallsConfigurationDependentMacro)。
-    // バリアントでは、既定の木で並べた領域だけを読む (PreprocessorOptions.MergeOnlyRegions)。
+    /// <summary>単位の中に続く <c>#if</c>・<c>#ifdef</c>・<c>#ifndef</c> の領域を読む。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="hash">領域の <c>#</c> の位置。</param>
+    /// <returns>読んだ領域。複製できない形なら <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 最初の領域と同じく、条件をシンボルの条件として読めて、分岐の中に <c>#elif</c>・<c>#else</c>・<c>#endif</c> 以外の指令が無く、
+    /// 構成で定義の変わるマクロを呼ばない領域だけを読む (<see cref="ReadRegionBranches"/>・<see cref="CallsConfigurationDependentMacro"/>)。
+    /// バリアントでは、既定の木で並べた領域だけを読む (<see cref="PreprocessorOptions.MergeOnlyRegions"/>)。
+    /// </remarks>
     private FollowingRegion? TryReadFollowingRegion(ImmutableArray<ShaderSyntaxToken> tokens, int hash)
     {
         if (hash + 1 >= tokens.Length || tokens[hash + 1].Kind != ShaderSyntaxKind.IdentifierToken)
@@ -432,13 +481,14 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    // 最初の領域の分岐に、単位の中に続く領域の分岐を組み合わせてつなぐ。
-    // branches は最初の領域の分岐。
-    // regionEnd は最初の領域の終わり。
-    // following は続く領域。
-    // count は組み合わせる続く領域の数。
-    // 組み合わせごとの条件と中身 (続く領域の間のトークンも含む)。組み合わせが上限を超えれば null。
-    // 同時に成り立たない組み合わせは作らない (_LAYER_COUNT >= 4 なら _LAYER_COUNT >= 3 も成り立つ)。
+    /// <summary>最初の領域の分岐に、単位の中に続く領域の分岐を組み合わせてつなぐ。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="branches">最初の領域の分岐。</param>
+    /// <param name="regionEnd">最初の領域の終わり。</param>
+    /// <param name="following">続く領域。</param>
+    /// <param name="count">組み合わせる続く領域の数。</param>
+    /// <returns>組み合わせごとの条件と中身 (続く領域の間のトークンも含む)。組み合わせが上限を超えれば <see langword="null"/>。</returns>
+    /// <remarks>同時に成り立たない組み合わせは作らない (<c>_LAYER_COUNT &gt;= 4</c> なら <c>_LAYER_COUNT &gt;= 3</c> も成り立つ)。</remarks>
     private List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)>? CombineFollowingRegions(
         ImmutableArray<ShaderSyntaxToken> tokens,
         List<(SymbolCondition Condition, ImmutableArray<ShaderSyntaxToken> Tokens)> branches,
@@ -479,10 +529,13 @@ internal sealed partial class ShaderPreprocessor
         return combined;
     }
 
-    // 波括弧が初期化のものだけかを判定する。
-    // tokens は調べるトークン。
-    // ブロックを開く波括弧が無ければ true。
-    // 初期化の波括弧は = / , / { の直後に来る (float4 c = { 1, 2 };)。それ以外は関数や if の本体、構造体などのブロックであり、複製しない。
+    /// <summary>波括弧が初期化のものだけかを判定する。</summary>
+    /// <param name="tokens">調べるトークン。</param>
+    /// <returns>ブロックを開く波括弧が無ければ <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 初期化の波括弧は <c>=</c> / <c>,</c> / <c>{</c> の直後に来る (<c>float4 c = { 1, 2 };</c>)。
+    /// それ以外は関数や <c>if</c> の本体、構造体などのブロックであり、複製しない。
+    /// </remarks>
     private static bool HasOnlyInitializerBraces(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i < tokens.Length; i++)

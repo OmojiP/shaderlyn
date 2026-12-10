@@ -6,26 +6,35 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Slang;
 
-// import で取り込むモジュールを探して読み、その宣言をファイルから見えるようにする。
-// Slang のモジュールは、#include と違ってプリプロセッサの状態 (マクロ) を共有しない。そこで、モジュールのファイルをそれぞれ単独でプリプロセスし、そのトークンをファイルのトークンの前に置く。
-// 構文解析は、取り込んだヘッダと同じく、ほかのファイルのトークンとして読む (関数の本体は読まず、宣言だけを使う)。
-// 読むもの: import a.b; と __exported import a.b; (a/b.slang。
-// 名前の _ を - にしたファイルも探す)、import "path.slang";、__include a; と implementing a; (同じモジュールのほかの部分)。
-// 取り込んだモジュールの取り込みも、たどって読む (Slang はそれを公開しないこともあるが、名前が見えないことを根拠にする検査を誤らせないため、多めに見せる。
-// 見えない名前の使用は、SlangImportScopeAnalyzer が報告する)。
-// 見つからないモジュールは、解決できない取り込みとして伝える (PreprocessResult.UnresolvedIncludes)。そのファイルでは、宣言が存在しないことを根拠にする検査が働かない。
+/// <summary> <c>import</c> で取り込むモジュールを探して読み、その宣言をファイルから見えるようにする。</summary>
+/// <remarks>
+/// <para>
+/// Slang のモジュールは、<c>#include</c> と違ってプリプロセッサの状態 (マクロ) を共有しない。
+/// そこで、モジュールのファイルをそれぞれ単独でプリプロセスし、そのトークンをファイルのトークンの前に置く。
+/// 構文解析は、取り込んだヘッダと同じく、ほかのファイルのトークンとして読む (関数の本体は読まず、宣言だけを使う)。
+/// </para>
+/// <para>
+/// 読むもの: <c>import a.b;</c> と <c>__exported import a.b;</c> (<c>a/b.slang</c>。名前の <c>_</c> を <c>-</c> にしたファイルも探す)、
+/// <c>import "path.slang";</c>、<c>__include a;</c> と <c>implementing a;</c> (同じモジュールのほかの部分)。
+/// 取り込んだモジュールの取り込みも、たどって読む (Slang はそれを公開しないこともあるが、名前が見えないことを根拠にする検査を誤らせないため、多めに見せる。見えない名前の使用は、SlangImportScopeAnalyzer が報告する)。
+/// </para>
+/// <para>
+/// 見つからないモジュールは、解決できない取り込みとして伝える (<see cref="PreprocessResult.UnresolvedIncludes"/>)。
+/// そのファイルでは、宣言が存在しないことを根拠にする検査が働かない。
+/// </para>
+/// </remarks>
 internal static class SlangModules
 {
-    // 取り込みの文を始める語。
+    /// <summary>取り込みの文を始める語。</summary>
     private static readonly ImmutableHashSet<string> ImportKeywords = ["import", "__import", "__include", "implementing"];
 
-    // ファイルの取り込みを読み、モジュールのトークンを前に置いた結果を返す。
-    // text はファイル。
-    // preprocessed はファイルのプリプロセスの結果。
-    // options はプリプロセッサの設定。取り込みの解決器を使う。
-    // modulePaths は読んだモジュールのファイルのパス (足していく)。
-    // isStandardModule はslangc に入っている標準のモジュールか。そのモジュールは探さず、見つかったとする (名前は標準ライブラリの表から引く)。
-    // モジュールのトークンを前に置いた結果。取り込みが無ければ元のまま。
+    /// <summary>ファイルの取り込みを読み、モジュールのトークンを前に置いた結果を返す。</summary>
+    /// <param name="text">ファイル。</param>
+    /// <param name="preprocessed">ファイルのプリプロセスの結果。</param>
+    /// <param name="options">プリプロセッサの設定。取り込みの解決器を使う。</param>
+    /// <param name="modulePaths">読んだモジュールのファイルのパス (足していく)。</param>
+    /// <param name="isStandardModule">slangc に入っている標準のモジュールか。そのモジュールは探さず、見つかったとする (名前は標準ライブラリの表から引く)。</param>
+    /// <returns>モジュールのトークンを前に置いた結果。取り込みが無ければ元のまま。</returns>
     public static PreprocessResult Splice(SourceText text, PreprocessResult preprocessed, PreprocessorOptions options, HashSet<string> modulePaths, Func<string, bool>? isStandardModule = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -75,11 +84,11 @@ internal static class SlangModules
         };
     }
 
-    // 取り込みの文があるか。
+    /// <summary>取り込みの文があるか。</summary>
     private static bool HasImports(ImmutableArray<ShaderSyntaxToken> tokens)
         => tokens.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken && ImportKeywords.Contains(t.Text));
 
-    // トークンの中の取り込みをたどり、モジュールのトークンを集める。
+    /// <summary>トークンの中の取り込みをたどり、モジュールのトークンを集める。</summary>
     private static void Collect(
         string filePath,
         ImmutableArray<ShaderSyntaxToken> tokens,
@@ -169,7 +178,7 @@ internal static class SlangModules
         }
     }
 
-    // 取り込みの文 (import a.b; など) を探す。
+    /// <summary>取り込みの文 (<c>import a.b;</c> など) を探す。</summary>
     private static IEnumerable<(string Name, ShaderSyntaxToken At, bool IsString)> FindImports(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i < tokens.Length; i++)
@@ -217,7 +226,7 @@ internal static class SlangModules
         }
     }
 
-    // Markdown の中にコードを書いたモジュール (a.slang.md、名前の _ を - にしたものも) があるか。
+    /// <summary>Markdown の中にコードを書いたモジュール (<c>a.slang.md</c>、名前の _ を - にしたものも) があるか。</summary>
     private static bool IsLiterateModule(string name, bool isString, string includingFilePath, IIncludeResolver resolver)
     {
         IEnumerable<string> candidates = isString
@@ -227,8 +236,8 @@ internal static class SlangModules
         return candidates.Distinct(StringComparer.Ordinal).Any(candidate => resolver.TryResolve(candidate, includingFilePath, out _));
     }
 
-    // モジュールの名前からファイルを探す。
-    // 見つけたファイルの絶対パス。見つからなければ null。
+    /// <summary>モジュールの名前からファイルを探す。</summary>
+    /// <returns>見つけたファイルの絶対パス。見つからなければ <see langword="null"/>。</returns>
     private static string? TryResolve(string name, bool isString, string includingFilePath, IIncludeResolver resolver, out SourceText? module)
     {
         IEnumerable<string> candidates = isString

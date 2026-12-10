@@ -6,13 +6,14 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-// ShaderLab の入れ物と宣言の説明。
+/// <summary> ShaderLab の入れ物と宣言の説明。</summary>
 internal static partial class HoverBuilder
 {
-    // Shader の宣言を説明する。
-    // shader は対象の宣言。
-    // 説明。
-    // シェーダー名はマテリアルの選択メニューの階層そのものである。最後の区切りより後ろが実際に並ぶ名前になる。
+    /// <summary> <c>Shader</c> の宣言を説明する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="shader">対象の宣言。</param>
+    /// <returns>説明。</returns>
+    /// <remarks>シェーダー名はマテリアルの選択メニューの階層そのものである。最後の区切りより後ろが実際に並ぶ名前になる。</remarks>
     private static HoverResult DescribeShaderDeclaration(
         ShaderCompilation compilation,
         ShaderDeclarationSyntax shader)
@@ -29,20 +30,21 @@ internal static partial class HoverBuilder
             shader.NameToken.Span);
     }
 
-    // SubShader を説明する。
-    // subShader は対象の SubShader。
-    // 説明。
-    // Unity は上から順に、動く最初の SubShader を選ぶ。
+    /// <summary><c>SubShader</c> を説明する。</summary>
+    /// <param name="subShader">対象の SubShader。</param>
+    /// <returns>説明。</returns>
+    /// <remarks>Unity は上から順に、動く最初の SubShader を選ぶ。</remarks>
     private static HoverResult DescribeSubShader(SubShaderSyntax subShader)
         => new(
             $"```shaderlab\nSubShader\n```\n\n{subShader.Passes.Count()} 件の Pass。"
             + "\n\nUnity は上から順に見て、動く最初の SubShader を使用する。",
             subShader.Keyword.Span);
 
-    // Pass を説明する。
-    // pass は対象の Pass。
-    // 説明。
-    // LightMode はこの Pass がいつ描かれるかを決める。書かれていないと既定の扱いになり、意図した段階で描かれないことがある。
+    /// <summary> <c>Pass</c> を説明する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="pass">対象の Pass。</param>
+    /// <returns>説明。</returns>
+    /// <remarks> <c>LightMode</c> はこの Pass がいつ描かれるかを決める。書かれていないと既定の扱いになり、意図した段階で描かれないことがある。</remarks>
     private static HoverResult DescribePass(ShaderCompilation compilation, PassSyntax pass)
     {
         string name = pass.Body.Statements
@@ -65,10 +67,10 @@ internal static partial class HoverBuilder
             pass.Keyword.Span);
     }
 
-    // プロパティの型を説明する。
-    // type は対象の型。
-    // 説明。
-    // HLSL 側で受ける型が分からないと対応が取れない。Color を float で受けるといった食い違いは、実行して初めて「値が届かない」形で現れる。
+    /// <summary>プロパティの型を説明する。</summary>
+    /// <param name="type">対象の型。</param>
+    /// <returns>説明。</returns>
+    /// <remarks> HLSL 側で受ける型が分からないと対応が取れない。<c>Color</c> を <c>float</c> で受けるといった食い違いは、実行して初めて「値が届かない」形で現れる。</remarks>
     private static HoverResult DescribePropertyType(PropertyTypeSyntax type)
     {
         string hlsl = type.TypeName.ToUpperInvariant() switch
@@ -92,10 +94,10 @@ internal static partial class HoverBuilder
             type.TypeToken.Span);
     }
 
-    // プロパティ属性を説明する。
-    // attribute は対象の属性。
-    // 説明。
-    // 属性は MaterialPropertyDrawer で自由に足せるため、知らない名前を誤りとして扱ってはならない。
+    /// <summary>プロパティ属性を説明する。</summary>
+    /// <param name="attribute">対象の属性。</param>
+    /// <returns>説明。</returns>
+    /// <remarks>属性は <c>MaterialPropertyDrawer</c> で自由に足せるため、知らない名前を誤りとして扱ってはならない。</remarks>
     private static HoverResult DescribeAttribute(PropertyAttributeSyntax attribute)
     {
         string meaning = attribute.Name switch
@@ -119,11 +121,12 @@ internal static partial class HoverBuilder
             attribute.NameToken.Span);
     }
 
-    // 埋め込みコードブロックを説明する。
-    // block は対象のブロック。
-    // offset はカーソルのオフセット。
-    // 説明。
-    // HLSLINCLUDE は同じブロック内の各 *PROGRAM の先頭へ差し込まれる。この挙動を知らないと、なぜ他の Pass にも影響するのかが分からない。
+    /// <summary>埋め込みコードブロックを説明する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="block">対象のブロック。</param>
+    /// <param name="offset">カーソルのオフセット。</param>
+    /// <returns>説明。</returns>
+    /// <remarks> <c>HLSLINCLUDE</c> は同じブロック内の各 <c>*PROGRAM</c> の先頭へ差し込まれる。この挙動を知らないと、なぜ他の Pass にも影響するのかが分からない。</remarks>
     private static HoverResult DescribeProgramBlock(
         ShaderCompilation compilation,
         ProgramBlockSyntax block,
@@ -146,11 +149,15 @@ internal static partial class HoverBuilder
             GetProgramKeywordSpan(block, offset));
     }
 
-    // カーソルが指しているほうのキーワードの範囲を求める。
-    // block は対象のブロック。
-    // offset はカーソルのオフセット。
-    // キーワードの範囲。
-    // ブロックのトークンは中身を丸ごと含んでいる。そのまま返すと、エディタは *PROGRAM から END* までを説明の対象として塗る。指したのはキーワード 1 語である。
+    /// <summary>カーソルが指しているほうのキーワードの範囲を求める。</summary>
+    /// <param name="block">対象のブロック。</param>
+    /// <param name="offset">カーソルのオフセット。</param>
+    /// <returns>キーワードの範囲。</returns>
+    /// <remarks>
+    /// ブロックのトークンは中身を丸ごと含んでいる。
+    /// そのまま返すと、エディタは <c>*PROGRAM</c> から <c>END*</c> までを
+    /// 説明の対象として塗る。指したのはキーワード 1 語である。
+    /// </remarks>
     private static TextSpan GetProgramKeywordSpan(ProgramBlockSyntax block, int offset)
     {
         TextSpan span = block.Token.Span;
@@ -167,14 +174,15 @@ internal static partial class HoverBuilder
             : TextSpan.FromBounds(Math.Max(span.Start, span.End - delimiter.EndKeyword.Length), span.End);
     }
 
-    // ブロックの概要。
-    // Uniforms は見えている uniform の数。
-    // Unresolved は解決できなかった include の数。
+    /// <summary>ブロックの概要。</summary>
+    /// <param name="Uniforms">見えている uniform の数。</param>
+    /// <param name="Unresolved">解決できなかった include の数。</param>
     private readonly record struct AnalyzedProgramInfo(int Uniforms, int Unresolved);
 
-    // ブロックに対応する解析結果を要約する。
-    // block は対象のブロック。
-    // 要約。対応する解析結果が無い場合は 0 件。
+    /// <summary>ブロックに対応する解析結果を要約する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="block">対象のブロック。</param>
+    /// <returns>要約。対応する解析結果が無い場合は 0 件。</returns>
     private static AnalyzedProgramInfo Summarize(ShaderCompilation compilation, ProgramBlockSyntax block)
     {
         foreach (AnalyzedProgram program in compilation.Programs)

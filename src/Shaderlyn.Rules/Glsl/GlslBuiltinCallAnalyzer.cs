@@ -9,23 +9,36 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 組み込み関数の呼び出しに合う多重定義があるかを検査する (GL0302)。
-// glslang 16.6.0 の ParseHelper.cpp の findFunctionExact / findFunction120 / findFunction400 を移したもの。
-// 実引数の型と同じ仮引数を持つ形が無ければ、暗黙の変換で合う形を探す。変換できるかは glslang と同じく #version と有効にした拡張で決まる (ES の 3.10 より前と 1.10 では変換しない)。
-// 書き戻す仮引数 (out / inout) は、どちらの向きに変換できても合うものとする (表は out と inout を分けていない)。
-// ただし、アトミックの関数 (atomicStore を除く) の 1 つ目の仮引数は inout なので、両方の向きに変換できなければならない (atomicAdd(intVar, 1.0))。
-// 実引数の型がどれか 1 つでも分からないか、構成によって変わるか、型の引数を取る型 (coopmat<…>) なら検査しない。
-// 配列 (添字を付けない配列の変数) は、配列の仮引数を持たない形には合わない (interpolateAtCentroid(inArray)、sin(a))。
-// 配列かどうか分からないか、その位置がどの型にも合う仮引数 (*) の形があれば検査しない。引数の数が合う形が 1 つも無いときは、引数の数の検査 (CF0402) が報告するならそちらに任せる。
-// CF0402 は解析全体の表で数を見るので、この構成にだけ無い数 (ES の 3.00 の textureSize(s2D)) はこのルールが報告する。利用者が同じ名前の関数を宣言していれば検査しない。
+/// <summary>
+/// 組み込み関数の呼び出しに合う多重定義があるかを検査する (GL0302)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>findFunctionExact</c> / <c>findFunction120</c> / <c>findFunction400</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 実引数の型と同じ仮引数を持つ形が無ければ、暗黙の変換で合う形を探す。
+/// 変換できるかは glslang と同じく <c>#version</c> と有効にした拡張で決まる (ES の 3.10 より前と 1.10 では変換しない)。
+/// 書き戻す仮引数 (<c>out</c> / <c>inout</c>) は、どちらの向きに変換できても合うものとする (表は <c>out</c> と <c>inout</c> を分けていない)。
+/// ただし、アトミックの関数 (<c>atomicStore</c> を除く) の 1 つ目の仮引数は inout なので、両方の向きに変換できなければならない (<c>atomicAdd(intVar, 1.0)</c>)。
+/// </para>
+/// <para>
+/// 実引数の型がどれか 1 つでも分からないか、構成によって変わるか、型の引数を取る型 (<c>coopmat&lt;…&gt;</c>) なら検査しない。
+/// 配列 (添字を付けない配列の変数) は、配列の仮引数を持たない形には合わない (<c>interpolateAtCentroid(inArray)</c>、<c>sin(a)</c>)。
+/// 配列かどうか分からないか、その位置がどの型にも合う仮引数 (<c>*</c>) の形があれば検査しない。
+/// 引数の数が合う形が 1 つも無いときは、引数の数の検査 (CF0402) が報告するならそちらに任せる。
+/// CF0402 は解析全体の表で数を見るので、この構成にだけ無い数 (ES の 3.00 の <c>textureSize(s2D)</c>) はこのルールが報告する。利用者が同じ名前の関数を宣言していれば検査しない。
+/// </para>
+/// </remarks>
 internal sealed class GlslBuiltinCallAnalyzer : SemanticRuleAnalyzer
 {
     private const string AnyType = "*";
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.NoMatchingBuiltin, GlslRuleDescriptors.NotAvailable, GlslRuleDescriptors.NotAvailableInStage];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -80,8 +93,10 @@ internal sealed class GlslBuiltinCallAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 別のバージョン・プロファイル・ステージにはあるが、この構成には無い組み込み関数の呼び出し。glslang は「no matching overloaded function found」にする。
-    // OpenGL 向けの texture2D(…) なども関数の名前である。Vulkan 向けでは型の名前 (値の作成) なので、OpenGL 向けと分かるときだけ見る。
+    /// <summary>
+    /// 別のバージョン・プロファイル・ステージにはあるが、この構成には無い組み込み関数の呼び出し。glslang は「no matching overloaded function found」にする。
+    /// OpenGL 向けの <c>texture2D(…)</c> なども関数の名前である。Vulkan 向けでは型の名前 (値の作成) なので、OpenGL 向けと分かるときだけ見る。
+    /// </summary>
     private static void CheckUnavailableBuiltin(GlslRequirements requirement, GlslTypeSystem types, IdentifierExpressionSyntax callee)
     {
         string name = callee.Name;
@@ -193,7 +208,7 @@ internal sealed class GlslBuiltinCallAnalyzer : SemanticRuleAnalyzer
             string.Join(", ", argumentTypes));
     }
 
-    // 多重定義 1 つが実引数の型に合うか。inOutFirst なら 1 つ目の仮引数は inout で、両方の向きに変換できなければならない。
+    /// <summary>多重定義 1 つが実引数の型に合うか。<paramref name="inOutFirst"/> なら 1 つ目の仮引数は inout で、両方の向きに変換できなければならない。</summary>
     private static bool Matches(GlslTypeSystem types, GlslBuiltinFunction function, string[] arguments, bool exact, bool inOutFirst)
     {
         for (int i = 0; i < Math.Min(arguments.Length, function.FixedParameterCount); i++)
@@ -227,22 +242,24 @@ internal sealed class GlslBuiltinCallAnalyzer : SemanticRuleAnalyzer
         return true;
     }
 
-    // 型として照らし合わせられる名前か。数の型、組み込みの型のキーワード (`sampler2D` など)、どの型にも合う `*`。
+    /// <summary>型として照らし合わせられる名前か。数の型、組み込みの型のキーワード (`sampler2D` など)、どの型にも合う `*`。</summary>
     private static bool IsComparable(GlslTypeSystem types, string type)
         => type == AnyType
            || types.TryDescribeNumeric(type, out _)
            || (GlslKeywords.IsBuiltInType(type) && !GlslKeywords.ParameterizedTypes.Contains(type) && type != "void");
 
-    // 2 つの型の名前が同じ型を指すか (mat3 と mat3x3、vec3 と f32vec3)。
+    /// <summary>2 つの型の名前が同じ型を指すか (<c>mat3</c> と <c>mat3x3</c>、<c>vec3</c> と <c>f32vec3</c>)。</summary>
     private static bool SameType(GlslTypeSystem types, string left, string right)
         => string.Equals(Alias(left), Alias(right), StringComparison.Ordinal)
            || (types.TryDescribeNumeric(left, out ShaderNumericShape a) && types.TryDescribeNumeric(right, out ShaderNumericShape b) && a == b);
 
-    // glslang が同じ型として扱う名前をそろえる (表は accelerationStructureEXT を accelerationStructureNV と書く)。
+    /// <summary>glslang が同じ型として扱う名前をそろえる (表は accelerationStructureEXT を accelerationStructureNV と書く)。</summary>
     private static string Alias(string type) => type == "accelerationStructureEXT" ? "accelerationStructureNV" : type;
 
-    // 添字を付けない配列の変数か、配列のメンバーか。
-    // 配列なら要素の型を持つ値。配列でなければ ArrayValue.NotArray、分からなければ (候補によって配列かが変わるなど) ArrayValue.Unknown。
+    /// <summary>添字を付けない配列の変数か、配列のメンバーか。</summary>
+    /// <returns>
+    /// 配列なら要素の型を持つ値。配列でなければ <see cref="ArrayValue.NotArray"/>、分からなければ (候補によって配列かが変わるなど) <see cref="ArrayValue.Unknown"/>。
+    /// </returns>
     private static ArrayValue GetArrayValue(ExpressionTypeBinder binder, ExpressionSyntax expression)
     {
         switch (expression)
@@ -279,9 +296,9 @@ internal sealed class GlslBuiltinCallAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 実引数が配列か。
-    // Known は配列かどうか分かるか。
-    // ElementType は配列なら要素の型。配列でなければ null。
+    /// <summary>実引数が配列か。</summary>
+    /// <param name="Known">配列かどうか分かるか。</param>
+    /// <param name="ElementType">配列なら要素の型。配列でなければ <see langword="null"/>。</param>
     private readonly record struct ArrayValue(bool Known, string? ElementType)
     {
         public static ArrayValue NotArray { get; } = new(Known: true, ElementType: null);

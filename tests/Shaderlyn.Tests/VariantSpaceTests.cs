@@ -9,11 +9,14 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// 構成の空間 (VariantSpace) と、Unity の #pragma からそれを作る読み取りの検証。
-// 読み取りは、これまでの ShaderSymbols の各関数と同じ答えを出さなければならない。解析と規則をこの形へ移していくとき、答えが変わらないことの裏付けになる。
+/// <summary>構成の空間 (<see cref="VariantSpace"/>) と、Unity の <c>#pragma</c> からそれを作る読み取りの検証。</summary>
+/// <remarks>
+/// 読み取りは、これまでの <see cref="ShaderSymbols"/> の各関数と同じ答えを出さなければならない。
+/// 解析と規則をこの形へ移していくとき、答えが変わらないことの裏付けになる。
+/// </remarks>
 public sealed class VariantSpaceTests
 {
-    // 宣言の書き方を一通り含むコード。
+    /// <summary>宣言の書き方を一通り含むコード。</summary>
     private const string Declarations = """
         #pragma multi_compile_local_fragment _ _X _Y
         #pragma shader_feature _Z
@@ -61,8 +64,8 @@ public sealed class VariantSpaceTests
             space.Declarations.Where(d => d.IsImplicit).Select(d => (d.Name, d.Location!.Span.Start)));
     }
 
-    // Unity 同梱のシェーダーすべてで、これまでの関数と同じ答えを出すことを検証する。
-    // 字句解析だけで足りるので、全件を見る。Unity が無ければ飛ばす。
+    /// <summary> Unity 同梱のシェーダーすべてで、これまでの関数と同じ答えを出すことを検証する。</summary>
+    /// <remarks>字句解析だけで足りるので、全件を見る。Unity が無ければ飛ばす。</remarks>
     [Fact]
     public void Unity同梱のシェーダーでもこれまでの関数と同じ答えを出す()
     {
@@ -120,9 +123,9 @@ public sealed class VariantSpaceTests
         Assert.False(VariantSpace.Empty.IsDeclared("_X"));
     }
 
-    // 2 つの制約が同じ組を持つことを確かめる。
-    // expected はこれまでの関数が作った制約。
-    // actual は構成の空間が作った制約。
+    /// <summary>2 つの制約が同じ組を持つことを確かめる。</summary>
+    /// <param name="expected">これまでの関数が作った制約。</param>
+    /// <param name="actual">構成の空間が作った制約。</param>
     private static void AssertSameConstraints(SymbolConstraints expected, SymbolConstraints actual)
     {
         Assert.Equal(expected.ExclusivePairs.Order(), actual.ExclusivePairs.Order());
@@ -131,13 +134,13 @@ public sealed class VariantSpaceTests
             actual.RequiredGroups.Select(g => string.Join(",", g)));
     }
 
-    // 字句解析する。
-    // トークン。
+    /// <summary>字句解析する。</summary>
+    /// <returns>トークン。</returns>
     private static ImmutableArray<ShaderSyntaxToken> Lex(string code)
         => new ShaderLexer(SourceText.From(code, "test.hlsl")).Lex(out _);
 
-    // 展開して #pragma を集める。
-    // 集めた #pragma。
+    /// <summary>展開して <c>#pragma</c> を集める。</summary>
+    /// <returns>集めた <c>#pragma</c>。</returns>
     private static ImmutableArray<PragmaDirective> Preprocess(string code)
         => HlslSyntaxTree.Parse(SourceText.From(code, "test.hlsl")).Pragmas;
 }

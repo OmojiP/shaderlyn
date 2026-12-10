@@ -6,15 +6,20 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-// 既定値のある仮引数の後ろに、既定値の無い仮引数があるかを検査する (CF0316)。
-// FXC (X3044 missing default value for parameter)・DXC 1.8 (missing default argument on parameter)・slangc 2026.19 (E30704) がエラーにする。
-// 構造体のメソッドと、名前空間の中の関数も見る。
+/// <summary>既定値のある仮引数の後ろに、既定値の無い仮引数があるかを検査する (CF0316)。</summary>
+/// <remarks>
+/// FXC (X3044 <c>missing default value for parameter</c>)・DXC 1.8 (<c>missing default argument on parameter</c>)・
+/// slangc 2026.19 (E30704) がエラーにする。構造体のメソッドと、名前空間の中の関数も見る。
+/// </remarks>
 internal sealed class DefaultParameterOrderAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.MissingDefaultValue];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 共通コード片の関数は複数のコードブロックに現れるので、同じ位置に重ねて報告しない。
@@ -52,7 +57,7 @@ internal sealed class DefaultParameterOrderAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 関数の宣言を列挙する。関数の本体の中には入らない。
+    /// <summary>関数の宣言を列挙する。関数の本体の中には入らない。</summary>
     private static IEnumerable<FunctionDeclarationSyntax> Functions(ShaderSyntaxNode node)
     {
         foreach (ShaderSyntaxNode child in node.ChildNodes())

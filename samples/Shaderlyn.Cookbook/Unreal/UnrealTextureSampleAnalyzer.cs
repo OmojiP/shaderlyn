@@ -5,20 +5,30 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// Unreal Engine のシェーダーで、Texture2D の Sample メソッドを直接呼んでいる箇所を報告し、Common.ush の Texture2DSample を使用するよう促す。
-// Unreal Engine の環境だけに当てる例である。
-//  Unreal の .usf・.ush は HLSL なので、Languages は既定のShaderLanguages.Hlsl のままにし、環境の名前 (Semantics.Environments.IShaderEnvironment.Name) で絞る。
-// 汎用の HLSL や Unity のファイルには当たらない。
-// Texture2DSample は /Engine/Private/Common.ush が定義する。
-// 取り込んでいないファイルでは置き換えられないので、関数の名前 (Semantics.AnalyzedProgram.FunctionNames) に無ければ報告しない。
-// Texture2DSample の定義の中の呼び出しも報告しない。
-// 型は Semantics.Programs.ExpressionTypeBinder で求める。求まらない場合は報告しない。
+/// <summary>
+/// Unreal Engine のシェーダーで、<c>Texture2D</c> の <c>Sample</c> メソッドを直接呼んでいる箇所を報告し、
+/// <c>Common.ush</c> の <c>Texture2DSample</c> を使用するよう促す。
+/// </summary>
+/// <remarks>
+/// <para>
+/// Unreal Engine の環境だけに当てる例である。 Unreal の <c>.usf</c>・<c>.ush</c> は HLSL なので、<see cref="Languages"/> は既定の
+/// <see cref="ShaderLanguages.Hlsl"/> のままにし、環境の名前 (<see cref="Semantics.Environments.IShaderEnvironment.Name"/>) で絞る。
+/// 汎用の HLSL や Unity のファイルには当たらない。
+/// </para>
+/// <para>
+/// <c>Texture2DSample</c> は <c>/Engine/Private/Common.ush</c> が定義する。取り込んでいないファイルでは置き換えられないので、
+/// 関数の名前 (<see cref="Semantics.AnalyzedProgram.FunctionNames"/>) に無ければ報告しない。<c>Texture2DSample</c> の定義の中の呼び出しも報告しない。
+/// </para>
+/// <para>
+/// 型は <see cref="Semantics.Programs.ExpressionTypeBinder"/> で求める。求まらない場合は報告しない。
+/// </para>
+/// </remarks>
 public sealed class UnrealTextureSampleAnalyzer : ShaderRuleAnalyzer
 {
-    // Unreal Engine の環境の名前 (設定ファイルの environment: unreal)。
+    /// <summary>Unreal Engine の環境の名前 (設定ファイルの <c>environment: unreal</c>)。</summary>
     private const string UnrealEnvironment = "unreal";
 
-    // 置き換え先の関数。
+    /// <summary>置き換え先の関数。</summary>
     private const string Helper = "Texture2DSample";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.UnrealTextureSample];

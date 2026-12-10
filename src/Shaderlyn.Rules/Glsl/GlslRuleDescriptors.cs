@@ -2,15 +2,18 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// GLSL にしか無いルール (GL) の定義。
-// どれも glslang 16.6.0 が誤りにするものである。glslang の検査を移して、同じ所で同じ誤りを伝える。
+/// <summary> GLSL にしか無いルール (GL) の定義。</summary>
+/// <remarks>どれも glslang 16.6.0 が誤りにするものである。glslang の検査を移して、同じ所で同じ誤りを伝える。</remarks>
 internal static class GlslRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";
 
-    // その #version・プロファイル・拡張・SPIR-V のバージョンでは使えない。
-    // glslang の requireExtensions (「required extension not requested」)、profileRequires (「not supported for this version or the enabled extensions」)、requireProfile (「not supported with this profile」)、requireSpv (「requires SPIR-V 1.3」) に当たる。
-    // 文の {0} は、何が使えないかと、どうすれば使えるか。
+    /// <summary>その <c>#version</c>・プロファイル・拡張・SPIR-V のバージョンでは使えない。</summary>
+    /// <remarks>
+    /// glslang の <c>requireExtensions</c> (「required extension not requested」)、<c>profileRequires</c> (「not supported for this version or the enabled extensions」)、
+    /// <c>requireProfile</c> (「not supported with this profile」)、<c>requireSpv</c> (「requires SPIR-V 1.3」) に当たる。
+    /// 文の <c>{0}</c> は、何が使えないかと、どうすれば使えるか。
+    /// </remarks>
     public static DiagnosticDescriptor NotAvailable { get; } = new(
         id: "GL0001",
         title: "このバージョンと拡張では使用できません",
@@ -21,8 +24,8 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。拡張を有効にするか、バージョンを上げてください。",
         helpLinkUri: DocumentationLinks.For("GL0001"));
 
-    // そのステージでは使えない。
-    // glslang の requireStage (「not supported in this stage」) に当たる。
+    /// <summary>そのステージでは使えない。</summary>
+    /// <remarks>glslang の <c>requireStage</c> (「not supported in this stage」) に当たる。</remarks>
     public static DiagnosticDescriptor NotAvailableInStage { get; } = new(
         id: "GL0002",
         title: "このステージでは使用できません",
@@ -33,9 +36,11 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0002"));
 
-    // GLSL のプリプロセッサの指令の誤り。
-    // glslang の Pp.cpp の誤り (「undefined macro in expression not allowed in es profile」など) に当たる。文の {0} は理由。
-    // 構文の誤り (CF0001 / CF0002) と違い、解析は止めない。
+    /// <summary>GLSL のプリプロセッサの指令の誤り。</summary>
+    /// <remarks>
+    /// glslang の Pp.cpp の誤り (「undefined macro in expression not allowed in es profile」など) に当たる。文の <c>{0}</c> は理由。
+    /// 構文の誤り (CF0001 / CF0002) と違い、解析は止めない。
+    /// </remarks>
     public static DiagnosticDescriptor PreprocessorDirective { get; } = new(
         id: "GL0003",
         title: "GLSL のプリプロセッサの指令の誤りです",
@@ -47,8 +52,8 @@ internal static class GlslRuleDescriptors
             + "GL_ で始まる名前は #define できず、#version はファイルの最初に 1 つだけ書けます。到達した #error もコンパイルを止めます。",
         helpLinkUri: DocumentationLinks.For("GL0003"));
 
-    // 修飾子をここに書けない。
-    // glslang の globalCheck (「not allowed in nested scope」) などに当たる。文の {0} は、何をどこに書けないか。
+    /// <summary>修飾子をここに書けない。</summary>
+    /// <remarks>glslang の <c>globalCheck</c> (「not allowed in nested scope」) などに当たる。文の <c>{0}</c> は、何をどこに書けないか。</remarks>
     public static DiagnosticDescriptor QualifierNotAllowed { get; } = new(
         id: "GL0101",
         title: "この修飾子はここに書けません",
@@ -59,9 +64,11 @@ internal static class GlslRuleDescriptors
             + "たとえば記憶域の修飾子は関数の外の宣言にだけ付けられます。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0101"));
 
-    // layout(…) に、無い名前を書いた。
-    // glslang の setLayoutQualifier の「unrecognized layout identifier」と「there is no such layout identifier for this stage taking an assigned value」に当たる。
-    // 文の {0} は、何がなぜ使えないか。
+    /// <summary><c>layout(…)</c> に、無い名前を書いた。</summary>
+    /// <remarks>
+    /// glslang の <c>setLayoutQualifier</c> の「unrecognized layout identifier」と「there is no such layout identifier for this stage taking an assigned value」に当たる。
+    /// 文の <c>{0}</c> は、何がなぜ使えないか。
+    /// </remarks>
     public static DiagnosticDescriptor UnknownLayoutIdentifier { get; } = new(
         id: "GL0102",
         title: "layout にこの名前はありません",
@@ -72,9 +79,11 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0102"));
 
-    // layout(…) の値が正しくない。
-    // glslang の setLayoutQualifier の値の検査 (「cannot be negative」「must be a power of 2」「needs a literal integer」「location is too large」など) に当たる。
-    // 文の {0} は、どの値がなぜ正しくないか。
+    /// <summary><c>layout(…)</c> の値が正しくない。</summary>
+    /// <remarks>
+    /// glslang の <c>setLayoutQualifier</c> の値の検査 (「cannot be negative」「must be a power of 2」「needs a literal integer」「location is too large」など) に当たる。
+    /// 文の <c>{0}</c> は、どの値がなぜ正しくないか。
+    /// </remarks>
     public static DiagnosticDescriptor InvalidLayoutValue { get; } = new(
         id: "GL0103",
         title: "layout の値が正しくありません",
@@ -85,9 +94,12 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0103"));
 
-    // layout(…) に要る指定が無い。
-    // glslang の「layout(binding=X) is required」「requires an input_attachment_index layout qualifier」「SPIR-V requires location for user input/output」「format requires readonly or writeonly memory qualifier」などに当たる。
-    // 文の {0} は、何に何が要るか。
+    /// <summary><c>layout(…)</c> に要る指定が無い。</summary>
+    /// <remarks>
+    /// glslang の「layout(binding=X) is required」「requires an input_attachment_index layout qualifier」
+    /// 「SPIR-V requires location for user input/output」「format requires readonly or writeonly memory qualifier」などに当たる。
+    /// 文の <c>{0}</c> は、何に何が要るか。
+    /// </remarks>
     public static DiagnosticDescriptor LayoutRequired { get; } = new(
         id: "GL0104",
         title: "layout に必要な指定がありません",
@@ -98,9 +110,8 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0104"));
 
-    // 演算子をその型の組に使えない。
-    // glslang の「wrong operand types: no operation '+' exists that takes …」と「wrong operand type」に当たる。
-    // 文の {0} は、どの演算子をどの型に使ったか。
+    /// <summary>演算子をその型の組に使えない。</summary>
+    /// <remarks>glslang の「wrong operand types: no operation '+' exists that takes …」と「wrong operand type」に当たる。文の <c>{0}</c> は、どの演算子をどの型に使ったか。</remarks>
     public static DiagnosticDescriptor WrongOperandTypes { get; } = new(
         id: "GL0301",
         title: "この型には演算子を使用できません",
@@ -111,8 +122,8 @@ internal static class GlslRuleDescriptors
             + "GLSL には、成分の数を変える暗黙の変換も、bool から数への暗黙の変換もありません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0301"));
 
-    // 組み込み関数に、実引数の型に合う形が無い。
-    // glslang の「no matching overloaded function found」のうち、組み込み関数のものに当たる。
+    /// <summary>組み込み関数に、実引数の型に合う形が無い。</summary>
+    /// <remarks>glslang の「no matching overloaded function found」のうち、組み込み関数のものに当たる。</remarks>
     public static DiagnosticDescriptor NoMatchingBuiltin { get; } = new(
         id: "GL0302",
         title: "組み込み関数に合う形がありません",
@@ -123,8 +134,8 @@ internal static class GlslRuleDescriptors
             + "暗黙の変換で合うかは #version と有効にした拡張で決まります。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0302"));
 
-    // 組み込み関数の、定数でなければならない実引数に、定数でない式を渡した。
-    // glslang の「argument must be compile-time constant」に当たる。文の {0} は、どの実引数か。
+    /// <summary>組み込み関数の、定数でなければならない実引数に、定数でない式を渡した。</summary>
+    /// <remarks>glslang の「argument must be compile-time constant」に当たる。文の <c>{0}</c> は、どの実引数か。</remarks>
     public static DiagnosticDescriptor ConstantArgumentRequired { get; } = new(
         id: "GL0303",
         title: "この実引数は定数でなければなりません",
@@ -135,8 +146,8 @@ internal static class GlslRuleDescriptors
             + "変数や仮引数を使用する式を渡しています。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0303"));
 
-    // 組み込み関数の実引数の値が、使える範囲の外にある。
-    // glslang の「value is out of range」「argument must be a power of 2」などに当たる。文の {0} は実引数、{1} は使える値。
+    /// <summary>組み込み関数の実引数の値が、使える範囲の外にある。</summary>
+    /// <remarks>glslang の「value is out of range」「argument must be a power of 2」などに当たる。文の <c>{0}</c> は実引数、<c>{1}</c> は使える値。</remarks>
     public static DiagnosticDescriptor ArgumentOutOfRange { get; } = new(
         id: "GL0304",
         title: "実引数の値が範囲の外です",
@@ -147,9 +158,11 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0304"));
 
-    // 組み込み関数を、呼べない場所で呼んでいる。
-    // glslang の checkLocation (「tessellation control barrier() cannot be placed within flow control」「beginInvocationInterlockARB() must only be called once」など) に当たる。
-    // 文の {0} は関数、{1} は理由。
+    /// <summary>組み込み関数を、呼べない場所で呼んでいる。</summary>
+    /// <remarks>
+    /// glslang の <c>checkLocation</c> (「tessellation control barrier() cannot be placed within flow control」
+    /// 「beginInvocationInterlockARB() must only be called once」など) に当たる。文の <c>{0}</c> は関数、<c>{1}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor CallNotAllowedHere { get; } = new(
         id: "GL0305",
         title: "ここでは呼べない組み込み関数です",
@@ -161,9 +174,12 @@ internal static class GlslRuleDescriptors
             + "サンプラーの値の作成 (sampler2D(t, s)) は、使用する場所 (組み込み関数の実引数など) に直接書かなければなりません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0305"));
 
-    // 組み込み関数に、決まった種類の変数でなければならない実引数として、別のものを渡している。
-    // glslang の「first argument must be an interpolant, or interpolant-array element」「Only l-values corresponding to shader block storage or shared variables can be used with atomic memory functions」などに当たる。
-    // 文の {0} は関数、{1} は実引数の番号、{2} は要るもの。
+    /// <summary>組み込み関数に、決まった種類の変数でなければならない実引数として、別のものを渡している。</summary>
+    /// <remarks>
+    /// glslang の「first argument must be an interpolant, or interpolant-array element」
+    /// 「Only l-values corresponding to shader block storage or shared variables can be used with atomic memory functions」などに当たる。
+    /// 文の <c>{0}</c> は関数、<c>{1}</c> は実引数の番号、<c>{2}</c> は要るもの。
+    /// </remarks>
     public static DiagnosticDescriptor VariableArgumentRequired { get; } = new(
         id: "GL0306",
         title: "実引数に渡せない値です",
@@ -174,9 +190,11 @@ internal static class GlslRuleDescriptors
             + "buffer のブロックか shared の変数でなければなりません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0306"));
 
-    // 定数の添字が、配列・ベクトル・行列の範囲の外にある。
-    // glslang の checkIndex (「index out of range」「array index out of range」「vector index out of range」「matrix index out of range」) に当たる。
-    // 文の {0} は添字の値、{1} は範囲。
+    /// <summary>定数の添字が、配列・ベクトル・行列の範囲の外にある。</summary>
+    /// <remarks>
+    /// glslang の <c>checkIndex</c> (「index out of range」「array index out of range」「vector index out of range」「matrix index out of range」) に当たる。
+    /// 文の <c>{0}</c> は添字の値、<c>{1}</c> は範囲。
+    /// </remarks>
     public static DiagnosticDescriptor IndexOutOfRange { get; } = new(
         id: "GL0307",
         title: "添字が範囲の外です",
@@ -186,9 +204,11 @@ internal static class GlslRuleDescriptors
         description: "定数の添字が負の数か、配列の大きさ・ベクトルの成分の数・行列の列の数以上です。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0307"));
 
-    // 大きさの決まっていない配列を、定数でない添字で引くか、length() で長さを求めている。
-    // glslang の「array must be redeclared with a size before being indexed with a variable」「array must be declared with a size before using this method」に当たる。
-    // 文の {0} は配列、{1} はしたこと。
+    /// <summary>大きさの決まっていない配列を、定数でない添字で引くか、<c>length()</c> で長さを求めている。</summary>
+    /// <remarks>
+    /// glslang の「array must be redeclared with a size before being indexed with a variable」
+    /// 「array must be declared with a size before using this method」に当たる。文の <c>{0}</c> は配列、<c>{1}</c> はしたこと。
+    /// </remarks>
     public static DiagnosticDescriptor UnsizedArrayUse { get; } = new(
         id: "GL0308",
         title: "大きさの決まっていない配列です",
@@ -199,9 +219,11 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0308"));
 
-    // 書き込めない値に書き込んでいる。
-    // glslang の lValueErrorCheck (「l-value required」「can't modify a const」「can't modify a uniform」「can't modify shader input」「can't modify a readonly buffer」など) に当たる。
-    // 文の {0} は書き込む先、{1} は理由。
+    /// <summary>書き込めない値に書き込んでいる。</summary>
+    /// <remarks>
+    /// glslang の <c>lValueErrorCheck</c> (「l-value required」「can't modify a const」「can't modify a uniform」
+    /// 「can't modify shader input」「can't modify a readonly buffer」など) に当たる。文の <c>{0}</c> は書き込む先、<c>{1}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor NotWritable { get; } = new(
         id: "GL0309",
         title: "書き込めない値です",
@@ -212,8 +234,8 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0309"));
 
-    // writeonly の値を読んでいる。
-    // glslang の rValueErrorCheck (「can't read from writeonly object」) に当たる。文の {0} は変数。
+    /// <summary>writeonly の値を読んでいる。</summary>
+    /// <remarks>glslang の <c>rValueErrorCheck</c> (「can't read from writeonly object」) に当たる。文の <c>{0}</c> は変数。</remarks>
     public static DiagnosticDescriptor WriteOnlyRead { get; } = new(
         id: "GL0310",
         title: "writeonly の値を読み取っています",
@@ -223,8 +245,8 @@ internal static class GlslRuleDescriptors
         description: "writeonly を付けた buffer のブロック (かそのメンバー) の値を、演算・代入の右辺・初期化子などで読み取っています。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0310"));
 
-    // 条件が bool のスカラーでない。
-    // glslang の boolCheck (「boolean expression expected」) に当たる。文の {0} は条件の型。
+    /// <summary>条件が bool のスカラーでない。</summary>
+    /// <remarks>glslang の <c>boolCheck</c> (「boolean expression expected」) に当たる。文の <c>{0}</c> は条件の型。</remarks>
     public static DiagnosticDescriptor BooleanExpected { get; } = new(
         id: "GL0311",
         title: "条件が bool ではありません",
@@ -234,7 +256,7 @@ internal static class GlslRuleDescriptors
         description: "if・while・do・for・?: の条件に、bool のスカラーでない値 (int、bvec2 など) を書いています。"
             + "GLSL は暗黙に bool へ変換しません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0311"));
-    // 変数を関数として呼んでいる。
+    /// <summary>変数を関数として呼んでいる。</summary>
     public static DiagnosticDescriptor VariableCalled { get; } = new(
         id: "GL0312",
         title: "変数を関数として呼んでいます",
@@ -245,7 +267,7 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0312"));
 
-    // サンプラーかイメージの実引数の修飾子が、仮引数と合わない。
+    /// <summary>サンプラーかイメージの実引数の修飾子が、仮引数と合わない。</summary>
     public static DiagnosticDescriptor ArgumentQualifierMismatch { get; } = new(
         id: "GL0313",
         title: "実引数の修飾子が仮引数と合いません",
@@ -256,7 +278,7 @@ internal static class GlslRuleDescriptors
             + "または、イメージの形式 (layout(rgba8) など) が仮引数と違います。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0313"));
 
-    // スコープとセマンティクスを取るアトミックとバリアの関数で、セマンティクスの組み合わせが正しくない。
+    /// <summary>スコープとセマンティクスを取るアトミックとバリアの関数で、セマンティクスの組み合わせが正しくない。</summary>
     public static DiagnosticDescriptor InvalidMemorySemantics { get; } = new(
         id: "GL0314",
         title: "メモリのセマンティクスの組み合わせが正しくありません",
@@ -267,7 +289,7 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0314"));
 
-    // 整数のリテラルが 32 ビットに収まらないか、8 進数に 8 と 9 を書いている。
+    /// <summary>整数のリテラルが 32 ビットに収まらないか、8 進数に 8 と 9 を書いている。</summary>
     public static DiagnosticDescriptor LiteralOutOfRange { get; } = new(
         id: "GL0315",
         title: "整数のリテラルが正しくありません",
@@ -278,9 +300,11 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0315"));
 
-    // 添字・switch の条件・case のラベルが整数のスカラーでない。
-    // glslang の integerCheck (「scalar integer expression required」) と、addSwitch の「condition must be a scalar integer expression」に当たる。
-    // 文の {0} は場所、{1} は型。
+    /// <summary>添字・switch の条件・case のラベルが整数のスカラーでない。</summary>
+    /// <remarks>
+    /// glslang の <c>integerCheck</c> (「scalar integer expression required」) と、<c>addSwitch</c> の
+    /// 「condition must be a scalar integer expression」に当たる。文の <c>{0}</c> は場所、<c>{1}</c> は型。
+    /// </remarks>
     public static DiagnosticDescriptor IntegerScalarRequired { get; } = new(
         id: "GL0316",
         title: "整数のスカラーでなければなりません",
@@ -291,9 +315,11 @@ internal static class GlslRuleDescriptors
             + "GLSL はこれらを暗黙に整数へ変換しません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0316"));
 
-    // 定数の式でなければならない所に、定数でない式を書いた。
-    // glslang の arraySizeCheck (「array size must be a constant integer expression」) と、executeInitializer の「global const initializers must be constant」に当たる。
-    // 文の {0} は場所。
+    /// <summary>定数の式でなければならない所に、定数でない式を書いた。</summary>
+    /// <remarks>
+    /// glslang の <c>arraySizeCheck</c> (「array size must be a constant integer expression」) と、
+    /// <c>executeInitializer</c> の「global const initializers must be constant」に当たる。文の <c>{0}</c> は場所。
+    /// </remarks>
     public static DiagnosticDescriptor ConstantExpressionRequired { get; } = new(
         id: "GL0317",
         title: "定数の式が必要です",
@@ -305,8 +331,8 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0317"));
 
-    // const の変数に初期値が無い。
-    // glslang の nonInitConstCheck (「variables with qualifier 'const' must be initialized」) に当たる。文の {0} は変数の名前。
+    /// <summary><c>const</c> の変数に初期値が無い。</summary>
+    /// <remarks>glslang の <c>nonInitConstCheck</c> (「variables with qualifier 'const' must be initialized」) に当たる。文の <c>{0}</c> は変数の名前。</remarks>
     public static DiagnosticDescriptor ConstInitializerRequired { get; } = new(
         id: "GL0318",
         title: "const の変数には初期値が必要です",
@@ -316,9 +342,11 @@ internal static class GlslRuleDescriptors
         description: "const を付けた変数を、初期値を書かずに宣言しています。const の変数は宣言で値を決めなければなりません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0318"));
 
-    // 配列を作る式の実引数の数が合わない。
-    // glslang の constructorError の「array constructor must have at least one argument」「array constructor needs one argument per array element」に当たる。
-    // 文の {0} は理由。
+    /// <summary>配列を作る式の実引数の数が合わない。</summary>
+    /// <remarks>
+    /// glslang の <c>constructorError</c> の「array constructor must have at least one argument」
+    /// 「array constructor needs one argument per array element」に当たる。文の <c>{0}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor ArrayConstructorArguments { get; } = new(
         id: "GL0319",
         title: "配列を作る実引数の数が合いません",
@@ -329,9 +357,11 @@ internal static class GlslRuleDescriptors
             + "実引数が存在しない形 (float[]()) も書けません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0319"));
 
-    // 利用者の関数の呼び出しに合う多重定義が 2 つ以上あり、どれを呼ぶか決まらない。
-    // glslang の「ambiguous function signature match」(4.00 より前) と「ambiguous best function under implicit type conversion」(4.00 から) に当たる。
-    // 文の {0} は関数の名前、{1} と {2} は決まらない 2 つの宣言の仮引数の型。
+    /// <summary>利用者の関数の呼び出しに合う多重定義が 2 つ以上あり、どれを呼ぶか決まらない。</summary>
+    /// <remarks>
+    /// glslang の「ambiguous function signature match」(4.00 より前) と「ambiguous best function under implicit type conversion」(4.00 から) に当たる。
+    /// 文の <c>{0}</c> は関数の名前、<c>{1}</c> と <c>{2}</c> は決まらない 2 つの宣言の仮引数の型。
+    /// </remarks>
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "GL0320",
         title: "どの多重定義を呼ぶか決まりません",
@@ -342,9 +372,11 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0320"));
 
-    // switch の文の組み立てか、break / continue の置き場所が正しくない。
-    // glslang の glslang.y の case_label と jump_statement (「cannot be nested inside control flow」「break statement only allowed in switch and loops」など)、ParseHelper.cpp の wrapupSwitchSubsequence と addSwitch (「duplicated value」「last case/default label not followed by statements」など) に当たる。
-    // 文の {0} は理由。
+    /// <summary><c>switch</c> の文の組み立てか、<c>break</c> / <c>continue</c> の置き場所が正しくない。</summary>
+    /// <remarks>
+    /// glslang の glslang.y の <c>case_label</c> と <c>jump_statement</c> (「cannot be nested inside control flow」「break statement only allowed in switch and loops」など)、
+    /// ParseHelper.cpp の <c>wrapupSwitchSubsequence</c> と <c>addSwitch</c> (「duplicated value」「last case/default label not followed by statements」など) に当たる。文の <c>{0}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor SwitchStatement { get; } = new(
         id: "GL0321",
         title: "switch と break / continue の書き方が正しくありません",
@@ -356,9 +388,10 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0321"));
 
-    // main の定義の形が正しくない。
-    // glslang の handleFunctionDefinition の「function cannot take any parameter(s)」と「entry point cannot return a value」に当たる。
-    // 文の {0} は理由。
+    /// <summary><c>main</c> の定義の形が正しくない。</summary>
+    /// <remarks>
+    /// glslang の <c>handleFunctionDefinition</c> の「function cannot take any parameter(s)」と「entry point cannot return a value」に当たる。文の <c>{0}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor MainSignature { get; } = new(
         id: "GL0322",
         title: "main の定義の形が正しくありません",
@@ -368,9 +401,11 @@ internal static class GlslRuleDescriptors
         description: "main に仮引数を書いたか、戻り値を void 以外にしています。GLSL の main は仮引数を取らず、値を返しません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0322"));
 
-    // 同じ形の関数の宣言どうしで、仮引数の修飾子か戻り値の型が違う。
-    // glslang の handleFunctionDeclarator の「overloaded functions must have the same parameter storage qualifiers」「… same parameter precision qualifiers」「… same return type」に当たる。
-    // 文の {0} は理由。
+    /// <summary>同じ形の関数の宣言どうしで、仮引数の修飾子か戻り値の型が違う。</summary>
+    /// <remarks>
+    /// glslang の <c>handleFunctionDeclarator</c> の「overloaded functions must have the same parameter storage qualifiers」
+    /// 「… same parameter precision qualifiers」「… same return type」に当たる。文の <c>{0}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor FunctionRedeclarationMismatch { get; } = new(
         id: "GL0323",
         title: "関数の宣言どうしが一致しません",
@@ -381,9 +416,12 @@ internal static class GlslRuleDescriptors
             + "GLSL は仮引数の型だけで関数を区別するので、これらは同じ関数の一致しない宣言になります。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0323"));
 
-    // 型の引数が正しくない。
-    // glslang の typeParametersCheck と declareVariable (「unexpected type parameters」「expected four type parameters」「coopmat invalid basic type」「expected positive number of components」「type parameter must be a constant integer expression」など) に当たる。
-    // 文の {0} は型、{1} は理由。
+    /// <summary>型の引数が正しくない。</summary>
+    /// <remarks>
+    /// glslang の <c>typeParametersCheck</c> と <c>declareVariable</c> (「unexpected type parameters」「expected four type parameters」
+    /// 「coopmat invalid basic type」「expected positive number of components」「type parameter must be a constant integer expression」など) に当たる。
+    /// 文の <c>{0}</c> は型、<c>{1}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor InvalidTypeParameters { get; } = new(
         id: "GL0324",
         title: "型の引数が正しくありません",
@@ -394,9 +432,11 @@ internal static class GlslRuleDescriptors
             + "型の引数を取らない型 (float<16> など) に型の引数を書いています。数の引数は定数の整数の式でなければなりません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0324"));
 
-    // 協調行列の使い方が正しくない。
-    // glslang の協調行列の演算子・添字・成分・値の作成・組み込み関数の検査 (「wrong operand types」「left of '[' is not of type array」「cannot apply to a cooperative matrix type」「Cooperative matrix constructor argument must be scalar or cooperative matrix」など) に当たる。
-    // 文の {0} は理由。
+    /// <summary>協調行列の使い方が正しくない。</summary>
+    /// <remarks>
+    /// glslang の協調行列の演算子・添字・成分・値の作成・組み込み関数の検査 (「wrong operand types」「left of '[' is not of type array」
+    /// 「cannot apply to a cooperative matrix type」「Cooperative matrix constructor argument must be scalar or cooperative matrix」など) に当たる。文の <c>{0}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor CooperativeMatrixUse { get; } = new(
         id: "GL0325",
         title: "協調行列の使用方法が正しくありません",
@@ -407,9 +447,12 @@ internal static class GlslRuleDescriptors
             + "協調行列どうしの演算は同じ型どうしだけで、スカラーとは要素と同じ型の * だけが使用できます。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0325"));
 
-    // 予約された名前を宣言している。
-    // glslang の reservedErrorCheck (「identifiers starting with "gl_" are reserved」「identifiers containing consecutive underscores ("__") are reserved, and an error if version < 300」) に当たる。
-    // 文の {0} は名前、{1} は理由。
+    /// <summary>予約された名前を宣言している。</summary>
+    /// <remarks>
+    /// glslang の <c>reservedErrorCheck</c> (「identifiers starting with "gl_" are reserved」
+    /// 「identifiers containing consecutive underscores ("__") are reserved, and an error if version &lt; 300」) に当たる。
+    /// 文の <c>{0}</c> は名前、<c>{1}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor ReservedName { get; } = new(
         id: "GL0401",
         title: "予約された名前です",
@@ -420,9 +463,11 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0401"));
 
-    // 配列の大きさを書かなければならない所で、書いていない。
-    // glslang の arraySizeRequiredCheck と arraySizesCheck (「array size required」「only outermost dimension of an array of arrays can be implicitly sized」) に当たる。
-    // 文の {0} は場所。
+    /// <summary>配列の大きさを書かなければならない所で、書いていない。</summary>
+    /// <remarks>
+    /// glslang の <c>arraySizeRequiredCheck</c> と <c>arraySizesCheck</c> (「array size required」
+    /// 「only outermost dimension of an array of arrays can be implicitly sized」) に当たる。文の <c>{0}</c> は場所。
+    /// </remarks>
     public static DiagnosticDescriptor ArraySizeRequired { get; } = new(
         id: "GL0402",
         title: "配列の大きさが必要です",
@@ -433,9 +478,11 @@ internal static class GlslRuleDescriptors
             + "大きさを書かなければなりません。glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0402"));
 
-    // その宣言には使えない型。
-    // glslang の samplerCheck (「sampler/image types can only be used in uniform variables or function parameters」) とvoidErrorCheck (「illegal use of type 'void'」) に当たる。
-    // 文の {0} は名前、{1} は理由。
+    /// <summary>その宣言には使えない型。</summary>
+    /// <remarks>
+    /// glslang の <c>samplerCheck</c> (「sampler/image types can only be used in uniform variables or function parameters」) と
+    /// <c>voidErrorCheck</c> (「illegal use of type 'void'」) に当たる。文の <c>{0}</c> は名前、<c>{1}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor TypeNotAllowedHere { get; } = new(
         id: "GL0403",
         title: "その宣言には使用できない型です",
@@ -446,8 +493,8 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0403"));
 
-    // テッセレーションのシェーダーの入力の配列の大きさが、gl_MaxPatchVertices でない。
-    // glslang の「tessellation input array size must be gl_MaxPatchVertices or implicitly sized」に当たる。文の {0} は大きさ。
+    /// <summary>テッセレーションのシェーダーの入力の配列の大きさが、gl_MaxPatchVertices でない。</summary>
+    /// <remarks>glslang の「tessellation input array size must be gl_MaxPatchVertices or implicitly sized」に当たる。文の <c>{0}</c> は大きさ。</remarks>
     public static DiagnosticDescriptor PatchInputSize { get; } = new(
         id: "GL0404",
         title: "テッセレーションの入力の配列の大きさが違います",
@@ -457,7 +504,7 @@ internal static class GlslRuleDescriptors
         description: "テッセレーションの制御・評価のシェーダーの、patch でない入力の配列 (とブロックの配列) の大きさは、gl_MaxPatchVertices か、省いたものでなければなりません。"
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0404"));
-    // ES で組み込み関数を宣言し直している。
+    /// <summary>ES で組み込み関数を宣言し直している。</summary>
     public static DiagnosticDescriptor BuiltinRedeclared { get; } = new(
         id: "GL0405",
         title: "組み込み関数を再宣言できません",
@@ -468,9 +515,10 @@ internal static class GlslRuleDescriptors
             + "glslang はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("GL0405"));
 
-    // 組み込みの変数とブロックの宣言し直しが正しくない。
-    // glslang の ParseHelper.cpp の redeclareBuiltinVariable・redeclareBuiltinBlock と declareVariable の誤りに当たる。
-    // 文の {1} は理由。
+    /// <summary>組み込みの変数とブロックの宣言し直しが正しくない。</summary>
+    /// <remarks>
+    /// glslang の ParseHelper.cpp の <c>redeclareBuiltinVariable</c>・<c>redeclareBuiltinBlock</c> と <c>declareVariable</c> の誤りに当たる。文の <c>{1}</c> は理由。
+    /// </remarks>
     public static DiagnosticDescriptor BuiltinVariableRedeclaration { get; } = new(
         id: "GL0406",
         title: "組み込みの変数とブロックの再宣言が正しくありません",
@@ -483,8 +531,8 @@ internal static class GlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("GL0406"));
 
 
-    // ES で、精度を決めていない型を使っている。
-    // glslang の precisionQualifierCheck (「type requires declaration of default precision qualifier」) に当たる。
+    /// <summary>ES で、精度を決めていない型を使っている。</summary>
+    /// <remarks>glslang の <c>precisionQualifierCheck</c> (「type requires declaration of default precision qualifier」) に当たる。</remarks>
     public static DiagnosticDescriptor PrecisionRequired { get; } = new(
         id: "GL0201",
         title: "精度を決めていない型です",

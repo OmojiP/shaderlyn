@@ -35,7 +35,7 @@ public sealed class SymbolConstraints
     private readonly FrozenSet<(string First, string Second)> _exclusivePairs;
     private readonly ImmutableArray<ImmutableArray<string>> _requiredGroups;
 
-    // IsImpossible のデリゲート。メソッドグループを渡すたびに作ると、条件を取得するたびに確保する。
+    /// <summary><see cref="IsImpossible"/> のデリゲート。メソッドグループを渡すたびに作ると、条件を取得するたびに確保する。</summary>
     private readonly Func<ImmutableArray<SymbolTerm>, bool> _isImpossible;
 
     /// <summary>制約から作る。</summary>
@@ -174,13 +174,20 @@ public sealed class SymbolConstraints
         return ShortenValueGroups(named, exact);
     }
 
-    // 値を持つシンボルの、1 つの値を除くすべての値を並べた論理和を、その値の否定にまとめる。
-    // condition は整えた条件。
-    // exact はどれか 1 つが必ず、1 つだけ定義される組。
-    // まとめた条件。
-    // #if QUALITY は「0 以外」なので、(QUALITY == 1) || (QUALITY == 2) より QUALITY != 0 のほうが読みやすい。
-    // 値は「ちょうど 1 つ」の組なので、0 でなければ残りのどれかである。
-    // 値を持つシンボルの組 (VariantValues の値の条件だけの組) だけを対象にする。Unity の multi_compile A B C を !C と書くと、どの構成かがかえって分かりにくい。
+    /// <summary>値を持つシンボルの、1 つの値を除くすべての値を並べた論理和を、その値の否定にまとめる。</summary>
+    /// <param name="condition">整えた条件。</param>
+    /// <param name="exact">どれか 1 つが必ず、1 つだけ定義される組。</param>
+    /// <returns>まとめた条件。</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>#if QUALITY</c> は「0 以外」なので、<c>(QUALITY == 1) || (QUALITY == 2)</c> より <c>QUALITY != 0</c> のほうが読みやすい。
+    /// 値は「ちょうど 1 つ」の組なので、0 でなければ残りのどれかである。
+    /// </para>
+    /// <para>
+    /// 値を持つシンボルの組 (<see cref="VariantValues"/> の値の条件だけの組) だけを対象にする。
+    /// Unity の <c>multi_compile A B C</c> を <c>!C</c> と書くと、どの構成かがかえって分かりにくい。
+    /// </para>
+    /// </remarks>
     private static SymbolCondition ShortenValueGroups(SymbolCondition condition, ImmutableArray<ImmutableArray<string>> exact)
     {
         ImmutableArray<string>[] valueGroups = [.. exact.Where(IsValueGroup)];
@@ -201,9 +208,9 @@ public sealed class SymbolConstraints
         });
     }
 
-    // 組が、1 つの名前の値の条件だけでできているか。
-    // group は組。
-    // 3 つ以上の値を持つシンボルの組なら true。2 つなら否定と肯定が同じ長さなので対象にしない。
+    /// <summary>組が、1 つの名前の値の条件だけでできているか。</summary>
+    /// <param name="group">組。</param>
+    /// <returns>3 つ以上の値を持つシンボルの組なら <see langword="true"/>。2 つなら否定と肯定が同じ長さなので対象にしない。</returns>
     private static bool IsValueGroup(ImmutableArray<string> group)
     {
         if (group.Length < 3)
@@ -226,10 +233,10 @@ public sealed class SymbolConstraints
         return true;
     }
 
-    // 1 つの値の組について、1 つを除くすべての値を並べた項を否定の 1 項にまとめる。
-    // terms は項の並び。
-    // group は値の組。
-    // まとめた項の並び。
+    /// <summary>1 つの値の組について、1 つを除くすべての値を並べた項を否定の 1 項にまとめる。</summary>
+    /// <param name="terms">項の並び。</param>
+    /// <param name="group">値の組。</param>
+    /// <returns>まとめた項の並び。</returns>
     private static List<Dictionary<string, bool>> ShortenValueGroup(List<Dictionary<string, bool>> terms, ImmutableArray<string> group)
     {
         // 組のシンボルを 1 つだけ (肯定で) 含む項を、残りの部分ごとに集める。
@@ -275,8 +282,8 @@ public sealed class SymbolConstraints
         return terms;
     }
 
-    // 項のうち、制約から決まるシンボルを省く。
-    // literals は項のシンボルと真偽。その場で書き換える。
+    /// <summary>項のうち、制約から決まるシンボルを省く。</summary>
+    /// <param name="literals">項のシンボルと真偽。その場で書き換える。</param>
     private void DropImplied(Dictionary<string, bool> literals)
     {
         // どれか 1 つが必ず定義される集まりで、1 つを除いて否定していれば、残りの 1 つが定義されている。
@@ -302,9 +309,9 @@ public sealed class SymbolConstraints
         }
     }
 
-    // 集まりのどの 2 つも同時には定義されないか (どれか 1 つが必ず定義される集まりなら、ちょうど 1 つになる)。
-    // group は対象の集まり。
-    // どの 2 つも同時には定義されないなら true。
+    /// <summary>集まりのどの 2 つも同時には定義されないか (どれか 1 つが必ず定義される集まりなら、ちょうど 1 つになる)。</summary>
+    /// <param name="group">対象の集まり。</param>
+    /// <returns>どの 2 つも同時には定義されないなら <see langword="true"/>。</returns>
     private bool IsExactlyOne(ImmutableArray<string> group)
     {
         for (int i = 0; i < group.Length; i++)
@@ -373,10 +380,10 @@ public sealed class SymbolConstraints
         }
     }
 
-    // 項が、実在しない構成を求めているかを判定する。
-    // term は対象の項。
-    // 求めているなら true。
-    // 同時には定義されない 2 つを両方とも「定義されている」とする項と、どれか 1 つが必ず定義される集まりの全部を「定義されていない」とする項が、それにあたる。
+    /// <summary>項が、実在しない構成を求めているかを判定する。</summary>
+    /// <param name="term">対象の項。</param>
+    /// <returns>求めているなら <see langword="true"/>。</returns>
+    /// <remarks>同時には定義されない 2 つを両方とも「定義されている」とする項と、どれか 1 つが必ず定義される集まりの全部を「定義されていない」とする項が、それにあたる。</remarks>
     private bool IsImpossible(ImmutableArray<SymbolTerm> term)
     {
         for (int i = 0; i < term.Length; i++)
@@ -451,10 +458,10 @@ public sealed class SymbolConstraints
         return false;
     }
 
-    // 2 つを名前順に並べる。
-    // first は1 つ目。
-    // second は2 つ目。
-    // 並べた組。
+    /// <summary>2 つを名前順に並べる。</summary>
+    /// <param name="first">1 つ目。</param>
+    /// <param name="second">2 つ目。</param>
+    /// <returns>並べた組。</returns>
     private static (string, string) Order(string first, string second)
         => string.CompareOrdinal(first, second) <= 0 ? (first, second) : (second, first);
 }

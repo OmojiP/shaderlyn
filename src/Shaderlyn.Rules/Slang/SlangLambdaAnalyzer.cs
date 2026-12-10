@@ -7,19 +7,28 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang のラムダ式 ((int a) => { … }) の本体を検査する。取り込んだ変数への書き込み (SG0309)、戻り値の型の食い違いとコピーできない型の取り込み (SG0355)。
-// SG0309: 本体の外の局所変数と仮引数 (取り込んだ値) への代入と増減 (E30011)。取り込んだ値は書き換えられない
-// SG0355: 戻り値の型を書かないラムダ式の、整数のリテラルと浮動小数のリテラルの両方を返す return (E30111)。
-// コピーできない型 (RayQuery・HitObject) の局所変数の取り込み (E30112)
-// 構文解析はラムダ式を構文木に残さないので、トークンの並びを読む。本体を波括弧で書いたものだけを見る。
+/// <summary>
+/// Slang のラムダ式 (<c>(int a) =&gt; { … }</c>) の本体を検査する。取り込んだ変数への書き込み (SG0309)、戻り値の型の食い違いとコピーできない型の取り込み (SG0355)。
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>SG0309: 本体の外の局所変数と仮引数 (取り込んだ値) への代入と増減 (E30011)。取り込んだ値は書き換えられない</item>
+/// <item>SG0355: 戻り値の型を書かないラムダ式の、整数のリテラルと浮動小数のリテラルの両方を返す return (E30111)。
+/// コピーできない型 (RayQuery・HitObject) の局所変数の取り込み (E30112)</item>
+/// </list>
+/// 構文解析はラムダ式を構文木に残さないので、トークンの並びを読む。本体を波括弧で書いたものだけを見る。
+/// </remarks>
 internal sealed class SlangLambdaAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] NonCopyable = ["RayQuery", "HitObject"];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.NotWritable, SlangRuleDescriptors.LambdaForm];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -159,7 +168,7 @@ internal sealed class SlangLambdaAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // index の ) に対応する ( の位置。
+    /// <summary>index の ) に対応する ( の位置。</summary>
     private static int? Opening(ImmutableArray<ShaderSyntaxToken> tokens, int close)
     {
         int depth = 0;
@@ -179,7 +188,7 @@ internal sealed class SlangLambdaAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    // index の { に対応する } の位置。
+    /// <summary>index の { に対応する } の位置。</summary>
     private static int? Closing(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         int depth = 0;

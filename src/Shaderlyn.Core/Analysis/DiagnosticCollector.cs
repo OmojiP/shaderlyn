@@ -3,17 +3,20 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Core.Analysis;
 
-// 診断を蓄積し、設定による重要度の上書きを一か所で適用する。
+/// <summary>診断を蓄積し、設定による重要度の上書きを一か所で適用する。</summary>
 internal sealed class DiagnosticCollector
 {
     private readonly ImmutableArray<Diagnostic>.Builder _diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
     private readonly AnalyzerOptions _options;
 
+    /// <summary>実装の誤りを既に報告した組み合わせ。同じことを何度も言わないために覚える。</summary>
     private readonly HashSet<(string Analyzer, string Rule, string Kind)> _reportedMistakes = [];
 
+    /// <summary>診断の受け皿を生成する。</summary>
+    /// <param name="options">重要度の上書きを含む実行時設定。</param>
     public DiagnosticCollector(AnalyzerOptions options) => _options = options;
 
-    // アナライザの実装ミスは別の診断として報告し、元の診断も通常どおり処理する。
+    /// <summary>アナライザの実装ミスは別の診断として報告し、元の診断も通常どおり処理する。</summary>
     public void ReportFrom(DiagnosticAnalyzer owner, Diagnostic diagnostic)
     {
         ArgumentNullException.ThrowIfNull(owner);
@@ -25,6 +28,7 @@ internal sealed class DiagnosticCollector
         Report(diagnostic);
     }
 
+    /// <summary>有効な診断を、設定に応じた重要度で記録する。</summary>
     public void Report(Diagnostic diagnostic)
     {
         ArgumentNullException.ThrowIfNull(diagnostic);
@@ -40,6 +44,9 @@ internal sealed class DiagnosticCollector
         _diagnostics.Add(diagnostic.IsSeverityExplicit ? diagnostic : diagnostic.WithSeverity(severity));
     }
 
+    /// <summary>申告されていないルールを報告していないかを確認する。</summary>
+    /// <param name="owner">報告したアナライザ。</param>
+    /// <param name="diagnostic">報告された診断。</param>
     private void VerifyDeclared(DiagnosticAnalyzer owner, Diagnostic diagnostic)
     {
         foreach (DiagnosticDescriptor declared in owner.SupportedDiagnostics)
@@ -59,7 +66,7 @@ internal sealed class DiagnosticCollector
             diagnostic.Id);
     }
 
-    // 余分な引数があっても書式は埋まるため、不足だけを報告する。
+    /// <summary>余分な引数があっても書式は埋まるため、不足だけを報告する。</summary>
     private void VerifyMessageArguments(DiagnosticAnalyzer owner, Diagnostic diagnostic)
     {
         int required = diagnostic.Descriptor.RequiredMessageArgumentCount;
@@ -79,7 +86,7 @@ internal sealed class DiagnosticCollector
             diagnostic.MessageArgumentCount);
     }
 
-    // 同じ実装ミスを繰り返し報告すると元の診断が埋もれるため、ファイルごとに重複を除く。
+    /// <summary>同じ実装ミスを繰り返し報告すると元の診断が埋もれるため、ファイルごとに重複を除く。</summary>
     private void ReportMistake(
         DiagnosticAnalyzer owner,
         Diagnostic diagnostic,
@@ -95,7 +102,7 @@ internal sealed class DiagnosticCollector
         Report(Diagnostic.Create(descriptor, diagnostic.Location, messageArguments));
     }
 
-    // 出力順を固定し、ゴールデンテストと SARIF の不要な差分を防ぐ。
+    /// <summary>蓄積した診断をソースコード上の出現順に返す。</summary>
     public ImmutableArray<Diagnostic> ToSortedArray()
     {
         _diagnostics.Sort(Diagnostic.DocumentOrderComparer);

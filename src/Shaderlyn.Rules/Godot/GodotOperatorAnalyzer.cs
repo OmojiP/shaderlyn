@@ -7,28 +7,37 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-// Godot シェーダー言語の演算子の型 (GD0301) と、条件が bool か (GD0311) を検査する。
-// Godot 4.7.2 の ShaderLanguage::_validate_operator の型の組の表を写した。Godot には暗黙の変換が無いので、GLSL より狭い。
-// 比較 (< など) は、同じ型のスカラーの int / uint / float どうしだけ。== / != は同じ型どうし
-// && / || / ! は bool だけ
-// 符号の反転と ++ / -- は、整数と浮動小数点数のスカラーとベクトルだけ (行列と bool は不可)
-// + - * / は同じ型か、スカラーとそれを要素に持つベクトル・行列、* はベクトルと同じ大きさの行列 (順は問わない)
-// %・シフト・ビット演算は整数の型だけ。スカラーとベクトルなら、スカラーは右
-// 複合代入 (+= など) は、左と同じ型か、左のベクトル・行列の要素の型のスカラー
-// 代入 (=) と初期化は CF0410 が見る。配列の値と、型の分からない式は検査しない。
+/// <summary> Godot シェーダー言語の演算子の型 (GD0301) と、条件が bool か (GD0311) を検査する。</summary>
+/// <remarks>
+///
+/// Godot 4.7.2 の <c>ShaderLanguage::_validate_operator</c> の型の組の表を写した。Godot には暗黙の変換が無いので、GLSL より狭い。
+/// <list type="bullet">
+/// <item>比較 (<c>&lt;</c> など) は、同じ型のスカラーの <c>int</c> / <c>uint</c> / <c>float</c> どうしだけ。<c>==</c> / <c>!=</c> は同じ型どうし</item>
+/// <item><c>&amp;&amp;</c> / <c>||</c> / <c>!</c> は <c>bool</c> だけ</item>
+/// <item>符号の反転と <c>++</c> / <c>--</c> は、整数と浮動小数点数のスカラーとベクトルだけ (行列と bool は不可)</item>
+/// <item><c>+ - * /</c> は同じ型か、スカラーとそれを要素に持つベクトル・行列、<c>*</c> はベクトルと同じ大きさの行列 (順は問わない)</item>
+/// <item><c>%</c>・シフト・ビット演算は整数の型だけ。スカラーとベクトルなら、スカラーは右</item>
+/// <item>複合代入 (<c>+=</c> など) は、左と同じ型か、左のベクトル・行列の要素の型のスカラー</item>
+/// </list>
+/// 代入 (<c>=</c>) と初期化は CF0410 が見る。配列の値と、型の分からない式は検査しない。
+///
+/// </remarks>
 internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
 {
-    // Godot の DataType の並び (_validate_operator が型の大小で左右を入れ替える)。
+    /// <summary>Godot の <c>DataType</c> の並び (<c>_validate_operator</c> が型の大小で左右を入れ替える)。</summary>
     private static readonly ImmutableArray<string> TypeOrder =
     [
         "void", "bool", "bvec2", "bvec3", "bvec4", "int", "ivec2", "ivec3", "ivec4", "uint", "uvec2", "uvec3", "uvec4",
         "float", "vec2", "vec3", "vec4", "mat2", "mat3", "mat4",
     ];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GodotRuleDescriptors.WrongOperandTypes, GodotRuleDescriptors.BooleanExpected];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -130,7 +139,7 @@ internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 単項の演算子を調べる。
+    /// <summary>単項の演算子を調べる。</summary>
     private static void CheckUnary(ShaderSyntaxToken op, string operand, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
         bool valid = op.Kind switch
@@ -151,7 +160,7 @@ internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 2 項の演算子の型の組が正しいか (_validate_operator)。
+    /// <summary>2 項の演算子の型の組が正しいか (<c>_validate_operator</c>)。</summary>
     private static bool IsValidBinary(ShaderSyntaxKind op, string a, string b)
     {
         switch (op)
@@ -182,7 +191,7 @@ internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 複合代入の型の組が正しいか。
+    /// <summary>複合代入の型の組が正しいか。</summary>
     private static bool IsValidCompoundAssignment(ShaderSyntaxKind op, string target, string value)
         => op switch
         {
@@ -196,7 +205,7 @@ internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
             _ => true,
         };
 
-    // + - * /。同じ型、スカラーとそれを要素に持つベクトル・行列、* はベクトルと同じ大きさの行列 (順は問わない)。
+    /// <summary><c>+ - * /</c>。同じ型、スカラーとそれを要素に持つベクトル・行列、<c>*</c> はベクトルと同じ大きさの行列 (順は問わない)。</summary>
     private static bool IsValidArithmetic(bool multiply, string a, string b)
     {
         if (a == b)
@@ -209,19 +218,19 @@ internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
                || (multiply && (IsMatchingVectorMatrix(a, b) || IsMatchingVectorMatrix(b, a)));
     }
 
-    // % とシフト。同じ整数の型か、整数のベクトルとその要素の型のスカラー (スカラーは右)。
+    /// <summary><c>%</c> とシフト。同じ整数の型か、整数のベクトルとその要素の型のスカラー (スカラーは右)。</summary>
     private static bool IsValidInteger(string left, string right)
         => (left == right && IsInteger(left)) || (IsInteger(left) && left != right && ElementScalar(left) == right);
 
-    // 数のスカラー・ベクトル・行列か (bool と bvec は除く)。
+    /// <summary>数のスカラー・ベクトル・行列か (bool と bvec は除く)。</summary>
     private static bool IsArithmetic(string type) => Rank(type) is { } rank && rank > Rank("bvec4");
 
-    // サンプラーの型か。
+    /// <summary>サンプラーの型か。</summary>
     private static bool IsOpaque(string type) => type.Contains("sampler", StringComparison.Ordinal);
 
     private static bool IsInteger(string type) => type is "int" or "ivec2" or "ivec3" or "ivec4" or "uint" or "uvec2" or "uvec3" or "uvec4";
 
-    // ベクトルか行列の要素の型 (スカラーには無い)。
+    /// <summary>ベクトルか行列の要素の型 (スカラーには無い)。</summary>
     private static string? ElementScalar(string type) => type switch
     {
         "ivec2" or "ivec3" or "ivec4" => "int",
@@ -230,7 +239,7 @@ internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    // ベクトルと、同じ大きさの行列か (vec3 と mat3)。
+    /// <summary>ベクトルと、同じ大きさの行列か (vec3 と mat3)。</summary>
     private static bool IsMatchingVectorMatrix(string vector, string matrix)
         => (vector, matrix) is ("vec2", "mat2") or ("vec3", "mat3") or ("vec4", "mat4");
 
@@ -240,7 +249,7 @@ internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
         return index < 0 ? null : index;
     }
 
-    // 添字を付けない配列の値か。配列の演算は別の誤りなので、ここでは見ない。
+    /// <summary>添字を付けない配列の値か。配列の演算は別の誤りなので、ここでは見ない。</summary>
     private static bool IsArrayValue(ExpressionSyntax expression, ExpressionTypeBinder binder) => expression switch
     {
         ParenthesizedExpressionSyntax parenthesized => IsArrayValue(parenthesized.Expression, binder),

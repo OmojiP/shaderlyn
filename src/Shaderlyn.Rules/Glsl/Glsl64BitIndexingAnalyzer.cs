@@ -8,17 +8,24 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 64 ビットの添字 (GL_EXT_shader_64bit_indexing) が要る書き方を検査する (GL0001)。
-// glslang 16.6.0 の ParseHelper.cpp の 64 ビットの添字の検査を移したもの。
-// 64 ビットの整数 (int64_t / uint64_t) の [ ] の添字、協調行列と協調ベクトルの読み書きの関数の 64 ビットの整数の実引数、length64() には、GL_EXT_shader_64bit_indexing が要る。
+/// <summary>
+/// 64 ビットの添字 (<c>GL_EXT_shader_64bit_indexing</c>) が要る書き方を検査する (GL0001)。glslang 16.6.0 の ParseHelper.cpp の 64 ビットの添字の検査を移したもの。
+/// </summary>
+/// <remarks>
+/// 64 ビットの整数 (<c>int64_t</c> / <c>uint64_t</c>) の <c>[ ]</c> の添字、協調行列と協調ベクトルの読み書きの関数の 64 ビットの整数の実引数、
+/// <c>length64()</c> には、<c>GL_EXT_shader_64bit_indexing</c> が要る。
+/// </remarks>
 internal sealed class Glsl64BitIndexingAnalyzer : SemanticRuleAnalyzer
 {
     private const string Extension = "GL_EXT_shader_64bit_indexing";
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.NotAvailable];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.CodeTokens.Any(t => t.Text.Contains("64", StringComparison.Ordinal)))
@@ -72,7 +79,7 @@ internal sealed class Glsl64BitIndexingAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 式が 64 ビットの整数のスカラーか。
+    /// <summary>式が 64 ビットの整数のスカラーか。</summary>
     private static bool Is64Bit(ExpressionTypeBinder binder, ExpressionSyntax expression)
         => binder.GetTypesByConfiguration(expression) is [{ Type: "int64_t" or "uint64_t" }];
 }

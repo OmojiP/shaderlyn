@@ -22,58 +22,58 @@ public sealed partial class ShaderLanguageServer
     private readonly Dictionary<string, OpenDocument> _documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _running = new(StringComparer.Ordinal);
 
-    // 辞書へのアクセスは受信ループに限る。モデルの構築と使用は受信ループの外でも行う。
+    /// <summary>辞書へのアクセスは受信ループに限る。モデルの構築と使用は受信ループの外でも行う。</summary>
     private readonly Dictionary<string, DocumentModel> _models = new(StringComparer.Ordinal);
 
-    // 文書を閉じても選択を保持する。サーバーを再起動した場合はエディタが再送する。
+    /// <summary>文書を閉じても選択を保持する。サーバーを再起動した場合はエディタが再送する。</summary>
     private readonly Dictionary<string, ImmutableArray<string>> _definedSymbols =
         new(StringComparer.Ordinal);
 
-    // 選択中の構成だけを表示する文書。未登録の文書では全構成を表示する。
+    /// <summary>選択中の構成だけを表示する文書。未登録の文書では全構成を表示する。</summary>
     private readonly HashSet<string> _selectedConfigurationDisplays = new(StringComparer.Ordinal);
 
-    // 選んだ構成で表示することを表す、display の値。
+    /// <summary>選んだ構成で表示することを表す、<c>display</c> の値。</summary>
     private const string SelectedConfigurationDisplay = "selectedConfiguration";
 
-    // すべての構成を合わせて表示することを表す、display の値。
+    /// <summary>すべての構成を合わせて表示することを表す、<c>display</c> の値。</summary>
     private const string AllConfigurationsDisplay = "allConfigurations";
 
-    // window/logMessage の type で、誤りを表す値 (LSP の MessageType.Error)。
+    /// <summary><c>window/logMessage</c> の <c>type</c> で、誤りを表す値 (LSP の <c>MessageType.Error</c>)。</summary>
     private const int LogMessageTypeError = 1;
 
-    // window/logMessage の記録 (Log)。
+    /// <summary>window/logMessage の記録 (Log)。</summary>
     private const int LogMessageTypeLog = 4;
 
-    // window/showMessage の type で、警告を表す値 (LSP の MessageType.Warning)。
+    /// <summary><c>window/showMessage</c> の <c>type</c> で、警告を表す値 (LSP の <c>MessageType.Warning</c>)。</summary>
     private const int MessageTypeWarning = 2;
 
-    // 古くなっていないかを確かめた、Unreal の生成物のフォルダー (CheckUnrealGeneration)。
+    /// <summary>古くなっていないかを確かめた、Unreal の生成物のフォルダー (<see cref="CheckUnrealGeneration"/>)。</summary>
     private readonly HashSet<string> _checkedGeneratedDirectories = new(StringComparer.OrdinalIgnoreCase);
 
-    // コードアクションは、再解析で得た診断ではなく、エディタに表示中の診断に対応させる。
+    /// <summary>コードアクションは、再解析で得た診断ではなく、エディタに表示中の診断に対応させる。</summary>
     private readonly Dictionary<string, ImmutableArray<Diagnostic>> _lastDiagnostics =
         new(StringComparer.Ordinal);
 
-    // スクリプトごとの、そのスクリプト自身を指す指摘。そのスクリプトの解析で出たものである。
+    /// <summary>スクリプトごとの、そのスクリプト自身を指す指摘。そのスクリプトの解析で出たものである。</summary>
     private readonly Dictionary<string, ImmutableArray<Diagnostic>> _ownDiagnostics =
         new(StringComparer.Ordinal);
 
-    // ヘッダの診断は取り込み元ごとに保持し、複数の取り込み元があれば結果をまとめて送信する。
+    /// <summary>ヘッダの診断は取り込み元ごとに保持し、複数の取り込み元があれば結果をまとめて送信する。</summary>
     private readonly Dictionary<string, Dictionary<string, ImmutableArray<Diagnostic>>> _includedDiagnostics =
         new(StringComparer.Ordinal);
 
-    // 指摘の記録 (_lastDiagnostics ほか) を守る。解析は別のスレッドで終わる。
+    /// <summary>指摘の記録 (<see cref="_lastDiagnostics"/> ほか) を守る。解析は別のスレッドで終わる。</summary>
     private readonly Lock _diagnosticsGate = new();
-    // 実行するアナライザ。ワークスペースが決まるたびに新しい設定へ渡す。
+    /// <summary>実行するアナライザ。ワークスペースが決まるたびに新しい設定へ渡す。</summary>
     private readonly ImmutableArray<DiagnosticAnalyzer> _analyzers;
 
-    // 自前のホストが足した環境。
+    /// <summary>自前のホストが足した環境。</summary>
     private readonly ImmutableArray<HostEnvironment> _environments;
 
-    // 設定ファイルが見つからないファイルに使う設定。ワークスペースのルートから作る。
+    /// <summary>設定ファイルが見つからないファイルに使う設定。ワークスペースのルートから作る。</summary>
     private AnalysisSession _session;
 
-    // 設定ファイルごとの設定。鍵は設定ファイルのパスで、書き換えられたら作り直す。
+    /// <summary>設定ファイルごとの設定。鍵は設定ファイルのパスで、書き換えられたら作り直す。</summary>
     private readonly ConcurrentDictionary<string, (DateTime Written, AnalysisSession Session)> _sessionsByConfiguration =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -147,9 +147,11 @@ public sealed partial class ShaderLanguageServer
         return 0;
     }
 
-    // 要求を 1 件処理する。
-    // method はメソッド名。
-    // 知らないメソッドは、何も伝えずに捨てる。エディタは対応していない機能も送ってくるため、応答が要るもの (id を持つ要求) だけを取りこぼさなければよい。
+    /// <summary>要求を 1 件処理する。</summary>
+    /// <param name="method">メソッド名。</param>
+    /// <param name="message">受け取ったメッセージ。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <remarks>知らないメソッドは、何も伝えずに捨てる。エディタは対応していない機能も送ってくるため、応答が要るもの (id を持つ要求) だけを取りこぼさなければよい。</remarks>
     private async Task HandleAsync(string method, JsonElement message, CancellationToken cancellationToken)
     {
         // 構文だけを読む環境 (GLSL など) の文書は、意味解析のモデルを作らない。モデルを使う要求には空で答える。
@@ -243,15 +245,15 @@ public sealed partial class ShaderLanguageServer
         }
     }
 
-    // 意味解析のモデルを使う要求か。
-    // method はメソッドの名前。
-    // 使うなら true。
+    /// <summary>意味解析のモデルを使う要求か。</summary>
+    /// <param name="method">メソッドの名前。</param>
+    /// <returns>使うなら <see langword="true"/>。</returns>
     private static bool UsesSemanticModel(string method) => method is
         "textDocument/hover" or "textDocument/definition" or "textDocument/completion" or "textDocument/signatureHelp"
         or "textDocument/references" or "textDocument/rename" or "shaderlyn/inspect" or "shaderlyn/conditionSymbols";
 
-    // 要求の文書を解析する環境が、意味解析のモデルを作るか。文書が分からなければ作るものとする。
-    // 作るなら true。
+    /// <summary>要求の文書を解析する環境が、意味解析のモデルを作るか。文書が分からなければ作るものとする。</summary>
+    /// <returns>作るなら <see langword="true"/>。</returns>
     private bool HasSemanticModel(JsonElement message)
         => !(message.TryGetProperty("params", out JsonElement parameters)
              && parameters.TryGetProperty("textDocument", out JsonElement textDocument)
@@ -259,8 +261,8 @@ public sealed partial class ShaderLanguageServer
              && uri.GetString() is { } value
              && !SessionFor(value).HasSemanticModel);
 
-    // スクリプトが開かれたときの処理。
-    // 開いた時点では保存済みの中身であり、意味解析まで走らせてよい。開いた直後に指摘が出ないと、動いているかどうかが利用者に伝わらない。
+    /// <summary>スクリプトが開かれたときの処理。</summary>
+    /// <remarks>開いた時点では保存済みの中身であり、意味解析まで走らせてよい。開いた直後に指摘が出ないと、動いているかどうかが利用者に伝わらない。</remarks>
     private async Task OnDidOpenAsync(JsonElement message, CancellationToken cancellationToken)
     {
         if (!TryReadTextDocument(message, out JsonElement document)
@@ -279,7 +281,7 @@ public sealed partial class ShaderLanguageServer
         await PublishAsync(opened, AnalysisDepth.Full, cancellationToken).ConfigureAwait(false);
     }
 
-    // スクリプトが編集されたときの処理。
+    /// <summary>スクリプトが編集されたときの処理。</summary>
     private async Task OnDidChangeAsync(JsonElement message, CancellationToken cancellationToken)
     {
         if (!TryReadTextDocument(message, out JsonElement document)
@@ -305,7 +307,7 @@ public sealed partial class ShaderLanguageServer
         await PublishAsync(updated, AnalysisDepth.Syntax, cancellationToken).ConfigureAwait(false);
     }
 
-    // スクリプトが保存されたときの処理。
+    /// <summary>スクリプトが保存されたときの処理。</summary>
     private async Task OnDidSaveAsync(JsonElement message, CancellationToken cancellationToken)
     {
         if (!TryReadTextDocument(message, out JsonElement document)
@@ -333,10 +335,10 @@ public sealed partial class ShaderLanguageServer
         }
     }
 
-    // 保存したファイルに合わせて、取り込んだファイルについて覚えていることを捨てるべきかを返す。
-    // savedPath は保存したファイル。
-    // 捨てるべきなら、その理由。捨てなくてよければ null。
-    // どれか 1 つの解析の単位で捨てるべきなら、すべて捨てる。判断の条件は IncludeReadLog を参照。
+    /// <summary>保存したファイルに合わせて、取り込んだファイルについて覚えていることを捨てるべきかを返す。</summary>
+    /// <param name="savedPath">保存したファイル。</param>
+    /// <returns>捨てるべきなら、その理由。捨てなくてよければ <see langword="null"/>。</returns>
+    /// <remarks>どれか 1 つの解析の単位で捨てるべきなら、すべて捨てる。判断の条件は <see cref="IncludeReadLog"/> を参照。</remarks>
     private string? ReasonToForgetIncludedFiles(string? savedPath)
     {
         foreach (AnalysisSession session in _sessionsByConfiguration.Values.Select(entry => entry.Session).Prepend(_session))
@@ -350,9 +352,11 @@ public sealed partial class ShaderLanguageServer
         return null;
     }
 
-    // 取り込んだファイルについて覚えていることを捨てる。
-    // 取り込みの読み込み結果 (FileSystemIncludeResolver) と展開結果 (IncludeCache) は、解析の単位 (AnalysisSession) が持っている。単位ごと作り直す。
-    // 読み込んだファイルの記録 (AnalysisSession.Reads) も空になる。
+    /// <summary>取り込んだファイルについて覚えていることを捨てる。</summary>
+    /// <remarks>
+    /// 取り込みの読み込み結果 (FileSystemIncludeResolver) と展開結果 (IncludeCache) は、解析の単位 (<see cref="AnalysisSession"/>) が持っている。
+    /// 単位ごと作り直す。読み込んだファイルの記録 (<see cref="AnalysisSession.Reads"/>) も空になる。
+    /// </remarks>
     private void ForgetIncludedFiles()
     {
         _session = CreateWorkspaceSession();
@@ -361,8 +365,8 @@ public sealed partial class ShaderLanguageServer
         _models.Clear();
     }
 
-    // スクリプトが閉じられたときの処理。
-    // 閉じたファイルの指摘は消す。残すと、開いていないファイルの指摘が一覧に居座り続ける。
+    /// <summary>スクリプトが閉じられたときの処理。</summary>
+    /// <remarks>閉じたファイルの指摘は消す。残すと、開いていないファイルの指摘が一覧に居座り続ける。</remarks>
     private async Task OnDidCloseAsync(JsonElement message, CancellationToken cancellationToken)
     {
         if (TryReadTextDocument(message, out JsonElement document)
@@ -389,10 +393,12 @@ public sealed partial class ShaderLanguageServer
         }
     }
 
-    // カーソルの下の要素について答える。
-    // request は文書とモデル。文書が開かれていなければ null。
-    // 送信の完了を表すタスク。
-    // 応答は必ず返す。要求に id がある以上、答えるものが無くても空で返さなければエディタは待ち続ける。
+    /// <summary>カーソルの下の要素について答える。</summary>
+    /// <param name="message">受け取ったメッセージ。</param>
+    /// <param name="request">文書とモデル。文書が開かれていなければ <see langword="null"/>。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks>応答は必ず返す。要求に id がある以上、答えるものが無くても空で返さなければエディタは待ち続ける。</remarks>
     private async Task OnHoverAsync(JsonElement message, ModelRequest? request, CancellationToken cancellationToken)
     {
         HoverResult? hover = null;
@@ -446,14 +452,27 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // カーソルの下の名前の定義を返す。
-    // request は文書とモデル。文書が開かれていなければ null。
-    // 送信の完了を表すタスク。
-    // 取り込んだヘッダの中も返す。エディタは別のファイルでも開いて飛べる。
-    // 開いているスクリプトを指すときは、受け取った URI をそのまま返す。同じファイルを指す URI の書き方は 1 つではない。
-    // VS Code は file:///c%3A/... と送ってくるが、パスから組み立て直すと file:///c:/... になる。
-    // 文字列が違えばエディタは別のスクリプトとして扱い、同じファイルなのに新しいタブを開こうとして「ファイルが見つからなかったため、エディターを開くことができませんでした」と出す。
-    // 診断の通知が受け取った URI をそのまま返しているのと同じ理由である。
+    /// <summary>カーソルの下の名前の定義を返す。</summary>
+    /// <param name="message">受け取ったメッセージ。</param>
+    /// <param name="request">文書とモデル。文書が開かれていなければ <see langword="null"/>。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks>
+    /// <para>
+    /// 取り込んだヘッダの中も返す。
+    /// エディタは別のファイルでも開いて飛べる。
+    /// </para>
+    /// <para>
+    /// 開いているスクリプトを指すときは、受け取った URI をそのまま返す。
+    /// 同じファイルを指す URI の書き方は 1 つではない。
+    /// VS Code は <c>file:///c%3A/...</c> と送ってくるが、
+    /// パスから組み立て直すと <c>file:///c:/...</c> になる。
+    /// 文字列が違えばエディタは別のスクリプトとして扱い、
+    /// 同じファイルなのに新しいタブを開こうとして
+    /// 「ファイルが見つからなかったため、エディターを開くことができませんでした」と出す。
+    /// 診断の通知が受け取った URI をそのまま返しているのと同じ理由である。
+    /// </para>
+    /// </remarks>
     private async Task OnDefinitionAsync(JsonElement message, ModelRequest? request, CancellationToken cancellationToken)
     {
         IReadOnlyList<DefinitionTarget> targets = [];
@@ -502,12 +521,12 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // 定義の位置を指す URI を組み立てる。
-    // target は対象の定義。
-    // documentUri はエディタから受け取った、開いているスクリプトの URI。
-    // documentPath は開いているスクリプトのパス。
-    // 返す URI。
-    // 同じファイルなら受け取った URI をそのまま返す。別のファイルなら、受け取った URI と同じ書き方に合わせて組み立てる。
+    /// <summary>定義の位置を指す URI を組み立てる。</summary>
+    /// <param name="target">対象の定義。</param>
+    /// <param name="documentUri">エディタから受け取った、開いているスクリプトの URI。</param>
+    /// <param name="documentPath">開いているスクリプトのパス。</param>
+    /// <returns>返す URI。</returns>
+    /// <remarks>同じファイルなら受け取った URI をそのまま返す。別のファイルなら、受け取った URI と同じ書き方に合わせて組み立てる。</remarks>
     private static string DescribeTargetUri(
         DefinitionTarget target,
         string? documentUri,
@@ -517,11 +536,11 @@ public sealed partial class ShaderLanguageServer
             ? documentUri
             : DocumentUri.FromFilePath(target.FilePath, documentUri);
 
-    // 文書の今のバージョンのセマンティックモデルを返す。なければ組み立てを始める。受信のループから呼ぶ。
-    // uri は対象のファイルの URI。
-    // document は対象のスクリプト。
-    // セマンティックモデル (組み立て中のこともある)。
-    // バージョンが変わっていれば組み立て直す。古いモデルを使うと、位置が編集前のものになる。設定ファイルを書き換えた場合と、定義済みにするシンボルを選び直した場合も組み立て直す。
+    /// <summary>文書の今のバージョンのセマンティックモデルを返す。なければ組み立てを始める。受信のループから呼ぶ。</summary>
+    /// <param name="uri">対象のファイルの URI。</param>
+    /// <param name="document">対象のスクリプト。</param>
+    /// <returns>セマンティックモデル (組み立て中のこともある)。</returns>
+    /// <remarks>バージョンが変わっていれば組み立て直す。古いモデルを使うと、位置が編集前のものになる。設定ファイルを書き換えた場合と、定義済みにするシンボルを選び直した場合も組み立て直す。</remarks>
     private DocumentModel ModelFor(string uri, OpenDocument document)
     {
         AnalysisSession session = SessionFor(uri);
@@ -537,11 +556,20 @@ public sealed partial class ShaderLanguageServer
         return model;
     }
 
-    // セマンティックモデルを使う要求を、受信のループの外で処理する。
-    // handle は要求を処理して応答する処理。文書が開かれていなければ、モデルを渡さずに呼ぶ。
-    // モデルの組み立てを待つ間も、次のメッセージを受け取る。受信のループで待つと、編集の通知と構文の段の指摘が組み立ての終わりまで遅れる(URP の Lit.shader で、編集のたびに 1 秒)。
-    // 応答の順序は要求の順と変わることがある (LSP では許されている)。
-    // 文書とカーソルの位置は、受け取った時点のものを使う。後から届いた編集の中身で位置を数えると、ずれる。
+    /// <summary>セマンティックモデルを使う要求を、受信のループの外で処理する。</summary>
+    /// <param name="message">受け取った要求。</param>
+    /// <param name="handle">要求を処理して応答する処理。文書が開かれていなければ、モデルを渡さずに呼ぶ。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <remarks>
+    /// <para>
+    /// モデルの組み立てを待つ間も、次のメッセージを受け取る。
+    /// 受信のループで待つと、編集の通知と構文の段の指摘が組み立ての終わりまで遅れる
+    /// (URP の Lit.shader で、編集のたびに 1 秒)。応答の順序は要求の順と変わることがある (LSP では許されている)。
+    /// </para>
+    /// <para>
+    /// 文書とカーソルの位置は、受け取った時点のものを使う。後から届いた編集の中身で位置を数えると、ずれる。
+    /// </para>
+    /// </remarks>
     private void StartModelRequest(
         JsonElement message,
         Func<JsonElement, ModelRequest?, CancellationToken, Task> handle,
@@ -575,8 +603,8 @@ public sealed partial class ShaderLanguageServer
             CancellationToken.None);
     }
 
-    // 要求の文書とカーソルの位置を読み、モデルを用意する。受信のループから呼ぶ。
-    // 文書とモデル。文書が開かれていなければ null。
+    /// <summary>要求の文書とカーソルの位置を読み、モデルを用意する。受信のループから呼ぶ。</summary>
+    /// <returns>文書とモデル。文書が開かれていなければ <see langword="null"/>。</returns>
     private ModelRequest? ReadModelRequest(JsonElement message)
     {
         if (!TryReadTextDocument(message, out JsonElement textDocument)
@@ -605,17 +633,18 @@ public sealed partial class ShaderLanguageServer
         return new ModelRequest(document, ModelFor(uri, document), offset, null);
     }
 
-    // モデルを使う要求の、文書・モデル・カーソルの位置。
-    // Document は受け取った時点の文書。
-    // Model はその文書のモデル。
-    // Offset はカーソルのオフセット。
-    // Failure は要求を読めなかった場合の例外。
+    /// <summary>モデルを使う要求の、文書・モデル・カーソルの位置。</summary>
+    /// <param name="Document">受け取った時点の文書。</param>
+    /// <param name="Model">その文書のモデル。</param>
+    /// <param name="Offset">カーソルのオフセット。</param>
+    /// <param name="Failure">要求を読めなかった場合の例外。</param>
     private sealed record ModelRequest(OpenDocument Document, DocumentModel? Model, int Offset, Exception? Failure)
     {
-        // モデルの組み立てを待って使う (DocumentModel.UseAsync)。
-        // T は結果の型。
-        // use はモデルとカーソルの位置を使う処理。
-        // 処理の結果。
+        /// <summary>モデルの組み立てを待って使う (<see cref="DocumentModel.UseAsync"/>)。</summary>
+        /// <typeparam name="T">結果の型。</typeparam>
+        /// <param name="use">モデルとカーソルの位置を使う処理。</param>
+        /// <param name="cancellationToken">キャンセルトークン。</param>
+        /// <returns>処理の結果。</returns>
         public Task<T> UseAsync<T>(Func<ShaderCompilation, int, T> use, CancellationToken cancellationToken)
             => Failure is not null || Model is null
                 ? Task.FromException<T>(Failure ?? new InvalidOperationException("モデルがありません。"))
@@ -624,9 +653,12 @@ public sealed partial class ShaderLanguageServer
                 cancellationToken);
     }
 
-    // Unreal の生成物を作った後に ini や C++ が変わっていたら、通知で伝える。
-    // session は解析に使う単位。
-    // 生成物のフォルダーごとに、サーバーが動いている間に 1 度だけ確かめる。C++ の一覧と更新日時を読むので約 2 秒かかる (Unreal.UnrealGenerationStamp)。解析を待たせないよう、裏で行う。
+    /// <summary> Unreal の生成物を作った後に ini や C++ が変わっていたら、通知で伝える。</summary>
+    /// <param name="session">解析に使う単位。</param>
+    /// <remarks>
+    /// 生成物のフォルダーごとに、サーバーが動いている間に 1 度だけ確かめる。
+    /// C++ の一覧と更新日時を読むので約 2 秒かかる (<see cref="Unreal.UnrealGenerationStamp"/>)。解析を待たせないよう、裏で行う。
+    /// </remarks>
     private void CheckUnrealGeneration(AnalysisSession session)
     {
         if (session.UnrealGeneratedDirectory is not { } directory || !_checkedGeneratedDirectories.Add(Path.GetFullPath(directory)))
@@ -650,9 +682,9 @@ public sealed partial class ShaderLanguageServer
         });
     }
 
-    // --unity-generate で書き出したものが、今のプロジェクトと合っていなければ、通知で伝える。
-    // session は解析に使う単位。
-    // 書き出したフォルダーごとに、サーバーが動いている間に 1 度だけ確かめる (Unity.UnityIncludeGeneration.DescribeMismatch)。
+    /// <summary> <c>--unity-generate</c> で書き出したものが、今のプロジェクトと合っていなければ、通知で伝える。</summary>
+    /// <param name="session">解析に使う単位。</param>
+    /// <remarks>書き出したフォルダーごとに、サーバーが動いている間に 1 度だけ確かめる (<see cref="Unity.UnityIncludeGeneration.DescribeMismatch"/>)。</remarks>
     private void CheckUnityGeneration(AnalysisSession session)
     {
         if (session.UnityGeneratedDirectory is not { } directory
@@ -678,9 +710,9 @@ public sealed partial class ShaderLanguageServer
         });
     }
 
-    // 警告の通知 (window/showMessage) を送る。
-    // message は通知の文。
-    // 非同期操作。
+    /// <summary>警告の通知 (<c>window/showMessage</c>) を送る。</summary>
+    /// <param name="message">通知の文。</param>
+    /// <returns>非同期操作。</returns>
     private Task ShowWarningAsync(string message)
         => _connection.WriteAsync(writer =>
         {
@@ -696,12 +728,19 @@ public sealed partial class ShaderLanguageServer
             writer.WriteEndObject();
         }, CancellationToken.None);
 
-    // 開いたファイルの解析に使う設定を返す。
-    // uri はファイルの URI。
-    // そのファイルから上へ辿って一番近い設定ファイルの設定。見つからなければワークスペースの設定。
-    // CLI と同じく、ファイルの場所から設定ファイルを探す。
-    // ワークスペースのルートからだけ探すと、サブフォルダーに置いた設定 (環境ごとに分けたフォルダーなど) が読まれず、別の環境で解析してしまう (environment: unreal の .usf を Unity の環境で ShaderLab として読むなど)。
-    // 設定ファイルが書き換えられたら作り直す。更新日時で見分ける。
+    /// <summary>開いたファイルの解析に使う設定を返す。</summary>
+    /// <param name="uri">ファイルの URI。</param>
+    /// <returns>そのファイルから上へ辿って一番近い設定ファイルの設定。見つからなければワークスペースの設定。</returns>
+    /// <remarks>
+    /// <para>
+    /// CLI と同じく、ファイルの場所から設定ファイルを探す。
+    /// ワークスペースのルートからだけ探すと、サブフォルダーに置いた設定 (環境ごとに分けたフォルダーなど) が読まれず、
+    /// 別の環境で解析してしまう (<c>environment: unreal</c> の <c>.usf</c> を Unity の環境で ShaderLab として読むなど)。
+    /// </para>
+    /// <para>
+    /// 設定ファイルが書き換えられたら作り直す。更新日時で見分ける。
+    /// </para>
+    /// </remarks>
     private AnalysisSession SessionFor(string uri)
     {
         string? path = DocumentUri.ToFilePath(uri);
@@ -737,35 +776,36 @@ public sealed partial class ShaderLanguageServer
                 (_, existing) => existing.Written == written ? existing : (written, create())).Session;
     }
 
-    // 開いたファイルのフォルダーごとに、Unreal Engine のエンジンとプロジェクトを探した結果。保存のときに捨てる。
+    /// <summary>開いたファイルのフォルダーごとに、Unreal Engine のエンジンとプロジェクトを探した結果。保存のときに捨てる。</summary>
     private readonly ConcurrentDictionary<string, Unreal.UnrealLocations> _unrealByDirectory = new(StringComparer.OrdinalIgnoreCase);
 
-    // 開いたファイルから、Unreal Engine のエンジンとプロジェクトを探す。ワークスペースのルートより上へはたどらない (利用者の決定)。
-    // path は開いたファイル。
-    // 探した結果。フォルダーが分からなければ null。
+    /// <summary>開いたファイルから、Unreal Engine のエンジンとプロジェクトを探す。ワークスペースのルートより上へはたどらない (利用者の決定)。</summary>
+    /// <param name="path">開いたファイル。</param>
+    /// <returns>探した結果。フォルダーが分からなければ <see langword="null"/>。</returns>
     private Unreal.UnrealLocations? LocateUnreal(string path)
         => Path.GetDirectoryName(path) is { Length: > 0 } directory
             ? _unrealByDirectory.GetOrAdd(directory, d => Unreal.UnrealLocator.Find(d, _workspaceRoot))
             : null;
 
-    // 2 つのパスが同じフォルダーを指すか (どちらも null なら同じ)。
+    /// <summary>2 つのパスが同じフォルダーを指すか (どちらも <see langword="null"/> なら同じ)。</summary>
     private static bool SamePath(string? a, string? b)
         => string.Equals(
             a is null ? null : Path.TrimEndingDirectorySeparator(a),
             b is null ? null : Path.TrimEndingDirectorySeparator(b),
             StringComparison.OrdinalIgnoreCase);
 
-    // ワークスペースのルート (initialize で受け取ったもの)。設定ファイルのフォルダーで作った解析の単位の WorkspaceDirectory とは違う。
+    /// <summary>ワークスペースのルート (initialize で受け取ったもの)。設定ファイルのフォルダーで作った解析の単位の WorkspaceDirectory とは違う。</summary>
     private string? _workspaceRoot;
 
-    // ワークスペースのルートの解析の単位を作る。Unreal Engine の場所は、ワークスペースのルートから探し、上へはたどらない。
+    /// <summary>ワークスペースのルートの解析の単位を作る。Unreal Engine の場所は、ワークスペースのルートから探し、上へはたどらない。</summary>
     private AnalysisSession CreateWorkspaceSession()
         => new(_workspaceRoot, _analyzers, _environments, unrealSearch: _workspaceRoot is null ? null : (_workspaceRoot, _workspaceRoot));
 
-    // ファイルから上へ辿って一番近い設定ファイルの設定を返す (SessionFor)。
-    // configuration は見つかった設定ファイル。見つからなければ null。
-    // written は設定ファイルの更新日時。
-    // 設定。見つからなければワークスペースの設定。
+    /// <summary>ファイルから上へ辿って一番近い設定ファイルの設定を返す (<see cref="SessionFor"/>)。</summary>
+    /// <param name="path">ファイルのパス。</param>
+    /// <param name="configuration">見つかった設定ファイル。見つからなければ <see langword="null"/>。</param>
+    /// <param name="written">設定ファイルの更新日時。</param>
+    /// <returns>設定。見つからなければワークスペースの設定。</returns>
     private AnalysisSession ConfiguredSessionFor(string? path, out string? configuration, out DateTime written)
     {
         written = default;
@@ -796,11 +836,11 @@ public sealed partial class ShaderLanguageServer
             (key, existing) => existing.Written == stamp ? existing : (stamp, CreateSession(key, environment: null, unrealStart: null))).Session;
     }
 
-    // 設定ファイルのフォルダーで解析の設定を作る。
-    // configurationPath は設定ファイル。無ければワークスペースのルートで作る。
-    // environment は設定の環境の代わりに使う環境の名前。
-    // unrealStart はUnreal Engine のエンジンとプロジェクトを探し始めるファイル。null なら設定のフォルダーから探す。
-    // 設定。
+    /// <summary>設定ファイルのフォルダーで解析の設定を作る。</summary>
+    /// <param name="configurationPath">設定ファイル。無ければワークスペースのルートで作る。</param>
+    /// <param name="environment">設定の環境の代わりに使う環境の名前。</param>
+    /// <param name="unrealStart">Unreal Engine のエンジンとプロジェクトを探し始めるファイル。<see langword="null"/> なら設定のフォルダーから探す。</param>
+    /// <returns>設定。</returns>
     private AnalysisSession CreateSession(string? configurationPath, string? environment, string? unrealStart)
     {
         string? directory = configurationPath is null ? _session.WorkspaceDirectory : Path.GetDirectoryName(configurationPath);
@@ -809,11 +849,23 @@ public sealed partial class ShaderLanguageServer
         return new(directory, _analyzers, _environments, environment, start is null ? null : (start, _workspaceRoot));
     }
 
-    // 指摘に対する修正を返す。
-    // 送信の完了を表すタスク。
-    // エディタが要求に添えてくる指摘をそのまま使う。こちらで解析し直すと、画面に出ている指摘と食い違う修正を出しうる。
-    // 要求された範囲に重なる指摘だけを見る。スクリプト全体の指摘を見ると、カーソルから遠い場所を直す候補が並ぶ。抑制コメントは ID だけが見出しに出るので、どれがどこの行のものか区別できない。
-    // 同じ修正は 1 つにまとめる。1 行に同じ ID の指摘が複数あると、抑制コメントの差し込みはすべて同じ編集になる。
+    /// <summary>指摘に対する修正を返す。</summary>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks>
+    /// <para>
+    /// エディタが要求に添えてくる指摘をそのまま使う。
+    /// こちらで解析し直すと、画面に出ている指摘と食い違う修正を出しうる。
+    /// </para>
+    /// <para>
+    /// 要求された範囲に重なる指摘だけを見る。
+    /// スクリプト全体の指摘を見ると、カーソルから遠い場所を直す候補が並ぶ。
+    /// 抑制コメントは ID だけが見出しに出るので、どれがどこの行のものか区別できない。
+    /// </para>
+    /// <para>
+    /// 同じ修正は 1 つにまとめる。
+    /// 1 行に同じ ID の指摘が複数あると、抑制コメントの差し込みはすべて同じ編集になる。
+    /// </para>
+    /// </remarks>
     private async Task OnCodeActionAsync(JsonElement message, CancellationToken cancellationToken)
     {
         ImmutableArray<Diagnostic> diagnostics = default;
@@ -870,8 +922,8 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // 要求された範囲を読む。
-    // 読めた範囲。読めない場合は null。
+    /// <summary>要求された範囲を読む。</summary>
+    /// <returns>読めた範囲。読めない場合は <see langword="null"/>。</returns>
     private static LinePositionSpan? ReadRequestedRange(JsonElement message)
     {
         if (!message.TryGetProperty("params", out JsonElement parameters)
@@ -889,16 +941,16 @@ public sealed partial class ShaderLanguageServer
             position.GetProperty("character").GetInt32());
     }
 
-    // 2 つの範囲が重なっているかどうかを返す。
-    // diagnostic は指摘の範囲。
-    // requested は要求された範囲。
-    // 重なっている場合は true。
-    // 端どうしが接しているだけでも重なりとみなす。要求はカーソル位置だけの幅 0 の範囲で来ることが多く、名前の直後にカーソルを置いた状態でも修正を出せないと使いにくい。
+    /// <summary>2 つの範囲が重なっているかどうかを返す。</summary>
+    /// <param name="diagnostic">指摘の範囲。</param>
+    /// <param name="requested">要求された範囲。</param>
+    /// <returns>重なっている場合は <see langword="true"/>。</returns>
+    /// <remarks>端どうしが接しているだけでも重なりとみなす。要求はカーソル位置だけの幅 0 の範囲で来ることが多く、名前の直後にカーソルを置いた状態でも修正を出せないと使いにくい。</remarks>
     private static bool Overlaps(LinePositionSpan diagnostic, LinePositionSpan requested) =>
         diagnostic.Start.CompareTo(requested.End) <= 0 && requested.Start.CompareTo(diagnostic.End) <= 0;
 
-    // 要求に添えられた指摘の ID を集める。
-    // ID の集合。添えられていない場合は空。
+    /// <summary>要求に添えられた指摘の ID を集める。</summary>
+    /// <returns>ID の集合。添えられていない場合は空。</returns>
     private static HashSet<string> ReadRequestedDiagnosticIds(JsonElement message)
     {
         HashSet<string> ids = new(StringComparer.Ordinal);
@@ -920,9 +972,11 @@ public sealed partial class ShaderLanguageServer
         return ids;
     }
 
-    // 修正 1 つを書き出す。
-    // uri は対象のファイルの URI。
-    // action は書き出す修正。
+    /// <summary>修正 1 つを書き出す。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="uri">対象のファイルの URI。</param>
+    /// <param name="text">対象のソーステキスト。</param>
+    /// <param name="action">書き出す修正。</param>
     private static void WriteCodeAction(
         Utf8JsonWriter writer,
         string uri,
@@ -956,9 +1010,10 @@ public sealed partial class ShaderLanguageServer
         writer.WriteEndObject();
     }
 
-    // 空の配列を返す。
-    // message は対応する要求。
-    // 送信の完了を表すタスク。
+    /// <summary>空の配列を返す。</summary>
+    /// <param name="message">対応する要求。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
     private async Task RespondEmptyArrayAsync(JsonElement message, CancellationToken cancellationToken)
     {
         await _connection.WriteAsync(writer =>
@@ -972,10 +1027,19 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // 条件で参照されているのに定義されていないシンボルを返す。
-    // 送信の完了を表すタスク。
-    // エディタの「条件のシンボルを選ぶ」で使う。利用者がすでに定義済みにしたものも候補に含め、選ばれているかどうかを添える。含めないと、選んだシンボルを外す手段が無くなる。
-    // シンボルかどうかと、今どちらの表示にしているかも返す。シンボルを選ぶ意味は「その構成で表示する」ことなので、エディタはそれを分けて見せる。
+    /// <summary>条件で参照されているのに定義されていないシンボルを返す。</summary>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks>
+    /// <para>
+    /// エディタの「条件のシンボルを選ぶ」で使う。
+    /// 利用者がすでに定義済みにしたものも候補に含め、選ばれているかどうかを添える。
+    /// 含めないと、選んだシンボルを外す手段が無くなる。
+    /// </para>
+    /// <para>
+    /// シンボルかどうかと、今どちらの表示にしているかも返す。
+    /// シンボルを選ぶ意味は「その構成で表示する」ことなので、エディタはそれを分けて見せる。
+    /// </para>
+    /// </remarks>
     private async Task OnConditionSymbolsAsync(JsonElement message, CancellationToken cancellationToken)
     {
         ImmutableArray<ConditionSymbol> candidates = [];
@@ -1091,10 +1155,22 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // ファイルごとに定義済みにするシンボルを受け取り、解析し直す。
-    // 応答を返してから解析を始める。解析の結果は通知として後から届く。先に解析を始めると応答より前に診断が届きうるので、要求を送った側が「応答のあとに結果が来る」と仮定できなくなる。
-    // まだ開かれていないファイルの分も受け取って覚える。エディタは起動し直したとき、開く前のファイルの選択も送り直すためである。
-    // display が無ければ、すべての構成を合わせて表示する。表示の切り替えができる前にエディタが覚えた選択は、この形で送られてくる。
+    /// <summary>ファイルごとに定義済みにするシンボルを受け取り、解析し直す。</summary>
+    /// <remarks>
+    /// <para>
+    /// 応答を返してから解析を始める。
+    /// 解析の結果は通知として後から届く。先に解析を始めると応答より前に診断が届きうるので、
+    /// 要求を送った側が「応答のあとに結果が来る」と仮定できなくなる。
+    /// </para>
+    /// <para>
+    /// まだ開かれていないファイルの分も受け取って覚える。
+    /// エディタは起動し直したとき、開く前のファイルの選択も送り直すためである。
+    /// </para>
+    /// <para>
+    /// <c>display</c> が無ければ、すべての構成を合わせて表示する。
+    /// 表示の切り替えができる前にエディタが覚えた選択は、この形で送られてくる。
+    /// </para>
+    /// </remarks>
     private async Task OnSetDefinedSymbolsAsync(JsonElement message, CancellationToken cancellationToken)
     {
         string? uri = null;
@@ -1138,8 +1214,8 @@ public sealed partial class ShaderLanguageServer
         }
     }
 
-    // 要求からシンボルの一覧を読む。
-    // 重複を除き、名前順に並べたシンボル。
+    /// <summary>要求からシンボルの一覧を読む。</summary>
+    /// <returns>重複を除き、名前順に並べたシンボル。</returns>
     private static ImmutableArray<string> ReadSymbols(JsonElement message)
     {
         if (!message.TryGetProperty("params", out JsonElement parameters)
@@ -1160,31 +1236,31 @@ public sealed partial class ShaderLanguageServer
         ];
     }
 
-    // そのファイルで定義済みにするシンボルを返す。
-    // uri は対象のファイルの URI。
-    // 定義済みにするシンボル。選ばれていなければ空。
+    /// <summary>そのファイルで定義済みにするシンボルを返す。</summary>
+    /// <param name="uri">対象のファイルの URI。</param>
+    /// <returns>定義済みにするシンボル。選ばれていなければ空。</returns>
     private ImmutableArray<string> DefinedSymbolsOf(string uri)
         => _definedSymbols.TryGetValue(uri, out ImmutableArray<string> symbols) ? symbols : [];
 
-    // 指摘やカーソルの下を答える解析で、定義済みにするシンボルを返す。
-    // uri は対象のファイルの URI。
-    // document は対象のスクリプト。
-    // 選ばれたシンボルから、このファイルが宣言したシンボルを除いたもの。
-    // シンボルを除く理由は ConditionSymbols.ExcludeDeclaredSymbols を参照。
+    /// <summary>指摘やカーソルの下を答える解析で、定義済みにするシンボルを返す。</summary>
+    /// <param name="uri">対象のファイルの URI。</param>
+    /// <param name="document">対象のスクリプト。</param>
+    /// <returns>選ばれたシンボルから、このファイルが宣言したシンボルを除いたもの。</returns>
+    /// <remarks>シンボルを除く理由は <see cref="ConditionSymbols.ExcludeDeclaredSymbols"/> を参照。</remarks>
     private ImmutableArray<string> AnalysisSymbolsOf(string uri, OpenDocument document)
         => ConditionSymbols.ExcludeDeclaredSymbols(document.Text, DefinedSymbolsOf(uri), SessionFor(uri).ShaderEnvironment);
 
-    // 要求が、選んだ構成での表示を求めているかを読む。
-    // 求めていれば true。
+    /// <summary>要求が、選んだ構成での表示を求めているかを読む。</summary>
+    /// <returns>求めていれば <see langword="true"/>。</returns>
     private static bool ReadsSelectedConfigurationDisplay(JsonElement message)
         => message.TryGetProperty("params", out JsonElement parameters)
            && parameters.TryGetProperty("display", out JsonElement display)
            && display.ValueKind == JsonValueKind.String
            && display.GetString() == SelectedConfigurationDisplay;
 
-    // 解析の中身を表示する HTML を返す。
-    // 送信の完了を表すタスク。
-    // CLI の --inspect と同じものを返す。常駐しているのだから、一時ファイルへ書き出して読み直す必要はない。
+    /// <summary>解析の中身を表示する HTML を返す。</summary>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks> CLI の <c>--inspect</c> と同じものを返す。常駐しているのだから、一時ファイルへ書き出して読み直す必要はない。</remarks>
     private async Task OnInspectAsync(JsonElement message, CancellationToken cancellationToken)
     {
         string? html = null;
@@ -1233,9 +1309,10 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // メッセージから対象のスクリプトを取り出す。
-    // document は取り出したスクリプト。
-    // 取り出せた場合は true。
+    /// <summary>メッセージから対象のスクリプトを取り出す。</summary>
+    /// <param name="message">受け取ったメッセージ。</param>
+    /// <param name="document">取り出したスクリプト。</param>
+    /// <returns>取り出せた場合は <see langword="true"/>。</returns>
     private static bool TryReadTextDocument(JsonElement message, out JsonElement document)
     {
         if (message.TryGetProperty("params", out JsonElement parameters)
@@ -1249,13 +1326,31 @@ public sealed partial class ShaderLanguageServer
         return false;
     }
 
-    // スクリプトを解析して結果を送る。
-    // document は対象のスクリプト。
-    // stage は走らせる段。
-    // 送信の完了を表すタスク。
-    // 解析で受信を止めない。意味解析は Pass の数に比例して数百 ms かかる。受信の途中で待つと、その間に届いた打鍵がすべて後ろに詰まり、速いはずの第 1 段まで遅れて届くことになる。
-    // 同じファイルの解析は 1 本だけにする。次の編集が来た時点で、前の解析の結果はもう古い。打ち切らずに走らせ続けると、古い結果が新しい結果を上書きしうるうえ、打鍵の数だけ解析が積み上がる。
-    // ルールの例外で常駐を落とさない。解析ドライバは個別のルールの例外を握るが、セマンティックモデルの組み立てで落ちる余地は残っている。1 ファイルの解析が失敗しても、エディタは動き続けなければならない。
+    /// <summary>スクリプトを解析して結果を送る。</summary>
+    /// <param name="document">対象のスクリプト。</param>
+    /// <param name="stage">走らせる段。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks>
+    /// <para>
+    /// 解析で受信を止めない。
+    /// 意味解析は Pass の数に比例して数百 ms かかる。
+    /// 受信の途中で待つと、その間に届いた打鍵がすべて後ろに詰まり、
+    /// 速いはずの第 1 段まで遅れて届くことになる。
+    /// </para>
+    /// <para>
+    /// 同じファイルの解析は 1 本だけにする。
+    /// 次の編集が来た時点で、前の解析の結果はもう古い。
+    /// 打ち切らずに走らせ続けると、古い結果が新しい結果を上書きしうるうえ、
+    /// 打鍵の数だけ解析が積み上がる。
+    /// </para>
+    /// <para>
+    /// ルールの例外で常駐を落とさない。
+    /// 解析ドライバは個別のルールの例外を握るが、
+    /// セマンティックモデルの組み立てで落ちる余地は残っている。
+    /// 1 ファイルの解析が失敗しても、エディタは動き続けなければならない。
+    /// </para>
+    /// </remarks>
     private Task PublishAsync(OpenDocument document, AnalysisDepth stage, CancellationToken cancellationToken)
     {
         CancelRunning(document.Uri);
@@ -1337,8 +1432,8 @@ public sealed partial class ShaderLanguageServer
         return Task.CompletedTask;
     }
 
-    // 走っている解析があれば打ち切る。
-    // uri は対象のファイルの URI。
+    /// <summary>走っている解析があれば打ち切る。</summary>
+    /// <param name="uri">対象のファイルの URI。</param>
     private void CancelRunning(string uri)
     {
         if (_running.Remove(uri, out CancellationTokenSource? running))
@@ -1348,9 +1443,9 @@ public sealed partial class ShaderLanguageServer
         }
     }
 
-    // ワークスペースのルートを要求から取り出す。
-    // message はinitialize の要求。
-    // ルート。分からない場合は null。
+    /// <summary>ワークスペースのルートを要求から取り出す。</summary>
+    /// <param name="message">initialize の要求。</param>
+    /// <returns>ルート。分からない場合は <see langword="null"/>。</returns>
     private static string? ReadWorkspaceDirectory(JsonElement message)
     {
         if (!message.TryGetProperty("params", out JsonElement parameters))
@@ -1371,13 +1466,13 @@ public sealed partial class ShaderLanguageServer
             : null;
     }
 
-    // 効いていない範囲をエディタが受け取るかどうか。
-    // 範囲を求めるには、保存のたびにセマンティックモデルをもう 1 つ組み立てる。表示しないエディタのために、その時間を払わない。
+    /// <summary>効いていない範囲をエディタが受け取るかどうか。</summary>
+    /// <remarks>範囲を求めるには、保存のたびにセマンティックモデルをもう 1 つ組み立てる。表示しないエディタのために、その時間を払わない。</remarks>
     private bool _inactiveRegionsRequested;
 
-    // エディタが効いていない範囲を求めているかを、初期化の要求から読む。
-    // message はinitialize の要求。
-    // 求めていれば true。
+    /// <summary>エディタが効いていない範囲を求めているかを、初期化の要求から読む。</summary>
+    /// <param name="message">initialize の要求。</param>
+    /// <returns>求めていれば <see langword="true"/>。</returns>
     private static bool ReadInactiveRegionsOption(JsonElement message)
         => message.TryGetProperty("params", out JsonElement parameters)
            && parameters.TryGetProperty("initializationOptions", out JsonElement options)
@@ -1385,13 +1480,13 @@ public sealed partial class ShaderLanguageServer
            && options.TryGetProperty("inactiveRegions", out JsonElement requested)
            && requested.ValueKind == JsonValueKind.True;
 
-    // ホバー・補完などの言語の機能を名乗るかどうか。
-    // Rider のように、エディタ自身がシェーダーの言語の機能を持つ場合がある。同じ位置にホバーや補完が 2 つずつ出ないよう、そのエディタには指摘とコードアクションだけを名乗る。
+    /// <summary>ホバー・補完などの言語の機能を名乗るかどうか。</summary>
+    /// <remarks> Rider のように、エディタ自身がシェーダーの言語の機能を持つ場合がある。同じ位置にホバーや補完が 2 つずつ出ないよう、そのエディタには指摘とコードアクションだけを名乗る。</remarks>
     private bool _languageFeatures = true;
 
-    // 言語の機能を名乗るかを、初期化の要求から読む。
-    // message はinitialize の要求。
-    // languageFeatures が false のときだけ false。指定が無ければ名乗る。
+    /// <summary>言語の機能を名乗るかを、初期化の要求から読む。</summary>
+    /// <param name="message">initialize の要求。</param>
+    /// <returns><c>languageFeatures</c> が <see langword="false"/> のときだけ <see langword="false"/>。指定が無ければ名乗る。</returns>
     private static bool ReadLanguageFeaturesOption(JsonElement message)
         => !(message.TryGetProperty("params", out JsonElement parameters)
              && parameters.TryGetProperty("initializationOptions", out JsonElement options)
@@ -1399,13 +1494,16 @@ public sealed partial class ShaderLanguageServer
              && options.TryGetProperty("languageFeatures", out JsonElement requested)
              && requested.ValueKind == JsonValueKind.False);
 
-    // ホバーのコードをコードブロックで書くかどうか。
-    // Visual Studio はコードブロックに「コードのコピー」の見出しを付けて大きく表示する。そのエディタには、コードブロックを行内のコードにして返す (HoverInlineCode)。
+    /// <summary>ホバーのコードをコードブロックで書くかどうか。</summary>
+    /// <remarks>
+    /// Visual Studio はコードブロックに「コードのコピー」の見出しを付けて大きく表示する。
+    /// そのエディタには、コードブロックを行内のコードにして返す (<see cref="HoverInlineCode"/>)。
+    /// </remarks>
     private bool _hoverCodeBlocks = true;
 
-    // ホバーのコードをコードブロックで書くかを、初期化の要求から読む。
-    // message はinitialize の要求。
-    // hoverCodeBlocks が false のときだけ false。指定が無ければコードブロックで書く。
+    /// <summary>ホバーのコードをコードブロックで書くかを、初期化の要求から読む。</summary>
+    /// <param name="message">initialize の要求。</param>
+    /// <returns><c>hoverCodeBlocks</c> が <see langword="false"/> のときだけ <see langword="false"/>。指定が無ければコードブロックで書く。</returns>
     private static bool ReadHoverCodeBlocksOption(JsonElement message)
         => !(message.TryGetProperty("params", out JsonElement parameters)
              && parameters.TryGetProperty("initializationOptions", out JsonElement options)
@@ -1413,17 +1511,20 @@ public sealed partial class ShaderLanguageServer
              && options.TryGetProperty("hoverCodeBlocks", out JsonElement requested)
              && requested.ValueKind == JsonValueKind.False);
 
-    // ホバーを Markdown で送るかどうか。
-    // Markdown を表示できないエディタ (Visual Studio 2022 など) には、プレーンテキストにして送る (MarkdownPlainText)。
+    /// <summary>ホバーを Markdown で送るかどうか。</summary>
+    /// <remarks>Markdown を表示できないエディタ (Visual Studio 2022 など) には、プレーンテキストにして送る (<see cref="MarkdownPlainText"/>)。</remarks>
     private bool _hoverMarkdown = true;
 
-    // 補完の説明を Markdown で送るかどうか。
+    /// <summary>補完の説明を Markdown で送るかどうか。</summary>
     private bool _completionMarkdown = true;
 
-    // エディタが Markdown を受け取れるかを、初期化の要求の textDocument の機能から読む。
-    // message はinitialize の要求。
-    // path はtextDocument から形式の配列までのプロパティの名前。
-    // 形式の配列に markdown があれば true。配列が無ければ、受け取れるものとして true (申告しないエディタの表示を変えない)。
+    /// <summary>エディタが Markdown を受け取れるかを、初期化の要求の textDocument の機能から読む。</summary>
+    /// <param name="message">initialize の要求。</param>
+    /// <param name="path">textDocument から形式の配列までのプロパティの名前。</param>
+    /// <returns>
+    /// 形式の配列に <c>markdown</c> があれば <see langword="true"/>。
+    /// 配列が無ければ、受け取れるものとして <see langword="true"/> (申告しないエディタの表示を変えない)。
+    /// </returns>
     private static bool AcceptsMarkdown(JsonElement message, params string[] path)
     {
         if (!message.TryGetProperty("params", out JsonElement current)
@@ -1445,25 +1546,34 @@ public sealed partial class ShaderLanguageServer
                || current.EnumerateArray().Any(f => f.ValueKind == JsonValueKind.String && f.GetString() == "markdown");
     }
 
-    // 処理が例外で終わったことを、エディタの出力へ記録する。
-    // operation は失敗した処理の名前。「ホバーの組み立て」のように書く。
-    // exception は起きた例外。
-    // 送信の完了を表すタスク。
-    // 常駐は続けるが、何も伝えないままにはしない。1 つの要求で落ちても、サーバーを止めれば編集中のすべての機能が消える。だから例外は受け止める。
-    // ただ受け止めて捨てるだけだと、利用者には「ホバーが出ない」としか見えず、不具合の報告を受けても原因を追えない。
-    // window/logMessage は通知を出さず、出力パネル (VS Code では「Shaderlyn」) に残るだけである。打鍵のたびに走る処理で失敗が続いても、利用者の作業を遮らない。
+    /// <summary>処理が例外で終わったことを、エディタの出力へ記録する。</summary>
+    /// <param name="operation">失敗した処理の名前。「ホバーの組み立て」のように書く。</param>
+    /// <param name="exception">起きた例外。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks>
+    /// <para>
+    /// 常駐は続けるが、何も伝えないままにはしない。
+    /// 1 つの要求で落ちても、サーバーを止めれば編集中のすべての機能が消える。
+    /// だから例外は受け止める。ただ受け止めて捨てるだけだと、
+    /// 利用者には「ホバーが出ない」としか見えず、不具合の報告を受けても原因を追えない。
+    /// </para>
+    /// <para>
+    /// <c>window/logMessage</c> は通知を出さず、出力パネル (VS Code では「Shaderlyn」) に残るだけである。
+    /// 打鍵のたびに走る処理で失敗が続いても、利用者の作業を遮らない。
+    /// </para>
+    /// </remarks>
     private Task LogFailureAsync(string operation, Exception exception)
         => LogAsync(LogMessageTypeError, $"{operation}に失敗しました: {exception}");
 
-    // 記録 (window/logMessage の Log) を送る。エディタの出力の欄に出る。
-    // message は記録する文。
-    // 送信の完了を表すタスク。
+    /// <summary>記録 (window/logMessage の Log) を送る。エディタの出力の欄に出る。</summary>
+    /// <param name="message">記録する文。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
     private Task LogAsync(string message) => LogAsync(LogMessageTypeLog, message);
 
-    // 記録を送る。
-    // type は記録の種類 (window/logMessage の type)。
-    // message は記録する文。
-    // 送信の完了を表すタスク。
+    /// <summary>記録を送る。</summary>
+    /// <param name="type">記録の種類 (window/logMessage の type)。</param>
+    /// <param name="message">記録する文。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
     private async Task LogAsync(int type, string message)
     {
         try
@@ -1488,11 +1598,12 @@ public sealed partial class ShaderLanguageServer
         }
     }
 
-    // 条件が外れて効いていない範囲をエディタへ送る。
-    // uri は対象のファイルの URI。
-    // regions は送る範囲。
-    // 送信の完了を表すタスク。
-    // LSP にこの通知は無いので独自に定める。診断と同じく URI ごとに全件を置き換えるので、範囲が無くなったときも空で送る。
+    /// <summary>条件が外れて効いていない範囲をエディタへ送る。</summary>
+    /// <param name="uri">対象のファイルの URI。</param>
+    /// <param name="regions">送る範囲。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks> LSP にこの通知は無いので独自に定める。診断と同じく URI ごとに全件を置き換えるので、範囲が無くなったときも空で送る。</remarks>
     private async Task PublishInactiveRegionsAsync(
         string uri,
         ImmutableArray<InactiveLineRange> regions,
@@ -1522,11 +1633,19 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // 対応している機能を返す。
-    // message はinitialize の要求。
-    // 送信の完了を表すタスク。
-    // スクリプトの同期は全文で受け取る。差分で受け取っても、解析は毎回全文を見るため組み立て直す手間が増えるだけである。
-    // 初期化の設定で languageFeatures: false を受け取ったら、指摘とコードアクションだけを名乗る (_languageFeatures)。
+    /// <summary>対応している機能を返す。</summary>
+    /// <param name="message">initialize の要求。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks>
+    /// <para>
+    /// スクリプトの同期は全文で受け取る。差分で受け取っても、
+    /// 解析は毎回全文を見るため組み立て直す手間が増えるだけである。
+    /// </para>
+    /// <para>
+    /// 初期化の設定で <c>languageFeatures: false</c> を受け取ったら、指摘とコードアクションだけを名乗る (<see cref="_languageFeatures"/>)。
+    /// </para>
+    /// </remarks>
     private async Task RespondInitializeAsync(JsonElement message, CancellationToken cancellationToken)
     {
         await _connection.WriteAsync(writer =>
@@ -1591,9 +1710,10 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // 空の応答を返す。
-    // message は対応する要求。
-    // 送信の完了を表すタスク。
+    /// <summary>空の応答を返す。</summary>
+    /// <param name="message">対応する要求。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
     private async Task RespondNullAsync(JsonElement message, CancellationToken cancellationToken)
     {
         await _connection.WriteAsync(writer =>
@@ -1606,11 +1726,12 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // 診断をエディタへ送る。
-    // uri は対象のファイルの URI。
-    // diagnostics は送る診断。
-    // 送信の完了を表すタスク。
-    // LSP は URI ごとに全件を置き換える。空で送ることが「このファイルには指摘が無い」を意味するので、指摘が消えたときも必ず送らなければならない。
+    /// <summary>診断をエディタへ送る。</summary>
+    /// <param name="uri">対象のファイルの URI。</param>
+    /// <param name="diagnostics">送る診断。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks> LSP は URI ごとに全件を置き換える。空で送ることが「このファイルには指摘が無い」を意味するので、指摘が消えたときも必ず送らなければならない。</remarks>
     private async Task PublishDiagnosticsAsync(
         string uri,
         ImmutableArray<Diagnostic> diagnostics,
@@ -1642,13 +1763,24 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // 1 つのスクリプトを解析した結果を、指摘があるファイルごとに送る。
-    // document は解析したスクリプト。
-    // stage は解析の深さ。
-    // diagnostics は解析で出た指摘。
-    // 送信の完了を表すタスク。
-    // 指摘はそれがあるファイルの URI へ送る。利用者が書いて取り込んだヘッダの指摘は、そのヘッダを指している。解析したスクリプトへ送ると、別のファイルの行番号のまま、そのスクリプトの同じ行に出てしまう。
-    // ヘッダへの指摘を更新するのは、完全な解析のときだけである。入力のたびの解析は取り込みを展開しないので、ヘッダの指摘は 1 件も出ない。その結果で置き換えると、打つたびにヘッダの指摘が消える。
+    /// <summary> 1 つのスクリプトを解析した結果を、指摘があるファイルごとに送る。</summary>
+    /// <param name="document">解析したスクリプト。</param>
+    /// <param name="stage">解析の深さ。</param>
+    /// <param name="diagnostics">解析で出た指摘。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
+    /// <returns>送信の完了を表すタスク。</returns>
+    /// <remarks>
+    /// <para>
+    /// 指摘はそれがあるファイルの URI へ送る。
+    /// 利用者が書いて取り込んだヘッダの指摘は、そのヘッダを指している。
+    /// 解析したスクリプトへ送ると、別のファイルの行番号のまま、そのスクリプトの同じ行に出てしまう。
+    /// </para>
+    /// <para>
+    /// ヘッダへの指摘を更新するのは、完全な解析のときだけである。
+    /// 入力のたびの解析は取り込みを展開しないので、ヘッダの指摘は 1 件も出ない。
+    /// その結果で置き換えると、打つたびにヘッダの指摘が消える。
+    /// </para>
+    /// </remarks>
     private async Task PublishAnalysisAsync(
         OpenDocument document,
         AnalysisDepth stage,
@@ -1687,10 +1819,10 @@ public sealed partial class ShaderLanguageServer
         }
     }
 
-    // 直近にそのファイルへ送った指摘を取り出す。
-    // uri は対象のファイルの URI。
-    // diagnostics は送った指摘。
-    // 送ったことがあれば true。
+    /// <summary>直近にそのファイルへ送った指摘を取り出す。</summary>
+    /// <param name="uri">対象のファイルの URI。</param>
+    /// <param name="diagnostics">送った指摘。</param>
+    /// <returns>送ったことがあれば <see langword="true"/>。</returns>
     private bool TryGetLastDiagnostics(string uri, out ImmutableArray<Diagnostic> diagnostics)
     {
         lock (_diagnosticsGate)
@@ -1699,11 +1831,11 @@ public sealed partial class ShaderLanguageServer
         }
     }
 
-    // あるスクリプトがヘッダへ送る指摘を置き換える。
-    // sourceUri は取り込む側のスクリプト。
-    // included はヘッダの URI ごとの、新しい指摘。
-    // 指摘が変わりうるヘッダの URI。前に送っていたものと、今回送るもの。
-    // _diagnosticsGate を取ったまま呼ぶこと。
+    /// <summary>あるスクリプトがヘッダへ送る指摘を置き換える。</summary>
+    /// <param name="sourceUri">取り込む側のスクリプト。</param>
+    /// <param name="included">ヘッダの URI ごとの、新しい指摘。</param>
+    /// <returns>指摘が変わりうるヘッダの URI。前に送っていたものと、今回送るもの。</returns>
+    /// <remarks><see cref="_diagnosticsGate"/> を取ったまま呼ぶこと。</remarks>
     private List<string> ReplaceIncludedDiagnostics(
         string sourceUri,
         ImmutableArray<(string Uri, ImmutableArray<Diagnostic> Diagnostics)> included)
@@ -1738,10 +1870,10 @@ public sealed partial class ShaderLanguageServer
         return affected;
     }
 
-    // そのファイルへ送る指摘を、そのファイル自身の解析と、取り込むスクリプトの解析から合わせる。
-    // uri は対象のファイルの URI。
-    // 同じ位置の同じ指摘を 1 件にまとめたもの。
-    // _diagnosticsGate を取ったまま呼ぶこと。
+    /// <summary>そのファイルへ送る指摘を、そのファイル自身の解析と、取り込むスクリプトの解析から合わせる。</summary>
+    /// <param name="uri">対象のファイルの URI。</param>
+    /// <returns>同じ位置の同じ指摘を 1 件にまとめたもの。</returns>
+    /// <remarks><see cref="_diagnosticsGate"/> を取ったまま呼ぶこと。</remarks>
     private ImmutableArray<Diagnostic> MergedDiagnostics(string uri)
     {
         IEnumerable<Diagnostic> all = _ownDiagnostics.TryGetValue(uri, out ImmutableArray<Diagnostic> own) ? own : [];
@@ -1774,8 +1906,8 @@ public sealed partial class ShaderLanguageServer
         return [.. merged];
     }
 
-    // 診断 1 件を LSP の形で書き出す。
-    // ルールのドキュメントへの導線を必ず付ける。「なぜ問題なのか」が読めない指摘は、理解されないまま抑制されるか、意味が分からないまま機械的に潰されて別の不具合を生む。
+    /// <summary>診断 1 件を LSP の形で書き出す。</summary>
+    /// <remarks>ルールのドキュメントへの導線を必ず付ける。「なぜ問題なのか」が読めない指摘は、理解されないまま抑制されるか、意味が分からないまま機械的に潰されて別の不具合を生む。</remarks>
     private static void WriteDiagnostic(Utf8JsonWriter writer, Diagnostic diagnostic)
     {
         LinePositionSpan span = diagnostic.Location.LineSpan;
@@ -1834,10 +1966,11 @@ public sealed partial class ShaderLanguageServer
         writer.WriteEndObject();
     }
 
-    // 位置を書き出す。
-    // name はプロパティ名。
-    // position は対象の位置。
-    // LSP の行と桁は 0 始まりであり、このツールの内部表現と同じである。
+    /// <summary>位置を書き出す。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="name">プロパティ名。</param>
+    /// <param name="position">対象の位置。</param>
+    /// <remarks>LSP の行と桁は 0 始まりであり、このツールの内部表現と同じである。</remarks>
     private static void WritePosition(Utf8JsonWriter writer, string name, LinePosition position)
     {
         writer.WriteStartObject(name);
@@ -1846,9 +1979,9 @@ public sealed partial class ShaderLanguageServer
         writer.WriteEndObject();
     }
 
-    // 重要度を LSP の値へ直す。
-    // severity はこのツールの重要度。
-    // LSP の重要度。
+    /// <summary>重要度を LSP の値へ直す。</summary>
+    /// <param name="severity">このツールの重要度。</param>
+    /// <returns>LSP の重要度。</returns>
     private static int ToLspSeverity(DiagnosticSeverity severity) => severity switch
     {
         DiagnosticSeverity.Error => 1,
@@ -1857,9 +1990,10 @@ public sealed partial class ShaderLanguageServer
         _ => 4,
     };
 
-    // 要求の id をそのまま応答に入れる。
-    // message は対応する要求。
-    // id は数値と文字列のどちらもありうる。型を決め打ちすると応答が捨てられる。
+    /// <summary>要求の id をそのまま応答に入れる。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="message">対応する要求。</param>
+    /// <remarks>id は数値と文字列のどちらもありうる。型を決め打ちすると応答が捨てられる。</remarks>
     private static void WriteId(Utf8JsonWriter writer, JsonElement message)
     {
         if (!message.TryGetProperty("id", out JsonElement id))

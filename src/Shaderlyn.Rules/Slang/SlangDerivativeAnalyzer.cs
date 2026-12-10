@@ -8,14 +8,20 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の自動微分の書き方を検査する。微分する関数のループ (SG0350)、微分の関数の名前 (CF0310)、微分の属性の置き場所 (SG0102)、微分のグループのスレッドの数 (SG0304)。
-// SG0350: [Differentiable]・[ForwardDifferentiable]・[BackwardDifferentiable] の関数の中の、繰り返しの回数を決められないループ (E30510)。
-// [MaxIters(n)] か [ForceUnroll] を付けていない while と do、変数を定数と比較して定数ずつ増減する形でない for、本体でその変数を書き換える for
-// CF0310: [BackwardDerivative(f)] などの微分の属性に書いた、どこにも宣言されていない関数の名前 (E31148)
-// SG0102: インターフェイスの要件でない関数の [MaybeDifferentiable] (E30314) と、インターフェイスの要件の [TreatAsDifferentiable] (E30313)
-// SG0301: 微分する関数の中の、ベクトルか行列を条件にした ?: (E30055)
-// SG0407: [CudaKernel] の戻り値 (E31213) と、微分する [CudaKernel] の微分する仮引数 (E31214)
-// SG0304: [DerivativeGroupLinear] の、スレッドの数の積が 4 の倍数でない [numthreads] (E31211) と、[DerivativeGroupQuad] の、x と y が 2 の倍数でない [numthreads] (E31210)
+/// <summary>
+/// Slang の自動微分の書き方を検査する。微分する関数のループ (SG0350)、微分の関数の名前 (CF0310)、微分の属性の置き場所 (SG0102)、微分のグループのスレッドの数 (SG0304)。
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>SG0350: <c>[Differentiable]</c>・<c>[ForwardDifferentiable]</c>・<c>[BackwardDifferentiable]</c> の関数の中の、繰り返しの回数を決められないループ (E30510)。
+/// <c>[MaxIters(n)]</c> か <c>[ForceUnroll]</c> を付けていない <c>while</c> と <c>do</c>、変数を定数と比較して定数ずつ増減する形でない <c>for</c>、本体でその変数を書き換える <c>for</c></item>
+/// <item>CF0310: <c>[BackwardDerivative(f)]</c> などの微分の属性に書いた、どこにも宣言されていない関数の名前 (E31148)</item>
+/// <item>SG0102: インターフェイスの要件でない関数の <c>[MaybeDifferentiable]</c> (E30314) と、インターフェイスの要件の <c>[TreatAsDifferentiable]</c> (E30313)</item>
+/// <item>SG0301: 微分する関数の中の、ベクトルか行列を条件にした <c>?:</c> (E30055)</item>
+/// <item>SG0407: <c>[CudaKernel]</c> の戻り値 (E31213) と、微分する <c>[CudaKernel]</c> の微分する仮引数 (E31214)</item>
+/// <item>SG0304: <c>[DerivativeGroupLinear]</c> の、スレッドの数の積が 4 の倍数でない <c>[numthreads]</c> (E31211) と、<c>[DerivativeGroupQuad]</c> の、x と y が 2 の倍数でない <c>[numthreads]</c> (E31210)</item>
+/// </list>
+/// </remarks>
 internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] DerivativeAttributes =
@@ -23,8 +29,10 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         "ForwardDerivative", "BackwardDerivative", "PrimalSubstitute", "ForwardDerivativeOf", "BackwardDerivativeOf", "PrimalSubstituteOf",
     ];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         SlangRuleDescriptors.LoopNeedsIterationCount,
@@ -35,6 +43,7 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         SlangRuleDescriptors.InvalidDeclarationType,
     ];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -97,7 +106,7 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 関数の名前が、解析するファイル・取り込んだモジュール (型のメソッドを含む)・標準ライブラリ・解析を省略した宣言のどこにも無いか。
+    /// <summary>関数の名前が、解析するファイル・取り込んだモジュール (型のメソッドを含む)・標準ライブラリ・解析を省略した宣言のどこにも無いか。</summary>
     private static bool IsUndeclaredFunction(ShaderCompilation compilation, AnalyzedProgram program, string name)
         => compilation.GetFunctionDeclarations(name, program).IsEmpty
            && !compilation.Programs.Any(p => p.Tree.Root.DescendantNodesAndSelf().Any(n => n switch
@@ -114,7 +123,7 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
            && !program.Tree.PreprocessResult.Macros.ContainsKey(name)
            && compilation.HasCompleteDependencies;
 
-    // 微分する関数の中の、ベクトルか行列を条件にした ?: (成分ごとに選ぶので、短絡しない)。slangc 2026.19 は E30055 にする (no_diff の中も同じ)。
+    /// <summary>微分する関数の中の、ベクトルか行列を条件にした ?: (成分ごとに選ぶので、短絡しない)。slangc 2026.19 は E30055 にする (no_diff の中も同じ)。</summary>
     private static void CheckVectorConditionals(BlockStatementSyntax body, ExpressionTypeBinder binder, Action<DiagnosticDescriptor, ShaderSyntaxToken, object?[]> report)
     {
         foreach (ConditionalExpressionSyntax conditional in body.DescendantNodesAndSelf().OfType<ConditionalExpressionSyntax>())
@@ -136,8 +145,10 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // [CudaKernel] の関数の戻り値の型 (void だけ。E31213) と、微分する [CudaKernel] の関数の微分する仮引数 (E31214)。
-    // 微分する仮引数は、浮動小数 (float・half・double とそのベクトル・行列) と、IDifferentiable を継承の並びの先頭に書いた構造体で、no_diff を書いていないもの。
+    /// <summary>
+    /// <c>[CudaKernel]</c> の関数の戻り値の型 (void だけ。E31213) と、微分する <c>[CudaKernel]</c> の関数の微分する仮引数 (E31214)。
+    /// 微分する仮引数は、浮動小数 (float・half・double とそのベクトル・行列) と、IDifferentiable を継承の並びの先頭に書いた構造体で、no_diff を書いていないもの。
+    /// </summary>
     private static void CheckCudaKernel(FunctionDeclarationSyntax function, HashSet<string> differentiableStructs, Action<DiagnosticDescriptor, ShaderSyntaxToken, object?[]> report)
     {
         if (!function.Attributes.Any(a => a.Name == "CudaKernel"))
@@ -170,7 +181,7 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // [DerivativeGroupLinear] と [DerivativeGroupQuad] の [numthreads] の値。
+    /// <summary>[DerivativeGroupLinear] と [DerivativeGroupQuad] の [numthreads] の値。</summary>
     private static void CheckDerivativeGroup(FunctionDeclarationSyntax function, Action<DiagnosticDescriptor, ShaderSyntaxToken, object?[]> report)
     {
         bool linear = function.Attributes.Any(a => a.Name == "DerivativeGroupLinear");
@@ -193,7 +204,7 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 数のリテラルだけを , で並べた実引数の値。それ以外の形なら null。
+    /// <summary>数のリテラルだけを , で並べた実引数の値。それ以外の形なら <see langword="null"/>。</summary>
     private static long[]? Values(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         List<long> values = [];
@@ -221,7 +232,7 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         return [.. values];
     }
 
-    // 繰り返しの回数を決められないループを報告する。
+    /// <summary>繰り返しの回数を決められないループを報告する。</summary>
     private static void CheckLoops(BlockStatementSyntax body, SlangConstants constants, Action<DiagnosticDescriptor, ShaderSyntaxToken, object?[]> report)
     {
         foreach (ShaderSyntaxNode node in body.DescendantNodesAndSelf())
@@ -257,7 +268,7 @@ internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // for の繰り返しの回数を決められない理由。決められれば null。
+    /// <summary>for の繰り返しの回数を決められない理由。決められれば <see langword="null"/>。</summary>
     private static string? DescribeFor(ForStatementSyntax loop, SlangConstants constants)
     {
         if (loop.Initializer is not VariableDeclarationSyntax declaration || declaration.Variables.ToArray() is not [var variable] || variable.Initializer is not { } start || constants.Evaluate(start) is null)

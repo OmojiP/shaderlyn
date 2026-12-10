@@ -8,19 +8,28 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の、書き換えられないメソッドの中でのフィールドへの書き込みと、読むだけの資源の要素への書き込みを検査する (SG0309)。
-// Slang の構造体 (とクラス) のメソッドは、[mutating] を書かなければ自分 (this) を書き換えられない。
-// フィールドへの代入は「left of '=' is not an l-value」(E30011)、++ と複合代入は「argument must be l-value」(E30047) になる (slangc 2026.19 で確かめた)。
-// __init と static のメソッド、static のフィールドは書き換えられる。
-// 見るのは、フィールドの名前 (仮引数や局所変数で隠れていないもの) か this.フィールド から始まり、メンバーを点でたどる書き込みである。
-// 添字は、配列か数のフィールドに直接書いたもの (a[0] = x) だけを見る。資源の要素 (buf[0] = x) とポインターの先 (*p = x) は書き換えではないので見ない。
-// 書き込む値の型が数か、フィールドそのものが数か利用者の構造体のときだけ報告する。GLSL の書き方のファイル (#version のあるもの) は見ない。
+/// <summary> Slang の、書き換えられないメソッドの中でのフィールドへの書き込みと、読むだけの資源の要素への書き込みを検査する (SG0309)。</summary>
+/// <remarks>
+/// <para>
+/// Slang の構造体 (とクラス) のメソッドは、<c>[mutating]</c> を書かなければ自分 (<c>this</c>) を書き換えられない。
+/// フィールドへの代入は「left of '=' is not an l-value」(E30011)、<c>++</c> と複合代入は「argument must be l-value」(E30047) になる (slangc 2026.19 で確かめた)。
+/// <c>__init</c> と <c>static</c> のメソッド、<c>static</c> のフィールドは書き換えられる。
+/// </para>
+/// <para>
+/// 見るのは、フィールドの名前 (仮引数や局所変数で隠れていないもの) か <c>this.フィールド</c> から始まり、メンバーを点でたどる書き込みである。
+/// 添字は、配列か数のフィールドに直接書いたもの (<c>a[0] = x</c>) だけを見る。資源の要素 (<c>buf[0] = x</c>) とポインターの先 (<c>*p = x</c>) は書き換えではないので見ない。
+/// 書き込む値の型が数か、フィールドそのものが数か利用者の構造体のときだけ報告する。GLSL の書き方のファイル (#version のあるもの) は見ない。
+/// </para>
+/// </remarks>
 internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.NotWritable];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -140,15 +149,18 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 読むだけの資源 (t のレジスタの資源)。
+    /// <summary>読むだけの資源 (t のレジスタの資源)。</summary>
     private static readonly HashSet<string> ReadOnlyResources = new(StringComparer.Ordinal)
     {
         "StructuredBuffer", "Buffer", "ByteAddressBuffer",
         "Texture1D", "Texture1DArray", "Texture2D", "Texture2DArray", "Texture2DMS", "Texture2DMSArray", "Texture3D", "TextureCube", "TextureCubeArray",
     };
 
-    // 読むだけの資源の要素への書き込みを検査する (E30011・E30047・E30079)。
-    // 代入・複合代入・++ / -- の先、Interlocked の関数の 1 つ目の実引数、利用者の関数の out / inout の実引数、アドレスを取る & の値が、読むだけの資源の変数 (StructuredBuffer・Buffer・Texture2D など) の添字 (sb[i]・sb[i].field) なら報告する。
+    /// <summary>読むだけの資源の要素への書き込みを検査する (E30011・E30047・E30079)。</summary>
+    /// <remarks>
+    /// 代入・複合代入・<c>++</c> / <c>--</c> の先、Interlocked の関数の 1 つ目の実引数、利用者の関数の out / inout の実引数、アドレスを取る <c>&amp;</c> の値が、
+    /// 読むだけの資源の変数 (<c>StructuredBuffer</c>・<c>Buffer</c>・<c>Texture2D</c> など) の添字 (<c>sb[i]</c>・<c>sb[i].field</c>) なら報告する。
+    /// </remarks>
     private static void AnalyzeReadOnlyResources(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program, ExpressionTypeBinder binder)
     {
         // 利用者の関数の、仮引数ごとの out / inout (同じ名前の関数がどれもそうなら)。
@@ -191,7 +203,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 書き込む先が読むだけの資源の変数の添字なら、その変数。
+    /// <summary>書き込む先が読むだけの資源の変数の添字なら、その変数。</summary>
     private static (string Name, string Type)? ReadOnlyRoot(ExpressionTypeBinder binder, ExpressionSyntax target)
     {
         ExpressionSyntax current = target;
@@ -225,7 +237,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 書き込む先がこの構造体のフィールドなら、その名前。そう言い切れなければ null。
+    /// <summary>書き込む先がこの構造体のフィールドなら、その名前。そう言い切れなければ <see langword="null"/>。</summary>
     private static string? WrittenField(
         ExpressionTypeBinder binder,
         ShaderTypeSystem types,
@@ -284,7 +296,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // フィールドが値を持ち、その書き込みが自分の書き換えになるか。
+    /// <summary>フィールドが値を持ち、その書き込みが自分の書き換えになるか。</summary>
     private static bool IsValueField(
         Dictionary<string, (TypeSyntax Type, bool IsArray)> fields,
         string name,

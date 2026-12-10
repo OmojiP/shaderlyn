@@ -9,14 +9,25 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 定数の式でなければならない所と、const の変数の初期値を検査する (GL0317 / GL0318 / GL0001)。
-// glslang 16.6.0 の ParseHelper.cpp の arraySizeCheck (「array size must be a constant integer expression」) と、executeInitializer の初期値の検査、nonInitConstCheck を移したもの。
-// 配列の大きさ、関数の外の const の変数と uniform の変数の初期値は、定数の式でなければならない (GL0317)。
-// 関数の中の const の変数を定数でない式で初期化できるのは、ES でないプロファイルの 4.20 からか GL_ARB_shading_language_420pack から。
-// ES では、関数の外の記憶域の無い変数を定数でない式で初期化するのに GL_EXT_shader_non_constant_global_initializers が要る (GL0001)。
-// 関数の外と関数の中の const の変数には、初期値が要る (GL0318)。
-// 定数でないと言い切れる式 (GlslConstantEvaluator.IsCertainlyNotConstant) だけを報告する。
-// 配列の大きさは字句のまま持っているので、名前は関数の中の宣言、関数の外の宣言、組み込みの変数の順に名前で参照する。
+/// <summary>
+/// 定数の式でなければならない所と、const の変数の初期値を検査する (GL0317 / GL0318 / GL0001)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>arraySizeCheck</c> (「array size must be a constant integer expression」) と、
+/// <c>executeInitializer</c> の初期値の検査、<c>nonInitConstCheck</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 配列の大きさ、関数の外の <c>const</c> の変数と uniform の変数の初期値は、定数の式でなければならない (GL0317)。
+/// 関数の中の <c>const</c> の変数を定数でない式で初期化できるのは、ES でないプロファイルの 4.20 からか <c>GL_ARB_shading_language_420pack</c> から。
+/// ES では、関数の外の記憶域の無い変数を定数でない式で初期化するのに <c>GL_EXT_shader_non_constant_global_initializers</c> が要る (GL0001)。
+/// </para>
+/// <para>
+/// 関数の外と関数の中の <c>const</c> の変数には、初期値が要る (GL0318)。
+/// </para>
+/// <para>
+/// 定数でないと言い切れる式 (<see cref="GlslConstantEvaluator.IsCertainlyNotConstant"/>) だけを報告する。
+/// 配列の大きさは字句のまま持っているので、名前は関数の中の宣言、関数の外の宣言、組み込みの変数の順に名前で参照する。
+/// </para>
+/// </remarks>
 internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly HashSet<string> Storages = new(StringComparer.Ordinal)
@@ -25,10 +36,13 @@ internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
         "hitAttributeEXT", "callableDataEXT", "callableDataInEXT", "taskPayloadSharedEXT",
     };
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.ConstantExpressionRequired, GlslRuleDescriptors.ConstInitializerRequired, GlslRuleDescriptors.NotAvailable];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -59,7 +73,7 @@ internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 1 つの木の宣言を検査する。
+    /// <summary>1 つの木の宣言を検査する。</summary>
     private sealed class Checker(GlslRequirements requirement, AnalyzedProgram program, GlslConstantEvaluator evaluator, GlslBuiltinView builtins)
     {
         public void Check(ShaderSyntaxNode node)
@@ -111,7 +125,7 @@ internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 初期値の無い const の変数を報告する (glslang の nonInitConstCheck)。
+        /// <summary>初期値の無い const の変数を報告する (glslang の nonInitConstCheck)。</summary>
         private void CheckConstWithoutInitializer(ImmutableArray<ShaderSyntaxToken> modifiers, VariableDeclaratorSyntax declarator)
         {
             if (modifiers.Any(t => t.Text == "const"))
@@ -120,7 +134,7 @@ internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 初期値が定数でなければならないか (glslang の executeInitializer)。
+        /// <summary>初期値が定数でなければならないか (glslang の executeInitializer)。</summary>
         private void CheckInitializer(ImmutableArray<ShaderSyntaxToken> modifiers, bool global, VariableDeclaratorSyntax declarator, ExpressionSyntax initializer)
         {
             ShaderSyntaxToken at = declarator.NameToken;
@@ -164,13 +178,13 @@ internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 式が、関数の外の専用化の定数 (layout(constant_id = 0) const) を使うか。
+        /// <summary>式が、関数の外の専用化の定数 (<c>layout(constant_id = 0) const</c>) を使うか。</summary>
         private bool UsesSpecializationConstant(ExpressionSyntax expression)
             => expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(name =>
                 program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>().Any(d =>
                     d.ModifierTokens.Any(t => t.Text == "constant_id") && d.Variables.Any(v => v.Name == name.Name)));
 
-        // 配列の大きさが定数の式か。呼び出しの名前と、後ろに . の付く名前は見ない。
+        /// <summary>配列の大きさが定数の式か。呼び出しの名前と、後ろに . の付く名前は見ない。</summary>
         private void CheckArraySizes(ShaderSyntaxNode owner, ImmutableArray<ShaderSyntaxToken> ranks)
         {
             // .length() は配列とベクトルの大きさなので、引く配列が定数でなくても定数になる。
@@ -224,7 +238,7 @@ internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
             void Report(ShaderSyntaxToken at) => requirement.Report(GlslRuleDescriptors.ConstantExpressionRequired, at, "配列の大きさ");
         }
 
-        // 配列の大きさに書いた名前が、定数でない変数を指すと言い切れるか。
+        /// <summary>配列の大きさに書いた名前が、定数でない変数を指すと言い切れるか。</summary>
         private bool IsNonConstantName(ShaderSyntaxNode owner, ShaderSyntaxToken name)
         {
             // 関数の中の宣言。前にあって、宣言のある波括弧の中で使っているものを見る。仮引数は定数でない。
@@ -270,7 +284,7 @@ internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
                    && variables.All(v => v.Storage != "const");
         }
 
-        // 宣言した変数が定数でないと言い切れるか。仮引数、const でない変数、定数でない式で初期化した const の変数。
+        /// <summary>宣言した変数が定数でないと言い切れるか。仮引数、const でない変数、定数でない式で初期化した const の変数。</summary>
         private bool IsNonConstantDeclarator(ShaderSyntaxNode declarator) => declarator switch
         {
             ParameterSyntax => true,

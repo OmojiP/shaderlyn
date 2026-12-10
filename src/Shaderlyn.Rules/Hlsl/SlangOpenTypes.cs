@@ -6,14 +6,20 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-// Slang で、メンバーを書いた構造体の宣言だけからは決められない型 (メンバーの検査をしない型) を集める。
-// Slang の型のメンバーは、構造体の宣言のほかに、extension T { … } と property / __subscript からも来る。
-// 構文解析はそれらを読み飛ばしているので、それに当たる型のメンバーを「無い」とは言えない。
-// extension の対象の型。対象がジェネリックの仮引数 (extension<T : IFoo> T) なら、どの型にもメンバーが足されうるので、すべての型
-// 読み飛ばしたメンバー (property・__subscript・associatedtype など) を持つ構造体とインターフェイス
-// 基底がメンバーを決められない型である構造体。
-// インターフェイス (か、構造体として見つからない型) の extension があれば、基底を持つ構造体すべて(2 つ目からの基底 struct S : IA, IB は構文木に残していないので、どの基底から足されるかを決められない)
-// 取り込んだモジュールの宣言も見る (モジュールのトークンは木に入っている)。
+/// <summary> Slang で、メンバーを書いた構造体の宣言だけからは決められない型 (メンバーの検査をしない型) を集める。</summary>
+/// <remarks>
+/// <para>
+/// Slang の型のメンバーは、構造体の宣言のほかに、<c>extension T { … }</c> と <c>property</c> / <c>__subscript</c> からも来る。
+/// 構文解析はそれらを読み飛ばしているので、それに当たる型のメンバーを「無い」とは言えない。
+/// </para>
+/// <list type="bullet">
+///   <item><description><c>extension</c> の対象の型。対象がジェネリックの仮引数 (<c>extension&lt;T : IFoo&gt; T</c>) なら、どの型にもメンバーが足されうるので、すべての型</description></item>
+///   <item><description>読み飛ばしたメンバー (<c>property</c>・<c>__subscript</c>・<c>associatedtype</c> など) を持つ構造体とインターフェイス</description></item>
+///   <item><description>基底がメンバーを決められない型である構造体。インターフェイス (か、構造体として見つからない型) の <c>extension</c> があれば、基底を持つ構造体すべて
+///   (2 つ目からの基底 <c>struct S : IA, IB</c> は構文木に残していないので、どの基底から足されるかを決められない)</description></item>
+/// </list>
+/// <para>取り込んだモジュールの宣言も見る (モジュールのトークンは木に入っている)。</para>
+/// </remarks>
 internal sealed class SlangOpenTypes : IReadOnlySet<string>
 {
     private static readonly ConditionalWeakTable<ShaderCompilation, SlangOpenTypes> Cache = [];
@@ -27,9 +33,9 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
         _names = names.ToFrozenSet(StringComparer.Ordinal);
     }
 
-    // モデルの、メンバーを決められない型。
-    // compilation は対象のモデル。
-    // 型の集まり。
+    /// <summary>モデルの、メンバーを決められない型。</summary>
+    /// <param name="compilation">対象のモデル。</param>
+    /// <returns>型の集まり。</returns>
     public static SlangOpenTypes Of(ShaderCompilation compilation)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -100,7 +106,7 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
         return new SlangOpenTypes(all, names);
     }
 
-    // extension の対象の型の名前。ジェネリックの仮引数なら null (どの型でもありうる)。
+    /// <summary><c>extension</c> の対象の型の名前。ジェネリックの仮引数なら <see langword="null"/> (どの型でもありうる)。</summary>
     private static string? ExtendedType(IncompleteDeclarationSyntax extension)
     {
         int i = 1;
@@ -186,23 +192,33 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
         return name;
     }
 
+    /// <inheritdoc/>
     public bool Contains(string item) => _all || _names.Contains(item);
 
+    /// <inheritdoc/>
     public int Count => _names.Count;
 
+    /// <inheritdoc/>
     public IEnumerator<string> GetEnumerator() => _names.GetEnumerator();
 
+    /// <inheritdoc/>
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
+    /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<string> other) => _names.IsProperSubsetOf(other);
 
+    /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<string> other) => _names.IsProperSupersetOf(other);
 
+    /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<string> other) => _names.IsSubsetOf(other);
 
+    /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<string> other) => _names.IsSupersetOf(other);
 
+    /// <inheritdoc/>
     public bool Overlaps(IEnumerable<string> other) => _names.Overlaps(other);
 
+    /// <inheritdoc/>
     public bool SetEquals(IEnumerable<string> other) => _names.SetEquals(other);
 }

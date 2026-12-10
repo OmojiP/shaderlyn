@@ -8,32 +8,38 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の、自分で書いた微分の関数と no_diff の書き方を検査する (SG0360)。
-// [ForwardDerivative(g)] の g の仮引数: 微分する型 (float・half・double とそのベクトル・行列) の仮引数 T は DifferentialPair<T>、ほかの型は T のまま。
-// 数が合わなければ E31150、型が合わなければ E31149
-// [BackwardDerivative(g)] の g の仮引数: 微分する型の仮引数 T は inout DifferentialPair<T>、ほかの型は T のまま。
-// 戻り値が微分する型なら、最後にその微分 (T か T.Differential) の仮引数を足す
-// [ForwardDerivativeOf(f)] と [BackwardDerivativeOf(f)] (微分の関数の側に書く属性) も、同じ形で見る
-// static のメソッドの微分に指した、static でないメソッド (E31156)
-// 関数の呼び出しでない値の no_diff x (E38031) と、微分しない関数の中の no_diff (E38033)
-// 微分する関数の中の後ろ向きの微分の呼び出し (E38037)、let の DifferentialPair を渡す後ろ向きの微分 (E30047)
-// 微分する仮引数の __constref (E38034)、IDifferentiable の型の微分するメソッドの [constref] (E38036)
-// インターフェイスの要件に当てた微分の関数 (E31152) と、微分の関数にした要件 (E31153)
-// 見るのは、ジェネリックでなく、同じ名前の関数が 1 つだけで、仮引数の型がどれも組み込みの数の型 (微分するかどうかが決まるもの) で、元の関数の仮引数に out・inout・no_diff を書いていないものだけである。
+/// <summary> Slang の、自分で書いた微分の関数と <c>no_diff</c> の書き方を検査する (SG0360)。</summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item><c>[ForwardDerivative(g)]</c> の g の仮引数: 微分する型 (float・half・double とそのベクトル・行列) の仮引数 T は <c>DifferentialPair&lt;T&gt;</c>、ほかの型は T のまま。数が合わなければ E31150、型が合わなければ E31149</item>
+/// <item><c>[BackwardDerivative(g)]</c> の g の仮引数: 微分する型の仮引数 T は <c>inout DifferentialPair&lt;T&gt;</c>、ほかの型は T のまま。戻り値が微分する型なら、最後にその微分 (T か T.Differential) の仮引数を足す</item>
+/// <item><c>[ForwardDerivativeOf(f)]</c> と <c>[BackwardDerivativeOf(f)]</c> (微分の関数の側に書く属性) も、同じ形で見る</item>
+/// <item>static のメソッドの微分に指した、static でないメソッド (E31156)</item>
+/// <item>関数の呼び出しでない値の <c>no_diff x</c> (E38031) と、微分しない関数の中の <c>no_diff</c> (E38033)</item>
+/// <item>微分する関数の中の後ろ向きの微分の呼び出し (E38037)、let の DifferentialPair を渡す後ろ向きの微分 (E30047)</item>
+/// <item>微分する仮引数の <c>__constref</c> (E38034)、IDifferentiable の型の微分するメソッドの <c>[constref]</c> (E38036)</item>
+/// <item>インターフェイスの要件に当てた微分の関数 (E31152) と、微分の関数にした要件 (E31153)</item>
+/// </list>
+/// 見るのは、ジェネリックでなく、同じ名前の関数が 1 つだけで、仮引数の型がどれも組み込みの数の型 (微分するかどうかが決まるもの) で、
+/// 元の関数の仮引数に <c>out</c>・<c>inout</c>・<c>no_diff</c> を書いていないものだけである。
+/// </remarks>
 internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyzer
 {
-    // 微分する組み込みの型 (float・half・double とそのベクトル・行列)。
+    /// <summary>微分する組み込みの型 (float・half・double とそのベクトル・行列)。</summary>
     [GeneratedRegex(@"^(float|half|double)([1-4](x[1-4])?)?$")]
     private static partial Regex DifferentiableType();
 
-    // 微分しない組み込みの型 (整数と bool とそのベクトル・行列)。
+    /// <summary>微分しない組み込みの型 (整数と bool とそのベクトル・行列)。</summary>
     [GeneratedRegex(@"^(u?int|bool|u?int(8|16|32|64)_t)([1-4](x[1-4])?)?$")]
     private static partial Regex PlainType();
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.CustomDerivative, SlangRuleDescriptors.InterfaceRequirement];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -157,8 +163,10 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
         }
     }
 
-    // インターフェイスの要件と微分の属性 (E31152・E31153)。
-    // 要件に微分を当てるもの ([ForwardDerivativeOf(original)] の original が要件) と、要件を微分の関数にするもの (要件に書いた [ForwardDerivativeOf(f)]、[ForwardDerivative(IFoo.dd)])。
+    /// <summary>
+    /// インターフェイスの要件と微分の属性 (E31152・E31153)。要件に微分を当てるもの (<c>[ForwardDerivativeOf(original)]</c> の original が要件) と、
+    /// 要件を微分の関数にするもの (要件に書いた <c>[ForwardDerivativeOf(f)]</c>、<c>[ForwardDerivative(IFoo.dd)]</c>)。
+    /// </summary>
     private static void CheckRequirementDerivatives(FunctionDeclarationSyntax function, Dictionary<string, HashSet<string>> requirements, bool isRequirement,
         Action<ShaderSyntaxToken, string> report)
     {
@@ -197,7 +205,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
         }
     }
 
-    // 微分する関数の __constref の微分する仮引数 (E38034) と、IDifferentiable の型の微分するメソッドの [constref] (E38036)。
+    /// <summary>微分する関数の __constref の微分する仮引数 (E38034) と、IDifferentiable の型の微分するメソッドの [constref] (E38036)。</summary>
     private static void CheckConstRef(FunctionDeclarationSyntax function, Action<ShaderSyntaxToken, string> report)
     {
         if (!function.Attributes.Any(a => a.Name is "Differentiable" or "ForwardDifferentiable" or "BackwardDifferentiable"))
@@ -223,8 +231,10 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
         }
     }
 
-    // 微分する関数の中の、後ろ向きの微分の呼び出し (E38037。後ろ向きの微分の結果は、さらに微分できない) と、let の DifferentialPair を後ろ向きの微分に渡すもの (E30047。
-    // 書き換えられる値でなければならない)。
+    /// <summary>
+    /// 微分する関数の中の、後ろ向きの微分の呼び出し (E38037。後ろ向きの微分の結果は、さらに微分できない) と、
+    /// let の DifferentialPair を後ろ向きの微分に渡すもの (E30047。書き換えられる値でなければならない)。
+    /// </summary>
     private static void CheckBackwardCalls(FunctionDeclarationSyntax function, ImmutableArray<ShaderSyntaxToken> all, HashSet<string> differentiated, Action<ShaderSyntaxToken, string> report)
     {
         if (function.Body is not { } body || !all.Any(t => t.Text is "bwd_diff" or "__bwd_diff"))
@@ -289,9 +299,13 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
 
     private static bool IsStatic(FunctionDeclarationSyntax function) => function.ModifierTokens.Any(t => t.Text == "static");
 
-    // 公開する関数の [ForwardDerivative(g)]・[BackwardDerivative(g)] の g が、__exported でなく取り込んだモジュールの関数 (E31162)。
-    // 公開するとは、module の宣言のあるファイルでは public を書いた関数 (入れ物の型も public)、module の宣言の無いファイルでは internal・private を書いていない関数。
-    // g の宣言がどれも、根のモジュールから見えるが根のモジュールを取り込んだモジュールからは見えないファイルにある場合に報告する。
+    /// <summary>
+    /// 公開する関数の <c>[ForwardDerivative(g)]</c>・<c>[BackwardDerivative(g)]</c> の g が、__exported でなく取り込んだモジュールの関数 (E31162)。
+    /// </summary>
+    /// <remarks>
+    /// 公開するとは、module の宣言のあるファイルでは public を書いた関数 (入れ物の型も public)、module の宣言の無いファイルでは internal・private を書いていない関数。
+    /// g の宣言がどれも、根のモジュールから見えるが根のモジュールを取り込んだモジュールからは見えないファイルにある場合に報告する。
+    /// </remarks>
     private static void CheckNonExportedDerivatives(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax[] all, Action<ShaderSyntaxToken, string> report)
     {
         if (compilation.Text.FilePath is not { } rootPath
@@ -365,11 +379,15 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
         }
     }
 
-    // 微分の属性を書いたインターフェイスの要件を、弱い微分の属性のメソッドで満たしている箇所 (SG0359。E38110・E38105)。
-    // IDifferentiable の dzero・dadd は後ろ向きに微分する要件なので、自分で書く場合は [Differentiable] が必要 ([ForwardDifferentiable] では足りない)
-    // 利用者のインターフェイスの要件に [ForwardDifferentiable]・[Differentiable]・[BackwardDifferentiable] を書いた場合は、それと同じか強い属性が必要
-    // [TreatAsDifferentiable] はどちらにも当たる。型の宣言の継承の並びに書いたインターフェイス (継承したインターフェイスを含む) だけを見る (extension の適合は見ない)。
-    // 同じ名前の要件が 2 つ以上あるか、型に同じ名前のメソッドが 2 つ以上あれば見ない。
+    /// <summary>微分の属性を書いたインターフェイスの要件を、弱い微分の属性のメソッドで満たしている箇所 (SG0359。E38110・E38105)。</summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><c>IDifferentiable</c> の <c>dzero</c>・<c>dadd</c> は後ろ向きに微分する要件なので、自分で書く場合は <c>[Differentiable]</c> が必要 (<c>[ForwardDifferentiable]</c> では足りない)</item>
+    /// <item>利用者のインターフェイスの要件に <c>[ForwardDifferentiable]</c>・<c>[Differentiable]</c>・<c>[BackwardDifferentiable]</c> を書いた場合は、それと同じか強い属性が必要</item>
+    /// </list>
+    /// <c>[TreatAsDifferentiable]</c> はどちらにも当たる。型の宣言の継承の並びに書いたインターフェイス (継承したインターフェイスを含む) だけを見る (extension の適合は見ない)。
+    /// 同じ名前の要件が 2 つ以上あるか、型に同じ名前のメソッドが 2 つ以上あれば見ない。
+    /// </remarks>
     private static void CheckDifferentiableRequirements(ShaderCompilation compilation, AnalyzedProgram program, SyntaxTreeAnalysisContext context)
     {
         ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
@@ -496,14 +514,14 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
         }
     }
 
-    // 関数の微分の属性の強さ。0 は微分しない、1 は前向き、2 は後ろ向き ([Differentiable] を含む)、3 は [TreatAsDifferentiable]。
+    /// <summary>関数の微分の属性の強さ。0 は微分しない、1 は前向き、2 は後ろ向き ([Differentiable] を含む)、3 は [TreatAsDifferentiable]。</summary>
     private static int DifferentiabilityLevel(FunctionDeclarationSyntax function)
         => function.Attributes.Any(a => a.Name == "TreatAsDifferentiable") ? 3
            : function.Attributes.Any(a => a.Name is "Differentiable" or "BackwardDifferentiable") ? 2
            : function.Attributes.Any(a => a.Name == "ForwardDifferentiable") ? 1
            : 0;
 
-    // 微分の関数の仮引数の、合わないところ。合うか、決められなければ null。
+    /// <summary>微分の関数の仮引数の、合わないところ。合うか、決められなければ <see langword="null"/>。</summary>
     private static string? CheckSignature(FunctionDeclarationSyntax primal, FunctionDeclarationSyntax derivative, bool backward)
     {
         if (!primal.GenericParameterTokens.IsDefaultOrEmpty || !derivative.GenericParameterTokens.IsDefaultOrEmpty
@@ -577,12 +595,12 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
         return null;
     }
 
-    // 型の綴り (修飾子を除く)。
+    /// <summary>型の綴り (修飾子を除く)。</summary>
     private static string TypeText(TypeSyntax type)
         => string.Concat(type.DescendantTokens().Where(t => !type.ModifierTokens.Contains(t)).Select(t => t.Text));
 
-    // 関数の本体の no_diff を見る。
-    // 構文木は no_diff を残さないので、本体の範囲のトークンを読む。
+    /// <summary>関数の本体の no_diff を見る。</summary>
+    /// <remarks>構文木は no_diff を残さないので、本体の範囲のトークンを読む。</remarks>
     private static void CheckNoDiff(FunctionDeclarationSyntax function, ImmutableArray<ShaderSyntaxToken> all, bool isDerivative, Action<ShaderSyntaxToken, string> report)
     {
         if (function.Body is not { } body || !all.Any(t => t.Text == "no_diff"))

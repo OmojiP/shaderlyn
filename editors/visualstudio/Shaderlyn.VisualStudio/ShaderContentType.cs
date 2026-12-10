@@ -4,15 +4,17 @@ using Microsoft.VisualStudio.Utilities;
 
 namespace Shaderlyn.VisualStudio;
 
-// Shaderlyn が解析するファイルの種類 (コンテンツの種類) と、拡張子との対応。
-// 拡張子は、VS Code 拡張の documentSelector と揃える (サーバーの ShaderSourceKinds・各環境の Extensions)。
+/// <summary> Shaderlyn が解析するファイルの種類 (コンテンツの種類) と、拡張子との対応。</summary>
+/// <remarks>拡張子は、VS Code 拡張の documentSelector と揃える (サーバーの ShaderSourceKinds・各環境の Extensions)。</remarks>
 internal static class ShaderContentType
 {
-    // コンテンツの種類の名前。
+    /// <summary>コンテンツの種類の名前。</summary>
     public const string Name = "shaderlyn-shader";
 
-    // HLSL Tools (「C++ によるゲーム開発」ワークロードに入る) のコンテンツの種類の名前。
-    // HLSL Tools が入っていると、.hlsl・.hlsli・.cginc・.compute・.usf・.ush などはこの種類になる。
+    /// <summary>
+    /// HLSL Tools (「C++ によるゲーム開発」ワークロードに入る) のコンテンツの種類の名前。
+    /// HLSL Tools が入っていると、.hlsl・.hlsli・.cginc・.compute・.usf・.ush などはこの種類になる。
+    /// </summary>
     public const string HlslToolsName = "HLSL";
 
 #pragma warning disable CS0649 // MEF が値を見ずに属性だけを読む。
@@ -22,9 +24,12 @@ internal static class ShaderContentType
     [BaseDefinition(CodeRemoteContentDefinition.CodeRemoteContentTypeName)]
     internal static ContentTypeDefinition? Definition;
 
-    // HLSL Tools の種類に、言語サーバー用の種類を親として加える。
-    // Visual Studio の言語サーバーのクライアントは、言語サーバー用の種類から派生した種類のファイルにしか付かない。同じ名前の定義は 1 つの種類にまとめられ、親は両方の定義のものになる。
-    // HLSL Tools が入っていなければ、この種類のファイルは無い (拡張子は Name に対応付けている)。
+    /// <summary> HLSL Tools の種類に、言語サーバー用の種類を親として加える。</summary>
+    /// <remarks>
+    /// Visual Studio の言語サーバーのクライアントは、言語サーバー用の種類から派生した種類のファイルにしか付かない。
+    /// 同じ名前の定義は 1 つの種類にまとめられ、親は両方の定義のものになる。
+    /// HLSL Tools が入っていなければ、この種類のファイルは無い (拡張子は <see cref="Name"/> に対応付けている)。
+    /// </remarks>
     [Export]
     [Name(HlslToolsName)]
     [BaseDefinition(CodeRemoteContentDefinition.CodeRemoteContentTypeName)]

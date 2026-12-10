@@ -2,10 +2,12 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Godot.Parsing;
 
-// Godot シェーダー言語のキーワード。Godot 4.7.2 の servers/rendering/shader_language.cpp の keyword_list から写した。
+/// <summary>
+/// Godot シェーダー言語のキーワード。Godot 4.7.2 の <c>servers/rendering/shader_language.cpp</c> の <c>keyword_list</c> から写した。
+/// </summary>
 internal static class GodotKeywords
 {
-    // 組み込みの型。
+    /// <summary>組み込みの型。</summary>
     public static FrozenSet<string> BuiltInTypes { get; } = new[]
     {
         "void", "bool", "bvec2", "bvec3", "bvec4",
@@ -15,19 +17,19 @@ internal static class GodotKeywords
         "sampler3D", "isampler3D", "usampler3D", "samplerCube", "samplerCubeArray", "samplerExternalOES",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // 宣言の前に書く修飾子 (補間・精度・記憶域・instance / global)。
+    /// <summary>宣言の前に書く修飾子 (補間・精度・記憶域・<c>instance</c> / <c>global</c>)。</summary>
     public static FrozenSet<string> Qualifiers { get; } = new[]
     {
         "flat", "smooth", "lowp", "mediump", "highp", "uniform", "varying", "const", "instance", "global",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // 仮引数の前に書く修飾子。
+    /// <summary>仮引数の前に書く修飾子。</summary>
     public static FrozenSet<string> ParameterQualifiers { get; } = new[]
     {
         "in", "out", "inout",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // uniform の宣言の : の後ろに書くヒント (フィルターと繰り返しの指定を含む)。
+    /// <summary>uniform の宣言の <c>:</c> の後ろに書くヒント (フィルターと繰り返しの指定を含む)。</summary>
     public static FrozenSet<string> Hints { get; } = new[]
     {
         "source_color", "color_conversion_disabled", "hint_range", "hint_enum", "instance_index",
@@ -40,7 +42,7 @@ internal static class GodotKeywords
         "repeat_enable", "repeat_disable",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // ファイルの外側に書く、セミコロンで終わる宣言の先頭の語。
+    /// <summary>ファイルの外側に書く、セミコロンで終わる宣言の先頭の語。</summary>
     public static FrozenSet<string> ModeDeclarations { get; } = new[]
     {
         "shader_type", "render_mode", "stencil_mode", "group_uniforms",

@@ -3,11 +3,13 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Slang.Parsing;
 
-// Slang のキーワード。HLSL のものに、Slang が足すものを加える。
-// 元のデータは slang 2026.19 の source/slang/slang-parser.cpp (修飾子と宣言のキーワード) と、標準ライブラリ (core.meta.slang) の型。
+/// <summary> Slang のキーワード。HLSL のものに、Slang が足すものを加える。</summary>
+/// <remarks>
+/// 元のデータは slang 2026.19 の <c>source/slang/slang-parser.cpp</c> (修飾子と宣言のキーワード) と、標準ライブラリ (<c>core.meta.slang</c>) の型。
+/// </remarks>
 internal static class SlangKeywords
 {
-    // 宣言の前に書く修飾子 (HLSL のものに足す分)。
+    /// <summary>宣言の前に書く修飾子 (HLSL のものに足す分)。</summary>
     public static FrozenSet<string> ExtraDeclarationModifiers { get; } = new[]
     {
         // 可視性とモジュール
@@ -41,7 +43,7 @@ internal static class SlangKeywords
         "highp", "mediump", "lowp", "flat", "smooth", "buffer", "readonly", "writeonly", "coherent", "restrict",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // 括弧の引数を取ることのある修飾子 (__target_intrinsic(hlsl, "…")、__implicit_conversion(100))。
+    /// <summary>括弧の引数を取ることのある修飾子 (<c>__target_intrinsic(hlsl, "…")</c>、<c>__implicit_conversion(100)</c>)。</summary>
     public static FrozenSet<string> ModifiersWithArguments { get; } = new[]
     {
         "__target_intrinsic", "__implicit_conversion", "__specialized_for_target", "__intrinsic_op", "__glsl_extension", "__glsl_version",
@@ -49,14 +51,14 @@ internal static class SlangKeywords
         "__intrinsic_type", "__magic_type", "__magic_enum", "__builtin_type", "__builtin_requirement",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // Slang に固有の宣言を始めるキーワード。
+    /// <summary>Slang に固有の宣言を始めるキーワード。</summary>
     public static FrozenSet<string> DeclarationKeywords { get; } = new[]
     {
         "func", "let", "var", "typealias", "associatedtype", "extension", "__extension", "property", "__init", "__subscript",
         "import", "__import", "module", "implementing", "__include", "__generic",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // Slang の標準ライブラリの型のうち、HLSL に無いもの。型として読む (名前が宣言として続くか、型の引数が続く)。
+    /// <summary>Slang の標準ライブラリの型のうち、HLSL に無いもの。型として読む (名前が宣言として続くか、型の引数が続く)。</summary>
     public static FrozenSet<string> ExtraTypes { get; } = new[]
     {
         "This", "Ptr", "Tuple", "Optional", "Conditional", "CoopVec", "CoopMat", "Atomic", "DescriptorHandle", "NativeString", "String",
@@ -66,12 +68,12 @@ internal static class SlangKeywords
         "IRWArray", "IArray", "Texture1D", "Texture2D", "Texture3D", "TextureCube", "RWTexture2D",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // 型の名前か。HLSL の型と、Slang が足す型。
-    // 型なら true。
+    /// <summary>型の名前か。HLSL の型と、Slang が足す型。</summary>
+    /// <returns>型なら <see langword="true"/>。</returns>
     public static bool IsKnownTypeName(string name) => HlslKeywords.IsKnownTypeName(name) || ExtraTypes.Contains(name);
 
-    // 宣言の前に書く修飾子か。HLSL のものと、Slang が足すもの。
-    // text は語。
-    // 修飾子なら true。
+    /// <summary>宣言の前に書く修飾子か。HLSL のものと、Slang が足すもの。</summary>
+    /// <param name="text">語。</param>
+    /// <returns>修飾子なら <see langword="true"/>。</returns>
     public static bool IsDeclarationModifier(string text) => HlslKeywords.DeclarationModifiers.Contains(text) || ExtraDeclarationModifiers.Contains(text);
 }

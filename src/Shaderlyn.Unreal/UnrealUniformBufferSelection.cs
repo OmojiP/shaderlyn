@@ -8,29 +8,39 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unreal;
 
-// 単位ごとに、/Engine/Generated/GeneratedUniformBuffers.ush に入れる uniform buffer を、エンジンと同じ規則で選ぶ。
-// エンジンは、シェーダーが名前で参照している uniform buffer だけを取り込む。
-// エディタの起動のときに、シェーダーのファイルごとに本文を大文字にして、名前. か 名前 . を含む uniform buffer を覚える(UE 5.5 の ShaderCore.cpp の BuildShaderFileToUniformBufferMap。
-// 部分一致なので PRIMARYVIEW. も VIEW. に当たる)。
-// シェーダーをコンパイルするときは、単位のファイルから取り込みを条件に関わらずすべてたどり、そのどれかが参照するものを集める(GenerateReferencedUniformBuffers)。
-// すべての uniform buffer を取り込むと、シェーダーが自分で宣言した同じ名前 (HairStrandsVF_CullingIndexBuffer) と重なり、二重の宣言 (CF0314) と報告していた (Unreal の HairStrandsTangent.usf)。
-// シェーダーのクラスの引数の構造体が持つ uniform buffer (SHADER_PARAMETER_STRUCT_REF) もエンジンは取り込むが、ここでは選ばない。
-// その uniform buffer をシェーダーが使うなら、名前で参照しているはずである。
+/// <summary>単位ごとに、<c>/Engine/Generated/GeneratedUniformBuffers.ush</c> に入れる uniform buffer を、エンジンと同じ規則で選ぶ。</summary>
+/// <remarks>
+/// <para>
+/// エンジンは、シェーダーが名前で参照している uniform buffer だけを取り込む。
+/// エディタの起動のときに、シェーダーのファイルごとに本文を大文字にして、<c>名前.</c> か <c>名前 .</c> を含む uniform buffer を覚える
+/// (UE 5.5 の <c>ShaderCore.cpp</c> の <c>BuildShaderFileToUniformBufferMap</c>。部分一致なので <c>PRIMARYVIEW.</c> も <c>VIEW.</c> に当たる)。
+/// シェーダーをコンパイルするときは、単位のファイルから取り込みを条件に関わらずすべてたどり、そのどれかが参照するものを集める
+/// (<c>GenerateReferencedUniformBuffers</c>)。
+/// </para>
+/// <para>
+/// すべての uniform buffer を取り込むと、シェーダーが自分で宣言した同じ名前 (<c>HairStrandsVF_CullingIndexBuffer</c>) と重なり、
+/// 二重の宣言 (CF0314) と報告していた (Unreal の HairStrandsTangent.usf)。
+/// </para>
+/// <para>
+/// シェーダーのクラスの引数の構造体が持つ uniform buffer (<c>SHADER_PARAMETER_STRUCT_REF</c>) もエンジンは取り込むが、ここでは選ばない。
+/// その uniform buffer をシェーダーが使うなら、名前で参照しているはずである。
+/// </para>
+/// </remarks>
 internal sealed partial class UnrealUniformBufferSelection
 {
-    // uniform buffer を取り込む生成ファイルの仮想パス。
+    /// <summary>uniform buffer を取り込む生成ファイルの仮想パス。</summary>
     public const string IncludePath = "/Engine/Generated/GeneratedUniformBuffers.ush";
 
-    // マテリアルのシェーダーが取り込む生成ファイル。
+    /// <summary>マテリアルのシェーダーが取り込む生成ファイル。</summary>
     private const string MaterialInclude = "/Engine/Generated/Material.ush";
 
-    // MaterialInclude の元のテンプレート。
+    /// <summary><see cref="MaterialInclude"/> の元のテンプレート。</summary>
     private const string MaterialTemplate = "/Engine/Private/MaterialTemplate.ush";
 
-    // 頂点ファクトリを取り込む生成ファイル。
+    /// <summary>頂点ファクトリを取り込む生成ファイル。</summary>
     private const string VertexFactoryInclude = "/Engine/Generated/VertexFactory.ush";
 
-    // 取り込みをたどる深さの上限。
+    /// <summary>取り込みをたどる深さの上限。</summary>
     private const int MaxIncludeDepth = 64;
 
     private readonly string _generatedDirectory;
@@ -38,9 +48,9 @@ internal sealed partial class UnrealUniformBufferSelection
     private readonly ConcurrentDictionary<string, FileReferences> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SourceText> _contents = new(StringComparer.Ordinal);
 
-    // 生成物のフォルダーから、uniform buffer の名前を読む。
-    // generatedDirectory は生成物のフォルダー。
-    // names はuniform buffer の名前 (UniformBuffers/<名前>.ush)。
+    /// <summary>生成物のフォルダーから、uniform buffer の名前を読む。</summary>
+    /// <param name="generatedDirectory">生成物のフォルダー。</param>
+    /// <param name="names">uniform buffer の名前 (<c>UniformBuffers/&lt;名前&gt;.ush</c>)。</param>
     private UnrealUniformBufferSelection(string generatedDirectory, IEnumerable<string> names)
     {
         _generatedDirectory = generatedDirectory;
@@ -51,9 +61,9 @@ internal sealed partial class UnrealUniformBufferSelection
         ];
     }
 
-    // 生成物のフォルダーに uniform buffer の宣言があれば、選ぶ仕組みを作る。
-    // generatedDirectory は生成物のフォルダー。
-    // 仕組み。宣言が無ければ null。
+    /// <summary>生成物のフォルダーに uniform buffer の宣言があれば、選ぶ仕組みを作る。</summary>
+    /// <param name="generatedDirectory">生成物のフォルダー。</param>
+    /// <returns>仕組み。宣言が無ければ <see langword="null"/>。</returns>
     public static UnrealUniformBufferSelection? Create(string? generatedDirectory)
     {
         string? folder = generatedDirectory is null ? null : Path.Combine(generatedDirectory, "UniformBuffers");
@@ -73,16 +83,17 @@ internal sealed partial class UnrealUniformBufferSelection
                 .Where(name => name != UnrealMaterialGenerator.UniformBufferName));
     }
 
-    // 単位の取り込みを、この単位の uniform buffer だけを取り込むものに差し替える。
-    // filePath は単位のファイル。
-    // resolver は取り込みを解決する手続き。
-    // 差し替えた手続き。
+    /// <summary>単位の取り込みを、この単位の uniform buffer だけを取り込むものに差し替える。</summary>
+    /// <param name="filePath">単位のファイル。</param>
+    /// <param name="resolver">取り込みを解決する手続き。</param>
+    /// <returns>差し替えた手続き。</returns>
     public IIncludeResolver Wrap(string filePath, IIncludeResolver resolver)
         => new UnitResolver(resolver, Content(Select(filePath, resolver)));
 
-    // 単位が参照する uniform buffer の名前を、名前の順に返す。
-    // filePath は単位のファイル。
-    // resolver は取り込みを解決する手続き。
+    /// <summary>単位が参照する uniform buffer の名前を、名前の順に返す。</summary>
+    /// <param name="filePath">単位のファイル。</param>
+    /// <param name="resolver">取り込みを解決する手続き。</param>
+    /// <returns>名前。</returns>
     public ImmutableArray<string> Select(string filePath, IIncludeResolver? resolver)
     {
         SortedSet<string> selected = new(StringComparer.Ordinal);
@@ -130,7 +141,7 @@ internal sealed partial class UnrealUniformBufferSelection
         }
     }
 
-    // 1 つのファイルが参照する uniform buffer と、書いている取り込みを読む。
+    /// <summary>1 つのファイルが参照する uniform buffer と、書いている取り込みを読む。</summary>
     private FileReferences Read(SourceText text)
     {
         string upper = text.Content.ToUpperInvariant();
@@ -144,8 +155,8 @@ internal sealed partial class UnrealUniformBufferSelection
             [.. IncludeLine().Matches(text.Content).Select(m => m.Groups["path"].Value.Replace('\\', '/'))]);
     }
 
-    // 選んだ uniform buffer を取り込む中身。同じ選び方は 1 つの中身を使い回す。
-    // 中身ごとに別のパスにする。取り込みの展開結果はパスで覚える (IncludeCache) ので、同じパスで中身を変えると、別の単位の展開結果を使い回してしまう。
+    /// <summary>選んだ uniform buffer を取り込む中身。同じ選び方は 1 つの中身を使い回す。</summary>
+    /// <remarks>中身ごとに別のパスにする。取り込みの展開結果はパスで覚える (<see cref="IncludeCache"/>) ので、同じパスで中身を変えると、別の単位の展開結果を使い回してしまう。</remarks>
     private SourceText Content(ImmutableArray<string> names)
     {
         string key = string.Join(',', names);
@@ -168,10 +179,10 @@ internal sealed partial class UnrealUniformBufferSelection
     [GeneratedRegex("""^[ \t]*#[ \t]*include[ \t]*["<](?<path>[^">]+)[">]""", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex IncludeLine();
 
-    // 1 つのファイルが参照する uniform buffer と、書いている取り込み。
+    /// <summary>1 つのファイルが参照する uniform buffer と、書いている取り込み。</summary>
     private sealed record FileReferences(ImmutableArray<string> UniformBuffers, ImmutableArray<string> Includes);
 
-    // IncludePath だけを、その単位の中身に差し替える。
+    /// <summary><see cref="IncludePath"/> だけを、その単位の中身に差し替える。</summary>
     private sealed class UnitResolver(IIncludeResolver inner, SourceText content) : IIncludeResolver
     {
         public bool TryResolve(string path, string includingFilePath, [NotNullWhen(true)] out SourceText? resolved)

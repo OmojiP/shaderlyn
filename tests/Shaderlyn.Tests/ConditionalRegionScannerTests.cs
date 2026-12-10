@@ -6,13 +6,13 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Tests;
 
-// 条件領域を並べてよいかの判定の検証。
-// 誤って「並べてよい」と言うと構文木が壊れる。その先のすべての判断が狂うので、判定できないものは並べない側へ倒っていることを確かめる。
+/// <summary>条件領域を並べてよいかの判定の検証。</summary>
+/// <remarks>誤って「並べてよい」と言うと構文木が壊れる。その先のすべての判断が狂うので、判定できないものは並べない側へ倒っていることを確かめる。</remarks>
 public sealed class ConditionalRegionScannerTests
 {
-    // #if の行から始まるコードを走査する。
-    // code は走査するコード。
-    // 判定結果。
+    /// <summary> <c>#if</c> の行から始まるコードを走査する。</summary>
+    /// <param name="code">走査するコード。</param>
+    /// <returns>判定結果。</returns>
     private static ConditionalRegionLayout Scan(string code)
     {
         ImmutableArray<ShaderSyntaxToken> tokens =
@@ -208,8 +208,8 @@ public sealed class ConditionalRegionScannerTests
                 """));
     }
 
-    // 呼び出す関数の名前だけを書き分ける内側の領域は、外側の分岐が実引数と ) を含んでいれば、外側を並べてよい形と判定することを検証する。
-    // HDRP の LitBuiltinData.hlsl の #ifndef LAYERED_LIT_SHADER / ComputeLayerTexCoord( の形。
+    /// <summary>呼び出す関数の名前だけを書き分ける内側の領域は、外側の分岐が実引数と <c>)</c> を含んでいれば、外側を並べてよい形と判定することを検証する。</summary>
+    /// <remarks>HDRP の LitBuiltinData.hlsl の <c>#ifndef LAYERED_LIT_SHADER</c> / <c>ComputeLayerTexCoord(</c> の形。</remarks>
     [Fact]
     public void 入れ子のどの分岐も同じだけ括弧を開くなら外側は並べてよい()
     {
@@ -228,8 +228,8 @@ public sealed class ConditionalRegionScannerTests
                 """));
     }
 
-    // 内側の領域の分岐ごとに括弧の増え方が違う場合、#else が存在しない場合、さらに並べられない入れ子の条件を含む場合は、外側も並べないことを検証する。
-    // inner は内側の領域。
+    /// <summary>内側の領域の分岐ごとに括弧の増え方が違う場合、<c>#else</c> が存在しない場合、さらに並べられない入れ子の条件を含む場合は、外側も並べないことを検証する。</summary>
+    /// <param name="inner">内側の領域。</param>
     [Theory]
     [InlineData("#ifndef B\n    Compute(\n#else\n    Compute0((x,\n#endif\n")]
     [InlineData("#ifndef B\n    Compute(\n#endif\n")]
@@ -241,8 +241,8 @@ public sealed class ConditionalRegionScannerTests
             Scan("#ifdef A\n    float4 x = 0;\n" + inner + "        x, 1);\n#endif\n"));
     }
 
-    // 同じ条件の 2 つの入れ子の領域で、ブロックの始まりと終わりを書き分けていれば、外側を並べてよい形と判定することを検証する。
-    // HDRP の ShaderPassForward.hlsl の Frag の本体の、#ifdef DEBUG_DISPLAY の組の形。
+    /// <summary>同じ条件の 2 つの入れ子の領域で、ブロックの始まりと終わりを書き分けていれば、外側を並べてよい形と判定することを検証する。</summary>
+    /// <remarks>HDRP の ShaderPassForward.hlsl の <c>Frag</c> の本体の、<c>#ifdef DEBUG_DISPLAY</c> の組の形。</remarks>
     [Fact]
     public void 同じ条件の入れ子でブロックの始まりと終わりを書き分けていれば外側は並べてよい()
     {
@@ -273,9 +273,9 @@ public sealed class ConditionalRegionScannerTests
                 """));
     }
 
-    // 2 つの入れ子の領域の条件が違う場合や、間で #define する場合は、外側も並べないことを検証する。
-    // second は後ろの領域の条件の行。
-    // middle は2 つの領域の間のコード。
+    /// <summary> 2 つの入れ子の領域の条件が違う場合や、間で <c>#define</c> する場合は、外側も並べないことを検証する。</summary>
+    /// <param name="second">後ろの領域の条件の行。</param>
+    /// <param name="middle">2 つの領域の間のコード。</param>
     [Theory]
     [InlineData("#ifdef DEBUG2", "")]
     [InlineData("#ifndef DEBUG", "")]

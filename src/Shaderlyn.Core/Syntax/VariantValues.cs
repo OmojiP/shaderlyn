@@ -21,7 +21,7 @@ namespace Shaderlyn.Core.Syntax;
 /// </remarks>
 public static class VariantValues
 {
-    // 値の条件の名前の中で、名前と値を区切る文字列。
+    /// <summary>値の条件の名前の中で、名前と値を区切る文字列。</summary>
     private const string Separator = "==";
 
     /// <summary>「シンボルがその値である」ことを表す、値の条件の名前を作る。</summary>

@@ -10,18 +10,28 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-// Godot シェーダー言語の、組み込みの名前の宣言し直し (GD0405) と、関数の外の名前を隠す局所変数 (CF0314) を検査する。
-// Godot 4.7.2 の has_builtin と _find_identifier による宣言の検査を写し、Godot に読ませて確かめた。
-// 関数の外の宣言 (const・uniform・varying)・関数・仮引数には、そのシェーダーの種類のどの関数の組み込みの変数と定数の名前も使えない(spatial の仮引数 ALBEDO も誤り)。
-// 関数には組み込み関数の名前 (sin) も使えない
-// 局所変数には、その関数で使える組み込みの名前 (fragment の TIME、利用者の関数の PI) と、関数の外の const・uniform・varying の名前が使えない。外側の局所変数と同じ名前は使える
-// 構造体の名前は組み込みの名前と同じでもよい。構造体のメンバーの名前の重複も CF0314 として報告する。
+/// <summary> Godot シェーダー言語の、組み込みの名前の宣言し直し (GD0405) と、関数の外の名前を隠す局所変数 (CF0314) を検査する。</summary>
+/// <remarks>
+///
+/// Godot 4.7.2 の <c>has_builtin</c> と <c>_find_identifier</c> による宣言の検査を写し、Godot に読ませて確かめた。
+/// <list type="bullet">
+/// <item>関数の外の宣言 (const・uniform・varying)・関数・仮引数には、そのシェーダーの種類のどの関数の組み込みの変数と定数の名前も使えない
+/// (<c>spatial</c> の仮引数 <c>ALBEDO</c> も誤り)。関数には組み込み関数の名前 (<c>sin</c>) も使えない</item>
+/// <item>局所変数には、その関数で使える組み込みの名前 (<c>fragment</c> の <c>TIME</c>、利用者の関数の <c>PI</c>) と、
+/// 関数の外の const・uniform・varying の名前が使えない。外側の局所変数と同じ名前は使える</item>
+/// </list>
+/// 構造体の名前は組み込みの名前と同じでもよい。構造体のメンバーの名前の重複も CF0314 として報告する。
+///
+/// </remarks>
 internal sealed class GodotNameAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GodotRuleDescriptors.BuiltinRedefinition, HlslRuleDescriptors.Redeclaration];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)

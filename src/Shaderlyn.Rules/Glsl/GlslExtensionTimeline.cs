@@ -5,29 +5,36 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 拡張の振る舞い (#extension name : behavior)。
+/// <summary>拡張の振る舞い (<c>#extension name : behavior</c>)。</summary>
 internal enum GlslExtensionBehavior
 {
-    // 書いていないか disable。
+    /// <summary>書いていないか <c>disable</c>。</summary>
     Disable,
 
-    // warn。使えるが、使うと警告する。
+    /// <summary><c>warn</c>。使えるが、使うと警告する。</summary>
     Warn,
 
-    // enable。
+    /// <summary><c>enable</c>。</summary>
     Enable,
 
-    // require。
+    /// <summary><c>require</c>。</summary>
     Require,
 }
 
-// ファイルの中の位置ごとの、拡張の振る舞い。glslang 16.6.0 の Versions.cpp の updateExtensionBehavior を移したもの。
-// #extension は書いた位置より後ろのコードにだけ効く。プリプロセッサが覚えた指令の位置 (RecordedDirective.OutputIndex) と、構文木のトークンの、展開した出力の中の位置を比べる。
-// 1 つの拡張を有効にすると、ほかの拡張も有効になることがある (GL_KHR_shader_subgroup_arithmetic は GL_KHR_shader_subgroup_basic も)。
-// glslang と同じに広げる。all は、それまでに名前の出た拡張すべてに効く (enable と require は誤り)。
+/// <summary>ファイルの中の位置ごとの、拡張の振る舞い。glslang 16.6.0 の Versions.cpp の <c>updateExtensionBehavior</c> を移したもの。</summary>
+/// <remarks>
+/// <para>
+/// <c>#extension</c> は書いた位置より後ろのコードにだけ効く。プリプロセッサが覚えた指令の位置 (<see cref="RecordedDirective.OutputIndex"/>) と、
+/// 構文木のトークンの、展開した出力の中の位置を比べる。
+/// </para>
+/// <para>
+/// 1 つの拡張を有効にすると、ほかの拡張も有効になることがある (<c>GL_KHR_shader_subgroup_arithmetic</c> は <c>GL_KHR_shader_subgroup_basic</c> も)。
+/// glslang と同じに広げる。<c>all</c> は、それまでに名前の出た拡張すべてに効く (<c>enable</c> と <c>require</c> は誤り)。
+/// </para>
+/// </remarks>
 internal sealed class GlslExtensionTimeline
 {
-    // 有効にすると、一緒に同じ振る舞いになる拡張 (glslang の updateExtensionBehavior)。
+    /// <summary>有効にすると、一緒に同じ振る舞いになる拡張 (glslang の updateExtensionBehavior)。</summary>
     private static readonly FrozenDictionary<string, string[]> Implied = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["GL_ANDROID_extension_pack_es31a"] =
@@ -61,23 +68,23 @@ internal sealed class GlslExtensionTimeline
         ["GL_EXT_shader_subgroup_extended_types_float16"] = ["GL_EXT_shader_explicit_arithmetic_types_float16"],
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    // #extension all : warn で決まる、名前の出ていない拡張の振る舞いを置く鍵。
+    /// <summary><c>#extension all : warn</c> で決まる、名前の出ていない拡張の振る舞いを置く鍵。</summary>
     private const string AllExtensions = "*";
 
-    // 展開した出力のトークンから、出力の中の位置。
+    /// <summary>展開した出力のトークンから、出力の中の位置。</summary>
     private readonly Dictionary<ShaderSyntaxToken, int> _tokenIndex;
 
-    // 指令ごとの、その指令の後の振る舞い。出力の中の位置の順。
+    /// <summary>指令ごとの、その指令の後の振る舞い。出力の中の位置の順。</summary>
     private readonly ImmutableArray<(int OutputIndex, FrozenDictionary<string, GlslExtensionBehavior> State)> _states;
 
-    // 指令ごとの、指令の名前のトークンとその指令の後の振る舞い。_states と同じ順。
+    /// <summary>指令ごとの、指令の名前のトークンとその指令の後の振る舞い。<see cref="_states"/> と同じ順。</summary>
     private readonly ImmutableArray<(ShaderSyntaxToken Directive, FrozenDictionary<string, GlslExtensionBehavior> State)> _directives;
 
-    // 指令ごとの、PreprocessResult.RecordedDirectives の中の順番。_states と同じ順。
+    /// <summary>指令ごとの、<see cref="PreprocessResult.RecordedDirectives"/> の中の順番。<see cref="_states"/> と同じ順。</summary>
     private readonly ImmutableArray<int> _order;
 
-    // 展開した木から作る。
-    // tree はGLSL の木。
+    /// <summary>展開した木から作る。</summary>
+    /// <param name="tree">GLSL の木。</param>
     public GlslExtensionTimeline(ShaderSyntaxTree tree)
     {
         ArgumentNullException.ThrowIfNull(tree);
@@ -119,11 +126,13 @@ internal sealed class GlslExtensionTimeline
         _order = order.ToImmutable();
     }
 
-    // トークンの時点での、拡張の振る舞いを返す。
-    // extension は拡張の名前。
-    // at は位置のトークン。展開した出力に無いトークンのうち、書かれたとおりのトークン (指令の行のトークンなど) は、同じファイルの指令と書いた位置で比べる。
-    // それ以外 (欠けたトークンなど) は、ファイルの終わりの時点とする。
-    // 振る舞い。
+    /// <summary>トークンの時点での、拡張の振る舞いを返す。</summary>
+    /// <param name="extension">拡張の名前。</param>
+    /// <param name="at">
+    /// 位置のトークン。展開した出力に無いトークンのうち、書かれたとおりのトークン (指令の行のトークンなど) は、同じファイルの指令と書いた位置で比べる。
+    /// それ以外 (欠けたトークンなど) は、ファイルの終わりの時点とする。
+    /// </param>
+    /// <returns>振る舞い。</returns>
     public GlslExtensionBehavior GetBehavior(string extension, ShaderSyntaxToken? at)
     {
         FrozenDictionary<string, GlslExtensionBehavior>? state = null;
@@ -157,25 +166,30 @@ internal sealed class GlslExtensionTimeline
         return Lookup(state, extension);
     }
 
-    // 指令の後の振る舞いから、拡張 1 つの振る舞いを引く。
+    /// <summary>指令の後の振る舞いから、拡張 1 つの振る舞いを引く。</summary>
     private static GlslExtensionBehavior Lookup(FrozenDictionary<string, GlslExtensionBehavior>? state, string extension)
         => state is null ? GlslExtensionBehavior.Disable
             : state.TryGetValue(extension, out GlslExtensionBehavior behavior) ? behavior
             : state.GetValueOrDefault(AllExtensions, GlslExtensionBehavior.Disable);
 
-    // トークンの時点で、拡張を有効にしているか (enable / require / warn。glslang の extensionTurnedOn)。
-    // extension は拡張の名前。
-    // at は位置のトークン。
-    // 有効なら true。
+    /// <summary>トークンの時点で、拡張を有効にしているか (<c>enable</c> / <c>require</c> / <c>warn</c>。glslang の extensionTurnedOn)。</summary>
+    /// <param name="extension">拡張の名前。</param>
+    /// <param name="at">位置のトークン。</param>
+    /// <returns>有効なら <see langword="true"/>。</returns>
     public bool IsOn(string extension, ShaderSyntaxToken? at) => GetBehavior(extension, at) != GlslExtensionBehavior.Disable;
 
-    // 指令の時点で、拡張を有効にしているか (#include など)。プリプロセッサが指令を覚えた順で比較する。
-    // extension は拡張の名前。
-    // directiveIndex は指令の、PreprocessResult.RecordedDirectives の中の順番。
-    // onByDefault は#extension で名前を出していない (all も書いていない) 間は、有効とするか。
-    // glslc がファイルの最初で GL_GOOGLE_include_directive を有効にするのを表す。
-    // 有効なら true。
-    // 取り込んだファイルがトークンを出力しない (#define だけ) と、#include とその後ろの #extension の出力の位置が同じになる。そのため、出力の位置ではなく覚えた順で比較する。
+    /// <summary>指令の時点で、拡張を有効にしているか (<c>#include</c> など)。プリプロセッサが指令を覚えた順で比較する。</summary>
+    /// <param name="extension">拡張の名前。</param>
+    /// <param name="directiveIndex">指令の、<see cref="PreprocessResult.RecordedDirectives"/> の中の順番。</param>
+    /// <param name="onByDefault">
+    /// <c>#extension</c> で名前を出していない (<c>all</c> も書いていない) 間は、有効とするか。
+    /// glslc がファイルの最初で <c>GL_GOOGLE_include_directive</c> を有効にするのを表す。
+    /// </param>
+    /// <returns>有効なら <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 取り込んだファイルがトークンを出力しない (<c>#define</c> だけ) と、<c>#include</c> とその後ろの <c>#extension</c> の出力の位置が同じになる。
+    /// そのため、出力の位置ではなく覚えた順で比較する。
+    /// </remarks>
     public bool IsOnBefore(string extension, int directiveIndex, bool onByDefault = false)
     {
         FrozenDictionary<string, GlslExtensionBehavior>? state = null;
@@ -193,9 +207,9 @@ internal sealed class GlslExtensionTimeline
         return Lookup(state, extension) != GlslExtensionBehavior.Disable;
     }
 
-    // #extension の行から、名前と振る舞いを読む。
-    // directive は指令。
-    // 名前と振る舞い。形が違えば null。
+    /// <summary><c>#extension</c> の行から、名前と振る舞いを読む。</summary>
+    /// <param name="directive">指令。</param>
+    /// <returns>名前と振る舞い。形が違えば <see langword="null"/>。</returns>
     public static (string Name, GlslExtensionBehavior Behavior)? ReadExtension(RecordedDirective directive)
     {
         if (directive.Tokens is not [{ Kind: ShaderSyntaxKind.IdentifierToken } name, { Kind: ShaderSyntaxKind.ColonToken }, { } behavior])
@@ -215,7 +229,7 @@ internal sealed class GlslExtensionTimeline
         return parsed is { } value ? (name.Text, value) : null;
     }
 
-    // 振る舞いを書き換える。一緒に変わる拡張も書き換える。
+    /// <summary>振る舞いを書き換える。一緒に変わる拡張も書き換える。</summary>
     private static void Apply(Dictionary<string, GlslExtensionBehavior> state, string name, GlslExtensionBehavior behavior)
     {
         if (name == "all")

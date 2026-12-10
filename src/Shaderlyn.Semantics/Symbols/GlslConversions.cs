@@ -2,18 +2,27 @@ using Shaderlyn.Glsl;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-// GLSL の要素の型の暗黙の変換。glslang 16.6.0 の TIntermediate::canImplicitlyPromote (Intermediate.cpp) を移したもの。
-// 変換できるかは、言語のバージョン・ES か・有効にした拡張 (GlslNumericFeatures) で決まる。ES の 3.10 より前と、デスクトップの 1.10 には暗黙の変換が無い。
-// 型は要素の型の名前 (int、float16_t など) で表す。int32_t などの別名は、呼ぶ側で揃えておく。
+/// <summary>
+/// GLSL の要素の型の暗黙の変換。glslang 16.6.0 の <c>TIntermediate::canImplicitlyPromote</c> (Intermediate.cpp) を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 変換できるかは、言語のバージョン・ES か・有効にした拡張 (<see cref="GlslNumericFeatures"/>) で決まる。
+/// ES の 3.10 より前と、デスクトップの 1.10 には暗黙の変換が無い。
+/// </para>
+/// <para>
+/// 型は要素の型の名前 (<c>int</c>、<c>float16_t</c> など) で表す。<c>int32_t</c> などの別名は、呼ぶ側で揃えておく。
+/// </para>
+/// </remarks>
 internal static class GlslConversions
 {
-    // 要素の型を、別の要素の型へ暗黙に変換できるかを判定する。
-    // from は値の要素の型。
-    // to は変換先の要素の型。
-    // version は言語のバージョン。
-    // es はES か。
-    // features は有効にした拡張で決まる数値の機能。
-    // 変換できれば true。
+    /// <summary>要素の型を、別の要素の型へ暗黙に変換できるかを判定する。</summary>
+    /// <param name="from">値の要素の型。</param>
+    /// <param name="to">変換先の要素の型。</param>
+    /// <param name="version">言語のバージョン。</param>
+    /// <param name="es">ES か。</param>
+    /// <param name="features">有効にした拡張で決まる数値の機能。</param>
+    /// <returns>変換できれば <see langword="true"/>。</returns>
     public static bool CanImplicitlyPromote(string from, string to, int version, bool es, GlslNumericFeatures features)
     {
         // glslang は同じ型どうしでは変換を問わない。ES の 3.10 より前でも同じ型は通る。
@@ -109,20 +118,20 @@ internal static class GlslConversions
         };
     }
 
-    // bfloat16 と 8 ビットの浮動小数点数か (float と double へ変換できる)。
+    /// <summary>bfloat16 と 8 ビットの浮動小数点数か (float と double へ変換できる)。</summary>
     private static bool IsSmallFloat(string type) => type == "bfloat16_t" || IsEightBitFloat(type);
 
-    // 8 ビットの浮動小数点数か。
+    /// <summary>8 ビットの浮動小数点数か。</summary>
     private static bool IsEightBitFloat(string type)
         => type is "floate5m2_t" or "floate4m3_t" or "floate2m1_t" or "floate3m2_t" or "floate2m3_t" or "floatmxint8_t";
 
-    // 二項の演算子で、両辺の要素の型をそろえる先を求める (glslang の getConversionDestinationType)。
-    // left は左の要素の型。
-    // right は右の要素の型。
-    // version は言語のバージョン。
-    // es はES か。
-    // features は有効にした拡張で決まる数値の機能。
-    // そろえる先の要素の型。そろえられなければ null。
+    /// <summary>二項の演算子で、両辺の要素の型をそろえる先を求める (glslang の <c>getConversionDestinationType</c>)。</summary>
+    /// <param name="left">左の要素の型。</param>
+    /// <param name="right">右の要素の型。</param>
+    /// <param name="version">言語のバージョン。</param>
+    /// <param name="es">ES か。</param>
+    /// <param name="features">有効にした拡張で決まる数値の機能。</param>
+    /// <returns>そろえる先の要素の型。そろえられなければ <see langword="null"/>。</returns>
     public static string? GetConversionDestination(string left, string right, int version, bool es, GlslNumericFeatures features)
     {
         if (string.Equals(left, right, StringComparison.Ordinal))
@@ -173,9 +182,9 @@ internal static class GlslConversions
         return signedRank > unsignedRank ? signed : "u" + signed;
     }
 
-    // 整数の型の大きさの順位 (glslang の getTypeRank)。整数でなければ null。
-    // type は要素の型。
-    // 8 ビットが 0、16 ビットが 1、32 ビットが 2、64 ビットが 3。
+    /// <summary>整数の型の大きさの順位 (glslang の <c>getTypeRank</c>)。整数でなければ <see langword="null"/>。</summary>
+    /// <param name="type">要素の型。</param>
+    /// <returns>8 ビットが 0、16 ビットが 1、32 ビットが 2、64 ビットが 3。</returns>
     public static int? IntegerRank(string type) => type switch
     {
         "int8_t" or "uint8_t" => 0,

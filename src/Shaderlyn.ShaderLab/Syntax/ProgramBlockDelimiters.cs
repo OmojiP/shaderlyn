@@ -27,13 +27,22 @@ public readonly record struct ProgramBlockDelimiter(
     ProgramBlockLanguage Language,
     bool IsIncludeBlock);
 
-// 埋め込みコードブロックの開始・終了キーワードの対応表。
-// 終了キーワードは開始キーワードごとに固定であり、対応関係を取り違えてはならない。特に HLSLINCLUDE の終端が ENDHLSL であって ENDINCLUDE ではない点に注意。
-// この表を字句解析ツールの中ではなく独立した公開型に置いているのは、意味解析層が「ブロックのどこからどこまでが中身のコードか」を同じ知識に基づいて求められるようにするためである。
-// 両者が別々に判定すると、片方だけを直したときにずれる。
+/// <summary>埋め込みコードブロックの開始・終了キーワードの対応表。</summary>
+/// <remarks>
+/// <para>
+/// 終了キーワードは開始キーワードごとに固定であり、対応関係を取り違えてはならない。
+/// 特に <c>HLSLINCLUDE</c> の終端が <c>ENDHLSL</c> であって <c>ENDINCLUDE</c> ではない点に注意。
+/// </para>
+/// <para>
+/// この表を字句解析ツールの中ではなく独立した公開型に置いているのは、
+/// 意味解析層が「ブロックのどこからどこまでが中身のコードか」を
+/// 同じ知識に基づいて求められるようにするためである。
+/// 両者が別々に判定すると、片方だけを直したときにずれる。
+/// </para>
+/// </remarks>
 internal static class ProgramBlockDelimiters
 {
-    // 認識するブロックの全一覧。
+    /// <summary>認識するブロックの全一覧。</summary>
     public static ImmutableArray<ProgramBlockDelimiter> All { get; } =
     [
         new("CGPROGRAM", "ENDCG", ProgramBlockLanguage.Hlsl, IsIncludeBlock: false),
@@ -44,11 +53,11 @@ internal static class ProgramBlockDelimiters
         new("GLSLINCLUDE", "ENDGLSL", ProgramBlockLanguage.Glsl, IsIncludeBlock: true),
     ];
 
-    // 開始キーワードから定義を引く。
-    // keyword は開始キーワード。
-    // delimiter は見つかった定義。
-    // 見つかった場合は true。
-    // ShaderLab のキーワードは大文字小文字を区別しない。
+    /// <summary>開始キーワードから定義を引く。</summary>
+    /// <param name="keyword">開始キーワード。</param>
+    /// <param name="delimiter">見つかった定義。</param>
+    /// <returns>見つかった場合は <see langword="true"/>。</returns>
+    /// <remarks>ShaderLab のキーワードは大文字小文字を区別しない。</remarks>
     public static bool TryGetByStartKeyword(ReadOnlySpan<char> keyword, out ProgramBlockDelimiter delimiter)
     {
         foreach (ProgramBlockDelimiter candidate in All)
@@ -64,11 +73,11 @@ internal static class ProgramBlockDelimiters
         return false;
     }
 
-    // ブロック全体のテキストから、その定義を引く。
-    // blockText はブロック全体のテキスト。開始キーワードから始まる。
-    // delimiter は見つかった定義。
-    // 見つかった場合は true。
-    // 開始キーワードどうしは互いに接頭辞になっていないため、先頭一致の判定だけで一意に決まる。
+    /// <summary>ブロック全体のテキストから、その定義を引く。</summary>
+    /// <param name="blockText">ブロック全体のテキスト。開始キーワードから始まる。</param>
+    /// <param name="delimiter">見つかった定義。</param>
+    /// <returns>見つかった場合は <see langword="true"/>。</returns>
+    /// <remarks>開始キーワードどうしは互いに接頭辞になっていないため、先頭一致の判定だけで一意に決まる。</remarks>
     public static bool TryGetByBlockText(string blockText, out ProgramBlockDelimiter delimiter)
     {
         ArgumentNullException.ThrowIfNull(blockText);

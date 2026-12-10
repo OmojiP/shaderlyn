@@ -9,23 +9,37 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 組み込み関数の、定数でなければならない実引数と、その値の範囲を検査する (GL0303 / GL0304)。
-// glslang 16.6.0 の ParseHelper.cpp の builtInOpCheck のうち、実引数の定数と値の検査を移したもの。
-// テクセルのオフセット (textureOffset などの offset)、textureGather の成分の番号、textureGatherOffsets のオフセット、サブグループのクラスターの大きさ、SPIR-V 1.5 より前の subgroupBroadcast の id、rayQueryGetIntersection* の committed を見る。
-// スコープとセマンティクスを取るアトミックとバリアの関数 (GL_KHR_memory_scope_semantics) は、それらの実引数が定数か、セマンティクスの組み合わせが正しいかも見る (GL0314。
-// glslang の memorySemanticsCheck)。
-// 定数でないと言い切れる式 (const でない変数・仮引数を使う式) だけを報告する。分からない式は報告しない。
-// 値は glslang の既定の資源の上限 (gl_MinProgramTexelOffset = -8、gl_MaxProgramTexelOffset = 7) で確かめる。
+/// <summary>
+/// 組み込み関数の、定数でなければならない実引数と、その値の範囲を検査する (GL0303 / GL0304)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>builtInOpCheck</c> のうち、実引数の定数と値の検査を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// テクセルのオフセット (<c>textureOffset</c> などの <c>offset</c>)、<c>textureGather</c> の成分の番号、<c>textureGatherOffsets</c> のオフセット、
+/// サブグループのクラスターの大きさ、SPIR-V 1.5 より前の <c>subgroupBroadcast</c> の id、<c>rayQueryGetIntersection*</c> の committed を見る。
+/// </para>
+/// <para>
+/// スコープとセマンティクスを取るアトミックとバリアの関数 (<c>GL_KHR_memory_scope_semantics</c>) は、それらの実引数が定数か、
+/// セマンティクスの組み合わせが正しいかも見る (GL0314。glslang の <c>memorySemanticsCheck</c>)。
+/// </para>
+/// <para>
+/// 定数でないと言い切れる式 (<c>const</c> でない変数・仮引数を使う式) だけを報告する。分からない式は報告しない。
+/// 値は glslang の既定の資源の上限 (<c>gl_MinProgramTexelOffset</c> = -8、<c>gl_MaxProgramTexelOffset</c> = 7) で確かめる。
+/// </para>
+/// </remarks>
 internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
 {
     private const int MinProgramTexelOffset = -8;
     private const int MaxProgramTexelOffset = 7;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.ConstantArgumentRequired, GlslRuleDescriptors.ArgumentOutOfRange, GlslRuleDescriptors.InvalidMemorySemantics];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -61,7 +75,7 @@ internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 1 つの木の組み込み関数の呼び出しを検査する。
+    /// <summary>1 つの木の組み込み関数の呼び出しを検査する。</summary>
     private sealed class Checker(GlslRequirements requirement, GlslTypeSystem types, ExpressionTypeBinder binder)
     {
         private readonly GlslConstantEvaluator _evaluator = new(binder);
@@ -107,7 +121,7 @@ internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             CheckMemorySemantics(at, name, arguments);
         }
 
-        // メモリのセマンティクスの定数 (glslang の Initialize.cpp と同じ値)。
+        /// <summary>メモリのセマンティクスの定数 (glslang の Initialize.cpp と同じ値)。</summary>
         private static readonly Dictionary<string, long> SemanticsConstants = new(StringComparer.Ordinal)
         {
             ["gl_SemanticsRelaxed"] = 0x0,
@@ -132,8 +146,10 @@ internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
         private const long Volatile = 0x8000;
         private const long MemoryOrder = Acquire | Release | AcquireRelease;
 
-        // スコープとセマンティクスを取るアトミックとバリアの関数の、最初の定数の実引数と、記憶域のセマンティクスとセマンティクスの位置(glslang の memorySemanticsCheck)。
-        // 比較と交換の関数は、等しくないときの組 (semStorageUnequal、semUnequal) も持つ。
+        /// <summary>
+        /// スコープとセマンティクスを取るアトミックとバリアの関数の、最初の定数の実引数と、記憶域のセマンティクスとセマンティクスの位置
+        /// (glslang の memorySemanticsCheck)。比較と交換の関数は、等しくないときの組 (semStorageUnequal、semUnequal) も持つ。
+        /// </summary>
         private (int First, int Storage, int Semantics, int Storage2, int Semantics2)? SemanticsOperands(string name, ExpressionSyntax[] arguments)
         {
             bool multisample = name.StartsWith("imageAtomic", StringComparison.Ordinal)
@@ -157,7 +173,7 @@ internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             };
         }
 
-        // スコープとセマンティクスの実引数を検査する (glslang の memorySemanticsCheck)。
+        /// <summary>スコープとセマンティクスの実引数を検査する (glslang の memorySemanticsCheck)。</summary>
         private void CheckMemorySemantics(ShaderSyntaxToken at, string name, ExpressionSyntax[] arguments)
         {
             if (SemanticsOperands(name, arguments) is not { } operands)
@@ -294,7 +310,7 @@ internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             static bool IsSingleOrder(long value) => (value & MemoryOrder) is var order && (order & (order - 1)) == 0;
         }
 
-        // セマンティクスの実引数の値。gl_Semantics* の定数と、その | の組み合わせ。分からなければ null。
+        /// <summary>セマンティクスの実引数の値。gl_Semantics* の定数と、その | の組み合わせ。分からなければ <see langword="null"/>。</summary>
         private long? SemanticsValue(ExpressionSyntax expression) => expression switch
         {
             ParenthesizedExpressionSyntax parenthesized => SemanticsValue(parenthesized.Expression),
@@ -304,7 +320,7 @@ internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             _ => _evaluator.Evaluate(expression) is { Kind: GlslConstantKind.Int or GlslConstantKind.Uint } constant ? constant.Integer : null,
         };
 
-        // テクセルのオフセットの実引数の位置 (glslang の builtInOpCheck の EOpTextureOffset など)。
+        /// <summary>テクセルのオフセットの実引数の位置 (glslang の builtInOpCheck の EOpTextureOffset など)。</summary>
         private int? TexelOffsetIndex(string name, ExpressionSyntax[] arguments)
         {
             int? index = name switch
@@ -350,7 +366,7 @@ internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // textureGather の成分の番号と、textureGatherOffsets のオフセット。
+        /// <summary><c>textureGather</c> の成分の番号と、<c>textureGatherOffsets</c> のオフセット。</summary>
         private void CheckGather(ShaderSyntaxToken at, string name, ExpressionSyntax[] arguments)
         {
             bool shadow = SamplerOf(arguments) is { } sampler && sampler.Contains("Shadow", StringComparison.Ordinal);
@@ -385,7 +401,7 @@ internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // サブグループのクラスターの大きさ。1 以上の 2 のべき乗の定数でなければならない。
+        /// <summary>サブグループのクラスターの大きさ。1 以上の 2 のべき乗の定数でなければならない。</summary>
         private void CheckClusterSize(ShaderSyntaxToken at, ExpressionSyntax size)
         {
             if (_evaluator.IsCertainlyNotConstant(size))

@@ -120,15 +120,15 @@ public sealed partial record DiagnosticDescriptor
     /// <returns>デバッグ用の文字列表現。</returns>
     public override string ToString() => $"{Id}: {Title}";
 
-    // ルール ID の書式を検証する正規表現。
-    // コンパイル済みの正規表現。
+    /// <summary>ルール ID の書式を検証する正規表現。</summary>
+    /// <returns>コンパイル済みの正規表現。</returns>
     [GeneratedRegex(@"^(?<prefix>[A-Z]+)(?<number>[0-9]{4})$", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
 
-    // 書式が必要とする引数の数を数える。
-    // format は対象の書式。
-    // 必要な引数の数。穴が無ければ 0。
-    // 番号は飛んでいてもよい。{2} だけを使う書式は引数を 3 個必要とする。string.Format がそう振る舞うので、それに合わせる。
+    /// <summary>書式が必要とする引数の数を数える。</summary>
+    /// <param name="format">対象の書式。</param>
+    /// <returns>必要な引数の数。穴が無ければ 0。</returns>
+    /// <remarks>番号は飛んでいてもよい。<c>{2}</c> だけを使う書式は引数を 3 個必要とする。<c>string.Format</c> がそう振る舞うので、それに合わせる。</remarks>
     private static int CountPlaceholders(string format)
     {
         int required = 0;

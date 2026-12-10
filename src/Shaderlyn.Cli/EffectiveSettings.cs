@@ -8,8 +8,13 @@ using Shaderlyn.Cli.Environments;
 
 namespace Shaderlyn.Cli;
 
-// コマンドライン引数と設定ファイルを突き合わせた、実行時の設定一式。
-// コマンドラインの指定が設定ファイルより優先される。設定ファイルはプロジェクトの既定を書く場所であり、コマンドラインはその場限りの上書きだからである。逆にすると、一時的に別の設定で試すことができなくなる。
+/// <summary>コマンドライン引数と設定ファイルを突き合わせた、実行時の設定一式。</summary>
+/// <remarks>
+/// コマンドラインの指定が設定ファイルより優先される。
+/// 設定ファイルはプロジェクトの既定を書く場所であり、
+/// コマンドラインはその場限りの上書きだからである。
+/// 逆にすると、一時的に別の設定で試すことができなくなる。
+/// </remarks>
 internal sealed class EffectiveSettings
 {
     private EffectiveSettings(
@@ -30,60 +35,64 @@ internal sealed class EffectiveSettings
         ConfigurationDiagnostics = configurationDiagnostics;
     }
 
-    // 読み込んだ設定ファイルの内容。
+    /// <summary>読み込んだ設定ファイルの内容。</summary>
     public ShaderlynConfiguration Configuration { get; }
 
-    // 設定ファイルを探し始めたフォルダー。探さなかった場合 (--config / --no-config) は null。
+    /// <summary>設定ファイルを探し始めたフォルダー。探さなかった場合 (<c>--config</c> / <c>--no-config</c>) は <see langword="null"/>。</summary>
     public string? ConfigurationSearchDirectory { get; private init; }
 
-    // コマンドラインで指定した、Unity の環境だけのオプション (--profile など)。
-    // Unity 以外の環境で指定していればエラーにする。黙って無視すると、効いていると思い込ませる。
+    /// <summary>コマンドラインで指定した、Unity の環境だけのオプション (<c>--profile</c> など)。</summary>
+    /// <remarks>Unity 以外の環境で指定していればエラーにする。黙って無視すると、効いていると思い込ませる。</remarks>
     public ImmutableArray<string> UnityOnlyCommandLineOptions { get; private init; } = [];
 
-    // Unity プロジェクトのルート (--unity-project、無ければ設定ファイルの unity: project)。Unity 以外の環境では null。
+    /// <summary>
+    /// Unity プロジェクトのルート (<c>--unity-project</c>、無ければ設定ファイルの <c>unity: project</c>)。Unity 以外の環境では <see langword="null"/>。
+    /// </summary>
     public string? UnityProjectPath { get; private init; }
 
-    // 設定ファイルに書いていないエンジンとプロジェクトを探した結果 (--env と言語サーバーの記録に出す)。探さなかった場合は null。
+    /// <summary>設定ファイルに書いていないエンジンとプロジェクトを探した結果 (<c>--env</c> と言語サーバーの記録に出す)。探さなかった場合は <see langword="null"/>。</summary>
     internal Unreal.UnrealLocations? UnrealLocations { get; private init; }
 
-    // 自前のホストが足した環境。
+    /// <summary>自前のホストが足した環境。</summary>
     public ImmutableArray<HostEnvironment> HostEnvironments { get; private init; } = [];
 
-    // 環境を指定しない場合に使用する環境。
+    /// <summary>環境を指定しない場合に使用する環境。</summary>
     public const string DefaultEnvironment = "unity";
 
-    // 解析する環境の名前 (設定ファイルの environment、無ければ DefaultEnvironment)。
+    /// <summary>解析する環境の名前 (設定ファイルの <c>environment</c>、無ければ <see cref="DefaultEnvironment"/>)。</summary>
     public string Environment { get; }
 
-    // 設定ファイルの environment で環境を決めているか。
-    // 決めていなければ、.usf・.ush を Unreal Engine の環境で解析する (Environments.AnalysisSettings.EnvironmentForFile)。
+    /// <summary>
+    /// 設定ファイルの <c>environment</c> で環境を決めているか。
+    /// 決めていなければ、<c>.usf</c>・<c>.ush</c> を Unreal Engine の環境で解析する (<see cref="Environments.AnalysisSettings.EnvironmentForFile"/>)。
+    /// </summary>
     public bool EnvironmentInConfiguration => Configuration.Environment is not null;
 
-    // 適用するレンダーパイプラインプロファイルの名前。
+    /// <summary>適用するレンダーパイプラインプロファイルの名前。</summary>
     public string Profile { get; }
 
-    // #include の探索パス。
+    /// <summary><c>#include</c> の探索パス。</summary>
     public ImmutableArray<string> IncludePaths { get; }
 
-    // 定義済みとするマクロ。
+    /// <summary>定義済みとするマクロ。</summary>
     public ImmutableArray<string> Defines { get; }
 
-    // 解析の実行時設定。
+    /// <summary>解析の実行時設定。</summary>
     public AnalyzerOptions AnalyzerOptions { get; }
 
-    // 設定ファイルの問題を表す診断。
-    // 通常の指摘と同じ形で出力へ混ぜる。設定の誤りは、解析結果と同じ場所に同じ形式で出てはじめて気づかれる。
+    /// <summary>設定ファイルの問題を表す診断。</summary>
+    /// <remarks>通常の指摘と同じ形で出力へ混ぜる。設定の誤りは、解析結果と同じ場所に同じ形式で出てはじめて気づかれる。</remarks>
     public ImmutableArray<Diagnostic> ConfigurationDiagnostics { get; }
 
-    // コマンドライン引数から実行時の設定を組み立てる。
-    // options はコマンドライン引数の解析結果。
-    // 組み立てた設定。
+    /// <summary>コマンドライン引数から実行時の設定を組み立てる。</summary>
+    /// <param name="options">コマンドライン引数の解析結果。</param>
+    /// <returns>組み立てた設定。</returns>
     public static EffectiveSettings Create(CommandLineOptions options) => Create(options, []);
 
-    // コマンドライン引数と、自前のホストが足した環境から実行時の設定を組み立てる。
-    // options はコマンドライン引数の解析結果。
-    // hostEnvironments は自前のホストが足した環境。
-    // 組み立てた設定。
+    /// <summary>コマンドライン引数と、自前のホストが足した環境から実行時の設定を組み立てる。</summary>
+    /// <param name="options">コマンドライン引数の解析結果。</param>
+    /// <param name="hostEnvironments">自前のホストが足した環境。</param>
+    /// <returns>組み立てた設定。</returns>
     public static EffectiveSettings Create(CommandLineOptions options, ImmutableArray<HostEnvironment> hostEnvironments)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -185,10 +194,13 @@ internal sealed class EffectiveSettings
         };
     }
 
-    // 出力に出す指摘の最低の重要度を決める。
-    // format は出力形式。
-    // commandLine はコマンドラインの --min-severity。指定が無ければ null。
-    // コマンドラインの指定、設定ファイルのその形式の値、設定ファイルのすべての形式の値の順に、最初にあるもの。どれも無ければ DiagnosticSeverity.Info (すべて出す)。
+    /// <summary>出力に出す指摘の最低の重要度を決める。</summary>
+    /// <param name="format">出力形式。</param>
+    /// <param name="commandLine">コマンドラインの <c>--min-severity</c>。指定が無ければ <see langword="null"/>。</param>
+    /// <returns>
+    /// コマンドラインの指定、設定ファイルのその形式の値、設定ファイルのすべての形式の値の順に、最初にあるもの。
+    /// どれも無ければ <see cref="DiagnosticSeverity.Info"/> (すべて出す)。
+    /// </returns>
     public DiagnosticSeverity GetMinimumReportedSeverity(OutputFormat format, DiagnosticSeverity? commandLine)
     {
         if (commandLine is { } severity)
@@ -203,25 +215,25 @@ internal sealed class EffectiveSettings
             : DiagnosticSeverity.Info;
     }
 
-    // ヘッダの中の指摘に、取り込んだ経路をどこまで出すかを決める。
-    // commandLine はコマンドラインの --include-trace。指定が無ければ null。
-    // コマンドラインの指定、設定ファイルの report: include-trace の順に、最初にあるもの。どちらも無ければ最初の 1 本。
+    /// <summary>ヘッダの中の指摘に、取り込んだ経路をどこまで出すかを決める。</summary>
+    /// <param name="commandLine">コマンドラインの <c>--include-trace</c>。指定が無ければ <see langword="null"/>。</param>
+    /// <returns>コマンドラインの指定、設定ファイルの <c>report: include-trace</c> の順に、最初にあるもの。どちらも無ければ最初の 1 本。</returns>
     public Reporting.IncludeTraceMode GetIncludeTrace(Reporting.IncludeTraceMode? commandLine)
         => commandLine
            ?? Reporting.IncludeTraceModes.TryParse(Configuration.ReportIncludeTrace)
            ?? Reporting.IncludeTraceMode.First;
 
-    // フォルダーから上へ辿って、設定ファイルを探す。
-    // directory は探し始めるフォルダー。
-    // 見つかった設定ファイルのパス。無ければ null。
-    // 言語サーバーが、開いたファイルごとに使う設定を決めるのに使う。CLI と同じ探し方である。
+    /// <summary>フォルダーから上へ辿って、設定ファイルを探す。</summary>
+    /// <param name="directory">探し始めるフォルダー。</param>
+    /// <returns>見つかった設定ファイルのパス。無ければ <see langword="null"/>。</returns>
+    /// <remarks>言語サーバーが、開いたファイルごとに使う設定を決めるのに使う。CLI と同じ探し方である。</remarks>
     public static string? FindConfigurationFile(string directory) => ConfigurationLoader.FindConfigurationFile(directory);
 
-    // 設定ファイルを読み込む。
-    // options はコマンドライン引数の解析結果。
-    // searchDirectory は探し始めたフォルダー。探さなかった場合は null。
-    // 読み込んだ設定。見つからない場合は空の設定。
-    // 明示的な指定が無い場合は、最初の解析対象から上のフォルダーへ辿って探す。リポジトリのルートに置いておけば、どのフォルダーから実行しても同じ設定が使われる。
+    /// <summary>設定ファイルを読み込む。</summary>
+    /// <param name="options">コマンドライン引数の解析結果。</param>
+    /// <param name="searchDirectory">探し始めたフォルダー。探さなかった場合は <see langword="null"/>。</param>
+    /// <returns>読み込んだ設定。見つからない場合は空の設定。</returns>
+    /// <remarks>明示的な指定が無い場合は、最初の解析対象から上のフォルダーへ辿って探す。リポジトリのルートに置いておけば、どのフォルダーから実行しても同じ設定が使われる。</remarks>
     private static ShaderlynConfiguration LoadConfiguration(CommandLineOptions options, out string? searchDirectory)
     {
         searchDirectory = null;
@@ -247,8 +259,8 @@ internal sealed class EffectiveSettings
             : ShaderlynConfiguration.Empty;
     }
 
-    // パスを含むフォルダーを求める。
-    // フォルダーのパス。
+    /// <summary>パスを含むフォルダーを求める。</summary>
+    /// <returns>フォルダーのパス。</returns>
     private static string GetDirectory(string path)
     {
         try
@@ -262,12 +274,18 @@ internal sealed class EffectiveSettings
         }
     }
 
-    // 設定ファイルの rules: に書いた、どのルールにも無い ID を伝える。
-    // knownRuleIds はルールの ID (組み込みと自作のルール、解析基盤とツールのもの。RuleCatalog.GetAllRules)。
-    // 知らない ID ごとの診断。書いた行を指す。
-    // 知らない ID の設定は、黙って効かない。 重要度を変えたつもりのルールがそのまま出て、無効にしたつもりのルールも出る。
-    // 綴りの誤りと、ID を変えたルール (0.3.1 の HL から CF への振り直し) の書き残しを見つけるために伝える。
-    // ルールの一覧はアナライザから決まるので、設定を作るとき (Create(CommandLineOptions, ImmutableArray{HostEnvironment})) ではなく、アナライザを知っている側が呼ぶ。
+    /// <summary>設定ファイルの <c>rules:</c> に書いた、どのルールにも無い ID を伝える。</summary>
+    /// <param name="knownRuleIds">ルールの ID (組み込みと自作のルール、解析基盤とツールのもの。<see cref="RuleCatalog.GetAllRules"/>)。</param>
+    /// <returns>知らない ID ごとの診断。書いた行を指す。</returns>
+    /// <remarks>
+    /// <para>
+    /// 知らない ID の設定は、黙って効かない。 重要度を変えたつもりのルールがそのまま出て、無効にしたつもりのルールも出る。
+    /// 綴りの誤りと、ID を変えたルール (0.3.1 の HL から CF への振り直し) の書き残しを見つけるために伝える。
+    /// </para>
+    /// <para>
+    /// ルールの一覧はアナライザから決まるので、設定を作るとき (<see cref="Create(CommandLineOptions, ImmutableArray{HostEnvironment})"/>) ではなく、アナライザを知っている側が呼ぶ。
+    /// </para>
+    /// </remarks>
     public ImmutableArray<Diagnostic> FindUnknownRules(IReadOnlySet<string> knownRuleIds)
     {
         ArgumentNullException.ThrowIfNull(knownRuleIds);
@@ -324,10 +342,10 @@ internal sealed class EffectiveSettings
         return diagnostics.ToImmutable();
     }
 
-    // 設定ファイルの問題を診断へ変換する。
-    // configuration は読み込んだ設定。
-    // 変換した診断。
-    // 設定ファイル自身の位置を指す。行番号を持たせるために、設定ファイルの内容からソーステキストを作り直している。
+    /// <summary>設定ファイルの問題を診断へ変換する。</summary>
+    /// <param name="configuration">読み込んだ設定。</param>
+    /// <returns>変換した診断。</returns>
+    /// <remarks>設定ファイル自身の位置を指す。行番号を持たせるために、設定ファイルの内容からソーステキストを作り直している。</remarks>
     private static ImmutableArray<Diagnostic> CreateConfigurationDiagnostics(
         ShaderlynConfiguration configuration)
     {

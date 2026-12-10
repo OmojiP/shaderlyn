@@ -10,8 +10,8 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// Unity がパスをどのコンパイラでコンパイルするかの判定 (UnityCompilerSelection) の検証。
-// 期待値は Unity 2022.3〜6.6 の実測 (ShaderProbePack、HLSL_Compatibility_Findings.md) から取った。
+/// <summary> Unity がパスをどのコンパイラでコンパイルするかの判定 (<see cref="UnityCompilerSelection"/>) の検証。</summary>
+/// <remarks>期待値は Unity 2022.3〜6.6 の実測 (ShaderProbePack、HLSL_Compatibility_Findings.md) から取った。</remarks>
 public sealed class UnityCompilerSelectionTests
 {
     [Theory]
@@ -106,10 +106,10 @@ public sealed class UnityCompilerSelectionTests
         }
     }
 
-    // #pragma と Unity のバージョンごとの判定。DX11 と DX12 を対象にする。
-    // pragmas は#pragma の行 (| で区切る)。
-    // version はUnity のバージョン。
-    // expected は期待するコンパイル先 (| で区切る)。
+    /// <summary> <c>#pragma</c> と Unity のバージョンごとの判定。DX11 と DX12 を対象にする。</summary>
+    /// <param name="pragmas"><c>#pragma</c> の行 (<c>|</c> で区切る)。</param>
+    /// <param name="version">Unity のバージョン。</param>
+    /// <param name="expected">期待するコンパイル先 (<c>|</c> で区切る)。</param>
     [Theory]
     [InlineData("", "6.3", "dx11: FXC|dx12: FXC")]
     [InlineData("use_dxc", "6.3", "dx11: DXC (HLSL 2018) (この API では使用できない、6.5 以前の #pragma use_dxc は DX11 も DXC にするので、DX11 では使用できない)|dx12: DXC (HLSL 2018) (#pragma use_dxc)")]
@@ -248,7 +248,7 @@ public sealed class UnityCompilerSelectionTests
         Assert.All(compilation.Programs, p => Assert.Empty(p.Tree.Hlsl().CompileTargets));
     }
 
-    // #pragma の行からコンパイル先を決める。
+    /// <summary><c>#pragma</c> の行からコンパイル先を決める。</summary>
     private static ImmutableArray<HlslCompileTarget> Select(string pragmas, UnityOptions options, bool isCompute)
     {
         string code = string.Join("\n", pragmas.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(p => "#pragma " + p)) + "\nfloat4 f() { return 0; }\n";
@@ -259,7 +259,7 @@ public sealed class UnityCompilerSelectionTests
 
     private static string Describe(ImmutableArray<HlslCompileTarget> targets) => string.Join("|", targets.Select(t => t.Describe()));
 
-    // enum を使うシェーダーを解析する。
+    /// <summary>enum を使うシェーダーを解析する。</summary>
     private static ImmutableArray<Diagnostic> Analyze(string pragma, out ImmutableArray<HlslCompileTarget> targets)
     {
         string source = $$"""

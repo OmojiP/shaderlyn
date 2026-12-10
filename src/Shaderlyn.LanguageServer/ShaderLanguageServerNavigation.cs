@@ -10,10 +10,11 @@ namespace Shaderlyn.LanguageServer;
 /// <remarks>補完・呼び出しの案内・参照の一覧・名前の変更は、どれも「カーソルの下の名前は何か」を起点にする。起点の取り出しを 1 か所に置き、応答の組み立てだけをそれぞれで書く。</remarks>
 public sealed partial class ShaderLanguageServer
 {
-    // その位置で書ける名前を返す。
-    // request は文書とモデル。文書が開かれていなければ null。
-    // cancellationToken は中断の合図。
-    // 応答を書き終えるまでの待ち。
+    /// <summary>その位置で書ける名前を返す。</summary>
+    /// <param name="message">受け取った要求。</param>
+    /// <param name="request">文書とモデル。文書が開かれていなければ <see langword="null"/>。</param>
+    /// <param name="cancellationToken">中断の合図。</param>
+    /// <returns>応答を書き終えるまでの待ち。</returns>
     private async Task OnCompletionAsync(JsonElement message, ModelRequest? request, CancellationToken cancellationToken)
     {
         ImmutableArray<CompletionItem> items = [];
@@ -76,10 +77,11 @@ public sealed partial class ShaderLanguageServer
             cancellationToken).ConfigureAwait(false);
     }
 
-    // 呼び出しの途中で、その関数の形を返す。
-    // request は文書とモデル。文書が開かれていなければ null。
-    // cancellationToken は中断の合図。
-    // 応答を書き終えるまでの待ち。
+    /// <summary>呼び出しの途中で、その関数の形を返す。</summary>
+    /// <param name="message">受け取った要求。</param>
+    /// <param name="request">文書とモデル。文書が開かれていなければ <see langword="null"/>。</param>
+    /// <param name="cancellationToken">中断の合図。</param>
+    /// <returns>応答を書き終えるまでの待ち。</returns>
     private async Task OnSignatureHelpAsync(JsonElement message, ModelRequest? request, CancellationToken cancellationToken)
     {
         SignatureHelp? help = null;
@@ -142,10 +144,11 @@ public sealed partial class ShaderLanguageServer
             cancellationToken).ConfigureAwait(false);
     }
 
-    // カーソルの下の名前が現れる場所をすべて返す。
-    // request は文書とモデル。文書が開かれていなければ null。
-    // cancellationToken は中断の合図。
-    // 応答を書き終えるまでの待ち。
+    /// <summary>カーソルの下の名前が現れる場所をすべて返す。</summary>
+    /// <param name="message">受け取った要求。</param>
+    /// <param name="request">文書とモデル。文書が開かれていなければ <see langword="null"/>。</param>
+    /// <param name="cancellationToken">中断の合図。</param>
+    /// <returns>応答を書き終えるまでの待ち。</returns>
     private async Task OnReferencesAsync(JsonElement message, ModelRequest? request, CancellationToken cancellationToken)
     {
         ImmutableArray<TextSpan> spans = [];
@@ -190,11 +193,12 @@ public sealed partial class ShaderLanguageServer
             cancellationToken).ConfigureAwait(false);
     }
 
-    // カーソルの下の名前を書き換える編集を返す。
-    // request は文書とモデル。文書が開かれていなければ null。
-    // cancellationToken は中断の合図。
-    // 応答を書き終えるまでの待ち。
-    // 書き換えるのはこのファイルの中だけである。取り込んだヘッダの名前まで書き換えると、このファイルからは見えない場所を壊す。
+    /// <summary>カーソルの下の名前を書き換える編集を返す。</summary>
+    /// <param name="message">受け取った要求。</param>
+    /// <param name="request">文書とモデル。文書が開かれていなければ <see langword="null"/>。</param>
+    /// <param name="cancellationToken">中断の合図。</param>
+    /// <returns>応答を書き終えるまでの待ち。</returns>
+    /// <remarks>書き換えるのはこのファイルの中だけである。取り込んだヘッダの名前まで書き換えると、このファイルからは見えない場所を壊す。</remarks>
     private async Task OnRenameAsync(JsonElement message, ModelRequest? request, CancellationToken cancellationToken)
     {
         ImmutableArray<TextSpan> spans = [];
@@ -252,9 +256,10 @@ public sealed partial class ShaderLanguageServer
             cancellationToken).ConfigureAwait(false);
     }
 
-    // 範囲を書き出す。
-    // document は対象のスクリプト。
-    // span は対象の範囲。
+    /// <summary>範囲を書き出す。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="document">対象のスクリプト。</param>
+    /// <param name="span">対象の範囲。</param>
     private static void WriteRange(Utf8JsonWriter writer, OpenDocument document, TextSpan span)
     {
         LinePositionSpan lines = document.Text.GetLinePositionSpan(span);

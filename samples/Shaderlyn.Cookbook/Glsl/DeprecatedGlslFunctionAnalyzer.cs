@@ -5,10 +5,17 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// GLSL の古い組み込み関数 (texture2D・textureCube など) の呼び出しを報告する。
-// GLSL だけに当てる例である。 Languages を ShaderLanguages.Glsl にすると、.vert・.frag などの GLSL のファイルだけが渡ってくる。HLSL のファイルには当たらない。
-// これらは GLSL 1.30 で非推奨になり、core プロファイルと GLSL ES 3.00 では使用できない。
-// 利用者が同じ名前の関数を定義している場合は報告しない (呼び出しが組み込みでなく利用者の関数に解決する)。
+/// <summary> GLSL の古い組み込み関数 (<c>texture2D</c>・<c>textureCube</c> など) の呼び出しを報告する。</summary>
+/// <remarks>
+/// <para>
+/// GLSL だけに当てる例である。 <see cref="Languages"/> を <see cref="ShaderLanguages.Glsl"/> にすると、
+/// <c>.vert</c>・<c>.frag</c> などの GLSL のファイルだけが渡ってくる。HLSL のファイルには当たらない。
+/// </para>
+/// <para>
+/// これらは GLSL 1.30 で非推奨になり、core プロファイルと GLSL ES 3.00 では使用できない。
+/// 利用者が同じ名前の関数を定義している場合は報告しない (呼び出しが組み込みでなく利用者の関数に解決する)。
+/// </para>
+/// </remarks>
 public sealed class DeprecatedGlslFunctionAnalyzer : ShaderRuleAnalyzer
 {
     private static readonly ImmutableDictionary<string, string> Replacements = new Dictionary<string, string>

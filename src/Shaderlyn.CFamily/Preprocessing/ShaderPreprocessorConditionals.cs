@@ -8,130 +8,182 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-// 条件付きコンパイル。#if / #ifdef / #elif / #else / #endif の状態と、条件式の評価。
+/// <summary>条件付きコンパイル。#if / #ifdef / #elif / #else / #endif の状態と、条件式の評価。</summary>
 internal sealed partial class ShaderPreprocessor
 {
     // --------------------------------------------------------------------
     // 条件付きコンパイル
     // --------------------------------------------------------------------
 
-    // 1 つの #if ブロックの状態。
-    // Directive はこの状態を作った指令のトークン。診断の位置に使う。
+    /// <summary> 1 つの <c>#if</c> ブロックの状態。</summary>
+    /// <param name="Directive">この状態を作った指令のトークン。診断の位置に使う。</param>
     private sealed record ConditionalState(ShaderSyntaxToken Directive)
     {
-        // 現在の分岐が有効かどうか。
+        /// <summary>現在の分岐が有効かどうか。</summary>
         public bool IsBranchActive { get; set; }
 
-        // これまでにいずれかの分岐が採用されたかどうか。
+        /// <summary>これまでにいずれかの分岐が採用されたかどうか。</summary>
         public bool HasTakenBranch { get; set; }
 
-        // 採用した分岐の指令名のトークン (if・elif・else)。まだ採用していなければ null。
-        // 単位を書き換えるときに、目印から後ろで処理した並べない領域の、通った分岐を残すために使用する (TryRewriteEnclosingUnit)。
+        /// <summary>
+        /// 採用した分岐の指令名のトークン (<c>if</c>・<c>elif</c>・<c>else</c>)。まだ採用していなければ <see langword="null"/>。
+        /// 単位を書き換えるときに、目印から後ろで処理した並べない領域の、通った分岐を残すために使用する (<see cref="TryRewriteEnclosingUnit"/>)。
+        /// </summary>
         public ShaderSyntaxToken? TakenBranch { get; set; }
 
-        // このブロックの中の、ヘッダの #define と #undef を、定義の条件 (DefinitionBranch) で記録するか。
-        // 巻き上げで補えるかもしれない領域 (FindHoistableDefinitions) のブロックと、その中で開いたブロックだけが立てる。
+        /// <summary>
+        /// このブロックの中の、ヘッダの <c>#define</c> と <c>#undef</c> を、定義の条件 (<see cref="DefinitionBranch"/>) で記録するか。
+        /// 巻き上げで補えるかもしれない領域 (<see cref="FindHoistableDefinitions"/>) のブロックと、その中で開いたブロックだけが立てる。
+        /// </summary>
         public bool RecordsDefinitions { get; set; }
 
-        // 定義を記録するための、今の分岐の条件。並べたかによらず、分岐に書かれた条件で表す。
+        /// <summary>定義を記録するための、今の分岐の条件。並べたかによらず、分岐に書かれた条件で表す。</summary>
         public SymbolCondition DefinitionBranch { get; set; } = SymbolCondition.Always;
 
-        // 定義を記録するための、まだ通っていない分岐の条件 (それまでの分岐がすべて偽)。
+        /// <summary>定義を記録するための、まだ通っていない分岐の条件 (それまでの分岐がすべて偽)。</summary>
         public SymbolCondition DefinitionRemaining { get; set; } = SymbolCondition.Always;
 
-        // 親が非活性であるために、このブロック全体が非活性かどうか。
+        /// <summary>親が非活性であるために、このブロック全体が非活性かどうか。</summary>
         public bool IsParentSkipping { get; init; }
 
-        // #else を通過済みかどうか。
+        /// <summary><c>#else</c> を通過済みかどうか。</summary>
         public bool SeenElse { get; set; }
 
-        // 今の分岐が、外側の並べた分岐と合わせてどの構成でも通らない分岐かどうか (IsPossibleBranch)。
-        // 構成によらない条件で読み飛ばす分岐と同じく、中の #if を並べられなかったとは数えない (IsInStaticSkippedBranch)。
-        // 仮引数の #if を関数の外へ巻き上げると、本体の同じ条件の #if の分岐がこの形になる (TryRewriteEnclosingUnit)。
+        /// <summary>今の分岐が、外側の並べた分岐と合わせてどの構成でも通らない分岐かどうか (<see cref="IsPossibleBranch"/>)。</summary>
+        /// <remarks>
+        /// 構成によらない条件で読み飛ばす分岐と同じく、中の <c>#if</c> を並べられなかったとは数えない (<see cref="IsInStaticSkippedBranch"/>)。
+        /// 仮引数の <c>#if</c> を関数の外へ巻き上げると、本体の同じ条件の <c>#if</c> の分岐がこの形になる (<see cref="TryRewriteEnclosingUnit"/>)。
+        /// </remarks>
         public bool IsImpossibleBranch { get; set; }
 
-        // この連なりの条件が、構成によって結果が変わるものを参照しているかどうか。
-        // 参照していない条件は、単一構成で決めた分岐がどの構成でも通る分岐である。インクルードガードや #if SHADER_TARGET >= 30 がこれにあたる。
-        // その中にあるシンボルの条件は、外側を気にせず並べてよく、その中の #define は構成によって定義が変わるマクロではない。
-        // #elif のどれか 1 つでも参照していれば、連なり全体を参照しているものとする。
+        /// <summary>この連なりの条件が、構成によって結果が変わるものを参照しているかどうか。</summary>
+        /// <remarks>
+        /// <para>
+        /// 参照していない条件は、単一構成で決めた分岐がどの構成でも通る分岐である。
+        /// インクルードガードや <c>#if SHADER_TARGET &gt;= 30</c> がこれにあたる。
+        /// その中にあるシンボルの条件は、外側を気にせず並べてよく、
+        /// その中の <c>#define</c> は構成によって定義が変わるマクロではない。
+        /// </para>
+        /// <para>
+        /// <c>#elif</c> のどれか 1 つでも参照していれば、連なり全体を参照しているものとする。
+        /// </para>
+        /// </remarks>
         public bool IsConfigurationDependent { get; set; }
 
-        // 今の分岐に付ける条件。付けない (この分岐を残さない) 場合は null。
-        // #ifdef _NORMALMAP の側では _NORMALMAP、その #else の側では !_NORMALMAP になる。
+        /// <summary>今の分岐に付ける条件。付けない (この分岐を残さない) 場合は <see langword="null"/>。</summary>
+        /// <remarks> <c>#ifdef _NORMALMAP</c> の側では <c>_NORMALMAP</c>、その <c>#else</c> の側では <c>!_NORMALMAP</c> になる。</remarks>
         public SymbolCondition? KeptCondition { get; set; }
 
-        // この領域の分岐をすべて残すかどうか。
-        // KeptCondition と分けているのは、どの構成でも通らない分岐 (#elif の条件が偽で確定した側) では条件を付けずに読み飛ばすためである。
-        // そこでも領域そのものは残す扱いのままにしておかないと、その次の #else に条件を付けられなくなる。
-        // 前の分岐がどれも構成によらず外れた #elif から、残し始めることがある (StartFoldingAtElif)。
+        /// <summary>この領域の分岐をすべて残すかどうか。</summary>
+        /// <remarks>
+        /// <see cref="KeptCondition"/> と分けているのは、
+        /// どの構成でも通らない分岐 (<c>#elif</c> の条件が偽で確定した側) では
+        /// 条件を付けずに読み飛ばすためである。
+        /// そこでも領域そのものは残す扱いのままにしておかないと、
+        /// その次の <c>#else</c> に条件を付けられなくなる。
+        /// <para>
+        /// 前の分岐がどれも構成によらず外れた <c>#elif</c> から、残し始めることがある (<c>StartFoldingAtElif</c>)。
+        /// </para>
+        /// </remarks>
         public bool Folded { get; set; }
 
-        // まだどの分岐にも当たっていない条件。
-        // #elif と #else は「それまでの分岐がすべて外れたとき」に通る。#ifdef A の後は !A、その #elif defined(B) の後は !A && !B になる。
+        /// <summary>まだどの分岐にも当たっていない条件。</summary>
+        /// <remarks>
+        /// <c>#elif</c> と <c>#else</c> は「それまでの分岐がすべて外れたとき」に通る。
+        /// <c>#ifdef A</c> の後は <c>!A</c>、
+        /// その <c>#elif defined(B)</c> の後は <c>!A &amp;&amp; !B</c> になる。
+        /// </remarks>
         public SymbolCondition Remaining { get; set; }
 
-        // 今の分岐が非活性として始まった位置。記録しない分岐では null。
+        /// <summary>今の分岐が非活性として始まった位置。記録しない分岐では <see langword="null"/>。</summary>
         public int? InactiveFrom { get; set; }
 
-        // 今の並べた分岐が始まった出力の位置。並べていない分岐では null。
+        /// <summary>今の並べた分岐が始まった出力の位置。並べていない分岐では <see langword="null"/>。</summary>
         public int? BranchStart { get; set; }
 
-        // 今の並べた分岐に付く条件 (外側の条件を含む)。
+        /// <summary>今の並べた分岐に付く条件 (外側の条件を含む)。</summary>
         public SymbolCondition BranchCondition { get; set; }
 
-        // 今の並べた分岐の範囲を、入れ子の #if が区切ったかどうか。
+        /// <summary>今の並べた分岐の範囲を、入れ子の <c>#if</c> が区切ったかどうか。</summary>
         public bool BranchSplit { get; set; }
 
-        // この連なりの #if / #elif の条件に書かれた名前。
+        /// <summary>この連なりの <c>#if</c> / <c>#elif</c> の条件に書かれた名前。</summary>
         public List<string> ConditionSymbols { get; } = [];
 
-        // この連なりの条件が見ているキーワード (KeywordRegion.Symbols)。
+        /// <summary>この連なりの条件が見ているキーワード (<see cref="KeywordRegion.Symbols"/>)。</summary>
         public HashSet<string> RegionSymbols { get; } = new(StringComparer.Ordinal);
 
-        // この連なりの条件が、どのキーワードで変わるのか分からないマクロを見ているかどうか。
+        /// <summary>この連なりの条件が、どのキーワードで変わるのか分からないマクロを見ているかどうか。</summary>
         public bool RegionDependsOnMacros { get; set; }
 
-        // 今の分岐を通る条件。宣言されたシンボルで表す (PreprocessorOptions.DeclaredSymbols)。
-        // 並べたかどうかに関わらず持つ。KeptCondition は並べた分岐にしか付かないが、組を記録するには、読み飛ばした外側の条件も要る(RecordRequiredCombinations)。
-        // 読めない条件は制約にしない (SymbolCondition.Always)。単一構成で値の決まる条件なので、どの構成でも同じように評価される。
+        /// <summary>今の分岐を通る条件。宣言されたシンボルで表す (<see cref="PreprocessorOptions.DeclaredSymbols"/>)。</summary>
+        /// <remarks>
+        /// <para>
+        /// 並べたかどうかに関わらず持つ。
+        /// <see cref="KeptCondition"/> は並べた分岐にしか付かないが、
+        /// 組を記録するには、読み飛ばした外側の条件も要る
+        /// (<see cref="RecordRequiredCombinations"/>)。
+        /// </para>
+        /// <para>
+        /// 読めない条件は制約にしない (<see cref="SymbolCondition.Always"/>)。
+        /// 単一構成で値の決まる条件なので、どの構成でも同じように評価される。
+        /// </para>
+        /// </remarks>
         public SymbolCondition PathBranch { get; set; }
 
-        // まだどの分岐にも当たっていない条件。PathBranch と同じ読み方をする。
+        /// <summary>まだどの分岐にも当たっていない条件。<see cref="PathBranch"/> と同じ読み方をする。</summary>
         public SymbolCondition PathRemaining { get; set; }
 
-        // この連なりの今までの #if / #elif に、宣言されたシンボルを読めない形で書いた条件があったか。
-        // 読めなかった条件は PathBranch の制約にしないので、その後ろの分岐の条件は実際より広い。広い条件どうしを照らして、定義し直しと言わないために使う (RecordConditionalDefinition)。
+        /// <summary>この連なりの今までの <c>#if</c> / <c>#elif</c> に、宣言されたシンボルを読めない形で書いた条件があったか。</summary>
+        /// <remarks>
+        /// 読めなかった条件は <see cref="PathBranch"/> の制約にしないので、その後ろの分岐の条件は実際より広い。
+        /// 広い条件どうしを照らして、定義し直しと言わないために使う (<see cref="RecordConditionalDefinition"/>)。
+        /// </remarks>
         public bool IsPathUnreadable { get; set; }
 
-        // 今の分岐が、その名前が定義されていないときだけ通る分岐 (#ifndef X / #if !defined(X) の側) なら、その名前。
-        // この分岐の中のその名前の #define は、定義されていないときにしか働かないので、定義し直しにならない(RecordConditionalDefinition)。#else と #elif で外す。
+        /// <summary>今の分岐が、その名前が定義されていないときだけ通る分岐 (<c>#ifndef X</c> / <c>#if !defined(X)</c> の側) なら、その名前。</summary>
+        /// <remarks>
+        /// この分岐の中のその名前の <c>#define</c> は、定義されていないときにしか働かないので、定義し直しにならない
+        /// (<see cref="RecordConditionalDefinition"/>)。<c>#else</c> と <c>#elif</c> で外す。
+        /// </remarks>
         public string? UndefinedName { get; set; }
 
-        // 単位ごとの複製で作った #if なら、分岐で定義を差し替えるマクロの、差し替える前の定義 (BeginHoistedUnit)。ほかの #if では空。
+        /// <summary>
+        /// 単位ごとの複製で作った <c>#if</c> なら、分岐で定義を差し替えるマクロの、差し替える前の定義 (<see cref="BeginHoistedUnit"/>)。
+        /// ほかの <c>#if</c> では空。
+        /// </summary>
         public ImmutableArray<(string Name, MacroDefinition? Definition)> HoistedUnitSaved { get; set; } = [];
     }
 
-    // 現在のトークンが非活性領域にあるかどうか。
-    // 両方の分岐を残す条件では、どちらの分岐も非活性にならない。どちらの経路もいつか通るコードなので、捨てずに並べて条件を付ける。
+    /// <summary>現在のトークンが非活性領域にあるかどうか。</summary>
+    /// <remarks>両方の分岐を残す条件では、どちらの分岐も非活性にならない。どちらの経路もいつか通るコードなので、捨てずに並べて条件を付ける。</remarks>
     private bool IsSkipping
         => _conditionals.Count > 0
            && !_conditionals[^1].IsBranchActive
            && !IsInKeptBranch;
 
-    // 両方の分岐を残す条件の中にいるかどうか。
-    // 見るのは一番内側だけで足りる。両方を残す条件は、外側から途切れずに続く範囲でしか選ばない(ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken, int?))。
-    // 片方だけを残す条件が 1 つでも挟まれば、その内側はもう選ばれない。
+    /// <summary>両方の分岐を残す条件の中にいるかどうか。</summary>
+    /// <remarks>
+    /// 見るのは一番内側だけで足りる。
+    /// 両方を残す条件は、外側から途切れずに続く範囲でしか選ばない
+    /// (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken, int?)"/>)。
+    /// 片方だけを残す条件が 1 つでも挟まれば、その内側はもう選ばれない。
+    /// </remarks>
     private bool IsInKeptBranch
         => _conditionals.Count > 0 && _conditionals[^1].KeptCondition is not null;
 
-    // 外側も含めて、両方の分岐を残す条件の中にいるかどうか。
-    // 並べた分岐の中で取り込んだヘッダの中では、一番内側はインクルードガード (並べない #ifndef) なので IsInKeptBranch は成り立たないが、位置の条件 (CurrentCondition) は外側の並べた分岐の条件である。
-    // 範囲を区切る処理 (文の複製) はこちらで判断する。
+    /// <summary>外側も含めて、両方の分岐を残す条件の中にいるかどうか。</summary>
+    /// <remarks>
+    ///
+    /// 並べた分岐の中で取り込んだヘッダの中では、一番内側はインクルードガード (並べない <c>#ifndef</c>) なので <see cref="IsInKeptBranch"/> は成り立たないが、
+    /// 位置の条件 (<see cref="CurrentCondition"/>) は外側の並べた分岐の条件である。範囲を区切る処理 (文の複製) はこちらで判断する。
+    ///
+    /// </remarks>
     private bool IsInsideKeptBranch
         => _conditionals.Exists(state => state.KeptCondition is not null);
 
-    // 今の位置に付ける条件。両方を残す条件の中でなければ「常に」。
-    // 入れ子は掛け合わせる。#ifdef A の中の #ifdef B にあるコードが現れるのはA と B の両方が定義されているときだけである。
+    /// <summary>今の位置に付ける条件。両方を残す条件の中でなければ「常に」。</summary>
+    /// <remarks>入れ子は掛け合わせる。<c>#ifdef A</c> の中の <c>#ifdef B</c> にあるコードが現れるのはA と B の両方が定義されているときだけである。</remarks>
     private SymbolCondition CurrentCondition
     {
         get
@@ -150,14 +202,21 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // ヘッダの定義を、定義の条件で記録する位置か (ConditionalState.RecordsDefinitions)。
+    /// <summary>ヘッダの定義を、定義の条件で記録する位置か (<see cref="ConditionalState.RecordsDefinitions"/>)。</summary>
     private bool IsRecordingDefinitions => _conditionals.Count > 0 && _conditionals[^1].RecordsDefinitions;
 
-    // ヘッダの定義を記録するときの条件。巻き上げで補えるかもしれない領域では、並べていない分岐の条件も掛け合わせる。
-    // 巻き上げで補えるかもしれない領域は、並べない。並べた分岐の条件 (CurrentCondition) には、その領域の条件が入らない。
-    // 使用する文を定義ごとに複製するには、定義がどの条件の下で有効かが必要である (GetHoistableDefinitions)。
-    // 経路の条件 (CurrentPathCondition) は使わない。ヘッダでは、そのヘッダが宣言したシンボルしか読まない(PreprocessorOptions.IncludedDeclaredSymbols)。
-    // 読むシンボルを広げると、構成の候補の組も増える。
+    /// <summary>ヘッダの定義を記録するときの条件。巻き上げで補えるかもしれない領域では、並べていない分岐の条件も掛け合わせる。</summary>
+    /// <remarks>
+    /// <para>
+    /// 巻き上げで補えるかもしれない領域は、並べない。
+    /// 並べた分岐の条件 (<see cref="CurrentCondition"/>) には、その領域の条件が入らない。
+    /// 使用する文を定義ごとに複製するには、定義がどの条件の下で有効かが必要である (<see cref="GetHoistableDefinitions"/>)。
+    /// </para>
+    /// <para>
+    /// 経路の条件 (<see cref="CurrentPathCondition"/>) は使わない。ヘッダでは、そのヘッダが宣言したシンボルしか読まない
+    /// (<see cref="PreprocessorOptions.IncludedDeclaredSymbols"/>)。読むシンボルを広げると、構成の候補の組も増える。
+    /// </para>
+    /// </remarks>
     private SymbolCondition CurrentDefinitionCondition
     {
         get
@@ -180,14 +239,20 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // ブロックの分岐に入ったので、定義を記録するための条件を進める。
-    // state は分岐に入ったブロック。
-    // written は分岐に書かれた条件。読めなかった場合は null か「不明」。#else は「常に」。
-    // starts はブロックを始める #if か。
-    // 巻き上げで補えるかもしれない領域 (FindHoistableDefinitions) のブロックと、その中で開いたブロックだけを扱う。ほかのブロックの定義は、今までどおり並べた分岐の条件で記録する。
-    // 条件を読む費用も増やさない。
-    // 解析しているファイルの領域は、経路の条件で定義を記録している (RecordConditionalDefinition) ので扱わない。
-    // 利用者が書いたヘッダは、定義を別の表にも並べた分岐の条件で記録しているので、この段階では扱わない (FindHoistableDefinitions)。
+    /// <summary>ブロックの分岐に入ったので、定義を記録するための条件を進める。</summary>
+    /// <param name="state">分岐に入ったブロック。</param>
+    /// <param name="written">分岐に書かれた条件。読めなかった場合は <see langword="null"/> か「不明」。<c>#else</c> は「常に」。</param>
+    /// <param name="starts">ブロックを始める <c>#if</c> か。</param>
+    /// <remarks>
+    /// <para>
+    /// 巻き上げで補えるかもしれない領域 (<see cref="FindHoistableDefinitions"/>) のブロックと、その中で開いたブロックだけを扱う。
+    /// ほかのブロックの定義は、今までどおり並べた分岐の条件で記録する。条件を読む費用も増やさない。
+    /// </para>
+    /// <para>
+    /// 解析しているファイルの領域は、経路の条件で定義を記録している (<see cref="RecordConditionalDefinition"/>) ので扱わない。
+    /// 利用者が書いたヘッダは、定義を別の表にも並べた分岐の条件で記録しているので、この段階では扱わない (<see cref="FindHoistableDefinitions"/>)。
+    /// </para>
+    /// </remarks>
     private void EnterDefinitionBranch(ConditionalState state, SymbolCondition? written, bool starts)
     {
         if (starts)
@@ -212,9 +277,9 @@ internal sealed partial class ShaderPreprocessor
         state.DefinitionRemaining = state.DefinitionRemaining.And(condition.Negate());
     }
 
-    // 定義の条件を読めなかったので、囲む巻き上げで補えるかもしれない領域を、補えないものにする。
-    // region は補えないものにする領域のブロック。null なら、定義を記録している囲むブロックのすべて。
-    // 記録が欠けた定義で複製すると、どれかの構成の定義を取りこぼした文になる。今までどおり構成ごとに展開する。
+    /// <summary>定義の条件を読めなかったので、囲む巻き上げで補えるかもしれない領域を、補えないものにする。</summary>
+    /// <param name="region">補えないものにする領域のブロック。<see langword="null"/> なら、定義を記録している囲むブロックのすべて。</param>
+    /// <remarks>記録が欠けた定義で複製すると、どれかの構成の定義を取りこぼした文になる。今までどおり構成ごとに展開する。</remarks>
     private void AbandonDefinitionRecording(ConditionalState? region = null)
     {
         foreach (ConditionalState state in region is null ? _conditionals : [region])
@@ -227,11 +292,18 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 今の位置に、位置で引く範囲として付ける条件。CurrentCondition から、単位の外へ巻き上げた #if の条件を除く。
-    // 巻き上げた #if の条件は、分岐全体をトークンで引く範囲として記録してある (CloseBranchRange)。
-    // 複製はどれも同じ位置から作るので、位置で引く範囲にその条件を含めると、別の複製の条件が同じ位置に重なる。
-    // 仮引数を #if PERMUTATION_MSAA_SAMPLE_COUNT > 1 で足した関数の本体の、#if PERMUTATION_RENDER_UNDERWATER_BUFFER の #else の中の宣言は、一方の複製で MSAA > 1、もう一方で !(MSAA > 1) を掛けた範囲が重なり、「決して成り立たない」になった。
-    // 「その構成で宣言が存在しない」(CF0310) と誤って報告していた (Unreal の VolumetricRenderTarget.usf)。
+    /// <summary>今の位置に、位置で引く範囲として付ける条件。<see cref="CurrentCondition"/> から、単位の外へ巻き上げた <c>#if</c> の条件を除く。</summary>
+    /// <remarks>
+    /// <para>
+    /// 巻き上げた <c>#if</c> の条件は、分岐全体をトークンで引く範囲として記録してある (<see cref="CloseBranchRange"/>)。
+    /// 複製はどれも同じ位置から作るので、位置で引く範囲にその条件を含めると、別の複製の条件が同じ位置に重なる。
+    /// </para>
+    /// <para>
+    /// 仮引数を <c>#if PERMUTATION_MSAA_SAMPLE_COUNT &gt; 1</c> で足した関数の本体の、<c>#if PERMUTATION_RENDER_UNDERWATER_BUFFER</c> の <c>#else</c> の中の宣言は、
+    /// 一方の複製で <c>MSAA &gt; 1</c>、もう一方で <c>!(MSAA &gt; 1)</c> を掛けた範囲が重なり、「決して成り立たない」になった。
+    /// 「その構成で宣言が存在しない」(CF0310) と誤って報告していた (Unreal の VolumetricRenderTarget.usf)。
+    /// </para>
+    /// </remarks>
     private SymbolCondition LocatedCondition
     {
         get
@@ -255,14 +327,25 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // そのシンボルの条件で、両方の分岐を残すかどうかを決める。
-    // symbol は条件に書かれたシンボル。読み取れなかった場合は null。
-    // expectDefined は定義されている側が最初の分岐なら true。
-    // directive は指令名のトークン。既定の構成と同じ領域だけを並べるのに使う。
-    // 残す場合は最初の分岐の条件。残さない場合は null。
-    // 残すのは、そのシンボルが BothBranchSymbols にあり、かつ領域が並べてよい形をしている場合だけである。判定できないものは残さない側へ倒す (ConditionalRegionScanner)。
-    // 入れ子は、外側も両方を残している場合にだけ残す。外側が片方だけを残していると、その外側で捨てられた分岐の中にこの条件があったのかどうかが、付けた条件から読み取れなくなる。
-    // 外側も残していれば、条件を掛け合わせるだけで済む(CurrentCondition)。
+    /// <summary>そのシンボルの条件で、両方の分岐を残すかどうかを決める。</summary>
+    /// <param name="symbol">条件に書かれたシンボル。読み取れなかった場合は <see langword="null"/>。</param>
+    /// <param name="expectDefined">定義されている側が最初の分岐なら <see langword="true"/>。</param>
+    /// <param name="directive">指令名のトークン。既定の構成と同じ領域だけを並べるのに使う。</param>
+    /// <returns>残す場合は最初の分岐の条件。残さない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 残すのは、そのシンボルが <c>BothBranchSymbols</c> にあり、
+    /// かつ領域が並べてよい形をしている場合だけである。
+    /// 判定できないものは残さない側へ倒す (<see cref="ConditionalRegionScanner"/>)。
+    /// </para>
+    /// <para>
+    /// 入れ子は、外側も両方を残している場合にだけ残す。
+    /// 外側が片方だけを残していると、その外側で捨てられた分岐の中に
+    /// この条件があったのかどうかが、付けた条件から読み取れなくなる。
+    /// 外側も残していれば、条件を掛け合わせるだけで済む
+    /// (<see cref="CurrentCondition"/>)。
+    /// </para>
+    /// </remarks>
     private SymbolCondition? ChooseKeptCondition(string? symbol, bool expectDefined, ShaderSyntaxToken directive)
     {
         if (symbol is null)
@@ -283,12 +366,12 @@ internal sealed partial class ShaderPreprocessor
             : null;
     }
 
-    // その条件で、すべての分岐を残すかどうかを決める。
-    // candidate は変換した条件。変換できなかった場合は null。
-    // directive は指令名のトークン。既定の構成と同じ領域だけを並べるのに使う。
-    // enclosing は外側の条件の数。省略すると今の条件の数。#elif から残し始めるときは、その連なり自身を数えない。
-    // 残す場合は最初の分岐の条件。残さない場合は null。
-    // シンボルを 1 つも含まない条件は残さない。単一構成での値が決まっているので、並べる意味が無い。
+    /// <summary>その条件で、すべての分岐を残すかどうかを決める。</summary>
+    /// <param name="candidate">変換した条件。変換できなかった場合は <see langword="null"/>。</param>
+    /// <param name="directive">指令名のトークン。既定の構成と同じ領域だけを並べるのに使う。</param>
+    /// <param name="enclosing">外側の条件の数。省略すると今の条件の数。<c>#elif</c> から残し始めるときは、その連なり自身を数えない。</param>
+    /// <returns>残す場合は最初の分岐の条件。残さない場合は <see langword="null"/>。</returns>
+    /// <remarks>シンボルを 1 つも含まない条件は残さない。単一構成での値が決まっているので、並べる意味が無い。</remarks>
     private SymbolCondition? ChooseKeptCondition(SymbolCondition? candidate, ShaderSyntaxToken directive, int? enclosing = null)
     {
         if (candidate is not { } written || _options.BothBranchSymbols.IsEmpty)
@@ -411,20 +494,28 @@ internal sealed partial class ShaderPreprocessor
         return outermost;
     }
 
-    // 並べなかった領域の条件が見る、並べた分岐で定義したマクロを、この木で定義されているとして扱うかを、定義の条件から決める。
-    // defined はそのマクロが定義されている条件 (GetDefinedCondition)。
-    // 定義されているとして扱うなら true。決められなければ null。
-    // 並べた分岐の #define は、マクロ表ではどの構成にも反映される。並べなかった領域がマクロ表で分岐を選ぶと、定義が存在しない構成でも定義がある側を通る。
-    // そのため、定義の条件のシンボルを並べ直していた (NoteMergedMacroConditionUse)。並べ直すと、そのシンボルのほかの領域もすべて並べなくなる。
-    // HDRP の LitData.hlsl は #ifdef _DETAIL_MAP の中で _DETAIL_MAP_IDX を定義し、LitDataIndividualLayer.hlsl が関数の本体の #ifdef _DETAIL_MAP_IDX で使用する。
-    // 最初の展開では、その領域が DOTS インスタンシングのときだけマクロになるマテリアルのプロパティを使用するので並べられず、_DETAIL_MAP を並べ直していた。
-    // DOTS インスタンシングを並べ直した次の展開では並べられる領域なのに、_DETAIL_MAP の領域はすべて並ばなかった。
-    // 定義の条件のシンボルを、この領域で、巻き上げで補えない理由で並べなかったと記録した (_firmDeclineSites) 場合だけ、既定の構成の側を選ぶ。そのシンボルを有効にした構成は、別に展開する。
-    // この木は、キーワードを直接書いた #ifdef と同じく、既定の構成の値で分岐を選べばよい。記録していないシンボルを既定の値に決めると、そのシンボルを有効にした構成で、選ばなかった側がどの木にも載らない。
-    // ほかの領域で並べなかった記録は根拠にしない。
-    // HDRP の ShaderPassForward.hlsl の #if defined(_WRITE_TRANSPARENT_MOTION_VECTOR) を、別の領域で _SURFACE_TYPE_TRANSPARENT を並べなかった記録をもとに選ぶと、_SURFACE_TYPE_TRANSPARENT を並べたまま残し、既定の構成で VertMesh.hlsl の構造体のメンバーが存在しない (CF0313) と誤って報告した。
-    // 今いる並べた分岐の条件から値が決まるシンボルは、その値で読む。
-    // at は領域の指令名のトークン。
+    /// <summary>並べなかった領域の条件が見る、並べた分岐で定義したマクロを、この木で定義されているとして扱うかを、定義の条件から決める。</summary>
+    /// <param name="defined">そのマクロが定義されている条件 (<see cref="GetDefinedCondition"/>)。</param>
+    /// <returns>定義されているとして扱うなら <see langword="true"/>。決められなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 並べた分岐の <c>#define</c> は、マクロ表ではどの構成にも反映される。
+    /// 並べなかった領域がマクロ表で分岐を選ぶと、定義が存在しない構成でも定義がある側を通る。
+    /// そのため、定義の条件のシンボルを並べ直していた (<see cref="NoteMergedMacroConditionUse"/>)。並べ直すと、そのシンボルのほかの領域もすべて並べなくなる。
+    /// HDRP の LitData.hlsl は <c>#ifdef _DETAIL_MAP</c> の中で <c>_DETAIL_MAP_IDX</c> を定義し、LitDataIndividualLayer.hlsl が関数の本体の <c>#ifdef _DETAIL_MAP_IDX</c> で使用する。
+    /// 最初の展開では、その領域が DOTS インスタンシングのときだけマクロになるマテリアルのプロパティを使用するので並べられず、<c>_DETAIL_MAP</c> を並べ直していた。
+    /// DOTS インスタンシングを並べ直した次の展開では並べられる領域なのに、<c>_DETAIL_MAP</c> の領域はすべて並ばなかった。
+    /// </para>
+    /// <para>
+    /// 定義の条件のシンボルを、この領域で、巻き上げで補えない理由で並べなかったと記録した (<see cref="_firmDeclineSites"/>) 場合だけ、既定の構成の側を選ぶ。
+    /// そのシンボルを有効にした構成は、別に展開する。この木は、キーワードを直接書いた <c>#ifdef</c> と同じく、既定の構成の値で分岐を選べばよい。
+    /// 記録していないシンボルを既定の値に決めると、そのシンボルを有効にした構成で、選ばなかった側がどの木にも載らない。
+    /// ほかの領域で並べなかった記録は根拠にしない。HDRP の ShaderPassForward.hlsl の <c>#if defined(_WRITE_TRANSPARENT_MOTION_VECTOR)</c> を、別の領域で <c>_SURFACE_TYPE_TRANSPARENT</c> を並べなかった記録をもとに選ぶと、
+    /// <c>_SURFACE_TYPE_TRANSPARENT</c> を並べたまま残し、既定の構成で VertMesh.hlsl の構造体のメンバーが存在しない (CF0313) と誤って報告した。
+    /// 今いる並べた分岐の条件から値が決まるシンボルは、その値で読む。
+    /// </para>
+    /// </remarks>
+    /// <param name="at">領域の指令名のトークン。</param>
     private bool? ChooseByDefinitionCondition(SymbolCondition defined, ShaderSyntaxToken at)
     {
         SymbolCondition current = CurrentCondition;
@@ -455,22 +546,26 @@ internal sealed partial class ShaderPreprocessor
         return decided.IsAlways ? true : decided.IsNever ? false : null;
     }
 
-    // 並べなかった #if・#elif の条件式を評価する間か。立っている間、並べた分岐で定義したマクロの defined は、定義の条件で決める (ResolveDefinedOperators)。
+    /// <summary>
+    /// 並べなかった <c>#if</c>・<c>#elif</c> の条件式を評価する間か。立っている間、並べた分岐で定義したマクロの <c>defined</c> は、定義の条件で決める (<see cref="ResolveDefinedOperators"/>)。
+    /// </summary>
     private bool _choosingByDefinition;
 
-    // _choosingByDefinition が立っている間の、条件式の指令名のトークン。
+    /// <summary><see cref="_choosingByDefinition"/> が立っている間の、条件式の指令名のトークン。</summary>
     private ShaderSyntaxToken? _choosingAt;
 
-    // 並べなかった条件式の defined のうち、定義の条件で決めた名前。決められなかった名前は入らない。
+    /// <summary>並べなかった条件式の <c>defined</c> のうち、定義の条件で決めた名前。決められなかった名前は入らない。</summary>
     private readonly HashSet<string> _chosenByDefinition = new(StringComparer.Ordinal);
 
-    // 条件式を評価する。並べなかった条件式なら、並べた分岐で定義したマクロの defined を、定義の条件で決める。
-    // line は条件式の行。
-    // choosing は並べなかった条件式で、この木の分岐を選ぶか。
-    // 評価の結果。
-    // #ifdef と同じ規則で決める (ChooseByDefinitionCondition)。
-    // #ifdef M と #if defined(M) で選ぶ分岐が食い違うと、宣言と使用の片方だけが残る (HDRP の TerrainLitData.hlsl の #if defined(VARYINGS_NEED_TEXCOORD0) と、VaryingMesh.hlsl の #ifdef ATTRIBUTES_NEED_TEXCOORD0 のメンバー)。
-    // at は指令名のトークン。
+    /// <summary>条件式を評価する。並べなかった条件式なら、並べた分岐で定義したマクロの <c>defined</c> を、定義の条件で決める。</summary>
+    /// <param name="line">条件式の行。</param>
+    /// <param name="choosing">並べなかった条件式で、この木の分岐を選ぶか。</param>
+    /// <returns>評価の結果。</returns>
+    /// <remarks>
+    /// <c>#ifdef</c> と同じ規則で決める (<see cref="ChooseByDefinitionCondition"/>)。<c>#ifdef M</c> と <c>#if defined(M)</c> で選ぶ分岐が食い違うと、
+    /// 宣言と使用の片方だけが残る (HDRP の TerrainLitData.hlsl の <c>#if defined(VARYINGS_NEED_TEXCOORD0)</c> と、VaryingMesh.hlsl の <c>#ifdef ATTRIBUTES_NEED_TEXCOORD0</c> のメンバー)。
+    /// </remarks>
+    /// <param name="at">指令名のトークン。</param>
     private bool EvaluateUnmergedCondition(ImmutableArray<ShaderSyntaxToken> line, bool choosing, ShaderSyntaxToken at)
     {
         _choosingAt = at;
@@ -487,8 +582,12 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 並べなかった条件式の名前のうち、並べ直しの判断 (NoteMergedMacroConditionUse) に渡すもの。出現がすべて defined の被演算子で、定義の条件で決めた名前は除く。
-    // line は条件式の行。
+    /// <summary>
+    /// 並べなかった条件式の名前のうち、並べ直しの判断 (<see cref="NoteMergedMacroConditionUse"/>) に渡すもの。
+    /// 出現がすべて <c>defined</c> の被演算子で、定義の条件で決めた名前は除く。
+    /// </summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>名前。</returns>
     private IEnumerable<string> NamesNotChosenByDefinition(ImmutableArray<ShaderSyntaxToken> line)
     {
         HashSet<string> bare = new(StringComparer.Ordinal);
@@ -506,19 +605,28 @@ internal sealed partial class ShaderPreprocessor
             .Select(t => t.Text);
     }
 
-    // 並べずに展開しているキーワードを、この構成での値で置き換える。
-    // 置き換えた条件。
-    // 並べるキーワード (PreprocessorOptions.BothBranchSymbols) 以外は、この構成では定義されているかが決まっている。
-    // バリアントで有効にしたキーワードや、並べ直しのために外したキーワードがこれにあたる。
+    /// <summary>並べずに展開しているキーワードを、この構成での値で置き換える。</summary>
+    /// <returns>置き換えた条件。</returns>
+    /// <remarks>
+    /// 並べるキーワード (<see cref="PreprocessorOptions.BothBranchSymbols"/>) 以外は、この構成では定義されているかが決まっている。
+    /// バリアントで有効にしたキーワードや、並べ直しのために外したキーワードがこれにあたる。
+    /// </remarks>
     private SymbolCondition FixUnmergedSymbols(SymbolCondition condition)
         => condition.Assume(symbol => _options.BothBranchSymbols.Contains(symbol) ? null : IsPredefined(symbol));
 
-    // 囲む領域のうち、並べずに分岐を選んだ領域の条件のシンボルを、既定の値に決める。
-    // 決めた条件。そうした領域の中でなければ、そのまま返す。
-    // 並べなかった領域の分岐は、マクロ表 (既定の構成) の値で選んでいる。その中の位置では、条件のシンボルは既定の値である。決めないと、その位置で使用する、書き分けたマクロの定義を絞れず、通らない定義の複製を残す。
-    // Unreal の TSRUpdateHistory.usf は #if CONFIG_SCENE_COLOR_ALPHA (DIM_ALPHA_CHANNEL を見る) の #else で const tsr_halfC ColorNull = ….xxx; と書く。
-    // バリアントの木はこの領域を並べず (外側を並べていない)、#else を選ぶ。
-    // 文を tsr_halfC の定義ごとに複製すると、DIM_ALPHA_CHANNEL == 1 の float4 の複製が残り、float3 を代入できないと報告した (CF0410)。
+    /// <summary>囲む領域のうち、並べずに分岐を選んだ領域の条件のシンボルを、既定の値に決める。</summary>
+    /// <returns>決めた条件。そうした領域の中でなければ、そのまま返す。</returns>
+    /// <remarks>
+    /// <para>
+    /// 並べなかった領域の分岐は、マクロ表 (既定の構成) の値で選んでいる。その中の位置では、条件のシンボルは既定の値である。
+    /// 決めないと、その位置で使用する、書き分けたマクロの定義を絞れず、通らない定義の複製を残す。
+    /// </para>
+    /// <para>
+    /// Unreal の TSRUpdateHistory.usf は <c>#if CONFIG_SCENE_COLOR_ALPHA</c> (<c>DIM_ALPHA_CHANNEL</c> を見る) の <c>#else</c> で <c>const tsr_halfC ColorNull = ….xxx;</c> と書く。
+    /// バリアントの木はこの領域を並べず (外側を並べていない)、<c>#else</c> を選ぶ。文を <c>tsr_halfC</c> の定義ごとに複製すると、
+    /// <c>DIM_ALPHA_CHANNEL == 1</c> の <c>float4</c> の複製が残り、<c>float3</c> を代入できないと報告した (CF0410)。
+    /// </para>
+    /// </remarks>
     private SymbolCondition FixChosenSymbols(SymbolCondition condition)
     {
         HashSet<string>? chosen = null;
@@ -538,12 +646,16 @@ internal sealed partial class ShaderPreprocessor
                 : null);
     }
 
-    // 並べずに展開しているシンボルが、この構成で成り立つかを判定する。
-    // symbol はシンボル。値の条件 (QUALITY==1) のこともある。
-    // 成り立つか。値が整数として読めなければ null。
-    // 値の条件は、その名前のマクロの値と比較する。QUALITY==1 という名前のマクロは無いので、定義されているかで判定するとどの値の条件も成り立たない。
-    // QUALITY == 1 の木で、その値の分岐の定義を消して、定義の無い名前を残した複製を作り、「宣言されていない」(CF0310) と報告していた (Unreal の TemporalAA.usf)。
-    // 定義されていない名前は、条件式と同じく 0 と読む。
+    /// <summary>並べずに展開しているシンボルが、この構成で成り立つかを判定する。</summary>
+    /// <param name="symbol">シンボル。値の条件 (<c>QUALITY==1</c>) のこともある。</param>
+    /// <returns>成り立つか。値が整数として読めなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 値の条件は、その名前のマクロの値と比較する。
+    /// <c>QUALITY==1</c> という名前のマクロは無いので、定義されているかで判定するとどの値の条件も成り立たない。
+    /// <c>QUALITY == 1</c> の木で、その値の分岐の定義を消して、定義の無い名前を残した複製を作り、
+    /// 「宣言されていない」(CF0310) と報告していた (Unreal の <c>TemporalAA.usf</c>)。
+    /// 定義されていない名前は、条件式と同じく 0 と読む。
+    /// </remarks>
     private bool? IsPredefined(string symbol)
     {
         if (!VariantValues.TryParseAtom(symbol, out string? name, out int value))
@@ -561,13 +673,21 @@ internal sealed partial class ShaderPreprocessor
             : null;
     }
 
-    // キーワードが定義されている条件を求める。
-    // symbol は宣言されたキーワード。
-    // キーワードそのものが有効な条件と、その名前を #define した条件の和。
-    // キーワードの名前は、別のキーワードの条件の下で #define されることがある。
-    // HDRP の Lit は、廃止した _ENABLESPECULAROCCLUSION が有効なら_SPECULAR_OCCLUSION_FROM_BENT_NORMAL_MAP を定義して、新しいコードを通す。
-    // #ifdef _SPECULAR_OCCLUSION_FROM_BENT_NORMAL_MAP の中は、どちらのキーワードでも存在する。
-    // キーワードそのものの条件だけを付けると、古いキーワードだけを有効にした構成でその中身が無いことになる。その構成を別に展開して補っていたが、条件を正しく付ければ要らない。
+    /// <summary>キーワードが定義されている条件を求める。</summary>
+    /// <param name="symbol">宣言されたキーワード。</param>
+    /// <returns>キーワードそのものが有効な条件と、その名前を <c>#define</c> した条件の和。</returns>
+    /// <remarks>
+    /// <para>
+    /// キーワードの名前は、別のキーワードの条件の下で <c>#define</c> されることがある。
+    /// HDRP の Lit は、廃止した <c>_ENABLESPECULAROCCLUSION</c> が有効なら
+    /// <c>_SPECULAR_OCCLUSION_FROM_BENT_NORMAL_MAP</c> を定義して、新しいコードを通す。
+    /// <c>#ifdef _SPECULAR_OCCLUSION_FROM_BENT_NORMAL_MAP</c> の中は、どちらのキーワードでも存在する。
+    /// </para>
+    /// <para>
+    /// キーワードそのものの条件だけを付けると、古いキーワードだけを有効にした構成でその中身が無いことになる。
+    /// その構成を別に展開して補っていたが、条件を正しく付ければ要らない。
+    /// </para>
+    /// </remarks>
     private SymbolCondition SymbolOrDefinition(string symbol)
     {
         SymbolCondition keyword = SymbolCondition.Symbol(symbol);
@@ -581,14 +701,21 @@ internal sealed partial class ShaderPreprocessor
         return GetDefinedCondition(symbol) is { } defined ? keyword.Or(defined) : keyword;
     }
 
-    // キーワードを値として読む (#if X) ときに、0 でない条件を求める。
-    // symbol は宣言されたキーワード。
-    // #define した構成では、その定義の値が 0 でない条件。#define していない構成では、キーワードそのものが有効な条件。
-    // 定義の値が整数に評価できなければ、SymbolOrDefinition (定義されているか) と同じ。
-    // 値として読むときは、#define した値を見る。
-    // Unreal の MobileBasePassPixelShader.usf は、エンジンが定義する MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING などを、色を透過しないマテリアルの分岐 (#else) で 0 に定義し直す。
-    // 以前は定義されているかで読み、その分岐でも #if が成り立つことにした。定義し直した 3 つのマクロの分岐がどれも成り立ち、OutColor を仮引数と局所変数の両方に宣言したと報告していた (CF0314)。
-    // defined(X) と #ifdef X は、これまでどおり定義されているかで読む。
+    /// <summary>キーワードを値として読む (<c>#if X</c>) ときに、0 でない条件を求める。</summary>
+    /// <param name="symbol">宣言されたキーワード。</param>
+    /// <returns>
+    /// <c>#define</c> した構成では、その定義の値が 0 でない条件。<c>#define</c> していない構成では、キーワードそのものが有効な条件。
+    /// 定義の値が整数に評価できなければ、<see cref="SymbolOrDefinition"/> (定義されているか) と同じ。
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// 値として読むときは、<c>#define</c> した値を見る。
+    /// Unreal の MobileBasePassPixelShader.usf は、エンジンが定義する <c>MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING</c> などを、
+    /// 色を透過しないマテリアルの分岐 (<c>#else</c>) で 0 に定義し直す。以前は定義されているかで読み、その分岐でも <c>#if</c> が成り立つことにした。
+    /// 定義し直した 3 つのマクロの分岐がどれも成り立ち、<c>OutColor</c> を仮引数と局所変数の両方に宣言したと報告していた (CF0314)。
+    /// </para>
+    /// <para><c>defined(X)</c> と <c>#ifdef X</c> は、これまでどおり定義されているかで読む。</para>
+    /// </remarks>
     private SymbolCondition SymbolValueOrDefinition(string symbol)
     {
         if ((_headerDefinitions.TryGetValue(symbol, out ConditionalDefinitions? recorded) && recorded.IncludesKeyword && IsCurrent(symbol, recorded))
@@ -618,10 +745,14 @@ internal sealed partial class ShaderPreprocessor
         return defined.IsAlways ? value : SymbolCondition.Symbol(symbol).And(defined.Negate()).Or(value);
     }
 
-    // その名前が、構成によって定義が変わるものかを判定する。
-    // name は条件やマクロの本体に現れた名前。
-    // 変わるなら true。
-    // 宣言されたシンボル (PreprocessorOptions.ConfigurationSymbols ほか) と、構成によって定義が変わるマクロ (構成で変わる分岐の中で定義されたもの、そうした分岐の中でだけ定義されたと覚えているもの) が該当する。
+    /// <summary>その名前が、構成によって定義が変わるものかを判定する。</summary>
+    /// <param name="name">条件やマクロの本体に現れた名前。</param>
+    /// <returns>変わるなら <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 宣言されたシンボル (<see cref="PreprocessorOptions.ConfigurationSymbols"/> ほか) と、
+    /// 構成によって定義が変わるマクロ (構成で変わる分岐の中で定義されたもの、
+    /// そうした分岐の中でだけ定義されたと覚えているもの) が該当する。
+    /// </remarks>
     private bool IsConfigurationDependentName(string name)
         => _options.ConfigurationSymbols.Contains(name)
            || _options.DeclaredSymbols.Contains(name)
@@ -630,12 +761,19 @@ internal sealed partial class ShaderPreprocessor
            || IsConditionallyDefined(name)
            || GetDefinedCondition(name) is { IsAlways: false };
 
-    // その名前が、どの構成でも定義されているマクロかを判定する。値は構成で変わってもよい。
-    // どの構成でも定義されていれば true。
-    // 本体が構成で変わる名前を参照するマクロ (#define GBUFFERMATERIAL_COUNT (4 + GBUFFERMATERIAL_SHADOWMASK)) は、構成で変わるマクロに数える(AddConditionallyDefined)。
-    // 値は変わるが、定義されているかは変わらない。
-    // 今の定義が構成で変わる条件の外にあり (MacroDefinition.IsDefinedOutsideBranches)、並べた分岐での定義・削除の記録 (GetDefinedCondition) と、並べなかった領域での定義・削除の記録 (_unmergedChoiceSymbols) が存在しないものに限る。
-    // キーワード (宣言されたシンボル) は対象にしない。
+    /// <summary>その名前が、どの構成でも定義されているマクロかを判定する。値は構成で変わってもよい。</summary>
+    /// <returns>どの構成でも定義されていれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 本体が構成で変わる名前を参照するマクロ (<c>#define GBUFFERMATERIAL_COUNT (4 + GBUFFERMATERIAL_SHADOWMASK)</c>) は、構成で変わるマクロに数える
+    /// (<see cref="AddConditionallyDefined"/>)。値は変わるが、定義されているかは変わらない。
+    /// </para>
+    /// <para>
+    /// 今の定義が構成で変わる条件の外にあり (<see cref="MacroDefinition.IsDefinedOutsideBranches"/>)、
+    /// 並べた分岐での定義・削除の記録 (<see cref="GetDefinedCondition"/>) と、並べなかった領域での定義・削除の記録 (<see cref="_unmergedChoiceSymbols"/>) が存在しないものに限る。
+    /// キーワード (宣言されたシンボル) は対象にしない。
+    /// </para>
+    /// </remarks>
     private bool IsDefinedInEveryConfiguration(string name)
         => !_options.ConfigurationSymbols.Contains(name)
            && !_options.DeclaredSymbols.Contains(name)
@@ -647,55 +785,69 @@ internal sealed partial class ShaderPreprocessor
            && !_unmergedDefinitionSymbols.ContainsKey(name)
            && GetDefinedCondition(name) is null or { IsAlways: true };
 
-    // その行が、構成によって定義が変わる名前を参照しているかを判定する。
-    // line は条件式の行か、マクロの本体。
-    // 参照していれば true。
+    /// <summary>その行が、構成によって定義が変わる名前を参照しているかを判定する。</summary>
+    /// <param name="line">条件式の行か、マクロの本体。</param>
+    /// <returns>参照していれば <see langword="true"/>。</returns>
     private bool ReferencesConfigurationDependentName(IEnumerable<ShaderSyntaxToken> line)
         => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken && IsConfigurationDependentName(token.Text));
 
-    // その行が、構成によって定義が変わるマクロ (宣言されたシンボルを除く) を参照しているかを判定する。
-    // line は条件式の行。
-    // 参照していれば true。
+    /// <summary>その行が、構成によって定義が変わるマクロ (宣言されたシンボルを除く) を参照しているかを判定する。</summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>参照していれば <see langword="true"/>。</returns>
     private bool ReferencesConfigurationDependentMacro(IEnumerable<ShaderSyntaxToken> line)
         => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken
                              && (IsConditionallyDefined(token.Text)
                                  || GetDefinedCondition(token.Text) is { IsAlways: false }));
 
-    // 今の領域の条件が、並べた分岐で定義した、構成によって定義が変わるマクロを見るか。並べるかを決める間だけ立てる (CanMerge)。
+    /// <summary>今の領域の条件が、並べた分岐で定義した、構成によって定義が変わるマクロを見るか。並べるかを決める間だけ立てる (<see cref="CanMerge"/>)。</summary>
     private bool _conditionReadsMergedMacro;
 
-    // 条件式の行が、並べた分岐で定義した、構成によって定義が変わるマクロを見るかを判定する。
-    // line は条件式の行。
-    // 見ていれば true。
-    // 並べなかった領域がこうしたマクロで分岐を選ぶと、定義の条件のシンボルを並べ直す (NoteMergedMacroConditionUse)。
+    /// <summary>条件式の行が、並べた分岐で定義した、構成によって定義が変わるマクロを見るかを判定する。</summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>見ていれば <see langword="true"/>。</returns>
+    /// <remarks>並べなかった領域がこうしたマクロで分岐を選ぶと、定義の条件のシンボルを並べ直す (<see cref="NoteMergedMacroConditionUse"/>)。</remarks>
     private bool ReadsConfigurationDependentMergedMacro(IEnumerable<ShaderSyntaxToken> line)
         => _mergedMacros.Count > 0
            && line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken && IsConfigurationDependentMergedMacro(token.Text));
 
-    // 並べた分岐で定義した、構成によって定義が変わるマクロかを判定する。
-    // そうしたマクロなら true。
+    /// <summary>並べた分岐で定義した、構成によって定義が変わるマクロかを判定する。</summary>
+    /// <returns>そうしたマクロなら <see langword="true"/>。</returns>
     private bool IsConfigurationDependentMergedMacro(string name)
         => _mergedMacros.ContainsKey(name) && !IsSameInEveryConfiguration(name);
 
-    // 条件式の行が、この構成での値でしか読めないマクロを参照しているかを判定する。
-    // line は条件式の行。
-    // 参照していれば true。
-    // どの構成でも同じ本体で定義したマクロは、本体を条件として読む (ReadMacroBodyCondition)。
-    // 本体がキーワードを参照していても、読んだ条件がどの構成についても成り立つので、この構成の値にすぎないものではない。
-    // 構成によらない条件か (isStatic) を決めるのに使う。
-    // 以前は ReferencesConfigurationDependentMacro で決め、#define INTRINSICS (PIXEL_PROGRAMMABLE && MESH_SHADER) (MESH_SHADER は 0) の #if INTRINSICS を、本体を読んで「決して成り立たない」と分かっても構成によって変わる連なりとした。
-    // 続く #elif EXPORT を最初の分岐として並べられず、行に書かれた名前 (EXPORT) にキーワードが無いので構成も作らず、その分岐はどの木にも載らなかった (Unreal の NaniteRasterizer.usf の VSOut)。
+    /// <summary>条件式の行が、この構成での値でしか読めないマクロを参照しているかを判定する。</summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>参照していれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// どの構成でも同じ本体で定義したマクロは、本体を条件として読む (<see cref="ReadMacroBodyCondition"/>)。
+    /// 本体がキーワードを参照していても、読んだ条件がどの構成についても成り立つので、この構成の値にすぎないものではない。
+    /// </para>
+    /// <para>
+    /// 構成によらない条件か (<c>isStatic</c>) を決めるのに使う。以前は <see cref="ReferencesConfigurationDependentMacro"/> で決め、
+    /// <c>#define INTRINSICS (PIXEL_PROGRAMMABLE &amp;&amp; MESH_SHADER)</c> (<c>MESH_SHADER</c> は 0) の <c>#if INTRINSICS</c> を、本体を読んで「決して成り立たない」と分かっても
+    /// 構成によって変わる連なりとした。続く <c>#elif EXPORT</c> を最初の分岐として並べられず、行に書かれた名前 (<c>EXPORT</c>) に
+    /// キーワードが無いので構成も作らず、その分岐はどの木にも載らなかった (Unreal の NaniteRasterizer.usf の <c>VSOut</c>)。
+    /// </para>
+    /// </remarks>
     private bool ReferencesValueOnlyMacro(IEnumerable<ShaderSyntaxToken> line)
         => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken
                              && (IsConditionallyDefined(token.Text) || GetDefinedCondition(token.Text) is { IsAlways: false })
                              && !IsReadThroughBody(token.Text, depth: 0));
 
-    // 名前が、条件の中でどの構成についても読める形かを判定する。キーワード・値を持つシンボル・構成によらないマクロと、それだけを参照する本体を、どの構成でも同じに定義したマクロか、定義ごとに書き分けたマクロである。
-    // depth は本体をたどった深さ。
-    // 読める形であれば true。
-    // 定義ごとに値を読むマクロ (ReadMacroValueAtom) も、どの定義の本体も読める形なら読める。
-    // Unreal の頂点ファクトリの分岐の中の #if NEEDS_PER_INSTANCE_PARAMS は、本体が参照する USE_INSTANCE_CULLING (生成物で頂点ファクトリごとに書き分けた) を定義ごとの値で読み、「決して成り立たない」と分かる。
-    // 以前はこの構成の値でしか読めないとして構成によらない条件とせず、その場の値で式を評価して、頂点ファクトリを並べ直していた。
+    /// <summary>
+    /// 名前が、条件の中でどの構成についても読める形かを判定する。キーワード・値を持つシンボル・構成によらないマクロと、
+    /// それだけを参照する本体を、どの構成でも同じに定義したマクロか、定義ごとに書き分けたマクロである。
+    /// </summary>
+    /// <param name="name">名前。</param>
+    /// <param name="depth">本体をたどった深さ。</param>
+    /// <returns>読める形であれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 定義ごとに値を読むマクロ (<see cref="ReadMacroValueAtom"/>) も、どの定義の本体も読める形なら読める。
+    /// Unreal の頂点ファクトリの分岐の中の <c>#if NEEDS_PER_INSTANCE_PARAMS</c> は、本体が参照する <c>USE_INSTANCE_CULLING</c> (生成物で頂点ファクトリごとに書き分けた) を
+    /// 定義ごとの値で読み、「決して成り立たない」と分かる。以前はこの構成の値でしか読めないとして構成によらない条件とせず、
+    /// その場の値で式を評価して、頂点ファクトリを並べ直していた。
+    /// </remarks>
     private bool IsReadThroughBody(string name, int depth)
     {
         if (_options.BothBranchSymbols.Contains(name)
@@ -729,14 +881,14 @@ internal sealed partial class ShaderPreprocessor
             => definition.Body.All(token => token.Kind != ShaderSyntaxKind.IdentifierToken || IsReadThroughBody(token.Text, depth + 1));
     }
 
-    // 今の位置が、構成によって結果が変わる条件の中にあるかどうか。
+    /// <summary>今の位置が、構成によって結果が変わる条件の中にあるかどうか。</summary>
     private bool IsInConfigurationDependentBranch
         => _conditionals.Any(state => state.IsConfigurationDependent);
 
-    // 今の位置が、構成によらない条件のために読み飛ばしている分岐の中にあるかどうか。
-    // depth は見る外側の条件の数。
-    // 読み飛ばしていれば true。
-    // そこにあるコードは、どの構成でも読まれない (別のプラットフォーム向けのコードなど)。その中のシンボルの条件を「並べられなかった」と数えても、構成ごとに展開し直して読めるものは無い。
+    /// <summary>今の位置が、構成によらない条件のために読み飛ばしている分岐の中にあるかどうか。</summary>
+    /// <param name="depth">見る外側の条件の数。</param>
+    /// <returns>読み飛ばしていれば <see langword="true"/>。</returns>
+    /// <remarks>そこにあるコードは、どの構成でも読まれない (別のプラットフォーム向けのコードなど)。その中のシンボルの条件を「並べられなかった」と数えても、構成ごとに展開し直して読めるものは無い。</remarks>
     private bool IsInStaticSkippedBranch(int depth)
     {
         for (int i = 0; i < depth && i < _conditionals.Count; i++)
@@ -753,12 +905,12 @@ internal sealed partial class ShaderPreprocessor
         return false;
     }
 
-    // 今の領域を並べられない理由を求める。
-    // layout は領域の形。
-    // end は領域の終了位置 (この位置は含まない)。
-    // directive は指令名のトークン。
-    // condition は最初の分岐の条件。
-    // 並べられない理由。並べてよければ null。
+    /// <summary>今の領域を並べられない理由を求める。</summary>
+    /// <param name="layout">領域の形。</param>
+    /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
+    /// <param name="directive">指令名のトークン。</param>
+    /// <param name="condition">最初の分岐の条件。</param>
+    /// <returns>並べられない理由。並べてよければ <see langword="null"/>。</returns>
     private BothBranchDeclineReason? FindDeclineReason(
         ConditionalRegionLayout layout,
         int end,
@@ -802,7 +954,7 @@ internal sealed partial class ShaderPreprocessor
             : null;
     }
 
-    // 並べなかった、構成で分岐が変わる領域の #endif の指令名のトークン (FollowsUnmergedIfStatement)。
+    /// <summary>並べなかった、構成で分岐が変わる領域の <c>#endif</c> の指令名のトークン (<see cref="FollowsUnmergedIfStatement"/>)。</summary>
     private readonly HashSet<ShaderSyntaxToken> _unmergedRegionEnds = new(ReferenceEqualityComparer.Instance);
 
     /// <summary><c>else</c> で始まる分岐を持つ領域が、並べなかった領域を含む <c>if</c> 文の続きかを判定する。</summary>
@@ -891,11 +1043,11 @@ internal sealed partial class ShaderPreprocessor
             => index > 0 && tokens[index - 1].Kind == ShaderSyntaxKind.IdentifierToken && tokens[index - 1].TextIs("else");
     }
 
-    // FollowsUnmergedIfStatement が if 文の始まりを探して戻るトークンの数の上限。
+    /// <summary><see cref="FollowsUnmergedIfStatement"/> が <c>if</c> 文の始まりを探して戻るトークンの数の上限。</summary>
     private const int MaxIfStatementLookBack = 8192;
 
-    // 今の位置に至る条件。宣言されたシンボルで表す。
-    // 読み飛ばしている分岐の中でも求まる。#define を条件付きで覚えるのに使う(RecordConditionalDefinition)。
+    /// <summary>今の位置に至る条件。宣言されたシンボルで表す。</summary>
+    /// <remarks>読み飛ばしている分岐の中でも求まる。<c>#define</c> を条件付きで覚えるのに使う(<see cref="RecordConditionalDefinition"/>)。</remarks>
     private SymbolCondition CurrentPathCondition
     {
         get
@@ -911,18 +1063,31 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // その形の領域を並べてよいかを判定する。
-    // layout は領域の形。
-    // start は領域の開始位置。
-    // end は領域の終了位置 (この位置は含まない)。
-    // 並べてよければ true。
-    // 分岐の中で定義したマクロは、並べるとどの構成でも定義されたことになる。マクロ表は 1 つしかなく、展開も 1 回しか行わないためである。
-    // 条件の中でしか使わないマクロなら、その定義がある条件として読めるので害が無い(GetDefinedCondition)。
-    // コードの中で使われていれば、その展開はどれか 1 つの構成のものになる。取り込むヘッダが使っているかどうかは、この時点では分からない。実際に展開されたら、そのときに後戻りする (NoteMergedMacroUse)。
-    // 領域の条件が、並べた分岐で定義した、構成によって定義が変わるマクロを見るなら、コードで使用するマクロを書き分けていても並べる (_conditionReadsMergedMacro)。
-    // 並べなければ、条件を読んだ時点で定義の条件のシンボルを並べ直す (NoteMergedMacroConditionUse) ので、並べても悪くならない。
-    // 並べると、中の定義は並べた分岐の条件付きで記録され、使用する文を定義ごとに複製できる。
-    // URP の GBufferCommon.hlsl の #if defined(GBUFFER_FEATURE_DEPTH) (_RENDER_PASS_ENABLED から派生) は、2 度定義する GBUFFER_IDX_R_RENDERING_LAYERS を同じ領域の #define の本体で使用するので並べず、_RENDER_PASS_ENABLED を並べ直していた。
+    /// <summary>その形の領域を並べてよいかを判定する。</summary>
+    /// <param name="layout">領域の形。</param>
+    /// <param name="start">領域の開始位置。</param>
+    /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
+    /// <returns>並べてよければ <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 分岐の中で定義したマクロは、並べるとどの構成でも定義されたことになる。
+    /// マクロ表は 1 つしかなく、展開も 1 回しか行わないためである。
+    /// 条件の中でしか使わないマクロなら、その定義がある条件として読めるので害が無い
+    /// (<see cref="GetDefinedCondition"/>)。
+    /// </para>
+    /// <para>
+    /// コードの中で使われていれば、その展開はどれか 1 つの構成のものになる。
+    /// 取り込むヘッダが使っているかどうかは、この時点では分からない。
+    /// 実際に展開されたら、そのときに後戻りする (<see cref="NoteMergedMacroUse"/>)。
+    /// </para>
+    /// <para>
+    /// 領域の条件が、並べた分岐で定義した、構成によって定義が変わるマクロを見るなら、コードで使用するマクロを書き分けていても並べる (<see cref="_conditionReadsMergedMacro"/>)。
+    /// 並べなければ、条件を読んだ時点で定義の条件のシンボルを並べ直す (<see cref="NoteMergedMacroConditionUse"/>) ので、並べても悪くならない。
+    /// 並べると、中の定義は並べた分岐の条件付きで記録され、使用する文を定義ごとに複製できる。
+    /// URP の GBufferCommon.hlsl の <c>#if defined(GBUFFER_FEATURE_DEPTH)</c> (<c>_RENDER_PASS_ENABLED</c> から派生) は、
+    /// 2 度定義する <c>GBUFFER_IDX_R_RENDERING_LAYERS</c> を同じ領域の <c>#define</c> の本体で使用するので並べず、<c>_RENDER_PASS_ENABLED</c> を並べ直していた。
+    /// </para>
+    /// </remarks>
     private bool CanMerge(ConditionalRegionLayout layout, int start, int end)
         => layout switch
         {
@@ -936,17 +1101,25 @@ internal sealed partial class ShaderPreprocessor
             _ => false,
         };
 
-    // その領域が、並べた分岐の中で最初に取り込んだヘッダを、もう一度取り込んだときのインクルードガードかを判定する。
-    // directive は指令名のトークン。
-    // start は領域の開始位置 (最初の分岐の先頭)。
-    // end は領域の終了位置 (#endif の行の次)。
-    // インクルードガードの場合は true。
-    // インクルードガードの領域は、取り込みを切り替えていても、コードで使用するマクロを書き分けていても並べる。
-    // 最初の取り込みが並べた分岐 (#if defined(DEBUG_DISPLAY)) の中にあると、2 度目の取り込みのガードの条件は「最初の取り込みが無かった構成」(!DEBUG_DISPLAY) になる。
-    // 中身は最初の取り込みと同じ記述なので、中で定義するマクロも同じ本体になり、2 つの取り込みの定義を合わせると、どの構成でも同じ定義になる (IsSameInEveryConfiguration)。
-    // 以前は、取り込みを切り替える領域 (RegionSwitchesIncludes) として並べず、ヘッダの中のほかの領域もすべて並べなかった(URP の DebuggingCommon.hlsl が DEBUG_DISPLAY の中で取り込む Debug.hlsl、GlobalIllumination.hlsl、RealtimeLights.hlsl)。
-    // 次の形に限る: ファイルの最初の指令が #ifndef NAME、その次の行が #define NAME、対応する #endif の後ろにトークンが存在しない、NAME の定義はどれもこのファイルのもの。
-    // 解析しているファイルは対象にしない (取り込まれるヘッダではない)。
+    /// <summary>その領域が、並べた分岐の中で最初に取り込んだヘッダを、もう一度取り込んだときのインクルードガードかを判定する。</summary>
+    /// <param name="directive">指令名のトークン。</param>
+    /// <param name="start">領域の開始位置 (最初の分岐の先頭)。</param>
+    /// <param name="end">領域の終了位置 (<c>#endif</c> の行の次)。</param>
+    /// <returns>インクルードガードの場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// インクルードガードの領域は、取り込みを切り替えていても、コードで使用するマクロを書き分けていても並べる。
+    /// 最初の取り込みが並べた分岐 (<c>#if defined(DEBUG_DISPLAY)</c>) の中にあると、2 度目の取り込みのガードの条件は
+    /// 「最初の取り込みが無かった構成」(<c>!DEBUG_DISPLAY</c>) になる。中身は最初の取り込みと同じ記述なので、
+    /// 中で定義するマクロも同じ本体になり、2 つの取り込みの定義を合わせると、どの構成でも同じ定義になる (<see cref="IsSameInEveryConfiguration"/>)。
+    /// 以前は、取り込みを切り替える領域 (<c>RegionSwitchesIncludes</c>) として並べず、ヘッダの中のほかの領域もすべて並べなかった
+    /// (URP の DebuggingCommon.hlsl が <c>DEBUG_DISPLAY</c> の中で取り込む Debug.hlsl、GlobalIllumination.hlsl、RealtimeLights.hlsl)。
+    /// </para>
+    /// <para>
+    /// 次の形に限る: ファイルの最初の指令が <c>#ifndef NAME</c>、その次の行が <c>#define NAME</c>、対応する <c>#endif</c> の後ろにトークンが存在しない、
+    /// <c>NAME</c> の定義はどれもこのファイルのもの。解析しているファイルは対象にしない (取り込まれるヘッダではない)。
+    /// </para>
+    /// </remarks>
     private bool IsReincludedGuardRegion(ShaderSyntaxToken directive, int start, int end)
     {
         TokenSource source = CurrentSource;
@@ -1007,10 +1180,10 @@ internal sealed partial class ShaderPreprocessor
         return any;
     }
 
-    // その領域が定義するマクロが、条件の中でしか使われていないかを判定する。
-    // start は領域の開始位置。
-    // end は領域の終了位置 (この位置は含まない)。
-    // 条件の中でしか使われていなければ true。
+    /// <summary>その領域が定義するマクロが、条件の中でしか使われていないかを判定する。</summary>
+    /// <param name="start">領域の開始位置。</param>
+    /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
+    /// <returns>条件の中でしか使われていなければ <see langword="true"/>。</returns>
     private bool DefinesOnlyConditionMacros(int start, int end)
     {
         ImmutableArray<ShaderSyntaxToken> tokens = CurrentSource.Tokens;
@@ -1110,8 +1283,8 @@ internal sealed partial class ShaderPreprocessor
         return hasCode;
     }
 
-    // そのトークン列の中で、名前ごとに #define した回数を数える。
-    // 名前と回数。
+    /// <summary>そのトークン列の中で、名前ごとに <c>#define</c> した回数を数える。</summary>
+    /// <returns>名前と回数。</returns>
     private Dictionary<string, int> GetDefineCounts(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (_defineCounts.TryGetValue(tokens, out Dictionary<string, int>? counts))
@@ -1137,10 +1310,16 @@ internal sealed partial class ShaderPreprocessor
         return counts;
     }
 
-    // そのトークン列の中で、条件以外の場所に現れる名前を集める。
-    // コードやマクロの本体に現れる名前。
-    // #if 系の行に現れる名前は、条件としての使用である。#define / #undef の直後の名前は、定義する名前そのものである。それ以外はすべてコードとして数える。マクロの本体は展開されてコードになるためである。
-    // 1 つのトークン列につき 1 回だけ数える。領域ごとに数え直すと走査が二乗になる。
+    /// <summary>そのトークン列の中で、条件以外の場所に現れる名前を集める。</summary>
+    /// <returns>コードやマクロの本体に現れる名前。</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>#if</c> 系の行に現れる名前は、条件としての使用である。
+    /// <c>#define</c> / <c>#undef</c> の直後の名前は、定義する名前そのものである。
+    /// それ以外はすべてコードとして数える。マクロの本体は展開されてコードになるためである。
+    /// </para>
+    /// <para>1 つのトークン列につき 1 回だけ数える。領域ごとに数え直すと走査が二乗になる。</para>
+    /// </remarks>
     private HashSet<string> GetNamesUsedInCode(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (_namesUsedInCode.TryGetValue(tokens, out HashSet<string>? names))
@@ -1184,9 +1363,10 @@ internal sealed partial class ShaderPreprocessor
         return names;
     }
 
-    // 次の行の先頭の位置を返す。
-    // index は今の位置。
-    // 次の行の先頭の位置。
+    /// <summary>次の行の先頭の位置を返す。</summary>
+    /// <param name="tokens">対象のトークン列。</param>
+    /// <param name="index">今の位置。</param>
+    /// <returns>次の行の先頭の位置。</returns>
     private static int SkipToNextLine(ImmutableArray<ShaderSyntaxToken> tokens, int index)
     {
         for (int i = index + 1; i < tokens.Length; i++)
@@ -1200,11 +1380,15 @@ internal sealed partial class ShaderPreprocessor
         return tokens.Length;
     }
 
-    // 並べる分岐が、外側の並べた分岐と合わせて成り立つ構成を持つかを判定する。
-    // branch はその分岐に付ける条件。
-    // enclosingCount は外側として数える条件ブロックの数 (_conditionals の先頭から)。
-    // 持つなら true。
-    // #pragma multi_compile _ _X _Y の #ifdef _X の中の #ifdef _Y は、条件の代数では _X ∧ _Y として成り立つが、Unity はその構成を作らない(PreprocessorOptions.SymbolConstraints)。
+    /// <summary>並べる分岐が、外側の並べた分岐と合わせて成り立つ構成を持つかを判定する。</summary>
+    /// <param name="branch">その分岐に付ける条件。</param>
+    /// <param name="enclosingCount">外側として数える条件ブロックの数 (<c>_conditionals</c> の先頭から)。</param>
+    /// <returns>持つなら <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <c>#pragma multi_compile _ _X _Y</c> の <c>#ifdef _X</c> の中の <c>#ifdef _Y</c> は、
+    /// 条件の代数では <c>_X ∧ _Y</c> として成り立つが、Unity はその構成を作らない
+    /// (<see cref="PreprocessorOptions.SymbolConstraints"/>)。
+    /// </remarks>
     private bool IsPossibleBranch(SymbolCondition branch, int enclosingCount)
     {
         SymbolCondition path = branch;
@@ -1224,11 +1408,14 @@ internal sealed partial class ShaderPreprocessor
             : _options.SymbolConstraints.IsPossible(path);
     }
 
-    // 分岐に入ったので、その分岐を通る条件を求め、要る組を記録する。
-    // state は対象の条件ブロック。
-    // directive は分岐を始めた指令の名前のトークン。
-    // condition は指令に書かれた条件。#else では SymbolCondition.Always。読まない場合は null、読めなかった場合は SymbolCondition.Unknown。
-    // #elif と #else は「それまでの分岐がすべて外れたとき」に通る。読めなかった条件は、この分岐の制約にも、残りの分岐の制約にもしない。
+    /// <summary>分岐に入ったので、その分岐を通る条件を求め、要る組を記録する。</summary>
+    /// <param name="state">対象の条件ブロック。</param>
+    /// <param name="directive">分岐を始めた指令の名前のトークン。</param>
+    /// <param name="condition">
+    /// 指令に書かれた条件。<c>#else</c> では <see cref="SymbolCondition.Always"/>。
+    /// 読まない場合は <see langword="null"/>、読めなかった場合は <see cref="SymbolCondition.Unknown"/>。
+    /// </param>
+    /// <remarks> <c>#elif</c> と <c>#else</c> は「それまでの分岐がすべて外れたとき」に通る。読めなかった条件は、この分岐の制約にも、残りの分岐の制約にもしない。</remarks>
     private void EnterPathBranch(ConditionalState state, ShaderSyntaxToken directive, SymbolCondition? condition)
     {
         if (condition is { IsUnknown: true })
@@ -1247,15 +1434,29 @@ internal sealed partial class ShaderPreprocessor
         RecordRequiredCombinations(state, directive);
     }
 
-    // 今の分岐を通すために、同時に定義されている必要があるシンボルの組を記録する。
-    // state は今の分岐の条件ブロック。
-    // directive は分岐を始めた指令の名前のトークン。
-    // 入れ子は、外側の分岐の条件をすべて掛け合わせる。#ifdef _A の中の #ifdef _B は、_A だけ・_B だけの構成では通らない。
-    // 外側を並べられず読み飛ばした場合、覚えないとこの分岐の中はどの構成にも現れず、上限に達したわけでもないので CF0102 も出ない。
-    // 並べた分岐は記録しない。外側もすべて並べているので、既定の構成の木に条件付きで載っている。
-    // 取り込んだヘッダに書かれた条件も記録する。ヘッダの分岐が切り替えるのは、解析しているファイルから見える宣言である。
-    // その分岐を一度も読まなければ、そこでしか宣言されていない関数の呼び出しは「どこにも無い」ことにされ、誤りを見逃す。
-    // 並び順で後ろに置くので、上限に達したときに落ちるのはヘッダ側からになる(ShaderCompilationBuilder.SelectVariantCombinations)。
+    /// <summary>今の分岐を通すために、同時に定義されている必要があるシンボルの組を記録する。</summary>
+    /// <param name="state">今の分岐の条件ブロック。</param>
+    /// <param name="directive">分岐を始めた指令の名前のトークン。</param>
+    /// <remarks>
+    /// <para>
+    /// 入れ子は、外側の分岐の条件をすべて掛け合わせる。
+    /// <c>#ifdef _A</c> の中の <c>#ifdef _B</c> は、<c>_A</c> だけ・<c>_B</c> だけの構成では通らない。
+    /// 外側を並べられず読み飛ばした場合、覚えないとこの分岐の中はどの構成にも現れず、
+    /// 上限に達したわけでもないので <c>CF0102</c> も出ない。
+    /// </para>
+    /// <para>
+    /// 並べた分岐は記録しない。外側もすべて並べているので、
+    /// 既定の構成の木に条件付きで載っている。
+    /// </para>
+    /// <para>
+    /// 取り込んだヘッダに書かれた条件も記録する。
+    /// ヘッダの分岐が切り替えるのは、解析しているファイルから見える宣言である。
+    /// その分岐を一度も読まなければ、そこでしか宣言されていない関数の呼び出しは
+    /// 「どこにも無い」ことにされ、誤りを見逃す。
+    /// 並び順で後ろに置くので、上限に達したときに落ちるのはヘッダ側からになる
+    /// (<c>ShaderCompilationBuilder.SelectVariantCombinations</c>)。
+    /// </para>
+    /// </remarks>
     private void RecordRequiredCombinations(ConditionalState state, ShaderSyntaxToken directive)
     {
         if (state.KeptCondition is not null || _options.DeclaredSymbols.IsEmpty || directive.IsFromMacroExpansion)
@@ -1296,13 +1497,21 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // #ifdef / #ifndef の名前を、宣言されたシンボルの条件として読む。
-    // symbol は条件に書かれた名前。読み取れなかった場合は null。
-    // expectDefined は#ifdef であれば true。
-    // directive は指令名のトークン。
-    // 読んだ条件。読まない場合は null。
-    // シンボルでない名前は、defined() と同じくその場で値を解いて定数にする(TryReadPathCondition)。
-    // 取り込んだファイルの #ifdef は、そのヘッダ自身が宣言したシンボルだけ読む(PreprocessorOptions.IncludedDeclaredSymbols)。
+    /// <summary> <c>#ifdef</c> / <c>#ifndef</c> の名前を、宣言されたシンボルの条件として読む。</summary>
+    /// <param name="symbol">条件に書かれた名前。読み取れなかった場合は <see langword="null"/>。</param>
+    /// <param name="expectDefined"><c>#ifdef</c> であれば <see langword="true"/>。</param>
+    /// <param name="directive">指令名のトークン。</param>
+    /// <returns>読んだ条件。読まない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// シンボルでない名前は、<c>defined()</c> と同じくその場で値を解いて定数にする
+    /// (<see cref="TryReadPathCondition"/>)。
+    /// </para>
+    /// <para>
+    /// 取り込んだファイルの <c>#ifdef</c> は、そのヘッダ自身が宣言したシンボルだけ読む
+    /// (<see cref="PreprocessorOptions.IncludedDeclaredSymbols"/>)。
+    /// </para>
+    /// </remarks>
     private SymbolCondition? ReadPathSymbol(string? symbol, bool expectDefined, ShaderSyntaxToken directive)
     {
         if (symbol is null || _options.DeclaredSymbols.IsEmpty || directive.IsFromMacroExpansion)
@@ -1336,13 +1545,29 @@ internal sealed partial class ShaderPreprocessor
     // 条件式の評価
     // --------------------------------------------------------------------
 
-    // #if / #elif の条件式を評価する。
-    // line は条件式の行。
-    // 行は呼び出し側が読む。#elif では評価の前に「記号として扱える形か」を見る必要があるためである。
-    // 手順の順序が重要である。defined X をマクロ展開より先に処理しなければならない。先に展開すると X が値へ置き換わり、defined が「定義されているか」を判定できなくなる。
-    // 展開の後にもう一度処理する必要がある。マクロの本体が defined を含む場合があるためである。
-    // Unity の#define UNITY_SHOULD_SAMPLE_SH (defined(LIGHTPROBE_SH) && ...) がその例で、展開後の処理を省くと defined が識別子として評価され、条件式の構造が壊れる。
-    // C 標準では未定義の動作だが、主要なコンパイラはいずれもこれを受け付けており、Unity はそれに依存している。
+    /// <summary> <c>#if</c> / <c>#elif</c> の条件式を評価する。</summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>評価結果。</returns>
+    /// <remarks>
+    /// <para>
+    /// 行は呼び出し側が読む。<c>#elif</c> では評価の前に
+    /// 「記号として扱える形か」を見る必要があるためである。
+    /// </para>
+    /// <para>
+    /// 手順の順序が重要である。
+    /// <c>defined X</c> をマクロ展開より先に処理しなければならない。
+    /// 先に展開すると <c>X</c> が値へ置き換わり、
+    /// <c>defined</c> が「定義されているか」を判定できなくなる。
+    /// </para>
+    /// <para>
+    /// 展開の後にもう一度処理する必要がある。
+    /// マクロの本体が <c>defined</c> を含む場合があるためである。Unity の
+    /// <c>#define UNITY_SHOULD_SAMPLE_SH (defined(LIGHTPROBE_SH) &amp;&amp; ...)</c> がその例で、
+    /// 展開後の処理を省くと <c>defined</c> が識別子として評価され、
+    /// 条件式の構造が壊れる。C 標準では未定義の動作だが、
+    /// 主要なコンパイラはいずれもこれを受け付けており、Unity はそれに依存している。
+    /// </para>
+    /// </remarks>
     private bool EvaluateCondition(ImmutableArray<ShaderSyntaxToken> line)
     {
         if (line.IsEmpty)
@@ -1389,11 +1614,11 @@ internal sealed partial class ShaderPreprocessor
         return result;
     }
 
-    // 条件式の一部を、診断を出さずに評価する。
-    // tokens は評価する式。
-    // value は評価結果。
-    // 評価できれば true。
-    // 行全体は別に評価し、誤りはそちらで報告する。一部を評価して同じ誤りを重ねて出さない。
+    /// <summary>条件式の一部を、診断を出さずに評価する。</summary>
+    /// <param name="tokens">評価する式。</param>
+    /// <param name="value">評価結果。</param>
+    /// <returns>評価できれば <see langword="true"/>。</returns>
+    /// <remarks>行全体は別に評価し、誤りはそちらで報告する。一部を評価して同じ誤りを重ねて出さない。</remarks>
     private bool TryEvaluateSilently(ImmutableArray<ShaderSyntaxToken> tokens, out bool value)
     {
         ImmutableArray<ShaderSyntaxToken> withoutDefined = ResolveDefinedOperators(tokens);
@@ -1404,11 +1629,12 @@ internal sealed partial class ShaderPreprocessor
         return error is null;
     }
 
-    // #ifdef / #ifndef を評価する。
-    // directiveToken は指令名のトークン。
-    // expectDefined は定義されていることを期待する場合は true。
-    // symbol は条件に書かれたシンボル。読み取れなかった場合は null。
-    // シンボルの名前も返すのは、両方の分岐を残すかどうかの判定に要るためである。
+    /// <summary> <c>#ifdef</c> / <c>#ifndef</c> を評価する。</summary>
+    /// <param name="directiveToken">指令名のトークン。</param>
+    /// <param name="expectDefined">定義されていることを期待する場合は <see langword="true"/>。</param>
+    /// <param name="symbol">条件に書かれたシンボル。読み取れなかった場合は <see langword="null"/>。</param>
+    /// <returns>評価結果。</returns>
+    /// <remarks>シンボルの名前も返すのは、両方の分岐を残すかどうかの判定に要るためである。</remarks>
     private bool EvaluateDefinedLine(ShaderSyntaxToken directiveToken, bool expectDefined, out string? symbol)
     {
         ImmutableArray<ShaderSyntaxToken> line = ReadDirectiveLine();
@@ -1434,13 +1660,22 @@ internal sealed partial class ShaderPreprocessor
         return defined == expectDefined;
     }
 
-    // #ifdef / #ifndef の名前の後ろに続く記述を報告する。
-    // directiveToken は指令名のトークン。
-    // line は指令の行のトークン。先頭が条件の名前で、2 つ以上ある。
-    // expectDefined は#ifdef であれば true。
-    // 書き手はたいてい #if の式を書いたつもりでいる。だから #if defined(...) への書き直し方をメッセージで示す。
-    // 直しを添えるのは、#ifdef の名前を || / && だけでつないだ形に限る。この形なら、それぞれの名前を defined() で囲むのが書き手の意図だと一意に読める。
-    // #ifndef A || B は「どちらも無い」のか「どちらかが無い」のかが読み取れないので、例を示すだけにする (Diagnostic.WithSuggestedReplacement)。
+    /// <summary> <c>#ifdef</c> / <c>#ifndef</c> の名前の後ろに続く記述を報告する。</summary>
+    /// <param name="directiveToken">指令名のトークン。</param>
+    /// <param name="line">指令の行のトークン。先頭が条件の名前で、2 つ以上ある。</param>
+    /// <param name="expectDefined"><c>#ifdef</c> であれば <see langword="true"/>。</param>
+    /// <remarks>
+    /// <para>
+    /// 書き手はたいてい <c>#if</c> の式を書いたつもりでいる。
+    /// だから <c>#if defined(...)</c> への書き直し方をメッセージで示す。
+    /// </para>
+    /// <para>
+    /// 直しを添えるのは、<c>#ifdef</c> の名前を <c>||</c> / <c>&amp;&amp;</c> だけでつないだ形に限る。
+    /// この形なら、それぞれの名前を <c>defined()</c> で囲むのが書き手の意図だと一意に読める。
+    /// <c>#ifndef A || B</c> は「どちらも無い」のか「どちらかが無い」のかが読み取れないので、
+    /// 例を示すだけにする (<see cref="Diagnostic.WithSuggestedReplacement"/>)。
+    /// </para>
+    /// </remarks>
     private void ReportExtraTokensAfterConditionName(
         ShaderSyntaxToken directiveToken,
         ImmutableArray<ShaderSyntaxToken> line,
@@ -1466,9 +1701,9 @@ internal sealed partial class ShaderPreprocessor
         _diagnostics.Add(expression is not null ? diagnostic.WithSuggestedReplacement($"if {expression}") : diagnostic);
     }
 
-    // 名前を || / && でつないだ行を、defined() の式に書き直す。
-    // line は指令の行のトークン。
-    // 書き直した式。その形でなければ null。
+    /// <summary>名前を <c>||</c> / <c>&amp;&amp;</c> でつないだ行を、<c>defined()</c> の式に書き直す。</summary>
+    /// <param name="line">指令の行のトークン。</param>
+    /// <returns>書き直した式。その形でなければ <see langword="null"/>。</returns>
     private static string? TryJoinAsDefinedExpression(ImmutableArray<ShaderSyntaxToken> line)
     {
         if (line.Length < 3 || line.Length % 2 == 0)
@@ -1505,11 +1740,19 @@ internal sealed partial class ShaderPreprocessor
         return expression.ToString();
     }
 
-    // 条件で参照された名前を記録する。
-    // token は参照された名前のトークン。
-    // これはシンボルの検査に要る。#pragma shader_feature で宣言されていないシンボルを#ifdef で見ている場合、その分岐は決して有効にならない。
-    // 綴りを 1 文字誤っただけで、その機能が丸ごと入らないまま出荷されうる。
-    // 位置ごと覚えておく。名前だけでは、どこを直せばよいかを示せない。
+    /// <summary>条件で参照された名前を記録する。</summary>
+    /// <param name="token">参照された名前のトークン。</param>
+    /// <remarks>
+    /// <para>
+    /// これはシンボルの検査に要る。
+    /// <c>#pragma shader_feature</c> で宣言されていないシンボルを
+    /// <c>#ifdef</c> で見ている場合、その分岐は決して有効にならない。
+    /// 綴りを 1 文字誤っただけで、その機能が丸ごと入らないまま出荷されうる。
+    /// </para>
+    /// <para>
+    /// 位置ごと覚えておく。名前だけでは、どこを直せばよいかを示せない。
+    /// </para>
+    /// </remarks>
     private void RecordConditionalIdentifier(ShaderSyntaxToken token)
     {
         if (token.Kind == ShaderSyntaxKind.IdentifierToken)
@@ -1518,9 +1761,9 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // defined X と defined(X) を 1 か 0 のリテラルへ置き換える。
-    // tokens は条件式のトークン列。
-    // 置き換え後のトークン列。
+    /// <summary> <c>defined X</c> と <c>defined(X)</c> を 1 か 0 のリテラルへ置き換える。</summary>
+    /// <param name="tokens">条件式のトークン列。</param>
+    /// <returns>置き換え後のトークン列。</returns>
     private ImmutableArray<ShaderSyntaxToken> ResolveDefinedOperators(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         ImmutableArray<ShaderSyntaxToken>.Builder result = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();

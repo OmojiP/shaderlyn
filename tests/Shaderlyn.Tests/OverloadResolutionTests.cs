@@ -8,13 +8,13 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// 「どの関数が呼ばれたか」を求める仕組みの検証。
-// 決まらなかったことが、決まらなかったと返ってくることまで確かめる。当てずっぽうで 1 つ選ぶ実装でも「決まったとき」のテストは通ってしまう。
+/// <summary>「どの関数が呼ばれたか」を求める仕組みの検証。</summary>
+/// <remarks>決まらなかったことが、決まらなかったと返ってくることまで確かめる。当てずっぽうで 1 つ選ぶ実装でも「決まったとき」のテストは通ってしまう。</remarks>
 public sealed class OverloadResolutionTests
 {
-    // コードブロックを 1 つ持つシェーダーを組み立てる。
-    // body は埋め込む HLSL。
-    // シェーダーのソース。
+    /// <summary>コードブロックを 1 つ持つシェーダーを組み立てる。</summary>
+    /// <param name="body">埋め込む HLSL。</param>
+    /// <returns>シェーダーのソース。</returns>
     private static string Shader(string body) =>
         $$"""
         Shader "Test/Overload"
@@ -43,9 +43,10 @@ public sealed class OverloadResolutionTests
         return UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text));
     }
 
-    // 名前で呼び出しを 1 つ探す。
-    // name は関数の名前。
-    // 見つかった呼び出しと、それが属するコードブロック。
+    /// <summary>名前で呼び出しを 1 つ探す。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="name">関数の名前。</param>
+    /// <returns>見つかった呼び出しと、それが属するコードブロック。</returns>
     private static (AnalyzedProgram Program, InvocationExpressionSyntax Invocation) FindCall(
         ShaderCompilation compilation,
         string name)
@@ -65,9 +66,10 @@ public sealed class OverloadResolutionTests
         throw new InvalidOperationException($"呼び出し '{name}' が見つかりません。");
     }
 
-    // 解決してみる。
-    // body は埋め込む HLSL。
-    // name は呼び出している関数の名前。
+    /// <summary>解決してみる。</summary>
+    /// <param name="body">埋め込む HLSL。</param>
+    /// <param name="name">呼び出している関数の名前。</param>
+    /// <returns>解決結果。</returns>
     private static OverloadResolution Resolve(string body, string name)
     {
         ShaderCompilation compilation = Compile(body);
@@ -120,8 +122,12 @@ public sealed class OverloadResolutionTests
         Assert.Equal(["float", "float2"], resolution.ParameterTypes.AsEnumerable());
     }
 
-    // 暗黙の変換が要る呼び出しでも解決できることの確認。
-    // 書かれた型をそのまま照合するだけでは、この形は取り違える。1 の型は int であって仮引数の float と一致しないが、呼ばれるのは 2 つ目の実引数が厳密に一致するほうである。
+    /// <summary>暗黙の変換が要る呼び出しでも解決できることの確認。</summary>
+    /// <remarks>
+    /// 書かれた型をそのまま照合するだけでは、この形は取り違える。
+    /// <c>1</c> の型は <c>int</c> であって仮引数の <c>float</c> と一致しないが、
+    /// 呼ばれるのは 2 つ目の実引数が厳密に一致するほうである。
+    /// </remarks>
     [Fact]
     public void 暗黙の変換が要る呼び出しも解決する()
     {
@@ -142,8 +148,8 @@ public sealed class OverloadResolutionTests
         Assert.Equal(["float", "float2"], resolution.ParameterTypes.AsEnumerable());
     }
 
-    // 型の分からない引数があっても、そこで候補が分かれなければ解決できることの確認。
-    // どちらの候補も 1 つ目の仮引数は float なので、1 つ目の型が分からなくても順位は変わらない。分からない引数があるだけで諦めるのは、絞りすぎである。
+    /// <summary>型の分からない引数があっても、そこで候補が分かれなければ解決できることの確認。</summary>
+    /// <remarks>どちらの候補も 1 つ目の仮引数は <c>float</c> なので、1 つ目の型が分からなくても順位は変わらない。分からない引数があるだけで諦めるのは、絞りすぎである。</remarks>
     [Fact]
     public void 型の分からない引数が候補を分けなければ解決する()
     {
@@ -188,8 +194,8 @@ public sealed class OverloadResolutionTests
         Assert.Equal(2, resolution.Candidates.Length);
     }
 
-    // どちらも同じだけ噛み合う呼び出しは、曖昧だと返すことの確認。
-    // 実引数の型はどちらも分かっている。それでも、厳密に一致する位置の数が並ぶので選べない。
+    /// <summary>どちらも同じだけ噛み合う呼び出しは、曖昧だと返すことの確認。</summary>
+    /// <remarks>実引数の型はどちらも分かっている。それでも、厳密に一致する位置の数が並ぶので選べない。</remarks>
     [Fact]
     public void 決め手が無ければ曖昧だと返す()
     {
@@ -298,8 +304,8 @@ public sealed class OverloadResolutionTests
         Assert.Equal(OverloadResolutionStatus.NotDeclared, resolution.Status);
     }
 
-    // 出現条件で候補が絞られることの確認。
-    // 2 つの宣言は同時には存在しない。条件を見ずに両方を候補にすると、スカラーを渡すこの呼び出しは曖昧になる。
+    /// <summary>出現条件で候補が絞られることの確認。</summary>
+    /// <remarks> 2 つの宣言は同時には存在しない。条件を見ずに両方を候補にすると、スカラーを渡すこの呼び出しは曖昧になる。</remarks>
     [Fact]
     public void その構成に存在する宣言だけを候補にする()
     {
@@ -328,8 +334,9 @@ public sealed class OverloadResolutionTests
         Assert.Equal(["float2"], resolution.ParameterTypes.AsEnumerable());
     }
 
-    // メンバー呼び出しを 1 つ探して解決する。
-    // body は埋め込む HLSL。
+    /// <summary>メンバー呼び出しを 1 つ探して解決する。</summary>
+    /// <param name="body">埋め込む HLSL。</param>
+    /// <returns>解決結果。</returns>
     private static OverloadResolution ResolveMemberCall(string body)
     {
         ShaderCompilation compilation = Compile(body);
@@ -360,8 +367,8 @@ public sealed class OverloadResolutionTests
         Assert.Null(resolution.Declaration);
     }
 
-    // 知らないメンバー呼び出しは判断できないと返すことの確認。
-    // メソッドは宣言として書かれていないため、解決先を探しようがない。「宣言が無い」ではなく「分からない」を返す。
+    /// <summary>知らないメンバー呼び出しは判断できないと返すことの確認。</summary>
+    /// <remarks>メソッドは宣言として書かれていないため、解決先を探しようがない。「宣言が無い」ではなく「分からない」を返す。</remarks>
     [Fact]
     public void 知らないメンバー呼び出しは判断できないと返す()
     {

@@ -8,13 +8,14 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Tests;
 
-// 条件によって中身が変わるマクロを、文の単位で複製する展開の検証 (条件の巻き上げ)。
-// 並べた分岐と同じ形に収まることが前提である。複製した文はそれぞれ条件付きの領域になり、構文解析はそのまま通らなければならない(条件の巻き上げ)。
+/// <summary>条件によって中身が変わるマクロを、文の単位で複製する展開の検証 (条件の巻き上げ)。</summary>
+/// <remarks>並べた分岐と同じ形に収まることが前提である。複製した文はそれぞれ条件付きの領域になり、構文解析はそのまま通らなければならない(条件の巻き上げ)。</remarks>
 public sealed class MacroHoistingTests
 {
-    // コードを展開する。
-    // code は展開するコード。
-    // kept は両方の分岐を残すシンボル。
+    /// <summary>コードを展開する。</summary>
+    /// <param name="code">展開するコード。</param>
+    /// <param name="kept">両方の分岐を残すシンボル。</param>
+    /// <returns>展開結果。</returns>
     private static PreprocessResult Preprocess(string code, params string[] kept)
     {
         PreprocessorOptions options = new()
@@ -28,14 +29,15 @@ public sealed class MacroHoistingTests
         return new ShaderPreprocessor(options).Preprocess(SourceText.From(code, "test.hlsl"));
     }
 
-    // 展開結果のトークンを 1 つの文字列にする。
-    // 連ねた文字列。
+    /// <summary>展開結果のトークンを 1 つの文字列にする。</summary>
+    /// <returns>連ねた文字列。</returns>
     private static string TextOf(PreprocessResult result)
         => string.Join(" ", result.Tokens.Select(t => t.Text));
 
-    // そのテキストのトークンに付いている条件を返す。
-    // text は探すトークンのテキスト。
-    // 付いている条件。
+    /// <summary>そのテキストのトークンに付いている条件を返す。</summary>
+    /// <param name="result">展開結果。</param>
+    /// <param name="text">探すトークンのテキスト。</param>
+    /// <returns>付いている条件。</returns>
     private static SymbolCondition ConditionOf(PreprocessResult result, string text)
     {
         int index = -1;
@@ -602,10 +604,11 @@ public sealed class MacroHoistingTests
         Assert.Contains("_A", result.MergedMacroConflicts);
     }
 
-    // ヘッダを取り込んで展開する。
-    // code は解析しているファイルのコード。
-    // header は取り込むヘッダ (h.hlsl) の中身。
-    // kept は両方の分岐を残すシンボル。
+    /// <summary>ヘッダを取り込んで展開する。</summary>
+    /// <param name="code">解析しているファイルのコード。</param>
+    /// <param name="header">取り込むヘッダ (<c>h.hlsl</c>) の中身。</param>
+    /// <param name="kept">両方の分岐を残すシンボル。</param>
+    /// <returns>展開結果。</returns>
     private static PreprocessResult PreprocessWithHeader(string code, string header, params string[] kept)
     {
         PreprocessorOptions options = new()
@@ -623,9 +626,11 @@ public sealed class MacroHoistingTests
         return new ShaderPreprocessor(options).Preprocess(SourceText.From(code, "test.hlsl"));
     }
 
-    // ヘッダが並べた分岐で書き分けたマクロを、解析しているファイルのコードで使用する形を検証する。
-    // ヘッダの #define は、並べた分岐の条件と本体を付けて覚える。使用する文を定義ごとに複製するので、並べ直しは不要である。
-    // 以前は条件しか覚えておらず、そのシンボルを並べ直して構成ごとに展開していた (URP の DBuffer.hlsl の OUTPUT_DBUFFER など)。
+    /// <summary>ヘッダが並べた分岐で書き分けたマクロを、解析しているファイルのコードで使用する形を検証する。</summary>
+    /// <remarks>
+    /// ヘッダの <c>#define</c> は、並べた分岐の条件と本体を付けて覚える。使用する文を定義ごとに複製するので、並べ直しは不要である。
+    /// 以前は条件しか覚えておらず、そのシンボルを並べ直して構成ごとに展開していた (URP の <c>DBuffer.hlsl</c> の <c>OUTPUT_DBUFFER</c> など)。
+    /// </remarks>
     [Fact]
     public void ヘッダが並べた分岐で書き分けたマクロを使用する文は定義ごとに複製する()
     {
@@ -639,8 +644,8 @@ public sealed class MacroHoistingTests
         Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOf(result, "float4"));
     }
 
-    // 並べた分岐の中でも、使用する文を定義ごとに複製することを検証する。
-    // 複製の条件は、囲む分岐の条件と定義の条件の論理積である。以前は並べた分岐の中では複製せず、そのシンボルを並べ直していた。
+    /// <summary>並べた分岐の中でも、使用する文を定義ごとに複製することを検証する。</summary>
+    /// <remarks>複製の条件は、囲む分岐の条件と定義の条件の論理積である。以前は並べた分岐の中では複製せず、そのシンボルを並べ直していた。</remarks>
     [Fact]
     public void 並べた分岐の中で使用する文は分岐の条件を掛けて複製する()
     {
@@ -659,8 +664,8 @@ public sealed class MacroHoistingTests
         Assert.Equal(SymbolCondition.Always, ConditionOf(result, "after"));
     }
 
-    // 解析しているファイルが削除したヘッダのマクロは、ヘッダの記録で複製しないことを検証する。
-    // ヘッダの記録は、解析しているファイルの #undef では更新しない。記録の最後の定義がマクロ表の定義と一致しないので、記録を使用せず、今のマクロ表で展開する。
+    /// <summary>解析しているファイルが削除したヘッダのマクロは、ヘッダの記録で複製しないことを検証する。</summary>
+    /// <remarks>ヘッダの記録は、解析しているファイルの <c>#undef</c> では更新しない。記録の最後の定義がマクロ表の定義と一致しないので、記録を使用せず、今のマクロ表で展開する。</remarks>
     [Fact]
     public void 削除したヘッダのマクロはヘッダの記録で複製しない()
     {
@@ -673,8 +678,12 @@ public sealed class MacroHoistingTests
         Assert.DoesNotContain(result.ConditionalRegions, r => r.IsHoisted);
     }
 
-    // ヘッダが並べた分岐で値を書き分けたマクロを、#if で値として読む形を検証する。
-    // 定義ごとに値を評価し、成り立つ定義の条件の和にする。以前は「定義されているか」でしか読めず、その場の値で分岐を選んで、そのシンボルを並べ直していた(URP の USE_CLUSTER_LIGHT_LOOP)。
+    /// <summary>ヘッダが並べた分岐で値を書き分けたマクロを、<c>#if</c> で値として読む形を検証する。</summary>
+    /// <remarks>
+    /// 定義ごとに値を評価し、成り立つ定義の条件の和にする。
+    /// 以前は「定義されているか」でしか読めず、その場の値で分岐を選んで、そのシンボルを並べ直していた
+    /// (URP の <c>USE_CLUSTER_LIGHT_LOOP</c>)。
+    /// </remarks>
     [Fact]
     public void ヘッダが値を書き分けたマクロを条件で値として読む()
     {
@@ -688,10 +697,17 @@ public sealed class MacroHoistingTests
         Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOf(result, "withoutX"));
     }
 
-    // ヘッダが、値を書き分けたマクロの条件の中で、キーワードの名前を #undef する形を検証する。
-    // URP の Core.hlsl は、#if USE_CLUSTER_LIGHT_LOOP の中で #undef _ADDITIONAL_LIGHTS_VERTEX する。
-    // キーワードそのものも定義の 1 つとして縮めるので、その後の #ifdef _ADDITIONAL_LIGHTS_VERTEX は「キーワードが有効で、_CLUSTER が無効」のときになる。
-    // 以前は並べた分岐の #undef を条件として書けないとして並べ直し、_CLUSTER の構成を作っていた。
+    /// <summary>ヘッダが、値を書き分けたマクロの条件の中で、キーワードの名前を <c>#undef</c> する形を検証する。</summary>
+    /// <remarks>
+    /// <para>
+    /// URP の <c>Core.hlsl</c> は、<c>#if USE_CLUSTER_LIGHT_LOOP</c> の中で <c>#undef _ADDITIONAL_LIGHTS_VERTEX</c> する。
+    /// キーワードそのものも定義の 1 つとして縮めるので、その後の <c>#ifdef _ADDITIONAL_LIGHTS_VERTEX</c> は
+    /// 「キーワードが有効で、<c>_CLUSTER</c> が無効」のときになる。
+    /// </para>
+    /// <para>
+    /// 以前は並べた分岐の <c>#undef</c> を条件として書けないとして並べ直し、<c>_CLUSTER</c> の構成を作っていた。
+    /// </para>
+    /// </remarks>
     [Fact]
     public void ヘッダが並べた分岐でキーワードをundefしても条件を縮めて並べる()
     {
@@ -709,10 +725,11 @@ public sealed class MacroHoistingTests
         Assert.Equal(SymbolCondition.Symbol("_CLUSTER"), ConditionOf(result, "clusterParams"));
     }
 
-    // 辞書から取り込みを解決する。
-    // files はファイル名と中身。
+    /// <summary>辞書から取り込みを解決する。</summary>
+    /// <param name="files">ファイル名と中身。</param>
     private sealed class DictionaryIncludeResolver(Dictionary<string, string> files) : IIncludeResolver
     {
+        /// <inheritdoc/>
         public bool TryResolve(string path, string includingFilePath, [NotNullWhen(true)] out SourceText? resolved)
         {
             if (files.TryGetValue(path, out string? content))

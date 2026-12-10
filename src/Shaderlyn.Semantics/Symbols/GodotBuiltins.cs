@@ -4,42 +4,45 @@ using System.Globalization;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-// Godot の組み込みの変数 1 つ。
-// Name は名前 (ALBEDO)。
-// Type は型 (vec3)。
-// Function は使える関数 (fragment)。global はどの関数でも、constants は関数の外でも使える。
-// IsConstant は書き込めないか。
+/// <summary>Godot の組み込みの変数 1 つ。</summary>
+/// <param name="Name">名前 (<c>ALBEDO</c>)。</param>
+/// <param name="Type">型 (<c>vec3</c>)。</param>
+/// <param name="Function">使える関数 (<c>fragment</c>)。<c>global</c> はどの関数でも、<c>constants</c> は関数の外でも使える。</param>
+/// <param name="IsConstant">書き込めないか。</param>
 internal sealed record GodotBuiltinVariable(string Name, string Type, string Function, bool IsConstant);
 
-// Godot の描画のモードかステンシルのモード 1 つ (shader_types.cpp の ModeInfo)。
-// Name は名前 (blend、unshaded)。
-// Options は選択肢 (mix、add など)。あれば「名前_選択肢」(blend_mix) と書く。空なら名前だけを書く。
+/// <summary>Godot の描画のモードかステンシルのモード 1 つ (<c>shader_types.cpp</c> の <c>ModeInfo</c>)。</summary>
+/// <param name="Name">名前 (<c>blend</c>、<c>unshaded</c>)。</param>
+/// <param name="Options">選択肢 (<c>mix</c>、<c>add</c> など)。あれば「名前_選択肢」(<c>blend_mix</c>) と書く。空なら名前だけを書く。</param>
 internal sealed record GodotMode(string Name, ImmutableArray<string> Options);
 
-// Godot の組み込み関数の多重定義 1 つ (値の作成 vec2(…) を含む)。
-// ReturnType は戻り値の型。
-// Parameters は仮引数の型。
-// HighEnd はhigh-end の描画 (Forward+ と Mobile) でだけ使えるか。
+/// <summary>Godot の組み込み関数の多重定義 1 つ (値の作成 <c>vec2(…)</c> を含む)。</summary>
+/// <param name="Name">名前。</param>
+/// <param name="ReturnType">戻り値の型。</param>
+/// <param name="Parameters">仮引数の型。</param>
+/// <param name="HighEnd">high-end の描画 (Forward+ と Mobile) でだけ使えるか。</param>
 internal sealed record GodotBuiltinFunction(string Name, string ReturnType, ImmutableArray<string> Parameters, bool HighEnd);
 
-// Godot のステージ関数の中でだけ使える組み込み関数 (canvas_item の texture_sdf など)。
-// ShaderType はシェーダーの種類。
-// StageFunction は使えるステージ関数 (fragment など)。
-// Function は関数の形。
+/// <summary>Godot のステージ関数の中でだけ使える組み込み関数 (<c>canvas_item</c> の <c>texture_sdf</c> など)。</summary>
+/// <param name="ShaderType">シェーダーの種類。</param>
+/// <param name="StageFunction">使えるステージ関数 (<c>fragment</c> など)。</param>
+/// <param name="Function">関数の形。</param>
 internal sealed record GodotStageFunction(string ShaderType, string StageFunction, GodotBuiltinFunction Function);
 
-// Godot の組み込み関数の、定数でなければならない実引数。
-// Index は実引数の位置 (0 から)。
-// Minimum は値の最小。
-// Maximum は値の最大。
+/// <summary>Godot の組み込み関数の、定数でなければならない実引数。</summary>
+/// <param name="Index">実引数の位置 (0 から)。</param>
+/// <param name="Minimum">値の最小。</param>
+/// <param name="Maximum">値の最大。</param>
 internal sealed record GodotConstantArgument(int Index, int Minimum, int Maximum);
 
-// Godot シェーダー言語の組み込みの変数・描画のモード・ステンシルのモードの表 (GodotBuiltins.g.txt)。
-// 表は tools/godot/builtins.mjs が Godot のソース (servers/rendering/shader_types.cpp) から作り、アセンブリに埋め込む。
-// 組み込み関数も Godot の表 (shader_language.cpp の builtin_func_defs など) から作る。
+/// <summary> Godot シェーダー言語の組み込みの変数・描画のモード・ステンシルのモードの表 (<c>GodotBuiltins.g.txt</c>)。</summary>
+/// <remarks>
+/// 表は <c>tools/godot/builtins.mjs</c> が Godot のソース (<c>servers/rendering/shader_types.cpp</c>) から作り、アセンブリに埋め込む。
+/// 組み込み関数も Godot の表 (<c>shader_language.cpp</c> の <c>builtin_func_defs</c> など) から作る。
+/// </remarks>
 internal sealed class GodotBuiltins
 {
-    // 埋め込んだ表の名前。
+    /// <summary>埋め込んだ表の名前。</summary>
     private const string ResourceName = "Shaderlyn.Semantics.GodotBuiltins.txt";
 
     private static readonly Lazy<GodotBuiltins> Table = new(Load);
@@ -68,47 +71,47 @@ internal sealed class GodotBuiltins
         FragmentOnlyFunctions = fragmentOnlyFunctions;
     }
 
-    // 組み込み関数の多重定義を、名前ごとに並べたもの (値の作成 vec2 なども含む)。
+    /// <summary>組み込み関数の多重定義を、名前ごとに並べたもの (値の作成 <c>vec2</c> なども含む)。</summary>
     public FrozenDictionary<string, ImmutableArray<GodotBuiltinFunction>> Functions { get; }
 
-    // 組み込み関数の out の仮引数の位置 (modf の 1 など)。
+    /// <summary>組み込み関数の out の仮引数の位置 (<c>modf</c> の 1 など)。</summary>
     public FrozenDictionary<string, ImmutableArray<int>> OutArguments { get; }
 
-    // 組み込み関数の、定数でなければならない実引数 (textureGather の 2 番目は 0 から 3)。
+    /// <summary>組み込み関数の、定数でなければならない実引数 (<c>textureGather</c> の 2 番目は 0 から 3)。</summary>
     public FrozenDictionary<string, ImmutableArray<GodotConstantArgument>> ConstantArguments { get; }
 
-    // ステージ関数の中でだけ使える組み込み関数 (texture_sdf、emit_subparticle など)。
+    /// <summary>ステージ関数の中でだけ使える組み込み関数 (<c>texture_sdf</c>、<c>emit_subparticle</c> など)。</summary>
     public ImmutableArray<GodotStageFunction> StageFunctions { get; }
 
-    // フラグメントと light の関数でだけ使える組み込み関数 (dFdx など)。
+    /// <summary>フラグメントと light の関数でだけ使える組み込み関数 (<c>dFdx</c> など)。</summary>
     public FrozenSet<string> FragmentOnlyFunctions { get; }
 
-    // 表。初めて使うときに読む。
+    /// <summary>表。初めて使うときに読む。</summary>
     public static GodotBuiltins Instance => Table.Value;
 
-    // 表にあるシェーダーの種類 (spatial など)。
+    /// <summary>表にあるシェーダーの種類 (<c>spatial</c> など)。</summary>
     public IEnumerable<string> ShaderTypes => _variables.Keys;
 
-    // そのシェーダーの種類の組み込みの変数。同じ名前が関数ごとに別の型で並ぶこともある。
-    // shaderType はシェーダーの種類。
-    // 組み込みの変数。知らない種類なら空。
+    /// <summary>そのシェーダーの種類の組み込みの変数。同じ名前が関数ごとに別の型で並ぶこともある。</summary>
+    /// <param name="shaderType">シェーダーの種類。</param>
+    /// <returns>組み込みの変数。知らない種類なら空。</returns>
     public ImmutableArray<GodotBuiltinVariable> GetVariables(string shaderType)
         => _variables.TryGetValue(shaderType, out ImmutableArray<GodotBuiltinVariable> variables) ? variables : [];
 
-    // そのシェーダーの種類の描画のモード (render_mode に書くもの)。Godot が調べる順に並ぶ。
-    // shaderType はシェーダーの種類。
-    // 描画のモード。知らない種類なら空。
+    /// <summary>そのシェーダーの種類の描画のモード (<c>render_mode</c> に書くもの)。Godot が調べる順に並ぶ。</summary>
+    /// <param name="shaderType">シェーダーの種類。</param>
+    /// <returns>描画のモード。知らない種類なら空。</returns>
     public ImmutableArray<GodotMode> GetRenderModes(string shaderType)
         => _renderModes.TryGetValue(shaderType, out ImmutableArray<GodotMode> modes) ? modes : [];
 
-    // そのシェーダーの種類のステンシルのモード (stencil_mode に書くもの)。Godot が調べる順に並ぶ。
-    // shaderType はシェーダーの種類。
-    // ステンシルのモード。知らない種類なら空。
+    /// <summary>そのシェーダーの種類のステンシルのモード (<c>stencil_mode</c> に書くもの)。Godot が調べる順に並ぶ。</summary>
+    /// <param name="shaderType">シェーダーの種類。</param>
+    /// <returns>ステンシルのモード。知らない種類なら空。</returns>
     public ImmutableArray<GodotMode> GetStencilModes(string shaderType)
         => _stencilModes.TryGetValue(shaderType, out ImmutableArray<GodotMode> modes) ? modes : [];
 
-    // 埋め込んだ表を読む。
-    // 表。
+    /// <summary>埋め込んだ表を読む。</summary>
+    /// <returns>表。</returns>
     private static GodotBuiltins Load()
     {
         using Stream stream = typeof(GodotBuiltins).Assembly.GetManifestResourceStream(ResourceName)

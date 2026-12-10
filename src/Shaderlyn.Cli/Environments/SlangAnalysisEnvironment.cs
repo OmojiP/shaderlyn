@@ -7,16 +7,21 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-// Slang の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
-// 設定ファイルの symbols: を構成の軸にする (GLSL の環境と同じ書き方)。
-// units: は、エントリポイントの名前 (entry) とステージ (stage) だけを読む(slangc の -entry と -stage)。
-// ファイル全体を 1 つの単位にすることは変わらない (当てはまる単位のエントリポイントをすべて持つ)。
-// import で取り込むモジュールは、取り込みと同じ探し方 (ファイルのフォルダー、include-paths) で探す (SlangEnvironment)。
-// ルールは、Slang で確かめたものだけが働く (Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesSlang)。
-// configuration は設定ファイルの内容。
+/// <summary> Slang の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
+/// <remarks>
+/// <para>
+/// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ書き方)。<c>units:</c> は、エントリポイントの名前 (<c>entry</c>) とステージ (<c>stage</c>) だけを読む
+/// (slangc の <c>-entry</c> と <c>-stage</c>)。ファイル全体を 1 つの単位にすることは変わらない (当てはまる単位のエントリポイントをすべて持つ)。
+/// <c>import</c> で取り込むモジュールは、取り込みと同じ探し方 (ファイルのフォルダー、<c>include-paths</c>) で探す (<see cref="SlangEnvironment"/>)。
+/// </para>
+/// <para>
+/// ルールは、Slang で確かめたものだけが働く (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesSlang"/>)。
+/// </para>
+/// </remarks>
+/// <param name="configuration">設定ファイルの内容。</param>
 internal sealed class SlangAnalysisEnvironment(ShaderlynConfiguration configuration) : IAnalysisEnvironment
 {
-    // Slang のファイル。
+    /// <summary>Slang のファイル。</summary>
     public static ImmutableArray<string> Extensions { get; } = [".slang"];
 
     private readonly SlangEnvironment _environment = new(
@@ -26,15 +31,19 @@ internal sealed class SlangAnalysisEnvironment(ShaderlynConfiguration configurat
         configuration.SlangExperimentalFeatures,
         configuration.SlangGenericEntryPoints);
 
+    /// <inheritdoc/>
     public string Name => SlangEnvironment.EnvironmentName;
 
+    /// <inheritdoc/>
     public string DisplayName => "Slang";
 
+    /// <inheritdoc/>
     public ImmutableArray<string> DefaultExtensions => Extensions;
 
+    /// <inheritdoc/>
     public IShaderEnvironment ShaderEnvironment => _environment;
 
-    // 設定ファイルの units: のうち、このファイルに当てはまるもののエントリポイント。
+    /// <summary>設定ファイルの units: のうち、このファイルに当てはまるもののエントリポイント。</summary>
     private ImmutableArray<ShaderEntryPoint> EntryPointsOf(SourceText text)
         => string.IsNullOrEmpty(text.FilePath)
             ? []
@@ -42,7 +51,7 @@ internal sealed class SlangAnalysisEnvironment(ShaderlynConfiguration configurat
                 .Where(unit => unit.Entry is not null && unit.Matches(text.FilePath))
                 .Select(unit => new ShaderEntryPoint(unit.Entry!, "設定ファイルの entry", Stage: StageOf(unit.Stage)))];
 
-    // slangc の -stage の名前に当たるステージ。レイトレーシングのステージと、書いていない場合は null。
+    /// <summary>slangc の -stage の名前に当たるステージ。レイトレーシングのステージと、書いていない場合は <see langword="null"/>。</summary>
     private static HlslShaderStage? StageOf(string? stage) => stage switch
     {
         "vertex" => HlslShaderStage.Vertex,
@@ -56,6 +65,7 @@ internal sealed class SlangAnalysisEnvironment(ShaderlynConfiguration configurat
         _ => null,
     };
 
+    /// <inheritdoc/>
     public PreparedFile Prepare(SourceText text, SemanticsOptions? semantics, AnalysisTimings? timings)
     {
         ArgumentNullException.ThrowIfNull(text);

@@ -15,12 +15,12 @@ public enum IncludeTraceMode
     All,
 }
 
-// IncludeTraceMode の名前 (none / first / all) を読む。
+/// <summary><see cref="IncludeTraceMode"/> の名前 (<c>none</c> / <c>first</c> / <c>all</c>) を読む。</summary>
 internal static class IncludeTraceModes
 {
-    // 名前を読む。
-    // value は名前。
-    // 読めた値。読めなければ null。
+    /// <summary>名前を読む。</summary>
+    /// <param name="value">名前。</param>
+    /// <returns>読めた値。読めなければ <see langword="null"/>。</returns>
     public static IncludeTraceMode? TryParse(string? value) => value switch
     {
         "none" => IncludeTraceMode.None,

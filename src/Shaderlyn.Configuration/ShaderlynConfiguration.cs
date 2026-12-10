@@ -4,172 +4,235 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Configuration;
 
-// 設定ファイルの読み込みで見つかった問題。
-// Line は問題のある 0 始まりの行番号。
-// Message は問題の内容。
+/// <summary>設定ファイルの読み込みで見つかった問題。</summary>
+/// <param name="Line">問題のある 0 始まりの行番号。</param>
+/// <param name="Message">問題の内容。</param>
 internal readonly record struct ConfigurationProblem(int Line, string Message);
 
-// .shaderlyn.yaml の内容。
-// この型は解析の実行時設定 (AnalyzerOptions や SemanticsOptions) とは別物である。設定ファイルの書式に対応する入れ物であり、実行時設定への詰め替えは呼び出し側 (CLI) が行う。
-// この分離により、Core と Semantics は設定ファイルの書式を知らずに済み、テストからは設定ファイルを用意せずに任意の設定を注入できる。
+/// <summary> <c>.shaderlyn.yaml</c> の内容。</summary>
+/// <remarks>
+/// <para>
+/// この型は解析の実行時設定 (<c>AnalyzerOptions</c> や <c>SemanticsOptions</c>) とは別物である。
+/// 設定ファイルの書式に対応する入れ物であり、
+/// 実行時設定への詰め替えは呼び出し側 (CLI) が行う。
+/// </para>
+/// <para>
+/// この分離により、Core と Semantics は設定ファイルの書式を知らずに済み、
+/// テストからは設定ファイルを用意せずに任意の設定を注入できる。
+/// </para>
+/// </remarks>
 internal sealed record ShaderlynConfiguration
 {
-    // 設定ファイルの既定の名前。
+    /// <summary>設定ファイルの既定の名前。</summary>
     public const string FileName = ".shaderlyn.yaml";
 
-    // このツールが理解する設定ファイルのバージョン。
-    // 書式を変更する際にこれを上げ、古いバージョンを読んだときに何が変わったかを示せるようにする。
+    /// <summary>このツールが理解する設定ファイルのバージョン。</summary>
+    /// <remarks>書式を変更する際にこれを上げ、古いバージョンを読んだときに何が変わったかを示せるようにする。</remarks>
     public const int SupportedVersion = 1;
 
-    // 何も設定されていない状態。
+    /// <summary>何も設定されていない状態。</summary>
     public static ShaderlynConfiguration Empty { get; } = new();
 
-    // 読み込み元のファイルパス。設定ファイルが無い場合は null。
+    /// <summary>読み込み元のファイルパス。設定ファイルが無い場合は <see langword="null"/>。</summary>
     public string? FilePath { get; init; }
 
-    // 解析する環境の名前 (environment)。指定が無い場合は null。
+    /// <summary>解析する環境の名前 (<c>environment</c>)。指定が無い場合は <see langword="null"/>。</summary>
     public string? Environment { get; init; }
 
-    // environment を書いた 0 始まりの行。書かれていなければ 0。
-    // 知らない環境の名前を、書いた行に報告するために使う。名前を知っているのは CLI である。
+    /// <summary><c>environment</c> を書いた 0 始まりの行。書かれていなければ 0。</summary>
+    /// <remarks>知らない環境の名前を、書いた行に報告するために使う。名前を知っているのは CLI である。</remarks>
     public int EnvironmentLine { get; init; }
 
-    // 適用するレンダーパイプラインプロファイルの名前 (unity: profile)。指定が無い場合は null。
-    // 節の外の profile も読む (警告を出す)。両方あれば unity: の節が勝つ。
+    /// <summary>適用するレンダーパイプラインプロファイルの名前 (<c>unity: profile</c>)。指定が無い場合は <see langword="null"/>。</summary>
+    /// <remarks>節の外の <c>profile</c> も読む (警告を出す)。両方あれば <c>unity:</c> の節が勝つ。</remarks>
     public string? Profile { get; init; }
 
-    // Unity プロジェクトのルート (unity: project)。設定ファイルからの相対で解決済み。
+    /// <summary>Unity プロジェクトのルート (<c>unity: project</c>)。設定ファイルからの相対で解決済み。</summary>
     public string? UnityProjectPath { get; init; }
 
-    // Unity Editor のデータフォルダー (unity: editor)。設定ファイルからの相対で解決済み。
+    /// <summary>Unity Editor のデータフォルダー (<c>unity: editor</c>)。設定ファイルからの相対で解決済み。</summary>
     public string? UnityEditorPath { get; init; }
 
-    // --unity-generate で書き出したフォルダー (unity: generated)。設定ファイルからの相対で解決済み。
-    // プロジェクトの Library/PackageCache と、プロジェクトと同じバージョンの Unity Editor が見つからないとき、代わりにここから読む(GitHub のホストランナーなど)。
-    // 見つかれば本物を読む。
+    /// <summary> <c>--unity-generate</c> で書き出したフォルダー (<c>unity: generated</c>)。設定ファイルからの相対で解決済み。</summary>
+    /// <remarks>
+    /// プロジェクトの <c>Library/PackageCache</c> と、プロジェクトと同じバージョンの Unity Editor が見つからないとき、代わりにここから読む
+    /// (GitHub のホストランナーなど)。見つかれば本物を読む。
+    /// </remarks>
     public string? UnityGeneratedDirectory { get; init; }
 
-    // Unity のバージョン (unity: version、6.3 / 6000.3.0f1 / 2022.3 など)。指定が無い場合は null。
-    // 指定が無ければ、プロジェクトの ProjectSettings/ProjectVersion.txt から読む。
+    /// <summary>
+    /// Unity のバージョン (<c>unity: version</c>、<c>6.3</c> / <c>6000.3.0f1</c> / <c>2022.3</c> など)。指定が無い場合は <see langword="null"/>。
+    /// </summary>
+    /// <remarks>指定が無ければ、プロジェクトの <c>ProjectSettings/ProjectVersion.txt</c> から読む。</remarks>
     public string? UnityVersion { get; init; }
 
-    // シェーダーをコンパイルするグラフィックス API (unity: graphics-apis、dx11 / dx12 / vulkan など、小文字)。指定が無い場合は空。
-    // 指定が無ければ、プロジェクトの ProjectSettings.asset の Windows 向けの API を読む。それも無ければ DX11 と DX12。
+    /// <summary>
+    /// シェーダーをコンパイルするグラフィックス API (<c>unity: graphics-apis</c>、<c>dx11</c> / <c>dx12</c> / <c>vulkan</c> など、小文字)。
+    /// 指定が無い場合は空。
+    /// </summary>
+    /// <remarks>指定が無ければ、プロジェクトの <c>ProjectSettings.asset</c> の Windows 向けの API を読む。それも無ければ DX11 と DX12。</remarks>
     public ImmutableArray<string> UnityGraphicsApis { get; init; } = [];
 
-    // Shader Compiler Backend (unity: shader-compiler-backend、Unity 6.6 から)。fxc か dxc。指定が無い場合は null。
-    // 指定が無ければ、プロジェクトのビルドプロファイルから読む。dxc は DX11 以外の API を DXC にする。
+    /// <summary>
+    /// Shader Compiler Backend (<c>unity: shader-compiler-backend</c>、Unity 6.6 から)。<c>fxc</c> か <c>dxc</c>。指定が無い場合は <see langword="null"/>。
+    /// </summary>
+    /// <remarks>指定が無ければ、プロジェクトのビルドプロファイルから読む。<c>dxc</c> は DX11 以外の API を DXC にする。</remarks>
     public string? UnityShaderCompilerBackend { get; init; }
 
-    // Unreal のエンジンのフォルダー (unreal: engine)。設定ファイルからの相対で解決済み。
+    /// <summary>Unreal のエンジンのフォルダー (<c>unreal: engine</c>)。設定ファイルからの相対で解決済み。</summary>
     public string? UnrealEngineDirectory { get; init; }
 
-    // Unreal のプロジェクトのフォルダー (unreal: project)。設定ファイルからの相対で解決済み。
+    /// <summary>Unreal のプロジェクトのフォルダー (<c>unreal: project</c>)。設定ファイルからの相対で解決済み。</summary>
     public string? UnrealProjectDirectory { get; init; }
 
-    // C++ から作った取り込みのフォルダー (unreal: generated、shaderlyn unreal generate の書き出し先)。設定ファイルからの相対で解決済み。
+    /// <summary>
+    /// C++ から作った取り込みのフォルダー (<c>unreal: generated</c>、<c>shaderlyn unreal generate</c> の書き出し先)。
+    /// 設定ファイルからの相対で解決済み。
+    /// </summary>
     public string? UnrealGeneratedDirectory { get; init; }
 
-    // パーミュテーションと、値の決まらないマクロを構成の軸にするか (unreal: permutations)。書いていなければ null (しない)。
+    /// <summary>
+    /// パーミュテーションと、値の決まらないマクロを構成の軸にするか (<c>unreal: permutations</c>)。書いていなければ <see langword="null"/> (しない)。
+    /// </summary>
     public bool? UnrealPermutations { get; init; }
 
-    // Unreal の仮想パスの割り当て (unreal: virtual-paths)。フォルダーは設定ファイルからの相対で解決済み。
+    /// <summary>Unreal の仮想パスの割り当て (<c>unreal: virtual-paths</c>)。フォルダーは設定ファイルからの相対で解決済み。</summary>
     public ImmutableDictionary<string, string> UnrealVirtualPaths { get; init; } = ImmutableDictionary<string, string>.Empty;
 
-    // コンパイラ (hlsl: compiler)。dxc か fxc。指定が無い場合は null (DXC)。
-    // 汎用の HLSL 環境と Unreal の環境で使う。FXC のときは HlslVersion を使わない。
+    /// <summary>コンパイラ (<c>hlsl: compiler</c>)。<c>dxc</c> か <c>fxc</c>。指定が無い場合は <see langword="null"/> (DXC)。</summary>
+    /// <remarks>汎用の HLSL 環境と Unreal の環境で使う。FXC のときは <see cref="HlslVersion"/> を使わない。</remarks>
     public string? HlslCompiler { get; init; }
 
-    // HLSL の言語のバージョン (hlsl: version、DXC の -HV)。2016 / 2017 / 2018 / 2021。指定が無い場合は null。
-    // 汎用の HLSL 環境と Unreal の環境で使う。Unity の環境は Unity が決める (FXC か、DXC の 2018)。
+    /// <summary>
+    /// HLSL の言語のバージョン (<c>hlsl: version</c>、DXC の <c>-HV</c>)。<c>2016</c> / <c>2017</c> / <c>2018</c> / <c>2021</c>。
+    /// 指定が無い場合は <see langword="null"/>。
+    /// </summary>
+    /// <remarks>汎用の HLSL 環境と Unreal の環境で使う。Unity の環境は Unity が決める (FXC か、DXC の 2018)。</remarks>
     public int? HlslVersion { get; init; }
 
-    // 16 ビットの型を使うか (hlsl: enable-16bit-types、DXC の -enable-16bit-types)。指定が無い場合は null。
+    /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>、DXC の <c>-enable-16bit-types</c>)。指定が無い場合は <see langword="null"/>。</summary>
     public bool? HlslEnable16BitTypes { get; init; }
 
-    // GLSL をコンパイルするコンパイラ (glsl: compiler)。glslang (glslangValidator) か glslc (shaderc)。
-    // 指定が無い場合は null で、glslc と同じく GL_GOOGLE_include_directive を最初から有効とする (拡張を書いていない #include を誤りにしない)。
+    /// <summary>
+    /// GLSL をコンパイルするコンパイラ (<c>glsl: compiler</c>)。<c>glslang</c> (glslangValidator) か <c>glslc</c> (shaderc)。
+    /// 指定が無い場合は <see langword="null"/> で、glslc と同じく <c>GL_GOOGLE_include_directive</c> を最初から有効とする (拡張を書いていない <c>#include</c> を誤りにしない)。
+    /// </summary>
     public string? GlslCompiler { get; init; }
 
-    // GLSL をどこ向けにコンパイルするか (glsl: target、glslang の --target-env)。vulkan (バージョンを決めない)、vulkan1.0 ～ vulkan1.4、opengl。
-    // 指定が無い場合は null で、どちらにしかない書き方も誤りにしない。
+    /// <summary>
+    /// GLSL をどこ向けにコンパイルするか (<c>glsl: target</c>、glslang の <c>--target-env</c>)。
+    /// <c>vulkan</c> (バージョンを決めない)、<c>vulkan1.0</c> ～ <c>vulkan1.4</c>、<c>opengl</c>。
+    /// 指定が無い場合は <see langword="null"/> で、どちらにしかない書き方も誤りにしない。
+    /// </summary>
     public string? GlslTarget { get; init; }
 
-    // 作る SPIR-V のバージョン (glsl: spirv。1.0 ～ 1.6)。指定が無い場合は null で、GlslTarget の Vulkan のバージョンから決める。
-    // opengl に付けると、OpenGL 向けの SPIR-V (glslang の -G) になる。
+    /// <summary>
+    /// 作る SPIR-V のバージョン (<c>glsl: spirv</c>。<c>1.0</c> ～ <c>1.6</c>)。指定が無い場合は <see langword="null"/> で、<see cref="GlslTarget"/> の Vulkan のバージョンから決める。
+    /// <c>opengl</c> に付けると、OpenGL 向けの SPIR-V (glslang の <c>-G</c>) になる。
+    /// </summary>
     public string? GlslSpirv { get; init; }
 
-    // 入力と出力の location を、コンパイラが決めるか (glsl: auto-map-locations。
-    // glslang の --auto-map-locations、glslc の -fauto-map-locations)。決めるなら、SPIR-V を作るときに location を書かなくてよい。
+    /// <summary>
+    /// 入力と出力の location を、コンパイラが決めるか (<c>glsl: auto-map-locations</c>。glslang の <c>--auto-map-locations</c>、glslc の <c>-fauto-map-locations</c>)。
+    /// 決めるなら、SPIR-V を作るときに location を書かなくてよい。
+    /// </summary>
     public bool GlslAutoMapLocations { get; init; }
 
-    // uniform と buffer の binding を、コンパイラが決めるか (glsl: auto-map-bindings。
-    // glslang の --auto-map-bindings、glslc の -fauto-bind-uniforms)。決めるなら、SPIR-V を作るときに binding を書かなくてよい。
+    /// <summary>
+    /// uniform と buffer の binding を、コンパイラが決めるか (<c>glsl: auto-map-bindings</c>。glslang の <c>--auto-map-bindings</c>、glslc の <c>-fauto-bind-uniforms</c>)。
+    /// 決めるなら、SPIR-V を作るときに binding を書かなくてよい。
+    /// </summary>
     public bool GlslAutoMapBindings { get; init; }
 
-    // Godot のプロジェクトのフォルダー (godot: project。project.godot のあるフォルダー)。設定ファイルからの相対で解決済み。
-    // 指定が無ければ、解析するファイルから上へ辿って最初に見つけた project.godot のフォルダーを使う。
+    /// <summary>
+    /// Godot のプロジェクトのフォルダー (<c>godot: project</c>。<c>project.godot</c> のあるフォルダー)。設定ファイルからの相対で解決済み。
+    /// 指定が無ければ、解析するファイルから上へ辿って最初に見つけた <c>project.godot</c> のフォルダーを使う。
+    /// </summary>
     public string? GodotProjectPath { get; init; }
 
-    // Godot のレンダラー (godot: renderer。forward_plus / mobile / gl_compatibility)。
-    // 指定が無ければ、project.godot の rendering/renderer/rendering_method (それも無ければ forward_plus) を使う。
+    /// <summary>
+    /// Godot のレンダラー (<c>godot: renderer</c>。<c>forward_plus</c> / <c>mobile</c> / <c>gl_compatibility</c>)。
+    /// 指定が無ければ、<c>project.godot</c> の <c>rendering/renderer/rendering_method</c> (それも無ければ <c>forward_plus</c>) を使う。
+    /// </summary>
     public string? GodotRenderer { get; init; }
 
-    // Slang のコンパイル先 (slang: target。spirv / glsl / hlsl / dxil / metal / wgsl / cuda / ptx / cpp。slangc の -target)。
-    // 指定が無ければ、GPU のコンパイル先 (SPIR-V や HLSL) とみなす。
+    /// <summary>
+    /// Slang のコンパイル先 (<c>slang: target</c>。<c>spirv</c> / <c>glsl</c> / <c>hlsl</c> / <c>dxil</c> / <c>metal</c> / <c>wgsl</c> / <c>cuda</c> / <c>ptx</c> / <c>cpp</c>。slangc の <c>-target</c>)。
+    /// 指定が無ければ、GPU のコンパイル先 (SPIR-V や HLSL) とみなす。
+    /// </summary>
     public string? SlangTarget { get; init; }
 
-    // Slang の列挙子を、どの列挙型でも型の名前で修飾せずに書けるか (slang: unscoped-enums。slangc の -unscoped-enum)。
-    // 既定は false ([UnscopedEnum] を付けた列挙型だけ)。
+    /// <summary>
+    /// Slang の列挙子を、どの列挙型でも型の名前で修飾せずに書けるか (<c>slang: unscoped-enums</c>。slangc の <c>-unscoped-enum</c>)。
+    /// 既定は <see langword="false"/> (<c>[UnscopedEnum]</c> を付けた列挙型だけ)。
+    /// </summary>
     public bool SlangUnscopedEnums { get; init; }
 
-    // Slang の実験中のモジュール (slang.neural・slang.numerics・slang.functional・experimental.workgraph) を import できるか(slang: experimental-features。
-    // slangc の -experimental-feature)。既定は false。
+    /// <summary>
+    /// Slang の実験中のモジュール (<c>slang.neural</c>・<c>slang.numerics</c>・<c>slang.functional</c>・<c>experimental.workgraph</c>) を import できるか
+    /// (<c>slang: experimental-features</c>。slangc の <c>-experimental-feature</c>)。既定は <see langword="false"/>。
+    /// </summary>
     public bool SlangExperimentalFeatures { get; init; }
 
-    // Slang のジェネリックのエントリポイント (void main<T>(…)) を、API で特殊化するものとして通すか (slang: generic-entry-points)。
-    // 既定は false (slangc のコマンドラインと同じく、特殊化しないエントリポイントを誤りにする)。
+    /// <summary>
+    /// Slang のジェネリックのエントリポイント (<c>void main&lt;T&gt;(…)</c>) を、API で特殊化するものとして通すか (<c>slang: generic-entry-points</c>)。
+    /// 既定は <see langword="false"/> (slangc のコマンドラインと同じく、特殊化しないエントリポイントを誤りにする)。
+    /// </summary>
     public bool SlangGenericEntryPoints { get; init; }
 
-    // 構成の軸になるシンボル (symbols: の name)。
-    // Unity の環境では使わない (Unity は #pragma multi_compile から読む)。
+    /// <summary>構成の軸になるシンボル (<c>symbols:</c> の <c>name</c>)。</summary>
+    /// <remarks>Unity の環境では使わない (Unity は <c>#pragma multi_compile</c> から読む)。</remarks>
     public ImmutableArray<ConfiguredSymbol> Symbols { get; init; } = [];
 
-    // 同時には有効にならないシンボルの組 (symbols: の one-of / at-most-one)。
+    /// <summary>同時には有効にならないシンボルの組 (<c>symbols:</c> の <c>one-of</c> / <c>at-most-one</c>)。</summary>
     public ImmutableArray<ConfiguredSymbolGroup> SymbolGroups { get; init; } = [];
 
-    // コンパイル単位 (units:)。
-    // Unity の環境では使わない (Unity は ShaderLab と #pragma から決める)。
+    /// <summary>コンパイル単位 (<c>units:</c>)。</summary>
+    /// <remarks>Unity の環境では使わない (Unity は ShaderLab と <c>#pragma</c> から決める)。</remarks>
     public ImmutableArray<ConfiguredUnit> Units { get; init; } = [];
 
-    // #include の追加探索パス。設定ファイルからの相対で解決済み。
+    /// <summary><c>#include</c> の追加探索パス。設定ファイルからの相対で解決済み。</summary>
     public ImmutableArray<string> IncludePaths { get; init; } = [];
 
-    // 定義済みとするマクロ。NAME または NAME=VALUE の形。
+    /// <summary>定義済みとするマクロ。<c>NAME</c> または <c>NAME=VALUE</c> の形。</summary>
     public ImmutableArray<string> Defines { get; init; } = [];
 
-    // ルール ID から重要度への上書き。
+    /// <summary>ルール ID から重要度への上書き。</summary>
     public ImmutableDictionary<string, DiagnosticSeverity> RuleSeverities { get; init; } =
         ImmutableDictionary<string, DiagnosticSeverity>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase);
 
-    // ルール ID の正規表現と重要度 (rules: の /SL.*/: error)。書いた順。ID をそのまま書いた RuleSeverities が先に効き、複数が当たれば後のものが効く。
+    /// <summary>
+    /// ルール ID の正規表現と重要度 (<c>rules:</c> の <c>/SL.*/: error</c>)。書いた順。
+    /// ID をそのまま書いた <see cref="RuleSeverities"/> が先に効き、複数が当たれば後のものが効く。
+    /// </summary>
     public ImmutableArray<RuleSeverityPattern> RuleSeverityPatterns { get; init; } = [];
 
-    // ルール ID からオプション名・値への対応。
+    /// <summary>ルール ID からオプション名・値への対応。</summary>
     public ImmutableDictionary<string, ImmutableDictionary<string, string>> RuleOptions { get; init; } =
         ImmutableDictionary<string, ImmutableDictionary<string, string>>.Empty
             .WithComparers(StringComparer.OrdinalIgnoreCase);
 
-    // 出力に出す指摘の最低の重要度 (report: min-severity)。
-    // キーは出力形式の名前 (text / json / sarif / github)。すべての形式に同じ値を書いたときは、空文字のキーに置く。
+    /// <summary>出力に出す指摘の最低の重要度 (<c>report: min-severity</c>)。</summary>
+    /// <remarks>
+    /// キーは出力形式の名前 (<c>text</c> / <c>json</c> / <c>sarif</c> / <c>github</c>)。
+    /// すべての形式に同じ値を書いたときは、空文字のキーに置く。
+    /// </remarks>
     public ImmutableDictionary<string, DiagnosticSeverity> ReportMinSeverities { get; init; } =
         ImmutableDictionary<string, DiagnosticSeverity>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase);
 
-    // ヘッダの中の指摘に、どのシェーダーから取り込んだかの経路をどこまで出すか (report: include-trace)。none / first / all。書いていなければ null。
+    /// <summary>
+    /// ヘッダの中の指摘に、どのシェーダーから取り込んだかの経路をどこまで出すか (<c>report: include-trace</c>)。
+    /// <c>none</c> / <c>first</c> / <c>all</c>。書いていなければ <see langword="null"/>。
+    /// </summary>
     public string? ReportIncludeTrace { get; init; }
 
-    // 読み込みで見つかった問題。
-    // 問題があっても読み込みは失敗させない。設定ファイルの些細な誤記で解析全体が動かなくなるより、読めた範囲で解析を続けたほうがよい。ただし問題自体は必ず報告する。
-    // 何も伝えずに無視すると「設定したつもりで効いていない」状態に気づけない。
+    /// <summary>読み込みで見つかった問題。</summary>
+    /// <remarks>
+    /// 問題があっても読み込みは失敗させない。
+    /// 設定ファイルの些細な誤記で解析全体が動かなくなるより、
+    /// 読めた範囲で解析を続けたほうがよい。
+    /// ただし問題自体は必ず報告する。何も伝えずに無視すると
+    /// 「設定したつもりで効いていない」状態に気づけない。
+    /// </remarks>
     public ImmutableArray<ConfigurationProblem> Problems { get; init; } = [];
 }

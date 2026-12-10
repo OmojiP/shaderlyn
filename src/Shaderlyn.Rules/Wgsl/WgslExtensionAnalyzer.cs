@@ -9,20 +9,29 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-// WGSL の、enable していない拡張の機能を使っていないかを検査する (WG0001)。
-// naga 30 が拡張を求めるもの (front/wgsl の require_enable_extension と EnableExtensionNotEnabled) を、書いた位置ごとに見る。
-// 型: f16 とその短い名前 (vec3h)、接尾辞 h の数、i16 / u16、binding_array、光線の照会の型 (acceleration_structure・ray_query・RayDesc・RayIntersection)、型引数の vertex_return、協調行列 (coop_mat8x8)
-// 属性: @blend_src、メッシュシェーダー (@task・@mesh・@payload・@per_primitive)、光線追跡 (@ray_generation など)
-// @builtin の値 (clip_distances・primitive_index・draw_index・メッシュシェーダーのもの) と、@interpolate(per_vertex)
-// アドレス空間: var<task_payload>、var<ray_payload>・var<incoming_ray_payload>
-// 型の名前は、利用者が同じ名前を宣言していれば (WGSL ではあらかじめ宣言された名前を隠せる) 見ない。
+/// <summary> WGSL の、<c>enable</c> していない拡張の機能を使っていないかを検査する (WG0001)。</summary>
+/// <remarks>
+/// <para>
+/// naga 30 が拡張を求めるもの (<c>front/wgsl</c> の <c>require_enable_extension</c> と <c>EnableExtensionNotEnabled</c>) を、書いた位置ごとに見る。
+/// </para>
+/// <list type="bullet">
+/// <item>型: <c>f16</c> とその短い名前 (<c>vec3h</c>)、接尾辞 <c>h</c> の数、<c>i16</c> / <c>u16</c>、<c>binding_array</c>、
+/// 光線の照会の型 (<c>acceleration_structure</c>・<c>ray_query</c>・<c>RayDesc</c>・<c>RayIntersection</c>)、型引数の <c>vertex_return</c>、協調行列 (<c>coop_mat8x8</c>)</item>
+/// <item>属性: <c>@blend_src</c>、メッシュシェーダー (<c>@task</c>・<c>@mesh</c>・<c>@payload</c>・<c>@per_primitive</c>)、光線追跡 (<c>@ray_generation</c> など)</item>
+/// <item><c>@builtin</c> の値 (<c>clip_distances</c>・<c>primitive_index</c>・<c>draw_index</c>・メッシュシェーダーのもの) と、<c>@interpolate(per_vertex)</c></item>
+/// <item>アドレス空間: <c>var&lt;task_payload&gt;</c>、<c>var&lt;ray_payload&gt;</c>・<c>var&lt;incoming_ray_payload&gt;</c></item>
+/// </list>
+/// <para>
+/// 型の名前は、利用者が同じ名前を宣言していれば (WGSL ではあらかじめ宣言された名前を隠せる) 見ない。
+/// </para>
+/// </remarks>
 internal sealed class WgslExtensionAnalyzer : SemanticRuleAnalyzer
 {
     private const string RayQuery = "wgpu_ray_query";
     private const string RayTracing = "wgpu_ray_tracing_pipeline";
     private const string MeshShader = "wgpu_mesh_shader";
 
-    // 型の名前と、要る拡張。
+    /// <summary>型の名前と、要る拡張。</summary>
     private static readonly FrozenDictionary<string, string> Types = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["f16"] = "f16",
@@ -37,7 +46,7 @@ internal sealed class WgslExtensionAnalyzer : SemanticRuleAnalyzer
         ["coop_mat16x16"] = "wgpu_cooperative_matrix",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    // 属性の名前と、要る拡張。
+    /// <summary>属性の名前と、要る拡張。</summary>
     private static readonly FrozenDictionary<string, string> Attributes = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["blend_src"] = "dual_source_blending",
@@ -52,7 +61,7 @@ internal sealed class WgslExtensionAnalyzer : SemanticRuleAnalyzer
         ["incoming_payload"] = RayTracing,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    // @builtin の値と、要る拡張。
+    /// <summary><c>@builtin</c> の値と、要る拡張。</summary>
     private static readonly FrozenDictionary<string, string> Builtins = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["clip_distances"] = "clip_distances",
@@ -68,7 +77,7 @@ internal sealed class WgslExtensionAnalyzer : SemanticRuleAnalyzer
         ["primitives"] = MeshShader,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    // アドレス空間と、要る拡張。
+    /// <summary>アドレス空間と、要る拡張。</summary>
     private static readonly FrozenDictionary<string, string> AddressSpaces = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["task_payload"] = MeshShader,
@@ -76,22 +85,25 @@ internal sealed class WgslExtensionAnalyzer : SemanticRuleAnalyzer
         ["incoming_ray_payload"] = RayTracing,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [WgslRuleDescriptors.ExtensionNotEnabled, WgslRuleDescriptors.UnknownExtension];
 
-    // naga 30 が知っている enable の拡張 (parse/directive/enable_extension.rs)。
+    /// <summary>naga 30 が知っている enable の拡張 (<c>parse/directive/enable_extension.rs</c>)。</summary>
     private static readonly FrozenSet<string> KnownEnableExtensions = FrozenSet.ToFrozenSet(
     [
         "clip_distances", "draw_index", "dual_source_blending", "f16", "primitive_index", "subgroups", "wgpu_binding_array", "wgpu_cooperative_matrix",
         "wgpu_int16", "wgpu_mesh_shader", "wgpu_per_vertex", "wgpu_ray_query", "wgpu_ray_query_vertex_return", "wgpu_ray_tracing_pipeline",
     ], StringComparer.Ordinal);
 
-    // naga 30 が知っている言語の拡張 (requires。parse/directive/language_extension.rs)。
+    /// <summary>naga 30 が知っている言語の拡張 (requires。<c>parse/directive/language_extension.rs</c>)。</summary>
     private static readonly FrozenSet<string> KnownLanguageExtensions = FrozenSet.ToFrozenSet(
         ["packed_4x8_integer_dot_product", "pointer_composite_access", "readonly_and_readwrite_storage_textures", "unrestricted_pointer_parameters"],
         StringComparer.Ordinal);
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -160,11 +172,11 @@ internal sealed class WgslExtensionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 光線の照会の型は、光線追跡の拡張でも使える。
+    /// <summary>光線の照会の型は、光線追跡の拡張でも使える。</summary>
     private static bool IsAlternative(string extension, HashSet<string> enabled)
         => extension == RayQuery && enabled.Contains(RayTracing);
 
-    // そのトークンが要る拡張。要らなければ null。
+    /// <summary>そのトークンが要る拡張。要らなければ <see langword="null"/>。</summary>
     private static string? Required(List<ShaderSyntaxToken> tokens, int i, HashSet<string> declared)
     {
         ShaderSyntaxToken token = tokens[i];
@@ -227,7 +239,7 @@ internal sealed class WgslExtensionAnalyzer : SemanticRuleAnalyzer
         return WgslTypeSystem.Instance.TryDescribeNumeric(text, out ShaderNumericShape shape) && shape.BaseName == "f16" ? "f16" : null;
     }
 
-    // ファイルの直下で宣言した名前。
+    /// <summary>ファイルの直下で宣言した名前。</summary>
     private static IEnumerable<string> DeclaredNames(DeclarationSyntax declaration) => declaration switch
     {
         StructDeclarationSyntax structure when structure.NameToken is { } name => [name.Text],

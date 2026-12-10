@@ -3,72 +3,79 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-// システム値のセマンティクスを検査するコンパイラ。
+/// <summary>システム値のセマンティクスを検査するコンパイラ。</summary>
 internal enum SystemValueCompiler
 {
-    // FXC (シェーダーモデル 5.0)。
+    /// <summary>FXC (シェーダーモデル 5.0)。</summary>
     Fxc,
 
-    // DXC (シェーダーモデル 6.8)。
+    /// <summary>DXC (シェーダーモデル 6.8)。</summary>
     Dxc,
 
-    // slangc。
+    /// <summary>slangc。</summary>
     Slang,
 }
 
-// エントリポイントがシステム値を受け渡す形。
+/// <summary>エントリポイントがシステム値を受け渡す形。</summary>
 internal enum SystemValueShape
 {
-    // 入力の仮引数 (構造体の仮引数のフィールドを含む)。
+    /// <summary>入力の仮引数 (構造体の仮引数のフィールドを含む)。</summary>
     In,
 
-    // 出力の仮引数と戻り値 (構造体のフィールドを含む)。
+    /// <summary>出力の仮引数と戻り値 (構造体のフィールドを含む)。</summary>
     Out,
 
-    // ジオメトリシェーダーの頂点の配列 (point S input[1]) のフィールド。
+    /// <summary>ジオメトリシェーダーの頂点の配列 (<c>point S input[1]</c>) のフィールド。</summary>
     InArray,
 
-    // ジオメトリシェーダーのストリーム (inout PointStream<S>) のフィールド。
+    /// <summary>ジオメトリシェーダーのストリーム (<c>inout PointStream&lt;S&gt;</c>) のフィールド。</summary>
     OutStream,
 
-    // ハルシェーダーの InputPatch、ドメインシェーダーの OutputPatch のフィールド。
+    /// <summary>ハルシェーダーの <c>InputPatch</c>、ドメインシェーダーの <c>OutputPatch</c> のフィールド。</summary>
     InPatch,
 
-    // ハルシェーダーの戻り値 (制御点) のフィールド。
+    /// <summary>ハルシェーダーの戻り値 (制御点) のフィールド。</summary>
     OutControlPoint,
 
-    // ハルシェーダーのパッチ定数の関数の戻り値のフィールド。
+    /// <summary>ハルシェーダーのパッチ定数の関数の戻り値のフィールド。</summary>
     OutPatchConstant,
 
-    // ドメインシェーダーのパッチ定数の構造体の仮引数のフィールド。
+    /// <summary>ドメインシェーダーのパッチ定数の構造体の仮引数のフィールド。</summary>
     InPatchConstant,
 
-    // メッシュシェーダーの out vertices のフィールド。
+    /// <summary>メッシュシェーダーの <c>out vertices</c> のフィールド。</summary>
     OutVertices,
 
-    // メッシュシェーダーの out primitives のフィールド。
+    /// <summary>メッシュシェーダーの <c>out primitives</c> のフィールド。</summary>
     OutPrimitives,
 
-    // メッシュシェーダーの out indices のフィールド。表には無い。プリミティブごとの値 (out primitives にだけ使用できるもの) を置いた場合だけ、誤りとする (slangc の E30703)。
+    /// <summary>
+    /// メッシュシェーダーの <c>out indices</c> のフィールド。表には無い。
+    /// プリミティブごとの値 (<c>out primitives</c> にだけ使用できるもの) を置いた場合だけ、誤りとする (slangc の E30703)。
+    /// </summary>
     OutIndices,
 }
 
-// システム値のセマンティクスを、どのステージのどの受け渡しの形で使用できるかの表(SystemValueSemantics.g.txt。
-// tools/semantics/system-values.mjs が FXC・DXC・slangc に掛けて作る)。
-// コンパイラが通したもの (使用できる) と、セマンティクスの誤りにしたもの (使用できない) だけが表にある。
-// 骨組みの形の誤りなどで判断できなかった組み合わせと、表に無いセマンティクスは null (判断しない) を返す。
+/// <summary>
+/// システム値のセマンティクスを、どのステージのどの受け渡しの形で使用できるかの表
+/// (<c>SystemValueSemantics.g.txt</c>。<c>tools/semantics/system-values.mjs</c> が FXC・DXC・slangc に掛けて作る)。
+/// </summary>
+/// <remarks>
+/// コンパイラが通したもの (使用できる) と、セマンティクスの誤りにしたもの (使用できない) だけが表にある。
+/// 骨組みの形の誤りなどで判断できなかった組み合わせと、表に無いセマンティクスは <see langword="null"/> (判断しない) を返す。
+/// </remarks>
 internal static class SystemValueSemantics
 {
     private const string ResourceName = "Shaderlyn.Semantics.SystemValueSemantics.txt";
 
     private static readonly Lazy<Table> Shared = new(Load);
 
-    // セマンティクスを使用できるかを返す。
-    // compiler はコンパイラ。
-    // stage はステージ。
-    // shape は受け渡しの形。
-    // semantic はセマンティクスの名前 (大文字・小文字と末尾の番号は問わない)。
-    // 使用できれば true、使用できなければ false、表に無ければ null。
+    /// <summary>セマンティクスを使用できるかを返す。</summary>
+    /// <param name="compiler">コンパイラ。</param>
+    /// <param name="stage">ステージ。</param>
+    /// <param name="shape">受け渡しの形。</param>
+    /// <param name="semantic">セマンティクスの名前 (大文字・小文字と末尾の番号は問わない)。</param>
+    /// <returns>使用できれば <see langword="true"/>、使用できなければ <see langword="false"/>、表に無ければ <see langword="null"/>。</returns>
     public static bool? IsAllowed(SystemValueCompiler compiler, HlslShaderStage stage, SystemValueShape shape, string semantic)
     {
         string name = Normalize(semantic);
@@ -77,25 +84,25 @@ internal static class SystemValueSemantics
             : null;
     }
 
-    // そのコンパイラが、どこかのステージでそのセマンティクスを使用できるかを返す。
-    // compiler はコンパイラ。
-    // semantic はセマンティクスの名前。
-    // どこかで使用できれば true。
-    // FXC は、シェーダーモデル 6 で加わったもの (SV_ViewID など) をどこでも使用できない。
+    /// <summary>そのコンパイラが、どこかのステージでそのセマンティクスを使用できるかを返す。</summary>
+    /// <param name="compiler">コンパイラ。</param>
+    /// <param name="semantic">セマンティクスの名前。</param>
+    /// <returns>どこかで使用できれば <see langword="true"/>。</returns>
+    /// <remarks>FXC は、シェーダーモデル 6 で加わったもの (<c>SV_ViewID</c> など) をどこでも使用できない。</remarks>
     public static bool IsKnown(SystemValueCompiler compiler, string semantic)
     {
         string name = Normalize(semantic);
         return Shared.Value.Cells.Any(c => c.Key.Compiler == compiler && c.Value.Allowed.Contains(name));
     }
 
-    // セマンティクスがその型を受け取れるかを返す (SystemValueTypes.g.txt)。
-    // compiler はコンパイラ。
-    // stage はステージ。
-    // shape は受け渡しの形。
-    // semantic はセマンティクスの名前。
-    // type は型の名前 (uint2。配列は float[2])。
-    // 受け取れれば true、型の誤りになれば false、表に無ければ null。
-    // 型はステージと形で変わりうるので、表は調べたステージと形のものだけを持つ。ほかのステージと形では判断しない。
+    /// <summary>セマンティクスがその型を受け取れるかを返す (<c>SystemValueTypes.g.txt</c>)。</summary>
+    /// <param name="compiler">コンパイラ。</param>
+    /// <param name="stage">ステージ。</param>
+    /// <param name="shape">受け渡しの形。</param>
+    /// <param name="semantic">セマンティクスの名前。</param>
+    /// <param name="type">型の名前 (<c>uint2</c>。配列は <c>float[2]</c>)。</param>
+    /// <returns>受け取れれば <see langword="true"/>、型の誤りになれば <see langword="false"/>、表に無ければ <see langword="null"/>。</returns>
+    /// <remarks>型はステージと形で変わりうるので、表は調べたステージと形のものだけを持つ。ほかのステージと形では判断しない。</remarks>
     public static bool? IsTypeAllowed(SystemValueCompiler compiler, HlslShaderStage stage, SystemValueShape shape, string semantic, string type)
     {
         string name = Normalize(semantic);
@@ -104,12 +111,12 @@ internal static class SystemValueSemantics
             : null;
     }
 
-    // セマンティクスが受け取れる型 (メッセージに出す)。
-    // compiler はコンパイラ。
-    // stage はステージ。
-    // shape は受け渡しの形。
-    // semantic はセマンティクスの名前。
-    // 受け取れる型。表に無ければ空。
+    /// <summary>セマンティクスが受け取れる型 (メッセージに出す)。</summary>
+    /// <param name="compiler">コンパイラ。</param>
+    /// <param name="stage">ステージ。</param>
+    /// <param name="shape">受け渡しの形。</param>
+    /// <param name="semantic">セマンティクスの名前。</param>
+    /// <returns>受け取れる型。表に無ければ空。</returns>
     public static IReadOnlyCollection<string> AllowedTypes(SystemValueCompiler compiler, HlslShaderStage stage, SystemValueShape shape, string semantic)
         => SharedTypes.Value.TryGetValue((compiler, stage, shape, Normalize(semantic)), out Cell? cell) ? cell.Allowed : [];
 
@@ -145,7 +152,7 @@ internal static class SystemValueSemantics
         return cells.ToFrozenDictionary();
     }
 
-    // 大文字にし、末尾の番号 (SV_Target1 の 1) を除く。
+    /// <summary>大文字にし、末尾の番号 (<c>SV_Target1</c> の 1) を除く。</summary>
     private static string Normalize(string semantic) => semantic.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').ToUpperInvariant();
 
     private static Table Load()

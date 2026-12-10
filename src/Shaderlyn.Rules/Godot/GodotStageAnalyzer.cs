@@ -10,42 +10,59 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-// Godot シェーダー言語の、ステージで使えないもの (GD0002)、ステージ関数の形 (GD0322)、varying の補間の修飾子 (GD0101) を検査する。
-// フラグメントだけの組み込み関数 (dFdx など、GodotBuiltins.FragmentOnlyFunctions) は、spatial / canvas_item / sky でだけ使える。
-// ほかの種類では、どこで使っても誤りである。discard は spatial / canvas_item でだけ使え、vertex の中では使えない。
-// Godot 4.7.2 は関数を書いた順に読み、関数ごとに「vertex で使えないもの」(フラグメントだけの組み込み関数、ステージ関数の中でだけ使える組み込み関数(texture_sdf など)、discard、varying) を使った順に覚える。
-// vertex の中で関数を呼ぶたびに、vertex と、vertex から (間接的にでも) 呼ぶ利用者の関数の、最初に覚えたものを調べる (_validate_restricted_func)。
-// 最初のものが vertex で書き込んだ varying なら通り、それ以外なら誤りである。ここでも同じ順にたどる。
-// varying は、最初に書き込んだ関数で決まる (_validate_varying_assign)。
-// 書き込めるのは vertex と fragment だけで、vertex で書き込んだものは fragment で、fragment で書き込んだものは vertex で書き換えられない。
-// bool の varying は fragment で書き込んでから使う。out / inout の仮引数に渡せるかも、その時点の状態で決まる。
-// 整数の varying は、fragment で書き込んだものでなければ flat が要る。
-// varying の数 (行列は列の数、配列は要素の数) は、レンダラーの組み込みの varying の分 (GodotRenderers.BaseVaryingIndex) と合わせてGodotRenderers.MaxVaryings までである (GD0104)。
-// Godot と同じく、宣言した順に数えて、最初に超えた varying で報告する。
-// ステージ関数 (そのシェーダーの種類の vertex / fragment など) は、仮引数を持てず、戻り値は void である。
-// ほかの種類のステージ関数の名前 (particles の fragment) は、ただの利用者の関数である。
+/// <summary> Godot シェーダー言語の、ステージで使えないもの (GD0002)、ステージ関数の形 (GD0322)、varying の補間の修飾子 (GD0101) を検査する。</summary>
+/// <remarks>
+/// <para>
+/// フラグメントだけの組み込み関数 (<c>dFdx</c> など、<see cref="GodotBuiltins.FragmentOnlyFunctions"/>) は、
+/// <c>spatial</c> / <c>canvas_item</c> / <c>sky</c> でだけ使える。ほかの種類では、どこで使っても誤りである。
+/// <c>discard</c> は <c>spatial</c> / <c>canvas_item</c> でだけ使え、<c>vertex</c> の中では使えない。
+/// </para>
+/// <para>
+/// Godot 4.7.2 は関数を書いた順に読み、関数ごとに「vertex で使えないもの」(フラグメントだけの組み込み関数、ステージ関数の中でだけ使える組み込み関数
+/// (<c>texture_sdf</c> など)、<c>discard</c>、varying) を使った順に覚える。<c>vertex</c> の中で関数を呼ぶたびに、<c>vertex</c> と、
+/// <c>vertex</c> から (間接的にでも) 呼ぶ利用者の関数の、最初に覚えたものを調べる (<c>_validate_restricted_func</c>)。
+/// 最初のものが <c>vertex</c> で書き込んだ varying なら通り、それ以外なら誤りである。ここでも同じ順にたどる。
+/// </para>
+/// <para>
+/// varying は、最初に書き込んだ関数で決まる (<c>_validate_varying_assign</c>)。書き込めるのは <c>vertex</c> と <c>fragment</c> だけで、
+/// <c>vertex</c> で書き込んだものは <c>fragment</c> で、<c>fragment</c> で書き込んだものは <c>vertex</c> で書き換えられない。
+/// bool の varying は <c>fragment</c> で書き込んでから使う。out / inout の仮引数に渡せるかも、その時点の状態で決まる。
+/// 整数の varying は、<c>fragment</c> で書き込んだものでなければ <c>flat</c> が要る。
+/// </para>
+/// <para>
+/// varying の数 (行列は列の数、配列は要素の数) は、レンダラーの組み込みの varying の分 (<see cref="GodotRenderers.BaseVaryingIndex"/>) と合わせて
+/// <see cref="GodotRenderers.MaxVaryings"/> までである (GD0104)。Godot と同じく、宣言した順に数えて、最初に超えた varying で報告する。
+/// </para>
+/// <para>
+/// ステージ関数 (そのシェーダーの種類の <c>vertex</c> / <c>fragment</c> など) は、仮引数を持てず、戻り値は <c>void</c> である。
+/// ほかの種類のステージ関数の名前 (<c>particles</c> の <c>fragment</c>) は、ただの利用者の関数である。
+/// </para>
+/// </remarks>
 internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
 {
-    // フラグメントだけの組み込み関数を使えるシェーダーの種類 (is_supported_frag_only_funcs)。
+    /// <summary>フラグメントだけの組み込み関数を使えるシェーダーの種類 (<c>is_supported_frag_only_funcs</c>)。</summary>
     private static readonly ImmutableHashSet<string> FragmentFunctionShaderTypes = ["spatial", "canvas_item", "sky"];
 
-    // discard を使えるシェーダーの種類 (is_discard_supported)。
+    /// <summary><c>discard</c> を使えるシェーダーの種類 (<c>is_discard_supported</c>)。</summary>
     private static readonly ImmutableHashSet<string> DiscardShaderTypes = ["spatial", "canvas_item"];
 
-    // bool の型 (Godot の TYPE_INT より前)。
+    /// <summary>bool の型 (Godot の <c>TYPE_INT</c> より前)。</summary>
     private static readonly ImmutableHashSet<string> BooleanTypes = ["bool", "bvec2", "bvec3", "bvec4"];
 
-    // 整数の型。
+    /// <summary>整数の型。</summary>
     private static readonly ImmutableHashSet<string> IntegerTypes = ["int", "ivec2", "ivec3", "ivec4", "uint", "uvec2", "uvec3", "uvec4"];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         GodotRuleDescriptors.NotAvailableInStage, GodotRuleDescriptors.StageFunctionSignature,
         GodotRuleDescriptors.QualifierNotAllowed, GodotRuleDescriptors.InvalidOutArgument, GodotRuleDescriptors.TooManyVaryings,
     ];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -82,7 +99,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // varying の数を、宣言した順に数える (Godot の _parse_shader の終わりの検査)。
+    /// <summary>varying の数を、宣言した順に数える (Godot の <c>_parse_shader</c> の終わりの検査)。</summary>
     private static void CheckVaryingCount(
         AnalyzedProgram program,
         string shaderType,
@@ -109,8 +126,8 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // varying 1 つが使う数 (ShaderNode::Varying::get_size)。行列は列の数、配列は要素の数を掛ける。
-    // 配列の大きさが整数のリテラルでなければ 1 とする (少なく数えて、誤報告しない)。
+    /// <summary>varying 1 つが使う数 (<c>ShaderNode::Varying::get_size</c>)。行列は列の数、配列は要素の数を掛ける。</summary>
+    /// <remarks>配列の大きさが整数のリテラルでなければ 1 とする (少なく数えて、誤報告しない)。</remarks>
     private static long VaryingSize(TypeSyntax type, VariableDeclaratorSyntax declarator)
     {
         ImmutableArray<ShaderSyntaxToken> ranks = declarator.ArrayRankTokens.IsEmpty ? type.ArrayRanks : declarator.ArrayRankTokens;
@@ -128,7 +145,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
         };
     }
 
-    // ステージ関数の仮引数と戻り値を調べる。
+    /// <summary>ステージ関数の仮引数と戻り値を調べる。</summary>
     private static void CheckSignatures(
         ImmutableArray<FunctionDeclarationSyntax> functions,
         GodotTypeSystem types,
@@ -147,7 +164,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // varying を最初に書き込んだステージ (ShaderNode::Varying::Stage)。
+    /// <summary>varying を最初に書き込んだステージ (<c>ShaderNode::Varying::Stage</c>)。</summary>
     private enum VaryingStage
     {
         Unknown,
@@ -155,7 +172,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
         Fragment,
     }
 
-    // varying 1 つの状態。
+    /// <summary>varying 1 つの状態。</summary>
     private sealed class Varying(VariableDeclarationSyntax declaration, VariableDeclaratorSyntax declarator)
     {
         public VariableDeclaratorSyntax Declarator { get; } = declarator;
@@ -164,14 +181,14 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
 
         public bool IsFlat { get; } = declaration.HasModifier("flat");
 
-        // flat を書き足す位置 (varying のキーワード)。宣言子が 2 つ以上なら、ほかの変数も変わるので null。
+        /// <summary>flat を書き足す位置 (varying のキーワード)。宣言子が 2 つ以上なら、ほかの変数も変わるので <see langword="null"/>。</summary>
         public ShaderSyntaxToken? VaryingKeyword { get; } =
             declaration.Variables.Count() == 1 ? declaration.ModifierTokens.FirstOrDefault(t => t.Text == "varying") : null;
 
         public VaryingStage Stage { get; set; }
     }
 
-    // 関数 1 つの、呼んだ利用者の関数と、vertex で使えないものを使った順。
+    /// <summary>関数 1 つの、呼んだ利用者の関数と、vertex で使えないものを使った順。</summary>
     private sealed class FunctionInfo(string name)
     {
         public string Name { get; } = name;
@@ -181,7 +198,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
         public List<(ShaderSyntaxToken Token, string Name, Varying? Varying)> Items { get; } = [];
     }
 
-    // 関数を書いた順にたどり、Godot の読む順に状態を変えながら調べる。
+    /// <summary>関数を書いた順にたどり、Godot の読む順に状態を変えながら調べる。</summary>
     private sealed class Walker(
         AnalyzedProgram program,
         ExpressionTypeBinder binder,
@@ -284,7 +301,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // varying の名前を使った。
+        /// <summary>varying の名前を使った。</summary>
         private void UseVarying(IdentifierExpressionSyntax identifier, Varying varying)
         {
             _current.Items.Add((identifier.Identifier, identifier.Name, varying));
@@ -301,7 +318,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // varying に書き込んだ (_validate_varying_assign)。
+        /// <summary>varying に書き込んだ (<c>_validate_varying_assign</c>)。</summary>
         private void Assign(Varying varying, ShaderSyntaxToken at)
         {
             string function = _current.Name;
@@ -338,7 +355,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 関数を呼んだ。
+        /// <summary>関数を呼んだ。</summary>
         private void Call(InvocationExpressionSyntax invocation, IdentifierExpressionSyntax callee)
         {
             string name = callee.Name;
@@ -380,7 +397,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // vertex と、vertex から呼ぶ関数の、最初に使った「vertex で使えないもの」を調べる (_validate_restricted_func)。
+        /// <summary>vertex と、vertex から呼ぶ関数の、最初に使った「vertex で使えないもの」を調べる (<c>_validate_restricted_func</c>)。</summary>
         private bool Validate(string name, FunctionInfo info, bool builtin)
         {
             bool inVertex = info.Name == "vertex";
@@ -419,7 +436,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
             return false;
         }
 
-        // varying を out / inout / in の仮引数に渡せるかを、その時点の状態で調べる。
+        /// <summary>varying を out / inout / in の仮引数に渡せるかを、その時点の状態で調べる。</summary>
         private void CheckVaryingArguments(InvocationExpressionSyntax invocation, string name)
         {
             ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
@@ -471,7 +488,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
                 => parameter.ModifierTokens.FirstOrDefault(t => t.Text is "out" or "inout")?.Text ?? "in";
         }
 
-        // 名前が varying を指していれば、その varying。
+        /// <summary>名前が varying を指していれば、その varying。</summary>
         private Varying? VaryingOf(IdentifierExpressionSyntax identifier)
         {
             if (_varyings.Count == 0)
@@ -487,7 +504,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
                 : null;
         }
 
-        // Godot が名前を読んだときに書き込みと見なす形か (名前、か配列の varying の v[i] のすぐ後ろが代入の演算子)。
+        /// <summary> Godot が名前を読んだときに書き込みと見なす形か (名前、か配列の varying の <c>v[i]</c> のすぐ後ろが代入の演算子)。</summary>
         private static bool IsDirectTarget(ExpressionSyntax expression)
         {
             ExpressionSyntax target = expression.Parent is ElementAccessExpressionSyntax element && element.Target == expression ? element : expression;
@@ -495,7 +512,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
             return target.Parent is AssignmentExpressionSyntax assignment && assignment.Left == target;
         }
 
-        // 添字・メンバー・括弧を外した元の式。
+        /// <summary>添字・メンバー・括弧を外した元の式。</summary>
         private static ExpressionSyntax RootOf(ExpressionSyntax expression)
         {
             while (true)

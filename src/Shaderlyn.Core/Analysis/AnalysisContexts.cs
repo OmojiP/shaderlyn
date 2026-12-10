@@ -4,10 +4,12 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Analysis;
 
-// 構文ノードに対するアクションの型消去済み呼び出し口。
-// node は対象のノード。登録された型へのキャストは呼び出し先が行う。
-// unit は解析中のファイル。
-// sink は診断の受け皿。
+/// <summary>構文ノードに対するアクションの型消去済み呼び出し口。</summary>
+/// <param name="node">対象のノード。登録された型へのキャストは呼び出し先が行う。</param>
+/// <param name="unit">解析中のファイル。</param>
+/// <param name="options">実行時設定。</param>
+/// <param name="sink">診断の受け皿。</param>
+/// <param name="cancellationToken">キャンセルトークン。</param>
 internal delegate void NodeActionInvoker(
     SyntaxNode node,
     AnalysisTarget unit,
@@ -15,10 +17,10 @@ internal delegate void NodeActionInvoker(
     DiagnosticCollector sink,
     CancellationToken cancellationToken);
 
-// ノードアクション 1 件の登録内容。
-// NodeType はアクションが関心を持つノードの型。この型に代入可能なノードで発火する。
-// Invoke は型消去済みの呼び出し口。
-// Owner は登録元のアナライザ。例外が起きた際の原因特定に使う。
+/// <summary>ノードアクション 1 件の登録内容。</summary>
+/// <param name="NodeType">アクションが関心を持つノードの型。この型に代入可能なノードで発火する。</param>
+/// <param name="Invoke">型消去済みの呼び出し口。</param>
+/// <param name="Owner">登録元のアナライザ。例外が起きた際の原因特定に使う。</param>
 internal sealed record NodeActionRegistration(Type NodeType, NodeActionInvoker Invoke, DiagnosticAnalyzer Owner);
 
 /// <summary>アナライザがアクションを登録するためのコンテキスト。ドライバの構築時に一度だけ渡される。</summary>

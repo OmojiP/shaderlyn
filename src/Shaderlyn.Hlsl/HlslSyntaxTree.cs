@@ -59,12 +59,12 @@ public static class HlslSyntaxTree
         return new ShaderSyntaxTree(text, root, preprocessed, diagnostics.ToImmutable(), language, parser.UnanalyzedIdentifiers);
     }
 
-    // 1 つの段の時間を記録し、次の段の開始時刻を返す。
-    // timings は受け取る先。null の場合は何もしない。
-    // phase は記録する段。
-    // start はその段の開始時刻。
-    // 次の段の開始時刻。測っていない場合は 0。
-    // 測っていないときの費用は null かどうかの判定 1 回だけである。
+    /// <summary>1 つの段の時間を記録し、次の段の開始時刻を返す。</summary>
+    /// <param name="timings">受け取る先。<see langword="null"/> の場合は何もしない。</param>
+    /// <param name="phase">記録する段。</param>
+    /// <param name="start">その段の開始時刻。</param>
+    /// <returns>次の段の開始時刻。測っていない場合は 0。</returns>
+    /// <remarks>測っていないときの費用は null かどうかの判定 1 回だけである。</remarks>
     private static long Record(ISyntaxTimingRecorder? timings, SyntaxStep phase, long start)
     {
         if (timings is null)

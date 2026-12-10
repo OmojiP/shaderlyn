@@ -8,18 +8,30 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 文字列 (GL_EXT_debug_printf の debugPrintfEXT、GL_EXT_shader_abort の abortEXT) の実引数とリテラルを検査する (GL0306 / GL0315 / GL0302)。
-// glslang 16.6.0 の ParseHelper.cpp と Scan.cpp の文字列の検査を移したもの。
-// debugPrintfEXT と abortEXT の 1 つ目の実引数は文字列のリテラルでなければならない (括弧で囲んだものも、定数の変数も書けない)。
-// abortEXT の残りの実引数には、サンプラーなどの不透明な型、大きさの決まっていない配列、bool を含む構造体と配列、文字列を書けない。
-// 文字列のリテラルのエスケープは、\x の後に 16 進数の桁が要り、\8 と \9 のような知らないエスケープは書けない。数の型の値の作成 (uint("foo")) には文字列を渡せない。
+/// <summary>
+/// 文字列 (<c>GL_EXT_debug_printf</c> の <c>debugPrintfEXT</c>、<c>GL_EXT_shader_abort</c> の <c>abortEXT</c>) の実引数とリテラルを検査する (GL0306 / GL0315 / GL0302)。
+/// glslang 16.6.0 の ParseHelper.cpp と Scan.cpp の文字列の検査を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <c>debugPrintfEXT</c> と <c>abortEXT</c> の 1 つ目の実引数は文字列のリテラルでなければならない (括弧で囲んだものも、定数の変数も書けない)。
+/// <c>abortEXT</c> の残りの実引数には、サンプラーなどの不透明な型、大きさの決まっていない配列、bool を含む構造体と配列、文字列を書けない。
+/// </para>
+/// <para>
+/// 文字列のリテラルのエスケープは、<c>\x</c> の後に 16 進数の桁が要り、<c>\8</c> と <c>\9</c> のような知らないエスケープは書けない。
+/// 数の型の値の作成 (<c>uint("foo")</c>) には文字列を渡せない。
+/// </para>
+/// </remarks>
 internal sealed class GlslStringArgumentAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.VariableArgumentRequired, GlslRuleDescriptors.LiteralOutOfRange, GlslRuleDescriptors.NoMatchingBuiltin];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.CodeTokens.Any(t => t.Kind == ShaderSyntaxKind.StringLiteralToken || t.Text is "debugPrintfEXT" or "abortEXT"))
@@ -71,7 +83,7 @@ internal sealed class GlslStringArgumentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // debugPrintfEXT と abortEXT の実引数。
+    /// <summary>debugPrintfEXT と abortEXT の実引数。</summary>
     private static void CheckFormat(GlslRequirements requirement, ExpressionTypeBinder binder, AnalyzedProgram program, IdentifierExpressionSyntax callee, ExpressionSyntax[] arguments)
     {
         // abortEXT() は実引数を省ける。
@@ -104,7 +116,7 @@ internal sealed class GlslStringArgumentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 文字列のリテラルのエスケープの誤り。
+    /// <summary>文字列のリテラルのエスケープの誤り。</summary>
     private static string? DescribeEscapeError(string literal)
     {
         for (int i = 1; i < literal.Length - 1; i++)
@@ -141,19 +153,19 @@ internal sealed class GlslStringArgumentAnalyzer : SemanticRuleAnalyzer
         => Shaderlyn.Glsl.Parsing.GlslKeywords.IsBuiltInType(type)
            && (type == "atomic_uint" || type.Contains("sampler", StringComparison.Ordinal) || type.Contains("image", StringComparison.Ordinal) || type.Contains("texture", StringComparison.Ordinal));
 
-    // 大きさの決まっていない配列 (ブロックの最後のメンバー) か。
+    /// <summary>大きさの決まっていない配列 (ブロックの最後のメンバー) か。</summary>
     private static bool IsUnsizedArray(ExpressionSyntax expression)
         => expression is MemberAccessExpressionSyntax member
            && FindMember(member) is { IsArray: true } declarator
            && !declarator.TryGetArrayLength(out _)
            && declarator.ArrayRankTokens is [.., { Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }];
 
-    // メンバーの宣言子を、同じ名前のブロックのメンバーから探す。
+    /// <summary>メンバーの宣言子を、同じ名前のブロックのメンバーから探す。</summary>
     private static VariableDeclaratorSyntax? FindMember(MemberAccessExpressionSyntax member)
         => member.Ancestors().OfType<CompilationUnitSyntax>().FirstOrDefault()?.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>()
             .FirstOrDefault(v => v.Name == member.NameToken.Text && v.Parent?.Parent is StructDeclarationSyntax { Keyword.Text: not "struct" } or Shaderlyn.Glsl.Syntax.InterfaceBlockDeclarationSyntax);
 
-    // bool を含む構造体か、bool の配列か。
+    /// <summary>bool を含む構造体か、bool の配列か。</summary>
     private static bool ContainsBool(ExpressionTypeBinder binder, AnalyzedProgram program, ExpressionSyntax expression)
     {
         if (expression is IdentifierExpressionSyntax identifier

@@ -38,34 +38,34 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {
-    // 単位ごと複製したときに作った #if・#elif の指令名のトークンと、その分岐。
+    /// <summary>単位ごと複製したときに作った <c>#if</c>・<c>#elif</c> の指令名のトークンと、その分岐。</summary>
     private readonly Dictionary<ShaderSyntaxToken, HoistedUnitBranch> _hoistedUnitBranches = new(ReferenceEqualityComparer.Instance);
 
-    // 単位ごと複製している最中の、定義を差し替えたマクロの名前と、差し替えている単位の数。
+    /// <summary>単位ごと複製している最中の、定義を差し替えたマクロの名前と、差し替えている単位の数。</summary>
     private readonly Dictionary<string, int> _unitHoistingMacros = new(StringComparer.Ordinal);
 
-    // 単位ごと複製した分岐。
-    // Condition は分岐の条件 (定義の条件)。
-    // Definitions は分岐で使用するマクロの定義。
-    // Names はその単位で定義を差し替えるマクロの名前 (どの分岐でも同じ)。
+    /// <summary>単位ごと複製した分岐。</summary>
+    /// <param name="Condition">分岐の条件 (定義の条件)。</param>
+    /// <param name="Definitions">分岐で使用するマクロの定義。</param>
+    /// <param name="Names">その単位で定義を差し替えるマクロの名前 (どの分岐でも同じ)。</param>
     private sealed record HoistedUnitBranch(
         SymbolCondition Condition,
         ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions,
         ImmutableArray<string> Names);
 
-    // その名前を、単位ごとの複製で定義を差し替えている最中かを判定する。
-    // name はマクロの名前。
-    // 差し替えていれば true。
+    /// <summary>その名前を、単位ごとの複製で定義を差し替えている最中かを判定する。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>差し替えていれば <see langword="true"/>。</returns>
     private bool IsUnitHoisting(string name)
         => _unitHoistingMacros.Count > 0 && _unitHoistingMacros.ContainsKey(name);
 
-    // 条件で中身が変わるマクロを使用する単位を、指令も含めて定義ごとに複製し、続きとして前処理する。
-    // anchor は文の始まりの目印。
-    // hoisted は複製のきっかけになったマクロ。
-    // branches はそのマクロの分岐 (使用する位置の条件で絞ったもの)。
-    // enclosing は囲む並べた分岐の条件。
-    // nameToken はきっかけの名前のトークン。作る指令の位置に使用する。
-    // 複製した場合は true。
+    /// <summary>条件で中身が変わるマクロを使用する単位を、指令も含めて定義ごとに複製し、続きとして前処理する。</summary>
+    /// <param name="anchor">文の始まりの目印。</param>
+    /// <param name="hoisted">複製のきっかけになったマクロ。</param>
+    /// <param name="branches">そのマクロの分岐 (使用する位置の条件で絞ったもの)。</param>
+    /// <param name="enclosing">囲む並べた分岐の条件。</param>
+    /// <param name="nameToken">きっかけの名前のトークン。作る指令の位置に使用する。</param>
+    /// <returns>複製した場合は <see langword="true"/>。</returns>
     private bool TryHoistUnitWithDirectives(
         (TokenSource Source, int SourceIndex, int OutputIndex) anchor,
         string hoisted,
@@ -166,12 +166,15 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    // 複製の条件を合わせると、使用する位置の条件を覆うかを判定する。
-    // conditions は複製の条件。
-    // enclosing は使用する位置の条件。
-    // どの複製も通らない構成が無ければ true。
-    // 覆わなければ、その構成では単位が消える。組み合わせを宣言の制約で絞ると、こうなることがある(URP の Debug.hlsl の kFontData。
-    // 2 度取り込むヘッダが #undef する PACK_BITS25・_・x の組み合わせが 1 つだけ残り、DEBUG_DISPLAY の構成で後ろの関数が見つからないと報告した)。
+    /// <summary>複製の条件を合わせると、使用する位置の条件を覆うかを判定する。</summary>
+    /// <param name="conditions">複製の条件。</param>
+    /// <param name="enclosing">使用する位置の条件。</param>
+    /// <returns>どの複製も通らない構成が無ければ <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 覆わなければ、その構成では単位が消える。組み合わせを宣言の制約で絞ると、こうなることがある
+    /// (URP の Debug.hlsl の <c>kFontData</c>。2 度取り込むヘッダが <c>#undef</c> する <c>PACK_BITS25</c>・<c>_</c>・<c>x</c> の組み合わせが 1 つだけ残り、
+    /// <c>DEBUG_DISPLAY</c> の構成で後ろの関数が見つからないと報告した)。
+    /// </remarks>
     private bool CoversCondition(IEnumerable<SymbolCondition> conditions, SymbolCondition enclosing)
     {
         SymbolCondition covered = conditions.Aggregate(SymbolCondition.Never, (all, c) => all.Or(c));
@@ -185,11 +188,11 @@ internal sealed partial class ShaderPreprocessor
         return rest.IsNever || !_options.SymbolConstraints.IsPossible(rest);
     }
 
-    // 作る指令の行を足す。
-    // output は足す先。
-    // at は位置に使用するトークン。
-    // name は指令名。
-    // 指令名のトークン。
+    /// <summary>作る指令の行を足す。</summary>
+    /// <param name="output">足す先。</param>
+    /// <param name="at">位置に使用するトークン。</param>
+    /// <param name="name">指令名。</param>
+    /// <returns>指令名のトークン。</returns>
     private static ShaderSyntaxToken AppendHoistedDirective(List<ShaderSyntaxToken> output, ShaderSyntaxToken at, string name)
     {
         ShaderSyntaxToken directive = new(ShaderSyntaxKind.IdentifierToken, at.Source, at.Span, name);
@@ -198,9 +201,9 @@ internal sealed partial class ShaderPreprocessor
         return directive;
     }
 
-    // 単位ごとの複製の #if を始める。
-    // directiveToken は作った #if の指令名のトークン。
-    // branch は最初の分岐。
+    /// <summary>単位ごとの複製の <c>#if</c> を始める。</summary>
+    /// <param name="directiveToken">作った <c>#if</c> の指令名のトークン。</param>
+    /// <param name="branch">最初の分岐。</param>
     private void BeginHoistedUnit(ShaderSyntaxToken directiveToken, HoistedUnitBranch branch)
     {
         _hoistedUnitBranches.Remove(directiveToken);
@@ -219,10 +222,10 @@ internal sealed partial class ShaderPreprocessor
         ApplyHoistedUnitBranch(state, branch);
     }
 
-    // 単位ごとの複製の、次の分岐へ移る。
-    // state は作った #if の条件ブロック。
-    // directiveToken は作った #elif の指令名のトークン。
-    // branch は次の分岐。
+    /// <summary>単位ごとの複製の、次の分岐へ移る。</summary>
+    /// <param name="state">作った <c>#if</c> の条件ブロック。</param>
+    /// <param name="directiveToken">作った <c>#elif</c> の指令名のトークン。</param>
+    /// <param name="branch">次の分岐。</param>
     private void EnterHoistedUnitBranch(ConditionalState state, ShaderSyntaxToken directiveToken, HoistedUnitBranch branch)
     {
         _hoistedUnitBranches.Remove(directiveToken);
@@ -234,9 +237,9 @@ internal sealed partial class ShaderPreprocessor
         ApplyHoistedUnitBranch(state, branch);
     }
 
-    // 分岐で使用するマクロの定義に差し替える。分岐が定義を持たない名前は元の定義に戻す。
-    // state は作った #if の条件ブロック。
-    // branch は分岐。
+    /// <summary>分岐で使用するマクロの定義に差し替える。分岐が定義を持たない名前は元の定義に戻す。</summary>
+    /// <param name="state">作った <c>#if</c> の条件ブロック。</param>
+    /// <param name="branch">分岐。</param>
     private void ApplyHoistedUnitBranch(ConditionalState state, HoistedUnitBranch branch)
     {
         foreach ((string name, MacroDefinition? saved) in state.HoistedUnitSaved)
@@ -250,8 +253,8 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 単位ごとの複製の #if を閉じる。差し替えた定義を元に戻す。
-    // state は作った #if の条件ブロック。
+    /// <summary>単位ごとの複製の <c>#if</c> を閉じる。差し替えた定義を元に戻す。</summary>
+    /// <param name="state">作った <c>#if</c> の条件ブロック。</param>
     private void EndHoistedUnit(ConditionalState state)
     {
         foreach ((string name, MacroDefinition? saved) in state.HoistedUnitSaved)
@@ -271,12 +274,21 @@ internal sealed partial class ShaderPreprocessor
         state.HoistedUnitSaved = [];
     }
 
-    // 単位ごと複製する単位の終わりを探す。マクロは展開したときの形 (GetMacroShape) で括弧を数える。
-    // start は単位の始まり。
-    // 単位の次の位置。見つからない場合は null。
-    // ; か、単位の中で開いた { を閉じた } で終わる。} の後ろの ; と else の文は単位に含める。初期化の波括弧 (= { … }) では終わらない。
-    // #if の連なりは、最初の分岐だけを数える (FindRewriteUnitEnd と同じ)。
-    // 単位が連なりの途中で終わる場合、外側の連なりの #elif・#else・#endif に先に着く場合、#if 系のほかの指令がある場合は見つからない。
+    /// <summary>単位ごと複製する単位の終わりを探す。マクロは展開したときの形 (<see cref="GetMacroShape"/>) で括弧を数える。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="start">単位の始まり。</param>
+    /// <returns>単位の次の位置。見つからない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>;</c> か、単位の中で開いた <c>{</c> を閉じた <c>}</c> で終わる。<c>}</c> の後ろの <c>;</c> と <c>else</c> の文は単位に含める。
+    /// 初期化の波括弧 (<c>= { … }</c>) では終わらない。
+    /// </para>
+    /// <para>
+    /// <c>#if</c> の連なりは、最初の分岐だけを数える (<see cref="FindRewriteUnitEnd"/> と同じ)。
+    /// 単位が連なりの途中で終わる場合、外側の連なりの <c>#elif</c>・<c>#else</c>・<c>#endif</c> に先に着く場合、
+    /// <c>#if</c> 系のほかの指令がある場合は見つからない。
+    /// </para>
+    /// </remarks>
     private int? FindHoistedUnitEnd(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         int paren = 0;
@@ -446,9 +458,10 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    // 関数形式マクロの呼び出しの、閉じ括弧の位置を返す。
-    // open は開き括弧の位置。
-    // 閉じ括弧の位置。間に指令があるか、閉じない場合は null。
+    /// <summary>関数形式マクロの呼び出しの、閉じ括弧の位置を返す。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="open">開き括弧の位置。</param>
+    /// <returns>閉じ括弧の位置。間に指令があるか、閉じない場合は <see langword="null"/>。</returns>
     private static int? SkipInvocationArguments(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         int depth = 0;

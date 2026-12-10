@@ -8,20 +8,33 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 大きさを書かなければならない配列を検査する (GL0402)。
-// glslang 16.6.0 の ParseHelper.cpp の arraySizeRequiredCheck・structArrayCheck・arraySizesCheck を移したもの。
-// どのプロファイルでも、関数の戻り値と仮引数の配列、構造体のメンバーの配列には大きさが要る。初期化子の無い配列の配列は、一番外側の次元しか大きさを省けない。
-// ES では、初期化子の無い変数とブロック (のメンバーとインスタンス) の配列に大きさが要る。
-// 例外は、ジオメトリ・テッセレーション・メッシュのシェーダーの入力と出力の配列 (3.20 か拡張から)、buffer のブロックの最後のメンバー、GL_EXT_uniform_buffer_unsized_array を有効にしたときの uniform のブロックの最後のメンバー。
+/// <summary>
+/// 大きさを書かなければならない配列を検査する (GL0402)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>arraySizeRequiredCheck</c>・<c>structArrayCheck</c>・<c>arraySizesCheck</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// どのプロファイルでも、関数の戻り値と仮引数の配列、構造体のメンバーの配列には大きさが要る。
+/// 初期化子の無い配列の配列は、一番外側の次元しか大きさを省けない。
+/// </para>
+/// <para>
+/// ES では、初期化子の無い変数とブロック (のメンバーとインスタンス) の配列に大きさが要る。
+/// 例外は、ジオメトリ・テッセレーション・メッシュのシェーダーの入力と出力の配列 (3.20 か拡張から)、buffer のブロックの最後のメンバー、
+/// <c>GL_EXT_uniform_buffer_unsized_array</c> を有効にしたときの uniform のブロックの最後のメンバー。
+/// </para>
+/// </remarks>
 internal sealed class GlslArraySizeAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.ArraySizeRequired, GlslRuleDescriptors.TypeNotAllowedHere];
 
-    // gl_MaxMeshViewCountNV (glslang の既定の資源の値)。
+    /// <summary>gl_MaxMeshViewCountNV (glslang の既定の資源の値)。</summary>
     private const long MaxMeshViewCount = 4;
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -51,7 +64,7 @@ internal sealed class GlslArraySizeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 1 つの宣言を検査する。
+    /// <summary>1 つの宣言を検査する。</summary>
     private static void Check(GlslRequirements requirement, ShaderSyntaxNode node)
     {
         // 配列の大きさは正の整数 (glslang の arraySizeCheck の「must be a positive integer」)。整数のリテラルの式だけを見る。
@@ -89,7 +102,7 @@ internal sealed class GlslArraySizeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 初期化子の無い変数、ブロックのメンバーとインスタンスを検査する (arraySizesCheck)。
+    /// <summary>初期化子の無い変数、ブロックのメンバーとインスタンスを検査する (arraySizesCheck)。</summary>
     private static void CheckVariable(GlslRequirements requirement, VariableDeclaratorSyntax declarator)
     {
         ImmutableArray<ShaderSyntaxToken> modifiers;
@@ -176,7 +189,7 @@ internal sealed class GlslArraySizeAnalyzer : SemanticRuleAnalyzer
         requirement.Report(GlslRuleDescriptors.ArraySizeRequired, at, "ES の、初期化子が存在しない変数とブロック");
     }
 
-    // ES で大きさを省ける例外か。
+    /// <summary>ES で大きさを省ける例外か。</summary>
     private static bool IsImplicitlySizedAllowed(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> modifiers, bool lastMember, ShaderSyntaxToken at)
     {
         bool input = HasStorage(modifiers, "in");
@@ -198,11 +211,11 @@ internal sealed class GlslArraySizeAnalyzer : SemanticRuleAnalyzer
                || HasStorage(modifiers, "uniform") && lastMember && requirement.IsOn("GL_EXT_uniform_buffer_unsized_array", at);
     }
 
-    // どれかの拡張を有効にしているか。
+    /// <summary>どれかの拡張を有効にしているか。</summary>
     private static bool IsOn(GlslRequirements requirement, ShaderSyntaxToken at, params string[] extensions)
         => extensions.Any(e => requirement.IsOn(e, at));
 
-    // 次元ごとに、大きさを省いているか (外側から)。
+    /// <summary>次元ごとに、大きさを省いているか (外側から)。</summary>
     private static ImmutableArray<bool> Dimensions(ImmutableArray<ShaderSyntaxToken> ranks)
     {
         ImmutableArray<bool>.Builder dimensions = ImmutableArray.CreateBuilder<bool>();
@@ -218,7 +231,7 @@ internal sealed class GlslArraySizeAnalyzer : SemanticRuleAnalyzer
         return dimensions.ToImmutable();
     }
 
-    // 次元ごとの、角括弧の中のトークン。
+    /// <summary>次元ごとの、角括弧の中のトークン。</summary>
     private static ImmutableArray<ImmutableArray<ShaderSyntaxToken>> DimensionTokens(ImmutableArray<ShaderSyntaxToken> ranks)
     {
         ImmutableArray<ImmutableArray<ShaderSyntaxToken>>.Builder dimensions = ImmutableArray.CreateBuilder<ImmutableArray<ShaderSyntaxToken>>();
@@ -244,14 +257,14 @@ internal sealed class GlslArraySizeAnalyzer : SemanticRuleAnalyzer
         return dimensions.ToImmutable();
     }
 
-    // 大きさを省いた次元があるか。
+    /// <summary>大きさを省いた次元があるか。</summary>
     private static bool HasUnsized(ImmutableArray<ShaderSyntaxToken> ranks) => Dimensions(ranks).Any(u => u);
 
-    // ブロックの最後のメンバーか。
+    /// <summary>ブロックの最後のメンバーか。</summary>
     private static bool IsLast(ImmutableArray<DeclarationSyntax> members, VariableDeclaratorSyntax declarator)
         => members.OfType<VariableDeclarationSyntax>().LastOrDefault() is { } last && last.Variables.LastOrDefault() == declarator;
 
-    // 修飾子 (layout(…) の外) に、その記憶域があるか。
+    /// <summary>修飾子 (<c>layout(…)</c> の外) に、その記憶域があるか。</summary>
     private static bool HasStorage(ImmutableArray<ShaderSyntaxToken> modifiers, string storage)
     {
         int depth = 0;

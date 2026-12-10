@@ -95,18 +95,19 @@ public static class UnityCompilation
             options));
     }
 
-    // モデルをセマンティックモデルに結び付けて返す。
-    // model はUnity の情報。
-    // compilation。
+    /// <summary>モデルをセマンティックモデルに結び付けて返す。</summary>
+    /// <param name="model">Unity の情報。</param>
+    /// <param name="compilation">セマンティックモデル。</param>
+    /// <returns><paramref name="compilation"/>。</returns>
     private static ShaderCompilation Attach(UnityShaderModel model, ShaderCompilation compilation)
     {
         model.Attach(compilation);
         return compilation;
     }
 
-    // 元のテキストと同じ長さ・同じ改行位置を持つ、中身の無いテキストを作る。
-    // text は元のテキスト。
-    // 全部を空白で埋めたテキスト。
+    /// <summary>元のテキストと同じ長さ・同じ改行位置を持つ、中身の無いテキストを作る。</summary>
+    /// <param name="text">元のテキスト。</param>
+    /// <returns>全部を空白で埋めたテキスト。</returns>
     private static SourceText CreateBlankText(SourceText text)
     {
         char[] blank = new char[text.Length];

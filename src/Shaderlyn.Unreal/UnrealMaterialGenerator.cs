@@ -66,10 +66,10 @@ public static partial class UnrealMaterialGenerator
         return path;
     }
 
-    // テンプレートの穴を埋める。
-    // template はMaterialTemplate.ush の中身。
-    // pixelMaterialInputs はFPixelMaterialInputs のメンバー。
-    // 埋めたもの。
+    /// <summary>テンプレートの穴を埋める。</summary>
+    /// <param name="template"><c>MaterialTemplate.ush</c> の中身。</param>
+    /// <param name="pixelMaterialInputs"><c>FPixelMaterialInputs</c> のメンバー。</param>
+    /// <returns>埋めたもの。</returns>
     internal static string Fill(string template, string pixelMaterialInputs)
     {
         StringBuilder builder = new();
@@ -88,10 +88,12 @@ public static partial class UnrealMaterialGenerator
         return builder.ToString();
     }
 
-    // FPixelMaterialInputs のメンバーを、エンジンと同じく作る (FHLSLMaterialTranslator::GetSharedInputsMaterialCode)。
-    // definitions はMaterialAttributeDefinitionMap.cpp の中身。
-    // translator はHLSLMaterialTranslator.cpp の中身。
-    // メンバーの宣言。
+    /// <summary>
+    /// <c>FPixelMaterialInputs</c> のメンバーを、エンジンと同じく作る (<c>FHLSLMaterialTranslator::GetSharedInputsMaterialCode</c>)。
+    /// </summary>
+    /// <param name="definitions"><c>MaterialAttributeDefinitionMap.cpp</c> の中身。</param>
+    /// <param name="translator"><c>HLSLMaterialTranslator.cpp</c> の中身。</param>
+    /// <returns>メンバーの宣言。</returns>
     internal static string PixelMaterialInputs(string definitions, string translator)
     {
         // 属性の名前と型 (Add(FGuid(…), TEXT("BaseColor"), MP_BaseColor, MCT_Float3, …))。同じ属性の 2 度目は使わない。
@@ -122,7 +124,7 @@ public static partial class UnrealMaterialGenerator
         return builder.ToString();
     }
 
-    // 属性の値の型 (EMaterialValueType) を HLSL の型にする (HLSLTypeString)。
+    /// <summary>属性の値の型 (<c>EMaterialValueType</c>) を HLSL の型にする (<c>HLSLTypeString</c>)。</summary>
     private static string HlslType(string type) => type switch
     {
         "MCT_Float" or "MCT_Float1" => "MaterialFloat",

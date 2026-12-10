@@ -81,40 +81,43 @@ public sealed record IncludeExpansion(
     /// <summary>この展開の中で、並べた分岐の中で到達した <c>#error</c> の位置と、その分岐の条件。</summary>
     public ImmutableArray<KeyValuePair<Location, SymbolCondition>> ConditionalErrorDirectives { get; init; } = [];
 
-    // 巻き上げでは補えない理由で並べなかったシンボル。
-    // 使い回したときに、ほかの並べなかったシンボルと区別して、補えたかの判断 (並べたものとして数え直すか) から外す。
+    /// <summary>巻き上げでは補えない理由で並べなかったシンボル。</summary>
+    /// <remarks>使い回したときに、ほかの並べなかったシンボルと区別して、補えたかの判断 (並べたものとして数え直すか) から外す。</remarks>
     internal ImmutableArray<string> FirmDeclines { get; init; } = [];
 
-    // 巻き上げで補えるかもしれない理由で並べなかったシンボルと、その領域で定義したマクロ。
+    /// <summary>巻き上げで補えるかもしれない理由で並べなかったシンボルと、その領域で定義したマクロ。</summary>
     internal ImmutableArray<KeyValuePair<string, ImmutableArray<string>>> HoistableDeclines { get; init; } = [];
 
-    // 巻き上げ以外で展開したマクロの名前。使い回したときに、補える対象のマクロなら「補えなかった使用」として数える。
+    /// <summary>巻き上げ以外で展開したマクロの名前。使い回したときに、補える対象のマクロなら「補えなかった使用」として数える。</summary>
     internal ImmutableArray<string> UnhoistedExpansions { get; init; } = [];
 
-    // 補えたかが決まるまで記録を待った、同時に有効にする組。
+    /// <summary>補えたかが決まるまで記録を待った、同時に有効にする組。</summary>
     internal ImmutableArray<DeferredCombination> DeferredCombinations { get; init; } = [];
 
-    // この展開が変えたマクロの、条件付きのマクロ表の最後の状態 (MacroChanges と同じ名前)。条件付きで覚えていない名前は入らない。
+    /// <summary>この展開が変えたマクロの、条件付きのマクロ表の最後の状態 (<see cref="MacroChanges"/> と同じ名前)。条件付きで覚えていない名前は入らない。</summary>
     internal ImmutableDictionary<string, ImmutableArray<ConditionalTableDefinition>> ConditionalTableChanges { get; init; } =
         ImmutableDictionary<string, ImmutableArray<ConditionalTableDefinition>>.Empty;
 
-    // ConditionallyDefined のうち、この展開の中では並べなかった領域の中だけで定義・削除した名前と、その領域の条件のシンボル。ここに無い名前は、並べなかった領域の外でも定義・削除した。
+    /// <summary>
+    /// <see cref="ConditionallyDefined"/> のうち、この展開の中では並べなかった領域の中だけで定義・削除した名前と、その領域の条件のシンボル。
+    /// ここに無い名前は、並べなかった領域の外でも定義・削除した。
+    /// </summary>
     internal ImmutableDictionary<string, ImmutableHashSet<string>> UnmergedDefinitionSymbols { get; init; } =
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty;
 
-    // この展開の中で、マクロを定義・削除した位置を囲む並べなかった領域の条件のシンボル。どのキーワードで変わるのか分からない領域があったマクロは null。
+    /// <summary>この展開の中で、マクロを定義・削除した位置を囲む並べなかった領域の条件のシンボル。どのキーワードで変わるのか分からない領域があったマクロは <see langword="null"/>。</summary>
     internal ImmutableArray<KeyValuePair<string, ImmutableHashSet<string>?>> UnmergedChoiceSymbols { get; init; } = [];
 }
 
-// 条件付きのマクロ表の、1 つの名前の書き換え 1 つ。
-// Condition は書き換えた条件。後ろの書き換えの条件と重なる構成では、後ろの書き換えが優先する。
-// Definition は定義。その構成で定義されていない場合は null。
+/// <summary>条件付きのマクロ表の、1 つの名前の書き換え 1 つ。</summary>
+/// <param name="Condition">書き換えた条件。後ろの書き換えの条件と重なる構成では、後ろの書き換えが優先する。</param>
+/// <param name="Definition">定義。その構成で定義されていない場合は <see langword="null"/>。</param>
 internal readonly record struct ConditionalTableDefinition(SymbolCondition Condition, MacroDefinition? Definition);
 
-// 巻き上げで補えるかもしれない領域で求めた、同時に有効にする組。補えなかった場合にだけ記録する。
-// Symbols はその領域の条件のシンボル。どれも補えたら記録しない。
-// Combination は同時に有効にする組。
-// Directive は組を求めた指令名のトークン。
+/// <summary>巻き上げで補えるかもしれない領域で求めた、同時に有効にする組。補えなかった場合にだけ記録する。</summary>
+/// <param name="Symbols">その領域の条件のシンボル。どれも補えたら記録しない。</param>
+/// <param name="Combination">同時に有効にする組。</param>
+/// <param name="Directive">組を求めた指令名のトークン。</param>
 internal readonly record struct DeferredCombination(ImmutableArray<string> Symbols, ImmutableArray<string> Combination, ShaderSyntaxToken Directive);
 
 /// <summary>ファイルを初めて取り込んだときの記録。</summary>
@@ -262,8 +265,8 @@ public sealed class IncludeCache
             (_, existing) => existing.Length >= MaxExpansionsPerFile ? existing : existing.Add(expansion));
     }
 
-    // 読んだ名前で照合する展開の、ファイルと設定ごとの上限。
-    // 照合は 1 件ごとに読んだ名前の数だけ表を引く。取り込むたびに全件を照合すると、当たらない取り込みの費用が件数に比例して膨らむ。
+    /// <summary>読んだ名前で照合する展開の、ファイルと設定ごとの上限。</summary>
+    /// <remarks>照合は 1 件ごとに読んだ名前の数だけ表を引く。取り込むたびに全件を照合すると、当たらない取り込みの費用が件数に比例して膨らむ。</remarks>
     private const int MaxExpansionsPerFile = 16;
 
     private readonly ConcurrentDictionary<(string FilePath, int OptionsHash), ImmutableArray<IncludeExpansion>> _byFile = new();

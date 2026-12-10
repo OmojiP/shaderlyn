@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// 数値リテラルの上限を確かめる。
+/// <summary>数値リテラルの上限を確かめる。</summary>
 public sealed class LiteralLimitAnalyzer(double maximum) : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.LiteralTooLarge];

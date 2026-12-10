@@ -2,9 +2,14 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-// --unity-generate (Unity のプロジェクトの Library と Unity Editor から、解析に要るヘッダを書き出す) と、書き出したもの (設定ファイルの unity: generated) を読む解析の検証。
-// 偽のプロジェクト (Library/PackageCache にパッケージ 1 つ) と偽の Editor (CGIncludes) を一時フォルダーに作って試す。
-// 確かめの答えは Program.ReadConfirmation を差し替えて渡すので、このクラスのテストは並べて動かさない。
+/// <summary>
+/// <c>--unity-generate</c> (Unity のプロジェクトの Library と Unity Editor から、解析に要るヘッダを書き出す) と、
+/// 書き出したもの (設定ファイルの <c>unity: generated</c>) を読む解析の検証。
+/// </summary>
+/// <remarks>
+/// 偽のプロジェクト (<c>Library/PackageCache</c> にパッケージ 1 つ) と偽の Editor (<c>CGIncludes</c>) を一時フォルダーに作って試す。
+/// 確かめの答えは <see cref="Program.ReadConfirmation"/> を差し替えて渡すので、このクラスのテストは並べて動かさない。
+/// </remarks>
 [Collection(nameof(UnityGenerateTests))]
 public sealed class UnityGenerateTests : IDisposable
 {
@@ -123,8 +128,10 @@ public sealed class UnityGenerateTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(Output, "Library", "PackageCache", "com.example.toon@def456")));
     }
 
-    // Library と Editor の無いマシン (GitHub のホストランナー) を模す。
-    // プロジェクトを Library を除いて写し、書き出したものだけで、パッケージと Editor のヘッダを取り込むシェーダーを解析できる。
+    /// <summary>
+    /// Library と Editor の無いマシン (GitHub のホストランナー) を模す。プロジェクトを Library を除いて写し、
+    /// 書き出したものだけで、パッケージと Editor のヘッダを取り込むシェーダーを解析できる。
+    /// </summary>
     [Fact]
     public async Task 書き出したものでLibraryとEditorの無いプロジェクトを解析する()
     {
@@ -154,8 +161,10 @@ public sealed class UnityGenerateTests : IDisposable
         Assert.DoesNotContain(".shaderlyn", output.ToString(), StringComparison.Ordinal);
     }
 
-    // --unity-project (unity: project) を指定しなくても、書き出したもののパッケージと Editor のヘッダを読む。
-    // プロジェクトの指定はプロジェクトのファイル (Assets/...) の解決に要るが、書き出したものを読む条件ではない。
+    /// <summary>
+    /// <c>--unity-project</c> (<c>unity: project</c>) を指定しなくても、書き出したもののパッケージと Editor のヘッダを読む。
+    /// プロジェクトの指定はプロジェクトのファイル (<c>Assets/...</c>) の解決に要るが、書き出したものを読む条件ではない。
+    /// </summary>
     [Fact]
     public async Task 書き出したものをプロジェクトの指定無しで読む()
     {
@@ -181,7 +190,10 @@ public sealed class UnityGenerateTests : IDisposable
         Assert.DoesNotContain(".shaderlyn", output.ToString(), StringComparison.Ordinal);
     }
 
-    // 書き出した後に、Unity のバージョン・packages-lock.json・Library/PackageCache のパッケージが変わったら、解析を始めるときに伝える。変わっていなければ何も言わない。
+    /// <summary>
+    /// 書き出した後に、Unity のバージョン・packages-lock.json・Library/PackageCache のパッケージが変わったら、解析を始めるときに伝える。
+    /// 変わっていなければ何も言わない。
+    /// </summary>
     [Fact]
     public async Task 書き出したものがプロジェクトと合わなければ伝える()
     {
@@ -202,7 +214,7 @@ public sealed class UnityGenerateTests : IDisposable
         Assert.Contains("--unity-generate で書き出し直してください", changedVersion, StringComparison.Ordinal);
     }
 
-    // プロジェクトの設定ファイルで、プロジェクトのシェーダーを解析する。標準エラーを返す。
+    /// <summary>プロジェクトの設定ファイルで、プロジェクトのシェーダーを解析する。標準エラーを返す。</summary>
     private async Task<string> AnalyzeProjectAsync()
     {
         StringWriter output = new();
@@ -227,7 +239,7 @@ public sealed class UnityGenerateTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    // 偽のプロジェクト。レジストリーのパッケージ (com.example.toon) と、ライセンスの分からないパッケージ (com.example.water)。
+    /// <summary>偽のプロジェクト。レジストリーのパッケージ (com.example.toon) と、ライセンスの分からないパッケージ (com.example.water)。</summary>
     private static void CreateProject(string project)
     {
         Write(Path.Combine(project, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 9999.1.0f1\n");
@@ -275,7 +287,7 @@ public sealed class UnityGenerateTests : IDisposable
             """);
     }
 
-    // 偽の Editor のデータフォルダー (Data/Resources/CGIncludes)。
+    /// <summary>偽の Editor のデータフォルダー (Data/Resources/CGIncludes)。</summary>
     private static void CreateEditor(string editor)
         => Write(Path.Combine(editor, "Resources", "CGIncludes", "UnityCG.cginc"), "float4 UnityObjectToClipPos(float4 v) { return v; }\n");
 

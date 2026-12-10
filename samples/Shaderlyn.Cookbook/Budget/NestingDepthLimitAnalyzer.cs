@@ -6,9 +6,18 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// 制御構造の入れ子の深さを制限する。
-// else if は同じ段として数える。構文木の上では「else の中に if がある」形になっているため、素朴に親を辿ると 5 連の else if が 5 段に見える。
-// 上限を超えた最初の段でだけ報告する。深いところすべてで報告すると、1 つの入れ子に何件も出る。
+/// <summary>制御構造の入れ子の深さを制限する。</summary>
+/// <remarks>
+/// <para>
+/// <c>else if</c> は同じ段として数える。
+/// 構文木の上では「else の中に if がある」形になっているため、
+/// 素朴に親を辿ると 5 連の <c>else if</c> が 5 段に見える。
+/// </para>
+/// <para>
+/// 上限を超えた最初の段でだけ報告する。
+/// 深いところすべてで報告すると、1 つの入れ子に何件も出る。
+/// </para>
+/// </remarks>
 public sealed class NestingDepthLimitAnalyzer(int maxDepth) : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.NestingTooDeep];
@@ -58,9 +67,9 @@ public sealed class NestingDepthLimitAnalyzer(int maxDepth) : ShaderRuleAnalyzer
         });
     }
 
-    // 段を作る文かどうかを判定する。
-    // statement は対象の文。
-    // 段を作る文であれば true。
+    /// <summary>段を作る文かどうかを判定する。</summary>
+    /// <param name="statement">対象の文。</param>
+    /// <returns>段を作る文であれば <see langword="true"/>。</returns>
     private static bool IsNesting(StatementSyntax statement)
         => statement is IfStatementSyntax
             or ForStatementSyntax

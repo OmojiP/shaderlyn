@@ -6,14 +6,25 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.LanguageServer;
 
-// 名前が現れる場所をまとめて探す。
-// 参照の一覧と名前の変更は、同じ探索の上に立つ。「この名前を指している場所はどこか」を 1 か所で決めておかないと、一覧に出た場所と書き換わる場所が食い違う。
-// 探すのは展開前のトークン列である。展開後の構文木では、マクロから生まれた名前が呼び出し位置に重なっており、カーソルの下にある語と一致しない。
+/// <summary>名前が現れる場所をまとめて探す。</summary>
+/// <remarks>
+/// <para>
+/// 参照の一覧と名前の変更は、同じ探索の上に立つ。
+/// 「この名前を指している場所はどこか」を 1 か所で決めておかないと、
+/// 一覧に出た場所と書き換わる場所が食い違う。
+/// </para>
+/// <para>
+/// 探すのは展開前のトークン列である。
+/// 展開後の構文木では、マクロから生まれた名前が呼び出し位置に重なっており、
+/// カーソルの下にある語と一致しない。
+/// </para>
+/// </remarks>
 internal static class SymbolOccurrences
 {
-    // カーソルの下の名前が現れる場所をすべて返す。
-    // offset はカーソルのオフセット。
-    // 現れる場所。名前の上に無い場合は空。
+    /// <summary>カーソルの下の名前が現れる場所をすべて返す。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="offset">カーソルのオフセット。</param>
+    /// <returns>現れる場所。名前の上に無い場合は空。</returns>
     public static ImmutableArray<TextSpan> Find(ShaderCompilation compilation, int offset)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -38,9 +49,10 @@ internal static class SymbolOccurrences
         ];
     }
 
-    // カーソルの下の名前を返す。
-    // offset はカーソルのオフセット。
-    // 名前。名前の上に無い場合は null。
+    /// <summary>カーソルの下の名前を返す。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="offset">カーソルのオフセット。</param>
+    /// <returns>名前。名前の上に無い場合は <see langword="null"/>。</returns>
     public static string? FindName(ShaderCompilation compilation, int offset)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -48,10 +60,18 @@ internal static class SymbolOccurrences
         return CursorTarget.FindIdentifier(compilation, offset)?.Text;
     }
 
-    // その名前を探す範囲を決める。
-    // 探す範囲。
-    // 関数の中で宣言された名前は、その関数の中だけを見る。名前の範囲を追わずにファイル全体を書き換えると、別の関数の同名の変数まで巻き込む。
-    // uniform や関数のようにファイル全体から見える名前は、ファイル全体を見る。
+    /// <summary>その名前を探す範囲を決める。</summary>
+    /// <returns>探す範囲。</returns>
+    /// <remarks>
+    /// <para>
+    /// 関数の中で宣言された名前は、その関数の中だけを見る。
+    /// 名前の範囲を追わずにファイル全体を書き換えると、
+    /// 別の関数の同名の変数まで巻き込む。
+    /// </para>
+    /// <para>
+    /// uniform や関数のようにファイル全体から見える名前は、ファイル全体を見る。
+    /// </para>
+    /// </remarks>
     private static TextSpan FindScope(ShaderCompilation compilation, ShaderSyntaxToken name)
     {
         TextSpan whole = new(0, compilation.Text.Content.Length);
@@ -75,9 +95,10 @@ internal static class SymbolOccurrences
         return whole;
     }
 
-    // その関数がその名前を自分で宣言しているかを判定する。
-    // name は探す名前。
-    // 宣言していれば true。
+    /// <summary>その関数がその名前を自分で宣言しているかを判定する。</summary>
+    /// <param name="function">対象の関数。</param>
+    /// <param name="name">探す名前。</param>
+    /// <returns>宣言していれば <see langword="true"/>。</returns>
     private static bool DeclaresLocally(FunctionDeclarationSyntax function, string name)
     {
         foreach (SyntaxNode node in function.DescendantNodesAndSelf())

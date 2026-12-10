@@ -2,8 +2,8 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-// ベースラインの検証。
-// 既存プロジェクトへ導入する経路そのものなので、CLI を通しで検証する。「既存の指摘を凍結する」「新規の混入だけを報告する」という2 つの振る舞いが両方成り立たないと導入に使えない。
+/// <summary>ベースラインの検証。</summary>
+/// <remarks>既存プロジェクトへ導入する経路そのものなので、CLI を通しで検証する。「既存の指摘を凍結する」「新規の混入だけを報告する」という2 つの振る舞いが両方成り立たないと導入に使えない。</remarks>
 public sealed class BaselineTests : IDisposable
 {
     private readonly string _workDirectory =

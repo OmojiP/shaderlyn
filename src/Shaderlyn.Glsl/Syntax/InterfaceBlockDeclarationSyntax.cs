@@ -3,12 +3,21 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Glsl.Syntax;
 
-// GLSL のインスタンスの名前を持たないインターフェースブロック (layout(std140) uniform UBO { mat4 m; };)。
-// modifiers は修飾子 (layout(...) と記憶域の修飾子)。
-// nameToken はブロックの名前。
-// members はメンバーの宣言。
-// メンバーは、そのまま外側の名前になる (m と書いて使う)。HLSL の cbuffer と同じである。
-// インスタンスの名前を持つブロック (uniform UBO { mat4 m; } ubo;) は、構造体の宣言 (StructDeclarationSyntax) として読む。
+/// <summary> GLSL のインスタンスの名前を持たないインターフェースブロック (<c>layout(std140) uniform UBO { mat4 m; };</c>)。</summary>
+/// <param name="modifiers">修飾子 (<c>layout(...)</c> と記憶域の修飾子)。</param>
+/// <param name="nameToken">ブロックの名前。</param>
+/// <param name="openBrace">開き波括弧。</param>
+/// <param name="members">メンバーの宣言。</param>
+/// <param name="closeBrace">閉じ波括弧。</param>
+/// <param name="semicolonToken">終端のセミコロン。</param>
+/// <remarks>
+/// <para>
+/// メンバーは、そのまま外側の名前になる (<c>m</c> と書いて使う)。HLSL の <c>cbuffer</c> と同じである。
+/// </para>
+/// <para>
+/// インスタンスの名前を持つブロック (<c>uniform UBO { mat4 m; } ubo;</c>) は、構造体の宣言 (<see cref="StructDeclarationSyntax"/>) として読む。
+/// </para>
+/// </remarks>
 internal sealed class InterfaceBlockDeclarationSyntax(
     ImmutableArray<ShaderSyntaxToken> modifiers,
     ShaderSyntaxToken nameToken,
@@ -17,24 +26,28 @@ internal sealed class InterfaceBlockDeclarationSyntax(
     ShaderSyntaxToken closeBrace,
     ShaderSyntaxToken semicolonToken) : DeclarationSyntax
 {
-    // 修飾子 (layout(...) と記憶域の修飾子)。
+    /// <summary>修飾子 (<c>layout(...)</c> と記憶域の修飾子)。</summary>
     public ImmutableArray<ShaderSyntaxToken> Modifiers { get; } = modifiers;
 
-    // ブロックの名前のトークン。
+    /// <summary>ブロックの名前のトークン。</summary>
     public ShaderSyntaxToken NameToken { get; } = nameToken;
 
-    // ブロックの名前。
+    /// <summary>ブロックの名前。</summary>
     public string Name => NameToken.Text;
 
+    /// <summary>開き波括弧。</summary>
     public ShaderSyntaxToken OpenBrace { get; } = openBrace;
 
-    // メンバーの宣言。
+    /// <summary>メンバーの宣言。</summary>
     public ImmutableArray<DeclarationSyntax> Members { get; } = members;
 
+    /// <summary>閉じ波括弧。</summary>
     public ShaderSyntaxToken CloseBrace { get; } = closeBrace;
 
+    /// <summary>終端のセミコロン。</summary>
     public ShaderSyntaxToken SemicolonToken { get; } = semicolonToken;
 
+    /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {
         foreach (ShaderSyntaxToken modifier in Modifiers)

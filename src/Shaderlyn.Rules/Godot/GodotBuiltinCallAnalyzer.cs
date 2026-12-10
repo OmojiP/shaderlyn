@@ -9,18 +9,29 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-// Godot シェーダー言語の組み込み関数と値の作成に、実引数の型に合う形があるかを検査する (GD0302)。
-// Compatibility のレンダラーでは、high-end の組み込み関数 (textureGather など) を使えないことも検査する (GD0001)。
-// 形の表は Godot 4.7.2 の builtin_func_defs とステージ関数の組み込み関数 (GodotTypeSystem.Functions)。vec2(…) などの値の作成もこの表にある。
-// Godot には暗黙の変換が無いので、実引数の型は仮引数とちょうど同じでなければならない。
-// 例外は、実引数に書いた整数のリテラルで、float / uint の仮引数へ変換される (ShaderTypeSystem.ConvertsLiteralArgument)。
-// 実引数の数が合う形が無いものは CF0402 が報告するので、ここでは見ない。型の分からない実引数がある呼び出しと、利用者が同じ名前の関数を宣言したものも見ない。
+/// <summary>
+/// Godot シェーダー言語の組み込み関数と値の作成に、実引数の型に合う形があるかを検査する (GD0302)。
+/// Compatibility のレンダラーでは、high-end の組み込み関数 (<c>textureGather</c> など) を使えないことも検査する (GD0001)。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 形の表は Godot 4.7.2 の <c>builtin_func_defs</c> とステージ関数の組み込み関数 (<see cref="GodotTypeSystem.Functions"/>)。<c>vec2(…)</c> などの値の作成もこの表にある。
+/// Godot には暗黙の変換が無いので、実引数の型は仮引数とちょうど同じでなければならない。
+/// 例外は、実引数に書いた整数のリテラルで、<c>float</c> / <c>uint</c> の仮引数へ変換される (<see cref="ShaderTypeSystem.ConvertsLiteralArgument"/>)。
+/// </para>
+/// <para>
+/// 実引数の数が合う形が無いものは CF0402 が報告するので、ここでは見ない。型の分からない実引数がある呼び出しと、利用者が同じ名前の関数を宣言したものも見ない。
+/// </para>
+/// </remarks>
 internal sealed class GodotBuiltinCallAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GodotRuleDescriptors.NoMatchingBuiltin, GodotRuleDescriptors.NotAvailableInRenderer];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -97,7 +108,7 @@ internal sealed class GodotBuiltinCallAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 形が実引数に合うか。型がちょうど同じか、整数のリテラルを変換して合うもの。
+    /// <summary>形が実引数に合うか。型がちょうど同じか、整数のリテラルを変換して合うもの。</summary>
     private static bool Matches(GodotBuiltinFunction function, ImmutableArray<ExpressionSyntax> arguments, string[] types, ShaderTypeSystem typeSystem)
     {
         if (function.Parameters.Length != arguments.Length)

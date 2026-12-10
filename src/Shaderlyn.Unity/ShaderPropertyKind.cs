@@ -50,13 +50,13 @@ public enum ShaderPropertyKind
     Any,
 }
 
-// ShaderLab のプロパティ型名を ShaderPropertyKind へ変換する。
+/// <summary> ShaderLab のプロパティ型名を <see cref="ShaderPropertyKind"/> へ変換する。</summary>
 internal static class ShaderPropertyKinds
 {
-    // 型名から種別を求める。
-    // typeName はShaderLab に書かれた型名。
-    // 対応する種別。知らない型名の場合は ShaderPropertyKind.Unknown。
-    // ShaderLab は大文字小文字を区別しないため、比較も区別せずに行う。
+    /// <summary>型名から種別を求める。</summary>
+    /// <param name="typeName">ShaderLab に書かれた型名。</param>
+    /// <returns>対応する種別。知らない型名の場合は <see cref="ShaderPropertyKind.Unknown"/>。</returns>
+    /// <remarks> ShaderLab は大文字小文字を区別しないため、比較も区別せずに行う。</remarks>
     public static ShaderPropertyKind FromTypeName(string? typeName) => typeName switch
     {
         null => ShaderPropertyKind.Unknown,
@@ -76,10 +76,10 @@ internal static class ShaderPropertyKinds
         _ => ShaderPropertyKind.Unknown,
     };
 
-    // 種別がテクスチャを表すかどうかを判定する。
-    // kind は判定する種別。
-    // テクスチャの場合は true。
-    // テクスチャは定数バッファに入れられないため、SRP Batcher の検査で区別が必要になる。
+    /// <summary>種別がテクスチャを表すかどうかを判定する。</summary>
+    /// <param name="kind">判定する種別。</param>
+    /// <returns>テクスチャの場合は <see langword="true"/>。</returns>
+    /// <remarks>テクスチャは定数バッファに入れられないため、SRP Batcher の検査で区別が必要になる。</remarks>
     public static bool IsTexture(this ShaderPropertyKind kind) => kind is
         ShaderPropertyKind.Texture2D
         or ShaderPropertyKind.Texture3D
@@ -87,9 +87,9 @@ internal static class ShaderPropertyKinds
         or ShaderPropertyKind.Texture2DArray
         or ShaderPropertyKind.TextureCubeArray;
 
-    // 種別を ShaderLab の表記で表す。
-    // kind は対象の種別。
-    // 診断メッセージに使う表記。
+    /// <summary>種別を ShaderLab の表記で表す。</summary>
+    /// <param name="kind">対象の種別。</param>
+    /// <returns>診断メッセージに使う表記。</returns>
     public static string ToDisplayName(this ShaderPropertyKind kind) => kind switch
     {
         ShaderPropertyKind.Color => "Color",

@@ -7,10 +7,16 @@ using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-// 拡張子ごとに、どの環境で解析するかの検証 (CLI のフォルダーの指定・ファイルの直接指定、言語サーバー、ShaderRuleVerifier)。
-// 4 か所で別々に決めていると、同じファイルがテストと CLI とエディタで違う環境になる(.usf がテストでは Unreal Engine、CLI では Unity だった)。
-// 表を 1 つにして、すべてがそれに従うことを確かめる。
-// エディタが言語サーバーに渡さない拡張子 (.mesh・.fx) は、EditorExtensionListTests が確かめる。
+/// <summary>拡張子ごとに、どの環境で解析するかの検証 (CLI のフォルダーの指定・ファイルの直接指定、言語サーバー、<see cref="ShaderRuleVerifier"/>)。</summary>
+/// <remarks>
+/// <para>
+/// 4 か所で別々に決めていると、同じファイルがテストと CLI とエディタで違う環境になる
+/// (<c>.usf</c> がテストでは Unreal Engine、CLI では Unity だった)。表を 1 つにして、すべてがそれに従うことを確かめる。
+/// </para>
+/// <para>
+/// エディタが言語サーバーに渡さない拡張子 (<c>.mesh</c>・<c>.fx</c>) は、<see cref="EditorExtensionListTests"/> が確かめる。
+/// </para>
+/// </remarks>
 public sealed class ExtensionEnvironmentTests : IDisposable
 {
     private const string Unity = "unity";
@@ -21,7 +27,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
     private const string Slang = "slang";
     private const string Wgsl = "wgsl";
 
-    // 各環境がフォルダーから集める拡張子。
+    /// <summary>各環境がフォルダーから集める拡張子。</summary>
     private static readonly ImmutableDictionary<string, ImmutableArray<string>> CollectedExtensions =
         new Dictionary<string, ImmutableArray<string>>
         {
@@ -34,7 +40,10 @@ public sealed class ExtensionEnvironmentTests : IDisposable
             [Wgsl] = WgslAnalysisEnvironment.Extensions,
         }.ToImmutableDictionary();
 
-    // 環境を決めていない場合の表。列は、拡張子・CLI でフォルダーを指定 (null は解析しない)・CLI でファイルを直接指定・エディタで開く・ShaderRuleVerifier。
+    /// <summary>
+    /// 環境を決めていない場合の表。
+    /// 列は、拡張子・CLI でフォルダーを指定 (<see langword="null"/> は解析しない)・CLI でファイルを直接指定・エディタで開く・<see cref="ShaderRuleVerifier"/>。
+    /// </summary>
     public static TheoryData<string, string?, string, string, string> WithoutEnvironment => new()
     {
         // Unity
@@ -72,7 +81,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
         { ".wgsl", Wgsl, Wgsl, Wgsl, Wgsl },
     };
 
-    // 環境を決めている場合の表。列は、書いた環境・拡張子・CLI でフォルダーを指定 (null は解析しない)・CLI でファイルを直接指定・エディタで開く。
+    /// <summary>環境を決めている場合の表。列は、書いた環境・拡張子・CLI でフォルダーを指定 (<see langword="null"/> は解析しない)・CLI でファイルを直接指定・エディタで開く。</summary>
     public static TheoryData<string, string, string?, string, string> WithEnvironment => new()
     {
         { Unity, ".shader", Unity, Unity, Unity },
@@ -142,7 +151,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
         Assert.Equal(editor, AnalysisSettings.EnvironmentForOpenedFile(extension, collected, environmentChosen: true) ?? environment);
     }
 
-    // ShaderRuleVerifier は、CLI でファイルを直接指定したときと同じ環境で解析する。表に無い拡張子でも同じになる。
+    /// <summary> <see cref="ShaderRuleVerifier"/> は、CLI でファイルを直接指定したときと同じ環境で解析する。表に無い拡張子でも同じになる。</summary>
     [Theory]
     [InlineData(".txt")]
     [InlineData(".USF")]
@@ -156,7 +165,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
         Assert.Equal(cli, VerifierEnvironmentOf("Shaders/Test" + extension));
     }
 
-    // 設定ファイルの環境を作れなかったとき (知らない環境の名前) は、その下の HLSL のファイルを解析しない。
+    /// <summary>設定ファイルの環境を作れなかったとき (知らない環境の名前) は、その下の HLSL のファイルを解析しない。</summary>
     [Fact]
     public void 設定ファイルの環境を作れなければusfを解析しない()
     {
@@ -167,7 +176,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
     // 以下は、表の判定が CLI と言語サーバーで実際に使われていることを確かめる。
     // Unity は UNITY_VERSION を、Unreal Engine は COMPILER_HLSL を定義するので、どちらで解析したかが構文エラーの有無で分かる。
 
-    // Unity で解析すると構文エラーになり、Unreal Engine では誤りの無いシェーダー。
+    /// <summary>Unity で解析すると構文エラーになり、Unreal Engine では誤りの無いシェーダー。</summary>
     private const string UnrealOnly = """
         #ifdef UNITY_VERSION
         float UnityOnly( {
@@ -243,7 +252,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
         Assert.Contains(diagnostics.EnumerateArray(), d => d.GetProperty("code").GetString() == "CF0001");
     }
 
-    // 設定ファイルを読まずに CLI を実行する。
+    /// <summary>設定ファイルを読まずに CLI を実行する。</summary>
     private static async Task<(ExitCode Code, string Output)> RunCliAsync(params string[] args)
     {
         StringWriter output = new();
@@ -253,7 +262,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
         return (code, output.ToString());
     }
 
-    // ShaderRuleVerifier がパスの拡張子から決める環境。
+    /// <summary><see cref="ShaderRuleVerifier"/> がパスの拡張子から決める環境。</summary>
     private static string VerifierEnvironmentOf(string filePath)
         => (string)typeof(ShaderRuleVerifier)
             .GetMethod("EnvironmentOf", BindingFlags.NonPublic | BindingFlags.Static)!

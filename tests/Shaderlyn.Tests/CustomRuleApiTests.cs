@@ -9,7 +9,7 @@ using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-// 自作ルール向けの、構成を扱う API の検証 (docs/custom-rules/api-reference.md)。
+/// <summary>自作ルール向けの、構成を扱う API の検証 (docs/custom-rules/api-reference.md)。</summary>
 public sealed class CustomRuleApiTests
 {
     private static readonly DiagnosticDescriptor Rule = new(
@@ -20,7 +20,7 @@ public sealed class CustomRuleApiTests
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "検証用。");
 
-    // テストのシェーダー。body を Pass のコードにする。
+    /// <summary>テストのシェーダー。<paramref name="body"/> を Pass のコードにする。</summary>
     private static string Shader(string body) => $$"""
         Shader "Test/Api"
         {
@@ -38,7 +38,7 @@ public sealed class CustomRuleApiTests
         }
         """;
 
-    // Banned() の呼び出しを報告するルール。指定とどの報告を使うかを外から決める。
+    /// <summary><c>Banned()</c> の呼び出しを報告するルール。指定とどの報告を使うかを外から決める。</summary>
     private sealed class BannedCallAnalyzer(NodeActionOptions? options, SymbolCondition? when) : ShaderRuleAnalyzer
     {
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
@@ -157,7 +157,7 @@ public sealed class CustomRuleApiTests
         Assert.Throws<FormatException>(() => NodeCondition.Parse("_A > 1").Resolve(values));
     }
 
-    // エントリポイントから API を呼び、結果を覚えるルール。
+    /// <summary>エントリポイントから API を呼び、結果を覚えるルール。</summary>
     private sealed class ProbeAnalyzer(Action<ShaderNodeAnalysisContext<FunctionDeclarationSyntax>> probe) : ShaderRuleAnalyzer
     {
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];

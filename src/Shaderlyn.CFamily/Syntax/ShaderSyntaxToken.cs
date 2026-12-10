@@ -140,9 +140,12 @@ public sealed class ShaderSyntaxToken
     /// </remarks>
     public bool IsFromMacroExpansion { get; }
 
-    // 書かれたときに、直前のトークンと空白を挟まずに続いていたか。マクロの展開で位置を移しても引き継ぐ。
-    // 数字で始まる 1 つの字句 (C の pp-number) を連結で復元するのに使う。
-    // 字句解析は 1D を 1 と D に分けるが、C のプリプロセッサでは 1 つの字句であり、image ## 1D は image1D になる。展開で位置が移ると、空白が無かったことは位置から分からなくなる。
+    /// <summary>書かれたときに、直前のトークンと空白を挟まずに続いていたか。マクロの展開で位置を移しても引き継ぐ。</summary>
+    /// <remarks>
+    /// 数字で始まる 1 つの字句 (C の pp-number) を連結で復元するのに使う。
+    /// 字句解析は <c>1D</c> を <c>1</c> と <c>D</c> に分けるが、C のプリプロセッサでは 1 つの字句であり、
+    /// <c>image ## 1D</c> は <c>image1D</c> になる。展開で位置が移ると、空白が無かったことは位置から分からなくなる。
+    /// </remarks>
     internal bool FollowsWithoutSpace { get; init; }
 
     /// <summary>利用者のファイル (解析しているファイルと、利用者が書いたヘッダ) に書かれたマクロの本体での位置。それ以外は <see langword="null"/>。</summary>
@@ -224,17 +227,21 @@ public sealed class ShaderSyntaxToken
             FollowsWithoutSpace = FollowsWithoutSpace,
         };
 
-    // 中身が同じで、別のインスタンスである複製を返す。
-    // 複製されたトークン。
-    // 条件の巻き上げが、複製した文どうしを見分けるのに使う。複製はどれも同じ位置を持つので、位置では区別できない。
-    // インスタンスが違えば、どのトークンがどの複製のものかを引ける(Preprocessing.ConditionalTokenRange.IsHoisted)。
+    /// <summary>中身が同じで、別のインスタンスである複製を返す。</summary>
+    /// <returns>複製されたトークン。</returns>
+    /// <remarks>
+    /// 条件の巻き上げが、複製した文どうしを見分けるのに使う。
+    /// 複製はどれも同じ位置を持つので、位置では区別できない。
+    /// インスタンスが違えば、どのトークンがどの複製のものかを引ける
+    /// (<see cref="Preprocessing.ConditionalTokenRange.IsHoisted"/>)。
+    /// </remarks>
     internal ShaderSyntaxToken Duplicate()
         => Duplicate(IsAtLineStart);
 
-    // 行の先頭かどうかを変えて、同じ位置と中身の別のトークンを作る。
-    // isAtLineStart は行の先頭のトークンとして扱うか。
-    // 作ったトークン。
-    // 指令の行の次に並べ替えたトークンは、行の先頭にしないと指令の行の続きとして読まれる(ShaderPreprocessor.TryRewriteEnclosingUnit)。
+    /// <summary>行の先頭かどうかを変えて、同じ位置と中身の別のトークンを作る。</summary>
+    /// <param name="isAtLineStart">行の先頭のトークンとして扱うか。</param>
+    /// <returns>作ったトークン。</returns>
+    /// <remarks>指令の行の次に並べ替えたトークンは、行の先頭にしないと指令の行の続きとして読まれる(<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。</remarks>
     internal ShaderSyntaxToken Duplicate(bool isAtLineStart)
         => new(Kind, Source, Span, Text, isAtLineStart, LeadingTrivia, TrailingTrivia, ValueText, IsMissing,
             IsFromMacroExpansion, MacroDefinitionSpan, MacroArgumentSpan, MacroDefinitionSource)

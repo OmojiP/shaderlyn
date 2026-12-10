@@ -9,25 +9,37 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-// システム値のセマンティクス (SV_Depth など) が、エントリポイントのステージと向きで使用できるかを検査する (CF0302)。
-// 使用できるかは表で決める。 表は FXC・DXC・slangc に掛けて作った (SystemValueSemantics)。
-// 3 つのコンパイラで表が違う (slangc は頂点シェーダーの入力に SV_Position を使用できない、FXC はシェーダーモデル 6 のものを使用できない、など) ので、ファイルをコンパイルするコンパイラの表を使う。
-// 表に無い組み合わせについては何も言わない。
-// ステージが分かるエントリポイントだけを見る。
-// ステージは [shader("vertex")] の属性か、環境が読んだエントリポイントのステージ(Unity の #pragma vertex、設定ファイルの target) で決める。
-// 仮引数と戻り値に直接付いたセマンティクスと、そこで受け渡す構造体のフィールド (入れ子と基底の構造体を含む) を見る。
-// ジオメトリ・ハル・ドメイン・メッシュシェーダーは、値の受け渡しの形 (頂点の配列・パッチ・ストリーム・out vertices など) ごとに表を引く。
-// ハルシェーダーのパッチ定数の関数は、[patchconstantfunc("…")] で指定した関数の戻り値を見る。
+/// <summary>システム値のセマンティクス (<c>SV_Depth</c> など) が、エントリポイントのステージと向きで使用できるかを検査する (CF0302)。</summary>
+/// <remarks>
+/// <para>
+/// 使用できるかは表で決める。 表は FXC・DXC・slangc に掛けて作った (<see cref="SystemValueSemantics"/>)。
+/// 3 つのコンパイラで表が違う (slangc は頂点シェーダーの入力に SV_Position を使用できない、FXC はシェーダーモデル 6 のものを使用できない、など) ので、
+/// ファイルをコンパイルするコンパイラの表を使う。表に無い組み合わせについては何も言わない。
+/// </para>
+/// <para>
+/// ステージが分かるエントリポイントだけを見る。
+/// ステージは <c>[shader("vertex")]</c> の属性か、環境が読んだエントリポイントのステージ
+/// (Unity の <c>#pragma vertex</c>、設定ファイルの target) で決める。
+/// </para>
+/// <para>
+/// 仮引数と戻り値に直接付いたセマンティクスと、そこで受け渡す構造体のフィールド (入れ子と基底の構造体を含む) を見る。
+/// ジオメトリ・ハル・ドメイン・メッシュシェーダーは、値の受け渡しの形 (頂点の配列・パッチ・ストリーム・<c>out vertices</c> など) ごとに表を引く。
+/// ハルシェーダーのパッチ定数の関数は、<c>[patchconstantfunc("…")]</c> で指定した関数の戻り値を見る。
+/// </para>
+/// </remarks>
 internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly ImmutableHashSet<string> GeometryInputSpecifiers = ["point", "line", "triangle", "lineadj", "triangleadj"];
 
     private static readonly ImmutableHashSet<string> GeometryStreams = ["PointStream", "LineStream", "TriangleStream"];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.SystemValueSemanticNotAllowed];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じ構造体を複数のコードブロックや複数のエントリポイントで使うので、同じ位置に同じ文を重ねて報告しない。
@@ -52,10 +64,10 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ステージの分かるエントリポイントの関数を列挙する。
-    // program はコードブロック。
-    // functions はコードブロックの関数の定義。
-    // 関数とステージ。
+    /// <summary>ステージの分かるエントリポイントの関数を列挙する。</summary>
+    /// <param name="program">コードブロック。</param>
+    /// <param name="functions">コードブロックの関数の定義。</param>
+    /// <returns>関数とステージ。</returns>
     internal static IEnumerable<(FunctionDeclarationSyntax Function, HlslShaderStage Stage)> EntryFunctions(
         AnalyzedProgram program,
         ImmutableArray<FunctionDeclarationSyntax> functions)
@@ -93,7 +105,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // [shader("…")] のステージの名前から、ステージを返す。レイトレーシングのステージは null。
+    /// <summary><c>[shader("…")]</c> のステージの名前から、ステージを返す。レイトレーシングのステージは <see langword="null"/>。</summary>
     private static HlslShaderStage? StageOfAttribute(string name) => name switch
     {
         "vertex" => HlslShaderStage.Vertex,
@@ -107,7 +119,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    // 関数をコンパイルするコンパイラ。分からなければ空。
+    /// <summary>関数をコンパイルするコンパイラ。分からなければ空。</summary>
     internal static ImmutableArray<SystemValueCompiler> CompilersOf(ShaderCompilation compilation, FunctionDeclarationSyntax function, AnalyzedProgram program)
     {
         if (compilation.IsSlang)
@@ -122,7 +134,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
         return [.. compilers.Distinct().Select(c => c == HlslCompiler.Fxc ? SystemValueCompiler.Fxc : SystemValueCompiler.Dxc)];
     }
 
-    // 1 つのエントリポイントを検査する。
+    /// <summary>1 つのエントリポイントを検査する。</summary>
     private sealed class Checker(
         SyntaxTreeAnalysisContext context,
         AnalyzedProgram program,
@@ -215,7 +227,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 構造体のフィールドを検査する。入れ子の構造体と基底の構造体もたどる。
+        /// <summary>構造体のフィールドを検査する。入れ子の構造体と基底の構造体もたどる。</summary>
         private void CheckStruct(string? name, SystemValueShape shape, int depth)
         {
             if (name is null || depth > 8 || FindStruct(name) is not { } declaration)
@@ -274,9 +286,12 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // セマンティクスを、受け取れない型の値に付けていないかを検査する (uint2 id : SV_VertexID・float v : SV_ViewID)。
-        // 型の表 (SystemValueSemantics.IsTypeAllowed) で、コンパイラが型の誤りにした型だけを報告する(slangc 2026.19 の E30701、DXC 1.8 の「SV_VertexID must be uint.」、FXC の X4555 など)。
-        // 表に無い型 (half・min16uint・構造体など) と、調べていないステージと形は見ない。配列の値も見ない。
+        /// <summary>セマンティクスを、受け取れない型の値に付けていないかを検査する (<c>uint2 id : SV_VertexID</c>・<c>float v : SV_ViewID</c>)。</summary>
+        /// <remarks>
+        /// 型の表 (<see cref="SystemValueSemantics.IsTypeAllowed"/>) で、コンパイラが型の誤りにした型だけを報告する
+        /// (slangc 2026.19 の E30701、DXC 1.8 の「SV_VertexID must be uint.」、FXC の X4555 など)。
+        /// 表に無い型 (half・min16uint・構造体など) と、調べていないステージと形は見ない。配列の値も見ない。
+        /// </remarks>
         private void CheckType(string semantic, ShaderSyntaxToken name, SystemValueShape shape, string? type)
         {
             if (type is null)
@@ -305,12 +320,16 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // このエントリポイントで最初に見つけた深度の出力 (CheckDepth)。
+        /// <summary>このエントリポイントで最初に見つけた深度の出力 (<see cref="CheckDepth"/>)。</summary>
         private string? _depth;
 
-        // ピクセルシェーダーの深度の出力 (SV_Depth・SV_DepthGreaterEqual・SV_DepthLessEqual) が 2 つ以上ないかを検査する。
-        // DXC 1.8 は検証の誤り「Pixel Shader only allows one type of depth semantic to be declared」、slangc 2026.19 は E30705 にする。
-        // 仮引数・戻り値・構造体のフィールドをまたいで数え、添字 (SV_Depth0) は除く。FXC (ps_5_0) は誤りにしないので見ない。
+        /// <summary>
+        /// ピクセルシェーダーの深度の出力 (<c>SV_Depth</c>・<c>SV_DepthGreaterEqual</c>・<c>SV_DepthLessEqual</c>) が 2 つ以上ないかを検査する。
+        /// </summary>
+        /// <remarks>
+        /// DXC 1.8 は検証の誤り「Pixel Shader only allows one type of depth semantic to be declared」、slangc 2026.19 は E30705 にする。
+        /// 仮引数・戻り値・構造体のフィールドをまたいで数え、添字 (<c>SV_Depth0</c>) は除く。FXC (ps_5_0) は誤りにしないので見ない。
+        /// </remarks>
         private void CheckDepth(string semantic, ShaderSyntaxToken name, SystemValueShape shape)
         {
             string bare = semantic.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
@@ -368,7 +387,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             return text;
         }
 
-        // メッシュシェーダーの out primitives にだけ使用でき、out vertices には使用できない値か。
+        /// <summary>メッシュシェーダーの out primitives にだけ使用でき、out vertices には使用できない値か。</summary>
         private static bool IsPerPrimitive(SystemValueCompiler compiler, string semantic)
             => SystemValueSemantics.IsAllowed(compiler, HlslShaderStage.Mesh, SystemValueShape.OutPrimitives, semantic) == true
                && SystemValueSemantics.IsAllowed(compiler, HlslShaderStage.Mesh, SystemValueShape.OutVertices, semantic) == false;

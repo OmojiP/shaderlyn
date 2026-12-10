@@ -5,8 +5,8 @@ using Shaderlyn.Godot;
 
 namespace Shaderlyn.Tests;
 
-// Godot シェーダー言語の構文解析の検証 (GD1)。
-// どの例も Godot 4.7.2 がエラーにしない書き方である (godot-demo-projects と godot-shaders にあるもの)。
+/// <summary> Godot シェーダー言語の構文解析の検証 (GD1)。</summary>
+/// <remarks>どの例も Godot 4.7.2 がエラーにしない書き方である (godot-demo-projects と godot-shaders にあるもの)。</remarks>
 public sealed class GodotSyntaxTests
 {
     private static ShaderSyntaxTree Parse(string code)

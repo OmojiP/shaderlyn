@@ -30,8 +30,8 @@ public readonly record struct SymbolGroup(ImmutableArray<string> Symbols, bool R
 /// </remarks>
 public static class ShaderSymbols
 {
-    // シンボルを宣言する #pragma の名前の先頭。
-    // _local はマテリアル単位、_fragment などは段階を限るバリアントで、いずれもシンボルを宣言する点は同じである。
+    /// <summary>シンボルを宣言する <c>#pragma</c> の名前の先頭。</summary>
+    /// <remarks> <c>_local</c> はマテリアル単位、<c>_fragment</c> などは段階を限るバリアントで、いずれもシンボルを宣言する点は同じである。</remarks>
     private static readonly string[] DeclaringPragmaPrefixes =
         ["shader_feature", "multi_compile", "dynamic_branch"];
 
@@ -89,9 +89,9 @@ public static class ShaderSymbols
     public static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens)
         => BuildVariantSpace(EnumeratePragmaLines(tokens));
 
-    // #pragma の名前と引数から、構成の空間を作る。
-    // pragmas は名前のトークンと、引数のトークン。
-    // 宣言と組。
+    /// <summary><c>#pragma</c> の名前と引数から、構成の空間を作る。</summary>
+    /// <param name="pragmas">名前のトークンと、引数のトークン。</param>
+    /// <returns>宣言と組。</returns>
     private static VariantSpace BuildVariantSpace(
         IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> pragmas)
     {
@@ -134,9 +134,9 @@ public static class ShaderSymbols
         return new VariantSpace(declarations, groups);
     }
 
-    // 展開する前のトークン列から、#pragma の名前と引数を読む。
-    // tokens は字句解析しただけのトークン列。
-    // 名前のトークンと、行の終わりまでの引数のトークン。
+    /// <summary>展開する前のトークン列から、<c>#pragma</c> の名前と引数を読む。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>名前のトークンと、行の終わりまでの引数のトークン。</returns>
     private static IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> EnumeratePragmaLines(
         ImmutableArray<ShaderSyntaxToken> tokens)
     {
@@ -242,18 +242,18 @@ public static class ShaderSymbols
     public static SymbolConstraints CollectConstraints(ImmutableArray<PragmaDirective> pragmas)
         => ToConstraints(pragmas.SelectMany(LinesOf));
 
-    // 1 つの #pragma が宣言する行を返す。
-    // pragma は対象の #pragma。
-    // 宣言の行。組み込みの宣言は複数の行になる。宣言でなければ空。
+    /// <summary>1 つの <c>#pragma</c> が宣言する行を返す。</summary>
+    /// <param name="pragma">対象の <c>#pragma</c>。</param>
+    /// <returns>宣言の行。組み込みの宣言は複数の行になる。宣言でなければ空。</returns>
     private static IEnumerable<DeclaringLine> LinesOf(PragmaDirective pragma)
         => IsDeclaringPragma(pragma)
             ? LinesOf(pragma.Name, pragma.Arguments.Where(a => a.Kind == ShaderSyntaxKind.IdentifierToken).Select(a => a.Text))
             : [];
 
-    // 宣言の名前と引数から、宣言の行を作る。
-    // pragmaName は#pragma の直後に書かれた名前。
-    // arguments は引数のうち、識別子のもの。
-    // 宣言の行。
+    /// <summary>宣言の名前と引数から、宣言の行を作る。</summary>
+    /// <param name="pragmaName"><c>#pragma</c> の直後に書かれた名前。</param>
+    /// <param name="arguments">引数のうち、識別子のもの。</param>
+    /// <returns>宣言の行。</returns>
     private static IEnumerable<DeclaringLine> LinesOf(string pragmaName, IEnumerable<string> arguments)
     {
         if (!BuiltInSets.TryGetValue(pragmaName, out ImmutableArray<DeclaringLine> builtIn))
@@ -286,16 +286,28 @@ public static class ShaderSymbols
                 .Where(line => line.Symbols.Count > 0);
     }
 
-    // 組み込みの宣言 (#pragma multi_compile_fog など) が作るシンボル。
-    // 書かれていないシンボルも宣言されている。#pragma multi_compile_fog は FOG_LINEAR / FOG_EXP / FOG_EXP2 の構成を作るが、名前はどこにも書かれていない。
-    // 表が無いと、ヘッダの #if defined(FOG_LINEAR) の中はどの構成でも読まれない。
-    // 中身は Unity のマニュアル (「Shader keywords」の組み込みの宣言の一覧) による。同時に有効にならないことがはっきりしているものだけを 1 つの行にする。
-    // 霧のモード、ライトの種類、影を落とすときの種類がそうである。残りは 1 つずつの行にする。実在しない組み合わせを読むことはあっても、実在する構成を読み落とすことは無い。
-    // _ の無い行は、どれか 1 つが必ず有効になる。multi_compile_fwdbase の DIRECTIONAL は常に定義されている。
-    // multi_compile_shadowcaster は SHADOWS_DEPTH か SHADOWS_CUBE のどちらかになる。
+    /// <summary>組み込みの宣言 (<c>#pragma multi_compile_fog</c> など) が作るシンボル。</summary>
+    /// <remarks>
+    /// <para>
+    /// 書かれていないシンボルも宣言されている。
+    /// <c>#pragma multi_compile_fog</c> は <c>FOG_LINEAR</c> / <c>FOG_EXP</c> / <c>FOG_EXP2</c> の構成を作るが、
+    /// 名前はどこにも書かれていない。表が無いと、ヘッダの <c>#if defined(FOG_LINEAR)</c> の中は
+    /// どの構成でも読まれない。
+    /// </para>
+    /// <para>
+    /// 中身は Unity のマニュアル (「Shader keywords」の組み込みの宣言の一覧) による。
+    /// 同時に有効にならないことがはっきりしているものだけを 1 つの行にする。
+    /// 霧のモード、ライトの種類、影を落とすときの種類がそうである。
+    /// 残りは 1 つずつの行にする。実在しない組み合わせを読むことはあっても、実在する構成を読み落とすことは無い。
+    /// </para>
+    /// <para>
+    /// <c>_</c> の無い行は、どれか 1 つが必ず有効になる。<c>multi_compile_fwdbase</c> の <c>DIRECTIONAL</c> は
+    /// 常に定義されている。<c>multi_compile_shadowcaster</c> は <c>SHADOWS_DEPTH</c> か <c>SHADOWS_CUBE</c> のどちらかになる。
+    /// </para>
+    /// </remarks>
     private static readonly Dictionary<string, ImmutableArray<DeclaringLine>> BuiltInSets = CreateBuiltInSets();
 
-    // 組み込みの宣言に付けて、シンボルを作らせない指定。
+    /// <summary>組み込みの宣言に付けて、シンボルを作らせない指定。</summary>
     private static readonly Dictionary<string, string[]> BuiltInOptions = new(StringComparer.Ordinal)
     {
         ["nolightmap"] = ["LIGHTMAP_ON"],
@@ -306,8 +318,8 @@ public static class ShaderSymbols
         ["noshadow"] = ["SHADOWS_SCREEN", "SHADOWS_DEPTH", "SHADOWS_CUBE", "SHADOWS_SOFT"],
     };
 
-    // BuiltInSets を作る。
-    // 作った表。
+    /// <summary><see cref="BuiltInSets"/> を作る。</summary>
+    /// <returns>作った表。</returns>
     private static Dictionary<string, ImmutableArray<DeclaringLine>> CreateBuiltInSets()
     {
         static DeclaringLine OneOf(params string[] symbols) => new("multi_compile", symbols, HasPlaceholder: false);
@@ -392,9 +404,9 @@ public static class ShaderSymbols
     public static bool IsRequiredSet(string pragmaName, bool hasPlaceholder)
         => !hasPlaceholder && pragmaName.StartsWith("multi_compile", StringComparison.Ordinal);
 
-    // 宣言の行から制約を作る。
-    // lines は宣言の行。
-    // 作った制約。
+    /// <summary>宣言の行から制約を作る。</summary>
+    /// <param name="lines">宣言の行。</param>
+    /// <returns>作った制約。</returns>
     private static SymbolConstraints ToConstraints(IEnumerable<DeclaringLine> lines)
     {
         List<DeclaringLine> all = [.. lines];
@@ -404,15 +416,15 @@ public static class ShaderSymbols
             all.Where(line => IsRequiredSet(line.PragmaName, line.HasPlaceholder)).Select(line => line.Symbols));
     }
 
-    // シンボルを宣言する #pragma の行 1 つ。
-    // PragmaName は#pragma の直後に書かれた名前。
-    // Symbols は並んでいるシンボル。_ は除く。
-    // HasPlaceholder は_ (シンボル無しの構成) があるかどうか。
+    /// <summary>シンボルを宣言する <c>#pragma</c> の行 1 つ。</summary>
+    /// <param name="PragmaName"><c>#pragma</c> の直後に書かれた名前。</param>
+    /// <param name="Symbols">並んでいるシンボル。<c>_</c> は除く。</param>
+    /// <param name="HasPlaceholder"><c>_</c> (シンボル無しの構成) があるかどうか。</param>
     private readonly record struct DeclaringLine(string PragmaName, IReadOnlyList<string> Symbols, bool HasPlaceholder);
 
-    // 展開する前のトークン列から、シンボルを宣言する #pragma の行を読む。
-    // tokens は字句解析しただけのトークン列。
-    // 宣言の行。
+    /// <summary>展開する前のトークン列から、シンボルを宣言する <c>#pragma</c> の行を読む。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>宣言の行。</returns>
     private static IEnumerable<DeclaringLine> EnumerateDeclaringLines(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i < tokens.Length; i++)

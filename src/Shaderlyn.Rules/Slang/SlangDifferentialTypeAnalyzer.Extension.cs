@@ -3,16 +3,22 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules.Slang;
 
-// extension で IDifferentiable に適合させた型の、合成する dzero・dadd に入らないフィールド (E30125)。
+/// <summary> extension で IDifferentiable に適合させた型の、合成する dzero・dadd に入らないフィールド (E30125)。</summary>
 internal sealed partial class SlangDifferentialTypeAnalyzer
 {
-    // 型の仮引数を微分する型にする制約。
+    /// <summary>型の仮引数を微分する型にする制約。</summary>
     private static readonly ImmutableHashSet<string> DifferentiableConstraints = ["IDifferentiable", "__BuiltinFloatingPointType", "IFloat"];
 
-    // extension で IDifferentiable に適合させ、dzero と dadd の両方を書いていない型の、定義では微分しないが extension の制約では微分する型の仮引数を使うフィールドを報告する (slangc 2026.19 の E30125)。
-    // struct V<T : __BuiltinArithmeticType> { T x; } に extension<T : __BuiltinFloatingPointType> V<T> : IDifferentiable { } と書くと、slangc が合成する dzero・dadd は、型の定義の側で微分しない x を含まない。
-    // 型の定義の側でも T が微分する (制約が __BuiltinFloatingPointType など) 場合と、no_diff のフィールドは報告しない。
-    // extension の型引数は、型の仮引数と同じ位置の名前で対応させる。型の定義に where の制約がある場合は、制約を読み切れないので見ない。
+    /// <summary>
+    /// extension で IDifferentiable に適合させ、dzero と dadd の両方を書いていない型の、
+    /// 定義では微分しないが extension の制約では微分する型の仮引数を使うフィールドを報告する (slangc 2026.19 の E30125)。
+    /// </summary>
+    /// <remarks>
+    /// <c>struct V&lt;T : __BuiltinArithmeticType&gt; { T x; }</c> に <c>extension&lt;T : __BuiltinFloatingPointType&gt; V&lt;T&gt; : IDifferentiable { }</c> と書くと、
+    /// slangc が合成する dzero・dadd は、型の定義の側で微分しない x を含まない。
+    /// 型の定義の側でも T が微分する (制約が __BuiltinFloatingPointType など) 場合と、no_diff のフィールドは報告しない。
+    /// extension の型引数は、型の仮引数と同じ位置の名前で対応させる。型の定義に where の制約がある場合は、制約を読み切れないので見ない。
+    /// </remarks>
     private static void CheckExtensionSynthesis(CompilationUnitSyntax root, Dictionary<string, StructDeclarationSyntax?> byName, HashSet<string> differentiableInterfaces, Func<StructDeclarationSyntax, bool> hasWhere, Action<ShaderSyntaxToken, string> report)
     {
         foreach (IncompleteDeclarationSyntax extension in root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>())
@@ -65,10 +71,10 @@ internal sealed partial class SlangDifferentialTypeAnalyzer
         }
     }
 
-    // extension の型の仮引数の制約・拡張する型の名前と型引数・適合させるインターフェイス。
+    /// <summary>extension の型の仮引数の制約・拡張する型の名前と型引数・適合させるインターフェイス。</summary>
     private sealed record ExtensionHeader(string Target, string[] Arguments, string[] Conformances, Dictionary<string, HashSet<string>> Constraints);
 
-    // extension<T : I> V<T> : IDifferentiable where T : J { … を読む。
+    /// <summary><c>extension&lt;T : I&gt; V&lt;T&gt; : IDifferentiable where T : J { …</c> を読む。</summary>
     private static ExtensionHeader? ReadExtensionHeader(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         int i = 1;
@@ -134,7 +140,10 @@ internal sealed partial class SlangDifferentialTypeAnalyzer
         return new ExtensionHeader(target, [.. arguments], [.. conformances], ReadConstraints(generic, whereTokens));
     }
 
-    // ジェネリックの仮引数の並び (<T : I, U>) と where の制約 (where T : J) から、仮引数ごとの制約の名前を集める。値の仮引数 (let N : int) は入れない。
+    /// <summary>
+    /// ジェネリックの仮引数の並び (<c>&lt;T : I, U&gt;</c>) と where の制約 (<c>where T : J</c>) から、仮引数ごとの制約の名前を集める。
+    /// 値の仮引数 (<c>let N : int</c>) は入れない。
+    /// </summary>
     private static Dictionary<string, HashSet<string>> ReadConstraints(ImmutableArray<ShaderSyntaxToken> generic, ImmutableArray<ShaderSyntaxToken> where)
     {
         Dictionary<string, HashSet<string>> constraints = new(StringComparer.Ordinal);
@@ -198,7 +207,7 @@ internal sealed partial class SlangDifferentialTypeAnalyzer
         return constraints;
     }
 
-    // open の < と対になる > の次の位置。
+    /// <summary><paramref name="open"/> の <c>&lt;</c> と対になる <c>&gt;</c> の次の位置。</summary>
     private static int SkipAngles(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         int depth = 0;

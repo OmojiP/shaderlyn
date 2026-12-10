@@ -7,23 +7,32 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の、構文の誤りのあるモジュールの import (SG0353) と、実験中のモジュールの import (SG0362) を検査する。
-// 取り込んだモジュール (たどって取り込んだものも) に構文の誤りがあれば、slangc はそのモジュールを読めず、解析するファイルの import の行も誤りにする(slangc 2026.19 の E39999「import failed due to compilation error」)。
-// モジュールの中の誤りそのものは、そのモジュールを解析するときに伝える (解析するファイルには出さない)。ここでは import の行に 1 つだけ伝える。
-// 意味の誤り (宣言されていない名前など) は、モジュールの本体を解析しないので見ない。
+/// <summary> Slang の、構文の誤りのあるモジュールの <c>import</c> (SG0353) と、実験中のモジュールの <c>import</c> (SG0362) を検査する。</summary>
+/// <remarks>
+/// <para>
+/// 取り込んだモジュール (たどって取り込んだものも) に構文の誤りがあれば、slangc はそのモジュールを読めず、解析するファイルの <c>import</c> の行も誤りにする
+/// (slangc 2026.19 の E39999「import failed due to compilation error」)。
+/// </para>
+/// <para>
+/// モジュールの中の誤りそのものは、そのモジュールを解析するときに伝える (解析するファイルには出さない)。ここでは <c>import</c> の行に 1 つだけ伝える。
+/// 意味の誤り (宣言されていない名前など) は、モジュールの本体を解析しないので見ない。
+/// </para>
+/// </remarks>
 internal sealed class SlangModuleErrorAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.ModuleHasErrors, SlangRuleDescriptors.ExperimentalModule, SlangRuleDescriptors.ModifierNotAllowed];
 
-    // 実験中のモジュールか (slang.neural・slang.numerics とその中のモジュール・slang.functional・experimental.…)。
+    /// <summary>実験中のモジュールか (slang.neural・slang.numerics とその中のモジュール・slang.functional・experimental.…)。</summary>
     private static bool IsExperimentalModule(string name)
         => name is "slang.neural" or "slang.numerics" or "slang.functional"
            || name.StartsWith("slang.neural.", StringComparison.Ordinal) || name.StartsWith("slang.numerics.", StringComparison.Ordinal)
            || name.StartsWith("slang.functional.", StringComparison.Ordinal) || name.StartsWith("experimental.", StringComparison.Ordinal);
 
-    // import slang.neural; (slang: experimental-features が無いときの、実験中のモジュールの import。E00104)。
+    /// <summary>import slang.neural; (slang: experimental-features が無いときの、実験中のモジュールの import。E00104)。</summary>
     private static void CheckExperimentalImports(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
     {
         if (compilation.Environment is Semantics.Environments.SlangEnvironment { ExperimentalFeatures: true } || compilation.Text.FilePath is not { } root)
@@ -71,6 +80,7 @@ internal sealed class SlangModuleErrorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)

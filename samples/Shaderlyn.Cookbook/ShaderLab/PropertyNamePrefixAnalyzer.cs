@@ -5,7 +5,7 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Cookbook;
 
-// プロパティ名の接頭辞を揃える。
+/// <summary>プロパティ名の接頭辞を揃える。</summary>
 public sealed class PropertyNamePrefixAnalyzer(string prefix) : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>

@@ -2,19 +2,19 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.Cookbook;
 
-// 取り込みの照合に使う共通の判断。
+/// <summary>取り込みの照合に使う共通の判断。</summary>
 internal static class CookbookIncludes
 {
-    // 書かれたパスが一覧のどれかに当たるかを判定する。
-    // names はパス、またはファイル名の一覧。
-    // path は書かれていたパス。
-    // 当たれば true。
-    // ファイル名だけでも照合する。UnityCG.cginc を禁じたい人に、書かれうるパスをすべて数え上げさせるのは現実的でない。
+    /// <summary>書かれたパスが一覧のどれかに当たるかを判定する。</summary>
+    /// <param name="names">パス、またはファイル名の一覧。</param>
+    /// <param name="path">書かれていたパス。</param>
+    /// <returns>当たれば <see langword="true"/>。</returns>
+    /// <remarks>ファイル名だけでも照合する。<c>UnityCG.cginc</c> を禁じたい人に、書かれうるパスをすべて数え上げさせるのは現実的でない。</remarks>
     public static bool Matches(ImmutableHashSet<string> names, string path)
         => names.Contains(path) || names.Contains(FileName(path));
 
-    // パスの末尾のファイル名を返す。
-    // ファイル名。
+    /// <summary>パスの末尾のファイル名を返す。</summary>
+    /// <returns>ファイル名。</returns>
     private static string FileName(string path)
     {
         int separator = path.LastIndexOfAny(['/', '\\']);

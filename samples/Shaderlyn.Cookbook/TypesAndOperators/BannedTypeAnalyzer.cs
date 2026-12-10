@@ -6,10 +6,21 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Cookbook;
 
-// 使ってはいけない型を報告する。
-// 成分数を落とした名前でも照合する。half を禁じたい人が half2 half3 half4 half4x4 をすべて書き並べるのは間違いのもとである。
-// half4x4 → half の読み替えはHlslTypeClassifier.TryDescribeNumeric が行う。half4 だけを禁じたいなら half4 を渡せばよい。
-// ヘッダのマクロが作った型には報告しない。マクロが展開した型は、利用者が自分のファイルで直せるものではない。
+/// <summary>使ってはいけない型を報告する。</summary>
+/// <remarks>
+/// <para>
+/// 成分数を落とした名前でも照合する。
+/// <c>half</c> を禁じたい人が <c>half2</c> <c>half3</c> <c>half4</c> <c>half4x4</c> を
+/// すべて書き並べるのは間違いのもとである。
+/// <c>half4x4</c> → <c>half</c> の読み替えは
+/// <see cref="HlslTypeClassifier.TryDescribeNumeric"/> が行う。
+/// <c>half4</c> だけを禁じたいなら <c>half4</c> を渡せばよい。
+/// </para>
+/// <para>
+/// ヘッダのマクロが作った型には報告しない。
+/// マクロが展開した型は、利用者が自分のファイルで直せるものではない。
+/// </para>
+/// </remarks>
 public sealed class BannedTypeAnalyzer(params string[] banned) : ShaderRuleAnalyzer
 {
     private readonly ImmutableHashSet<string> _banned = [.. banned];
@@ -38,10 +49,10 @@ public sealed class BannedTypeAnalyzer(params string[] banned) : ShaderRuleAnaly
         });
     }
 
-    // 成分数を落とした型名を返す。
-    // name は型名。
-    // float4x4 なら float。数値型でなければそのまま。
-    // 型名を自分で切り刻まないこと。Texture2D の 2D を成分数と読むような間違いは、分類器に任せれば起こらない。
+    /// <summary>成分数を落とした型名を返す。</summary>
+    /// <param name="name">型名。</param>
+    /// <returns><c>float4x4</c> なら <c>float</c>。数値型でなければそのまま。</returns>
+    /// <remarks>型名を自分で切り刻まないこと。<c>Texture2D</c> の <c>2D</c> を成分数と読むような間違いは、分類器に任せれば起こらない。</remarks>
     private static string BaseName(string name)
         => HlslTypeClassifier.TryDescribeNumeric(name, out ShaderNumericShape shape) ? shape.BaseName : name;
 }

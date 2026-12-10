@@ -16,7 +16,7 @@ public sealed class AnalyzerOptions
     private readonly ImmutableDictionary<string, ImmutableDictionary<string, string>> _ruleOptions;
     private readonly ImmutableDictionary<Type, object> _extensions;
 
-    // ルール ID から、正規表現で決まった重要度 (当たらなければ null)。
+    /// <summary>ルール ID から、正規表現で決まった重要度 (当たらなければ <see langword="null"/>)。</summary>
     private readonly ConcurrentDictionary<string, DiagnosticSeverity?> _patternCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>実行時設定を生成する。</summary>
@@ -108,8 +108,8 @@ public sealed class AnalyzerOptions
         return _severityPatterns.IsEmpty ? null : _patternCache.GetOrAdd(ruleId, MatchPatterns);
     }
 
-    // 後に書かれた正規表現から順に、ルール ID に当たるものを探す。
-    // 当たった重要度。無ければ null。
+    /// <summary>後に書かれた正規表現から順に、ルール ID に当たるものを探す。</summary>
+    /// <returns>当たった重要度。無ければ <see langword="null"/>。</returns>
     private DiagnosticSeverity? MatchPatterns(string ruleId)
     {
         for (int i = _severityPatterns.Length - 1; i >= 0; i--)

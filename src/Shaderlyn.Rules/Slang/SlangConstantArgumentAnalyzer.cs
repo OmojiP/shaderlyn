@@ -8,16 +8,22 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の、コンパイル時の定数でなければならない実引数を検査する (SG0352)。テクスチャの Sample などの offset (E40012)。
-// offset の実引数 (t.Sample(s, uv, offset) の 3 つ目など) に、定数でないと言える値を使っていれば誤り。定数でないと言えるのは、次の名前を使う式である。
-// 定数バッファーのメンバーと、関数の外の static const でない変数 (uniform)
-// ループの中で増減する変数 ([ForceUnroll] の無いループの for の変数)
-// 宣言の後に、if などの中で代入し直す局所変数
-// エントリポイントの仮引数と、それらの名前を使う初期値の局所変数 (初期値の位置で伝える)
-// ほかの関数の仮引数は、関数を展開すれば定数になりうるので見ない。ByteAddressBuffer の LoadAligned・Store・StoreAligned の揃えも同じに見る。
+/// <summary> Slang の、コンパイル時の定数でなければならない実引数を検査する (SG0352)。テクスチャの <c>Sample</c> などの offset (E40012)。</summary>
+/// <remarks>
+/// <para>
+/// offset の実引数 (<c>t.Sample(s, uv, offset)</c> の 3 つ目など) に、定数でないと言える値を使っていれば誤り。定数でないと言えるのは、次の名前を使う式である。
+/// </para>
+/// <list type="bullet">
+/// <item>定数バッファーのメンバーと、関数の外の static const でない変数 (uniform)</item>
+/// <item>ループの中で増減する変数 (<c>[ForceUnroll]</c> の無いループの for の変数)</item>
+/// <item>宣言の後に、if などの中で代入し直す局所変数</item>
+/// <item>エントリポイントの仮引数と、それらの名前を使う初期値の局所変数 (初期値の位置で伝える)</item>
+/// </list>
+/// ほかの関数の仮引数は、関数を展開すれば定数になりうるので見ない。ByteAddressBuffer の LoadAligned・Store・StoreAligned の揃えも同じに見る。
+/// </remarks>
 internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
 {
-    // メソッドの名前と、実引数の数ごとの offset の位置 (0 から)。
+    /// <summary>メソッドの名前と、実引数の数ごとの offset の位置 (0 から)。</summary>
     private static readonly Dictionary<string, Dictionary<int, int>> Offsets = new(StringComparer.Ordinal)
     {
         ["Sample"] = new() { [3] = 2, [4] = 2 },
@@ -29,7 +35,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         ["Load"] = new() { [2] = 1 },
     };
 
-    // ByteAddressBuffer のメソッドの名前と、実引数の数ごとの、揃え (alignment) の位置 (0 から)。
+    /// <summary>ByteAddressBuffer のメソッドの名前と、実引数の数ごとの、揃え (alignment) の位置 (0 から)。</summary>
     private static readonly Dictionary<string, Dictionary<int, int>> Alignments = new(StringComparer.Ordinal)
     {
         ["LoadAligned"] = new() { [2] = 1 },
@@ -37,10 +43,13 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         ["StoreAligned"] = new() { [3] = 2 },
     };
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.ArgumentMustBeConstant, SlangRuleDescriptors.LoopNeedsIterationCount];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -127,9 +136,11 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // [ForceUnroll] の for のうち、展開できないものを報告する (SG0350。slangc の E40020)。
-    // 回数に負の数を書いたものと、条件で変数と比較する値が定数でないもの (uniform・エントリポイントの仮引数・展開しない外側のループの変数など) である。
-    // 外側の [ForceUnroll] のループの変数は、外側を展開すれば定数になるので通る。break と return で抜けるループは見ない。
+    /// <summary>
+    /// [ForceUnroll] の for のうち、展開できないものを報告する (SG0350。slangc の E40020)。
+    /// 回数に負の数を書いたものと、条件で変数と比較する値が定数でないもの (uniform・エントリポイントの仮引数・展開しない外側のループの変数など) である。
+    /// 外側の [ForceUnroll] のループの変数は、外側を展開すれば定数になるので通る。break と return で抜けるループは見ない。
+    /// </summary>
     private static void CheckForceUnroll(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, ExpressionTypeBinder binder, ForStatementSyntax loop)
     {
         if (loop.Attributes.IsDefaultOrEmpty
@@ -172,7 +183,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
             $"[ForceUnroll] のループの回数が決まらないので、展開できません (条件で比較する値に{nonConstant.What}を使用しています)。回数が決まらない場合は [ForceUnroll] を外してください。"));
     }
 
-    // constexpr の仮引数への実引数を検査する。
+    /// <summary>constexpr の仮引数への実引数を検査する。</summary>
     private static void CheckConstexprArguments(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, ExpressionTypeBinder binder, InvocationExpressionSyntax call, FunctionDeclarationSyntax callee)
     {
         ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
@@ -203,7 +214,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 式が使う、constexpr でない仮引数 (エントリポイントでない関数のもの)。無ければ null。
+    /// <summary>式が使う、constexpr でない仮引数 (エントリポイントでない関数のもの)。無ければ <see langword="null"/>。</summary>
     private static (string What, ShaderSyntaxNode At)? NonConstexprParameter(ExpressionTypeBinder binder, FunctionDeclarationSyntax function, ExpressionSyntax expression)
     {
         foreach (IdentifierExpressionSyntax identifier in expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>())
@@ -225,7 +236,10 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    // 式の中の、定数でないと言える名前の説明と、報告する位置。無ければ null。局所変数の初期値が定数でなければ、その初期値の位置で伝える (slangc と同じ)。
+    /// <summary>
+    /// 式の中の、定数でないと言える名前の説明と、報告する位置。無ければ <see langword="null"/>。
+    /// 局所変数の初期値が定数でなければ、その初期値の位置で伝える (slangc と同じ)。
+    /// </summary>
     private static (string What, ShaderSyntaxNode At)? FindNonConstant(ExpressionTypeBinder binder, FunctionDeclarationSyntax function, ExpressionSyntax expression, int depth, bool loops = true)
     {
         if (depth > 8)
@@ -280,7 +294,7 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    // 局所変数を、宣言の後に代入し直すか (+= と ++ を含む)。
+    /// <summary>局所変数を、宣言の後に代入し直すか (+= と ++ を含む)。</summary>
     private static bool IsReassigned(FunctionDeclarationSyntax function, VariableDeclaratorSyntax variable)
         => function.Body is { } body && body.DescendantNodesAndSelf().Any(n => n switch
         {

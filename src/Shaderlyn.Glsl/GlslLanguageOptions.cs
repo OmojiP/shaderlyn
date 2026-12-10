@@ -6,141 +6,145 @@ using Shaderlyn.Glsl.Parsing;
 
 namespace Shaderlyn.Glsl;
 
-// GLSL のプロファイル (#version の 2 つ目の語)。
+/// <summary>GLSL のプロファイル (<c>#version</c> の 2 つ目の語)。</summary>
 internal enum GlslProfile
 {
-    // デスクトップの GLSL のコアプロファイル。1.50 より前はプロファイルが無いが、これで表す。
+    /// <summary>デスクトップの GLSL のコアプロファイル。1.50 より前はプロファイルが無いが、これで表す。</summary>
     Core,
 
-    // デスクトップの GLSL の互換プロファイル (compatibility)。
+    /// <summary>デスクトップの GLSL の互換プロファイル (<c>compatibility</c>)。</summary>
     Compatibility,
 
-    // GLSL ES (es。#version 100 も ES)。
+    /// <summary>GLSL ES (<c>es</c>。<c>#version 100</c> も ES)。</summary>
     Es,
 }
 
-// GLSL のシェーダーのステージ。ファイルの拡張子で決まる (glslang と同じ)。
+/// <summary>GLSL のシェーダーのステージ。ファイルの拡張子で決まる (glslang と同じ)。</summary>
 internal enum GlslShaderStage
 {
-    // 頂点シェーダー (.vert)。
+    /// <summary>頂点シェーダー (<c>.vert</c>)。</summary>
     Vertex,
 
-    // テッセレーションの制御シェーダー (.tesc)。
+    /// <summary>テッセレーションの制御シェーダー (<c>.tesc</c>)。</summary>
     TessellationControl,
 
-    // テッセレーションの評価シェーダー (.tese)。
+    /// <summary>テッセレーションの評価シェーダー (<c>.tese</c>)。</summary>
     TessellationEvaluation,
 
-    // ジオメトリシェーダー (.geom)。
+    /// <summary>ジオメトリシェーダー (<c>.geom</c>)。</summary>
     Geometry,
 
-    // フラグメントシェーダー (.frag)。
+    /// <summary>フラグメントシェーダー (<c>.frag</c>)。</summary>
     Fragment,
 
-    // コンピュートシェーダー (.comp)。
+    /// <summary>コンピュートシェーダー (<c>.comp</c>)。</summary>
     Compute,
 
-    // タスクシェーダー (.task)。
+    /// <summary>タスクシェーダー (<c>.task</c>)。</summary>
     Task,
 
-    // メッシュシェーダー (.mesh)。
+    /// <summary>メッシュシェーダー (<c>.mesh</c>)。</summary>
     Mesh,
 
-    // レイの生成 (.rgen)。
+    /// <summary>レイの生成 (<c>.rgen</c>)。</summary>
     RayGeneration,
 
-    // 交差 (.rint)。
+    /// <summary>交差 (<c>.rint</c>)。</summary>
     Intersection,
 
-    // 任意のヒット (.rahit)。
+    /// <summary>任意のヒット (<c>.rahit</c>)。</summary>
     AnyHit,
 
-    // 最も近いヒット (.rchit)。
+    /// <summary>最も近いヒット (<c>.rchit</c>)。</summary>
     ClosestHit,
 
-    // ミス (.rmiss)。
+    /// <summary>ミス (<c>.rmiss</c>)。</summary>
     Miss,
 
-    // 呼び出し可能 (.rcall)。
+    /// <summary>呼び出し可能 (<c>.rcall</c>)。</summary>
     Callable,
 }
 
-// 有効にした拡張で決まる、数値の型の機能。暗黙の変換に効く (glslang 16.6.0 の TNumericFeatures)。
+/// <summary>有効にした拡張で決まる、数値の型の機能。暗黙の変換に効く (glslang 16.6.0 の <c>TNumericFeatures</c>)。</summary>
 [Flags]
 internal enum GlslNumericFeatures
 {
-    // なし。
+    /// <summary>なし。</summary>
     None = 0,
 
-    // GL_EXT_shader_explicit_arithmetic_types (と、その _int8 などの分かれ。GL_EXT_shader_subgroup_extended_types_* も)。
+    /// <summary>GL_EXT_shader_explicit_arithmetic_types (と、その _int8 などの分かれ。GL_EXT_shader_subgroup_extended_types_* も)。</summary>
     ExplicitArithmeticTypes = 1,
 
-    // GL_EXT_shader_implicit_conversions (ES 3.10 以降)。
+    /// <summary>GL_EXT_shader_implicit_conversions (ES 3.10 以降)。</summary>
     ImplicitConversions = 2,
 
-    // GL_ARB_gpu_shader_fp64。
+    /// <summary>GL_ARB_gpu_shader_fp64。</summary>
     GpuShaderFp64 = 4,
 
-    // GL_AMD_gpu_shader_int16。
+    /// <summary>GL_AMD_gpu_shader_int16。</summary>
     GpuShaderInt16 = 8,
 
-    // GL_AMD_gpu_shader_half_float。
+    /// <summary>GL_AMD_gpu_shader_half_float。</summary>
     GpuShaderHalfFloat = 16,
 
-    // GL_NV_gpu_shader5。
+    /// <summary>GL_NV_gpu_shader5。</summary>
     NvGpuShader5Types = 32,
 
-    // GL_ARB_gpu_shader5 (int から uint への変換)。
+    /// <summary>GL_ARB_gpu_shader5 (<c>int</c> から <c>uint</c> への変換)。</summary>
     ArbGpuShader5 = 64,
 
-    // すべて (バージョンの分からない断片を、いちばん多くの変換を通すものとして読む)。
+    /// <summary>すべて (バージョンの分からない断片を、いちばん多くの変換を通すものとして読む)。</summary>
     All = ExplicitArithmeticTypes | ImplicitConversions | GpuShaderFp64 | GpuShaderInt16 | GpuShaderHalfFloat | NvGpuShader5Types | ArbGpuShader5,
 }
 
-// GLSL の言語の設定 (PreprocessorOptions.Language)。木を読んだバージョン・プロファイル・ステージを持つ。
-// Version は言語のバージョン (#version の数。450 など)。分からなければ null。
-// Profile はプロファイル。
-// Stage はステージ。取り込まれる断片 (.glsl) など、分からなければ null。
-// 型システムと組み込みの表 (GL2a / GL2b) は、使える型と関数をここから決める。
+/// <summary> GLSL の言語の設定 (<see cref="PreprocessorOptions.Language"/>)。木を読んだバージョン・プロファイル・ステージを持つ。</summary>
+/// <param name="Version">言語のバージョン (<c>#version</c> の数。<c>450</c> など)。分からなければ <see langword="null"/>。</param>
+/// <param name="Profile">プロファイル。</param>
+/// <param name="Stage">ステージ。取り込まれる断片 (<c>.glsl</c>) など、分からなければ <see langword="null"/>。</param>
+/// <remarks>型システムと組み込みの表 (GL2a / GL2b) は、使える型と関数をここから決める。</remarks>
 internal sealed record GlslLanguageOptions(int? Version, GlslProfile Profile, GlslShaderStage? Stage) : ShaderLanguageOptions
 {
-    // 既定の設定。バージョンもステージも分からない。
+    /// <summary>既定の設定。バージョンもステージも分からない。</summary>
     public static GlslLanguageOptions Default { get; } = new(null, GlslProfile.Core, null);
 
-    // ファイルの #extension で有効にした拡張の名前 (ReadExtensions)。
+    /// <summary>ファイルの <c>#extension</c> で有効にした拡張の名前 (<see cref="ReadExtensions"/>)。</summary>
     public GlslExtensionSet Extensions { get; init; } = GlslExtensionSet.Empty;
 
-    // Vulkan 向けか (glslang の -V)。OpenGL 向けなら false、分からなければ null。
-    // 分からなければ、どちらにしかない書き方も誤りにしない。
+    /// <summary>
+    /// Vulkan 向けか (glslang の <c>-V</c>)。OpenGL 向けなら <see langword="false"/>、分からなければ <see langword="null"/>。
+    /// </summary>
+    /// <remarks>分からなければ、どちらにしかない書き方も誤りにしない。</remarks>
     public bool? Vulkan { get; init; }
 
-    // 作る SPIR-V のバージョン。1.3 なら 103。SPIR-V を作らなければ 0、分からなければ null。
-    // 分からなければ、SPIR-V のバージョンで決まる検査 (glslang の「requires SPIR-V 1.3」) をしない。
+    /// <summary>作る SPIR-V のバージョン。1.3 なら 103。SPIR-V を作らなければ 0、分からなければ <see langword="null"/>。</summary>
+    /// <remarks>分からなければ、SPIR-V のバージョンで決まる検査 (glslang の「requires SPIR-V 1.3」) をしない。</remarks>
     public int? SpirvVersion { get; init; }
 
-    // OpenGL 向けの SPIR-V を作るか (glslang の -G)。
-    // 組み込みが、SPIR-V を作らない OpenGL と違う (gl_DepthRange が無いなど)。
+    /// <summary>OpenGL 向けの SPIR-V を作るか (glslang の <c>-G</c>)。</summary>
+    /// <remarks>組み込みが、SPIR-V を作らない OpenGL と違う (<c>gl_DepthRange</c> が無いなど)。</remarks>
     public bool IsOpenGlSpirv => Vulkan == false && SpirvVersion > 0;
 
-    // 入力と出力の location をコンパイラが決めるか (glslang の --auto-map-locations)。
-    // 決めるなら、SPIR-V を作るときに location を書かなくてよい。
+    /// <summary>入力と出力の location をコンパイラが決めるか (glslang の <c>--auto-map-locations</c>)。</summary>
+    /// <remarks>決めるなら、SPIR-V を作るときに location を書かなくてよい。</remarks>
     public bool AutoMapLocations { get; init; }
 
-    // uniform と buffer の binding をコンパイラが決めるか (glslang の --auto-map-bindings)。
-    // 決めるなら、SPIR-V を作るときに binding を書かなくてよい。
+    /// <summary>uniform と buffer の binding をコンパイラが決めるか (glslang の <c>--auto-map-bindings</c>)。</summary>
+    /// <remarks>決めるなら、SPIR-V を作るときに binding を書かなくてよい。</remarks>
     public bool AutoMapBindings { get; init; }
 
-    // 拡張を有効にしていない #include を誤りにするか (glslang は誤り、glslc は拡張を自分で有効にする)。
+    /// <summary>拡張を有効にしていない <c>#include</c> を誤りにするか (glslang は誤り、glslc は拡張を自分で有効にする)。</summary>
     public bool IncludeRequiresExtension { get; init; }
 
-    // #extension で有効にした拡張で決まる、数値の型の機能。
+    /// <summary><c>#extension</c> で有効にした拡張で決まる、数値の型の機能。</summary>
     public GlslNumericFeatures NumericFeatures => Extensions.NumericFeatures;
 
-    // 展開の前のトークンから、#extension で有効にした拡張を読む。
-    // tokens はファイルを字句解析しただけのトークン。
-    // 有効にした拡張。
-    // disable 以外 (enable / require / warn) を有効とみなす (glslang の Versions.cpp の updateExtensionBehavior)。
-    // 指令の位置は見ず、ファイルのどこかで有効にしていれば有効とする。#if の中のものも数える。
+    /// <summary>展開の前のトークンから、<c>#extension</c> で有効にした拡張を読む。</summary>
+    /// <param name="tokens">ファイルを字句解析しただけのトークン。</param>
+    /// <returns>有効にした拡張。</returns>
+    /// <remarks>
+    /// <c>disable</c> 以外 (<c>enable</c> / <c>require</c> / <c>warn</c>) を有効とみなす (glslang の Versions.cpp の updateExtensionBehavior)。
+    /// 指令の位置は見ず、ファイルのどこかで有効にしていれば有効とする。<c>#if</c> の中のものも数える。
+    /// </remarks>
     public static GlslExtensionSet ReadExtensions(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         ImmutableSortedSet<string>.Builder names = ImmutableSortedSet.CreateBuilder<string>(StringComparer.Ordinal);
@@ -160,15 +164,17 @@ internal sealed record GlslLanguageOptions(int? Version, GlslProfile Profile, Gl
         return names.Count == 0 ? GlslExtensionSet.Empty : new GlslExtensionSet(names.ToImmutable());
     }
 
-    // #version が無いファイルのバージョン。glslang は ES の 100 として読む (glslang 16.6.0 で確かめた)。
-    // GLSL 4.60 の仕様書は 1.10 とするが、実際にコンパイルする glslang に合わせる。
+    /// <summary> <c>#version</c> が無いファイルのバージョン。glslang は ES の 100 として読む (glslang 16.6.0 で確かめた)。</summary>
+    /// <remarks>GLSL 4.60 の仕様書は 1.10 とするが、実際にコンパイルする glslang に合わせる。</remarks>
     public const int VersionWithoutDirective = 100;
 
+    /// <inheritdoc/>
     public override string DescribeUnavailable() => "GLSL";
 
+    /// <inheritdoc/>
     public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => GlslParser.IsCompleteUnits(tokens);
 
-    // ES のときに glslang が定義する拡張のマクロ (Versions.cpp の getPreamble)。
+    /// <summary>ES のときに glslang が定義する拡張のマクロ (Versions.cpp の getPreamble)。</summary>
     private static readonly string[] EsExtensionMacros =
     [
         "GL_OES_texture_3D", "GL_OES_standard_derivatives", "GL_EXT_frag_depth", "GL_OES_EGL_image_external",
@@ -185,7 +191,7 @@ internal sealed record GlslLanguageOptions(int? Version, GlslProfile Profile, Gl
         "GL_QCOM_image_processing3", "GL_QCOM_tile_shading", "GL_QCOM_cooperative_matrix_conversion", "GL_QCOM_multiple_wait_queues",
     ];
 
-    // デスクトップのときに glslang が定義する拡張のマクロ (Versions.cpp の getPreamble)。
+    /// <summary>デスクトップのときに glslang が定義する拡張のマクロ (Versions.cpp の getPreamble)。</summary>
     private static readonly string[] DesktopExtensionMacros =
     [
         "GL_ARB_texture_rectangle", "GL_ARB_shading_language_420pack", "GL_ARB_texture_gather", "GL_ARB_gpu_shader5",
@@ -233,13 +239,9 @@ internal sealed record GlslLanguageOptions(int? Version, GlslProfile Profile, Gl
         "GL_EXT_shader_invocation_reorder", "GL_EXT_descriptor_heap", "GL_EXT_structured_descriptor_heap",
     ];
 
-    // コンパイラが定義するマクロを作る。glslang 16.6.0 の Versions.cpp の getPreamble を移したもの。
-    // マクロ。バージョンが分からなければ空。
-    // __FILE__ は文字列の番号の 0 (C と HLSL と違い、ファイル名ではない)
-    // __VERSION__ はバージョン。ES は GL_ES、デスクトップの 1.50 以降は GL_core_profile (互換プロファイルなら GL_compatibility_profile も)
-    // glslang が読める拡張の名前のマクロ (GL_EXT_ray_tracing など)。拡張を有効にしていなくても定義する
-    // デスクトップでは、ステージのマクロ (GL_FRAGMENT_SHADER など)
-    // Vulkan 向けと分かっていれば VULKAN を 100 にする (glslang の -V)。OpenGL 向けの SPIR-V なら GL_SPIRV を 100 にする (-G)
+    /// <summary>glslang 16.6.0 の <c>getPreamble</c> に沿って、GLSL の定義済みマクロを取得する。</summary>
+    /// <returns>バージョンを特定できない場合は空。</returns>
+    /// <remarks>サポートする拡張のマクロは、拡張が有効かどうかにかかわらず定義する。</remarks>
     public ImmutableDictionary<string, string> CreateCompilerMacros()
     {
         ImmutableDictionary<string, string>.Builder macros = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
@@ -376,12 +378,12 @@ internal sealed record GlslLanguageOptions(int? Version, GlslProfile Profile, Gl
         return macros.ToImmutable();
     }
 
-    // 展開の前のトークンから、#version の指定を読む。
-    // tokens はファイルを字句解析しただけのトークン。
-    // version はバージョン。
-    // profile はプロファイル。書いていなければ、100 と 300 は ES、ほかはコア。
-    // #version を読めれば true。
-    // 最初の #version だけを読む。2 つ目以降はコンパイラが誤りにする。
+    /// <summary>展開の前のトークンから、<c>#version</c> の指定を読む。</summary>
+    /// <param name="tokens">ファイルを字句解析しただけのトークン。</param>
+    /// <param name="version">バージョン。</param>
+    /// <param name="profile">プロファイル。書いていなければ、100 と 300 は ES、ほかはコア。</param>
+    /// <returns><c>#version</c> を読めれば <see langword="true"/>。</returns>
+    /// <remarks>最初の <c>#version</c> だけを読む。2 つ目以降はコンパイラが誤りにする。</remarks>
     public static bool TryReadVersion(ImmutableArray<ShaderSyntaxToken> tokens, out int version, out GlslProfile profile)
     {
         for (int i = 0; i + 2 < tokens.Length; i++)
@@ -416,10 +418,10 @@ internal sealed record GlslLanguageOptions(int? Version, GlslProfile Profile, Gl
         return false;
     }
 
-    // ファイルの名前から、ステージを決める。
-    // filePath はファイルのパス。
-    // ステージ。.glsl などステージを表さない拡張子なら null。
-    // glslang と同じく、.glsl の前にステージの拡張子があれば (shadow.vert.glsl) そのステージにする。
+    /// <summary>ファイルの名前から、ステージを決める。</summary>
+    /// <param name="filePath">ファイルのパス。</param>
+    /// <returns>ステージ。<c>.glsl</c> などステージを表さない拡張子なら <see langword="null"/>。</returns>
+    /// <remarks> glslang と同じく、<c>.glsl</c> の前にステージの拡張子があれば (<c>shadow.vert.glsl</c>) そのステージにする。</remarks>
     public static GlslShaderStage? StageFromFileName(string? filePath)
     {
         if (string.IsNullOrEmpty(filePath))
@@ -455,28 +457,31 @@ internal sealed record GlslLanguageOptions(int? Version, GlslProfile Profile, Gl
     }
 }
 
-// 有効にした拡張の名前の集まり。中身で比べる (言語の設定の等しさに使う)。
-// names は拡張の名前。
+/// <summary>有効にした拡張の名前の集まり。中身で比べる (言語の設定の等しさに使う)。</summary>
+/// <param name="names">拡張の名前。</param>
 internal sealed class GlslExtensionSet(ImmutableSortedSet<string> names) : IEquatable<GlslExtensionSet>
 {
-    // 空の集まり。
+    /// <summary>空の集まり。</summary>
     public static GlslExtensionSet Empty { get; } = new([]);
 
-    // 拡張の名前。
+    /// <summary>拡張の名前。</summary>
     public ImmutableSortedSet<string> Names { get; } = names;
 
-    // 拡張で決まる、数値の型の機能。
+    /// <summary>拡張で決まる、数値の型の機能。</summary>
     public GlslNumericFeatures NumericFeatures { get; } = ComputeNumericFeatures(names);
 
-    // 拡張を有効にしているか。
-    // name は拡張の名前。
-    // 有効なら true。
+    /// <summary>拡張を有効にしているか。</summary>
+    /// <param name="name">拡張の名前。</param>
+    /// <returns>有効なら <see langword="true"/>。</returns>
     public bool Contains(string name) => Names.Contains(name);
 
+    /// <inheritdoc/>
     public bool Equals(GlslExtensionSet? other) => other is not null && Names.SetEquals(other.Names);
 
+    /// <inheritdoc/>
     public override bool Equals(object? obj) => Equals(obj as GlslExtensionSet);
 
+    /// <inheritdoc/>
     public override int GetHashCode()
     {
         HashCode hash = default;

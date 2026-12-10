@@ -9,25 +9,46 @@ using Shaderlyn.Semantics.Conditional;
 
 namespace Shaderlyn.Rules;
 
-// 呼んでいる関数の定義が、その構成に存在するかを検査する (CF0311)。
-// これは出現条件を見なければ判定できないルールである。定義が #ifdef の中にあると、宣言だけを見れば揃っているように見える。シンボルを 1 つずつ有効にした木を別々に見ても、どれかには必ず定義がある。
-// 食い違いは「呼ぶ側の条件」と「定義がある条件」の組み合わせにしか現れない。
-// 宣言が見えている関数を対象にする。取り込んだヘッダの宣言も含む。宣言が見えていて実装がどこにも無いなら、その構成ではリンクできない。宣言をこのファイルに書いたかどうかは、その判断と関係がない。
-// 組み込み関数は対象外である。どこにも宣言が存在しないので、そもそもこの表に載らない。載せてしまうと、あらゆる呼び出しが「定義が無い」になる。
-// 報告するのは、利用者がこのファイルに書いた呼び出しだけである。ヘッダの中の呼び出しは直せないので報告しない。
+/// <summary>呼んでいる関数の定義が、その構成に存在するかを検査する (CF0311)。</summary>
+/// <remarks>
+/// <para>
+/// これは出現条件を見なければ判定できないルールである。
+/// 定義が <c>#ifdef</c> の中にあると、宣言だけを見れば揃っているように見える。
+/// シンボルを 1 つずつ有効にした木を別々に見ても、どれかには必ず定義がある。
+/// 食い違いは「呼ぶ側の条件」と「定義がある条件」の組み合わせにしか現れない。
+/// </para>
+/// <para>
+/// 宣言が見えている関数を対象にする。取り込んだヘッダの宣言も含む。
+/// 宣言が見えていて実装がどこにも無いなら、その構成ではリンクできない。
+/// 宣言をこのファイルに書いたかどうかは、その判断と関係がない。
+/// </para>
+/// <para>
+/// 組み込み関数は対象外である。
+/// どこにも宣言が存在しないので、そもそもこの表に載らない。
+/// 載せてしまうと、あらゆる呼び出しが「定義が無い」になる。
+/// </para>
+/// <para>
+/// 報告するのは、利用者がこのファイルに書いた呼び出しだけである。
+/// ヘッダの中の呼び出しは直せないので報告しない。
+/// </para>
+/// </remarks>
 internal sealed class FunctionDefinitionAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
     // Slang では働かせない。本体の無い宣言は、別のモジュールの定義とリンクのときに結び付く (extern、export)。
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [HlslRuleDescriptors.FunctionDefinitionNotFound];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         ConditionMap condition = compilation.GetConditionMap();
@@ -92,11 +113,12 @@ internal sealed class FunctionDefinitionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 呼び出し 1 つ分を検査する。
-    // defined は名前ごとの、定義がある条件。
-    // invocation は検査する呼び出し。
-    // program は呼び出しのある木。
-    // reports は報告を集める先。
+    /// <summary>呼び出し 1 つ分を検査する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="defined">名前ごとの、定義がある条件。</param>
+    /// <param name="invocation">検査する呼び出し。</param>
+    /// <param name="program">呼び出しのある木。</param>
+    /// <param name="reports">報告を集める先。</param>
     private static void AnalyzeCall(
         ShaderCompilation compilation,
         Dictionary<string, SymbolCondition> defined,
@@ -144,16 +166,16 @@ internal sealed class FunctionDefinitionAnalyzer : SemanticRuleAnalyzer
             withTreeConfiguration: !definition.IsNever);
     }
 
-    // 定義が存在しない構成を、利用者に読める形にする。
-    // missing は定義が存在しない構成を表す条件。
-    // 画面に出す文字列。
+    /// <summary>定義が存在しない構成を、利用者に読める形にする。</summary>
+    /// <param name="missing">定義が存在しない構成を表す条件。</param>
+    /// <returns>画面に出す文字列。</returns>
     private static string Describe(SymbolCondition missing)
         => missing.IsAlways ? "どの構成でも" : $" 構成：{missing} で";
 
-    // 宣言が見えている関数の名前を集める。
-    // programs は1 つのコードブロックの、既定の構成とバリアントの木。
-    // 関数の名前。
-    // 宣言だけの形 (プロトタイプ) も定義も、どちらもここに含める。「実装があるかどうかを問える関数か」を決めるためのものである。組み込み関数はここに載らないので、自然に対象外になる。
+    /// <summary>宣言が見えている関数の名前を集める。</summary>
+    /// <param name="programs">1 つのコードブロックの、既定の構成とバリアントの木。</param>
+    /// <returns>関数の名前。</returns>
+    /// <remarks>宣言だけの形 (プロトタイプ) も定義も、どちらもここに含める。「実装があるかどうかを問える関数か」を決めるためのものである。組み込み関数はここに載らないので、自然に対象外になる。</remarks>
     private static HashSet<string> CollectDeclared(IEnumerable<AnalyzedProgram> programs)
     {
         HashSet<string> declared = new(StringComparer.Ordinal);
@@ -173,13 +195,21 @@ internal sealed class FunctionDefinitionAnalyzer : SemanticRuleAnalyzer
         return declared;
     }
 
-    // 名前ごとに「定義がある条件」を求める。
-    // programs は1 つのコードブロックの、既定の構成とバリアントの木。
-    // condition は出現条件の索引。
-    // names は対象の名前。
-    // 名前と、その定義がある条件。
-    // 取り込んだヘッダの定義も数える。このファイルが宣言だけを書き、定義はヘッダにある形は正しい。
-    // 定義が 1 つも無い名前は「決して成り立たない」を持つ。これで「どこにも定義が無い」も同じ判定に載る。
+    /// <summary>名前ごとに「定義がある条件」を求める。</summary>
+    /// <param name="programs">1 つのコードブロックの、既定の構成とバリアントの木。</param>
+    /// <param name="condition">出現条件の索引。</param>
+    /// <param name="names">対象の名前。</param>
+    /// <returns>名前と、その定義がある条件。</returns>
+    /// <remarks>
+    /// <para>
+    /// 取り込んだヘッダの定義も数える。
+    /// このファイルが宣言だけを書き、定義はヘッダにある形は正しい。
+    /// </para>
+    /// <para>
+    /// 定義が 1 つも無い名前は「決して成り立たない」を持つ。
+    /// これで「どこにも定義が無い」も同じ判定に載る。
+    /// </para>
+    /// </remarks>
     private static Dictionary<string, SymbolCondition> CollectDefinitionConditions(
         IEnumerable<AnalyzedProgram> programs,
         ConditionMap condition,
@@ -209,9 +239,9 @@ internal sealed class FunctionDefinitionAnalyzer : SemanticRuleAnalyzer
         return defined;
     }
 
-    // 検査の対象になるコードブロックを列挙する。
-    // 既定の構成と、まとめられなかったシンボルのバリアント。
-    // まとめられなかった #ifdef の中の定義はバリアントの木にしか無い。既定の木だけを見ると、その定義を「無い」と数えてしまう。
+    /// <summary>検査の対象になるコードブロックを列挙する。</summary>
+    /// <returns>既定の構成と、まとめられなかったシンボルのバリアント。</returns>
+    /// <remarks>まとめられなかった <c>#ifdef</c> の中の定義はバリアントの木にしか無い。既定の木だけを見ると、その定義を「無い」と数えてしまう。</remarks>
     private static IEnumerable<AnalyzedProgram> EnumeratePrograms(ShaderCompilation compilation)
         => compilation.Programs.Concat(compilation.SymbolVariants);
 }

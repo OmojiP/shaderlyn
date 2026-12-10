@@ -43,7 +43,7 @@ public enum HlslShaderStage
 /// <remarks>DXC の <c>-T</c> に渡す書き方である。DXC が定義するマクロ (<see cref="CreateDxcMacros"/>) を決めるのに使う。</remarks>
 public readonly record struct HlslShaderTarget(HlslShaderStage Stage, int Major, int Minor)
 {
-    // ステージの接頭辞。
+    /// <summary>ステージの接頭辞。</summary>
     private static readonly ImmutableArray<(string Prefix, HlslShaderStage Stage)> Prefixes =
     [
         ("ps", HlslShaderStage.Pixel),
@@ -134,8 +134,8 @@ public readonly record struct HlslShaderTarget(HlslShaderStage Stage, int Major,
         return macros.ToImmutable();
     }
 
-    // 整数をマクロの値にする。
-    // 10 進の文字列。
+    /// <summary>整数をマクロの値にする。</summary>
+    /// <returns>10 進の文字列。</returns>
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     /// <inheritdoc/>

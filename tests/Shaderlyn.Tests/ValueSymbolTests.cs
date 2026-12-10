@@ -13,9 +13,11 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-// 値を持つシンボル (QUALITY ∈ {0, 1, 2}) の検証。
-// Unreal のパーミュテーション (SHADER_PERMUTATION_INT) や、独自エンジンが -D QUALITY=2 の組を変えてコンパイルする構成である。
-// 値の条件 (QUALITY==2) の「ちょうど 1 つ」の組として扱う。
+/// <summary>値を持つシンボル (<c>QUALITY ∈ {0, 1, 2}</c>) の検証。</summary>
+/// <remarks>
+/// Unreal のパーミュテーション (<c>SHADER_PERMUTATION_INT</c>) や、独自エンジンが <c>-D QUALITY=2</c> の組を変えて
+/// コンパイルする構成である。値の条件 (<c>QUALITY==2</c>) の「ちょうど 1 つ」の組として扱う。
+/// </remarks>
 public sealed class ValueSymbolTests(ITestOutputHelper output)
 {
     private readonly ITestOutputHelper _output = output;
@@ -84,10 +86,12 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.Single(diagnostics, d => d.Id == "CF0312");
     }
 
-    // 並べ直しで値の一部を外すときは、その名前の値をすべて外すことを検証する。
-    // 並べた分岐で書き分けたマクロ M を複製できない位置で使用すると、定義がある値 (Q==1・Q==2) を並べ直す。
-    // 定義が存在しない値 (Q==3) を並べたまま残すと、外した値の条件 (#if Q == 1) を Q==3 のために解析できないとして並べず、Q==3 の構成を作っていた (Unreal の MeshDecals.usf。
-    // 生成する ShaderlynVertexFactoryDefines.ush の MANUAL_VERTEX_FETCH など)。
+    /// <summary>並べ直しで値の一部を外すときは、その名前の値をすべて外すことを検証する。</summary>
+    /// <remarks>
+    /// 並べた分岐で書き分けたマクロ <c>M</c> を複製できない位置で使用すると、定義がある値 (<c>Q==1</c>・<c>Q==2</c>) を並べ直す。
+    /// 定義が存在しない値 (<c>Q==3</c>) を並べたまま残すと、外した値の条件 (<c>#if Q == 1</c>) を <c>Q==3</c> のために解析できないとして並べず、
+    /// <c>Q==3</c> の構成を作っていた (Unreal の MeshDecals.usf。生成する ShaderlynVertexFactoryDefines.ush の <c>MANUAL_VERTEX_FETCH</c> など)。
+    /// </remarks>
     [Fact]
     public void 並べ直しで値の一部を外すときはその名前の値をすべて外す()
     {
@@ -135,11 +139,18 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.DoesNotContain(result.BothBranchDeclines, d => d.Symbol == "Q==3");
     }
 
-    // 並べ直しで外した値の条件で、条件がヘッダにしか無いものも、その値の構成を作ることを検証する。
-    // 構成の候補を選ぶとき、並べ直しで外した値の条件 (Q==1) を、条件に書かれた名前 (Q) でなく値の条件のまま探していた。
-    // 見つからないので候補にならず、何も伝えずに Q==1・Q==2 の側を解析しないままにしていた(Unreal の TSRRejectShading.usf の DIM_ALPHA_CHANNEL==1)。
-    // 並べ直しで外しても構成にしない名前 (VariantSpace.DefaultOnConflictNames、Unreal の頂点ファクトリ) は、構成を作らない。
-    // defaultOnConflict はQ を並べ直しで外しても構成にしない名前にするか。
+    /// <summary>並べ直しで外した値の条件で、条件がヘッダにしか無いものも、その値の構成を作ることを検証する。</summary>
+    /// <remarks>
+    /// <para>
+    /// 構成の候補を選ぶとき、並べ直しで外した値の条件 (<c>Q==1</c>) を、条件に書かれた名前 (<c>Q</c>) でなく値の条件のまま探していた。
+    /// 見つからないので候補にならず、何も伝えずに <c>Q==1</c>・<c>Q==2</c> の側を解析しないままにしていた
+    /// (Unreal の TSRRejectShading.usf の <c>DIM_ALPHA_CHANNEL==1</c>)。
+    /// </para>
+    /// <para>
+    /// 並べ直しで外しても構成にしない名前 (<see cref="VariantSpace.DefaultOnConflictNames"/>、Unreal の頂点ファクトリ) は、構成を作らない。
+    /// </para>
+    /// </remarks>
+    /// <param name="defaultOnConflict">Q を並べ直しで外しても構成にしない名前にするか。</param>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -230,10 +241,12 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.False(size16.AnalyzedCondition.IsSatisfiedBy(s => s is "SIZE==16" or "FORMAT==1"), condition);
     }
 
-    // 値の構成の木は、有効にした値と同時には成り立たないほかの値を、両立する値に替えて読むことを検証する。
-    // Unreal の TSRDecimateHistory.usf の DIM_16BIT_VALU は、PLATFORM_SUPPORTS_REAL_TYPES が 0 なら 1 にならない (exclude の組)。
-    // 以前は DIM_16BIT_VALU == 1 の木で PLATFORM_SUPPORTS_REAL_TYPES を既定の値 0 のまま読み、実在しない構成を解析した。
-    // その木の構成の条件が「決して成り立たない」になり、値ごとに複製した宣言の別の側を参照して、型を変換できないと報告していた (CF0410)。
+    /// <summary>値の構成の木は、有効にした値と同時には成り立たないほかの値を、両立する値に替えて読むことを検証する。</summary>
+    /// <remarks>
+    /// Unreal の TSRDecimateHistory.usf の <c>DIM_16BIT_VALU</c> は、<c>PLATFORM_SUPPORTS_REAL_TYPES</c> が 0 なら 1 にならない (<c>exclude</c> の組)。
+    /// 以前は <c>DIM_16BIT_VALU == 1</c> の木で <c>PLATFORM_SUPPORTS_REAL_TYPES</c> を既定の値 0 のまま読み、実在しない構成を解析した。
+    /// その木の構成の条件が「決して成り立たない」になり、値ごとに複製した宣言の別の側を参照して、型を変換できないと報告していた (CF0410)。
+    /// </remarks>
     [Fact]
     public void 値の構成の木は同時に成り立たないほかの値を両立する値に替える()
     {
@@ -804,16 +817,20 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.Equal("QUALITY != 2", two.Negate().ToString());
     }
 
-    // 構成の軸を指定した環境で 1 ファイルを解析する。
-    // variants は構成の軸。
-    // userFiles は取り込める利用者のヘッダ。
+    /// <summary>構成の軸を指定した環境で 1 ファイルを解析する。</summary>
+    /// <param name="code">コード。</param>
+    /// <param name="variants">構成の軸。</param>
+    /// <param name="userFiles">取り込める利用者のヘッダ。</param>
+    /// <returns>診断。</returns>
     private ImmutableArray<Diagnostic> Analyze(string code, VariantSpace variants, Dictionary<string, string>? userFiles = null)
         => Analyze(code, variants, out _, userFiles);
 
-    // 構成の軸を指定した環境で 1 ファイルを解析する。
-    // variants は構成の軸。
-    // compilation は解析した結果。
-    // userFiles は取り込める利用者のヘッダ。
+    /// <summary>構成の軸を指定した環境で 1 ファイルを解析する。</summary>
+    /// <param name="code">コード。</param>
+    /// <param name="variants">構成の軸。</param>
+    /// <param name="compilation">解析した結果。</param>
+    /// <param name="userFiles">取り込める利用者のヘッダ。</param>
+    /// <returns>診断。</returns>
     private ImmutableArray<Diagnostic> Analyze(
         string code,
         VariantSpace variants,
@@ -845,11 +862,14 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         return diagnostics;
     }
 
-    // QUALITY を宣言した環境で 1 ファイルを解析する。
+    /// <summary>QUALITY を宣言した環境で 1 ファイルを解析する。</summary>
+    /// <returns>診断。</returns>
     private ImmutableArray<Diagnostic> Analyze(string code) => Analyze(code, out _);
 
-    // QUALITY を宣言した環境で 1 ファイルを解析する。
-    // compilation は解析した結果。
+    /// <summary>QUALITY を宣言した環境で 1 ファイルを解析する。</summary>
+    /// <param name="code">コード。</param>
+    /// <param name="compilation">解析した結果。</param>
+    /// <returns>診断。</returns>
     private ImmutableArray<Diagnostic> Analyze(string code, out ShaderCompilation compilation)
     {
         SourceText text = SourceText.From(code, "test.hlsl");
@@ -873,7 +893,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         return diagnostics;
     }
 
-    // QUALITY が 0 / 1 / 2 をとる環境。
+    /// <summary><c>QUALITY</c> が 0 / 1 / 2 をとる環境。</summary>
     private sealed class QualityEnvironment : IHlslEnvironment
     {
         private static readonly VariantSpace Space = VariantSpace.ForValues("QUALITY", [0, 1, 2]);

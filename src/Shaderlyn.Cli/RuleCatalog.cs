@@ -5,14 +5,24 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Cli;
 
-// このツールが報告しうるルールの一覧。
-// アナライザが申告するルールだけでは足りない。構文エラー (SL0001 / CF0001) やプリプロセッサのエラー (CF0002) は解析基盤そのものが報告するもので、どのアナライザにも属さない。
-// ツール自身の問題 (TOOL 系) も同様である。
-// SARIF の rules にこれらが欠けていると、GitHub のアラート画面で「不明なルール」として表示され、説明にも詳細ドキュメントにも辿れなくなる。
-// 一覧を 1 か所にまとめ、出力もドキュメントの検証も同じ定義を見るようにしている。
+/// <summary>このツールが報告しうるルールの一覧。</summary>
+/// <remarks>
+/// <para>
+/// アナライザが申告するルールだけでは足りない。
+/// 構文エラー (SL0001 / CF0001) やプリプロセッサのエラー (CF0002) は
+/// 解析基盤そのものが報告するもので、どのアナライザにも属さない。
+/// ツール自身の問題 (TOOL 系) も同様である。
+/// </para>
+/// <para>
+/// SARIF の <c>rules</c> にこれらが欠けていると、
+/// GitHub のアラート画面で「不明なルール」として表示され、
+/// 説明にも詳細ドキュメントにも辿れなくなる。
+/// 一覧を 1 か所にまとめ、出力もドキュメントの検証も同じ定義を見るようにしている。
+/// </para>
+/// </remarks>
 internal static class RuleCatalog
 {
-    // アナライザに属さない、解析基盤が報告するルール。
+    /// <summary>アナライザに属さない、解析基盤が報告するルール。</summary>
     private static ImmutableArray<DiagnosticDescriptor> FrameworkDescriptors { get; } =
     [
         ShaderLab.ShaderLabDescriptors.SyntaxError,
@@ -25,9 +35,18 @@ internal static class RuleCatalog
         CFamily.ShaderDescriptors.UnresolvedInclude,
     ];
 
-    // ツール自身の問題を表すルール。
-    // シェーダーコードの問題ではないため、--list-rules には出さない。SARIF には含める。出力に現れる ID が rules に無いのは不整合だからである。
-    // ドキュメントは「読んだ人が直せるもの」にだけ用意する。TOOL0005 と TOOL0006 はアナライザの実装の誤りであり、読むのは自分でルールを書いた人である。直し方が書けるので用意する。
+    /// <summary>ツール自身の問題を表すルール。</summary>
+    /// <remarks>
+    /// <para>
+    /// シェーダーコードの問題ではないため、<c>--list-rules</c> には出さない。
+    /// SARIF には含める。出力に現れる ID が <c>rules</c> に無いのは不整合だからである。
+    /// </para>
+    /// <para>
+    /// ドキュメントは「読んだ人が直せるもの」にだけ用意する。
+    /// <c>TOOL0005</c> と <c>TOOL0006</c> はアナライザの実装の誤りであり、
+    /// 読むのは自分でルールを書いた人である。直し方が書けるので用意する。
+    /// </para>
+    /// </remarks>
     private static ImmutableArray<DiagnosticDescriptor> ToolDescriptors { get; } =
     [
         WellKnownDescriptors.AnalyzerThrew,
@@ -37,10 +56,10 @@ internal static class RuleCatalog
         WellKnownDescriptors.MessageArgumentMismatch,
     ];
 
-    // シェーダーコードを対象とするルールをすべて返す。
-    // analyzers は実行するアナライザ。
-    // ルール ID 順に並べた定義。
-    // --list-rules とルールのドキュメント検証が使う。ツール自身の問題を表すルールは含まない。
+    /// <summary>シェーダーコードを対象とするルールをすべて返す。</summary>
+    /// <param name="analyzers">実行するアナライザ。</param>
+    /// <returns>ルール ID 順に並べた定義。</returns>
+    /// <remarks> <c>--list-rules</c> とルールのドキュメント検証が使う。ツール自身の問題を表すルールは含まない。</remarks>
     public static ImmutableArray<DiagnosticDescriptor> GetShaderRules(
         ImmutableArray<DiagnosticAnalyzer> analyzers)
         =>
@@ -51,10 +70,10 @@ internal static class RuleCatalog
                 .OrderBy(d => d.Id, StringComparer.Ordinal)
         ];
 
-    // 出力に現れうるすべてのルールを返す。
-    // analyzers は実行するアナライザ。
-    // ルール ID 順に並べた定義。
-    // SARIF の rules セクションが使う。
+    /// <summary>出力に現れうるすべてのルールを返す。</summary>
+    /// <param name="analyzers">実行するアナライザ。</param>
+    /// <returns>ルール ID 順に並べた定義。</returns>
+    /// <remarks>SARIF の <c>rules</c> セクションが使う。</remarks>
     public static ImmutableArray<DiagnosticDescriptor> GetAllRules(
         ImmutableArray<DiagnosticAnalyzer> analyzers)
         =>

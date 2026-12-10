@@ -5,8 +5,12 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// else if の連なりが長すぎるものを報告する。
-// else if は「else の中に if がある」形で表される。連なりの先頭でだけ数え、途中の if では数えない。数えないと、5 連なりに対して 5 件・4 件・3 件…と報告することになる。
+/// <summary> <c>else if</c> の連なりが長すぎるものを報告する。</summary>
+/// <remarks>
+/// <c>else if</c> は「else の中に if がある」形で表される。
+/// 連なりの先頭でだけ数え、途中の if では数えない。
+/// 数えないと、5 連なりに対して 5 件・4 件・3 件…と報告することになる。
+/// </remarks>
 public sealed class TooManyBranchesAnalyzer(int maxElseCount) : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.TooManyBranches];

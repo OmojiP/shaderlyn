@@ -9,13 +9,25 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-// コンパイラの指定 (#pragma use_dxc / never_use_dxc / require) を、対象の API と Unity のバージョンに照らして検査する(UN0201 / UN0202 / UN0203 / UN0204)。
-// 規則は Unity 2022.3〜6.6 の実測による (UnityCompilerSelection)。
-// 文はどれも 3 文で書く。何が起きているか、何でコンパイルされるか、どう直すか、の順である。テキストの出力は「。」ごとに改行するので、1 文が 1 行になる。
-// バージョンで変わるものは、バージョンが分かるときだけ報告する。分からないまま報告すると、そのバージョンを使っていない利用者には誤りになる。
-// DX11 の扱いは、対象の API (UnityOptions.GraphicsApis) に DX11 があるときだけ見る。
+/// <summary>
+/// コンパイラの指定 (<c>#pragma use_dxc</c> / <c>never_use_dxc</c> / <c>require</c>) を、対象の API と Unity のバージョンに照らして検査する
+/// (UN0201 / UN0202 / UN0203 / UN0204)。
+/// </summary>
+/// <remarks>
+/// <para>規則は Unity 2022.3〜6.6 の実測による (<see cref="UnityCompilerSelection"/>)。</para>
+/// <para>
+/// 文はどれも 3 文で書く。何が起きているか、何でコンパイルされるか、どう直すか、の順である。
+/// テキストの出力は「。」ごとに改行するので、1 文が 1 行になる。
+/// </para>
+/// <para>
+/// バージョンで変わるものは、バージョンが分かるときだけ報告する。
+/// 分からないまま報告すると、そのバージョンを使っていない利用者には誤りになる。
+/// DX11 の扱いは、対象の API (<see cref="UnityOptions.GraphicsApis"/>) に DX11 があるときだけ見る。
+/// </para>
+/// </remarks>
 internal sealed class CompilerPragmaAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [
             UnityRuleDescriptors.CompilerPragmaIgnored,
@@ -24,6 +36,7 @@ internal sealed class CompilerPragmaAnalyzer : SemanticRuleAnalyzer
             UnityRuleDescriptors.CompilerPragmaVersionDependent,
         ];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (compilation.Environment is not UnityHlslEnvironment environment)
@@ -106,12 +119,12 @@ internal sealed class CompilerPragmaAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // #pragma use_dxc を検査する。
-    // name はuse_dxc のトークン。
-    // arguments はAPI の名前。
-    // band はUnity のバージョンのまとまり。分からなければ null。
-    // dx11 は対象の API に DX11 があるか。
-    // report は報告する手続き。
+    /// <summary><c>#pragma use_dxc</c> を検査する。</summary>
+    /// <param name="name"><c>use_dxc</c> のトークン。</param>
+    /// <param name="arguments">API の名前。</param>
+    /// <param name="band">Unity のバージョンのまとまり。分からなければ <see langword="null"/>。</param>
+    /// <param name="dx11">対象の API に DX11 があるか。</param>
+    /// <param name="report">報告する手続き。</param>
     private static void AnalyzeUseDxc(
         ShaderSyntaxToken name,
         ShaderSyntaxToken[] arguments,
@@ -181,12 +194,12 @@ internal sealed class CompilerPragmaAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // #pragma require を検査する。
-    // arguments は値 (: の後ろはキーワード)。
-    // band はUnity のバージョンのまとまり。分からなければ null。
-    // dx11 は対象の API に DX11 があるか。
-    // report は報告する手続き。
-    // キーワードの条件が無い、DXC が要る値のトークン。無ければ null。
+    /// <summary><c>#pragma require</c> を検査する。</summary>
+    /// <param name="arguments">値 (<c>:</c> の後ろはキーワード)。</param>
+    /// <param name="band">Unity のバージョンのまとまり。分からなければ <see langword="null"/>。</param>
+    /// <param name="dx11">対象の API に DX11 があるか。</param>
+    /// <param name="report">報告する手続き。</param>
+    /// <returns>キーワードの条件が無い、DXC が要る値のトークン。無ければ <see langword="null"/>。</returns>
     private static ShaderSyntaxToken? AnalyzeRequire(
         ShaderSyntaxToken[] arguments,
         UnityVersionBand? band,

@@ -37,51 +37,59 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {
-    // 1 つの単位を書き換えたときに並ぶ、条件の組の数の上限。
+    /// <summary>1 つの単位を書き換えたときに並ぶ、条件の組の数の上限。</summary>
     private const int MaxRewrittenCopies = 16;
 
-    // 1 つの単位を書き換えたトークンの数の上限。
+    /// <summary>1 つの単位を書き換えたトークンの数の上限。</summary>
     private const int MaxRewrittenTokens = 65536;
 
-    // 書き換えた単位を並べられなかった理由と、書き換える前の領域を始めた指令名のトークン (CanMergeRewritten)。
-    // 同じ指令の並べるかの判定 (FindDeclineReason) が、構文の単位で閉じていない理由の代わりに使用する。
+    /// <summary>
+    /// 書き換えた単位を並べられなかった理由と、書き換える前の領域を始めた指令名のトークン (<see cref="CanMergeRewritten"/>)。
+    /// 同じ指令の並べるかの判定 (<see cref="FindDeclineReason"/>) が、構文の単位で閉じていない理由の代わりに使用する。
+    /// </summary>
     private (ShaderSyntaxToken Directive, BothBranchDeclineReason Reason)? _rewriteDecline;
 
-    // 単位を書き換えた回数。
+    /// <summary>単位を書き換えた回数。</summary>
     private int _rewrittenUnits;
 
-    // 単位の外へ巻き上げた #if の指令名のトークン (書き換えたトークンの中のもの)。
+    /// <summary>単位の外へ巻き上げた <c>#if</c> の指令名のトークン (書き換えたトークンの中のもの)。</summary>
     private readonly HashSet<ShaderSyntaxToken> _rewrittenDirectives = new(ReferenceEqualityComparer.Instance);
 
-    // 書き換えの目印。文の切れ目に置き、並べない領域の指令をまたいでも消さない。
-    // 巻き上げの目印 (_unitAnchor) は、文のトークンを出した後の指令で消える。
-    // 仮引数の並びの途中に値の決まった #if があると (HDRP の ShaderPassDepthOnly.hlsl の Frag の#if defined(SCENESELECTIONPASS)。
-    // パスごとに値が決まる)、その後ろの #if では関数の始まりが不明になり、書き換えられなかった。
+    /// <summary>書き換えの目印。文の切れ目に置き、並べない領域の指令をまたいでも消さない。</summary>
+    /// <remarks>
+    /// 巻き上げの目印 (<see cref="_unitAnchor"/>) は、文のトークンを出した後の指令で消える。
+    /// 仮引数の並びの途中に値の決まった <c>#if</c> があると (HDRP の ShaderPassDepthOnly.hlsl の <c>Frag</c> の
+    /// <c>#if defined(SCENESELECTIONPASS)</c>。パスごとに値が決まる)、その後ろの <c>#if</c> では関数の始まりが不明になり、書き換えられなかった。
+    /// </remarks>
     private RewriteAnchor? _rewriteAnchor;
 
-    // 単位を前処理し直すと二重に起きる処理の回数。並べた分岐の範囲の開閉と、マクロの定義・削除を数える。書き換えの目印を置いてから増えていれば、その目印から前処理し直さない。
+    /// <summary>単位を前処理し直すと二重に起きる処理の回数。並べた分岐の範囲の開閉と、マクロの定義・削除を数える。書き換えの目印を置いてから増えていれば、その目印から前処理し直さない。</summary>
     private int _unrepeatableEvents;
 
-    // 書き換えの目印から後ろで閉じた、並べない領域の、通った分岐。キーは #if の指令名のトークン、値は通った分岐の指令名のトークン (どれも通らなければ null)。
+    /// <summary>
+    /// 書き換えの目印から後ろで閉じた、並べない領域の、通った分岐。キーは <c>#if</c> の指令名のトークン、値は通った分岐の指令名のトークン (どれも通らなければ <see langword="null"/>)。
+    /// </summary>
     private readonly Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> _closedFixedBranches = new(ReferenceEqualityComparer.Instance);
 
-    // 書き換えの目印。
-    // Source は文を読むトークンソース。
-    // SourceIndex は文の始まりの位置。
-    // OutputIndex は文の始まりの出力の位置。
-    // Depth は目印を置いたときの条件ブロックの数。これより内側のブロックは、目印から後ろで開いたものである。
-    // Outer は目印を置いたときの、いちばん内側の条件ブロック。
-    // Events は目印を置いたときの _unrepeatableEvents。
+    /// <summary>書き換えの目印。</summary>
+    /// <param name="Source">文を読むトークンソース。</param>
+    /// <param name="SourceIndex">文の始まりの位置。</param>
+    /// <param name="OutputIndex">文の始まりの出力の位置。</param>
+    /// <param name="Depth">目印を置いたときの条件ブロックの数。これより内側のブロックは、目印から後ろで開いたものである。</param>
+    /// <param name="Outer">目印を置いたときの、いちばん内側の条件ブロック。</param>
+    /// <param name="Events">目印を置いたときの <see cref="_unrepeatableEvents"/>。</param>
     private readonly record struct RewriteAnchor(TokenSource Source, int SourceIndex, int OutputIndex, int Depth, ConditionalState? Outer, int Events);
 
-    // 書き換えの目印が無いときに、指令の後ろへ目印を置き直してよい出力の位置。この位置から何も出していなければ置き直す。-1 なら置き直さない。
-    // マクロの展開の中で文が終わると、目印は置けない (切れ目がファイルのトークンでない)。次の文の頭に指令があれば、その後ろが文の始まりである。
-    // 置き直さないと、HDRP の ShaderPassForward.hlsl の Frag (手前の文がマクロで終わる) で、書き換えの目印を使用できなかった。
+    /// <summary>書き換えの目印が無いときに、指令の後ろへ目印を置き直してよい出力の位置。この位置から何も出していなければ置き直す。-1 なら置き直さない。</summary>
+    /// <remarks>
+    /// マクロの展開の中で文が終わると、目印は置けない (切れ目がファイルのトークンでない)。次の文の頭に指令があれば、その後ろが文の始まりである。
+    /// 置き直さないと、HDRP の ShaderPassForward.hlsl の <c>Frag</c> (手前の文がマクロで終わる) で、書き換えの目印を使用できなかった。
+    /// </remarks>
     private int _rewriteResumeOutput = -1;
 
-    // 書き換えの目印を置く。目印から後ろで閉じた領域の記録は捨てる。
-    // anchor は巻き上げの目印。null なら、書き換えの目印も使用しない。
-    // resumeAt は目印を使用しないときに、置き直してよい出力の位置 (_rewriteResumeOutput)。
+    /// <summary>書き換えの目印を置く。目印から後ろで閉じた領域の記録は捨てる。</summary>
+    /// <param name="anchor">巻き上げの目印。<see langword="null"/> なら、書き換えの目印も使用しない。</param>
+    /// <param name="resumeAt">目印を使用しないときに、置き直してよい出力の位置 (<see cref="_rewriteResumeOutput"/>)。</param>
     private void PlaceRewriteAnchor((TokenSource Source, int SourceIndex, int OutputIndex)? anchor, int resumeAt = -1)
     {
         _rewriteResumeOutput = anchor is null ? resumeAt : -1;
@@ -95,8 +103,8 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 閉じた条件ブロックが並べない領域なら、通った分岐を覚える。
-    // state は閉じた条件ブロック。
+    /// <summary>閉じた条件ブロックが並べない領域なら、通った分岐を覚える。</summary>
+    /// <param name="state">閉じた条件ブロック。</param>
     private void NoteClosedFixedRegion(ConditionalState state)
     {
         if (_rewriteAnchor is not null && !state.Folded && state.KeptCondition is null && !state.IsParentSkipping)
@@ -105,11 +113,16 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 単位を書き換える始まりを決める。
-    // 始まり。決められなければ null。
-    // 書き換えの目印は、目印から後ろの処理をすべて単位の中でやり直せる場合だけ使用する。
-    // 並べた分岐の範囲を開閉していない、マクロを定義・削除していない、目印より外側の条件ブロックが変わっていない、目印から後ろで開いたブロックがどれも並べない領域で、分岐を通っている、の 4 つである。
-    // 使用できなければ、今までどおり巻き上げの目印から書き換える。
+    /// <summary>単位を書き換える始まりを決める。</summary>
+    /// <returns>始まり。決められなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 書き換えの目印は、目印から後ろの処理をすべて単位の中でやり直せる場合だけ使用する。
+    /// 並べた分岐の範囲を開閉していない、マクロを定義・削除していない、目印より外側の条件ブロックが変わっていない、
+    /// 目印から後ろで開いたブロックがどれも並べない領域で、分岐を通っている、の 4 つである。
+    /// </para>
+    /// <para>使用できなければ、今までどおり巻き上げの目印から書き換える。</para>
+    /// </remarks>
     private RewriteAnchor? FindRewriteStart()
     {
         if (_rewriteAnchor is { } rewrite
@@ -127,16 +140,21 @@ internal sealed partial class ShaderPreprocessor
             : null;
     }
 
-    // 関数や文の頭で分かれる領域なら、その単位の外へ条件を巻き上げて並べ替え、続きとして前処理する。
-    // directive は領域を始めた指令名のトークン (if / ifdef / ifndef)。
-    // regionStart は領域の最初の分岐の先頭。
-    // first は最初の分岐に通る条件。
-    // 書き換えた場合は true。呼び出し側は、この指令の処理をやめる。
-    // 書き換えた単位を囲む #if を並べられる場合だけ書き換える。
-    // 並べられないと、本体の中の #if がどれも外側を並べていない (OuterNotMerged) ことになり、書き換える前は並べていた本体の領域まで並べなくなる (Unreal の NaniteRasterizer.usf の HWRasterizePS。
-    // シンボルを固定したバリアントの木で、仮引数の #if NANITE_MESH_SHADER を書き換えていた)。
-    // 目印から後ろで処理した並べない領域は、通った分岐だけを残す (FindRewriteStart)。巻き上げると、通らない分岐の複製が組の数に入る。
-    // まだ閉じていない領域のブロックは、書き換えた単位の中に指令が残らないので、ここで閉じる。
+    /// <summary>関数や文の頭で分かれる領域なら、その単位の外へ条件を巻き上げて並べ替え、続きとして前処理する。</summary>
+    /// <param name="directive">領域を始めた指令名のトークン (<c>if</c> / <c>ifdef</c> / <c>ifndef</c>)。</param>
+    /// <param name="regionStart">領域の最初の分岐の先頭。</param>
+    /// <param name="first">最初の分岐に通る条件。</param>
+    /// <returns>書き換えた場合は <see langword="true"/>。呼び出し側は、この指令の処理をやめる。</returns>
+    /// <remarks>
+    /// 書き換えた単位を囲む <c>#if</c> を並べられる場合だけ書き換える。
+    /// 並べられないと、本体の中の <c>#if</c> がどれも外側を並べていない (OuterNotMerged) ことになり、
+    /// 書き換える前は並べていた本体の領域まで並べなくなる (Unreal の NaniteRasterizer.usf の <c>HWRasterizePS</c>。
+    /// シンボルを固定したバリアントの木で、仮引数の <c>#if NANITE_MESH_SHADER</c> を書き換えていた)。
+    /// <para>
+    /// 目印から後ろで処理した並べない領域は、通った分岐だけを残す (<see cref="FindRewriteStart"/>)。
+    /// 巻き上げると、通らない分岐の複製が組の数に入る。まだ閉じていない領域のブロックは、書き換えた単位の中に指令が残らないので、ここで閉じる。
+    /// </para>
+    /// </remarks>
     private bool TryRewriteEnclosingUnit(ShaderSyntaxToken directive, int regionStart, SymbolCondition first)
     {
         if (!IsHoistingEnabled
@@ -217,15 +235,20 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    // 書き換えた単位を囲む #if を、並べられるかを判定する。
-    // rewritten は書き換えたトークン。先頭が囲む #if の行である。
-    // directive は書き換える前の領域を始めた指令名のトークン。
-    // first は最初の分岐に通る条件。
-    // 並べられない理由が無い場合は true。
-    // 前処理するときと同じ判定 (FindDeclineReason) を、書き換えたトークンを読む位置に置いて行う。
-    // 並べられない理由は、書き換える前の領域の理由として報告する (_rewriteDecline)。
-    // 書き換える前の領域は構文の単位で閉じていないので、そのまま判定すると RegionNotSelfContained になる。
-    // 実際の理由は、書き換えた単位の中で構成によって定義の変わるマクロを使用することである場合が多い(HDRP の ShaderPassDepthOnly.hlsl の Frag の仮引数のセマンティクス SV_TARGET_DECAL)。
+    /// <summary>書き換えた単位を囲む <c>#if</c> を、並べられるかを判定する。</summary>
+    /// <param name="rewritten">書き換えたトークン。先頭が囲む <c>#if</c> の行である。</param>
+    /// <param name="directive">書き換える前の領域を始めた指令名のトークン。</param>
+    /// <param name="first">最初の分岐に通る条件。</param>
+    /// <returns>並べられない理由が無い場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>前処理するときと同じ判定 (<see cref="FindDeclineReason"/>) を、書き換えたトークンを読む位置に置いて行う。</para>
+    /// <para>
+    /// 並べられない理由は、書き換える前の領域の理由として報告する (<see cref="_rewriteDecline"/>)。
+    /// 書き換える前の領域は構文の単位で閉じていないので、そのまま判定すると RegionNotSelfContained になる。
+    /// 実際の理由は、書き換えた単位の中で構成によって定義の変わるマクロを使用することである場合が多い
+    /// (HDRP の ShaderPassDepthOnly.hlsl の <c>Frag</c> の仮引数のセマンティクス <c>SV_TARGET_DECAL</c>)。
+    /// </para>
+    /// </remarks>
     private bool CanMergeRewritten(ImmutableArray<ShaderSyntaxToken> rewritten, ShaderSyntaxToken directive, SymbolCondition first)
     {
         TokenSource probe = new(rewritten, IsFile: true, MacroName: null, IncludePath: null)
@@ -248,11 +271,15 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 目印から後ろで開いた、並べない領域の続きの指令を探す。
-    // regionStart は書き換える領域の最初の分岐の先頭。
-    // unitEnd は単位の次の位置。
-    // count は開いたブロックの数。
-    // 内側のブロックから順に、今の分岐の次の分岐の指令名のトークン (無ければ null) と、#endif の指令名のトークン。単位の中で閉じないブロックがあれば null。
+    /// <summary>目印から後ろで開いた、並べない領域の続きの指令を探す。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="regionStart">書き換える領域の最初の分岐の先頭。</param>
+    /// <param name="unitEnd">単位の次の位置。</param>
+    /// <param name="count">開いたブロックの数。</param>
+    /// <returns>
+    /// 内側のブロックから順に、今の分岐の次の分岐の指令名のトークン (無ければ <see langword="null"/>) と、<c>#endif</c> の指令名のトークン。
+    /// 単位の中で閉じないブロックがあれば <see langword="null"/>。
+    /// </returns>
     private static List<(ShaderSyntaxToken? Next, ShaderSyntaxToken Endif)>? FindOpenRegionEnds(
         ImmutableArray<ShaderSyntaxToken> tokens, int regionStart, int unitEnd, int count)
     {
@@ -294,10 +321,10 @@ internal sealed partial class ShaderPreprocessor
         return ends.Count == count ? ends : null;
     }
 
-    // 目印から後ろで開いた、並べない領域のブロックを閉じる。書き換えた単位には、その領域の指令が残らない。
-    // open は開いたブロック (外側から順)。
-    // ends は内側のブロックから順の、続きの指令 (FindOpenRegionEnds)。
-    // #endif を処理したときと同じく、今の分岐より後ろの分岐を非活性の範囲として記録し、領域を記録する。
+    /// <summary>目印から後ろで開いた、並べない領域のブロックを閉じる。書き換えた単位には、その領域の指令が残らない。</summary>
+    /// <param name="open">開いたブロック (外側から順)。</param>
+    /// <param name="ends">内側のブロックから順の、続きの指令 (<see cref="FindOpenRegionEnds"/>)。</param>
+    /// <remarks> <c>#endif</c> を処理したときと同じく、今の分岐より後ろの分岐を非活性の範囲として記録し、領域を記録する。</remarks>
     private void CloseOpenFixedRegions(List<ConditionalState> open, List<(ShaderSyntaxToken? Next, ShaderSyntaxToken Endif)> ends)
     {
         for (int i = 0; i < ends.Count; i++)
@@ -317,14 +344,19 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 単位の終わりを探す。関数の頭の括弧が閉じた後の、本体の } か ; の次である。
-    // start は単位の始まり。
-    // selections は処理した並べない領域の、通った分岐 (TryRewriteEnclosingUnit)。その領域は、通った分岐だけを数える。
-    // 単位の次の位置。見つからなければ null。
-    // 指令の行は数えない。書き分けた分岐の括弧も数えるので、分岐ごとに開き方の違う書き方では見つからない。
-    // 文の後ろに else が続くときは、if の文がまだ続いている。
-    // HDRP の LightEvaluation.hlsl は、if (…) { … } else までを #if で書き分け、#endif の後ろに次の if の文を書く。
-    // 最初の } で切ると、単位が領域の途中で終わって書き換えられなかった。
+    /// <summary>単位の終わりを探す。関数の頭の括弧が閉じた後の、本体の <c>}</c> か <c>;</c> の次である。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="start">単位の始まり。</param>
+    /// <param name="selections">処理した並べない領域の、通った分岐 (<see cref="TryRewriteEnclosingUnit"/>)。その領域は、通った分岐だけを数える。</param>
+    /// <returns>単位の次の位置。見つからなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>指令の行は数えない。書き分けた分岐の括弧も数えるので、分岐ごとに開き方の違う書き方では見つからない。</para>
+    /// <para>
+    /// 文の後ろに <c>else</c> が続くときは、<c>if</c> の文がまだ続いている。
+    /// HDRP の LightEvaluation.hlsl は、<c>if (…) { … } else</c> までを <c>#if</c> で書き分け、<c>#endif</c> の後ろに次の <c>if</c> の文を書く。
+    /// 最初の <c>}</c> で切ると、単位が領域の途中で終わって書き換えられなかった。
+    /// </para>
+    /// </remarks>
     private static int? FindRewriteUnitEnd(
         ImmutableArray<ShaderSyntaxToken> tokens, int start, Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections)
     {
@@ -449,14 +481,17 @@ internal sealed partial class ShaderPreprocessor
         return ended;
     }
 
-    // 単位の頭にある最初の領域を外へ巻き上げ、分岐ごとに単位を並べる。並べた単位の中も同じく書き換える。
-    // unit は単位のトークン。
-    // output は書き換えたトークンを足す先。
-    // copies はこれまでに並べた単位の数 (条件の組の数)。上限と比較する。
-    // selections は処理した並べない領域の、通った分岐。その領域は巻き上げず、通った分岐だけを残す。
-    // 書き換えられた場合は true。
-    // 組の数は、並べた単位を 1 つずつ数える。分岐の数を掛け合わせると、兄弟の分岐の中でも同じ数を掛けるので、実際の組の数より大きくなる。
-    // HDRP の ShaderPassForward.hlsl の Frag は 16 組だが、32 と数えて上限を超え、書き換えなかった。
+    /// <summary>単位の頭にある最初の領域を外へ巻き上げ、分岐ごとに単位を並べる。並べた単位の中も同じく書き換える。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <param name="output">書き換えたトークンを足す先。</param>
+    /// <param name="copies">これまでに並べた単位の数 (条件の組の数)。上限と比較する。</param>
+    /// <param name="selections">処理した並べない領域の、通った分岐。その領域は巻き上げず、通った分岐だけを残す。</param>
+    /// <returns>書き換えられた場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 組の数は、並べた単位を 1 つずつ数える。
+    /// 分岐の数を掛け合わせると、兄弟の分岐の中でも同じ数を掛けるので、実際の組の数より大きくなる。
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> は 16 組だが、32 と数えて上限を超え、書き換えなかった。
+    /// </remarks>
     private bool RewriteUnit(
         List<ShaderSyntaxToken> unit,
         List<ShaderSyntaxToken> output,
@@ -538,9 +573,9 @@ internal sealed partial class ShaderPreprocessor
         return output.Count <= MaxRewrittenTokens;
     }
 
-    // 単位のトークンを複製して足す。最初のトークンは行の先頭にする (指令の行の続きとして読まれない)。
-    // unit は単位のトークン。
-    // output は足す先。
+    /// <summary>単位のトークンを複製して足す。最初のトークンは行の先頭にする (指令の行の続きとして読まれない)。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <param name="output">足す先。</param>
     private static void AppendUnit(List<ShaderSyntaxToken> unit, List<ShaderSyntaxToken> output)
     {
         for (int i = 0; i < unit.Count; i++)
@@ -549,11 +584,11 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 指令の行を複製して足す。
-    // unit は単位のトークン。
-    // hash は行の # の位置。
-    // end は行の次の位置。
-    // output は足す先。
+    /// <summary>指令の行を複製して足す。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <param name="hash">行の <c>#</c> の位置。</param>
+    /// <param name="end">行の次の位置。</param>
+    /// <param name="output">足す先。</param>
     private static void AppendLine(List<ShaderSyntaxToken> unit, int hash, int end, List<ShaderSyntaxToken> output)
     {
         for (int i = hash; i < end; i++)
@@ -562,9 +597,9 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 単位の頭 (最初の { より前) にある最初の領域を探す。
-    // unit は単位のトークン。
-    // 領域の # の位置。見つからなければ null。
+    /// <summary>単位の頭 (最初の <c>{</c> より前) にある最初の領域を探す。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <returns>領域の <c>#</c> の位置。見つからなければ <see langword="null"/>。</returns>
     private static int? FindHeaderRegion(List<ShaderSyntaxToken> unit)
     {
         int paren = 0;
@@ -594,11 +629,14 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    // 領域を分岐に分ける。
-    // unit は単位のトークン。
-    // hash は領域の #if の # の位置。
-    // requireBalanced は分岐ごとに括弧が釣り合うことを求めるか。通った分岐だけを残す領域では求めない。
-    // 分岐ごとの指令の行の # の位置、行の次の位置、分岐の終わり (次の指令の #)。最後の分岐の終わりは #endif の # である。括弧の釣り合わない分岐があれば null。
+    /// <summary>領域を分岐に分ける。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <param name="hash">領域の <c>#if</c> の <c>#</c> の位置。</param>
+    /// <param name="requireBalanced">分岐ごとに括弧が釣り合うことを求めるか。通った分岐だけを残す領域では求めない。</param>
+    /// <returns>
+    /// 分岐ごとの指令の行の <c>#</c> の位置、行の次の位置、分岐の終わり (次の指令の <c>#</c>)。
+    /// 最後の分岐の終わりは <c>#endif</c> の <c>#</c> である。括弧の釣り合わない分岐があれば <see langword="null"/>。
+    /// </returns>
     private static List<(int Hash, int LineEnd, int End)>? ReadRewriteBranches(List<ShaderSyntaxToken> unit, int hash, bool requireBalanced)
     {
         List<(int Hash, int LineEnd, int End)> branches = [];
@@ -652,18 +690,20 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    // その位置が指令の始まりかを判定する。
-    // index は位置。
-    // 行の先頭の # の次に名前が続けば true。
+    /// <summary>その位置が指令の始まりかを判定する。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="index">位置。</param>
+    /// <returns>行の先頭の <c>#</c> の次に名前が続けば <see langword="true"/>。</returns>
     private static bool IsDirectiveLineAt(IReadOnlyList<ShaderSyntaxToken> tokens, int index)
         => tokens[index].Kind == ShaderSyntaxKind.HashToken
            && tokens[index].IsAtLineStart
            && index + 1 < tokens.Count
            && tokens[index + 1].Kind == ShaderSyntaxKind.IdentifierToken;
 
-    // 次の行の先頭の位置を返す。
-    // index は今の位置。
-    // 次の行の先頭の位置。
+    /// <summary>次の行の先頭の位置を返す。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="index">今の位置。</param>
+    /// <returns>次の行の先頭の位置。</returns>
     private static int SkipToNextLine(List<ShaderSyntaxToken> tokens, int index)
     {
         for (int i = index + 1; i < tokens.Count; i++)

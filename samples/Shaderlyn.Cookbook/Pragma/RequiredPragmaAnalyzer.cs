@@ -6,10 +6,21 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cookbook;
 
-// コードブロックに必須の #pragma があることを確かめる。
-// #pragma は展開後の構文木に残らない。プリプロセッサが記録したものを見る。
-// ヘッダが書いた #pragma も数える。共通のヘッダで multi_compile_instancing を配っている構成は普通にあり、そこで書かれていれば要件は満たされている。
-// Pass ごとに見る。 #pragma は Pass ごとに効くためである。
+/// <summary>コードブロックに必須の <c>#pragma</c> があることを確かめる。</summary>
+/// <remarks>
+/// <para>
+/// <c>#pragma</c> は展開後の構文木に残らない。
+/// プリプロセッサが記録したものを見る。
+/// </para>
+/// <para>
+/// ヘッダが書いた <c>#pragma</c> も数える。
+/// 共通のヘッダで <c>multi_compile_instancing</c> を配っている構成は普通にあり、
+/// そこで書かれていれば要件は満たされている。
+/// </para>
+/// <para>
+/// Pass ごとに見る。 <c>#pragma</c> は Pass ごとに効くためである。
+/// </para>
+/// </remarks>
 public sealed class RequiredPragmaAnalyzer(string name, string? argument = null) : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.MissingPragma];
@@ -40,9 +51,9 @@ public sealed class RequiredPragmaAnalyzer(string name, string? argument = null)
         });
     }
 
-    // その #pragma が求めているものかを判定する。
-    // pragma は判定する #pragma。
-    // 求めているものであれば true。
+    /// <summary>その <c>#pragma</c> が求めているものかを判定する。</summary>
+    /// <param name="pragma">判定する <c>#pragma</c>。</param>
+    /// <returns>求めているものであれば <see langword="true"/>。</returns>
     private bool Matches(PragmaDirective pragma)
         => string.Equals(pragma.Name, name, StringComparison.Ordinal)
            && (argument is null || pragma.Arguments.Any(a => a.TextIs(argument)));

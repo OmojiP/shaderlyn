@@ -3,10 +3,18 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-// Slang の標準ライブラリの、型がどのインターフェイスに適合するかの表 (SlangConformance.g.txt。tools/slang/stdlib.mjs が作る)。
-// 組み込みの数の型 (float など) は __BuiltinFloatingPointType などに適合し、そのインターフェイスが IFloat などを継承する。
-// ベクトルと行列は、要素の型によって適合が決まる (__generic<T : __BuiltinFloatingPointType, let N : int> extension vector<T,N> : IFloat)。
-// 標準のモジュール (slang/neural など) にだけある行は、そのモジュールを import したときだけ使う。
+/// <summary>
+/// Slang の標準ライブラリの、型がどのインターフェイスに適合するかの表 (<c>SlangConformance.g.txt</c>。<c>tools/slang/stdlib.mjs</c> が作る)。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 組み込みの数の型 (<c>float</c> など) は <c>__BuiltinFloatingPointType</c> などに適合し、そのインターフェイスが <c>IFloat</c> などを継承する。
+/// ベクトルと行列は、要素の型によって適合が決まる (<c>__generic&lt;T : __BuiltinFloatingPointType, let N : int&gt; extension vector&lt;T,N&gt; : IFloat</c>)。
+/// </para>
+/// <para>
+/// 標準のモジュール (slang/neural など) にだけある行は、そのモジュールを import したときだけ使う。
+/// </para>
+/// </remarks>
 internal sealed class SlangStandardConformance
 {
     private const string ResourceName = "Shaderlyn.Semantics.SlangConformance.txt";
@@ -84,31 +92,33 @@ internal sealed class SlangStandardConformance
         Generics = generics.ToFrozenDictionary(p => p.Key, p => p.Value.ToImmutableArray(), StringComparer.Ordinal);
     }
 
-    // 表 (1 つだけ)。
+    /// <summary>表 (1 つだけ)。</summary>
     public static SlangStandardConformance Instance => Shared.Value;
 
-    // 型ごとの適合 (インターフェイスと、要素の型の条件)。
+    /// <summary>型ごとの適合 (インターフェイスと、要素の型の条件)。</summary>
     public FrozenDictionary<string, ImmutableArray<Row>> Types { get; }
 
-    // インターフェイスごとの、継承したインターフェイス。
+    /// <summary>インターフェイスごとの、継承したインターフェイス。</summary>
     public FrozenDictionary<string, ImmutableArray<(ImmutableArray<string> Bases, string Module)>> Interfaces { get; }
 
-    // 制約に適合する型はどれもインターフェイスに適合する、という extension (extension<T : 制約> T : インターフェイス)。
+    /// <summary>制約に適合する型はどれもインターフェイスに適合する、という extension (<c>extension&lt;T : 制約&gt; T : インターフェイス</c>)。</summary>
     public ImmutableArray<(string Constraint, string Interface, string Module)> Blankets { get; }
 
-    // 適合を全部 Types に書いた型と、そのモジュール (標準ライブラリなら空)。
-    // 表の行 (条件を問わない)・インターフェイスの継承・Blankets で届かないインターフェイスには、適合しない (Synthesized を除く)。
+    /// <summary>
+    /// 適合を全部 <see cref="Types"/> に書いた型と、そのモジュール (標準ライブラリなら空)。
+    /// 表の行 (条件を問わない)・インターフェイスの継承・<see cref="Blankets"/> で届かないインターフェイスには、適合しない (<see cref="Synthesized"/> を除く)。
+    /// </summary>
     public FrozenDictionary<string, string> Closed { get; }
 
-    // コンパイラが自分で適合を足すインターフェイス (IDifferentiable・IDefaultInitializable など)。表に無くても、適合しないとは言えない。
+    /// <summary>コンパイラが自分で適合を足すインターフェイス (<c>IDifferentiable</c>・<c>IDefaultInitializable</c> など)。表に無くても、適合しないとは言えない。</summary>
     public FrozenSet<string> Synthesized { get; }
 
-    // ジェネリックの型の、型の仮引数 (位置) の制約 (struct DescriptorHandle<T : IOpaqueDescriptor> なら 0・T・IOpaqueDescriptor)。
+    /// <summary>ジェネリックの型の、型の仮引数 (位置) の制約 (<c>struct DescriptorHandle&lt;T : IOpaqueDescriptor&gt;</c> なら 0・T・IOpaqueDescriptor)。</summary>
     public FrozenDictionary<string, ImmutableArray<(int Index, string Parameter, string Constraint, string Module)>> Generics { get; }
 
-    // 型の適合 1 つ。
-    // Interface は適合するインターフェイス。
-    // Condition は型の最初の型引数 (ベクトルの要素など) が適合しなければならないインターフェイス。無ければ null。
-    // Module は標準のモジュールにだけある行なら、そのモジュール (slang/neural など)。標準ライブラリなら空。
+    /// <summary>型の適合 1 つ。</summary>
+    /// <param name="Interface">適合するインターフェイス。</param>
+    /// <param name="Condition">型の最初の型引数 (ベクトルの要素など) が適合しなければならないインターフェイス。無ければ <see langword="null"/>。</param>
+    /// <param name="Module">標準のモジュールにだけある行なら、そのモジュール (slang/neural など)。標準ライブラリなら空。</param>
     internal readonly record struct Row(string Interface, string? Condition, string Module);
 }

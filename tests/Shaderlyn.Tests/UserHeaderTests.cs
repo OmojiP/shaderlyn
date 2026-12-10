@@ -9,11 +9,18 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Tests;
 
-// 利用者が書いて取り込んだヘッダ (共通の .hlsl) の指摘の検証。
-// 共通の .hlsl を取り込むのはよくある書き方であり、その中身も利用者が直すコードである。
-// 以前は「取り込んだヘッダは直せない」として一律に報告しておらず、フォルダーを指定した解析では .hlsl も探索しないため、共通のヘッダの誤りはどこからも報告されなかった。
-// ヘッダは取り込む側の文脈で解析する。取り込む側が先に宣言した名前を使うヘッダも、誤りにはならない。
-// 直せないのは Unity と外部パッケージのヘッダ (Library と Unity Editor に同梱のもの) だけである。
+/// <summary>利用者が書いて取り込んだヘッダ (共通の <c>.hlsl</c>) の指摘の検証。</summary>
+/// <remarks>
+/// <para>
+/// 共通の <c>.hlsl</c> を取り込むのはよくある書き方であり、その中身も利用者が直すコードである。
+/// 以前は「取り込んだヘッダは直せない」として一律に報告しておらず、
+/// フォルダーを指定した解析では <c>.hlsl</c> も探索しないため、共通のヘッダの誤りはどこからも報告されなかった。
+/// </para>
+/// <para>
+/// ヘッダは取り込む側の文脈で解析する。取り込む側が先に宣言した名前を使うヘッダも、誤りにはならない。
+/// 直せないのは Unity と外部パッケージのヘッダ (<c>Library</c> と Unity Editor に同梱のもの) だけである。
+/// </para>
+/// </remarks>
 public sealed partial class UserHeaderTests : IDisposable
 {
     private readonly string _project = Path.Combine(Path.GetTempPath(), $"shaderlyn-header-{Guid.NewGuid():N}");
@@ -42,7 +49,7 @@ public sealed partial class UserHeaderTests : IDisposable
         return path;
     }
 
-    // #include を並べたシェーダーを書く。
+    /// <summary><c>#include</c> を並べたシェーダーを書く。</summary>
     private string WriteShader(string name, string body, params string[] includes) => Write(
         Path.Combine("Assets", "Shaders", name + ".shader"),
         $$"""
@@ -78,14 +85,14 @@ public sealed partial class UserHeaderTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    // 出力から、ファイル名とルール ID の組を拾う。
+    /// <summary>出力から、ファイル名とルール ID の組を拾う。</summary>
     private static List<(string File, string Id)> Findings(string output)
         => [.. Finding().Matches(output).Select(m => (Path.GetFileName(m.Groups[1].Value), m.Groups[2].Value))];
 
     [GeneratedRegex(@"^(.+?)\(\d+:\d+\): \w+ (\w+):", RegexOptions.Multiline)]
     private static partial Regex Finding();
 
-    // 2 つの Pass が同じヘッダを取り込み、キーワード A は 1 つ目の Pass だけが宣言するシェーダーを書く。
+    /// <summary>2 つの Pass が同じヘッダを取り込み、キーワード A は 1 つ目の Pass だけが宣言するシェーダーを書く。</summary>
     private void WriteTwoPassShader(string name, string header, string frag)
     {
         string pass(string pragma) => $$"""
@@ -114,8 +121,11 @@ public sealed partial class UserHeaderTests : IDisposable
             """);
     }
 
-    // キーワードを宣言していない Pass には、そのキーワードの分岐の条件を付けない。
-    // 以前は、宣言している Pass のヘッダの分岐の条件が、同じヘッダを取り込む別の Pass にも付き、「A のとき宣言されていない」(CF0310) や「値を返さない経路がある」(CF0501) と誤って報告していた。
+    /// <summary>
+    /// キーワードを宣言していない Pass には、そのキーワードの分岐の条件を付けない。
+    /// 以前は、宣言している Pass のヘッダの分岐の条件が、同じヘッダを取り込む別の Pass にも付き、
+    /// 「A のとき宣言されていない」(CF0310) や「値を返さない経路がある」(CF0501) と誤って報告していた。
+    /// </summary>
     [Fact]
     public async Task キーワードを宣言しないPassにはヘッダの分岐の条件を付けない()
     {
@@ -149,7 +159,7 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.DoesNotContain("CF0310", output, StringComparison.Ordinal);
     }
 
-    // キーワードの分岐で本当に返さない経路は、Pass を分けても報告する。
+    /// <summary>キーワードの分岐で本当に返さない経路は、Pass を分けても報告する。</summary>
     [Fact]
     public async Task キーワードの分岐で返さない経路はPassを分けても報告する()
     {
@@ -171,7 +181,7 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.Contains(("Missing.hlsl", "CF0501"), Findings(output));
     }
 
-    // ヘッダの中の取り込みは、そのヘッダから引けなければ、解析しているシェーダーから引き直す (Unity 6.6 と同じ)。
+    /// <summary>ヘッダの中の取り込みは、そのヘッダから引けなければ、解析しているシェーダーから引き直す (Unity 6.6 と同じ)。</summary>
     [Fact]
     public async Task ヘッダの中の取り込みはシェーダーからの相対でも引く()
     {
@@ -209,7 +219,7 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.Contains("'../../B.hlsl'", output, StringComparison.Ordinal);
     }
 
-    // ヘッダから見つかる取り込みには UN0102 を出さない。
+    /// <summary>ヘッダから見つかる取り込みには UN0102 を出さない。</summary>
     [Fact]
     public async Task ヘッダからの相対で見つかる取り込みには警告を出さない()
     {
@@ -222,8 +232,10 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.DoesNotContain("UN0102", output, StringComparison.Ordinal);
     }
 
-    // ヘッダの指摘に、どのシェーダーのどの Pass から、どの #include をたどって取り込んだかを添える。同じ指摘を 2 つのシェーダーから報告したら 1 件にまとめ、経路を並べる。
-    // キャッシュから使い回しても経路は残る。
+    /// <summary>
+    /// ヘッダの指摘に、どのシェーダーのどの Pass から、どの #include をたどって取り込んだかを添える。
+    /// 同じ指摘を 2 つのシェーダーから報告したら 1 件にまとめ、経路を並べる。キャッシュから使い回しても経路は残る。
+    /// </summary>
     [Fact]
     public async Task ヘッダの指摘に取り込んだ経路を添える()
     {
@@ -282,9 +294,12 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.Single(Findings(output), f => f == ("Common.hlsl", "CF0310"));
     }
 
-    // 構成によって本体が違うヘッダの関数の局所変数を、宣言されていない (CF0310) と報告しない。
-    // 既定の構成 (P_LOW) の木には #if !defined(P_LOW) の中身が無い。
-    // ヘッダの関数を位置で 1 度だけ見ていたので、P_HIGH の木にだけある局所変数 r の名前が漏れ、大域の名前として探して見つからなかった(HDRP の SubpixelMorphologicalAntialiasing.hlsl の leftRight など)。
+    /// <summary>構成によって本体が違うヘッダの関数の局所変数を、宣言されていない (CF0310) と報告しない。</summary>
+    /// <remarks>
+    /// 既定の構成 (P_LOW) の木には <c>#if !defined(P_LOW)</c> の中身が無い。ヘッダの関数を位置で 1 度だけ見ていたので、
+    /// P_HIGH の木にだけある局所変数 <c>r</c> の名前が漏れ、大域の名前として探して見つからなかった
+    /// (HDRP の SubpixelMorphologicalAntialiasing.hlsl の <c>leftRight</c> など)。
+    /// </remarks>
     [Fact]
     public async Task 構成で本体が変わるヘッダの関数の局所変数を宣言されていないと言わない()
     {
@@ -313,8 +328,10 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.DoesNotContain(("Lib.hlsl", "CF0310"), Findings(output));
     }
 
-    // UTF-16 で保存したヘッダは、読んで解析を続けたうえで、取り込む行に UN0001 を出す (Unity は読めない)。
-    // 以前は BOM の無い UTF-16 を UTF-8 として読み、NUL を挟んだ文字列を CF0001 にしていた。BOM 付きは何も言わなかった。
+    /// <summary>
+    /// UTF-16 で保存したヘッダは、読んで解析を続けたうえで、取り込む行に UN0001 を出す (Unity は読めない)。
+    /// 以前は BOM の無い UTF-16 を UTF-8 として読み、NUL を挟んだ文字列を CF0001 にしていた。BOM 付きは何も言わなかった。
+    /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -463,7 +480,7 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.Equal(0, found.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
     }
 
-    // 名前が Bad で始まる関数を、名前の範囲で報告する自作ルール。
+    /// <summary>名前が Bad で始まる関数を、名前の範囲で報告する自作ルール。</summary>
     private sealed class BadFunctionNameAnalyzer : ShaderRuleAnalyzer
     {
         private static readonly DiagnosticDescriptor Rule = new(

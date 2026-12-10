@@ -3,35 +3,57 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Profiles;
 
-// Universal Render Pipeline (URP) の知識。
-// 収録している知識は URP 14 系 (Unity 2022 LTS) 以降を基準にしている。この範囲では、ここで扱っている規約 (定数バッファの名前、変換関数の名前) に変更は無い。
+/// <summary> Universal Render Pipeline (URP) の知識。</summary>
+/// <remarks>収録している知識は URP 14 系 (Unity 2022 LTS) 以降を基準にしている。この範囲では、ここで扱っている規約 (定数バッファの名前、変換関数の名前) に変更は無い。</remarks>
 internal sealed class UrpProfile : IRenderPipelineProfile
 {
-    // URP であることの根拠となる、取り込みパスに含まれる文字列。
-    // core パッケージも根拠に含めている。
-    // URP のシェーダーは Core.hlsl を経由して SRP Core のヘッダを取り込むが、SRP Core だけを直接使うシェーダー (共通のユーティリティのみ利用) もBuilt-in 用ではないため、URP の規約を適用してよい。
+    /// <summary> URP であることの根拠となる、取り込みパスに含まれる文字列。</summary>
+    /// <remarks>
+    /// <c>core</c> パッケージも根拠に含めている。
+    /// URP のシェーダーは <c>Core.hlsl</c> を経由して SRP Core のヘッダを取り込むが、
+    /// SRP Core だけを直接使うシェーダー (共通のユーティリティのみ利用) も
+    /// Built-in 用ではないため、URP の規約を適用してよい。
+    /// </remarks>
     private static readonly string[] PipelineIncludeMarkers =
     [
         "com.unity.render-pipelines.universal",
         "com.unity.render-pipelines.core",
     ];
 
-    // このプロファイルの対象外であることを示す、取り込みパスに含まれる文字列。
-    // HDRP のシェーダーも SRP Core を取り込む。そのため PipelineIncludeMarkers だけで判定すると、HDRP のシェーダーを URP のものとみなしてしまう。
-    // 規約の多くは SRP 共通だが、診断メッセージが誤ったパイプライン名を名乗るうえ、URP に固有の知識まで当てはめることになる。
+    /// <summary>このプロファイルの対象外であることを示す、取り込みパスに含まれる文字列。</summary>
+    /// <remarks>
+    /// HDRP のシェーダーも SRP Core を取り込む。
+    /// そのため <see cref="PipelineIncludeMarkers"/> だけで判定すると、
+    /// HDRP のシェーダーを URP のものとみなしてしまう。
+    /// 規約の多くは SRP 共通だが、診断メッセージが誤ったパイプライン名を名乗るうえ、
+    /// URP に固有の知識まで当てはめることになる。
+    /// </remarks>
     private static readonly string[] ExcludedIncludeMarkers =
     [
         "com.unity.render-pipelines.high-definition",
     ];
 
+    /// <inheritdoc/>
     public string Name => "urp";
 
+    /// <inheritdoc/>
     public string DisplayName => "Universal Render Pipeline";
 
+    /// <inheritdoc/>
     public string? MaterialConstantBufferName => "UnityPerMaterial";
 
-    // 収録しているのは、URP で動作しない、あるいは意図しない結果になるものに限る。「古い書き方だが動く」ものは含めない。動くものを機械的に指摘すると、移行の判断をルールが奪ってしまう。
-    // UNITY_MATRIX_MVP は URP では定義されているものの、SRP Batcher と相性が悪く公式に非推奨とされている。
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <para>
+    /// 収録しているのは、URP で動作しない、あるいは意図しない結果になるものに限る。
+    /// 「古い書き方だが動く」ものは含めない。動くものを機械的に指摘すると、
+    /// 移行の判断をルールが奪ってしまう。
+    /// </para>
+    /// <para>
+    /// <c>UNITY_MATRIX_MVP</c> は URP では定義されているものの、
+    /// SRP Batcher と相性が悪く公式に非推奨とされている。
+    /// </para>
+    /// </remarks>
     public ImmutableDictionary<string, string> ObsoleteApis { get; } =
         ImmutableDictionary<string, string>.Empty
             .WithComparers(StringComparer.Ordinal)
@@ -52,9 +74,21 @@ internal sealed class UrpProfile : IRenderPipelineProfile
             .Add("texCUBE", "SAMPLE_TEXTURECUBE")
             .Add("texCUBElod", "SAMPLE_TEXTURECUBE_LOD");
 
-    // 判定の根拠は「URP または SRP Core のヘッダを取り込んでいるか」である。URP のシェーダーは例外なく Core.hlsl かそれに類するヘッダを取り込むため、これを根拠にできる。
-    // 取り込みパスは、解決できたかどうかにかかわらず判定に使う。Unity をインストールしていない環境ではヘッダを読めないが、#include にそう書いてあること自体が URP を使っている証拠である。
-    // 解決できた場合だけ判定できる作りにすると、CI で URP のルールが何も伝えられないまま効かなくなる。
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <para>
+    /// 判定の根拠は「URP または SRP Core のヘッダを取り込んでいるか」である。
+    /// URP のシェーダーは例外なく <c>Core.hlsl</c> かそれに類するヘッダを取り込むため、
+    /// これを根拠にできる。
+    /// </para>
+    /// <para>
+    /// 取り込みパスは、解決できたかどうかにかかわらず判定に使う。
+    /// Unity をインストールしていない環境ではヘッダを読めないが、
+    /// <c>#include</c> にそう書いてあること自体が URP を使っている証拠である。
+    /// 解決できた場合だけ判定できる作りにすると、CI で URP のルールが
+    /// 何も伝えられないまま効かなくなる。
+    /// </para>
+    /// </remarks>
     public bool AppliesTo(ShaderCompilation compilation)
     {
         ArgumentNullException.ThrowIfNull(compilation);

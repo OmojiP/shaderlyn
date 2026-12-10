@@ -42,10 +42,10 @@ public enum ShaderLiteralKind
 /// </remarks>
 public static class ShaderLiteral
 {
-    // 型を決める接尾辞に使える文字。s は GLSL の 16 ビットの整数 (3s / 3us)。
+    /// <summary>型を決める接尾辞に使える文字。<c>s</c> は GLSL の 16 ビットの整数 (<c>3s</c> / <c>3us</c>)。</summary>
     private const string SuffixCharacters = "uUlLfFhHsS";
 
-    // GLSL の 8 ビットの浮動小数点数の接尾辞 (glslang)。文字ごとには落とせない (e は指数と紛れる) ので、まとめて落とす。
+    /// <summary>GLSL の 8 ビットの浮動小数点数の接尾辞 (glslang)。文字ごとには落とせない (<c>e</c> は指数と紛れる) ので、まとめて落とす。</summary>
     private static readonly string[] Float8Suffixes = ["fe2m1", "fe3m2", "fe2m3", "fue8m0", "fmxint8"];
 
     /// <summary>リテラルの書き方を求める。</summary>
@@ -277,38 +277,38 @@ public static class ShaderLiteral
         return double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
-    // 小数点や指数を持つ表記かどうかを判定する。
-    // digits は接尾辞を除いた表記。
-    // 浮動小数の表記なら true。
-    // 16 進では e は指数ではなく桁である。0x1e を浮動小数と読むと、値が求まらなくなる。
+    /// <summary>小数点や指数を持つ表記かどうかを判定する。</summary>
+    /// <param name="digits">接尾辞を除いた表記。</param>
+    /// <returns>浮動小数の表記なら <see langword="true"/>。</returns>
+    /// <remarks> 16 進では <c>e</c> は指数ではなく桁である。<c>0x1e</c> を浮動小数と読むと、値が求まらなくなる。</remarks>
     private static bool IsFloating(string digits)
         => !IsHex(digits)
            && (digits.Contains('.', StringComparison.Ordinal)
                || digits.Contains('e', StringComparison.OrdinalIgnoreCase));
 
-    // 16 進の表記かどうかを判定する。
-    // digits は接尾辞を除いた表記。
-    // 16 進なら true。
+    /// <summary>16 進の表記かどうかを判定する。</summary>
+    /// <param name="digits">接尾辞を除いた表記。</param>
+    /// <returns>16 進なら <see langword="true"/>。</returns>
     private static bool IsHex(string digits)
         => digits.Length > 2 && digits[0] == '0' && (digits[1] is 'x' or 'X');
 
-    // 2 進の表記かどうかを判定する。
-    // digits は接尾辞を除いた表記。
-    // 2 進なら true。
+    /// <summary>2 進の表記かどうかを判定する。</summary>
+    /// <param name="digits">接尾辞を除いた表記。</param>
+    /// <returns>2 進なら <see langword="true"/>。</returns>
     private static bool IsBinary(string digits)
         => digits.Length > 2 && digits[0] == '0' && (digits[1] is 'b' or 'B') && digits[2..].All(c => c is '0' or '1');
 
-    // 8 進の表記かどうかを判定する。
-    // digits は接尾辞を除いた表記。
-    // 8 進なら true。
-    // 先頭の 0 に数字が続くものが 8 進である。
+    /// <summary>8 進の表記かどうかを判定する。</summary>
+    /// <param name="digits">接尾辞を除いた表記。</param>
+    /// <returns>8 進なら <see langword="true"/>。</returns>
+    /// <remarks>先頭の <c>0</c> に数字が続くものが 8 進である。</remarks>
     private static bool IsOctal(string digits)
         => digits.Length > 1 && digits[0] == '0' && digits.All(c => c is >= '0' and <= '7');
 
-    // 表記を、数の部分と接尾辞に分ける。
-    // text はリテラルの表記。
-    // 数の部分と接尾辞。
-    // 16 進では末尾の f は桁である。0xff を「接尾辞 ff」と読まないよう、16 進は分けない。
+    /// <summary>表記を、数の部分と接尾辞に分ける。</summary>
+    /// <param name="text">リテラルの表記。</param>
+    /// <returns>数の部分と接尾辞。</returns>
+    /// <remarks> 16 進では末尾の <c>f</c> は桁である。<c>0xff</c> を「接尾辞 ff」と読まないよう、16 進は分けない。</remarks>
     private static (string Digits, string Suffix) Split(string text)
     {
         if (IsHex(text))

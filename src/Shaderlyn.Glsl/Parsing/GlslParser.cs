@@ -7,39 +7,45 @@ using Shaderlyn.Glsl.Syntax;
 
 namespace Shaderlyn.Glsl.Parsing;
 
-// プリプロセス済みの GLSL トークン列を構文木へ組み立てるパーサ。
-// C 系の言語に共通の構文解析器 (ShaderParser) を使い、ここでは GLSL の違いだけを答える。
-// 組み込みの型と修飾子、layout(...)、インターフェースブロック、precision 文、修飾子だけの宣言である。
-// HLSL にだけある構文 (template・enum・演算子の多重定義・ビットフィールド) は読まない。
+/// <summary>プリプロセス済みの GLSL トークン列を構文木へ組み立てるパーサ。</summary>
+/// <remarks>
+/// C 系の言語に共通の構文解析器 (<see cref="ShaderParser"/>) を使い、ここでは GLSL の違いだけを答える。
+/// 組み込みの型と修飾子、<c>layout(...)</c>、インターフェースブロック、<c>precision</c> 文、修飾子だけの宣言である。
+/// HLSL にだけある構文 (template・enum・演算子の多重定義・ビットフィールド) は読まない。
+/// </remarks>
 internal sealed class GlslParser : ShaderParser
 {
-    // 語がキーワードかを決める規則。言語のバージョンが分からなければ無い (表の語はすべてキーワード)。
+    /// <summary>語がキーワードかを決める規則。言語のバージョンが分からなければ無い (表の語はすべてキーワード)。</summary>
     private readonly GlslWordRules? _rules;
 
-    // 語と、今の位置より前の #extension の数ごとの、キーワードかの答え。
+    /// <summary>語と、今の位置より前の <c>#extension</c> の数ごとの、キーワードかの答え。</summary>
     private readonly Dictionary<(string Word, int Directives), bool> _keywords = [];
 
-    // #extension の指令。出力の中の位置 (この位置から後ろのトークンに効く)、拡張の名前 (all を含む)、有効にするか。出力の中の位置の順。
-    // 無ければ、ファイルのどこかで有効にした拡張 (GlslLanguageOptions.Extensions) を見る。
+    /// <summary>
+    /// <c>#extension</c> の指令。出力の中の位置 (この位置から後ろのトークンに効く)、拡張の名前 (<c>all</c> を含む)、有効にするか。出力の中の位置の順。
+    /// 無ければ、ファイルのどこかで有効にした拡張 (<see cref="GlslLanguageOptions.Extensions"/>) を見る。
+    /// </summary>
     private readonly ImmutableArray<(int OutputIndex, string Name, bool On)> _extensionDirectives = [];
 
-    // ファイルのどこかで有効にした拡張。_extensionDirectives が無いときに見る。
+    /// <summary>ファイルのどこかで有効にした拡張。<see cref="_extensionDirectives"/> が無いときに見る。</summary>
     private readonly GlslExtensionSet _extensions = GlslExtensionSet.Empty;
 
-    // パーサを生成する。
-    // tokens はプリプロセス済みのトークン列。
+    /// <summary>パーサを生成する。</summary>
+    /// <param name="tokens">プリプロセス済みのトークン列。</param>
     public GlslParser(ImmutableArray<ShaderSyntaxToken> tokens)
         : base(tokens)
     {
     }
 
-    // 解析ツールを生成する。利用者のファイルでないヘッダの関数の中身は読み飛ばす。
-    // tokens は解析するトークン列。
-    // ownSource は解析しているファイル自身のテキスト。
-    // isUserInclude は取り込んだファイルが利用者のものかをパスから判定する。
-    // language は言語の設定。バージョンと拡張で、語がキーワードかが変わる (GlslWordRules)。
-    // directives はプリプロセッサが覚えた #version と #extension。#extension は書いた位置より後ろのトークンにだけ効く (glslang)。
-    // 渡さなければ、ファイルのどこかで有効にした拡張をどの位置でも有効とする。
+    /// <summary>解析ツールを生成する。利用者のファイルでないヘッダの関数の中身は読み飛ばす。</summary>
+    /// <param name="tokens">解析するトークン列。</param>
+    /// <param name="ownSource">解析しているファイル自身のテキスト。</param>
+    /// <param name="isUserInclude">取り込んだファイルが利用者のものかをパスから判定する。</param>
+    /// <param name="language">言語の設定。バージョンと拡張で、語がキーワードかが変わる (<see cref="GlslWordRules"/>)。</param>
+    /// <param name="directives">
+    /// プリプロセッサが覚えた <c>#version</c> と <c>#extension</c>。<c>#extension</c> は書いた位置より後ろのトークンにだけ効く (glslang)。
+    /// 渡さなければ、ファイルのどこかで有効にした拡張をどの位置でも有効とする。
+    /// </param>
     public GlslParser(
         ImmutableArray<ShaderSyntaxToken> tokens,
         SourceText? ownSource,
@@ -60,7 +66,7 @@ internal sealed class GlslParser : ShaderParser
             : null;
     }
 
-    // 今の位置で拡張が有効か。今の位置より前の、最後のその拡張 (か all) の #extension で決まる。
+    /// <summary>今の位置で拡張が有効か。今の位置より前の、最後のその拡張 (か <c>all</c>) の <c>#extension</c> で決まる。</summary>
     private bool IsExtensionOnHere(string name)
     {
         if (_extensionDirectives.IsEmpty)
@@ -86,7 +92,7 @@ internal sealed class GlslParser : ShaderParser
         return on;
     }
 
-    // 今の位置より前にある #extension の数。
+    /// <summary>今の位置より前にある <c>#extension</c> の数。</summary>
     private int DirectivesBefore()
     {
         int count = 0;
@@ -99,9 +105,12 @@ internal sealed class GlslParser : ShaderParser
         return count;
     }
 
-    // 語が、言語のバージョンと有効にした拡張でキーワードかを判定する。4.00 より前の sample や、拡張を有効にしていない rayPayloadEXT は名前である。
-    // word は語。
-    // キーワードなら true。予約語は名前として読む (誤りは別に報告する)。
+    /// <summary>
+    /// 語が、言語のバージョンと有効にした拡張でキーワードかを判定する。
+    /// 4.00 より前の <c>sample</c> や、拡張を有効にしていない <c>rayPayloadEXT</c> は名前である。
+    /// </summary>
+    /// <param name="word">語。</param>
+    /// <returns>キーワードなら <see langword="true"/>。予約語は名前として読む (誤りは別に報告する)。</returns>
     private bool IsKeyword(string word)
     {
         if (_rules is null)
@@ -119,31 +128,46 @@ internal sealed class GlslParser : ShaderParser
         return keyword;
     }
 
+    /// <inheritdoc/>
     protected override string UnavailableSubject => "GLSL";
 
+    /// <inheritdoc/>
     protected override bool AcceptsEnums => false;
 
+    /// <inheritdoc/>
     protected override bool AcceptsTemplates => false;
 
+    /// <inheritdoc/>
     protected override bool AcceptsOperatorOverloading => false;
 
+    /// <inheritdoc/>
     protected override bool AcceptsBitfields => false;
 
+    /// <inheritdoc/>
     protected override bool AcceptsArrayTypes => true;
 
-    // 文の属性 (GL_EXT_control_flow_attributes) に要る拡張と値を検査するため。
+    /// <inheritdoc/>
+    /// <remarks>文の属性 (GL_EXT_control_flow_attributes) に要る拡張と値を検査するため。</remarks>
     protected override bool KeepsDoubleBracketAttributes => true;
 
-    // glslang の single_declaration の fully_specified_type だけの形 (declarationWithoutName)。
+    /// <inheritdoc/>
+    /// <remarks>glslang の single_declaration の fully_specified_type だけの形 (declarationWithoutName)。</remarks>
     protected override bool AcceptsDeclarationWithoutName => true;
 
-    // レイトレーシングの ignoreIntersectionEXT; / terminateRayEXT; (GL_EXT_ray_tracing)、demote; (GL_EXT_demote_to_helper_invocation)、terminateInvocation; (GL_EXT_terminate_invocation)。
+    /// <inheritdoc/>
+    /// <remarks>
+    /// レイトレーシングの <c>ignoreIntersectionEXT;</c> / <c>terminateRayEXT;</c> (GL_EXT_ray_tracing)、
+    /// <c>demote;</c> (GL_EXT_demote_to_helper_invocation)、<c>terminateInvocation;</c> (GL_EXT_terminate_invocation)。
+    /// </remarks>
     protected override bool IsLanguageJumpKeyword(string text)
         => text is "ignoreIntersectionEXT" or "terminateRayEXT" or "demote" or "terminateInvocation" && IsKeyword(text);
 
-    // glslang 16.6.0 の字句解析と同じ。整数は u・l・s をこの順に組み合わせたもの (u、ul、us、uls、l、s)。
-    // 浮動小数点数は f、lf (double)、hf (float16_t) と、8 ビットの浮動小数点数の fe2m1 などである。
-    // 小数点も指数も無い 1f は誤り (glslang の「float literal needs a decimal point or exponent」)。
+    /// <inheritdoc/>
+    /// <remarks>
+    /// glslang 16.6.0 の字句解析と同じ。整数は <c>u</c>・<c>l</c>・<c>s</c> をこの順に組み合わせたもの (<c>u</c>、<c>ul</c>、<c>us</c>、<c>uls</c>、<c>l</c>、<c>s</c>)。
+    /// 浮動小数点数は <c>f</c>、<c>lf</c> (<c>double</c>)、<c>hf</c> (<c>float16_t</c>) と、8 ビットの浮動小数点数の <c>fe2m1</c> などである。
+    /// 小数点も指数も無い <c>1f</c> は誤り (glslang の「float literal needs a decimal point or exponent」)。
+    /// </remarks>
     protected override bool IsNumericSuffixAccepted(string suffix, bool floating)
     {
         string lower = suffix.ToLowerInvariant();
@@ -153,30 +177,43 @@ internal sealed class GlslParser : ShaderParser
             : lower is "u" or "ul" or "us" or "uls" or "l" or "s";
     }
 
-    // そのトークン列が、文・宣言として過不足なく閉じているかを判定する。
-    // tokens は判定するトークン列。
-    // 閉じていれば true。
+    /// <summary>そのトークン列が、文・宣言として過不足なく閉じているかを判定する。</summary>
+    /// <param name="tokens">判定するトークン列。</param>
+    /// <returns>閉じていれば <see langword="true"/>。</returns>
     public static bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens)
         => IsCompleteUnits(tokens, static t => new GlslParser(t));
 
+    /// <inheritdoc/>
     protected override bool IsBuiltInTypeName(string name) => GlslKeywords.IsBuiltInType(name) && IsKeyword(name);
 
-    // 型の引数を取る型 (coopmat<…>(x)、vector<float, 5>(x)) の値の作成を、比較の連なりと取り違えないために使う。
+    /// <inheritdoc/>
+    /// <remarks>型の引数を取る型 (<c>coopmat&lt;…&gt;(x)</c>、<c>vector&lt;float, 5&gt;(x)</c>) の値の作成を、比較の連なりと取り違えないために使う。</remarks>
     protected override bool IsBuiltInTemplateTypeName(string name) => GlslKeywords.ParameterizedTypes.Contains(name) && IsKeyword(name);
 
+    /// <inheritdoc/>
     protected override bool ReadsTypeNameCallAsExpression => true;
 
+    /// <inheritdoc/>
     protected override bool TakesParenthesizedTypeArguments(string name) => name == "spirv_type" && IsKeyword(name);
 
-    // nonuniformEXT は修飾子 (nonuniformEXT in vec4 v;) にも、値に付ける関数のような書き方 (nonuniformEXT(i)) にもなる。開き括弧が続けば式として読む。
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>nonuniformEXT</c> は修飾子 (<c>nonuniformEXT in vec4 v;</c>) にも、値に付ける関数のような書き方 (<c>nonuniformEXT(i)</c>) にもなる。
+    /// 開き括弧が続けば式として読む。
+    /// </remarks>
     protected override bool IsDeclarationModifier(string text)
         => GlslKeywords.Qualifiers.Contains(text) && IsKeyword(text) && !(text == "nonuniformEXT" && Peek(1).Kind == ShaderSyntaxKind.OpenParenToken);
 
+    /// <inheritdoc/>
     protected override bool IsTypePrefixModifier(string text) => false;
 
+    /// <inheritdoc/>
     protected override bool IsParameterModifier(string text) => false;
 
-    // layout(...) と、GL_EXT_spirv_intrinsics の spirv_decorate(...) などを括弧ごと修飾子として読む。中の値は構文木にしない。
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>layout(...)</c> と、GL_EXT_spirv_intrinsics の <c>spirv_decorate(...)</c> などを括弧ごと修飾子として読む。中の値は構文木にしない。
+    /// </remarks>
     protected override bool TryParseModifierGroup(ImmutableArray<ShaderSyntaxToken>.Builder modifiers)
     {
         if (!IsQualifierGroup(Current.Text) || Peek(1).Kind != ShaderSyntaxKind.OpenParenToken)
@@ -205,6 +242,7 @@ internal sealed class GlslParser : ShaderParser
         return true;
     }
 
+    /// <inheritdoc/>
     protected override DeclarationSyntax? TryParseLanguageDeclaration()
     {
         // precision highp float;
@@ -248,10 +286,10 @@ internal sealed class GlslParser : ShaderParser
         return null;
     }
 
-    // 今の位置から、修飾子 (1 語と layout(...)) の並びを読み進めずに数える。
-    // hasBlockQualifier はインターフェースブロックを作る修飾子があったか。
-    // modifierCount は修飾子の数。
-    // 修飾子の並びの直後のトークンの、今の位置からの距離。
+    /// <summary>今の位置から、修飾子 (1 語と <c>layout(...)</c>) の並びを読み進めずに数える。</summary>
+    /// <param name="hasBlockQualifier">インターフェースブロックを作る修飾子があったか。</param>
+    /// <param name="modifierCount">修飾子の数。</param>
+    /// <returns>修飾子の並びの直後のトークンの、今の位置からの距離。</returns>
     private int SkipModifiersAhead(out bool hasBlockQualifier, out int modifierCount)
     {
         hasBlockQualifier = false;
@@ -304,21 +342,30 @@ internal sealed class GlslParser : ShaderParser
         }
     }
 
-    // 括弧に値を取る修飾子か (GlslKeywords.QualifierGroups と、関数と宣言に付く GL_EXT_spirv_intrinsics の指定)。
-    // text はトークンの文字列。
-    // そうなら true。
-    // spirv_instruction(...) は関数の宣言の前に、spirv_execution_mode(...) は修飾子だけの宣言として書く。
-    // どちらも宣言の修飾子として読めば、それぞれ関数の宣言と、読み飛ばす宣言になる。
+    /// <summary>括弧に値を取る修飾子か (<see cref="GlslKeywords.QualifierGroups"/> と、関数と宣言に付く GL_EXT_spirv_intrinsics の指定)。</summary>
+    /// <param name="text">トークンの文字列。</param>
+    /// <returns>そうなら <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <c>spirv_instruction(...)</c> は関数の宣言の前に、<c>spirv_execution_mode(...)</c> は修飾子だけの宣言として書く。
+    /// どちらも宣言の修飾子として読めば、それぞれ関数の宣言と、読み飛ばす宣言になる。
+    /// </remarks>
     private bool IsQualifierGroup(string text)
         => (GlslKeywords.QualifierGroups.Contains(text) || text is "spirv_instruction" or "spirv_execution_mode" or "spirv_execution_mode_id")
            && IsKeyword(text);
 
-    // インターフェースブロックを読む。
-    // 読んだ宣言。
-    // インスタンスの名前があるブロック (uniform UBO { mat4 m; } ubo;) は、構造体の宣言として読む。
-    // 構造体とそれに続けて宣言した変数 (struct UBO { mat4 m; } ubo;) と同じく、ubo.m で使うからである。
-    // 最後の修飾子をキーワードに、それより前の修飾子を StructDeclarationSyntax.Modifiers に置く。
-    // インスタンスの名前が無いブロックは、メンバーがそのまま外側の名前になる (HLSL の cbuffer と同じ)。InterfaceBlockDeclarationSyntax として読む。
+    /// <summary>インターフェースブロックを読む。</summary>
+    /// <returns>読んだ宣言。</returns>
+    /// <remarks>
+    /// <para>
+    /// インスタンスの名前があるブロック (<c>uniform UBO { mat4 m; } ubo;</c>) は、構造体の宣言として読む。
+    /// 構造体とそれに続けて宣言した変数 (<c>struct UBO { mat4 m; } ubo;</c>) と同じく、<c>ubo.m</c> で使うからである。
+    /// 最後の修飾子をキーワードに、それより前の修飾子を <see cref="StructDeclarationSyntax.Modifiers"/> に置く。
+    /// </para>
+    /// <para>
+    /// インスタンスの名前が無いブロックは、メンバーがそのまま外側の名前になる (HLSL の <c>cbuffer</c> と同じ)。
+    /// <see cref="InterfaceBlockDeclarationSyntax"/> として読む。
+    /// </para>
+    /// </remarks>
     private DeclarationSyntax ParseInterfaceBlock()
     {
         ImmutableArray<ShaderSyntaxToken> modifiers = ParseModifiers();
@@ -362,8 +409,8 @@ internal sealed class GlslParser : ShaderParser
         return new InterfaceBlockDeclarationSyntax(modifiers, name, openBrace, members, closeBrace, semicolon);
     }
 
-    // セミコロンまでを、構文木にしない宣言として読む。
-    // 読んだトークンを持つ宣言。
+    /// <summary>セミコロンまでを、構文木にしない宣言として読む。</summary>
+    /// <returns>読んだトークンを持つ宣言。</returns>
     private IncompleteDeclarationSyntax SkipToSemicolon()
     {
         ImmutableArray<ShaderSyntaxToken>.Builder tokens = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();

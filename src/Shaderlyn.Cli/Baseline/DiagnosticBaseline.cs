@@ -6,56 +6,71 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Cli.Baseline;
 
-// ベースラインに記録される指摘 1 種類分。
-// 行番号は記録しない。無関係な行を 1 行足しただけでベースラインが総崩れになるようでは、既存プロジェクトへの導入という目的を果たせない。代わりに、指摘が出ている行の内容を正規化した指紋で照合する。
+/// <summary>ベースラインに記録される指摘 1 種類分。</summary>
+/// <remarks>
+/// 行番号は記録しない。
+/// 無関係な行を 1 行足しただけでベースラインが総崩れになるようでは、
+/// 既存プロジェクトへの導入という目的を果たせない。
+/// 代わりに、指摘が出ている行の内容を正規化した指紋で照合する。
+/// </remarks>
 internal sealed class BaselineEntry
 {
-    // ルール ID。
+    /// <summary>ルール ID。</summary>
     [JsonPropertyName("rule")]
     public string Rule { get; set; } = string.Empty;
 
-    // ベースラインファイルからの相対パス。
-    // 相対パスにするのは、ベースラインをバージョン管理へ入れるためである。絶対パスを記録すると、別のマシンやランナーで一切照合できない。
+    /// <summary>ベースラインファイルからの相対パス。</summary>
+    /// <remarks>相対パスにするのは、ベースラインをバージョン管理へ入れるためである。絶対パスを記録すると、別のマシンやランナーで一切照合できない。</remarks>
     [JsonPropertyName("file")]
     public string File { get; set; } = string.Empty;
 
-    // 指摘が出ている行の内容を正規化した指紋。
+    /// <summary>指摘が出ている行の内容を正規化した指紋。</summary>
     [JsonPropertyName("snippet")]
     public string Snippet { get; set; } = string.Empty;
 
-    // 同じ指紋で記録された件数。
-    // 同じ内容の行が同じファイルに複数あると指紋が一致する。件数を持たないと、そのうち 1 件を直しても残りが抑制され続ける。
+    /// <summary>同じ指紋で記録された件数。</summary>
+    /// <remarks>同じ内容の行が同じファイルに複数あると指紋が一致する。件数を持たないと、そのうち 1 件を直しても残りが抑制され続ける。</remarks>
     [JsonPropertyName("count")]
     public int Count { get; set; } = 1;
 }
 
-// ベースラインファイルの内容。
+/// <summary>ベースラインファイルの内容。</summary>
 internal sealed class BaselineDocument
 {
-    // ベースラインの書式のバージョン。
+    /// <summary>ベースラインの書式のバージョン。</summary>
     [JsonPropertyName("version")]
     public int Version { get; set; } = DiagnosticBaseline.SupportedVersion;
 
-    // 記録された指摘。
+    /// <summary>記録された指摘。</summary>
     [JsonPropertyName("entries")]
     public List<BaselineEntry> Entries { get; set; } = [];
 }
 
-// ベースラインの入出力に使う JSON の型情報。
-// Native AOT ではリフレクションによる直列化が使えないため、ソース生成された型情報を使う。
+/// <summary>ベースラインの入出力に使う JSON の型情報。</summary>
+/// <remarks> Native AOT ではリフレクションによる直列化が使えないため、ソース生成された型情報を使う。</remarks>
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(BaselineDocument))]
 internal sealed partial class BaselineJsonContext : JsonSerializerContext;
 
-// 既存の指摘を凍結し、新規に混入したものだけを報告する仕組み。
-// 既存プロジェクトへ静的解析を導入するには、これが無いと始まらない。数百件の指摘が出る状態で「すべて直してから導入する」のは現実的でなく、かといって指摘を放置したまま運用しても新規の混入に気づけない。
-// ベースラインはバージョン管理へ入れることを前提としている。そのためパスは相対で記録し、内容の順序も決定的にする。実行のたびに差分が出るファイルはバージョン管理に置けない。
+/// <summary>既存の指摘を凍結し、新規に混入したものだけを報告する仕組み。</summary>
+/// <remarks>
+/// <para>
+/// 既存プロジェクトへ静的解析を導入するには、これが無いと始まらない。
+/// 数百件の指摘が出る状態で「すべて直してから導入する」のは現実的でなく、
+/// かといって指摘を放置したまま運用しても新規の混入に気づけない。
+/// </para>
+/// <para>
+/// ベースラインはバージョン管理へ入れることを前提としている。
+/// そのためパスは相対で記録し、内容の順序も決定的にする。
+/// 実行のたびに差分が出るファイルはバージョン管理に置けない。
+/// </para>
+/// </remarks>
 internal sealed class DiagnosticBaseline
 {
-    // このツールが理解するベースラインの書式のバージョン。
+    /// <summary>このツールが理解するベースラインの書式のバージョン。</summary>
     public const int SupportedVersion = 1;
 
-    // ベースラインファイルの既定の名前。
+    /// <summary>ベースラインファイルの既定の名前。</summary>
     public const string FileName = ".shaderlyn-baseline.json";
 
     private readonly Dictionary<string, int> _remaining;
@@ -67,14 +82,14 @@ internal sealed class DiagnosticBaseline
         _baseDirectory = baseDirectory;
     }
 
-    // 記録されている指摘の総数。
+    /// <summary>記録されている指摘の総数。</summary>
     public int TotalCount { get; private init; }
 
-    // ベースラインファイルを読み込む。
-    // filePath はベースラインファイルのパス。
-    // error は読み込みに失敗した場合の説明。
-    // 読み込んだベースライン。失敗した場合は null。
-    // 読み込みの失敗を握り潰してはならない。ベースラインが読めていないことに気づかないまま実行すると、抑制されるはずの指摘が大量に出るか、逆に「新規の指摘が無い」と誤解する状態になる。
+    /// <summary>ベースラインファイルを読み込む。</summary>
+    /// <param name="filePath">ベースラインファイルのパス。</param>
+    /// <param name="error">読み込みに失敗した場合の説明。</param>
+    /// <returns>読み込んだベースライン。失敗した場合は <see langword="null"/>。</returns>
+    /// <remarks>読み込みの失敗を握り潰してはならない。ベースラインが読めていないことに気づかないまま実行すると、抑制されるはずの指摘が大量に出るか、逆に「新規の指摘が無い」と誤解する状態になる。</remarks>
     public static DiagnosticBaseline? Load(string filePath, out string? error)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -119,10 +134,10 @@ internal sealed class DiagnosticBaseline
         }
     }
 
-    // ベースラインに記録されていない指摘だけを残す。
-    // diagnostics は対象の診断。
-    // 新規に混入した診断。
-    // 同じ指紋が複数記録されている場合、その件数までを抑制する。件数を超えた分は新規として報告する。
+    /// <summary>ベースラインに記録されていない指摘だけを残す。</summary>
+    /// <param name="diagnostics">対象の診断。</param>
+    /// <returns>新規に混入した診断。</returns>
+    /// <remarks>同じ指紋が複数記録されている場合、その件数までを抑制する。件数を超えた分は新規として報告する。</remarks>
     public ImmutableArray<Diagnostic> Filter(ImmutableArray<Diagnostic> diagnostics)
     {
         Dictionary<string, int> budget = new(_remaining, StringComparer.Ordinal);
@@ -144,11 +159,11 @@ internal sealed class DiagnosticBaseline
         return kept.ToImmutable();
     }
 
-    // 診断からベースラインファイルの内容を組み立てる。
-    // diagnostics は記録する診断。
-    // filePath はベースラインファイルのパス。相対パスの基点になる。
-    // 書き出す JSON。
-    // 出力は決定的に並べる。実行のたびに差分が出るファイルはバージョン管理に置けない。
+    /// <summary>診断からベースラインファイルの内容を組み立てる。</summary>
+    /// <param name="diagnostics">記録する診断。</param>
+    /// <param name="filePath">ベースラインファイルのパス。相対パスの基点になる。</param>
+    /// <returns>書き出す JSON。</returns>
+    /// <remarks>出力は決定的に並べる。実行のたびに差分が出るファイルはバージョン管理に置けない。</remarks>
     public static string CreateContent(ImmutableArray<Diagnostic> diagnostics, string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -192,9 +207,9 @@ internal sealed class DiagnosticBaseline
         return JsonSerializer.Serialize(document, BaselineJsonContext.Default.BaselineDocument);
     }
 
-    // ベースラインファイルの置かれたフォルダーを求める。
-    // filePath はベースラインファイルのパス。
-    // 基点となるフォルダー。
+    /// <summary>ベースラインファイルの置かれたフォルダーを求める。</summary>
+    /// <param name="filePath">ベースラインファイルのパス。</param>
+    /// <returns>基点となるフォルダー。</returns>
     private static string GetBaseDirectory(string filePath)
         => Path.GetDirectoryName(Path.GetFullPath(filePath)) ?? Directory.GetCurrentDirectory();
 
@@ -207,10 +222,11 @@ internal sealed class DiagnosticBaseline
     private static string CreateKey(string ruleId, string relativePath, string snippet)
         => $"{ruleId}\0{relativePath}\0{snippet}";
 
-    // パスをベースラインファイルからの相対に直す。
-    // baseDirectory は基点となるフォルダー。
-    // 相対パス。区切りは / に統一する。
-    // 区切り文字を統一するのは、Windows で作ったベースラインをLinux のランナーで照合できるようにするためである。
+    /// <summary>パスをベースラインファイルからの相対に直す。</summary>
+    /// <param name="path">対象のパス。</param>
+    /// <param name="baseDirectory">基点となるフォルダー。</param>
+    /// <returns>相対パス。区切りは <c>/</c> に統一する。</returns>
+    /// <remarks>区切り文字を統一するのは、Windows で作ったベースラインをLinux のランナーで照合できるようにするためである。</remarks>
     private static string GetRelativePath(string path, string baseDirectory)
     {
         try
@@ -223,9 +239,9 @@ internal sealed class DiagnosticBaseline
         }
     }
 
-    // 指摘が出ている行の内容から指紋を計算する。
-    // 16 桁の 16 進数。
-    // SARIF の partialFingerprints と同じ計算を使う。別々に計算すると、片方だけが一致しなくなるという分かりにくい挙動になる。
+    /// <summary>指摘が出ている行の内容から指紋を計算する。</summary>
+    /// <returns>16 桁の 16 進数。</returns>
+    /// <remarks> SARIF の <c>partialFingerprints</c> と同じ計算を使う。別々に計算すると、片方だけが一致しなくなるという分かりにくい挙動になる。</remarks>
     private static string ComputeSnippet(Diagnostic diagnostic)
         => DiagnosticFingerprint.ComputeSnippetHash(diagnostic);
 }

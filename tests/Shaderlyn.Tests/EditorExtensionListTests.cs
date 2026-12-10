@@ -4,14 +4,19 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Tests;
 
-// エディタの拡張機能が対象にする拡張子が、言語サーバーの解析する拡張子と揃っていることの試験。
-// 拡張子の一覧は、サーバー (各環境の Extensions と ShaderSourceKinds)、VS Code (documentSelector)、Visual Studio (ShaderContentType)、Rider (shaderExtensions) の 4 か所に別々に書いてある。
-// 1 か所だけ増やし忘れると、そのエディタでだけ指摘が出なくなり、気づきにくい。
+/// <summary>エディタの拡張機能が対象にする拡張子が、言語サーバーの解析する拡張子と揃っていることの試験。</summary>
+/// <remarks>
+/// 拡張子の一覧は、サーバー (各環境の Extensions と ShaderSourceKinds)、VS Code (documentSelector)、
+/// Visual Studio (ShaderContentType)、Rider (shaderExtensions) の 4 か所に別々に書いてある。
+/// 1 か所だけ増やし忘れると、そのエディタでだけ指摘が出なくなり、気づきにくい。
+/// </remarks>
 public partial class EditorExtensionListTests
 {
-    // サーバーは解析するが、エディタでは対象にしない拡張子。
-    // .mesh (GLSL のメッシュシェーダー) は Unity のメッシュのアセットと同じ拡張子なので、エディタでは選ばない(environment: glsl を指定した CLI でだけ解析する。
-    // docs/guide/environments/glsl.md)。
+    /// <summary>サーバーは解析するが、エディタでは対象にしない拡張子。</summary>
+    /// <remarks>
+    /// <c>.mesh</c> (GLSL のメッシュシェーダー) は Unity のメッシュのアセットと同じ拡張子なので、エディタでは選ばない
+    /// (<c>environment: glsl</c> を指定した CLI でだけ解析する。docs/guide/environments/glsl.md)。
+    /// </remarks>
     private static readonly string[] EditorExcluded = [".mesh"];
 
     [Fact]
@@ -85,15 +90,15 @@ public partial class EditorExtensionListTests
     private static string[] Normalize(IEnumerable<string> extensions)
         => [.. extensions.Select(e => "." + e.Trim().TrimStart('.').ToLowerInvariant()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
-    // documentSelector の pattern: "**/*.shader" と pattern: "**/*.{a,b}"。
+    /// <summary>documentSelector の <c>pattern: "**/*.shader"</c> と <c>pattern: "**/*.{a,b}"</c>。</summary>
     [GeneratedRegex(""""pattern:\s*"\*\*/\*\.(?:\{([^}]*)\}|([A-Za-z0-9]+))"""")]
     private static partial Regex VSCodePattern();
 
-    // [FileExtension(".shader")]。
+    /// <summary><c>[FileExtension(".shader")]</c>。</summary>
     [GeneratedRegex("""\[FileExtension\("([^"]+)"\)\]""")]
     private static partial Regex VisualStudioPattern();
 
-    // private val shaderExtensions = setOf(...) の中身。
+    /// <summary><c>private val shaderExtensions = setOf(...)</c> の中身。</summary>
     [GeneratedRegex("""shaderExtensions\s*=\s*setOf\(([^)]*)\)""")]
     private static partial Regex RiderSetPattern();
 

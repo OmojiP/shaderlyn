@@ -6,8 +6,8 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cookbook;
 
-// 必ず取り込むべきヘッダがあることを確かめる。
-// 取り込んだ先が取り込んだものも数える。自社のヘッダをまとめて配る構成では、利用者が書くのは 1 行だけになる。問いは「最終的にそのコードが入っているか」なので、辿り着けていれば満たされている。
+/// <summary>必ず取り込むべきヘッダがあることを確かめる。</summary>
+/// <remarks>取り込んだ先が取り込んだものも数える。自社のヘッダをまとめて配る構成では、利用者が書くのは 1 行だけになる。問いは「最終的にそのコードが入っているか」なので、辿り着けていれば満たされている。</remarks>
 public sealed class RequiredIncludeAnalyzer(params string[] required) : DiagnosticAnalyzer
 {
     private readonly ImmutableArray<string> _required = [.. required];

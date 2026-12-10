@@ -10,9 +10,17 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// ルールが添える修正 (Core.Diagnostics.DiagnosticFix) を、言語サーバーのコードアクションとして受け取り、当ててみる。
-// 当てた後の文と、当てた後にその指摘が消えることの両方を確認する。文だけを比べると、修正したつもりで別の誤りを作る修正 (差し込む位置のずれなど) を見逃す。
-// 指摘が消えたかは CLI で解析し直して確認する。言語サーバーは構文の結果と意味解析の結果を 2 回に分けて送るので、「来ない」ことを通知で待つと、意味解析の前の通知を見て通ってしまう。
+/// <summary>ルールが添える修正 (<see cref="Core.Diagnostics.DiagnosticFix"/>) を、言語サーバーのコードアクションとして受け取り、当ててみる。</summary>
+/// <remarks>
+/// <para>
+/// 当てた後の文と、当てた後にその指摘が消えることの両方を確認する。
+/// 文だけを比べると、修正したつもりで別の誤りを作る修正 (差し込む位置のずれなど) を見逃す。
+/// </para>
+/// <para>
+/// 指摘が消えたかは CLI で解析し直して確認する。言語サーバーは構文の結果と意味解析の結果を 2 回に分けて送るので、
+/// 「来ない」ことを通知で待つと、意味解析の前の通知を見て通ってしまう。
+/// </para>
+/// </remarks>
 public sealed class CodeFixTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -102,9 +110,12 @@ public sealed class CodeFixTests : IDisposable
         Assert.DoesNotContain(ruleId, await AnalyzeIdsAsync(path));
     }
 
-    // 重なった BOM を消す修正 (UN0002)。ファイルから読んだときのテキストで確認する。
-    // SourceText は先頭の U+FEFF を 1 つ取り除くので、残っているのが重なった分である。
-    // 言語サーバーが受け取る文はエディタが BOM を外した後のものだが、そこからもう 1 つ取り除いてしまうため、言語サーバーでは UN0002 が出ない (別の不具合。この修正の試験はファイルの側で行う)。
+    /// <summary>重なった BOM を消す修正 (UN0002)。ファイルから読んだときのテキストで確認する。</summary>
+    /// <remarks>
+    /// <see cref="SourceText"/> は先頭の U+FEFF を 1 つ取り除くので、残っているのが重なった分である。
+    /// 言語サーバーが受け取る文はエディタが BOM を外した後のものだが、そこからもう 1 つ取り除いてしまうため、
+    /// 言語サーバーでは UN0002 が出ない (別の不具合。この修正の試験はファイルの側で行う)。
+    /// </remarks>
     [Fact]
     public void 重なったBOMを消す修正を添える()
     {
@@ -120,7 +131,7 @@ public sealed class CodeFixTests : IDisposable
         Assert.Equal(string.Empty, replacement.NewText);
     }
 
-    // LSP の編集の並びを、後ろから当てる。
+    /// <summary>LSP の編集の並びを、後ろから当てる。</summary>
     private static string Apply(string source, JsonElement edits)
     {
         List<(int Start, int End, string Text)> replacements = [];
@@ -139,7 +150,7 @@ public sealed class CodeFixTests : IDisposable
         return source;
     }
 
-    // 行と桁 (UTF-16) から、文字列の中の位置を求める。
+    /// <summary>行と桁 (UTF-16) から、文字列の中の位置を求める。</summary>
     private static int Offset(string source, JsonElement position)
     {
         int line = position.GetProperty("line").GetInt32();
@@ -153,7 +164,7 @@ public sealed class CodeFixTests : IDisposable
         return offset + position.GetProperty("character").GetInt32();
     }
 
-    // ファイルを CLI で解析し、指摘の ID を返す。
+    /// <summary>ファイルを CLI で解析し、指摘の ID を返す。</summary>
     private static async Task<string[]> AnalyzeIdsAsync(string path)
     {
         StringWriter output = new();

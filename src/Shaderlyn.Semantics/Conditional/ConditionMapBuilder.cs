@@ -7,17 +7,12 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Semantics.Conditional;
 
-// 既定の構成とシンボルバリアントを突き合わせて、出現条件の索引を組み立てる。
-// バリアントごとの突き合わせは、それぞれ独立した制約を与える。あるノードがバリアント K1 に無ければ「K1 が無効なときだけ存在する」、バリアント K2 にも無ければ「K2 が無効なときだけ存在する」。
-// 両方を満たす必要があるので、条件は論理積で重ねる。
-// 組み立ては呼ばれたときだけ行う。条件を見ないルールに費用を負わせないためである。
+/// <summary>既定の構成とバリアントの木を比較し、ノードの出現条件を組み立てる。</summary>
+/// <remarks>複数のバリアントとの比較で得た制約は論理積で結合する。</remarks>
 internal static class ConditionMapBuilder
 {
-    // 出現条件の索引を組み立てる。
-    // programs は既定の構成で解析したコードブロック。
-    // variants はシンボルを 1 つ有効にして解析したコードブロック。
-    // isUserFile は利用者が書いたヘッダかを答える処理。そのヘッダの文・宣言も、構成で中身が変われば選択肢にする (ConditionalMerge)。
-    // 組み立てた索引。
+    /// <summary>コードブロックごとの出現条件と、統合木に追加するノードを収集する。</summary>
+    /// <remarks><paramref name="isUserFile"/> が対象とするヘッダの文や宣言も、構成で形が変わる場合は統合に含める。</remarks>
     public static ConditionMap Build(
         ImmutableArray<AnalyzedProgram> programs,
         ImmutableArray<AnalyzedProgram> variants,
@@ -116,9 +111,9 @@ internal static class ConditionMapBuilder
             tokenRegions);
     }
 
-    // 木の根から、その木のコードブロックを引く表を作る。
-    // programs は既定の構成とバリアントの木。
-    // 根からコードブロックへの表。
+    /// <summary>木の根から、その木のコードブロックを引く表を作る。</summary>
+    /// <param name="programs">既定の構成とバリアントの木。</param>
+    /// <returns>根からコードブロックへの表。</returns>
     private static Dictionary<SyntaxNode, (int Start, string? Kernel)> CollectBlocks(ImmutableArray<AnalyzedProgram> programs)
     {
         Dictionary<SyntaxNode, (int Start, string? Kernel)> blocks = new(ReferenceEqualityComparer.Instance);
@@ -131,17 +126,26 @@ internal static class ConditionMapBuilder
         return blocks;
     }
 
-    // 突き合わせが、定義ごとに複製した文を取り違えうる位置を求める。
-    // baseline は既定の構成の木。
-    // variant はバリアントの木。
-    // hoistedLocations は木ごとの、複製した文の位置。
-    // hoisted は複製した文のトークン。
-    // uncopiedIndex は木ごとの、複製していないトークンの位置 (IndexUncopiedTokens)。1 度だけ作る。
-    // 取り違えうる位置。
-    // 一方の木では複製してあり、もう一方の木では同じ位置に複製していない文がある位置だけである。そこでは、1 つの文がどの複製と対応するかが位置からは決まらない。
-    // 取り違えると、ある構成に存在する宣言に「その構成には無い」条件が付く(multi_compile _A _B で、_B の木の float4 d が既定の木の float3 d と対応した)。
-    // 両方の木で複製してあれば、複製どうしが同じ順に並ぶので取り違えない。片方の木にしか文が無ければ (#ifdef _B の中で使った場合など)、その文は片方の構成にしか無いという突き合わせの結果が正しい。
-    // 捨てると _B の条件が消える。
+    /// <summary>突き合わせが、定義ごとに複製した文を取り違えうる位置を求める。</summary>
+    /// <param name="baseline">既定の構成の木。</param>
+    /// <param name="variant">バリアントの木。</param>
+    /// <param name="hoistedLocations">木ごとの、複製した文の位置。</param>
+    /// <param name="hoisted">複製した文のトークン。</param>
+    /// <param name="uncopiedIndex">木ごとの、複製していないトークンの位置 (<see cref="IndexUncopiedTokens"/>)。1 度だけ作る。</param>
+    /// <returns>取り違えうる位置。</returns>
+    /// <remarks>
+    /// <para>
+    /// 一方の木では複製してあり、もう一方の木では同じ位置に複製していない文がある位置だけである。
+    /// そこでは、1 つの文がどの複製と対応するかが位置からは決まらない。
+    /// 取り違えると、ある構成に存在する宣言に「その構成には無い」条件が付く
+    /// (<c>multi_compile _A _B</c> で、<c>_B</c> の木の <c>float4 d</c> が既定の木の <c>float3 d</c> と対応した)。
+    /// </para>
+    /// <para>
+    /// 両方の木で複製してあれば、複製どうしが同じ順に並ぶので取り違えない。
+    /// 片方の木にしか文が無ければ (<c>#ifdef _B</c> の中で使った場合など)、
+    /// その文は片方の構成にしか無いという突き合わせの結果が正しい。捨てると <c>_B</c> の条件が消える。
+    /// </para>
+    /// </remarks>
     private static List<Location> FindAmbiguousCopies(
         AnalyzedProgram baseline,
         AnalyzedProgram variant,
@@ -179,11 +183,14 @@ internal static class ConditionMapBuilder
         }
     }
 
-    // 複製していないトークンの位置を、ファイルごとに始まりの順で並べる (HasUncopiedTokens)。
-    // tokens は展開後のトークン列。
-    // hoisted は複製した文のトークン。
-    // ファイルから、トークンの始まりと終わりの並び (始まりの順)。
-    // 以前は、複製した文の位置ごとに相手の木のトークンをすべて調べていた。HDRP の LayeredLit.shader は構成の木が百を超え、複製した文も多いので、この判定が解析の時間の 2 割を超えていた。
+    /// <summary>複製していないトークンの位置を、ファイルごとに始まりの順で並べる (<see cref="HasUncopiedTokens"/>)。</summary>
+    /// <param name="tokens">展開後のトークン列。</param>
+    /// <param name="hoisted">複製した文のトークン。</param>
+    /// <returns>ファイルから、トークンの始まりと終わりの並び (始まりの順)。</returns>
+    /// <remarks>
+    /// 以前は、複製した文の位置ごとに相手の木のトークンをすべて調べていた。
+    /// HDRP の LayeredLit.shader は構成の木が百を超え、複製した文も多いので、この判定が解析の時間の 2 割を超えていた。
+    /// </remarks>
     private static Dictionary<SourceText, (int[] Starts, int[] Ends)> IndexUncopiedTokens(
         ImmutableArray<ShaderSyntaxToken> tokens,
         Dictionary<ShaderSyntaxToken, HoistedToken> hoisted)
@@ -217,10 +224,10 @@ internal static class ConditionMapBuilder
         return index;
     }
 
-    // その位置に、複製していないトークンがあるかを判定する。
-    // index は複製していないトークンの位置 (IndexUncopiedTokens)。
-    // location は調べる位置。
-    // あれば true。
+    /// <summary>その位置に、複製していないトークンがあるかを判定する。</summary>
+    /// <param name="index">複製していないトークンの位置 (<see cref="IndexUncopiedTokens"/>)。</param>
+    /// <param name="location">調べる位置。</param>
+    /// <returns>あれば <see langword="true"/>。</returns>
     private static bool HasUncopiedTokens(
         Dictionary<SourceText, (int[] Starts, int[] Ends)> index,
         Location location)
@@ -256,9 +263,10 @@ internal static class ConditionMapBuilder
         return false;
     }
 
-    // ノードが、どれかの範囲の中に収まっているかを判定する。
-    // locations は比べる範囲。
-    // 収まっていれば true。
+    /// <summary>ノードが、どれかの範囲の中に収まっているかを判定する。</summary>
+    /// <param name="node">対象のノード。</param>
+    /// <param name="locations">比べる範囲。</param>
+    /// <returns>収まっていれば <see langword="true"/>。</returns>
     private static bool IsInsideAny(ShaderSyntaxNode node, List<Location> locations)
     {
         if (locations.Count == 0 || node.Source is not { } source)
@@ -281,13 +289,21 @@ internal static class ConditionMapBuilder
         return false;
     }
 
-    // 宣言から分かる構成の制約を、すべてのブロックについて集める。
-    // programs は既定の構成で解析したコードブロック。
-    // どのブロックでも成り立つ制約。
-    // どのブロックでも成り立つ制約だけを持つ。索引はすべてのブロックのノードを 1 つにまとめて持つので、ブロックごとには判断できない。
-    // 1 つのブロックで同じ行に並べていても、別のブロックで独立に宣言していれば、そこでは同時に有効になりうる。
-    // 成り立たない制約を当てはめると、存在する宣言を「その構成には無い」と見て、呼び出しに合う宣言が存在しないと誤って報告することになる。
-    // 取り込んだヘッダの宣言も含める (AnalyzedProgram.Variants)。
+    /// <summary>宣言から分かる構成の制約を、すべてのブロックについて集める。</summary>
+    /// <param name="programs">既定の構成で解析したコードブロック。</param>
+    /// <returns>どのブロックでも成り立つ制約。</returns>
+    /// <remarks>
+    /// <para>
+    /// どのブロックでも成り立つ制約だけを持つ。
+    /// 索引はすべてのブロックのノードを 1 つにまとめて持つので、ブロックごとには判断できない。
+    /// 1 つのブロックで同じ行に並べていても、別のブロックで独立に宣言していれば、そこでは同時に有効になりうる。
+    /// 成り立たない制約を当てはめると、存在する宣言を「その構成には無い」と見て、
+    /// 呼び出しに合う宣言が存在しないと誤って報告することになる。
+    /// </para>
+    /// <para>
+    /// 取り込んだヘッダの宣言も含める (<see cref="AnalyzedProgram.Variants"/>)。
+    /// </para>
+    /// </remarks>
     private static SymbolConstraints CollectConstraints(ImmutableArray<AnalyzedProgram> programs)
     {
         List<(ImmutableHashSet<string> Declared, SymbolConstraints Constraints)> blocks = [];
@@ -377,14 +393,25 @@ internal static class ConditionMapBuilder
         return new SymbolConstraints(pairs, groups.Select(g => (IReadOnlyList<string>)g));
     }
 
-    // 展開が両方の分岐を並べた範囲を集める。
-    // programs は対象のコードブロック。
-    // regions は集めた範囲を書き出す先。
-    // hoisted は定義ごとに複製した文のトークンと、その条件を書き出す先。
-    // hoistedLocations は定義ごとに複製した文の、ソース上の範囲を木ごとに書き出す先。
-    // tokenRegions は同じ木に 2 度以上取り込んだファイルの範囲を、木ごとに書き出す先 (TokenRegions)。
-    // これを読まないと、並べた分岐のノードが無条件に見える。展開が両方の分岐を 1 つの木に入れた場合、バリアントは作られないので、バリアントとの突き合わせからは条件が出てこない。条件を持っているのは展開の記録だけである。
-    // 記録はトークンの位置で持っているので、ソース上の範囲に直す。ノードとの対応は範囲の重なりで取る。ただし、同じ木に 2 度以上取り込んだファイルの中の範囲は、トークンの番号のまま持つ (TokenRegions)。
+    /// <summary>展開が両方の分岐を並べた範囲を集める。</summary>
+    /// <param name="programs">対象のコードブロック。</param>
+    /// <param name="regions">集めた範囲を書き出す先。</param>
+    /// <param name="hoisted">定義ごとに複製した文のトークンと、その条件を書き出す先。</param>
+    /// <param name="hoistedLocations">定義ごとに複製した文の、ソース上の範囲を木ごとに書き出す先。</param>
+    /// <param name="tokenRegions">同じ木に 2 度以上取り込んだファイルの範囲を、木ごとに書き出す先 (<see cref="TokenRegions"/>)。</param>
+    /// <remarks>
+    /// <para>
+    /// これを読まないと、並べた分岐のノードが無条件に見える。
+    /// 展開が両方の分岐を 1 つの木に入れた場合、
+    /// バリアントは作られないので、バリアントとの突き合わせからは条件が出てこない。
+    /// 条件を持っているのは展開の記録だけである。
+    /// </para>
+    /// <para>
+    /// 記録はトークンの位置で持っているので、ソース上の範囲に直す。
+    /// ノードとの対応は範囲の重なりで取る。
+    /// ただし、同じ木に 2 度以上取り込んだファイルの中の範囲は、トークンの番号のまま持つ (<see cref="TokenRegions"/>)。
+    /// </para>
+    /// </remarks>
     private static void CollectEmittedRegions(
         ImmutableArray<AnalyzedProgram> programs,
         ImmutableArray<ConditionalRegion>.Builder regions,
@@ -480,12 +507,15 @@ internal static class ConditionMapBuilder
         }
     }
 
-    // 定義ごとに複製した文のトークンに、その複製の条件を付ける。
-    // tokens は展開後のトークン列。
-    // range は複製 1 つ分の範囲。
-    // hoisted は書き出す先。
-    // 複製は先頭のトークンで見分ける。複製ごとに別のインスタンスである(ConditionalTokenRange.IsHoisted)。取り込みの結果を使い回すと、同じトークンが別のブロックの木にも現れる。
-    // 条件は同じなので、先に覚えたほうを残す。
+    /// <summary>定義ごとに複製した文のトークンに、その複製の条件を付ける。</summary>
+    /// <param name="tokens">展開後のトークン列。</param>
+    /// <param name="range">複製 1 つ分の範囲。</param>
+    /// <param name="hoisted">書き出す先。</param>
+    /// <remarks>
+    /// 複製は先頭のトークンで見分ける。複製ごとに別のインスタンスである
+    /// (<see cref="ConditionalTokenRange.IsHoisted"/>)。
+    /// 取り込みの結果を使い回すと、同じトークンが別のブロックの木にも現れる。条件は同じなので、先に覚えたほうを残す。
+    /// </remarks>
     private static void AddHoistedRange(
         ImmutableArray<ShaderSyntaxToken> tokens,
         ConditionalTokenRange range,
@@ -528,10 +558,10 @@ internal static class ConditionMapBuilder
         ConditionalTokenRange range)
         => GetRegionPieces(tokens, range).Select(piece => piece.Location);
 
-    // トークンの範囲を、出どころの続く区切りごとに、ソース上の範囲とトークンの番号の範囲に直す (GetRegionLocations)。
-    // tokens は展開後のトークン列。
-    // range は対象の範囲。
-    // 区切りごとの位置と、その先頭の番号と末尾の次の番号。
+    /// <summary>トークンの範囲を、出どころの続く区切りごとに、ソース上の範囲とトークンの番号の範囲に直す (<see cref="GetRegionLocations"/>)。</summary>
+    /// <param name="tokens">展開後のトークン列。</param>
+    /// <param name="range">対象の範囲。</param>
+    /// <returns>区切りごとの位置と、その先頭の番号と末尾の次の番号。</returns>
     private static IEnumerable<(Location Location, int Start, int End)> GetRegionPieces(
         ImmutableArray<ShaderSyntaxToken> tokens,
         ConditionalTokenRange range)
@@ -564,14 +594,22 @@ internal static class ConditionMapBuilder
         yield return (Location.Create(first.Source, TextSpan.FromBounds(first.Span.Start, end)), pieceStart, last);
     }
 
-    // 同じ木に 2 度以上取り込んだファイルを求める。
-    // tokens は展開後のトークン列。
-    // ranges は条件付きで残したトークンの範囲。
-    // そのファイル。無ければ null。
-    // 同じファイルのトークンの位置が、前のトークンより前へ戻るファイルである。1 度の取り込みの中では、位置は後ろへ進む。マクロ展開で生まれたトークンは呼び出し位置に揃えてある。
-    // 2 度の取り込みは、トークン列の上で隣り合うこともある。
-    // HDRP の LitDepthPass.hlsl は、VaryingMesh.hlsl を取り込む前の行が指令だけなので、#ifdef の分岐で取り込んだ VaryingMesh.hlsl の直後に、#else の分岐で取り込んだものが続く。
-    // 定義ごとに複製した文の境目でも位置が戻るが、数えない。複製はトークンで引いている (AddHoistedRange)。
+    /// <summary>同じ木に 2 度以上取り込んだファイルを求める。</summary>
+    /// <param name="tokens">展開後のトークン列。</param>
+    /// <param name="ranges">条件付きで残したトークンの範囲。</param>
+    /// <returns>そのファイル。無ければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 同じファイルのトークンの位置が、前のトークンより前へ戻るファイルである。
+    /// 1 度の取り込みの中では、位置は後ろへ進む。マクロ展開で生まれたトークンは呼び出し位置に揃えてある。
+    /// 2 度の取り込みは、トークン列の上で隣り合うこともある。
+    /// HDRP の LitDepthPass.hlsl は、VaryingMesh.hlsl を取り込む前の行が指令だけなので、
+    /// <c>#ifdef</c> の分岐で取り込んだ VaryingMesh.hlsl の直後に、<c>#else</c> の分岐で取り込んだものが続く。
+    /// </para>
+    /// <para>
+    /// 定義ごとに複製した文の境目でも位置が戻るが、数えない。複製はトークンで引いている (<see cref="AddHoistedRange"/>)。
+    /// </para>
+    /// </remarks>
     private static HashSet<SourceText>? FindRepeatedSources(
         ImmutableArray<ShaderSyntaxToken> tokens,
         ImmutableArray<ConditionalTokenRange> ranges)
@@ -608,15 +646,23 @@ internal static class ConditionMapBuilder
         return repeated;
     }
 
-    // 先頭か末尾のトークンが 2 度以上取り込んだファイルのものであるノードの、木のトークン列での位置を求める。
-    // root は木の根。
-    // tokens は展開後のトークン列。
-    // repeated は2 度以上取り込んだファイル。
-    // ノードから、先頭と末尾のトークンの番号への表。
-    // 木の子を出現順にたどり、トークンをトークン列と前から順に照らし合わせる。同じインスタンスが 2 か所に現れても、前から順に照らすので取り違えない。
-    // 構文解析が補ったトークン (ShaderSyntaxToken.IsMissing) はトークン列に無いので飛ばす。
-    // 2 度以上取り込んだファイルのトークンを含まない部分木は、たどらずに末尾のトークンまで進める。そのトークンはどれも 1 か所にしか現れないので、末尾のトークンを前から探せば位置が決まる。
-    // 展開後の木は数百万ノードあるので、すべてはたどらない。
+    /// <summary>先頭か末尾のトークンが 2 度以上取り込んだファイルのものであるノードの、木のトークン列での位置を求める。</summary>
+    /// <param name="root">木の根。</param>
+    /// <param name="tokens">展開後のトークン列。</param>
+    /// <param name="repeated">2 度以上取り込んだファイル。</param>
+    /// <returns>ノードから、先頭と末尾のトークンの番号への表。</returns>
+    /// <remarks>
+    /// <para>
+    /// 木の子を出現順にたどり、トークンをトークン列と前から順に照らし合わせる。
+    /// 同じインスタンスが 2 か所に現れても、前から順に照らすので取り違えない。
+    /// 構文解析が補ったトークン (<see cref="ShaderSyntaxToken.IsMissing"/>) はトークン列に無いので飛ばす。
+    /// </para>
+    /// <para>
+    /// 2 度以上取り込んだファイルのトークンを含まない部分木は、たどらずに末尾のトークンまで進める。
+    /// そのトークンはどれも 1 か所にしか現れないので、末尾のトークンを前から探せば位置が決まる。
+    /// 展開後の木は数百万ノードあるので、すべてはたどらない。
+    /// </para>
+    /// </remarks>
     private static Dictionary<ShaderSyntaxNode, (int Start, int End)> FindPositions(
         SyntaxNode root,
         ImmutableArray<ShaderSyntaxToken> tokens,
@@ -695,14 +741,14 @@ internal static class ConditionMapBuilder
         }
     }
 
-    // トークンをトークン列と照らすときに、前へ探す数の上限。構文解析が解析を省略したトークンがあっても先へ進める。
+    /// <summary>トークンをトークン列と照らすときに、前へ探す数の上限。構文解析が解析を省略したトークンがあっても先へ進める。</summary>
     private const int Window = 256;
 
-    // バリアントに対応する既定の構成を探す。
-    // programs は既定の構成で解析したコードブロック。
-    // variant は対象のバリアント。
-    // 見つかったブロック。無い場合は null。
-    // 同じ *PROGRAM ブロックから作られたものどうしを対応させる。
+    /// <summary>バリアントに対応する既定の構成を探す。</summary>
+    /// <param name="programs">既定の構成で解析したコードブロック。</param>
+    /// <param name="variant">対象のバリアント。</param>
+    /// <returns>見つかったブロック。無い場合は <see langword="null"/>。</returns>
+    /// <remarks>同じ <c>*PROGRAM</c> ブロックから作られたものどうしを対応させる。</remarks>
     private static AnalyzedProgram? FindBaseline(
         ImmutableArray<AnalyzedProgram> programs,
         AnalyzedProgram variant)

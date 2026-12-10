@@ -9,15 +9,27 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 演算子の両辺の型を検査する (GL0301)。
-// glslang 16.6.0 の ParseHelper.cpp の handleBinaryMath / handleUnaryMath と、Intermediate.cpp の addPairConversion / promoteBinary / promoteUnary を移したもの。
-// 両辺の要素の型を暗黙の変換でそろえ (int + float は float へ)、そろえた型と形 (スカラー・ベクトル・行列) の組で演算子が使えるかを決める。
-// GLSL には成分を減らす変換も、スカラーをベクトルへ広げる変換 (vec3 + vec4) も無い。
-// 両辺がスカラー・ベクトル・行列のときだけ検査する。構造体と配列は CF0406 が、代入 (=) は CF0410 が見る。型が分からない辺、構成によって型が変わる辺、配列の値の辺があれば検査しない。
+/// <summary>
+/// 演算子の両辺の型を検査する (GL0301)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>handleBinaryMath</c> / <c>handleUnaryMath</c> と、
+/// Intermediate.cpp の <c>addPairConversion</c> / <c>promoteBinary</c> / <c>promoteUnary</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 両辺の要素の型を暗黙の変換でそろえ (<c>int + float</c> は <c>float</c> へ)、そろえた型と形 (スカラー・ベクトル・行列) の組で演算子が使えるかを決める。
+/// GLSL には成分を減らす変換も、スカラーをベクトルへ広げる変換 (<c>vec3 + vec4</c>) も無い。
+/// </para>
+/// <para>
+/// 両辺がスカラー・ベクトル・行列のときだけ検査する。構造体と配列は CF0406 が、代入 (<c>=</c>) は CF0410 が見る。
+/// 型が分からない辺、構成によって型が変わる辺、配列の値の辺があれば検査しない。
+/// </para>
+/// </remarks>
 internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.WrongOperandTypes, GlslRuleDescriptors.BooleanExpected, GlslRuleDescriptors.IntegerScalarRequired];
 
     private enum Op
@@ -32,6 +44,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
         Mul,
     }
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -63,13 +76,13 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // スカラー・ベクトル・行列の型。
-    // Name は型の名前。
-    // Base は要素の型。
-    // Kind は形。
-    // VectorSize はベクトルの成分の数。スカラーは 1、行列は 0 (glslang の getVectorSize)。
-    // Columns は行列の列の数。
-    // Rows は行列の行の数。
+    /// <summary>スカラー・ベクトル・行列の型。</summary>
+    /// <param name="Name">型の名前。</param>
+    /// <param name="Base">要素の型。</param>
+    /// <param name="Kind">形。</param>
+    /// <param name="VectorSize">ベクトルの成分の数。スカラーは 1、行列は 0 (glslang の getVectorSize)。</param>
+    /// <param name="Columns">行列の列の数。</param>
+    /// <param name="Rows">行列の行の数。</param>
     private sealed record Operand(string Name, string Base, ShaderNumericKind Kind, int VectorSize, int Columns, int Rows)
     {
         public bool IsScalar => Kind == ShaderNumericKind.Scalar;
@@ -86,7 +99,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
         public Operand WithBase(string baseName) => this with { Base = baseName };
     }
 
-    // 1 つの木の演算子を検査する。
+    /// <summary>1 つの木の演算子を検査する。</summary>
     private sealed class Checker(GlslRequirements requirement, GlslTypeSystem types, ExpressionTypeBinder binder)
     {
         public void Check(ShaderSyntaxNode node)
@@ -264,7 +277,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 16 ビットと 8 ビットの型の演算に要る拡張 (glslang の handleBinaryMath の float16Arithmetic など)。
+        /// <summary>16 ビットと 8 ビットの型の演算に要る拡張 (glslang の handleBinaryMath の float16Arithmetic など)。</summary>
         private bool ArithmeticAllowed(ShaderSyntaxToken at, Operand operand) => operand.Base switch
         {
             "float16_t" => requirement.IsOn("GL_AMD_gpu_shader_half_float", at) || ExplicitArithmetic(at, "float16"),
@@ -279,7 +292,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
                || requirement.IsOn("GL_NV_gpu_shader5", at)
                || requirement.IsOn($"GL_EXT_shader_explicit_arithmetic_types_{kind}", at);
 
-        // 演算子をその組に使えるか (glslang の addPairConversion と promoteBinary)。
+        /// <summary>演算子をその組に使えるか (glslang の addPairConversion と promoteBinary)。</summary>
         private bool Allowed(ShaderSyntaxToken at, Op op, bool assign, Operand left, Operand right)
         {
             if (!assign)
@@ -444,7 +457,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 条件が bool のスカラーかを検査する。型が分からなければ検査しない。
+        /// <summary>条件が bool のスカラーかを検査する。型が分からなければ検査しない。</summary>
         private void CheckCondition(ShaderSyntaxToken at, ExpressionSyntax condition)
         {
             string? name = condition is ConditionDeclarationExpressionSyntax { Declaration: var declaration }
@@ -457,11 +470,14 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 式が整数のスカラーか (glslang の integerCheck と addSwitch)。数の型でも、組み込みの不透明な型 (atomic_uint、サンプラーなど) でも、整数のスカラーでなければ誤り。
-        // 型が分からない式、構成で型が変わる式、配列の値の式は検査しない。
-        // at は位置のトークン。
-        // place は場所の名前。文に入れる。
-        // allowSmall はint と uint のほかの整数 (int8_t、int64_t など) も認めるか。
+        /// <summary>
+        /// 式が整数のスカラーか (glslang の integerCheck と addSwitch)。数の型でも、組み込みの不透明な型 (atomic_uint、サンプラーなど) でも、
+        /// 整数のスカラーでなければ誤り。型が分からない式、構成で型が変わる式、配列の値の式は検査しない。
+        /// </summary>
+        /// <param name="at">位置のトークン。</param>
+        /// <param name="expression">式。</param>
+        /// <param name="place">場所の名前。文に入れる。</param>
+        /// <param name="allowSmall">int と uint のほかの整数 (int8_t、int64_t など) も認めるか。</param>
         private void CheckInteger(ShaderSyntaxToken at, ExpressionSyntax expression, string place, bool allowSmall)
         {
             if (expression is IdentifierExpressionSyntax identifier
@@ -486,7 +502,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 式の型。スカラー・ベクトル・行列でないか、分からないか、構成で変わるか、配列の値なら null。
+        /// <summary>式の型。スカラー・ベクトル・行列でないか、分からないか、構成で変わるか、配列の値なら <see langword="null"/>。</summary>
         private Operand? TypeOf(ExpressionSyntax expression)
         {
             if (IsArrayValue(expression)
@@ -505,7 +521,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             };
         }
 
-        // ?: の 2 つの枝の型がそろうか (glslang の addSelection)。暗黙の変換でどちらかを他方の型にできればよい。型が分からない枝、配列の枝があれば検査しない。
+        /// <summary> ?: の 2 つの枝の型がそろうか (glslang の addSelection)。暗黙の変換でどちらかを他方の型にできればよい。型が分からない枝、配列の枝があれば検査しない。</summary>
         private void CheckSelection(ConditionalExpressionSyntax conditional)
         {
             // void の枝は、もう一方も void のときだけ書ける。
@@ -540,12 +556,14 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
                 $"?: の 2 つの枝の型 ({whenTrue.Name} と {whenFalse.Name}) がそろいません。");
         }
 
-        // サンプラー・イメージ・atomic_uint・void の式なら、その型。それ以外と分からなければ null。texture2D などは古い GLSL の関数の名前でもあるので見ない。
-        // 協調行列と長いベクトルは演算子を持つ。
+        /// <summary>
+        /// サンプラー・イメージ・atomic_uint・void の式なら、その型。それ以外と分からなければ <see langword="null"/>。
+        /// texture2D などは古い GLSL の関数の名前でもあるので見ない。協調行列と長いベクトルは演算子を持つ。
+        /// </summary>
         private string? OpaqueTypeOf(ExpressionSyntax expression)
             => KnownType(expression) is { } name && (name is "void" or "atomic_uint" || IsSamplerOrImage(name)) ? name : null;
 
-        // 文字列のリテラル (括弧で囲んだものも) か。
+        /// <summary>文字列のリテラル (括弧で囲んだものも) か。</summary>
         private static bool IsString(ExpressionSyntax expression) => expression switch
         {
             ParenthesizedExpressionSyntax parenthesized => IsString(parenthesized.Expression),
@@ -553,7 +571,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             _ => false,
         };
 
-        // 構造体が、サンプラー・イメージ・atomic_uint のメンバーを持つか。入れ子の構造体も見る。
+        /// <summary>構造体が、サンプラー・イメージ・atomic_uint のメンバーを持つか。入れ子の構造体も見る。</summary>
         private bool StructContainsOpaque(string type, int depth)
             => depth <= 8
                && binder.Program.Structs.FirstOrDefault(s => s.Keyword.Text == "struct" && s.Name == type) is { } structure
@@ -565,11 +583,11 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             return GlslKeywords.IsBuiltInType(name) && (bare.StartsWith("sampler", StringComparison.Ordinal) || bare.StartsWith("image", StringComparison.Ordinal));
         }
 
-        // 式の型の名前。配列の値、分からない式、構成で変わる式なら null。
+        /// <summary>式の型の名前。配列の値、分からない式、構成で変わる式なら <see langword="null"/>。</summary>
         private string? KnownType(ExpressionSyntax expression)
             => !IsArrayValue(expression) && binder.GetTypesByConfiguration(expression) is [{ Type: { } name }] ? name : null;
 
-        // 添字を付けない配列の変数か (宣言を言い切れるもの)。
+        /// <summary>添字を付けない配列の変数か (宣言を言い切れるもの)。</summary>
         private bool IsCertainlyArray(ExpressionSyntax expression) => expression switch
         {
             ParenthesizedExpressionSyntax parenthesized => IsCertainlyArray(parenthesized.Expression),
@@ -578,7 +596,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             _ => false,
         };
 
-        // 添字を付けない配列の変数か、配列のメンバーか。
+        /// <summary>添字を付けない配列の変数か、配列のメンバーか。</summary>
         private bool IsArrayValue(ExpressionSyntax expression) => expression switch
         {
             ParenthesizedExpressionSyntax parenthesized => IsArrayValue(parenthesized.Expression),

@@ -6,11 +6,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-// 意味解析の結果を必要とするアナライザの共通の土台。
-// セマンティックモデルの取り出しと、モデルが無いときに何もしないという規律を1 か所にまとめている。各アナライザが個別に null 判定を書くと、いずれ判定を忘れたアナライザが混ざり、モデルの無い環境で例外を投げる。
-// モデルが用意されるかどうかは呼び出し側の設定次第である。用意されていない場合、これらのルールは「問題が無い」のではなく「検査していない」。その事実は SkippedCheckAnalyzer が別途報告する。
+/// <summary>対応するセマンティックモデルが存在する場合に検査を実行するアナライザの基底クラス。</summary>
+/// <remarks>モデルを構築できなかった場合の検査省略は <see cref="SkippedCheckAnalyzer"/> が報告する。</remarks>
 internal abstract class SemanticRuleAnalyzer : DiagnosticAnalyzer
 {
+    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -28,51 +28,62 @@ internal abstract class SemanticRuleAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    // GLSL のモデルも調べるか。既定は false (Semantics.Analysis.ShaderRuleAnalyzer と同じ)。
+    /// <summary>GLSL のモデルも調べるか。既定は <see langword="false"/> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer"/> と同じ)。</summary>
     protected virtual bool AnalyzesGlsl => false;
 
-    // Godot シェーダー言語のモデルも調べるか。既定は false (Semantics.Analysis.ShaderRuleAnalyzer と同じ)。
+    /// <summary>Godot シェーダー言語のモデルも調べるか。既定は <see langword="false"/> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer"/> と同じ)。</summary>
     protected virtual bool AnalyzesGodot => false;
 
-    // Slang のモデルも調べるか。既定は false (Semantics.Analysis.ShaderRuleAnalyzer と同じ)。
+    /// <summary>Slang のモデルも調べるか。既定は <see langword="false"/> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer"/> と同じ)。</summary>
     protected virtual bool AnalyzesSlang => false;
 
-    // WGSL のモデルも調べるか。既定は false (Semantics.Analysis.ShaderRuleAnalyzer と同じ)。
+    /// <summary>WGSL のモデルも調べるか。既定は <see langword="false"/> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer"/> と同じ)。</summary>
     protected virtual bool AnalyzesWgsl => false;
 
-    // セマンティックモデルを使って検査する。
+    /// <summary>セマンティックモデルを使って検査する。</summary>
     protected abstract void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation);
 }
 
-// 依存関係が解決できず対応検査を行えなかったことを報告する (CF0101)。
-// 「検査していない」ことを伝えないままにしてはならない。指摘が出ないことを「問題が無い」と受け取られると、検査が素通りしたまま CI が緑になり続ける。これは誤検出より発見が遅れ、結果として高くつく。
+/// <summary>依存関係が解決できず対応検査を行えなかったことを報告する (CF0101)。</summary>
+/// <remarks>
+/// 「検査していない」ことを伝えないままにしてはならない。
+/// 指摘が出ないことを「問題が無い」と受け取られると、
+/// 検査が素通りしたまま CI が緑になり続ける。
+/// これは誤検出より発見が遅れ、結果として高くつく。
+/// </remarks>
 internal sealed class SkippedCheckAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    // メッセージに列挙する未解決 include の最大数。
-    // すべて並べると 1 行が数千文字になる。原因の見当をつけるには数件で足りる。
+    /// <summary>メッセージに列挙する未解決 include の最大数。</summary>
+    /// <remarks>すべて並べると 1 行が数千文字になる。原因の見当をつけるには数件で足りる。</remarks>
     private const int MaxListedIncludes = 3;
 
-    // Unreal の環境の名前 (UnrealOptions.EnvironmentName)。
+    /// <summary>Unreal の環境の名前 (<c>UnrealOptions.EnvironmentName</c>)。</summary>
     private const string UnrealEnvironmentName = "unreal";
 
-    // 解決できなかった取り込みが、どれもビルドのときにエンジンが生成するファイルかを判定する。
-    // どれもそうなら true。解決できなかった取り込みが無ければ false。
+    /// <summary>解決できなかった取り込みが、どれもビルドのときにエンジンが生成するファイルかを判定する。</summary>
+    /// <returns>どれもそうなら <see langword="true"/>。解決できなかった取り込みが無ければ <see langword="false"/>。</returns>
     internal static bool IsOnlyGeneratedIncludeMissing(ShaderCompilation compilation)
         => !compilation.UnresolvedIncludes.IsEmpty
            && compilation.UnresolvedIncludes.All(compilation.Environment.IsGeneratedInclude);
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [SemanticRuleDescriptors.IncompleteAnalysis];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.HasHlslPrograms || compilation.HasCompleteDependencies)
@@ -95,10 +106,13 @@ internal sealed class SkippedCheckAnalyzer : SemanticRuleAnalyzer
             DescribeReason(compilation));
     }
 
-    // 行っていない検査を言う。
-    // メッセージの主語。
-    // Unity (ファイル全体の木を持つ環境) では、プロパティと uniform の対応検査が主である。ファイル全体の木を持たない環境 (汎用の HLSL) には対応検査が無いので、「無いこと」を根拠にする検査を挙げる。
-    // GLSL で最初の構文エラーより前の位置を検査しているなら (ShaderCompilation.FirstBreakOffset)、行っていないのはそれより後ろの位置である。
+    /// <summary>行っていない検査を言う。</summary>
+    /// <returns>メッセージの主語。</returns>
+    /// <remarks>
+    /// Unity (ファイル全体の木を持つ環境) では、プロパティと uniform の対応検査が主である。
+    /// ファイル全体の木を持たない環境 (汎用の HLSL) には対応検査が無いので、「無いこと」を根拠にする検査を挙げる。
+    /// GLSL で最初の構文エラーより前の位置を検査しているなら (ShaderCompilation.FirstBreakOffset)、行っていないのはそれより後ろの位置である。
+    /// </remarks>
     private static string DescribeSkipped(ShaderCompilation compilation)
         => compilation.Source.Root is not null ? "プロパティと uniform の対応検査"
             : compilation.BrokenFunctionSpans is not null
@@ -108,11 +122,21 @@ internal sealed class SkippedCheckAnalyzer : SemanticRuleAnalyzer
                 ? $"{first.Location.LineSpan.Start} の {first.Id} より後ろの位置で、宣言が存在しないことを根拠にする検査 (CF0301 / CF0310 など)"
                 : "宣言が存在しないことを根拠にする検査 (CF0301 / CF0310 など)";
 
-    // 検査を行えなかった理由を短くまとめる。
-    // メッセージへ埋め込む説明。
-    // 「解析できませんでした」だけでは利用者は何もできない。未解決の include なのか、展開後のコードの問題なのかで、対処はまったく違う。前者はオプションの指定で直り、後者は解析対象そのものに原因がある。
-    // どちらであるかと、具体的にどこかを必ず示す。
-    // 別に報告されている指摘を、ここで繰り返さない。解析対象のファイル自身にある構文エラーは CF0001 などとして該当行に出る。同じ文面をこちらにも並べると、読み手は 2 件別の問題があると受け取る。
+    /// <summary>検査を行えなかった理由を短くまとめる。</summary>
+    /// <returns>メッセージへ埋め込む説明。</returns>
+    /// <remarks>
+    /// <para>
+    /// 「解析できませんでした」だけでは利用者は何もできない。
+    /// 未解決の include なのか、展開後のコードの問題なのかで、対処はまったく違う。
+    /// 前者はオプションの指定で直り、後者は解析対象そのものに原因がある。
+    /// どちらであるかと、具体的にどこかを必ず示す。
+    /// </para>
+    /// <para>
+    /// 別に報告されている指摘を、ここで繰り返さない。
+    /// 解析対象のファイル自身にある構文エラーは <c>CF0001</c> などとして該当行に出る。
+    /// 同じ文面をこちらにも並べると、読み手は 2 件別の問題があると受け取る。
+    /// </para>
+    /// </remarks>
     private static string DescribeReason(ShaderCompilation compilation)
     {
         // 取り込まれる断片は、取り込む側の宣言が見えない。直すものではないので、そう伝える。
@@ -165,8 +189,8 @@ internal sealed class SkippedCheckAnalyzer : SemanticRuleAnalyzer
             + $"{first.Id} {first.GetMessage()}";
     }
 
-    // 解析しているコードの言語の名前。
-    // GLSL・Godot シェーダー言語・HLSL。
+    /// <summary>解析しているコードの言語の名前。</summary>
+    /// <returns><c>GLSL</c>・<c>Godot シェーダー言語</c>・<c>HLSL</c>。</returns>
     private static string LanguageOf(ShaderCompilation compilation)
         => compilation.Environment.Name switch
         {

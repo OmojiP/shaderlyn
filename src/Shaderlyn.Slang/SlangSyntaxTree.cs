@@ -8,13 +8,14 @@ using Shaderlyn.Slang.Parsing;
 
 namespace Shaderlyn.Slang;
 
-// Slang のコードを解析して、構文木 (ShaderSyntaxTree) を作る入口。
+/// <summary> Slang のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
 internal static class SlangSyntaxTree
 {
-    // Slang のコードを解析して構文木を作る。
-    // text は解析対象のソーステキスト。
-    // options はプリプロセッサの設定。
-    // isStandardModule はslangc に入っている標準のモジュールか (名前の区切りは /)。そのモジュールのファイルは探さない。
+    /// <summary>Slang のコードを解析して構文木を作る。</summary>
+    /// <param name="text">解析対象のソーステキスト。</param>
+    /// <param name="options">プリプロセッサの設定。</param>
+    /// <param name="isStandardModule">slangc に入っている標準のモジュールか (名前の区切りは <c>/</c>)。そのモジュールのファイルは探さない。</param>
+    /// <returns>解析結果。</returns>
     public static ShaderSyntaxTree Parse(SourceText text, PreprocessorOptions? options = null, Func<string, bool>? isStandardModule = null)
     {
         ArgumentNullException.ThrowIfNull(text);

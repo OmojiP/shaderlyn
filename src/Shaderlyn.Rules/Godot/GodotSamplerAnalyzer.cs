@@ -7,20 +7,31 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-// Godot シェーダー言語の、利用者の関数のサンプラーの仮引数に渡したテクスチャの食い違いを検査する (GD0334)。
-// Godot 4.7.2 は、サンプラーの仮引数ごとに、最初に渡した uniform のフィルター・繰り返し・ヒント (hint_screen_texture・hint_depth_texture・hint_normal_roughness_texture だけ) か、組み込みのテクスチャの名前を覚える(_propagate_function_call_sampler_uniform_settings)。
-// 同じ仮引数に設定の違う uniform を渡すか、uniform と組み込みを混ぜるか、違う組み込みを渡すと誤りである。関数の仮引数をそのまま別の関数に渡したものは、渡した先の仮引数にもたどる。
-// 呼び出しは、関数を書いた順、式の中では内側から左の順に調べる。
-// RADIANCE (sky) は利用者の関数に渡せない。
+/// <summary> Godot シェーダー言語の、利用者の関数のサンプラーの仮引数に渡したテクスチャの食い違いを検査する (GD0334)。</summary>
+/// <remarks>
+/// <para>
+/// Godot 4.7.2 は、サンプラーの仮引数ごとに、最初に渡した uniform のフィルター・繰り返し・ヒント (<c>hint_screen_texture</c>・
+/// <c>hint_depth_texture</c>・<c>hint_normal_roughness_texture</c> だけ) か、組み込みのテクスチャの名前を覚える
+/// (<c>_propagate_function_call_sampler_uniform_settings</c>)。同じ仮引数に設定の違う uniform を渡すか、uniform と組み込みを混ぜるか、
+/// 違う組み込みを渡すと誤りである。関数の仮引数をそのまま別の関数に渡したものは、渡した先の仮引数にもたどる。
+/// 呼び出しは、関数を書いた順、式の中では内側から左の順に調べる。
+/// </para>
+/// <para>
+/// <c>RADIANCE</c> (<c>sky</c>) は利用者の関数に渡せない。
+/// </para>
+/// </remarks>
 internal sealed class GodotSamplerAnalyzer : SemanticRuleAnalyzer
 {
-    // 覚えるヒント (_sanitize_hint)。
+    /// <summary>覚えるヒント (<c>_sanitize_hint</c>)。</summary>
     private static readonly ImmutableHashSet<string> KeptHints = ["hint_screen_texture", "hint_normal_roughness_texture", "hint_depth_texture"];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GodotRuleDescriptors.SamplerArgumentMismatch];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -46,16 +57,16 @@ internal sealed class GodotSamplerAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // サンプラーの仮引数 1 つが覚えたもの。
+    /// <summary>サンプラーの仮引数 1 つが覚えたもの。</summary>
     private sealed class Argument
     {
-        // uniform の設定 (フィルター・繰り返し・ヒント)。
+        /// <summary>uniform の設定 (フィルター・繰り返し・ヒント)。</summary>
         public string? Settings { get; set; }
 
-        // 組み込みのテクスチャの名前。
+        /// <summary>組み込みのテクスチャの名前。</summary>
         public string? Builtin { get; set; }
 
-        // この仮引数をそのまま渡した先 (関数の名前と仮引数の位置)。
+        /// <summary>この仮引数をそのまま渡した先 (関数の名前と仮引数の位置)。</summary>
         public HashSet<(string Function, int Index)> Connections { get; } = [];
     }
 
@@ -222,7 +233,7 @@ internal sealed class GodotSamplerAnalyzer : SemanticRuleAnalyzer
             return null;
         }
 
-        // uniform のフィルター・繰り返し・ヒント (Godot が比べるもの) を 1 つの文字列にする。
+        /// <summary>uniform のフィルター・繰り返し・ヒント (Godot が比べるもの) を 1 つの文字列にする。</summary>
         private static string SettingsOf(VariableDeclaratorSyntax declarator)
         {
             string[] hints = [.. declarator.Semantics.Select(s => s.Name)];

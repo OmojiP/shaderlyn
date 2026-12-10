@@ -7,27 +7,37 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-// GLSL のコーパスを、共通の構文木と、GLSL に固有の構文の解析で読めるかの検証。
-// 環境変数 SHADERLYN_GLSL_CORPUS にコーパスの置き場所 (node tools/corpus/fetch.mjs --only=glsl で取ったもの) を渡したときだけ動く。
-// コーパスはリポジトリに入れない。
-// GLSL は構文エラーが 0 件であることを確かめる (0.3.0 で GLSL の構文エラーの指摘を出すため)。読んだ節の数と、エラーの例も出す。Godot と Slang は数えて出すだけで、失敗にはしない。
+/// <summary> GLSL のコーパスを、共通の構文木と、GLSL に固有の構文の解析で読めるかの検証。</summary>
+/// <remarks>
+/// <para>
+/// 環境変数 <c>SHADERLYN_GLSL_CORPUS</c> にコーパスの置き場所 (<c>node tools/corpus/fetch.mjs --only=glsl</c> で取ったもの) を
+/// 渡したときだけ動く。コーパスはリポジトリに入れない。
+/// </para>
+/// <para>
+/// GLSL は構文エラーが 0 件であることを確かめる (0.3.0 で GLSL の構文エラーの指摘を出すため)。
+/// 読んだ節の数と、エラーの例も出す。Godot と Slang は数えて出すだけで、失敗にはしない。
+/// </para>
+/// </remarks>
 public sealed class GlslCorpusTests(ITestOutputHelper output)
 {
     private const string CorpusVariable = "SHADERLYN_GLSL_CORPUS";
 
-    // ステージを表す拡張子。.glsl は取り込まれる側なので単体では読まない。
+    /// <summary>ステージを表す拡張子。<c>.glsl</c> は取り込まれる側なので単体では読まない。</summary>
     private static readonly HashSet<string> StageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".vert", ".frag", ".comp", ".geom", ".tesc", ".tese",
         ".mesh", ".task", ".rgen", ".rint", ".rahit", ".rchit", ".rmiss", ".rcall",
     };
 
-    // glslang がすべて通すコーパス。誤りを含むもの (glslang の Test、ogl-samples) は、tools/oracles/compare-glsl.mjs で glslang と比べる。
+    /// <summary>
+    /// glslang がすべて通すコーパス。誤りを含むもの (glslang の Test、ogl-samples) は、
+    /// <c>tools/oracles/compare-glsl.mjs</c> で glslang と比べる。
+    /// </summary>
     internal static readonly string[] CompilableCorpora = ["SaschaWillems-Vulkan", "Vulkan-Samples", "opengl-es-sdk-for-android"];
 
     private readonly ITestOutputHelper _output = output;
 
-    // CompilableCorpora のうち、root の下にあるもののファイル。
+    /// <summary><see cref="CompilableCorpora"/> のうち、<paramref name="root"/> の下にあるもののファイル。</summary>
     internal static IEnumerable<string> CompilableCorpusFiles(string root) =>
         CompilableCorpora
             .Select(corpus => Path.Combine(root, corpus))
@@ -116,9 +126,11 @@ public sealed class GlslCorpusTests(ITestOutputHelper output)
         Assert.True(failedFiles == 0, $"構文エラーのあるファイルが {failedFiles} 件あります: {string.Join(", ", byMessage.Keys.Take(5))}");
     }
 
-    // GLSL のコーパス (コンパイルできるシェーダー) を解析して、誤りも警告も出ないことを確かめる。
-    // Vulkan の GLSL (SaschaWillems・Vulkan-Samples) と GLSL ES (ARM の OpenGL ES SDK) で、C 系の言語に共通のルールの誤検出が無いことを見る。
-    // 取り込まれる断片 (.glsl) に出る CF0101 (検査を見送った、情報) は数えない。
+    /// <summary> GLSL のコーパス (コンパイルできるシェーダー) を解析して、誤りも警告も出ないことを確かめる。</summary>
+    /// <remarks>
+    /// Vulkan の GLSL (SaschaWillems・Vulkan-Samples) と GLSL ES (ARM の OpenGL ES SDK) で、C 系の言語に共通のルールの誤検出が無いことを見る。
+    /// 取り込まれる断片 (<c>.glsl</c>) に出る CF0101 (検査を見送った、情報) は数えない。
+    /// </remarks>
     [Theory]
     [InlineData("SaschaWillems-Vulkan")]
     [InlineData("Vulkan-Samples")]
@@ -149,8 +161,8 @@ public sealed class GlslCorpusTests(ITestOutputHelper output)
         Assert.True(reported.Length == 0, $"{corpus} に誤りか警告が {reported.Length} 件出ました。");
     }
 
-    // Godot と Slang を、いちばん近い言語 (Godot は GLSL、Slang は HLSL 2021) として読んだときに、何が足りないかを数える。
-    // D1 (C 系の言語は構文木を共有する) を決める材料。足りないものが構文の追加で済むか、木の形から違うかを見る。
+    /// <summary> Godot と Slang を、いちばん近い言語 (Godot は GLSL、Slang は HLSL 2021) として読んだときに、何が足りないかを数える。</summary>
+    /// <remarks> D1 (C 系の言語は構文木を共有する) を決める材料。足りないものが構文の追加で済むか、木の形から違うかを見る。</remarks>
     [Fact]
     public void GodotとSlangを近い言語として読んだときの構文エラーを数える()
     {
@@ -208,7 +220,7 @@ public sealed class GlslCorpusTests(ITestOutputHelper output)
         }
     }
 
-    // メッセージの中の名前を伏せ、同じ種類の誤りを 1 つにまとめる。
+    /// <summary>メッセージの中の名前を伏せ、同じ種類の誤りを 1 つにまとめる。</summary>
     private static string Normalize(string message)
         => System.Text.RegularExpressions.Regex.Replace(message, "'[^']*'", "'…'");
 }

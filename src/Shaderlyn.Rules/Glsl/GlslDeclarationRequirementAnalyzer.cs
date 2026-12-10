@@ -11,16 +11,23 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 型と修飾子のキーワードを、使える版・拡張・ステージ・場所で検査する (GL0001 / GL0002 / GL0101)。
-// glslang が型と修飾子を読むときの検査 (glslang.y の type_specifier_nonarray と修飾子の規則) を、宣言・仮引数・値の作成 (uint(x))・修飾子だけの宣言 (layout(…) in;) の、型と修飾子のトークンに掛ける(GlslRequirements.CheckTypeKeyword、GlslRequirements.CheckQualifierKeyword)。
-// 修飾子の並びは、ParseHelper.cpp の mergeQualifiers と同じく左から 1 つずつ足して、重複と順を検査する (CheckCombination)。
+/// <summary>型と修飾子のキーワードを、使える版・拡張・ステージ・場所で検査する (GL0001 / GL0002 / GL0101)。</summary>
+/// <remarks>
+/// glslang が型と修飾子を読むときの検査 (glslang.y の type_specifier_nonarray と修飾子の規則) を、
+/// 宣言・仮引数・値の作成 (<c>uint(x)</c>)・修飾子だけの宣言 (<c>layout(…) in;</c>) の、型と修飾子のトークンに掛ける
+/// (<see cref="GlslRequirements.CheckTypeKeyword"/>、<see cref="GlslRequirements.CheckQualifierKeyword"/>)。
+/// 修飾子の並びは、ParseHelper.cpp の <c>mergeQualifiers</c> と同じく左から 1 つずつ足して、重複と順を検査する (<see cref="CheckCombination"/>)。
+/// </remarks>
 internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.NotAvailable, GlslRuleDescriptors.NotAvailableInStage, GlslRuleDescriptors.QualifierNotAllowed];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -209,14 +216,16 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 宣言が、; か } で終わる宣言の直後 (かファイルの先頭) にあるか。
+    /// <summary>宣言が、; か } で終わる宣言の直後 (かファイルの先頭) にあるか。</summary>
     private static bool FollowsCompleteDeclaration(CompilationUnitSyntax unit, DeclarationSyntax declaration)
     {
         int index = unit.Declarations.IndexOf(declaration);
         return index <= 0 || unit.Declarations[index - 1].DescendantTokens().LastOrDefault() is { Kind: ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken };
     }
 
-    // uniform のブロックに要るバージョンと拡張 (ES の 3.00、デスクトップの 1.40 か GL_ARB_uniform_buffer_object)。glslang の blockStageIoCheck。
+    /// <summary>
+    /// uniform のブロックに要るバージョンと拡張 (ES の 3.00、デスクトップの 1.40 か GL_ARB_uniform_buffer_object)。glslang の blockStageIoCheck。
+    /// </summary>
     private static void CheckUniformBlock(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> qualifiers)
     {
         if (TopLevel(qualifiers).LastOrDefault(t => t.Text == "uniform") is not { } keyword)
@@ -228,31 +237,35 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         requirement.ProfileRequires(keyword, GlslProfileMask.None, 140, ["GL_ARB_uniform_buffer_object"], "'uniform block'");
     }
 
-    // 補助の修飾子 (glslang の isAuxiliary)。
+    /// <summary>補助の修飾子 (glslang の isAuxiliary)。</summary>
     private static readonly HashSet<string> Auxiliary = new(StringComparer.Ordinal) { "centroid", "patch", "sample" };
 
-    // 補間の修飾子 (glslang の isInterpolation)。
+    /// <summary>補間の修飾子 (glslang の isInterpolation)。</summary>
     private static readonly HashSet<string> Interpolation = new(StringComparer.Ordinal)
     {
         "flat", "smooth", "noperspective", "__explicitInterpAMD", "pervertexNV", "pervertexEXT",
     };
 
-    // 記憶域の修飾子。
+    /// <summary>記憶域の修飾子。</summary>
     private static readonly HashSet<string> Storage = new(StringComparer.Ordinal)
     {
         "const", "in", "out", "inout", "uniform", "buffer", "attribute", "varying", "shared",
     };
 
-    // メモリの修飾子 (glslang の isMemory)。
+    /// <summary>メモリの修飾子 (glslang の isMemory)。</summary>
     private static readonly HashSet<string> Memory = new(StringComparer.Ordinal)
     {
         "coherent", "devicecoherent", "queuefamilycoherent", "workgroupcoherent", "subgroupcoherent", "shadercallcoherent",
         "nonprivate", "volatile", "restrict", "readonly", "writeonly", "nontemporal",
     };
 
-    // 修飾子の並びを、左から 1 つずつ足して検査する (glslang の mergeQualifiers)。補助の修飾子と補間の修飾子は 1 つずつしか書けない。patch と補間の修飾子は一緒に書けない。
-    // 4.20 (と ES の 3.10) より前は、GL_ARB_shading_language_420pack を有効にしない限り、precise・invariant・補間・補助・記憶域・精度の順に書かなければならない。
-    // 頂点シェーダーの入力の変数には、補助・補間・メモリの修飾子と invariant を書けない。
+    /// <summary>
+    /// 修飾子の並びを、左から 1 つずつ足して検査する (glslang の mergeQualifiers)。
+    /// 補助の修飾子と補間の修飾子は 1 つずつしか書けない。patch と補間の修飾子は一緒に書けない。
+    /// 4.20 (と ES の 3.10) より前は、GL_ARB_shading_language_420pack を有効にしない限り、
+    /// precise・invariant・補間・補助・記憶域・精度の順に書かなければならない。
+    /// 頂点シェーダーの入力の変数には、補助・補間・メモリの修飾子と invariant を書けない。
+    /// </summary>
     private static void CheckCombination(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> tokens, bool vertexInput)
     {
         ShaderSyntaxToken[] qualifiers = [.. TopLevel(tokens).OrderBy(t => t.Span.Start)];
@@ -334,8 +347,10 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 使った後の入力と出力に invariant を足せない (glslang の addQualifierToExisting の「cannot change qualification after use」)。
-    // 関数の外の in / out の変数を、その宣言より前に (同じファイルで) 使ったものを報告する。
+    /// <summary>
+    /// 使った後の入力と出力に invariant を足せない (glslang の addQualifierToExisting の「cannot change qualification after use」)。
+    /// 関数の外の in / out の変数を、その宣言より前に (同じファイルで) 使ったものを報告する。
+    /// </summary>
     private static void CheckInvariantAfterUse(GlslRequirements requirement, AnalyzedProgram program, ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (tokens is not [{ Text: "invariant" } keyword, .., { Kind: ShaderSyntaxKind.SemicolonToken }]
@@ -365,8 +380,10 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 既にある名前に修飾子を足す宣言 (invariant gl_Position;) には、invariant と precise しか書けない(glslang の addQualifierToExisting)。
-    // layout(buffer_reference) の前方宣言は除く。
+    /// <summary>
+    /// 既にある名前に修飾子を足す宣言 (<c>invariant gl_Position;</c>) には、<c>invariant</c> と <c>precise</c> しか書けない
+    /// (glslang の addQualifierToExisting)。<c>layout(buffer_reference)</c> の前方宣言は除く。
+    /// </summary>
     private static void CheckQualifierToExisting(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> tokens)
     {
         // 精度の文 (precision mediump float;)、buffer_reference の前方宣言、特殊化の定数の組み込み (layout(constant_id = 1) gl_MaxImageUnits;) は除く。
@@ -416,10 +433,12 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 入力のブロックは頂点シェーダーとコンピュートシェーダーに、出力のブロックはフラグメントシェーダーとコンピュートシェーダーに書けない(glslang の「input block」「output block」の requireStage)。
-    // 入出力のブロックに要る版も見る (glslang の blockStageIoCheck の profileRequires)。
-    // デスクトップは 1.50 から、ES の頂点シェーダーの出力とフラグメントシェーダーの入力は 3.20 か GL_EXT_shader_io_blocks から。
-    // 組み込みのブロックの宣言し直し (gl_PerVertex) は見ない。
+    /// <summary>
+    /// 入力のブロックは頂点シェーダーとコンピュートシェーダーに、出力のブロックはフラグメントシェーダーとコンピュートシェーダーに書けない
+    /// (glslang の「input block」「output block」の requireStage)。
+    /// 入出力のブロックに要る版も見る (glslang の blockStageIoCheck の profileRequires)。デスクトップは 1.50 から、
+    /// ES の頂点シェーダーの出力とフラグメントシェーダーの入力は 3.20 か GL_EXT_shader_io_blocks から。組み込みのブロックの宣言し直し (gl_PerVertex) は見ない。
+    /// </summary>
     private static void CheckBlockStage(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> modifiers, string name)
     {
         if (requirement.Stage is not { } stage || TopLevel(modifiers).LastOrDefault(t => t.Text is "in" or "out") is not { } storage)
@@ -456,9 +475,11 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // フラグメントシェーダーの出力と、整数の入出力の修飾子と型 (glslang の globalQualifierTypeCheck)。
-    // フラグメントシェーダーの出力には補助・補間の修飾子を書けず、行列・構造体・double・64 ビットの整数にできない。
-    // 整数と double の、フラグメントシェーダーの入力 (と ES の 3.00 の頂点シェーダーの出力) には flat が要る。
+    /// <summary>
+    /// フラグメントシェーダーの出力と、整数の入出力の修飾子と型 (glslang の globalQualifierTypeCheck)。
+    /// フラグメントシェーダーの出力には補助・補間の修飾子を書けず、行列・構造体・double・64 ビットの整数にできない。
+    /// 整数と double の、フラグメントシェーダーの入力 (と ES の 3.00 の頂点シェーダーの出力) には flat が要る。
+    /// </summary>
     private static void CheckInterfaceVariable(GlslRequirements requirement, GlslTypeSystem types, AnalyzedProgram program, VariableDeclarationSyntax declaration)
     {
         ShaderSyntaxToken[] qualifiers = [.. TopLevel([.. declaration.ModifierTokens, .. declaration.Type.ModifierTokens])];
@@ -506,7 +527,7 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 構造体のメンバーには、layout・記憶域・補助・補間・メモリの修飾子と invariant を書けない (glslang の addStructure の検査)。
+    /// <summary>構造体のメンバーには、layout・記憶域・補助・補間・メモリの修飾子と invariant を書けない (glslang の addStructure の検査)。</summary>
     private static void CheckStructMember(GlslRequirements requirement, VariableDeclarationSyntax member)
     {
         ImmutableArray<ShaderSyntaxToken> modifiers = [.. member.ModifierTokens, .. member.Type.ModifierTokens];
@@ -526,8 +547,7 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ブロックには補間の修飾子 (flat・smooth・noperspective) と centroid を書けない (glslang の blockQualifierCheck)。
-    // pervertexEXT などは書ける。
+    /// <summary>ブロックには補間の修飾子 (flat・smooth・noperspective) と centroid を書けない (glslang の blockQualifierCheck)。pervertexEXT などは書ける。</summary>
     private static void CheckBlockQualifiers(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> modifiers)
     {
         foreach (ShaderSyntaxToken token in TopLevel(modifiers))
@@ -545,7 +565,10 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ブロックのメンバーの修飾子 (glslang の addBlock)。メンバーの記憶域はブロックと同じでなければならず、uniform と buffer のブロックのメンバーには補助・補間の修飾子を書けない。
+    /// <summary>
+    /// ブロックのメンバーの修飾子 (glslang の addBlock)。メンバーの記憶域はブロックと同じでなければならず、
+    /// uniform と buffer のブロックのメンバーには補助・補間の修飾子を書けない。
+    /// </summary>
     private static void CheckBlockMembers(GlslRequirements requirement, string? storage, IEnumerable<VariableDeclarationSyntax> fields)
     {
         if (storage is not ("in" or "out" or "uniform" or "buffer"))
@@ -575,8 +598,10 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // メモリの修飾子は、イメージ (とサンプラー) の変数と、uniform・buffer の宣言にだけ書ける (glslang の globalQualifierTypeCheck)。
-    // 利用者の型 (buffer_reference の型など) は見ない。
+    /// <summary>
+    /// メモリの修飾子は、イメージ (とサンプラー) の変数と、uniform・buffer の宣言にだけ書ける (glslang の globalQualifierTypeCheck)。
+    /// 利用者の型 (buffer_reference の型など) は見ない。
+    /// </summary>
     private static void CheckMemoryQualifiers(GlslRequirements requirement, AnalyzedProgram program, VariableDeclarationSyntax declaration)
     {
         ShaderSyntaxToken[] qualifiers = [.. TopLevel([.. declaration.ModifierTokens, .. declaration.Type.ModifierTokens])];
@@ -596,8 +621,10 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         requirement.Report(GlslRuleDescriptors.QualifierNotAllowed, memory, $"'{memory.Text}' は、イメージの変数と uniform・buffer の宣言にだけ書けます。");
     }
 
-    // invariant は出力にだけ付けられる (glslang の invariantCheck)。ES の 3.00 より前とデスクトップの 4.20 より前は、頂点シェーダーでない入力にも付けられる。
-    // 宣言し直し (invariant name;) は、関数の外で宣言した変数の記憶域で決める。組み込みの変数は見ない。
+    /// <summary>
+    /// invariant は出力にだけ付けられる (glslang の invariantCheck)。ES の 3.00 より前とデスクトップの 4.20 より前は、頂点シェーダーでない入力にも付けられる。
+    /// 宣言し直し (<c>invariant name;</c>) は、関数の外で宣言した変数の記憶域で決める。組み込みの変数は見ない。
+    /// </summary>
     private static void CheckInvariant(GlslRequirements requirement, AnalyzedProgram program, ImmutableArray<ShaderSyntaxToken> tokens)
     {
         ShaderSyntaxToken[] qualifiers = [.. TopLevel(tokens)];
@@ -639,8 +666,10 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 記憶域の修飾子は 1 つだけ書ける (glslang の mergeQualifiers の「too many storage qualifiers」)。
-    // in と out (inout になる)、const と in の組は書ける。
+    /// <summary>
+    /// 記憶域の修飾子は 1 つだけ書ける (glslang の mergeQualifiers の「too many storage qualifiers」)。
+    /// <c>in</c> と <c>out</c> (<c>inout</c> になる)、<c>const</c> と <c>in</c> の組は書ける。
+    /// </summary>
     private static void CheckStorageCount(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> tokens)
     {
         string? storage = null;
@@ -668,9 +697,9 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 仮引数に書けない修飾子 (glslang の paramCheckFix)。補助・補間の修飾子、layout、invariant は書けない。
-    // requirement はバージョンと拡張。
-    // tokens は仮引数とその型の修飾子。
+    /// <summary>仮引数に書けない修飾子 (glslang の <c>paramCheckFix</c>)。補助・補間の修飾子、layout、invariant は書けない。</summary>
+    /// <param name="requirement">バージョンと拡張。</param>
+    /// <param name="tokens">仮引数とその型の修飾子。</param>
     private static void CheckParameterQualifiers(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (tokens.FirstOrDefault(t => t.Text == "layout") is { } layout)
@@ -691,10 +720,13 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 関数の外の変数の記憶域を見る (glslang の declareVariable と globalQualifierTypeCheck)。
-    // requirement はバージョンと拡張。
-    // variable は関数の外の変数の宣言。
-    // buffer はブロックにしか書けない。計算シェーダーには in / out の変数を宣言できない。shared の変数の初期値には {} しか書けない (GL_EXT_null_initializer)。
+    /// <summary>関数の外の変数の記憶域を見る (glslang の <c>declareVariable</c> と <c>globalQualifierTypeCheck</c>)。</summary>
+    /// <param name="requirement">バージョンと拡張。</param>
+    /// <param name="variable">関数の外の変数の宣言。</param>
+    /// <remarks>
+    /// <c>buffer</c> はブロックにしか書けない。計算シェーダーには <c>in</c> / <c>out</c> の変数を宣言できない。
+    /// <c>shared</c> の変数の初期値には <c>{}</c> しか書けない (<c>GL_EXT_null_initializer</c>)。
+    /// </remarks>
     private static void CheckGlobalStorage(GlslRequirements requirement, VariableDeclarationSyntax variable)
     {
         foreach (ShaderSyntaxToken token in TopLevel([.. variable.ModifierTokens, .. variable.Type.ModifierTokens]))
@@ -733,12 +765,12 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // スカラー・ベクトル・行列の組み込みの型の名前か。
+    /// <summary>スカラー・ベクトル・行列の組み込みの型の名前か。</summary>
     private static bool IsNumericTypeName(string name)
         => System.Text.RegularExpressions.Regex.IsMatch(name,
             "^(bool|int|uint|float|double|[biud]?vec[234]|d?mat[234](x[234])?)$");
 
-    // 括弧の外 (layout(…) の中でない) の修飾子のキーワード。
+    /// <summary>括弧の外 (<c>layout(…)</c> の中でない) の修飾子のキーワード。</summary>
     private static IEnumerable<ShaderSyntaxToken> TopLevel(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         int depth = 0;
@@ -759,7 +791,7 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 修飾子のトークンを検査する。括弧の中 (layout(…) の値) は飛ばす。
+    /// <summary>修飾子のトークンを検査する。括弧の中 (<c>layout(…)</c> の値) は飛ばす。</summary>
     private static void CheckQualifiers(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> tokens, bool global)
     {
         int depth = 0;

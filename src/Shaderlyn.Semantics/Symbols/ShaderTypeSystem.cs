@@ -64,61 +64,66 @@ public abstract class ShaderTypeSystem
     /// <summary>ベクトルの成分の名前の組 (HLSL なら <c>xyzw</c> と <c>rgba</c>)。1 つの参照では 1 つの組の文字だけを使える。</summary>
     public abstract ImmutableArray<string> ComponentNameSets { get; }
 
-    // その木の言語のバージョンで使う型システムを返す。既定は自分自身。
-    // tree は木。
-    // 型システム。
-    // GLSL は暗黙の変換が #version とプロファイルで変わる (ES には無い)。式の型を求める束縛器は、木ごとにこれで引き直す。
+    /// <summary>その木の言語のバージョンで使う型システムを返す。既定は自分自身。</summary>
+    /// <param name="tree">木。</param>
+    /// <returns>型システム。</returns>
+    /// <remarks> GLSL は暗黙の変換が <c>#version</c> とプロファイルで変わる (ES には無い)。式の型を求める束縛器は、木ごとにこれで引き直す。</remarks>
     internal virtual ShaderTypeSystem ForTree(ShaderSyntaxTree tree) => this;
 
-    // 数値のリテラルの型の名前を求める。
-    // token はリテラルのトークン。
-    // 型の名前。分からなければ null。
-    // 接尾辞の意味が言語で違う (GLSL の lf は double、HLSL の h は half)。
+    /// <summary>数値のリテラルの型の名前を求める。</summary>
+    /// <param name="token">リテラルのトークン。</param>
+    /// <returns>型の名前。分からなければ <see langword="null"/>。</returns>
+    /// <remarks>接尾辞の意味が言語で違う (GLSL の <c>lf</c> は double、HLSL の <c>h</c> は half)。</remarks>
     internal virtual string? GetLiteralTypeName(ShaderSyntaxToken token) => ShaderLiteral.GetTypeName(token);
 
-    // 行列を含む * が行列の積か。false なら成分ごとの積 (HLSL。行列の積は mul)。
-    // GLSL は行列の積である。
-    // 行列の形 (ShaderNumericShape) は、GLSL の matCxR (C 列 R 行) をRows = C、Columns = R として持つ (HLSL の floatCxR と同じ並び)。
-    // この持ち方では、GLSL の a * b は HLSL の mul(b, a) と同じ形の結果になり、m[i] (列) は Columns 成分のベクトルになる。
+    /// <summary>行列を含む <c>*</c> が行列の積か。<see langword="false"/> なら成分ごとの積 (HLSL。行列の積は <c>mul</c>)。</summary>
+    /// <remarks>
+    /// GLSL は行列の積である。行列の形 (<see cref="ShaderNumericShape"/>) は、GLSL の <c>matCxR</c> (C 列 R 行) を
+    /// <c>Rows = C</c>、<c>Columns = R</c> として持つ (HLSL の <c>floatCxR</c> と同じ並び)。
+    /// この持ち方では、GLSL の <c>a * b</c> は HLSL の <c>mul(b, a)</c> と同じ形の結果になり、<c>m[i]</c> (列) は <c>Columns</c> 成分のベクトルになる。
+    /// </remarks>
     internal virtual bool MultipliesMatricesAlgebraically => false;
 
-    // 比較と論理の演算の結果が、いつも 1 つの bool か (GLSL)。false なら成分ごとの bool (HLSL)。
-    // GLSL の == はベクトルどうしでも bool を返す。成分ごとの比較は equal などの組み込み関数で書く。
+    /// <summary>比較と論理の演算の結果が、いつも 1 つの <c>bool</c> か (GLSL)。<see langword="false"/> なら成分ごとの <c>bool</c> (HLSL)。</summary>
+    /// <remarks>GLSL の <c>==</c> はベクトルどうしでも <c>bool</c> を返す。成分ごとの比較は <c>equal</c> などの組み込み関数で書く。</remarks>
     internal virtual bool ComparesWholeValues => false;
 
-    // == と != の結果が、いつも 1 つの bool か。既定は ComparesWholeValues と同じ。
-    // Slang で import glsl; を書くと、== と != だけが GLSL の決まりになる (ベクトルどうしでも bool)。
+    /// <summary><c>==</c> と <c>!=</c> の結果が、いつも 1 つの <c>bool</c> か。既定は <see cref="ComparesWholeValues"/> と同じ。</summary>
+    /// <remarks>Slang で <c>import glsl;</c> を書くと、<c>==</c> と <c>!=</c> だけが GLSL の決まりになる (ベクトルどうしでも <c>bool</c>)。</remarks>
     internal virtual bool EqualityComparesWholeValues => ComparesWholeValues;
 
-    // 組み込み変数 (GLSL の gl_FragCoord など) の型を引く。
-    // 型。組み込み変数でなければ null (既定)。
-    // 式の型を求めるとき、宣言の見つからない名前について尋ねる。
+    /// <summary>組み込み変数 (GLSL の <c>gl_FragCoord</c> など) の型を引く。</summary>
+    /// <returns>型。組み込み変数でなければ <see langword="null"/> (既定)。</returns>
+    /// <remarks>式の型を求めるとき、宣言の見つからない名前について尋ねる。</remarks>
     internal virtual ResolvedTypeName? GetBuiltinVariable(string name) => null;
 
-    // 組み込み関数の呼び出しの型を、多重定義の表 (TryResolveIntrinsic) で求めるか (GLSL)。既定は false。
+    /// <summary>組み込み関数の呼び出しの型を、多重定義の表 (<see cref="TryResolveIntrinsic"/>) で求めるか (GLSL)。既定は <see langword="false"/>。</summary>
     internal virtual bool ResolvesIntrinsicsByOverloads => false;
 
-    // 組み込み関数の呼び出しの型を、多重定義の表から求める。
-    // name は関数の名前。
-    // argumentTypes は実引数の型。分からないものは null。
-    // resultType は戻り値の型。決まらなければ null。
-    // 表で答えたなら true。false なら、決め方の規則 (GetResultShape) で求める (既定)。
+    /// <summary>組み込み関数の呼び出しの型を、多重定義の表から求める。</summary>
+    /// <param name="name">関数の名前。</param>
+    /// <param name="argumentTypes">実引数の型。分からないものは <see langword="null"/>。</param>
+    /// <param name="resultType">戻り値の型。決まらなければ <see langword="null"/>。</param>
+    /// <returns>表で答えたなら <see langword="true"/>。<see langword="false"/> なら、決め方の規則 (<see cref="GetResultShape"/>) で求める (既定)。</returns>
     internal virtual bool TryResolveIntrinsic(string name, ImmutableArray<string?> argumentTypes, out string? resultType)
     {
         resultType = null;
         return false;
     }
 
-    // 関数の呼び出しの実引数に書いたリテラルを、暗黙に変換できない型の仮引数へも変換して渡すか (Godot の f(0) を float の仮引数へ)。既定は渡さない。
-    // argument は実引数の式。
-    // parameterType は仮引数の型。
-    // 変換して渡すなら true。
+    /// <summary>関数の呼び出しの実引数に書いたリテラルを、暗黙に変換できない型の仮引数へも変換して渡すか (Godot の <c>f(0)</c> を <c>float</c> の仮引数へ)。既定は渡さない。</summary>
+    /// <param name="argument">実引数の式。</param>
+    /// <param name="parameterType">仮引数の型。</param>
+    /// <returns>変換して渡すなら <see langword="true"/>。</returns>
     internal virtual bool ConvertsLiteralArgument(CFamily.Syntax.ExpressionSyntax argument, string? parameterType) => false;
 
-    // 数値の型のコンストラクタが、最後の引数の余った成分を捨て、行列 1 つから大きさの違う行列を作れるか (GLSL)。false なら、2 つ以上の引数の成分の数がちょうど合わなければならない (HLSL)。
+    /// <summary>
+    /// 数値の型のコンストラクタが、最後の引数の余った成分を捨て、行列 1 つから大きさの違う行列を作れるか (GLSL)。
+    /// <see langword="false"/> なら、2 つ以上の引数の成分の数がちょうど合わなければならない (HLSL)。
+    /// </summary>
     internal virtual bool ConstructorsDropExtraComponents => false;
 
-    // 配列とベクトルが .length() (結果は int) を持つか (GLSL)。
+    /// <summary>配列とベクトルが <c>.length()</c> (結果は <c>int</c>) を持つか (GLSL)。</summary>
     internal virtual bool HasLengthMethod => false;
 
     // --------------------------------------------------------------------
@@ -162,11 +167,11 @@ public abstract class ShaderTypeSystem
     /// <summary>組み込み関数の名前。補完の候補に出すために使う。</summary>
     public abstract IReadOnlyCollection<string> FunctionNames { get; }
 
-    // 組み込み関数が受け付ける引数の数を引く。
-    // name は関数の名前。
-    // arity は受け付ける引数の数。
-    // 表にあれば true。
-    // 表を持たない言語は、引数の数を確かめない (既定)。
+    /// <summary>組み込み関数が受け付ける引数の数を引く。</summary>
+    /// <param name="name">関数の名前。</param>
+    /// <param name="arity">受け付ける引数の数。</param>
+    /// <returns>表にあれば <see langword="true"/>。</returns>
+    /// <remarks>表を持たない言語は、引数の数を確かめない (既定)。</remarks>
     internal virtual bool TryGetIntrinsicArity(string name, out IntrinsicArity arity)
     {
         arity = default;

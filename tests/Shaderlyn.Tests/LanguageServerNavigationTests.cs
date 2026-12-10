@@ -2,11 +2,11 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-// 名前をたどる操作 (補完・呼び出しの案内・参照の一覧・名前の変更) の検証。
-// どれも「その構成に何があるか」を答える。#ifdef で守られたメンバーを条件を伝えずに並べると、別の構成で壊れるコードを書かせることになる。
+/// <summary>名前をたどる操作 (補完・呼び出しの案内・参照の一覧・名前の変更) の検証。</summary>
+/// <remarks>どれも「その構成に何があるか」を答える。<c>#ifdef</c> で守られたメンバーを条件を伝えずに並べると、別の構成で壊れるコードを書かせることになる。</remarks>
 public sealed class LanguageServerNavigationTests
 {
-    // 条件付きのメンバーと、名前を重ねた関数を持つシェーダー。
+    /// <summary>条件付きのメンバーと、名前を重ねた関数を持つシェーダー。</summary>
     private const string NavigationShader = """
         Shader "Company/Navigation"
         {
@@ -131,10 +131,10 @@ public sealed class LanguageServerNavigationTests
             e => Assert.Equal("_Strength", e.GetProperty("newText").GetString()));
     }
 
-    // 位置を指す要求を送り、result を返す。
-    // method はLSP の要求の名前。
-    // target はカーソルを置く文字列。
-    // 応答の result。
+    /// <summary>位置を指す要求を送り、result を返す。</summary>
+    /// <param name="method">LSP の要求の名前。</param>
+    /// <param name="target">カーソルを置く文字列。</param>
+    /// <returns>応答の result。</returns>
     private static async Task<JsonElement> RequestAsync(string method, string target)
     {
         JsonDocument response = await SendAsync(method, target);
@@ -145,11 +145,11 @@ public sealed class LanguageServerNavigationTests
             : result;
     }
 
-    // 位置を指す要求を送る。
-    // method はLSP の要求の名前。
-    // target はカーソルを置く文字列。
-    // extra は要求に足す項目。
-    // 応答。
+    /// <summary>位置を指す要求を送る。</summary>
+    /// <param name="method">LSP の要求の名前。</param>
+    /// <param name="target">カーソルを置く文字列。</param>
+    /// <param name="extra">要求に足す項目。</param>
+    /// <returns>応答。</returns>
     private static async Task<JsonDocument> SendAsync(string method, string target, object? extra = null)
     {
         await using LanguageServerHarness harness = new();
@@ -162,8 +162,9 @@ public sealed class LanguageServerNavigationTests
         return await harness.RequestAtAsync(method, NavigationShader, target, extra);
     }
 
-    // 候補の名前を並べる。
-    // items は候補の配列。
+    /// <summary>候補の名前を並べる。</summary>
+    /// <param name="items">候補の配列。</param>
+    /// <returns>名前。</returns>
     private static IEnumerable<string> Labels(JsonElement items)
         => items.EnumerateArray().Select(i => i.GetProperty("label").GetString()!);
 }

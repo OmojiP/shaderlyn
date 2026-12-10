@@ -9,28 +9,45 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 大きさの決まっていない配列の使い方を検査する (GL0308 / GL0001)。
-// glslang 16.6.0 の ParseHelper.cpp の checkRuntimeSizable と .length() の検査 (handleLengthMethod) を移したもの。
-// 大きさを書かずに宣言した配列 (float a[];) は、定数の添字で引くと大きさが暗に決まるが、定数でない添字では引けず、length() も使えない。
-// buffer のブロックの最後のメンバーは、実行時に大きさが決まる配列なので、どちらも使える。
-// サンプラーなどの配列と、uniform と buffer のブロックの配列は、GL_EXT_nonuniform_qualifier を有効にすれば定数でない添字で引ける (GL0001)。
-// uniform のブロックの最後のメンバーは、GL_EXT_uniform_buffer_unsized_array を有効にすれば定数でない添字で引ける。
-// 関数の外の変数、名前の無いブロックのメンバー、名前のあるブロック (とその配列) のメンバーとインスタンスを見る。
-// 入力と出力の配列 (ジオメトリシェーダーの in の配列など) は、glslang が別に大きさを決めるので見ない。同じ名前を大きさを付けて宣言し直していれば見ない。
-// ジオメトリシェーダーの入力の配列 (gl_in と、大きさを書かない in の配列) は layout(triangles) in; などで、テッセレーションの制御シェーダーの出力の配列 (gl_out と、大きさを書かない out の配列) は layout(vertices = N) out; で大きさが決まる。
-// それより前 (書いていなければどこでも) では、length() を使えず、定数でない添字で引けない(glslang の「array must first be sized by a redeclaration or layout qualifier」)。
+/// <summary>
+/// 大きさの決まっていない配列の使い方を検査する (GL0308 / GL0001)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>checkRuntimeSizable</c> と <c>.length()</c> の検査 (handleLengthMethod) を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 大きさを書かずに宣言した配列 (<c>float a[];</c>) は、定数の添字で引くと大きさが暗に決まるが、定数でない添字では引けず、<c>length()</c> も使えない。
+/// buffer のブロックの最後のメンバーは、実行時に大きさが決まる配列なので、どちらも使える。
+/// サンプラーなどの配列と、uniform と buffer のブロックの配列は、<c>GL_EXT_nonuniform_qualifier</c> を有効にすれば定数でない添字で引ける (GL0001)。
+/// uniform のブロックの最後のメンバーは、<c>GL_EXT_uniform_buffer_unsized_array</c> を有効にすれば定数でない添字で引ける。
+/// </para>
+/// <para>
+/// 関数の外の変数、名前の無いブロックのメンバー、名前のあるブロック (とその配列) のメンバーとインスタンスを見る。
+/// 入力と出力の配列 (ジオメトリシェーダーの <c>in</c> の配列など) は、glslang が別に大きさを決めるので見ない。
+/// 同じ名前を大きさを付けて宣言し直していれば見ない。
+/// </para>
+/// <para>
+/// ジオメトリシェーダーの入力の配列 (<c>gl_in</c> と、大きさを書かない <c>in</c> の配列) は <c>layout(triangles) in;</c> などで、
+/// テッセレーションの制御シェーダーの出力の配列 (<c>gl_out</c> と、大きさを書かない <c>out</c> の配列) は <c>layout(vertices = N) out;</c> で大きさが決まる。
+/// それより前 (書いていなければどこでも) では、<c>length()</c> を使えず、定数でない添字で引けない
+/// (glslang の「array must first be sized by a redeclaration or layout qualifier」)。
+/// </para>
+/// </remarks>
 internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.UnsizedArrayUse, GlslRuleDescriptors.NotAvailable];
 
-    // 大きさの決まっていない配列。
-    // RuntimeLength はbuffer のブロックの最後のメンバーか (実行時に大きさが決まる)。
-    // UniformLast はuniform のブロックの最後のメンバーか。
-    // NonuniformIndexable はGL_EXT_nonuniform_qualifier で定数でない添字で引けるか (サンプラーなどの配列とブロックの配列)。
+    /// <summary>大きさの決まっていない配列。</summary>
+    /// <param name="Name">名前。</param>
+    /// <param name="RuntimeLength">buffer のブロックの最後のメンバーか (実行時に大きさが決まる)。</param>
+    /// <param name="UniformLast">uniform のブロックの最後のメンバーか。</param>
+    /// <param name="NonuniformIndexable">GL_EXT_nonuniform_qualifier で定数でない添字で引けるか (サンプラーなどの配列とブロックの配列)。</param>
     private readonly record struct UnsizedArray(string Name, bool RuntimeLength, bool UniformLast, bool NonuniformIndexable);
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -111,7 +128,7 @@ internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 式が大きさの決まっていない配列なら、それを表す。分からなければ null。
+    /// <summary>式が大きさの決まっていない配列なら、それを表す。分からなければ <see langword="null"/>。</summary>
     private static UnsizedArray? Describe(ExpressionTypeBinder binder, AnalyzedProgram program, ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -192,11 +209,11 @@ internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ブロックのメンバーの配列。
+    /// <summary>ブロックのメンバーの配列。</summary>
     private static UnsizedArray Member(string name, bool last, bool buffer)
         => new(name, RuntimeLength: last && buffer, UniformLast: last && !buffer, NonuniformIndexable: false);
 
-    // 名前のあるブロックのうち、そのインスタンスの名前を持つもの。
+    /// <summary>名前のあるブロックのうち、そのインスタンスの名前を持つもの。</summary>
     private static (StructDeclarationSyntax Block, VariableDeclaratorSyntax Declarator)? FindBlockInstance(AnalyzedProgram program, string name)
     {
         foreach (StructDeclarationSyntax block in program.Tree.Root.Declarations.OfType<StructDeclarationSyntax>())
@@ -211,8 +228,8 @@ internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    // ステージの layout で大きさが決まる入出力の配列を、大きさが決まる前に使っているかを検査する。
-    // その配列の使い方だったら true (ほかの検査をしない)。
+    /// <summary>ステージの layout で大きさが決まる入出力の配列を、大きさが決まる前に使っているかを検査する。</summary>
+    /// <returns>その配列の使い方だったら <see langword="true"/> (ほかの検査をしない)。</returns>
     private static bool CheckIoArray(GlslRequirements requirement, GlslConstantEvaluator evaluator, IoArrays io, ShaderSyntaxNode node)
     {
         switch (node)
@@ -239,7 +256,9 @@ internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 配列の大きさに書いた gl_out.length() (int a[gl_out.length()];) を見る。配列の大きさは構文木の式にならず、トークンのまま残る。
+    /// <summary>
+    /// 配列の大きさに書いた <c>gl_out.length()</c> (<c>int a[gl_out.length()];</c>) を見る。配列の大きさは構文木の式にならず、トークンのまま残る。
+    /// </summary>
     private static void CheckIoArrayInSizes(GlslRequirements requirement, IoArrays io, AnalyzedProgram program)
     {
         foreach (VariableDeclaratorSyntax declarator in program.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>())
@@ -261,17 +280,17 @@ internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ステージの layout で大きさが決まる入出力の配列と、大きさを決める宣言の位置。
-    // Names は配列の名前 (gl_in / gl_out と、大きさを書かない入出力の配列)。
-    // SizedFrom は大きさを決める宣言のトークン。無ければ null。
-    // Sizing は大きさを決める宣言の例 (文に入れる)。
+    /// <summary>ステージの layout で大きさが決まる入出力の配列と、大きさを決める宣言の位置。</summary>
+    /// <param name="Names">配列の名前 (<c>gl_in</c> / <c>gl_out</c> と、大きさを書かない入出力の配列)。</param>
+    /// <param name="SizedFrom">大きさを決める宣言のトークン。無ければ <see langword="null"/>。</param>
+    /// <param name="Sizing">大きさを決める宣言の例 (文に入れる)。</param>
     private sealed record IoArrays(HashSet<string> Names, ShaderSyntaxToken? SizedFrom, string Sizing)
     {
-        // その位置で、大きさが決まっているか。同じファイルで、大きさを決める宣言より後ろにあれば決まっている。
+        /// <summary>その位置で、大きさが決まっているか。同じファイルで、大きさを決める宣言より後ろにあれば決まっている。</summary>
         public bool IsSizedAt(ShaderSyntaxToken use)
             => SizedFrom is { } sized && (!ReferenceEquals(sized.Source, use.Source) || sized.Span.Start < use.Span.Start);
 
-        // 木から読む。ジオメトリシェーダーとテッセレーションの制御シェーダーでなければ null。
+        /// <summary>木から読む。ジオメトリシェーダーとテッセレーションの制御シェーダーでなければ <see langword="null"/>。</summary>
         public static IoArrays? Read(AnalyzedProgram program, Shaderlyn.Glsl.GlslShaderStage? stage)
         {
             (string builtIn, string storage, string sizing, Func<string, bool> sizes) = stage switch
@@ -329,7 +348,7 @@ internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 外側の次元の大きさを書いておらず、初期化子も無いか。
+    /// <summary>外側の次元の大きさを書いておらず、初期化子も無いか。</summary>
     private static bool IsUnsized(VariableDeclaratorSyntax declarator, VariableDeclarationSyntax? declaration)
     {
         ImmutableArray<ShaderSyntaxToken> ranks = [.. declarator.ArrayRankTokens, .. declaration?.Type.ArrayRanks ?? []];
@@ -339,17 +358,17 @@ internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
                && ranks[1].Kind == ShaderSyntaxKind.CloseBracketToken;
     }
 
-    // ブロックの最後のメンバーか。
+    /// <summary>ブロックの最後のメンバーか。</summary>
     private static bool IsLast(ImmutableArray<DeclarationSyntax> members, VariableDeclaratorSyntax declarator)
         => members.OfType<VariableDeclarationSyntax>().LastOrDefault() is { } last && last.Variables.LastOrDefault() == declarator;
 
-    // uniform か buffer のブロックか。
+    /// <summary>uniform か buffer のブロックか。</summary>
     private static bool IsUniformOrBuffer(string keyword) => keyword is "uniform" or "buffer";
 
-    // 修飾子に uniform か buffer があるか。
+    /// <summary>修飾子に uniform か buffer があるか。</summary>
     private static bool IsUniformOrBuffer(ImmutableArray<ShaderSyntaxToken> modifiers) => HasStorage(modifiers, "uniform", "buffer");
 
-    // 修飾子 (layout(…) の外) に、どれかの記憶域があるか。
+    /// <summary>修飾子 (<c>layout(…)</c> の外) に、どれかの記憶域があるか。</summary>
     private static bool HasStorage(ImmutableArray<ShaderSyntaxToken> modifiers, params string[] storages)
     {
         int depth = 0;
@@ -372,7 +391,7 @@ internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    // GL_EXT_nonuniform_qualifier で定数でない添字で引ける型 (glslang の EbtSampler・EbtAccStruct・EbtRayQuery・EbtHitObjectNV)。
+    /// <summary>GL_EXT_nonuniform_qualifier で定数でない添字で引ける型 (glslang の EbtSampler・EbtAccStruct・EbtRayQuery・EbtHitObjectNV)。</summary>
     [GeneratedRegex(@"^([iu]?(sampler|image|texture|subpassInput)[0-9A-Za-z_]*|accelerationStructure(EXT|NV)|rayQueryEXT|hitObjectNV)$")]
     private static partial Regex Opaque();
 }

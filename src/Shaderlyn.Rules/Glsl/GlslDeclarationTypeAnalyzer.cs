@@ -11,22 +11,36 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 宣言の型を検査する (GL0403 / GL0404)。
-// glslang 16.6.0 の ParseHelper.cpp の samplerCheck・voidErrorCheck・checkIoArrayConsistency のテッセレーションの入力の検査を移したもの。
-// サンプラー・イメージ・テクスチャの型と、それをメンバーに持つ構造体の変数は、uniform でなければならない(GL_ARB_bindless_texture を有効にしたときを除く)。関数の外と中の変数を見る。
-// これらの型と atomic_uint の仮引数は、out / inout にできない (parameterTypeCheck)。
-// void の変数・構造体のメンバー・名前のある仮引数は宣言できない。
-// テッセレーションの制御・評価のシェーダーの、patch でない入力の配列 (とブロックの配列) の大きさは、gl_MaxPatchVertices (glslang の既定の資源の 32) か、省いたもの。
-// 大きさを数で書いたものだけを見る。
+/// <summary>
+/// 宣言の型を検査する (GL0403 / GL0404)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>samplerCheck</c>・<c>voidErrorCheck</c>・<c>checkIoArrayConsistency</c> のテッセレーションの入力の検査を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// サンプラー・イメージ・テクスチャの型と、それをメンバーに持つ構造体の変数は、uniform でなければならない
+/// (<c>GL_ARB_bindless_texture</c> を有効にしたときを除く)。関数の外と中の変数を見る。
+/// これらの型と <c>atomic_uint</c> の仮引数は、<c>out</c> / <c>inout</c> にできない (<c>parameterTypeCheck</c>)。
+/// </para>
+/// <para>
+/// void の変数・構造体のメンバー・名前のある仮引数は宣言できない。
+/// </para>
+/// <para>
+/// テッセレーションの制御・評価のシェーダーの、patch でない入力の配列 (とブロックの配列) の大きさは、gl_MaxPatchVertices (glslang の既定の資源の 32) か、省いたもの。
+/// 大きさを数で書いたものだけを見る。
+/// </para>
+/// </remarks>
 internal sealed partial class GlslDeclarationTypeAnalyzer : SemanticRuleAnalyzer
 {
-    // glslang の既定の資源の gl_MaxPatchVertices。
+    /// <summary>glslang の既定の資源の gl_MaxPatchVertices。</summary>
     private const int MaxPatchVertices = 32;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.TypeNotAllowedHere, GlslRuleDescriptors.PatchInputSize];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -147,7 +161,7 @@ internal sealed partial class GlslDeclarationTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ブロックのメンバーは、サンプラー・イメージ・atomic_uint とそれを含む構造体にできない (GL_ARB_bindless_texture のサンプラーを除く)。
+    /// <summary>ブロックのメンバーは、サンプラー・イメージ・atomic_uint とそれを含む構造体にできない (GL_ARB_bindless_texture のサンプラーを除く)。</summary>
     private static void CheckBlockMember(GlslRequirements requirement, AnalyzedProgram program, VariableDeclarationSyntax member, VariableDeclaratorSyntax variable)
     {
         if (requirement.IsOn("GL_EXT_structured_descriptor_heap", variable.NameToken))
@@ -167,10 +181,10 @@ internal sealed partial class GlslDeclarationTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 精度の文に書ける型か (glslang の setDefaultPrecision)。
+    /// <summary>精度の文に書ける型か (glslang の setDefaultPrecision)。</summary>
     private static bool IsPrecisionType(string type) => type is "float" or "int" or "atomic_uint" || IsOpaque(type);
 
-    // サンプラーとイメージの型の変数は uniform でなければならない (samplerCheck)。
+    /// <summary>サンプラーとイメージの型の変数は uniform でなければならない (samplerCheck)。</summary>
     private static void CheckOpaque(GlslRequirements requirement, AnalyzedProgram program, VariableDeclarationSyntax declaration, VariableDeclaratorSyntax variable)
     {
         if (HasStorage(declaration.ModifierTokens, "uniform")
@@ -194,7 +208,7 @@ internal sealed partial class GlslDeclarationTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // テッセレーションの入力の配列の大きさ。
+    /// <summary>テッセレーションの入力の配列の大きさ。</summary>
     private static void CheckPatchInput(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> modifiers, ImmutableArray<ShaderSyntaxToken> ranks, ShaderSyntaxToken at)
     {
         if (requirement.Stage is not (GlslShaderStage.TessellationControl or GlslShaderStage.TessellationEvaluation)
@@ -214,8 +228,10 @@ internal sealed partial class GlslDeclarationTypeAnalyzer : SemanticRuleAnalyzer
             MaxPatchVertices.ToString(CultureInfo.InvariantCulture));
     }
 
-    // ジオメトリシェーダーの入力、テッセレーションの制御シェーダーの patch でない入力と出力、評価シェーダーの patch でない入力は、配列でなければならない (glslang の ioArrayCheck と isArrayedIo)。
-    // layout(passthrough) は除く。
+    /// <summary>
+    /// ジオメトリシェーダーの入力、テッセレーションの制御シェーダーの patch でない入力と出力、評価シェーダーの patch でない入力は、
+    /// 配列でなければならない (glslang の ioArrayCheck と isArrayedIo)。layout(passthrough) は除く。
+    /// </summary>
     private static void CheckArrayedIo(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> modifiers, string name, ShaderSyntaxToken at)
     {
         bool input = HasStorage(modifiers, "in");
@@ -240,7 +256,7 @@ internal sealed partial class GlslDeclarationTypeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 修飾子 (layout(…) の外) に、その修飾子があるか。
+    /// <summary>修飾子 (<c>layout(…)</c> の外) に、その修飾子があるか。</summary>
     private static bool HasStorage(ImmutableArray<ShaderSyntaxToken> modifiers, string storage)
     {
         int depth = 0;
@@ -263,10 +279,10 @@ internal sealed partial class GlslDeclarationTypeAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    // 組み込みのサンプラー・イメージ・テクスチャ・サブパスの入力の型か (glslang の EbtSampler)。attachmentEXT は除く。
+    /// <summary>組み込みのサンプラー・イメージ・テクスチャ・サブパスの入力の型か (glslang の EbtSampler)。attachmentEXT は除く。</summary>
     private static bool IsOpaque(string type) => GlslKeywords.IsBuiltInType(type) && Opaque().IsMatch(type);
 
-    // サンプラー・イメージ・テクスチャ・サブパスの入力の型 (glslang の EbtSampler)。
+    /// <summary>サンプラー・イメージ・テクスチャ・サブパスの入力の型 (glslang の EbtSampler)。</summary>
     [GeneratedRegex(@"^(__)?[iu]?(sampler|image|texture|subpassInput)[0-9A-Za-z_]*$")]
     private static partial Regex Opaque();
 }

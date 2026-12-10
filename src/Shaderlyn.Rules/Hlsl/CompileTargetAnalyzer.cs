@@ -12,18 +12,28 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-// コードが届くコンパイル先 (API と、コンパイラと HLSL のバージョン) のうち、その構文や型を使えないものがあれば報告する (HL0003)。
-// 1 つのパスは、API ごとに別のコンパイラや HLSL のバージョンでコンパイルされることがある。
-// Unity で #pragma use_dxc を書いたパスは、DX12 は DXC、DX11 は FXC でコンパイルされうる(HlslCompileTarget)。
-// パーサーはどれかのコンパイラと HLSL のバージョンで使える構文を読むので、片方でしか使えない構文 (enum など) は、ここで API を添えて報告する。
-// どのコンパイラと HLSL のバージョンでも使えない構文は、パーサーが HL0003 として報告済みである。
-// 構成ごとに、そのノードに届くコンパイル先だけを見る。
-// #ifdef UNITY_DEVICE_SUPPORTS_NATIVE_16BIT の中の float16_t は、キーワードが有効な構成 (DXC) でしかコンパイルされない。
-// 使えないコンパイル先 (HlslCompileTarget.IsUsable が偽) は見ない。そこでのエラーは利用者に見えない。
+/// <summary>コードが届くコンパイル先 (API と、コンパイラと HLSL のバージョン) のうち、その構文や型を使えないものがあれば報告する (HL0003)。</summary>
+/// <remarks>
+/// <para>
+/// 1 つのパスは、API ごとに別のコンパイラや HLSL のバージョンでコンパイルされることがある。
+/// Unity で <c>#pragma use_dxc</c> を書いたパスは、DX12 は DXC、DX11 は FXC でコンパイルされうる
+/// (<see cref="HlslCompileTarget"/>)。パーサーはどれかのコンパイラと HLSL のバージョンで使える構文を読むので、
+/// 片方でしか使えない構文 (<c>enum</c> など) は、ここで API を添えて報告する。
+/// どのコンパイラと HLSL のバージョンでも使えない構文は、パーサーが HL0003 として報告済みである。
+/// </para>
+/// <para>
+/// 構成ごとに、そのノードに届くコンパイル先だけを見る。
+/// <c>#ifdef UNITY_DEVICE_SUPPORTS_NATIVE_16BIT</c> の中の <c>float16_t</c> は、
+/// キーワードが有効な構成 (DXC) でしかコンパイルされない。
+/// </para>
+/// <para>使えないコンパイル先 (<see cref="HlslCompileTarget.IsUsable"/> が偽) は見ない。そこでのエラーは利用者に見えない。</para>
+/// </remarks>
 internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [ShaderDescriptors.UnsupportedDeclaration];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 位置ごとに、使えないコンパイル先を集めてから 1 度だけ報告する。同じコードが構成ごとに何度も渡る。
@@ -76,9 +86,10 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // コンパイラと HLSL のバージョンで使えるかが変わる構文と型を見分ける。
-    // program はノードが属する木。
-    // 見分けた構文。当てはまらなければ null。
+    /// <summary>コンパイラと HLSL のバージョンで使えるかが変わる構文と型を見分ける。</summary>
+    /// <param name="node">ノード。</param>
+    /// <param name="program">ノードが属する木。</param>
+    /// <returns>見分けた構文。当てはまらなければ <see langword="null"/>。</returns>
     private static Construct? Describe(ShaderSyntaxNode node, AnalyzedProgram program) => node switch
     {
         EnumDeclarationSyntax enumeration => new Construct(enumeration.NameToken ?? enumeration.Keyword, "enum", static d => d.Features.Enums),
@@ -90,7 +101,7 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    // DX9 の書き方のテクスチャの組み込み関数。単体の DXC は知らない (Unsupported intrinsic)。
+    /// <summary>DX9 の書き方のテクスチャの組み込み関数。単体の DXC は知らない (<c>Unsupported intrinsic</c>)。</summary>
     private static readonly FrozenSet<string> LegacyTextureIntrinsics = new[]
     {
         "tex1D", "tex1Dbias", "tex1Dgrad", "tex1Dlod", "tex1Dproj",
@@ -99,11 +110,13 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         "texCUBE", "texCUBEbias", "texCUBEgrad", "texCUBElod", "texCUBEproj",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // エントリ関数の uniform 引数を見分ける。DXC はどの版でも拒む(Semantic must be defined for all parameters of an entry function)。
-    // FXC は通す。手元の DXC 1.8 と Unity で確かめた。
-    // parameter は仮引数。
-    // program は仮引数が属する木。
-    // 見分けた構文。当てはまらなければ null。
+    /// <summary>
+    /// エントリ関数の <c>uniform</c> 引数を見分ける。DXC はどの版でも拒む
+    /// (<c>Semantic must be defined for all parameters of an entry function</c>)。FXC は通す。手元の DXC 1.8 と Unity で確かめた。
+    /// </summary>
+    /// <param name="parameter">仮引数。</param>
+    /// <param name="program">仮引数が属する木。</param>
+    /// <returns>見分けた構文。当てはまらなければ <see langword="null"/>。</returns>
     private static Construct? DescribeUniformParameter(ParameterSyntax parameter, AnalyzedProgram program)
     {
         if (!parameter.ModifierTokens.Any(t => t.Text == "uniform")
@@ -122,15 +135,21 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         };
     }
 
-    // グローバルな interface 型の変数を見分ける。
-    // variable は変数の宣言。
-    // program は宣言が属する木。
-    // 見分けた構文。当てはまらなければ null。
-    // interface の変数は、FXC のシェーダーモデル 5 の動的リンクのためのもので、実体はコンパイルの外から結び付ける。
-    // DXC はどの版でも拒み (variable type 'ILight' is an abstract class)、FXC もシェーダーモデル 5.0 より前では拒む (abstract interfaces not supported on ps_4_0)。
-    // 手元の FXC / DXC 1.8 と Unity で確かめた。
-    // シェーダーモデルは #pragma target から読む (Unity。無ければ Unity の既定の 3.5)。単位にターゲットがあれば (units: の target) それを使う。
-    // どちらも無ければ FXC では報告しない。
+    /// <summary>グローバルな interface 型の変数を見分ける。</summary>
+    /// <param name="variable">変数の宣言。</param>
+    /// <param name="program">宣言が属する木。</param>
+    /// <returns>見分けた構文。当てはまらなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// interface の変数は、FXC のシェーダーモデル 5 の動的リンクのためのもので、実体はコンパイルの外から結び付ける。
+    /// DXC はどの版でも拒み (<c>variable type 'ILight' is an abstract class</c>)、
+    /// FXC もシェーダーモデル 5.0 より前では拒む (<c>abstract interfaces not supported on ps_4_0</c>)。手元の FXC / DXC 1.8 と Unity で確かめた。
+    /// </para>
+    /// <para>
+    /// シェーダーモデルは <c>#pragma target</c> から読む (Unity。無ければ Unity の既定の 3.5)。
+    /// 単位にターゲットがあれば (<c>units:</c> の <c>target</c>) それを使う。どちらも無ければ FXC では報告しない。
+    /// </para>
+    /// </remarks>
     private static Construct? DescribeInterfaceVariable(VariableDeclarationSyntax variable, AnalyzedProgram program)
     {
         if (variable.Parent is not (CompilationUnitSyntax or NamespaceDeclarationSyntax or ConstantBufferDeclarationSyntax)
@@ -155,8 +174,9 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         };
     }
 
-    // 木の中で宣言された interface の名前。
-    // program は木。
+    /// <summary>木の中で宣言された interface の名前。</summary>
+    /// <param name="program">木。</param>
+    /// <returns>名前。</returns>
     private static HashSet<string> InterfaceNames(AnalyzedProgram program)
         => InterfaceCache.GetValue(program.Tree, static tree => [
             .. tree.Root.DescendantNodesAndSelf()
@@ -165,12 +185,12 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
                 .Select(s => s.Name),
         ]);
 
-    // 木ごとの interface の名前。
+    /// <summary>木ごとの interface の名前。</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderSyntaxTree, HashSet<string>> InterfaceCache = [];
 
-    // #pragma target のシェーダーモデルを読む (4.5 → 45)。複数あれば最も高いもの。
-    // program は木。
-    // シェーダーモデル。無ければ null。
+    /// <summary><c>#pragma target</c> のシェーダーモデルを読む (<c>4.5</c> → 45)。複数あれば最も高いもの。</summary>
+    /// <param name="program">木。</param>
+    /// <returns>シェーダーモデル。無ければ <see langword="null"/>。</returns>
     private static int? ReadPragmaTarget(AnalyzedProgram program)
     {
         int? best = null;
@@ -190,8 +210,8 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         return best;
     }
 
-    // 型名を見分ける (int64_t、float32_t、float16_t3 など)。
-    // 見分けた型。当てはまらなければ null。
+    /// <summary>型名を見分ける (<c>int64_t</c>、<c>float32_t</c>、<c>float16_t3</c> など)。</summary>
+    /// <returns>見分けた型。当てはまらなければ <see langword="null"/>。</returns>
     private static Construct? DescribeType(TypeSyntax type)
     {
         // vector<uint32_t, 2> は要素の型を見る。
@@ -216,9 +236,9 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         };
     }
 
-    // ベクトルと行列の形 (3 / 4x4) を外す。
-    // name は型名。
-    // スカラーの型名。
+    /// <summary>ベクトルと行列の形 (<c>3</c> / <c>4x4</c>) を外す。</summary>
+    /// <param name="name">型名。</param>
+    /// <returns>スカラーの型名。</returns>
     private static string StripShape(string name)
     {
         int end = name.Length;
@@ -235,24 +255,26 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         return name[..end];
     }
 
-    // 見分けた構文。
-    // Token は報告する位置。
-    // Name は文に入れる名前。
-    // IsAvailable はコンパイラと HLSL のバージョンで使えるか。
+    /// <summary>見分けた構文。</summary>
+    /// <param name="Token">報告する位置。</param>
+    /// <param name="Name">文に入れる名前。</param>
+    /// <param name="IsAvailable">コンパイラと HLSL のバージョンで使えるか。</param>
     private sealed record Construct(ShaderSyntaxToken Token, string Name, Func<HlslDialect, bool> IsAvailable)
     {
-        // コンパイル先が分からないとき (汎用の HLSL) にも、コンパイラと HLSL のバージョンで見るか。
+        /// <summary>コンパイル先が分からないとき (汎用の HLSL) にも、コンパイラと HLSL のバージョンで見るか。</summary>
         public bool CheckWithoutTargets { get; init; }
     }
 }
 
-// ノードに届くコンパイル先を求める。
+/// <summary>ノードに届くコンパイル先を求める。</summary>
 internal static class CompileTargets
 {
-    // そのノードが、どの構成でどのコンパイル先に届くかを求める。
-    // program はノードが属する木。
-    // 届く、使えるコンパイル先。コンパイル先が分からなければ空。
-    // ノードの出現条件と、コンパイル先の構成の条件が両立するなら届く。出現条件が分からなければ、木を解析した構成で決める。
+    /// <summary>そのノードが、どの構成でどのコンパイル先に届くかを求める。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="node">ノード。</param>
+    /// <param name="program">ノードが属する木。</param>
+    /// <returns>届く、使えるコンパイル先。コンパイル先が分からなければ空。</returns>
+    /// <remarks>ノードの出現条件と、コンパイル先の構成の条件が両立するなら届く。出現条件が分からなければ、木を解析した構成で決める。</remarks>
     public static IEnumerable<HlslCompileTarget> Reaching(ShaderCompilation compilation, ShaderSyntaxNode node, AnalyzedProgram program)
     {
         ImmutableArray<HlslCompileTarget> targets = program.Tree.Hlsl().CompileTargets;

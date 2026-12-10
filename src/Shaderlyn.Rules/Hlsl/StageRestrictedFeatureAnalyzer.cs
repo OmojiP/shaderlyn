@@ -10,31 +10,45 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-// エントリポイントから、そのステージで使用できない機能 (discard・clip・微分・LOD を指定しないサンプリング) に届くものを報告する(HLSL は HL0356、Slang は SG0365)。
-// 誤りになる条件は、FXC・DXC 1.8・slangc 2026.19 にステージごとにコンパイルさせて決めた (2026-11-24)。コンパイラで条件が違うので、規則を分けている。
-// discard と clip: ピクセルシェーダー以外のどのステージでも誤り (FXC の X4532、DXC の「Opcode Discard not valid」、slangc の E36107・E36100)
-// 微分 (ddx・ddy・fwidth など): 頂点・ジオメトリ・ハル・ドメインのシェーダーで誤り。
-// HLSL はコンピュートシェーダーでも FXC が誤りにする(DXC はシェーダーモデル 6.6 から使用できるので見ない)。slangc はレイトレーシングとメッシュのステージでは通す
-// LOD を指定しないサンプリング (Sample・SampleBias・SampleCmp・CalculateLevelOfDetail、DX9 の tex2D など): HLSL だけ。条件は微分と同じ。
-// slangc はどのステージでも通す (LOD を補う)
-// エントリポイントのステージは、[shader("…")] の属性と環境が読んだエントリポイントで決める (SystemValueSemanticAnalyzer.EntryFunctions)。
-// エントリポイントと、そこから呼び出しをたどって届く関数の本体を見る。HLSL は使用した箇所に、Slang は slangc と同じくエントリポイントの名前に報告する。
+/// <summary>
+/// エントリポイントから、そのステージで使用できない機能 (<c>discard</c>・<c>clip</c>・微分・LOD を指定しないサンプリング) に届くものを報告する
+/// (HLSL は HL0356、Slang は SG0365)。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 誤りになる条件は、FXC・DXC 1.8・slangc 2026.19 にステージごとにコンパイルさせて決めた (2026-11-24)。コンパイラで条件が違うので、規則を分けている。
+/// </para>
+/// <list type="bullet">
+/// <item><c>discard</c> と <c>clip</c>: ピクセルシェーダー以外のどのステージでも誤り (FXC の X4532、DXC の「Opcode Discard not valid」、slangc の E36107・E36100)</item>
+/// <item>微分 (<c>ddx</c>・<c>ddy</c>・<c>fwidth</c> など): 頂点・ジオメトリ・ハル・ドメインのシェーダーで誤り。HLSL はコンピュートシェーダーでも FXC が誤りにする
+///   (DXC はシェーダーモデル 6.6 から使用できるので見ない)。slangc はレイトレーシングとメッシュのステージでは通す</item>
+/// <item>LOD を指定しないサンプリング (<c>Sample</c>・<c>SampleBias</c>・<c>SampleCmp</c>・<c>CalculateLevelOfDetail</c>、DX9 の <c>tex2D</c> など):
+///   HLSL だけ。条件は微分と同じ。slangc はどのステージでも通す (LOD を補う)</item>
+/// </list>
+/// <para>
+/// エントリポイントのステージは、<c>[shader("…")]</c> の属性と環境が読んだエントリポイントで決める (<see cref="SystemValueSemanticAnalyzer.EntryFunctions"/>)。
+/// エントリポイントと、そこから呼び出しをたどって届く関数の本体を見る。HLSL は使用した箇所に、Slang は slangc と同じくエントリポイントの名前に報告する。
+/// </para>
+/// </remarks>
 internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 {
-    // 微分を使う組み込み関数。
+    /// <summary>微分を使う組み込み関数。</summary>
     private static readonly ImmutableHashSet<string> Derivatives = ["ddx", "ddy", "ddx_coarse", "ddx_fine", "ddy_coarse", "ddy_fine", "fwidth"];
 
-    // LOD を指定しないテクスチャのメソッド。
+    /// <summary>LOD を指定しないテクスチャのメソッド。</summary>
     private static readonly ImmutableHashSet<string> ImplicitLodMethods = ["Sample", "SampleBias", "SampleCmp", "CalculateLevelOfDetail", "CalculateLevelOfDetailUnclamped"];
 
-    // LOD を指定しない DX9 の組み込み関数 (2 つの実引数の形。4 つの形は勾配を渡すので通る)。
+    /// <summary>LOD を指定しない DX9 の組み込み関数 (2 つの実引数の形。4 つの形は勾配を渡すので通る)。</summary>
     private static readonly ImmutableHashSet<string> ImplicitLodIntrinsics =
         ["tex1D", "tex2D", "tex3D", "texCUBE", "tex1Dbias", "tex2Dbias", "tex3Dbias", "texCUBEbias", "tex1Dproj", "tex2Dproj", "tex3Dproj", "texCUBEproj"];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.StageRestrictedFeature, Slang.SlangRuleDescriptors.StageRestrictedFeature];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じ関数を複数のエントリポイントやバリアントの木から呼ぶので、同じ位置には 1 度だけ報告する。
@@ -102,17 +116,28 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // その箇所が、このエントリポイントからのどの呼び出しでも通らない分岐の中にあるかを判定する。
-    // node は報告しようとしている箇所。
-    // function はその箇所を含む関数。
-    // callSites はエントリポイントから届く関数の中の、関数ごとの呼び出し。
-    // どの呼び出しでも通らなければ true。
-    // 仮引数 1 つを条件にした三項演算子と if の片側で、どの呼び出しもその仮引数に定数を渡して通らない側なら、報告しない。
-    // FXC は、定数の実引数で通らない側を最適化で消してから命令にするので、その側の SampleBias などを誤りにしない(Windows SDK 10.0.22621 の fxc で確認した。
-    // useLod ? t.SampleLevel(...) : t.SampleBias(...) を頂点シェーダーでtrue を渡して呼ぶと通り、既定の false や実行時に決まる値を渡すと X4532 になる)。
-    // HDRP の LayeredLitData.hlsl の GetBlendMask(layerTexCoord, vertexColor, bool useLodSampling = false, float lod = 0) は、頂点の変位 (LayeredLitDataDisplacement.hlsl) から true で呼ばれ、useLodSampling ? SAMPLE_UVMAPPING_TEXTURE2D_LOD(...) : SAMPLE_UVMAPPING_TEXTURE2D(...) の後ろの側 (HDRP では SampleBias になる) は通らない。
-    // 条件は、仮引数そのものか、その否定 (!) に限る。実引数は true・false・整数のリテラル (省略した場合は既定値) に限る。関数の中で仮引数に代入していれば、判断しない。
-    // 呼び出しが 1 つも見つからない関数 (エントリポイント) も判断しない。
+    /// <summary>その箇所が、このエントリポイントからのどの呼び出しでも通らない分岐の中にあるかを判定する。</summary>
+    /// <param name="node">報告しようとしている箇所。</param>
+    /// <param name="function">その箇所を含む関数。</param>
+    /// <param name="callSites">エントリポイントから届く関数の中の、関数ごとの呼び出し。</param>
+    /// <returns>どの呼び出しでも通らなければ <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 仮引数 1 つを条件にした三項演算子と <c>if</c> の片側で、どの呼び出しもその仮引数に定数を渡して通らない側なら、報告しない。
+    /// FXC は、定数の実引数で通らない側を最適化で消してから命令にするので、その側の SampleBias などを誤りにしない
+    /// (Windows SDK 10.0.22621 の fxc で確認した。<c>useLod ? t.SampleLevel(...) : t.SampleBias(...)</c> を頂点シェーダーで
+    /// <c>true</c> を渡して呼ぶと通り、既定の <c>false</c> や実行時に決まる値を渡すと X4532 になる)。
+    /// </para>
+    /// <para>
+    /// HDRP の LayeredLitData.hlsl の <c>GetBlendMask(layerTexCoord, vertexColor, bool useLodSampling = false, float lod = 0)</c> は、
+    /// 頂点の変位 (LayeredLitDataDisplacement.hlsl) から <c>true</c> で呼ばれ、<c>useLodSampling ? SAMPLE_UVMAPPING_TEXTURE2D_LOD(...) : SAMPLE_UVMAPPING_TEXTURE2D(...)</c> の
+    /// 後ろの側 (HDRP では SampleBias になる) は通らない。
+    /// </para>
+    /// <para>
+    /// 条件は、仮引数そのものか、その否定 (<c>!</c>) に限る。実引数は <c>true</c>・<c>false</c>・整数のリテラル (省略した場合は既定値) に限る。
+    /// 関数の中で仮引数に代入していれば、判断しない。呼び出しが 1 つも見つからない関数 (エントリポイント) も判断しない。
+    /// </para>
+    /// </remarks>
     private static bool IsInBranchNotTaken(
         ShaderSyntaxNode node,
         FunctionDeclarationSyntax function,
@@ -147,13 +172,13 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    // 仮引数を条件にした分岐の片側が、どの呼び出しでも通らないかを判定する (IsInBranchNotTaken)。
-    // function は分岐を含む関数。
-    // body はその本体。
-    // condition は分岐の条件。
-    // whenTrue は条件が成り立つ側か。
-    // callSites は関数ごとの呼び出し。
-    // どの呼び出しでも通らなければ true。
+    /// <summary>仮引数を条件にした分岐の片側が、どの呼び出しでも通らないかを判定する (<see cref="IsInBranchNotTaken"/>)。</summary>
+    /// <param name="function">分岐を含む関数。</param>
+    /// <param name="body">その本体。</param>
+    /// <param name="condition">分岐の条件。</param>
+    /// <param name="whenTrue">条件が成り立つ側か。</param>
+    /// <param name="callSites">関数ごとの呼び出し。</param>
+    /// <returns>どの呼び出しでも通らなければ <see langword="true"/>。</returns>
     private static bool IsNeverTaken(
         FunctionDeclarationSyntax function,
         BlockStatementSyntax body,
@@ -200,9 +225,10 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         return true;
     }
 
-    // 関数の本体で、その名前に代入しているかを判定する。
-    // name は仮引数の名前。
-    // 代入・増減していれば true。
+    /// <summary>関数の本体で、その名前に代入しているかを判定する。</summary>
+    /// <param name="body">関数の本体。</param>
+    /// <param name="name">仮引数の名前。</param>
+    /// <returns>代入・増減していれば <see langword="true"/>。</returns>
     private static bool IsAssigned(BlockStatementSyntax body, string name)
     {
         ShaderSyntaxToken? previous = null;
@@ -227,10 +253,10 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    // 実引数が定数の真偽なら、その値を返す。
-    // argument は実引数 (省略した場合は既定値)。
-    // true・false・整数のリテラルなら、その真偽。それ以外は null。
-    // true・false は識別子の式として解析される。
+    /// <summary>実引数が定数の真偽なら、その値を返す。</summary>
+    /// <param name="argument">実引数 (省略した場合は既定値)。</param>
+    /// <returns><c>true</c>・<c>false</c>・整数のリテラルなら、その真偽。それ以外は <see langword="null"/>。</returns>
+    /// <remarks><c>true</c>・<c>false</c> は識別子の式として解析される。</remarks>
     private static bool? ConstantTruth(ExpressionSyntax? argument)
         => (argument is null ? null : Unparenthesize(argument)) switch
         {
@@ -241,7 +267,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             _ => null,
         };
 
-    // 括弧を外した式を返す。
+    /// <summary>括弧を外した式を返す。</summary>
     private static ExpressionSyntax Unparenthesize(ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -252,15 +278,22 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         return expression;
     }
 
-    // エントリポイントから、どれかの呼び出しで通る分岐の中の呼び出しだけをたどって、届く関数とその呼び出しを求める。
-    // compilation はコンパイル。
-    // program は木。
-    // entry はエントリポイント。
-    // エントリポイントと、そこから届く関数 (たどった順)。呼ばれる関数ごとの、たどった呼び出し (多重定義が 1 つに決まらない呼び出しは、候補のすべてに入れる)。
-    // 報告する箇所と、通らない分岐は、別の関数にあることが多い。
-    // HDRP の GetBlendMask の通らない側が呼ぶ SampleUVMapping の中の SampleBias は、SampleUVMapping の中だけを見ても通らないと分からない。
-    // 通らない分岐の中の呼び出し (IsInBranchNotTaken) はたどらない。
-    // 呼び出しを外すと、呼ばれる関数の呼び出しが減り、別の分岐も通らなくなることがある。変わらなくなるまで、たどり直す。外すのは呼び出しだけなので、繰り返すたびに外す呼び出しは増えるだけで、必ず終わる。
+    /// <summary>エントリポイントから、どれかの呼び出しで通る分岐の中の呼び出しだけをたどって、届く関数とその呼び出しを求める。</summary>
+    /// <param name="compilation">コンパイル。</param>
+    /// <param name="program">木。</param>
+    /// <param name="entry">エントリポイント。</param>
+    /// <returns>エントリポイントと、そこから届く関数 (たどった順)。呼ばれる関数ごとの、たどった呼び出し (多重定義が 1 つに決まらない呼び出しは、候補のすべてに入れる)。</returns>
+    /// <remarks>
+    /// <para>
+    /// 報告する箇所と、通らない分岐は、別の関数にあることが多い。
+    /// HDRP の <c>GetBlendMask</c> の通らない側が呼ぶ <c>SampleUVMapping</c> の中の SampleBias は、<c>SampleUVMapping</c> の中だけを見ても通らないと分からない。
+    /// 通らない分岐の中の呼び出し (<see cref="IsInBranchNotTaken"/>) はたどらない。
+    /// </para>
+    /// <para>
+    /// 呼び出しを外すと、呼ばれる関数の呼び出しが減り、別の分岐も通らなくなることがある。変わらなくなるまで、たどり直す。
+    /// 外すのは呼び出しだけなので、繰り返すたびに外す呼び出しは増えるだけで、必ず終わる。
+    /// </para>
+    /// </remarks>
     private static (List<FunctionDeclarationSyntax> Reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CallSites) ReachThroughTakenBranches(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -340,7 +373,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // [require(…)] に書いたステージの名前を、Entries のステージの名前にする。ステージでなければ null。
+    /// <summary><c>[require(…)]</c> に書いたステージの名前を、<see cref="Entries"/> のステージの名前にする。ステージでなければ <see langword="null"/>。</summary>
     private static string? RequiredStage(string atom) => atom switch
     {
         "fragment" or "pixel" => "pixel",
@@ -349,20 +382,20 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    // 機能の種類。
+    /// <summary>機能の種類。</summary>
     private enum Feature
     {
-        // discard と clip。
+        /// <summary><c>discard</c> と <c>clip</c>。</summary>
         Discard,
 
-        // 微分。
+        /// <summary>微分。</summary>
         Derivative,
 
-        // LOD を指定しないサンプリング。
+        /// <summary>LOD を指定しないサンプリング。</summary>
         ImplicitLod,
     }
 
-    // ステージで制限される機能か。違えば null。
+    /// <summary>ステージで制限される機能か。違えば <see langword="null"/>。</summary>
     private static (Feature Kind, string Name)? Classify(SyntaxNode node, HashSet<string> userFunctions, bool slang, Func<ExpressionTypeBinder> binder)
     {
         switch (node)
@@ -394,7 +427,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ステージの分かるエントリポイントと、ステージの名前 ([shader("…")] に書く名前。ピクセルシェーダーは pixel)。
+    /// <summary>ステージの分かるエントリポイントと、ステージの名前 (<c>[shader("…")]</c> に書く名前。ピクセルシェーダーは pixel)。</summary>
     private static IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> Entries(AnalyzedProgram program, ImmutableArray<FunctionDeclarationSyntax> functions)
     {
         HashSet<FunctionDeclarationSyntax> seen = new(ReferenceEqualityComparer.Instance);
@@ -430,7 +463,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // HLSL: 使用した箇所に報告する。
+    /// <summary>HLSL: 使用した箇所に報告する。</summary>
     private static void ReportHlsl(
         SyntaxTreeAnalysisContext context,
         FunctionDeclarationSyntax entry,
@@ -475,7 +508,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             $"{what}。{StageName(stage)}のエントリポイント '{entry.Name}' から届きます ({string.Join("・", rejecting)} がコンパイルの誤りにします)。{fix}".TrimEnd()));
     }
 
-    // Slang: slangc と同じく、エントリポイントの名前に報告する。
+    /// <summary>Slang: slangc と同じく、エントリポイントの名前に報告する。</summary>
     private static void ReportSlang(
         SyntaxTreeAnalysisContext context,
         FunctionDeclarationSyntax entry,

@@ -9,20 +9,33 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// GLSL ES で、精度を決めていない型の宣言を検査する (GL0201)。
-// glslang 16.6.0 の ParseHelper.cpp の setPrecisionDefaults と precisionQualifierCheck を移したもの。
-// ES では型ごとに既定の精度があり、無い型の宣言には精度の修飾子が要る。フラグメントシェーダーの float には既定が無い (int / uint は mediump)。
-// ほかのステージは int / uint / float とも highp。
-// サンプラーは sampler2D / samplerCube / samplerExternalOES だけが lowp で、ほか (イメージを含む) は既定が無い。
-// 検査するのは、変数・仮引数・関数の戻り値・構造体とブロックのメンバーの宣言である (glslang の文法の fully_specified_type と struct_declaration)。
-// precision mediump float; は、書いた位置より後ろの宣言の既定を決める。範囲 (関数の中) は見ない。
-// デスクトップの GLSL では既定がすべて highp なので、報告することは無い。
+/// <summary>
+/// GLSL ES で、精度を決めていない型の宣言を検査する (GL0201)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>setPrecisionDefaults</c> と <c>precisionQualifierCheck</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// ES では型ごとに既定の精度があり、無い型の宣言には精度の修飾子が要る。
+/// フラグメントシェーダーの <c>float</c> には既定が無い (<c>int</c> / <c>uint</c> は <c>mediump</c>)。ほかのステージは <c>int</c> / <c>uint</c> / <c>float</c> とも <c>highp</c>。
+/// サンプラーは <c>sampler2D</c> / <c>samplerCube</c> / <c>samplerExternalOES</c> だけが <c>lowp</c> で、ほか (イメージを含む) は既定が無い。
+/// </para>
+/// <para>
+/// 検査するのは、変数・仮引数・関数の戻り値・構造体とブロックのメンバーの宣言である (glslang の文法の fully_specified_type と struct_declaration)。
+/// <c>precision mediump float;</c> は、書いた位置より後ろの宣言の既定を決める。範囲 (関数の中) は見ない。
+/// </para>
+/// <para>
+/// デスクトップの GLSL では既定がすべて <c>highp</c> なので、報告することは無い。
+/// </para>
+/// </remarks>
 internal sealed class GlslPrecisionAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.PrecisionRequired];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -85,7 +98,7 @@ internal sealed class GlslPrecisionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 宣言 1 つの型の精度を検査する。
+    /// <summary>宣言 1 つの型の精度を検査する。</summary>
     private static void Check(
         GlslRequirements requirement,
         GlslTypeSystem types,
@@ -103,7 +116,7 @@ internal sealed class GlslPrecisionAnalyzer : SemanticRuleAnalyzer
         requirement.Report(GlslRuleDescriptors.PrecisionRequired, type.NameToken, basic);
     }
 
-    // 精度を持つ型の、既定の精度を引く名前 (glslang の基本の型)。サンプラーとイメージは型の名前のまま。
+    /// <summary>精度を持つ型の、既定の精度を引く名前 (glslang の基本の型)。サンプラーとイメージは型の名前のまま。</summary>
     private static string? BasicTypeOf(GlslTypeSystem types, string name)
     {
         if (types.TryDescribeNumeric(name, out ShaderNumericShape shape))

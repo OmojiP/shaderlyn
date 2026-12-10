@@ -10,7 +10,9 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// コードが届くコンパイル先 (API と、コンパイラと HLSL のバージョン) で使えない構文と型の検査 (HL0003、Rules.CompileTargetAnalyzer) の検証。
+/// <summary>
+/// コードが届くコンパイル先 (API と、コンパイラと HLSL のバージョン) で使えない構文と型の検査 (HL0003、<see cref="Rules.CompileTargetAnalyzer"/>) の検証。
+/// </summary>
 public sealed class CompileTargetRuleTests
 {
     [Fact]
@@ -260,7 +262,7 @@ public sealed class CompileTargetRuleTests
         Assert.Equal("エントリ関数 frag の uniform 引数 k は 環境：dx12 (DXC (HLSL 2018)) では使用できません。", diagnostic.GetMessage());
     }
 
-    // _ の無い multi_compile のデバイスのキーワードは常に有効なので、キーワードが無効な構成 (FXC) を考えないことを検証する。
+    /// <summary> <c>_</c> の無い multi_compile のデバイスのキーワードは常に有効なので、キーワードが無効な構成 (FXC) を考えないことを検証する。</summary>
     [Fact]
     public void 常に有効なデバイスのキーワードではFXCの構成を考えない()
     {
@@ -290,7 +292,10 @@ public sealed class CompileTargetRuleTests
         Assert.DoesNotContain(diagnostics, d => d.Id is "HL0003" or "CF0202");
     }
 
-    // コンパイラを切り替えるデバイスのキーワードは、条件に書かなくても CF0202 にしないことを検証する。.shader の WAVE のキーワードはコンパイラを切り替えないので、使っていなければ報告する。
+    /// <summary>
+    /// コンパイラを切り替えるデバイスのキーワードは、条件に書かなくても CF0202 にしないことを検証する。
+    /// .shader の WAVE のキーワードはコンパイラを切り替えないので、使っていなければ報告する。
+    /// </summary>
     [Theory]
     [InlineData("UNITY_DEVICE_SUPPORTS_NATIVE_16BIT", false)]
     [InlineData("UNITY_DEVICE_SUPPORTS_INLINE_RAY_TRACING", false)]
@@ -298,7 +303,7 @@ public sealed class CompileTargetRuleTests
     public void コンパイラを切り替えるキーワードは条件に無くても使われている(string keyword, bool expected)
         => Assert.Equal(expected, Analyze($"#pragma multi_compile _ {keyword}", "return 1;", "6.3").Any(d => d.Id == "CF0202"));
 
-    // カーネルの無いコンピュートシェーダーには、頂点・フラグメントではなく #pragma kernel を求めることを検証する (UN0301)。
+    /// <summary>カーネルの無いコンピュートシェーダーには、頂点・フラグメントではなく #pragma kernel を求めることを検証する (UN0301)。</summary>
     [Fact]
     public void カーネルの無いコンピュートシェーダーにはkernelを求める()
     {
@@ -311,7 +316,7 @@ public sealed class CompileTargetRuleTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
     }
 
-    // sampler_state { ... } を、宣言されていない名前として報告しないことを検証する。
+    /// <summary><c>sampler_state { ... }</c> を、宣言されていない名前として報告しないことを検証する。</summary>
     [Fact]
     public void sampler_stateを名前として報告しない()
     {

@@ -19,7 +19,7 @@ namespace Shaderlyn.Unreal;
 /// </remarks>
 public static class UnrealConsoleVariables
 {
-    // コンソール変数を書く節。
+    /// <summary>コンソール変数を書く節。</summary>
     private static readonly string[] Sections =
     [
         "/Script/Engine.RendererSettings",
@@ -46,10 +46,10 @@ public static class UnrealConsoleVariables
         return values.ToImmutable();
     }
 
-    // 読む ini を、優先の低い順に並べる。
-    // engineDirectory はエンジンのフォルダー。
-    // projectDirectory はプロジェクトのフォルダー。無ければ null。
-    // ini のパス。無いファイルも含む。
+    /// <summary>読む ini を、優先の低い順に並べる。</summary>
+    /// <param name="engineDirectory">エンジンのフォルダー。</param>
+    /// <param name="projectDirectory">プロジェクトのフォルダー。無ければ <see langword="null"/>。</param>
+    /// <returns>ini のパス。無いファイルも含む。</returns>
     internal static IEnumerable<string> IniFiles(string engineDirectory, string? projectDirectory)
     {
         yield return Path.Combine(engineDirectory, "Config", "BaseEngine.ini");
@@ -63,7 +63,7 @@ public static class UnrealConsoleVariables
         }
     }
 
-    // ini を 1 つ読み、コンソール変数の節の値を足す。
+    /// <summary>ini を 1 つ読み、コンソール変数の節の値を足す。</summary>
     private static void Read(string file, ImmutableDictionary<string, string>.Builder values)
     {
         IEnumerable<string> lines;

@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// 分岐を禁じる。
+/// <summary>分岐を禁じる。</summary>
 public sealed class NoBranchAnalyzer : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.NoBranch];

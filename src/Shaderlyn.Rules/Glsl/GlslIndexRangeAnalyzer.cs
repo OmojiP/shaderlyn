@@ -10,17 +10,29 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 定数の添字を、配列の大きさ・ベクトルの成分の数・行列の列の数で検査する (GL0307)。glslang 16.6.0 の ParseContextBase.cpp の checkIndex を移したもの。
-// 負の添字は、何を添字で引いても報告する。大きすぎる添字は、添字で引くものの型を言い切れるときだけ報告する。
-// 宣言の名前か、それを添字で引いた式 (a[1][2]、m[1][3]) で、配列の大きさが数で書かれているもの、またはベクトルか行列の変数である。構造体のメンバーと、大きさを書かない配列は見ない。
-// ただし外側の大きさを省いて初期化した配列 (const int a[] = int[](3, 2);) は、初期化子の大きさにする。
-// 組み込みの変数は、大きさが決まった配列だけを見る。
-// gl_FragData (gl_MaxDrawBuffers)、gl_BoundingBox 系 (2)、gl_SampleMask / gl_SampleMaskIn (gl_MaxSamples から 1)、テッセレーションの制御シェーダーの gl_out (layout(vertices = …) out; の値)。
-// 大きさは glslang の既定の資源の値である。
-// 添字は glslang の front-end の定数 (リテラルと const の変数) だけを見る。特殊化の定数 (constant_id) を使う添字は見ない。
+/// <summary>
+/// 定数の添字を、配列の大きさ・ベクトルの成分の数・行列の列の数で検査する (GL0307)。
+/// glslang 16.6.0 の ParseContextBase.cpp の <c>checkIndex</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 負の添字は、何を添字で引いても報告する。大きすぎる添字は、添字で引くものの型を言い切れるときだけ報告する。
+/// 宣言の名前か、それを添字で引いた式 (<c>a[1][2]</c>、<c>m[1][3]</c>) で、配列の大きさが数で書かれているもの、
+/// またはベクトルか行列の変数である。構造体のメンバーと、大きさを書かない配列は見ない。
+/// ただし外側の大きさを省いて初期化した配列 (<c>const int a[] = int[](3, 2);</c>) は、初期化子の大きさにする。
+/// </para>
+/// <para>
+/// 組み込みの変数は、大きさが決まった配列だけを見る。<c>gl_FragData</c> (gl_MaxDrawBuffers)、<c>gl_BoundingBox</c> 系 (2)、
+/// <c>gl_SampleMask</c> / <c>gl_SampleMaskIn</c> (gl_MaxSamples から 1)、テッセレーションの制御シェーダーの <c>gl_out</c> (<c>layout(vertices = …) out;</c> の値)。
+/// 大きさは glslang の既定の資源の値である。
+/// </para>
+/// <para>
+/// 添字は glslang の front-end の定数 (リテラルと <c>const</c> の変数) だけを見る。特殊化の定数 (<c>constant_id</c>) を使う添字は見ない。
+/// </para>
+/// </remarks>
 internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
 {
-    // 大きさが決まった組み込みの配列 (glslang の既定の資源の値)。
+    /// <summary>大きさが決まった組み込みの配列 (glslang の既定の資源の値)。</summary>
     private static readonly Dictionary<string, (int Length, string Element)> BuiltinArrays = new(StringComparer.Ordinal)
     {
         ["gl_FragData"] = (32, "vec4"),
@@ -31,10 +43,13 @@ internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
         ["gl_SampleMaskIn"] = (1, "int"),
     };
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.IndexOutOfRange];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -65,7 +80,7 @@ internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // テッセレーションの制御シェーダーの layout(vertices = …) out; の値。
+    /// <summary>テッセレーションの制御シェーダーの <c>layout(vertices = …) out;</c> の値。</summary>
     private static int? OutputVertices(AnalyzedProgram program, GlslRequirements requirement)
     {
         if (requirement.Stage != GlslShaderStage.TessellationControl)
@@ -90,7 +105,7 @@ internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    // 括弧を外す。
+    /// <summary>括弧を外す。</summary>
     private static ExpressionSyntax Strip(ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -101,11 +116,14 @@ internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
         return expression;
     }
 
-    // 添字で引くものの形。配列の各次元の大きさ (分からなければ null) と、要素の型。
+    /// <summary>添字で引くものの形。配列の各次元の大きさ (分からなければ <see langword="null"/>) と、要素の型。</summary>
     private readonly record struct IndexedShape(ImmutableArray<int?> Dimensions, string ElementType);
 
-    // 1 つの木の添字を検査する。
-    // 関数の外の、整数のリテラルを初期値にした const の変数 (特殊化の定数を含む) の値。配列の大きさに名前で書いたものに使う。特殊化の定数で大きさを決めた配列も、glslang は既定の値の大きさで添字を検査する。
+    /// <summary>1 つの木の添字を検査する。</summary>
+    /// <summary>
+    /// 関数の外の、整数のリテラルを初期値にした const の変数 (特殊化の定数を含む) の値。配列の大きさに名前で書いたものに使う。
+    /// 特殊化の定数で大きさを決めた配列も、glslang は既定の値の大きさで添字を検査する。
+    /// </summary>
     private static Dictionary<string, int> NamedSizes(AnalyzedProgram program)
     {
         Dictionary<string, int> sizes = new(StringComparer.Ordinal);
@@ -178,7 +196,7 @@ internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 添字で引くものの形。宣言の名前と、それを添字で引いた式だけを求める。
+        /// <summary>添字で引くものの形。宣言の名前と、それを添字で引いた式だけを求める。</summary>
         private IndexedShape? ShapeOf(ExpressionSyntax expression)
         {
             switch (Strip(expression))
@@ -249,7 +267,7 @@ internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 初期化子の外側の要素の数。配列の値の作成 (int[](3, 2)) と波括弧の初期化子だけを見る。
+        /// <summary>初期化子の外側の要素の数。配列の値の作成 (<c>int[](3, 2)</c>) と波括弧の初期化子だけを見る。</summary>
         private static int? InitializerLength(ExpressionSyntax? initializer) => initializer switch
         {
             InvocationExpressionSyntax { Target: ArrayTypeExpressionSyntax { ArrayRanks: [{ Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }, ..] } } invocation
@@ -258,7 +276,7 @@ internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
             _ => null,
         };
 
-        // 配列の次元の大きさを読む。[ 数 ] と [ 定数の名前 ] でない次元は分からない (null)。
+        /// <summary>配列の次元の大きさを読む。<c>[</c> 数 <c>]</c> と <c>[</c> 定数の名前 <c>]</c> でない次元は分からない (<see langword="null"/>)。</summary>
         private static ImmutableArray<int?> ReadDimensions(ImmutableArray<ShaderSyntaxToken> ranks, Dictionary<string, int> namedSizes)
         {
             ImmutableArray<int?>.Builder dimensions = ImmutableArray.CreateBuilder<int?>();
@@ -287,7 +305,7 @@ internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
             return dimensions.ToImmutable();
         }
 
-        // 添字の式が特殊化の定数 (layout(constant_id = …) const) を使うか。front-end の定数ではない。
+        /// <summary>添字の式が特殊化の定数 (<c>layout(constant_id = …) const</c>) を使うか。front-end の定数ではない。</summary>
         private bool UsesSpecializationConstant(ExpressionSyntax index)
             => index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(identifier =>
                 binder.ResolveName(identifier).Candidates.Any(c =>

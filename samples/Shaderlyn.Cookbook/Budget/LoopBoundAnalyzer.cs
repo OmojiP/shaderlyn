@@ -5,9 +5,19 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// for がまわる回数の上限を確かめる。
-// 回数が定数で書かれているものだけを見る。上限が uniform で決まるループは、回数が実行時にしか分からない。分からないものを誤りとして報告してはならない。
-// 「動的なループそのものを禁じたい」なら、それは別のルールになる。条件が定数でないことを報告する形にすればよいが、static const で書いた上限まで巻き込むので、誤検出を確かめてから入れること。
+/// <summary> <c>for</c> がまわる回数の上限を確かめる。</summary>
+/// <remarks>
+/// <para>
+/// 回数が定数で書かれているものだけを見る。
+/// 上限が uniform で決まるループは、回数が実行時にしか分からない。
+/// 分からないものを誤りとして報告してはならない。
+/// </para>
+/// <para>
+/// 「動的なループそのものを禁じたい」なら、それは別のルールになる。
+/// 条件が定数でないことを報告する形にすればよいが、
+/// <c>static const</c> で書いた上限まで巻き込むので、誤検出を確かめてから入れること。
+/// </para>
+/// </remarks>
 public sealed class LoopBoundAnalyzer(int maxIterations) : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.LoopTooLong];

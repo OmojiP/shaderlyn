@@ -3,17 +3,28 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.LanguageServer;
 
-// 解析の単位 (AnalysisSession) が取り込みで読み込んだファイルと、読み込んだときの更新日時と大きさ。
-// 保存のときに取り込みのキャッシュを捨てるかを、これで決める。
-// 取り込みの読み込み結果と展開結果は解析の単位が持っていて、捨てると次の解析がすべてのヘッダを読み直す(URP の Lit.shader で、保存のあとの解析が 1.5 秒から 5 秒になる)。
-// 次のどれかに当たるときだけ捨てる。
-// 保存したファイルを、取り込みで読み込んでいた (開いているヘッダを書き換えた)
-// 読み込んだファイルの更新日時か大きさが変わった、または消えた (エディタの外で書き換えた)
-// 解決できなかった取り込みがあった。保存の前に、エディタの外でそのファイルを作ったかもしれない(--unreal-generate で生成ファイルを書き出したなど)。
-// 見つからなかったことも覚えているので、捨てないと読まない
-// 読み込みの途中でファイルが書き換えられ、記録した日時が読み込んだ中身のものか分からない
-// 取り込み以外で読み込むもの (エンジンの ini、Unity Editor の場所) は確認しない。
-// 設定ファイルを書き換えた場合は、解析の単位ごと作り直す (ShaderLanguageServer の SessionFor)。
+/// <summary>解析の単位 (<see cref="AnalysisSession"/>) が取り込みで読み込んだファイルと、読み込んだときの更新日時と大きさ。</summary>
+/// <remarks>
+/// <para>
+/// 保存のときに取り込みのキャッシュを捨てるかを、これで決める。
+/// 取り込みの読み込み結果と展開結果は解析の単位が持っていて、捨てると次の解析がすべてのヘッダを読み直す
+/// (URP の Lit.shader で、保存のあとの解析が 1.5 秒から 5 秒になる)。
+/// 次のどれかに当たるときだけ捨てる。
+/// </para>
+/// <list type="bullet">
+///   <item>保存したファイルを、取り込みで読み込んでいた (開いているヘッダを書き換えた)</item>
+///   <item>読み込んだファイルの更新日時か大きさが変わった、または消えた (エディタの外で書き換えた)</item>
+///   <item>
+///     解決できなかった取り込みがあった。保存の前に、エディタの外でそのファイルを作ったかもしれない
+///     (<c>--unreal-generate</c> で生成ファイルを書き出したなど)。見つからなかったことも覚えているので、捨てないと読まない
+///   </item>
+///   <item>読み込みの途中でファイルが書き換えられ、記録した日時が読み込んだ中身のものか分からない</item>
+/// </list>
+/// <para>
+/// 取り込み以外で読み込むもの (エンジンの ini、Unity Editor の場所) は確認しない。設定ファイルを書き換えた場合は、
+/// 解析の単位ごと作り直す (<see cref="ShaderLanguageServer"/> の SessionFor)。
+/// </para>
+/// </remarks>
 internal sealed class IncludeReadLog
 {
     private static readonly StringComparer PathComparer =
@@ -23,9 +34,9 @@ internal sealed class IncludeReadLog
     private readonly ConcurrentDictionary<string, byte> _unresolved = new(PathComparer);
     private volatile bool _changedWhileReading;
 
-    // モデルが読み込んだ取り込み先を覚える。
-    // compilation は組み立てたモデル。
-    // startedUtc はモデルを組み立て始めた時刻。これより後に書き換えられたファイルは、どちらの中身を読み込んだか分からない。
+    /// <summary>モデルが読み込んだ取り込み先を覚える。</summary>
+    /// <param name="compilation">組み立てたモデル。</param>
+    /// <param name="startedUtc">モデルを組み立て始めた時刻。これより後に書き換えられたファイルは、どちらの中身を読み込んだか分からない。</param>
     public void Record(ShaderCompilation compilation, DateTime startedUtc)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -54,9 +65,9 @@ internal sealed class IncludeReadLog
         }
     }
 
-    // 保存したファイルに合わせて、取り込みのキャッシュを捨てるべきかを返す。
-    // savedPath は保存したファイル。分からなければ null。
-    // 捨てるべきなら、その理由 (ログに出す)。捨てなくてよければ null。
+    /// <summary>保存したファイルに合わせて、取り込みのキャッシュを捨てるべきかを返す。</summary>
+    /// <param name="savedPath">保存したファイル。分からなければ <see langword="null"/>。</param>
+    /// <returns>捨てるべきなら、その理由 (ログに出す)。捨てなくてよければ <see langword="null"/>。</returns>
     public string? ReasonToForget(string? savedPath)
     {
         if (_changedWhileReading)
@@ -85,14 +96,14 @@ internal sealed class IncludeReadLog
         return null;
     }
 
-    // ファイルの更新日時と大きさ。
-    // WrittenUtc は更新日時。
-    // Length は大きさ。
+    /// <summary>ファイルの更新日時と大きさ。</summary>
+    /// <param name="WrittenUtc">更新日時。</param>
+    /// <param name="Length">大きさ。</param>
     private readonly record struct FileStamp(DateTime WrittenUtc, long Length)
     {
-        // 今の状態を返す。存在しないか読めなければ null。
-        // path はファイル。
-        // 状態。
+        /// <summary>今の状態を返す。存在しないか読めなければ <see langword="null"/>。</summary>
+        /// <param name="path">ファイル。</param>
+        /// <returns>状態。</returns>
         public static FileStamp? Of(string path)
         {
             try

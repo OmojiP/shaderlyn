@@ -2,13 +2,13 @@ using System.Globalization;
 
 namespace Shaderlyn.Rules.Godot;
 
-// Godot シェーダー言語のリテラルを読む。
+/// <summary>Godot シェーダー言語のリテラルを読む。</summary>
 internal static class GodotLiterals
 {
-    // 整数のリテラル (10 進と 16 進、u の接尾辞) を読む。
-    // text はリテラルの文字列。
-    // value は読んだ値。
-    // 整数のリテラルなら true。
+    /// <summary>整数のリテラル (10 進と 16 進、<c>u</c> の接尾辞) を読む。</summary>
+    /// <param name="text">リテラルの文字列。</param>
+    /// <param name="value">読んだ値。</param>
+    /// <returns>整数のリテラルなら <see langword="true"/>。</returns>
     public static bool TryParseInteger(string text, out long value)
     {
         string digits = text.TrimEnd('u', 'U');

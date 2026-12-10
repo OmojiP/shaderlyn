@@ -7,24 +7,37 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-// 半透明描画と深度書き込みの組み合わせの矛盾を検出する (SL1020)。
-// ZWrite の既定値が On であることが、このルールが必要な理由である。
-// Transparent キューのシェーダーを書く際に ZWrite Off を書き忘れると、半透明オブジェクトが深度バッファへ書き込み、後ろにある半透明オブジェクトが深度テストで捨てられる。
-// 見え方が描画順とカメラ位置に依存するため、開発中は気づかず特定の視点でだけ破綻するという厄介な形で現れる。
-// レンダーステートは Shader / Category / SubShader / Pass の各階層で指定でき、内側の指定が外側を上書きする。そのため Pass を起点に外へ向かって最も近い指定を探す必要がある。
+/// <summary>半透明描画と深度書き込みの組み合わせの矛盾を検出する (SL1020)。</summary>
+/// <remarks>
+/// <para>
+/// ZWrite の既定値が On であることが、このルールが必要な理由である。
+/// Transparent キューのシェーダーを書く際に <c>ZWrite Off</c> を書き忘れると、
+/// 半透明オブジェクトが深度バッファへ書き込み、
+/// 後ろにある半透明オブジェクトが深度テストで捨てられる。
+/// 見え方が描画順とカメラ位置に依存するため、開発中は気づかず
+/// 特定の視点でだけ破綻するという厄介な形で現れる。
+/// </para>
+/// <para>
+/// レンダーステートは Shader / Category / SubShader / Pass の各階層で指定でき、
+/// 内側の指定が外側を上書きする。そのため Pass を起点に外へ向かって
+/// 最も近い指定を探す必要がある。
+/// </para>
+/// </remarks>
 internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
 {
-    // 半透明とみなす描画キューの下限値。
-    // Unity の Transparent キューの基準値が 3000 であることによる。
+    /// <summary>半透明とみなす描画キューの下限値。</summary>
+    /// <remarks>Unity の Transparent キューの基準値が 3000 であることによる。</remarks>
     private const int TransparentQueueThreshold = 3000;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [ShaderLabRuleDescriptors.TransparentWithZWrite];
 
+    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
         => context.RegisterNodeAction<PassSyntax>(AnalyzePass);
 
-    // Pass 1 つの実効レンダーステートを求めて矛盾を検査する。
+    /// <summary>Pass 1 つの実効レンダーステートを求めて矛盾を検査する。</summary>
     private static void AnalyzePass(NodeAnalysisContext<PassSyntax> context)
     {
         PassSyntax pass = context.Node;
@@ -66,11 +79,14 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // Pass を内側として、外へ向かって順に囲んでいるブロックを列挙する。
-    // pass は起点となる Pass。
-    // Pass 自身の本体を先頭とする、内側から外側へのブロックの列。
-    // Category を含めているのは、旧来のシェーダーが複数の SubShader に共通のレンダーステートを Category 階層に置くためである。
-    // これを見落とすと、正しく設定されているシェーダーを誤検出することになる。
+    /// <summary> Pass を内側として、外へ向かって順に囲んでいるブロックを列挙する。</summary>
+    /// <param name="pass">起点となる Pass。</param>
+    /// <returns>Pass 自身の本体を先頭とする、内側から外側へのブロックの列。</returns>
+    /// <remarks>
+    /// <c>Category</c> を含めているのは、旧来のシェーダーが
+    /// 複数の SubShader に共通のレンダーステートを Category 階層に置くためである。
+    /// これを見落とすと、正しく設定されているシェーダーを誤検出することになる。
+    /// </remarks>
     private static IEnumerable<BlockSyntax> EnclosingBlocks(PassSyntax pass)
     {
         yield return pass.Body;
@@ -92,10 +108,10 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // 最も内側にある指定された命令を探す。
-    // blocks は内側から外側へ並んだブロック。
-    // commandName は探す命令名。
-    // 見つかった命令。無い場合は null。
+    /// <summary>最も内側にある指定された命令を探す。</summary>
+    /// <param name="blocks">内側から外側へ並んだブロック。</param>
+    /// <param name="commandName">探す命令名。</param>
+    /// <returns>見つかった命令。無い場合は <see langword="null"/>。</returns>
     private static CommandSyntax? FindNearestCommand(List<BlockSyntax> blocks, string commandName)
     {
         foreach (BlockSyntax block in blocks)
@@ -113,9 +129,9 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    // 最も内側で指定されている描画キューを探す。
-    // blocks は内側から外側へ並んだブロック。
-    // 描画キューの値。指定が無い場合は null。
+    /// <summary>最も内側で指定されている描画キューを探す。</summary>
+    /// <param name="blocks">内側から外側へ並んだブロック。</param>
+    /// <returns>描画キューの値。指定が無い場合は <see langword="null"/>。</returns>
     private static string? FindNearestQueue(List<BlockSyntax> blocks)
     {
         foreach (BlockSyntax block in blocks)
@@ -135,10 +151,10 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    // 描画キューの値が半透明の領域かを判定する。
-    // queue は描画キューの値。
-    // 半透明とみなす場合は true。
-    // 数値指定 ("3100" など) にも対応する必要がある。基準名にオフセットが付く形 (Transparent+100) は基準名だけを見れば足りる。
+    /// <summary>描画キューの値が半透明の領域かを判定する。</summary>
+    /// <param name="queue">描画キューの値。</param>
+    /// <returns>半透明とみなす場合は <see langword="true"/>。</returns>
+    /// <remarks>数値指定 (<c>"3100"</c> など) にも対応する必要がある。基準名にオフセットが付く形 (<c>Transparent+100</c>) は基準名だけを見れば足りる。</remarks>
     private static bool IsTransparentQueue(string queue)
     {
         if (int.TryParse(queue, out int numeric))
@@ -152,9 +168,9 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
         return ShaderLabKnownValues.TransparentQueues.Contains(baseName);
     }
 
-    // ブレンドが有効かを判定する。
-    // blend はBlend 命令。
-    // 有効な場合は true。
+    /// <summary>ブレンドが有効かを判定する。</summary>
+    /// <param name="blend"><c>Blend</c> 命令。</param>
+    /// <returns>有効な場合は <see langword="true"/>。</returns>
     private static bool IsBlendEnabled(CommandSyntax blend)
         => blend.ValueArguments.FirstOrDefault() is not LiteralArgumentSyntax first
             || !first.Token.TextIs("Off");

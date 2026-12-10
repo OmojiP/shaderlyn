@@ -11,11 +11,11 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-// HLSL 2021 の構造体 (継承・メソッド・演算子・template の構造体) の検査の検証。
-// どの例も DXC (-HV 2021) で結果を確かめた。報告する場合は、DXC がエラーにする場合だけである。
+/// <summary> HLSL 2021 の構造体 (継承・メソッド・演算子・template の構造体) の検査の検証。</summary>
+/// <remarks>どの例も DXC (<c>-HV 2021</c>) で結果を確かめた。報告する場合は、DXC がエラーにする場合だけである。</remarks>
 public sealed class Hlsl2021StructTests
 {
-    // 構造体の宣言の前置き。
+    /// <summary>構造体の宣言の前置き。</summary>
     private const string Prelude = """
         struct B { float x; float3 n; float Get() { return x; } };
         struct D : B { float y; };
@@ -35,9 +35,9 @@ public sealed class Hlsl2021StructTests
         Assert.Null(Assert.IsType<StructDeclarationSyntax>(tree.Root.Declarations[0]).BaseTypeName);
     }
 
-    // 継承した構造体のメンバーを、DXC と同じに扱うことを検証する (G0)。
-    // statement はmain の中に書く文。
-    // expected は報告されるはずの規則。正しいなら null。
+    /// <summary>継承した構造体のメンバーを、DXC と同じに扱うことを検証する (G0)。</summary>
+    /// <param name="statement">main の中に書く文。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
     [InlineData("D d = (D)0; float a = d.x + d.y + d.n.z", null)]
     [InlineData("E e = (E)0; float a = e.x + e.y + e.z", null)]
@@ -60,7 +60,7 @@ public sealed class Hlsl2021StructTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "CF0312");
     }
 
-    // メソッドの前置き。
+    /// <summary>メソッドの前置き。</summary>
     private const string MethodPrelude = """
         struct S
         {
@@ -77,9 +77,9 @@ public sealed class Hlsl2021StructTests
         struct H { float v; float Get() { return v; } float Get(float k) { return v * k; } float2 Pair(float a) { return a; } float3 Pair(float a, float b) { return a; } };
         """;
 
-    // メソッドの呼び出しと operator[] / operator() を、DXC と同じに扱うことを検証する (G2 / G3)。
-    // statement はmain の中に書く文。
-    // expected は報告されるはずの規則。正しいなら null。
+    /// <summary>メソッドの呼び出しと <c>operator[]</c> / <c>operator()</c> を、DXC と同じに扱うことを検証する (G2 / G3)。</summary>
+    /// <param name="statement">main の中に書く文。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
     [InlineData("S s = (S)0; float a = s.Twice()", null)]
     [InlineData("S s = (S)0; s.Nope()", "CF0312")]
@@ -109,7 +109,7 @@ public sealed class Hlsl2021StructTests
     public void メソッドと演算子の呼び出しをDXCと同じに扱う(string statement, string? expected)
         => AssertReported(statement, expected, MethodPrelude);
 
-    // template の構造体の前置き。
+    /// <summary>template の構造体の前置き。</summary>
     private const string TemplatePrelude = """
         template<typename T> struct Box { T v; float w; T Get() { return v; } float Len() { return 1; } T operator[](uint i) { return v; } };
         template<typename T, uint N> struct Arr { T items[N]; T First() { return items[0]; } };
@@ -118,10 +118,10 @@ public sealed class Hlsl2021StructTests
         typedef float4 F4;
         """;
 
-    // template の構造体のメンバーを、DXC と同じに扱うことを検証する (G1)。
-    // statement はmain の中に書く文。
-    // expected は報告されるはずの規則。正しいなら null。
-    // 型引数を付けた基底 (Fixed : Box<float3>) のフィールドの型は引かない (f.v.w は DXC ではエラーだが報告しない)。
+    /// <summary>template の構造体のメンバーを、DXC と同じに扱うことを検証する (G1)。</summary>
+    /// <param name="statement">main の中に書く文。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
+    /// <remarks>型引数を付けた基底 (<c>Fixed : Box&lt;float3&gt;</c>) のフィールドの型は引かない (<c>f.v.w</c> は DXC ではエラーだが報告しない)。</remarks>
     [Theory]
     [InlineData("Box<float4> b = (Box<float4>)0; float4 a = b.v", null)]
     [InlineData("Box<float4> b = (Box<float4>)0; b.missing = 1", "CF0312")]
@@ -148,7 +148,7 @@ public sealed class Hlsl2021StructTests
     public void templateの構造体のメンバーをDXCと同じに扱う(string statement, string? expected)
         => AssertReported(statement, expected, TemplatePrelude);
 
-    // 演算子の前置き。
+    /// <summary>演算子の前置き。</summary>
     private const string OperatorPrelude = """
         struct P { float x; float Self() { return this.x; } };
         struct O { float x; O operator+(O o) { return o; } bool operator==(O o) { return x == o.x; } bool operator&&(bool b) { return b; } O operator-() { return this; } };
@@ -157,9 +157,9 @@ public sealed class Hlsl2021StructTests
         cbuffer C { float k; };
         """;
 
-    // 構造体に使えない演算子を、DXC と同じに扱うことを検証する (G4 / G6、CF0406)。
-    // statement はmain の中に書く文。
-    // expected は報告されるはずの規則。正しいなら null。
+    /// <summary>構造体に使えない演算子を、DXC と同じに扱うことを検証する (G4 / G6、CF0406)。</summary>
+    /// <param name="statement">main の中に書く文。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
     [InlineData("P a = (P)0; P b = (P)0; P c = k > 0 ? a : b", "CF0406")]
     [InlineData("P a = (P)0; float c = k > 0 ? a.x : 1", null)]
@@ -190,9 +190,11 @@ public sealed class Hlsl2021StructTests
     public void 構造体に使えない演算子をDXCと同じに扱う(string statement, string? expected)
         => AssertReported(statement, expected, OperatorPrelude);
 
-    // 構造体の外の演算子の定義を報告し、それを使う式も報告することを検証する。
-    // DXC 1.8 は構造体の外の演算子の定義そのものを拒む (overloading non-member 'operator*' is not allowed)。
-    // DXC 1.6 は定義だけ通し、式には使わない (2 * a はエラー)。
+    /// <summary>構造体の外の演算子の定義を報告し、それを使う式も報告することを検証する。</summary>
+    /// <remarks>
+    /// DXC 1.8 は構造体の外の演算子の定義そのものを拒む (<c>overloading non-member 'operator*' is not allowed</c>)。
+    /// DXC 1.6 は定義だけ通し、式には使わない (<c>2 * a</c> はエラー)。
+    /// </remarks>
     [Fact]
     public void 構造体の外の演算子の定義を報告する()
     {
@@ -210,7 +212,10 @@ public sealed class Hlsl2021StructTests
         Assert.Contains(messages, m => m.Contains("'+'", StringComparison.Ordinal));
     }
 
-    // FXC では構造体の増減 (a++) をエラーにせず、何もしないことを警告する (HL0348) ことを検証する。FXC は受け付けるが、値は変わらない (Unity 2022.3〜6.6 で確かめた)。
+    /// <summary>
+    /// FXC では構造体の増減 (<c>a++</c>) をエラーにせず、何もしないことを警告する (HL0348) ことを検証する。
+    /// FXC は受け付けるが、値は変わらない (Unity 2022.3〜6.6 で確かめた)。
+    /// </summary>
     [Fact]
     public void FXCでは構造体の増減を何もしないと警告する()
     {
@@ -232,9 +237,9 @@ public sealed class Hlsl2021StructTests
         Assert.Equal(2, diagnostics.Count(d => d.Id == "HL0348" && d.Severity == DiagnosticSeverity.Warning));
     }
 
-    // 多重定義できない演算子の定義を報告することを検証する (CF0406)。
-    // definition は構造体の中に書く定義。
-    // expected は報告されるはずの規則。正しいなら null。
+    /// <summary>多重定義できない演算子の定義を報告することを検証する (CF0406)。</summary>
+    /// <param name="definition">構造体の中に書く定義。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
     [InlineData("O operator<<(O o) { return o; }", "CF0406")]
     [InlineData("O operator+=(O o) { return o; }", "CF0406")]
@@ -267,7 +272,7 @@ public sealed class Hlsl2021StructTests
         Assert.Equal(["CF0312", "CF0312"], diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning).Select(d => d.Id));
     }
 
-    // 構造体の変換の前置き。
+    /// <summary>構造体の変換の前置き。</summary>
     private const string ConversionPrelude = """
         struct P { float x; };
         struct Q { float x; };
@@ -281,10 +286,13 @@ public sealed class Hlsl2021StructTests
         float TakeP(P p) { return p.x; }
         """;
 
-    // 構造体の暗黙の変換を、DXC と同じに扱うことを検証する (G7)。
-    // statement はmain の中に書く文。
-    // expected は報告されるはずの規則。正しいなら null。
-    // template の構造体は型引数が違えば別の型だが、名前だけでは区別できないので見ない(Box<float4> から Box<float3> は DXC ではエラーだが報告しない)。
+    /// <summary>構造体の暗黙の変換を、DXC と同じに扱うことを検証する (G7)。</summary>
+    /// <param name="statement">main の中に書く文。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
+    /// <remarks>
+    /// template の構造体は型引数が違えば別の型だが、名前だけでは区別できないので見ない
+    /// (<c>Box&lt;float4&gt;</c> から <c>Box&lt;float3&gt;</c> は DXC ではエラーだが報告しない)。
+    /// </remarks>
     [Theory]
     [InlineData("Q q = (Q)0; P p = q", "CF0410")]
     [InlineData("R r = (R)0; P p = r", "CF0410")]
@@ -323,9 +331,9 @@ public sealed class Hlsl2021StructTests
         Assert.Equal(["CF0411", "CF0411"], diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning).Select(d => d.Id));
     }
 
-    // 要素の構造体が違うバッファーを渡すと、DXC 1.8 (-HV 2021) は「no matching function」にする。FXC は誤りにしないので、HLSL 2018 では見ない。
-    // code はmain の前に置くコード。
-    // expected は報告されるはずの規則。正しいなら null。
+    /// <summary>要素の構造体が違うバッファーを渡すと、DXC 1.8 (-HV 2021) は「no matching function」にする。FXC は誤りにしないので、HLSL 2018 では見ない。</summary>
+    /// <param name="code">main の前に置くコード。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
     [InlineData("StructuredBuffer<Q> gb; float r() { return TakeBuffer(gb); }", "CF0401")]
     [InlineData("StructuredBuffer<P> gb; float r() { return TakeBuffer(gb); }", null)]
@@ -378,9 +386,9 @@ public sealed class Hlsl2021StructTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "CF0410");
     }
 
-    // class / interface / 明示的な特殊化 (template<>) を構造体と同じに検査することを検証する (G8)。
-    // code はシェーダー全体。
-    // expected は報告されるはずの規則。正しいなら null。
+    /// <summary> <c>class</c> / <c>interface</c> / 明示的な特殊化 (<c>template&lt;&gt;</c>) を構造体と同じに検査することを検証する (G8)。</summary>
+    /// <param name="code">シェーダー全体。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
     [InlineData("class Light { float3 color; float3 Get() { return color; } }; float4 main() : SV_Target { Light l; l.color = 1; return float4(l.Get() + l.color, 1); }", null)]
     [InlineData("class Light { float3 color; }; float4 main() : SV_Target { Light l; l.color = 0; return l.missing; }", "CF0312")]
@@ -407,10 +415,10 @@ public sealed class Hlsl2021StructTests
             $"期待: [{expected}] 実際: [{string.Join(", ", diagnostics.Select(d => $"{d.Id}: {d.GetMessage()}"))}]");
     }
 
-    // 前置きの構造体を使う文を解析し、報告された規則を比べる。
-    // statement はmain の中に書く文。
-    // expected は報告されるはずの規則。正しいなら null。
-    // prelude は前に置く宣言。省略すると継承の構造体。
+    /// <summary>前置きの構造体を使う文を解析し、報告された規則を比べる。</summary>
+    /// <param name="statement">main の中に書く文。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
+    /// <param name="prelude">前に置く宣言。省略すると継承の構造体。</param>
     private static void AssertReported(string statement, string? expected, string prelude = Prelude)
     {
         ImmutableArray<Diagnostic> diagnostics = Analyze($$"""

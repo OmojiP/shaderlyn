@@ -8,13 +8,14 @@ using Shaderlyn.Glsl.Parsing;
 
 namespace Shaderlyn.Glsl;
 
-// GLSL のコードを解析して、構文木 (ShaderSyntaxTree) を作る入口。
-// 単位 P2 の試作。共通の構文木と共通の構文解析器で GLSL を読めるかを確認するためにある。
+/// <summary> GLSL のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
+/// <remarks>単位 P2 の試作。共通の構文木と共通の構文解析器で GLSL を読めるかを確認するためにある。</remarks>
 internal static class GlslSyntaxTree
 {
-    // GLSL コードを解析して構文木を作る。
-    // text は解析対象のソーステキスト。
-    // options はプリプロセッサの設定。
+    /// <summary>GLSL コードを解析して構文木を作る。</summary>
+    /// <param name="text">解析対象のソーステキスト。</param>
+    /// <param name="options">プリプロセッサの設定。</param>
+    /// <returns>解析結果。</returns>
     public static ShaderSyntaxTree Parse(SourceText text, PreprocessorOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -64,11 +65,13 @@ internal static class GlslSyntaxTree
         return new ShaderSyntaxTree(text, root, preprocessed, diagnostics.ToImmutable(), effective.Language!, parser.UnanalyzedIdentifiers);
     }
 
-    // 仮引数の既定値 (void f(int x = 2)) を、構文の誤り (CF0001) として報告する。
-    // glslang の「default argument values are only available for builtins」。構文木は壊れていないので、解析は止めない。
-    // diagnostics は報告を足す先。
-    // root は構文木の根。
-    // text は解析しているファイル。このファイルに書いたものだけを報告する。
+    /// <summary>
+    /// 仮引数の既定値 (<c>void f(int x = 2)</c>) を、構文の誤り (CF0001) として報告する。
+    /// glslang の「default argument values are only available for builtins」。構文木は壊れていないので、解析は止めない。
+    /// </summary>
+    /// <param name="diagnostics">報告を足す先。</param>
+    /// <param name="root">構文木の根。</param>
+    /// <param name="text">解析しているファイル。このファイルに書いたものだけを報告する。</param>
     private static void AddParameterDefaults(ImmutableArray<Diagnostic>.Builder diagnostics, CompilationUnitSyntax root, SourceText text)
     {
         foreach (ParameterSyntax parameter in root.DescendantNodesAndSelf().OfType<ParameterSyntax>())
@@ -83,13 +86,15 @@ internal static class GlslSyntaxTree
         }
     }
 
-    // そのバージョンと拡張で使えない予約語を、構文の誤り (CF0001) として報告する (glslang の「Reserved word.」)。
-    // diagnostics は報告を足す先。
-    // tokens は展開したトークン。
-    // text は解析しているファイル。このファイルに書いた語だけを報告する。
-    // language は言語の設定。バージョンが分からなければ報告しない。
-    // directives は展開の順番を覚えた指令。拡張は、書いた位置より後ろでだけ有効とする (構文解析と同じ)。
-    // class や union のようにどのバージョンでも予約語のものと、double を 1.40 で書くように、そのバージョンでは予約語のものがある。
+    /// <summary>そのバージョンと拡張で使えない予約語を、構文の誤り (CF0001) として報告する (glslang の「Reserved word.」)。</summary>
+    /// <param name="diagnostics">報告を足す先。</param>
+    /// <param name="tokens">展開したトークン。</param>
+    /// <param name="text">解析しているファイル。このファイルに書いた語だけを報告する。</param>
+    /// <param name="language">言語の設定。バージョンが分からなければ報告しない。</param>
+    /// <param name="directives">展開の順番を覚えた指令。拡張は、書いた位置より後ろでだけ有効とする (構文解析と同じ)。</param>
+    /// <remarks>
+    /// <c>class</c> や <c>union</c> のようにどのバージョンでも予約語のものと、<c>double</c> を 1.40 で書くように、そのバージョンでは予約語のものがある。
+    /// </remarks>
     private static void AddReservedWords(
         ImmutableArray<Diagnostic>.Builder diagnostics,
         ImmutableArray<ShaderSyntaxToken> tokens,

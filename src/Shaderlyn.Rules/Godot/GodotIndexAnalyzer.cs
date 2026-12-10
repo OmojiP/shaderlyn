@@ -7,18 +7,27 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-// Godot シェーダー言語の添字 (a[i]) を検査する (GD0307)。
-// Godot 4.7.2 の ShaderLanguage::_parse_expression の添字の検査を写した。
-// 添字は int か uint のスカラー
-// 添字を付けられるのは、配列・ベクトル・行列だけ
-// 添字がリテラル (- を付けたものを含む) なら、配列の長さ・ベクトルの成分の数・行列の列の数の中
-// 定数の名前 (const int K) の添字は、Godot も範囲を調べない。
+/// <summary> Godot シェーダー言語の添字 (<c>a[i]</c>) を検査する (GD0307)。</summary>
+/// <remarks>
+///
+/// Godot 4.7.2 の <c>ShaderLanguage::_parse_expression</c> の添字の検査を写した。
+/// <list type="bullet">
+/// <item>添字は <c>int</c> か <c>uint</c> のスカラー</item>
+/// <item>添字を付けられるのは、配列・ベクトル・行列だけ</item>
+/// <item>添字がリテラル (<c>-</c> を付けたものを含む) なら、配列の長さ・ベクトルの成分の数・行列の列の数の中</item>
+/// </list>
+/// 定数の名前 (<c>const int K</c>) の添字は、Godot も範囲を調べない。
+///
+/// </remarks>
 internal sealed class GodotIndexAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GodotRuleDescriptors.InvalidIndex];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -90,7 +99,7 @@ internal sealed class GodotIndexAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 添字のリテラルの値 (- を付けたものを含む)。
+    /// <summary>添字のリテラルの値 (<c>-</c> を付けたものを含む)。</summary>
     private static long? ConstantOf(ExpressionSyntax index) => index switch
     {
         ParenthesizedExpressionSyntax parenthesized => ConstantOf(parenthesized.Expression),
@@ -101,7 +110,7 @@ internal sealed class GodotIndexAnalyzer : SemanticRuleAnalyzer
 
     private static bool? IsArray(ExpressionSyntax expression, ExpressionTypeBinder binder) => IsArray(expression, binder, out _);
 
-    // 式が配列の値か。分からなければ null。
+    /// <summary>式が配列の値か。分からなければ <see langword="null"/>。</summary>
     private static bool? IsArray(ExpressionSyntax expression, ExpressionTypeBinder binder, out int length)
     {
         length = 0;
@@ -169,7 +178,7 @@ internal sealed class GodotIndexAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ベクトルの成分の数か行列の列の数。添字を付けられない型なら 0。
+    /// <summary>ベクトルの成分の数か行列の列の数。添字を付けられない型なら 0。</summary>
     private static int ComponentCount(string type) => type switch
     {
         "vec2" or "ivec2" or "uvec2" or "bvec2" or "mat2" => 2,

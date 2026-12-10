@@ -8,16 +8,26 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Reporting;
 
-// 診断を SARIF 2.1.0 として出力する。
-// GitHub の Code Scanning へアップロードするための形式である。アップロードすると PR の差分にインライン注釈が出て、セキュリティタブに一覧が蓄積される。
-// 直列化は手で書いている。SARIF の構造は入れ子が深く、必要なのはそのごく一部である。対応する型を並べるより、書き出す内容をそのまま読めるほうが保守しやすい。
-// Native AOT でリフレクションによる直列化が使えないという事情もある。
+/// <summary>診断を SARIF 2.1.0 として出力する。</summary>
+/// <remarks>
+/// <para>
+/// GitHub の Code Scanning へアップロードするための形式である。
+/// アップロードすると PR の差分にインライン注釈が出て、
+/// セキュリティタブに一覧が蓄積される。
+/// </para>
+/// <para>
+/// 直列化は手で書いている。
+/// SARIF の構造は入れ子が深く、必要なのはそのごく一部である。
+/// 対応する型を並べるより、書き出す内容をそのまま読めるほうが保守しやすい。
+/// Native AOT でリフレクションによる直列化が使えないという事情もある。
+/// </para>
+/// </remarks>
 internal sealed class SarifDiagnosticReporter
 {
-    // SARIF のバージョン。GitHub が受け付けるのは 2.1.0 である。
+    /// <summary>SARIF のバージョン。GitHub が受け付けるのは 2.1.0 である。</summary>
     private const string SarifVersion = "2.1.0";
 
-    // スキーマの URI。
+    /// <summary>スキーマの URI。</summary>
     private const string SchemaUri =
         "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json";
 
@@ -26,11 +36,13 @@ internal sealed class SarifDiagnosticReporter
     private readonly string _toolVersion;
     private readonly IncludeTraceMode _includeTrace;
 
-    // SARIF レポータを生成する。
-    // rules は出力に含めるルール定義。
-    // basePath はファイルパスを相対化する基点。
-    // toolVersion はツールのバージョン。
-    // includeTrace はヘッダの中の指摘に、取り込んだ経路を relatedLocations として出すか。IncludeTraceMode.None でなければすべて出す。
+    /// <summary> SARIF レポータを生成する。</summary>
+    /// <param name="rules">出力に含めるルール定義。</param>
+    /// <param name="basePath">ファイルパスを相対化する基点。</param>
+    /// <param name="toolVersion">ツールのバージョン。</param>
+    /// <param name="includeTrace">
+    /// ヘッダの中の指摘に、取り込んだ経路を relatedLocations として出すか。<see cref="IncludeTraceMode.None"/> でなければすべて出す。
+    /// </param>
     public SarifDiagnosticReporter(
         ImmutableArray<DiagnosticDescriptor> rules,
         string basePath,
@@ -46,9 +58,9 @@ internal sealed class SarifDiagnosticReporter
         _includeTrace = includeTrace;
     }
 
-    // 診断の一覧を SARIF として整形する。
-    // diagnostics は出力する診断。
-    // SARIF の JSON。
+    /// <summary>診断の一覧を SARIF として整形する。</summary>
+    /// <param name="diagnostics">出力する診断。</param>
+    /// <returns>SARIF の JSON。</returns>
     public string Format(ImmutableArray<Diagnostic> diagnostics)
     {
         ArrayBufferWriter<byte> buffer = new();
@@ -102,9 +114,14 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndObject();
     }
 
-    // ルール定義 1 件を書き出す。
-    // rule は対象のルール。
-    // defaultConfiguration.level は既定の重要度であり、実際の指摘の重要度 (設定で上書きされうる) とは別に書く。GitHub は結果側の level を優先する。
+    /// <summary>ルール定義 1 件を書き出す。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="rule">対象のルール。</param>
+    /// <remarks>
+    /// <c>defaultConfiguration.level</c> は既定の重要度であり、
+    /// 実際の指摘の重要度 (設定で上書きされうる) とは別に書く。
+    /// GitHub は結果側の <c>level</c> を優先する。
+    /// </remarks>
     private static void WriteRule(Utf8JsonWriter writer, DiagnosticDescriptor rule)
     {
         writer.WriteStartObject();
@@ -145,9 +162,13 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndObject();
     }
 
-    // 指摘 1 件を書き出す。
-    // partialFingerprints を必ず付ける。これが無いと、GitHub は行番号を含めた位置で同一性を判断する。
-    // 無関係な行を足しただけで同じ問題が新しいアラートとして立ち上がり、解決済みのアラートが積み上がっていく。
+    /// <summary>指摘 1 件を書き出す。</summary>
+    /// <remarks>
+    /// <c>partialFingerprints</c> を必ず付ける。
+    /// これが無いと、GitHub は行番号を含めた位置で同一性を判断する。
+    /// 無関係な行を足しただけで同じ問題が新しいアラートとして立ち上がり、
+    /// 解決済みのアラートが積み上がっていく。
+    /// </remarks>
     private void WriteResult(Utf8JsonWriter writer, Diagnostic diagnostic)
     {
         LinePositionSpan lineSpan = diagnostic.Location.LineSpan;
@@ -191,10 +212,13 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndObject();
     }
 
-    // 指摘の修正を、SARIF の fixes として書き出す。修正が無ければ何も書かない。
-    // diagnostic は対象の指摘。
-    // 置き換えは deletedRegion と insertedContent の組で書く。差し込みは、始まりと終わりが同じ範囲になる。
-    // SARIF の fix には既定の候補を表す項目が無いので、properties に preferred として書く。
+    /// <summary>指摘の修正を、SARIF の <c>fixes</c> として書き出す。修正が無ければ何も書かない。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="diagnostic">対象の指摘。</param>
+    /// <remarks>
+    /// 置き換えは <c>deletedRegion</c> と <c>insertedContent</c> の組で書く。差し込みは、始まりと終わりが同じ範囲になる。
+    /// SARIF の <c>fix</c> には既定の候補を表す項目が無いので、<c>properties</c> に <c>preferred</c> として書く。
+    /// </remarks>
     private void WriteFixes(Utf8JsonWriter writer, Diagnostic diagnostic)
     {
         SourceText source = diagnostic.Location.Source;
@@ -250,8 +274,8 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndArray();
     }
 
-    // ヘッダの中の指摘に、取り込んだ経路の #include を relatedLocations として添える。
-    // GitHub のコードスキャンは、関連する場所としてリンクを出す。
+    /// <summary>ヘッダの中の指摘に、取り込んだ経路の <c>#include</c> を relatedLocations として添える。</summary>
+    /// <remarks>GitHub のコードスキャンは、関連する場所としてリンクを出す。</remarks>
     private void WriteIncludeRoutes(Utf8JsonWriter writer, Diagnostic diagnostic)
     {
         if (_includeTrace == IncludeTraceMode.None || diagnostic.IncludeRoutes.IsEmpty)
@@ -298,10 +322,14 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndArray();
     }
 
-    // ファイルパスを、リポジトリのルートからの相対 URI に直す。
-    // 相対 URI。
-    // 絶対パスのままでは GitHub がリポジトリ内のファイルへ対応づけられない。対応づかない結果はアラートとして表示されず、「アップロードは成功したのに何も出ない」という分かりにくい失敗になる。区切りは / に統一する。
-    // SARIF の URI はそう定められている。
+    /// <summary>ファイルパスを、リポジトリのルートからの相対 URI に直す。</summary>
+    /// <returns>相対 URI。</returns>
+    /// <remarks>
+    /// 絶対パスのままでは GitHub がリポジトリ内のファイルへ対応づけられない。
+    /// 対応づかない結果はアラートとして表示されず、
+    /// 「アップロードは成功したのに何も出ない」という分かりにくい失敗になる。
+    /// 区切りは <c>/</c> に統一する。SARIF の URI はそう定められている。
+    /// </remarks>
     private string ToRelativeUri(string path)
     {
         try
@@ -317,9 +345,9 @@ internal sealed class SarifDiagnosticReporter
         }
     }
 
-    // 重要度を SARIF の水準へ変換する。
-    // severity は対象の重要度。
-    // SARIF の level。
+    /// <summary>重要度を SARIF の水準へ変換する。</summary>
+    /// <param name="severity">対象の重要度。</param>
+    /// <returns>SARIF の <c>level</c>。</returns>
     private static string ToSarifLevel(DiagnosticSeverity severity) => severity switch
     {
         DiagnosticSeverity.Error => "error",

@@ -9,18 +9,28 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の宣言の形を検査する。
-// 宣言に使えない型 (SG0407)、属性の値 (SG0304)、初期値の無い static const (SG0318)、修飾子 (SG0102)、名前の無い enum class (SG0101)。
-// SG0407: void の変数 (E30009)、ビットフィールドの整数でない型と型の幅を超える幅 (E31301・E31300)、整数でない列挙型の基の型 (E32000)、スカラーでも列挙型でもない特殊化定数 (E31218)
-// SG0304: [numthreads] の 1 より小さい値 (E31102)、[WaveSize] の最初の値の、4 から 128 までの 2 の累乗でないもの (E31103)、[COM] の GUID (- を除いて 16 進数 32 桁) でないもの (E31123)、[RemovedSince] の -1 から 9999 の外の版 (E31209)
-// SG0318: 初期値の無い static const (E31225)。インターフェイスの要件と extern は除く
-// SG0102: 初期値を書いた groupshared (E30623)、ポインターの coherent / globallycoherent (E30078)、typedef の volatile (E20019)、ポインターの constexpr / const (E20017)、static の特殊化定数 (E31219)、push constant でもある特殊化定数 (E31220)
-// SG0101: 名前の無い enum class (E32001)
-// GLSL の書き方のファイル (#version のあるもの) は見ない。
+/// <summary>
+/// Slang の宣言の形を検査する。宣言に使えない型 (SG0407)、属性の値 (SG0304)、初期値の無い static const (SG0318)、修飾子 (SG0102)、名前の無い enum class (SG0101)。
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>SG0407: void の変数 (E30009)、ビットフィールドの整数でない型と型の幅を超える幅 (E31301・E31300)、整数でない列挙型の基の型 (E32000)、
+/// スカラーでも列挙型でもない特殊化定数 (E31218)</item>
+/// <item>SG0304: <c>[numthreads]</c> の 1 より小さい値 (E31102)、<c>[WaveSize]</c> の最初の値の、4 から 128 までの 2 の累乗でないもの (E31103)、
+/// <c>[COM]</c> の GUID (- を除いて 16 進数 32 桁) でないもの (E31123)、<c>[RemovedSince]</c> の -1 から 9999 の外の版 (E31209)</item>
+/// <item>SG0318: 初期値の無い static const (E31225)。インターフェイスの要件と extern は除く</item>
+/// <item>SG0102: 初期値を書いた groupshared (E30623)、ポインターの coherent / globallycoherent (E30078)、typedef の volatile (E20019)、
+/// ポインターの constexpr / const (E20017)、static の特殊化定数 (E31219)、push constant でもある特殊化定数 (E31220)</item>
+/// <item>SG0101: 名前の無い enum class (E32001)</item>
+/// </list>
+/// GLSL の書き方のファイル (#version のあるもの) は見ない。
+/// </remarks>
 internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         SlangRuleDescriptors.InvalidDeclarationType,
@@ -30,6 +40,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         SlangRuleDescriptors.DeclarationNotAllowed,
     ];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -231,9 +242,13 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 関数の外の資源の宣言の、Vulkan の配置の属性を検査する。
-    // [[vk::location]] は入出力 (varying) にだけ書ける。定数バッファーと資源に書くと、slangc 2026.19 は E39021 にする (配置は [[vk::binding]] で書く)
-    // ParameterBlock<T> は記述子のセットを丸ごと使うので、[[vk::binding(b, s)]] の b は 0 でなければならない (E39015)
+    /// <summary>関数の外の資源の宣言の、Vulkan の配置の属性を検査する。</summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item><c>[[vk::location]]</c> は入出力 (varying) にだけ書ける。定数バッファーと資源に書くと、slangc 2026.19 は E39021 にする (配置は <c>[[vk::binding]]</c> で書く)</item>
+    ///   <item><c>ParameterBlock&lt;T&gt;</c> は記述子のセットを丸ごと使うので、<c>[[vk::binding(b, s)]]</c> の b は 0 でなければならない (E39015)</item>
+    /// </list>
+    /// </remarks>
     private static void CheckBindingAttributes(
         TypeSyntax type,
         List<ShaderSyntaxToken> attributes,
@@ -271,13 +286,13 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 資源の型の名前 (テクスチャ・バッファー・サンプラー)。
+    /// <summary>資源の型の名前 (テクスチャ・バッファー・サンプラー)。</summary>
     private static bool IsResourceName(string name)
         => name.StartsWith("Texture", StringComparison.Ordinal) || name.StartsWith("RWTexture", StringComparison.Ordinal)
            || name.EndsWith("StructuredBuffer", StringComparison.Ordinal) || name.EndsWith("ByteAddressBuffer", StringComparison.Ordinal)
            || name is "Buffer" or "RWBuffer" or "SamplerState" or "SamplerComparisonState" or "RaytracingAccelerationStructure";
 
-    // ビットフィールド (int a : 8;) の型と幅。幅のトークンは構文木に残らないので、名前の後ろのトークンを読む。
+    /// <summary>ビットフィールド (<c>int a : 8;</c>) の型と幅。幅のトークンは構文木に残らないので、名前の後ろのトークンを読む。</summary>
     private static void CheckBitField(
         TypeSyntax type,
         VariableDeclaratorSyntax variable,
@@ -324,7 +339,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 宣言の前の属性の名前 ([vk::constant_id(1)] の constant_id)。
+    /// <summary>宣言の前の属性の名前 (<c>[vk::constant_id(1)]</c> の <c>constant_id</c>)。</summary>
     private static List<ShaderSyntaxToken> AttributesBefore(ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<ShaderSyntaxToken, int> positions, VariableDeclarationSyntax declaration)
     {
         List<ShaderSyntaxToken> names = [];
@@ -346,7 +361,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    // 仮引数の前の [[…]] と […] の属性の名前。仮引数の並びの ( か、前の仮引数の , までを見る。
+    /// <summary>仮引数の前の [[…]] と […] の属性の名前。仮引数の並びの ( か、前の仮引数の , までを見る。</summary>
     private static List<ShaderSyntaxToken> ParameterAttributesBefore(ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<ShaderSyntaxToken, int> positions, ParameterSyntax parameter)
     {
         List<ShaderSyntaxToken> names = [];
@@ -385,7 +400,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    // 属性の値 ([numthreads]・[WaveSize]・[COM]・[RemovedSince])。トークンの並びから読む (関数の外の宣言の属性は構文木に残らない)。
+    /// <summary>属性の値 ([numthreads]・[WaveSize]・[COM]・[RemovedSince])。トークンの並びから読む (関数の外の宣言の属性は構文木に残らない)。</summary>
     private static void CheckAttributes(ImmutableArray<ShaderSyntaxToken> tokens, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         for (int i = 1; i + 1 < tokens.Length; i++)
@@ -453,9 +468,10 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 書く場所の決まった修飾子と属性。
-    // [UnscopedEnum] の enum class (E31202)、構造体の宣言と局所変数の [[vk::offset]] (E31002)、構造体・列挙型・関数の dyn (E31201。
-    // インターフェイスと、インターフェイスの型の変数・仮引数・フィールドには書ける)。
+    /// <summary>
+    /// 書く場所の決まった修飾子と属性。<c>[UnscopedEnum]</c> の <c>enum class</c> (E31202)、構造体の宣言と局所変数の <c>[[vk::offset]]</c> (E31002)、
+    /// 構造体・列挙型・関数の <c>dyn</c> (E31201。インターフェイスと、インターフェイスの型の変数・仮引数・フィールドには書ける)。
+    /// </summary>
     private static void CheckPlacements(ImmutableArray<ShaderSyntaxToken> tokens, List<(int Open, int Close)> bodies, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         for (int i = 0; i < tokens.Length; i++)
@@ -498,7 +514,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 属性 (index の名前を含む [...]) の後ろの、次の属性でない最初のトークンの位置。
+    /// <summary>属性 (index の名前を含む [...]) の後ろの、次の属性でない最初のトークンの位置。</summary>
     private static int? NextDeclarationKeyword(ImmutableArray<ShaderSyntaxToken> tokens, int index)
     {
         int i = index;
@@ -540,7 +556,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    // -1・3 のような整数の実引数の値。
+    /// <summary>-1・3 のような整数の実引数の値。</summary>
     private static long? Integer(List<ShaderSyntaxToken> argument) => argument switch
     {
         [{ Kind: ShaderSyntaxKind.NumericLiteralToken } literal] when ShaderLiteral.TryGetInt64(literal, out long value) => value,
@@ -548,7 +564,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    // - を除いて 16 進数 32 桁か (slangc が GUID として読む形)。
+    /// <summary>- を除いて 16 進数 32 桁か (slangc が GUID として読む形)。</summary>
     private static bool IsGuid(string literal)
     {
         string text = literal.Trim('"').Replace("-", string.Empty, StringComparison.Ordinal);

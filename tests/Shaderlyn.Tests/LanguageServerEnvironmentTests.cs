@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-// 言語サーバーを Unity 以外の環境 (設定ファイルの environment: hlsl) で使ったときの検証。
+/// <summary>言語サーバーを Unity 以外の環境 (設定ファイルの <c>environment: hlsl</c>) で使ったときの検証。</summary>
 public sealed class LanguageServerEnvironmentTests : IDisposable
 {
     private const string Shader = """
@@ -83,8 +83,11 @@ public sealed class LanguageServerEnvironmentTests : IDisposable
         Assert.False(Covers(mid, LineOf("Low")));
     }
 
-    // GLSL のファイルは、設定の環境 (ここでは hlsl) が読まない拡張子なので、CLI と同じく GLSL の環境で解析する。
-    // GLSL の型で検査し、HLSL として読んだときの誤り (vec4 が宣言されていないなど) は出さない。説明 (ホバー) も GLSL の型で答える。
+    /// <summary>
+    /// GLSL のファイルは、設定の環境 (ここでは hlsl) が読まない拡張子なので、CLI と同じく GLSL の環境で解析する。
+    /// GLSL の型で検査し、HLSL として読んだときの誤り (<c>vec4</c> が宣言されていないなど) は出さない。
+    /// 説明 (ホバー) も GLSL の型で答える。
+    /// </summary>
     [Fact]
     public async Task GLSLのファイルをGLSLの型で検査し説明する()
     {
@@ -112,15 +115,15 @@ public sealed class LanguageServerEnvironmentTests : IDisposable
         Assert.Contains("vec4", hover.RootElement.GetProperty("result").GetProperty("contents").GetProperty("value").GetString(), StringComparison.Ordinal);
     }
 
-    // ワークスペースの中のファイルの URI。
+    /// <summary>ワークスペースの中のファイルの URI。</summary>
     private string DocumentUri(string name = "Shader.hlsl")
         => LanguageServer.DocumentUri.FromFilePath(Path.Combine(_workDirectory, name));
 
-    // その文字列が書かれた行の番号 (0 始まり)。
+    /// <summary>その文字列が書かれた行の番号 (0 始まり)。</summary>
     private static int LineOf(string marker)
         => Shader[..Shader.IndexOf(marker, StringComparison.Ordinal)].Count(c => c == '\n');
 
-    // 通知された範囲のどれかが、その行を含むかを判定する。
+    /// <summary>通知された範囲のどれかが、その行を含むかを判定する。</summary>
     private static bool Covers(JsonElement notification, int line)
         => notification.GetProperty("regions").EnumerateArray().Any(
             r => r.GetProperty("start").GetProperty("line").GetInt32() <= line

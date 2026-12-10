@@ -23,6 +23,7 @@ public sealed class HlslTypeSystem : ShaderTypeSystem
     /// <inheritdoc/>
     public override IReadOnlyCollection<string> FunctionNames => HlslIntrinsics.FunctionNames;
 
+    /// <inheritdoc/>
     internal override bool TryGetIntrinsicArity(string name, out IntrinsicArity arity)
         => HlslIntrinsicArity.Functions.TryGetValue(name, out arity);
 

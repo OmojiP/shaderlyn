@@ -3,7 +3,7 @@ using Shaderlyn.Unity.Rules;
 
 namespace Shaderlyn.Tests;
 
-// URP0001 の修正 (外の宣言をマテリアルの定数バッファの中へ移す) を作る条件の試験 (MaterialBufferFix)。
+/// <summary> URP0001 の修正 (外の宣言をマテリアルの定数バッファの中へ移す) を作る条件の試験 (<see cref="MaterialBufferFix"/>)。</summary>
 public class MaterialBufferFixTests
 {
     [Fact]

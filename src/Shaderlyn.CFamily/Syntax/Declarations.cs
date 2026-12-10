@@ -350,7 +350,7 @@ public sealed class VariableDeclaratorSyntax(
     public bool TryGetArrayLength(out int length)
         => ShaderSyntaxFacts.TryGetArrayLength(AllArrayRanks, out length);
 
-    // 変数名の後ろと、宣言の型の側 (GLSL) に書いた配列の次元。
+    /// <summary>変数名の後ろと、宣言の型の側 (GLSL) に書いた配列の次元。</summary>
     private ImmutableArray<ShaderSyntaxToken> AllArrayRanks
         => Parent is VariableDeclarationSyntax { Type.ArrayRanks: { IsEmpty: false } typeRanks }
             ? [.. ArrayRankTokens, .. typeRanks]
@@ -489,7 +489,7 @@ public sealed class ParameterSyntax(
     public bool TryGetArrayLength(out int length)
         => ShaderSyntaxFacts.TryGetArrayLength(AllArrayRanks, out length);
 
-    // 仮引数名の後ろと、型の側 (GLSL) に書いた配列の次元。
+    /// <summary>仮引数名の後ろと、型の側 (GLSL) に書いた配列の次元。</summary>
     private ImmutableArray<ShaderSyntaxToken> AllArrayRanks
         => Type.ArrayRanks.IsEmpty ? ArrayRankTokens : [.. ArrayRankTokens, .. Type.ArrayRanks];
 
@@ -1119,9 +1119,9 @@ public sealed class TemplateDeclarationSyntax(
         yield return Declaration;
     }
 
-    // 型引数の並びから、型引数の名前を読む。
-    // tokens は型引数の並びのトークン。
-    // 型引数の名前。
+    /// <summary>型引数の並びから、型引数の名前を読む。</summary>
+    /// <param name="tokens">型引数の並びのトークン。</param>
+    /// <returns>型引数の名前。</returns>
     private static ImmutableArray<string> ReadParameterNames(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         ImmutableArray<string>.Builder names = ImmutableArray.CreateBuilder<string>();

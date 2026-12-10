@@ -6,18 +6,22 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Semantics.Conditional;
 
-// 両方の分岐を同じ木に展開した場合は、ソース範囲で出現条件を保持する。
+/// <summary>両方の分岐を同じ木に展開した場合は、ソース範囲で出現条件を保持する。</summary>
 internal readonly record struct ConditionalRegion(Location Location, SymbolCondition Condition, SyntaxNode Root);
 
-// 複製の先頭トークンを、同じ位置にある別の複製との識別に使用する。
+/// <summary>複製の先頭トークンを、同じ位置にある別の複製との識別に使用する。</summary>
 internal readonly record struct HoistedToken(ShaderSyntaxToken Copy, SymbolCondition Condition);
 
-// 同じ木に複数回取り込んだファイルの条件付き範囲。Start と End はトークン列上の半開区間。
+/// <summary>同じ木に複数回取り込んだファイルの条件付き範囲。Start と End はトークン列上の半開区間。</summary>
 internal readonly record struct TokenRegion(int Start, int End, SymbolCondition Condition);
 
-// 同じヘッダを複数回取り込むとソース位置とトークンインスタンスが重複するため、展開後のトークン番号で区別する。
+/// <summary>複数回取り込んだヘッダの出現条件を、展開後のトークン番号で参照する。</summary>
+/// <remarks>同じヘッダの取り込み間では、ソース位置とトークンインスタンスが重複する。</remarks>
 internal sealed record TokenRegions(Dictionary<ShaderSyntaxNode, (int Start, int End)> Positions, List<TokenRegion> Regions)
 {
+    /// <summary>ノードを含む範囲の条件を掛け合わせる。</summary>
+    /// <returns>条件。含む範囲が無ければ「常に」。</returns>
+    /// <remarks>先頭と末尾のトークンがどちらも範囲の中にあれば、ノードはその範囲の中にある。</remarks>
     public SymbolCondition ConditionOf(ShaderSyntaxNode node)
     {
         SymbolCondition condition = SymbolCondition.Always;
@@ -49,10 +53,10 @@ public sealed class ConditionMap
     private readonly ImmutableArray<ConditionalRegion> _regions;
     private readonly Dictionary<SyntaxNode, ImmutableArray<ConditionalRegion>> _regionsByRoot;
 
-    // Unreal の頂点ファクトリでは、全範囲の走査がルール実行時間の 1 割を超えたため、木とファイルで索引を作る。
+    /// <summary>Unreal の頂点ファクトリでは、全範囲の走査がルール実行時間の 1 割を超えたため、木とファイルで索引を作る。</summary>
     private readonly Dictionary<SyntaxNode, Dictionary<SourceText, ImmutableArray<ConditionalRegion>>> _regionsByRootAndSource;
 
-    // 所属する木を特定できないノードの参照先。
+    /// <summary>所属する木を特定できないノードの参照先。</summary>
     private readonly Dictionary<SourceText, ImmutableArray<ConditionalRegion>> _regionsBySource;
     private readonly Dictionary<ShaderSyntaxNode, List<ConditionalNode>> _inserted;
     private readonly SymbolConstraints _constraints;
@@ -117,6 +121,8 @@ public sealed class ConditionMap
         return ComputeCondition(node);
     }
 
+    /// <summary>ノードが存在する条件を求める (<see cref="GetCondition"/>)。</summary>
+    /// <returns>存在する条件。</returns>
     private SymbolCondition ComputeCondition(ShaderSyntaxNode node)
     {
         // 突き合わせができなかった範囲を無条件と扱うと、全構成で成立するものとして誤報告する。
@@ -162,7 +168,8 @@ public sealed class ConditionMap
         return _constraints.Apply(condition);
     }
 
-    // ヘッダの位置は Pass やバリアント間で重複する。別の木の条件を適用すると CF0310、CF0313、CF0501 の誤検出につながる。
+    /// <summary>ノードの出現条件を参照するソース範囲を取得する。</summary>
+    /// <remarks>同じヘッダの位置が Pass やバリアント間で重複するため、所属する木の範囲を使用する。</remarks>
     private ImmutableArray<ConditionalRegion> FindRegions(ShaderSyntaxNode node)
     {
         if (_regions.IsEmpty || node.Source is not { } source)
@@ -188,6 +195,7 @@ public sealed class ConditionMap
             => bySource.TryGetValue(source, out ImmutableArray<ConditionalRegion> found) ? found : [];
     }
 
+    /// <summary>範囲をファイルごとに分ける。</summary>
     private static Dictionary<SourceText, ImmutableArray<ConditionalRegion>> BySource(IEnumerable<ConditionalRegion> regions)
     {
         Dictionary<SourceText, ImmutableArray<ConditionalRegion>.Builder> builders = new(ReferenceEqualityComparer.Instance);
@@ -213,6 +221,8 @@ public sealed class ConditionMap
         return result;
     }
 
+    /// <summary>ノードのある木の根を返す。</summary>
+    /// <returns>木の根。</returns>
     private static SyntaxNode RootOf(SyntaxNode node)
     {
         SyntaxNode root = node;
@@ -225,7 +235,7 @@ public sealed class ConditionMap
         return root;
     }
 
-    // 両端のトークンが同じ複製に属する場合だけ、その複製の条件を適用する。
+    /// <summary>両端のトークンが同じ複製に属する場合だけ、その複製の条件を適用する。</summary>
     private SymbolCondition? GetHoistedCondition(ShaderSyntaxNode node)
     {
         if (_hoisted.Count == 0
@@ -254,7 +264,7 @@ public sealed class ConditionMap
     /// <summary>成立しない項と、キーワードの宣言制約から決まる部分を条件から除く。</summary>
     public SymbolCondition Simplify(SymbolCondition condition) => _constraints.Reduce(condition);
 
-    // 部分的な重なりを許すと、関数内の分岐の条件が関数全体に適用される。
+    /// <summary>部分的な重なりを許すと、関数内の分岐の条件が関数全体に適用される。</summary>
     private static bool IsInside(ShaderSyntaxNode node, Location location)
     {
         if (node.Source is not { } source || !ReferenceEquals(source, location.Source))
@@ -270,6 +280,27 @@ public sealed class ConditionMap
     /// <summary>ノードがすべての構成に存在することが確定しているかを判定する。</summary>
     public bool IsAlwaysPresent(ShaderSyntaxNode node) => GetCondition(node).IsAlways;
 
+    /// <summary>ノードが、突き合わせられなかった範囲に入っているかを判定する。</summary>
+    /// <returns>入っていれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// ここで、何も伝えずに「常に」を返してはならない。
+    /// 条件を追えなかった箇所を無条件と見なすと、
+    /// 「どの構成でも成り立つ」を根拠にした指摘が、
+    /// 実際には成り立たない構成について出ることになる。
+    /// これは条件を導入する前より悪い。
+    /// </para>
+    /// <para>
+    /// <see cref="SymbolCondition.Unknown"/> を返せば、
+    /// <see cref="IsAlwaysPresent"/> が <see langword="false"/> になり、
+    /// 保守的なルールは自動的に報告しない。
+    /// ルール側が確認を忘れても壊れないようにするための作りである。
+    /// </para>
+    /// <para>
+    /// 実測では 545 組のうち 2 組でしか起きない。
+    /// 普段はこの並びが空なので、判定は費用にならない。
+    /// </para>
+    /// </remarks>
     private bool IsInUnmergedRegion(ShaderSyntaxNode node)
     {
         if (UnmergedLocations.IsEmpty || node.Source is not { } source)

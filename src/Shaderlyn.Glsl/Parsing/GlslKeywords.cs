@@ -2,12 +2,18 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Glsl.Parsing;
 
-// GLSL の組み込みの型と修飾子。構文解析が、宣言の始まりと型の名前を見分けるために使う。
-// glslang 16.6.0 の文法 (glslang.y の type_specifier_nonarray と、修飾子の規則) と、字句解析のキーワードの表 (Scan.cpp) に揃えている。
-// 拡張で足される型と修飾子も含む(glslang は拡張を有効にしていなくても、これらをキーワードとして読み、使った所で拡張を求める)。組み込みの関数と変数は持たない (意味解析の単位で足す)。
+/// <summary> GLSL の組み込みの型と修飾子。構文解析が、宣言の始まりと型の名前を見分けるために使う。</summary>
+/// <remarks>
+/// glslang 16.6.0 の文法 (<c>glslang.y</c> の <c>type_specifier_nonarray</c> と、修飾子の規則) と、
+/// 字句解析のキーワードの表 (<c>Scan.cpp</c>) に揃えている。拡張で足される型と修飾子も含む
+/// (glslang は拡張を有効にしていなくても、これらをキーワードとして読み、使った所で拡張を求める)。
+/// 組み込みの関数と変数は持たない (意味解析の単位で足す)。
+/// </remarks>
 internal static class GlslKeywords
 {
-    // 型の引数を山括弧で取る型 (coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>、vector<float, 5>)。
+    /// <summary>
+    /// 型の引数を山括弧で取る型 (<c>coopmat&lt;float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA&gt;</c>、<c>vector&lt;float, 5&gt;</c>)。
+    /// </summary>
     public static FrozenSet<string> ParameterizedTypes { get; } = new[]
     {
         // 協調行列 (GL_NV_cooperative_matrix / GL_KHR_cooperative_matrix)、協調ベクトル (GL_NV_cooperative_vector)
@@ -20,10 +26,10 @@ internal static class GlslKeywords
         "vector",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // 組み込みの型の名前。ParameterizedTypes を含むので、その後ろで初期化する。
+    /// <summary>組み込みの型の名前。<see cref="ParameterizedTypes"/> を含むので、その後ろで初期化する。</summary>
     public static FrozenSet<string> BuiltInTypes { get; } = BuildBuiltInTypes();
 
-    // 宣言の前に置く修飾子 (記憶域・補間・精度・メモリ・不変)。
+    /// <summary>宣言の前に置く修飾子 (記憶域・補間・精度・メモリ・不変)。</summary>
     public static FrozenSet<string> Qualifiers { get; } = new[]
     {
         // 記憶域
@@ -64,13 +70,15 @@ internal static class GlslKeywords
         "subroutine",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // 括弧に値を取る修飾子 (layout(…) と GL_EXT_spirv_intrinsics の spirv_decorate(…) など)。括弧ごと修飾子として読む。
+    /// <summary>
+    /// 括弧に値を取る修飾子 (<c>layout(…)</c> と GL_EXT_spirv_intrinsics の <c>spirv_decorate(…)</c> など)。括弧ごと修飾子として読む。
+    /// </summary>
     public static FrozenSet<string> QualifierGroups { get; } = new[]
     {
         "layout", "spirv_storage_class", "spirv_decorate", "spirv_decorate_id", "spirv_decorate_string",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // インターフェースブロックを作る修飾子。これらのどれかの後に 名前 { が続けば、ブロックとして読む。
+    /// <summary>インターフェースブロックを作る修飾子。これらのどれかの後に <c>名前 {</c> が続けば、ブロックとして読む。</summary>
     public static FrozenSet<string> BlockQualifiers { get; } = new[]
     {
         "uniform", "buffer", "in", "out", "shared",
@@ -81,8 +89,8 @@ internal static class GlslKeywords
         "resourceheap", "samplerheap",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    // 組み込みの型かを判定する。
-    // 組み込みの型なら true。
+    /// <summary>組み込みの型かを判定する。</summary>
+    /// <returns>組み込みの型なら <see langword="true"/>。</returns>
     public static bool IsBuiltInType(string name) => BuiltInTypes.Contains(name);
 
     private static FrozenSet<string> BuildBuiltInTypes()

@@ -6,7 +6,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Cookbook;
 
-// カーネル名の接頭辞を揃える。
+/// <summary>カーネル名の接頭辞を揃える。</summary>
 public sealed class KernelNamePrefixAnalyzer(string prefix) : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>

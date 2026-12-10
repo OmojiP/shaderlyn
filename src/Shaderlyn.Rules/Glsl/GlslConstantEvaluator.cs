@@ -7,47 +7,58 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// GLSL の定数の式の値。
-// Value は値。整数と真偽値も double で持つ (真は 1)。
-// Kind は値の種類。
-// IsLiteral はリテラルをそのまま書いたものか (glslang の isLiteral。layout の値はリテラルでなければ 4.40 から)。
+/// <summary>GLSL の定数の式の値。</summary>
+/// <param name="Value">値。整数と真偽値も <see cref="double"/> で持つ (真は 1)。</param>
+/// <param name="Kind">値の種類。</param>
+/// <param name="IsLiteral">リテラルをそのまま書いたものか (glslang の isLiteral。layout の値はリテラルでなければ 4.40 から)。</param>
 internal readonly record struct GlslConstant(double Value, GlslConstantKind Kind, bool IsLiteral)
 {
-    // 整数の値。
+    /// <summary>整数の値。</summary>
     public long Integer => (long)Value;
 }
 
-// 定数の値の種類。
+/// <summary>定数の値の種類。</summary>
 internal enum GlslConstantKind
 {
-    // 符号付きの整数。
+    /// <summary>符号付きの整数。</summary>
     Int,
 
-    // 符号無しの整数。
+    /// <summary>符号無しの整数。</summary>
     Uint,
 
-    // 浮動小数点数。
+    /// <summary>浮動小数点数。</summary>
     Float,
 
-    // 真偽値。
+    /// <summary>真偽値。</summary>
     Bool,
 }
 
-// GLSL の定数の式の値を求める (glslang の定数の畳み込みのうち、スカラーのもの)。
-// リテラル、const の変数 (初期値が定数のもの)、単項・二項・条件の演算子、スカラーの値の作成 (int(x)) を畳む。ベクトル・行列・配列・関数の呼び出しの値は求めない (null)。
-// 求められなければ null を返す。定数でないと言うのではなく、分からないということである。定数でないと言い切れるか (IsCertainlyNotConstant) は別に答える。
-// binder は名前を解決する型の推論。
-// builtins は組み込みの変数の表。渡せば、定数でない組み込みの変数 (gl_FrontFacing など) も定数でないと言い切る。
+/// <summary> GLSL の定数の式の値を求める (glslang の定数の畳み込みのうち、スカラーのもの)。</summary>
+/// <remarks>
+/// <para>
+/// リテラル、<c>const</c> の変数 (初期値が定数のもの)、単項・二項・条件の演算子、スカラーの値の作成 (<c>int(x)</c>) を畳む。
+/// ベクトル・行列・配列・関数の呼び出しの値は求めない (<see langword="null"/>)。
+/// </para>
+/// <para>
+/// 求められなければ <see langword="null"/> を返す。定数でないと言うのではなく、分からないということである。
+/// 定数でないと言い切れるか (<see cref="IsCertainlyNotConstant"/>) は別に答える。
+/// </para>
+/// </remarks>
+/// <param name="binder">名前を解決する型の推論。</param>
+/// <param name="builtins">組み込みの変数の表。渡せば、定数でない組み込みの変数 (gl_FrontFacing など) も定数でないと言い切る。</param>
 internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBuiltinView? builtins = null)
 {
     private const int MaxDepth = 32;
 
-    // 式の値を求める。
-    // 値。求められなければ null。
+    /// <summary>式の値を求める。</summary>
+    /// <returns>値。求められなければ <see langword="null"/>。</returns>
     public GlslConstant? Evaluate(ExpressionSyntax expression) => Evaluate(expression, 0);
 
-    // 式が定数でないと言い切れるかを判定する。const でない変数や、関数の呼び出しを含む式である。コンマの演算子と、定数でない式で初期化した const の変数 (4.20 からのローカル変数) も定数でない。
-    // 言い切れれば true。
+    /// <summary>
+    /// 式が定数でないと言い切れるかを判定する。<c>const</c> でない変数や、関数の呼び出しを含む式である。
+    /// コンマの演算子と、定数でない式で初期化した <c>const</c> の変数 (4.20 からのローカル変数) も定数でない。
+    /// </summary>
+    /// <returns>言い切れれば <see langword="true"/>。</returns>
     public bool IsCertainlyNotConstant(ExpressionSyntax expression) => IsNotConstant(expression, 0);
 
     private bool IsNotConstant(ExpressionSyntax expression, int depth) => depth <= MaxDepth && expression switch
@@ -73,8 +84,8 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         _ => false,
     };
 
-    // 式の成分ごとの値を求める。スカラーなら 1 つ、ivec2(1, -2) のような値の作成なら成分ごと。
-    // 成分ごとの値。どれか 1 つでも求められなければ null。
+    /// <summary>式の成分ごとの値を求める。スカラーなら 1 つ、<c>ivec2(1, -2)</c> のような値の作成なら成分ごと。</summary>
+    /// <returns>成分ごとの値。どれか 1 つでも求められなければ <see langword="null"/>。</returns>
     public ImmutableArray<GlslConstant>? EvaluateComponents(ExpressionSyntax expression)
     {
         if (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -152,10 +163,10 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         }
     }
 
-    // スカラーの値の作成 (int(x) など) を畳む。
-    // type は型の名前 (int、uint、bool、float、double)。
-    // value は引数の値。
-    // 値。
+    /// <summary>スカラーの値の作成 (<c>int(x)</c> など) を畳む。</summary>
+    /// <param name="type">型の名前 (<c>int</c>、<c>uint</c>、<c>bool</c>、<c>float</c>、<c>double</c>)。</param>
+    /// <param name="value">引数の値。</param>
+    /// <returns>値。</returns>
     public static GlslConstant Construct(string type, GlslConstant value) => type switch
     {
         "int" => new GlslConstant(value.Kind == GlslConstantKind.Float ? Math.Truncate(value.Value) : (int)value.Integer, GlslConstantKind.Int, false),
@@ -164,8 +175,8 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         _ => new GlslConstant(value.Value, GlslConstantKind.Float, false),
     };
 
-    // リテラルのトークンの値 (true / false を含む)。
-    // 値。リテラルでなければ null。
+    /// <summary>リテラルのトークンの値 (<c>true</c> / <c>false</c> を含む)。</summary>
+    /// <returns>値。リテラルでなければ <see langword="null"/>。</returns>
     public static GlslConstant? EvaluateLiteral(ShaderSyntaxToken token)
     {
         if (token.Kind == ShaderSyntaxKind.IdentifierToken && token.Text is "true" or "false")
@@ -192,10 +203,10 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         return new GlslConstant(integer, unsigned ? GlslConstantKind.Uint : GlslConstantKind.Int, true);
     }
 
-    // 単項の演算子を畳む。
-    // kind は演算子のトークンの種類。
-    // operand は値。
-    // 結果。畳めなければ null。
+    /// <summary>単項の演算子を畳む。</summary>
+    /// <param name="kind">演算子のトークンの種類。</param>
+    /// <param name="operand">値。</param>
+    /// <returns>結果。畳めなければ <see langword="null"/>。</returns>
     public static GlslConstant? ApplyUnary(ShaderSyntaxKind kind, GlslConstant operand) => kind switch
     {
         ShaderSyntaxKind.MinusToken => operand with { Value = operand.Kind == GlslConstantKind.Uint ? unchecked((uint)-(long)operand.Value) : -operand.Value, IsLiteral = false },
@@ -206,11 +217,11 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         _ => null,
     };
 
-    // 二項の演算子を畳む。
-    // kind は演算子のトークンの種類。
-    // left は左の値。
-    // right は右の値。
-    // 結果。畳めなければ (整数の 0 での割り算など) null。
+    /// <summary>二項の演算子を畳む。</summary>
+    /// <param name="kind">演算子のトークンの種類。</param>
+    /// <param name="left">左の値。</param>
+    /// <param name="right">右の値。</param>
+    /// <returns>結果。畳めなければ (整数の 0 での割り算など) <see langword="null"/>。</returns>
     public static GlslConstant? ApplyBinary(ShaderSyntaxKind kind, GlslConstant left, GlslConstant right)
     {
         bool integer = left.Kind is GlslConstantKind.Int or GlslConstantKind.Uint && right.Kind is GlslConstantKind.Int or GlslConstantKind.Uint;
@@ -253,7 +264,10 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         };
     }
 
-    // const の変数の初期値 (配列でないもの) か、const の配列を定数の添字で引いた要素の式 (配列を作る式の実引数)。分からなければ null。
+    /// <summary>
+    /// <c>const</c> の変数の初期値 (配列でないもの) か、<c>const</c> の配列を定数の添字で引いた要素の式 (配列を作る式の実引数)。
+    /// 分からなければ <see langword="null"/>。
+    /// </summary>
     private ExpressionSyntax? ConstantInitializer(ExpressionSyntax expression)
     {
         IdentifierExpressionSyntax? name = expression switch
@@ -285,7 +299,7 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         return declarator.IsArray ? null : initializer;
     }
 
-    // const の変数の値を、初期値から求める。組み込みの整数の定数は、glslang の既定の資源の値にする。
+    /// <summary><c>const</c> の変数の値を、初期値から求める。組み込みの整数の定数は、glslang の既定の資源の値にする。</summary>
     private GlslConstant? EvaluateVariable(IdentifierExpressionSyntax identifier, int depth)
     {
         // 組み込みの整数の定数 (gl_MaxSamples など) は、glslang の既定の資源の値にする。
@@ -308,7 +322,7 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         return Evaluate(initializer, depth + 1) is { } value ? value with { IsLiteral = false } : null;
     }
 
-    // const でない変数と言い切れるか。
+    /// <summary><c>const</c> でない変数と言い切れるか。</summary>
     private bool IsNonConstantVariable(IdentifierExpressionSyntax identifier, int depth)
         => binder.ResolveName(identifier) is { Kind: DeclaredNameKind.NotFound }
             ? builtins is not null && identifier.Name.StartsWith("gl_", StringComparison.Ordinal)

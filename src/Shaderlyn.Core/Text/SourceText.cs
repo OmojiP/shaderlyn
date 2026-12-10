@@ -155,13 +155,13 @@ public sealed class SourceText
         return new SourceText(content, filePath, encoding) { InvalidUtf8Offsets = invalid };
     }
 
-    // BOM の無い UTF-16 と見なすのに要る、見るバイト数の上限。
+    /// <summary>BOM の無い UTF-16 と見なすのに要る、見るバイト数の上限。</summary>
     private const int Utf16SniffLength = 512;
 
-    // バイト列のエンコーディングを決める。
-    // bytes はファイルの中身。
-    // preamble はBOM のバイト数。
-    // エンコーディング。
+    /// <summary>バイト列のエンコーディングを決める。</summary>
+    /// <param name="bytes">ファイルの中身。</param>
+    /// <param name="preamble">BOM のバイト数。</param>
+    /// <returns>エンコーディング。</returns>
     private static Encoding DetectEncoding(byte[] bytes, out int preamble)
     {
         if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
@@ -312,9 +312,9 @@ public sealed class SourceText
     /// <returns><see cref="Content"/> と同じ文字列。</returns>
     public override string ToString() => Content;
 
-    // オフセットを含む行の番号を二分探索で求める。
-    // position は検索するオフセット。
-    // 0 始まりの行番号。
+    /// <summary>オフセットを含む行の番号を二分探索で求める。</summary>
+    /// <param name="position">検索するオフセット。</param>
+    /// <returns>0 始まりの行番号。</returns>
     private int FindLineIndex(int position)
     {
         // BinarySearch はキーが見つからない場合に「挿入位置の補数」を返す。
@@ -323,11 +323,14 @@ public sealed class SourceText
         return index >= 0 ? index : ~index - 1;
     }
 
-    // 各行の先頭オフセットを列挙した表を構築する。
-    // content は対象のテキスト。
-    // 行頭オフセットの昇順配列。先頭要素は常に 0。
-    // 改行として LF・CRLF・CR の 3 種類を認識する。
-    // ShaderLab のファイルは Windows と macOS の混在環境で編集されることが多く、1 ファイル内で改行コードが混在している例も珍しくないため、3 種類すべてを扱う。
+    /// <summary>各行の先頭オフセットを列挙した表を構築する。</summary>
+    /// <param name="content">対象のテキスト。</param>
+    /// <returns>行頭オフセットの昇順配列。先頭要素は常に 0。</returns>
+    /// <remarks>
+    /// 改行として LF・CRLF・CR の 3 種類を認識する。
+    /// ShaderLab のファイルは Windows と macOS の混在環境で編集されることが多く、
+    /// 1 ファイル内で改行コードが混在している例も珍しくないため、3 種類すべてを扱う。
+    /// </remarks>
     private static ImmutableArray<int> ComputeLineStarts(string content)
     {
         ImmutableArray<int>.Builder builder = ImmutableArray.CreateBuilder<int>();

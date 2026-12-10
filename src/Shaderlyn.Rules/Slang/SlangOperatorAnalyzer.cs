@@ -8,17 +8,28 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の、形の合わない値どうしの組み込みの演算子、浮動小数のビット演算・シフト、構造体の値への組み込みの演算子を検査する (SG0301)。条件の値 (SG0311) も見る。
-// Slang の組み込みの二項演算子 (算術・比較・ビット・シフト・&& / ||) と複合代入は、スカラーでない値どうしなら形 (ベクトルの長さ、行列の行と列) が同じでなければならない(slangc 2026.19 の「no overload for '+' applicable to arguments of type (vector<float,3>, vector<float,4>)」)。
-// HLSL は短い方に切り詰めて通すが、Slang は通さない。ベクトルと行列の組み合わせも誤りである (行列の積は mul で書く)。
-// スカラーと 1 成分の値 (float1) は、どの形とも組める。型の分からない値、構成で型が変わる値、配列は見ない。利用者が演算子を定義したファイル (operator+ など) では、その演算子を見ない。
-// import glsl; を書いたファイルの行列とベクトルの * は行列の積なので見ない。GLSL の書き方のファイル (#version のあるもの) も見ない。
+/// <summary> Slang の、形の合わない値どうしの組み込みの演算子、浮動小数のビット演算・シフト、構造体の値への組み込みの演算子を検査する (SG0301)。条件の値 (SG0311) も見る。</summary>
+/// <remarks>
+/// <para>
+/// Slang の組み込みの二項演算子 (算術・比較・ビット・シフト・<c>&amp;&amp;</c> / <c>||</c>) と複合代入は、スカラーでない値どうしなら形 (ベクトルの長さ、行列の行と列) が同じでなければならない
+/// (slangc 2026.19 の「no overload for '+' applicable to arguments of type (vector&lt;float,3&gt;, vector&lt;float,4&gt;)」)。
+/// HLSL は短い方に切り詰めて通すが、Slang は通さない。ベクトルと行列の組み合わせも誤りである (行列の積は <c>mul</c> で書く)。
+/// </para>
+/// <para>
+/// スカラーと 1 成分の値 (<c>float1</c>) は、どの形とも組める。型の分からない値、構成で型が変わる値、配列は見ない。
+/// 利用者が演算子を定義したファイル (<c>operator+</c> など) では、その演算子を見ない。
+/// <c>import glsl;</c> を書いたファイルの行列とベクトルの <c>*</c> は行列の積なので見ない。GLSL の書き方のファイル (#version のあるもの) も見ない。
+/// </para>
+/// </remarks>
 internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.WrongOperandTypes, SlangRuleDescriptors.ScalarConditionExpected];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -182,8 +193,11 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ?: の 2 つの枝の型が合わなければ、その 2 つの型。合うか分からなければ null。
-    // slangc 2026.19 で確かめた: 形の違うベクトル・行列 (float3 と float4)、違う構造体どうし、構造体と数、列挙型と、その基になる型でも int でもない値 (int の列挙型なら uint・float、別の列挙型) は合わない (int は基になる型へ変換される)。
+    /// <summary>?: の 2 つの枝の型が合わなければ、その 2 つの型。合うか分からなければ <see langword="null"/>。</summary>
+    /// <remarks>
+    /// slangc 2026.19 で確かめた: 形の違うベクトル・行列 (float3 と float4)、違う構造体どうし、構造体と数、
+    /// 列挙型と、その基になる型でも int でもない値 (int の列挙型なら uint・float、別の列挙型) は合わない (int は基になる型へ変換される)。
+    /// </remarks>
     private static string? DescribeBranchMismatch(
         ExpressionTypeBinder binder,
         ShaderTypeSystem types,
@@ -239,7 +253,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
            && binder.ResolveName(identifier).Candidates is { IsEmpty: false } candidates
            && candidates.Any(c => c.Type.IsArray);
 
-    // このファイルの構造体の値なら、その型の名前。
+    /// <summary>このファイルの構造体の値なら、その型の名前。</summary>
     private static string? StructOperand(ExpressionTypeBinder binder, HashSet<string> structs, SlangOpenTypes open, ExpressionSyntax expression)
     {
         if (expression is IdentifierExpressionSyntax identifier
@@ -257,7 +271,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
         or ShaderSyntaxKind.AmpersandEqualsToken or ShaderSyntaxKind.BarEqualsToken or ShaderSyntaxKind.CaretEqualsToken
         or ShaderSyntaxKind.LessThanLessThanEqualsToken or ShaderSyntaxKind.GreaterThanGreaterThanEqualsToken;
 
-    // 浮動小数の値なら、その型の名前。そうでないか分からなければ null。
+    /// <summary>浮動小数の値なら、その型の名前。そうでないか分からなければ <see langword="null"/>。</summary>
     private static string? FloatingOperand(ExpressionTypeBinder binder, ShaderTypeSystem types, ExpressionSyntax expression)
         => ShapeOf(binder, types, expression) is { } shape
            && shape.BaseName is "float" or "half" or "double" or "min16float" or "min10float" or "float16_t" or "float32_t" or "float64_t"
@@ -276,10 +290,10 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
         or ShaderSyntaxKind.AmpersandEqualsToken or ShaderSyntaxKind.BarEqualsToken or ShaderSyntaxKind.CaretEqualsToken
         or ShaderSyntaxKind.LessThanLessThanEqualsToken or ShaderSyntaxKind.GreaterThanGreaterThanEqualsToken;
 
-    // スカラーか 1 成分の値か。どの形とも組める。
+    /// <summary>スカラーか 1 成分の値か。どの形とも組める。</summary>
     private static bool IsScalarLike(ShaderNumericShape shape) => shape.Kind == ShaderNumericKind.Scalar || shape.Rows * shape.Columns == 1;
 
-    // 式の数の形。型が分からないか、構成で変わるか、配列なら null。
+    /// <summary>式の数の形。型が分からないか、構成で変わるか、配列なら <see langword="null"/>。</summary>
     private static ShaderNumericShape? ShapeOf(ExpressionTypeBinder binder, ShaderTypeSystem types, ExpressionSyntax expression)
     {
         if (expression is IdentifierExpressionSyntax identifier
@@ -294,7 +308,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
-    // 条件にできない値なら、その説明。スカラーか、分からなければ null。
+    /// <summary>条件にできない値なら、その説明。スカラーか、分からなければ <see langword="null"/>。</summary>
     private static string? DescribeNonScalar(ExpressionTypeBinder binder, ShaderTypeSystem types, HashSet<string> structs, ExpressionSyntax expression, bool numericAllowed)
     {
         if (ShapeOf(binder, types, expression) is { } shape)

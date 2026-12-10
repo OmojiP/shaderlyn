@@ -2,10 +2,16 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-// C 系の言語に共通のルールを GLSL で働かせたときの検証。
-// 誤りの例は、どれも glslang 16.6.0 (--target-env vulkan1.3) がエラーにすることを確かめたものである。
-// エントリポイントが無いこと (CF0301) は、glslang がリンクのときにエラーにする。
-// 値を返さない経路 (CF0501) は、glslang はエラーにしない (値が不定になるだけ)。GLSL では警告として伝える。
+/// <summary> C 系の言語に共通のルールを GLSL で働かせたときの検証。</summary>
+/// <remarks>
+/// <para>
+/// 誤りの例は、どれも glslang 16.6.0 (<c>--target-env vulkan1.3</c>) がエラーにすることを確かめたものである。
+/// エントリポイントが無いこと (CF0301) は、glslang がリンクのときにエラーにする。
+/// </para>
+/// <para>
+/// 値を返さない経路 (CF0501) は、glslang はエラーにしない (値が不定になるだけ)。GLSL では警告として伝える。
+/// </para>
+/// </remarks>
 public sealed class GlslRuleTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -68,7 +74,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains($"error {id}", output, StringComparison.Ordinal);
     }
 
-    // GLSL の 1.10 だけは、変数と関数の名前の空間が分かれている (glslang と同じ)。
+    /// <summary>GLSL の 1.10 だけは、変数と関数の名前の空間が分かれている (glslang と同じ)。</summary>
     [Fact]
     public async Task 変数と関数の同じ名前は110だけ許す()
     {
@@ -78,7 +84,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains("error CF0314", await AnalyzeAsync("a.frag", "#version 120\n" + body), StringComparison.Ordinal);
     }
 
-    // ブロックの名前は、記憶域 (in と out など) が違えば同じものを使える (glslang と同じ)。
+    /// <summary>ブロックの名前は、記憶域 (in と out など) が違えば同じものを使える (glslang と同じ)。</summary>
     [Fact]
     public async Task 記憶域の違うブロックは同じ名前にできる()
     {
@@ -87,7 +93,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0314", await AnalyzeAsync("a.vert", body), StringComparison.Ordinal);
     }
 
-    // 32 ビットに収まる整数のリテラルと、正しい 8 進数は報告しない。int の 0xFFFFFFFF は負の数として読む。
+    /// <summary>32 ビットに収まる整数のリテラルと、正しい 8 進数は報告しない。int の 0xFFFFFFFF は負の数として読む。</summary>
     [Fact]
     public async Task 収まる整数のリテラル()
     {
@@ -96,7 +102,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0315", await AnalyzeAsync("a.frag", body), StringComparison.Ordinal);
     }
 
-    // 数の型への演算子と、両方の枝が void の ?: は報告しない。
+    /// <summary>数の型への演算子と、両方の枝が void の ?: は報告しない。</summary>
     [Fact]
     public async Task 演算子を使える値()
     {
@@ -106,7 +112,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0301", await AnalyzeAsync("a.frag", body), StringComparison.Ordinal);
     }
 
-    // 整数の添字・switch の条件・case のラベルは報告しない。
+    /// <summary>整数の添字・switch の条件・case のラベルは報告しない。</summary>
     [Fact]
     public async Task 整数のスカラーの添字と条件()
     {
@@ -116,7 +122,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0316", await AnalyzeAsync("a.frag", body), StringComparison.Ordinal);
     }
 
-    // 定数の式は報告しない。組み込み関数の値、定数の組み込みの変数、length()、4.20 からの関数の中の const の変数の初期値。
+    /// <summary>定数の式は報告しない。組み込み関数の値、定数の組み込みの変数、length()、4.20 からの関数の中の const の変数の初期値。</summary>
     [Fact]
     public async Task 定数の式()
     {
@@ -128,7 +134,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0001", output, StringComparison.Ordinal);
     }
 
-    // 初期値のある const の変数、const の仮引数、合った数の実引数で配列を作る式は報告しない。
+    /// <summary>初期値のある const の変数、const の仮引数、合った数の実引数で配列を作る式は報告しない。</summary>
     [Fact]
     public async Task 初期値と配列を作る式()
     {
@@ -143,7 +149,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0101", output, StringComparison.Ordinal);
     }
 
-    // セマンティクスの組み合わせが決まりに合っていれば報告しない。
+    /// <summary>セマンティクスの組み合わせが決まりに合っていれば報告しない。</summary>
     [Fact]
     public async Task 正しいメモリのセマンティクス()
     {
@@ -161,7 +167,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0303", output, StringComparison.Ordinal);
     }
 
-    // 修飾子と形式が仮引数と合えば渡せる。writeonly の仮引数には形式の無いイメージも渡せる。
+    /// <summary>修飾子と形式が仮引数と合えば渡せる。writeonly の仮引数には形式の無いイメージも渡せる。</summary>
     [Fact]
     public async Task 修飾子の合うイメージの実引数()
     {
@@ -174,7 +180,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0313", await AnalyzeAsync("a.comp", body), StringComparison.Ordinal);
     }
 
-    // 4.20 からは修飾子の順を問わない。決まった順なら、それより前の版でも良い。
+    /// <summary>4.20 からは修飾子の順を問わない。決まった順なら、それより前の版でも良い。</summary>
     [Theory]
     [InlineData("#version 420\nout flat vec4 v;\nvoid main() { v = vec4(1.0); gl_Position = v; }")]
     [InlineData("#version 330\nflat centroid out vec4 v;\ninvariant gl_Position;\nvoid main() { v = vec4(1.0); gl_Position = v; }")]
@@ -184,7 +190,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0101", await AnalyzeAsync("a.vert", code + "\n"), StringComparison.Ordinal);
     }
 
-    // 外側の大きさを省いた配列は、初期化の値の大きさになる。同じ大きさなら代入できる。
+    /// <summary>外側の大きさを省いた配列は、初期化の値の大きさになる。同じ大きさなら代入できる。</summary>
     [Fact]
     public async Task 大きさの合う配列の代入と初期化()
     {
@@ -193,7 +199,10 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0410", await AnalyzeAsync("a.frag", body), StringComparison.Ordinal);
     }
 
-    // デスクトップでは組み込み関数を再宣言できる (GL0405 は ES だけ)。1.10 では変数が関数を隠さない (GL0312)。ES の 1.00 では、形の違う関数と関数の外の変数に組み込み関数の名前を使える。
+    /// <summary>
+    /// デスクトップでは組み込み関数を再宣言できる (GL0405 は ES だけ)。1.10 では変数が関数を隠さない (GL0312)。
+    /// ES の 1.00 では、形の違う関数と関数の外の変数に組み込み関数の名前を使える。
+    /// </summary>
     [Theory]
     [InlineData("#version 450\nlayout(location = 0) out vec4 o;\nfloat sin(float x) { return x; }\nvoid main() { o = vec4(sin(1.0)); }")]
     [InlineData("#version 110\nvoid main() { float sin = 1.0; gl_FragColor = vec4(sin(sin)); }")]
@@ -206,7 +215,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0405", output, StringComparison.Ordinal);
     }
 
-    // ES には暗黙の変換が無いので、int を float に代入できない。デスクトップの 4.50 ではできる。
+    /// <summary>ES には暗黙の変換が無いので、<c>int</c> を <c>float</c> に代入できない。デスクトップの 4.50 ではできる。</summary>
     [Fact]
     public async Task ESでは整数を浮動小数に代入できない()
     {
@@ -216,7 +225,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0410", await AnalyzeAsync("es.frag", "#version 450\n" + body), StringComparison.Ordinal);
     }
 
-    // GLSL で正しいが、HLSL の規則で読むと誤りになる書き方。
+    /// <summary>GLSL で正しいが、HLSL の規則で読むと誤りになる書き方。</summary>
     [Theory]
     [InlineData("void main() { vec3 c = texture(tex, uv).rgb; c *= 0.5; o = vec4(c.stp, 1.0); }")]
     [InlineData("void main() { mat4 m = mat4(mat3(1.0)); o = m * vec4(uv, 0.0, 1.0); }")]
@@ -249,7 +258,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("ok.frag", output, StringComparison.Ordinal);
     }
 
-    // 拡張で増える書き方 (明示的な幅の算術型の接尾辞、64 ビットのリテラル、型の引数を取る型) を読む。
+    /// <summary>拡張で増える書き方 (明示的な幅の算術型の接尾辞、64 ビットのリテラル、型の引数を取る型) を読む。</summary>
     [Fact]
     public async Task 拡張の型とリテラルを読む()
     {
@@ -274,7 +283,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("ext.comp", output, StringComparison.Ordinal);
     }
 
-    // 暗黙の変換は、有効にした拡張で増える (glslang の canImplicitlyPromote)。3.30 の int から uint は GL_ARB_gpu_shader5 で通る。
+    /// <summary>暗黙の変換は、有効にした拡張で増える (glslang の canImplicitlyPromote)。3.30 の int から uint は GL_ARB_gpu_shader5 で通る。</summary>
     [Fact]
     public async Task 拡張で暗黙の変換が増える()
     {
@@ -284,7 +293,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0410", await AnalyzeAsync("a.frag", "#version 330\n#extension GL_ARB_gpu_shader5 : enable\n" + body), StringComparison.Ordinal);
     }
 
-    // 後のバージョンでキーワードになった語は、それより前のバージョンでは名前に使える (LearnOpenGL の vec3 sample[9];)。予約語は名前に使えない。
+    /// <summary>後のバージョンでキーワードになった語は、それより前のバージョンでは名前に使える (LearnOpenGL の <c>vec3 sample[9];</c>)。予約語は名前に使えない。</summary>
     [Fact]
     public async Task バージョンでキーワードが変わる()
     {
@@ -294,7 +303,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains("error CF0001", await AnalyzeAsync("a.frag", "#version 450\nout vec4 o;\nvoid main() { int class = 1; o = vec4(class); }\n"), StringComparison.Ordinal);
     }
 
-    // ジオメトリシェーダーの入力と出力のブロックは、同じ名前でよい (ブロックの名前は型の名前ではない)。
+    /// <summary>ジオメトリシェーダーの入力と出力のブロックは、同じ名前でよい (ブロックの名前は型の名前ではない)。</summary>
     [Fact]
     public async Task 入力と出力のブロックは同じ名前でよい()
     {
@@ -319,7 +328,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("a.geom", output, StringComparison.Ordinal);
     }
 
-    // 拡張で足される組み込みは、その拡張を使う位置より前で有効にしなければならない (GL0001)。
+    /// <summary>拡張で足される組み込みは、その拡張を使う位置より前で有効にしなければならない (GL0001)。</summary>
     [Theory]
     [InlineData("#extension GL_KHR_shader_subgroup_basic : enable\n", true)]
     [InlineData("#extension GL_KHR_shader_subgroup_arithmetic : enable\n", false)]
@@ -336,7 +345,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Equal(expected, output.Contains("error GL0001", StringComparison.Ordinal));
     }
 
-    // 型・修飾子・演算子・リテラルを、バージョン・ステージ・場所で検査する (glslang の文法の規則の検査)。
+    /// <summary>型・修飾子・演算子・リテラルを、バージョン・ステージ・場所で検査する (glslang の文法の規則の検査)。</summary>
     [Theory]
     // glslang が実装していない subroutine
     [InlineData("GL0001", "a.frag", "#version 400\nsubroutine float subT1() { return 1.0; }\nout vec4 o;\nvoid main() { o = vec4(1.0); }")]
@@ -718,7 +727,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains($"error {id}", output, StringComparison.Ordinal);
     }
 
-    // Vulkan 向けでは、ブロックの外の数の型の uniform の変数を GL0101 で伝える。OpenGL 向けでは伝えない。
+    /// <summary>Vulkan 向けでは、ブロックの外の数の型の uniform の変数を GL0101 で伝える。OpenGL 向けでは伝えない。</summary>
     [Theory]
     [InlineData("vulkan1.0", true)]
     [InlineData("opengl", false)]
@@ -735,8 +744,10 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Equal(expected, output.ToString().Contains("error GL0101", StringComparison.Ordinal));
     }
 
-    // SPIR-V を作るとき、入力と出力の location とブロックの binding が要る。
-    // コンパイラに決めさせる設定 (glsl: auto-map-locations / auto-map-bindings) なら要らない。
+    /// <summary>
+    /// SPIR-V を作るとき、入力と出力の location とブロックの binding が要る。
+    /// コンパイラに決めさせる設定 (<c>glsl: auto-map-locations</c> / <c>auto-map-bindings</c>) なら要らない。
+    /// </summary>
     [Theory]
     [InlineData("", true)]
     [InlineData("  auto-map-locations: true\n  auto-map-bindings: true\n", false)]
@@ -760,9 +771,11 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Equal(expected, output.ToString().Contains("error GL0104", StringComparison.Ordinal));
     }
 
-    // 拡張を有効にしていない #include は、glsl: compiler: glslang のときだけ GL0003 にする。
-    // glslc はファイルの最初で GL_GOOGLE_include_directive を有効にするので、glslc のときと指定が無いときは、無効にした後ろだけを報告する。
-    // 拡張を有効にしていても、#include より後ろなら有効になっていない。
+    /// <summary>
+    /// 拡張を有効にしていない <c>#include</c> は、<c>glsl: compiler: glslang</c> のときだけ GL0003 にする。
+    /// glslc はファイルの最初で GL_GOOGLE_include_directive を有効にするので、glslc のときと指定が無いときは、無効にした後ろだけを報告する。
+    /// 拡張を有効にしていても、<c>#include</c> より後ろなら有効になっていない。
+    /// </summary>
     [Theory]
     [InlineData("  compiler: glslang\n", "", true)]
     [InlineData("  compiler: glslang\n", "#extension GL_GOOGLE_include_directive : enable\n", false)]
@@ -791,7 +804,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Equal(compiler.Contains("glslang", StringComparison.Ordinal), output.ToString().Contains("b.frag(2", StringComparison.Ordinal));
     }
 
-    // その版に無い組み込みの関数と変数は GL0001、同じ版の別のステージにあるものは GL0002 で伝える。宣言されていない名前 (CF0310) とは言わない。
+    /// <summary>その版に無い組み込みの関数と変数は GL0001、同じ版の別のステージにあるものは GL0002 で伝える。宣言されていない名前 (CF0310) とは言わない。</summary>
     [Theory]
     [InlineData("a.vert", "#version 120\nvoid main() { gl_Position = vec4(trunc(1.5)); }", "GL0001")]
     [InlineData("a.tese", "#version 450\nlayout(triangles) in;\nvoid main() { barrier(); gl_Position = vec4(1.0); }", "GL0002")]
@@ -806,7 +819,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0310", output, StringComparison.Ordinal);
     }
 
-    // OpenGL 向けの texture2D(…) は組み込み関数で、ES の 3.00 には無い。Vulkan 向けでは型の名前なので報告しない。
+    /// <summary> OpenGL 向けの <c>texture2D(…)</c> は組み込み関数で、ES の 3.00 には無い。Vulkan 向けでは型の名前なので報告しない。</summary>
     [Theory]
     [InlineData("opengl", true)]
     [InlineData("vulkan1.0", false)]
@@ -830,8 +843,10 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Equal(expected, output.ToString().Contains("組み込み関数 'texture2D' は", StringComparison.Ordinal));
     }
 
-    // OpenGL 向けの SPIR-V (glsl: target: opengl と spirv) には gl_DepthRange が無い (glslang の -G)。
-    // SPIR-V を作らない OpenGL にはある。
+    /// <summary>
+    /// OpenGL 向けの SPIR-V (<c>glsl: target: opengl</c> と <c>spirv</c>) には <c>gl_DepthRange</c> が無い (glslang の <c>-G</c>)。
+    /// SPIR-V を作らない OpenGL にはある。
+    /// </summary>
     [Theory]
     [InlineData("  spirv: \"1.0\"\n", true)]
     [InlineData("", false)]
@@ -852,8 +867,11 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Equal(expected, output.ToString().Contains("組み込みの変数 'gl_DepthRange' は", StringComparison.Ordinal));
     }
 
-    // 宣言されていない名前 (CF0310)。GLSL では、波括弧を書かない制御文の本体の宣言はその文の外で見えず、インスタンスの名前の無いブロックの名前は式に書けない。
-    // 拡張で決まる語は、その #extension より前では名前である。使えない予約語 (CF0001) があっても検査を続ける。
+    /// <summary>
+    /// 宣言されていない名前 (CF0310)。GLSL では、波括弧を書かない制御文の本体の宣言はその文の外で見えず、
+    /// インスタンスの名前の無いブロックの名前は式に書けない。拡張で決まる語は、その <c>#extension</c> より前では名前である。
+    /// 使えない予約語 (CF0001) があっても検査を続ける。
+    /// </summary>
     [Theory]
     [InlineData("a.frag", "#version 450\nlayout(location = 0) out vec4 o;\nvoid main() { int i = 1; if (i == 1) int j = i; else int k = j; o = vec4(1.0); }")]
     [InlineData("a.frag", "#version 450\nlayout(location = 0) out vec4 o;\nvoid main() { while (o.x > 0.0) int j = 1; o = vec4(float(j)); }")]
@@ -866,7 +884,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains("error CF0310", await AnalyzeAsync(fileName, code + "\n"), StringComparison.Ordinal);
     }
 
-    // 構文エラーがあっても、最初の構文エラーより前の位置は宣言が存在しないことを根拠にする検査をする (GLSL は使う前に宣言する)。構文エラーより後ろの位置は検査しない。
+    /// <summary>構文エラーがあっても、最初の構文エラーより前の位置は宣言が存在しないことを根拠にする検査をする (GLSL は使う前に宣言する)。構文エラーより後ろの位置は検査しない。</summary>
     [Fact]
     public async Task 構文エラーより前の位置()
     {
@@ -880,7 +898,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains("より後ろの位置で、宣言が存在しないことを根拠にする検査", output, StringComparison.Ordinal);
     }
 
-    // 精度の文、名前を並べた invariant、特殊化の定数の組み込みは、既にある名前に修飾子を足す宣言の誤りにしない。
+    /// <summary>精度の文、名前を並べた invariant、特殊化の定数の組み込みは、既にある名前に修飾子を足す宣言の誤りにしない。</summary>
     [Fact]
     public async Task 既にある名前に足せる修飾子()
     {
@@ -891,7 +909,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0101", output, StringComparison.Ordinal);
     }
 
-    // layout で大きさを決めた後の gl_in と gl_out は、length() と定数でない添字で使える。
+    /// <summary>layout で大きさを決めた後の gl_in と gl_out は、length() と定数でない添字で使える。</summary>
     [Fact]
     public async Task 大きさの決まった入出力の配列()
     {
@@ -902,7 +920,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0308", control, StringComparison.Ordinal);
     }
 
-    // 組み込みの変数とブロックを、変えてよいものだけ変えて宣言し直すのは報告しない。
+    /// <summary>組み込みの変数とブロックを、変えてよいものだけ変えて宣言し直すのは報告しない。</summary>
     [Fact]
     public async Task 正しい組み込みの宣言し直し()
     {
@@ -917,7 +935,10 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0406", vertex, StringComparison.Ordinal);
     }
 
-    // glslang 16.6.0 が通すもの: override_coverage を付けた gl_SampleMask、知らない拡張の enable (警告だけ) と知っている拡張の require、構造体の頂点シェーダーの出力、名前の存在しない gl_PerVertex の外の gl_ViewportMask。
+    /// <summary>
+    /// glslang 16.6.0 が通すもの: override_coverage を付けた gl_SampleMask、知らない拡張の enable (警告だけ) と知っている拡張の require、
+    /// 構造体の頂点シェーダーの出力、名前の存在しない gl_PerVertex の外の gl_ViewportMask。
+    /// </summary>
     [Fact]
     public async Task glslangが通す再宣言と拡張と構造体の出力()
     {
@@ -935,7 +956,7 @@ public sealed class GlslRuleTests : IDisposable
         }
     }
 
-    // GLSL の __FILE__ は文字列の番号 (整数) なので、#line の式に書ける。
+    /// <summary>GLSL の __FILE__ は文字列の番号 (整数) なので、#line の式に書ける。</summary>
     [Fact]
     public async Task lineの式の__FILE__()
     {
@@ -944,7 +965,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0002", output, StringComparison.Ordinal);
     }
 
-    // ES でない GLSL と、短絡で評価しない側の定義されていないマクロは報告しない。
+    /// <summary>ES でない GLSL と、短絡で評価しない側の定義されていないマクロは報告しない。</summary>
     [Fact]
     public async Task 書ける条件式の未定義のマクロ()
     {
@@ -952,8 +973,10 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0003", await AnalyzeAsync("a.frag", "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if defined(UNDEF) && UNDEF\n#endif\nvoid main() { o = vec4(1.0); }\n"), StringComparison.Ordinal);
     }
 
-    // 正しい switch と break / continue は報告しない。
-    // glslang がコードを作らないと数える文 (初期値の無い宣言) だけの前の文と、最後のラベルの後に文が無いことが警告になるバージョン (4.50) も報告しない。
+    /// <summary>
+    /// 正しい switch と break / continue は報告しない。glslang がコードを作らないと数える文 (初期値の無い宣言) だけの前の文と、
+    /// 最後のラベルの後に文が無いことが警告になるバージョン (4.50) も報告しない。
+    /// </summary>
     [Fact]
     public async Task 正しいswitch()
     {
@@ -964,7 +987,9 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains("GL0321", await AnalyzeAsync("a.frag", "#version 460\n" + Body), StringComparison.Ordinal);
     }
 
-    // GLSL の前処理の誤り: 予約された名前の #define / #undef、#pragma optimize / debug の形、2 つ目の #version と最初でない #version、行の頭の ##。
+    /// <summary>
+    /// GLSL の前処理の誤り: 予約された名前の #define / #undef、#pragma optimize / debug の形、2 つ目の #version と最初でない #version、行の頭の ##。
+    /// </summary>
     [Fact]
     public async Task GLSLの前処理の誤り()
     {
@@ -979,7 +1004,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains("(9:1): error CF0002", output, StringComparison.Ordinal);
     }
 
-    // プロトタイプと定義が同じ修飾子なら、書き方 (const in と const、精度の有無) が違っても GL0323 を報告しない。多重定義も報告しない。
+    /// <summary>プロトタイプと定義が同じ修飾子なら、書き方 (const in と const、精度の有無) が違っても GL0323 を報告しない。多重定義も報告しない。</summary>
     [Fact]
     public async Task 食い違わない関数の宣言()
     {
@@ -988,7 +1013,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0323", output, StringComparison.Ordinal);
     }
 
-    // std140 / std430 の規則どおりの offset と、重ならない atomic_uint の offset は報告しない。
+    /// <summary>std140 / std430 の規則どおりの offset と、重ならない atomic_uint の offset は報告しない。</summary>
     [Fact]
     public async Task 正しいoffset()
     {
@@ -1001,7 +1026,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0103", output, StringComparison.Ordinal);
     }
 
-    // 1024 文字を越える名前は GL0003 で伝える (glslang の「name too long」)。1024 文字ちょうどは伝えない。
+    /// <summary>1024 文字を越える名前は GL0003 で伝える (glslang の「name too long」)。1024 文字ちょうどは伝えない。</summary>
     [Fact]
     public async Task 長すぎるトークン()
     {
@@ -1013,7 +1038,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("(3:7): error GL0003", output, StringComparison.Ordinal);
     }
 
-    // 正しい型の引数 (括弧の中の比べる演算子、constant_id の特殊化の定数を含む) は GL0324 を報告しない。
+    /// <summary>正しい型の引数 (括弧の中の比べる演算子、constant_id の特殊化の定数を含む) は GL0324 を報告しない。</summary>
     [Fact]
     public async Task 正しい型の引数()
     {
@@ -1022,7 +1047,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0324", output, StringComparison.Ordinal);
     }
 
-    // 長いベクトルの正しい組み込み関数の呼び出し (同じ型、リテラルの実引数、mix の bool のベクトル) は報告しない。
+    /// <summary>長いベクトルの正しい組み込み関数の呼び出し (同じ型、リテラルの実引数、mix の bool のベクトル) は報告しない。</summary>
     [Fact]
     public async Task 正しい長いベクトルの組み込み関数()
     {
@@ -1031,7 +1056,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0302", output, StringComparison.Ordinal);
     }
 
-    // 参照の正しい足し引き (整数との + と -、参照どうしの差) は報告しない。
+    /// <summary>参照の正しい足し引き (整数との + と -、参照どうしの差) は報告しない。</summary>
     [Fact]
     public async Task 正しい参照の足し引き()
     {
@@ -1040,7 +1065,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0301", output, StringComparison.Ordinal);
     }
 
-    // GLSL で到達した #error は GL0003 (エラー) で伝え、CF0104 (情報) は重ねない。到達しない #error は伝えない。
+    /// <summary>GLSL で到達した #error は GL0003 (エラー) で伝え、CF0104 (情報) は重ねない。到達しない #error は伝えない。</summary>
     [Fact]
     public async Task 到達したerror()
     {
@@ -1052,7 +1077,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0104", output, StringComparison.Ordinal);
     }
 
-    // 型がすべて同じ宣言がある呼び出しと、変換の良さでいちばん良い宣言が決まる呼び出しは、多重定義があいまいとは言わない。
+    /// <summary>型がすべて同じ宣言がある呼び出しと、変換の良さでいちばん良い宣言が決まる呼び出しは、多重定義があいまいとは言わない。</summary>
     [Fact]
     public async Task 決まる多重定義()
     {
@@ -1063,7 +1088,10 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("GL0320", await AnalyzeAsync("a.frag", body), StringComparison.Ordinal);
     }
 
-    // 波括弧の中の宣言、本体の中で使う宣言、#extension より後ろの terminateInvocation、前で宣言した関数の外の変数、後ろで宣言し直した組み込みの変数 (gl_ClipDistance) は報告しない。
+    /// <summary>
+    /// 波括弧の中の宣言、本体の中で使う宣言、#extension より後ろの terminateInvocation、前で宣言した関数の外の変数、
+    /// 後ろで宣言し直した組み込みの変数 (gl_ClipDistance) は報告しない。
+    /// </summary>
     [Fact]
     public async Task 見える宣言()
     {
@@ -1073,7 +1101,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0310", await AnalyzeAsync("a.frag", body), StringComparison.Ordinal);
     }
 
-    // マクロを中身を変えて定義し直すこと (CF0004) は、GLSL ではエラーにする。設定で重要度を書けば、それに従う。
+    /// <summary>マクロを中身を変えて定義し直すこと (CF0004) は、GLSL ではエラーにする。設定で重要度を書けば、それに従う。</summary>
     [Theory]
     [InlineData("", "error CF0004")]
     [InlineData("rules:\n  CF0004: warning\n", "warning CF0004")]
@@ -1097,7 +1125,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains(expected, output.ToString(), StringComparison.Ordinal);
     }
 
-    // 値を返さない経路 (CF0501) は、GLSL では警告にする。設定で重要度を書けば、それに従う。
+    /// <summary>値を返さない経路 (CF0501) は、GLSL では警告にする。設定で重要度を書けば、それに従う。</summary>
     [Theory]
     [InlineData("", "warning CF0501")]
     [InlineData("rules:\n  CF0501: error\n", "error CF0501")]
@@ -1120,7 +1148,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.Contains(expected, output.ToString(), StringComparison.Ordinal);
     }
 
-    // #extension は書いた位置より後ろにだけ効く。
+    /// <summary><c>#extension</c> は書いた位置より後ろにだけ効く。</summary>
     [Fact]
     public async Task 拡張は書いた位置より後ろに効く()
     {
@@ -1138,7 +1166,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("a.comp(6:", output, StringComparison.Ordinal);
     }
 
-    // HLSL にしか無い検査 (HL で始まるルール) は、GLSL では働かない。
+    /// <summary> HLSL にしか無い検査 (HL で始まるルール) は、GLSL では働かない。</summary>
     [Fact]
     public async Task HLSLにしか無いルールは出さない()
     {

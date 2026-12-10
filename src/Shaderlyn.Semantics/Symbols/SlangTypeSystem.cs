@@ -4,17 +4,24 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-// Slang の型システム。型・演算・HLSL の組み込み関数は HLSL 2021 の型システムに任せ、Slang の標準ライブラリの名前を足す。
-// 標準ライブラリの名前は、slang のソースの *.meta.slang から tools/slang/stdlib.mjs が作った表 (SlangStdlib.g.txt) から引く。
-// 名前は多めに集めてあるので、「宣言されていない名前」を誤って報告しない。
-// 標準ライブラリの関数は、HLSL の同じ名前の関数より多くの形を持つことがある (ジェネリック、printf の可変長の引数など)。その関数の引数の数は主張しない (TryGetIntrinsicArity)。
+/// <summary> Slang の型システム。型・演算・HLSL の組み込み関数は HLSL 2021 の型システムに任せ、Slang の標準ライブラリの名前を足す。</summary>
+/// <remarks>
+/// <para>
+/// 標準ライブラリの名前は、slang のソースの <c>*.meta.slang</c> から <c>tools/slang/stdlib.mjs</c> が作った表 (<c>SlangStdlib.g.txt</c>) から引く。
+/// 名前は多めに集めてあるので、「宣言されていない名前」を誤って報告しない。
+/// </para>
+/// <para>
+/// 標準ライブラリの関数は、HLSL の同じ名前の関数より多くの形を持つことがある (ジェネリック、<c>printf</c> の可変長の引数など)。
+/// その関数の引数の数は主張しない (<see cref="TryGetIntrinsicArity"/>)。
+/// </para>
+/// </remarks>
 internal sealed class SlangTypeSystem : ShaderTypeSystem
 {
     private const string ResourceName = "Shaderlyn.Semantics.SlangStdlib.txt";
 
     private static readonly Lazy<SlangTypeSystem> Shared = new(() => new SlangTypeSystem([]));
 
-    // import した標準のモジュールの組ごとの型システム。
+    /// <summary>import した標準のモジュールの組ごとの型システム。</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SlangTypeSystem> ByImports = new(StringComparer.Ordinal);
 
     private readonly HlslTypeSystem _hlsl = HlslTypeSystem.Instance;
@@ -24,8 +31,8 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     private readonly FrozenSet<string> _modules;
     private readonly ImmutableArray<string> _functionPrefixes;
 
-    // 型システムを作る。
-    // imports はimport した標準のモジュール (slang/neural など)。そのモジュールにだけある名前を見せる。
+    /// <summary>型システムを作る。</summary>
+    /// <param name="imports">import した標準のモジュール (slang/neural など)。そのモジュールにだけある名前を見せる。</param>
     private SlangTypeSystem(ImmutableArray<string> imports)
     {
         Imports = imports;
@@ -88,17 +95,18 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         FunctionNames = [.. _hlsl.FunctionNames.Concat(_functions).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
-    // 型システム (標準のモジュールを import していないファイルのもの)。
+    /// <summary>型システム (標準のモジュールを import していないファイルのもの)。</summary>
     public static SlangTypeSystem Instance => Shared.Value;
 
-    // import した標準のモジュール。
+    /// <summary>import した標準のモジュール。</summary>
     internal ImmutableArray<string> Imports { get; }
 
-    // そのモジュール (slang/neural など) を import したか。モジュールの中のファイル (slang/neural/x) を import しても、そのモジュールの名前を見せる。
+    /// <summary>そのモジュール (slang/neural など) を import したか。モジュールの中のファイル (slang/neural/x) を import しても、そのモジュールの名前を見せる。</summary>
     internal bool IsImported(string module)
         => Imports.Any(i => i == module || i.StartsWith(module + "/", StringComparison.Ordinal) || module.StartsWith(i + "/", StringComparison.Ordinal));
 
-    // ファイルが import した標準のモジュール (import slang.neural;) の名前を見せる型システムを返す。
+    /// <inheritdoc/>
+    /// <remarks>ファイルが import した標準のモジュール (import slang.neural;) の名前を見せる型システムを返す。</remarks>
     internal override ShaderTypeSystem ForTree(ShaderSyntaxTree tree)
     {
         ArgumentNullException.ThrowIfNull(tree);
@@ -106,7 +114,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         return imports.IsEmpty ? Instance : ByImports.GetOrAdd(string.Join(";", imports), _ => new SlangTypeSystem(imports));
     }
 
-    // import した標準のモジュールの名前 (区切りは /)。
+    /// <summary>import した標準のモジュールの名前 (区切りは /)。</summary>
     private static ImmutableArray<string> StandardImports(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         SortedSet<string> imports = new(StringComparer.Ordinal);
@@ -141,61 +149,75 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         return [.. imports];
     }
 
-    // import glsl; を書くと、ベクトルどうしの == と != は GLSL と同じく 1 つの bool になる (glsl モジュールの演算子)。
+    /// <inheritdoc/>
+    /// <remarks><c>import glsl;</c> を書くと、ベクトルどうしの <c>==</c> と <c>!=</c> は GLSL と同じく 1 つの <c>bool</c> になる (glsl モジュールの演算子)。</remarks>
     internal override bool EqualityComparesWholeValues => Imports.Contains("glsl");
 
-    // import glsl; を書くと、行列どうしの * は GLSL と同じく行列の積になる。
+    /// <inheritdoc/>
+    /// <remarks><c>import glsl;</c> を書くと、行列どうしの <c>*</c> は GLSL と同じく行列の積になる。</remarks>
     internal override bool MultipliesMatricesAlgebraically => Imports.Contains("glsl");
 
-    // slangc に入っている標準のモジュールか (import slang.neural; の slang/neural)。
-    // name はモジュールの名前 (区切りは /)。
-    // 標準のモジュールなら true。
+    /// <summary>slangc に入っている標準のモジュールか (<c>import slang.neural;</c> の <c>slang/neural</c>)。</summary>
+    /// <param name="name">モジュールの名前 (区切りは <c>/</c>)。</param>
+    /// <returns>標準のモジュールなら <see langword="true"/>。</returns>
     internal bool IsStandardModule(string name) => _modules.Contains(name);
 
-    // 標準ライブラリの型の名前 (補完のため)。
+    /// <summary>標準ライブラリの型の名前 (補完のため)。</summary>
     internal IEnumerable<string> StandardLibraryTypeNames => _types;
 
-    // コンパイラが組み込みで持つ名前 (__ で始まるもの。__floatAsInt、__first など)。
+    /// <summary>コンパイラが組み込みで持つ名前 (<c>__</c> で始まるもの。<c>__floatAsInt</c>、<c>__first</c> など)。</summary>
     private static bool IsCompilerIntrinsic(string? name) => name is not null && name.StartsWith("__", StringComparison.Ordinal);
 
-    // 大きさを書いた数の型 (int8_t2・uint16_t4x4・float64_t3 など) と、ポインターの大きさの整数 (intptr_t・uintptr_t)。
+    /// <summary>大きさを書いた数の型 (int8_t2・uint16_t4x4・float64_t3 など) と、ポインターの大きさの整数 (intptr_t・uintptr_t)。</summary>
     private static readonly System.Text.RegularExpressions.Regex SizedNumericType = new(
         "^(?:u?int(?:8|16|32|64)_t|float(?:16|32|64)_t|u?intptr_t)(?:[1-4](?:x[1-4])?)?$",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    // Slang の標準ライブラリの型の名前か。
-    // 標準ライブラリの型なら true。
+    /// <summary>Slang の標準ライブラリの型の名前か。</summary>
+    /// <returns>標準ライブラリの型なら <see langword="true"/>。</returns>
     internal bool IsStandardLibraryType(string? name)
         => name is not null && (_types.Contains(name) || SizedNumericType.IsMatch(name));
 
+    /// <inheritdoc/>
     public override ShaderTypeClass Classify(string? typeName) => _hlsl.Classify(typeName);
 
+    /// <inheritdoc/>
     public override bool IsBuiltInTypeName(string? name) => _hlsl.IsBuiltInTypeName(name) || IsStandardLibraryType(name);
 
+    /// <inheritdoc/>
     public override bool TryDescribeNumeric(string? typeName, out ShaderNumericShape shape) => _hlsl.TryDescribeNumeric(typeName, out shape);
 
+    /// <inheritdoc/>
     public override string? Compose(ShaderNumericShape shape) => _hlsl.Compose(shape);
 
+    /// <inheritdoc/>
     public override string? ComposeNumeric(string baseName, int components) => _hlsl.ComposeNumeric(baseName, components);
 
+    /// <inheritdoc/>
     public override bool TryDecomposeNumeric(string? typeName, out string baseName, out int components)
         => _hlsl.TryDecomposeNumeric(typeName, out baseName, out components);
 
+    /// <inheritdoc/>
     public override string? GetWiderBaseName(string left, string right) => _hlsl.GetWiderBaseName(left, right);
 
+    /// <inheritdoc/>
     public override ImmutableArray<string> ComponentNameSets => _hlsl.ComponentNameSets;
 
+    /// <inheritdoc/>
     internal override string? GetLiteralTypeName(ShaderSyntaxToken token) => _hlsl.GetLiteralTypeName(token);
 
+    /// <inheritdoc/>
     public override bool IsConvertible(string? valueType, string? targetType, bool exact = false)
         => valueType != "void"
            && (!HlslTypeClassifier.TryDescribeNumeric(valueType, out ShaderNumericShape value)
                || !HlslTypeClassifier.TryDescribeNumeric(targetType, out ShaderNumericShape target)
                || IsConvertible(value, target, exact));
 
-    // Slang は成分を減らす暗黙の変換を誤り (E30019) にする (slangc 2026.19 で確かめた。
-    // float4 から float3・float4 から float・float4x4 から float3x3・行列からベクトル)。
-    // 通すのは、形が同じもの、スカラーからの複製、1 成分の値 (float1 から float) である。
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Slang は成分を減らす暗黙の変換を誤り (E30019) にする (slangc 2026.19 で確かめた。float4 から float3・float4 から float・float4x4 から float3x3・行列からベクトル)。
+    /// 通すのは、形が同じもの、スカラーからの複製、1 成分の値 (float1 から float) である。
+    /// </remarks>
     public override bool IsConvertible(ShaderNumericShape value, ShaderNumericShape target, bool exact)
         => exact
             ? _hlsl.IsConvertible(value, target, exact) && IsWritableBase(value.BaseName, target.BaseName)
@@ -203,10 +225,12 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
               || value.Rows * value.Columns == 1
               || (value.Kind == target.Kind && value.Rows == target.Rows && value.Columns == target.Columns);
 
-    // out / inout の実引数として、要素の型が書き戻せるか。
-    // Slang は、暗黙の変換の要る値を out / inout に渡すことを「argument must be l-value」(E30047) にする(slangc 2026.19 で確かめた。
-    // double・half・int を out float に渡すもの、float を inout half に渡すもの)。同じ大きさの符号付きと符号無しの整数 (int と uint) は通る。
-    // 知らない型 (bool・min16float など) は通す。
+    /// <summary> out / inout の実引数として、要素の型が書き戻せるか。</summary>
+    /// <remarks>
+    /// Slang は、暗黙の変換の要る値を out / inout に渡すことを「argument must be l-value」(E30047) にする
+    /// (slangc 2026.19 で確かめた。double・half・int を out float に渡すもの、float を inout half に渡すもの)。
+    /// 同じ大きさの符号付きと符号無しの整数 (int と uint) は通る。知らない型 (bool・min16float など) は通す。
+    /// </remarks>
     private static bool IsWritableBase(string value, string target)
     {
         static (string Family, int Bits)? Describe(string name) => name switch
@@ -224,13 +248,16 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         return Describe(value) is not { } from || Describe(target) is not { } to || from == to;
     }
 
-    // Slang は成分を減らす変換を誤りにする (IsConvertible(ShaderNumericShape, ShaderNumericShape, bool) が通さない)。
+    /// <inheritdoc/>
+    /// <remarks>Slang は成分を減らす変換を誤りにする (<see cref="IsConvertible(ShaderNumericShape, ShaderNumericShape, bool)"/> が通さない)。</remarks>
     public override bool IsTruncating(string? valueType, string? targetType) => false;
 
-    // 型の名前も値の位置に書ける (sizeof(T)・alignof(void)・countof(T))。
+    /// <inheritdoc/>
+    /// <remarks>型の名前も値の位置に書ける (sizeof(T)・alignof(void)・countof(T))。</remarks>
     public override bool IsKnownConstant(string? name)
         => _hlsl.IsKnownConstant(name) || (name is not null && _values.Contains(name)) || IsCompilerIntrinsic(name) || IsBuiltInTypeName(name) || name == "void";
 
+    /// <inheritdoc/>
     public override bool IsKnownFunction(string? name, ShaderSyntaxTree tree)
         => ForTree(tree) is SlangTypeSystem imported && !ReferenceEquals(imported, this)
             ? imported.IsKnownFunction(name, tree)
@@ -239,9 +266,11 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
            || IsStandardLibraryType(name)
            || IsCompilerIntrinsic(name);
 
+    /// <inheritdoc/>
     public override IReadOnlyCollection<string> FunctionNames { get; }
 
-    // 標準ライブラリにある名前の関数は、HLSL より多くの形を持ちうるので、引数の数を主張しない。
+    /// <inheritdoc/>
+    /// <remarks>標準ライブラリにある名前の関数は、HLSL より多くの形を持ちうるので、引数の数を主張しない。</remarks>
     internal override bool TryGetIntrinsicArity(string name, out IntrinsicArity arity)
     {
         if (_functions.Contains(name))
@@ -253,13 +282,18 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         return _hlsl.TryGetIntrinsicArity(name, out arity);
     }
 
+    /// <inheritdoc/>
     public override TextureMethodReturnType GetTextureMethodReturnType(string? name) => _hlsl.GetTextureMethodReturnType(name);
 
+    /// <inheritdoc/>
     public override bool IsTextureSamplingFunction(string? name) => _hlsl.IsTextureSamplingFunction(name);
 
+    /// <inheritdoc/>
     public override IntrinsicResultRule GetResultShape(string? name) => _hlsl.GetResultShape(name);
 
+    /// <inheritdoc/>
     public override string? GetFixedBaseType(string? name) => _hlsl.GetFixedBaseType(name);
 
+    /// <inheritdoc/>
     public override string? GetFixedType(string? name) => _hlsl.GetFixedType(name);
 }

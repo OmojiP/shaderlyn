@@ -4,16 +4,24 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-// 正しい #include を、どう CLI に渡しても解決できることの検証。
-// Unity では、取り込み元からの相対 (../Lib/Lib.hlsl、..\Lib\Lib.hlsl、./Common.hlsl)、プロジェクトからのパス (Assets/... / Packages/...)、大文字と小文字の違い、空白を含むパスがどれも通る。
-// --unity-project を付ければ、解析対象をフォルダーで渡しても 1 ファイルで渡しても、同じく解決できなければならない。
-// Unity プロジェクトは推定しない。 付けなければ Assets/... などは引けないので、引けない理由と、解析対象の上で見つけたプロジェクトを CF0021 の文で伝える。
+/// <summary>正しい <c>#include</c> を、どう CLI に渡しても解決できることの検証。</summary>
+/// <remarks>
+/// <para>
+/// Unity では、取り込み元からの相対 (<c>../Lib/Lib.hlsl</c>、<c>..\Lib\Lib.hlsl</c>、<c>./Common.hlsl</c>)、
+/// プロジェクトからのパス (<c>Assets/...</c> / <c>Packages/...</c>)、大文字と小文字の違い、空白を含むパスがどれも通る。
+/// <c>--unity-project</c> を付ければ、解析対象をフォルダーで渡しても 1 ファイルで渡しても、同じく解決できなければならない。
+/// </para>
+/// <para>
+/// Unity プロジェクトは推定しない。 付けなければ <c>Assets/...</c> などは引けないので、
+/// 引けない理由と、解析対象の上で見つけたプロジェクトを CF0021 の文で伝える。
+/// </para>
+/// </remarks>
 [Collection(CurrentDirectoryCollection.Name)]
 public sealed class IncludePatternTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "shaderlyn-include-" + Guid.NewGuid().ToString("N"));
 
-    // Unity プロジェクトの形のフォルダーと、その外のフォルダーを作る。
+    /// <summary>Unity プロジェクトの形のフォルダーと、その外のフォルダーを作る。</summary>
     public IncludePatternTests()
     {
         Write("project/ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.3.0f1\n");
@@ -88,7 +96,7 @@ public sealed class IncludePatternTests : IDisposable
         Write("plain/.shaderlyn.yaml", "version: 1\nenvironment: hlsl\nunits:\n  - files: shaders/**/*.hlsl\n    entry: main\n    target: ps_6_0\n");
     }
 
-    // 試験用のフォルダーを片付ける。
+    /// <summary>試験用のフォルダーを片付ける。</summary>
     public void Dispose()
     {
         try
@@ -101,8 +109,8 @@ public sealed class IncludePatternTests : IDisposable
         }
     }
 
-    // --unity-project を付ければ、どう渡しても正しい include を報告しないことを検証する。
-    // target はプロジェクトからの解析対象。
+    /// <summary> <c>--unity-project</c> を付ければ、どう渡しても正しい include を報告しないことを検証する。</summary>
+    /// <param name="target">プロジェクトからの解析対象。</param>
     [Theory]
     [InlineData("Assets")]
     [InlineData("Assets/Shaders/Main.shader")]
@@ -119,7 +127,7 @@ public sealed class IncludePatternTests : IDisposable
         Assert.DoesNotContain("CF0310", output, StringComparison.Ordinal);
     }
 
-    // --unity-project を付けなければプロジェクトを推定せず、引けない理由と見つけたプロジェクトを添えることを検証する。
+    /// <summary> <c>--unity-project</c> を付けなければプロジェクトを推定せず、引けない理由と見つけたプロジェクトを添えることを検証する。</summary>
     [Fact]
     public async Task プロジェクトを付けなければ推定せずに理由を添える()
     {
@@ -137,7 +145,7 @@ public sealed class IncludePatternTests : IDisposable
         Assert.DoesNotContain("include 'Sub/Inner.hlsl'", output, StringComparison.Ordinal);
     }
 
-    // フォルダーを付けずにファイルを渡しても (作業フォルダーにあるファイル)、同じフォルダーのヘッダを引けることを検証する。
+    /// <summary>フォルダーを付けずにファイルを渡しても (作業フォルダーにあるファイル)、同じフォルダーのヘッダを引けることを検証する。</summary>
     [Fact]
     public async Task フォルダーを付けずに渡したファイルからも引ける()
     {
@@ -163,7 +171,7 @@ public sealed class IncludePatternTests : IDisposable
         }
     }
 
-    // 範囲の外は読まず、読まなかったことと直し方を伝えることを検証する。無いファイルはそのまま報告する。
+    /// <summary>範囲の外は読まず、読まなかったことと直し方を伝えることを検証する。無いファイルはそのまま報告する。</summary>
     [Fact]
     public async Task 範囲の外は読まずに理由を添える()
     {
@@ -177,7 +185,7 @@ public sealed class IncludePatternTests : IDisposable
         Assert.DoesNotContain("TOOL0004", output, StringComparison.Ordinal);
     }
 
-    // 設定ファイルのフォルダーの中なら、解析対象から上がる include も読むことを検証する。
+    /// <summary>設定ファイルのフォルダーの中なら、解析対象から上がる include も読むことを検証する。</summary>
     [Fact]
     public async Task 設定ファイルのフォルダーの中なら上がるincludeも読む()
     {
@@ -188,7 +196,7 @@ public sealed class IncludePatternTests : IDisposable
         Assert.DoesNotContain("TOOL0004", output, StringComparison.Ordinal);
     }
 
-    // プロジェクトを付けていないとき、見つけたプロジェクトと、引けないものを --env に出すことを検証する。
+    /// <summary>プロジェクトを付けていないとき、見つけたプロジェクトと、引けないものを --env に出すことを検証する。</summary>
     [Fact]
     public async Task 見つけたプロジェクトをenvに出す()
     {
@@ -211,7 +219,7 @@ public sealed class IncludePatternTests : IDisposable
         Assert.Null(new FileSystemIncludeResolver([assets]).FindOutsideBoundary("../../../secret/s.hlsl", including));
     }
 
-    // JSON の出力から、指摘の文を取り出す。
+    /// <summary>JSON の出力から、指摘の文を取り出す。</summary>
     private static string[] Messages(string json)
     {
         using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
@@ -234,9 +242,10 @@ public sealed class IncludePatternTests : IDisposable
     }
 }
 
-// 作業フォルダーを変えるテストの集まり。ほかのテストと同時には動かさない。
+/// <summary>作業フォルダーを変えるテストの集まり。ほかのテストと同時には動かさない。</summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class CurrentDirectoryCollection
 {
+    /// <summary>名前。</summary>
     public const string Name = "作業フォルダーを変えるテスト";
 }

@@ -7,18 +7,28 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-// WGSL の属性の置き場所 (WG0101) と、@must_use の関数の戻り値 (WG0338) を検査する。
-// WG0101: @must_use は値を返す関数にだけ書ける (変数・構造体のメンバー・値を返さない関数には書けない)。同じ属性を 2 度は書けない。
-// 構造体のメンバーに書けるのは、@align・@size・@location・@builtin・@interpolate・@invariant・@blend_src・@per_primitive だけである(naga 30 の「unknown attribute」「only valid on function declarations」「repeated attribute」)。
-// WG0338: @must_use の利用者の関数を、戻り値を使わない文 (f();) として呼んではならない。
+/// <summary> WGSL の属性の置き場所 (WG0101) と、<c>@must_use</c> の関数の戻り値 (WG0338) を検査する。</summary>
+/// <remarks>
+/// <para>
+/// WG0101: <c>@must_use</c> は値を返す関数にだけ書ける (変数・構造体のメンバー・値を返さない関数には書けない)。同じ属性を 2 度は書けない。
+/// 構造体のメンバーに書けるのは、<c>@align</c>・<c>@size</c>・<c>@location</c>・<c>@builtin</c>・<c>@interpolate</c>・<c>@invariant</c>・<c>@blend_src</c>・<c>@per_primitive</c> だけである
+/// (naga 30 の「unknown attribute」「only valid on function declarations」「repeated attribute」)。
+/// </para>
+/// <para>
+/// WG0338: <c>@must_use</c> の利用者の関数を、戻り値を使わない文 (<c>f();</c>) として呼んではならない。
+/// </para>
+/// </remarks>
 internal sealed class WgslAttributeAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] MemberAttributes = ["align", "size", "location", "builtin", "interpolate", "invariant", "blend_src", "per_primitive"];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [WgslRuleDescriptors.AttributeNotAllowed, WgslRuleDescriptors.UnusedMustUseResult];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -113,7 +123,7 @@ internal sealed class WgslAttributeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 同じ属性を 2 度書いていないか。
+    /// <summary>同じ属性を 2 度書いていないか。</summary>
     private static void CheckRepeated(ImmutableArray<WgslAttribute> attributes, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         HashSet<string> seen = new(StringComparer.Ordinal);

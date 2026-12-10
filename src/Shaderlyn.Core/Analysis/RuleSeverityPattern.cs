@@ -13,7 +13,7 @@ namespace Shaderlyn.Core.Analysis;
 /// </remarks>
 public sealed class RuleSeverityPattern
 {
-    // 照合にかける時間の上限。設定に書かれた式が極端に遅くても、解析を止めない。
+    /// <summary>照合にかける時間の上限。設定に書かれた式が極端に遅くても、解析を止めない。</summary>
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
 
     private readonly Regex _regex;

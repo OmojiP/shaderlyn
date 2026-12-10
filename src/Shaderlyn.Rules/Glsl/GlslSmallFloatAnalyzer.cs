@@ -9,18 +9,30 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 16 ビットより小さい浮動小数の型 (bfloat16_t、floate5m2_t、floate4m3_t、floate2m1_t などのマイクロスケーリングの型) の使い方を検査する(GL0403 / GL0303 / GL0302)。
-// glslang 16.6.0 の ParseHelper.cpp のこれらの型の検査を移したもの。
-// これらの型 (とそれを含む構造体) は入力と出力にできない。
-// 8 ビットより小さい型 (floate2m1_t・floate3m2_t・floate2m3_t) は、ブロックのメンバーと shared の変数にもできない。
-// マイクロスケーリングの型の値の作成の実引数は、特殊化でない定数でなければならない。bfloat16_t と 8 ビットの浮動小数の型は、bool との間で値を作れない。
+/// <summary>
+/// 16 ビットより小さい浮動小数の型 (<c>bfloat16_t</c>、<c>floate5m2_t</c>、<c>floate4m3_t</c>、<c>floate2m1_t</c> などのマイクロスケーリングの型) の使い方を検査する
+/// (GL0403 / GL0303 / GL0302)。glslang 16.6.0 の ParseHelper.cpp のこれらの型の検査を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// これらの型 (とそれを含む構造体) は入力と出力にできない。8 ビットより小さい型 (<c>floate2m1_t</c>・<c>floate3m2_t</c>・<c>floate2m3_t</c>) は、
+/// ブロックのメンバーと shared の変数にもできない。
+/// </para>
+/// <para>
+/// マイクロスケーリングの型の値の作成の実引数は、特殊化でない定数でなければならない。
+/// <c>bfloat16_t</c> と 8 ビットの浮動小数の型は、<c>bool</c> との間で値を作れない。
+/// </para>
+/// </remarks>
 internal sealed class GlslSmallFloatAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.TypeNotAllowedHere, GlslRuleDescriptors.ConstantArgumentRequired, GlslRuleDescriptors.NoMatchingBuiltin];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.CodeTokens.Any(t => IsSmallFloat(t.Text)))
@@ -70,7 +82,7 @@ internal sealed class GlslSmallFloatAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 宣言の記憶域と、ブロックのメンバー。
+    /// <summary>宣言の記憶域と、ブロックのメンバー。</summary>
     private static void CheckDeclaration(GlslRequirements requirement, AnalyzedProgram program, VariableDeclarationSyntax declaration, VariableDeclaratorSyntax first)
     {
         string type = declaration.Type.Name;
@@ -98,8 +110,10 @@ internal sealed class GlslSmallFloatAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // saturatedConvertEXT (to, from)。
-    // 実引数は 2 つで、1 つ目は 8 ビットの浮動小数 (floate5m2_t / floate4m3_t) の、2 つ目はそれ以外の型の、形 (スカラー・ベクトルの成分の数、協調行列のスコープと行と列の数) の同じ値でなければならない (glslang の EOpConstructSaturated の検査)。
+    /// <summary>
+    /// saturatedConvertEXT (to, from)。実引数は 2 つで、1 つ目は 8 ビットの浮動小数 (floate5m2_t / floate4m3_t) の、2 つ目はそれ以外の型の、
+    /// 形 (スカラー・ベクトルの成分の数、協調行列のスコープと行と列の数) の同じ値でなければならない (glslang の EOpConstructSaturated の検査)。
+    /// </summary>
     private static void CheckSaturatedConvert(GlslRequirements requirement, ExpressionTypeBinder binder, IdentifierExpressionSyntax callee, ExpressionSyntax[] arguments)
     {
         (string Base, string Shape)?[] shapes = [.. arguments.Select(a => ShapeOf(binder, a))];
@@ -120,7 +134,7 @@ internal sealed class GlslSmallFloatAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 値の要素の型と形。協調行列は型の引数から、ほかは数の型から求める。分からなければ null。
+    /// <summary>値の要素の型と形。協調行列は型の引数から、ほかは数の型から求める。分からなければ <see langword="null"/>。</summary>
     private static (string Base, string Shape)? ShapeOf(ExpressionTypeBinder binder, ExpressionSyntax argument)
     {
         if (argument is IdentifierExpressionSyntax identifier
@@ -135,7 +149,7 @@ internal sealed class GlslSmallFloatAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
-    // 値の作成。
+    /// <summary>値の作成。</summary>
     private static void CheckConstructor(GlslRequirements requirement, ExpressionTypeBinder binder, IdentifierExpressionSyntax callee, ExpressionSyntax argument)
     {
         string name = callee.Name;
@@ -164,14 +178,14 @@ internal sealed class GlslSmallFloatAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // const の変数か (特殊化の定数を除く)。
+    /// <summary>const の変数か (特殊化の定数を除く)。</summary>
     private static bool IsConstant(ExpressionTypeBinder binder, ExpressionSyntax argument)
         => argument is IdentifierExpressionSyntax identifier
            && binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } }]
            && declaration.HasModifier("const")
            && !declaration.ModifierTokens.Any(t => t.Text == "constant_id");
 
-    // 型が、16 ビットより小さい浮動小数の型 (subByte なら 8 ビットより小さい型) を含むか。構造体のメンバーも見る。
+    /// <summary>型が、16 ビットより小さい浮動小数の型 (subByte なら 8 ビットより小さい型) を含むか。構造体のメンバーも見る。</summary>
     private static bool ContainsSmallFloat(AnalyzedProgram program, string type, bool subByte, int depth)
     {
         if (subByte ? IsSubByte(type) : IsSmallFloat(type))
@@ -184,20 +198,20 @@ internal sealed class GlslSmallFloatAnalyzer : SemanticRuleAnalyzer
                && structure.Fields.Any(f => ContainsSmallFloat(program, f.Type.Name, subByte, depth + 1));
     }
 
-    // 16 ビットより小さい浮動小数の型 (とそのベクトル)、bfloat16_t か。
+    /// <summary>16 ビットより小さい浮動小数の型 (とそのベクトル)、bfloat16_t か。</summary>
     private static bool IsSmallFloat(string type) => IsLimited(type) || IsMicroscaling(type);
 
-    // bfloat16_t と 8 ビットの浮動小数の型 (とそのベクトル)。
+    /// <summary>bfloat16_t と 8 ビットの浮動小数の型 (とそのベクトル)。</summary>
     private static bool IsLimited(string type)
         => type.StartsWith("bfloat16", StringComparison.Ordinal) || type.StartsWith("bf16vec", StringComparison.Ordinal)
            || type.Contains("e5m2", StringComparison.Ordinal) || type.Contains("e4m3", StringComparison.Ordinal);
 
-    // マイクロスケーリングの型 (とそのベクトル)。
+    /// <summary>マイクロスケーリングの型 (とそのベクトル)。</summary>
     private static bool IsMicroscaling(string type)
         => type.Contains("e2m1", StringComparison.Ordinal) || type.Contains("e3m2", StringComparison.Ordinal) || type.Contains("e2m3", StringComparison.Ordinal)
            || type.Contains("ue8m0", StringComparison.Ordinal) || type.Contains("mxint8", StringComparison.Ordinal);
 
-    // 8 ビットより小さい型 (4 ビットの e2m1、6 ビットの e3m2 と e2m3)。
+    /// <summary>8 ビットより小さい型 (4 ビットの e2m1、6 ビットの e3m2 と e2m3)。</summary>
     private static bool IsSubByte(string type)
         => type.Contains("e2m1", StringComparison.Ordinal) || type.Contains("e3m2", StringComparison.Ordinal) || type.Contains("e2m3", StringComparison.Ordinal);
 }

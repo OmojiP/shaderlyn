@@ -7,11 +7,11 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// 条件が外れて効いていない範囲の検証。
-// エディタはこの範囲を薄く表示する。効いているコードを薄くすると、出荷されるコードが「直しても意味が無いもの」に見えてしまう。
+/// <summary>条件が外れて効いていない範囲の検証。</summary>
+/// <remarks>エディタはこの範囲を薄く表示する。効いているコードを薄くすると、出荷されるコードが「直しても意味が無いもの」に見えてしまう。</remarks>
 public sealed class InactiveRegionTests
 {
-    // プリプロセスして、非活性の分岐を行の範囲 (始まり, 終わりの次) で返す。
+    /// <summary>プリプロセスして、非活性の分岐を行の範囲 (始まり, 終わりの次) で返す。</summary>
     private static (int Start, int End)[] InactiveLines(string source)
         => [.. PreprocessorHarness.Run(source).InactiveRegions
             .Select(r => (r.Location.LineSpan.Start.Line + 1, r.Location.LineSpan.End.Line))];
@@ -88,11 +88,11 @@ public sealed class InactiveRegionTests
     // どの構成でも効いていない範囲
     // ------------------------------------------------------------------
 
-    // HLSL 単体としてセマンティックモデルを組み、効いていない行の範囲を返す。
+    /// <summary>HLSL 単体としてセマンティックモデルを組み、効いていない行の範囲を返す。</summary>
     private static (int Start, int End)[] CollectLines(string source)
         => CollectLines(source, new SemanticsOptions());
 
-    // 設定を指定して、効いていない行の範囲を返す。
+    /// <summary>設定を指定して、効いていない行の範囲を返す。</summary>
     private static (int Start, int End)[] CollectLines(string source, SemanticsOptions options)
     {
         SourceText text = SourceText.From(source, Path.Combine("Assets", "Inactive.hlsl"));
@@ -101,7 +101,7 @@ public sealed class InactiveRegionTests
         return [.. LanguageServer.InactiveRegionCollector.Collect(compilation).Select(r => (r.StartLine, r.EndLine))];
     }
 
-    // 外側を並べられない #ifdef _A の中に #ifdef _B がある断片。
+    /// <summary>外側を並べられない <c>#ifdef _A</c> の中に <c>#ifdef _B</c> がある断片。</summary>
     private const string NestedInDeclinedFragment = """
         #pragma shader_feature_local _A
         #pragma shader_feature_local _B
@@ -167,7 +167,7 @@ public sealed class InactiveRegionTests
     // エディタへの通知
     // ------------------------------------------------------------------
 
-    // シンボルで守られた分岐と、どの構成でも通らない分岐を持つシェーダー。
+    /// <summary>シンボルで守られた分岐と、どの構成でも通らない分岐を持つシェーダー。</summary>
     private const string SymbolShader = """
         Shader "Company/Inactive"
         {
@@ -196,11 +196,11 @@ public sealed class InactiveRegionTests
         }
         """;
 
-    // その文字列が書かれた行の番号 (0 始まり)。
+    /// <summary>その文字列が書かれた行の番号 (0 始まり)。</summary>
     private static int LineOf(string source, string marker)
         => source[..source.IndexOf(marker, StringComparison.Ordinal)].Count(c => c == '\n');
 
-    // 通知された範囲のどれかが、その行を含むかを判定する。
+    /// <summary>通知された範囲のどれかが、その行を含むかを判定する。</summary>
     private static bool Covers(JsonElement notification, int line)
         => notification.GetProperty("regions").EnumerateArray().Any(
             r => r.GetProperty("start").GetProperty("line").GetInt32() <= line

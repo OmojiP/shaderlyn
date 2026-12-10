@@ -96,8 +96,8 @@ public static class UnityVersions
         return band is not null;
     }
 
-    // 先頭の数字だけを取り出す (0f1 → 0)。
-    // 数字の部分。
+    /// <summary>先頭の数字だけを取り出す (<c>0f1</c> → <c>0</c>)。</summary>
+    /// <returns>数字の部分。</returns>
     private static string LeadingDigits(string text)
     {
         int length = 0;

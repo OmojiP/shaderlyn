@@ -11,19 +11,30 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// レイトレーシングのシェーダーの検査 (GL0002 / GL0103 / GL0306 / GL0403)。glslang 16.6.0 の ParseHelper.cpp のレイトレーシングの検査を移したもの。
-// terminateRayEXT と ignoreIntersectionEXT は、任意ヒットのシェーダーにだけ書ける。
-// ペイロード (rayPayloadEXT / rayPayloadInEXT) と呼び出しのデータ (callableDataEXT / callableDataInEXT) の location は、それぞれの中で重なってはならない。
-// traceRayEXT の最後の実引数と executeCallableEXT の 2 つ目の実引数は、その location のペイロードと呼び出しのデータを宣言した定数でなければならない。
-// hitObjectNV / hitObjectEXT は、記憶域の無い関数の外か中の変数にしかできない。それを含む構造体の変数も宣言できない。
+/// <summary>
+/// レイトレーシングのシェーダーの検査 (GL0002 / GL0103 / GL0306 / GL0403)。glslang 16.6.0 の ParseHelper.cpp のレイトレーシングの検査を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <c>terminateRayEXT</c> と <c>ignoreIntersectionEXT</c> は、任意ヒットのシェーダーにだけ書ける。
+/// ペイロード (<c>rayPayloadEXT</c> / <c>rayPayloadInEXT</c>) と呼び出しのデータ (<c>callableDataEXT</c> / <c>callableDataInEXT</c>) の location は、それぞれの中で重なってはならない。
+/// <c>traceRayEXT</c> の最後の実引数と <c>executeCallableEXT</c> の 2 つ目の実引数は、その location のペイロードと呼び出しのデータを宣言した定数でなければならない。
+/// </para>
+/// <para>
+/// <c>hitObjectNV</c> / <c>hitObjectEXT</c> は、記憶域の無い関数の外か中の変数にしかできない。それを含む構造体の変数も宣言できない。
+/// </para>
+/// </remarks>
 internal sealed class GlslRayTracingAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.NotAvailableInStage, GlslRuleDescriptors.InvalidLayoutValue, GlslRuleDescriptors.VariableArgumentRequired, GlslRuleDescriptors.TypeNotAllowedHere,
          GlslRuleDescriptors.BuiltinVariableRedeclaration];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.CodeTokens.Any(t => t.Text.Contains("EXT", StringComparison.Ordinal) || t.Text.Contains("NV", StringComparison.Ordinal)))
@@ -109,10 +120,10 @@ internal sealed class GlslRayTracingAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ペイロードと呼び出しのデータの location。
+    /// <summary>ペイロードと呼び出しのデータの location。</summary>
     private sealed record Locations(HashSet<long> Payloads, HashSet<long> Callables);
 
-    // traceRayEXT と executeCallableEXT の location の実引数。
+    /// <summary>traceRayEXT と executeCallableEXT の location の実引数。</summary>
     private static void CheckCall(GlslRequirements requirement, ExpressionTypeBinder binder, Locations locations, IdentifierExpressionSyntax callee, ExpressionSyntax[] arguments)
     {
         (int index, HashSet<long> declared, string kind) = callee.Name switch
@@ -132,7 +143,7 @@ internal sealed class GlslRayTracingAnalyzer : SemanticRuleAnalyzer
             $"宣言した {kind} の location でなければなりません (location {value.Integer.ToString(CultureInfo.InvariantCulture)} の宣言がありません)");
     }
 
-    // ペイロードと呼び出しのデータの location を集め、重なりを報告する。
+    /// <summary>ペイロードと呼び出しのデータの location を集め、重なりを報告する。</summary>
     private static Locations CollectLocations(GlslRequirements requirement, AnalyzedProgram program)
     {
         Locations locations = new([], []);

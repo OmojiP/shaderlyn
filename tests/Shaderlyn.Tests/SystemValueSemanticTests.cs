@@ -3,8 +3,11 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-// システム値のセマンティクスをステージと向きで検査するルール (CF0302) の検証。
-// 報告する例は、FXC (Windows SDK 10.0.26100.0)・DXC 1.8・slangc 2026.19 がエラーにすることを確かめたもの。報告しない例は、そのコンパイラが通すもの。
+/// <summary>システム値のセマンティクスをステージと向きで検査するルール (CF0302) の検証。</summary>
+/// <remarks>
+/// 報告する例は、FXC (Windows SDK 10.0.26100.0)・DXC 1.8・slangc 2026.19 がエラーにすることを確かめたもの。
+/// 報告しない例は、そのコンパイラが通すもの。
+/// </remarks>
 public sealed class SystemValueSemanticTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -35,7 +38,7 @@ public sealed class SystemValueSemanticTests : IDisposable
         return output.ToString();
     }
 
-    // そのルール (既定は CF0302) の文を取り出す。
+    /// <summary>そのルール (既定は CF0302) の文を取り出す。</summary>
     private static string[] Reports(string output, string id = "CF0302")
     {
         using JsonDocument document = JsonDocument.Parse(output);
@@ -308,7 +311,7 @@ public sealed class SystemValueSemanticTests : IDisposable
         Assert.Empty(Reports(output));
     }
 
-    // ピクセルシェーダーの深度の出力は 1 つだけ。DXC 1.8 は検証の誤り、slangc 2026.19 は E30705 にする。FXC (ps_5_0) は通す。
+    /// <summary>ピクセルシェーダーの深度の出力は 1 つだけ。DXC 1.8 は検証の誤り、slangc 2026.19 は E30705 にする。FXC (ps_5_0) は通す。</summary>
     [Theory]
     [InlineData("ps_6_6", "void main(out float a : SV_DepthGreaterEqual, out float b : SV_Depth) { a = 0; b = 0; }", true)]
     [InlineData("ps_6_6", "struct O { float a : SV_Depth; float b : SV_DepthLessEqual0; float4 c : SV_Target; }; O main() { O o = (O)0; return o; }", true)]
@@ -333,7 +336,7 @@ public sealed class SystemValueSemanticTests : IDisposable
         Assert.Equal(reported, Reports(output).Any(r => r.Contains("深度の出力は 1 つだけです", StringComparison.Ordinal)));
     }
 
-    // セマンティクスを受け取れない型の値に付けたもの。型の表は、コンパイラが型の誤りにした型だけを持つ。
+    /// <summary>セマンティクスを受け取れない型の値に付けたもの。型の表は、コンパイラが型の誤りにした型だけを持つ。</summary>
     [Theory]
     [InlineData("[shader(\"vertex\")]\nfloat4 main(float id : SV_ViewID) : SV_Position { return 0; }\n", "'SV_ViewID' は float の値に付けられません")]
     [InlineData("[shader(\"fragment\")]\nfloat4 main(int f : SV_IsFrontFace) : SV_Target { return 0; }\n", "'SV_IsFrontFace' は int の値に付けられません")]

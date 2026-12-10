@@ -2,8 +2,10 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-// VS Code 拡張の指摘・説明 (ホバー)・定義へ移動・補完・引数の案内を、Godot のシェーダーで働かせたときの検証。
-// Godot の型と組み込み (Godot 4.7.2 のソースから作った表) で答える。HLSL と GLSL の言葉 (float4、gl_FragCoord、```hlsl) は出さない。
+/// <summary> VS Code 拡張の指摘・説明 (ホバー)・定義へ移動・補完・引数の案内を、Godot のシェーダーで働かせたときの検証。</summary>
+/// <remarks>
+/// Godot の型と組み込み (Godot 4.7.2 のソースから作った表) で答える。HLSL と GLSL の言葉 (<c>float4</c>、<c>gl_FragCoord</c>、<c>```hlsl</c>) は出さない。
+/// </remarks>
 public sealed class LanguageServerGodotTests : IDisposable
 {
     private const string Shader = """
@@ -42,7 +44,7 @@ public sealed class LanguageServerGodotTests : IDisposable
         }
     }
 
-    // Godot のファイルを開いた言語サーバーを用意する。
+    /// <summary>Godot のファイルを開いた言語サーバーを用意する。</summary>
     private async Task<LanguageServerHarness> OpenAsync(string fileName = "shader.gdshader", string text = Shader)
     {
         LanguageServerHarness harness = new(LanguageServer.DocumentUri.FromFilePath(Path.Combine(_workDirectory, fileName)));

@@ -107,7 +107,8 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         }
     }
 
-    // ChildNodes を挟まず、子とトークンの列挙を直に使う (WireChildren と同じ)。
+    /// <inheritdoc/>
+    /// <remarks><see cref="ChildNodes"/> を挟まず、子とトークンの列挙を直に使う (<see cref="WireChildren"/> と同じ)。</remarks>
     internal override void AddChildNodes(List<SyntaxNode> target)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -215,9 +216,12 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         return Location.Create(first.Source, Span);
     }
 
-    // このノードの最後のトークン。トークンを含まなければ null。
-    // FirstToken と同じく、子の分を使い回す。条件の索引は、条件を取得するたびにノードの最後のトークンを見る (定義ごとに複製した範囲か)。
-    // 子孫を毎回歩くと、関数の宣言のような大きなノードで条件を取得するたびに本体をすべて歩いていた。
+    /// <summary>このノードの最後のトークン。トークンを含まなければ <see langword="null"/>。</summary>
+    /// <remarks>
+    /// <see cref="FirstToken"/> と同じく、子の分を使い回す。
+    /// 条件の索引は、条件を取得するたびにノードの最後のトークンを見る (定義ごとに複製した範囲か)。
+    /// 子孫を毎回歩くと、関数の宣言のような大きなノードで条件を取得するたびに本体をすべて歩いていた。
+    /// </remarks>
     internal ShaderSyntaxToken? LastToken
     {
         get
@@ -232,8 +236,8 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         }
     }
 
-    // 直接の子から最後のトークンを探す。
-    // 見つかったトークン。1 つも含まない場合は null。
+    /// <summary>直接の子から最後のトークンを探す。</summary>
+    /// <returns>見つかったトークン。1 つも含まない場合は <see langword="null"/>。</returns>
     private ShaderSyntaxToken? FindLastToken()
     {
         ShaderSyntaxToken? last = null;
@@ -253,9 +257,9 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         return last;
     }
 
-    // 直接の子から先頭のトークンを探す。
-    // 見つかったトークン。1 つも含まない場合は null。
-    // 子ノードの先頭トークンは覚えてあるので、子を順に見れば足りる。部分木のトークンを毎回すべて歩く必要は無い。
+    /// <summary>直接の子から先頭のトークンを探す。</summary>
+    /// <returns>見つかったトークン。1 つも含まない場合は <see langword="null"/>。</returns>
+    /// <remarks>子ノードの先頭トークンは覚えてあるので、子を順に見れば足りる。部分木のトークンを毎回すべて歩く必要は無い。</remarks>
     private ShaderSyntaxToken? FindFirstToken()
     {
         foreach (ShaderNodeOrToken child in ChildNodesAndTokens())
@@ -274,11 +278,23 @@ public abstract class ShaderSyntaxNode : SyntaxNode
         return null;
     }
 
-    // 先頭のトークンと、それと同じファイルに属する末尾のトークンから範囲を求める。
-    // 算出された範囲。
-    // 直接の子だけを見る。子ノードの範囲は同じ規則で求まっており、覚えてもある。
-    // 部分木のトークンを毎回すべて歩くと、木全体ではノード数 × 部分木の大きさに比例した走査になり、深く入れ子になったヘッダでは解析時間の大半がここに消える。
-    // ファイルが変わったらそこで打ち切るのは、別ファイルのオフセットを混ぜた範囲が存在しない場所を指すためである。子ノードの範囲も同じ理由で既に打ち切られているので、直接の子だけを見ても同じ結果になる。
+    /// <summary>先頭のトークンと、それと同じファイルに属する末尾のトークンから範囲を求める。</summary>
+    /// <returns>算出された範囲。</returns>
+    /// <remarks>
+    /// <para>
+    /// 直接の子だけを見る。
+    /// 子ノードの範囲は同じ規則で求まっており、覚えてもある。
+    /// 部分木のトークンを毎回すべて歩くと、木全体では
+    /// ノード数 × 部分木の大きさに比例した走査になり、
+    /// 深く入れ子になったヘッダでは解析時間の大半がここに消える。
+    /// </para>
+    /// <para>
+    /// ファイルが変わったらそこで打ち切るのは、
+    /// 別ファイルのオフセットを混ぜた範囲が存在しない場所を指すためである。
+    /// 子ノードの範囲も同じ理由で既に打ち切られているので、
+    /// 直接の子だけを見ても同じ結果になる。
+    /// </para>
+    /// </remarks>
     private TextSpan ComputeSpan()
     {
         SourceText? source = null;

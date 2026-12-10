@@ -8,18 +8,28 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 予約された名前の宣言を検査する (GL0401)。
-// glslang 16.6.0 の ParseHelper.cpp の reservedErrorCheck と、その前の redeclareBuiltinVariable の判定を移したもの。
-// gl_ で始まる名前の変数・仮引数・ブロックのメンバーとインスタンスの名前を報告する。
-// 関数の外で、組み込みの変数を再宣言できる場合 (デスクトップの 1.30 以降・ES の 3.20 以降か GL_EXT_shader_io_blocks の、gl_ClipDistance、gl_FragDepth など決まった名前) は報告しない。
-// gl_ で始まる名前のブロック (out gl_PerVertex { … }) は、組み込みのブロックの宣言し直しなので見ない。
-// __ を含む名前は、ES の 3.00 より前でだけ報告する (それ以降は glslang でも警告)。GL_EXT_spirv_intrinsics を有効にしていれば、どちらも報告しない。
+/// <summary>
+/// 予約された名前の宣言を検査する (GL0401)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>reservedErrorCheck</c> と、その前の <c>redeclareBuiltinVariable</c> の判定を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <c>gl_</c> で始まる名前の変数・仮引数・ブロックのメンバーとインスタンスの名前を報告する。
+/// 関数の外で、組み込みの変数を再宣言できる場合 (デスクトップの 1.30 以降・ES の 3.20 以降か <c>GL_EXT_shader_io_blocks</c> の、
+/// <c>gl_ClipDistance</c>、<c>gl_FragDepth</c> など決まった名前) は報告しない。
+/// <c>gl_</c> で始まる名前のブロック (<c>out gl_PerVertex { … }</c>) は、組み込みのブロックの宣言し直しなので見ない。
+/// </para>
+/// <para>
+/// <c>__</c> を含む名前は、ES の 3.00 より前でだけ報告する (それ以降は glslang でも警告)。
+/// <c>GL_EXT_spirv_intrinsics</c> を有効にしていれば、どちらも報告しない。
+/// </para>
+/// </remarks>
 internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
 {
     private const string SpirvIntrinsics = "GL_EXT_spirv_intrinsics";
     private const string ConservativeDepth = "GL_EXT_conservative_depth";
 
-    // 関数の外で再宣言できる組み込みの変数 (glslang の redeclareBuiltinVariable の名前の一覧)。版と言語で決まるものは別に見る。
+    /// <summary>関数の外で再宣言できる組み込みの変数 (glslang の redeclareBuiltinVariable の名前の一覧)。版と言語で決まるものは別に見る。</summary>
     private static readonly FrozenSet<string> Redeclarable = FrozenSet.ToFrozenSet(
     [
         "gl_ClipDistance", "gl_CullDistance", "gl_ShadingRateEXT", "gl_PrimitiveShadingRateEXT",
@@ -28,10 +38,13 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
         "gl_PrimitivePointIndicesEXT", "gl_PrimitiveLineIndicesEXT", "gl_PrimitiveTriangleIndicesEXT", "gl_TexCoord",
     ], StringComparer.Ordinal);
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.ReservedName];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -112,15 +125,17 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // gl_ で始まるか (glslang の builtInName)。
+    /// <summary><c>gl_</c> で始まるか (glslang の builtInName)。</summary>
     private static bool IsBuiltInName(string name) => name.StartsWith("gl_", StringComparison.Ordinal);
 
-    // ブロックでなく構造体の宣言か。
+    /// <summary>ブロックでなく構造体の宣言か。</summary>
     private static bool IsStruct(StructDeclarationSyntax structure) => structure.Keyword.Text == "struct";
 
-    // そのバージョンと拡張でキーワードの語 (4.00 の precise、GL_EXT_terminate_invocation の terminateInvocation) は名前にできない。
-    // glslang は構文の誤りにする。予約語の誤りは構文の検査 (CF0001) が伝える。
-    // 報告したなら true。
+    /// <summary>
+    /// そのバージョンと拡張でキーワードの語 (4.00 の precise、GL_EXT_terminate_invocation の terminateInvocation) は名前にできない。
+    /// glslang は構文の誤りにする。予約語の誤りは構文の検査 (CF0001) が伝える。
+    /// </summary>
+    /// <returns>報告したなら <see langword="true"/>。</returns>
     private static bool CheckKeyword(GlslRequirements requirement, ShaderSyntaxToken name, ShaderSyntaxToken at)
     {
         if (new Shaderlyn.Glsl.Parsing.GlslWordRules(requirement.Version, requirement.IsEs, requirement.Stage, requirement.Vulkan, extension => requirement.IsOn(extension, name))
@@ -133,11 +148,11 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
         return true;
     }
 
-    // 名前を検査する。
-    // requirement は版と拡張。
-    // name は名前のトークン。
-    // at は報告する位置。
-    // mayRedeclare は組み込みの変数を再宣言できる場所 (関数の外の変数) か。
+    /// <summary>名前を検査する。</summary>
+    /// <param name="requirement">版と拡張。</param>
+    /// <param name="name">名前のトークン。</param>
+    /// <param name="at">報告する位置。</param>
+    /// <param name="mayRedeclare">組み込みの変数を再宣言できる場所 (関数の外の変数) か。</param>
     private static void Check(GlslRequirements requirement, ShaderSyntaxToken name, ShaderSyntaxToken at, bool mayRedeclare)
     {
         string text = name.Text;
@@ -169,9 +184,11 @@ internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 組み込みの変数を宣言し直しているかもしれないか (glslang の redeclareBuiltinVariable が名前を受け付けるか)。
-    // その版とステージに組み込みの変数があるかは確かめず、あるかもしれなければ報告しない側に倒す。
-    // gl_Color は、互換のプロファイルか 1.30 までのフラグメントシェーダーにだけある (glslang の IncludeLegacy)。
+    /// <summary>
+    /// 組み込みの変数を宣言し直しているかもしれないか (glslang の redeclareBuiltinVariable が名前を受け付けるか)。
+    /// その版とステージに組み込みの変数があるかは確かめず、あるかもしれなければ報告しない側に倒す。
+    /// gl_Color は、互換のプロファイルか 1.30 までのフラグメントシェーダーにだけある (glslang の IncludeLegacy)。
+    /// </summary>
     internal static bool MayRedeclare(GlslRequirements requirement, string name, ShaderSyntaxToken at)
     {
         bool desktop = !requirement.IsEs && (requirement.Version >= 130 || name == "gl_TexCoord");

@@ -7,11 +7,18 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の throw と try の書き方を検査する (SG0345)。
-// throws を書かない関数の、catch で受けない throw (E30115) と try (E30093)。
-// defer の中の、catch で受けない throw (E30113) と try (E30114)。関数の throws の列挙型と違う列挙型の値の throw (E30116)。
-// 構文解析は try・defer・do のキーワードを構文木に残さないので、関数の本体のトークンの並びを読む。do { … } catch と try { … } catch の波括弧の中は、受けたものとする。
-// ラムダ式の本体は、外の関数と別なので見ない。
+/// <summary> Slang の <c>throw</c> と <c>try</c> の書き方を検査する (SG0345)。</summary>
+/// <remarks>
+/// <para>
+/// <c>throws</c> を書かない関数の、<c>catch</c> で受けない <c>throw</c> (E30115) と <c>try</c> (E30093)。
+/// <c>defer</c> の中の、<c>catch</c> で受けない <c>throw</c> (E30113) と <c>try</c> (E30114)。
+/// 関数の <c>throws</c> の列挙型と違う列挙型の値の <c>throw</c> (E30116)。
+/// </para>
+/// <para>
+/// 構文解析は <c>try</c>・<c>defer</c>・<c>do</c> のキーワードを構文木に残さないので、関数の本体のトークンの並びを読む。
+/// <c>do { … } catch</c> と <c>try { … } catch</c> の波括弧の中は、受けたものとする。ラムダ式の本体は、外の関数と別なので見ない。
+/// </para>
+/// </remarks>
 internal sealed class SlangErrorHandlingAnalyzer : SemanticRuleAnalyzer
 {
     private enum Scope
@@ -22,10 +29,13 @@ internal sealed class SlangErrorHandlingAnalyzer : SemanticRuleAnalyzer
         Lambda,
     }
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.ErrorHandling];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -176,7 +186,7 @@ internal sealed class SlangErrorHandlingAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // index の { に対応する } の後ろが catch か。
+    /// <summary>index の <c>{</c> に対応する <c>}</c> の後ろが <c>catch</c> か。</summary>
     private static bool CloseFollowedByCatch(ImmutableArray<ShaderSyntaxToken> tokens, int index, int end)
     {
         int depth = 0;
@@ -196,7 +206,7 @@ internal sealed class SlangErrorHandlingAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    // index の ) がラムダ式の仮引数の閉じ括弧か ((x) { … })。対応する ( の前が式の続き (=・(・,・return) なら、ラムダ式とする。
+    /// <summary>index の <c>)</c> がラムダ式の仮引数の閉じ括弧か (<c>(x) { … }</c>)。対応する <c>(</c> の前が式の続き (<c>=</c>・<c>(</c>・<c>,</c>・<c>return</c>) なら、ラムダ式とする。</summary>
     private static bool IsLambdaParameters(ImmutableArray<ShaderSyntaxToken> tokens, int index)
     {
         int depth = 0;

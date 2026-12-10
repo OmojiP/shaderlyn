@@ -8,16 +8,25 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の private のメンバーと、別のモジュールの public でない宣言の使い方を検査する (SG0401)。
-// 構造体の private のフィールドとメソッドは、その構造体の中 (中に定義した構造体を含む) でだけ使える(slangc 2026.19 の「declaration not accessible」、E30600)。
-// s.member の s の型がファイルの中の構造体のときだけ見る。
-// 別のモジュールの public でない宣言の使用も見る (AnalyzeModules)。
+/// <summary> Slang の private のメンバーと、別のモジュールの public でない宣言の使い方を検査する (SG0401)。</summary>
+/// <remarks>
+/// <para>
+/// 構造体の <c>private</c> のフィールドとメソッドは、その構造体の中 (中に定義した構造体を含む) でだけ使える
+/// (slangc 2026.19 の「declaration not accessible」、E30600)。<c>s.member</c> の <c>s</c> の型がファイルの中の構造体のときだけ見る。
+/// </para>
+/// <para>
+/// 別のモジュールの public でない宣言の使用も見る (<see cref="AnalyzeModules"/>)。
+/// </para>
+/// </remarks>
 internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.NotAccessible, SlangRuleDescriptors.InvalidVisibility];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -84,12 +93,19 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 別のモジュールの public でない宣言の使用を検査する (E30600)。
-    // 関数の外の宣言 (関数・構造体・列挙型・変数) は、書かなければ internal で、宣言したモジュールの中でだけ使える。
-    // public の構造体のメンバーも、そのモジュールの言語が 2025 (既定) なら internal が既定で、2026 (#language slang 2026) なら public が既定である。
-    // module の宣言も可視性の修飾子も無いファイルは、古い書き方のモジュールとして、すべてを public とみなす (slangc 2026.19 で確かめた)。
-    // 見るのは、解析するファイル (implementing と __include の無いもの) が使う、取り込んだモジュールのファイルの宣言である。
-    // 取り込んだモジュールを __include と implementing で分けて書いていれば、その各部分のファイルの宣言も見る。同じ名前の宣言がほかで public か、解析するファイルにあれば見ない。
+    /// <summary>別のモジュールの public でない宣言の使用を検査する (E30600)。</summary>
+    /// <remarks>
+    /// <para>
+    /// 関数の外の宣言 (関数・構造体・列挙型・変数) は、書かなければ internal で、宣言したモジュールの中でだけ使える。
+    /// public の構造体のメンバーも、そのモジュールの言語が 2025 (既定) なら internal が既定で、2026 (<c>#language slang 2026</c>) なら public が既定である。
+    /// <c>module</c> の宣言も可視性の修飾子も無いファイルは、古い書き方のモジュールとして、すべてを public とみなす (slangc 2026.19 で確かめた)。
+    /// </para>
+    /// <para>
+    /// 見るのは、解析するファイル (<c>implementing</c> と <c>__include</c> の無いもの) が使う、取り込んだモジュールのファイルの宣言である。
+    /// 取り込んだモジュールを <c>__include</c> と <c>implementing</c> で分けて書いていれば、その各部分のファイルの宣言も見る。
+    /// 同じ名前の宣言がほかで public か、解析するファイルにあれば見ない。
+    /// </para>
+    /// </remarks>
     private static void AnalyzeModules(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
     {
         string? root = compilation.Text.FilePath;
@@ -330,12 +346,16 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 解析するファイルの宣言に書いた可視性を検査する (SG0402)。
-    // 関数の外の宣言の private (E30603。private は型のメンバーにだけ書ける)
-    // public でない構造体の、public のメンバー (E30601。メンバーは親より見えるようにできない)
-    // public の宣言 (関数・変数・typealias・public の構造体の public のメンバー) が、このファイルの public でない型を使うもの (E30604)。
-    // public の構造体の public のフィールドなら、構造体の名前でも報告する (slangc と同じ。メソッドのときは報告しない)
-    // 可視性を何も書かないファイルは、どれも起こらない。
+    /// <summary>解析するファイルの宣言に書いた可視性を検査する (SG0402)。</summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>関数の外の宣言の <c>private</c> (E30603。private は型のメンバーにだけ書ける)</item>
+    /// <item>public でない構造体の、public のメンバー (E30601。メンバーは親より見えるようにできない)</item>
+    /// <item>public の宣言 (関数・変数・typealias・public の構造体の public のメンバー) が、このファイルの public でない型を使うもの (E30604)。
+    /// public の構造体の public のフィールドなら、構造体の名前でも報告する (slangc と同じ。メソッドのときは報告しない)</item>
+    /// </list>
+    /// 可視性を何も書かないファイルは、どれも起こらない。
+    /// </remarks>
     private static void AnalyzeDeclaredVisibility(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
     {
         string? root = compilation.Text.FilePath;
@@ -551,8 +571,8 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // extension<T> Optional<T> : I { … } の拡張する型の名前 (Optional)。
-    // tokens はextension のキーワードから始まるトークン。
+    /// <summary><c>extension&lt;T&gt; Optional&lt;T&gt; : I { … }</c> の拡張する型の名前 (Optional)。</summary>
+    /// <param name="tokens">extension のキーワードから始まるトークン。</param>
     internal static string? ExtensionTarget(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         int i = 1;
@@ -575,9 +595,11 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         return i < tokens.Length && tokens[i].Kind == ShaderSyntaxKind.IdentifierToken ? tokens[i].Text : null;
     }
 
-    // 宣言のキーワードの前に書いた可視性 (public・internal・private)。書いていなければ空文字列、前の語を引けなければ null。
-    // 構造体と列挙型の宣言は修飾子を持たないので、キーワードの前の語を、前の宣言の終わり (; { }) まで見る(属性 [ … ] と、修飾子の引数 ( … ) は越える。
-    // dyn・export などのほかの修飾子も越える)。
+    /// <summary>宣言のキーワードの前に書いた可視性 (public・internal・private)。書いていなければ空文字列、前の語を引けなければ <see langword="null"/>。</summary>
+    /// <remarks>
+    /// 構造体と列挙型の宣言は修飾子を持たないので、キーワードの前の語を、前の宣言の終わり (; { }) まで見る
+    /// (属性 [ … ] と、修飾子の引数 ( … ) は越える。dyn・export などのほかの修飾子も越える)。
+    /// </remarks>
     private static string? VisibilityBefore(ShaderSyntaxToken keyword, ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<ShaderSyntaxToken, int> index)
     {
         if (!index.TryGetValue(keyword, out int at))
@@ -617,7 +639,9 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         return string.Empty;
     }
 
-    // 型の extension (解析を省略した宣言) の中の、private のメソッドの名前 (extension S { private int f() { … } } の f)。
+    /// <summary>
+    /// 型の extension (解析を省略した宣言) の中の、private のメソッドの名前 (<c>extension S { private int f() { … } }</c> の f)。
+    /// </summary>
     private static IEnumerable<string> ExtensionPrivates(CompilationUnitSyntax root, string type)
     {
         foreach (IncompleteDeclarationSyntax extension in root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>())
@@ -644,8 +668,7 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 構造体ごとの private のメンバーの名前。同じ名前の public のメンバー (多重定義) があれば外す。
-    // extension の private のメソッドと、private の __subscript も含む。
+    /// <summary>構造体ごとの private のメンバーの名前。同じ名前の public のメンバー (多重定義) があれば外す。extension の private のメソッドと、private の __subscript も含む。</summary>
     private static Dictionary<string, HashSet<string>> CollectPrivates(CompilationUnitSyntax root, ImmutableArray<ShaderSyntaxToken> preprocessed)
     {
         Dictionary<string, HashSet<string>> privates = new(StringComparer.Ordinal);

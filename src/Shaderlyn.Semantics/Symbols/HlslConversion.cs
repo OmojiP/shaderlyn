@@ -38,7 +38,7 @@ public static class HlslConversion
                || !HlslTypeClassifier.TryDescribeNumeric(targetType, out ShaderNumericShape target)
                || IsConvertible(value, target, exact));
 
-    // 値を返さない型の名前。
+    /// <summary>値を返さない型の名前。</summary>
     private const string VoidTypeName = "void";
 
     /// <summary>値の形を、受け取る側の形へ渡せるかを判定する。</summary>

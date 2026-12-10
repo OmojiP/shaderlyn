@@ -7,15 +7,15 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Tests;
 
-// GLSL の型システム (GlslTypeSystem) と、GLSL の式の型の検証。
-// 暗黙の変換の規則は GLSL 4.60 と GLSL ES 3.20 の仕様書の 4.1.10 節による。
+/// <summary> GLSL の型システム (<see cref="GlslTypeSystem"/>) と、GLSL の式の型の検証。</summary>
+/// <remarks>暗黙の変換の規則は GLSL 4.60 と GLSL ES 3.20 の仕様書の 4.1.10 節による。</remarks>
 public sealed class GlslTypeSystemTests
 {
-    // 宣言の後に置いた r の初期化の式の型を求める。
-    // declarations は関数の中の宣言。
-    // expression は型を求める式。
-    // version は#version の行。
-    // 型の名前。
+    /// <summary>宣言の後に置いた <c>r</c> の初期化の式の型を求める。</summary>
+    /// <param name="declarations">関数の中の宣言。</param>
+    /// <param name="expression">型を求める式。</param>
+    /// <param name="version"><c>#version</c> の行。</param>
+    /// <returns>型の名前。</returns>
     private static string? TypeOf(string declarations, string expression, string version = "#version 450")
     {
         string code = $$"""
@@ -54,7 +54,7 @@ public sealed class GlslTypeSystemTests
     public void 成分の参照(string declarations, string expression, string expected)
         => Assert.Equal(expected, TypeOf(declarations, expression));
 
-    // GLSL の * は、行列があれば行列の積である。matCxR は C 列 R 行。m[i] は列で、R 成分のベクトルになる。
+    /// <summary> GLSL の <c>*</c> は、行列があれば行列の積である。<c>matCxR</c> は C 列 R 行。<c>m[i]</c> は列で、R 成分のベクトルになる。</summary>
     [Theory]
     [InlineData("mat4x3 m; vec4 v;", "m * v", "vec3")]
     [InlineData("mat4x3 m; vec3 v;", "v * m", "vec4")]
@@ -89,7 +89,7 @@ public sealed class GlslTypeSystemTests
     public void 比較の結果はいつもbool(string declarations, string expression)
         => Assert.Equal("bool", TypeOf(declarations, expression));
 
-    // ES には暗黙の変換が無いので、int と float を混ぜた演算の型は決まらない (誤りである)。
+    /// <summary>ES には暗黙の変換が無いので、<c>int</c> と <c>float</c> を混ぜた演算の型は決まらない (誤りである)。</summary>
     [Fact]
     public void ESでは整数と浮動小数を混ぜた演算の型を決めない()
         => Assert.Null(TypeOf("int i; float f;", "i + f", "#version 310 es"));
@@ -150,7 +150,7 @@ public sealed class GlslTypeSystemTests
     public void デスクトップの暗黙の変換(int? version, string value, string target, bool expected)
         => Assert.Equal(expected, GlslTypeSystem.For(version, GlslProfile.Core).IsConvertible(value, target));
 
-    // 有効にした拡張で、暗黙の変換が増える (glslang の canImplicitlyPromote)。
+    /// <summary>有効にした拡張で、暗黙の変換が増える (glslang の canImplicitlyPromote)。</summary>
     [Theory]
     [InlineData(450, (int)GlslNumericFeatures.ExplicitArithmeticTypes, "int16_t", "float", true)]
     [InlineData(450, (int)GlslNumericFeatures.GpuShaderInt16, "int16_t", "float", true)]
@@ -171,7 +171,7 @@ public sealed class GlslTypeSystemTests
         Assert.True(GlslTypeSystem.For(310, GlslProfile.Es).IsConvertible(value, value));
     }
 
-    // out / inout の引数は、どちらかの向きに変換できれば通す (誤りと言い切れる場合だけ通さない)。
+    /// <summary><c>out</c> / <c>inout</c> の引数は、どちらかの向きに変換できれば通す (誤りと言い切れる場合だけ通さない)。</summary>
     [Fact]
     public void 書き戻す引数は形が同じならどちらかの向きの変換で通す()
     {

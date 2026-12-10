@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// 書き込めるバッファ・テクスチャの名前の接頭辞を揃える。
+/// <summary>書き込めるバッファ・テクスチャの名前の接頭辞を揃える。</summary>
 public sealed class WritableBufferNamingAnalyzer(string prefix) : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>

@@ -8,19 +8,25 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-// WGSL の定数式と、値の範囲を検査する。
-// WG0315: 型の範囲を超える数のリテラル (0x80000000i) と、負のシフトの量
-// WG0336: 左の型のビットの幅以上のシフトの量 (x << 32) と、定数式の演算のあふれ (1i << 31)
-// WG0308: array<T, N> の N が 0 以下か、整数でない
-// WG0307: 範囲の外か負の定数の添字、整数でない添字
-// WG0317: const の初期値と const_assert の条件の、実行時の値
-// WG0311 / WG0337: const_assert の条件が bool でないか、偽。if・while・for・break if・select の条件が bool でない
-// WG0303: subgroupBroadcast と quadBroadcast の呼び出しの番号が定数式でない
-// naga 30 はどれもコンパイルの誤りにする。
+/// <summary> WGSL の定数式と、値の範囲を検査する。</summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>WG0315: 型の範囲を超える数のリテラル (<c>0x80000000i</c>) と、負のシフトの量</item>
+/// <item>WG0336: 左の型のビットの幅以上のシフトの量 (<c>x &lt;&lt; 32</c>) と、定数式の演算のあふれ (<c>1i &lt;&lt; 31</c>)</item>
+/// <item>WG0308: <c>array&lt;T, N&gt;</c> の N が 0 以下か、整数でない</item>
+/// <item>WG0307: 範囲の外か負の定数の添字、整数でない添字</item>
+/// <item>WG0317: const の初期値と const_assert の条件の、実行時の値</item>
+/// <item>WG0311 / WG0337: const_assert の条件が bool でないか、偽。if・while・for・break if・select の条件が bool でない</item>
+/// <item>WG0303: subgroupBroadcast と quadBroadcast の呼び出しの番号が定数式でない</item>
+/// </list>
+/// naga 30 はどれもコンパイルの誤りにする。
+/// </remarks>
 internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         WgslRuleDescriptors.ValueOutOfRange,
@@ -33,6 +39,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         WgslRuleDescriptors.ConstantArgumentRequired,
     ];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsWgsl)
@@ -166,7 +173,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 関数の外の const_assert (トークンのまま木にある)。
+    /// <summary>関数の外の <c>const_assert</c> (トークンのまま木にある)。</summary>
     private static void AnalyzeGlobalAssertions(AnalyzedProgram program, WgslConstants constants, Action<DiagnosticDescriptor, ShaderSyntaxNode?, ShaderSyntaxToken?, string> report)
     {
         foreach (IncompleteDeclarationSyntax declaration in program.Tree.Root.Declarations.OfType<IncompleteDeclarationSyntax>())
@@ -225,7 +232,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 数のリテラルが型の範囲に収まるか。
+    /// <summary>数のリテラルが型の範囲に収まるか。</summary>
     private static void AnalyzeLiteral(LiteralExpressionSyntax literal, Action<DiagnosticDescriptor, ShaderSyntaxNode?, ShaderSyntaxToken?, string> report)
     {
         if (WgslConstants.ParseLiteral(literal.Token) is { Kind: WgslValueKind.Integer } value
@@ -237,7 +244,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // シフトの量。
+    /// <summary>シフトの量。</summary>
     private static void AnalyzeBinary(
         ExpressionTypeBinder binder,
         WgslConstants constants,
@@ -272,7 +279,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // array<T, N> の N。
+    /// <summary>array&lt;T, N&gt; の N。</summary>
     private static void AnalyzeArraySize(WgslConstants constants, WgslTypeRef type, Action<DiagnosticDescriptor, ShaderSyntaxNode?, ShaderSyntaxToken?, string> report)
     {
         foreach (WgslTypeRef argument in type.Arguments.Where(a => a.Name.Length > 0))
@@ -300,7 +307,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 型引数の 2 つ目 (配列の大きさ) のトークン。
+    /// <summary>型引数の 2 つ目 (配列の大きさ) のトークン。</summary>
     internal static ImmutableArray<ShaderSyntaxToken> SizeTokens(ImmutableArray<ShaderSyntaxToken> arguments)
     {
         int depth = 0;
@@ -329,7 +336,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         return [];
     }
 
-    // 添字。
+    /// <summary>添字。</summary>
     private static void AnalyzeIndex(
         ExpressionTypeBinder binder,
         WgslConstants constants,
@@ -361,7 +368,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ベクトル・行列・大きさの決まった配列の、要素の数。
+    /// <summary>ベクトル・行列・大きさの決まった配列の、要素の数。</summary>
     private static int? LengthOf(ExpressionTypeBinder binder, WgslConstants constants, ExpressionSyntax target)
     {
         if (TypeOf(binder, target) is { } type && binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape))
@@ -396,7 +403,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    // 条件が bool か。
+    /// <summary>条件が bool か。</summary>
     private static void AnalyzeCondition(
         ExpressionTypeBinder binder,
         ExpressionSyntax condition,

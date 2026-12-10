@@ -7,19 +7,28 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-// Godot シェーダー言語の switch の文の組み立てと、break / continue の置き場所を検査する (GD0321)。
-// Godot 4.7.2 の ShaderLanguage::_parse_block の switch / case / default / break / continue を写した。
-// switch の式は int か uint
-// case / default は switch の波括弧の中にそのまま書く。default は 1 つだけ
-// case の値は、switch の式と同じ型の整数のリテラル (int なら符号を付けられる) か、同じ型の定数の名前。同じ値は 2 度書けない
-// break はループか switch の中にだけ書ける
-// continue はループの中にだけ書ける。ループの中の switch の中にも書けない (Godot は case の中で continue を許さない)
+/// <summary> Godot シェーダー言語の <c>switch</c> の文の組み立てと、<c>break</c> / <c>continue</c> の置き場所を検査する (GD0321)。</summary>
+/// <remarks>
+///
+/// Godot 4.7.2 の <c>ShaderLanguage::_parse_block</c> の <c>switch</c> / <c>case</c> / <c>default</c> / <c>break</c> / <c>continue</c> を写した。
+/// <list type="bullet">
+/// <item><c>switch</c> の式は <c>int</c> か <c>uint</c></item>
+/// <item><c>case</c> / <c>default</c> は <c>switch</c> の波括弧の中にそのまま書く。<c>default</c> は 1 つだけ</item>
+/// <item><c>case</c> の値は、<c>switch</c> の式と同じ型の整数のリテラル (<c>int</c> なら符号を付けられる) か、同じ型の定数の名前。同じ値は 2 度書けない</item>
+/// <item><c>break</c> はループか <c>switch</c> の中にだけ書ける</item>
+/// <item><c>continue</c> はループの中にだけ書ける。ループの中の <c>switch</c> の中にも書けない (Godot は <c>case</c> の中で <c>continue</c> を許さない)</item>
+/// </list>
+///
+/// </remarks>
 internal sealed class GodotStatementAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GodotRuleDescriptors.SwitchStatement];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGodot)
@@ -71,7 +80,7 @@ internal sealed class GodotStatementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // switch の式の型と、case / default のラベルを調べる。
+    /// <summary>switch の式の型と、case / default のラベルを調べる。</summary>
     private static void CheckSwitch(SwitchStatementSyntax statement, ExpressionTypeBinder binder, CompilationUnitSyntax root, Action<ShaderSyntaxToken, string> report)
     {
         string? type = binder.GetTypesByConfiguration(statement.Expression) is [{ Type: { } name }] ? name : null;
@@ -132,8 +141,8 @@ internal sealed class GodotStatementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // case の値が Godot の書ける形かを調べ、分かれば値を返す。
-    // 書ける形なら true。値は、定数の値が分からなければ null。
+    /// <summary>case の値が Godot の書ける形かを調べ、分かれば値を返す。</summary>
+    /// <returns>書ける形なら <see langword="true"/>。値は、定数の値が分からなければ <see langword="null"/>。</returns>
     private static bool TryGetCaseValue(ExpressionSyntax value, string type, ExpressionTypeBinder binder, SwitchStatementSyntax statement, CompilationUnitSyntax root, out long? result)
     {
         result = null;
@@ -184,7 +193,7 @@ internal sealed class GodotStatementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // その名前の const の変数を、switch の外側の関数の中と、関数の外から探す。
+    /// <summary>その名前の const の変数を、switch の外側の関数の中と、関数の外から探す。</summary>
     private static VariableDeclaratorSyntax? FindConstant(string name, SwitchStatementSyntax statement, CompilationUnitSyntax root)
     {
         IEnumerable<VariableDeclarationSyntax> locals = statement.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { Body: { } body }

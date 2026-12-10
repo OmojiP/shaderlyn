@@ -5,23 +5,25 @@ using Shaderlyn.Godot.Parsing;
 
 namespace Shaderlyn.Godot;
 
-// Godot シェーダー言語の設定 (PreprocessorOptions.Language)。
-// ShaderType はシェーダーの種類 (shader_type spatial; の spatial)。分からなければ null (取り込まれる断片など)。
+/// <summary> Godot シェーダー言語の設定 (<see cref="PreprocessorOptions.Language"/>)。</summary>
+/// <param name="ShaderType">シェーダーの種類 (<c>shader_type spatial;</c> の <c>spatial</c>)。分からなければ <see langword="null"/> (取り込まれる断片など)。</param>
 internal sealed record GodotLanguageOptions(string? ShaderType = null) : ShaderLanguageOptions
 {
-    // 既定の設定 (シェーダーの種類が分からない。レンダラーは Forward+)。
+    /// <summary>既定の設定 (シェーダーの種類が分からない。レンダラーは Forward+)。</summary>
     public static GodotLanguageOptions Default { get; } = new();
 
-    // レンダラー。プリプロセッサの CURRENT_RENDERER と、レンダラーで変わる検査が使う。
+    /// <summary>レンダラー。プリプロセッサの <c>CURRENT_RENDERER</c> と、レンダラーで変わる検査が使う。</summary>
     public GodotRenderer Renderer { get; init; } = GodotRenderer.ForwardPlus;
 
+    /// <inheritdoc/>
     public override string DescribeUnavailable() => "Godot";
 
+    /// <inheritdoc/>
     public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => GodotParser.IsCompleteUnits(tokens);
 
-    // 字句の並びから、最初の shader_type の種類を読む。
-    // tokens は展開する前の字句。
-    // シェーダーの種類。無ければ null。
+    /// <summary>字句の並びから、最初の <c>shader_type</c> の種類を読む。</summary>
+    /// <param name="tokens">展開する前の字句。</param>
+    /// <returns>シェーダーの種類。無ければ <see langword="null"/>。</returns>
     public static string? ReadShaderType(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i + 1 < tokens.Length; i++)

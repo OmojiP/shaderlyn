@@ -5,12 +5,22 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 変換フィードバック (xfb_buffer・xfb_offset・xfb_stride) のバッファごとの検査。
-// glslang 16.6.0 の linkValidate.cpp の addXfbBufferOffset と computeTypeXfbSize、localintermediate.h の setXfbBufferStride、ParseHelper.cpp の fixXfbOffsets と型の無い宣言の既定値を移したもの。
-// 宣言を書いた順に読む。layout(xfb_buffer = N) out; で既定のバッファが変わる (初めは 0)。
-// xfb_offset を書いた出力は、バッファの中の範囲 (オフセットから型の大きさの分) を使い、前の範囲と重なれば誤り。同じバッファの xfb_stride は、どれも同じ値でなければならない。
-// xfb_offset を書いたブロックは、オフセットを書いていないメンバーに、前のメンバーの後ろから順にオフセットを割り当てる。
-// 型の大きさが分からないもの (大きさの決まっていない配列、型の分からない構造体) は範囲を覚えない。
+/// <summary>
+/// 変換フィードバック (<c>xfb_buffer</c>・<c>xfb_offset</c>・<c>xfb_stride</c>) のバッファごとの検査。
+/// glslang 16.6.0 の linkValidate.cpp の <c>addXfbBufferOffset</c> と <c>computeTypeXfbSize</c>、
+/// localintermediate.h の <c>setXfbBufferStride</c>、ParseHelper.cpp の <c>fixXfbOffsets</c> と型の無い宣言の既定値を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 宣言を書いた順に読む。<c>layout(xfb_buffer = N) out;</c> で既定のバッファが変わる (初めは 0)。
+/// <c>xfb_offset</c> を書いた出力は、バッファの中の範囲 (オフセットから型の大きさの分) を使い、前の範囲と重なれば誤り。
+/// 同じバッファの <c>xfb_stride</c> は、どれも同じ値でなければならない。
+/// </para>
+/// <para>
+/// <c>xfb_offset</c> を書いたブロックは、オフセットを書いていないメンバーに、前のメンバーの後ろから順にオフセットを割り当てる。
+/// 型の大きさが分からないもの (大きさの決まっていない配列、型の分からない構造体) は範囲を覚えない。
+/// </para>
+/// </remarks>
 internal sealed partial class GlslLayoutAnalyzer
 {
     private sealed partial class Checker
@@ -20,7 +30,7 @@ internal sealed partial class GlslLayoutAnalyzer
         private long _xfbDefaultBuffer;
         private long _defaultStream;
 
-        // 型の無い出力の宣言 (layout(xfb_buffer = 3, xfb_stride = 64) out;)。既定のバッファを変え、その stride を決める。
+        /// <summary>型の無い出力の宣言 (<c>layout(xfb_buffer = 3, xfb_stride = 64) out;</c>)。既定のバッファを変え、その stride を決める。</summary>
         private void XfbDefaults(ShaderSyntaxToken at, LayoutSet layout)
         {
             if (layout.Get("xfb_buffer") is { } buffer && ValueOf(buffer) is { } value)
@@ -39,7 +49,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        // 出力の変数 1 つ。
+        /// <summary>出力の変数 1 つ。</summary>
         private void XfbVariable(ShaderSyntaxToken at, LayoutSet layout, string typeName, VariableDeclaratorSyntax declarator)
         {
             if (!layout.HasXfb)
@@ -67,7 +77,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        // 出力のブロック 1 つ。メンバーを先に見て、ブロックの stride を後で見る (glslang と同じ順)。
+        /// <summary>出力のブロック 1 つ。メンバーを先に見て、ブロックの stride を後で見る (glslang と同じ順)。</summary>
         private void XfbBlock(ShaderSyntaxToken at, LayoutSet layout, ImmutableArray<DeclarationSyntax> members, bool builtIn)
         {
             long buffer = layout.Get("xfb_buffer") is { } b && ValueOf(b) is { } value ? value : _xfbDefaultBuffer;
@@ -139,8 +149,10 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        // 書いた xfb_offset が、型の最初の成分の大きさの倍数か (layoutTypeCheck)。64 ビットの型を含めば 8、32 ビットの型を含めば 4 の倍数でなければならない。
-        // 16 ビットと 8 ビットの型だけのものは、glslang も見ない。
+        /// <summary>
+        /// 書いた xfb_offset が、型の最初の成分の大きさの倍数か (layoutTypeCheck)。64 ビットの型を含めば 8、32 ビットの型を含めば 4 の倍数でなければならない。
+        /// 16 ビットと 8 ビットの型だけのものは、glslang も見ない。
+        /// </summary>
         private void CheckXfbAlignment(ShaderSyntaxToken at, long offset, int alignment)
         {
             if (alignment >= 4 && offset % alignment != 0)
@@ -151,7 +163,7 @@ internal sealed partial class GlslLayoutAnalyzer
             }
         }
 
-        // バッファの stride を決める。前に決めた値と違えば誤り (setXfbBufferStride)。
+        /// <summary>バッファの stride を決める。前に決めた値と違えば誤り (setXfbBufferStride)。</summary>
         private void SetXfbStride(ShaderSyntaxToken at, long buffer, long stride)
         {
             if (_xfbStrides.TryGetValue(buffer, out long previous))
@@ -168,7 +180,7 @@ internal sealed partial class GlslLayoutAnalyzer
             _xfbStrides[buffer] = stride;
         }
 
-        // バッファの範囲を使う。前の範囲と重なれば誤り (addXfbBufferOffset)。
+        /// <summary>バッファの範囲を使う。前の範囲と重なれば誤り (addXfbBufferOffset)。</summary>
         private void AddXfbRange(ShaderSyntaxToken at, long buffer, long start, long size)
         {
             if (size <= 0)
@@ -196,7 +208,7 @@ internal sealed partial class GlslLayoutAnalyzer
             ranges.Add((start, end));
         }
 
-        // 変換フィードバックのバッファの中での型の大きさと、そろえる単位 (computeTypeXfbSize)。分からなければ null。
+        /// <summary>変換フィードバックのバッファの中での型の大きさと、そろえる単位 (computeTypeXfbSize)。分からなければ <see langword="null"/>。</summary>
         private (long Size, int Alignment)? XfbSize(string typeName, VariableDeclaratorSyntax? declarator, int depth = 0)
         {
             long count = 1;
@@ -214,7 +226,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return XfbTypeSize(typeName, depth) is { } element ? (element.Size * count, element.Alignment) : null;
         }
 
-        // 配列でない型の大きさと、そろえる単位 (64 ビットを含めば 8、32 ビットなら 4、16 ビットなら 2)。
+        /// <summary>配列でない型の大きさと、そろえる単位 (64 ビットを含めば 8、32 ビットなら 4、16 ビットなら 2)。</summary>
         private (long Size, int Alignment)? XfbTypeSize(string typeName, int depth)
         {
             if (depth > 8)
@@ -259,7 +271,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return (RoundUp(size, alignment), alignment);
         }
 
-        // value を alignment の倍数に切り上げる。
+        /// <summary><paramref name="value"/> を <paramref name="alignment"/> の倍数に切り上げる。</summary>
         private static long RoundUp(long value, int alignment) => alignment <= 1 ? value : (value + alignment - 1) / alignment * alignment;
     }
 }

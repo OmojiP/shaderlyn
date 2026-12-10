@@ -11,8 +11,8 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-// HLSL 2021 の template を構文木にして検査することの検証 (U9d)。
-// 期待する結果は DXC (-HV 2021) で確かめた。型引数 (T) を含む型は分からない型として扱い、それを根拠に指摘しない。
+/// <summary> HLSL 2021 の <c>template</c> を構文木にして検査することの検証 (U9d)。</summary>
+/// <remarks>期待する結果は DXC (<c>-HV 2021</c>) で確かめた。型引数 (<c>T</c>) を含む型は分からない型として扱い、それを根拠に指摘しない。</remarks>
 public sealed class Hlsl2021TemplateTests
 {
     [Fact]
@@ -237,8 +237,8 @@ public sealed class Hlsl2021TemplateTests
         Assert.Contains("成分 q ", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    // template と同じ名前のふつうの関数があっても、template のほうの呼び出しを指摘しないことを検証する。
-    // DXC はこの順 (ふつうの関数が先) なら受け付ける。逆の順では、後ろの関数を特殊化と読んで拒む。
+    /// <summary> template と同じ名前のふつうの関数があっても、template のほうの呼び出しを指摘しないことを検証する。</summary>
+    /// <remarks> DXC はこの順 (ふつうの関数が先) なら受け付ける。逆の順では、後ろの関数を特殊化と読んで拒む。</remarks>
     [Fact]
     public void 同じ名前のふつうの関数があれば型を主張しない()
     {
@@ -257,10 +257,10 @@ public sealed class Hlsl2021TemplateTests
         Assert.Empty(diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning));
     }
 
-    // 型引数の推論で、DXC (`-HV 2021`) が拒む呼び出しだけを報告することを検証する。
-    // statement はmain の中に書く文。
-    // expected は報告されるはずの規則。正しい呼び出しなら null。
-    // どの行も DXC で結果を確かめた。
+    /// <summary>型引数の推論で、DXC (`-HV 2021`) が拒む呼び出しだけを報告することを検証する。</summary>
+    /// <param name="statement">main の中に書く文。</param>
+    /// <param name="expected">報告されるはずの規則。正しい呼び出しなら <see langword="null"/>。</param>
+    /// <remarks>どの行も DXC で結果を確かめた。</remarks>
     [Theory]
     [InlineData("float a = MaxOf(k, k)", null)]
     [InlineData("float a = MaxOf(1.0, k)", "HL0345")]
@@ -321,9 +321,9 @@ public sealed class Hlsl2021TemplateTests
         Assert.Equal(expected is null ? [] : [expected], reported);
     }
 
-    // vector<T, N> の仮引数からの推論を、DXC と同じに扱うことを検証する (G10)。
-    // statement はmain の中に書く文。
-    // expected は報告されるはずの規則。正しいなら null。
+    /// <summary> <c>vector&lt;T, N&gt;</c> の仮引数からの推論を、DXC と同じに扱うことを検証する (G10)。</summary>
+    /// <param name="statement">main の中に書く文。</param>
+    /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
     [InlineData("float a = Sum3(f3)", null)]
     [InlineData("int a = Sum3(i3)", null)]

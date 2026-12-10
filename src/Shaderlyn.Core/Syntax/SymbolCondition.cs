@@ -4,19 +4,22 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Shaderlyn.Core.Syntax;
 
-// 条件式に現れるシンボル 1 つと、その真偽。
-// Symbol はシンボルの名前。
-// IsDefined は定義されている側を指すなら true。
-// #ifdef _NORMALMAP は (_NORMALMAP, true)、その #else 側は (_NORMALMAP, false) にあたる。
+/// <summary>条件式に現れるシンボル 1 つと、その真偽。</summary>
+/// <param name="Symbol">シンボルの名前。</param>
+/// <param name="IsDefined">定義されている側を指すなら <see langword="true"/>。</param>
+/// <remarks>
+/// <c>#ifdef _NORMALMAP</c> は <c>(_NORMALMAP, true)</c>、
+/// その <c>#else</c> 側は <c>(_NORMALMAP, false)</c> にあたる。
+/// </remarks>
 internal readonly record struct SymbolTerm(string Symbol, bool IsDefined)
 {
-    // 否定した組を返す。
-    // 真偽を反転した組。
+    /// <summary>否定した組を返す。</summary>
+    /// <returns>真偽を反転した組。</returns>
     public SymbolTerm Negate() => this with { IsDefined = !IsDefined };
 
-    // 条件式としての表記を返す。
-    // 表示用の文字列。
-    // 値の条件 (VariantValues.Atom) は、QUALITY == 2 / QUALITY != 2 の形で書く。
+    /// <summary>条件式としての表記を返す。</summary>
+    /// <returns>表示用の文字列。</returns>
+    /// <remarks>値の条件 (<see cref="VariantValues.Atom"/>) は、<c>QUALITY == 2</c> / <c>QUALITY != 2</c> の形で書く。</remarks>
     public override string ToString()
         => VariantValues.TryParseAtom(Symbol, out string? name, out int value)
             ? $"{name} {(IsDefined ? "==" : "!=")} {value}"
@@ -52,15 +55,19 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
     /// </remarks>
     public const int MaxTerms = 64;
 
-    // 「表しきれない」ことを表す目印。
-    // 中身ではなく配列の同一性で見分ける。ImmutableArray{T} の等値比較は下にある配列の参照を見るため、この目印は他のどの値とも一致しない。
+    /// <summary>「表しきれない」ことを表す目印。</summary>
+    /// <remarks>中身ではなく配列の同一性で見分ける。<see cref="ImmutableArray{T}"/> の等値比較は下にある配列の参照を見るため、この目印は他のどの値とも一致しない。</remarks>
     private static readonly ImmutableArray<ImmutableArray<SymbolTerm>> UnknownMarker =
         [[new SymbolTerm("<不明>", true)]];
 
-    // 積和形の項。
-    // 既定値 (IsDefault) は「常に存在する」
-    // 空の並びは「決して存在しない」
-    // UnknownMarker と同一なら「表しきれない」
+    /// <summary>積和形の項。</summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item><description>既定値 (<c>IsDefault</c>) は「常に存在する」</description></item>
+    ///   <item><description>空の並びは「決して存在しない」</description></item>
+    ///   <item><description><see cref="UnknownMarker"/> と同一なら「表しきれない」</description></item>
+    /// </list>
+    /// </remarks>
     private readonly ImmutableArray<ImmutableArray<SymbolTerm>> _terms;
 
     private SymbolCondition(ImmutableArray<ImmutableArray<SymbolTerm>> terms) => _terms = terms;
@@ -151,11 +158,14 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return Normalize([.. _terms, .. other._terms]);
     }
 
-    // 決して成り立たない項を落とした条件を返す。
-    // isImpossible は項が成り立たないかどうかを判定する処理。
-    // 落とした条件。すべて落ちれば Never。
-    // 条件の代数だけでは分からない事実 (同じ #pragma 行のシンボルは同時に有効にならない) を当てはめるためにある (SymbolConstraints)。ノードの条件を取得するたびに通る。
-    // ほとんどの条件は項を落とさないので、落とす項が見つかるまでは何も確保しない。
+    /// <summary>決して成り立たない項を落とした条件を返す。</summary>
+    /// <param name="isImpossible">項が成り立たないかどうかを判定する処理。</param>
+    /// <returns>落とした条件。すべて落ちれば <see cref="Never"/>。</returns>
+    /// <remarks>
+    /// 条件の代数だけでは分からない事実 (同じ <c>#pragma</c> 行のシンボルは同時に有効にならない) を
+    /// 当てはめるためにある (<see cref="SymbolConstraints"/>)。
+    /// ノードの条件を取得するたびに通る。ほとんどの条件は項を落とさないので、落とす項が見つかるまでは何も確保しない。
+    /// </remarks>
     internal SymbolCondition WithoutTerms(Func<ImmutableArray<SymbolTerm>, bool> isImpossible)
     {
         if (IsAlways || IsNever || IsUnknown)
@@ -265,15 +275,15 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return changed ? Normalize(terms) : this;
     }
 
-    // 積和形の項を列挙する。
-    // 項。常に・決して成り立たない・表しきれない条件では空。
+    /// <summary>積和形の項を列挙する。</summary>
+    /// <returns>項。常に・決して成り立たない・表しきれない条件では空。</returns>
     internal IEnumerable<ImmutableArray<SymbolTerm>> EnumerateTerms()
         => IsAlways || IsNever || IsUnknown ? [] : _terms;
 
-    // 項ごとに書き換えて、整え直した条件を返す。
-    // rewrite は項 1 つを書き換える処理。シンボルと真偽の対応を受け取り、その場で書き換える。
-    // 書き換えた条件。
-    // 書き換えで同じ形になった項や、相補になった項は、整え直すときにまとまる。
+    /// <summary>項ごとに書き換えて、整え直した条件を返す。</summary>
+    /// <param name="rewrite">項 1 つを書き換える処理。シンボルと真偽の対応を受け取り、その場で書き換える。</param>
+    /// <returns>書き換えた条件。</returns>
+    /// <remarks>書き換えで同じ形になった項や、相補になった項は、整え直すときにまとまる。</remarks>
     internal SymbolCondition RewriteTerms(Action<Dictionary<string, bool>> rewrite)
     {
         if (IsAlways || IsNever || IsUnknown)
@@ -293,9 +303,9 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return Normalize(terms);
     }
 
-    // 項の並び全体を書き換える。項をまとめたり分けたりするのに使う。
-    // rewrite は項 (シンボルと真偽の対応) の並びを受け取り、書き換えた並びを返す。
-    // 書き換えて整えた条件。常に・決して・不明はそのまま返す。
+    /// <summary>項の並び全体を書き換える。項をまとめたり分けたりするのに使う。</summary>
+    /// <param name="rewrite">項 (シンボルと真偽の対応) の並びを受け取り、書き換えた並びを返す。</param>
+    /// <returns>書き換えて整えた条件。常に・決して・不明はそのまま返す。</returns>
     internal SymbolCondition RewriteTermList(Func<List<Dictionary<string, bool>>, List<Dictionary<string, bool>>> rewrite)
     {
         if (IsAlways || IsNever || IsUnknown)
@@ -309,9 +319,9 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return Normalize([.. rewrite(terms).Select(SortTerm)]);
     }
 
-    // シンボル 1 つだけの条件かどうかを判定する。
-    // literal はその 1 つ。
-    // シンボル 1 つだけであれば true。
+    /// <summary>シンボル 1 つだけの条件かどうかを判定する。</summary>
+    /// <param name="literal">その 1 つ。</param>
+    /// <returns>シンボル 1 つだけであれば <see langword="true"/>。</returns>
     private bool IsSingleLiteral(out SymbolTerm literal)
     {
         if (!IsAlways && !IsUnknown && _terms.Length == 1 && _terms[0].Length == 1)
@@ -374,13 +384,20 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return result;
     }
 
-    // 覚える否定の数の上限。超えたら忘れる。
+    /// <summary>覚える否定の数の上限。超えたら忘れる。</summary>
     private const int MaxNegationCacheEntries = 8192;
 
-    // 否定した結果 (Negate)。
-    // 論理和の否定は重く、同じ条件を何度も否定する。積和形の否定は項を掛け合わせて積和形へ戻すので、項の数に対して急に重くなる。ルールは、宣言や範囲の条件 (同じもの) を、参照のたびに否定して「無い構成」を求める。
-    // Unreal の頂点ファクトリ (20 の値) を 1 本の木に並べると条件が大きな論理和になり、VelocityShader.usf ではルールの時間の 6 割を否定が占めていた。
-    // 条件は不変の値なので、覚えた結果をどこで使ってもよい。並列に走るルールから呼ばれるので、同時に書き込める表にする。
+    /// <summary>否定した結果 (<see cref="Negate"/>)。</summary>
+    /// <remarks>
+    /// <para>
+    /// 論理和の否定は重く、同じ条件を何度も否定する。
+    /// 積和形の否定は項を掛け合わせて積和形へ戻すので、項の数に対して急に重くなる。
+    /// ルールは、宣言や範囲の条件 (同じもの) を、参照のたびに否定して「無い構成」を求める。
+    /// Unreal の頂点ファクトリ (20 の値) を 1 本の木に並べると条件が大きな論理和になり、
+    /// VelocityShader.usf ではルールの時間の 6 割を否定が占めていた。
+    /// </para>
+    /// <para>条件は不変の値なので、覚えた結果をどこで使ってもよい。並列に走るルールから呼ばれるので、同時に書き込める表にする。</para>
+    /// </remarks>
     private static readonly ConcurrentDictionary<SymbolCondition, SymbolCondition> NegationCache = new();
 
     /// <summary>この条件に現れるシンボルの名前を列挙する。</summary>
@@ -512,14 +529,20 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return _terms.Length == 1 ? terms.First() : string.Join(" || ", terms.Select(t => $"({t})"));
     }
 
-    // 2 つの項を論理積で 1 つにする。
-    // left は左の項。
-    // right は右の項。
-    // merged は組み立てた項。
-    // 成り立ちうる項になれば true。
-    // 同じシンボルの真と偽が同居したら、その項は決して成り立たないので落とす。
-    // 項は名前順に並んでいるので、先頭から突き合わせて合わせる。以前は項ごとに辞書を作って並べ直していた。論理積はルールが最も多く呼ぶ計算で、Unreal のシェーダーでは確保するメモリの 2 割がこの辞書だった。
-    // 片方がもう片方に含まれるなら、新しい項を作らずにそのまま返す。
+    /// <summary> 2 つの項を論理積で 1 つにする。</summary>
+    /// <param name="left">左の項。</param>
+    /// <param name="right">右の項。</param>
+    /// <param name="merged">組み立てた項。</param>
+    /// <returns>成り立ちうる項になれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>同じシンボルの真と偽が同居したら、その項は決して成り立たないので落とす。</para>
+    /// <para>
+    /// 項は名前順に並んでいるので、先頭から突き合わせて合わせる。
+    /// 以前は項ごとに辞書を作って並べ直していた。論理積はルールが最も多く呼ぶ計算で、
+    /// Unreal のシェーダーでは確保するメモリの 2 割がこの辞書だった。
+    /// 片方がもう片方に含まれるなら、新しい項を作らずにそのまま返す。
+    /// </para>
+    /// </remarks>
     private static bool TryMergeTerm(
         ImmutableArray<SymbolTerm> left,
         ImmutableArray<SymbolTerm> right,
@@ -552,7 +575,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return true;
     }
 
-    // 項が、名前順に重なり無く並んでいるかを判定する。
+    /// <summary>項が、名前順に重なり無く並んでいるかを判定する。</summary>
     private static bool IsSortedTerm(ImmutableArray<SymbolTerm> term)
     {
         for (int i = 1; i < term.Length; i++)
@@ -566,7 +589,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return true;
     }
 
-    // 名前順に並んだ 2 つの項を、先頭から突き合わせて論理積で 1 つにする (TryMergeTerm)。
+    /// <summary>名前順に並んだ 2 つの項を、先頭から突き合わせて論理積で 1 つにする (<see cref="TryMergeTerm"/>)。</summary>
     private static bool TryMergeSortedTerms(
         ImmutableArray<SymbolTerm> left,
         ImmutableArray<SymbolTerm> right,
@@ -657,22 +680,19 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return true;
     }
 
-    // 項を一意な並びに整える。
-    // literals はシンボルと真偽の対応。
-    // 整えた項。
-    // 名前順に並べる。並びが決まっていないと、同じ条件が別物として扱われ、併合が働かない。
+    /// <summary>項を一意な並びに整える。</summary>
+    /// <param name="literals">シンボルと真偽の対応。</param>
+    /// <returns>整えた項。</returns>
+    /// <remarks>名前順に並べる。並びが決まっていないと、同じ条件が別物として扱われ、併合が働かない。</remarks>
     private static ImmutableArray<SymbolTerm> SortTerm(Dictionary<string, bool> literals)
         => [.. literals.OrderBy(p => p.Key, StringComparer.Ordinal)
             .Select(p => new SymbolTerm(p.Key, p.Value))];
 
-    // 項の並びを正規化する。
-    // terms は整える項。
-    // 正規化した条件。
-    // 重複を除き、名前順に並べる。これをしないと、同じ意味の条件が別の値になり、併合で一致しない。
-    // 相補する項をまとめる。A ∨ ¬A は「常に」であり、(A ∧ B) ∨ (¬A ∧ B) は B である。これは飾りではない。
-    // 併合で最も多いのは「既定の構成にも、シンボルを有効にした構成にも同じ形がある」場合で、その条件がまさに K ∨ ¬K の形になる。ここでまとめられないと、無条件のはずのノードに条件が付いたままになる。
-    // 吸収も行う。A ∨ (A ∧ B) は A と同じである。入れ子の #if と #else を重ねると、この形が素直に出てくる。
-    // terms は呼び出し側が新しく作ったリストで、並べ替えに使う (呼び出し側はこのあと使わない)。条件を組み立てるたびに通るので、項ごとのクロージャやデリゲートを作らない。
+    /// <summary>論理和の各項を整列し、重複、相補する項、吸収できる項を簡約する。</summary>
+    /// <remarks>
+    /// <paramref name="terms"/> は作業用として並べ替える。構成間で同じ形のノードは <c>K ∨ ¬K</c> を簡約して無条件にできる。
+    /// 条件を構築するたびに呼ばれるため、項ごとのデリゲート割り当てを避ける。
+    /// </remarks>
     private static SymbolCondition Normalize(List<ImmutableArray<SymbolTerm>> terms)
     {
         if (terms.Count == 0) { return Never; }
@@ -736,11 +756,11 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         }
     }
 
-    // 1 つのシンボルの真偽だけが違う項を見つけて、そのシンボルを落とした項にまとめる。
-    // terms は対象の項。
-    // combined はまとめた結果。まとめられなかった場合は null。
-    // 1 組でもまとめられれば true。
-    // (A ∧ B) ∨ (¬A ∧ B) では、A が真でも偽でも B なら成り立つ。つまり B である。同じ形が両方の構成で見つかったときに、この規則が条件を消す。
+    /// <summary> 1 つのシンボルの真偽だけが違う項を見つけて、そのシンボルを落とした項にまとめる。</summary>
+    /// <param name="terms">対象の項。</param>
+    /// <param name="combined">まとめた結果。まとめられなかった場合は <see langword="null"/>。</param>
+    /// <returns>1 組でもまとめられれば <see langword="true"/>。</returns>
+    /// <remarks> <c>(A ∧ B) ∨ (¬A ∧ B)</c> では、A が真でも偽でも B なら成り立つ。つまり <c>B</c> である。同じ形が両方の構成で見つかったときに、この規則が条件を消す。</remarks>
     private static bool TryCombineComplementaryTerms(
         List<ImmutableArray<SymbolTerm>> terms,
         [NotNullWhen(true)] out List<ImmutableArray<SymbolTerm>>? combined)
@@ -772,11 +792,11 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return false;
     }
 
-    // 2 つの項が 1 つのシンボルの真偽だけで違うなら、そのシンボルを落とした項を返す。
-    // left は片方の項。
-    // right はもう片方の項。
-    // reduced は落とした結果の項。
-    // まとめられれば true。
+    /// <summary> 2 つの項が 1 つのシンボルの真偽だけで違うなら、そのシンボルを落とした項を返す。</summary>
+    /// <param name="left">片方の項。</param>
+    /// <param name="right">もう片方の項。</param>
+    /// <param name="reduced">落とした結果の項。</param>
+    /// <returns>まとめられれば <see langword="true"/>。</returns>
     private static bool TryDropOpposedLiteral(
         ImmutableArray<SymbolTerm> left,
         ImmutableArray<SymbolTerm> right,
@@ -822,11 +842,11 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return true;
     }
 
-    // 項を一意な順序で比べる。
-    // left は左の項。
-    // right は右の項。
-    // 比較結果。
-    // 短い項を先に置く。吸収は短い項が長い項を飲み込む向きにしか働かないため、短いものから見ていくと 1 度の走査で済む。
+    /// <summary>項を一意な順序で比べる。</summary>
+    /// <param name="left">左の項。</param>
+    /// <param name="right">右の項。</param>
+    /// <returns>比較結果。</returns>
+    /// <remarks>短い項を先に置く。吸収は短い項が長い項を飲み込む向きにしか働かないため、短いものから見ていくと 1 度の走査で済む。</remarks>
     private static int CompareTerms(ImmutableArray<SymbolTerm> left, ImmutableArray<SymbolTerm> right)
     {
         if (left.Length != right.Length)
@@ -852,10 +872,10 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return 0;
     }
 
-    // 片方の項がもう片方に含まれるかを判定する。
-    // smaller は含まれる側。
-    // larger は含む側。
-    // 含まれていれば true。
+    /// <summary>片方の項がもう片方に含まれるかを判定する。</summary>
+    /// <param name="smaller">含まれる側。</param>
+    /// <param name="larger">含む側。</param>
+    /// <returns>含まれていれば <see langword="true"/>。</returns>
     private static bool IsSubsetOf(
         ImmutableArray<SymbolTerm> smaller,
         ImmutableArray<SymbolTerm> larger)

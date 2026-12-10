@@ -174,8 +174,11 @@ public sealed class ShaderRuleVerifier
             => ShaderCompilation.Create(text, [unit], text, shaderEnvironment, ShaderSourceInfo.None, semantics);
     }
 
-    // 拡張子から環境を決める (WithEnvironment)。
-    // 設定ファイルを置かずに CLI でファイルを直接指定したときと同じ環境にする (テストで確かめている)。.mesh は Unity のメッシュのアセットと同じ拡張子なので、CLI と同じく GLSL にしない。
+    /// <summary>拡張子から環境を決める (<see cref="WithEnvironment"/>)。</summary>
+    /// <remarks>
+    /// 設定ファイルを置かずに CLI でファイルを直接指定したときと同じ環境にする (テストで確かめている)。
+    /// <c>.mesh</c> は Unity のメッシュのアセットと同じ拡張子なので、CLI と同じく GLSL にしない。
+    /// </remarks>
     private static string EnvironmentOf(string filePath)
     {
         string extension = Path.GetExtension(filePath).ToLowerInvariant();

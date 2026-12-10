@@ -9,8 +9,8 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-// DirectX 12 のサンプル (外部のコーパス) に出てくる書き方を、誤りにしないことの検証。
-// どれも DXC がコンパイルを通す書き方である。外部のコーパス (ExternalCorpusTests) で見つけた誤検出を、ここに小さな例として残す。
+/// <summary> DirectX 12 のサンプル (外部のコーパス) に出てくる書き方を、誤りにしないことの検証。</summary>
+/// <remarks>どれも DXC がコンパイルを通す書き方である。外部のコーパス (ExternalCorpusTests) で見つけた誤検出を、ここに小さな例として残す。</remarks>
 public sealed class Dx12SyntaxTests
 {
     [Theory]
@@ -59,7 +59,7 @@ public sealed class Dx12SyntaxTests
     public void DXCが受け付ける書き方を構文の誤りにしない(string code)
         => HlslHarness.ParseValid(code);
 
-    // GLSL の数値の接尾辞 (16 ビットの整数の s、8 ビットの浮動小数点数の fe2m1) は、字句解析が 1 つのトークンにするが、HLSL では誤り。
+    /// <summary> GLSL の数値の接尾辞 (16 ビットの整数の <c>s</c>、8 ビットの浮動小数点数の <c>fe2m1</c>) は、字句解析が 1 つのトークンにするが、HLSL では誤り。</summary>
     [Theory]
     [InlineData("static const int A = 3s;")]
     [InlineData("static const float B = 1.0fe2m1;")]
@@ -127,7 +127,7 @@ public sealed class Dx12SyntaxTests
         Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0311"));
     }
 
-    // Unreal Engine のエンジンのシェーダーで見つけた誤検出を、小さな例として残す。
+    /// <summary> Unreal Engine のエンジンのシェーダーで見つけた誤検出を、小さな例として残す。</summary>
     [Fact]
     public void マクロで作った多重定義を見分ける()
     {

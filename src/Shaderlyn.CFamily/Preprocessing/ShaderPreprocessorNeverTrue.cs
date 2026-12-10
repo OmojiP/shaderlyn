@@ -5,31 +5,49 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-// どの構成でも成り立たない #if / #elif の条件。
-// Directive は指令名のトークン。
-// Text は条件式の書かれたとおりの文字列。
+/// <summary>どの構成でも成り立たない <c>#if</c> / <c>#elif</c> の条件。</summary>
+/// <param name="Directive">指令名のトークン。</param>
+/// <param name="Text">条件式の書かれたとおりの文字列。</param>
 internal readonly record struct NeverTrueCondition(ShaderSyntaxToken Directive, string Text);
 
-// どの構成でも成り立たない条件を見つける (CF0203)。
-// Unity は有効なシンボルを値 1 のマクロとして定義する。#if _A == 2 の分岐は、_A を有効にしても無効にしても通らない。
-// 同じ #pragma 行のシンボルを両方求める条件 (defined(_X) && defined(_Y)) も、どれか 1 つが必ず有効な行のすべてを否定する条件も、実在する構成では成り立たない。
-// 宣言されたシンボルと定数だけでできた条件に限る。SHADER_API_D3D11 のような環境のマクロは 1 通りの値を仮に選んでいるので、それを含む条件が偽でも、別のプラットフォームでは真になりうる。
-// 別のマクロを通して書かれた条件も、マクロの中身が構成や環境で変わりうるので見ない。
+/// <summary>どの構成でも成り立たない条件を見つける (CF0203)。</summary>
+/// <remarks>
+/// <para>
+/// Unity は有効なシンボルを値 1 のマクロとして定義する。
+/// <c>#if _A == 2</c> の分岐は、<c>_A</c> を有効にしても無効にしても通らない。
+/// 同じ <c>#pragma</c> 行のシンボルを両方求める条件 (<c>defined(_X) &amp;&amp; defined(_Y)</c>) も、
+/// どれか 1 つが必ず有効な行のすべてを否定する条件も、実在する構成では成り立たない。
+/// </para>
+/// <para>
+/// 宣言されたシンボルと定数だけでできた条件に限る。
+/// <c>SHADER_API_D3D11</c> のような環境のマクロは 1 通りの値を仮に選んでいるので、
+/// それを含む条件が偽でも、別のプラットフォームでは真になりうる。
+/// 別のマクロを通して書かれた条件も、マクロの中身が構成や環境で変わりうるので見ない。
+/// </para>
+/// </remarks>
 internal sealed partial class ShaderPreprocessor
 {
-    // 試すシンボルの数の上限。組は 2 のこの数乗になる。
+    /// <summary>試すシンボルの数の上限。組は 2 のこの数乗になる。</summary>
     private const int MaxNeverTrueSymbols = 10;
 
-    // どの構成でも成り立たない条件。
+    /// <summary>どの構成でも成り立たない条件。</summary>
     private readonly List<NeverTrueCondition> _neverTrueConditions = [];
 
-    // 条件がどの構成でも成り立たないかを判定し、成り立たなければ覚える。
-    // line は条件式の行。
-    // directive は指令名のトークン。
-    // depth は外側の条件の数。この指令自身の条件は含めない。
-    // どの構成でも成り立たなければ true。
-    // 条件に現れる宣言されたシンボルについて、有効・無効のすべての組を、宣言から分かる制約で成り立たないものを除いて試す。どの組でも偽なら成り立たない。
-    // 構成によらない条件のために読み飛ばしている分岐の中は見ない。その分岐はどの構成でも読まれないので、中の条件を報告しても直す意味が無い。
+    /// <summary>条件がどの構成でも成り立たないかを判定し、成り立たなければ覚える。</summary>
+    /// <param name="line">条件式の行。</param>
+    /// <param name="directive">指令名のトークン。</param>
+    /// <param name="depth">外側の条件の数。この指令自身の条件は含めない。</param>
+    /// <returns>どの構成でも成り立たなければ <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 条件に現れる宣言されたシンボルについて、有効・無効のすべての組を、
+    /// 宣言から分かる制約で成り立たないものを除いて試す。どの組でも偽なら成り立たない。
+    /// </para>
+    /// <para>
+    /// 構成によらない条件のために読み飛ばしている分岐の中は見ない。
+    /// その分岐はどの構成でも読まれないので、中の条件を報告しても直す意味が無い。
+    /// </para>
+    /// </remarks>
     private bool NoteIfNeverTrue(ImmutableArray<ShaderSyntaxToken> line, ShaderSyntaxToken directive, int depth)
     {
         if (line.IsEmpty
@@ -75,9 +93,9 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    // 条件式が、宣言されたシンボルと定数だけでできているかを調べる。
-    // line は条件式の行。
-    // 現れるシンボル (名前順)。ほかの名前を含むか、シンボルが無いか多すぎれば null。
+    /// <summary>条件式が、宣言されたシンボルと定数だけでできているかを調べる。</summary>
+    /// <param name="line">条件式の行。</param>
+    /// <returns>現れるシンボル (名前順)。ほかの名前を含むか、シンボルが無いか多すぎれば <see langword="null"/>。</returns>
     private ImmutableArray<string>? ReadSymbolsOnly(ImmutableArray<ShaderSyntaxToken> line)
     {
         SortedSet<string> symbols = new(StringComparer.Ordinal);
@@ -100,13 +118,15 @@ internal sealed partial class ShaderPreprocessor
         return symbols.Count is > 0 and <= MaxNeverTrueSymbols ? [.. symbols] : null;
     }
 
-    // 条件式のシンボルを、その組での値に置き換える。
-    // line は条件式の行。
-    // symbols は現れるシンボル。
-    // mask は有効にするシンボルの印。symbols の順に 1 ビットずつ。
-    // 置き換えた行。
-    // defined(X) / defined X は定義されているかで 1 か 0 に、X だけなら値 (有効なら 1、無効なら 0) にする。どちらも同じ値になる。
-    // Unity は有効なシンボルを値 1 で定義し、未定義の名前は 0 として解かれる。
+    /// <summary>条件式のシンボルを、その組での値に置き換える。</summary>
+    /// <param name="line">条件式の行。</param>
+    /// <param name="symbols">現れるシンボル。</param>
+    /// <param name="mask">有効にするシンボルの印。<paramref name="symbols"/> の順に 1 ビットずつ。</param>
+    /// <returns>置き換えた行。</returns>
+    /// <remarks>
+    /// <c>defined(X)</c> / <c>defined X</c> は定義されているかで 1 か 0 に、<c>X</c> だけなら値 (有効なら 1、無効なら 0) にする。
+    /// どちらも同じ値になる。Unity は有効なシンボルを値 1 で定義し、未定義の名前は 0 として解かれる。
+    /// </remarks>
     private static ImmutableArray<ShaderSyntaxToken> SubstituteSymbols(
         ImmutableArray<ShaderSyntaxToken> line,
         ImmutableArray<string> symbols,

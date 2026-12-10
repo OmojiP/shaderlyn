@@ -14,8 +14,12 @@ public sealed class ShaderLabParserTests
     private static string Describe(ImmutableArray<Diagnostic> diagnostics)
         => string.Join("\n", diagnostics.Select(d => $"  {d.Location.LineSpan.Start} {d.GetMessage()}"));
 
-    // 正しい ShaderLab を構文エラーなしで解析できることを検証する。
-    // ラウンドトリップテストは「トークンを落としていない」ことしか示さない。正しい入力を正しく解釈できているかは、構文エラーが 0 件であることで確認する。この 2 つは別の性質であり、片方だけでは不十分である。
+    /// <summary>正しい ShaderLab を構文エラーなしで解析できることを検証する。</summary>
+    /// <remarks>
+    /// ラウンドトリップテストは「トークンを落としていない」ことしか示さない。
+    /// 正しい入力を正しく解釈できているかは、構文エラーが 0 件であることで確認する。
+    /// この 2 つは別の性質であり、片方だけでは不十分である。
+    /// </remarks>
     [Theory]
     [InlineData("UrpLit.shader")]
     [InlineData("BuiltInLegacy.shader")]
@@ -368,7 +372,7 @@ public sealed class ShaderLabErrorRecoveryTests
         Assert.NotEmpty(tree.Diagnostics);
     }
 
-    // 見た目では分からない先頭の文字 (BOM の無い UTF-16 の NUL、ゼロ幅空白) は、メッセージでその正体を伝える。
+    /// <summary>見た目では分からない先頭の文字 (BOM の無い UTF-16 の NUL、ゼロ幅空白) は、メッセージでその正体を伝える。</summary>
     [Theory]
     [InlineData("\0S\0h\0a\0d\0e\0r", "NUL 文字")]
     [InlineData("​Shader \"X\" { }", "U+200B")]

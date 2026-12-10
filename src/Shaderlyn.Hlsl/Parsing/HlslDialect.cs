@@ -175,11 +175,11 @@ public sealed record HlslLanguageFeatures(
     public static HlslLanguageFeatures All(IEnumerable<HlslDialect> dialects)
         => Combine(dialects, static (a, b) => a && b, seed: true);
 
-    // コンパイラと HLSL のバージョンごとの表を、項目ごとに組み合わせる。
-    // dialects はコンパイラと HLSL のバージョンの組。
-    // combine は組み合わせ方。
-    // seed は組が無いときの値。
-    // 表。
+    /// <summary>コンパイラと HLSL のバージョンごとの表を、項目ごとに組み合わせる。</summary>
+    /// <param name="dialects">コンパイラと HLSL のバージョンの組。</param>
+    /// <param name="combine">組み合わせ方。</param>
+    /// <param name="seed">組が無いときの値。</param>
+    /// <returns>表。</returns>
     private static HlslLanguageFeatures Combine(IEnumerable<HlslDialect> dialects, Func<bool, bool, bool> combine, bool seed)
     {
         ArgumentNullException.ThrowIfNull(dialects);

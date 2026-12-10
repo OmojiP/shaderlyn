@@ -8,9 +8,12 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// シンボルの宣言から分かる構成の制約の検証。
-// #pragma multi_compile _ _X _Y の _X と _Y は同時に有効にならない。#pragma multi_compile MODE_A MODE_B はどちらかが必ず有効になる。
-// これを知らないと、決して通らない分岐を検査して誤りを報告する。
+/// <summary>シンボルの宣言から分かる構成の制約の検証。</summary>
+/// <remarks>
+/// <c>#pragma multi_compile _ _X _Y</c> の <c>_X</c> と <c>_Y</c> は同時に有効にならない。
+/// <c>#pragma multi_compile MODE_A MODE_B</c> はどちらかが必ず有効になる。
+/// これを知らないと、決して通らない分岐を検査して誤りを報告する。
+/// </remarks>
 public sealed class SymbolConstraintsTests
 {
     private static readonly SymbolCondition X = SymbolCondition.Symbol("_X");
@@ -43,8 +46,8 @@ public sealed class SymbolConstraintsTests
         Assert.Equal(Z, XorY.Apply(X.And(Y).Or(Z)));
     }
 
-    // 制約から決まる部分を省いて短くすることを検証する。
-    // #pragma multi_compile _A _B と #pragma multi_compile _C _D は、どちらの行もちょうど 1 つが有効になる。
+    /// <summary>制約から決まる部分を省いて短くすることを検証する。</summary>
+    /// <remarks> <c>#pragma multi_compile _A _B</c> と <c>#pragma multi_compile _C _D</c> は、どちらの行もちょうど 1 つが有効になる。</remarks>
     [Fact]
     public void 必ずどれか1つが有効になる行の条件を短くする()
     {

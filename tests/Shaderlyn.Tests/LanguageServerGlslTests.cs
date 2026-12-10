@@ -2,8 +2,8 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-// VS Code 拡張の説明 (ホバー)・定義へ移動・補完・引数の案内を、GLSL のファイルで働かせたときの検証。
-// GLSL の型と組み込み (glslang から作った表) で答える。HLSL の型や組み込み関数 (float4、saturate) は出さない。
+/// <summary> VS Code 拡張の説明 (ホバー)・定義へ移動・補完・引数の案内を、GLSL のファイルで働かせたときの検証。</summary>
+/// <remarks> GLSL の型と組み込み (glslang から作った表) で答える。HLSL の型や組み込み関数 (<c>float4</c>、<c>saturate</c>) は出さない。</remarks>
 public sealed class LanguageServerGlslTests : IDisposable
 {
     private const string Shader = """
@@ -38,7 +38,7 @@ public sealed class LanguageServerGlslTests : IDisposable
         }
     }
 
-    // GLSL のファイルを開いた言語サーバーを用意する。
+    /// <summary>GLSL のファイルを開いた言語サーバーを用意する。</summary>
     private async Task<LanguageServerHarness> OpenAsync(string fileName = "Shader.frag", string text = Shader)
     {
         LanguageServerHarness harness = new(LanguageServer.DocumentUri.FromFilePath(Path.Combine(_workDirectory, fileName)));

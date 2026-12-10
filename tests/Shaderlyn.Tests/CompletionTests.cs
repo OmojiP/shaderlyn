@@ -8,11 +8,11 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// 補完の候補が、カーソルの位置で書けるものに限られることの検証。
-// 以前は . の直後かどうかしか見ず、# の後ろやコメントの中でも組み込み関数や型を出していた。
+/// <summary>補完の候補が、カーソルの位置で書けるものに限られることの検証。</summary>
+/// <remarks>以前は <c>.</c> の直後かどうかしか見ず、<c>#</c> の後ろやコメントの中でも組み込み関数や型を出していた。</remarks>
 public sealed class CompletionTests
 {
-    // カーソルの位置を表す目印。
+    /// <summary>カーソルの位置を表す目印。</summary>
     private const char Cursor = '|';
 
     [Theory]
@@ -171,8 +171,9 @@ public sealed class CompletionTests
         Assert.Contains(CompletionBuilder.Build(compilation, second), i => i.Label == "saturate");
     }
 
-    // HLSL 単体のファイルとして、目印の位置の候補を求める。
-    // lines はファイルの行。どれか 1 つに目印を含める。
+    /// <summary>HLSL 単体のファイルとして、目印の位置の候補を求める。</summary>
+    /// <param name="lines">ファイルの行。どれか 1 つに目印を含める。</param>
+    /// <returns>候補。</returns>
     private static ImmutableArray<CompletionItem> CompleteHlsl(params string[] lines)
     {
         string joined = string.Join("\n", lines);
@@ -184,9 +185,10 @@ public sealed class CompletionTests
         return CompletionBuilder.Build(compilation, offset);
     }
 
-    // 指定した環境の HLSL のファイルとして、目印の位置の候補を求める。
-    // environment は環境。
-    // lines はファイルの行。どれか 1 つに目印を含める。
+    /// <summary>指定した環境の HLSL のファイルとして、目印の位置の候補を求める。</summary>
+    /// <param name="environment">環境。</param>
+    /// <param name="lines">ファイルの行。どれか 1 つに目印を含める。</param>
+    /// <returns>候補。</returns>
     private static ImmutableArray<CompletionItem> CompleteHlsl(IHlslEnvironment environment, params string[] lines)
     {
         string joined = string.Join("\n", lines);

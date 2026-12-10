@@ -7,16 +7,32 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Cookbook;
 
-// 定数バッファの大きさを制限する。
-// これは見積もりである。HLSL の定数バッファは 16 バイトの区切りに詰められ、区切りをまたぐ要素は次の区切りへ送られる。配列と行列は要素ごとに区切りを占める。
-// その規則で数えるが、実際の大きさはコンパイラと対象環境で変わりうる。
-// 大きさの分からない型が 1 つでもあれば報告しない。構造体のメンバーや、展開されなかったマクロがそれにあたる。一部を飛ばして合計を出すと、小さすぎる見積もりを正しい数として示すことになる。
-// half は 4 バイトとして数える。多くの環境で float に昇格されるためである。
-// 構成ごとに見積もる。#ifdef _A と #else で書き分けたメンバーは、両方の分岐を並べた木には並んでいるが、同時には存在しない。
-// 構成ごとに存在するメンバーだけで見積もり、その最大を上限と比べる(Semantics.ShaderCompilation.TryEnumerateConfigurations)。
+/// <summary>定数バッファの大きさを制限する。</summary>
+/// <remarks>
+/// <para>
+/// これは見積もりである。
+/// HLSL の定数バッファは 16 バイトの区切りに詰められ、
+/// 区切りをまたぐ要素は次の区切りへ送られる。配列と行列は要素ごとに区切りを占める。
+/// その規則で数えるが、実際の大きさはコンパイラと対象環境で変わりうる。
+/// </para>
+/// <para>
+/// 大きさの分からない型が 1 つでもあれば報告しない。
+/// 構造体のメンバーや、展開されなかったマクロがそれにあたる。
+/// 一部を飛ばして合計を出すと、小さすぎる見積もりを正しい数として示すことになる。
+/// </para>
+/// <para>
+/// <c>half</c> は 4 バイトとして数える。多くの環境で <c>float</c> に昇格されるためである。
+/// </para>
+/// <para>
+/// 構成ごとに見積もる。
+/// <c>#ifdef _A</c> と <c>#else</c> で書き分けたメンバーは、両方の分岐を並べた木には並んでいるが、同時には存在しない。
+/// 構成ごとに存在するメンバーだけで見積もり、その最大を上限と比べる
+/// (<see cref="Semantics.ShaderCompilation.TryEnumerateConfigurations"/>)。
+/// </para>
+/// </remarks>
 public sealed class ConstantBufferSizeLimitAnalyzer(int maxBytes, params string[] bufferNames) : ShaderRuleAnalyzer
 {
-    // スカラー型 1 成分の大きさ。
+    /// <summary>スカラー型 1 成分の大きさ。</summary>
     private static readonly ImmutableDictionary<string, int> ScalarSizes =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
@@ -80,10 +96,10 @@ public sealed class ConstantBufferSizeLimitAnalyzer(int maxBytes, params string[
         });
     }
 
-    // 定数バッファの大きさを見積もる。
-    // fields は1 つの構成で存在するメンバー。
-    // bytes は見積もった大きさ。
-    // すべてのメンバーの大きさが分かれば true。
+    /// <summary>定数バッファの大きさを見積もる。</summary>
+    /// <param name="fields">1 つの構成で存在するメンバー。</param>
+    /// <param name="bytes">見積もった大きさ。</param>
+    /// <returns>すべてのメンバーの大きさが分かれば <see langword="true"/>。</returns>
     private static bool TryMeasure(IEnumerable<VariableDeclarationSyntax> fields, out int bytes)
     {
         bytes = 0;
@@ -127,10 +143,11 @@ public sealed class ConstantBufferSizeLimitAnalyzer(int maxBytes, params string[
         return true;
     }
 
-    // 型 1 つ分の大きさを求める。
-    // size は大きさ。
-    // wholeRegisters は16 バイトの区切りを占めるかどうか。
-    // 大きさが分かれば true。
+    /// <summary>型 1 つ分の大きさを求める。</summary>
+    /// <param name="typeName">型名。</param>
+    /// <param name="size">大きさ。</param>
+    /// <param name="wholeRegisters">16 バイトの区切りを占めるかどうか。</param>
+    /// <returns>大きさが分かれば <see langword="true"/>。</returns>
     private static bool TryMeasureType(string typeName, out int size, out bool wholeRegisters)
     {
         size = 0;
@@ -159,8 +176,8 @@ public sealed class ConstantBufferSizeLimitAnalyzer(int maxBytes, params string[
         return true;
     }
 
-    // 16 バイトの区切りへ切り上げる。
-    // value は切り上げる値。
-    // 切り上げた値。
+    /// <summary>16 バイトの区切りへ切り上げる。</summary>
+    /// <param name="value">切り上げる値。</param>
+    /// <returns>切り上げた値。</returns>
     private static int Align(int value) => (value + 15) / 16 * 16;
 }

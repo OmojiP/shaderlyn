@@ -8,11 +8,21 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 16 ビット・8 ビットの型を、保存にしか使えないときに計算に使っていないかを検査する (GL0001)。
-// glslang 16.6.0 の ParseHelper.cpp の requireFloat16Arithmetic / requireInt16Arithmetic / requireInt8Arithmetic の呼び出しを移したもの。
-// 保存用の拡張 (GL_EXT_shader_16bit_storage、GL_EXT_shader_8bit_storage) だけを有効にしているときは、16 ビット・8 ビットの型 (float16_t、i16vec2、uint8_t など) を uniform と buffer のブロックの中にしか置けない。
-// 変数の宣言、仮引数、組み込み関数の実引数と戻り値、[、2 つ以上の成分の選び出し、値の作成、構造体と配列の代入と return には、算術の拡張 (GL_EXT_shader_explicit_arithmetic_types など) が要る。
-// 型が分からない式は検査しない。
+/// <summary>
+/// 16 ビット・8 ビットの型を、保存にしか使えないときに計算に使っていないかを検査する (GL0001)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>requireFloat16Arithmetic</c> / <c>requireInt16Arithmetic</c> / <c>requireInt8Arithmetic</c> の呼び出しを移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 保存用の拡張 (<c>GL_EXT_shader_16bit_storage</c>、<c>GL_EXT_shader_8bit_storage</c>) だけを有効にしているときは、
+/// 16 ビット・8 ビットの型 (<c>float16_t</c>、<c>i16vec2</c>、<c>uint8_t</c> など) を uniform と buffer のブロックの中にしか置けない。
+/// 変数の宣言、仮引数、組み込み関数の実引数と戻り値、<c>[</c>、2 つ以上の成分の選び出し、値の作成、構造体と配列の代入と <c>return</c> には、
+/// 算術の拡張 (<c>GL_EXT_shader_explicit_arithmetic_types</c> など) が要る。
+/// </para>
+/// <para>
+/// 型が分からない式は検査しない。
+/// </para>
+/// </remarks>
 internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] Float16Extensions =
@@ -24,8 +34,10 @@ internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
     private static readonly string[] Int8Extensions =
         ["GL_EXT_shader_explicit_arithmetic_types", "GL_NV_gpu_shader5", "GL_EXT_shader_explicit_arithmetic_types_int8"];
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.NotAvailable];
 
     [Flags]
@@ -37,6 +49,7 @@ internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
         Int8 = 4,
     }
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -62,7 +75,7 @@ internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 1 つの木を検査する。
+    /// <summary>1 つの木を検査する。</summary>
     private sealed class Checker(
         GlslRequirements requirement,
         GlslTypeSystem types,
@@ -121,7 +134,7 @@ internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 組み込み関数の戻り値と実引数、16 ビット・8 ビットのベクトルの値の作成。
+        /// <summary>組み込み関数の戻り値と実引数、16 ビット・8 ビットのベクトルの値の作成。</summary>
         private void CheckCall(InvocationExpressionSyntax invocation, IdentifierExpressionSyntax callee)
         {
             ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
@@ -170,7 +183,7 @@ internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 構造体と配列を丸ごと代入するか返すとき (glslang の storage16BitAssignmentCheck)。
+        /// <summary>構造体と配列を丸ごと代入するか返すとき (glslang の storage16BitAssignmentCheck)。</summary>
         private void CheckWhole(ShaderSyntaxToken at, ExpressionSyntax expression, string op)
         {
             if ((TypeOf(expression) ?? BlockMemberType(expression)) is not { } type)
@@ -204,7 +217,7 @@ internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 型が含む 16 ビット・8 ビットの型。構造体はメンバーをたどる。
+        /// <summary>型が含む 16 ビット・8 ビットの型。構造体はメンバーをたどる。</summary>
         private Small Of(string type, int depth)
         {
             if (types.TryDescribeNumeric(type, out ShaderNumericShape shape))
@@ -236,7 +249,7 @@ internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
         private string? TypeOf(ExpressionSyntax expression)
             => binder.GetTypesByConfiguration(expression) is [{ Type: { } type }] ? type : null;
 
-        // ブロックのインスタンスのメンバーの型 (型の求め方がブロックのメンバーを引けないときのため)。
+        /// <summary>ブロックのインスタンスのメンバーの型 (型の求め方がブロックのメンバーを引けないときのため)。</summary>
         private string? BlockMemberType(ExpressionSyntax expression)
             => expression is MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax instance } member
                && BlockOf(instance.Name) is { } block
@@ -244,19 +257,19 @@ internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
                 ? field.Type.NameToken.Text
                 : null;
 
-        // インスタンスの名前からブロックの宣言を引く。
+        /// <summary>インスタンスの名前からブロックの宣言を引く。</summary>
         private StructDeclarationSyntax? BlockOf(string instance)
             => program.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>()
                 .FirstOrDefault(v => v.Name == instance && v.Parent is StructDeclarationSyntax { Keyword.Text: not "struct" })?.Parent as StructDeclarationSyntax;
 
-        // ブロックのインスタンスのメンバーで、配列のものか (b2.r)。ブロックの型は構造体として引けないので、ブロックの宣言を探す。
+        /// <summary>ブロックのインスタンスのメンバーで、配列のものか (b2.r)。ブロックの型は構造体として引けないので、ブロックの宣言を探す。</summary>
         private bool IsBlockArrayMember(MemberAccessExpressionSyntax member)
             => member.Target is IdentifierExpressionSyntax instance
                && program.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>()
                    .FirstOrDefault(v => v.Name == instance.Name && v.Parent is StructDeclarationSyntax { Keyword.Text: not "struct" }) is { Parent: StructDeclarationSyntax block }
                && block.Fields.SelectMany(f => f.Variables).FirstOrDefault(v => v.Name == member.NameToken.Text) is { IsArray: true };
 
-        // 添字を付けない配列の変数か、配列のメンバーか。
+        /// <summary>添字を付けない配列の変数か、配列のメンバーか。</summary>
         private bool IsArrayValue(ExpressionSyntax expression) => expression switch
         {
             ParenthesizedExpressionSyntax parenthesized => IsArrayValue(parenthesized.Expression),

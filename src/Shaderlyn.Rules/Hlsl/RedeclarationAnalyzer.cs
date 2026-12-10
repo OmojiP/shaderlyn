@@ -61,33 +61,42 @@ namespace Shaderlyn.Rules;
 /// </remarks>
 internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    // 構造体の宣言の形。関数の形 (仮引数の型の並び) や変数の形 (空) とは重ならない。
+    /// <summary>構造体の宣言の形。関数の形 (仮引数の型の並び) や変数の形 (空) とは重ならない。</summary>
     private const string StructShape = "<struct>";
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [HlslRuleDescriptors.Redeclaration];
 
-    // 1 つの宣言。
-    // Name は宣言している名前。
-    // Location は報告に使う位置。
-    // Condition はその宣言が存在する条件。
-    // Shape は同じ名前でも別のものとして扱う形。関数なら仮引数の型の並び。変数なら空。
-    // IsLoopVariable はfor の初期化で宣言した変数か。
-    // IsGlsl はGLSL の宣言か。
-    // IsFunction は関数 (プロトタイプを含む) か。
-    // SharesFunctionNames は変数と関数が同じ名前の空間にあるか。GLSL の 1.10 以外 (glslang は 1.10 だけ名前の空間を分ける。
-    // ShaderLang.cpp の setSeparateNameSpaces)。
-    // ReportAt は後の宣言として報告するときの位置。省けば Location。GLSL のブロックのインスタンスと名前の無いブロックのメンバーは、glslang と同じくブロックの名前の位置で報告する。
+    /// <summary>1 つの宣言。</summary>
+    /// <param name="Name">宣言している名前。</param>
+    /// <param name="Location">報告に使う位置。</param>
+    /// <param name="Condition">その宣言が存在する条件。</param>
+    /// <param name="Shape">同じ名前でも別のものとして扱う形。関数なら仮引数の型の並び。変数なら空。</param>
+    /// <param name="IsLoopVariable"><c>for</c> の初期化で宣言した変数か。</param>
+    /// <param name="IsGlsl">GLSL の宣言か。</param>
+    /// <param name="IsFunction">関数 (プロトタイプを含む) か。</param>
+    /// <param name="SharesFunctionNames">
+    /// 変数と関数が同じ名前の空間にあるか。GLSL の 1.10 以外 (glslang は 1.10 だけ名前の空間を分ける。ShaderLang.cpp の setSeparateNameSpaces)。
+    /// </param>
+    /// <param name="ReportAt">
+    /// 後の宣言として報告するときの位置。省けば <paramref name="Location"/>。
+    /// GLSL のブロックのインスタンスと名前の無いブロックのメンバーは、glslang と同じくブロックの名前の位置で報告する。
+    /// </param>
     private readonly record struct Declared(
         string Name,
         Location Location,
@@ -99,26 +108,32 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         bool SharesFunctionNames = false,
         Location? ReportAt = null);
 
-    // GLSL の関数の宣言だけ (プロトタイプ) の形の頭に付ける印。変数とだけぶつかる。
+    /// <summary>GLSL の関数の宣言だけ (プロトタイプ) の形の頭に付ける印。変数とだけぶつかる。</summary>
     private const string PrototypePrefix = "<prototype>";
 
-    // GLSL のブロックの名前の形の頭に付ける印。後ろに記憶域 (uniform など) を付ける。ブロックの名前どうしは、記憶域が同じときだけぶつかる (SameName)。
+    /// <summary> GLSL のブロックの名前の形の頭に付ける印。後ろに記憶域 (uniform など) を付ける。ブロックの名前どうしは、記憶域が同じときだけぶつかる (SameName)。</summary>
     private const string BlockPrefix = "<block>";
 
-    // シンボルを有効にして展開した木 (バリアント) で見つかった宣言。
-    // EnabledSymbols は有効にしたシンボル。
-    // DeclarationStarts はその木にある宣言の名前の位置。
+    /// <summary>シンボルを有効にして展開した木 (バリアント) で見つかった宣言。</summary>
+    /// <param name="EnabledSymbols">有効にしたシンボル。</param>
+    /// <param name="DeclarationStarts">その木にある宣言の名前の位置。</param>
     private readonly record struct AnalyzedConfiguration(
         ImmutableArray<string> EnabledSymbols,
         HashSet<(string File, int Start)> DeclarationStarts);
 
-    // 宣言の位置を、ファイルとファイルの中の位置の組で表す。
-    // location は宣言の位置。
-    // 位置の組。
-    // 位置だけではファイルを見分けられない。取り込んだヘッダの関数の開き波括弧が、別のファイルの関数と同じ位置にあると、両方の局所変数を同じ範囲のものとして突き合わせてしまう。
-    // Unreal Engine のシェーダーのように、報告するヘッダが多い環境で起きていた(SobolRandom.ush の Result を、別のファイルの関数の Result と重複していると報告した)。
+    /// <summary>宣言の位置を、ファイルとファイルの中の位置の組で表す。</summary>
+    /// <param name="location">宣言の位置。</param>
+    /// <returns>位置の組。</returns>
+    /// <remarks>
+    /// 位置だけではファイルを見分けられない。
+    /// 取り込んだヘッダの関数の開き波括弧が、別のファイルの関数と同じ位置にあると、
+    /// 両方の局所変数を同じ範囲のものとして突き合わせてしまう。
+    /// Unreal Engine のシェーダーのように、報告するヘッダが多い環境で起きていた
+    /// (SobolRandom.ush の <c>Result</c> を、別のファイルの関数の <c>Result</c> と重複していると報告した)。
+    /// </remarks>
     private static (string File, int Start) KeyOf(Location location) => (location.FilePath, location.Span.Start);
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         ConditionMap condition = compilation.GetConditionMap();
@@ -314,11 +329,12 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 宣言 1 つを、名前と形に分解する。
-    // condition は出現条件の索引。
-    // glsl はGLSL の宣言か。
-    // sharesFunctionNames は変数と関数が同じ名前の空間にあるか。
-    // 分解した宣言。対象外なら空。
+    /// <summary>宣言 1 つを、名前と形に分解する。</summary>
+    /// <param name="declaration">対象の宣言。</param>
+    /// <param name="condition">出現条件の索引。</param>
+    /// <param name="glsl">GLSL の宣言か。</param>
+    /// <param name="sharesFunctionNames">変数と関数が同じ名前の空間にあるか。</param>
+    /// <returns>分解した宣言。対象外なら空。</returns>
     private static IEnumerable<Declared> Describe(
         DeclarationSyntax declaration,
         ConditionMap condition,
@@ -445,7 +461,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 名前の無いブロックの記憶域。layout(…) の外の最後の修飾子。
+    /// <summary>名前の無いブロックの記憶域。<c>layout(…)</c> の外の最後の修飾子。</summary>
     private static string StorageOf(ImmutableArray<ShaderSyntaxToken> modifiers)
     {
         int depth = 0;
@@ -469,20 +485,23 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         return storage;
     }
 
-    // 関数を、多重定義として区別する形で表す。
-    // 仮引数の型を並べた文字列。
-    // 型引数 (TLaneVector2D<half, 3, …> と <half, 1, …>) と配列の次元 (Complex a[N] と Complex a[2][N]) が違えば別の多重定義である。
-    // 型の名前だけで比べると、Unreal Engine の TSR や FFT のシェーダーを重複と報告していた。
+    /// <summary>関数を、多重定義として区別する形で表す。</summary>
+    /// <returns>仮引数の型を並べた文字列。</returns>
+    /// <remarks>
+    /// 型引数 (<c>TLaneVector2D&lt;half, 3, …&gt;</c> と <c>&lt;half, 1, …&gt;</c>) と配列の次元 (<c>Complex a[N]</c> と <c>Complex a[2][N]</c>) が
+    /// 違えば別の多重定義である。型の名前だけで比べると、Unreal Engine の TSR や FFT のシェーダーを重複と報告していた。
+    /// </remarks>
     private static string DescribeShape(FunctionDeclarationSyntax function)
         => string.Join(",", function.ParameterList.Select(p => p.Type.OverloadShape + new string('#', p.ArrayDimensions)));
 
-    // 同じ名前の宣言をつき合わせて報告する。
-    // condition は出現条件の索引。
-    // declarations は同じ名前の宣言。
-    // configurations はこのブロックを構成を決めて展開した木。
-    // fileOrder はファイルが現れた順。別のファイルの宣言は、先に現れたファイルのものを先とする。
-    // reported は既に報告した位置。
-    // 3 つ以上あるときは、先に書かれたものとの組を 1 つだけ報告する。先の宣言が別のファイルにあれば、行番号にファイル名を添える。同じ誤りを組み合わせの数だけ並べても読みにくくなるだけである。
+    /// <summary>同じ名前の宣言をつき合わせて報告する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="condition">出現条件の索引。</param>
+    /// <param name="declarations">同じ名前の宣言。</param>
+    /// <param name="configurations">このブロックを構成を決めて展開した木。</param>
+    /// <param name="fileOrder">ファイルが現れた順。別のファイルの宣言は、先に現れたファイルのものを先とする。</param>
+    /// <param name="reported">既に報告した位置。</param>
+    /// <remarks> 3 つ以上あるときは、先に書かれたものとの組を 1 つだけ報告する。先の宣言が別のファイルにあれば、行番号にファイル名を添える。同じ誤りを組み合わせの数だけ並べても読みにくくなるだけである。</remarks>
     private static void Report(
         SyntaxTreeAnalysisContext context,
         ConditionMap condition,
@@ -537,8 +556,11 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 2 つの宣言が、同じ名前として重なるか。形が同じなら重なる (GLSL のプロトタイプどうしは除く)。
-    // GLSL では、関数の外の変数と関数 (プロトタイプを含む) も重なる (glslang の「redefinition」)。GLSL のブロックの名前は、記憶域の違うブロックの名前とは重ならず、変数と関数とは重なる。
+    /// <summary>
+    /// 2 つの宣言が、同じ名前として重なるか。形が同じなら重なる (GLSL のプロトタイプどうしは除く)。
+    /// GLSL では、関数の外の変数と関数 (プロトタイプを含む) も重なる (glslang の「redefinition」)。
+    /// GLSL のブロックの名前は、記憶域の違うブロックの名前とは重ならず、変数と関数とは重なる。
+    /// </summary>
     private static bool SameName(Declared earlier, Declared later)
     {
         static bool IsVariable(Declared declared) => !declared.IsFunction && declared.Shape != StructShape;
@@ -635,9 +657,10 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
         return !expanded;
     }
 
-    // その構成で条件が成り立つかを判定する。
-    // enabledSymbols は有効にしたシンボル。ほかのシンボルは無いものとする。
-    // 成り立つなら true。
+    /// <summary>その構成で条件が成り立つかを判定する。</summary>
+    /// <param name="condition">対象の条件。</param>
+    /// <param name="enabledSymbols">有効にしたシンボル。ほかのシンボルは無いものとする。</param>
+    /// <returns>成り立つなら <see langword="true"/>。</returns>
     private static bool IsSatisfiedBy(SymbolCondition condition, ImmutableArray<string> enabledSymbols)
     {
         SymbolCondition assignment = SymbolCondition.Always;

@@ -2,17 +2,32 @@ using Shaderlyn.LanguageServer;
 
 namespace Shaderlyn.Tests;
 
-// LSP の URI とファイルパスの変換の検証。
-// 同じファイルを指す URI の書き方は 1 つではない。ここを取り違えると、開いているファイルへ飛んだつもりが実在しないパスの新しいタブを開くことになる。
-// 画面には「ファイルが見つからなかったため、エディターを開くことができませんでした」とだけ出て、原因はどこにも表示されない。
-// ドライブ文字の検証は Windows でだけ行う。c:\Users\... は Unix では相対パスであり、Path.GetFullPath(string) が現在のフォルダーを前に付けてしまう。
-// 検証したい挙動とは無関係な理由で落ちる。Unix 側の経路は UnixOnlyFactAttribute の付いたテストで確かめる。
+/// <summary> LSP の URI とファイルパスの変換の検証。</summary>
+/// <remarks>
+/// <para>
+/// 同じファイルを指す URI の書き方は 1 つではない。
+/// ここを取り違えると、開いているファイルへ飛んだつもりが
+/// 実在しないパスの新しいタブを開くことになる。
+/// 画面には「ファイルが見つからなかったため、エディターを開くことができませんでした」とだけ出て、
+/// 原因はどこにも表示されない。
+/// </para>
+/// <para>
+/// ドライブ文字の検証は Windows でだけ行う。
+/// <c>c:\Users\...</c> は Unix では相対パスであり、
+/// <see cref="Path.GetFullPath(string)"/> が現在のフォルダーを前に付けてしまう。
+/// 検証したい挙動とは無関係な理由で落ちる。
+/// Unix 側の経路は <see cref="UnixOnlyFactAttribute"/> の付いたテストで確かめる。
+/// </para>
+/// </remarks>
 public sealed class DocumentUriTests
 {
-    // 区切り文字の違いを吸収して比べられる形にする。
-    // 区切りをスラッシュに揃えたパス。
-    // DocumentUri.ToFilePath(string?) は区切りを正規化しない。Uri.LocalPath が返したものを、先頭のスラッシュだけ落として返す。
-    // 正規化まで求めると、OS ごとに違う結果を期待することになる。
+    /// <summary>区切り文字の違いを吸収して比べられる形にする。</summary>
+    /// <returns>区切りをスラッシュに揃えたパス。</returns>
+    /// <remarks>
+    /// <see cref="DocumentUri.ToFilePath(string?)"/> は区切りを正規化しない。
+    /// <see cref="Uri.LocalPath"/> が返したものを、先頭のスラッシュだけ落として返す。
+    /// 正規化まで求めると、OS ごとに違う結果を期待することになる。
+    /// </remarks>
     private static string Normalize(string path) => path.Replace('\\', '/');
 
     [Theory]

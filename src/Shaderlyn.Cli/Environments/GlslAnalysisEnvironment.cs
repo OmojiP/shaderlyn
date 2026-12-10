@@ -7,15 +7,21 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-// GLSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
-// 設定ファイルの symbols: を構成の軸にする (HLSL の環境と同じ書き方)。units: は読まない。
-// ステージ・エントリポイント・言語のバージョンは、ファイルの拡張子と #version で決まる (GlslEnvironment)。
-// ルールは、GLSL で確かめたものだけが働く (Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesGlsl)。
-// C 系の言語に共通のルール (CF) は働き、HLSL にしか無いルール (HL) は働かない。
-// configuration は設定ファイルの内容。
+/// <summary> GLSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
+/// <remarks>
+/// <para>
+/// 設定ファイルの <c>symbols:</c> を構成の軸にする (HLSL の環境と同じ書き方)。<c>units:</c> は読まない。
+/// ステージ・エントリポイント・言語のバージョンは、ファイルの拡張子と <c>#version</c> で決まる (<see cref="GlslEnvironment"/>)。
+/// </para>
+/// <para>
+/// ルールは、GLSL で確かめたものだけが働く (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesGlsl"/>)。
+/// C 系の言語に共通のルール (CF) は働き、HLSL にしか無いルール (HL) は働かない。
+/// </para>
+/// </remarks>
+/// <param name="configuration">設定ファイルの内容。</param>
 internal sealed class GlslAnalysisEnvironment(ShaderlynConfiguration configuration) : IAnalysisEnvironment
 {
-    // GLSL のステージを表す拡張子と、取り込まれる側の .glsl。
+    /// <summary>GLSL のステージを表す拡張子と、取り込まれる側の <c>.glsl</c>。</summary>
     public static ImmutableArray<string> Extensions { get; } =
     [
         ".vert", ".frag", ".comp", ".geom", ".tesc", ".tese",
@@ -32,14 +38,19 @@ internal sealed class GlslAnalysisEnvironment(ShaderlynConfiguration configurati
         AutoMapBindings = configuration.GlslAutoMapBindings,
     });
 
+    /// <inheritdoc/>
     public string Name => GlslEnvironment.EnvironmentName;
 
+    /// <inheritdoc/>
     public string DisplayName => "GLSL";
 
+    /// <inheritdoc/>
     public ImmutableArray<string> DefaultExtensions => Extensions;
 
+    /// <inheritdoc/>
     public IShaderEnvironment ShaderEnvironment => _environment;
 
+    /// <inheritdoc/>
     public PreparedFile Prepare(SourceText text, SemanticsOptions? semantics, AnalysisTimings? timings)
     {
         ArgumentNullException.ThrowIfNull(text);

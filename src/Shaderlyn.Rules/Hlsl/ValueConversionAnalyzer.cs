@@ -11,24 +11,31 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-// 代入・初期化・戻り値の型変換を検査する。単一の構文木で型を特定できない場合は、構成ごとに評価する。
+/// <summary>代入・初期化・戻り値の型変換を検査する。</summary>
+/// <remarks>単一の構文木で型を特定できない場合は、構成ごとに型を評価する。</remarks>
 internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
+    /// <summary>値を返さない関数の戻り値の型名。</summary>
     private const string VoidTypeName = "void";
 
-    // 解析中は構造体の参照が循環しうるため、深さの上限で成分数の集計を打ち切る。
+    /// <summary>解析中は構造体の参照が循環しうるため、深さの上限で成分数の集計を打ち切る。</summary>
     private const int MaxStructDepth = 8;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [
         HlslRuleDescriptors.ValueNotConvertible,
@@ -40,11 +47,13 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CompilationUnitSyntax, HashSet<string>> ConstructedTypes = [];
 
+    /// <summary>Slang の、__init を書いた構造体の名前 (ファイルごとに 1 度だけ集める)。</summary>
     private static HashSet<string> SlangConstructedTypes(CompilationUnitSyntax root)
         => ConstructedTypes.GetValue(root, r => [.. r.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>()
             .Where(s => s.NameToken is not null && s.Members.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == "__init"))
             .Select(s => s.NameToken!.Text)]);
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じ位置の条件付き診断は、Pass や構成をまたいで統合する。
@@ -86,7 +95,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 関数本体の初期化、代入、戻り値を検査する。
+    /// <summary>関数本体の初期化、代入、戻り値を検査する。</summary>
     private static void AnalyzeFunction(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -125,7 +134,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 別々の構成に属する return を同時に評価すると、値を返さない経路を見逃す。
+    /// <summary>別々の構成に属する return を同時に評価すると、値を返さない経路を見逃す。</summary>
     private static void AnalyzeReturnPaths(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -172,7 +181,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             when => [name, returnType, when.IsAlways ? string.Empty : $" (構成：{when} のとき)"]);
     }
 
-    // #error に到達した構成はコンパイルできないため、戻り値の欠落を報告しない (Unreal の PostfilterInput)。
+    /// <summary>#error に到達した構成はコンパイルできないため、戻り値の欠落を報告しない (Unreal の PostfilterInput)。</summary>
     private static bool ReachesErrorInside(AnalyzedProgram program, BlockStatementSyntax body)
     {
         ImmutableArray<Location> errors = program.Tree.PreprocessResult.ReachedErrorDirectives;
@@ -187,6 +196,12 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                                    && error.Span.End <= location.Span.End);
     }
 
+    /// <summary>値を返さずに終わる経路がある構成を求める。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">関数がある木。</param>
+    /// <param name="function">関数。関数自身が存在しない構成は数えない。</param>
+    /// <param name="body">関数の本体。</param>
+    /// <returns>そういう構成の条件。どの構成でも必ず返すなら <see langword="null"/>。</returns>
     private static SymbolCondition? FindConfigurationsWithoutReturn(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -252,6 +267,15 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             : failed == configurations.Length ? SymbolCondition.Always : compilation.GetConditionMap().Simplify(missing);
     }
 
+    /// <summary>初期化子を検査する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">宣言がある木。</param>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="declaration">検査する宣言。</param>
+    /// <param name="structs">このシェーダーが書いた構造体。</param>
+    /// <param name="reported">報告済みの位置。</param>
     private static void AnalyzeInitializers(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -312,8 +336,8 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // glslang の convertInitializerList に従い、行列は列、構造体はメンバーごとに入れ子を検査する。
-    // arrayLength の -1 は非配列、-2 は長さ不明。
+    /// <summary>glslang の convertInitializerList に従い、行列は列、構造体はメンバーごとに入れ子を検査する。</summary>
+    /// <remarks>arrayLength の -1 は非配列、-2 は長さ不明。</remarks>
     private static (InitializerListExpressionSyntax List, int Wrote, int Need, string What)? FindGlslListMismatch(
         GlslTypeSystem types,
         IReadOnlyDictionary<string, StructDeclarationSyntax> structs,
@@ -402,8 +426,8 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    // HLSL の波括弧初期化は、入れ子やベクトルを成分に展開し、同じ構成に存在する要素とメンバーを比較する。
-    // メンバーと要素で分岐の展開方法が異なる場合があるため、この木が表す構成だけを検査する。
+    /// <summary>HLSL の波括弧初期化は、入れ子やベクトルを成分に展開し、同じ構成に存在する要素とメンバーを比較する。</summary>
+    /// <remarks>メンバーと要素で分岐の展開方法が異なる場合があるため、この木が表す構成だけを検査する。</remarks>
     private static void CheckInitializerList(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -499,6 +523,13 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             => counts.Where(pair => pair.Key.IsSatisfiedBy(enabled.Contains)).Sum(pair => pair.Value);
     }
 
+    /// <summary>代入先が必要とする成分の個数を求める。</summary>
+    /// <param name="types">型を尋ねる先。</param>
+    /// <param name="conditions">ノードの出現条件。</param>
+    /// <param name="declaration">対象の宣言。</param>
+    /// <param name="variable">対象の宣言子。</param>
+    /// <param name="structs">このシェーダーが書いた構造体。</param>
+    /// <returns>出現条件ごとの必要な個数。求められない場合は <see langword="null"/>。</returns>
     private static Dictionary<SymbolCondition, int>? CountRequiredComponents(
         ShaderTypeSystem types,
         ConditionMap conditions,
@@ -524,6 +555,17 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         return perElement.ToDictionary(pair => pair.Key, pair => pair.Value * length);
     }
 
+    /// <summary>要素 1 つ分の成分の個数を求める。</summary>
+    /// <param name="types">型を尋ねる先。</param>
+    /// <param name="conditions">ノードの出現条件。</param>
+    /// <param name="typeName">要素の型名。</param>
+    /// <param name="structs">このシェーダーが書いた構造体。</param>
+    /// <returns>出現条件ごとの個数。求められない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 構造体はメンバーを平らにして数える。
+    /// HLSL の波括弧による初期化は、構造体でも成分の個数がちょうど一致していなければならない。
+    /// 入れ子の構造体もたどる。たどれない型が 1 つでもあれば数えない。
+    /// </remarks>
     private static Dictionary<SymbolCondition, int>? CountElementComponents(
         ShaderTypeSystem types,
         ConditionMap conditions,
@@ -531,7 +573,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         IReadOnlyDictionary<string, StructDeclarationSyntax> structs)
         => CountElementComponents(types, conditions, typeName, structs, depth: 0);
 
-    // 入れ子の構造体も展開し、条件ごとの成分数を集計する。
+    /// <summary>入れ子の構造体も展開し、条件ごとの成分数を集計する。</summary>
     private static Dictionary<SymbolCondition, int>? CountElementComponents(
         ShaderTypeSystem types,
         ConditionMap conditions,
@@ -600,6 +642,12 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         return counts;
     }
 
+    /// <summary>波括弧の中に書かれた成分の個数を数える。</summary>
+    /// <param name="conditions">ノードの出現条件。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="list">対象の初期化子リスト。</param>
+    /// <returns>出現条件ごとの個数。1 つでも型が分からない要素があれば <see langword="null"/>。</returns>
+    /// <remarks>代入先のメンバーと同じく、条件ごとに分けて数える。</remarks>
     private static Dictionary<SymbolCondition, int>? CountWrittenComponents(
         ConditionMap conditions,
         ExpressionTypeBinder binder,
@@ -648,6 +696,26 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         return counts;
     }
 
+    /// <summary>代入を検査する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="assignment">検査する代入。</param>
+    /// <param name="reported">報告済みの位置。</param>
+    /// <remarks>
+    /// <para>
+    /// 複合代入 (<c>+=</c> など) も、右辺を左辺の型へ変換してから演算する。
+    /// 判定は単純代入と同じでよい。
+    /// ただし右辺がスカラーなら各成分に配られ、GLSL の <c>*=</c> の右辺の行列は行列の積になるので、変換の判定をしない
+    /// (<see cref="IsDistributedOperand"/>)。GLSL はスカラーをベクトルへ変換しないので、単純代入と同じ判定では誤りになる。
+    /// </para>
+    /// <para>
+    /// 代入先の型が構成によって変わるなら、構成ごとに両辺の型を求めて判定する。
+    /// 以前は代入先の型が決まらないと、そこで検査をやめていた。
+    /// <c>#if _A</c> で <c>float a</c>、<c>#elif _B</c> で <c>float3 a</c> と宣言した名前へ
+    /// <c>a = float4(...)</c> と代入すると、どちらの構成でも成分が落ちるのに何も報告しなかった。
+    /// </para>
+    /// </remarks>
     private static void AnalyzeAssignment(
         SyntaxTreeAnalysisContext context,
         ConditionMap conditions,
@@ -669,7 +737,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         Check(context, conditions, binder, assignment.Right, targetType, targetType, reported);
     }
 
-    // GLSL のスカラーや行列の演算を単純代入と同じ変換規則で検査すると、誤検出になる。
+    /// <summary>GLSL のスカラーや行列の演算を単純代入と同じ変換規則で検査すると、誤検出になる。</summary>
     private static bool IsDistributedOperand(ExpressionTypeBinder binder, AssignmentExpressionSyntax assignment)
     {
         if (assignment.OperatorToken.Kind == ShaderSyntaxKind.EqualsToken
@@ -684,8 +752,8 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                    && binder.TypeSystem.MultipliesMatricesAlgebraically);
     }
 
-    // 両辺を同じ構成で評価するため、構成の列挙に両辺の条件を使用する。
-    // コンパイルエラーを警告で隠さないよう、成分の切り捨てより変換不能を優先する。
+    /// <summary>両辺を同じ構成で評価するため、構成の列挙に両辺の条件を使用する。</summary>
+    /// <remarks>コンパイルエラーを警告で隠さないよう、成分の切り捨てより変換不能を優先する。</remarks>
     private static void AnalyzeAssignmentByConfiguration(
         SyntaxTreeAnalysisContext context,
         ConditionMap conditions,
@@ -747,14 +815,14 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 型システムはファイル全体の拡張を参照するため、使用箇所で GL_EXT_shader_implicit_conversions が有効かも確認する。
+    /// <summary>型システムはファイル全体の拡張を参照するため、使用箇所で GL_EXT_shader_implicit_conversions が有効かも確認する。</summary>
     private static bool IsConvertibleAt(ExpressionTypeBinder binder, string? valueType, string? targetType, ShaderSyntaxNode at)
         => binder.TypeSystem.IsConvertible(valueType, targetType)
            && !(binder.TypeSystem is GlslTypeSystem glsl && glsl.NeedsImplicitConversionsExtension(valueType, targetType)
                 && at.DescendantTokens().FirstOrDefault() is { } token
                 && !new Glsl.GlslExtensionTimeline(binder.Program.Tree).IsOn("GL_EXT_shader_implicit_conversions", token));
 
-    // 暗黙の型変換と、変換で失われる成分を検査する。
+    /// <summary>暗黙の型変換と、変換で失われる成分を検査する。</summary>
     private static void Check(
         SyntaxTreeAnalysisContext context,
         ConditionMap conditions,
@@ -813,13 +881,13 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             HlslRuleDescriptors.ValueNotConvertible, location, target, valueType, string.Empty));
     }
 
-    // Convertible が true の場合は成分の切り捨て、false の場合は変換不能。
+    /// <summary>Convertible が true の場合は成分の切り捨て、false の場合は変換不能。</summary>
     private readonly record struct ConfigurationFinding(
         SymbolCondition Assumption,
         string ValueType,
         bool Convertible);
 
-    // 同じ箇所の診断は 1 件に絞る。変換不能を優先し、該当しなければ成分が失われる構成を返す。
+    /// <summary>同じ箇所の診断は 1 件に絞る。変換不能を優先し、該当しなければ成分が失われる構成を返す。</summary>
     private static ConfigurationFinding? FindByConfiguration(
         ConditionMap conditions,
         ExpressionTypeBinder binder,
@@ -849,19 +917,29 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         return truncating;
     }
 
+    /// <summary>構成を文言にする。</summary>
+    /// <param name="assumption">対象の構成。</param>
+    /// <returns>画面に出す文字列。</returns>
     private static string DescribeAssumption(SymbolCondition assumption)
         => assumption.IsAlways ? "どの構成でも" : $"構成：{assumption} のとき";
 
-    // 診断文の長さを抑えるため、名前で参照できる値だけを表示する。
+    /// <summary>診断文の長さを抑えるため、名前で参照できる値だけを表示する。</summary>
     private static string DescribeValue(ExpressionSyntax value)
         => value is IdentifierExpressionSyntax identifier ? $"'{identifier.Name}'" : "この値";
 
-    // BothBranchConsistencyTests.WithoutAssumptionNote は、この書式の注記を除いて診断を比較する。
+    /// <summary>BothBranchConsistencyTests.WithoutAssumptionNote は、この書式の注記を除いて診断を比較する。</summary>
     private static string DescribeNote(ConfigurationFinding finding)
         => finding.Assumption.IsAlways
             ? string.Empty
             : $"構成：{finding.Assumption} のとき、この式は {finding.ValueType} です。";
 
+    /// <summary><c>return</c> を検査する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="function">囲んでいる関数。</param>
+    /// <param name="statement">検査する <c>return</c>。</param>
+    /// <param name="reported">報告済みの位置。</param>
     private static void AnalyzeReturn(
         SyntaxTreeAnalysisContext context,
         ConditionMap conditions,
@@ -921,19 +999,22 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         Report(context, function.Name, returnType, $"{valueType} を返しています", location);
     }
 
-    // glslang はサンプラーなどの組み込み型を同じ型にしか渡せない。型システムでは判断できないためここで検査する。
+    /// <summary>glslang はサンプラーなどの組み込み型を同じ型にしか渡せない。型システムでは判断できないためここで検査する。</summary>
     private static bool IsGlslOpaqueMismatch(ShaderTypeSystem types, string valueType, string targetType)
         => types is GlslTypeSystem
            && !string.Equals(valueType, targetType, StringComparison.Ordinal)
            && (IsOpaque(valueType) || IsOpaque(targetType));
 
+    /// <summary>GLSL の組み込みの、サンプラー・イメージ・テクスチャ・<c>subpassInput</c>・<c>atomic_uint</c> の型の名前か。</summary>
+    /// <param name="name">型の名前。</param>
+    /// <returns>そうなら <see langword="true"/>。</returns>
     private static bool IsOpaque(string name)
         => GlslKeywords.IsBuiltInType(name)
            && (name == "atomic_uint" || name.Contains("sampler", StringComparison.Ordinal) || name.Contains("image", StringComparison.Ordinal)
                || name.Contains("texture", StringComparison.Ordinal) || name.Contains("subpassInput", StringComparison.Ordinal));
 
-    // 変換不能は構成ごとに展開した場合と同じ return の位置に報告する (BothBranchConsistencyTests)。
-    // CF0413 は展開した場合に報告されないため、式の位置を使用する。
+    /// <summary>変換不能は構成ごとに展開した場合と同じ return の位置に報告する (BothBranchConsistencyTests)。</summary>
+    /// <remarks>CF0413 は展開した場合に報告されないため、式の位置を使用する。</remarks>
     private static void AnalyzeReturnByConfiguration(
         SyntaxTreeAnalysisContext context,
         ConditionMap conditions,
@@ -980,6 +1061,13 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary><c>return</c> の食い違いを報告する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="name">関数の名前。</param>
+    /// <param name="returnType">戻り値の型。</param>
+    /// <param name="reason">食い違いの中身。</param>
+    /// <param name="location">報告位置。</param>
+    /// <param name="note">「どの構成でそうなるか」の注記。構成によらない場合は空。</param>
     private static void Report(
         SyntaxTreeAnalysisContext context,
         string name,
@@ -990,7 +1078,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         => context.ReportDiagnostic(Diagnostic.Create(
             HlslRuleDescriptors.ReturnNotConvertible, location, name, returnType, reason, note));
 
-    // 同じ木の宣言から収集し、別の構成のメンバーを数える誤検出を防ぐ。
+    /// <summary>同じ木の宣言から収集し、別の構成のメンバーを数える誤検出を防ぐ。</summary>
     private static ProgramStructs CollectStructs(
         ShaderCompilation compilation,
         AnalyzedProgram program)
@@ -1020,14 +1108,14 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         return new ProgramStructs(structs, copies);
     }
 
-    // 分岐間で同じヘッダが現れる場合、同名の構造体をすべて保持し、初期化子の条件に合う宣言を選ぶ。
-    // HDRP の ACES.hlsl では名前だけで選ぶと、別の条件のメンバー数で初期化子を検査していた (CF0412)。
+    /// <summary>分岐間で同じヘッダが現れる場合、同名の構造体をすべて保持し、初期化子の条件に合う宣言を選ぶ。</summary>
+    /// <remarks>HDRP の ACES.hlsl では名前だけで選ぶと、別の条件のメンバー数で初期化子を検査していた (CF0412)。</remarks>
     private sealed record ProgramStructs(
         Dictionary<string, StructDeclarationSyntax> Named,
         Dictionary<string, List<StructDeclarationSyntax>> Copies)
     {
-        // 初期化子の条件を包含する最後の宣言を優先し、次に条件が重なる最後の宣言を選ぶ。
-        // インクルードガードなどで省略した取り込みの条件が加わると、複製の条件が重なることがある。
+        /// <summary>初期化子の条件を包含する最後の宣言を優先し、次に条件が重なる最後の宣言を選ぶ。</summary>
+        /// <remarks>インクルードガードなどで省略した取り込みの条件が加わると、複製の条件が重なることがある。</remarks>
         public IReadOnlyDictionary<string, StructDeclarationSyntax> For(VariableDeclarationSyntax declaration, ConditionMap conditions)
         {
             if (Copies.Count == 0)
@@ -1073,10 +1161,13 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return chosen;
         }
 
+        /// <summary>宣言の条件ごとの、選んだ写し (<see cref="For"/>)。</summary>
         private readonly Dictionary<SymbolCondition, IReadOnlyDictionary<string, StructDeclarationSyntax>> _chosen = [];
 
+        /// <summary>写しの出現条件。</summary>
         private readonly Dictionary<StructDeclarationSyntax, SymbolCondition> _present = new(ReferenceEqualityComparer.Instance);
 
+        /// <summary>写しの出現条件を、1 度だけ求める。</summary>
         private SymbolCondition PresentCondition(StructDeclarationSyntax structure, ConditionMap conditions)
         {
             if (!_present.TryGetValue(structure, out SymbolCondition present))

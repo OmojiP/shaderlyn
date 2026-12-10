@@ -41,12 +41,14 @@ public static partial class UnrealVertexFactories
     /// <summary>軸の値が決まらないとき (パーミュテーションを軸にしない解析) に使う頂点ファクトリ。静的メッシュのもの。</summary>
     public const string DefaultName = "FLocalVertexFactory";
 
-    // C++ のコードから頂点ファクトリの登録を集める。
-    // text はファイルの中身。フラグをマクロで書いた登録 (NIAGARA_MESH_VF_FLAGS) の定義を引く。
-    // code はコメントとマクロの定義を除いたコード。
-    // found は集める先。名前から頂点ファクトリ。
-    // スキンメッシュの頂点ファクトリ (IMPLEMENT_GPUSKINNING_VERTEX_FACTORY_TYPE) は、骨の影響数の 2 通りの型を作る。
-    // 名前は TGPUSkinVertexFactoryDefault と …Unlimited で (C++ が FName で比べる名前)、フラグに SupportsPrimitiveIdStream が付く。
+    /// <summary>C++ のコードから頂点ファクトリの登録を集める。</summary>
+    /// <param name="text">ファイルの中身。フラグをマクロで書いた登録 (<c>NIAGARA_MESH_VF_FLAGS</c>) の定義を引く。</param>
+    /// <param name="code">コメントとマクロの定義を除いたコード。</param>
+    /// <param name="found">集める先。名前から頂点ファクトリ。</param>
+    /// <remarks>
+    /// スキンメッシュの頂点ファクトリ (<c>IMPLEMENT_GPUSKINNING_VERTEX_FACTORY_TYPE</c>) は、骨の影響数の 2 通りの型を作る。
+    /// 名前は <c>TGPUSkinVertexFactoryDefault</c> と <c>…Unlimited</c> で (C++ が <c>FName</c> で比べる名前)、フラグに <c>SupportsPrimitiveIdStream</c> が付く。
+    /// </remarks>
     internal static void Collect(string text, string code, ConcurrentDictionary<string, UnrealVertexFactory> found)
     {
         if (!code.Contains("VERTEX_FACTORY_TYPE", StringComparison.Ordinal))
@@ -72,7 +74,7 @@ public static partial class UnrealVertexFactories
         }
     }
 
-    // 登録の引数のフラグを読む。マクロの名前なら、そのファイルの定義 (最初のもの) を読む。
+    /// <summary>登録の引数のフラグを読む。マクロの名前なら、そのファイルの定義 (最初のもの) を読む。</summary>
     private static ImmutableHashSet<string> Flags(string text, string argument)
     {
         if (!argument.Contains("EVertexFactoryFlags", StringComparison.Ordinal)
@@ -85,18 +87,20 @@ public static partial class UnrealVertexFactories
         return [.. Flag().Matches(argument).Select(m => m.Groups["flag"].Value)];
     }
 
-    // マテリアルと使う頂点ファクトリを、名前の順に並べる。この順の番号が Macro の値である。
-    // found は集めた頂点ファクトリ。
-    // 並べたもの。
+    /// <summary>マテリアルと使う頂点ファクトリを、名前の順に並べる。この順の番号が <see cref="Macro"/> の値である。</summary>
+    /// <param name="found">集めた頂点ファクトリ。</param>
+    /// <returns>並べたもの。</returns>
     internal static ImmutableArray<UnrealVertexFactory> Order(IEnumerable<UnrealVertexFactory> found)
         => [.. found.Where(f => f.Flags.Contains("UsedWithMaterials")).OrderBy(f => f.Name, StringComparer.Ordinal)];
 
-    // VertexFactory.ush の代わりと、頂点ファクトリの定義するマクロのファイル (DefinesFileName) を書き出す。
-    // outputDirectory は生成物のフォルダー。
-    // factories は並べた頂点ファクトリ (Order)。
-    // defines は頂点ファクトリの名前から、その ModifyCompilationEnvironment が定義するマクロ。
-    // シェーダーはこのマクロ (PARTICLE_SPRITE_FACTORY など) で頂点ファクトリごとのコードを書き分ける。
-    // 書き出したファイルのパス。頂点ファクトリが無ければ空。
+    /// <summary><c>VertexFactory.ush</c> の代わりと、頂点ファクトリの定義するマクロのファイル (<see cref="DefinesFileName"/>) を書き出す。</summary>
+    /// <param name="outputDirectory">生成物のフォルダー。</param>
+    /// <param name="factories">並べた頂点ファクトリ (<see cref="Order"/>)。</param>
+    /// <param name="defines">
+    /// 頂点ファクトリの名前から、その <c>ModifyCompilationEnvironment</c> が定義するマクロ。
+    /// シェーダーはこのマクロ (<c>PARTICLE_SPRITE_FACTORY</c> など) で頂点ファクトリごとのコードを書き分ける。
+    /// </param>
+    /// <returns>書き出したファイルのパス。頂点ファクトリが無ければ空。</returns>
     internal static ImmutableArray<string> Write(
         string outputDirectory,
         ImmutableArray<UnrealVertexFactory> factories,

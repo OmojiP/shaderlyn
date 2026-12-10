@@ -8,17 +8,21 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-// #include。取り込み先の解決、循環の検出、展開結果の使い回し。
+/// <summary> #include。取り込み先の解決、循環の検出、展開結果の使い回し。</summary>
 internal sealed partial class ShaderPreprocessor
 {
     // --------------------------------------------------------------------
     // #include
     // --------------------------------------------------------------------
 
-    // #include を処理する。
-    // directiveToken は指令名のトークン。
-    // directive は指令の名前 (include、環境が足した include_with_pragmas など)。取り込みの記録に残す。
-    // パスの記法は "..." と <...> の 2 通りある。山括弧は字句解析では比較演算子に分解されているため、トークンを結合して元のパスを復元する必要がある。
+    /// <summary> <c>#include</c> を処理する。</summary>
+    /// <param name="directiveToken">指令名のトークン。</param>
+    /// <param name="directive">指令の名前 (<c>include</c>、環境が足した <c>include_with_pragmas</c> など)。取り込みの記録に残す。</param>
+    /// <remarks>
+    /// パスの記法は <c>"..."</c> と <c>&lt;...&gt;</c> の 2 通りある。
+    /// 山括弧は字句解析では比較演算子に分解されているため、
+    /// トークンを結合して元のパスを復元する必要がある。
+    /// </remarks>
     private void ProcessInclude(ShaderSyntaxToken directiveToken, string directive = "include")
     {
         ImmutableArray<ShaderSyntaxToken> line = ReadDirectiveLine();
@@ -118,13 +122,13 @@ internal sealed partial class ShaderPreprocessor
         BeginRecording(included);
     }
 
-    // 取り込みを引く。書いたファイルから引けなければ、PreprocessorOptions.FallbackIncludingFilePath から引き直す。
-    // resolver は取り込みを解決する仕組み。
-    // path は書かれたパス。
-    // includingFilePath は取り込みを書いたファイル。
-    // included は引いたファイル。
-    // fromFallback は書いたファイルから引けず、PreprocessorOptions.FallbackIncludingFilePath から引けたか。
-    // 引けたら true。
+    /// <summary>取り込みを引く。書いたファイルから引けなければ、<see cref="PreprocessorOptions.FallbackIncludingFilePath"/> から引き直す。</summary>
+    /// <param name="resolver">取り込みを解決する仕組み。</param>
+    /// <param name="path">書かれたパス。</param>
+    /// <param name="includingFilePath">取り込みを書いたファイル。</param>
+    /// <param name="included">引いたファイル。</param>
+    /// <param name="fromFallback">書いたファイルから引けず、<see cref="PreprocessorOptions.FallbackIncludingFilePath"/> から引けたか。</param>
+    /// <returns>引けたら <see langword="true"/>。</returns>
     private bool TryResolveInclude(
         IIncludeResolver resolver,
         string path,
@@ -155,17 +159,21 @@ internal sealed partial class ShaderPreprocessor
         return fromFallback;
     }
 
-    // 利用者が書いたヘッダで、展開結果を覚えないものかを判定する。
-    // included は取り込んだファイル。
-    // 覚えないなら true。
+    /// <summary>利用者が書いたヘッダで、展開結果を覚えないものかを判定する。</summary>
+    /// <param name="included">取り込んだファイル。</param>
+    /// <returns>覚えないなら <see langword="true"/>。</returns>
     private bool IsUserHeaderInclude(SourceText included)
         => IsHoistingEnabled && IsUserFile(included.FilePath);
 
-    // 覚えてある展開結果を使えるなら使う。
-    // included は取り込んだファイル。
-    // 使い回した場合は true。
-    // 覚えるのも使うのも、条件の外で取り込まれた場合だけである。条件の中では、その条件がまとめられているかどうかで展開の仕方 (両方の分岐を残すか) が変わる。
-    // 入れ子のヘッダも、外側のヘッダごと覚えるので取りこぼしにはならない。
+    /// <summary>覚えてある展開結果を使えるなら使う。</summary>
+    /// <param name="included">取り込んだファイル。</param>
+    /// <returns>使い回した場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 覚えるのも使うのも、条件の外で取り込まれた場合だけである。
+    /// 条件の中では、その条件がまとめられているかどうかで
+    /// 展開の仕方 (両方の分岐を残すか) が変わる。
+    /// 入れ子のヘッダも、外側のヘッダごと覚えるので取りこぼしにはならない。
+    /// </remarks>
     private bool TryReuseExpansion(SourceText included)
     {
         if (_options.IncludeCache is not { } cache || _conditionals.Count > 0)
@@ -186,8 +194,8 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    // これから展開する取り込みを、覚える対象として記録し始める。
-    // included は取り込んだファイル。
+    /// <summary>これから展開する取り込みを、覚える対象として記録し始める。</summary>
+    /// <param name="included">取り込んだファイル。</param>
     private void BeginRecording(SourceText included)
     {
         if (_options.IncludeCache is null || _conditionals.Count > 0)
@@ -224,8 +232,8 @@ internal sealed partial class ShaderPreprocessor
             new Dictionary<string, MacroDefinition?>(StringComparer.Ordinal)));
     }
 
-    // 記録していた取り込みが終わったので、展開結果を覚える。
-    // filePath は読み終えたファイルのパス。
+    /// <summary>記録していた取り込みが終わったので、展開結果を覚える。</summary>
+    /// <param name="filePath">読み終えたファイルのパス。</param>
     private void EndRecording(string filePath)
     {
         if (_recordings.Count == 0
@@ -298,9 +306,9 @@ internal sealed partial class ShaderPreprocessor
         });
     }
 
-    // 覚えてある展開結果を、今の状態へ適用する。
-    // expansion は適用する展開結果。
-    // 出したものと変えたものを、記録したときと同じ順序で足し直す。トークンは位置を持つ不変の値なので、そのまま使い回せる。
+    /// <summary>覚えてある展開結果を、今の状態へ適用する。</summary>
+    /// <param name="expansion">適用する展開結果。</param>
+    /// <remarks>出したものと変えたものを、記録したときと同じ順序で足し直す。トークンは位置を持つ不変の値なので、そのまま使い回せる。</remarks>
     private void Replay(IncludeExpansion expansion)
     {
         int start = _output.Count;
@@ -448,12 +456,22 @@ internal sealed partial class ShaderPreprocessor
         MoveUnitAnchorPastInclude();
     }
 
-    // #include に書かれたパスの位置を求める。
-    // directiveToken は指令名のトークン。
-    // line は指令の行のトークン。
-    // パスの位置。
-    // "..." と <...> で位置の求め方が違う。前者は 1 つの文字列リテラルだが、後者は字句解析で比較演算子とその他のトークンに分解されている。山括弧の側は < から > までをまとめて 1 つの範囲として扱う。
-    // 行が空の場合だけ指令名の位置に落とす。パスが書かれていないなら、指すべき場所は #include そのものしかない。
+    /// <summary> <c>#include</c> に書かれたパスの位置を求める。</summary>
+    /// <param name="directiveToken">指令名のトークン。</param>
+    /// <param name="line">指令の行のトークン。</param>
+    /// <returns>パスの位置。</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>"..."</c> と <c>&lt;...&gt;</c> で位置の求め方が違う。
+    /// 前者は 1 つの文字列リテラルだが、
+    /// 後者は字句解析で比較演算子とその他のトークンに分解されている。
+    /// 山括弧の側は <c>&lt;</c> から <c>&gt;</c> までをまとめて 1 つの範囲として扱う。
+    /// </para>
+    /// <para>
+    /// 行が空の場合だけ指令名の位置に落とす。
+    /// パスが書かれていないなら、指すべき場所は <c>#include</c> そのものしかない。
+    /// </para>
+    /// </remarks>
     private static Location GetIncludePathLocation(
         ShaderSyntaxToken directiveToken,
         ImmutableArray<ShaderSyntaxToken> line)
@@ -480,9 +498,9 @@ internal sealed partial class ShaderPreprocessor
             : first.GetLocation();
     }
 
-    // #include の行からパスを取り出す。
-    // line は指令の行のトークン。
-    // 取り出したパス。解釈できない場合は null。
+    /// <summary> <c>#include</c> の行からパスを取り出す。</summary>
+    /// <param name="line">指令の行のトークン。</param>
+    /// <returns>取り出したパス。解釈できない場合は <see langword="null"/>。</returns>
     private static string? ExtractIncludePath(ImmutableArray<ShaderSyntaxToken> line)
     {
         if (line.IsEmpty)
@@ -513,11 +531,21 @@ internal sealed partial class ShaderPreprocessor
 
         return null;
     }
-    // #pragma を、呼び出し側へ伝わるものと伝わらないものに分ける (PreprocessorOptions.PragmaIncludeDirectives)。
-    // 伝わるものと、伝わらないもの。
-    // 取り込みの記録 (IncludeReference) から、取り込みのつながりを組み立てて決める。
-    // どのファイルにも取り込まれていないファイル (解析しているファイル、Unity の HLSLINCLUDE) から、伝える指令だけでたどれるファイルの#pragma が伝わる。
-    // 展開しながら決めないのは、取り込みの展開結果を使い回すためである。同じヘッダの展開結果が、#include からも #include_with_pragmas からも使われる。記録はどちらの場合も同じ形で残る。
+    /// <summary>
+    /// <c>#pragma</c> を、呼び出し側へ伝わるものと伝わらないものに分ける (<see cref="PreprocessorOptions.PragmaIncludeDirectives"/>)。
+    /// </summary>
+    /// <returns>伝わるものと、伝わらないもの。</returns>
+    /// <remarks>
+    /// <para>
+    /// 取り込みの記録 (<see cref="IncludeReference"/>) から、取り込みのつながりを組み立てて決める。
+    /// どのファイルにも取り込まれていないファイル (解析しているファイル、Unity の HLSLINCLUDE) から、伝える指令だけでたどれるファイルの
+    /// <c>#pragma</c> が伝わる。
+    /// </para>
+    /// <para>
+    /// 展開しながら決めないのは、取り込みの展開結果を使い回すためである。同じヘッダの展開結果が、
+    /// <c>#include</c> からも <c>#include_with_pragmas</c> からも使われる。記録はどちらの場合も同じ形で残る。
+    /// </para>
+    /// </remarks>
     private (ImmutableArray<PragmaDirective> Pragmas, ImmutableArray<PragmaDirective> Ignored) PartitionPragmas()
     {
         if (_options.PragmaIncludeDirectives is not { } propagating || _includes.Count == 0)
@@ -584,8 +612,8 @@ internal sealed partial class ShaderPreprocessor
         return (kept.ToImmutable(), ignored.ToImmutable());
     }
 
-    // ファイルを初めて取り込んだときの記録を覚える。2 度目からは覚え直さない。
-    // inclusion は記録。
+    /// <summary>ファイルを初めて取り込んだときの記録を覚える。2 度目からは覚え直さない。</summary>
+    /// <param name="inclusion">記録。</param>
     private void NoteFirstInclusion(FirstInclusion inclusion)
     {
         if (_firstInclusions.TryAdd(inclusion.FilePath, inclusion))
@@ -594,11 +622,16 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // #pragma once かインクルードガードのために、2 度目の取り込みを飛ばしたことを覚える。
-    // filePath は飛ばしたファイル。
-    // 1 度目を並べた分岐の中で取り込んでいると、ヘッダの宣言がその分岐の構成にしか無いことになる。
-    // #if _A の中で取り込み、あとで条件無しにもう一度取り込むと、2 度目は飛ばすので、ヘッダの範囲には 1 度目の条件 (_A) しか付かない。
-    // !_A の構成で、ヘッダの構造体のメンバーが無いと報告していた (CF0313)。展開の最後に、飛ばした取り込みの条件をヘッダの範囲に足す (AddSkippedReincludeRanges)。
+    /// <summary> <c>#pragma once</c> かインクルードガードのために、2 度目の取り込みを飛ばしたことを覚える。</summary>
+    /// <param name="filePath">飛ばしたファイル。</param>
+    /// <remarks>
+    ///
+    /// 1 度目を並べた分岐の中で取り込んでいると、ヘッダの宣言がその分岐の構成にしか無いことになる。
+    /// <c>#if _A</c> の中で取り込み、あとで条件無しにもう一度取り込むと、2 度目は飛ばすので、
+    /// ヘッダの範囲には 1 度目の条件 (<c>_A</c>) しか付かない。<c>!_A</c> の構成で、ヘッダの構造体のメンバーが無いと報告していた (CF0313)。
+    /// 展開の最後に、飛ばした取り込みの条件をヘッダの範囲に足す (<see cref="AddSkippedReincludeRanges"/>)。
+    ///
+    /// </remarks>
     private void NoteSkippedReinclude(string filePath)
     {
         SymbolCondition condition = _options.SymbolConstraints.Apply(CurrentCondition);
@@ -607,15 +640,22 @@ internal sealed partial class ShaderPreprocessor
         ExtendSkippedReincludeDefinitions(filePath, condition);
     }
 
-    // 飛ばした 2 度目の取り込みの条件を、1 度目の取り込みで記録したマクロの定義にも足す。
-    // filePath は飛ばしたファイル。
-    // second は2 度目の取り込みの条件。
-    // 2 度目の条件の構成では、そのファイルはここで初めて取り込まれ、定義もここで有効になる。
-    // ヘッダの範囲と同じく (AddSkippedReincludeRanges)、1 度目の取り込みの条件を外して、2 度目の条件 (1 度目と重ならない部分) を掛けた定義を足す。
-    // Unreal の SplineMeshShaderParams.h (#pragma once) は、頂点ファクトリ 5 の分岐で初めて取り込まれ、10 と 15 の分岐の取り込みは飛ばす。
-    // 以前は SPLINE_MESH_PARAMS_FLOAT4_SIZE の記録が頂点ファクトリ 5 の定義だけで、10 の分岐の中では構成で変わる名前と判定し、それを使用する領域を並べずに頂点ファクトリを並べ直していた。
-    // 記録のすべての定義が、そのファイルと、その 1 度目の取り込みの中で初めて取り込んだファイルのものである名前に限る。
-    // ほかのファイルが後で書き換えた名前は、2 度目の条件の構成でどちらが後になるかが変わるので、足さない (今までどおり)。
+    /// <summary>飛ばした 2 度目の取り込みの条件を、1 度目の取り込みで記録したマクロの定義にも足す。</summary>
+    /// <param name="filePath">飛ばしたファイル。</param>
+    /// <param name="second">2 度目の取り込みの条件。</param>
+    /// <remarks>
+    /// <para>
+    /// 2 度目の条件の構成では、そのファイルはここで初めて取り込まれ、定義もここで有効になる。
+    /// ヘッダの範囲と同じく (<see cref="AddSkippedReincludeRanges"/>)、1 度目の取り込みの条件を外して、2 度目の条件 (1 度目と重ならない部分) を掛けた定義を足す。
+    /// Unreal の SplineMeshShaderParams.h (<c>#pragma once</c>) は、頂点ファクトリ 5 の分岐で初めて取り込まれ、10 と 15 の分岐の取り込みは飛ばす。
+    /// 以前は <c>SPLINE_MESH_PARAMS_FLOAT4_SIZE</c> の記録が頂点ファクトリ 5 の定義だけで、10 の分岐の中では構成で変わる名前と判定し、
+    /// それを使用する領域を並べずに頂点ファクトリを並べ直していた。
+    /// </para>
+    /// <para>
+    /// 記録のすべての定義が、そのファイルと、その 1 度目の取り込みの中で初めて取り込んだファイルのものである名前に限る。
+    /// ほかのファイルが後で書き換えた名前は、2 度目の条件の構成でどちらが後になるかが変わるので、足さない (今までどおり)。
+    /// </para>
+    /// </remarks>
     private void ExtendSkippedReincludeDefinitions(string filePath, SymbolCondition second)
     {
         if (!_firstInclusions.TryGetValue(filePath, out FirstInclusion inclusion)
@@ -687,18 +727,35 @@ internal sealed partial class ShaderPreprocessor
             => !condition.IsNever && !condition.IsUnknown && _options.SymbolConstraints.IsPossible(condition);
     }
 
-    // 飛ばした 2 度目の取り込みの条件を、1 度目のヘッダの範囲に足す (NoteSkippedReinclude)。
-    // 1 度目のヘッダの範囲を写し、1 度目の取り込みの条件を外して、2 度目の条件を掛ける。1 度目の取り込みの中で初めて取り込んだファイル (ShadingModels.ush の中の BRDF.ush) の範囲も写す。
-    // 2 度目を飛ばすと、それらのファイルも取り込まれないからである。ヘッダの中の #if の条件は残る。写した範囲は元と同じ位置なので、条件は「または」で足される (ConditionMapBuilder)。
-    // 定義ごとに複製した範囲 (ConditionalTokenRange.IsHoisted) は、写さずに条件を広げる。複製した範囲はトークンで条件を取得するので、写した範囲とは重ならない。
-    // 以前は広げず、2 度目の条件の構成では複製した文が外れた。
-    // Unreal の HairStrandsVertexFactoryCommon.ush (#pragma once) は頂点ファクトリ 3 の分岐で初めて取り込まれ、同じファイルの HAIR_REN を使用する return の文を頂点ファクトリ 3 の条件で複製する。
-    // 頂点ファクトリ 10 の構成では関数だけが残り、値を返さない経路があると報告していた (CF0501)。
-    // 写すのは、範囲のうち、それらのファイルのトークンの部分だけである。範囲はヘッダの外まで続くことがある。
-    // 以前は範囲の先頭のトークンがそれらのファイルにあれば範囲を丸ごと写し、取り込み直さないファイルにも 2 度目の条件を足していた。
-    // HDRP の Lit.shader の GBuffer パスでは、#ifdef DEBUG_DISPLAY の範囲が DebugMipmapStreaming.hlsl の中身まで続き、その先頭のファイルの 2 度目の取り込み (条件なし) を写すと、DebugMipmapStreaming.hlsl の関数が「常に」存在することになった。
-    // 関数の中の定義ごとに複製した return の文は DEBUG_DISPLAY のままなので、IsStreaming に値を返さない経路があると報告していた (CF0501)。
-    // 1 度目の条件が「かつ」で並べた形でないと外せない。その場合は足さない (今までどおり)。2 度目の条件が 1 度目の条件に含まれるなら、足しても変わらないので足さない。
+    /// <summary>飛ばした 2 度目の取り込みの条件を、1 度目のヘッダの範囲に足す (<see cref="NoteSkippedReinclude"/>)。</summary>
+    /// <remarks>
+    /// <para>
+    /// 1 度目のヘッダの範囲を写し、1 度目の取り込みの条件を外して、2 度目の条件を掛ける。
+    /// 1 度目の取り込みの中で初めて取り込んだファイル (<c>ShadingModels.ush</c> の中の <c>BRDF.ush</c>) の範囲も写す。
+    /// 2 度目を飛ばすと、それらのファイルも取り込まれないからである。
+    /// ヘッダの中の <c>#if</c> の条件は残る。写した範囲は元と同じ位置なので、条件は「または」で足される (<c>ConditionMapBuilder</c>)。
+    /// </para>
+    /// <para>
+    /// 定義ごとに複製した範囲 (<see cref="ConditionalTokenRange.IsHoisted"/>) は、写さずに条件を広げる。
+    /// 複製した範囲はトークンで条件を取得するので、写した範囲とは重ならない。以前は広げず、2 度目の条件の構成では複製した文が外れた。
+    /// Unreal の HairStrandsVertexFactoryCommon.ush (<c>#pragma once</c>) は頂点ファクトリ 3 の分岐で初めて取り込まれ、
+    /// 同じファイルの <c>HAIR_REN</c> を使用する <c>return</c> の文を頂点ファクトリ 3 の条件で複製する。
+    /// 頂点ファクトリ 10 の構成では関数だけが残り、値を返さない経路があると報告していた (CF0501)。
+    /// </para>
+    /// <para>
+    /// 写すのは、範囲のうち、それらのファイルのトークンの部分だけである。
+    /// 範囲はヘッダの外まで続くことがある。以前は範囲の先頭のトークンがそれらのファイルにあれば範囲を丸ごと写し、
+    /// 取り込み直さないファイルにも 2 度目の条件を足していた。
+    /// HDRP の Lit.shader の GBuffer パスでは、<c>#ifdef DEBUG_DISPLAY</c> の範囲が DebugMipmapStreaming.hlsl の中身まで続き、
+    /// その先頭のファイルの 2 度目の取り込み (条件なし) を写すと、DebugMipmapStreaming.hlsl の関数が「常に」存在することになった。
+    /// 関数の中の定義ごとに複製した <c>return</c> の文は <c>DEBUG_DISPLAY</c> のままなので、
+    /// <c>IsStreaming</c> に値を返さない経路があると報告していた (CF0501)。
+    /// </para>
+    /// <para>
+    /// 1 度目の条件が「かつ」で並べた形でないと外せない。その場合は足さない (今までどおり)。
+    /// 2 度目の条件が 1 度目の条件に含まれるなら、足しても変わらないので足さない。
+    /// </para>
+    /// </remarks>
     private void AddSkippedReincludeRanges()
     {
         if (_skippedReincludes.Count == 0)
@@ -785,8 +842,8 @@ internal sealed partial class ShaderPreprocessor
         _conditionalRegions.AddRange(added);
     }
 
-    // 展開結果のトークンが、同じファイルから続く部分を、ファイルごとに求める。
-    // ファイルのパスから、そのファイルのトークンが続く部分 (先頭の番号と末尾の次の番号) の並び。
+    /// <summary>展開結果のトークンが、同じファイルから続く部分を、ファイルごとに求める。</summary>
+    /// <returns>ファイルのパスから、そのファイルのトークンが続く部分 (先頭の番号と末尾の次の番号) の並び。</returns>
     private Dictionary<string, List<(int Start, int End)>> FindFileRuns()
     {
         Dictionary<string, List<(int Start, int End)>> runs = new(StringComparer.OrdinalIgnoreCase);
@@ -816,10 +873,10 @@ internal sealed partial class ShaderPreprocessor
         return runs;
     }
 
-    // ファイルと、その 1 度目の取り込みの中で初めて取り込んだファイルを、たどれる限り集める。
-    // filePath は起点のファイル。
-    // children は取り込んだ側のファイルから、初めて取り込んだファイル。
-    // ファイル。
+    /// <summary>ファイルと、その 1 度目の取り込みの中で初めて取り込んだファイルを、たどれる限り集める。</summary>
+    /// <param name="filePath">起点のファイル。</param>
+    /// <param name="children">取り込んだ側のファイルから、初めて取り込んだファイル。</param>
+    /// <returns>ファイル。</returns>
     private static HashSet<string> Descendants(string filePath, ILookup<string, string> children)
     {
         HashSet<string> files = new(StringComparer.OrdinalIgnoreCase) { filePath };
@@ -839,8 +896,8 @@ internal sealed partial class ShaderPreprocessor
         return files;
     }
 
-    // 「かつ」で並べた条件の、シンボルごとの値を求める。
-    // シンボルから値。「かつ」で並べた形でなければ null。
+    /// <summary>「かつ」で並べた条件の、シンボルごとの値を求める。</summary>
+    /// <returns>シンボルから値。「かつ」で並べた形でなければ <see langword="null"/>。</returns>
     private static Dictionary<string, bool>? ForcedValues(SymbolCondition condition)
     {
         Dictionary<string, bool> forced = new(StringComparer.Ordinal);

@@ -32,16 +32,16 @@ namespace Shaderlyn.Unity;
 /// <param name="options">Unity の環境の設定。</param>
 public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironment
 {
-    // CGPROGRAM に Unity が自動で取り込むヘッダ。
+    /// <summary><c>CGPROGRAM</c> に Unity が自動で取り込むヘッダ。</summary>
     private static readonly string[] CgAutoIncludes = ["HLSLSupport.cginc", "UnityShaderVariables.cginc"];
 
-    // サーフェスシェーダーに Unity が自動で取り込むヘッダ。
+    /// <summary>サーフェスシェーダーに Unity が自動で取り込むヘッダ。</summary>
     private static readonly string[] SurfaceAutoIncludes = ["UnityCG.cginc", "Lighting.cginc"];
 
-    // 作った先頭のコード。同じヘッダの組には同じテキストを返し、字句解析の結果を使い回す。
+    /// <summary>作った先頭のコード。同じヘッダの組には同じテキストを返し、字句解析の結果を使い回す。</summary>
     private static readonly ConcurrentDictionary<string, SourceText> CgPreludes = new(StringComparer.Ordinal);
 
-    // 関数名を第 1 引数に取る #pragma。
+    /// <summary>関数名を第 1 引数に取る <c>#pragma</c>。</summary>
     private static readonly FrozenSet<string> EntryPointPragmas = new[]
     {
         "vertex", "fragment", "geometry", "hull", "domain", "surface", "kernel",
@@ -49,10 +49,10 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
 
     private readonly UnityOptions _options = options ?? throw new ArgumentNullException(nameof(options));
 
-    // include ファイルごとの、コンパイラの選び方に関わる #pragma と、取り込む名前。
+    /// <summary>include ファイルごとの、コンパイラの選び方に関わる <c>#pragma</c> と、取り込む名前。</summary>
     private readonly ConditionalWeakTable<SourceText, IncludedFile> _includedFiles = [];
 
-    // Unity の環境の設定。
+    /// <summary>Unity の環境の設定。</summary>
     internal UnityOptions Options => _options;
 
     /// <inheritdoc/>
@@ -135,10 +135,10 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     public VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens)
         => ShaderSymbols.ReadVariantSpaceFromTokens(WithIncludeTokens(unit, tokens));
 
-    // コードブロックより先に読む共通コード片のトークンを、コードブロックのトークンの前に並べる。
-    // unit は対象の単位。
-    // tokens はコードブロックのトークン。
-    // 並べたトークン。共通コード片が無ければ tokens のまま。
+    /// <summary>コードブロックより先に読む共通コード片のトークンを、コードブロックのトークンの前に並べる。</summary>
+    /// <param name="unit">対象の単位。</param>
+    /// <param name="tokens">コードブロックのトークン。</param>
+    /// <returns>並べたトークン。共通コード片が無ければ <paramref name="tokens"/> のまま。</returns>
     private static ImmutableArray<ShaderSyntaxToken> WithIncludeTokens(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (unit.Data is not UnityProgramBlock { IncludeText: { } includeText })
@@ -207,9 +207,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return entryPoints.ToImmutable();
     }
 
-    // エントリポイントを指定する #pragma の名前から、ステージを返す。
-    // pragma は#pragma の名前。
-    // ステージ。surface (Unity がエントリポイントを作る) は null。
+    /// <summary>エントリポイントを指定する <c>#pragma</c> の名前から、ステージを返す。</summary>
+    /// <param name="pragma"><c>#pragma</c> の名前。</param>
+    /// <returns>ステージ。<c>surface</c> (Unity がエントリポイントを作る) は <see langword="null"/>。</returns>
     private static HlslShaderStage? StageOf(string pragma) => pragma switch
     {
         "vertex" => HlslShaderStage.Vertex,
@@ -221,13 +221,20 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         _ => null,
     };
 
-    // 取り込む include ファイルの中の #pragma use_dxc / require を集める。
-    // tokens はコードブロックを字句解析しただけのトークン列。
-    // options はこの単位の設定。include の解決に使う。
-    // filePath は解析しているファイルのパス。
-    // 集めたもの。2022.3 でありえないか、何も無ければ null。
-    // 2022.3 だけが include ファイルの中の指定を使う。 2023.2 以降は無視して FXC に渡す (実測)。バージョンが 2022.3 以外と分かっていれば読まない。
-    // #if は評価せず、書かれた #include を全部たどる。ファイルの中身は SourceText ごとに覚える。
+    /// <summary>取り込む include ファイルの中の <c>#pragma use_dxc</c> / <c>require</c> を集める。</summary>
+    /// <param name="tokens">コードブロックを字句解析しただけのトークン列。</param>
+    /// <param name="options">この単位の設定。include の解決に使う。</param>
+    /// <param name="filePath">解析しているファイルのパス。</param>
+    /// <returns>集めたもの。2022.3 でありえないか、何も無ければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 2022.3 だけが include ファイルの中の指定を使う。 2023.2 以降は無視して FXC に渡す (実測)。
+    /// バージョンが 2022.3 以外と分かっていれば読まない。
+    /// </para>
+    /// <para>
+    /// <c>#if</c> は評価せず、書かれた <c>#include</c> を全部たどる。ファイルの中身は <see cref="SourceText"/> ごとに覚える。
+    /// </para>
+    /// </remarks>
     private UnityCompilerPragmas? ReadIncludedPragmas(
         ImmutableArray<ShaderSyntaxToken> tokens,
         PreprocessorOptions options,
@@ -276,9 +283,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return result.HasNoCompilerPragmas ? null : result;
     }
 
-    // トークン列の #include "..." / #include_with_pragmas "..." の名前を集める。
-    // tokens は字句解析しただけのトークン列。
-    // 名前 (引用符を外したもの)。
+    /// <summary>トークン列の <c>#include "..."</c> / <c>#include_with_pragmas "..."</c> の名前を集める。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>名前 (引用符を外したもの)。</returns>
     private static ImmutableArray<string> ReadIncludeNames(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         ImmutableArray<string>.Builder names = ImmutableArray.CreateBuilder<string>();
@@ -299,11 +306,11 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return names.ToImmutable();
     }
 
-    // Unity がそのままコンパイルする単位 (.shader のパスか .compute のカーネル) かを判定する。
-    // unit はコンパイル単位。
-    // filePath は解析しているファイルのパス。
-    // isCompute はコンピュートシェーダーなら true。
-    // コンパイルする単位なら true。
+    /// <summary> Unity がそのままコンパイルする単位 (<c>.shader</c> のパスか <c>.compute</c> のカーネル) かを判定する。</summary>
+    /// <param name="unit">コンパイル単位。</param>
+    /// <param name="filePath">解析しているファイルのパス。</param>
+    /// <param name="isCompute">コンピュートシェーダーなら <see langword="true"/>。</param>
+    /// <returns>コンパイルする単位なら <see langword="true"/>。</returns>
     private static bool IsCompiledShader(ShaderCompilationUnit unit, string filePath, out bool isCompute)
     {
         isCompute = unit.Data is UnityProgramBlock { Block: null }
@@ -312,9 +319,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return isCompute || unit.Data is UnityProgramBlock { Block: not null };
     }
 
-    // #pragma surface 関数 照明モデル から照明モデルの名前を読む。
-    // tokens は字句解析しただけのトークン列。
-    // 照明モデルの名前。サーフェスシェーダーでなければ null。
+    /// <summary> <c>#pragma surface 関数 照明モデル</c> から照明モデルの名前を読む。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>照明モデルの名前。サーフェスシェーダーでなければ <see langword="null"/>。</returns>
     private static string? ReadSurfaceLighting(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i + 4 < tokens.Length; i++)
@@ -374,9 +381,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return best > current ? macros.SetItem("SHADER_TARGET", best.ToString(CultureInfo.InvariantCulture)) : macros;
     }
 
-    // シェーダーモデルの書き方 (4.5) を、SHADER_TARGET の値 (45) にする。
-    // text は数値トークンの文字列。
-    // 値。読めなければ null。
+    /// <summary>シェーダーモデルの書き方 (<c>4.5</c>) を、<c>SHADER_TARGET</c> の値 (<c>45</c>) にする。</summary>
+    /// <param name="text">数値トークンの文字列。</param>
+    /// <returns>値。読めなければ <see langword="null"/>。</returns>
     private static int? ParseShaderModel(string text)
     {
         int dot = text.IndexOf('.', StringComparison.Ordinal);
@@ -386,13 +393,27 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             : null;
     }
 
-    // #pragma target から、Unity が定義する SHADER_TARGET の値を読む。
-    // tokens は字句解析しただけのトークン列。
-    // SHADER_TARGET の値 (#pragma target 3.5 なら 35)。指定が無ければ null。
-    // ヘッダは SHADER_TARGET で経路を選ぶ。HLSLSupport.cginc の #if (SHADER_TARGET < 30) やUNITY_SM40_PLUS_PLATFORM がそうである。
-    // 既定の 45 のまま読むと、#pragma target 2.0 のシェーダーでは決して通らない経路を検査する。
-    // 複数書かれていれば最も高いものを使う。HLSLINCLUDE と HLSLPROGRAM の両方に書く形がある。
-    // 指定が無いときは何もしない。 Unity の既定値や、#pragma geometry などが引き上げる値は、この環境で確かめられないので推測しない。
+    /// <summary> <c>#pragma target</c> から、Unity が定義する <c>SHADER_TARGET</c> の値を読む。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>
+    /// <c>SHADER_TARGET</c> の値 (<c>#pragma target 3.5</c> なら <c>35</c>)。
+    /// 指定が無ければ <see langword="null"/>。
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// ヘッダは <c>SHADER_TARGET</c> で経路を選ぶ。
+    /// <c>HLSLSupport.cginc</c> の <c>#if (SHADER_TARGET &lt; 30)</c> や
+    /// <c>UNITY_SM40_PLUS_PLATFORM</c> がそうである。既定の 45 のまま読むと、
+    /// <c>#pragma target 2.0</c> のシェーダーでは決して通らない経路を検査する。
+    /// </para>
+    /// <para>
+    /// 複数書かれていれば最も高いものを使う。<c>HLSLINCLUDE</c> と <c>HLSLPROGRAM</c> の両方に書く形がある。
+    /// </para>
+    /// <para>
+    /// 指定が無いときは何もしない。 Unity の既定値や、<c>#pragma geometry</c> などが
+    /// 引き上げる値は、この環境で確かめられないので推測しない。
+    /// </para>
+    /// </remarks>
     private static string? ReadShaderTarget(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         int best = -1;
@@ -430,19 +451,35 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return best < 0 ? null : best.ToString(CultureInfo.InvariantCulture);
     }
 
-    // CGPROGRAM に Unity が自動で取り込むヘッダを、先頭のコードに足した複製を返す。
-    // options は元の設定。
-    // filePath は解析しているファイルのパス。取り込むヘッダを探す基点になる。
-    // surfaceLighting は#pragma surface の照明モデル。サーフェスシェーダーでなければ null。
-    // 足した設定。ヘッダが 1 つでも見つからなければ元の設定。
-    // CGPROGRAM は、書いていないヘッダも取り込む。
-    // Unity のマニュアル (「HLSL in Unity」) によれば、CGPROGRAM にはHLSLSupport.cginc と UnityShaderVariables.cginc が自動で取り込まれる。
-    // 取り込まないと、fixed4 や unity_ObjectToWorld を使うだけのシェーダーで、宣言されていない名前を読むことになる。HLSLPROGRAM には取り込まれない。
-    // 見つからなければ何もしない。 Unity が無い環境で足すと、利用者が書いていない#include が解決できず、依存関係が不完全だとして検査を見送ることになる。
-    // 見つけたファイルは絶対パスで取り込む。先頭のコードは実在しないパスを持つので、そこからの相対では探せない。
-    // サーフェスシェーダーは、さらに照明のヘッダも取り込む。Unity の「Standard Surface Shader」の雛形は、#include を 1 行も書かずにSurfaceOutputStandard を使う。
-    // Lambert の照明関数 LightingLambert も書かずに使う。
-    // 生成されるコードは UnityCG.cginc と Lighting.cginc を取り込み、Standard / StandardSpecular ではさらに UnityPBSLighting.cginc を取り込む。
+    /// <summary> <c>CGPROGRAM</c> に Unity が自動で取り込むヘッダを、先頭のコードに足した複製を返す。</summary>
+    /// <param name="options">元の設定。</param>
+    /// <param name="filePath">解析しているファイルのパス。取り込むヘッダを探す基点になる。</param>
+    /// <param name="surfaceLighting"><c>#pragma surface</c> の照明モデル。サーフェスシェーダーでなければ <see langword="null"/>。</param>
+    /// <returns>足した設定。ヘッダが 1 つでも見つからなければ元の設定。</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>CGPROGRAM</c> は、書いていないヘッダも取り込む。
+    /// Unity のマニュアル (「HLSL in Unity」) によれば、<c>CGPROGRAM</c> には
+    /// <c>HLSLSupport.cginc</c> と <c>UnityShaderVariables.cginc</c> が自動で取り込まれる。
+    /// 取り込まないと、<c>fixed4</c> や <c>unity_ObjectToWorld</c> を使うだけのシェーダーで、
+    /// 宣言されていない名前を読むことになる。<c>HLSLPROGRAM</c> には取り込まれない。
+    /// </para>
+    /// <para>
+    /// 見つからなければ何もしない。 Unity が無い環境で足すと、利用者が書いていない
+    /// <c>#include</c> が解決できず、依存関係が不完全だとして検査を見送ることになる。
+    /// </para>
+    /// <para>
+    /// 見つけたファイルは絶対パスで取り込む。先頭のコードは実在しないパスを持つので、
+    /// そこからの相対では探せない。
+    /// </para>
+    /// <para>
+    /// サーフェスシェーダーは、さらに照明のヘッダも取り込む。
+    /// Unity の「Standard Surface Shader」の雛形は、<c>#include</c> を 1 行も書かずに
+    /// <c>SurfaceOutputStandard</c> を使う。<c>Lambert</c> の照明関数 <c>LightingLambert</c> も書かずに使う。
+    /// 生成されるコードは <c>UnityCG.cginc</c> と <c>Lighting.cginc</c> を取り込み、
+    /// <c>Standard</c> / <c>StandardSpecular</c> ではさらに <c>UnityPBSLighting.cginc</c> を取り込む。
+    /// </para>
+    /// </remarks>
     private static PreprocessorOptions WithCgAutoIncludes(
         PreprocessorOptions options,
         string filePath,
@@ -487,7 +524,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     }
 }
 
-// include ファイル 1 つの、コンパイラの選び方に関わる #pragma と、取り込む名前。
-// Pragmas は#pragma。
-// Includes は取り込む名前。
+/// <summary>include ファイル 1 つの、コンパイラの選び方に関わる <c>#pragma</c> と、取り込む名前。</summary>
+/// <param name="Pragmas"><c>#pragma</c>。</param>
+/// <param name="Includes">取り込む名前。</param>
 internal sealed record IncludedFile(UnityCompilerPragmas Pragmas, ImmutableArray<string> Includes);

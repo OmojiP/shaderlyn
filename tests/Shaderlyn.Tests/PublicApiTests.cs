@@ -4,13 +4,21 @@ using System.Text;
 
 namespace Shaderlyn.Tests;
 
-// NuGet で配るライブラリの公開 API を、記録した一覧 (PublicApi.txt) と照合する。
-// 公開した型とメンバーは、利用者のコードが触れる約束になる。型を 1 つ public にしただけでも、次からは消すのも変えるのも破壊的変更になる。
-// レビューで差分の中の public に気づくのは難しいので、一覧の差分として見せる。
-// 意図して変えたときは、環境変数 SHADERLYN_UPDATE_PUBLIC_API=1 を付けてこのテストを実行すると一覧を書き直す。書き直した差分がそのまま公開 API の変更点になる。
+/// <summary> NuGet で配るライブラリの公開 API を、記録した一覧 (PublicApi.txt) と照合する。</summary>
+/// <remarks>
+/// <para>
+/// 公開した型とメンバーは、利用者のコードが触れる約束になる。
+/// 型を 1 つ public にしただけでも、次からは消すのも変えるのも破壊的変更になる。
+/// レビューで差分の中の <c>public</c> に気づくのは難しいので、一覧の差分として見せる。
+/// </para>
+/// <para>
+/// 意図して変えたときは、環境変数 <c>SHADERLYN_UPDATE_PUBLIC_API=1</c> を付けてこのテストを実行すると
+/// 一覧を書き直す。書き直した差分がそのまま公開 API の変更点になる。
+/// </para>
+/// </remarks>
 public sealed class PublicApiTests
 {
-    // NuGet で配るアセンブリ。
+    /// <summary>NuGet で配るアセンブリ。</summary>
     private static readonly Assembly[] Shipping =
     [
         typeof(Core.Analysis.DiagnosticAnalyzer).Assembly,
@@ -55,8 +63,8 @@ public sealed class PublicApiTests
             + Environment.NewLine + string.Join(Environment.NewLine, changes));
     }
 
-    // 公開 API を 1 行 1 項目で書き出す。
-    // 並べ替えた一覧。
+    /// <summary>公開 API を 1 行 1 項目で書き出す。</summary>
+    /// <returns>並べ替えた一覧。</returns>
     private static string Describe()
     {
         List<string> lines = [];

@@ -13,20 +13,43 @@ using Shaderlyn.Unity.Profiles;
 
 namespace Shaderlyn.Tests;
 
-// 意味解析層とそれを使うルールの検証。
-// テストは Unity のインストールに依存しない。URP のヘッダは InMemoryIncludeResolver で空の内容として与え、マクロは同梱の既定マクロ (UnityShaderStubs) に解決させる。
-// この構成は現実の CI 環境そのものでもある。GitHub Actions のランナーに Unity は無く、そこで解析が成立しなければPR 検査の道具として使えない。
+/// <summary>意味解析層とそれを使うルールの検証。</summary>
+/// <remarks>
+/// <para>
+/// テストは Unity のインストールに依存しない。
+/// URP のヘッダは <see cref="InMemoryIncludeResolver"/> で空の内容として与え、
+/// マクロは同梱の既定マクロ (<see cref="UnityShaderStubs"/>) に解決させる。
+/// </para>
+/// <para>
+/// この構成は現実の CI 環境そのものでもある。
+/// GitHub Actions のランナーに Unity は無く、そこで解析が成立しなければ
+/// PR 検査の道具として使えない。
+/// </para>
+/// </remarks>
 public sealed class SemanticsTests
 {
-    // URP のヘッダに見せかけるための、内容が空のファイル。
-    // 中身は要らない。必要なのは 2 点だけである。
-    // include が解決できること (解決できないと対応検査が見送られる)
-    // パスに URP の目印が含まれること (プロファイルの適用判定に使われる)
-    // TEXTURE2D などのマクロは同梱の既定マクロが供給する。
+    /// <summary>URP のヘッダに見せかけるための、内容が空のファイル。</summary>
+    /// <remarks>
+    /// <para>
+    /// 中身は要らない。必要なのは 2 点だけである。
+    /// </para>
+    /// <list type="number">
+    ///   <item><description>include が解決できること (解決できないと対応検査が見送られる)</description></item>
+    ///   <item><description>パスに URP の目印が含まれること (プロファイルの適用判定に使われる)</description></item>
+    /// </list>
+    /// <para>
+    /// <c>TEXTURE2D</c> などのマクロは同梱の既定マクロが供給する。
+    /// </para>
+    /// </remarks>
     private const string UrpCorePath = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    // URP のヘッダの代わりに置く、最小限の定義。
-    // 空にしてはならない。空だと SAMPLE_TEXTURE2D などのマクロが未定義のまま識別子として残り、実物では起きない指摘 (CF0310) が出る。実物のヘッダで定義されているものだけを、使う分だけ置く。
+    /// <summary> URP のヘッダの代わりに置く、最小限の定義。</summary>
+    /// <remarks>
+    /// 空にしてはならない。
+    /// 空だと SAMPLE_TEXTURE2D などのマクロが未定義のまま識別子として残り、
+    /// 実物では起きない指摘 (CF0310) が出る。
+    /// 実物のヘッダで定義されているものだけを、使う分だけ置く。
+    /// </remarks>
     private const string UrpCoreStub = """
         #define TEXTURE2D(name) Texture2D name
         #define SAMPLER(name) SamplerState name
@@ -63,7 +86,7 @@ public sealed class SemanticsTests
     private static string Describe(ImmutableArray<Diagnostic> diagnostics)
         => string.Join("\n", diagnostics.Select(d => $"  {d.Location.LineSpan.Start} {d.Id}: {d.GetMessage()}"));
 
-    // 正しく書かれた URP シェーダー。誤検出の検証に使う。
+    /// <summary>正しく書かれた URP シェーダー。誤検出の検証に使う。</summary>
     private const string CorrectUrpShader = """
         Shader "Test/Lit"
         {
@@ -195,8 +218,8 @@ public sealed class SemanticsTests
         Assert.Empty(compilation.HlslDiagnostics);
     }
 
-    // 組み込みの宣言 (#pragma multi_compile_fog) が作るシンボルの分岐も読むことを検証する。
-    // FOG_LINEAR はどこにも書かれていないが、Unity はこれを定義した構成をコンパイルする。
+    /// <summary>組み込みの宣言 (<c>#pragma multi_compile_fog</c>) が作るシンボルの分岐も読むことを検証する。</summary>
+    /// <remarks> <c>FOG_LINEAR</c> はどこにも書かれていないが、Unity はこれを定義した構成をコンパイルする。</remarks>
     [Fact]
     public void 組み込みの宣言が作るシンボルの分岐も読む()
     {
@@ -225,8 +248,11 @@ public sealed class SemanticsTests
             program => program.Uniforms.Any(u => u.Name == "_FogTint"));
     }
 
-    // CGPROGRAM には Unity が自動で取り込むヘッダを取り込むことを検証する。
-    // HLSLSupport.cginc と UnityShaderVariables.cginc は書かなくても取り込まれる。HLSLPROGRAM には取り込まれない。
+    /// <summary> <c>CGPROGRAM</c> には Unity が自動で取り込むヘッダを取り込むことを検証する。</summary>
+    /// <remarks>
+    /// <c>HLSLSupport.cginc</c> と <c>UnityShaderVariables.cginc</c> は書かなくても取り込まれる。
+    /// <c>HLSLPROGRAM</c> には取り込まれない。
+    /// </remarks>
     [Fact]
     public void CGPROGRAMには自動で取り込まれるヘッダを取り込む()
     {
@@ -269,8 +295,11 @@ public sealed class SemanticsTests
         Assert.True(compilation.HasCompleteDependencies);
     }
 
-    // サーフェスシェーダーには照明のヘッダも取り込むことを検証する。
-    // Unity の雛形は #include を書かずに SurfaceOutputStandard を使う。UnityPBSLighting.cginc は照明モデルが Standard 系のときだけ取り込む。
+    /// <summary>サーフェスシェーダーには照明のヘッダも取り込むことを検証する。</summary>
+    /// <remarks>
+    /// Unity の雛形は <c>#include</c> を書かずに <c>SurfaceOutputStandard</c> を使う。
+    /// <c>UnityPBSLighting.cginc</c> は照明モデルが <c>Standard</c> 系のときだけ取り込む。
+    /// </remarks>
     [Theory]
     [InlineData("Standard", true)]
     [InlineData("Lambert", false)]
@@ -309,8 +338,8 @@ public sealed class SemanticsTests
         Assert.Equal(expectsPbs, program.Uniforms.Any(u => u.Name == "pbs_Uniform"));
     }
 
-    // ヘッダが見つからないときは、CGPROGRAM にも何も足さないことを検証する。
-    // Unity が無い環境で足すと、書いていない #include が解決できず、検査を見送ることになる。
+    /// <summary>ヘッダが見つからないときは、<c>CGPROGRAM</c> にも何も足さないことを検証する。</summary>
+    /// <remarks> Unity が無い環境で足すと、書いていない <c>#include</c> が解決できず、検査を見送ることになる。</remarks>
     [Fact]
     public void 自動で取り込むヘッダが無ければ何も足さない()
     {
@@ -335,9 +364,12 @@ public sealed class SemanticsTests
         Assert.Contains(compilation.Programs[0].Uniforms, u => u.Name == "_Tint");
     }
 
-    // #pragma target から SHADER_TARGET を決めることを検証する。
-    // ヘッダは #if SHADER_TARGET < 30 で経路を選ぶ。既定の 45 のまま読むと、#pragma target 2.0 の Pass では決して通らない経路を検査する。
-    // 指定の無い Pass は既定のままにする。
+    /// <summary> <c>#pragma target</c> から <c>SHADER_TARGET</c> を決めることを検証する。</summary>
+    /// <remarks>
+    /// ヘッダは <c>#if SHADER_TARGET &lt; 30</c> で経路を選ぶ。既定の 45 のまま読むと、
+    /// <c>#pragma target 2.0</c> の Pass では決して通らない経路を検査する。
+    /// 指定の無い Pass は既定のままにする。
+    /// </remarks>
     [Fact]
     public void PragmaTargetからSHADER_TARGETを決める()
     {
@@ -443,7 +475,7 @@ public sealed class SemanticsTests
     // シンボルで守られたコード
     // ------------------------------------------------------------------
 
-    // シンボルの中にだけ宣言と誤りがあるシェーダー。
+    /// <summary>シンボルの中にだけ宣言と誤りがあるシェーダー。</summary>
     private const string SymbolGuardedShader = """
         Shader "Test/Keyword"
         {
@@ -540,8 +572,11 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("_NORMALMAP", compilation.UnexploredSymbols);
     }
 
-    // 条件がヘッダにしか無いシンボルを展開しきれなかったとき、宣言した行に報告することを検証する。
-    // .shader で宣言して共通の .hlsl の機能だけを切り替える運用では、このファイルに条件が無い。ファイルの先頭に出すと、どのシンボルの話かを名前から探させることになる。
+    /// <summary>条件がヘッダにしか無いシンボルを展開しきれなかったとき、宣言した行に報告することを検証する。</summary>
+    /// <remarks>
+    /// <c>.shader</c> で宣言して共通の <c>.hlsl</c> の機能だけを切り替える運用では、このファイルに条件が無い。
+    /// ファイルの先頭に出すと、どのシンボルの話かを名前から探させることになる。
+    /// </remarks>
     [Fact]
     public void 条件がヘッダにしか無いシンボルのCF0102は宣言した行に出す()
     {
@@ -620,7 +655,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Equal(line, reported.Location.LineSpan.Start.Line);
     }
 
-    // 外側を並べられない #ifdef _A の中に #ifdef _B があるシェーダー。
+    /// <summary>外側を並べられない <c>#ifdef _A</c> の中に <c>#ifdef _B</c> があるシェーダー。</summary>
     private const string NestedInDeclinedShader = """
         Shader "Test/Nested"
         {
@@ -1126,11 +1161,11 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("_Cutoff", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    // _Foo を _A の #ifdef の中でだけ宣言するシェーダー。
-    // insideLines は条件の中に置く行。
-    // outsideLines は条件の外に置く行。
-    // 組み立てたシェーダーのソース。
-    // 中に #define があるのでまとめられず、_A のバリアントとして別に解析される。
+    /// <summary> <c>_Foo</c> を <c>_A</c> の <c>#ifdef</c> の中でだけ宣言するシェーダー。</summary>
+    /// <param name="insideLines">条件の中に置く行。</param>
+    /// <param name="outsideLines">条件の外に置く行。</param>
+    /// <returns>組み立てたシェーダーのソース。</returns>
+    /// <remarks>中に <c>#define</c> があるのでまとめられず、<c>_A</c> のバリアントとして別に解析される。</remarks>
     private static string VariantDeclaredShader(string insideLines, string outsideLines) => $$"""
         Shader "Test/Variant"
         {
@@ -1247,9 +1282,9 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("UnityPerMaterial", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    // _Cutoff を定数バッファの外で宣言し、指定した行を足した URP シェーダー。
-    // extraLines は定数バッファの前に置く行。
-    // 組み立てたシェーダーのソース。
+    /// <summary> <c>_Cutoff</c> を定数バッファの外で宣言し、指定した行を足した URP シェーダー。</summary>
+    /// <param name="extraLines">定数バッファの前に置く行。</param>
+    /// <returns>組み立てたシェーダーのソース。</returns>
     private static string CutoffOutsideBufferShader(string extraLines)
         => CorrectUrpShader
             .Replace("half _Cutoff;", string.Empty, StringComparison.Ordinal)
@@ -1308,8 +1343,10 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.True(Has(diagnostics, "URP0002"), Describe(diagnostics));
     }
 
-    // 定数バッファの中のテクスチャは、既定では情報にする。
-    // Unity 2022.3 の DXC で Metal 向けにコンパイルするときだけエラーにする(2022.3〜6.6 の URP で、コンパイルと SRP Batcher との互換を確かめた)。
+    /// <summary>
+    /// 定数バッファの中のテクスチャは、既定では情報にする。Unity 2022.3 の DXC で Metal 向けにコンパイルするときだけエラーにする
+    /// (2022.3〜6.6 の URP で、コンパイルと SRP Batcher との互換を確かめた)。
+    /// </summary>
     [Theory]
     [InlineData("2022.3", "metal", "#pragma use_dxc", DiagnosticSeverity.Error)]
     [InlineData("2022.3", "metal", "", DiagnosticSeverity.Info)]
@@ -1399,7 +1436,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
     }
 }
 
-// レンダーパイプラインプロファイルの検証。
+/// <summary>レンダーパイプラインプロファイルの検証。</summary>
 public sealed class RenderPipelineProfileTests
 {
     [Fact]
@@ -1426,8 +1463,8 @@ public sealed class RenderPipelineProfileTests
     }
 }
 
-// HLSL の型分類の検証。
-// 分類できないものを分類したことにしないのが最も重要な性質である。誤った分類は、そのまま型不一致の誤検出になる。
+/// <summary> HLSL の型分類の検証。</summary>
+/// <remarks>分類できないものを分類したことにしないのが最も重要な性質である。誤った分類は、そのまま型不一致の誤検出になる。</remarks>
 public sealed class HlslTypeClassifierTests
 {
     [Theory]
@@ -1478,7 +1515,7 @@ public sealed class HlslTypeClassifierTests
     }
 }
 
-// 字句解析キャッシュの検証。
+/// <summary>字句解析キャッシュの検証。</summary>
 public sealed class TokenCacheTests
 {
     [Fact]

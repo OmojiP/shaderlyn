@@ -12,13 +12,13 @@ namespace Shaderlyn.CFamily.Syntax;
 /// </remarks>
 public sealed class ShaderSyntaxTree
 {
-    // 解析済みのコードを作る。
-    // text は解析対象のソーステキスト。
-    // root は構文木の根。
-    // preprocessResult はプリプロセスの結果。
-    // diagnostics はプリプロセスと構文解析で検出した診断。
-    // language は読んだ言語の設定。
-    // unanalyzedIdentifiers は構文木にせずに解析を省略した宣言に現れた識別子。
+    /// <summary>解析済みのコードを作る。</summary>
+    /// <param name="text">解析対象のソーステキスト。</param>
+    /// <param name="root">構文木の根。</param>
+    /// <param name="preprocessResult">プリプロセスの結果。</param>
+    /// <param name="diagnostics">プリプロセスと構文解析で検出した診断。</param>
+    /// <param name="language">読んだ言語の設定。</param>
+    /// <param name="unanalyzedIdentifiers">構文木にせずに解析を省略した宣言に現れた識別子。</param>
     internal ShaderSyntaxTree(
         SourceText text,
         CompilationUnitSyntax root,

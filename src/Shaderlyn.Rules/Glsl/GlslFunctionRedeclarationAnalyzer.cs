@@ -7,16 +7,29 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 同じ形 (名前と仮引数の型) の関数の宣言どうしの食い違いを検査する (GL0323)。
-// glslang 16.6.0 の ParseHelper.cpp の handleFunctionDeclarator を移したもの。
-// 仮引数の型が同じ前の宣言 (プロトタイプか定義) と比べる。仮引数の記憶域 (in・const in・out・inout) と、書いた精度の修飾子が違えば誤り。仮引数の型がすべて同じなのに戻り値の型が違っても誤り。
-// 精度は ES で、両方が書いたときだけ比べる (書かないときの精度は既定の精度で決まり、ここでは追わない。デスクトップでは精度は意味を持たない)。関数の外の宣言だけを見る。
+/// <summary>
+/// 同じ形 (名前と仮引数の型) の関数の宣言どうしの食い違いを検査する (GL0323)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>handleFunctionDeclarator</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 仮引数の型が同じ前の宣言 (プロトタイプか定義) と比べる。仮引数の記憶域 (<c>in</c>・<c>const in</c>・<c>out</c>・<c>inout</c>) と、
+/// 書いた精度の修飾子が違えば誤り。仮引数の型がすべて同じなのに戻り値の型が違っても誤り。
+/// </para>
+/// <para>
+/// 精度は ES で、両方が書いたときだけ比べる (書かないときの精度は既定の精度で決まり、ここでは追わない。デスクトップでは精度は意味を持たない)。
+/// 関数の外の宣言だけを見る。
+/// </para>
+/// </remarks>
 internal sealed class GlslFunctionRedeclarationAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.FunctionRedeclarationMismatch];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -94,7 +107,7 @@ internal sealed class GlslFunctionRedeclarationAnalyzer : SemanticRuleAnalyzer
     private const int Inline = 1;
     private const int NoInline = 2;
 
-    // 関数の属性 ([[inline]] / [[noinline]]) の並び。属性の構文木は最初の名前だけを持つので、角括弧の中の字句を見る。
+    /// <summary>関数の属性 ([[inline]] / [[noinline]]) の並び。属性の構文木は最初の名前だけを持つので、角括弧の中の字句を見る。</summary>
     private static int FunctionControl(ShaderCompilation compilation, FunctionDeclarationSyntax function)
     {
         int control = 0;
@@ -119,19 +132,19 @@ internal sealed class GlslFunctionRedeclarationAnalyzer : SemanticRuleAnalyzer
         return control;
     }
 
-    // 仮引数。(void) は仮引数の無いものとする。
+    /// <summary>仮引数。<c>(void)</c> は仮引数の無いものとする。</summary>
     private static IEnumerable<ParameterSyntax> Parameters(FunctionDeclarationSyntax function)
         => function.ParameterList.Where(p => !(p.Type.Name == "void" && p.NameToken.Text.Length == 0 && p.ArrayRankTokens.IsEmpty));
 
-    // 仮引数の型 (配列の大きさを含む)。
+    /// <summary>仮引数の型 (配列の大きさを含む)。</summary>
     private static string TypeKey(ParameterSyntax parameter)
         => parameter.Type.Name + string.Concat(parameter.Type.ArrayRanks.Select(t => t.Text)) + "|" + string.Concat(parameter.ArrayRankTokens.Select(t => t.Text));
 
-    // 戻り値の型 (配列の大きさを含む)。
+    /// <summary>戻り値の型 (配列の大きさを含む)。</summary>
     private static string ReturnKey(FunctionDeclarationSyntax function)
         => function.ReturnType.Name + string.Concat(function.ReturnType.ArrayRanks.Select(t => t.Text));
 
-    // 仮引数の記憶域 (glslang の EvqIn・EvqConstReadOnly・EvqOut・EvqInOut)。
+    /// <summary>仮引数の記憶域 (glslang の EvqIn・EvqConstReadOnly・EvqOut・EvqInOut)。</summary>
     private static string Storage(ParameterSyntax parameter)
     {
         string[] words = [.. Qualifiers(parameter)];
@@ -142,11 +155,11 @@ internal sealed class GlslFunctionRedeclarationAnalyzer : SemanticRuleAnalyzer
             : "in";
     }
 
-    // 書いた精度の修飾子。書いていなければ null。
+    /// <summary>書いた精度の修飾子。書いていなければ <see langword="null"/>。</summary>
     private static string? Precision(ParameterSyntax parameter)
         => Qualifiers(parameter).FirstOrDefault(t => t is "highp" or "mediump" or "lowp");
 
-    // 括弧の外の修飾子の語。
+    /// <summary>括弧の外の修飾子の語。</summary>
     private static IEnumerable<string> Qualifiers(ParameterSyntax parameter)
     {
         int depth = 0;

@@ -7,14 +7,23 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-// Unity では効かない #pragma once を報告する (UN0101)。
-// Unity 2022.3 / 6.3 / 6.6 の実測では、#pragma once を書いたファイルを 2 度取り込むと、再定義のエラーになる(#include でも #include_with_pragmas でも同じ)。
-// Unity の環境のプリプロセッサも効かせない(PreprocessorOptions.HonorPragmaOnce)。
-// 利用者が書いたファイルのものだけを報告する。Unity のパッケージにも書いたものがあるが、利用者には直せない。
+/// <summary> Unity では効かない <c>#pragma once</c> を報告する (UN0101)。</summary>
+/// <remarks>
+/// <para>
+/// Unity 2022.3 / 6.3 / 6.6 の実測では、<c>#pragma once</c> を書いたファイルを 2 度取り込むと、再定義のエラーになる
+/// (<c>#include</c> でも <c>#include_with_pragmas</c> でも同じ)。Unity の環境のプリプロセッサも効かせない
+/// (<see cref="PreprocessorOptions.HonorPragmaOnce"/>)。
+/// </para>
+/// <para>
+/// 利用者が書いたファイルのものだけを報告する。Unity のパッケージにも書いたものがあるが、利用者には直せない。
+/// </para>
+/// </remarks>
 internal sealed class PragmaOnceAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [UnityRuleDescriptors.PragmaOnceIgnored];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (compilation.Environment is not UnityHlslEnvironment)

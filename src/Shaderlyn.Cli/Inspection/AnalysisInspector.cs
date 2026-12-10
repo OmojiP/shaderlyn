@@ -14,20 +14,34 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Cli.Inspection;
 
-// 解析の中身を 1 つの HTML にまとめて書き出す。
-// これは診断を出すための機能ではない。ルールが何を見て判断したのかを人が確かめるためのものである。
-// 誤検出の報告を受けたとき、原因が構文解析なのかマクロ展開なのか型判定なのかを切り分ける手段が無いと、再現環境を作るところから始めることになる。
-// 出力は 1 ファイルで完結させる。外部の CSS や JavaScript を参照すると、調査結果をそのまま添付して共有することができなくなる。
+/// <summary>解析の中身を 1 つの HTML にまとめて書き出す。</summary>
+/// <remarks>
+/// <para>
+/// これは診断を出すための機能ではない。
+/// ルールが何を見て判断したのかを人が確かめるためのものである。
+/// 誤検出の報告を受けたとき、原因が構文解析なのかマクロ展開なのか型判定なのかを
+/// 切り分ける手段が無いと、再現環境を作るところから始めることになる。
+/// </para>
+/// <para>
+/// 出力は 1 ファイルで完結させる。
+/// 外部の CSS や JavaScript を参照すると、
+/// 調査結果をそのまま添付して共有することができなくなる。
+/// </para>
+/// </remarks>
 internal static partial class AnalysisInspector
 {
-    // 構文木 1 つあたりに書き出すノード数の上限。
-    // 展開後の HLSL は URP のヘッダ群を含めて数十万ノードに達する。全部を書き出すと数百 MB の HTML になり、開くこともできない。
-    // 上限に達したことは画面に表示するので、何も伝えずに切り詰めたことにはならない。
+    /// <summary>構文木 1 つあたりに書き出すノード数の上限。</summary>
+    /// <remarks>
+    /// 展開後の HLSL は URP のヘッダ群を含めて数十万ノードに達する。
+    /// 全部を書き出すと数百 MB の HTML になり、開くこともできない。
+    /// 上限に達したことは画面に表示するので、何も伝えずに切り詰めたことにはならない。
+    /// </remarks>
     private const int MaxNodes = 20000;
 
-    // 解析結果を表示する HTML を組み立てる。
-    // diagnostics はそのファイルに対して報告された診断。
-    // 単独で開ける HTML。
+    /// <summary>解析結果を表示する HTML を組み立てる。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="diagnostics">そのファイルに対して報告された診断。</param>
+    /// <returns>単独で開ける HTML。</returns>
     public static string BuildHtml(ShaderCompilation compilation, ImmutableArray<Diagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(compilation);
@@ -37,9 +51,10 @@ internal static partial class AnalysisInspector
             .Replace("/*SCRIPT*/", Script + "\n" + TabsScript, StringComparison.Ordinal);
     }
 
-    // 画面が読み取るデータを JSON として組み立てる。
-    // diagnostics は報告された診断。
-    // JSON 文字列。
+    /// <summary>画面が読み取るデータを JSON として組み立てる。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="diagnostics">報告された診断。</param>
+    /// <returns>JSON 文字列。</returns>
     private static string BuildJson(ShaderCompilation compilation, ImmutableArray<Diagnostic> diagnostics)
     {
         using MemoryStream stream = new();
@@ -81,9 +96,10 @@ internal static partial class AnalysisInspector
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    // 文字列の並びを書き出す。
-    // name はプロパティ名。
-    // values は書き出す値。
+    /// <summary>文字列の並びを書き出す。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="name">プロパティ名。</param>
+    /// <param name="values">書き出す値。</param>
     private static void WriteStringArray(Utf8JsonWriter writer, string name, ImmutableArray<string> values)
     {
         writer.WriteStartArray(name);
@@ -96,23 +112,25 @@ internal static partial class AnalysisInspector
         writer.WriteEndArray();
     }
 
-    // 書き出したノード数を数える。
-    // 木の走査中に上限へ達したことを伝えるため、参照型で持ち回す。
+    /// <summary>書き出したノード数を数える。</summary>
+    /// <remarks>木の走査中に上限へ達したことを伝えるため、参照型で持ち回す。</remarks>
     private sealed class NodeBudget
     {
-        // 書き出したノードの数。
+        /// <summary>書き出したノードの数。</summary>
         public int Written { get; set; }
 
-        // 上限に達したかどうか。
+        /// <summary>上限に達したかどうか。</summary>
         public bool Exhausted => Written >= MaxNodes;
     }
 
-    // 構文木のノードを再帰的に書き出す。
-    // text は位置を解釈するソーステキスト。
-    // budget はノード数の予算。
-    // conditions は出現条件の索引。ShaderLab の木では null。
-    // parent は親ノードの出現条件。同じなら書かない。
-    // 種別はクラス名から Syntax を落としたものを使う。画面に出すのは人が読むための名前であり、実装の型名がそのまま最も分かりやすい。
+    /// <summary>構文木のノードを再帰的に書き出す。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="node">対象のノード。</param>
+    /// <param name="text">位置を解釈するソーステキスト。</param>
+    /// <param name="budget">ノード数の予算。</param>
+    /// <param name="conditions">出現条件の索引。ShaderLab の木では <see langword="null"/>。</param>
+    /// <param name="parent">親ノードの出現条件。同じなら書かない。</param>
+    /// <remarks>種別はクラス名から <c>Syntax</c> を落としたものを使う。画面に出すのは人が読むための名前であり、実装の型名がそのまま最も分かりやすい。</remarks>
     private static void WriteNode(
         Utf8JsonWriter writer,
         SyntaxNode node,
@@ -173,12 +191,25 @@ internal static partial class AnalysisInspector
         writer.WriteEndObject();
     }
 
-    // 既定の構成の子と、バリアントにしか無い子を、1 本の木として並べる。
-    // hlsl は対象が HLSL のノードならそれ。違えば null。
-    // 並べた子。
-    // これが無いと 1 本の木にならない。#ifdef がマクロの定義を切り替えている場合、使う側の 1 行は既定の構成では空文になり、バリアントでは呼び出し式になる。
-    // 呼び出し式はバリアントの木にしか無いので、既定の木を歩くだけでは「; があるだけ」に見えてしまう。
-    // 書かれた位置の順に並べる。読み手は書かれた順に読む。足すものが無ければ、並べ替えも入れ物も作らない。木のほとんどの場所がそれである。
+    /// <summary>既定の構成の子と、バリアントにしか無い子を、1 本の木として並べる。</summary>
+    /// <param name="node">対象のノード。</param>
+    /// <param name="hlsl">対象が HLSL のノードならそれ。違えば <see langword="null"/>。</param>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <returns>並べた子。</returns>
+    /// <remarks>
+    /// <para>
+    /// これが無いと 1 本の木にならない。
+    /// <c>#ifdef</c> がマクロの定義を切り替えている場合、使う側の 1 行は
+    /// 既定の構成では空文になり、バリアントでは呼び出し式になる。
+    /// 呼び出し式はバリアントの木にしか無いので、
+    /// 既定の木を歩くだけでは「<c>;</c> があるだけ」に見えてしまう。
+    /// </para>
+    /// <para>
+    /// 書かれた位置の順に並べる。読み手は書かれた順に読む。
+    /// 足すものが無ければ、並べ替えも入れ物も作らない。
+    /// 木のほとんどの場所がそれである。
+    /// </para>
+    /// </remarks>
     private static IEnumerable<SyntaxNode> MergeChildren(
         SyntaxNode node,
         ShaderSyntaxNode? hlsl,
@@ -201,12 +232,23 @@ internal static partial class AnalysisInspector
             .OrderBy(n => n.Span.Start);
     }
 
-    // ノードの中身を表す文字列を返す。
-    // text は解析対象のソーステキスト。
-    // 画面に出す文字列。
-    // ソースを範囲で切り出すだけでは足りない。マクロ展開で生まれたトークンは、すべてマクロを呼び出した位置へ移されている。
-    // そのため TEXTURE2D(_BaseMap); の展開結果は、型も宣言子もどちらも TEXTURE2D と表示され、実際に何へ展開されたのかが分からなくなる。
-    // HLSL のノードはトークンを並べ直して表す。ShaderLab は展開を伴わないので、ソースをそのまま切り出せばよい。
+    /// <summary>ノードの中身を表す文字列を返す。</summary>
+    /// <param name="node">対象のノード。</param>
+    /// <param name="text">解析対象のソーステキスト。</param>
+    /// <returns>画面に出す文字列。</returns>
+    /// <remarks>
+    /// <para>
+    /// ソースを範囲で切り出すだけでは足りない。
+    /// マクロ展開で生まれたトークンは、すべてマクロを呼び出した位置へ移されている。
+    /// そのため <c>TEXTURE2D(_BaseMap);</c> の展開結果は、
+    /// 型も宣言子もどちらも <c>TEXTURE2D</c> と表示され、
+    /// 実際に何へ展開されたのかが分からなくなる。
+    /// </para>
+    /// <para>
+    /// HLSL のノードはトークンを並べ直して表す。
+    /// ShaderLab は展開を伴わないので、ソースをそのまま切り出せばよい。
+    /// </para>
+    /// </remarks>
     private static string DescribeText(SyntaxNode node, SourceText text)
     {
         if (node is not ShaderSyntaxNode hlsl)
@@ -236,11 +278,11 @@ internal static partial class AnalysisInspector
         return Shorten(builder.ToString());
     }
 
-    // 2 つのトークンの間に空白が要るかを判定する。
-    // previous は前のトークンの種別。
-    // current は後のトークンの種別。
-    // 空白が要る場合は true。
-    // 元の空白は復元できない。マクロ展開後のトークンは定義側の空白も呼び出し側の空白も失っているためである。uv . x のように読みにくくならない程度の規則で並べ直す。
+    /// <summary> 2 つのトークンの間に空白が要るかを判定する。</summary>
+    /// <param name="previous">前のトークンの種別。</param>
+    /// <param name="current">後のトークンの種別。</param>
+    /// <returns>空白が要る場合は <see langword="true"/>。</returns>
+    /// <remarks>元の空白は復元できない。マクロ展開後のトークンは定義側の空白も呼び出し側の空白も失っているためである。<c>uv . x</c> のように読みにくくならない程度の規則で並べ直す。</remarks>
     private static bool NeedsSpace(ShaderSyntaxKind previous, ShaderSyntaxKind current)
     {
         if (previous is ShaderSyntaxKind.DotToken
@@ -255,31 +297,31 @@ internal static partial class AnalysisInspector
             or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.OpenBracketToken);
     }
 
-    // 表示に使う文字列の上限。
+    /// <summary>表示に使う文字列の上限。</summary>
     private const int MaxTextLength = 120;
 
-    // 長い文字列を切り詰める。
-    // 切り詰めた文字列。
+    /// <summary>長い文字列を切り詰める。</summary>
+    /// <returns>切り詰めた文字列。</returns>
     private static string Shorten(string text)
         => text.Length <= MaxTextLength ? text : text[..MaxTextLength] + "…";
 
-    // ノードがマクロ展開で生まれたものかどうかを判定する。
-    // 展開で生まれたものであれば true。
-    // 展開で生まれたノードは位置がすべて呼び出し位置に重なる。印を出しておかないと、同じ行が何度も並ぶ理由が読み手に伝わらない。
+    /// <summary>ノードがマクロ展開で生まれたものかどうかを判定する。</summary>
+    /// <returns>展開で生まれたものであれば <see langword="true"/>。</returns>
+    /// <remarks>展開で生まれたノードは位置がすべて呼び出し位置に重なる。印を出しておかないと、同じ行が何度も並ぶ理由が読み手に伝わらない。</remarks>
     private static bool IsFromMacroExpansion(SyntaxNode node)
         => node is ShaderSyntaxNode hlsl
            && hlsl.DescendantTokens().FirstOrDefault() is { IsFromMacroExpansion: true };
 
-    // ノードの種別を表す名前を返す。
-    // 画面に出す名前。
+    /// <summary>ノードの種別を表す名前を返す。</summary>
+    /// <returns>画面に出す名前。</returns>
     private static string DescribeKind(SyntaxNode node)
     {
         string name = node.GetType().Name;
         return name.EndsWith("Syntax", StringComparison.Ordinal) ? name[..^"Syntax".Length] : name;
     }
 
-    // 埋め込みコードブロックごとの解析結果を書き出す。
-    // このファイルに書かれた宣言だけを木として出す。展開後の構文木には include したヘッダの中身が丸ごと含まれており、そのまま出すと利用者が書いた数十行がヘッダ数十万ノードの中に埋もれる。
+    /// <summary>埋め込みコードブロックごとの解析結果を書き出す。</summary>
+    /// <remarks>このファイルに書かれた宣言だけを木として出す。展開後の構文木には include したヘッダの中身が丸ごと含まれており、そのまま出すと利用者が書いた数十行がヘッダ数十万ノードの中に埋もれる。</remarks>
     private static void WritePrograms(Utf8JsonWriter writer, ShaderCompilation compilation)
     {
         writer.WriteStartArray("programs");
@@ -352,15 +394,16 @@ internal static partial class AnalysisInspector
         writer.WriteEndArray();
     }
 
-    // 宣言がこのファイルに書かれたものかどうかを判定する。
-    // このファイルに書かれたものであれば true。
+    /// <summary>宣言がこのファイルに書かれたものかどうかを判定する。</summary>
+    /// <returns>このファイルに書かれたものであれば <see langword="true"/>。</returns>
     private static bool IsWrittenInSource(ShaderCompilation compilation, DeclarationSyntax declaration)
         => declaration.GetLocation() is { } location
            && string.Equals(location.FilePath, compilation.Text.FilePath, StringComparison.Ordinal);
 
-    // コードブロックを説明する名前を返す。
-    // program は対象のブロック。
-    // 画面に出す名前。
+    /// <summary>コードブロックを説明する名前を返す。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">対象のブロック。</param>
+    /// <returns>画面に出す名前。</returns>
     private static string DescribeProgram(ShaderCompilation compilation, AnalyzedProgram program)
     {
         string keyword = program.GetUnityBlock()?.Block?.Delimiter?.StartKeyword ?? "PROGRAM";
@@ -385,9 +428,10 @@ internal static partial class AnalysisInspector
         return $"{index}. {pass}";
     }
 
-    // ブロックから見える uniform を書き出す。
-    // program は対象のブロック。
-    // include したヘッダの分も含めるとヘッダ由来のものが大半を占めるため、このファイルに書かれた宣言だけを出す。
+    /// <summary>ブロックから見える uniform を書き出す。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="program">対象のブロック。</param>
+    /// <remarks> include したヘッダの分も含めるとヘッダ由来のものが大半を占めるため、このファイルに書かれた宣言だけを出す。</remarks>
     private static void WriteUniforms(Utf8JsonWriter writer, AnalyzedProgram program)
     {
         writer.WriteStartArray("uniforms");
@@ -413,7 +457,7 @@ internal static partial class AnalysisInspector
         writer.WriteEndArray();
     }
 
-    // Properties の内容を書き出す。
+    /// <summary><c>Properties</c> の内容を書き出す。</summary>
     private static void WriteProperties(Utf8JsonWriter writer, ShaderCompilation compilation)
     {
         writer.WriteStartArray("properties");
@@ -434,10 +478,14 @@ internal static partial class AnalysisInspector
         writer.WriteEndArray();
     }
 
-    // マクロ展開前のトークン列を書き出す。
-    // 展開前のトークンであることに意味がある。
-    // マクロは構文解析の前に展開されて構文木から消えるため、「このマクロは使わない」という形のルールはこの列を見るしかない(docs/custom-rules/cookbook.md の BannedMacroAnalyzer)。
-    // マクロ名が残っているかどうかがそのまま結果を左右する。
+    /// <summary>マクロ展開前のトークン列を書き出す。</summary>
+    /// <remarks>
+    /// 展開前のトークンであることに意味がある。
+    /// マクロは構文解析の前に展開されて構文木から消えるため、
+    /// 「このマクロは使わない」という形のルールはこの列を見るしかない
+    /// (docs/custom-rules/cookbook.md の <c>BannedMacroAnalyzer</c>)。
+    /// マクロ名が残っているかどうかがそのまま結果を左右する。
+    /// </remarks>
     private static void WriteTokens(Utf8JsonWriter writer, ShaderCompilation compilation)
     {
         writer.WriteStartArray("tokens");
@@ -461,9 +509,19 @@ internal static partial class AnalysisInspector
         writer.WriteEndArray();
     }
 
-    // 式ごとに、型がどう判定されたかを書き出す。
-    // ビューアーの中心はここである。型を根拠にするルールが何も報告しないとき、原因のほとんどは「その式の型を判定できなかった」ことである。構文木とトークンだけを見せても、そこには辿り着けない。
-    // 判定できなかった式も省かずに出す。一覧に無いことと「型が分からなかった」ことは、読み手には区別が付かない。
+    /// <summary>式ごとに、型がどう判定されたかを書き出す。</summary>
+    /// <remarks>
+    /// <para>
+    /// ビューアーの中心はここである。
+    /// 型を根拠にするルールが何も報告しないとき、
+    /// 原因のほとんどは「その式の型を判定できなかった」ことである。
+    /// 構文木とトークンだけを見せても、そこには辿り着けない。
+    /// </para>
+    /// <para>
+    /// 判定できなかった式も省かずに出す。
+    /// 一覧に無いことと「型が分からなかった」ことは、読み手には区別が付かない。
+    /// </para>
+    /// </remarks>
     private static void WriteExpressions(Utf8JsonWriter writer, ShaderCompilation compilation)
     {
         writer.WriteStartArray("expressions");
@@ -507,8 +565,12 @@ internal static partial class AnalysisInspector
         writer.WriteEndArray();
     }
 
-    // 展開の時点で定義されていたマクロを書き出す。
-    // 名前がマクロとして定義されているかどうかで、ルールの判断が変わる。たとえば CF0310 は、関数形式マクロの名前を宣言されていないとは言わない。指摘が出た・出なかった理由を確かめるには、この一覧が要る。
+    /// <summary>展開の時点で定義されていたマクロを書き出す。</summary>
+    /// <remarks>
+    /// 名前がマクロとして定義されているかどうかで、ルールの判断が変わる。
+    /// たとえば CF0310 は、関数形式マクロの名前を宣言されていないとは言わない。
+    /// 指摘が出た・出なかった理由を確かめるには、この一覧が要る。
+    /// </remarks>
     private static void WriteMacros(Utf8JsonWriter writer, ShaderCompilation compilation)
     {
         writer.WriteStartArray("macros");
@@ -536,8 +598,9 @@ internal static partial class AnalysisInspector
         writer.WriteEndArray();
     }
 
-    // 診断を書き出す。
-    // diagnostics は報告された診断。
+    /// <summary>診断を書き出す。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="diagnostics">報告された診断。</param>
     private static void WriteDiagnostics(Utf8JsonWriter writer, ImmutableArray<Diagnostic> diagnostics)
     {
         writer.WriteStartArray("diagnostics");

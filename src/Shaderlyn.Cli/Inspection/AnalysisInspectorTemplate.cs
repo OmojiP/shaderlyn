@@ -1,10 +1,10 @@
 namespace Shaderlyn.Cli.Inspection;
 
-// ビューアーの HTML の雛形。
-// 別ファイルに分けているのは、C# の処理と HTML/CSS/JavaScript が1 つのファイルに混ざると、どちらも読みにくくなるためである。
+/// <summary>ビューアーの HTML の雛形。</summary>
+/// <remarks>別ファイルに分けているのは、C# の処理と HTML/CSS/JavaScript が1 つのファイルに混ざると、どちらも読みにくくなるためである。</remarks>
 internal static partial class AnalysisInspector
 {
-    // 雛形。/*DATA*/ を解析結果の JSON に置き換えて使う。
+    /// <summary>雛形。<c>/*DATA*/</c> を解析結果の JSON に置き換えて使う。</summary>
     private const string HtmlTemplate = """
         <!doctype html>
         <html lang="ja">

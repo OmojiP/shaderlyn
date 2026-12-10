@@ -23,7 +23,7 @@ public static class UnrealGenerationStamp
     /// <summary>記録のファイルの名前。生成物のフォルダーの直下に置く。</summary>
     public const string FileName = "ShaderlynGenerationStamp.tsv";
 
-    // 記録の形式の版。形式を変えたら上げる。
+    /// <summary>記録の形式の版。形式を変えたら上げる。</summary>
     private const string FormatVersion = "2";
 
     /// <summary>読んだ ini と C++ を記録する。</summary>
@@ -152,7 +152,7 @@ public static class UnrealGenerationStamp
         };
     }
 
-    // 生成が読む ini (コンソール変数の ini と、プラットフォームの設定)。
+    /// <summary>生成が読む ini (コンソール変数の ini と、プラットフォームの設定)。</summary>
     private static IEnumerable<string> IniFiles(string engineDirectory, string? projectDirectory)
     {
         foreach (string ini in UnrealConsoleVariables.IniFiles(engineDirectory, projectDirectory))
@@ -172,7 +172,7 @@ public static class UnrealGenerationStamp
         }
     }
 
-    // ファイルの中身のハッシュ。無ければ -。
+    /// <summary>ファイルの中身のハッシュ。無ければ <c>-</c>。</summary>
     private static string HashFile(string path)
     {
         try
@@ -185,7 +185,7 @@ public static class UnrealGenerationStamp
         }
     }
 
-    // フォルダーの下の C++ のファイル (UnrealUniformBufferGenerator.IsSourceFile)。
+    /// <summary>フォルダーの下の C++ のファイル (<see cref="UnrealUniformBufferGenerator.IsSourceFile"/>)。</summary>
     private static IEnumerable<(string Relative, long Ticks, long Length)> EnumerateSources(string root)
     {
         if (!Directory.Exists(root))

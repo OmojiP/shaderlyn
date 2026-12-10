@@ -287,9 +287,9 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
         return new ShaderCompilationUnit(text, new TextSpan(0, text.Length));
     }
 
-    // 単位の構成の空間。単位の指定が無ければ共通のもの。
-    // unit は単位。
-    // 構成の空間。
+    /// <summary>単位の構成の空間。単位の指定が無ければ共通のもの。</summary>
+    /// <param name="unit">単位。</param>
+    /// <returns>構成の空間。</returns>
     private VariantSpace VariantsOf(ShaderCompilationUnit unit)
     {
         ArgumentNullException.ThrowIfNull(unit);

@@ -98,7 +98,7 @@ public sealed class NodeCondition
     /// <inheritdoc/>
     public override string ToString() => Text;
 
-    // 読んだ式。
+    /// <summary>読んだ式。</summary>
     private abstract record Expression
     {
         public abstract SymbolCondition Resolve(ImmutableDictionary<string, ImmutableArray<int>> values, string text);
@@ -118,14 +118,14 @@ public sealed class NodeCondition
                 : Left.Resolve(values, text).Or(Right.Resolve(values, text));
     }
 
-    // defined(X)。値を持つシンボルなら、どれかの値のとき (宣言した値のどれかは必ず定義される)。
+    /// <summary><c>defined(X)</c>。値を持つシンボルなら、どれかの値のとき (宣言した値のどれかは必ず定義される)。</summary>
     private sealed record Defined(string Name) : Expression
     {
         public override SymbolCondition Resolve(ImmutableDictionary<string, ImmutableArray<int>> values, string text)
             => values.ContainsKey(Name) ? SymbolCondition.Always : SymbolCondition.Symbol(Name);
     }
 
-    // X だけ。値を持つシンボルなら X != 0、そうでなければ定義されているか。
+    /// <summary><c>X</c> だけ。値を持つシンボルなら <c>X != 0</c>、そうでなければ定義されているか。</summary>
     private sealed record Name(string Symbol) : Expression
     {
         public override SymbolCondition Resolve(ImmutableDictionary<string, ImmutableArray<int>> values, string text)
@@ -167,7 +167,7 @@ public sealed class NodeCondition
         }
     }
 
-    // 条件式の読み手。
+    /// <summary>条件式の読み手。</summary>
     private sealed class Parser(string text)
     {
         private int _position;

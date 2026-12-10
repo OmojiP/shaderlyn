@@ -6,26 +6,51 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.ShaderLab.Parsing;
 
-// ShaderLab のトークン列を構文木へ組み立てる再帰下降パーサ。
-// このパーサは決して例外を投げない。期待するトークンが無い場合は長さ 0 の欠落トークンを合成して木の形を保ち、解釈できない区間は SkippedTokensSyntax へ回収する。
-// 壊れた入力を日常的に与えられるリンタとして必須の性質である。
-// 解析を省略したトークンも木の上に残すため、どれだけ壊れた入力でもラウンドトリップ (元テキストの完全復元) は成立する。
+/// <summary> ShaderLab のトークン列を構文木へ組み立てる再帰下降パーサ。</summary>
+/// <remarks>
+/// <para>
+/// このパーサは決して例外を投げない。
+/// 期待するトークンが無い場合は長さ 0 の欠落トークンを合成して木の形を保ち、
+/// 解釈できない区間は <see cref="SkippedTokensSyntax"/> へ回収する。
+/// 壊れた入力を日常的に与えられるリンタとして必須の性質である。
+/// </para>
+/// <para>
+/// 解析を省略したトークンも木の上に残すため、どれだけ壊れた入力でも
+/// ラウンドトリップ (元テキストの完全復元) は成立する。
+/// </para>
+/// </remarks>
 internal sealed class ShaderLabParser
 {
-    // 専用の構文を持ち、汎用命令として解釈してはならないキーワード。
-    // ここに無いものはすべて CommandSyntax として扱う。
-    // ShaderLab の命令は数十種類あり Unity のバージョンで増減するため、命令ごとに構文を作り分けると新しい命令が出るたびにパーサの変更が必要になる。
-    // 「知らない命令は構文エラーにしない」という方針にすることで、ツールが未対応の新命令を使っているだけのシェーダーを壊れていると誤判定せずに済む。
+    /// <summary>専用の構文を持ち、汎用命令として解釈してはならないキーワード。</summary>
+    /// <remarks>
+    /// ここに無いものはすべて <see cref="CommandSyntax"/> として扱う。
+    /// ShaderLab の命令は数十種類あり Unity のバージョンで増減するため、
+    /// 命令ごとに構文を作り分けると新しい命令が出るたびにパーサの変更が必要になる。
+    /// 「知らない命令は構文エラーにしない」という方針にすることで、
+    /// ツールが未対応の新命令を使っているだけのシェーダーを壊れていると誤判定せずに済む。
+    /// </remarks>
     private static readonly string[] BlockKeywords =
         ["Properties", "SubShader", "Pass", "Category", "Tags", "Stencil", "GrabPass"];
 
-    // 引数の並びを打ち切る目印として使う、よく知られた命令名。
-    // これは値の検証用の表ではなく、命令の切れ目を見つけるためだけの目印である。ここに無い命令も通常どおり解析されるし、ここに有ることが正しさを意味するわけでもない。
-    // 値の妥当性はルール側 (SL1021) が別の表を使って判断する。
-    // これが必要なのは Pass { Cull Off ZWrite Off } のように1 行に複数の命令を書けるためである。
-    // 行末だけを終端とみなすとCull が後続の ZWrite Off まで引数として飲み込んでしまう。
-    // この方式が破綻するのは「ある命令の引数として、別の命令と同じ名前の値を取る」場合である。
-    // 現在の ShaderLab にその組み合わせは無い(Cull Back の Back も Stencil の Pass Keep の Keep も命令名ではない)。将来そうした命令が追加された場合はここから外すこと。
+    /// <summary>引数の並びを打ち切る目印として使う、よく知られた命令名。</summary>
+    /// <remarks>
+    /// <para>
+    /// これは値の検証用の表ではなく、命令の切れ目を見つけるためだけの目印である。
+    /// ここに無い命令も通常どおり解析されるし、ここに有ることが正しさを意味するわけでもない。
+    /// 値の妥当性はルール側 (SL1021) が別の表を使って判断する。
+    /// </para>
+    /// <para>
+    /// これが必要なのは <c>Pass { Cull Off ZWrite Off }</c> のように
+    /// 1 行に複数の命令を書けるためである。行末だけを終端とみなすと
+    /// <c>Cull</c> が後続の <c>ZWrite Off</c> まで引数として飲み込んでしまう。
+    /// </para>
+    /// <para>
+    /// この方式が破綻するのは「ある命令の引数として、別の命令と同じ名前の値を取る」場合である。
+    /// 現在の ShaderLab にその組み合わせは無い
+    /// (<c>Cull Back</c> の <c>Back</c> も <c>Stencil</c> の <c>Pass Keep</c> の <c>Keep</c> も命令名ではない)。
+    /// 将来そうした命令が追加された場合はここから外すこと。
+    /// </para>
+    /// </remarks>
     private static readonly FrozenSet<string> CommandNames = new[]
     {
         // レンダーステート
@@ -46,9 +71,9 @@ internal sealed class ShaderLabParser
     private readonly ImmutableArray<Diagnostic>.Builder _diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
     private int _index;
 
-    // パーサを生成する。
-    // text は解析対象のソーステキスト。
-    // tokens は字句解析済みのトークン列。末尾は終端トークンでなければならない。
+    /// <summary>パーサを生成する。</summary>
+    /// <param name="text">解析対象のソーステキスト。</param>
+    /// <param name="tokens">字句解析済みのトークン列。末尾は終端トークンでなければならない。</param>
     public ShaderLabParser(SourceText text, ImmutableArray<SyntaxToken> tokens)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -56,16 +81,16 @@ internal sealed class ShaderLabParser
         _tokens = tokens;
     }
 
-    // 現在位置のトークン。
+    /// <summary>現在位置のトークン。</summary>
     private SyntaxToken Current => _tokens[Math.Min(_index, _tokens.Length - 1)];
 
-    // 現在位置がファイル終端かどうか。
+    /// <summary>現在位置がファイル終端かどうか。</summary>
     private bool AtEnd => Current.Kind == SyntaxKind.EndOfFileToken;
 
-    // ファイル全体を解析する。
-    // diagnostics は解析中に検出した構文エラー。
-    // 構文木の根。
-    // 1 ファイルに Shader 宣言は 1 つだけ置ける。その前後にある解釈できないトークンは読み飛ばしとして回収し、構文エラーを報告する。
+    /// <summary>ファイル全体を解析する。</summary>
+    /// <param name="diagnostics">解析中に検出した構文エラー。</param>
+    /// <returns>構文木の根。</returns>
+    /// <remarks> 1 ファイルに <c>Shader</c> 宣言は 1 つだけ置ける。その前後にある解釈できないトークンは読み飛ばしとして回収し、構文エラーを報告する。</remarks>
     public ShaderLabCompilationUnitSyntax ParseCompilationUnit(out ImmutableArray<Diagnostic> diagnostics)
     {
         SkippedTokensSyntax? leadingSkipped = SkipUntilShaderKeyword();
@@ -93,8 +118,8 @@ internal sealed class ShaderLabParser
         return new ShaderLabCompilationUnitSyntax(shader, leadingSkipped, trailingSkipped, endOfFile);
     }
 
-    // Shader キーワードが現れるまでトークンを読み飛ばす。
-    // 解析を省略したトークン。読み飛ばしが無ければ null。
+    /// <summary> <c>Shader</c> キーワードが現れるまでトークンを読み飛ばす。</summary>
+    /// <returns>解析を省略したトークン。読み飛ばしが無ければ <see langword="null"/>。</returns>
     private SkippedTokensSyntax? SkipUntilShaderKeyword()
     {
         if (AtEnd || IsKeyword(Current, "Shader"))
@@ -113,13 +138,16 @@ internal sealed class ShaderLabParser
         return new SkippedTokensSyntax(skipped.ToImmutable());
     }
 
-    // ファイルの先頭にある、Shader 以外の記述を説明する。
-    // text は先頭のトークンの文字列。
-    // head はファイルの先頭の数文字。
-    // 報告する文。
-    // 見えない文字は、どの文字かを伝える。
-    // ゼロ幅スペース (U+200B) や重なった BOM (U+FEFF) が先頭にあると、エディタでは「Shader で始まっている」ように見え、「Shader 以外の記述があります」と言われても何を直せばよいか分からない。
-    // UTF-16 で保存したファイルは、BOM が無くても UTF-16 として読む (SourceText.FromBytes)。ここに NUL が来るのは、本当に NUL が書かれたときである。
+    /// <summary>ファイルの先頭にある、Shader 以外の記述を説明する。</summary>
+    /// <param name="text">先頭のトークンの文字列。</param>
+    /// <param name="head">ファイルの先頭の数文字。</param>
+    /// <returns>報告する文。</returns>
+    /// <remarks>
+    /// 見えない文字は、どの文字かを伝える。
+    /// ゼロ幅スペース (U+200B) や重なった BOM (U+FEFF) が先頭にあると、エディタでは「Shader で始まっている」ように見え、
+    /// 「Shader 以外の記述があります」と言われても何を直せばよいか分からない。
+    /// UTF-16 で保存したファイルは、BOM が無くても UTF-16 として読む (SourceText.FromBytes)。ここに NUL が来るのは、本当に NUL が書かれたときである。
+    /// </remarks>
     private static string DescribeLeadingContent(string text, string head)
     {
         if (head.Contains('\0') || text.Length > 0 && text[0] == '\0')
@@ -136,8 +164,8 @@ internal sealed class ShaderLabParser
         return "ファイルの先頭に 'Shader' 以外の記述があります。";
     }
 
-    // ファイル終端まで全トークンを読み飛ばす。
-    // 解析を省略したトークン。
+    /// <summary>ファイル終端まで全トークンを読み飛ばす。</summary>
+    /// <returns>解析を省略したトークン。</returns>
     private SkippedTokensSyntax SkipToEnd()
     {
         ImmutableArray<SyntaxToken>.Builder skipped = ImmutableArray.CreateBuilder<SyntaxToken>();
@@ -149,9 +177,9 @@ internal sealed class ShaderLabParser
         return new SkippedTokensSyntax(skipped.ToImmutable());
     }
 
-    // Shader "名前" { ... } を解析する。
-    // 解析した宣言。
-    // 文法: ShaderDeclaration := 'Shader' StringLiteral Block
+    /// <summary> <c>Shader "名前" { ... }</c> を解析する。</summary>
+    /// <returns>解析した宣言。</returns>
+    /// <remarks>文法: <c>ShaderDeclaration := 'Shader' StringLiteral Block</c></remarks>
     private ShaderDeclarationSyntax ParseShaderDeclaration()
     {
         SyntaxToken keyword = Advance();
@@ -160,10 +188,15 @@ internal sealed class ShaderLabParser
         return new ShaderDeclarationSyntax(keyword, name, body);
     }
 
-    // 波括弧で囲まれた文の並びを解析する。
-    // 解析したブロック。
-    // 文法: Block := '{' Statement* '}'
-    // 開き波括弧が無い場合も欠落トークンを合成して続行する。ここで解析を打ち切ると、その先にある正しい記述がすべて検査されなくなるためである。
+    /// <summary>波括弧で囲まれた文の並びを解析する。</summary>
+    /// <returns>解析したブロック。</returns>
+    /// <remarks>
+    /// <para>文法: <c>Block := '{' Statement* '}'</c></para>
+    /// <para>
+    /// 開き波括弧が無い場合も欠落トークンを合成して続行する。
+    /// ここで解析を打ち切ると、その先にある正しい記述がすべて検査されなくなるためである。
+    /// </para>
+    /// </remarks>
     private BlockSyntax ParseBlock()
     {
         SyntaxToken openBrace = Expect(SyntaxKind.OpenBraceToken, "'{'");
@@ -187,8 +220,8 @@ internal sealed class ShaderLabParser
         return new BlockSyntax(openBrace, statements.ToImmutable(), closeBrace);
     }
 
-    // ブロック内の文を 1 つ解析する。
-    // 解析した文。
+    /// <summary>ブロック内の文を 1 つ解析する。</summary>
+    /// <returns>解析した文。</returns>
     private ShaderLabStatementSyntax ParseStatement()
     {
         if (Current.Kind == SyntaxKind.ProgramBlockToken)
@@ -240,9 +273,9 @@ internal sealed class ShaderLabParser
         return ParseCommand();
     }
 
-    // Properties { ... } を解析する。
-    // 解析したブロック。
-    // 文法: PropertiesBlock := 'Properties' '{' PropertyDeclaration* '}'
+    /// <summary> <c>Properties { ... }</c> を解析する。</summary>
+    /// <returns>解析したブロック。</returns>
+    /// <remarks>文法: <c>PropertiesBlock := 'Properties' '{' PropertyDeclaration* '}'</c></remarks>
     private PropertiesBlockSyntax ParsePropertiesBlock()
     {
         SyntaxToken keyword = Advance();
@@ -274,19 +307,31 @@ internal sealed class ShaderLabParser
             keyword, openBrace, properties.ToImmutable(), skipped.ToImmutable(), closeBrace);
     }
 
-    // 現在位置がプロパティ宣言の始まりに見えるかを判定する。
-    // プロパティ宣言として解析を試みてよい場合は true。
-    // 「識別子だから宣言だろう」と見切り発車で解析を始めてはならない。プロパティ宣言の解析は、型名の位置で任意の識別子を受け入れる。
-    // そのため壊れた記述に対して解析を始めてしまうと、次の宣言の名前を型名として食べてしまい、正しい宣言まで巻き添えで失われる。
-    // 属性の開始 [ か、識別子 ( という並びを確認してから解析に入ることで、1 か所の書き損じが以降の宣言へ波及しないようにしている。
+    /// <summary>現在位置がプロパティ宣言の始まりに見えるかを判定する。</summary>
+    /// <returns>プロパティ宣言として解析を試みてよい場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 「識別子だから宣言だろう」と見切り発車で解析を始めてはならない。
+    /// プロパティ宣言の解析は、型名の位置で任意の識別子を受け入れる。
+    /// そのため壊れた記述に対して解析を始めてしまうと、
+    /// 次の宣言の名前を型名として食べてしまい、正しい宣言まで巻き添えで失われる。
+    /// </para>
+    /// <para>
+    /// 属性の開始 <c>[</c> か、<c>識別子 (</c> という並びを確認してから解析に入ることで、
+    /// 1 か所の書き損じが以降の宣言へ波及しないようにしている。
+    /// </para>
+    /// </remarks>
     private bool StartsPropertyDeclaration()
         => Current.Kind == SyntaxKind.OpenBracketToken
             || (Current.Kind == SyntaxKind.IdentifierToken && Peek(1).Kind == SyntaxKind.OpenParenToken);
 
-    // プロパティ宣言として解釈できない区間を、次のプロパティが始まりそうな位置まで読み飛ばす。
-    // 解析を省略したトークン。
-    // 同期点は「属性の開始 [」「識別子 ( という並び」「ブロックの終わり }」の 3 つ。
-    // プロパティ宣言が必ずこのいずれかで始まることを利用して、1 つのプロパティの書き損じが以降のプロパティすべてを巻き添えにしないようにしている。
+    /// <summary>プロパティ宣言として解釈できない区間を、次のプロパティが始まりそうな位置まで読み飛ばす。</summary>
+    /// <returns>解析を省略したトークン。</returns>
+    /// <remarks>
+    /// 同期点は「属性の開始 <c>[</c>」「<c>識別子 (</c> という並び」「ブロックの終わり <c>}</c>」の 3 つ。
+    /// プロパティ宣言が必ずこのいずれかで始まることを利用して、
+    /// 1 つのプロパティの書き損じが以降のプロパティすべてを巻き添えにしないようにしている。
+    /// </remarks>
     private SkippedTokensSyntax SkipToNextProperty()
     {
         ReportError(Current.Span, $"プロパティ宣言として解釈できない記述があります: '{Current.Text}'");
@@ -302,9 +347,12 @@ internal sealed class ShaderLabParser
         return new SkippedTokensSyntax(skipped.ToImmutable());
     }
 
-    // プロパティ宣言を 1 件解析する。
-    // 解析した宣言。
-    // 文法: PropertyDeclaration := Attribute* Identifier '(' StringLiteral ',' PropertyType ')' '=' DefaultValue
+    /// <summary>プロパティ宣言を 1 件解析する。</summary>
+    /// <returns>解析した宣言。</returns>
+    /// <remarks>
+    /// 文法:
+    /// <c>PropertyDeclaration := Attribute* Identifier '(' StringLiteral ',' PropertyType ')' '=' DefaultValue</c>
+    /// </remarks>
     private PropertyDeclarationSyntax ParsePropertyDeclaration()
     {
         ImmutableArray<PropertyAttributeSyntax>.Builder attributes =
@@ -328,9 +376,12 @@ internal sealed class ShaderLabParser
             attributes.ToImmutable(), name, openParen, displayName, comma, type, closeParen, equals, defaultValue);
     }
 
-    // プロパティの属性を 1 件解析する。
-    // 解析した属性。
-    // 文法: Attribute := '[' Identifier ( '(' Token* ')' )? ']'引数の中身は属性ごとに意味が異なるため、ここでは解釈せずトークン列として保持する。
+    /// <summary>プロパティの属性を 1 件解析する。</summary>
+    /// <returns>解析した属性。</returns>
+    /// <remarks>
+    /// 文法: <c>Attribute := '[' Identifier ( '(' Token* ')' )? ']'</c>
+    /// 引数の中身は属性ごとに意味が異なるため、ここでは解釈せずトークン列として保持する。
+    /// </remarks>
     private PropertyAttributeSyntax ParsePropertyAttribute()
     {
         SyntaxToken openBracket = Advance();
@@ -359,10 +410,13 @@ internal sealed class ShaderLabParser
             openBracket, name, openParen, arguments.ToImmutable(), closeParen, closeBracket);
     }
 
-    // プロパティの型を解析する。
-    // 解析した型。
-    // 文法: PropertyType := Identifier ( '(' Token* ')' )?丸括弧を伴うのは Range(min, max) の場合である。
-    // 型名の妥当性はここでは検査せず、ルール側 (SL1003) が判断する。
+    /// <summary>プロパティの型を解析する。</summary>
+    /// <returns>解析した型。</returns>
+    /// <remarks>
+    /// 文法: <c>PropertyType := Identifier ( '(' Token* ')' )?</c>
+    /// 丸括弧を伴うのは <c>Range(min, max)</c> の場合である。
+    /// 型名の妥当性はここでは検査せず、ルール側 (SL1003) が判断する。
+    /// </remarks>
     private PropertyTypeSyntax ParsePropertyType()
     {
         // 型名は 2D や 2DArray のように数字で始まりうるが、
@@ -388,9 +442,13 @@ internal sealed class ShaderLabParser
         return new PropertyTypeSyntax(typeToken, openParen, arguments.ToImmutable(), closeParen);
     }
 
-    // プロパティの既定値を解析する。
-    // 解析した既定値。解釈できない場合は null。
-    // 文法: DefaultValue := Number | '(' Number ( ',' Number )* ')' | StringLiteral ( '{' Token* '}' )?先頭のトークン種別だけで一意に分岐できる。
+    /// <summary>プロパティの既定値を解析する。</summary>
+    /// <returns>解析した既定値。解釈できない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 文法:
+    /// <c>DefaultValue := Number | '(' Number ( ',' Number )* ')' | StringLiteral ( '{' Token* '}' )?</c>
+    /// 先頭のトークン種別だけで一意に分岐できる。
+    /// </remarks>
     private PropertyDefaultValueSyntax? ParsePropertyDefaultValue()
     {
         switch (Current.Kind)
@@ -410,8 +468,8 @@ internal sealed class ShaderLabParser
         }
     }
 
-    // ベクトルまたは色の既定値を解析する。
-    // 解析した既定値。
+    /// <summary>ベクトルまたは色の既定値を解析する。</summary>
+    /// <returns>解析した既定値。</returns>
     private VectorDefaultValueSyntax ParseVectorDefaultValue()
     {
         SyntaxToken openParen = Advance();
@@ -426,8 +484,8 @@ internal sealed class ShaderLabParser
         return new VectorDefaultValueSyntax(openParen, components.ToImmutable(), closeParen);
     }
 
-    // テクスチャの既定値を解析する。
-    // 解析した既定値。
+    /// <summary>テクスチャの既定値を解析する。</summary>
+    /// <returns>解析した既定値。</returns>
     private TextureDefaultValueSyntax ParseTextureDefaultValue()
     {
         SyntaxToken value = Advance();
@@ -451,9 +509,9 @@ internal sealed class ShaderLabParser
         return new TextureDefaultValueSyntax(value, openBrace, body.ToImmutable(), closeBrace);
     }
 
-    // Tags { "キー" = "値" } を解析する。
-    // 解析したブロック。
-    // 文法: TagsBlock := 'Tags' '{' ( StringLiteral '=' StringLiteral )* '}'
+    /// <summary> <c>Tags { "キー" = "値" }</c> を解析する。</summary>
+    /// <returns>解析したブロック。</returns>
+    /// <remarks>文法: <c>TagsBlock := 'Tags' '{' ( StringLiteral '=' StringLiteral )* '}'</c></remarks>
     private TagsBlockSyntax ParseTagsBlock()
     {
         SyntaxToken keyword = Advance();
@@ -479,10 +537,13 @@ internal sealed class ShaderLabParser
         return new TagsBlockSyntax(keyword, openBrace, tags.ToImmutable(), closeBrace);
     }
 
-    // Stencil { ... } を解析する。
-    // 解析したブロック。
-    // 中身は Ref 1 や Comp Equal といった命令の並びである。ここを汎用の文として解析してはならない。
-    // ステンシルの命令には Pass Keep があり、Pass が Pass ブロックの開始と誤って解釈されてしまうためである。
+    /// <summary> <c>Stencil { ... }</c> を解析する。</summary>
+    /// <returns>解析したブロック。</returns>
+    /// <remarks>
+    /// 中身は <c>Ref 1</c> や <c>Comp Equal</c> といった命令の並びである。
+    /// ここを汎用の文として解析してはならない。ステンシルの命令には <c>Pass Keep</c> があり、
+    /// <c>Pass</c> が Pass ブロックの開始と誤って解釈されてしまうためである。
+    /// </remarks>
     private StencilBlockSyntax ParseStencilBlock()
     {
         SyntaxToken keyword = Advance();
@@ -505,8 +566,8 @@ internal sealed class ShaderLabParser
         return new StencilBlockSyntax(keyword, openBrace, commands.ToImmutable(), closeBrace);
     }
 
-    // GrabPass { } を解析する。
-    // 解析したブロック。
+    /// <summary> <c>GrabPass { }</c> を解析する。</summary>
+    /// <returns>解析したブロック。</returns>
     private GrabPassSyntax ParseGrabPass()
     {
         SyntaxToken keyword = Advance();
@@ -522,15 +583,31 @@ internal sealed class ShaderLabParser
         return new GrabPassSyntax(keyword, openBrace, body.ToImmutable(), closeBrace);
     }
 
-    // 命令を 1 つ解析する。
-    // 解析した命令。
-    // 文法: Command := Identifier Argument*
-    // ShaderLab には文の終端記号が無いため、引数がどこで終わるかを決める規則が必要になる。このパーサは行末を終端とみなす。
-    // ShaderLab は 1 行 1 命令で書かれるのが事実上の慣習であり、命令ごとの引数の個数表を持たずに済むためである(表を持つと Unity のバージョンで命令が増えるたびに追従が必要になる)。
-    // 例外として、行末がカンマで終わっている場合は次の行へ継続する。Blend One Zero, のような明示的な継続を取りこぼさないためである。
-    // 行末だけでは不十分で、Pass { Cull Off ZWrite Off } のように1 行に複数の命令を書く記法にも対応する必要がある。
-    // そのため、既に引数を 1 つ以上読んだあとでCommandNames に載っている名前が現れたらそこで打ち切る。
-    // 想定外の改行位置で命令が分断された場合、後半は名前だけの別の命令として解釈される。これが誤検出につながらないのは、未知の命令名をルールが問題として扱わないためである。
+    /// <summary>命令を 1 つ解析する。</summary>
+    /// <returns>解析した命令。</returns>
+    /// <remarks>
+    /// <para>文法: <c>Command := Identifier Argument*</c></para>
+    /// <para>
+    /// ShaderLab には文の終端記号が無いため、引数がどこで終わるかを決める規則が必要になる。
+    /// このパーサは行末を終端とみなす。ShaderLab は 1 行 1 命令で書かれるのが事実上の慣習であり、
+    /// 命令ごとの引数の個数表を持たずに済むためである
+    /// (表を持つと Unity のバージョンで命令が増えるたびに追従が必要になる)。
+    /// </para>
+    /// <para>
+    /// 例外として、行末がカンマで終わっている場合は次の行へ継続する。
+    /// <c>Blend One Zero,</c> のような明示的な継続を取りこぼさないためである。
+    /// </para>
+    /// <para>
+    /// 行末だけでは不十分で、<c>Pass { Cull Off ZWrite Off }</c> のように
+    /// 1 行に複数の命令を書く記法にも対応する必要がある。
+    /// そのため、既に引数を 1 つ以上読んだあとで
+    /// <see cref="CommandNames"/> に載っている名前が現れたらそこで打ち切る。
+    /// </para>
+    /// <para>
+    /// 想定外の改行位置で命令が分断された場合、後半は名前だけの別の命令として解釈される。
+    /// これが誤検出につながらないのは、未知の命令名をルールが問題として扱わないためである。
+    /// </para>
+    /// </remarks>
     private CommandSyntax ParseCommand()
     {
         SyntaxToken name = Advance();
@@ -611,9 +688,9 @@ internal sealed class ShaderLabParser
         return new CommandSyntax(name, arguments.ToImmutable(), openBrace, body.ToImmutable(), closeBrace);
     }
 
-    // [_PropertyName] 形式の引数を解析する。
-    // lastToken は読み取った最後のトークン。行末判定のために呼び出し元へ返す。
-    // 解析した引数。
+    /// <summary> <c>[_PropertyName]</c> 形式の引数を解析する。</summary>
+    /// <param name="lastToken">読み取った最後のトークン。行末判定のために呼び出し元へ返す。</param>
+    /// <returns>解析した引数。</returns>
     private PropertyReferenceArgumentSyntax ParsePropertyReferenceArgument(out SyntaxToken lastToken)
     {
         SyntaxToken openBracket = Advance();
@@ -623,9 +700,9 @@ internal sealed class ShaderLabParser
         return new PropertyReferenceArgumentSyntax(openBracket, name, closeBracket);
     }
 
-    // 命令の引数になりうるトークン種別かを判定する。
-    // kind は判定するトークン種別。
-    // 引数になりうる場合は true。
+    /// <summary>命令の引数になりうるトークン種別かを判定する。</summary>
+    /// <param name="kind">判定するトークン種別。</param>
+    /// <returns>引数になりうる場合は <see langword="true"/>。</returns>
     private static bool IsArgumentStart(SyntaxKind kind) => kind is
         SyntaxKind.IdentifierToken or
         SyntaxKind.NumericLiteralToken or
@@ -634,25 +711,26 @@ internal sealed class ShaderLabParser
         SyntaxKind.CommaToken or
         SyntaxKind.EqualsToken;
 
-    // トークンの後ろで行が変わるかを判定する。
-    // 後続 trivia に改行が含まれる場合は true。
+    /// <summary>トークンの後ろで行が変わるかを判定する。</summary>
+    /// <returns>後続 trivia に改行が含まれる場合は <see langword="true"/>。</returns>
     private static bool EndsLine(SyntaxToken token)
         => token.TrailingTrivia.Any(t => t.Kind == SyntaxKind.EndOfLineTrivia);
 
-    // トークンが指定したキーワードかを判定する。
-    // keyword は比較するキーワード。
-    // 一致する場合は true。
-    // ShaderLab のキーワードは大文字小文字を区別しない。
+    /// <summary>トークンが指定したキーワードかを判定する。</summary>
+    /// <param name="token">判定するトークン。</param>
+    /// <param name="keyword">比較するキーワード。</param>
+    /// <returns>一致する場合は <see langword="true"/>。</returns>
+    /// <remarks>ShaderLab のキーワードは大文字小文字を区別しない。</remarks>
     private static bool IsKeyword(SyntaxToken token, string keyword)
         => token.Kind == SyntaxKind.IdentifierToken && token.TextIs(keyword);
 
-    // ブロック構文を持つキーワードかを判定する。
-    // ブロックキーワードの場合は true。
+    /// <summary>ブロック構文を持つキーワードかを判定する。</summary>
+    /// <returns>ブロックキーワードの場合は <see langword="true"/>。</returns>
     public static bool IsBlockKeyword(SyntaxToken token)
         => BlockKeywords.Any(keyword => IsKeyword(token, keyword));
 
-    // 現在のトークンを返して 1 つ進む。
-    // 進む前のトークン。
+    /// <summary>現在のトークンを返して 1 つ進む。</summary>
+    /// <returns>進む前のトークン。</returns>
     private SyntaxToken Advance()
     {
         SyntaxToken current = Current;
@@ -664,17 +742,21 @@ internal sealed class ShaderLabParser
         return current;
     }
 
-    // 指定した相対位置のトークンを取得する。
-    // offset は現在位置からの相対オフセット。
-    // その位置のトークン。範囲外の場合は終端トークン。
+    /// <summary>指定した相対位置のトークンを取得する。</summary>
+    /// <param name="offset">現在位置からの相対オフセット。</param>
+    /// <returns>その位置のトークン。範囲外の場合は終端トークン。</returns>
     private SyntaxToken Peek(int offset)
         => _tokens[Math.Clamp(_index + offset, 0, _tokens.Length - 1)];
 
-    // 期待する種別のトークンを消費する。無い場合は欠落トークンを合成する。
-    // kind は期待するトークン種別。
-    // expectation はエラーメッセージに出す「何が必要だったか」。
-    // 消費したトークン、または合成した欠落トークン。
-    // 期待外れの場合にトークンを消費しないのが要点である。消費してしまうと、本来そのトークンで始まるはずだった後続の構文まで巻き添えで壊れる。欠落トークンを挿むだけにすることで、次の解析はその場から再開できる。
+    /// <summary>期待する種別のトークンを消費する。無い場合は欠落トークンを合成する。</summary>
+    /// <param name="kind">期待するトークン種別。</param>
+    /// <param name="expectation">エラーメッセージに出す「何が必要だったか」。</param>
+    /// <returns>消費したトークン、または合成した欠落トークン。</returns>
+    /// <remarks>
+    /// 期待外れの場合にトークンを消費しないのが要点である。
+    /// 消費してしまうと、本来そのトークンで始まるはずだった後続の構文まで巻き添えで壊れる。
+    /// 欠落トークンを挿むだけにすることで、次の解析はその場から再開できる。
+    /// </remarks>
     private SyntaxToken Expect(SyntaxKind kind, string expectation)
     {
         if (Current.Kind == kind)
@@ -690,9 +772,9 @@ internal sealed class ShaderLabParser
         return new SyntaxToken(kind, new TextSpan(Current.Span.Start, 0), string.Empty, isMissing: true);
     }
 
-    // 構文エラーを記録する。
-    // span は問題のある範囲。
-    // message はエラーの内容。
+    /// <summary>構文エラーを記録する。</summary>
+    /// <param name="span">問題のある範囲。</param>
+    /// <param name="message">エラーの内容。</param>
     private void ReportError(TextSpan span, string message)
         => _diagnostics.Add(Diagnostic.Create(
             ShaderLabDescriptors.SyntaxError, Location.Create(_text, span), message));

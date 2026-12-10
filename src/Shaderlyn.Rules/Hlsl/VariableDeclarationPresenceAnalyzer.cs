@@ -46,19 +46,25 @@ namespace Shaderlyn.Rules;
 /// </remarks>
 internal sealed class VariableDeclarationPresenceAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [HlslRuleDescriptors.VariableDeclarationNotPresent];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.HasCompleteDependencies)
@@ -98,15 +104,15 @@ internal sealed class VariableDeclarationPresenceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 宣言が存在しない構成を、利用者に読める形にする。
-    // missing は宣言が存在しない構成を表す条件。
-    // 画面に出す文字列。
+    /// <summary>宣言が存在しない構成を、利用者に読める形にする。</summary>
+    /// <param name="missing">宣言が存在しない構成を表す条件。</param>
+    /// <returns>画面に出す文字列。</returns>
     private static string DescribeLeading(SymbolCondition missing)
         => missing.IsAlways ? string.Empty : $"構成：{missing} のとき、";
 
-    // どの構成でも宣言が存在しないなら、そのことを文の後ろに添える。
-    // missing は宣言が存在しない構成を表す条件。
-    // 画面に出す文字列。
+    /// <summary>どの構成でも宣言が存在しないなら、そのことを文の後ろに添える。</summary>
+    /// <param name="missing">宣言が存在しない構成を表す条件。</param>
+    /// <returns>画面に出す文字列。</returns>
     private static string DescribeTrailing(SymbolCondition missing)
         => missing.IsAlways ? "どの構成でも" : string.Empty;
 }

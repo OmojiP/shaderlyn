@@ -9,16 +9,25 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// HLSL コンパイラのエラーコードとの対応を、違反するコードで確かめる。
-// 表に書いただけでは、いつの間にか報告しなくなっても誰も気づかない。1 件につき 1 つ、実際に違反するコードを置いて確かめる。
-// コードの一覧はhttps://learn.microsoft.com/ja-jp/windows/win32/direct3dhlsl/hlsl-errors-and-warningsにある。
+/// <summary> HLSL コンパイラのエラーコードとの対応を、違反するコードで確かめる。</summary>
+/// <remarks>
+/// <para>
+/// 表に書いただけでは、いつの間にか報告しなくなっても誰も気づかない。
+/// 1 件につき 1 つ、実際に違反するコードを置いて確かめる。
+/// </para>
+/// <para>
+/// コードの一覧は
+/// https://learn.microsoft.com/ja-jp/windows/win32/direct3dhlsl/hlsl-errors-and-warnings
+/// にある。
+/// </para>
+/// </remarks>
 public sealed class HlslErrorCoverageTests
 {
     private const string UrpCorePath =
         "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    // 対応表に「報告する」と書いたコードと、それを起こすコード。
-    // 埋め込み HLSL の中身だけを書く。頂点・フラグメントの雛形は共通で足す。
+    /// <summary>対応表に「報告する」と書いたコードと、それを起こすコード。</summary>
+    /// <remarks>埋め込み HLSL の中身だけを書く。頂点・フラグメントの雛形は共通で足す。</remarks>
     public static TheoryData<string, string, string> Covered => new()
     {
         // 字句 (1001-1008)
@@ -61,8 +70,8 @@ public sealed class HlslErrorCoverageTests
         { "3517", "CF0310", "static const float u = notDefinedAnywhere;" },
     };
 
-    // 1 つの HLSL のコードが、場所によってどの規則に分かれるか。
-    // HLSL のコードは「何が起きたか」で 1 つにまとまっているが、この解析ツールの規則は「どこで起きたか」で分けてある。直し方が場所によって違うので、そのほうが読んで直せる。
+    /// <summary> 1 つの HLSL のコードが、場所によってどの規則に分かれるか。</summary>
+    /// <remarks> HLSL のコードは「何が起きたか」で 1 つにまとまっているが、この解析ツールの規則は「どこで起きたか」で分けてある。直し方が場所によって違うので、そのほうが読んで直せる。</remarks>
     public static TheoryData<string, string, string> Split => new()
     {
         // 3017 ERR_UNSUPPORTED_CAST
@@ -152,9 +161,9 @@ public sealed class HlslErrorCoverageTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "CF0511");
     }
 
-    // 埋め込みコードを解析して診断を得る。
-    // body はHLSLPROGRAM の中に置く内容。
-    // 検出した診断。
+    /// <summary>埋め込みコードを解析して診断を得る。</summary>
+    /// <param name="body">HLSLPROGRAM の中に置く内容。</param>
+    /// <returns>検出した診断。</returns>
     private static ImmutableArray<Diagnostic> Analyze(string body)
     {
         string source = "Shader \"Test/Coverage\"\n{\n    SubShader\n    {\n        Pass\n        {\n"

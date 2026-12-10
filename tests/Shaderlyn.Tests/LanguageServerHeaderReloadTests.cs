@@ -2,8 +2,8 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-// 取り込んだヘッダを書き換えて保存したあと、言語サーバーが新しい中身で解析し直すことの検証。
-// 言語サーバーは取り込みの読み込み結果を覚えている。覚えたままだと、ヘッダを書き換えても古い中身で解析し、ヘッダへの指摘が書き換える前の行に出る (行がずれて見える)。
+/// <summary>取り込んだヘッダを書き換えて保存したあと、言語サーバーが新しい中身で解析し直すことの検証。</summary>
+/// <remarks>言語サーバーは取り込みの読み込み結果を覚えている。覚えたままだと、ヘッダを書き換えても古い中身で解析し、ヘッダへの指摘が書き換える前の行に出る (行がずれて見える)。</remarks>
 public sealed class LanguageServerHeaderReloadTests : IDisposable
 {
     private readonly string _workspace =
@@ -66,7 +66,7 @@ public sealed class LanguageServerHeaderReloadTests : IDisposable
         Assert.Equal(4, LineOf(after, "CF0310"));
     }
 
-    // ヘッダへの指摘には、取り込んだシェーダーの #include の行を関連する場所として添える。
+    /// <summary>ヘッダへの指摘には、取り込んだシェーダーの #include の行を関連する場所として添える。</summary>
     [Fact]
     public async Task ヘッダへの指摘に取り込んだシェーダーの行を添える()
     {

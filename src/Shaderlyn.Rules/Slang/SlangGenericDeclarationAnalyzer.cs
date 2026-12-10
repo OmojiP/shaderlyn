@@ -7,28 +7,35 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang のジェネリックの仮引数の書き方を検査する (SG0358)。インターフェイスの要件の初期値 (SG0101) と、型引数を書かないジェネリックの型 (SG0358) も見る。
-// 型を書かない値の仮引数 (let N。E30625) と、整数・列挙型・bool でない型の値の仮引数 (let F : float。E30624)
-// 制約に書けない型 (<D : int>・where D : int・構造体の名前。E30401)。値の仮引数の場合は let と書く
-// 制約の型引数が、後ろの仮引数を指すもの (<Foo : IFoo<T>, T : IFloat>。E30117)
-// extension の型の仮引数のうち、拡張する型に出てこないもの (extension<T> int。E30855)
-// インターフェイスの static const の要件の初期値 (E30623。SG0101)
-// 型引数を書かない Buffer・Tuple と、既定の型引数の無い利用者のジェネリックの型 (E30408)
-// 利用者のジェネリックの型の型引数の数 (E30441・E39999) と、空の Buffer<> (E30441)
-// 利用者のジェネリックの型の、型の仮引数に書いた数のリテラルか true・false で始まる値 (Check<2 + 2>。E30060)
-// 可変長の並びの後ろの仮引数 (<each T, U>。E30522) と、後ろの仮引数を指す既定の値 (<A = B, B = int>。E30122)
-// where の左の組み込みの型 (where int : IInteger。E30402)、== の右のインターフェイス (E30404)、nonempty(…) の対象 (E30413・E30416)
-// インターフェイスの extension (extension IFoo。E30852)
-// 構文解析はジェネリックの仮引数と where を構文木に残さないので、トークンの並びを読む。
+/// <summary> Slang のジェネリックの仮引数の書き方を検査する (SG0358)。インターフェイスの要件の初期値 (SG0101) と、型引数を書かないジェネリックの型 (SG0358) も見る。</summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>型を書かない値の仮引数 (<c>let N</c>。E30625) と、整数・列挙型・bool でない型の値の仮引数 (<c>let F : float</c>。E30624)</item>
+/// <item>制約に書けない型 (<c>&lt;D : int&gt;</c>・<c>where D : int</c>・構造体の名前。E30401)。値の仮引数の場合は let と書く</item>
+/// <item>制約の型引数が、後ろの仮引数を指すもの (<c>&lt;Foo : IFoo&lt;T&gt;, T : IFloat&gt;</c>。E30117)</item>
+/// <item>extension の型の仮引数のうち、拡張する型に出てこないもの (<c>extension&lt;T&gt; int</c>。E30855)</item>
+/// <item>インターフェイスの static const の要件の初期値 (E30623。SG0101)</item>
+/// <item>型引数を書かない Buffer・Tuple と、既定の型引数の無い利用者のジェネリックの型 (E30408)</item>
+/// <item>利用者のジェネリックの型の型引数の数 (E30441・E39999) と、空の <c>Buffer&lt;&gt;</c> (E30441)</item>
+/// <item>利用者のジェネリックの型の、型の仮引数に書いた数のリテラルか true・false で始まる値 (<c>Check&lt;2 + 2&gt;</c>。E30060)</item>
+/// <item>可変長の並びの後ろの仮引数 (<c>&lt;each T, U&gt;</c>。E30522) と、後ろの仮引数を指す既定の値 (<c>&lt;A = B, B = int&gt;</c>。E30122)</item>
+/// <item>where の左の組み込みの型 (<c>where int : IInteger</c>。E30402)、== の右のインターフェイス (E30404)、nonempty(…) の対象 (E30413・E30416)</item>
+/// <item>インターフェイスの extension (<c>extension IFoo</c>。E30852)</item>
+/// </list>
+/// 構文解析はジェネリックの仮引数と where を構文木に残さないので、トークンの並びを読む。
+/// </remarks>
 internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
 {
-    // ジェネリックの仮引数 1 つ。
+    /// <summary>ジェネリックの仮引数 1 つ。</summary>
     private sealed record Parameter(ShaderSyntaxToken Name, bool Value, bool Pack, List<ShaderSyntaxToken> Constraint, bool HasDefault, List<ShaderSyntaxToken> Default);
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.GenericParameterForm, SlangRuleDescriptors.DeclarationNotAllowed];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -298,8 +305,10 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ファイル全体のジェネリックの仮引数 (type_param T・__generic_value_param N) を、エントリポイント ([shader]・[numthreads] の関数) から届く関数で使うものを、宣言の位置で報告する (E38207)。
-    // 型の仮引数に同じ名前を書いた関数 (void f<T>()) の中は見ない。
+    /// <summary>
+    /// ファイル全体のジェネリックの仮引数 (<c>type_param T</c>・<c>__generic_value_param N</c>) を、エントリポイント ([shader]・[numthreads] の関数) から届く関数で使うものを、宣言の位置で報告する (E38207)。
+    /// 型の仮引数に同じ名前を書いた関数 (<c>void f&lt;T&gt;()</c>) の中は見ない。
+    /// </summary>
     private static void CheckGlobalGenericParameters(ShaderCompilation compilation, AnalyzedProgram program, ImmutableArray<ShaderSyntaxToken> tokens,
         Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
@@ -346,7 +355,9 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ジェネリックの型の型引数の数 (Foo<int> の Foo が 2 つの仮引数を持つ。E30441・E39999) と、空の Buffer<> (E30441) を見る。
+    /// <summary>
+    /// ジェネリックの型の型引数の数 (<c>Foo&lt;int&gt;</c> の Foo が 2 つの仮引数を持つ。E30441・E39999) と、空の <c>Buffer&lt;&gt;</c> (E30441) を見る。
+    /// </summary>
     private static void CheckArity(ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<string, (int Required, int Total)?> arities,
         Dictionary<string, string?[]?> typeParameters, Dictionary<string, int> packGroups,
         Dictionary<string, (int Index, string Text)> brokenDefaults, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
@@ -482,7 +493,7 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // where の後ろの、制約の左の型 (E30402)・== の右の型 (E30404)・nonempty の対象 (E30413・E30416) を見る。
+    /// <summary>where の後ろの、制約の左の型 (E30402)・== の右の型 (E30404)・nonempty の対象 (E30413・E30416) を見る。</summary>
     private static void CheckWhere(ImmutableArray<ShaderSyntaxToken> tokens, int where, List<Parameter> parameters, Dictionary<string, string> kinds, HashSet<string> packNames,
         ExpressionTypeBinder binder, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
@@ -630,7 +641,7 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // インターフェイスでない型の説明 (組み込みの型・構造体)。インターフェイスか分からなければ null。
+    /// <summary>インターフェイスでない型の説明 (組み込みの型・構造体)。インターフェイスか分からなければ <see langword="null"/>。</summary>
     private static string? DescribeNonInterface(string name, Dictionary<string, string> kinds, ExpressionTypeBinder binder)
     {
         if (kinds.TryGetValue(name, out string? kind))
@@ -641,7 +652,7 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
         return binder.TypeSystem.TryDescribeNumeric(name, out _) || name == "bool" ? "組み込みの型" : null;
     }
 
-    // <…> の仮引数を読む。仮引数の並びでなければ null。
+    /// <summary><c>&lt;…&gt;</c> の仮引数を読む。仮引数の並びでなければ <see langword="null"/>。</summary>
     private static (List<Parameter> Parameters, int Close)? ReadParameters(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         if (open >= tokens.Length || tokens[open].Kind != ShaderSyntaxKind.LessThanToken)
@@ -747,7 +758,10 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
         return parameters.Count == 0 ? null : (parameters, i + 1);
     }
 
-    // 関数の名前 (index) の前の宣言の中の、エントリポイントの属性 ("shader" か "numthreads"。両方あれば "shader")。無ければ null。前の宣言の終わり (; { }) まで見る。
+    /// <summary>
+    /// 関数の名前 (index) の前の宣言の中の、エントリポイントの属性 ("shader" か "numthreads"。両方あれば "shader")。無ければ <see langword="null"/>。
+    /// 前の宣言の終わり (; { }) まで見る。
+    /// </summary>
     private static string? EntryPointAttributeBefore(ImmutableArray<ShaderSyntaxToken> tokens, int index)
     {
         string? found = null;
@@ -768,7 +782,7 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
         return found;
     }
 
-    // 位置 start から { か ; までに、where NAME : の制約があるか。
+    /// <summary>位置 <paramref name="start"/> から { か ; までに、where NAME : の制約があるか。</summary>
     private static bool HasWhereFor(ImmutableArray<ShaderSyntaxToken> tokens, int start, string name)
     {
         for (int i = start; i + 2 < tokens.Length && tokens[i].Kind is not (ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken); i++)

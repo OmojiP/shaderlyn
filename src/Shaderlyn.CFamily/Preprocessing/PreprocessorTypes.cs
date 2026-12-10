@@ -291,8 +291,8 @@ public sealed record PreprocessorOptions
     /// </remarks>
     public ShaderLanguageOptions? Language { get; init; }
 
-    // 使えない構文を報告するとき (HL0003) に入れる、どこで使えないかを伝える名前。
-    // 名前。言語が無ければ空。
+    /// <summary>使えない構文を報告するとき (HL0003) に入れる、どこで使えないかを伝える名前。</summary>
+    /// <returns>名前。言語が無ければ空。</returns>
     internal string DescribeUnavailable() => Language?.DescribeUnavailable() ?? string.Empty;
 
     /// <summary>使えない指令として報告する名前。</summary>
@@ -806,12 +806,15 @@ public readonly record struct PreprocessResult(
     /// </remarks>
     public ImmutableArray<string> MacroAffectingSymbols { get; init; }
 
-    // 解析しているファイルに書かれた #define と、その定義に通る条件。読み飛ばした分岐の分も含む。
-    // マクロ表 (Macros) には、既定の構成で最後に効いた定義しか残らない。#ifdef _A と #else で書き分けた定義の、もう一方を説明するのに使う (エディタのホバー)。
-    // 定義の MacroDefinition.NameToken は書かれた位置を指す。
+    /// <summary>解析しているファイルに書かれた <c>#define</c> と、その定義に通る条件。読み飛ばした分岐の分も含む。</summary>
+    /// <remarks>
+    /// マクロ表 (<see cref="Macros"/>) には、既定の構成で最後に効いた定義しか残らない。
+    /// <c>#ifdef _A</c> と <c>#else</c> で書き分けた定義の、もう一方を説明するのに使う (エディタのホバー)。
+    /// 定義の <see cref="MacroDefinition.NameToken"/> は書かれた位置を指す。
+    /// </remarks>
     internal ImmutableArray<(MacroDefinition Definition, SymbolCondition Condition)> WrittenDefinitions { get; init; } = [];
 
-    // 解析しているファイルに書かれた、どの構成でも成り立たない #if / #elif の条件 (CF0203)。
+    /// <summary>解析しているファイルに書かれた、どの構成でも成り立たない <c>#if</c> / <c>#elif</c> の条件 (CF0203)。</summary>
     internal ImmutableArray<NeverTrueCondition> NeverTrueConditions { get; init; } = [];
 
     /// <summary>両方の分岐を並べた領域の、指令名のトークンの位置。取り込んだヘッダの分も含む。</summary>

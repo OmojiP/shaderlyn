@@ -9,34 +9,57 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-// 展開しきれなかったシンボルの経路があることを報告する (CF0102)。
-// 「調べていない」ことを伝えないままにしてはならない。シンボルは C# からも切り替えられるため、宣言された経路はどれもいつか通る。上限を超えて展開しなかった経路のコードは、一度も読んでいない。
-// そこに構文エラーがあっても、そこでしか使われないプロパティがあっても、何も出ない。
-// 指摘が出ないことを「問題が無い」と受け取られるのは、誤検出よりも発見が遅れ、結果として高くつく。
-// 調べなかった条件の位置に、シンボルごとに出す。ファイルの先頭に 1 件だけ出すと、どの #ifdef の中が読まれていないのかを利用者が名前から探すことになる。条件の行に出せば、その場で抑制コメントも書ける。
-// 組として同時に有効にする構成は、組ごとに出す。組の中のシンボルは 1 つずつなら調べていることがある。シンボルごとの指摘にすると、読んでいる分岐まで読んでいないように伝わる。
+/// <summary>展開しきれなかったシンボルの経路があることを報告する (CF0102)。</summary>
+/// <remarks>
+/// <para>
+/// 「調べていない」ことを伝えないままにしてはならない。
+/// シンボルは C# からも切り替えられるため、宣言された経路はどれもいつか通る。
+/// 上限を超えて展開しなかった経路のコードは、一度も読んでいない。
+/// そこに構文エラーがあっても、そこでしか使われないプロパティがあっても、何も出ない。
+/// </para>
+/// <para>
+/// 指摘が出ないことを「問題が無い」と受け取られるのは、
+/// 誤検出よりも発見が遅れ、結果として高くつく。
+/// </para>
+/// <para>
+/// 調べなかった条件の位置に、シンボルごとに出す。
+/// ファイルの先頭に 1 件だけ出すと、どの <c>#ifdef</c> の中が読まれていないのかを
+/// 利用者が名前から探すことになる。条件の行に出せば、その場で抑制コメントも書ける。
+/// </para>
+/// <para>
+/// 組として同時に有効にする構成は、組ごとに出す。
+/// 組の中のシンボルは 1 つずつなら調べていることがある。
+/// シンボルごとの指摘にすると、読んでいる分岐まで読んでいないように伝わる。
+/// </para>
+/// </remarks>
 internal sealed class UnexploredSymbolAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGodot => true;
 
 
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [SemanticRuleDescriptors.UnexploredSymbols];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         ReportSymbols(context, compilation);
         ReportCombinations(context, compilation);
     }
 
-    // 1 つだけ有効にする構成を作らなかったシンボルを報告する。
+    /// <summary>1 つだけ有効にする構成を作らなかったシンボルを報告する。</summary>
     private static void ReportSymbols(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (compilation.UnexploredSymbols.IsEmpty)
@@ -112,9 +135,18 @@ internal sealed class UnexploredSymbolAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 同時に有効にする構成を作らなかったシンボルの組を報告する。
-    // 位置は、その組でしか通らない分岐を始めた指令である。#ifdef _A の中の #ifdef _B なら、内側の #ifdef になる。
-    // 取り込んだヘッダに書かれた条件は、ヘッダの位置を指さない。指摘は解析しているファイルに出すものなので、条件がこのファイルの外にあるときは、シンボルごとの報告と同じようにファイルの先頭へ出す。
+    /// <summary>同時に有効にする構成を作らなかったシンボルの組を報告する。</summary>
+    /// <remarks>
+    /// <para>
+    /// 位置は、その組でしか通らない分岐を始めた指令である。
+    /// <c>#ifdef _A</c> の中の <c>#ifdef _B</c> なら、内側の <c>#ifdef</c> になる。
+    /// </para>
+    /// <para>
+    /// 取り込んだヘッダに書かれた条件は、ヘッダの位置を指さない。
+    /// 指摘は解析しているファイルに出すものなので、条件がこのファイルの外にあるときは、
+    /// シンボルごとの報告と同じようにファイルの先頭へ出す。
+    /// </para>
+    /// </remarks>
     private static void ReportCombinations(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         foreach (SymbolCombination combination in compilation.UnexploredSymbolCombinations)
@@ -135,14 +167,14 @@ internal sealed class UnexploredSymbolAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // シンボル 1 つ分のメッセージの引数を作る。
-    // symbol はシンボル。
-    // メッセージの引数。
+    /// <summary>シンボル 1 つ分のメッセージの引数を作る。</summary>
+    /// <param name="symbol">シンボル。</param>
+    /// <returns>メッセージの引数。</returns>
     private static string[] DescribeSymbol(string symbol) => [$"'{symbol}'", string.Empty];
 
-    // 組 1 つ分のメッセージの引数を作る。
-    // combination は組。
-    // メッセージの引数。
+    /// <summary>組 1 つ分のメッセージの引数を作る。</summary>
+    /// <param name="combination">組。</param>
+    /// <returns>メッセージの引数。</returns>
     private static string[] DescribeCombination(ImmutableArray<string> combination)
         => [string.Join(" と ", combination.Select(s => $"'{s}'")), "同時に"];
 }

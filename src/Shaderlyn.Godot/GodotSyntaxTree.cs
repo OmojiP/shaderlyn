@@ -8,12 +8,13 @@ using Shaderlyn.Godot.Parsing;
 
 namespace Shaderlyn.Godot;
 
-// Godot シェーダー言語のコードを解析して、構文木 (ShaderSyntaxTree) を作る入口。
+/// <summary> Godot シェーダー言語のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
 internal static class GodotSyntaxTree
 {
-    // Godot シェーダー言語のコードを解析して構文木を作る。
-    // text は解析対象のソーステキスト。
-    // options はプリプロセッサの設定。
+    /// <summary>Godot シェーダー言語のコードを解析して構文木を作る。</summary>
+    /// <param name="text">解析対象のソーステキスト。</param>
+    /// <param name="options">プリプロセッサの設定。</param>
+    /// <returns>解析結果。</returns>
     public static ShaderSyntaxTree Parse(SourceText text, PreprocessorOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(text);

@@ -4,45 +4,45 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Configuration;
 
-// 設定ファイルの symbols: で宣言した、構成の軸になるシンボル。
-// Name はシンボルの名前。
-// Values はとりうる値。空なら「定義されているか・いないか」。先頭が既定の値。
-// Line は書いた 0 始まりの行。
+/// <summary>設定ファイルの <c>symbols:</c> で宣言した、構成の軸になるシンボル。</summary>
+/// <param name="Name">シンボルの名前。</param>
+/// <param name="Values">とりうる値。空なら「定義されているか・いないか」。先頭が既定の値。</param>
+/// <param name="Line">書いた 0 始まりの行。</param>
 internal sealed record ConfiguredSymbol(string Name, ImmutableArray<int> Values, int Line);
 
-// 設定ファイルの symbols: で宣言した、同時には有効にならないシンボルの組。
-// Symbols は組のシンボル。
-// RequiresOne はどれか 1 つが必ず有効か (one-of)。そうでなければ at-most-one。
-// Line は書いた 0 始まりの行。
+/// <summary>設定ファイルの <c>symbols:</c> で宣言した、同時には有効にならないシンボルの組。</summary>
+/// <param name="Symbols">組のシンボル。</param>
+/// <param name="RequiresOne">どれか 1 つが必ず有効か (<c>one-of</c>)。そうでなければ <c>at-most-one</c>。</param>
+/// <param name="Line">書いた 0 始まりの行。</param>
 internal sealed record ConfiguredSymbolGroup(ImmutableArray<string> Symbols, bool RequiresOne, int Line);
 
-// 設定ファイルの units: に書いた、コンパイル単位 1 つ。
-// Files は対象のファイルの glob (Shaders/**/*.hlsl)。設定ファイルの場所からの相対。
-// BaseDirectory はglob の基点 (設定ファイルのあるフォルダー)。
-// Line は書いた 0 始まりの行。
-// 1 つのファイルに複数の単位を当てられる。 頂点シェーダーとピクセルシェーダーを 1 つのファイルに書き、エントリポイントを変えて 2 回コンパイルする構成がそうである。
+/// <summary>設定ファイルの <c>units:</c> に書いた、コンパイル単位 1 つ。</summary>
+/// <param name="Files">対象のファイルの glob (<c>Shaders/**/*.hlsl</c>)。設定ファイルの場所からの相対。</param>
+/// <param name="BaseDirectory">glob の基点 (設定ファイルのあるフォルダー)。</param>
+/// <param name="Line">書いた 0 始まりの行。</param>
+/// <remarks> 1 つのファイルに複数の単位を当てられる。 頂点シェーダーとピクセルシェーダーを 1 つのファイルに書き、エントリポイントを変えて 2 回コンパイルする構成がそうである。</remarks>
 internal sealed record ConfiguredUnit(string Files, string BaseDirectory, int Line)
 {
     private Regex? _pattern;
 
-    // エントリポイントの関数名 (entry)。
+    /// <summary>エントリポイントの関数名 (<c>entry</c>)。</summary>
     public string? Entry { get; init; }
 
-    // コンパイルのターゲット (target、ps_6_6 の形)。
+    /// <summary>コンパイルのターゲット (<c>target</c>、<c>ps_6_6</c> の形)。</summary>
     public string? Target { get; init; }
 
-    // Slang のエントリポイントのステージ (stage、slangc の -stage と同じ名前)。
+    /// <summary>Slang のエントリポイントのステージ (<c>stage</c>、slangc の <c>-stage</c> と同じ名前)。</summary>
     public string? Stage { get; init; }
 
-    // この単位でだけ定義するマクロ (defines)。NAME または NAME=VALUE。
+    /// <summary>この単位でだけ定義するマクロ (<c>defines</c>)。<c>NAME</c> または <c>NAME=VALUE</c>。</summary>
     public ImmutableArray<string> Defines { get; init; } = [];
 
-    // この単位で使う構成の軸 (symbols)。null なら symbols: で宣言したものすべて。
+    /// <summary>この単位で使う構成の軸 (<c>symbols</c>)。<see langword="null"/> なら <c>symbols:</c> で宣言したものすべて。</summary>
     public ImmutableArray<string>? Symbols { get; init; }
 
-    // ファイルがこの単位の対象かを判定する。
-    // filePath はファイルのパス。
-    // 対象なら true。
+    /// <summary>ファイルがこの単位の対象かを判定する。</summary>
+    /// <param name="filePath">ファイルのパス。</param>
+    /// <returns>対象なら <see langword="true"/>。</returns>
     public bool Matches(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -52,13 +52,16 @@ internal sealed record ConfiguredUnit(string Files, string BaseDirectory, int Li
     }
 }
 
-// パスの glob (** / * / ?) を正規表現に直す。
-// 区切りは /。**/ は 0 個以上のフォルダー、* と ? は区切りをまたがない。Windows では大文字と小文字を区別しない (ファイルシステムに合わせる)。
+/// <summary>パスの glob (<c>**</c> / <c>*</c> / <c>?</c>) を正規表現に直す。</summary>
+/// <remarks>
+/// 区切りは <c>/</c>。<c>**/</c> は 0 個以上のフォルダー、<c>*</c> と <c>?</c> は区切りをまたがない。
+/// Windows では大文字と小文字を区別しない (ファイルシステムに合わせる)。
+/// </remarks>
 internal static class PathGlob
 {
-    // glob を正規表現に直す。
-    // glob はglob。
-    // パス全体に一致する正規表現。
+    /// <summary>glob を正規表現に直す。</summary>
+    /// <param name="glob">glob。</param>
+    /// <returns>パス全体に一致する正規表現。</returns>
     public static Regex ToRegex(string glob)
     {
         ArgumentNullException.ThrowIfNull(glob);

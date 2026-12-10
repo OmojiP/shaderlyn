@@ -9,17 +9,27 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// サンプラーの作成 (sampler2D(t, s)) の実引数を検査する (GL0306 / GL0001)。
-// glslang 16.6.0 の ParseHelper.cpp の samplerConstructorLocationCheck の前の、サンプラーの作成の検査を移したもの。
-// 実引数は 2 つで、1 つ目はサンプラーの型と同じ次元と値の型のテクスチャ (sampler2DShadow なら texture2D)、2 つ目は sampler か samplerShadow で、どちらも配列でないもの。
-// 実引数が 1 つの書き方 (ハンドルからの作成) は GL_ARB_bindless_texture が要る。
-// 型が分からない実引数は見ない。
+/// <summary>
+/// サンプラーの作成 (<c>sampler2D(t, s)</c>) の実引数を検査する (GL0306 / GL0001)。
+/// glslang 16.6.0 の ParseHelper.cpp の <c>samplerConstructorLocationCheck</c> の前の、サンプラーの作成の検査を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 実引数は 2 つで、1 つ目はサンプラーの型と同じ次元と値の型のテクスチャ (<c>sampler2DShadow</c> なら <c>texture2D</c>)、
+/// 2 つ目は <c>sampler</c> か <c>samplerShadow</c> で、どちらも配列でないもの。
+/// 実引数が 1 つの書き方 (ハンドルからの作成) は <c>GL_ARB_bindless_texture</c> が要る。
+/// </para>
+/// <para>型が分からない実引数は見ない。</para>
+/// </remarks>
 internal sealed class GlslSamplerConstructorAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.VariableArgumentRequired, GlslRuleDescriptors.NotAvailable];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -94,29 +104,29 @@ internal sealed class GlslSamplerConstructorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // テクスチャとサンプラーを組み合わせたサンプラーの型 (sampler2D、isampler3D、samplerCubeShadow など) か。
+    /// <summary>テクスチャとサンプラーを組み合わせたサンプラーの型 (<c>sampler2D</c>、<c>isampler3D</c>、<c>samplerCubeShadow</c> など) か。</summary>
     private static bool IsCombinedSampler(string name)
         => name is not ("sampler" or "samplerShadow")
            && GlslKeywords.IsBuiltInType(name)
            && name.TrimStart('i', 'u').StartsWith("sampler", StringComparison.Ordinal)
            && !name.Contains("External", StringComparison.Ordinal);
 
-    // テクスチャの型か。
+    /// <summary>テクスチャの型か。</summary>
     private static bool IsTexture(string name)
         => GlslKeywords.IsBuiltInType(name) && name.TrimStart('i', 'u').StartsWith("texture", StringComparison.Ordinal);
 
-    // サンプラーの型に合うテクスチャの型 (sampler2DShadow なら texture2D)。
+    /// <summary>サンプラーの型に合うテクスチャの型 (<c>sampler2DShadow</c> なら <c>texture2D</c>)。</summary>
     private static string ExpectedTexture(string sampler)
     {
         string texture = sampler.Replace("sampler", "texture", StringComparison.Ordinal);
         return texture.EndsWith("Shadow", StringComparison.Ordinal) ? texture[..^"Shadow".Length] : texture;
     }
 
-    // 実引数の型。分からないか構成で変わるなら null。
+    /// <summary>実引数の型。分からないか構成で変わるなら <see langword="null"/>。</summary>
     private static string? TypeOf(ExpressionTypeBinder binder, ExpressionSyntax expression)
         => binder.GetTypesByConfiguration(expression) is [{ Type: { } name }] ? name : null;
 
-    // 配列そのものの値か。
+    /// <summary>配列そのものの値か。</summary>
     private static bool IsArrayValue(ExpressionTypeBinder binder, ExpressionSyntax expression) => expression switch
     {
         ParenthesizedExpressionSyntax parenthesized => IsArrayValue(binder, parenthesized.Expression),

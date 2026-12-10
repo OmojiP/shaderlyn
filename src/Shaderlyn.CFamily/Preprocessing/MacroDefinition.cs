@@ -62,8 +62,11 @@ public sealed class MacroDefinition
     /// <summary>置換される本体のトークン列。</summary>
     public ImmutableArray<ShaderSyntaxToken> Body { get; }
 
-    // 構成によって結果が変わる条件の外の #define で定義したか。
-    // その #define は、どの構成でも同じ本体で処理される。前処理器が #define を処理するときに決める。取り込みの展開結果を使い回すのは条件の外だけなので、使い回しても変わらない。
+    /// <summary>構成によって結果が変わる条件の外の <c>#define</c> で定義したか。</summary>
+    /// <remarks>
+    /// その <c>#define</c> は、どの構成でも同じ本体で処理される。
+    /// 前処理器が <c>#define</c> を処理するときに決める。取り込みの展開結果を使い回すのは条件の外だけなので、使い回しても変わらない。
+    /// </remarks>
     internal bool IsDefinedOutsideBranches { get; set; }
 
     /// <summary>指定した実引数の個数を受け付けられるかを判定する。</summary>

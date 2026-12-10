@@ -7,15 +7,22 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// main の定義の形を検査する (GL0322)。glslang 16.6.0 の ParseHelper.cpp の handleFunctionDefinition を移したもの。
-// main は仮引数を取れず (void main(void) は書ける)、戻り値は void でなければならない(「function cannot take any parameter(s)」「entry point cannot return a value」)。
-// 定義だけを見る。
+/// <summary>
+/// <c>main</c> の定義の形を検査する (GL0322)。glslang 16.6.0 の ParseHelper.cpp の <c>handleFunctionDefinition</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <c>main</c> は仮引数を取れず (<c>void main(void)</c> は書ける)、戻り値は <c>void</c> でなければならない
+/// (「function cannot take any parameter(s)」「entry point cannot return a value」)。定義だけを見る。
+/// </remarks>
 internal sealed class GlslMainAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.MainSignature];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)

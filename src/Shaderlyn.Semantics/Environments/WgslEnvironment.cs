@@ -8,21 +8,32 @@ using Shaderlyn.Wgsl;
 
 namespace Shaderlyn.Semantics.Environments;
 
-// WGSL の環境。1 ファイルを 1 つの単位にする。
-// 構文は WgslSyntaxTree で読む。型と組み込み関数は Symbols.WgslTypeSystem。WGSL にはプリプロセッサも取り込みも無いので、ファイルの中だけを見る。
-// エントリポイントを決めない。 1 つのファイルに頂点・フラグメント・計算のエントリポイントを並べてよく、どれを使うかはパイプラインを作るときに選ぶ。
+/// <summary> WGSL の環境。1 ファイルを 1 つの単位にする。</summary>
+/// <remarks>
+/// <para>
+/// 構文は <see cref="WgslSyntaxTree"/> で読む。型と組み込み関数は <see cref="Symbols.WgslTypeSystem"/>。
+/// WGSL にはプリプロセッサも取り込みも無いので、ファイルの中だけを見る。
+/// </para>
+/// <para>
+/// エントリポイントを決めない。 1 つのファイルに頂点・フラグメント・計算のエントリポイントを並べてよく、どれを使うかはパイプラインを作るときに選ぶ。
+/// </para>
+/// </remarks>
 internal sealed class WgslEnvironment : IShaderEnvironment
 {
-    // 環境の名前。
+    /// <summary>環境の名前。</summary>
     public const string EnvironmentName = "wgsl";
 
+    /// <inheritdoc/>
     public string Name => EnvironmentName;
 
+    /// <inheritdoc/>
     public Symbols.ShaderTypeSystem TypeSystem => Symbols.WgslTypeSystem.Instance;
 
+    /// <inheritdoc/>
     public ShaderSyntaxTree Parse(SourceText text, PreprocessorOptions options, ISyntaxTimingRecorder? timings)
         => WgslSyntaxTree.Parse(text, options);
 
+    /// <inheritdoc/>
     public PreprocessorOptions ConfigurePreprocessor(PreprocessorOptions options, SemanticsOptions semantics)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -35,6 +46,7 @@ internal sealed class WgslEnvironment : IShaderEnvironment
         };
     }
 
+    /// <inheritdoc/>
     public PreprocessorOptions PrepareUnit(
         ShaderCompilationUnit unit,
         ImmutableArray<ShaderSyntaxToken> tokens,
@@ -46,23 +58,28 @@ internal sealed class WgslEnvironment : IShaderEnvironment
         return options;
     }
 
+    /// <inheritdoc/>
     public VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens) => VariantSpace.Empty;
 
+    /// <inheritdoc/>
     public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result) => VariantSpace.Empty;
 
+    /// <inheritdoc/>
     public ImmutableArray<ShaderEntryPoint> ReadEntryPoints(ShaderCompilationUnit unit, PreprocessResult result)
     {
         ArgumentNullException.ThrowIfNull(unit);
         return unit.EntryPoints.IsDefault ? [] : unit.EntryPoints;
     }
 
+    /// <inheritdoc/>
     public bool LooksLikeVariantSymbol(string name) => false;
 
+    /// <inheritdoc/>
     public bool IsGeneratedInclude(string path) => false;
 
-    // ファイル全体を 1 つの単位にする。
-    // text はファイル。
-    // 単位。
+    /// <summary>ファイル全体を 1 つの単位にする。</summary>
+    /// <param name="text">ファイル。</param>
+    /// <returns>単位。</returns>
     public static ShaderCompilationUnit WholeFile(SourceText text)
     {
         ArgumentNullException.ThrowIfNull(text);

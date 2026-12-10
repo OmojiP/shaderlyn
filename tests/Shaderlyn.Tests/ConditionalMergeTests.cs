@@ -11,21 +11,21 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-// 2 つの構成で組み立てた構文木を突き合わせる検証。
-// ここで求めた条件が、この先のすべての判断の前提になる。条件を取り違えても解析は最後まで走り、誤った前提で指摘が出るだけになるので、実物の形で確かめる。
+/// <summary> 2 つの構成で組み立てた構文木を突き合わせる検証。</summary>
+/// <remarks>ここで求めた条件が、この先のすべての判断の前提になる。条件を取り違えても解析は最後まで走り、誤った前提で指摘が出るだけになるので、実物の形で確かめる。</remarks>
 public sealed class ConditionalMergeTests
 {
-    // 直前に組み立てた既定の構成。木そのものを突き合わせる検証で使う。
+    /// <summary>直前に組み立てた既定の構成。木そのものを突き合わせる検証で使う。</summary>
     private static AnalyzedProgram? LastBaseline;
 
     private const string UrpCorePath =
         "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    // 2 つの構成でブロックを解析し、突き合わせる。
-    // body はHLSLPROGRAM の中身。
-    // keyword は有効にするシンボル。
-    // files は取り込めるファイル (URP の Core.hlsl のほか)。
-    // 突き合わせた結果。
+    /// <summary> 2 つの構成でブロックを解析し、突き合わせる。</summary>
+    /// <param name="body">HLSLPROGRAM の中身。</param>
+    /// <param name="keyword">有効にするシンボル。</param>
+    /// <param name="files">取り込めるファイル (URP の Core.hlsl のほか)。</param>
+    /// <returns>突き合わせた結果。</returns>
     private static ConditionalMergeResult MergeBlock(string body, string keyword, Dictionary<string, string>? files = null)
     {
         string source = $$"""
@@ -67,10 +67,10 @@ public sealed class ConditionalMergeTests
         return ConditionalMerge.Merge(baseline.Tree.Root, variant.Tree.Root, [keyword]);
     }
 
-    // 結果から、指定した名前のノードに付いた条件を探す。
-    // result は突き合わせた結果。
-    // text はノードのテキストに含まれる語。
-    // 見つかった条件。
+    /// <summary>結果から、指定した名前のノードに付いた条件を探す。</summary>
+    /// <param name="result">突き合わせた結果。</param>
+    /// <param name="text">ノードのテキストに含まれる語。</param>
+    /// <returns>見つかった条件。</returns>
     private static SymbolCondition ConditionFor(ConditionalMergeResult result, string text)
     {
         // 記録されるのは部分木の根なので、その中に目的の宣言があるかで探す。
@@ -85,10 +85,10 @@ public sealed class ConditionalMergeTests
         return Assert.Single(matches.Select(m => m.Condition).Distinct());
     }
 
-    // 部分木のどこかで、その名前の変数を宣言しているかを判定する。
-    // node は部分木の根。
-    // name は探す変数の名前。
-    // 宣言していれば true。
+    /// <summary>部分木のどこかで、その名前の変数を宣言しているかを判定する。</summary>
+    /// <param name="node">部分木の根。</param>
+    /// <param name="name">探す変数の名前。</param>
+    /// <returns>宣言していれば <see langword="true"/>。</returns>
     private static bool DeclaresVariable(ShaderSyntaxNode node, string name)
         => node.DescendantNodesAndSelf()
             .OfType<VariableDeclarationSyntax>()

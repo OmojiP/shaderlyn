@@ -7,17 +7,24 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の、空でありうる値の並び (可変長の型の仮引数 each T・let each D : int) の使い方を検査する (SG0354)。
-// where nonempty(T) の無い並びの __first(T)・__last(T) (E30412)。空のタプルの __first(makeTuple()) (E30411)
-// where nonempty(…) を求める関数へ、空でありうる並び (nonempty の無い並びと __trimFirst・__trimLast の結果) か空の型引数 (f<>()) を渡すもの (E30412・E30440)
-// where optional nonempty(D) (E30415。nonempty の制約は optional にできない)
-// 構文解析はジェネリックの仮引数と where を構文木に残さないので、トークンの並びを読む。
+/// <summary> Slang の、空でありうる値の並び (可変長の型の仮引数 <c>each T</c>・<c>let each D : int</c>) の使い方を検査する (SG0354)。</summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item><c>where nonempty(T)</c> の無い並びの <c>__first(T)</c>・<c>__last(T)</c> (E30412)。空のタプルの <c>__first(makeTuple())</c> (E30411)</item>
+/// <item><c>where nonempty(…)</c> を求める関数へ、空でありうる並び (nonempty の無い並びと <c>__trimFirst</c>・<c>__trimLast</c> の結果) か空の型引数 (<c>f&lt;&gt;()</c>) を渡すもの (E30412・E30440)</item>
+/// <item><c>where optional nonempty(D)</c> (E30415。nonempty の制約は optional にできない)</item>
+/// </list>
+/// 構文解析はジェネリックの仮引数と where を構文木に残さないので、トークンの並びを読む。
+/// </remarks>
 internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.PackMayBeEmpty];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang)
@@ -194,7 +201,9 @@ internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // where countof(T) == N の書き方 (E30430・E30431・E30432・E30434・E30436・E30437) と、型引数を書いた呼び出しの並びの数 (E30433)。
+    /// <summary>
+    /// <c>where countof(T) == N</c> の書き方 (E30430・E30431・E30432・E30434・E30436・E30437) と、型引数を書いた呼び出しの並びの数 (E30433)。
+    /// </summary>
     private static void CheckCountConstraints(ImmutableArray<ShaderSyntaxToken> tokens, Action<ShaderSyntaxToken, string> report)
     {
         // 関数の名前から、値の仮引数 N の位置と、仮引数の並び (実引数を受け取る位置) の位置。
@@ -340,7 +349,7 @@ internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // トークンを、深さ 0 の , で分ける。空なら 0 個。
+    /// <summary>トークンを、深さ 0 の , で分ける。空なら 0 個。</summary>
     private static List<List<ShaderSyntaxToken>> Split(IReadOnlyList<ShaderSyntaxToken> tokens)
     {
         List<List<ShaderSyntaxToken>> parts = [];
@@ -374,7 +383,7 @@ internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
         return parts;
     }
 
-    // nonempty を求める関数へ渡す型引数を見る。
+    /// <summary>nonempty を求める関数へ渡す型引数を見る。</summary>
     private static void CheckForward(ImmutableArray<ShaderSyntaxToken> tokens, int name, HashSet<int> required, List<string> packs, HashSet<string> nonEmpty, Action<ShaderSyntaxToken, string> report)
     {
         int depth = 0;
@@ -433,7 +442,7 @@ internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // <each T, let each D : int, U> の仮引数の名前と、そのうちの並び (each) の名前。
+    /// <summary><c>&lt;each T, let each D : int, U&gt;</c> の仮引数の名前と、そのうちの並び (each) の名前。</summary>
     private static (List<string> Parameters, List<string> Packs, int Next) ReadParameters(ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
         List<string> parameters = [];

@@ -22,7 +22,7 @@ public sealed record UnityProjectSettings(
     /// <summary>何も読めなかったときの値。</summary>
     public static UnityProjectSettings Empty { get; } = new(null, [], []);
 
-    // Unity の BuildTarget.StandaloneWindows / StandaloneWindows64 の番号。
+    /// <summary>Unity の <c>BuildTarget.StandaloneWindows</c> / <c>StandaloneWindows64</c> の番号。</summary>
     private static readonly string[] WindowsBuildTargets = ["5", "19"];
 
     /// <summary>プロジェクトのフォルダーから設定を読む。</summary>
@@ -73,10 +73,13 @@ public sealed record UnityProjectSettings(
         return new UnityProjectSettings(version, apis, [.. dxc.Order()]);
     }
 
-    // m_BuildTargetGraphicsAPIs から Windows のスタンドアロン向けの API を読む。
-    // lines はファイルの行。
-    // API。無ければ空。
-    // m_APIs は 4 バイトずつのリトルエンディアンの番号を 16 進で並べたもの (1200000002000000 = DX12, DX11)。Unity 6.6 は末尾に i が付く。
+    /// <summary> <c>m_BuildTargetGraphicsAPIs</c> から Windows のスタンドアロン向けの API を読む。</summary>
+    /// <param name="lines">ファイルの行。</param>
+    /// <returns>API。無ければ空。</returns>
+    /// <remarks>
+    /// <c>m_APIs</c> は 4 バイトずつのリトルエンディアンの番号を 16 進で並べたもの (<c>1200000002000000</c> = DX12, DX11)。
+    /// Unity 6.6 は末尾に <c>i</c> が付く。
+    /// </remarks>
     internal static ImmutableArray<UnityGraphicsApi> ReadWindowsGraphicsApis(string[] lines)
     {
         bool inWindows = false;
@@ -151,8 +154,8 @@ public sealed record UnityProjectSettings(
         }
     }
 
-    // ファイルの行を読む。読めなければ空。
-    // 行。
+    /// <summary>ファイルの行を読む。読めなければ空。</summary>
+    /// <returns>行。</returns>
     private static string[] ReadLines(string path)
     {
         try
@@ -169,10 +172,10 @@ public sealed record UnityProjectSettings(
         }
     }
 
-    // フォルダーのファイルを列挙する。無いか読めなければ空。
-    // directory はフォルダー。
-    // pattern は名前の型。
-    // パス。
+    /// <summary>フォルダーのファイルを列挙する。無いか読めなければ空。</summary>
+    /// <param name="directory">フォルダー。</param>
+    /// <param name="pattern">名前の型。</param>
+    /// <returns>パス。</returns>
     private static IEnumerable<string> SafeEnumerate(string directory, string pattern)
     {
         try

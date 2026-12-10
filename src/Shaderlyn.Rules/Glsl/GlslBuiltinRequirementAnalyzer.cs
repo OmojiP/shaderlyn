@@ -8,17 +8,30 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 組み込みの関数と変数に要る拡張と SPIR-V のバージョンを検査する (GL0001)。
-// 拡張で足される組み込み (subgroupAdd は GL_KHR_shader_subgroup_arithmetic、gl_SubgroupSize は GL_KHR_shader_subgroup_basic) は、その拡張を有効にしてから使わなければならない (glslang の handleFunctionCall と handleVariable の requireExtensions)。
-// どの組み込みにどの拡張が要るかは、glslang から作った表 (GlslBuiltins) にある。
-// サブグループの関数は SPIR-V 1.3 からで、8・16・64 ビットの値を渡すには GL_EXT_shader_subgroup_extended_types_* が要る(glslang の builtInOpCheck)。
-// 利用者が同じ名前の関数を宣言していれば、組み込みとは見なさない。
+/// <summary>組み込みの関数と変数に要る拡張と SPIR-V のバージョンを検査する (GL0001)。</summary>
+/// <remarks>
+/// <para>
+/// 拡張で足される組み込み (<c>subgroupAdd</c> は GL_KHR_shader_subgroup_arithmetic、<c>gl_SubgroupSize</c> は GL_KHR_shader_subgroup_basic) は、
+/// その拡張を有効にしてから使わなければならない (glslang の handleFunctionCall と handleVariable の <c>requireExtensions</c>)。
+/// どの組み込みにどの拡張が要るかは、glslang から作った表 (<see cref="GlslBuiltins"/>) にある。
+/// </para>
+/// <para>
+/// サブグループの関数は SPIR-V 1.3 からで、8・16・64 ビットの値を渡すには GL_EXT_shader_subgroup_extended_types_* が要る
+/// (glslang の builtInOpCheck)。
+/// </para>
+/// <para>
+/// 利用者が同じ名前の関数を宣言していれば、組み込みとは見なさない。
+/// </para>
+/// </remarks>
 internal sealed class GlslBuiltinRequirementAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.NotAvailable, GlslRuleDescriptors.NotAvailableInStage];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -105,7 +118,7 @@ internal sealed class GlslBuiltinRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // メンバーを引く式の、組み込みのブロックの変数 (gl_in / gl_in[i])。
+    /// <summary>メンバーを引く式の、組み込みのブロックの変数 (<c>gl_in</c> / <c>gl_in[i]</c>)。</summary>
     private static IdentifierExpressionSyntax? BlockVariable(ExpressionSyntax target) => target switch
     {
         IdentifierExpressionSyntax { Name: var name } identifier when name.StartsWith("gl_", StringComparison.Ordinal) => identifier,
@@ -113,11 +126,11 @@ internal sealed class GlslBuiltinRequirementAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    // 組み込みのブロックの変数を、利用者が宣言し直しているか (in gl_PerVertex { … } gl_in[];)。
+    /// <summary>組み込みのブロックの変数を、利用者が宣言し直しているか (<c>in gl_PerVertex { … } gl_in[];</c>)。</summary>
     private static bool IsRedeclaredBlock(AnalyzedProgram program, string name)
         => program.Tree.Root.Declarations.OfType<StructDeclarationSyntax>().Any(s => s.Declarators.Any(d => d.Node is VariableDeclaratorSyntax v && v.Name == name));
 
-    // 組み込み関数の呼び出しを検査する。
+    /// <summary>組み込み関数の呼び出しを検査する。</summary>
     private static void AnalyzeCall(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -171,9 +184,13 @@ internal sealed class GlslBuiltinRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 実引数の型で決まる、組み込み関数に要る拡張 (glslang の builtInOpCheck)。
-    // float のアトミック (GL_EXT_shader_atomic_float / float2)、64 ビットの整数のアトミック、メモリのスコープを取るアトミック (GL_KHR_memory_scope_semantics)、整数と bool の mix (GL_EXT_shader_integer_mix)、サンプラーを伴わないテクスチャの問い合わせ (GL_EXT_samplerless_texture_functions)、影のサンプラーの配列とキューブの texture / textureLod (GL_EXT_texture_shadow_lod) を見る。
-    // 実引数の型が分からなければ検査しない。
+    /// <summary>実引数の型で決まる、組み込み関数に要る拡張 (glslang の builtInOpCheck)。</summary>
+    /// <remarks>
+    /// float のアトミック (GL_EXT_shader_atomic_float / float2)、64 ビットの整数のアトミック、メモリのスコープを取るアトミック (GL_KHR_memory_scope_semantics)、
+    /// 整数と bool の <c>mix</c> (GL_EXT_shader_integer_mix)、サンプラーを伴わないテクスチャの問い合わせ (GL_EXT_samplerless_texture_functions)、
+    /// 影のサンプラーの配列とキューブの <c>texture</c> / <c>textureLod</c> (GL_EXT_texture_shadow_lod) を見る。
+    /// 実引数の型が分からなければ検査しない。
+    /// </remarks>
     private static void AnalyzeArgumentTypes(
         ExpressionTypeBinder binder,
         GlslTypeSystem types,
@@ -354,7 +371,7 @@ internal sealed class GlslBuiltinRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // サンプラーを伴わないテクスチャの型か (texture2D、itexture3D など)。
+    /// <summary>サンプラーを伴わないテクスチャの型か (<c>texture2D</c>、<c>itexture3D</c> など)。</summary>
     private static bool IsSeparateTexture(string type)
     {
         int texture = type.IndexOf("texture", StringComparison.Ordinal);

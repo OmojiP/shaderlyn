@@ -6,8 +6,8 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-// GLSL の環境 (GlslEnvironment) の検証。意味解析のモデルを作り、ステージ・バージョン・定義済みマクロを決める。
-// 定義済みマクロの値は、glslang 16.6.0 で #ifndef と #error を使って確かめたものである。
+/// <summary> GLSL の環境 (<see cref="GlslEnvironment"/>) の検証。意味解析のモデルを作り、ステージ・バージョン・定義済みマクロを決める。</summary>
+/// <remarks>定義済みマクロの値は、glslang 16.6.0 で <c>#ifndef</c> と <c>#error</c> を使って確かめたものである。</remarks>
 public sealed class GlslEnvironmentTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -27,20 +27,21 @@ public sealed class GlslEnvironmentTests : IDisposable
         }
     }
 
-    // GLSL のコードからモデルを作る。
-    // fileName はファイルの名前。ステージは拡張子で決まる。
-    // semantics は解析の設定。
-    // モデル。
+    /// <summary>GLSL のコードからモデルを作る。</summary>
+    /// <param name="fileName">ファイルの名前。ステージは拡張子で決まる。</param>
+    /// <param name="code">コード。</param>
+    /// <param name="semantics">解析の設定。</param>
+    /// <returns>モデル。</returns>
     private static ShaderCompilation Compile(string fileName, string code, SemanticsOptions? semantics = null)
     {
         SourceText text = SourceText.From(code, Path.Combine(Path.GetTempPath(), fileName));
         return ShaderCompilation.Create(text, [GlslEnvironment.WholeFile(text)], text, new GlslEnvironment(), ShaderSourceInfo.None, semantics);
     }
 
-    // 条件が成り立つときだけ通る分岐に構文の誤りを置いたコード。誤りが出れば条件が成り立っている。
-    // version は先頭の #version の行。無ければ空。
-    // condition は#if の条件。
-    // コード。
+    /// <summary>条件が成り立つときだけ通る分岐に構文の誤りを置いたコード。誤りが出れば条件が成り立っている。</summary>
+    /// <param name="version">先頭の <c>#version</c> の行。無ければ空。</param>
+    /// <param name="condition"><c>#if</c> の条件。</param>
+    /// <returns>コード。</returns>
     private static string BrokenWhen(string version, string condition) => $$"""
         {{version}}
         #if {{condition}}
@@ -120,7 +121,10 @@ public sealed class GlslEnvironmentTests : IDisposable
         Assert.Empty(fragment.EntryPoints);
     }
 
-    // 取り込まれる断片 (.glsl) を単体で解析すると、取り込む側の宣言が見えない。宣言が存在しないことを根拠にする検査は見送り、そう伝える。取り込む側のステージのファイルを解析すれば、断片の中の誤りも報告する。
+    /// <summary>
+    /// 取り込まれる断片 (<c>.glsl</c>) を単体で解析すると、取り込む側の宣言が見えない。宣言が存在しないことを根拠にする検査は見送り、そう伝える。
+    /// 取り込む側のステージのファイルを解析すれば、断片の中の誤りも報告する。
+    /// </summary>
     [Fact]
     public async Task 取り込まれる断片は取り込む側から検査する()
     {
@@ -144,7 +148,7 @@ public sealed class GlslEnvironmentTests : IDisposable
         Assert.DoesNotContain("'lightDirection'", output, StringComparison.Ordinal);
     }
 
-    // 設定ファイルの symbols: を構成の軸にし、両方の分岐を読む。
+    /// <summary>設定ファイルの <c>symbols:</c> を構成の軸にし、両方の分岐を読む。</summary>
     [Fact]
     public async Task 設定のシンボルで両方の分岐を読む()
     {

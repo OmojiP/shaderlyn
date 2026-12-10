@@ -8,14 +8,32 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Reporting;
 
-// 診断を機械処理向けの JSON として出力する。
-// SARIF より単純な形式で、独自の集計や別のツールへの受け渡しに使う。SARIF は GitHub へ渡すための形式であって、中身を取り出して使うには入れ子が深すぎる。
-// 行・桁は1 始まりで出力する。内部表現は 0 始まりだが、この出力は人と外部ツールが読むものであり、エディタの表示に揃えるほうが取り違えが起きにくい。
+/// <summary>診断を機械処理向けの JSON として出力する。</summary>
+/// <remarks>
+/// <para>
+/// SARIF より単純な形式で、独自の集計や別のツールへの受け渡しに使う。
+/// SARIF は GitHub へ渡すための形式であって、
+/// 中身を取り出して使うには入れ子が深すぎる。
+/// </para>
+/// <para>
+/// 行・桁は1 始まりで出力する。
+/// 内部表現は 0 始まりだが、この出力は人と外部ツールが読むものであり、
+/// エディタの表示に揃えるほうが取り違えが起きにくい。
+/// </para>
+/// </remarks>
 internal sealed class JsonDiagnosticReporter
 {
-    // 出力に使う JSON の書式。
-    // 非 ASCII 文字をそのまま出す。既定の符号化器は日本語を レ のような形へ逃がすため、人が読める出力にならない。診断メッセージは日本語なので、この既定のままでは出力を目で確認できない。
-    // UnsafeRelaxed という名前は「HTML へ直接埋め込む場合は危険」という意味であり、レポートファイルとして書き出す用途では問題にならない。
+    /// <summary>出力に使う JSON の書式。</summary>
+    /// <remarks>
+    /// 非 ASCII 文字をそのまま出す。
+    /// 既定の符号化器は日本語を <c>レ</c> のような形へ逃がすため、
+    /// 人が読める出力にならない。診断メッセージは日本語なので、
+    /// この既定のままでは出力を目で確認できない。
+    /// <para>
+    /// <c>UnsafeRelaxed</c> という名前は「HTML へ直接埋め込む場合は危険」という意味であり、
+    /// レポートファイルとして書き出す用途では問題にならない。
+    /// </para>
+    /// </remarks>
     internal static JsonWriterOptions WriterOptions { get; } = new()
     {
         Indented = true,
@@ -25,9 +43,11 @@ internal sealed class JsonDiagnosticReporter
     private readonly string _basePath;
     private readonly IncludeTraceMode _includeTrace;
 
-    // レポータを生成する。
-    // basePath はファイルパスを相対化する基点。
-    // includeTrace はヘッダの中の指摘に、取り込んだ経路を出すか。機械が読む形式なので、IncludeTraceMode.None でなければすべて出す。
+    /// <summary>レポータを生成する。</summary>
+    /// <param name="basePath">ファイルパスを相対化する基点。</param>
+    /// <param name="includeTrace">
+    /// ヘッダの中の指摘に、取り込んだ経路を出すか。機械が読む形式なので、<see cref="IncludeTraceMode.None"/> でなければすべて出す。
+    /// </param>
     public JsonDiagnosticReporter(string basePath, IncludeTraceMode includeTrace = IncludeTraceMode.First)
     {
         ArgumentNullException.ThrowIfNull(basePath);
@@ -35,10 +55,10 @@ internal sealed class JsonDiagnosticReporter
         _includeTrace = includeTrace;
     }
 
-    // 診断の一覧を JSON として整形する。
-    // diagnostics は出力する診断。
-    // analyzedFileCount は解析したファイル数。
-    // JSON のテキスト。
+    /// <summary>診断の一覧を JSON として整形する。</summary>
+    /// <param name="diagnostics">出力する診断。</param>
+    /// <param name="analyzedFileCount">解析したファイル数。</param>
+    /// <returns>JSON のテキスト。</returns>
     public string Format(ImmutableArray<Diagnostic> diagnostics, int analyzedFileCount)
     {
         ArrayBufferWriter<byte> buffer = new();
@@ -68,9 +88,10 @@ internal sealed class JsonDiagnosticReporter
         return Encoding.UTF8.GetString(buffer.WrittenSpan) + Environment.NewLine;
     }
 
-    // 指摘の修正を書き出す。修正が無ければ何も書かない。
-    // diagnostic は対象の指摘。
-    // 行と桁は指摘の位置と同じく 1 始まり。差し込みは、始まりと終わりが同じ位置になる。置き換えは指摘と同じファイルの中のものなので、ファイルは書かない。
+    /// <summary>指摘の修正を書き出す。修正が無ければ何も書かない。</summary>
+    /// <param name="writer">書き出し先。</param>
+    /// <param name="diagnostic">対象の指摘。</param>
+    /// <remarks>行と桁は指摘の位置と同じく 1 始まり。差し込みは、始まりと終わりが同じ位置になる。置き換えは指摘と同じファイルの中のものなので、ファイルは書かない。</remarks>
     private static void WriteFixes(Utf8JsonWriter writer, Diagnostic diagnostic)
     {
         SourceText source = diagnostic.Location.Source;

@@ -9,14 +9,23 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 長いベクトル (GL_EXT_long_vector の vector<T, N>) の組み込み関数の呼び出しと添字を検査する (GL0302 / GL0307)。
-// glslang 16.6.0 の ParseHelper.cpp の長いベクトルの多重定義の解決 (「can't resolve types (ambiguous long vector overload)」) と添字の範囲の検査を移したもの。
-// 長いベクトルを渡す組み込み関数は、長いベクトルを同じ要素の型の 4 成分のベクトル (vector<uint, 5> なら uvec4) に置き換えて、型がすべて同じ多重定義があるかを見る。
-// 長いベクトルは暗黙に変換しないので、変換の要るものは無いとする。長いベクトルどうしは、要素の数 (書いた式のまま) も同じでなければならない。
-// 定数の添字が要素の数以上か負なら、範囲の外である。
+/// <summary>
+/// 長いベクトル (<c>GL_EXT_long_vector</c> の <c>vector&lt;T, N&gt;</c>) の組み込み関数の呼び出しと添字を検査する (GL0302 / GL0307)。
+/// glslang 16.6.0 の ParseHelper.cpp の長いベクトルの多重定義の解決 (「can't resolve types (ambiguous long vector overload)」) と添字の範囲の検査を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 長いベクトルを渡す組み込み関数は、長いベクトルを同じ要素の型の 4 成分のベクトル (<c>vector&lt;uint, 5&gt;</c> なら <c>uvec4</c>) に置き換えて、
+/// 型がすべて同じ多重定義があるかを見る。長いベクトルは暗黙に変換しないので、変換の要るものは無いとする。
+/// 長いベクトルどうしは、要素の数 (書いた式のまま) も同じでなければならない。
+/// </para>
+/// <para>
+/// 定数の添字が要素の数以上か負なら、範囲の外である。
+/// </para>
+/// </remarks>
 internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
 {
-    // 要素の型から、同じ要素の型の 4 成分のベクトルへ。
+    /// <summary>要素の型から、同じ要素の型の 4 成分のベクトルへ。</summary>
     private static readonly Dictionary<string, string> Vector4 = new(StringComparer.Ordinal)
     {
         ["float"] = "vec4", ["float32_t"] = "vec4", ["double"] = "dvec4", ["float64_t"] = "dvec4", ["float16_t"] = "f16vec4",
@@ -24,15 +33,18 @@ internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
         ["int8_t"] = "i8vec4", ["uint8_t"] = "u8vec4", ["int16_t"] = "i16vec4", ["uint16_t"] = "u16vec4", ["int64_t"] = "i64vec4", ["uint64_t"] = "u64vec4",
     };
 
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.NoMatchingBuiltin, GlslRuleDescriptors.IndexOutOfRange];
 
-    // 長いベクトルの型。
-    // Element は要素の型。
-    // Count は要素の数 (書いた式のまま)。
+    /// <summary>長いベクトルの型。</summary>
+    /// <param name="Element">要素の型。</param>
+    /// <param name="Count">要素の数 (書いた式のまま)。</param>
     private sealed record LongVector(string Element, string Count);
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl || !compilation.CodeTokens.Any(t => t.Text == "vector"))
@@ -82,7 +94,7 @@ internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 長いベクトルを渡す組み込み関数の呼び出し。
+    /// <summary>長いベクトルを渡す組み込み関数の呼び出し。</summary>
     private static void CheckCall(GlslRequirements requirement, GlslTypeSystem types, ExpressionTypeBinder binder, IdentifierExpressionSyntax callee, ExpressionSyntax[] arguments)
     {
         LongVector?[] vectors = [.. arguments.Select(a => TypeOf(binder, a))];
@@ -153,7 +165,7 @@ internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // スカラーの型の基 (float・int・uint など)。ベクトルなら要素の型。
+    /// <summary>スカラーの型の基 (float・int・uint など)。ベクトルなら要素の型。</summary>
     private static string BaseOf(string type)
     {
         // 型の体系は、有効にしていない拡張の型 (i8vec4 など) を数の型と読まないので、名前から求める。
@@ -171,7 +183,7 @@ internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
         };
     }
 
-    // 同じ型の別の名前をそろえる (float32_t と float など)。
+    /// <summary>同じ型の別の名前をそろえる (float32_t と float など)。</summary>
     private static string Canonical(string type) => type switch
     {
         "float32_t" => "float",
@@ -181,7 +193,7 @@ internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
         _ => type,
     };
 
-    // 式の長いベクトルの型。長いベクトルでないか分からなければ null。
+    /// <summary>式の長いベクトルの型。長いベクトルでないか分からなければ <see langword="null"/>。</summary>
     private static LongVector? TypeOf(ExpressionTypeBinder binder, ExpressionSyntax expression) => expression switch
     {
         ParenthesizedExpressionSyntax parenthesized => TypeOf(binder, parenthesized.Expression),
@@ -197,7 +209,7 @@ internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
         _ => null,
     };
 
-    // 型の引数 (要素の型、要素の数) から作る。
+    /// <summary>型の引数 (要素の型、要素の数) から作る。</summary>
     private static LongVector? FromArguments(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         int comma = tokens.IndexOf(tokens.FirstOrDefault(t => t.Kind == ShaderSyntaxKind.CommaToken)!);
@@ -207,7 +219,7 @@ internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
-    // 整数のリテラル (と負の数) の添字。
+    /// <summary>整数のリテラル (と負の数) の添字。</summary>
     private static long? IndexOf(ExpressionSyntax index) => index switch
     {
         LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.NumericLiteralToken } token }

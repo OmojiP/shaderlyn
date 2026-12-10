@@ -111,10 +111,13 @@ public abstract class SyntaxNode
         }
     }
 
-    // 子ノードを、出現順に target へ足す。
-    // target は足す先。
-    // WireChildren と同じく、言語ごとに子を 1 回の列挙で取り出せる形へ差し替えるための入口である。DescendantNodesAndSelf が使う。
-    // この走査はすべてのルールが木を歩くたびに通るので、ノードごとの列挙子 1 つ分が確保するメモリの 1 割近くになっていた (Unreal の頂点ファクトリを並べた木)。
+    /// <summary>子ノードを、出現順に <paramref name="target"/> へ足す。</summary>
+    /// <param name="target">足す先。</param>
+    /// <remarks>
+    /// <see cref="WireChildren"/> と同じく、言語ごとに子を 1 回の列挙で取り出せる形へ差し替えるための入口である。
+    /// <see cref="DescendantNodesAndSelf"/> が使う。この走査はすべてのルールが木を歩くたびに通るので、
+    /// ノードごとの列挙子 1 つ分が確保するメモリの 1 割近くになっていた (Unreal の頂点ファクトリを並べた木)。
+    /// </remarks>
     internal virtual void AddChildNodes(List<SyntaxNode> target)
     {
         ArgumentNullException.ThrowIfNull(target);

@@ -5,9 +5,18 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-// 使ってはいけないセマンティクスを報告する。
-// register(t0) や packoffset(c0) も同じノードで表される。構文が「コロンと名前」で同一だからである。引数を伴うものはセマンティクスではないので外す。
-// 大文字小文字は区別しない。SV_Target と SV_TARGET はどちらも書かれる。
+/// <summary>使ってはいけないセマンティクスを報告する。</summary>
+/// <remarks>
+/// <para>
+/// <c>register(t0)</c> や <c>packoffset(c0)</c> も同じノードで表される。
+/// 構文が「コロンと名前」で同一だからである。
+/// 引数を伴うものはセマンティクスではないので外す。
+/// </para>
+/// <para>
+/// 大文字小文字は区別しない。
+/// <c>SV_Target</c> と <c>SV_TARGET</c> はどちらも書かれる。
+/// </para>
+/// </remarks>
 public sealed class BannedSemanticAnalyzer(params string[] banned) : ShaderRuleAnalyzer
 {
     private readonly ImmutableHashSet<string> _banned = banned.ToImmutableHashSet(StringComparer.OrdinalIgnoreCase);

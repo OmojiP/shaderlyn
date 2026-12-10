@@ -20,9 +20,9 @@ public sealed class NodeConfiguration
 {
     private readonly HashSet<ShaderSyntaxNode> _present;
 
-    // 構成を作る。
-    // enabledSymbols は有効にしたシンボル。
-    // present はこの構成で存在するノード。
+    /// <summary>構成を作る。</summary>
+    /// <param name="enabledSymbols">有効にしたシンボル。</param>
+    /// <param name="present">この構成で存在するノード。</param>
     internal NodeConfiguration(ImmutableHashSet<string> enabledSymbols, HashSet<ShaderSyntaxNode> present)
     {
         EnabledSymbols = enabledSymbols;

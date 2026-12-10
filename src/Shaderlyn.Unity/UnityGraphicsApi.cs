@@ -32,7 +32,7 @@ public static class UnityGraphicsApis
     /// <summary>設定が無いときに対象とする API。Windows の既定 (DX11 と DX12)。</summary>
     public static ImmutableArray<UnityGraphicsApi> Default { get; } = [UnityGraphicsApi.Direct3D11, UnityGraphicsApi.Direct3D12];
 
-    // 設定に書く名前。
+    /// <summary>設定に書く名前。</summary>
     private static readonly ImmutableArray<(string Name, UnityGraphicsApi Api)> Names =
     [
         ("dx11", UnityGraphicsApi.Direct3D11),

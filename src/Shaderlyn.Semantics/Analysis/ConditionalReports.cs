@@ -146,7 +146,7 @@ public sealed class ConditionalReports
     public static string Describe(SymbolCondition condition)
         => condition.IsAlways ? string.Empty : $"構成：{condition} のとき、";
 
-    // 1 件分。条件は足すたびに和をとる。
+    /// <summary>1 件分。条件は足すたびに和をとる。</summary>
     private sealed class Entry(DiagnosticDescriptor descriptor, Location location, Func<SymbolCondition, object?[]> arguments)
     {
         public DiagnosticDescriptor Descriptor { get; } = descriptor;

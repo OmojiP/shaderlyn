@@ -32,97 +32,112 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {
-    // 複製する定義の数の上限。
-    // 定義が多いマクロを複製すると、同じ文が何本も並ぶ。読み手にも解析にも重い。
-    // ただし、複製しないとそのシンボルを並べ直し、構成ごとに解析することになる。そのほうが重い。
-    // 以前は 4 通りまでで、HDRP の LayeredLitData.hlsl の SAMPLER_NORMALMAP_IDX (層ごとのキーワードで 16 通りに書き分け、使用する位置の条件で絞っても 5〜14 通り残る) を複製できず、層のキーワードを並べ直していた。
-    // 16 通りにすると、どの構成でも解析されない行が URP で 325 → 139、HDRP で 561 → 399 に減った。
+    /// <summary>複製する定義の数の上限。</summary>
+    /// <remarks>
+    /// <para>定義が多いマクロを複製すると、同じ文が何本も並ぶ。読み手にも解析にも重い。</para>
+    /// <para>
+    /// ただし、複製しないとそのシンボルを並べ直し、構成ごとに解析することになる。そのほうが重い。
+    /// 以前は 4 通りまでで、HDRP の LayeredLitData.hlsl の <c>SAMPLER_NORMALMAP_IDX</c>
+    /// (層ごとのキーワードで 16 通りに書き分け、使用する位置の条件で絞っても 5〜14 通り残る) を複製できず、
+    /// 層のキーワードを並べ直していた。16 通りにすると、どの構成でも解析されない行が URP で 325 → 139、HDRP で 561 → 399 に減った。
+    /// </para>
+    /// </remarks>
     private const int MaxHoistedBranches = 16;
 
-    // 複製する文の長さの上限 (トークン数)。
+    /// <summary>複製する文の長さの上限 (トークン数)。</summary>
     private const int MaxHoistedUnitTokens = 512;
 
-    // 試す切れ目の数の上限。
-    // 切れ目を外すたびに、分岐の数だけ展開し直す。当たりやすい順に並べてあるので、何度も外すならその形は諦めたほうが安い。
+    /// <summary>試す切れ目の数の上限。</summary>
+    /// <remarks>切れ目を外すたびに、分岐の数だけ展開し直す。当たりやすい順に並べてあるので、何度も外すならその形は諦めたほうが安い。</remarks>
     private const int MaxUnitEndCandidates = 4;
 
-    // 巻き上げのために展開し直している最中かどうか。
+    /// <summary>巻き上げのために展開し直している最中かどうか。</summary>
     private bool _hoisting;
 
-    // 今、定義ごとに複製しているマクロの名前。組み合わせごとに複製しているときは 2 つ以上。
+    /// <summary>今、定義ごとに複製しているマクロの名前。組み合わせごとに複製しているときは 2 つ以上。</summary>
     private readonly HashSet<string> _hoistingMacros = new(StringComparer.Ordinal);
 
-    // 今展開している複製の条件。
+    /// <summary>今展開している複製の条件。</summary>
     private SymbolCondition _hoistingCondition = SymbolCondition.Always;
 
-    // 定義ごとに複製している最中に、並べ直すと決めたシンボル。どの複製も文になったときだけ確定する。
-    // 文にならなかった複製は取り消して、別の切れ目か単位ごとの複製で展開し直す。そのときに改めて判断する。取り消した試みの判断を残すと、展開し直した側では要らない並べ直しになる。
+    /// <summary>定義ごとに複製している最中に、並べ直すと決めたシンボル。どの複製も文になったときだけ確定する。</summary>
+    /// <remarks>文にならなかった複製は取り消して、別の切れ目か単位ごとの複製で展開し直す。そのときに改めて判断する。取り消した試みの判断を残すと、展開し直した側では要らない並べ直しになる。</remarks>
     private readonly HashSet<string> _pendingHoistConflicts = new(StringComparer.Ordinal);
 
-    // 1 つの文で、定義の組み合わせごとに複製するマクロの、定義の条件の分け方の数の上限。同じ分け方のマクロは 1 つと数える。
+    /// <summary>1 つの文で、定義の組み合わせごとに複製するマクロの、定義の条件の分け方の数の上限。同じ分け方のマクロは 1 つと数える。</summary>
     private const int MaxHoistedMacrosPerUnit = 3;
 
-    // 組み合わせごとに複製するときの、複製の数の上限。成り立たない組み合わせは数えない。
-    // 1 つのマクロの上限 (MaxHoistedBranches) 以上にする。2 通りのマクロを 2 つ使えば 4、3 つなら 8、4 通りのマクロを 2 つなら 16 になる。
+    /// <summary>組み合わせごとに複製するときの、複製の数の上限。成り立たない組み合わせは数えない。</summary>
+    /// <remarks>
+    /// 1 つのマクロの上限 (<see cref="MaxHoistedBranches"/>) 以上にする。
+    /// 2 通りのマクロを 2 つ使えば 4、3 つなら 8、4 通りのマクロを 2 つなら 16 になる。
+    /// </remarks>
     private const int MaxHoistedCombinations = 16;
 
-    // 定義するマクロがコードで使われるために並べなかったシンボルと、その領域で定義したマクロ。
-    // 使う箇所がすべて巻き上げられたなら、構成ごとに展開し直す必要は無い (RestoreHoistedDeclines)。
+    /// <summary>定義するマクロがコードで使われるために並べなかったシンボルと、その領域で定義したマクロ。</summary>
+    /// <remarks>使う箇所がすべて巻き上げられたなら、構成ごとに展開し直す必要は無い (<see cref="RestoreHoistedDeclines"/>)。</remarks>
     private readonly Dictionary<string, HashSet<string>> _hoistableDeclines = new(StringComparer.Ordinal);
 
-    // _hoistableDeclines のどれかの領域で定義したマクロの名前。
+    /// <summary><see cref="_hoistableDeclines"/> のどれかの領域で定義したマクロの名前。</summary>
     private readonly HashSet<string> _hoistableMacros = new(StringComparer.Ordinal);
 
-    // 巻き上げ以外で展開された、_hoistableMacros のマクロ。
+    /// <summary>巻き上げ以外で展開された、<see cref="_hoistableMacros"/> のマクロ。</summary>
     private readonly HashSet<string> _unhoistedMacros = new(StringComparer.Ordinal);
 
-    // 巻き上げでは補えない理由でも並べなかったシンボル。
+    /// <summary>巻き上げでは補えない理由でも並べなかったシンボル。</summary>
     private readonly HashSet<string> _firmDeclines = new(StringComparer.Ordinal);
 
-    // 巻き上げで補えない理由で並べなかったシンボルと、並べなかった指令の位置 (ChooseByDefinitionCondition)。
+    /// <summary>巻き上げで補えない理由で並べなかったシンボルと、並べなかった指令の位置 (<see cref="ChooseByDefinitionCondition"/>)。</summary>
     private readonly HashSet<(string? File, int Start, string Symbol)> _firmDeclineSites = [];
 
-    // 巻き上げで補えるかもしれない領域の、開始の指令と、その条件のシンボル。
+    /// <summary>巻き上げで補えるかもしれない領域の、開始の指令と、その条件のシンボル。</summary>
     private readonly Dictionary<ShaderSyntaxToken, ImmutableArray<string>> _hoistableRegions = [];
 
-    // 巻き上げで補えるかもしれない領域 (開始の指令) が定義するマクロ。同じ領域の #elif のシンボルも、このマクロの巻き上げで補えたかで決める。
+    /// <summary>巻き上げで補えるかもしれない領域 (開始の指令) が定義するマクロ。同じ領域の <c>#elif</c> のシンボルも、このマクロの巻き上げで補えたかで決める。</summary>
     private readonly Dictionary<ShaderSyntaxToken, ImmutableArray<string>> _hoistableRegionMacros = [];
 
-    // 巻き上げで補えるかもしれない領域で求めた、同時に有効にする組。補えなかった場合にだけ記録する。
-    // multi_compile _A _B の #ifdef _A の #else は、_B を有効にした構成でしか通らない。補えたなら、その構成を作ってもどの木にも新しいものは載らない。
+    /// <summary>巻き上げで補えるかもしれない領域で求めた、同時に有効にする組。補えなかった場合にだけ記録する。</summary>
+    /// <remarks>
+    /// <c>multi_compile _A _B</c> の <c>#ifdef _A</c> の <c>#else</c> は、<c>_B</c> を有効にした構成でしか通らない。
+    /// 補えたなら、その構成を作ってもどの木にも新しいものは載らない。
+    /// </remarks>
     private readonly List<DeferredCombination> _deferredCombinations = [];
 
-    // 定義ごとに複製した回数。
+    /// <summary>定義ごとに複製した回数。</summary>
     private int _hoistedUnits;
 
-    // 文の切れ目を読み直した回数。
+    /// <summary>文の切れ目を読み直した回数。</summary>
     private int _hoistRetries;
 
-    // どの切れ目でも文にならず、複製を諦めた回数。
+    /// <summary>どの切れ目でも文にならず、複製を諦めた回数。</summary>
     private int _hoistGiveUps;
 
-    // 巻き上げを行うかどうか。
-    // 並べる相手がいなければ巻き上げない。複製した文はそれぞれ条件付きの領域になる。1 本の木に並べる経路でしか受け取れない形である。
-    // 構成を固定した解析 (SemanticsOptions.FixedSymbolConfiguration) や構成ごとに展開する経路では、その構成の値で 1 通りに展開しなければならない。
+    /// <summary>巻き上げを行うかどうか。</summary>
+    /// <remarks>
+    /// 並べる相手がいなければ巻き上げない。
+    /// 複製した文はそれぞれ条件付きの領域になる。1 本の木に並べる経路でしか受け取れない形である。
+    /// 構成を固定した解析 (<c>SemanticsOptions.FixedSymbolConfiguration</c>) や
+    /// 構成ごとに展開する経路では、その構成の値で 1 通りに展開しなければならない。
+    /// </remarks>
     private bool IsHoistingEnabled
         => _options.HoistConditionalMacros && !_options.BothBranchSymbols.IsEmpty;
 
-    // 出力に出した丸括弧の深さ。文の切れ目を見分けるのに使う。
+    /// <summary>出力に出した丸括弧の深さ。文の切れ目を見分けるのに使う。</summary>
     private int _unitParenDepth;
 
-    // 出力に出した角括弧の深さ。
+    /// <summary>出力に出した角括弧の深さ。</summary>
     private int _unitBracketDepth;
 
-    // 出力に出した、初期化の波括弧の深さ。
+    /// <summary>出力に出した、初期化の波括弧の深さ。</summary>
     private int _unitInitializerDepth;
 
-    // 文の始まりの目印。巻き上げるときに、この位置から展開し直す。
-    // null は「今の文がどこから始まったか分からない」ことを表す。取り込みや指令をまたいだ場合がそれにあたる。
+    /// <summary>文の始まりの目印。巻き上げるときに、この位置から展開し直す。</summary>
+    /// <remarks> <see langword="null"/> は「今の文がどこから始まったか分からない」ことを表す。取り込みや指令をまたいだ場合がそれにあたる。</remarks>
     private (TokenSource Source, int SourceIndex, int OutputIndex)? _unitAnchor;
 
-    // 文の切れ目を覚える。
-    // token はこれから出力へ足すトークン。
-    // ; と波括弧で区切る。次の文はこの位置から始まる。マクロ展開の途中や、条件を付けている途中では目印を置かない。
+    /// <summary>文の切れ目を覚える。</summary>
+    /// <param name="token">これから出力へ足すトークン。</param>
+    /// <remarks> <c>;</c> と波括弧で区切る。次の文はこの位置から始まる。マクロ展開の途中や、条件を付けている途中では目印を置かない。</remarks>
     private void NoteUnitBoundary(ShaderSyntaxToken token)
     {
         if (!IsHoistingEnabled)
@@ -171,8 +186,8 @@ internal sealed partial class ShaderPreprocessor
         PlaceRewriteAnchor(_unitAnchor, resumeAt: _output.Count + 1);
     }
 
-    // 指令の行の後ろへ、文の始まりの目印を進める。
-    // その文のトークンをまだ 1 つも出していないときだけ進める。文の途中に指令があると、指令より後ろだけを複製することになり、複製した断片が文にならない。
+    /// <summary>指令の行の後ろへ、文の始まりの目印を進める。</summary>
+    /// <remarks>その文のトークンをまだ 1 つも出していないときだけ進める。文の途中に指令があると、指令より後ろだけを複製することになり、複製した断片が文にならない。</remarks>
     private void MoveUnitAnchorPastDirective()
     {
         if (!IsHoistingEnabled)
@@ -199,9 +214,13 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 取り込んだファイルを読み終えたので、取り込んだ側の今の位置へ、文の始まりの目印を置く。
-    // ヘッダは文の切れ目で終わる。置かずにいると、目印はヘッダの中に残り、#include の直後の文は、条件で中身が変わるマクロを使用していても複製されない。取り込みの結果を使い回したときも同じである (目印が消える)。
-    // 括弧が閉じていなければ置かない。
+    /// <summary>取り込んだファイルを読み終えたので、取り込んだ側の今の位置へ、文の始まりの目印を置く。</summary>
+    /// <remarks>
+    /// ヘッダは文の切れ目で終わる。
+    /// 置かずにいると、目印はヘッダの中に残り、<c>#include</c> の直後の文は、条件で中身が変わるマクロを使用していても複製されない。
+    /// 取り込みの結果を使い回したときも同じである (目印が消える)。
+    /// 括弧が閉じていなければ置かない。
+    /// </remarks>
     private void MoveUnitAnchorPastInclude()
     {
         if (!IsHoistingEnabled || _sources.Count == 0)
@@ -219,11 +238,20 @@ internal sealed partial class ShaderPreprocessor
         PlaceRewriteAnchor(_unitAnchor);
     }
 
-    // 条件によって中身が変わるマクロなら、その文を定義ごとに複製する。
-    // 複製した場合は true。
-    // 複製できない形 (文の切れ目が見つからない、間に指令がある、定義が多すぎる) では何もしない。その場合は今までどおり 1 つの構成の値で展開する。
-    // 並べた分岐の中でも複製する。複製の条件は、分岐の条件と定義の条件の論理積にする。分岐の条件と同時に成り立たない定義は複製しない。
-    // 以前は並べた分岐の中では複製せず、ヘッダが並べた分岐で書き分けたマクロをそこで使用すると、そのシンボルを並べ直して構成ごとに展開していた。
+    /// <summary>条件によって中身が変わるマクロなら、その文を定義ごとに複製する。</summary>
+    /// <returns>複製した場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 複製できない形 (文の切れ目が見つからない、間に指令がある、定義が多すぎる) では何もしない。
+    /// その場合は今までどおり 1 つの構成の値で展開する。
+    /// </para>
+    /// <para>
+    /// 並べた分岐の中でも複製する。
+    /// 複製の条件は、分岐の条件と定義の条件の論理積にする。分岐の条件と同時に成り立たない定義は複製しない。
+    /// 以前は並べた分岐の中では複製せず、ヘッダが並べた分岐で書き分けたマクロをそこで使用すると、
+    /// そのシンボルを並べ直して構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
     private bool TryHoistConditionalMacro()
     {
         if (!IsHoistingEnabled || _hoisting)
@@ -343,10 +371,10 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    // 複製する分岐を、囲む条件の下で成り立つものに絞り、条件に囲む条件を掛ける。
-    // branches は複製する分岐。
-    // enclosing は囲む並べた分岐の条件。並べた分岐の外の場合は「常に」。
-    // 絞った分岐。
+    /// <summary>複製する分岐を、囲む条件の下で成り立つものに絞り、条件に囲む条件を掛ける。</summary>
+    /// <param name="branches">複製する分岐。</param>
+    /// <param name="enclosing">囲む並べた分岐の条件。並べた分岐の外の場合は「常に」。</param>
+    /// <returns>絞った分岐。</returns>
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> WithinCondition(
         List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> branches,
         SymbolCondition enclosing)
@@ -371,17 +399,19 @@ internal sealed partial class ShaderPreprocessor
         return within;
     }
 
-    // 並べずに分岐を選んだ囲む領域の中では、通らない複製を外す (FixChosenSymbols)。
-    // branches は複製する分岐。
-    // 外した分岐。
-    // 複製する箇所でだけ外す。
-    // 領域を並べるかの判定 (IsCoveredByHoisting) で外すと、定義が 1 つに決まったマクロを「複製で補えない」と数え、領域を並べなくなる (URP の Lit.shader で、ヘッダの領域を並べず、構成の上限を超えた)。
+    /// <summary>並べずに分岐を選んだ囲む領域の中では、通らない複製を外す (<see cref="FixChosenSymbols"/>)。</summary>
+    /// <param name="branches">複製する分岐。</param>
+    /// <returns>外した分岐。</returns>
+    /// <remarks>
+    /// 複製する箇所でだけ外す。領域を並べるかの判定 (<see cref="IsCoveredByHoisting"/>) で外すと、
+    /// 定義が 1 つに決まったマクロを「複製で補えない」と数え、領域を並べなくなる (URP の Lit.shader で、ヘッダの領域を並べず、構成の上限を超えた)。
+    /// </remarks>
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> ExcludeUnchosen(
         List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> branches)
         => [.. branches.Where(b => !FixChosenSymbols(b.Condition).IsNever)];
 
-    // 条件付きの範囲を、出力のその位置までで閉じる。
-    // end は閉じる位置 (この位置は含まない)。
+    /// <summary>条件付きの範囲を、出力のその位置までで閉じる。</summary>
+    /// <param name="end">閉じる位置 (この位置は含まない)。</param>
     private void CloseConditionalRangeAt(int end)
     {
         if (end > _conditionalRangeStart)
@@ -396,8 +426,8 @@ internal sealed partial class ShaderPreprocessor
         _conditionalRangeStart = end;
     }
 
-    // 囲む並べた分岐の範囲が、複製で区切られたことを覚える。分岐全体の範囲も記録させる (CloseBranchRange)。
-    // 入れ子の #if が区切ったときと同じである。分岐をまたぐノード (複製を含む関数) にも条件が付く。
+    /// <summary>囲む並べた分岐の範囲が、複製で区切られたことを覚える。分岐全体の範囲も記録させる (<see cref="CloseBranchRange"/>)。</summary>
+    /// <remarks>入れ子の <c>#if</c> が区切ったときと同じである。分岐をまたぐノード (複製を含む関数) にも条件が付く。</remarks>
     private void SplitEnclosingBranchRanges()
     {
         foreach (ConditionalState state in _conditionals)
@@ -406,10 +436,15 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 展開し直した文の次へ、文の始まりの目印を置く。
-    // source は文を読んだトークンソース。読み終えた位置を指している。
-    // 次の文もそこから始まる。展開し直した文のトークンは積んだソースから出すので、切れ目の目印は置かれない(NoteUnitBoundary はファイルのトークンにだけ置く)。
-    // 置かずにいると、続けて書いた次の文は、条件で中身が変わるマクロを使っていても複製されない(CTYPE d = 1; VTYPE e = 1; の 2 つ目)。
+    /// <summary>展開し直した文の次へ、文の始まりの目印を置く。</summary>
+    /// <param name="source">文を読んだトークンソース。読み終えた位置を指している。</param>
+    /// <remarks>
+    /// 次の文もそこから始まる。
+    /// 展開し直した文のトークンは積んだソースから出すので、切れ目の目印は置かれない
+    /// (<see cref="NoteUnitBoundary"/> はファイルのトークンにだけ置く)。
+    /// 置かずにいると、続けて書いた次の文は、条件で中身が変わるマクロを使っていても複製されない
+    /// (<c>CTYPE d = 1; VTYPE e = 1;</c> の 2 つ目)。
+    /// </remarks>
     private void MoveUnitAnchorPastUnit(TokenSource source)
     {
         _unitAnchor = (source, source.Index, _output.Count);
@@ -422,10 +457,10 @@ internal sealed partial class ShaderPreprocessor
         _unitInitializerDepth = 0;
     }
 
-    // 目印からその位置までのトークンを取り出す。
-    // anchor は文の始まりの目印。
-    // end は終わりの位置 (この位置は含まない)。
-    // 取り出したトークン。
+    /// <summary>目印からその位置までのトークンを取り出す。</summary>
+    /// <param name="anchor">文の始まりの目印。</param>
+    /// <param name="end">終わりの位置 (この位置は含まない)。</param>
+    /// <returns>取り出したトークン。</returns>
     private static ImmutableArray<ShaderSyntaxToken> TakeUnit(
         (TokenSource Source, int SourceIndex, int OutputIndex) anchor,
         int end)
@@ -517,15 +552,15 @@ internal sealed partial class ShaderPreprocessor
         return combined;
     }
 
-    // 定義の条件の分け方を表す文字列を作る (CombineWithOtherMacros)。
-    // conditions は定義ごとの条件。
-    // 条件を並べ替えてつないだ文字列。分け方が同じなら同じ文字列になる。
+    /// <summary>定義の条件の分け方を表す文字列を作る (<see cref="CombineWithOtherMacros"/>)。</summary>
+    /// <param name="conditions">定義ごとの条件。</param>
+    /// <returns>条件を並べ替えてつないだ文字列。分け方が同じなら同じ文字列になる。</returns>
     private static string PartitionKey(IEnumerable<SymbolCondition> conditions)
         => string.Join("\u0001", conditions.Select(c => c.ToString()).Order(StringComparer.Ordinal));
 
-    // 文のトークンに現れる、条件で中身の変わるマクロを集める。本体を通して参照するものも含める。
-    // unit は文のトークン。
-    // 見つかったマクロの名前。現れた順。
+    /// <summary>文のトークンに現れる、条件で中身の変わるマクロを集める。本体を通して参照するものも含める。</summary>
+    /// <param name="unit">文のトークン。</param>
+    /// <returns>見つかったマクロの名前。現れた順。</returns>
     private List<string> CollectHoistableMacros(ImmutableArray<ShaderSyntaxToken> unit)
     {
         List<string> found = [];
@@ -597,10 +632,10 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 定義ごとに展開し、どれも文になったかを返す。
-    // unit は展開するトークン。
-    // branches は複製する分岐。分岐ごとの条件と、そのとき使う各マクロの定義。
-    // どの分岐も文になった場合は true。
+    /// <summary>定義ごとに展開し、どれも文になったかを返す。</summary>
+    /// <param name="unit">展開するトークン。</param>
+    /// <param name="branches">複製する分岐。分岐ごとの条件と、そのとき使う各マクロの定義。</param>
+    /// <returns>どの分岐も文になった場合は <see langword="true"/>。</returns>
     private bool TryExpandBranches(
         ImmutableArray<ShaderSyntaxToken> unit,
         List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> branches)
@@ -662,34 +697,64 @@ internal sealed partial class ShaderPreprocessor
         return complete;
     }
 
-    // 出力のその範囲が、文・宣言として閉じているかを判定する。
-    // start は範囲の開始位置。
-    // end は範囲の終了位置 (この位置は含まない)。
-    // 閉じていれば true。
-    // 複製してよかったかは、複製してみるまで分からない。
-    // 展開前のトークンで文の切れ目を探しているので、マクロの本体が括弧を開いたまま終わっていると(#define BEGIN struct Foo { のような書き方)、複製した断片は文にならない。
-    // 崩れていれば巻き上げを取り消す。
-    // 判定は構文解析に任せる。括弧の数と末尾の記号では足りない。float v = ; は括弧が釣り合い末尾も ; だが、文ではない(ShaderLanguageOptions.IsCompleteUnits)。
-    // 言語 (PreprocessorOptions.Language) が無ければ判定できないので、巻き上げを取り消す。
+    /// <summary>出力のその範囲が、文・宣言として閉じているかを判定する。</summary>
+    /// <param name="start">範囲の開始位置。</param>
+    /// <param name="end">範囲の終了位置 (この位置は含まない)。</param>
+    /// <returns>閉じていれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 複製してよかったかは、複製してみるまで分からない。
+    /// 展開前のトークンで文の切れ目を探しているので、マクロの本体が括弧を開いたまま終わっていると
+    /// (<c>#define BEGIN struct Foo {</c> のような書き方)、複製した断片は文にならない。
+    /// 崩れていれば巻き上げを取り消す。
+    /// </para>
+    /// <para>
+    /// 判定は構文解析に任せる。
+    /// 括弧の数と末尾の記号では足りない。
+    /// <c>float v = ;</c> は括弧が釣り合い末尾も <c>;</c> だが、文ではない
+    /// (<see cref="ShaderLanguageOptions.IsCompleteUnits"/>)。
+    /// 言語 (<see cref="PreprocessorOptions.Language"/>) が無ければ判定できないので、巻き上げを取り消す。
+    /// </para>
+    /// </remarks>
     private bool IsSelfContained(int start, int end)
         => _options.Language?.IsCompleteUnits([.. _output.Skip(start).Take(end - start)]) == true;
 
-    // その名前が、定義ごとに複製すべきマクロかを判定する。
-    // name はマクロの名前。
-    // 複製する分岐。複製しない場合は null。
-    // 条件付きで覚えた定義が 2 つ以上あり、中身が違い、条件が分かっている場合に複製する。定義がどの構成も覆っていなければ、「どの定義も無い」分岐も作る。
-    // 関数形式マクロも複製する。引数は文の単位の中に入っているので、分岐ごとに展開し直せば、その定義の引数として読まれる。ただし、どの定義も関数形式で、次が ( でなければ展開されない。
-    // そのときはどの分岐も同じトークン列になるので、複製しない。
-    // 別のマクロの本体を通して参照しているときは、呼び出しの形かを確かめない (checkCallForm)。次のトークンは外側のマクロの後ろであり、内側のマクロの後ろではない。
-    // 複製の数の上限 (MaxHoistedBranches) は、使用する位置の条件で絞ってから比較する (within)。
-    // HDRP の LayeredLitData.hlsl は、層ごとのサンプラーを #if・#elif で 4 つ以上に書き分け、LitDataIndividualLayer.hlsl はそれを層のキーワードの #ifdef の中で使用する。
-    // 分岐の条件と同時に成り立つ定義は、多くの場合、上限より少ない。within を渡さない場合は、絞らずに上限と比較する。複製のきっかけを探すときだけは、上限と比較しない (anyCount)。
-    // きっかけが見つかってから、使用する位置の条件で絞って比較する。
-    // 領域を並べるかを決める判定 (IsCoveredByHoisting) では、上限と比較する。その時点では使用する位置が不明なので、絞れるかも不明である。
-    // 比較しないと、上限を超えるマクロを定義する領域も並べ、使用する位置で複製できずに並べ直しになる(URP の Shadows.hlsl の SAMPLE_SHADOWMASK)。
-    // checkCallForm は関数形式マクロが呼び出しの形で書かれているかを確認するかどうか。
-    // anyCount は定義の数を上限と比較しないかどうか。within を渡した場合は使用しない。
-    // within は使用する位置の条件 (囲む並べた分岐の条件)。渡した場合は、この条件と同時に成り立つ分岐に絞り、条件を掛け合わせて返す。
+    /// <summary>その名前が、定義ごとに複製すべきマクロかを判定する。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>複製する分岐。複製しない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 条件付きで覚えた定義が 2 つ以上あり、中身が違い、条件が分かっている場合に複製する。
+    /// 定義がどの構成も覆っていなければ、「どの定義も無い」分岐も作る。
+    /// </para>
+    /// <para>
+    /// 関数形式マクロも複製する。
+    /// 引数は文の単位の中に入っているので、分岐ごとに展開し直せば、その定義の引数として読まれる。
+    /// ただし、どの定義も関数形式で、次が <c>(</c> でなければ展開されない。
+    /// そのときはどの分岐も同じトークン列になるので、複製しない。
+    /// </para>
+    /// <para>
+    /// 別のマクロの本体を通して参照しているときは、呼び出しの形かを確かめない (<paramref name="checkCallForm"/>)。
+    /// 次のトークンは外側のマクロの後ろであり、内側のマクロの後ろではない。
+    /// </para>
+    /// <para>
+    /// 複製の数の上限 (<see cref="MaxHoistedBranches"/>) は、使用する位置の条件で絞ってから比較する (<paramref name="within"/>)。
+    /// HDRP の LayeredLitData.hlsl は、層ごとのサンプラーを <c>#if</c>・<c>#elif</c> で 4 つ以上に書き分け、
+    /// LitDataIndividualLayer.hlsl はそれを層のキーワードの <c>#ifdef</c> の中で使用する。
+    /// 分岐の条件と同時に成り立つ定義は、多くの場合、上限より少ない。
+    /// <paramref name="within"/> を渡さない場合は、絞らずに上限と比較する。
+    /// 複製のきっかけを探すときだけは、上限と比較しない (<paramref name="anyCount"/>)。きっかけが見つかってから、使用する位置の条件で絞って比較する。
+    /// </para>
+    /// <para>
+    /// 領域を並べるかを決める判定 (<see cref="IsCoveredByHoisting"/>) では、上限と比較する。
+    /// その時点では使用する位置が不明なので、絞れるかも不明である。
+    /// 比較しないと、上限を超えるマクロを定義する領域も並べ、使用する位置で複製できずに並べ直しになる
+    /// (URP の Shadows.hlsl の <c>SAMPLE_SHADOWMASK</c>)。
+    /// </para>
+    /// </remarks>
+    /// <param name="checkCallForm">関数形式マクロが呼び出しの形で書かれているかを確認するかどうか。</param>
+    /// <param name="anyCount">定義の数を上限と比較しないかどうか。<paramref name="within"/> を渡した場合は使用しない。</param>
+    /// <param name="within">使用する位置の条件 (囲む並べた分岐の条件)。渡した場合は、この条件と同時に成り立つ分岐に絞り、条件を掛け合わせて返す。</param>
     private List<(SymbolCondition Condition, MacroDefinition? Definition)>? GetHoistableDefinitions(
         string name,
         bool checkCallForm = true,
@@ -794,12 +859,20 @@ internal sealed partial class ShaderPreprocessor
         return live.Count >= (enclosing.IsAlways ? 2 : 1) && live.Count <= MaxHoistedBranches ? live : null;
     }
 
-    // 取り込んだヘッダが並べた分岐で書き分けたマクロの定義を、複製に使用する形で返す。
-    // name はマクロの名前。
-    // 条件付きの定義。複製に使用できない場合は null。
-    // 記録が今のマクロ表と一致する場合に限る (IsCurrent)。ヘッダの定義の記録は、ヘッダの #define と #undef で更新する。解析しているファイルが再定義したときや、#undef したときは更新しない。
-    // そのとき記録とマクロ表が一致しないので、古い記録で複製せず、今までどおり展開する (並べ直しになる)。
-    // 定義が条件付きの 1 つだけの名前 (並べた分岐でだけ定義した、並べた分岐で #undef した) も返す。使用する文は、定義が存在する構成と存在しない構成に複製する。
+    /// <summary>取り込んだヘッダが並べた分岐で書き分けたマクロの定義を、複製に使用する形で返す。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>条件付きの定義。複製に使用できない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 記録が今のマクロ表と一致する場合に限る (<see cref="IsCurrent"/>)。
+    /// ヘッダの定義の記録は、ヘッダの <c>#define</c> と <c>#undef</c> で更新する。
+    /// 解析しているファイルが再定義したときや、<c>#undef</c> したときは更新しない。
+    /// そのとき記録とマクロ表が一致しないので、古い記録で複製せず、今までどおり展開する (並べ直しになる)。
+    /// </para>
+    /// <para>
+    /// 定義が条件付きの 1 つだけの名前 (並べた分岐でだけ定義した、並べた分岐で <c>#undef</c> した) も返す。使用する文は、定義が存在する構成と存在しない構成に複製する。
+    /// </para>
+    /// </remarks>
     private List<ConditionalMacro>? GetHoistableHeaderDefinitions(string name)
     {
         if (!_headerDefinitions.TryGetValue(name, out ConditionalDefinitions? recorded)
@@ -818,17 +891,20 @@ internal sealed partial class ShaderPreprocessor
         ];
     }
 
-    // 本体をたどる深さの上限。
+    /// <summary>本体をたどる深さの上限。</summary>
     private const int MaxHoistLookupDepth = 8;
 
-    // マクロの定義ごとに、その本体を通して参照する、条件で中身の変わるマクロ。
-    // 答えは条件付きで覚えた定義によって変わるので、それが変わったら捨てる (ForgetHoistLookups)。識別子のたびに本体をたどると、ヘッダのマクロを使うたびに同じ走査を繰り返すことになる。
+    /// <summary>マクロの定義ごとに、その本体を通して参照する、条件で中身の変わるマクロ。</summary>
+    /// <remarks>
+    /// 答えは条件付きで覚えた定義によって変わるので、それが変わったら捨てる (<see cref="ForgetHoistLookups"/>)。
+    /// 識別子のたびに本体をたどると、ヘッダのマクロを使うたびに同じ走査を繰り返すことになる。
+    /// </remarks>
     private readonly Dictionary<MacroDefinition, string?> _hoistLookups = new(ReferenceEqualityComparer.Instance);
 
-    // _hoistLookups と同じ。定義の数を複製の上限と比較せずに探した結果。
+    /// <summary><see cref="_hoistLookups"/> と同じ。定義の数を複製の上限と比較せずに探した結果。</summary>
     private readonly Dictionary<MacroDefinition, string?> _hoistLookupsAnyCount = new(ReferenceEqualityComparer.Instance);
 
-    // 本体をたどった結果を捨てる。条件付きで覚えた定義が変わったときに呼ぶ。
+    /// <summary>本体をたどった結果を捨てる。条件付きで覚えた定義が変わったときに呼ぶ。</summary>
     private void ForgetHoistLookups()
     {
         _hoistLookups.Clear();
@@ -836,11 +912,18 @@ internal sealed partial class ShaderPreprocessor
         _everyConfigurationLookups.Clear();
     }
 
-    // マクロの本体を通して参照している、条件で中身の変わるマクロを探す。
-    // name は文に書かれたマクロの名前。
-    // 参照しているマクロ。存在しないか、2 つ以上ある場合は null。
-    // 1 つの文で複製できるのは 1 つのマクロだけである。2 つ以上を参照していれば、組ごとに複製することになる。そこまではしない。
-    // 関数形式マクロは、呼び出しの形で書かれていなければ展開されないので探さない。
+    /// <summary>マクロの本体を通して参照している、条件で中身の変わるマクロを探す。</summary>
+    /// <param name="name">文に書かれたマクロの名前。</param>
+    /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 1 つの文で複製できるのは 1 つのマクロだけである。
+    /// 2 つ以上を参照していれば、組ごとに複製することになる。そこまではしない。
+    /// </para>
+    /// <para>
+    /// 関数形式マクロは、呼び出しの形で書かれていなければ展開されないので探さない。
+    /// </para>
+    /// </remarks>
     private string? FindHoistableThroughMacros(string name)
     {
         if (!_macros.TryGetValue(name, out MacroDefinition? outer)
@@ -852,12 +935,22 @@ internal sealed partial class ShaderPreprocessor
         return FindHoistableInBody(name, outer, anyCount: true);
     }
 
-    // 関数形式マクロの呼び出しの実引数に書かれた、条件で中身の変わるマクロを探す。
-    // name は文に書かれたマクロの名前。今のトークンである。
-    // 最初に見つかったマクロ。存在しない場合は null。
-    // 実引数の中のマクロは、外側のマクロを展開する途中で展開される。そこは文の途中なので、その名前を処理する時点では複製できない。外側のマクロの名前を処理する時点で、実引数のトークンを調べておく。
-    // 見つからなければ、そのマクロは 1 つの構成の値でしか展開されず、使用したシンボルを並べ直すことになる(HDRP の LitDataIndividualLayer.hlsl の SAMPLE_UVMAPPING_TEXTURE2D(ADD_IDX(_MaskMap), SAMPLER_MASKMAP_IDX, ...))。
-    // 2 つ以上見つかった場合も、最初のものを返す。ほかは組み合わせの複製に加わる (CombineWithOtherMacros)。閉じ括弧が見つからない呼び出しと、途中に指令がある呼び出しは調べない。
+    /// <summary>関数形式マクロの呼び出しの実引数に書かれた、条件で中身の変わるマクロを探す。</summary>
+    /// <param name="name">文に書かれたマクロの名前。今のトークンである。</param>
+    /// <returns>最初に見つかったマクロ。存在しない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 実引数の中のマクロは、外側のマクロを展開する途中で展開される。
+    /// そこは文の途中なので、その名前を処理する時点では複製できない。
+    /// 外側のマクロの名前を処理する時点で、実引数のトークンを調べておく。
+    /// 見つからなければ、そのマクロは 1 つの構成の値でしか展開されず、使用したシンボルを並べ直すことになる
+    /// (HDRP の LitDataIndividualLayer.hlsl の <c>SAMPLE_UVMAPPING_TEXTURE2D(ADD_IDX(_MaskMap), SAMPLER_MASKMAP_IDX, ...)</c>)。
+    /// </para>
+    /// <para>
+    /// 2 つ以上見つかった場合も、最初のものを返す。ほかは組み合わせの複製に加わる (<see cref="CombineWithOtherMacros"/>)。
+    /// 閉じ括弧が見つからない呼び出しと、途中に指令がある呼び出しは調べない。
+    /// </para>
+    /// </remarks>
     private string? FindHoistableInArguments(string name)
     {
         TokenSource source = CurrentSource;
@@ -897,21 +990,24 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    // その名前を使用する文を、定義ごとに複製できるかを判定する。
-    // name は構成によって定義が変わるマクロの名前。
-    // within は使用する位置の条件。分かっていれば、定義をこの条件で絞ってから複製の上限と比較する。
-    // 定義を条件付きですべて覚えている (本体を通して参照するマクロも含む) 場合は true。
-    // 並べるかを決める時点では、使用する位置の形 (呼び出しの形か) は不明なので確認しない。複製できなかったら、展開のときに並べ直す (NoteMergedMacroUse)。
+    /// <summary>その名前を使用する文を、定義ごとに複製できるかを判定する。</summary>
+    /// <param name="name">構成によって定義が変わるマクロの名前。</param>
+    /// <param name="within">使用する位置の条件。分かっていれば、定義をこの条件で絞ってから複製の上限と比較する。</param>
+    /// <returns>定義を条件付きですべて覚えている (本体を通して参照するマクロも含む) 場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 並べるかを決める時点では、使用する位置の形 (呼び出しの形か) は不明なので確認しない。
+    /// 複製できなかったら、展開のときに並べ直す (<see cref="NoteMergedMacroUse"/>)。
+    /// </remarks>
     private bool IsCoveredByHoisting(string name, SymbolCondition? within = null)
         => IsHoistingEnabled
            && (GetHoistableDefinitions(name, checkCallForm: false, within: within) is not null
                || (_macros.TryGetValue(name, out MacroDefinition? macro) && FindHoistableInBody(name, macro) is not null));
 
-    // マクロの本体を通して参照している、条件で中身の変わるマクロを探す。
-    // name は文に書かれたマクロの名前。
-    // outer はその定義。
-    // anyCount は定義の数を複製の上限と比較しないかどうか (GetHoistableDefinitions)。
-    // 参照しているマクロ。存在しないか、2 つ以上ある場合は null。
+    /// <summary>マクロの本体を通して参照している、条件で中身の変わるマクロを探す。</summary>
+    /// <param name="name">文に書かれたマクロの名前。</param>
+    /// <param name="outer">その定義。</param>
+    /// <param name="anyCount">定義の数を複製の上限と比較しないかどうか (<see cref="GetHoistableDefinitions"/>)。</param>
+    /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
     private string? FindHoistableInBody(string name, MacroDefinition outer, bool anyCount = false)
     {
         Dictionary<MacroDefinition, string?> lookups = anyCount ? _hoistLookupsAnyCount : _hoistLookups;
@@ -957,17 +1053,33 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 文の終わりになりうる位置を、近いものから並べる。
-    // source は対象のトークンソース。
-    // start は文の始まりの位置。
-    // 文の次の位置。見つからなければ空。
-    // ここで決めるのは候補までである。展開前のトークンにはマクロ名しか無く、記号を数えても本当の切れ目は分からない。
-    // #define BEGIN struct Foo \{ のように、マクロが括弧や ; を作ることがあるためである。
-    // どれが本当の切れ目かは、展開してから構文解析に決めさせる(TryHoistConditionalMacro)。
-    // 括弧の釣り合いを見ているのは、当たりやすい順に並べるためである。最初の候補が当たれば展開は 1 回で済む。
-    // 間に指令があれば、そこで打ち切る。複製すると指令まで 2 度処理することになる。
-    // マクロ自身が文を閉じていることがある。if (v > 0) BODY の BODY が { v = 1; } や v = 2; なら、文は BODY で終わっており、展開前のトークンには ; も } も無い。
-    // 指令の手前と、外側のブロックを閉じる } の手前も候補にする。入れなければ、後ろに #ifdef が続くだけで候補が無くなり、複製を諦めていた。
+    /// <summary>文の終わりになりうる位置を、近いものから並べる。</summary>
+    /// <param name="source">対象のトークンソース。</param>
+    /// <param name="start">文の始まりの位置。</param>
+    /// <returns>文の次の位置。見つからなければ空。</returns>
+    /// <remarks>
+    /// <para>
+    /// ここで決めるのは候補までである。
+    /// 展開前のトークンにはマクロ名しか無く、記号を数えても本当の切れ目は分からない。
+    /// <c>#define BEGIN struct Foo \{</c> のように、マクロが括弧や <c>;</c> を作ることがあるためである。
+    /// どれが本当の切れ目かは、展開してから構文解析に決めさせる
+    /// (<see cref="TryHoistConditionalMacro"/>)。
+    /// </para>
+    /// <para>
+    /// 括弧の釣り合いを見ているのは、当たりやすい順に並べるためである。
+    /// 最初の候補が当たれば展開は 1 回で済む。
+    /// </para>
+    /// <para>
+    /// 間に指令があれば、そこで打ち切る。複製すると指令まで 2 度処理することになる。
+    /// </para>
+    /// <para>
+    /// マクロ自身が文を閉じていることがある。
+    /// <c>if (v &gt; 0) BODY</c> の <c>BODY</c> が <c>{ v = 1; }</c> や <c>v = 2;</c> なら、
+    /// 文は <c>BODY</c> で終わっており、展開前のトークンには <c>;</c> も <c>}</c> も無い。
+    /// 指令の手前と、外側のブロックを閉じる <c>}</c> の手前も候補にする。
+    /// 入れなければ、後ろに <c>#ifdef</c> が続くだけで候補が無くなり、複製を諦めていた。
+    /// </para>
+    /// </remarks>
     private static IEnumerable<int> EnumerateUnitEnds(TokenSource source, int start)
     {
         int brace = 0;
@@ -1048,18 +1160,35 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 並べなかった領域が、巻き上げで補える形かを調べる。
-    // start は領域の開始位置 (最初の分岐の先頭)。
-    // end は領域の終了位置 (#endif の行の次)。
-    // 補えるなら、その領域が定義するマクロの名前。補えなければ null。
-    // どの分岐にも #define しか無い領域だけを補える。並べなかった領域は、既定の構成の分岐しか展開されない。コードがあれば、もう一方の分岐のコードはどの木にも載らない。
-    // #define だけなら、どの分岐の定義も条件付きで覚えてあり (RecordConditionalDefinition)、使う文を定義ごとに複製すれば、どの構成の展開も 1 本の木に載る。
-    // #elif の分岐は扱う。その分岐の定義は、それまでの分岐がすべて偽という条件付きで覚えている。#undef も扱う。それまでの定義の条件を縮める (ForgetConditionalDefinitions)。
-    // 入れ子の #if は扱わない。条件の組み立てが別に要る。
-    // パッケージのヘッダの領域も扱う。その領域の定義は、並べていない分岐の条件も掛け合わせた定義の条件で記録する(ConditionalState.RecordsDefinitions)。
-    // 以前は扱わず、ヘッダの中で使用するマクロを書き分けた領域のシンボルは、構成ごとに展開していた(HDRP の ShaderPassDepthOnly.hlsl の SV_TARGET_DECAL を、同じファイルの Frag の仮引数のセマンティクスに使用する)。
-    // 利用者が書いたヘッダの領域も扱う。読んでいる分岐の定義は、別の表 (_conditionalMacros) にも同じ定義の条件で記録する(RecordConditionalDefinition)。
-    // 以前は扱わず、パッケージをプロジェクトの Packages フォルダーに置いた場合 (Unity の Graphics リポジトリなど) とUnreal のエンジンのヘッダ (どちらも利用者のファイルになる) では、HDRP の Lit.hlsl の #if HAS_REFRACTION の中で書き分けた REFRACTION_MODEL などを補えず、キーワードごとに展開し直していた。
+    /// <summary>並べなかった領域が、巻き上げで補える形かを調べる。</summary>
+    /// <param name="start">領域の開始位置 (最初の分岐の先頭)。</param>
+    /// <param name="end">領域の終了位置 (<c>#endif</c> の行の次)。</param>
+    /// <returns>補えるなら、その領域が定義するマクロの名前。補えなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// どの分岐にも <c>#define</c> しか無い領域だけを補える。
+    /// 並べなかった領域は、既定の構成の分岐しか展開されない。
+    /// コードがあれば、もう一方の分岐のコードはどの木にも載らない。
+    /// <c>#define</c> だけなら、どの分岐の定義も条件付きで覚えてあり (<see cref="RecordConditionalDefinition"/>)、
+    /// 使う文を定義ごとに複製すれば、どの構成の展開も 1 本の木に載る。
+    /// </para>
+    /// <para>
+    /// <c>#elif</c> の分岐は扱う。その分岐の定義は、それまでの分岐がすべて偽という条件付きで覚えている。
+    /// <c>#undef</c> も扱う。それまでの定義の条件を縮める (<see cref="ForgetConditionalDefinitions"/>)。
+    /// 入れ子の <c>#if</c> は扱わない。条件の組み立てが別に要る。
+    /// </para>
+    /// <para>
+    /// パッケージのヘッダの領域も扱う。その領域の定義は、並べていない分岐の条件も掛け合わせた定義の条件で記録する
+    /// (<see cref="ConditionalState.RecordsDefinitions"/>)。以前は扱わず、ヘッダの中で使用するマクロを書き分けた領域のシンボルは、構成ごとに展開していた
+    /// (HDRP の ShaderPassDepthOnly.hlsl の <c>SV_TARGET_DECAL</c> を、同じファイルの <c>Frag</c> の仮引数のセマンティクスに使用する)。
+    /// </para>
+    /// <para>
+    /// 利用者が書いたヘッダの領域も扱う。読んでいる分岐の定義は、別の表 (<see cref="_conditionalMacros"/>) にも同じ定義の条件で記録する
+    /// (<see cref="RecordConditionalDefinition"/>)。以前は扱わず、パッケージをプロジェクトの Packages フォルダーに置いた場合 (Unity の Graphics リポジトリなど) と
+    /// Unreal のエンジンのヘッダ (どちらも利用者のファイルになる) では、HDRP の Lit.hlsl の <c>#if HAS_REFRACTION</c> の中で書き分けた <c>REFRACTION_MODEL</c> などを補えず、
+    /// キーワードごとに展開し直していた。
+    /// </para>
+    /// </remarks>
     private ImmutableArray<string>? FindHoistableDefinitions(int start, int end)
     {
         TokenSource source = CurrentSource;
@@ -1119,9 +1248,9 @@ internal sealed partial class ShaderPreprocessor
         return defined.Count > 0 ? [.. defined] : null;
     }
 
-    // 巻き上げで補えるかもしれない理由で並べなかったシンボルを覚える。
-    // symbol は並べなかったシンボル。
-    // macros はその領域が定義するマクロ。
+    /// <summary>巻き上げで補えるかもしれない理由で並べなかったシンボルを覚える。</summary>
+    /// <param name="symbol">並べなかったシンボル。</param>
+    /// <param name="macros">その領域が定義するマクロ。</param>
     private void NoteHoistableDecline(string symbol, ImmutableArray<string> macros)
     {
         if (!_hoistableDeclines.TryGetValue(symbol, out HashSet<string>? names))
@@ -1148,22 +1277,41 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 定義を定義の条件で記録する領域 (ConditionalState.RecordsDefinitions) の分岐を選ぶ条件か、どの構成でも成り立たない #elif を評価している間だけ立てる。
-    // その評価での展開は、複製できなかった展開に数えない (NoteUnhoistedExpansion)。記録する領域の定義は、選んだ分岐によらず定義の条件で記録するので、使用する文は記録から複製できる。
-    // 条件を読めなければ記録をやめ、領域を補えないものにする (AbandonDefinitionRecording)。
-    // HDRP の MaterialGBufferMacros.hlsl は、#elif GBUFFERMATERIAL_COUNT == 5 などで OUTPUT_GBUFFER を書き分ける。
-    // GBUFFERMATERIAL_COUNT は、キーワードで値を書き分けた GBUFFERMATERIAL_SHADOWMASK などの和である。
-    // 数えると、分岐を選ぶ評価のために、そのキーワードを構成ごとに展開していた。
+    /// <summary>
+    /// 定義を定義の条件で記録する領域 (<see cref="ConditionalState.RecordsDefinitions"/>) の分岐を選ぶ条件か、どの構成でも成り立たない <c>#elif</c> を評価している間だけ立てる。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// その評価での展開は、複製できなかった展開に数えない (<see cref="NoteUnhoistedExpansion"/>)。
+    /// 記録する領域の定義は、選んだ分岐によらず定義の条件で記録するので、使用する文は記録から複製できる。
+    /// 条件を読めなければ記録をやめ、領域を補えないものにする (<see cref="AbandonDefinitionRecording"/>)。
+    /// </para>
+    /// <para>
+    /// HDRP の MaterialGBufferMacros.hlsl は、<c>#elif GBUFFERMATERIAL_COUNT == 5</c> などで <c>OUTPUT_GBUFFER</c> を書き分ける。
+    /// <c>GBUFFERMATERIAL_COUNT</c> は、キーワードで値を書き分けた <c>GBUFFERMATERIAL_SHADOWMASK</c> などの和である。
+    /// 数えると、分岐を選ぶ評価のために、そのキーワードを構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
     private bool _choosingRecordedBranch;
 
-    // マクロがコードとして展開されたことを、巻き上げで補えたかどうかと合わせて覚える。
-    // name は展開したマクロの名前。
-    // 定義ごとに複製している最中の、そのマクロ自身の展開だけが補えた展開である。
-    // 複製を諦めて 1 通りで展開したもの、別のマクロの本体や取り込んだヘッダの中で展開されたもの、同じ文で別のマクロを複製している最中の展開は、どれか 1 つの構成の値でしかない。
-    // どの構成でも同じ定義になるマクロの展開は、補えた展開と同じく数えない。
-    // Unreal の TemporalAA.usf は、AA_MANUALLY_CLAMP_HISTORY_UV を TAA_PASS_CONFIG のどの値の分岐でも 1 と定義する。
-    // 以前は、それを書き分けた領域 (ほかのマクロも書き分けている) を補えなかったと数え、パスの種類を構成ごとに展開していた。
-    // 取り込みの結果を使い回すときのために、補える対象かによらず名前を記録する。使い回す時点で補える対象になっていれば、そのとき数える (ReplayHoistableDeclines)。
+    /// <summary>マクロがコードとして展開されたことを、巻き上げで補えたかどうかと合わせて覚える。</summary>
+    /// <param name="name">展開したマクロの名前。</param>
+    /// <remarks>
+    /// <para>
+    /// 定義ごとに複製している最中の、そのマクロ自身の展開だけが補えた展開である。
+    /// 複製を諦めて 1 通りで展開したもの、別のマクロの本体や取り込んだヘッダの中で展開されたもの、
+    /// 同じ文で別のマクロを複製している最中の展開は、どれか 1 つの構成の値でしかない。
+    /// </para>
+    /// <para>
+    /// どの構成でも同じ定義になるマクロの展開は、補えた展開と同じく数えない。
+    /// Unreal の TemporalAA.usf は、<c>AA_MANUALLY_CLAMP_HISTORY_UV</c> を <c>TAA_PASS_CONFIG</c> のどの値の分岐でも <c>1</c> と定義する。
+    /// 以前は、それを書き分けた領域 (ほかのマクロも書き分けている) を補えなかったと数え、パスの種類を構成ごとに展開していた。
+    /// </para>
+    /// <para>
+    /// 取り込みの結果を使い回すときのために、補える対象かによらず名前を記録する。
+    /// 使い回す時点で補える対象になっていれば、そのとき数える (<see cref="ReplayHoistableDeclines"/>)。
+    /// </para>
+    /// </remarks>
     private void NoteUnhoistedExpansion(string name)
     {
         if ((_hoisting && _hoistingMacros.Contains(name)) || IsUnitHoisting(name) || (_expandingCondition && _choosingRecordedBranch))
@@ -1183,9 +1331,12 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 使い回した取り込みの結果から、巻き上げで補えたかの判断に使う記録を当て直す。
-    // expansion は使い回した展開結果。
-    // 補えるかもしれない理由で並べなかったシンボルを先に足し、その後で巻き上げ以外の展開を数える。取り込みの中で、補える対象になる前に展開した名前も数えることになるが、補えなかった側 (構成ごとの展開) に倒れるだけである。
+    /// <summary>使い回した取り込みの結果から、巻き上げで補えたかの判断に使う記録を当て直す。</summary>
+    /// <param name="expansion">使い回した展開結果。</param>
+    /// <remarks>
+    /// 補えるかもしれない理由で並べなかったシンボルを先に足し、その後で巻き上げ以外の展開を数える。
+    /// 取り込みの中で、補える対象になる前に展開した名前も数えることになるが、補えなかった側 (構成ごとの展開) に倒れるだけである。
+    /// </remarks>
     private void ReplayHoistableDeclines(IncludeExpansion expansion)
     {
         _firmDeclines.UnionWith(expansion.FirmDeclines);
@@ -1216,10 +1367,18 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 使う箇所がすべて巻き上げられたシンボルを、並べたものとして数え直す。
-    // 巻き上げで済んだなら、構成ごとに展開し直してはならない。展開し直した木には複製の片方しか無く、既定の木の複製とは位置が同じなので、突き合わせでどちらの複製と対応するかが決まらない。
-    // 取り違えると、ある構成に存在する宣言が「その構成には無い」ことになる。
-    // 展開を終えてから決める。並べるかを決める時点では、マクロがどこで使われるかが分からない。
+    /// <summary>使う箇所がすべて巻き上げられたシンボルを、並べたものとして数え直す。</summary>
+    /// <remarks>
+    /// <para>
+    /// 巻き上げで済んだなら、構成ごとに展開し直してはならない。
+    /// 展開し直した木には複製の片方しか無く、既定の木の複製とは位置が同じなので、
+    /// 突き合わせでどちらの複製と対応するかが決まらない。
+    /// 取り違えると、ある構成に存在する宣言が「その構成には無い」ことになる。
+    /// </para>
+    /// <para>
+    /// 展開を終えてから決める。並べるかを決める時点では、マクロがどこで使われるかが分からない。
+    /// </para>
+    /// </remarks>
     private void RestoreHoistedDeclines()
     {
         HashSet<string> restored = new(StringComparer.Ordinal);
@@ -1247,9 +1406,9 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    // 1 つの単位のトークンを、今のマクロ表で展開して出力へ足す。
-    // unit は展開するトークン。
-    // 主ループと同じ処理を、積んだソースを読み終えるまで回す。指令は含まれていない (EnumerateUnitEnds が確かめている)。
+    /// <summary> 1 つの単位のトークンを、今のマクロ表で展開して出力へ足す。</summary>
+    /// <param name="unit">展開するトークン。</param>
+    /// <remarks>主ループと同じ処理を、積んだソースを読み終えるまで回す。指令は含まれていない (<see cref="EnumerateUnitEnds"/> が確かめている)。</remarks>
     private void ExpandTokensAsUnit(ImmutableArray<ShaderSyntaxToken> unit)
     {
         int depth = _sources.Count;

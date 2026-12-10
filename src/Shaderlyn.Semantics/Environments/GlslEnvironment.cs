@@ -8,39 +8,50 @@ using Shaderlyn.Glsl;
 
 namespace Shaderlyn.Semantics.Environments;
 
-// GLSL の環境の設定。
+/// <summary> GLSL の環境の設定。</summary>
 internal sealed record GlslEnvironmentOptions
 {
-    // 既定の設定。構成の軸なし。
+    /// <summary>既定の設定。構成の軸なし。</summary>
     public static GlslEnvironmentOptions Default { get; } = new();
 
-    // どの単位にも共通する構成の空間 (設定ファイルの symbols:)。単位ごとの指定 (ShaderCompilationUnit.Variants) があれば、そちらを使う。
+    /// <summary>
+    /// どの単位にも共通する構成の空間 (設定ファイルの <c>symbols:</c>)。単位ごとの指定 (<see cref="ShaderCompilationUnit.Variants"/>) があれば、そちらを使う。
+    /// </summary>
     public VariantSpace Variants { get; init; } = VariantSpace.Empty;
 
-    // Vulkan 向けか (設定ファイルの glsl: target)。OpenGL 向けなら false、指定が無ければ null。
-    // 指定が無ければ、VULKAN (glslang の -V) か GL_SPIRV (-G) を定義していれば、それで決める。どれも無ければ分からないものとして、どちらにしかない書き方も誤りにしない。
+    /// <summary>
+    /// Vulkan 向けか (設定ファイルの <c>glsl: target</c>)。OpenGL 向けなら <see langword="false"/>、指定が無ければ <see langword="null"/>。
+    /// </summary>
+    /// <remarks>
+    /// 指定が無ければ、<c>VULKAN</c> (glslang の <c>-V</c>) か <c>GL_SPIRV</c> (<c>-G</c>) を定義していれば、それで決める。
+    /// どれも無ければ分からないものとして、どちらにしかない書き方も誤りにしない。
+    /// </remarks>
     public bool? Vulkan { get; init; }
 
-    // 作る SPIR-V のバージョン (GlslLanguageOptions.SpirvVersion の形)。SPIR-V を作らなければ 0、分からなければ null。
+    /// <summary>
+    /// 作る SPIR-V のバージョン (<see cref="GlslLanguageOptions.SpirvVersion"/> の形)。SPIR-V を作らなければ 0、分からなければ <see langword="null"/>。
+    /// </summary>
     public int? SpirvVersion { get; init; }
 
-    // 入力と出力の location をコンパイラが決めるか (設定ファイルの glsl: auto-map-locations)。
+    /// <summary>入力と出力の location をコンパイラが決めるか (設定ファイルの <c>glsl: auto-map-locations</c>)。</summary>
     public bool AutoMapLocations { get; init; }
 
-    // 拡張を有効にしていない #include を誤りにするか。設定ファイルの glsl: compiler が glslang のときだけ誤りにする。
-    // glslang (glslangValidator) は誤りにする。glslc (shaderc) は GL_GOOGLE_include_directive を自分で有効にするので通す。
+    /// <summary>拡張を有効にしていない <c>#include</c> を誤りにするか。設定ファイルの <c>glsl: compiler</c> が <c>glslang</c> のときだけ誤りにする。</summary>
+    /// <remarks>glslang (glslangValidator) は誤りにする。glslc (shaderc) は <c>GL_GOOGLE_include_directive</c> を自分で有効にするので通す。</remarks>
     public bool IncludeRequiresExtension { get; init; }
 
-    // uniform と buffer の binding をコンパイラが決めるか (設定ファイルの glsl: auto-map-bindings)。
+    /// <summary>uniform と buffer の binding をコンパイラが決めるか (設定ファイルの <c>glsl: auto-map-bindings</c>)。</summary>
     public bool AutoMapBindings { get; init; }
 
-    // 設定ファイルの glsl: target と glsl: spirv から作る。
-    // target はvulkan / vulkan1.0 ～ vulkan1.4 / opengl。
-    // spirv は1.0 ～ 1.6。
-    // variants は構成の空間。
-    // 設定。
-    // SPIR-V のバージョンを書かなければ、Vulkan のバージョンが決める版 (glslang と同じ。1.0 は 1.0、1.1 は 1.3、1.2 は 1.5、1.3 と 1.4 は 1.6) にする。
-    // vulkan だけなら分からないものとして、SPIR-V のバージョンで決まる検査をしない。opengl は SPIR-V を作らない (spirv を書けば -G)。
+    /// <summary>設定ファイルの <c>glsl: target</c> と <c>glsl: spirv</c> から作る。</summary>
+    /// <param name="target"><c>vulkan</c> / <c>vulkan1.0</c> ～ <c>vulkan1.4</c> / <c>opengl</c>。</param>
+    /// <param name="spirv"><c>1.0</c> ～ <c>1.6</c>。</param>
+    /// <param name="variants">構成の空間。</param>
+    /// <returns>設定。</returns>
+    /// <remarks>
+    /// SPIR-V のバージョンを書かなければ、Vulkan のバージョンが決める版 (glslang と同じ。1.0 は 1.0、1.1 は 1.3、1.2 は 1.5、1.3 と 1.4 は 1.6) にする。
+    /// <c>vulkan</c> だけなら分からないものとして、SPIR-V のバージョンで決まる検査をしない。<c>opengl</c> は SPIR-V を作らない (<c>spirv</c> を書けば <c>-G</c>)。
+    /// </remarks>
     public static GlslEnvironmentOptions FromConfiguration(string? target, string? spirv, VariantSpace variants)
     {
         int? spirvVersion = spirv is { Length: 3 } ? 100 + (spirv[2] - '0') : null;
@@ -67,31 +78,44 @@ internal sealed record GlslEnvironmentOptions
     }
 }
 
-// GLSL の環境。glslang でコンパイルするファイル (.vert / .frag など) を、1 ファイル 1 単位で読む。
-// options は環境の設定。
-// ステージはファイルの拡張子、言語のバージョンはファイルの #version で決まる (glslang と同じ)。ステージのファイルのエントリポイントは main である。
-// ステージを表さない拡張子 (.glsl) は取り込まれる断片として読み、エントリポイントもバージョンも決めない。
-// 定義済みマクロは、glslang が定義するもの (GlslLanguageOptions.CreateCompilerMacros) と、解析の設定で与えたもの (SemanticsOptions.PredefinedMacros) である。
-// 同じ名前なら設定が勝つ。
-// 型と組み込みは GLSL のもの (Symbols.GlslTypeSystem) を使う。
+/// <summary> GLSL の環境。glslang でコンパイルするファイル (<c>.vert</c> / <c>.frag</c> など) を、1 ファイル 1 単位で読む。</summary>
+/// <param name="options">環境の設定。</param>
+/// <remarks>
+/// <para>
+/// ステージはファイルの拡張子、言語のバージョンはファイルの <c>#version</c> で決まる (glslang と同じ)。
+/// ステージのファイルのエントリポイントは <c>main</c> である。
+/// ステージを表さない拡張子 (<c>.glsl</c>) は取り込まれる断片として読み、エントリポイントもバージョンも決めない。
+/// </para>
+/// <para>
+/// 定義済みマクロは、glslang が定義するもの (<see cref="GlslLanguageOptions.CreateCompilerMacros"/>) と、
+/// 解析の設定で与えたもの (<see cref="SemanticsOptions.PredefinedMacros"/>) である。同じ名前なら設定が勝つ。
+/// </para>
+/// <para>
+/// 型と組み込みは GLSL のもの (<see cref="Symbols.GlslTypeSystem"/>) を使う。
+/// </para>
+/// </remarks>
 internal sealed class GlslEnvironment(GlslEnvironmentOptions? options = null) : IShaderEnvironment
 {
-    // 環境の名前。
+    /// <summary>環境の名前。</summary>
     public const string EnvironmentName = "glsl";
 
-    // エントリポイントの出どころとして、診断に出す語の始まり。
+    /// <summary>エントリポイントの出どころとして、診断に出す語の始まり。</summary>
     private const string EntryOrigin = "GLSL";
 
-    // 環境の設定。
+    /// <summary>環境の設定。</summary>
     public GlslEnvironmentOptions Options { get; } = options ?? GlslEnvironmentOptions.Default;
 
+    /// <inheritdoc/>
     public string Name => EnvironmentName;
 
+    /// <inheritdoc/>
     public Symbols.ShaderTypeSystem TypeSystem => Symbols.GlslTypeSystem.Instance;
 
+    /// <inheritdoc/>
     public ShaderSyntaxTree Parse(SourceText text, PreprocessorOptions options, ISyntaxTimingRecorder? timings)
         => GlslSyntaxTree.Parse(text, options);
 
+    /// <inheritdoc/>
     public PreprocessorOptions ConfigurePreprocessor(PreprocessorOptions options, SemanticsOptions semantics)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -107,6 +131,7 @@ internal sealed class GlslEnvironment(GlslEnvironmentOptions? options = null) : 
         };
     }
 
+    /// <inheritdoc/>
     public PreprocessorOptions PrepareUnit(
         ShaderCompilationUnit unit,
         ImmutableArray<ShaderSyntaxToken> tokens,
@@ -145,12 +170,15 @@ internal sealed class GlslEnvironment(GlslEnvironmentOptions? options = null) : 
         };
     }
 
+    /// <inheritdoc/>
     public VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens)
         => VariantsOf(unit);
 
+    /// <inheritdoc/>
     public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result) => VariantsOf(unit);
 
-    // ステージのファイルは main。取り込まれる断片 (.glsl) には無い。
+    /// <inheritdoc/>
+    /// <remarks>ステージのファイルは <c>main</c>。取り込まれる断片 (<c>.glsl</c>) には無い。</remarks>
     public ImmutableArray<ShaderEntryPoint> ReadEntryPoints(ShaderCompilationUnit unit, PreprocessResult result)
     {
         ArgumentNullException.ThrowIfNull(unit);
@@ -165,14 +193,16 @@ internal sealed class GlslEnvironment(GlslEnvironmentOptions? options = null) : 
             : [new ShaderEntryPoint("main", $"{EntryOrigin} ({Path.GetExtension(unit.Text.FilePath)})")];
     }
 
-    // 構成の軸は設定で宣言するものなので、宣言に無い名前をシンボルとは見なさない。
+    /// <inheritdoc/>
+    /// <remarks>構成の軸は設定で宣言するものなので、宣言に無い名前をシンボルとは見なさない。</remarks>
     public bool LooksLikeVariantSymbol(string name) => false;
 
+    /// <inheritdoc/>
     public bool IsGeneratedInclude(string path) => false;
 
-    // ファイル全体を 1 つの単位にする。
-    // text はファイル。
-    // 単位。取り込まれる断片 (.glsl) なら、宣言だけの関数の定義が取り込む側にありうる (ShaderCompilationUnit.AllowsExternalDefinitions)。
+    /// <summary>ファイル全体を 1 つの単位にする。</summary>
+    /// <param name="text">ファイル。</param>
+    /// <returns>単位。取り込まれる断片 (<c>.glsl</c>) なら、宣言だけの関数の定義が取り込む側にありうる (<see cref="ShaderCompilationUnit.AllowsExternalDefinitions"/>)。</returns>
     public static ShaderCompilationUnit WholeFile(SourceText text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -182,9 +212,9 @@ internal sealed class GlslEnvironment(GlslEnvironmentOptions? options = null) : 
         };
     }
 
-    // 単位の構成の空間。単位の指定が無ければ共通のもの。
-    // unit は単位。
-    // 構成の空間。
+    /// <summary>単位の構成の空間。単位の指定が無ければ共通のもの。</summary>
+    /// <param name="unit">単位。</param>
+    /// <returns>構成の空間。</returns>
     private VariantSpace VariantsOf(ShaderCompilationUnit unit)
     {
         ArgumentNullException.ThrowIfNull(unit);

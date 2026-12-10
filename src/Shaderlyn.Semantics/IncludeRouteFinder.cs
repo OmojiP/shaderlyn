@@ -89,7 +89,7 @@ public static class IncludeRouteFinder
         return [.. routes];
     }
 
-    // 取り込みの記録から、root から target までの最短の並びを探す。
+    /// <summary>取り込みの記録から、<paramref name="root"/> から <paramref name="target"/> までの最短の並びを探す。</summary>
     private static List<IncludeReference>? FindPath(ImmutableArray<IncludeReference> includes, string root, string target)
     {
         Dictionary<string, List<IncludeReference>> outgoing = new(StringComparer.OrdinalIgnoreCase);

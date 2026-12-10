@@ -4,23 +4,32 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Tests;
 
-// ルール API リファレンスと実装の照合。
-// ノード型の一覧が欠けていると、ルールを書く人はその型に辿り着けない。RegisterNodeAction<TNode> の TNode に何を書けるかは、この一覧だけが答える。
-// 載っていない型は、利用者から見れば存在しないのと同じである。
-// 人のレビューでは、型が 1 つ増えたことに気づけない。RuleDocumentationTests がルールに対してしているのと同じ照合を、ノード型に対して行う。
+/// <summary>ルール API リファレンスと実装の照合。</summary>
+/// <remarks>
+/// <para>
+/// ノード型の一覧が欠けていると、ルールを書く人はその型に辿り着けない。
+/// <c>RegisterNodeAction&lt;TNode&gt;</c> の <c>TNode</c> に何を書けるかは、
+/// この一覧だけが答える。載っていない型は、利用者から見れば存在しないのと同じである。
+/// </para>
+/// <para>
+/// 人のレビューでは、型が 1 つ増えたことに気づけない。
+/// <see cref="RuleDocumentationTests"/> がルールに対してしているのと同じ照合を、
+/// ノード型に対して行う。
+/// </para>
+/// </remarks>
 public sealed partial class ApiReferenceTests
 {
-    // リファレンスの場所。
+    /// <summary>リファレンスの場所。</summary>
     private static string ReferencePath
         => Path.Combine(AppContext.BaseDirectory, "docs", "custom-rules", "api-reference.md");
 
-    // ドキュメントに書かれている型名を拾う正規表現。
-    // 照合に使う正規表現。
-    // バッククォートで囲まれたものだけを見る。地の文に現れた語まで拾うと、説明のために書いた名前で落ちる。
+    /// <summary>ドキュメントに書かれている型名を拾う正規表現。</summary>
+    /// <returns>照合に使う正規表現。</returns>
+    /// <remarks>バッククォートで囲まれたものだけを見る。地の文に現れた語まで拾うと、説明のために書いた名前で落ちる。</remarks>
     [GeneratedRegex("`([A-Za-z]+Syntax(?:Node)?)`")]
     private static partial Regex TypeNameInDocument();
 
-    // 構文木の型を持つアセンブリ。共通の節 (CFamily) と、言語にだけある節 (HLSL の cbuffer など)。
+    /// <summary>構文木の型を持つアセンブリ。共通の節 (CFamily) と、言語にだけある節 (HLSL の cbuffer など)。</summary>
     private static readonly System.Reflection.Assembly[] SyntaxAssemblies =
     [
         typeof(ShaderLabSyntaxNode).Assembly,
@@ -28,9 +37,13 @@ public sealed partial class ApiReferenceTests
         typeof(Hlsl.Syntax.ConstantBufferDeclarationSyntax).Assembly,
     ];
 
-    // 一覧に載っていなければならないノード型。
-    // ShaderLab と HLSL の公開ノード型。
-    // 抽象型も含める。登録先として使うのはむしろ抽象型のほうである。基底型を指定すると派生型すべてで発火するため、「式すべて」を見たい人は ExpressionSyntax を書く。
+    /// <summary>一覧に載っていなければならないノード型。</summary>
+    /// <returns>ShaderLab と HLSL の公開ノード型。</returns>
+    /// <remarks>
+    /// 抽象型も含める。登録先として使うのはむしろ抽象型のほうである。
+    /// 基底型を指定すると派生型すべてで発火するため、
+    /// 「式すべて」を見たい人は <see cref="ExpressionSyntax"/> を書く。
+    /// </remarks>
     private static IReadOnlyList<Type> RequiredNodeTypes()
     {
         Type[] roots = [typeof(ShaderLabSyntaxNode), typeof(ShaderSyntaxNode)];
@@ -45,9 +58,9 @@ public sealed partial class ApiReferenceTests
         ];
     }
 
-    // 実在する型の名前をすべて集める。
-    // 公開されている型の名前。
-    // ノード型に限らない。TypeSyntax のようにノードではない型の名前もドキュメントには現れる。
+    /// <summary>実在する型の名前をすべて集める。</summary>
+    /// <returns>公開されている型の名前。</returns>
+    /// <remarks>ノード型に限らない。<c>TypeSyntax</c> のようにノードではない型の名前もドキュメントには現れる。</remarks>
     private static HashSet<string> AllPublicTypeNames()
     {
         HashSet<string> names = new(StringComparer.Ordinal);

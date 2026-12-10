@@ -12,25 +12,39 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 書き込めない値への書き込み (GL0309) と、writeonly の値の読み取り (GL0310) を検査する。
-// glslang 16.6.0 の ParseContextBase.cpp / ParseHelper.cpp の lValueErrorCheck と rValueErrorCheck を移したもの。
-// 書き込みは、代入の左辺、++ / --、利用者の関数の out / inout の仮引数と modf / frexp の第 2 引数に渡す実引数を見る。
-// 書き込む先のもとの変数 (添字・メンバー・成分の選び出しを外したもの) が、const の変数と仮引数、uniform、ステージの入力、readonly の buffer、shaderRecordEXT の buffer なら報告する。
-// 変数でない値 (演算の結果、関数の戻り値など) も報告する。テッセレーションの制御シェーダーの、頂点ごとの出力の配列を gl_InvocationID でない添字で引いて書き込むものも報告する。
-// 読み取りは、writeonly の buffer のブロック (かそのメンバー) を、演算子の項・代入の右辺・初期化子・?:・値の作成の実引数に使うものを見る (glslang が検査する所と同じ)。
-// gl_ の組み込みの変数と、もとの変数を言い切れない式 (バッファの参照を通るかもしれないもの) は見ない。
+/// <summary>
+/// 書き込めない値への書き込み (GL0309) と、writeonly の値の読み取り (GL0310) を検査する。
+/// glslang 16.6.0 の ParseContextBase.cpp / ParseHelper.cpp の <c>lValueErrorCheck</c> と <c>rValueErrorCheck</c> を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 書き込みは、代入の左辺、<c>++</c> / <c>--</c>、利用者の関数の out / inout の仮引数と <c>modf</c> / <c>frexp</c> の第 2 引数に渡す実引数を見る。
+/// 書き込む先のもとの変数 (添字・メンバー・成分の選び出しを外したもの) が、const の変数と仮引数、uniform、ステージの入力、
+/// readonly の buffer、shaderRecordEXT の buffer なら報告する。変数でない値 (演算の結果、関数の戻り値など) も報告する。
+/// テッセレーションの制御シェーダーの、頂点ごとの出力の配列を <c>gl_InvocationID</c> でない添字で引いて書き込むものも報告する。
+/// </para>
+/// <para>
+/// 読み取りは、writeonly の buffer のブロック (かそのメンバー) を、演算子の項・代入の右辺・初期化子・<c>?:</c>・値の作成の実引数に使うものを見る (glslang が検査する所と同じ)。
+/// </para>
+/// <para>
+/// <c>gl_</c> の組み込みの変数と、もとの変数を言い切れない式 (バッファの参照を通るかもしれないもの) は見ない。
+/// </para>
+/// </remarks>
 internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [GlslRuleDescriptors.NotWritable, GlslRuleDescriptors.WriteOnlyRead];
 
-    // もとの変数の記憶域と修飾子。
-    // ReadOnlyReason は書き込めない理由。書き込めるなら null。
-    // WriteOnly はwriteonly か。
+    /// <summary>もとの変数の記憶域と修飾子。</summary>
+    /// <param name="Name">名前。</param>
+    /// <param name="ReadOnlyReason">書き込めない理由。書き込めるなら <see langword="null"/>。</param>
+    /// <param name="WriteOnly">writeonly か。</param>
     private readonly record struct Base(string Name, string? ReadOnlyReason, bool WriteOnly);
 
-    // 入力の組み込みの変数 (ステージの入力の記憶域を持つもの)。
+    /// <summary>入力の組み込みの変数 (ステージの入力の記憶域を持つもの)。</summary>
     private static readonly HashSet<string> BuiltinInputs = new(StringComparer.Ordinal)
     {
         "gl_VertexID", "gl_InstanceID", "gl_VertexIndex", "gl_InstanceIndex", "gl_BaseVertex", "gl_BaseInstance", "gl_DrawID",
@@ -41,6 +55,7 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
         "gl_NumSubgroups", "gl_SubgroupID", "gl_SubgroupSize", "gl_SubgroupInvocationID",
     };
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -144,7 +159,7 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // layout(early_fragment_tests) in; の位置 (同じファイルのもの)。無ければ null。
+    /// <summary>layout(early_fragment_tests) in; の位置 (同じファイルのもの)。無ければ <see langword="null"/>。</summary>
     private static int? FindEarlyFragmentTests(AnalyzedProgram program)
         => program.Tree.Root.DescendantNodesAndSelf()
             .OfType<IncompleteDeclarationSyntax>()
@@ -152,18 +167,18 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
             .Select(d => (int?)d.Tokens[0].Span.Start)
             .Min();
 
-    // 1 つの木の読み書きを検査する。
+    /// <summary>1 つの木の読み書きを検査する。</summary>
     private sealed class Checker(GlslRequirements requirement, ShaderCompilation compilation, AnalyzedProgram program, int? earlyFragmentTests)
     {
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
 
-        // バッファの参照 (buffer_reference) を宣言しているか。メンバーの先が参照なら、書き込む先は参照の指す buffer になる。
+        /// <summary>バッファの参照 (buffer_reference) を宣言しているか。メンバーの先が参照なら、書き込む先は参照の指す buffer になる。</summary>
         private readonly bool _hasReferences = compilation.CodeTokens.Any(t => t.Text == "buffer_reference");
 
-        // layout(early_fragment_tests) in; の位置 (同じファイルのもの)。無ければ null。
+        /// <summary>layout(early_fragment_tests) in; の位置 (同じファイルのもの)。無ければ <see langword="null"/>。</summary>
         private readonly int? _earlyFragmentTests = earlyFragmentTests;
 
-        // 関数の呼び出し。値の作成の実引数を読み、out の仮引数に渡す実引数に書く。
+        /// <summary>関数の呼び出し。値の作成の実引数を読み、out の仮引数に渡す実引数に書く。</summary>
         public void CheckCall(IdentifierExpressionSyntax callee, ExpressionSyntax[] arguments)
         {
             if (GlslKeywords.IsBuiltInType(callee.Name))
@@ -193,7 +208,7 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 書き込む先を検査する。
+        /// <summary>書き込む先を検査する。</summary>
         public void CheckWrite(ExpressionSyntax target, ShaderSyntaxToken at)
         {
             ExpressionSyntax expression = Strip(target);
@@ -242,7 +257,7 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 読む値を検査する。writeonly の buffer を読むものを報告する。
+        /// <summary>読む値を検査する。writeonly の buffer を読むものを報告する。</summary>
         public void CheckRead(ExpressionSyntax value, ShaderSyntaxToken at)
         {
             ExpressionSyntax expression = Strip(value);
@@ -275,7 +290,7 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // テッセレーションの制御シェーダーの頂点ごとの出力は、gl_InvocationID で引いて書き込む。
+        /// <summary>テッセレーションの制御シェーダーの頂点ごとの出力は、gl_InvocationID で引いて書き込む。</summary>
         private void CheckPerVertexOutput(ElementAccessExpressionSyntax element, ShaderSyntaxToken at)
         {
             if (requirement.Stage != GlslShaderStage.TessellationControl
@@ -295,9 +310,9 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 名前が指す変数の、書き込めない理由と writeonly。分からなければ null。
-        // identifier は名前。
-        // member は名前のあるブロックのインスタンスなら、引いたメンバーの名前。
+        /// <summary>名前が指す変数の、書き込めない理由と writeonly。分からなければ <see langword="null"/>。</summary>
+        /// <param name="identifier">名前。</param>
+        /// <param name="member">名前のあるブロックのインスタンスなら、引いたメンバーの名前。</param>
         private Base? Resolve(IdentifierExpressionSyntax identifier, string? member)
         {
             string name = identifier.Name;
@@ -357,7 +372,7 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 修飾子から、書き込めない理由と writeonly を決める。
+        /// <summary>修飾子から、書き込めない理由と writeonly を決める。</summary>
         private Base Classify(string name, ImmutableArray<ShaderSyntaxToken> modifiers, bool isBlock)
         {
             GlslShaderStage? stage = requirement.Stage;
@@ -374,17 +389,17 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
             return new Base(name, reason, WriteOnly: isBlock && HasStorage(modifiers, "buffer") && HasStorage(modifiers, "writeonly"));
         }
 
-        // 名前のあるブロックのうち、そのインスタンスの名前を持つもの。
+        /// <summary>名前のあるブロックのうち、そのインスタンスの名前を持つもの。</summary>
         private StructDeclarationSyntax? FindBlockInstance(string name)
             => program.Tree.Root.Declarations.OfType<StructDeclarationSyntax>().FirstOrDefault(block =>
                 block.Keyword.Text != "struct" && block.Declarators.Any(d => d.Node is VariableDeclaratorSyntax declarator && declarator.Name == name));
 
-        // 関数の仮引数。
+        /// <summary>関数の仮引数。</summary>
         private static List<ParameterSyntax> ParametersOf(FunctionDeclarationSyntax function)
             => [.. function.Parameters.Select(p => p.Node).OfType<ParameterSyntax>()];
     }
 
-    // 括弧を外す。
+    /// <summary>括弧を外す。</summary>
     private static ExpressionSyntax Strip(ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -395,7 +410,7 @@ internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
         return expression;
     }
 
-    // 修飾子 (layout(…) の外) に、その修飾子があるか。
+    /// <summary>修飾子 (<c>layout(…)</c> の外) に、その修飾子があるか。</summary>
     private static bool HasStorage(ImmutableArray<ShaderSyntaxToken> modifiers, string storage)
     {
         int depth = 0;

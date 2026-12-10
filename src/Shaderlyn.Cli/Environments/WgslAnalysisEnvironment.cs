@@ -6,24 +6,31 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-// WGSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
-// WGSL にはプリプロセッサも取り込みも無いので、設定ファイルの symbols: と units: は読まない。
-// ルールは、WGSL で確かめたものだけが働く (Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesWgsl)。
+/// <summary> WGSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
+/// <remarks>
+/// WGSL にはプリプロセッサも取り込みも無いので、設定ファイルの <c>symbols:</c> と <c>units:</c> は読まない。
+/// ルールは、WGSL で確かめたものだけが働く (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesWgsl"/>)。
+/// </remarks>
 internal sealed class WgslAnalysisEnvironment : IAnalysisEnvironment
 {
-    // WGSL のファイル。
+    /// <summary>WGSL のファイル。</summary>
     public static ImmutableArray<string> Extensions { get; } = [".wgsl"];
 
     private readonly WgslEnvironment _environment = new();
 
+    /// <inheritdoc/>
     public string Name => WgslEnvironment.EnvironmentName;
 
+    /// <inheritdoc/>
     public string DisplayName => "WGSL";
 
+    /// <inheritdoc/>
     public ImmutableArray<string> DefaultExtensions => Extensions;
 
+    /// <inheritdoc/>
     public IShaderEnvironment ShaderEnvironment => _environment;
 
+    /// <inheritdoc/>
     public PreparedFile Prepare(SourceText text, SemanticsOptions? semantics, AnalysisTimings? timings)
     {
         ArgumentNullException.ThrowIfNull(text);

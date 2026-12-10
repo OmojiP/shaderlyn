@@ -105,25 +105,39 @@ public abstract class ShaderRuleAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    // GLSL のモデルも調べるか。既定は false (HLSL のモデルだけを調べる)。
-    // HLSL を前提に書いたルールを、GLSL に当てない。GLSL は型の名前も組み込み関数も違うので、HLSL のつもりの判断は誤検出になる。組み込みのルールは、GLSL で確かめたものだけがこれを立てる。
-    // 自作のルールは Languages で指定する。組み込みのルールは、これを上書きする。
+    /// <summary> GLSL のモデルも調べるか。既定は <see langword="false"/> (HLSL のモデルだけを調べる)。</summary>
+    /// <remarks>
+    /// <para>
+    /// HLSL を前提に書いたルールを、GLSL に当てない。
+    /// GLSL は型の名前も組み込み関数も違うので、HLSL のつもりの判断は誤検出になる。
+    /// 組み込みのルールは、GLSL で確かめたものだけがこれを立てる。
+    /// </para>
+    /// <para>
+    /// 自作のルールは <see cref="Languages"/> で指定する。組み込みのルールは、これを上書きする。
+    /// </para>
+    /// </remarks>
     internal virtual bool AnalyzesGlsl => (Languages & ShaderLanguages.Glsl) != 0;
 
-    // Godot シェーダー言語のモデルも調べるか。既定は false。
-    // GLSL と同じく、組み込みのルールは Godot で確かめたものだけがこれを立てる (AnalyzesGlsl)。
-    // Godot の型と組み込み関数は GLSL ES と同じでも、組み込みの変数とステージの決まりが違うので、GLSL で確かめたルールをそのまま当てない。
+    /// <summary> Godot シェーダー言語のモデルも調べるか。既定は <see langword="false"/>。</summary>
+    /// <remarks>
+    /// GLSL と同じく、組み込みのルールは Godot で確かめたものだけがこれを立てる (<see cref="AnalyzesGlsl"/>)。
+    /// Godot の型と組み込み関数は GLSL ES と同じでも、組み込みの変数とステージの決まりが違うので、GLSL で確かめたルールをそのまま当てない。
+    /// </remarks>
     internal virtual bool AnalyzesGodot => (Languages & ShaderLanguages.Godot) != 0;
 
-    // Slang のモデルも調べるか。既定は false。
-    // Slang は HLSL の型と組み込み関数を持つが、ジェネリック・インターフェイス・モジュールがあるので、HLSL で確かめたルールをそのまま当てない (AnalyzesGlsl)。
+    /// <summary> Slang のモデルも調べるか。既定は <see langword="false"/>。</summary>
+    /// <remarks>
+    /// Slang は HLSL の型と組み込み関数を持つが、ジェネリック・インターフェイス・モジュールがあるので、HLSL で確かめたルールをそのまま当てない (<see cref="AnalyzesGlsl"/>)。
+    /// </remarks>
     internal virtual bool AnalyzesSlang => (Languages & ShaderLanguages.Slang) != 0;
 
-    // WGSL のモデルも調べるか。既定は false。
-    // WGSL は型の名前も、暗黙の変換 (抽象的な数だけ) も、宣言の順序 (関数の外の名前は後ろで宣言してよい) も C 系の言語と違うので、ほかの言語で確かめたルールをそのまま当てない (AnalyzesGlsl)。
+    /// <summary> WGSL のモデルも調べるか。既定は <see langword="false"/>。</summary>
+    /// <remarks>
+    /// WGSL は型の名前も、暗黙の変換 (抽象的な数だけ) も、宣言の順序 (関数の外の名前は後ろで宣言してよい) も C 系の言語と違うので、ほかの言語で確かめたルールをそのまま当てない (<see cref="AnalyzesGlsl"/>)。
+    /// </remarks>
     internal virtual bool AnalyzesWgsl => (Languages & ShaderLanguages.Wgsl) != 0;
 
-    // HLSL のモデルを調べるか。
+    /// <summary>HLSL のモデルを調べるか。</summary>
     internal virtual bool AnalyzesHlsl => (Languages & ShaderLanguages.Hlsl) != 0;
 
     /// <summary>このルールを当てる言語。既定は <see cref="ShaderLanguages.Hlsl"/> (Unity・汎用の HLSL・Unreal Engine などの HLSL)。</summary>
@@ -145,9 +159,10 @@ public abstract class ShaderRuleAnalyzer : DiagnosticAnalyzer
     /// <remarks><see cref="Initialize"/> と同じく、ドライバの生成時に一度だけ呼ばれる。ファイルごとには呼ばれない。</remarks>
     protected abstract void InitializeShader(ShaderAnalysisContext context);
 
-    // 自分で書いたコードのノードを歩き、登録されたアクションを発火させる。
-    // registrations は登録内容。
-    // treeContext は報告先。
+    /// <summary>自分で書いたコードのノードを歩き、登録されたアクションを発火させる。</summary>
+    /// <param name="registrations">登録内容。</param>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="treeContext">報告先。</param>
     private void Walk(
         ShaderAnalysisContext registrations,
         ShaderCompilation compilation,
@@ -183,7 +198,7 @@ public sealed class ShaderAnalysisContext
 {
     private readonly List<(Type NodeType, NodeActionOptions? Options, Action<ShaderSyntaxNode, ShaderCompilation, AnalyzedProgram, SyntaxTreeAnalysisContext, HashSet<(string Id, string FilePath, TextSpan Span, string Arguments)>, ConditionalReports, SymbolCondition> Invoke)> _actions = [];
 
-    // 登録が 1 つも無いかどうか。
+    /// <summary>登録が 1 つも無いかどうか。</summary>
     internal bool IsEmpty => _actions.Count == 0;
 
     /// <summary>指定した型の HLSL ノードに対して実行するアクションを登録する。</summary>
@@ -216,12 +231,14 @@ public sealed class ShaderAnalysisContext
                 action(new ShaderNodeAnalysisContext<TNode>((TNode)node, compilation, program, treeContext, reported, conditional, when))));
     }
 
-    // 登録されたアクションのうち、そのノードで発火すべきものを呼ぶ。
-    // owner は呼び出し元のアナライザ。
-    // program はそのノードが属するコードブロック。
-    // treeContext は報告先。
-    // reported は報告済みの内容。同じ報告を構成の数だけ並べないために使う。
-    // conditional は条件付きの報告を集める先。
+    /// <summary>登録されたアクションのうち、そのノードで発火すべきものを呼ぶ。</summary>
+    /// <param name="owner">呼び出し元のアナライザ。</param>
+    /// <param name="node">対象のノード。</param>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">そのノードが属するコードブロック。</param>
+    /// <param name="treeContext">報告先。</param>
+    /// <param name="reported">報告済みの内容。同じ報告を構成の数だけ並べないために使う。</param>
+    /// <param name="conditional">条件付きの報告を集める先。</param>
     internal void Invoke(
         ShaderRuleAnalyzer owner,
         ShaderSyntaxNode node,
@@ -244,11 +261,13 @@ public sealed class ShaderAnalysisContext
         }
     }
 
-    // 指定に合うノードかを判定し、合えば NodeActionOptions.When の条件を返す。
-    // options は指定。
-    // program はそのノードが属する木。
-    // when は指定した構成の条件。指定が無ければ SymbolCondition.Always。
-    // アクションを呼ぶなら true。
+    /// <summary>指定に合うノードかを判定し、合えば <see cref="NodeActionOptions.When"/> の条件を返す。</summary>
+    /// <param name="options">指定。</param>
+    /// <param name="node">対象のノード。</param>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">そのノードが属する木。</param>
+    /// <param name="when">指定した構成の条件。指定が無ければ <see cref="SymbolCondition.Always"/>。</param>
+    /// <returns>アクションを呼ぶなら <see langword="true"/>。</returns>
     private static bool Selects(NodeActionOptions? options, ShaderSyntaxNode node, ShaderCompilation compilation, AnalyzedProgram program, out SymbolCondition when)
     {
         when = SymbolCondition.Always;

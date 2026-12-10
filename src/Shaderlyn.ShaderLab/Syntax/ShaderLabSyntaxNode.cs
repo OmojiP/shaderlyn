@@ -109,9 +109,9 @@ public abstract class ShaderLabSyntaxNode : SyntaxNode
         }
     }
 
-    // 子要素の範囲からこのノードの範囲を求める。
-    // useFullSpan はtrivia を含めた範囲を求める場合は true。
-    // 算出された範囲。子要素が 1 つも無い場合は長さ 0 の範囲。
+    /// <summary>子要素の範囲からこのノードの範囲を求める。</summary>
+    /// <param name="useFullSpan">trivia を含めた範囲を求める場合は <see langword="true"/>。</param>
+    /// <returns>算出された範囲。子要素が 1 つも無い場合は長さ 0 の範囲。</returns>
     private TextSpan ComputeSpan(bool useFullSpan)
     {
         int start = -1;

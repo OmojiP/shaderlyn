@@ -8,21 +8,30 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-// Slang の、取り込んだモジュールから見えない名前の使用を検査する (CF0310)。
-// 解析では、取り込んだモジュールの取り込みもたどって読み、名前空間の中の宣言も名前空間の外から引けるものとする (名前が見えないことを根拠にする検査を誤らせないため)。
-// slangc はそうしない (2026.19 で確かめた)。ここで、その差を報告する (E30015「undefined identifier」)。
-// import はたどらない。取り込んだモジュール (tmid) が取り込んだモジュール (tleaf) の宣言は、__exported import で取り込んだものでなければ見えない
-// 名前空間の中の宣言は、名前空間で修飾するか、このモジュールで using namespace を書かなければ見えない。取り込んだモジュールの using は効かない
-// 見るのは、関数の外の関数と変数を修飾せずに指す名前だけである。モジュールの取り込みの関係を読めなければ (見つからない取り込みがあるなど)、見ない。
+/// <summary> Slang の、取り込んだモジュールから見えない名前の使用を検査する (CF0310)。</summary>
+/// <remarks>
+/// <para>
+/// 解析では、取り込んだモジュールの取り込みもたどって読み、名前空間の中の宣言も名前空間の外から引けるものとする (名前が見えないことを根拠にする検査を誤らせないため)。
+/// slangc はそうしない (2026.19 で確かめた)。ここで、その差を報告する (E30015「undefined identifier」)。
+/// </para>
+/// <list type="bullet">
+/// <item><c>import</c> はたどらない。取り込んだモジュール (<c>tmid</c>) が取り込んだモジュール (<c>tleaf</c>) の宣言は、<c>__exported import</c> で取り込んだものでなければ見えない</item>
+/// <item>名前空間の中の宣言は、名前空間で修飾するか、このモジュールで <c>using namespace</c> を書かなければ見えない。取り込んだモジュールの <c>using</c> は効かない</item>
+/// </list>
+/// 見るのは、関数の外の関数と変数を修飾せずに指す名前だけである。モジュールの取り込みの関係を読めなければ (見つからない取り込みがあるなど)、見ない。
+/// </remarks>
 internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
 {
-    // 取り込みの文 1 つ。
+    /// <summary>取り込みの文 1 つ。</summary>
     private sealed record Import(string Name, bool IsString, string Kind, bool Exported);
 
+    /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.UndeclaredIdentifier];
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsSlang || compilation.Text.FilePath is not { } rootPath)
@@ -74,8 +83,10 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 根のファイル rootPath のモジュールから見えないファイル (取り込んだモジュールが __exported でなく取り込んだモジュール)。
-    // 見え方を決められなければ (見つからない取り込み・同じ名前のファイル) 空。
+    /// <summary>
+    /// 根のファイル <paramref name="rootPath"/> のモジュールから見えないファイル (取り込んだモジュールが __exported でなく取り込んだモジュール)。
+    /// 見え方を決められなければ (見つからない取り込み・同じ名前のファイル) 空。
+    /// </summary>
     internal static HashSet<string> HiddenFiles(string rootPath, AnalyzedProgram program)
     {
         HashSet<string> hidden = new(StringComparer.OrdinalIgnoreCase);
@@ -111,7 +122,7 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
         return hidden;
     }
 
-    // 根のファイルのモジュールから見えるファイルと、根のファイルのモジュールのファイル。
+    /// <summary>根のファイルのモジュールから見えるファイルと、根のファイルのモジュールのファイル。</summary>
     private static (HashSet<string> Files, HashSet<string> RootModule, HashSet<string> Reexported, HashSet<string> Reachable)? Visible(string root, Dictionary<string, List<ShaderSyntaxToken>> files)
     {
         Dictionary<string, List<(string Target, Import Import)>> edges = new(StringComparer.OrdinalIgnoreCase);
@@ -256,8 +267,10 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
         return (visible, rootModule, reexported, reachable);
     }
 
-    // 根のファイル rootPath のモジュールから見えるが、そのモジュールを取り込んだモジュールからは見えないファイル(根のモジュールが __exported でなく取り込んだモジュール)。
-    // 取り込みでたどりつけないファイルは含めない。見え方を決められなければ空。
+    /// <summary>
+    /// 根のファイル <paramref name="rootPath"/> のモジュールから見えるが、そのモジュールを取り込んだモジュールからは見えないファイル
+    /// (根のモジュールが __exported でなく取り込んだモジュール)。取り込みでたどりつけないファイルは含めない。見え方を決められなければ空。
+    /// </summary>
     internal static HashSet<string> NotReexportedFiles(string rootPath, AnalyzedProgram program)
     {
         HashSet<string> result = new(StringComparer.OrdinalIgnoreCase);
@@ -501,7 +514,7 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // ファイルの取り込みの文 (import a.b;・__exported import a;・import "x.slang";・__include a;・implementing a;)。
+    /// <summary>ファイルの取り込みの文 (<c>import a.b;</c>・<c>__exported import a;</c>・<c>import "x.slang";</c>・<c>__include a;</c>・<c>implementing a;</c>)。</summary>
     private static IEnumerable<Import> FindImports(List<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i + 1 < tokens.Count; i++)
@@ -544,8 +557,10 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 取り込みの名前に当たるファイルの名前の候補。
-    // import a.b; は a/b.slang (_ を - にしたものも)、文字列で書いた名前は、そのままと、拡張子が無ければ .slang を補ったもの (slangc は import "helper"; で helper.slang を読む)。
+    /// <summary>
+    /// 取り込みの名前に当たるファイルの名前の候補。<c>import a.b;</c> は <c>a/b.slang</c> (_ を - にしたものも)、
+    /// 文字列で書いた名前は、そのままと、拡張子が無ければ .slang を補ったもの (slangc は <c>import "helper";</c> で helper.slang を読む)。
+    /// </summary>
     private static string[] CandidateNames(Import import)
     {
         if (import.IsString)
@@ -557,7 +572,7 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
         return [relative, relative.Replace('_', '-')];
     }
 
-    // 取り込みの名前に当たる読んだファイルが、近くに無く、探索パスで 2 つ以上あるか。
+    /// <summary>取り込みの名前に当たる読んだファイルが、近くに無く、探索パスで 2 つ以上あるか。</summary>
     private static bool IsAmbiguous(Import import, string from, IEnumerable<string> loaded)
     {
         string[] names = CandidateNames(import);
@@ -571,7 +586,7 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
         return loaded.Count(f => names.Any(n => f.Replace('\\', '/').EndsWith("/" + n.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase))) > 1;
     }
 
-    // 取り込みの名前に当たる、読んだファイル。無いか決められなければ null。
+    /// <summary>取り込みの名前に当たる、読んだファイル。無いか決められなければ <see langword="null"/>。</summary>
     private static string? Resolve(Import import, string from, IEnumerable<string> loaded)
     {
         string[] names = CandidateNames(import);

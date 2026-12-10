@@ -6,15 +6,26 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-// #pragma の説明。
-// #pragma は 1 語で挙動が大きく変わるのに、名前から中身が読めない。
-// shader_feature と multi_compile は並べて書かれるが、前者はビルドで使われていないバリアントが取り除かれ、実行時に有効にしても何も起きない。
-// Unity はこの取り違えをエラーにしないため、その場で読めるようにする。
-// 知らない名前を「間違い」と言わない。#pragma は Unity のバージョンやプラットフォームごとに増える。知らない名前は、知らないと言うにとどめる。
-// 指令の行は構文木に残らないため、展開前のトークン列から探す。
+/// <summary> <c>#pragma</c> の説明。</summary>
+/// <remarks>
+/// <para>
+/// <c>#pragma</c> は 1 語で挙動が大きく変わるのに、名前から中身が読めない。
+/// <c>shader_feature</c> と <c>multi_compile</c> は並べて書かれるが、
+/// 前者はビルドで使われていないバリアントが取り除かれ、実行時に有効にしても何も起きない。
+/// Unity はこの取り違えをエラーにしないため、その場で読めるようにする。
+/// </para>
+/// <para>
+/// 知らない名前を「間違い」と言わない。
+/// <c>#pragma</c> は Unity のバージョンやプラットフォームごとに増える。
+/// 知らない名前は、知らないと言うにとどめる。
+/// </para>
+/// <para>
+/// 指令の行は構文木に残らないため、展開前のトークン列から探す。
+/// </para>
+/// </remarks>
 internal static partial class HoverBuilder
 {
-    // 名前がそのまま決まっている #pragma と、その説明。
+    /// <summary>名前がそのまま決まっている <c>#pragma</c> と、その説明。</summary>
     internal static readonly Dictionary<string, string> PragmaDescriptions = new(StringComparer.Ordinal)
     {
         ["vertex"] = "頂点シェーダーのエントリポイントを指定する。",
@@ -61,8 +72,8 @@ internal static partial class HoverBuilder
         ["multi_compile_particles"] = "ビルトインのパーティクル用のバリアント (ソフトパーティクルなど) を作る。",
     };
 
-    // シンボルを宣言する #pragma の名前の先頭と、その説明。
-    // _local や _fragment が後ろに付いた形は、ここに付け足して説明する。組み合わせをすべて並べても、説明の中身は変わらない。
+    /// <summary>シンボルを宣言する <c>#pragma</c> の名前の先頭と、その説明。</summary>
+    /// <remarks> <c>_local</c> や <c>_fragment</c> が後ろに付いた形は、ここに付け足して説明する。組み合わせをすべて並べても、説明の中身は変わらない。</remarks>
     internal static readonly (string Prefix, string Description)[] KeywordPragmaDescriptions =
     [
         ("shader_feature",
@@ -76,7 +87,7 @@ internal static partial class HoverBuilder
             + "バリアントは増えないが、分岐のコストが毎回かかる。"),
     ];
 
-    // 段階を限る接尾辞と、その段階の名前。
+    /// <summary>段階を限る接尾辞と、その段階の名前。</summary>
     internal static readonly Dictionary<string, string> PragmaStageSuffixes = new(StringComparer.Ordinal)
     {
         ["_vertex"] = "頂点シェーダー",
@@ -87,7 +98,7 @@ internal static partial class HoverBuilder
         ["_raytracing"] = "レイトレーシングシェーダー",
     };
 
-    // エントリポイントを指定する #pragma と、その段階の名前。
+    /// <summary>エントリポイントを指定する <c>#pragma</c> と、その段階の名前。</summary>
     internal static readonly Dictionary<string, string> EntryPointPragmas = new(StringComparer.Ordinal)
     {
         ["vertex"] = "頂点シェーダー",
@@ -98,9 +109,10 @@ internal static partial class HoverBuilder
         ["surface"] = "サーフェスシェーダー",
     };
 
-    // #pragma について答える。
-    // offset はカーソルのオフセット。
-    // 説明。#pragma の上に無い場合は null。
+    /// <summary> <c>#pragma</c> について答える。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="offset">カーソルのオフセット。</param>
+    /// <returns>説明。<c>#pragma</c> の上に無い場合は <see langword="null"/>。</returns>
     private static HoverResult? BuildForPragma(ShaderCompilation compilation, int offset)
     {
         // #pragma の説明は Unity の書き方の説明である。ほかの環境では #pragma を読まない。
@@ -161,10 +173,10 @@ internal static partial class HoverBuilder
         return null;
     }
 
-    // #pragma の名前を説明する。
-    // name は名前のトークン。
-    // arguments は名前に続く引数のトークン。
-    // 説明。
+    /// <summary><c>#pragma</c> の名前を説明する。</summary>
+    /// <param name="name">名前のトークン。</param>
+    /// <param name="arguments">名前に続く引数のトークン。</param>
+    /// <returns>説明。</returns>
     private static HoverResult DescribePragma(ShaderSyntaxToken name, ImmutableArray<ShaderSyntaxToken> arguments)
     {
         string line = Shorten(string.Join(" ", ["#pragma", name.Text, .. arguments.Select(a => a.Text)]));
@@ -178,10 +190,13 @@ internal static partial class HoverBuilder
         return new HoverResult($"```hlsl\n{line}\n```\n\n{body}", name.Span);
     }
 
-    // シンボルを宣言する #pragma を、接尾辞まで含めて説明する。
-    // name は#pragma の名前。
-    // 説明。シンボルを宣言する形でない場合は null。
-    // multi_compile_fog のように、接尾辞として読めない形は説明しない。名前が決まっているものは PragmaDescriptions で先に引いている。
+    /// <summary>シンボルを宣言する <c>#pragma</c> を、接尾辞まで含めて説明する。</summary>
+    /// <param name="name"><c>#pragma</c> の名前。</param>
+    /// <returns>説明。シンボルを宣言する形でない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <c>multi_compile_fog</c> のように、接尾辞として読めない形は説明しない。
+    /// 名前が決まっているものは <see cref="PragmaDescriptions"/> で先に引いている。
+    /// </remarks>
     internal static string? DescribeKeywordPragma(string name)
     {
         foreach ((string prefix, string description) in KeywordPragmaDescriptions)
@@ -221,11 +236,11 @@ internal static partial class HoverBuilder
         return null;
     }
 
-    // #pragma の引数を説明する。
-    // pragma は#pragma の名前。
-    // index は何番目の引数か (0 始まり)。
-    // argument は引数のトークン。
-    // 説明。説明することが無い場合は null。
+    /// <summary><c>#pragma</c> の引数を説明する。</summary>
+    /// <param name="pragma"><c>#pragma</c> の名前。</param>
+    /// <param name="index">何番目の引数か (0 始まり)。</param>
+    /// <param name="argument">引数のトークン。</param>
+    /// <returns>説明。説明することが無い場合は <see langword="null"/>。</returns>
     private static HoverResult? DescribePragmaArgument(string pragma, int index, ShaderSyntaxToken argument)
     {
         string? body = pragma switch

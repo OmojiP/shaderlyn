@@ -9,26 +9,42 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-// 配列の値の使い方を検査する (GL0301 / GL0403)。
-// glslang 16.6.0 の ParseHelper.cpp のspecializationCheck (「can't use with types containing arrays sized with a specialization constant」) と、executeInitializer の「array initializer must be sized」「null initializers can't size unsized arrays」を移したもの。
-// 特殊化の定数 (layout(constant_id = …) const) で大きさを決めた配列は、初期値にも、代入 (=) にも、比較 (== / !=) にも使えない。
-// 大きさを書かない配列の変数の初期値は、大きさの決まった配列でなければならない。大きさを書かない配列 (と実行時に大きさの決まるブロックのメンバー) と、空の初期化子 ({ }) では大きさを決められない。
-// 配列の値の作成 (float[4][7](a, b, c, d)) の実引数は、内側の次元の形の配列でなければならない (CF0410)。
-// 配列どうしの == / != は、同じ形の配列どうしでなければならない (GL0301)。内側の次元の大きさを書かない配列の初期化子の要素は、どれも同じ大きさの配列でなければならない (CF0410)。
-// 次元の大きさは整数のリテラルのときだけ比べる。
+/// <summary>
+/// 配列の値の使い方を検査する (GL0301 / GL0403)。glslang 16.6.0 の ParseHelper.cpp の
+/// <c>specializationCheck</c> (「can't use with types containing arrays sized with a specialization constant」) と、
+/// <c>executeInitializer</c> の「array initializer must be sized」「null initializers can't size unsized arrays」を移したもの。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 特殊化の定数 (<c>layout(constant_id = …) const</c>) で大きさを決めた配列は、初期値にも、代入 (<c>=</c>) にも、比較 (<c>==</c> / <c>!=</c>) にも使えない。
+/// </para>
+/// <para>
+/// 大きさを書かない配列の変数の初期値は、大きさの決まった配列でなければならない。大きさを書かない配列 (と実行時に大きさの決まるブロックのメンバー) と、
+/// 空の初期化子 (<c>{ }</c>) では大きさを決められない。
+/// </para>
+/// <para>
+/// 配列の値の作成 (<c>float[4][7](a, b, c, d)</c>) の実引数は、内側の次元の形の配列でなければならない (CF0410)。
+/// 配列どうしの <c>==</c> / <c>!=</c> は、同じ形の配列どうしでなければならない (GL0301)。
+/// 内側の次元の大きさを書かない配列の初期化子の要素は、どれも同じ大きさの配列でなければならない (CF0410)。
+/// 次元の大きさは整数のリテラルのときだけ比べる。
+/// </para>
+/// </remarks>
 internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
 {
+    /// <inheritdoc/>
     protected override bool AnalyzesGlsl => true;
 
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [GlslRuleDescriptors.WrongOperandTypes, GlslRuleDescriptors.TypeNotAllowedHere, HlslRuleDescriptors.ValueNotConvertible, GlslRuleDescriptors.NoMatchingBuiltin];
 
-    // 配列の形。次元は外から順で、大きさを書かない次元は空の文字列。
+    /// <summary>配列の形。次元は外から順で、大きさを書かない次元は空の文字列。</summary>
     private sealed record Shape(string Element, ImmutableArray<string> Dimensions)
     {
         public override string ToString() => Element + string.Concat(Dimensions.Select(d => $"[{d}]"));
     }
 
+    /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (!compilation.IsGlsl)
@@ -134,8 +150,10 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 構造体の定義と一緒に宣言した変数の初期化子。
-    // 波括弧の要素の数はメンバーの数と同じでなければならず (glslang の「wrong number of structure members」)、配列なら、要素に別の構造体の値の作成を書けない。
+    /// <summary>
+    /// 構造体の定義と一緒に宣言した変数の初期化子。波括弧の要素の数はメンバーの数と同じでなければならず (glslang の「wrong number of structure members」)、
+    /// 配列なら、要素に別の構造体の値の作成を書けない。
+    /// </summary>
     private static void CheckInlineStruct(GlslRequirements requirement, VariableDeclaratorSyntax variable, StructDeclarationSyntax inline, ExpressionSyntax initializer)
     {
         if (initializer is not InitializerListExpressionSyntax list)
@@ -164,7 +182,7 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 配列の値の作成の実引数は、内側の次元の形の配列でなければならない (glslang の constructor の検査)。
+    /// <summary>配列の値の作成の実引数は、内側の次元の形の配列でなければならない (glslang の constructor の検査)。</summary>
     private static void CheckConstructor(GlslRequirements requirement, Shapes shapes, ArrayTypeExpressionSyntax arrayType, ExpressionSyntax[] arguments)
     {
         ImmutableArray<string> dimensions = Dims(arrayType.ArrayRanks);
@@ -207,7 +225,7 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 次元が同じか。大きさを書かない次元はどれとも同じとし、リテラルでない大きさは分からないとする。
+    /// <summary>次元が同じか。大きさを書かない次元はどれとも同じとし、リテラルでない大きさは分からないとする。</summary>
     private static bool? SameDimensions(ImmutableArray<string> left, ImmutableArray<string> right)
     {
         if (left.Length != right.Length)
@@ -240,7 +258,7 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
         return same;
     }
 
-    // 角括弧の並びの、次元ごとの大きさの字句。
+    /// <summary>角括弧の並びの、次元ごとの大きさの字句。</summary>
     private static ImmutableArray<string> Dims(ImmutableArray<ShaderSyntaxToken> ranks)
     {
         ImmutableArray<string>.Builder dimensions = ImmutableArray.CreateBuilder<string>();
@@ -266,17 +284,17 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
         return dimensions.ToImmutable();
     }
 
-    // 式の配列の形を求める。
+    /// <summary>式の配列の形を求める。</summary>
     private sealed class Shapes(ExpressionTypeBinder binder, Func<string, ImmutableArray<FunctionDeclarationSyntax>> functions)
     {
-        // 数の型どうしで、形が違うか、暗黙に変換できないか。どちらかが数の型でなければ false。
+        /// <summary>数の型どうしで、形が違うか、暗黙に変換できないか。どちらかが数の型でなければ <see langword="false"/>。</summary>
         public bool Inconvertible(string from, string to)
             => binder.TypeSystem is GlslTypeSystem types
                && types.TryDescribeNumeric(from, out ShaderNumericShape source) && types.TryDescribeNumeric(to, out ShaderNumericShape target)
                && (source.Kind != target.Kind || source.Rows != target.Rows || source.Columns != target.Columns
                    || source.BaseName != target.BaseName && !types.IsBaseConvertible(source.BaseName, target.BaseName));
 
-        // 式の形。分からなければ null。配列でない値は次元の無い形。
+        /// <summary>式の形。分からなければ <see langword="null"/>。配列でない値は次元の無い形。</summary>
         public Shape? Of(ExpressionSyntax expression) => expression switch
         {
             ParenthesizedExpressionSyntax parenthesized => Of(parenthesized.Expression),
@@ -306,18 +324,18 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    // 特殊化の定数の名前。
+    /// <summary>特殊化の定数の名前。</summary>
     private static HashSet<string> CollectSpecConstants(AnalyzedProgram program)
         => [.. program.Tree.Root.ChildNodes().OfType<VariableDeclarationSyntax>()
             .Where(d => GlslLayoutQualifier.Read(d.ModifierTokens).Any(e => e.Name.Text == "constant_id"))
             .SelectMany(d => d.Variables.Select(v => v.Name))];
 
-    // 配列の大きさに特殊化の定数を書いた宣言か。
+    /// <summary>配列の大きさに特殊化の定数を書いた宣言か。</summary>
     private static bool IsSpecSized(VariableDeclaratorSyntax declarator, HashSet<string> specs)
         => declarator.ArrayRankTokens.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken && specs.Contains(t.Text))
            || declarator.Parent is VariableDeclarationSyntax { Type.ArrayRanks: var ranks } && ranks.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken && specs.Contains(t.Text));
 
-    // 添字を付けない、大きさに特殊化の定数を書いた配列の変数か。
+    /// <summary>添字を付けない、大きさに特殊化の定数を書いた配列の変数か。</summary>
     private static bool IsSpecSizedValue(ExpressionTypeBinder binder, ExpressionSyntax expression, HashSet<string> specs) => expression switch
     {
         ParenthesizedExpressionSyntax parenthesized => IsSpecSizedValue(binder, parenthesized.Expression, specs),
@@ -325,11 +343,11 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
         _ => false,
     };
 
-    // 一番外の次元の大きさを書かない配列の宣言か。
+    /// <summary>一番外の次元の大きさを書かない配列の宣言か。</summary>
     private static bool IsOuterUnsized(VariableDeclaratorSyntax declarator)
         => declarator.ArrayRankTokens is [{ Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }, ..];
 
-    // 大きさを書かない配列の変数か、ブロックの大きさを書かない配列のメンバーか (添字を付けないもの)。
+    /// <summary>大きさを書かない配列の変数か、ブロックの大きさを書かない配列のメンバーか (添字を付けないもの)。</summary>
     private static bool IsUnsizedValue(ExpressionTypeBinder binder, ExpressionSyntax expression) => expression switch
     {
         ParenthesizedExpressionSyntax parenthesized => IsUnsizedValue(binder, parenthesized.Expression),
@@ -339,12 +357,12 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
         _ => false,
     };
 
-    // 同じ範囲で、大きさを書いて宣言し直しているか。
+    /// <summary>同じ範囲で、大きさを書いて宣言し直しているか。</summary>
     private static bool IsResized(VariableDeclaratorSyntax declarator)
         => declarator.Parent?.Parent is { } scope
            && scope.ChildNodes().OfType<VariableDeclarationSyntax>().SelectMany(d => d.Variables).Any(v => v != declarator && v.Name == declarator.Name);
 
-    // 名前のあるブロックのインスタンスのメンバーの宣言子。
+    /// <summary>名前のあるブロックのインスタンスのメンバーの宣言子。</summary>
     private static VariableDeclaratorSyntax? FindBlockMember(MemberAccessExpressionSyntax member)
     {
         if ((member.Target is ElementAccessExpressionSyntax { Target: var indexed } ? indexed : member.Target) is not IdentifierExpressionSyntax instance

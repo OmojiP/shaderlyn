@@ -5,17 +5,25 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Shaderlyn.Tests;
 
-// 実例集 (docs/custom-rules/cookbook.md) に載せた C# のコードが、今の API でコンパイルできることを検証する。
-// ドキュメントのコードは samples/Shaderlyn.Cookbook と一字一句同じではない。説明のために短くしてあり、診断の定義も Rule という名前だけで済ませている。そのため中身の一致は求めない。
-// 確かめるのは、書き写した人がそのまま使える形か、である。
-// CookbookTests が動かしているのは samples の側だけである。API を改名したり消したりしたとき、ドキュメントのコードは誰にも気づかれないまま古くなる。
+/// <summary>実例集 (docs/custom-rules/cookbook.md) に載せた C# のコードが、今の API でコンパイルできることを検証する。</summary>
+/// <remarks>
+/// <para>
+/// ドキュメントのコードは <c>samples/Shaderlyn.Cookbook</c> と一字一句同じではない。
+/// 説明のために短くしてあり、診断の定義も <c>Rule</c> という名前だけで済ませている。
+/// そのため中身の一致は求めない。確かめるのは、書き写した人がそのまま使える形か、である。
+/// </para>
+/// <para>
+/// <see cref="CookbookTests"/> が動かしているのは <c>samples</c> の側だけである。
+/// API を改名したり消したりしたとき、ドキュメントのコードは誰にも気づかれないまま古くなる。
+/// </para>
+/// </remarks>
 public sealed partial class CookbookDocumentTests
 {
     private static string DocumentPath
         => Path.Combine(AppContext.BaseDirectory, "docs", "custom-rules", "cookbook.md");
 
-    // ドキュメントのコードが前提にしている using。
-    // ドキュメントは読みやすさのために using を省いている。書き写す人が足すものをここに並べる。
+    /// <summary>ドキュメントのコードが前提にしている <c>using</c>。</summary>
+    /// <remarks>ドキュメントは読みやすさのために <c>using</c> を省いている。書き写す人が足すものをここに並べる。</remarks>
     private const string Usings = """
         using System;
         using System.Collections.Generic;
@@ -44,8 +52,8 @@ public sealed partial class CookbookDocumentTests
         using static Shaderlyn.CookbookDocument.Stubs;
         """;
 
-    // ドキュメントのコードが名前だけで参照している診断の定義。
-    // ドキュメントは冒頭で「診断の定義は省いている」と断っている。
+    /// <summary>ドキュメントのコードが名前だけで参照している診断の定義。</summary>
+    /// <remarks>ドキュメントは冒頭で「診断の定義は省いている」と断っている。</remarks>
     private const string StubSource = """
         namespace Shaderlyn.CookbookDocument;
 
@@ -93,9 +101,9 @@ public sealed partial class CookbookDocumentTests
         Assert.True(errors.Count == 0, "実例集のコードがコンパイルできません:\n" + string.Join("\n", errors));
     }
 
-    // ドキュメントから C# のコードブロックを取り出す。
-    // markdown はドキュメントの中身。
-    // ブロックの開始行と中身。
+    /// <summary>ドキュメントから C# のコードブロックを取り出す。</summary>
+    /// <param name="markdown">ドキュメントの中身。</param>
+    /// <returns>ブロックの開始行と中身。</returns>
     private static IEnumerable<(int Line, string Code)> ReadCSharpBlocks(string markdown)
     {
         string[] lines = markdown.ReplaceLineEndings("\n").Split('\n');
@@ -119,13 +127,21 @@ public sealed partial class CookbookDocumentTests
         }
     }
 
-    // ブロック 1 つを、単独でコンパイルできる形に包む。
-    // index はブロックの番号。名前空間を分けるのに使う。
-    // code はブロックの中身。
-    // コンパイルするソース。
-    // 型を宣言するブロックは、そのまま名前空間に入れる。samples と同じ名前の型があるので、ブロックごとに名前空間を分ける。
-    // ほかのブロックの型を参照している場合 (呼び出す側の例) に備えて、すべての名前空間をusing で見えるようにする。
-    // 文だけのブロック (自作ルール入りの CLI の Program.cs に書く部分) は、メソッドの本体として包む。
+    /// <summary>ブロック 1 つを、単独でコンパイルできる形に包む。</summary>
+    /// <param name="index">ブロックの番号。名前空間を分けるのに使う。</param>
+    /// <param name="code">ブロックの中身。</param>
+    /// <returns>コンパイルするソース。</returns>
+    /// <remarks>
+    /// <para>
+    /// 型を宣言するブロックは、そのまま名前空間に入れる。
+    /// <c>samples</c> と同じ名前の型があるので、ブロックごとに名前空間を分ける。
+    /// ほかのブロックの型を参照している場合 (呼び出す側の例) に備えて、すべての名前空間を
+    /// <c>using</c> で見えるようにする。
+    /// </para>
+    /// <para>
+    /// 文だけのブロック (自作ルール入りの CLI の <c>Program.cs</c> に書く部分) は、メソッドの本体として包む。
+    /// </para>
+    /// </remarks>
     private static string Wrap(int index, string code)
     {
         bool declaresType = TypeDeclaration().IsMatch(code);
@@ -144,16 +160,16 @@ public sealed partial class CookbookDocumentTests
         return $"{Usings}\n{AllNamespaces()}\nnamespace Shaderlyn.CookbookDocument.Block{index};\n\n{body}";
     }
 
-    // すべてのブロックの名前空間を見えるようにする using。
-    // 並べた using。
+    /// <summary>すべてのブロックの名前空間を見えるようにする <c>using</c>。</summary>
+    /// <returns>並べた <c>using</c>。</returns>
     private static string AllNamespaces()
     {
         int count = ReadCSharpBlocks(File.ReadAllText(DocumentPath)).Count();
         return string.Join("\n", Enumerable.Range(0, count).Select(i => $"using Shaderlyn.CookbookDocument.Block{i};"));
     }
 
-    // コンパイルに渡す参照。
-    // .NET の標準ライブラリと、このツールのアセンブリ。
+    /// <summary>コンパイルに渡す参照。</summary>
+    /// <returns>.NET の標準ライブラリと、このツールのアセンブリ。</returns>
     private static IEnumerable<MetadataReference> References()
     {
         string trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty;
