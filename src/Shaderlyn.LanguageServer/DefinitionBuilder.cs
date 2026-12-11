@@ -66,30 +66,10 @@ internal static partial class DefinitionBuilder
         return OnlyOpenableFiles(compilation, targets);
     }
 
-    /// <summary>エディタが開ける先を指す定義だけを残す。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="targets">絞り込む定義。</param>
-    /// <returns>開ける先を指すもの。</returns>
+    /// <summary>エディタで開ける定義先を残す。</summary>
     /// <remarks>
-    /// <para>
-    /// 解析の中には、ファイルに対応しない出所がある。
-    /// 定義済みマクロは <c>&lt;定義済みマクロ&gt;</c>、
-    /// トークン連結や構文エラーからの復元は <c>&lt;トークン連結&gt;</c> や <c>&lt;合成&gt;</c> を
-    /// 出所として持つ。これらはファイル名ではない。
-    /// </para>
-    /// <para>
-    /// そのまま返すと、エディタは作業フォルダーからの相対パスとして解釈し、
-    /// 「ファイルが見つからなかったため、エディターを開くことができませんでした」
-    /// と書かれたタブを開く。
-    /// 飛べない先を返すくらいなら、何も返さないほうがよい。
-    /// 何も返さなければ、エディタは「定義が見つかりません」と正しく言う。
-    /// </para>
-    /// <para>
-    /// 解析中のファイル自身は、実在を確かめない。
-    /// エディタが開いている以上、そこへは必ず飛べる。
-    /// まだ保存していない新規ファイルはディスクに無いが、
-    /// そこで自分の関数へ飛べなくなるのは明らかにおかしい。
-    /// </para>
+    /// トークン連結などの仮想的な出所はファイルとして開けないため除く。
+    /// 解析中の文書は未保存でも開けるため、ディスク上の実在確認を省く。
     /// </remarks>
     private static IReadOnlyList<DefinitionTarget> OnlyOpenableFiles(
         ShaderCompilation compilation,

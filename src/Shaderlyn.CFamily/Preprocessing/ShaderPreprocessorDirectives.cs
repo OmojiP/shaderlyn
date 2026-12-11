@@ -1622,31 +1622,10 @@ internal sealed partial class ShaderPreprocessor
                ?? ReadConstantOperand(line, ref index);
     }
 
-    /// <summary>マクロが、どの構成でも同じ本体で定義されているかを、記録した定義の条件そのもので判定する。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="current">今のマクロ表の定義。</param>
-    /// <returns>今いる並べた分岐の条件の下で、記録した定義の条件を合わせると「常に」になり、どの定義も同じ本体の場合は <see langword="true"/>。</returns>
+    /// <summary>現在の統合分岐で、マクロが同じ本体の定義により全構成を覆うかを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// 今いる並べた分岐の条件 (<see cref="CurrentCondition"/>) と同時に成り立たない定義は見ない。
-    /// Unreal の頂点ファクトリの分岐 (<c>#if SHADERLYN_VERTEX_FACTORY == 2</c>) の中で取り込んだ LocalVertexFactoryCommon.ush は、
-    /// <c>NEEDS_PER_INSTANCE_PARAMS</c> をその分岐の条件の下で定義し、同じ分岐の中の <c>#if NEEDS_PER_INSTANCE_PARAMS</c> で使用する。
-    /// 以前はすべての構成を覆うかで判定したので本体を条件として解析せず、その場の値で分岐を選び、頂点ファクトリを並べ直していた。
-    /// </para>
-    /// <para>
-    /// 並べずに展開しているキーワードを、この構成の値に置き換えずに判定する (<see cref="FixUnmergedSymbols"/> を通さない)。
-    /// 置き換えると、キーワードごとに書き分けたマクロ (<c>#ifdef LOW</c> の中と外の <c>REJECTION</c>) も、この構成では 1 つの定義になる。
-    /// その本体で条件を解析すると、既定の構成の木ではその領域を並べず、ほかの構成の木もその領域を並べない (既定の木が並べた領域だけを並べる) ので、
-    /// 本体が別の構成の分岐はどの木にも載らなかった。
-    /// </para>
-    /// <para>
-    /// どの記録にも存在しない名前は、今の定義を書いた位置で判定する (<see cref="MacroDefinition.IsDefinedOutsideBranches"/>)。
-    /// 利用者のファイルでないヘッダが並べた分岐の外で定義した名前は、記録しない (ヘッダの数千のマクロを抱えないため)。
-    /// Unreal の Material.ush (生成物) は <c>HAS_INSTANCE_LOCAL_TO_WORLD_PS</c> を、頂点ファクトリで値の変わる <c>USE_INSTANCE_CULLING</c> などを参照する本体で無条件に定義し、
-    /// <c>#if HAS_INSTANCE_LOCAL_TO_WORLD_PS</c> と使用する。以前は記録が存在しないので本体を条件として解析せず、その場の値で分岐を選び、
-    /// 頂点ファクトリを並べ直していた。
-    /// 並べなかった領域で選んだ定義 (<see cref="_unmergedChoiceSymbols"/>) は、別の構成では本体が変わるので除く。
-    /// </para>
+    /// 未統合のキーワードは既定値に固定せず比較する。固定すると別構成の定義が隠れ、その定義に対応する分岐を失いうる。
+    /// 定義の記録が存在しない場合は、分岐外の定義かを位置情報で判定する。
     /// </remarks>
     private bool IsDefinedSameInEveryConfiguration(string name, MacroDefinition current)
     {
@@ -1800,30 +1779,11 @@ internal sealed partial class ShaderPreprocessor
         return condition;
     }
 
-    /// <summary>条件付きで書き分けたマクロの値 (<c>USE_CLUSTER_LIGHT_LOOP</c>) か、その比較 (<c>QUALITY_LEVEL == 2</c>) を読む。</summary>
-    /// <param name="line">条件式の行。</param>
-    /// <param name="index">読み取り位置。</param>
-    /// <param name="reading">読み方。</param>
-    /// <returns>値が 0 でない (比較が成り立つ) 定義の条件の和。この形でなければ <see langword="null"/>。</returns>
+    /// <summary>条件で定義が変わるマクロの値、またはその比較をシンボル条件として解析する。</summary>
+    /// <returns>値が非ゼロ、または比較が成立する定義の条件の論理和。判定できなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <code>
-    /// #if defined(_CLUSTER_LIGHT_LOOP)
-    /// #define USE_CLUSTER_LIGHT_LOOP 1
-    /// #else
-    /// #define USE_CLUSTER_LIGHT_LOOP 0
-    /// #endif
-    /// #if USE_CLUSTER_LIGHT_LOOP      // _CLUSTER_LIGHT_LOOP のとき
-    /// </code>
-    /// 定義ごとに値を評価し、成り立つ定義の条件の和にする。 定義が存在しない構成では値は 0 である (定義されていない名前と同じ)。
-    /// 以前は「定義されているか」でしか読めず、両方の分岐で定義したこの形はどの構成でも「定義されている」になった。
-    /// その場の値で分岐を選び、並べた分岐で定義したマクロを条件で使用したとして、そのシンボルを並べ直していた (URP の <c>RealtimeLights.hlsl</c>)。
-    /// </para>
-    /// <para>
-    /// 定義ごとに複製できるマクロ (<see cref="GetHoistableDefinitions"/>) で、どの定義もオブジェクト形式に限る。
-    /// 本体が構成によって変わる名前を含む定義は、本体を条件として解析する (<see cref="ReadDefinitionBodyCondition"/>。比較の左辺では解析しない)。
-    /// 条件として解析できない定義か、整数に評価できない定義があれば読まない。
-    /// </para>
+    /// オブジェクト形式のマクロに限り、未定義の構成では 0 と評価する。
+    /// 本体が別の構成依存名を参照する場合は条件式として解析できるが、比較の左辺では整数値が必要。
     /// </remarks>
     private SymbolCondition? ReadMacroValueAtom(ImmutableArray<ShaderSyntaxToken> line, ref int index, ConditionReading reading)
     {

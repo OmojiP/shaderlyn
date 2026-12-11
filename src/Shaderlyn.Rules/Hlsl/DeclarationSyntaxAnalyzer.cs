@@ -110,36 +110,11 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>数値型のコンストラクタの引数を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="binder">式の型を取得する仕組み。</param>
-    /// <param name="invocation">検査する呼び出し。</param>
-    /// <param name="glsl">GLSL のファイルか。</param>
-    /// <param name="slang">Slang のファイルか。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    /// <param name="conditions">出現条件の索引を返す手続き。引数の型が構成によって変わるときだけ使用する。</param>
+    /// <summary>数値型のコンストラクタに渡した引数の成分数を検査する。</summary>
     /// <remarks>
-    /// <para>
-    /// 値を 1 つだけ渡す形は、スカラーの複製 (<c>float3(1)</c>) と
-    /// 成分の切り捨て (<c>float3(v4)</c>) が許される。
-    /// 足りない場合だけ誤りである。
-    /// </para>
-    /// <para>
-    /// 2 つ以上渡す形は、平らにした成分の数がちょうど一致していなければならない。
-    /// GLSL は、最後の引数の余った成分を捨てる (<c>vec3(v2, v2)</c>。GLSL 4.60 の 5.4.2 節)。
-    /// 足りないか、最後の引数を 1 つも使わないほど多いときだけ誤りである。
-    /// </para>
-    /// <para>
-    /// GLSL は、行列 1 つから大きさの違う行列を作れる (<c>mat4(mat3)</c>。足りない成分は単位行列で埋める)。
-    /// </para>
-    /// <para>
-    /// GLSL では閉じ括弧の位置で報告する。glslang は呼び出しの位置を閉じ括弧にする (glslang.y の <c>function_call_generic</c>)。
-    /// </para>
-    /// <para>
-    /// 引数の型が構成によって変わるときは、構成ごとに数える (<see cref="FindInvalidConfiguration"/>)。
-    /// 合わない構成があれば、その構成と引数の型を添えて報告する。
-    /// 以前は型が決まらないとして検査を省略しており、構成ごとに展開すれば見つかる誤りを、1 本の木に並べると見落としていた。
-    /// </para>
+    /// 単一引数はスカラーの複製や余分な成分の切り捨てを許す。複数引数は成分数の一致が必要だが、GLSL は最後の引数の一部を捨てられる。
+    /// GLSL では行列から異なる大きさの行列へ変換でき、足りない成分は単位行列から補う。診断は glslang と同じ閉じ括弧に付ける。
+    /// 引数の型が構成で異なる場合は <see cref="FindInvalidConfiguration"/> で構成ごとに数える。
     /// </remarks>
     private static void AnalyzeConstructor(
         SyntaxTreeAnalysisContext context,
@@ -422,30 +397,10 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, length, index));
     }
 
-    /// <summary>レジスタの重複を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">宣言がある木。</param>
-    /// <param name="declaration">検査する宣言。</param>
-    /// <param name="registers">このコードブロックですでに使われているレジスタと、使っている宣言。</param>
-    /// <param name="usedNames">このコードブロックのコードが使っている名前を求める。</param>
-    /// <param name="reported">報告済みの位置。</param>
+    /// <summary>同じレジスタを、同一構成で参照するリソースが複数使用していないか検査する。</summary>
     /// <remarks>
-    /// <para>
-    /// レジスタの種類ごとに別の空間である。<c>b0</c> と <c>t0</c> は衝突しない。
-    /// 指定の文字列をそのまま鍵にすれば、種類も番号もまとめて見られる。
-    /// </para>
-    /// <para>
-    /// 使われていないリソースは衝突しない。 コンパイラは使われていないリソースを取り除いてから割り当てる。
-    /// HDRP の CopyStencilBuffer.shader は、共通コード片で <c>_HTile</c> と <c>_StencilBufferCopy</c> を
-    /// どちらも <c>register(u1)</c> に宣言し、Pass ごとにどちらか一方だけを使う。
-    /// </para>
-    /// <para>
-    /// 同時には存在しない宣言どうしも衝突しない。
-    /// <c>#ifdef _B</c> と <c>#else</c> で別の名前を同じレジスタに宣言しても、1 つの構成には 1 つしか無い。
-    /// 宣言の出現条件に、その木が表す構成 (<see cref="ShaderCompilation.GetTreeConfiguration"/>) を掛けて比べる。
-    /// 条件が分からない組は報告しない。
-    /// </para>
+    /// 未使用のリソースはコンパイラが割り当て前に除く。レジスタの種類が異なる場合や、宣言が同時に成立しない場合は衝突しない。
+    /// 宣言の条件には展開元の木の構成を含める。条件が不明な組は報告しない。
     /// </remarks>
     private static void AnalyzeRegisters(
         SyntaxTreeAnalysisContext context,

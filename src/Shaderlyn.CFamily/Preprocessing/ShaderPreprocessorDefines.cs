@@ -608,35 +608,12 @@ internal sealed partial class ShaderPreprocessor
         MacroDefinition Definition,
         bool IsUncertain = false);
 
-    /// <summary>解析しているファイルのマクロ定義を、条件付きで覚える。</summary>
-    /// <param name="nameToken">マクロ名のトークン。</param>
-    /// <param name="line">指令の行のトークン。先頭はマクロ名。</param>
+    /// <summary>入力ファイルや利用者のヘッダのマクロ定義を、再定義の検査と巻き上げに使用するため記録する。</summary>
     /// <remarks>
-    /// <para>
-    /// 読み飛ばした分岐の定義も覚える。
-    /// <c>#ifdef _A</c> と <c>#ifdef _B</c> の両方で同じ名前を違う中身で定義すると、
-    /// 両方が有効な構成では「中身を変えた再定義」になる。
-    /// 単一構成の展開ではどちらか一方しか通らないので、条件を持たなければ気づけない。
-    /// </para>
-    /// <para>
-    /// Unity やパッケージのヘッダの定義は覚えない。取り込む順序で中身を差し替える書き方を多用しており、
-    /// 条件も追えていない。利用者が直せる範囲でもない。
-    /// </para>
-    /// <para>
-    /// 利用者が書いたヘッダの定義は、並べた分岐の条件 (<see cref="CurrentCondition"/>) 付きで覚える。
-    /// 使う文を定義ごとに複製できる (条件の巻き上げ)。覚えずにいると、ヘッダで書き分けたマクロを使うたびに
-    /// そのシンボルを構成ごとに展開し直し、文の種類が構成で変わる箇所は CF0103 になっていた。
-    /// ヘッダの条件は解析しているファイルのシンボルを経路の条件として読まない (<see cref="TryReadPathCondition"/>) ので、
-    /// 経路の条件は使えない。読み飛ばした分岐の定義も、条件が分からないので覚えない (<paramref name="active"/>)。
-    /// </para>
-    /// <para>
-    /// 巻き上げで補えるかもしれない領域 (<see cref="ConditionalState.RecordsDefinitions"/>) の中では、定義の条件 (<see cref="CurrentDefinitionCondition"/>) で覚える。
-    /// その領域は並べないので、並べた分岐の条件には領域の条件が入らない。並べた分岐の条件で覚えると、ある分岐の定義が「常に」の定義になり、
-    /// ヘッダの記録 (<see cref="RecordHeaderDefinition"/>) にある、ほかの分岐の定義を使用できなかった。
-    /// 条件を読めなければ覚えない (ヘッダの記録の側で、その領域を補えないものにしている)。
-    /// </para>
+    /// 入力ファイルでは展開しなかった分岐も記録し、単一構成の木には現れない再定義を検出する。
+    /// 利用者のヘッダでは展開した分岐の定義だけを <see cref="CurrentCondition"/> で記録する。
+    /// 未統合でも巻き上げ候補の領域は、分岐の条件を含む <see cref="CurrentDefinitionCondition"/> を使用する。
     /// </remarks>
-    /// <param name="active">読んでいる分岐の定義か。読み飛ばした分岐の定義なら <see langword="false"/>。</param>
     private void RecordConditionalDefinition(ShaderSyntaxToken nameToken, ImmutableArray<ShaderSyntaxToken> line, bool active = true)
     {
         bool root = IsInRootFile(nameToken);

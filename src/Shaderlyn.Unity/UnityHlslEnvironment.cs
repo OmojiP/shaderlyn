@@ -451,34 +451,11 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return best < 0 ? null : best.ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary> <c>CGPROGRAM</c> に Unity が自動で取り込むヘッダを、先頭のコードに足した複製を返す。</summary>
-    /// <param name="options">元の設定。</param>
-    /// <param name="filePath">解析しているファイルのパス。取り込むヘッダを探す基点になる。</param>
-    /// <param name="surfaceLighting"><c>#pragma surface</c> の照明モデル。サーフェスシェーダーでなければ <see langword="null"/>。</param>
-    /// <returns>足した設定。ヘッダが 1 つでも見つからなければ元の設定。</returns>
+    /// <summary><c>CGPROGRAM</c> に Unity が自動で取り込むヘッダを、展開前のソースに追加する。</summary>
+    /// <returns>追加後の設定。必要なヘッダをすべて解決できなければ元の設定。</returns>
     /// <remarks>
-    /// <para>
-    /// <c>CGPROGRAM</c> は、書いていないヘッダも取り込む。
-    /// Unity のマニュアル (「HLSL in Unity」) によれば、<c>CGPROGRAM</c> には
-    /// <c>HLSLSupport.cginc</c> と <c>UnityShaderVariables.cginc</c> が自動で取り込まれる。
-    /// 取り込まないと、<c>fixed4</c> や <c>unity_ObjectToWorld</c> を使うだけのシェーダーで、
-    /// 宣言されていない名前を読むことになる。<c>HLSLPROGRAM</c> には取り込まれない。
-    /// </para>
-    /// <para>
-    /// 見つからなければ何もしない。 Unity が無い環境で足すと、利用者が書いていない
-    /// <c>#include</c> が解決できず、依存関係が不完全だとして検査を見送ることになる。
-    /// </para>
-    /// <para>
-    /// 見つけたファイルは絶対パスで取り込む。先頭のコードは実在しないパスを持つので、
-    /// そこからの相対では探せない。
-    /// </para>
-    /// <para>
-    /// サーフェスシェーダーは、さらに照明のヘッダも取り込む。
-    /// Unity の「Standard Surface Shader」の雛形は、<c>#include</c> を 1 行も書かずに
-    /// <c>SurfaceOutputStandard</c> を使う。<c>Lambert</c> の照明関数 <c>LightingLambert</c> も書かずに使う。
-    /// 生成されるコードは <c>UnityCG.cginc</c> と <c>Lighting.cginc</c> を取り込み、
-    /// <c>Standard</c> / <c>StandardSpecular</c> ではさらに <c>UnityPBSLighting.cginc</c> を取り込む。
-    /// </para>
+    /// 通常のブロックには <c>HLSLSupport.cginc</c> と <c>UnityShaderVariables.cginc</c> を追加し、サーフェスシェーダーには照明モデルに応じたヘッダも追加する。
+    /// 挿入先は実在するファイルではないため、ヘッダは絶対パスで指定する。
     /// </remarks>
     private static PreprocessorOptions WithCgAutoIncludes(
         PreprocessorOptions options,

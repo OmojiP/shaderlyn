@@ -108,31 +108,10 @@ public sealed class SymbolConstraints
     public SymbolCondition Apply(SymbolCondition condition)
         => IsEmpty ? condition : condition.WithoutTerms(_isImpossible);
 
-    /// <summary>制約から決まる部分を省いて、短く書き直した条件を返す。</summary>
-    /// <returns>実在する構成について同じ意味になる、短い条件。</returns>
+    /// <summary>実在する構成での意味を保ちつつ、宣言の制約で決まる部分を条件式から除く。</summary>
     /// <remarks>
-    /// <para>
-    /// 利用者に条件を示すときに使う。
-    /// <c>#pragma multi_compile _A _B</c> と <c>#pragma multi_compile _C _D</c> のもとでは、
-    /// <c>(_A &amp;&amp; !_C &amp;&amp; _D) || (!_B &amp;&amp; !_C &amp;&amp; _D)</c> は <c>_A &amp;&amp; _D</c> と同じである。
-    /// <c>!_B</c> なら <c>_A</c> が、<c>_D</c> なら <c>!_C</c> が決まる。
-    /// 長いまま示すと、読み手は自分で制約を当てはめて読み解くことになる。
-    /// </para>
-    /// <list type="bullet">
-    ///   <item><description>
-    ///     同時には定義されないシンボルがあれば、その否定は省く (<c>_D &amp;&amp; !_C</c> → <c>_D</c>)
-    ///   </description></item>
-    ///   <item><description>
-    ///     どれか 1 つが必ず定義される集まりで、1 つを除いて否定していれば、残りの 1 つにする (<c>!_B</c> → <c>_A</c>)
-    ///   </description></item>
-    ///   <item><description>
-    ///     ちょうど 1 つが定義される 2 つ組は、いったん片方の真偽に揃えてから項をまとめる。
-    ///     <c>(_A &amp;&amp; _D) || (_B &amp;&amp; _D)</c> は <c>_D</c> になる
-    ///   </description></item>
-    /// </list>
-    /// <para>
-    /// 実在しない構成についての意味は変わりうるので、構成が実在するかの判断には使わない (<see cref="IsPossible"/>)。
-    /// </para>
+    /// 排他により決まる否定を省き、必ず一つが有効な組では残る候補を肯定条件に変換する。
+    /// 実在しない構成での意味は変わりうる。構成の成立可否には <see cref="IsPossible"/> を使用する。
     /// </remarks>
     public SymbolCondition Reduce(SymbolCondition condition)
     {

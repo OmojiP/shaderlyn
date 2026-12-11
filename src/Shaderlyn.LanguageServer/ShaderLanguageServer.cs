@@ -1326,30 +1326,10 @@ public sealed partial class ShaderLanguageServer
         return false;
     }
 
-    /// <summary>スクリプトを解析して結果を送る。</summary>
-    /// <param name="document">対象のスクリプト。</param>
-    /// <param name="stage">走らせる段。</param>
-    /// <param name="cancellationToken">キャンセルトークン。</param>
-    /// <returns>送信の完了を表すタスク。</returns>
+    /// <summary>受信ループの外で文書を解析し、診断をエディタへ送信する。</summary>
     /// <remarks>
-    /// <para>
-    /// 解析で受信を止めない。
-    /// 意味解析は Pass の数に比例して数百 ms かかる。
-    /// 受信の途中で待つと、その間に届いた打鍵がすべて後ろに詰まり、
-    /// 速いはずの第 1 段まで遅れて届くことになる。
-    /// </para>
-    /// <para>
-    /// 同じファイルの解析は 1 本だけにする。
-    /// 次の編集が来た時点で、前の解析の結果はもう古い。
-    /// 打ち切らずに走らせ続けると、古い結果が新しい結果を上書きしうるうえ、
-    /// 打鍵の数だけ解析が積み上がる。
-    /// </para>
-    /// <para>
-    /// ルールの例外で常駐を落とさない。
-    /// 解析ドライバは個別のルールの例外を握るが、
-    /// セマンティックモデルの組み立てで落ちる余地は残っている。
-    /// 1 ファイルの解析が失敗しても、エディタは動き続けなければならない。
-    /// </para>
+    /// 新しい解析を開始する前に同じ文書の解析を取り消す。古い結果で新しい結果を上書きしないため。
+    /// モデル構築などの例外は、文書単位で処理してサーバーの動作を継続する。
     /// </remarks>
     private Task PublishAsync(OpenDocument document, AnalysisDepth stage, CancellationToken cancellationToken)
     {

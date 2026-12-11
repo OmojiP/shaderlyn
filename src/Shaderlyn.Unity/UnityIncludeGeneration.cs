@@ -47,29 +47,10 @@ internal sealed record UnityGenerationPlan(
     public long Bytes => Packages.Sum(p => p.Bytes) + CgIncludesFiles.Sum(f => new FileInfo(Path.Combine(CgIncludesDirectory!, f)).Length);
 }
 
-/// <summary>
-/// Unity のプロジェクトの <c>Library</c> と Unity Editor から、シェーダーの解析に要るヘッダだけを書き出す (<c>--unity-generate</c>)。
-/// </summary>
+/// <summary><c>--unity-generate</c> 用に、Unity のヘッダを別マシンで解析できる形に書き出す。</summary>
 /// <remarks>
-/// <para>
-/// GitHub のホストランナーには、プロジェクトの <c>Library</c> も Unity Editor も無い。
-/// パッケージのヘッダ (<c>Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl</c> など) と
-/// Editor のヘッダ (<c>UnityCG.cginc</c> など) を読めないので、セルフホストランナーでしか解析できなかった。
-/// 手元で要るものだけを書き出してリポジトリに入れれば、ホストランナーでも解析できる。
-/// </para>
-/// <para>
-/// 書き出すフォルダーの中は、Editor のデータフォルダーとプロジェクトの <c>Library</c> と同じ形にする
-/// (<c>Editor/Data/Resources/CGIncludes</c>、<c>Editor/Data/Resources/PackageManager/BuiltInPackages</c>、<c>Library/PackageCache</c>)。
-/// 解析では、本物が見つからないときに、そのフォルダーを代わりに渡すだけで今の解決器がそのまま読める。
-/// </para>
-/// <para>
-/// 写すのは、取り込まれうる拡張子のファイル (<see cref="IncludableExtensions"/>) と、<c>package.json</c>、ライセンスの表示 (<c>LICENSE.md</c> と <c>Third Party Notices.md</c>) だけである。
-/// Unity のパッケージの多くは Unity Companion License で、写しにライセンスと著作権の表示を添えることを求める (5 項)。
-/// <c>Library/PackageCache</c> は URP のプロジェクトで 1.5 GB あるが、写すものは数 MB になる。
-/// </para>
-/// <para>
-/// 記録 (<see cref="RecordFileName"/>) にはマシンに依存するパスを書かない。 書き出したものはリポジトリに入れて、ほかのマシンで読む。
-/// </para>
+/// 既存の取り込み解決器で参照できるよう、Editor と <c>Library</c> の階層を維持する。
+/// ヘッダとパッケージ情報に加えて、ライセンスと第三者通知を同梱する。生成記録にはマシン固有のパスを含めない。
 /// </remarks>
 internal static class UnityIncludeGeneration
 {

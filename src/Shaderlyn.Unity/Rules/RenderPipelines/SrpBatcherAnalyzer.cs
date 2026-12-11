@@ -81,32 +81,10 @@ internal sealed class SrpBatcherAnalyzer : SemanticRuleAnalyzer
                       && string.Equals(target.Platform, metal, StringComparison.Ordinal)));
     }
 
-    /// <summary>マテリアルの uniform が定数バッファの中で宣言されているかを検査する (URP0001)。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="bufferName">定数バッファの名前。</param>
+    /// <summary>マテリアルの uniform が指定の定数バッファ内にあるかを検査する (URP0001)。</summary>
     /// <remarks>
-    /// <para>
-    /// 検査するのは「uniform の宣言がどこにあるか」であって、
-    /// 「Properties の項目が定数バッファに列挙されているか」ではない。
-    /// </para>
-    /// <para>
-    /// SRP Batcher が見ているのは HLSL の uniform 宣言である。
-    /// <c>Properties</c> にあっても HLSL で uniform を宣言していない項目は、
-    /// バインドされる値を持たないので互換性に関係しない。
-    /// Unity 自身のシェーダーには、マテリアルエディタの表示を制御するためだけの
-    /// <c>Properties</c> 項目が多数あり、これらを指摘するのは誤りである。
-    /// </para>
-    /// <para>
-    /// 逆に、uniform として宣言されているのに定数バッファの外にあるものは、
-    /// 「マテリアルごとの値がバッファの外にある」状態そのものであり、
-    /// これがバッチを無効にする。
-    /// </para>
-    /// <para>
-    /// テクスチャとサンプラは定数バッファに入れられないため対象外とする。
-    /// <c>[PerRendererData]</c> が付いたプロパティも、
-    /// <c>MaterialPropertyBlock</c> から値が来るため定数バッファに入れてはならない。
-    /// </para>
+    /// UI 専用など HLSL の uniform 宣言を持たない <c>Properties</c> 項目は、バインドされないため対象外。
+    /// バッファに格納できないテクスチャとサンプラー、および <c>MaterialPropertyBlock</c> から値を受ける <c>[PerRendererData]</c> も除く。
     /// </remarks>
     private static void CheckPropertiesAreInBuffer(
         SyntaxTreeAnalysisContext context,

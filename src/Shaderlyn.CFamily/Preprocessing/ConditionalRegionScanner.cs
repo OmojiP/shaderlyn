@@ -43,34 +43,8 @@ internal readonly record struct MacroShape(
     ShaderSyntaxKind? First,
     ShaderSyntaxKind? Last);
 
-/// <summary><c>#if</c> の領域を先読みして、両方の分岐を並べてよい形かを判定する。</summary>
-/// <remarks>
-/// <para>
-/// 両方の分岐を 1 本のトークン列に並べられるとは限らない。
-/// 文や宣言の単位で閉じていれば並べても通る。
-/// </para>
-/// <code>
-/// // 並べると "return 1; return 2;" になり、文が 2 つとして通る
-/// #ifdef A
-///     return 1;
-/// #else
-///     return 2;
-/// #endif
-///
-/// // 並べると "x = 1 x = 2 ;" になり、構文として通らない
-/// #if A
-///     x = 1
-/// #else
-///     x = 2
-/// #endif
-///     ;
-/// </code>
-/// <para>
-/// 判定できないものは並べない側に倒す。
-/// 誤って並べると構文木が壊れ、その先のすべての判断が狂う。
-/// 並べないほうへ倒しても、今までどおり構成ごとに展開し直すだけである。
-/// </para>
-/// </remarks>
+/// <summary>分岐を連結しても文や宣言の境界が保たれるかを、前処理の前に判定する。</summary>
+/// <remarks>境界を判定できない領域は、構文木を壊さないよう構成ごとの展開に任せる。</remarks>
 internal static class ConditionalRegionScanner
 {
     /// <summary>条件領域の形を調べる。</summary>

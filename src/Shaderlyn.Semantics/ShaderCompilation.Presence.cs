@@ -13,33 +13,15 @@ public sealed partial class ShaderCompilation
     /// <summary>グローバル変数の宣言の索引 (<see cref="TryGetIdentifierUndeclaredCondition"/>)。初めて使うときに作る。</summary>
     private GlobalVariableIndex? _globalVariables;
 
-    /// <summary>識別子が指すグローバル変数が宣言されていない構成があるかを調べ、あればその構成を返す。</summary>
-    /// <param name="identifier">使っている識別子。</param>
-    /// <param name="program">識別子のある木。</param>
-    /// <param name="undeclared">
-    /// 識別子を使っていて、宣言が存在しない構成 (読める形に簡約したもの)。どの構成でもなら <see cref="SymbolCondition.Always"/>。
-    /// </param>
-    /// <returns>宣言が存在しない構成があれば <see langword="true"/>。どの構成にも宣言があるか、判断できなければ <see langword="false"/>。</returns>
+    /// <summary>グローバル変数を参照しているのに、その宣言が存在しない構成を調べる (CF0315)。</summary>
+    /// <param name="identifier">参照位置の識別子。</param>
+    /// <param name="program">識別子が属する構文木の解析結果。</param>
+    /// <param name="undeclared">宣言が存在しない構成を表す簡約済みの条件。</param>
+    /// <returns>対象の構成を特定できれば <see langword="true"/>。対象外または判定不能なら <see langword="false"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 対象はグローバル変数 (定数バッファのメンバーを含む) である。
-    /// その位置で局所変数か仮引数を指す名前、そのコードブロックのどの木でもグローバル変数として宣言されていない名前
-    /// (関数や構造体のメンバー、どこにも宣言の無い名前。後者は CF0310 の範囲) には <see langword="false"/> を返す。
-    /// </para>
-    /// <para>
-    /// 次の順で求める。組み込みのルール (CF0315) と同じである。
-    /// </para>
-    /// <list type="number">
-    ///   <item><description>使う側の条件 = その位置の条件 × その木が表す構成 (<see cref="GetTreeConfiguration"/>)</description></item>
-    ///   <item><description>宣言がある条件 = その木の、同じ名前のグローバル変数の宣言の条件の和</description></item>
-    ///   <item><description>宣言が存在しない構成 = 使う側の条件 ∧ ¬宣言がある条件</description></item>
-    ///   <item><description>ありえない構成と、<c>#error</c> に到達する構成を除く (<see cref="IsPossibleIn"/>)</description></item>
-    /// </list>
-    /// <para>
-    /// どこかで条件を追えなかったときと、どの構成でも解析しなかった領域に名前があるとき
-    /// (そこで宣言されているかもしれない) は、<see langword="false"/> を返す。分からないことを根拠に報告しないためである。
-    /// 依存関係が解決できていない (<see cref="HasCompleteDependencies"/> が偽) ときも判断しない。
-    /// </para>
+    /// 定数バッファのメンバーも含む。局所宣言の候補がある名前や、どの構成にもグローバル宣言が見つからない名前は対象外。
+    /// 木が表す構成で参照が成立する条件から、宣言のある条件を除く。成立不能または <c>#error</c> に達する構成は除外する。
+    /// 未解決の依存関係、未解析領域に現れた名前、不明な出現条件がある場合は判定を見送る。
     /// </remarks>
     public bool TryGetIdentifierUndeclaredCondition(IdentifierExpressionSyntax identifier, AnalyzedProgram program, out SymbolCondition undeclared)
     {

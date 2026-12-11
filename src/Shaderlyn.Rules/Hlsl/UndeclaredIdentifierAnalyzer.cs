@@ -645,37 +645,11 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         bool Visible,
         SymbolCondition? DeclaredWhen);
 
-    /// <summary>1 つの位置の使用を、木をまたいで集めたもの。</summary>
+    /// <summary>同じ位置の識別子参照を、既定の構成とバリアントから集める。</summary>
     /// <remarks>
-    /// <para>
-    /// ある木で見えなくても、その構成で誤りとは限らない。逆に、別の木で見えても誤りでないとは限らない。
-    /// どちらも、木を解析した構成を踏まえて判断する。
-    /// </para>
-    /// <para>
-    /// 突き合わせで既定の木へ並べた分岐は、宣言の側が並べられずにバリアントの木にしか無いことがある。
-    /// 既定の木では使う側だけがあって宣言が見えないが、その構成の木には両方がある。
-    /// </para>
-    /// <code>
-    /// #if USE_TILES
-    /// void MAIN(uint groupThreadId : SV_GroupThreadID)   // 仮引数の違う関数の頭は並べられない
-    /// #else
-    /// void MAIN(uint3 dispatchThreadId : SV_DispatchThreadID)
-    /// #endif
-    /// {
-    /// #if USE_TILES
-    ///     if (groupThreadId == 0u) { ... }   // 並べられる。既定の木では仮引数が見えない
-    /// #endif
-    /// }
-    /// </code>
-    /// <para>
-    /// 一方、<c>#ifdef _B</c> の中でだけ定義したマクロや局所変数を常に使っていれば、
-    /// <c>_B</c> の木では見えても、<c>!_B</c> の構成では宣言されていない。
-    /// 「どれかの木で見えれば誤りではない」とすると、これを見落とす。
-    /// </para>
-    /// <para>
-    /// そこで、見えなかった木の使用の条件から、見えた木の使用の条件を除いて、残る構成があるかを見る。
-    /// 条件の分からない使用があれば判断しない。
-    /// </para>
+    /// 使用時に宣言を解決できなかった条件から、解決できた条件を除いて診断対象を求める。
+    /// 既定の木では参照だけが残り、同じ構成のバリアントに宣言がある場合を区別するため。
+    /// 参照の条件を特定できない場合は判定を見送る。
     /// </remarks>
     private sealed class Uses(Location location, string name)
     {
@@ -750,33 +724,10 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>木ごとに、宣言されている名前を引く。</summary>
+    /// <summary>識別子が参照できる宣言を、構文木とコードブロックの文脈で検索する。</summary>
     /// <remarks>
-    /// <para>
-    /// 取り込んだヘッダの宣言も含める。使ってよいかどうかとは別の話である。
-    /// </para>
-    /// <para>
-    /// どの構成でも解析されない領域に現れた名前は、宣言されているものとして扱う。
-    /// <c>SHADER_API_*</c> のような環境の条件は 1 通りにしか解かないため、
-    /// その裏側で宣言される名前はこの解析からは見えない。
-    /// バリアントの上限を超えたシンボルの領域も同じである。
-    /// </para>
-    /// <para>
-    /// マクロは木ごとに見る。
-    /// 同じコードブロックの木をまとめると、<c>#ifdef _B</c> の中でだけ定義したマクロを、
-    /// <c>_B</c> を有効にしていない木でも「宣言されている」とすることになる。
-    /// 条件ごとに見え方が違うことは <see cref="Uses"/> が判断する。
-    /// 関数の中の変数も、使う位置で木ごとに解決する。
-    /// </para>
-    /// <para>
-    /// シンボル・uniform・関数の外の宣言は、コードブロックごとにまとめる。
-    /// 一部の構成でだけある変数と関数は、CF0315 と CF0311 が構成を添えて報告する。
-    /// </para>
-    /// <para>
-    /// 取り込んだヘッダの宣言はコードブロックごとに見る (<see cref="ShaderCompilation.GetHeaderDeclaredNames"/>)。
-    /// 別の Pass が取り込んだヘッダの宣言は、そのコードからは見えない。
-    /// ヘッダの中で条件付きの宣言は、変数は CF0315、関数は CF0311 が構成ごとに判断している。
-    /// </para>
+    /// 局所変数とマクロは木ごとに解決する。シンボル、uniform、大域宣言、取り込んだヘッダの宣言はコードブロック単位で扱う。
+    /// 未解析領域に現れた名前は宣言が存在しうるものとする。構成によるグローバル変数・関数の宣言不足は CF0315・CF0311 が扱う。
     /// </remarks>
     private sealed class DeclaredNames
     {

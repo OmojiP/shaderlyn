@@ -1131,34 +1131,11 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>並べなかった領域が、巻き上げで補える形かを調べる。</summary>
-    /// <param name="start">領域の開始位置 (最初の分岐の先頭)。</param>
-    /// <param name="end">領域の終了位置 (<c>#endif</c> の行の次)。</param>
-    /// <returns>補えるなら、その領域が定義するマクロの名前。補えなければ <see langword="null"/>。</returns>
+    /// <summary>統合できなかった条件領域を、マクロを使用する文の巻き上げで扱えるか判定する。</summary>
+    /// <returns>巻き上げに使用するマクロ名。対象外なら <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// どの分岐にも <c>#define</c> しか無い領域だけを補える。
-    /// 並べなかった領域は、既定の構成の分岐しか展開されない。
-    /// コードがあれば、もう一方の分岐のコードはどの木にも載らない。
-    /// <c>#define</c> だけなら、どの分岐の定義も条件付きで覚えてあり (<see cref="RecordConditionalDefinition"/>)、
-    /// 使う文を定義ごとに複製すれば、どの構成の展開も 1 本の木に載る。
-    /// </para>
-    /// <para>
-    /// <c>#elif</c> の分岐は扱う。その分岐の定義は、それまでの分岐がすべて偽という条件付きで覚えている。
-    /// <c>#undef</c> も扱う。それまでの定義の条件を縮める (<see cref="ForgetConditionalDefinitions"/>)。
-    /// 入れ子の <c>#if</c> は扱わない。条件の組み立てが別に要る。
-    /// </para>
-    /// <para>
-    /// パッケージのヘッダの領域も扱う。その領域の定義は、並べていない分岐の条件も掛け合わせた定義の条件で記録する
-    /// (<see cref="ConditionalState.RecordsDefinitions"/>)。以前は扱わず、ヘッダの中で使用するマクロを書き分けた領域のシンボルは、構成ごとに展開していた
-    /// (HDRP の ShaderPassDepthOnly.hlsl の <c>SV_TARGET_DECAL</c> を、同じファイルの <c>Frag</c> の仮引数のセマンティクスに使用する)。
-    /// </para>
-    /// <para>
-    /// 利用者が書いたヘッダの領域も扱う。読んでいる分岐の定義は、別の表 (<see cref="_conditionalMacros"/>) にも同じ定義の条件で記録する
-    /// (<see cref="RecordConditionalDefinition"/>)。以前は扱わず、パッケージをプロジェクトの Packages フォルダーに置いた場合 (Unity の Graphics リポジトリなど) と
-    /// Unreal のエンジンのヘッダ (どちらも利用者のファイルになる) では、HDRP の Lit.hlsl の <c>#if HAS_REFRACTION</c> の中で書き分けた <c>REFRACTION_MODEL</c> などを補えず、
-    /// キーワードごとに展開し直していた。
-    /// </para>
+    /// 通常のコードを含む領域は構成ごとの展開が必要なため対象外。入れ子を含む条件指令、<c>#undef</c>、<c>#error</c> は扱う。
+    /// 取り込み先でも、未統合の分岐を含めた定義の条件を使用する。
     /// </remarks>
     private ImmutableArray<string>? FindHoistableDefinitions(int start, int end)
     {

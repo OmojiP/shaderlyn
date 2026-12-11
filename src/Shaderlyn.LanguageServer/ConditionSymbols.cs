@@ -48,32 +48,10 @@ internal readonly record struct ConditionSymbol(
 /// </param>
 internal readonly record struct ConditionGroup(int Id, bool RequiresOne);
 
-/// <summary>条件で参照されているシンボルのうち、利用者が選んで切り替えられるものを集める。</summary>
+/// <summary>条件式から、エディタで切り替えられるシンボルを集める。</summary>
 /// <remarks>
-/// <para>
-/// 候補は 2 種類ある。
-/// </para>
-/// <list type="bullet">
-///   <item><description>
-///     どこでも定義されていないシンボル。
-///     断片の <c>#ifdef _FOO</c> の <c>_FOO</c> は取り込む側の <c>.shader</c> が定義するので、
-///     単体で解析するとその分岐の中は一度も検査されない。選ぶと <c>#define 名前 1</c> として解析し直す。
-///   </description></item>
-///   <item><description>
-///     構成の軸として宣言されたシンボル。
-///     解析はすべてのバリアントを合わせて見るので、シンボルで分かれる分岐はどれも効いているように見える。
-///     選ぶと、そのシンボルを有効にした構成で「効いていない範囲」を表示する。
-///   </description></item>
-/// </list>
-/// <para>
-/// 宣言は環境が読んだ構成の空間 (<see cref="AnalyzedProgram.Variants"/>) から引く。Unity の <c>#pragma</c> も、
-/// 設定ファイルの <c>symbols:</c> も同じ形になる。
-/// </para>
-/// <para>
-/// 定義を足していないセマンティックモデルから集めること。
-/// 利用者が選んだシンボルを定義済みにしたモデルでは、そのシンボルが「定義されている」側に入り、
-/// 候補から消えてしまう。
-/// </para>
+/// 未定義名を選ぶと値 1 で再解析し、構成軸のシンボルを選ぶとその構成の非活性範囲を表示する。
+/// 現在の選択によって候補が消えないよう、追加の定義を与える前のモデルを使用する。
 /// </remarks>
 internal static class ConditionSymbols
 {

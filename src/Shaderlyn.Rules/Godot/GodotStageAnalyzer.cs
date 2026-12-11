@@ -10,33 +10,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary> Godot シェーダー言語の、ステージで使えないもの (GD0002)、ステージ関数の形 (GD0322)、varying の補間の修飾子 (GD0101) を検査する。</summary>
+/// <summary>Godot シェーダーのステージ制約、ステージ関数の署名、varying の補間と上限を検査する。</summary>
 /// <remarks>
-/// <para>
-/// フラグメントだけの組み込み関数 (<c>dFdx</c> など、<see cref="GodotBuiltins.FragmentOnlyFunctions"/>) は、
-/// <c>spatial</c> / <c>canvas_item</c> / <c>sky</c> でだけ使える。ほかの種類では、どこで使っても誤りである。
-/// <c>discard</c> は <c>spatial</c> / <c>canvas_item</c> でだけ使え、<c>vertex</c> の中では使えない。
-/// </para>
-/// <para>
-/// Godot 4.7.2 は関数を書いた順に読み、関数ごとに「vertex で使えないもの」(フラグメントだけの組み込み関数、ステージ関数の中でだけ使える組み込み関数
-/// (<c>texture_sdf</c> など)、<c>discard</c>、varying) を使った順に覚える。<c>vertex</c> の中で関数を呼ぶたびに、<c>vertex</c> と、
-/// <c>vertex</c> から (間接的にでも) 呼ぶ利用者の関数の、最初に覚えたものを調べる (<c>_validate_restricted_func</c>)。
-/// 最初のものが <c>vertex</c> で書き込んだ varying なら通り、それ以外なら誤りである。ここでも同じ順にたどる。
-/// </para>
-/// <para>
-/// varying は、最初に書き込んだ関数で決まる (<c>_validate_varying_assign</c>)。書き込めるのは <c>vertex</c> と <c>fragment</c> だけで、
-/// <c>vertex</c> で書き込んだものは <c>fragment</c> で、<c>fragment</c> で書き込んだものは <c>vertex</c> で書き換えられない。
-/// bool の varying は <c>fragment</c> で書き込んでから使う。out / inout の仮引数に渡せるかも、その時点の状態で決まる。
-/// 整数の varying は、<c>fragment</c> で書き込んだものでなければ <c>flat</c> が要る。
-/// </para>
-/// <para>
-/// varying の数 (行列は列の数、配列は要素の数) は、レンダラーの組み込みの varying の分 (<see cref="GodotRenderers.BaseVaryingIndex"/>) と合わせて
-/// <see cref="GodotRenderers.MaxVaryings"/> までである (GD0104)。Godot と同じく、宣言した順に数えて、最初に超えた varying で報告する。
-/// </para>
-/// <para>
-/// ステージ関数 (そのシェーダーの種類の <c>vertex</c> / <c>fragment</c> など) は、仮引数を持てず、戻り値は <c>void</c> である。
-/// ほかの種類のステージ関数の名前 (<c>particles</c> の <c>fragment</c>) は、ただの利用者の関数である。
-/// </para>
+/// Godot 4.7.2 と同じ順で関数をたどり、<c>vertex</c> から直接または間接に参照した制限対象を検査する。
+/// varying の書き込み可否は最初に書いたステージで決まり、上限はレンダラーの組み込み分と合わせて宣言順に超過を判定する。
+/// 引数なし・戻り値 <c>void</c> の制約は、そのシェーダー種別でステージ名として認識される関数に適用する。
 /// </remarks>
 internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
 {

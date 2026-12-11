@@ -55,32 +55,11 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         ValidateTagValue(context, tag);
     }
 
-    /// <summary>既知の名前のスペルミスに見えるかを判定する。</summary>
-    /// <param name="key">判定する名前。</param>
-    /// <param name="known">照合先の既知の名前。</param>
-    /// <returns>スペルミスと思われる場合の正しい候補。該当しない場合は <see langword="null"/>。</returns>
+    /// <summary>既知のタグ名やタグ値に近いスペルミスの候補を探す。</summary>
+    /// <returns>修正候補。十分に近い名前がなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 「既知の一覧に無いから誤り」という判定にしてはならない。
-    /// タグの名前空間は開かれており、レンダーパイプライン・地形・スプライト・
-    /// テクスチャストリーミングなど、各機能が独自のタグを追加する。
-    /// 一覧に無いものを報告する実装では、Unity 同梱のシェーダーに対してだけでも
-    /// 56 件の誤検出が出ていた。一覧を足して回っても追いつかない。
-    /// </para>
-    /// <para>
-    /// このルールの目的は「スペルミスに気づかせること」なので、
-    /// 既知のタグに十分近い名前だけを報告する。
-    /// <c>RendrType</c> は <c>RenderType</c> から 1 文字違いなので報告し、
-    /// <c>TerrainCompatible</c> はどの既知タグからも遠いので報告しない。
-    /// </para>
-    /// <para>
-    /// 短い名前を対象から外しているのは、短い語ほど無関係な名前同士でも
-    /// 編集距離が小さくなり、意味のない指摘が増えるためである。
-    /// </para>
-    /// <para>
-    /// タグ名にもタグ値にも同じ判定を使う。どちらも
-    /// 「一覧に無いこと」を根拠にできない一方、Unity がスペルミスを報告しない点は同じである。
-    /// </para>
+    /// Unity の機能が独自のタグを追加できるため、候補一覧に存在しないことだけでは報告しない。
+    /// 短い語は無関係でも編集距離が小さくなるため対象外とする。
     /// </remarks>
     private static string? FindLikelyMisspelling(string key, FrozenSet<string> known)
     {

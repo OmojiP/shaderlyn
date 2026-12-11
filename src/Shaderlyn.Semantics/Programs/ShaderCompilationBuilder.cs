@@ -710,31 +710,11 @@ internal static class ShaderCompilationBuilder
     /// <remarks> 1 つでも違いのキーワードを決められなければ、まとめ全体を 1 つずつ展開し直す。大きくしすぎると、1 つの誤算で展開し直す数が増える。</remarks>
     private const int MaxPackSize = 8;
 
-    /// <summary>候補を、上限までの展開の回数に割り当てる。</summary>
-    /// <param name="candidates">候補。優先する順に並ぶ。</param>
-    /// <param name="tree">既定の構成の木。</param>
-    /// <param name="constraints">宣言から分かる構成の制約。</param>
-    /// <param name="options">実行時設定。</param>
-    /// <returns>展開の計画。</returns>
+    /// <summary>優先順で渡されたバリアント候補を、上限内の展開に割り当てる。</summary>
     /// <remarks>
-    /// <para>
-    /// 互いに関係しないキーワードは、1 回の展開にまとめる。
-    /// まとめたキーワードは、1 つずつ展開したときとは違う文脈 (ほかのキーワードも有効) で解析されるが、
-    /// どの組み合わせも実在する構成である。違いがどのキーワードのものかは、展開のあとで確かめる
-    /// (<see cref="VerifyPacked"/>)。
-    /// </para>
-    /// <para>
-    /// まとめるのは 1 つずつの候補のうち、分岐の中でマクロを定義・削除せず、ヘッダも取り込まないものだけである
-    /// (<see cref="PreprocessResult.MacroAffectingSymbols"/>)。そうしたキーワードは、有効にすると
-    /// 連なりの外の展開まで変わるので、違いがどのキーワードのものかを連なりから言えない。
-    /// </para>
-    /// <para>
-    /// 同じまとめに入れないもの:
-    /// 同時には有効にならないもの (同じ宣言の行)、条件に論理積で書かれた組 (その組の構成を別に作る)。
-    /// </para>
-    /// <para>
-    /// 既にあるまとめに入るなら、上限を越えた候補でもまとめに入れる。展開の回数は増えない。
-    /// </para>
+    /// 単独候補のうち、分岐でマクロや取り込みを変えないキーワードをまとめる。
+    /// 排他の組や、条件式に論理積で現れた組はまとめない。生成された違いの帰属は <see cref="VerifyPacked"/> で確認する。
+    /// 既存の展開にまとめられる候補は、展開数が上限に達した後も追加できる。
     /// </remarks>
     private static ExpansionPlan PlanExpansions(
         ImmutableArray<ImmutableArray<string>> candidates,

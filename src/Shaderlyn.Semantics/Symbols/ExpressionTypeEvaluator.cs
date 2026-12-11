@@ -20,30 +20,10 @@ namespace Shaderlyn.Semantics.Symbols;
 /// </remarks>
 public readonly record struct ResolvedTypeName(string TypeName, bool IsArray, string? TemplateArgument = null, int ArrayDimensions = 0);
 
-/// <summary>式の型を、確実に分かる場合にだけ求める。</summary>
+/// <summary>式の型を、利用可能な宣言と変換規則から確定できる場合に返す。</summary>
 /// <remarks>
-/// <para>
-/// これは型検査器ではない。
-/// 分からないときは <see langword="null"/> を返す。
-/// 呼び出し側は「型が違う」ことを根拠に診断を出すため、
-/// 推測で型を返すと、正しく書かれたコードを誤りとして指摘することになる。
-/// </para>
-/// <para>
-/// 扱わないのは、規則そのものが決まらないものだけである。
-/// 実引数の型による多重定義の選択は、暗黙の型変換の優先順位が要る。
-/// 踏み込むのは「完全に一致する候補」と「成分を切り捨てる候補は、どの引数でも劣らない候補に負ける」の 2 つだけである。
-/// <c>half</c> と <c>float</c> と <c>real</c> の間の順位は決まらないので扱わない。
-/// </para>
-/// <para>
-/// 多重定義は引数の個数で絞り、残った候補がすべて同じ型を返すときに答える。
-/// 行列の添字は行を表すベクトル、<c>asfloat</c> は形を変えず基底型だけを差し替える。
-/// どちらも規則が書けるので扱う。
-/// </para>
-/// <para>
-/// 扱わないことによる損失は「指摘が出ない」だけであり、方向として安全な側である。
-/// ただし報告しない範囲は測って狭める。表に無い組み込み関数は 0 件まで減らした
-/// (<see cref="HlslIntrinsics"/>)。
-/// </para>
+/// 多重定義では完全一致を優先し、成分を切り捨てる候補より全引数で劣らない候補を採る。
+/// 候補を一つに絞れなくても戻り値の型がすべて一致すれば、その型を返す。型が不明なら <see langword="null"/>。
 /// </remarks>
 public sealed class ExpressionTypeEvaluator
 {
