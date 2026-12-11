@@ -1799,6 +1799,36 @@ public sealed class HlslRuleTests
         Assert.Contains("_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 構成によって型が変わる関数の外の <c>static</c> 変数の成分を、構成ごとに検査することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// uniform は以前から構成ごとに検査していた。<c>static</c> と <c>groupshared</c> の変数は型を不明にして、判定を省略していた。
+    /// </remarks>
+    [Fact]
+    public void 構成によって型が変わる関数の外の変数の成分を構成ごとに検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma multi_compile _ _B",
+            "#pragma fragment frag",
+            "#ifdef _A",
+            "static float3 g_color;",
+            "#else",
+            "static float4 g_color;",
+            "#endif",
+            "half4 frag() : SV_Target",
+            "{",
+            "#ifdef _B",
+            "    g_color.w = 0.5;",
+            "#endif",
+            "    return g_color.x;",
+            "}"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("_A && _B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void 構成によって型が変わるフィールドでもどの型にもある成分は報告しない()
     {
