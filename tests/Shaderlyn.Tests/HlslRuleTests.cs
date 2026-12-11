@@ -1730,6 +1730,83 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0312"), Describe(diagnostics));
     }
 
+    /// <summary>構成によって型が変わるフィールドを持つ構造体と、その成分を <c>_B</c> のときだけ参照する関数。</summary>
+    /// <param name="member">参照する成分。</param>
+    private static string[] FieldByCondition(string member) =>
+    [
+        "#pragma multi_compile _ _A",
+        "#pragma multi_compile _ _B",
+        "#pragma fragment frag",
+        "struct Surface",
+        "{",
+        "#ifdef _A",
+        "    float3 color;",
+        "#else",
+        "    float4 color;",
+        "#endif",
+        "};",
+        "half4 frag() : SV_Target",
+        "{",
+        "    Surface s = (Surface)0;",
+        "#ifdef _B",
+        $"    s.color.{member} = 0.5;",
+        "#endif",
+        "    return s.color.x;",
+        "}",
+    ];
+
+    /// <summary>
+    /// 構成によって型が変わる構造体のフィールドの成分を、構成ごとに検査することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 型のマクロで書き分けたフィールド (Unreal の SSDSignalBufferEncoding.ush の <c>FSSDRawSample VGPRArray[…]</c>) を、
+    /// 定義ごとに複製して 1 つの木に並べる。以前は型が不明として判定を省略しており、値ごとの木で検査していた分を検査しなくなっていた。
+    /// </remarks>
+    [Fact]
+    public void 構成によって型が変わるフィールドの成分を構成ごとに検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(FieldByCondition("w")));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("_A && _B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("float3", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 構造体ごと条件で書き分けたときも、フィールドの成分を構成ごとに検査することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 以前は最初の宣言 (<c>float3</c>) だけを使い、<c>!_A</c> の構成 (<c>float4</c>) でも <c>.w</c> が無いと報告していた。
+    /// </remarks>
+    [Fact]
+    public void 構造体ごと書き分けたときもフィールドの成分を構成ごとに検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma fragment frag",
+            "#ifdef _A",
+            "struct Surface { float3 color; };",
+            "#else",
+            "struct Surface { float4 color; };",
+            "#endif",
+            "half4 frag() : SV_Target",
+            "{",
+            "    Surface s = (Surface)0;",
+            "    return s.color.w;",
+            "}"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 構成によって型が変わるフィールドでもどの型にもある成分は報告しない()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(FieldByCondition("z")));
+
+        Assert.False(Has(diagnostics, "CF0312"), Describe(diagnostics));
+    }
+
     [Fact]
     public void 条件の無い同名の宣言は型を決めない()
     {
