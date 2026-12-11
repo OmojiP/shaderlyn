@@ -532,8 +532,14 @@ internal sealed partial class ShaderPreprocessor
     /// </para>
     /// <para>
     /// 組み合わせの条件は各定義の条件の論理積で、宣言の制約で成り立たない組み合わせは作らない。
-    /// マクロが多すぎるか、組み合わせが <see cref="MaxHoistedCombinations"/> を超えるなら、
-    /// きっかけのマクロだけを複製する (ほかは今までどおり構成ごとの展開に回る)。
+    /// </para>
+    /// <para>
+    /// <b>上限を超えるマクロだけを組み合わせから外す。</b>
+    /// 定義の条件の分け方が <see cref="MaxHoistedMacrosPerUnit"/> を超えるか、組み合わせが <see cref="MaxHoistedCombinations"/> を超えるマクロは加えず、
+    /// 残りのマクロで組み合わせる (外したマクロは今までどおり構成ごとの展開に回る)。
+    /// 以前は 1 つでも超えると、きっかけのマクロだけを複製し、上限に収まるほかのマクロも構成ごとの展開に回していた
+    /// (Unreal の SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c>。
+    /// 条件の分け方が 4 つあり、<c>SignalOutput_UAVs_2</c>・<c>SignalOutput_UAVs_3</c> の定義の条件のシンボルを並べ直していた)。
     /// </para>
     /// </remarks>
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> CombineWithOtherMacros(
@@ -567,9 +573,11 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            if (partitions.Add(PartitionKey(otherBranches.Select(b => b.Condition))) && partitions.Count > MaxHoistedMacrosPerUnit)
+            string partition = PartitionKey(otherBranches.Select(b => b.Condition));
+
+            if (!partitions.Contains(partition) && partitions.Count >= MaxHoistedMacrosPerUnit)
             {
-                return single;
+                continue;
             }
 
             List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> next = [];
@@ -591,9 +599,10 @@ internal sealed partial class ShaderPreprocessor
 
             if (next.Count > MaxHoistedCombinations)
             {
-                return single;
+                continue;
             }
 
+            partitions.Add(partition);
             combined = next;
         }
 

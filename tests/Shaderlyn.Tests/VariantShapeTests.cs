@@ -1478,6 +1478,39 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 1 つの文で条件の分け方が上限を超えるマクロを使用しても、上限に収まるマクロは組み合わせて複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c> の形。
+    /// 以前は 1 つでも上限を超えると、きっかけのマクロのほかはどれも構成ごとの展開に回し、そのシンボルを並べ直していた。
+    /// 上限を超えた最後のマクロ (<c>VD</c>) だけを構成ごとの展開に回し、そのシンボルの木だけを作る。
+    /// </remarks>
+    [Fact]
+    public void 上限を超えるマクロだけを組み合わせから外して複製する()
+    {
+        System.Text.StringBuilder source = new();
+
+        foreach (string name in new[] { "A", "B", "C", "D" })
+        {
+            source.Append($"#pragma multi_compile _ _{name}\n");
+        }
+
+        source.Append("float V0;\n");
+
+        foreach (string name in new[] { "A", "B", "C", "D" })
+        {
+            source.Append($"#ifdef _{name}\nfloat V{name};\n#else\n#define V{name} V0\n#endif\n");
+        }
+
+        source.Append("float F()\n{\n    return VA + VB + VC + VD;\n}\n");
+        ShaderCompilation compilation = Compile(source.ToString());
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("_D", DescribeVariants(compilation));
+        Assert.Contains("return VA + VB + VC + V0 ;", string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
     /// </summary>
     /// <remarks>
