@@ -1829,6 +1829,36 @@ public sealed class HlslRuleTests
         Assert.Contains("_A && _B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 型のマクロで書き分けた型の引数を持つリソースの仮引数の関数を定義ごとに複製し、複製ごとにメソッドの戻り値の型で検査することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSignalBufferEncoding.ush の <c>FSSDTexture2D</c> (<c>Texture2D</c> と <c>Texture2D&lt;uint2&gt;</c>) の形。
+    /// <c>Texture2D&lt;uint2&gt;</c> の <c>Load</c> は <c>uint2</c> を返すので、<c>float4</c> の変数には代入できない (<c>_UINT</c> の複製だけ)。
+    /// </remarks>
+    [Fact]
+    public void 型のマクロで書き分けたリソースのメソッドの戻り値を複製ごとに検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _UINT",
+            "#pragma fragment frag",
+            "#ifdef _UINT",
+            "#define TEX Texture2D<uint2>",
+            "#else",
+            "#define TEX Texture2D",
+            "#endif",
+            "float4 Fetch(TEX t, int3 c)",
+            "{",
+            "    float4 v = t.Load(c);",
+            "    return v;",
+            "}",
+            "half4 frag() : SV_Target { return 0; }"));
+
+        // _UINT の複製だけが合わない。報告に複製の条件を添えるのは、ルールの報告の仕組みの課題として別に扱う。
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0410");
+        Assert.Contains("uint2 を float4", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void 構成によって型が変わるフィールドでもどの型にもある成分は報告しない()
     {
