@@ -250,7 +250,11 @@ internal sealed partial class ShaderPreprocessor
 
         SymbolCondition condition = _options.SymbolConstraints.Apply(CurrentPathCondition);
 
-        if (condition.IsNever || condition.IsUnknown || !_options.SymbolConstraints.IsPossible(condition))
+        // 手前の分岐の条件をシンボルの条件として読めないと、分岐に至る条件は「常に」になる。
+        // この木はこの分岐を解析を省略しているので、どの構成でも到達するわけではない。条件を特定できないので覚えない。
+        // Unreal の SSDCommon.ush の #if CONFIG_SIGNAL_PROCESSING == … の連なりの #else の #error を「常に到達する」と覚え、
+        // SSDSpatialAccumulation.usf の既定の構成 (DIM_SIGNAL_PROCESSING == 0) が到達すると報告していた (CF0104)。
+        if (condition.IsNever || condition.IsUnknown || condition.IsAlways || !_options.SymbolConstraints.IsPossible(condition))
         {
             return;
         }

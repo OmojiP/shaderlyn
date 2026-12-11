@@ -684,6 +684,38 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void 長さだけが違う同じ名前のフィールドを配列の仮引数に渡しても長さを比較しない()
+    {
+        // Unreal の SSDSignalCore.ush の FSSDSignalArray の形。フィールド Array[SIGNAL_ARRAY_SIZE] と、
+        // 仮引数 Sample[SIGNAL_ARRAY_SIZE] の関数を、定義ごとに複製して並べる。
+        // フィールドの型は次元の数でしか比較しておらず、後のほうの長さを使い、別の構成の複製の仮引数と長さが違うと報告していた (CF0405)。
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            #if MODE == 2
+                #define N 2
+            #else
+                #define N 1
+            #endif
+
+            struct S { float A[N]; };
+
+            float Sum(float a[N])
+            #if MODE == 2
+            { return a[0] + a[1]; }
+            #else
+            { return a[0]; }
+            #endif
+
+            float4 main(S s) : SV_Target { return Sum(s.A); }
+            """,
+            VariantSpace.ForValues("MODE", [1, 2]),
+            out ShaderCompilation compilation);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Assert.DoesNotContain(diagnostics, d => d.Id == "CF0405");
+    }
+
+    [Fact]
     public void errorに到達した構成を情報として伝える()
     {
         // Unreal と汎用の HLSL では、その構成はコンパイルされない (ShouldCompilePermutation が除く)。誤りではないので情報にする (CF0104)。

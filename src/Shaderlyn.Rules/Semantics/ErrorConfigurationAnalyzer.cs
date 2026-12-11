@@ -104,7 +104,13 @@ internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
             // 木の構成と分岐の条件が両立しない (既定の木の中の、構成ごとの木が受け持つ分岐)。
             // 同じ名前の別の値 (QUALITY == 1 と QUALITY == 2) は簡約では消えないので、索引の制約でも確かめる。
             // 分岐の条件は、同じファイルのほかの単位の値 (Unreal の頂点ファクトリ) を含むことがある。
-            if (condition.IsNever || !compilation.GetConditionMap().IsPossible(condition))
+            // 索引の制約はどの単位でも成り立つものだけなので、その単位の制約でも確かめる (ShaderCompilation.IsPossibleIn と同じ)。
+            // Unreal の GPUFastFourierTransform.usf は、MIXED_RADIX == 1 と SCAN_LINE_LENGTH == 2・4・8 の組をコンパイルしない。
+            // 別の単位 (SCAN_LINE_LENGTH の値を比較から作る単位) があるので、索引の制約にはこの組が入らない。
+            if (condition.IsNever
+                || !compilation.GetConditionMap().IsPossible(condition)
+                || compilation.Programs.FirstOrDefault(p => p.BlockKey == configuration.BlockKey) is { } program
+                   && !program.Variants.Constraints.IsPossible(condition))
             {
                 continue;
             }

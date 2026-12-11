@@ -236,7 +236,11 @@ public sealed class ExpressionTypeBinder
                         GetTemplateArgument(variable.Type),
                         field.ArrayDimensions);
 
-                    if (fields.TryGetValue(field.Name, out ResolvedTypeName earlier) && earlier != type)
+                    // 配列の長さも型の一部である。ResolvedTypeName は次元の数しか持たないので、長さは宣言子で比較する。
+                    // 比較しないと、定義ごとに複製したフィールド (Unreal の SSDSignalCore.ush の FSSDSignalSample Array[SIGNAL_ARRAY_SIZE]) の
+                    // 後のほうの長さを使い、別の構成の多重定義の仮引数の長さと違うと報告していた (CF0405)。
+                    if (fields.TryGetValue(field.Name, out ResolvedTypeName earlier)
+                        && (earlier != type || ArrayLength(fieldDeclarators[field.Name]) != ArrayLength(field)))
                     {
                         varying.Add(field.Name);
                     }
@@ -261,6 +265,10 @@ public sealed class ExpressionTypeBinder
 
         declarators = declaratorsByStruct.ToFrozenDictionary(StringComparer.Ordinal);
         return byStruct.ToFrozenDictionary(StringComparer.Ordinal);
+
+        // 配列の長さ。配列でないか、長さが分からなければ null。
+        static int? ArrayLength(VariableDeclaratorSyntax declarator)
+            => declarator.IsArray && declarator.TryGetArrayLength(out int length) ? length : null;
     }
 
     /// <summary>

@@ -141,6 +141,31 @@ public sealed class SymbolConstraintsTests
     }
 
     [Fact]
+    public void 否定していないどの値も項のシンボルと組にならなければ成り立たない()
+    {
+        // Unreal の GPUFastFourierTransform.usf の形。MIXED_RADIX == 1 の組は、SCAN_LINE_LENGTH の 2・4 をコンパイルしない。
+        // 16 を否定すると、残る 2・4 はどちらも MIXED_RADIX == 1 と組にならない。
+        // 残る値が 1 つの場合しか照らしておらず、成り立つと見ていた。
+        SymbolConstraints constraints = VariantSpace.ForValues("SCAN", [2, 4, 16])
+            .Union(VariantSpace.ForValues("MIX", [0, 1]))
+            .Union(new VariantSpace(
+                [],
+                [
+                    new VariantGroup([VariantValues.Atom("MIX", 1), VariantValues.Atom("SCAN", 2)], RequiresOne: false),
+                    new VariantGroup([VariantValues.Atom("MIX", 1), VariantValues.Atom("SCAN", 4)], RequiresOne: false),
+                ]))
+            .Constraints;
+        SymbolCondition mixed = SymbolCondition.Symbol(VariantValues.Atom("MIX", 1));
+        SymbolCondition not16 = SymbolCondition.Symbol(VariantValues.Atom("SCAN", 16), isDefined: false);
+
+        Assert.False(constraints.IsPossible(mixed.And(not16)));
+
+        // 組になる値が残れば成り立つ。
+        Assert.True(constraints.IsPossible(mixed));
+        Assert.True(constraints.IsPossible(SymbolCondition.Symbol(VariantValues.Atom("MIX", 0)).And(not16)));
+    }
+
+    [Fact]
     public void 先頭が無いことを求める分岐には同じ行の別のシンボルを足す()
     {
         // 既定の構成は MODE_A を定義している。#ifdef MODE_A の #else は MODE_B の構成でしか通らない。

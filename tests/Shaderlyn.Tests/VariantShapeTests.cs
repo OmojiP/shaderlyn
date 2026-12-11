@@ -1511,6 +1511,68 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 仮引数の型のマクロを条件で書き分け、本体の <c>#else</c> に <c>#error</c> を書いた関数を、定義ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSignalBufferEncoding.ush の <c>SampleCompressedMultiplexedSignals(FSSDTexture2D SignalBuffer0, …)</c> の形。
+    /// 単位の終わりを探すときに <c>#error</c> で諦め、型のマクロの定義の条件のシンボルの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 本体にerrorを含む関数も型のマクロの定義ごとに複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _UINT\n#ifdef _UINT\n#define TEX Texture2D<uint2>\n#else\n#define TEX Texture2D\n#endif\n"
+            + "float4 Sample(TEX t, int3 c)\n{\n#if defined(_UINT)\n    return float4(t.Load(c), 0, 0);\n#else\n    return t.Load(c);\n#endif\n#if defined(_UINT) && !defined(_UINT)\n#error bad\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Empty(compilation.ErrorConfigurations);
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("Sample ( Texture2D < uint2 > t", text, StringComparison.Ordinal);
+        Assert.Contains("Sample ( Texture2D t", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 仮引数の型のマクロを条件で書き分け、関数の頭の後ろで本体を書き分ける関数を、定義ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSpatialKernel.ush の <c>AccumulateSquare3x3Kernel(…, FSSDTexture2D SignalBuffer0, …)</c> の形。
+    /// 本体を <c>#if CONFIG_ENABLE_WAVE_BROADCAST</c> / <c>{ … }</c> / <c>#else</c> / <c>{ }</c> / <c>#endif</c> と書き分ける。
+    /// </remarks>
+    [Fact]
+    public void 本体を書き分ける関数も型のマクロの定義ごとに複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _UINT\n#pragma multi_compile _ _WAVE\n#ifdef _UINT\n#define TEX Texture2D<uint2>\n#else\n#define TEX Texture2D\n#endif\n"
+            + "float4 Sample(TEX t, int3 c)\n#ifdef _WAVE\n{\n    return float4(t.Load(c).xy, 0, 0);\n}\n#else\n{\n    return 0;\n}\n#endif\n"
+            + "float4 Other() { return 1; }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("Sample ( Texture2D < uint2 > t", text, StringComparison.Ordinal);
+        Assert.Contains("Sample ( Texture2D t", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ヘッダの最後の関数 (後ろにトークンが存在しない) も、型のマクロの定義ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSpatialKernel.ush の <c>AccumulateKernel</c> の形。単位の終わりの <c>}</c> の後ろにトークンが存在せず、終わりが見つからなかった。
+    /// </remarks>
+    [Fact]
+    public void ヘッダの最後の関数も型のマクロの定義ごとに複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _UINT\n#pragma multi_compile _ _TWICE\n#ifdef _UINT\n#define TEX Texture2D<uint2>\n#else\n#define TEX Texture2D\n#endif\n"
+            + "#include \"Lib.hlsl\"\nfloat4 F(TEX t) { return Sample(t, int3(0, 0, 0)); }\n",
+            ("Lib.hlsl", "float4 Sample(TEX t, int3 c)\n{\n    float4 v = 0;\n#ifdef _TWICE\n    v = 2;\n#endif\n    return v;\n}"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
     /// </summary>
     /// <remarks>

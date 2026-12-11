@@ -446,6 +446,17 @@ public sealed class SymbolConstraints
             {
                 (implied ??= []).Add(remaining!);
             }
+
+            // 否定していないどの値も、項が定義するシンボルと同時には定義されないなら、どれも定義できない。
+            // Unreal の GPUFastFourierTransform.usf の MIXED_RADIX == 1 と、SCAN_LINE_LENGTH の 16 〜 4096 を否定した項
+            // (残る 2・4・8 は、どれも MIXED_RADIX == 1 とは組にならない)。
+            if (open > 1
+                && _exclusivePairs.Count > 0
+                && group.All(symbol => term.Contains(new SymbolTerm(symbol, IsDefined: false))
+                                       || term.Any(other => other.IsDefined && other.Symbol != symbol && AreExclusive(symbol, other.Symbol))))
+            {
+                return true;
+            }
         }
 
         if (implied is null || _exclusivePairs.Count == 0)
