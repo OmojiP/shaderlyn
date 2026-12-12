@@ -2181,6 +2181,32 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 入れ子の領域の後ろに <c>if (…) { … } else</c> を書き、<c>#endif</c> の後ろの文を else の本体にする領域を、文ごと複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LayeredLitData.hlsl の <c>#if defined(_MAIN_LAYER_INFLUENCE_MODE)</c> / <c>#ifdef _INFLUENCEMASK_MAP</c> … <c>#endif</c> /
+    /// <c>if (influenceMask &gt; 0.0f) { … } else</c> / <c>#endif</c> / <c>{ … }</c> の形である。閉じた文の後ろに制御文の頭を書く形
+    /// (<c>ConditionalRegionScanner.IsControlHeadRegion</c>) の判定が、分岐の先頭の入れ子の領域で打ち切られ、
+    /// 外側の領域を並べず、2 つのキーワードの構成ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 入れ子の領域の後ろでelseで終わる領域を文ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _MODE\n#pragma multi_compile _ _MASK\n"
+            + "float F(float a, float b)\n{\n    float r;\n#if defined(_MODE)\n"
+            + "    #ifdef _MASK\n    float m = a;\n    #else\n    float m = 1.0;\n    #endif\n"
+            + "    if (m > 0.0)\n    {\n        r = a * m;\n    }\n    else\n#endif\n"
+            + "    {\n        r = b;\n    }\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(1, 2); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("if ( m > 0.0 ) { r = a * m ; } else { r = b ; }", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 同じ条件の 2 つの領域で、波括弧を開くマクロと閉じるマクロを書き分ける形を、外側の領域の中で組で数えることを検証する。
     /// </summary>
     /// <remarks>
