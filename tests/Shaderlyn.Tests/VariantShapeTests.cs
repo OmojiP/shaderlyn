@@ -2181,6 +2181,45 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 同じ条件の 2 つの領域で、波括弧を開くマクロと閉じるマクロを書き分ける形を、外側の領域の中で組で数えることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の Input.hlsl の <c>#if USE_CLUSTER_LIGHT_LOOP</c> の中の <c>#ifndef LIGHT_SHADOWS_NO_CBUFFER</c> / <c>CBUFFER_START(…)</c> / <c>#endif</c> と、
+    /// 同じ条件の <c>CBUFFER_END</c> の領域である。後ろの領域の最後のトークンを書かれたまま見ていたので、
+    /// <c>CBUFFER_END</c> (<c>};</c> に展開する) を識別子で終わると数え、外側を並べず、<c>_CLUSTER_LIGHT_LOOP</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 同じ条件の2つの領域で波括弧を開閉するマクロを書き分ける形を外側の中で組で数える()
+    {
+        const string header = """
+            #define CBUFFER_START(name) cbuffer name {
+            #define CBUFFER_END };
+            #if defined(_CLUSTER_LIGHT_LOOP)
+            #define USE_CLUSTER_LIGHT_LOOP 1
+            #else
+            #define USE_CLUSTER_LIGHT_LOOP 0
+            #endif
+            #if USE_CLUSTER_LIGHT_LOOP
+            float urp_ReflProbes_Count;
+            #ifndef LIGHT_SHADOWS_NO_CBUFFER
+            CBUFFER_START(urp_ReflectionProbeBuffer)
+            #endif
+            float4 urp_ReflProbes_BoxMax[4];
+            #ifndef LIGHT_SHADOWS_NO_CBUFFER
+            CBUFFER_END
+            #endif
+            #endif
+            """;
+
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _CLUSTER_LIGHT_LOOP\n#include \"Input.hlsl\"\nfloat4 Frag() : SV_Target { return 0; }\n",
+            ("Input.hlsl", header));
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+    }
+
+    /// <summary>
     /// 条件付きで定義したマクロを、入れ子の条件や <c>#define</c> の本体で見るだけの領域を並べることを検証する。
     /// </summary>
     /// <remarks>
