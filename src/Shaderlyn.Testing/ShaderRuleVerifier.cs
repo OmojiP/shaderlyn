@@ -95,26 +95,16 @@ public sealed class ShaderRuleVerifier
         return this;
     }
 
-    /// <summary>解析する環境を指定する。</summary>
-    /// <param name="environment">
-    /// 設定ファイルの <c>environment</c> と同じ名前: <c>unity</c> / <c>hlsl</c> (汎用の HLSL) / <c>unreal</c> / <c>glsl</c> / <c>godot</c> / <c>slang</c> / <c>wgsl</c>。
-    /// </param>
-    /// <returns>自分自身。続けて呼べる。</returns>
+    /// <summary>CLI と同じ名前で解析環境を指定する。</summary>
+    /// <param name="environment"><c>unity</c>、<c>hlsl</c>、<c>unreal</c>、<c>glsl</c>、<c>godot</c>、<c>slang</c>、<c>wgsl</c> のいずれか。</param>
+    /// <returns>続けて設定を指定できる同じインスタンス。</returns>
     /// <remarks>
-    /// <para>
-    /// 指定しない場合は、<see cref="Analyze"/> に渡したパスの拡張子で決める
-    /// (<c>.usf</c>・<c>.ush</c> は Unreal Engine、<c>.slang</c> は Slang、<c>.vert</c>・<c>.frag</c>・<c>.glsl</c> などは GLSL、
-    /// <c>.gdshader</c> は Godot、<c>.wgsl</c> は WGSL、それ以外は Unity)。設定ファイルを置かずに CLI でファイルを直接指定した場合と同じ環境である。
-    /// <c>.mesh</c> は Unity のメッシュのアセットと同じ拡張子なので、CLI と同じく Unity になる。GLSL として確かめる場合は <c>glsl</c> を指定する。
-    /// Unreal Engine は、C++ のシェーダーの登録を読まず、エンジンの設定も既定のまま解析する (取り込むヘッダは <see cref="AddInclude"/> で与える)。
-    /// <c>.hlsl</c> は Unity の HLSL として扱うので、汎用の HLSL として確かめる場合は <c>hlsl</c> を指定する。
-    /// </para>
-    /// <para>
-    /// Unity 以外の環境では、ファイル全体を 1 つのコンパイル単位にし、定義済みのマクロは置かない
-    /// (<see cref="WithPredefinedMacros"/> で指定できる)。CLI で設定ファイルを置かずに解析した場合と同じである。
-    /// </para>
+    /// 省略時は <see cref="Analyze"/> に渡したパスの拡張子で、設定なしの CLI と同じ環境を選ぶ。
+    /// <c>.hlsl</c> は Unity として扱う。汎用 HLSL は <c>hlsl</c>、<c>.mesh</c> を GLSL として解析する場合は <c>glsl</c> を指定する。
+    /// Unity 以外ではファイル全体が 1 コンパイル単位となり、定義済みマクロは <see cref="WithPredefinedMacros"/> で指定する。
+    /// Unreal の C++ の登録とエンジン設定は読み込まない。ヘッダは <see cref="AddInclude"/> で指定する。
     /// </remarks>
-    /// <exception cref="ArgumentException">知らない環境の名前。</exception>
+    /// <exception cref="ArgumentException">指定した環境名に対応していない。</exception>
     public ShaderRuleVerifier WithEnvironment(string environment)
     {
         ArgumentNullException.ThrowIfNull(environment);

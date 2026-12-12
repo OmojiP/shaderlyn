@@ -9,27 +9,11 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// エンジンとプロジェクトの C++ から、ビルドのときに生成される uniform buffer の宣言(<c>/Engine/Generated/UniformBuffers/&lt;名前&gt;.ush</c>、<c>GeneratedUniformBuffers.ush</c>、<c>GeneratedInstancedStereo.ush</c>) を作る。
-/// </summary>
+/// <summary>Unreal Engine がコンパイル時に生成する uniform buffer のヘッダを、エンジンとプロジェクトの C++ から生成する。</summary>
 /// <remarks>
-/// <para>
-/// エンジンは C++ の <c>BEGIN_GLOBAL_SHADER_PARAMETER_STRUCT</c> などで書いた構造体から、コンパイルの直前に宣言を作る
-/// (UE 5.5 の <c>ShaderParameters.cpp</c> の <c>CreateHLSLUniformBufferDeclaration</c>)。ディスクには無いので、
-/// それを使うシェーダーは宣言が揃わず、宣言の検査ができなかった。同じ C++ を読んで宣言を作る。
-/// </para>
-/// <para>
-/// C++ のマクロは、Shaderlyn のプリプロセッサで、ファイルの中で定義された順に展開する。
-/// View のメンバーはマクロの表 (<c>VIEW_UNIFORM_BUFFER_MEMBER_TABLE</c>) で書かれ、表の中のマクロは
-/// View と InstancedView で定義し直されている。<c>SHADER_PARAMETER</c> などは定義せずに残し、それを拾う。
-/// <c>#if</c> はすべての分岐を読む (どれかの構成にあるメンバーは、宣言されているものとする)。<c>#include</c> は読まない。
-/// </para>
-/// <para>
-/// 作る宣言は、エンジンのものと同じ名前 (<c>View_TranslatedWorldToClip</c> の cbuffer のメンバーと、
-/// <c>View.TranslatedWorldToClip</c> で参照できる構造体) を持つ。エンジンは前処理の後に <c>View.X</c> を <c>View_X</c> へ
-/// 文字列で置き換えるが (<c>CleanupUniformBufferCode</c>)、Shaderlyn は置き換えずに解析するので、構造体の変数として宣言する。
-/// 定数バッファの詰め物 (<c>Padding</c>) とバインドレスの名前は作らない (名前の検査に要らない)。
-/// </para>
+/// 生成対象はディスクに存在しない <c>/Engine/Generated/UniformBuffers/&lt;名前&gt;.ush</c>、<c>GeneratedUniformBuffers.ush</c>、<c>GeneratedInstancedStereo.ush</c>。
+/// 構成ごとのメンバーを含めるために <c>#if</c> の全分岐を解析する。<c>#include</c> の展開は省略する。
+/// エンジンの <c>CleanupUniformBufferCode</c> による <c>View.X</c> から <c>View_X</c> への置換は行わないため、構造体の変数と cbuffer メンバーの両方を宣言する。
 /// </remarks>
 public static partial class UnrealUniformBufferGenerator
 {

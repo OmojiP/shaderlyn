@@ -11,25 +11,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// エントリポイントから、そのステージで使用できない機能 (<c>discard</c>・<c>clip</c>・微分・LOD を指定しないサンプリング) に届くものを報告する
-/// (HLSL は HL0356、Slang は SG0365)。
-/// </summary>
+/// <summary>エントリポイントから直接または間接に使用される、ステージで禁止された破棄・微分・暗黙 LOD の命令を報告する。</summary>
 /// <remarks>
-/// <para>
-/// 誤りになる条件は、FXC・DXC 1.8・slangc 2026.19 にステージごとにコンパイルさせて決めた (2026-11-24)。コンパイラで条件が違うので、規則を分けている。
-/// </para>
-/// <list type="bullet">
-/// <item><c>discard</c> と <c>clip</c>: ピクセルシェーダー以外のどのステージでも誤り (FXC の X4532、DXC の「Opcode Discard not valid」、slangc の E36107・E36100)</item>
-/// <item>微分 (<c>ddx</c>・<c>ddy</c>・<c>fwidth</c> など): 頂点・ジオメトリ・ハル・ドメインのシェーダーで誤り。HLSL はコンピュートシェーダーでも FXC が誤りにする
-///   (DXC はシェーダーモデル 6.6 から使用できるので見ない)。slangc はレイトレーシングとメッシュのステージでは通す</item>
-/// <item>LOD を指定しないサンプリング (<c>Sample</c>・<c>SampleBias</c>・<c>SampleCmp</c>・<c>CalculateLevelOfDetail</c>、DX9 の <c>tex2D</c> など):
-///   HLSL だけ。条件は微分と同じ。slangc はどのステージでも通す (LOD を補う)</item>
-/// </list>
-/// <para>
-/// エントリポイントのステージは、<c>[shader("…")]</c> の属性と環境が読んだエントリポイントで決める (<see cref="SystemValueSemanticAnalyzer.EntryFunctions"/>)。
-/// エントリポイントと、そこから呼び出しをたどって届く関数の本体を見る。HLSL は使用した箇所に、Slang は slangc と同じくエントリポイントの名前に報告する。
-/// </para>
+/// 判定条件は FXC、DXC 1.8、slangc 2026.19 の実測に基づく。HLSL (HL0356) は使用箇所、Slang (SG0365) はエントリポイント名に報告する。
+/// FXC ではコンピュートシェーダーの微分と暗黙 LOD も対象になる。slangc は暗黙 LOD を補い、レイトレーシングとメッシュのステージでは微分も受理する。
 /// </remarks>
 internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 {
@@ -117,27 +102,10 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>その箇所が、このエントリポイントからのどの呼び出しでも通らない分岐の中にあるかを判定する。</summary>
-    /// <param name="node">報告しようとしている箇所。</param>
-    /// <param name="function">その箇所を含む関数。</param>
-    /// <param name="callSites">エントリポイントから届く関数の中の、関数ごとの呼び出し。</param>
-    /// <returns>どの呼び出しでも通らなければ <see langword="true"/>。</returns>
+    /// <summary>エントリポイントから到達するすべての呼び出しで実行されない分岐かを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// 仮引数 1 つを条件にした三項演算子と <c>if</c> の片側で、どの呼び出しもその仮引数に定数を渡して通らない側なら、報告しない。
-    /// FXC は、定数の実引数で通らない側を最適化で消してから命令にするので、その側の SampleBias などを誤りにしない
-    /// (Windows SDK 10.0.22621 の fxc で確認した。<c>useLod ? t.SampleLevel(...) : t.SampleBias(...)</c> を頂点シェーダーで
-    /// <c>true</c> を渡して呼ぶと通り、既定の <c>false</c> や実行時に決まる値を渡すと X4532 になる)。
-    /// </para>
-    /// <para>
-    /// HDRP の LayeredLitData.hlsl の <c>GetBlendMask(layerTexCoord, vertexColor, bool useLodSampling = false, float lod = 0)</c> は、
-    /// 頂点の変位 (LayeredLitDataDisplacement.hlsl) から <c>true</c> で呼ばれ、<c>useLodSampling ? SAMPLE_UVMAPPING_TEXTURE2D_LOD(...) : SAMPLE_UVMAPPING_TEXTURE2D(...)</c> の
-    /// 後ろの側 (HDRP では SampleBias になる) は通らない。
-    /// </para>
-    /// <para>
-    /// 条件は、仮引数そのものか、その否定 (<c>!</c>) に限る。実引数は <c>true</c>・<c>false</c>・整数のリテラル (省略した場合は既定値) に限る。
-    /// 関数の中で仮引数に代入していれば、判断しない。呼び出しが 1 つも見つからない関数 (エントリポイント) も判断しない。
-    /// </para>
+    /// FXC は定数の実引数により到達しない分岐を、ステージの制約に違反する命令の生成前に削除する。
+    /// <c>if</c> と三項演算子で、条件が書き換えられていない仮引数またはその否定であり、すべての呼び出しで定数または定数の既定値を使用する場合に判定する。
     /// </remarks>
     private static bool IsInBranchNotTaken(
         ShaderSyntaxNode node,

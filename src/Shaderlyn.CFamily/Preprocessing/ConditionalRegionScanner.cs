@@ -839,26 +839,15 @@ internal static class ConditionalRegionScanner
     /// <param name="End">分岐の終わり (次の分岐の指令の <c>#</c> の位置)。</param>
     private readonly record struct RegionBranch(int Directive, int Start, int End);
 
-    /// <summary>内側の領域が、どの分岐でも括弧の増え方が同じで、その数が 0 でないかを調べる。</summary>
+    /// <summary>全分岐で括弧の増減が同じ非ゼロの値になる入れ子の領域を取得する。</summary>
     /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="hash">領域の <c>#if</c> の <c>#</c> の位置。</param>
-    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <returns>その形であれば、括弧の増え方。そうでなければ <see langword="null"/>。</returns>
+    /// <param name="hash">領域を開く <c>#</c> の位置。</param>
+    /// <param name="end">対応する <c>#endif</c> の次の行。</param>
+    /// <param name="macros">マクロ展開後の形を取得する関数。</param>
+    /// <returns>全分岐に共通する括弧の増減。該当しなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 呼び出す関数の名前だけを書き分ける領域 (HDRP の LitBuiltinData.hlsl の <c>#ifndef LAYERED_LIT_SHADER</c> / <c>ComputeLayerTexCoord(</c> /
-    /// <c>#else</c> / <c>ComputeLayerTexCoord0(</c> / <c>#endif</c> の後ろに実引数が続く形) は、それだけでは構文の単位で閉じていない。
-    /// どの分岐を選んでも <c>(</c> が 1 つ増えるので、外側の分岐が残りの実引数と <c>)</c> を含んでいれば、外側の分岐は閉じている。
-    /// 以前は内側が閉じていないので外側も並べず (<c>#ifdef _EMISSIVE_COLOR_MAP</c>)、構成ごとに展開していた。
-    /// </para>
-    /// <para>
-    /// 内側の領域そのものは、処理するときに、条件が構成によらない場合は分岐を 1 つ選び、構成による場合は文ごと複製して並べる (条件の巻き上げ)。
-    /// </para>
-    /// <para>
-    /// 次のものは対象にしない: <c>#else</c> が存在しない (選ばれない場合は括弧が増えない)、括弧が増えない (分岐の中で文が切れているかを外側から判定できない)、
-    /// 並べられない入れ子の条件や、<c>#define</c>・<c>#include</c> などの指令を含む (<see cref="ReadBranches"/>)。
-    /// </para>
+    /// 分岐ごとに <c>f(</c> と <c>g(</c> を書き、共通の引数と <c>)</c> を後に置く形では、外側の分岐全体で括弧が閉じる。
+    /// <c>#else</c> がなければ領域を選ばない構成もあるため、増減は共通にならない。分岐内の指令や複雑な入れ子の制限は <see cref="ReadBranches"/> を参照。
     /// </remarks>
     private static ShiftingRegion? TryReadShiftingRegion(
         ImmutableArray<ShaderSyntaxToken> tokens,

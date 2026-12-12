@@ -6,32 +6,29 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>1 つの <c>#include</c> を展開した結果。</summary>
-/// <remarks>展開は「出力」だけでなく「状態の変化」も生む。マクロ表・<c>#pragma</c>・診断・条件付きの範囲まで含めて覚えておかないと、使い回したときに続きの展開が変わってしまう。</remarks>
-/// <param name="Tokens">出力へ足したトークン。</param>
-/// <param name="MacroChanges">変わったマクロ。値が <see langword="null"/> のものは <c>#undef</c> された名前。</param>
-/// <param name="ConditionallyDefined">条件の中で定義された名前。</param>
-/// <param name="Pragmas">足された <c>#pragma</c>。</param>
-/// <param name="Diagnostics">展開中に報告された診断。</param>
-/// <param name="ConditionalRegions">条件付きで残した範囲。開始位置は、この展開が出したトークンの先頭からの相対値。</param>
-/// <param name="ConditionalIdentifiers">条件で参照された名前。</param>
-/// <param name="SkippedIdentifiers">非活性領域に現れた名前。</param>
-/// <param name="ExpandedRootMacros">
-/// この展開の中で使われた、解析しているファイルが条件付きで定義したマクロの名前。取り込みの結果を使い回したときも、並べてよかったかを判断できるようにするために覚える。
-/// </param>
-/// <param name="DeclinedBothBranchSymbols">両方の分岐を残せなかったシンボル。</param>
-/// <param name="BothBranchDeclines">両方の分岐を残せなかった理由。</param>
-/// <param name="MergedSymbols">両方の分岐を並べた条件のシンボル。</param>
-/// <param name="MergedRegions">両方の分岐を並べた領域。</param>
-/// <param name="KeywordRegions">構成によって結果が変わった連なり。</param>
-/// <param name="MacroAffectingSymbols">分岐でマクロ表か取り込みを変えたキーワード。</param>
-/// <param name="MacroKeywordChanges">マクロと、それを分岐で定義・削除したキーワードの組。</param>
-/// <param name="UnknownMacroSources">どのキーワードで変わるのか分からない連なりで定義・削除されたマクロ。</param>
-/// <param name="CodeIdentifiers">コードに現れた識別子。使い回すときに、その時点のマクロの記録で数え直す。</param>
-/// <param name="HeaderDefinitionChanges">変えた、ヘッダの条件付きの定義。<see langword="null"/> は削除。順に当て直す。</param>
-/// <param name="MergedMacros">並べた分岐で定義したマクロと、その条件のシンボル。</param>
-/// <param name="MergedMacroConflicts">並べた分岐のマクロがコードで使われたシンボル。</param>
-/// <param name="Includes">この展開の中で現れた <c>#include</c>。</param>
+/// <summary><c>#include</c> の展開結果と、キャッシュから再適用する前処理の状態変更。</summary>
+/// <param name="Tokens">出力に追加したトークン。</param>
+/// <param name="MacroChanges">マクロの変更。<see langword="null"/> は削除。</param>
+/// <param name="ConditionallyDefined">条件付きで定義された名前。</param>
+/// <param name="Pragmas">展開中の <c>#pragma</c>。</param>
+/// <param name="Diagnostics">展開中の診断。</param>
+/// <param name="ConditionalRegions">展開の先頭からの相対位置で表した条件付き範囲。</param>
+/// <param name="ConditionalIdentifiers">条件で参照した識別子。</param>
+/// <param name="SkippedIdentifiers">非活性領域の識別子。</param>
+/// <param name="ExpandedRootMacros">展開で使用した解析対象ファイルの条件付きマクロ。再適用時に分岐を並べられるか再判定する。</param>
+/// <param name="DeclinedBothBranchSymbols">両分岐を残せなかった条件のシンボル。</param>
+/// <param name="BothBranchDeclines">両分岐を残せなかった理由。</param>
+/// <param name="MergedSymbols">両分岐を並べた条件のシンボル。</param>
+/// <param name="MergedRegions">両分岐を並べた領域。</param>
+/// <param name="KeywordRegions">構成によって結果が変わる <c>#if</c> から <c>#endif</c> までの領域。</param>
+/// <param name="MacroAffectingSymbols">マクロ定義や取り込みを切り替えたキーワード。</param>
+/// <param name="MacroKeywordChanges">マクロと、その定義・削除を切り替えたキーワードの組。</param>
+/// <param name="UnknownMacroSources">定義・削除を切り替えたキーワードを特定できないマクロ。</param>
+/// <param name="CodeIdentifiers">コードの識別子。再適用時のマクロの記録で数え直す。</param>
+/// <param name="HeaderDefinitionChanges">順に再適用するヘッダの条件付き定義。<see langword="null"/> は削除。</param>
+/// <param name="MergedMacros">並べた分岐で定義したマクロと、その分岐の条件のシンボル。</param>
+/// <param name="MergedMacroConflicts">並べた分岐のマクロがコードで使用されたシンボル。</param>
+/// <param name="Includes">展開中の <c>#include</c>。</param>
 /// <param name="ResolvedIncludes">解決できた取り込み先のパス。</param>
 /// <param name="UnresolvedIncludes">解決できなかった取り込みのパス。</param>
 public sealed record IncludeExpansion(

@@ -7,23 +7,8 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang のジェネリックの仮引数の書き方を検査する (SG0358)。インターフェイスの要件の初期値 (SG0101) と、型引数を書かないジェネリックの型 (SG0358) も見る。</summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>型を書かない値の仮引数 (<c>let N</c>。E30625) と、整数・列挙型・bool でない型の値の仮引数 (<c>let F : float</c>。E30624)</item>
-/// <item>制約に書けない型 (<c>&lt;D : int&gt;</c>・<c>where D : int</c>・構造体の名前。E30401)。値の仮引数の場合は let と書く</item>
-/// <item>制約の型引数が、後ろの仮引数を指すもの (<c>&lt;Foo : IFoo&lt;T&gt;, T : IFloat&gt;</c>。E30117)</item>
-/// <item>extension の型の仮引数のうち、拡張する型に出てこないもの (<c>extension&lt;T&gt; int</c>。E30855)</item>
-/// <item>インターフェイスの static const の要件の初期値 (E30623。SG0101)</item>
-/// <item>型引数を書かない Buffer・Tuple と、既定の型引数の無い利用者のジェネリックの型 (E30408)</item>
-/// <item>利用者のジェネリックの型の型引数の数 (E30441・E39999) と、空の <c>Buffer&lt;&gt;</c> (E30441)</item>
-/// <item>利用者のジェネリックの型の、型の仮引数に書いた数のリテラルか true・false で始まる値 (<c>Check&lt;2 + 2&gt;</c>。E30060)</item>
-/// <item>可変長の並びの後ろの仮引数 (<c>&lt;each T, U&gt;</c>。E30522) と、後ろの仮引数を指す既定の値 (<c>&lt;A = B, B = int&gt;</c>。E30122)</item>
-/// <item>where の左の組み込みの型 (<c>where int : IInteger</c>。E30402)、== の右のインターフェイス (E30404)、nonempty(…) の対象 (E30413・E30416)</item>
-/// <item>インターフェイスの extension (<c>extension IFoo</c>。E30852)</item>
-/// </list>
-/// 構文解析はジェネリックの仮引数と where を構文木に残さないので、トークンの並びを読む。
-/// </remarks>
+/// <summary>Slang のジェネリックの仮引数・制約・型引数と、インターフェイス要件の初期値を検査する。</summary>
+/// <remarks>ジェネリックの仮引数と <c>where</c> は構文木に残らないため、トークン列を解析する。</remarks>
 internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
 {
     /// <summary>ジェネリックの仮引数 1 つ。</summary>

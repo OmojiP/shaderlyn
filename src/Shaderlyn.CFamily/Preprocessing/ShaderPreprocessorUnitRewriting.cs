@@ -389,27 +389,15 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>単位の終わりを探す。関数の頭の括弧が閉じた後の、本体の <c>}</c> か <c>;</c> の次である。</summary>
+    /// <summary>条件を巻き上げる関数や文の終端を探す。</summary>
     /// <param name="tokens">トークン列。</param>
-    /// <param name="start">単位の始まり。</param>
-    /// <param name="directive">書き換える領域を始めた指令名のトークン。</param>
-    /// <param name="selections">処理した並べない領域の、通った分岐 (<see cref="TryRewriteEnclosingUnit"/>)。その領域は、通った分岐だけを数える。</param>
-    /// <returns>単位の次の位置。見つからなければ <see langword="null"/>。</returns>
+    /// <param name="start">単位の開始位置。</param>
+    /// <param name="directive">書き換える領域の開始指令。</param>
+    /// <param name="selections">分岐を並べない領域で選択済みの分岐。</param>
+    /// <returns>終端の次の位置。見つからなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>指令の行は数えない。書き分けた分岐の括弧も数えるので、分岐ごとに開き方の違う書き方では見つからない。</para>
-    /// <para>
-    /// 文の後ろに <c>else</c> が続くときは、<c>if</c> の文がまだ続いている。
-    /// HDRP の LightEvaluation.hlsl は、<c>if (…) { … } else</c> までを <c>#if</c> で書き分け、<c>#endif</c> の後ろに次の <c>if</c> の文を書く。
-    /// 最初の <c>}</c> で切ると、単位が領域の途中で終わって書き換えられなかった。
-    /// </para>
-    /// <para>
-    /// <b>書き換える領域の中で文が終わっても、その領域の <c>#endif</c> までは単位を切らない。</b>
-    /// 関数の本体だけを書き分ける形 (<c>f(…)</c> / <c>#if A</c> / <c>{ … }</c> / <c>#else</c> / <c>{ … }</c> / <c>#endif</c>) は、最初の分岐の <c>}</c> で関数が終わる。
-    /// 閉じた文の後ろに制御文の頭を書く形 (<c>#if A</c> / <c>x = 0; if (x)</c> / <c>#endif</c> / <c>{ … }</c>) は、最初の分岐の中に文の切れ目がある。
-    /// どちらも、そこで切ると単位が領域の途中で終わる。領域の中で文が続けば (後ろにコードがあれば)、切れ目は取り消す。
-    /// ほかの領域の中の切れ目は今までどおりに切る。後ろの別の <c>#if</c> の中で文が終わる形 (Unreal の ReflectionEnvironmentComposite.ush) は、
-    /// その領域の途中で切ったまま書き換え、残りの指令は元のファイルの続きとして処理する。
-    /// </para>
+    /// <c>else</c> が続く場合は同じ文として扱う。書き換え対象の領域とその入れ子では、文が閉じても対象領域の <c>#endif</c> まで終端を延期する。
+    /// その前にコードが続けば候補を取り消す。別の領域で文が閉じた場合、後続の指令は元のファイルの続きとして処理する。
     /// </remarks>
     private static int? FindRewriteUnitEnd(
         ImmutableArray<ShaderSyntaxToken> tokens, int start, ShaderSyntaxToken directive, Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections)

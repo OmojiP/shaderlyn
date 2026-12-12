@@ -440,29 +440,14 @@ public sealed partial record UnrealOptions
         => classes.GetValueOrDefault(UnrealShaderClasses.ClassKey(className))
            ?? classes.GetValueOrDefault(UnrealShaderClasses.BareClassName(className));
 
-    /// <summary>同じ単位を登録したクラスの、定義するマクロとパーミュテーションを合わせる。</summary>
-    /// <param name="classes">クラス。見つからなかったクラスは <see langword="null"/>。</param>
-    /// <param name="comparedValues">
-    /// 値の分からないマクロについて、シェーダーが比べている整数を返すもの。比べていなければ空を返す。
-    /// </param>
-    /// <param name="hasFallback">シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いているかを返すもの (<see cref="HasFallbackDefinition(SourceText, Lazy{ImmutableArray{string}}, string)"/>)。</param>
-    /// <returns>どのクラスでも同じ値のマクロと、それ以外を構成の軸にした空間。</returns>
+    /// <summary>同じコンパイル単位を登録するクラスのマクロとパーミュテーションを統合する。</summary>
+    /// <param name="classes">登録クラス。<see langword="null"/> は特定できなかったクラス。</param>
+    /// <param name="comparedValues">値が不明なマクロとシェーダーが比較する整数を取得する関数。比較がなければ空を返す。</param>
+    /// <param name="hasFallback"><c>#ifndef</c> でシェーダーがマクロの既定値を定義するかを返す関数。</param>
+    /// <returns>値が確定するマクロと、構成で変わる値を表す構成空間。</returns>
     /// <remarks>
-    /// <para>
-    /// 値が 1 つに決まるマクロは定義し、決まらないものは構成の軸にする。
-    /// 構成の軸にしたマクロは、両方の分岐を読む (値が分かっていれば、その値のそれぞれを読む)。
-    /// どのクラスも定義しないマクロは定義しない。エンジンもそのマクロを定義しないからである。
-    /// </para>
-    /// <para>
-    /// コンパイラのフラグは、エンジンが定義するマクロにする (<see cref="CompilerFlagMacros"/>)。
-    /// </para>
-    /// <para>
-    /// 値の分からないマクロは、シェーダーが比べている整数を値にする。
-    /// <c>#if RESOURCE_TYPE == 0</c> / <c>#elif RESOURCE_TYPE == 1</c> と書き分けたマクロを、
-    /// 定義されているか・いないかの軸にすると、どの比べ方も同じ条件 (定義されている) で読み、
-    /// 分岐ごとの定義を「定義し直し」(CF0004) と報告していた (Unreal の <c>ClearReplacementShaders.usf</c>)。
-    /// 比べていなければ、定義されているか・いないかの軸にする (<c>#if NAME</c> の書き方)。
-    /// </para>
+    /// 値が不明なマクロは、比較式に現れる整数ごとに構成を分ける。定義の有無だけで扱うと、異なる整数を比較する分岐を同時に解析し、CF0004 を誤って報告する。
+    /// 整数との比較がなければ定義の有無を軸にする。コンパイラのフラグは <see cref="CompilerFlagMacros"/> でマクロに変換する。
     /// </remarks>
     internal static (ImmutableDictionary<string, string> Macros, VariantSpace Variants) MergeClasses(
         ImmutableArray<UnrealShaderClass?> classes,

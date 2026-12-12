@@ -494,28 +494,15 @@ internal sealed partial class ShaderPreprocessor
         return outermost;
     }
 
-    /// <summary>並べなかった領域の条件が見る、並べた分岐で定義したマクロを、この木で定義されているとして扱うかを、定義の条件から決める。</summary>
-    /// <param name="defined">そのマクロが定義されている条件 (<see cref="GetDefinedCondition"/>)。</param>
-    /// <returns>定義されているとして扱うなら <see langword="true"/>。決められなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 並べた分岐の <c>#define</c> は、マクロ表ではどの構成にも反映される。
-    /// 並べなかった領域がマクロ表で分岐を選ぶと、定義が存在しない構成でも定義がある側を通る。
-    /// そのため、定義の条件のシンボルを並べ直していた (<see cref="NoteMergedMacroConditionUse"/>)。並べ直すと、そのシンボルのほかの領域もすべて並べなくなる。
-    /// HDRP の LitData.hlsl は <c>#ifdef _DETAIL_MAP</c> の中で <c>_DETAIL_MAP_IDX</c> を定義し、LitDataIndividualLayer.hlsl が関数の本体の <c>#ifdef _DETAIL_MAP_IDX</c> で使用する。
-    /// 最初の展開では、その領域が DOTS インスタンシングのときだけマクロになるマテリアルのプロパティを使用するので並べられず、<c>_DETAIL_MAP</c> を並べ直していた。
-    /// DOTS インスタンシングを並べ直した次の展開では並べられる領域なのに、<c>_DETAIL_MAP</c> の領域はすべて並ばなかった。
-    /// </para>
-    /// <para>
-    /// 定義の条件のシンボルを、この領域で、巻き上げで補えない理由で並べなかったと記録した (<see cref="_firmDeclineSites"/>) 場合だけ、既定の構成の側を選ぶ。
-    /// そのシンボルを有効にした構成は、別に展開する。この木は、キーワードを直接書いた <c>#ifdef</c> と同じく、既定の構成の値で分岐を選べばよい。
-    /// 記録していないシンボルを既定の値に決めると、そのシンボルを有効にした構成で、選ばなかった側がどの木にも載らない。
-    /// ほかの領域で並べなかった記録は根拠にしない。HDRP の ShaderPassForward.hlsl の <c>#if defined(_WRITE_TRANSPARENT_MOTION_VECTOR)</c> を、別の領域で <c>_SURFACE_TYPE_TRANSPARENT</c> を並べなかった記録をもとに選ぶと、
-    /// <c>_SURFACE_TYPE_TRANSPARENT</c> を並べたまま残し、既定の構成で VertMesh.hlsl の構造体のメンバーが存在しない (CF0313) と誤って報告した。
-    /// 今いる並べた分岐の条件から値が決まるシンボルは、その値で読む。
-    /// </para>
-    /// </remarks>
+    /// <summary>並べなかった領域で、並べた分岐のマクロが定義済みかを判定する。</summary>
+    /// <param name="defined">マクロの定義条件。</param>
     /// <param name="at">領域の指令名のトークン。</param>
+    /// <returns>定義の有無。確定できなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// マクロ表には並べた分岐の <c>#define</c> が全構成に反映されるため、定義条件を周囲の条件で絞る。
+    /// それでも値が決まらないシンボルは、この領域で巻き上げできず構成別に展開する記録がある場合だけ、既定の値を使用する。
+    /// 他の領域の記録で値を決めると、未選択の分岐がどの構文木にも残らない場合がある。
+    /// </remarks>
     private bool? ChooseByDefinitionCondition(SymbolCondition defined, ShaderSyntaxToken at)
     {
         SymbolCondition current = CurrentCondition;
@@ -1052,24 +1039,10 @@ internal sealed partial class ShaderPreprocessor
             _ => false,
         };
 
-    /// <summary>その領域が、並べた分岐の中で最初に取り込んだヘッダを、もう一度取り込んだときのインクルードガードかを判定する。</summary>
-    /// <param name="directive">指令名のトークン。</param>
-    /// <param name="start">領域の開始位置 (最初の分岐の先頭)。</param>
-    /// <param name="end">領域の終了位置 (<c>#endif</c> の行の次)。</param>
-    /// <returns>インクルードガードの場合は <see langword="true"/>。</returns>
+    /// <summary>両分岐を並べた領域で初めて取り込んだヘッダの、再取り込みのインクルードガードかを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// インクルードガードの領域は、取り込みを切り替えていても、コードで使用するマクロを書き分けていても並べる。
-    /// 最初の取り込みが並べた分岐 (<c>#if defined(DEBUG_DISPLAY)</c>) の中にあると、2 度目の取り込みのガードの条件は
-    /// 「最初の取り込みが無かった構成」(<c>!DEBUG_DISPLAY</c>) になる。中身は最初の取り込みと同じ記述なので、
-    /// 中で定義するマクロも同じ本体になり、2 つの取り込みの定義を合わせると、どの構成でも同じ定義になる (<see cref="IsSameInEveryConfiguration"/>)。
-    /// 以前は、取り込みを切り替える領域 (<c>RegionSwitchesIncludes</c>) として並べず、ヘッダの中のほかの領域もすべて並べなかった
-    /// (URP の DebuggingCommon.hlsl が <c>DEBUG_DISPLAY</c> の中で取り込む Debug.hlsl、GlobalIllumination.hlsl、RealtimeLights.hlsl)。
-    /// </para>
-    /// <para>
-    /// 次の形に限る: ファイルの最初の指令が <c>#ifndef NAME</c>、その次の行が <c>#define NAME</c>、対応する <c>#endif</c> の後ろにトークンが存在しない、
-    /// <c>NAME</c> の定義はどれもこのファイルのもの。解析しているファイルは対象にしない (取り込まれるヘッダではない)。
-    /// </para>
+    /// 再取り込みでは、初回に取り込まなかった構成に同じ定義が追加される。このため、ガード内に取り込みや使用中のマクロ定義があっても両分岐を並べられる。
+    /// 対象は、先頭の <c>#ifndef NAME</c> に <c>#define NAME</c> が続き、対応する <c>#endif</c> が末尾にあるヘッダ。同名の定義はすべてそのヘッダに由来する必要がある。
     /// </remarks>
     private bool IsReincludedGuardRegion(ShaderSyntaxToken directive, int start, int end)
     {

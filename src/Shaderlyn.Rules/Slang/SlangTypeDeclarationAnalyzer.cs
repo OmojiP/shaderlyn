@@ -7,22 +7,8 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の型の宣言と、その使い方を検査する。class の作り方 (SG0346)、継承と override (SG0347)、property と __subscript (SG0348)。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>SG0346: <c>new</c> を書かない class の作成 (<c>MyClass()</c>・<c>(MyClass)4</c>。E30066)</item>
-/// <item>SG0347: 2 つ以上の構造体からの継承と、最初でない構造体の基底 (E30820)。インターフェイスの既定の実装と同じ名前のメソッドの <c>override</c> の書き忘れ (E30853) と、
-/// 基底に同じ名前と仮引数の数のメソッドが無い <c>override</c> (E30854)。構造体と class の間の継承と <c>#lang 2026</c> の構造体の継承 (E30811・E30814)、
-/// インターフェイスの要件の <c>override</c> (E30312)、<c>[COM]</c> のインターフェイスの継承 (E31124・E31126)</item>
-/// <item>SG0101: インターフェイスの <c>__init</c> と property の要件の本体 (E30317)、<c>[COM]</c> のインターフェイスの associatedtype (E31122)</item>
-/// <item>SG0301: <c>as</c> の右のインターフェイス (E30302) と、制約の無いジェネリックの型の値の <c>is</c> (E30301)</item>
-/// <item>SG0348: <c>-&gt;</c> で戻り値の型を書かない <c>__subscript</c> (E30901)。property の <c>get</c> などの仮引数 (E31112)、<c>set</c> の 2 つ以上の仮引数 (E31108)、
-/// 型を書かない仮引数 (E30621)、property の型と違う <c>set</c> の仮引数の型 (E31109)、インターフェイスの accessor の片方だけの既定の実装 (E30318)</item>
-/// </list>
-/// 構文解析は <c>new</c>・<c>property</c>・<c>__subscript</c> を構文木に残さないので、トークンの並びを読む。
-/// </remarks>
+/// <summary>Slang の型宣言、継承とオーバーライド、クラスの生成、型の検査と変換を検査する。</summary>
+/// <remarks><c>new</c>・<c>property</c>・<c>__subscript</c> は構文木に残らないため、トークン列を解析する。</remarks>
 internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>

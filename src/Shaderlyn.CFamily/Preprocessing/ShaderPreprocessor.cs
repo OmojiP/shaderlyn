@@ -126,36 +126,7 @@ internal sealed partial class ShaderPreprocessor
     /// <remarks>入れ子の取り込みは、外側のものだけを記録する。外側の記録に内側の展開結果も丸ごと入るので、取りこぼしにはならない。</remarks>
     private readonly List<IncludeRecording> _recordings = [];
 
-    /// <summary>取り込みを 1 つ記録している最中の状態。</summary>
-    /// <param name="Key">覚えるときの鍵。</param>
-    /// <param name="FilePath">記録しているファイルのパス。</param>
-    /// <param name="OutputStart">記録を始めたときの出力の長さ。</param>
-    /// <param name="PragmaStart">記録を始めたときの <c>#pragma</c> の数。</param>
-    /// <param name="DiagnosticStart">記録を始めたときの診断の数。</param>
-    /// <param name="ConditionalRegionStart">記録を始めたときの条件付き範囲の数。</param>
-    /// <param name="ConditionalIdentifierStart">記録を始めたときの条件で参照された名前の数。</param>
-    /// <param name="IncludeStart">記録を始めたときの <c>#include</c> の数。</param>
-    /// <param name="SkippedIdentifiers">記録を始めたときの非活性領域の名前。</param>
-    /// <param name="ExpandedRootMacros">
-    /// この展開の中で使われた、解析しているファイルが定義したマクロの名前。
-    /// 取り込みの結果を使い回したときも、並べてよかったかを判断できるようにするために覚える。
-    /// </param>
-    /// <param name="DeclinedBothBranchSymbols">記録を始めたときの残せなかったシンボル。</param>
-    /// <param name="BothBranchDeclines">この展開の中で残せなかった理由。</param>
-    /// <param name="MergedSymbols">この展開の中で並べた条件のシンボル。</param>
-    /// <param name="MergedRegions">この展開の中で並べた領域。</param>
-    /// <param name="KeywordRegions">この展開の中で閉じた、構成によって結果が変わる連なり。</param>
-    /// <param name="MacroAffectingSymbols">この展開の中で、分岐でマクロ表か取り込みを変えたキーワード。</param>
-    /// <param name="MacroKeywordChanges">この展開の中で覚えた、マクロとそれを分岐で定義・削除したキーワードの組。</param>
-    /// <param name="UnknownMacroSources">この展開の中で、どのキーワードで変わるのか分からない連なりで定義・削除されたマクロ。</param>
-    /// <param name="CodeIdentifiers">この展開の中で、コードに現れた識別子。</param>
-    /// <param name="HeaderDefinitionChanges">この展開の中で変えた、ヘッダの条件付きの定義。<see langword="null"/> は削除。</param>
-    /// <param name="MergedMacros">この展開の中で、並べた分岐で定義したマクロと、その条件のシンボル。</param>
-    /// <param name="MergedMacroConflicts">この展開の中で、並べた分岐のマクロがコードで使われたシンボル。</param>
-    /// <param name="ResolvedIncludes">記録を始めたときの解決できた取り込み。</param>
-    /// <param name="UnresolvedIncludes">記録を始めたときの解決できなかった取り込み。</param>
-    /// <param name="ConditionallyDefined">記録を始めたときの条件の中で定義された名前。</param>
-    /// <param name="MacroChanges">この取り込みが変えたマクロ。</param>
+    /// <summary><c>#include</c> の展開を記録する。開始時の位置・集合と展開中の変更から <see cref="IncludeExpansion"/> を作る。</summary>
     private sealed record IncludeRecording(
         IncludeCacheKey Key,
         string FilePath,

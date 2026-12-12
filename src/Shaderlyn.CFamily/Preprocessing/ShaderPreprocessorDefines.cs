@@ -802,28 +802,14 @@ internal sealed partial class ShaderPreprocessor
         _conditionalMacros[nameToken.Text] = narrowed;
     }
 
-    /// <summary>ヘッダの <c>#undef</c> を、条件付きの定義に反映する。</summary>
+    /// <summary>ヘッダの <c>#undef</c> を条件付きのマクロ定義に反映する。</summary>
     /// <param name="nameToken">マクロ名のトークン。</param>
+    /// <param name="skipped">非活性分岐の <c>#undef</c> か。この場合は現在のマクロ表を変更しない。</param>
     /// <remarks>
-    /// <para>
-    /// 並べた分岐の外の <c>#undef</c> は、それまでの定義を消すだけである。
-    /// </para>
-    /// <para>
-    /// 並べた分岐の中の <c>#undef</c> は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮める。
-    /// まだ条件付きで覚えていない名前は、今の定義を「常に」の定義として縮める。
-    /// <code>
-    /// #if USE_CLUSTER_LIGHT_LOOP
-    /// #undef _ADDITIONAL_LIGHTS_VERTEX     // _ADDITIONAL_LIGHTS_VERTEX の定義は、!USE_CLUSTER_LIGHT_LOOP の条件だけに残る
-    /// #endif
-    /// </code>
-    /// マクロ表からは消えるので、使用する文は、定義が存在する構成と存在しない構成に複製する (<see cref="GetHoistableDefinitions"/>)。
-    /// 複製できずに 1 通りで使用したら並べ直す (<see cref="TryExpandMacro"/>)。
-    /// 以前は条件として書けないとして、その分岐のシンボルを並べ直していた (URP の <c>Core.hlsl</c>)。
-    /// キーワードの名前は、キーワードそのもの (有効なら 1) も定義の 1 つとして縮める (<see cref="ConditionalDefinitions.IncludesKeyword"/>)。
-    /// 記録が古い (解析しているファイルが書き換えた) 場合は、今までどおり並べ直す。
-    /// </para>
+    /// 並べた分岐の条件を C とすると、定義は元の条件と <c>!C</c> が両方成り立つ構成に残る。
+    /// マクロ表からは削除されるため、定義が残る構成は文の複製で表す。複製できなければ構成別に展開し直す。
+    /// キーワード自身の定義も同様に扱う (<see cref="ConditionalDefinitions.IncludesKeyword"/>)。
     /// </remarks>
-    /// <param name="skipped">読み飛ばした分岐の <c>#undef</c> か。マクロ表は変わらないので、記録の今の定義は変えない。</param>
     private void ForgetHeaderDefinition(ShaderSyntaxToken nameToken, bool skipped = false)
     {
         if (IsInRootFile(nameToken))
@@ -923,26 +909,10 @@ internal sealed partial class ShaderPreprocessor
             });
     }
 
-    /// <summary>その名前が、構成によって定義が変わるマクロかを判定する。</summary>
-    /// <returns>条件の中で定義・削除されていて、構成によって定義の有無か中身が変わる場合は <see langword="true"/>。</returns>
+    /// <summary>マクロの定義の有無または本体が構成によって変わるかを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// 並べた分岐の中で定義してすぐ <c>#undef</c> した名前 (補助のマクロの <c>x</c> など) は、どの構成でも定義されていない。
-    /// 条件の中で定義した時点で構成で変わる名前として覚えるが (<see cref="AddConditionallyDefined"/>)、
-    /// ヘッダの記録の定義がすべて縮んで消えていれば、構成で変わる名前ではない。
-    /// 外さないと、その名前 (<c>.x</c> のような成分の名前にもなる) を書いた領域をすべて並べられない。
-    /// </para>
-    /// <para>
-    /// どの構成でも同じ中身で定義されている名前も、構成で変わる名前ではない。
-    /// 並べた分岐の中で初めて取り込んだヘッダは、インクルードガードの名前がその分岐の条件付きになり、
-    /// 後で取り込むと残りの条件で中身がもう一度並ぶ (URP の <c>DebuggingCommon.hlsl</c> が <c>#if defined(DEBUG_DISPLAY)</c> の中で <c>Common.hlsl</c> を取り込む)。
-    /// その中の <c>#define half min16float</c> などは、<c>DEBUG_DISPLAY</c> と <c>!DEBUG_DISPLAY</c> に同じ中身で定義される。
-    /// </para>
-    /// <para>
-    /// ただし、記録の条件は並べた分岐の条件だけで書く。並べなかった領域で選んだ定義は、記録が同じ中身でも、その領域のシンボルで変わる
-    /// (<see cref="_unmergedChoiceSymbols"/>。URP の GlobalIllumination.hlsl の <c>SAMPLE_GI</c>)。
-    /// 呼ぶ領域を並べるかは、そのシンボルが呼ぶ領域の条件に現れるかで別に判断する (<see cref="ChoiceOverlaps"/>)。
-    /// </para>
+    /// 全構成で定義が消えたヘッダの補助マクロを候補から外し、同名の成分参照 (<c>.x</c> など) が分岐を並べる妨げになるのを防ぐ。
+    /// 全構成で同じ本体になる定義も一定と扱う。並べなかった領域で選んだ定義の依存関係は <see cref="_unmergedChoiceSymbols"/> で別に判定する。
     /// </remarks>
     private bool IsConditionallyDefined(string name)
     {
