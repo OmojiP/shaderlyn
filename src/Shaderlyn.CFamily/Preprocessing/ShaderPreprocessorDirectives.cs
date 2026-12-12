@@ -576,7 +576,14 @@ internal sealed partial class ShaderPreprocessor
         int recordedBefore = _conditionalIdentifiers.Count;
 
         // どの構成でも成り立たない分岐のために、構成ごとの展開は要らない。
-        bool neverTrue = NoteIfNeverTrue(line, directiveToken, _conditionals.Count - 1);
+        // どの構成でも前の分岐を通った連なりの #elif も、どの構成でも通らない。その行のキーワードは構成ごとに展開し直さなくてよい。
+        bool unreachable = FollowsStaticallyTakenBranch(state);
+        bool neverTrue = unreachable || NoteIfNeverTrue(line, directiveToken, _conditionals.Count - 1);
+
+        if (unreachable)
+        {
+            AddStaticLineSymbols(line);
+        }
 
         EndInactiveBranch(state, directiveToken);
         AddConditionSymbols(state, line);
@@ -696,14 +703,21 @@ internal sealed partial class ShaderPreprocessor
     /// どの構成でも同じ分岐を通るので、それらのキーワードは構成ごとに展開し直さなくてよい。
     /// 本体を通して参照するキーワードを数えないと、<c>#define INTRINSICS (PIXEL_PROGRAMMABLE &amp;&amp; 0)</c> の <c>#if INTRINSICS</c> のために、
     /// <c>PIXEL_PROGRAMMABLE</c> を有効にした構成を作っていた。
+    /// 値を持つシンボルは、名前を値の条件 (<c>QUALITY==1</c> など) に直して数える。名前のままでは並べる対象と一致せず、
+    /// <c>#if USE_ROUGH_REFRACTION &amp;&amp; SUBSTRATE_ENABLED</c> (SUBSTRATE_ENABLED は 0) のために、値ごとの構成を作っていた (Unreal の DistortApplyScreenPS.usf)。
     /// </remarks>
     private void AddStaticLineSymbols(ImmutableArray<ShaderSyntaxToken> line)
     {
         foreach (ShaderSyntaxToken token in line)
         {
-            if (token.Kind == ShaderSyntaxKind.IdentifierToken && _options.BothBranchSymbols.Contains(token.Text))
+            if (token.Kind != ShaderSyntaxKind.IdentifierToken)
             {
-                AddMergedSymbols(SymbolCondition.Symbol(token.Text));
+                continue;
+            }
+
+            foreach (string symbol in BothBranchSymbolsOf(token.Text))
+            {
+                AddMergedSymbols(SymbolCondition.Symbol(symbol));
             }
         }
 
@@ -717,7 +731,25 @@ internal sealed partial class ShaderPreprocessor
     private static bool CanStartFoldingAtElif(ConditionalState state)
         => !state.HasTakenBranch && !state.IsParentSkipping && !state.SeenElse && !state.IsConfigurationDependent;
 
-    /// <summary>並べるかを決めた指令の連なりが、ヘッダの定義を定義の条件で記録する領域になるかを判定する (<see cref="EnterDefinitionBranch"/> と同じ判定)。</summary>
+    /// <summary>連なりの前の分岐を、どの構成でも通ったかを判定する。</summary>
+    /// <param name="state">対象の条件ブロック。</param>
+    /// <returns>どの構成でも前の分岐を通っていれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>前の分岐を構成によらず通った連なりの <c>#elif</c> は、どの構成でも通らない。</b>
+    /// 並べなかった <c>#if</c> に続く <c>#elif</c> として条件のシンボルを並べず、構成ごとの木を作っていた。
+    /// </para>
+    /// <para>
+    /// 型のマクロで複製した関数の本体がこの形になる。複製の条件が <c>_A</c> のとき、本体の <c>#if defined(_A)</c> は
+    /// その複製の中では必ず成り立つ (<see cref="DecideUnderEnclosing"/>) ので、後ろの <c>#elif defined(_B)</c> には到達しない。
+    /// </para>
+    /// </remarks>
+    private static bool FollowsStaticallyTakenBranch(ConditionalState state)
+        => state is { HasTakenBranch: true, Folded: false, KeptCondition: null, IsConfigurationDependent: false, IsParentSkipping: false };
+
+    /// <summary>
+    /// 並べるかを決めた指令の連なりが、ヘッダの定義を定義の条件で記録する領域になるかを判定する (<see cref="EnterDefinitionBranch"/> と同じ判定)。
+    /// </summary>
     /// <param name="directive">並べるかを決めた指令名のトークン。</param>
     /// <returns>記録する領域になるなら <see langword="true"/>。</returns>
     private bool WillRecordDefinitions(ShaderSyntaxToken directive)

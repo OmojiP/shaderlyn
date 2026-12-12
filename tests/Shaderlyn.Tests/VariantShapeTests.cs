@@ -2008,7 +2008,116 @@ public sealed class VariantShapeTests
             d => d.Reason == BothBranchDeclineReason.FollowsUnmergedBranch);
     }
 
-    /// <summary>条件付きで定義したマクロを、入れ子の条件や <c>#define</c> の本体で見るだけの領域を並べることを検証する。</summary>
+    /// <summary>
+    /// 前の分岐をどの構成でも通る <c>#elif</c> の条件のシンボルを、並べなかったと数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 前の分岐を構成によらず通ると、後ろの <c>#elif</c> にはどの構成でも到達しない。
+    /// 以前は「並べなかった <c>#if</c> に続く <c>#elif</c>」と数え、そのシンボルの構成ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 前の分岐をどの構成でも通る_elif_のシンボルは展開し直さない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _B\nfloat F() {\n#if 1\n    return 0;\n#elif defined(_B)\n    return 1;\n#else\n    return 2;\n#endif\n}");
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.DoesNotContain(
+            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
+            d => d.Reason == BothBranchDeclineReason.FollowsUnmergedBranch);
+    }
+
+    /// <summary>
+    /// 型のマクロで複製した関数の本体の、複製の条件で最初の分岐が決まる 3 つの分岐の連なりを並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 複製の条件が <c>_A</c> のとき、本体の <c>#if defined(_A)</c> は必ず成り立ち、後ろの <c>#elif defined(_B)</c> には到達しない。
+    /// 以前はその <c>#elif</c> を「並べなかった <c>#if</c> に続く <c>#elif</c>」と数え、<c>_B</c> の構成ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 型のマクロで複製した関数の本体の3つの分岐の連なりを並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#if defined(_A)\n#define T float3\n#else\n#define T float4\n#endif\n"
+            + "float F(T v)\n{\n#if defined(_A)\n    return v.x;\n#elif defined(_B)\n    return v.y;\n#else\n    return v.w;\n#endif\n}\n"
+            + "float4 Frag() : SV_Target { return F(1); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("F ( float3 v ) { return v . x ; }", text, StringComparison.Ordinal);
+        Assert.Contains("return v . y ;", text, StringComparison.Ordinal);
+        Assert.Contains("return v . w ;", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 入れ子の領域の後ろに <c>if (…) { … } else</c> を書き、<c>#endif</c> の後ろの文を else の本体にする領域を、文ごと複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LayeredLitData.hlsl の <c>#if defined(_MAIN_LAYER_INFLUENCE_MODE)</c> / <c>#ifdef _INFLUENCEMASK_MAP</c> … <c>#endif</c> /
+    /// <c>if (influenceMask &gt; 0.0f) { … } else</c> / <c>#endif</c> / <c>{ … }</c> の形である。閉じた文の後ろに制御文の頭を書く形
+    /// (<c>ConditionalRegionScanner.IsControlHeadRegion</c>) の判定が、分岐の先頭の入れ子の領域で打ち切られ、
+    /// 外側の領域を並べず、2 つのキーワードの構成ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 入れ子の領域の後ろでelseで終わる領域を文ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _MODE\n#pragma multi_compile _ _MASK\n"
+            + "float F(float a, float b)\n{\n    float r;\n#if defined(_MODE)\n"
+            + "    #ifdef _MASK\n    float m = a;\n    #else\n    float m = 1.0;\n    #endif\n"
+            + "    if (m > 0.0)\n    {\n        r = a * m;\n    }\n    else\n#endif\n"
+            + "    {\n        r = b;\n    }\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(1, 2); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("if ( m > 0.0 ) { r = a * m ; } else { r = b ; }", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 同じ条件の 2 つの領域で、波括弧を開くマクロと閉じるマクロを書き分ける形を、外側の領域の中で組で数えることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の Input.hlsl の <c>#if USE_CLUSTER_LIGHT_LOOP</c> の中の <c>#ifndef LIGHT_SHADOWS_NO_CBUFFER</c> / <c>CBUFFER_START(…)</c> / <c>#endif</c> と、
+    /// 同じ条件の <c>CBUFFER_END</c> の領域である。後ろの領域の最後のトークンを書かれたまま見ていたので、
+    /// <c>CBUFFER_END</c> (<c>};</c> に展開する) を識別子で終わると数え、外側を並べず、<c>_CLUSTER_LIGHT_LOOP</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 同じ条件の2つの領域で波括弧を開閉するマクロを書き分ける形を外側の中で組で数える()
+    {
+        const string header = """
+            #define CBUFFER_START(name) cbuffer name {
+            #define CBUFFER_END };
+            #if defined(_CLUSTER_LIGHT_LOOP)
+            #define USE_CLUSTER_LIGHT_LOOP 1
+            #else
+            #define USE_CLUSTER_LIGHT_LOOP 0
+            #endif
+            #if USE_CLUSTER_LIGHT_LOOP
+            float urp_ReflProbes_Count;
+            #ifndef LIGHT_SHADOWS_NO_CBUFFER
+            CBUFFER_START(urp_ReflectionProbeBuffer)
+            #endif
+            float4 urp_ReflProbes_BoxMax[4];
+            #ifndef LIGHT_SHADOWS_NO_CBUFFER
+            CBUFFER_END
+            #endif
+            #endif
+            """;
+
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _CLUSTER_LIGHT_LOOP\n#include \"Input.hlsl\"\nfloat4 Frag() : SV_Target { return 0; }\n",
+            ("Input.hlsl", header));
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+    }
+
+    /// <summary>
+    /// 条件付きで定義したマクロを、入れ子の条件や <c>#define</c> の本体で見るだけの領域を並べることを検証する。
+    /// </summary>
     /// <remarks>
     /// 指令の行の名前は呼び出しではない。以前は「構成で変わるマクロを呼んでいる」(CallsConfigurationDependentMacro) と数え、
     /// 構成ごとに展開していた (HDRP の ProbeVolume.hlsl の <c>#ifndef PROBE_VOLUMES_L2</c> の中の <c>#ifndef USE_APV_PROBE_OCCLUSION</c>)。

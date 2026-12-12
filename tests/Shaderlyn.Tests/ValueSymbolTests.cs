@@ -86,7 +86,96 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.Single(diagnostics, d => d.Id == "CF0312");
     }
 
-    /// <summary>並べ直しで値の一部を外すときは、その名前の値をすべて外すことを検証する。</summary>
+    /// <summary>
+    /// 値の条件を並べた領域は、条件に書かれていない値の構成も表すことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <c>#if QUALITY == 0</c> / <c>#else</c> の <c>#else</c> の側は、<c>QUALITY==1 ∨ QUALITY==2</c> の構成である。
+    /// 書かれた値 (<c>QUALITY==0</c>) だけを並べたと数えると、並べなかった領域が 1 つも無くても、
+    /// ほかの値ごとに展開し直していた (Unreal の FXAAShader.usf の <c>#if DIM_ALPHA_CHANNEL == 0</c>)。
+    /// </remarks>
+    [Fact]
+    public void 値の条件を並べた領域は条件に書かれていない値の構成も表す()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            float4 main() : SV_Target
+            {
+                float4 c = 1;
+            #if QUALITY == 0
+                c.a = 1;
+            #else
+                c.a = 0.5;
+            #endif
+                return c;
+            }
+            """,
+            out ShaderCompilation compilation);
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>
+    /// 構成によらず偽の条件に書いた値を持つシンボルは、値ごとの構成を作らないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DistortApplyScreenPS.usf の <c>#if USE_ROUGH_REFRACTION &amp;&amp; SUBSTRATE_ENABLED</c> (SUBSTRATE_ENABLED は 0) の形である。
+    /// 構成によらない行のシンボルを、名前のまま扱い済みと数えていたので、値の条件 (<c>QUALITY==1</c>) と一致しなかった。
+    /// </remarks>
+    [Fact]
+    public void 構成によらず偽の条件に書いた値のシンボルは値ごとの構成を作らない()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            float4 main() : SV_Target
+            {
+                float4 c = 1;
+            #if QUALITY && DISABLED
+                c.a = 0;
+            #endif
+                return c;
+            }
+            """,
+            out ShaderCompilation compilation);
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>
+    /// 値をコードで使用する名前は、条件を並べても値ごとの構成を作ることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <c>[numthreads(QUALITY, 1, 1)]</c> のように値をコードで使用すると、木が値ごとに違う。
+    /// 条件ごとの定数として 1 つの木に残す仕組みができるまでは、今までどおり条件に書かれていない値の構成を作る。
+    /// </remarks>
+    [Fact]
+    public void 値をコードで使用する名前は条件に書かれていない値の構成を作る()
+    {
+        Analyze(
+            """
+            static const int Count = QUALITY;
+
+            float4 main() : SV_Target
+            {
+                float4 c = Count;
+            #if QUALITY == 0
+                c.a = 1;
+            #endif
+                return c;
+            }
+            """,
+            out ShaderCompilation compilation);
+
+        Assert.Equal(
+            ["QUALITY==1", "QUALITY==2"],
+            compilation.SymbolVariants.SelectMany(v => v.EnabledSymbols).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// 並べ直しで値の一部を外すときは、その名前の値をすべて外すことを検証する。
+    /// </summary>
     /// <remarks>
     /// 並べた分岐で書き分けたマクロ <c>M</c> を複製できない位置で使用すると、定義がある値 (<c>Q==1</c>・<c>Q==2</c>) を並べ直す。
     /// 定義が存在しない値 (<c>Q==3</c>) を並べたまま残すと、外した値の条件 (<c>#if Q == 1</c>) を <c>Q==3</c> のために解析できないとして並べず、
@@ -618,8 +707,11 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     {
         // 値ごとの木 (バリアントの木) はエントリポイントを持たないので、届く関数が分からず CF0311 を報告していた
         // (Unreal のパーミュテーションを軸にした解析の Substrate/SubstrateSubsurface.ush)。
+        // 値をコードで使用するので (Mode)、値ごとの木を作る。
         SourceText text = SourceText.From(
             """
+            static const int Mode = MODE;
+
             uint packColor(float4 c);
 
             #if MODE == 0

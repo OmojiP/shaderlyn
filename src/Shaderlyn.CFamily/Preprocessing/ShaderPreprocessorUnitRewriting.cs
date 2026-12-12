@@ -477,8 +477,8 @@ internal sealed partial class ShaderPreprocessor
 
                     break;
                 case ShaderSyntaxKind.SemicolonToken when paren == 0 && brace == 0:
-                    // 単位の中で開いた領域の中の文 (閉じた文の後ろに制御文の頭を書く形) は、括弧が無くてもよい。
-                    if (!opened && regions.Count != rewritten)
+                    // 単位の中で開いた領域の中の文 (閉じた文の後ろに制御文の頭を書く形) は、括弧が無くてもよい。その中の入れ子の領域の文も同じである。
+                    if (!opened && !InRewrittenRegion())
                     {
                         return null;
                     }
@@ -499,18 +499,21 @@ internal sealed partial class ShaderPreprocessor
 
         return ended;
 
-        // 書き換える領域の中なら、その #endif まで待つ。
+        // 書き換える領域の中 (その中の入れ子の領域を含む) なら、書き換える領域の #endif まで待つ。
+        // HDRP の LayeredLitData.hlsl の #if defined(_MAIN_LAYER_INFLUENCE_MODE) は、分岐の先頭の #ifdef _INFLUENCEMASK_MAP の中に文を書く。
         void EndStatement(int position)
         {
-            if (regions.Count == rewritten)
+            if (InRewrittenRegion())
             {
-                deferred = regions.Count;
+                deferred = rewritten;
             }
             else
             {
                 ended = position;
             }
         }
+
+        bool InRewrittenRegion() => rewritten >= 0 && regions.Count >= rewritten;
     }
 
     /// <summary>単位の頭にある最初の領域を外へ巻き上げ、分岐ごとに単位を並べる。並べた単位の中も同じく書き換える。</summary>

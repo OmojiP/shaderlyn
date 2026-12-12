@@ -416,7 +416,7 @@ internal static class ConditionalRegionScanner
         // 制御文の前の属性は除いて判定する (SkipStatementAttributes)。
         int head = SkipStatementAttributes(tokens, start, end, macros);
 
-        if (head < tokens.Length && IsDirectiveStart(tokens, head, out string? name))
+        if (head < tokens.Length && IsDirectiveStart(tokens, head, out string? name) && name is not ("if" or "ifdef" or "ifndef"))
         {
             // 最初の分岐が属性だけ。#endif の後ろの文が制御文であればよい。
             if (head == start || name is not ("elif" or "else" or "endif"))
@@ -428,10 +428,10 @@ internal static class ConditionalRegionScanner
             return head < tokens.Length && IsControlKeyword(tokens[head]);
         }
 
-        if (head < tokens.Length && !IsControlKeyword(tokens[head]))
+        if (head < tokens.Length && (IsDirectiveStart(tokens, head, out _) || !IsControlKeyword(tokens[head])))
         {
-            // 閉じた文の後ろに制御文の頭を書く形。最後の文の頭で判定する。
-            if (FindLastStatementStart(tokens, start) is not { } last)
+            // 閉じた文の後ろに制御文の頭を書く形。最後の文の頭で判定する。分岐の先頭の入れ子の領域も、閉じた文として読み飛ばす。
+            if (FindLastStatementStart(tokens, start, macros) is not { } last)
             {
                 return false;
             }
@@ -462,11 +462,19 @@ internal static class ConditionalRegionScanner
     /// </summary>
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="start">領域の最初の分岐の先頭。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。入れ子の領域の形を調べるのに使用する。</param>
     /// <returns>
-    /// 最後の文の先頭。分岐の中に閉じた文が無いか、最後の文が無い (閉じた文で分岐が終わる) か、分岐の中に指令があれば <see langword="null"/>。
+    /// 最後の文の先頭。分岐の中に閉じた文が無いか、最後の文が無い (閉じた文で分岐が終わる) か、分岐の中に入れ子の領域以外の指令があれば <see langword="null"/>。
     /// </returns>
-    /// <remarks>文の切れ目は、括弧の外の <c>;</c> と、波括弧を閉じて深さ 0 に戻る <c>}</c> である。</remarks>
-    private static int? FindLastStatementStart(ImmutableArray<ShaderSyntaxToken> tokens, int start)
+    /// <remarks>
+    /// <para>文の切れ目は、括弧の外の <c>;</c> と、波括弧を閉じて深さ 0 に戻る <c>}</c> である。</para>
+    /// <para>
+    /// 括弧の外の入れ子の領域は、並べられる形 (<see cref="ConditionalRegionLayout.Mergeable"/>) なら閉じた文として読み飛ばす。
+    /// HDRP の LayeredLitData.hlsl の <c>#if defined(_MAIN_LAYER_INFLUENCE_MODE)</c> は、分岐の先頭に <c>#ifdef _INFLUENCEMASK_MAP</c> の領域を書き、
+    /// その後ろに <c>if (influenceMask &gt; 0.0f) { … } else</c> を書く。以前は入れ子の領域で打ち切り、外側を並べなかった。
+    /// </para>
+    /// </remarks>
+    private static int? FindLastStatementStart(ImmutableArray<ShaderSyntaxToken> tokens, int start, Func<string, MacroShape?>? macros)
     {
         int brace = 0;
         int paren = 0;
@@ -477,6 +485,18 @@ internal static class ConditionalRegionScanner
         {
             if (IsDirectiveStart(tokens, i, out string? name))
             {
+                if (name is "if" or "ifdef" or "ifndef" && brace == 0 && paren == 0 && bracket == 0)
+                {
+                    if (Scan(tokens, SkipDirectiveLine(tokens, i), out int innerEnd, macros) != ConditionalRegionLayout.Mergeable)
+                    {
+                        return null;
+                    }
+
+                    last = innerEnd;
+                    i = innerEnd - 1;
+                    continue;
+                }
+
                 return name is "elif" or "else" or "endif" && last is { } found && found < i ? found : null;
             }
 
@@ -956,7 +976,7 @@ internal static class ConditionalRegionScanner
                     return (
                         new ShiftingRegion(end, firstDepth.Brace, firstDepth.Paren, firstDepth.Bracket, StartsWithBrace(tokens, first), ShaderSyntaxKind.IdentifierToken),
                         i,
-                        new ShiftingRegion(regionEnd, secondDepth.Brace, secondDepth.Paren, secondDepth.Bracket, StartsWithBrace(tokens, second), LastOfBranches(tokens, second)));
+                        new ShiftingRegion(regionEnd, secondDepth.Brace, secondDepth.Paren, secondDepth.Bracket, StartsWithBrace(tokens, second), LastOfBranches(tokens, second, macros)));
                 }
 
                 case "else" or "elif" or "endif" or "define" or "undef" or "include":
@@ -1092,24 +1112,69 @@ internal static class ConditionalRegionScanner
     /// <summary>領域の後ろで外側の分岐が終わるときの、最後のトークンの種類を求める (<see cref="ShiftingRegion.Last"/>)。</summary>
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="branches">分岐。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
     /// <returns>最後のトークンの種類。領域の前のトークンのままでよければ <see langword="null"/>。</returns>
-    private static ShaderSyntaxKind? LastOfBranches(ImmutableArray<ShaderSyntaxToken> tokens, List<RegionBranch> branches)
+    /// <remarks>
+    /// 最後のトークンは、マクロを展開したときの形で見る (<see cref="ClassifyBranch"/> と同じ)。
+    /// 書かれたトークンのままでは、URP の Input.hlsl の <c>#ifndef LIGHT_SHADOWS_NO_CBUFFER</c> / <c>CBUFFER_END</c> / <c>#endif</c>
+    /// (<c>CBUFFER_END</c> は <c>};</c> に展開する) を識別子で終わると数え、それを囲む <c>#if USE_CLUSTER_LIGHT_LOOP</c> を並べなかった。
+    /// </remarks>
+    private static ShaderSyntaxKind? LastOfBranches(ImmutableArray<ShaderSyntaxToken> tokens, List<RegionBranch> branches, Func<string, MacroShape?>? macros)
     {
         bool hasEmpty = false;
 
         foreach (RegionBranch branch in branches)
         {
-            if (FindCodeToken(tokens, branch.Start, branch.End, fromEnd: true) is not { } last)
+            if (FindLastKind(tokens, branch.Start, branch.End, macros) is not { } last)
             {
                 hasEmpty = true;
             }
-            else if (tokens[last].Kind is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken))
+            else if (last is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken))
             {
                 return ShaderSyntaxKind.IdentifierToken;
             }
         }
 
         return hasEmpty ? null : ShaderSyntaxKind.CloseBraceToken;
+    }
+
+    /// <summary>範囲の中で、指令の行を除き、マクロを展開したときの最後のトークンの種類を求める。</summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start">範囲の先頭。</param>
+    /// <param name="end">範囲の終わり (この位置は含まない)。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
+    /// <returns>最後のトークンの種類。トークンが存在しない (空に展開するマクロだけの場合を含む) 場合は <see langword="null"/>。</returns>
+    private static ShaderSyntaxKind? FindLastKind(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
+    {
+        ShaderSyntaxKind? last = null;
+
+        for (int i = start; i < end; i++)
+        {
+            if (IsDirectiveStart(tokens, i, out _))
+            {
+                i = SkipDirectiveLine(tokens, i) - 1;
+                continue;
+            }
+
+            ShaderSyntaxToken token = tokens[i];
+
+            if (token.Kind == ShaderSyntaxKind.IdentifierToken
+                && macros?.Invoke(token.Text) is { } shape
+                && TrySkipInvocation(tokens, i, end, shape, out int invocationEnd))
+            {
+                if (shape.Last is { } shapeLast)
+                {
+                    last = shapeLast;
+                }
+
+                i = invocationEnd - 1;
+                continue;
+            }
+
+            last = token.Kind;
+        }
+
+        return last;
     }
 
     /// <summary>範囲の中で、指令の行を除いた最初または最後のトークンの位置を求める。</summary>
