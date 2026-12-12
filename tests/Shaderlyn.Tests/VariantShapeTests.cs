@@ -1029,7 +1029,7 @@ public sealed class VariantShapeTests
     /// <remarks>
     /// HDRP の LitData.hlsl の <c>#ifdef _DETAIL_MAP</c> / <c>#define _DETAIL_MAP_IDX</c> と、LitDataIndividualLayer.hlsl の <c>#ifdef _DETAIL_MAP_IDX</c> の形。
     /// 以前は <c>_A</c> を並べ直し、<c>#ifdef _A</c> の中の <c>G</c> も既定の木に載らなかった。
-    /// 並べられない領域には、関数の外で両方の分岐が関数の本体を開く形を使用する (関数の中の同じ形は、複製して並べる)。
+    /// 並べられない領域には、関数の頭の後ろで本体を別々の領域に書く形 (Unreal の HairStrandsCoverage.usf) を使用する。
     /// </remarks>
     /// <param name="condition">派生したマクロを見る条件。</param>
     [Theory]
@@ -1039,7 +1039,7 @@ public sealed class VariantShapeTests
     {
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _ _A\n#include \"Packages/com.example/Derived.hlsl\"\n"
-            + $"{condition}\nfloat F(float v)\n{{\n    return v;\n#else\nfloat F(float v)\n{{\n    return -v;\n#endif\n}}\n"
+            + $"float F(float v)\n{condition}\n{{\n    return v;\n}}\n#endif\n#ifndef USE_A\n{{\n    return -v;\n}}\n#endif\n"
             + "#ifdef _A\nfloat G() { return 1; }\n#endif\n",
             ("Packages/com.example/Derived.hlsl", "#ifdef _A\n#define USE_A\n#endif\n"));
 
@@ -2205,6 +2205,36 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
         string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
         Assert.Contains("if ( m > 0.0 ) { r = a * m ; } else { r = b ; }", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 関数の外で、宣言の始まりに関数の頭や属性だけを書き分ける領域を、関数ごと複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の CopyDepthPass.hlsl の <c>#if defined(_OUTPUT_DEPTH)</c> / <c>float frag(…) : SV_Depth</c> / <c>#else</c> / <c>float frag(…) : SV_Target</c> / <c>#endif</c> / <c>{ … }</c> と、
+    /// HDRP の ShaderPassFullScreenDebug.hlsl の <c>#if !defined(_DEPTHOFFSET_ON)</c> / <c>[earlydepthstencil]</c> / <c>#endif</c> / <c>void Frag(…) { … }</c> の形。
+    /// </remarks>
+    [Fact]
+    public void 関数の外で宣言の始まりに頭や属性を書き分ける領域を関数ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _OUTPUT_DEPTH\nfloat4 Tint;\n"
+            + "#if defined(_OUTPUT_DEPTH)\nfloat frag(float4 p : SV_Position) : SV_Depth\n#else\nfloat frag(float4 p : SV_Position) : SV_Target\n#endif\n{\n    return p.z;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains(": SV_Depth { return p . z ; }", text, StringComparison.Ordinal);
+        Assert.Contains(": SV_Target { return p . z ; }", text, StringComparison.Ordinal);
+
+        compilation = Compile(
+            "#pragma multi_compile _ _DEPTHOFFSET_ON\nfloat4 Tint;\n"
+            + "#if !defined(_DEPTHOFFSET_ON)\n[earlydepthstencil]\n#endif\nvoid Debug(float4 p : SV_Position)\n{\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("[ earlydepthstencil ] void Debug", text, StringComparison.Ordinal);
     }
 
     /// <summary>

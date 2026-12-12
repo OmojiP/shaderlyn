@@ -623,7 +623,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         {
             IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["Fog.hlsl"] = "#ifndef FOG_INCLUDED\n#define FOG_INCLUDED\n#ifdef _FOG_ON\nhalf4 ApplyFog(half4 c\n#else\nhalf4 ApplyFog(half4 c, float d = 0\n#endif\n) { return c; }\n#endif\n",
+                ["Fog.hlsl"] = "#ifndef FOG_INCLUDED\n#define FOG_INCLUDED\nhalf4 ApplyFog(half4 c)\n#ifdef _FOG_ON\n{ return c; }\n#endif\n#ifndef _FOG_ON\n{ return c * 2; }\n#endif\n#endif\n",
             }),
             MaxSymbolVariants = 0,
         };
