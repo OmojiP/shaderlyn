@@ -138,20 +138,8 @@ internal sealed class PropertyUniformAnalyzer : SemanticRuleAnalyzer
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="property">対象のプロパティ。</param>
     /// <remarks>
-    /// <para>
-    /// 「無いこと」を根拠にする以上、見えていないだけの可能性をすべて潰してから報告する。
-    /// </para>
-    /// <list type="number">
-    ///   <item><description>依存関係が完全に解決できていること。include が読めていなければ判断できない</description></item>
-    ///   <item><description>インスペクタに表示されるプロパティであること</description></item>
-    ///   <item><description>ShaderLab 側から参照されていないこと (<c>Cull [_Cull]</c> の形)</description></item>
-    ///   <item><description>非活性領域にも名前が現れないこと。別の構成では宣言されているかもしれない</description></item>
-    ///   <item><description>展開後のコードのどこにも名前が現れないこと</description></item>
-    /// </list>
-    /// <para>
-    /// 最後の条件は、このツールが宣言として認識できなかった書き方への保険である。
-    /// 名前がどこかに現れているなら、認識できていないだけで使われている可能性がある。
-    /// </para>
+    /// 取り込みを解決でき、インスペクターに表示されるプロパティだけを対象にする。
+    /// ShaderLab の参照、非活性分岐や展開後コードに名前がある場合は、宣言を認識できていない可能性もあるため報告しない。
     /// </remarks>
     private static void CheckMissingDeclaration(
         SyntaxTreeAnalysisContext context,

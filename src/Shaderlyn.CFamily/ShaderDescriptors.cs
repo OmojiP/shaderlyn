@@ -192,23 +192,8 @@ internal static class ShaderDescriptors
 
     /// <summary>include を解決できなかった。</summary>
     /// <remarks>
-    /// <para>
-    /// 取り込めないヘッダがあるなら、それは誤りである。
-    /// 解決できないヘッダの中身は、そこで定義されるマクロも型も宣言も分からない。
-    /// その状態で出す指摘は、根拠が欠けたまま出す指摘である。
-    /// かつては警告にして解析を続けていたが、
-    /// 「Unity のヘッダが引けないまま精度だけが落ちた結果」を
-    /// 利用者が信じてしまう形になっていた。
-    /// </para>
-    /// <para>
-    /// 1 件も解決できないときは、原因はパスではなく環境である。
-    /// その場合はこの診断を 1 行ずつ並べるのではなく、
-    /// <c>TOOL0004</c> がファイルごとに 1 件だけ、直し方とともに報告する。
-    /// </para>
-    /// <para>
-    /// <c>PreprocessorOptions.ReportUnresolvedIncludes</c> は、
-    /// プリプロセッサ単体を試すときに全件を見るための入口として残してある。
-    /// </para>
+    /// 一件も解決できない場合は、環境設定を見直せるように TOOL0004 をファイルごとに報告する。
+    /// 前処理単体で全件を確認する場合は <c>PreprocessorOptions.ReportUnresolvedIncludes</c> を使用する。
     /// </remarks>
     public static DiagnosticDescriptor UnresolvedInclude { get; } = new(
         id: "CF0021",

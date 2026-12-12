@@ -3,24 +3,10 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Profiles;
 
-/// <summary>レンダーパイプラインごとに異なる知識をまとめた差し替え点。</summary>
+/// <summary>レンダーパイプラインごとの解析規則に必要な情報を提供する。</summary>
 /// <remarks>
-/// <para>
-/// パイプライン依存の知識をルールに直接書かないための境界である。
-/// 「<c>UnityPerMaterial</c> という名前の定数バッファ」も
-/// 「<c>UnityObjectToClipPos</c> は使わない」も URP に固有の話であり、
-/// Built-in パイプラインのプロジェクトでそのまま指摘すると誤りになる。
-/// </para>
-/// <para>
-/// 当面 URP のみを本格的に実装するが、
-/// 他のパイプラインへ差し替えられる形にしておくことが要件である。
-/// そのため Built-in と HDRP についても、値が空であっても実体のあるクラスを用意し、
-/// 差し替え点が実在することを保証している。
-/// </para>
-/// <para>
-/// パイプラインに依存しないルール (プロパティと uniform の対応など) は、
-/// この型を一切参照してはならない。
-/// </para>
+/// マテリアルバッファ名などをプロファイルで指定し、別のレンダーパイプラインに固有の診断を適用しない。
+/// パイプライン共通の規則はこの型に依存しない。
 /// </remarks>
 public interface IRenderPipelineProfile
 {

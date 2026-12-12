@@ -67,16 +67,8 @@ public sealed class AnalysisTarget
     /// <param name="model">添えるモデル。</param>
     /// <returns>モデルを添えた新しい解析単位。</returns>
     /// <remarks>
-    /// これは層の依存方向を守るための仕組みである。
-    /// 依存方向は <c>Core ← ShaderLab / Hlsl ← Semantics ← Rules</c> の一方向であり、
-    /// Core が意味解析層の型 (<c>ShaderCompilation</c> など) を直接知ることはできない。
-    /// かといってルールが意味解析の結果を受け取れなければ、
-    /// Properties と HLSL の対応のような横断的な検査が一切書けない。
-    /// <para>
-    /// そこで Core は「型をキーにした不透明な入れ物」だけを提供し、
-    /// 中身が何であるかは詰める側 (CLI) と取り出す側 (ルール) だけが知る、という形にしている。
-    /// 型そのものをキーにしているので、キー文字列のスペルミスは起こりえない。
-    /// </para>
+    /// 型をキーにして、Core が意味解析の型に依存せずにモデルを渡せるようにする。
+    /// モデルの具象型を知るのは、登録する側と取得する側だけ。
     /// </remarks>
     public AnalysisTarget WithModel<TModel>(TModel model)
         where TModel : class

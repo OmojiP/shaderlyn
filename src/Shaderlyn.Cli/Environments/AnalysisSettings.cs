@@ -17,16 +17,10 @@ internal sealed record AnalysisSetting(
 
 /// <summary>解析するファイルを、解析設定 (設定ファイルと環境の組。<see cref="AnalysisSetting"/>) ごとに分ける。</summary>
 /// <remarks>
-/// <para>
-/// ファイルごとに、一番近い設定ファイルを使う (言語サーバーと同じ決まり)。
-/// <c>--config</c> を指定すれば、すべてのファイルにその設定ファイルを使う。<c>--no-config</c> なら使わない。
-/// </para>
-/// <para>
-/// 環境は設定ファイル (かコマンドライン) の指定に従う。 ただし、その環境が集める拡張子でないファイルのうち、
-/// HLSL 以外の言語 (GLSL・Godot・Slang・WGSL) の拡張子のものは、その言語の環境で読む。
-/// Unity のプロジェクトにある <c>.wgsl</c> は WGSL として読み、<c>.hlsl</c> (Unity では取り込まれる側) は今までどおり単体では読まない。
-/// 環境を決めていなければ、Unreal Engine の <c>.usf</c> は Unreal Engine の環境で読む (<see cref="EnvironmentForFile"/>)。
-/// </para>
+/// ファイルごとに最も近い設定を使用する。
+/// <c>--config</c> で上書きし、<c>--no-config</c> で省略する。
+/// 環境の対象拡張子に含まれない GLSL・Godot・Slang・WGSL は各言語の環境へ渡す。
+/// 環境未指定の <c>.usf</c> は Unreal とする (<see cref="EnvironmentForFile"/>)。
 /// </remarks>
 internal static class AnalysisSettings
 {

@@ -95,14 +95,8 @@ public sealed class AnalyzedProgram
 
     /// <summary>このバリアントの木で、両方の分岐を並べられずに既定の値で読んだシンボルの条件。既定の構成の木なら「常に」。</summary>
     /// <remarks>
-    /// <para>
-    /// バリアントの木は、有効にしたシンボルのほかは、並べられなかったシンボルを既定の値で読む。
-    /// <c>THREADGROUP_SIZE == 16</c> を有効にした木で <c>PROBE_IRRADIANCE_FORMAT</c> の分岐を並べられなかったなら、
-    /// その木は <c>PROBE_IRRADIANCE_FORMAT == 0</c> の構成である。有効にしたシンボルだけを木の構成とすると、
-    /// その木の宣言や使用を <c>PROBE_IRRADIANCE_FORMAT == 1</c> のものとも見て、
-    /// 「そのとき宣言が無い」(CF0315) と報告していた (Unreal の <c>LumenScreenProbeFiltering.usf</c>)。
-    /// </para>
-    /// <para><see cref="AnalyzedCondition"/> に掛け合わせる。</para>
+    /// バリアントが並べなかった分岐には、そのバリアントで選んだ既定値の条件も必要。
+    /// これを <see cref="AnalyzedCondition"/> に掛け合わせ、別の値の構成に宣言や使用があると見なすのを防ぐ。
     /// </remarks>
     public SymbolCondition FixedCondition { get; init; } = SymbolCondition.Always;
 

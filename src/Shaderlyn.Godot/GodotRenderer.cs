@@ -4,13 +4,8 @@ namespace Shaderlyn.Godot;
 
 /// <summary> Godot のレンダラー (プロジェクトの設定 <c>rendering/renderer/rendering_method</c>)。</summary>
 /// <remarks>
-/// シェーダーのコンパイラ (Godot 4.7.2 の <c>ShaderLanguage</c> と <c>ShaderPreprocessor</c>) は、次のものをレンダラーで変える。
-/// <list type="bullet">
-///   <item><description>プリプロセッサの <c>CURRENT_RENDERER</c> の値</description></item>
-///   <item><description>Compatibility (<c>is_low_end</c>) では high-end の組み込み関数 (<c>textureGather</c> など) を使えない</description></item>
-///   <item><description><c>hint_normal_roughness_texture</c> は Forward+ でだけ使える</description></item>
-///   <item><description>varying の数の上限。Forward+ と Mobile は、組み込みの varying の分だけ利用者の varying の番号をずらす (<see cref="GodotRenderers.BaseVaryingIndex"/>)</description></item>
-/// </list>
+/// Godot 4.7.2 では <c>CURRENT_RENDERER</c>、使用できる組み込み関数と uniform ヒント、varying の上限がレンダラーで異なる。
+/// Forward+ と Mobile では組み込み varying の分だけ番号をずらす (<see cref="GodotRenderers.BaseVaryingIndex"/>)。
 /// </remarks>
 internal enum GodotRenderer
 {

@@ -12,15 +12,8 @@ namespace Shaderlyn.Unreal;
 
 /// <summary>Unreal Engine の環境の設定。</summary>
 /// <remarks>
-/// <para>
-/// エンジン本体が無くても解析できる。 エンジンのフォルダーを与えなければ <c>/Engine/…</c> は解決できず、
-/// 「宣言が無いこと」を根拠にする検査を行わない (CF0101 で伝える)。型の誤りなど、取り込んだ先を見なくてよい検査は行う。
-/// </para>
-/// <para>
-/// <c>--unreal-generate</c> が C++ から書き出した登録とクラスを読み、<c>.usf</c> をエンジンがコンパイルする単位で解析する
-/// (<see cref="CreateRegisteredUnits"/>)。クラスで値が 1 つに決まるマクロは単位に定義する。
-/// 構成の軸 (パーミュテーション) は、まだ C++ から作らない。C++ の <c>SHADER_PERMUTATION_BOOL</c> / <c>SHADER_PERMUTATION_INT</c> に合わせて設定で与える。
-/// </para>
+/// エンジンの取り込みを解決できない場合は、それらの宣言に依存する検査を見送り CF0101 を報告する。
+/// <c>--unreal-generate</c> の登録とクラスから、コンパイル単位・マクロ・パーミュテーションを取得する (<see cref="CreateRegisteredUnits"/>)。
 /// </remarks>
 public sealed partial record UnrealOptions
 {
@@ -32,14 +25,9 @@ public sealed partial record UnrealOptions
 
     /// <summary>生成される取り込みのうち、宣言する関数がエンジンの C++ で決まっているもの。</summary>
     /// <remarks>
-    /// <para>
-    /// uniform buffer の宣言 (<c>ShaderParameters.cpp</c> が作る) は cbuffer と構造体だけで、関数を宣言しない。
-    /// <c>GeneratedInstancedStereo.ush</c> (<c>ShaderCompiler.cpp</c> の <c>GenerateInstancedStereoCode</c>) が宣言する関数は
-    /// <c>FinalizeViewState</c> (前方宣言)・<c>GetPrimaryView</c>・<c>GetInstancedView</c> だけである (UE 5.5 で確かめた)。
-    /// </para>
-    /// <para>
-    /// <c>Material.ush</c> / <c>VertexFactory.ush</c> はマテリアルや頂点ファクトリごとに関数が変わるので入れない。
-    /// </para>
+    /// uniform buffer ヘッダには関数が存在しない。
+    /// <c>GeneratedInstancedStereo.ush</c> の関数名は UE 5.5 の <c>GenerateInstancedStereoCode</c> に従う。
+    /// マテリアルや頂点ファクトリで宣言が変わるヘッダは対象外。
     /// </remarks>
     public static ImmutableDictionary<string, ImmutableArray<string>> GeneratedIncludeFunctions { get; } =
         new Dictionary<string, ImmutableArray<string>>(StringComparer.OrdinalIgnoreCase)
@@ -221,16 +209,9 @@ public sealed partial record UnrealOptions
     /// ファイル全体の単位を受け取り、登録されたエントリポイントごとの単位を返す。登録が無いファイルは空を返す。生成のフォルダーが無いか、登録の一覧が無ければ <see langword="null"/>。
     /// </returns>
     /// <remarks>
-    /// <para>
-    /// エンジンが実際にコンパイルする単位で解析する。
-    /// 単位は、エントリポイントとステージ (シェーダーモデル 6.6) を持ち、ステージのマクロ (<c>PIXELSHADER=1</c> など、ほかのステージは 0) を定義する。
-    /// エンジンの C++ がそうするためである (UE 5.5 の <c>ShaderCompiler.cpp</c>)。
-    /// </para>
-    /// <para>
-    /// 同じエントリポイントとステージを、定義するもの (マクロ・パーミュテーション・フラグ) が同じ別のクラスが登録していれば、単位は 1 つにする。
-    /// 定義するものが違えば、クラスごとに単位を作る。
-    /// ファイルのパスは、仮想パスの割り当て (<see cref="GetVirtualPathMappings"/>) で仮想パスにしてから引く。
-    /// </para>
+    /// 単位にはシェーダーモデル 6.6 のステージと対応するマクロを設定する。
+    /// エントリポイント・ステージ・定義が同じ登録は一つにまとめる。
+    /// 登録の検索にはファイルの仮想パスを使用する (<see cref="GetVirtualPathMappings"/>)。
     /// </remarks>
     public Func<ShaderCompilationUnit, ImmutableArray<ShaderCompilationUnit>>? CreateRegisteredUnits(VariantSpace? variants = null)
     {

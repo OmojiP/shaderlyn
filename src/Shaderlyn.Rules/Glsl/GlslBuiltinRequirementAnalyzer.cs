@@ -177,10 +177,8 @@ internal sealed class GlslBuiltinRequirementAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>実引数の型で決まる、組み込み関数に要る拡張 (glslang の builtInOpCheck)。</summary>
     /// <remarks>
-    /// float のアトミック (GL_EXT_shader_atomic_float / float2)、64 ビットの整数のアトミック、メモリのスコープを取るアトミック (GL_KHR_memory_scope_semantics)、
-    /// 整数と bool の <c>mix</c> (GL_EXT_shader_integer_mix)、サンプラーを伴わないテクスチャの問い合わせ (GL_EXT_samplerless_texture_functions)、
-    /// 影のサンプラーの配列とキューブの <c>texture</c> / <c>textureLod</c> (GL_EXT_texture_shadow_lod) を見る。
-    /// 実引数の型が分からなければ検査しない。
+    /// アトミック、整数・真偽値の <c>mix</c>、一部のテクスチャ問い合わせを対象にする。
+    /// 実引数の型を特定できない場合は検査を省く。
     /// </remarks>
     private static void AnalyzeArgumentTypes(
         ExpressionTypeBinder binder,

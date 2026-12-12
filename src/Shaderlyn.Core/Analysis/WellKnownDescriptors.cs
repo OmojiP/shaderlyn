@@ -64,19 +64,8 @@ internal static class WellKnownDescriptors
 
     /// <summary>取り込むヘッダが 1 つも解決できないことを表す。</summary>
     /// <remarks>
-    /// <para>
-    /// Unity のヘッダは、あるものとして扱う。
-    /// <c>Packages/com.unity.render-pipelines.universal/...</c> を引けない状態は、
-    /// 「シェーダーの誤り」ではなく「解析の前提が揃っていない」状態である。
-    /// その状態で出した指摘は、ヘッダの中身を知らないまま出した指摘であり、
-    /// 出ないことも当てにならない。だから続けずにエラーにする。
-    /// </para>
-    /// <para>
-    /// 1 行ずつ報告しない。
-    /// 環境が揃っていなければパッケージ配下のヘッダは軒並み引けず、
-    /// <c>CF0021</c> を 1 行ずつ並べると出力が埋まって直し方が読めなくなる。
-    /// 原因は 1 つなので、ファイルごとに 1 件、直し方とともに報告する。
-    /// </para>
+    /// 取り込みがすべて失敗した場合は、環境設定を案内する診断をファイルごとに一件報告する。
+    /// マクロや宣言が欠けた解析結果だけでは、診断の有無を信頼できないため。
     /// </remarks>
     public static DiagnosticDescriptor IncludesUnavailable { get; } = new(
         id: "TOOL0004",

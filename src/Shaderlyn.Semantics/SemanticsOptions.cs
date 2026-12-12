@@ -44,15 +44,8 @@ public sealed record SemanticsOptions
     /// 取り込んだファイルが、利用者が書いて直せるファイルかを、そのパスから判定する。<see langword="null"/> (既定) なら、解析しているファイルだけを利用者のファイルとする。
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// 利用者のファイルは、解析しているファイルと同じく指摘の対象になる。
-    /// 共通の <c>.hlsl</c> を取り込むのはよくある書き方であり、その中身も利用者が直すコードである。
-    /// 関数の中身まで構文木にし、取り込む側の文脈で検査する (<see cref="ShaderCompilation.IsReportable(CFamily.Syntax.ShaderSyntaxNode)"/>)。
-    /// </para>
-    /// <para>
-    /// 直せないのは Unity や外部パッケージのヘッダ (<c>Library/PackageCache</c> や Unity Editor に同梱のもの) である。
-    /// どれがそうかは、探索パスを組み立てた呼び出し側が知っている。CLI と言語サーバーはそれらの外を利用者のファイルとする。
-    /// </para>
+    /// 利用者のヘッダは、取り込み側の文脈で関数本体まで検査し、指摘の対象にする。
+    /// 種類の判定は探索パスを把握する呼び出し側が行う (<see cref="ShaderCompilation.IsReportable(CFamily.Syntax.ShaderSyntaxNode)"/>)。
     /// </remarks>
     public Func<string, bool>? IsUserInclude { get; init; }
 
@@ -80,41 +73,16 @@ public sealed record SemanticsOptions
 
     /// <summary>1 つのコードブロックについて、追加で展開するシンボル構成の上限。</summary>
     /// <remarks>
-    /// <para>
-    /// シンボルの組み合わせをすべて展開することはできない。
-    /// Unity 同梱の URP シェーダーは 1 ファイルで 40 を超えるシンボルを宣言しており、
-    /// 組み合わせは 2 の 40 乗になる。
-    /// </para>
-    /// <para>
-    /// 代わりにそのファイル自身が条件で見ているシンボルだけを対象にし、
-    /// 1 つずつ有効にした構成を追加で展開する。
-    /// URP 同梱の 70 件で数えると、自分の条件でシンボルを見ているのは 28 件だけで、
-    /// そのうち 25 件は 3 個以下である。この絞り込みで現実的な回数に収まる。
-    /// </para>
-    /// <para>
-    /// それでも上限は要る。上限に達したことは報告する (CF0102)。
-    /// 何も伝えずに一部だけ調べると、調べていない箇所を「問題なし」と受け取られる。
-    /// </para>
+    /// 探索対象のシンボルを絞っても、構成の展開回数には上限が必要。
+    /// 上限により未解析となった経路は CF0102 で報告する。
     /// </remarks>
     public int MaxSymbolVariants { get; init; } = DefaultMaxSymbolVariants;
 
     /// <summary>シンボルの構成を <see cref="PredefinedMacros"/> で 1 つに固定して解析するかどうか。</summary>
     /// <remarks>
-    /// <para>
-    /// 固定すると、シンボルで外れた分岐はこの構成ではコンパイルされないコードになる。
-    /// 既定では、どの構成でも解析しなかった分岐に名前があれば「見えていないだけかもしれない」として、
-    /// 「無いこと」を根拠にする検査を見送る (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>)。
-    /// 構成を固定した解析では、その分岐は別の構成の話なので、見送る理由にならない。
-    /// </para>
-    /// <para>
-    /// 対象はシンボルだけで外れた分岐である。<c>SHADER_API_*</c> のような環境の条件で外れた分岐は、
-    /// 構成を固定しても値が分からないので、今までどおり見送る。
-    /// </para>
-    /// <para>
-    /// エディタの「選んだ構成で表示」と、すべての構成を 1 つずつ解析する検証が使う。
-    /// 両方の分岐を並べず (<see cref="BothBranchSymbols"/> を空に)、
-    /// バリアントも作らない (<see cref="MaxSymbolVariants"/> を 0 に) 設定と組み合わせる。
-    /// </para>
+    /// シンボルだけで外れた分岐は固定構成の解析対象から外す。
+    /// 環境の条件による分岐は、固定しても値を確定できないため、宣言が存在しないことを根拠とする検査を引き続き見送る。
+    /// 単一構成を展開するには <see cref="BothBranchSymbols"/> を空、<see cref="MaxSymbolVariants"/> を 0 にする。
     /// </remarks>
     public bool FixedSymbolConfiguration { get; init; }
 

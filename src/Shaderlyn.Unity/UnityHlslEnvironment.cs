@@ -154,22 +154,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result) => ShaderSymbols.ReadVariantSpace(result.Pragmas);
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// <para>
-    /// 関数名を第 1 引数に取る <c>#pragma</c> (<c>vertex</c> / <c>fragment</c> / <c>geometry</c> / <c>hull</c> /
-    /// <c>domain</c> / <c>surface</c> / <c>kernel</c>) から読む。<c>surface</c> はサーフェスシェーダーの記述関数を指す。
-    /// </para>
-    /// <para>
-    /// コンピュートシェーダーは、このカーネルの <c>#pragma kernel</c> だけを読む。
-    /// カーネルごとに別々にコンパイルされ、単位もカーネルごとに 1 つある。
-    /// この単位はこのカーネルの構成でしか展開していないので、他のカーネルの入口がここに見えていなくても当たり前である。
-    /// </para>
-    /// </remarks>
-    /// <inheritdoc/>
-    /// <remarks>
-    /// 下線で始まり、小文字を含まない名前 (<c>_NORMALMAP</c>)。
-    ///  Unity のシンボルはこの慣習に従っており、プラットフォーム判定 (<c>SHADER_API_D3D11</c>) や内部の名前と取り違えずに済む。
-    /// </remarks>
+    /// <remarks>先頭が下線で小文字を含まない名前を候補とし、プラットフォームマクロとの混同を避ける。</remarks>
     public bool LooksLikeVariantSymbol(string name)
         => name is { Length: > 1 }
            && name[0] == '_'
@@ -180,6 +165,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     public bool IsGeneratedInclude(string path) => false;
 
     /// <inheritdoc/>
+    /// <remarks>エントリポイントは対象の <c>#pragma</c> の第 1 引数を参照する。カーネルごとに前処理するため、別のカーネルの <c>#pragma kernel</c> は対象外。</remarks>
     public ImmutableArray<ShaderEntryPoint> ReadEntryPoints(ShaderCompilationUnit unit, PreprocessResult result)
     {
         ArgumentNullException.ThrowIfNull(unit);
@@ -400,19 +386,8 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// 指定が無ければ <see langword="null"/>。
     /// </returns>
     /// <remarks>
-    /// <para>
-    /// ヘッダは <c>SHADER_TARGET</c> で経路を選ぶ。
-    /// <c>HLSLSupport.cginc</c> の <c>#if (SHADER_TARGET &lt; 30)</c> や
-    /// <c>UNITY_SM40_PLUS_PLATFORM</c> がそうである。既定の 45 のまま読むと、
-    /// <c>#pragma target 2.0</c> のシェーダーでは決して通らない経路を検査する。
-    /// </para>
-    /// <para>
-    /// 複数書かれていれば最も高いものを使う。<c>HLSLINCLUDE</c> と <c>HLSLPROGRAM</c> の両方に書く形がある。
-    /// </para>
-    /// <para>
-    /// 指定が無いときは何もしない。 Unity の既定値や、<c>#pragma geometry</c> などが
-    /// 引き上げる値は、この環境で確かめられないので推測しない。
-    /// </para>
+    /// 複数の指定があれば最大値を採用する。
+    /// 未指定時の既定値や、ほかの <c>#pragma</c> による値の引き上げはここでは推定しない。
     /// </remarks>
     private static string? ReadShaderTarget(ImmutableArray<ShaderSyntaxToken> tokens)
     {

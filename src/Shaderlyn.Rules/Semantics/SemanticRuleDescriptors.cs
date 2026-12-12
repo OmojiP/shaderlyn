@@ -14,23 +14,9 @@ internal static class SemanticRuleDescriptors
     private const string CorrectnessCategory = "Correctness";
     private const string UsageCategory = "Usage";
 
-    /// <summary>依存関係を解決できず、対応検査を実行していない。</summary>
+    /// <summary>解析に必要な情報が不足し、一部の検査を実行できなかった。</summary>
     /// <remarks>
-    /// <para>
-    /// これは「検査していない」ことを利用者へ伝えるためのルールである。
-    /// 検査していないことを伝えないリンタは、
-    /// 「指摘が無い＝問題が無い」という誤った安心を与える。
-    /// 検査が素通りしていることに気づけないまま CI が緑になり続けるのは、
-    /// 誤検出よりも高くつく失敗である。
-    /// </para>
-    /// <para>
-    /// 原因を決め打ちしたメッセージにしてはならない。
-    /// 多いのは <c>--unity-project</c> の指定漏れだが、
-    /// シェーダー自身の構文エラーで検査を見送ることもある。
-    /// 後者に「依存関係を解決できないため」と言うと、
-    /// 利用者は既に指定してあるオプションを疑って時間を溶かす。
-    /// 具体的な原因は報告の際にメッセージへ埋め込む。
-    /// </para>
+    /// 未解決の取り込みと構文エラーで対処が異なるため、具体的な原因は報告時に渡す。
     /// </remarks>
     public static DiagnosticDescriptor IncompleteAnalysis { get; } = new(
         id: "CF0101",

@@ -134,17 +134,8 @@ internal static class ConditionMapBuilder
     /// <param name="uncopiedIndex">木ごとの、複製していないトークンの位置 (<see cref="IndexUncopiedTokens"/>)。1 度だけ作る。</param>
     /// <returns>取り違えうる位置。</returns>
     /// <remarks>
-    /// <para>
-    /// 一方の木では複製してあり、もう一方の木では同じ位置に複製していない文がある位置だけである。
-    /// そこでは、1 つの文がどの複製と対応するかが位置からは決まらない。
-    /// 取り違えると、ある構成に存在する宣言に「その構成には無い」条件が付く
-    /// (<c>multi_compile _A _B</c> で、<c>_B</c> の木の <c>float4 d</c> が既定の木の <c>float3 d</c> と対応した)。
-    /// </para>
-    /// <para>
-    /// 両方の木で複製してあれば、複製どうしが同じ順に並ぶので取り違えない。
-    /// 片方の木にしか文が無ければ (<c>#ifdef _B</c> の中で使った場合など)、
-    /// その文は片方の構成にしか無いという突き合わせの結果が正しい。捨てると <c>_B</c> の条件が消える。
-    /// </para>
+    /// 一方の木だけで複製され、もう一方に同じ位置の未複製の文がある場合は、位置で対応を特定できない。
+    /// 両方で複製した文は順序で対応し、片方だけに存在する文はその構成固有の差分として扱う。
     /// </remarks>
     private static List<Location> FindAmbiguousCopies(
         AnalyzedProgram baseline,
@@ -539,19 +530,9 @@ internal static class ConditionMapBuilder
     /// <param name="range">対象の範囲。</param>
     /// <returns>出どころの続く区切りごとの位置。</returns>
     /// <remarks>
-    /// <para>
-    /// 範囲の中で出どころが変わるのは、取り込みをまたぐときである。
-    /// マクロ展開で生まれたトークンの出どころは呼び出し位置に揃えてあるので、マクロでは変わらない。
-    /// <code>
-    /// #if DEBUG
-    /// #include "Debug.ush"   // 指令の無いヘッダなら、ヘッダの中身とその後ろが 1 つの範囲になる
-    /// void WriteDebug() { FDebugInfo o; o.Color = 1; }
-    /// #endif
-    /// </code>
-    /// 以前は先頭のトークンと同じ出どころのものだけで範囲を作っていた。
-    /// ヘッダより後ろの文が条件を持たず、ヘッダの構造体のメンバーを「DEBUG でないときは無い」(CF0313) と報告していた
-    /// (Unreal の <c>HairStrandsEnvironmentLighting.usf</c>)。
-    /// </para>
+    /// 取り込みをまたぐ範囲は、出典ごとに分割してすべて返す。
+    /// 先頭の出典だけを使うと取り込み後の文から条件が失われる。
+    /// マクロ展開の出典は呼び出し位置なので分割しない。
     /// </remarks>
     private static IEnumerable<Location> GetRegionLocations(
         ImmutableArray<ShaderSyntaxToken> tokens,

@@ -65,21 +65,9 @@ internal static class ConditionalRegionScanner
     /// <param name="macros">マクロの名前から、展開したときの形を求める。<see langword="null"/> なら、書かれたトークンのまま見る。</param>
     /// <returns>領域の形。</returns>
     /// <remarks>
-    /// <para>
-    /// 入れ子は同じ規則で見る。
-    /// 内側が並べてよい形なら、内側の 2 つの分岐を連ねたものも
-    /// 括弧が釣り合い、文の切れ目で終わる。
-    /// つまり外側から見れば、内側は 1 つのまとまったコードとして扱ってよい。
-    /// </para>
-    /// <para>
-    /// 終わる位置を返すのは、呼び出し側が領域の中身をもう一度見るためである。
-    /// 形が整っていても、中で呼んでいるマクロが構成ごとに変わるなら並べられない。
-    /// </para>
-    /// <para>
-    /// 括弧の数と文の切れ目は、マクロを展開したあとの形で見る (<paramref name="macros"/>)。
-    /// 展開すると <c>{</c> と <c>}</c> になるマクロ (URP の <c>LIGHT_LOOP_BEGIN(…)</c> / <c>LIGHT_LOOP_END</c>) を使う分岐は、
-    /// 書かれたトークンでは識別子で終わり、閉じていないと判定していた。
-    /// </para>
+    /// 入れ子も同じ規則で判定し、並べられる領域は外側から一続きのコードとして扱う。
+    /// 括弧の釣り合いと文の切れ目はマクロ展開後の形で判定する。
+    /// 呼び出し側は終了位置までを再走査し、構成で変わるマクロの使用も確認する。
     /// </remarks>
     public static ConditionalRegionLayout Scan(
         ImmutableArray<ShaderSyntaxToken> tokens,
@@ -214,15 +202,8 @@ internal static class ConditionalRegionScanner
     /// <param name="elseBranch"><c>else</c> で始まる分岐があったか。</param>
     /// <param name="otherBranch"><c>else</c> 以外で始まる分岐があったか。</param>
     /// <remarks>
-    /// <para>
-    /// <c>else</c> で始まる分岐は、領域の前の <c>if</c> 文の続きである。
-    /// ほかの分岐が文を持つと、並べたときにその文の後ろに <c>else</c> が続き、構文として通らない
-    /// (HDRP の ShaderPassRaytracingVisibility.hlsl の <c>#if defined(TRANSPARENT_COLOR_SHADOW) &amp;&amp; defined(_SURFACE_TYPE_TRANSPARENT)</c> / <c>#else</c> / <c>else { … }</c>)。
-    /// </para>
-    /// <para>
-    /// 文を持つ分岐が <c>else</c> で始まるものだけなら並べられる (<c>#ifdef _A</c> / <c>else if (b) { … }</c> / <c>#endif</c>)。
-    /// 分岐ごとに見ると、この形まで並べなくなり、Unreal の HZB.usf などで構成ごとの展開が増えた。
-    /// </para>
+    /// <c>else</c> は領域の直前にある <c>if</c> の続きになる。
+    /// 非空の分岐に <c>else</c> 以外で始まる文が混在すると、並べた後に <c>else</c> の対応が崩れる。
     /// </remarks>
     private static void NoteBranchStart(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, ref bool elseBranch, ref bool otherBranch)
     {

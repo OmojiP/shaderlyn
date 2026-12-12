@@ -11,10 +11,11 @@ namespace Shaderlyn.Rules.Glsl;
 
 /// <summary>GLSL 組み込み関数の呼び出しに適合するシグネチャを検査する (GL0302)。</summary>
 /// <remarks>
-/// glslang 16.6.0 の <c>findFunctionExact</c>、<c>findFunction120</c>、<c>findFunction400</c> に基づく。
-/// 暗黙変換は GLSL のバージョンと拡張に従う。表が <c>out</c> と <c>inout</c> を区別しないため、書き戻す引数は通常どちらか一方向の変換で適合とする。<c>atomicStore</c> 以外の <c>atomic</c> 系の第 1 引数には双方向の変換が必要。
-/// 型や配列かどうかを特定できない場合や、同名の利用者定義関数がある場合は検査を省略する。配列・文字列を任意の型の仮引数に渡す場合も報告しない。
-/// 引数の数が解析全体で不適合なら CF0402 に任せ、この構成でだけ不適合ならここで報告する。
+/// glslang 16.6.0 の <c>findFunctionExact</c>・<c>findFunction120</c>・<c>findFunction400</c> に基づく。
+/// 表が <c>out</c> と <c>inout</c> を区別しないため、書き戻しは一方向の変換で適合とする。
+/// ただし <c>atomicStore</c> 以外の <c>atomic</c> 系の第 1 引数は双方向が必要。
+/// 引数数は、この構成だけで不適合ならここで報告し、解析全体で不適合なら CF0402 に任せる。
+/// 型や配列かどうかが不明、同名の利用者定義がある、または配列・文字列を任意の型の仮引数に渡す呼び出しは報告しない。
 /// </remarks>
 internal sealed class GlslBuiltinCallAnalyzer : SemanticRuleAnalyzer
 {

@@ -10,11 +10,8 @@ namespace Shaderlyn.Rules.Slang;
 
 /// <summary> Slang の、書き換えられない値への <c>[mutating]</c> のメソッドの呼び出しを検査する (SG0309)。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item><c>[mutating]</c> でないメソッドの中の、同じ型の <c>[mutating]</c> のメソッドの修飾しない呼び出し (自分は書き換えられない。E30050)</item>
-/// <item>定数バッファーのメンバー・関数の外の static でない変数 (uniform)・<c>ParameterBlock&lt;T&gt;</c> と <c>ConstantBuffer&lt;T&gt;</c> の値への、<c>[mutating]</c> のメソッドの呼び出し (E30050)</item>
-/// <item>コピーできない型 (<c>[__NonCopyableType]</c>) の <c>in</c> の仮引数への、<c>[mutating]</c> のメソッドの呼び出し (E30067。コピーできる型では slangc の警告だけなので報告しない)</item>
-/// </list>
+/// 非 <c>[mutating]</c> メソッドの暗黙の <c>this</c>、uniform や定数バッファーの値、コピーできない型の <c>in</c> 引数を対象にする。
+/// コピー可能な <c>in</c> 引数は slangc で警告に留まるため除く。
 /// </remarks>
 internal sealed class SlangMutatingCallAnalyzer : SemanticRuleAnalyzer
 {

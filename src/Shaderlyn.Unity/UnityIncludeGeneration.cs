@@ -84,15 +84,9 @@ internal static class UnityIncludeGeneration
     /// <param name="cgIncludesDirectory">Editor のヘッダのフォルダー。見つからなければ <see langword="null"/>。</param>
     /// <returns>書き出すものの一覧。</returns>
     /// <remarks>
-    /// <para>
-    /// <c>Packages/packages-lock.json</c> があれば、そこに並ぶパッケージを、出どころ (<c>source</c>) ごとの置き場所から写す。
-    /// <c>registry</c> と <c>git</c> は <c>Library/PackageCache/&lt;名前&gt;@&lt;ハッシュ&gt;</c>、<c>builtin</c> は Editor の同梱パッケージから。
-    /// <c>embedded</c> (プロジェクトの <c>Packages</c> の下) はリポジトリにあるので写さない。
-    /// <c>local</c> (<c>file:</c> で参照するもの) は、解析も読まないので写さない。
-    /// </para>
-    /// <para>
-    /// lock が無ければ、<c>Library/PackageCache</c> と同梱パッケージのうち、シェーダーのファイルを持つものを全部写す。
-    /// </para>
+    /// ロックファイルがある場合は <c>source</c> に従い、キャッシュまたは Editor 同梱のパッケージを選ぶ。
+    /// <c>embedded</c> と <c>local</c> はコピー対象外。
+    /// ロックがなければキャッシュと同梱パッケージからシェーダーファイルを持つものを選ぶ。
     /// </remarks>
     public static UnityGenerationPlan Plan(string projectDirectory, string? editorDataDirectory, string? cgIncludesDirectory)
     {

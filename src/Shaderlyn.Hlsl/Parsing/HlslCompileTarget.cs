@@ -7,15 +7,8 @@ namespace Shaderlyn.Hlsl.Parsing;
 /// <param name="Platform">グラフィックス API の名前 (<c>dx11</c> / <c>dx12</c> / <c>vulkan</c> など)。</param>
 /// <param name="Dialect">コンパイラと HLSL のバージョン。</param>
 /// <remarks>
-/// <para>
-/// 1 つのコードは、API ごとに別のコンパイラや HLSL のバージョンでコンパイルされることがある。
-/// Unity は既定で FXC を使い、<c>#pragma use_dxc</c> や <c>#pragma require</c> で DXC に切り替える。
-/// 切り替わるのは API ごとで、DX11 は FXC のまま、DX12 は DXC ということが起きる。
-/// </para>
-/// <para>
-/// 構成のキーワードでコンパイラの設定が変わることもある。Unity の <c>UNITY_DEVICE_SUPPORTS_NATIVE_16BIT</c> は、
-/// キーワードが有効な構成だけを DXC でコンパイルする。<see cref="WhenAnySymbol"/> / <see cref="UnlessAnySymbol"/> がその条件である。
-/// </para>
+/// 同じ API でも、キーワードでコンパイラ構成が切り替わる場合がある。
+/// <see cref="WhenAnySymbol"/> と <see cref="UnlessAnySymbol"/> は、このターゲットが使用される構成を表す。
 /// </remarks>
 public sealed record HlslCompileTarget(string Platform, HlslDialect Dialect)
 {

@@ -90,18 +90,8 @@ public readonly record struct HlslShaderTarget(HlslShaderStage Stage, int Major,
     /// <param name="languageVersion">HLSL の言語のバージョン (<c>-HV</c>)。</param>
     /// <returns>マクロの名前と値。</returns>
     /// <remarks>
-    /// <para>
-    /// 値は DXC (1.6) の振る舞いに合わせた。<c>__SHADER_TARGET_STAGE</c> はステージの番号で、
-    /// <c>__SHADER_STAGE_PIXEL</c> などと比べて使う。<c>__HLSL_VERSION</c> は <c>-HV</c> の値。
-    /// </para>
-    /// <para>
-    /// DXC はシェーダーモデル 6.0 未満を 6.0 に上げる。 <c>ps_5_0</c> でも <c>__SHADER_TARGET_MAJOR</c> は 6 になる。
-    /// </para>
-    /// <para>
-    /// DXC の版 (<c>__DXC_VERSION_*</c>) は定義しない。版によって有無が違う <c>__HLSL_ENABLE_16_BIT</c> は、
-    /// 設定で 16 ビットの型を使うと明示したときだけ環境が定義する (<see cref="HlslEnvironmentOptions.Enable16BitTypes"/>)。
-    /// 分からないものを決め打ちすると、使う側の分岐を誤って選ぶ。
-    /// </para>
+    /// DXC 1.6 の値に従い、シェーダーモデル 6.0 未満は 6.0 として扱う。
+    /// DXC のバージョンに依存する定義は省き、<c>__HLSL_ENABLE_16_BIT</c> は設定で有効にした場合に定義する (<see cref="HlslEnvironmentOptions.Enable16BitTypes"/>)。
     /// </remarks>
     public ImmutableDictionary<string, string> CreateDxcMacros(HlslLanguageVersion languageVersion)
     {

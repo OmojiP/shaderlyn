@@ -506,15 +506,8 @@ internal static class ConditionalMerge
     /// <param name="ownFilePath">文・宣言の先頭のトークンが書かれたファイルのパス。</param>
     /// <returns>含んでいれば <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// Unity の CGPROGRAM では <c>fixed4</c> がマクロである (<c>HLSLSupport.cginc</c>)。
-    /// <c>fixed4 col = UNITY_ACCESS_INSTANCED_PROP(Props, _Color);</c> は先頭がマクロの展開なので選択肢にできず、
-    /// インスタンシングの有無で初期化子が変わると対応が取れなかった (CF0103。条件が付かず CF0315 にもなる)。
-    /// </para>
-    /// <para>
-    /// 文の全体がマクロの本体から来たもの (<c>UNITY_SETUP_INSTANCE_ID(i);</c>) は今までどおり選択肢にしない。
-    /// どれも呼び出しの位置にあり、位置で見分けられない。
-    /// </para>
+    /// <c>fixed4 col = …</c> のように先頭の型だけがマクロでも、直接書いたトークンがあれば構成差分の対象とする。
+    /// 文全体がマクロ由来の場合は、呼び出し位置が同じで対応を決められないため除く。
     /// </remarks>
     private static bool IsWrittenInFile(ShaderSyntaxNode node, string ownFilePath)
         => node.DescendantTokens().Any(t => !t.IsFromMacroExpansion

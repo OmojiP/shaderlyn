@@ -1617,20 +1617,8 @@ public sealed class ExpressionTypeBinder
     /// <param name="ambiguous">条件ごとに違う型で宣言した名前と、その宣言の型と宣言 (<see cref="_ambiguousVariables"/>)。</param>
     /// <returns>名前から型への対応。型が 1 つに決まらない名前は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <c>static</c> と <c>groupshared</c> の変数は uniform ではない。
-    /// マテリアルから値が入らないので uniform の一覧には載せない (<c>UniformCollector</c>)。
-    /// ただし式の中では普通の変数として使われる。
-    /// <c>static const float4 KERNEL_WEIGHTS = ...;</c> を関数の中で使うと、
-    /// ここで型を引けなければ、その名前を含む式が軒並み検査されなかった。
-    /// </para>
-    /// <para>
-    /// 同じ名前を違う型で宣言していれば、その名前の型は不明にする。
-    /// 条件ごとに違う型で宣言した名前は、仮定の下で構成ごとに決める (<paramref name="ambiguous"/>)。
-    /// </para>
-    /// <para>
-    /// uniform の一覧は変えない。<c>SL1001</c> などの対応検査が見るのはそちらである。
-    /// </para>
+    /// <c>static</c>・<c>groupshared</c> は uniform の照合対象に含めず、式の型判定で参照する。
+    /// 同名で型が異なる宣言は型を不明とし、条件付きの宣言は <paramref name="ambiguous"/> に保持して仮定ごとに判定する。
     /// </remarks>
     private static FrozenDictionary<string, ResolvedTypeName?> CollectFileVariables(
         FrozenDictionary<string, ImmutableArray<(VariableDeclarationSyntax Declaration, VariableDeclaratorSyntax Declarator)>> globals,

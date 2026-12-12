@@ -8,14 +8,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 大きさを書かない配列の宣言し直しを検査する (CF0314)。glslang 16.6.0 の ParseHelper.cpp の <c>arrayLimitCheck</c> の後の宣言し直しの検査
-/// (「redeclaration of array with a different element type」「… with a different array dimensions or sizes」) を移したもの。
-/// </summary>
+/// <summary>外側のサイズを省略した GLSL 配列の再宣言を検査する (CF0314)。</summary>
 /// <remarks>
-/// GLSL では、一番外の次元の大きさを書かない配列 (<c>float a[][5];</c>) を、同じ範囲で大きさを書いて再宣言できる。
-/// 宣言し直すときは、要素の型と、内側の次元の数と大きさが同じでなければならない。
-/// 内側の次元の大きさは、どちらも整数のリテラルのときだけ比べる。
+/// glslang 16.6.0 の <c>arrayLimitCheck</c> 後の再宣言検査に基づく。
+/// 要素型と内側の次元を照合し、内側のサイズは両方が整数リテラルの場合だけ比較する。
 /// </remarks>
 internal sealed class GlslArrayRedeclarationAnalyzer : SemanticRuleAnalyzer
 {

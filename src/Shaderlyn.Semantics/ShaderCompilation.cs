@@ -402,20 +402,10 @@ public sealed partial class ShaderCompilation
     internal bool HasCompleteDependenciesAt(ShaderSyntaxNode node)
         => HasCompleteDependencies || IsBeforeFirstBreak(node);
 
-    /// <summary>
-    /// 解析を止める誤りがあっても、宣言が存在しないことを根拠にできる範囲の終わり (解析しているファイルの中の文字位置)。
-    /// GLSL で、解析を止める誤りがどれも解析しているファイルにあり、取り込みをすべて解決できたときの、最初の誤りの位置。
-    /// それ以外は <see langword="null"/>。
-    /// </summary>
+    /// <summary>GLSL で宣言の不在を判定できる範囲の終了位置。</summary>
     /// <remarks>
-    /// <para>
-    /// GLSL では、関数も変数も型も、使う位置より前に宣言しなければならない (glslang は前から順に読み、まだ宣言していない名前を誤りにする)。
-    /// 構文の誤りより前の位置で使う名前は、その位置より前の宣言しか指せず、その宣言は読めている。
-    /// glslang も、構文の誤りの位置まで読んだところの誤りを報告する。
-    /// </para>
-    /// <para>
-    /// HLSL は、取り込んだヘッダとマクロが宣言を作ることが多く、位置で区切っても宣言が揃っているとは言えないので、区切らない。
-    /// </para>
+    /// GLSL の名前は使用位置より前に宣言するため、取り込みをすべて解決でき、解析を止める誤りが対象ファイル内だけにあれば、最初の誤りの位置までは検査できる。
+    /// それ以外は <see langword="null"/>。
     /// </remarks>
     internal int? FirstBreakOffset
     {
@@ -647,16 +637,8 @@ public sealed partial class ShaderCompilation
     /// <param name="program">対象のコードブロック。そのバリアントも含めて見る。</param>
     /// <returns>現れている場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// Pass やカーネルごとに判定する検査は、こちらを使う。
-    /// <see cref="AppearsOutsideAnalyzedCode(string)"/> はシェーダー全体で集めるので、
-    /// 別の Pass の読み飛ばした分岐に名前があるだけで、この Pass の検査まで見送ってしまう。
-    /// Pass は別々にコンパイルされるので、別の Pass の構成でその名前が現れても、この Pass の話ではない。
-    /// </para>
-    /// <para>
-    /// URP の TerrainLit.shader は、ある Pass で <c>_HeightTransition</c> を <c>UnityPerMaterial</c> の外に置いているのに、
-    /// 別の Pass の読み飛ばした分岐に名前があるために <c>URP0001</c> を見送っていた。
-    /// </para>
+    /// Pass とカーネルは別々にコンパイルするため、別の単位の非活性分岐を根拠に診断を抑止しない。
+    /// シェーダー全体を調べる場合は <see cref="AppearsOutsideAnalyzedCode(string)"/> を使用する。
     /// </remarks>
     public bool AppearsOutsideAnalyzedCode(string name, AnalyzedProgram program)
     {

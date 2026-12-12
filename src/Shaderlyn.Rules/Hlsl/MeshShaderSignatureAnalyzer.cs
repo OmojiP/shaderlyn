@@ -10,18 +10,9 @@ namespace Shaderlyn.Rules;
 
 /// <summary>メッシュシェーダーのエントリポイントに、必要な属性と出力があるかを検査する (CF0303)。</summary>
 /// <remarks>
-/// <para>
-/// 次の 3 つを見る。DXC 1.8 と slangc 2026.19 で確かめた。
-/// </para>
-/// <list type="bullet">
-/// <item><c>[outputtopology]</c> が無い。DXC と slangc がエラーにする。</item>
-/// <item><c>out vertices</c> / <c>out indices</c> / <c>out primitives</c> が配列でないか、配列の大きさを書いていない (<c>verts[]</c>)。DXC と slangc がエラーにする。</item>
-/// <item>頂点の出力かインデックスの出力が無い (大きさを書いた配列でないものは、無いものとする)。slangc だけがエラーにする。</item>
-/// </list>
-/// <para>
-/// エントリポイントのステージは CF0302 と同じく決める (<see cref="SystemValueSemanticAnalyzer.EntryFunctions"/>)。
-/// 配列の大きさが名前 (<c>verts[MAX_VERTS]</c>) でも、大きさを書いたものとする。
-/// </para>
+/// DXC 1.8 と slangc 2026.19 は <c>outputtopology</c> と出力配列のサイズ指定を要求する。
+/// 頂点・インデックス出力がない場合は slangc だけがエラーにする。
+/// サイズの指定は名前でもよい。
 /// </remarks>
 internal sealed class MeshShaderSignatureAnalyzer : SemanticRuleAnalyzer
 {

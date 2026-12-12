@@ -10,15 +10,8 @@ namespace Shaderlyn.Rules.Slang;
 
 /// <summary> Slang の switch と break / continue の書き方 (SG0321) と、条件の中の代入 (SG0343) を検査する。</summary>
 /// <remarks>
-/// <para>
-/// SG0321: <c>break</c> はループか <c>switch</c> の中 (E30003)、<c>continue</c> はループの中 (E30004) にだけ書ける。
-/// 1 つの <c>switch</c> の 2 つ目の <c>default</c> (E30602) と、値の同じ <c>case</c> (E30605) は誤り。値は、両方が整数の定数に決まるときだけ比べる
-/// (列挙子は値で比べるので、<c>F.X</c> と <c>F.Y</c> が同じ値なら重なる)。<c>switch</c> の値は整数か列挙型でなければならない (E30607)。
-/// </para>
-/// <para>
-/// SG0343: <c>if</c>・<c>while</c>・<c>for</c>・<c>do</c> の条件に、括弧で包まない代入 (<c>if (a = 0)</c>) は書けない (E30057)。
-/// <c>if ((a = 0))</c> と <c>?:</c> の条件は通る。
-/// </para>
+/// 重複する <c>case</c> は両方を整数定数にできる場合に検査し、列挙子も値で比較する。
+/// 条件の代入は制御文の条件で括弧で囲んでいない場合に報告し、三項演算子の条件は対象外。
 /// </remarks>
 internal sealed class SlangControlFlowAnalyzer : SemanticRuleAnalyzer
 {

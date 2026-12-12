@@ -108,17 +108,9 @@ public sealed record PreprocessorOptions
 
     /// <summary>GLSL (glslang の Pp.cpp) の規則で前処理するか。既定は C の規則。</summary>
     /// <remarks>
-    /// <para>
-    /// <c>#if</c> / <c>#elif</c> の式を、GLSL は <c>int</c> (32 ビット) で計算する。C は <c>intmax_t</c> (64 ビット) である。
-    /// <c>#if (-2147483648 / -1) != 0</c> は C では真、GLSL では偽である (glslang は INT_MIN / -1 を 0 にする)。
-    /// </para>
-    /// <para>
-    /// 評価できなかった式は、誤りを伝えたうえで通る分岐とする (<c>CPPif</c> は誤りのとき読み飛ばさない)。C の規則では通らない分岐とする。
-    /// </para>
-    /// <para>
-    /// 行の頭の <c>##</c> も指令の始まりとして読み、誤りにする (glslang の字句解析は <c>#</c> を 1 つずつ読む)。C では <c>##</c> の演算子である。
-    /// <c>#define</c> と <c>#undef</c> は、名前と一緒に <see cref="PreprocessResult.RecordedDirectives"/> に覚える (GLSL の予約された名前の検査に使う)。
-    /// </para>
+    /// GLSL の条件式は 32 ビット、C の規則では 64 ビットで評価する。
+    /// 評価に失敗した式は診断し、GLSL では分岐を有効、C の規則では無効とする。
+    /// GLSL では行頭の <c>##</c> は指令として診断し、<c>#define</c>・<c>#undef</c> は予約名の検査用に記録する。
     /// </remarks>
     public bool GlslRules { get; init; }
 
@@ -742,21 +734,9 @@ public readonly record struct PreprocessResult(
 
     /// <summary>1 つずつ有効にしただけでは通らない、条件に書かれたシンボルの組。</summary>
     /// <remarks>
-    /// <para>
-    /// <c>#if defined(_A) &amp;&amp; defined(_B)</c> のように論理積で守られた領域や、
-    /// <c>#ifdef _A</c> の中の <c>#ifdef _B</c> のように入れ子で守られた領域を、
-    /// 両方の分岐を並べる形で扱えなかった場合に入る。
-    /// その領域の中のコードは、<c>_A</c> だけ・<c>_B</c> だけの構成には現れない。
-    /// </para>
-    /// <para>
-    /// 入れ子は、外側の分岐の条件をすべて掛け合わせて組にする。
-    /// 外側を読み飛ばしていても、入れ子の条件は読む。
-    /// シンボルとして読むのは <see cref="PreprocessorOptions.DeclaredSymbols"/> にある名前だけである。
-    /// </para>
-    /// <para>
-    /// 解析しているファイルに書かれた条件だけを入れる。
-    /// 既定値 (<c>default</c>) のままのこともあるので、<c>IsDefaultOrEmpty</c> で確かめること。
-    /// </para>
+    /// 論理積や入れ子の条件を持つ領域を並べられない場合に記録する。
+    /// 外側が非活性でも入れ子の条件を解析し、<see cref="PreprocessorOptions.DeclaredSymbols"/> の名前だけを組にする。
+    /// 対象は解析中のファイルに書かれた条件で、結果は <c>default</c> の場合もある。
     /// </remarks>
     public ImmutableArray<SymbolCombination> RequiredSymbolCombinations { get; init; }
 

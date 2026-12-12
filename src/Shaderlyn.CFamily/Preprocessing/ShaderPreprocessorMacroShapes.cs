@@ -5,20 +5,8 @@ namespace Shaderlyn.CFamily.Preprocessing;
 
 /// <summary>マクロを展開したときのトークン列の形 (<see cref="MacroShape"/>) を求める。</summary>
 /// <remarks>
-/// <para>
-/// 条件領域を並べてよいか (<see cref="ConditionalRegionScanner"/>) は、括弧の釣り合いと文の切れ目で決める。
-/// 書かれたトークンだけで見ると、<c>{</c> や <c>}</c> に展開されるマクロを使う分岐が閉じていないことになる。
-/// </para>
-/// <code>
-/// #define LIGHT_LOOP_BEGIN(lightCount) for (uint lightIndex = 0u; lightIndex &lt; lightCount; ++lightIndex) {
-/// #define LIGHT_LOOP_END }
-///
-/// #ifdef _ADDITIONAL_LIGHTS_VERTEX
-///     LIGHT_LOOP_BEGIN(lightsCount)
-///         …
-///     LIGHT_LOOP_END            // 展開すると } で終わる
-/// #endif
-/// </code>
+/// 条件領域を並べる判定には展開後の括弧と文の切れ目が必要。
+/// たとえば <c>LIGHT_LOOP_END</c> はソースでは識別子だが、展開後は <c>}</c> で文を閉じる。
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {

@@ -26,9 +26,8 @@ public sealed record UnrealShaderRegistration(
 
 /// <summary>C++ のシェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など) を読み書きする。</summary>
 /// <remarks>
-/// 登録から <c>.usf</c> のエントリポイントとステージを取得し、<c>--unreal-generate</c> で <see cref="FileName"/> に保存する。
-/// 解析ごとに C++ を走査しないため。
-/// パスを定義内に隠すラッパーマクロは読み取れず、その名前と件数を報告する。
+/// <c>--unreal-generate</c> でエントリポイントとステージを <see cref="FileName"/> に保存する。
+/// 展開しても取得できないラッパーマクロは名前と件数を報告する。
 /// <code>
 /// IMPLEMENT_GLOBAL_SHADER(FClass, "/Engine/Private/X.usf", "MainCS", SF_Compute);
 /// IMPLEMENT_SHADER_TYPE(, FClass, TEXT("/Engine/Private/X.usf"), TEXT("Main"), SF_Pixel);
@@ -150,15 +149,9 @@ public static partial class UnrealShaderRegistrations
     /// <param name="registrations">拾った登録を足す先。</param>
     /// <param name="unread">読めなかった登録のマクロの名前と数。</param>
     /// <remarks>
-    /// <para>
-    /// C のプリプロセッサと同じく、引数は括弧の外のカンマで分け、<c>#引数</c> を文字列にし、<c>##</c> でつなぐ。
-    /// 展開した中にほかの独自のマクロがあれば、それも展開する (4 段まで)。
-    /// </para>
-    /// <para>
-    /// 展開した中の <c>typedef</c> から、クラスのテンプレートの引数が分かる。
-    /// <c>typedef TShadowProjectionPS&lt;Quality, UseFadePlane, …&gt; FShadowProjectionPS##Quality##…;</c> の後に
-    /// その名前で登録するので、登録のクラスを <c>TShadowProjectionPS&lt;1,false,…&gt;</c> にする。クラスのマクロを引数ごとに読める。
-    /// </para>
+    /// 引数は括弧の外のカンマで分け、文字列化・連結を処理する。
+    /// ラッパーマクロは最大四段まで展開する。
+    /// 展開後の <c>typedef</c> からテンプレート引数を復元し、クラスのマクロを特殊化ごとに評価できるようにする。
     /// </remarks>
     internal static void ExpandMacros(
         MacroRegistrations macros,

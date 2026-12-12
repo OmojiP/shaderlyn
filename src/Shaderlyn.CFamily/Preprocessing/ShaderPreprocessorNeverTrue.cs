@@ -12,18 +12,9 @@ internal readonly record struct NeverTrueCondition(ShaderSyntaxToken Directive, 
 
 /// <summary>どの構成でも成り立たない条件を見つける (CF0203)。</summary>
 /// <remarks>
-/// <para>
-/// Unity は有効なシンボルを値 1 のマクロとして定義する。
-/// <c>#if _A == 2</c> の分岐は、<c>_A</c> を有効にしても無効にしても通らない。
-/// 同じ <c>#pragma</c> 行のシンボルを両方求める条件 (<c>defined(_X) &amp;&amp; defined(_Y)</c>) も、
-/// どれか 1 つが必ず有効な行のすべてを否定する条件も、実在する構成では成り立たない。
-/// </para>
-/// <para>
-/// 宣言されたシンボルと定数だけでできた条件に限る。
-/// <c>SHADER_API_D3D11</c> のような環境のマクロは 1 通りの値を仮に選んでいるので、
-/// それを含む条件が偽でも、別のプラットフォームでは真になりうる。
-/// 別のマクロを通して書かれた条件も、マクロの中身が構成や環境で変わりうるので見ない。
-/// </para>
+/// 宣言済みシンボルと定数だけで判定する。
+/// 排他キーワードを同時に要求する条件や、必ず一つ有効な組をすべて否定する条件が対象。
+/// 環境マクロや別のマクロを経由する条件は、実際の構成で値が変わりうるため除く。
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {

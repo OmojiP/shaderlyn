@@ -4,16 +4,8 @@ namespace Shaderlyn.LanguageServer;
 
 /// <summary>ホバーと補完の説明の Markdown を、プレーンテキストに書き換える。</summary>
 /// <remarks>
-/// <para>
-/// Markdown を表示できないエディタ (Visual Studio 2022 など) は、初期化の要求で
-/// ホバーの <c>contentFormat</c> や補完の <c>documentationFormat</c> に <c>plaintext</c> だけを申告する。
-/// Markdown のまま送ると、<c>`float4 frag()`</c> のように記号がそのまま表示される。
-/// </para>
-/// <para>
-/// 説明で使う書き方は、コードブロック・行内のコード・太字・箇条書きだけである。
-/// コードブロックは囲みの行を外して中身を残し、行内のコードと太字は記号を外す。
-/// 箇条書きの <c>- </c> はプレーンテキストでも読めるので残す。コードブロックの中は書き換えない。
-/// </para>
+/// クライアントが <c>plaintext</c> だけを要求した場合に使用する。
+/// フェンス・行内コード・太字の記号を外し、箇条書きとコードブロックの中身は保持する。
 /// </remarks>
 internal static class MarkdownPlainText
 {

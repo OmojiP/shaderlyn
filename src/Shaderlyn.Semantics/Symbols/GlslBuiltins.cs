@@ -46,16 +46,8 @@ internal sealed record GlslBuiltinVariable(string Type, string Storage, Immutabl
 
 /// <summary> GLSL の組み込みの関数と変数の表 (<c>GlslBuiltins.g.txt</c>)。</summary>
 /// <remarks>
-/// <para>
-/// 表は <c>tools/glsl/builtins.mjs</c> が glslang の <c>--dump-builtin-symbols</c> から作る。
-/// 構成 (Vulkan か OpenGL、プロファイル、バージョン、ステージ) ごとに、使える関数と変数が違う。
-/// </para>
-/// <para>
-/// 分からないものは、ありうるすべての構成を合わせる。
-/// ステージの分からない断片 (<c>.glsl</c>) はすべてのステージの、バージョンの分からない木はすべてのバージョンの組み込みを使う。
-/// Vulkan 向けか OpenGL 向けか (glslang の <c>-V</c>) が分からなければ、両方の組み込みを合わせる。
-/// 多く知っているほうが、正しいコードを「宣言されていない」と言わずに済む。
-/// </para>
+/// <c>tools/glsl/builtins.mjs</c> が glslang の <c>--dump-builtin-symbols</c> から生成する。
+/// API・プロファイル・バージョン・ステージのうち不明な軸は可能な候補の和を取り、未宣言の誤検出を避ける。
 /// </remarks>
 internal sealed class GlslBuiltins
 {

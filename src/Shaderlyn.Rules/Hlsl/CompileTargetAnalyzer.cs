@@ -130,15 +130,10 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
     /// <param name="program">宣言が属する木。</param>
     /// <returns>見分けた構文。当てはまらなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// interface の変数は、FXC のシェーダーモデル 5 の動的リンクのためのもので、実体はコンパイルの外から結び付ける。
-    /// DXC はどの版でも拒み (<c>variable type 'ILight' is an abstract class</c>)、
-    /// FXC もシェーダーモデル 5.0 より前では拒む (<c>abstract interfaces not supported on ps_4_0</c>)。手元の FXC / DXC 1.8 と Unity で確かめた。
-    /// </para>
-    /// <para>
-    /// シェーダーモデルは <c>#pragma target</c> から読む (Unity。無ければ Unity の既定の 3.5)。
-    /// 単位にターゲットがあれば (<c>units:</c> の <c>target</c>) それを使う。どちらも無ければ FXC では報告しない。
-    /// </para>
+    /// FXC のシェーダーモデル 5 で動的リンクに使用できる構文。
+    /// DXC は拒否する。
+    /// シェーダーモデルはコンパイル単位のターゲットを優先し、Unity では <c>#pragma target</c> または既定の 3.5 を使用する。
+    /// 特定できない場合は FXC での違反を報告しない。
     /// </remarks>
     private static Construct? DescribeInterfaceVariable(VariableDeclarationSyntax variable, AnalyzedProgram program)
     {

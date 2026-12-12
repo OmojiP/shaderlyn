@@ -7,16 +7,9 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang のラムダ式 (<c>(int a) =&gt; { … }</c>) の本体を検査する。取り込んだ変数への書き込み (SG0309)、戻り値の型の食い違いとコピーできない型の取り込み (SG0355)。
-/// </summary>
+/// <summary>Slang のラムダ式で、キャプチャした値への書き込みと、戻り値やキャプチャの型を検査する。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item>SG0309: 本体の外の局所変数と仮引数 (取り込んだ値) への代入と増減 (E30011)。取り込んだ値は書き換えられない</item>
-/// <item>SG0355: 戻り値の型を書かないラムダ式の、整数のリテラルと浮動小数のリテラルの両方を返す return (E30111)。
-/// コピーできない型 (RayQuery・HitObject) の局所変数の取り込み (E30112)</item>
-/// </list>
-/// 構文解析はラムダ式を構文木に残さないので、トークンの並びを読む。本体を波括弧で書いたものだけを見る。
+/// ラムダ式は構文木に含まれないため、波括弧の本体を持つ式をトークン列から検査する。
 /// </remarks>
 internal sealed class SlangLambdaAnalyzer : SemanticRuleAnalyzer
 {

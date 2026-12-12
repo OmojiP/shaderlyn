@@ -9,21 +9,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// コンパイラの指定 (<c>#pragma use_dxc</c> / <c>never_use_dxc</c> / <c>require</c>) を、対象の API と Unity のバージョンに照らして検査する
-/// (UN0201 / UN0202 / UN0203 / UN0204)。
-/// </summary>
+/// <summary>Unity の API とバージョンに対するコンパイラ指定を検査する (UN0201〜UN0204)。</summary>
 /// <remarks>
-/// <para>規則は Unity 2022.3〜6.6 の実測による (<see cref="UnityCompilerSelection"/>)。</para>
-/// <para>
-/// 文はどれも 3 文で書く。何が起きているか、何でコンパイルされるか、どう直すか、の順である。
-/// テキストの出力は「。」ごとに改行するので、1 文が 1 行になる。
-/// </para>
-/// <para>
-/// バージョンで変わるものは、バージョンが分かるときだけ報告する。
-/// 分からないまま報告すると、そのバージョンを使っていない利用者には誤りになる。
-/// DX11 の扱いは、対象の API (<see cref="UnityOptions.GraphicsApis"/>) に DX11 があるときだけ見る。
-/// </para>
+/// 選択規則は <see cref="UnityCompilerSelection"/> を参照する。
+/// バージョンで変わる診断はバージョンが判明した場合だけ、DX11 の診断は対象 API に含まれる場合だけ報告する。
+/// 出力で文ごとに改行されるため、診断文は状況・コンパイラ・対処の順に三文で書く。
 /// </remarks>
 internal sealed class CompilerPragmaAnalyzer : SemanticRuleAnalyzer
 {

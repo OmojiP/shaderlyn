@@ -9,19 +9,8 @@ namespace Shaderlyn.Unity.Rules;
 
 /// <summary>半透明描画と深度書き込みの組み合わせの矛盾を検出する (SL1020)。</summary>
 /// <remarks>
-/// <para>
-/// ZWrite の既定値が On であることが、このルールが必要な理由である。
-/// Transparent キューのシェーダーを書く際に <c>ZWrite Off</c> を書き忘れると、
-/// 半透明オブジェクトが深度バッファへ書き込み、
-/// 後ろにある半透明オブジェクトが深度テストで捨てられる。
-/// 見え方が描画順とカメラ位置に依存するため、開発中は気づかず
-/// 特定の視点でだけ破綻するという厄介な形で現れる。
-/// </para>
-/// <para>
-/// レンダーステートは Shader / Category / SubShader / Pass の各階層で指定でき、
-/// 内側の指定が外側を上書きする。そのため Pass を起点に外へ向かって
-/// 最も近い指定を探す必要がある。
-/// </para>
+/// <c>ZWrite</c> の既定は <c>On</c> なので、省略しても半透明の背後が深度テストで除かれうる。
+/// Pass から外側へたどり、最も近い設定を採用する。
 /// </remarks>
 internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
 {

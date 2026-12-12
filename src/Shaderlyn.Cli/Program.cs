@@ -607,15 +607,9 @@ public static class Program
     /// <param name="errorOutput">エラーメッセージの出力先。</param>
     /// <returns>終了コード。</returns>
     /// <remarks>
-    /// <para>
-    /// 書き出す前に、パッケージとライセンスの一覧を出して y/n で確かめる。書き出したものは Unity のファイルの写しで、リポジトリに入れて使うからである。
-    /// <c>n</c> なら何も書かずに終わる (利用者が選んだことなので、ツールのエラーにしない)。
-    /// 入力を待てないとき (CI など) は、確かめずに書き出すことはせず、<c>--yes</c> を付けるよう伝えて終わる。
-    /// </para>
-    /// <para>
-    /// プロジェクトは <c>--unity-project</c> (か設定ファイルの <c>unity: project</c>) で、無ければ今のフォルダーから上へ探す。
-    /// Editor は解析と同じ手順で決める (<see cref="UnityInstallation.Lookup"/>)。Editor が見つからなくても、パッケージだけで書き出す。
-    /// </para>
+    /// Unity のファイルを複製するため、生成前に対象パッケージとライセンスを表示する。
+    /// 拒否は正常終了とし、入力できない環境では <c>--yes</c> が必要。
+    /// プロジェクト未指定時は作業ディレクトリから探索し、Editor がなくてもパッケージから生成する。
     /// </remarks>
     private static async Task<ExitCode> GenerateUnityAsync(
         CommandLineOptions options,

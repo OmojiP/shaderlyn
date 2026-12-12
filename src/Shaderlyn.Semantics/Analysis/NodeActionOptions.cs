@@ -18,17 +18,14 @@ public sealed class NodeActionOptions
     /// </remarks>
     public bool ReachableFromEntryPoints { get; init; }
 
-    /// <summary>
-    /// この構成で存在しうるノードだけで呼ぶ。
-    /// その中の <see cref="ShaderNodeAnalysisContext{TNode}.ReportWhen(SymbolCondition, Core.Diagnostics.DiagnosticDescriptor, object?[])"/> には、この条件も掛かる。
-    /// </summary>
+    /// <summary>指定条件で存在しうるノードだけを処理し、報告にも同じ条件を加える。</summary>
     /// <remarks>
-    /// <see cref="SymbolCondition"/> のほか、<c>#if</c> と同じ書き方の文字列を渡せる。
+    /// <see cref="SymbolCondition"/> または <c>#if</c> と同じ形式の文字列を指定する。
+    /// 値を持つシンボルは、そのコンパイル単位で宣言した値の集合で評価する。
     /// <code>
     /// When = SymbolCondition.Symbol("SHADER_API_MOBILE").And(SymbolCondition.Symbol("_A", isDefined: false))
     /// When = "defined(SHADER_API_MOBILE) &amp;&amp; !defined(_A) &amp;&amp; QUALITY &gt;= 2"
     /// </code>
-    /// 値を持つシンボル (<c>QUALITY</c>) は、その単位の値の一覧で読む (<c>QUALITY &gt;= 2</c> は <c>QUALITY == 2 || QUALITY == 3</c>)。
     /// </remarks>
     public NodeCondition? When { get; init; }
 }

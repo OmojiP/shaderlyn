@@ -303,14 +303,8 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
     /// <param name="program">対象のプログラム。モジュールの宣言は、ファイルの宣言の前に並ぶ (SlangModules)。</param>
     /// <param name="conditions">宣言の条件。どの構成にもある宣言だけを比べる。</param>
     /// <remarks>
-    /// <para>
-    /// モジュールは別の名前の空間なので、同じ名前を宣言すること自体は誤りではない。使うと、どちらを指すか決まらない。
-    /// 宣言の行には報告しない (slangc も使用の行だけを誤りにする)。
-    /// </para>
-    /// <para>
-    /// 見るのは大域の変数だけである。関数は多重定義として並ぶので、同じ形のものだけがあいまいになるが、それは比べていない。
-    /// 関数の中で同じ名前の局所変数・仮引数を宣言していれば、そちらを指すので報告しない。<c>#include</c> で取り込んだファイルは同じモジュールなので比べない。
-    /// </para>
+    /// 同名の宣言があってもモジュール間では使用時だけ曖昧になる (slangc 2026.19 の E39999)。
+    /// 対象はグローバル変数の参照で、局所変数や仮引数による隠蔽と同一モジュールの <c>#include</c> は除く。
     /// </remarks>
     private static void ReportAmbiguousModuleGlobals(
         SyntaxTreeAnalysisContext context,

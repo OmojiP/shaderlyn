@@ -11,23 +11,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>呼び出しが、その構成に存在する宣言と噛み合っているかを検査する(CF0401 / CF0402 / CF0403 / CF0405 / HL0345)。</summary>
+/// <summary>関数呼び出しを、その構成で有効な宣言のシグネチャと照合する (CF0401 / CF0402 / CF0403 / CF0405 / HL0345)。</summary>
 /// <remarks>
-/// <para>
-/// 3 つの検査を 1 つのアナライザに置いている。
-/// どれも「その構成に存在する宣言はどれか」を決めたあとの話であり、
-/// そこが最も手のかかる部分だからである。分けると同じ絞り込みを 3 回書くことになる。
-/// </para>
-/// <para>
-/// 候補はその構成に存在する宣言だけに絞る。
-/// <c>#ifdef</c> で仮引数が切り替わる関数では、
-/// 条件を見ないと別の構成の宣言が候補に混ざり、
-/// 合わない呼び出しが合っているように見える。
-/// </para>
-/// <para>
-/// 候補が 1 つも無い場合はここでは何も言わない。
-/// その構成に定義が存在しないという話であり、CF0311 の担当である。
-/// </para>
+/// 検査で宣言候補の絞り込みを共有する。
+/// 別の構成の宣言を候補にすると型や個数の不一致を見逃す。
+/// 今の構成に宣言候補がない場合は CF0311 が報告する。
 /// </remarks>
 internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 {
@@ -287,14 +275,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>
-    /// <para>
-    /// <b>仮定ごとに、その仮定で存在する宣言だけを候補にし、その仮定での実引数の型で照らす。</b>
-    /// 型のマクロで書き分けた構造体のフィールドや変数と、それを受け取る関数を、定義ごとに複製して 1 つの木に並べると
-    /// (Unreal の SSDSignalBufferEncoding.ush)、仮定を分けなければ実引数の型は不明になり、値ごとの木で検査していた呼び出しを検査しなくなる。
-    /// </para>
-    /// <para>
-    /// 受け付ける宣言が無い構成は、仮定ごとに求めて、木をまたいだ報告と同じく条件の和をとる。
-    /// </para>
+    /// 定義ごとに複製した宣言を一つの木で扱うため、仮定ごとに有効な宣言と実引数の型だけを照合する。
+    /// 適合する宣言がない仮定の条件は論理和でまとめる。
     /// </remarks>
     private static void AnalyzeCallByAssumption(
         ShaderCompilation compilation,

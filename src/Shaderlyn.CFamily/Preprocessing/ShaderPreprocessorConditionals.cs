@@ -650,16 +650,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="symbol">宣言されたキーワード。</param>
     /// <returns>キーワードそのものが有効な条件と、その名前を <c>#define</c> した条件の和。</returns>
     /// <remarks>
-    /// <para>
-    /// キーワードの名前は、別のキーワードの条件の下で <c>#define</c> されることがある。
-    /// HDRP の Lit は、廃止した <c>_ENABLESPECULAROCCLUSION</c> が有効なら
-    /// <c>_SPECULAR_OCCLUSION_FROM_BENT_NORMAL_MAP</c> を定義して、新しいコードを通す。
-    /// <c>#ifdef _SPECULAR_OCCLUSION_FROM_BENT_NORMAL_MAP</c> の中は、どちらのキーワードでも存在する。
-    /// </para>
-    /// <para>
-    /// キーワードそのものの条件だけを付けると、古いキーワードだけを有効にした構成でその中身が無いことになる。
-    /// その構成を別に展開して補っていたが、条件を正しく付ければ要らない。
-    /// </para>
+    /// 旧キーワードが有効なときに新キーワードを <c>#define</c> する互換処理がある。
+    /// 定義条件も含めると、どちらのキーワードで有効になる分岐も一度の展開で表せる。
     /// </remarks>
     private SymbolCondition SymbolOrDefinition(string symbol)
     {
@@ -681,13 +673,8 @@ internal sealed partial class ShaderPreprocessor
     /// 定義の値が整数に評価できなければ、<see cref="SymbolOrDefinition"/> (定義されているか) と同じ。
     /// </returns>
     /// <remarks>
-    /// <para>
-    /// 値として読むときは、<c>#define</c> した値を見る。
-    /// Unreal の MobileBasePassPixelShader.usf は、エンジンが定義する <c>MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING</c> などを、
-    /// 色を透過しないマテリアルの分岐 (<c>#else</c>) で 0 に定義し直す。以前は定義されているかで読み、その分岐でも <c>#if</c> が成り立つことにした。
-    /// 定義し直した 3 つのマクロの分岐がどれも成り立ち、<c>OutColor</c> を仮引数と局所変数の両方に宣言したと報告していた (CF0314)。
-    /// </para>
-    /// <para><c>defined(X)</c> と <c>#ifdef X</c> は、これまでどおり定義されているかで読む。</para>
+    /// 互換処理でキーワードを <c>0</c> に再定義した場合、<c>#if X</c> は偽として扱う。
+    /// <c>defined(X)</c> と <c>#ifdef X</c> は引き続き定義の有無を判定する。
     /// </remarks>
     private SymbolCondition SymbolValueOrDefinition(string symbol)
     {
@@ -800,18 +787,13 @@ internal sealed partial class ShaderPreprocessor
                              && (IsConditionallyDefined(token.Text) || GetDefinedCondition(token.Text) is { IsAlways: false })
                              && !IsReadThroughBody(token.Text, depth: 0));
 
-    /// <summary>
-    /// 名前が、条件の中でどの構成についても読める形かを判定する。キーワード・値を持つシンボル・構成によらないマクロと、
-    /// それだけを参照する本体を、どの構成でも同じに定義したマクロか、定義ごとに書き分けたマクロである。
-    /// </summary>
+    /// <summary>名前を条件式の中で全構成について評価できるかを判定する。</summary>
     /// <param name="name">名前。</param>
     /// <param name="depth">本体をたどった深さ。</param>
     /// <returns>読める形であれば <see langword="true"/>。</returns>
     /// <remarks>
-    /// 定義ごとに値を読むマクロ (<see cref="ReadMacroValueAtom"/>) も、どの定義の本体も読める形なら読める。
-    /// Unreal の頂点ファクトリの分岐の中の <c>#if NEEDS_PER_INSTANCE_PARAMS</c> は、本体が参照する <c>USE_INSTANCE_CULLING</c> (生成物で頂点ファクトリごとに書き分けた) を
-    /// 定義ごとの値で読み、「決して成り立たない」と分かる。以前はこの構成の値でしか読めないとして構成によらない条件とせず、
-    /// その場の値で式を評価して、頂点ファクトリを並べ直していた。
+    /// キーワード・値を持つシンボル・構成に依存しないマクロのほか、参照先を同様に評価できるマクロも対象にする。
+    /// 複数の定義がある場合は全定義の本体を確認する (<see cref="ReadMacroValueAtom"/>)。
     /// </remarks>
     private bool IsReadThroughBody(string name, int depth)
     {

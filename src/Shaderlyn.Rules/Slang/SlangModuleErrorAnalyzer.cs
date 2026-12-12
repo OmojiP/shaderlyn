@@ -9,14 +9,9 @@ namespace Shaderlyn.Rules.Slang;
 
 /// <summary> Slang の、構文の誤りのあるモジュールの <c>import</c> (SG0353) と、実験中のモジュールの <c>import</c> (SG0362) を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 取り込んだモジュール (たどって取り込んだものも) に構文の誤りがあれば、slangc はそのモジュールを読めず、解析するファイルの <c>import</c> の行も誤りにする
-/// (slangc 2026.19 の E39999「import failed due to compilation error」)。
-/// </para>
-/// <para>
-/// モジュールの中の誤りそのものは、そのモジュールを解析するときに伝える (解析するファイルには出さない)。ここでは <c>import</c> の行に 1 つだけ伝える。
-/// 意味の誤り (宣言されていない名前など) は、モジュールの本体を解析しないので見ない。
-/// </para>
+/// slangc 2026.19 の E39999 に従い、推移的な依存先の構文エラーも <c>import</c> の位置に一件報告する。
+/// モジュール内の診断は、そのファイルを解析するときに報告する。
+/// モジュール本体の意味エラーは対象外。
 /// </remarks>
 internal sealed class SlangModuleErrorAnalyzer : SemanticRuleAnalyzer
 {

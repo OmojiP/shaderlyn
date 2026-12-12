@@ -44,15 +44,8 @@ public sealed record HlslDialect(HlslCompiler Compiler, HlslLanguageVersion? Lan
 
     /// <summary>HLSL 2018 で読むが、HLSL 2021 の宣言 (template、演算子の多重定義、ビットフィールド) も受け付けるか。</summary>
     /// <remarks>
-    /// <para>
-    /// コンパイルするバージョンを確かに知れないときに使う。Unreal Engine はプラットフォームの設定でバージョンを決めるが、
-    /// シェーダーの C++ が個別に HLSL 2021 にすることがある (<c>CFLAG_HLSL2021</c>、Nanite・Lumen・パストレーシングなど)。
-    /// C++ を読まずには見分けられないので、2021 の宣言を誤りにしない。
-    /// </para>
-    /// <para>
-    /// 2021 で厳しくなる判定 (暗黙の型変換、ベクトルの <c>&amp;&amp;</c>、<c>for</c> の変数の範囲) は 2018 のまま (許す側) にする。
-    /// どちらでコンパイルされても誤検出にはならない。
-    /// </para>
+    /// Unreal の <c>CFLAG_HLSL2021</c> などでコンパイル時のバージョンを特定できない場合に使用する。
+    /// 2021 固有の宣言は許容し、暗黙変換・ベクトルの論理演算・ループ変数のスコープは 2018 の判定を維持する。
     /// </remarks>
     public bool AcceptsHlsl2021Declarations { get; init; }
 

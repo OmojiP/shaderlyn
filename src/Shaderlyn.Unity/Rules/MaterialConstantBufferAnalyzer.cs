@@ -75,17 +75,8 @@ internal static class AutoProvidedUniforms
 
 /// <summary>マテリアル定数バッファの uniform が Properties に公開されているかを検査する (SL1002)。</summary>
 /// <remarks>
-/// <para>
-/// 検査対象をマテリアル用の定数バッファに限っている。
-/// HLSL の大域変数一般を対象にすると、スクリプトから設定する大域 uniform
-/// (<c>_GlobalWindDirection</c> のようなもの) がすべて指摘され、誤検出の山になる。
-/// </para>
-/// <para>
-/// マテリアル用の定数バッファに置かれた値は、定義上「マテリアルごとの値」である。
-/// それが Properties に無いということは、インスペクタからは触れないということであり、
-/// 指摘する意味がある。とはいえスクリプトから設定する内部状態という正当な用途もあるため、
-/// 既定の重要度は情報にとどめている。
-/// </para>
+/// 検査をマテリアル用バッファに限定し、スクリプトで設定するグローバル uniform を除く。
+/// マテリアル用でもスクリプトから設定する内部状態は妥当なため、既定は情報。
 /// </remarks>
 internal sealed class MaterialConstantBufferAnalyzer : SemanticRuleAnalyzer
 {

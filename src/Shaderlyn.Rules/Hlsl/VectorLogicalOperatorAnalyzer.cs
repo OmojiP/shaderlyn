@@ -15,12 +15,9 @@ namespace Shaderlyn.Rules;
 
 /// <summary> HLSL 2021 で、ベクトルや行列に <c>&amp;&amp;</c> / <c>||</c> / <c>?:</c> を使っている式を報告する (HL0349)。</summary>
 /// <remarks>
-/// <para>
-/// HLSL 2021 の <c>&amp;&amp;</c> / <c>||</c> / <c>?:</c> は C++ と同じく短絡評価になり、スカラーにしか使えない
-/// (<c>operands for short-circuiting logical binary operator must be scalar, for non-scalar types use 'and'</c>)。
-/// 成分ごとの計算は <c>and()</c> / <c>or()</c> / <c>select()</c> で書く。DXC 1.8 で確かめた。
-/// </para>
-/// <para>コードをコンパイルするコンパイラがどれも DXC の HLSL 2021 のときだけ見る。FXC と DXC 2021 より前は成分ごとに計算する。</para>
+/// DXC 1.8 で確認した HLSL 2021 の短絡評価に基づく。
+/// 到達する全ターゲットが DXC の HLSL 2021 の場合だけ報告する。
+/// 成分単位で評価する場合は <c>and()</c>・<c>or()</c>・<c>select()</c> を使用できる。
 /// </remarks>
 internal sealed class VectorLogicalOperatorAnalyzer : SemanticRuleAnalyzer
 {

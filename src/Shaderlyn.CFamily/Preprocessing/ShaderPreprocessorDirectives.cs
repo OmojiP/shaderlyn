@@ -180,17 +180,9 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>読んでいる <c>#error</c> に到達したことを覚える。</summary>
     /// <param name="directive">指令名のトークン。</param>
     /// <remarks>
-    /// <para>
-    /// その構成はコンパイルできないかもしれない。
-    /// エンジンは C++ の側でその構成をコンパイルしないように絞っていて
-    /// (Unreal の <c>ShouldCompilePermutation</c>)、シェーダーは <c>#else</c> / <c>#error</c> で念を押していることが多い。
-    /// 構成ごとの木が、既定の木の到達しない <c>#error</c> に到達したなら、その木は使わない (<see cref="PreprocessResult.ReachedErrorDirectives"/>)。
-    /// 既定の木も到達する <c>#error</c> は、解析のマクロの状態が実際と違うためのことが多いので数えない。
-    /// </para>
-    /// <para>
-    /// 並べた分岐の中のものは、木の構成全体がコンパイルできないわけではないので、その分岐の条件と一緒に別に覚える
-    /// (<see cref="PreprocessResult.ConditionalErrorDirectives"/>)。条件が制約で起こりえないなら覚えない。
-    /// </para>
+    /// 既定の木にはない <c>#error</c> に到達したバリアントは除外の対象。
+    /// 複数の分岐を並べた木では、有効な分岐の条件とともに別に記録する (<see cref="PreprocessResult.ConditionalErrorDirectives"/>)。
+    /// 既定の木にもある到達は、解析時のマクロ設定の差を考慮してバリアントの除外には使用しない。
     /// </remarks>
     /// <returns>並べた分岐の中でなく、到達したものとして覚えたなら <see langword="true"/>。</returns>
     private bool NoteErrorDirective(ShaderSyntaxToken directive)
@@ -726,14 +718,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="state">対象の条件ブロック。</param>
     /// <returns>どの構成でも前の分岐を通っていれば <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>前の分岐を構成によらず通った連なりの <c>#elif</c> は、どの構成でも通らない。</b>
-    /// 並べなかった <c>#if</c> に続く <c>#elif</c> として条件のシンボルを並べず、構成ごとの木を作っていた。
-    /// </para>
-    /// <para>
-    /// 型のマクロで複製した関数の本体がこの形になる。複製の条件が <c>_A</c> のとき、本体の <c>#if defined(_A)</c> は
-    /// その複製の中では必ず成り立つ (<see cref="DecideUnderEnclosing"/>) ので、後ろの <c>#elif defined(_B)</c> には到達しない。
-    /// </para>
+    /// 複製した関数では、外側の条件により内側の <c>#if</c> が常に成立する場合がある。
+    /// その後の <c>#elif</c> は到達不能なので、構成別の再展開を要求しない。
     /// </remarks>
     private static bool FollowsStaticallyTakenBranch(ConditionalState state)
         => state is { HasTakenBranch: true, Folded: false, KeptCondition: null, IsConfigurationDependent: false, IsParentSkipping: false };
@@ -993,15 +979,8 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>入れ子の <c>#if</c> が区切った並べた分岐について、分岐全体の範囲も記録する。</summary>
     /// <param name="state">分岐を終える連なり。</param>
     /// <remarks>
-    ///
-    /// 条件の付く範囲は、入れ子の <c>#if</c> の前・中・後に分かれて記録される。
-    /// ノードに条件を付けるのは、そのノードがどれか 1 つの範囲の内側にあるときである。
-    /// 関数の本体に <c>#if</c> を書くと、関数そのものはどの範囲の内側にも収まらず、条件が付かなかった (「常に」)。
-    /// <c>#if A … #elif B</c> の分岐ごとに同じ名前の関数を書くと、それらを同時に存在すると判断し、
-    /// 重複した宣言 (CF0314) と報告していた (HDRP の MotionBlurMotionVecPrep.compute)。
-    /// 分岐全体の範囲を分岐の条件で足せば、分岐をまたぐノードにも条件が付く。
-    /// 入れ子の中の範囲には、外側の条件を含む条件が付いているので、重ねて掛けても変わらない。
-    ///
+    /// 入れ子の前後で分割された範囲だけでは、その境目をまたぐ関数に条件が付かない。
+    /// 分岐全体の範囲も記録し、排他的な関数を重複宣言と判定するのを防ぐ。
     /// </remarks>
     private void CloseBranchRange(ConditionalState state)
     {
@@ -1381,21 +1360,9 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="line">条件式の行。</param>
     /// <returns>変換した条件。変換できない形であれば <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <c>defined()</c> だけでできた式は、そのまま条件として書ける。
-    /// <c>defined(A) || defined(B)</c> は <c>A ∨ B</c> であり、
-    /// 出現条件は積和形なので、この形は素直に載る (<see cref="SymbolCondition"/>)。
-    /// <c>#if defined(X)</c> が <c>#ifdef X</c> と同じ形であることも、この道で扱える。
-    /// </para>
-    /// <para>
-    /// シンボルでない名前は、その場で値を解いて定数にする。
-    /// 単一構成での展開では、それが定義されているかは決まっている。
-    /// <c>defined(SHADER_API_D3D11) &amp;&amp; defined(_NORMALMAP)</c> は、
-    /// 前半を解いたうえで <c>_NORMALMAP</c> だけを記号として残せる。
-    /// </para>
-    /// <para>
-    /// 比較や算術が混ざる式は変換しない。値を解く側へ倒す。
-    /// </para>
+    /// 宣言されたシンボルを条件として保持し、その他の名前は現在の定義から定数にする。
+    /// 例えばプラットフォームマクロとの論理積でも、宣言されたキーワードの条件だけを残せる。
+    /// 変換できない式は呼び出し側で値を評価する。
     /// </remarks>
     private SymbolCondition? TryReadDefinedCondition(ImmutableArray<ShaderSyntaxToken> line)
         => TryReadCondition(
@@ -3074,18 +3041,8 @@ internal sealed partial class ShaderPreprocessor
     /// <summary> <c>#pragma once</c> を書いたファイルを、2 度目からは取り込まないものとして覚える。</summary>
     /// <param name="onceToken"><c>once</c> のトークン。</param>
     /// <remarks>
-    /// <para>
-    /// Unreal Engine のヘッダは、インクルードガードではなく <c>#pragma once</c> で 2 度目の取り込みを防ぐ。
-    /// 扱わずにいると、同じヘッダを何度も展開し (同じ宣言の重複 CF0314、同じマクロの再定義)、
-    /// ヘッダどうしが互いを取り込むだけで循環 (CF0020) と報告し、展開の量も膨れ上がっていた。
-    /// DXC と FXC は、2 度目の取り込みを丸ごと飛ばす。
-    /// </para>
-    /// <para>
-    /// 印はマクロ表に、識別子には書けない名前で置く。
-    /// 取り込み結果の使い回し (<see cref="IncludeCache"/>) は、マクロ表の状態と、展開が読んだ名前で照合している。
-    /// 印をマクロ表に置けば、どのファイルを取り込み済みかもその照合に入る。
-    /// 結果のマクロ表 (<see cref="PreprocessResult.Macros"/>) からは外す。
-    /// </para>
+    /// 取り込み済みの状態をキャッシュの照合に含めるため、印はマクロ名として使用できない名前でマクロ表に置く。
+    /// 利用者に返す <see cref="PreprocessResult.Macros"/> には含めない。
     /// </remarks>
     private void MarkIncludedOnce(ShaderSyntaxToken onceToken)
     {
@@ -3185,21 +3142,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="isDefine"><c>#define</c> の行かどうか。条件付きで覚えるために名前と中身を読む。</param>
     /// <returns>読み飛ばした行のトークン列。</returns>
     /// <remarks>
-    /// <para>
-    /// 読み飛ばす行に現れた識別子は記録する。
-    /// 非活性領域の <c>#define</c> は、そのままでは「どこにも現れない名前」として扱われてしまう。
-    /// </para>
-    /// <para>
-    /// URP の <c>LitInput.hlsl</c> はまさにこの形をしている。
-    /// <code>
-    /// #ifdef _METALLICSPECGLOSSMAP
-    /// #define SAMPLE_METALLICSPECULAR(uv) SAMPLE_TEXTURE2D(_MetallicGlossMap, ...)
-    /// #endif
-    /// </code>
-    /// <c>_MetallicGlossMap</c> はこの定義の中でしか読まれない。
-    /// 記録しないと、正しく使われているテクスチャを
-    /// 「宣言だけで使われていない」と誤って報告することになる。
-    /// </para>
+    /// 非活性分岐にある <c>#define</c> の本体などに現れた識別子を記録する。
+    /// 別構成でそのマクロだけが参照する変数を、未使用と誤って報告しないため。
     /// </remarks>
     private ImmutableArray<ShaderSyntaxToken> SkipDirectiveLine(bool isDefine = false)
     {

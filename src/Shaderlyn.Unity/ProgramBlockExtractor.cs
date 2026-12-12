@@ -174,15 +174,8 @@ internal static class ProgramBlockExtractor
     /// <param name="keyword">共通コード片の開始の語 (<c>HLSLINCLUDE</c> / <c>CGINCLUDE</c>)。</param>
     /// <returns>共通コード片。</returns>
     /// <remarks>
-    /// <para>
-    /// Unity は、ファイルの中の共通コード片をすべてファイルの順につなぎ、どのコードブロックの前にも置く (Unity 6.6 で確かめた)。
-    /// コードブロックより後に書いたものも、別の SubShader のものも、Pass の中に書いたものも入る。
-    /// 2 つの共通コード片が同じマクロを定義し直していれば、どの Pass も後のほうの値を見る。
-    /// </para>
-    /// <para>
-    /// 以前は、コードブロックを囲むブロック (Shader / SubShader) に書いたものだけを、その場所のまま並べていた。
-    /// Pass より後の共通コード片はコードブロックの後ろに並び、そのマクロが効かなかった (宣言されていない、と誤って報告していた)。
-    /// </para>
+    /// Unity 6.6 の実測では、後続や別の Pass・SubShader に書いた共通コード片も、記述順で全プログラムの前に置く。
+    /// マクロ定義が重なる場合は後の定義が有効になる。
     /// </remarks>
     private static ImmutableArray<ProgramBlockSyntax> FindIncludeBlocks(ShaderLab.ShaderLabSyntaxTree tree, string keyword)
         => [

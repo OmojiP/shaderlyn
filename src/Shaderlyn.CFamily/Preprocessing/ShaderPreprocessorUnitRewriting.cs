@@ -120,14 +120,9 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="first">最初の分岐に通る条件。</param>
     /// <returns>書き換えた場合は <see langword="true"/>。呼び出し側は、この指令の処理をやめる。</returns>
     /// <remarks>
-    /// 書き換えた単位を囲む <c>#if</c> を並べられる場合だけ書き換える。
-    /// 並べられないと、本体の中の <c>#if</c> がどれも外側を並べていない (OuterNotMerged) ことになり、
-    /// 書き換える前は並べていた本体の領域まで並べなくなる (Unreal の NaniteRasterizer.usf の <c>HWRasterizePS</c>。
-    /// シンボルを固定したバリアントの木で、仮引数の <c>#if NANITE_MESH_SHADER</c> を書き換えていた)。
-    /// <para>
-    /// 目印から後ろで処理した並べない領域は、通った分岐だけを残す (<see cref="FindRewriteStart"/>)。
-    /// 巻き上げると、通らない分岐の複製が組の数に入る。まだ閉じていない領域のブロックは、書き換えた単位の中に指令が残らないので、ここで閉じる。
-    /// </para>
+    /// 外側の <c>#if</c> を並べられる場合だけ書き換える。
+    /// 本体の入れ子まで構成別の展開に戻るのを避けるため。
+    /// 処理済みで並べなかった領域は選択済みの分岐だけを残し、書き換えで指令がなくなる未完了の領域はここで閉じる。
     /// </remarks>
     private bool TryRewriteEnclosingUnit(ShaderSyntaxToken directive, int regionStart, SymbolCondition first)
     {

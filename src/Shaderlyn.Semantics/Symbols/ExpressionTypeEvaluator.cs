@@ -483,17 +483,8 @@ public sealed class ExpressionTypeEvaluator
     /// <param name="viable">渡せる候補の戻り値の型と、引数ごとの変換の順位。</param>
     /// <returns>残った候補がすべて同じ型を返すならその型。それ以外は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 切り捨ては最も悪い変換である。 コンパイラは警告 (fxc の X3206) を出してまで通す。
-    /// SRP の <c>LinearToSRGB</c> は <c>real</c> から <c>real4</c> まで多重定義してあり、
-    /// D3D11 では <c>real</c> は <c>float</c> になる。<c>half4</c> を渡すと完全に一致する候補は無いが、
-    /// <c>float4</c> の候補は基底型を変えるだけで済み、ほかの候補は成分を切り捨てる。
-    /// </para>
-    /// <para>
-    /// 除くのは、どの引数でも劣らない候補がほかにある場合だけにする。
-    /// ある引数では切り捨てるが別の引数では良い候補は、順位の付け方によって選ばれうる。
-    /// 変換の間の細かな順位 (基底型の変換と複製のどちらが良いか) には踏み込まない。
-    /// </para>
+    /// 切り捨てる候補を除くのは、すべての引数で同等以上の別候補がある場合だけ。
+    /// 引数間で優劣が分かれる候補は、変換の細かな順位を仮定せず保持する。
     /// </remarks>
     private static string? ResolveWithoutTruncation(List<(string ReturnType, int[] Ranks)> viable)
     {

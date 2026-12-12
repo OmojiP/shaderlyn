@@ -375,18 +375,9 @@ public static class ShaderSymbols
     /// <param name="hasPlaceholder">行に <c>_</c> (シンボル無しの構成) があるかどうか。</param>
     /// <returns>必ず有効にするものなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <c>multi_compile</c> は、書いた数だけの構成を作る。
-    /// 「どれも無い」構成は <c>_</c> を書いたときだけ作られる。
-    /// <c>#pragma multi_compile MODE_A MODE_B</c> は <c>MODE_A</c> と <c>MODE_B</c> の 2 通りしか無い。
-    /// </para>
-    /// <para>
-    /// <c>shader_feature</c> は対象にしない。
-    /// 「どのキーワードも定義しない構成も必ずコンパイルする」と説明されている
-    /// (Unity 2019.4 の「Shader variants and keywords」)。
-    /// 新しいバージョンの説明ははっきりしないので、「無し」も実在するものとして扱う側へ倒す。
-    /// <c>dynamic_branch</c> は構成を作らないので対象外である。
-    /// </para>
+    /// <c>multi_compile</c> は <c>_</c> がある場合だけキーワードなしの構成を作る。
+    /// <c>shader_feature</c> はキーワードなしの構成も存在するとみなす。
+    /// <c>dynamic_branch</c> は構成を作らない。
     /// </remarks>
     public static bool IsRequiredSet(string pragmaName, bool hasPlaceholder)
         => !hasPlaceholder && pragmaName.StartsWith("multi_compile", StringComparison.Ordinal);

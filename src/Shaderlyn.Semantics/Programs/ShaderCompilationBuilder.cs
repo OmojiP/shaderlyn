@@ -385,19 +385,9 @@ internal static class ShaderCompilationBuilder
         /// シンボルの構成を 1 つに固定した解析かどうか (<see cref="SemanticsOptions.FixedSymbolConfiguration"/>)。
         /// </param>
         /// <remarks>
-        /// <para>
-        /// ある構成で読み飛ばした場所でも、別の構成が解析していれば「見えていない」ではない。
-        /// <c>#ifdef _A</c> の中は、<c>_A</c> を有効にした構成の木に載っている。
-        /// そこにある宣言や参照は、その構成の索引に入っている。
-        /// 名前だけで「どこかで読み飛ばされた名前」を見送りの根拠にすると、
-        /// その構成で実際に使われていない uniform まで「使われているかもしれない」ことになる。
-        /// </para>
-        /// <para>
-        /// 別の構成の展開結果に同じ位置のトークンがあれば、その構成が解析している。
-        /// マクロ展開で生まれたトークンは呼び出し位置を持つので数えない。
-        /// ファイルはパスで見分ける。コードブロックごとに別のマスクしたテキストを解析するが、
-        /// どれも元のファイルと同じ長さ・同じ位置を持つ。
-        /// </para>
+        /// 別構成で同じファイルの同じ位置に展開後のトークンがあれば、解析済みとする。
+        /// マクロ展開で生じたトークンは呼び出し位置を持つため除く。
+        /// 位置で比較し、無関係な同名変数の診断まで抑制されるのを防ぐ。
         /// </remarks>
         public void Complete(string filePath, bool fixedConfiguration)
         {
@@ -1623,14 +1613,8 @@ internal static class ShaderCompilationBuilder
     /// <param name="merged">今並べているシンボル。</param>
     /// <returns>加えたシンボル。</returns>
     /// <remarks>
-    ///
-    /// 値の一部だけを外すと、残った値の条件を解析できない。
-    /// 外した値 (既定の構成の値を含む) は、その木では決まった値で展開される。
-    /// 残った値の条件は並べる対象のままなので、<c>#if Q == 0</c> のような外した値の条件を、残った値のために並べられなかったと記録し、
-    /// 残った値の構成を作っていた。
-    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、頂点ファクトリの値ごとに書き分けたマクロの使用で、
-    /// 定義がある値 (0〜15) だけを並べ直す。MeshDecals.usf では、定義が存在しない値 (16〜20) の構成を作り、上限 (CF0102) に届いていた。
-    ///
+    /// 一部の値だけを除くと、除外値の分岐を残りの値のために並べられなかったと記録し、不要な構成を展開する。
+    /// 同じ値の軸はまとめて除外する。
     /// </remarks>
     private static IEnumerable<string> WithWholeValueAxes(ImmutableArray<string> conflicts, ImmutableHashSet<string> merged)
     {

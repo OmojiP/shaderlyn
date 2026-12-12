@@ -20,19 +20,9 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="name">マクロの名前。</param>
     /// <param name="definition">新しい定義。<c>#undef</c> なら <see langword="null"/>。</param>
     /// <remarks>
-    /// <para>
-    /// 条件 C (今いる並べた分岐の条件) の下の書き換えを、(C, 新しい定義) として末尾に加える。
-    /// まだ記録していない名前は、先頭に、それまでの定義 (マクロ表の今の定義) を「常に」の書き換えとして置く。
-    /// </para>
-    /// <para>
-    /// 記録が書き換えの数だけ伸びないよう、2 つの場合にまとめる。
-    /// 同じ条件の前の書き換えは、どの構成でも新しい書き換えに上書きされるので除く。
-    /// 末尾と同じ本体の定義なら、末尾の条件との論理和で 1 つにする (並べた分岐で 2 度取り込んだヘッダのインクルードガードは、残りの条件で同じ定義を加え直す)。
-    /// </para>
-    /// <para>
-    /// それまでの定義は、読み取りを知らせる形で読む (<see cref="TrackedTable{TValue}.GetValueOrDefault"/>)。
-    /// 記録の結果はそれまでの定義によって変わる。取り込みの展開結果を使い回す照合に、その名前を含める必要がある。
-    /// </para>
+    /// 初回は変更前の定義を無条件で記録する。
+    /// 同条件の古い定義は上書きし、末尾と同じ本体は条件を論理和で統合する。
+    /// 変更前の定義に依存するため、その読み取りを取り込みキャッシュの照合対象に含める (<see cref="TrackedTable{TValue}.GetValueOrDefault"/>)。
     /// </remarks>
     private void RecordConditionalTable(string name, MacroDefinition? definition)
     {
