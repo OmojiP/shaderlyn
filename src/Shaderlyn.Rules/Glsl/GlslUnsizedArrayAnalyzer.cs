@@ -9,28 +9,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 大きさの決まっていない配列の使い方を検査する (GL0308 / GL0001)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>checkRuntimeSizable</c> と <c>.length()</c> の検査 (handleLengthMethod) を移したもの。
-/// </summary>
+/// <summary>GLSL で大きさが未確定の配列に対する添字アクセスと <c>length()</c> を検査する (GL0308 / GL0001)。</summary>
 /// <remarks>
-/// <para>
-/// 大きさを書かずに宣言した配列 (<c>float a[];</c>) は、定数の添字で引くと大きさが暗に決まるが、定数でない添字では引けず、<c>length()</c> も使えない。
-/// buffer のブロックの最後のメンバーは、実行時に大きさが決まる配列なので、どちらも使える。
-/// サンプラーなどの配列と、uniform と buffer のブロックの配列は、<c>GL_EXT_nonuniform_qualifier</c> を有効にすれば定数でない添字で引ける (GL0001)。
-/// uniform のブロックの最後のメンバーは、<c>GL_EXT_uniform_buffer_unsized_array</c> を有効にすれば定数でない添字で引ける。
-/// </para>
-/// <para>
-/// 関数の外の変数、名前の無いブロックのメンバー、名前のあるブロック (とその配列) のメンバーとインスタンスを見る。
-/// 入力と出力の配列 (ジオメトリシェーダーの <c>in</c> の配列など) は、glslang が別に大きさを決めるので見ない。
-/// 同じ名前を大きさを付けて宣言し直していれば見ない。
-/// </para>
-/// <para>
-/// ジオメトリシェーダーの入力の配列 (<c>gl_in</c> と、大きさを書かない <c>in</c> の配列) は <c>layout(triangles) in;</c> などで、
-/// テッセレーションの制御シェーダーの出力の配列 (<c>gl_out</c> と、大きさを書かない <c>out</c> の配列) は <c>layout(vertices = N) out;</c> で大きさが決まる。
-/// それより前 (書いていなければどこでも) では、<c>length()</c> を使えず、定数でない添字で引けない
-/// (glslang の「array must first be sized by a redeclaration or layout qualifier」)。
-/// </para>
+/// glslang 16.6.0 の <c>checkRuntimeSizable</c> と <c>handleLengthMethod</c> に従い、実行時配列、拡張による許可、再宣言によるサイズの確定を区別する。
+/// ジオメトリ入力やテッセレーション制御の出力は、対応する <c>layout</c> の宣言位置から大きさが確定する。
 /// </remarks>
 internal sealed partial class GlslUnsizedArrayAnalyzer : SemanticRuleAnalyzer
 {

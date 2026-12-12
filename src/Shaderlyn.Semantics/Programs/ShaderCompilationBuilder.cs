@@ -1311,32 +1311,8 @@ internal static class ShaderCompilationBuilder
         ShaderSyntaxTree Tree,
         DeclarationSet Declarations);
 
-    /// <summary>構成ごとに展開する。</summary>
-    /// <param name="environment">環境。単位のコードを読む言語を与える。</param>
-    /// <param name="unit">展開する単位。</param>
-    /// <param name="baseline">既定の構成で展開した結果 (環境が構成ごとのマクロを決めるのに使う)。</param>
-    /// <param name="configurations">展開する構成。1 件が 1 つの構成で、同時に有効にするシンボルを並べる。</param>
-    /// <param name="options">プリプロセッサの設定。</param>
-    /// <param name="constraints">宣言から分かる構成の制約。どれか 1 つが必ず有効な行の既定を決めるのに使う。</param>
-    /// <param name="syntaxTimings">段ごとの時間を受け取る先。測らない場合は <see langword="null"/>。</param>
-    /// <returns>展開した結果。<paramref name="configurations"/> と同じ順序で並ぶ。</returns>
-    /// <remarks>
-    /// <para>
-    /// 展開はシンボルごとに独立している。
-    /// どの構成も同じ入力を読み、互いの結果を参照しない。
-    /// 1 件あたり 100ms を超えることもあり、
-    /// エディタでは保存から指摘が出るまでの間隔にそのまま乗る。
-    /// </para>
-    /// <para>
-    /// 取り込む順序は変えない。
-    /// 結果を添字の位置へ書き戻し、呼び出し側は順番に取り出す。
-    /// uniform の一覧や出現回数は取り込んだ順に積み上がるため、
-    /// 実行のたびに順序が変わると、同じ入力から違う報告が出る。
-    /// </para>
-    /// <para>
-    /// 1 件しかないときは並列にしない。仕事より段取りのほうが高くつく。
-    /// </para>
-    /// </remarks>
+    /// <summary>構成ごとに独立して展開し、候補と同じ順序で結果を返す。</summary>
+    /// <remarks>複数の構成は並行に処理する。宣言の索引や診断が処理順に左右されないよう、結果は入力の添字へ書き戻す。</remarks>
     private static SymbolExpansion[] ExpandSymbols(
         IShaderEnvironment environment,
         ShaderCompilationUnit unit,
@@ -1713,30 +1689,10 @@ internal static class ShaderCompilationBuilder
         SymbolConstraints constraints)
         => [.. constraints.RequiredGroups.Where(g => !g.Any(symbol => IsDefinedBy(predefined, symbol))).Select(g => g[0])];
 
-    /// <summary>指定した構成で展開する。</summary>
-    /// <param name="environment">環境。単位のコードを読む言語を与える。</param>
-    /// <param name="unit">展開する単位。</param>
-    /// <param name="baseline">既定の構成で展開した結果 (環境が構成ごとのマクロを決めるのに使う)。</param>
-    /// <param name="enabledSymbols">有効にするシンボル。</param>
-    /// <param name="options">プリプロセッサの設定。</param>
-    /// <param name="constraints">宣言から分かる構成の制約。どれか 1 つが必ず有効な行の既定を決めるのに使う。</param>
-    /// <param name="syntaxTimings">段ごとの時間を受け取る先。測らない場合は <see langword="null"/>。</param>
-    /// <returns>展開した結果。</returns>
+    /// <summary>有効にするシンボルを指定して、コードを一つの構成で展開する。</summary>
     /// <remarks>
-    /// <para>
-    /// 2 つ以上を同時に有効にするのは、論理積で守られた領域のためである。
-    /// Unity がシンボルを値 1 のマクロとして定義するのに合わせる。
-    /// </para>
-    /// <para>
-    /// 有効にしたシンボル以外は、既定の構成と同じく両方の分岐を並べる。
-    /// 突き合わせは「既定の木にあってバリアントに無いものは、そのシンボルのときは無い」と読む。
-    /// 並べずに展開すると、既定の木で並べた別のシンボルの分岐までバリアントから消え、
-    /// 無関係なシンボルの否定がその分岐の条件に付く。
-    /// </para>
-    /// <para>
-    /// 有効にしたシンボルと同時には有効にならないシンボルも並べない。この構成では無いと決まっている。
-    /// 並べると、<c>#ifdef _X</c> の中の <c>#ifdef _Y</c> が <c>_Y</c> の構成で通ってしまう。
-    /// </para>
+    /// 無関係な条件がノードに付かないよう、既定の木で統合した分岐は可能な限り残す。
+    /// 有効にしたシンボルおよびそれと排他になるシンボルは片側に確定する。
     /// </remarks>
     private static SymbolExpansion Expand(
         IShaderEnvironment environment,

@@ -33,29 +33,10 @@ public sealed record SemanticsOptions
     /// <remarks>Unity の環境は、D3D11 向けの代表的な構成 (<c>SHADER_API_D3D11</c> など) を既定にする。指定した場合は、環境の既定に重ねずにそのまま使う。</remarks>
     public ImmutableDictionary<string, string>? PredefinedMacros { get; init; }
 
-    /// <summary>構成ごとに展開し直すのではなく、両方の分岐を 1 つの木に残すシンボル。</summary>
+    /// <summary>条件分岐の両側を、同じ構文木に残す対象のシンボル。</summary>
     /// <remarks>
-    /// <para>
-    /// ここに入れたシンボルはバリアントとして展開し直さない。
-    /// 代わりに、その <c>#ifdef</c> の両方の分岐を 1 本のトークン列へ並べ、
-    /// どちらの条件のもとにあるかを構文木の脇に記録する。
-    /// </para>
-    /// <para>
-    /// 並べられない領域では、今までどおりバリアントとして展開する。
-    /// マクロや取り込みを切り替えている領域、構文の単位で閉じていない領域、
-    /// 入れ子の中は並べられない。
-    /// その場合このシンボルはバリアントの対象に戻る。
-    /// </para>
-    /// <para>
-    /// 3 つの状態を表す。
-    /// </para>
-    /// <list type="bullet">
-    ///   <item><description>
-    ///     <see langword="null"/> (既定) … 各ブロックの <c>#pragma</c> から自動で拾う
-    ///   </description></item>
-    ///   <item><description>空 … 1 つも残さない。構成ごとの展開だけで解析する</description></item>
-    ///   <item><description>指定あり … そのシンボルだけを対象にする</description></item>
-    /// </list>
+    /// <see langword="null"/> (既定) は各ブロックの宣言から自動選択し、空集合は統合を無効にする。指定した場合はそのシンボルだけを対象とする。
+    /// 同じ木に残せない領域は、構成ごとの展開で解析する。
     /// </remarks>
     public ImmutableHashSet<string>? BothBranchSymbols { get; init; }
 

@@ -9,28 +9,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 組み込みの変数とブロックの宣言し直しを検査する (GL0406)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>redeclareBuiltinVariable</c>・<c>redeclareBuiltinBlock</c> と、<c>declareVariable</c> の型と配列の大きさの検査を移したもの。
-/// </summary>
+/// <summary>GLSL の組み込み変数とブロックの再宣言を検査する (GL0406)。</summary>
 /// <remarks>
-/// <para>
-/// 関数の外の変数の宣言のうち、組み込みの変数を再宣言できるもの (<see cref="GlslReservedNameAnalyzer.MayRedeclare"/>) を、書いた順に見る。
-/// glslang と同じく、前の宣言し直しで決まったこと (<c>gl_FragCoord</c> の layout、<c>gl_FragDepth</c> の depth、配列の大きさ) と比べる。
-/// </para>
-/// <list type="bullet">
-///   <item><description>型 (要素の型) は変えられない</description></item>
-///   <item><description><c>gl_FrontColor</c> などの色は、layout を書けず、記憶域・メモリ・補助の修飾子を変えられない</description></item>
-///   <item><description><c>gl_TexCoord</c>・<c>gl_ClipDistance</c>・<c>gl_CullDistance</c> は、layout・メモリ・補助・<c>flat</c>・<c>noperspective</c>・記憶域を変えられない。大きさを書いた後は、違う大きさにできない</description></item>
-///   <item><description><c>gl_FragCoord</c> は、最初の宣言し直しを使った後に書けない。2 つ目からは、それまでと同じ layout (<c>origin_upper_left</c>・<c>pixel_center_integer</c>) でなければならない</description></item>
-///   <item><description><c>gl_FragDepth</c> は、depth の layout を書くなら使う前で、それまでと同じ depth でなければならない</description></item>
-///   <item><description>1.40 以前で <c>GL_ARB_separate_shader_objects</c> を有効にした <c>gl_Position</c> などは、使う前に、そのステージの向きの記憶域で、補間を変えずに書く</description></item>
-/// </list>
-/// <para>
-/// ブロック (<c>out gl_PerVertex { … };</c>、<c>in gl_PerVertex { … } gl_in[];</c>) は、再宣言できる名前か、インスタンスの名前が組み込みのものか、
-/// 1 度だけか、組み込みのメンバーだけか、メンバーの型と配列かどうかを変えていないかを見る。
-/// 名前の無い出力のブロックを宣言し直した後は、含めなかったメンバー (<c>gl_PointSize</c> など) を使えない。
-/// </para>
+/// glslang 16.6.0 の <c>redeclareBuiltinVariable</c> と <c>redeclareBuiltinBlock</c> に従い、宣言順に型、配列の大きさ、修飾子の変更を判定する。
+/// 名前のない出力ブロックを再宣言した後は、再宣言に含まれないメンバーを参照できない。
 /// </remarks>
 internal sealed class GlslBuiltinRedeclarationAnalyzer : SemanticRuleAnalyzer
 {

@@ -119,29 +119,17 @@ internal static class ConditionalMerge
         string? ownFilePath = null)
         => Merge(baseline, variant, enabledSymbols, ownFilePath, attribute: null);
 
-    /// <summary>既定の構成と、シンボルを有効にした構成を突き合わせる。違いごとに、どのシンボルのものかを決められる。</summary>
-    /// <param name="baseline">既定の構成で組み立てた木。</param>
-    /// <param name="variant">シンボルを有効にした構成で組み立てた木。</param>
-    /// <param name="enabledSymbols">有効にしたシンボル。</param>
-    /// <param name="ownFilePath">解析しているファイルのパス。選択肢にする単位を絞るのに使う。</param>
-    /// <param name="isUserFile">利用者が書いたヘッダかを答える処理。そのヘッダに書かれた文・宣言も選択肢にする。<see langword="null"/> なら解析しているファイルだけ。</param>
+    /// <summary>既定の構文木とバリアントを比較し、差分に出現条件を付ける。</summary>
+    /// <param name="baseline">既定の構文木。</param>
+    /// <param name="variant">シンボルを有効にした構文木。</param>
+    /// <param name="enabledSymbols">バリアントで有効にしたシンボル。</param>
+    /// <param name="ownFilePath">解析対象ファイルのパス。</param>
+    /// <param name="isUserFile">構成別の選択肢にできるヘッダの判定。<see langword="null"/> なら入力ファイルに限る。</param>
     /// <param name="attribute">
-    /// 片方の木にしか無い部分木の根が、どのシンボルのものかを答える処理。
-    /// 2 つ目の引数は、そのノードがバリアントの木のものかどうか。言えなければ <see langword="null"/> を返す。
-    /// この処理を渡さなければ、有効にしたシンボルの論理積を条件にする。
+    /// 差分の根から、原因となるシンボルを求める。第 2 引数はバリアント側かどうか。原因が不明なら <see langword="null"/>。
+    /// コールバックを省略した場合は、有効シンボルの論理積を使用する。
     /// </param>
-    /// <returns>突き合わせた結果。</returns>
-    /// <remarks>
-    /// <para>
-    /// 互いに関係しないキーワードをまとめて有効にした構成のためにある。
-    /// その構成の木と既定の木との違いは、どれか 1 つのキーワードが起こしたものである。
-    /// 論理積を条件にすると、<c>_A</c> だけで現れるコードに <c>_A かつ _B</c> が付いてしまう。
-    /// </para>
-    /// <para>
-    /// 言えなかった違いは <see cref="ConditionalMergeResult.UnattributedLocations"/> に残る。
-    /// 1 つでもあれば、呼び出し側はその構成を使わず、キーワードを 1 つずつ展開し直す。
-    /// </para>
-    /// </remarks>
+    /// <remarks>原因を特定できなかった差分は <see cref="ConditionalMergeResult.UnattributedLocations"/> に残す。呼び出し側は該当する構成を個別に展開し直せる。</remarks>
     public static ConditionalMergeResult Merge(
         ShaderSyntaxNode baseline,
         ShaderSyntaxNode variant,

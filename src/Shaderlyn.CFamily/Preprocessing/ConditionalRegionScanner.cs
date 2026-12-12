@@ -532,34 +532,10 @@ internal static class ConditionalRegionScanner
         return null;
     }
 
-    /// <summary>
-    /// 関数や制御文の頭の後ろで、本体の <c>{ … }</c> だけを書き分ける領域かを判定する。
-    /// </summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">領域の最初の分岐の先頭。</param>
-    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
-    /// <returns>その形であれば <see langword="true"/>。</returns>
+    /// <summary>共通の関数や制御文の先頭に続き、本体だけを分岐で切り替える領域かを判定する。</summary>
     /// <remarks>
-    /// <code>
-    /// float GetSignalLuma4(FSSDSignalSample Sample, const uint Basis)
-    /// #if COMPILE_SIGNAL_COLOR
-    /// { … }
-    /// #else
-    /// { return 0; }
-    /// #endif
-    /// </code>
-    /// <para>
-    /// Unreal のデノイザー (SSDSignalFramework.ush など) は、関数の頭を 1 つだけ書き、本体を構成ごとに書き分ける。
-    /// 並べると本体が 2 つ続いて構文として通らないので、処理するときに関数の頭を分岐ごとに複製して並べる
-    /// (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。複製した関数は、<c>#if</c> で書き分けた多重定義と同じ形になる。
-    /// </para>
-    /// <para>
-    /// 頭は <c>)</c> で終わり、どの分岐も <c>{</c> で始まって釣り合った <c>}</c> で終わるものに限る。
-    /// <c>#endif</c> の後ろが <c>{</c> で始まる場合は扱わない。本体を別の <c>#if</c> で続けて書き分けていると
-    /// (Unreal の HairStrandsCoverage.usf の <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> / <c>#endif</c> / <c>#if PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c>)、
-    /// 頭を複製しても後ろの本体が頭のないまま残る。
-    /// </para>
+    /// 各分岐に共通の先頭を複製できるよう、直前が <c>)</c> で終わり、各本体の波括弧が釣り合うことを確認する。
+    /// 後続の本体まで同じ先頭に依存する場合は対象外。先頭を複製すると後続の本体が孤立するため。
     /// </remarks>
     internal static bool IsBodyAlternativeRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
     {

@@ -583,30 +583,10 @@ internal sealed class ShaderLabParser
         return new GrabPassSyntax(keyword, openBrace, body.ToImmutable(), closeBrace);
     }
 
-    /// <summary>命令を 1 つ解析する。</summary>
-    /// <returns>解析した命令。</returns>
+    /// <summary>ShaderLab の命令名と引数を解析する。</summary>
     /// <remarks>
-    /// <para>文法: <c>Command := Identifier Argument*</c></para>
-    /// <para>
-    /// ShaderLab には文の終端記号が無いため、引数がどこで終わるかを決める規則が必要になる。
-    /// このパーサは行末を終端とみなす。ShaderLab は 1 行 1 命令で書かれるのが事実上の慣習であり、
-    /// 命令ごとの引数の個数表を持たずに済むためである
-    /// (表を持つと Unity のバージョンで命令が増えるたびに追従が必要になる)。
-    /// </para>
-    /// <para>
-    /// 例外として、行末がカンマで終わっている場合は次の行へ継続する。
-    /// <c>Blend One Zero,</c> のような明示的な継続を取りこぼさないためである。
-    /// </para>
-    /// <para>
-    /// 行末だけでは不十分で、<c>Pass { Cull Off ZWrite Off }</c> のように
-    /// 1 行に複数の命令を書く記法にも対応する必要がある。
-    /// そのため、既に引数を 1 つ以上読んだあとで
-    /// <see cref="CommandNames"/> に載っている名前が現れたらそこで打ち切る。
-    /// </para>
-    /// <para>
-    /// 想定外の改行位置で命令が分断された場合、後半は名前だけの別の命令として解釈される。
-    /// これが誤検出につながらないのは、未知の命令名をルールが問題として扱わないためである。
-    /// </para>
+    /// 通常は行末で終了し、行末がカンマなら次の行へ継続する。
+    /// 一行に複数書けるよう、引数を一つ以上取得した後で既知の命令名が現れた場合も終了する。
     /// </remarks>
     private CommandSyntax ParseCommand()
     {

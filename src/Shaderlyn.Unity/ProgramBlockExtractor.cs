@@ -91,30 +91,11 @@ internal static class ProgramBlockExtractor
     private static readonly ImmutableDictionary<string, string> ComputeStageMacros =
         ImmutableDictionary<string, string>.Empty.Add("SHADER_STAGE_COMPUTE", "1");
 
-    /// <summary> HLSL 単体ファイルを、丸ごと 1 つのコードブロックとして扱う。</summary>
+    /// <summary>単体 HLSL ファイルを、元のテキストのまま解析単位へ変換する。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
-    /// <param name="kernels"> <c>#pragma kernel</c> が宣言するカーネル。無ければ空。</param>
-    /// <returns>解析単位。カーネルが宣言されていればカーネルごとに 1 つ、無ければファイル全体で 1 つ。</returns>
-    /// <remarks>
-    /// <para>
-    /// <c>.compute</c> にはファイル全体が 1 つの <c>HLSLPROGRAM</c> しかない。
-    /// マスクするものが無いので、元のテキストをそのまま解析対象にする。
-    /// これで展開・構文解析・セマンティックモデル・HLSL のルール群は
-    /// 埋め込み HLSL とまったく同じ道を通る。
-    /// </para>
-    /// <para>
-    /// カーネルごとに別の解析単位になる。
-    /// Unity はカーネルごとに別々にコンパイルし、
-    /// <c>#pragma kernel</c> が並べたマクロはそのカーネルのときだけ定義される。
-    /// <c>VARIANT=0</c> と <c>VARIANT=1</c> は両立しないので、1 つにまとめられない。
-    /// </para>
-    /// <para>
-    /// <see cref="UnityProgramBlock.Block"/> は <see langword="null"/> になる。
-    /// 対応する ShaderLab のノードが無いためである。
-    /// 偽物のノードは作らない。
-    /// 存在しない位置を指すノードを木に入れると、いつか誰かがそれを位置として使う。
-    /// </para>
-    /// </remarks>
+    /// <param name="kernels">カーネルとその専用マクロ。宣言されていない場合は空。</param>
+    /// <returns>各カーネルの解析単位。カーネルの宣言がなければファイル全体で一つ。</returns>
+    /// <remarks>対応する ShaderLab ノードが存在しないため、<see cref="UnityProgramBlock.Block"/> は <see langword="null"/>。</remarks>
     public static ImmutableArray<UnityProgramBlock> ForStandaloneHlsl(
         SourceText text,
         ImmutableArray<ComputeKernel> kernels)

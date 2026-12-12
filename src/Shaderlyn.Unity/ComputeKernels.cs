@@ -13,29 +13,8 @@ internal readonly record struct ComputeKernel(
     ImmutableDictionary<string, string> Macros,
     ShaderSyntaxToken NameToken);
 
-/// <summary><c>#pragma kernel</c> を、展開が始まる前に読み取る。</summary>
-/// <remarks>
-/// <para>
-/// Unity はカーネルごとに別々にコンパイルする。
-/// <c>#pragma kernel</c> はカーネル名の後ろにマクロ定義を並べられ、
-/// そのカーネルのコンパイル中だけ定義される。
-/// </para>
-/// <code>
-/// #pragma kernel Deferred_Direct_Fptl  SHADE_OPAQUE_ENTRY=Deferred_Direct_Fptl
-/// #pragma kernel KSampleCopy4_1_x_8    KERNEL_NAME41=KSampleCopy4_1_x_8  KERNEL_SIZE=8
-/// </code>
-/// <para>
-/// これを読まないと、関数名や配列長がマクロのままになる。
-/// 実測では、Unity 同梱の <c>.compute</c> 192 件を
-/// マクロ抜きで解析すると 123 件の「エントリポイントが見つかりません」と
-/// 77 件の構文エラーが出た。どれも誤検出である。
-/// </para>
-/// <para>
-/// 展開する前に決まっていなければならないので、
-/// 字句解析したトークン列から読む。<c>#pragma multi_compile</c> の
-/// シンボルを先に拾うのと同じ理由である (<see cref="ShaderSymbols"/>)。
-/// </para>
-/// </remarks>
+/// <summary>前処理前のトークンから、<c>#pragma kernel</c> の名前とカーネル固有のマクロを読み取る。</summary>
+/// <remarks>Unity はカーネルごとに別々にコンパイルするため、関数名や配列長に使用する定義を、そのカーネルの展開前に用意する。</remarks>
 internal static class ComputeKernels
 {
     /// <summary>トークン列から <c>#pragma kernel</c> を集める。</summary>

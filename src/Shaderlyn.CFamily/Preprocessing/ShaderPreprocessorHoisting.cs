@@ -4,31 +4,10 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>条件によって中身が変わるマクロを使っている文を、定義ごとに複製する (条件の巻き上げ)。</summary>
+/// <summary>条件付きで定義したマクロを参照する文や宣言を、定義ごとに複製する。</summary>
 /// <remarks>
-/// <para>
-/// マクロ表は 1 つしかなく、展開も 1 回しか行わない。
-/// そのため <c>#ifdef _A</c> で <c>#define CTYPE float3</c>、<c>#else</c> で <c>float4</c> と定義したマクロは、
-/// どちらか 1 つの構成の値でしか展開できない。
-/// </para>
-/// <para>
-/// SuperC は、この状況を「その場に条件分岐が書かれていたのと同じ」と見なし、
-/// 条件を使用箇所の外へ巻き上げてトークン列を分ける (Gazzillo &amp; Grimm, PLDI 2012)。
-/// ここではそれを文・宣言の単位で行う。
-/// 単位ごと複製すれば、並べた分岐と同じ形に収まり、構文解析もそのまま通る。
-/// </para>
-/// <code>
-/// CTYPE color = Load(uv);
-///
-/// // 巻き上げた後 (それぞれに条件が付く)
-/// float3 color = Load(uv);   // _A
-/// float4 color = Load(uv);   // !_A
-/// </code>
-/// <para>
-/// 単位を取り違えると構文木が壊れる。
-/// そのため、同じファイルのトークンだけで文の切れ目が見つかり、
-/// その間に指令が 1 つも無い場合に限って行う。
-/// </para>
+/// 条件を使用箇所の外へ巻き上げ、同じトークン列に展開できる形にする (SuperC, Gazzillo &amp; Grimm, PLDI 2012)。
+/// 複製する範囲は同じファイル内で閉じ、展開後の構文解析で境界を確認する。
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {

@@ -615,38 +615,10 @@ public sealed partial record UnrealOptions
     internal static bool HasFallbackDefinition(SourceText text, string name)
         => HasFallbackDefinition(text, new Lazy<ImmutableArray<string>>(ImmutableArray<string>.Empty), name);
 
-    /// <summary>シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いていて、値を条件で見ていないかを判定する。</summary>
-    /// <param name="text">シェーダーのファイル。</param>
-    /// <param name="headers">ファイルが取り込むヘッダの中身。ファイルに既定の値が存在しない場合だけ読み込む。</param>
-    /// <param name="name">マクロの名前。</param>
-    /// <returns>
-    /// ファイルかヘッダで <c>#ifndef NAME</c> か <c>#if !defined(NAME)</c> の直後の行で <c>#define NAME</c> していて、
-    /// ファイルの <c>#if</c>・<c>#elif</c> の条件に <c>defined</c> の被演算子のほかでその名前を書いていなければ <see langword="true"/>。
-    /// </returns>
+    /// <summary>値が不明なエンジンマクロを、シェーダー側の既定値で解析できるかを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// エンジンが必ず定義するが値が決まらないマクロは、既定の値の側を読む (<see cref="MergeClasses"/>)。
-    /// Unreal の HeterogeneousVolumesVoxelGridPipeline.usf は <c>#ifndef THREADGROUP_SIZE_3D</c> / <c>#define THREADGROUP_SIZE_3D 1</c> と書く。
-    /// 定義されている・いないの軸にすると、既定の値の定義をコードで使用するたびに並べ直し、構成も 2 倍にしていた。
-    /// </para>
-    /// <para>
-    /// 次の名前は、今までどおり軸にする。
-    /// 既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の <c>RADIX</c>。値 1 を与えると、値で長さを決める配列を誤りと報告した)。
-    /// <c>#ifndef</c> の中が <c>#error</c> の名前 (HairStrandsVisibilityPS.usf の <c>HAIR_RENDER_MODE</c>。既定の側は #error に到達し、どの構成も解析しなくなった)。
-    /// 値を条件で見ている名前 (エンジンの値によって通る分岐が変わる。既定の値の側だけでは、ほかの分岐を解析しない)。
-    /// </para>
-    /// <para>
-    /// <b>取り込むヘッダも調べる。</b> 既定の値は、ファイルが取り込むヘッダに書くことが多い
-    /// (DistanceFieldObjectCulling.usf などが使用する <c>UPDATEOBJECTS_THREADGROUP_SIZE</c> は DistanceFieldLightingShared.ush)。
-    /// ファイルだけを調べていたときは軸にし、既定の値を使用する文ごとに並べ直していた。
-    /// どの構成で取り込むかは区別しない (<c>#if</c> の中の <c>#include</c> も取り込むものとして扱う)。
-    /// </para>
-    /// <para>
-    /// <b>値を条件で見ているかは、ファイルだけで調べる。</b> 軸にしたときの値は、ファイルの条件で比較している整数から作る (<see cref="ComparedValues"/>)。
-    /// ヘッダだけが比較している名前を軸にしても、比較している値ごとには解析せず、定義されている・いないの軸になる。
-    /// GPUFastFourierTransform.usf は <c>#ifndef RADIX</c> / <c>#define RADIX 4</c> と書き、GPUFastFourierTransformCore.ush が <c>#if (RADIX == 2)</c> などで比較する。
-    /// ヘッダの条件も調べると <c>RADIX</c> を軸にし、どの値でもない側で <c>#error</c> に到達すると報告した (CF0104)。
-    /// </para>
+    /// <c>#ifndef NAME</c> または <c>#if !defined(NAME)</c> の直後に <c>#define NAME</c> が必要。入力に見つからない場合に限り、取り込み条件を問わずヘッダも調べる。
+    /// 入力ファイルの条件式が値を参照する場合は既定値で代用しない。<see cref="ComparedValues"/> と同じく、ヘッダ内の値の参照は判定に含めない。
     /// </remarks>
     internal static bool HasFallbackDefinition(SourceText text, Lazy<ImmutableArray<string>> headers, string name)
     {

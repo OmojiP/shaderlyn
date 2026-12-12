@@ -643,31 +643,8 @@ public sealed partial class ShaderCompilation
         return _uniformsByName.TryGetValue(name, out List<UniformSymbol>? found) ? found : [];
     }
 
-    /// <summary>名前が、展開後のコードには現れないが別の場所には現れているかを判定する。</summary>
-    /// <returns>現れている場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 「見つからない」ことを根拠にする診断は、必ずこれを確認しなければならない。
-    /// 展開は単一構成でしか行わないため、
-    /// 解析したコードに現れないことは「使われていない」ことを意味しない。
-    /// </para>
-    /// <para>
-    /// 次の 2 か所を対象にしている。
-    /// </para>
-    /// <list type="number">
-    ///   <item><description>
-    ///     条件分岐の非活性領域のうち、どの構成でも解析されなかったもの (<see cref="UnanalyzedIdentifiers"/>)。
-    ///     シンボルの <c>#ifdef</c> の中は、そのシンボルのバリアントが解析しているので含めない。
-    ///     そこにある宣言や参照は、そのバリアントの索引に入っている
-    ///   </description></item>
-    ///   <item><description>
-    ///     マクロ定義の本体。呼び出されなかったマクロの中身は展開後のコードに現れない。
-    ///     URP の <c>LitInput.hlsl</c> は
-    ///     <c>#define SAMPLE_METALLICSPECULAR(uv) SAMPLE_TEXTURE2D(_MetallicGlossMap, ...)</c>
-    ///     のように、テクスチャの参照をマクロ定義の中だけに書く
-    ///   </description></item>
-    /// </list>
-    /// </remarks>
+    /// <summary>名前が未解析領域またはマクロ定義の本体に出現するかを判定する。</summary>
+    /// <remarks>展開後のコードに名前が見つからないことを根拠に報告する場合に確認する。バリアントで解析済みの分岐は、その木の索引で参照する。</remarks>
     public bool AppearsOutsideAnalyzedCode(string name)
     {
         ArgumentNullException.ThrowIfNull(name);

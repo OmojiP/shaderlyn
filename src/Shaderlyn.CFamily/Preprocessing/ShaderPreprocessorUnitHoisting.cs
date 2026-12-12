@@ -248,32 +248,12 @@ internal sealed partial class ShaderPreprocessor
         state.HoistedUnitSaved = [];
     }
 
-    /// <summary>単位ごと複製する単位の終わりを探す。マクロは展開したときの形 (<see cref="GetMacroShape"/>) で括弧を数える。</summary>
-    /// <param name="tokens">トークン列。</param>
-    /// <param name="start">単位の始まり。</param>
-    /// <returns>単位の次の位置。見つからない場合は <see langword="null"/>。</returns>
+    /// <summary>マクロ展開後の括弧の対応から、巻き上げで複製する単位の終端を探す。</summary>
+    /// <returns>単位の次の位置。境界を確定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <c>;</c> か、単位の中で開いた <c>{</c> を閉じた <c>}</c> で終わる。<c>}</c> の後ろの <c>;</c> と <c>else</c> の文は単位に含める。
-    /// 初期化の波括弧 (<c>= { … }</c>) では終わらない。
-    /// </para>
-    /// <para>
-    /// <c>#if</c> の連なりは、最初の分岐だけを数える (<see cref="FindRewriteUnitEnd"/> と同じ)。
-    /// 単位が連なりの途中で終わる場合、外側の連なりの <c>#elif</c>・<c>#else</c>・<c>#endif</c> に先に着く場合、
-    /// <c>#if</c> 系と <c>#error</c>・<c>#warning</c> のほかの指令がある場合は見つからない。
-    /// </para>
-    /// <para>
-    /// <b>関数の頭の後ろで本体を書き分ける連なりは、<c>#endif</c> まで単位に含める</b>
-    /// (<see cref="ConditionalRegionScanner.IsBodyAlternativeRegion"/>)。
-    /// Unreal の SSDSpatialKernel.ush の <c>AccumulateSquare3x3Kernel(…, FSSDTexture2D SignalBuffer0, …)</c> は、
-    /// 本体を <c>#if CONFIG_ENABLE_WAVE_BROADCAST</c> / <c>{ … }</c> / <c>#else</c> / <c>{ }</c> / <c>#endif</c> と書き分ける。
-    /// 最初の分岐の中で単位が終わるので見つからず、仮引数の型のマクロの定義の条件のシンボルを並べ直していた。
-    /// </para>
-    /// <para>
-    /// <b>単位の中の <c>#error</c>・<c>#warning</c> は、複製ごとに今までどおり処理する</b> (分岐の条件で到達しない側は報告しない)。
-    /// SSDSignalBufferEncoding.ush の <c>SampleCompressedMultiplexedSignals</c> は、本体の <c>#else</c> に <c>#error</c> を書く。
-    /// 単位がファイルの最後のトークンで終わる場合 (SSDSpatialKernel.ush の <c>AccumulateKernel</c>) も、そこを終わりとする。
-    /// </para>
+    /// 初期化の波括弧は終端にせず、閉じ波括弧に続くセミコロンや <c>else</c> は単位に含める。
+    /// 条件領域では最初の分岐を基準に数え、本体だけを切り替える領域は <c>#endif</c> まで含める。
+    /// 条件指令と <c>#error</c>・<c>#warning</c> を許可し、その他の指令や外側の分岐境界に達した場合は打ち切る。
     /// </remarks>
     private int? FindHoistedUnitEnd(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {

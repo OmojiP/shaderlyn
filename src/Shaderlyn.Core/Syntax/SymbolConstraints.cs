@@ -3,29 +3,10 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.Core.Syntax;
 
-/// <summary>シンボルの宣言から分かる、構成の制約。</summary>
+/// <summary>シンボル宣言の排他条件や必須条件から、実在する構成を判定する。</summary>
 /// <remarks>
-/// <para>
-/// Unity がコンパイルするのは、宣言の行から作った組み合わせだけである。
-/// 条件の代数 (<see cref="SymbolCondition"/>) はこの事実を知らないので、
-/// 実在しない構成を「成り立つ」と扱い、決して通らない分岐を検査して誤りを報告する。
-/// 条件を「成り立つか」で判断する箇所は、ここを通して判断しなければならない。
-/// </para>
-/// <list type="bullet">
-///   <item><description>
-///     同じ行のシンボルは、同時には定義されない。
-///     <c>#pragma multi_compile _ _X _Y</c> は「無し・<c>_X</c>・<c>_Y</c>」の 3 通りである
-///   </description></item>
-///   <item><description>
-///     <c>_</c> の無い <c>multi_compile</c> の行は、どれか 1 つが必ず定義される。
-///     <c>#pragma multi_compile MODE_A MODE_B</c> に「どちらも無い」構成は無い
-///   </description></item>
-/// </list>
-/// <para>
-/// 実行時には同じ行のキーワードを 2 つ有効にすることも、全部を無効にすることもできるが、
-/// そのとき使われるのはコンパイル済みのどれかのバリアントである。
-/// 実在しない組み合わせのコードがコンパイルされることは無い。
-/// </para>
+/// <c>#pragma multi_compile _ _X _Y</c> は最大一つ、<c>#pragma multi_compile MODE_A MODE_B</c> はちょうど一つを有効にする。
+/// <see cref="SymbolCondition"/> だけでは宣言の制約を判定できないため、分岐が成立するかの判定にはこの型を使用する。
 /// </remarks>
 public sealed class SymbolConstraints
 {
