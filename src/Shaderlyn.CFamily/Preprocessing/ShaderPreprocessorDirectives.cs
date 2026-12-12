@@ -715,14 +715,21 @@ internal sealed partial class ShaderPreprocessor
     /// どの構成でも同じ分岐を通るので、それらのキーワードは構成ごとに展開し直さなくてよい。
     /// 本体を通して参照するキーワードを数えないと、<c>#define INTRINSICS (PIXEL_PROGRAMMABLE &amp;&amp; 0)</c> の <c>#if INTRINSICS</c> のために、
     /// <c>PIXEL_PROGRAMMABLE</c> を有効にした構成を作っていた。
+    /// 値を持つシンボルは、名前を値の条件 (<c>QUALITY==1</c> など) に直して数える。名前のままでは並べる対象と一致せず、
+    /// <c>#if USE_ROUGH_REFRACTION &amp;&amp; SUBSTRATE_ENABLED</c> (SUBSTRATE_ENABLED は 0) のために、値ごとの構成を作っていた (Unreal の DistortApplyScreenPS.usf)。
     /// </remarks>
     private void AddStaticLineSymbols(ImmutableArray<ShaderSyntaxToken> line)
     {
         foreach (ShaderSyntaxToken token in line)
         {
-            if (token.Kind == ShaderSyntaxKind.IdentifierToken && _options.BothBranchSymbols.Contains(token.Text))
+            if (token.Kind != ShaderSyntaxKind.IdentifierToken)
             {
-                AddMergedSymbols(SymbolCondition.Symbol(token.Text));
+                continue;
+            }
+
+            foreach (string symbol in BothBranchSymbolsOf(token.Text))
+            {
+                AddMergedSymbols(SymbolCondition.Symbol(symbol));
             }
         }
 

@@ -1100,6 +1100,15 @@ public readonly record struct PreprocessResult(
     public ImmutableArray<string> MergedSymbols { get; init; }
 
     /// <summary>
+    /// コード (条件式の外) で展開した、値を持つシンボルの名前 (<see cref="PreprocessorOptions.ValueSymbols"/>)。
+    /// </summary>
+    /// <remarks>
+    /// <c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> のように値をコードで使用すると、木は値ごとに違う。
+    /// 条件に現れた値を並べても、ほかの値の構成を表したことにならない。
+    /// </remarks>
+    internal ImmutableArray<string> CodeValueSymbols { get; init; } = [];
+
+    /// <summary>
     /// 条件によって中身が変わるマクロを使う文を、定義ごとに複製した回数。
     /// </summary>
     /// <remarks>

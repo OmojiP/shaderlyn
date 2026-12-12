@@ -446,6 +446,18 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private void NoteMergedMacroUse(string name, bool atExpansion = true)
     {
+        // 値を持つシンボルをコードで展開したかを覚える (PreprocessResult.CodeValueSymbols)。
+        // 取り込みの結果を使い回したときも分かるよう、展開した名前の記録に加える (使い回すと、ここが atExpansion: false で呼ばれる)。
+        if (!_expandingCondition && _options.ValueSymbols.ContainsKey(name))
+        {
+            _codeValueSymbols.Add(name);
+
+            if (atExpansion)
+            {
+                Record(recording => recording.ExpandedRootMacros.Add(name));
+            }
+        }
+
         // 並べた条件の式の評価では、分岐をどちらも並べるので、展開した値は分岐を選ぶのに使用しない。
         // 読み飛ばす分岐の中の条件も同じである。
         if (_expandingCondition && _evaluatingKeptCondition)

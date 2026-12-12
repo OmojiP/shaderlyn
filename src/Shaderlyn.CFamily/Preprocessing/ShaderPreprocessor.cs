@@ -388,6 +388,9 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>両方の分岐を並べた条件に現れたシンボル。中身が空の分岐も含む。</summary>
     private readonly SortedSet<string> _mergedSymbols = new(StringComparer.Ordinal);
 
+    /// <summary>コード (条件式の外) で展開した、値を持つシンボルの名前 (<see cref="PreprocessResult.CodeValueSymbols"/>)。</summary>
+    private readonly SortedSet<string> _codeValueSymbols = new(StringComparer.Ordinal);
+
     /// <summary>非活性領域にのみ現れた識別子。誤検出を防ぐためにルール側が参照する。</summary>
     private readonly HashSet<string> _skippedIdentifiers = new(StringComparer.Ordinal);
 
@@ -491,6 +494,7 @@ internal sealed partial class ShaderPreprocessor
             KeywordRegions = [.. _keywordRegions],
             MacroAffectingSymbols = [.. _macroAffectingSymbols],
             MergedSymbols = [.. _mergedSymbols],
+            CodeValueSymbols = [.. _codeValueSymbols],
             HoistedUnits = _hoistedUnits,
             HoistRetries = _hoistRetries,
             HoistGiveUps = _hoistGiveUps,

@@ -671,7 +671,7 @@ internal static class ShaderCompilationBuilder
 
         // 両方の分岐を 1 つの木に残せたシンボルは、バリアントとして展開し直す必要が無い。
         // 残せたかどうかは展開してみないと分からないので、展開の結果を見て判断する。
-        HashSet<string> alreadyMerged = CollectMergedSymbols(result);
+        HashSet<string> alreadyMerged = CollectMergedSymbols(result, variants.ValueSymbols, macroConflicts);
 
         SortedSet<string> singles = new(StringComparer.Ordinal);
         SortedSet<string> fromIncluded = new(StringComparer.Ordinal);
@@ -1378,6 +1378,8 @@ internal static class ShaderCompilationBuilder
     /// 両方の分岐を 1 つの木に残せたシンボルを集める。
     /// </summary>
     /// <param name="result">展開の結果。</param>
+    /// <param name="valueSymbols">値を持つシンボルと、その値。</param>
+    /// <param name="macroConflicts">並べ直しで外したシンボル。</param>
     /// <returns>残せたシンボルの名前。</returns>
     /// <remarks>
     /// <para>
@@ -1391,7 +1393,10 @@ internal static class ShaderCompilationBuilder
     /// 残せた場所があるからといって外すと、残せなかった場所の宣言が見えなくなる。
     /// </para>
     /// </remarks>
-    private static HashSet<string> CollectMergedSymbols(PreprocessResult result)
+    private static HashSet<string> CollectMergedSymbols(
+        PreprocessResult result,
+        ImmutableDictionary<string, ImmutableArray<int>> valueSymbols,
+        ImmutableArray<string> macroConflicts)
     {
         HashSet<string> merged = new(StringComparer.Ordinal);
 
@@ -1421,6 +1426,30 @@ internal static class ShaderCompilationBuilder
         ];
 
         merged.RemoveWhere(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) && declinedNames.Contains(name));
+
+        // 値の条件を並べた領域は、条件に書かれていない値の構成も表す。値の条件は宣言した値の全体で読むので、
+        // #if X == 0 / #else の #else の側は X==1 ∨ X==2 … の構成である。書かれた値 (X==0) だけを並べたと数えると、
+        // ほかの値は候補に残り、並べなかった領域が 1 つも無くても値ごとに展開し直していた (Unreal の FXAAShader.usf の DIM_ALPHA_CHANNEL==1)。
+        // ただし、名前をコードで展開した場合 ([numthreads(THREADGROUP_SIZE, 1, 1)]) は、木が値ごとに違うので数えない。
+        // 並べ直しで外した名前も、その名前のどの値も並べていない。
+        HashSet<string> codeValues = result.CodeValueSymbols.IsDefault ? [] : [.. result.CodeValueSymbols];
+        HashSet<string> conflictNames =
+        [
+            .. (macroConflicts.IsDefault ? [] : macroConflicts).Select(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol),
+        ];
+
+        foreach ((string name, ImmutableArray<int> values) in valueSymbols)
+        {
+            if (declinedNames.Contains(name) || codeValues.Contains(name) || conflictNames.Contains(name))
+            {
+                continue;
+            }
+
+            if (values.Any(value => merged.Contains(VariantValues.Atom(name, value))))
+            {
+                merged.UnionWith(values.Select(value => VariantValues.Atom(name, value)));
+            }
+        }
 
         return merged;
     }
