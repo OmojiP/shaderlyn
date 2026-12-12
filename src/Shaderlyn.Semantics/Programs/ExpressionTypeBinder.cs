@@ -32,6 +32,15 @@ public sealed class ExpressionTypeBinder
     private readonly Dictionary<FunctionDeclarationSyntax, ExpressionTypeEvaluator> _byFunction = [];
     private readonly Dictionary<FunctionDeclarationSyntax, LocalScopes> _scopes = [];
 
+    /// <summary>宣言が存在する条件 (<see cref="DeclarationCondition"/>)。宣言ごとに 1 度だけ求める。</summary>
+    private readonly Dictionary<ShaderSyntaxNode, SymbolCondition> _declarationConditions = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>返す型が割れている関数を条件で分けられるか (<see cref="SplitsByCondition"/>)。名前ごとに 1 度だけ求める。</summary>
+    private readonly Dictionary<string, bool> _functionSplits = new(StringComparer.Ordinal);
+
+    /// <summary>式の中に型が構成によって変わる名前があるか (<see cref="MayVary"/>)。式ごとに 1 度だけ求める。</summary>
+    private readonly Dictionary<SyntaxNode, bool> _mayVary = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// 仮定の下の評価器 (<see cref="GetEvaluatorFor(SyntaxNode, SymbolCondition, ConditionMap)"/>)。囲む関数 (関数の外なら <see langword="null"/>) と仮定の文字列が鍵。
     /// </summary>
@@ -364,7 +373,7 @@ public sealed class ExpressionTypeBinder
             {
                 StructFieldVariant[] visible =
                 [
-                    .. variants.Where(v => conditions.GetCondition(v.Declaration) is { IsUnknown: false } declared
+                    .. variants.Where(v => DeclarationCondition(conditions, v.Declaration) is { IsUnknown: false } declared
                                            && conditions.IsPossible(assumption.And(declared))),
                 ];
 
@@ -798,7 +807,7 @@ public sealed class ExpressionTypeBinder
 
         StructFieldVariant[] visible =
         [
-            .. variants.Where(v => conditions.GetCondition(v.Declaration) is { IsUnknown: false } declared
+            .. variants.Where(v => DeclarationCondition(conditions, v.Declaration) is { IsUnknown: false } declared
                                    && conditions.IsPossible(assumption.And(declared))),
         ];
 
@@ -1109,25 +1118,18 @@ public sealed class ExpressionTypeBinder
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(conditions);
 
-        LocalScopes? scopes =
-            node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
-                ? GetScopes(function)
-                : null;
-
-        if (scopes?.HasVaryingTypes != true && VaryingFunctions.Count == 0 && _ambiguousUniforms.Count == 0 && _ambiguousVariables.Count == 0 && _varyingFields.Count == 0)
+        // 型が割れている名前を含まない式では仮定を立てない。ルールは多くの式で尋ねるが、たいていの式は割れた名前を含まない。
+        if (!ContainsVaryingName(node, expressions, out LocalScopes? scopes))
         {
             return [];
         }
 
-        SymbolCondition use = conditions.GetCondition(node);
-
-        if (use.IsUnknown)
-        {
-            return [];
-        }
-
-        List<SymbolCondition> assumptions = [use];
+        // 使う位置の条件も、型が割れている名前を見つけてから求める。
+        List<SymbolCondition>? assumptions = null;
         bool found = false;
+
+        List<SymbolCondition>? Start()
+            => conditions.GetCondition(node) is { IsUnknown: false } use ? [use] : null;
 
         // 同じ文の中の同じ名前は、同じ位置から引くので同じ宣言を指す。
         foreach (IdentifierExpressionSyntax identifier in expressions
@@ -1137,6 +1139,11 @@ public sealed class ExpressionTypeBinder
         {
             // 型が割れている名前だけが、構成ごとに分ける対象になる。
             // 局所変数で無ければ、条件ごとに違う型で宣言した uniform も分ける。
+            if (!IsVaryingName(identifier, scopes))
+            {
+                continue;
+            }
+
             ImmutableArray<SymbolCondition> declarations;
             ImmutableArray<LocalDeclaration>? locals = scopes?.Lookup(identifier);
 
@@ -1149,12 +1156,12 @@ public sealed class ExpressionTypeBinder
             else if ((scopes is null || locals is { IsEmpty: true })
                      && _ambiguousUniforms.TryGetValue(identifier.Name, out ImmutableArray<UniformSymbol> uniforms))
             {
-                declarations = [.. uniforms.Select(u => conditions.GetCondition(u.Declaration))];
+                declarations = [.. uniforms.Select(u => DeclarationCondition(conditions, u.Declaration))];
             }
             else if ((scopes is null || locals is { IsEmpty: true })
                      && _ambiguousVariables.TryGetValue(identifier.Name, out ImmutableArray<(ResolvedTypeName Type, ShaderSyntaxNode Declaration)> variables))
             {
-                declarations = [.. variables.Select(v => conditions.GetCondition(v.Declaration))];
+                declarations = [.. variables.Select(v => DeclarationCondition(conditions, v.Declaration))];
             }
             else
             {
@@ -1162,6 +1169,14 @@ public sealed class ExpressionTypeBinder
             }
 
             found = true;
+
+            assumptions ??= Start();
+
+            if (assumptions is null)
+            {
+                return [];
+            }
+
             List<SymbolCondition> next = [];
 
             foreach (SymbolCondition assumption in assumptions)
@@ -1208,13 +1223,21 @@ public sealed class ExpressionTypeBinder
                 }
 
                 found = true;
+
+                assumptions ??= Start();
+
+                if (assumptions is null)
+                {
+                    return [];
+                }
+
                 List<SymbolCondition> next = [];
 
                 foreach (SymbolCondition assumption in assumptions)
                 {
                     foreach (StructFieldVariant variant in variants)
                     {
-                        SymbolCondition declared = conditions.GetCondition(variant.Declaration);
+                        SymbolCondition declared = DeclarationCondition(conditions, variant.Declaration);
 
                         if (declared.IsUnknown)
                         {
@@ -1247,12 +1270,20 @@ public sealed class ExpressionTypeBinder
                      .OfType<string>()
                      .Distinct(StringComparer.Ordinal))
         {
-            if (!VaryingFunctions.TryGetValue(name, out ImmutableArray<FunctionSignature> candidates))
+            if (!VaryingFunctions.TryGetValue(name, out ImmutableArray<FunctionSignature> candidates) || !SplitsByCondition(name, candidates))
             {
                 continue;
             }
 
             found = true;
+
+            assumptions ??= Start();
+
+            if (assumptions is null)
+            {
+                return [];
+            }
+
             List<SymbolCondition> next = [];
 
             foreach (SymbolCondition assumption in assumptions)
@@ -1264,7 +1295,7 @@ public sealed class ExpressionTypeBinder
                         return [];
                     }
 
-                    SymbolCondition declared = conditions.GetCondition(declaration);
+                    SymbolCondition declared = DeclarationCondition(conditions, declaration);
 
                     if (declared.IsUnknown)
                     {
@@ -1288,7 +1319,151 @@ public sealed class ExpressionTypeBinder
             assumptions = next;
         }
 
-        return found ? [.. assumptions] : [];
+        return found && assumptions is not null ? [.. assumptions] : [];
+    }
+
+    /// <summary>宣言が存在する条件を返す。</summary>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <param name="declaration">宣言。</param>
+    /// <returns>存在する条件。</returns>
+    /// <remarks>
+    /// 仮定の下の評価器は、型が割れている名前を引くたびに宣言の条件と仮定を比べる。
+    /// 条件は祖先を辿って求めるので (<see cref="ConditionMap.GetCondition"/>)、宣言ごとに覚えておく。
+    /// </remarks>
+    private SymbolCondition DeclarationCondition(ConditionMap conditions, ShaderSyntaxNode declaration)
+    {
+        if (!_declarationConditions.TryGetValue(declaration, out SymbolCondition condition))
+        {
+            condition = _declarationConditions[declaration] = conditions.GetCondition(declaration);
+        }
+
+        return condition;
+    }
+
+    /// <summary>
+    /// 式の中に、型が構成によって変わる名前があるかを判定する。
+    /// </summary>
+    /// <param name="node">式を含むノード。</param>
+    /// <param name="expressions">対象の式。</param>
+    /// <returns>あれば <see langword="true"/>。無ければ、仮定を立てても型は変わらない。</returns>
+    /// <remarks>
+    /// ルールが式の型を求める前に尋ねる。式の型を求めるのは部分式を辿るので、仮定を分ける必要のある式でだけ求める。
+    /// </remarks>
+    internal bool ContainsVaryingName(ShaderSyntaxNode node, ImmutableArray<ExpressionSyntax> expressions)
+        => ContainsVaryingName(node, expressions, out _);
+
+    /// <summary>式の中に、型が構成によって変わる名前があるかを判定する。</summary>
+    /// <param name="node">式を含むノード。</param>
+    /// <param name="expressions">対象の式。</param>
+    /// <param name="scopes">ノードを囲む関数の名前の範囲。関数の外なら <see langword="null"/>。</param>
+    /// <returns>あれば <see langword="true"/>。</returns>
+    private bool ContainsVaryingName(ShaderSyntaxNode node, ImmutableArray<ExpressionSyntax> expressions, out LocalScopes? scopes)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        scopes = node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+            ? GetScopes(function)
+            : null;
+
+        if (scopes?.HasVaryingTypes != true && VaryingFunctions.Count == 0 && _ambiguousUniforms.Count == 0 && _ambiguousVariables.Count == 0 && _varyingFields.Count == 0)
+        {
+            return false;
+        }
+
+        // 入れ子の式ごとに尋ねられるので、式ごとに覚えておく (MayVary)。
+        LocalScopes? own = scopes;
+        return expressions.Any(e => MayVary(e, own));
+    }
+
+    /// <summary>
+    /// 式の中に、型が構成によって変わる名前があるかを判定する (部分式ごとに結果を覚える)。
+    /// </summary>
+    /// <param name="node">対象の式。</param>
+    /// <param name="scopes">式を囲む関数の名前の範囲。関数の外の式なら <see langword="null"/>。</param>
+    /// <returns>
+    /// 条件ごとに違う型で宣言した局所変数・関数の外の変数・フィールド、または条件によって違う型を返す関数の呼び出しを含めば <see langword="true"/>。
+    /// </returns>
+    /// <remarks>
+    /// <see cref="EnumerateAssumptions(ShaderSyntaxNode, ImmutableArray{ExpressionSyntax}, ConditionMap)"/> が仮定を分ける名前と同じものを見る。
+    /// ルールは入れ子の式のそれぞれで仮定を尋ねるので、部分式の結果を覚えて、式の木を 1 度だけ辿るようにする。
+    /// </remarks>
+    private bool MayVary(SyntaxNode node, LocalScopes? scopes)
+    {
+        if (_mayVary.TryGetValue(node, out bool known))
+        {
+            return known;
+        }
+
+        bool result = node switch
+        {
+            IdentifierExpressionSyntax identifier => IsVaryingName(identifier, scopes),
+            MemberAccessExpressionSyntax access when _varyingFields.Count > 0 && VaryingFieldOf(access) is not null => true,
+            InvocationExpressionSyntax { TargetName: { } name }
+                when VaryingFunctions.TryGetValue(name, out ImmutableArray<FunctionSignature> candidates) && SplitsByCondition(name, candidates) => true,
+            _ => false,
+        };
+
+        if (!result)
+        {
+            foreach (SyntaxNode child in node.ChildNodes())
+            {
+                if (MayVary(child, scopes))
+                {
+                    result = true;
+                    break;
+                }
+            }
+        }
+
+        _mayVary[node] = result;
+        return result;
+    }
+
+    /// <summary>返す型が割れている関数が、条件で分けられるか (宣言の条件が 1 つでないか) を判定する。</summary>
+    /// <param name="name">関数の名前。</param>
+    /// <param name="candidates">その名前の宣言。</param>
+    /// <returns>宣言の条件が 2 通り以上あれば <see langword="true"/>。条件を特定できない宣言があれば、判断を仮定の列挙に任せて <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 型で多重定義した関数 (WaveReadLaneAt の int 版と float 版) は、どの宣言も同じ条件で存在するので、仮定を分けても型は決まらない。
+    /// そうした関数の呼び出しで仮定を立てると、Unreal の BasePassPixelShader.usf では、型の判定を省略していた式ごとに仮定を立て、ルールの時間が延びていた。
+    /// </remarks>
+    private bool SplitsByCondition(string name, ImmutableArray<FunctionSignature> candidates)
+    {
+        if (_functionSplits.TryGetValue(name, out bool splits))
+        {
+            return splits;
+        }
+
+        ConditionMap conditions = _compilation.GetConditionMap();
+        splits = candidates.Any(c => c.Declaration is null || DeclarationCondition(conditions, c.Declaration).IsUnknown)
+                 || candidates.Select(c => DeclarationCondition(conditions, c.Declaration!)).Distinct().Count() > 1;
+        _functionSplits[name] = splits;
+        return splits;
+    }
+
+    /// <summary>名前が、条件ごとに違う型で宣言した局所変数か関数の外の変数かを判定する。</summary>
+    /// <param name="identifier">名前。</param>
+    /// <param name="scopes">名前を囲む関数の名前の範囲。関数の外なら <see langword="null"/>。</param>
+    /// <returns>型が構成によって変わる名前なら <see langword="true"/>。</returns>
+    private bool IsVaryingName(IdentifierExpressionSyntax identifier, LocalScopes? scopes)
+    {
+        // 名前の範囲を引く前に、違う型で宣言された名前かを名前だけで確かめる。範囲を引くには使う位置の条件が要る。
+        if (scopes?.VaryingNames.Contains(identifier.Name) != true
+            && !_ambiguousUniforms.ContainsKey(identifier.Name)
+            && !_ambiguousVariables.ContainsKey(identifier.Name))
+        {
+            return false;
+        }
+
+        ImmutableArray<LocalDeclaration>? locals = scopes?.Lookup(identifier);
+
+        if (locals is { Length: > 1 } candidates && candidates.Select(c => c.Type).Distinct().Count() >= 2)
+        {
+            return true;
+        }
+
+        return (scopes is null || locals is { IsEmpty: true })
+               && (_ambiguousUniforms.ContainsKey(identifier.Name) || _ambiguousVariables.ContainsKey(identifier.Name));
     }
 
     /// <summary>
@@ -1382,7 +1557,7 @@ public sealed class ExpressionTypeBinder
                 ResolvedTypeName[] visible =
                 [
                     .. variables
-                        .Where(v => conditions.GetCondition(v.Declaration) is { IsUnknown: false } declared
+                        .Where(v => DeclarationCondition(conditions, v.Declaration) is { IsUnknown: false } declared
                                     && conditions.IsPossible(assumption.And(declared)))
                         .Select(v => v.Type)
                         .Distinct(),
@@ -1399,7 +1574,7 @@ public sealed class ExpressionTypeBinder
             ResolvedTypeName[] types =
             [
                 .. uniforms
-                    .Where(u => conditions.GetCondition(u.Declaration) is { IsUnknown: false } declared
+                    .Where(u => DeclarationCondition(conditions, u.Declaration) is { IsUnknown: false } declared
                                 && conditions.IsPossible(assumption.And(declared)))
                     .Select(UniformType)
                     .Distinct(),
@@ -1422,7 +1597,7 @@ public sealed class ExpressionTypeBinder
             [
                 .. candidates.Where(c =>
                     c.Declaration is not { } declaration
-                    || (conditions.GetCondition(declaration) is { IsUnknown: false } declared
+                    || (DeclarationCondition(conditions, declaration) is { IsUnknown: false } declared
                         && conditions.IsPossible(assumption.And(declared)))),
             ];
 

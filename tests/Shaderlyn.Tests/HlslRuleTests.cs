@@ -1854,9 +1854,71 @@ public sealed class HlslRuleTests
             "}",
             "half4 frag() : SV_Target { return 0; }"));
 
-        // _UINT の複製だけが合わない。報告に複製の条件を添えるのは、ルールの報告の仕組みの課題として別に扱う。
+        // _UINT の複製だけが合わない。複製はどれも同じ位置にあるので、報告に複製の構成を添える。
         Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0410");
         Assert.Contains("uint2 を float4", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("構成：_UINT のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 型のマクロで複製した関数の成分の誤りに複製の構成を添えて報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma fragment frag",
+            "#ifdef _A",
+            "#define T float3",
+            "#else",
+            "#define T float4",
+            "#endif",
+            "float Get(T v) { return v.w; }",
+            "half4 frag() : SV_Target { return 0; }"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("構成：_A のとき、この式は float3 です。", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 構成によって構造体になる変数への演算子を構成ごとに報告する()
+    {
+        // _A のときだけ v は構造体で、条件演算子で選べない。以前は型が不明として判定を省略していた。
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma fragment frag",
+            "struct S { float a; };",
+            "half4 frag() : SV_Target",
+            "{",
+            "#ifdef _A",
+            "    S v = (S)0;",
+            "#else",
+            "    float v = 0;",
+            "#endif",
+            "    float k = 1;",
+            "    v = k > 0 ? v : v;",
+            "    return 0;",
+            "}"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0406");
+        Assert.Contains("構成：_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 型のマクロで複製した関数の構造体への演算子に複製の構成を添えて報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma fragment frag",
+            "struct S { float a; };",
+            "#ifdef _A",
+            "#define T S",
+            "#else",
+            "#define T float",
+            "#endif",
+            "T Pick(T x, T y, float k) { return k > 0 ? x : y; }",
+            "half4 frag() : SV_Target { return 0; }"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0406");
+        Assert.Contains("構成：_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]

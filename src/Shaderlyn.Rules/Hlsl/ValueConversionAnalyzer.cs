@@ -1055,7 +1055,26 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        if (IsConvertibleAt(binder, valueType, targetType, value) || !reported.Add(location))
+        if (IsConvertibleAt(binder, valueType, targetType, value))
+        {
+            return;
+        }
+
+        // 定義ごとに複製した文・関数の中なら、その複製の構成のときの誤りである。構成を添えて、複製をまたいで条件の和をとる。
+        if (conditions.GetCopyCondition(value) is not null)
+        {
+            reported.AddConditional(
+                binder.Program,
+                value,
+                SymbolCondition.Always,
+                HlslRuleDescriptors.ValueNotConvertible,
+                location,
+                $"{target}\u0001{valueType}",
+                when => [target, valueType, DescribeNote(new ConfigurationFinding(when, valueType, Convertible: false))]);
+            return;
+        }
+
+        if (!reported.Add(location))
         {
             return;
         }

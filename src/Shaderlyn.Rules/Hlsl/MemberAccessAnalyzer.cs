@@ -75,7 +75,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
 
         // 同じコードが Pass ごと・構成ごとに解析されるため、同じ位置を重ねて報告しない。
         // 構成の条件が付く報告 (CF0313) は、木をまたいで条件の和をとって 1 件にする (ConditionalReports)。
-        ReportedLocations reported = new();
+        ReportedLocations reported = new(compilation);
         ConditionalReports reports = new(compilation);
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
@@ -95,7 +95,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        foreach (Diagnostic diagnostic in reports.Build())
+        foreach (Diagnostic diagnostic in reports.Build().Concat(reported.BuildConditional()))
         {
             context.ReportDiagnostic(diagnostic);
         }
@@ -229,7 +229,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        AnalyzeSwizzle(context, binder.TypeSystem, typeName, access, reported);
+        AnalyzeSwizzle(context, binder.TypeSystem, typeName, access, reported, copy: (program, condition));
     }
 
     /// <summary>構造体のメンバー参照を検査する。</summary>
@@ -489,6 +489,10 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
     /// <param name="access">検査する参照。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <param name="note">理由の前に添える文。構成ごとに型を求めた場合に、その構成を示す。</param>
+    /// <param name="copy">
+    /// 参照のある木と出現条件の索引。定義ごとに複製した文・関数の中の参照なら、複製の構成を添え、複製をまたいで条件の和をとる
+    /// (複製はどれも同じ位置にある)。構成ごとに型を求めた場合は <see langword="null"/>。
+    /// </param>
     /// <returns>報告したら <see langword="true"/>。</returns>
     /// <remarks>
     /// 行列には <c>_m00</c> 形式 (0 始まり) と <c>_11</c> 形式 (1 始まり) があり、
@@ -501,7 +505,8 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         string typeName,
         MemberAccessExpressionSyntax access,
         ReportedLocations reported,
-        string note = "")
+        string note = "",
+        (AnalyzedProgram Program, ConditionMap Conditions)? copy = null)
     {
         if (!types.TryDescribeNumeric(typeName, out ShaderNumericShape shape))
         {
@@ -512,9 +517,25 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             ? DescribeMatrixSwizzleError(access.Name, shape)
             : DescribeSwizzleError(access.Name, shape.Columns, types.ComponentNameSets);
 
-        if (error is not { } reason
-            || access.GetLocation() is not { } location
-            || !reported.Add(location))
+        if (error is not { } reason || access.GetLocation() is not { } location)
+        {
+            return false;
+        }
+
+        if (copy is { } where && where.Conditions.GetCopyCondition(access) is not null)
+        {
+            string member = $"成分 {access.Name} ";
+            return reported.AddConditional(
+                where.Program,
+                access,
+                SymbolCondition.Always,
+                HlslRuleDescriptors.MemberNotFound,
+                location,
+                typeName + "\u0001" + member + "\u0001" + reason,
+                when => [typeName, member, (when.IsAlways ? string.Empty : $"構成：{when} のとき、この式は {typeName} です。") + reason]);
+        }
+
+        if (!reported.Add(location))
         {
             return false;
         }

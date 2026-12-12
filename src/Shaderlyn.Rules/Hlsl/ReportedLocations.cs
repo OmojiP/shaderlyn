@@ -26,6 +26,7 @@ internal sealed class ReportedLocations
     private readonly HashSet<(string File, int Start)> _locations = [];
     private readonly HashSet<(string File, int Start)> _conditionalLocations = [];
     private readonly ConditionalReports? _conditional;
+    private readonly Dictionary<(string Id, string File, int Start), DiagnosticFix> _fixes = [];
 
     /// <summary>位置だけを覚える。</summary>
     public ReportedLocations()
@@ -57,6 +58,7 @@ internal sealed class ReportedLocations
     /// <param name="key">同じ位置の報告をまとめる鍵 (引数のうち条件以外のもの)。</param>
     /// <param name="arguments">まとめた条件から、メッセージの引数を作る手続き。</param>
     /// <param name="withTreeConfiguration">木が表す構成を掛けるか (<see cref="ConditionalReports"/>)。</param>
+    /// <param name="fix">報告に添える修正。どの構成でも適用できるものだけを渡す。</param>
     /// <returns>足したら <see langword="true"/>。</returns>
     /// <remarks>
     /// その位置に条件の付かない報告を先に出していれば、足さない。
@@ -70,7 +72,8 @@ internal sealed class ReportedLocations
         Location location,
         string key,
         Func<SymbolCondition, object?[]> arguments,
-        bool withTreeConfiguration = true)
+        bool withTreeConfiguration = true,
+        DiagnosticFix? fix = null)
     {
         if (_conditional is null)
         {
@@ -89,12 +92,19 @@ internal sealed class ReportedLocations
 
         _conditionalLocations.Add(Key(location));
         Add(location);
+
+        if (fix is not null)
+        {
+            _fixes.TryAdd((descriptor.Id, location.FilePath, location.Span.Start), fix);
+        }
+
         return true;
     }
 
     /// <summary>集めた構成の条件が付く報告を作る。</summary>
     /// <returns>診断。</returns>
-    public IEnumerable<Diagnostic> BuildConditional() => _conditional?.Build() ?? [];
+    public IEnumerable<Diagnostic> BuildConditional()
+        => (_conditional?.Build() ?? []).Select(d => _fixes.TryGetValue((d.Id, d.Location.FilePath, d.Location.Span.Start), out DiagnosticFix? fix) ? d.WithFix(fix) : d);
 
     private static (string File, int Start) Key(Location location) => (location.FilePath, location.Span.Start);
 }

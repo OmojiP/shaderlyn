@@ -101,6 +101,39 @@ public sealed class StageRestrictedFeatureTests : IDisposable
     }
 
     [Fact]
+    public async Task 構成によって型が変わるテクスチャーのサンプリングも報告する()
+    {
+        // _Tex の型は構成によって変わるので、型を 1 つに決められない。以前は型が不明として判定を省略していた。
+        string output = await AnalyzeAsync("Test.shader", """
+            Shader "Test/Array"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        CGPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        #pragma multi_compile _ _ARRAY
+                        #ifdef _ARRAY
+                        Texture2DArray _Tex;
+                        #else
+                        Texture2D _Tex;
+                        #endif
+                        SamplerState sampler_Tex;
+                        float4 vert(float4 p : POSITION, float3 uv : TEXCOORD0) : SV_POSITION { return p + _Tex.Sample(sampler_Tex, uv); }
+                        float4 frag() : SV_Target { return 0; }
+                        ENDCG
+                    }
+                }
+            }
+            """, "--no-config");
+
+        string report = Assert.Single(Reports(output, "HL0356"));
+        Assert.Contains("Sample (LOD を指定しないサンプリング) は頂点シェーダーでは使用できません", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 頂点シェーダーから間接に届く関数の中の使用を報告する()
     {
         string output = await AnalyzeAsync("Test.shader", """
