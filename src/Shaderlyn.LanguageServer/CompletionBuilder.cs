@@ -143,6 +143,7 @@ internal static partial class CompletionBuilder
     /// <remarks>
     /// 構造体ならメンバーを、数値型ならスウィズルの成分を出す。
     /// 型が分からなければ何も出さない。誤った候補を出すより空のほうがよい。
+    /// 構成によって型が変わる値は、構成ごとの候補を合わせる (<see cref="BuildMembersByConfiguration"/>)。
     /// </remarks>
     private static ImmutableArray<CompletionItem> BuildMembers(
         ShaderCompilation compilation,
@@ -159,9 +160,94 @@ internal static partial class CompletionBuilder
 
         if (binder.GetEvaluatorFor(access).Evaluate(access.Target) is not { } typeName)
         {
+            return BuildMembersByConfiguration(compilation, binder, access);
+        }
+
+        return BuildMembersOf(compilation, binder, typeName);
+    }
+
+    /// <summary>
+    /// 構成によって型が変わる値のメンバーの候補を挙げる。
+    /// </summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="access">対象のメンバー参照。</param>
+    /// <returns>候補。構成ごとの型も求められなければ空。</returns>
+    /// <remarks>
+    /// <code>
+    /// #ifdef _A
+    ///     float3 c = 1;
+    /// #else
+    ///     float4 c = 1;
+    /// #endif
+    ///     c.|    // x y z はどの構成でも、w は !_A のときだけ
+    /// </code>
+    /// 構成ごとに候補を求めて合わせる。一部の構成にしか無い候補と、構成によって型が違う候補には、構成を添える。
+    /// </remarks>
+    private static ImmutableArray<CompletionItem> BuildMembersByConfiguration(
+        ShaderCompilation compilation,
+        ExpressionTypeBinder binder,
+        MemberAccessExpressionSyntax access)
+    {
+        ImmutableArray<ConditionalType> types = binder.GetTypesByConfiguration(access.Target);
+
+        if (types.IsEmpty)
+        {
             return [];
         }
 
+        ConditionMap conditions = compilation.GetConditionMap();
+        Dictionary<string, List<(CompletionItem Item, SymbolCondition When)>> byLabel = new(StringComparer.Ordinal);
+        List<string> order = [];
+
+        foreach ((SymbolCondition when, string type) in types)
+        {
+            foreach (CompletionItem item in BuildMembersOf(compilation, binder, type).DistinctBy(i => i.Label, StringComparer.Ordinal))
+            {
+                if (!byLabel.TryGetValue(item.Label, out List<(CompletionItem Item, SymbolCondition When)>? uses))
+                {
+                    byLabel[item.Label] = uses = [];
+                    order.Add(item.Label);
+                }
+
+                uses.Add((item, when));
+            }
+        }
+
+        ImmutableArray<CompletionItem>.Builder items = ImmutableArray.CreateBuilder<CompletionItem>(order.Count);
+
+        foreach (string label in order)
+        {
+            List<(CompletionItem Item, SymbolCondition When)> uses = byLabel[label];
+            string?[] details = [.. uses.Select(u => u.Item.Detail).Distinct(StringComparer.Ordinal)];
+
+            // どの構成にも同じ候補があれば、構成を添えない。
+            if (uses.Count == types.Length && details.Length == 1)
+            {
+                items.Add(uses[0].Item);
+                continue;
+            }
+
+            string detail = string.Join(
+                " / ",
+                uses.GroupBy(u => u.Item.Detail, StringComparer.Ordinal)
+                    .Select(g => $"{g.Key} — 構成：{conditions.Simplify(g.Aggregate(SymbolCondition.Never, (all, u) => all.Or(u.When)))} のとき"));
+            items.Add(uses[0].Item with { Detail = detail });
+        }
+
+        return items.ToImmutable();
+    }
+
+    /// <summary>型のメンバーの候補を挙げる。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="typeName">型の名前。</param>
+    /// <returns>候補。</returns>
+    private static ImmutableArray<CompletionItem> BuildMembersOf(
+        ShaderCompilation compilation,
+        ExpressionTypeBinder binder,
+        string typeName)
+    {
         if (FindStruct(compilation, typeName) is { } structure)
         {
             return BuildStructMembers(compilation, structure);
