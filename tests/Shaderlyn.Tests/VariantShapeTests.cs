@@ -2208,6 +2208,26 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 取り込みを切り替える領域も、中で定義するマクロの使用をすべて複製できれば並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の PostProcessing/Common.hlsl の <c>#if _FXAA</c> の形。分岐の中で <c>FXAA_PC</c> を入れ子の <c>#if</c> で書き分け、別のマクロの本体で参照し、FXAA のヘッダを取り込む。
+    /// 以前は取り込みを含む領域を複製の判定の対象にせず、構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 取り込みを切り替える領域も定義の使用を複製できれば並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _FXAA\n#include \"Common.hlsl\"\nfloat4 Frag() : SV_Target { return Apply(1); }\n",
+            ("Common.hlsl", "#if _FXAA\n#if defined(HDR_INPUT)\n#define FXAA_PC 0\n#else\n#define FXAA_PC 1\n#endif\n#define FXAA_PC_CONSOLE !FXAA_PC\n#include \"Fxaa.hlsl\"\n#endif\n"
+                + "float4 Apply(float4 c)\n{\n#if _FXAA\n    c = Fxaa(c);\n#endif\n    return c;\n}\n"),
+            ("Fxaa.hlsl", "#if FXAA_PC\nfloat4 Fxaa(float4 c) { return c * 0.5; }\n#else\nfloat4 Fxaa(float4 c) { return c; }\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 関数の外で、宣言の始まりに関数の頭や属性だけを書き分ける領域を、関数ごと複製して並べることを検証する。
     /// </summary>
     /// <remarks>
