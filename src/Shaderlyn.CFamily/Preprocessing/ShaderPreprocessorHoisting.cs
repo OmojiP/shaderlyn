@@ -466,33 +466,10 @@ internal sealed partial class ShaderPreprocessor
         int end)
         => [.. anchor.Source.Tokens.Skip(anchor.SourceIndex).Take(end - anchor.SourceIndex)];
 
-    /// <summary>文の中にある、ほかの条件で中身の変わるマクロも含めて、定義の組み合わせごとの分岐を作る。</summary>
-    /// <param name="hoisted">複製のきっかけになったマクロ。</param>
-    /// <param name="branches">そのマクロの分岐。</param>
-    /// <param name="unit">複製する文のトークン。</param>
-    /// <param name="enclosing">囲む並べた分岐の条件。ほかのマクロの定義も、この条件と同時に成り立つものに絞る。</param>
-    /// <returns>分岐ごとの条件と、そのとき使う各マクロの定義。</returns>
+    /// <summary>巻き上げ対象の文で参照する複数のマクロについて、定義の組と出現条件を求める。</summary>
     /// <remarks>
-    /// <para>
-    /// 1 つの文に条件で中身の変わるマクロが 2 つあれば、定義の組み合わせごとに複製する。
-    /// <code>
-    /// VTYPE n = SCALE * v;   // VTYPE は _NORMALMAP で、SCALE は _DETAIL で変わる
-    /// </code>
-    /// 1 つだけ複製すると、もう一方はどれか 1 つの構成の値で展開される。
-    /// そのシンボルは構成ごとの展開に回り、名前 (<c>_DetailScale</c>) と数値 (<c>1.0</c>) のように
-    /// 同じ位置が別の種類の式になると、木の対応が取れず CF0103 になっていた。
-    /// </para>
-    /// <para>
-    /// 組み合わせの条件は各定義の条件の論理積で、宣言の制約で成り立たない組み合わせは作らない。
-    /// </para>
-    /// <para>
-    /// <b>上限を超えるマクロだけを組み合わせから外す。</b>
-    /// 定義の条件の分け方が <see cref="MaxHoistedMacrosPerUnit"/> を超えるか、組み合わせが <see cref="MaxHoistedCombinations"/> を超えるマクロは加えず、
-    /// 残りのマクロで組み合わせる (外したマクロは今までどおり構成ごとの展開に回る)。
-    /// 以前は 1 つでも超えると、きっかけのマクロだけを複製し、上限に収まるほかのマクロも構成ごとの展開に回していた
-    /// (Unreal の SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c>。
-    /// 条件の分け方が 4 つあり、<c>SignalOutput_UAVs_2</c>・<c>SignalOutput_UAVs_3</c> の定義の条件のシンボルを並べ直していた)。
-    /// </para>
+    /// 定義の条件を論理積で結合し、宣言制約により成立しない組を除く。
+    /// 条件の分け方や組み合わせ数の上限を超えるマクロだけを除外し、そのマクロは構成ごとの展開に回す。
     /// </remarks>
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> CombineWithOtherMacros(
         string hoisted,
@@ -728,19 +705,13 @@ internal sealed partial class ShaderPreprocessor
     private bool IsSelfContained(int start, int end)
         => _options.Language?.IsCompleteUnits([.. _output.Skip(start).Take(end - start)]) == true;
 
-    /// <summary>使用箇所で有効になりうるマクロ定義を、巻き上げで作る分岐として返す。</summary>
-    /// <returns>定義と出現条件の組。巻き上げの対象外なら <see langword="null"/>。</returns>
+    /// <summary>使用箇所で有効になりうるマクロ定義を、巻き上げ用の分岐として返す。</summary>
+    /// <returns>定義と出現条件の組。巻き上げ対象外なら <see langword="null"/>。</returns>
     /// <remarks>
-    /// 定義されない構成も分岐に含める。関数形式の定義しかない場合は、<paramref name="checkCallForm"/> が有効なら呼び出しの形を確認する。
-    /// <paramref name="within"/> を指定すると、使用箇所の条件と同時に成立する定義に絞ったうえで上限を適用する。
-    /// 条件が未確定で複製候補を探す場合に限り、<paramref name="anyCount"/> で上限の確認を省ける。
+    /// <paramref name="checkCallForm"/> が有効で関数形式の定義しかない場合は、呼び出しの形を確認する。
+    /// <paramref name="within"/> で絞った後に分岐数の上限を適用し、条件が未確定なら <paramref name="anyCount"/> で上限を省ける。
+    /// <paramref name="inCondition"/> が真の場合、入力ファイル内の条件付き定義が一つだけのマクロは除く。ヘッダの定義は対象に含める。
     /// </remarks>
-    /// <param name="checkCallForm">関数形式マクロが呼び出しの形で書かれているかを確かめるかどうか。</param>
-    /// <param name="anyCount">定義の数を上限と比較しないかどうか。<paramref name="within"/> を渡した場合は使用しない。</param>
-    /// <param name="within">使用する位置の条件 (囲む並べた分岐の条件)。渡した場合は、この条件と同時に成り立つ分岐に絞り、条件を掛け合わせて返す。</param>
-    /// <param name="inCondition">
-    /// <c>#if</c> の条件を読むために求めるかどうか。その場合は、解析しているファイルの条件付きの 1 つだけの定義を返さない (ヘッダの定義は返す)。
-    /// </param>
     private List<(SymbolCondition Condition, MacroDefinition? Definition)>? GetHoistableDefinitions(
         string name,
         bool checkCallForm = true,
@@ -1047,32 +1018,10 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>文の終わりになりうる位置を、近いものから並べる。</summary>
-    /// <param name="source">対象のトークンソース。</param>
-    /// <param name="start">文の始まりの位置。</param>
-    /// <returns>文の次の位置。見つからなければ空。</returns>
+    /// <summary>巻き上げる文の終端候補を、近い順に列挙する。</summary>
     /// <remarks>
-    /// <para>
-    /// ここで決めるのは候補までである。
-    /// 展開前のトークンにはマクロ名しか無く、記号を数えても本当の切れ目は分からない。
-    /// <c>#define BEGIN struct Foo \{</c> のように、マクロが括弧や <c>;</c> を作ることがあるためである。
-    /// どれが本当の切れ目かは、展開してから構文解析に決めさせる
-    /// (<see cref="TryHoistConditionalMacro"/>)。
-    /// </para>
-    /// <para>
-    /// 括弧の釣り合いを見ているのは、当たりやすい順に並べるためである。
-    /// 最初の候補が当たれば展開は 1 回で済む。
-    /// </para>
-    /// <para>
-    /// 間に指令があれば、そこで打ち切る。複製すると指令まで 2 度処理することになる。
-    /// </para>
-    /// <para>
-    /// マクロ自身が文を閉じていることがある。
-    /// <c>if (v &gt; 0) BODY</c> の <c>BODY</c> が <c>{ v = 1; }</c> や <c>v = 2;</c> なら、
-    /// 文は <c>BODY</c> で終わっており、展開前のトークンには <c>;</c> も <c>}</c> も無い。
-    /// 指令の手前と、外側のブロックを閉じる <c>}</c> の手前も候補にする。
-    /// 入れなければ、後ろに <c>#ifdef</c> が続くだけで候補が無くなり、複製を諦めていた。
-    /// </para>
+    /// マクロが括弧やセミコロンを生成するため、実際の終端は展開後の構文解析で決める。
+    /// マクロ自体で文が閉じる場合に備え、指令や外側のブロックを閉じる波括弧の直前も候補にする。指令は複製しない。
     /// </remarks>
     private static IEnumerable<int> EnumerateUnitEnds(TokenSource source, int start)
     {

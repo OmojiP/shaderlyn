@@ -188,26 +188,9 @@ public sealed class ExpressionTypeBinder
         }
     }
 
-    /// <summary>構造体のフィールドの型を集める。</summary>
-    /// <param name="program">対象のコードブロック。</param>
-    /// <param name="declarators">構造体の名前から、フィールド名とその宣言子への対応。</param>
-    /// <param name="varyingFields">構造体の名前から、条件ごとに違う型で宣言したフィールドと、その宣言への対応 (<see cref="_varyingFields"/>)。</param>
-    /// <returns>構造体の名前から、フィールド名と型への対応。</returns>
+    /// <summary>構造体ごとにフィールドの型と宣言子を収集する。</summary>
     /// <remarks>
-    /// <para>
-    /// <c>IN.uv</c> のような書き方はシェーダーの至るところに現れる。
-    /// フィールドの型を引けないと、頂点から受け取った値を使う式が軒並み判定できなくなる。
-    /// </para>
-    /// <para>
-    /// 配列のフィールドも載せる。<c>data.v</c> そのものは型を持たず、<c>data.v[i]</c> が要素の型になる。
-    /// </para>
-    /// <para>
-    /// 同じ名前で型の違うフィールドは載せない (型は不明)。
-    /// 両方の分岐を並べた構造体には、分岐ごとに違う型で宣言したフィールドが並ぶ
-    /// (HDRP の VaryingMesh.hlsl の <c>#ifdef VARYINGS_NEED_TEXCOORD1</c> の <c>float4 interpolators3</c> と、
-    /// <c>#elif</c> の <c>float2 interpolators3</c>)。後のほうの型を使うと、
-    /// <c>#ifdef</c> の中の <c>interpolators3.zw</c> を、<c>float2</c> に存在しない成分と報告していた (CF0312)。
-    /// </para>
+    /// 配列は要素型を記録する。同名の宣言が異なる型を持つ場合は、単一の型を採用せず構成別の解決に回す。
     /// </remarks>
     private static FrozenDictionary<string, FrozenDictionary<string, ResolvedTypeName>> CollectStructFields(
         AnalyzedProgram program,
@@ -794,25 +777,11 @@ public sealed class ExpressionTypeBinder
         return true;
     }
 
-    /// <summary>
-    /// 式の型を、構成ごとに求める。
-    /// </summary>
-    /// <param name="expression">対象の式。</param>
-    /// <returns>
-    /// 構成と、その構成での型の組。型が構成によって変わらなければ 1 つ (構成はその位置の条件)。
-    /// 型が分からない構成は含まない。どの構成でも分からなければ空。
-    /// </returns>
+    /// <summary>式の型を、型が確定する構成ごとに返す。</summary>
+    /// <returns>構成と型の組。型が不明な構成は含まない。</returns>
     /// <remarks>
-    /// <para>
-    /// 同じ名前を条件ごとに違う型で宣言していても、構成ごとに見れば型は決まる。
-    /// <c>#ifdef _A</c> で <c>float3 color</c>、<c>#else</c> で <c>float4 color</c> なら、
-    /// <c>(_A, float3)</c> と <c>(!_A, float4)</c> を返す。<see cref="GetEvaluatorFor(SyntaxNode)"/> の評価器はこの型を不明にする。
-    /// </para>
-    /// <para>
-    /// 仮定 (<see cref="EnumerateAssumptions(ShaderSyntaxNode, ExpressionSyntax, ConditionMap)"/>) を立て、仮定ごとに型を求めたものである。
-    /// 仮定が多すぎるときは分けずに 1 つの型を求める (分からなければ空)。
-    /// 構成には、木が表す構成 (<see cref="ShaderCompilation.GetTreeConfiguration"/>) は掛けていない。報告に使うときは掛けること。
-    /// </para>
+    /// 仮定数の上限を超える場合は、構成を分けずに評価する。
+    /// 返す条件には木の構成を含めない。診断では <see cref="ShaderCompilation.GetTreeConfiguration"/> と結合する。
     /// </remarks>
     public ImmutableArray<ConditionalType> GetTypesByConfiguration(ExpressionSyntax expression)
     {
@@ -1021,22 +990,9 @@ public sealed class ExpressionTypeBinder
         }
     }
 
-    /// <summary>型が構成によって変わる名前を含む式について、型を決められる仮定を列挙する。</summary>
-    /// <param name="node">式を含むノード。この位置の出現条件から始める。</param>
-    /// <param name="expression">型を求めたい式。</param>
-    /// <param name="conditions">出現条件の索引。</param>
-    /// <returns>成り立つ仮定。式の中の名前がどれも 1 つの型に決まっていれば空。仮定が多すぎる場合も空 (判断しない)。</returns>
+    /// <summary>式に含まれる名前の型が構成によって変わる場合に、型を評価するための仮定を列挙する。</summary>
     /// <remarks>
-    /// <para>
-    /// 同じ名前を条件ごとに違う型で宣言するのは普通の書き方である。
-    /// <c>#ifdef _A</c> で <c>float3 color</c>、<c>#else</c> で <c>float4 color</c> と書けば、
-    /// <c>color</c> の型は構成によって変わる。<see cref="GetEvaluatorFor(SyntaxNode)"/> はこの名前の型を不明にする。
-    /// </para>
-    /// <para>
-    /// 宣言ごとに「その宣言が見える」仮定 (使う位置の条件 ∧ 宣言の条件) を作り、成り立つものを返す。
-    /// 仮定ごとに <see cref="GetEvaluatorFor(SyntaxNode, SymbolCondition, ConditionMap)"/> で型を求めれば、
-    /// 「<c>_A</c> と <c>_B</c> のとき <c>color</c> は <c>float3</c>」のように構成ごとに判断できる。
-    /// </para>
+    /// 参照位置と候補の宣言の出現条件を結合する。全体で型が一つに決まる場合や仮定数が上限を超える場合は空を返す。
     /// </remarks>
     public ImmutableArray<SymbolCondition> EnumerateAssumptions(
         ShaderSyntaxNode node,

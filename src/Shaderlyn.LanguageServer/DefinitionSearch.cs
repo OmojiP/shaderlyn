@@ -234,16 +234,8 @@ internal static partial class DefinitionBuilder
         return null;
     }
 
-    /// <summary>構造体のフィールドの宣言を探す。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>見つかった定義。フィールド名の上に無い場合は空。</returns>
-    /// <remarks>
-    /// <c>IN.uv</c> のような書き方はシェーダーの至るところに現れる。
-    /// 名前だけで探すと別の場所の同名の宣言へ飛ばすことになるので、
-    /// 左側の型を求めてから、その構造体の中を探す。
-    /// 左側の型が構成によって変わる場合は、構成ごとの型の構造体を探し、見つかった宣言をすべて返す。
-    /// </remarks>
+    /// <summary>参照先の構造体を型から特定し、カーソル位置のフィールドに対応する宣言を返す。</summary>
+    /// <remarks>左辺の型が構成によって変わる場合は、各構成で該当した宣言を返す。</remarks>
     private static IEnumerable<DefinitionTarget> FindStructField(ShaderCompilation compilation, int offset)
     {
         foreach (AnalyzedProgram program in compilation.Programs)

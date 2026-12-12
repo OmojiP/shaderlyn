@@ -125,15 +125,8 @@ internal static partial class CompletionBuilder
         return null;
     }
 
-    /// <summary>メンバーの候補を挙げる。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="access">対象のメンバー参照。</param>
-    /// <returns>候補。</returns>
-    /// <remarks>
-    /// 構造体ならメンバーを、数値型ならスウィズルの成分を出す。
-    /// 型が分からなければ何も出さない。誤った候補を出すより空のほうがよい。
-    /// 構成によって型が変わる値は、構成ごとの候補を合わせる (<see cref="BuildMembersByConfiguration"/>)。
-    /// </remarks>
+    /// <summary>構造体のメンバーまたは数値型のスウィズルを補完候補として返す。</summary>
+    /// <remarks>対象の型を一つに確定できない場合は、構成別の型から候補を求める。</remarks>
     private static ImmutableArray<CompletionItem> BuildMembers(
         ShaderCompilation compilation,
         MemberAccessExpressionSyntax access)
@@ -155,24 +148,8 @@ internal static partial class CompletionBuilder
         return BuildMembersOf(compilation, binder, typeName);
     }
 
-    /// <summary>
-    /// 構成によって型が変わる値のメンバーの候補を挙げる。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
-    /// <param name="access">対象のメンバー参照。</param>
-    /// <returns>候補。構成ごとの型も求められなければ空。</returns>
-    /// <remarks>
-    /// <code>
-    /// #ifdef _A
-    ///     float3 c = 1;
-    /// #else
-    ///     float4 c = 1;
-    /// #endif
-    ///     c.|    // x y z はどの構成でも、w は !_A のときだけ
-    /// </code>
-    /// 構成ごとに候補を求めて合わせる。一部の構成にしか無い候補と、構成によって型が違う候補には、構成を添える。
-    /// </remarks>
+    /// <summary>構成別の型からメンバーの補完候補を集める。</summary>
+    /// <remarks>一部の構成にだけ存在する候補や、構成によって型が変わる候補には条件を添える。</remarks>
     private static ImmutableArray<CompletionItem> BuildMembersByConfiguration(
         ShaderCompilation compilation,
         ExpressionTypeBinder binder,

@@ -713,24 +713,7 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>その連なりの前の分岐が、どれも構成によらず外れたかを判定する。</summary>
-    /// <param name="state">対象の条件ブロック。</param>
-    /// <returns>外れていれば <see langword="true"/>。次の <c>#elif</c> が、実際の最初の分岐になる。</returns>
-    /// <remarks>
-    /// <para>
-    /// 前の分岐がどの構成でも外れるなら、その <c>#elif</c> は <c>#if</c> と同じである。
-    /// 以前は、並べなかった <c>#if</c> に続く <c>#elif</c> として、条件のシンボルをすべて構成ごとに展開していた。
-    /// </para>
-    /// <code>
-    /// #if SHADERLYN_VERTEX_FACTORY == 0      // 宣言した値 (4 と 10) に無い。どの構成でも偽
-    /// …
-    /// #elif SHADERLYN_VERTEX_FACTORY == 4    // ここから並べる
-    /// </code>
-    /// <para>
-    /// Shaderlyn が Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush がこの形で、
-    /// Unreal のコーパスの「並べなかった <c>#if</c> に続く <c>#elif</c>」の大半を占めていた。
-    /// </para>
-    /// </remarks>
+    /// <summary>先行分岐が全構成で不成立で、<c>#elif</c> を最初の分岐として扱えるかを判定する。</summary>
     private static bool CanStartFoldingAtElif(ConditionalState state)
         => !state.HasTakenBranch && !state.IsParentSkipping && !state.SeenElse && !state.IsConfigurationDependent;
 
@@ -741,23 +724,8 @@ internal sealed partial class ShaderPreprocessor
         => (_conditionals.Count > 0 && _conditionals[^1].RecordsDefinitions && !ReferenceEquals(_conditionals[^1].Directive, directive))
            || (_hoistableRegionMacros.ContainsKey(directive) && !IsInRootFile(directive));
 
-    /// <summary> <c>#elif</c> から並べるかを決めた連なりが巻き上げで補えるかもしれない領域なら、その分岐からヘッダの定義を記録し始める。</summary>
-    /// <param name="state">対象の条件ブロック。</param>
-    /// <param name="directive">並べるかを決めた <c>#elif</c> の指令名のトークン。</param>
-    /// <remarks>
-    /// <para>
-    /// 補えるかもしれない領域は、並べるかを決めた指令のトークンで覚える (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken, int?)"/>)。
-    /// 定義を記録するかは連なりの <c>#if</c> のトークンで決める (<see cref="EnterDefinitionBranch"/>) ので、<c>#elif</c> から決めた連なりは記録せず、
-    /// 使用する文を複製できなかった。
-    /// HDRP の Lit.hlsl は <c>#if defined(RENDERING_LAYERS) &amp;&amp; defined(SHADOWS_SHADOWMASK)</c> / <c>#elif defined(RENDERING_LAYERS)</c> /
-    /// <c>#elif defined(SHADOWS_SHADOWMASK)</c> で <c>OUT_GBUFFER_SHADOWMASK</c> を書き分ける。<c>RENDERING_LAYERS</c> を宣言しないパスでは 3 つ目の分岐から決まり、
-    /// <c>#ifdef SHADOWS_SHADOWMASK</c> の中の使用 (CallsConfigurationDependentMacro) で <c>SHADOWS_SHADOWMASK</c> を並べなかった。
-    /// </para>
-    /// <para>
-    /// 前の分岐はどれも構成によらず外れている (<see cref="CanStartFoldingAtElif"/>) ので、その中の定義はどの構成でも有効にならない。この分岐から記録すれば足りる。
-    /// 連なりの <c>#if</c> のトークンでも覚え、後ろの <c>#elif</c> と、定義の条件を読めなかったときの扱い (<see cref="AbandonDefinitionRecording"/>) を <c>#if</c> から決めた連なりと同じにする。
-    /// </para>
-    /// </remarks>
+    /// <summary>最初の有効候補が <c>#elif</c> の場合に、巻き上げ用のヘッダ定義の記録を開始する。</summary>
+    /// <remarks>後続分岐や記録中止の処理を共有できるよう、巻き上げ候補を元の <c>#if</c> にも登録する。</remarks>
     private void BeginDefinitionRecordingAtElif(ConditionalState state, ShaderSyntaxToken directive)
     {
         if (state.RecordsDefinitions
@@ -1100,29 +1068,10 @@ internal sealed partial class ShaderPreprocessor
         return false;
     }
 
-    /// <summary>
-    /// 並べようとしている領域の中で、マクロの展開が木ごとに 1 通りに決まるかを判定する。
-    /// </summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="regionSymbols">並べようとしている領域と、囲む並べた領域の条件が見ているシンボル。求められなければ <see langword="null"/>。</param>
-    /// <param name="within">使用する位置で成り立つ条件 (<see cref="IsCoveredByHoisting"/>)。不明な場合は <see langword="null"/>。</param>
-    /// <param name="depth">本体の参照をたどる残りの深さ。0 になった場合は、本体をたどらない。</param>
-    /// <returns>1 通りに決まるか、使用する文を定義ごとに複製して補える場合は <see langword="true"/>。</returns>
+    /// <summary>統合する領域で、マクロを木ごとに一通りに展開できるか、巻き上げで補えるかを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// 構成で定義が変わらないマクロは、並べなかった領域で選んだ定義がこの領域のシンボルで変わらない限り 1 通りである (<see cref="ChoiceOverlaps"/>)。
-    /// 構成で定義が変わるマクロは、次のどれかの場合に 1 通りに決まるか、複製で補える。
-    /// 並べなかった領域の中だけで定義した場合 (<see cref="IsDecidedByUnmergedRegions"/>)、
-    /// どの構成でも同じ展開になる場合 (<see cref="HasSameExpansionInEveryConfiguration(string)"/>)、
-    /// 定義をすべて条件付きで覚えている場合 (<see cref="IsCoveredByHoisting"/>)。
-    /// </para>
-    /// <para>
-    /// <b>定義が 1 つのマクロは、本体が参照するマクロがどれも 1 通りに決まれば、1 通りに決まる。</b>
-    /// Unreal の TSRConvolutionNetworkPass.ush は、<c>tsr_tensor_half</c> を <c>TLaneVector2D&lt;tsr_half, 1, LANE_STRIDE_X, LANE_STRIDE_Y&gt;</c> と 1 つだけ定義する。
-    /// <c>LANE_STRIDE_X</c> などは、ウェーブの大きさ (<c>DIM_WAVE_SIZE</c>) の並べなかった領域の中だけで定義する。
-    /// 以前は構成で定義が変わるマクロを呼ぶと数え、TSRRejectShading.usf の <c>#if CONFIG_HISTORY_RESURRECTION</c> などで型を使用する領域を並べず、
-    /// <c>DIM_HISTORY_RESURRECTION</c> などを構成ごとに展開していた。
-    /// </para>
+    /// 未統合領域で選んだ定義が対象のシンボルと無関係なら、同じ木の全分岐でその定義を使用できる。
+    /// 定義が一つでも本体から参照するマクロで展開が変わりうるため、深さの上限まで参照をたどる。
     /// </remarks>
     private bool ExpandsSameWithinRegion(string name, HashSet<string>? regionSymbols, SymbolCondition? within, int depth)
     {
@@ -1202,32 +1151,8 @@ internal sealed partial class ShaderPreprocessor
         return symbols is null || regionSymbols is null || symbols.Overlaps(regionSymbols);
     }
 
-    /// <summary>そのマクロが、並べなかった領域の中だけで定義され、その領域の条件のシンボルが、並べようとしている領域の条件に現れないかを判定する。</summary>
-    /// <param name="name">マクロの名前。</param>
-    /// <param name="regionSymbols">並べようとしている領域と、囲む並べた領域の条件が見ているシンボル。</param>
-    /// <returns>現れなければ <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 並べなかった領域は、木ごとにどれか 1 つの分岐を選ぶ。その中だけで定義したマクロは、木の中では 1 通りに決まっている。
-    /// 並べようとしている領域の条件にそのシンボルが現れなければ、どちらの分岐の展開も、その木の構成の定義で正しい。
-    /// </para>
-    /// <code>
-    /// #ifdef _SPECULAR_SETUP          // 並べない (ほかの理由で)
-    /// #define SAMPLE_METALLICSPECULAR(uv) SAMPLE_TEXTURE2D(_SpecGlossMap, ...)
-    /// #else
-    /// #define SAMPLE_METALLICSPECULAR(uv) SAMPLE_TEXTURE2D(_MetallicGlossMap, ...)
-    /// #endif
-    ///
-    /// #ifdef _METALLICSPECGLOSSMAP    // _SPECULAR_SETUP を見ないので並べる
-    ///     specGloss = SAMPLE_METALLICSPECULAR(uv);
-    /// #endif
-    /// </code>
-    /// <para>
-    /// 現れれば並べない。<c>#ifdef _SPECULAR_SETUP</c> で呼び分ける領域を並べると、選ばなかった側の呼び出しも、その木の定義で展開される。
-    /// 以前は、並べなかった領域で定義したマクロを呼ぶ領域をすべて並べず、URP の LitInput.hlsl や、
-    /// インスタンシングの領域で定義する <c>unity_SHBr</c> を呼ぶ領域のシンボルを、構成ごとに展開していた。
-    /// </para>
-    /// </remarks>
+    /// <summary>未統合領域で選んだマクロ定義を、統合する分岐すべてで使用できるかを判定する。</summary>
+    /// <remarks>定義を選ぶシンボルと、統合する領域やその外側の統合分岐で参照するシンボルが重ならない場合に限る。</remarks>
     private bool IsDecidedByUnmergedRegions(string name, HashSet<string>? regionSymbols)
         => regionSymbols is not null
            && _unmergedDefinitionSymbols.TryGetValue(name, out ImmutableHashSet<string>? symbols)
@@ -1322,29 +1247,10 @@ internal sealed partial class ShaderPreprocessor
     private static bool IsDirectiveAt(ImmutableArray<ShaderSyntaxToken> tokens, int index)
         => tokens[index].Kind == ShaderSyntaxKind.HashToken && tokens[index].IsAtLineStart;
 
-    /// <summary>その条件式に出てくるシンボルを「残せなかった」と記録する。</summary>
-    /// <param name="line">条件式の行。</param>
-    /// <param name="directive">指令名のトークン。</param>
-    /// <param name="reason">残せなかった理由。並べる判断のほうで理由を記録済みなら <see langword="null"/> (二重に数えない)。</param>
-    /// <param name="outer">外側の条件の数。<c>#elif</c> では、その連なり自身を数えない。</param>
-    /// <param name="hoistableMacros">
-    /// <c>#define</c> しか無い領域の <c>#elif</c> で、その領域が定義するマクロ。
-    /// 使う文がすべて巻き上げで補えたら、シンボルを並べ直す。
-    /// </param>
+    /// <summary>別構成での展開が必要なシンボルを記録する。</summary>
     /// <remarks>
-    /// <para>
-    /// まとめなかった条件のシンボルは、まだ構成ごとの展開が要る。
-    /// <c>#if</c> の式や、記号として扱えなかった <c>#elif</c> の式は、
-    /// 1 つの構成に絞っている。その式が守っている <c>#include</c> の中身は、
-    /// 既定の構成では丸ごと見えていない。
-    /// </para>
-    /// <para>
-    /// ここを落とすと、別の場所で同じシンボルをまとめられていた場合に
-    /// 「もうバリアントは要らない」と判断され、見えていない宣言を
-    /// 「どこにも宣言されていない」と報告することになる。
-    /// 実物では <c>#if defined(HDR_COLORSPACE_CONVERSION)</c> で守られた取り込みが
-    /// ちょうどこの形をしていた。
-    /// </para>
+    /// 同じシンボルが別の領域で統合済みでも、この領域のヘッダや宣言は未解析のままになるため記録する。
+    /// <paramref name="reason"/> が <see langword="null"/> の場合は理由の二重計上を避ける。
     /// </remarks>
     private void DeclineBothBranchSymbolsIn(
         ImmutableArray<ShaderSyntaxToken> line,

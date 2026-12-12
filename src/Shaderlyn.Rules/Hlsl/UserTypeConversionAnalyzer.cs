@@ -12,24 +12,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>利用者が定義した型 (enum と構造体) の値の変換と、enum への演算子を検査する(HL0347、構造体は CF0410 / CF0401 / CF0411、HLSL 2021)。</summary>
+/// <summary>利用者が定義した列挙型や構造体の型変換と、列挙型に対する演算子を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 規則は DXC (<c>-HV 2021</c>) で確かめた。見るのは、変数の初期化・代入・return・関数の実引数と、enum への演算子である。
-/// </para>
-/// <para>
-/// enum の型へ入れられるのは同じ enum の値だけである (<see cref="EnumInfo"/>)。
-/// 構造体へ入れられるのは同じ構造体か、そこから派生した構造体の値だけで、構造体と数の間も暗黙には変換されない。
-/// </para>
-/// <para>
-/// 構造体の検査は HLSL 2021 のときだけ行う。
-/// Unity が使う FXC (HLSL 2018 相当) の変換の規則は確かめていない。
-/// template の構造体は、型引数が違えば別の型だが名前だけでは区別できないので見ない。
-/// </para>
-/// <para>
-/// <b>値の型が分かったときだけ見る。</b>数のリテラル (<c>1</c>) は数として扱う。DXC も <c>Mode m = 1;</c> を拒む。
-/// 型が構成によって変わる値は、構成ごとに型を求めて判定し、合わない構成を添えて報告する。
-/// </para>
+/// HLSL 2021 の構造体への変換は、同じ型または派生型を許す。テンプレート構造体は名前だけで型引数を区別できないため対象外。
+/// 値の型が構成によって変わる場合は、変換できない構成を添えて報告する。
 /// </remarks>
 internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 {

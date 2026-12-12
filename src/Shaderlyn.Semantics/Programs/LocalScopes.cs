@@ -185,13 +185,8 @@ internal sealed class LocalScopes
     /// <remarks>範囲が違えば別の変数なので、実際に型が割れるとは限らない。早抜けのための目安である (<see cref="HasVaryingTypes"/>)。</remarks>
     public FrozenSet<string> VaryingNames { get; }
 
-    /// <summary>
-    /// 同じ名前を違う型で宣言している箇所があるかどうか。
-    /// </summary>
-    /// <remarks>
-    /// 無ければ、構成ごとに型を決める仕組みを動かす必要が無い。
-    /// 範囲が違えば別の変数なので、実際に型が割れるとは限らない。早抜けのための目安である。
-    /// </remarks>
+    /// <summary>同じ名前に複数の型が宣言されており、構成別の型評価が必要になりうるかを示す。</summary>
+    /// <remarks>別のスコープにある同名変数も数えるため、実際に同じ参照の型が変わるかは参照位置で解決する。</remarks>
     public bool HasVaryingTypes { get; }
 
     /// <summary>識別子から見える宣言を返す。</summary>

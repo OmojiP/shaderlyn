@@ -406,32 +406,10 @@ internal static class ConditionalRegionScanner
         return false;
     }
 
-    /// <summary>制御文の頭 (<c>if (…)</c> など) だけを書き分け、<c>#endif</c> の後ろに本体の文が続く領域かを判定する。</summary>
-    /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="start">領域の最初の分岐の先頭。</param>
-    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
-    /// <param name="macros">マクロの名前から、展開したときの形を求める (<see cref="SkipStatementAttributes"/>)。</param>
-    /// <returns>その形であれば <see langword="true"/>。</returns>
+    /// <summary>制御文の先頭を構成別に書き分け、文全体の巻き上げが必要な領域かを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// この領域そのものは構文の単位で閉じていないが、処理するときに文の外へ <c>#if</c> を巻き上げて並べる
-    /// (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。外側の領域から見れば、並べられる形である。
-    /// 外側まで並べないと、URP の Lighting.hlsl の <c>#if defined(_ADDITIONAL_LIGHTS)</c> が並ばず、中の <c>#ifdef _LIGHT_LAYERS</c> も並ばなかった。
-    /// </para>
-    /// <para>判定は書き換えるときと同じく、最初の分岐が <c>if</c> / <c>for</c> / <c>while</c> で始まるかで見る。本体は <c>{ … }</c> のブロックとは限らない (HDRP の BuiltinUtilities.hlsl の <c>#ifdef DEBUG_DISPLAY</c> / <c>if (…)</c> / <c>#endif</c> の後ろは関数の呼び出しの文)。</para>
-    /// <para>
-    /// <b>次の 2 つの形も、制御文の頭の領域とみなす。</b>書き換えると、どちらも文ごと分岐に複製される。
-    /// </para>
-    /// <list type="bullet">
-    /// <item>
-    /// 閉じた文の後ろに制御文の頭を書く形 (Unreal の SSDSpatialAccumulation.usf の <c>#if CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_VIRTUAL_SHADOW_MAP_MASK</c> /
-    /// <c>bool bRefHasSamples = false; for (…) { … } BRANCH if (bRefHasSamples)</c> / <c>#endif</c> / <c>{ … }</c>)。
-    /// </item>
-    /// <item>
-    /// 属性だけを書き分け、<c>#endif</c> の後ろに制御文が続く形 (Unreal の SSDSpatialKernel.ush の <c>#if 1</c> / <c>LOOP</c> / <c>#else</c> / <c>UNROLL</c> / <c>#endif</c> / <c>for (…)</c>)。
-    /// 以前は、これを含む外側の <c>#if COMPILE_DISK_KERNEL</c> まで構文の単位で閉じていないとして並べなかった。
-    /// </item>
-    /// </list>
+    /// <c>if</c>・<c>for</c>・<c>while</c> の先頭が独立した文の後ろにある形と、属性だけを条件で切り替える形も対象。
+    /// 外側の領域の形を判定する際は、巻き上げ後の完全な文として扱う。
     /// </remarks>
     internal static bool IsControlHeadRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
     {
