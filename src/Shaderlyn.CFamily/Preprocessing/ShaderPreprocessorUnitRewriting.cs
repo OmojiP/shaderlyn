@@ -156,37 +156,17 @@ internal sealed partial class ShaderPreprocessor
         // 制御文の前の属性 (BRANCH など) は除き、その次のトークンで判定する (ConditionalRegionScanner.SkipStatementAttributes)。
         // 閉じた文の後ろに制御文の頭を書く形と、属性だけを書き分ける形も同じく扱う (ConditionalRegionScanner.IsControlHeadRegion)。
         // 関数や制御文の頭の後ろで本体の { … } だけを書き分ける形は、頭を分岐ごとに複製する (ConditionalRegionScanner.IsBodyAlternativeRegion)。
-        // 波括弧の中 (関数の本体の文など) の領域は、形によらず書き換えを試す。複製した単位が閉じていなければ並べない (CanMergeRewritten)。
-        // 両方の分岐で if 文のブロックを開く形 (Unreal の SceneCullingBuildExplicitBounds.usf の #if DO_FULL_REBUILD / … if (CellId < MaxCells) { / #else / … { / #endif) や、
-        // 2 つの領域でブロックを開閉する形 (HDRP の ShaderPassForward.hlsl の #ifdef DEBUG_DISPLAY) は、ブロックが閉じるところまでを複製する。
-        // 関数の外は対象にしない。宣言の頭だけを書き分ける形 (Unreal の HairStrandsCoverage.usf) で、本体の無い関数と、宣言の外の { … } を作る。
-        // 形によらず書き換える場合は、分岐ごとに括弧が釣り合わなくてよい。後ろの同じ条件の領域は同じ分岐を選ぶ (SelectPairedBranches)。
-        // 決まった形 (制御文の頭など) と判定した領域も、波括弧の中なら、その形で書き換えられなければ形によらず書き換えを試す。
-        bool pairing = false;
+        // 決まった形と判定できない領域も、次の場所では形によらず書き換えを試す。複製した単位が閉じていなければ並べない (CanMergeRewritten)。
+        // 分岐ごとに括弧が釣り合わなくてよい。単位の中の同じ条件の領域は同じ分岐を選ぶ (SelectPairedBranches)。
+        // - 波括弧の中 (関数の本体の文など)。両方の分岐で if 文のブロックを開く形 (Unreal の SceneCullingBuildExplicitBounds.usf の #if DO_FULL_REBUILD) や、
+        //   2 つの領域でブロックを開閉する形 (HDRP の ShaderPassForward.hlsl の #ifdef DEBUG_DISPLAY) は、ブロックが閉じるところまでを複製する。
+        //   決まった形 (制御文の頭など) と判定した領域も、その形で書き換えられなければ試す。
+        // - 関数の外の、宣言の始まりにある領域で、分岐が { で始まらないもの。関数の頭や属性だけを書き分け、#endif の後ろに本体が続く形である
+        //   (URP の CopyDepthPass.hlsl の SV_Depth / SV_Target、HDRP の ShaderPassFullScreenDebug.hlsl の [earlydepthstencil])。
+        //   関数の頭の後ろの領域 (Unreal の HairStrandsCoverage.usf) は対象外である。本体の無い関数と、宣言の外の { … } を作る。
+        bool known = true;
         bool inBlock = false;
-
-        if (_unitParenDepth <= 0)
-        {
-            int head = ConditionalRegionScanner.SkipStatementAttributes(tokens, regionStart, tokens.Length, GetMacroShape);
-
-            if (ConditionalRegionScanner.Scan(tokens, regionStart, out int regionEnd, GetMacroShape) != ConditionalRegionLayout.NotSelfContained)
-            {
-                return false;
-            }
-
-            bool known = (head < tokens.Length && tokens[head].Text is "if" or "for" or "while")
-                         || ConditionalRegionScanner.IsControlHeadRegion(tokens, regionStart, regionEnd, GetMacroShape)
-                         || ConditionalRegionScanner.IsBodyAlternativeRegion(tokens, regionStart, regionEnd, GetMacroShape);
-
-            inBlock = ConditionalRegionScanner.IsInBlock(tokens, regionStart);
-
-            if (!known && !inBlock)
-            {
-                return false;
-            }
-
-            pairing = !known;
-        }
+        bool declarationStart = false;
 
         // 目印から後ろで処理した並べない領域の、通った分岐。閉じていないブロックは、今の分岐を通っている。
         Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections = new(_closedFixedBranches, ReferenceEqualityComparer.Instance);
@@ -197,31 +177,60 @@ internal sealed partial class ShaderPreprocessor
             selections[state.Directive] = state.TakenBranch;
         }
 
-        // 形によらず書き換える単位は、波括弧の中の文の始まりから始める。書き換えの目印が関数の頭にある場合 (仮引数の #if を巻き上げた関数) は、
-        // 関数の全体を単位にしてしまう。文の目印は、目印から後ろで開いた領域が無い場合だけ使用する (開いた領域の分岐を選べない)。
+        // 文の目印 (波括弧の中の文の始まり、関数の外の宣言の始まり)。形によらず書き換える単位は、ここから始める。
+        // 書き換えの目印が関数の頭やファイルの始まりにあると、関数の全体やファイルの始まりからを単位にしてしまう。
+        // 目印から後ろで開いた領域が無い場合だけ使用する (開いた領域の分岐を選べない)。
         RewriteAnchor? statement = _unitAnchor is { } unitAnchor
                                    && ReferenceEquals(unitAnchor.Source, source)
                                    && unitAnchor.OutputIndex >= anchor.OutputIndex
                                    && open.Count == 0
-                                   && ConditionalRegionScanner.IsInBlock(tokens, unitAnchor.SourceIndex)
             ? new RewriteAnchor(unitAnchor.Source, unitAnchor.SourceIndex, unitAnchor.OutputIndex, _conditionals.Count, _conditionals.Count > 0 ? _conditionals[^1] : null, _unrepeatableEvents)
             : null;
 
-        RewriteAnchor chosen = anchor;
-
-        if (!TryBuild(pairing, chosen, out List<ShaderSyntaxToken> rewritten, out int unitEnd, out List<(ShaderSyntaxToken? Next, ShaderSyntaxToken Endif)>? ends))
+        if (_unitParenDepth <= 0)
         {
-            if (!inBlock || statement is null)
+            int head = ConditionalRegionScanner.SkipStatementAttributes(tokens, regionStart, tokens.Length, GetMacroShape);
+
+            if (ConditionalRegionScanner.Scan(tokens, regionStart, out int regionEnd, GetMacroShape) != ConditionalRegionLayout.NotSelfContained)
             {
                 return false;
             }
 
-            chosen = statement.Value;
+            known = (head < tokens.Length && tokens[head].Text is "if" or "for" or "while")
+                    || ConditionalRegionScanner.IsControlHeadRegion(tokens, regionStart, regionEnd, GetMacroShape)
+                    || ConditionalRegionScanner.IsBodyAlternativeRegion(tokens, regionStart, regionEnd, GetMacroShape);
 
-            if (!TryBuild(pairing: true, chosen, out rewritten, out unitEnd, out ends))
+            inBlock = ConditionalRegionScanner.IsInBlock(tokens, regionStart);
+            declarationStart = !inBlock
+                               && statement is { } start
+                               && FindDirectiveHash(tokens, directive, start.SourceIndex) == start.SourceIndex
+                               && regionStart < tokens.Length
+                               && tokens[regionStart].Kind != ShaderSyntaxKind.OpenBraceToken;
+
+            if (!known && !inBlock && !declarationStart)
             {
                 return false;
             }
+        }
+
+        RewriteAnchor chosen = anchor;
+        List<ShaderSyntaxToken> rewritten = [];
+        int unitEnd = -1;
+        List<(ShaderSyntaxToken? Next, ShaderSyntaxToken Endif)>? ends = null;
+
+        bool built = (known || inBlock) && TryBuild(pairing: !known, anchor, out rewritten, out unitEnd, out ends);
+
+        if (!built
+            && statement is { } statementAnchor
+            && (declarationStart || (inBlock && ConditionalRegionScanner.IsInBlock(tokens, statementAnchor.SourceIndex))))
+        {
+            chosen = statementAnchor;
+            built = TryBuild(pairing: true, chosen, out rewritten, out unitEnd, out ends);
+        }
+
+        if (!built)
+        {
+            return false;
         }
 
         CloseOpenFixedRegions(open, ends!);
@@ -716,7 +725,8 @@ internal sealed partial class ShaderPreprocessor
             i = SkipToNextLine(tokens, i) - 1;
         }
 
-        return null;
+        // 単位がファイルの終わりまで続く場合。
+        return depth == 0 && end <= tokens.Length ? end : null;
     }
 
     /// <summary>

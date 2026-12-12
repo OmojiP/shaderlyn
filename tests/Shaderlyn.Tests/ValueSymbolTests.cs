@@ -61,8 +61,12 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.Contains("QUALITY != 0 のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 宣言の始まりで戻り値の型を書き分けた関数は、関数ごと複製して並べ、構成の条件を添えて報告することを検証する。
+    /// </summary>
+    /// <remarks>以前はこの領域を並べず、値ごとの構成で解析していた。</remarks>
     [Fact]
-    public void 並べられない分岐は値ごとの構成で解析する()
+    public void 宣言の始まりで型を書き分けた関数は複製して並べ条件を添えて報告する()
     {
         ImmutableArray<Diagnostic> diagnostics = Analyze(
             """
@@ -74,6 +78,28 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             Get() { return 1; }
 
             float4 main() : SV_Target { return Get().w; }
+            """,
+            out ShaderCompilation compilation);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("QUALITY != 0 のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 並べられない分岐は値ごとの構成で解析する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            float4 Get()
+            #if QUALITY >= 1
+            { float3 c = 1; return c.w; }
+            #endif
+            #if QUALITY < 1
+            { return 1; }
+            #endif
+
+            float4 main() : SV_Target { return Get(); }
             """,
             out ShaderCompilation compilation);
 
@@ -298,12 +324,13 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         // 「そのとき宣言が無い」(CF0315) と報告していた (Unreal の LumenScreenProbeFiltering.usf)。
         SourceText text = SourceText.From(
             """
+            float3 Get()
             #if SIZE >= 16
-            float3
-            #else
-            float4
+            { return 1; }
             #endif
-            Get() { return 1; }
+            #if SIZE < 16
+            { return 2; }
+            #endif
             #if FORMAT == 0
             RWBuffer<float> Ambient;
             #endif
@@ -341,12 +368,13 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     {
         SourceText text = SourceText.From(
             """
+            float3 Get()
             #if WIDE >= 1
-            float3
-            #else
-            float4
+            { return 1; }
             #endif
-            Get() { return 1; }
+            #if WIDE < 1
+            { return 2; }
+            #endif
             RWBuffer<float> Output;
             [numthreads(1, 1, 1)] void main() { Output[0] = Get().x; }
             """,
@@ -386,14 +414,16 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             void WriteDebug() { FDebug o; o.Color = 1; }
             #endif
 
+            float3 Get()
             #if KIND == 0
-            float3
-            #elif KIND == 1
-            float2
-            #else
-            float
+            { return 1; }
             #endif
-            Get() { return 1; }
+            #if KIND == 1
+            { return 2; }
+            #endif
+            #if KIND == 2
+            { return 3; }
+            #endif
 
             float4 main() : SV_Target { return Get().x; }
             """,
