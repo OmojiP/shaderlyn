@@ -2281,6 +2281,27 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// <c>else</c> で始まる単位は複製しないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の <c>if (…) { … } else if (_DebugFullScreenMode == FULLSCREENDEBUGMODE_TRANSPARENCY_OVERDRAW) { … } else { … }</c> の形。
+    /// 書き分けたマクロを <c>else if</c> の条件で使用し、後ろに <c>#if</c> を含むと、<c>}</c> の後ろの文の目印から
+    /// <c>else if (…)</c> で始まる単位を定義ごとに複製して並べ、<c>else</c> が 2 つ続いた (CF0001)。
+    /// </remarks>
+    [Fact]
+    public void elseで始まる単位は複製しない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#ifdef _A\n#define MODE 1\n#else\n#define MODE 2\n#endif\n"
+            + "float F(float a)\n{\n    float r = 0;\n    if (a > 2)\n    {\n        r = 1;\n    }\n    else if (a == MODE)\n    {\n        r = 2;\n    }\n    else\n    {\n"
+            + "#ifdef _B\n        r = 3;\n#endif\n        r += 1;\n    }\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(1); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.SymbolVariants.SelectMany(v => v.Tree.Diagnostics));
+    }
+
+    /// <summary>
     /// 関数の本体の中で、同じ条件の 2 つの領域でブロックを開閉する形を、ブロックが閉じるところまで複製して並べることを検証する。
     /// </summary>
     /// <remarks>HDRP の ShaderPassForward.hlsl の <c>Frag</c> の <c>#ifdef DEBUG_DISPLAY</c> (171 行目で <c>{</c> を開き、265 行目で閉じる) の形。</remarks>

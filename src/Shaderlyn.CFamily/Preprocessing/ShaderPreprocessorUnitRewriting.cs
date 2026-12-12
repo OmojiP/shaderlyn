@@ -301,6 +301,12 @@ internal sealed partial class ShaderPreprocessor
             unitEnd = -1;
             ends = null;
 
+            // else で始まる単位は、前の if 文の続きである。複製すると else が続く (形によらない書き換えだけ確かめる。決まった形は今までどおり)。
+            if (pairing && StartsWithElse(tokens, anchor.SourceIndex))
+            {
+                return false;
+            }
+
             if (FindDirectiveHash(tokens, directive, anchor.SourceIndex) is not { } hash
                 || hash >= regionStart
                 || FindRewriteUnitEnd(tokens, anchor.SourceIndex, directive, selections) is not { } foundEnd
@@ -733,6 +739,26 @@ internal sealed partial class ShaderPreprocessor
 
         AppendLine(unit, endifHash, regionEnd, output);
         return output.Count <= MaxRewrittenTokens;
+    }
+
+    /// <summary>指令の行を除いて、その位置から最初のトークンが <c>else</c> かを判定する。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="index">調べ始める位置。</param>
+    /// <returns><c>else</c> であれば <see langword="true"/>。</returns>
+    private static bool StartsWithElse(ImmutableArray<ShaderSyntaxToken> tokens, int index)
+    {
+        for (int i = index; i < tokens.Length; i++)
+        {
+            if (IsDirectiveLineAt(tokens, i))
+            {
+                i = SkipToNextLine(tokens, i) - 1;
+                continue;
+            }
+
+            return tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i].TextIs("else");
+        }
+
+        return false;
     }
 
     /// <summary>

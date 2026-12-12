@@ -79,7 +79,10 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition enclosing,
         ShaderSyntaxToken nameToken)
     {
+        // else で始まる単位は、前の if 文の続きである。複製すると else が続く (HDRP の ShaderPassForward.hlsl の Frag の
+        // if (…) { … } else if (_DebugFullScreenMode == FULLSCREENDEBUGMODE_TRANSPARENCY_OVERDRAW) { … } else { … })。
         if (!anchor.Source.IsFile
+            || StartsWithElse(anchor.Source.Tokens, anchor.SourceIndex)
             || IsSkipping
             || _conditionals.Any(state => state.KeptCondition is null && state.IsConfigurationDependent)
             || (_options.MergeOnlyRegions is { } allowed
