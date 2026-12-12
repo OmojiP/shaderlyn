@@ -1035,7 +1035,7 @@ internal sealed partial class ShaderPreprocessor
             // 取り込みの中身は、並べるかを決める時点では読んでいない。
             // ヘッダが定義したマクロがコードとして使われたら、そのときに並べ直す。
             ConditionalRegionLayout.SwitchesIncludes =>
-                _options.MergeSwitchedIncludes && DefinesOnlyConditionMacros(start, end),
+                _options.MergeSwitchedIncludes && (DefinesOnlyConditionMacros(start, end) || CanMergeWithHoisting(start, end, allowIncludes: true)),
             _ => false,
         };
 
@@ -1139,13 +1139,22 @@ internal sealed partial class ShaderPreprocessor
         return true;
     }
 
-    /// <summary>コードとマクロ定義が同じ分岐にある領域を、巻き上げと併用して統合できるかを判定する。</summary>
+    /// <summary>
+    /// コードと、コードで使うマクロの書き分けが同じ分岐にある領域を、並べてよいかを判定する。
+    /// </summary>
+    /// <param name="start">領域の開始位置。</param>
+    /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
+    /// <param name="allowIncludes">
+    /// <c>#include</c> を含む領域も対象にするか。取り込みを切り替える領域 (<see cref="ConditionalRegionLayout.SwitchesIncludes"/>) で使用する。
+    /// 取り込んだヘッダが定義したマクロをコードで使用すれば、展開のときに並べ直す (<see cref="NoteMergedMacroUse"/>)。
+    /// </param>
+    /// <returns>並べてよければ <see langword="true"/>。</returns>
     /// <remarks>
     /// マクロを使用する文は定義ごとに複製し、複製できなければ <see cref="NoteMergedMacroUse"/> で構成ごとの展開へ戻す。
     /// 定義だけの領域は <see cref="FindHoistableDefinitions"/> が扱う。<c>#undef</c> は後続分岐のマクロ表を変えるため対象外。
     /// 入れ子の指令をまたぐノードにも条件を付けられるよう、統合した分岐全体の範囲を記録する。
     /// </remarks>
-    private bool CanMergeWithHoisting(int start, int end)
+    private bool CanMergeWithHoisting(int start, int end, bool allowIncludes = false)
     {
         TokenSource source = CurrentSource;
         ImmutableArray<ShaderSyntaxToken> tokens = source.Tokens;
@@ -1174,7 +1183,12 @@ internal sealed partial class ShaderPreprocessor
                 && tokens[i + 1].Kind == ShaderSyntaxKind.IdentifierToken
                 && tokens[i + 1].Text is "undef" or "include")
             {
-                return false;
+                if (!allowIncludes || tokens[i + 1].Text != "include")
+                {
+                    return false;
+                }
+
+                hasCode = true;
             }
         }
 
