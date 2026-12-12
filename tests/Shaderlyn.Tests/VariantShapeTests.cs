@@ -2208,6 +2208,30 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 取り込みを切り替える領域の中で、マクロを <c>#undef</c> して定義し直す形も並べ、使用する文を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unity の UnityInstancing.hlsl の <c>#if defined(UNITY_INSTANCING_ENABLED) || defined(UNITY_DOTS_INSTANCING_ENABLED)</c> の形。
+    /// 分岐の中でヘッダを取り込み、<c>#undef UNITY_MATRIX_M</c> / <c>#define UNITY_MATRIX_M …</c> で定義し直す。以前は <c>#undef</c> を含む領域を並べず、構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 取り込みを切り替える領域でundefして定義し直す形も並べる()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma multi_compile _ _INST\nfloat4x4 baseM;\n#include \"Inst.hlsl\"\n"
+            + "float4 Frag(float4 p : SV_Position) : SV_Target\n{\n    return ToWorld(p);\n}\n",
+            ("Inst.hlsl", "#define MATRIX_M baseM\n#if defined(_INST)\n#include \"InstImpl.hlsl\"\n#undef MATRIX_M\n#define MATRIX_M instM\nfloat4 instTint;\n#endif\n"
+                + "float4 ToWorld(float4 p)\n{\n    return mul(MATRIX_M, p);\n}\n"),
+            ("InstImpl.hlsl", "float4x4 instM;\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("mul ( instM , p )", text, StringComparison.Ordinal);
+        Assert.Contains("mul ( baseM , p )", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 取り込みを切り替える領域も、中で定義するマクロの使用をすべて複製できれば並べることを検証する。
     /// </summary>
     /// <remarks>

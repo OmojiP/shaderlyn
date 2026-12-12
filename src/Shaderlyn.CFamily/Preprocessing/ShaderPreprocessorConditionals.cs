@@ -1335,6 +1335,7 @@ internal sealed partial class ShaderPreprocessor
     /// 以前はこの領域を並べず、構成ごとに展開していた。文の種類が構成で変わる箇所は CF0103 になっていた。
     /// <c>#define</c> しか無い領域は、並べずに巻き上げで補えたかを後で決める (<see cref="FindHoistableDefinitions"/>) ので、ここでは扱わない。
     /// <c>#undef</c> がある領域は扱わない。並べた分岐の <c>#undef</c> は、後ろの分岐のマクロ表を変えてしまう。
+    /// ただし取り込みを切り替える領域では、消した名前を領域の後ろのコードで使用しなければ扱う (<see cref="IsUsedInCodeAfter"/>)。
     /// </para>
     /// <para>
     /// 取り込んだヘッダの領域も並べる。ヘッダの定義も、並べた分岐の条件と本体を付けて覚える (<see cref="RecordHeaderDefinition"/>)。
@@ -1373,16 +1374,56 @@ internal sealed partial class ShaderPreprocessor
                 && tokens[i + 1].Kind == ShaderSyntaxKind.IdentifierToken
                 && tokens[i + 1].Text is "undef" or "include")
             {
-                if (!allowIncludes || tokens[i + 1].Text != "include")
+                // #undef は、取り込みを切り替える領域で、消した名前を領域の後ろのコードで使用しない場合だけ認める (IsUsedInCodeAfter)。
+                if (!allowIncludes
+                    || (tokens[i + 1].Text == "undef"
+                        && (i + 2 >= tokens.Length || IsUsedInCodeAfter(tokens, SkipToNextLine(tokens, i), end, tokens[i + 2].Text))))
                 {
                     return false;
                 }
 
-                hasCode = true;
+                hasCode |= tokens[i + 1].Text == "include";
             }
         }
 
         return hasCode;
+    }
+
+    /// <summary>領域の残りのコード (指令の行の外) で、その名前を使用するかを判定する。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="start">調べ始める位置。</param>
+    /// <param name="end">領域の終了位置 (この位置は含まない)。</param>
+    /// <param name="name">名前。</param>
+    /// <returns>使用すれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>並べた分岐の <c>#undef</c> は、同じ領域の後ろの分岐を処理するときのマクロ表も変える。</b>
+    /// 後ろの分岐が、定義し直す前にその名前をコードで使用すると、消えた名前のまま展開する。
+    /// 定義は条件付きで覚えるので (ForgetHeaderDefinition は定義の条件を縮める)、領域の外の使用は定義ごとに複製するか並べ直す。
+    /// </para>
+    /// <para>
+    /// UnityInstancing.hlsl の <c>#if defined(UNITY_DOTS_INSTANCING_ENABLED)</c> / <c>#undef UNITY_MATRIX_M</c> / <c>#define UNITY_MATRIX_M …</c> /
+    /// <c>#else</c> / <c>#undef UNITY_MATRIX_M</c> / <c>#define UNITY_MATRIX_M …</c> / <c>#endif</c> は、どちらの分岐も定義し直すだけで、コードでは使用しない。
+    /// 指令の行 (<c>#define</c> の本体を含む) に現れる名前は数えない。本体は使用する位置で展開する。
+    /// </para>
+    /// </remarks>
+    private static bool IsUsedInCodeAfter(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, string name)
+    {
+        for (int i = start; i < end && i < tokens.Length; i++)
+        {
+            if (tokens[i].Kind == ShaderSyntaxKind.HashToken && tokens[i].IsAtLineStart)
+            {
+                i = SkipToNextLine(tokens, i) - 1;
+                continue;
+            }
+
+            if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i].Text == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>そのトークン列の中で、名前ごとに <c>#define</c> した回数を数える。</summary>
