@@ -1029,6 +1029,7 @@ public sealed class VariantShapeTests
     /// <remarks>
     /// HDRP の LitData.hlsl の <c>#ifdef _DETAIL_MAP</c> / <c>#define _DETAIL_MAP_IDX</c> と、LitDataIndividualLayer.hlsl の <c>#ifdef _DETAIL_MAP_IDX</c> の形。
     /// 以前は <c>_A</c> を並べ直し、<c>#ifdef _A</c> の中の <c>G</c> も既定の木に載らなかった。
+    /// 並べられない領域には、関数の外で両方の分岐が関数の本体を開く形を使用する (関数の中の同じ形は、複製して並べる)。
     /// </remarks>
     /// <param name="condition">派生したマクロを見る条件。</param>
     [Theory]
@@ -1038,7 +1039,7 @@ public sealed class VariantShapeTests
     {
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _ _A\n#include \"Packages/com.example/Derived.hlsl\"\n"
-            + $"float F(float v)\n{{\n    float r = 0;\n{condition}\n    if (v > 0) {{\n#else\n    {{\n#endif\n        r = v;\n    }}\n    return r;\n}}\n"
+            + $"{condition}\nfloat F(float v)\n{{\n    return v;\n#else\nfloat F(float v)\n{{\n    return -v;\n#endif\n}}\n"
             + "#ifdef _A\nfloat G() { return 1; }\n#endif\n",
             ("Packages/com.example/Derived.hlsl", "#ifdef _A\n#define USE_A\n#endif\n"));
 
@@ -1048,7 +1049,7 @@ public sealed class VariantShapeTests
         Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_A" && d.Reason == BothBranchDeclineReason.RegionNotSelfContained);
         Assert.Equal("_A", DescribeVariants(compilation));
         Assert.Contains("float G ( )", tree);
-        Assert.DoesNotContain("if ( v > 0 )", tree);
+        Assert.DoesNotContain("return v ;", tree);
     }
 
     /// <summary>
@@ -1261,7 +1262,7 @@ public sealed class VariantShapeTests
     /// <remarks>
     /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の形。本体の <c>#ifdef DEBUG_DISPLAY</c> の組のために、書き換えた関数を囲む <c>#if</c> が並べられなかった。
     /// 仮引数の <c>MV_TARGET</c> を構成ごとに展開し、その定義を書き分けた <c>_TRANSPARENT</c> を並べなかった。
-    /// <c>DEBUG_DISPLAY</c> の組は、それぞれ単独では閉じていないので並べない (構成ごとに展開する)。
+    /// <c>DEBUG_DISPLAY</c> の組も、ブロックが閉じるところまで複製して並べる (<c>関数の本体で同じ条件の2つの領域でブロックを開閉する形を複製して並べる</c>)。
     /// </remarks>
     [Fact]
     public void 本体でブロックの始まりと終わりを書き分けた関数も仮引数の分岐を巻き上げて並べる()
@@ -1277,9 +1278,9 @@ public sealed class VariantShapeTests
 
         PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.All(result.BothBranchDeclines, d => Assert.Equal("DEBUG_DISPLAY", d.Symbol));
+        Assert.Empty(result.BothBranchDeclines);
         Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
-        Assert.Equal("DEBUG_DISPLAY", DescribeVariants(compilation));
+        Assert.Equal("", DescribeVariants(compilation));
     }
 
     /// <summary>
@@ -2204,6 +2205,48 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
         string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
         Assert.Contains("if ( m > 0.0 ) { r = a * m ; } else { r = b ; }", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 関数の本体の中で、両方の分岐が if 文のブロックを開く領域を、ブロックが閉じるところまで複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SceneCullingBuildExplicitBounds.usf の <c>#if DO_FULL_REBUILD</c> / <c>… if (CellId &lt; MaxCells) {</c> / <c>#else</c> / <c>… {</c> / <c>#endif</c> の形。
+    /// 以前は、括弧の外の領域は制御文の頭などの決まった形だけを書き換え、この形は並べなかった。
+    /// </remarks>
+    [Fact]
+    public void 関数の本体で両方の分岐がブロックを開く領域をブロックが閉じるまで複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _FULL\n"
+            + "float F(float a, float b)\n{\n    float r = 0;\n#ifdef _FULL\n    float c = a;\n    if (c > 0)\n    {\n#else\n    float c = b;\n    if (c < 0)\n    {\n        c = -c;\n#endif\n"
+            + "        r = c * 2;\n    }\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(1, 2); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("float c = a ; if ( c > 0 ) { r = c * 2 ; }", text, StringComparison.Ordinal);
+        Assert.Contains("float c = b ; if ( c < 0 ) { c = - c ; r = c * 2 ; }", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 関数の本体の中で、同じ条件の 2 つの領域でブロックを開閉する形を、ブロックが閉じるところまで複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>HDRP の ShaderPassForward.hlsl の <c>Frag</c> の <c>#ifdef DEBUG_DISPLAY</c> (171 行目で <c>{</c> を開き、265 行目で閉じる) の形。</remarks>
+    [Fact]
+    public void 関数の本体で同じ条件の2つの領域でブロックを開閉する形を複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ DEBUG_DISPLAY\n"
+            + "float F(float a)\n{\n    float r = 0;\n#ifdef DEBUG_DISPLAY\n    bool view = a > 1;\n    if (!view)\n    {\n#endif\n"
+            + "        r = a * 2;\n#ifdef DEBUG_DISPLAY\n    }\n#endif\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(1); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("bool view = a > 1 ; if ( ! view ) { r = a * 2 ; }", text, StringComparison.Ordinal);
     }
 
     /// <summary>

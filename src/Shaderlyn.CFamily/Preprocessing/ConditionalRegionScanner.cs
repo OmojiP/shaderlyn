@@ -1448,6 +1448,14 @@ internal static class ConditionalRegionScanner
         return true;
     }
 
+    /// <summary>その位置が波括弧の中 (関数の本体、構造体の本体など) かを判定する。</summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="index">対象の位置。</param>
+    /// <returns>波括弧の中であれば <see langword="true"/>。</returns>
+    /// <remarks>深さの数え方は <see cref="BraceDepth"/> と同じ。狂って 0 以下になれば、中ではないとする。</remarks>
+    internal static bool IsInBlock(ImmutableArray<ShaderSyntaxToken> tokens, int index)
+        => index > 0 && BraceDepth(tokens, index - 1) > 0;
+
     /// <summary>その位置の直後の、波括弧の深さを数える。</summary>
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="index">数え終える位置 (含む)。</param>
