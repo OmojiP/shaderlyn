@@ -2139,6 +2139,48 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 前の分岐をどの構成でも通る <c>#elif</c> の条件のシンボルを、並べなかったと数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 前の分岐を構成によらず通ると、後ろの <c>#elif</c> にはどの構成でも到達しない。
+    /// 以前は「並べなかった <c>#if</c> に続く <c>#elif</c>」と数え、そのシンボルの構成ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 前の分岐をどの構成でも通る_elif_のシンボルは展開し直さない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _B\nfloat F() {\n#if 1\n    return 0;\n#elif defined(_B)\n    return 1;\n#else\n    return 2;\n#endif\n}");
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.DoesNotContain(
+            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
+            d => d.Reason == BothBranchDeclineReason.FollowsUnmergedBranch);
+    }
+
+    /// <summary>
+    /// 型のマクロで複製した関数の本体の、複製の条件で最初の分岐が決まる 3 つの分岐の連なりを並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 複製の条件が <c>_A</c> のとき、本体の <c>#if defined(_A)</c> は必ず成り立ち、後ろの <c>#elif defined(_B)</c> には到達しない。
+    /// 以前はその <c>#elif</c> を「並べなかった <c>#if</c> に続く <c>#elif</c>」と数え、<c>_B</c> の構成ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 型のマクロで複製した関数の本体の3つの分岐の連なりを並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#if defined(_A)\n#define T float3\n#else\n#define T float4\n#endif\n"
+            + "float F(T v)\n{\n#if defined(_A)\n    return v.x;\n#elif defined(_B)\n    return v.y;\n#else\n    return v.w;\n#endif\n}\n"
+            + "float4 Frag() : SV_Target { return F(1); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("F ( float3 v ) { return v . x ; }", text, StringComparison.Ordinal);
+        Assert.Contains("return v . y ;", text, StringComparison.Ordinal);
+        Assert.Contains("return v . w ;", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 条件付きで定義したマクロを、入れ子の条件や <c>#define</c> の本体で見るだけの領域を並べることを検証する。
     /// </summary>
     /// <remarks>
