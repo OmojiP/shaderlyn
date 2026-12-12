@@ -1,6 +1,8 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
@@ -117,7 +119,7 @@ internal static class ShaderCompilationBuilder
             PreprocessorOptions blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, []);
 
             ShaderSyntaxTree tree = ParseWithoutMergedMacroConflicts(
-                environment, unit, blockOptions, options.SyntaxTimings, out ImmutableArray<string> macroConflicts);
+                environment, unit, blockOptions, options.SyntaxTimings, out ImmutableArray<string> macroConflicts, out SourceText? prelude);
 
             VariantSpace treeVariants = environment.ReadVariants(unit, tree.PreprocessResult);
 
@@ -129,7 +131,7 @@ internal static class ShaderCompilationBuilder
                 blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, includedSymbols);
 
                 tree = ParseWithoutMergedMacroConflicts(
-                    environment, unit, blockOptions, options.SyntaxTimings, out macroConflicts);
+                    environment, unit, blockOptions, options.SyntaxTimings, out macroConflicts, out prelude);
                 treeVariants = environment.ReadVariants(unit, tree.PreprocessResult);
             }
 
@@ -163,6 +165,11 @@ internal static class ShaderCompilationBuilder
             PreprocessorOptions variantOptions = blockOptions with
             {
                 PredefinedMacros = baseOptions.PredefinedMacros,
+
+                // 環境のマクロをキーワードの条件で定義し分けた先頭のコード (EnvironmentPrelude) も同じにする。
+                // 使用しないと、並べたままのキーワード (DOTS_INSTANCING_ON) の SHADER_TARGET を既定の値で読み、
+                // 並べた分岐の #if SHADER_TARGET < 45 / #error に、その構成で到達したと報告していた (URP の粒子のシェーダー)。
+                Prelude = prelude,
 
                 // 宣言したキーワードは既定の構成と同じにしておく。条件付きで覚えるマクロの条件はこれで書く
                 // (#if !defined(_B) の中の #define WNB を、#ifdef WNB で「!_B のとき」と読む)。
@@ -1791,6 +1798,7 @@ internal static class ShaderCompilationBuilder
     /// <param name="options">プリプロセッサの設定。</param>
     /// <param name="syntaxTimings">段ごとの時間を受け取る先。測らない場合は <see langword="null"/>。</param>
     /// <param name="removed">並べる対象から外したシンボル。名前順に並ぶ。</param>
+    /// <param name="prelude">展開に使用した先頭のコード。環境のマクロを定義し分けたもの (<see cref="EnvironmentPrelude"/>) を含む。値ごとの木の展開にも使用する。</param>
     /// <returns>展開して得た構文木。</returns>
     /// <remarks>
     /// <para>
@@ -1824,19 +1832,42 @@ internal static class ShaderCompilationBuilder
         ShaderCompilationUnit unit,
         PreprocessorOptions options,
         ISyntaxTimingRecorder? syntaxTimings,
-        out ImmutableArray<string> removed)
+        out ImmutableArray<string> removed,
+        out SourceText? prelude)
     {
         ImmutableHashSet<string> original = options.BothBranchSymbols;
+        SourceText? basePrelude = options.Prelude;
         ShaderSyntaxTree tree = environment.Parse(unit.Text, options, syntaxTimings);
+
+        // 環境のマクロをキーワードの条件で定義し分けたシンボル (EnvironmentPrelude)。
+        HashSet<string> conditional = new(StringComparer.Ordinal);
 
         while (true)
         {
             ImmutableArray<string> conflicts = tree.PreprocessResult.MergedMacroConflicts.IsDefault ? [] : tree.PreprocessResult.MergedMacroConflicts;
+            ImmutableArray<string> changing =
+            [
+                .. SymbolsChangingEnvironmentMacros(environment, unit, tree.PreprocessResult, options)
+                    .Where(symbol => !conditional.Contains(symbol)),
+            ];
+
+            // 環境のマクロを、キーワードの条件で定義し分けて読めるなら、そのシンボルも並べる。
+            bool rewrote = false;
+
+            if (!changing.IsEmpty
+                && EnvironmentPrelude(environment, unit, tree.PreprocessResult, options, [.. conditional, .. changing], basePrelude) is { } text)
+            {
+                conditional.UnionWith(changing);
+                changing = [];
+                options = options with { Prelude = text };
+                rewrote = true;
+            }
+
             ImmutableHashSet<string> kept = options.BothBranchSymbols
                 .Except(WithWholeValueAxes(conflicts, options.BothBranchSymbols))
-                .Except(SymbolsChangingEnvironmentMacros(environment, unit, tree.PreprocessResult, options));
+                .Except(changing);
 
-            if (kept.Count == options.BothBranchSymbols.Count)
+            if (kept.Count == options.BothBranchSymbols.Count && !rewrote)
             {
                 break;
             }
@@ -1846,7 +1877,129 @@ internal static class ShaderCompilationBuilder
         }
 
         removed = [.. original.Except(options.BothBranchSymbols).Order(StringComparer.Ordinal)];
+        prelude = options.Prelude;
         return tree;
+    }
+
+    /// <summary>
+    /// 有効にすると環境が定義済みのマクロを変えるシンボルについて、そのマクロをシンボルの条件で定義し分けるコードを作る。
+    /// </summary>
+    /// <param name="environment">環境。</param>
+    /// <param name="unit">対象の単位。</param>
+    /// <param name="baseline">既定の構成で展開した結果。</param>
+    /// <param name="options">展開に使った設定。</param>
+    /// <param name="symbols">環境のマクロを変えるシンボル。</param>
+    /// <param name="basePrelude">もとの先頭のコード。後ろに続ける。</param>
+    /// <returns>先頭のコード。定義し分けられなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// Unity の <c>#pragma target 4.5 DOTS_INSTANCING_ON</c> は、<c>DOTS_INSTANCING_ON</c> の構成だけ <c>SHADER_TARGET</c> を 45 にする。
+    /// 次のコードを対象のコードより前に読めば、<c>#if SHADER_TARGET &gt;= 45</c> を <c>DOTS_INSTANCING_ON</c> の条件として読め、
+    /// そのシンボルも 1 本の木に並べられる。
+    /// </para>
+    /// <code>
+    /// #undef SHADER_TARGET
+    /// #if defined(DOTS_INSTANCING_ON) || defined(_WRITE_RENDERING_LAYERS)
+    /// #define SHADER_TARGET 45
+    /// #else
+    /// #define SHADER_TARGET 35
+    /// #endif
+    /// </code>
+    /// <para>
+    /// 値の違うシンボルは、値の大きい順に <c>#elif</c> で並べる (大きい値が勝つ)。すべてのシンボルを同時に有効にしたときの値が
+    /// これと一致しなければ、定義し分けない (今までどおり、そのシンボルを並べずに構成ごとに展開する)。
+    /// 整数でない値、マクロを削除するもの、値を持つシンボル (<c>QUALITY==1</c>) も定義し分けない。
+    /// </para>
+    /// </remarks>
+    private static SourceText? EnvironmentPrelude(
+        IShaderEnvironment environment,
+        ShaderCompilationUnit unit,
+        PreprocessResult baseline,
+        PreprocessorOptions options,
+        ImmutableArray<string> symbols,
+        SourceText? basePrelude)
+    {
+        ImmutableDictionary<string, string> macros = options.PredefinedMacros;
+        SortedDictionary<string, Dictionary<int, List<string>>> changes = new(StringComparer.Ordinal);
+
+        foreach (string symbol in symbols.Order(StringComparer.Ordinal))
+        {
+            if (VariantValues.TryParseAtom(symbol, out _, out _))
+            {
+                return null;
+            }
+
+            ImmutableDictionary<string, string> adjusted = environment.PrepareVariant(unit, baseline, [symbol], macros);
+
+            if (macros.Keys.Any(name => !adjusted.ContainsKey(name)))
+            {
+                return null;
+            }
+
+            foreach ((string name, string value) in adjusted)
+            {
+                if (macros.TryGetValue(name, out string? before) && before == value)
+                {
+                    continue;
+                }
+
+                if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
+                {
+                    return null;
+                }
+
+                if (!changes.TryGetValue(name, out Dictionary<int, List<string>>? byValue))
+                {
+                    byValue = [];
+                    changes[name] = byValue;
+                }
+
+                if (!byValue.TryGetValue(number, out List<string>? list))
+                {
+                    list = [];
+                    byValue[number] = list;
+                }
+
+                list.Add(symbol);
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            return null;
+        }
+
+        ImmutableDictionary<string, string> all = environment.PrepareVariant(unit, baseline, symbols, macros);
+        StringBuilder text = new();
+
+        foreach ((string name, Dictionary<int, List<string>> byValue) in changes)
+        {
+            List<KeyValuePair<int, List<string>>> ordered = [.. byValue.OrderByDescending(pair => pair.Key)];
+
+            if (!all.TryGetValue(name, out string? combined) || combined != ordered[0].Key.ToString(CultureInfo.InvariantCulture))
+            {
+                return null;
+            }
+
+            text.Append("#undef ").Append(name).Append('\n');
+
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                text.Append(i == 0 ? "#if " : "#elif ")
+                    .Append(string.Join(" || ", ordered[i].Value.Select(symbol => "defined(" + symbol + ")")))
+                    .Append("\n#define ").Append(name).Append(' ').Append(ordered[i].Key.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+
+            if (macros.TryGetValue(name, out string? baseValue))
+            {
+                text.Append("#else\n#define ").Append(name).Append(' ').Append(baseValue).Append('\n');
+            }
+
+            text.Append("#endif\n");
+        }
+
+        text.Append(basePrelude?.ToString() ?? string.Empty);
+        return SourceText.From(text.ToString(), basePrelude?.FilePath ?? "<shaderlyn environment>");
     }
 
     /// <summary>

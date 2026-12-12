@@ -2232,6 +2232,26 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// キーワードを添えた <c>#pragma target</c> のキーワードも並べ、<c>SHADER_TARGET</c> をキーワードの条件で読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の <c>#pragma target 4.5 DOTS_INSTANCING_ON</c> の形。以前は、有効にすると <c>SHADER_TARGET</c> が変わるキーワードを並べず、
+    /// 構成ごとに展開していた。<c>SHADER_TARGET</c> を、キーワードの条件で定義し分けたマクロとして扱う。
+    /// </remarks>
+    [Fact]
+    public void キーワードを添えたtargetのキーワードも並べてSHADER_TARGETを条件で読む()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma target 3.5\n#pragma target 4.5 _DOTS\n#pragma multi_compile _ _DOTS\n"
+            + "#if SHADER_TARGET >= 45\nfloat4 Extra;\n#endif\n"
+            + "float4 Frag() : SV_Target\n{\n#if SHADER_TARGET >= 45\n    return Extra;\n#else\n    return 0;\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal("_DOTS", ConditionOfDeclaration(compilation, "Extra").ToString());
+    }
+
+    /// <summary>
     /// 取り込みを切り替える領域も、中で定義するマクロの使用をすべて複製できれば並べることを検証する。
     /// </summary>
     /// <remarks>
