@@ -72,7 +72,7 @@ internal sealed partial class ShaderPreprocessor
         // 本体が構成によって変わる名前を参照していても同じである。
         // インクルードガードや SHADER_API_* の中の定義は、どの構成でも同じなので数えない。
         // 並べなかった領域の中だけの定義は、その領域の条件のシンボルとともに覚える (_unmergedDefinitionSymbols)。
-        if (inBranch || ReferencesConfigurationDependentName(line.Skip(1)))
+        if (inBranch || BodyReferencesConfigurationDependentName(definition))
         {
             AddConditionallyDefined(
                 nameToken.Text,

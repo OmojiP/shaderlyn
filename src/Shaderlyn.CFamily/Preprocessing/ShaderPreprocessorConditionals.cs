@@ -855,6 +855,20 @@ internal sealed partial class ShaderPreprocessor
     private bool ReferencesConfigurationDependentName(IEnumerable<ShaderSyntaxToken> line)
         => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken && IsConfigurationDependentName(token.Text));
 
+    /// <summary>マクロの本体が、構成によって定義が変わる名前を参照しているかを判定する。仮引数の名前は数えない。</summary>
+    /// <param name="definition">マクロの定義。</param>
+    /// <returns>参照していれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 仮引数は、呼び出したときの実引数に置き換わる。別の場所で条件付きで定義した同じ名前のマクロとは関係が無い。
+    /// 以前は #define の行の全体 (仮引数の並びを含む) で調べ、URP の GBufferCommon.hlsl の <c>#define GBUFFER_IDX_AFTER(x) GBUFFER_IDX_AFTER_ ## x</c> を、
+    /// どこかで条件付きで定義した <c>x</c> を参照すると数えていた。それを使用する GBufferOutput.hlsl の <c>DECL_OPT_GBUFFER_TARGET</c> も構成で変わるマクロになり、
+    /// 構造体のメンバーの <c>#if defined(GBUFFER_FEATURE_SHADOWMASK)</c> などを並べず、構成ごとに展開していた。
+    /// </remarks>
+    private bool BodyReferencesConfigurationDependentName(MacroDefinition definition)
+        => definition.Body.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken
+                                        && !definition.Parameters.Contains(token.Text)
+                                        && IsConfigurationDependentName(token.Text));
+
     /// <summary>その行が、構成によって定義が変わるマクロ (宣言されたシンボルを除く) を参照しているかを判定する。</summary>
     /// <param name="line">条件式の行。</param>
     /// <returns>参照していれば <see langword="true"/>。</returns>

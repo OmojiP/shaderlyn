@@ -2059,7 +2059,7 @@ internal sealed partial class ShaderPreprocessor
             }
 
             // 本体がキーワードを参照する定義は、本体を条件として解析する。
-            if (definition is not null && ReferencesConfigurationDependentName(definition.Body))
+            if (definition is not null && BodyReferencesConfigurationDependentName(definition))
             {
                 if (compares || ReadDefinitionBodyCondition(definition, reading) is not { } body)
                 {

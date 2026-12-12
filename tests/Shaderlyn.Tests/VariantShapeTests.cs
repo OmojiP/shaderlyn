@@ -2325,6 +2325,29 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// マクロの仮引数の名前は、同じ名前の条件付きのマクロを参照するとは数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の GBufferCommon.hlsl の <c>#define GBUFFER_IDX_AFTER(x) GBUFFER_IDX_AFTER_ ## x</c> の形。core の Debug.hlsl が <c>DEBUG_DISPLAY</c> の分岐の中で取り込まれ、
+    /// <c>#define x 1</c> / <c>#undef x</c> (文字の形の表) をするので、<c>x</c> は条件付きで定義した名前になる。その <c>x</c> を参照すると数え、
+    /// それを使用する GBufferOutput.hlsl の <c>DECL_OPT_GBUFFER_TARGET</c> を呼ぶ構造体のメンバーの <c>#if</c> を並べず、構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void マクロの仮引数の名前は条件付きのマクロの参照と数えない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#include \"G.hlsl\"\nOut Frag() { Out o = (Out)0; return o; }\n",
+            ("D.hlsl", "#define x 1\nstatic const int kX = x;\n#undef x\n"),
+            ("G.hlsl", "#ifdef _A\n#include \"D.hlsl\"\n#endif\n"
+                + "#define IDX_AFTER(x) IDX_AFTER_ ## x\n#define IDX_AFTER_0 1\n#define DECL_SV(idx) SV_Target##idx\n"
+                + "#define DECL_OPT(type, name, idx) type name : DECL_SV(IDX_AFTER(idx))\n"
+                + "struct Out\n{\n    float4 color : SV_Target0;\n#ifdef _B\n    DECL_OPT(float4, extra, 0);\n#endif\n};\n#undef DECL_SV\n#undef DECL_OPT\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_B");
+    }
+
+    /// <summary>
     /// <c>else</c> で始まる単位は複製しないことを検証する。
     /// </summary>
     /// <remarks>
