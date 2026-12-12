@@ -423,14 +423,15 @@ public sealed class ReportingTests : IDisposable
                         #pragma multi_compile _ _CLOSED
                         #pragma multi_compile _ _UNUSED
                         half4 frag() : SV_Target
-                        {
-                            half m = 0;
+                        // 関数の本体の始まりを書き分ける (関数の外なので並べない)
+                        // 両方の分岐が { を開き、どちらも単独では閉じていない
                         #ifdef _SPLIT
-                            if (m < 1) {
+                        {
+                            half m = 1;
                         #else
-                            if (m < 2) {
+                        {
+                            half m = 2;
                         #endif
-                            m = 1; }
                         #ifdef _CLOSED
                             m += 1;
                         #endif
