@@ -9,22 +9,8 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の宣言の形を検査する。宣言に使えない型 (SG0407)、属性の値 (SG0304)、初期値の無い static const (SG0318)、修飾子 (SG0102)、名前の無い enum class (SG0101)。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>SG0407: void の変数 (E30009)、ビットフィールドの整数でない型と型の幅を超える幅 (E31301・E31300)、整数でない列挙型の基の型 (E32000)、
-/// スカラーでも列挙型でもない特殊化定数 (E31218)</item>
-/// <item>SG0304: <c>[numthreads]</c> の 1 より小さい値 (E31102)、<c>[WaveSize]</c> の最初の値の、4 から 128 までの 2 の累乗でないもの (E31103)、
-/// <c>[COM]</c> の GUID (- を除いて 16 進数 32 桁) でないもの (E31123)、<c>[RemovedSince]</c> の -1 から 9999 の外の版 (E31209)</item>
-/// <item>SG0318: 初期値の無い static const (E31225)。インターフェイスの要件と extern は除く</item>
-/// <item>SG0102: 初期値を書いた groupshared (E30623)、ポインターの coherent / globallycoherent (E30078)、typedef の volatile (E20019)、
-/// ポインターの constexpr / const (E20017)、static の特殊化定数 (E31219)、push constant でもある特殊化定数 (E31220)</item>
-/// <item>SG0101: 名前の無い enum class (E32001)</item>
-/// </list>
-/// GLSL の書き方のファイル (#version のあるもの) は見ない。
-/// </remarks>
+/// <summary>Slang の宣言に指定できる型・属性・修飾子と、初期値や名前が必要な宣言を検査する。</summary>
+/// <remarks><c>#version</c> を持つ GLSL 形式のファイルは検査対象から除く。</remarks>
 internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>

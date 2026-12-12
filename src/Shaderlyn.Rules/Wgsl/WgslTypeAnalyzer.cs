@@ -7,21 +7,8 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary> WGSL の型の書き方 (WG0324) と、宣言ごとに使える型 (WG0403) を検査する。</summary>
-/// <remarks>
-/// <para>
-/// WG0324: ベクトルの要素がスカラーでない (<c>vec2&lt;vec2f&gt;</c>)、行列の要素が浮動小数点数でない (<c>mat3x3&lt;i32&gt;</c>)、
-/// 標本を取るテクスチャの要素の型が f32・i32・u32 でない、アトミックの型が整数でない、ストレージのテクスチャの形式・アクセスが無い名前、
-/// <c>var</c> のアドレス空間・アクセスが無い名前、型引数を書かず実引数も無い値の作成 (<c>mat2x2()</c>)。
-/// </para>
-/// <para>
-/// WG0403: 構造体のメンバー・配列の要素の資源の型、最後でないメンバーの大きさを決めない配列と、それを含む構造体のメンバー、
-/// 局所の <c>var</c> のアトミック・ポインター・資源・大きさを決めない配列、大きさを決めない配列を含む仮引数、function・private 以外のポインターの仮引数、
-/// アトミック・ポインター・資源を含む戻り値、アドレス空間を書かない数の変数、private・function・workgroup の binding_array、構造体でない binding_array の要素 (storage と uniform)、
-/// var&lt;immediate&gt; の 16 ビットの型、var&lt;workgroup&gt; の初期値、作れない値 (大きさを決めない配列、override で大きさを決める配列、アトミック、それを含む構造体)。
-/// </para>
-/// naga 30 はどれもコンパイルの誤りにする。
-/// </remarks>
+/// <summary>WGSL の型引数・アドレス空間の指定 (WG0324) と、宣言や値の生成に使用できる型 (WG0403) を検査する。</summary>
+/// <remarks>検査条件は naga 30 がコンパイル時に報告するエラーに基づく。</remarks>
 internal sealed class WgslTypeAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] AddressSpaces = ["function", "private", "workgroup", "uniform", "storage", "immediate", "handle", "task_payload", "ray_payload", "incoming_ray_payload"];

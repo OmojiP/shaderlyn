@@ -9,21 +9,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary> WGSL の、<c>enable</c> していない拡張の機能を使っていないかを検査する (WG0001)。</summary>
+/// <summary>使用箇所で必要な WGSL 拡張が <c>enable</c> されているかを検査する (WG0001)。</summary>
 /// <remarks>
-/// <para>
-/// naga 30 が拡張を求めるもの (<c>front/wgsl</c> の <c>require_enable_extension</c> と <c>EnableExtensionNotEnabled</c>) を、書いた位置ごとに見る。
-/// </para>
-/// <list type="bullet">
-/// <item>型: <c>f16</c> とその短い名前 (<c>vec3h</c>)、接尾辞 <c>h</c> の数、<c>i16</c> / <c>u16</c>、<c>binding_array</c>、
-/// 光線の照会の型 (<c>acceleration_structure</c>・<c>ray_query</c>・<c>RayDesc</c>・<c>RayIntersection</c>)、型引数の <c>vertex_return</c>、協調行列 (<c>coop_mat8x8</c>)</item>
-/// <item>属性: <c>@blend_src</c>、メッシュシェーダー (<c>@task</c>・<c>@mesh</c>・<c>@payload</c>・<c>@per_primitive</c>)、光線追跡 (<c>@ray_generation</c> など)</item>
-/// <item><c>@builtin</c> の値 (<c>clip_distances</c>・<c>primitive_index</c>・<c>draw_index</c>・メッシュシェーダーのもの) と、<c>@interpolate(per_vertex)</c></item>
-/// <item>アドレス空間: <c>var&lt;task_payload&gt;</c>、<c>var&lt;ray_payload&gt;</c>・<c>var&lt;incoming_ray_payload&gt;</c></item>
-/// </list>
-/// <para>
-/// 型の名前は、利用者が同じ名前を宣言していれば (WGSL ではあらかじめ宣言された名前を隠せる) 見ない。
-/// </para>
+/// naga 30 の <c>require_enable_extension</c> と <c>EnableExtensionNotEnabled</c> に基づく。
+/// 利用者の型宣言が同名の組み込み型を隠している場合は、その型名の検査を省略する。
 /// </remarks>
 internal sealed class WgslExtensionAnalyzer : SemanticRuleAnalyzer
 {

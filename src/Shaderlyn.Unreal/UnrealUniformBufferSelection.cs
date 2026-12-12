@@ -8,23 +8,11 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>単位ごとに、<c>/Engine/Generated/GeneratedUniformBuffers.ush</c> に入れる uniform buffer を、エンジンと同じ規則で選ぶ。</summary>
+/// <summary>コンパイル単位ごとに、<c>GeneratedUniformBuffers.ush</c> に含める uniform buffer を選ぶ。</summary>
 /// <remarks>
-/// <para>
-/// エンジンは、シェーダーが名前で参照している uniform buffer だけを取り込む。
-/// エディタの起動のときに、シェーダーのファイルごとに本文を大文字にして、<c>名前.</c> か <c>名前 .</c> を含む uniform buffer を覚える
-/// (UE 5.5 の <c>ShaderCore.cpp</c> の <c>BuildShaderFileToUniformBufferMap</c>。部分一致なので <c>PRIMARYVIEW.</c> も <c>VIEW.</c> に当たる)。
-/// シェーダーをコンパイルするときは、単位のファイルから取り込みを条件に関わらずすべてたどり、そのどれかが参照するものを集める
-/// (<c>GenerateReferencedUniformBuffers</c>)。
-/// </para>
-/// <para>
-/// すべての uniform buffer を取り込むと、シェーダーが自分で宣言した同じ名前 (<c>HairStrandsVF_CullingIndexBuffer</c>) と重なり、
-/// 二重の宣言 (CF0314) と報告していた (Unreal の HairStrandsTangent.usf)。
-/// </para>
-/// <para>
-/// シェーダーのクラスの引数の構造体が持つ uniform buffer (<c>SHADER_PARAMETER_STRUCT_REF</c>) もエンジンは取り込むが、ここでは選ばない。
-/// その uniform buffer をシェーダーが使うなら、名前で参照しているはずである。
-/// </para>
+/// UE 5.5 の <c>BuildShaderFileToUniformBufferMap</c> と同じ部分一致で参照を探し、条件にかかわらずすべての取り込み先をたどる。
+/// 全 uniform buffer を含めると、シェーダー内の同名宣言を CF0314 と誤って報告する。
+/// クラスの引数構造体にある <c>SHADER_PARAMETER_STRUCT_REF</c> は参照元に含めず、シェーダー内の名前参照で選ぶ。
 /// </remarks>
 internal sealed partial class UnrealUniformBufferSelection
 {

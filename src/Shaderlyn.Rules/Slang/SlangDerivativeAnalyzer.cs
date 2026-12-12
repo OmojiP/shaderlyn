@@ -8,20 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の自動微分の書き方を検査する。微分する関数のループ (SG0350)、微分の関数の名前 (CF0310)、微分の属性の置き場所 (SG0102)、微分のグループのスレッドの数 (SG0304)。
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item>SG0350: <c>[Differentiable]</c>・<c>[ForwardDifferentiable]</c>・<c>[BackwardDifferentiable]</c> の関数の中の、繰り返しの回数を決められないループ (E30510)。
-/// <c>[MaxIters(n)]</c> か <c>[ForceUnroll]</c> を付けていない <c>while</c> と <c>do</c>、変数を定数と比較して定数ずつ増減する形でない <c>for</c>、本体でその変数を書き換える <c>for</c></item>
-/// <item>CF0310: <c>[BackwardDerivative(f)]</c> などの微分の属性に書いた、どこにも宣言されていない関数の名前 (E31148)</item>
-/// <item>SG0102: インターフェイスの要件でない関数の <c>[MaybeDifferentiable]</c> (E30314) と、インターフェイスの要件の <c>[TreatAsDifferentiable]</c> (E30313)</item>
-/// <item>SG0301: 微分する関数の中の、ベクトルか行列を条件にした <c>?:</c> (E30055)</item>
-/// <item>SG0407: <c>[CudaKernel]</c> の戻り値 (E31213) と、微分する <c>[CudaKernel]</c> の微分する仮引数 (E31214)</item>
-/// <item>SG0304: <c>[DerivativeGroupLinear]</c> の、スレッドの数の積が 4 の倍数でない <c>[numthreads]</c> (E31211) と、<c>[DerivativeGroupQuad]</c> の、x と y が 2 の倍数でない <c>[numthreads]</c> (E31210)</item>
-/// </list>
-/// </remarks>
+/// <summary>Slang の自動微分に関わる属性、参照先の関数、ループ、CUDA カーネル、スレッド配置を検査する。</summary>
 internal sealed class SlangDerivativeAnalyzer : SemanticRuleAnalyzer
 {
     private static readonly string[] DerivativeAttributes =

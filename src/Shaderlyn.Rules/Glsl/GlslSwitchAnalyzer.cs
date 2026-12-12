@@ -10,23 +10,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// <c>switch</c> の文の組み立てと、<c>break</c> / <c>continue</c> の置き場所を検査する (GL0321)。文の属性に要る拡張 (GL0001) と値 (GL0304) も見る。
-/// glslang 16.6.0 の glslang.y の <c>case_label</c> と <c>jump_statement</c>、ParseHelper.cpp の <c>wrapupSwitchSubsequence</c> と <c>addSwitch</c> を移したもの。
-/// </summary>
+/// <summary>GLSL の <c>switch</c> のラベルと文、ジャンプ文の位置、制御フロー属性を検査する。</summary>
 /// <remarks>
-/// <para>
-/// <c>case</c> / <c>default</c> は、<c>switch</c> の波括弧の中にそのまま書く。波括弧や <c>if</c> の中に入れたものと、<c>switch</c> の外のものは誤り。
-/// 同じ値の <c>case</c> と 2 つ目の <c>default</c> も誤り (値は両方が定数に決まるときだけ比べる)。
-/// </para>
-/// <para>
-/// 最初のラベルより前の文と、最後のラベルの後に文が無い <c>switch</c> も誤り。glslang はコードを作らない文 (初期値の無い宣言、空の文) を数えない。
-/// 最後のラベルの後に文が無いものは、ES の 3.00 まで・3.20 から、デスクトップの 4.30 まで・4.60 からの誤りで、ほかのバージョンでは警告 (ここでは伝えない)。
-/// 誤報告を避けるため、前の文はコードを作ると決まる文だけを数え、後ろの文はコードを作らないと決まる文だけのときに伝える。
-/// </para>
-/// <para>
-/// <c>break</c> はループか <c>switch</c> の中、<c>continue</c> はループの中にだけ書ける。
-/// </para>
+/// glslang 16.6.0 の <c>case_label</c>、<c>jump_statement</c>、<c>wrapupSwitchSubsequence</c>、<c>addSwitch</c> に基づく。
+/// ラベル前後の文はコード生成の有無を判定できる場合に検査する。末尾のラベルに続く文が存在しない場合は、対象バージョンでエラーになる場合だけ報告する。
 /// </remarks>
 internal sealed class GlslSwitchAnalyzer : SemanticRuleAnalyzer
 {

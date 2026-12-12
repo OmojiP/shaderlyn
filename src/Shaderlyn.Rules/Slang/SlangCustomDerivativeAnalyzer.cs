@@ -8,20 +8,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、自分で書いた微分の関数と <c>no_diff</c> の書き方を検査する (SG0360)。</summary>
+/// <summary>Slang のカスタム微分、微分関数の呼び出し、<c>no_diff</c> の使用箇所を検査する (SG0360)。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item><c>[ForwardDerivative(g)]</c> の g の仮引数: 微分する型 (float・half・double とそのベクトル・行列) の仮引数 T は <c>DifferentialPair&lt;T&gt;</c>、ほかの型は T のまま。数が合わなければ E31150、型が合わなければ E31149</item>
-/// <item><c>[BackwardDerivative(g)]</c> の g の仮引数: 微分する型の仮引数 T は <c>inout DifferentialPair&lt;T&gt;</c>、ほかの型は T のまま。戻り値が微分する型なら、最後にその微分 (T か T.Differential) の仮引数を足す</item>
-/// <item><c>[ForwardDerivativeOf(f)]</c> と <c>[BackwardDerivativeOf(f)]</c> (微分の関数の側に書く属性) も、同じ形で見る</item>
-/// <item>static のメソッドの微分に指した、static でないメソッド (E31156)</item>
-/// <item>関数の呼び出しでない値の <c>no_diff x</c> (E38031) と、微分しない関数の中の <c>no_diff</c> (E38033)</item>
-/// <item>微分する関数の中の後ろ向きの微分の呼び出し (E38037)、let の DifferentialPair を渡す後ろ向きの微分 (E30047)</item>
-/// <item>微分する仮引数の <c>__constref</c> (E38034)、IDifferentiable の型の微分するメソッドの <c>[constref]</c> (E38036)</item>
-/// <item>インターフェイスの要件に当てた微分の関数 (E31152) と、微分の関数にした要件 (E31153)</item>
-/// </list>
-/// 見るのは、ジェネリックでなく、同じ名前の関数が 1 つだけで、仮引数の型がどれも組み込みの数の型 (微分するかどうかが決まるもの) で、
-/// 元の関数の仮引数に <c>out</c>・<c>inout</c>・<c>no_diff</c> を書いていないものだけである。
+/// シグネチャの検査は、関数を一意に特定できる非ジェネリック関数で、仮引数が組み込み数値型の場合に行う。
+/// 元の関数に <c>out</c>・<c>inout</c>・<c>no_diff</c> の仮引数がある場合はこの検査を省略する。
 /// </remarks>
 internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyzer
 {

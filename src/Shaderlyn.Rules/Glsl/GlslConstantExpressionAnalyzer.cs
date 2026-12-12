@@ -9,24 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 定数の式でなければならない所と、const の変数の初期値を検査する (GL0317 / GL0318 / GL0001)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>arraySizeCheck</c> (「array size must be a constant integer expression」) と、
-/// <c>executeInitializer</c> の初期値の検査、<c>nonInitConstCheck</c> を移したもの。
-/// </summary>
+/// <summary>GLSL の定数式が必要な箇所と、<c>const</c> 変数の初期化を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 配列の大きさ、関数の外の <c>const</c> の変数と uniform の変数の初期値は、定数の式でなければならない (GL0317)。
-/// 関数の中の <c>const</c> の変数を定数でない式で初期化できるのは、ES でないプロファイルの 4.20 からか <c>GL_ARB_shading_language_420pack</c> から。
-/// ES では、関数の外の記憶域の無い変数を定数でない式で初期化するのに <c>GL_EXT_shader_non_constant_global_initializers</c> が要る (GL0001)。
-/// </para>
-/// <para>
-/// 関数の外と関数の中の <c>const</c> の変数には、初期値が要る (GL0318)。
-/// </para>
-/// <para>
-/// 定数でないと言い切れる式 (<see cref="GlslConstantEvaluator.IsCertainlyNotConstant"/>) だけを報告する。
-/// 配列の大きさは字句のまま持っているので、名前は関数の中の宣言、関数の外の宣言、組み込みの変数の順に名前で参照する。
-/// </para>
+/// glslang 16.6.0 の <c>arraySizeCheck</c>、<c>executeInitializer</c>、<c>nonInitConstCheck</c> に基づく。
+/// 定数式の違反は非定数と判定できる場合に報告する (<see cref="GlslConstantEvaluator.IsCertainlyNotConstant"/>)。
+/// 配列サイズはトークン列で保持されるため、名前は局所宣言、グローバル宣言、組み込み変数の順に解決する。
 /// </remarks>
 internal sealed class GlslConstantExpressionAnalyzer : SemanticRuleAnalyzer
 {

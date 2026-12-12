@@ -9,25 +9,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 配列の値の使い方を検査する (GL0301 / GL0403)。glslang 16.6.0 の ParseHelper.cpp の
-/// <c>specializationCheck</c> (「can't use with types containing arrays sized with a specialization constant」) と、
-/// <c>executeInitializer</c> の「array initializer must be sized」「null initializers can't size unsized arrays」を移したもの。
-/// </summary>
+/// <summary>GLSL の配列を値として使用する際のサイズと形状を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 特殊化の定数 (<c>layout(constant_id = …) const</c>) で大きさを決めた配列は、初期値にも、代入 (<c>=</c>) にも、比較 (<c>==</c> / <c>!=</c>) にも使えない。
-/// </para>
-/// <para>
-/// 大きさを書かない配列の変数の初期値は、大きさの決まった配列でなければならない。大きさを書かない配列 (と実行時に大きさの決まるブロックのメンバー) と、
-/// 空の初期化子 (<c>{ }</c>) では大きさを決められない。
-/// </para>
-/// <para>
-/// 配列の値の作成 (<c>float[4][7](a, b, c, d)</c>) の実引数は、内側の次元の形の配列でなければならない (CF0410)。
-/// 配列どうしの <c>==</c> / <c>!=</c> は、同じ形の配列どうしでなければならない (GL0301)。
-/// 内側の次元の大きさを書かない配列の初期化子の要素は、どれも同じ大きさの配列でなければならない (CF0410)。
-/// 次元の大きさは整数のリテラルのときだけ比べる。
-/// </para>
+/// 特殊化定数でサイズを指定した配列と、サイズを省略した配列の初期化は、glslang 16.6.0 の <c>specializationCheck</c> と <c>executeInitializer</c> に従う。
+/// 構築・比較・初期化で次元のサイズを照合するのは、整数リテラルで特定できる場合に限る。
 /// </remarks>
 internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
 {

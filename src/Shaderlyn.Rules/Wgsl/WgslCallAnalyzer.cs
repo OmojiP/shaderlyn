@@ -8,23 +8,9 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary> WGSL の組み込み関数と値の作成の実引数の型 (WG0302) と、論理演算子の型 (WG0301) を検査する。</summary>
+/// <summary>WGSL の組み込み関数・値の生成・論理演算子に渡す型を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 実引数の型が分かるときだけ見る (分からない実引数は、どの形にも合うとする)。抽象的な数は、具体的な型に変換できる。
-/// </para>
-/// <list type="bullet">
-/// <item>スカラーの値の作成 (<c>i32(…)</c>) にベクトルを渡す</item>
-/// <item>ベクトルの値の作成 (<c>vec2f(…)</c>) の、要素の型と違う具体的なスカラーやベクトル、成分の数の違う 1 つのベクトル</item>
-/// <item>型引数を書いた配列の値の作成 (<c>array&lt;i32, 1&gt;(1.0)</c>) の、要素の型に変換できない実引数</item>
-/// <item>行列の値の作成の、数でない実引数 (<c>mat2x2&lt;f32&gt;(array(0, 1), …)</c>)</item>
-/// <item><c>cross</c> の 3 成分の浮動小数点数のベクトルでない実引数、<c>dot</c>・<c>distance</c> などの形の違う実引数、浮動小数点数だけの関数の整数の実引数</item>
-/// <item><c>select</c> の、スカラーとベクトルでない値 (構造体・配列・ポインター) と、型の合わない 2 つの値</item>
-/// <item><c>textureSample</c> などの、テクスチャでない 1 つ目の実引数</item>
-/// <item><c>subgroupAnd</c>・<c>subgroupOr</c>・<c>subgroupXor</c> の、i32・u32 でない実引数</item>
-/// <item>WG0301: <c>&amp;&amp;</c> と <c>||</c> の、bool のスカラーでない値</item>
-/// </list>
-/// naga 30 はどれもコンパイルの誤りにする。
+/// naga 30 のエラーを基準にする。型を特定できない実引数は適合とみなし、抽象数値型から具体型への変換を考慮する。
 /// </remarks>
 internal sealed class WgslCallAnalyzer : SemanticRuleAnalyzer
 {

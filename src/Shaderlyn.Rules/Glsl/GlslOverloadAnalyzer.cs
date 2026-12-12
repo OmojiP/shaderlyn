@@ -8,23 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 利用者の関数の呼び出しに合う多重定義が 2 つ以上あり、どれを呼ぶか決まらないものを検査する (GL0320)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>findFunction120</c> (「ambiguous function signature match」) と、
-/// <c>findFunction400</c> / <c>findFunctionExplicitTypes</c> と ParseContextBase.cpp の <c>selectFunction</c> (「ambiguous best function under implicit type conversion」) を移したもの。
-/// </summary>
+/// <summary>GLSL の利用者定義関数で、暗黙変換後も呼び出すシグネチャを一意に決められない場合を報告する (GL0320)。</summary>
 /// <remarks>
-/// <para>
-/// 型がすべて同じ宣言があれば、それを呼ぶ。無ければ、暗黙の変換で合う宣言を探す。
-/// デスクトップの 1.20 から 4.00 より前 (<c>GL_ARB_gpu_shader5</c> などが無いとき) と、ES の <c>GL_EXT_shader_implicit_conversions</c> では、
-/// 合う宣言が 2 つ以上あれば誤りである。4.00 からと、明示的な幅の算術型の拡張を有効にしたときは、
-/// 仮引数ごとの変換の良さを比べていちばん良い宣言を選び、決まらなければ誤りである
-/// (<see cref="GlslTypeSystem.IsBetterConversion"/>)。
-/// </para>
-/// <para>
-/// GLSL では関数を呼ぶ位置より前に宣言しなければならないので、呼び出しより前の宣言だけを候補にする。
-/// 仮引数と実引数がどれも数値の型 (配列でない) のときだけ見る。同じ名前の組み込み関数がある名前は見ない。
-/// </para>
+/// glslang 16.6.0 の <c>findFunction120</c>、<c>findFunction400</c>、<c>findFunctionExplicitTypes</c>、<c>selectFunction</c> に基づく。
+/// 完全一致が優先される。適合する宣言が複数ある場合に変換を順位付けするかはバージョンと拡張による (<see cref="GlslTypeSystem.IsBetterConversion"/>)。
+/// 候補は呼び出しより前に宣言された数値型のシグネチャに限る。配列や同名の組み込み関数がある場合は検査対象から除く。
 /// </remarks>
 internal sealed class GlslOverloadAnalyzer : SemanticRuleAnalyzer
 {

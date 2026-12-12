@@ -13,28 +13,11 @@ internal sealed record UnrealLocations(string? EngineDirectory, string? ProjectD
     public static UnrealLocations None { get; } = new(null, null, "見つかりませんでした");
 }
 
-/// <summary>設定ファイルに書いていないエンジンとプロジェクトの場所を、解析するファイルから見つける。</summary>
+/// <summary>設定で指定されていない Unreal Engine とプロジェクトの場所を、解析対象のパスから特定する。</summary>
 /// <remarks>
-/// <para>
-/// 手がかりは 2 つある。どちらも、設定ファイルの <c>unreal: engine</c> / <c>unreal: project</c> を書いていない場合だけ使う。
-/// </para>
-/// <list type="number">
-///   <item>
-///     ファイルがエンジンの中にある。 <c>&lt;X&gt;/Engine</c> の中のファイル (<c>Engine/Shaders/…</c> とエンジンのプラグインの <c>Engine/Plugins/…/Shaders/…</c>) なら、エンジンは <c>&lt;X&gt;/Engine</c> である。
-///     ファイルの場所だけで決まる。
-///   </item>
-///   <item>
-///     上のフォルダーに <c>.uproject</c> がある。 そのフォルダーがプロジェクトで、エンジンは <c>EngineAssociation</c> から決める。
-///     空ならプロジェクトを含むエンジンの木 (エンジンのソースの中のプロジェクト)、<c>5.5</c> のようなバージョンならインストールしたエンジン、
-///     <c>{GUID}</c> ならソースからビルドして登録したエンジンである (エディタの「エンジンのバージョンの切り替え」と同じ)。
-///     PC に何がインストールされているかで結果が変わる。
-///   </item>
-/// </list>
-/// <para>
-/// <c>.uproject</c> をどこまで上へ探すかは呼び出し側が決める (手がかり 1 は取り違えがないので、止める場所より上も見る)。CLI は止めずにたどり、言語サーバーはワークスペースのルートで止める (利用者の決定)。
-/// 同じフォルダーに <c>.uproject</c> が複数あれば、どれか決められないので使わない (そこで探すのをやめる)。
-/// エンジンのフォルダーは、印のファイル (<c>Build/Build.version</c> と <c>Shaders/Public/Platform.ush</c>) があるものだけを使う。
-/// </para>
+/// エンジン内のパスから直接特定するか、親フォルダーの <c>.uproject</c> の <c>EngineAssociation</c> を使用する。
+/// 空の場合はプロジェクトを含むエンジン、バージョンの場合はインストール済みのエンジン、GUID の場合は登録済みのソースビルドを参照する。
+/// <c>.uproject</c> の探索範囲は呼び出し側が指定する。候補が同じフォルダーに複数ある場合は探索を打ち切る。エンジンの探索にはこの範囲制限を適用しない。
 /// </remarks>
 internal static class UnrealLocator
 {

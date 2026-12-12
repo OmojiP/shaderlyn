@@ -10,23 +10,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 決まった種類の変数でなければならない、組み込み関数の実引数を検査する (GL0306)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>builtInOpCheck</c> のうち、<c>traverseLValueBase</c> で実引数のもとの変数を見る検査を移したもの。
-/// </summary>
+/// <summary>GLSL 組み込み関数で、入力や共有メモリなど特定の種類の変数を要求する実引数を検査する (GL0306)。</summary>
 /// <remarks>
-/// <para>
-/// <c>interpolateAtCentroid</c> / <c>interpolateAtSample</c> / <c>interpolateAtOffset</c> の第 1 引数は、入力の変数 (<c>in</c>) か、その要素・ブロックのメンバー。
-/// 成分の選び出し (<c>.xy</c>) とベクトルの添字は、デスクトップの 4.40 からしか使えない。ES では、構造体 (ブロックでない) のメンバーも使えない。
-/// </para>
-/// <para>
-/// アトミックの関数 (<c>atomicAdd</c> など) の第 1 引数と、協調行列と協調ベクトルの読み書きの関数 (<c>coopMatLoad</c>、<c>coopVecLoadNV</c> など) の第 2 引数は、
-/// buffer のブロックか shared の変数 (アトミックは <c>taskPayloadSharedEXT</c> も) か、その要素・メンバー。
-/// </para>
-/// <para>
-/// もとの変数を言い切れるときだけ報告する。インスタンスの名前を持つブロック、<c>gl_</c> の組み込みの変数、
-/// バッファの参照 (<c>buffer_reference</c>) を通るかもしれない式は報告しない。
-/// </para>
+/// glslang 16.6.0 の <c>builtInOpCheck</c> が <c>traverseLValueBase</c> で元の変数を調べる検査に基づく。
+/// 組み込み変数、インスタンス名を持つブロック、バッファ参照を経由する可能性がある式は報告対象から除く。
 /// </remarks>
 internal sealed class GlslVariableArgumentAnalyzer : SemanticRuleAnalyzer
 {
