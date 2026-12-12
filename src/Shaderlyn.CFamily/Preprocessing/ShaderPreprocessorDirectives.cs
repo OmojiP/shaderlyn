@@ -244,7 +244,11 @@ internal sealed partial class ShaderPreprocessor
 
         SymbolCondition condition = _options.SymbolConstraints.Apply(CurrentPathCondition);
 
-        if (condition.IsNever || condition.IsUnknown || !_options.SymbolConstraints.IsPossible(condition))
+        // 手前の分岐の条件をシンボルの条件として読めないと、分岐に至る条件は「常に」になる。
+        // この木はこの分岐を解析を省略しているので、どの構成でも到達するわけではない。条件を特定できないので覚えない。
+        // Unreal の SSDCommon.ush の #if CONFIG_SIGNAL_PROCESSING == … の連なりの #else の #error を「常に到達する」と覚え、
+        // SSDSpatialAccumulation.usf の既定の構成 (DIM_SIGNAL_PROCESSING == 0) が到達すると報告していた (CF0104)。
+        if (condition.IsNever || condition.IsUnknown || condition.IsAlways || !_options.SymbolConstraints.IsPossible(condition))
         {
             return;
         }
@@ -1087,11 +1091,7 @@ internal sealed partial class ShaderPreprocessor
             if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
                 && !unreachable && definedHere?.Contains(tokens[i].Text) != true
                 && !IsUnitHoisting(tokens[i].Text)
-                && (IsConditionallyDefined(tokens[i].Text)
-                    ? !IsDecidedByUnmergedRegions(tokens[i].Text, regionSymbols)
-                      && !HasSameExpansionInEveryConfiguration(tokens[i].Text)
-                      && (!IsCoveredByHoisting(tokens[i].Text, within) || ChoiceOverlaps(tokens[i].Text, regionSymbols))
-                    : ChoiceOverlaps(tokens[i].Text, regionSymbols)))
+                && !ExpandsSameWithinRegion(tokens[i].Text, regionSymbols, within, MaxSameExpansionDepth))
             {
                 return true;
             }
@@ -1100,7 +1100,56 @@ internal sealed partial class ShaderPreprocessor
         return false;
     }
 
-    /// <summary>マクロの展開が、どの構成でも同じになるかを判定する。</summary>
+    /// <summary>
+    /// 並べようとしている領域の中で、マクロの展開が木ごとに 1 通りに決まるかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="regionSymbols">並べようとしている領域と、囲む並べた領域の条件が見ているシンボル。求められなければ <see langword="null"/>。</param>
+    /// <param name="within">使用する位置で成り立つ条件 (<see cref="IsCoveredByHoisting"/>)。不明な場合は <see langword="null"/>。</param>
+    /// <param name="depth">本体の参照をたどる残りの深さ。0 になった場合は、本体をたどらない。</param>
+    /// <returns>1 通りに決まるか、使用する文を定義ごとに複製して補える場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 構成で定義が変わらないマクロは、並べなかった領域で選んだ定義がこの領域のシンボルで変わらない限り 1 通りである (<see cref="ChoiceOverlaps"/>)。
+    /// 構成で定義が変わるマクロは、次のどれかの場合に 1 通りに決まるか、複製で補える。
+    /// 並べなかった領域の中だけで定義した場合 (<see cref="IsDecidedByUnmergedRegions"/>)、
+    /// どの構成でも同じ展開になる場合 (<see cref="HasSameExpansionInEveryConfiguration(string)"/>)、
+    /// 定義をすべて条件付きで覚えている場合 (<see cref="IsCoveredByHoisting"/>)。
+    /// </para>
+    /// <para>
+    /// <b>定義が 1 つのマクロは、本体が参照するマクロがどれも 1 通りに決まれば、1 通りに決まる。</b>
+    /// Unreal の TSRConvolutionNetworkPass.ush は、<c>tsr_tensor_half</c> を <c>TLaneVector2D&lt;tsr_half, 1, LANE_STRIDE_X, LANE_STRIDE_Y&gt;</c> と 1 つだけ定義する。
+    /// <c>LANE_STRIDE_X</c> などは、ウェーブの大きさ (<c>DIM_WAVE_SIZE</c>) の並べなかった領域の中だけで定義する。
+    /// 以前は構成で定義が変わるマクロを呼ぶと数え、TSRRejectShading.usf の <c>#if CONFIG_HISTORY_RESURRECTION</c> などで型を使用する領域を並べず、
+    /// <c>DIM_HISTORY_RESURRECTION</c> などを構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
+    private bool ExpandsSameWithinRegion(string name, HashSet<string>? regionSymbols, SymbolCondition? within, int depth)
+    {
+        if (!IsConditionallyDefined(name))
+        {
+            return !ChoiceOverlaps(name, regionSymbols);
+        }
+
+        if (IsDecidedByUnmergedRegions(name, regionSymbols)
+            || HasSameExpansionInEveryConfiguration(name)
+            || (IsCoveredByHoisting(name, within) && !ChoiceOverlaps(name, regionSymbols)))
+        {
+            return true;
+        }
+
+        return depth > 0
+               && IsSameInEveryConfiguration(name)
+               && _macros.TryGetValue(name, out MacroDefinition? definition)
+               && definition.Body.All(token => token.Kind != ShaderSyntaxKind.IdentifierToken
+                                               || token.Text == name
+                                               || definition.Parameters.Contains(token.Text)
+                                               || ExpandsSameWithinRegion(token.Text, regionSymbols, null, depth - 1));
+    }
+
+    /// <summary>
+    /// マクロの展開が、どの構成でも同じになるかを判定する。
+    /// </summary>
     /// <param name="name">マクロの名前。</param>
     /// <returns>どの構成でも同じ定義で (<see cref="IsSameInEveryConfiguration"/>)、本体が参照する構成で定義の変わるマクロも同じ展開になる場合は <see langword="true"/>。</returns>
     /// <remarks>
@@ -1790,7 +1839,7 @@ internal sealed partial class ShaderPreprocessor
         if (!reading.UseMacroConditions
             || index >= line.Length
             || line[index].Kind != ShaderSyntaxKind.IdentifierToken
-            || GetHoistableDefinitions(line[index].Text, checkCallForm: false, anyCount: true) is not { } definitions
+            || GetHoistableDefinitions(line[index].Text, checkCallForm: false, anyCount: true, inCondition: true) is not { } definitions
             || definitions.Any(d => d.Definition is { IsFunctionLike: true }))
         {
             return null;
@@ -2138,7 +2187,7 @@ internal sealed partial class ShaderPreprocessor
                     continue;
                 }
 
-                if (GetHoistableDefinitions(name, checkCallForm: false, anyCount: true) is { } definitions)
+                if (GetHoistableDefinitions(name, checkCallForm: false, anyCount: true, inCondition: true) is { } definitions)
                 {
                     foreach ((SymbolCondition condition, MacroDefinition? definition) in definitions)
                     {

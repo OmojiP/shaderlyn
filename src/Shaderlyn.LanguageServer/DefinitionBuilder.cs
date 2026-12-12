@@ -56,7 +56,7 @@ internal static partial class DefinitionBuilder
 
         List<DefinitionTarget> targets = [];
 
-        Add(targets, FindStructField(compilation, offset));
+        AddRange(targets, FindStructField(compilation, offset));
         Add(targets, FindLocal(compilation, name));
         Add(targets, FindUniform(compilation, name));
         AddRange(targets, FindFunctionsAndStructs(compilation, name.Text));

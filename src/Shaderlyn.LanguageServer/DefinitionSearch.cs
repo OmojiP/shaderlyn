@@ -237,9 +237,14 @@ internal static partial class DefinitionBuilder
     /// <summary>構造体のフィールドの宣言を探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>見つかった定義。フィールド名の上に無い場合は <see langword="null"/>。</returns>
-    /// <remarks> <c>IN.uv</c> のような書き方はシェーダーの至るところに現れる。名前だけで探すと別の場所の同名の宣言へ飛ばすことになるので、左側の型を求めてから、その構造体の中を探す。</remarks>
-    private static DefinitionTarget? FindStructField(ShaderCompilation compilation, int offset)
+    /// <returns>見つかった定義。フィールド名の上に無い場合は空。</returns>
+    /// <remarks>
+    /// <c>IN.uv</c> のような書き方はシェーダーの至るところに現れる。
+    /// 名前だけで探すと別の場所の同名の宣言へ飛ばすことになるので、
+    /// 左側の型を求めてから、その構造体の中を探す。
+    /// 左側の型が構成によって変わる場合は、構成ごとの型の構造体を探し、見つかった宣言をすべて返す。
+    /// </remarks>
+    private static IEnumerable<DefinitionTarget> FindStructField(ShaderCompilation compilation, int offset)
     {
         foreach (AnalyzedProgram program in compilation.Programs)
         {
@@ -256,19 +261,20 @@ internal static partial class DefinitionBuilder
                     continue;
                 }
 
-                if (binder.GetEvaluatorFor(member).Evaluate(member.Target) is not { } targetType)
-                {
-                    continue;
-                }
+                string[] targetTypes = binder.GetEvaluatorFor(member).Evaluate(member.Target) is { } targetType
+                    ? [targetType]
+                    : [.. binder.GetTypesByConfiguration(member.Target).Select(t => t.Type).Distinct(StringComparer.Ordinal)];
 
-                if (FindField(program, targetType, member.Name) is { } field)
+                DefinitionTarget[] fields = [.. targetTypes.Select(type => FindField(program, type, member.Name)).OfType<DefinitionTarget>().Distinct()];
+
+                if (fields.Length > 0)
                 {
-                    return field;
+                    return fields;
                 }
             }
         }
 
-        return null;
+        return [];
     }
 
     /// <summary>構造体の中からフィールドを探す。</summary>

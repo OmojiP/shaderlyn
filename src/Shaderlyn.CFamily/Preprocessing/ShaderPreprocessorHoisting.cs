@@ -484,8 +484,14 @@ internal sealed partial class ShaderPreprocessor
     /// </para>
     /// <para>
     /// 組み合わせの条件は各定義の条件の論理積で、宣言の制約で成り立たない組み合わせは作らない。
-    /// マクロが多すぎるか、組み合わせが <see cref="MaxHoistedCombinations"/> を超えるなら、
-    /// きっかけのマクロだけを複製する (ほかは今までどおり構成ごとの展開に回る)。
+    /// </para>
+    /// <para>
+    /// <b>上限を超えるマクロだけを組み合わせから外す。</b>
+    /// 定義の条件の分け方が <see cref="MaxHoistedMacrosPerUnit"/> を超えるか、組み合わせが <see cref="MaxHoistedCombinations"/> を超えるマクロは加えず、
+    /// 残りのマクロで組み合わせる (外したマクロは今までどおり構成ごとの展開に回る)。
+    /// 以前は 1 つでも超えると、きっかけのマクロだけを複製し、上限に収まるほかのマクロも構成ごとの展開に回していた
+    /// (Unreal の SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c>。
+    /// 条件の分け方が 4 つあり、<c>SignalOutput_UAVs_2</c>・<c>SignalOutput_UAVs_3</c> の定義の条件のシンボルを並べ直していた)。
     /// </para>
     /// </remarks>
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> CombineWithOtherMacros(
@@ -519,9 +525,11 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            if (partitions.Add(PartitionKey(otherBranches.Select(b => b.Condition))) && partitions.Count > MaxHoistedMacrosPerUnit)
+            string partition = PartitionKey(otherBranches.Select(b => b.Condition));
+
+            if (!partitions.Contains(partition) && partitions.Count >= MaxHoistedMacrosPerUnit)
             {
-                return single;
+                continue;
             }
 
             List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> next = [];
@@ -543,9 +551,10 @@ internal sealed partial class ShaderPreprocessor
 
             if (next.Count > MaxHoistedCombinations)
             {
-                return single;
+                continue;
             }
 
+            partitions.Add(partition);
             combined = next;
         }
 
@@ -726,16 +735,23 @@ internal sealed partial class ShaderPreprocessor
     /// <paramref name="within"/> を指定すると、使用箇所の条件と同時に成立する定義に絞ったうえで上限を適用する。
     /// 条件が未確定で複製候補を探す場合に限り、<paramref name="anyCount"/> で上限の確認を省ける。
     /// </remarks>
+    /// <param name="checkCallForm">関数形式マクロが呼び出しの形で書かれているかを確かめるかどうか。</param>
+    /// <param name="anyCount">定義の数を上限と比較しないかどうか。<paramref name="within"/> を渡した場合は使用しない。</param>
+    /// <param name="within">使用する位置の条件 (囲む並べた分岐の条件)。渡した場合は、この条件と同時に成り立つ分岐に絞り、条件を掛け合わせて返す。</param>
+    /// <param name="inCondition">
+    /// <c>#if</c> の条件を読むために求めるかどうか。その場合は、解析しているファイルの条件付きの 1 つだけの定義を返さない (ヘッダの定義は返す)。
+    /// </param>
     private List<(SymbolCondition Condition, MacroDefinition? Definition)>? GetHoistableDefinitions(
         string name,
         bool checkCallForm = true,
         SymbolCondition? within = null,
-        bool anyCount = false)
+        bool anyCount = false,
+        bool inCondition = false)
     {
         // 解析しているファイルと利用者のヘッダの定義を先に見る。利用者のヘッダの定義は、どちらの記録にもある。
         bool fromHeader = false;
 
-        // 利用者のヘッダが並べた分岐の中で書いた定義だけで、本体が 1 通りの場合は、ヘッダの記録を見る (IsWholeInHeaderRecord)。解析しているファイルの記録では定義が 1 つなので複製に使用しない。
+        // 利用者のヘッダが並べた分岐の中で書いた定義だけで、本体が 1 通りの場合は、ヘッダの記録を見る (IsWholeInHeaderRecord)。ヘッダの記録には、取り込みごとの定義の条件が入っている。
         // ヘッダの記録は、条件付きの 1 つだけの定義も返す (定義が存在する構成と存在しない構成に複製する)。
         // Unreal の SceneData.ush は、頂点ファクトリで値の変わる USE_INSTANCE_CULLING の分岐の中でだけ USE_DITHERED_LOD_TRANSITION を定義し、
         // LocalVertexFactoryCommon.ush の NEEDS_PER_INSTANCE_PARAMS の本体が参照する。以前はその条件を読めず、頂点ファクトリを並べ直していた。
@@ -776,8 +792,15 @@ internal sealed partial class ShaderPreprocessor
                 }),
         ];
 
-        // ヘッダの定義が条件付きの 1 つだけの場合は、定義が存在する構成と存在しない構成に複製する。
-        bool single = fromHeader && definitions.Count == 1;
+        // 定義が条件付きの 1 つだけの場合は、定義が存在する構成と存在しない構成に複製する。
+        // 解析しているファイルの定義も同じである。Unreal の SSDSpatialAccumulation.usf は、
+        // #if CONFIG_INPUT_TEXTURE_COUNT > 1 / FSSDTexture2D SignalInput_Textures_1; / #else / #define SignalInput_Textures_1 SignalInput_Textures_0 / #endif と書く。
+        // 以前はヘッダの定義だけを複製し、この名前を使用する文のために、定義の条件のシンボルを並べ直していた。
+        // ただし #if の条件を読む場合は、今までどおりヘッダの定義だけにする。Unreal の DiffuseIndirectComposite.usf は
+        // CONFIG_SIGNAL_PROCESSING を DIM_APPLY_DIFFUSE_INDIRECT の値ごとの領域 (並べない) でだけ定義し、並べた #if DIM_APPLY_DIFFUSE_INDIRECT の中で
+        // 取り込む SSDSignalFramework.ush が #if CONFIG_SIGNAL_PROCESSING == … で関数の本体を書き分ける。定義ごとに条件を読むと、既定の木では
+        // どの分岐も成り立たずに #error の分岐を通り、本体の無い関数が残って構文の誤りになった。
+        bool single = definitions.Count == 1 && (fromHeader || !inCondition);
 
         if ((definitions.Count < 2 && !single)
             || definitions.Any(d => d.Condition.IsUnknown || d.Condition.IsAlways)

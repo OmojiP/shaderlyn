@@ -656,10 +656,17 @@ public sealed class BothBranchSymbolTests
         Assert.NotEmpty(result.ConditionalRegions);
     }
 
+    /// <summary>
+    /// 本体が並べなかった領域の中だけで定義したマクロを参照するマクロも、別のシンボルの領域で呼んでも並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <c>SAMPLE_GI</c> の定義は 1 つだが、本体の <c>GI_SOURCE</c> は構成によって変わる。
+    /// <c>GI_SOURCE</c> は並べなかった <c>#ifdef USE_LIGHTMAP</c> の中だけで定義するので、木の中では 1 通りに決まる (直接呼ぶ場合と同じ)。
+    /// 以前は構成で変わるマクロを呼ぶと数え、<c>_NORMALMAP</c> を並べなかった (Unreal の TSRConvolutionNetworkPass.ush の <c>tsr_tensor_half</c>)。
+    /// </remarks>
     [Fact]
-    public void 本体が構成によって変わる名前を参照するマクロは構成によって変わる()
+    public void 本体が並べなかった領域で決まるマクロを参照するマクロを別のシンボルの領域で呼んでもまとめる()
     {
-        // 条件の外で定義していても、本体が構成によって変わるマクロを使えば、展開の結果は構成で変わる。
         PreprocessResult result = Preprocess(
             """
             #ifdef USE_LIGHTMAP
@@ -675,6 +682,52 @@ public sealed class BothBranchSymbolTests
             """,
             ["_NORMALMAP"],
             ["USE_LIGHTMAP"]);
+
+        Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.Contains("Probe", TextOf(result));
+    }
+
+    /// <summary>
+    /// 本体を通して参照するマクロでも、それを導いた分岐のシンボルで呼び分ける領域は並べないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <see cref="読み飛ばした分岐から導いたマクロをその分岐のシンボルで呼ぶ領域はまとめない"/> の <c>SAMPLE_LM</c> を、定義が 1 つの <c>SAMPLE</c> を通して呼ぶ。
+    /// <c>SAMPLE_LM</c> の定義は <c>_NORMALMAP</c> でも分かれるので、本体を通しても <c>#ifdef _NORMALMAP</c> の中では 1 通りに決まらない。
+    /// </remarks>
+    [Fact]
+    public void 本体を通して参照するマクロをそれを導いた分岐のシンボルで呼ぶ領域はまとめない()
+    {
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = ["_NORMALMAP"],
+            ConfigurationSymbols = ["DOTS_INSTANCING_ON"],
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
+            {
+                ["Lightmap.hlsl"] = """
+                    #ifdef DOTS_INSTANCING_ON
+                        #ifdef _NORMALMAP
+                        #define DOTS_ENABLED
+                        #endif
+                    #endif
+
+                    #if defined(DOTS_ENABLED)
+                    #define SAMPLE_LM(t, s, uv, slice) SampleArray(t, s, uv, slice)
+                    #else
+                    #define SAMPLE_LM(t, s, uv) Sample(t, s, uv)
+                    #endif
+                    #define SAMPLE(t, s, uv) SAMPLE_LM(t, s, uv)
+                    """,
+            }),
+        };
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(SourceText.From(
+            """
+            #include "Lightmap.hlsl"
+            #ifdef _NORMALMAP
+            float4 a = SAMPLE(t, s, uv);
+            #endif
+            """,
+            "test.hlsl"));
 
         Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
     }

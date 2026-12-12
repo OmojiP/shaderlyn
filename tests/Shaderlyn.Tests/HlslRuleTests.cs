@@ -1696,6 +1696,205 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0312"), Describe(diagnostics));
     }
 
+    /// <summary>構成によって型が変わるフィールドを持つ構造体と、その成分を <c>_B</c> のときだけ参照する関数。</summary>
+    /// <param name="member">参照する成分。</param>
+    private static string[] FieldByCondition(string member) =>
+    [
+        "#pragma multi_compile _ _A",
+        "#pragma multi_compile _ _B",
+        "#pragma fragment frag",
+        "struct Surface",
+        "{",
+        "#ifdef _A",
+        "    float3 color;",
+        "#else",
+        "    float4 color;",
+        "#endif",
+        "};",
+        "half4 frag() : SV_Target",
+        "{",
+        "    Surface s = (Surface)0;",
+        "#ifdef _B",
+        $"    s.color.{member} = 0.5;",
+        "#endif",
+        "    return s.color.x;",
+        "}",
+    ];
+
+    /// <summary>
+    /// 構成によって型が変わる構造体のフィールドの成分を、構成ごとに検査することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 型のマクロで書き分けたフィールド (Unreal の SSDSignalBufferEncoding.ush の <c>FSSDRawSample VGPRArray[…]</c>) を、
+    /// 定義ごとに複製して 1 つの木に並べる。以前は型が不明として判定を省略しており、値ごとの木で検査していた分を検査しなくなっていた。
+    /// </remarks>
+    [Fact]
+    public void 構成によって型が変わるフィールドの成分を構成ごとに検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(FieldByCondition("w")));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("_A && _B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("float3", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 構造体ごと条件で書き分けたときも、フィールドの成分を構成ごとに検査することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 以前は最初の宣言 (<c>float3</c>) だけを使い、<c>!_A</c> の構成 (<c>float4</c>) でも <c>.w</c> が無いと報告していた。
+    /// </remarks>
+    [Fact]
+    public void 構造体ごと書き分けたときもフィールドの成分を構成ごとに検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma fragment frag",
+            "#ifdef _A",
+            "struct Surface { float3 color; };",
+            "#else",
+            "struct Surface { float4 color; };",
+            "#endif",
+            "half4 frag() : SV_Target",
+            "{",
+            "    Surface s = (Surface)0;",
+            "    return s.color.w;",
+            "}"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 構成によって型が変わる関数の外の <c>static</c> 変数の成分を、構成ごとに検査することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// uniform は以前から構成ごとに検査していた。<c>static</c> と <c>groupshared</c> の変数は型を不明にして、判定を省略していた。
+    /// </remarks>
+    [Fact]
+    public void 構成によって型が変わる関数の外の変数の成分を構成ごとに検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma multi_compile _ _B",
+            "#pragma fragment frag",
+            "#ifdef _A",
+            "static float3 g_color;",
+            "#else",
+            "static float4 g_color;",
+            "#endif",
+            "half4 frag() : SV_Target",
+            "{",
+            "#ifdef _B",
+            "    g_color.w = 0.5;",
+            "#endif",
+            "    return g_color.x;",
+            "}"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("_A && _B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 型のマクロで書き分けた型の引数を持つリソースの仮引数の関数を定義ごとに複製し、複製ごとにメソッドの戻り値の型で検査することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSignalBufferEncoding.ush の <c>FSSDTexture2D</c> (<c>Texture2D</c> と <c>Texture2D&lt;uint2&gt;</c>) の形。
+    /// <c>Texture2D&lt;uint2&gt;</c> の <c>Load</c> は <c>uint2</c> を返すので、<c>float4</c> の変数には代入できない (<c>_UINT</c> の複製だけ)。
+    /// </remarks>
+    [Fact]
+    public void 型のマクロで書き分けたリソースのメソッドの戻り値を複製ごとに検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _UINT",
+            "#pragma fragment frag",
+            "#ifdef _UINT",
+            "#define TEX Texture2D<uint2>",
+            "#else",
+            "#define TEX Texture2D",
+            "#endif",
+            "float4 Fetch(TEX t, int3 c)",
+            "{",
+            "    float4 v = t.Load(c);",
+            "    return v;",
+            "}",
+            "half4 frag() : SV_Target { return 0; }"));
+
+        // _UINT の複製だけが合わない。複製はどれも同じ位置にあるので、報告に複製の構成を添える。
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0410");
+        Assert.Contains("uint2 を float4", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("構成：_UINT のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 型のマクロで複製した関数の成分の誤りに複製の構成を添えて報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma fragment frag",
+            "#ifdef _A",
+            "#define T float3",
+            "#else",
+            "#define T float4",
+            "#endif",
+            "float Get(T v) { return v.w; }",
+            "half4 frag() : SV_Target { return 0; }"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.Contains("構成：_A のとき、この式は float3 です。", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 構成によって構造体になる変数への演算子を構成ごとに報告する()
+    {
+        // _A のときだけ v は構造体で、条件演算子で選べない。以前は型が不明として判定を省略していた。
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma fragment frag",
+            "struct S { float a; };",
+            "half4 frag() : SV_Target",
+            "{",
+            "#ifdef _A",
+            "    S v = (S)0;",
+            "#else",
+            "    float v = 0;",
+            "#endif",
+            "    float k = 1;",
+            "    v = k > 0 ? v : v;",
+            "    return 0;",
+            "}"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0406");
+        Assert.Contains("構成：_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 型のマクロで複製した関数の構造体への演算子に複製の構成を添えて報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _A",
+            "#pragma fragment frag",
+            "struct S { float a; };",
+            "#ifdef _A",
+            "#define T S",
+            "#else",
+            "#define T float",
+            "#endif",
+            "T Pick(T x, T y, float k) { return k > 0 ? x : y; }",
+            "half4 frag() : SV_Target { return 0; }"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0406");
+        Assert.Contains("構成：_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 構成によって型が変わるフィールドでもどの型にもある成分は報告しない()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(FieldByCondition("z")));
+
+        Assert.False(Has(diagnostics, "CF0312"), Describe(diagnostics));
+    }
+
     [Fact]
     public void 条件の無い同名の宣言は型を決めない()
     {

@@ -235,7 +235,31 @@ public sealed class ConditionMap
         return root;
     }
 
-    /// <summary>両端のトークンが同じ複製に属する場合だけ、その複製の条件を適用する。</summary>
+    /// <summary>
+    /// ノードが定義ごとに複製した文・関数の中にあれば、その複製の条件を返す。
+    /// </summary>
+    /// <param name="node">対象のノード。</param>
+    /// <returns>複製の条件。複製の中に存在しない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 複製はどれも同じ位置にあるので、位置だけで報告をまとめると、どの複製の誤りかが読めなくなる。
+    /// ルールは、この条件があるノードの報告に構成の条件を添える。
+    /// </remarks>
+    internal SymbolCondition? GetCopyCondition(ShaderSyntaxNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return GetHoistedCondition(node);
+    }
+
+    /// <summary>
+    /// ノードが定義ごとに複製した文の中にあれば、その複製の条件を返す。
+    /// </summary>
+    /// <param name="node">対象のノード。</param>
+    /// <returns>複製の条件。複製の中に無ければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <b>先頭と末尾のトークンが同じ複製のものであるときだけ、その中にある。</b>
+    /// 複製を含むブロックは、先頭も末尾も複製の外にある。
+    /// 末尾のトークンはノードが覚えている (<see cref="ShaderSyntaxNode.LastToken"/>)。
+    /// </remarks>
     private SymbolCondition? GetHoistedCondition(ShaderSyntaxNode node)
     {
         if (_hoisted.Count == 0

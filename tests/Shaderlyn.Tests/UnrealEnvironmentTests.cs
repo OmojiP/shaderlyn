@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Shaderlyn.Cli;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Unreal;
 
 namespace Shaderlyn.Tests;
@@ -1264,6 +1265,70 @@ public sealed class UnrealEnvironmentTests : IDisposable
         (_, VariantSpace maybe) = UnrealOptions.MergeClasses(
             [Class("FFirst", UnrealShaderClasses.DefinedWithUnknownValue), Class("FSecond", null)], hasFallback: _ => true);
         Assert.Contains("THREADGROUP_SIZE", maybe.Symbols);
+    }
+
+    /// <summary>
+    /// 既定の値を取り込むヘッダに書いた場合も、必ず定義するが値が決まらないマクロを構成の軸にしないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DistanceFieldObjectCulling.usf は、DistanceFieldLightingShared.ush の <c>#ifndef UPDATEOBJECTS_THREADGROUP_SIZE</c> の既定の値を使用する。
+    /// ファイルだけを調べていたときは軸にし、既定の値を使用する文ごとに並べ直していた。
+    /// 取り込むヘッダは、仮想パスでも、取り込むファイルのフォルダーからの相対パスでも探す。
+    /// 値を条件で見ているかは、今までどおりファイルだけで調べる。軸の値は、ファイルの条件で比較している整数から作るからである
+    /// (GPUFastFourierTransform.usf の <c>RADIX</c> は、ファイルに既定の値を書き、ヘッダが値を比較する。軸にすると #error に到達すると報告した)。
+    /// </remarks>
+    [Fact]
+    public void 取り込むヘッダに書いた既定の値も読む()
+    {
+        Write("Engine/Shaders/Private/Shared/Fallback.ush", "#ifndef GROUP_SIZE\n#define GROUP_SIZE 64\n#endif\n");
+        Write("Engine/Shaders/Private/Shared/Common.ush", "#include \"Fallback.ush\"\n");
+        Write("Engine/Shaders/Private/Compared.ush", "#ifndef COMPARED_SIZE\n#define COMPARED_SIZE 1\n#endif\n#ifndef HEADER_COMPARED_SIZE\n#define HEADER_COMPARED_SIZE 1\n#endif\n#if HEADER_COMPARED_SIZE > 32\n#endif\n");
+        Write("Engine/Shaders/Private/Pass.usf", """
+            #include "/Engine/Private/Shared/Common.ush"
+            #include "Compared.ush"
+            #if COMPARED_SIZE > 32
+            #endif
+            groupshared uint Values[GROUP_SIZE];
+            [numthreads(GROUP_SIZE, 1, 1)]
+            void MainCS() {}
+            """);
+
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("Pass.cpp", """
+                class FPassCS : public FGlobalShader
+                {
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        OutEnvironment.SetDefine(TEXT("GROUP_SIZE"), GetGroupSize());
+                        OutEnvironment.SetDefine(TEXT("COMPARED_SIZE"), GetGroupSize());
+                        OutEnvironment.SetDefine(TEXT("HEADER_COMPARED_SIZE"), GetGroupSize());
+                        OutEnvironment.SetDefine(TEXT("MISSING_SIZE"), GetGroupSize());
+                    }
+                };
+
+                IMPLEMENT_GLOBAL_SHADER(FPassCS, "/Engine/Private/Pass.usf", "MainCS", SF_Compute);
+                """),
+        ],
+        Path.Combine(_workDirectory, "Generated"));
+
+        UnrealOptions options = new()
+        {
+            EngineDirectory = Path.Combine(_workDirectory, "Engine"),
+            GeneratedDirectory = Path.Combine(_workDirectory, "Generated"),
+            PermutationAxes = true,
+        };
+
+        string path = Path.Combine(_workDirectory, "Engine", "Shaders", "Private", "Pass.usf");
+        SourceText text = SourceText.From(File.ReadAllText(path), path);
+        ShaderCompilationUnit unit = Assert.Single(options.CreateRegisteredUnits()!(new ShaderCompilationUnit(text, new TextSpan(0, text.Length))));
+
+        // ヘッダが既定の値を書いた名前は、ヘッダだけが値を条件で見ていても軸にしない。
+        // ファイルが値を条件で見ている名前と、既定の値が存在しない名前は、今までどおり軸にする。
+        Assert.DoesNotContain("GROUP_SIZE", unit.Variants!.Symbols);
+        Assert.DoesNotContain("HEADER_COMPARED_SIZE", unit.Variants.Symbols);
+        Assert.Equal([0, 32], unit.Variants.ValueSymbols["COMPARED_SIZE"].ToArray());
+        Assert.Contains("MISSING_SIZE", unit.Variants.Symbols);
     }
 
     /// <summary>

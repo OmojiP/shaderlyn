@@ -259,6 +259,9 @@ public sealed partial record UnrealOptions
                 .OrderByDescending(p => p.Directory.Length),
         ];
 
+        // 取り込むヘッダの中身。ファイルごとに 1 回だけ読み込む (更新された場合は読み込み直す)。
+        ConcurrentDictionary<string, (DateTime Written, string Content)> headers = new(StringComparer.OrdinalIgnoreCase);
+
         return whole =>
         {
             if (string.IsNullOrEmpty(whole.Text.FilePath) || ToVirtualPath(whole.Text.FilePath, mappings) is not { } virtualPath)
@@ -299,12 +302,18 @@ public sealed partial record UnrealOptions
                 .. found.GroupBy(g => UnitNameKey(g.Key.EntryPoint, g.Key.Frequency)).Where(g => g.Count() > 1).Select(g => g.Key),
             ];
 
+            // 既定の値の #ifndef は、取り込むヘッダに書くことが多い (UPDATEOBJECTS_THREADGROUP_SIZE は DistanceFieldLightingShared.ush)。
+            // ヘッダは、ファイルに既定の値が存在しない名前を調べるときだけ読み込む。
+            Lazy<ImmutableArray<string>> included = new(() => ReadIncludedContents(whole.Text, mappings, headers));
+            Func<string, bool> hasFallback = name => HasFallbackDefinition(whole.Text, included, name);
+
             return
             [
                 .. found.Select(g => CreateRegisteredUnit(
                     whole,
                     [.. g],
                     classes,
+                    hasFallback,
                     platformMacros,
                     PermutationAxes ? baseVariants : null,
                     named: found.Length > 1,
@@ -373,6 +382,7 @@ public sealed partial record UnrealOptions
     /// <param name="whole">ファイル全体の単位。</param>
     /// <param name="group">登録 (パーミュテーションを C++ のテンプレートで分けたクラスなど、定義するものが同じクラスのもの)。</param>
     /// <param name="classes">C++ のシェーダーのクラス。</param>
+    /// <param name="hasFallback">シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いているかを返すもの (<see cref="HasFallbackDefinition(SourceText, Lazy{ImmutableArray{string}}, string)"/>)。</param>
     /// <param name="platformMacros">シェーダープラットフォームでエンジンが定義するマクロ。</param>
     /// <param name="baseVariants">設定の構成の軸。パーミュテーションを構成の軸にしないなら <see langword="null"/> (環境の構成の軸を使う)。</param>
     /// <param name="named">同じファイルにほかの単位があり、名前で見分ける必要があるか。</param>
@@ -382,6 +392,7 @@ public sealed partial record UnrealOptions
         ShaderCompilationUnit whole,
         ImmutableArray<UnrealShaderRegistration> group,
         ImmutableDictionary<string, UnrealShaderClass> classes,
+        Func<string, bool> hasFallback,
         ImmutableDictionary<string, string> platformMacros,
         VariantSpace? baseVariants,
         bool named,
@@ -391,7 +402,7 @@ public sealed partial record UnrealOptions
         ImmutableArray<UnrealShaderClass?> found = [.. group.Select(r => FindClass(classes, r.ShaderClass))];
         // 値の決まらないマクロとパーミュテーションは構成の軸にする。両方の分岐を読み、値の分かるものはその値のそれぞれを読む。
         (ImmutableDictionary<string, string> classMacros, VariantSpace classVariants) =
-            MergeClasses(found, name => ComparedValues(whole.Text, name), name => HasFallbackDefinition(whole.Text, name));
+            MergeClasses(found, name => ComparedValues(whole.Text, name), hasFallback);
 
         ImmutableArray<string> functions = UnrealShaderRegistrations.EntryFunctions(registration.EntryPoint);
         HlslShaderStage? stage = UnrealShaderRegistrations.ToStage(registration.Frequency);
@@ -431,8 +442,10 @@ public sealed partial record UnrealOptions
 
     /// <summary>同じ単位を登録したクラスの、定義するマクロとパーミュテーションを合わせる。</summary>
     /// <param name="classes">クラス。見つからなかったクラスは <see langword="null"/>。</param>
-    /// <param name="comparedValues">値の分からないマクロについて、シェーダーが比べている整数を返すもの。比べていなければ空を返す。</param>
-    /// <param name="hasFallback">シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いているかを返すもの (<see cref="HasFallbackDefinition"/>)。</param>
+    /// <param name="comparedValues">
+    /// 値の分からないマクロについて、シェーダーが比べている整数を返すもの。比べていなければ空を返す。
+    /// </param>
+    /// <param name="hasFallback">シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いているかを返すもの (<see cref="HasFallbackDefinition(SourceText, Lazy{ImmutableArray{string}}, string)"/>)。</param>
     /// <returns>どのクラスでも同じ値のマクロと、それ以外を構成の軸にした空間。</returns>
     /// <remarks>
     /// <para>
@@ -598,9 +611,17 @@ public sealed partial record UnrealOptions
     /// <summary>シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いていて、値を条件で見ていないかを判定する。</summary>
     /// <param name="text">シェーダーのファイル。</param>
     /// <param name="name">マクロの名前。</param>
+    /// <returns><see cref="HasFallbackDefinition(SourceText, Lazy{ImmutableArray{string}}, string)"/> を、取り込むヘッダを調べずに判定した結果。</returns>
+    internal static bool HasFallbackDefinition(SourceText text, string name)
+        => HasFallbackDefinition(text, new Lazy<ImmutableArray<string>>(ImmutableArray<string>.Empty), name);
+
+    /// <summary>シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いていて、値を条件で見ていないかを判定する。</summary>
+    /// <param name="text">シェーダーのファイル。</param>
+    /// <param name="headers">ファイルが取り込むヘッダの中身。ファイルに既定の値が存在しない場合だけ読み込む。</param>
+    /// <param name="name">マクロの名前。</param>
     /// <returns>
-    /// <c>#ifndef NAME</c> か <c>#if !defined(NAME)</c> の直後の行で <c>#define NAME</c> していて、
-    /// <c>#if</c>・<c>#elif</c> の条件に <c>defined</c> の被演算子のほかでその名前を書いていなければ <see langword="true"/>。
+    /// ファイルかヘッダで <c>#ifndef NAME</c> か <c>#if !defined(NAME)</c> の直後の行で <c>#define NAME</c> していて、
+    /// ファイルの <c>#if</c>・<c>#elif</c> の条件に <c>defined</c> の被演算子のほかでその名前を書いていなければ <see langword="true"/>。
     /// </returns>
     /// <remarks>
     /// <para>
@@ -613,31 +634,36 @@ public sealed partial record UnrealOptions
     /// 既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の <c>RADIX</c>。値 1 を与えると、値で長さを決める配列を誤りと報告した)。
     /// <c>#ifndef</c> の中が <c>#error</c> の名前 (HairStrandsVisibilityPS.usf の <c>HAIR_RENDER_MODE</c>。既定の側は #error に到達し、どの構成も解析しなくなった)。
     /// 値を条件で見ている名前 (エンジンの値によって通る分岐が変わる。既定の値の側だけでは、ほかの分岐を解析しない)。
-    /// 取り込んだヘッダは見ない (<see cref="ComparedValues"/> と同じ)。
+    /// </para>
+    /// <para>
+    /// <b>取り込むヘッダも調べる。</b> 既定の値は、ファイルが取り込むヘッダに書くことが多い
+    /// (DistanceFieldObjectCulling.usf などが使用する <c>UPDATEOBJECTS_THREADGROUP_SIZE</c> は DistanceFieldLightingShared.ush)。
+    /// ファイルだけを調べていたときは軸にし、既定の値を使用する文ごとに並べ直していた。
+    /// どの構成で取り込むかは区別しない (<c>#if</c> の中の <c>#include</c> も取り込むものとして扱う)。
+    /// </para>
+    /// <para>
+    /// <b>値を条件で見ているかは、ファイルだけで調べる。</b> 軸にしたときの値は、ファイルの条件で比較している整数から作る (<see cref="ComparedValues"/>)。
+    /// ヘッダだけが比較している名前を軸にしても、比較している値ごとには解析せず、定義されている・いないの軸になる。
+    /// GPUFastFourierTransform.usf は <c>#ifndef RADIX</c> / <c>#define RADIX 4</c> と書き、GPUFastFourierTransformCore.ush が <c>#if (RADIX == 2)</c> などで比較する。
+    /// ヘッダの条件も調べると <c>RADIX</c> を軸にし、どの値でもない側で <c>#error</c> に到達すると報告した (CF0104)。
     /// </para>
     /// </remarks>
-    internal static bool HasFallbackDefinition(SourceText text, string name)
+    internal static bool HasFallbackDefinition(SourceText text, Lazy<ImmutableArray<string>> headers, string name)
     {
         string content = text.ToString();
-
-        if (!content.Contains(name, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
         string escaped = Regex.Escape(name);
-
-        if (!Regex.IsMatch(
-                content,
-                $@"^[ \t]*#[ \t]*(?:ifndef[ \t]+{escaped}\b|if[ \t]+!\s*defined[ \t]*\(?[ \t]*{escaped}\b)[^\r\n]*\r?\n[ \t]*#[ \t]*define[ \t]+{escaped}\b",
-                RegexOptions.Multiline | RegexOptions.CultureInvariant))
-        {
-            return false;
-        }
+        Regex fallback = new(
+            $@"^[ \t]*#[ \t]*(?:ifndef[ \t]+{escaped}\b|if[ \t]+!\s*defined[ \t]*\(?[ \t]*{escaped}\b)[^\r\n]*\r?\n[ \t]*#[ \t]*define[ \t]+{escaped}\b",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
         // 条件の行で、defined の被演算子を除いても名前が残れば、値を見ている。
         foreach (Match condition in Regex.Matches(content, @"^[ \t]*#[ \t]*(?:if|elif)\b[^\r\n]*", RegexOptions.Multiline | RegexOptions.CultureInvariant))
         {
+            if (!condition.Value.Contains(name, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             string rest = Regex.Replace(condition.Value, $@"\bdefined[ \t]*\(?[ \t]*{escaped}\b", string.Empty, RegexOptions.CultureInvariant);
 
             if (Regex.IsMatch(rest, $@"\b{escaped}\b", RegexOptions.CultureInvariant))
@@ -646,8 +672,94 @@ public sealed partial record UnrealOptions
             }
         }
 
-        return true;
+        return (content.Contains(name, StringComparison.Ordinal) && fallback.IsMatch(content))
+               || headers.Value.Any(header => header.Contains(name, StringComparison.Ordinal) && fallback.IsMatch(header));
     }
+
+    /// <summary>ファイルが取り込むヘッダ (取り込んだヘッダがさらに取り込むものも) の中身を読み込む。</summary>
+    /// <param name="text">ファイル。</param>
+    /// <param name="mappings">仮想パスの割り当て。</param>
+    /// <param name="headers">読み込んだヘッダの中身 (パスから、更新の時刻と中身)。</param>
+    /// <returns>ヘッダの中身。見つからないヘッダは含まない。</returns>
+    /// <remarks>
+    /// <c>#include "…"</c> の行だけを見る。<c>/</c> で始まるパスは仮想パスの割り当てで、それ以外は取り込むファイルのフォルダーから探す。
+    /// </remarks>
+    private static ImmutableArray<string> ReadIncludedContents(
+        SourceText text,
+        (string Virtual, string Directory)[] mappings,
+        ConcurrentDictionary<string, (DateTime Written, string Content)> headers)
+    {
+        string root = Path.GetFullPath(text.FilePath);
+        HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase) { root };
+        Stack<(string Path, string Content)> pending = new([(root, text.ToString())]);
+        ImmutableArray<string>.Builder contents = ImmutableArray.CreateBuilder<string>();
+
+        while (pending.TryPop(out (string Path, string Content) current))
+        {
+            string directory = Path.GetDirectoryName(current.Path) ?? string.Empty;
+
+            foreach (Match include in IncludeDirective().Matches(current.Content))
+            {
+                string path = include.Groups[1].Value;
+
+                if ((path.StartsWith('/') ? FromVirtualPath(path) : Path.Combine(directory, path)) is not { } file
+                    || !visited.Add(file = Path.GetFullPath(file))
+                    || ReadHeader(file) is not { } content)
+                {
+                    continue;
+                }
+
+                contents.Add(content);
+                pending.Push((file, content));
+            }
+        }
+
+        return contents.ToImmutable();
+
+        string? ReadHeader(string path)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    return null;
+                }
+
+                DateTime written = File.GetLastWriteTimeUtc(path);
+
+                if (headers.TryGetValue(path, out (DateTime Written, string Content) cached) && cached.Written == written)
+                {
+                    return cached.Content;
+                }
+
+                string content = File.ReadAllText(path);
+                headers[path] = (written, content);
+                return content;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        string? FromVirtualPath(string path)
+        {
+            foreach ((string virtualRoot, string directory) in mappings.OrderByDescending(m => m.Virtual.Length))
+            {
+                if (path.Length > virtualRoot.Length
+                    && path.StartsWith(virtualRoot, StringComparison.OrdinalIgnoreCase)
+                    && path[virtualRoot.Length] == '/')
+                {
+                    return Path.Combine(directory, path[(virtualRoot.Length + 1)..]);
+                }
+            }
+
+            return null;
+        }
+    }
+
+    [GeneratedRegex(@"^[ \t]*#[ \t]*include[ \t]*""([^""\r\n]+)""", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex IncludeDirective();
 
     /// <summary>シェーダーの <c>#if</c> / <c>#elif</c> で、その名前と比べている整数を集める。</summary>
     /// <param name="text">シェーダーのファイル。</param>

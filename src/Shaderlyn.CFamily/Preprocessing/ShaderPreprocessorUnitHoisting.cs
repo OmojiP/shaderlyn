@@ -260,7 +260,19 @@ internal sealed partial class ShaderPreprocessor
     /// <para>
     /// <c>#if</c> の連なりは、最初の分岐だけを数える (<see cref="FindRewriteUnitEnd"/> と同じ)。
     /// 単位が連なりの途中で終わる場合、外側の連なりの <c>#elif</c>・<c>#else</c>・<c>#endif</c> に先に着く場合、
-    /// <c>#if</c> 系のほかの指令がある場合は見つからない。
+    /// <c>#if</c> 系と <c>#error</c>・<c>#warning</c> のほかの指令がある場合は見つからない。
+    /// </para>
+    /// <para>
+    /// <b>関数の頭の後ろで本体を書き分ける連なりは、<c>#endif</c> まで単位に含める</b>
+    /// (<see cref="ConditionalRegionScanner.IsBodyAlternativeRegion"/>)。
+    /// Unreal の SSDSpatialKernel.ush の <c>AccumulateSquare3x3Kernel(…, FSSDTexture2D SignalBuffer0, …)</c> は、
+    /// 本体を <c>#if CONFIG_ENABLE_WAVE_BROADCAST</c> / <c>{ … }</c> / <c>#else</c> / <c>{ }</c> / <c>#endif</c> と書き分ける。
+    /// 最初の分岐の中で単位が終わるので見つからず、仮引数の型のマクロの定義の条件のシンボルを並べ直していた。
+    /// </para>
+    /// <para>
+    /// <b>単位の中の <c>#error</c>・<c>#warning</c> は、複製ごとに今までどおり処理する</b> (分岐の条件で到達しない側は報告しない)。
+    /// SSDSignalBufferEncoding.ush の <c>SampleCompressedMultiplexedSignals</c> は、本体の <c>#else</c> に <c>#error</c> を書く。
+    /// 単位がファイルの最後のトークンで終わる場合 (SSDSpatialKernel.ush の <c>AccumulateKernel</c>) も、そこを終わりとする。
     /// </para>
     /// </remarks>
     private int? FindHoistedUnitEnd(ImmutableArray<ShaderSyntaxToken> tokens, int start)
@@ -273,6 +285,12 @@ internal sealed partial class ShaderPreprocessor
 
         // 連なりごとの、数えない分岐の中か。最初の分岐の後ろは、外側によらず数えない。
         Stack<bool> skipping = [];
+
+        // 連なりごとの、最初の分岐の先頭。
+        Stack<int> branchStarts = [];
+
+        // 単位が最初の分岐の中で終わった連なりの、最初の分岐の先頭 (本体の書き分け。連なりの #endif まで単位に含める)。
+        int? endsInRegion = null;
 
         for (int i = start; i < tokens.Length && i - start < MaxRewrittenTokens; i++)
         {
@@ -291,6 +309,7 @@ internal sealed partial class ShaderPreprocessor
                 {
                     case "if" or "ifdef" or "ifndef":
                         skipping.Push(skipping.Count > 0 && skipping.Peek());
+                        branchStarts.Push(SkipToNextLine(tokens, i));
                         break;
                     case "elif" or "else" when skipping.Count > 0:
                         skipping.Pop();
@@ -298,6 +317,20 @@ internal sealed partial class ShaderPreprocessor
                         break;
                     case "endif" when skipping.Count > 0:
                         skipping.Pop();
+                        int regionStart = branchStarts.Pop();
+
+                        if (endsInRegion is { } bodyStart && skipping.Count == 0)
+                        {
+                            int regionEnd = SkipToNextLine(tokens, i);
+                            return bodyStart == regionStart && ConditionalRegionScanner.IsBodyAlternativeRegion(tokens, regionStart, regionEnd, GetMacroShape)
+                                ? regionEnd
+                                : null;
+                        }
+
+                        break;
+
+                    // 状態を変えない指令は、複製ごとに今までどおり処理する (分岐の条件で到達しない #error は報告しない)。
+                    case "error" or "warning":
                         break;
                     default:
                         return null;
@@ -310,6 +343,12 @@ internal sealed partial class ShaderPreprocessor
             if (skipping.Count > 0 && skipping.Peek())
             {
                 continue;
+            }
+
+            // 最初の分岐の中で単位が終わった後に、まだコードがある。本体の書き分けではない。
+            if (endsInRegion is not null)
+            {
+                return null;
             }
 
             if (ended is { } end)
@@ -408,6 +447,14 @@ internal sealed partial class ShaderPreprocessor
 
                     if (brace == 0 && paren == 0 && bracket == 0)
                     {
+                        // 関数の頭の後ろで本体を書き分ける連なり (#if … { … } #else { … } #endif) の最初の分岐で終わった。
+                        // 連なりの #endif まで単位に含める。ほかの分岐も本体であることは #endif で確かめる。
+                        if (skipping.Count == 1)
+                        {
+                            endsInRegion = branchStarts.Peek();
+                            continue;
+                        }
+
                         if (skipping.Count > 0)
                         {
                             return null;
@@ -429,7 +476,8 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        return null;
+        // ファイルが単位で終わる (後ろにトークンが存在しない)。
+        return ended is { } last && skipping.Count == 0 ? last : null;
     }
 
     /// <summary>関数形式マクロの呼び出しの、閉じ括弧の位置を返す。</summary>

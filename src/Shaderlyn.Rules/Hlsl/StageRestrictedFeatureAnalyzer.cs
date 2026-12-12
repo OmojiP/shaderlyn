@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
@@ -95,7 +96,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
                     foreach (ShaderSyntaxNode node in function.Body.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
                     {
-                        if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program)) is not { } feature
+                        if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program), compilation.GetConditionMap()) is not { } feature
                             || !compilation.IsReportable(node)
                             || IsInBranchNotTaken(node, function, callSites))
                         {
@@ -396,7 +397,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>ステージで制限される機能か。違えば <see langword="null"/>。</summary>
-    private static (Feature Kind, string Name)? Classify(SyntaxNode node, HashSet<string> userFunctions, bool slang, Func<ExpressionTypeBinder> binder)
+    private static (Feature Kind, string Name)? Classify(SyntaxNode node, HashSet<string> userFunctions, bool slang, Func<ExpressionTypeBinder> binder, ConditionMap conditions)
     {
         switch (node)
         {
@@ -418,13 +419,34 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
             case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access }
                 when !slang && ImplicitLodMethods.Contains(access.Name)
-                     && binder().GetEvaluatorFor(access.Target).Evaluate(access.Target) is { } receiver
-                     && receiver.StartsWith("Texture", StringComparison.Ordinal):
+                     && IsTexture(binder(), conditions, access):
                 return (Feature.ImplicitLod, access.Name);
 
             default:
                 return null;
         }
+    }
+
+    /// <summary>メソッドを呼ぶ値がテクスチャーか。</summary>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <param name="access">メソッドを選ぶ <c>.</c> の式。</param>
+    /// <returns>テクスチャーなら <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 型が構成によって変わる値 (<c>#ifdef _A</c> で <c>Texture2D</c>、<c>#else</c> で <c>Texture2DArray</c> と宣言した変数) は、
+    /// 構成ごとに型を求め、どれかの構成でテクスチャーになれば使用しているものとする。
+    /// このルールは、条件の中の機能も構成の条件を添えずに報告するので、それと揃える。
+    /// </remarks>
+    private static bool IsTexture(ExpressionTypeBinder binder, ConditionMap conditions, MemberAccessExpressionSyntax access)
+    {
+        if (binder.GetEvaluatorFor(access.Target).Evaluate(access.Target) is { } receiver)
+        {
+            return receiver.StartsWith("Texture", StringComparison.Ordinal);
+        }
+
+        return binder.EnumerateAssumptions(access, access.Target, conditions)
+            .Any(assumption => binder.GetEvaluatorFor(access, assumption, conditions).Evaluate(access.Target) is { } type
+                               && type.StartsWith("Texture", StringComparison.Ordinal));
     }
 
     /// <summary>ステージの分かるエントリポイントと、ステージの名前 (<c>[shader("…")]</c> に書く名前。ピクセルシェーダーは pixel)。</summary>

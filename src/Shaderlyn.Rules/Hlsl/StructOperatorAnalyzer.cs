@@ -4,10 +4,13 @@ using System.Diagnostics.CodeAnalysis;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
 using Shaderlyn.Glsl;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
@@ -29,7 +32,8 @@ namespace Shaderlyn.Rules;
 /// 定義があれば報告しない。
 /// </para>
 /// <para>
-/// 型が構造体だと分かった値だけを見る。型が分からない値 (template の型引数 <c>T</c> など) は見ない。
+/// <b>型が構造体だと分かった値だけを見る。</b>型が分からない値 (template の型引数 <c>T</c> など) は見ない。
+/// 型が構成によって変わる値は、構成ごとに型を求めて判定し、構造体になる構成を添えて報告する。
 /// </para>
 /// </remarks>
 internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
@@ -53,7 +57,8 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じコードが Pass ごと・構成ごとに解析されるため、同じ位置を重ねて報告しない。
-        ReportedLocations reported = new();
+        ReportedLocations reported = new(compilation);
+        ConditionMap conditions = compilation.GetConditionMap();
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
@@ -73,30 +78,84 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
-
-            // 増減の FXC での扱いは HLSL だけの話である。GLSL の増減は DescribeGlsl が見る。
-            if (program.Tree.Language is not GlslLanguageOptions
-                && IsIncrement(expression, out ShaderSyntaxToken? incrementToken, out ExpressionSyntax? operand))
+            if (OperandsOf(expression) is not { IsEmpty: false } operands)
             {
-                if (DescribeIncrement(compilation, binder, expression, operand, incrementToken) is { } increment)
-                {
-                    Report(context, increment.Token, increment.Message, reported, increment.Descriptor);
-                }
-
                 continue;
             }
 
-            (ShaderSyntaxToken Token, string Message)? found = program.Tree.Language is GlslLanguageOptions
-                ? DescribeGlsl(binder, program, expression)
-                : Describe(compilation, binder, expression);
+            ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(expression);
+            bool glsl = program.Tree.Language is GlslLanguageOptions;
 
-            if (found is { } problem)
+            // 増減の FXC での扱いは HLSL だけの話である。GLSL の増減は DescribeGlsl が見る。
+            bool increment = !glsl && IsIncrement(expression, out _, out _);
+
+            (ShaderSyntaxToken Token, string Message, DiagnosticDescriptor Descriptor)? DescribeWith(ExpressionTypeEvaluator under)
             {
-                Report(context, problem.Token, problem.Message, reported);
+                if (increment)
+                {
+                    _ = IsIncrement(expression, out ShaderSyntaxToken? incrementToken, out ExpressionSyntax? operand);
+                    return DescribeIncrement(compilation, binder, under, expression, operand!, incrementToken!);
+                }
+
+                return (glsl ? DescribeGlsl(binder, under, program, expression) : Describe(binder, under, expression)) is { } found
+                    ? (found.Token, found.Message, HlslRuleDescriptors.StructOperatorNotAvailable)
+                    : null;
+            }
+
+            if (DescribeWith(evaluator) is { } problem)
+            {
+                Report(context, conditions, program, expression, problem.Token, problem.Message, reported, problem.Descriptor);
+                continue;
+            }
+
+            // 型が構成によって変わる値は、構成ごとに型を求めて判定する。仮定は型の分からない被演算子から立てる。
+            if (!binder.ContainsVaryingName(expression, operands)
+                || operands.Where(o => evaluator.Evaluate(o) is null).ToImmutableArray() is not { IsEmpty: false } unknown)
+            {
+                continue;
+            }
+
+            foreach (SymbolCondition assumption in binder.EnumerateAssumptions(expression, unknown, conditions))
+            {
+                if (DescribeWith(binder.GetEvaluatorFor(expression, assumption, conditions)) is not { } found
+                    || found.Token.GetLocation() is not { } location)
+                {
+                    continue;
+                }
+
+                string message = found.Message;
+                reported.AddConditional(
+                    program,
+                    expression,
+                    assumption,
+                    found.Descriptor,
+                    location,
+                    message,
+                    when => [ConditionalReports.Describe(when) + message],
+                    withTreeConfiguration: false);
             }
         }
+
+        foreach (Diagnostic diagnostic in reported.BuildConditional())
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
     }
+
+    /// <summary>演算子の被演算子のうち、型を判定に使用するものを返す。</summary>
+    /// <param name="expression">式。</param>
+    /// <returns>被演算子。演算子の式でない場合は空。</returns>
+    private static ImmutableArray<ExpressionSyntax> OperandsOf(ExpressionSyntax expression)
+        => expression switch
+        {
+            BinaryExpressionSyntax binary => [binary.Left, binary.Right],
+            AssignmentExpressionSyntax assignment => [assignment.Left, assignment.Right],
+            PrefixUnaryExpressionSyntax unary => [unary.Operand],
+            PostfixUnaryExpressionSyntax postfix => [postfix.Operand],
+            ConditionalExpressionSyntax conditional => [conditional.WhenTrue, conditional.WhenFalse],
+            _ => [],
+        };
 
     /// <summary>多重定義できない演算子の定義と、構造体の外の演算子の定義を報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>
@@ -126,19 +185,17 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>式 1 つについて、構造体に使えない演算子を使っていればその中身を返す。</summary>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="evaluator">被演算子の型を求める評価器 (仮定の下の評価器を含む)。</param>
+    /// <param name="expression">対象の式。</param>
     /// <returns>報告する位置と文。問題が無ければ <see langword="null"/>。</returns>
     private static (ShaderSyntaxToken Token, string Message)? Describe(
-        ShaderCompilation compilation,
         ExpressionTypeBinder binder,
+        ExpressionTypeEvaluator evaluator,
         ExpressionSyntax expression)
     {
-        ExpressionTypeEvaluator? evaluator = null;
-
         string? StructOf(ExpressionSyntax operand)
-        {
-            evaluator ??= binder.GetEvaluatorFor(expression);
-            return evaluator.Evaluate(operand) is { } type && binder.IsStructType(type) ? type : null;
-        }
+            => evaluator.Evaluate(operand) is { } type && binder.IsStructType(type) ? type : null;
 
         switch (expression)
         {
@@ -155,7 +212,7 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
 
                 // 左辺の型が分からなければ、左辺の構造体の演算子が使われるかもしれない。
                 // TLaneVector2D<float, 2>::Const(1.0) - a の左辺は、型を求めていない式である (HLSL 2021)。
-                if (evaluator!.Evaluate(binary.Left) is null)
+                if (evaluator.Evaluate(binary.Left) is null)
                 {
                     return null;
                 }
@@ -205,7 +262,8 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>GLSL の式 1 つについて、構造体に使えない演算子を使っていればその中身を返す。</summary>
-    /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="evaluator">被演算子の型を求める評価器 (仮定の下の評価器を含む)。</param>
     /// <param name="program">式がある木。</param>
     /// <param name="expression">対象の式。</param>
     /// <returns>報告する位置と文。問題が無ければ <see langword="null"/>。</returns>
@@ -221,16 +279,12 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
     /// </remarks>
     private static (ShaderSyntaxToken Token, string Message)? DescribeGlsl(
         ExpressionTypeBinder binder,
+        ExpressionTypeEvaluator evaluator,
         AnalyzedProgram program,
         ExpressionSyntax expression)
     {
-        ExpressionTypeEvaluator? evaluator = null;
-
         string? StructOf(ExpressionSyntax operand)
-        {
-            evaluator ??= binder.GetEvaluatorFor(expression);
-            return evaluator.Evaluate(operand) is { } type && binder.IsStructType(type) ? type : null;
-        }
+            => evaluator.Evaluate(operand) is { } type && binder.IsStructType(type) ? type : null;
 
         bool IsReference(string structName)
             => program.Structs.Any(s => s.Name == structName && s.Modifiers.Any(m => m.Text == "buffer_reference"));
@@ -287,7 +341,8 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>構造体の増減を、届くコンパイル先ごとに判定する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="evaluator">増減する値の型を求める評価器 (仮定の下の評価器を含む)。</param>
     /// <param name="expression">増減の式。</param>
     /// <param name="operand">増減する値。</param>
     /// <param name="token">演算子のトークン。</param>
@@ -305,11 +360,12 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
     private static (ShaderSyntaxToken Token, string Message, DiagnosticDescriptor Descriptor)? DescribeIncrement(
         ShaderCompilation compilation,
         ExpressionTypeBinder binder,
+        ExpressionTypeEvaluator evaluator,
         ExpressionSyntax expression,
         ExpressionSyntax operand,
         ShaderSyntaxToken token)
     {
-        if (binder.GetEvaluatorFor(expression).Evaluate(operand) is not { } type || !binder.IsStructType(type))
+        if (evaluator.Evaluate(operand) is not { } type || !binder.IsStructType(type))
         {
             return null;
         }
@@ -380,5 +436,44 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
         }
 
         context.ReportDiagnostic(Diagnostic.Create(descriptor ?? HlslRuleDescriptors.StructOperatorNotAvailable, location, message));
+    }
+
+    /// <summary>式の問題を報告する。定義ごとに複製した文・関数の中なら、その複製の構成を添える。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <param name="program">式がある木。</param>
+    /// <param name="expression">問題のある式。</param>
+    /// <param name="token">報告する位置のトークン。</param>
+    /// <param name="message">文。</param>
+    /// <param name="reported">報告済みの位置。</param>
+    /// <param name="descriptor">ルール。</param>
+    /// <remarks>複製はどれも同じ位置にあるので、構成を添え、複製をまたいで条件の和をとる。</remarks>
+    private static void Report(
+        SyntaxTreeAnalysisContext context,
+        ConditionMap conditions,
+        AnalyzedProgram program,
+        ExpressionSyntax expression,
+        ShaderSyntaxToken token,
+        string message,
+        ReportedLocations reported,
+        DiagnosticDescriptor descriptor)
+    {
+        if (conditions.GetCopyCondition(expression) is null)
+        {
+            Report(context, token, message, reported, descriptor);
+            return;
+        }
+
+        if (token.GetLocation() is { } location)
+        {
+            reported.AddConditional(
+                program,
+                expression,
+                SymbolCondition.Always,
+                descriptor,
+                location,
+                message,
+                when => [ConditionalReports.Describe(when) + message]);
+        }
     }
 }

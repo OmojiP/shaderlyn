@@ -2,8 +2,11 @@ using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
@@ -24,7 +27,8 @@ namespace Shaderlyn.Rules;
 /// template の構造体は、型引数が違えば別の型だが名前だけでは区別できないので見ない。
 /// </para>
 /// <para>
-/// 値の型が分かったときだけ見る。数のリテラル (<c>1</c>) は数として扱う。DXC も <c>Mode m = 1;</c> を拒む。
+/// <b>値の型が分かったときだけ見る。</b>数のリテラル (<c>1</c>) は数として扱う。DXC も <c>Mode m = 1;</c> を拒む。
+/// 型が構成によって変わる値は、構成ごとに型を求めて判定し、合わない構成を添えて報告する。
 /// </para>
 /// </remarks>
 internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
@@ -74,7 +78,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じコードが Pass ごと・構成ごとに解析されるため、同じ位置を重ねて報告しない。
-        ReportedLocations reported = new();
+        Reporter reported = new(compilation);
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
@@ -84,6 +88,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             }
 
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            reported.Program = program;
 
             switch (node)
             {
@@ -138,6 +143,49 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
                     break;
             }
         }
+
+        foreach (Diagnostic diagnostic in reported.Locations.BuildConditional())
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary>
+    /// 型が構成によって変わる値について、構成ごとに型を求めて判定する。
+    /// </summary>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="node">値を含むノード。</param>
+    /// <param name="values">型を求める値。</param>
+    /// <param name="reported">報告の先。判定の間、報告に仮定の条件を添える。</param>
+    /// <param name="check">仮定の下の評価器で判定する手続き。</param>
+    /// <remarks>
+    /// 仮定の中で判定しているときは、入れ子にしない (同じ値をすでに仮定ごとに判定している)。
+    /// </remarks>
+    private static void CheckByAssumption(
+        ExpressionTypeBinder binder,
+        ShaderSyntaxNode node,
+        ImmutableArray<ExpressionSyntax> values,
+        Reporter reported,
+        Action<ExpressionTypeEvaluator> check)
+    {
+        if (reported.Assumption is not null)
+        {
+            return;
+        }
+
+        foreach (SymbolCondition assumption in binder.EnumerateAssumptions(node, values, reported.Conditions))
+        {
+            reported.Assumption = assumption;
+
+            try
+            {
+                check(binder.GetEvaluatorFor(node, assumption, reported.Conditions));
+            }
+            finally
+            {
+                reported.Assumption = null;
+            }
+        }
     }
 
     /// <summary>値を、受け取る側の型へ暗黙に変換できるかを検査する。</summary>
@@ -151,11 +199,41 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         ExpressionTypeBinder binder,
         Receiver receiver,
         ExpressionSyntax value,
-        ReportedLocations reported)
+        Reporter reported)
+    {
+        if (binder.GetEvaluatorFor(value).Evaluate(value) is not { } valueType)
+        {
+            CheckByAssumption(binder, value, [value], reported, evaluator =>
+            {
+                if (evaluator.Evaluate(value) is { } assumed)
+                {
+                    CheckConversion(context, binder, receiver, value, assumed, reported);
+                }
+            });
+            return;
+        }
+
+        CheckConversion(context, binder, receiver, value, valueType, reported);
+    }
+
+    /// <summary>型の分かった値を、受け取る側の型へ暗黙に変換できるかを検査する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="receiver">受け取る側。</param>
+    /// <param name="value">渡す値。</param>
+    /// <param name="valueType">値の型。</param>
+    /// <param name="reported">報告の先。</param>
+    private static void CheckConversion(
+        SyntaxTreeAnalysisContext context,
+        ExpressionTypeBinder binder,
+        Receiver receiver,
+        ExpressionSyntax value,
+        string valueType,
+        Reporter reported)
     {
         string target = receiver.TypeName;
 
-        if (binder.GetEvaluatorFor(value).Evaluate(value) is not { } valueType || valueType == target)
+        if (valueType == target)
         {
             return;
         }
@@ -269,7 +347,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         ExpressionTypeBinder binder,
         InvocationExpressionSyntax invocation,
         string name,
-        ReportedLocations reported)
+        Reporter reported)
     {
         // 大域の関数の呼び出しでなければ見ない。取り込みを解決できていなければ、見えていない多重定義があるかもしれない
         // (CallSignatureAnalyzer と同じ)。
@@ -355,7 +433,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         AnalyzedProgram program,
         InvocationExpressionSyntax invocation,
         MemberAccessExpressionSyntax access,
-        ReportedLocations reported)
+        Reporter reported)
     {
         if (binder.TypeSystem is not SlangTypeSystem && binder.Program.Tree.Hlsl().Features.ImplicitUserTypeConversion)
         {
@@ -436,7 +514,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         Receiver receiver,
         TypeSyntax parameterType,
         ExpressionSyntax value,
-        ReportedLocations reported)
+        Reporter reported)
     {
         if ((binder.TypeSystem is not SlangTypeSystem && binder.Program.Tree.Hlsl().Features.ImplicitUserTypeConversion)
             || ExpressionTypeBinder.GetTemplateArgument(parameterType) is not { } expected
@@ -483,7 +561,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         InvocationExpressionSyntax invocation,
         string name,
         ImmutableArray<FunctionDeclarationSyntax> declarations,
-        ReportedLocations reported)
+        Reporter reported)
     {
         ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
 
@@ -547,7 +625,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         InvocationExpressionSyntax invocation,
         string name,
         ImmutableArray<FunctionDeclarationSyntax> declarations,
-        ReportedLocations reported)
+        Reporter reported)
     {
         ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
@@ -739,11 +817,40 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         ExpressionSyntax expression,
         ShaderSyntaxToken operatorToken,
         ExpressionSyntax[] operands,
-        ReportedLocations reported)
+        Reporter reported)
     {
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(expression);
         string?[] types = [.. operands.Select(evaluator.Evaluate)];
+
+        if (CheckOperands(context, binder, expression, operatorToken, operands, types, reported) || !types.Any(type => type is null))
+        {
+            return;
+        }
+
+        CheckByAssumption(binder, expression, [.. operands.Where((_, i) => types[i] is null)], reported, under =>
+            CheckOperands(context, binder, expression, operatorToken, operands, [.. operands.Select(under.Evaluate)], reported));
+    }
+
+    /// <summary>型を求めた被演算子について、enum の値に使えない演算子かを検査する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="expression">演算の式。</param>
+    /// <param name="operatorToken">演算子。</param>
+    /// <param name="operands">被演算子。</param>
+    /// <param name="types">被演算子の型。不明なものは <see langword="null"/>。</param>
+    /// <param name="reported">報告の先。</param>
+    /// <returns>enum の値を見つけて判定を終えたら <see langword="true"/>。</returns>
+    private static bool CheckOperands(
+        SyntaxTreeAnalysisContext context,
+        ExpressionTypeBinder binder,
+        ExpressionSyntax expression,
+        ShaderSyntaxToken operatorToken,
+        ExpressionSyntax[] operands,
+        string?[] types,
+        Reporter reported)
+    {
         string symbol = operatorToken.Text;
+        bool found = false;
 
         for (int i = 0; i < operands.Length; i++)
         {
@@ -751,6 +858,8 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             {
                 continue;
             }
+
+            found = true;
 
             // ふつうの enum の値は数として使える。増減だけは使えない。
             if (!enumeration.IsScoped)
@@ -770,16 +879,18 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
                 if (other is null || other == type || !(binder.TypeSystem.TryDescribeNumeric(other, out _) || binder.TryGetEnum(other, out _)))
                 {
-                    return;
+                    return true;
                 }
 
                 ReportEnum(context, expression, $"{DescribeEnum(enumeration)} の値と {other} の値は比較できません。同じ enum の値どうしでだけ比較できます。", reported);
-                return;
+                return true;
             }
 
             ReportEnum(context, expression, $"{DescribeEnum(enumeration)} の値に '{symbol}' は使用できません。数として使用する場合は型変換 ((int) x) を書いてください。", reported);
-            return;
+            return true;
         }
+
+        return found;
     }
 
     /// <summary>enum の型を、画面に出す形にする。</summary>
@@ -813,15 +924,15 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="node">報告する位置のノード。</param>
     /// <param name="message">文。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    private static void ReportEnum(SyntaxTreeAnalysisContext context, ShaderSyntaxNode node, string message, ReportedLocations reported)
+    /// <param name="reported">報告の先。</param>
+    private static void ReportEnum(SyntaxTreeAnalysisContext context, ShaderSyntaxNode node, string message, Reporter reported)
     {
-        if (node.GetLocation() is not { } location || !reported.Add(location))
+        if (node.GetLocation() is not { } location)
         {
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.EnumValueMismatch, location, message));
+        reported.Report(context, node, HlslRuleDescriptors.EnumValueMismatch, location, [message], when => [ConditionalReports.Describe(when) + message]);
     }
 
     /// <summary>構造体の食い違いを、受け取り方に合ったルールで報告する (CF0410 / CF0401 / CF0411)。</summary>
@@ -837,22 +948,92 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         ExpressionSyntax value,
         string valueType,
         string reason,
-        ReportedLocations reported)
+        Reporter reported)
     {
-        if (value.GetLocation() is not { } location || !reported.Add(location))
+        if (value.GetLocation() is not { } location)
         {
             return;
         }
 
-        Diagnostic diagnostic = receiver.Kind switch
+        (DiagnosticDescriptor descriptor, Func<string, object?[]> arguments) = receiver.Kind switch
         {
-            ReceiverKind.Argument => Diagnostic.Create(
-                HlslRuleDescriptors.ArgumentNotConvertible, location, receiver.FunctionName, receiver.Index, valueType, receiver.TypeName, reason),
-            ReceiverKind.Return => Diagnostic.Create(
-                HlslRuleDescriptors.ReturnNotConvertible, location, receiver.FunctionName, receiver.TypeName, $"{valueType} の値を返しています", reason),
-            _ => Diagnostic.Create(HlslRuleDescriptors.ValueNotConvertible, location, receiver.Label, valueType, reason),
+            ReceiverKind.Argument => (HlslRuleDescriptors.ArgumentNotConvertible,
+                (Func<string, object?[]>)(note => [receiver.FunctionName, receiver.Index, valueType, receiver.TypeName, reason + note])),
+            ReceiverKind.Return => (HlslRuleDescriptors.ReturnNotConvertible,
+                note => [receiver.FunctionName, receiver.TypeName, $"{valueType} の値を返しています", reason + note]),
+            _ => (HlslRuleDescriptors.ValueNotConvertible,
+                note => [receiver.Label, valueType, reason + note]),
         };
 
-        context.ReportDiagnostic(diagnostic);
+        reported.Report(
+            context,
+            value,
+            descriptor,
+            location,
+            arguments(string.Empty),
+            when => arguments(when.IsAlways ? string.Empty : $"構成：{when} のとき、この式は {valueType} です。"));
+    }
+
+    /// <summary>
+    /// 報告の先。同じ位置を重ねて報告せず、構成の条件が付く報告は条件の和をとる (<see cref="ReportedLocations"/>)。
+    /// </summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <remarks>
+    /// 次の報告には構成の条件を添える。
+    /// <list type="bullet">
+    ///   <item><description>仮定の下で判定したもの (<see cref="Assumption"/>)。仮定の条件を添える。</description></item>
+    ///   <item><description>定義ごとに複製した文・関数の中のもの。複製はどれも同じ位置にあるので、複製の条件を添え、複製をまたいで和をとる。</description></item>
+    /// </list>
+    /// </remarks>
+    private sealed class Reporter(ShaderCompilation compilation)
+    {
+        /// <summary>報告した位置と、構成の条件が付く報告。</summary>
+        public ReportedLocations Locations { get; } = new(compilation);
+
+        /// <summary>出現条件の索引。</summary>
+        public ConditionMap Conditions { get; } = compilation.GetConditionMap();
+
+        /// <summary>判定しているノードの木。</summary>
+        public AnalyzedProgram? Program { get; set; }
+
+        /// <summary>仮定の下で判定している間の仮定。それ以外は <see langword="null"/>。</summary>
+        public SymbolCondition? Assumption { get; set; }
+
+        /// <summary>報告する。</summary>
+        /// <param name="context">解析コンテキスト。</param>
+        /// <param name="node">報告の元になったノード。</param>
+        /// <param name="descriptor">ルール。</param>
+        /// <param name="location">報告の位置。</param>
+        /// <param name="arguments">構成の条件を添えない場合のメッセージの引数。</param>
+        /// <param name="withCondition">構成の条件を添えたメッセージの引数を作る手続き。</param>
+        public void Report(
+            SyntaxTreeAnalysisContext context,
+            ShaderSyntaxNode node,
+            DiagnosticDescriptor descriptor,
+            Location location,
+            object?[] arguments,
+            Func<SymbolCondition, object?[]> withCondition)
+        {
+            SymbolCondition? when = Assumption ?? (Conditions.GetCopyCondition(node) is not null ? SymbolCondition.Always : null);
+
+            if (when is { } condition && Program is { } program)
+            {
+                Locations.AddConditional(
+                    program,
+                    node,
+                    condition,
+                    descriptor,
+                    location,
+                    string.Join('\u0001', arguments.Select(a => a?.ToString() ?? string.Empty)),
+                    withCondition,
+                    withTreeConfiguration: Assumption is null);
+                return;
+            }
+
+            if (Locations.Add(location))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(descriptor, location, arguments));
+            }
+        }
     }
 }

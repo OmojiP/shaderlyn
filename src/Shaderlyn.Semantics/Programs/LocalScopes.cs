@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Syntax;
@@ -171,14 +172,26 @@ internal sealed class LocalScopes
             }
         }
 
-        HasVaryingTypes = _scopes.Values
+        VaryingNames = _scopes.Values
             .SelectMany(byName => byName)
             .GroupBy(pair => pair.Key, StringComparer.Ordinal)
-            .Any(group => group.SelectMany(pair => pair.Value).Select(e => e.Declaration.Type).Distinct().Count() > 1);
+            .Where(group => group.SelectMany(pair => pair.Value).Select(e => e.Declaration.Type).Distinct().Count() > 1)
+            .Select(group => group.Key)
+            .ToFrozenSet(StringComparer.Ordinal);
+        HasVaryingTypes = VaryingNames.Count > 0;
     }
 
-    /// <summary>同じ名前を違う型で宣言している箇所があるかどうか。</summary>
-    /// <remarks>無ければ、構成ごとに型を決める仕組みを動かす必要がない。範囲が違えば別の変数なので、実際に型が割れるとは限らない。早抜けのための目安である。</remarks>
+    /// <summary>関数の中で違う型で宣言している名前。</summary>
+    /// <remarks>範囲が違えば別の変数なので、実際に型が割れるとは限らない。早抜けのための目安である (<see cref="HasVaryingTypes"/>)。</remarks>
+    public FrozenSet<string> VaryingNames { get; }
+
+    /// <summary>
+    /// 同じ名前を違う型で宣言している箇所があるかどうか。
+    /// </summary>
+    /// <remarks>
+    /// 無ければ、構成ごとに型を決める仕組みを動かす必要が無い。
+    /// 範囲が違えば別の変数なので、実際に型が割れるとは限らない。早抜けのための目安である。
+    /// </remarks>
     public bool HasVaryingTypes { get; }
 
     /// <summary>識別子から見える宣言を返す。</summary>

@@ -873,7 +873,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         // 条件付きで書き分けたマクロは、定義ごとに値を読む (ReadMacroValueAtom)。どの定義の本体も読める形なら、どの構成についても読める。
-        return GetHoistableDefinitions(name, checkCallForm: false, anyCount: true) is { } definitions
+        return GetHoistableDefinitions(name, checkCallForm: false, anyCount: true, inCondition: true) is { } definitions
                && definitions.TrueForAll(d => d.Definition is null
                                               || (!d.Definition.IsFunctionLike && !HasDefinedWithoutOperand(d.Definition.Body) && IsBodyReadThrough(d.Definition)));
 

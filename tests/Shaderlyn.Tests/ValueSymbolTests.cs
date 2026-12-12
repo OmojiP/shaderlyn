@@ -676,6 +676,91 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void 長さだけが違う同じ名前のフィールドを配列の仮引数に渡しても長さを比較しない()
+    {
+        // Unreal の SSDSignalCore.ush の FSSDSignalArray の形。フィールド Array[SIGNAL_ARRAY_SIZE] と、
+        // 仮引数 Sample[SIGNAL_ARRAY_SIZE] の関数を、定義ごとに複製して並べる。
+        // フィールドの型は次元の数でしか比較しておらず、後のほうの長さを使い、別の構成の複製の仮引数と長さが違うと報告していた (CF0405)。
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            #if MODE == 2
+                #define N 2
+            #else
+                #define N 1
+            #endif
+
+            struct S { float A[N]; };
+
+            float Sum(float a[N])
+            #if MODE == 2
+            { return a[0] + a[1]; }
+            #else
+            { return a[0]; }
+            #endif
+
+            float4 main(S s) : SV_Target { return Sum(s.A); }
+            """,
+            VariantSpace.ForValues("MODE", [1, 2]),
+            out ShaderCompilation compilation);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Assert.DoesNotContain(diagnostics, d => d.Id == "CF0405");
+    }
+
+    [Fact]
+    public void 長さが構成で変わるフィールドを配列の仮引数に渡すと合わない構成だけを報告する()
+    {
+        // フィールド A の長さは MODE == 2 のときだけ 2 で、仮引数は常に 2 である。MODE == 1 の構成だけが合わない。
+        // 以前はフィールドの型を不明にして判定を省略しており、値ごとの木で検査していた分を検査しなくなっていた。
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            #if MODE == 2
+                #define N 2
+            #else
+                #define N 1
+            #endif
+
+            struct S { float A[N]; };
+
+            float Sum(float a[2]) { return a[0] + a[1]; }
+
+            float4 main(S s) : SV_Target { return Sum(s.A); }
+            """,
+            VariantSpace.ForValues("MODE", [1, 2]),
+            out ShaderCompilation compilation);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0405");
+        Assert.Contains("float[1]", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 型が構成で変わるフィールドを渡す呼び出しは合わない構成だけを報告する()
+    {
+        // フィールド c は MODE == 2 のときだけ float4 で、MODE == 1 では float2 である。仮引数は float4 なので、MODE == 1 だけが渡せない。
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            #if MODE == 2
+                #define CTYPE float4
+            #else
+                #define CTYPE float2
+            #endif
+
+            struct S { CTYPE c; };
+
+            float Take(float4 v) { return v.w; }
+
+            float4 main(S s) : SV_Target { return Take(s.c); }
+            """,
+            VariantSpace.ForValues("MODE", [1, 2]),
+            out ShaderCompilation compilation);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0401");
+        Assert.Contains("MODE == 1", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void errorに到達した構成を情報として伝える()
     {
         // Unreal と汎用の HLSL では、その構成はコンパイルされない (ShouldCompilePermutation が除く)。誤りではないので情報にする (CF0104)。

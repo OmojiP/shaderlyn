@@ -236,6 +236,105 @@ public sealed class Hlsl2021Tests
         Assert.Empty(Assert.Single(diagnostics, d => d.Id == "HL0349").Fixes);
     }
 
+    /// <summary>
+    /// 構成によって型が変わる変数に論理演算子を使うと、ベクトルになる構成だけを添えて報告することを検証する。
+    /// 以前は型が不明として判定を省略していた。
+    /// </summary>
+    [Fact]
+    public void 構成によってベクトルになる変数への論理演算子を構成ごとに報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = AnalyzeWithMode("""
+            float4 main(float3 a : A, float d : D) : SV_Target
+            {
+            #if MODE == 2
+                float3 m = a;
+            #else
+                float m = d;
+            #endif
+                bool3 r = m && d;
+                return float4(r.x, 0, 0, 1);
+            }
+            """);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "HL0349");
+        Assert.Contains("構成：MODE == 2 のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Single(diagnostic.Fixes);
+    }
+
+    /// <summary>
+    /// 型のマクロを仮引数に使用する関数は定義ごとに複製して並べる。ベクトルになる複製の構成を添えて報告することを検証する。
+    /// </summary>
+    [Fact]
+    public void 型のマクロで複製した関数の論理演算子に複製の構成を添えて報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = AnalyzeWithMode("""
+            #if MODE == 2
+                #define MASK float3
+            #else
+                #define MASK float
+            #endif
+
+            bool3 Test(MASK m, float d) { return m && d; }
+
+            float4 main(float3 a : A) : SV_Target { return float4(Test((MASK)a, 1).x, 0, 0, 1); }
+            """);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "HL0349");
+        Assert.Contains("構成：MODE == 2 のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Single(diagnostic.Fixes);
+    }
+
+    /// <summary>
+    /// 構成によって構造体になる変数を数の変数へ入れたり、数の仮引数へ渡したりすると、構造体になる構成を添えて報告することを検証する。
+    /// 以前は型が不明として判定を省略していた。
+    /// </summary>
+    /// <param name="statement">変数 v を使用する文。</param>
+    /// <param name="expected">報告するルール。</param>
+    [Theory]
+    [InlineData("float r = v; return r;", "CF0410")]
+    [InlineData("return Take(v);", "CF0401")]
+    public void 構成によって構造体になる変数の変換を構成ごとに報告する(string statement, string expected)
+    {
+        ImmutableArray<Diagnostic> diagnostics = AnalyzeWithMode($$"""
+            struct S { float a; };
+            float Take(float x) { return x; }
+            float4 main(float d : D) : SV_Target
+            {
+            #if MODE == 2
+                S v = (S)0;
+            #else
+                float v = d;
+            #endif
+                {{statement}}
+            }
+            """);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+        Assert.Equal(expected, diagnostic.Id);
+        Assert.Contains("構成：MODE == 2 のとき、この式は S です。", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>型のマクロで複製した関数の中の構造体の変換に、複製の構成を添えて報告することを検証する。</summary>
+    [Fact]
+    public void 型のマクロで複製した関数の構造体の変換に複製の構成を添えて報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = AnalyzeWithMode("""
+            struct S { float a; };
+            #if MODE == 2
+                #define T S
+            #else
+                #define T float
+            #endif
+
+            float Get(T v) { float r = v; return r; }
+
+            float4 main() : SV_Target { return 0; }
+            """);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0410");
+        Assert.Contains("構成：MODE == 2 のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
     /// <summary>FXC では for の変数をループの後でも使え、ベクトルへの論理演算子は成分ごとに計算することを検証する。</summary>
     [Fact]
     public void FXCではforの変数とベクトルへの論理演算子を報告しない()
@@ -325,6 +424,29 @@ public sealed class Hlsl2021Tests
             new Hlsl2021Environment(),
             ShaderSourceInfo.None);
 
+        return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
+    }
+
+    /// <summary>DXC の HLSL 2021 で、<c>MODE</c> が 1 / 2 をとる環境で 1 ファイルを解析する。</summary>
+    /// <param name="code">コード。</param>
+    /// <returns>診断。</returns>
+    private static ImmutableArray<Diagnostic> AnalyzeWithMode(string code)
+    {
+        SourceText text = SourceText.From(code, "test.hlsl");
+
+        ShaderCompilation compilation = ShaderCompilation.Create(
+            text,
+            [HlslEnvironment.WholeFile(text)],
+            text,
+            new HlslEnvironment(new HlslEnvironmentOptions
+            {
+                Compiler = HlslCompiler.Dxc,
+                LanguageVersion = HlslLanguageVersion.Hlsl2021,
+                Variants = VariantSpace.ForValues("MODE", [1, 2]),
+            }),
+            ShaderSourceInfo.None);
+
+        Assert.Empty(compilation.SymbolVariants);
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }
 
