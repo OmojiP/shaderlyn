@@ -292,17 +292,10 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>今の位置に、位置で引く範囲として付ける条件。<see cref="CurrentCondition"/> から、単位の外へ巻き上げた <c>#if</c> の条件を除く。</summary>
+    /// <summary>位置で参照する範囲に付ける条件。<see cref="CurrentCondition"/> から巻き上げた条件を除く。</summary>
     /// <remarks>
-    /// <para>
-    /// 巻き上げた <c>#if</c> の条件は、分岐全体をトークンで引く範囲として記録してある (<see cref="CloseBranchRange"/>)。
-    /// 複製はどれも同じ位置から作るので、位置で引く範囲にその条件を含めると、別の複製の条件が同じ位置に重なる。
-    /// </para>
-    /// <para>
-    /// 仮引数を <c>#if PERMUTATION_MSAA_SAMPLE_COUNT &gt; 1</c> で足した関数の本体の、<c>#if PERMUTATION_RENDER_UNDERWATER_BUFFER</c> の <c>#else</c> の中の宣言は、
-    /// 一方の複製で <c>MSAA &gt; 1</c>、もう一方で <c>!(MSAA &gt; 1)</c> を掛けた範囲が重なり、「決して成り立たない」になった。
-    /// 「その構成で宣言が存在しない」(CF0310) と誤って報告していた (Unreal の VolumetricRenderTarget.usf)。
-    /// </para>
+    /// 複製間でソース位置が同じため、巻き上げた条件を位置に付けると互いに排他的な条件が重なる。
+    /// 巻き上げた条件は分岐全体のトークン範囲に記録する (<see cref="CloseBranchRange"/>)。
     /// </remarks>
     private SymbolCondition LocatedCondition
     {
@@ -604,15 +597,8 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>囲む領域のうち、並べずに分岐を選んだ領域の条件のシンボルを、既定の値に決める。</summary>
     /// <returns>決めた条件。そうした領域の中でなければ、そのまま返す。</returns>
     /// <remarks>
-    /// <para>
-    /// 並べなかった領域の分岐は、マクロ表 (既定の構成) の値で選んでいる。その中の位置では、条件のシンボルは既定の値である。
-    /// 決めないと、その位置で使用する、書き分けたマクロの定義を絞れず、通らない定義の複製を残す。
-    /// </para>
-    /// <para>
-    /// Unreal の TSRUpdateHistory.usf は <c>#if CONFIG_SCENE_COLOR_ALPHA</c> (<c>DIM_ALPHA_CHANNEL</c> を見る) の <c>#else</c> で <c>const tsr_halfC ColorNull = ….xxx;</c> と書く。
-    /// バリアントの木はこの領域を並べず (外側を並べていない)、<c>#else</c> を選ぶ。文を <c>tsr_halfC</c> の定義ごとに複製すると、
-    /// <c>DIM_ALPHA_CHANNEL == 1</c> の <c>float4</c> の複製が残り、<c>float3</c> を代入できないと報告した (CF0410)。
-    /// </para>
+    /// マクロ表で選んだ分岐では、定義候補をその構成の値で絞る。
+    /// 絞らないと、その分岐では成立しないマクロ定義まで複製される。
     /// </remarks>
     private SymbolCondition FixChosenSymbols(SymbolCondition condition)
     {
@@ -806,16 +792,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="line">条件式の行。</param>
     /// <returns>参照していれば <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// どの構成でも同じ本体で定義したマクロは、本体を条件として読む (<see cref="ReadMacroBodyCondition"/>)。
-    /// 本体がキーワードを参照していても、読んだ条件がどの構成についても成り立つので、この構成の値にすぎないものではない。
-    /// </para>
-    /// <para>
-    /// 構成によらない条件か (<c>isStatic</c>) を決めるのに使う。以前は <see cref="ReferencesConfigurationDependentMacro"/> で決め、
-    /// <c>#define INTRINSICS (PIXEL_PROGRAMMABLE &amp;&amp; MESH_SHADER)</c> (<c>MESH_SHADER</c> は 0) の <c>#if INTRINSICS</c> を、本体を読んで「決して成り立たない」と分かっても
-    /// 構成によって変わる連なりとした。続く <c>#elif EXPORT</c> を最初の分岐として並べられず、行に書かれた名前 (<c>EXPORT</c>) に
-    /// キーワードが無いので構成も作らず、その分岐はどの木にも載らなかった (Unreal の NaniteRasterizer.usf の <c>VSOut</c>)。
-    /// </para>
+    /// 全構成で同じ本体を持つマクロは、本体を条件式として扱える (<see cref="ReadMacroBodyCondition"/>)。
+    /// これを現在の値でしか評価できないマクロと区別し、常に偽の分岐に続く <c>#elif</c> を並べられるようにする。
     /// </remarks>
     private bool ReferencesValueOnlyMacro(IEnumerable<ShaderSyntaxToken> line)
         => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken
@@ -1350,24 +1328,10 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="state">今の分岐の条件ブロック。</param>
     /// <param name="directive">分岐を始めた指令の名前のトークン。</param>
     /// <remarks>
-    /// <para>
-    /// 入れ子は、外側の分岐の条件をすべて掛け合わせる。
-    /// <c>#ifdef _A</c> の中の <c>#ifdef _B</c> は、<c>_A</c> だけ・<c>_B</c> だけの構成では通らない。
-    /// 外側を並べられず読み飛ばした場合、覚えないとこの分岐の中はどの構成にも現れず、
-    /// 上限に達したわけでもないので <c>CF0102</c> も出ない。
-    /// </para>
-    /// <para>
-    /// 並べた分岐は記録しない。外側もすべて並べているので、
-    /// 既定の構成の木に条件付きで載っている。
-    /// </para>
-    /// <para>
-    /// 取り込んだヘッダに書かれた条件も記録する。
-    /// ヘッダの分岐が切り替えるのは、解析しているファイルから見える宣言である。
-    /// その分岐を一度も読まなければ、そこでしか宣言されていない関数の呼び出しは
-    /// 「どこにも無い」ことにされ、誤りを見逃す。
-    /// 並び順で後ろに置くので、上限に達したときに落ちるのはヘッダ側からになる
-    /// (<c>ShaderCompilationBuilder.SelectVariantCombinations</c>)。
-    /// </para>
+    /// 入れ子では外側の条件も含める。
+    /// 単独のシンボルで展開するだけでは、複数が必要な分岐がどの木にも含まれない。
+    /// 並べた分岐は既定の木で表現済みなので省く。
+    /// ヘッダの条件も記録するが、構成の上限に達した場合は解析対象ファイルの条件を優先する。
     /// </remarks>
     private void RecordRequiredCombinations(ConditionalState state, ShaderSyntaxToken directive)
     {
@@ -1457,28 +1421,13 @@ internal sealed partial class ShaderPreprocessor
     // 条件式の評価
     // --------------------------------------------------------------------
 
-    /// <summary> <c>#if</c> / <c>#elif</c> の条件式を評価する。</summary>
+    /// <summary><c>#if</c> / <c>#elif</c> の条件式を評価する。</summary>
     /// <param name="line">条件式の行。</param>
     /// <returns>評価結果。</returns>
     /// <remarks>
-    /// <para>
-    /// 行は呼び出し側が読む。<c>#elif</c> では評価の前に
-    /// 「記号として扱える形か」を見る必要があるためである。
-    /// </para>
-    /// <para>
-    /// 手順の順序が重要である。
-    /// <c>defined X</c> をマクロ展開より先に処理しなければならない。
-    /// 先に展開すると <c>X</c> が値へ置き換わり、
-    /// <c>defined</c> が「定義されているか」を判定できなくなる。
-    /// </para>
-    /// <para>
-    /// 展開の後にもう一度処理する必要がある。
-    /// マクロの本体が <c>defined</c> を含む場合があるためである。Unity の
-    /// <c>#define UNITY_SHOULD_SAMPLE_SH (defined(LIGHTPROBE_SH) &amp;&amp; ...)</c> がその例で、
-    /// 展開後の処理を省くと <c>defined</c> が識別子として評価され、
-    /// 条件式の構造が壊れる。C 標準では未定義の動作だが、
-    /// 主要なコンパイラはいずれもこれを受け付けており、Unity はそれに依存している。
-    /// </para>
+    /// <c>#elif</c> の形を先に解析できるよう、呼び出し側がトークン列を用意する。
+    /// <c>defined</c> は展開前に処理してオペランド名を維持し、展開後にも処理してマクロ本体に含まれていたものを評価する。
+    /// 後者は Unity のヘッダが依存する挙動。
     /// </remarks>
     private bool EvaluateCondition(ImmutableArray<ShaderSyntaxToken> line)
     {

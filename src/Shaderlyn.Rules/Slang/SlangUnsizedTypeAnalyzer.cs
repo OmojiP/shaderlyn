@@ -8,16 +8,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、大きさの決まらない型 (大きさを書かない配列 <c>int a[]</c> と、それを最後のフィールドに持つ構造体) の使い方を検査する (SG0308)。</summary>
+/// <summary>Slang の、大きさの決まらない型 (大きさを書かない配列 <c>int a[]</c> と、それを最後のフィールドに持つ構造体) の使い方を検査する (SG0308)。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item>構造体の、最後でないフィールドの大きさの決まらない型 (E30070「unsized member must be last」)</item>
-/// <item>大きさの決まらない構造体をフィールドに持つ構造体 (E30072。slangc はその構造体の名前に報告する)</item>
-/// <item>局所変数の、大きさの決まらない型 (初期値の無い <c>float a[]</c> と、大きさの決まらない構造体。E30071)</item>
-/// <item>StructuredBuffer などの要素の、大きさの決まらない構造体 (E30031)</item>
-/// <item>定数バッファー (cbuffer) のメンバーの、大きさを書かない配列 (E31215)</item>
-/// </list>
-/// 関数の外の <c>int a[];</c> (大きさを決めない資源の配列) は通る。
+/// サイズが確定しない配列と、それを最後のフィールドに持つ構造体の制約を検査する。
+/// 初期化子が存在しない局所配列は対象だが、関数外のサイズ指定のない資源配列は許容する。
 /// </remarks>
 internal sealed class SlangUnsizedTypeAnalyzer : SemanticRuleAnalyzer
 {

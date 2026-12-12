@@ -9,19 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の組み込み関数と値の作成に、実引数の型に合う形があるかを検査する (GD0302)。
-/// Compatibility のレンダラーでは、high-end の組み込み関数 (<c>textureGather</c> など) を使えないことも検査する (GD0001)。
-/// </summary>
+/// <summary>Godot シェーダーの組み込み関数と値の生成の実引数、および Compatibility で使用できる組み込み関数を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 形の表は Godot 4.7.2 の <c>builtin_func_defs</c> とステージ関数の組み込み関数 (<see cref="GodotTypeSystem.Functions"/>)。<c>vec2(…)</c> などの値の作成もこの表にある。
-/// Godot には暗黙の変換が無いので、実引数の型は仮引数とちょうど同じでなければならない。
-/// 例外は、実引数に書いた整数のリテラルで、<c>float</c> / <c>uint</c> の仮引数へ変換される (<see cref="ShaderTypeSystem.ConvertsLiteralArgument"/>)。
-/// </para>
-/// <para>
-/// 実引数の数が合う形が無いものは CF0402 が報告するので、ここでは見ない。型の分からない実引数がある呼び出しと、利用者が同じ名前の関数を宣言したものも見ない。
-/// </para>
+/// シグネチャは Godot 4.7.2 の <c>builtin_func_defs</c> とステージ別の組み込みに基づく (<see cref="GodotTypeSystem.Functions"/>)。
+/// 完全一致の例外は整数リテラルから <c>float</c>・<c>uint</c> への変換。
+/// 個数の不一致は CF0402 が報告し、未知の型や同名の利用者定義関数は対象外。
 /// </remarks>
 internal sealed class GodotBuiltinCallAnalyzer : SemanticRuleAnalyzer
 {

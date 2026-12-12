@@ -15,20 +15,11 @@ internal enum GlslWordKind
     Reserved,
 }
 
-/// <summary>
-/// GLSL の語が、キーワードか名前か予約語かを決める規則。glslang 16.6.0 の Scan.cpp の <c>TScanContext::tokenizeIdentifier</c> を移したもの。
-/// </summary>
+/// <summary>GLSL の語が、キーワードか名前か予約語かを決める規則。glslang 16.6.0 の Scan.cpp の <c>TScanContext::tokenizeIdentifier</c> を移したもの。</summary>
 /// <remarks>
-/// <para>
-/// 同じ語でも、言語のバージョン・ES か・有効にした拡張・Vulkan か OpenGL か で扱いが変わる。
-/// たとえば <c>sample</c> はデスクトップの 4.00 より前では名前で (LearnOpenGL の <c>vec3 sample[9];</c>)、4.00 以降はキーワードである。
-/// <c>double</c> を 1.50 より前に書くと予約語で、誤りになる。
-/// </para>
-/// <para>
-/// glslang が組み込みの宣言を読むとき (<c>atBuiltInLevel</c>) の分かれ道は、利用者のコードには関わらないので落とした。
-/// 前方互換 (<c>isForwardCompatible</c>) の警告も出さない。
-/// キーワードであっても、予約語として誤りにするものがある (<see cref="GlslWord.IsReservedError"/>)。
-/// </para>
+/// 分類はバージョン、プロファイル、拡張、Vulkan / OpenGL で変わる。
+/// glslang の組み込み宣言専用の分岐と前方互換警告は対象外。
+/// 認識したキーワードでも予約エラーになる場合がある (<see cref="GlslWord.IsReservedError"/>)。
 /// </remarks>
 internal sealed class GlslWordRules
 {

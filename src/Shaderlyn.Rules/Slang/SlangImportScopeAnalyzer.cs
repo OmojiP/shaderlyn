@@ -8,17 +8,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、取り込んだモジュールから見えない名前の使用を検査する (CF0310)。</summary>
+/// <summary>Slang の、取り込んだモジュールから見えない名前の使用を検査する (CF0310)。</summary>
 /// <remarks>
-/// <para>
-/// 解析では、取り込んだモジュールの取り込みもたどって読み、名前空間の中の宣言も名前空間の外から引けるものとする (名前が見えないことを根拠にする検査を誤らせないため)。
-/// slangc はそうしない (2026.19 で確かめた)。ここで、その差を報告する (E30015「undefined identifier」)。
-/// </para>
-/// <list type="bullet">
-/// <item><c>import</c> はたどらない。取り込んだモジュール (<c>tmid</c>) が取り込んだモジュール (<c>tleaf</c>) の宣言は、<c>__exported import</c> で取り込んだものでなければ見えない</item>
-/// <item>名前空間の中の宣言は、名前空間で修飾するか、このモジュールで <c>using namespace</c> を書かなければ見えない。取り込んだモジュールの <c>using</c> は効かない</item>
-/// </list>
-/// 見るのは、関数の外の関数と変数を修飾せずに指す名前だけである。モジュールの取り込みの関係を読めなければ (見つからない取り込みがあるなど)、見ない。
+/// 依存関係の解析は未宣言使用の誤検出を避けるため、推移的な取り込みと名前空間内の宣言も集める。
+/// この規則で、再公開されていないモジュールや、現在のモジュールで開いていない名前空間への未修飾参照を報告する。
+/// モジュール関係が不明なら検査を省く。
 /// </remarks>
 internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
 {

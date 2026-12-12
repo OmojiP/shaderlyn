@@ -57,31 +57,10 @@ internal static class ShaderDescriptors
             + "有効化または無効化される可能性があります。",
         helpLinkUri: DocumentationLinks.For("CF0002"));
 
-    /// <summary>この解析ツールが解釈できない宣言。</summary>
+    /// <summary>対象環境で使用できない構文の診断 (HL0003)。</summary>
     /// <remarks>
-    /// <para>
-    /// HLSL の <c>class</c> と <c>interface</c> は、この解析ツールが持っていない概念である。
-    /// 型の評価器が持つのは <c>ShaderTypeClass</c> の粗い分類と、
-    /// 構造体のフィールド名から型名への対応だけである。
-    /// 「インターフェイスが要求するメソッド一式」も「クラスが実装したメソッド一式」も
-    /// どこにも作られないため、両者を突き合わせる検査 (HLSL の X3108 / X3126) は行えない。
-    /// </para>
-    /// <para>
-    /// 何も伝えずに変数宣言として取り込んでいたほうが危険だった。
-    /// <c>interface IBase { ... };</c> は
-    /// 「<c>interface</c> 型の変数 <c>IBase</c>」として解析され、
-    /// 波括弧の中身は <c>sampler_state { ... }</c> を読み飛ばす経路
-    /// (<c>ParseDeclaratorRest</c>) が丸ごと捨てていた。
-    /// 診断は 1 件も出ず、中にあるメソッドもフィールドも存在しないものとして扱われる。
-    /// 指摘が出ないことを「問題が無い」と受け取られてはならない。
-    /// </para>
-    /// <para>
-    /// この診断はブロックの解析結果そのものを信用できないものにする。
-    /// <c>ShaderCompilation.HasCompleteDependencies</c> は
-    /// ブロックの診断が空であることを条件にしているため、
-    /// 「無いこと」を根拠とするルールはこのブロックでは何も報告しなくなり、
-    /// 見送ったことは <c>CF0101</c> が伝える。
-    /// </para>
+    /// 構文の解析が不完全なブロックでは、宣言が存在しないことを根拠とする診断を抑止する。
+    /// 解析を省略したことは CF0101 が伝える。
     /// </remarks>
     public static DiagnosticDescriptor UnsupportedDeclaration { get; } = new(
         id: "HL0003",

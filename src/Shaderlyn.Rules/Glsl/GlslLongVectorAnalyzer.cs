@@ -9,19 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 長いベクトル (<c>GL_EXT_long_vector</c> の <c>vector&lt;T, N&gt;</c>) の組み込み関数の呼び出しと添字を検査する (GL0302 / GL0307)。
-/// glslang 16.6.0 の ParseHelper.cpp の長いベクトルの多重定義の解決 (「can't resolve types (ambiguous long vector overload)」) と添字の範囲の検査を移したもの。
-/// </summary>
+/// <summary>GLSL の長いベクトルの組み込み関数の呼び出しと添字を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 長いベクトルを渡す組み込み関数は、長いベクトルを同じ要素の型の 4 成分のベクトル (<c>vector&lt;uint, 5&gt;</c> なら <c>uvec4</c>) に置き換えて、
-/// 型がすべて同じ多重定義があるかを見る。長いベクトルは暗黙に変換しないので、変換の要るものは無いとする。
-/// 長いベクトルどうしは、要素の数 (書いた式のまま) も同じでなければならない。
-/// </para>
-/// <para>
-/// 定数の添字が要素の数以上か負なら、範囲の外である。
-/// </para>
+/// glslang 16.6.0 の検査と同様に、同じ要素型の四成分ベクトルに置き換え、完全一致する組み込み関数を探す。
+/// 長いベクトル同士は要素数の式も比較する。
+/// 暗黙変換は考慮しない。
 /// </remarks>
 internal sealed class GlslLongVectorAnalyzer : SemanticRuleAnalyzer
 {

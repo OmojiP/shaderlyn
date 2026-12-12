@@ -5,23 +5,12 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary> WGSL の型システム。</summary>
+/// <summary>WGSL の型システム。</summary>
 /// <remarks>
-/// <para>
-/// 型の名前は、短い名前にそろえる (構文解析が <c>vec3&lt;f32&gt;</c> を <c>vec3f</c> にする)。
-/// 短い名前の無い型は、型引数を付けて書く (<c>vec3&lt;bool&gt;</c>、<c>vec2&lt;AbstractInt&gt;</c>)。
-/// 行列 <c>matCxR</c> (C 列 R 行) の形は、GLSL と同じく <c>Rows = C</c>、<c>Columns = R</c> として持つ。積は行列の積で、<c>m[i]</c> は R 成分の列になる。
-/// </para>
-/// <para>
-/// 暗黙の変換は、抽象的な数 (AbstractInt・AbstractFloat) を具体的な型にするものだけである。
-/// 型を書かない数のリテラル (<c>1</c>、<c>1.0</c>) が抽象的な数で、<c>i32</c> と <c>f32</c> の間などは変換しない。
-/// <c>let</c> / <c>var</c> / <c>override</c> は、型を書かなければ初期値の型を具体的にしたもの (AbstractInt は <c>i32</c>、AbstractFloat は <c>f32</c>) になる。
-/// <c>const</c> は抽象的なまま残る。
-/// </para>
-/// <para>
-/// 組み込み関数の名前は naga 30 (<c>front/wgsl</c> の <c>conv.rs</c> と <c>lower/mod.rs</c>) から集めた。
-/// 結果の型は、引数から決まるものだけを答える (テクスチャの要素の型・アトミックの中身・構造体を返すものは答えない)。
-/// </para>
+/// 型名は短縮名に揃え、<c>matCxR</c> は <c>Rows = C</c>、<c>Columns = R</c> として保持する。
+/// 暗黙変換は抽象数値型の具体化だけ。
+/// 型指定を省いた <c>let</c>・<c>var</c>・<c>override</c> は具体化し、<c>const</c> は抽象型を保持する。
+/// 組み込みは naga 30 に基づき、引数から結果型を判定できる場合に型を返す。
 /// </remarks>
 internal sealed class WgslTypeSystem : ShaderTypeSystem
 {

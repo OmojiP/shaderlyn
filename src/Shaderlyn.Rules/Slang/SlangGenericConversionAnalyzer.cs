@@ -8,16 +8,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、型引数の違うジェネリックの型どうしと、種類の違うテクスチャどうしの代入と初期化を検査する (CF0410)。</summary>
+/// <summary>Slang の、型引数の違うジェネリックの型どうしと、種類の違うテクスチャどうしの代入と初期化を検査する (CF0410)。</summary>
 /// <remarks>
-/// <para>
-/// 型の名前だけを比べる共通の検査は、<c>G&lt;int&gt;</c> と <c>G&lt;float&gt;</c>、<c>Texture1D&lt;int&gt;</c> と <c>Texture1D&lt;float&gt;</c> を同じ型と見る。
-/// slangc はどれも暗黙に変換しない (E30019「type mismatch in expression」)。
-/// </para>
-/// <para>
-/// 見るのは、右辺が名前 (変数・仮引数) のときだけである。両方の型引数を書いていて、その綴りが違うときと、読むだけのテクスチャ (Texture1D・Texture2D など) の次元が違うときに報告する。
-/// 型引数を書かない型 (既定の型引数) と、ジェネリックの仮引数を型引数にしたものは見ない。
-/// </para>
+/// 共通の型名比較では型引数が失われるため、右辺が変数・仮引数の名前の場合に宣言の型引数とテクスチャの次元を比較する。
+/// 型引数の省略やジェネリック仮引数への参照は対象外。
 /// </remarks>
 internal sealed class SlangGenericConversionAnalyzer : SemanticRuleAnalyzer
 {

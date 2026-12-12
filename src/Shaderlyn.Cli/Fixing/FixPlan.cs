@@ -38,24 +38,11 @@ internal sealed record FileFixes(string FilePath, int SourceLength, ImmutableArr
     }
 }
 
-/// <summary> CLI の <c>--fix</c> / <c>--fix-dry-run</c> で適用する修正を決める。</summary>
+/// <summary>CLI の <c>--fix</c> / <c>--fix-dry-run</c> で適用する修正を決める。</summary>
 /// <remarks>
-/// <para>
-/// 確認せずにファイルを書き換えるので、書き手の意図が変わらない修正だけを選ぶ。
-/// </para>
-/// <list type="bullet">
-/// <item>既定の候補 (<see cref="DiagnosticFix.IsPreferred"/>) がちょうど 1 つある修正を選ぶ。</item>
-/// <item>
-/// 既定の候補が無く、候補が 1 つだけの修正 (SL1003 の型の修正など) は、そのルールを <c>--fix-rule</c> で指定したときだけ選ぶ。
-/// 利用者がそのルールの修正を確認して頼んだものとして扱う。
-/// 候補が 2 つ以上ある修正は、どちらにするかを決められないので選ばない。
-/// </item>
-/// <item>解析の対象のファイルだけを書き換える。取り込んだヘッダ (パッケージや Unity 同梱のものを含む) は書き換えない。</item>
-/// <item>
-/// 同じ位置を書き換える修正が 2 つあれば、前のものだけを選ぶ。両方を当てると、どちらの意図とも違う文になる。
-/// 残った指摘は、修正を当てた後の解析で報告される。
-/// </item>
-/// </list>
+/// 既定の修正候補が一つなら採用する。
+/// 既定が存在しない単一候補は <c>--fix-rule</c> に明記されたルールに限る。
+/// 書き換えは解析の起点になったファイルだけに適用し、重複する編集は先の候補を採用する。
 /// </remarks>
 internal sealed class FixPlan
 {

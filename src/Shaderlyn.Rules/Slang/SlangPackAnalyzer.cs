@@ -7,14 +7,9 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、空でありうる値の並び (可変長の型の仮引数 <c>each T</c>・<c>let each D : int</c>) の使い方を検査する (SG0354)。</summary>
+/// <summary>Slang の、空でありうる値の並び (可変長の型の仮引数 <c>each T</c>・<c>let each D : int</c>) の使い方を検査する (SG0354)。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item><c>where nonempty(T)</c> の無い並びの <c>__first(T)</c>・<c>__last(T)</c> (E30412)。空のタプルの <c>__first(makeTuple())</c> (E30411)</item>
-/// <item><c>where nonempty(…)</c> を求める関数へ、空でありうる並び (nonempty の無い並びと <c>__trimFirst</c>・<c>__trimLast</c> の結果) か空の型引数 (<c>f&lt;&gt;()</c>) を渡すもの (E30412・E30440)</item>
-/// <item><c>where optional nonempty(D)</c> (E30415。nonempty の制約は optional にできない)</item>
-/// </list>
-/// 構文解析はジェネリックの仮引数と where を構文木に残さないので、トークンの並びを読む。
+/// ジェネリック仮引数と <c>where</c> は構文木に含まれないため、トークン列から <c>nonempty</c> の制約と、空になりうる値の先頭・末尾の使用を調べる。
 /// </remarks>
 internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
 {

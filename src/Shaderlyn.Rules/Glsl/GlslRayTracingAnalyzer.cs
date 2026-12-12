@@ -11,18 +11,9 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// レイトレーシングのシェーダーの検査 (GL0002 / GL0103 / GL0306 / GL0403)。glslang 16.6.0 の ParseHelper.cpp のレイトレーシングの検査を移したもの。
-/// </summary>
+/// <summary>レイトレーシングのシェーダーの検査 (GL0002 / GL0103 / GL0306 / GL0403)。glslang 16.6.0 の ParseHelper.cpp のレイトレーシングの検査を移したもの。</summary>
 /// <remarks>
-/// <para>
-/// <c>terminateRayEXT</c> と <c>ignoreIntersectionEXT</c> は、任意ヒットのシェーダーにだけ書ける。
-/// ペイロード (<c>rayPayloadEXT</c> / <c>rayPayloadInEXT</c>) と呼び出しのデータ (<c>callableDataEXT</c> / <c>callableDataInEXT</c>) の location は、それぞれの中で重なってはならない。
-/// <c>traceRayEXT</c> の最後の実引数と <c>executeCallableEXT</c> の 2 つ目の実引数は、その location のペイロードと呼び出しのデータを宣言した定数でなければならない。
-/// </para>
-/// <para>
-/// <c>hitObjectNV</c> / <c>hitObjectEXT</c> は、記憶域の無い関数の外か中の変数にしかできない。それを含む構造体の変数も宣言できない。
-/// </para>
+/// glslang 16.6.0 の ParseHelper.cpp に基づき、ステージ固有の命令、ペイロードや callable data の位置と引数、ヒットオブジェクトの宣言を検査する。
 /// </remarks>
 internal sealed class GlslRayTracingAnalyzer : SemanticRuleAnalyzer
 {

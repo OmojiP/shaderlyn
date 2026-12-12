@@ -8,19 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 文字列 (<c>GL_EXT_debug_printf</c> の <c>debugPrintfEXT</c>、<c>GL_EXT_shader_abort</c> の <c>abortEXT</c>) の実引数とリテラルを検査する (GL0306 / GL0315 / GL0302)。
-/// glslang 16.6.0 の ParseHelper.cpp と Scan.cpp の文字列の検査を移したもの。
-/// </summary>
+/// <summary>GLSL のデバッグ出力・中断の文字列引数とリテラルを検査する。</summary>
 /// <remarks>
-/// <para>
-/// <c>debugPrintfEXT</c> と <c>abortEXT</c> の 1 つ目の実引数は文字列のリテラルでなければならない (括弧で囲んだものも、定数の変数も書けない)。
-/// <c>abortEXT</c> の残りの実引数には、サンプラーなどの不透明な型、大きさの決まっていない配列、bool を含む構造体と配列、文字列を書けない。
-/// </para>
-/// <para>
-/// 文字列のリテラルのエスケープは、<c>\x</c> の後に 16 進数の桁が要り、<c>\8</c> と <c>\9</c> のような知らないエスケープは書けない。
-/// 数の型の値の作成 (<c>uint("foo")</c>) には文字列を渡せない。
-/// </para>
+/// glslang 16.6.0 の ParseHelper.cpp と Scan.cpp に基づく。
+/// 書式引数は括弧で囲んだ式や定数変数も対象外となる直接の文字列リテラルを要求する。
+/// <c>abortEXT</c> の追加引数の型と文字列のエスケープも検査する。
 /// </remarks>
 internal sealed class GlslStringArgumentAnalyzer : SemanticRuleAnalyzer
 {

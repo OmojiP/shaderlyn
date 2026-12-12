@@ -8,18 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、形の合わない値どうしの組み込みの演算子、浮動小数のビット演算・シフト、構造体の値への組み込みの演算子を検査する (SG0301)。条件の値 (SG0311) も見る。</summary>
+/// <summary>Slang の、形の合わない値どうしの組み込みの演算子、浮動小数のビット演算・シフト、構造体の値への組み込みの演算子を検査する (SG0301)。条件の値 (SG0311) も見る。</summary>
 /// <remarks>
-/// <para>
-/// Slang の組み込みの二項演算子 (算術・比較・ビット・シフト・<c>&amp;&amp;</c> / <c>||</c>) と複合代入は、スカラーでない値どうしなら形 (ベクトルの長さ、行列の行と列) が同じでなければならない
-/// (slangc 2026.19 の「no overload for '+' applicable to arguments of type (vector&lt;float,3&gt;, vector&lt;float,4&gt;)」)。
-/// HLSL は短い方に切り詰めて通すが、Slang は通さない。ベクトルと行列の組み合わせも誤りである (行列の積は <c>mul</c> で書く)。
-/// </para>
-/// <para>
-/// スカラーと 1 成分の値 (<c>float1</c>) は、どの形とも組める。型の分からない値、構成で型が変わる値、配列は見ない。
-/// 利用者が演算子を定義したファイル (<c>operator+</c> など) では、その演算子を見ない。
-/// <c>import glsl;</c> を書いたファイルの行列とベクトルの <c>*</c> は行列の積なので見ない。GLSL の書き方のファイル (#version のあるもの) も見ない。
-/// </para>
+/// 非スカラー同士では同じ形が必要。
+/// 単一成分とスカラーは他の形と組み合わせられる。
+/// 利用者定義演算子、構成依存・不明の型、配列、GLSL 形式、および <c>import glsl;</c> により行列積になる <c>*</c> は対象外。
 /// </remarks>
 internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
 {

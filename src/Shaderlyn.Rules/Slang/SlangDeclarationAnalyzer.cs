@@ -8,18 +8,9 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の変数の宣言の決まりを検査する (SG0102・SG0103・SG0316・SG0403)。</summary>
+/// <summary>Slang の変数宣言の修飾子、レジスタ、初期値、リソースの要素型と構造体フィールドを検査する。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item>SG0102: 関数の外の static の無い const の初期値つきの変数と constexpr の変数、初期値つきの uniform (slangc の E31224)、
-/// 局所変数の groupshared、構造体のフィールドの __ref / __constref (E31201)</item>
-/// <item>SG0103: register(…) の種類 (t・u・s・b) が資源の型と合わない (E31222)</item>
-/// <item>SG0316: static const の初期値の、uniform・定数バッファーのメンバー・関数の外の変数・利用者の関数とメソッドの呼び出し (E31226)</item>
-/// <item>SG0403: ParameterBlock・大きさを決めない配列・それを含む構造体の配列 (E30028)</item>
-/// <item>SG0405: テクスチャと型付きバッファーの要素の、行列・構造体・bool・資源の型 (E38029)</item>
-/// <item>SG0406: 構造体のフィールドの、参照の型 (Ref&lt;T&gt; など。E30030)</item>
-/// </list>
-/// GLSL の書き方のファイル (#version のあるもの) は、GLSL の決まりで読むので見ない。
+/// <c>#version</c> で GLSL として扱うファイルは対象外。
 /// </remarks>
 internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
 {

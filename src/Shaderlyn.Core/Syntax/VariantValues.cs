@@ -6,18 +6,8 @@ namespace Shaderlyn.Core.Syntax;
 
 /// <summary>値を持つシンボル (<c>QUALITY ∈ {0, 1, 2}</c>) を、値ごとの論理値のシンボル (値の条件) として表す。</summary>
 /// <remarks>
-/// <para>
-/// 値を持つシンボルは、「その値であること」を表すシンボルに落とす。
-/// このシンボルが表す「<c>QUALITY == 2</c> である」という条件を、値の条件と呼ぶ。
-/// <c>QUALITY</c> が 0 / 1 / 2 をとるなら、<c>QUALITY==0</c> / <c>QUALITY==1</c> / <c>QUALITY==2</c> の 3 つのシンボルを作り、
-/// 「ちょうど 1 つが成り立つ」組にする (<see cref="VariantGroup"/> の <c>RequiresOne</c>)。
-/// 条件の代数 (<see cref="SymbolCondition"/>) と制約の仕組み (<see cref="SymbolConstraints"/>) は、論理値のまま使える。
-/// </para>
-/// <para>
-/// Unreal のパーミュテーション (<c>SHADER_PERMUTATION_INT("QUALITY", 3)</c>) や、
-/// 独自エンジンが <c>-D QUALITY=2</c> の組を変えてコンパイルする構成がこの形になる。
-/// Unity のシンボルは値を持たない (定義されているか・いないか)。
-/// </para>
+/// <c>QUALITY</c> が 0・1・2 を取る場合は <c>QUALITY==0</c> などを作り、<see cref="VariantGroup"/> の <c>RequiresOne</c> でちょうど一つを選ぶ。
+/// この表現により、<see cref="SymbolCondition"/> と <see cref="SymbolConstraints"/> で整数の構成も扱える。
 /// </remarks>
 public static class VariantValues
 {

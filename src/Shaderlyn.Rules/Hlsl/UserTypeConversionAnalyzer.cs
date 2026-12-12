@@ -471,10 +471,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 要素の型を書くバッファー (<c>StructuredBuffer&lt;A&gt;</c>・<c>ConstantBuffer&lt;A&gt;</c> など) の仮引数に、
-    /// 要素の構造体が違うバッファーの変数を渡していないかを検査する。
-    /// </summary>
+    /// <summary>構造体の要素型が異なるバッファー間の引数変換を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="receiver">受け取る側。</param>
@@ -483,16 +480,10 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="reported">報告済みの位置。</param>
     /// <returns>報告したなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 要素の型が違えば別の型で、暗黙には変換されない (slangc 2026.19 の E30019。DXC 1.8 は <c>-HV 2018</c> でも誤りにする)。
-    /// 型の名前 (<see cref="TypeSyntax.Name"/>) には要素の型が入らないので、ほかの検査では同じ型に見える。
-    /// FXC (cs_5_0) は誤りにしないので、構造体の検査と同じく HLSL 2021 と Slang だけで見る。
-    /// </para>
-    /// <para>
-    /// どちらの要素も構造体の場合だけ見る。 派生した構造体のバッファーも、基底のバッファーへは入らない (DXC 1.8・slangc 2026.19)。
-    /// 数の要素 (<c>Texture2D&lt;float4&gt;</c> と <c>&lt;int4&gt;</c>) は、別名や 16 ビットの型の扱いで同じ型になることがあるので見ない。
-    /// 渡すのは、宣言が 1 つに決まる変数 (仮引数・局所変数・大域の変数) だけにする。
-    /// </para>
+    /// <see cref="TypeSyntax.Name"/> は要素型を含まないため個別に検査する。
+    /// HLSL 2021 と Slang で、宣言を一意に特定できる変数を対象とする。
+    /// 構造体の継承による変換も認めない。
+    /// 数値要素は別名や 16 ビット型の扱いが異なるため対象外。
     /// </remarks>
     private static bool CheckElementStruct(
         SyntaxTreeAnalysisContext context,

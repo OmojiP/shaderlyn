@@ -11,25 +11,10 @@ using Shaderlyn.Unreal;
 
 namespace Shaderlyn.Testing;
 
-/// <summary>自作ルールをシェーダーのソースへ当てて、出た指摘を取り出す。</summary>
+/// <summary>自作ルールをシェーダーソースに適用し、診断を返す。</summary>
 /// <remarks>
-/// <para>
-/// ルールを書いたら必ずテストを書く。
-/// 静的解析の誤検出は、そのルールだけでなくツール全体の信用を落とす。
-/// 「出ること」だけでなく「正しいコードに出ないこと」を必ず確かめること。
-/// </para>
-/// <para>
-/// Roslyn との違い。
-/// Roslyn では <c>Microsoft.CodeAnalysis.Testing</c> を使い、
-/// ソースへ <c>[|…|]</c> の印を書き込んで期待値と突き合わせる。
-/// 表明の形まで枠組みが決めるため、
-/// 「1 件も出ないこと」「メッセージの中身」のような素朴な確認が書きにくい。
-/// </para>
-/// <para>
-/// ここでは診断を返すだけにしてある。
-/// 表明は利用者のテスト基盤 (xUnit でも NUnit でも) で書けばよい。
-/// この型が引き受けるのは、セマンティックモデルの組み立てという間違えやすい手順だけである。
-/// </para>
+/// 構文木と意味モデルを組み立て、診断を返す。
+/// テストでは期待する診断と、正しいコードで診断が出ないことを確認できる。
 /// <example>
 /// <code>
 /// ImmutableArray&lt;Diagnostic&gt; diagnostics = new ShaderRuleVerifier(new MyAnalyzer())

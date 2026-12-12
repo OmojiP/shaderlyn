@@ -3,17 +3,12 @@ using System.Globalization;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>シェーダーのコンパイラの選び方が同じ、Unity のバージョンのまとまり。</summary>
+/// <summary>シェーダーコンパイラの選択規則が同じ Unity バージョンの区分。</summary>
 /// <remarks>
-/// <para>
-/// 2022.3 / 2023.2 / 6.0〜6.6 の実測で分かれたまとまりである。2023.2 / 6.1 / 6.2 は 6.0 / 6.3 と同じだった。
-/// </para>
-/// <list type="bullet">
-///   <item>2022.3: include ファイルの中の <c>#pragma use_dxc</c> / <c>require</c> も効く。<c>require inlineraytracing</c> を知らない</item>
-///   <item>2023.2〜6.3: include ファイルの中の指定は効かない。<c>require inlineraytracing</c> はコンパイルされない</item>
-///   <item>6.4〜6.5: <c>require inlineraytracing</c> が DXC になる</item>
-///   <item>6.6〜: DX11 と DX12 を分けて扱う (<c>use_dxc dx12</c>、Shader Compiler Backend の設定)。<c>require</c> が <c>never_use_dxc</c> に勝つ</item>
-/// </list>
+/// 2022.3 は取り込み先の pragma も有効で、<c>require inlineraytracing</c> は未認識。
+/// 2023.2〜6.3 では取り込み先の指定が無効で、<c>require inlineraytracing</c> の対象はコンパイルされない。
+/// 6.4〜6.5 は同機能で DXC を選択。
+/// 6.6 以降は DX11 と DX12 を分け、<c>require</c> が <c>never_use_dxc</c> に優先する。
 /// </remarks>
 public enum UnityVersionBand
 {

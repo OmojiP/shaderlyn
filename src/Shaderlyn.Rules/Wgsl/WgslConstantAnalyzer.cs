@@ -8,18 +8,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary> WGSL の定数式と、値の範囲を検査する。</summary>
+/// <summary>WGSL の定数式、数値の範囲、配列の添字とサイズ、条件の型を検査する。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item>WG0315: 型の範囲を超える数のリテラル (<c>0x80000000i</c>) と、負のシフトの量</item>
-/// <item>WG0336: 左の型のビットの幅以上のシフトの量 (<c>x &lt;&lt; 32</c>) と、定数式の演算のあふれ (<c>1i &lt;&lt; 31</c>)</item>
-/// <item>WG0308: <c>array&lt;T, N&gt;</c> の N が 0 以下か、整数でない</item>
-/// <item>WG0307: 範囲の外か負の定数の添字、整数でない添字</item>
-/// <item>WG0317: const の初期値と const_assert の条件の、実行時の値</item>
-/// <item>WG0311 / WG0337: const_assert の条件が bool でないか、偽。if・while・for・break if・select の条件が bool でない</item>
-/// <item>WG0303: subgroupBroadcast と quadBroadcast の呼び出しの番号が定数式でない</item>
-/// </list>
-/// naga 30 はどれもコンパイルの誤りにする。
+/// naga 30 のコンパイルエラーに基づく。
+/// 定数を要求する組み込み関数の引数も対象とする。
 /// </remarks>
 internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
 {

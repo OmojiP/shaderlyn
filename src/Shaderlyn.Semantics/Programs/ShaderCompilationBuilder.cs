@@ -949,24 +949,8 @@ internal static class ShaderCompilationBuilder
     /// <param name="merged">違いごとにキーワードを決めた突き合わせの結果。</param>
     /// <returns>どの 2 つのキーワードの違いも分かれていれば <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// まとめてよいのは、1 つずつ展開したときと解析の結果が変わらないキーワードだけである。
-    /// まとめた木で <c>_A</c> の違いを解析するとき、<c>_B</c> も有効になっている。
-    /// <c>_B</c> の違いが <c>_A</c> の違いの解析に関われば、「<c>_A</c> だけのときに壊れるコード」が
-    /// <c>_B</c> に隠されて見えなくなる (<c>_A</c> の中で使う名前を <c>_B</c> が宣言する、
-    /// 同じ関数の中で <c>_B</c> が <c>return</c> を足す、など)。
-    /// </para>
-    /// <para>
-    /// そこで次のどちらかがあれば、まとめを捨てて 1 つずつ展開し直す。
-    /// </para>
-    /// <list type="bullet">
-    ///   <item><description>2 つのキーワードの違いが、同じトップレベルの宣言 (関数・構造体・cbuffer など) の中にある</description></item>
-    ///   <item><description>一方の違いが宣言する名前が、もう一方の違いに現れる</description></item>
-    /// </list>
-    /// <para>
-    /// これを満たせば、あるキーワードの違いの解析に使われるものは、ほかのキーワードの違いの外にあり、
-    /// どちらの木でも同じである。
-    /// </para>
+    /// 同じトップレベル宣言内の差分、または一方の差分で宣言した名前が他方に現れる場合は、個別に再展開する。
+    /// まとめた構成だけで成立する名前解決などが、単独の構成の診断を隠すため。
     /// </remarks>
     private static bool AreSeparated(ConditionalMergeResult merged)
     {
@@ -1114,22 +1098,9 @@ internal static class ShaderCompilationBuilder
     /// <param name="constraints">宣言から分かる構成の制約。ヘッダの宣言も見たものを書き戻す。</param>
     /// <returns>足したものがあり、展開し直す価値があるかどうか。</returns>
     /// <remarks>
-    /// <para>
-    /// ヘッダの <c>#pragma</c> は、取り込んでみるまで分からない。
-    /// 共通の関数を <c>Common.hlsl</c> に切り出し、そこに <c>#pragma multi_compile</c> も置く書き方は珍しくない。
-    /// このブロックのテキストを読むだけでは、その宣言が見えない。
-    /// 見えないまま展開すると、ヘッダの <c>#ifdef</c> は既定の構成の側しか読まれず、
-    /// もう一方の側にあるコードは一度も検査されない。
-    /// </para>
-    /// <para>
-    /// 条件で見ていないシンボルを足しても、コードは 1 行も変わらない。
-    /// 展開をもう 1 度行うのは、ヘッダが宣言したシンボルの <c>#ifdef</c> が実際にある場合だけにする。
-    /// Unity 同梱のヘッダはほとんど宣言を持たないので、ふだんはここで止まる。
-    /// </para>
-    /// <para>
-    /// 制約も宣言から拾い直す。同じ行に並べたシンボルを同時に定義された形で並べてしまうと、
-    /// 実在しない構成のコードを検査することになる。
-    /// </para>
+    /// ヘッダの <c>#pragma</c> は初回の前処理で判明する。
+    /// そこで宣言したシンボルが実際に条件で参照される場合だけ再展開する。
+    /// 宣言の排他制約も再取得し、実在しない構成を避ける。
     /// </remarks>
     private static bool TryAddIncludedSymbols(
         ShaderSyntaxTree tree,
@@ -1384,16 +1355,9 @@ internal static class ShaderCompilationBuilder
     /// <param name="constraints">宣言から分かる構成の制約。</param>
     /// <returns>替えたマクロ。</returns>
     /// <remarks>
-    /// <para>
-    /// 値の条件どうしの制約は、片方の値を決めるともう片方の値も決めることがある。
-    /// Unreal の TSRDecimateHistory.usf の <c>DIM_16BIT_VALU</c> は、<c>CFLAG_AllowRealTypes</c> (<c>PLATFORM_SUPPORTS_REAL_TYPES</c>) が 0 なら 1 にならない (<c>exclude</c>)。
-    /// <c>DIM_16BIT_VALU==1</c> の構成を既定の値 0 のまま解析すると、実在しない構成になる。その木の構成の条件が「決して成り立たない」になり、
-    /// 中の宣言と使用の条件を照らせず、値ごとに複製した宣言の別の側を参照して、型を変換できないと報告していた (CF0410)。
-    /// </para>
-    /// <para>
-    /// 替える値は、制約に現れる同じ名前の値の条件から選ぶ。有効にしたどのシンボルとも同時に成り立たないものは選ばない。
-    /// 選べなければ替えない (今までどおり)。
-    /// </para>
+    /// 制約から同じ名前の候補値を列挙し、有効化したシンボルすべてと両立する値だけを選ぶ。
+    /// 候補がなければ元の値を返す。
+    /// 既定値と両立しないままだと、実在しない構成で型や宣言を検査してしまう。
     /// </remarks>
     private static ImmutableDictionary<string, string> ResolveExcludedValues(
         ImmutableDictionary<string, string> macros,

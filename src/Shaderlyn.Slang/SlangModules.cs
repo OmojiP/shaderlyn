@@ -6,22 +6,11 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Slang;
 
-/// <summary> <c>import</c> で取り込むモジュールを探して読み、その宣言をファイルから見えるようにする。</summary>
+/// <summary>Slang のモジュールを解決し、解析用に宣言を取り込む。</summary>
 /// <remarks>
-/// <para>
-/// Slang のモジュールは、<c>#include</c> と違ってプリプロセッサの状態 (マクロ) を共有しない。
-/// そこで、モジュールのファイルをそれぞれ単独でプリプロセスし、そのトークンをファイルのトークンの前に置く。
-/// 構文解析は、取り込んだヘッダと同じく、ほかのファイルのトークンとして読む (関数の本体は読まず、宣言だけを使う)。
-/// </para>
-/// <para>
-/// 読むもの: <c>import a.b;</c> と <c>__exported import a.b;</c> (<c>a/b.slang</c>。名前の <c>_</c> を <c>-</c> にしたファイルも探す)、
-/// <c>import "path.slang";</c>、<c>__include a;</c> と <c>implementing a;</c> (同じモジュールのほかの部分)。
-/// 取り込んだモジュールの取り込みも、たどって読む (Slang はそれを公開しないこともあるが、名前が見えないことを根拠にする検査を誤らせないため、多めに見せる。見えない名前の使用は、SlangImportScopeAnalyzer が報告する)。
-/// </para>
-/// <para>
-/// 見つからないモジュールは、解決できない取り込みとして伝える (<see cref="PreprocessResult.UnresolvedIncludes"/>)。
-/// そのファイルでは、宣言が存在しないことを根拠にする検査が働かない。
-/// </para>
+/// モジュールはマクロ状態を共有しないため個別に前処理する。
+/// 名前の解決では推移的に取り込んだ宣言も候補とし、コンパイラとの可視性の差は専用の規則で検査する。
+/// 未解決のモジュールは <see cref="PreprocessResult.UnresolvedIncludes"/> に記録する。
 /// </remarks>
 internal static class SlangModules
 {

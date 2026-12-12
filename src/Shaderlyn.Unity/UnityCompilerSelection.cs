@@ -8,26 +8,15 @@ namespace Shaderlyn.Unity;
 
 /// <summary>Unity が、パス (コンピュートシェーダーはカーネル) を API ごとにどのコンパイラでコンパイルするかを決める。</summary>
 /// <remarks>
-/// <para>
-/// 規則は Unity 2022.3〜6.6 の実測 (DX12 / DX11 / Vulkan、<c>.shader</c> と <c>.compute</c>) から作った。
-/// </para>
-/// <list type="bullet">
-///   <item>既定は FXC。DXC で失敗しても FXC には戻らない</item>
-///   <item>DXC は全バージョン・全 API で HLSL 2018。単体の DXC と違い、<c>sampler2D</c> / <c>tex2D</c> / <c>sampler_state</c> を受け付ける</item>
-///   <item><c>#pragma use_dxc</c> (API の指定で対象を絞る)、DXC が要る <c>#pragma require</c> で DXC になる</item>
-///   <item><c>multi_compile</c> の <c>UNITY_DEVICE_SUPPORTS_NATIVE_16BIT</c> / <c>INLINE_RAY_TRACING</c> は、キーワードが有効な構成だけ DXC。
-///         <c>WAVE_ANY</c> / <c>WAVE_8</c>〜<c>128</c> はコンピュートシェーダーでだけ DXC</item>
-///   <item>DXC になるシェーダーは DX11 では使えない。6.5 以前は DX11 と DX12 が同じ扱いで、API 指定の無い <c>use_dxc</c> は DX11 も DXC にする</item>
-///   <item><c>never_use_dxc</c> は 6.5 以前は <c>require</c> に勝ち、6.6 からは負ける</item>
-/// </list>
-/// <para>
-/// 読む <c>#pragma</c> は、コードブロック (と <c>HLSLINCLUDE</c>) に直接書いたものだけである。
-/// 2023.2 以降は include ファイルの中の指定が効かない。2022.3 では効くが、ここでは読まない。
-/// </para>
-/// <para>
-/// Unity のバージョンが分からなければ、どのまとまりの結果も並べる。
-/// まとまりで結果が変わるコンパイル先には、そのまとまりを理由に添える。
-/// </para>
+/// Unity 2022.3〜6.6 の DX11・DX12・Vulkan の実測に基づく。
+/// 既定は FXC。
+/// DXC で失敗しても FXC に戻らない。
+/// Unity の DXC は HLSL 2018 と旧式のサンプラー構文を受理する。
+/// <c>use_dxc</c>・<c>require</c> とキーワードで DXC を選び、ウェーブ系キーワードはコンピュートシェーダーに限り選択に使用する。
+/// バージョンごとの差は <see cref="UnityVersionBand"/> を参照。
+/// コードブロックと <c>HLSLINCLUDE</c> に直接記述された <c>#pragma</c> を扱う。
+/// 2022.3 で有効な取り込み先の指定もここでは評価しない。
+/// バージョン不明なら区分ごとの結果と該当理由を返す。
 /// </remarks>
 public static class UnityCompilerSelection
 {

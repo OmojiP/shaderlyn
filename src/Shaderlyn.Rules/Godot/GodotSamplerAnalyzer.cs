@@ -7,18 +7,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary> Godot シェーダー言語の、利用者の関数のサンプラーの仮引数に渡したテクスチャの食い違いを検査する (GD0334)。</summary>
+/// <summary>Godot の利用者定義関数で、同じサンプラー仮引数に渡すテクスチャの設定の不一致を検査する (GD0334)。</summary>
 /// <remarks>
-/// <para>
-/// Godot 4.7.2 は、サンプラーの仮引数ごとに、最初に渡した uniform のフィルター・繰り返し・ヒント (<c>hint_screen_texture</c>・
-/// <c>hint_depth_texture</c>・<c>hint_normal_roughness_texture</c> だけ) か、組み込みのテクスチャの名前を覚える
-/// (<c>_propagate_function_call_sampler_uniform_settings</c>)。同じ仮引数に設定の違う uniform を渡すか、uniform と組み込みを混ぜるか、
-/// 違う組み込みを渡すと誤りである。関数の仮引数をそのまま別の関数に渡したものは、渡した先の仮引数にもたどる。
-/// 呼び出しは、関数を書いた順、式の中では内側から左の順に調べる。
-/// </para>
-/// <para>
-/// <c>RADIANCE</c> (<c>sky</c>) は利用者の関数に渡せない。
-/// </para>
+/// Godot 4.7.2 の <c>_propagate_function_call_sampler_uniform_settings</c> に基づき、最初の呼び出しのフィルター・繰り返し・ヒントまたは組み込みテクスチャ名で比較する。
+/// 仮引数の転送先も、関数の宣言順と式の評価順に調べる。
 /// </remarks>
 internal sealed class GodotSamplerAnalyzer : SemanticRuleAnalyzer
 {

@@ -83,16 +83,9 @@ public sealed record PreprocessorOptions
 
     /// <summary>取り込んだファイルの <c>#pragma</c> を呼び出し側へ伝える取り込みの指令。<see langword="null"/> (既定) なら、どの取り込みも伝える。</summary>
     /// <remarks>
-    /// <para>
-    /// Unity 2023.2 以降は、<c>#include_with_pragmas</c> で取り込んだファイルの <c>#pragma</c> だけを使い、
-    /// <c>#include</c> で取り込んだファイルの <c>#pragma</c> は無視する ("unknown pragma ignored")。
-    /// 伝えるかどうかは、解析しているファイルからその指令だけでたどれるかで決まる
-    /// (<c>#include_with_pragmas</c> の先の <c>#include</c> の先も、<c>#include</c> の先の <c>#include_with_pragmas</c> の先も伝えない)。
-    /// 2022.3 は、どの取り込みの <c>#pragma</c> も使う。2022.3 / 2023.2〜6.6 で確かめた。
-    /// </para>
-    /// <para>
-    /// 伝えない <c>#pragma</c> は <see cref="PreprocessResult.Pragmas"/> に入れず、<see cref="PreprocessResult.IgnoredPragmas"/> に入れる。
-    /// </para>
+    /// Unity 2023.2 以降では、起点から <c>#include_with_pragmas</c> だけをたどって到達したファイルの <c>#pragma</c> を反映する。
+    /// 2022.3 では通常の <c>#include</c> も対象。
+    /// 反映しないものは <see cref="PreprocessResult.IgnoredPragmas"/> に記録する。
     /// </remarks>
     public ImmutableHashSet<string>? PragmaIncludeDirectives { get; init; }
 
@@ -141,22 +134,9 @@ public sealed record PreprocessorOptions
 
     /// <summary>並べてよい領域の位置。<see langword="null"/> なら展開しながら決める。</summary>
     /// <remarks>
-    /// <para>
-    /// バリアントは、既定の構成が並べた領域だけを並べる。
-    /// 並べてよいかはマクロの状態にも依存するため (<c>CallsConfigurationDependentMacro</c>)、
-    /// 構成が違えば判断も変わりうる。変わると、既定の木とバリアントの違いが
-    /// 「そのシンボルで変わる部分」だけではなくなり、突き合わせが無関係な条件を付ける。
-    /// </para>
-    /// <para>
-    /// 取り込んだヘッダの領域も含める。
-    /// 並べるかの判断はマクロの状態で決まるので、ヘッダの中でも構成ごとに食い違いうる。
-    /// 既定の構成が並べなかった領域をバリアントが並べると、その中身はバリアントの木にしか無いことになり、
-    /// 有効にしたキーワードとは関係の無い条件が付く。
-    /// </para>
-    /// <para>
-    /// 位置は <c>#if</c> 系の指令名のトークンの、ファイルと開始位置である
-    /// (<c>PreprocessResult.MergedRegions</c>)。
-    /// </para>
+    /// バリアントではヘッダも含め、既定の構成と同じ領域だけを並べる。
+    /// マクロの状態によって判断が変わると、構文木の比較が無関係な条件を付けるため。
+    /// 位置は <c>#if</c> 系の指令名のファイルと開始位置 (<c>PreprocessResult.MergedRegions</c>)。
     /// </remarks>
     public MergedRegionSet? MergeOnlyRegions { get; init; }
 

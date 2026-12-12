@@ -8,20 +8,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 大きさを書かなければならない配列を検査する (GL0402)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>arraySizeRequiredCheck</c>・<c>structArrayCheck</c>・<c>arraySizesCheck</c> を移したもの。
-/// </summary>
+/// <summary>サイズの指定が必要な GLSL の配列を検査する (GL0402)。</summary>
 /// <remarks>
-/// <para>
-/// どのプロファイルでも、関数の戻り値と仮引数の配列、構造体のメンバーの配列には大きさが要る。
-/// 初期化子の無い配列の配列は、一番外側の次元しか大きさを省けない。
-/// </para>
-/// <para>
-/// ES では、初期化子の無い変数とブロック (のメンバーとインスタンス) の配列に大きさが要る。
-/// 例外は、ジオメトリ・テッセレーション・メッシュのシェーダーの入力と出力の配列 (3.20 か拡張から)、buffer のブロックの最後のメンバー、
-/// <c>GL_EXT_uniform_buffer_unsized_array</c> を有効にしたときの uniform のブロックの最後のメンバー。
-/// </para>
+/// glslang 16.6.0 の <c>arraySizeRequiredCheck</c>、<c>structArrayCheck</c>、<c>arraySizesCheck</c> に基づく。
+/// 初期化子なしで多次元配列のサイズを省略できるのは外側の次元だけ。
+/// ES の変数・ブロックには、ステージ入出力やバッファ末尾などを除き、サイズ指定が必要。
 /// </remarks>
 internal sealed class GlslArraySizeAnalyzer : SemanticRuleAnalyzer
 {

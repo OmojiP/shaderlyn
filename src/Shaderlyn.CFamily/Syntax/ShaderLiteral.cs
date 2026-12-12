@@ -109,28 +109,12 @@ public static class ShaderLiteral
         return token.Kind == ShaderSyntaxKind.NumericLiteralToken ? Split(token.Text).Suffix : string.Empty;
     }
 
-    /// <summary>数値リテラルと文字リテラルの型名を求める。</summary>
+    /// <summary>数値リテラルと文字リテラルの型名を取得する。</summary>
     /// <returns>型名。数値リテラルでも文字リテラルでもない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 接尾辞が付いていればそれに従う。付いていなければ、
-    /// 小数点や指数を持つものを <c>float</c>、それ以外を <c>int</c> とする。
-    /// </para>
-    /// <para>
-    /// 文字リテラル (<c>'r'</c>) は <c>uint</c> である。
-    /// C の <c>int</c> とは違う。fxc (X3017: cannot convert from 'uint') と
-    /// DXC (rvalue of type 'unsigned int') のどちらも <c>uint</c> と答えることを確かめた。
-    /// HDRP のデバッグ表示は画面に文字を描くためにこれを多用しており、
-    /// 型を答えないと、その引数を含む式が軒並み検査されなかった。
-    /// </para>
-    /// <para>
-    /// 接尾辞の無いリテラルの型は、厳密にはその場の文脈で決まる。
-    /// DXC は「リテラル float」という中間の型を持ち、
-    /// <c>half</c> を受け取る所へ渡せば <c>half</c> として振る舞う。
-    /// ここで <c>float</c> と答えるのは、その中間の型を最も広く言い換えたものである。
-    /// 暗黙の変換の判定 (<c>HlslConversion</c>) は基底型の違いを見ないため、
-    /// この答えで <c>half</c> への代入が誤りになることはない。
-    /// </para>
+    /// 文字リテラルは FXC・DXC の結果に従い <c>uint</c> とする。
+    /// 数値リテラルは接尾辞を優先する。
+    /// 接尾辞のない小数・指数表記は、文脈で型が決まる DXC のリテラル型を <c>float</c> として表す。
     /// </remarks>
     public static string? GetTypeName(ShaderSyntaxToken token)
     {

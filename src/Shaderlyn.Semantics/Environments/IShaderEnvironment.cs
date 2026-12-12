@@ -114,17 +114,9 @@ public interface IShaderEnvironment
     /// <param name="path"><c>#include</c> に書かれたパス。</param>
     /// <returns>宣言しうる関数の名前。関数を宣言しないなら空。分からなければ <see langword="null"/> (既定)。</returns>
     /// <remarks>
-    /// <para>
-    /// ビルドのときに生成されるファイルには、書かれるものがエンジンの C++ で決まっているものがある。
-    /// Unreal の uniform buffer の宣言 (<c>/Engine/Generated/GeneratedUniformBuffers.ush</c> と
-    /// <c>/Engine/Generated/UniformBuffers/…</c>) は cbuffer と構造体だけで、関数を宣言しない。
-    /// <c>GeneratedInstancedStereo.ush</c> が宣言する関数は <c>GetPrimaryView</c> などの 3 つに決まっている。
-    /// </para>
-    /// <para>
-    /// これらが解決できなくても、ほかの名前の関数の多重定義は欠けていない。
-    /// 呼び出しを多重定義と照らす検査 (CF0401 / CF0402) は、その名前の多重定義が欠けていない限り続ける
-    /// (<see cref="ShaderCompilation.MayLackOverloadsOf(string)"/>)。
-    /// </para>
+    /// 生成ヘッダの内容がエンジンの C++ で決まる場合は、宣言する名前を限定できる。
+    /// 例えば Unreal の uniform buffer ヘッダは関数を含まない。
+    /// この情報により、該当する名前の多重定義を欠く可能性がない場合は呼び出しの検査を続けられる (<see cref="ShaderCompilation.MayLackOverloadsOf(string)"/>)。
     /// </remarks>
     ImmutableArray<string>? GetFunctionsDeclaredIn(string path) => null;
 

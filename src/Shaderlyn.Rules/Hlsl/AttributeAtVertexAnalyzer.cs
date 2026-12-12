@@ -10,24 +10,14 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// <c>GetAttributeAtVertex(value, i)</c> の value が、補間しない頂点の入力でないものを報告する (HLSL は HL0355、Slang は SG0364)。
-/// </summary>
+/// <summary><c>GetAttributeAtVertex(value, i)</c> の value が、補間しない頂点の入力でないものを報告する (HLSL は HL0355、Slang は SG0364)。</summary>
 /// <remarks>
-/// <para>
-/// 誤りになる条件は、DXC 1.8 (ps_6_1) と slangc 2026.19 (-target spirv) にコンパイルさせて決めた (2026-11-24)。コンパイラで条件が違うので、規則を分けている。
-/// </para>
-/// <list type="table">
-/// <item><term>nointerpolation のない入力の仮引数・構造体のフィールド</term><description>DXC は型によらず誤り。slangc はスカラーの値だけ誤り (ベクトルは通す)</description></item>
-/// <item><term>入力を入れた局所変数</term><description>DXC は通す。slangc は誤り (E39027)</description></item>
-/// <item><term>グローバル変数</term><description>どちらも誤り</description></item>
-/// <item><term>入力のベクトルの成分 (<c>c.x</c>)</term><description>slangc は誤り。DXC は見ない</description></item>
-/// </list>
-/// <para>
-/// ピクセルシェーダーのエントリポイントの本体に直接書いた呼び出しだけを見る。ほかの関数の仮引数を渡す呼び出しは、
-/// DXC は展開してから判断し、slangc は落ちる (E99997) ので見ない。FXC はこの関数を持たないので、HLSL は DXC でコンパイルする場合だけ見る。
-/// Slang の <c>pervertex</c> は <c>nointerpolation</c> と同じに扱う。
-/// </para>
+/// DXC 1.8 (ps_6_1) と slangc 2026.19 (-target spirv) の実測に基づく。
+/// DXC は補間ありの入力を型によらず拒否し、slangc はスカラーだけを拒否する。
+/// 局所変数経由の入力は DXC が受理し、slangc は拒否する。
+/// どちらもグローバル変数は拒否し、ベクトル成分は slangc だけが報告する。
+/// 検査はピクセルシェーダーのエントリポイントに直接書いた呼び出しに限る。
+/// Slang の <c>pervertex</c> は <c>nointerpolation</c> と同様に扱う。
 /// </remarks>
 internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
 {

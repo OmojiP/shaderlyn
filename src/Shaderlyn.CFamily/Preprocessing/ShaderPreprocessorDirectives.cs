@@ -670,14 +670,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="read">読んだ条件。</param>
     /// <returns>必ず成り立つなら <see langword="true"/>、決して成り立たないなら <see langword="false"/>。どちらでもなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 外側の並べた分岐の条件の下で値が決まる条件は、構成で変わる条件として扱わない。
-    /// Unreal の GeometryCollectionVertexFactory.ush は、頂点ファクトリ 2 の分岐の中で取り込まれ、
-    /// <c>#if MANUAL_VERTEX_FETCH</c> の両方の分岐でマクロを書き分ける。<c>MANUAL_VERTEX_FETCH</c> は頂点ファクトリごとに定義が違うので、
-    /// 条件にはほかの頂点ファクトリの値も現れるが、この分岐の中では 1 に決まっている。
-    /// 以前は構成で変わる領域としてマクロの定義を理由に並べず (RegionDefinesMacros)、頂点ファクトリを値ごとの構成に展開し直していた。
-    /// </para>
-    /// <para>決まった分岐だけを読む (構成によらない条件と同じ)。</para>
+    /// 外側の分岐の制約で値が確定したら、その分岐だけを解析する。
+    /// これにより定義を書き換える内側の領域が、構成別の再展開を引き起こすのを避ける。
     /// </remarks>
     private bool? DecideUnderEnclosing(SymbolCondition? read)
     {
@@ -700,11 +694,8 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>構成によらない条件の行のキーワードを、扱い済みとして数える。マクロの本体を通して参照するキーワードも含める。</summary>
     /// <param name="line">条件式の行。</param>
     /// <remarks>
-    /// どの構成でも同じ分岐を通るので、それらのキーワードは構成ごとに展開し直さなくてよい。
-    /// 本体を通して参照するキーワードを数えないと、<c>#define INTRINSICS (PIXEL_PROGRAMMABLE &amp;&amp; 0)</c> の <c>#if INTRINSICS</c> のために、
-    /// <c>PIXEL_PROGRAMMABLE</c> を有効にした構成を作っていた。
-    /// 値を持つシンボルは、名前を値の条件 (<c>QUALITY==1</c> など) に直して数える。名前のままでは並べる対象と一致せず、
-    /// <c>#if USE_ROUGH_REFRACTION &amp;&amp; SUBSTRATE_ENABLED</c> (SUBSTRATE_ENABLED は 0) のために、値ごとの構成を作っていた (Unreal の DistortApplyScreenPS.usf)。
+    /// 現在の条件式で分岐が固定されるキーワードは、マクロ経由の参照も含めて構成別の再展開から除く。
+    /// 値を持つシンボルは <c>QUALITY==1</c> のような条件名に変換し、構成候補と同じ表記にする。
     /// </remarks>
     private void AddStaticLineSymbols(ImmutableArray<ShaderSyntaxToken> line)
     {
@@ -1163,15 +1154,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="regionSymbols">並べようとしている領域と、囲む並べた領域の条件が見ているシンボル。求められなければ <see langword="null"/>。</param>
     /// <returns>現れるか、判断できなければ <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 複製は、ヘッダの定義の記録から定義を選ぶ。記録の条件は並べた分岐の条件だけで書くので、並べなかった領域で選んだ定義は区別できない (<see cref="_unmergedChoiceSymbols"/>)。
-    /// </para>
-    /// <para>
-    /// URP の GlobalIllumination.hlsl は、<c>#if defined(DEBUG_DISPLAY)</c> の中で取り込まれ、<c>#elif defined(DYNAMICLIGHTMAP_ON)</c> などで <c>SAMPLE_GI</c> の引数の数を変える。
-    /// その領域を並べないと、記録には既定の分岐の 3 個の引数の定義しか残らない。それでも複製で補えるとして、Debugging3D.hlsl の
-    /// <c>#elif defined(DYNAMICLIGHTMAP_ON)</c> で 4 個の引数で呼ぶ領域を並べ、引数の個数が一致しないと報告していた (CF0002)。
-    /// 以前は、別のマクロの使用で <c>DEBUG_DISPLAY</c> を並べ直していたので表に出なかった。
-    /// </para>
+    /// ヘッダの記録は並べた分岐の条件しか保持しない。
+    /// 並べなかった領域で選んだ定義が、今の領域の条件でも変わる場合は、その記録から巻き上げ用の定義を選べない。
     /// </remarks>
     private bool ChoiceOverlaps(string name, HashSet<string>? regionSymbols)
     {
@@ -1715,16 +1699,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="reading">読み方。</param>
     /// <returns>本体の条件。この形でなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 条件の中のマクロは展開してから評価する。展開から出てきた <c>defined</c> も評価する (fxc・DXC と同じ)。
-    /// HDRP の LayeredLitData.hlsl は <c>LAYERS_HEIGHTMAP_ENABLE</c> の本体に、層のキーワードの <c>defined</c> と <c>_LAYER_COUNT &gt; 2</c> を書き、
-    /// <c>#if LAYERS_HEIGHTMAP_ENABLE</c> と使用する。以前は条件を解析できないとして並べなかった。
-    /// </para>
-    /// <para>
-    /// 対象は、どの構成でも同じ本体で定義されているオブジェクト形式のマクロに限る。本体がキーワードを参照していてもよい (それを条件として解析する)。
-    /// 条件付きで書き分けたマクロは、定義ごとに値を読み取る (<see cref="ReadMacroValueAtom"/>)。
-    /// 比較の左辺 (<c>LEVEL &gt; 2</c>) は値として解析するので、ここでは扱わない。
-    /// </para>
+    /// 全構成で本体が同じオブジェクト形式のマクロを対象にし、展開で現れた <c>defined</c> も評価する。
+    /// 条件付きの定義や比較式の左辺は値として解析する (<see cref="ReadMacroValueAtom"/>)。
     /// </remarks>
     private SymbolCondition? ReadMacroBodyCondition(ImmutableArray<ShaderSyntaxToken> line, ref int index, ConditionReading reading)
     {
@@ -1854,10 +1830,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="reading">読み方。</param>
     /// <returns>本体の条件。条件として解析できなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// HDRP の TemporalAntiAliasing.shader は、品質のキーワードごとに
-    /// <c>#define VELOCITY_REJECTION (defined(ENABLE_MV_REJECTION) &amp;&amp; 0)</c> と <c>#define VELOCITY_REJECTION defined(ENABLE_MV_REJECTION)</c> を書き分け、
-    /// <c>#if VELOCITY_REJECTION</c> で使用する。定義の条件と本体の条件の積を合わせると、分岐が通る構成 (高品質かつ <c>ENABLE_MV_REJECTION</c>) が決まる。
-    /// 以前は条件を解析できないとして並べず、品質と <c>ENABLE_MV_REJECTION</c> を別々の構成で展開したので、両方が有効な分岐はどの木にも載らなかった。
+    /// 呼び出し側は定義が有効な条件と本体の条件を掛け合わせ、すべての定義の結果の和を取る。
+    /// これにより、定義の選択と本体の評価に異なるキーワードが必要な構成も扱える。
     /// </remarks>
     private SymbolCondition? ReadDefinitionBodyCondition(MacroDefinition definition, ConditionReading reading)
     {

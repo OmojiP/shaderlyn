@@ -26,26 +26,14 @@ public sealed record UnrealShaderRegistration(
 
 /// <summary>C++ のシェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など) を読み書きする。</summary>
 /// <remarks>
-/// <para>
-/// 登録から、<c>.usf</c> ごとのエントリポイントとステージが分かる。
-/// 設定の <c>units:</c> に書かなくても、エンジンが実際にコンパイルする単位で解析できる。
-/// </para>
-/// <para>
-/// 読むのは次の 3 つの形である (UE 5.5 のエンジンとプラグインで約 1800 件)。
-/// </para>
+/// 登録から <c>.usf</c> のエントリポイントとステージを取得し、<c>--unreal-generate</c> で <see cref="FileName"/> に保存する。
+/// 解析ごとに C++ を走査しないため。
+/// パスを定義内に隠すラッパーマクロは読み取れず、その名前と件数を報告する。
 /// <code>
 /// IMPLEMENT_GLOBAL_SHADER(FClass, "/Engine/Private/X.usf", "MainCS", SF_Compute);
 /// IMPLEMENT_SHADER_TYPE(, FClass, TEXT("/Engine/Private/X.usf"), TEXT("Main"), SF_Pixel);
 /// IMPLEMENT_MATERIAL_SHADER_TYPE(, FClass, TEXT("/Engine/Private/X.usf"), TEXT("MainVS"), SF_Vertex);
 /// </code>
-/// <para>
-/// これらを包んだ独自のマクロ (<c>IMPLEMENT_SLATE_PIXELSHADER_TYPE</c> など) は読めない。パスがマクロの定義の中にあるためである。
-/// 読めなかったマクロは名前と数を伝える (<see cref="UnrealUniformBufferGeneration.UnreadShaderRegistrations"/>)。
-/// </para>
-/// <para>
-/// 生成 (<c>--unreal-generate</c>) のときに読んで <see cref="FileName"/> に書き出し、解析はそれを読む。
-/// エンジンの C++ は数万ファイルあり、解析のたびに読むと遅いためである。
-/// </para>
 /// </remarks>
 public static partial class UnrealShaderRegistrations
 {

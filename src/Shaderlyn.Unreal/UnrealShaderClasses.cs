@@ -2107,13 +2107,8 @@ public static partial class UnrealShaderClasses
         /// <param name="environments">組ごとの定義 (組ごとに評価しなければ 1 つ)。</param>
         /// <returns>どの組でも同時に 0 でない値にならない、定義の名前の組。</returns>
         /// <remarks>
-        /// <para>
-        /// エンジンが 1 つの変数から決める定義を、別々に決まらない定義として書き出すと、同時に定義される構成を作る。
-        /// MobileBasePassRendering.h は、<c>MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING</c> と <c>…_PROGRAMMABLE_BLENDING</c> を、
-        /// どちらも <c>TranslucentColorTransmittanceMode == EMobileTranslucentColorTransmittanceMode::… ? 1u : 0u</c> で定義する。
-        /// 以前は両方が有効な構成を解析し、MobileBasePassPixelShader.usf の両方の分岐の <c>OutColor</c> を二重の宣言と報告していた (CF0314)。
-        /// </para>
-        /// <para>組ごとに評価したときは、どの組でも、その組が排他を記録しているか、どちらかの定義の値が 0 である組だけを残す。</para>
+        /// 同じ式の異なる比較結果を独立のマクロとすると、実在しない構成を作る。
+        /// 各組で排他が記録されているか、どちらかの定義が 0 の場合だけ、その制約を残す。
         /// </remarks>
         private static List<KeyValuePair<string, string>> ComparisonExclusions(IReadOnlyList<Environment> environments)
         {
@@ -2734,15 +2729,8 @@ public static partial class UnrealShaderClasses
         /// <summary>エンジンがどのシェーダーにも定義するマクロを求める。<c>GlobalBeginCompileShader</c> を実行し、値が決まったものだけを返す。</summary>
         /// <returns>マクロの名前から値。</returns>
         /// <remarks>
-        /// <para>
-        /// エンジンは、プロジェクトの設定 (コンソール変数) とプラットフォームの設定から、どのシェーダーにもマクロを定義する
-        /// (<c>SUBSTRATE_ENABLED</c>、<c>USE_HAIR_TRIANGLE_STRIP</c> など)。シェーダーは、無ければ <c>#error</c> にすることが多い
-        /// (<c>Substrate.ush</c> の <c>#ifndef SUBSTRATE_ENABLED</c>)。
-        /// </para>
-        /// <para>
-        /// ステージやシェーダーの種類で変わるもの (<c>PIXELSHADER</c> など) は、条件が決まらないので値が決まらず、返さない。
-        /// <c>#</c> で始まる値 (<c>COMPILER_DEFINE</c> の <c>#define</c>) は、マクロにすると読み取りが崩れるので返さない。
-        /// </para>
+        /// プロジェクトとプラットフォームの設定から <c>GlobalBeginCompileShader</c> を評価する。
+        /// ステージやシェーダーの種類に依存して値が決まらない定義と、マクロとして展開できない <c>#</c> 始まりの値は除外する。
         /// </remarks>
         public ImmutableSortedDictionary<string, string> EvaluateGlobalDefines()
         {
@@ -2934,10 +2922,8 @@ public static partial class UnrealShaderClasses
 
         /// <summary><c>Parameters.VertexFactoryType</c> (<c>.</c> でも <c>-&gt;</c> でも) を、1 つの名前に置き換える (<see cref="VertexFactoryIdentifier"/>)。</summary>
         /// <remarks>
-        /// 呼び出し先では、仮引数を実引数で置き換えて括弧で囲む (<c>(Parameters).VertexFactoryType</c>。<see cref="Substitute"/>)。その形も置き換える。
-        /// 以前は名前の直後の <c>.</c> だけを見ていた。FInstancedStaticMeshVertexFactory と FSplineMeshVertexFactory は
-        /// FLocalVertexFactory::ModifyCompilationEnvironment を呼び出して <c>VF_SUPPORTS_PRIMITIVE_SCENE_DATA</c> を定義するが、その値が決まらず生成物に書かなかった。
-        /// シェーダーは 0 として読み、レイトレーシングのヒットシェーダーで <c>#error "HGS requires GPU Scene support"</c> に到達していた (CF0104)。
+        /// 仮引数を実引数で置き換えると <c>(Parameters).VertexFactoryType</c> になる (<see cref="Substitute"/>)。
+        /// 括弧付きも認識し、呼び出し先の C++ で設定される頂点ファクトリ別のマクロを取得できるようにする。
         /// </remarks>
         private static ShaderSyntaxToken[] ReplaceVertexFactoryType(ShaderSyntaxToken[] tokens)
         {

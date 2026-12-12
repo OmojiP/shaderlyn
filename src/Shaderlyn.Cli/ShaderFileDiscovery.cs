@@ -16,21 +16,11 @@ internal static class ShaderFileDiscovery
     private static readonly ImmutableHashSet<string> AlwaysPrunedDirectories =
         ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, "obj", "bin", ".git", "node_modules");
 
-    /// <summary> Unity プロジェクトルート直下にある場合にのみ走査から除外するフォルダー名。</summary>
+    /// <summary>Unity プロジェクトルート直下にある場合にのみ走査から除外するフォルダー名。</summary>
     /// <remarks>
-    /// <para>
-    /// <c>Library/PackageCache</c> には URP など Unity 公式パッケージのシェーダーが大量にあり、
-    /// 利用者が書いたコードではないため指摘しても直しようがない。
-    /// また数万ファイル規模になるため、走査するだけで解析時間が桁違いに伸びる。
-    /// これらは include の解決先としては参照するが、解析の起点にはしない。
-    /// </para>
-    /// <para>
-    /// フォルダー名だけで判定してはならない。
-    /// パスのどこかに <c>Temp</c> や <c>Library</c> という語が含まれるだけで除外すると、
-    /// 利用者が同名のフォルダーに置いたシェーダーが、何も伝えられずにスキップされる。
-    /// 「検査したつもりで何も検査していない」状態はリンタとして最悪の失敗であるため、
-    /// 兄弟に <c>Assets</c> が存在するか (= Unity プロジェクトルート直下か) を確認する。
-    /// </para>
+    /// 生成フォルダーを解析の起点にすると、修正できないパッケージの診断が増え、走査も遅くなる。
+    /// 取り込み先としては参照する。
+    /// 同名の利用者フォルダーを除外しないよう、同じ階層に <c>Assets</c> がある場合に限る。
     /// </remarks>
     private static readonly ImmutableHashSet<string> UnityGeneratedDirectories =
         ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, "Library", "Temp", "Logs", "obj");

@@ -9,23 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の、関数の外の宣言を検査する。
-/// 修飾子 (GD0101)、描画のモードとステンシルのモード (GD0102)、uniform のヒントと既定値 (GD0103)、宣言に使えない型 (GD0403)。
-/// </summary>
+/// <summary>Godot シェーダー言語の、関数の外の宣言を検査する。 修飾子 (GD0101)、描画のモードとステンシルのモード (GD0102)、uniform のヒントと既定値 (GD0103)、宣言に使えない型 (GD0403)。</summary>
 /// <remarks>
-/// <para>
-/// Godot 4.7.2 の <c>ShaderLanguage::_parse_shader</c> と <c>_parse_shader_mode</c> の検査を、同じ順に写した。
-/// Godot は最初の誤りで止まるので、1 つの宣言では最初の誤りだけを報告する。
-/// </para>
-/// <para>
-/// <c>render_mode</c> の名前は、表 (<see cref="GodotBuiltins.GetRenderModes"/>) の名前で始まるかを順に調べる。
-/// 選択肢のあるモード (<c>blend</c>) は「名前_選択肢」でなければならず、同じモードの別の選択肢を 2 度書けない。
-/// 選択肢の無いモードは、名前で始まれば通る (Godot と同じ)。<c>.gdshaderinc</c> (シェーダーの種類が無い) では、どの種類のモードも書ける。
-/// </para>
-/// <para>
-/// <c>hint_normal_roughness_texture</c> は Forward+ のレンダラーでだけ使える (GD0001)。Godot と同じく、シェーダーの種類より先に調べる。
-/// </para>
+/// Godot 4.7.2 の <c>_parse_shader</c> と <c>_parse_shader_mode</c> と同じ順序で検査し、宣言ごとに最初の誤りを報告する。
+/// <c>render_mode</c> の表には接頭辞で一致する項目がある。
+/// 種類の不明な <c>.gdshaderinc</c> では種類による制限を適用しない。
 /// </remarks>
 internal sealed class GodotDeclarationAnalyzer : SemanticRuleAnalyzer
 {

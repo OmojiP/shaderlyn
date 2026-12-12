@@ -84,13 +84,8 @@ public sealed class AnalysisContext
     /// <summary>ファイルの解析開始時に実行するアクションを登録する。ファイル単位の状態を作るために使う。</summary>
     /// <param name="action">ファイルの解析開始時に呼ばれるアクション。</param>
     /// <remarks>
-    /// <para>
-    /// 「宣言を集めてから、走査の最後にまとめて判定する」種類のルールのための仕組みである。
-    /// 渡されるコンテキストに対してさらにノードアクションと終了アクションを登録でき、
-    /// それらはこのファイルの解析中にのみ有効になる。
-    /// </para>
-    /// <para>
-    /// 典型的な使い方:
+    /// 渡されたコンテキストのノード・終了アクションは、そのファイルの解析中だけ実行される。
+    /// アナライザのインスタンスは全ファイルで共有されるため、状態はアクションのクロージャに保持する。
     /// <code>
     /// context.RegisterAnalysisStartAction(start =&gt;
     /// {
@@ -99,9 +94,6 @@ public sealed class AnalysisContext
     ///     start.RegisterAnalysisEndAction(end =&gt; { /* declared を使って判定・報告 */ });
     /// });
     /// </code>
-    /// 状態をアナライザのインスタンスフィールドに置いてはならない。
-    /// インスタンスは全ファイルで共有されるため、前のファイルの情報が混入する。
-    /// </para>
     /// </remarks>
     public void RegisterAnalysisStartAction(Action<AnalysisStartContext> action)
     {

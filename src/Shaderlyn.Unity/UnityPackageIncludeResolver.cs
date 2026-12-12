@@ -6,27 +6,9 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unity;
 
-/// <summary> Unity のパッケージ参照形式の <c>#include</c> を解決する。</summary>
+/// <summary>Unity のパッケージ参照形式の <c>#include</c> を解決する。</summary>
 /// <remarks>
-/// <para>
-/// Unity のシェーダーは他パッケージのヘッダを
-/// <c>#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"</c>
-/// という形で参照する。この <c>Packages/</c> は実在するフォルダーではなく、
-/// Unity がパッケージの実体へ読み替える仮想的な接頭辞である。
-/// </para>
-/// <para>
-/// この解決器が無いと URP のシェーダーはほぼ解析できない。
-/// パッケージのヘッダが読めなければ <c>TEXTURE2D</c> をはじめとする
-/// マクロがすべて未定義のままになり、構文エラーの山になる。
-/// </para>
-/// <para>
-/// パッケージの実体は次の場所にある。
-/// </para>
-/// <list type="bullet">
-///   <item><description>プロジェクトの <c>Library/PackageCache</c> (バージョン付きの名前)</description></item>
-///   <item><description>プロジェクトの <c>Packages</c> (埋め込みパッケージ)</description></item>
-///   <item><description>Editor の <c>Resources/PackageManager/BuiltInPackages</c> (同梱パッケージ)</description></item>
-/// </list>
+/// 仮想接頭辞 <c>Packages/</c> を、プロジェクトの埋め込みパッケージ、<c>Library/PackageCache</c>、Editor 同梱パッケージの実体に対応付ける。
 /// </remarks>
 internal sealed class UnityPackageIncludeResolver : IIncludeResolver
 {

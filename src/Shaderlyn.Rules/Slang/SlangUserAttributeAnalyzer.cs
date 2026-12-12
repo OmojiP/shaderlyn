@@ -7,19 +7,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の利用者が定義した属性 (<c>[__AttributeUsage(_AttributeTargets.Struct)] struct MyStructAttribute { … }</c>) の使い方を検査する。
-/// 置き場所 (SG0102) と、実引数の数と型 (SG0304)。
-/// </summary>
+/// <summary>Slang の利用者定義属性の位置と実引数を検査する。</summary>
 /// <remarks>
-/// <para>slangc 2026.19 で確かめた決まり。</para>
-/// <list type="bullet">
-/// <item><c>Struct</c> は struct の宣言にだけ書ける (class・enum・interface も誤り)。<c>Var</c> は大域の変数・局所変数・フィールドに書ける (仮引数は誤り)。
-/// <c>Param</c> は仮引数にだけ書ける。<c>Function</c> は関数とメソッドにだけ書ける (E31002)</item>
-/// <item>実引数は、static でないフィールドに順に入る。初期値の存在しないフィールドの数より少なければ E31001、フィールドの数より多ければ E39999</item>
-/// <item>数のフィールドに文字列のリテラル、String のフィールドに文字列でないリテラルを書くと E30019</item>
-/// </list>
-/// <para>関数の外の宣言の属性は構文木に残らないので、トークンの並びを読む。属性の名前は、構造体の名前から Attribute を除いたもの。</para>
+/// 構文木に含まれないグローバル宣言の属性はトークン列で解析する。
+/// 属性名は構造体名の <c>Attribute</c> 接尾辞を除いた名前。
+/// 実引数は非 <c>static</c> フィールドに宣言順で対応し、初期値のあるフィールドは省略できる。
 /// </remarks>
 internal sealed class SlangUserAttributeAnalyzer : SemanticRuleAnalyzer
 {

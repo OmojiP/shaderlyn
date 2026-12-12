@@ -4,18 +4,8 @@ namespace Shaderlyn.Unreal;
 
 /// <summary>エンジンとプロジェクトの ini に書かれた、コンソール変数の値を読む。</summary>
 /// <remarks>
-/// <para>
-/// シェーダーに定義されるマクロの多くは、プロジェクトの設定 (コンソール変数) で決まる。
-/// エンジンは <c>GlobalBeginCompileShader</c> でコンソール変数を読み、どのシェーダーにも <c>SUBSTRATE_ENABLED</c> などを定義する。
-/// クラスの <c>ShouldCompilePermutation</c> もコンソール変数を読む (<c>Substrate::IsSubstrateEnabled()</c>)。
-/// 値は C++ に書いた既定値 (<c>TAutoConsoleVariable</c> の宣言) を、ini の値が上書きする。
-/// </para>
-/// <para>
-/// 読む順は、エンジンの <c>BaseEngine.ini</c>、エンジンの Windows の ini、プロジェクトの <c>DefaultEngine.ini</c>、
-/// プロジェクトの Windows の ini である。後に読んだ値が優先する (PC の Direct3D 12 として読む)。
-/// 読む節は、プロジェクトの設定の画面が書く <c>[/Script/Engine.RendererSettings]</c> と
-/// <c>[/Script/Engine.RendererOverrideSettings]</c>、コンソール変数を直接書く <c>[SystemSettings]</c> と <c>[ConsoleVariables]</c> である。
-/// </para>
+/// C++ のコンソール変数の既定値は、エンジンの <c>BaseEngine.ini</c>、エンジンの Windows 設定、プロジェクトの <c>DefaultEngine.ini</c>、プロジェクトの Windows 設定の順に上書きされる。
+/// 解析では PC の DX12 を想定し、結果をグローバルマクロやパーミュテーションの判定に使う。
 /// </remarks>
 public static class UnrealConsoleVariables
 {

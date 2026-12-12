@@ -16,25 +16,9 @@ namespace Shaderlyn.Rules;
 
 /// <summary>宣言されていない識別子の使用を報告する (CF0310)。</summary>
 /// <remarks>
-/// <para>
-/// この検査は「宣言をすべて把握できている」ことが前提である。
-/// 取り込めなかったヘッダが 1 つでもあれば、そこにある宣言が見えないまま
-/// 「宣言されていない」と言うことになる。だから依存が揃うまでは何もしない。
-/// </para>
-/// <para>
-/// 呼び出しの対象も見る。
-/// 組み込み関数の名前を <see cref="HlslIntrinsics.IsKnownFunction(string?, Hlsl.Parsing.HlslLanguageFeatures)"/> で除けるので、
-/// スペルミスの関数呼び出しも報告できる。
-/// 表に無い名前が出たら、それは表の不足である。報告しないのではなく表へ足す。
-/// </para>
-/// <para>
-/// 関数の中の変数としてしか宣言されていない名前は、その位置で見えるかを確認する。
-/// 別の関数の局所変数は、その位置からは見えない。
-/// 名前が指す宣言は <see cref="ExpressionTypeBinder.ResolveName"/> で引き、
-/// 同じ位置が現れるすべての木で何も指していない (<see cref="DeclaredNameKind.NotFound"/>) ときだけ報告する。
-/// 決められない (<see cref="DeclaredNameKind.Undecidable"/>) なら報告しない。
-/// 関数の外の宣言やマクロとしてどこかにある名前は、これまでどおり範囲を見ずに「宣言されている」とする。
-/// </para>
+/// 未解決の取り込みがある場合は、依存先の宣言を確認できないため検査を省く。
+/// 同じ使用位置が現れる全構文木で <see cref="ExpressionTypeBinder.ResolveName"/> が <see cref="DeclaredNameKind.NotFound"/> のときだけ報告する。
+/// グローバル宣言とマクロは位置によらず宣言済みとして扱う。
 /// </remarks>
 internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
 {

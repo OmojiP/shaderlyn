@@ -470,20 +470,11 @@ public sealed partial class ShaderCompilation
     /// </summary>
     internal bool HasAnalyzableRegions => FirstBreakOffset is not null || BrokenFunctionSpans is not null;
 
-    /// <summary>
-    /// HLSL と Slang で、解析を止める誤りがどれも、解析しているファイルの関数の本体の中にあるときの、誤りから関数の終わりまでの範囲。それ以外は <see langword="null"/>。
-    /// </summary>
+    /// <summary>HLSL と Slang で、関数の構文エラーにより宣言の検査を省く範囲を返す。</summary>
     /// <remarks>
-    /// <para>
-    /// Slang では関数の外の名前を宣言より前でも使え、HLSL では取り込んだヘッダとマクロが宣言を作るので、GLSL のように位置で区切れない。そのかわり、関数の本体の中の構文の誤りは、
-    /// その本体の外の宣言 (関数・型・変数) を壊さない。本体の { と } が対応していれば、ほかの宣言はすべて読めている。
-    /// そこで、誤りを含む関数の外では、宣言が存在しないことを根拠にする検査を続ける。関数の中も、局所変数は使う位置より前に宣言するので、最初の誤りより前は続ける。
-    /// 見ないのは、最初の誤りを含む文 (本体の直下の文) の始まりから、その関数の終わりまでである。誤りを含む文は、誤りより前のトークンも読み違えていることがある。
-    /// </para>
-    /// <para>
-    /// 誤りが関数の外にある (宣言そのものが壊れている) か、本体の { と } が対応しない (後ろの宣言を本体に飲み込んでいる) か、
-    /// 取り込んだファイルに誤りがあるか、解決できない取り込みがあれば、区切らない。
-    /// </para>
+    /// 解析停止の原因がすべて解析対象ファイルの対応する波括弧を持つ関数内なら、最初の誤りを含む本体直下の文から末尾までを返す。
+    /// ほかの関数と、それより前の局所宣言は検査できる。
+    /// 関数外や依存先に誤りがある、または取り込みを解決できない場合は <see langword="null"/>。
     /// </remarks>
     internal ImmutableArray<TextSpan>? BrokenFunctionSpans
     {
@@ -801,24 +792,9 @@ public sealed partial class ShaderCompilation
     /// <summary>ノードを報告してよいかを判定する。</summary>
     /// <returns>報告してよければ <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 利用者が直せるコードだけを報告する。
-    /// 利用者のファイル (<see cref="IsUserFile"/>: このファイルと、利用者が書いて取り込んだヘッダ) に書かれたコードと、
-    /// それらのファイルが書いたマクロの本体から来たコードである。
-    /// Unity や外部パッケージのヘッダのコードと、それらのマクロが作ったコードは対象外である。
-    /// </para>
-    /// <para>
-    /// 判定はノードの先頭のトークンで代表させる。ノードは複数のファイルにまたがりうる。
-    /// 先頭がヘッダのマクロの展開なら、展開でない最初のトークンで代表させる。
-    /// <c>HLSLSupport.cginc</c> は D3D11 で <c>#define fixed4 half4</c> と定義する。
-    /// <c>fixed4 frag(v2f i) : SV_Target { ... }</c> の先頭の <c>fixed4</c> は展開の結果だが、
-    /// 関数名の <c>frag</c> は利用者が書いたトークンである。
-    /// </para>
-    /// <para>
-    /// マクロから来たコードの位置は、本体の位置になる
-    /// (<see cref="ShaderSyntaxNode.GetLocation"/>)。
-    /// そこが直す場所であり、同じマクロを何度使っても報告は 1 か所にまとまる。
-    /// </para>
+    /// <see cref="IsUserFile"/> のソースまたはマクロ本体に由来するノードを対象とする。
+    /// 先頭トークンが外部ヘッダのマクロ展開なら、展開由来でない最初のトークンで判定する。
+    /// マクロ由来の報告位置は修正対象となる本体の位置 (<see cref="ShaderSyntaxNode.GetLocation"/>)。
     /// </remarks>
     public bool IsReportable(ShaderSyntaxNode node)
     {

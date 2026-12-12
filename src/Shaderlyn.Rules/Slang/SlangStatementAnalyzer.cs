@@ -7,16 +7,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の switch の札 (SG0321) と、static const の初期値の循環 (SG0317) を検査する。</summary>
+/// <summary>Slang の switch の札 (SG0321) と、static const の初期値の循環 (SG0317) を検査する。</summary>
 /// <remarks>
-/// <para>
-/// SG0321: <c>case</c> と <c>default</c> は、<c>switch</c> の本体の直下にだけ書ける。<c>switch</c> の外と、<c>case</c> の中の <c>{ }</c> の中は誤り
-/// (slangc 2026.19 の「'case' is not allowed outside a 'switch' body」)。HLSL の DXC は入れ子のブロックの中の <c>case</c> も読むが、Slang は読まない。
-/// </para>
-/// <para>
-/// SG0317: <c>static const</c> の初期値が、直接か、同じ入れ物 (ファイルの直下か同じ構造体) のほかの <c>static const</c> を通して自分自身を使えば誤り
-/// (「the initial-value expression for variable depends on the value of the variable itself」)。
-/// </para>
+/// <c>case</c> と <c>default</c> は <c>switch</c> 本体の直下に限る。
+/// 初期値の循環は、ファイル直下または同一構造体の <c>static const</c> 間の直接・間接参照を対象とする。
 /// </remarks>
 internal sealed class SlangStatementAnalyzer : SemanticRuleAnalyzer
 {

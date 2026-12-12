@@ -14,19 +14,9 @@ namespace Shaderlyn.Rules;
 
 /// <summary>コードが届くコンパイル先 (API と、コンパイラと HLSL のバージョン) のうち、その構文や型を使えないものがあれば報告する (HL0003)。</summary>
 /// <remarks>
-/// <para>
-/// 1 つのパスは、API ごとに別のコンパイラや HLSL のバージョンでコンパイルされることがある。
-/// Unity で <c>#pragma use_dxc</c> を書いたパスは、DX12 は DXC、DX11 は FXC でコンパイルされうる
-/// (<see cref="HlslCompileTarget"/>)。パーサーはどれかのコンパイラと HLSL のバージョンで使える構文を読むので、
-/// 片方でしか使えない構文 (<c>enum</c> など) は、ここで API を添えて報告する。
-/// どのコンパイラと HLSL のバージョンでも使えない構文は、パーサーが HL0003 として報告済みである。
-/// </para>
-/// <para>
-/// 構成ごとに、そのノードに届くコンパイル先だけを見る。
-/// <c>#ifdef UNITY_DEVICE_SUPPORTS_NATIVE_16BIT</c> の中の <c>float16_t</c> は、
-/// キーワードが有効な構成 (DXC) でしかコンパイルされない。
-/// </para>
-/// <para>使えないコンパイル先 (<see cref="HlslCompileTarget.IsUsable"/> が偽) は見ない。そこでのエラーは利用者に見えない。</para>
+/// パーサーは少なくとも一つのターゲットが受理する構文を解析する。
+/// ここでは、条件からそのノードに到達する利用可能なターゲットだけを検査し、未対応の API を報告する。
+/// 全ターゲットで未対応の構文はパーサーが報告済み。
 /// </remarks>
 internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
 {

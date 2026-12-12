@@ -34,22 +34,9 @@ internal sealed class ShaderLabParser
 
     /// <summary>引数の並びを打ち切る目印として使う、よく知られた命令名。</summary>
     /// <remarks>
-    /// <para>
-    /// これは値の検証用の表ではなく、命令の切れ目を見つけるためだけの目印である。
-    /// ここに無い命令も通常どおり解析されるし、ここに有ることが正しさを意味するわけでもない。
-    /// 値の妥当性はルール側 (SL1021) が別の表を使って判断する。
-    /// </para>
-    /// <para>
-    /// これが必要なのは <c>Pass { Cull Off ZWrite Off }</c> のように
-    /// 1 行に複数の命令を書けるためである。行末だけを終端とみなすと
-    /// <c>Cull</c> が後続の <c>ZWrite Off</c> まで引数として飲み込んでしまう。
-    /// </para>
-    /// <para>
-    /// この方式が破綻するのは「ある命令の引数として、別の命令と同じ名前の値を取る」場合である。
-    /// 現在の ShaderLab にその組み合わせは無い
-    /// (<c>Cull Back</c> の <c>Back</c> も <c>Stencil</c> の <c>Pass Keep</c> の <c>Keep</c> も命令名ではない)。
-    /// 将来そうした命令が追加された場合はここから外すこと。
-    /// </para>
+    /// 同じ行の <c>Cull Off ZWrite Off</c> を区切るための表。
+    /// 値の妥当性は SL1021 が検査する。
+    /// 命令名と同名の引数値が追加された場合は、この表で境界を誤認しないようにする。
     /// </remarks>
     private static readonly FrozenSet<string> CommandNames = new[]
     {

@@ -6,26 +6,12 @@ using Shaderlyn.Glsl;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary> GLSL の型と組み込み関数 (<see cref="ShaderTypeSystem"/>)。</summary>
+/// <summary>GLSL の型と組み込み関数 (<see cref="ShaderTypeSystem"/>)。</summary>
 /// <remarks>
-/// <para>
-/// 型の名前と形。 <c>vecN</c> / <c>ivecN</c> / <c>uvecN</c> / <c>bvecN</c> / <c>dvecN</c>、<c>matN</c> / <c>matNxM</c> / <c>dmat…</c> と、
-/// 明示的な幅の算術型 (GL_EXT_shader_explicit_arithmetic_types の <c>f16vec3</c> など) を読む。
-/// 行列は、GLSL の <c>matCxR</c> (C 列 R 行) を <c>Rows = C</c>、<c>Columns = R</c> として持つ
-/// (<see cref="ShaderTypeSystem.MultipliesMatricesAlgebraically"/>)。
-/// サンプラー・テクスチャ・イメージは、次元で分類する (<c>sampler2D</c> と <c>texture2D</c> と <c>image2D</c> は <see cref="ShaderTypeClass.Texture2D"/>)。
-/// </para>
-/// <para>
-/// 暗黙の変換は HLSL よりずっと狭い。 成分の数が違えば変換できない (切り捨ても、スカラーの複製も無い)。
-/// 要素の型の変換は、言語のバージョンと、有効にした拡張で変わる (<see cref="GlslConversions"/>。glslang と同じ)。
-/// ES の 3.10 より前と、デスクトップの 1.10 には暗黙の変換が無い。
-/// </para>
-/// <para>
-/// バージョンが分からない木 (取り込まれる断片) は、4.60 ですべての拡張を有効にしたものとして読む (いちばん多くの変換を通す)。
-/// </para>
-/// <para>
-/// 組み込みの関数と変数は、glslang から作った表 (<see cref="GlslBuiltins"/>) を、木のバージョン・プロファイル・ステージで絞って引く。
-/// </para>
+/// <c>matCxR</c> は <c>Rows = C</c>、<c>Columns = R</c> として保持する。
+/// 変換は成分数を変えず、言語バージョンと拡張に従う (<see cref="GlslConversions"/>)。
+/// バージョン不明の断片は 4.60 で全拡張が有効と仮定する。
+/// 組み込み表は木のバージョン・プロファイル・ステージで絞る。
 /// </remarks>
 internal sealed class GlslTypeSystem : ShaderTypeSystem
 {

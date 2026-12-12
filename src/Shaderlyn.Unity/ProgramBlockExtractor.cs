@@ -7,26 +7,10 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Unity;
 
-/// <summary> <c>.shader</c> に埋め込まれた HLSL を、ファイル上の位置を保ったまま取り出す。</summary>
+/// <summary><c>.shader</c> に埋め込まれた HLSL を、ファイル上の位置を保ったまま取り出す。</summary>
 /// <remarks>
-/// <para>
-/// 取り出し方の要点は「切り出さずにマスクする」ことである。
-/// 埋め込みコードを部分文字列として切り出すと、そのテキスト上のオフセットは
-/// 元のファイルのオフセットとずれる。診断の位置がずれたリンタは、
-/// 指摘が正しくても直す場所を示せない。
-/// </para>
-/// <para>
-/// そこで、元のファイルと同じ長さ・同じ改行位置を持つテキストを作り、
-/// 解析対象としたい範囲だけを残して他をすべて空白で埋める。
-/// 行数もオフセットも元のファイルと完全に一致するため、
-/// 位置の変換処理がそもそも要らない。
-/// </para>
-/// <para>
-/// 共通コード片 (<c>HLSLINCLUDE</c>) は、ファイルの中の同じ種類のものをすべて残した別のテキストにし
-/// (<see cref="UnityProgramBlock.IncludeText"/>)、コードブロックより先に読む (<c>PreprocessorOptions.LeadingText</c>)。
-/// Unity は共通コード片をすべてファイルの順につなぎ、どのコードブロックの前にも置くので、
-/// コードブロックと同じテキストに位置のまま残すと、コードブロックより後に書いた共通コード片が後ろに並んでしまう。
-/// </para>
+/// 解析対象外を空白で埋め、元ファイルの長さと改行位置を保つ。
+/// 共通コード片は別のテキストにまとめ (<see cref="UnityProgramBlock.IncludeText"/>)、ファイル内の記述位置にかかわらずプログラムより先に前処理する。
 /// </remarks>
 internal static class ProgramBlockExtractor
 {

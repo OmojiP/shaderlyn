@@ -7,16 +7,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の初期化子の並び (<c>S s = { … };</c>) が、その型に合うかを検査する (SG0351)。</summary>
+/// <summary>Slang の初期化子の並び (<c>S s = { … };</c>) が、その型に合うかを検査する (SG0351)。</summary>
 /// <remarks>
-/// <para>slangc 2026.19 に読ませて確かめた決まり。</para>
-/// <list type="bullet">
-/// <item><c>__init</c> を書いた構造体は、並びの数を受け取る <c>__init</c> が要る (並びは <c>__init</c> の呼び出しになる。E39999「not enough / too many arguments」「no overload」)</item>
-/// <item><c>__init</c> を持つ構造体を継承した構造体には、並びを使えない (E30513「cannot use initializer list」)</item>
-/// <item>資源の型 (テクスチャ・バッファー・サンプラー) のフィールドは、並びで埋めなければならない (既定の値が無い。E39999)</item>
-/// <item>資源の型の変数には、並びを使えない (<c>Texture2D t = {};</c>。E30513)</item>
-/// </list>
-/// 並びの要素の数が多すぎるもの (C の書き方の並び) は、共通の CF0412 が見る。ジェネリックの構造体と、extension で <c>__init</c> が足されうる型は見ない。
+/// slangc 2026.19 に基づき、<c>__init</c> の有無と継承、リソース型とそのフィールドの初期化を検査する。
+/// 共通の要素数検査は CF0412 が扱う。
+/// ジェネリック構造体と <c>extension</c> で初期化子が追加されうる型は除く。
 /// </remarks>
 internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
 {

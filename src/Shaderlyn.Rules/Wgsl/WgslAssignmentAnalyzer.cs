@@ -8,16 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary> WGSL の代入・増減の書き込み先 (WG0309) と、<c>&amp;</c> のアドレスの取り先 (WG0330) を検査する。</summary>
+/// <summary>WGSL の代入・増減の書き込み先 (WG0309) と、<c>&amp;</c> のアドレスの取り先 (WG0330) を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 書き込めるのは、<c>var</c> の変数 (<c>var&lt;uniform&gt;</c> と、<c>read_write</c> でない <c>var&lt;storage&gt;</c> を除く) と、そのメンバー・要素・1 成分のスウィズルだけである。
-/// <c>let</c>・<c>const</c>・<c>override</c>・仮引数・2 つ以上の成分のスウィズル・変数でない値 (演算の結果、呼び出しの結果) には書けない (naga 30 の「invalid left-hand side of assignment」と
-/// 「doesn't relate to a valid destination for a store」)。ポインターを通した書き込み (<c>*p = 1.0</c>) は、ポインターの指す先が分からないので見ない。
-/// </para>
-/// <para>
-/// ベクトルの成分 (<c>v.x</c>・<c>v[0]</c>・<c>m[0][0]</c>) のアドレスは取れない (「cannot take the address of a vector component」)。行列の列 (<c>m[0]</c>) は取れる。
-/// </para>
+/// naga 30 に基づく。
+/// 変数への書き込みはアドレス空間とアクセスモードを確認し、指し先が判明しないポインター経由の書き込みは除く。
+/// ベクトルの成分のアドレスは取得できる対象に含めないが、行列の列は含める。
 /// </remarks>
 internal sealed class WgslAssignmentAnalyzer : SemanticRuleAnalyzer
 {

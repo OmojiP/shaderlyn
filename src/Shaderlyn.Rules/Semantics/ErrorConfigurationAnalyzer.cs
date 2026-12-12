@@ -8,18 +8,9 @@ namespace Shaderlyn.Rules;
 
 /// <summary>展開が <c>#error</c> に到達した構成を伝える (CF0104)。</summary>
 /// <remarks>
-/// <para>
-/// Unreal Engine と汎用の HLSL では、その構成はコンパイルされない (C++ の <c>ShouldCompilePermutation</c> や
-/// コンパイルの指定が除く)。誤りではないので情報として伝える。その構成のコードは、宣言の有無を見る検査で考えない。
-/// </para>
-/// <para>
-/// Unity では、宣言したキーワードの構成はすべてコンパイルされ、<c>#error</c> に到達すればシェーダーが壊れる。
-/// キーワードの構成なら Unity のルール (UN0103、エラー) が伝える。キーワードに関わらない構成 (どの構成でも到達する) は、
-/// 解析のマクロの状態が実際と違うためのことが多いので、Unity でもここで情報として伝える。
-/// </para>
-/// <para>
-/// GLSL には構成を選ぶエンジンが無いので、どの構成でも到達するものは GL0003 (エラー) が伝え、ここでは伝えない。
-/// </para>
+/// Unreal と汎用 HLSL では除外される構成の情報として扱う。
+/// Unity のキーワード構成は UN0103、GLSL で全構成が到達する場合は GL0003 がエラーを報告する。
+/// Unity のキーワードによらない到達は、解析時のマクロ設定の差も考慮し情報として報告する。
 /// </remarks>
 internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
 {

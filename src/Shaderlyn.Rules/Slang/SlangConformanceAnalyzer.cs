@@ -8,20 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、ジェネリックの制約を満たさない型引数を検査する (SG0349)。</summary>
+/// <summary>Slang の、ジェネリックの制約を満たさない型引数を検査する (SG0349)。</summary>
 /// <remarks>
-/// <para>
-/// 制約 (<c>&lt;T : IFoo&gt;</c>・<c>where T : IFoo</c>) が利用者のインターフェイスで、型引数が利用者の構造体か組み込みの型のときに、
-/// その型がインターフェイスに適合しなければ誤り (slangc 2026.19 の E38029「type argument doesn't conform to interface」)。
-/// </para>
-/// <para>
-/// 型が適合するのは、型の継承の並び (<c>struct S : IFoo</c>) か、その型の <c>extension S : IFoo</c> に、そのインターフェイスか、それを継承したインターフェイスを書いたときだけである。
-/// 基底の構造体の適合は受け継がない (<c>struct Child : Parent</c> の Parent が IFoo に適合していても、Child は適合しない。slangc で確かめた)。
-/// </para>
-/// <para>
-/// 見る使い方は、型引数を書いた呼び出し (<c>f&lt;X&gt;(…)</c>)、仮引数の型がそのまま型の仮引数の呼び出し (<c>f(x)</c> の x の型)、型引数を書いた型 (<c>G&lt;X&gt;</c>) である。
-/// 同じ名前の関数か型が 2 つ以上あるもの、ジェネリックのインターフェイス、インターフェイスそのものを型引数にしたもの (存在型) は見ない。
-/// </para>
+/// slangc 2026.19 の E38029 に対応する。
+/// 明示した型引数、仮引数から直接推論できる型引数、型の特殊化を対象とする。
+/// 多重定義で解決できない名前、ジェネリックなインターフェイス、存在型は対象外。
 /// </remarks>
 internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 {

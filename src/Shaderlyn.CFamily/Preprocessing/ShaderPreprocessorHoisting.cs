@@ -883,17 +883,10 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="name">文に書かれたマクロの名前。今のトークンである。</param>
     /// <returns>最初に見つかったマクロ。存在しない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 実引数の中のマクロは、外側のマクロを展開する途中で展開される。
-    /// そこは文の途中なので、その名前を処理する時点では複製できない。
-    /// 外側のマクロの名前を処理する時点で、実引数のトークンを調べておく。
-    /// 見つからなければ、そのマクロは 1 つの構成の値でしか展開されず、使用したシンボルを並べ直すことになる
-    /// (HDRP の LitDataIndividualLayer.hlsl の <c>SAMPLE_UVMAPPING_TEXTURE2D(ADD_IDX(_MaskMap), SAMPLER_MASKMAP_IDX, ...)</c>)。
-    /// </para>
-    /// <para>
-    /// 2 つ以上見つかった場合も、最初のものを返す。ほかは組み合わせの複製に加わる (<see cref="CombineWithOtherMacros"/>)。
-    /// 閉じ括弧が見つからない呼び出しと、途中に指令がある呼び出しは調べない。
-    /// </para>
+    /// 外側のマクロを処理する時点で引数を調べる。
+    /// 引数の展開中では文全体を複製できないため。
+    /// 最初に見つかったものを返し、残りは <see cref="CombineWithOtherMacros"/> が扱う。
+    /// 閉じ括弧が見つからない呼び出しや指令を挟む呼び出しは対象外。
     /// </remarks>
     private string? FindHoistableInArguments(string name)
     {
@@ -1176,40 +1169,19 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>
-    /// 定義を定義の条件で記録する領域 (<see cref="ConditionalState.RecordsDefinitions"/>) の分岐を選ぶ条件か、どの構成でも成り立たない <c>#elif</c> を評価している間だけ立てる。
-    /// </summary>
+    /// <summary>定義を条件付きで記録する領域の分岐を選ぶ間、または常に偽の <c>#elif</c> を評価する間に立てる。</summary>
     /// <remarks>
-    /// <para>
-    /// その評価での展開は、複製できなかった展開に数えない (<see cref="NoteUnhoistedExpansion"/>)。
-    /// 記録する領域の定義は、選んだ分岐によらず定義の条件で記録するので、使用する文は記録から複製できる。
-    /// 条件を読めなければ記録をやめ、領域を補えないものにする (<see cref="AbandonDefinitionRecording"/>)。
-    /// </para>
-    /// <para>
-    /// HDRP の MaterialGBufferMacros.hlsl は、<c>#elif GBUFFERMATERIAL_COUNT == 5</c> などで <c>OUTPUT_GBUFFER</c> を書き分ける。
-    /// <c>GBUFFERMATERIAL_COUNT</c> は、キーワードで値を書き分けた <c>GBUFFERMATERIAL_SHADOWMASK</c> などの和である。
-    /// 数えると、分岐を選ぶ評価のために、そのキーワードを構成ごとに展開していた。
-    /// </para>
+    /// この間のマクロ展開を巻き上げ失敗に数えない。
+    /// 定義は選択した分岐と無関係に記録するが、条件を解析できなければ記録を中止する (<see cref="AbandonDefinitionRecording"/>)。
     /// </remarks>
     private bool _choosingRecordedBranch;
 
     /// <summary>マクロがコードとして展開されたことを、巻き上げで補えたかどうかと合わせて覚える。</summary>
     /// <param name="name">展開したマクロの名前。</param>
     /// <remarks>
-    /// <para>
-    /// 定義ごとに複製している最中の、そのマクロ自身の展開だけが補えた展開である。
-    /// 複製を諦めて 1 通りで展開したもの、別のマクロの本体や取り込んだヘッダの中で展開されたもの、
-    /// 同じ文で別のマクロを複製している最中の展開は、どれか 1 つの構成の値でしかない。
-    /// </para>
-    /// <para>
-    /// どの構成でも同じ定義になるマクロの展開は、補えた展開と同じく数えない。
-    /// Unreal の TemporalAA.usf は、<c>AA_MANUALLY_CLAMP_HISTORY_UV</c> を <c>TAA_PASS_CONFIG</c> のどの値の分岐でも <c>1</c> と定義する。
-    /// 以前は、それを書き分けた領域 (ほかのマクロも書き分けている) を補えなかったと数え、パスの種類を構成ごとに展開していた。
-    /// </para>
-    /// <para>
-    /// 取り込みの結果を使い回すときのために、補える対象かによらず名前を記録する。
-    /// 使い回す時点で補える対象になっていれば、そのとき数える (<see cref="ReplayHoistableDeclines"/>)。
-    /// </para>
+    /// 複製できたと数えるのは、定義別に複製中のマクロ自身の展開。
+    /// 全構成で同じ定義も失敗扱いから除く。
+    /// 取り込みのキャッシュには対象かどうかにかかわらず名前を記録し、再適用時の状態で判定する (<see cref="ReplayHoistableDeclines"/>)。
     /// </remarks>
     private void NoteUnhoistedExpansion(string name)
     {

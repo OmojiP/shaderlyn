@@ -11,21 +11,9 @@ namespace Shaderlyn.Rules;
 
 /// <summary>システム値のセマンティクス (<c>SV_Depth</c> など) が、エントリポイントのステージと向きで使用できるかを検査する (CF0302)。</summary>
 /// <remarks>
-/// <para>
-/// 使用できるかは表で決める。 表は FXC・DXC・slangc に掛けて作った (<see cref="SystemValueSemantics"/>)。
-/// 3 つのコンパイラで表が違う (slangc は頂点シェーダーの入力に SV_Position を使用できない、FXC はシェーダーモデル 6 のものを使用できない、など) ので、
-/// ファイルをコンパイルするコンパイラの表を使う。表に無い組み合わせについては何も言わない。
-/// </para>
-/// <para>
-/// ステージが分かるエントリポイントだけを見る。
-/// ステージは <c>[shader("vertex")]</c> の属性か、環境が読んだエントリポイントのステージ
-/// (Unity の <c>#pragma vertex</c>、設定ファイルの target) で決める。
-/// </para>
-/// <para>
-/// 仮引数と戻り値に直接付いたセマンティクスと、そこで受け渡す構造体のフィールド (入れ子と基底の構造体を含む) を見る。
-/// ジオメトリ・ハル・ドメイン・メッシュシェーダーは、値の受け渡しの形 (頂点の配列・パッチ・ストリーム・<c>out vertices</c> など) ごとに表を引く。
-/// ハルシェーダーのパッチ定数の関数は、<c>[patchconstantfunc("…")]</c> で指定した関数の戻り値を見る。
-/// </para>
+/// FXC・DXC・slangc で異なる実測表 (<see cref="SystemValueSemantics"/>) をコンパイラごとに選ぶ。
+/// ステージと表の組み合わせが判明した場合だけ、引数・戻り値・構造体のフィールドを検査する。
+/// パッチ定数関数の戻り値も対象。
 /// </remarks>
 internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 {

@@ -70,18 +70,10 @@ internal readonly record struct WgslAttribute(ShaderSyntaxToken Name, ImmutableA
     public static WgslAttribute From(SemanticSyntax semantic) => new(semantic.NameToken, semantic.ArgumentTokens);
 }
 
-/// <summary> WGSL のエントリポイント (WG0322) と、ステージで使えない操作 (WG0002) を検査する。</summary>
+/// <summary>WGSL のエントリポイント (WG0322) と、ステージで使えない操作 (WG0002) を検査する。</summary>
 /// <remarks>
-/// <para>
-/// WG0322: エントリポイントの仮引数と戻り値 (構造体ならそのメンバー) には <c>@location</c> か <c>@builtin</c> が要る。頂点シェーダーは <c>@builtin(position)</c> を返す。
-/// <c>@blend_src</c> は、構造体の location 0 のメンバー 2 つに 0 と 1 を書き (型は同じ、ほかに @location のメンバーは無い)、頂点シェーダーでは使えない。
-/// <c>@builtin(clip_distances)</c> は 8 以下の大きさの <c>array&lt;f32, N&gt;</c>。
-/// </para>
-/// <para>
-/// WG0002: 頂点・計算のエントリポイントから呼ぶ関数の、discard・微分 (dpdx など)・暗黙の微分の標本 (textureSample・textureSampleBias・textureSampleCompare)。
-/// 頂点・フラグメントのエントリポイントから呼ぶ関数の、同期 (workgroupBarrier・storageBarrier・textureBarrier・subgroupBarrier) と workgroupUniformLoad。
-/// </para>
-/// naga 30 はどれもコンパイルの誤りにする。
+/// naga 30 に基づき、エントリポイントの入出力属性と、ステージごとに制限される破棄・微分・サンプリング・同期を検査する。
+/// ステージ制限は呼び出し先にも適用する。
 /// </remarks>
 internal sealed class WgslEntryPointAnalyzer : SemanticRuleAnalyzer
 {

@@ -288,22 +288,9 @@ public static class ShaderSymbols
 
     /// <summary>組み込みの宣言 (<c>#pragma multi_compile_fog</c> など) が作るシンボル。</summary>
     /// <remarks>
-    /// <para>
-    /// 書かれていないシンボルも宣言されている。
-    /// <c>#pragma multi_compile_fog</c> は <c>FOG_LINEAR</c> / <c>FOG_EXP</c> / <c>FOG_EXP2</c> の構成を作るが、
-    /// 名前はどこにも書かれていない。表が無いと、ヘッダの <c>#if defined(FOG_LINEAR)</c> の中は
-    /// どの構成でも読まれない。
-    /// </para>
-    /// <para>
-    /// 中身は Unity のマニュアル (「Shader keywords」の組み込みの宣言の一覧) による。
-    /// 同時に有効にならないことがはっきりしているものだけを 1 つの行にする。
-    /// 霧のモード、ライトの種類、影を落とすときの種類がそうである。
-    /// 残りは 1 つずつの行にする。実在しない組み合わせを読むことはあっても、実在する構成を読み落とすことは無い。
-    /// </para>
-    /// <para>
-    /// <c>_</c> の無い行は、どれか 1 つが必ず有効になる。<c>multi_compile_fwdbase</c> の <c>DIRECTIONAL</c> は
-    /// 常に定義されている。<c>multi_compile_shadowcaster</c> は <c>SHADOWS_DEPTH</c> か <c>SHADOWS_CUBE</c> のどちらかになる。
-    /// </para>
+    /// 指令に名前が明記されないキーワードを宣言済みとして展開する。
+    /// Unity の組み込み指令の一覧に基づき、排他と分かるものだけを一行にまとめる。
+    /// <c>_</c> が存在しない行は、いずれか一つが常に有効になる。
     /// </remarks>
     private static readonly Dictionary<string, ImmutableArray<DeclaringLine>> BuiltInSets = CreateBuiltInSets();
 

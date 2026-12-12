@@ -723,18 +723,8 @@ public sealed partial record UnrealOptions
     /// <param name="name">マクロの名前。</param>
     /// <returns>比べている整数と 0 (小さい順)。比べていなければ空。</returns>
     /// <remarks>
-    /// <para>取り込んだヘッダは見ない。単位を作る時点では、ファイルのテキストしか無いからである。</para>
-    /// <para>
-    /// 比べる相手は、整数のリテラルか、そのファイルで整数に定義したマクロ
-    /// (<c>#define LIGHT_SOURCE_PUNCTUAL 0</c>、<c>#if LIGHT_SOURCE_MODE == LIGHT_SOURCE_PUNCTUAL</c>。Unreal の <c>CapsuleShadowShaders.usf</c>) である。
-    /// </para>
-    /// <para>
-    /// 比べた値のどれでもないときの分岐 (<c>#if MIXED_RADIX == 1</c> の <c>#else</c>) も読めるよう、0 も入れる。
-    /// ただし、その名前を比べた条件の直後に <c>#error</c> があれば (<c>#if MAX_VECTOR_FIELDS != 4 &amp;&amp; MAX_VECTOR_FIELDS != 1</c>)、
-    /// 比べた値のほかはエンジンがコンパイルしない値なので入れない。
-    /// 入れると、その値でしか通らない分岐を読み、宣言されていない名前を報告していた
-    /// (Unreal の <c>ParticleSimulationShader.usf</c> で CF0315)。
-    /// </para>
+    /// 比較相手は整数リテラルか、同じファイルで整数に定義したマクロに限る。
+    /// ほかの値の分岐を扱うため 0 も候補にするが、比較条件の直後の <c>#error</c> が許可値を限定している場合は追加しない。
     /// </remarks>
     internal static ImmutableArray<int> ComparedValues(SourceText text, string name)
     {
@@ -842,17 +832,9 @@ public sealed partial record UnrealOptions
     /// <param name="variants">構成の軸。両方の値が軸にある組だけを使う。</param>
     /// <returns>組の制約だけを持つ空間。</returns>
     /// <remarks>
-    /// <para>
-    /// エンジンがコンパイルしない組み合わせを、構成として読まない。
-    /// <c>ShouldCompilePermutation</c> で除かれる組 (Lumen の Inline の HitLighting など) や、組から決まる 2 つの定義
-    /// (<c>CapsuleShadowShaders</c> の <c>LIGHT_SOURCE_MODE</c> と <c>APPLY_TO_BENT_NORMAL</c>) の、実在しない組み合わせである。
-    /// 読むと、その組み合わせで宣言が存在しないと報告していた。
-    /// </para>
-    /// <para>同じ単位のクラスは定義するものが同じなので、どのクラスにもある組だけを使えば足りる。</para>
-    /// <para>
-    /// 値の決まらない定義どうしの組 (同じ式を別の定数と比べた定義。<c>UnrealShaderClasses</c> の <c>ComparisonExclusions</c>) は、定義の名前のまま書いてある。
-    /// 構成の軸ではその名前がシンボルになる。その組を書いていないクラスでも、どちらかの定義の値が 0 なら同時には有効にならない。
-    /// </para>
+    /// <c>ShouldCompilePermutation</c> などが除外した組を診断対象から外す。
+    /// すべてのクラスで成立し、両方の値が構成の軸にある制約に限る。
+    /// 値を確定できない比較由来の定義は、名前をそのまま構成の軸として扱う。
     /// </remarks>
     private static VariantSpace Exclusions(ImmutableArray<UnrealShaderClass?> classes, VariantSpace variants)
     {
@@ -1080,20 +1062,8 @@ public sealed partial record UnrealOptions
 
     /// <summary>マテリアルのシェーダーにだけ定義するマクロ。</summary>
     /// <remarks>
-    /// エンジンはマテリアルを翻訳するときに <c>IS_MATERIAL_SHADER=1</c> を定義する (UE 5.5 の <c>HLSLMaterialTranslator.cpp</c>)。
-    /// エンジンのヘッダ (<c>LumenRadianceCacheMarkCommon.ush</c> など) は、このマクロで宣言を切り替える。
-    /// <para>
-    /// ブレンドモードは、既定のマテリアルと同じ不透明 (<c>MATERIALBLENDING_SOLID=1</c>) にする。
-    /// エンジンはマテリアルのブレンドモードから <c>MATERIALBLENDING_*</c> のどれか 1 つを必ず定義する (UE 5.5 の <c>MaterialShared.cpp</c>)。
-    /// どれも定義しないと、どのマテリアルにも無い構成を読み、どの <c>#elif</c> にも入らない関数を値を返さないと報告していた
-    /// (<c>MobileBasePassPixelShader.usf</c> の <c>FrameBufferBlendOp</c>)。
-    /// </para>
-    /// <para>
-    /// 仮想テクスチャのサンプル数は、既定のマテリアルと同じ 0 にする (<c>NUM_VIRTUALTEXTURE_SAMPLES</c>、<c>NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS</c>)。
-    /// エンジンはマテリアルを翻訳するときに、サンプル数を必ず定義する (UE 5.5 の <c>HLSLMaterialTranslator.cpp</c>)。
-    /// 定義しないと、<c>VirtualTextureCommon.ush</c> の <c>#ifndef NUM_VIRTUALTEXTURE_SAMPLES</c> の <c>#error</c> に到達し、
-    /// <c>RayTracingMaterialHitShaders.usf</c> などをコンパイルされない構成と伝えていた (CF0104)。
-    /// </para>
+    /// UE 5.5 の <c>HLSLMaterialTranslator.cpp</c> と <c>MaterialShared.cpp</c> に基づき、不透明ブレンドと仮想テクスチャのサンプル数 0 を使用する。
+    /// どちらもエンジンが必ず定義するため、省略すると実在しない分岐や <c>#error</c> に到達する。
     /// </remarks>
     public static ImmutableDictionary<string, string> MaterialShaderMacros { get; } =
         ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal)

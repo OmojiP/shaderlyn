@@ -524,15 +524,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="name">マクロの名前。</param>
     /// <returns>どの構成でも定義があり、どの定義も今のマクロ表の定義と同じ本体の場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// どの構成でも同じ定義の場合は、使用しても展開は構成で変わらない。並べ直す必要はない。
-    /// Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、<c>MANUAL_VERTEX_FETCH</c> を頂点ファクトリの値ごとに <c>1</c> と定義する。
-    /// MeshDecals.usf が宣言した値はどれも定義する値なので、LocalVertexFactory.ush の <c>#ifndef</c> の側の <c>0</c> の定義は、どの構成にも存在しない。
-    /// 以前は並べた分岐で定義したマクロとして、<c>#if MANUAL_VERTEX_FETCH</c> の使用で値の条件をすべて並べ直していた。
-    /// </para>
-    /// <para>
-    /// どの構成でも定義があるかは、今いる並べた分岐の条件と宣言の制約の下で、定義がある条件が「常に」になるかで判定する (<see cref="GetDefinedCondition"/>)。
-    /// </para>
+    /// 今の分岐の条件と宣言の制約の下で、定義が存在する条件 (<see cref="GetDefinedCondition"/>) が常に成立し、本体がマクロ表と一致する場合だけ、使用による構成別の再展開を省ける。
     /// </remarks>
     private bool IsSameInEveryConfiguration(string name)
     {
@@ -964,15 +956,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="recorded">解析しているファイルの記録 (<see cref="_conditionalMacros"/>) の定義。</param>
     /// <returns>どれも利用者のヘッダが並べた分岐の中で書いた定義で、ヘッダの記録が今のマクロ表と一致する場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 利用者のヘッダの定義は、どちらの記録にも入る。並べた分岐の中の定義は、ヘッダの記録にも分岐の条件付きで入る (<see cref="RecordHeaderDefinition"/>)。
-    /// ヘッダの記録は、今いる並べた分岐の条件の下で判定でき (<see cref="IsConditionallyDefined"/>)、条件付きの 1 つだけの定義も複製に使用できる (<see cref="GetHoistableDefinitions"/>)。
-    /// Unreal のエンジンのヘッダは利用者のファイルなので、頂点ファクトリの分岐の中で取り込んだ GpuSkinVertexFactory.ush の
-    /// <c>#define FIXED_VERTEX_INDEX 0xFFFF</c> を、以前はその分岐の中でも構成で変わる名前とし、呼ぶ領域を並べずに頂点ファクトリを並べ直していた。
-    /// </para>
-    /// <para>
-    /// 解析しているファイルの定義と、並べた分岐の外の定義 (条件が「常に」) は除く。並べた分岐の外の定義は、まだ記録していない名前ならヘッダの記録に入らない。
-    /// </para>
+    /// 両方の記録に入る利用者ヘッダの定義は、ヘッダ側の条件付きの記録で判定できる (<see cref="IsConditionallyDefined"/>)。
+    /// 解析対象ファイルの定義と、並べた分岐の外の定義はヘッダ側の記録だけでは判定しない。
     /// </remarks>
     private bool IsWholeInHeaderRecord(string name, List<ConditionalMacro> recorded)
         => recorded.TrueForAll(d => !d.Condition.IsAlways && !d.Condition.IsUnknown && !IsInRootFile(d.Definition.NameToken))
@@ -1087,24 +1072,9 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>非活性領域に現れた識別子を覚える。</summary>
     /// <param name="token">識別子のトークン。</param>
     /// <remarks>
-    /// <para>
-    /// 解析しているファイル自身のものは、位置ごと覚える。
-    /// この構成で読み飛ばした場所を、別の構成が解析していることがある。
-    /// そこにある宣言は別の構成の木に見えているので、名前だけを「宣言済み」として扱う必要は無い。
-    /// どの構成でも読み飛ばされた場所かどうかは、位置が無いと見分けられない
-    /// (<see cref="PreprocessResult.SkippedRootIdentifiers"/>)。
-    /// </para>
-    /// <para>
-    /// 記録へは、全体の集合に新しいかどうかに関わらず足す。
-    /// 詳しくは <see cref="Record"/> を見ること。
-    /// 取り込みの記録に入るのは取り込んだファイルのものだけなので、位置は要らない。
-    /// </para>
-    /// <para>
-    /// 利用者が書いたヘッダのものも、位置ごと覚える。
-    /// 名前だけで覚えると、<c>#ifdef _A</c> の中で定義したマクロの本体にある誤った名前そのものが
-    /// 「読み飛ばした場所にある名前」になり、<c>_A</c> の木でその誤りを見つけても報告されない。
-    /// Unity やパッケージのヘッダは、取り込み結果の使い回しが多く、利用者も直せないので、名前のまま覚える。
-    /// </para>
+    /// 解析対象ファイルと利用者ヘッダでは、別の構成で解析される位置かを区別するために位置を記録する。
+    /// Unity・パッケージのヘッダは名前だけを保持する。
+    /// 取り込みの記録には、全体の集合に登録済みでも追加する (<see cref="Record"/>)。
     /// </remarks>
     private void AddSkippedIdentifier(ShaderSyntaxToken token)
     {
@@ -1250,16 +1220,9 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>マクロを定義・削除する位置で、囲む並べなかった領域の条件のシンボルを覚える (<see cref="_unmergedChoiceSymbols"/>)。</summary>
     /// <param name="nameToken">マクロの名前のトークン。</param>
     /// <remarks>
-    /// <para>通る分岐でも読み飛ばす分岐でも数える。どちらも、並べなかった領域が選んだ結果である。</para>
-    /// <para>
-    /// 巻き上げのために定義を記録する領域 (<see cref="ConditionalState.RecordsDefinitions"/>) は数えない。
-    /// ヘッダの定義の記録に、その領域の条件も入る (URP の RealtimeLights.hlsl の <c>#if USE_CLUSTER_LIGHT_LOOP</c> の <c>LIGHT_LOOP_BEGIN</c>)。
-    /// </para>
-    /// <para>
-    /// 解析しているファイルの定義も数えない。並べなかった領域の条件も含めた経路の条件で記録する (<see cref="RecordConditionalDefinition"/>)。
-    /// 経路に読めない条件があれば、記録の条件は実際より広いので数える。
-    /// 数えると、Unreal の DOFSetup.usf の <c>#if DIM_OUTPUT_RES_DIVISOR == 0</c> で書き分けた <c>GROUP_BORDER_SIZE</c> を、同じ条件の領域で複製せず、その領域を並べなかった。
-    /// </para>
+    /// 選択された分岐と非活性分岐の両方を対象とする。
+    /// 定義を巻き上げ用に記録する領域では、定義自体に条件が付くため省く。
+    /// 解析対象ファイルの定義も、経路の条件がすべて判明している場合は省く (<see cref="RecordConditionalDefinition"/>)。
     /// </remarks>
     private void NoteUnmergedChoice(ShaderSyntaxToken nameToken)
     {

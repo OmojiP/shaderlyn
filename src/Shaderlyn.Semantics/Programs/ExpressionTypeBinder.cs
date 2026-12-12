@@ -1571,26 +1571,13 @@ public sealed class ExpressionTypeBinder
             : null;
     }
 
-    /// <summary>関数の外で宣言された名前の型を引く。</summary>
-    /// <returns>見つかった型。無ければ <see langword="null"/>。</returns>
+    /// <summary>グローバルに宣言された名前の型を取得する。</summary>
+    /// <returns>型を特定できなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// uniform を先に引き、無ければ <c>static</c> / <c>groupshared</c> の変数を引く
-    /// (<see cref="CollectFileVariables"/>)。
-    /// </para>
-    /// <para>
-    /// uniform はこの木の宣言から引く。
-    /// コンピュートシェーダーのカーネルごとに <c>CTYPE=float3</c> / <c>CTYPE=float4</c> と指定し、
-    /// <c>RWTexture2D&lt;CTYPE&gt;</c> を宣言する書き方がある (HDRP の DepthOfFieldMip.compute)。
-    /// シェーダー全体で最初に見つかった宣言を使うと、別のカーネルの型で判定する。
-    /// この木に無ければ、これまでどおりシェーダー全体から引く。
-    /// </para>
-    /// <para>
-    /// この木の中で条件ごとに違う型で宣言した uniform は、型を不明にする。
-    /// <c>#if FORMAT == 0</c> の <c>RWTexture2D&lt;float2&gt;</c> と <c>#else</c> の <c>RWTexture2D&lt;float4&gt;</c> を
-    /// 両方並べた木で、最初の宣言の型を使うと、float4 を書く構成で成分が落ちると報告していた
-    /// (Unreal の HairStrandsVelocity.usf)。static の変数と同じ扱いである (<see cref="CollectFileVariables"/>)。
-    /// </para>
+    /// uniform を優先し、存在しなければ <c>static</c>・<c>groupshared</c> の変数を探す。
+    /// uniform は現在の構成の木を優先し、存在しなければシェーダー全体から取得する。
+    /// 現在の木で条件ごとに型が異なる場合は不明とする。
+    /// 他のカーネルや構成での型による誤報告を避けるため。
     /// </remarks>
     private ResolvedTypeName? LookupGlobal(string name)
     {

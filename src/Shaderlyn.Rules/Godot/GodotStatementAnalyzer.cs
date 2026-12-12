@@ -7,18 +7,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary> Godot シェーダー言語の <c>switch</c> の文の組み立てと、<c>break</c> / <c>continue</c> の置き場所を検査する (GD0321)。</summary>
+/// <summary>Godot シェーダー言語の <c>switch</c> の文の組み立てと、<c>break</c> / <c>continue</c> の置き場所を検査する (GD0321)。</summary>
 /// <remarks>
-///
-/// Godot 4.7.2 の <c>ShaderLanguage::_parse_block</c> の <c>switch</c> / <c>case</c> / <c>default</c> / <c>break</c> / <c>continue</c> を写した。
-/// <list type="bullet">
-/// <item><c>switch</c> の式は <c>int</c> か <c>uint</c></item>
-/// <item><c>case</c> / <c>default</c> は <c>switch</c> の波括弧の中にそのまま書く。<c>default</c> は 1 つだけ</item>
-/// <item><c>case</c> の値は、<c>switch</c> の式と同じ型の整数のリテラル (<c>int</c> なら符号を付けられる) か、同じ型の定数の名前。同じ値は 2 度書けない</item>
-/// <item><c>break</c> はループか <c>switch</c> の中にだけ書ける</item>
-/// <item><c>continue</c> はループの中にだけ書ける。ループの中の <c>switch</c> の中にも書けない (Godot は <c>case</c> の中で <c>continue</c> を許さない)</item>
-/// </list>
-///
+/// Godot 4.7.2 の <c>ShaderLanguage::_parse_block</c> に基づく。
+/// <c>case</c> の値は式と同じ整数型のリテラルまたは定数名を要求する。
+/// ループ内にあっても、<c>switch</c> を介する <c>continue</c> は認めない。
 /// </remarks>
 internal sealed class GodotStatementAnalyzer : SemanticRuleAnalyzer
 {

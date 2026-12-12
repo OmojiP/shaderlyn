@@ -95,16 +95,10 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>別のモジュールの public でない宣言の使用を検査する (E30600)。</summary>
     /// <remarks>
-    /// <para>
-    /// 関数の外の宣言 (関数・構造体・列挙型・変数) は、書かなければ internal で、宣言したモジュールの中でだけ使える。
-    /// public の構造体のメンバーも、そのモジュールの言語が 2025 (既定) なら internal が既定で、2026 (<c>#language slang 2026</c>) なら public が既定である。
-    /// <c>module</c> の宣言も可視性の修飾子も無いファイルは、古い書き方のモジュールとして、すべてを public とみなす (slangc 2026.19 で確かめた)。
-    /// </para>
-    /// <para>
-    /// 見るのは、解析するファイル (<c>implementing</c> と <c>__include</c> の無いもの) が使う、取り込んだモジュールのファイルの宣言である。
-    /// 取り込んだモジュールを <c>__include</c> と <c>implementing</c> で分けて書いていれば、その各部分のファイルの宣言も見る。
-    /// 同じ名前の宣言がほかで public か、解析するファイルにあれば見ない。
-    /// </para>
+    /// トップレベルの既定は <c>internal</c>。
+    /// 公開構造体のメンバーは 2025 で <c>internal</c>、2026 で <c>public</c>。
+    /// モジュール宣言と可視性修飾子がない旧形式では公開とみなす。
+    /// 取り込んだ分割モジュールも調べ、同名の公開宣言や解析対象ファイルの宣言があれば除外する。
     /// </remarks>
     private static void AnalyzeModules(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
     {

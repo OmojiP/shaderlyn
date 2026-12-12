@@ -9,17 +9,9 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang のリテラルの書き方を検査する (SG0004)。</summary>
+/// <summary>Slang のリテラルの書き方を検査する (SG0004)。</summary>
 /// <remarks>
-/// <para>slangc 2026.19 の字句の誤りに当たる (slangc で確かめた)。</para>
-/// <list type="bullet">
-/// <item>知らないエスケープ (<c>\q</c>・<c>\e</c>・<c>\8</c>)、中身の無い <c>\x</c>・<c>\x{}</c>、閉じない <c>\u{12</c>、32 ビットに収まらない <c>\x</c> の値 (E10007)</item>
-/// <item>16 進の桁の足りない <c>\u</c> (4 桁) と <c>\U</c> (8 桁) (E10008)</item>
-/// <item>文字列の中の、0～255 に収まらない <c>\x</c> の値 (E10009) と、UTF-8 にできない符号位置 (0x1FFFFF を超える。E10013)</item>
-/// <item>中身がちょうど 1 文字でない文字のリテラル (<c>''</c>・<c>'ab'</c>。E10001)</item>
-/// <item>64 ビットの符号無しの整数に収まらない整数のリテラル (E10012)</item>
-/// </list>
-/// <para>使えるエスケープ: <c>\' \" \\ \? \a \b \f \n \r \t \v</c>、8 進 (1～3 桁)、<c>\x</c> (16 進、<c>\x{…}</c> も)、<c>\u</c> (4 桁か <c>\u{…}</c>)、<c>\U</c> (8 桁)。</para>
+/// slangc 2026.19 の字句エラーに基づき、エスケープの形式、文字列で表現できる符号値、文字リテラルの長さ、整数リテラルの範囲を検査する。
 /// </remarks>
 internal sealed class SlangLiteralAnalyzer : SemanticRuleAnalyzer
 {

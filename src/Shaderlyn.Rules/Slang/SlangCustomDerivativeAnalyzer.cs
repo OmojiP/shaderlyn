@@ -371,12 +371,9 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
 
     /// <summary>微分の属性を書いたインターフェイスの要件を、弱い微分の属性のメソッドで満たしている箇所 (SG0359。E38110・E38105)。</summary>
     /// <remarks>
-    /// <list type="bullet">
-    /// <item><c>IDifferentiable</c> の <c>dzero</c>・<c>dadd</c> は後ろ向きに微分する要件なので、自分で書く場合は <c>[Differentiable]</c> が必要 (<c>[ForwardDifferentiable]</c> では足りない)</item>
-    /// <item>利用者のインターフェイスの要件に <c>[ForwardDifferentiable]</c>・<c>[Differentiable]</c>・<c>[BackwardDifferentiable]</c> を書いた場合は、それと同じか強い属性が必要</item>
-    /// </list>
-    /// <c>[TreatAsDifferentiable]</c> はどちらにも当たる。型の宣言の継承の並びに書いたインターフェイス (継承したインターフェイスを含む) だけを見る (extension の適合は見ない)。
-    /// 同じ名前の要件が 2 つ以上あるか、型に同じ名前のメソッドが 2 つ以上あれば見ない。
+    /// <c>IDifferentiable</c> の <c>dzero</c>・<c>dadd</c> には後ろ向き微分が必要。
+    /// 利用者定義の要件も同等以上の属性を要求し、<c>TreatAsDifferentiable</c> はどちらも満たす。
+    /// 型宣言の適合だけを対象とし、<c>extension</c> と多重定義は除く。
     /// </remarks>
     private static void CheckDifferentiableRequirements(ShaderCompilation compilation, AnalyzedProgram program, SyntaxTreeAnalysisContext context)
     {

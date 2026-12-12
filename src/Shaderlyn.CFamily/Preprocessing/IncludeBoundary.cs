@@ -2,25 +2,11 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary> <c>#include</c> が読んでよい場所を決める。</summary>
+/// <summary>許可されたルートを基準に <c>#include</c> の読み込みを制限する。</summary>
 /// <remarks>
-/// <para>
-/// シェーダーは信頼できる入力とは限らない。
-/// <c>#include</c> に書かれたパスをそのまま読むと、
-/// <c>#include "C:/Users/.../.ssh/id_rsa"</c> の 1 行で、
-/// 解析を走らせた利用者が読めるファイルは何でも読めてしまう。
-/// 読んだ中身は解析に使われ、<c>--inspect</c> の出力にも現れる。
-/// </para>
-/// <para>
-/// 判定は「取り込み元のフォルダー」ではなく「許可された根」で行う。
-/// <c>Assets/Shaders/A.shader</c> から <c>#include "../Common.hlsl"</c> と書くのは正当で、
-/// これは取り込み元のフォルダーの外に出る。根で見れば、これは通り、
-/// プロジェクトの外へ出るものだけが止まる。
-/// </para>
-/// <para>
-/// 根を 1 つも与えなければ制限しない。
-/// ライブラリとして組み込んでいる側の挙動を変えないためである。
-/// </para>
+/// シェーダーがプロジェクト外のファイルを解析へ取り込むのを防ぐ。
+/// 親ディレクトリへの相対参照も、解決先が許可されたルート内の場合は認める。
+/// ルート未指定では既存のライブラリ利用との互換性のため制限しない。
 /// </remarks>
 internal sealed class IncludeBoundary
 {

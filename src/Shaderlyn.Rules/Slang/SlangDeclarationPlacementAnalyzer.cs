@@ -7,19 +7,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の宣言の置き場所を検査する (SG0101)。</summary>
+/// <summary>Slang の宣言の置き場所を検査する (SG0101)。</summary>
 /// <remarks>
-/// <para>
-/// slangc 2026.19 の「declaration not allowed here」(E30102) に当たる。トークンの並びと、波括弧の入れ物の種類 (ファイルの直下・構造体・インターフェイス・extension・関数) で見る。
-/// </para>
-/// <list type="bullet">
-/// <item>型を書く位置の構造体の定義 (<c>void f(struct {} a)</c>、<c>-&gt; struct S {}</c>、<c>typealias A = struct S {}</c>、<c>x as struct S {}</c> など)。
-/// 文の頭 (<c>;</c> <c>{</c> <c>}</c> <c>]</c> と修飾子の後ろ) に書いた構造体だけが宣言である。<c>struct S {} f()</c> (戻り値の型の構造体) も誤り</item>
-/// <item>構造体・extension の中の namespace・extension・interface・__constraint。インターフェイスの中の、それに加えて enum・struct・class</item>
-/// <item>ファイルの直下の __init と associatedtype。extension の中の仮引数の無い __init (E30851)</item>
-/// <item>関数の中の関数の定義 (<c>float g(int x) { … }</c>)</item>
-/// <item>extension とインターフェイスの中の、static でないフィールド (E31400)</item>
-/// </list>
+/// slangc 2026.19 の E30102 などに基づく。
+/// トークン列から文の開始位置と、それを囲むファイル・型・<c>extension</c>・関数の区別を判断する。
 /// </remarks>
 internal sealed class SlangDeclarationPlacementAnalyzer : SemanticRuleAnalyzer
 {

@@ -101,18 +101,9 @@ internal sealed class PropertyUniformAnalyzer : SemanticRuleAnalyzer
     /// <param name="uniform">対応する uniform。</param>
     /// <returns>作った修正。作れない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 成分の型 (float・half など) は変えず、成分の数だけを変える。Color と Vector は 4 成分、数のプロパティはスカラーにする。
-    /// テクスチャの種類の食い違いは、どの型にするか (Texture2D か Cg 記法の sampler2D か) が決まらないので修正を作らない。
-    /// </para>
-    /// <para>
-    /// 書き換える位置は、指摘と同じ .shader の中の、書き手が書いた型の名前だけにする。
-    /// HLSL は .shader を写したテキストの上で解析していて、位置は元のファイルと同じである (<see cref="Diagnostic.WithLocation"/>)。
-    /// ヘッダの中の宣言・マクロで書いた宣言・1 つの宣言に変数が 2 つ以上あるもの (型を変えるとほかの変数も変わる) は直さない。
-    /// </para>
-    /// <para>
-    /// 既定の候補にはしない。型を変えると、その変数を使う式の型も変わり、書き直しが要ることがあるため。
-    /// </para>
+    /// 成分型を保ち、Color・Vector は四成分、数値プロパティはスカラーにする。
+    /// 同じ <c>.shader</c> に直接書いた単一宣言に限り、テクスチャの種類は修正しない。
+    /// 使用箇所の変更を伴う可能性があるため、既定の修正候補にはしない。
     /// </remarks>
     private static DiagnosticFix? CreateTypeFix(SyntaxTreeAnalysisContext context, PropertySymbol property, UniformSymbol uniform)
     {

@@ -8,17 +8,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、微分の型 (<c>IDifferentiable</c> の型の <c>Differential</c>) と <c>[DerivativeMember]</c> の書き方を検査する (SG0361)。
-/// </summary>
+/// <summary>Slang の、微分の型 (<c>IDifferentiable</c> の型の <c>Differential</c>) と <c>[DerivativeMember]</c> の書き方を検査する (SG0361)。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item><c>typealias Differential = D;</c> の D が自分でないのに、微分するフィールドに <c>[DerivativeMember]</c> も <c>no_diff</c> も書いていない (E30121。D に同じ名前のフィールドがあっても当てない)</item>
-/// <item><c>[DerivativeMember(D.m)]</c> の m が D のフィールドでない (E31130)。指したフィールドの型が微分しない型 (int など。E30310)</item>
-/// <item>関数の外の変数の <c>[DerivativeMember]</c> (E31132。型のメンバーにだけ書ける)</item>
-/// </list>
-/// 見るのは、微分するかどうかが型の名前で決まるフィールド (float・half・double とそのベクトル・行列と、その配列) と、ファイルの中の構造体の D だけである。
-/// 構文木はフィールドの属性と、型の中の typealias を残さないので、トークンの並びを読む。
+/// 型内の別名とフィールド属性は構文木に含まれないため、トークン列を解析する。
+/// 微分の可否が型名から分かるフィールドと、ファイル内で定義された構造体の <c>Differential</c> を対象とする。
 /// </remarks>
 internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyzer
 {

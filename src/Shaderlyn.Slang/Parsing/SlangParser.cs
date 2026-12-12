@@ -7,18 +7,10 @@ using Shaderlyn.Hlsl.Syntax;
 
 namespace Shaderlyn.Slang.Parsing;
 
-/// <summary> Slang の構文解析。HLSL (2021) の構文に、Slang に固有の構文を足す。</summary>
+/// <summary>Slang の構文解析。HLSL (2021) の構文に、Slang に固有の構文を足す。</summary>
 /// <remarks>
-/// <para>
-/// 構文木にするもの: <c>func</c> の関数、<c>let</c> / <c>var</c> の変数、<c>__init</c>、ジェネリックの関数と構造体 (仮引数は読み飛ばす)、
-/// ポインターの型、<c>;</c> を省いた構造体と列挙型、<c>cbuffer</c>、<c>namespace</c>。
-/// </para>
-/// <para>
-/// 読み飛ばすもの (中の名前は、名前を解析していない場所の名前として残す): <c>import</c> / <c>module</c> / <c>implementing</c> / <c>__include</c>、
-/// <c>extension</c>、<c>typealias</c>、<c>associatedtype</c>、<c>property</c>、<c>__subscript</c>、<c>where</c> の制約、
-/// <c>is</c> / <c>as</c> の式、ラムダ式、<c>__target_switch</c>、<c>spirv_asm</c>。
-/// 読み飛ばした所では、「宣言が無い」を根拠にする検査がその名前を報告しない。
-/// </para>
+/// モジュール指令、<c>extension</c>、<c>where</c> など構文木を構築しない箇所では、使用名を解析未実施として記録する。
+/// 宣言が存在しないことを根拠とする診断の誤報告を避けるため。
 /// </remarks>
 internal sealed class SlangParser : ShaderParser
 {

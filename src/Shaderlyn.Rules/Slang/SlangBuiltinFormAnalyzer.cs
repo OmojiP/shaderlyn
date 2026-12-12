@@ -8,15 +8,9 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の組み込みの書き方 (register・sizeof・bit_cast・エントリポイント) を検査する。</summary>
+/// <summary>Slang の <c>register</c>・<c>sizeof</c>・<c>bit_cast</c> の書式と、エントリポイントの属性・型・<c>throws</c> を検査する。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item>SG0103: 番号の無い <c>register(t)</c> (E39008)、2 つ目が space でない <c>register(s0, s1)</c> (E39009)、番号の無い <c>space</c> (E39010)</item>
-/// <item>SG0301: 2 つ目に数か制約の無い型の仮引数を書いた <c>sizeof(T, L)</c> (E30086。データの並べ方の型を書く) と、エントリポイントの中の、大きさの違う型どうしの <c>bit_cast&lt;To, From&gt;</c> (E41202。コードを作るときに見る)</item>
-/// <item>SG0407: SV_DispatchThreadID・SV_GroupID・SV_GroupThreadID の仮引数の、整数の 1 から 3 個の成分でない型 (E38024)</item>
-/// <item>SG0304: <c>[shader("…")]</c> の、無いステージの名前 (E36105)</item>
-/// <item>SG0345: <c>throws</c> を書いたエントリポイント (E38053)</item>
-/// </list>
+/// <c>bit_cast</c> のサイズ比較は、コードが生成されるエントリポイント内を対象とする。
 /// </remarks>
 internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
 {

@@ -8,16 +8,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の言語を選ぶ指令 (<c>#language</c>・<c>#lang</c>・GLSL の <c>#version</c>) を検査する (SG0366)。</summary>
+/// <summary>Slang の言語を選ぶ指令 (<c>#language</c>・<c>#lang</c>・GLSL の <c>#version</c>) を検査する (SG0366)。</summary>
 /// <remarks>
-/// slangc 2026.19 で確認した条件。
-/// <list type="bullet">
-/// <item><c>#language</c> は <c>[slang] &lt;バージョン&gt;</c> と書く。バージョンは <c>2018</c>・<c>2025</c>・<c>2026</c>・<c>legacy</c> (2018)・<c>latest</c> (2026)。<c>202a</c> (2025)・<c>202b</c> (2026)・<c>202c</c>・<c>202e</c> も書ける。
-/// 知らない数は E15207、知らない名前 (<c>glsl</c>・<c>hlsl</c>・大文字の <c>LATEST</c> など) は E15208、バージョンがないか整数でないものは E15206</item>
-/// <item>1 つの翻訳単位 (#include で取り込んだファイルを含む) で、<c>#language</c> (Slang) と <c>#version</c> (GLSL) を両方書くと E00121</item>
-/// <item>違うバージョンの <c>#language</c> を 2 つ書くと E00126 (<c>latest</c> と <c>2026</c>、<c>legacy</c> と <c>2018</c> は同じ)</item>
-/// </list>
-/// <c>__include</c> で取り込む別のファイルとの食い違い (E00123) と、<c>#version</c> で GLSL として解析すること (警告 E00120) は見ない。
+/// slangc 2026.19 のバージョン指定と別名に基づく。
+/// <c>#include</c> を含む翻訳単位内で、Slang と GLSL の指令の混在や異なるバージョン指定を報告する。
+/// <c>__include</c> の別ファイル間の不一致は対象外。
 /// </remarks>
 internal sealed class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
 {

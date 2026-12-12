@@ -7,17 +7,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary> Godot シェーダー言語の配列を検査する。大きさ (GD0308)、要素の数と配列どうしの大きさ (GD0319)、要素の型 (CF0410)。</summary>
+/// <summary>Godot シェーダー言語の配列を検査する。大きさ (GD0308)、要素の数と配列どうしの大きさ (GD0319)、要素の型 (CF0410)。</summary>
 /// <remarks>
-///
-/// Godot 4.7.2 の <c>_parse_array_size</c>・<c>_parse_array_constructor</c>・局所変数と const の宣言の検査を写し、Godot に読ませて確かめた。
-/// <list type="bullet">
-/// <item>大きさは正の整数の定数式 (<c>2</c>、<c>2u</c>、<c>N + 1</c>)。0・負の数・浮動小数点数・変数は書けない</item>
-/// <item>大きさを省けるのは、<c>{ }</c> で初期化する局所変数と const だけ。仮引数・戻り値・uniform・varying・構造体のメンバーでは省けない</item>
-/// <item>初期値の要素の数 (<c>{ … }</c> と <c>float[](…)</c>) は大きさと同じ。配列どうしの代入と仮引数への受け渡しも大きさが同じ</item>
-/// <item><c>{ … }</c> の要素は配列の要素と同じ型 (整数のリテラルも変換しない)。<c>int[2](…)</c> を <c>float[2]</c> にも代入できない</item>
-/// </list>
-///
+/// Godot 4.7.2 の <c>_parse_array_size</c>・<c>_parse_array_constructor</c> に基づく。
+/// サイズを省略できるのは波括弧で初期化する局所変数と定数。
+/// 要素型の比較ではリテラルの暗黙変換も行わない。
 /// </remarks>
 internal sealed class GodotArrayAnalyzer : SemanticRuleAnalyzer
 {

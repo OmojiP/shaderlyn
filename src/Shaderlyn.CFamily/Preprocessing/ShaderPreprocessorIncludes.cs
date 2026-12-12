@@ -640,21 +640,13 @@ internal sealed partial class ShaderPreprocessor
         ExtendSkippedReincludeDefinitions(filePath, condition);
     }
 
-    /// <summary>飛ばした 2 度目の取り込みの条件を、1 度目の取り込みで記録したマクロの定義にも足す。</summary>
+    /// <summary>省略した再取り込みによって有効になる構成を、初回取り込みのマクロ定義に追加する。</summary>
     /// <param name="filePath">飛ばしたファイル。</param>
     /// <param name="second">2 度目の取り込みの条件。</param>
     /// <remarks>
-    /// <para>
-    /// 2 度目の条件の構成では、そのファイルはここで初めて取り込まれ、定義もここで有効になる。
-    /// ヘッダの範囲と同じく (<see cref="AddSkippedReincludeRanges"/>)、1 度目の取り込みの条件を外して、2 度目の条件 (1 度目と重ならない部分) を掛けた定義を足す。
-    /// Unreal の SplineMeshShaderParams.h (<c>#pragma once</c>) は、頂点ファクトリ 5 の分岐で初めて取り込まれ、10 と 15 の分岐の取り込みは飛ばす。
-    /// 以前は <c>SPLINE_MESH_PARAMS_FLOAT4_SIZE</c> の記録が頂点ファクトリ 5 の定義だけで、10 の分岐の中では構成で変わる名前と判定し、
-    /// それを使用する領域を並べずに頂点ファクトリを並べ直していた。
-    /// </para>
-    /// <para>
-    /// 記録のすべての定義が、そのファイルと、その 1 度目の取り込みの中で初めて取り込んだファイルのものである名前に限る。
-    /// ほかのファイルが後で書き換えた名前は、2 度目の条件の構成でどちらが後になるかが変わるので、足さない (今までどおり)。
-    /// </para>
+    /// 初回と重複しない条件だけを追加する (<see cref="AddSkippedReincludeRanges"/>)。
+    /// 対象は、すべての定義が初回の取り込みで読み込んだファイルに由来する名前に限る。
+    /// 別ファイルの再定義があると適用順が変わりうるため。
     /// </remarks>
     private void ExtendSkippedReincludeDefinitions(string filePath, SymbolCondition second)
     {
