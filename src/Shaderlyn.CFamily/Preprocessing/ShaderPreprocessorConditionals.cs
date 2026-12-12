@@ -689,6 +689,14 @@ internal sealed partial class ShaderPreprocessor
     /// バリアントの木はこの領域を並べず (外側を並べていない)、<c>#else</c> を選ぶ。文を <c>tsr_halfC</c> の定義ごとに複製すると、
     /// <c>DIM_ALPHA_CHANNEL == 1</c> の <c>float4</c> の複製が残り、<c>float3</c> を代入できないと報告した (CF0410)。
     /// </para>
+    /// <para>
+    /// <b>今の条件 (並べた分岐や、複製の条件) に現れるシンボルは決めない。</b>
+    /// 複製の中では、並べなかった領域の分岐も、複製の条件の下の定義 (差し替えた定義) で選んでいる。既定の値ではない。
+    /// HDRP の ShaderPassForward.hlsl の Frag は、仮引数の MOTION_VECTOR_TARGET (_SURFACE_TYPE_TRANSPARENT などで書き分け) のために単位ごとに複製され、
+    /// 本体の #ifdef _WRITE_TRANSPARENT_MOTION_VECTOR (並べない) の中で unity_MotionVectorsParams (DOTS で書き分け) を使用する。
+    /// _SURFACE_TYPE_TRANSPARENT を既定の値 (無効) に決めると、複製の条件と合わせてどの定義の複製も成り立たなくなり、
+    /// 文を複製せずに 1 通りで展開して DOTS_INSTANCING_ON を並べ直していた。
+    /// </para>
     /// </remarks>
     private SymbolCondition FixChosenSymbols(SymbolCondition condition)
     {
@@ -702,7 +710,15 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        return chosen is null
+        if (chosen is not null)
+        {
+            foreach (string symbol in CurrentCondition.EnumerateSymbols())
+            {
+                chosen.Remove(VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol);
+            }
+        }
+
+        return chosen is null || chosen.Count == 0
             ? condition
             : condition.Assume(symbol => chosen.Contains(VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol)
                 ? IsPredefined(symbol)

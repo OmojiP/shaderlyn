@@ -2325,6 +2325,31 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 複製の中の、並べなかった領域の中でも、複製の条件のシンボルを既定の値に決めずに、文を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の Frag の形。仮引数の MOTION_VECTOR_TARGET (_SURFACE_TYPE_TRANSPARENT で書き分け) のために関数が複製され、
+    /// 本体の #ifdef _WRITE_TRANSPARENT_MOTION_VECTOR の中で unity_MotionVectorsParams (DOTS で書き分け) を使用する。
+    /// 複製の条件の _SURFACE_TYPE_TRANSPARENT を既定の値 (無効) に決めると、どの定義の複製も成り立たず、文を 1 通りで展開して DOTS を並べ直していた。
+    /// 例の <c>#undef</c> は、その領域を並べない領域にするためのもの (HDRP では構成で変わるマクロの呼び出しで並べない)。
+    /// </remarks>
+    [Fact]
+    public void 複製の中の並べなかった領域でも複製の条件のシンボルを既定の値に決めない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ _DOTS\n#ifdef _TRANSPARENT\n#define _WRITE_MV\n#endif\n"
+            + "#include \"Packages/com.example/Forward.hlsl\"\n",
+            ("Packages/com.example/Forward.hlsl",
+                "float4 mvParams;\nfloat4 LoadMvParams() { return 1; }\n#ifdef _DOTS\n#define mvParams LoadMvParams()\n#endif\n"
+                + "#ifdef _WRITE_MV\n#define MV_TARGET SV_Target1\n#endif\n"
+                + "void Frag(float4 p : SV_Position\n    , out float4 outColor : SV_Target0\n#ifdef _WRITE_MV\n    , out float4 outMV : MV_TARGET\n#endif\n)\n{\n    outColor = 0;\n"
+                + "#ifdef _WRITE_MV\n#undef LOCAL_UNUSED\n    bool forceNoMotion = any(mvParams.yw == 0.0);\n    outMV = forceNoMotion ? 0 : 1;\n#endif\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain("_DOTS", compilation.Programs[0].MacroConflictSymbols);
+    }
+
+    /// <summary>
     /// マクロの仮引数の名前は、同じ名前の条件付きのマクロを参照するとは数えないことを検証する。
     /// </summary>
     /// <remarks>
