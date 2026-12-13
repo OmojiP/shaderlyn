@@ -1587,11 +1587,20 @@ internal sealed partial class ShaderPreprocessor
     /// 以前は、それを書き分けた領域 (ほかのマクロも書き分けている) を補えなかったと数え、パスの種類を構成ごとに展開していた。
     /// </para>
     /// <para>
+    /// <b>使用する位置の条件の下で定義が 1 つに決まり、それがマクロ表の定義なら、その展開も補えた展開と同じく数えない。</b>
+    /// 使用する位置の条件は、並べた分岐の条件と、複製している最中なら複製の条件である (並べ直しの判断の <see cref="NoteMergedMacroUse"/> と同じ)。
+    /// Unreal の DOFSetup.usf は <c>#if DIM_OUTPUT_RES_DIVISOR == 0</c> で <c>GROUP_BORDER_SIZE</c> を書き分け、
+    /// 同じ条件の分岐の中の <c>[numthreads(GROUP_BORDER_SIZE, GROUP_BORDER_SIZE, 1)]</c> で使用する。
+    /// 以前は補えなかったと数え、<c>DIM_OUTPUT_RES_DIVISOR</c> の値ごとの木を作っていた。
+    /// </para>
+    /// <para>
     /// 取り込みの結果を使い回すときのために、補える対象かによらず名前を記録する。
     /// 使い回す時点で補える対象になっていれば、そのとき数える (<see cref="ReplayHoistableDeclines"/>)。
+    /// 使用する位置で定義が決まった展開も記録する。使い回す位置の条件は違うことがある。
     /// </para>
     /// </remarks>
-    private void NoteUnhoistedExpansion(string name)
+    /// <param name="atExpansion">展開したその場で呼んでいるか。条件を読むときや、使い回したときは <see langword="false"/> で、使用する位置の条件で定義を決めない。</param>
+    private void NoteUnhoistedExpansion(string name, bool atExpansion = false)
     {
         if ((_hoisting && _hoistingMacros.Contains(name)) || IsUnitHoisting(name) || (_expandingCondition && _choosingRecordedBranch))
         {
@@ -1599,7 +1608,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         // どの構成でも同じ定義になるマクロの展開は、どの構成の展開としても正しい (IsSameInEveryConfiguration)。
-        if (_hoistableMacros.Contains(name) && !IsSameInEveryConfiguration(name))
+        if (_hoistableMacros.Contains(name) && !IsSameInEveryConfiguration(name) && !(atExpansion && IsDeterminedAtUse(name)))
         {
             _unhoistedMacros.Add(name);
         }
@@ -1608,6 +1617,15 @@ internal sealed partial class ShaderPreprocessor
         {
             Record(recording => recording.UnhoistedExpansions.Add(name));
         }
+    }
+
+    /// <summary>使用する位置の条件の下で、マクロの定義が 1 つに決まり、それが今のマクロ表の定義かを判定する (<see cref="NoteUnhoistedExpansion"/>)。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>決まれば <see langword="true"/>。</returns>
+    private bool IsDeterminedAtUse(string name)
+    {
+        SymbolCondition where = _hoisting ? CurrentCondition.And(_hoistingCondition) : CurrentCondition;
+        return IsDeterminedWithin(name, where) && !DependsOnUnmergedChoice(name, where);
     }
 
     /// <summary>

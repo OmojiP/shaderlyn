@@ -3172,4 +3172,36 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Equal("", DescribeVariants(compilation));
     }
+
+    /// <summary>
+    /// <c>#define</c> だけの領域で書き分けたマクロを、定義が 1 つに決まる並べた分岐の中で使用しても、補えなかった使用に数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DOFSetup.usf の形。<c>#if DIM_OUTPUT_RES_DIVISOR == 0</c> で <c>GROUP_BORDER_SIZE</c> を書き分け、
+    /// 同じ条件の分岐の中の <c>[numthreads(GROUP_BORDER_SIZE, GROUP_BORDER_SIZE, 1)]</c> で使用する。
+    /// 既定の構成 (<c>D == 0</c>) の分岐では、マクロ表の定義がその分岐の定義なので複製しない。以前は補えなかったと数え、値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 書き分けたマクロを定義が1つに決まる並べた分岐で使用しても補えなかったと数えない()
+    {
+        ImmutableHashSet<string> symbols = ["D==0", "D==1", "D==2"];
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = symbols,
+            DeclaredSymbols = symbols,
+            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
+            ValueSymbols = VariantValues.Collect(symbols),
+            PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("D", "0"),
+            HoistConditionalMacros = true,
+        };
+
+        SourceText root = SourceText.From(
+            "#if D == 0\n#define BORDER 16\n#else\n#define BORDER 8\n#endif\n#if D == 0\n[numthreads(BORDER, BORDER, 1)]\nvoid CS() { }\n#endif\n",
+            "Root.usf");
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(root);
+
+        Assert.Empty(result.BothBranchDeclines);
+        Assert.True(result.MergedMacroConflicts.IsDefaultOrEmpty);
+    }
 }
