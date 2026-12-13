@@ -2569,6 +2569,30 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// マクロの本体の <c>##</c> が実引数をつないで作る名前が書き分けたマクロの場合も、文を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LayeredLitData.hlsl の <c>#define ADD_IDX(Name) Name##0</c> と、LitDataIndividualLayer.hlsl の
+    /// <c>lerp(ADD_IDX(_SmoothnessRemapMin), ADD_IDX(_SmoothnessRemapMax), …)</c> の形。つないで作る <c>_SmoothnessRemapMin0</c> は DOTS_INSTANCING_ON で書き分けてある。
+    /// 文に書かれた名前にも実引数にも書き分けたマクロが現れないので、以前は文を複製せずに 1 通りで展開し、DOTS_INSTANCING_ON を並べ直していた。
+    /// 同じマクロの 2 つ目の呼び出し (<c>ADD_IDX(_SmoothnessRemapMax)</c>) がつなぐ名前も、組み合わせに加える。
+    /// </remarks>
+    [Fact]
+    public void つないで作る名前が書き分けたマクロの文も定義ごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _DOTS\n#pragma shader_feature_local _MASK\n#include \"Props.hlsl\"\n"
+            + "float F(float t)\n{\n    float r = 0;\n#ifdef _MASK\n    r = lerp(IDX(_RemapMin), IDX(_RemapMax), t);\n#endif\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(0.5); }\n",
+            ("Props.hlsl", "float _RemapMin0;\nfloat _RemapMax0;\nfloat LoadMin() { return 0; }\nfloat LoadMax() { return 1; }\n"
+                + "#ifdef _DOTS\n#define _RemapMin0 LoadMin()\n#define _RemapMax0 LoadMax()\n#endif\n#define IDX(n) n##0\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain("_DOTS", compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
     /// </summary>
     /// <remarks>

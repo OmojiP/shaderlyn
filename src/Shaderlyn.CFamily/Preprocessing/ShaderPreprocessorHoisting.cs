@@ -615,6 +615,100 @@ internal sealed partial class ShaderPreprocessor
     private static string PartitionKey(IEnumerable<SymbolCondition> conditions)
         => string.Join("\u0001", conditions.Select(c => c.ToString()).Order(StringComparer.Ordinal));
 
+    /// <summary>
+    /// 関数形式マクロの呼び出しで、本体の <c>##</c> が実引数をつないで作る名前を集める。
+    /// </summary>
+    /// <param name="macro">呼び出すマクロ。</param>
+    /// <param name="tokens">呼び出しを含むトークン列。</param>
+    /// <param name="open">呼び出しの開き括弧の位置。</param>
+    /// <returns>つないで作る識別子。1 つの識別子か数値ではない実引数や、マクロの名前の実引数をつなぐものは含めない。</returns>
+    /// <remarks>
+    /// <para>
+    /// 書かれた実引数のトークンをそのままつなぐ。FXC は展開した実引数をつなぐので (C の規則では展開しない)、
+    /// 実引数がマクロの名前の場合は、つないだ名前を決めずに含めない。
+    /// </para>
+    /// <para>
+    /// HDRP の LayeredLitData.hlsl は <c>#define ADD_IDX(Name) Name##0</c> と定義し、LitDataIndividualLayer.hlsl の
+    /// <c>ADD_IDX(_SmoothnessRemapMin)</c> から、DOTS_INSTANCING_ON で書き分けた <c>_SmoothnessRemapMin0</c> を作る。
+    /// 文に書かれた名前にも実引数にも書き分けたマクロが現れないので、見ないと文を複製せずに 1 通りで展開し、DOTS_INSTANCING_ON を並べ直していた。
+    /// </para>
+    /// </remarks>
+    private List<string> CollectPastedNames(MacroDefinition macro, ImmutableArray<ShaderSyntaxToken> tokens, int open)
+    {
+        List<string> names = [];
+        ImmutableArray<ShaderSyntaxToken> body = macro.Body;
+
+        if (!macro.IsFunctionLike || !body.Any(t => t.Kind == ShaderSyntaxKind.HashHashToken))
+        {
+            return names;
+        }
+
+        int index = open + 1;
+
+        if (ReadArgumentsFromList(tokens, ref index) is not { } arguments)
+        {
+            return names;
+        }
+
+        for (int i = 0; i + 2 < body.Length; i++)
+        {
+            if (body[i + 1].Kind != ShaderSyntaxKind.HashHashToken)
+            {
+                continue;
+            }
+
+            System.Text.StringBuilder text = new();
+            bool pastable = Append(body[i], text);
+
+            while (i + 2 < body.Length && body[i + 1].Kind == ShaderSyntaxKind.HashHashToken)
+            {
+                pastable &= Append(body[i + 2], text);
+                i += 2;
+            }
+
+            if (pastable && text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_'))
+            {
+                names.Add(text.ToString());
+            }
+        }
+
+        return names;
+
+        bool Append(ShaderSyntaxToken token, System.Text.StringBuilder text)
+        {
+            int parameter = token.Kind == ShaderSyntaxKind.IdentifierToken ? macro.Parameters.IndexOf(token.Text) : -1;
+
+            if (parameter < 0)
+            {
+                if (token.Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken
+                    && token.Text != MacroDefinition.VariadicArgumentName)
+                {
+                    text.Append(token.Text);
+                    return true;
+                }
+
+                return false;
+            }
+
+            ImmutableArray<ShaderSyntaxToken> argument = parameter < arguments.Length ? arguments[parameter] : [];
+
+            if (argument.IsEmpty)
+            {
+                return true;
+            }
+
+            if (argument.Length == 1
+                && argument[0].Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken
+                && !_macros.ContainsKey(argument[0].Text))
+            {
+                text.Append(argument[0].Text);
+                return true;
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>文のトークンに現れる、条件で中身の変わるマクロを集める。本体を通して参照するものも含める。</summary>
     /// <param name="unit">文のトークン。</param>
     /// <returns>見つかったマクロの名前。現れた順。</returns>
@@ -627,8 +721,22 @@ internal sealed partial class ShaderPreprocessor
         {
             ShaderSyntaxToken token = unit[i];
 
-            if (token.Kind != ShaderSyntaxKind.IdentifierToken || !visited.Add(token.Text))
+            if (token.Kind != ShaderSyntaxKind.IdentifierToken)
             {
+                continue;
+            }
+
+            // 関数形式マクロは、呼び出しの形で書かれていなければ展開されない。
+            bool isCall = i + 1 < unit.Length && unit[i + 1].Kind == ShaderSyntaxKind.OpenParenToken;
+
+            if (!visited.Add(token.Text))
+            {
+                // 同じマクロでも、呼び出しごとにつなぐ実引数が違う (ADD_IDX(_SmoothnessRemapMin) と ADD_IDX(_SmoothnessRemapMax))。
+                if (isCall && _macros.TryGetValue(token.Text, out MacroDefinition? again) && again.IsFunctionLike)
+                {
+                    AddPasted(again, i + 1);
+                }
+
                 continue;
             }
 
@@ -639,15 +747,40 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            // 関数形式マクロは、呼び出しの形で書かれていなければ展開されない。
-            if (_macros.TryGetValue(token.Text, out MacroDefinition? macro)
-                && (!macro.IsFunctionLike || (i + 1 < unit.Length && unit[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)))
+            if (_macros.TryGetValue(token.Text, out MacroDefinition? macro) && (!macro.IsFunctionLike || isCall))
             {
+                if (macro.IsFunctionLike)
+                {
+                    AddPasted(macro, i + 1);
+                }
+
                 Walk(macro, depth: 1);
             }
         }
 
         return found;
+
+        // 本体の ## が実引数をつないで作る名前も、展開されて文に現れる (CollectPastedNames)。
+        void AddPasted(MacroDefinition macro, int open)
+        {
+            foreach (string pasted in CollectPastedNames(macro, unit, open))
+            {
+                if (!visited.Add(pasted))
+                {
+                    continue;
+                }
+
+                if (GetHoistableDefinitions(pasted, checkCallForm: false, anyCount: true) is { } definitions)
+                {
+                    found.Add(pasted);
+                    WalkDefinitions(definitions, depth: 1);
+                }
+                else if (_macros.TryGetValue(pasted, out MacroDefinition? inner))
+                {
+                    Walk(inner, depth: 1);
+                }
+            }
+        }
 
         void Walk(MacroDefinition macro, int depth)
         {
@@ -1045,6 +1178,14 @@ internal sealed partial class ShaderPreprocessor
             || tokens[open].Kind != ShaderSyntaxKind.OpenParenToken)
         {
             return null;
+        }
+
+        foreach (string pasted in CollectPastedNames(macro, tokens, open))
+        {
+            if (GetHoistableDefinitions(pasted, checkCallForm: false, anyCount: true) is not null)
+            {
+                return pasted;
+            }
         }
 
         int depth = 0;
