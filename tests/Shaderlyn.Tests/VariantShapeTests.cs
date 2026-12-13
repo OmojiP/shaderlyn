@@ -3222,4 +3222,24 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Equal("", DescribeVariants(compilation));
     }
+
+    /// <summary>
+    /// 構成によらない領域の中で属性を書いた関数の属性で、書き分けたマクロを使用しても、関数を定義ごとに複製することを検証する。
+    /// 仮引数の並びに、まだ処理していない構成によらない領域があってもよい。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の NaniteRasterizer.usf の <c>MicropolyRasterize</c> の形。<c>#if WORKGRAPH_NODE</c> の中で属性を書き、
+    /// <c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> (<c>NANITE_VERT_REUSE_BATCH</c> で書き分ける) の後ろの仮引数の並びにも <c>#if WORKGRAPH_NODE</c> がある。
+    /// 以前は文の始まりの目印が指令で消え、関数を複製できずに値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 構成によらない領域の属性の後ろで書き分けたマクロを使用しても関数を複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _BATCH\n#define NODE 1\n#ifdef _BATCH\n#define TG 32\n#else\n#define TG 64\n#endif\n"
+            + "float G() { return 1; }\n#if NODE\n[WaveSize(32)]\n#endif\n[numthreads(TG, 1, 1)]\nvoid CS(uint id : SV_DispatchThreadID\n#if NODE\n    , uint gi : SV_GroupIndex\n#endif\n    )\n{\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
 }

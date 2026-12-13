@@ -470,9 +470,30 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <returns>書き換えの目印から前処理し直せて、目印から後ろに並べない領域があれば <see langword="true"/>。</returns>
     private bool HasFixedRegionsAfterRewriteAnchor()
-        => _rewriteAnchor is { } rewrite
-           && (_conditionals.Count > rewrite.Depth || _closedFixedBranches.Count > 0)
-           && IsUsableRewriteAnchor(rewrite);
+        => FindFixedRewriteAnchor() is not null;
+
+    /// <summary>
+    /// 後ろで並べない領域だけを処理した、前処理し直せる書き換えの目印を返す (<see cref="TryRewriteThroughFixedRegions"/>)。
+    /// </summary>
+    /// <returns>目印。無ければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 今の目印が並べない領域の内側にあり、その領域を閉じた後なら、領域の外の目印 (<see cref="_rewriteAnchorBeforeFixed"/>) を使用する。
+    /// NaniteRasterizer.usf の <c>#if WORKGRAPH_NODE</c> / <c>[Shader("node")]</c> … / <c>#endif</c> / <c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> がこの形である。
+    /// </remarks>
+    private RewriteAnchor? FindFixedRewriteAnchor()
+    {
+        foreach (RewriteAnchor? candidate in (ReadOnlySpan<RewriteAnchor?>)[_rewriteAnchor, _rewriteAnchorBeforeFixed])
+        {
+            if (candidate is { } rewrite
+                && (_conditionals.Count > rewrite.Depth || _closedFixedBranches.Count > 0)
+                && IsUsableRewriteAnchor(rewrite))
+            {
+                return rewrite;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// 条件で中身が変わるマクロを使用する単位の途中に並べない領域の指令があれば、その領域を通った分岐だけにして単位を書き換え、続きとして前処理する。
@@ -488,7 +509,9 @@ internal sealed partial class ShaderPreprocessor
     /// <b>関数の頭の書き換え (<see cref="TryRewriteEnclosingUnit"/>) と同じく、書き換えの目印から単位を書き換える。</b>
     /// 目印から後ろで処理した並べない領域は、通った分岐だけを残す。書き換えた単位には指令が残らないので、まだ閉じていない領域のブロックはここで閉じる。
     /// 書き換えた単位を前処理し直すと、そのマクロの位置では目印が単位の始まりにあり、今までどおり複製する。
-    /// 単位の頭に、ほかの (処理していない) 領域があれば書き換えない。
+    /// まだ処理していない領域は、そのまま残す (前処理し直すときに処理する)。
+    /// Unreal の NaniteRasterizer.usf の <c>MicropolyRasterize</c> は、<c>#if WORKGRAPH_NODE</c> の中で属性を書き、
+    /// <c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> (<c>NANITE_VERT_REUSE_BATCH</c> で書き分ける) の後ろの仮引数の並びにも <c>#if WORKGRAPH_NODE</c> がある。
     /// </para>
     /// </remarks>
     private bool TryRewriteThroughFixedRegions()
@@ -496,7 +519,7 @@ internal sealed partial class ShaderPreprocessor
         if (_hoisting
             || IsSkipping
             || !CurrentSource.IsFile
-            || _rewriteAnchor is not { } anchor
+            || FindFixedRewriteAnchor() is not { } anchor
             || _conditionals.Any(state => state.KeptCondition is null && state.IsConfigurationDependent))
         {
             return false;
@@ -514,17 +537,17 @@ internal sealed partial class ShaderPreprocessor
         }
 
         List<ShaderSyntaxToken> rewritten = [];
-        int copies = 0;
 
         // 書き換える領域は無い。単位の終わりを探すときの領域の指令名には、指令でないトークンを渡す。
         if (FindRewriteUnitEnd(tokens, anchor.SourceIndex, tokens[position], selections) is not { } end
             || end <= position
             || FindOpenRegionEnds(tokens, position, end, open.Count, depth: 0) is not { } ends
-            || !RewriteUnit([.. tokens.Skip(anchor.SourceIndex).Take(end - anchor.SourceIndex)], rewritten, ref copies, selections)
-            || copies != 1)
+            || SelectFixedBranches([.. tokens.Skip(anchor.SourceIndex).Take(end - anchor.SourceIndex)], selections) is not { } selected)
         {
             return false;
         }
+
+        AppendUnit(selected, rewritten);
 
         CloseOpenFixedRegions(open, ends);
 
@@ -544,6 +567,48 @@ internal sealed partial class ShaderPreprocessor
         _rewrittenUnits++;
 
         return true;
+    }
+
+    /// <summary>単位の中の、処理した並べない領域を、通った分岐の中身に置き換える。ほかの領域はそのまま残す。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <param name="selections">処理した並べない領域の、通った分岐 (<see cref="TryRewriteEnclosingUnit"/>)。</param>
+    /// <returns>置き換えたトークン。領域を分岐に分けられなければ <see langword="null"/>。</returns>
+    private static List<ShaderSyntaxToken>? SelectFixedBranches(List<ShaderSyntaxToken> unit, Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections)
+    {
+        List<ShaderSyntaxToken> result = [];
+
+        for (int i = 0; i < unit.Count; i++)
+        {
+            if (!IsDirectiveLineAt(unit, i)
+                || unit[i + 1].Text is not ("if" or "ifdef" or "ifndef")
+                || !selections.TryGetValue(unit[i + 1], out ShaderSyntaxToken? taken))
+            {
+                result.Add(unit[i]);
+                continue;
+            }
+
+            if (ReadRewriteBranches(unit, i, requireBalanced: false) is not { } branches)
+            {
+                return null;
+            }
+
+            if (taken is not null)
+            {
+                int index = branches.FindIndex(b => ReferenceEquals(unit[b.Hash + 1], taken));
+
+                if (index < 0
+                    || SelectFixedBranches(unit.GetRange(branches[index].LineEnd, branches[index].End - branches[index].LineEnd), selections) is not { } body)
+                {
+                    return null;
+                }
+
+                result.AddRange(body);
+            }
+
+            i = SkipToNextLine(unit, branches[^1].End) - 1;
+        }
+
+        return result;
     }
 
     /// <summary>書き換えた単位を囲む <c>#if</c> を、並べられるかを判定する。</summary>
