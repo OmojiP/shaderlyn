@@ -68,6 +68,19 @@ internal sealed partial class ShaderPreprocessor
     private RewriteAnchor? _rewriteAnchor;
 
     /// <summary>
+    /// 書き換えの目印が並べない領域を開く指令をまたいで進んだときの、またぐ前の目印。またいだのが開く指令だけなら残す (<see cref="MoveUnitAnchorPastDirective"/>)。
+    /// </summary>
+    /// <remarks>
+    /// 関数の頭の全体を並べない領域で書き分け、その分岐の中の仮引数の並びに <c>#if</c> がある形では、今の目印は領域の内側にある
+    /// (URP の TerrainLitPasses.hlsl の <c>#ifdef TERRAIN_GBUFFER</c> / … / <c>#else</c> / <c>void SplatmapFragment(</c> … <c>#ifdef _WRITE_RENDERING_LAYERS</c> … <c>)</c> / <c>#endif</c> / <c>{ … }</c>)。
+    /// そこから書き換えると、単位の途中に領域の <c>#else</c> と <c>#endif</c> が入る。領域の外の目印から書き換えれば、領域は通った分岐だけを残す。
+    /// </remarks>
+    private RewriteAnchor? _rewriteAnchorBeforeFixed;
+
+    /// <summary><see cref="_rewriteAnchorBeforeFixed"/> を残したときの条件ブロックの数。これより減れば、閉じる指令をまたいだ。</summary>
+    private int _rewriteMoveDepth;
+
+    /// <summary>
     /// 単位を前処理し直すと二重に起きる処理の回数。並べた分岐の範囲の開閉と、マクロの定義・削除を数える。
     /// 書き換えの目印を置いてから増えていれば、その目印から前処理し直さない。
     /// </summary>
@@ -102,6 +115,7 @@ internal sealed partial class ShaderPreprocessor
     private void PlaceRewriteAnchor((TokenSource Source, int SourceIndex, int OutputIndex)? anchor, int resumeAt = -1)
     {
         _rewriteResumeOutput = anchor is null ? resumeAt : -1;
+        _rewriteAnchorBeforeFixed = null;
         _rewriteAnchor = anchor is { } a
             ? new RewriteAnchor(a.Source, a.SourceIndex, a.OutputIndex, _conditionals.Count, _conditionals.Count > 0 ? _conditionals[^1] : null, _unrepeatableEvents)
             : null;
@@ -360,6 +374,25 @@ internal sealed partial class ShaderPreprocessor
         {
             chosen = closedIf.Anchor;
             built = TryBuild(pairing: true, chosen, out rewritten, out unitEnd, out ends, endFromRegion: true);
+        }
+
+        // 目印が、関数の頭の全体を書き分ける並べない領域の内側にある。領域の外の目印から書き換える (_rewriteAnchorBeforeFixed)。
+        if (!built
+            && (known || inBlock)
+            && _rewriteAnchorBeforeFixed is { } outer
+            && outer.Depth < anchor.Depth
+            && IsUsableRewriteAnchor(outer))
+        {
+            open = [.. _conditionals.Skip(outer.Depth)];
+            selections = new(_closedFixedBranches, ReferenceEqualityComparer.Instance);
+
+            foreach (ConditionalState state in open)
+            {
+                selections[state.Directive] = state.TakenBranch;
+            }
+
+            chosen = outer;
+            built = TryBuild(pairing: !known, chosen, out rewritten, out unitEnd, out ends);
         }
 
         if (!built)

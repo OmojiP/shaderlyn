@@ -248,9 +248,21 @@ internal sealed partial class ShaderPreprocessor
             : null;
 
         // 書き換えの目印は、文のトークンをまだ出していないときだけ進める (指令をまたいでも消さない)。
+        // 並べない領域を開く指令をまたぐときは、またぐ前の目印も覚える (_rewriteAnchorBeforeFixed)。
+        // その領域の #else・#elif をまたいでも残す (前の分岐は読み飛ばして、何も出していない)。閉じる指令 (条件ブロックが減る) をまたいだら捨てる。
+        // 閉じた領域の通った分岐の記録 (_closedFixedBranches) は、目印を置くたびに捨てるので、残すと単位の中で両方の分岐を数える。
         if (_rewriteAnchor is { } rewrite ? rewrite.OutputIndex == _output.Count : _rewriteResumeOutput == _output.Count)
         {
+            RewriteAnchor? outer = _rewriteAnchorBeforeFixed is { } kept && kept.OutputIndex == _output.Count && _conditionals.Count >= _rewriteMoveDepth
+                ? kept
+                : _rewriteAnchor;
+            bool insideFixed = outer is { } start
+                               && _conditionals.Count > start.Depth
+                               && _conditionals.Skip(start.Depth).All(state => state is { Folded: false, KeptCondition: null });
+
             PlaceRewriteAnchor(_unitAnchor, resumeAt: _output.Count);
+            _rewriteAnchorBeforeFixed = insideFixed ? outer : null;
+            _rewriteMoveDepth = _conditionals.Count;
         }
     }
 

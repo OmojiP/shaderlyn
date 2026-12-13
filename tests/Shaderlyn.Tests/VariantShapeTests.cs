@@ -3147,4 +3147,29 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Equal("", DescribeVariants(compilation));
     }
+
+    /// <summary>
+    /// 関数の頭の全体を構成によらない <c>#if</c> で書き分け、その分岐の中の仮引数の並びに <c>#ifdef</c> がある形を並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の TerrainLitPasses.hlsl の <c>#ifdef TERRAIN_GBUFFER</c> / … / <c>#else</c> / <c>void SplatmapFragment(</c> … <c>#ifdef _WRITE_RENDERING_LAYERS</c> … <c>)</c> / <c>#endif</c> / <c>{ … }</c> の形。
+    /// 書き換えの目印が <c>#ifdef TERRAIN_GBUFFER</c> の内側にあり、そこから書き換えると単位の途中に <c>#else</c> と <c>#endif</c> が入るので、
+    /// 以前は並べず (RegionNotSelfContained)、<c>_WRITE_RENDERING_LAYERS</c> を構成ごとに展開していた。
+    /// </remarks>
+    /// <param name="defineFirst">構成によらない <c>#if</c> の最初の分岐を通るか。</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 関数の頭を書き分ける構成によらないifの中の仮引数の領域を並べる(bool defineFirst)
+    {
+        const string head = "void Frag(\n    float4 p : SV_Position\n    , out half4 outColor : SV_Target0\n#ifdef _WRL\n    , out uint outLayers : SV_Target1\n#endif\n    )\n";
+        const string other = "half4 Frag(float4 p : SV_Position) : SV_Target\n";
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _WRL\n" + (defineFirst ? "#define GB\n" : "") + "float G() { return 1; }\n"
+            + "#ifdef GB\n" + (defineFirst ? head : other) + "#else\n" + (defineFirst ? other : head) + "#endif\n"
+            + "{\n    outColor = 0;\n#ifdef _WRL\n    outLayers = 1;\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
 }
