@@ -160,7 +160,7 @@ internal static class ShaderCompilationBuilder
             // このファイル自身が条件で見ているシンボルは 1 つずつ有効にして展開し直す。
             HashSet<string> defaults = DefaultSymbols(baseOptions.PredefinedMacros, constraints);
             ImmutableArray<ImmutableArray<string>> candidates =
-                SelectVariantSymbols(tree, treeVariants, text, defaults, includedSymbols, macroConflicts);
+                SelectVariantSymbols(tree, treeVariants, text, defaults, includedSymbols, macroConflicts, options.ValueConstantsInOneTree);
 
             PreprocessorOptions variantOptions = blockOptions with
             {
@@ -635,6 +635,7 @@ internal static class ShaderCompilationBuilder
     /// 並べた分岐のマクロが使われたために、並べる対象から外して展開し直したシンボル。
     /// 並べる対象でないシンボルの条件は、並べられなかったとも記録されないので、ここから拾う。
     /// </param>
+    /// <param name="valueConstantsInOneTree">値の出どころだけで使用したシンボルを、1 本の木で解析するか (<see cref="SemanticsOptions.ValueConstantsInOneTree"/>)。</param>
     /// <returns>展開するシンボル。優先する順に並べる。上限は <see cref="PlanExpansions"/> が当てる。</returns>
     /// <remarks>
     /// <para>
@@ -670,7 +671,8 @@ internal static class ShaderCompilationBuilder
         SourceText text,
         HashSet<string> defaults,
         ImmutableHashSet<string> includedSymbols,
-        ImmutableArray<string> macroConflicts)
+        ImmutableArray<string> macroConflicts,
+        bool valueConstantsInOneTree)
     {
         PreprocessResult result = tree.PreprocessResult;
 
@@ -678,7 +680,8 @@ internal static class ShaderCompilationBuilder
 
         // 両方の分岐を 1 つの木に残せたシンボルは、バリアントとして展開し直す必要が無い。
         // 残せたかどうかは展開してみないと分からないので、展開の結果を見て判断する。
-        HashSet<string> alreadyMerged = CollectMergedSymbols(result, variants.ValueSymbols, macroConflicts);
+        HashSet<string> alreadyMerged = CollectMergedSymbols(
+            result, variants.ValueSymbols, macroConflicts, valueConstantsInOneTree ? CollectOneTreeValueConstants(tree) : []);
 
         SortedSet<string> singles = new(StringComparer.Ordinal);
         SortedSet<string> fromIncluded = new(StringComparer.Ordinal);
@@ -1400,10 +1403,12 @@ internal static class ShaderCompilationBuilder
     /// 残せた場所があるからといって外すと、残せなかった場所の宣言が見えなくなる。
     /// </para>
     /// </remarks>
+    /// <param name="oneTreeConstants">1 本の木で解析する、値の出どころだけで使用したシンボル (<see cref="CollectOneTreeValueConstants"/>)。</param>
     private static HashSet<string> CollectMergedSymbols(
         PreprocessResult result,
         ImmutableDictionary<string, ImmutableArray<int>> valueSymbols,
-        ImmutableArray<string> macroConflicts)
+        ImmutableArray<string> macroConflicts,
+        HashSet<string> oneTreeConstants)
     {
         HashSet<string> merged = new(StringComparer.Ordinal);
 
@@ -1441,9 +1446,9 @@ internal static class ShaderCompilationBuilder
         // 並べ直しで外した名前も、その名前のどの値も並べていない。
         HashSet<string> codeValues = result.CodeValueSymbols.IsDefault ? [] : [.. result.CodeValueSymbols];
 
-        // 値の出どころが付いたリテラル (条件ごとの定数) だけで使用した名前も、まだ値ごとの木を作る。
-        // 値を求める側がすべて構成ごとの値で判定するようになるまでは、1 本の木にすると、ほかの値の構成の検査が抜ける (手順 10 の設計)。
-        codeValues.UnionWith(result.ValueConstantSymbols.IsDefault ? [] : result.ValueConstantSymbols);
+        // 値の出どころが付いたリテラル (条件ごとの定数) だけで使用した名前は、1 本の木にできる位置だけで使用していれば 1 本の木で解析する。
+        // そうでなければ、今までどおり値ごとの木を作る (CollectOneTreeValueConstants)。
+        codeValues.UnionWith((result.ValueConstantSymbols.IsDefault ? [] : result.ValueConstantSymbols).Where(s => !oneTreeConstants.Contains(s)));
         HashSet<string> conflictNames =
         [
             .. (macroConflicts.IsDefault ? [] : macroConflicts).Select(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol),
@@ -1456,13 +1461,74 @@ internal static class ShaderCompilationBuilder
                 continue;
             }
 
-            if (values.Any(value => merged.Contains(VariantValues.Atom(name, value))))
+            // 1 本の木で解析する名前 (条件ごとの定数) は、並べなかった記録も並べ直しも無ければ、条件が構成によらないもの (#ifndef X) だけでも、すべての値を並べたと数える。
+            // 並べなかった領域は必ず記録される (DeclineBothBranchSymbolsIn)。
+            if (oneTreeConstants.Contains(name) || values.Any(value => merged.Contains(VariantValues.Atom(name, value))))
             {
                 merged.UnionWith(values.Select(value => VariantValues.Atom(name, value)));
             }
         }
 
         return merged;
+    }
+
+    /// <summary>
+    /// 値の出どころだけで使用したシンボル (<see cref="PreprocessResult.ValueConstantSymbols"/>) のうち、1 本の木で解析できるものを集める。
+    /// </summary>
+    /// <param name="tree">既定の構成の木。</param>
+    /// <returns>1 本の木で解析するシンボル。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>値を見る判定がすべて構成ごとの値で行える位置で使用したシンボルだけを、1 本の木にする。</b>
+    /// 値の出どころが付いたリテラルの値を求める判定は、構成ごとの値を求める手段 (ExpressionTypeBinder.GetLiteralValues・GetArrayLengths) を使用する
+    /// (ConstantValueAccessTests が確認する)。次の位置で使用したら、値によって型や解析が変わるので、値ごとの木を作る。
+    /// </para>
+    /// <list type="bullet">
+    /// <item>型の引数 (<c>vector&lt;float, N&gt;</c>・<c>Texture2DMS&lt;float4, N&gt;</c>)。型の名前が値で変わる。</item>
+    /// <item>条件ごとに複数回宣言した構造体のフィールドの長さ。フィールドの型を宣言どうしで比較する (ExpressionTypeBinder)。</item>
+    /// <item>HLSL でない言語。GLSL などの定数の評価は、構成ごとの値に移していない。</item>
+    /// </list>
+    /// </remarks>
+    private static HashSet<string> CollectOneTreeValueConstants(ShaderSyntaxTree tree)
+    {
+        PreprocessResult result = tree.PreprocessResult;
+
+        if (result.ValueConstantSymbols.IsDefaultOrEmpty || tree.Language is not Hlsl.Parsing.HlslLanguageOptions)
+        {
+            return [];
+        }
+
+        HashSet<string> constants = [.. result.ValueConstantSymbols];
+        ShaderSyntaxNode[] nodes = [.. tree.Root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>()];
+
+        foreach (TypeSyntax type in nodes.OfType<TypeSyntax>())
+        {
+            foreach (ShaderSyntaxToken token in type.TemplateArguments)
+            {
+                if (token.ValueSymbol is { } symbol)
+                {
+                    constants.Remove(symbol);
+                }
+            }
+        }
+
+        HashSet<string> repeated =
+        [
+            .. nodes.OfType<StructDeclarationSyntax>().GroupBy(s => s.Name, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key),
+        ];
+
+        foreach (StructDeclarationSyntax structure in nodes.OfType<StructDeclarationSyntax>().Where(s => repeated.Contains(s.Name)))
+        {
+            foreach (ShaderSyntaxToken token in structure.Fields.SelectMany(f => f.Variables).SelectMany(v => v.AllArrayRanks))
+            {
+                if (token.ValueSymbol is { } symbol)
+                {
+                    constants.Remove(symbol);
+                }
+            }
+        }
+
+        return constants;
     }
 
     /// <summary>1 つの構成で展開した結果 1 件分。</summary>

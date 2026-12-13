@@ -1,0 +1,152 @@
+using System.Collections.Immutable;
+using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Core.Text;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Environments;
+using Xunit.Abstractions;
+
+namespace Shaderlyn.Tests;
+
+/// <summary>
+/// 値を持つシンボルをコードで使用したファイルを、値ごとの木に分けずに 1 本の木で解析する (条件ごとの定数) ことを検証する。
+/// </summary>
+/// <remarks>
+/// <para>
+/// どのテストも、値ごとの木で解析した指摘と、1 本の木で解析した指摘が一致することを確認する
+/// (1 本の木で、ほかの値の構成の検査が抜けていない)。
+/// </para>
+/// <para>値を持つシンボルは <c>N</c> で、値は 2 と 4 (既定は 2)。</para>
+/// </remarks>
+/// <param name="output">テストの出力。</param>
+public sealed class ValueConstantTests(ITestOutputHelper output)
+{
+    /// <summary>
+    /// 値によって長さの違う配列を、長さの決まった仮引数に渡すと、食い違う値の構成で報告することを検証する。
+    /// </summary>
+    [Fact]
+    public void 値で長さの変わる配列の食い違いを値の構成で報告する()
+    {
+        (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
+            Prefix + "void Take(uint a[2]) { }\n[numthreads(N, 1, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    uint samples[N];\n    Take(samples);\n}\n");
+
+        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Contains(oneTree, d => d.Contains("uint[4]", StringComparison.Ordinal));
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>同じシンボルで長さを書いた配列どうしは、どの値でも食い違わないことを検証する。</summary>
+    [Fact]
+    public void 同じシンボルで長さを書いた配列どうしは食い違わない()
+    {
+        (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
+            Prefix + "void Take(uint a[N]) { }\n[numthreads(N, 1, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    uint samples[N];\n    Take(samples);\n}\n");
+
+        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Empty(oneTree);
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>値で決まる添字が、ほかの値の構成で範囲外になることを報告することを検証する (既定の値では範囲内)。</summary>
+    [Fact]
+    public void 値で決まる添字の範囲外をほかの値の構成で報告する()
+    {
+        (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
+            Prefix + "[numthreads(1, 1, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    uint samples[3];\n    samples[N] = id.x;\n}\n");
+
+        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.NotEmpty(oneTree);
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>値によって長さの変わる配列の初期化子の個数の食い違いを報告することを検証する。</summary>
+    [Fact]
+    public void 値で長さの変わる配列の初期化子の個数を報告する()
+    {
+        (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
+            Prefix + "[numthreads(1, 1, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    float weights[N] = { 1, 2 };\n}\n");
+
+        Assert.NotEmpty(oneTree);
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>型の引数に値を使用したら、値ごとの木を作ることを検証する。</summary>
+    [Fact]
+    public void 型の引数に値を使用したら値ごとの木を作る()
+    {
+        (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
+            Prefix + "[numthreads(1, 1, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    vector<float, N> v = 0;\n}\n");
+
+        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.NotEmpty(compilation.SymbolVariants);
+    }
+
+    /// <summary>
+    /// どのコードの前にも置く、<c>N</c> の既定の値 (Unreal の <c>#ifndef THREADGROUP_SIZE</c> / <c>#define THREADGROUP_SIZE 1</c> と同じ形)。
+    /// 条件に現れない名前は構成の候補にならないので、これが無いと、値ごとの木を作る設定でも値ごとの木を作らない。
+    /// </summary>
+    private const string Prefix = "#ifndef N\n#define N 2\n#endif\n";
+
+    /// <summary>報告の文から、構成の条件の部分を除く。</summary>
+    /// <param name="diagnostic">報告を表す文字列。</param>
+    /// <returns>条件を除いた文字列。</returns>
+    /// <remarks>
+    /// 初期化子の個数の報告 (CF0410 系) は、値ごとの木では木ごとに構成を数えて条件を添える。1 本の木では値の条件まで添える。
+    /// 報告の有無と位置と個数は同じであることを比較する。
+    /// </remarks>
+    private static string StripCondition(string diagnostic)
+        => diagnostic.Contains(" (構成：", StringComparison.Ordinal) ? diagnostic[..diagnostic.IndexOf(" (構成：", StringComparison.Ordinal)] : diagnostic;
+
+    /// <summary>値ごとの木と 1 本の木の両方で解析する。</summary>
+    /// <param name="code">コード。</param>
+    /// <returns>それぞれの指摘 (ID・行・文) と、1 本の木で解析した結果。</returns>
+    private (ImmutableArray<string> Separate, ImmutableArray<string> OneTree, ShaderCompilation Compilation) AnalyzeBoth(string code)
+    {
+        ImmutableArray<string> separate = Analyze(code, oneTree: false, out ShaderCompilation separated);
+
+        // 値ごとの木を作る設定では、実際に値ごとの木を作っている (比較の意味がある)。
+        Assert.NotEmpty(separated.SymbolVariants);
+        ImmutableArray<string> oneTree = Analyze(code, oneTree: true, out ShaderCompilation compilation);
+        return (separate, oneTree, compilation);
+    }
+
+    /// <summary><c>N</c> を宣言した環境で 1 ファイルを解析する。</summary>
+    /// <param name="code">コード。</param>
+    /// <param name="oneTree">値の出どころだけで使用したシンボルを、1 本の木で解析するか。</param>
+    /// <param name="compilation">解析した結果。</param>
+    /// <returns>指摘 (ID・行・文)。並べ替えてある。</returns>
+    private ImmutableArray<string> Analyze(string code, bool oneTree, out ShaderCompilation compilation)
+    {
+        SourceText text = SourceText.From(code, "test.hlsl");
+
+        compilation = ShaderCompilation.Create(
+            text,
+            [HlslEnvironment.WholeFile(text)],
+            text,
+            new HlslEnvironment(new HlslEnvironmentOptions { Variants = VariantSpace.ForValues("N", [2, 4]) }),
+            ShaderSourceInfo.None,
+            new SemanticsOptions { ValueConstantsInOneTree = oneTree });
+
+        ImmutableArray<Diagnostic> diagnostics =
+            new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
+
+        ImmutableArray<string> described =
+        [
+            .. diagnostics
+                .Select(d => $"{d.Id} {d.Location.LineSpan.Start.Line + 1}: {d.GetMessage()}")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        output.WriteLine($"oneTree={oneTree} variants={string.Join(" / ", compilation.SymbolVariants.Select(v => string.Join("+", v.EnabledSymbols)))}");
+
+        foreach (string line in described)
+        {
+            output.WriteLine("  " + line);
+        }
+
+        return described;
+    }
+}

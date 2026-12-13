@@ -179,6 +179,16 @@ public sealed record SemanticsOptions
     public bool HoistConditionalMacros { get; init; } = true;
 
     /// <summary>
+    /// 値を持つシンボルをコードで使用したファイルを、値ごとの木に分けずに 1 本の木で解析するかどうか (条件ごとの定数)。既定は有効。
+    /// </summary>
+    /// <remarks>
+    /// 値の出どころが付いたリテラル (<c>ShaderSyntaxToken.ValueSymbol</c>) の値は、値を求める側が構成ごとに判定する
+    /// (<see cref="Programs.ExpressionTypeBinder"/> の GetLiteralValues)。1 本の木と値ごとの木の指摘を比較するために、切り替えられるようにしてある
+    /// (Unreal 5.5 のすべてのファイルで、どちらでも指摘が一致することを確認した)。
+    /// </remarks>
+    internal bool ValueConstantsInOneTree { get; init; } = true;
+
+    /// <summary>
     /// 取り込みを切り替えている分岐も、両方の分岐を並べるかどうか。既定は有効。
     /// </summary>
     /// <remarks>

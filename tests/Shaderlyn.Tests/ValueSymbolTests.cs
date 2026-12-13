@@ -172,14 +172,15 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// 値をコードで使用する名前は、条件を並べても値ごとの構成を作ることを検証する。
+    /// 値をコードで使用する名前も、条件を並べたら値ごとの構成を作らない (1 本の木で解析する) ことを検証する。
     /// </summary>
     /// <remarks>
-    /// <c>[numthreads(QUALITY, 1, 1)]</c> のように値をコードで使用すると、木が値ごとに違う。
-    /// 条件ごとの定数として 1 つの木に残す仕組みができるまでは、今までどおり条件に書かれていない値の構成を作る。
+    /// <c>static const int Count = QUALITY;</c> のように値をコードで使用しても、どの値も整数のリテラル 1 つなので、構文と型は値によらない。
+    /// 値を見る判定は構成ごとの値で行う (条件ごとの定数。ExpressionTypeBinder.GetLiteralValues)。
+    /// 以前は、条件に書かれていない値 (QUALITY==1・QUALITY==2) の構成を作っていた。
     /// </remarks>
     [Fact]
-    public void 値をコードで使用する名前は条件に書かれていない値の構成を作る()
+    public void 値をコードで使用する名前も条件を並べたら値ごとの構成を作らない()
     {
         Analyze(
             """
@@ -196,9 +197,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             """,
             out ShaderCompilation compilation);
 
-        Assert.Equal(
-            ["QUALITY==1", "QUALITY==2"],
-            compilation.SymbolVariants.SelectMany(v => v.EnabledSymbols).Order(StringComparer.Ordinal));
+        Assert.Empty(compilation.SymbolVariants);
     }
 
     /// <summary>
@@ -743,7 +742,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     {
         // 値ごとの木 (バリアントの木) はエントリポイントを持たないので、届く関数が分からず CF0311 を報告していた
         // (Unreal のパーミュテーションを軸にした解析の Substrate/SubstrateSubsurface.ush)。
-        // 値をコードで使用するので (Mode)、値ごとの木を作る。
+        // 値をコードで使用するので (Mode)、値ごとの木を作る。値をコードで使用しても 1 本の木で解析する設定 (条件ごとの定数) は切り、値ごとの木を作らせる。
         SourceText text = SourceText.From(
             """
             static const int Mode = MODE;
@@ -767,7 +766,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             [HlslEnvironment.WholeFile(text) with { EntryPoints = [new ShaderEntryPoint("main", "test")] }],
             text,
             new HlslEnvironment(new HlslEnvironmentOptions { Variants = VariantSpace.ForValues("MODE", [0, 1, 2]) }),
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { ValueConstantsInOneTree = false });
 
         ImmutableArray<Diagnostic> diagnostics =
             new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
