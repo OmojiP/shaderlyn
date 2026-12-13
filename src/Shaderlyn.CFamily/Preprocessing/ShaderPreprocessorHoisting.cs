@@ -1352,6 +1352,11 @@ internal sealed partial class ShaderPreprocessor
     /// 指令の手前と、外側のブロックを閉じる <c>}</c> の手前も候補にする。
     /// 入れなければ、後ろに <c>#ifdef</c> が続くだけで候補が無くなり、複製を諦めていた。
     /// </para>
+    /// <para>
+    /// <b>文の後ろに <c>else</c> が続くときは、<c>if</c> の文がまだ続いている</b> (関数の頭の書き換えの <see cref="FindRewriteUnitEnd"/> と同じ)。
+    /// Unreal の DOFBokehLUT.usf は <c>if (BOKEH_SHAPE == BOKEH_SHAPE_CIRCLE) { … } else if (BOKEH_SHAPE == BOKEH_SHAPE_STRAIGHT_BLADES) { … }</c> と書く。
+    /// 以前は最初の <c>}</c> で切り、<c>else</c> から後ろを 1 通りで展開して、<c>DIM_ROUND_BLADES</c> の値ごとの木を作っていた。
+    /// </para>
     /// </remarks>
     private static IEnumerable<int> EnumerateUnitEnds(TokenSource source, int start)
     {
@@ -1415,7 +1420,7 @@ internal sealed partial class ShaderPreprocessor
                     break;
             }
 
-            if (!boundary)
+            if (!boundary || (i + 1 < source.Tokens.Length && source.Tokens[i + 1].Text == "else"))
             {
                 continue;
             }

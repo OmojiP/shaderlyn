@@ -3204,4 +3204,22 @@ public sealed class VariantShapeTests
         Assert.Empty(result.BothBranchDeclines);
         Assert.True(result.MergedMacroConflicts.IsDefaultOrEmpty);
     }
+
+    /// <summary>
+    /// <c>if</c> 文の頭で書き分けたマクロを使用し、<c>else if</c> が続く文は、<c>else</c> の側まで含めて複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DOFBokehLUT.usf の <c>if (BOKEH_SHAPE == BOKEH_SHAPE_CIRCLE) { … } else if (BOKEH_SHAPE == BOKEH_SHAPE_STRAIGHT_BLADES) { … }</c> の形。
+    /// 以前は最初の <c>}</c> で単位を切り、<c>else</c> から後ろを 1 通りで展開して、値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void else_ifが続くif文は全体を定義ごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _RB\n#ifdef _RB\n#define SHAPE 2\n#else\n#define SHAPE 1\n#endif\n"
+            + "float F(float a)\n{\n    float r = 0;\n    if (SHAPE == 1) { r = a; }\n    else if (SHAPE == 2) { r = a * 2; }\n    return r;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
 }
