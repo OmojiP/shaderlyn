@@ -3029,4 +3029,26 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].MacroConflictSymbols.IsDefault ? [] : compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
+
+    /// <summary>
+    /// 文の途中で分かれる領域を分岐ごとに複製するときは、分岐の条件の下で定義が 1 つに決まるマクロをその定義で展開することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.hlsl の形。<c>#if HAS_REFRACTION</c> の中で <c>REFRACTION_THIN_DISTANCE</c> を <c>_REFRACTION_THIN</c> のときだけ定義し (<c>#define</c> だけの領域)、
+    /// <c>FillMaterialTransparencyData(…,</c> / <c>#ifdef _REFRACTION_THIN</c> / <c>REFRACTION_THIN_DISTANCE, …</c> / <c>#else</c> / … / <c>#endif</c> / <c>…);</c> と使用する。
+    /// 以前は複製の中でマクロ表の定義 (既定の構成のもの) で展開し、定義した領域を補えなかったと数えて、屈折のキーワードを構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 文の途中で分かれる領域の複製では分岐の条件で決まる定義で展開する()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma shader_feature_local _ _RP _RT\n#include \"Refr.hlsl\"\n",
+            ("Refr.hlsl",
+                "#define HAS_R (defined(_RP) || defined(_RT))\n#if HAS_R\n#if defined(_RP)\n#define MODEL(x) (x)\n#elif defined(_RT)\n#define THIN_D 0.5\n#define MODEL(x) (x * 2)\n#endif\n#endif\n"
+                + "void Fill(float a, float b, inout float c) { c += a + b; }\n"
+                + "float4 Frag() : SV_Target\n{\n    float c = 0;\n#if HAS_R\n    Fill(1,\n#ifdef _RT\n        THIN_D,\n#else\n        2,\n#endif\n        c);\n    c = MODEL(c);\n#endif\n    return c;\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
 }
