@@ -184,6 +184,19 @@ public sealed class ShaderSyntaxToken
     internal bool FollowsWithoutSpace { get; init; }
 
     /// <summary>
+    /// 値を持つシンボル (<c>PreprocessorOptions.ValueSymbols</c>) をコードで展開したリテラルなら、そのシンボルの名前。それ以外は <see langword="null"/>。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>このトークンの文字列は、木を展開した構成の値でしかない。</b>
+    /// 1 本の木で複数の値の構成を表すとき、トークンの値は構成ごとに違う (条件ごとの定数)。
+    /// 値を求める側は、文字列ではなく、構成ごとの値を求める手段 (<c>ExpressionTypeBinder.GetLiteralValues</c>) を使用する。
+    /// </para>
+    /// <para>マクロの展開で位置を移しても、複製しても引き継ぐ。<c>##</c> の連結と <c>#</c> の文字列化の結果には付かない。</para>
+    /// </remarks>
+    internal string? ValueSymbol { get; init; }
+
+    /// <summary>
     /// 利用者のファイル (解析しているファイルと、利用者が書いたヘッダ) に書かれたマクロの本体での位置。
     /// それ以外は <see langword="null"/>。
     /// </summary>
@@ -261,6 +274,7 @@ public sealed class ShaderSyntaxToken
             macroDefinitionSource: keepDefinition ? MacroDefinitionSource : null)
         {
             FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = ValueSymbol,
         };
 
     /// <summary>
@@ -279,6 +293,18 @@ public sealed class ShaderSyntaxToken
             IsFromMacroExpansion, span, MacroArgumentSpan, source)
         {
             FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = ValueSymbol,
+        };
+
+    /// <summary>値の出どころ (<see cref="ValueSymbol"/>) を付けた複製を返す。</summary>
+    /// <param name="symbol">値を持つシンボルの名前。</param>
+    /// <returns>複製されたトークン。</returns>
+    internal ShaderSyntaxToken WithValueSymbol(string symbol)
+        => new(Kind, Source, Span, Text, IsAtLineStart, LeadingTrivia, TrailingTrivia, ValueText, IsMissing,
+            IsFromMacroExpansion, MacroDefinitionSpan, MacroArgumentSpan, MacroDefinitionSource)
+        {
+            FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = symbol,
         };
 
     /// <summary>
@@ -306,6 +332,7 @@ public sealed class ShaderSyntaxToken
             IsFromMacroExpansion, MacroDefinitionSpan, MacroArgumentSpan, MacroDefinitionSource)
         {
             FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = ValueSymbol,
         };
 
     /// <summary>トークンの種別とテキストを並べた文字列を返す。</summary>

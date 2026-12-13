@@ -434,6 +434,7 @@ internal sealed partial class ShaderPreprocessor
                 && body[i + 1].Kind == ShaderSyntaxKind.IdentifierToken
                 && bindings.TryGetValue(body[i + 1].Text, out ImmutableArray<ShaderSyntaxToken> toStringize))
             {
+                NotePastedValueSymbols(toStringize);
                 result.Add(CreateStringToken(Stringize(toStringize), callSite));
                 i++;
                 continue;
@@ -623,6 +624,8 @@ internal sealed partial class ShaderPreprocessor
         ImmutableArray<ShaderSyntaxToken>.Builder result = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
         result.AddRange(left.Take(left.Length - 1));
 
+        NotePastedValueSymbols([left[^1], .. right.Take(fuse)]);
+
         string fused = left[^1].Text + string.Concat(right.Take(fuse).Select(t => t.Text));
         SourceText fusedText = SourceText.From(fused, "<トークン連結>");
         ShaderLexer lexer = new(fusedText);
@@ -661,6 +664,26 @@ internal sealed partial class ShaderPreprocessor
         }
 
         return fusedCount == 1 ? null : $"連結した '{fused}' は 1 つの演算子になりません。";
+    }
+
+    /// <summary>
+    /// <c>##</c> でつなぐか <c>#</c> で文字列にするトークンに、値の出どころ (<see cref="ShaderSyntaxToken.ValueSymbol"/>) が付いていれば、
+    /// そのシンボルをコードで展開した名前として記録する (<see cref="PreprocessResult.CodeValueSymbols"/>)。
+    /// </summary>
+    /// <param name="tokens">つなぐか文字列にするトークン。</param>
+    /// <remarks>
+    /// 結果のトークン (<c>Foo0</c> と <c>Foo1</c>、<c>"0"</c> と <c>"1"</c>) は値によって変わるので、条件ごとの定数にはならない。値ごとの木を作る。
+    /// </remarks>
+    private void NotePastedValueSymbols(IEnumerable<ShaderSyntaxToken> tokens)
+    {
+        foreach (ShaderSyntaxToken token in tokens)
+        {
+            if (token.ValueSymbol is { } symbol)
+            {
+                _codeValueSymbols.Add(symbol);
+                Record(recording => recording.PastedValueSymbols.Add(symbol));
+            }
+        }
     }
 
     /// <summary>トークン列を文字列リテラルの中身へ変換する。</summary>

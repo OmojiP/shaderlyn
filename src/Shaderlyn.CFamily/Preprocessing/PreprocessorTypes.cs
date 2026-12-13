@@ -1109,6 +1109,15 @@ public readonly record struct PreprocessResult(
     internal ImmutableArray<string> CodeValueSymbols { get; init; } = [];
 
     /// <summary>
+    /// 値の出どころが付いたリテラル (<see cref="ShaderSyntaxToken.ValueSymbol"/>) としてコードに出した、値を持つシンボルの名前。
+    /// </summary>
+    /// <remarks>
+    /// 構文と型は値によらない (条件ごとの定数)。値を求める側が構成ごとの値で判定すれば、1 本の木でどの値の構成も表せる。
+    /// <c>##</c> でつないだり <c>#</c> で文字列にしたりした名前は、トークンが値によって変わるので <see cref="CodeValueSymbols"/> に入る。
+    /// </remarks>
+    internal ImmutableArray<string> ValueConstantSymbols { get; init; } = [];
+
+    /// <summary>
     /// 条件によって中身が変わるマクロを使う文を、定義ごとに複製した回数。
     /// </summary>
     /// <remarks>

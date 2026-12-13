@@ -448,7 +448,10 @@ internal sealed partial class ShaderPreprocessor
     {
         // 値を持つシンボルをコードで展開したかを覚える (PreprocessResult.CodeValueSymbols)。
         // 取り込みの結果を使い回したときも分かるよう、展開した名前の記録に加える (使い回すと、ここが atExpansion: false で呼ばれる)。
-        if (!_expandingCondition && _options.ValueSymbols.ContainsKey(name))
+        // 値の出どころを付けた本体 (DefinePredefinedMacros) は、出力に加えたときに記録する (ShaderPreprocessor の _valueConstantSymbols)。
+        if (!_expandingCondition
+            && _options.ValueSymbols.ContainsKey(name)
+            && !(_macros.TryGetValue(name, out MacroDefinition? valueMacro) && valueMacro.Body is [{ ValueSymbol: not null }]))
         {
             _codeValueSymbols.Add(name);
 
@@ -1893,6 +1896,25 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
+    /// <summary>
+    /// 値を持つシンボルを、コードで展開しても構文と型が値によらない (どの値も同じ種類の整数のリテラル 1 つになる) かを判定する。
+    /// </summary>
+    /// <param name="name">定義済みマクロの名前。</param>
+    /// <param name="body">この構成の値の本体。</param>
+    /// <returns>値を持つシンボルで、この構成の本体が整数のリテラル 1 つで、宣言したどの値も 0 以上で int に収まる場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 負の値は <c>-</c> と数の 2 つのトークンになり、構文が変わる。int に収まらない値は、リテラルの型が変わる。
+    /// どちらかがあれば値の出どころを付けず、今までどおりコードで展開した名前として記録する (<see cref="PreprocessResult.CodeValueSymbols"/>)。
+    /// </remarks>
+    private bool IsConstantValueSymbol(string name, ImmutableArray<ShaderSyntaxToken> body)
+        => _options.ValueSymbols.TryGetValue(name, out ImmutableArray<int> values)
+           && !values.IsDefaultOrEmpty
+           && values.All(value => value >= 0)
+           && body is [{ Kind: ShaderSyntaxKind.NumericLiteralToken } literal]
+           && ShaderLiteral.GetDigits(literal).Length == literal.Text.Length
+           && ShaderLiteral.TryGetInt64(literal, out long current)
+           && current is >= 0 and <= int.MaxValue;
+
     /// <summary>設定で与えられた定義済みマクロを登録する。</summary>
     private void DefinePredefinedMacros()
     {
@@ -1905,6 +1927,12 @@ internal sealed partial class ShaderPreprocessor
             // "#" "define" "NAME" 以降が本体になる。
             ImmutableArray<ShaderSyntaxToken> body =
                 [.. tokens.Skip(3).Where(t => t.Kind != ShaderSyntaxKind.EndOfFileToken)];
+
+            // 値を持つシンボルの本体には、値の出どころを付ける (ShaderSyntaxToken.ValueSymbol)。
+            if (IsConstantValueSymbol(name, body))
+            {
+                body = [.. body.Select(t => t.WithValueSymbol(name))];
+            }
 
             ShaderSyntaxToken nameToken = tokens.Length > 2
                 ? tokens[2]

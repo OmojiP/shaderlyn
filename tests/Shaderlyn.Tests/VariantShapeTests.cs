@@ -3242,4 +3242,61 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Equal("", DescribeVariants(compilation));
     }
+
+    /// <summary>値を持つシンボル <c>D</c> (0・1・2) を宣言した前処理の設定を作る。</summary>
+    /// <returns>設定。</returns>
+    private static PreprocessorOptions ValueSymbolOptions()
+    {
+        ImmutableHashSet<string> symbols = ["D==0", "D==1", "D==2"];
+        return new PreprocessorOptions
+        {
+            BothBranchSymbols = symbols,
+            DeclaredSymbols = symbols,
+            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
+            ValueSymbols = VariantValues.Collect(symbols),
+            PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("D", "0"),
+            HoistConditionalMacros = true,
+        };
+    }
+
+    /// <summary>
+    /// 値を持つシンボルをコードで展開したリテラルに、値の出どころ (どのシンボルから展開したか) が付くことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 手順 10 (条件ごとの定数) の前処理。<c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> のように値をコードで使用しても、
+    /// 構文と型は値によらない。値の出どころで、1 本の木の中で構成ごとの値を求められるようにする。
+    /// マクロの実引数として渡しても付く。
+    /// </remarks>
+    [Fact]
+    public void 値を持つシンボルをコードで展開したリテラルに値の出どころが付く()
+    {
+        SourceText root = SourceText.From(
+            "#define PLUS_ONE(x) (x + 1)\n[numthreads(D, 1, 1)]\nvoid CS() { }\nstatic const uint kNext = PLUS_ONE(D);\n",
+            "Root.usf");
+
+        PreprocessResult result = new ShaderPreprocessor(ValueSymbolOptions()).Preprocess(root);
+
+        Assert.Equal("D", Assert.Single(result.ValueConstantSymbols));
+        Assert.Empty(result.CodeValueSymbols);
+        Assert.Equal(2, result.Tokens.Count(t => t.ValueSymbol == "D" && t.Text == "0"));
+    }
+
+    /// <summary>
+    /// 値の出どころが付いたリテラルを <c>##</c> でつなぐか <c>#</c> で文字列にすると、値ごとの木を作る名前として記録することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// つないだ名前 (<c>v0</c> と <c>v1</c>) や文字列 (<c>"0"</c> と <c>"1"</c>) は値によって変わるので、条件ごとの定数にはならない。
+    /// <c>##</c> と <c>#</c> の実引数は展開しないので、入れ子のマクロが展開してから渡す形だけが当たる。
+    /// </remarks>
+    /// <param name="code">コード。</param>
+    [Theory]
+    [InlineData("#define CAT(a, b) a##b\n#define CAT2(a, b) CAT(a, b)\nfloat CAT2(v, D);\n")]
+    [InlineData("#define STR(a) #a\n#define STR2(a) STR(a)\nstatic const string kName = STR2(D);\n")]
+    public void 値の出どころが付いたリテラルをつなぐか文字列にすると値ごとの木を作る(string code)
+    {
+        PreprocessResult result = new ShaderPreprocessor(ValueSymbolOptions()).Preprocess(SourceText.From(code, "Root.usf"));
+
+        Assert.Equal("D", Assert.Single(result.CodeValueSymbols));
+        Assert.DoesNotContain(result.Tokens, t => t.ValueSymbol is not null);
+    }
 }

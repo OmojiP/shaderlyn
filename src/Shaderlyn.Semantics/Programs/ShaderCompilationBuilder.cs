@@ -1440,6 +1440,10 @@ internal static class ShaderCompilationBuilder
         // ただし、名前をコードで展開した場合 ([numthreads(THREADGROUP_SIZE, 1, 1)]) は、木が値ごとに違うので数えない。
         // 並べ直しで外した名前も、その名前のどの値も並べていない。
         HashSet<string> codeValues = result.CodeValueSymbols.IsDefault ? [] : [.. result.CodeValueSymbols];
+
+        // 値の出どころが付いたリテラル (条件ごとの定数) だけで使用した名前も、まだ値ごとの木を作る。
+        // 値を求める側がすべて構成ごとの値で判定するようになるまでは、1 本の木にすると、ほかの値の構成の検査が抜ける (手順 10 の設計)。
+        codeValues.UnionWith(result.ValueConstantSymbols.IsDefault ? [] : result.ValueConstantSymbols);
         HashSet<string> conflictNames =
         [
             .. (macroConflicts.IsDefault ? [] : macroConflicts).Select(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol),

@@ -108,6 +108,12 @@ public sealed record IncludeExpansion(
     /// <summary>補えたかが決まるまで並べ直しを待った、並べた分岐のマクロの読み取り。</summary>
     internal ImmutableArray<DeferredConflict> DeferredConflicts { get; init; } = [];
 
+    /// <summary>値の出どころが付いたリテラルとしてコードに出した、値を持つシンボル。</summary>
+    internal ImmutableArray<string> ValueConstantSymbols { get; init; } = [];
+
+    /// <summary>値の出どころが付いたリテラルを <c>##</c> でつないだか <c>#</c> で文字列にした、値を持つシンボル。</summary>
+    internal ImmutableArray<string> PastedValueSymbols { get; init; } = [];
+
     /// <summary>
     /// この展開が変えたマクロの、条件付きのマクロ表の最後の状態 (<see cref="MacroChanges"/> と同じ名前)。条件付きで覚えていない名前は入らない。
     /// </summary>

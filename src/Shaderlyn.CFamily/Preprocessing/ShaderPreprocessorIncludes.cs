@@ -309,6 +309,8 @@ internal sealed partial class ShaderPreprocessor
             UnhoistedExpansions = [.. recording.UnhoistedExpansions],
             DeferredCombinations = [.. recording.DeferredCombinations],
             DeferredConflicts = [.. recording.DeferredConflicts],
+            ValueConstantSymbols = [.. recording.ValueConstantSymbols],
+            PastedValueSymbols = [.. recording.PastedValueSymbols],
             ConditionalTableChanges = recording.ConditionalTableChanges
                 .Where(p => p.Value is not null)
                 .ToImmutableDictionary(p => p.Key, p => p.Value!.Value, StringComparer.Ordinal),
@@ -440,6 +442,8 @@ internal sealed partial class ShaderPreprocessor
         _mergedMacroConflicts.UnionWith(expansion.MergedMacroConflicts);
         _resolvedIncludes.UnionWith(expansion.ResolvedIncludes);
         _unresolvedIncludes.UnionWith(expansion.UnresolvedIncludes);
+        _valueConstantSymbols.UnionWith(expansion.ValueConstantSymbols);
+        _codeValueSymbols.UnionWith(expansion.PastedValueSymbols);
 
         // 使い回した結果を、外側で記録中の取り込みにも書き足す。
         // 書き足さないと、外側の取り込みを覚えたときに、入れ子で使い回した分が抜け落ちる。
@@ -461,6 +465,8 @@ internal sealed partial class ShaderPreprocessor
                 recording.MergedMacroConflicts.UnionWith(expansion.MergedMacroConflicts);
                 recording.ResolvedIncludes.UnionWith(expansion.ResolvedIncludes);
                 recording.UnresolvedIncludes.UnionWith(expansion.UnresolvedIncludes);
+                recording.ValueConstantSymbols.UnionWith(expansion.ValueConstantSymbols);
+                recording.PastedValueSymbols.UnionWith(expansion.PastedValueSymbols);
 
                 foreach ((string name, ImmutableArray<string> symbols) in expansion.MergedMacros)
                 {
