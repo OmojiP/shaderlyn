@@ -1029,7 +1029,10 @@ internal sealed partial class ShaderPreprocessor
         // CONFIG_SIGNAL_PROCESSING を DIM_APPLY_DIFFUSE_INDIRECT の値ごとの領域 (並べない) でだけ定義し、並べた #if DIM_APPLY_DIFFUSE_INDIRECT の中で
         // 取り込む SSDSignalFramework.ush が #if CONFIG_SIGNAL_PROCESSING == … で関数の本体を書き分ける。定義ごとに条件を読むと、既定の木では
         // どの分岐も成り立たずに #error の分岐を通り、本体の無い関数が残って構文の誤りになった。
-        bool single = definitions.Count == 1 && (fromHeader || !inCondition);
+        // 並べた分岐で定義したマクロは、定義の条件がどの構成にも当てはまるので、#if の条件を読む場合も返す。
+        // HDRP の FinalPass.shader の #if ENABLE_ALPHA / #define FSR_ENABLE_ALPHA 1 と、FSRCommon.hlsl の #if FSR_ENABLE_ALPHA。返さないと、
+        // 条件をその場の値で読み、並べた分岐で定義したマクロを条件で使用したとして ENABLE_ALPHA を並べ直していた。
+        bool single = definitions.Count == 1 && (fromHeader || !inCondition || _mergedMacros.ContainsKey(name));
 
         if ((definitions.Count < 2 && !single)
             || definitions.Any(d => d.Condition.IsUnknown || d.Condition.IsAlways)

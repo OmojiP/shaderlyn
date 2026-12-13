@@ -396,8 +396,12 @@ internal sealed partial class ShaderPreprocessor
                 // その中の領域を外側を並べていない (OuterNotMerged) として並べなかった (HDRP の ShaderPassForward.hlsl の Frag)。
                 // 並べた分岐で定義したマクロの定義の条件が、囲む条件の下で「常に」「決して」なら、それで決まっている (複製の中の #ifdef OUTPUT_SPLIT_LIGHTING)。
                 // 並べなかった領域で定義したマクロの「常に」は、この構成の記録でしかないので使用しない (ReferencesValueOnlyMacro)。
+                // キーワードも、ファイルが無条件に #define するなら「常に」である (HDRP の LayeredLit.shader の #ifndef SHADER_STAGE_FRAGMENT / #define USE_FPTL_LIGHTLIST)。
+                // 決めないと、LightLoopDef.hlsl の #ifdef USE_FPTL_LIGHTLIST を構成で変わる連なりとし、続く #elif defined(USE_CLUSTERED_LIGHTLIST) を並べなかった (FollowsUnmergedBranch)。
                 bool? enclosed = defined is { } decidable
-                    ? decidable is { IsAlways: true } or { IsNever: true } && _mergedMacros.ContainsKey(symbol!) && !IsSkipping
+                    ? decidable is { IsAlways: true } or { IsNever: true }
+                      && (_mergedMacros.ContainsKey(symbol!) || (_options.BothBranchSymbols.Contains(symbol!) && !IsConditionallyDefined(symbol!)))
+                      && !IsSkipping
                         ? decidable.IsAlways == expectDefined
                         : DecideUnderEnclosing(expectDefined ? decidable : decidable.Negate())
                     : null;
@@ -663,13 +667,16 @@ internal sealed partial class ShaderPreprocessor
                     hoistable);
             }
 
-            _evaluatingKeptCondition = state.IsParentSkipping;
+            // 到達しない #elif (前の分岐が囲む条件から成り立つと決まった) と、どの構成でも成り立たない #elif の条件は、分岐を選ぶのに使用しない。
+            // 並べた分岐で定義したマクロを使用したと数えると、Unreal の SSDSignalBufferEncoding.ush の
+            // #if CONFIG_SIGNAL_INPUT_TEXTURE_TYPE == SIGNAL_TEXTURE_TYPE_UINT1 / #elif … UINT2 / #elif … UINT3 の後ろの #elif で、その定義の条件のシンボルを並べ直した。
+            _evaluatingKeptCondition = state.IsParentSkipping || neverTrue;
             _choosingRecordedBranch = neverTrue || state.RecordsDefinitions;
-            bool condition = EvaluateUnmergedCondition(line, !state.IsParentSkipping, directiveToken);
+            bool condition = EvaluateUnmergedCondition(line, !state.IsParentSkipping && !neverTrue, directiveToken);
             _evaluatingKeptCondition = false;
             _choosingRecordedBranch = false;
 
-            if (!state.IsParentSkipping)
+            if (!state.IsParentSkipping && !neverTrue)
             {
                 NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line));
             }
@@ -875,7 +882,12 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition read)
     {
         int enclosing = _conditionals.Count - 1;
-        bool isStatic = !read.EnumerateSymbols().Any() && !ReferencesValueOnlyMacro(line);
+
+        // 並べた分岐の中で、外側の条件の下では値が決まる条件は、#if と同じく構成によらない条件として扱う (DecideUnderEnclosing)。
+        // 扱わないと、#if SP == 0 (囲む条件の下では成り立たない) に続く #elif SP == 6 を構成で変わる最初の分岐として並べようとし、
+        // 関数の本体を書き分ける形なので並べられず、SP を定義する条件のシンボルの値ごとの木を作った。
+        bool? enclosed = DecideUnderEnclosing(read);
+        bool isStatic = enclosed is not null || (!read.EnumerateSymbols().Any() && !ReferencesValueOnlyMacro(line));
         _conditionReadsMergedMacro = ReadsConfigurationDependentMergedMacro(line);
         SymbolCondition? kept = isStatic ? null : ChooseKeptCondition(read, directive, enclosing);
         _conditionReadsMergedMacro = false;
@@ -895,11 +907,17 @@ internal sealed partial class ShaderPreprocessor
             NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
         }
 
-        _evaluatingKeptCondition = kept is not null;
+        // 囲む条件から値が決まった条件の展開は、その場の値で分岐を選ぶためのものではない (#if と同じ)。
+        _evaluatingKeptCondition = kept is not null || enclosed is not null;
         _choosingRecordedBranch = kept is null && (isStatic || state.RecordsDefinitions || WillRecordDefinitions(directive));
         bool taken = EvaluateCondition(line);
         _evaluatingKeptCondition = false;
         _choosingRecordedBranch = false;
+
+        if (enclosed is { } decided)
+        {
+            taken = decided;
+        }
 
         if (kept is not { } first)
         {

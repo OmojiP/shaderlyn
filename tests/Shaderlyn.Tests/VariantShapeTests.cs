@@ -2796,6 +2796,69 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// ファイルが無条件に定義するキーワードの <c>#ifdef</c> は、構成によらない条件として扱うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LayeredLit.shader の <c>#pragma multi_compile_fragment USE_FPTL_LIGHTLIST USE_CLUSTERED_LIGHTLIST</c> と
+    /// <c>#ifndef SHADER_STAGE_FRAGMENT</c> / <c>#define USE_FPTL_LIGHTLIST</c>、LightLoopDef.hlsl の
+    /// <c>#ifdef USE_FPTL_LIGHTLIST</c> / <c>#elif defined(USE_CLUSTERED_LIGHTLIST)</c> の形。
+    /// 定義の条件は「常に」なのに構成で変わる連なりとし、続く <c>#elif</c> を並べなかった (FollowsUnmergedBranch)。
+    /// </remarks>
+    [Fact]
+    public void ファイルが無条件に定義するキーワードのifdefは構成によらない条件として扱う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile USE_FPTL USE_CLUSTERED\n#ifndef SHADER_STAGE_FRAGMENT\n#define USE_FPTL\n#endif\n"
+            + "#ifdef USE_FPTL\nuint GetTileSize() { return 16; }\n#elif defined(USE_CLUSTERED)\nuint GetTileSize() { return 32; }\n#endif\n"
+            + "float4 Frag() : SV_Target { return GetTileSize(); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐で 1 つだけ定義したマクロの値を <c>#if</c> で読む条件は、定義の条件で読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の FinalPass.shader の <c>#if ENABLE_ALPHA</c> / <c>#define FSR_ENABLE_ALPHA 1</c> と、FSRCommon.hlsl の <c>#if FSR_ENABLE_ALPHA</c> の形。
+    /// 解析しているファイルの条件付きの 1 つだけの定義は、<c>#if</c> の条件を読むときに使用しなかったので、その場の値で読み、
+    /// 並べた分岐で定義したマクロを条件で使用したとして <c>ENABLE_ALPHA</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐で1つだけ定義したマクロの値を読む条件は定義の条件で読む()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ ENABLE_ALPHA\n#if ENABLE_ALPHA\n#define FSR_ALPHA 1\n#endif\n#include \"Fsr.hlsl\"\nfloat4 Frag() : SV_Target { return 0; }\n",
+            ("Fsr.hlsl", "#if FSR_ALPHA\nfloat4 Apply()\n#else\nfloat3 Apply()\n#endif\n{\n#if FSR_ALPHA\n    float4 c = 1;\n#else\n    float3 c = 1;\n#endif\n    return c;\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 前の分岐が囲む条件から成り立つと決まった連なりの、後ろの <c>#elif</c> の条件では、並べた分岐で定義したマクロを使用したと数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSignalBufferEncoding.ush の <c>#if CONFIG_SIGNAL_INPUT_TEXTURE_TYPE == …UINT1</c> / <c>#elif …UINT2</c> / <c>#elif …UINT3</c> の形。
+    /// <c>#elif</c> も囲む条件から値を決めるようにすると、成り立つと決まった <c>#elif</c> の後ろの <c>#elif</c> (到達しない) の条件を評価し、
+    /// その定義の条件のシンボルを並べ直した。
+    /// </remarks>
+    [Fact]
+    public void 到達しないelifの条件では並べた分岐で定義したマクロを使用したと数えない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#if defined(_A)\n#define TYPE 2\n#elif defined(_B)\n#define TYPE 3\n#endif\n"
+            + "#if defined(_A)\n#if TYPE == 1\n#define T float\n#elif TYPE == 2\n#define T float2\n#elif TYPE == 3\n#define T float3\n#else\n#error Unknown\n#endif\n"
+            + "T Get() { return 1; }\n#endif\nfloat4 Frag() : SV_Target { return 0; }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
     /// </summary>
     /// <remarks>
