@@ -391,22 +391,43 @@ internal sealed partial class ShaderPreprocessor
                         ? SymbolOrDefinition(symbol)
                         : GetDefinedCondition(symbol);
 
-                if (defined is { } present
+                // 並べた分岐の中で、外側の条件の下では値が決まる条件 (DecideUnderEnclosing)。#if と同じく、構成によらない条件として扱う。
+                // 扱わないと、複製した単位の中の #ifdef OUTPUT_SPLIT_LIGHTING (複製の条件で決まる) が構成で変わる領域のまま残り、
+                // その中の領域を外側を並べていない (OuterNotMerged) として並べなかった (HDRP の ShaderPassForward.hlsl の Frag)。
+                bool? enclosed = defined is { } decidable ? DecideUnderEnclosing(expectDefined ? decidable : decidable.Negate()) : null;
+
+                if (enclosed is null
+                    && defined is { } present
                     && (TryHoistRegion(directiveToken, expectDefined ? present : present.Negate())
                         || TryRewriteEnclosingUnit(directiveToken, CurrentSource.Index, expectDefined ? present : present.Negate())))
                 {
                     break;
                 }
 
-                _conditionReadsMergedMacro = symbol is not null && IsConfigurationDependentMergedMacro(symbol);
-                SymbolCondition? kept = ChooseKeptCondition(symbol, expectDefined, directiveToken);
+                _conditionReadsMergedMacro = enclosed is null && symbol is not null && IsConfigurationDependentMergedMacro(symbol);
+                SymbolCondition? kept = enclosed is not null ? null : ChooseKeptCondition(symbol, expectDefined, directiveToken);
                 _conditionReadsMergedMacro = false;
+
+                // どの構成でも同じ分岐を通るので、定義の条件のシンボルは構成ごとに展開し直さなくてよい (#if の AddStaticLineSymbols と同じ)。
+                if (enclosed is { } decided)
+                {
+                    if (!IsSkipping)
+                    {
+                        value = decided;
+                    }
+
+                    foreach (string decidedSymbol in defined!.Value.EnumerateSymbols())
+                    {
+                        AddMergedSymbols(SymbolCondition.Symbol(decidedSymbol));
+                    }
+                }
 
                 // 並べなかった #ifdef が並べた分岐で定義したマクロを見るなら、分岐はマクロ表ではなく、定義の条件で選ぶ (ChooseByDefinitionCondition)。
                 // 選べたら、そのシンボルを並べ直さなくてよい。巻き上げで補う領域で定義したマクロも同じである (IsChosenByDefinitionCondition)。
                 bool chosenByDefinition = false;
 
                 if (kept is null
+                    && enclosed is null
                     && symbol is not null
                     && defined is { } definedCondition
                     && !IsSkipping
@@ -440,7 +461,8 @@ internal sealed partial class ShaderPreprocessor
                 // (Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush の #ifndef SHADERLYN_VERTEX_FACTORY)。
                 // 値だけが構成で変わるマクロ (どの構成でも定義されている) も同じである (HDRP の MaterialGBufferMacros.hlsl の #ifdef GBUFFERMATERIAL_COUNT)。
                 _conditionals[^1].IsConfigurationDependent = symbol is null
-                                                             || (IsConfigurationDependentName(symbol)
+                                                             || (enclosed is null
+                                                                 && IsConfigurationDependentName(symbol)
                                                                  && !_options.ValueSymbols.ContainsKey(symbol)
                                                                  && !IsDefinedInEveryConfiguration(symbol));
 
@@ -452,7 +474,7 @@ internal sealed partial class ShaderPreprocessor
                     // 外側と合わせて決して成り立たない分岐 (並べた分岐の条件が空になる) は、並べなかったのではない。どの構成でも通らないので、並べ直す必要も無い。
                     // 数えると、HDRP の VaryingMesh.hlsl を !WRITE_NORMAL_BUFFER の分岐で読むときの #ifdef VARYINGS_NEED_TEXCOORD1 (WRITE_NORMAL_BUFFER のときだけ定義される) のために、
                     // WRITE_NORMAL_BUFFER 全体を並べ直していた。
-                    if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping && !_conditionals[^1].IsImpossibleBranch && !chosenByDefinition)
+                    if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping && !_conditionals[^1].IsImpossibleBranch && !chosenByDefinition && enclosed is null)
                     {
                         NoteMergedMacroConditionUse([symbol]);
                         NoteUnhoistedConditionRead(symbol, directiveToken);

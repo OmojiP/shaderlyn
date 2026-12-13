@@ -2706,6 +2706,30 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 並べた分岐や複製の中で、囲む条件から値が決まる <c>#ifdef</c> は、構成によらない条件として扱うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の形。仮引数の <c>#ifdef OUTPUT_SPLIT_LIGHTING</c> で関数ごと複製し、
+    /// 本体の <c>#ifdef DEBUG_DISPLAY</c> の中の <c>#ifdef OUTPUT_SPLIT_LIGHTING</c> は、複製の条件で値が決まる
+    /// (<c>OUTPUT_SPLIT_LIGHTING</c> は <c>_SSS</c> かつ <c>!_TRANSPARENT</c> のときに定義する)。
+    /// <c>#if</c> では構成によらない条件として扱うが、<c>#ifdef</c> では構成で変わる領域のまま残り、後ろの <c>#ifdef _TRANSPARENT</c> を
+    /// 外側を並べていない (OuterNotMerged) として並べず、<c>_TRANSPARENT</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 囲む条件から値が決まるifdefは構成によらない条件として扱う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SSS\n#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ DEBUG_DISPLAY\n"
+            + "#if defined(_SSS) && !defined(_TRANSPARENT)\n#define SPLIT\n#endif\n"
+            + "void Frag(out float4 color : SV_Target0\n#ifdef SPLIT\n    , out float4 diffuse : SV_Target1\n#endif\n)\n{\n    color = 0;\n"
+            + "#ifdef DEBUG_DISPLAY\n#ifdef SPLIT\n    diffuse = 0;\n#endif\n    if (color.x > 0)\n    {\n        color = 1;\n    }\n    else\n#endif\n    {\n"
+            + "#ifdef _TRANSPARENT\n        color.a = 0.5;\n#else\n        color.a = 1;\n#endif\n#ifdef SPLIT\n        diffuse = 1;\n#endif\n    }\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
     /// </summary>
     /// <remarks>
