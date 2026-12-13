@@ -3051,4 +3051,34 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Equal("", DescribeVariants(compilation));
     }
+
+    /// <summary>
+    /// 解析しているファイルが並べた分岐の中で <c>#undef</c> したキーワードは、その分岐の条件では定義されていないとして読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.shader のレイトレーシングのパスの形。片面の屈折するマテリアルでは、<c>_REFRACTION_PLANE</c> を <c>#undef</c> して <c>_REFRACTION_THIN</c> を定義する。
+    /// 以前は <c>#undef</c> を条件に反映せず、<c>#ifdef _RP</c> の中を <c>_DS</c> でない構成にもあるとしていた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐でundefしたキーワードはその分岐の条件では定義されていないとして読む()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma shader_feature_local _ _DS
+            #pragma shader_feature_local _ _RP _RT
+            #if !defined(_DS) && defined(_RP)
+            #undef _RP
+            #define _RT
+            #endif
+            #ifdef _RP
+            float4 _OnlyPlane;
+            #endif
+            #ifdef _RT
+            float4 _OnlyThin;
+            #endif
+            """);
+
+        Assert.Equal("_DS && _RP", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_OnlyPlane")).ToString());
+        Assert.Equal("(_RT) || (!_DS && _RP)", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_OnlyThin")).ToString());
+    }
 }

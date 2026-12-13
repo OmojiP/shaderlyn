@@ -833,12 +833,29 @@ internal sealed partial class ShaderPreprocessor
     /// <para>
     /// 条件が分からないか「常に」なら、それまでの記録をすべて捨てる。分からないものを根拠に再定義とは言わない。
     /// </para>
+    /// <para>
+    /// <b>解析しているファイルが並べた分岐の中でキーワードを <c>#undef</c> したら、キーワードそのもの (有効なら 1) も定義の 1 つとして縮める</b>
+    /// (<see cref="_rootKeywordDefinitions"/>。ヘッダの <c>#undef</c> の <see cref="ConditionalDefinitions.IncludesKeyword"/> と同じ)。
+    /// HDRP の Lit.shader のレイトレーシングのパスは、<c>#if !defined(_DOUBLESIDED_ON) &amp;&amp; (defined(_REFRACTION_PLANE) || defined(_REFRACTION_SPHERE))</c> の中で
+    /// <c>#undef _REFRACTION_PLANE</c> / <c>#undef _REFRACTION_SPHERE</c> / <c>#define _REFRACTION_THIN</c> と書く。
+    /// 以前は <c>#undef</c> を条件に反映せず、後ろの <c>#if defined(_REFRACTION_PLANE)</c> を <c>_DOUBLESIDED_ON</c> でない構成でも成り立つと読んでいた。
+    /// </para>
     /// </remarks>
     private void ForgetConditionalDefinitions(ShaderSyntaxToken nameToken, bool active = true)
     {
         if (!_conditionalMacros.TryGetValue(nameToken.Text, out List<ConditionalMacro>? definitions))
         {
-            return;
+            if (!IsInRootFile(nameToken)
+                || !_options.BothBranchSymbols.Contains(nameToken.Text)
+                || _rootKeywordDefinitions.Contains(nameToken.Text)
+                || CurrentPathCondition is not { IsAlways: false, IsUnknown: false, IsNever: false })
+            {
+                return;
+            }
+
+            definitions = [new ConditionalMacro("1", SymbolCondition.Symbol(nameToken.Text), KeywordDefinition(nameToken))];
+            _conditionalMacros[nameToken.Text] = definitions;
+            _rootKeywordDefinitions.Add(nameToken.Text);
         }
 
         ForgetHoistLookups();
@@ -1093,6 +1110,12 @@ internal sealed partial class ShaderPreprocessor
         => recorded.TrueForAll(d => !d.Condition.IsAlways && !d.Condition.IsUnknown && !IsInRootFile(d.Definition.NameToken))
            && _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? header)
            && IsCurrent(name, header);
+
+    /// <summary>
+    /// 解析しているファイルが並べた分岐の中で <c>#undef</c> したキーワード。
+    /// <see cref="_conditionalMacros"/> の定義に、キーワードそのもの (有効なら 1) も含めてある (<see cref="ForgetConditionalDefinitions"/>)。
+    /// </summary>
+    private readonly HashSet<string> _rootKeywordDefinitions = new(StringComparer.Ordinal);
 
     /// <summary>キーワードが有効なときの定義 (値 1) を作る。</summary>
     /// <param name="nameToken">位置の基準とする名前のトークン。</param>

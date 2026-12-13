@@ -812,7 +812,9 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition keyword = SymbolCondition.Symbol(symbol);
 
         // 並べた分岐で #undef したキーワードは、キーワードそのものも定義の 1 つとして縮めてある。
-        if (_headerDefinitions.TryGetValue(symbol, out ConditionalDefinitions? recorded) && recorded.IncludesKeyword && IsCurrent(symbol, recorded))
+        // 解析しているファイルが並べた分岐で #undef したキーワードも同じである (ForgetConditionalDefinitions)。
+        if ((_headerDefinitions.TryGetValue(symbol, out ConditionalDefinitions? recorded) && recorded.IncludesKeyword && IsCurrent(symbol, recorded))
+            || _rootKeywordDefinitions.Contains(symbol))
         {
             return GetDefinedCondition(symbol) ?? SymbolCondition.Never;
         }
@@ -861,7 +863,8 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        return defined.IsAlways ? value : SymbolCondition.Symbol(symbol).And(defined.Negate()).Or(value);
+        // 解析しているファイルが並べた分岐で #undef したキーワードは、キーワードそのもの (値 1) も定義に含めてある (ForgetConditionalDefinitions)。
+        return defined.IsAlways || _rootKeywordDefinitions.Contains(symbol) ? value : SymbolCondition.Symbol(symbol).And(defined.Negate()).Or(value);
     }
 
     /// <summary>その名前が、構成によって定義が変わるものかを判定する。</summary>
