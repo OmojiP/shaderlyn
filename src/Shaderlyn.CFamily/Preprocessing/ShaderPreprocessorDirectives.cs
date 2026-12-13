@@ -403,15 +403,14 @@ internal sealed partial class ShaderPreprocessor
                 _conditionReadsMergedMacro = false;
 
                 // 並べなかった #ifdef が並べた分岐で定義したマクロを見るなら、分岐はマクロ表ではなく、定義の条件で選ぶ (ChooseByDefinitionCondition)。
-                // 選べたら、そのシンボルを並べ直さなくてよい。
+                // 選べたら、そのシンボルを並べ直さなくてよい。巻き上げで補う領域で定義したマクロも同じである (IsChosenByDefinitionCondition)。
                 bool chosenByDefinition = false;
 
                 if (kept is null
                     && symbol is not null
                     && defined is { } definedCondition
                     && !IsSkipping
-                    && _mergedMacros.ContainsKey(symbol)
-                    && !IsSameInEveryConfiguration(symbol)
+                    && IsChosenByDefinitionCondition(symbol)
                     && ChooseByDefinitionCondition(definedCondition, directiveToken) is { } isDefined)
                 {
                     value = isDefined == expectDefined;
@@ -456,6 +455,7 @@ internal sealed partial class ShaderPreprocessor
                     if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping && !_conditionals[^1].IsImpossibleBranch && !chosenByDefinition)
                     {
                         NoteMergedMacroConditionUse([symbol]);
+                        NoteUnhoistedConditionRead(symbol, directiveToken);
                     }
                 }
                 else

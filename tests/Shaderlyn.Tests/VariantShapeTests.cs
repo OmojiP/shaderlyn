@@ -151,10 +151,10 @@ public sealed class VariantShapeTests
             ""
         },
         {
-            // 別のマクロが、条件で中身が変わるマクロを 2 つ参照している。1 つの文で複製できるのは 1 つだけである。
+            // 別のマクロが、条件で中身が変わるマクロを 2 つ参照している。最初のものをきっかけに、定義の組み合わせごとに複製する。
             "37 別のマクロを通して条件で中身が変わるマクロを 2 つ使用する",
             "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#ifdef _A\n#define CTYPE float3\n#else\n#define CTYPE float4\n#endif\n#ifdef _B\n#define SCALE 2\n#else\n#define SCALE 1\n#endif\n#define MAKE CTYPE(SCALE)\nfloat F() { float4 c = MAKE; return c.x; }",
-            "_A / _B"
+            ""
         },
         {
             // 定義のほかにコードもある分岐も並べる。マクロを使う文は定義ごとに複製する (04 と同じ)。
@@ -951,14 +951,15 @@ public sealed class VariantShapeTests
     /// </summary>
     /// <remarks>
     /// HDRP の TerrainLit_Splatmap.hlsl は、<c>#ifdef _MASKMAP</c> で <c>SampleMasks</c> と <c>NullMask</c> を書き分け、
-    /// 両方を本体で参照する <c>SampleResults</c> を使用する (1 つの文で複製できるのは 1 つのマクロだけ)。
+    /// 両方を本体で参照する <c>SampleResults</c> を使用する。
     /// 同じファイルのコードの <c>#ifdef _MASKMAP</c> の中に <c>#if defined(_TERRAIN_BLEND_HEIGHT)</c> がある。
     /// 書き分けた領域を並べてから補えないと分かると、シンボル全体の並べ直しになり、内側の分岐がどの木にも載らなかった。
+    /// 本体で 2 つの書き分けたマクロを参照するマクロは、今は組み合わせごとに複製できる。このテストでは、途中に <c>#define</c> がある文で使用して、複製できない使用を作る。
     /// </remarks>
     [Fact]
     public void ヘッダで書き分けたマクロを複製できなくても同じシンボルのほかの領域は並べる()
     {
-        const string definitions = "#ifdef _MASKMAP\n#define SAMPLE(i) (i)\n#define NULL_MASK(i) (i * 2)\n#else\n#define SAMPLE(i) 0\n#define NULL_MASK(i) 1\n#endif\n#define RESULTS(i) SAMPLE(i) + NULL_MASK(i)\nstatic const float kResult = RESULTS(1);\n#ifdef _BLEND_HEIGHT\nstatic const float kHeightResult = RESULTS(2);\n#endif\n";
+        const string definitions = "#ifdef _MASKMAP\n#define SAMPLE(i) (i)\n#define NULL_MASK(i) (i * 2)\n#else\n#define SAMPLE(i) 0\n#define NULL_MASK(i) 1\n#endif\n#define RESULTS(i) SAMPLE(i) + NULL_MASK(i)\nstatic const float kResult = RESULTS(1);\n#ifdef _BLEND_HEIGHT\nstatic const float kHeightResult = RESULTS(\n#define TWO 2\n    TWO);\n#endif\n";
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _ _MASKMAP\n#pragma multi_compile _ _BLEND_HEIGHT\n#include \"Defines.hlsl\"\n"
             + "float F(float m)\n{\n    float r = RESULTS(m);\n#ifdef _MASKMAP\n#if defined(_BLEND_HEIGHT)\n    float height = m;\n    r += height;\n#endif\n#endif\n    return r;\n}\n",
@@ -972,8 +973,9 @@ public sealed class VariantShapeTests
                 .Select(t => t.Text),
         ];
 
-        // 並べた分岐の中の使用 (#ifdef _BLEND_HEIGHT) は、複製できない構成で変わるマクロを使用するので、その領域は並べない。
-        Assert.Equal("_BLEND_HEIGHT / _MASKMAP", DescribeVariants(compilation));
+        // 複製できない使用 (#ifdef _BLEND_HEIGHT の中の、途中に #define がある文) があるので、_MASKMAP は構成ごとに展開する。
+        // 内側の分岐 (#if defined(_BLEND_HEIGHT) の height) も、どれかの木に載る。
+        Assert.Equal("_MASKMAP", DescribeVariants(compilation));
         Assert.Contains("height", names);
     }
 
@@ -1479,36 +1481,37 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
-    /// 1 つの文で条件の分け方が上限を超えるマクロを使用しても、上限に収まるマクロは組み合わせて複製することを検証する。
+    /// 1 つの文で組み合わせが上限を超えるマクロを使用しても、上限に収まるマクロは組み合わせて複製することを検証する。
     /// </summary>
     /// <remarks>
     /// SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c> の形。
     /// 以前は 1 つでも上限を超えると、きっかけのマクロのほかはどれも構成ごとの展開に回し、そのシンボルを並べ直していた。
-    /// 上限を超えた最後のマクロ (<c>VD</c>) だけを構成ごとの展開に回し、そのシンボルの木だけを作る。
+    /// 2 通りのマクロを 5 つ使用すると組み合わせは 32 通りで、上限 (16) を超える。
+    /// 上限を超えた最後のマクロ (<c>VE</c>) だけを構成ごとの展開に回し、そのシンボルの木だけを作る。
     /// </remarks>
     [Fact]
     public void 上限を超えるマクロだけを組み合わせから外して複製する()
     {
         System.Text.StringBuilder source = new();
 
-        foreach (string name in new[] { "A", "B", "C", "D" })
+        foreach (string name in new[] { "A", "B", "C", "D", "E" })
         {
             source.Append($"#pragma multi_compile _ _{name}\n");
         }
 
         source.Append("float V0;\n");
 
-        foreach (string name in new[] { "A", "B", "C", "D" })
+        foreach (string name in new[] { "A", "B", "C", "D", "E" })
         {
             source.Append($"#ifdef _{name}\nfloat V{name};\n#else\n#define V{name} V0\n#endif\n");
         }
 
-        source.Append("float F()\n{\n    return VA + VB + VC + VD;\n}\n");
+        source.Append("float F()\n{\n    return VA + VB + VC + VD + VE;\n}\n");
         ShaderCompilation compilation = Compile(source.ToString());
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Equal("_D", DescribeVariants(compilation));
-        Assert.Contains("return VA + VB + VC + V0 ;", string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text)), StringComparison.Ordinal);
+        Assert.Equal("_E", DescribeVariants(compilation));
+        Assert.Contains("return VA + VB + VC + VD + V0 ;", string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text)), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -2589,6 +2592,116 @@ public sealed class VariantShapeTests
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.DoesNotContain("_DOTS", compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 本体を通して、書き分けたマクロを 2 つ以上参照するマクロを使用する文も、定義の組み合わせごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TerrainLit_Splatmap.hlsl の <c>SampleResults(0, blendMasks0.x);</c> の形。本体が、_NORMALMAP で書き分けた <c>SampleNormal</c> と
+    /// _MASKMAP で書き分けた <c>SampleMasks</c> を使用する。以前は本体を通して参照するマクロが 1 つだけの場合に限って複製し、
+    /// 文を 1 通りで展開して _NORMALMAP と _MASKMAP を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 本体を通して書き分けたマクロを2つ参照する文も組み合わせごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma shader_feature_local _N\n#pragma shader_feature_local _M\n"
+            + "float F(float x)\n{\n    float r = 0;\n"
+            + "#ifdef _N\n    #define SN(i) (x * i)\n#else\n    #define SN(i) 0\n#endif\n"
+            + "#ifdef _M\n    #define SM(i) (x + i)\n#else\n    #define SM(i) 1\n#endif\n"
+            + "#define RES(i) r += SN(i) + SM(i)\n    RES(1);\n    RES(2);\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(0.5); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 展開が文の切れ目 (<c>{</c>) で終わるマクロの直後の文も、定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TerrainLitData.hlsl の <c>CBUFFER_START(UnityTerrain)</c> / <c>UNITY_TERRAIN_CB_VARS</c> の形。
+    /// <c>CBUFFER_START</c> は <c>cbuffer UnityTerrain {</c> に展開する。<c>{</c> はマクロの展開から出るので、文の始まりの目印がファイルに置かれず、
+    /// _TERRAIN_8_LAYERS で書き分けた <c>UNITY_TERRAIN_CB_VARS</c> を 1 通りで展開して、_TERRAIN_8_LAYERS を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 展開が波括弧で終わるマクロの直後の文も定義ごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _EIGHT\n#pragma multi_compile _ _INST\n#include \"Vars.hlsl\"\n"
+            + "#define CB_START(name) cbuffer name {\n#define CB_END };\n"
+            + "CB_START(Terrain)\n    TERRAIN_VARS\n#ifdef _INST\n    float4 _Extra;\n#endif\n    float4 _Scale;\nCB_END\n"
+            + "float4 Frag() : SV_Target { return _Scale + _A0; }\n",
+            ("Vars.hlsl", "#ifdef _EIGHT\n#define TERRAIN_VARS float4 _A0; float4 _A1;\nuint _Count;\n#else\n#define TERRAIN_VARS float4 _A0;\nuint _Count;\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain("_EIGHT", compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 1 つの文で、定義の条件の分け方が 4 つ以上あるマクロも、成り立つ組み合わせが上限に収まれば組み合わせごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TerrainLit_Splatmap.hlsl の深度のパスの <c>SampleResults(0, blendMasks0.x);</c> の形。
+    /// <c>OVERRIDE_SPLAT_SAMPLER_NAME</c>・<c>sampler_Splat0</c>・_NORMALMAP・_MASKMAP の 4 つの分け方がある。
+    /// 以前は分け方の数を 3 までに限り、4 つ目のマクロを 1 通りで展開して、そのシンボルの値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 分け方が4つあるマクロも組み合わせが上限に収まれば組み合わせごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma shader_feature_local _A\n#pragma shader_feature_local _B\n#pragma shader_feature_local _C\n#pragma shader_feature_local _D\n"
+            + "#include \"Defs.hlsl\"\nfloat4 Frag() : SV_Target\n{\n    float r = VA + VB + VC + VD;\n    return r;\n}\n",
+            ("Defs.hlsl", "#ifdef _A\n#define VA 1\n#else\n#define VA 2\n#endif\n#ifdef _B\n#define VB 3\n#else\n#define VB 4\n#endif\n"
+                + "#ifdef _C\n#define VC 5\n#else\n#define VC 6\n#endif\n#ifdef _D\n#define VD 7\n#else\n#define VD 8\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>#define</c> だけの領域で定義したマクロの有無を読む、並べなかった <c>#ifndef</c> は、定義の条件で分岐を選ぶことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRResolveHistory.usf の <c>#if DIM_NYQUIST_WAVE_SIZE != 0</c> / <c>#define WAVE_COUNT_X 1</c> と、
+    /// 同じ条件の分岐で取り込む TSRConvolutionNetwork.ush の <c>#ifndef WAVE_COUNT_X</c> / <c>#error</c> の形。
+    /// <c>#define</c> だけの領域は既定の構成の分岐しか処理しないので、マクロ表に <c>WAVE_COUNT</c> は存在しない。
+    /// 両方の分岐で定義してコードで使用する <c>TILE_SIZE</c> があるので、領域は並べず、使用をすべて複製できたら並べたものと数え直す。
+    /// 以前はマクロ表で分岐を選び、<c>_WAVE</c> の構成で <c>#error</c> に到達すると誤って報告した (CF0104)。
+    /// </remarks>
+    [Fact]
+    public void defineだけの領域で定義したマクロの有無を読むifndefは定義の条件で選ぶ()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _WAVE\n#ifdef _WAVE\n#define WAVE_COUNT 2\n#define TILE_SIZE 6\n#else\n#define TILE_SIZE 8\n#endif\n#ifdef _WAVE\n#include \"Conv.hlsl\"\n#endif\n"
+            + "float4 Frag() : SV_Target { return TILE_SIZE; }\n",
+            ("Conv.hlsl", "#ifndef WAVE_COUNT\n#error WAVE_COUNT is undefined.\n#endif\nstatic const int kWaves = WAVE_COUNT;\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.ErrorConfigurations);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.ConditionalErrorDirectives);
+    }
+
+    /// <summary>
+    /// 書き分けたマクロに <c>#ifndef</c> で既定の値を与える形は、定義の有無をマクロ表で読んでも、並べたものと数え直すことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の SubpixelMorphologicalAntialiasing.hlsl の、品質のキーワードで書き分けた <c>SMAA_MAX_SEARCH_STEPS_DIAG</c> (HIGH のときだけ定義する) と、
+    /// <c>#ifndef SMAA_MAX_SEARCH_STEPS_DIAG</c> / <c>#define SMAA_MAX_SEARCH_STEPS_DIAG 8</c> の形。<c>#ifndef</c> の領域も <c>#define</c> だけの領域で、定義は経路の条件で覚える。
+    /// 定義の有無を読んだことを複製できなかった使用と数えると、品質のキーワードの値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void ifndefで既定の値を与える形は並べたものと数え直す()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile LOW MEDIUM HIGH\n#include \"Smaa.hlsl\"\nfloat4 Frag() : SV_Target { return Edge(); }\n",
+            ("Smaa.hlsl", "#if defined(LOW)\n#define STEPS 4\n#elif defined(MEDIUM)\n#define STEPS 8\n#elif defined(HIGH)\n#define STEPS 16\n#define STEPS_DIAG 16\n#endif\n"
+                + "#ifndef STEPS_DIAG\n#define STEPS_DIAG 8\n#endif\nfloat Edge() { return STEPS + STEPS_DIAG; }\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Equal("", DescribeVariants(compilation));
     }
 

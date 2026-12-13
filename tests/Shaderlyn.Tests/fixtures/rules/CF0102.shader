@@ -19,6 +19,10 @@ Shader "Rules/CF0102"
             #pragma shader_feature_local _K10
             #pragma shader_feature_local _K11
             #pragma shader_feature_local _K12
+            #pragma shader_feature_local _K13
+            #pragma shader_feature_local _K14
+            #pragma shader_feature_local _K15
+            #pragma shader_feature_local _K16
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #ifdef _K1
             #define V1 1
@@ -80,8 +84,28 @@ Shader "Rules/CF0102"
             #else
             #define V12 0
             #endif
+            #ifdef _K13
+            #define V13 1
+            #else
+            #define V13 0
+            #endif
+            #ifdef _K14
+            #define V14 1
+            #else
+            #define V14 0
+            #endif
+            #ifdef _K15
+            #define V15 1
+            #else
+            #define V15 0
+            #endif
+            #ifdef _K16
+            #define V16 1
+            #else
+            #define V16 0
+            #endif
             float4 vert(float4 p : POSITION) : SV_POSITION { return p; }
-            half4 frag() : SV_Target { return V1 + V2 + V3 + V4 + V5 + V6 + V7 + V8 + V9 + V10 + V11 + V12; }
+            half4 frag() : SV_Target { return V1 + V2 + V3 + V4 + V5 + V6 + V7 + V8 + V9 + V10 + V11 + V12 + V13 + V14 + V15 + V16; }
             ENDHLSL
         }
     }

@@ -888,6 +888,51 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.Contains("MODE == 1", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <c>#define</c> だけの領域で定義したマクロの有無を読む、並べなかった <c>#ifndef</c> は、定義の条件で分岐を選ぶことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRResolveHistory.usf の <c>#if DIM_NYQUIST_WAVE_SIZE != 0</c> / <c>#define WAVE_COUNT_X 1</c> と、
+    /// 同じ条件の分岐で取り込む TSRConvolutionNetwork.ush の <c>#ifndef WAVE_COUNT_X</c> / <c>#error</c> の形。
+    /// <c>#define</c> だけの領域は既定の構成 (<c>WAVE == 0</c>) の分岐しか処理しないので、マクロ表に <c>WAVE_COUNT_X</c> は存在しない。
+    /// 両方の分岐で定義してコードで使用する <c>TILE_SIZE</c> があるので、領域は並べず、使用をすべて複製できたら並べたものと数え直す。
+    /// マクロ表で分岐を選ぶと、<c>#error</c> に到達する構成があると誤って報告した (CF0104)。
+    /// </remarks>
+    [Fact]
+    public void defineだけの領域で定義したマクロの有無を読むifndefは定義の条件で選ぶ()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            #if WAVE != 0
+                #define WAVE_COUNT_X 1
+                #define TILE_SIZE 6
+                #if WAVE == 16
+                    #define STRIDE 2
+                #elif WAVE == 32
+                    #define STRIDE 1
+                #else
+                    #error Unknown wave size
+                #endif
+            #else
+                #define TILE_SIZE 8
+            #endif
+
+            #if WAVE != 0
+                #include "Conv.hlsl"
+            #endif
+
+            float4 main() : SV_Target { return TILE_SIZE; }
+            """,
+            VariantSpace.ForValues("WAVE", [0, 16, 32]),
+            out ShaderCompilation compilation,
+            new Dictionary<string, string>
+            {
+                ["Conv.hlsl"] = "#ifndef WAVE_COUNT_X\n#error WAVE_COUNT_X is undefined.\n#endif\nstatic const int kWaves = WAVE_COUNT_X * STRIDE;\n",
+            });
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == "CF0104");
+    }
+
     [Fact]
     public void errorに到達した構成を情報として伝える()
     {

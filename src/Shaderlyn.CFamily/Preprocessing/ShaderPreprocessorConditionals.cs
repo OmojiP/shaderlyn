@@ -550,6 +550,46 @@ internal sealed partial class ShaderPreprocessor
     }
 
     /// <summary>
+    /// 並べなかった条件で、定義されているかを定義の条件で決める (<see cref="ChooseByDefinitionCondition"/>) マクロかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>並べた分岐か、巻き上げで補う領域 (<see cref="_hoistableMacros"/>) で定義し、構成によって定義が変わるなら <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 巻き上げで補う領域は既定の構成の分岐しか処理しないので、マクロ表は既定の構成の定義である。マクロ表で分岐を選ぶと、ほかの構成の分岐がどの木にも載らない。
+    /// Unreal の TSRResolveHistory.usf は <c>#if DIM_NYQUIST_WAVE_SIZE != 0</c> の中で <c>WAVE_COUNT_X</c> などを定義し (<c>#define</c> だけの領域)、
+    /// 同じ条件の分岐で取り込む TSRConvolutionNetwork.ush が <c>#ifndef WAVE_COUNT_X</c> / <c>#error</c> で確かめる。
+    /// マクロ表 (既定の構成では存在しない) で選び、<c>DIM_NYQUIST_WAVE_SIZE == 32</c> の構成で <c>#error</c> に到達すると誤って報告した (CF0104)。
+    /// </remarks>
+    private bool IsChosenByDefinitionCondition(string name)
+        => (_mergedMacros.ContainsKey(name) || _hoistableMacros.Contains(name)) && !IsSameInEveryConfiguration(name);
+
+    /// <summary>
+    /// 並べなかった条件が、巻き上げで補う領域で定義したマクロの有無を、定義の条件で決めずにマクロ表で読んだことを覚える。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="at">読んだ条件の指令名のトークン。</param>
+    /// <remarks>
+    /// <para>
+    /// マクロ表は既定の構成の定義なので、その読み取りは既定の構成のものでしかない。展開と同じく、複製できなかった使用と数える (<see cref="NoteUnhoistedExpansion"/>)。
+    /// 数えないと、ほかの使用をすべて複製できたときに、その領域を並べたものと数え直し、既定の構成の分岐で選んだ領域を、どの構成でも同じとみなす。
+    /// </para>
+    /// <para>
+    /// 読んだ領域 (と囲む領域) が巻き上げで補う領域なら数えない。その領域の定義は、選んだ分岐によらず経路の条件で覚えるので、どの構成の定義も残る。
+    /// HDRP の SubpixelMorphologicalAntialiasing.hlsl は、品質のキーワードで <c>SMAA_MAX_SEARCH_STEPS_DIAG</c> を書き分けたあと (HIGH のときだけ定義する)、
+    /// <c>#ifndef SMAA_MAX_SEARCH_STEPS_DIAG</c> / <c>#define SMAA_MAX_SEARCH_STEPS_DIAG 8</c> で既定の値を与える。数えると、品質のキーワードを構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
+    private void NoteUnhoistedConditionRead(string name, ShaderSyntaxToken at)
+    {
+        if (_hoistableMacros.Contains(name)
+            && !_hoistableRegionMacros.ContainsKey(at)
+            && !_conditionals.Exists(state => _hoistableRegionMacros.ContainsKey(state.Directive)))
+        {
+            NoteUnhoistedExpansion(name);
+        }
+    }
+
+    /// <summary>
     /// 並べなかった領域の条件が見る、並べた分岐で定義したマクロを、この木で定義されているとして扱うかを、定義の条件から決める。
     /// </summary>
     /// <param name="defined">そのマクロが定義されている条件 (<see cref="GetDefinedCondition"/>)。</param>
@@ -2004,15 +2044,20 @@ internal sealed partial class ShaderPreprocessor
             bool defined = _macros.ContainsKey(name);
 
             // 並べなかった条件式では、並べた分岐で定義したマクロを、マクロ表ではなく定義の条件で決める (EvaluateUnmergedCondition)。
-            if (_choosingByDefinition
-                && _mergedMacros.ContainsKey(name)
-                && !IsSameInEveryConfiguration(name)
-                && (_options.BothBranchSymbols.Contains(name) ? SymbolOrDefinition(name) : GetDefinedCondition(name)) is { } condition
-                && _choosingAt is { } choosingAt
-                && ChooseByDefinitionCondition(condition, choosingAt) is { } chosen)
+            // 巻き上げで補う領域で定義したマクロも同じである。決められなければ、複製できなかった使用と数える (NoteUnhoistedConditionRead)。
+            if (_choosingByDefinition && IsChosenByDefinitionCondition(name))
             {
-                defined = chosen;
-                _chosenByDefinition.Add(name);
+                if ((_options.BothBranchSymbols.Contains(name) ? SymbolOrDefinition(name) : GetDefinedCondition(name)) is { } condition
+                    && _choosingAt is { } choosingAt
+                    && ChooseByDefinitionCondition(condition, choosingAt) is { } chosen)
+                {
+                    defined = chosen;
+                    _chosenByDefinition.Add(name);
+                }
+                else if (_choosingAt is { } readAt)
+                {
+                    NoteUnhoistedConditionRead(name, readAt);
+                }
             }
 
             index++;

@@ -74,9 +74,6 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private readonly HashSet<string> _pendingHoistConflicts = new(StringComparer.Ordinal);
 
-    /// <summary>1 つの文で、定義の組み合わせごとに複製するマクロの、定義の条件の分け方の数の上限。同じ分け方のマクロは 1 つと数える。</summary>
-    private const int MaxHoistedMacrosPerUnit = 3;
-
     /// <summary>
     /// 組み合わせごとに複製するときの、複製の数の上限。成り立たない組み合わせは数えない。
     /// </summary>
@@ -274,6 +271,36 @@ internal sealed partial class ShaderPreprocessor
 
         // 文の途中で取り込んだ場合は、書き換えの目印も使用しない。単位を前処理し直すと、もう一度取り込む。
         PlaceRewriteAnchor(_unitAnchor);
+    }
+
+    /// <summary>
+    /// マクロの展開を読み終えてファイルへ戻ったとき、展開が文の切れ目で終わっていれば、ファイルの今の位置へ文の始まりの目印を置く。
+    /// </summary>
+    /// <remarks>
+    /// 展開から出た <c>;</c> と <c>{</c> では目印を置かない (<see cref="NoteUnitBoundary"/>。ファイルの位置が無い)。
+    /// 置かずにいると、<c>CBUFFER_START(UnityTerrain)</c> (<c>cbuffer UnityTerrain {</c> に展開する) の直後のメンバーは、
+    /// 条件で中身が変わるマクロを使用していても複製されない (HDRP の TerrainLitData.hlsl の <c>UNITY_TERRAIN_CB_VARS</c>。
+    /// _TERRAIN_8_LAYERS で書き分けたメンバーの並びを 1 通りで展開し、_TERRAIN_8_LAYERS を並べ直していた)。
+    /// <c>}</c> では置かない。初期化の波括弧を閉じたのかを、ここでは区別できない。
+    /// </remarks>
+    private void MoveUnitAnchorPastExpansion()
+    {
+        if (!IsHoistingEnabled
+            || _hoisting
+            || _sources.Count == 0
+            || !CurrentSource.IsFile
+            || IsSkipping
+            || _output.Count == 0
+            || _output[^1].Kind is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenBraceToken)
+            || _unitParenDepth != 0
+            || _unitBracketDepth != 0
+            || _unitInitializerDepth != 0)
+        {
+            return;
+        }
+
+        TokenSource source = CurrentSource;
+        _unitAnchor = (source, source.Index, _output.Count);
     }
 
     /// <summary>
@@ -535,11 +562,18 @@ internal sealed partial class ShaderPreprocessor
     /// </para>
     /// <para>
     /// <b>上限を超えるマクロだけを組み合わせから外す。</b>
-    /// 定義の条件の分け方が <see cref="MaxHoistedMacrosPerUnit"/> を超えるか、組み合わせが <see cref="MaxHoistedCombinations"/> を超えるマクロは加えず、
+    /// 加えると組み合わせが <see cref="MaxHoistedCombinations"/> を超えるマクロは加えず、
     /// 残りのマクロで組み合わせる (外したマクロは今までどおり構成ごとの展開に回る)。
     /// 以前は 1 つでも超えると、きっかけのマクロだけを複製し、上限に収まるほかのマクロも構成ごとの展開に回していた
     /// (Unreal の SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c>。
     /// 条件の分け方が 4 つあり、<c>SignalOutput_UAVs_2</c>・<c>SignalOutput_UAVs_3</c> の定義の条件のシンボルを並べ直していた)。
+    /// </para>
+    /// <para>
+    /// <b>上限は、成り立つ組み合わせの数だけで比較する。</b>
+    /// 同じ領域で書き分けたマクロ (定義の条件の分け方が同じ) は、組み合わせても成り立つ組み合わせが増えない
+    /// (Unity の EntityLighting.hlsl は 1 つの <c>#if</c> で TEXTURE2D_LIGHTMAP_PARAM・LIGHTMAP_EXTRA_ARGS・SAMPLE_TEXTURE2D_LIGHTMAP などを書き分ける)。
+    /// 以前は分け方の数も 3 までに限り、HDRP の TerrainLit_Splatmap.hlsl の深度のパスの <c>SampleResults(0, blendMasks0.x);</c>
+    /// (<c>OVERRIDE_SPLAT_SAMPLER_NAME</c>・<c>sampler_Splat0</c>・_NORMALMAP・_MASKMAP の 4 つの分け方) で、_MASKMAP で書き分けたマクロを 1 通りで展開していた。
     /// </para>
     /// </remarks>
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> CombineWithOtherMacros(
@@ -558,24 +592,11 @@ internal sealed partial class ShaderPreprocessor
             return single;
         }
 
-        // 上限は、マクロの数ではなく定義の条件の分け方の数で比較する。同じ領域で書き分けたマクロは分け方が同じで、
-        // 組み合わせても成り立つ組み合わせは増えない。Unity の EntityLighting.hlsl は 1 つの #if で TEXTURE2D_LIGHTMAP_PARAM・
-        // LIGHTMAP_EXTRA_ARGS・SAMPLE_TEXTURE2D_LIGHTMAP などを書き分け、関数の仮引数と呼び出しで 3 つ以上を使う。
-        // マクロの数で比較すると、きっかけのマクロだけを複製し、残りを 1 通りで展開して DOTS_INSTANCING_ON を並べ直していた。
-        HashSet<string> partitions = new(StringComparer.Ordinal) { PartitionKey(branches.Select(b => b.Condition)) };
-
         List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> combined = single;
 
         foreach (string other in others)
         {
             if (GetHoistableDefinitions(other, checkCallForm: false, within: enclosing) is not { } otherBranches)
-            {
-                continue;
-            }
-
-            string partition = PartitionKey(otherBranches.Select(b => b.Condition));
-
-            if (!partitions.Contains(partition) && partitions.Count >= MaxHoistedMacrosPerUnit)
             {
                 continue;
             }
@@ -602,18 +623,11 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            partitions.Add(partition);
             combined = next;
         }
 
         return combined;
     }
-
-    /// <summary>定義の条件の分け方を表す文字列を作る (<see cref="CombineWithOtherMacros"/>)。</summary>
-    /// <param name="conditions">定義ごとの条件。</param>
-    /// <returns>条件を並べ替えてつないだ文字列。分け方が同じなら同じ文字列になる。</returns>
-    private static string PartitionKey(IEnumerable<SymbolCondition> conditions)
-        => string.Join("\u0001", conditions.Select(c => c.ToString()).Order(StringComparer.Ordinal));
 
     /// <summary>
     /// 関数形式マクロの呼び出しで、本体の <c>##</c> が実引数をつないで作る名前を集める。
@@ -1127,11 +1141,14 @@ internal sealed partial class ShaderPreprocessor
     /// マクロの本体を通して参照している、条件で中身の変わるマクロを探す。
     /// </summary>
     /// <param name="name">文に書かれたマクロの名前。</param>
-    /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
+    /// <returns>参照しているマクロ。2 つ以上ある場合は、本体に先に現れるもの。存在しない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>1 つの文で複製できるのは 1 つのマクロだけである。</b>
-    /// 2 つ以上を参照していれば、組ごとに複製することになる。そこまではしない。
+    /// <b>2 つ以上を参照していれば、最初のものを複製のきっかけにする。</b>
+    /// ほかは組み合わせの複製に加わる (<see cref="CombineWithOtherMacros"/>)。
+    /// 以前は 1 つだけの場合に限って複製し、HDRP の TerrainLit_Splatmap.hlsl の <c>SampleResults(0, blendMasks0.x);</c>
+    /// (本体が、_NORMALMAP で書き分けた <c>SampleNormal</c> と _MASKMAP で書き分けた <c>SampleMasks</c> を使用する) を 1 通りで展開し、
+    /// _NORMALMAP と _MASKMAP を並べ直していた。
     /// </para>
     /// <para>
     /// 関数形式マクロは、呼び出しの形で書かれていなければ展開されないので探さない。
@@ -1232,7 +1249,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="name">文に書かれたマクロの名前。</param>
     /// <param name="outer">その定義。</param>
     /// <param name="anyCount">定義の数を複製の上限と比較しないかどうか (<see cref="GetHoistableDefinitions"/>)。</param>
-    /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
+    /// <returns>参照しているマクロ。2 つ以上ある場合は、本体に先に現れるもの。存在しない場合は <see langword="null"/>。</returns>
     private string? FindHoistableInBody(string name, MacroDefinition outer, bool anyCount = false)
     {
         Dictionary<MacroDefinition, string?> lookups = anyCount ? _hoistLookupsAnyCount : _hoistLookups;
@@ -1243,11 +1260,11 @@ internal sealed partial class ShaderPreprocessor
         }
 
         HashSet<string> visited = new(StringComparer.Ordinal) { name };
-        HashSet<string> found = new(StringComparer.Ordinal);
+        List<string> found = [];
 
         Walk(outer, depth: 1);
 
-        string? result = found.Count == 1 ? found.First() : null;
+        string? result = found.Count > 0 ? found[0] : null;
         lookups[outer] = result;
 
         return result;
