@@ -85,6 +85,22 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// 値を持つシンボルを構成によらない条件 (<c>#ifndef N</c>) でしか読まないファイルは、値ごとの木を作らないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の LumenReflectionTracing.usf の <c>#ifndef THREADGROUP_SIZE</c> / <c>#define THREADGROUP_SIZE 1</c> の形 (コードではほかの単位でしか使用しない)。
+    /// 値を持つシンボルはどの構成でも定義されているので、<c>#ifndef</c> の条件は値によらず、どの値でも木は同じである。
+    /// 以前は値の条件を 1 つでも並べた場合に限って、すべての値を並べたと数え、この形では値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 構成によらない条件でしか読まない値を持つシンボルは値ごとの木を作らない()
+    {
+        Analyze(Prefix + "float4 main() : SV_Target { return 1; }\n", oneTree: true, out ShaderCompilation compilation);
+
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>
     /// どのコードの前にも置く、<c>N</c> の既定の値 (Unreal の <c>#ifndef THREADGROUP_SIZE</c> / <c>#define THREADGROUP_SIZE 1</c> と同じ形)。
     /// 条件に現れない名前は構成の候補にならないので、これが無いと、値ごとの木を作る設定でも値ごとの木を作らない。
     /// </summary>

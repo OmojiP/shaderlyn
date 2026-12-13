@@ -1461,12 +1461,11 @@ internal static class ShaderCompilationBuilder
                 continue;
             }
 
-            // 1 本の木で解析する名前 (条件ごとの定数) は、並べなかった記録も並べ直しも無ければ、条件が構成によらないもの (#ifndef X) だけでも、すべての値を並べたと数える。
-            // 並べなかった領域は必ず記録される (DeclineBothBranchSymbolsIn)。
-            if (oneTreeConstants.Contains(name) || values.Any(value => merged.Contains(VariantValues.Atom(name, value))))
-            {
-                merged.UnionWith(values.Select(value => VariantValues.Atom(name, value)));
-            }
+            // 並べなかった記録も並べ直しも無く、コードで展開してもいない (または 1 本の木で解析する) 名前は、条件が構成によらないもの (#ifndef X) だけでも、
+            // すべての値を並べたと数える。並べなかった領域は必ず記録される (DeclineBothBranchSymbolsIn)。どの値でも木は同じである。
+            // 以前は値の条件を 1 つでも並べた場合に限り、Unreal の LumenReflectionTracing.usf の #ifndef THREADGROUP_SIZE / #define THREADGROUP_SIZE 1 だけで
+            // THREADGROUP_SIZE の値ごとの木を作っていた。
+            merged.UnionWith(values.Select(value => VariantValues.Atom(name, value)));
         }
 
         return merged;
