@@ -27,7 +27,7 @@ namespace Shaderlyn.Semantics.Programs;
 /// 式ごとに集め直すと走査が二乗になる。
 /// </para>
 /// </remarks>
-public sealed class ExpressionTypeBinder
+public sealed partial class ExpressionTypeBinder
 {
     private readonly Dictionary<FunctionDeclarationSyntax, ExpressionTypeEvaluator> _byFunction = [];
     private readonly Dictionary<FunctionDeclarationSyntax, LocalScopes> _scopes = [];

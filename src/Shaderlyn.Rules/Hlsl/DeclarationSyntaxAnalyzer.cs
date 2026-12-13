@@ -421,20 +421,32 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         ElementAccessExpressionSyntax access,
         ReportedLocations reported)
     {
+        // 長さと添字は構成ごとに求め、値の組み合わせごとに比較する (条件ごとの定数。ExpressionTypeBinder.GetLiteralValues)。
         if (access.Target is not IdentifierExpressionSyntax target
             || binder.ResolveName(target) is not { Kind: DeclaredNameKind.Local or DeclaredNameKind.Global } resolution
-            || !resolution.TryGetArrayLength(out int length)
+            || binder.GetArrayLengths(resolution) is not { IsEmpty: false } lengths
             || access.Index is not LiteralExpressionSyntax literal
-            || !ShaderLiteral.TryGetInt64(literal.Token, out long index)
-            || index < length
+            || binder.GetLiteralValues(literal.Token, access) is not { IsEmpty: false } indexes
             || access.GetLocation() is not { } location
-            || !reported.Add(location))
+            || reported.Contains(location))
         {
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(
-            HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, length, index));
+        ImmutableArray<SymbolCondition> assumptions = binder.EnumerateValueAssumptions(SymbolCondition.Always, [lengths, indexes]);
+
+        foreach (SymbolCondition? assumption in assumptions.IsEmpty ? [null] : assumptions.Select(a => (SymbolCondition?)a))
+        {
+            if (binder.ValueUnder(lengths, assumption) is { } length
+                && binder.ValueUnder(indexes, assumption) is { } index
+                && index >= length)
+            {
+                reported.Add(location);
+                context.ReportDiagnostic(Diagnostic.Create(
+                    HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, (int)length, index));
+                return;
+            }
+        }
     }
 
     /// <summary>

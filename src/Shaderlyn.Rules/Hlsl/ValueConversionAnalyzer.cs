@@ -569,7 +569,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         SymbolCondition declared = conditions.GetCondition(declaration);
 
         if (declared.IsUnknown
-            || CountRequiredComponents(compilation.TypeSystem, conditions, declaration, variable, structs) is not { } required
+            || CountRequiredComponents(compilation.TypeSystem, conditions, binder, declaration, variable, structs) is not { } required
             || CountWrittenComponents(conditions, binder, list) is not { } written
             || list.GetLocation() is not { } location
             || reported.Contains(location))
@@ -577,58 +577,27 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        SortedSet<string> symbols = new(StringComparer.Ordinal);
-
-        foreach (SymbolCondition condition in required.Keys.Concat(written.Keys).Append(declared))
-        {
-            symbols.UnionWith(condition.EnumerateSymbols());
-        }
-
-        // 組み合わせが多すぎるときは判断しない。
-        if (symbols.Count > ShaderCompilation.MaxConfigurationSymbols)
-        {
-            return;
-        }
-
-        string[] ordered = [.. symbols];
         SymbolCondition tree = compilation.GetTreeConfiguration(program);
         SymbolCondition mismatched = SymbolCondition.Never;
         (int Wrote, int Need)? first = null;
         int considered = 0;
         int failed = 0;
 
-        for (int mask = 0; mask < 1 << ordered.Length; mask++)
+        // 配列の長さが値を持つシンボルの値で決まる (条件ごとの定数) なら、値ごとに数えて比べる。
+        // 値の条件は仮定で決めてから、残りの記号の組み合わせを数える。数える記号は値ごとの木と同じになる。
+        ImmutableArray<SymbolCondition> valueAssumptions =
+            binder.EnumerateValueAssumptions(SymbolCondition.Always, [[.. required.Keys.Select(k => new ConstantChoice(k, 0))]]);
+
+        foreach (SymbolCondition? valueAssumption in valueAssumptions.IsEmpty ? [null] : valueAssumptions.Select(a => (SymbolCondition?)a))
         {
-            HashSet<string> enabled = new(StringComparer.Ordinal);
-            SymbolCondition assignment = SymbolCondition.Always;
+            Dictionary<SymbolCondition, int> requiredUnder = valueAssumption is { } fixedValues ? Fix(required, fixedValues) : required;
+            Dictionary<SymbolCondition, int> writtenUnder = valueAssumption is { } fixedWritten ? Fix(written, fixedWritten) : written;
+            SymbolCondition declaredUnder = valueAssumption is { } fixedDeclared ? ExpressionTypeBinder.FixValues(declared, fixedDeclared) : declared;
+            SymbolCondition treeUnder = valueAssumption is { } fixedTree ? ExpressionTypeBinder.FixValues(tree, fixedTree) : tree;
 
-            for (int i = 0; i < ordered.Length; i++)
+            if (!CountMismatches(requiredUnder, writtenUnder, declaredUnder, treeUnder, valueAssumption ?? SymbolCondition.Always))
             {
-                bool on = (mask & (1 << i)) != 0;
-
-                if (on)
-                {
-                    enabled.Add(ordered[i]);
-                }
-
-                assignment = assignment.And(SymbolCondition.Symbol(ordered[i], on));
-            }
-
-            // 宣言そのものが無い構成と、この木が表さない構成は数えない。
-            if (!declared.IsSatisfiedBy(enabled.Contains) || !conditions.IsPossible(assignment.And(tree)))
-            {
-                continue;
-            }
-
-            int need = Sum(required, enabled);
-            int wrote = Sum(written, enabled);
-            considered++;
-
-            if (need != wrote)
-            {
-                first ??= (wrote, need);
-                failed++;
-                mismatched = mismatched.Or(assignment);
+                return;
             }
         }
 
@@ -649,6 +618,84 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 
         static int Sum(Dictionary<SymbolCondition, int> counts, HashSet<string> enabled)
             => counts.Where(pair => pair.Key.IsSatisfiedBy(enabled.Contains)).Sum(pair => pair.Value);
+
+        static Dictionary<SymbolCondition, int> Fix(Dictionary<SymbolCondition, int> counts, SymbolCondition assumption)
+        {
+            Dictionary<SymbolCondition, int> result = [];
+
+            foreach ((SymbolCondition key, int count) in counts)
+            {
+                SymbolCondition fixedKey = ExpressionTypeBinder.FixValues(key, assumption);
+
+                if (!fixedKey.IsNever)
+                {
+                    result[fixedKey] = result.GetValueOrDefault(fixedKey) + count;
+                }
+            }
+
+            return result;
+        }
+
+        // 仮定の下で、残りの記号の組み合わせごとに数えて比べる。組み合わせが多すぎて判断できなければ false。
+        bool CountMismatches(
+            Dictionary<SymbolCondition, int> requiredCounts,
+            Dictionary<SymbolCondition, int> writtenCounts,
+            SymbolCondition declaredHere,
+            SymbolCondition treeHere,
+            SymbolCondition assumed)
+        {
+            SortedSet<string> symbols = new(StringComparer.Ordinal);
+
+            foreach (SymbolCondition condition in requiredCounts.Keys.Concat(writtenCounts.Keys).Append(declaredHere))
+            {
+                symbols.UnionWith(condition.EnumerateSymbols());
+            }
+
+            // 組み合わせが多すぎるときは判断しない。
+            if (symbols.Count > ShaderCompilation.MaxConfigurationSymbols)
+            {
+                return false;
+            }
+
+            string[] ordered = [.. symbols];
+
+            for (int mask = 0; mask < 1 << ordered.Length; mask++)
+            {
+                HashSet<string> enabled = new(StringComparer.Ordinal);
+                SymbolCondition assignment = SymbolCondition.Always;
+
+                for (int i = 0; i < ordered.Length; i++)
+                {
+                    bool on = (mask & (1 << i)) != 0;
+
+                    if (on)
+                    {
+                        enabled.Add(ordered[i]);
+                    }
+
+                    assignment = assignment.And(SymbolCondition.Symbol(ordered[i], on));
+                }
+
+                // 宣言そのものが無い構成と、この木が表さない構成は数えない。
+                if (!declaredHere.IsSatisfiedBy(enabled.Contains) || !conditions.IsPossible(assignment.And(treeHere).And(assumed)))
+                {
+                    continue;
+                }
+
+                int need = Sum(requiredCounts, enabled);
+                int wrote = Sum(writtenCounts, enabled);
+                considered++;
+
+                if (need != wrote)
+                {
+                    first ??= (wrote, need);
+                    failed++;
+                    mismatched = mismatched.Or(assignment.And(assumed));
+                }
+            }
+
+            return true;
+        }
     }
 
     /// <summary>
@@ -656,6 +703,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     /// </summary>
     /// <param name="types">型を尋ねる先。</param>
     /// <param name="conditions">ノードの出現条件。</param>
+    /// <param name="binder">配列の長さを構成ごとに求める仕組み。</param>
     /// <param name="declaration">対象の宣言。</param>
     /// <param name="variable">対象の宣言子。</param>
     /// <param name="structs">このシェーダーが書いた構造体。</param>
@@ -663,11 +711,12 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     private static Dictionary<SymbolCondition, int>? CountRequiredComponents(
         ShaderTypeSystem types,
         ConditionMap conditions,
+        ExpressionTypeBinder binder,
         VariableDeclarationSyntax declaration,
         VariableDeclaratorSyntax variable,
         IReadOnlyDictionary<string, StructDeclarationSyntax> structs)
     {
-        if (CountElementComponents(types, conditions, declaration.Type.Name, structs) is not { } perElement)
+        if (CountElementComponents(types, conditions, binder, declaration.Type.Name, structs) is not { } perElement)
         {
             return null;
         }
@@ -677,12 +726,38 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return perElement;
         }
 
-        if (!variable.TryGetArrayLength(out int length))
+        // 長さは構成ごとに求める (条件ごとの定数。ExpressionTypeBinder.GetArrayLengths)。値の条件は個数の条件に掛ける。
+        if (binder.GetArrayLengths(variable) is not { IsEmpty: false } lengths)
         {
             return null;
         }
 
-        return perElement.ToDictionary(pair => pair.Key, pair => pair.Value * length);
+        return Multiply(conditions, perElement, lengths);
+    }
+
+    /// <summary>条件ごとの個数に、構成ごとの長さを掛ける。成り立たない組み合わせは除く。</summary>
+    /// <param name="conditions">ノードの出現条件。</param>
+    /// <param name="counts">条件ごとの個数。</param>
+    /// <param name="lengths">構成ごとの長さ。</param>
+    /// <returns>掛けた個数。</returns>
+    private static Dictionary<SymbolCondition, int> Multiply(ConditionMap conditions, Dictionary<SymbolCondition, int> counts, ImmutableArray<ConstantChoice> lengths)
+    {
+        Dictionary<SymbolCondition, int> result = [];
+
+        foreach ((SymbolCondition condition, int count) in counts)
+        {
+            foreach (ConstantChoice length in lengths)
+            {
+                SymbolCondition both = condition.And(length.Condition);
+
+                if (both.IsAlways || both.IsUnknown || conditions.IsPossible(both))
+                {
+                    result[both] = result.GetValueOrDefault(both) + (count * (int)length.Value);
+                }
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -690,6 +765,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     /// </summary>
     /// <param name="types">型を尋ねる先。</param>
     /// <param name="conditions">ノードの出現条件。</param>
+    /// <param name="binder">配列の長さを構成ごとに求める仕組み。</param>
     /// <param name="typeName">要素の型名。</param>
     /// <param name="structs">このシェーダーが書いた構造体。</param>
     /// <returns>出現条件ごとの個数。求められない場合は <see langword="null"/>。</returns>
@@ -701,13 +777,15 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     private static Dictionary<SymbolCondition, int>? CountElementComponents(
         ShaderTypeSystem types,
         ConditionMap conditions,
+        ExpressionTypeBinder binder,
         string typeName,
         IReadOnlyDictionary<string, StructDeclarationSyntax> structs)
-        => CountElementComponents(types, conditions, typeName, structs, depth: 0);
+        => CountElementComponents(types, conditions, binder, typeName, structs, depth: 0);
 
     /// <summary>構造体の入れ子をたどりながら成分を数える。</summary>
     /// <param name="types">型を尋ねる先。</param>
     /// <param name="conditions">ノードの出現条件。</param>
+    /// <param name="binder">配列の長さを構成ごとに求める仕組み。</param>
     /// <param name="typeName">要素の型名。</param>
     /// <param name="structs">このシェーダーが書いた構造体。</param>
     /// <param name="depth">たどった深さ。</param>
@@ -725,6 +803,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     private static Dictionary<SymbolCondition, int>? CountElementComponents(
         ShaderTypeSystem types,
         ConditionMap conditions,
+        ExpressionTypeBinder binder,
         string typeName,
         IReadOnlyDictionary<string, StructDeclarationSyntax> structs,
         int depth)
@@ -745,7 +824,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         // 継承した基底 (struct D : B) のフィールドが先に並ぶ。基底を数えられなければ、この構造体も数えない。
         if (structure.BaseTypeName is { } baseName)
         {
-            if (CountElementComponents(types, conditions, baseName, structs, depth + 1) is not { } inherited)
+            if (CountElementComponents(types, conditions, binder, baseName, structs, depth + 1) is not { } inherited)
             {
                 return null;
             }
@@ -766,24 +845,27 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 return null;
             }
 
-            if (CountElementComponents(types, conditions, field.Type.Name, structs, depth + 1) is not { } perMember)
+            if (CountElementComponents(types, conditions, binder, field.Type.Name, structs, depth + 1) is not { } perMember)
             {
                 return null;
             }
 
             foreach (VariableDeclaratorSyntax member in field.Variables)
             {
-                int count = member.IsArray ? (member.TryGetArrayLength(out int length) ? length : 0) : 1;
+                // 長さは構成ごとに求める (条件ごとの定数)。値の条件は個数の条件に掛ける。
+                ImmutableArray<ConstantChoice> lengths = member.IsArray
+                    ? binder.GetArrayLengths(member)
+                    : [new ConstantChoice(SymbolCondition.Always, 1)];
 
-                if (count == 0)
+                if (lengths.IsEmpty)
                 {
                     return null;
                 }
 
-                foreach ((SymbolCondition inner, int components) in perMember)
+                foreach ((SymbolCondition inner, int components) in Multiply(conditions, perMember, lengths))
                 {
                     SymbolCondition combined = condition.And(inner);
-                    counts[combined] = counts.GetValueOrDefault(combined) + (components * count);
+                    counts[combined] = counts.GetValueOrDefault(combined) + components;
                 }
             }
         }

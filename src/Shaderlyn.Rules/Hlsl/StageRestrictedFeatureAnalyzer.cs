@@ -98,7 +98,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     {
                         if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program), compilation.GetConditionMap()) is not { } feature
                             || !compilation.IsReportable(node)
-                            || IsInBranchNotTaken(node, function, callSites))
+                            || IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program)))
                         {
                             continue;
                         }
@@ -141,10 +141,12 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     /// 関数の中で仮引数に代入していれば、判断しない。呼び出しが 1 つも見つからない関数 (エントリポイント) も判断しない。
     /// </para>
     /// </remarks>
+    /// <param name="binder">リテラルの構成ごとの値を求める仕組み (必要になったときに作る)。</param>
     private static bool IsInBranchNotTaken(
         ShaderSyntaxNode node,
         FunctionDeclarationSyntax function,
-        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites)
+        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites,
+        Func<ExpressionTypeBinder> binder)
     {
         if (function.Body is not { } body)
         {
@@ -164,7 +166,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                 _ => null,
             };
 
-            if (branch is { } found && IsNeverTaken(function, body, found.Condition, found.WhenTrue, callSites))
+            if (branch is { } found && IsNeverTaken(function, body, found.Condition, found.WhenTrue, callSites, binder))
             {
                 return true;
             }
@@ -181,13 +183,15 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="condition">分岐の条件。</param>
     /// <param name="whenTrue">条件が成り立つ側か。</param>
     /// <param name="callSites">関数ごとの呼び出し。</param>
+    /// <param name="binder">リテラルの構成ごとの値を求める仕組み (必要になったときに作る)。</param>
     /// <returns>どの呼び出しでも通らなければ <see langword="true"/>。</returns>
     private static bool IsNeverTaken(
         FunctionDeclarationSyntax function,
         BlockStatementSyntax body,
         ExpressionSyntax condition,
         bool whenTrue,
-        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites)
+        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites,
+        Func<ExpressionTypeBinder> binder)
     {
         bool negated = false;
         ExpressionSyntax operand = Unparenthesize(condition);
@@ -218,8 +222,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         {
             ExpressionSyntax? argument = call.ArgumentExpressions.ElementAtOrDefault(index) ?? parameters[index].DefaultValue;
 
-            // 条件の値がこの側を選ぶ呼び出しがあれば、通る。
-            if (ConstantTruth(argument) is not { } value || (value != negated) == whenTrue)
+            // 条件の値がこの側を選ぶ呼び出しがあれば、通る。値を持つシンボルの値 (条件ごとの定数) は構成ごとに見て、
+            // どれかの構成でこの側を選べば通る (値ごとの木では、その値の木で通り、このルールは構成の条件を添えずに報告する)。
+            if (ConstantTruths(argument, call, binder) is not { IsEmpty: false } values || values.Any(value => (value != negated) == whenTrue))
             {
                 return false;
             }
@@ -256,18 +261,25 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>実引数が定数の真偽なら、その値を返す。</summary>
+    /// <summary>実引数が定数の真偽なら、構成ごとの真偽を返す。</summary>
     /// <param name="argument">実引数 (省略した場合は既定値)。</param>
-    /// <returns><c>true</c>・<c>false</c>・整数のリテラルなら、その真偽。それ以外は <see langword="null"/>。</returns>
-    /// <remarks><c>true</c>・<c>false</c> は識別子の式として解析される。</remarks>
-    private static bool? ConstantTruth(ExpressionSyntax? argument)
+    /// <param name="call">実引数を書いた呼び出し。整数のリテラルの、構成ごとの値を求める位置。</param>
+    /// <param name="binder">リテラルの構成ごとの値を求める仕組み。</param>
+    /// <returns><c>true</c>・<c>false</c>・整数のリテラルなら、構成ごとの真偽 (重複を除く)。それ以外は空。</returns>
+    /// <remarks>
+    /// <c>true</c>・<c>false</c> は識別子の式として解析される。
+    /// 整数のリテラルは、値を持つシンボルから展開した値 (条件ごとの定数) なら構成ごとに値が違う (<see cref="ExpressionTypeBinder.GetLiteralValues"/>)。
+    /// </remarks>
+    private static ImmutableArray<bool> ConstantTruths(ExpressionSyntax? argument, InvocationExpressionSyntax call, Func<ExpressionTypeBinder> binder)
         => (argument is null ? null : Unparenthesize(argument)) switch
         {
-            IdentifierExpressionSyntax { Name: "true" } => true,
-            IdentifierExpressionSyntax { Name: "false" } => false,
-            LiteralExpressionSyntax { Token.Text: var text }
-                when long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long number) => number != 0,
-            _ => null,
+            IdentifierExpressionSyntax { Name: "true" } => [true],
+            IdentifierExpressionSyntax { Name: "false" } => [false],
+            // 書き方は今までどおり、接尾辞の無い 10 進の整数に限る。値は構成ごとに求める。
+            LiteralExpressionSyntax literal
+                when long.TryParse(literal.Token.Text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _)
+                => [.. binder().GetLiteralValues(literal.Token, call).Select(c => c.Value != 0).Distinct()],
+            _ => [],
         };
 
     /// <summary>括弧を外した式を返す。</summary>
@@ -308,6 +320,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     {
         Dictionary<InvocationExpressionSyntax, IEnumerable<FunctionDeclarationSyntax>> resolved = new(ReferenceEqualityComparer.Instance);
         HashSet<InvocationExpressionSyntax> notTaken = new(ReferenceEqualityComparer.Instance);
+        ExpressionTypeBinder? binder = null;
 
         while (true)
         {
@@ -365,7 +378,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
                 foreach (InvocationExpressionSyntax call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
                 {
-                    if (!notTaken.Contains(call) && resolved.ContainsKey(call) && IsInBranchNotTaken(call, function, sites))
+                    if (!notTaken.Contains(call) && resolved.ContainsKey(call) && IsInBranchNotTaken(call, function, sites, () => binder ??= compilation.GetExpressionTypeBinder(program)))
                     {
                         notTaken.Add(call);
                         changed = true;
