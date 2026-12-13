@@ -308,6 +308,7 @@ internal sealed partial class ShaderPreprocessor
             HoistableDeclines = [.. recording.HoistableDeclines.Select(p => new KeyValuePair<string, ImmutableArray<string>>(p.Key, [.. p.Value]))],
             UnhoistedExpansions = [.. recording.UnhoistedExpansions],
             DeferredCombinations = [.. recording.DeferredCombinations],
+            DeferredConflicts = [.. recording.DeferredConflicts],
             ConditionalTableChanges = recording.ConditionalTableChanges
                 .Where(p => p.Value is not null)
                 .ToImmutableDictionary(p => p.Key, p => p.Value!.Value, StringComparer.Ordinal),

@@ -365,7 +365,7 @@ internal sealed partial class ShaderPreprocessor
 
                 if (choosing)
                 {
-                    NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line));
+                    NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line), directiveToken);
                 }
 
                 BeginConditional(directiveToken, taken, kept);
@@ -904,7 +904,7 @@ internal sealed partial class ShaderPreprocessor
                 : null;
 
             DeclineBothBranchSymbolsIn(line, directive, null, enclosing, hoistable);
-            NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+            NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text), directive);
         }
 
         // 囲む条件から値が決まった条件の展開は、その場の値で分岐を選ぶためのものではない (#if と同じ)。
@@ -3234,21 +3234,64 @@ internal sealed partial class ShaderPreprocessor
     /// <para>
     /// コードでの使用 (<see cref="NoteMergedMacroUse"/>) と同じく、そのシンボルは並べずに展開し直す。
     /// </para>
+    /// <para>
+    /// <b>巻き上げで補えるかもしれない領域 (<c>#define</c> しか無い領域) の中と、その領域の条件では、補えたかが決まるまで待つ</b> (<see cref="RestoreHoistedDeclines"/>)。
+    /// 補えたなら、その領域の定義はどれも定義の条件で記録してあり、使用する文はどれも定義ごとに複製してある。マクロ表で選んだ分岐は、どの木にも影響しない。
+    /// HDRP の Lit.shader のレイトレーシングのパスは、並べた分岐で <c>#define _REFRACTION_THIN</c> と書き、
+    /// Lit.hlsl の <c>#if HAS_REFRACTION</c> の中の <c>#elif defined(_REFRACTION_THIN)</c> で <c>REFRACTION_MODEL</c> を書き分ける。
+    /// 以前はこの条件のために <c>_DOUBLESIDED_ON</c>・<c>_REFRACTION_PLANE</c>・<c>_REFRACTION_SPHERE</c> を並べ直し、パスのどの宣言にも屈折の値ごとの木ができた。
+    /// </para>
     /// </remarks>
-    private void NoteMergedMacroConditionUse(IEnumerable<string> names)
+    /// <param name="region">条件を読んだ連なりの開始の指令名のトークン。連なりの中の状態をまだ積んでいなければ渡す。</param>
+    private void NoteMergedMacroConditionUse(IEnumerable<string> names, ShaderSyntaxToken? region = null)
     {
+        ImmutableArray<string>? hoistable = null;
+
         foreach (string name in names)
         {
             // どの構成でも同じ定義の場合は、条件の値は構成で変わらない (IsSameInEveryConfiguration)。
             // 単位ごとの複製で定義を差し替えている最中のマクロは、分岐の条件の下の値で読んでいる。
             if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name) && !IsUnitHoisting(name))
             {
+                hoistable ??= EnclosingHoistableRegionSymbols(region);
+
+                if (!hoistable.Value.IsEmpty)
+                {
+                    DeferredConflict deferred = new(hoistable.Value, symbols);
+                    _deferredConflicts.Add(deferred);
+                    Record(recording => recording.DeferredConflicts.Add(deferred));
+                    continue;
+                }
+
                 _mergedMacroConflicts.UnionWith(symbols);
                 Record(recording => recording.MergedMacroConflicts.UnionWith(symbols));
             }
         }
     }
 
+
+    /// <summary>今の位置を囲む、巻き上げで補えるかもしれない領域の条件のシンボルを集める。</summary>
+    /// <param name="region">まだ積んでいない連なりの開始の指令名のトークン。</param>
+    /// <returns>シンボル。そうした領域の中でなければ空。</returns>
+    private ImmutableArray<string> EnclosingHoistableRegionSymbols(ShaderSyntaxToken? region)
+    {
+        HashSet<string> symbols = new(StringComparer.Ordinal);
+
+        if (region is not null && _hoistableRegions.TryGetValue(region, out ImmutableArray<string> own))
+        {
+            symbols.UnionWith(own);
+        }
+
+        foreach (ConditionalState state in _conditionals)
+        {
+            if (state.KeptCondition is null && _hoistableRegions.TryGetValue(state.Directive, out ImmutableArray<string> enclosing))
+            {
+                symbols.UnionWith(enclosing);
+            }
+        }
+
+        return [.. symbols];
+    }
 
     /// <summary><c>#define</c> / <c>#undef</c> の指令名の次にある、マクロの名前を返す。</summary>
     /// <returns>名前のトークン。読めなければ <see langword="null"/>。</returns>

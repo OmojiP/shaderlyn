@@ -3081,4 +3081,27 @@ public sealed class VariantShapeTests
         Assert.Equal("_DS && _RP", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_OnlyPlane")).ToString());
         Assert.Equal("(_RT) || (!_DS && _RP)", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_OnlyThin")).ToString());
     }
+
+    /// <summary>
+    /// <c>#define</c> だけの領域の条件が並べた分岐で定義したマクロを読んでも、使用する文をすべて複製できれば並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.shader のレイトレーシングのパスと Lit.hlsl の形。並べた分岐で <c>#define _REFRACTION_THIN</c> と書き、
+    /// <c>#if HAS_REFRACTION</c> の中の <c>#elif defined(_REFRACTION_THIN)</c> で <c>REFRACTION_MODEL</c> を書き分ける。
+    /// 以前はこの条件のために、定義した分岐のシンボル (<c>_DOUBLESIDED_ON</c> など) を並べ直し、パスのどの宣言にも屈折の値ごとの木ができた。
+    /// </remarks>
+    [Fact]
+    public void defineだけの領域の条件が並べた分岐のマクロを読んでも複製できれば並べ直さない()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma shader_feature_local _ _DS\n#pragma shader_feature_local _ _RP _RS _RT\n"
+            + "#if !defined(_DS) && (defined(_RP) || defined(_RS))\n#undef _RP\n#undef _RS\n#define _RT\n#endif\n#include \"Refr.hlsl\"\n",
+            ("Refr.hlsl",
+                "#define HAS_R (defined(_RP) || defined(_RS) || defined(_RT))\n#if HAS_R\n#if defined(_RP)\n#define MODEL(x) (x)\n#elif defined(_RS)\n#define MODEL(x) (x * 2)\n#elif defined(_RT)\n#define MODEL(x) (x * 3)\n#endif\n#endif\n"
+                + "float4 Frag() : SV_Target\n{\n    float c = 1;\n#if HAS_R\n    c = MODEL(c);\n#endif\n    return c;\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
 }

@@ -121,6 +121,11 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private readonly List<DeferredCombination> _deferredCombinations = [];
 
+    /// <summary>
+    /// 巻き上げで補えるかもしれない領域の条件で読んだ、並べた分岐で定義したマクロ。補えなかった場合にだけ並べ直す (<see cref="NoteMergedMacroConditionUse"/>)。
+    /// </summary>
+    private readonly List<DeferredConflict> _deferredConflicts = [];
+
     /// <summary>定義ごとに複製した回数。</summary>
     private int _hoistedUnits;
 
@@ -1612,6 +1617,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         _deferredCombinations.AddRange(expansion.DeferredCombinations);
+        _deferredConflicts.AddRange(expansion.DeferredConflicts);
 
         if (_recordings.Count > 0)
         {
@@ -1620,6 +1626,7 @@ internal sealed partial class ShaderPreprocessor
                 recording.FirmDeclines.UnionWith(expansion.FirmDeclines);
                 recording.UnhoistedExpansions.UnionWith(expansion.UnhoistedExpansions);
                 recording.DeferredCombinations.AddRange(expansion.DeferredCombinations);
+                recording.DeferredConflicts.AddRange(expansion.DeferredConflicts);
             });
         }
     }
@@ -1661,6 +1668,15 @@ internal sealed partial class ShaderPreprocessor
             if (!symbols.All(restored.Contains))
             {
                 AddRequiredCombination(combination, directive);
+            }
+        }
+
+        // 補えなかった領域の条件が読んだ、並べた分岐のマクロは、並べ直す (NoteMergedMacroConditionUse)。
+        foreach ((ImmutableArray<string> regionSymbols, ImmutableArray<string> conflicts) in _deferredConflicts)
+        {
+            if (!regionSymbols.All(restored.Contains))
+            {
+                _mergedMacroConflicts.UnionWith(conflicts);
             }
         }
     }

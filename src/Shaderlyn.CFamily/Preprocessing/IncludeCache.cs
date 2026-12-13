@@ -105,6 +105,9 @@ public sealed record IncludeExpansion(
     /// <summary>補えたかが決まるまで記録を待った、同時に有効にする組。</summary>
     internal ImmutableArray<DeferredCombination> DeferredCombinations { get; init; } = [];
 
+    /// <summary>補えたかが決まるまで並べ直しを待った、並べた分岐のマクロの読み取り。</summary>
+    internal ImmutableArray<DeferredConflict> DeferredConflicts { get; init; } = [];
+
     /// <summary>
     /// この展開が変えたマクロの、条件付きのマクロ表の最後の状態 (<see cref="MacroChanges"/> と同じ名前)。条件付きで覚えていない名前は入らない。
     /// </summary>
@@ -139,6 +142,13 @@ internal readonly record struct ConditionalTableDefinition(SymbolCondition Condi
 /// <param name="Combination">同時に有効にする組。</param>
 /// <param name="Directive">組を求めた指令名のトークン。</param>
 internal readonly record struct DeferredCombination(ImmutableArray<string> Symbols, ImmutableArray<string> Combination, ShaderSyntaxToken Directive);
+
+/// <summary>
+/// 巻き上げで補えるかもしれない領域の条件が、並べた分岐で定義したマクロを読んだ。補えなかった場合にだけ並べ直す。
+/// </summary>
+/// <param name="RegionSymbols">その領域 (と囲む同じ種類の領域) の条件のシンボル。どれも補えたら並べ直さない。</param>
+/// <param name="Conflicts">並べ直すシンボル (マクロを定義した並べた分岐の条件のシンボル)。</param>
+internal readonly record struct DeferredConflict(ImmutableArray<string> RegionSymbols, ImmutableArray<string> Conflicts);
 
 /// <summary>
 /// ファイルを初めて取り込んだときの記録。

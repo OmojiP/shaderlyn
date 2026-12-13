@@ -277,6 +277,9 @@ internal sealed partial class ShaderPreprocessor
         /// <summary>この展開の中で、補えたかが決まるまで記録を待った組。</summary>
         public List<DeferredCombination> DeferredCombinations { get; } = [];
 
+        /// <summary>この展開の中で、補えたかが決まるまで並べ直しを待った読み取り。</summary>
+        public List<DeferredConflict> DeferredConflicts { get; } = [];
+
         /// <summary>
         /// この展開の中で「条件の中で定義された名前」に加えた名前と、並べなかった領域の条件のシンボル (<see cref="_unmergedDefinitionSymbols"/>)。
         /// 並べなかった領域の外でも加えた名前は <see langword="null"/>。
