@@ -100,6 +100,20 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
         Assert.Empty(compilation.SymbolVariants);
     }
 
+    /// <summary>値を持つシンボルの名前の説明 (ホバー) に、宣言した値を並べることを検証する。</summary>
+    /// <remarks>1 本の木のマクロ表は既定の値 (2) の定義しか持たない。定義だけを出すと、ほかの値 (4) の構成が無いように読める。</remarks>
+    [Fact]
+    public void 値を持つシンボルの説明に宣言した値を並べる()
+    {
+        string code = Prefix + "static const uint kCount = N;\n";
+        Analyze(code, oneTree: true, out ShaderCompilation compilation);
+
+        Shaderlyn.LanguageServer.HoverResult? hover = Shaderlyn.LanguageServer.HoverBuilder.Build(compilation, code.LastIndexOf("N;", StringComparison.Ordinal));
+
+        Assert.NotNull(hover);
+        Assert.Contains("宣言した値: 2・4", hover.Value.Markdown, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// どのコードの前にも置く、<c>N</c> の既定の値 (Unreal の <c>#ifndef THREADGROUP_SIZE</c> / <c>#define THREADGROUP_SIZE 1</c> と同じ形)。
     /// 条件に現れない名前は構成の候補にならないので、これが無いと、値ごとの木を作る設定でも値ごとの木を作らない。
