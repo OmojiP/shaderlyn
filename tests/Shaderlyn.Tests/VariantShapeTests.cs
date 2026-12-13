@@ -3104,4 +3104,26 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
+
+    /// <summary>
+    /// 仮引数の並びの途中にある構成によらない <c>#if</c> の中で、条件で中身が変わるマクロを使用しても、関数を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassDecal.hlsl の <c>Frag</c> の形。<c>#if (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR) || …</c> (パスごとに値が決まる) の中で
+    /// <c>OUTPUT_DBUFFER(outDBuffer)</c> (<c>DECALS_4RT</c> で書き分ける) を使用する。
+    /// 以前は指令で文の始まりの目印が消えて複製できず、<c>DECALS_4RT</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 仮引数の途中の構成によらないifの中で書き分けたマクロを使用しても関数を複製する()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma multi_compile _ _4RT\n#define PASS 1\n#include \"Out.hlsl\"\n"
+            + "void Frag(float4 p : SV_Position,\n#if PASS == 1\n    OUT_D(o)\n#else\n    out float4 c : SV_Target0\n#endif\n)\n{\n#ifdef _4RT\n    o3 = 0;\n#endif\n    o0 = 1;\n}\n",
+            ("Out.hlsl",
+                "#ifdef _4RT\n#define OUT_D(N) out float4 N##0 : SV_Target0, out float2 N##3 : SV_Target3\n#else\n#define OUT_D(N) out float4 N##0 : SV_Target0\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
 }

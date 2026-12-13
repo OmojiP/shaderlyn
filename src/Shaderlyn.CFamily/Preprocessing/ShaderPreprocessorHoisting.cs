@@ -335,9 +335,11 @@ internal sealed partial class ShaderPreprocessor
 
         ShaderSyntaxToken nameToken = PeekToken()!;
 
+        // 目印が並べない領域の指令で消えた単位は、その領域を通った分岐だけにして書き換えてから複製する (TryRewriteThroughFixedRegions)。
+        bool anchored = _unitAnchor is { } unitAnchor && ReferenceEquals(unitAnchor.Source, CurrentSource);
+
         if ((_conditionalMacros.Count == 0 && _headerDefinitions.RawCount == 0)
-            || _unitAnchor is not { } anchor
-            || !ReferenceEquals(anchor.Source, CurrentSource))
+            || (!anchored && !HasFixedRegionsAfterRewriteAnchor()))
         {
             return false;
         }
@@ -362,6 +364,11 @@ internal sealed partial class ShaderPreprocessor
             || GetHoistableDefinitions(hoisted, checkCallForm: hoisted == nameToken.Text, within: enclosing) is not { } branches)
         {
             return false;
+        }
+
+        if (_unitAnchor is not { } anchor || !anchored)
+        {
+            return TryRewriteThroughFixedRegions();
         }
 
         ImmutableArray<int> candidates = [.. EnumerateUnitEnds(anchor.Source, anchor.SourceIndex)];
