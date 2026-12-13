@@ -2752,6 +2752,28 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 分岐が <c>else</c> で始まる領域は、領域の前の <c>if</c> 文の始まりから複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassRaytracingVisibility.hlsl の形。<c>if (!isVisible) { … }</c> の後ろの
+    /// <c>#if defined(TRANSPARENT_COLOR_SHADOW) &amp;&amp; defined(_SURFACE_TYPE_TRANSPARENT)</c> の <c>#else</c> を <c>else { … }</c> で始める。
+    /// 以前は並べず (RegionNotSelfContained)、<c>_SURFACE_TYPE_TRANSPARENT</c> などの値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void elseで始まる分岐がある領域は前のif文から複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ _SHADOW\n"
+            + "float4 Hit(bool visible)\n{\n    float4 color = 1;\n    if (!visible)\n    {\n        return 0;\n    }\n"
+            + "#if defined(_SHADOW) && defined(_TRANSPARENT)\n    color *= 0.5;\n#else\n    else\n    {\n        color = 0;\n    }\n#endif\n    return color;\n}\n"
+            + "float4 Frag() : SV_Target { return Hit(true); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
     /// </summary>
     /// <remarks>

@@ -112,6 +112,79 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
+    /// <summary>
+    /// 波括弧で開いたブロックごとの、ブロックを開いた文の始まりの書き換えの目印 (無ければ <see langword="null"/>) と、<c>{</c> の出力の位置。
+    /// </summary>
+    /// <remarks>
+    /// 書き換えや複製で出力を戻すと、戻した範囲の <c>{</c> の記録は古くなる。記録を使う前に、出力から消えた <c>{</c> の記録を捨てる。
+    /// </remarks>
+    private readonly List<(RewriteAnchor? Anchor, int Brace)> _blockStatementAnchors = [];
+
+    /// <summary>
+    /// 直前に閉じた <c>if</c> 文 (<c>else</c> の連なりを含む) の始まりの書き換えの目印と、閉じた <c>}</c> の次の出力の位置。
+    /// </summary>
+    /// <remarks>
+    /// 分岐が <c>else</c> で始まる領域は、領域の前の <c>if</c> 文の続きである。その領域は、<c>if</c> 文の始まりから書き換える (<see cref="TryRewriteEnclosingUnit"/>)。
+    /// ブロックを開くと文の始まりの目印はブロックの中へ進むので、ブロックを開いた文の始まりは別に覚えておく。
+    /// </remarks>
+    private (RewriteAnchor Anchor, int OutputEnd)? _closedIfStatement;
+
+    /// <summary>ブロックを開閉する記号から、直前に閉じた <c>if</c> 文を覚える (<see cref="_closedIfStatement"/>)。</summary>
+    /// <param name="token">これから出力へ足す、文の切れ目の記号 (<c>;</c> / <c>{</c> / <c>}</c>)。</param>
+    private void NoteClosedIfStatement(ShaderSyntaxToken token)
+    {
+        while (_blockStatementAnchors.Count > 0 && _blockStatementAnchors[^1].Brace >= _output.Count)
+        {
+            _blockStatementAnchors.RemoveAt(_blockStatementAnchors.Count - 1);
+        }
+
+        if (token.Kind == ShaderSyntaxKind.OpenBraceToken)
+        {
+            _blockStatementAnchors.Add((_rewriteAnchor, _output.Count));
+            return;
+        }
+
+        if (token.Kind != ShaderSyntaxKind.CloseBraceToken || _blockStatementAnchors.Count == 0)
+        {
+            _closedIfStatement = null;
+            return;
+        }
+
+        RewriteAnchor? opened = _blockStatementAnchors[^1].Anchor;
+        _blockStatementAnchors.RemoveAt(_blockStatementAnchors.Count - 1);
+
+        // 閉じた } の次が、if 文の続き (else) か次の文の始まりである。
+        int end = _output.Count + 1;
+        string? first = opened is { } o ? FirstCodeToken(o.Source.Tokens, o.SourceIndex)?.Text : null;
+
+        _closedIfStatement = (first, opened, _closedIfStatement) switch
+        {
+            ("if", { } anchor, _) => (anchor, end),
+            ("else", { } anchor, { } previous) when previous.OutputEnd == anchor.OutputIndex => (previous.Anchor, end),
+            _ => null,
+        };
+    }
+
+    /// <summary>指令の行を除いて、その位置から最初のトークンを返す。</summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="index">調べ始める位置。</param>
+    /// <returns>最初のトークン。存在しない場合は <see langword="null"/>。</returns>
+    private static ShaderSyntaxToken? FirstCodeToken(ImmutableArray<ShaderSyntaxToken> tokens, int index)
+    {
+        for (int i = index; i < tokens.Length; i++)
+        {
+            if (IsDirectiveLineAt(tokens, i))
+            {
+                i = SkipToNextLine(tokens, i) - 1;
+                continue;
+            }
+
+            return tokens[i];
+        }
+
+        return null;
+    }
+
     /// <summary>閉じた条件ブロックが並べない領域なら、通った分岐を覚える。</summary>
     /// <param name="state">閉じた条件ブロック。</param>
     private void NoteClosedFixedRegion(ConditionalState state)
@@ -134,12 +207,7 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private RewriteAnchor? FindRewriteStart()
     {
-        if (_rewriteAnchor is { } rewrite
-            && ReferenceEquals(rewrite.Source, CurrentSource)
-            && rewrite.Events == _unrepeatableEvents
-            && _conditionals.Count >= rewrite.Depth
-            && ReferenceEquals(rewrite.Depth > 0 ? _conditionals[rewrite.Depth - 1] : null, rewrite.Outer)
-            && _conditionals.Skip(rewrite.Depth).All(state => !state.Folded && state.KeptCondition is null && state.TakenBranch is not null && state.IsBranchActive))
+        if (_rewriteAnchor is { } rewrite && IsUsableRewriteAnchor(rewrite))
         {
             return rewrite;
         }
@@ -148,6 +216,16 @@ internal sealed partial class ShaderPreprocessor
             ? new RewriteAnchor(anchor.Source, anchor.SourceIndex, anchor.OutputIndex, _conditionals.Count, _conditionals.Count > 0 ? _conditionals[^1] : null, _unrepeatableEvents)
             : null;
     }
+
+    /// <summary>書き換えの目印から後ろの処理を、すべて単位の中でやり直せるかを判定する (<see cref="FindRewriteStart"/>)。</summary>
+    /// <param name="rewrite">書き換えの目印。</param>
+    /// <returns>やり直せる場合は <see langword="true"/>。</returns>
+    private bool IsUsableRewriteAnchor(RewriteAnchor rewrite)
+        => ReferenceEquals(rewrite.Source, CurrentSource)
+           && rewrite.Events == _unrepeatableEvents
+           && _conditionals.Count >= rewrite.Depth
+           && ReferenceEquals(rewrite.Depth > 0 ? _conditionals[rewrite.Depth - 1] : null, rewrite.Outer)
+           && _conditionals.Skip(rewrite.Depth).All(state => !state.Folded && state.KeptCondition is null && state.TakenBranch is not null && state.IsBranchActive);
 
     /// <summary>
     /// 関数や文の頭で分かれる領域なら、その単位の外へ条件を巻き上げて並べ替え、続きとして前処理する。
@@ -265,6 +343,25 @@ internal sealed partial class ShaderPreprocessor
             built = TryBuild(pairing: true, chosen, out rewritten, out unitEnd, out ends);
         }
 
+        // 分岐が else で始まる領域は、領域の前の if 文の続きである。if 文の始まりから単位にする。
+        // HDRP の ShaderPassRaytracingVisibility.hlsl は、if (!isVisible) { … } の後ろの #if defined(TRANSPARENT_COLOR_SHADOW) && defined(_SURFACE_TYPE_TRANSPARENT) の
+        // #else を else { … } で始める。以前は並べず (RegionNotSelfContained)、_SURFACE_TYPE_TRANSPARENT の値ごとの木を作っていた。
+        // if 文の中に指令があれば、その領域の通った分岐を覚えていない (目印を置くたびに忘れる) ので扱わない。
+        if (!built
+            && inBlock
+            && open.Count == 0
+            && _closedIfStatement is { } closedIf
+            && closedIf.OutputEnd == _output.Count
+            && closedIf.Anchor.Depth == _conditionals.Count
+            && IsUsableRewriteAnchor(closedIf.Anchor)
+            && ConditionalRegionScanner.StartsWithElse(tokens, regionStart)
+            && FindDirectiveHash(tokens, directive, closedIf.Anchor.SourceIndex) is { } ifHash
+            && !Enumerable.Range(closedIf.Anchor.SourceIndex, ifHash - closedIf.Anchor.SourceIndex).Any(i => IsDirectiveLineAt(tokens, i)))
+        {
+            chosen = closedIf.Anchor;
+            built = TryBuild(pairing: true, chosen, out rewritten, out unitEnd, out ends, endFromRegion: true);
+        }
+
         if (!built)
         {
             return false;
@@ -290,12 +387,14 @@ internal sealed partial class ShaderPreprocessor
         return true;
 
         // 単位の終わりを決めて書き換え、並べられるかを確かめる。
+        // endFromRegion: 単位の終わりを、目印ではなく領域の始まりから探す。目印が領域の前の if 文の始まりの場合である (if 文はその } で終わる)。
         bool TryBuild(
             bool pairing,
             RewriteAnchor anchor,
             out List<ShaderSyntaxToken> rewritten,
             out int unitEnd,
-            out List<(ShaderSyntaxToken? Next, ShaderSyntaxToken Endif)>? ends)
+            out List<(ShaderSyntaxToken? Next, ShaderSyntaxToken Endif)>? ends,
+            bool endFromRegion = false)
         {
             rewritten = [];
             unitEnd = -1;
@@ -309,8 +408,8 @@ internal sealed partial class ShaderPreprocessor
 
             if (FindDirectiveHash(tokens, directive, anchor.SourceIndex) is not { } hash
                 || hash >= regionStart
-                || FindRewriteUnitEnd(tokens, anchor.SourceIndex, directive, selections) is not { } foundEnd
-                || (pairing ? ExtendToRegionEnd(tokens, anchor.SourceIndex, foundEnd) : foundEnd) is not { } end
+                || FindRewriteUnitEnd(tokens, endFromRegion ? hash : anchor.SourceIndex, directive, selections) is not { } foundEnd
+                || (pairing ? ExtendToRegionEnd(tokens, endFromRegion ? hash : anchor.SourceIndex, foundEnd) : foundEnd) is not { } end
                 || end <= regionStart
                 || FindOpenRegionEnds(tokens, regionStart, end, open.Count) is not { } found)
             {
@@ -319,7 +418,7 @@ internal sealed partial class ShaderPreprocessor
 
             int copies = 0;
 
-            if (!RewriteUnit([.. tokens.Skip(anchor.SourceIndex).Take(end - anchor.SourceIndex)], rewritten, ref copies, selections, pairing)
+            if (!RewriteUnit([.. tokens.Skip(anchor.SourceIndex).Take(end - anchor.SourceIndex)], rewritten, ref copies, selections, pairing, headerFrom: endFromRegion ? hash - anchor.SourceIndex : 0)
                 || copies < 2
                 || !CanMergeRewritten([.. rewritten], directive, first))
             {
@@ -648,6 +747,7 @@ internal sealed partial class ShaderPreprocessor
     /// 最初の領域の分岐ごとに括弧が釣り合うことを求めず、後ろの同じ条件の領域で同じ分岐を選ぶか (<see cref="SelectPairedBranches"/>)。
     /// 波括弧の中で形によらず書き換える場合だけ使用する。複製した単位が閉じているかは、呼び出し側が確認する。
     /// </param>
+    /// <param name="headerFrom">最初の領域を探し始める位置 (<see cref="FindHeaderRegion"/>)。</param>
     /// <returns>書き換えられた場合は <see langword="true"/>。</returns>
     /// <remarks>
     /// <b>組の数は、並べた単位を 1 つずつ数える。</b>
@@ -659,9 +759,10 @@ internal sealed partial class ShaderPreprocessor
         List<ShaderSyntaxToken> output,
         ref int copies,
         Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections,
-        bool pairing = false)
+        bool pairing = false,
+        int headerFrom = 0)
     {
-        if (FindHeaderRegion(unit) is not { } region)
+        if (FindHeaderRegion(unit, headerFrom) is not { } region)
         {
             if (++copies > MaxRewrittenCopies)
             {
@@ -958,12 +1059,13 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>単位の頭 (最初の <c>{</c> より前) にある最初の領域を探す。</summary>
     /// <param name="unit">単位のトークン。</param>
+    /// <param name="from">探し始める位置。領域の前の <c>if</c> 文から始めた単位では、領域の位置である (その前の <c>{</c> は if 文の本体)。</param>
     /// <returns>領域の <c>#</c> の位置。見つからなければ <see langword="null"/>。</returns>
-    private static int? FindHeaderRegion(List<ShaderSyntaxToken> unit)
+    private static int? FindHeaderRegion(List<ShaderSyntaxToken> unit, int from = 0)
     {
         int paren = 0;
 
-        for (int i = 0; i < unit.Count; i++)
+        for (int i = from; i < unit.Count; i++)
         {
             if (IsDirectiveLineAt(unit, i))
             {

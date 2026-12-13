@@ -205,6 +205,8 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
+        NoteClosedIfStatement(token);
+
         TokenSource source = CurrentSource;
 
         // 目印はこの記号の「次」である。まだ出力へ足していないので、どちらも 1 つ進める。
