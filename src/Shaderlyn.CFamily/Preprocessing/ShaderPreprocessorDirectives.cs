@@ -394,7 +394,13 @@ internal sealed partial class ShaderPreprocessor
                 // 並べた分岐の中で、外側の条件の下では値が決まる条件 (DecideUnderEnclosing)。#if と同じく、構成によらない条件として扱う。
                 // 扱わないと、複製した単位の中の #ifdef OUTPUT_SPLIT_LIGHTING (複製の条件で決まる) が構成で変わる領域のまま残り、
                 // その中の領域を外側を並べていない (OuterNotMerged) として並べなかった (HDRP の ShaderPassForward.hlsl の Frag)。
-                bool? enclosed = defined is { } decidable ? DecideUnderEnclosing(expectDefined ? decidable : decidable.Negate()) : null;
+                // 並べた分岐で定義したマクロの定義の条件が、囲む条件の下で「常に」「決して」なら、それで決まっている (複製の中の #ifdef OUTPUT_SPLIT_LIGHTING)。
+                // 並べなかった領域で定義したマクロの「常に」は、この構成の記録でしかないので使用しない (ReferencesValueOnlyMacro)。
+                bool? enclosed = defined is { } decidable
+                    ? decidable is { IsAlways: true } or { IsNever: true } && _mergedMacros.ContainsKey(symbol!) && !IsSkipping
+                        ? decidable.IsAlways == expectDefined
+                        : DecideUnderEnclosing(expectDefined ? decidable : decidable.Negate())
+                    : null;
 
                 if (enclosed is null
                     && defined is { } present

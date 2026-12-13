@@ -2774,6 +2774,28 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 複製の中で、並べた分岐で定義したマクロの定義の条件が「常に」に決まる <c>#ifdef</c> も、構成によらない条件として扱うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の本体の <c>#ifdef OUTPUT_SPLIT_LIGHTING</c> / <c>#else</c> / <c>#ifdef _ENABLE_FOG_ON_TRANSPARENT</c> の形。
+    /// 仮引数の <c>#ifdef OUTPUT_SPLIT_LIGHTING</c> で関数ごと複製した、定義する側の複製の中では、定義の条件は囲む条件の下で「常に」になる。
+    /// 囲む条件から決まるかを判定する処理は「常に」を扱わず、構成で変わる領域のまま残して、<c>#else</c> の中の領域を外側を並べていない (OuterNotMerged) として並べなかった。
+    /// </remarks>
+    [Fact]
+    public void 複製の中で定義の条件が常にに決まるifdefは構成によらない条件として扱う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SSS\n#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ _FOG\n"
+            + "#if defined(_SSS) && !defined(_TRANSPARENT)\n#define SPLIT\n#endif\n"
+            + "void Frag(out float4 color : SV_Target0\n#ifdef SPLIT\n    , out float4 diffuse : SV_Target1\n#endif\n)\n{\n    color = 0;\n"
+            + "#ifdef SPLIT\n    diffuse = 1;\n#else\n#ifdef _FOG\n    color = 2;\n#endif\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
     /// </summary>
     /// <remarks>
