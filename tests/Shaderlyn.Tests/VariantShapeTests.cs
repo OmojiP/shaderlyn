@@ -3126,4 +3126,25 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
+
+    /// <summary>
+    /// 並べた分岐で定義して <c>#undef</c> した名前を本体で参照するマクロは、構成で変わるマクロに数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unity の Debug.hlsl は、<c>DEBUG_DISPLAY</c> の分岐の中で取り込まれ、<c>#define x 1</c> / … / <c>#undef x</c> と書く。
+    /// URP の ParticlesUnlitInput.hlsl の <c>#define CAMERA_NEAR_FADE _CameraFadeParams.x</c> は、その <c>x</c> を参照する。
+    /// 以前はこれを構成で変わるマクロと数え、それを使用する <c>#if defined(_FADING_ON)</c> を並べなかった (CallsConfigurationDependentMacro)。
+    /// 利用者のファイルでないヘッダの定義は条件付きで記録しないので、どの構成でも同じ定義かは本体で決まる。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐で定義してundefした名前を本体で参照するマクロは構成で変わるマクロに数えない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ DEBUG_DISPLAY\n#pragma multi_compile _ _FADING_ON\n#ifdef DEBUG_DISPLAY\n#include \"Dbg.hlsl\"\n#endif\n#include \"In.hlsl\"\n",
+            ("Dbg.hlsl", "#define x 1\nstatic const uint kOne = x;\n#undef x\n"),
+            ("In.hlsl", "float4 _Fade;\n#define NEAR_FADE _Fade.x\nfloat F(float a)\n{\n    float v = a;\n#if defined(_FADING_ON)\n    v *= NEAR_FADE;\n#endif\n    return v;\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
 }

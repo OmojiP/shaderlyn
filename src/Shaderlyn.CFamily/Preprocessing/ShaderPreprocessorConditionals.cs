@@ -874,6 +874,12 @@ internal sealed partial class ShaderPreprocessor
     /// 宣言されたシンボル (<see cref="PreprocessorOptions.ConfigurationSymbols"/> ほか) と、
     /// 構成によって定義が変わるマクロ (構成で変わる分岐の中で定義されたもの、
     /// そうした分岐の中でだけ定義されたと覚えているもの) が該当する。
+    /// <para>
+    /// <b>並べた分岐で定義して <c>#undef</c> し、今はどの構成でも定義されていない名前は該当しない。</b>
+    /// Unity の Debug.hlsl は、並べた分岐 (<c>DEBUG_DISPLAY</c>) の中で取り込まれ、<c>#define x 1</c> / … / <c>#undef x</c> と書く。
+    /// 以前はこの <c>x</c> を構成で変わる名前と数え、URP の ParticlesUnlitInput.hlsl の <c>#define CAMERA_NEAR_FADE _CameraFadeParams.x</c> も構成で変わるマクロにした。
+    /// それを使用する <c>#if defined(_FADING_ON)</c> などの領域を並べず (CallsConfigurationDependentMacro)、構成ごとに展開していた。
+    /// </para>
     /// </remarks>
     private bool IsConfigurationDependentName(string name)
         => _options.ConfigurationSymbols.Contains(name)
@@ -881,7 +887,7 @@ internal sealed partial class ShaderPreprocessor
            || _options.BothBranchSymbols.Contains(name)
            || _options.IncludedDeclaredSymbols.Contains(name)
            || IsConditionallyDefined(name)
-           || GetDefinedCondition(name) is { IsAlways: false };
+           || (GetDefinedCondition(name) is { IsAlways: false } defined && !(defined.IsNever && !_macros.ContainsKey(name)));
 
     /// <summary>その名前が、どの構成でも定義されているマクロかを判定する。値は構成で変わってもよい。</summary>
     /// <param name="name">名前。</param>
