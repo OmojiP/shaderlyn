@@ -2730,6 +2730,28 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 並べた分岐で定義したマクロを <c>defined</c> で読む条件が構成によらない値に決まれば、構成によらない条件として扱うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の BuiltinUtilities.hlsl の <c>#if (SHADERPASS == SHADERPASS_MOTION_VECTORS) || defined(_WRITE_TRANSPARENT_MOTION_VECTOR)</c> の形。
+    /// モーションベクトルのパスでは「常に成り立つ」と読めるが、<c>defined</c> の被演算子を、この構成での値でしか読めないマクロと数えていた。
+    /// 構成によらない条件とせず、その場のマクロ表で分岐を選んだとして、<c>_WRITE_TRANSPARENT_MOTION_VECTOR</c> の定義の条件のシンボルを並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void definedで読む条件が構成によらない値に決まれば構成によらない条件として扱う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ _WRITES_MV\n#define PASS_FORWARD 1\n#define PASS_MOTION_VECTORS 2\n#define SHADERPASS PASS_MOTION_VECTORS\n"
+            + "#if defined(_TRANSPARENT) && defined(_WRITES_MV)\n#define WRITE_MV\n#endif\n"
+            + "float2 Calc(float2 p)\n{\n#if (SHADERPASS == PASS_MOTION_VECTORS) || defined(WRITE_MV)\n    return p;\n#else\n    return 0;\n#endif\n}\n"
+            + "float4 Frag() : SV_Target { return Calc(1).xyxy; }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
     /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
     /// </summary>
     /// <remarks>

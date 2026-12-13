@@ -972,11 +972,32 @@ internal sealed partial class ShaderPreprocessor
     /// 構成によって変わる連なりとした。続く <c>#elif EXPORT</c> を最初の分岐として並べられず、行に書かれた名前 (<c>EXPORT</c>) に
     /// キーワードが無いので構成も作らず、その分岐はどの木にも載らなかった (Unreal の NaniteRasterizer.usf の <c>VSOut</c>)。
     /// </para>
+    /// <para>
+    /// <b><c>defined</c> の被演算子は、定義の条件がシンボルの条件として読めれば数えない。</b>条件は、その名前が定義される条件として読んでいる (<see cref="GetDefinedCondition"/>)。
+    /// 構成で定義が変わるのに定義の条件が「常に」「決して」になるマクロは数える。並べなかった領域の中で定義していて、記録の条件はこの構成のものでしかない
+    /// (Unreal の TemporalAA.usf の <c>#if !AA_UPSAMPLE</c> / <c>#define AA_PRECACHE_SCENE_DEPTH 2</c>。<c>AA_UPSAMPLE</c> はパスの種類で変わる)。
+    /// HDRP の BuiltinUtilities.hlsl の <c>#if (SHADERPASS == SHADERPASS_MOTION_VECTORS) || defined(_WRITE_TRANSPARENT_MOTION_VECTOR)</c> は、
+    /// モーションベクトルのパスでは「常に成り立つ」と読める。数えると構成によらない条件とせず、その場のマクロ表で分岐を選んだとして
+    /// <c>_WRITE_TRANSPARENT_MOTION_VECTOR</c> の定義の条件のシンボル (_SURFACE_TYPE_TRANSPARENT など) を並べ直していた。
+    /// </para>
     /// </remarks>
-    private bool ReferencesValueOnlyMacro(IEnumerable<ShaderSyntaxToken> line)
-        => line.Any(token => token.Kind == ShaderSyntaxKind.IdentifierToken
-                             && (IsConditionallyDefined(token.Text) || GetDefinedCondition(token.Text) is { IsAlways: false })
-                             && !IsReadThroughBody(token.Text, depth: 0));
+    private bool ReferencesValueOnlyMacro(ImmutableArray<ShaderSyntaxToken> line)
+    {
+        for (int i = 0; i < line.Length; i++)
+        {
+            ShaderSyntaxToken token = line[i];
+
+            if (token.Kind == ShaderSyntaxKind.IdentifierToken
+                && (IsConditionallyDefined(token.Text) || GetDefinedCondition(token.Text) is { IsAlways: false })
+                && !IsReadThroughBody(token.Text, depth: 0)
+                && !(IsDefinedOperand(line, i) && GetDefinedCondition(token.Text) is { IsUnknown: false, IsAlways: false, IsNever: false }))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// 名前が、条件の中でどの構成についても読める形かを判定する。キーワード・値を持つシンボル・構成によらないマクロと、
