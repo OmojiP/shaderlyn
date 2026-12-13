@@ -115,6 +115,26 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// 解析しているファイルの <c>#define</c> だけの領域の条件で、別の <c>#define</c> だけの領域が定義したマクロの値を読んでも、値ごとの木を作らないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSRTDiffuseIndirect.usf の <c>#if QUALITY == 1</c> / <c>#define CONFIG_RAY_COUNT 4</c> / … と、<c>#if CONFIG_RAY_COUNT == 4</c> / <c>#define TILE_PIXEL_SIZE_X 8</c> / … の形。
+    /// 解析しているファイルの定義は経路の条件で記録するので、経路の条件を読めれば、選んだ分岐によらずどの分岐の定義も残る。
+    /// 以前は後ろの条件で値を読んだことを補えなかった使用と数え、値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void defineだけの領域の条件で別の領域のマクロの値を読んでも値ごとの木を作らない()
+    {
+        Analyze(
+            "#if N == 2\n#define COUNT 4\n#else\n#define COUNT 8\n#endif\n#if COUNT == 4\n#define TILE 8\n#else\n#define TILE 4\n#endif\n"
+            + "float F()\n{\n    float a = COUNT;\n    float b = TILE;\n    return a + b;\n}\n",
+            oneTree: true,
+            out ShaderCompilation compilation);
+
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>
     /// どのコードの前にも置く、<c>N</c> の既定の値 (Unreal の <c>#ifndef THREADGROUP_SIZE</c> / <c>#define THREADGROUP_SIZE 1</c> と同じ形)。
     /// 条件に現れない名前は構成の候補にならないので、これが無いと、値ごとの木を作る設定でも値ごとの木を作らない。
     /// </summary>

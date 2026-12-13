@@ -353,7 +353,7 @@ internal sealed partial class ShaderPreprocessor
 
                 bool choosing = kept is null && !isStatic && !skipped;
                 _evaluatingKeptCondition = kept is not null || skipped || readValue is not null;
-                _choosingRecordedBranch = kept is null && WillRecordDefinitions(directiveToken);
+                _choosingRecordedBranch = kept is null && (WillRecordDefinitions(directiveToken) || RecordsDefinitionsByPath(line, directiveToken, directiveToken));
                 bool taken = EvaluateUnmergedCondition(line, choosing, directiveToken);
                 _evaluatingKeptCondition = false;
                 _choosingRecordedBranch = false;
@@ -671,7 +671,7 @@ internal sealed partial class ShaderPreprocessor
             // 並べた分岐で定義したマクロを使用したと数えると、Unreal の SSDSignalBufferEncoding.ush の
             // #if CONFIG_SIGNAL_INPUT_TEXTURE_TYPE == SIGNAL_TEXTURE_TYPE_UINT1 / #elif … UINT2 / #elif … UINT3 の後ろの #elif で、その定義の条件のシンボルを並べ直した。
             _evaluatingKeptCondition = state.IsParentSkipping || neverTrue;
-            _choosingRecordedBranch = neverTrue || state.RecordsDefinitions;
+            _choosingRecordedBranch = neverTrue || state.RecordsDefinitions || RecordsDefinitionsByPath(line, directiveToken, state.Directive);
             bool condition = EvaluateUnmergedCondition(line, !state.IsParentSkipping && !neverTrue, directiveToken);
             _evaluatingKeptCondition = false;
             _choosingRecordedBranch = false;
@@ -823,6 +823,37 @@ internal sealed partial class ShaderPreprocessor
            || (_hoistableRegionMacros.ContainsKey(directive) && !IsInRootFile(directive));
 
     /// <summary>
+    /// 解析しているファイルの、巻き上げで補えるかもしれない領域 (<c>#define</c> しか無い領域) で、定義を経路の条件で記録できるかを判定する。
+    /// </summary>
+    /// <param name="line">分岐の条件式の行。</param>
+    /// <param name="directive">分岐の指令名のトークン。</param>
+    /// <param name="region">領域を始めた指令名のトークン (<see cref="_hoistableRegionMacros"/> の鍵)。</param>
+    /// <returns>
+    /// その領域か囲む領域が巻き上げで補えるかもしれない領域で、この分岐と囲む分岐の経路の条件を読めて、定義をその条件で記録するなら <see langword="true"/>。
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>解析しているファイルの定義は、選んだ分岐によらず経路の条件で記録する</b> (<see cref="RecordConditionalDefinition"/>)。
+    /// 経路の条件を読めれば、どの分岐の定義も正しい条件で残る。分岐を選ぶために条件でマクロの値を読んでも、その読み取りは構成ごとの展開ではない
+    /// (ヘッダの領域で、定義の条件で記録する場合 (<see cref="WillRecordDefinitions"/>) と同じ)。
+    /// </para>
+    /// <para>
+    /// Unreal の SSRTDiffuseIndirect.usf は <c>#if QUALITY == 1</c> / <c>#define CONFIG_RAY_COUNT 4</c> / … のあとに
+    /// <c>#if CONFIG_RAY_COUNT == 4</c> / <c>#define TILE_PIXEL_SIZE_X 8</c> / … と書く。以前は後ろの条件で <c>CONFIG_RAY_COUNT</c> を読んだことを
+    /// 補えなかった使用と数え、<c>QUALITY</c> の値ごとの木を作っていた。
+    /// </para>
+    /// <para>
+    /// 補えるかもしれない領域の中の、入れ子の条件も同じである (SSDSpatialAccumulation.usf の <c>#if DIM_SIGNAL_PROCESSING == …</c> の中の
+    /// <c>#if defined(CONFIG_OUTPUT_MODE) &amp;&amp; CONFIG_OUTPUT_MODE == OUTPUT_MODE_DRB</c>)。
+    /// </para>
+    /// </remarks>
+    private bool RecordsDefinitionsByPath(ImmutableArray<ShaderSyntaxToken> line, ShaderSyntaxToken directive, ShaderSyntaxToken region)
+        => IsInRootFile(region)
+           && (_hoistableRegionMacros.ContainsKey(region) || _conditionals.Exists(state => _hoistableRegionMacros.ContainsKey(state.Directive) && IsInRootFile(state.Directive)))
+           && !_conditionals.Exists(state => state.IsPathUnreadable)
+           && TryReadPathCondition(line, directive) is { IsUnknown: false };
+
+    /// <summary>
     /// <c>#elif</c> から並べるかを決めた連なりが巻き上げで補えるかもしれない領域なら、その分岐からヘッダの定義を記録し始める。
     /// </summary>
     /// <param name="state">対象の条件ブロック。</param>
@@ -909,7 +940,7 @@ internal sealed partial class ShaderPreprocessor
 
         // 囲む条件から値が決まった条件の展開は、その場の値で分岐を選ぶためのものではない (#if と同じ)。
         _evaluatingKeptCondition = kept is not null || enclosed is not null;
-        _choosingRecordedBranch = kept is null && (isStatic || state.RecordsDefinitions || WillRecordDefinitions(directive));
+        _choosingRecordedBranch = kept is null && (isStatic || state.RecordsDefinitions || WillRecordDefinitions(directive) || RecordsDefinitionsByPath(line, directive, directive));
         bool taken = EvaluateCondition(line);
         _evaluatingKeptCondition = false;
         _choosingRecordedBranch = false;
