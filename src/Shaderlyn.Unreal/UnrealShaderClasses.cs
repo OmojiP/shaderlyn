@@ -244,6 +244,33 @@ public static partial class UnrealShaderClasses
                 }
             }
 
+            // 名前の無い列挙 (enum { MaxSimultaneousRenderTargets = 8, … };) のメンバーは、整数の定数と同じく名前で引く。
+            // RHIDefinitions.h の MaxSimultaneousRenderTargets は、NaniteShading.cpp の SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets) が使う。
+            // 読めないと次元の値が決まらず、組ごとに ShouldCompilePermutation を実行しなかった (PC ではコンパイルされない OPTIMIZE_WRITE_MASK の組まで解析していた)。
+            foreach (Match match in AnonymousEnum().Matches(text))
+            {
+                long? next = 0;
+
+                foreach (string member in Comment().Replace(match.Groups["body"].Value, " ").Split(',').Select(m => m.Trim()).Where(m => m.Length > 0))
+                {
+                    string[] parts = member.Split('=', 2, StringSplitOptions.TrimEntries);
+
+                    if (parts.Length == 2)
+                    {
+                        next = TryParseInteger(parts[1], out long written) ? written : null;
+                    }
+
+                    int? value = next is { } known and >= int.MinValue and <= int.MaxValue ? (int)known : null;
+
+                    if (IsIdentifier(parts[0]))
+                    {
+                        _constants.AddOrUpdate(parts[0], value, (_, old) => old == value ? old : null);
+                    }
+
+                    next = next + 1;
+                }
+            }
+
             // 整数の定数 (constexpr int32 X = 3;) と、整数に定義したマクロ (#define NANITE_RASTER_BIN_INIT 0)。
             // マクロは、C++ とシェーダーが共有するヘッダ (Shaders/Shared/NaniteDefinitions.h) に多い。
             // 読めないと、SetDefine(TEXT("RASTER_BIN_PASS"), NANITE_RASTER_BIN_INIT) の値が分からない。
@@ -4071,6 +4098,16 @@ public static partial class UnrealShaderClasses
     /// <summary>C++ のコメント (<c>// …</c> と <c>/* … */</c>)。</summary>
     [GeneratedRegex("""//[^\n]*|/\*.*?\*/""", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex Comment();
+
+    /// <summary>名前の無い列挙 (<c>enum { MaxSimultaneousRenderTargets = 8, … };</c>)。</summary>
+    [GeneratedRegex("""\benum\s*\{(?<body>[^{}]*)\}""", RegexOptions.CultureInvariant)]
+    private static partial Regex AnonymousEnum();
+
+    /// <summary>文字列が C++ の識別子かを判定する。</summary>
+    /// <param name="text">文字列。</param>
+    /// <returns>識別子であれば <see langword="true"/>。</returns>
+    private static bool IsIdentifier(string text)
+        => text.Length > 0 && (char.IsAsciiLetter(text[0]) || text[0] == '_') && text.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>整数の定数 (<c>constexpr int32 X = 3;</c>、<c>static constexpr int32 X = 3;</c>、<c>const static uint32 X = 3;</c>)。</summary>
     [GeneratedRegex("""\b(?:static\s+)?(?:constexpr|const)\s+(?:static\s+)?(?:u?int(?:8|16|32|64)?|unsigned|int)\s+(?<name>[A-Za-z_]\w*)\s*=\s*(?<value>\d+)\s*;""", RegexOptions.CultureInvariant)]

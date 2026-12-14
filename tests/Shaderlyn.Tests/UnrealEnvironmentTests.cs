@@ -1122,6 +1122,61 @@ public sealed class UnrealEnvironmentTests : IDisposable
     }
 
     /// <summary>
+    /// 名前の無い列挙のメンバーで範囲を書いた次元も値を決め、組ごとに <c>ShouldCompilePermutation</c> を実行することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の NaniteShading.cpp の <c>FShadingBinBuildCS</c>。<c>SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets)</c> の
+    /// <c>MaxSimultaneousRenderTargets</c> は RHIDefinitions.h の名前の無い列挙のメンバーで、以前は読めずに組ごとの実行をしなかった。
+    /// PC ではコンパイルされない <c>OPTIMIZE_WRITE_MASK</c> の組まで解析し、コンソールのヘッダにある関数を宣言されていないと報告していた。
+    /// </remarks>
+    [Fact]
+    public void 名前の無い列挙のメンバーで範囲を書いた次元も組ごとに読む()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedAnonymousEnum");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("RHIDefinitions.h", """
+                enum
+                {
+                    MaxSimultaneousRenderTargets = 8,
+                    MaxSimultaneousRenderTargets_NumBits = 3,
+                };
+                """),
+            ("NaniteShading.cpp", """
+                class FShadingBinBuildCS : public FGlobalShader
+                {
+                    class FOptimizeWriteMaskDim : SHADER_PERMUTATION_BOOL("OPTIMIZE_WRITE_MASK");
+                    class FNumExports : SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets);
+                    using FPermutationDomain = TShaderPermutationDomain<FOptimizeWriteMaskDim, FNumExports>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        if (PermutationVector.Get<FOptimizeWriteMaskDim>() && !FDataDrivenShaderPlatformInfo::GetSupportsRenderTargetWriteMask(Parameters.Platform))
+                        {
+                            return false;
+                        }
+                        if (!PermutationVector.Get<FOptimizeWriteMaskDim>() && PermutationVector.Get<FNumExports>() > 1)
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FShadingBinBuildCS, "/Engine/Private/Nanite/NaniteShadeBinning.usf", "ShadingBinBuildCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass binning = UnrealShaderClasses.Read(output)["FShadingBinBuildCS"];
+
+        // 書き込みマスクに対応しないプラットフォーム (PC) では、OPTIMIZE_WRITE_MASK が 1 の組も、NUM_EXPORTS が 2 以上の組もコンパイルされない。
+        Assert.Equal([0], binning.Permutations["OPTIMIZE_WRITE_MASK"]!.Value.ToArray());
+        Assert.Equal([1], binning.Permutations["NUM_EXPORTS"]!.Value.ToArray());
+    }
+
+    /// <summary>
     /// 同じ単位を登録したクラスの定義を合わせる。どのクラスでも同じ値なら定義し、違えば構成の軸にする。
     /// </summary>
     [Fact]
