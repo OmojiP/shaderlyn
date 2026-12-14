@@ -119,7 +119,7 @@ internal static class ShaderCompilationBuilder
             PreprocessorOptions blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, []);
 
             ShaderSyntaxTree tree = ParseWithoutMergedMacroConflicts(
-                environment, unit, blockOptions, options.SyntaxTimings, out ImmutableArray<string> macroConflicts, out SourceText? prelude);
+                environment, unit, ref blockOptions, options.SyntaxTimings, out ImmutableArray<string> macroConflicts, out SourceText? prelude);
 
             VariantSpace treeVariants = environment.ReadVariants(unit, tree.PreprocessResult);
 
@@ -131,7 +131,7 @@ internal static class ShaderCompilationBuilder
                 blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, includedSymbols);
 
                 tree = ParseWithoutMergedMacroConflicts(
-                    environment, unit, blockOptions, options.SyntaxTimings, out macroConflicts, out prelude);
+                    environment, unit, ref blockOptions, options.SyntaxTimings, out macroConflicts, out prelude);
                 treeVariants = environment.ReadVariants(unit, tree.PreprocessResult);
             }
 
@@ -1338,6 +1338,10 @@ internal static class ShaderCompilationBuilder
             SymbolConstraints = constraints,
             HoistConditionalMacros = options.HoistConditionalMacros,
             MergeSwitchedIncludes = options.MergeSwitchedIncludes,
+
+            // 条件ごとに値の違うマクロも、値の出どころだけで使用したシンボルと同じく 1 本の木で解析する。
+            // HLSL でない場合と、値によって型が変わる位置で使用した場合は、展開してから外す (ParseWithoutMergedMacroConflicts)。
+            ConstantMacros = options.ValueConstantsInOneTree,
         };
 
     /// <summary>設定のシンボルだけを差し替えた複製を返す。</summary>
@@ -1528,6 +1532,56 @@ internal static class ShaderCompilationBuilder
         }
 
         return constants;
+    }
+
+    /// <summary>
+    /// 条件ごとに値の違うマクロ (<see cref="PreprocessResult.ConstantMacros"/>) のうち、値によって型や解析が変わる位置で使用したものを集める。
+    /// </summary>
+    /// <param name="tree">展開した木。</param>
+    /// <returns>1 本の木で解析できないマクロの名前。</returns>
+    /// <remarks>
+    /// 位置は、値の出どころだけで使用したシンボルと同じ (<see cref="CollectOneTreeValueConstants"/>)。
+    /// 型の引数と、条件ごとに複数回宣言した構造体のフィールドの長さ。<c>##</c> でつないだか <c>#</c> で文字列にしたマクロも外す
+    /// (<see cref="PreprocessResult.PastedConstantMacros"/>)。
+    /// </remarks>
+    private static HashSet<string> ConstantMacrosNotInOneTree(ShaderSyntaxTree tree)
+    {
+        HashSet<string> excluded = new(StringComparer.Ordinal);
+
+        if (!tree.PreprocessResult.PastedConstantMacros.IsDefaultOrEmpty)
+        {
+            excluded.UnionWith(tree.PreprocessResult.PastedConstantMacros);
+        }
+        ShaderSyntaxNode[] nodes = [.. tree.Root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>()];
+
+        foreach (TypeSyntax type in nodes.OfType<TypeSyntax>())
+        {
+            foreach (ShaderSyntaxToken token in type.TemplateArguments)
+            {
+                if (token.ConstantMacro is { } macro)
+                {
+                    excluded.Add(macro);
+                }
+            }
+        }
+
+        HashSet<string> repeated =
+        [
+            .. nodes.OfType<StructDeclarationSyntax>().GroupBy(s => s.Name, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key),
+        ];
+
+        foreach (StructDeclarationSyntax structure in nodes.OfType<StructDeclarationSyntax>().Where(s => repeated.Contains(s.Name)))
+        {
+            foreach (ShaderSyntaxToken token in structure.Fields.SelectMany(f => f.Variables).SelectMany(v => v.AllArrayRanks))
+            {
+                if (token.ConstantMacro is { } macro)
+                {
+                    excluded.Add(macro);
+                }
+            }
+        }
+
+        return excluded;
     }
 
     /// <summary>1 つの構成で展開した結果 1 件分。</summary>
@@ -1864,7 +1918,7 @@ internal static class ShaderCompilationBuilder
     /// </summary>
     /// <param name="environment">環境。単位のコードを読む言語を与える。</param>
     /// <param name="unit">対象の単位。</param>
-    /// <param name="options">プリプロセッサの設定。</param>
+    /// <param name="blockOptions">プリプロセッサの設定。外した条件ごとの定数のマクロを書き戻す。</param>
     /// <param name="syntaxTimings">段ごとの時間を受け取る先。測らない場合は <see langword="null"/>。</param>
     /// <param name="removed">並べる対象から外したシンボル。名前順に並ぶ。</param>
     /// <param name="prelude">展開に使用した先頭のコード。環境のマクロを定義し分けたもの (<see cref="EnvironmentPrelude"/>) を含む。値ごとの木の展開にも使用する。</param>
@@ -1893,17 +1947,22 @@ internal static class ShaderCompilationBuilder
     /// <b>値を持つシンボルは、値の一部だけを外さない。外す場合は、その名前の値をすべて外す</b> (<see cref="WithWholeValueAxes"/>)。
     /// </para>
     /// <para>
-    /// 繰り返しは、外したシンボルが増えなくなるまで。並べる対象は毎回減るので必ず終わる。
+    /// <b>条件ごとに値の違うマクロ (<see cref="PreprocessorOptions.ConstantMacros"/>) を、値によって型が変わる位置で使用したら、そのマクロを外して展開し直す</b>
+    /// (<see cref="ConstantMacrosNotInOneTree"/>)。外したマクロは <paramref name="blockOptions"/> に書き戻す。構成ごとの展開も同じマクロを外す。
+    /// </para>
+    /// <para>
+    /// 繰り返しは、外したシンボルとマクロが増えなくなるまで。並べる対象は毎回減り、外すマクロは毎回増えるので必ず終わる。
     /// </para>
     /// </remarks>
     private static ShaderSyntaxTree ParseWithoutMergedMacroConflicts(
         IShaderEnvironment environment,
         ShaderCompilationUnit unit,
-        PreprocessorOptions options,
+        ref PreprocessorOptions blockOptions,
         ISyntaxTimingRecorder? syntaxTimings,
         out ImmutableArray<string> removed,
         out SourceText? prelude)
     {
+        PreprocessorOptions options = blockOptions;
         ImmutableHashSet<string> original = options.BothBranchSymbols;
         SourceText? basePrelude = options.Prelude;
         ShaderSyntaxTree tree = environment.Parse(unit.Text, options, syntaxTimings);
@@ -1913,6 +1972,25 @@ internal static class ShaderCompilationBuilder
 
         while (true)
         {
+            if (options.ConstantMacros && (!tree.PreprocessResult.ConstantMacros.IsDefaultOrEmpty || !tree.PreprocessResult.PastedConstantMacros.IsDefaultOrEmpty))
+            {
+                if (tree.Language is not Hlsl.Parsing.HlslLanguageOptions)
+                {
+                    options = options with { ConstantMacros = false };
+                    blockOptions = blockOptions with { ConstantMacros = false };
+                    tree = environment.Parse(unit.Text, options, syntaxTimings);
+                    continue;
+                }
+
+                if (ConstantMacrosNotInOneTree(tree) is { Count: > 0 } excluded)
+                {
+                    options = options with { ExcludedConstantMacros = options.ExcludedConstantMacros.Union(excluded) };
+                    blockOptions = blockOptions with { ExcludedConstantMacros = options.ExcludedConstantMacros };
+                    tree = environment.Parse(unit.Text, options, syntaxTimings);
+                    continue;
+                }
+            }
+
             ImmutableArray<string> conflicts = tree.PreprocessResult.MergedMacroConflicts.IsDefault ? [] : tree.PreprocessResult.MergedMacroConflicts;
             ImmutableArray<string> changing =
             [

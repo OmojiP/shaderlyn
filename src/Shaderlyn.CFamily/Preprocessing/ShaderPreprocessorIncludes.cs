@@ -310,6 +310,8 @@ internal sealed partial class ShaderPreprocessor
             DeferredCombinations = [.. recording.DeferredCombinations],
             DeferredConflicts = [.. recording.DeferredConflicts],
             ValueConstantSymbols = [.. recording.ValueConstantSymbols],
+            ConstantMacros = [.. recording.ConstantMacros],
+            PastedConstantMacros = [.. recording.PastedConstantMacros],
             PastedValueSymbols = [.. recording.PastedValueSymbols],
             ConditionalTableChanges = recording.ConditionalTableChanges
                 .Where(p => p.Value is not null)
@@ -443,6 +445,8 @@ internal sealed partial class ShaderPreprocessor
         _resolvedIncludes.UnionWith(expansion.ResolvedIncludes);
         _unresolvedIncludes.UnionWith(expansion.UnresolvedIncludes);
         _valueConstantSymbols.UnionWith(expansion.ValueConstantSymbols);
+        _constantMacros.UnionWith(expansion.ConstantMacros);
+        _pastedConstantMacros.UnionWith(expansion.PastedConstantMacros);
         _codeValueSymbols.UnionWith(expansion.PastedValueSymbols);
 
         // 使い回した結果を、外側で記録中の取り込みにも書き足す。
@@ -466,6 +470,8 @@ internal sealed partial class ShaderPreprocessor
                 recording.ResolvedIncludes.UnionWith(expansion.ResolvedIncludes);
                 recording.UnresolvedIncludes.UnionWith(expansion.UnresolvedIncludes);
                 recording.ValueConstantSymbols.UnionWith(expansion.ValueConstantSymbols);
+                recording.ConstantMacros.UnionWith(expansion.ConstantMacros);
+                recording.PastedConstantMacros.UnionWith(expansion.PastedConstantMacros);
                 recording.PastedValueSymbols.UnionWith(expansion.PastedValueSymbols);
 
                 foreach ((string name, ImmutableArray<string> symbols) in expansion.MergedMacros)

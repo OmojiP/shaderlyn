@@ -363,6 +363,13 @@ internal sealed partial class ShaderPreprocessor
             ? nameToken.Text
             : FindHoistableThroughMacros(nameToken.Text) ?? FindHoistableInArguments(nameToken.Text);
 
+        // 条件ごとの定数のマクロ (どの定義も整数のリテラル 1 つ) は、文を複製せずにリテラルに残す (ConstantChoicesOf)。
+        // 複製すると、複製した宣言どうし (float w[3] と float w[5]) を同じ名前の別の宣言として扱い、値を見る判定 (配列の長さの比較) が抜ける。
+        if (hoisted is not null && _macros.TryGetValue(hoisted, out MacroDefinition? constant) && !ConstantChoicesOf(constant).IsDefault)
+        {
+            return false;
+        }
+
         // 並べた分岐の中の場合は、分岐の条件と同時に成り立つ定義だけを複製する。上限もその数と比較する。
         // 並べた分岐の中で取り込んだヘッダの中 (一番内側はインクルードガード) も、並べた分岐の中として範囲を区切る (IsInsideKeptBranch)。
         // 区切らないと、複製の後ろへ範囲の始まりだけが進み、複製の手前のトークン (関数の頭) に分岐の条件が付かなかった
@@ -1608,6 +1615,13 @@ internal sealed partial class ShaderPreprocessor
     private void NoteUnhoistedExpansion(string name, bool atExpansion = false)
     {
         if ((_hoisting && _hoistingMacros.Contains(name)) || IsUnitHoisting(name) || (_expandingCondition && _choosingRecordedBranch))
+        {
+            return;
+        }
+
+        // 条件ごとの定数のマクロとして残す展開は、値を構成ごとに判定するので、どの構成の展開としても正しい (ConstantChoicesOf)。
+        // 使い回した取り込みでも同じ判断になる (取り込みの結果を使い回す鍵は、マクロ表と設定が同じこと)。記録もしない。
+        if (_constantExpansion == name)
         {
             return;
         }

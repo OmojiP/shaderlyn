@@ -111,6 +111,12 @@ public sealed record IncludeExpansion(
     /// <summary>値の出どころが付いたリテラルとしてコードに出した、値を持つシンボル。</summary>
     internal ImmutableArray<string> ValueConstantSymbols { get; init; } = [];
 
+    /// <summary>条件ごとの定数のマクロとしてリテラルに残したマクロ。</summary>
+    internal ImmutableArray<string> ConstantMacros { get; init; } = [];
+
+    /// <summary>条件ごとの定数のマクロを展開したリテラルを <c>##</c> でつないだか <c>#</c> で文字列にした、そのマクロ。</summary>
+    internal ImmutableArray<string> PastedConstantMacros { get; init; } = [];
+
     /// <summary>値の出どころが付いたリテラルを <c>##</c> でつないだか <c>#</c> で文字列にした、値を持つシンボル。</summary>
     internal ImmutableArray<string> PastedValueSymbols { get; init; } = [];
 

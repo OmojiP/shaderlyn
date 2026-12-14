@@ -433,7 +433,8 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        ImmutableArray<SymbolCondition> assumptions = binder.EnumerateValueAssumptions(SymbolCondition.Always, [lengths, indexes]);
+        // 仮定は添字を書いた位置の条件から始める。その位置で成り立たない値の構成 (#if (RADIX == 8) の中の v[7] を RADIX が 2 の構成で) は判定しない。
+        ImmutableArray<SymbolCondition> assumptions = binder.EnumerateValueAssumptions(binder.GetConditionAt(access), [lengths, indexes]);
 
         foreach (SymbolCondition? assumption in assumptions.IsEmpty ? [null] : assumptions.Select(a => (SymbolCondition?)a))
         {
