@@ -1421,6 +1421,64 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 後ろの分岐だけが制御文の頭で終わる領域を、<c>#endif</c> の後ろの文ごと複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の HairStrandsInterpolation.usf の <c>#if PERMUTATION_USE_SINGLE_GUIDE == 1</c> / <c>const uint K = 0;</c> / <c>#else</c> / <c>[unroll] for (…)</c> / <c>#endif</c> / <c>{ … }</c> の形。
+    /// 単位の終わりを最初の分岐で決めていたので <c>#endif</c> で切れ、<c>for</c> の頭だけの分岐に <c>;</c> を足して、本体を <c>for</c> から切り離していた
+    /// (<c>K</c> が宣言されていないと誤って報告した)。
+    /// </remarks>
+    [Fact]
+    public void 後ろの分岐だけが制御文の頭で終わる領域は後ろの文ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SINGLE\n"
+            + "float F(float x)\n{\n    float s = 0;\n#ifdef _SINGLE\n    const uint K = 0;\n#else\n    [unroll]\n    for (uint K = 0; K < 4; ++K)\n#endif\n    {\n        s += x * K;\n    }\n    return s;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // 本体の { … } は分岐ごとに複製する。for の頭の後ろに ; を足さない。
+        ImmutableArray<ShaderSyntaxToken> tokens = compilation.Programs[0].Tree.PreprocessResult.Tokens;
+        Assert.Equal(2, tokens.Count(t => t.Text == "+="));
+        Assert.DoesNotContain(tokens.Select((t, i) => (t, i)), p => p.t.Text == ")" && p.i + 1 < tokens.Length && tokens[p.i + 1].Text == ";" && tokens.Take(p.i).LastOrDefault(t => t.Text is "for" or "if")?.Text == "for");
+    }
+
+    /// <summary>
+    /// 後ろの分岐だけが制御文の頭で終わる領域を含む外側の領域も並べることを検証する。
+    /// </summary>
+    /// <remarks>Unreal の HairStrandsInterpolation.usf の <c>#if PERMUTATION_SIMULATION == 1</c> の形。以前は内側の領域が構文の単位で閉じていないので、外側まで並べなかった。</remarks>
+    [Fact]
+    public void 後ろの分岐だけが制御文の頭で終わる領域を含む外側の領域も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SIM\n#pragma multi_compile _ _SINGLE\n"
+            + "float F(float x)\n{\n    float s = 0;\n#ifdef _SIM\n#ifdef _SINGLE\n    const uint K = 0;\n#else\n    [unroll]\n    for (uint K = 0; K < 4; ++K)\n#endif\n    {\n        s += x * K;\n    }\n#endif\n    return s;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 関数の頭の前の、属性に展開する関数形式のマクロだけを書き分ける領域を含む外側の領域も並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の HairStrandsInterpolation.usf の <c>#if PERMUTATION_POINT_PER_CURVE == TOTALMAXPOINTPERCURVE</c> の中の
+    /// <c>#if PERMUTATION_WAVEOPS &amp;&amp; COMPILER_SUPPORTS_WAVE_SIZE</c> / <c>WAVESIZE(32)</c> / <c>#endif</c> / <c>[numthreads(…)] void MainCS(…)</c>。
+    /// 以前は属性に展開する関数形式のマクロの呼び出しを属性と認識せず、外側まで並べなかった。
+    /// </remarks>
+    [Fact]
+    public void 関数の頭の前の属性のマクロだけを書き分ける領域を含む外側の領域も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _OUTER\n#pragma multi_compile _ _WAVE\n#define WAVESIZE(N) [WaveSize(N)]\n"
+            + "#ifdef _OUTER\nfloat G() { return 1; }\n#ifdef _WAVE\nWAVESIZE(32)\n#endif\n[numthreads(8, 1, 1)]\nvoid Main(uint3 id : SV_DispatchThreadID)\n{\n}\n#endif\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_OUTER");
+    }
+
+    /// <summary>
     /// 解析しているファイルが条件付きで 1 つだけ定義した別名のマクロを使用する文を、定義が存在する構成と存在しない構成に複製して並べることを検証する。
     /// </summary>
     /// <remarks>

@@ -442,7 +442,8 @@ internal sealed partial class ShaderPreprocessor
             if (FindDirectiveHash(tokens, directive, anchor.SourceIndex) is not { } hash
                 || hash >= regionStart
                 || FindRewriteUnitEnd(tokens, endFromRegion ? hash : anchor.SourceIndex, directive, selections) is not { } foundEnd
-                || (pairing ? ExtendToRegionEnd(tokens, endFromRegion ? hash : anchor.SourceIndex, foundEnd) : foundEnd) is not { } end
+                || (pairing ? ExtendToRegionEnd(tokens, endFromRegion ? hash : anchor.SourceIndex, foundEnd) : foundEnd) is not { } extended
+                || ExtendPastHeadBranch(extended) is not { } end
                 || end <= regionStart
                 || FindOpenRegionEnds(tokens, regionStart, end, open.Count) is not { } found)
             {
@@ -450,7 +451,6 @@ internal sealed partial class ShaderPreprocessor
             }
 
             int copies = 0;
-
             if (!RewriteUnit([.. tokens.Skip(anchor.SourceIndex).Take(end - anchor.SourceIndex)], rewritten, ref copies, selections, pairing, headerFrom: endFromRegion ? hash - anchor.SourceIndex : 0)
                 || copies < 2
                 || !CanMergeRewritten([.. rewritten], directive, first))
@@ -461,6 +461,50 @@ internal sealed partial class ShaderPreprocessor
             unitEnd = end;
             ends = found;
             return true;
+        }
+
+        // 単位が書き換える領域の #endif で終わり、後ろの分岐が制御文の頭で終わる場合は、#endif の後ろの文まで延ばす (ConditionalRegionScanner.HasLaterHeadBranch)。
+        // 単位の終わりは最初の分岐で決める。Unreal の HairStrandsInterpolation.usf の #if PERMUTATION_USE_SINGLE_GUIDE == 1 / const uint K = 0; / #else /
+        // [unroll] for (…) / #endif / { … } は、最初の分岐の文が領域の中で終わり、for の頭だけの分岐に ; を足して、本体の { … } を for から切り離していた。
+        int? ExtendPastHeadBranch(int end)
+        {
+            if (ConditionalRegionScanner.Scan(tokens, regionStart, out int regionEnd, GetMacroShape) is not ConditionalRegionLayout.NotSelfContained
+                || end != regionEnd
+                || !ConditionalRegionScanner.HasLaterHeadBranch(tokens, regionStart, regionEnd, GetMacroShape))
+            {
+                return end;
+            }
+
+            // 本体が { … } のブロックなら、対応する } まで。FindRewriteUnitEnd は ( の無い { を文の始まりとみなさない (初期化子と区別できない)。
+            return end < tokens.Length && tokens[end].Kind == ShaderSyntaxKind.OpenBraceToken
+                ? FindBlockEnd(end)
+                : FindRewriteUnitEnd(tokens, end, directive, selections);
+        }
+
+        // { から対応する } の次の位置を求める。指令の行は数えない。
+        int? FindBlockEnd(int open)
+        {
+            int depth = 0;
+
+            for (int i = open; i < tokens.Length && i - open < MaxRewrittenTokens; i++)
+            {
+                if (IsDirectiveLineAt(tokens, i))
+                {
+                    i = SkipToNextLine(tokens, i) - 1;
+                    continue;
+                }
+
+                if (tokens[i].Kind == ShaderSyntaxKind.OpenBraceToken)
+                {
+                    depth++;
+                }
+                else if (tokens[i].Kind == ShaderSyntaxKind.CloseBraceToken && --depth == 0)
+                {
+                    return i + 1;
+                }
+            }
+
+            return null;
         }
     }
 

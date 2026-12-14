@@ -522,23 +522,20 @@ internal static class ConditionalRegionScanner
             }
 
             head = SkipStatementAttributes(tokens, end, tokens.Length, macros);
-            return head < tokens.Length && IsControlKeyword(tokens[head]);
+
+            // 関数の外では、#endif の後ろが宣言でもよい。宣言の頭の属性だけを書き分ける形で、書き換えると宣言ごと分岐に複製される
+            // (Unreal の HairStrandsInterpolation.usf の #if PERMUTATION_WAVEOPS && COMPILER_SUPPORTS_WAVE_SIZE / WAVESIZE(32) / #endif / [numthreads(…)] void MainCS(…))。
+            // 以前はこれを含む外側の #if PERMUTATION_POINT_PER_CURVE == TOTALMAXPOINTPERCURVE まで構文の単位で閉じていないとして並べなかった。
+            return head < tokens.Length
+                   && (IsControlKeyword(tokens[head])
+                       || (!IsInBlock(tokens, start) && !IsDirectiveStart(tokens, head, out _) && tokens[head].Kind == ShaderSyntaxKind.IdentifierToken));
         }
 
-        if (head < tokens.Length && (IsDirectiveStart(tokens, head, out _) || !IsControlKeyword(tokens[head])))
-        {
-            // 閉じた文の後ろに制御文の頭を書く形。最後の文の頭で判定する。分岐の先頭の入れ子の領域も、閉じた文として読み飛ばす。
-            if (FindLastStatementStart(tokens, start, macros) is not { } last)
-            {
-                return false;
-            }
-
-            head = SkipStatementAttributes(tokens, last, end, macros);
-        }
-
-        if (head >= tokens.Length
-            || IsDirectiveStart(tokens, head, out _)
-            || !IsControlKeyword(tokens[head]))
+        // 最初の分岐が閉じた文だけなら、後ろの分岐で判定する。HairStrandsInterpolation.usf の
+        // #if PERMUTATION_USE_SINGLE_GUIDE == 1 / const uint K = 0; / #else / [unroll] for (…) / #endif / { … } は、2 つ目の分岐だけが制御文の頭で終わる。
+        // 書き換えると、どの分岐にも後ろの文が複製される (const uint K = 0; { … } と for (…) { … })。
+        // 以前はこれを含む外側の #if PERMUTATION_SIMULATION == 1 まで構文の単位で閉じていないとして並べなかった。
+        if (!IsHeadBranch(tokens, start, end, macros) && !HasLaterHeadBranch(tokens, start, end, macros))
         {
             return false;
         }
@@ -546,6 +543,79 @@ internal static class ConditionalRegionScanner
         return end < tokens.Length
                && !IsDirectiveStart(tokens, end, out _)
                && tokens[end].Kind is not (ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.EndOfFileToken);
+    }
+
+    /// <summary>領域の 2 つ目以降の分岐に、制御文の頭で終わるものがあるかを判定する (<see cref="IsHeadBranch"/>)。</summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start">領域の最初の分岐の先頭。</param>
+    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
+    /// <returns>あれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 書き換えるときは、単位を <c>#endif</c> の後ろの文まで延ばす (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。
+    /// 単位の終わりは最初の分岐で決めるので、最初の分岐が閉じた文だけだと <c>#endif</c> で切れ、制御文の頭だけの分岐が残る。
+    /// </remarks>
+    internal static bool HasLaterHeadBranch(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
+        => EnumerateLaterBranchStarts(tokens, start, end).Any(branch => IsHeadBranch(tokens, branch, end, macros));
+
+    /// <summary>分岐が制御文の頭で始まるか、閉じた文の後ろに制御文の頭を書いて終わるかを判定する。分岐の先頭の入れ子の領域も、閉じた文として読み飛ばす。</summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="branch">分岐の先頭。</param>
+    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
+    /// <returns>そうであれば <see langword="true"/>。</returns>
+    private static bool IsHeadBranch(ImmutableArray<ShaderSyntaxToken> tokens, int branch, int end, Func<string, MacroShape?>? macros)
+    {
+        int at = SkipStatementAttributes(tokens, branch, end, macros);
+
+        if (at < tokens.Length && (IsDirectiveStart(tokens, at, out _) || !IsControlKeyword(tokens[at])))
+        {
+            if (FindLastStatementStart(tokens, branch, macros) is not { } last)
+            {
+                return false;
+            }
+
+            at = SkipStatementAttributes(tokens, last, end, macros);
+        }
+
+        return at < tokens.Length && !IsDirectiveStart(tokens, at, out _) && IsControlKeyword(tokens[at]);
+    }
+
+    /// <summary>領域の 2 つ目以降の分岐の先頭 (<c>#elif</c>・<c>#else</c> の行の次) を列挙する。</summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start">領域の最初の分岐の先頭。</param>
+    /// <param name="end">領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <returns>分岐の先頭。</returns>
+    private static IEnumerable<int> EnumerateLaterBranchStarts(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end)
+    {
+        int depth = 0;
+
+        for (int i = start; i < end && i < tokens.Length; i++)
+        {
+            if (!IsDirectiveStart(tokens, i, out string? name))
+            {
+                continue;
+            }
+
+            switch (name)
+            {
+                case "if" or "ifdef" or "ifndef":
+                    depth++;
+                    break;
+                case "endif" when depth == 0:
+                    yield break;
+                case "endif":
+                    depth--;
+                    break;
+                case "elif" or "else" when depth == 0:
+                    yield return SkipDirectiveLine(tokens, i);
+                    break;
+                default:
+                    break;
+            }
+
+            i = SkipDirectiveLine(tokens, i) - 1;
+        }
     }
 
     /// <summary>トークンが、本体の文を後ろに続ける制御文のキーワード (<c>if</c> / <c>for</c> / <c>while</c>) かを判定する。</summary>
@@ -816,6 +886,35 @@ internal static class ConditionalRegionScanner
         return null;
     }
 
+    /// <summary>対応する <c>)</c> の位置を求める。</summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="open"><c>(</c> の位置。</param>
+    /// <param name="end">調べる範囲の終わり (この位置は含まない)。</param>
+    /// <returns><c>)</c> の位置。範囲の中に無ければ <see langword="null"/>。</returns>
+    private static int? FindCloseParen(ImmutableArray<ShaderSyntaxToken> tokens, int open, int end)
+    {
+        int depth = 0;
+
+        for (int j = open; j < end && j < tokens.Length; j++)
+        {
+            if (IsDirectiveStart(tokens, j, out _))
+            {
+                return null;
+            }
+
+            if (tokens[j].Kind == ShaderSyntaxKind.OpenParenToken)
+            {
+                depth++;
+            }
+            else if (tokens[j].Kind == ShaderSyntaxKind.CloseParenToken && --depth == 0)
+            {
+                return j;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// 制御文の前に書く属性 (<c>[branch]</c> と、それに展開されるマクロ) の次の位置を求める。
     /// </summary>
@@ -867,6 +966,18 @@ internal static class ConditionalRegionScanner
                 && shape.Last is null or ShaderSyntaxKind.CloseBracketToken)
             {
                 i++;
+                continue;
+            }
+
+            // 属性に展開する関数形式のマクロの呼び出し (Unreal の WAVESIZE(32) は [WaveSize(32)] に展開する)。
+            if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
+                && macros?.Invoke(tokens[i].Text) is { IsFunctionLike: true, Brace: 0, Paren: 0, Bracket: 0, First: ShaderSyntaxKind.OpenBracketToken, Last: ShaderSyntaxKind.CloseBracketToken }
+                && i + 1 < end
+                && i + 1 < tokens.Length
+                && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken
+                && FindCloseParen(tokens, i + 1, end) is { } close)
+            {
+                i = close + 1;
                 continue;
             }
 
