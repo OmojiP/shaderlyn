@@ -1479,6 +1479,44 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 初期化子の要素だけを書き分ける領域は、文を複製せずにその場で並べ、それを含む外側の領域も並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の NaniteShadeBinning.usf の <c>RWByteAddressBuffer CMaskExports[] = { OutCMaskBuffer_0, #if NUM_EXPORTS &gt; 1 / OutCMaskBuffer_1, / #endif … };</c>。
+    /// 以前は構文の単位で閉じていないとして、これを含む外側の <c>#if SHADING_BIN_COUNT || SHADING_BIN_SCATTER</c> まで並べなかった。
+    /// </remarks>
+    [Fact]
+    public void 初期化子の要素だけを書き分ける領域はその場で並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _OUTER\n#pragma multi_compile _ _X\n"
+            + "#ifdef _OUTER\nfloat F()\n{\n    float a[] =\n    {\n        1,\n#ifdef _X\n        2,\n#endif\n        3\n    };\n    return a[0];\n}\n#endif\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // 文は複製しない。
+        Assert.Single(compilation.Programs[0].Tree.PreprocessResult.Tokens, t => t.Text == "=");
+    }
+
+    /// <summary>
+    /// その場で並べた初期化子の要素は、構成ごとに数えて配列の長さと比較することを検証する。
+    /// </summary>
+    [Fact]
+    public void その場で並べた初期化子の要素は構成ごとに数える()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _X\n"
+            + "float F()\n{\n    float a[2] =\n    {\n        1,\n#ifdef _X\n        2,\n#endif\n        3\n    };\n    return a[0];\n}\n");
+
+        Assert.Equal("", DescribeVariants(compilation));
+
+        ImmutableArray<Diagnostic> diagnostics = new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
+        Diagnostic mismatch = Assert.Single(diagnostics, d => d.Id == "CF0412");
+        Assert.Contains("_X", mismatch.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 解析しているファイルが条件付きで 1 つだけ定義した別名のマクロを使用する文を、定義が存在する構成と存在しない構成に複製して並べることを検証する。
     /// </summary>
     /// <remarks>
