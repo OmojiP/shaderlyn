@@ -314,6 +314,34 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
         Assert.Empty(compilation.SymbolVariants);
     }
 
+    /// <summary>
+    /// 値ごとに、本体が整数のマクロの名前 1 つに定義したマクロを、ヘッダの <c>#if</c> / <c>#elif</c> の比較で定義ごとに読む。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DOFGatherCommon.ush の <c>#define GATHER_ACCUMULATOR_METHOD (GATHER_ACCUMULATOR_METHOD_JIMENEZ2014)</c> と、
+    /// DOFGatherAccumulator.ush の <c>#if GATHER_ACCUMULATOR_METHOD == …_JIMENEZ2014</c> / <c>#elif GATHER_ACCUMULATOR_METHOD == …_RINGBINNING</c> の形。
+    /// 以前は本体を真偽でしか評価せず、比較として読めなかった。<c>#elif</c> は前の分岐の条件の下で定義が 1 つに決まるとみなされ、マクロ表 (既定の構成の定義) の値で評価し、
+    /// <c>V</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 本体が整数のマクロの名前のマクロをヘッダの条件の比較で定義ごとに読む()
+    {
+        ShaderCompilation compilation = Analyze(
+            """
+            #include "Common.hlsl"
+            #include "Accumulator.hlsl"
+            float4 main() : SV_Target { return F(); }
+            """,
+            packages: new()
+            {
+                ["Common.hlsl"] = "#define M_SIMPLE 0\n#define M_JIM 1\n#define M_RING 2\n#if V == 0\n#define METHOD (M_JIM)\n#define FAST 1\n#elif V == 1\n#define METHOD (M_SIMPLE)\n#elif V == 2\n#define METHOD (M_RING)\n#define FAST 1\n#else\n#error Unknown\n#endif\n",
+                ["Accumulator.hlsl"] = "float F()\n{\n    float x = 0;\n#if METHOD == M_JIM\n    x = 2;\n#elif METHOD == M_RING\n    x = 3;\n#endif\n    return x;\n}\n",
+            });
+
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
     /// <summary>宣言の、既定の木での条件を返す。</summary>
     /// <param name="compilation">解析した結果。</param>
     /// <param name="name">宣言した変数の名前。</param>

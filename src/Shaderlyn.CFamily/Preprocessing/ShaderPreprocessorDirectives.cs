@@ -2572,6 +2572,15 @@ internal sealed partial class ShaderPreprocessor
             return exact;
         }
 
+        // どの構成でも同じ定義の、整数のマクロの名前 1 つ (Unreal の DOFGatherCommon.ush の #define GATHER_ACCUMULATOR_METHOD (GATHER_ACCUMULATOR_METHOD_SIMPLE))。
+        // 値そのものとして読む。真偽で評価すると比較 (#if GATHER_ACCUMULATOR_METHOD == GATHER_ACCUMULATOR_METHOD_RINGBINNING) に使用できず、
+        // 条件を読めないまま、マクロ表の値で分岐を選んでいた。
+        if (body is [{ Kind: ShaderSyntaxKind.IdentifierToken } name] && TryReadIntegerOperand(name, out value))
+        {
+            exact = true;
+            return true;
+        }
+
         if (!TryEvaluateSilently(body, out bool truth))
         {
             return false;
