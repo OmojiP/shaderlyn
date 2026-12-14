@@ -1517,6 +1517,30 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// どの分岐も <c>else</c> で始まる領域を、前の <c>if</c> 文ごと複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の MotionBlurApply.usf の <c>BRANCH</c> / <c>if (bSkip) { … }</c> / <c>#if …</c> / <c>else</c> / <c>#else</c> / <c>else if (bFastPath)</c> / <c>#endif</c> / <c>{ … }</c> の形。
+    /// 前の <c>if</c> 文は属性 (<c>BRANCH</c>) で始まり、中に構成によらない領域 (<c>#if DEBUG_OVERLAY_SAMPLES</c>) がある。
+    /// 以前は、属性で始まる文を <c>if</c> 文と認識せず、中に指令がある <c>if</c> 文からは書き換えず、<c>else</c> の後ろの <c>{</c> を文の始まりとみなさなかった。
+    /// </remarks>
+    [Fact]
+    public void どの分岐もelseで始まる領域は前のif文ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#define BRANCH [branch]\n#define DEBUG_X 0\n"
+            + "float F(float x, bool b)\n{\n    float r = 0;\n    BRANCH\n    if (x > 0)\n    {\n        r = 1;\n#if DEBUG_X\n        r = 2;\n#endif\n    }\n#ifdef _A\n    else\n#else\n    else if (b)\n#endif\n    {\n        r = 3;\n    }\n    return r;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // if 文を分岐ごとに複製する (if が 2 つと、else if の if)。構成によらない領域は、通った分岐 (#if DEBUG_X を通らない) のまま。
+        ImmutableArray<ShaderSyntaxToken> tokens = compilation.Programs[0].Tree.PreprocessResult.Tokens;
+        Assert.Equal(3, tokens.Count(t => t.Text == "if"));
+        Assert.DoesNotContain(tokens, t => t.Text == "2");
+    }
+
+    /// <summary>
     /// 解析しているファイルが条件付きで 1 つだけ定義した別名のマクロを使用する文を、定義が存在する構成と存在しない構成に複製して並べることを検証する。
     /// </summary>
     /// <remarks>
@@ -1673,14 +1697,15 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
-    /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
+    /// <c>else</c> で書き分けた <c>if</c> 文の続きを、さらに <c>else</c> で書き分ける領域も、構文が成り立つように並べることを検証する。
     /// </summary>
     /// <remarks>
-    /// Unreal の MotionBlurApply.usf の形。最初の領域は <c>else</c> と <c>else if (b)</c> を書き分けるので並べず、既定の構成の分岐だけを残す。
-    /// 後ろの領域を並べると <c>else { … } else { … }</c> が続き、構文として成り立たない。
+    /// Unreal の MotionBlurApply.usf の形。最初の領域 (<c>else</c> と <c>else if (b)</c>) は、前の <c>if</c> 文ごと分岐に複製して並べる。
+    /// 後ろの領域の <c>else</c> は、<c>!_MODE_A</c> の側の複製 (<c>else if (b) { … }</c>) に続く。
+    /// 以前は最初の領域を並べず、後ろの領域も並べなかった (<c>else { … } else { … }</c> が続くと構文として成り立たない)。
     /// </remarks>
     [Fact]
-    public void 並べなかった領域を含むif文の続きのelseは並べない()
+    public void elseで書き分けたif文の続きのelseも構文が成り立つように並べる()
     {
         const string Source =
             "#pragma multi_compile _MODE_A _MODE_B\n"
@@ -1688,13 +1713,14 @@ public sealed class VariantShapeTests
             + "#if defined(_MODE_A)\n    else\n#else\n    else if (b)\n#endif\n    {\n        x = 2;\n    }\n"
             + "#if !defined(_MODE_A)\n    else\n    {\n        x = 3;\n    }\n#endif\n    return x;\n}\n";
         ShaderCompilation compilation = Compile(Source);
-        int second = Source.IndexOf("#if !defined", StringComparison.Ordinal);
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(compilation.SymbolVariants.SelectMany(v => v.Tree.Diagnostics));
-        Assert.Contains(
-            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
-            d => d.Symbol == "_MODE_A" && d.Reason == BothBranchDeclineReason.RegionNotSelfContained && d.DirectiveSpan?.Start >= second);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+
+        // 後ろの領域の else は、else if (b) { … } の後ろに続く。
+        string text = string.Join(" ", compilation.Programs[0].Tree.PreprocessResult.Tokens.Select(t => t.Text));
+        Assert.Contains("else if ( b ) { x = 2 ; } else { x = 3 ; }", text, StringComparison.Ordinal);
     }
 
     [Fact]

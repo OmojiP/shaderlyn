@@ -91,6 +91,15 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     private readonly Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> _closedFixedBranches = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// 閉じた、並べない領域の通った分岐 (書き換えの目印によらず、すべて)。キーと値は <see cref="_closedFixedBranches"/> と同じ。
+    /// </summary>
+    /// <remarks>
+    /// <c>else</c> で始まる領域を、前の <c>if</c> 文の始まりから書き換えるときに使用する (<see cref="FixedSelectionsBetween"/>)。
+    /// <see cref="_closedFixedBranches"/> は文の目印を置くたびに捨てるので、<c>if</c> 文の中の領域は残っていない。
+    /// </remarks>
+    private readonly Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> _fixedBranchHistory = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>書き換えの目印。</summary>
     /// <param name="Source">文を読むトークンソース。</param>
     /// <param name="SourceIndex">文の始まりの位置。</param>
@@ -169,7 +178,10 @@ internal sealed partial class ShaderPreprocessor
 
         // 閉じた } の次が、if 文の続き (else) か次の文の始まりである。
         int end = _output.Count + 1;
-        string? first = opened is { } o ? FirstCodeToken(o.Source.Tokens, o.SourceIndex)?.Text : null;
+        // 文の前の属性 (BRANCH など) は除いて判定する。MotionBlurApply.usf の BRANCH / if (bSkip) { … } の後ろに、else で始まる領域が続く。
+        string? first = opened is { } o
+            ? FirstCodeToken(o.Source.Tokens, ConditionalRegionScanner.SkipStatementAttributes(o.Source.Tokens, o.SourceIndex, o.Source.Tokens.Length, GetMacroShape))?.Text
+            : null;
 
         _closedIfStatement = (first, opened, _closedIfStatement) switch
         {
@@ -203,10 +215,75 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="state">閉じた条件ブロック。</param>
     private void NoteClosedFixedRegion(ConditionalState state)
     {
-        if (_rewriteAnchor is not null && !state.Folded && state.KeptCondition is null && !state.IsParentSkipping)
+        if (state.Folded || state.KeptCondition is not null || state.IsParentSkipping)
+        {
+            return;
+        }
+
+        _fixedBranchHistory[state.Directive] = state.TakenBranch;
+
+        if (_rewriteAnchor is not null)
         {
             _closedFixedBranches[state.Directive] = state.TakenBranch;
         }
+    }
+
+    /// <summary>
+    /// 範囲の中の指令がどれも閉じた並べない領域のものなら、その領域の通った分岐を返す (<see cref="_fixedBranchHistory"/>)。
+    /// </summary>
+    /// <param name="tokens">トークン列。</param>
+    /// <param name="start">範囲の先頭。</param>
+    /// <param name="end">範囲の終わり (この位置は含まない)。</param>
+    /// <returns>領域の <c>#if</c> の指令名のトークンから、通った分岐。覚えていない領域やほかの指令があれば <see langword="null"/>。</returns>
+    /// <remarks>通らなかった分岐の中の領域は処理していないので、覚えていなくてよい。</remarks>
+    private Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?>? FixedSelectionsBetween(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end)
+    {
+        Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections = new(ReferenceEqualityComparer.Instance);
+
+        // 開いている領域ごとの、通った分岐、外側が通らない分岐か、今の分岐を通らないか。
+        Stack<(ShaderSyntaxToken? Taken, bool ParentSkipping, bool Skipping)> open = [];
+
+        for (int i = start; i < end && i < tokens.Length; i++)
+        {
+            if (!IsDirectiveLineAt(tokens, i))
+            {
+                continue;
+            }
+
+            ShaderSyntaxToken name = tokens[i + 1];
+            bool parentSkipping = open.Count > 0 && open.Peek().Skipping;
+
+            switch (name.Text)
+            {
+                case "if" or "ifdef" or "ifndef" when parentSkipping:
+                    open.Push((null, true, true));
+                    break;
+                case "if" or "ifdef" or "ifndef":
+                    if (!_fixedBranchHistory.TryGetValue(name, out ShaderSyntaxToken? taken))
+                    {
+                        return null;
+                    }
+
+                    selections[name] = taken;
+                    open.Push((taken, false, !ReferenceEquals(taken, name)));
+                    break;
+                case "elif" or "else" when open.Count > 0:
+                {
+                    (ShaderSyntaxToken? branch, bool parent, _) = open.Pop();
+                    open.Push((branch, parent, parent || !ReferenceEquals(branch, name)));
+                    break;
+                }
+                case "endif" when open.Count > 0:
+                    open.Pop();
+                    break;
+                default:
+                    return null;
+            }
+
+            i = SkipToNextLine(tokens, i) - 1;
+        }
+
+        return open.Count == 0 ? selections : null;
     }
 
     /// <summary>単位を書き換える始まりを決める。</summary>
@@ -360,7 +437,9 @@ internal sealed partial class ShaderPreprocessor
         // 分岐が else で始まる領域は、領域の前の if 文の続きである。if 文の始まりから単位にする。
         // HDRP の ShaderPassRaytracingVisibility.hlsl は、if (!isVisible) { … } の後ろの #if defined(TRANSPARENT_COLOR_SHADOW) && defined(_SURFACE_TYPE_TRANSPARENT) の
         // #else を else { … } で始める。以前は並べず (RegionNotSelfContained)、_SURFACE_TYPE_TRANSPARENT の値ごとの木を作っていた。
-        // if 文の中に指令があれば、その領域の通った分岐を覚えていない (目印を置くたびに忘れる) ので扱わない。
+        // if 文の中の指令は、閉じた並べない領域のものに限る。その領域は通った分岐を選んで書き換える (FixedSelectionsBetween)。
+        // Unreal の MotionBlurApply.usf は、構成によらない #if DEBUG_OVERLAY_SAMPLES を中に含む if 文の後ろに、
+        // #if DIM_TILE_CLASSIFICATION == … / else / #else / else if (bFastPath) / #endif / { … } と書く。以前は扱わず、DIM_TILE_CLASSIFICATION の値ごとの木を作っていた。
         if (!built
             && inBlock
             && open.Count == 0
@@ -370,8 +449,13 @@ internal sealed partial class ShaderPreprocessor
             && IsUsableRewriteAnchor(closedIf.Anchor)
             && ConditionalRegionScanner.StartsWithElse(tokens, regionStart)
             && FindDirectiveHash(tokens, directive, closedIf.Anchor.SourceIndex) is { } ifHash
-            && !Enumerable.Range(closedIf.Anchor.SourceIndex, ifHash - closedIf.Anchor.SourceIndex).Any(i => IsDirectiveLineAt(tokens, i)))
+            && FixedSelectionsBetween(tokens, closedIf.Anchor.SourceIndex, ifHash) is { } fixedSelections)
         {
+            foreach ((ShaderSyntaxToken region, ShaderSyntaxToken? taken) in fixedSelections)
+            {
+                selections[region] = taken;
+            }
+
             chosen = closedIf.Anchor;
             built = TryBuild(pairing: true, chosen, out rewritten, out unitEnd, out ends, endFromRegion: true);
         }
@@ -897,6 +981,11 @@ internal sealed partial class ShaderPreprocessor
                     break;
                 case ShaderSyntaxKind.CloseParenToken:
                     paren--;
+                    break;
+                // else と do の後ろの { は文のブロックである (初期化子ではない)。両方の分岐が else で始まる領域 (MotionBlurApply.usf の
+                // #if … / else / #else / else if (bFastPath) / #endif / { … }) を if 文の始まりから書き換えるとき、最初の分岐は else だけである。
+                case ShaderSyntaxKind.IdentifierToken when paren == 0 && brace == 0 && tokens[i].Text is "else" or "do":
+                    opened = true;
                     break;
                 case ShaderSyntaxKind.OpenBraceToken when paren == 0:
                     if (!opened)
