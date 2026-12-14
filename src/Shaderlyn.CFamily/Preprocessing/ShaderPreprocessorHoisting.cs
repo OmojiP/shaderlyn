@@ -1063,7 +1063,11 @@ internal sealed partial class ShaderPreprocessor
         // 並べた分岐で定義したマクロは、定義の条件がどの構成にも当てはまるので、#if の条件を読む場合も返す。
         // HDRP の FinalPass.shader の #if ENABLE_ALPHA / #define FSR_ENABLE_ALPHA 1 と、FSRCommon.hlsl の #if FSR_ENABLE_ALPHA。返さないと、
         // 条件をその場の値で読み、並べた分岐で定義したマクロを条件で使用したとして ENABLE_ALPHA を並べ直していた。
-        bool single = definitions.Count == 1 && (fromHeader || !inCondition || _mergedMacros.ContainsKey(name));
+        // 巻き上げで補えるかもしれない領域 (#define だけの領域) で定義したマクロも返す。並べた分岐の中では、外側の条件の下で値の決まる条件は
+        // 構成によらない条件として読む (DecideUnderEnclosing) ので、上の CONFIG_SIGNAL_PROCESSING も #if DIM_APPLY_DIFFUSE_INDIRECT の中では分岐が決まる。
+        // 同じファイルは SIGNAL_ARRAY_SIZE をどの値でも 1 と定義し、SSDSignalBufferEncoding.ush が #if … && SIGNAL_ARRAY_SIZE >= 2 / else if (…) と書く。
+        // 返さないと条件を読めずにその領域を並べず、後ろの else if で始まる領域も並べられず、DIM_APPLY_DIFFUSE_INDIRECT を並べ直していた。
+        bool single = definitions.Count == 1 && (fromHeader || !inCondition || _mergedMacros.ContainsKey(name) || _hoistableMacros.Contains(name));
 
         if ((definitions.Count < 2 && !single)
             || definitions.Any(d => d.Condition.IsUnknown || d.Condition.IsAlways)

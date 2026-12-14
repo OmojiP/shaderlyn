@@ -276,6 +276,44 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
         Assert.Equal("V==1", ConditionOf(compilation, "_B"));
     }
 
+    /// <summary>
+    /// 値ごとの <c>#define</c> だけの領域で、どの値でも同じ本体に定義したマクロを、その値の分岐の中で取り込んだヘッダの条件で読む。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DiffuseIndirectComposite.usf の形。<c>#if DIM_APPLY_DIFFUSE_INDIRECT == …</c> の値ごとの領域で <c>SIGNAL_ARRAY_SIZE</c> をどの値でも 1 と定義し、
+    /// <c>#if DIM_APPLY_DIFFUSE_INDIRECT</c> の中で取り込む SSDSignalBufferEncoding.ush が <c>#if COMPILE_SIGNAL_COLOR_ARRAY &gt;= 2 &amp;&amp; SIGNAL_ARRAY_SIZE &gt;= 2</c> /
+    /// <c>else if (…)</c> と書く。以前は定義が 1 通りのマクロを条件では読まず、その領域を並べなかった。後ろの <c>#if COMPILE_SIGNAL_COLOR</c> / <c>else if (…)</c> は
+    /// 並べなかった領域に続くので並べられず、その場の値で分岐を選び、<c>DIM_APPLY_DIFFUSE_INDIRECT</c> を並べ直していた (値ごとの木 8)。
+    /// </remarks>
+    [Fact]
+    public void 値ごとの領域で同じ本体に定義したマクロをその値の分岐で取り込んだヘッダの条件で読む()
+    {
+        ShaderCompilation compilation = Analyze(
+            """
+            #if V == 1
+            #define C2 1
+            #define S 1
+            #define W 3
+            #elif V == 2
+            #define CA 3
+            #define S 1
+            #define W 4
+            #endif
+            #if V
+            #include "Encoding.hlsl"
+            float G() { return W; }
+            #endif
+            float4 main() : SV_Target { return 0; }
+            """,
+            packages: new()
+            {
+                ["Encoding.hlsl"] = "#ifndef C2\n#define C2 0\n#endif\n#ifndef CA\n#define CA 0\n#endif\nfloat F(int k)\n{\n    float x = 0;\n    if (k == 0) { x = 1; }\n#if CA >= 2 && S >= 2\n    else if (k == 1) { x = 2; }\n#endif\n#if C2\n    else if (k == 2) { x = 3; }\n#endif\n    return x;\n}\n",
+            });
+
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
     /// <summary>宣言の、既定の木での条件を返す。</summary>
     /// <param name="compilation">解析した結果。</param>
     /// <param name="name">宣言した変数の名前。</param>
