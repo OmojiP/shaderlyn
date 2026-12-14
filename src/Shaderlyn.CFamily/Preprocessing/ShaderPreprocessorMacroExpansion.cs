@@ -710,6 +710,10 @@ internal sealed partial class ShaderPreprocessor
     /// (値を持つシンボルの条件ごとの定数と同じ。<see cref="ShaderSyntaxToken.ValueSymbol"/>)。
     /// </para>
     /// <para>
+    /// 並べた分岐で定義したマクロも同じく残す。Unreal の TSRCommon.ush は並べた分岐で <c>CONFIG_CHANNEL_COUNT</c> を 4・3 と定義する。
+    /// 文を複製できない位置で使用すると、定義の条件のシンボルを並べ直し、値ごとの木を作っていた (NoteMergedMacroUse)。
+    /// </para>
+    /// <para>
     /// 定義の条件は、使用する位置の条件 (並べた分岐の条件と、複製の最中なら複製の条件) で絞る。どの定義も無い構成があれば残さない (名前のまま残る構成がある)。
     /// 値は 0 以上で int に収まり、接尾辞の無いものに限る (どの値も同じ種類のリテラルになる)。
     /// </para>
@@ -719,7 +723,7 @@ internal sealed partial class ShaderPreprocessor
         if (!_options.ConstantMacros
             || _expandingCondition
             || macro.IsFunctionLike
-            || !_hoistableMacros.Contains(macro.Name)
+            || !(_hoistableMacros.Contains(macro.Name) || _mergedMacros.ContainsKey(macro.Name))
             || _options.ExcludedConstantMacros.Contains(macro.Name)
             || !IsConstantLiteralBody(macro.Body, out _))
         {

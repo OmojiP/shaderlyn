@@ -468,6 +468,13 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
+        // 条件ごとの定数のマクロとして残す展開は、値を構成ごとに判定するので、どの構成の展開としても正しい (ConstantChoicesOf)。
+        // 並べ直さず、使い回したときに当て直す記録 (ExpandedRootMacros) もしない (使い回す鍵はマクロ表と設定が同じことなので、同じ判断になる)。
+        if (_constantExpansion == name)
+        {
+            return;
+        }
+
         NoteUnhoistedExpansion(name, atExpansion);
 
         // 定義ごとに複製している最中の展開は、それぞれの定義の条件付きで並ぶ。どれか 1 つの構成のものではない。

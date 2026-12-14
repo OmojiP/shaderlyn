@@ -182,6 +182,22 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
         Assert.Empty(compilation.SymbolVariants);
     }
 
+    /// <summary>
+    /// 並べた分岐 (コードも含む分岐) で整数のリテラル 1 つに定義したマクロも、文を複製できない位置で使用して、そのシンボルを並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>Unreal の TSRCommon.ush の <c>CONFIG_CHANNEL_COUNT</c> (アルファの有無の分岐で 4・3 と定義し、型のマクロと並べる) の形。</remarks>
+    [Fact]
+    public void 並べた分岐で定義した整数のマクロを複製できない位置で使用してもシンボルを並べ直さない()
+    {
+        (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
+            Prefix + "#if N == 2\n#define S 3\nstatic const float kScale = 1;\n#else\n#define S 5\nstatic const float kScale = 2;\n#endif\n"
+            + "void Take(float a[3]) { }\nfloat G()\n{\n    float w[S];\n    Take(w);\n    return w[0] * kScale;\n}\n" + UnhoistableLoop);
+
+        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Contains(oneTree, d => d.Contains("float[5]", StringComparison.Ordinal));
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
     /// <summary>型の引数に条件ごとに値の違うマクロを使用したら、値ごとの木を作ることを検証する。</summary>
     [Fact]
     public void 型の引数に条件ごとに値の違うマクロを使用したら値ごとの木を作る()
