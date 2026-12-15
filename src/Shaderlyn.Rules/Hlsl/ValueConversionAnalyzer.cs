@@ -661,14 +661,8 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="depth">たどった深さ。</param>
     /// <returns>出現条件ごとの個数。求められない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 自分自身を含む構造体は書けないが、解析の途中では循環しうる。深さで打ち切る。
-    /// </para>
-    /// <para>
-    /// <b>条件ごとに分けて数える。</b>
-    /// <c>#ifdef</c> で増えるメンバーは、同じ条件で増える初期化の要素と釣り合っていればよい。
-    /// 合計して比べると、条件付きの分が片側にしか並んでいないときに食い違って見える。
-    /// </para>
+    /// 自己参照する型は深さで打ち切る。
+    /// 条件付きメンバーは構成ごとに数え、対応する初期化子と同じ条件で比較する。
     /// </remarks>
     private static Dictionary<SymbolCondition, int>? CountElementComponents(
         ShaderTypeSystem types,

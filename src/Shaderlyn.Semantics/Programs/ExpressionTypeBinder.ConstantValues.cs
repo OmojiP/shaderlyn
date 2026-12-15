@@ -10,27 +10,11 @@ namespace Shaderlyn.Semantics.Programs;
 /// <param name="Value">値。</param>
 internal readonly record struct ConstantChoice(SymbolCondition Condition, long Value);
 
-/// <summary>
-/// 値を持つシンボルや、条件ごとに値の違うマクロをコードで展開したリテラル (条件ごとの定数) の、構成ごとの値を求める。
-/// </summary>
+/// <summary>条件付き定数の値を構成ごとに取得する。</summary>
 /// <remarks>
-/// <para>
-/// <b>リテラルの値は、トークンの文字列ではなくここで求める。</b>
-/// 値の出どころが付いたリテラル (<see cref="ShaderSyntaxToken.ValueSymbol"/>) の文字列は、木を展開した構成の値でしかない。
-/// 1 本の木で複数の値の構成を表すとき、値を見る判定 (配列の長さ、添字の範囲、定数の真偽) は、構成ごとの値で行わなければならない。
-/// 文字列で判定すると、ほかの値の構成の検査が抜ける。
-/// </para>
-/// <para>
-/// 構成ごとの値は、宣言した値のうち、木が表す構成 (<see cref="ShaderCompilation.GetTreeConfiguration"/>) と使用する位置の条件で成り立つものである。
-/// 1 つに決まる場合は、条件「常に」の 1 組を返す (値の出どころの無いリテラルと同じ)。
-/// </para>
-/// <para>
-/// 条件ごとに値の違うマクロ (<see cref="ShaderSyntaxToken.ConstantMacro"/>) を展開したリテラルは、マクロの定義の条件と値の組
-/// (<see cref="ShaderSyntaxToken.ConstantChoices"/>) のうち、木が表す構成と使用する位置の条件で成り立つものを返す。
-/// </para>
-/// <para>
-/// どの値の並びも、条件どうしは同時に成り立たない (値を持つシンボルの値どうし、マクロの定義の条件どうし、それらの組み合わせ)。
-/// </para>
+/// トークンの文字列は展開時の構成の値しか表さない。
+/// 木の構成と使用位置の条件で、シンボルの宣言値またはマクロの定義条件を絞る。
+/// 値が一つに決まれば無条件の一組を返す。
 /// </remarks>
 public sealed partial class ExpressionTypeBinder
 {
@@ -268,20 +252,10 @@ public sealed partial class ExpressionTypeBinder
     /// 成り立つ仮定。どの並びも値が 1 つしか無ければ空 (仮定を分けなくてよい)。
     /// </returns>
     /// <remarks>
-    /// <para>
-    /// 仮定の下では、どの並びも値が 1 つに決まる (<see cref="ValueUnder"/>)。仮定ごとに判定し、仮定の条件を添えて報告すれば、
-    /// 値ごとの木で値ごとに判定して報告するのと同じ結果になる。
-    /// </para>
-    /// <para>
-    /// 仮定の数に上限を設けない。上限で判定を打ち切ると、その構成の検査が抜ける。組み合わせは、判定に現れたシンボルの値の数の積で、
-    /// 1 つの判定に現れるシンボルは少ない。
-    /// </para>
-    /// <para>
-    /// 条件ごとに値の違うマクロの定義の条件に現れる、値を持つシンボルは、宣言したすべての値で仮定を分ける (<see cref="ConstantMacroValueSymbols"/>)。
-    /// 定義の条件は「<c>QUALITY==1</c> でない」のように、値を並べていないことがある。
-    /// そのうえで値が 1 つに決まらない並び (定義の条件が <c>defined(X)</c> などの場合) は、並びの条件ごとに仮定を分ける。
-    /// どの条件も成り立たない構成も、残りの仮定として残す (その構成の、ほかの判定が抜けないように)。
-    /// </para>
+    /// 各値が一意になるまで仮定を分ける。
+    /// まず値を持つシンボルの全宣言値で分け、まだ一意でなければ定義条件で分ける。
+    /// どの定義条件も成立しない構成も残す。
+    /// 件数で打ち切ると未検査の構成が生じるため上限を設けない。
     /// </remarks>
     internal ImmutableArray<SymbolCondition> EnumerateValueAssumptions(SymbolCondition start, IEnumerable<ImmutableArray<ConstantChoice>> choices)
     {

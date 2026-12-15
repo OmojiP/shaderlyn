@@ -778,20 +778,9 @@ internal sealed partial class ShaderPreprocessor
     /// その領域か囲む領域が巻き上げで補えるかもしれない領域で、この分岐と囲む分岐の経路の条件を読めて、定義をその条件で記録するなら <see langword="true"/>。
     /// </returns>
     /// <remarks>
-    /// <para>
-    /// <b>解析しているファイルの定義は、選んだ分岐によらず経路の条件で記録する</b> (<see cref="RecordConditionalDefinition"/>)。
-    /// 経路の条件を読めれば、どの分岐の定義も正しい条件で残る。分岐を選ぶために条件でマクロの値を読んでも、その読み取りは構成ごとの展開ではない
-    /// (ヘッダの領域で、定義の条件で記録する場合 (<see cref="WillRecordDefinitions"/>) と同じ)。
-    /// </para>
-    /// <para>
-    /// Unreal の SSRTDiffuseIndirect.usf は <c>#if QUALITY == 1</c> / <c>#define CONFIG_RAY_COUNT 4</c> / … のあとに
-    /// <c>#if CONFIG_RAY_COUNT == 4</c> / <c>#define TILE_PIXEL_SIZE_X 8</c> / … と書く。以前は後ろの条件で <c>CONFIG_RAY_COUNT</c> を読んだことを
-    /// 補えなかった使用と数え、<c>QUALITY</c> の値ごとの木を作っていた。
-    /// </para>
-    /// <para>
-    /// 補えるかもしれない領域の中の、入れ子の条件も同じである (SSDSpatialAccumulation.usf の <c>#if DIM_SIGNAL_PROCESSING == …</c> の中の
-    /// <c>#if defined(CONFIG_OUTPUT_MODE) &amp;&amp; CONFIG_OUTPUT_MODE == OUTPUT_MODE_DRB</c>)。
-    /// </para>
+    /// 経路の条件で各定義を記録できる場合、選んだ分岐と無関係に定義が残る。
+    /// このため、分岐を選ぶ際のマクロ参照を構成別展開が必要な使用として数えない。
+    /// 入れ子にも適用する。
     /// </remarks>
     private bool RecordsDefinitionsByPath(ImmutableArray<ShaderSyntaxToken> line, ShaderSyntaxToken directive, ShaderSyntaxToken region)
         => IsInRootFile(region)
@@ -805,18 +794,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="state">対象の条件ブロック。</param>
     /// <param name="directive">並べるかを決めた <c>#elif</c> の指令名のトークン。</param>
     /// <remarks>
-    /// <para>
-    /// <b>補えるかもしれない領域は、並べるかを決めた指令のトークンで覚える</b> (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken, int?)"/>)。
-    /// 定義を記録するかは連なりの <c>#if</c> のトークンで決める (<see cref="EnterDefinitionBranch"/>) ので、<c>#elif</c> から決めた連なりは記録せず、
-    /// 使用する文を複製できなかった。
-    /// HDRP の Lit.hlsl は <c>#if defined(RENDERING_LAYERS) &amp;&amp; defined(SHADOWS_SHADOWMASK)</c> / <c>#elif defined(RENDERING_LAYERS)</c> /
-    /// <c>#elif defined(SHADOWS_SHADOWMASK)</c> で <c>OUT_GBUFFER_SHADOWMASK</c> を書き分ける。<c>RENDERING_LAYERS</c> を宣言しないパスでは 3 つ目の分岐から決まり、
-    /// <c>#ifdef SHADOWS_SHADOWMASK</c> の中の使用 (CallsConfigurationDependentMacro) で <c>SHADOWS_SHADOWMASK</c> を並べなかった。
-    /// </para>
-    /// <para>
-    /// 前の分岐はどれも構成によらず外れている (<see cref="CanStartFoldingAtElif"/>) ので、その中の定義はどの構成でも有効にならない。この分岐から記録すれば足りる。
-    /// 連なりの <c>#if</c> のトークンでも覚え、後ろの <c>#elif</c> と、定義の条件を読めなかったときの扱い (<see cref="AbandonDefinitionRecording"/>) を <c>#if</c> から決めた連なりと同じにする。
-    /// </para>
+    /// 先行分岐は全構成で不成立なので、この <c>#elif</c> から記録すればよい。
+    /// 領域の開始トークンにも記録し、後続分岐や記録中止を <c>#if</c> から開始した場合と同じように処理する。
     /// </remarks>
     private void BeginDefinitionRecordingAtElif(ConditionalState state, ShaderSyntaxToken directive)
     {
@@ -2934,22 +2913,9 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>並べなかった条件が、並べた分岐で定義したマクロを見ていたら、その分岐のシンボルを並べ直しの対象にする。</summary>
     /// <param name="names">条件に書かれた名前。</param>
     /// <remarks>
-    /// <para>
-    /// 並べた分岐の <c>#define</c> は、マクロ表ではどの構成でも効く。
-    /// 条件で見るだけなら、その条件を並べて定義がある条件として読めば害が無い。
-    /// 並べなかった条件はその場の定義の有無で分岐を選ぶので、定義が存在しない構成でも定義がある側を通ってしまう
-    /// (<c>#ifdef _A</c> の中の <c>#define USE_A</c> を、文の途中で分かれる <c>#ifdef USE_A</c> で見ると、既定の構成が <c>_A</c> の側を読む)。
-    /// </para>
-    /// <para>
-    /// コードでの使用 (<see cref="NoteMergedMacroUse"/>) と同じく、そのシンボルは並べずに展開し直す。
-    /// </para>
-    /// <para>
-    /// <b>巻き上げで補えるかもしれない領域 (<c>#define</c> しか無い領域) の中と、その領域の条件では、補えたかが決まるまで待つ</b> (<see cref="RestoreHoistedDeclines"/>)。
-    /// 補えたなら、その領域の定義はどれも定義の条件で記録してあり、使用する文はどれも定義ごとに複製してある。マクロ表で選んだ分岐は、どの木にも影響しない。
-    /// HDRP の Lit.shader のレイトレーシングのパスは、並べた分岐で <c>#define _REFRACTION_THIN</c> と書き、
-    /// Lit.hlsl の <c>#if HAS_REFRACTION</c> の中の <c>#elif defined(_REFRACTION_THIN)</c> で <c>REFRACTION_MODEL</c> を書き分ける。
-    /// 以前はこの条件のために <c>_DOUBLESIDED_ON</c>・<c>_REFRACTION_PLANE</c>・<c>_REFRACTION_SPHERE</c> を並べ直し、パスのどの宣言にも屈折の値ごとの木ができた。
-    /// </para>
+    /// 単一のマクロ表で分岐を選ぶと、定義の存在しない構成でも定義済みの側を選びうる。
+    /// その場合は構成別に展開し直す。
+    /// 定義を巻き上げで補える可能性がある領域では、成否が決まるまで記録を保留する (<see cref="RestoreHoistedDeclines"/>)。
     /// </remarks>
     /// <param name="region">条件を読んだ連なりの開始の指令名のトークン。連なりの中の状態をまだ積んでいなければ渡す。</param>
     private void NoteMergedMacroConditionUse(IEnumerable<string> names, ShaderSyntaxToken? region = null)

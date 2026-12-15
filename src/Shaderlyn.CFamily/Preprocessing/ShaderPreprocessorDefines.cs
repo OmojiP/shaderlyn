@@ -175,19 +175,8 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>並べた分岐の中の定義を覚える。</summary>
     /// <param name="name">マクロの名前。</param>
     /// <remarks>
-    /// <para>
-    /// <b>並べた分岐の <c>#define</c> は、どの構成でも効いてしまう。</b>
-    /// マクロ表は 1 つしかなく、展開も 1 回しか行わない。
-    /// 条件の中でしか使われない前提で並べているので (<c>CanMerge</c>)、
-    /// コードとして展開されたら前提が崩れる。そのときに並べ直せるよう、条件のシンボルを覚えておく。
-    /// </para>
-    /// <para>
-    /// <b>並べた分岐の外で、構成によらずに定義し直したら、覚えた条件を捨てる。</b>
-    /// その後は、どの構成でもその定義になる。Unreal の LumenSceneDirectLightingStochastic.usf は
-    /// <c>#if USE_RECT_LIGHT</c> の中で <c>USE_SOURCE_TEXTURE</c> を 1 と定義し、取り込む MegaLights.ush がどの構成でも定義し直す
-    /// (中身を変えた再定義として報告する)。捨てないと、RectLight.ush の <c>#if USE_SOURCE_TEXTURE</c> で、
-    /// 並べた分岐で定義したマクロを使用したとして USE_RECT_LIGHT を並べ直していた。
-    /// </para>
+    /// 分岐ごとの定義は共有のマクロ表にも反映されるため、コードで展開されたときに構成別に再展開できるようシンボルを記録する。
+    /// 後から無条件に再定義したら、全構成で同じ定義になるので記録を捨てる。
     /// </remarks>
     private void RecordMergedDefinition(string name)
     {
@@ -624,15 +613,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="name">マクロの名前。</param>
     /// <returns>記録に残っていない場合は <see langword="true"/>。今のマクロ表の状態 (定義の有無と本体) が、どの構成でも同じである。</returns>
     /// <remarks>
-    /// <para>
-    /// その領域の定義は、分岐ごとに定義の条件で記録する (解析しているファイルは経路の条件、ヘッダは <see cref="CurrentDefinitionCondition"/>)。
-    /// 記録しないのは、どの構成でも通らない分岐の定義と、その後に「常に」で書き換えた定義 (<c>#ifndef</c> の既定の値、<c>#undef</c>) だけである。
-    /// </para>
-    /// <para>
-    /// Unreal の SSDSpatialAccumulation.usf は、<c>#elif CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_DIFFUSE_SPHERICAL_HARMONIC &amp;&amp; 0</c> の分岐でだけ
-    /// <c>CONFIG_SIGNAL_VGPR_COMPRESSION</c> を定義し、取り込む SSDSignalAccumulator.ush が <c>#ifndef</c> で既定の値を与える。
-    /// 以前はその <c>#ifndef</c> とその後の展開を補えなかった使用と数え、信号の種類と段階を構成ごとに展開していた。
-    /// </para>
+    /// 到達不能な分岐の定義や、後から無条件に上書き・削除された定義は記録に残らない。
+    /// この場合はマクロ表の状態を全構成で共通と扱える。
     /// </remarks>
     private bool IsUntrackedHoistableMacro(string name)
         => _hoistableMacros.Contains(name) && !_headerDefinitions.ContainsKey(name) && !_conditionalMacros.ContainsKey(name);
@@ -774,28 +756,10 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="nameToken">マクロ名のトークン。</param>
     /// <param name="active">読んでいる分岐の <c>#undef</c> か。読み飛ばした分岐のものなら <see langword="false"/>。</param>
     /// <remarks>
-    /// <para>
-    /// 条件 C の下の <c>#undef</c> は、それまでの定義の条件を「元の条件 ∧ ¬C」に縮める。
-    /// <code>
-    /// #define BODY v = 3;      // 常に → !_A に縮む
-    /// #ifdef _A
-    /// #undef BODY
-    /// #define BODY { v = 1; }  // _A
-    /// #endif
-    /// </code>
-    /// 縮めた定義と、その後の定義は条件が重ならないので、使う文を定義ごとに複製できる (条件の巻き上げ)。
-    /// 以前は <c>#undef</c> された名前を覚えるのをやめており、この形は構成ごとに展開して CF0103 になっていた。
-    /// </para>
-    /// <para>
-    /// 条件が分からないか「常に」なら、それまでの記録をすべて捨てる。分からないものを根拠に再定義とは言わない。
-    /// </para>
-    /// <para>
-    /// <b>解析しているファイルが並べた分岐の中でキーワードを <c>#undef</c> したら、キーワードそのもの (有効なら 1) も定義の 1 つとして縮める</b>
-    /// (<see cref="_rootKeywordDefinitions"/>。ヘッダの <c>#undef</c> の <see cref="ConditionalDefinitions.IncludesKeyword"/> と同じ)。
-    /// HDRP の Lit.shader のレイトレーシングのパスは、<c>#if !defined(_DOUBLESIDED_ON) &amp;&amp; (defined(_REFRACTION_PLANE) || defined(_REFRACTION_SPHERE))</c> の中で
-    /// <c>#undef _REFRACTION_PLANE</c> / <c>#undef _REFRACTION_SPHERE</c> / <c>#define _REFRACTION_THIN</c> と書く。
-    /// 以前は <c>#undef</c> を条件に反映せず、後ろの <c>#if defined(_REFRACTION_PLANE)</c> を <c>_DOUBLESIDED_ON</c> でない構成でも成り立つと読んでいた。
-    /// </para>
+    /// 条件 C での <c>#undef</c> は既存の定義条件から C を除く。
+    /// 再定義した場合は新旧の条件が重ならず、使用する文を定義ごとに複製できる。
+    /// 条件が不明または無条件なら記録を捨てる。
+    /// 解析対象ファイルではキーワード自身の定義にも適用する (<see cref="_rootKeywordDefinitions"/>)。
     /// </remarks>
     private void ForgetConditionalDefinitions(ShaderSyntaxToken nameToken, bool active = true)
     {

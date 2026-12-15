@@ -92,17 +92,9 @@ internal static class ConditionalRegionScanner
     /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
     /// <returns>その形であれば <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>要素の並びは、分岐をすべて並べても要素の並びのままである。</b>要素に分岐の条件が付き、初期化子の個数は条件ごとに数える (ValueConversionAnalyzer)。
-    /// Unreal の NaniteShadeBinning.usf は <c>RWByteAddressBuffer CMaskExports[] = { OutCMaskBuffer_0, #if NUM_EXPORTS &gt; 1 / OutCMaskBuffer_1, / #endif … };</c> と書く。
-    /// 以前は構文の単位で閉じていないとして、これを含む外側の <c>#if SHADING_BIN_COUNT || SHADING_BIN_SCATTER</c> まで並べなかった。
-    /// 外側の領域が無い場合は文ごと複製していた (条件の違う 7 つの領域では、組み合わせの数だけ複製することになる)。
-    /// </para>
-    /// <para>
-    /// 次の場合に限る: 領域を囲む開いた括弧が、<c>=</c> の後ろの <c>{</c> (入れ子の初期化子の <c>{</c> も含む) である。どの分岐も括弧が釣り合い、
-    /// 括弧の外に <c>;</c> と、入れ子の <c>#if</c> 以外の指令が存在しない。分岐が 1 つか、空でない分岐がどれも <c>,</c> で終わる (どれも <c>,</c> で始まる) 。
-    /// 2 つ以上の分岐の要素が区切りの <c>,</c> 無しで続くと、並べたときに要素の並びにならない。
-    /// </para>
+    /// 分岐を要素列として並べ、個数は条件ごとに数える。
+    /// 各分岐の括弧が釣り合い、括弧の外にはセミコロンや入れ子の条件以外の指令がない場合に限る。
+    /// 非空の分岐が複数あれば、すべてカンマで始まるか、すべてカンマで終わる必要がある。
     /// </remarks>
     private static bool IsInitializerElementRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
     {
@@ -799,30 +791,9 @@ internal static class ConditionalRegionScanner
 
     /// <summary>共通の関数や制御文の先頭に続き、本体だけを分岐で切り替える領域かを判定する。</summary>
     /// <remarks>
-    /// <code>
-    /// float GetSignalLuma4(FSSDSignalSample Sample, const uint Basis)
-    /// #if COMPILE_SIGNAL_COLOR
-    /// { … }
-    /// #else
-    /// { return 0; }
-    /// #endif
-    /// </code>
-    /// <para>
-    /// Unreal のデノイザー (SSDSignalFramework.ush など) は、関数の頭を 1 つだけ書き、本体を構成ごとに書き分ける。
-    /// 並べると本体が 2 つ続いて構文として通らないので、処理するときに関数の頭を分岐ごとに複製して並べる
-    /// (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。複製した関数は、<c>#if</c> で書き分けた多重定義と同じ形になる。
-    /// </para>
-    /// <para>
-    /// 頭は <c>)</c> か <c>else</c> で終わり、どの分岐も <c>{</c> で始まって釣り合った <c>}</c> で終わるものに限る。
-    /// <c>else</c> の後ろの本体を書き分ける形は、Unreal の HairStrandsVisibilityTile.usf の <c>if (bForceOutputAllTiles) { … } else</c> /
-    /// <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> / <c>#elif PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c> である。
-    /// <c>#endif</c> の後ろが <c>{</c> で始まる場合は扱わない。
-    /// </para>
-    /// <para>
-    /// 本体を別の <c>#if</c> で続けて書き分ける形 (Unreal の HairStrandsCoverage.usf の <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> / <c>#endif</c> /
-    /// <c>#if PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c>) は、続く領域も合わせて 1 つの書き分けとみなす (<see cref="SkipFollowingBodyRegions"/>)。
-    /// 書き換えるときは、続く領域までを単位にし、本体が 2 つ続く組や本体の無い組 (どの構成にも存在しない) は並べない。
-    /// </para>
+    /// 共通のヘッダが <c>)</c> または <c>else</c> で終わり、各分岐が釣り合うブロックで完結する形を対象とする。
+    /// 直接並べると本体が連続するため、呼び出し側で共通部分を複製する。
+    /// 連続する本体の領域はまとめて扱い、実在しない条件の組を除く。
     /// </remarks>
     internal static bool IsBodyAlternativeRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
     {
@@ -1020,14 +991,10 @@ internal static class ConditionalRegionScanner
         return null;
     }
 
-    /// <summary>領域の <c>#endif</c> の行より後ろで、指令の行でない最初のトークンが <c>else</c> かを判定する。</summary>
+    /// <summary>後続の指令行を除き、領域の次のトークンが <c>else</c> かを判定する。</summary>
     /// <param name="tokens">走査するトークン列。</param>
-    /// <param name="end">領域の終了位置 (<c>#endif</c> の行の次)。</param>
-    /// <returns><c>else</c> であれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 後ろの領域の指令の行も読み飛ばす。Unreal の ReflectionEnvironmentComposite.ush は、
-    /// <c>#if REFLECTION_COMPOSITE_HAS_BOX_CAPTURES</c> の領域の後ろに <c>#if REFLECTION_COMPOSITE_HAS_SPHERE_CAPTURES</c> / <c>#if REFLECTION_COMPOSITE_HAS_BOX_CAPTURES</c> / <c>else</c> と続ける。
-    /// </remarks>
+    /// <param name="end">対応する <c>#endif</c> の次の行。</param>
+    /// <returns><c>else</c> が続く場合は <see langword="true"/>。</returns>
     internal static bool IsFollowedByElse(ImmutableArray<ShaderSyntaxToken> tokens, int end)
     {
         for (int i = end; i < tokens.Length; i++)

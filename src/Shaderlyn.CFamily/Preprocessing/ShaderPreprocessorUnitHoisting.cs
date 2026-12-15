@@ -277,34 +277,10 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>マクロ展開後の括弧の対応から、巻き上げで複製する単位の終端を探す。</summary>
     /// <returns>単位の次の位置。境界を確定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <c>;</c> か、単位の中で開いた <c>{</c> を閉じた <c>}</c> で終わる。<c>}</c> の後ろの <c>;</c> と <c>else</c> の文は単位に含める。
-    /// 初期化の波括弧 (<c>= { … }</c>) では終わらない。
-    /// </para>
-    /// <para>
-    /// <c>#if</c> の連なりは、最初の分岐だけを数える (<see cref="FindRewriteUnitEnd"/> と同じ)。
-    /// 単位が連なりの途中で終わる場合、外側の連なりの <c>#elif</c>・<c>#else</c>・<c>#endif</c> に先に着く場合、
-    /// <c>#if</c> 系と <c>#error</c>・<c>#warning</c>・<c>#define</c> のほかの指令がある場合は見つからない。
-    /// </para>
-    /// <para>
-    /// <b>関数の頭の後ろで本体を書き分ける連なりは、<c>#endif</c> まで単位に含める</b>
-    /// (<see cref="ConditionalRegionScanner.IsBodyAlternativeRegion"/>)。
-    /// Unreal の SSDSpatialKernel.ush の <c>AccumulateSquare3x3Kernel(…, FSSDTexture2D SignalBuffer0, …)</c> は、
-    /// 本体を <c>#if CONFIG_ENABLE_WAVE_BROADCAST</c> / <c>{ … }</c> / <c>#else</c> / <c>{ }</c> / <c>#endif</c> と書き分ける。
-    /// 最初の分岐の中で単位が終わるので見つからず、仮引数の型のマクロの定義の条件のシンボルを並べ直していた。
-    /// </para>
-    /// <para>
-    /// <b>単位の中の <c>#error</c>・<c>#warning</c> は、複製ごとに今までどおり処理する</b> (分岐の条件で到達しない側は報告しない)。
-    /// SSDSignalBufferEncoding.ush の <c>SampleCompressedMultiplexedSignals</c> は、本体の <c>#else</c> に <c>#error</c> を書く。
-    /// 単位がファイルの最後のトークンで終わる場合 (SSDSpatialKernel.ush の <c>AccumulateKernel</c>) も、そこを終わりとする。
-    /// </para>
-    /// <para>
-    /// <b>単位の中の <c>#define</c> も、複製ごとに処理する。</b>
-    /// Unreal の PixelShaderOutputCommon.ush は、属性のマクロ <c>PIXELSHADER_EARLYDEPTHSTENCIL</c> を頭に書いた <c>MainPS</c> の仮引数の並びの途中で
-    /// <c>#define SUBSTRATE_OUTPUT_GBUFFER …</c> と定義する。以前は複製できず、BasePassPixelShader.usf がそのマクロを書き分ける
-    /// <c>SINGLE_LAYER_WATER_NO_DISCARD</c> を並べ直していた。どの複製も同じ本体を定義するので、後ろのコードから見た定義は 1 通りである
-    /// (複製の条件で記録した定義は、合わせるとどの構成も覆う)。
-    /// </para>
+    /// 括弧が釣り合う文の <c>;</c> または <c>}</c> を終端とし、後続の <c>;</c> や <c>else</c> も含める。
+    /// 初期化子の <c>}</c> は終端にしない。
+    /// 条件領域は最初の分岐で境界を数え、本体を書き分ける領域は対応する <c>#endif</c> まで含める。
+    /// 単位内の <c>#error</c>・<c>#warning</c>・<c>#define</c> は複製ごとに処理する。
     /// </remarks>
     private int? FindHoistedUnitEnd(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {

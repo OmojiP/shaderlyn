@@ -1302,16 +1302,8 @@ internal static class ShaderCompilationBuilder
     /// <param name="tree">既定の構成の木。</param>
     /// <returns>1 本の木で解析するシンボル。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>値を見る判定がすべて構成ごとの値で行える位置で使用したシンボルだけを、1 本の木にする。</b>
-    /// 値の出どころが付いたリテラルの値を求める判定は、構成ごとの値を求める手段 (ExpressionTypeBinder.GetLiteralValues・GetArrayLengths) を使用する
-    /// (ConstantValueAccessTests が確認する)。次の位置で使用したら、値によって型や解析が変わるので、値ごとの木を作る。
-    /// </para>
-    /// <list type="bullet">
-    /// <item>型の引数 (<c>vector&lt;float, N&gt;</c>・<c>Texture2DMS&lt;float4, N&gt;</c>)。型の名前が値で変わる。</item>
-    /// <item>条件ごとに複数回宣言した構造体のフィールドの長さ。フィールドの型を宣言どうしで比較する (ExpressionTypeBinder)。</item>
-    /// <item>HLSL でない言語。GLSL などの定数の評価は、構成ごとの値に移していない。</item>
-    /// </list>
+    /// 型引数や、条件ごとに宣言された構造体フィールドの長さには、値ごとの木が必要。
+    /// 条件付き定数の評価に対応した HLSL の位置だけを一つの木で扱う。
     /// </remarks>
     private static HashSet<string> CollectOneTreeValueConstants(ShaderSyntaxTree tree)
     {
@@ -1695,9 +1687,7 @@ internal static class ShaderCompilationBuilder
             ? macros.ContainsKey(name)
             : macros.ContainsKey(symbol);
 
-    /// <summary>
-    /// 並べた分岐のマクロがコードとして展開されたら、そのシンボルを並べずに展開し直す。
-    /// </summary>
+    /// <summary>分岐を一つの木に並べられないシンボルやマクロを除外し、再展開する。</summary>
     /// <param name="environment">環境。単位のコードを読む言語を与える。</param>
     /// <param name="unit">対象の単位。</param>
     /// <param name="blockOptions">プリプロセッサの設定。外した条件ごとの定数のマクロを書き戻す。</param>
@@ -1706,35 +1696,10 @@ internal static class ShaderCompilationBuilder
     /// <param name="prelude">展開に使用した先頭のコード。環境のマクロを定義し分けたもの (<see cref="EnvironmentPrelude"/>) を含む。値ごとの木の展開にも使用する。</param>
     /// <returns>展開して得た構文木。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>並べてよいかは、展開してみるまで分からない。</b>
-    /// 分岐の中の <c>#define</c> は、条件の中でしか使われていなければ並べてよい。
-    /// コードの中で使われていないことは、このファイルのトークンを見れば分かるが、
-    /// 取り込むヘッダが使うかどうかは並べるかを決める時点では分からない。
-    /// </para>
-    /// <para>
-    /// 先回りして諦めるのではなく、展開してから事実で判断する。
-    /// 実際に展開されたシンボルだけを並べる対象から外し、そのブロックを展開し直す
-    /// (<see cref="PreprocessResult.MergedMacroConflicts"/>)。
-    /// </para>
-    /// <para>
-    /// <b>有効にすると環境のマクロが変わるシンボルも並べない</b> (<see cref="IShaderEnvironment.PrepareVariant"/>)。
-    /// Unity の <c>#pragma target 4.5 DOTS_INSTANCING_ON</c> は、<c>DOTS_INSTANCING_ON</c> の構成だけを <c>SHADER_TARGET</c> 45 でコンパイルする。
-    /// 並べると、その分岐の中の <c>#if (SHADER_TARGET &lt; 45)</c> を既定の構成の値 (<c>#pragma target 2.0</c> なら 20) で読み、
-    /// URP の <c>UnityInstancing.hlsl</c> の「4.5 以上が要る」<c>#error</c> に到達したことにしていた (Unity 6.6 の URP の Lit など)。
-    /// 並べなければ、そのシンボルを有効にした構成を、環境が調整したマクロで展開し直す。
-    /// これも、指令 (<c>#pragma target</c>) は取り込んだヘッダにも書けるので、展開してから判断する。
-    /// </para>
-    /// <para>
-    /// <b>値を持つシンボルは、値の一部だけを外さない。外す場合は、その名前の値をすべて外す</b> (<see cref="WithWholeValueAxes"/>)。
-    /// </para>
-    /// <para>
-    /// <b>条件ごとに値の違うマクロ (<see cref="PreprocessorOptions.ConstantMacros"/>) を、値によって型が変わる位置で使用したら、そのマクロを外して展開し直す</b>
-    /// (<see cref="ConstantMacrosNotInOneTree"/>)。外したマクロは <paramref name="blockOptions"/> に書き戻す。構成ごとの展開も同じマクロを外す。
-    /// </para>
-    /// <para>
-    /// 繰り返しは、外したシンボルとマクロが増えなくなるまで。並べる対象は毎回減り、外すマクロは毎回増えるので必ず終わる。
-    /// </para>
+    /// 取り込んだヘッダの使用や環境マクロの変更は、展開後に判明する。
+    /// 競合するシンボルは値の一部だけでなく軸全体を除く。
+    /// 値で型が変わる条件付き定数マクロも除外し、バリアントで同じ設定を使用する。
+    /// 除外対象が増えなくなるまで繰り返す。
     /// </remarks>
     private static ShaderSyntaxTree ParseWithoutMergedMacroConflicts(
         IShaderEnvironment environment,
@@ -1821,24 +1786,9 @@ internal static class ShaderCompilationBuilder
     /// <param name="basePrelude">もとの先頭のコード。後ろに続ける。</param>
     /// <returns>先頭のコード。定義し分けられなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// Unity の <c>#pragma target 4.5 DOTS_INSTANCING_ON</c> は、<c>DOTS_INSTANCING_ON</c> の構成だけ <c>SHADER_TARGET</c> を 45 にする。
-    /// 次のコードを対象のコードより前に読めば、<c>#if SHADER_TARGET &gt;= 45</c> を <c>DOTS_INSTANCING_ON</c> の条件として読め、
-    /// そのシンボルも 1 本の木に並べられる。
-    /// </para>
-    /// <code>
-    /// #undef SHADER_TARGET
-    /// #if defined(DOTS_INSTANCING_ON) || defined(_WRITE_RENDERING_LAYERS)
-    /// #define SHADER_TARGET 45
-    /// #else
-    /// #define SHADER_TARGET 35
-    /// #endif
-    /// </code>
-    /// <para>
-    /// 値の違うシンボルは、値の大きい順に <c>#elif</c> で並べる (大きい値が勝つ)。すべてのシンボルを同時に有効にしたときの値が
-    /// これと一致しなければ、定義し分けない (今までどおり、そのシンボルを並べずに構成ごとに展開する)。
-    /// 整数でない値、マクロを削除するもの、値を持つシンボル (<c>QUALITY==1</c>) も定義し分けない。
-    /// </para>
+    /// 値の降順に <c>#elif</c> を並べ、同時に有効な条件では最大値を選ぶ。
+    /// 全シンボルを有効にした実際の値がこの規則に合わない場合は構成別に展開する。
+    /// 非整数値・削除・値を持つシンボルも対象外。
     /// </remarks>
     private static SourceText? EnvironmentPrelude(
         IShaderEnvironment environment,

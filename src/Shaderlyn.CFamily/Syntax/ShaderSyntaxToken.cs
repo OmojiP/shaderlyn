@@ -152,12 +152,8 @@ public sealed class ShaderSyntaxToken
     /// 値を持つシンボル (<c>PreprocessorOptions.ValueSymbols</c>) をコードで展開したリテラルなら、そのシンボルの名前。それ以外は <see langword="null"/>。
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>このトークンの文字列は、木を展開した構成の値でしかない。</b>
-    /// 1 本の木で複数の値の構成を表すとき、トークンの値は構成ごとに違う (条件ごとの定数)。
-    /// 値を求める側は、文字列ではなく、構成ごとの値を求める手段 (<c>ExpressionTypeBinder.GetLiteralValues</c>) を使用する。
-    /// </para>
-    /// <para>マクロの展開で位置を移しても、複製しても引き継ぐ。<c>##</c> の連結と <c>#</c> の文字列化の結果には付かない。</para>
+    /// 文字列は展開時の構成の値しか表さないため、解析側は構成ごとに値を取得する。
+    /// 位置の移動や複製では引き継ぎ、トークンの連結と文字列化では引き継がない。
     /// </remarks>
     internal string? ValueSymbol { get; init; }
 
@@ -179,21 +175,8 @@ public sealed class ShaderSyntaxToken
     /// それ以外は <see langword="null"/>。
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// 利用者が直せるマクロかどうかを、展開した後も見分けるために要る。
-    /// <see cref="Span"/> は呼び出し位置へ移してあるので、
-    /// そこからは「どのマクロの、本体のどこから来たか」を復元できない。
-    /// </para>
-    /// <para>
-    /// Unity や外部パッケージのヘッダのマクロには付けない。利用者に直しようがなく、
-    /// 覚えても報告に使えないためである。
-    /// 入れ子の展開では、いちばん内側 (最初に移したとき) の位置を残す。
-    /// </para>
-    /// <para>
-    /// 本体を書いたファイルは <see cref="MacroDefinitionSource"/> にある。
-    /// <see cref="Source"/> は呼び出し位置のファイルなので、ヘッダで定義したマクロを
-    /// 別のファイルから呼ぶと、この位置とは別のファイルになる。
-    /// </para>
+    /// 展開後の <see cref="Span"/> は呼び出し位置なので、修正可能な定義の位置を別に持つ。
+    /// 入れ子の展開では最も内側を保持し、ファイルは <see cref="MacroDefinitionSource"/> を参照する。
     /// </remarks>
     public TextSpan? MacroDefinitionSpan { get; }
 

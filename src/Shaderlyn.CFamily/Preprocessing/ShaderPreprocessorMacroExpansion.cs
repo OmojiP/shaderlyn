@@ -669,21 +669,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="macro">展開するマクロ。</param>
     /// <returns>定義の条件と値の組。条件ごとの定数のマクロとして残さない場合は既定値 (<c>default</c>)。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>巻き上げで補えるかもしれない領域 (<c>#define</c> だけの領域) で定義した、どの定義も整数のリテラル 1 つのマクロを、使用する文を複製せずに残す。</b>
-    /// Unreal の TemporalAA.usf は <c>TAA_PASS_CONFIG</c> などの値ごとの領域で <c>AA_SAMPLES</c> を 5・6・9 と定義し、
-    /// 本体に <c>#if</c> を含む <c>for</c> 文の上限 (<c>i &lt; AA_SAMPLES</c>) で使用する。文ごとの複製ができず、補えなかった使用と数えて、
-    /// パスの種類や品質の値ごとの木を作っていた。どの値も整数のリテラル 1 つなので、構文と型は値によらない。値を見る判定は意味解析が構成ごとに行う
-    /// (値を持つシンボルの条件ごとの定数と同じ。<see cref="ShaderSyntaxToken.ValueSymbol"/>)。
-    /// </para>
-    /// <para>
-    /// 並べた分岐で定義したマクロも同じく残す。Unreal の TSRCommon.ush は並べた分岐で <c>CONFIG_CHANNEL_COUNT</c> を 4・3 と定義する。
-    /// 文を複製できない位置で使用すると、定義の条件のシンボルを並べ直し、値ごとの木を作っていた (NoteMergedMacroUse)。
-    /// </para>
-    /// <para>
-    /// 定義の条件は、使用する位置の条件 (並べた分岐の条件と、複製の最中なら複製の条件) で絞る。どの定義も無い構成があれば残さない (名前のまま残る構成がある)。
-    /// 値は 0 以上で int に収まり、接尾辞の無いものに限る (どの値も同じ種類のリテラルになる)。
-    /// </para>
+    /// 値の違いが構文や型を変えないマクロは、文を複製せず条件付き定数として残す。
+    /// 使用位置と複製の条件で候補を絞り、定義のない構成や、非負の <c>int</c> に収まる接尾辞なし整数リテラル以外の定義があれば対象外。
     /// </remarks>
     private ImmutableArray<(SymbolCondition Condition, long Value)> ConstantChoicesOf(MacroDefinition macro)
     {

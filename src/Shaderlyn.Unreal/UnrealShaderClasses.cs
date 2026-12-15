@@ -609,12 +609,7 @@ public static partial class UnrealShaderClasses
         /// <summary><c>GlobalBeginCompileShader</c> を入れておく所有者の名前。</summary>
         private const string GlobalOwner = "$Global";
 
-        /// <summary>
-        /// <c>bool</c> か整数を返す関数 (クラスの static 関数と、クラスの外の関数)。鍵は <c>所有者::名前</c> (クラスの外は <c>$Free::名前</c>)。
-        /// <c>ShouldCompilePermutation</c> が呼ぶ <c>IsSupported(Parameters.Platform)</c> のような関数を実行するのに使う。
-        /// 整数を返す関数も同じく実行する。ScreenSpaceDenoise.cpp の <c>SignalMaxBatchSize(SignalProcessing)</c> は、信号の種類ごとにまとめて処理できる数を返し、
-        /// <c>ShouldCompilePermutation</c> がそれを超えるバッチの大きさの組を除く。
-        /// </summary>
+        /// <summary><c>ShouldCompilePermutation</c> から評価する真偽値・整数の関数。キーは <c>所有者::名前</c>、自由関数は <c>$Free::名前</c>。</summary>
         private readonly ConcurrentDictionary<string, ConcurrentBag<ModifyFunction>> _boolFunctions = new(StringComparer.Ordinal);
 
         /// <summary>クラスの外の関数の所有者の名前。</summary>
@@ -4080,11 +4075,11 @@ public static partial class UnrealShaderClasses
     [GeneratedRegex("""//[^\n]*|/\*.*?\*/""", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex Comment();
 
-    /// <summary>名前の無い列挙 (<c>enum { MaxSimultaneousRenderTargets = 8, … };</c>)。</summary>
-    /// <summary>式の頭の、整数の型へのキャスト (<c>(int32)</c> など)。</summary>
+    /// <summary>式の先頭にある整数型へのキャスト (<c>(int32)</c> など)。</summary>
     [GeneratedRegex("""^\(\s*(?:u?int(?:8|16|32|64)?|unsigned)\s*\)""", RegexOptions.CultureInvariant)]
     private static partial Regex IntegerCast();
 
+    /// <summary>名前のない C++ の列挙を取得する。</summary>
     [GeneratedRegex("""\benum\s*\{(?<body>[^{}]*)\}""", RegexOptions.CultureInvariant)]
     private static partial Regex AnonymousEnum();
 

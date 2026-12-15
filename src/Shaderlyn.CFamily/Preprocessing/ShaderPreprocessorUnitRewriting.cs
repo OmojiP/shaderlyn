@@ -41,9 +41,8 @@ internal sealed partial class ShaderPreprocessor
     /// 書き換えの目印が並べない領域を開く指令をまたいで進んだときの、またぐ前の目印。またいだのが開く指令だけなら残す (<see cref="MoveUnitAnchorPastDirective"/>)。
     /// </summary>
     /// <remarks>
-    /// 関数の頭の全体を並べない領域で書き分け、その分岐の中の仮引数の並びに <c>#if</c> がある形では、今の目印は領域の内側にある
-    /// (URP の TerrainLitPasses.hlsl の <c>#ifdef TERRAIN_GBUFFER</c> / … / <c>#else</c> / <c>void SplatmapFragment(</c> … <c>#ifdef _WRITE_RENDERING_LAYERS</c> … <c>)</c> / <c>#endif</c> / <c>{ … }</c>)。
-    /// そこから書き換えると、単位の途中に領域の <c>#else</c> と <c>#endif</c> が入る。領域の外の目印から書き換えれば、領域は通った分岐だけを残す。
+    /// 領域の外の目印から書き換えると、条件で書き分けた関数ヘッダから選択済みの分岐だけを残せる。
+    /// 内側の目印では途中に <c>#else</c> や <c>#endif</c> が残る。
     /// </remarks>
     private RewriteAnchor? _rewriteAnchorBeforeFixed;
 
@@ -656,24 +655,11 @@ internal sealed partial class ShaderPreprocessor
         return null;
     }
 
-    /// <summary>
-    /// 条件で中身が変わるマクロを使用する単位の途中に並べない領域の指令があれば、その領域を通った分岐だけにして単位を書き換え、続きとして前処理する。
-    /// </summary>
+    /// <summary>単位の途中にある未統合の条件領域を、選択された分岐に置き換えて前処理し直す。</summary>
     /// <returns>書き換えた場合は <see langword="true"/>。呼び出し側は、今のトークンの処理をやめる (書き換えた単位の中でもう一度読む)。</returns>
     /// <remarks>
-    /// <para>
-    /// 巻き上げの目印 (<see cref="_unitAnchor"/>) は、文のトークンを出した後の指令で消える。HDRP の ShaderPassDecal.hlsl の <c>Frag</c> は、
-    /// 仮引数の並びの途中の <c>#if (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR) || …</c> (パスごとに値が決まる) の中で <c>OUTPUT_DBUFFER(outDBuffer)</c>
-    /// (<c>DECALS_4RT</c> で書き分ける) を使用する。目印が無いので複製できず、<c>DECALS_4RT</c> を並べ直していた。
-    /// </para>
-    /// <para>
-    /// <b>関数の頭の書き換え (<see cref="TryRewriteEnclosingUnit"/>) と同じく、書き換えの目印から単位を書き換える。</b>
-    /// 目印から後ろで処理した並べない領域は、通った分岐だけを残す。書き換えた単位には指令が残らないので、まだ閉じていない領域のブロックはここで閉じる。
-    /// 書き換えた単位を前処理し直すと、そのマクロの位置では目印が単位の始まりにあり、今までどおり複製する。
-    /// まだ処理していない領域は、そのまま残す (前処理し直すときに処理する)。
-    /// Unreal の NaniteRasterizer.usf の <c>MicropolyRasterize</c> は、<c>#if WORKGRAPH_NODE</c> の中で属性を書き、
-    /// <c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> (<c>NANITE_VERT_REUSE_BATCH</c> で書き分ける) の後ろの仮引数の並びにも <c>#if WORKGRAPH_NODE</c> がある。
-    /// </para>
+    /// 指令で失われた単位先頭の目印を復元し、条件付きマクロを巻き上げられるようにする。
+    /// 処理済み領域は選択済みの分岐だけを残して閉じ、未処理の領域は再前処理に渡す。
     /// </remarks>
     private bool TryRewriteThroughFixedRegions()
     {
@@ -779,19 +765,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="inBlock">書き換える前の領域が波括弧の中 (関数の本体など) にあるか。</param>
     /// <returns>並べられない理由が無い場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>前処理するときと同じ判定 (<see cref="FindDeclineReason"/>) を、書き換えたトークンを読む位置に置いて行う。</para>
-    /// <para>
-    /// <b>波括弧の中の単位は、判定するトークンの前に <c>{</c> を置く。</b>
-    /// 書き換えたトークンだけでは、中の領域が <c>}</c> の後ろに <c>{ … }</c> のブロックを書き分ける形を、関数の中のブロックか関数の本体か区別できない
-    /// (ConditionalRegionScanner の AllowsBlockBranch)。Unreal の ReflectionEnvironmentComposite.ush の BOX と SPHERE の 2 つの領域を合わせて書き換えると、
-    /// BOX の分岐の中に <c>#if …SPHERE…</c> / <c>if (…) { … } else { … }</c> / <c>#else</c> / <c>{ … }</c> / <c>#endif</c> ができる。
-    /// </para>
-    /// <para>
-    /// <b>並べられない理由は、書き換える前の領域の理由として報告する</b> (<see cref="_rewriteDecline"/>)。
-    /// 書き換える前の領域は構文の単位で閉じていないので、そのまま判定すると RegionNotSelfContained になる。
-    /// 実際の理由は、書き換えた単位の中で構成によって定義の変わるマクロを使用することである場合が多い
-    /// (HDRP の ShaderPassDepthOnly.hlsl の <c>Frag</c> の仮引数のセマンティクス <c>SV_TARGET_DECAL</c>)。
-    /// </para>
+    /// ブロック内の単位には先頭に <c>{</c> を補い、関数本体と関数内のブロックを区別できるようにする。
+    /// 通常の判定 (<see cref="FindDeclineReason"/>) を適用し、失敗理由は書き換え前の領域に報告する。
     /// </remarks>
     private bool CanMergeRewritten(ImmutableArray<ShaderSyntaxToken> rewritten, ShaderSyntaxToken directive, SymbolCondition first, bool inBlock)
     {
@@ -1133,12 +1108,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="output">書き換えたトークンを足す先。</param>
     /// <param name="copies">これまでに並べた単位の数 (条件の組の数)。上限と比較する。</param>
     /// <param name="selections">処理した並べない領域の、通った分岐。その領域は巻き上げず、通った分岐だけを残す。</param>
-    /// <param name="pairing">
-    /// 最初の領域の分岐ごとに括弧が釣り合うことを求めず、後ろの同じ条件の領域で同じ分岐を選ぶか (<see cref="SelectPairedBranches"/>)。
-    /// 波括弧の中で形によらず書き換える場合だけ使用する。複製した単位が閉じているかは、呼び出し側が確認する。
-    /// 並べた単位の中の領域を書き換えるときも同じく選ぶ。Unreal の ReflectionEnvironmentComposite.ush の BOX と SPHERE の 2 つの領域を合わせて書き換えると、
-    /// BOX の分岐の中の <c>#if …SPHERE…</c> の後ろに、同じ条件の SPHERE の領域が続く。選ばないと、<c>else</c> で始まる領域が残った。
-    /// </param>
+    /// <param name="pairing">ブロック内で、同じ条件の後続領域に同じ分岐を選ぶか。呼び出し側が複製の括弧の釣り合いを確認する。</param>
     /// <param name="headerFrom">最初の領域を探し始める位置 (<see cref="FindHeaderRegion"/>)。</param>
     /// <param name="context">
     /// 外側で選んだ分岐の条件。指定すると、どの構成でも成り立たない組の分岐は中身を並べない。
@@ -1146,17 +1116,8 @@ internal sealed partial class ShaderPreprocessor
     /// </param>
     /// <returns>書き換えられた場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>外側で選んだ分岐と合わせて成り立たない分岐は、指令の行だけを残し、中身を並べない。</b>
-    /// Unreal の HairStrandsCoverage.usf は、関数の頭の後ろで本体を <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> / <c>#endif</c> /
-    /// <c>#if PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c> と 2 つの領域で書き分ける (値は 0 と 1 だけ)。
-    /// 本体が 2 つ続く組と本体の無い組はどの構成にも存在しないが、並べると構文として通らず、単位を並べられない (<see cref="CanMergeRewritten"/>)。
-    /// </para>
-    /// <para>
-    /// <b>組の数は、並べた単位を 1 つずつ数える。</b>
-    /// 分岐の数を掛け合わせると、兄弟の分岐の中でも同じ数を掛けるので、実際の組の数より大きくなる。
-    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> は 16 組だが、32 と数えて上限を超え、書き換えなかった。
-    /// </para>
+    /// 外側の条件と両立しない分岐は、指令だけを残す。
+    /// 複製の上限には実際に作った単位を数え、分岐数の積で過大に見積もらない。
     /// </remarks>
     private bool RewriteUnit(
         List<ShaderSyntaxToken> unit,

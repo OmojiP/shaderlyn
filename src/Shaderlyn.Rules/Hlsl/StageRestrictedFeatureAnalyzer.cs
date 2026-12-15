@@ -103,11 +103,14 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>エントリポイントから到達するすべての呼び出しで実行されない分岐かを判定する。</summary>
+    /// <param name="node">到達可能性を調べるノード。</param>
+    /// <param name="function">ノードを含む関数。</param>
+    /// <param name="callSites">エントリポイントから到達する呼び出しを関数ごとにまとめたもの。</param>
+    /// <param name="binder">必要時に作成する、構成ごとの定数値の評価器。</param>
     /// <remarks>
     /// FXC は定数の実引数により到達しない分岐を、ステージの制約に違反する命令の生成前に削除する。
     /// <c>if</c> と三項演算子で、条件が書き換えられていない仮引数またはその否定であり、すべての呼び出しで定数または定数の既定値を使用する場合に判定する。
     /// </remarks>
-    /// <param name="binder">リテラルの構成ごとの値を求める仕組み (必要になったときに作る)。</param>
     private static bool IsInBranchNotTaken(
         ShaderSyntaxNode node,
         FunctionDeclarationSyntax function,

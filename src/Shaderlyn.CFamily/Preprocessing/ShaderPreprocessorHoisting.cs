@@ -239,11 +239,8 @@ internal sealed partial class ShaderPreprocessor
     /// マクロの展開を読み終えてファイルへ戻ったとき、展開が文の切れ目で終わっていれば、ファイルの今の位置へ文の始まりの目印を置く。
     /// </summary>
     /// <remarks>
-    /// 展開から出た <c>;</c> と <c>{</c> では目印を置かない (<see cref="NoteUnitBoundary"/>。ファイルの位置が無い)。
-    /// 置かずにいると、<c>CBUFFER_START(UnityTerrain)</c> (<c>cbuffer UnityTerrain {</c> に展開する) の直後のメンバーは、
-    /// 条件で中身が変わるマクロを使用していても複製されない (HDRP の TerrainLitData.hlsl の <c>UNITY_TERRAIN_CB_VARS</c>。
-    /// _TERRAIN_8_LAYERS で書き分けたメンバーの並びを 1 通りで展開し、_TERRAIN_8_LAYERS を並べ直していた)。
-    /// <c>}</c> では置かない。初期化の波括弧を閉じたのかを、ここでは区別できない。
+    /// 展開内の <c>;</c> や <c>{</c> には書き換えに使えるファイル位置がないため、ファイルに戻った位置を記録する。
+    /// <c>}</c> は初期化子の終端と区別できないため対象外。
     /// </remarks>
     private void MoveUnitAnchorPastExpansion()
     {
@@ -270,16 +267,8 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <returns>複製した場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 複製できない形 (文の切れ目が見つからない、間に指令がある、定義が多すぎる) では何もしない。
-    /// その場合は今までどおり 1 つの構成の値で展開する。
-    /// </para>
-    /// <para>
-    /// 並べた分岐の中でも複製する。
-    /// 複製の条件は、分岐の条件と定義の条件の論理積にする。分岐の条件と同時に成り立たない定義は複製しない。
-    /// 以前は並べた分岐の中では複製せず、ヘッダが並べた分岐で書き分けたマクロをそこで使用すると、
-    /// そのシンボルを並べ直して構成ごとに展開していた。
-    /// </para>
+    /// 並べた分岐でも、分岐条件と定義条件が両立する複製を作る。
+    /// 終端を特定できない場合や上限を超える場合は、単一構成の値で展開する。
     /// </remarks>
     private bool TryHoistConditionalMacro()
     {
@@ -511,33 +500,9 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>巻き上げ対象の文で参照する複数のマクロについて、定義の組と出現条件を求める。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>1 つの文に条件で中身の変わるマクロが 2 つあれば、定義の組み合わせごとに複製する。</b>
-    /// <code>
-    /// VTYPE n = SCALE * v;   // VTYPE は _NORMALMAP で、SCALE は _DETAIL で変わる
-    /// </code>
-    /// 1 つだけ複製すると、もう一方はどれか 1 つの構成の値で展開される。
-    /// そのシンボルは構成ごとの展開に回り、名前 (<c>_DetailScale</c>) と数値 (<c>1.0</c>) のように
-    /// 同じ位置が別の種類の式になると、木の対応が取れず CF0103 になっていた。
-    /// </para>
-    /// <para>
-    /// 組み合わせの条件は各定義の条件の論理積で、宣言の制約で成り立たない組み合わせは作らない。
-    /// </para>
-    /// <para>
-    /// <b>上限を超えるマクロだけを組み合わせから外す。</b>
-    /// 加えると組み合わせが <see cref="MaxHoistedCombinations"/> を超えるマクロは加えず、
-    /// 残りのマクロで組み合わせる (外したマクロは今までどおり構成ごとの展開に回る)。
-    /// 以前は 1 つでも超えると、きっかけのマクロだけを複製し、上限に収まるほかのマクロも構成ごとの展開に回していた
-    /// (Unreal の SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c>。
-    /// 条件の分け方が 4 つあり、<c>SignalOutput_UAVs_2</c>・<c>SignalOutput_UAVs_3</c> の定義の条件のシンボルを並べ直していた)。
-    /// </para>
-    /// <para>
-    /// <b>上限は、成り立つ組み合わせの数だけで比較する。</b>
-    /// 同じ領域で書き分けたマクロ (定義の条件の分け方が同じ) は、組み合わせても成り立つ組み合わせが増えない
-    /// (Unity の EntityLighting.hlsl は 1 つの <c>#if</c> で TEXTURE2D_LIGHTMAP_PARAM・LIGHTMAP_EXTRA_ARGS・SAMPLE_TEXTURE2D_LIGHTMAP などを書き分ける)。
-    /// 以前は分け方の数も 3 までに限り、HDRP の TerrainLit_Splatmap.hlsl の深度のパスの <c>SampleResults(0, blendMasks0.x);</c>
-    /// (<c>OVERRIDE_SPLAT_SAMPLER_NAME</c>・<c>sampler_Splat0</c>・_NORMALMAP・_MASKMAP の 4 つの分け方) で、_MASKMAP で書き分けたマクロを 1 通りで展開していた。
-    /// </para>
+    /// 各定義の条件を論理積で組み合わせ、制約の下で成立する組だけを数える。
+    /// <see cref="MaxHoistedCombinations"/> を超えるマクロだけを除外し、残りは組み合わせる。
+    /// 除外したマクロは構成別の展開に回る。
     /// </remarks>
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> CombineWithOtherMacros(
         string hoisted,
@@ -600,15 +565,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="open">呼び出しの開き括弧の位置。</param>
     /// <returns>つないで作る識別子。1 つの識別子か数値ではない実引数や、マクロの名前の実引数をつなぐものは含めない。</returns>
     /// <remarks>
-    /// <para>
-    /// 書かれた実引数のトークンをそのままつなぐ。FXC は展開した実引数をつなぐので (C の規則では展開しない)、
-    /// 実引数がマクロの名前の場合は、つないだ名前を決めずに含めない。
-    /// </para>
-    /// <para>
-    /// HDRP の LayeredLitData.hlsl は <c>#define ADD_IDX(Name) Name##0</c> と定義し、LitDataIndividualLayer.hlsl の
-    /// <c>ADD_IDX(_SmoothnessRemapMin)</c> から、DOTS_INSTANCING_ON で書き分けた <c>_SmoothnessRemapMin0</c> を作る。
-    /// 文に書かれた名前にも実引数にも書き分けたマクロが現れないので、見ないと文を複製せずに 1 通りで展開し、DOTS_INSTANCING_ON を並べ直していた。
-    /// </para>
+    /// FXC では展開後の引数を連結する場合があるため、引数がマクロ名ならここでは連結結果を推定しない。
+    /// 連結で初めて現れる条件付きマクロも、文を複製する候補にできる。
     /// </remarks>
     private List<string> CollectPastedNames(MacroDefinition macro, ImmutableArray<ShaderSyntaxToken> tokens, int open)
     {
@@ -1038,10 +996,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="definition">記録の定義。</param>
     /// <returns>同じ本体の場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// 経路の条件は、シンボルを含まない条件や読めない条件を含まない。そうした分岐の定義の記録は、条件が実際より広い
-    /// (Unreal の HairStrandsForwardRaster.usf の <c>#if !SHADER_RASTERCOMPUTE_DEBUG &amp;&amp; … &amp;&amp; !SHADER_RASTERCOMPUTE_DEPTH_GRID</c> の中の
-    /// <c>#define SHADER_RASTERCOMPUTE_RASTER 1</c> は、その分岐を通らないクラスでも「常に」の条件で記録される)。
-    /// 広い条件の和は、実際には定義の無い構成まで覆うことがある。どの構成でもその定義なら、既定の構成のマクロ表の定義とも同じはずなので、それを確かめる。
+    /// 記録した経路には、シンボルを含まない条件や解析できない条件が反映されない場合がある。
+    /// 条件の和が全構成を覆っても、マクロ表の定義と照合して誤って一意と判定するのを避ける。
     /// </remarks>
     private bool IsSameAsCurrent(string name, MacroDefinition definition)
         => _macros.TryGetValue(name, out MacroDefinition? current) && IsSameDefinition(name, definition, current);
@@ -1052,15 +1008,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="name">マクロの名前。</param>
     /// <returns>条件付きの定義。複製に使用できない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 記録が今のマクロ表と一致する場合に限る (<see cref="IsCurrent"/>)。
-    /// ヘッダの定義の記録は、ヘッダの <c>#define</c> と <c>#undef</c> で更新する。
-    /// 解析しているファイルが再定義したときや、<c>#undef</c> したときは更新しない。
-    /// そのとき記録とマクロ表が一致しないので、古い記録で複製せず、今までどおり展開する (並べ直しになる)。
-    /// </para>
-    /// <para>
-    /// 定義が条件付きの 1 つだけの名前 (並べた分岐でだけ定義した、並べた分岐で <c>#undef</c> した) も返す。使用する文は、定義が存在する構成と存在しない構成に複製する。
-    /// </para>
+    /// 解析対象ファイルによる上書き・削除でヘッダの記録が古くなった場合は、マクロ表との不一致で除外する。
+    /// 条件付き定義が一つだけの場合も、定義の有無で文を複製できる。
     /// </remarks>
     private List<ConditionalMacro>? GetHoistableHeaderDefinitions(string name)
     {
@@ -1105,16 +1054,8 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="name">文に書かれたマクロの名前。</param>
     /// <returns>参照しているマクロ。2 つ以上ある場合は、本体に先に現れるもの。存在しない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>2 つ以上を参照していれば、最初のものを複製のきっかけにする。</b>
-    /// ほかは組み合わせの複製に加わる (<see cref="CombineWithOtherMacros"/>)。
-    /// 以前は 1 つだけの場合に限って複製し、HDRP の TerrainLit_Splatmap.hlsl の <c>SampleResults(0, blendMasks0.x);</c>
-    /// (本体が、_NORMALMAP で書き分けた <c>SampleNormal</c> と _MASKMAP で書き分けた <c>SampleMasks</c> を使用する) を 1 通りで展開し、
-    /// _NORMALMAP と _MASKMAP を並べ直していた。
-    /// </para>
-    /// <para>
-    /// 関数形式マクロは、呼び出しの形で書かれていなければ展開されないので探さない。
-    /// </para>
+    /// 最初に見つけた定義で複製を開始し、残りは <see cref="CombineWithOtherMacros"/> で組み合わせる。
+    /// 関数形式マクロは呼び出しの形の場合だけたどる。
     /// </remarks>
     private string? FindHoistableThroughMacros(string name)
     {
@@ -1248,32 +1189,9 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>巻き上げる文の終端候補を、近い順に列挙する。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>ここで決めるのは候補までである。</b>
-    /// 展開前のトークンにはマクロ名しか無く、記号を数えても本当の切れ目は分からない。
-    /// <c>#define BEGIN struct Foo \{</c> のように、マクロが括弧や <c>;</c> を作ることがあるためである。
-    /// どれが本当の切れ目かは、展開してから構文解析に決めさせる
-    /// (<see cref="TryHoistConditionalMacro"/>)。
-    /// </para>
-    /// <para>
-    /// 括弧の釣り合いを見ているのは、当たりやすい順に並べるためである。
-    /// 最初の候補が当たれば展開は 1 回で済む。
-    /// </para>
-    /// <para>
-    /// 間に指令があれば、そこで打ち切る。複製すると指令まで 2 度処理することになる。
-    /// </para>
-    /// <para>
-    /// <b>マクロ自身が文を閉じていることがある。</b>
-    /// <c>if (v &gt; 0) BODY</c> の <c>BODY</c> が <c>{ v = 1; }</c> や <c>v = 2;</c> なら、
-    /// 文は <c>BODY</c> で終わっており、展開前のトークンには <c>;</c> も <c>}</c> も無い。
-    /// 指令の手前と、外側のブロックを閉じる <c>}</c> の手前も候補にする。
-    /// 入れなければ、後ろに <c>#ifdef</c> が続くだけで候補が無くなり、複製を諦めていた。
-    /// </para>
-    /// <para>
-    /// <b>文の後ろに <c>else</c> が続くときは、<c>if</c> の文がまだ続いている</b> (関数の頭の書き換えの <see cref="FindRewriteUnitEnd"/> と同じ)。
-    /// Unreal の DOFBokehLUT.usf は <c>if (BOKEH_SHAPE == BOKEH_SHAPE_CIRCLE) { … } else if (BOKEH_SHAPE == BOKEH_SHAPE_STRAIGHT_BLADES) { … }</c> と書く。
-    /// 以前は最初の <c>}</c> で切り、<c>else</c> から後ろを 1 通りで展開して、<c>DIM_ROUND_BLADES</c> の値ごとの木を作っていた。
-    /// </para>
+    /// マクロが括弧や <c>;</c> を生成するため、境界は展開後に確定する。
+    /// 指令や外側の <c>}</c> の手前も、マクロ自身が文を閉じる場合に備えて候補にする。
+    /// 後続の <c>else</c> は同じ文に含める。
     /// </remarks>
     private static IEnumerable<int> EnumerateUnitEnds(TokenSource source, int start)
     {
@@ -1456,31 +1374,11 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private bool _choosingRecordedBranch;
 
-    /// <summary>マクロがコードとして展開されたことを、巻き上げで補えたかどうかと合わせて覚える。</summary>
+    /// <summary>マクロの使用を、巻き上げで補えなかった展開として記録する。</summary>
     /// <param name="name">展開したマクロの名前。</param>
     /// <remarks>
-    /// <para>
-    /// 定義ごとに複製している最中の、そのマクロ自身の展開だけが補えた展開である。
-    /// 複製を諦めて 1 通りで展開したもの、別のマクロの本体や取り込んだヘッダの中で展開されたもの、
-    /// 同じ文で別のマクロを複製している最中の展開は、どれか 1 つの構成の値でしかない。
-    /// </para>
-    /// <para>
-    /// <b>どの構成でも同じ定義になるマクロの展開は、補えた展開と同じく数えない。</b>
-    /// Unreal の TemporalAA.usf は、<c>AA_MANUALLY_CLAMP_HISTORY_UV</c> を <c>TAA_PASS_CONFIG</c> のどの値の分岐でも <c>1</c> と定義する。
-    /// 以前は、それを書き分けた領域 (ほかのマクロも書き分けている) を補えなかったと数え、パスの種類を構成ごとに展開していた。
-    /// </para>
-    /// <para>
-    /// <b>使用する位置の条件の下で定義が 1 つに決まり、それがマクロ表の定義なら、その展開も補えた展開と同じく数えない。</b>
-    /// 使用する位置の条件は、並べた分岐の条件と、複製している最中なら複製の条件である (並べ直しの判断の <see cref="NoteMergedMacroUse"/> と同じ)。
-    /// Unreal の DOFSetup.usf は <c>#if DIM_OUTPUT_RES_DIVISOR == 0</c> で <c>GROUP_BORDER_SIZE</c> を書き分け、
-    /// 同じ条件の分岐の中の <c>[numthreads(GROUP_BORDER_SIZE, GROUP_BORDER_SIZE, 1)]</c> で使用する。
-    /// 以前は補えなかったと数え、<c>DIM_OUTPUT_RES_DIVISOR</c> の値ごとの木を作っていた。
-    /// </para>
-    /// <para>
-    /// 取り込みの結果を使い回すときのために、補える対象かによらず名前を記録する。
-    /// 使い回す時点で補える対象になっていれば、そのとき数える (<see cref="ReplayHoistableDeclines"/>)。
-    /// 使用する位置で定義が決まった展開も記録する。使い回す位置の条件は違うことがある。
-    /// </para>
+    /// 複製中のマクロ自身や、使用位置でマクロ表の定義に確定する展開は除く。
+    /// キャッシュの再適用位置では条件が異なる可能性があるため、その場で確定した展開も含めて名前を記録する (<see cref="ReplayHoistableDeclines"/>)。
     /// </remarks>
     /// <param name="atExpansion">展開したその場で呼んでいるか。条件を読むときや、使い回したときは <see langword="false"/> で、使用する位置の条件で定義を決めない。</param>
     private void NoteUnhoistedExpansion(string name, bool atExpansion = false)
