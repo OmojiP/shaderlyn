@@ -221,6 +221,33 @@ public static partial class UnrealShaderClasses
                 }
             }
 
+            // 名前の無い列挙 (enum { MaxSimultaneousRenderTargets = 8, … };) のメンバーは、整数の定数と同じく名前で引く。
+            // RHIDefinitions.h の MaxSimultaneousRenderTargets は、NaniteShading.cpp の SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets) が使う。
+            // 読めないと次元の値が決まらず、組ごとに ShouldCompilePermutation を実行しなかった (PC ではコンパイルされない OPTIMIZE_WRITE_MASK の組まで解析していた)。
+            foreach (Match match in AnonymousEnum().Matches(text))
+            {
+                long? next = 0;
+
+                foreach (string member in Comment().Replace(match.Groups["body"].Value, " ").Split(',').Select(m => m.Trim()).Where(m => m.Length > 0))
+                {
+                    string[] parts = member.Split('=', 2, StringSplitOptions.TrimEntries);
+
+                    if (parts.Length == 2)
+                    {
+                        next = TryParseInteger(parts[1], out long written) ? written : null;
+                    }
+
+                    int? value = next is { } known and >= int.MinValue and <= int.MaxValue ? (int)known : null;
+
+                    if (IsIdentifier(parts[0]))
+                    {
+                        _constants.AddOrUpdate(parts[0], value, (_, old) => old == value ? old : null);
+                    }
+
+                    next = next + 1;
+                }
+            }
+
             // 整数の定数 (constexpr int32 X = 3;) と、整数に定義したマクロ (#define NANITE_RASTER_BIN_INIT 0)。
             // マクロは、C++ とシェーダーが共有するヘッダ (Shaders/Shared/NaniteDefinitions.h) に多い。
             // 読めないと、SetDefine(TEXT("RASTER_BIN_PASS"), NANITE_RASTER_BIN_INIT) の値が分からない。
@@ -583,8 +610,10 @@ public static partial class UnrealShaderClasses
         private const string GlobalOwner = "$Global";
 
         /// <summary>
-        /// <c>bool</c> を返す関数 (クラスの static 関数と、クラスの外の関数)。鍵は <c>所有者::名前</c> (クラスの外は <c>$Free::名前</c>)。
+        /// <c>bool</c> か整数を返す関数 (クラスの static 関数と、クラスの外の関数)。鍵は <c>所有者::名前</c> (クラスの外は <c>$Free::名前</c>)。
         /// <c>ShouldCompilePermutation</c> が呼ぶ <c>IsSupported(Parameters.Platform)</c> のような関数を実行するのに使う。
+        /// 整数を返す関数も同じく実行する。ScreenSpaceDenoise.cpp の <c>SignalMaxBatchSize(SignalProcessing)</c> は、信号の種類ごとにまとめて処理できる数を返し、
+        /// <c>ShouldCompilePermutation</c> がそれを超えるバッチの大きさの組を除く。
         /// </summary>
         private readonly ConcurrentDictionary<string, ConcurrentBag<ModifyFunction>> _boolFunctions = new(StringComparer.Ordinal);
 
@@ -886,7 +915,7 @@ public static partial class UnrealShaderClasses
                 {
                     ReadFunction(path, tokens, match, i, GlobalOwner, _global);
                 }
-                else if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && i >= 1 && tokens[i - 1].Text == "bool"
+                else if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && i >= 1 && IsValueReturnType(tokens[i - 1].Text)
                          && i + 1 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)
                 {
                     // 名前ごとに引けるよう、所有者と名前を鍵にする。
@@ -904,6 +933,12 @@ public static partial class UnrealShaderClasses
                 }
             }
         }
+
+        /// <summary>実行して値を使用する関数の、戻り値の型かを判定する (<see cref="_boolFunctions"/>)。</summary>
+        /// <param name="type">戻り値の型の名前。</param>
+        /// <returns><c>bool</c> か整数の型の場合は <see langword="true"/>。</returns>
+        private static bool IsValueReturnType(string type)
+            => type is "bool" or "int" or "int8" or "int16" or "int32" or "int64" or "uint8" or "uint16" or "uint32" or "uint64";
 
         /// <summary>戻り値の型 (<paramref name="type"/> の位置) の前に、同じ宣言の <c>static</c> があるかを判定する。</summary>
         /// <param name="tokens">ファイルのトークン。</param>
@@ -3079,13 +3114,32 @@ public static partial class UnrealShaderClasses
 
                 string text = arguments[index].Trim();
 
+                // 整数の型へのキャスト ((int32)MegaLights::ETileType::SHADING_MAX) は除く。
+                if (IntegerCast().Match(text) is { Success: true } cast)
+                {
+                    text = text[cast.Length..].Trim();
+                }
+
                 if (TryParseInteger(text, out long value))
                 {
                     return (int)value;
                 }
 
                 // 修飾した名前 (LumenRadianceCache::MaxBatchSize) は、定数を名前だけで覚えているので最後の部分で引く。
-                return constants.TryGetValue(text, out int? constant) || constants.TryGetValue(LastSegment(text), out constant) ? constant : null;
+                if (constants.TryGetValue(text, out int? constant) || constants.TryGetValue(LastSegment(text), out constant))
+                {
+                    return constant;
+                }
+
+                // 列挙のメンバー (E::Member。名前空間で修飾したものは最後の 2 つ)。MegaLights.cpp の SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX)。
+                int last = text.LastIndexOf("::", StringComparison.Ordinal);
+                int previous = last > 0 ? text.LastIndexOf("::", last - 1, StringComparison.Ordinal) : -1;
+                string member = previous < 0 ? text : text[(previous + 2)..];
+
+                return last > 0
+                       && (enumMembers.TryGetValue(InFile(dimension.File, member), out int? memberValue) || enumMembers.TryGetValue(member, out memberValue))
+                    ? memberValue
+                    : null;
             }
 
             ImmutableArray<int>? values = dimension.Macro switch
@@ -3443,6 +3497,15 @@ public static partial class UnrealShaderClasses
             if (!full.Contains("::", StringComparison.Ordinal) && IdentifierHook?.Invoke(full) is { } identified)
             {
                 return identified;
+            }
+
+            // クラスの中の定数 (IScreenSpaceDenoiser::kMaxBatchSize) は、修飾の無い名前で記録している (IntegerConstant)。
+            // 同じ名前で違う値の定数は記録が決まらない値になるので、取り違えない。
+            if (full.LastIndexOf("::", StringComparison.Ordinal) is int scope and >= 0
+                && constants.TryGetValue(full[(scope + 2)..], out int? scoped)
+                && scoped is { } s)
+            {
+                return new Value(ValueKind.Number, s, null);
             }
 
             // 列挙の値 (E::A、または列挙の型の名前を含むもの) は、名前どうしで比べる。
@@ -4016,6 +4079,20 @@ public static partial class UnrealShaderClasses
     /// <summary>C++ のコメント (<c>// …</c> と <c>/* … */</c>)。</summary>
     [GeneratedRegex("""//[^\n]*|/\*.*?\*/""", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex Comment();
+
+    /// <summary>名前の無い列挙 (<c>enum { MaxSimultaneousRenderTargets = 8, … };</c>)。</summary>
+    /// <summary>式の頭の、整数の型へのキャスト (<c>(int32)</c> など)。</summary>
+    [GeneratedRegex("""^\(\s*(?:u?int(?:8|16|32|64)?|unsigned)\s*\)""", RegexOptions.CultureInvariant)]
+    private static partial Regex IntegerCast();
+
+    [GeneratedRegex("""\benum\s*\{(?<body>[^{}]*)\}""", RegexOptions.CultureInvariant)]
+    private static partial Regex AnonymousEnum();
+
+    /// <summary>文字列が C++ の識別子かを判定する。</summary>
+    /// <param name="text">文字列。</param>
+    /// <returns>識別子であれば <see langword="true"/>。</returns>
+    private static bool IsIdentifier(string text)
+        => text.Length > 0 && (char.IsAsciiLetter(text[0]) || text[0] == '_') && text.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>整数の定数 (<c>constexpr int32 X = 3;</c>、<c>static constexpr int32 X = 3;</c>、<c>const static uint32 X = 3;</c>)。</summary>
     [GeneratedRegex("""\b(?:static\s+)?(?:constexpr|const)\s+(?:static\s+)?(?:u?int(?:8|16|32|64)?|unsigned|int)\s+(?<name>[A-Za-z_]\w*)\s*=\s*(?<value>\d+)\s*;""", RegexOptions.CultureInvariant)]

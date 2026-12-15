@@ -381,20 +381,33 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         ElementAccessExpressionSyntax access,
         ReportedLocations reported)
     {
+        // 長さと添字は構成ごとに求め、値の組み合わせごとに比較する (条件ごとの定数。ExpressionTypeBinder.GetLiteralValues)。
         if (access.Target is not IdentifierExpressionSyntax target
             || binder.ResolveName(target) is not { Kind: DeclaredNameKind.Local or DeclaredNameKind.Global } resolution
-            || !resolution.TryGetArrayLength(out int length)
+            || binder.GetArrayLengths(resolution) is not { IsEmpty: false } lengths
             || access.Index is not LiteralExpressionSyntax literal
-            || !ShaderLiteral.TryGetInt64(literal.Token, out long index)
-            || index < length
+            || binder.GetLiteralValues(literal.Token, access) is not { IsEmpty: false } indexes
             || access.GetLocation() is not { } location
-            || !reported.Add(location))
+            || reported.Contains(location))
         {
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(
-            HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, length, index));
+        // 仮定は添字を書いた位置の条件から始める。その位置で成り立たない値の構成 (#if (RADIX == 8) の中の v[7] を RADIX が 2 の構成で) は判定しない。
+        ImmutableArray<SymbolCondition> assumptions = binder.EnumerateValueAssumptions(binder.GetConditionAt(access), [lengths, indexes]);
+
+        foreach (SymbolCondition? assumption in assumptions.IsEmpty ? [null] : assumptions.Select(a => (SymbolCondition?)a))
+        {
+            if (binder.ValueUnder(lengths, assumption) is { } length
+                && binder.ValueUnder(indexes, assumption) is { } index
+                && index >= length)
+            {
+                reported.Add(location);
+                context.ReportDiagnostic(Diagnostic.Create(
+                    HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, (int)length, index));
+                return;
+            }
+        }
     }
 
     /// <summary>同じレジスタを、同一構成で参照するリソースが複数使用していないか検査する。</summary>

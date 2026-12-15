@@ -70,6 +70,12 @@ internal static partial class HoverBuilder
                 continue;
             }
 
+            // 値を持つシンボル (条件ごとの定数) は、マクロ表の定義が既定の構成の値でしかない。宣言した値を並べる。
+            if (DescribeValueSymbol(program, token, macro) is { } valueSymbol)
+            {
+                return valueSymbol;
+            }
+
             if (DescribeExpansionsByCondition(compilation, program, token) is { } byCondition)
             {
                 return new HoverResult(
@@ -99,6 +105,32 @@ internal static partial class HoverBuilder
         }
 
         return null;
+    }
+
+    /// <summary>値を持つシンボルの名前を説明する。宣言した値を並べる。</summary>
+    /// <param name="program">名前のある木。</param>
+    /// <param name="token">カーソルの下にある名前のトークン (展開前)。</param>
+    /// <param name="macro">マクロ表の定義。</param>
+    /// <returns>説明。値を持つシンボルでなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 値をコードで使用しても、1 本の木で解析する (条件ごとの定数)。マクロ表の定義はその木を展開した構成の値でしかないので、
+    /// 定義を 1 つだけ出すと、ほかの値の構成が無いように読める。
+    /// </remarks>
+    private static HoverResult? DescribeValueSymbol(AnalyzedProgram program, ShaderSyntaxToken token, MacroDefinition macro)
+    {
+        if (macro.Body is not [{ ValueSymbol: { } symbol } literal]
+            || !string.Equals(symbol, token.Text, StringComparison.Ordinal)
+            || !program.Variants.ValueSymbols.TryGetValue(symbol, out ImmutableArray<int> values)
+            || values.Length < 2)
+        {
+            return null;
+        }
+
+        return new HoverResult(
+            $"```hlsl\n{token.Text}\n```\n\n"
+            + "値を持つシンボル。**値は構成によって変わります。**\n\n"
+            + $"宣言した値: {string.Join("・", values)} (この木は {literal.Text} で展開)",
+            token.Span);
     }
 
     /// <summary>マクロの定義を 1 行で表す。</summary>

@@ -47,7 +47,10 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition enclosing,
         ShaderSyntaxToken nameToken)
     {
+        // else で始まる単位は、前の if 文の続きである。複製すると else が続く (HDRP の ShaderPassForward.hlsl の Frag の
+        // if (…) { … } else if (_DebugFullScreenMode == FULLSCREENDEBUGMODE_TRANSPARENCY_OVERDRAW) { … } else { … })。
         if (!anchor.Source.IsFile
+            || StartsWithElse(anchor.Source.Tokens, anchor.SourceIndex)
             || IsSkipping
             || _conditionals.Any(state => state.KeptCondition is null && state.IsConfigurationDependent)
             || (_options.MergeOnlyRegions is { } allowed
@@ -97,6 +100,12 @@ internal sealed partial class ShaderPreprocessor
         }
 
         ImmutableArray<string> names = [.. definitions.SelectMany(d => d.Select(x => x.Name)).Distinct(StringComparer.Ordinal)];
+
+        // 複製ごとに差し替えるマクロを単位の中で定義し直すなら複製しない。単位の終わりで差し替える前の定義に戻すので、定義し直した結果が消える。
+        if (DefinesAnyOf(unit, names))
+        {
+            return false;
+        }
         List<ShaderSyntaxToken> unitTokens = [.. unit];
         List<ShaderSyntaxToken> rewritten = [];
         List<ShaderSyntaxToken> directives = [];
@@ -138,6 +147,23 @@ internal sealed partial class ShaderPreprocessor
         _hoistedUnits++;
 
         return true;
+    }
+
+    /// <summary>単位の中に、指定した名前のどれかを定義・削除する指令があるかを判定する。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <param name="names">名前。</param>
+    /// <returns>あれば <see langword="true"/>。</returns>
+    private static bool DefinesAnyOf(ImmutableArray<ShaderSyntaxToken> unit, ImmutableArray<string> names)
+    {
+        for (int i = 0; i + 2 < unit.Length; i++)
+        {
+            if (IsDirectiveLineAt(unit, i) && unit[i + 1].Text is "define" or "undef" && names.Contains(unit[i + 2].Text))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>複製の条件を合わせると、使用する位置の条件を覆うかを判定する。</summary>
@@ -251,9 +277,34 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>マクロ展開後の括弧の対応から、巻き上げで複製する単位の終端を探す。</summary>
     /// <returns>単位の次の位置。境界を確定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
-    /// 初期化の波括弧は終端にせず、閉じ波括弧に続くセミコロンや <c>else</c> は単位に含める。
-    /// 条件領域では最初の分岐を基準に数え、本体だけを切り替える領域は <c>#endif</c> まで含める。
-    /// 条件指令と <c>#error</c>・<c>#warning</c> を許可し、その他の指令や外側の分岐境界に達した場合は打ち切る。
+    /// <para>
+    /// <c>;</c> か、単位の中で開いた <c>{</c> を閉じた <c>}</c> で終わる。<c>}</c> の後ろの <c>;</c> と <c>else</c> の文は単位に含める。
+    /// 初期化の波括弧 (<c>= { … }</c>) では終わらない。
+    /// </para>
+    /// <para>
+    /// <c>#if</c> の連なりは、最初の分岐だけを数える (<see cref="FindRewriteUnitEnd"/> と同じ)。
+    /// 単位が連なりの途中で終わる場合、外側の連なりの <c>#elif</c>・<c>#else</c>・<c>#endif</c> に先に着く場合、
+    /// <c>#if</c> 系と <c>#error</c>・<c>#warning</c>・<c>#define</c> のほかの指令がある場合は見つからない。
+    /// </para>
+    /// <para>
+    /// <b>関数の頭の後ろで本体を書き分ける連なりは、<c>#endif</c> まで単位に含める</b>
+    /// (<see cref="ConditionalRegionScanner.IsBodyAlternativeRegion"/>)。
+    /// Unreal の SSDSpatialKernel.ush の <c>AccumulateSquare3x3Kernel(…, FSSDTexture2D SignalBuffer0, …)</c> は、
+    /// 本体を <c>#if CONFIG_ENABLE_WAVE_BROADCAST</c> / <c>{ … }</c> / <c>#else</c> / <c>{ }</c> / <c>#endif</c> と書き分ける。
+    /// 最初の分岐の中で単位が終わるので見つからず、仮引数の型のマクロの定義の条件のシンボルを並べ直していた。
+    /// </para>
+    /// <para>
+    /// <b>単位の中の <c>#error</c>・<c>#warning</c> は、複製ごとに今までどおり処理する</b> (分岐の条件で到達しない側は報告しない)。
+    /// SSDSignalBufferEncoding.ush の <c>SampleCompressedMultiplexedSignals</c> は、本体の <c>#else</c> に <c>#error</c> を書く。
+    /// 単位がファイルの最後のトークンで終わる場合 (SSDSpatialKernel.ush の <c>AccumulateKernel</c>) も、そこを終わりとする。
+    /// </para>
+    /// <para>
+    /// <b>単位の中の <c>#define</c> も、複製ごとに処理する。</b>
+    /// Unreal の PixelShaderOutputCommon.ush は、属性のマクロ <c>PIXELSHADER_EARLYDEPTHSTENCIL</c> を頭に書いた <c>MainPS</c> の仮引数の並びの途中で
+    /// <c>#define SUBSTRATE_OUTPUT_GBUFFER …</c> と定義する。以前は複製できず、BasePassPixelShader.usf がそのマクロを書き分ける
+    /// <c>SINGLE_LAYER_WATER_NO_DISCARD</c> を並べ直していた。どの複製も同じ本体を定義するので、後ろのコードから見た定義は 1 通りである
+    /// (複製の条件で記録した定義は、合わせるとどの構成も覆う)。
+    /// </para>
     /// </remarks>
     private int? FindHoistedUnitEnd(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
@@ -310,7 +361,8 @@ internal sealed partial class ShaderPreprocessor
                         break;
 
                     // 状態を変えない指令は、複製ごとに今までどおり処理する (分岐の条件で到達しない #error は報告しない)。
-                    case "error" or "warning":
+                    // #define も複製ごとに処理する。どの複製も同じ本体を定義するので、後ろのコードから見た定義は 1 通りである (TryHoistUnitWithDirectives)。
+                    case "error" or "warning" or "define":
                         break;
                     default:
                         return null;

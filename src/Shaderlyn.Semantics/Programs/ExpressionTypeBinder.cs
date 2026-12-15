@@ -11,9 +11,23 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Semantics.Programs;
 
-/// <summary>コードブロックの宣言と関数のスコープをもとに、式の型を評価する。</summary>
-/// <remarks>関数内の宣言を再走査しないよう、評価器とスコープを関数ごとに保持する。</remarks>
-public sealed class ExpressionTypeBinder
+/// <summary>
+/// コードブロック 1 つの中で、式の型を求める評価器を用意する。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>評価器を作るには文脈が要る。</b>
+/// 名前の型はそれを囲む関数の宣言に依存し、
+/// 関数の戻り値はそのブロックが取り込んだ宣言に依存する。
+/// この組み立てをルールごとに書くと、片方が宣言を見落としたまま
+/// 別の答えを出す、という食い違いが生まれる。
+/// </para>
+/// <para>
+/// 関数 1 つにつき 1 回だけ宣言を集める。
+/// 式ごとに集め直すと走査が二乗になる。
+/// </para>
+/// </remarks>
+public sealed partial class ExpressionTypeBinder
 {
     private readonly Dictionary<FunctionDeclarationSyntax, ExpressionTypeEvaluator> _byFunction = [];
     private readonly Dictionary<FunctionDeclarationSyntax, LocalScopes> _scopes = [];

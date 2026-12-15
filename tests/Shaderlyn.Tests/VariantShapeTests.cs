@@ -134,10 +134,10 @@ public sealed class VariantShapeTests
             ""
         },
         {
-            // 別のマクロが、条件で中身が変わるマクロを 2 つ参照している。1 つの文で複製できるのは 1 つだけである。
+            // 別のマクロが、条件で中身が変わるマクロを 2 つ参照している。最初のものをきっかけに、定義の組み合わせごとに複製する。
             "37 別のマクロを通して条件で中身が変わるマクロを 2 つ使用する",
             "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#ifdef _A\n#define CTYPE float3\n#else\n#define CTYPE float4\n#endif\n#ifdef _B\n#define SCALE 2\n#else\n#define SCALE 1\n#endif\n#define MAKE CTYPE(SCALE)\nfloat F() { float4 c = MAKE; return c.x; }",
-            "_A / _B"
+            ""
         },
         {
             // 定義のほかにコードもある分岐も並べる。マクロを使う文は定義ごとに複製する (04 と同じ)。
@@ -890,14 +890,15 @@ public sealed class VariantShapeTests
     /// <summary>ヘッダで書き分けたマクロを複製できない使用があっても、その領域を並べないだけで、同じシンボルのほかの領域は並べることを検証する。</summary>
     /// <remarks>
     /// HDRP の TerrainLit_Splatmap.hlsl は、<c>#ifdef _MASKMAP</c> で <c>SampleMasks</c> と <c>NullMask</c> を書き分け、
-    /// 両方を本体で参照する <c>SampleResults</c> を使用する (1 つの文で複製できるのは 1 つのマクロだけ)。
+    /// 両方を本体で参照する <c>SampleResults</c> を使用する。
     /// 同じファイルのコードの <c>#ifdef _MASKMAP</c> の中に <c>#if defined(_TERRAIN_BLEND_HEIGHT)</c> がある。
     /// 書き分けた領域を並べてから補えないと分かると、シンボル全体の並べ直しになり、内側の分岐がどの木にも載らなかった。
+    /// 本体で 2 つの書き分けたマクロを参照するマクロは、今は組み合わせごとに複製できる。このテストでは、途中に <c>#define</c> がある文で使用して、複製できない使用を作る。
     /// </remarks>
     [Fact]
     public void ヘッダで書き分けたマクロを複製できなくても同じシンボルのほかの領域は並べる()
     {
-        const string definitions = "#ifdef _MASKMAP\n#define SAMPLE(i) (i)\n#define NULL_MASK(i) (i * 2)\n#else\n#define SAMPLE(i) 0\n#define NULL_MASK(i) 1\n#endif\n#define RESULTS(i) SAMPLE(i) + NULL_MASK(i)\nstatic const float kResult = RESULTS(1);\n#ifdef _BLEND_HEIGHT\nstatic const float kHeightResult = RESULTS(2);\n#endif\n";
+        const string definitions = "#ifdef _MASKMAP\n#define SAMPLE(i) (i)\n#define NULL_MASK(i) (i * 2)\n#else\n#define SAMPLE(i) 0\n#define NULL_MASK(i) 1\n#endif\n#define RESULTS(i) SAMPLE(i) + NULL_MASK(i)\nstatic const float kResult = RESULTS(1);\n#ifdef _BLEND_HEIGHT\nstatic const float kHeightResult = RESULTS(\n#define TWO 2\n    TWO);\n#endif\n";
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _ _MASKMAP\n#pragma multi_compile _ _BLEND_HEIGHT\n#include \"Defines.hlsl\"\n"
             + "float F(float m)\n{\n    float r = RESULTS(m);\n#ifdef _MASKMAP\n#if defined(_BLEND_HEIGHT)\n    float height = m;\n    r += height;\n#endif\n#endif\n    return r;\n}\n",
@@ -911,8 +912,9 @@ public sealed class VariantShapeTests
                 .Select(t => t.Text),
         ];
 
-        // 並べた分岐の中の使用 (#ifdef _BLEND_HEIGHT) は、複製できない構成で変わるマクロを使用するので、その領域は並べない。
-        Assert.Equal("_BLEND_HEIGHT / _MASKMAP", DescribeVariants(compilation));
+        // 複製できない使用 (#ifdef _BLEND_HEIGHT の中の、途中に #define がある文) があるので、_MASKMAP は構成ごとに展開する。
+        // 内側の分岐 (#if defined(_BLEND_HEIGHT) の height) も、どれかの木に載る。
+        Assert.Equal("_MASKMAP", DescribeVariants(compilation));
         Assert.Contains("height", names);
     }
 
@@ -1273,21 +1275,22 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
-    /// 本体を別の <c>#if</c> で続けて書き分ける関数は、頭を複製しないことを検証する。
+    /// 本体を別の <c>#if</c> で続けて書き分ける関数は、続く領域までを単位にして、頭を分岐ごとに複製して並べることを検証する。
     /// </summary>
     /// <remarks>
-    /// Unreal の HairStrandsCoverage.usf の形。最初の領域だけ頭を複製すると、後ろの本体が頭のないまま残る。
+    /// Unreal の HairStrandsCoverage.usf の形。最初の領域だけ頭を複製すると、後ろの本体が頭のないまま残るので、以前は並べなかった。
+    /// 本体が 2 つ続く組 (_MODE_A と _MODE_B) と本体の無い組は、どの構成にも存在しないので並べない。
     /// </remarks>
     [Fact]
-    public void 本体を続けて別の領域で書き分ける関数は頭を複製しない()
+    public void 本体を続けて別の領域で書き分ける関数は頭を複製して並べる()
     {
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _MODE_A _MODE_B\n"
             + "float F(float x)\n#if defined(_MODE_A)\n{\n    return x;\n}\n#endif\n#if defined(_MODE_B)\n{\n    return x * 2;\n}\n#endif\n");
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.SymbolVariants.SelectMany(v => v.Tree.Diagnostics));
-        Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_MODE_A");
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
     }
 
     /// <summary>
@@ -1325,6 +1328,126 @@ public sealed class VariantShapeTests
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_DISK");
         Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 後ろの分岐だけが制御文の頭で終わる領域を、<c>#endif</c> の後ろの文ごと複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の HairStrandsInterpolation.usf の <c>#if PERMUTATION_USE_SINGLE_GUIDE == 1</c> / <c>const uint K = 0;</c> / <c>#else</c> / <c>[unroll] for (…)</c> / <c>#endif</c> / <c>{ … }</c> の形。
+    /// 単位の終わりを最初の分岐で決めていたので <c>#endif</c> で切れ、<c>for</c> の頭だけの分岐に <c>;</c> を足して、本体を <c>for</c> から切り離していた
+    /// (<c>K</c> が宣言されていないと誤って報告した)。
+    /// </remarks>
+    [Fact]
+    public void 後ろの分岐だけが制御文の頭で終わる領域は後ろの文ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SINGLE\n"
+            + "float F(float x)\n{\n    float s = 0;\n#ifdef _SINGLE\n    const uint K = 0;\n#else\n    [unroll]\n    for (uint K = 0; K < 4; ++K)\n#endif\n    {\n        s += x * K;\n    }\n    return s;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // 本体の { … } は分岐ごとに複製する。for の頭の後ろに ; を足さない。
+        ImmutableArray<ShaderSyntaxToken> tokens = compilation.Programs[0].Tree.PreprocessResult.Tokens;
+        Assert.Equal(2, tokens.Count(t => t.Text == "+="));
+        Assert.DoesNotContain(tokens.Select((t, i) => (t, i)), p => p.t.Text == ")" && p.i + 1 < tokens.Length && tokens[p.i + 1].Text == ";" && tokens.Take(p.i).LastOrDefault(t => t.Text is "for" or "if")?.Text == "for");
+    }
+
+    /// <summary>
+    /// 後ろの分岐だけが制御文の頭で終わる領域を含む外側の領域も並べることを検証する。
+    /// </summary>
+    /// <remarks>Unreal の HairStrandsInterpolation.usf の <c>#if PERMUTATION_SIMULATION == 1</c> の形。以前は内側の領域が構文の単位で閉じていないので、外側まで並べなかった。</remarks>
+    [Fact]
+    public void 後ろの分岐だけが制御文の頭で終わる領域を含む外側の領域も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SIM\n#pragma multi_compile _ _SINGLE\n"
+            + "float F(float x)\n{\n    float s = 0;\n#ifdef _SIM\n#ifdef _SINGLE\n    const uint K = 0;\n#else\n    [unroll]\n    for (uint K = 0; K < 4; ++K)\n#endif\n    {\n        s += x * K;\n    }\n#endif\n    return s;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 関数の頭の前の、属性に展開する関数形式のマクロだけを書き分ける領域を含む外側の領域も並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の HairStrandsInterpolation.usf の <c>#if PERMUTATION_POINT_PER_CURVE == TOTALMAXPOINTPERCURVE</c> の中の
+    /// <c>#if PERMUTATION_WAVEOPS &amp;&amp; COMPILER_SUPPORTS_WAVE_SIZE</c> / <c>WAVESIZE(32)</c> / <c>#endif</c> / <c>[numthreads(…)] void MainCS(…)</c>。
+    /// 以前は属性に展開する関数形式のマクロの呼び出しを属性と認識せず、外側まで並べなかった。
+    /// </remarks>
+    [Fact]
+    public void 関数の頭の前の属性のマクロだけを書き分ける領域を含む外側の領域も並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _OUTER\n#pragma multi_compile _ _WAVE\n#define WAVESIZE(N) [WaveSize(N)]\n"
+            + "#ifdef _OUTER\nfloat G() { return 1; }\n#ifdef _WAVE\nWAVESIZE(32)\n#endif\n[numthreads(8, 1, 1)]\nvoid Main(uint3 id : SV_DispatchThreadID)\n{\n}\n#endif\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_OUTER");
+    }
+
+    /// <summary>
+    /// 初期化子の要素だけを書き分ける領域は、文を複製せずにその場で並べ、それを含む外側の領域も並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の NaniteShadeBinning.usf の <c>RWByteAddressBuffer CMaskExports[] = { OutCMaskBuffer_0, #if NUM_EXPORTS &gt; 1 / OutCMaskBuffer_1, / #endif … };</c>。
+    /// 以前は構文の単位で閉じていないとして、これを含む外側の <c>#if SHADING_BIN_COUNT || SHADING_BIN_SCATTER</c> まで並べなかった。
+    /// </remarks>
+    [Fact]
+    public void 初期化子の要素だけを書き分ける領域はその場で並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _OUTER\n#pragma multi_compile _ _X\n"
+            + "#ifdef _OUTER\nfloat F()\n{\n    float a[] =\n    {\n        1,\n#ifdef _X\n        2,\n#endif\n        3\n    };\n    return a[0];\n}\n#endif\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // 文は複製しない。
+        Assert.Single(compilation.Programs[0].Tree.PreprocessResult.Tokens, t => t.Text == "=");
+    }
+
+    /// <summary>
+    /// その場で並べた初期化子の要素は、構成ごとに数えて配列の長さと比較することを検証する。
+    /// </summary>
+    [Fact]
+    public void その場で並べた初期化子の要素は構成ごとに数える()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _X\n"
+            + "float F()\n{\n    float a[2] =\n    {\n        1,\n#ifdef _X\n        2,\n#endif\n        3\n    };\n    return a[0];\n}\n");
+
+        Assert.Equal("", DescribeVariants(compilation));
+
+        ImmutableArray<Diagnostic> diagnostics = new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
+        Diagnostic mismatch = Assert.Single(diagnostics, d => d.Id == "CF0412");
+        Assert.Contains("_X", mismatch.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// どの分岐も <c>else</c> で始まる領域を、前の <c>if</c> 文ごと複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の MotionBlurApply.usf の <c>BRANCH</c> / <c>if (bSkip) { … }</c> / <c>#if …</c> / <c>else</c> / <c>#else</c> / <c>else if (bFastPath)</c> / <c>#endif</c> / <c>{ … }</c> の形。
+    /// 前の <c>if</c> 文は属性 (<c>BRANCH</c>) で始まり、中に構成によらない領域 (<c>#if DEBUG_OVERLAY_SAMPLES</c>) がある。
+    /// 以前は、属性で始まる文を <c>if</c> 文と認識せず、中に指令がある <c>if</c> 文からは書き換えず、<c>else</c> の後ろの <c>{</c> を文の始まりとみなさなかった。
+    /// </remarks>
+    [Fact]
+    public void どの分岐もelseで始まる領域は前のif文ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#define BRANCH [branch]\n#define DEBUG_X 0\n"
+            + "float F(float x, bool b)\n{\n    float r = 0;\n    BRANCH\n    if (x > 0)\n    {\n        r = 1;\n#if DEBUG_X\n        r = 2;\n#endif\n    }\n#ifdef _A\n    else\n#else\n    else if (b)\n#endif\n    {\n        r = 3;\n    }\n    return r;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+
+        // if 文を分岐ごとに複製する (if が 2 つと、else if の if)。構成によらない領域は、通った分岐 (#if DEBUG_X を通らない) のまま。
+        ImmutableArray<ShaderSyntaxToken> tokens = compilation.Programs[0].Tree.PreprocessResult.Tokens;
+        Assert.Equal(3, tokens.Count(t => t.Text == "if"));
+        Assert.DoesNotContain(tokens, t => t.Text == "2");
     }
 
     /// <summary>
@@ -1388,36 +1511,37 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
-    /// 1 つの文で条件の分け方が上限を超えるマクロを使用しても、上限に収まるマクロは組み合わせて複製することを検証する。
+    /// 1 つの文で組み合わせが上限を超えるマクロを使用しても、上限に収まるマクロは組み合わせて複製することを検証する。
     /// </summary>
     /// <remarks>
     /// SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c> の形。
     /// 以前は 1 つでも上限を超えると、きっかけのマクロのほかはどれも構成ごとの展開に回し、そのシンボルを並べ直していた。
-    /// 上限を超えた最後のマクロ (<c>VD</c>) だけを構成ごとの展開に回し、そのシンボルの木だけを作る。
+    /// 2 通りのマクロを 5 つ使用すると組み合わせは 32 通りで、上限 (16) を超える。
+    /// 上限を超えた最後のマクロ (<c>VE</c>) だけを構成ごとの展開に回し、そのシンボルの木だけを作る。
     /// </remarks>
     [Fact]
     public void 上限を超えるマクロだけを組み合わせから外して複製する()
     {
         System.Text.StringBuilder source = new();
 
-        foreach (string name in new[] { "A", "B", "C", "D" })
+        foreach (string name in new[] { "A", "B", "C", "D", "E" })
         {
             source.Append($"#pragma multi_compile _ _{name}\n");
         }
 
         source.Append("float V0;\n");
 
-        foreach (string name in new[] { "A", "B", "C", "D" })
+        foreach (string name in new[] { "A", "B", "C", "D", "E" })
         {
             source.Append($"#ifdef _{name}\nfloat V{name};\n#else\n#define V{name} V0\n#endif\n");
         }
 
-        source.Append("float F()\n{\n    return VA + VB + VC + VD;\n}\n");
+        source.Append("float F()\n{\n    return VA + VB + VC + VD + VE;\n}\n");
         ShaderCompilation compilation = Compile(source.ToString());
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Equal("_D", DescribeVariants(compilation));
-        Assert.Contains("return VA + VB + VC + V0 ;", string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text)), StringComparison.Ordinal);
+        Assert.Equal("_E", DescribeVariants(compilation));
+        Assert.Contains("return VA + VB + VC + VD + V0 ;", string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text)), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1483,14 +1607,15 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
-    /// 並べなかった領域を含む <c>if</c> 文の続きを <c>else</c> で書き分ける領域は、並べないことを検証する。
+    /// <c>else</c> で書き分けた <c>if</c> 文の続きを、さらに <c>else</c> で書き分ける領域も、構文が成り立つように並べることを検証する。
     /// </summary>
     /// <remarks>
-    /// Unreal の MotionBlurApply.usf の形。最初の領域は <c>else</c> と <c>else if (b)</c> を書き分けるので並べず、既定の構成の分岐だけを残す。
-    /// 後ろの領域を並べると <c>else { … } else { … }</c> が続き、構文として成り立たない。
+    /// Unreal の MotionBlurApply.usf の形。最初の領域 (<c>else</c> と <c>else if (b)</c>) は、前の <c>if</c> 文ごと分岐に複製して並べる。
+    /// 後ろの領域の <c>else</c> は、<c>!_MODE_A</c> の側の複製 (<c>else if (b) { … }</c>) に続く。
+    /// 以前は最初の領域を並べず、後ろの領域も並べなかった (<c>else { … } else { … }</c> が続くと構文として成り立たない)。
     /// </remarks>
     [Fact]
-    public void 並べなかった領域を含むif文の続きのelseは並べない()
+    public void elseで書き分けたif文の続きのelseも構文が成り立つように並べる()
     {
         const string Source =
             "#pragma multi_compile _MODE_A _MODE_B\n"
@@ -1498,13 +1623,14 @@ public sealed class VariantShapeTests
             + "#if defined(_MODE_A)\n    else\n#else\n    else if (b)\n#endif\n    {\n        x = 2;\n    }\n"
             + "#if !defined(_MODE_A)\n    else\n    {\n        x = 3;\n    }\n#endif\n    return x;\n}\n";
         ShaderCompilation compilation = Compile(Source);
-        int second = Source.IndexOf("#if !defined", StringComparison.Ordinal);
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(compilation.SymbolVariants.SelectMany(v => v.Tree.Diagnostics));
-        Assert.Contains(
-            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
-            d => d.Symbol == "_MODE_A" && d.Reason == BothBranchDeclineReason.RegionNotSelfContained && d.DirectiveSpan?.Start >= second);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+
+        // 後ろの領域の else は、else if (b) { … } の後ろに続く。
+        string text = string.Join(" ", compilation.Programs[0].Tree.PreprocessResult.Tokens.Select(t => t.Text));
+        Assert.Contains("else if ( b ) { x = 2 ; } else { x = 3 ; }", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2078,6 +2204,50 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
+    /// 取り込みを切り替える領域の中で、マクロを <c>#undef</c> して定義し直す形も並べ、使用する文を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unity の UnityInstancing.hlsl の <c>#if defined(UNITY_INSTANCING_ENABLED) || defined(UNITY_DOTS_INSTANCING_ENABLED)</c> の形。
+    /// 分岐の中でヘッダを取り込み、<c>#undef UNITY_MATRIX_M</c> / <c>#define UNITY_MATRIX_M …</c> で定義し直す。以前は <c>#undef</c> を含む領域を並べず、構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 取り込みを切り替える領域でundefして定義し直す形も並べる()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma multi_compile _ _INST\nfloat4x4 baseM;\n#include \"Inst.hlsl\"\n"
+            + "float4 Frag(float4 p : SV_Position) : SV_Target\n{\n    return ToWorld(p);\n}\n",
+            ("Inst.hlsl", "#define MATRIX_M baseM\n#if defined(_INST)\n#include \"InstImpl.hlsl\"\n#undef MATRIX_M\n#define MATRIX_M instM\nfloat4 instTint;\n#endif\n"
+                + "float4 ToWorld(float4 p)\n{\n    return mul(MATRIX_M, p);\n}\n"),
+            ("InstImpl.hlsl", "float4x4 instM;\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
+        Assert.Contains("mul ( instM , p )", text, StringComparison.Ordinal);
+        Assert.Contains("mul ( baseM , p )", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// キーワードを添えた <c>#pragma target</c> のキーワードも並べ、<c>SHADER_TARGET</c> をキーワードの条件で読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の <c>#pragma target 4.5 DOTS_INSTANCING_ON</c> の形。以前は、有効にすると <c>SHADER_TARGET</c> が変わるキーワードを並べず、
+    /// 構成ごとに展開していた。<c>SHADER_TARGET</c> を、キーワードの条件で定義し分けたマクロとして扱う。
+    /// </remarks>
+    [Fact]
+    public void キーワードを添えたtargetのキーワードも並べてSHADER_TARGETを条件で読む()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma target 3.5\n#pragma target 4.5 _DOTS\n#pragma multi_compile _ _DOTS\n"
+            + "#if SHADER_TARGET >= 45\nfloat4 Extra;\n#endif\n"
+            + "float4 Frag() : SV_Target\n{\n#if SHADER_TARGET >= 45\n    return Extra;\n#else\n    return 0;\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal("_DOTS", ConditionOfDeclaration(compilation, "Extra").ToString());
+    }
+
+    /// <summary>
     /// 取り込みを切り替える領域も、中で定義するマクロの使用をすべて複製できれば並べることを検証する。
     /// </summary>
     /// <remarks>
@@ -2148,6 +2318,75 @@ public sealed class VariantShapeTests
         string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
         Assert.Contains("float c = a ; if ( c > 0 ) { r = c * 2 ; }", text, StringComparison.Ordinal);
         Assert.Contains("float c = b ; if ( c < 0 ) { c = - c ; r = c * 2 ; }", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 複製の中の、並べなかった領域の中でも、複製の条件のシンボルを既定の値に決めずに、文を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の Frag の形。仮引数の MOTION_VECTOR_TARGET (_SURFACE_TYPE_TRANSPARENT で書き分け) のために関数が複製され、
+    /// 本体の #ifdef _WRITE_TRANSPARENT_MOTION_VECTOR の中で unity_MotionVectorsParams (DOTS で書き分け) を使用する。
+    /// 複製の条件の _SURFACE_TYPE_TRANSPARENT を既定の値 (無効) に決めると、どの定義の複製も成り立たず、文を 1 通りで展開して DOTS を並べ直していた。
+    /// 例の <c>#undef</c> は、その領域を並べない領域にするためのもの (HDRP では構成で変わるマクロの呼び出しで並べない)。
+    /// </remarks>
+    [Fact]
+    public void 複製の中の並べなかった領域でも複製の条件のシンボルを既定の値に決めない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ _DOTS\n#ifdef _TRANSPARENT\n#define _WRITE_MV\n#endif\n"
+            + "#include \"Packages/com.example/Forward.hlsl\"\n",
+            ("Packages/com.example/Forward.hlsl",
+                "float4 mvParams;\nfloat4 LoadMvParams() { return 1; }\n#ifdef _DOTS\n#define mvParams LoadMvParams()\n#endif\n"
+                + "#ifdef _WRITE_MV\n#define MV_TARGET SV_Target1\n#endif\n"
+                + "void Frag(float4 p : SV_Position\n    , out float4 outColor : SV_Target0\n#ifdef _WRITE_MV\n    , out float4 outMV : MV_TARGET\n#endif\n)\n{\n    outColor = 0;\n"
+                + "#ifdef _WRITE_MV\n#undef LOCAL_UNUSED\n    bool forceNoMotion = any(mvParams.yw == 0.0);\n    outMV = forceNoMotion ? 0 : 1;\n#endif\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain("_DOTS", compilation.Programs[0].MacroConflictSymbols);
+    }
+
+    /// <summary>
+    /// マクロの仮引数の名前は、同じ名前の条件付きのマクロを参照するとは数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の GBufferCommon.hlsl の <c>#define GBUFFER_IDX_AFTER(x) GBUFFER_IDX_AFTER_ ## x</c> の形。core の Debug.hlsl が <c>DEBUG_DISPLAY</c> の分岐の中で取り込まれ、
+    /// <c>#define x 1</c> / <c>#undef x</c> (文字の形の表) をするので、<c>x</c> は条件付きで定義した名前になる。その <c>x</c> を参照すると数え、
+    /// それを使用する GBufferOutput.hlsl の <c>DECL_OPT_GBUFFER_TARGET</c> を呼ぶ構造体のメンバーの <c>#if</c> を並べず、構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void マクロの仮引数の名前は条件付きのマクロの参照と数えない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#include \"G.hlsl\"\nOut Frag() { Out o = (Out)0; return o; }\n",
+            ("D.hlsl", "#define x 1\nstatic const int kX = x;\n#undef x\n"),
+            ("G.hlsl", "#ifdef _A\n#include \"D.hlsl\"\n#endif\n"
+                + "#define IDX_AFTER(x) IDX_AFTER_ ## x\n#define IDX_AFTER_0 1\n#define DECL_SV(idx) SV_Target##idx\n"
+                + "#define DECL_OPT(type, name, idx) type name : DECL_SV(IDX_AFTER(idx))\n"
+                + "struct Out\n{\n    float4 color : SV_Target0;\n#ifdef _B\n    DECL_OPT(float4, extra, 0);\n#endif\n};\n#undef DECL_SV\n#undef DECL_OPT\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_B");
+    }
+
+    /// <summary>
+    /// <c>else</c> で始まる単位は複製しないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の <c>if (…) { … } else if (_DebugFullScreenMode == FULLSCREENDEBUGMODE_TRANSPARENCY_OVERDRAW) { … } else { … }</c> の形。
+    /// 書き分けたマクロを <c>else if</c> の条件で使用し、後ろに <c>#if</c> を含むと、<c>}</c> の後ろの文の目印から
+    /// <c>else if (…)</c> で始まる単位を定義ごとに複製して並べ、<c>else</c> が 2 つ続いた (CF0001)。
+    /// </remarks>
+    [Fact]
+    public void elseで始まる単位は複製しない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#ifdef _A\n#define MODE 1\n#else\n#define MODE 2\n#endif\n"
+            + "float F(float a)\n{\n    float r = 0;\n    if (a > 2)\n    {\n        r = 1;\n    }\n    else if (a == MODE)\n    {\n        r = 2;\n    }\n    else\n    {\n"
+            + "#ifdef _B\n        r = 3;\n#endif\n        r += 1;\n    }\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(1); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.SymbolVariants.SelectMany(v => v.Tree.Diagnostics));
     }
 
     /// <summary>
@@ -2319,7 +2558,296 @@ public sealed class VariantShapeTests
                 .Select(r => result.Tokens.Skip(r.Start).Take(r.Length).First(t => t.Text.StartsWith('s') && t.Text.Length == 2).Text));
     }
 
-    /// <summary>並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。</summary>
+    /// <summary>
+    /// マクロの本体の <c>##</c> が実引数をつないで作る名前が書き分けたマクロの場合も、文を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LayeredLitData.hlsl の <c>#define ADD_IDX(Name) Name##0</c> と、LitDataIndividualLayer.hlsl の
+    /// <c>lerp(ADD_IDX(_SmoothnessRemapMin), ADD_IDX(_SmoothnessRemapMax), …)</c> の形。つないで作る <c>_SmoothnessRemapMin0</c> は DOTS_INSTANCING_ON で書き分けてある。
+    /// 文に書かれた名前にも実引数にも書き分けたマクロが現れないので、以前は文を複製せずに 1 通りで展開し、DOTS_INSTANCING_ON を並べ直していた。
+    /// 同じマクロの 2 つ目の呼び出し (<c>ADD_IDX(_SmoothnessRemapMax)</c>) がつなぐ名前も、組み合わせに加える。
+    /// </remarks>
+    [Fact]
+    public void つないで作る名前が書き分けたマクロの文も定義ごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _DOTS\n#pragma shader_feature_local _MASK\n#include \"Props.hlsl\"\n"
+            + "float F(float t)\n{\n    float r = 0;\n#ifdef _MASK\n    r = lerp(IDX(_RemapMin), IDX(_RemapMax), t);\n#endif\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(0.5); }\n",
+            ("Props.hlsl", "float _RemapMin0;\nfloat _RemapMax0;\nfloat LoadMin() { return 0; }\nfloat LoadMax() { return 1; }\n"
+                + "#ifdef _DOTS\n#define _RemapMin0 LoadMin()\n#define _RemapMax0 LoadMax()\n#endif\n#define IDX(n) n##0\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain("_DOTS", compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 本体を通して、書き分けたマクロを 2 つ以上参照するマクロを使用する文も、定義の組み合わせごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TerrainLit_Splatmap.hlsl の <c>SampleResults(0, blendMasks0.x);</c> の形。本体が、_NORMALMAP で書き分けた <c>SampleNormal</c> と
+    /// _MASKMAP で書き分けた <c>SampleMasks</c> を使用する。以前は本体を通して参照するマクロが 1 つだけの場合に限って複製し、
+    /// 文を 1 通りで展開して _NORMALMAP と _MASKMAP を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 本体を通して書き分けたマクロを2つ参照する文も組み合わせごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma shader_feature_local _N\n#pragma shader_feature_local _M\n"
+            + "float F(float x)\n{\n    float r = 0;\n"
+            + "#ifdef _N\n    #define SN(i) (x * i)\n#else\n    #define SN(i) 0\n#endif\n"
+            + "#ifdef _M\n    #define SM(i) (x + i)\n#else\n    #define SM(i) 1\n#endif\n"
+            + "#define RES(i) r += SN(i) + SM(i)\n    RES(1);\n    RES(2);\n    return r;\n}\n"
+            + "float4 Frag() : SV_Target { return F(0.5); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 展開が文の切れ目 (<c>{</c>) で終わるマクロの直後の文も、定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TerrainLitData.hlsl の <c>CBUFFER_START(UnityTerrain)</c> / <c>UNITY_TERRAIN_CB_VARS</c> の形。
+    /// <c>CBUFFER_START</c> は <c>cbuffer UnityTerrain {</c> に展開する。<c>{</c> はマクロの展開から出るので、文の始まりの目印がファイルに置かれず、
+    /// _TERRAIN_8_LAYERS で書き分けた <c>UNITY_TERRAIN_CB_VARS</c> を 1 通りで展開して、_TERRAIN_8_LAYERS を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 展開が波括弧で終わるマクロの直後の文も定義ごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _EIGHT\n#pragma multi_compile _ _INST\n#include \"Vars.hlsl\"\n"
+            + "#define CB_START(name) cbuffer name {\n#define CB_END };\n"
+            + "CB_START(Terrain)\n    TERRAIN_VARS\n#ifdef _INST\n    float4 _Extra;\n#endif\n    float4 _Scale;\nCB_END\n"
+            + "float4 Frag() : SV_Target { return _Scale + _A0; }\n",
+            ("Vars.hlsl", "#ifdef _EIGHT\n#define TERRAIN_VARS float4 _A0; float4 _A1;\nuint _Count;\n#else\n#define TERRAIN_VARS float4 _A0;\nuint _Count;\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.DoesNotContain("_EIGHT", compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 1 つの文で、定義の条件の分け方が 4 つ以上あるマクロも、成り立つ組み合わせが上限に収まれば組み合わせごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の TerrainLit_Splatmap.hlsl の深度のパスの <c>SampleResults(0, blendMasks0.x);</c> の形。
+    /// <c>OVERRIDE_SPLAT_SAMPLER_NAME</c>・<c>sampler_Splat0</c>・_NORMALMAP・_MASKMAP の 4 つの分け方がある。
+    /// 以前は分け方の数を 3 までに限り、4 つ目のマクロを 1 通りで展開して、そのシンボルの値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 分け方が4つあるマクロも組み合わせが上限に収まれば組み合わせごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma shader_feature_local _A\n#pragma shader_feature_local _B\n#pragma shader_feature_local _C\n#pragma shader_feature_local _D\n"
+            + "#include \"Defs.hlsl\"\nfloat4 Frag() : SV_Target\n{\n    float r = VA + VB + VC + VD;\n    return r;\n}\n",
+            ("Defs.hlsl", "#ifdef _A\n#define VA 1\n#else\n#define VA 2\n#endif\n#ifdef _B\n#define VB 3\n#else\n#define VB 4\n#endif\n"
+                + "#ifdef _C\n#define VC 5\n#else\n#define VC 6\n#endif\n#ifdef _D\n#define VD 7\n#else\n#define VD 8\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>#define</c> だけの領域で定義したマクロの有無を読む、並べなかった <c>#ifndef</c> は、定義の条件で分岐を選ぶことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRResolveHistory.usf の <c>#if DIM_NYQUIST_WAVE_SIZE != 0</c> / <c>#define WAVE_COUNT_X 1</c> と、
+    /// 同じ条件の分岐で取り込む TSRConvolutionNetwork.ush の <c>#ifndef WAVE_COUNT_X</c> / <c>#error</c> の形。
+    /// <c>#define</c> だけの領域は既定の構成の分岐しか処理しないので、マクロ表に <c>WAVE_COUNT</c> は存在しない。
+    /// 両方の分岐で定義してコードで使用する <c>TILE_SIZE</c> があるので、領域は並べず、使用をすべて複製できたら並べたものと数え直す。
+    /// 以前はマクロ表で分岐を選び、<c>_WAVE</c> の構成で <c>#error</c> に到達すると誤って報告した (CF0104)。
+    /// </remarks>
+    [Fact]
+    public void defineだけの領域で定義したマクロの有無を読むifndefは定義の条件で選ぶ()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _WAVE\n#ifdef _WAVE\n#define WAVE_COUNT 2\n#define TILE_SIZE 6\n#else\n#define TILE_SIZE 8\n#endif\n#ifdef _WAVE\n#include \"Conv.hlsl\"\n#endif\n"
+            + "float4 Frag() : SV_Target { return TILE_SIZE; }\n",
+            ("Conv.hlsl", "#ifndef WAVE_COUNT\n#error WAVE_COUNT is undefined.\n#endif\nstatic const int kWaves = WAVE_COUNT;\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.ErrorConfigurations);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.ConditionalErrorDirectives);
+    }
+
+    /// <summary>
+    /// 書き分けたマクロに <c>#ifndef</c> で既定の値を与える形は、定義の有無をマクロ表で読んでも、並べたものと数え直すことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の SubpixelMorphologicalAntialiasing.hlsl の、品質のキーワードで書き分けた <c>SMAA_MAX_SEARCH_STEPS_DIAG</c> (HIGH のときだけ定義する) と、
+    /// <c>#ifndef SMAA_MAX_SEARCH_STEPS_DIAG</c> / <c>#define SMAA_MAX_SEARCH_STEPS_DIAG 8</c> の形。<c>#ifndef</c> の領域も <c>#define</c> だけの領域で、定義は経路の条件で覚える。
+    /// 定義の有無を読んだことを複製できなかった使用と数えると、品質のキーワードの値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void ifndefで既定の値を与える形は並べたものと数え直す()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile LOW MEDIUM HIGH\n#include \"Smaa.hlsl\"\nfloat4 Frag() : SV_Target { return Edge(); }\n",
+            ("Smaa.hlsl", "#if defined(LOW)\n#define STEPS 4\n#elif defined(MEDIUM)\n#define STEPS 8\n#elif defined(HIGH)\n#define STEPS 16\n#define STEPS_DIAG 16\n#endif\n"
+                + "#ifndef STEPS_DIAG\n#define STEPS_DIAG 8\n#endif\nfloat Edge() { return STEPS + STEPS_DIAG; }\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐や複製の中で、囲む条件から値が決まる <c>#ifdef</c> は、構成によらない条件として扱うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の形。仮引数の <c>#ifdef OUTPUT_SPLIT_LIGHTING</c> で関数ごと複製し、
+    /// 本体の <c>#ifdef DEBUG_DISPLAY</c> の中の <c>#ifdef OUTPUT_SPLIT_LIGHTING</c> は、複製の条件で値が決まる
+    /// (<c>OUTPUT_SPLIT_LIGHTING</c> は <c>_SSS</c> かつ <c>!_TRANSPARENT</c> のときに定義する)。
+    /// <c>#if</c> では構成によらない条件として扱うが、<c>#ifdef</c> では構成で変わる領域のまま残り、後ろの <c>#ifdef _TRANSPARENT</c> を
+    /// 外側を並べていない (OuterNotMerged) として並べず、<c>_TRANSPARENT</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 囲む条件から値が決まるifdefは構成によらない条件として扱う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SSS\n#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ DEBUG_DISPLAY\n"
+            + "#if defined(_SSS) && !defined(_TRANSPARENT)\n#define SPLIT\n#endif\n"
+            + "void Frag(out float4 color : SV_Target0\n#ifdef SPLIT\n    , out float4 diffuse : SV_Target1\n#endif\n)\n{\n    color = 0;\n"
+            + "#ifdef DEBUG_DISPLAY\n#ifdef SPLIT\n    diffuse = 0;\n#endif\n    if (color.x > 0)\n    {\n        color = 1;\n    }\n    else\n#endif\n    {\n"
+            + "#ifdef _TRANSPARENT\n        color.a = 0.5;\n#else\n        color.a = 1;\n#endif\n#ifdef SPLIT\n        diffuse = 1;\n#endif\n    }\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐で定義したマクロを <c>defined</c> で読む条件が構成によらない値に決まれば、構成によらない条件として扱うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の BuiltinUtilities.hlsl の <c>#if (SHADERPASS == SHADERPASS_MOTION_VECTORS) || defined(_WRITE_TRANSPARENT_MOTION_VECTOR)</c> の形。
+    /// モーションベクトルのパスでは「常に成り立つ」と読めるが、<c>defined</c> の被演算子を、この構成での値でしか読めないマクロと数えていた。
+    /// 構成によらない条件とせず、その場のマクロ表で分岐を選んだとして、<c>_WRITE_TRANSPARENT_MOTION_VECTOR</c> の定義の条件のシンボルを並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void definedで読む条件が構成によらない値に決まれば構成によらない条件として扱う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ _WRITES_MV\n#define PASS_FORWARD 1\n#define PASS_MOTION_VECTORS 2\n#define SHADERPASS PASS_MOTION_VECTORS\n"
+            + "#if defined(_TRANSPARENT) && defined(_WRITES_MV)\n#define WRITE_MV\n#endif\n"
+            + "float2 Calc(float2 p)\n{\n#if (SHADERPASS == PASS_MOTION_VECTORS) || defined(WRITE_MV)\n    return p;\n#else\n    return 0;\n#endif\n}\n"
+            + "float4 Frag() : SV_Target { return Calc(1).xyxy; }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 分岐が <c>else</c> で始まる領域は、領域の前の <c>if</c> 文の始まりから複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassRaytracingVisibility.hlsl の形。<c>if (!isVisible) { … }</c> の後ろの
+    /// <c>#if defined(TRANSPARENT_COLOR_SHADOW) &amp;&amp; defined(_SURFACE_TYPE_TRANSPARENT)</c> の <c>#else</c> を <c>else { … }</c> で始める。
+    /// 以前は並べず (RegionNotSelfContained)、<c>_SURFACE_TYPE_TRANSPARENT</c> などの値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void elseで始まる分岐がある領域は前のif文から複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ _SHADOW\n"
+            + "float4 Hit(bool visible)\n{\n    float4 color = 1;\n    if (!visible)\n    {\n        return 0;\n    }\n"
+            + "#if defined(_SHADOW) && defined(_TRANSPARENT)\n    color *= 0.5;\n#else\n    else\n    {\n        color = 0;\n    }\n#endif\n    return color;\n}\n"
+            + "float4 Frag() : SV_Target { return Hit(true); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 複製の中で、並べた分岐で定義したマクロの定義の条件が「常に」に決まる <c>#ifdef</c> も、構成によらない条件として扱うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> の本体の <c>#ifdef OUTPUT_SPLIT_LIGHTING</c> / <c>#else</c> / <c>#ifdef _ENABLE_FOG_ON_TRANSPARENT</c> の形。
+    /// 仮引数の <c>#ifdef OUTPUT_SPLIT_LIGHTING</c> で関数ごと複製した、定義する側の複製の中では、定義の条件は囲む条件の下で「常に」になる。
+    /// 囲む条件から決まるかを判定する処理は「常に」を扱わず、構成で変わる領域のまま残して、<c>#else</c> の中の領域を外側を並べていない (OuterNotMerged) として並べなかった。
+    /// </remarks>
+    [Fact]
+    public void 複製の中で定義の条件が常にに決まるifdefは構成によらない条件として扱う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _SSS\n#pragma multi_compile _ _TRANSPARENT\n#pragma multi_compile _ _FOG\n"
+            + "#if defined(_SSS) && !defined(_TRANSPARENT)\n#define SPLIT\n#endif\n"
+            + "void Frag(out float4 color : SV_Target0\n#ifdef SPLIT\n    , out float4 diffuse : SV_Target1\n#endif\n)\n{\n    color = 0;\n"
+            + "#ifdef SPLIT\n    diffuse = 1;\n#else\n#ifdef _FOG\n    color = 2;\n#endif\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// ファイルが無条件に定義するキーワードの <c>#ifdef</c> は、構成によらない条件として扱うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の LayeredLit.shader の <c>#pragma multi_compile_fragment USE_FPTL_LIGHTLIST USE_CLUSTERED_LIGHTLIST</c> と
+    /// <c>#ifndef SHADER_STAGE_FRAGMENT</c> / <c>#define USE_FPTL_LIGHTLIST</c>、LightLoopDef.hlsl の
+    /// <c>#ifdef USE_FPTL_LIGHTLIST</c> / <c>#elif defined(USE_CLUSTERED_LIGHTLIST)</c> の形。
+    /// 定義の条件は「常に」なのに構成で変わる連なりとし、続く <c>#elif</c> を並べなかった (FollowsUnmergedBranch)。
+    /// </remarks>
+    [Fact]
+    public void ファイルが無条件に定義するキーワードのifdefは構成によらない条件として扱う()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile USE_FPTL USE_CLUSTERED\n#ifndef SHADER_STAGE_FRAGMENT\n#define USE_FPTL\n#endif\n"
+            + "#ifdef USE_FPTL\nuint GetTileSize() { return 16; }\n#elif defined(USE_CLUSTERED)\nuint GetTileSize() { return 32; }\n#endif\n"
+            + "float4 Frag() : SV_Target { return GetTileSize(); }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐で 1 つだけ定義したマクロの値を <c>#if</c> で読む条件は、定義の条件で読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の FinalPass.shader の <c>#if ENABLE_ALPHA</c> / <c>#define FSR_ENABLE_ALPHA 1</c> と、FSRCommon.hlsl の <c>#if FSR_ENABLE_ALPHA</c> の形。
+    /// 解析しているファイルの条件付きの 1 つだけの定義は、<c>#if</c> の条件を読むときに使用しなかったので、その場の値で読み、
+    /// 並べた分岐で定義したマクロを条件で使用したとして <c>ENABLE_ALPHA</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐で1つだけ定義したマクロの値を読む条件は定義の条件で読む()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ ENABLE_ALPHA\n#if ENABLE_ALPHA\n#define FSR_ALPHA 1\n#endif\n#include \"Fsr.hlsl\"\nfloat4 Frag() : SV_Target { return 0; }\n",
+            ("Fsr.hlsl", "#if FSR_ALPHA\nfloat4 Apply()\n#else\nfloat3 Apply()\n#endif\n{\n#if FSR_ALPHA\n    float4 c = 1;\n#else\n    float3 c = 1;\n#endif\n    return c;\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 前の分岐が囲む条件から成り立つと決まった連なりの、後ろの <c>#elif</c> の条件では、並べた分岐で定義したマクロを使用したと数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の SSDSignalBufferEncoding.ush の <c>#if CONFIG_SIGNAL_INPUT_TEXTURE_TYPE == …UINT1</c> / <c>#elif …UINT2</c> / <c>#elif …UINT3</c> の形。
+    /// <c>#elif</c> も囲む条件から値を決めるようにすると、成り立つと決まった <c>#elif</c> の後ろの <c>#elif</c> (到達しない) の条件を評価し、
+    /// その定義の条件のシンボルを並べ直した。
+    /// </remarks>
+    [Fact]
+    public void 到達しないelifの条件では並べた分岐で定義したマクロを使用したと数えない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#if defined(_A)\n#define TYPE 2\n#elif defined(_B)\n#define TYPE 3\n#endif\n"
+            + "#if defined(_A)\n#if TYPE == 1\n#define T float\n#elif TYPE == 2\n#define T float2\n#elif TYPE == 3\n#define T float3\n#else\n#error Unknown\n#endif\n"
+            + "T Get() { return 1; }\n#endif\nfloat4 Frag() : SV_Target { return 0; }\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐の中では、分岐の条件と同時に成り立つ定義の数を、複製の上限と比較することを検証する。
+    /// </summary>
     /// <remarks>
     /// <c>SAMP</c> は 16 の定義と、どの定義も存在しない構成の 17 通りで、上限 (16) を超える。
     /// <c>#ifdef _M1</c> の中で成り立つのは、<c>_M0</c> の定義と <c>_M1</c> の定義の 2 通りである。
@@ -2477,5 +3005,473 @@ public sealed class VariantShapeTests
 
         Assert.Empty(compilation.Programs[0].MacroConflictSymbols.IsDefault ? [] : compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 文の途中で分かれる領域を分岐ごとに複製するときは、分岐の条件の下で定義が 1 つに決まるマクロをその定義で展開することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.hlsl の形。<c>#if HAS_REFRACTION</c> の中で <c>REFRACTION_THIN_DISTANCE</c> を <c>_REFRACTION_THIN</c> のときだけ定義し (<c>#define</c> だけの領域)、
+    /// <c>FillMaterialTransparencyData(…,</c> / <c>#ifdef _REFRACTION_THIN</c> / <c>REFRACTION_THIN_DISTANCE, …</c> / <c>#else</c> / … / <c>#endif</c> / <c>…);</c> と使用する。
+    /// 以前は複製の中でマクロ表の定義 (既定の構成のもの) で展開し、定義した領域を補えなかったと数えて、屈折のキーワードを構成ごとに展開していた。
+    /// </remarks>
+    [Fact]
+    public void 文の途中で分かれる領域の複製では分岐の条件で決まる定義で展開する()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma shader_feature_local _ _RP _RT\n#include \"Refr.hlsl\"\n",
+            ("Refr.hlsl",
+                "#define HAS_R (defined(_RP) || defined(_RT))\n#if HAS_R\n#if defined(_RP)\n#define MODEL(x) (x)\n#elif defined(_RT)\n#define THIN_D 0.5\n#define MODEL(x) (x * 2)\n#endif\n#endif\n"
+                + "void Fill(float a, float b, inout float c) { c += a + b; }\n"
+                + "float4 Frag() : SV_Target\n{\n    float c = 0;\n#if HAS_R\n    Fill(1,\n#ifdef _RT\n        THIN_D,\n#else\n        2,\n#endif\n        c);\n    c = MODEL(c);\n#endif\n    return c;\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 解析しているファイルが並べた分岐の中で <c>#undef</c> したキーワードは、その分岐の条件では定義されていないとして読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.shader のレイトレーシングのパスの形。片面の屈折するマテリアルでは、<c>_REFRACTION_PLANE</c> を <c>#undef</c> して <c>_REFRACTION_THIN</c> を定義する。
+    /// 以前は <c>#undef</c> を条件に反映せず、<c>#ifdef _RP</c> の中を <c>_DS</c> でない構成にもあるとしていた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐でundefしたキーワードはその分岐の条件では定義されていないとして読む()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma shader_feature_local _ _DS
+            #pragma shader_feature_local _ _RP _RT
+            #if !defined(_DS) && defined(_RP)
+            #undef _RP
+            #define _RT
+            #endif
+            #ifdef _RP
+            float4 _OnlyPlane;
+            #endif
+            #ifdef _RT
+            float4 _OnlyThin;
+            #endif
+            """);
+
+        Assert.Equal("_DS && _RP", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_OnlyPlane")).ToString());
+        Assert.Equal("(_RT) || (!_DS && _RP)", compilation.GetConditionMap().Simplify(ConditionOfDeclaration(compilation, "_OnlyThin")).ToString());
+    }
+
+    /// <summary>
+    /// <c>#define</c> だけの領域の条件が並べた分岐で定義したマクロを読んでも、使用する文をすべて複製できれば並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の Lit.shader のレイトレーシングのパスと Lit.hlsl の形。並べた分岐で <c>#define _REFRACTION_THIN</c> と書き、
+    /// <c>#if HAS_REFRACTION</c> の中の <c>#elif defined(_REFRACTION_THIN)</c> で <c>REFRACTION_MODEL</c> を書き分ける。
+    /// 以前はこの条件のために、定義した分岐のシンボル (<c>_DOUBLESIDED_ON</c> など) を並べ直し、パスのどの宣言にも屈折の値ごとの木ができた。
+    /// </remarks>
+    [Fact]
+    public void defineだけの領域の条件が並べた分岐のマクロを読んでも複製できれば並べ直さない()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma shader_feature_local _ _DS\n#pragma shader_feature_local _ _RP _RS _RT\n"
+            + "#if !defined(_DS) && (defined(_RP) || defined(_RS))\n#undef _RP\n#undef _RS\n#define _RT\n#endif\n#include \"Refr.hlsl\"\n",
+            ("Refr.hlsl",
+                "#define HAS_R (defined(_RP) || defined(_RS) || defined(_RT))\n#if HAS_R\n#if defined(_RP)\n#define MODEL(x) (x)\n#elif defined(_RS)\n#define MODEL(x) (x * 2)\n#elif defined(_RT)\n#define MODEL(x) (x * 3)\n#endif\n#endif\n"
+                + "float4 Frag() : SV_Target\n{\n    float c = 1;\n#if HAS_R\n    c = MODEL(c);\n#endif\n    return c;\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 仮引数の並びの途中にある構成によらない <c>#if</c> の中で、条件で中身が変わるマクロを使用しても、関数を定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// HDRP の ShaderPassDecal.hlsl の <c>Frag</c> の形。<c>#if (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR) || …</c> (パスごとに値が決まる) の中で
+    /// <c>OUTPUT_DBUFFER(outDBuffer)</c> (<c>DECALS_4RT</c> で書き分ける) を使用する。
+    /// 以前は指令で文の始まりの目印が消えて複製できず、<c>DECALS_4RT</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 仮引数の途中の構成によらないifの中で書き分けたマクロを使用しても関数を複製する()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            "#pragma multi_compile _ _4RT\n#define PASS 1\n#include \"Out.hlsl\"\n"
+            + "void Frag(float4 p : SV_Position,\n#if PASS == 1\n    OUT_D(o)\n#else\n    out float4 c : SV_Target0\n#endif\n)\n{\n#ifdef _4RT\n    o3 = 0;\n#endif\n    o0 = 1;\n}\n",
+            ("Out.hlsl",
+                "#ifdef _4RT\n#define OUT_D(N) out float4 N##0 : SV_Target0, out float2 N##3 : SV_Target3\n#else\n#define OUT_D(N) out float4 N##0 : SV_Target0\n#endif\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐で定義して <c>#undef</c> した名前を本体で参照するマクロは、構成で変わるマクロに数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unity の Debug.hlsl は、<c>DEBUG_DISPLAY</c> の分岐の中で取り込まれ、<c>#define x 1</c> / … / <c>#undef x</c> と書く。
+    /// URP の ParticlesUnlitInput.hlsl の <c>#define CAMERA_NEAR_FADE _CameraFadeParams.x</c> は、その <c>x</c> を参照する。
+    /// 以前はこれを構成で変わるマクロと数え、それを使用する <c>#if defined(_FADING_ON)</c> を並べなかった (CallsConfigurationDependentMacro)。
+    /// 利用者のファイルでないヘッダの定義は条件付きで記録しないので、どの構成でも同じ定義かは本体で決まる。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐で定義してundefした名前を本体で参照するマクロは構成で変わるマクロに数えない()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ DEBUG_DISPLAY\n#pragma multi_compile _ _FADING_ON\n#ifdef DEBUG_DISPLAY\n#include \"Dbg.hlsl\"\n#endif\n#include \"In.hlsl\"\n",
+            ("Dbg.hlsl", "#define x 1\nstatic const uint kOne = x;\n#undef x\n"),
+            ("In.hlsl", "float4 _Fade;\n#define NEAR_FADE _Fade.x\nfloat F(float a)\n{\n    float v = a;\n#if defined(_FADING_ON)\n    v *= NEAR_FADE;\n#endif\n    return v;\n}\n"));
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 関数の頭の全体を構成によらない <c>#if</c> で書き分け、その分岐の中の仮引数の並びに <c>#ifdef</c> がある形を並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// URP の TerrainLitPasses.hlsl の <c>#ifdef TERRAIN_GBUFFER</c> / … / <c>#else</c> / <c>void SplatmapFragment(</c> … <c>#ifdef _WRITE_RENDERING_LAYERS</c> … <c>)</c> / <c>#endif</c> / <c>{ … }</c> の形。
+    /// 書き換えの目印が <c>#ifdef TERRAIN_GBUFFER</c> の内側にあり、そこから書き換えると単位の途中に <c>#else</c> と <c>#endif</c> が入るので、
+    /// 以前は並べず (RegionNotSelfContained)、<c>_WRITE_RENDERING_LAYERS</c> を構成ごとに展開していた。
+    /// </remarks>
+    /// <param name="defineFirst">構成によらない <c>#if</c> の最初の分岐を通るか。</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 関数の頭を書き分ける構成によらないifの中の仮引数の領域を並べる(bool defineFirst)
+    {
+        const string head = "void Frag(\n    float4 p : SV_Position\n    , out half4 outColor : SV_Target0\n#ifdef _WRL\n    , out uint outLayers : SV_Target1\n#endif\n    )\n";
+        const string other = "half4 Frag(float4 p : SV_Position) : SV_Target\n";
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _WRL\n" + (defineFirst ? "#define GB\n" : "") + "float G() { return 1; }\n"
+            + "#ifdef GB\n" + (defineFirst ? head : other) + "#else\n" + (defineFirst ? other : head) + "#endif\n"
+            + "{\n    outColor = 0;\n#ifdef _WRL\n    outLayers = 1;\n#endif\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>#define</c> だけの領域で書き分けたマクロを、定義が 1 つに決まる並べた分岐の中で使用しても、補えなかった使用に数えないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DOFSetup.usf の形。<c>#if DIM_OUTPUT_RES_DIVISOR == 0</c> で <c>GROUP_BORDER_SIZE</c> を書き分け、
+    /// 同じ条件の分岐の中の <c>[numthreads(GROUP_BORDER_SIZE, GROUP_BORDER_SIZE, 1)]</c> で使用する。
+    /// 既定の構成 (<c>D == 0</c>) の分岐では、マクロ表の定義がその分岐の定義なので複製しない。以前は補えなかったと数え、値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 書き分けたマクロを定義が1つに決まる並べた分岐で使用しても補えなかったと数えない()
+    {
+        ImmutableHashSet<string> symbols = ["D==0", "D==1", "D==2"];
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = symbols,
+            DeclaredSymbols = symbols,
+            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
+            ValueSymbols = VariantValues.Collect(symbols),
+            PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("D", "0"),
+            HoistConditionalMacros = true,
+        };
+
+        SourceText root = SourceText.From(
+            "#if D == 0\n#define BORDER 16\n#else\n#define BORDER 8\n#endif\n#if D == 0\n[numthreads(BORDER, BORDER, 1)]\nvoid CS() { }\n#endif\n",
+            "Root.usf");
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(root);
+
+        Assert.Empty(result.BothBranchDeclines);
+        Assert.True(result.MergedMacroConflicts.IsDefaultOrEmpty);
+    }
+
+    /// <summary>
+    /// <c>if</c> 文の頭で書き分けたマクロを使用し、<c>else if</c> が続く文は、<c>else</c> の側まで含めて複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DOFBokehLUT.usf の <c>if (BOKEH_SHAPE == BOKEH_SHAPE_CIRCLE) { … } else if (BOKEH_SHAPE == BOKEH_SHAPE_STRAIGHT_BLADES) { … }</c> の形。
+    /// 以前は最初の <c>}</c> で単位を切り、<c>else</c> から後ろを 1 通りで展開して、値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void else_ifが続くif文は全体を定義ごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _RB\n#ifdef _RB\n#define SHAPE 2\n#else\n#define SHAPE 1\n#endif\n"
+            + "float F(float a)\n{\n    float r = 0;\n    if (SHAPE == 1) { r = a; }\n    else if (SHAPE == 2) { r = a * 2; }\n    return r;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 構成によらない領域の中で属性を書いた関数の属性で、書き分けたマクロを使用しても、関数を定義ごとに複製することを検証する。
+    /// 仮引数の並びに、まだ処理していない構成によらない領域があってもよい。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の NaniteRasterizer.usf の <c>MicropolyRasterize</c> の形。<c>#if WORKGRAPH_NODE</c> の中で属性を書き、
+    /// <c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> (<c>NANITE_VERT_REUSE_BATCH</c> で書き分ける) の後ろの仮引数の並びにも <c>#if WORKGRAPH_NODE</c> がある。
+    /// 以前は文の始まりの目印が指令で消え、関数を複製できずに値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 構成によらない領域の属性の後ろで書き分けたマクロを使用しても関数を複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _ _BATCH\n#define NODE 1\n#ifdef _BATCH\n#define TG 32\n#else\n#define TG 64\n#endif\n"
+            + "float G() { return 1; }\n#if NODE\n[WaveSize(32)]\n#endif\n[numthreads(TG, 1, 1)]\nvoid CS(uint id : SV_DispatchThreadID\n#if NODE\n    , uint gi : SV_GroupIndex\n#endif\n    )\n{\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>#ifdef</c> で本体を 2 つの領域に分けて書き分ける関数も、頭を分岐ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 分岐の組がどの構成にも存在しないかは、<c>#ifdef</c> の条件も読んで判定する。属性の付いた関数の頭も複製する。
+    /// </remarks>
+    [Fact]
+    public void ifdefで本体を二つの領域に分けて書き分ける関数も頭を複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _IN0 _IN1\nRWTexture2D<float> o;\n[numthreads(8, 8, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n#ifdef _IN0\n{\n    o[id.xy] = 1;\n}\n#endif\n#ifdef _IN1\n{\n    o[id.xy] = 2;\n}\n#endif\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>else</c> の後ろで本体を書き分ける領域は、前の if 文ごと分岐に複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の HairStrandsVisibilityTile.usf の形 (<c>if (bForceOutputAllTiles) { … } else</c> / <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> /
+    /// <c>#elif PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c>)。<c>else</c> から先だけを複製すると、1 本の木に <c>else</c> が続く。
+    /// どの分岐も通らない組はどの構成にも存在しないので並べない。以前は並べず、片方の値の木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void elseの後ろで本体を書き分ける領域は前のif文ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _IN0 _IN1\nRWTexture2D<float> o;\n[numthreads(8, 8, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    bool f = false;\n    if (id.x == 0)\n    {\n        f = true;\n    }\n    else\n#if defined(_IN0)\n    {\n        f = o[id.xy] > 0;\n    }\n#elif defined(_IN1)\n    {\n        f = o[id.xy] < 0;\n    }\n#endif\n    o[id.xy] = f;\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 前の領域の if 文の続きの <c>else</c> を、入れ子の領域の中に書く 2 つの領域は、2 つの領域をまとめて分岐ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の ReflectionEnvironmentComposite.ush の形 (<c>#if BOX</c> / <c>#if SPHERE</c> / <c>BRANCH if (…)</c> / <c>#endif</c> / <c>{ … }</c> / <c>#endif</c> /
+    /// <c>#if SPHERE</c> / <c>#if BOX</c> / <c>else</c> / <c>#endif</c> / <c>{ … }</c> / <c>#endif</c>)。前の領域はそれだけでは閉じているが、
+    /// 後ろに <c>else</c> が続くので、中の if 文は閉じていない。以前は後ろの領域を並べず、<c>_S</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 後ろの領域のelseが続く領域は2つの領域をまとめて複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _B
+            #pragma multi_compile _ _S
+            RWTexture2D<float> o;
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                float v = 0;
+            #if defined(_B)
+              #if defined(_S)
+                [branch] if (id.x > 0)
+              #endif
+                {
+                    v = 1;
+                }
+            #endif
+            #if defined(_S)
+              #if defined(_B)
+                else
+              #endif
+                {
+                    v = 3;
+                }
+            #endif
+                o[id.xy] = v;
+            }
+            """);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.Tokens, t => t.Text == "else");
+    }
+
+    /// <summary>
+    /// どの分岐も、領域の前で開いたブロックを閉じる領域は、ブロックを開いた文から分岐ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DistanceFieldShadowingShared.ush の <c>RayTraceHeightfieldLocal</c> の形。for 文の本体の途中の <c>#if</c> / <c>#else</c> の
+    /// どちらの分岐でも、for 文の <c>}</c> を閉じて <c>return</c> まで書く。以前は並べず、<c>_Q</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void どの分岐も前で開いたブロックを閉じる領域はブロックを開いた文から複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _Q
+            RWTexture2D<float> o;
+            float Trace(float m)
+            {
+                float v = 1;
+                for (float i = 0; i < m; ++i)
+                {
+                    v = min(v, i);
+            #if defined(_Q)
+                    if (v > 0.5)
+                    {
+                        v = 0.5;
+                    }
+                    if (v < 0.01)
+                    {
+                        break;
+                    }
+                }
+                return v * 2;
+            #else
+                    if (v < 0.01)
+                    {
+                        break;
+                    }
+                }
+                return v;
+            #endif
+            }
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = Trace(id.x);
+            }
+            """);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 関数の頭で使用する書き分けたマクロの複製は、仮引数の並びの途中に <c>#define</c> があっても関数ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の PixelShaderOutputCommon.ush の形 (属性のマクロ <c>PIXELSHADER_EARLYDEPTHSTENCIL</c> を頭に書いた <c>MainPS</c> の仮引数の並びの途中で
+    /// <c>#define SUBSTRATE_OUTPUT_GBUFFER …</c> と定義する)。以前は複製できず、<c>_A</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 仮引数の並びの途中にdefineがある関数も頭で使用するマクロの定義ごとに複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _A
+            #if defined(_A)
+            #define GROUP [numthreads(8, 8, 1)]
+            #endif
+            #ifndef GROUP
+            #define GROUP [numthreads(4, 4, 1)]
+            #endif
+            RWTexture2D<float> o;
+            GROUP
+            void CS(uint3 id : SV_DispatchThreadID
+            #define USE_GROUP_ID 1
+            #if USE_GROUP_ID
+                , uint3 gid : SV_GroupID
+            #endif
+                )
+            {
+                o[id.xy] = gid.x;
+            }
+            """);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐で定義したマクロを、取り込んだヘッダがどの構成でも定義し直したら、後ろの <c>#if</c> で読んでも並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の LumenSceneDirectLightingStochastic.usf の形 (<c>#if USE_RECT_LIGHT</c> の中で <c>USE_SOURCE_TEXTURE</c> を 1 と定義し、
+    /// 取り込む MegaLights.ush がどの構成でも定義し直し、RectLight.ush が関数の本体の <c>#if USE_SOURCE_TEXTURE</c> で読む)。
+    /// 以前は並べた分岐で定義したマクロを使用したとして、<c>_A</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐で定義したマクロをどの構成でも定義し直したら後ろで読んでも並べ直さない()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            """
+            #pragma multi_compile _ _A
+            #if defined(_A)
+            #define USE_X 1
+            #endif
+            #include "Redefine.hlsl"
+            #include "Use.hlsl"
+            RWTexture2D<float> o;
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = Sample();
+            }
+            """,
+            ("Redefine.hlsl", "#define USE_X 0\n"),
+            ("Use.hlsl", "float Sample()\n{\n#if USE_X\n    return 1;\n#else\n    return 0;\n#endif\n}\n"));
+
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>値を持つシンボル <c>D</c> (0・1・2) を宣言した前処理の設定を作る。</summary>
+    /// <returns>設定。</returns>
+    private static PreprocessorOptions ValueSymbolOptions()
+    {
+        ImmutableHashSet<string> symbols = ["D==0", "D==1", "D==2"];
+        return new PreprocessorOptions
+        {
+            BothBranchSymbols = symbols,
+            DeclaredSymbols = symbols,
+            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
+            ValueSymbols = VariantValues.Collect(symbols),
+            PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("D", "0"),
+            HoistConditionalMacros = true,
+        };
+    }
+
+    /// <summary>
+    /// 値を持つシンボルをコードで展開したリテラルに、値の出どころ (どのシンボルから展開したか) が付くことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 手順 10 (条件ごとの定数) の前処理。<c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> のように値をコードで使用しても、
+    /// 構文と型は値によらない。値の出どころで、1 本の木の中で構成ごとの値を求められるようにする。
+    /// マクロの実引数として渡しても付く。
+    /// </remarks>
+    [Fact]
+    public void 値を持つシンボルをコードで展開したリテラルに値の出どころが付く()
+    {
+        SourceText root = SourceText.From(
+            "#define PLUS_ONE(x) (x + 1)\n[numthreads(D, 1, 1)]\nvoid CS() { }\nstatic const uint kNext = PLUS_ONE(D);\n",
+            "Root.usf");
+
+        PreprocessResult result = new ShaderPreprocessor(ValueSymbolOptions()).Preprocess(root);
+
+        Assert.Equal("D", Assert.Single(result.ValueConstantSymbols));
+        Assert.Empty(result.CodeValueSymbols);
+        Assert.Equal(2, result.Tokens.Count(t => t.ValueSymbol == "D" && t.Text == "0"));
+    }
+
+    /// <summary>
+    /// 値の出どころが付いたリテラルを <c>##</c> でつなぐか <c>#</c> で文字列にすると、値ごとの木を作る名前として記録することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// つないだ名前 (<c>v0</c> と <c>v1</c>) や文字列 (<c>"0"</c> と <c>"1"</c>) は値によって変わるので、条件ごとの定数にはならない。
+    /// <c>##</c> と <c>#</c> の実引数は展開しないので、入れ子のマクロが展開してから渡す形だけが当たる。
+    /// </remarks>
+    /// <param name="code">コード。</param>
+    [Theory]
+    [InlineData("#define CAT(a, b) a##b\n#define CAT2(a, b) CAT(a, b)\nfloat CAT2(v, D);\n")]
+    [InlineData("#define STR(a) #a\n#define STR2(a) STR(a)\nstatic const string kName = STR2(D);\n")]
+    public void 値の出どころが付いたリテラルをつなぐか文字列にすると値ごとの木を作る(string code)
+    {
+        PreprocessResult result = new ShaderPreprocessor(ValueSymbolOptions()).Preprocess(SourceText.From(code, "Root.usf"));
+
+        Assert.Equal("D", Assert.Single(result.CodeValueSymbols));
+        Assert.DoesNotContain(result.Tokens, t => t.ValueSymbol is not null);
     }
 }

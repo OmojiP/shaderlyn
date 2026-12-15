@@ -156,8 +156,17 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="suffix"><c>#endif</c> の次から文の終わりまで。</param>
     /// <returns>どの分岐も文になった場合は <see langword="true"/>。</returns>
     /// <remarks>
+    /// <para>
     /// 複製ごとに別のトークンを使う (<see cref="ShaderSyntaxToken.Duplicate()"/>)。
     /// 中で条件で中身が変わるマクロを使っていても、ここでは複製しない (1 つの単位で複製するのは 1 回まで)。
+    /// </para>
+    /// <para>
+    /// <b>ただし、分岐の条件の下で定義が 1 つに決まるマクロは、その定義に差し替えて展開する</b> (単位ごとの複製の <c>others</c> と同じ)。
+    /// HDRP の Lit.hlsl は <c>#if HAS_REFRACTION</c> の中で <c>REFRACTION_THIN_DISTANCE</c> を <c>_REFRACTION_THIN</c> のときだけ定義し、
+    /// <c>FillMaterialTransparencyData(…,</c> / <c>#ifdef _REFRACTION_THIN</c> / <c>REFRACTION_THIN_DISTANCE, …</c> / <c>#else</c> / … / <c>#endif</c> / <c>…);</c> と使用する。
+    /// 差し替えないと、マクロ表の定義 (既定の構成のもの) で展開し、定義した領域を補えなかったと数えていた
+    /// (_REFRACTION_PLANE・_REFRACTION_SPHERE・_REFRACTION_THIN を並べず、Lit のどのパスにも屈折の値ごとの木ができた)。
+    /// </para>
     /// </remarks>
     private bool TryExpandRegionBranches(
         ImmutableArray<ShaderSyntaxToken> prefix,
@@ -165,14 +174,30 @@ internal sealed partial class ShaderPreprocessor
         ImmutableArray<ShaderSyntaxToken> suffix)
     {
         bool complete = true;
+        SymbolCondition enclosing = CurrentCondition;
 
         _hoisting = true;
         _hoistingMacros.Clear();
 
         foreach ((SymbolCondition condition, ImmutableArray<ShaderSyntaxToken> body) in branches)
         {
+            ImmutableArray<ShaderSyntaxToken> unit = [.. prefix, .. body, .. suffix];
+            List<(string Name, MacroDefinition? Definition)> saved = [];
+
+            foreach (string name in CollectHoistableMacros(unit))
+            {
+                if (GetHoistableDefinitions(name, checkCallForm: false, within: enclosing.And(condition)) is [var single])
+                {
+                    saved.Add((name, _macros.GetValueOrDefault(name)));
+                    SetMacro(name, single.Definition, recordCondition: false);
+                    _hoistingMacros.Add(name);
+                }
+            }
+
+            _hoistingCondition = condition;
+
             int start = _output.Count;
-            ExpandTokensAsUnit([.. prefix.Concat(body).Concat(suffix).Select(t => t.Duplicate())]);
+            ExpandTokensAsUnit([.. unit.Select(t => t.Duplicate())]);
 
             if (_output.Count > start)
             {
@@ -181,9 +206,17 @@ internal sealed partial class ShaderPreprocessor
             }
 
             complete &= IsSelfContained(start, _output.Count);
+
+            foreach ((string name, MacroDefinition? definition) in saved)
+            {
+                SetMacro(name, definition, recordCondition: false);
+            }
+
+            _hoistingMacros.Clear();
         }
 
         _hoisting = false;
+        _hoistingCondition = SymbolCondition.Always;
 
         return complete;
     }

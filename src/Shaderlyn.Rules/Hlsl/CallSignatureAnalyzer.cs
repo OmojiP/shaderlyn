@@ -219,6 +219,21 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
         string?[] argumentTypes = [.. arguments.Select(evaluator.Evaluate)];
 
+        // 配列の長さが値を持つシンボルの値で決まる実引数・仮引数 (条件ごとの定数。[NUM_SAMPLES] など) があれば、値ごとに照らす。
+        // 値ごとの木では、木ごとに長さが決まって照らしていた。値を分けずに照らすと、ほかの値の構成の検査が抜ける。
+        if (binder.EnumerateValueAssumptions(call, ArrayLengthChoices(binder, fitting, arguments)) is { IsEmpty: false } valueAssumptions)
+        {
+            ImmutableArray<SymbolCondition> typeAssumptions = argumentTypes.Any(type => type is null)
+                ? binder.EnumerateAssumptions(invocation, arguments, condition)
+                : [];
+            ImmutableArray<SymbolCondition> combined = typeAssumptions.IsEmpty
+                ? valueAssumptions
+                : [.. typeAssumptions.SelectMany(t => valueAssumptions.Select(v => t.And(v))).Where(a => a.IsUnknown || condition.IsPossible(a))];
+
+            AnalyzeCallByAssumption(compilation, condition, binder, invocation, name, call, fitting, arguments, combined, declaresArrays, reported);
+            return;
+        }
+
         // 型の分からない実引数に、型が構成によって変わる名前 (条件ごとに違う型で宣言した変数やフィールド) があれば、仮定ごとに照らす。
         // どの実引数も型が分かれば、仮定を分けても同じ型になるので分けない (呼び出しは多いので、仮定を求める費用を省く)。
         if (argumentTypes.Any(type => type is null)
@@ -870,7 +885,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                 if (DescribeArrayMismatch(parameter, arguments[i], binder, declaresArrays, assumption) is { } reason)
                 {
                     return new Mismatch(
-                        MismatchKind.ArrayMismatch, i, reason, DescribeArrayParameter(parameter));
+                        MismatchKind.ArrayMismatch, i, reason, DescribeArrayParameter(parameter, binder, assumption?.Assumption));
                 }
 
                 continue;
@@ -987,15 +1002,16 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return "大きさの決まっていない配列を渡しています";
         }
 
+        // 長さは構成ごとに求め、仮定の下の値で照らす (条件ごとの定数。ExpressionTypeBinder.GetArrayLengths)。
         if (resolution.Kind is not (DeclaredNameKind.Local or DeclaredNameKind.Global)
-            || !resolution.TryGetArrayLength(out int actualLength)
+            || binder.ValueUnder(binder.GetArrayLengths(resolution), assumption?.Assumption) is not { } actualLength
             || resolution.Candidates.Select(c => c.Type.TypeName).Distinct(StringComparer.Ordinal).ToArray()
                 is not [string elementType])
         {
             return null;
         }
 
-        if (!parameter.TryGetArrayLength(out int expected))
+        if (binder.ValueUnder(binder.GetArrayLengths(parameter), assumption?.Assumption) is not { } expected)
         {
             return null;
         }
@@ -1049,7 +1065,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return declaresArrays ? "配列ではない値を渡しています" : null;
         }
 
-        if (!field.TryGetArrayLength(out int actualLength) || !parameter.TryGetArrayLength(out int expected))
+        if (binder.ValueUnder(binder.GetArrayLengths(field), assumption?.Assumption) is not { } actualLength
+            || binder.ValueUnder(binder.GetArrayLengths(parameter), assumption?.Assumption) is not { } expected)
         {
             return null;
         }
@@ -1126,11 +1143,63 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>配列の仮引数を表す文字列を返す。</summary>
     /// <param name="parameter">対象の仮引数。</param>
-    /// <returns>画面に出す文字列。</returns>
-    private static string DescribeArrayParameter(ParameterSyntax parameter)
-        => parameter.TryGetArrayLength(out int length)
+    /// <param name="binder">長さを構成ごとに求める仕組み。</param>
+    /// <param name="assumption">照らした仮定。仮定を立てていなければ <see langword="null"/>。</param>
+    /// <returns>画面に出す文字列。長さは仮定の下の値で書く (値ごとの木の報告と同じ文面になる)。</returns>
+    private static string DescribeArrayParameter(ParameterSyntax parameter, ExpressionTypeBinder binder, SymbolCondition? assumption)
+        => binder.ValueUnder(binder.GetArrayLengths(parameter), assumption) is { } length
             ? $"{parameter.Type.Name}[{length}]"
             : $"{parameter.Type.Name} の配列";
+
+    /// <summary>
+    /// 配列の仮引数に渡す実引数と、その仮引数の、構成ごとの長さを集める (<see cref="ExpressionTypeBinder.EnumerateValueAssumptions"/> に渡す)。
+    /// </summary>
+    /// <param name="binder">長さを構成ごとに求める仕組み。</param>
+    /// <param name="fitting">個数の合う宣言。</param>
+    /// <param name="arguments">実引数。</param>
+    /// <returns>構成ごとの長さの並び。</returns>
+    private static IEnumerable<ImmutableArray<ConstantChoice>> ArrayLengthChoices(
+        ExpressionTypeBinder binder,
+        List<FunctionDeclarationSyntax> fitting,
+        ImmutableArray<ExpressionSyntax> arguments)
+    {
+        // 値の出どころで長さを書いた配列が無ければ、長さはどの構成でも 1 つに決まる (実引数の型を求める手間を省く)。
+        if (!binder.HasValueConstantArrayLengths)
+        {
+            yield break;
+        }
+
+        foreach (FunctionDeclarationSyntax declaration in fitting)
+        {
+            ImmutableArray<ParameterSyntax> parameters = [.. declaration.ParameterList];
+
+            for (int i = 0; i < parameters.Length && i < arguments.Length; i++)
+            {
+                if (!parameters[i].IsArray)
+                {
+                    continue;
+                }
+
+                yield return binder.GetArrayLengths(parameters[i]);
+
+                switch (arguments[i])
+                {
+                    case IdentifierExpressionSyntax identifier:
+                        yield return binder.GetArrayLengths(binder.ResolveName(identifier));
+                        break;
+
+                    case MemberAccessExpressionSyntax member
+                        when binder.GetEvaluatorFor(member).Evaluate(member.Target) is { } structType
+                             && binder.TryGetStructField(structType, member.Name, out VariableDeclaratorSyntax? field, out _):
+                        yield return binder.GetArrayLengths(field);
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+        }
+    }
 
     /// <summary>このシェーダーが、長さの書かれた配列を 1 つでも宣言しているかを調べる。</summary>
     /// <returns>宣言していれば <see langword="true"/>。</returns>

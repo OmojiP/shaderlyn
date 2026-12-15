@@ -3083,6 +3083,35 @@ public sealed class HlslRuleTests
     }
 
     [Fact]
+    public void キーワードを付けたtargetのキーワードを並べてもほかのキーワードの構成でerrorに到達しない()
+    {
+        // SHADER_TARGET をキーワードの条件で定義し分けて _DOTS も並べる。_FADE の構成の木 (並べられない領域のため) でも、
+        // ヘッダ (URP の UnityInstancing.hlsl) の #if defined(_DOTS) の中の #if SHADER_TARGET < 45 / #error を読むとき、
+        // 同じ定義し分けを使用しないと、並べたままの _DOTS の SHADER_TARGET を既定の値 (3.5) で読み、
+        // 「_DOTS && _FADE は #error に到達する」と報告していた (URP の粒子のシェーダー)。
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma vertex vert",
+            "#pragma fragment frag",
+            "#pragma target 3.5",
+            "#pragma target 4.5 _DOTS",
+            "#pragma multi_compile _ _DOTS",
+            "#pragma multi_compile _ _FADE",
+            "float Fade(float a)",
+            "#ifdef _FADE",
+            "{ return a; }",
+            "#endif",
+            "#ifndef _FADE",
+            "{ return 1; }",
+            "#endif",
+            "float4 vert(float4 p : POSITION) : SV_POSITION { return p * Fade(1); }",
+            "half4 frag() : SV_Target { return 1; }"),
+            "#if defined(_DOTS)\n#if SHADER_TARGET < 45\n#error _DOTS requires shader model 4.5\n#endif\n#endif\n");
+
+        Assert.False(Has(diagnostics, "UN0103"), Describe(diagnostics));
+        Assert.False(Has(diagnostics, "CF0104"), Describe(diagnostics));
+    }
+
+    [Fact]
     public void キーワードを付けたtargetのキーワードは分岐を並べずに展開する()
     {
         // 分岐の中に #error しか無いと、キーワードの両方の分岐を 1 本の木に並べ、#if SHADER_TARGET < 45 を既定の target (2.0) で読んでいた。

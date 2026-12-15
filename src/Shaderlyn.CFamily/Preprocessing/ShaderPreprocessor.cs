@@ -206,6 +206,21 @@ internal sealed partial class ShaderPreprocessor
         /// <summary>この展開の中で、補えたかが決まるまで記録を待った組。</summary>
         public List<DeferredCombination> DeferredCombinations { get; } = [];
 
+        /// <summary>この展開の中で、補えたかが決まるまで並べ直しを待った読み取り。</summary>
+        public List<DeferredConflict> DeferredConflicts { get; } = [];
+
+        /// <summary>この展開の中で、値の出どころが付いたリテラルとしてコードに出したシンボル。</summary>
+        public HashSet<string> ValueConstantSymbols { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>条件ごとの定数のマクロとしてリテラルに残したマクロ。</summary>
+        public HashSet<string> ConstantMacros { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>条件ごとの定数のマクロを展開したリテラルを <c>##</c> でつないだか <c>#</c> で文字列にした、そのマクロ。</summary>
+        public HashSet<string> PastedConstantMacros { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>この展開の中で、値の出どころが付いたリテラルを <c>##</c> でつないだか <c>#</c> で文字列にしたシンボル。</summary>
+        public HashSet<string> PastedValueSymbols { get; } = new(StringComparer.Ordinal);
+
         /// <summary>
         /// この展開の中で「条件の中で定義された名前」に加えた名前と、並べなかった領域の条件のシンボル (<see cref="_unmergedDefinitionSymbols"/>)。
         /// 並べなかった領域の外でも加えた名前は <see langword="null"/>。
@@ -306,6 +321,18 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>コード (条件式の外) で展開した、値を持つシンボルの名前 (<see cref="PreprocessResult.CodeValueSymbols"/>)。</summary>
     private readonly SortedSet<string> _codeValueSymbols = new(StringComparer.Ordinal);
 
+    /// <summary>条件ごとの定数のマクロとしてリテラルに残したマクロの名前 (<see cref="PreprocessResult.ConstantMacros"/>)。</summary>
+    private readonly SortedSet<string> _constantMacros = new(StringComparer.Ordinal);
+
+    /// <summary>条件ごとの定数のマクロを展開したリテラルを <c>##</c> でつないだか <c>#</c> で文字列にした、そのマクロ (<see cref="PreprocessResult.PastedConstantMacros"/>)。</summary>
+    private readonly SortedSet<string> _pastedConstantMacros = new(StringComparer.Ordinal);
+
+    /// <summary>条件ごとの定数のマクロとして展開している最中のマクロの名前 (<see cref="ConstantChoicesOf"/>)。補えなかった使用に数えない。</summary>
+    private string? _constantExpansion;
+
+    /// <summary>値の出どころが付いたリテラルとしてコードに出した、値を持つシンボルの名前 (<see cref="PreprocessResult.ValueConstantSymbols"/>)。</summary>
+    private readonly SortedSet<string> _valueConstantSymbols = new(StringComparer.Ordinal);
+
     /// <summary>非活性領域にのみ現れた識別子。誤検出を防ぐためにルール側が参照する。</summary>
     private readonly HashSet<string> _skippedIdentifiers = new(StringComparer.Ordinal);
 
@@ -404,6 +431,9 @@ internal sealed partial class ShaderPreprocessor
             MacroAffectingSymbols = [.. _macroAffectingSymbols],
             MergedSymbols = [.. _mergedSymbols],
             CodeValueSymbols = [.. _codeValueSymbols],
+            ValueConstantSymbols = [.. _valueConstantSymbols],
+            ConstantMacros = [.. _constantMacros],
+            PastedConstantMacros = [.. _pastedConstantMacros],
             HoistedUnits = _hoistedUnits,
             HoistRetries = _hoistRetries,
             HoistGiveUps = _hoistGiveUps,
@@ -559,6 +589,20 @@ internal sealed partial class ShaderPreprocessor
             {
                 _macroAffectingSymbols.Add(token.Text);
                 Record(recording => recording.MacroAffectingSymbols.Add(token.Text));
+            }
+
+            // 値の出どころが付いたリテラルをコードに出した (条件ごとの定数)。
+            if (token.ValueSymbol is { } valueSymbol)
+            {
+                _valueConstantSymbols.Add(valueSymbol);
+                Record(recording => recording.ValueConstantSymbols.Add(valueSymbol));
+            }
+
+            // 条件ごとの定数のマクロを展開したリテラルをコードに出した。
+            if (token.ConstantMacro is { } constantMacro)
+            {
+                _constantMacros.Add(constantMacro);
+                Record(recording => recording.ConstantMacros.Add(constantMacro));
             }
 
             _output.Add(TakeToken());

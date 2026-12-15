@@ -89,6 +89,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void 並べられない分岐は値ごとの構成で解析する()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         ImmutableArray<Diagnostic> diagnostics = Analyze(
             """
             float4 Get()
@@ -101,7 +102,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
 
             float4 main() : SV_Target { return Get(); }
             """,
-            out ShaderCompilation compilation);
+            out ShaderCompilation compilation,
+            hoist: false);
 
         // 既定の構成は QUALITY == 0 (先頭の値)。残りの値を 1 つずつ有効にした構成を作る。
         Assert.Equal(
@@ -170,14 +172,15 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// 値をコードで使用する名前は、条件を並べても値ごとの構成を作ることを検証する。
+    /// 値をコードで使用する名前も、条件を並べたら値ごとの構成を作らない (1 本の木で解析する) ことを検証する。
     /// </summary>
     /// <remarks>
-    /// <c>[numthreads(QUALITY, 1, 1)]</c> のように値をコードで使用すると、木が値ごとに違う。
-    /// 条件ごとの定数として 1 つの木に残す仕組みができるまでは、今までどおり条件に書かれていない値の構成を作る。
+    /// <c>static const int Count = QUALITY;</c> のように値をコードで使用しても、どの値も整数のリテラル 1 つなので、構文と型は値によらない。
+    /// 値を見る判定は構成ごとの値で行う (条件ごとの定数。ExpressionTypeBinder.GetLiteralValues)。
+    /// 以前は、条件に書かれていない値 (QUALITY==1・QUALITY==2) の構成を作っていた。
     /// </remarks>
     [Fact]
-    public void 値をコードで使用する名前は条件に書かれていない値の構成を作る()
+    public void 値をコードで使用する名前も条件を並べたら値ごとの構成を作らない()
     {
         Analyze(
             """
@@ -194,9 +197,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             """,
             out ShaderCompilation compilation);
 
-        Assert.Equal(
-            ["QUALITY==1", "QUALITY==2"],
-            compilation.SymbolVariants.SelectMany(v => v.EnabledSymbols).Order(StringComparer.Ordinal));
+        Assert.Empty(compilation.SymbolVariants);
     }
 
     /// <summary>
@@ -319,6 +320,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void 値の構成の木はほかの値を持つシンボルを既定の値で読んだ構成である()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         // SIZE の分岐は並べられないので、SIZE == 16 の木を作る。その木で FORMAT は既定の値 (0) で読む。
         // 木の構成を「SIZE == 16」だけにすると、その木の宣言や使用を FORMAT == 1 のものとも見て、
         // 「そのとき宣言が無い」(CF0315) と報告していた (Unreal の LumenScreenProbeFiltering.usf)。
@@ -348,7 +350,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             [new ShaderCompilationUnit(text, new TextSpan(0, text.Length))],
             text,
             environment,
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { HoistConditionalMacros = false });
 
         AnalyzedProgram size16 = Assert.Single(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("SIZE==16"));
         string condition = size16.AnalyzedCondition.ToString();
@@ -366,6 +369,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void 値の構成の木は同時に成り立たないほかの値を両立する値に替える()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         SourceText text = SourceText.From(
             """
             float3 Get()
@@ -392,7 +396,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             [new ShaderCompilationUnit(text, new TextSpan(0, text.Length))],
             text,
             environment,
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { HoistConditionalMacros = false });
 
         AnalyzedProgram wide = Assert.Single(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("WIDE==1"));
         string condition = wide.AnalyzedCondition.ToString();
@@ -404,6 +409,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void 値の条件を並べた名前は値の構成の木でも今の値に決めない()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         // #if DEBUG は DEBUG==1 だけを並べ、DEBUG==0 は並べた記録に残らない。
         // KIND == 2 の木で DEBUG==0 を「成り立つ」と決めると、その木にある DEBUG==1 の側の宣言を使う文を
         // 「DEBUG == 0 のときは無い」と報告していた (Unreal の HairStrandsEnvironmentLighting.usf で CF0313)。
@@ -437,7 +443,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             {
                 Variants = VariantSpace.ForValues("DEBUG", [0, 1]).Union(VariantSpace.ForValues("KIND", [0, 1, 2])),
             }),
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { HoistConditionalMacros = false });
 
         AnalyzedProgram kind2 = Assert.Single(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("KIND==2"));
         Assert.True(kind2.AnalyzedCondition.IsSatisfiedBy(s => s is "KIND==2" or "DEBUG==1"), kind2.AnalyzedCondition.ToString());
@@ -737,7 +744,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     {
         // 値ごとの木 (バリアントの木) はエントリポイントを持たないので、届く関数が分からず CF0311 を報告していた
         // (Unreal のパーミュテーションを軸にした解析の Substrate/SubstrateSubsurface.ush)。
-        // 値をコードで使用するので (Mode)、値ごとの木を作る。
+        // 値をコードで使用するので (Mode)、値ごとの木を作る。値をコードで使用しても 1 本の木で解析する設定 (条件ごとの定数) は切り、値ごとの木を作らせる。
         SourceText text = SourceText.From(
             """
             static const int Mode = MODE;
@@ -761,7 +768,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             [HlslEnvironment.WholeFile(text) with { EntryPoints = [new ShaderEntryPoint("main", "test")] }],
             text,
             new HlslEnvironment(new HlslEnvironmentOptions { Variants = VariantSpace.ForValues("MODE", [0, 1, 2]) }),
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { ValueConstantsInOneTree = false });
 
         ImmutableArray<Diagnostic> diagnostics =
             new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
@@ -880,6 +888,51 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.Empty(compilation.SymbolVariants);
         Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0401");
         Assert.Contains("MODE == 1", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <c>#define</c> だけの領域で定義したマクロの有無を読む、並べなかった <c>#ifndef</c> は、定義の条件で分岐を選ぶことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRResolveHistory.usf の <c>#if DIM_NYQUIST_WAVE_SIZE != 0</c> / <c>#define WAVE_COUNT_X 1</c> と、
+    /// 同じ条件の分岐で取り込む TSRConvolutionNetwork.ush の <c>#ifndef WAVE_COUNT_X</c> / <c>#error</c> の形。
+    /// <c>#define</c> だけの領域は既定の構成 (<c>WAVE == 0</c>) の分岐しか処理しないので、マクロ表に <c>WAVE_COUNT_X</c> は存在しない。
+    /// 両方の分岐で定義してコードで使用する <c>TILE_SIZE</c> があるので、領域は並べず、使用をすべて複製できたら並べたものと数え直す。
+    /// マクロ表で分岐を選ぶと、<c>#error</c> に到達する構成があると誤って報告した (CF0104)。
+    /// </remarks>
+    [Fact]
+    public void defineだけの領域で定義したマクロの有無を読むifndefは定義の条件で選ぶ()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            #if WAVE != 0
+                #define WAVE_COUNT_X 1
+                #define TILE_SIZE 6
+                #if WAVE == 16
+                    #define STRIDE 2
+                #elif WAVE == 32
+                    #define STRIDE 1
+                #else
+                    #error Unknown wave size
+                #endif
+            #else
+                #define TILE_SIZE 8
+            #endif
+
+            #if WAVE != 0
+                #include "Conv.hlsl"
+            #endif
+
+            float4 main() : SV_Target { return TILE_SIZE; }
+            """,
+            VariantSpace.ForValues("WAVE", [0, 16, 32]),
+            out ShaderCompilation compilation,
+            new Dictionary<string, string>
+            {
+                ["Conv.hlsl"] = "#ifndef WAVE_COUNT_X\n#error WAVE_COUNT_X is undefined.\n#endif\nstatic const int kWaves = WAVE_COUNT_X * STRIDE;\n",
+            });
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == "CF0104");
     }
 
     [Fact]
@@ -1076,8 +1129,9 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     /// <summary>QUALITY を宣言した環境で 1 ファイルを解析する。</summary>
     /// <param name="code">コード。</param>
     /// <param name="compilation">解析した結果。</param>
+    /// <param name="hoist">条件の巻き上げ (文の複製と書き換え) を使用するか。</param>
     /// <returns>診断。</returns>
-    private ImmutableArray<Diagnostic> Analyze(string code, out ShaderCompilation compilation)
+    private ImmutableArray<Diagnostic> Analyze(string code, out ShaderCompilation compilation, bool hoist = true)
     {
         SourceText text = SourceText.From(code, "test.hlsl");
 
@@ -1086,7 +1140,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             [new ShaderCompilationUnit(text, new TextSpan(0, text.Length))],
             text,
             new QualityEnvironment(),
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { HoistConditionalMacros = hoist });
 
         ImmutableArray<Diagnostic> diagnostics =
             new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());

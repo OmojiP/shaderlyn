@@ -164,6 +164,10 @@ internal sealed partial class ShaderPreprocessor
         {
             MoveUnitAnchorPastInclude();
         }
+        else if (source.MacroName is not null)
+        {
+            MoveUnitAnchorPastExpansion();
+        }
     }
 
     /// <summary>指定したマクロが現在展開中かどうかを判定する。</summary>

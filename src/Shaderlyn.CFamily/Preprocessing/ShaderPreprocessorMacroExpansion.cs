@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Shaderlyn.CFamily;
 using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Preprocessing;
@@ -120,18 +121,20 @@ internal sealed partial class ShaderPreprocessor
             return false;
         }
 
+        ImmutableArray<(SymbolCondition Condition, long Value)> constant = ConstantChoicesOf(macro);
+        _constantExpansion = constant.IsDefault ? null : macro.Name;
         NoteMergedMacroUse(macro.Name);
+        _constantExpansion = null;
 
         if (!macro.IsFunctionLike)
         {
             TakeToken();
 
             // オブジェクト形式のマクロの本体の ## も連結する (C の規則。#define T image1D dest ## 1)。
-            PushExpansionSource(
-                macro.Body.Any(t => t.Kind == ShaderSyntaxKind.HashHashToken)
-                    ? SubstituteMacroBody(macro, [], nameToken)
-                    : RelocateTokens(MarkMacroBody(macro), nameToken),
-                macro.Name);
+            ImmutableArray<ShaderSyntaxToken> body = macro.Body.Any(t => t.Kind == ShaderSyntaxKind.HashHashToken)
+                ? SubstituteMacroBody(macro, [], nameToken)
+                : RelocateTokens(MarkMacroBody(macro), nameToken);
+            PushExpansionSource(constant.IsDefault ? body : MarkConstant(body, macro.Name, constant), macro.Name);
             return true;
         }
 
@@ -415,6 +418,7 @@ internal sealed partial class ShaderPreprocessor
                 && body[i + 1].Kind == ShaderSyntaxKind.IdentifierToken
                 && bindings.TryGetValue(body[i + 1].Text, out ImmutableArray<ShaderSyntaxToken> toStringize))
             {
+                NotePastedValueSymbols(toStringize);
                 result.Add(CreateStringToken(Stringize(toStringize), callSite));
                 i++;
                 continue;
@@ -590,6 +594,8 @@ internal sealed partial class ShaderPreprocessor
         ImmutableArray<ShaderSyntaxToken>.Builder result = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
         result.AddRange(left.Take(left.Length - 1));
 
+        NotePastedValueSymbols([left[^1], .. right.Take(fuse)]);
+
         string fused = left[^1].Text + string.Concat(right.Take(fuse).Select(t => t.Text));
         SourceText fusedText = SourceText.From(fused, "<トークン連結>");
         ShaderLexer lexer = new(fusedText);
@@ -628,6 +634,121 @@ internal sealed partial class ShaderPreprocessor
         }
 
         return fusedCount == 1 ? null : $"連結した '{fused}' は 1 つの演算子になりません。";
+    }
+
+    /// <summary>
+    /// <c>##</c> でつなぐか <c>#</c> で文字列にするトークンに、値の出どころ (<see cref="ShaderSyntaxToken.ValueSymbol"/>) が付いていれば、
+    /// そのシンボルをコードで展開した名前として記録する (<see cref="PreprocessResult.CodeValueSymbols"/>)。
+    /// </summary>
+    /// <param name="tokens">つなぐか文字列にするトークン。</param>
+    /// <remarks>
+    /// 結果のトークン (<c>Foo0</c> と <c>Foo1</c>、<c>"0"</c> と <c>"1"</c>) は値によって変わるので、条件ごとの定数にはならない。値ごとの木を作る。
+    /// </remarks>
+    private void NotePastedValueSymbols(IEnumerable<ShaderSyntaxToken> tokens)
+    {
+        foreach (ShaderSyntaxToken token in tokens)
+        {
+            if (token.ValueSymbol is { } symbol)
+            {
+                _codeValueSymbols.Add(symbol);
+                Record(recording => recording.PastedValueSymbols.Add(symbol));
+            }
+
+            // 条件ごとの定数のマクロも、つないだ結果は値によって別のトークンになる。そのマクロは条件ごとの定数として残さない (PreprocessResult.PastedConstantMacros)。
+            if (token.ConstantMacro is { } macro)
+            {
+                _pastedConstantMacros.Add(macro);
+                Record(recording => recording.PastedConstantMacros.Add(macro));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 条件ごとの定数のマクロなら、使用する位置の条件の下で成り立つ定義の条件と値の組を返す。
+    /// </summary>
+    /// <param name="macro">展開するマクロ。</param>
+    /// <returns>定義の条件と値の組。条件ごとの定数のマクロとして残さない場合は既定値 (<c>default</c>)。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>巻き上げで補えるかもしれない領域 (<c>#define</c> だけの領域) で定義した、どの定義も整数のリテラル 1 つのマクロを、使用する文を複製せずに残す。</b>
+    /// Unreal の TemporalAA.usf は <c>TAA_PASS_CONFIG</c> などの値ごとの領域で <c>AA_SAMPLES</c> を 5・6・9 と定義し、
+    /// 本体に <c>#if</c> を含む <c>for</c> 文の上限 (<c>i &lt; AA_SAMPLES</c>) で使用する。文ごとの複製ができず、補えなかった使用と数えて、
+    /// パスの種類や品質の値ごとの木を作っていた。どの値も整数のリテラル 1 つなので、構文と型は値によらない。値を見る判定は意味解析が構成ごとに行う
+    /// (値を持つシンボルの条件ごとの定数と同じ。<see cref="ShaderSyntaxToken.ValueSymbol"/>)。
+    /// </para>
+    /// <para>
+    /// 並べた分岐で定義したマクロも同じく残す。Unreal の TSRCommon.ush は並べた分岐で <c>CONFIG_CHANNEL_COUNT</c> を 4・3 と定義する。
+    /// 文を複製できない位置で使用すると、定義の条件のシンボルを並べ直し、値ごとの木を作っていた (NoteMergedMacroUse)。
+    /// </para>
+    /// <para>
+    /// 定義の条件は、使用する位置の条件 (並べた分岐の条件と、複製の最中なら複製の条件) で絞る。どの定義も無い構成があれば残さない (名前のまま残る構成がある)。
+    /// 値は 0 以上で int に収まり、接尾辞の無いものに限る (どの値も同じ種類のリテラルになる)。
+    /// </para>
+    /// </remarks>
+    private ImmutableArray<(SymbolCondition Condition, long Value)> ConstantChoicesOf(MacroDefinition macro)
+    {
+        if (!_options.ConstantMacros
+            || _expandingCondition
+            || macro.IsFunctionLike
+            || !(_hoistableMacros.Contains(macro.Name) || _mergedMacros.ContainsKey(macro.Name))
+            || _options.ExcludedConstantMacros.Contains(macro.Name)
+            || !IsConstantLiteralBody(macro.Body, out _))
+        {
+            return default;
+        }
+
+        SymbolCondition where = _hoisting ? CurrentCondition.And(_hoistingCondition) : CurrentCondition;
+
+        if (GetHoistableDefinitions(macro.Name, checkCallForm: false, within: where, anyCount: true) is not { Count: >= 2 } definitions)
+        {
+            return default;
+        }
+
+        List<(SymbolCondition Condition, long Value)> choices = [];
+
+        foreach ((SymbolCondition condition, MacroDefinition? definition) in definitions)
+        {
+            if (definition is null || definition.IsFunctionLike || !IsConstantLiteralBody(definition.Body, out long value))
+            {
+                return default;
+            }
+
+            choices.Add((condition, value));
+        }
+
+        return [.. choices];
+    }
+
+    /// <summary>マクロの本体が、0 以上で int に収まる接尾辞の無い整数のリテラル 1 つ (括弧で囲んでもよい) かを判定する。</summary>
+    /// <param name="body">本体。</param>
+    /// <param name="value">値。</param>
+    /// <returns>そうなら <see langword="true"/>。</returns>
+    private static bool IsConstantLiteralBody(ImmutableArray<ShaderSyntaxToken> body, out long value)
+    {
+        value = 0;
+
+        if (body is [{ Kind: ShaderSyntaxKind.OpenParenToken }, var inner, { Kind: ShaderSyntaxKind.CloseParenToken }])
+        {
+            body = [inner];
+        }
+
+        return body is [{ Kind: ShaderSyntaxKind.NumericLiteralToken } literal]
+               && ShaderLiteral.GetDigits(literal).Length == literal.Text.Length
+               && ShaderLiteral.TryGetInt64(literal, out value)
+               && value is >= 0 and <= int.MaxValue;
+    }
+
+    /// <summary>展開したトークンのうち、整数のリテラルに条件ごとの定数のマクロの出どころを付ける。</summary>
+    /// <param name="tokens">展開したトークン。</param>
+    /// <param name="macro">マクロの名前。</param>
+    /// <param name="choices">定義の条件と値の組。</param>
+    /// <returns>付けたトークン。</returns>
+    private static ImmutableArray<ShaderSyntaxToken> MarkConstant(
+        ImmutableArray<ShaderSyntaxToken> tokens,
+        string macro,
+        ImmutableArray<(SymbolCondition Condition, long Value)> choices)
+    {
+        return [.. tokens.Select(t => t.Kind == ShaderSyntaxKind.NumericLiteralToken ? t.WithConstantChoices(macro, choices) : t)];
     }
 
     /// <summary>トークン列を文字列リテラルの中身へ変換する。</summary>
@@ -702,12 +823,15 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
+            ImmutableArray<(SymbolCondition Condition, long Value)> constant = ConstantChoicesOf(macro);
+            _constantExpansion = constant.IsDefault ? null : macro.Name;
             NoteMergedMacroUse(macro.Name);
+            _constantExpansion = null;
 
             if (!macro.IsFunctionLike)
             {
                 _sources.Add(new TokenSource([], IsFile: false, MacroName: macro.Name, IncludePath: null));
-                result.AddRange(ExpandTokenList(macro.Body, depth + 1));
+                result.AddRange(ExpandTokenList(constant.IsDefault ? macro.Body : MarkConstant(macro.Body, macro.Name, constant), depth + 1));
                 _sources.RemoveAt(_sources.Count - 1);
 
                 // GLSL (glslang) は、マクロの展開で出てきた defined を条件式の誤りにする (値は求める)。

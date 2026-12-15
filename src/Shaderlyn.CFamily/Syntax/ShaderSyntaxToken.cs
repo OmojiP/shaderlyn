@@ -148,7 +148,36 @@ public sealed class ShaderSyntaxToken
     /// </remarks>
     internal bool FollowsWithoutSpace { get; init; }
 
-    /// <summary>利用者のファイル (解析しているファイルと、利用者が書いたヘッダ) に書かれたマクロの本体での位置。それ以外は <see langword="null"/>。</summary>
+    /// <summary>
+    /// 値を持つシンボル (<c>PreprocessorOptions.ValueSymbols</c>) をコードで展開したリテラルなら、そのシンボルの名前。それ以外は <see langword="null"/>。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>このトークンの文字列は、木を展開した構成の値でしかない。</b>
+    /// 1 本の木で複数の値の構成を表すとき、トークンの値は構成ごとに違う (条件ごとの定数)。
+    /// 値を求める側は、文字列ではなく、構成ごとの値を求める手段 (<c>ExpressionTypeBinder.GetLiteralValues</c>) を使用する。
+    /// </para>
+    /// <para>マクロの展開で位置を移しても、複製しても引き継ぐ。<c>##</c> の連結と <c>#</c> の文字列化の結果には付かない。</para>
+    /// </remarks>
+    internal string? ValueSymbol { get; init; }
+
+    /// <summary>
+    /// 構成によって整数の値が違うマクロ (条件ごとの定数のマクロ) を展開したリテラルなら、そのマクロの名前。それ以外は <see langword="null"/>。
+    /// </summary>
+    /// <remarks>
+    /// 構成ごとの値は <see cref="ConstantChoices"/> にある。トークンの文字列は、木を展開した構成の値でしかない (<see cref="ValueSymbol"/> と同じ)。
+    /// </remarks>
+    internal string? ConstantMacro { get; init; }
+
+    /// <summary>
+    /// <see cref="ConstantMacro"/> の、定義の条件と値の組。<see cref="ConstantMacro"/> が無ければ既定値 (<c>default</c>)。
+    /// </summary>
+    internal ImmutableArray<(Core.Syntax.SymbolCondition Condition, long Value)> ConstantChoices { get; init; }
+
+    /// <summary>
+    /// 利用者のファイル (解析しているファイルと、利用者が書いたヘッダ) に書かれたマクロの本体での位置。
+    /// それ以外は <see langword="null"/>。
+    /// </summary>
     /// <remarks>
     /// <para>
     /// 利用者が直せるマクロかどうかを、展開した後も見分けるために要る。
@@ -213,6 +242,9 @@ public sealed class ShaderSyntaxToken
             macroDefinitionSource: keepDefinition ? MacroDefinitionSource : null)
         {
             FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = ValueSymbol,
+            ConstantMacro = ConstantMacro,
+            ConstantChoices = ConstantChoices,
         };
 
     /// <summary>マクロの本体での位置を付けた複製を返す。</summary>
@@ -225,6 +257,36 @@ public sealed class ShaderSyntaxToken
             IsFromMacroExpansion, span, MacroArgumentSpan, source)
         {
             FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = ValueSymbol,
+            ConstantMacro = ConstantMacro,
+            ConstantChoices = ConstantChoices,
+        };
+
+    /// <summary>条件ごとの定数のマクロの出どころ (<see cref="ConstantMacro"/>・<see cref="ConstantChoices"/>) を付けた複製を返す。</summary>
+    /// <param name="macro">マクロの名前。</param>
+    /// <param name="choices">定義の条件と値の組。</param>
+    /// <returns>複製されたトークン。</returns>
+    internal ShaderSyntaxToken WithConstantChoices(string macro, ImmutableArray<(Core.Syntax.SymbolCondition Condition, long Value)> choices)
+        => new(Kind, Source, Span, Text, IsAtLineStart, LeadingTrivia, TrailingTrivia, ValueText, IsMissing,
+            IsFromMacroExpansion, MacroDefinitionSpan, MacroArgumentSpan, MacroDefinitionSource)
+        {
+            FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = ValueSymbol,
+            ConstantMacro = macro,
+            ConstantChoices = choices,
+        };
+
+    /// <summary>値の出どころ (<see cref="ValueSymbol"/>) を付けた複製を返す。</summary>
+    /// <param name="symbol">値を持つシンボルの名前。</param>
+    /// <returns>複製されたトークン。</returns>
+    internal ShaderSyntaxToken WithValueSymbol(string symbol)
+        => new(Kind, Source, Span, Text, IsAtLineStart, LeadingTrivia, TrailingTrivia, ValueText, IsMissing,
+            IsFromMacroExpansion, MacroDefinitionSpan, MacroArgumentSpan, MacroDefinitionSource)
+        {
+            FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = symbol,
+            ConstantMacro = ConstantMacro,
+            ConstantChoices = ConstantChoices,
         };
 
     /// <summary>中身が同じで、別のインスタンスである複製を返す。</summary>
@@ -247,6 +309,9 @@ public sealed class ShaderSyntaxToken
             IsFromMacroExpansion, MacroDefinitionSpan, MacroArgumentSpan, MacroDefinitionSource)
         {
             FollowsWithoutSpace = FollowsWithoutSpace,
+            ValueSymbol = ValueSymbol,
+            ConstantMacro = ConstantMacro,
+            ConstantChoices = ConstantChoices,
         };
 
     /// <summary>トークンの種別とテキストを並べた文字列を返す。</summary>

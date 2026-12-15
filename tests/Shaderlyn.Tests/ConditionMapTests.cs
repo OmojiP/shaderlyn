@@ -722,12 +722,13 @@ public sealed class ConditionMapTests
         // Unreal の GPUFastFourierTransform.usf の形。仮引数の配列の長さを、条件ごとに定義を変えたマクロで書く。
         // 複製はどれも元の位置が同じなので、宣言を位置で 1 つに寄せると、片方の条件の複製しか候補に残らなかった。
         // 残った複製の条件の構成でしか比べられず、別の構成の呼び出しを「長さが合わない」と報告していた (CF0405)。
+        // 接尾辞の無い整数のリテラル 1 つのマクロは、複製せずに条件ごとの定数として残す。接尾辞を付けて複製させる。
         ShaderCompilation compilation = CompileFolded(
             """
             #ifdef _A
-            #define RADIX 2
+            #define RADIX 2u
             #else
-            #define RADIX 4
+            #define RADIX 4u
             #endif
 
             void Shuffle(inout float2 L[2][RADIX]) { L[0][0] = L[1][0]; }
@@ -744,7 +745,7 @@ public sealed class ConditionMapTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        Assert.Equal(["[2][2] _A", "[2][4] !_A"], found);
+        Assert.Equal(["[2][2u] _A", "[2][4u] !_A"], found);
     }
 
     [Fact]
@@ -803,7 +804,7 @@ public sealed class ConditionMapTests
     [Fact]
     public void 巻き上げを諦めた箇所があればシンボルは構成ごとに展開し直す()
     {
-        // 間に #define がある文は複製しない (#if 系の指令なら単位ごと複製するが、#define は複製の数だけ処理し直すことになる)。
+        // 間に #undef がある文は複製しない (#if 系の指令と #define なら単位ごと複製するが、#undef では複製しない)。
         // その文の CTYPE は既定の構成の値でしか展開されない。
         // ほかの使い方を補えていても、そのシンボルは構成ごとの展開がまだ要る。
         ShaderCompilation compilation = CompileFolded(
@@ -818,8 +819,8 @@ public sealed class ConditionMapTests
             {
                 CTYPE d = 1.0;
                 CTYPE e = CTYPE(
-            #define ONE 1
-                    ONE, 2, 3, 4
+            #undef ONE
+                    1, 2, 3, 4
                 );
                 return d.x + e.x;
             }

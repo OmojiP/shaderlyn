@@ -1119,7 +1119,186 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.False(variants.Constraints.IsPossible(receiverInline));
     }
 
-    /// <summary>同じ単位を登録したクラスの定義を合わせる。どのクラスでも同じ値なら定義し、違えば構成の軸にする。</summary>
+    /// <summary>
+    /// 名前の無い列挙のメンバーで範囲を書いた次元も値を決め、組ごとに <c>ShouldCompilePermutation</c> を実行することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の NaniteShading.cpp の <c>FShadingBinBuildCS</c>。<c>SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets)</c> の
+    /// <c>MaxSimultaneousRenderTargets</c> は RHIDefinitions.h の名前の無い列挙のメンバーで、以前は読めずに組ごとの実行をしなかった。
+    /// PC ではコンパイルされない <c>OPTIMIZE_WRITE_MASK</c> の組まで解析し、コンソールのヘッダにある関数を宣言されていないと報告していた。
+    /// </remarks>
+    [Fact]
+    public void 名前の無い列挙のメンバーで範囲を書いた次元も組ごとに読む()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedAnonymousEnum");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("RHIDefinitions.h", """
+                enum
+                {
+                    MaxSimultaneousRenderTargets = 8,
+                    MaxSimultaneousRenderTargets_NumBits = 3,
+                };
+                """),
+            ("NaniteShading.cpp", """
+                class FShadingBinBuildCS : public FGlobalShader
+                {
+                    class FOptimizeWriteMaskDim : SHADER_PERMUTATION_BOOL("OPTIMIZE_WRITE_MASK");
+                    class FNumExports : SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets);
+                    using FPermutationDomain = TShaderPermutationDomain<FOptimizeWriteMaskDim, FNumExports>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        if (PermutationVector.Get<FOptimizeWriteMaskDim>() && !FDataDrivenShaderPlatformInfo::GetSupportsRenderTargetWriteMask(Parameters.Platform))
+                        {
+                            return false;
+                        }
+                        if (!PermutationVector.Get<FOptimizeWriteMaskDim>() && PermutationVector.Get<FNumExports>() > 1)
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FShadingBinBuildCS, "/Engine/Private/Nanite/NaniteShadeBinning.usf", "ShadingBinBuildCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass binning = UnrealShaderClasses.Read(output)["FShadingBinBuildCS"];
+
+        // 書き込みマスクに対応しないプラットフォーム (PC) では、OPTIMIZE_WRITE_MASK が 1 の組も、NUM_EXPORTS が 2 以上の組もコンパイルされない。
+        Assert.Equal([0], binning.Permutations["OPTIMIZE_WRITE_MASK"]!.Value.ToArray());
+        Assert.Equal([1], binning.Permutations["NUM_EXPORTS"]!.Value.ToArray());
+    }
+
+    /// <summary>
+    /// <c>ShouldCompilePermutation</c> が呼ぶ整数を返す関数と、クラスで修飾した定数を読み、除かれる組を決めることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の ScreenSpaceDenoise.cpp の <c>FSSDSpatialAccumulationCS</c>。<c>SignalMaxBatchSize(SignalProcessing)</c> は信号の種類ごとに
+    /// まとめて処理できる数 (影は <c>IScreenSpaceDenoiser::kMaxBatchSize</c>、ほかは 1) を返し、それを超えるバッチの大きさの組を除く。
+    /// 以前は <c>bool</c> を返す関数しか実行せず、修飾した定数も読まなかったので、影以外の信号でバッチの大きさが 2 以上の組も解析し、
+    /// SSDSpatialAccumulation.usf の <c>#error</c> に到達すると報告していた。
+    /// </remarks>
+    [Fact]
+    public void 整数を返す関数とクラスで修飾した定数で除かれる組を読む()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedIntegerFunction");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("ScreenSpaceDenoise.h", """
+                class IScreenSpaceDenoiser
+                {
+                public:
+                    static const int32 kMaxBatchSize = 4;
+                };
+                """),
+            ("ScreenSpaceDenoise.cpp", """
+                enum class ESignalProcessing
+                {
+                    ShadowVisibilityMask,
+                    Reflections,
+                    MAX,
+                };
+
+                static int32 SignalMaxBatchSize(ESignalProcessing SignalProcessing)
+                {
+                    if (SignalProcessing == ESignalProcessing::ShadowVisibilityMask)
+                    {
+                        return IScreenSpaceDenoiser::kMaxBatchSize;
+                    }
+                    else if (SignalProcessing == ESignalProcessing::Reflections)
+                    {
+                        return 1;
+                    }
+                    check(0);
+                    return 1;
+                }
+
+                class FSignalProcessingDim : SHADER_PERMUTATION_ENUM_CLASS("DIM_SIGNAL_PROCESSING", ESignalProcessing);
+                class FSignalBatchSizeDim : SHADER_PERMUTATION_RANGE_INT("DIM_SIGNAL_BATCH_SIZE", 1, IScreenSpaceDenoiser::kMaxBatchSize);
+
+                class FSSDSpatialAccumulationCS : public FGlobalShader
+                {
+                    using FPermutationDomain = TShaderPermutationDomain<FSignalProcessingDim, FSignalBatchSizeDim>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        ESignalProcessing SignalProcessing = PermutationVector.Get<FSignalProcessingDim>();
+                        if (PermutationVector.Get<FSignalBatchSizeDim>() > SignalMaxBatchSize(SignalProcessing))
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FSSDSpatialAccumulationCS, "/Engine/Private/ScreenSpaceDenoise/SSDSpatialAccumulation.usf", "MainCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass spatial = UnrealShaderClasses.Read(output)["FSSDSpatialAccumulationCS"];
+
+        Assert.Equal([1, 2, 3, 4], spatial.Permutations["DIM_SIGNAL_BATCH_SIZE"]!.Value.ToArray());
+
+        // 反射 (1) はバッチの大きさ 1 の組だけがコンパイルされる。影 (0) は 4 まで。
+        Assert.Contains(new KeyValuePair<string, string>("DIM_SIGNAL_BATCH_SIZE==2", "DIM_SIGNAL_PROCESSING==1"), spatial.Exclusions);
+        Assert.Contains(new KeyValuePair<string, string>("DIM_SIGNAL_BATCH_SIZE==4", "DIM_SIGNAL_PROCESSING==1"), spatial.Exclusions);
+        Assert.DoesNotContain(spatial.Exclusions, e => e.Value == "DIM_SIGNAL_PROCESSING==0" || e.Key == "DIM_SIGNAL_PROCESSING==0");
+    }
+
+    /// <summary>
+    /// 値の数をキャストした列挙のメンバーで書いた次元も、値を決めることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の MegaLights.cpp の <c>SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX)</c>。
+    /// 以前はキャストも列挙のメンバーも読まず、値が決まらなかった。MegaLightsSampling.usf の <c>#ifndef TILE_TYPE</c> の既定の値と合わせて、
+    /// <c>TILE_TYPE</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 値の数をキャストした列挙のメンバーで書いた次元も値を決める()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedCastEnumCount");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("MegaLights.cpp", """
+                namespace MegaLights
+                {
+                    enum class ETileType : uint8
+                    {
+                        SimpleShading = 0,
+                        ComplexShading = 1,
+                        SHADING_MAX = 2,
+
+                        Empty = 2,
+                        MAX = 3
+                    };
+                }
+
+                class FShadeLightSamplesCS : public FGlobalShader
+                {
+                    class FTileType : SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX);
+                    using FPermutationDomain = TShaderPermutationDomain<FTileType>;
+                };
+                IMPLEMENT_GLOBAL_SHADER(FShadeLightSamplesCS, "/Engine/Private/MegaLights/MegaLightsShading.usf", "ShadeLightSamplesCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass shading = UnrealShaderClasses.Read(output)["FShadeLightSamplesCS"];
+
+        Assert.Equal([0, 1], shading.Permutations["TILE_TYPE"]!.Value.ToArray());
+    }
+
+    /// <summary>
+    /// 同じ単位を登録したクラスの定義を合わせる。どのクラスでも同じ値なら定義し、違えば構成の軸にする。
+    /// </summary>
     [Fact]
     public void 同じ単位のクラスの定義を合わせる()
     {

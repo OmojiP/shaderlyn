@@ -336,9 +336,10 @@ public sealed class MacroHoistingTests
     }
 
     [Fact]
-    public void 初期化の要素を条件で足す形も宣言ごと複製する()
+    public void 初期化の要素を条件で足す形はその場で並べる()
     {
-        // 初期化の波括弧は文の途中にある。文の切れ目と見なすと、波括弧の内側しか複製できない。
+        // 初期化子の要素だけを書き分ける領域は、宣言を複製せず、要素に条件を付けて並べる (ConditionalRegionScanner.IsInitializerElementRegion)。
+        // 要素の個数は構成ごとに数える (ValueConversionAnalyzer)。以前は宣言ごと複製していた。
         PreprocessResult result = Preprocess(
             """
             float4 F()
@@ -356,7 +357,8 @@ public sealed class MacroHoistingTests
         string text = TextOf(result);
 
         Assert.Contains("float4 c = { 1 , 2 , 3 , 4 } ;", text, StringComparison.Ordinal);
-        Assert.Contains("float4 c = { 1 , 2 , 3 } ;", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("float4 c = { 1 , 2 , 3 } ;", text, StringComparison.Ordinal);
+        Assert.Equal(SymbolCondition.Symbol("_A", true), ConditionOf(result, "4"));
         Assert.DoesNotContain("_A", result.DeclinedBothBranchSymbols);
     }
 

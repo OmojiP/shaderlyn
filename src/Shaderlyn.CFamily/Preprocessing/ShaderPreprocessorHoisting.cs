@@ -43,10 +43,9 @@ internal sealed partial class ShaderPreprocessor
     /// <remarks>文にならなかった複製は取り消して、別の切れ目か単位ごとの複製で展開し直す。そのときに改めて判断する。取り消した試みの判断を残すと、展開し直した側では要らない並べ直しになる。</remarks>
     private readonly HashSet<string> _pendingHoistConflicts = new(StringComparer.Ordinal);
 
-    /// <summary>1 つの文で、定義の組み合わせごとに複製するマクロの、定義の条件の分け方の数の上限。同じ分け方のマクロは 1 つと数える。</summary>
-    private const int MaxHoistedMacrosPerUnit = 3;
-
-    /// <summary>組み合わせごとに複製するときの、複製の数の上限。成り立たない組み合わせは数えない。</summary>
+    /// <summary>
+    /// 組み合わせごとに複製するときの、複製の数の上限。成り立たない組み合わせは数えない。
+    /// </summary>
     /// <remarks>
     /// 1 つのマクロの上限 (<see cref="MaxHoistedBranches"/>) 以上にする。
     /// 2 通りのマクロを 2 つ使えば 4、3 つなら 8、4 通りのマクロを 2 つなら 16 になる。
@@ -81,6 +80,11 @@ internal sealed partial class ShaderPreprocessor
     /// 補えたなら、その構成を作ってもどの木にも新しいものは載らない。
     /// </remarks>
     private readonly List<DeferredCombination> _deferredCombinations = [];
+
+    /// <summary>
+    /// 巻き上げで補えるかもしれない領域の条件で読んだ、並べた分岐で定義したマクロ。補えなかった場合にだけ並べ直す (<see cref="NoteMergedMacroConditionUse"/>)。
+    /// </summary>
+    private readonly List<DeferredConflict> _deferredConflicts = [];
 
     /// <summary>定義ごとに複製した回数。</summary>
     private int _hoistedUnits;
@@ -156,6 +160,8 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
+        NoteClosedIfStatement(token);
+
         TokenSource source = CurrentSource;
 
         // 目印はこの記号の「次」である。まだ出力へ足していないので、どちらも 1 つ進める。
@@ -187,9 +193,21 @@ internal sealed partial class ShaderPreprocessor
             : null;
 
         // 書き換えの目印は、文のトークンをまだ出していないときだけ進める (指令をまたいでも消さない)。
+        // 並べない領域を開く指令をまたぐときは、またぐ前の目印も覚える (_rewriteAnchorBeforeFixed)。
+        // その領域の #else・#elif をまたいでも残す (前の分岐は読み飛ばして、何も出していない)。閉じる指令 (条件ブロックが減る) をまたいだら捨てる。
+        // 閉じた領域の通った分岐の記録 (_closedFixedBranches) は、目印を置くたびに捨てるので、残すと単位の中で両方の分岐を数える。
         if (_rewriteAnchor is { } rewrite ? rewrite.OutputIndex == _output.Count : _rewriteResumeOutput == _output.Count)
         {
+            RewriteAnchor? outer = _rewriteAnchorBeforeFixed is { } kept && kept.OutputIndex == _output.Count && _conditionals.Count >= _rewriteMoveDepth
+                ? kept
+                : _rewriteAnchor;
+            bool insideFixed = outer is { } start
+                               && _conditionals.Count > start.Depth
+                               && _conditionals.Skip(start.Depth).All(state => state is { Folded: false, KeptCondition: null });
+
             PlaceRewriteAnchor(_unitAnchor, resumeAt: _output.Count);
+            _rewriteAnchorBeforeFixed = insideFixed ? outer : null;
+            _rewriteMoveDepth = _conditionals.Count;
         }
     }
 
@@ -217,7 +235,39 @@ internal sealed partial class ShaderPreprocessor
         PlaceRewriteAnchor(_unitAnchor);
     }
 
-    /// <summary>条件によって中身が変わるマクロなら、その文を定義ごとに複製する。</summary>
+    /// <summary>
+    /// マクロの展開を読み終えてファイルへ戻ったとき、展開が文の切れ目で終わっていれば、ファイルの今の位置へ文の始まりの目印を置く。
+    /// </summary>
+    /// <remarks>
+    /// 展開から出た <c>;</c> と <c>{</c> では目印を置かない (<see cref="NoteUnitBoundary"/>。ファイルの位置が無い)。
+    /// 置かずにいると、<c>CBUFFER_START(UnityTerrain)</c> (<c>cbuffer UnityTerrain {</c> に展開する) の直後のメンバーは、
+    /// 条件で中身が変わるマクロを使用していても複製されない (HDRP の TerrainLitData.hlsl の <c>UNITY_TERRAIN_CB_VARS</c>。
+    /// _TERRAIN_8_LAYERS で書き分けたメンバーの並びを 1 通りで展開し、_TERRAIN_8_LAYERS を並べ直していた)。
+    /// <c>}</c> では置かない。初期化の波括弧を閉じたのかを、ここでは区別できない。
+    /// </remarks>
+    private void MoveUnitAnchorPastExpansion()
+    {
+        if (!IsHoistingEnabled
+            || _hoisting
+            || _sources.Count == 0
+            || !CurrentSource.IsFile
+            || IsSkipping
+            || _output.Count == 0
+            || _output[^1].Kind is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenBraceToken)
+            || _unitParenDepth != 0
+            || _unitBracketDepth != 0
+            || _unitInitializerDepth != 0)
+        {
+            return;
+        }
+
+        TokenSource source = CurrentSource;
+        _unitAnchor = (source, source.Index, _output.Count);
+    }
+
+    /// <summary>
+    /// 条件によって中身が変わるマクロなら、その文を定義ごとに複製する。
+    /// </summary>
     /// <returns>複製した場合は <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
@@ -240,9 +290,11 @@ internal sealed partial class ShaderPreprocessor
 
         ShaderSyntaxToken nameToken = PeekToken()!;
 
+        // 目印が並べない領域の指令で消えた単位は、その領域を通った分岐だけにして書き換えてから複製する (TryRewriteThroughFixedRegions)。
+        bool anchored = _unitAnchor is { } unitAnchor && ReferenceEquals(unitAnchor.Source, CurrentSource);
+
         if ((_conditionalMacros.Count == 0 && _headerDefinitions.RawCount == 0)
-            || _unitAnchor is not { } anchor
-            || !ReferenceEquals(anchor.Source, CurrentSource))
+            || (!anchored && !HasFixedRegionsAfterRewriteAnchor()))
         {
             return false;
         }
@@ -253,6 +305,13 @@ internal sealed partial class ShaderPreprocessor
         string? hoisted = GetHoistableDefinitions(nameToken.Text, anyCount: true) is not null
             ? nameToken.Text
             : FindHoistableThroughMacros(nameToken.Text) ?? FindHoistableInArguments(nameToken.Text);
+
+        // 条件ごとの定数のマクロ (どの定義も整数のリテラル 1 つ) は、文を複製せずにリテラルに残す (ConstantChoicesOf)。
+        // 複製すると、複製した宣言どうし (float w[3] と float w[5]) を同じ名前の別の宣言として扱い、値を見る判定 (配列の長さの比較) が抜ける。
+        if (hoisted is not null && _macros.TryGetValue(hoisted, out MacroDefinition? constant) && !ConstantChoicesOf(constant).IsDefault)
+        {
+            return false;
+        }
 
         // 並べた分岐の中の場合は、分岐の条件と同時に成り立つ定義だけを複製する。上限もその数と比較する。
         // 並べた分岐の中で取り込んだヘッダの中 (一番内側はインクルードガード) も、並べた分岐の中として範囲を区切る (IsInsideKeptBranch)。
@@ -267,6 +326,11 @@ internal sealed partial class ShaderPreprocessor
             || GetHoistableDefinitions(hoisted, checkCallForm: hoisted == nameToken.Text, within: enclosing) is not { } branches)
         {
             return false;
+        }
+
+        if (_unitAnchor is not { } anchor || !anchored)
+        {
+            return TryRewriteThroughFixedRegions();
         }
 
         ImmutableArray<int> candidates = [.. EnumerateUnitEnds(anchor.Source, anchor.SourceIndex)];
@@ -447,8 +511,33 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>巻き上げ対象の文で参照する複数のマクロについて、定義の組と出現条件を求める。</summary>
     /// <remarks>
-    /// 定義の条件を論理積で結合し、宣言制約により成立しない組を除く。
-    /// 条件の分け方や組み合わせ数の上限を超えるマクロだけを除外し、そのマクロは構成ごとの展開に回す。
+    /// <para>
+    /// <b>1 つの文に条件で中身の変わるマクロが 2 つあれば、定義の組み合わせごとに複製する。</b>
+    /// <code>
+    /// VTYPE n = SCALE * v;   // VTYPE は _NORMALMAP で、SCALE は _DETAIL で変わる
+    /// </code>
+    /// 1 つだけ複製すると、もう一方はどれか 1 つの構成の値で展開される。
+    /// そのシンボルは構成ごとの展開に回り、名前 (<c>_DetailScale</c>) と数値 (<c>1.0</c>) のように
+    /// 同じ位置が別の種類の式になると、木の対応が取れず CF0103 になっていた。
+    /// </para>
+    /// <para>
+    /// 組み合わせの条件は各定義の条件の論理積で、宣言の制約で成り立たない組み合わせは作らない。
+    /// </para>
+    /// <para>
+    /// <b>上限を超えるマクロだけを組み合わせから外す。</b>
+    /// 加えると組み合わせが <see cref="MaxHoistedCombinations"/> を超えるマクロは加えず、
+    /// 残りのマクロで組み合わせる (外したマクロは今までどおり構成ごとの展開に回る)。
+    /// 以前は 1 つでも超えると、きっかけのマクロだけを複製し、上限に収まるほかのマクロも構成ごとの展開に回していた
+    /// (Unreal の SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c>。
+    /// 条件の分け方が 4 つあり、<c>SignalOutput_UAVs_2</c>・<c>SignalOutput_UAVs_3</c> の定義の条件のシンボルを並べ直していた)。
+    /// </para>
+    /// <para>
+    /// <b>上限は、成り立つ組み合わせの数だけで比較する。</b>
+    /// 同じ領域で書き分けたマクロ (定義の条件の分け方が同じ) は、組み合わせても成り立つ組み合わせが増えない
+    /// (Unity の EntityLighting.hlsl は 1 つの <c>#if</c> で TEXTURE2D_LIGHTMAP_PARAM・LIGHTMAP_EXTRA_ARGS・SAMPLE_TEXTURE2D_LIGHTMAP などを書き分ける)。
+    /// 以前は分け方の数も 3 までに限り、HDRP の TerrainLit_Splatmap.hlsl の深度のパスの <c>SampleResults(0, blendMasks0.x);</c>
+    /// (<c>OVERRIDE_SPLAT_SAMPLER_NAME</c>・<c>sampler_Splat0</c>・_NORMALMAP・_MASKMAP の 4 つの分け方) で、_MASKMAP で書き分けたマクロを 1 通りで展開していた。
+    /// </para>
     /// </remarks>
     private List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> CombineWithOtherMacros(
         string hoisted,
@@ -466,24 +555,11 @@ internal sealed partial class ShaderPreprocessor
             return single;
         }
 
-        // 上限は、マクロの数ではなく定義の条件の分け方の数で比較する。同じ領域で書き分けたマクロは分け方が同じで、
-        // 組み合わせても成り立つ組み合わせは増えない。Unity の EntityLighting.hlsl は 1 つの #if で TEXTURE2D_LIGHTMAP_PARAM・
-        // LIGHTMAP_EXTRA_ARGS・SAMPLE_TEXTURE2D_LIGHTMAP などを書き分け、関数の仮引数と呼び出しで 3 つ以上を使う。
-        // マクロの数で比較すると、きっかけのマクロだけを複製し、残りを 1 通りで展開して DOTS_INSTANCING_ON を並べ直していた。
-        HashSet<string> partitions = new(StringComparer.Ordinal) { PartitionKey(branches.Select(b => b.Condition)) };
-
         List<(SymbolCondition Condition, ImmutableArray<(string Name, MacroDefinition? Definition)> Definitions)> combined = single;
 
         foreach (string other in others)
         {
             if (GetHoistableDefinitions(other, checkCallForm: false, within: enclosing) is not { } otherBranches)
-            {
-                continue;
-            }
-
-            string partition = PartitionKey(otherBranches.Select(b => b.Condition));
-
-            if (!partitions.Contains(partition) && partitions.Count >= MaxHoistedMacrosPerUnit)
             {
                 continue;
             }
@@ -510,18 +586,105 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            partitions.Add(partition);
             combined = next;
         }
 
         return combined;
     }
 
-    /// <summary>定義の条件の分け方を表す文字列を作る (<see cref="CombineWithOtherMacros"/>)。</summary>
-    /// <param name="conditions">定義ごとの条件。</param>
-    /// <returns>条件を並べ替えてつないだ文字列。分け方が同じなら同じ文字列になる。</returns>
-    private static string PartitionKey(IEnumerable<SymbolCondition> conditions)
-        => string.Join("\u0001", conditions.Select(c => c.ToString()).Order(StringComparer.Ordinal));
+    /// <summary>
+    /// 関数形式マクロの呼び出しで、本体の <c>##</c> が実引数をつないで作る名前を集める。
+    /// </summary>
+    /// <param name="macro">呼び出すマクロ。</param>
+    /// <param name="tokens">呼び出しを含むトークン列。</param>
+    /// <param name="open">呼び出しの開き括弧の位置。</param>
+    /// <returns>つないで作る識別子。1 つの識別子か数値ではない実引数や、マクロの名前の実引数をつなぐものは含めない。</returns>
+    /// <remarks>
+    /// <para>
+    /// 書かれた実引数のトークンをそのままつなぐ。FXC は展開した実引数をつなぐので (C の規則では展開しない)、
+    /// 実引数がマクロの名前の場合は、つないだ名前を決めずに含めない。
+    /// </para>
+    /// <para>
+    /// HDRP の LayeredLitData.hlsl は <c>#define ADD_IDX(Name) Name##0</c> と定義し、LitDataIndividualLayer.hlsl の
+    /// <c>ADD_IDX(_SmoothnessRemapMin)</c> から、DOTS_INSTANCING_ON で書き分けた <c>_SmoothnessRemapMin0</c> を作る。
+    /// 文に書かれた名前にも実引数にも書き分けたマクロが現れないので、見ないと文を複製せずに 1 通りで展開し、DOTS_INSTANCING_ON を並べ直していた。
+    /// </para>
+    /// </remarks>
+    private List<string> CollectPastedNames(MacroDefinition macro, ImmutableArray<ShaderSyntaxToken> tokens, int open)
+    {
+        List<string> names = [];
+        ImmutableArray<ShaderSyntaxToken> body = macro.Body;
+
+        if (!macro.IsFunctionLike || !body.Any(t => t.Kind == ShaderSyntaxKind.HashHashToken))
+        {
+            return names;
+        }
+
+        int index = open + 1;
+
+        if (ReadArgumentsFromList(tokens, ref index) is not { } arguments)
+        {
+            return names;
+        }
+
+        for (int i = 0; i + 2 < body.Length; i++)
+        {
+            if (body[i + 1].Kind != ShaderSyntaxKind.HashHashToken)
+            {
+                continue;
+            }
+
+            System.Text.StringBuilder text = new();
+            bool pastable = Append(body[i], text);
+
+            while (i + 2 < body.Length && body[i + 1].Kind == ShaderSyntaxKind.HashHashToken)
+            {
+                pastable &= Append(body[i + 2], text);
+                i += 2;
+            }
+
+            if (pastable && text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_'))
+            {
+                names.Add(text.ToString());
+            }
+        }
+
+        return names;
+
+        bool Append(ShaderSyntaxToken token, System.Text.StringBuilder text)
+        {
+            int parameter = token.Kind == ShaderSyntaxKind.IdentifierToken ? macro.Parameters.IndexOf(token.Text) : -1;
+
+            if (parameter < 0)
+            {
+                if (token.Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken
+                    && token.Text != MacroDefinition.VariadicArgumentName)
+                {
+                    text.Append(token.Text);
+                    return true;
+                }
+
+                return false;
+            }
+
+            ImmutableArray<ShaderSyntaxToken> argument = parameter < arguments.Length ? arguments[parameter] : [];
+
+            if (argument.IsEmpty)
+            {
+                return true;
+            }
+
+            if (argument.Length == 1
+                && argument[0].Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken
+                && !_macros.ContainsKey(argument[0].Text))
+            {
+                text.Append(argument[0].Text);
+                return true;
+            }
+
+            return false;
+        }
+    }
 
     /// <summary>文のトークンに現れる、条件で中身の変わるマクロを集める。本体を通して参照するものも含める。</summary>
     /// <param name="unit">文のトークン。</param>
@@ -535,8 +698,22 @@ internal sealed partial class ShaderPreprocessor
         {
             ShaderSyntaxToken token = unit[i];
 
-            if (token.Kind != ShaderSyntaxKind.IdentifierToken || !visited.Add(token.Text))
+            if (token.Kind != ShaderSyntaxKind.IdentifierToken)
             {
+                continue;
+            }
+
+            // 関数形式マクロは、呼び出しの形で書かれていなければ展開されない。
+            bool isCall = i + 1 < unit.Length && unit[i + 1].Kind == ShaderSyntaxKind.OpenParenToken;
+
+            if (!visited.Add(token.Text))
+            {
+                // 同じマクロでも、呼び出しごとにつなぐ実引数が違う (ADD_IDX(_SmoothnessRemapMin) と ADD_IDX(_SmoothnessRemapMax))。
+                if (isCall && _macros.TryGetValue(token.Text, out MacroDefinition? again) && again.IsFunctionLike)
+                {
+                    AddPasted(again, i + 1);
+                }
+
                 continue;
             }
 
@@ -547,15 +724,40 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            // 関数形式マクロは、呼び出しの形で書かれていなければ展開されない。
-            if (_macros.TryGetValue(token.Text, out MacroDefinition? macro)
-                && (!macro.IsFunctionLike || (i + 1 < unit.Length && unit[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)))
+            if (_macros.TryGetValue(token.Text, out MacroDefinition? macro) && (!macro.IsFunctionLike || isCall))
             {
+                if (macro.IsFunctionLike)
+                {
+                    AddPasted(macro, i + 1);
+                }
+
                 Walk(macro, depth: 1);
             }
         }
 
         return found;
+
+        // 本体の ## が実引数をつないで作る名前も、展開されて文に現れる (CollectPastedNames)。
+        void AddPasted(MacroDefinition macro, int open)
+        {
+            foreach (string pasted in CollectPastedNames(macro, unit, open))
+            {
+                if (!visited.Add(pasted))
+                {
+                    continue;
+                }
+
+                if (GetHoistableDefinitions(pasted, checkCallForm: false, anyCount: true) is { } definitions)
+                {
+                    found.Add(pasted);
+                    WalkDefinitions(definitions, depth: 1);
+                }
+                else if (_macros.TryGetValue(pasted, out MacroDefinition? inner))
+                {
+                    Walk(inner, depth: 1);
+                }
+            }
+        }
 
         void Walk(MacroDefinition macro, int depth)
         {
@@ -727,6 +929,9 @@ internal sealed partial class ShaderPreprocessor
                 .Where(d => !d.Condition.IsNever),
         ];
 
+        // どの記録も単独では「常に」でないか (下の「常に」の 1 つの定義の判定で使用する)。
+        bool covers = definitions.Count >= 2 && !definitions.Exists(d => d.Condition.IsAlways || d.Condition.IsUnknown);
+
         // 本体が同じ定義は、条件の論理和で 1 つの分岐にする。展開は同じトークン列になる。
         // Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、MANUAL_VERTEX_FETCH を頂点ファクトリの値ごとに同じ 1 と定義する。
         // 分けたままだと、値の数だけ分岐ができて複製の上限を超えていた。
@@ -750,7 +955,25 @@ internal sealed partial class ShaderPreprocessor
         // CONFIG_SIGNAL_PROCESSING を DIM_APPLY_DIFFUSE_INDIRECT の値ごとの領域 (並べない) でだけ定義し、並べた #if DIM_APPLY_DIFFUSE_INDIRECT の中で
         // 取り込む SSDSignalFramework.ush が #if CONFIG_SIGNAL_PROCESSING == … で関数の本体を書き分ける。定義ごとに条件を読むと、既定の木では
         // どの分岐も成り立たずに #error の分岐を通り、本体の無い関数が残って構文の誤りになった。
-        bool single = definitions.Count == 1 && (fromHeader || !inCondition);
+        // 並べた分岐で定義したマクロは、定義の条件がどの構成にも当てはまるので、#if の条件を読む場合も返す。
+        // HDRP の FinalPass.shader の #if ENABLE_ALPHA / #define FSR_ENABLE_ALPHA 1 と、FSRCommon.hlsl の #if FSR_ENABLE_ALPHA。返さないと、
+        // 条件をその場の値で読み、並べた分岐で定義したマクロを条件で使用したとして ENABLE_ALPHA を並べ直していた。
+        // 巻き上げで補えるかもしれない領域 (#define だけの領域) で定義したマクロも返す。並べた分岐の中では、外側の条件の下で値の決まる条件は
+        // 構成によらない条件として読む (DecideUnderEnclosing) ので、上の CONFIG_SIGNAL_PROCESSING も #if DIM_APPLY_DIFFUSE_INDIRECT の中では分岐が決まる。
+        // 同じファイルは SIGNAL_ARRAY_SIZE をどの値でも 1 と定義し、SSDSignalBufferEncoding.ush が #if … && SIGNAL_ARRAY_SIZE >= 2 / else if (…) と書く。
+        // 返さないと条件を読めずにその領域を並べず、後ろの else if で始まる領域も並べられず、DIM_APPLY_DIFFUSE_INDIRECT を並べ直していた。
+        bool single = definitions.Count == 1 && (fromHeader || !inCondition || _mergedMacros.ContainsKey(name) || _hoistableMacros.Contains(name));
+
+        // 条件を読む場合は、どの構成でも同じ本体の 1 つの定義 (条件が「常に」) も返す。条件は 1 通りに決まる。
+        // Unreal の SSDTemporalAccumulation.usf は CONFIG_SIGNAL_OUTPUT_TEXTURE_TYPE を信号の種類 0 の分岐でだけ SIGNAL_TEXTURE_TYPE_FLOAT4 と定義し、
+        // 取り込む SSDSignalBufferEncoding.ush が #ifndef で同じ値を与えるので、記録をまとめると「常に」の 1 つの定義になる。
+        // どの構成でもその定義なら、今のマクロ表 (既定の構成) の定義とも同じである。違えば記録の条件が実際より広い (IsSameAsCurrent)。
+        // 別々の条件の記録を合わせて「常に」になった場合に限る。1 つの記録が「常に」なのは、条件付きでない定義か、経路の条件を読んでいない定義である
+        // (以前どおり返さない。返すと HDRP の TerrainLit.shader で GBUFFERMATERIAL_COUNT などの読み方が変わり、CF0103 が増えた)。
+        if (inCondition && covers && definitions is [{ Condition.IsAlways: true } always] && IsSameAsCurrent(name, always.Definition))
+        {
+            return [(always.Condition, always.Definition)];
+        }
 
         if ((definitions.Count < 2 && !single)
             || definitions.Any(d => d.Condition.IsUnknown || d.Condition.IsAlways)
@@ -789,9 +1012,16 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
+        // 条件を読む場合は、どの構成も覆う 1 つの分岐も返す。どの定義も同じ本体なら、条件は定義ごとに読むまでもなく 1 通りに決まる。
+        // Unreal の SSDSpatialAccumulation.usf は CONFIG_SIGNAL_OUTPUT_TEXTURE_TYPE を信号の種類と段階の分岐で同じ SIGNAL_TEXTURE_TYPE_FLOAT4 に定義し、
+        // 取り込む SSDSignalBufferEncoding.ush が #ifndef で同じ既定の値を与え、#if CONFIG_SIGNAL_OUTPUT_TEXTURE_TYPE == SIGNAL_TEXTURE_TYPE_FLOAT4 で関数の本体を書き分ける。
+        // 以前は 1 つの分岐を返さずに条件を読めず、その中の領域をどれも並べられなかった (OuterNotMerged)。
         if (within is not { } enclosing)
         {
-            return branches.Count >= 2 && (anyCount || branches.Count <= MaxHoistedBranches) ? branches : null;
+            return (branches.Count >= 2 || (inCondition && branches is [(_, { } only)] && IsSameAsCurrent(name, only)))
+                   && (anyCount || branches.Count <= MaxHoistedBranches)
+                ? branches
+                : null;
         }
 
         // 分岐の条件の下で 1 つの定義しか成り立たなくても複製する。マクロ表には既定の構成の定義が入っており、その定義とは限らない。
@@ -803,7 +1033,22 @@ internal sealed partial class ShaderPreprocessor
         return live.Count >= (enclosing.IsAlways ? 2 : 1) && live.Count <= MaxHoistedBranches ? live : null;
     }
 
-    /// <summary>取り込んだヘッダが並べた分岐で書き分けたマクロの定義を、複製に使用する形で返す。</summary>
+    /// <summary>条件を読むときに、どの構成も覆う 1 つの定義として返す定義が、今のマクロ表の定義と同じかを判定する (<see cref="GetHoistableDefinitions"/>)。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="definition">記録の定義。</param>
+    /// <returns>同じ本体の場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 経路の条件は、シンボルを含まない条件や読めない条件を含まない。そうした分岐の定義の記録は、条件が実際より広い
+    /// (Unreal の HairStrandsForwardRaster.usf の <c>#if !SHADER_RASTERCOMPUTE_DEBUG &amp;&amp; … &amp;&amp; !SHADER_RASTERCOMPUTE_DEPTH_GRID</c> の中の
+    /// <c>#define SHADER_RASTERCOMPUTE_RASTER 1</c> は、その分岐を通らないクラスでも「常に」の条件で記録される)。
+    /// 広い条件の和は、実際には定義の無い構成まで覆うことがある。どの構成でもその定義なら、既定の構成のマクロ表の定義とも同じはずなので、それを確かめる。
+    /// </remarks>
+    private bool IsSameAsCurrent(string name, MacroDefinition definition)
+        => _macros.TryGetValue(name, out MacroDefinition? current) && IsSameDefinition(name, definition, current);
+
+    /// <summary>
+    /// 取り込んだヘッダが並べた分岐で書き分けたマクロの定義を、複製に使用する形で返す。
+    /// </summary>
     /// <param name="name">マクロの名前。</param>
     /// <returns>条件付きの定義。複製に使用できない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -858,11 +1103,14 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>マクロの本体を通して参照している、条件で中身の変わるマクロを探す。</summary>
     /// <param name="name">文に書かれたマクロの名前。</param>
-    /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
+    /// <returns>参照しているマクロ。2 つ以上ある場合は、本体に先に現れるもの。存在しない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// 1 つの文で複製できるのは 1 つのマクロだけである。
-    /// 2 つ以上を参照していれば、組ごとに複製することになる。そこまではしない。
+    /// <b>2 つ以上を参照していれば、最初のものを複製のきっかけにする。</b>
+    /// ほかは組み合わせの複製に加わる (<see cref="CombineWithOtherMacros"/>)。
+    /// 以前は 1 つだけの場合に限って複製し、HDRP の TerrainLit_Splatmap.hlsl の <c>SampleResults(0, blendMasks0.x);</c>
+    /// (本体が、_NORMALMAP で書き分けた <c>SampleNormal</c> と _MASKMAP で書き分けた <c>SampleMasks</c> を使用する) を 1 通りで展開し、
+    /// _NORMALMAP と _MASKMAP を並べ直していた。
     /// </para>
     /// <para>
     /// 関数形式マクロは、呼び出しの形で書かれていなければ展開されないので探さない。
@@ -900,6 +1148,14 @@ internal sealed partial class ShaderPreprocessor
             || tokens[open].Kind != ShaderSyntaxKind.OpenParenToken)
         {
             return null;
+        }
+
+        foreach (string pasted in CollectPastedNames(macro, tokens, open))
+        {
+            if (GetHoistableDefinitions(pasted, checkCallForm: false, anyCount: true) is not null)
+            {
+                return pasted;
+            }
         }
 
         int depth = 0;
@@ -944,7 +1200,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="name">文に書かれたマクロの名前。</param>
     /// <param name="outer">その定義。</param>
     /// <param name="anyCount">定義の数を複製の上限と比較しないかどうか (<see cref="GetHoistableDefinitions"/>)。</param>
-    /// <returns>参照しているマクロ。存在しないか、2 つ以上ある場合は <see langword="null"/>。</returns>
+    /// <returns>参照しているマクロ。2 つ以上ある場合は、本体に先に現れるもの。存在しない場合は <see langword="null"/>。</returns>
     private string? FindHoistableInBody(string name, MacroDefinition outer, bool anyCount = false)
     {
         Dictionary<MacroDefinition, string?> lookups = anyCount ? _hoistLookupsAnyCount : _hoistLookups;
@@ -955,11 +1211,11 @@ internal sealed partial class ShaderPreprocessor
         }
 
         HashSet<string> visited = new(StringComparer.Ordinal) { name };
-        HashSet<string> found = new(StringComparer.Ordinal);
+        List<string> found = [];
 
         Walk(outer, depth: 1);
 
-        string? result = found.Count == 1 ? found.First() : null;
+        string? result = found.Count > 0 ? found[0] : null;
         lookups[outer] = result;
 
         return result;
@@ -992,8 +1248,32 @@ internal sealed partial class ShaderPreprocessor
 
     /// <summary>巻き上げる文の終端候補を、近い順に列挙する。</summary>
     /// <remarks>
-    /// マクロが括弧やセミコロンを生成するため、実際の終端は展開後の構文解析で決める。
-    /// マクロ自体で文が閉じる場合に備え、指令や外側のブロックを閉じる波括弧の直前も候補にする。指令は複製しない。
+    /// <para>
+    /// <b>ここで決めるのは候補までである。</b>
+    /// 展開前のトークンにはマクロ名しか無く、記号を数えても本当の切れ目は分からない。
+    /// <c>#define BEGIN struct Foo \{</c> のように、マクロが括弧や <c>;</c> を作ることがあるためである。
+    /// どれが本当の切れ目かは、展開してから構文解析に決めさせる
+    /// (<see cref="TryHoistConditionalMacro"/>)。
+    /// </para>
+    /// <para>
+    /// 括弧の釣り合いを見ているのは、当たりやすい順に並べるためである。
+    /// 最初の候補が当たれば展開は 1 回で済む。
+    /// </para>
+    /// <para>
+    /// 間に指令があれば、そこで打ち切る。複製すると指令まで 2 度処理することになる。
+    /// </para>
+    /// <para>
+    /// <b>マクロ自身が文を閉じていることがある。</b>
+    /// <c>if (v &gt; 0) BODY</c> の <c>BODY</c> が <c>{ v = 1; }</c> や <c>v = 2;</c> なら、
+    /// 文は <c>BODY</c> で終わっており、展開前のトークンには <c>;</c> も <c>}</c> も無い。
+    /// 指令の手前と、外側のブロックを閉じる <c>}</c> の手前も候補にする。
+    /// 入れなければ、後ろに <c>#ifdef</c> が続くだけで候補が無くなり、複製を諦めていた。
+    /// </para>
+    /// <para>
+    /// <b>文の後ろに <c>else</c> が続くときは、<c>if</c> の文がまだ続いている</b> (関数の頭の書き換えの <see cref="FindRewriteUnitEnd"/> と同じ)。
+    /// Unreal の DOFBokehLUT.usf は <c>if (BOKEH_SHAPE == BOKEH_SHAPE_CIRCLE) { … } else if (BOKEH_SHAPE == BOKEH_SHAPE_STRAIGHT_BLADES) { … }</c> と書く。
+    /// 以前は最初の <c>}</c> で切り、<c>else</c> から後ろを 1 通りで展開して、<c>DIM_ROUND_BLADES</c> の値ごとの木を作っていた。
+    /// </para>
     /// </remarks>
     private static IEnumerable<int> EnumerateUnitEnds(TokenSource source, int start)
     {
@@ -1057,7 +1337,7 @@ internal sealed partial class ShaderPreprocessor
                     break;
             }
 
-            if (!boundary)
+            if (!boundary || (i + 1 < source.Tokens.Length && source.Tokens[i + 1].Text == "else"))
             {
                 continue;
             }
@@ -1179,19 +1459,46 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>マクロがコードとして展開されたことを、巻き上げで補えたかどうかと合わせて覚える。</summary>
     /// <param name="name">展開したマクロの名前。</param>
     /// <remarks>
-    /// 複製できたと数えるのは、定義別に複製中のマクロ自身の展開。
-    /// 全構成で同じ定義も失敗扱いから除く。
-    /// 取り込みのキャッシュには対象かどうかにかかわらず名前を記録し、再適用時の状態で判定する (<see cref="ReplayHoistableDeclines"/>)。
+    /// <para>
+    /// 定義ごとに複製している最中の、そのマクロ自身の展開だけが補えた展開である。
+    /// 複製を諦めて 1 通りで展開したもの、別のマクロの本体や取り込んだヘッダの中で展開されたもの、
+    /// 同じ文で別のマクロを複製している最中の展開は、どれか 1 つの構成の値でしかない。
+    /// </para>
+    /// <para>
+    /// <b>どの構成でも同じ定義になるマクロの展開は、補えた展開と同じく数えない。</b>
+    /// Unreal の TemporalAA.usf は、<c>AA_MANUALLY_CLAMP_HISTORY_UV</c> を <c>TAA_PASS_CONFIG</c> のどの値の分岐でも <c>1</c> と定義する。
+    /// 以前は、それを書き分けた領域 (ほかのマクロも書き分けている) を補えなかったと数え、パスの種類を構成ごとに展開していた。
+    /// </para>
+    /// <para>
+    /// <b>使用する位置の条件の下で定義が 1 つに決まり、それがマクロ表の定義なら、その展開も補えた展開と同じく数えない。</b>
+    /// 使用する位置の条件は、並べた分岐の条件と、複製している最中なら複製の条件である (並べ直しの判断の <see cref="NoteMergedMacroUse"/> と同じ)。
+    /// Unreal の DOFSetup.usf は <c>#if DIM_OUTPUT_RES_DIVISOR == 0</c> で <c>GROUP_BORDER_SIZE</c> を書き分け、
+    /// 同じ条件の分岐の中の <c>[numthreads(GROUP_BORDER_SIZE, GROUP_BORDER_SIZE, 1)]</c> で使用する。
+    /// 以前は補えなかったと数え、<c>DIM_OUTPUT_RES_DIVISOR</c> の値ごとの木を作っていた。
+    /// </para>
+    /// <para>
+    /// 取り込みの結果を使い回すときのために、補える対象かによらず名前を記録する。
+    /// 使い回す時点で補える対象になっていれば、そのとき数える (<see cref="ReplayHoistableDeclines"/>)。
+    /// 使用する位置で定義が決まった展開も記録する。使い回す位置の条件は違うことがある。
+    /// </para>
     /// </remarks>
-    private void NoteUnhoistedExpansion(string name)
+    /// <param name="atExpansion">展開したその場で呼んでいるか。条件を読むときや、使い回したときは <see langword="false"/> で、使用する位置の条件で定義を決めない。</param>
+    private void NoteUnhoistedExpansion(string name, bool atExpansion = false)
     {
         if ((_hoisting && _hoistingMacros.Contains(name)) || IsUnitHoisting(name) || (_expandingCondition && _choosingRecordedBranch))
         {
             return;
         }
 
+        // 条件ごとの定数のマクロとして残す展開は、値を構成ごとに判定するので、どの構成の展開としても正しい (ConstantChoicesOf)。
+        // 使い回した取り込みでも同じ判断になる (取り込みの結果を使い回す鍵は、マクロ表と設定が同じこと)。記録もしない。
+        if (_constantExpansion == name)
+        {
+            return;
+        }
+
         // どの構成でも同じ定義になるマクロの展開は、どの構成の展開としても正しい (IsSameInEveryConfiguration)。
-        if (_hoistableMacros.Contains(name) && !IsSameInEveryConfiguration(name))
+        if (_hoistableMacros.Contains(name) && !IsSameInEveryConfiguration(name) && !(atExpansion && IsDeterminedAtUse(name)))
         {
             _unhoistedMacros.Add(name);
         }
@@ -1202,7 +1509,18 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary>使い回した取り込みの結果から、巻き上げで補えたかの判断に使う記録を当て直す。</summary>
+    /// <summary>使用する位置の条件の下で、マクロの定義が 1 つに決まり、それが今のマクロ表の定義かを判定する (<see cref="NoteUnhoistedExpansion"/>)。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>決まれば <see langword="true"/>。</returns>
+    private bool IsDeterminedAtUse(string name)
+    {
+        SymbolCondition where = _hoisting ? CurrentCondition.And(_hoistingCondition) : CurrentCondition;
+        return IsDeterminedWithin(name, where) && !DependsOnUnmergedChoice(name, where);
+    }
+
+    /// <summary>
+    /// 使い回した取り込みの結果から、巻き上げで補えたかの判断に使う記録を当て直す。
+    /// </summary>
     /// <param name="expansion">使い回した展開結果。</param>
     /// <remarks>
     /// 補えるかもしれない理由で並べなかったシンボルを先に足し、その後で巻き上げ以外の展開を数える。
@@ -1226,6 +1544,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         _deferredCombinations.AddRange(expansion.DeferredCombinations);
+        _deferredConflicts.AddRange(expansion.DeferredConflicts);
 
         if (_recordings.Count > 0)
         {
@@ -1234,6 +1553,7 @@ internal sealed partial class ShaderPreprocessor
                 recording.FirmDeclines.UnionWith(expansion.FirmDeclines);
                 recording.UnhoistedExpansions.UnionWith(expansion.UnhoistedExpansions);
                 recording.DeferredCombinations.AddRange(expansion.DeferredCombinations);
+                recording.DeferredConflicts.AddRange(expansion.DeferredConflicts);
             });
         }
     }
@@ -1273,6 +1593,15 @@ internal sealed partial class ShaderPreprocessor
             if (!symbols.All(restored.Contains))
             {
                 AddRequiredCombination(combination, directive);
+            }
+        }
+
+        // 補えなかった領域の条件が読んだ、並べた分岐のマクロは、並べ直す (NoteMergedMacroConditionUse)。
+        foreach ((ImmutableArray<string> regionSymbols, ImmutableArray<string> conflicts) in _deferredConflicts)
+        {
+            if (!regionSymbols.All(restored.Contains))
+            {
+                _mergedMacroConflicts.UnionWith(conflicts);
             }
         }
     }

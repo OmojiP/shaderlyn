@@ -339,7 +339,7 @@ internal sealed partial class ShaderPreprocessor
 
                 bool choosing = kept is null && !isStatic && !skipped;
                 _evaluatingKeptCondition = kept is not null || skipped || readValue is not null;
-                _choosingRecordedBranch = kept is null && WillRecordDefinitions(directiveToken);
+                _choosingRecordedBranch = kept is null && (WillRecordDefinitions(directiveToken) || RecordsDefinitionsByPath(line, directiveToken, directiveToken));
                 bool taken = EvaluateUnmergedCondition(line, choosing, directiveToken);
                 _evaluatingKeptCondition = false;
                 _choosingRecordedBranch = false;
@@ -351,7 +351,7 @@ internal sealed partial class ShaderPreprocessor
 
                 if (choosing)
                 {
-                    NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line));
+                    NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line), directiveToken);
                 }
 
                 BeginConditional(directiveToken, taken, kept);
@@ -377,27 +377,57 @@ internal sealed partial class ShaderPreprocessor
                         ? SymbolOrDefinition(symbol)
                         : GetDefinedCondition(symbol);
 
-                if (defined is { } present
+                // 並べた分岐の中で、外側の条件の下では値が決まる条件 (DecideUnderEnclosing)。#if と同じく、構成によらない条件として扱う。
+                // 扱わないと、複製した単位の中の #ifdef OUTPUT_SPLIT_LIGHTING (複製の条件で決まる) が構成で変わる領域のまま残り、
+                // その中の領域を外側を並べていない (OuterNotMerged) として並べなかった (HDRP の ShaderPassForward.hlsl の Frag)。
+                // 並べた分岐で定義したマクロの定義の条件が、囲む条件の下で「常に」「決して」なら、それで決まっている (複製の中の #ifdef OUTPUT_SPLIT_LIGHTING)。
+                // 並べなかった領域で定義したマクロの「常に」は、この構成の記録でしかないので使用しない (ReferencesValueOnlyMacro)。
+                // キーワードも、ファイルが無条件に #define するなら「常に」である (HDRP の LayeredLit.shader の #ifndef SHADER_STAGE_FRAGMENT / #define USE_FPTL_LIGHTLIST)。
+                // 決めないと、LightLoopDef.hlsl の #ifdef USE_FPTL_LIGHTLIST を構成で変わる連なりとし、続く #elif defined(USE_CLUSTERED_LIGHTLIST) を並べなかった (FollowsUnmergedBranch)。
+                bool? enclosed = defined is { } decidable
+                    ? decidable is { IsAlways: true } or { IsNever: true }
+                      && (_mergedMacros.ContainsKey(symbol!) || (_options.BothBranchSymbols.Contains(symbol!) && !IsConditionallyDefined(symbol!)))
+                      && !IsSkipping
+                        ? decidable.IsAlways == expectDefined
+                        : DecideUnderEnclosing(expectDefined ? decidable : decidable.Negate())
+                    : null;
+
+                if (enclosed is null
+                    && defined is { } present
                     && (TryHoistRegion(directiveToken, expectDefined ? present : present.Negate())
                         || TryRewriteEnclosingUnit(directiveToken, CurrentSource.Index, expectDefined ? present : present.Negate())))
                 {
                     break;
                 }
 
-                _conditionReadsMergedMacro = symbol is not null && IsConfigurationDependentMergedMacro(symbol);
-                SymbolCondition? kept = ChooseKeptCondition(symbol, expectDefined, directiveToken);
+                _conditionReadsMergedMacro = enclosed is null && symbol is not null && IsConfigurationDependentMergedMacro(symbol);
+                SymbolCondition? kept = enclosed is not null ? null : ChooseKeptCondition(symbol, expectDefined, directiveToken);
                 _conditionReadsMergedMacro = false;
 
+                // どの構成でも同じ分岐を通るので、定義の条件のシンボルは構成ごとに展開し直さなくてよい (#if の AddStaticLineSymbols と同じ)。
+                if (enclosed is { } decided)
+                {
+                    if (!IsSkipping)
+                    {
+                        value = decided;
+                    }
+
+                    foreach (string decidedSymbol in defined!.Value.EnumerateSymbols())
+                    {
+                        AddMergedSymbols(SymbolCondition.Symbol(decidedSymbol));
+                    }
+                }
+
                 // 並べなかった #ifdef が並べた分岐で定義したマクロを見るなら、分岐はマクロ表ではなく、定義の条件で選ぶ (ChooseByDefinitionCondition)。
-                // 選べたら、そのシンボルを並べ直さなくてよい。
+                // 選べたら、そのシンボルを並べ直さなくてよい。巻き上げで補う領域で定義したマクロも同じである (IsChosenByDefinitionCondition)。
                 bool chosenByDefinition = false;
 
                 if (kept is null
+                    && enclosed is null
                     && symbol is not null
                     && defined is { } definedCondition
                     && !IsSkipping
-                    && _mergedMacros.ContainsKey(symbol)
-                    && !IsSameInEveryConfiguration(symbol)
+                    && IsChosenByDefinitionCondition(symbol)
                     && ChooseByDefinitionCondition(definedCondition, directiveToken) is { } isDefined)
                 {
                     value = isDefined == expectDefined;
@@ -427,7 +457,8 @@ internal sealed partial class ShaderPreprocessor
                 // (Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush の #ifndef SHADERLYN_VERTEX_FACTORY)。
                 // 値だけが構成で変わるマクロ (どの構成でも定義されている) も同じである (HDRP の MaterialGBufferMacros.hlsl の #ifdef GBUFFERMATERIAL_COUNT)。
                 _conditionals[^1].IsConfigurationDependent = symbol is null
-                                                             || (IsConfigurationDependentName(symbol)
+                                                             || (enclosed is null
+                                                                 && IsConfigurationDependentName(symbol)
                                                                  && !_options.ValueSymbols.ContainsKey(symbol)
                                                                  && !IsDefinedInEveryConfiguration(symbol));
 
@@ -439,9 +470,10 @@ internal sealed partial class ShaderPreprocessor
                     // 外側と合わせて決して成り立たない分岐 (並べた分岐の条件が空になる) は、並べなかったのではない。どの構成でも通らないので、並べ直す必要も無い。
                     // 数えると、HDRP の VaryingMesh.hlsl を !WRITE_NORMAL_BUFFER の分岐で読むときの #ifdef VARYINGS_NEED_TEXCOORD1 (WRITE_NORMAL_BUFFER のときだけ定義される) のために、
                     // WRITE_NORMAL_BUFFER 全体を並べ直していた。
-                    if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping && !_conditionals[^1].IsImpossibleBranch && !chosenByDefinition)
+                    if (_conditionals[^1].KeptCondition is null && !_conditionals[^1].IsParentSkipping && !_conditionals[^1].IsImpossibleBranch && !chosenByDefinition && enclosed is null)
                     {
                         NoteMergedMacroConditionUse([symbol]);
+                        NoteUnhoistedConditionRead(symbol, directiveToken);
                     }
                 }
                 else
@@ -619,13 +651,16 @@ internal sealed partial class ShaderPreprocessor
                     hoistable);
             }
 
-            _evaluatingKeptCondition = state.IsParentSkipping;
-            _choosingRecordedBranch = neverTrue || state.RecordsDefinitions;
-            bool condition = EvaluateUnmergedCondition(line, !state.IsParentSkipping, directiveToken);
+            // 到達しない #elif (前の分岐が囲む条件から成り立つと決まった) と、どの構成でも成り立たない #elif の条件は、分岐を選ぶのに使用しない。
+            // 並べた分岐で定義したマクロを使用したと数えると、Unreal の SSDSignalBufferEncoding.ush の
+            // #if CONFIG_SIGNAL_INPUT_TEXTURE_TYPE == SIGNAL_TEXTURE_TYPE_UINT1 / #elif … UINT2 / #elif … UINT3 の後ろの #elif で、その定義の条件のシンボルを並べ直した。
+            _evaluatingKeptCondition = state.IsParentSkipping || neverTrue;
+            _choosingRecordedBranch = neverTrue || state.RecordsDefinitions || RecordsDefinitionsByPath(line, directiveToken, state.Directive);
+            bool condition = EvaluateUnmergedCondition(line, !state.IsParentSkipping && !neverTrue, directiveToken);
             _evaluatingKeptCondition = false;
             _choosingRecordedBranch = false;
 
-            if (!state.IsParentSkipping)
+            if (!state.IsParentSkipping && !neverTrue)
             {
                 NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line));
             }
@@ -733,8 +768,56 @@ internal sealed partial class ShaderPreprocessor
         => (_conditionals.Count > 0 && _conditionals[^1].RecordsDefinitions && !ReferenceEquals(_conditionals[^1].Directive, directive))
            || (_hoistableRegionMacros.ContainsKey(directive) && !IsInRootFile(directive));
 
-    /// <summary>最初の有効候補が <c>#elif</c> の場合に、巻き上げ用のヘッダ定義の記録を開始する。</summary>
-    /// <remarks>後続分岐や記録中止の処理を共有できるよう、巻き上げ候補を元の <c>#if</c> にも登録する。</remarks>
+    /// <summary>
+    /// 解析しているファイルの、巻き上げで補えるかもしれない領域 (<c>#define</c> しか無い領域) で、定義を経路の条件で記録できるかを判定する。
+    /// </summary>
+    /// <param name="line">分岐の条件式の行。</param>
+    /// <param name="directive">分岐の指令名のトークン。</param>
+    /// <param name="region">領域を始めた指令名のトークン (<see cref="_hoistableRegionMacros"/> の鍵)。</param>
+    /// <returns>
+    /// その領域か囲む領域が巻き上げで補えるかもしれない領域で、この分岐と囲む分岐の経路の条件を読めて、定義をその条件で記録するなら <see langword="true"/>。
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>解析しているファイルの定義は、選んだ分岐によらず経路の条件で記録する</b> (<see cref="RecordConditionalDefinition"/>)。
+    /// 経路の条件を読めれば、どの分岐の定義も正しい条件で残る。分岐を選ぶために条件でマクロの値を読んでも、その読み取りは構成ごとの展開ではない
+    /// (ヘッダの領域で、定義の条件で記録する場合 (<see cref="WillRecordDefinitions"/>) と同じ)。
+    /// </para>
+    /// <para>
+    /// Unreal の SSRTDiffuseIndirect.usf は <c>#if QUALITY == 1</c> / <c>#define CONFIG_RAY_COUNT 4</c> / … のあとに
+    /// <c>#if CONFIG_RAY_COUNT == 4</c> / <c>#define TILE_PIXEL_SIZE_X 8</c> / … と書く。以前は後ろの条件で <c>CONFIG_RAY_COUNT</c> を読んだことを
+    /// 補えなかった使用と数え、<c>QUALITY</c> の値ごとの木を作っていた。
+    /// </para>
+    /// <para>
+    /// 補えるかもしれない領域の中の、入れ子の条件も同じである (SSDSpatialAccumulation.usf の <c>#if DIM_SIGNAL_PROCESSING == …</c> の中の
+    /// <c>#if defined(CONFIG_OUTPUT_MODE) &amp;&amp; CONFIG_OUTPUT_MODE == OUTPUT_MODE_DRB</c>)。
+    /// </para>
+    /// </remarks>
+    private bool RecordsDefinitionsByPath(ImmutableArray<ShaderSyntaxToken> line, ShaderSyntaxToken directive, ShaderSyntaxToken region)
+        => IsInRootFile(region)
+           && (_hoistableRegionMacros.ContainsKey(region) || _conditionals.Exists(state => _hoistableRegionMacros.ContainsKey(state.Directive) && IsInRootFile(state.Directive)))
+           && !_conditionals.Exists(state => state.IsPathUnreadable)
+           && TryReadPathCondition(line, directive) is { IsUnknown: false };
+
+    /// <summary>
+    /// <c>#elif</c> から並べるかを決めた連なりが巻き上げで補えるかもしれない領域なら、その分岐からヘッダの定義を記録し始める。
+    /// </summary>
+    /// <param name="state">対象の条件ブロック。</param>
+    /// <param name="directive">並べるかを決めた <c>#elif</c> の指令名のトークン。</param>
+    /// <remarks>
+    /// <para>
+    /// <b>補えるかもしれない領域は、並べるかを決めた指令のトークンで覚える</b> (<see cref="ChooseKeptCondition(SymbolCondition?, ShaderSyntaxToken, int?)"/>)。
+    /// 定義を記録するかは連なりの <c>#if</c> のトークンで決める (<see cref="EnterDefinitionBranch"/>) ので、<c>#elif</c> から決めた連なりは記録せず、
+    /// 使用する文を複製できなかった。
+    /// HDRP の Lit.hlsl は <c>#if defined(RENDERING_LAYERS) &amp;&amp; defined(SHADOWS_SHADOWMASK)</c> / <c>#elif defined(RENDERING_LAYERS)</c> /
+    /// <c>#elif defined(SHADOWS_SHADOWMASK)</c> で <c>OUT_GBUFFER_SHADOWMASK</c> を書き分ける。<c>RENDERING_LAYERS</c> を宣言しないパスでは 3 つ目の分岐から決まり、
+    /// <c>#ifdef SHADOWS_SHADOWMASK</c> の中の使用 (CallsConfigurationDependentMacro) で <c>SHADOWS_SHADOWMASK</c> を並べなかった。
+    /// </para>
+    /// <para>
+    /// 前の分岐はどれも構成によらず外れている (<see cref="CanStartFoldingAtElif"/>) ので、その中の定義はどの構成でも有効にならない。この分岐から記録すれば足りる。
+    /// 連なりの <c>#if</c> のトークンでも覚え、後ろの <c>#elif</c> と、定義の条件を読めなかったときの扱い (<see cref="AbandonDefinitionRecording"/>) を <c>#if</c> から決めた連なりと同じにする。
+    /// </para>
+    /// </remarks>
     private void BeginDefinitionRecordingAtElif(ConditionalState state, ShaderSyntaxToken directive)
     {
         if (state.RecordsDefinitions
@@ -774,7 +857,12 @@ internal sealed partial class ShaderPreprocessor
         SymbolCondition read)
     {
         int enclosing = _conditionals.Count - 1;
-        bool isStatic = !read.EnumerateSymbols().Any() && !ReferencesValueOnlyMacro(line);
+
+        // 並べた分岐の中で、外側の条件の下では値が決まる条件は、#if と同じく構成によらない条件として扱う (DecideUnderEnclosing)。
+        // 扱わないと、#if SP == 0 (囲む条件の下では成り立たない) に続く #elif SP == 6 を構成で変わる最初の分岐として並べようとし、
+        // 関数の本体を書き分ける形なので並べられず、SP を定義する条件のシンボルの値ごとの木を作った。
+        bool? enclosed = DecideUnderEnclosing(read);
+        bool isStatic = enclosed is not null || (!read.EnumerateSymbols().Any() && !ReferencesValueOnlyMacro(line));
         _conditionReadsMergedMacro = ReadsConfigurationDependentMergedMacro(line);
         SymbolCondition? kept = isStatic ? null : ChooseKeptCondition(read, directive, enclosing);
         _conditionReadsMergedMacro = false;
@@ -791,14 +879,20 @@ internal sealed partial class ShaderPreprocessor
                 : null;
 
             DeclineBothBranchSymbolsIn(line, directive, null, enclosing, hoistable);
-            NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+            NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text), directive);
         }
 
-        _evaluatingKeptCondition = kept is not null;
-        _choosingRecordedBranch = kept is null && (isStatic || state.RecordsDefinitions || WillRecordDefinitions(directive));
+        // 囲む条件から値が決まった条件の展開は、その場の値で分岐を選ぶためのものではない (#if と同じ)。
+        _evaluatingKeptCondition = kept is not null || enclosed is not null;
+        _choosingRecordedBranch = kept is null && (isStatic || state.RecordsDefinitions || WillRecordDefinitions(directive) || RecordsDefinitionsByPath(line, directive, directive));
         bool taken = EvaluateCondition(line);
         _evaluatingKeptCondition = false;
         _choosingRecordedBranch = false;
+
+        if (enclosed is { } decided)
+        {
+            taken = decided;
+        }
 
         if (kept is not { } first)
         {
@@ -1741,6 +1835,9 @@ internal sealed partial class ShaderPreprocessor
 
         SymbolCondition condition = SymbolCondition.Never;
 
+        // どの定義でも成り立つなら「常に」にする。定義の条件の和はどの構成も覆う (GetHoistableDefinitions) が、論理和の形のままでは「常に」と判定できない。
+        bool everyHolds = true;
+
         foreach ((SymbolCondition when, MacroDefinition? definition) in definitions)
         {
             int value = 0;
@@ -1754,18 +1851,20 @@ internal sealed partial class ShaderPreprocessor
                 && definition.Body.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken)
                 && ReadDefinitionBodyCondition(definition, reading) is { } read)
             {
+                everyHolds = false;
                 condition = condition.Or(when.And(read));
                 continue;
             }
 
             // 本体がキーワードを参照する定義は、本体を条件として解析する。
-            if (definition is not null && ReferencesConfigurationDependentName(definition.Body))
+            if (definition is not null && BodyReferencesConfigurationDependentName(definition))
             {
                 if (compares || ReadDefinitionBodyCondition(definition, reading) is not { } body)
                 {
                     return null;
                 }
 
+                everyHolds = false;
                 condition = condition.Or(when.And(body));
                 continue;
             }
@@ -1781,6 +1880,10 @@ internal sealed partial class ShaderPreprocessor
             {
                 condition = condition.Or(when);
             }
+            else
+            {
+                everyHolds = false;
+            }
         }
 
         if (reading.Record)
@@ -1789,7 +1892,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         index = position;
-        return condition;
+        return everyHolds ? SymbolCondition.Always : condition;
     }
 
     /// <summary>書き分けたマクロの 1 つの定義の本体を、条件として解析する。</summary>
@@ -2165,6 +2268,15 @@ internal sealed partial class ShaderPreprocessor
         {
             exact = int.TryParse(literal.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
             return exact;
+        }
+
+        // どの構成でも同じ定義の、整数のマクロの名前 1 つ (Unreal の DOFGatherCommon.ush の #define GATHER_ACCUMULATOR_METHOD (GATHER_ACCUMULATOR_METHOD_SIMPLE))。
+        // 値そのものとして読む。真偽で評価すると比較 (#if GATHER_ACCUMULATOR_METHOD == GATHER_ACCUMULATOR_METHOD_RINGBINNING) に使用できず、
+        // 条件を読めないまま、マクロ表の値で分岐を選んでいた。
+        if (body is [{ Kind: ShaderSyntaxKind.IdentifierToken } name] && TryReadIntegerOperand(name, out value))
+        {
+            exact = true;
+            return true;
         }
 
         if (!TryEvaluateSilently(body, out bool truth))
@@ -2831,21 +2943,64 @@ internal sealed partial class ShaderPreprocessor
     /// <para>
     /// コードでの使用 (<see cref="NoteMergedMacroUse"/>) と同じく、そのシンボルは並べずに展開し直す。
     /// </para>
+    /// <para>
+    /// <b>巻き上げで補えるかもしれない領域 (<c>#define</c> しか無い領域) の中と、その領域の条件では、補えたかが決まるまで待つ</b> (<see cref="RestoreHoistedDeclines"/>)。
+    /// 補えたなら、その領域の定義はどれも定義の条件で記録してあり、使用する文はどれも定義ごとに複製してある。マクロ表で選んだ分岐は、どの木にも影響しない。
+    /// HDRP の Lit.shader のレイトレーシングのパスは、並べた分岐で <c>#define _REFRACTION_THIN</c> と書き、
+    /// Lit.hlsl の <c>#if HAS_REFRACTION</c> の中の <c>#elif defined(_REFRACTION_THIN)</c> で <c>REFRACTION_MODEL</c> を書き分ける。
+    /// 以前はこの条件のために <c>_DOUBLESIDED_ON</c>・<c>_REFRACTION_PLANE</c>・<c>_REFRACTION_SPHERE</c> を並べ直し、パスのどの宣言にも屈折の値ごとの木ができた。
+    /// </para>
     /// </remarks>
-    private void NoteMergedMacroConditionUse(IEnumerable<string> names)
+    /// <param name="region">条件を読んだ連なりの開始の指令名のトークン。連なりの中の状態をまだ積んでいなければ渡す。</param>
+    private void NoteMergedMacroConditionUse(IEnumerable<string> names, ShaderSyntaxToken? region = null)
     {
+        ImmutableArray<string>? hoistable = null;
+
         foreach (string name in names)
         {
             // どの構成でも同じ定義の場合は、条件の値は構成で変わらない (IsSameInEveryConfiguration)。
             // 単位ごとの複製で定義を差し替えている最中のマクロは、分岐の条件の下の値で読んでいる。
             if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name) && !IsUnitHoisting(name))
             {
+                hoistable ??= EnclosingHoistableRegionSymbols(region);
+
+                if (!hoistable.Value.IsEmpty)
+                {
+                    DeferredConflict deferred = new(hoistable.Value, symbols);
+                    _deferredConflicts.Add(deferred);
+                    Record(recording => recording.DeferredConflicts.Add(deferred));
+                    continue;
+                }
+
                 _mergedMacroConflicts.UnionWith(symbols);
                 Record(recording => recording.MergedMacroConflicts.UnionWith(symbols));
             }
         }
     }
 
+
+    /// <summary>今の位置を囲む、巻き上げで補えるかもしれない領域の条件のシンボルを集める。</summary>
+    /// <param name="region">まだ積んでいない連なりの開始の指令名のトークン。</param>
+    /// <returns>シンボル。そうした領域の中でなければ空。</returns>
+    private ImmutableArray<string> EnclosingHoistableRegionSymbols(ShaderSyntaxToken? region)
+    {
+        HashSet<string> symbols = new(StringComparer.Ordinal);
+
+        if (region is not null && _hoistableRegions.TryGetValue(region, out ImmutableArray<string> own))
+        {
+            symbols.UnionWith(own);
+        }
+
+        foreach (ConditionalState state in _conditionals)
+        {
+            if (state.KeptCondition is null && _hoistableRegions.TryGetValue(state.Directive, out ImmutableArray<string> enclosing))
+            {
+                symbols.UnionWith(enclosing);
+            }
+        }
+
+        return [.. symbols];
+    }
 
     /// <summary><c>#define</c> / <c>#undef</c> の指令名の次にある、マクロの名前を返す。</summary>
     /// <returns>名前のトークン。読めなければ <see langword="null"/>。</returns>

@@ -1,6 +1,8 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
@@ -109,7 +111,7 @@ internal static class ShaderCompilationBuilder
             PreprocessorOptions blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, []);
 
             ShaderSyntaxTree tree = ParseWithoutMergedMacroConflicts(
-                environment, unit, blockOptions, options.SyntaxTimings, out ImmutableArray<string> macroConflicts);
+                environment, unit, ref blockOptions, options.SyntaxTimings, out ImmutableArray<string> macroConflicts, out SourceText? prelude);
 
             VariantSpace treeVariants = environment.ReadVariants(unit, tree.PreprocessResult);
 
@@ -121,7 +123,7 @@ internal static class ShaderCompilationBuilder
                 blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, includedSymbols);
 
                 tree = ParseWithoutMergedMacroConflicts(
-                    environment, unit, blockOptions, options.SyntaxTimings, out macroConflicts);
+                    environment, unit, ref blockOptions, options.SyntaxTimings, out macroConflicts, out prelude);
                 treeVariants = environment.ReadVariants(unit, tree.PreprocessResult);
             }
 
@@ -150,11 +152,16 @@ internal static class ShaderCompilationBuilder
             // このファイル自身が条件で見ているシンボルは 1 つずつ有効にして展開し直す。
             HashSet<string> defaults = DefaultSymbols(baseOptions.PredefinedMacros, constraints);
             ImmutableArray<ImmutableArray<string>> candidates =
-                SelectVariantSymbols(tree, treeVariants, text, defaults, includedSymbols, macroConflicts);
+                SelectVariantSymbols(tree, treeVariants, text, defaults, includedSymbols, macroConflicts, options.ValueConstantsInOneTree);
 
             PreprocessorOptions variantOptions = blockOptions with
             {
                 PredefinedMacros = baseOptions.PredefinedMacros,
+
+                // 環境のマクロをキーワードの条件で定義し分けた先頭のコード (EnvironmentPrelude) も同じにする。
+                // 使用しないと、並べたままのキーワード (DOTS_INSTANCING_ON) の SHADER_TARGET を既定の値で読み、
+                // 並べた分岐の #if SHADER_TARGET < 45 / #error に、その構成で到達したと報告していた (URP の粒子のシェーダー)。
+                Prelude = prelude,
 
                 // 宣言したキーワードは既定の構成と同じにしておく。条件付きで覚えるマクロの条件はこれで書く
                 // (#if !defined(_B) の中の #define WNB を、#ifdef WNB で「!_B のとき」と読む)。
@@ -575,7 +582,20 @@ internal static class ShaderCompilationBuilder
             : path => !modules.Contains(path) && !modules.Contains(Path.GetFullPath(path)) && isUserInclude(path);
     }
 
-    /// <summary>同じ木に分岐を残せず、別構成での展開が必要なシンボルを選ぶ。</summary>
+    /// <summary>
+    /// 追加で展開するシンボルを選ぶ。
+    /// </summary>
+    /// <param name="tree">既定の構成での解析結果。</param>
+    /// <param name="variants">その木から読んだ構成の空間。</param>
+    /// <param name="text">解析対象のソーステキスト。</param>
+    /// <param name="defaults">既定の構成で定義するシンボル。1 つだけ有効にした構成は既定の構成と同じなので作らない。</param>
+    /// <param name="includedSymbols">取り込んだヘッダ自身が宣言したシンボル。</param>
+    /// <param name="macroConflicts">
+    /// 並べた分岐のマクロが使われたために、並べる対象から外して展開し直したシンボル。
+    /// 並べる対象でないシンボルの条件は、並べられなかったとも記録されないので、ここから拾う。
+    /// </param>
+    /// <param name="valueConstantsInOneTree">値の出どころだけで使用したシンボルを、1 本の木で解析するか (<see cref="SemanticsOptions.ValueConstantsInOneTree"/>)。</param>
+    /// <returns>展開するシンボル。優先する順に並べる。上限は <see cref="PlanExpansions"/> が当てる。</returns>
     /// <remarks>
     /// 宣言済みで条件に現れるシンボルと、マクロの競合で統合対象から除いたシンボルを候補にする。
     /// 入力ファイルの条件を取り込み先より優先し、明示された論理積は組のまま候補にする。
@@ -587,7 +607,8 @@ internal static class ShaderCompilationBuilder
         SourceText text,
         HashSet<string> defaults,
         ImmutableHashSet<string> includedSymbols,
-        ImmutableArray<string> macroConflicts)
+        ImmutableArray<string> macroConflicts,
+        bool valueConstantsInOneTree)
     {
         PreprocessResult result = tree.PreprocessResult;
 
@@ -595,7 +616,8 @@ internal static class ShaderCompilationBuilder
 
         // 両方の分岐を 1 つの木に残せたシンボルは、バリアントとして展開し直す必要が無い。
         // 残せたかどうかは展開してみないと分からないので、展開の結果を見て判断する。
-        HashSet<string> alreadyMerged = CollectMergedSymbols(result, variants.ValueSymbols, macroConflicts);
+        HashSet<string> alreadyMerged = CollectMergedSymbols(
+            result, variants.ValueSymbols, macroConflicts, valueConstantsInOneTree ? CollectOneTreeValueConstants(tree) : []);
 
         SortedSet<string> singles = new(StringComparer.Ordinal);
         SortedSet<string> fromIncluded = new(StringComparer.Ordinal);
@@ -1144,6 +1166,10 @@ internal static class ShaderCompilationBuilder
             SymbolConstraints = constraints,
             HoistConditionalMacros = options.HoistConditionalMacros,
             MergeSwitchedIncludes = options.MergeSwitchedIncludes,
+
+            // 条件ごとに値の違うマクロも、値の出どころだけで使用したシンボルと同じく 1 本の木で解析する。
+            // HLSL でない場合と、値によって型が変わる位置で使用した場合は、展開してから外す (ParseWithoutMergedMacroConflicts)。
+            ConstantMacros = options.ValueConstantsInOneTree,
         };
 
     /// <summary>設定のシンボルだけを差し替えた複製を返す。</summary>
@@ -1202,10 +1228,12 @@ internal static class ShaderCompilationBuilder
     /// 残せた場所があるからといって外すと、残せなかった場所の宣言が見えなくなる。
     /// </para>
     /// </remarks>
+    /// <param name="oneTreeConstants">1 本の木で解析する、値の出どころだけで使用したシンボル (<see cref="CollectOneTreeValueConstants"/>)。</param>
     private static HashSet<string> CollectMergedSymbols(
         PreprocessResult result,
         ImmutableDictionary<string, ImmutableArray<int>> valueSymbols,
-        ImmutableArray<string> macroConflicts)
+        ImmutableArray<string> macroConflicts,
+        HashSet<string> oneTreeConstants)
     {
         HashSet<string> merged = new(StringComparer.Ordinal);
 
@@ -1242,6 +1270,10 @@ internal static class ShaderCompilationBuilder
         // ただし、名前をコードで展開した場合 ([numthreads(THREADGROUP_SIZE, 1, 1)]) は、木が値ごとに違うので数えない。
         // 並べ直しで外した名前も、その名前のどの値も並べていない。
         HashSet<string> codeValues = result.CodeValueSymbols.IsDefault ? [] : [.. result.CodeValueSymbols];
+
+        // 値の出どころが付いたリテラル (条件ごとの定数) だけで使用した名前は、1 本の木にできる位置だけで使用していれば 1 本の木で解析する。
+        // そうでなければ、今までどおり値ごとの木を作る (CollectOneTreeValueConstants)。
+        codeValues.UnionWith((result.ValueConstantSymbols.IsDefault ? [] : result.ValueConstantSymbols).Where(s => !oneTreeConstants.Contains(s)));
         HashSet<string> conflictNames =
         [
             .. (macroConflicts.IsDefault ? [] : macroConflicts).Select(symbol => VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : symbol),
@@ -1254,13 +1286,123 @@ internal static class ShaderCompilationBuilder
                 continue;
             }
 
-            if (values.Any(value => merged.Contains(VariantValues.Atom(name, value))))
-            {
-                merged.UnionWith(values.Select(value => VariantValues.Atom(name, value)));
-            }
+            // 並べなかった記録も並べ直しも無く、コードで展開してもいない (または 1 本の木で解析する) 名前は、条件が構成によらないもの (#ifndef X) だけでも、
+            // すべての値を並べたと数える。並べなかった領域は必ず記録される (DeclineBothBranchSymbolsIn)。どの値でも木は同じである。
+            // 以前は値の条件を 1 つでも並べた場合に限り、Unreal の LumenReflectionTracing.usf の #ifndef THREADGROUP_SIZE / #define THREADGROUP_SIZE 1 だけで
+            // THREADGROUP_SIZE の値ごとの木を作っていた。
+            merged.UnionWith(values.Select(value => VariantValues.Atom(name, value)));
         }
 
         return merged;
+    }
+
+    /// <summary>
+    /// 値の出どころだけで使用したシンボル (<see cref="PreprocessResult.ValueConstantSymbols"/>) のうち、1 本の木で解析できるものを集める。
+    /// </summary>
+    /// <param name="tree">既定の構成の木。</param>
+    /// <returns>1 本の木で解析するシンボル。</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>値を見る判定がすべて構成ごとの値で行える位置で使用したシンボルだけを、1 本の木にする。</b>
+    /// 値の出どころが付いたリテラルの値を求める判定は、構成ごとの値を求める手段 (ExpressionTypeBinder.GetLiteralValues・GetArrayLengths) を使用する
+    /// (ConstantValueAccessTests が確認する)。次の位置で使用したら、値によって型や解析が変わるので、値ごとの木を作る。
+    /// </para>
+    /// <list type="bullet">
+    /// <item>型の引数 (<c>vector&lt;float, N&gt;</c>・<c>Texture2DMS&lt;float4, N&gt;</c>)。型の名前が値で変わる。</item>
+    /// <item>条件ごとに複数回宣言した構造体のフィールドの長さ。フィールドの型を宣言どうしで比較する (ExpressionTypeBinder)。</item>
+    /// <item>HLSL でない言語。GLSL などの定数の評価は、構成ごとの値に移していない。</item>
+    /// </list>
+    /// </remarks>
+    private static HashSet<string> CollectOneTreeValueConstants(ShaderSyntaxTree tree)
+    {
+        PreprocessResult result = tree.PreprocessResult;
+
+        if (result.ValueConstantSymbols.IsDefaultOrEmpty || tree.Language is not Hlsl.Parsing.HlslLanguageOptions)
+        {
+            return [];
+        }
+
+        HashSet<string> constants = [.. result.ValueConstantSymbols];
+        ShaderSyntaxNode[] nodes = [.. tree.Root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>()];
+
+        foreach (TypeSyntax type in nodes.OfType<TypeSyntax>())
+        {
+            foreach (ShaderSyntaxToken token in type.TemplateArguments)
+            {
+                if (token.ValueSymbol is { } symbol)
+                {
+                    constants.Remove(symbol);
+                }
+            }
+        }
+
+        HashSet<string> repeated =
+        [
+            .. nodes.OfType<StructDeclarationSyntax>().GroupBy(s => s.Name, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key),
+        ];
+
+        foreach (StructDeclarationSyntax structure in nodes.OfType<StructDeclarationSyntax>().Where(s => repeated.Contains(s.Name)))
+        {
+            foreach (ShaderSyntaxToken token in structure.Fields.SelectMany(f => f.Variables).SelectMany(v => v.AllArrayRanks))
+            {
+                if (token.ValueSymbol is { } symbol)
+                {
+                    constants.Remove(symbol);
+                }
+            }
+        }
+
+        return constants;
+    }
+
+    /// <summary>
+    /// 条件ごとに値の違うマクロ (<see cref="PreprocessResult.ConstantMacros"/>) のうち、値によって型や解析が変わる位置で使用したものを集める。
+    /// </summary>
+    /// <param name="tree">展開した木。</param>
+    /// <returns>1 本の木で解析できないマクロの名前。</returns>
+    /// <remarks>
+    /// 位置は、値の出どころだけで使用したシンボルと同じ (<see cref="CollectOneTreeValueConstants"/>)。
+    /// 型の引数と、条件ごとに複数回宣言した構造体のフィールドの長さ。<c>##</c> でつないだか <c>#</c> で文字列にしたマクロも外す
+    /// (<see cref="PreprocessResult.PastedConstantMacros"/>)。
+    /// </remarks>
+    private static HashSet<string> ConstantMacrosNotInOneTree(ShaderSyntaxTree tree)
+    {
+        HashSet<string> excluded = new(StringComparer.Ordinal);
+
+        if (!tree.PreprocessResult.PastedConstantMacros.IsDefaultOrEmpty)
+        {
+            excluded.UnionWith(tree.PreprocessResult.PastedConstantMacros);
+        }
+        ShaderSyntaxNode[] nodes = [.. tree.Root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>()];
+
+        foreach (TypeSyntax type in nodes.OfType<TypeSyntax>())
+        {
+            foreach (ShaderSyntaxToken token in type.TemplateArguments)
+            {
+                if (token.ConstantMacro is { } macro)
+                {
+                    excluded.Add(macro);
+                }
+            }
+        }
+
+        HashSet<string> repeated =
+        [
+            .. nodes.OfType<StructDeclarationSyntax>().GroupBy(s => s.Name, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key),
+        ];
+
+        foreach (StructDeclarationSyntax structure in nodes.OfType<StructDeclarationSyntax>().Where(s => repeated.Contains(s.Name)))
+        {
+            foreach (ShaderSyntaxToken token in structure.Fields.SelectMany(f => f.Variables).SelectMany(v => v.AllArrayRanks))
+            {
+                if (token.ConstantMacro is { } macro)
+                {
+                    excluded.Add(macro);
+                }
+            }
+        }
+
+        return excluded;
     }
 
     /// <summary>1 つの構成で展開した結果 1 件分。</summary>
@@ -1553,30 +1695,108 @@ internal static class ShaderCompilationBuilder
             ? macros.ContainsKey(name)
             : macros.ContainsKey(symbol);
 
-    /// <summary>マクロの競合が発生しなくなるまで、原因のシンボルを統合対象から除いて展開し直す。</summary>
+    /// <summary>
+    /// 並べた分岐のマクロがコードとして展開されたら、そのシンボルを並べずに展開し直す。
+    /// </summary>
+    /// <param name="environment">環境。単位のコードを読む言語を与える。</param>
+    /// <param name="unit">対象の単位。</param>
+    /// <param name="blockOptions">プリプロセッサの設定。外した条件ごとの定数のマクロを書き戻す。</param>
+    /// <param name="syntaxTimings">段ごとの時間を受け取る先。測らない場合は <see langword="null"/>。</param>
+    /// <param name="removed">並べる対象から外したシンボル。名前順に並ぶ。</param>
+    /// <param name="prelude">展開に使用した先頭のコード。環境のマクロを定義し分けたもの (<see cref="EnvironmentPrelude"/>) を含む。値ごとの木の展開にも使用する。</param>
+    /// <returns>展開して得た構文木。</returns>
     /// <remarks>
-    /// ヘッダを展開して初めて分かるマクロの使用や、<c>#pragma target</c> のように構成次第で変わる環境マクロがあるため、
-    /// 初回の展開結果と <see cref="IShaderEnvironment.PrepareVariant"/> を使用して除外を判断する。
-    /// 値を持つシンボルを除外する場合は、その全値を除く。除外が増えなくなった時点で終了する。
+    /// <para>
+    /// <b>並べてよいかは、展開してみるまで分からない。</b>
+    /// 分岐の中の <c>#define</c> は、条件の中でしか使われていなければ並べてよい。
+    /// コードの中で使われていないことは、このファイルのトークンを見れば分かるが、
+    /// 取り込むヘッダが使うかどうかは並べるかを決める時点では分からない。
+    /// </para>
+    /// <para>
+    /// 先回りして諦めるのではなく、展開してから事実で判断する。
+    /// 実際に展開されたシンボルだけを並べる対象から外し、そのブロックを展開し直す
+    /// (<see cref="PreprocessResult.MergedMacroConflicts"/>)。
+    /// </para>
+    /// <para>
+    /// <b>有効にすると環境のマクロが変わるシンボルも並べない</b> (<see cref="IShaderEnvironment.PrepareVariant"/>)。
+    /// Unity の <c>#pragma target 4.5 DOTS_INSTANCING_ON</c> は、<c>DOTS_INSTANCING_ON</c> の構成だけを <c>SHADER_TARGET</c> 45 でコンパイルする。
+    /// 並べると、その分岐の中の <c>#if (SHADER_TARGET &lt; 45)</c> を既定の構成の値 (<c>#pragma target 2.0</c> なら 20) で読み、
+    /// URP の <c>UnityInstancing.hlsl</c> の「4.5 以上が要る」<c>#error</c> に到達したことにしていた (Unity 6.6 の URP の Lit など)。
+    /// 並べなければ、そのシンボルを有効にした構成を、環境が調整したマクロで展開し直す。
+    /// これも、指令 (<c>#pragma target</c>) は取り込んだヘッダにも書けるので、展開してから判断する。
+    /// </para>
+    /// <para>
+    /// <b>値を持つシンボルは、値の一部だけを外さない。外す場合は、その名前の値をすべて外す</b> (<see cref="WithWholeValueAxes"/>)。
+    /// </para>
+    /// <para>
+    /// <b>条件ごとに値の違うマクロ (<see cref="PreprocessorOptions.ConstantMacros"/>) を、値によって型が変わる位置で使用したら、そのマクロを外して展開し直す</b>
+    /// (<see cref="ConstantMacrosNotInOneTree"/>)。外したマクロは <paramref name="blockOptions"/> に書き戻す。構成ごとの展開も同じマクロを外す。
+    /// </para>
+    /// <para>
+    /// 繰り返しは、外したシンボルとマクロが増えなくなるまで。並べる対象は毎回減り、外すマクロは毎回増えるので必ず終わる。
+    /// </para>
     /// </remarks>
     private static ShaderSyntaxTree ParseWithoutMergedMacroConflicts(
         IShaderEnvironment environment,
         ShaderCompilationUnit unit,
-        PreprocessorOptions options,
+        ref PreprocessorOptions blockOptions,
         ISyntaxTimingRecorder? syntaxTimings,
-        out ImmutableArray<string> removed)
+        out ImmutableArray<string> removed,
+        out SourceText? prelude)
     {
+        PreprocessorOptions options = blockOptions;
         ImmutableHashSet<string> original = options.BothBranchSymbols;
+        SourceText? basePrelude = options.Prelude;
         ShaderSyntaxTree tree = environment.Parse(unit.Text, options, syntaxTimings);
+
+        // 環境のマクロをキーワードの条件で定義し分けたシンボル (EnvironmentPrelude)。
+        HashSet<string> conditional = new(StringComparer.Ordinal);
 
         while (true)
         {
+            if (options.ConstantMacros && (!tree.PreprocessResult.ConstantMacros.IsDefaultOrEmpty || !tree.PreprocessResult.PastedConstantMacros.IsDefaultOrEmpty))
+            {
+                if (tree.Language is not Hlsl.Parsing.HlslLanguageOptions)
+                {
+                    options = options with { ConstantMacros = false };
+                    blockOptions = blockOptions with { ConstantMacros = false };
+                    tree = environment.Parse(unit.Text, options, syntaxTimings);
+                    continue;
+                }
+
+                if (ConstantMacrosNotInOneTree(tree) is { Count: > 0 } excluded)
+                {
+                    options = options with { ExcludedConstantMacros = options.ExcludedConstantMacros.Union(excluded) };
+                    blockOptions = blockOptions with { ExcludedConstantMacros = options.ExcludedConstantMacros };
+                    tree = environment.Parse(unit.Text, options, syntaxTimings);
+                    continue;
+                }
+            }
+
             ImmutableArray<string> conflicts = tree.PreprocessResult.MergedMacroConflicts.IsDefault ? [] : tree.PreprocessResult.MergedMacroConflicts;
+            ImmutableArray<string> changing =
+            [
+                .. SymbolsChangingEnvironmentMacros(environment, unit, tree.PreprocessResult, options)
+                    .Where(symbol => !conditional.Contains(symbol)),
+            ];
+
+            // 環境のマクロを、キーワードの条件で定義し分けて読めるなら、そのシンボルも並べる。
+            bool rewrote = false;
+
+            if (!changing.IsEmpty
+                && EnvironmentPrelude(environment, unit, tree.PreprocessResult, options, [.. conditional, .. changing], basePrelude) is { } text)
+            {
+                conditional.UnionWith(changing);
+                changing = [];
+                options = options with { Prelude = text };
+                rewrote = true;
+            }
+
             ImmutableHashSet<string> kept = options.BothBranchSymbols
                 .Except(WithWholeValueAxes(conflicts, options.BothBranchSymbols))
-                .Except(SymbolsChangingEnvironmentMacros(environment, unit, tree.PreprocessResult, options));
+                .Except(changing);
 
-            if (kept.Count == options.BothBranchSymbols.Count)
+            if (kept.Count == options.BothBranchSymbols.Count && !rewrote)
             {
                 break;
             }
@@ -1586,10 +1806,134 @@ internal static class ShaderCompilationBuilder
         }
 
         removed = [.. original.Except(options.BothBranchSymbols).Order(StringComparer.Ordinal)];
+        prelude = options.Prelude;
         return tree;
     }
 
-    /// <summary>並べるシンボルのうち、それだけを有効にすると環境が定義済みのマクロを変えるもの (<see cref="IShaderEnvironment.PrepareVariant"/>)。</summary>
+    /// <summary>
+    /// 有効にすると環境が定義済みのマクロを変えるシンボルについて、そのマクロをシンボルの条件で定義し分けるコードを作る。
+    /// </summary>
+    /// <param name="environment">環境。</param>
+    /// <param name="unit">対象の単位。</param>
+    /// <param name="baseline">既定の構成で展開した結果。</param>
+    /// <param name="options">展開に使った設定。</param>
+    /// <param name="symbols">環境のマクロを変えるシンボル。</param>
+    /// <param name="basePrelude">もとの先頭のコード。後ろに続ける。</param>
+    /// <returns>先頭のコード。定義し分けられなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// Unity の <c>#pragma target 4.5 DOTS_INSTANCING_ON</c> は、<c>DOTS_INSTANCING_ON</c> の構成だけ <c>SHADER_TARGET</c> を 45 にする。
+    /// 次のコードを対象のコードより前に読めば、<c>#if SHADER_TARGET &gt;= 45</c> を <c>DOTS_INSTANCING_ON</c> の条件として読め、
+    /// そのシンボルも 1 本の木に並べられる。
+    /// </para>
+    /// <code>
+    /// #undef SHADER_TARGET
+    /// #if defined(DOTS_INSTANCING_ON) || defined(_WRITE_RENDERING_LAYERS)
+    /// #define SHADER_TARGET 45
+    /// #else
+    /// #define SHADER_TARGET 35
+    /// #endif
+    /// </code>
+    /// <para>
+    /// 値の違うシンボルは、値の大きい順に <c>#elif</c> で並べる (大きい値が勝つ)。すべてのシンボルを同時に有効にしたときの値が
+    /// これと一致しなければ、定義し分けない (今までどおり、そのシンボルを並べずに構成ごとに展開する)。
+    /// 整数でない値、マクロを削除するもの、値を持つシンボル (<c>QUALITY==1</c>) も定義し分けない。
+    /// </para>
+    /// </remarks>
+    private static SourceText? EnvironmentPrelude(
+        IShaderEnvironment environment,
+        ShaderCompilationUnit unit,
+        PreprocessResult baseline,
+        PreprocessorOptions options,
+        ImmutableArray<string> symbols,
+        SourceText? basePrelude)
+    {
+        ImmutableDictionary<string, string> macros = options.PredefinedMacros;
+        SortedDictionary<string, Dictionary<int, List<string>>> changes = new(StringComparer.Ordinal);
+
+        foreach (string symbol in symbols.Order(StringComparer.Ordinal))
+        {
+            if (VariantValues.TryParseAtom(symbol, out _, out _))
+            {
+                return null;
+            }
+
+            ImmutableDictionary<string, string> adjusted = environment.PrepareVariant(unit, baseline, [symbol], macros);
+
+            if (macros.Keys.Any(name => !adjusted.ContainsKey(name)))
+            {
+                return null;
+            }
+
+            foreach ((string name, string value) in adjusted)
+            {
+                if (macros.TryGetValue(name, out string? before) && before == value)
+                {
+                    continue;
+                }
+
+                if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
+                {
+                    return null;
+                }
+
+                if (!changes.TryGetValue(name, out Dictionary<int, List<string>>? byValue))
+                {
+                    byValue = [];
+                    changes[name] = byValue;
+                }
+
+                if (!byValue.TryGetValue(number, out List<string>? list))
+                {
+                    list = [];
+                    byValue[number] = list;
+                }
+
+                list.Add(symbol);
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            return null;
+        }
+
+        ImmutableDictionary<string, string> all = environment.PrepareVariant(unit, baseline, symbols, macros);
+        StringBuilder text = new();
+
+        foreach ((string name, Dictionary<int, List<string>> byValue) in changes)
+        {
+            List<KeyValuePair<int, List<string>>> ordered = [.. byValue.OrderByDescending(pair => pair.Key)];
+
+            if (!all.TryGetValue(name, out string? combined) || combined != ordered[0].Key.ToString(CultureInfo.InvariantCulture))
+            {
+                return null;
+            }
+
+            text.Append("#undef ").Append(name).Append('\n');
+
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                text.Append(i == 0 ? "#if " : "#elif ")
+                    .Append(string.Join(" || ", ordered[i].Value.Select(symbol => "defined(" + symbol + ")")))
+                    .Append("\n#define ").Append(name).Append(' ').Append(ordered[i].Key.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+
+            if (macros.TryGetValue(name, out string? baseValue))
+            {
+                text.Append("#else\n#define ").Append(name).Append(' ').Append(baseValue).Append('\n');
+            }
+
+            text.Append("#endif\n");
+        }
+
+        text.Append(basePrelude?.ToString() ?? string.Empty);
+        return SourceText.From(text.ToString(), basePrelude?.FilePath ?? "<shaderlyn environment>");
+    }
+
+    /// <summary>
+    /// 並べるシンボルのうち、それだけを有効にすると環境が定義済みのマクロを変えるもの (<see cref="IShaderEnvironment.PrepareVariant"/>)。
+    /// </summary>
     /// <param name="environment">環境。</param>
     /// <param name="unit">対象の単位。</param>
     /// <param name="baseline">既定の構成で展開した結果。</param>

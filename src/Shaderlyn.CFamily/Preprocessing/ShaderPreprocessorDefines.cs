@@ -68,7 +68,7 @@ internal sealed partial class ShaderPreprocessor
         // 本体が構成によって変わる名前を参照していても同じである。
         // インクルードガードや SHADER_API_* の中の定義は、どの構成でも同じなので数えない。
         // 並べなかった領域の中だけの定義は、その領域の条件のシンボルとともに覚える (_unmergedDefinitionSymbols)。
-        if (inBranch || ReferencesConfigurationDependentName(line.Skip(1)))
+        if (inBranch || BodyReferencesConfigurationDependentName(definition))
         {
             AddConditionallyDefined(
                 nameToken.Text,
@@ -175,15 +175,30 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>並べた分岐の中の定義を覚える。</summary>
     /// <param name="name">マクロの名前。</param>
     /// <remarks>
-    /// 並べた分岐の <c>#define</c> は、どの構成でも効いてしまう。
+    /// <para>
+    /// <b>並べた分岐の <c>#define</c> は、どの構成でも効いてしまう。</b>
     /// マクロ表は 1 つしかなく、展開も 1 回しか行わない。
     /// 条件の中でしか使われない前提で並べているので (<c>CanMerge</c>)、
     /// コードとして展開されたら前提が崩れる。そのときに並べ直せるよう、条件のシンボルを覚えておく。
+    /// </para>
+    /// <para>
+    /// <b>並べた分岐の外で、構成によらずに定義し直したら、覚えた条件を捨てる。</b>
+    /// その後は、どの構成でもその定義になる。Unreal の LumenSceneDirectLightingStochastic.usf は
+    /// <c>#if USE_RECT_LIGHT</c> の中で <c>USE_SOURCE_TEXTURE</c> を 1 と定義し、取り込む MegaLights.ush がどの構成でも定義し直す
+    /// (中身を変えた再定義として報告する)。捨てないと、RectLight.ush の <c>#if USE_SOURCE_TEXTURE</c> で、
+    /// 並べた分岐で定義したマクロを使用したとして USE_RECT_LIGHT を並べ直していた。
+    /// </para>
     /// </remarks>
     private void RecordMergedDefinition(string name)
     {
         if (!IsInKeptBranch)
         {
+            if (!IsInsideKeptBranch && !IsInConfigurationDependentBranch && !_hoisting && _mergedMacros.Remove(name))
+            {
+                _mergedMacroDefinitions.Remove(name);
+                Record(recording => recording.MergedMacros[name] = []);
+            }
+
             return;
         }
 
@@ -401,7 +416,10 @@ internal sealed partial class ShaderPreprocessor
     {
         // 値を持つシンボルをコードで展開したかを覚える (PreprocessResult.CodeValueSymbols)。
         // 取り込みの結果を使い回したときも分かるよう、展開した名前の記録に加える (使い回すと、ここが atExpansion: false で呼ばれる)。
-        if (!_expandingCondition && _options.ValueSymbols.ContainsKey(name))
+        // 値の出どころを付けた本体 (DefinePredefinedMacros) は、出力に加えたときに記録する (ShaderPreprocessor の _valueConstantSymbols)。
+        if (!_expandingCondition
+            && _options.ValueSymbols.ContainsKey(name)
+            && !(_macros.TryGetValue(name, out MacroDefinition? valueMacro) && valueMacro.Body is [{ ValueSymbol: not null }]))
         {
             _codeValueSymbols.Add(name);
 
@@ -418,7 +436,14 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
-        NoteUnhoistedExpansion(name);
+        // 条件ごとの定数のマクロとして残す展開は、値を構成ごとに判定するので、どの構成の展開としても正しい (ConstantChoicesOf)。
+        // 並べ直さず、使い回したときに当て直す記録 (ExpandedRootMacros) もしない (使い回す鍵はマクロ表と設定が同じことなので、同じ判断になる)。
+        if (_constantExpansion == name)
+        {
+            return;
+        }
+
+        NoteUnhoistedExpansion(name, atExpansion);
 
         // 定義ごとに複製している最中の展開は、それぞれの定義の条件付きで並ぶ。どれか 1 つの構成のものではない。
         // 利用者が書いたヘッダで書き分けたマクロは、これで構成ごとの展開をしなくて済む。
@@ -590,8 +615,27 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        return any && GetDefinedCondition(name) is { IsAlways: true };
+        return any ? GetDefinedCondition(name) is { IsAlways: true } : IsUntrackedHoistableMacro(name);
     }
+
+    /// <summary>
+    /// 巻き上げで補えるかもしれない領域で定義したマクロのうち、どの構成の定義も記録に残っていないものかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>記録に残っていない場合は <see langword="true"/>。今のマクロ表の状態 (定義の有無と本体) が、どの構成でも同じである。</returns>
+    /// <remarks>
+    /// <para>
+    /// その領域の定義は、分岐ごとに定義の条件で記録する (解析しているファイルは経路の条件、ヘッダは <see cref="CurrentDefinitionCondition"/>)。
+    /// 記録しないのは、どの構成でも通らない分岐の定義と、その後に「常に」で書き換えた定義 (<c>#ifndef</c> の既定の値、<c>#undef</c>) だけである。
+    /// </para>
+    /// <para>
+    /// Unreal の SSDSpatialAccumulation.usf は、<c>#elif CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_DIFFUSE_SPHERICAL_HARMONIC &amp;&amp; 0</c> の分岐でだけ
+    /// <c>CONFIG_SIGNAL_VGPR_COMPRESSION</c> を定義し、取り込む SSDSignalAccumulator.ush が <c>#ifndef</c> で既定の値を与える。
+    /// 以前はその <c>#ifndef</c> とその後の展開を補えなかった使用と数え、信号の種類と段階を構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
+    private bool IsUntrackedHoistableMacro(string name)
+        => _hoistableMacros.Contains(name) && !_headerDefinitions.ContainsKey(name) && !_conditionalMacros.ContainsKey(name);
 
     /// <summary>2 つの定義が、同じ本体の定義かを判定する。</summary>
     /// <param name="name">マクロの名前。</param>
@@ -745,12 +789,29 @@ internal sealed partial class ShaderPreprocessor
     /// <para>
     /// 条件が分からないか「常に」なら、それまでの記録をすべて捨てる。分からないものを根拠に再定義とは言わない。
     /// </para>
+    /// <para>
+    /// <b>解析しているファイルが並べた分岐の中でキーワードを <c>#undef</c> したら、キーワードそのもの (有効なら 1) も定義の 1 つとして縮める</b>
+    /// (<see cref="_rootKeywordDefinitions"/>。ヘッダの <c>#undef</c> の <see cref="ConditionalDefinitions.IncludesKeyword"/> と同じ)。
+    /// HDRP の Lit.shader のレイトレーシングのパスは、<c>#if !defined(_DOUBLESIDED_ON) &amp;&amp; (defined(_REFRACTION_PLANE) || defined(_REFRACTION_SPHERE))</c> の中で
+    /// <c>#undef _REFRACTION_PLANE</c> / <c>#undef _REFRACTION_SPHERE</c> / <c>#define _REFRACTION_THIN</c> と書く。
+    /// 以前は <c>#undef</c> を条件に反映せず、後ろの <c>#if defined(_REFRACTION_PLANE)</c> を <c>_DOUBLESIDED_ON</c> でない構成でも成り立つと読んでいた。
+    /// </para>
     /// </remarks>
     private void ForgetConditionalDefinitions(ShaderSyntaxToken nameToken, bool active = true)
     {
         if (!_conditionalMacros.TryGetValue(nameToken.Text, out List<ConditionalMacro>? definitions))
         {
-            return;
+            if (!IsInRootFile(nameToken)
+                || !_options.BothBranchSymbols.Contains(nameToken.Text)
+                || _rootKeywordDefinitions.Contains(nameToken.Text)
+                || CurrentPathCondition is not { IsAlways: false, IsUnknown: false, IsNever: false })
+            {
+                return;
+            }
+
+            definitions = [new ConditionalMacro("1", SymbolCondition.Symbol(nameToken.Text), KeywordDefinition(nameToken))];
+            _conditionalMacros[nameToken.Text] = definitions;
+            _rootKeywordDefinitions.Add(nameToken.Text);
         }
 
         ForgetHoistLookups();
@@ -964,6 +1025,12 @@ internal sealed partial class ShaderPreprocessor
            && _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? header)
            && IsCurrent(name, header);
 
+    /// <summary>
+    /// 解析しているファイルが並べた分岐の中で <c>#undef</c> したキーワード。
+    /// <see cref="_conditionalMacros"/> の定義に、キーワードそのもの (有効なら 1) も含めてある (<see cref="ForgetConditionalDefinitions"/>)。
+    /// </summary>
+    private readonly HashSet<string> _rootKeywordDefinitions = new(StringComparer.Ordinal);
+
     /// <summary>キーワードが有効なときの定義 (値 1) を作る。</summary>
     /// <param name="nameToken">位置の基準とする名前のトークン。</param>
     /// <returns>定義。</returns>
@@ -987,6 +1054,12 @@ internal sealed partial class ShaderPreprocessor
     {
         bool fromHeader = _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? headerDefinitions);
         _conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? rootDefinitions);
+
+        // 巻き上げで補えるかもしれない領域で定義したが、どの構成の定義も記録に残っていない名前は、どの構成でも定義されていない (IsUntrackedHoistableMacro)。
+        if (!fromHeader && rootDefinitions is null && !_macros.ContainsKey(name) && IsUntrackedHoistableMacro(name))
+        {
+            return SymbolCondition.Never;
+        }
 
         // 定義の記録と、今いる並べた分岐の条件が同じなら、前に求めた条件と同じである。
         // 論理和の否定 (Simplify) は重く、Unreal のエンジンのシェーダーでは前処理の時間の半分を超えていた。
@@ -1667,6 +1740,25 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
+    /// <summary>
+    /// 値を持つシンボルを、コードで展開しても構文と型が値によらない (どの値も同じ種類の整数のリテラル 1 つになる) かを判定する。
+    /// </summary>
+    /// <param name="name">定義済みマクロの名前。</param>
+    /// <param name="body">この構成の値の本体。</param>
+    /// <returns>値を持つシンボルで、この構成の本体が整数のリテラル 1 つで、宣言したどの値も 0 以上で int に収まる場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 負の値は <c>-</c> と数の 2 つのトークンになり、構文が変わる。int に収まらない値は、リテラルの型が変わる。
+    /// どちらかがあれば値の出どころを付けず、今までどおりコードで展開した名前として記録する (<see cref="PreprocessResult.CodeValueSymbols"/>)。
+    /// </remarks>
+    private bool IsConstantValueSymbol(string name, ImmutableArray<ShaderSyntaxToken> body)
+        => _options.ValueSymbols.TryGetValue(name, out ImmutableArray<int> values)
+           && !values.IsDefaultOrEmpty
+           && values.All(value => value >= 0)
+           && body is [{ Kind: ShaderSyntaxKind.NumericLiteralToken } literal]
+           && ShaderLiteral.GetDigits(literal).Length == literal.Text.Length
+           && ShaderLiteral.TryGetInt64(literal, out long current)
+           && current is >= 0 and <= int.MaxValue;
+
     /// <summary>設定で与えられた定義済みマクロを登録する。</summary>
     private void DefinePredefinedMacros()
     {
@@ -1679,6 +1771,12 @@ internal sealed partial class ShaderPreprocessor
             // "#" "define" "NAME" 以降が本体になる。
             ImmutableArray<ShaderSyntaxToken> body =
                 [.. tokens.Skip(3).Where(t => t.Kind != ShaderSyntaxKind.EndOfFileToken)];
+
+            // 値を持つシンボルの本体には、値の出どころを付ける (ShaderSyntaxToken.ValueSymbol)。
+            if (IsConstantValueSymbol(name, body))
+            {
+                body = [.. body.Select(t => t.WithValueSymbol(name))];
+            }
 
             ShaderSyntaxToken nameToken = tokens.Length > 2
                 ? tokens[2]

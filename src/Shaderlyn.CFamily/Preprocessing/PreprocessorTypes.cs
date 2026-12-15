@@ -250,7 +250,23 @@ public sealed record PreprocessorOptions
     public ImmutableDictionary<string, ImmutableArray<int>> ValueSymbols { get; init; } =
         ImmutableDictionary<string, ImmutableArray<int>>.Empty.WithComparers(StringComparer.Ordinal);
 
-    /// <summary>展開したコードの言語 (HLSL など) の設定。</summary>
+    /// <summary>
+    /// 構成によって整数の値が違うマクロ (条件ごとの定数のマクロ) を、使用する文を複製せずに 1 つのリテラルとして残すかどうか。
+    /// </summary>
+    /// <remarks>
+    /// 残したリテラルには、定義の条件と値の組を付ける (<see cref="ShaderSyntaxToken.ConstantChoices"/>)。値を見る判定は、意味解析が構成ごとに行う。
+    /// 値を構成ごとに判定できない言語 (HLSL 以外) では使用しない。
+    /// </remarks>
+    internal bool ConstantMacros { get; init; }
+
+    /// <summary>
+    /// 条件ごとの定数のマクロとして残さない名前。型の引数などの、値によって型が変わる位置で使用した名前である (前処理し直すときに渡す)。
+    /// </summary>
+    internal ImmutableHashSet<string> ExcludedConstantMacros { get; init; } = ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 展開したコードの言語 (HLSL など) の設定。
+    /// </summary>
     /// <remarks>
     /// <para>
     /// 展開そのものはほぼ言語に依らない。言語に依るのは、巻き上げで複製した断片が文として読めるかの判定と、
@@ -369,6 +385,14 @@ public sealed record PreprocessorOptions
                 {
                     hash.Add(value);
                 }
+            }
+
+            // 条件ごとの定数のマクロとして残すかどうかで、ヘッダの展開結果 (複製するか、リテラルに残すか) が変わる。
+            hash.Add(ConstantMacros);
+
+            foreach (string macro in ExcludedConstantMacros.Order(StringComparer.Ordinal))
+            {
+                hash.Add(macro, StringComparer.Ordinal);
             }
 
             // 取り込みとして扱う指令と、報告する指令が違えば、ヘッダの展開結果と診断が変わる。
@@ -796,6 +820,24 @@ public readonly record struct PreprocessResult(
     /// 条件に現れた値を並べても、ほかの値の構成を表したことにならない。
     /// </remarks>
     internal ImmutableArray<string> CodeValueSymbols { get; init; } = [];
+
+    /// <summary>
+    /// 値の出どころが付いたリテラル (<see cref="ShaderSyntaxToken.ValueSymbol"/>) としてコードに出した、値を持つシンボルの名前。
+    /// </summary>
+    /// <remarks>
+    /// 構文と型は値によらない (条件ごとの定数)。値を求める側が構成ごとの値で判定すれば、1 本の木でどの値の構成も表せる。
+    /// <c>##</c> でつないだり <c>#</c> で文字列にしたりした名前は、トークンが値によって変わるので <see cref="CodeValueSymbols"/> に入る。
+    /// </remarks>
+    internal ImmutableArray<string> ValueConstantSymbols { get; init; } = [];
+
+    /// <summary>条件ごとの定数のマクロとしてリテラルに残した (<see cref="ShaderSyntaxToken.ConstantMacro"/>) マクロの名前。</summary>
+    internal ImmutableArray<string> ConstantMacros { get; init; } = [];
+
+    /// <summary>
+    /// 条件ごとの定数のマクロを展開したリテラルを <c>##</c> でつないだか <c>#</c> で文字列にした、そのマクロの名前。
+    /// つないだ結果は値によって別のトークンになるので、構成ごとの値で判定できない。前処理し直すときに条件ごとの定数のマクロから外す。
+    /// </summary>
+    internal ImmutableArray<string> PastedConstantMacros { get; init; } = [];
 
     /// <summary>
     /// 条件によって中身が変わるマクロを使う文を、定義ごとに複製した回数。

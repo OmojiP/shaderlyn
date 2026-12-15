@@ -351,7 +351,7 @@ public sealed class VariableDeclaratorSyntax(
         => ShaderSyntaxFacts.TryGetArrayLength(AllArrayRanks, out length);
 
     /// <summary>変数名の後ろと、宣言の型の側 (GLSL) に書いた配列の次元。</summary>
-    private ImmutableArray<ShaderSyntaxToken> AllArrayRanks
+    internal ImmutableArray<ShaderSyntaxToken> AllArrayRanks
         => Parent is VariableDeclarationSyntax { Type.ArrayRanks: { IsEmpty: false } typeRanks }
             ? [.. ArrayRankTokens, .. typeRanks]
             : ArrayRankTokens;
@@ -490,7 +490,7 @@ public sealed class ParameterSyntax(
         => ShaderSyntaxFacts.TryGetArrayLength(AllArrayRanks, out length);
 
     /// <summary>仮引数名の後ろと、型の側 (GLSL) に書いた配列の次元。</summary>
-    private ImmutableArray<ShaderSyntaxToken> AllArrayRanks
+    internal ImmutableArray<ShaderSyntaxToken> AllArrayRanks
         => Type.ArrayRanks.IsEmpty ? ArrayRankTokens : [.. ArrayRankTokens, .. Type.ArrayRanks];
 
     /// <summary>セマンティクス。</summary>
