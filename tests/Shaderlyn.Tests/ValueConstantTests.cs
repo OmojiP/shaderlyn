@@ -225,11 +225,11 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
 
     /// <summary>
     /// <c>S</c> を、文を複製できない位置で使用する関数 (Unreal の TemporalAA.usf の <c>for (uint i = 0; i &lt; AA_SAMPLES; i++)</c> の形)。
-    /// 本体の <c>#if</c> の領域が <c>else</c> で終わるので文の複製ができず、<c>#define</c> があるので関数ごとの複製もできない。
+    /// 本体の <c>#if</c> の領域が <c>else</c> で終わるので文の複製ができず、for 文の本体に <c>#undef</c> があるので for 文ごとの複製もできない。
     /// 条件ごとの定数のマクロとして残さなければ、<c>N</c> の値ごとの木を作る。
     /// </summary>
     private const string UnhoistableLoop =
-        "float Loop(float x)\n{\n    for (uint i = 0; i < S; i++)\n    {\n#if N == 4\n        if (i == 2) { x = 0; }\n        else\n#endif\n        {\n#define LOCAL_W 1\n            x += LOCAL_W;\n        }\n    }\n    return x;\n}\n";
+        "float Loop(float x)\n{\n    for (uint i = 0; i < S; i++)\n    {\n#if N == 4\n        if (i == 2) { x = 0; }\n        else\n#endif\n        {\n#define LOCAL_W 1\n            x += LOCAL_W;\n        }\n#undef LOCAL_W\n    }\n    return x;\n}\n";
 
     /// <summary>
     /// どのコードの前にも置く、<c>N</c> の既定の値 (Unreal の <c>#ifndef THREADGROUP_SIZE</c> / <c>#define THREADGROUP_SIZE 1</c> と同じ形)。

@@ -3400,6 +3400,170 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
+    /// <summary>
+    /// 前の領域の if 文の続きの <c>else</c> を、入れ子の領域の中に書く 2 つの領域は、2 つの領域をまとめて分岐ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の ReflectionEnvironmentComposite.ush の形 (<c>#if BOX</c> / <c>#if SPHERE</c> / <c>BRANCH if (…)</c> / <c>#endif</c> / <c>{ … }</c> / <c>#endif</c> /
+    /// <c>#if SPHERE</c> / <c>#if BOX</c> / <c>else</c> / <c>#endif</c> / <c>{ … }</c> / <c>#endif</c>)。前の領域はそれだけでは閉じているが、
+    /// 後ろに <c>else</c> が続くので、中の if 文は閉じていない。以前は後ろの領域を並べず、<c>_S</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 後ろの領域のelseが続く領域は2つの領域をまとめて複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _B
+            #pragma multi_compile _ _S
+            RWTexture2D<float> o;
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                float v = 0;
+            #if defined(_B)
+              #if defined(_S)
+                [branch] if (id.x > 0)
+              #endif
+                {
+                    v = 1;
+                }
+            #endif
+            #if defined(_S)
+              #if defined(_B)
+                else
+              #endif
+                {
+                    v = 3;
+                }
+            #endif
+                o[id.xy] = v;
+            }
+            """);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.Tokens, t => t.Text == "else");
+    }
+
+    /// <summary>
+    /// どの分岐も、領域の前で開いたブロックを閉じる領域は、ブロックを開いた文から分岐ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DistanceFieldShadowingShared.ush の <c>RayTraceHeightfieldLocal</c> の形。for 文の本体の途中の <c>#if</c> / <c>#else</c> の
+    /// どちらの分岐でも、for 文の <c>}</c> を閉じて <c>return</c> まで書く。以前は並べず、<c>_Q</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void どの分岐も前で開いたブロックを閉じる領域はブロックを開いた文から複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _Q
+            RWTexture2D<float> o;
+            float Trace(float m)
+            {
+                float v = 1;
+                for (float i = 0; i < m; ++i)
+                {
+                    v = min(v, i);
+            #if defined(_Q)
+                    if (v > 0.5)
+                    {
+                        v = 0.5;
+                    }
+                    if (v < 0.01)
+                    {
+                        break;
+                    }
+                }
+                return v * 2;
+            #else
+                    if (v < 0.01)
+                    {
+                        break;
+                    }
+                }
+                return v;
+            #endif
+            }
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = Trace(id.x);
+            }
+            """);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 関数の頭で使用する書き分けたマクロの複製は、仮引数の並びの途中に <c>#define</c> があっても関数ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の PixelShaderOutputCommon.ush の形 (属性のマクロ <c>PIXELSHADER_EARLYDEPTHSTENCIL</c> を頭に書いた <c>MainPS</c> の仮引数の並びの途中で
+    /// <c>#define SUBSTRATE_OUTPUT_GBUFFER …</c> と定義する)。以前は複製できず、<c>_A</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 仮引数の並びの途中にdefineがある関数も頭で使用するマクロの定義ごとに複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _A
+            #if defined(_A)
+            #define GROUP [numthreads(8, 8, 1)]
+            #endif
+            #ifndef GROUP
+            #define GROUP [numthreads(4, 4, 1)]
+            #endif
+            RWTexture2D<float> o;
+            GROUP
+            void CS(uint3 id : SV_DispatchThreadID
+            #define USE_GROUP_ID 1
+            #if USE_GROUP_ID
+                , uint3 gid : SV_GroupID
+            #endif
+                )
+            {
+                o[id.xy] = gid.x;
+            }
+            """);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐で定義したマクロを、取り込んだヘッダがどの構成でも定義し直したら、後ろの <c>#if</c> で読んでも並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の LumenSceneDirectLightingStochastic.usf の形 (<c>#if USE_RECT_LIGHT</c> の中で <c>USE_SOURCE_TEXTURE</c> を 1 と定義し、
+    /// 取り込む MegaLights.ush がどの構成でも定義し直し、RectLight.ush が関数の本体の <c>#if USE_SOURCE_TEXTURE</c> で読む)。
+    /// 以前は並べた分岐で定義したマクロを使用したとして、<c>_A</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐で定義したマクロをどの構成でも定義し直したら後ろで読んでも並べ直さない()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            """
+            #pragma multi_compile _ _A
+            #if defined(_A)
+            #define USE_X 1
+            #endif
+            #include "Redefine.hlsl"
+            #include "Use.hlsl"
+            RWTexture2D<float> o;
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = Sample();
+            }
+            """,
+            ("Redefine.hlsl", "#define USE_X 0\n"),
+            ("Use.hlsl", "float Sample()\n{\n#if USE_X\n    return 1;\n#else\n    return 0;\n#endif\n}\n"));
+
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
     /// <summary>値を持つシンボル <c>D</c> (0・1・2) を宣言した前処理の設定を作る。</summary>
     /// <returns>設定。</returns>
     private static PreprocessorOptions ValueSymbolOptions()

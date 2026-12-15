@@ -1143,6 +1143,30 @@ internal static class ConditionalRegionScanner
         return null;
     }
 
+    /// <summary>領域の <c>#endif</c> の行より後ろで、指令の行でない最初のトークンが <c>else</c> かを判定する。</summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="end">領域の終了位置 (<c>#endif</c> の行の次)。</param>
+    /// <returns><c>else</c> であれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 後ろの領域の指令の行も読み飛ばす。Unreal の ReflectionEnvironmentComposite.ush は、
+    /// <c>#if REFLECTION_COMPOSITE_HAS_BOX_CAPTURES</c> の領域の後ろに <c>#if REFLECTION_COMPOSITE_HAS_SPHERE_CAPTURES</c> / <c>#if REFLECTION_COMPOSITE_HAS_BOX_CAPTURES</c> / <c>else</c> と続ける。
+    /// </remarks>
+    internal static bool IsFollowedByElse(ImmutableArray<ShaderSyntaxToken> tokens, int end)
+    {
+        for (int i = end; i < tokens.Length; i++)
+        {
+            if (IsDirectiveStart(tokens, i, out _))
+            {
+                i = SkipDirectiveLine(tokens, i) - 1;
+                continue;
+            }
+
+            return tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i].TextIs("else");
+        }
+
+        return false;
+    }
+
     /// <summary>対応する <c>)</c> の位置を求める。</summary>
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="open"><c>(</c> の位置。</param>

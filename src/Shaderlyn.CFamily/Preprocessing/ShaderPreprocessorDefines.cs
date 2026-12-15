@@ -183,15 +183,30 @@ internal sealed partial class ShaderPreprocessor
     /// </summary>
     /// <param name="name">マクロの名前。</param>
     /// <remarks>
+    /// <para>
     /// <b>並べた分岐の <c>#define</c> は、どの構成でも効いてしまう。</b>
     /// マクロ表は 1 つしかなく、展開も 1 回しか行わない。
     /// 条件の中でしか使われない前提で並べているので (<c>CanMerge</c>)、
     /// コードとして展開されたら前提が崩れる。そのときに並べ直せるよう、条件のシンボルを覚えておく。
+    /// </para>
+    /// <para>
+    /// <b>並べた分岐の外で、構成によらずに定義し直したら、覚えた条件を捨てる。</b>
+    /// その後は、どの構成でもその定義になる。Unreal の LumenSceneDirectLightingStochastic.usf は
+    /// <c>#if USE_RECT_LIGHT</c> の中で <c>USE_SOURCE_TEXTURE</c> を 1 と定義し、取り込む MegaLights.ush がどの構成でも定義し直す
+    /// (中身を変えた再定義として報告する)。捨てないと、RectLight.ush の <c>#if USE_SOURCE_TEXTURE</c> で、
+    /// 並べた分岐で定義したマクロを使用したとして USE_RECT_LIGHT を並べ直していた。
+    /// </para>
     /// </remarks>
     private void RecordMergedDefinition(string name)
     {
         if (!IsInKeptBranch)
         {
+            if (!IsInsideKeptBranch && !IsInConfigurationDependentBranch && !_hoisting && _mergedMacros.Remove(name))
+            {
+                _mergedMacroDefinitions.Remove(name);
+                Record(recording => recording.MergedMacros[name] = []);
+            }
+
             return;
         }
 

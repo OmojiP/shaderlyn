@@ -436,9 +436,18 @@ internal sealed partial class ShaderPreprocessor
             SetHeaderDefinition(name, definitions);
         }
 
+        // 空のシンボルは、構成によらない定義し直しで捨てた記録である (RecordMergedDefinition)。
         foreach ((string name, ImmutableArray<string> symbols) in expansion.MergedMacros)
         {
-            _mergedMacros[name] = symbols;
+            if (symbols.IsEmpty)
+            {
+                _mergedMacros.Remove(name);
+                _mergedMacroDefinitions.Remove(name);
+            }
+            else
+            {
+                _mergedMacros[name] = symbols;
+            }
         }
 
         _mergedMacroConflicts.UnionWith(expansion.MergedMacroConflicts);
