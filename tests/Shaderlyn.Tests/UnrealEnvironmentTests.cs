@@ -1255,6 +1255,50 @@ public sealed class UnrealEnvironmentTests : IDisposable
     }
 
     /// <summary>
+    /// 値の数をキャストした列挙のメンバーで書いた次元も、値を決めることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の MegaLights.cpp の <c>SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX)</c>。
+    /// 以前はキャストも列挙のメンバーも読まず、値が決まらなかった。MegaLightsSampling.usf の <c>#ifndef TILE_TYPE</c> の既定の値と合わせて、
+    /// <c>TILE_TYPE</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 値の数をキャストした列挙のメンバーで書いた次元も値を決める()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedCastEnumCount");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("MegaLights.cpp", """
+                namespace MegaLights
+                {
+                    enum class ETileType : uint8
+                    {
+                        SimpleShading = 0,
+                        ComplexShading = 1,
+                        SHADING_MAX = 2,
+
+                        Empty = 2,
+                        MAX = 3
+                    };
+                }
+
+                class FShadeLightSamplesCS : public FGlobalShader
+                {
+                    class FTileType : SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX);
+                    using FPermutationDomain = TShaderPermutationDomain<FTileType>;
+                };
+                IMPLEMENT_GLOBAL_SHADER(FShadeLightSamplesCS, "/Engine/Private/MegaLights/MegaLightsShading.usf", "ShadeLightSamplesCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass shading = UnrealShaderClasses.Read(output)["FShadeLightSamplesCS"];
+
+        Assert.Equal([0, 1], shading.Permutations["TILE_TYPE"]!.Value.ToArray());
+    }
+
+    /// <summary>
     /// 同じ単位を登録したクラスの定義を合わせる。どのクラスでも同じ値なら定義し、違えば構成の軸にする。
     /// </summary>
     [Fact]

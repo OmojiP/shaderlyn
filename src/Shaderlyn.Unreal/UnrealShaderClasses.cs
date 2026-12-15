@@ -3169,13 +3169,32 @@ public static partial class UnrealShaderClasses
 
                 string text = arguments[index].Trim();
 
+                // 整数の型へのキャスト ((int32)MegaLights::ETileType::SHADING_MAX) は除く。
+                if (IntegerCast().Match(text) is { Success: true } cast)
+                {
+                    text = text[cast.Length..].Trim();
+                }
+
                 if (TryParseInteger(text, out long value))
                 {
                     return (int)value;
                 }
 
                 // 修飾した名前 (LumenRadianceCache::MaxBatchSize) は、定数を名前だけで覚えているので最後の部分で引く。
-                return constants.TryGetValue(text, out int? constant) || constants.TryGetValue(LastSegment(text), out constant) ? constant : null;
+                if (constants.TryGetValue(text, out int? constant) || constants.TryGetValue(LastSegment(text), out constant))
+                {
+                    return constant;
+                }
+
+                // 列挙のメンバー (E::Member。名前空間で修飾したものは最後の 2 つ)。MegaLights.cpp の SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX)。
+                int last = text.LastIndexOf("::", StringComparison.Ordinal);
+                int previous = last > 0 ? text.LastIndexOf("::", last - 1, StringComparison.Ordinal) : -1;
+                string member = previous < 0 ? text : text[(previous + 2)..];
+
+                return last > 0
+                       && (enumMembers.TryGetValue(InFile(dimension.File, member), out int? memberValue) || enumMembers.TryGetValue(member, out memberValue))
+                    ? memberValue
+                    : null;
             }
 
             ImmutableArray<int>? values = dimension.Macro switch
@@ -4117,6 +4136,10 @@ public static partial class UnrealShaderClasses
     private static partial Regex Comment();
 
     /// <summary>名前の無い列挙 (<c>enum { MaxSimultaneousRenderTargets = 8, … };</c>)。</summary>
+    /// <summary>式の頭の、整数の型へのキャスト (<c>(int32)</c> など)。</summary>
+    [GeneratedRegex("""^\(\s*(?:u?int(?:8|16|32|64)?|unsigned)\s*\)""", RegexOptions.CultureInvariant)]
+    private static partial Regex IntegerCast();
+
     [GeneratedRegex("""\benum\s*\{(?<body>[^{}]*)\}""", RegexOptions.CultureInvariant)]
     private static partial Regex AnonymousEnum();
 
