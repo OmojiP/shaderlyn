@@ -91,6 +91,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void 並べられない分岐は値ごとの構成で解析する()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         ImmutableArray<Diagnostic> diagnostics = Analyze(
             """
             float4 Get()
@@ -103,7 +104,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
 
             float4 main() : SV_Target { return Get(); }
             """,
-            out ShaderCompilation compilation);
+            out ShaderCompilation compilation,
+            hoist: false);
 
         // 既定の構成は QUALITY == 0 (先頭の値)。残りの値を 1 つずつ有効にした構成を作る。
         Assert.Equal(
@@ -322,6 +324,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void 値の構成の木はほかの値を持つシンボルを既定の値で読んだ構成である()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         // SIZE の分岐は並べられないので、SIZE == 16 の木を作る。その木で FORMAT は既定の値 (0) で読む。
         // 木の構成を「SIZE == 16」だけにすると、その木の宣言や使用を FORMAT == 1 のものとも見て、
         // 「そのとき宣言が無い」(CF0315) と報告していた (Unreal の LumenScreenProbeFiltering.usf)。
@@ -351,7 +354,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             [new ShaderCompilationUnit(text, new TextSpan(0, text.Length))],
             text,
             environment,
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { HoistConditionalMacros = false });
 
         AnalyzedProgram size16 = Assert.Single(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("SIZE==16"));
         string condition = size16.AnalyzedCondition.ToString();
@@ -371,6 +375,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void 値の構成の木は同時に成り立たないほかの値を両立する値に替える()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         SourceText text = SourceText.From(
             """
             float3 Get()
@@ -397,7 +402,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             [new ShaderCompilationUnit(text, new TextSpan(0, text.Length))],
             text,
             environment,
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { HoistConditionalMacros = false });
 
         AnalyzedProgram wide = Assert.Single(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("WIDE==1"));
         string condition = wide.AnalyzedCondition.ToString();
@@ -409,6 +415,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     [Fact]
     public void 値の条件を並べた名前は値の構成の木でも今の値に決めない()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         // #if DEBUG は DEBUG==1 だけを並べ、DEBUG==0 は並べた記録に残らない。
         // KIND == 2 の木で DEBUG==0 を「成り立つ」と決めると、その木にある DEBUG==1 の側の宣言を使う文を
         // 「DEBUG == 0 のときは無い」と報告していた (Unreal の HairStrandsEnvironmentLighting.usf で CF0313)。
@@ -442,7 +449,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             {
                 Variants = VariantSpace.ForValues("DEBUG", [0, 1]).Union(VariantSpace.ForValues("KIND", [0, 1, 2])),
             }),
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { HoistConditionalMacros = false });
 
         AnalyzedProgram kind2 = Assert.Single(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("KIND==2"));
         Assert.True(kind2.AnalyzedCondition.IsSatisfiedBy(s => s is "KIND==2" or "DEBUG==1"), kind2.AnalyzedCondition.ToString());
@@ -1128,8 +1136,9 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
     /// <summary>QUALITY を宣言した環境で 1 ファイルを解析する。</summary>
     /// <param name="code">コード。</param>
     /// <param name="compilation">解析した結果。</param>
+    /// <param name="hoist">条件の巻き上げ (文の複製と書き換え) を使用するか。</param>
     /// <returns>診断。</returns>
-    private ImmutableArray<Diagnostic> Analyze(string code, out ShaderCompilation compilation)
+    private ImmutableArray<Diagnostic> Analyze(string code, out ShaderCompilation compilation, bool hoist = true)
     {
         SourceText text = SourceText.From(code, "test.hlsl");
 
@@ -1138,7 +1147,8 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
             [new ShaderCompilationUnit(text, new TextSpan(0, text.Length))],
             text,
             new QualityEnvironment(),
-            ShaderSourceInfo.None);
+            ShaderSourceInfo.None,
+            new SemanticsOptions { HoistConditionalMacros = hoist });
 
         ImmutableArray<Diagnostic> diagnostics =
             new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());

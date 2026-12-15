@@ -369,7 +369,7 @@ internal sealed partial class ShaderPreprocessor
         //   決まった形 (制御文の頭など) と判定した領域も、その形で書き換えられなければ試す。
         // - 関数の外の、宣言の始まりにある領域で、分岐が { で始まらないもの。関数の頭や属性だけを書き分け、#endif の後ろに本体が続く形である
         //   (URP の CopyDepthPass.hlsl の SV_Depth / SV_Target、HDRP の ShaderPassFullScreenDebug.hlsl の [earlydepthstencil])。
-        //   関数の頭の後ろの領域 (Unreal の HairStrandsCoverage.usf) は対象外である。本体の無い関数と、宣言の外の { … } を作る。
+        //   関数の頭の後ろの領域は、本体の書き分け (IsBodyAlternativeRegion) として扱う。
         bool known = true;
         bool inBlock = false;
         bool declarationStart = false;
@@ -424,9 +424,12 @@ internal sealed partial class ShaderPreprocessor
         int unitEnd = -1;
         List<(ShaderSyntaxToken? Next, ShaderSyntaxToken Endif)>? ends = null;
 
-        bool built = (known || inBlock) && TryBuild(pairing: !known, anchor, out rewritten, out unitEnd, out ends);
+        // else の後ろの本体を書き分ける形 (IsBodyAlternativeRegion) は、else から先を複製すると 1 本の木に else が続く。前の if 文の始まりから単位にする (下の else の扱い)。
+        bool afterElse = ConditionalRegionScanner.FindPreviousCodeToken(tokens, regionStart) is { } previousCode && tokens[previousCode].TextIs("else");
+        bool built = (known || inBlock) && !afterElse && TryBuild(pairing: !known, anchor, out rewritten, out unitEnd, out ends);
 
         if (!built
+            && !afterElse
             && statement is { } statementAnchor
             && (declarationStart || (inBlock && ConditionalRegionScanner.IsInBlock(tokens, statementAnchor.SourceIndex))))
         {
@@ -444,10 +447,10 @@ internal sealed partial class ShaderPreprocessor
             && inBlock
             && open.Count == 0
             && _closedIfStatement is { } closedIf
-            && closedIf.OutputEnd == _output.Count
+            && closedIf.OutputEnd == _output.Count - (afterElse ? 1 : 0)
             && closedIf.Anchor.Depth == _conditionals.Count
             && IsUsableRewriteAnchor(closedIf.Anchor)
-            && ConditionalRegionScanner.StartsWithElse(tokens, regionStart)
+            && (afterElse || ConditionalRegionScanner.StartsWithElse(tokens, regionStart))
             && FindDirectiveHash(tokens, directive, closedIf.Anchor.SourceIndex) is { } ifHash
             && FixedSelectionsBetween(tokens, closedIf.Anchor.SourceIndex, ifHash) is { } fixedSelections)
         {
@@ -525,7 +528,7 @@ internal sealed partial class ShaderPreprocessor
 
             if (FindDirectiveHash(tokens, directive, anchor.SourceIndex) is not { } hash
                 || hash >= regionStart
-                || FindRewriteUnitEnd(tokens, endFromRegion ? hash : anchor.SourceIndex, directive, selections) is not { } foundEnd
+                || (endFromRegion && afterElse ? FindScannedRegionEnd() : FindRewriteUnitEnd(tokens, endFromRegion ? hash : anchor.SourceIndex, directive, selections)) is not { } foundEnd
                 || (pairing ? ExtendToRegionEnd(tokens, endFromRegion ? hash : anchor.SourceIndex, foundEnd) : foundEnd) is not { } extended
                 || ExtendPastHeadBranch(extended) is not { } end
                 || end <= regionStart
@@ -534,12 +537,28 @@ internal sealed partial class ShaderPreprocessor
                 return false;
             }
 
-            int copies = 0;
-            if (!RewriteUnit([.. tokens.Skip(anchor.SourceIndex).Take(end - anchor.SourceIndex)], rewritten, ref copies, selections, pairing, headerFrom: endFromRegion ? hash - anchor.SourceIndex : 0)
-                || copies < 2
-                || !CanMergeRewritten([.. rewritten], directive, first))
+            // まず、どの分岐も並べて書き換える。並べられなければ、どの構成でも成り立たない組の分岐を除いて書き換え直す
+            // (関数の本体を 2 つの領域で書き分ける形。RewriteUnit)。除くのは並べられない場合だけにする。除くと、
+            // 書き換えた単位の中の領域の形が変わり、並べていた形でも読み方が変わることがある (HDRP の FinalPass.shader が取り込む FSRCommon.hlsl の ApplyRCAS)。
+            List<ShaderSyntaxToken> unitTokens = [.. tokens.Skip(anchor.SourceIndex).Take(end - anchor.SourceIndex)];
+            int headerFrom = endFromRegion ? hash - anchor.SourceIndex : 0;
+
+            if (!TryRewrite(rewritten, context: null))
             {
-                return false;
+                rewritten = [];
+
+                if (!TryRewrite(rewritten, context: SymbolCondition.Always))
+                {
+                    return false;
+                }
+            }
+
+            bool TryRewrite(List<ShaderSyntaxToken> output, SymbolCondition? context)
+            {
+                int copies = 0;
+                return RewriteUnit(unitTokens, output, ref copies, selections, pairing, headerFrom, context)
+                       && copies >= 2
+                       && CanMergeRewritten([.. output], directive, first);
             }
 
             unitEnd = end;
@@ -553,8 +572,18 @@ internal sealed partial class ShaderPreprocessor
         int? ExtendPastHeadBranch(int end)
         {
             if (ConditionalRegionScanner.Scan(tokens, regionStart, out int regionEnd, GetMacroShape) is not ConditionalRegionLayout.NotSelfContained
-                || end != regionEnd
-                || !ConditionalRegionScanner.HasLaterHeadBranch(tokens, regionStart, regionEnd, GetMacroShape))
+                || end != regionEnd)
+            {
+                return end;
+            }
+
+            // 関数の頭の後ろで本体を書き分け、続く領域でも本体を書き分ける形は、続く領域までを単位にする (ConditionalRegionScanner.SkipFollowingBodyRegions)。
+            if (ConditionalRegionScanner.IsBodyAlternativeRegion(tokens, regionStart, regionEnd, GetMacroShape))
+            {
+                return ConditionalRegionScanner.SkipFollowingBodyRegions(tokens, regionEnd, GetMacroShape);
+            }
+
+            if (!ConditionalRegionScanner.HasLaterHeadBranch(tokens, regionStart, regionEnd, GetMacroShape))
             {
                 return end;
             }
@@ -563,6 +592,14 @@ internal sealed partial class ShaderPreprocessor
             return end < tokens.Length && tokens[end].Kind == ShaderSyntaxKind.OpenBraceToken
                 ? FindBlockEnd(end)
                 : FindRewriteUnitEnd(tokens, end, directive, selections);
+        }
+
+        // 書き換える領域の終わり (#endif の行の次)。else の後ろの本体の書き分けは、領域の中で本体が閉じる。
+        // FindRewriteUnitEnd は ( の無い { を文の始まりとみなさない (初期化子と区別できない) ので使用しない。
+        int? FindScannedRegionEnd()
+        {
+            ConditionalRegionScanner.Scan(tokens, regionStart, out int regionEnd, GetMacroShape);
+            return regionEnd;
         }
 
         // { から対応する } の次の位置を求める。指令の行は数えない。
@@ -1061,11 +1098,23 @@ internal sealed partial class ShaderPreprocessor
     /// 波括弧の中で形によらず書き換える場合だけ使用する。複製した単位が閉じているかは、呼び出し側が確認する。
     /// </param>
     /// <param name="headerFrom">最初の領域を探し始める位置 (<see cref="FindHeaderRegion"/>)。</param>
+    /// <param name="context">
+    /// 外側で選んだ分岐の条件。指定すると、どの構成でも成り立たない組の分岐は中身を並べない。
+    /// <see langword="null"/> なら、どの分岐も並べる (今までどおり)。
+    /// </param>
     /// <returns>書き換えられた場合は <see langword="true"/>。</returns>
     /// <remarks>
+    /// <para>
+    /// <b>外側で選んだ分岐と合わせて成り立たない分岐は、指令の行だけを残し、中身を並べない。</b>
+    /// Unreal の HairStrandsCoverage.usf は、関数の頭の後ろで本体を <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> / <c>#endif</c> /
+    /// <c>#if PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c> と 2 つの領域で書き分ける (値は 0 と 1 だけ)。
+    /// 本体が 2 つ続く組と本体の無い組はどの構成にも存在しないが、並べると構文として通らず、単位を並べられない (<see cref="CanMergeRewritten"/>)。
+    /// </para>
+    /// <para>
     /// <b>組の数は、並べた単位を 1 つずつ数える。</b>
     /// 分岐の数を掛け合わせると、兄弟の分岐の中でも同じ数を掛けるので、実際の組の数より大きくなる。
     /// HDRP の ShaderPassForward.hlsl の <c>Frag</c> は 16 組だが、32 と数えて上限を超え、書き換えなかった。
+    /// </para>
     /// </remarks>
     private bool RewriteUnit(
         List<ShaderSyntaxToken> unit,
@@ -1073,8 +1122,12 @@ internal sealed partial class ShaderPreprocessor
         ref int copies,
         Dictionary<ShaderSyntaxToken, ShaderSyntaxToken?> selections,
         bool pairing = false,
-        int headerFrom = 0)
+        int headerFrom = 0,
+        SymbolCondition? context = null)
     {
+        bool prune = context is not null;
+        SymbolCondition chosen = context ?? SymbolCondition.Always;
+
         if (FindHeaderRegion(unit, headerFrom) is not { } region)
         {
             if (++copies > MaxRewrittenCopies)
@@ -1082,7 +1135,7 @@ internal sealed partial class ShaderPreprocessor
                 return false;
             }
 
-            AppendUnit(unit, output);
+            AppendUnit(prune ? RemoveImpossibleBranches(unit, chosen) : unit, output);
             return output.Count <= MaxRewrittenTokens;
         }
 
@@ -1112,10 +1165,11 @@ internal sealed partial class ShaderPreprocessor
                 body = unit.GetRange(branches[index].LineEnd, branches[index].End - branches[index].LineEnd);
             }
 
-            return RewriteUnit([.. prefix, .. body, .. suffix], output, ref copies, selections);
+            return RewriteUnit([.. prefix, .. body, .. suffix], output, ref copies, selections, context: context);
         }
 
         bool hasElse = branches.Any(b => unit[b.Hash + 1].Text == "else");
+        SymbolCondition? remaining = SymbolCondition.Always;
 
         for (int index = 0; index < branches.Count; index++)
         {
@@ -1129,23 +1183,30 @@ internal sealed partial class ShaderPreprocessor
                 _rewrittenDirectives.Add(output[lineStart + 1]);
             }
 
+            SymbolCondition? branch = ReadRewriteBranchCondition(unit, lineHash, lineEnd, ref remaining);
+
+            if (prune && branch is { } written && IsImpossibleRewriteBranch(chosen.And(written)))
+            {
+                continue;
+            }
+
             List<ShaderSyntaxToken> rest = pairing ? SelectPairedBranches(suffix, unit, branches, index) : suffix;
 
-            if (!RewriteUnit(TerminateHeader([.. prefix, .. unit.GetRange(lineEnd, end - lineEnd), .. rest]), output, ref copies, selections))
+            if (!RewriteUnit(TerminateHeader([.. prefix, .. unit.GetRange(lineEnd, end - lineEnd), .. rest]), output, ref copies, selections, context: !prune ? null : branch is { } known ? chosen.And(known) : chosen))
             {
                 return false;
             }
         }
 
-        // #else が無ければ、どの分岐も通らない構成の単位を足す。
-        if (!hasElse)
+        // #else が無ければ、どの分岐も通らない構成の単位を足す。どの構成にも存在しなければ足さない。
+        if (!hasElse && !(prune && remaining is { } none && IsImpossibleRewriteBranch(chosen.And(none))))
         {
             output.Add(unit[endifHash].Duplicate(isAtLineStart: true));
             output.Add(new ShaderSyntaxToken(ShaderSyntaxKind.IdentifierToken, unit[endifHash + 1].Source, unit[endifHash + 1].Span, "else"));
 
             List<ShaderSyntaxToken> rest = pairing ? SelectPairedBranches(suffix, unit, branches, branches.Count) : suffix;
 
-            if (!RewriteUnit(TerminateHeader([.. prefix, .. rest]), output, ref copies, selections))
+            if (!RewriteUnit(TerminateHeader([.. prefix, .. rest]), output, ref copies, selections, context: !prune ? null : remaining is { } rest2 ? chosen.And(rest2) : chosen))
             {
                 return false;
             }
@@ -1154,6 +1215,93 @@ internal sealed partial class ShaderPreprocessor
         AppendLine(unit, endifHash, regionEnd, output);
         return output.Count <= MaxRewrittenTokens;
     }
+
+    /// <summary>
+    /// 単位の中の領域で、外側で選んだ分岐と合わせて成り立たない分岐の中身を除く (<see cref="RewriteUnit"/>)。指令の行は残す。
+    /// </summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <param name="context">外側で選んだ分岐の条件。</param>
+    /// <returns>中身を除いた単位。</returns>
+    /// <remarks>
+    /// 単位の頭より後ろの領域は、分岐ごとに単位を並べない (<see cref="FindHeaderRegion"/>)。
+    /// 関数の本体を 2 つの領域で書き分ける形 (Unreal の HairStrandsCoverage.usf) では、1 つ目の領域の分岐を選んだ単位に、2 つ目の領域がそのまま残る。
+    /// 2 つ目の領域の分岐はその単位の中では成り立たないので、中身を除かないと本体が 2 つ続く。
+    /// </remarks>
+    private List<ShaderSyntaxToken> RemoveImpossibleBranches(List<ShaderSyntaxToken> unit, SymbolCondition context)
+    {
+        List<ShaderSyntaxToken> result = [];
+
+        for (int i = 0; i < unit.Count; i++)
+        {
+            if (!IsDirectiveLineAt(unit, i)
+                || unit[i + 1].Text is not ("if" or "ifdef" or "ifndef")
+                || ReadRewriteBranches(unit, i, requireBalanced: false) is not { } branches)
+            {
+                result.Add(unit[i]);
+                continue;
+            }
+
+            SymbolCondition? remaining = SymbolCondition.Always;
+
+            foreach ((int hash, int lineEnd, int end) in branches)
+            {
+                result.AddRange(unit.GetRange(hash, lineEnd - hash));
+
+                if (ReadRewriteBranchCondition(unit, hash, lineEnd, ref remaining) is not { } branch || !IsImpossibleRewriteBranch(context.And(branch)))
+                {
+                    result.AddRange(unit.GetRange(lineEnd, end - lineEnd));
+                }
+            }
+
+            int regionEnd = SkipToNextLine(unit, branches[^1].End);
+            result.AddRange(unit.GetRange(branches[^1].End, regionEnd - branches[^1].End));
+            i = regionEnd - 1;
+        }
+
+        return result;
+    }
+
+    /// <summary>書き換える単位の分岐に通る条件を読む (<see cref="RewriteUnit"/>)。</summary>
+    /// <param name="unit">単位のトークン。</param>
+    /// <param name="lineHash">分岐の指令の行の <c>#</c> の位置。</param>
+    /// <param name="lineEnd">指令の行の次の位置。</param>
+    /// <param name="remaining">前の分岐がどれも成り立たない条件。読めなければ <see langword="null"/>。この分岐の分を除いて返す。</param>
+    /// <returns>この分岐に通る条件。読めなければ <see langword="null"/>。</returns>
+    private SymbolCondition? ReadRewriteBranchCondition(List<ShaderSyntaxToken> unit, int lineHash, int lineEnd, ref SymbolCondition? remaining)
+    {
+        SymbolCondition? before = remaining;
+
+        switch (unit[lineHash + 1].Text)
+        {
+            case "else":
+                remaining = SymbolCondition.Never;
+                return before;
+
+            case "if" or "elif"
+                when TryReadCondition([.. unit.GetRange(lineHash + 2, lineEnd - lineHash - 2)], new ConditionReading(_options.BothBranchSymbols, Record: false, UseMacroConditions: true))
+                    is { IsUnknown: false } written:
+                remaining = before?.And(written.Negate());
+                return before?.And(written);
+
+            case "ifdef" or "ifndef"
+                when lineEnd == lineHash + 3 && _options.BothBranchSymbols.Contains(unit[lineHash + 2].Text):
+                SymbolCondition symbol = SymbolCondition.Symbol(unit[lineHash + 2].Text, unit[lineHash + 1].Text == "ifdef");
+                remaining = before?.And(symbol.Negate());
+                return before?.And(symbol);
+
+            default:
+                remaining = null;
+                return null;
+        }
+    }
+
+    /// <summary>書き換える単位の分岐の組が、どの構成でも成り立たないかを判定する (<see cref="RewriteUnit"/>)。</summary>
+    /// <param name="condition">外側で選んだ分岐の条件と、その分岐の条件の積。</param>
+    /// <returns>今の位置の条件と合わせて成り立たない場合は <see langword="true"/>。</returns>
+    private bool IsImpossibleRewriteBranch(SymbolCondition condition)
+        => !condition.IsUnknown
+           && !CurrentCondition.IsUnknown
+           && !_options.SymbolConstraints.IsPossible(FixUnmergedSymbols(CurrentCondition.And(condition)));
 
     /// <summary>指令の行を除いて、その位置から最初のトークンが <c>else</c> かを判定する。</summary>
     /// <param name="tokens">トークン列。</param>

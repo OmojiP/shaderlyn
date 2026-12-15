@@ -1366,21 +1366,22 @@ public sealed class VariantShapeTests
     }
 
     /// <summary>
-    /// 本体を別の <c>#if</c> で続けて書き分ける関数は、頭を複製しないことを検証する。
+    /// 本体を別の <c>#if</c> で続けて書き分ける関数は、続く領域までを単位にして、頭を分岐ごとに複製して並べることを検証する。
     /// </summary>
     /// <remarks>
-    /// Unreal の HairStrandsCoverage.usf の形。最初の領域だけ頭を複製すると、後ろの本体が頭のないまま残る。
+    /// Unreal の HairStrandsCoverage.usf の形。最初の領域だけ頭を複製すると、後ろの本体が頭のないまま残るので、以前は並べなかった。
+    /// 本体が 2 つ続く組 (_MODE_A と _MODE_B) と本体の無い組は、どの構成にも存在しないので並べない。
     /// </remarks>
     [Fact]
-    public void 本体を続けて別の領域で書き分ける関数は頭を複製しない()
+    public void 本体を続けて別の領域で書き分ける関数は頭を複製して並べる()
     {
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _MODE_A _MODE_B\n"
             + "float F(float x)\n#if defined(_MODE_A)\n{\n    return x;\n}\n#endif\n#if defined(_MODE_B)\n{\n    return x * 2;\n}\n#endif\n");
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.SymbolVariants.SelectMany(v => v.Tree.Diagnostics));
-        Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_MODE_A");
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
+        Assert.Equal("", DescribeVariants(compilation));
     }
 
     /// <summary>
@@ -3360,6 +3361,40 @@ public sealed class VariantShapeTests
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _ _BATCH\n#define NODE 1\n#ifdef _BATCH\n#define TG 32\n#else\n#define TG 64\n#endif\n"
             + "float G() { return 1; }\n#if NODE\n[WaveSize(32)]\n#endif\n[numthreads(TG, 1, 1)]\nvoid CS(uint id : SV_DispatchThreadID\n#if NODE\n    , uint gi : SV_GroupIndex\n#endif\n    )\n{\n}\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>#ifdef</c> で本体を 2 つの領域に分けて書き分ける関数も、頭を分岐ごとに複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// 分岐の組がどの構成にも存在しないかは、<c>#ifdef</c> の条件も読んで判定する。属性の付いた関数の頭も複製する。
+    /// </remarks>
+    [Fact]
+    public void ifdefで本体を二つの領域に分けて書き分ける関数も頭を複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _IN0 _IN1\nRWTexture2D<float> o;\n[numthreads(8, 8, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n#ifdef _IN0\n{\n    o[id.xy] = 1;\n}\n#endif\n#ifdef _IN1\n{\n    o[id.xy] = 2;\n}\n#endif\n");
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// <c>else</c> の後ろで本体を書き分ける領域は、前の if 文ごと分岐に複製して並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の HairStrandsVisibilityTile.usf の形 (<c>if (bForceOutputAllTiles) { … } else</c> / <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> /
+    /// <c>#elif PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c>)。<c>else</c> から先だけを複製すると、1 本の木に <c>else</c> が続く。
+    /// どの分岐も通らない組はどの構成にも存在しないので並べない。以前は並べず、片方の値の木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void elseの後ろで本体を書き分ける領域は前のif文ごと複製して並べる()
+    {
+        ShaderCompilation compilation = Compile(
+            "#pragma multi_compile _IN0 _IN1\nRWTexture2D<float> o;\n[numthreads(8, 8, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    bool f = false;\n    if (id.x == 0)\n    {\n        f = true;\n    }\n    else\n#if defined(_IN0)\n    {\n        f = o[id.xy] > 0;\n    }\n#elif defined(_IN1)\n    {\n        f = o[id.xy] < 0;\n    }\n#endif\n    o[id.xy] = f;\n}\n");
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Equal("", DescribeVariants(compilation));

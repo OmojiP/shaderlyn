@@ -600,6 +600,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
     [Fact]
     public void 条件がヘッダにしか無いシンボルのCF0102は宣言した行に出す()
     {
+        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
         string source = """
             Shader "Test/HeaderOnly"
             {
@@ -626,6 +627,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
                 ["Fog.hlsl"] = "#ifndef FOG_INCLUDED\n#define FOG_INCLUDED\nhalf4 ApplyFog(half4 c)\n#ifdef _FOG_ON\n{ return c; }\n#endif\n#ifndef _FOG_ON\n{ return c * 2; }\n#endif\n#endif\n",
             }),
             MaxSymbolVariants = 0,
+            HoistConditionalMacros = false,
         };
 
         ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), options);

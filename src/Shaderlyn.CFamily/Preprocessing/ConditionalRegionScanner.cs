@@ -936,21 +936,26 @@ internal static class ConditionalRegionScanner
     /// (<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。複製した関数は、<c>#if</c> で書き分けた多重定義と同じ形になる。
     /// </para>
     /// <para>
-    /// 頭は <c>)</c> で終わり、どの分岐も <c>{</c> で始まって釣り合った <c>}</c> で終わるものに限る。
-    /// <c>#endif</c> の後ろが <c>{</c> で始まる場合は扱わない。本体を別の <c>#if</c> で続けて書き分けていると
-    /// (Unreal の HairStrandsCoverage.usf の <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> / <c>#endif</c> / <c>#if PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c>)、
-    /// 頭を複製しても後ろの本体が頭のないまま残る。
+    /// 頭は <c>)</c> か <c>else</c> で終わり、どの分岐も <c>{</c> で始まって釣り合った <c>}</c> で終わるものに限る。
+    /// <c>else</c> の後ろの本体を書き分ける形は、Unreal の HairStrandsVisibilityTile.usf の <c>if (bForceOutputAllTiles) { … } else</c> /
+    /// <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> / <c>#elif PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c> である。
+    /// <c>#endif</c> の後ろが <c>{</c> で始まる場合は扱わない。
+    /// </para>
+    /// <para>
+    /// 本体を別の <c>#if</c> で続けて書き分ける形 (Unreal の HairStrandsCoverage.usf の <c>#if PERMUTATION_INPUT_TYPE == 0</c> / <c>{ … }</c> / <c>#endif</c> /
+    /// <c>#if PERMUTATION_INPUT_TYPE == 1</c> / <c>{ … }</c> / <c>#endif</c>) は、続く領域も合わせて 1 つの書き分けとみなす (<see cref="SkipFollowingBodyRegions"/>)。
+    /// 書き換えるときは、続く領域までを単位にし、本体が 2 つ続く組や本体の無い組 (どの構成にも存在しない) は並べない。
     /// </para>
     /// </remarks>
     internal static bool IsBodyAlternativeRegion(ImmutableArray<ShaderSyntaxToken> tokens, int start, int end, Func<string, MacroShape?>? macros)
     {
         if (FindPreviousCodeToken(tokens, start) is not { } previous
-            || tokens[previous].Kind != ShaderSyntaxKind.CloseParenToken)
+            || !(tokens[previous].Kind == ShaderSyntaxKind.CloseParenToken || tokens[previous].TextIs("else")))
         {
             return false;
         }
 
-        int next = end;
+        int next = SkipFollowingBodyRegions(tokens, end, macros);
 
         while (next < tokens.Length && IsDirectiveStart(tokens, next, out _))
         {
@@ -962,6 +967,44 @@ internal static class ConditionalRegionScanner
             return false;
         }
 
+        return HasOnlyBlockBranches(tokens, start, macros);
+    }
+
+    /// <summary>
+    /// 本体の書き分け (<see cref="IsBodyAlternativeRegion"/>) の後ろに続く、どの分岐も本体の <c>{ … }</c> だけの領域を読み飛ばす。
+    /// </summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="end">本体の書き分けの領域の終わり (<c>#endif</c> の行の次)。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
+    /// <returns>続く領域の後ろの位置。続く領域が無ければ <paramref name="end"/>。</returns>
+    internal static int SkipFollowingBodyRegions(ImmutableArray<ShaderSyntaxToken> tokens, int end, Func<string, MacroShape?>? macros)
+    {
+        int next = end;
+
+        while (next < tokens.Length
+               && IsDirectiveStart(tokens, next, out string? name)
+               && name is "if" or "ifdef" or "ifndef")
+        {
+            int branchStart = SkipDirectiveLine(tokens, next);
+
+            if (!HasOnlyBlockBranches(tokens, branchStart, macros))
+            {
+                break;
+            }
+
+            next = FindRegionEnd(tokens, branchStart);
+        }
+
+        return next;
+    }
+
+    /// <summary>領域のどの分岐も、本体の <c>{ … }</c> だけか空であり、本体のある分岐があるかを判定する。</summary>
+    /// <param name="tokens">走査するトークン列。</param>
+    /// <param name="start">領域の最初の分岐の先頭。</param>
+    /// <param name="macros">マクロの名前から、展開したときの形を求める。</param>
+    /// <returns>その形であれば <see langword="true"/>。</returns>
+    private static bool HasOnlyBlockBranches(ImmutableArray<ShaderSyntaxToken> tokens, int start, Func<string, MacroShape?>? macros)
+    {
         int branchStart = start;
         bool anyBlock = false;
 
@@ -1069,7 +1112,7 @@ internal static class ConditionalRegionScanner
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
     /// <returns>位置。無ければ <see langword="null"/>。</returns>
-    private static int? FindPreviousCodeToken(ImmutableArray<ShaderSyntaxToken> tokens, int start)
+    internal static int? FindPreviousCodeToken(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         // #if の行の # まで戻る。
         int i = start - 1;
