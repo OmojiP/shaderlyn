@@ -657,8 +657,27 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
-        return any && GetDefinedCondition(name) is { IsAlways: true };
+        return any ? GetDefinedCondition(name) is { IsAlways: true } : IsUntrackedHoistableMacro(name);
     }
+
+    /// <summary>
+    /// 巻き上げで補えるかもしれない領域で定義したマクロのうち、どの構成の定義も記録に残っていないものかを判定する。
+    /// </summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <returns>記録に残っていない場合は <see langword="true"/>。今のマクロ表の状態 (定義の有無と本体) が、どの構成でも同じである。</returns>
+    /// <remarks>
+    /// <para>
+    /// その領域の定義は、分岐ごとに定義の条件で記録する (解析しているファイルは経路の条件、ヘッダは <see cref="CurrentDefinitionCondition"/>)。
+    /// 記録しないのは、どの構成でも通らない分岐の定義と、その後に「常に」で書き換えた定義 (<c>#ifndef</c> の既定の値、<c>#undef</c>) だけである。
+    /// </para>
+    /// <para>
+    /// Unreal の SSDSpatialAccumulation.usf は、<c>#elif CONFIG_SIGNAL_PROCESSING == SIGNAL_PROCESSING_DIFFUSE_SPHERICAL_HARMONIC &amp;&amp; 0</c> の分岐でだけ
+    /// <c>CONFIG_SIGNAL_VGPR_COMPRESSION</c> を定義し、取り込む SSDSignalAccumulator.ush が <c>#ifndef</c> で既定の値を与える。
+    /// 以前はその <c>#ifndef</c> とその後の展開を補えなかった使用と数え、信号の種類と段階を構成ごとに展開していた。
+    /// </para>
+    /// </remarks>
+    private bool IsUntrackedHoistableMacro(string name)
+        => _hoistableMacros.Contains(name) && !_headerDefinitions.ContainsKey(name) && !_conditionalMacros.ContainsKey(name);
 
     /// <summary>2 つの定義が、同じ本体の定義かを判定する。</summary>
     /// <param name="name">マクロの名前。</param>
@@ -1155,6 +1174,12 @@ internal sealed partial class ShaderPreprocessor
     {
         bool fromHeader = _headerDefinitions.TryGetValue(name, out ConditionalDefinitions? headerDefinitions);
         _conditionalMacros.TryGetValue(name, out List<ConditionalMacro>? rootDefinitions);
+
+        // 巻き上げで補えるかもしれない領域で定義したが、どの構成の定義も記録に残っていない名前は、どの構成でも定義されていない (IsUntrackedHoistableMacro)。
+        if (!fromHeader && rootDefinitions is null && !_macros.ContainsKey(name) && IsUntrackedHoistableMacro(name))
+        {
+            return SymbolCondition.Never;
+        }
 
         // 定義の記録と、今いる並べた分岐の条件が同じなら、前に求めた条件と同じである。
         // 論理和の否定 (Simplify) は重く、Unreal のエンジンのシェーダーでは前処理の時間の半分を超えていた。

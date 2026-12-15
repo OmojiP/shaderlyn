@@ -2118,6 +2118,9 @@ internal sealed partial class ShaderPreprocessor
 
         SymbolCondition condition = SymbolCondition.Never;
 
+        // どの定義でも成り立つなら「常に」にする。定義の条件の和はどの構成も覆う (GetHoistableDefinitions) が、論理和の形のままでは「常に」と判定できない。
+        bool everyHolds = true;
+
         foreach ((SymbolCondition when, MacroDefinition? definition) in definitions)
         {
             int value = 0;
@@ -2131,6 +2134,7 @@ internal sealed partial class ShaderPreprocessor
                 && definition.Body.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken)
                 && ReadDefinitionBodyCondition(definition, reading) is { } read)
             {
+                everyHolds = false;
                 condition = condition.Or(when.And(read));
                 continue;
             }
@@ -2143,6 +2147,7 @@ internal sealed partial class ShaderPreprocessor
                     return null;
                 }
 
+                everyHolds = false;
                 condition = condition.Or(when.And(body));
                 continue;
             }
@@ -2158,6 +2163,10 @@ internal sealed partial class ShaderPreprocessor
             {
                 condition = condition.Or(when);
             }
+            else
+            {
+                everyHolds = false;
+            }
         }
 
         if (reading.Record)
@@ -2166,7 +2175,7 @@ internal sealed partial class ShaderPreprocessor
         }
 
         index = position;
-        return condition;
+        return everyHolds ? SymbolCondition.Always : condition;
     }
 
     /// <summary>書き分けたマクロの 1 つの定義の本体を、条件として解析する。</summary>

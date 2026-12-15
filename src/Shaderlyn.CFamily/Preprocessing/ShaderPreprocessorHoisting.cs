@@ -1037,6 +1037,9 @@ internal sealed partial class ShaderPreprocessor
                 .Where(d => !d.Condition.IsNever),
         ];
 
+        // どの記録も単独では「常に」でないか (下の「常に」の 1 つの定義の判定で使用する)。
+        bool covers = definitions.Count >= 2 && !definitions.Exists(d => d.Condition.IsAlways || d.Condition.IsUnknown);
+
         // 本体が同じ定義は、条件の論理和で 1 つの分岐にする。展開は同じトークン列になる。
         // Unreal 向けに生成する ShaderlynVertexFactoryDefines.ush は、MANUAL_VERTEX_FETCH を頂点ファクトリの値ごとに同じ 1 と定義する。
         // 分けたままだと、値の数だけ分岐ができて複製の上限を超えていた。
@@ -1068,6 +1071,17 @@ internal sealed partial class ShaderPreprocessor
         // 同じファイルは SIGNAL_ARRAY_SIZE をどの値でも 1 と定義し、SSDSignalBufferEncoding.ush が #if … && SIGNAL_ARRAY_SIZE >= 2 / else if (…) と書く。
         // 返さないと条件を読めずにその領域を並べず、後ろの else if で始まる領域も並べられず、DIM_APPLY_DIFFUSE_INDIRECT を並べ直していた。
         bool single = definitions.Count == 1 && (fromHeader || !inCondition || _mergedMacros.ContainsKey(name) || _hoistableMacros.Contains(name));
+
+        // 条件を読む場合は、どの構成でも同じ本体の 1 つの定義 (条件が「常に」) も返す。条件は 1 通りに決まる。
+        // Unreal の SSDTemporalAccumulation.usf は CONFIG_SIGNAL_OUTPUT_TEXTURE_TYPE を信号の種類 0 の分岐でだけ SIGNAL_TEXTURE_TYPE_FLOAT4 と定義し、
+        // 取り込む SSDSignalBufferEncoding.ush が #ifndef で同じ値を与えるので、記録をまとめると「常に」の 1 つの定義になる。
+        // どの構成でもその定義なら、今のマクロ表 (既定の構成) の定義とも同じである。違えば記録の条件が実際より広い (IsSameAsCurrent)。
+        // 別々の条件の記録を合わせて「常に」になった場合に限る。1 つの記録が「常に」なのは、条件付きでない定義か、経路の条件を読んでいない定義である
+        // (以前どおり返さない。返すと HDRP の TerrainLit.shader で GBUFFERMATERIAL_COUNT などの読み方が変わり、CF0103 が増えた)。
+        if (inCondition && covers && definitions is [{ Condition.IsAlways: true } always] && IsSameAsCurrent(name, always.Definition))
+        {
+            return [(always.Condition, always.Definition)];
+        }
 
         if ((definitions.Count < 2 && !single)
             || definitions.Any(d => d.Condition.IsUnknown || d.Condition.IsAlways)
@@ -1106,9 +1120,16 @@ internal sealed partial class ShaderPreprocessor
             }
         }
 
+        // 条件を読む場合は、どの構成も覆う 1 つの分岐も返す。どの定義も同じ本体なら、条件は定義ごとに読むまでもなく 1 通りに決まる。
+        // Unreal の SSDSpatialAccumulation.usf は CONFIG_SIGNAL_OUTPUT_TEXTURE_TYPE を信号の種類と段階の分岐で同じ SIGNAL_TEXTURE_TYPE_FLOAT4 に定義し、
+        // 取り込む SSDSignalBufferEncoding.ush が #ifndef で同じ既定の値を与え、#if CONFIG_SIGNAL_OUTPUT_TEXTURE_TYPE == SIGNAL_TEXTURE_TYPE_FLOAT4 で関数の本体を書き分ける。
+        // 以前は 1 つの分岐を返さずに条件を読めず、その中の領域をどれも並べられなかった (OuterNotMerged)。
         if (within is not { } enclosing)
         {
-            return branches.Count >= 2 && (anyCount || branches.Count <= MaxHoistedBranches) ? branches : null;
+            return (branches.Count >= 2 || (inCondition && branches is [(_, { } only)] && IsSameAsCurrent(name, only)))
+                   && (anyCount || branches.Count <= MaxHoistedBranches)
+                ? branches
+                : null;
         }
 
         // 分岐の条件の下で 1 つの定義しか成り立たなくても複製する。マクロ表には既定の構成の定義が入っており、その定義とは限らない。
@@ -1119,6 +1140,19 @@ internal sealed partial class ShaderPreprocessor
 
         return live.Count >= (enclosing.IsAlways ? 2 : 1) && live.Count <= MaxHoistedBranches ? live : null;
     }
+
+    /// <summary>条件を読むときに、どの構成も覆う 1 つの定義として返す定義が、今のマクロ表の定義と同じかを判定する (<see cref="GetHoistableDefinitions"/>)。</summary>
+    /// <param name="name">マクロの名前。</param>
+    /// <param name="definition">記録の定義。</param>
+    /// <returns>同じ本体の場合は <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 経路の条件は、シンボルを含まない条件や読めない条件を含まない。そうした分岐の定義の記録は、条件が実際より広い
+    /// (Unreal の HairStrandsForwardRaster.usf の <c>#if !SHADER_RASTERCOMPUTE_DEBUG &amp;&amp; … &amp;&amp; !SHADER_RASTERCOMPUTE_DEPTH_GRID</c> の中の
+    /// <c>#define SHADER_RASTERCOMPUTE_RASTER 1</c> は、その分岐を通らないクラスでも「常に」の条件で記録される)。
+    /// 広い条件の和は、実際には定義の無い構成まで覆うことがある。どの構成でもその定義なら、既定の構成のマクロ表の定義とも同じはずなので、それを確かめる。
+    /// </remarks>
+    private bool IsSameAsCurrent(string name, MacroDefinition definition)
+        => _macros.TryGetValue(name, out MacroDefinition? current) && IsSameDefinition(name, definition, current);
 
     /// <summary>
     /// 取り込んだヘッダが並べた分岐で書き分けたマクロの定義を、複製に使用する形で返す。
