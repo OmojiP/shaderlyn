@@ -1255,6 +1255,105 @@ public sealed class UnrealEnvironmentTests : IDisposable
     }
 
     /// <summary>
+    /// 基底クラスの組を渡して呼ぶ <c>RemapPermutation</c>・<c>ShouldCompilePermutation</c>・<c>ModifyCompilationEnvironment</c> も、組ごとに実行することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TemporalSuperResolution.cpp の <c>FTSRRejectShadingCS</c> と、基底クラスの <c>FTSRConvolutionNetworkShader</c> の形。
+    /// 以前は、アルファを使用する組とウェーブの大きさが 0 の組の 16 ビット演算を除かず、フラグの値も決まらなかった。
+    /// TSRRejectShading.usf を 1 本の木で解析すると、存在しない構成の重複した宣言を CF0314 として報告した。
+    /// </remarks>
+    [Fact]
+    public void 基底クラスの組を渡して呼ぶ関数も組ごとに実行する()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedSubDomain");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("TemporalSuperResolution.cpp", """
+                class FNetworkShader : public FGlobalShader
+                {
+                public:
+                    class FWaveSizeOps : SHADER_PERMUTATION_SPARSE_INT("DIM_WAVE_SIZE", 0, 16);
+                    class F16BitVALUDim : SHADER_PERMUTATION_BOOL("DIM_16BIT_VALU");
+                    class FAlphaChannelDim : SHADER_PERMUTATION_BOOL("DIM_ALPHA_CHANNEL");
+                    using FPermutationDomain = TShaderPermutationDomain<FWaveSizeOps, F16BitVALUDim, FAlphaChannelDim>;
+
+                    static FPermutationDomain RemapPermutation(FPermutationDomain PermutationVector)
+                    {
+                        if (PermutationVector.Get<FAlphaChannelDim>())
+                        {
+                            PermutationVector.Set<F16BitVALUDim>(false);
+                        }
+                        return PermutationVector;
+                    }
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters, FPermutationDomain PermutationVector)
+                    {
+                        if (PermutationVector.Get<FWaveSizeOps>() == 0 && PermutationVector.Get<F16BitVALUDim>())
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, const FPermutationDomain& PermutationVector, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        if (PermutationVector.Get<F16BitVALUDim>())
+                        {
+                            OutEnvironment.CompilerFlags.Add(CFLAG_AllowRealTypes);
+                        }
+                    }
+                };
+
+                class FRejectShadingCS : public FNetworkShader
+                {
+                    class FResurrectionDim : SHADER_PERMUTATION_BOOL("DIM_RESURRECTION");
+                    using FPermutationDomain = TShaderPermutationDomain<FNetworkShader::FPermutationDomain, FResurrectionDim>;
+
+                    static FPermutationDomain RemapPermutation(FPermutationDomain PermutationVector)
+                    {
+                        PermutationVector.Set<FNetworkShader::FPermutationDomain>(
+                            FNetworkShader::RemapPermutation(PermutationVector.Get<FNetworkShader::FPermutationDomain>()));
+                        return PermutationVector;
+                    }
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        if (PermutationVector != RemapPermutation(PermutationVector))
+                        {
+                            return false;
+                        }
+                        if (!FNetworkShader::ShouldCompilePermutation(Parameters, PermutationVector.Get<FNetworkShader::FPermutationDomain>()))
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        FNetworkShader::ModifyCompilationEnvironment(Parameters, PermutationVector.Get<FNetworkShader::FPermutationDomain>(), OutEnvironment);
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FRejectShadingCS, "/Engine/Private/TemporalSuperResolution/TSRRejectShading.usf", "MainCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass reject = UnrealShaderClasses.Read(output)["FRejectShadingCS"];
+
+        // RemapPermutation (アルファ) と ShouldCompilePermutation (ウェーブの大きさ 0) で除かれる組。
+        Assert.Contains(new KeyValuePair<string, string>("DIM_16BIT_VALU==1", "DIM_ALPHA_CHANNEL==1"), reject.Exclusions);
+        Assert.Contains(new KeyValuePair<string, string>("DIM_16BIT_VALU==1", "DIM_WAVE_SIZE==0"), reject.Exclusions);
+
+        // ModifyCompilationEnvironment が、16 ビット演算の組だけにフラグを足す。
+        Assert.Contains(new KeyValuePair<string, string>("CFLAG_AllowRealTypes==0", "DIM_16BIT_VALU==1"), reject.Exclusions);
+        Assert.Contains(new KeyValuePair<string, string>("CFLAG_AllowRealTypes==1", "DIM_16BIT_VALU==0"), reject.Exclusions);
+    }
+
+    /// <summary>
     /// 値の数をキャストした列挙のメンバーで書いた次元も、値を決めることを検証する。
     /// </summary>
     /// <remarks>
