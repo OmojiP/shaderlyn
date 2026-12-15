@@ -3564,6 +3564,187 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
+    /// <summary>
+    /// 並べた分岐の中で <c>##</c> でつないで作るマクロの名前は、分岐の条件の下で決まる定義で展開することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の Platform.ush の形 (<c>#if PLATFORM_SUPPORTS_REAL_TYPES</c> の中の <c>DEFINE_SELECT(half)</c> が <c>TYPE##2</c> で <c>half2</c> を作る。
+    /// その分岐の中では <c>half2</c> は定義されていない)。以前はマクロ表の定義 (既定の構成の <c>float2</c>) で展開し、<c>_REAL</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐の中でつないで作るマクロの名前は分岐の条件で決まる定義で展開する()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _REAL
+            #if !defined(_REAL)
+            #define half float
+            #define half2 float2
+            #endif
+            #define DEFINE_TWICE(TYPE) TYPE##2 Twice(TYPE a) { return TYPE##2(a, a); }
+            DEFINE_TWICE(float)
+            #if defined(_REAL)
+            DEFINE_TWICE(half)
+            #endif
+            RWTexture2D<float2> o;
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = Twice(1.0);
+            }
+            """);
+
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.Tokens, t => t.Text == "half2");
+    }
+
+    /// <summary>
+    /// 関数の定義に展開するマクロの呼び出しの後ろでも、次の呼び出しを書き分けたマクロの定義ごとに複製することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DualPixelVectorization.ush の形 (<c>DEFINE_DPV_FUNCTION_FOR_FLOAT_VECTORS(…)</c> / <c>DEFINE_DPV_FUNCTION_FOR_HALF_VECTORS(…)</c>)。
+    /// 展開が <c>}</c> で終わると文の始まりの目印を置かず、2 つ目の呼び出しを複製できずに <c>_A</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 関数の定義に展開するマクロの後ろの呼び出しも定義ごとに複製する()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _A
+            #ifdef _A
+            #define EXTRA(F) float F(float x) { return x * 2; }
+            #else
+            #define EXTRA(F)
+            #endif
+            #define BASE(F) float F(float x) { return x; }
+            BASE(One)
+            EXTRA(Two)
+            RWTexture2D<float> o;
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = One(1.0);
+            }
+            """);
+
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 書き分けたマクロの値が、<c>#if</c> とそれに続く <c>#elif</c> のどれでも決して成り立たない条件になる連なりは、並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRUpdateHistory.usf の形 (<c>CONFIG_SAMPLES</c> を品質ごとに名前 1 つで定義し、<c>#if CONFIG_SAMPLES == CONFIG_SAMPLES_1X1</c> /
+    /// <c>#elif CONFIG_SAMPLES == CONFIG_SAMPLES_3X3</c> / <c>#else</c> と読む)。以前は <c>#elif</c> の展開で並べた分岐で定義したマクロを使用したと数え、
+    /// 品質のキーワードの構成を作っていた。
+    /// </remarks>
+    [Fact]
+    public void elifの条件が決して成り立たないと読めたら並べ直さない()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _Q0 _Q1 _Q2
+            #define S_PLUS 2
+            #define S_FAR 5
+            #define S_3X3 1
+            #if defined(_Q0) || defined(_Q1)
+            #define S S_PLUS
+            #else
+            #define S S_FAR
+            #endif
+            #if S == S_1X1
+            #define K 1
+            #elif S == S_3X3
+            #define K 9
+            #else
+            #define K 5
+            #endif
+            RWTexture2D<float> o;
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = K;
+            }
+            """);
+
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 並べた分岐の中で文の複製を諦めた文も、関数形式マクロの実引数の中のマクロを、分岐の条件で決まる定義で展開することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRUpdateHistory.usf の形 (<c>DIM_16BIT_VALU</c> で書き換えた関数の中の <c>if (all(or(… &lt;= tsr_half(0.0).xx, …))) { … } else</c> /
+    /// <c>#endif</c>。単位が <c>else</c> で切れて複製できない)。以前は実引数の <c>tsr_half</c> をマクロ表の定義で展開し、<c>_H</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 並べた分岐の中の実引数のマクロも分岐の条件で決まる定義で展開する()
+    {
+        ShaderCompilation compilation = Compile(
+            """
+            #pragma multi_compile _ _H
+            #ifdef _H
+            #define tv half
+            #else
+            #define tv float
+            #endif
+            #define OR(a, b) ((a) || (b))
+            RWTexture2D<float> o;
+            #ifdef _H
+            float F(float x)
+            {
+                float r = 0;
+            #if 1
+                if (OR(x <= tv(0.0), x > 1.0))
+                {
+                    r = 1;
+                }
+                else
+            #endif
+                {
+                    r = 2;
+                }
+                return r;
+            }
+            #endif
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = 1;
+            }
+            """);
+
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
+    /// <summary>
+    /// 定義だけを書き分ける領域の条件が、本体を通して並べた分岐のマクロを読んでも、領域を補えたら並べ直さないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DualPixelVectorization.ush の形 (<c>#define PLATFORM_SUPPORT_16BITS_DPV (PLATFORM_SUPPORTS_REAL_TYPES)</c> と <c>#if PLATFORM_SUPPORT_16BITS_DPV</c>。
+    /// Platform.ush が並べた <c>#ifndef PLATFORM_SUPPORTS_REAL_TYPES</c> で既定の値を与える)。以前は本体を通した名前だけをすぐ並べ直しにし、
+    /// <c>HAS_REAL</c> の構成を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 定義の領域の条件が本体を通して並べた分岐のマクロを読んでも補えたら並べ直さない()
+    {
+        ShaderCompilation compilation = CompileWithUserHeaders(
+            """
+            #pragma multi_compile _ HAS_REAL
+            #include "Real.hlsl"
+            RWTexture2D<float> o;
+            [numthreads(8, 8, 1)]
+            void CS(uint3 id : SV_DispatchThreadID)
+            {
+                o[id.xy] = Ident(1.0);
+            }
+            """,
+            ("Real.hlsl", "#ifndef HAS_REAL\n#define HAS_REAL 0\n#endif\n#define SUPPORT_REAL (HAS_REAL)\n#if SUPPORT_REAL\n#define REAL_FUNCS(F) F(half)\n#else\n#define REAL_FUNCS(F)\n#endif\n#define DECL(T) T Ident(T x) { return x; }\nfloat Ident(float x) { return x; }\nREAL_FUNCS(DECL)\n#undef DECL\nfloat After(float x) { return x; }\n"));
+
+        Assert.Equal("", DescribeVariants(compilation));
+    }
+
     /// <summary>値を持つシンボル <c>D</c> (0・1・2) を宣言した前処理の設定を作る。</summary>
     /// <returns>設定。</returns>
     private static PreprocessorOptions ValueSymbolOptions()

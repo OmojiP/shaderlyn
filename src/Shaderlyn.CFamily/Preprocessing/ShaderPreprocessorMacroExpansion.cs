@@ -105,7 +105,21 @@ internal sealed partial class ShaderPreprocessor
     {
         ShaderSyntaxToken nameToken = PeekToken()!;
 
-        if (!_macros.TryGetValue(nameToken.Text, out MacroDefinition? macro))
+        // 複製の中では、複製の条件の下で定義が 1 つに決まる書き分けたマクロを、その定義で展開する (DefinitionInCopy)。
+        bool inCopy = DefinitionInCopy(nameToken.Text, out MacroDefinition? copied);
+        MacroDefinition? macro;
+
+        if (inCopy)
+        {
+            // 複製の条件の下では定義されていない。名前のまま残す。
+            if (copied is null)
+            {
+                return false;
+            }
+
+            macro = copied;
+        }
+        else if (!_macros.TryGetValue(nameToken.Text, out macro))
         {
             // ヘッダが並べた分岐で #undef した名前は、ほかの構成では定義されている。複製せずに名前のまま残す場合は並べ直す。
             if (_headerDefinitions.TryGetValue(nameToken.Text, out ConditionalDefinitions? undefined) && !undefined.Definitions.IsEmpty)
@@ -130,9 +144,14 @@ internal sealed partial class ShaderPreprocessor
         }
 
         ImmutableArray<(SymbolCondition Condition, long Value)> constant = ConstantChoicesOf(macro);
-        _constantExpansion = constant.IsDefault ? null : macro.Name;
-        NoteMergedMacroUse(macro.Name);
-        _constantExpansion = null;
+
+        // 複製の条件で決まる定義で展開するなら、どの構成の展開としても正しい。並べ直しも、補えなかった使用の記録も要らない。
+        if (!inCopy)
+        {
+            _constantExpansion = constant.IsDefault ? null : macro.Name;
+            NoteMergedMacroUse(macro.Name);
+            _constantExpansion = null;
+        }
 
         if (!macro.IsFunctionLike)
         {
@@ -181,6 +200,46 @@ internal sealed partial class ShaderPreprocessor
 
         ImmutableArray<ShaderSyntaxToken> substituted = SubstituteMacroBody(macro, arguments.Value, nameToken);
         PushExpansionSource(substituted, macro.Name);
+        return true;
+    }
+
+    /// <summary>
+    /// 複製の中か並べた分岐の中で展開する名前が、その条件の下で定義が 1 つに決まる書き分けたマクロで、その定義が今のマクロ表の定義と違うかを判定する。
+    /// </summary>
+    /// <param name="name">展開する名前。</param>
+    /// <param name="definition">複製の条件の下の定義。定義されていなければ <see langword="null"/>。</param>
+    /// <returns>違えば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 複製する単位に書かれたマクロは、複製ごとにその定義に差し替えてある (<c>CollectHoistableMacros</c>)。
+    /// <c>##</c> でつないで作る名前は単位に書かれていないので、差し替えられず、マクロ表の定義 (既定の構成のもの) で展開していた。
+    /// Unreal の Platform.ush は <c>#if PLATFORM_SUPPORTS_REAL_TYPES</c> の中で <c>DEFINE_SELECT(half)</c> と書き、本体が <c>TYPE##2</c> で <c>half2</c> を作る。
+    /// その分岐の中では <c>half2</c> は定義されていない (16 ビットの型そのもの) が、<c>float2</c> に展開し、補えなかった使用として数えて
+    /// PLATFORM_SUPPORTS_REAL_TYPES の値ごとの木を作っていた。
+    /// </para>
+    /// <para>複製の条件は、文の複製では <see cref="_hoistingCondition"/>、単位ごとの複製では作った <c>#if</c> の条件 (位置の条件に入る) である。</para>
+    /// <para>
+    /// <b>並べた分岐の中でも同じく展開する。</b> 文の複製を諦めた文 (TSRUpdateHistory.usf の、<c>DIM_16BIT_VALU</c> で書き換えた関数の中の
+    /// <c>if (all(or(… &lt;= tsr_half(0.0).xx, …))) { … } else</c> / <c>#endif</c>) は、マクロ表の定義で展開していた。関数形式マクロの実引数の展開も同じである。
+    /// 巻き上げで補うマクロのほか、並べた分岐で定義したマクロ (TSRRejectShading.usf では <c>half2</c> がこちらになる) も対象にする。
+    /// </para>
+    /// </remarks>
+    private bool DefinitionInCopy(string name, out MacroDefinition? definition)
+    {
+        definition = null;
+
+        if (_expandingCondition
+            || !(_hoisting || _unitHoistingMacros.Count > 0 || IsInsideKeptBranch)
+            || (_hoisting && _hoistingMacros.Contains(name))
+            || IsUnitHoisting(name)
+            || !(_hoistableMacros.Contains(name) || _mergedMacros.ContainsKey(name))
+            || GetHoistableDefinitions(name, checkCallForm: false, within: _hoisting ? CurrentCondition.And(_hoistingCondition) : CurrentCondition) is not [var single]
+            || IsSameDefinition(name, single.Definition, _macros.GetValueOrDefault(name)))
+        {
+            return false;
+        }
+
+        definition = single.Definition;
         return true;
     }
 
@@ -856,8 +915,13 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
+            // 複製の中と並べた分岐の中の実引数も、その条件の下で 1 つに決まる定義で展開する (DefinitionInCopy)。
+            MacroDefinition? copied = null;
+            bool inCopy = token.Kind == ShaderSyntaxKind.IdentifierToken && DefinitionInCopy(token.Text, out copied);
+            MacroDefinition? macro = copied;
+
             if (token.Kind != ShaderSyntaxKind.IdentifierToken
-                || !_macros.TryGetValue(token.Text, out MacroDefinition? macro)
+                || (inCopy ? macro is null : !_macros.TryGetValue(token.Text, out macro))
                 || IsMacroBeingExpanded(macro.Name))
             {
                 result.Add(token);
@@ -865,9 +929,13 @@ internal sealed partial class ShaderPreprocessor
             }
 
             ImmutableArray<(SymbolCondition Condition, long Value)> constant = ConstantChoicesOf(macro);
-            _constantExpansion = constant.IsDefault ? null : macro.Name;
-            NoteMergedMacroUse(macro.Name);
-            _constantExpansion = null;
+
+            if (!inCopy)
+            {
+                _constantExpansion = constant.IsDefault ? null : macro.Name;
+                NoteMergedMacroUse(macro.Name);
+                _constantExpansion = null;
+            }
 
             if (!macro.IsFunctionLike)
             {

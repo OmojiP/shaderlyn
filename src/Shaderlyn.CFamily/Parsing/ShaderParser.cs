@@ -447,6 +447,7 @@ internal abstract class ShaderParser
         out int consumed)
     {
         ShaderParser parser = create(tokens);
+        parser._assumesTemplateNames = true;
         ShaderSyntaxNode unit = asStatement ? parser.ParseStatement() : parser.ParseDeclaration();
 
         consumed = parser._index;
@@ -1225,6 +1226,17 @@ internal abstract class ShaderParser
     /// 引数の個数を誤って報告していた (CF0402)。
     /// </remarks>
     private readonly HashSet<string> _templateNames = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 型引数を書いた形 (<c>名前&lt;…&gt;(</c>・<c>名前&lt;…&gt;::</c>) を、template として宣言したのを見ていない名前でも型引数として読むか。
+    /// 文・宣言が閉じているかだけを判定するとき (<see cref="IsCompleteUnits"/>) に使用する。
+    /// </summary>
+    /// <remarks>
+    /// その判定は、文を複製した断片だけを読むので、template の宣言が見えない。
+    /// Unreal の TSRConvolutionNetwork.ush の <c>GetNeighborElementIndex&lt;LaneStrideX, LaneStrideY&gt;(ElementIndex, Offset)</c> を比較の連なりとして読み、
+    /// 型のマクロ (<c>tsr_short2</c>) を仮引数で使用する関数を複製できなかった。
+    /// </remarks>
+    private bool _assumesTemplateNames;
 
     /// <summary>列挙子を、<c>enum class</c> と書かなくても型の名前で修飾しないと書けないか (Slang は <c>[UnscopedEnum]</c> を付けなければそう)。</summary>
     protected virtual bool EnumMembersNeedQualificationByDefault => false;
@@ -2874,7 +2886,7 @@ internal abstract class ShaderParser
                 case ShaderSyntaxKind.LessThanToken
                     when AcceptsTemplates
                          && expression is IdentifierExpressionSyntax identifier
-                         && (_templateNames.Contains(identifier.Name) || (AcceptsDottedTypeNames && IsKnownTypeName(identifier.Name)))
+                         && (_assumesTemplateNames || _templateNames.Contains(identifier.Name) || (AcceptsDottedTypeNames && IsKnownTypeName(identifier.Name)))
                          && (FindTypeArgumentsEnd(ShaderSyntaxKind.ColonColonToken, allowsValues: true)
                              ?? (AcceptsDottedTypeNames ? FindTypeArgumentsEnd(ShaderSyntaxKind.DotToken, allowsValues: true) : null)) is int qualifiedClose:
                 {
@@ -2897,7 +2909,7 @@ internal abstract class ShaderParser
                 case ShaderSyntaxKind.LessThanToken
                     when ((AcceptsTemplates
                            && (expression is MemberAccessExpressionSyntax
-                               || (expression is IdentifierExpressionSyntax { Name: var calledName } && _templateNames.Contains(calledName))))
+                               || (expression is IdentifierExpressionSyntax { Name: var calledName } && (_assumesTemplateNames || _templateNames.Contains(calledName)))))
                           || expression is IdentifierExpressionSyntax { Name: var typeName } && IsBuiltInTemplateTypeName(typeName))
                          && FindTypeArgumentsEnd(allowsValues: expression is IdentifierExpressionSyntax) is int close:
                 {

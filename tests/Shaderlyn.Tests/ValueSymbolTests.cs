@@ -1189,4 +1189,48 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
 
         public bool IsGeneratedInclude(string path) => false;
     }
+    /// <summary>
+    /// 定義だけを書き分けるヘッダの値の領域の中に、どの構成でも定義されない名前の <c>#ifdef</c> があっても、領域を補うことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の TSRConvolutionNetworkPass.ush の形 (ウェーブの大きさの領域の中の <c>#ifdef PLATFORM_SPECIFIC_TENSOR_REGISTER_LAYOUT</c>)。
+    /// 以前はその定義の条件を読めないとして領域を補えないものにし、<c>Q</c> の値ごとの木を作っていた。
+    /// </remarks>
+    [Fact]
+    public void 定義されない名前のifdefを含むヘッダの値の領域も補う()
+    {
+        Dictionary<string, string> headers = new()
+        {
+            ["Pass.hlsl"] = "#if Q == 0\n#define LANE 1\n#elif Q == 16 || Q == 32\n#if Q == 16\n#define LANE 2\n#else\n#define LANE 4\n#endif\n#ifdef PLATFORM_SPECIFIC_LAYOUT\n#define LAYOUT PLATFORM_SPECIFIC_LAYOUT\n#endif\n#else\n#error Unknown\n#endif\n#define VT vector<float, LANE>\n",
+        };
+
+        SourceText text = SourceText.From(
+            """
+            #include "Pass.hlsl"
+            VT Get(VT x)
+            {
+                return x;
+            }
+            RWStructuredBuffer<float> o;
+            [numthreads(1, 1, 1)] void main() { o[0] = Get((VT)1).x; }
+            """,
+            "test.hlsl");
+
+        ShaderCompilation compilation = ShaderCompilation.Create(
+            text,
+            [HlslEnvironment.WholeFile(text)],
+            text,
+            new HlslEnvironment(new HlslEnvironmentOptions { Variants = VariantSpace.ForValues("Q", [0, 16, 32]) }),
+            ShaderSourceInfo.None,
+            new SemanticsOptions
+            {
+                IncludeResolver = new InMemoryIncludeResolver(headers),
+                IsUserInclude = _ => true,
+            });
+
+        PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
+        _output.WriteLine(string.Join("\n", result.BothBranchDeclines.Select(d => $"{d.Symbol} {d.Reason}")));
+
+        Assert.Empty(compilation.SymbolVariants);
+    }
 }
