@@ -633,8 +633,10 @@ public static partial class UnrealShaderClasses
         private const string GlobalOwner = "$Global";
 
         /// <summary>
-        /// <c>bool</c> を返す関数 (クラスの static 関数と、クラスの外の関数)。鍵は <c>所有者::名前</c> (クラスの外は <c>$Free::名前</c>)。
+        /// <c>bool</c> か整数を返す関数 (クラスの static 関数と、クラスの外の関数)。鍵は <c>所有者::名前</c> (クラスの外は <c>$Free::名前</c>)。
         /// <c>ShouldCompilePermutation</c> が呼ぶ <c>IsSupported(Parameters.Platform)</c> のような関数を実行するのに使う。
+        /// 整数を返す関数も同じく実行する。ScreenSpaceDenoise.cpp の <c>SignalMaxBatchSize(SignalProcessing)</c> は、信号の種類ごとにまとめて処理できる数を返し、
+        /// <c>ShouldCompilePermutation</c> がそれを超えるバッチの大きさの組を除く。
         /// </summary>
         private readonly ConcurrentDictionary<string, ConcurrentBag<ModifyFunction>> _boolFunctions = new(StringComparer.Ordinal);
 
@@ -940,7 +942,7 @@ public static partial class UnrealShaderClasses
                 {
                     ReadFunction(path, tokens, match, i, GlobalOwner, _global);
                 }
-                else if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && i >= 1 && tokens[i - 1].Text == "bool"
+                else if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && i >= 1 && IsValueReturnType(tokens[i - 1].Text)
                          && i + 1 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)
                 {
                     // 名前ごとに引けるよう、所有者と名前を鍵にする。
@@ -958,6 +960,12 @@ public static partial class UnrealShaderClasses
                 }
             }
         }
+
+        /// <summary>実行して値を使用する関数の、戻り値の型かを判定する (<see cref="_boolFunctions"/>)。</summary>
+        /// <param name="type">戻り値の型の名前。</param>
+        /// <returns><c>bool</c> か整数の型の場合は <see langword="true"/>。</returns>
+        private static bool IsValueReturnType(string type)
+            => type is "bool" or "int" or "int8" or "int16" or "int32" or "int64" or "uint8" or "uint16" or "uint32" or "uint64";
 
         /// <summary>戻り値の型 (<paramref name="type"/> の位置) の前に、同じ宣言の <c>static</c> があるかを判定する。</summary>
         /// <param name="tokens">ファイルのトークン。</param>
@@ -3525,6 +3533,15 @@ public static partial class UnrealShaderClasses
             if (!full.Contains("::", StringComparison.Ordinal) && IdentifierHook?.Invoke(full) is { } identified)
             {
                 return identified;
+            }
+
+            // クラスの中の定数 (IScreenSpaceDenoiser::kMaxBatchSize) は、修飾の無い名前で記録している (IntegerConstant)。
+            // 同じ名前で違う値の定数は記録が決まらない値になるので、取り違えない。
+            if (full.LastIndexOf("::", StringComparison.Ordinal) is int scope and >= 0
+                && constants.TryGetValue(full[(scope + 2)..], out int? scoped)
+                && scoped is { } s)
+            {
+                return new Value(ValueKind.Number, s, null);
             }
 
             // 列挙の値 (E::A、または列挙の型の名前を含むもの) は、名前どうしで比べる。

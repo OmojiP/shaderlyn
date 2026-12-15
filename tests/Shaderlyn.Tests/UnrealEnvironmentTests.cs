@@ -1177,6 +1177,84 @@ public sealed class UnrealEnvironmentTests : IDisposable
     }
 
     /// <summary>
+    /// <c>ShouldCompilePermutation</c> が呼ぶ整数を返す関数と、クラスで修飾した定数を読み、除かれる組を決めることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の ScreenSpaceDenoise.cpp の <c>FSSDSpatialAccumulationCS</c>。<c>SignalMaxBatchSize(SignalProcessing)</c> は信号の種類ごとに
+    /// まとめて処理できる数 (影は <c>IScreenSpaceDenoiser::kMaxBatchSize</c>、ほかは 1) を返し、それを超えるバッチの大きさの組を除く。
+    /// 以前は <c>bool</c> を返す関数しか実行せず、修飾した定数も読まなかったので、影以外の信号でバッチの大きさが 2 以上の組も解析し、
+    /// SSDSpatialAccumulation.usf の <c>#error</c> に到達すると報告していた。
+    /// </remarks>
+    [Fact]
+    public void 整数を返す関数とクラスで修飾した定数で除かれる組を読む()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedIntegerFunction");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("ScreenSpaceDenoise.h", """
+                class IScreenSpaceDenoiser
+                {
+                public:
+                    static const int32 kMaxBatchSize = 4;
+                };
+                """),
+            ("ScreenSpaceDenoise.cpp", """
+                enum class ESignalProcessing
+                {
+                    ShadowVisibilityMask,
+                    Reflections,
+                    MAX,
+                };
+
+                static int32 SignalMaxBatchSize(ESignalProcessing SignalProcessing)
+                {
+                    if (SignalProcessing == ESignalProcessing::ShadowVisibilityMask)
+                    {
+                        return IScreenSpaceDenoiser::kMaxBatchSize;
+                    }
+                    else if (SignalProcessing == ESignalProcessing::Reflections)
+                    {
+                        return 1;
+                    }
+                    check(0);
+                    return 1;
+                }
+
+                class FSignalProcessingDim : SHADER_PERMUTATION_ENUM_CLASS("DIM_SIGNAL_PROCESSING", ESignalProcessing);
+                class FSignalBatchSizeDim : SHADER_PERMUTATION_RANGE_INT("DIM_SIGNAL_BATCH_SIZE", 1, IScreenSpaceDenoiser::kMaxBatchSize);
+
+                class FSSDSpatialAccumulationCS : public FGlobalShader
+                {
+                    using FPermutationDomain = TShaderPermutationDomain<FSignalProcessingDim, FSignalBatchSizeDim>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        ESignalProcessing SignalProcessing = PermutationVector.Get<FSignalProcessingDim>();
+                        if (PermutationVector.Get<FSignalBatchSizeDim>() > SignalMaxBatchSize(SignalProcessing))
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FSSDSpatialAccumulationCS, "/Engine/Private/ScreenSpaceDenoise/SSDSpatialAccumulation.usf", "MainCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass spatial = UnrealShaderClasses.Read(output)["FSSDSpatialAccumulationCS"];
+
+        Assert.Equal([1, 2, 3, 4], spatial.Permutations["DIM_SIGNAL_BATCH_SIZE"]!.Value.ToArray());
+
+        // 反射 (1) はバッチの大きさ 1 の組だけがコンパイルされる。影 (0) は 4 まで。
+        Assert.Contains(new KeyValuePair<string, string>("DIM_SIGNAL_BATCH_SIZE==2", "DIM_SIGNAL_PROCESSING==1"), spatial.Exclusions);
+        Assert.Contains(new KeyValuePair<string, string>("DIM_SIGNAL_BATCH_SIZE==4", "DIM_SIGNAL_PROCESSING==1"), spatial.Exclusions);
+        Assert.DoesNotContain(spatial.Exclusions, e => e.Value == "DIM_SIGNAL_PROCESSING==0" || e.Key == "DIM_SIGNAL_PROCESSING==0");
+    }
+
+    /// <summary>
     /// 同じ単位を登録したクラスの定義を合わせる。どのクラスでも同じ値なら定義し、違えば構成の軸にする。
     /// </summary>
     [Fact]
