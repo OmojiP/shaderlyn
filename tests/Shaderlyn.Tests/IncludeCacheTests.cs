@@ -148,7 +148,7 @@ public sealed class IncludeCacheTests
         PreprocessResult reused = Preprocess(Code, resolver, cache, ("ON", "1"), ("_UNRELATED", "1"));
         PreprocessResult fresh = Preprocess(Code, resolver, cache: null, ("ON", "1"), ("_UNRELATED", "1"));
 
-        Assert.Equal(1, cache.ReadHits);
+        Assert.Equal(1, cache.Hits);
         Assert.Equal(TextOf(fresh), TextOf(reused));
     }
 

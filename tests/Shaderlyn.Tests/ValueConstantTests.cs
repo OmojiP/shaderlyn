@@ -75,13 +75,13 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
 
     /// <summary>型の引数に値を使用したら、値ごとの木を作ることを検証する。</summary>
     [Fact]
-    public void 型の引数に値を使用したら値ごとの木を作る()
+    public void 型の引数に値を使用した宣言は値ごとに複製する()
     {
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             Prefix + "[numthreads(1, 1, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    vector<float, N> v = 0;\n}\n");
 
         Assert.Equal(separate.ToArray(), oneTree.ToArray());
-        Assert.NotEmpty(compilation.SymbolVariants);
+        Assert.Empty(compilation.SymbolVariants);
     }
 
     /// <summary>
@@ -200,24 +200,24 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
 
     /// <summary>型の引数に条件ごとに値の違うマクロを使用したら、値ごとの木を作ることを検証する。</summary>
     [Fact]
-    public void 型の引数に条件ごとに値の違うマクロを使用したら値ごとの木を作る()
+    public void 型の引数に条件ごとに値の違うマクロを使用した宣言は値ごとに複製する()
     {
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             MacroPrefix + "float G()\n{\n    vector<float, S> v = 0;\n    return v.x;\n}\n" + UnhoistableLoop);
 
         Assert.Equal(separate.ToArray(), oneTree.ToArray());
-        Assert.NotEmpty(compilation.SymbolVariants);
+        Assert.Empty(compilation.SymbolVariants);
     }
 
     /// <summary><c>##</c> でつないだ条件ごとに値の違うマクロは、値ごとの木を作ることを検証する (つないだ名前は値によって変わる)。</summary>
     [Fact]
-    public void つないだ条件ごとに値の違うマクロは値ごとの木を作る()
+    public void つないだ条件ごとに値の違うマクロを使用した文は値ごとに複製する()
     {
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             MacroPrefix + "#define CAT2(a, b) a ## b\n#define CAT(a, b) CAT2(a, b)\nfloat G()\n{\n    float CAT(w, S) = 0;\n    return w3;\n}\n" + UnhoistableLoop);
 
         Assert.Equal(separate.ToArray(), oneTree.ToArray());
-        Assert.NotEmpty(compilation.SymbolVariants);
+        Assert.Empty(compilation.SymbolVariants);
     }
 
     /// <summary><c>N</c> の値ごとに値の違うマクロ <c>S</c> (3 と 5) を定義する。</summary>
@@ -275,7 +275,7 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
             text,
             new HlslEnvironment(new HlslEnvironmentOptions { Variants = VariantSpace.ForValues("N", [2, 4]) }),
             ShaderSourceInfo.None,
-            new SemanticsOptions { ValueConstantsInOneTree = oneTree });
+            oneTree ? SemanticsOptions.Default : new SemanticsOptions { BothBranchSymbols = [] });
 
         ImmutableArray<Diagnostic> diagnostics =
             new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());

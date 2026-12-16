@@ -60,7 +60,7 @@ public sealed class SemanticsTests
         float4 TransformObjectToHClip(float3 positionOS) { return float4(positionOS, 1); }
         """;
 
-    private static ShaderCompilation Compile(string source, bool provideUrpHeaders = true, UnityOptions? unity = null)
+    private static ShaderCompilation Compile(string source, bool provideUrpHeaders = true, UnityOptions? unity = null, bool mergesBranches = true)
     {
         SourceText text = SourceText.From(source, Path.Combine("Assets", "Test.shader"));
         ShaderLabSyntaxTree tree = ShaderLabSyntaxTree.Parse(text);
@@ -69,7 +69,7 @@ public sealed class SemanticsTests
             ? new Dictionary<string, string>(StringComparer.Ordinal) { [UrpCorePath] = UrpCoreStub }
             : [];
 
-        SemanticsOptions options = new() { IncludeResolver = new InMemoryIncludeResolver(files) };
+        SemanticsOptions options = new() { IncludeResolver = new InMemoryIncludeResolver(files), BothBranchSymbols = mergesBranches ? null : [] };
         return unity is null ? UnityCompilation.Create(text, tree, options) : UnityCompilation.Create(text, tree, options, unity);
     }
 
@@ -580,8 +580,9 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
     [Fact]
     public void 条件がヘッダにしか無いシンボルのCF0102は宣言した行に出す()
     {
-        // 関数の本体を 2 つの領域で書き分ける形は、巻き上げると頭を複製して並べる。値ごとの木を作るために巻き上げを切る。
-        string source = """
+        // 1 つの文で分かれる構成の組み合わせが上限を超えるので、一部のキーワードは別の木で解析する。
+        string[] keywords = [.. Enumerable.Range(0, 10).Select(i => $"_FOG_{i}")];
+        string source = $$"""
             Shader "Test/HeaderOnly"
             {
                 SubShader
@@ -590,7 +591,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
                     {
                         HLSLPROGRAM
                         #pragma fragment frag
-                        #pragma multi_compile _ _FOG_ON
+                        {{string.Join("\n                        ", keywords.Select(k => "#pragma multi_compile _ " + k))}}
                         #include "Fog.hlsl"
                         half4 frag() : SV_Target { return ApplyFog(0); }
                         ENDHLSL
@@ -604,21 +605,21 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         {
             IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["Fog.hlsl"] = "#ifndef FOG_INCLUDED\n#define FOG_INCLUDED\nhalf4 ApplyFog(half4 c)\n#ifdef _FOG_ON\n{ return c; }\n#endif\n#ifndef _FOG_ON\n{ return c * 2; }\n#endif\n#endif\n",
+                ["Fog.hlsl"] = string.Concat(keywords.Select((k, i) => $"#ifdef {k}\n#define V{i} c.x\n#else\n#define V{i} c.xxxx\n#endif\n"))
+                                + $"half4 ApplyFog(half4 c) {{ return {string.Join(" + ", keywords.Select((_, i) => $"V{i}"))}; }}\n",
             }),
             MaxSymbolVariants = 0,
-            HoistConditionalMacros = false,
         };
 
         ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), options);
         ImmutableArray<Diagnostic> diagnostics =
             new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
 
-        Diagnostic reported = Assert.Single(diagnostics.Where(d => d.Id == "CF0102"));
-        Assert.Contains("_FOG_ON", reported.GetMessage(), StringComparison.Ordinal);
+        Diagnostic[] reported = [.. diagnostics.Where(d => d.Id == "CF0102")];
+        Assert.NotEmpty(reported);
 
-        // #pragma multi_compile の行 (0 始まりで 8 行目)。
-        Assert.Equal(8, reported.Location.LineSpan.Start.Line);
+        // #pragma multi_compile の行 (0 始まりで 8 行目から 17 行目)。
+        Assert.All(reported, d => Assert.InRange(d.Location.LineSpan.Start.Line, 8, 17));
     }
 
     [Fact]
@@ -699,7 +700,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
     public void 入れ子の条件は外側と掛け合わせた組として展開する()
     {
         // _A だけの構成でも _B だけの構成でも、内側は通らない。
-        ShaderCompilation compilation = Compile(NestedInDeclinedShader);
+        ShaderCompilation compilation = Compile(NestedInDeclinedShader, mergesBranches: false);
 
         Assert.Contains(
             compilation.SymbolVariants,
@@ -720,6 +721,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
             IncludeResolver = new InMemoryIncludeResolver(
                 new Dictionary<string, string>(StringComparer.Ordinal) { [UrpCorePath] = UrpCoreStub }),
             MaxSymbolVariants = 2,
+            BothBranchSymbols = [],
         };
 
         ShaderCompilation compilation = UnityCompilation.Create(text, tree, options);

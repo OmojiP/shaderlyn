@@ -86,39 +86,6 @@ public sealed record SemanticsOptions
     /// </remarks>
     public bool FixedSymbolConfiguration { get; init; }
 
-    /// <summary>条件によって中身が変わるマクロを使っている文と、文の途中で分かれる <c>#if</c> を含む文を、定義・分岐ごとに複製するかどうか。既定は有効。</summary>
-    /// <remarks>
-    /// SuperC の条件の巻き上げを文・宣言の単位で行う(<see cref="PreprocessorOptions.HoistConditionalMacros"/>)。
-    ///  無効にすると、その形は構成ごとの展開で扱う。
-    /// </remarks>
-    public bool HoistConditionalMacros { get; init; } = true;
-
-    /// <summary>
-    /// 値を持つシンボルをコードで使用したファイルを、値ごとの木に分けずに 1 本の木で解析するかどうか (条件ごとの定数)。既定は有効。
-    /// </summary>
-    /// <remarks>
-    /// リテラルの値はトークンの文字列から読み取らず、構成ごとに評価する (<see cref="Programs.ExpressionTypeBinder"/>)。
-    /// 値ごとに木を作る方式と診断を比較できるように切り替えられる。
-    /// </remarks>
-    internal bool ValueConstantsInOneTree { get; init; } = true;
-
-    /// <summary>
-    /// 取り込みを切り替えている分岐も、両方の分岐を並べるかどうか。既定は有効。
-    /// </summary>
-    /// <remarks>
-    /// 両方のヘッダを、それぞれの条件のもとで処理する(<see cref="PreprocessorOptions.MergeSwitchedIncludes"/>)。
-    ///  無効にすると、その形は構成ごとの展開で扱う。
-    /// </remarks>
-    public bool MergeSwitchedIncludes { get; init; } = true;
-
-    /// <summary>互いに関係しないキーワードを、1 つの構成でまとめて有効にして展開するかどうか。既定は有効。</summary>
-    /// <remarks>
-    /// マクロ定義や取り込みを切り替えず、差分が別々のトップレベル宣言にあり、名前の依存もないキーワードをまとめる。
-    /// 各差分を一つのキーワードに帰属できない場合は個別に再展開する。
-    /// 展開回数を減らし <see cref="MaxSymbolVariants"/> に達しにくくするための設定。
-    /// </remarks>
-    public bool PackIndependentSymbols { get; init; } = true;
-
     /// <summary><see cref="MaxSymbolVariants"/> の既定値。</summary>
     /// <remarks>URP 同梱の 70 件では、条件でシンボルを見ているシェーダーのほとんどが 3 個以下だった。8 はその裾を十分に覆う。</remarks>
     public const int DefaultMaxSymbolVariants = 8;

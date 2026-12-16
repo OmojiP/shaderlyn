@@ -679,19 +679,6 @@ public sealed class HlslExpressionParsingTests
 
         Assert.Equal(2, list.Elements.Count(e => e.Node is not null));
     }
-
-    /// <summary>テンプレート宣言を含まない断片でも、型引数付きの呼び出しを含む文の終端を判定できることを検証する。</summary>
-    /// <param name="code">判定するコード。</param>
-    [Theory]
-    [InlineData("TLaneVector2D<half, VectorSize, LaneStrideX, LaneStrideY> One = TLaneVector2D<half, VectorSize, LaneStrideX, LaneStrideY>::Const(half(1.0));")]
-    [InlineData("const uint Index = GetNeighborElementIndex<LaneStrideX, LaneStrideY>(ElementIndex, Offset);")]
-    public void 閉じているかの判定は宣言の見えないtemplateの型引数も読む(string code)
-    {
-        ImmutableArray<ShaderSyntaxToken> tokens =
-            [.. new ShaderLexer(SourceText.From(code, "a.hlsl")).Lex(out _).Where(t => t.Kind != ShaderSyntaxKind.EndOfFileToken)];
-
-        Assert.True(Hlsl.Parsing.HlslParser.IsCompleteUnits(tokens, Hlsl.Parsing.HlslDialect.Dxc(Hlsl.Parsing.HlslLanguageVersion.Hlsl2021).Features));
-    }
 }
 
 public sealed class HlslIntegrationTests

@@ -159,7 +159,7 @@ public sealed class ConditionMap
             condition = condition.And(own.ConditionOf(node));
         }
 
-        // 巻き上げで複製した文はソース位置が同じなので、トークンで区別する。
+        // 構成ごとに複製した文はソース位置が同じなので、トークンで区別する。
         if (GetHoistedCondition(node) is { } hoisted)
         {
             condition = condition.And(hoisted);

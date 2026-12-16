@@ -408,10 +408,10 @@ public sealed class ReportingTests : IDisposable
     [Fact]
     public async Task シンボルごとに並べたか構成ごとに展開したかと原因の指令を書き出す()
     {
-        // 構成ごとの展開は解析を遅くし、上限に届けば CF0102 になる。
-        // 書き方を変えれば避けられることが多いが、原因の #if が見えなければ直しようがない。
+        // 1 つの文で 9 個のキーワードのマクロを使用すると、組み合わせ (512 通り) が複製の上限を超える。
+        string[] split = [.. Enumerable.Range(0, 9).Select(i => $"_SPLIT{i}")];
         string shaderPath = Path.Combine(_workDirectory, "Assets", "Shaders", "Symbols.shader");
-        await File.WriteAllTextAsync(shaderPath, """
+        await File.WriteAllTextAsync(shaderPath, $$"""
             Shader "Company/Symbols"
             {
                 SubShader
@@ -419,19 +419,13 @@ public sealed class ReportingTests : IDisposable
                     Pass
                     {
                         HLSLPROGRAM
-                        #pragma multi_compile _ _SPLIT
+                        {{string.Join("\n                        ", split.Select(k => $"#pragma multi_compile _ {k}"))}}
                         #pragma multi_compile _ _CLOSED
                         #pragma multi_compile _ _UNUSED
+                        {{string.Concat(split.Select((k, i) => $"\n#ifdef {k}\n#define V{i} 1\n#else\n#define V{i} 1.5\n#endif"))}}
                         half4 frag() : SV_Target
-                        // 関数の本体の始まりを書き分ける (関数の外なので並べない)
-                        // 両方の分岐が { を開き、どちらも単独では閉じていない
-                        #ifdef _SPLIT
                         {
-                            half m = 1;
-                        #else
-                        {
-                            half m = 2;
-                        #endif
+                            half m = {{string.Join(" + ", split.Select((_, i) => $"V{i}"))}};
                         #ifdef _CLOSED
                             m += 1;
                         #endif
@@ -459,16 +453,13 @@ public sealed class ReportingTests : IDisposable
         Dictionary<string, JsonElement> symbols = program.GetProperty("symbols").EnumerateArray()
             .ToDictionary(s => s.GetProperty("name").GetString()!, s => s);
 
-        Assert.Equal("variant", symbols["_SPLIT"].GetProperty("state").GetString());
+        string[] expanded = [.. split.Where(k => symbols[k].GetProperty("state").GetString() == "variant")];
+        Assert.NotEmpty(expanded);
         Assert.Equal("merged", symbols["_CLOSED"].GetProperty("state").GetString());
         Assert.Equal("unused", symbols["_UNUSED"].GetProperty("state").GetString());
 
-        // 原因の #ifdef を、このファイルの行で指す (1 始まりで 14 行目)。
-        JsonElement reason = Assert.Single(symbols["_SPLIT"].GetProperty("reasons").EnumerateArray());
-        Assert.StartsWith("14:", reason.GetProperty("where").GetString(), StringComparison.Ordinal);
-        Assert.Contains("閉じていない", reason.GetProperty("label").GetString(), StringComparison.Ordinal);
-
-        Assert.Equal(["_SPLIT"], program.GetProperty("configurations").EnumerateArray().Select(c => c.GetString()));
+        Assert.All(expanded, k => Assert.Contains("上限を超えている", Assert.Single(symbols[k].GetProperty("reasons").EnumerateArray()).GetProperty("label").GetString(), StringComparison.Ordinal));
+        Assert.Equal(expanded, program.GetProperty("configurations").EnumerateArray().Select(c => c.GetString()));
     }
 
     /// <summary>条件が書き出されたノードを集める。</summary>

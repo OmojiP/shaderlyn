@@ -40,21 +40,12 @@ public sealed class ConditionalMergeResult
     internal ConditionalMergeResult(
         ImmutableArray<ConditionalNode> conditionalNodes,
         ImmutableArray<Location> unmergedLocations,
-        ImmutableArray<NodeInsertion> insertedNodes,
-        ImmutableArray<Location> unattributedLocations)
+        ImmutableArray<NodeInsertion> insertedNodes)
     {
         ConditionalNodes = conditionalNodes;
         UnmergedLocations = unmergedLocations;
         NodeInsertions = insertedNodes;
-        UnattributedLocations = unattributedLocations;
     }
-
-    /// <summary>まとめて有効にした構成で、違いをどのキーワードのものか言えなかった箇所。</summary>
-    /// <remarks>
-    /// 違いごとにキーワードを決める突き合わせ (<see cref="ConditionalMerge.Merge(ShaderSyntaxNode, ShaderSyntaxNode, ImmutableArray{string}, string?, Func{ShaderSyntaxNode, bool, string?}, Func{string, bool}?)"/>) でだけ埋まる。
-    /// 1 つでもあれば、その構成の条件は信用できない。
-    /// </remarks>
-    public ImmutableArray<Location> UnattributedLocations { get; }
 
     /// <summary>バリアントの木にしか無いノードと、その挿入先。</summary>
     /// <remarks>
@@ -104,6 +95,7 @@ internal static class ConditionalMerge
     /// <param name="variant">シンボルを有効にした構成で組み立てた木。</param>
     /// <param name="enabledSymbols">有効にしたシンボル。2 つ以上なら論理積として扱う。</param>
     /// <param name="ownFilePath">解析しているファイルのパス。選択肢にする単位を絞るのに使う。</param>
+    /// <param name="isUserFile">構成別の選択肢にできるヘッダの判定。<see langword="null"/> なら入力ファイルに限る。</param>
     /// <returns>突き合わせた結果。</returns>
     /// <remarks>
     /// <list type="bullet">
@@ -116,26 +108,7 @@ internal static class ConditionalMerge
         ShaderSyntaxNode baseline,
         ShaderSyntaxNode variant,
         ImmutableArray<string> enabledSymbols,
-        string? ownFilePath = null)
-        => Merge(baseline, variant, enabledSymbols, ownFilePath, attribute: null);
-
-    /// <summary>既定の構文木とバリアントを比較し、差分に出現条件を付ける。</summary>
-    /// <param name="baseline">既定の構文木。</param>
-    /// <param name="variant">シンボルを有効にした構文木。</param>
-    /// <param name="enabledSymbols">バリアントで有効にしたシンボル。</param>
-    /// <param name="ownFilePath">解析対象ファイルのパス。</param>
-    /// <param name="isUserFile">構成別の選択肢にできるヘッダの判定。<see langword="null"/> なら入力ファイルに限る。</param>
-    /// <param name="attribute">
-    /// 差分の根から、原因となるシンボルを求める。第 2 引数はバリアント側かどうか。原因が不明なら <see langword="null"/>。
-    /// コールバックを省略した場合は、有効シンボルの論理積を使用する。
-    /// </param>
-    /// <remarks>原因を特定できなかった差分は <see cref="ConditionalMergeResult.UnattributedLocations"/> に残す。呼び出し側は該当する構成を個別に展開し直せる。</remarks>
-    public static ConditionalMergeResult Merge(
-        ShaderSyntaxNode baseline,
-        ShaderSyntaxNode variant,
-        ImmutableArray<string> enabledSymbols,
-        string? ownFilePath,
-        Func<ShaderSyntaxNode, bool, string?>? attribute,
+        string? ownFilePath = null,
         Func<string, bool>? isUserFile = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
@@ -154,7 +127,7 @@ internal static class ConditionalMerge
             enabled = enabled.And(SymbolCondition.Symbol(symbol));
         }
 
-        MergeState state = new(enabled, attribute, ownFilePath, isUserFile);
+        MergeState state = new(enabled, ownFilePath, isUserFile);
 
         Align(baseline, variant, state);
 
@@ -163,12 +136,10 @@ internal static class ConditionalMerge
 
     /// <summary>突き合わせの途中の状態。</summary>
     /// <param name="enabled">有効にしたシンボルの論理積。</param>
-    /// <param name="attribute">違いのシンボルを答える処理。無ければ論理積を条件にする。</param>
     /// <param name="ownFilePath">解析しているファイルのパス。</param>
     /// <param name="isUserFile">利用者が書いたヘッダかを答える処理。</param>
     private sealed class MergeState(
         SymbolCondition enabled,
-        Func<ShaderSyntaxNode, bool, string?>? attribute,
         string? ownFilePath,
         Func<string, bool>? isUserFile)
     {
@@ -216,40 +187,16 @@ internal static class ConditionalMerge
         /// <summary>バリアントにしか無いノードとその挿入先。</summary>
         public ImmutableArray<NodeInsertion>.Builder Inserted { get; } = ImmutableArray.CreateBuilder<NodeInsertion>();
 
-        /// <summary>どのシンボルのものか言えなかった違い。</summary>
-        public ImmutableArray<Location>.Builder Unattributed { get; } = ImmutableArray.CreateBuilder<Location>();
-
         /// <summary>片方の木にしか無い部分木の根に付ける条件を求める。</summary>
-        /// <param name="node">部分木の根。</param>
         /// <param name="fromVariant">バリアントの木のノードかどうか。</param>
         /// <returns>付ける条件。</returns>
-        public SymbolCondition ConditionFor(ShaderSyntaxNode node, bool fromVariant)
-        {
-            if (attribute is not null)
-            {
-                if (attribute(node, fromVariant) is { } symbol)
-                {
-                    return SymbolCondition.Symbol(symbol, fromVariant);
-                }
-
-                AddUnattributed(node);
-            }
-
-            return fromVariant ? enabled : enabled.Negate();
-        }
-
-        /// <summary>どのシンボルのものか言えなかった違いを覚える。</summary>
-        /// <param name="node">その違いのノード。</param>
-        public void AddUnattributed(ShaderSyntaxNode node)
-            => Unattributed.Add(node.GetLocation() ?? Location.Create(SourceText.From(string.Empty, "<不明>"), default));
-
-        /// <summary>違いごとにシンボルを決めているかどうか。</summary>
-        public bool AttributesEachDifference => attribute is not null;
+        public SymbolCondition ConditionFor(bool fromVariant)
+            => fromVariant ? enabled : enabled.Negate();
 
         /// <summary>結果にまとめる。</summary>
         /// <returns>突き合わせた結果。</returns>
         public ConditionalMergeResult ToResult()
-            => new(Conditional.ToImmutable(), Unmerged.ToImmutable(), Inserted.ToImmutable(), Unattributed.ToImmutable());
+            => new(Conditional.ToImmutable(), Unmerged.ToImmutable(), Inserted.ToImmutable());
     }
 
     /// <summary>対応する 2 つのノードの子を並べて突き合わせる。</summary>
@@ -474,16 +421,8 @@ internal static class ConditionalMerge
     {
         if (IsChoiceUnit(left, state) && !HasSameTokens(left, right))
         {
-            SymbolCondition leftCondition = AddRoot(left, fromVariant: false, null, state);
-            SymbolCondition rightCondition = AddRoot(right, fromVariant: true, parent, state);
-
-            // 選択肢の両側は同じシンボルで分かれていなければならない。
-            // 違うシンボルが付いたなら、この文は 2 つのシンボルで変わっている。
-            if (state.AttributesEachDifference && leftCondition != rightCondition.Negate())
-            {
-                state.AddUnattributed(left);
-            }
-
+            AddRoot(left, fromVariant: false, null, state);
+            AddRoot(right, fromVariant: true, parent, state);
             return;
         }
 
@@ -595,7 +534,7 @@ internal static class ConditionalMerge
         ShaderSyntaxNode? parent,
         MergeState state)
     {
-        SymbolCondition condition = state.ConditionFor(node, fromVariant);
+        SymbolCondition condition = state.ConditionFor(fromVariant);
 
         state.Conditional.Add(new ConditionalNode(node, condition));
 

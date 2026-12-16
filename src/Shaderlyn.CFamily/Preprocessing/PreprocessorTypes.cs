@@ -29,50 +29,27 @@ public sealed record PreprocessorOptions
     public ImmutableDictionary<string, string> PredefinedMacros { get; init; } =
         ImmutableDictionary<string, string>.Empty;
 
-    /// <summary>両方の分岐を同じトークン列に残すシンボル。</summary>
+    /// <summary>すべての構成を 1 つのトークン列に残すシンボル。</summary>
     /// <remarks>
-    /// 分岐の条件は <c>ConditionalRegions</c> に記録する。構文の境界をまたぐ領域やマクロを切り替える領域は、
-    /// <see cref="ConditionalRegionScanner"/> の判定で片側だけを残す場合がある。既定は空。
+    /// 分岐の条件は <c>ConditionalRegions</c> に記録する。文の途中で分かれる部分は、文や宣言の全体を構成ごとに複製する。
+    /// ここに含まないシンボルは、<see cref="PredefinedMacros"/> の値に固定する。既定は空。
     /// </remarks>
     public ImmutableHashSet<string> BothBranchSymbols { get; init; } =
         ImmutableHashSet<string>.Empty;
 
+    /// <summary>分かれる構成が多すぎるために <see cref="BothBranchSymbols"/> から除いたシンボルと、その理由。結果にそのまま残す。</summary>
+    internal ImmutableArray<BothBranchDecline> BothBranchDeclines { get; init; } = [];
+
     /// <summary>入力ファイル内の条件で、構成によって値が変わるシンボル。</summary>
     /// <remarks>
-    /// 展開しなかった分岐も調べ、同時に有効にする組を <c>RequiredSymbolCombinations</c> に記録する。
-    /// 取り込み先の展開結果に影響しないため、<see cref="FingerprintForCache"/> には含めない。既定は空。
+    /// 値を固定したシンボルについて、同時に有効にしないと通らない組を <c>RequiredSymbolCombinations</c> に記録する。既定は空。
     /// </remarks>
     public ImmutableHashSet<string> DeclaredSymbols { get; init; } =
-        ImmutableHashSet<string>.Empty;
-
-    /// <summary>取り込み先でも、構成によって値が変わるシンボル。</summary>
-    /// <remarks>
-    /// ヘッダ自身が宣言したキーワードを対象にする。入力ファイルが宣言したキーワードは <see cref="DeclaredSymbols"/> で扱う。
-    /// 入力側のキーワードまで取り込み先で追うと、バリアントの候補が増えて <c>CF0102</c> が発生しやすくなる。
-    /// 展開結果が変わるため、<see cref="FingerprintForCache"/> に含める。既定は空。
-    /// </remarks>
-    public ImmutableHashSet<string> IncludedDeclaredSymbols { get; init; } =
-        ImmutableHashSet<string>.Empty;
-
-    /// <summary>条件式の値が構成によって変わるシンボル。</summary>
-    /// <remarks>
-    /// <see cref="DeclaredSymbols"/>、<see cref="BothBranchSymbols"/>、<see cref="IncludedDeclaredSymbols"/> も同じ扱い。
-    /// そのほかのシンボルの条件は単一構成の値で評価する。
-    /// </remarks>
-    public ImmutableHashSet<string> ConfigurationSymbols { get; init; } =
         ImmutableHashSet<string>.Empty;
 
     /// <summary>成立しない分岐の展開や記録を省くためのシンボル制約。</summary>
     /// <remarks>排他グループの既定値は <see cref="PredefinedMacros"/> で指定する。既定は制約なし。</remarks>
     public SymbolConstraints SymbolConstraints { get; init; } = SymbolConstraints.Empty;
-
-    /// <summary>条件付きのマクロ展開や文の途中の分岐を、文・宣言ごとに複製して残すか。</summary>
-    /// <remarks>
-    /// SuperC の条件の巻き上げを文・宣言に適用する (Gazzillo &amp; Grimm, PLDI 2012)。
-    /// 文の複製は <see cref="ShaderLanguageOptions.IsCompleteUnits"/> で検証する。ブロックや指令を含む関数・文は、単位全体を分岐に書き換えて複製する。
-    /// <see cref="BothBranchSymbols"/> が空の場合は複製しない。この設定の既定値は無効で、意味解析では既定で有効。
-    /// </remarks>
-    public bool HoistConditionalMacros { get; init; }
 
     /// <summary><c>#pragma once</c> を効かせるかどうか。既定は有効 (DXC / FXC と同じ)。</summary>
     /// <remarks>
@@ -88,13 +65,6 @@ public sealed record PreprocessorOptions
     /// 反映しないものは <see cref="PreprocessResult.IgnoredPragmas"/> に記録する。
     /// </remarks>
     public ImmutableHashSet<string>? PragmaIncludeDirectives { get; init; }
-
-    /// <summary>取り込み先を切り替える分岐を、それぞれの条件のもとで同じトークン列に展開するか。</summary>
-    /// <remarks>
-    /// 取り込み先のマクロ定義も条件付きで記録する。そのマクロを使用する文は定義ごとに複製し、複製できない場合は構成ごとの展開に切り替える。
-    /// この設定の既定値は無効で、意味解析では既定で有効。
-    /// </remarks>
-    public bool MergeSwitchedIncludes { get; init; }
 
     /// <summary>
     /// <c>#if</c> / <c>#elif</c> の式で評価した、定義されていないマクロを記録するか(<see cref="PreprocessResult.UndefinedConditionIdentifiers"/>)。
@@ -123,14 +93,6 @@ public sealed record PreprocessorOptions
 
     /// <summary>複数行コメントを入れ子にできるか (WGSL)。既定はできない (<see cref="ShaderLexer.NestedBlockComments"/>)。</summary>
     public bool NestedBlockComments { get; init; }
-
-    /// <summary>並べてよい領域の位置。<see langword="null"/> なら展開しながら決める。</summary>
-    /// <remarks>
-    /// バリアントではヘッダも含め、既定の構成と同じ領域だけを並べる。
-    /// マクロの状態によって判断が変わると、構文木の比較が無関係な条件を付けるため。
-    /// 位置は <c>#if</c> 系の指令名のファイルと開始位置 (<c>PreprocessResult.MergedRegions</c>)。
-    /// </remarks>
-    public MergedRegionSet? MergeOnlyRegions { get; init; }
 
     /// <summary>include を解決する仕組み。<see langword="null"/> の場合、include は解決されない。</summary>
     public IIncludeResolver? IncludeResolver { get; init; }
@@ -268,14 +230,8 @@ public sealed record PreprocessorOptions
     /// 展開したコードの言語 (HLSL など) の設定。
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// 展開そのものはほぼ言語に依らない。言語に依るのは、巻き上げで複製した断片が文として読めるかの判定と、
-    /// 使えない指令を報告するときの、どこで使えないかを伝える名前だけである。
-    /// 構文解析とルールも、展開と同じ設定からこれを読む。
-    /// </para>
-    /// <para>
-    /// <see langword="null"/> なら、巻き上げをしない。
-    /// </para>
+    /// 展開で言語に依るのは、言語に固有の指令と、使用できない指令を報告するときの名前だけである。
+    /// 構文解析とルールも、同じ設定を参照する。
     /// </remarks>
     public ShaderLanguageOptions? Language { get; init; }
 
@@ -316,8 +272,7 @@ public sealed record PreprocessorOptions
             // 入れないと、その取り込みを含むヘッダ (Common.ush) の展開結果を、別の単位の中身のまま使い回す。
             hash.Add(IncludeResolver?.CacheFingerprint, StringComparer.Ordinal);
 
-            // 言語で、巻き上げた断片が文として読めるかの判定 (IsCompleteUnits) と、
-            // 使えない指令の報告の文 (DescribeUnavailable、HL0003) が変わる。
+            // 言語で、使えない指令の報告の文 (DescribeUnavailable、HL0003) が変わる。
             // 言語の設定そのものは入れない。コンパイラと HLSL のバージョンの並びを作るたびに別の値になり、使い回しが当たらなくなる。
             hash.Add(Language?.GetType());
 
@@ -338,14 +293,6 @@ public sealed record PreprocessorOptions
                 hash.Add(keyword, StringComparer.Ordinal);
             }
 
-            // 構成によって変わる条件かどうかで、並べるかどうかが変わる。
-            hash.Add(ConfigurationSymbols.Count);
-
-            foreach (string symbol in ConfigurationSymbols.OrderBy(k => k, StringComparer.Ordinal))
-            {
-                hash.Add(symbol, StringComparer.Ordinal);
-            }
-
             // 成り立たない分岐は並べないので、制約が違えばヘッダの展開結果も変わる。
             foreach ((string first, string second) in SymbolConstraints.ExclusivePairs
                          .OrderBy(p => p.First, StringComparer.Ordinal)
@@ -364,17 +311,6 @@ public sealed record PreprocessorOptions
                     hash.Add(symbol, StringComparer.Ordinal);
                 }
             }
-
-            // ヘッダの条件を記号として読むかどうかで、そのヘッダの展開結果が変わる。
-            hash.Add(IncludedDeclaredSymbols.Count);
-
-            foreach (string symbol in IncludedDeclaredSymbols.OrderBy(s => s, StringComparer.Ordinal))
-            {
-                hash.Add(symbol, StringComparer.Ordinal);
-            }
-
-            // 並べてよい領域が決められていれば、ヘッダの中の判断もそれに従う。
-            hash.Add(MergeOnlyRegions?.ContentHash ?? 0);
 
             // 値を持つシンボルが違えば、ヘッダの条件の読み方が変わる。
             foreach ((string name, ImmutableArray<int> values) in ValueSymbols.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -457,22 +393,9 @@ public readonly record struct ConditionalTokenRange(
     int Length,
     SymbolCondition Condition)
 {
-    /// <summary>条件で中身が変わるマクロを使う文を、定義ごとに複製した範囲かどうか (条件の巻き上げ)。</summary>
-    /// <remarks>
-    /// <para>
-    /// 巻き上げた範囲は、位置で条件を引いてはならない。
-    /// 複製はどれも同じ位置から作られるので、ソース上の範囲に直すと
-    /// <c>_A</c> の複製と <c>!_A</c> の複製が同じ場所に重なる。
-    /// </para>
-    /// <para>
-    /// 複製ごとに別のトークンのインスタンスを持たせてあるので、トークンで引く。
-    /// </para>
-    /// </remarks>
+    /// <summary>構成ごとに複製した文や宣言の範囲か。</summary>
+    /// <remarks>複製はどれも同じ位置を持つので、条件は位置ではなくトークンのインスタンスで取得する。</remarks>
     public bool IsHoisted { get; init; }
-
-    /// <summary>省略した再取り込みのために写した範囲なら、その取り込みの番号 (1 から)。元の範囲は 0。</summary>
-    /// <remarks>同じ位置の範囲は、番号が同じなら入れ子なのですべて成り立つ必要があり、番号が違えばどれかが成り立てばよい。</remarks>
-    internal int Reinclusion { get; init; }
 }
 
 /// <summary>現れた <c>#include</c> 1 件分。</summary>
@@ -537,123 +460,28 @@ public readonly record struct IncludeReference(
 /// </remarks>
 public readonly record struct InactiveRegion(Location Location, ImmutableArray<string> ConditionSymbols);
 
-/// <summary>構成によって結果が変わる <c>#if</c> の連なり 1 つの範囲。</summary>
-/// <param name="FilePath">指令が書かれたファイルのパス。</param>
-/// <param name="Start"><c>#if</c> 系の指令名のトークンの開始位置。</param>
-/// <param name="End"><c>#endif</c> の指令名のトークンの終了位置。</param>
-/// <param name="Symbols">連なりの条件が見ているキーワード。条件付きで覚えたマクロを通して見ているものも含む。</param>
-/// <param name="DependsOnMacros">条件が、どのキーワードで変わるのか分からないマクロ (構成で変わる分岐の中で定義されたもの) を見ているかどうか。</param>
-/// <remarks>
-/// 木の違いを、どのキーワードが起こしたのかを知るために持つ。
-/// 互いに関係しないキーワードを 1 つの構成でまとめて有効にしたとき、既定の木との違いがどのキーワードの領域の中にあるかで、そのキーワードの条件を付ける。
-/// 解析しているファイルだけでなく、取り込んだヘッダの連なりも持つ。外側が読み飛ばされた連なりは持たない。
-/// </remarks>
-public readonly record struct KeywordRegion(
-    string FilePath,
-    int Start,
-    int End,
-    ImmutableArray<string> Symbols,
-    bool DependsOnMacros);
-
-/// <summary>両方の分岐を並べた領域 1 つの位置。</summary>
-/// <param name="FilePath">指令が書かれたファイルのパス。</param>
-/// <param name="Start">指令名のトークンの開始位置。</param>
-public readonly record struct MergedRegion(string FilePath, int Start);
-
-/// <summary>並べてよい領域の集まり。</summary>
-/// <remarks>
-/// 中身のハッシュを 1 度だけ求めて持つ。
-/// 取り込みの展開結果を使い回す鍵に入れるが(<see cref="PreprocessorOptions.FingerprintForCache"/>)、鍵は取り込みのたびに作る。
-/// </remarks>
-public sealed class MergedRegionSet
-{
-    private readonly FrozenSet<MergedRegion> _regions;
-
-    /// <summary>集まりを作る。</summary>
-    /// <param name="regions">並べてよい領域。</param>
-    public MergedRegionSet(IEnumerable<MergedRegion> regions)
-    {
-        ArgumentNullException.ThrowIfNull(regions);
-
-        _regions = regions.ToFrozenSet();
-
-        // 順序によらないように、要素ごとのハッシュを足し合わせる。
-        int hash = _regions.Count;
-
-        foreach (MergedRegion region in _regions)
-        {
-            hash = unchecked(hash + HashCode.Combine(StringComparer.Ordinal.GetHashCode(region.FilePath), region.Start));
-        }
-
-        ContentHash = hash;
-    }
-
-    /// <summary>中身のハッシュ。</summary>
-    public int ContentHash { get; }
-
-    /// <summary>領域の数。</summary>
-    public int Count => _regions.Count;
-
-    /// <summary>その位置の領域を並べてよいかを判定する。</summary>
-    /// <param name="region">領域の位置。</param>
-    /// <returns>並べてよければ <see langword="true"/>。</returns>
-    public bool Contains(MergedRegion region) => _regions.Contains(region);
-}
-
 /// <summary>同時に定義されている必要があるシンボルの組。</summary>
 /// <param name="Symbols">組のシンボル。名前順に並ぶ。</param>
 /// <param name="Location">その組でしか通らない分岐を始めた指令の名前の位置。同じ組でしか通らない分岐が何か所もあれば、最初の 1 か所。</param>
 /// <remarks>位置を持つのは、その構成を展開しなかったときに、どこが読まれていないのかを指すためである。組のシンボルの名前だけでは、入れ子の内側と外側のどちらを見ればよいかが分からない。</remarks>
 public readonly record struct SymbolCombination(ImmutableArray<string> Symbols, Location Location);
 
-/// <summary>両方の分岐を並べなかった理由。</summary>
+/// <summary>シンボルの構成を 1 つのトークン列に残せない理由。</summary>
 public enum BothBranchDeclineReason
 {
-    /// <summary>既定の構成が並べなかった領域なので、構成ごとの展開でも並べない。</summary>
-    OutsideDefaultMergedRegions,
-
-    /// <summary>指令がファイルではなくマクロの展開から来た。</summary>
-    NotInFile,
-
-    /// <summary>外側の条件が両方の分岐を並べていない。</summary>
-    OuterNotMerged,
-
-    /// <summary>分岐の中身が構文の単位で閉じていない。</summary>
+    /// <summary>1 つの文や宣言を構成ごとに複製すると、上限を超える。</summary>
     RegionNotSelfContained,
 
-    /// <summary>分岐の中でコードに使われるマクロを定義している。</summary>
-    RegionDefinesMacros,
-
-    /// <summary>分岐ごとに取り込むファイルを切り替えている。</summary>
-    RegionSwitchesIncludes,
-
-    /// <summary>分岐が閉じられていない。</summary>
-    RegionUnterminated,
-
-    /// <summary>分岐の中で、構成によって定義が変わるマクロを呼んでいる。</summary>
+    /// <summary>1 回のマクロの使用を定義ごとに分けると、上限を超える。</summary>
     CallsConfigurationDependentMacro,
-
-    /// <summary>条件式をシンボルの条件として読めない。</summary>
-    UnreadableCondition,
-
-    /// <summary>並べなかった <c>#if</c> に続く <c>#elif</c>。</summary>
-    FollowsUnmergedBranch,
 }
 
-/// <summary>両方の分岐を並べなかった記録 1 件。</summary>
-/// <param name="Symbol">並べなかったシンボル。</param>
+/// <summary>分かれる構成が多すぎて、1 つのトークン列に残せないシンボル。</summary>
+/// <param name="Symbol">シンボル。</param>
 /// <param name="Reason">理由。</param>
-/// <param name="FilePath">その指令が書かれたファイル。</param>
-/// <remarks>並べなかったシンボルは構成ごとに展開し直す (バリアント)。なぜバリアントが要ったのかを後から数えるために残す。挙動には使わない。</remarks>
-public readonly record struct BothBranchDecline(string Symbol, BothBranchDeclineReason Reason, string FilePath)
-{
-    /// <summary>並べなかった条件の指令名 (<c>ifdef</c> など) の、<see cref="FilePath"/> での位置。</summary>
-    /// <remarks>
-    /// どの <c>#if</c> のせいで構成ごとの展開が要ったのかを、利用者が確かめるのに使う (<c>--inspect</c>)。
-    ///  理由だけでは、同じシンボルを見ている条件が何か所もあるとき、直す場所が分からない。
-    /// </remarks>
-    public TextSpan? DirectiveSpan { get; init; }
-}
+/// <param name="FilePath">解析しているファイル。</param>
+/// <remarks>シンボルの値を固定し、有効にした構成は別の木で解析する。</remarks>
+public readonly record struct BothBranchDecline(string Symbol, BothBranchDeclineReason Reason, string FilePath);
 
 /// <summary>プリプロセッサの実行結果。</summary>
 /// <param name="Tokens">マクロを展開し、指令と非活性領域を取り除いたトークン列。構文解析はこれを入力とする。</param>
@@ -671,7 +499,7 @@ public readonly record struct BothBranchDecline(string Symbol, BothBranchDecline
 /// 条件付きで残したトークンの範囲。<see cref="PreprocessorOptions.BothBranchSymbols"/> を指定しない限り空である。
 /// </param>
 /// <param name="DeclinedBothBranchSymbols">
-/// 両方の分岐を残すつもりだったが、領域の形のせいで残せなかったシンボル。1 か所でも残せなかったシンボルは、まだ構成ごとの展開が要る。
+/// 分かれる構成が多すぎて、1 つのトークン列に残せないシンボル。<see cref="PreprocessorOptions.BothBranchSymbols"/> から除いて処理し直す必要がある。
 /// </param>
 public readonly record struct PreprocessResult(
     ImmutableArray<ShaderSyntaxToken> Tokens,
@@ -719,9 +547,9 @@ public readonly record struct PreprocessResult(
     /// </remarks>
     public ImmutableArray<KeyValuePair<Location, SymbolCondition>> ConditionalErrorDirectives { get; init; }
 
-    /// <summary>両方の分岐を並べなかった記録。シンボル・理由・ファイルの組ごとに 1 件。</summary>
+    /// <summary>1 つのトークン列に残せないシンボルと、その理由。</summary>
     /// <remarks>
-    /// <see cref="DeclinedBothBranchSymbols"/> の理由の内訳である。計測のためにあり、挙動には使わない。
+    /// <see cref="DeclinedBothBranchSymbols"/> の理由の内訳。
     /// 既定値 (<c>default</c>) のままのこともあるので、<c>IsDefaultOrEmpty</c> で確かめること。
     /// </remarks>
     public ImmutableArray<BothBranchDecline> BothBranchDeclines { get; init; }
@@ -762,37 +590,10 @@ public readonly record struct PreprocessResult(
 
     /// <summary>1 つずつ有効にしただけでは通らない、条件に書かれたシンボルの組。</summary>
     /// <remarks>
-    /// 論理積や入れ子の条件を持つ領域を並べられない場合に記録する。
-    /// 外側が非活性でも入れ子の条件を解析し、<see cref="PreprocessorOptions.DeclaredSymbols"/> の名前だけを組にする。
-    /// 対象は解析中のファイルに書かれた条件で、結果は <c>default</c> の場合もある。
+    /// <see cref="PreprocessorOptions.DeclaredSymbols"/> に、<see cref="PreprocessorOptions.BothBranchSymbols"/> に含まないシンボルがある場合だけ記録する。
+    /// 結果は <c>default</c> の場合もある。
     /// </remarks>
     public ImmutableArray<SymbolCombination> RequiredSymbolCombinations { get; init; }
-
-    /// <summary>並べた分岐で定義したマクロがコードとして展開された、その分岐の条件が見ているシンボル。</summary>
-    /// <remarks>
-    /// <para>
-    /// このシンボルを並べた結果は信用できない。
-    /// マクロ表は 1 つしかないので、並べた分岐の <c>#define</c> はどの構成でも効く。
-    /// 条件の中でしか使われない前提で並べているが、コードとして展開されたらその前提は崩れている。
-    /// </para>
-    /// <para>
-    /// 呼び出し側は、このシンボルを並べる対象から外して展開し直す
-    /// (<c>ShaderCompilation.Build</c>)。取り込んだヘッダが使っている場合も、ここで分かる。
-    /// </para>
-    /// </remarks>
-    public ImmutableArray<string> MergedMacroConflicts { get; init; }
-
-    /// <summary>構成によって結果が変わった <c>#if</c> の連なりの範囲。取り込んだヘッダの分も含む。</summary>
-    /// <remarks>既定値 (<c>default</c>) のままのこともあるので、<c>IsDefaultOrEmpty</c> で確かめること。</remarks>
-    public ImmutableArray<KeywordRegion> KeywordRegions { get; init; }
-
-    /// <summary>分岐の中でマクロを定義・削除するか、ヘッダを取り込むキーワード。読み飛ばした分岐の分も含む。名前がそのままコードに現れたキーワードも含む。</summary>
-    /// <remarks>
-    /// 有効にすると、そのキーワードを見ている連なりの外の展開まで変わりうる。
-    /// 条件がマクロの本体を通してキーワードを見ている場合 (<c>#define REQUIRE_NORMAL defined(_A)</c> と <c>#if REQUIRE_NORMAL</c>) も、 その中の <c>#define</c> で数える。
-    /// 既定値 (<c>default</c>) のままのこともある。
-    /// </remarks>
-    public ImmutableArray<string> MacroAffectingSymbols { get; init; }
 
     /// <summary>解析しているファイルに書かれた <c>#define</c> と、その定義に通る条件。読み飛ばした分岐の分も含む。</summary>
     /// <remarks>
@@ -805,63 +606,25 @@ public readonly record struct PreprocessResult(
     /// <summary>解析しているファイルに書かれた、どの構成でも成り立たない <c>#if</c> / <c>#elif</c> の条件 (CF0203)。</summary>
     internal ImmutableArray<NeverTrueCondition> NeverTrueConditions { get; init; } = [];
 
-    /// <summary>両方の分岐を並べた領域の、指令名のトークンの位置。取り込んだヘッダの分も含む。</summary>
-    /// <remarks>バリアントに同じ判断をさせるために使う (<see cref="PreprocessorOptions.MergeOnlyRegions"/>)。</remarks>
-    public ImmutableArray<MergedRegion> MergedRegions { get; init; }
-
-    /// <summary>両方の分岐を並べた条件に現れたシンボル。</summary>
+    /// <summary>すべての構成を残したシンボル。</summary>
     /// <remarks>
-    /// 中身が <c>#define</c> だけでトークンを出さない分岐も含む。<see cref="ConditionalRegions"/> には、トークンを出した分岐しか現れない。
     /// 既定値 (<c>default</c>) のままのこともあるので、<c>IsDefaultOrEmpty</c> で確かめること。
     /// </remarks>
     public ImmutableArray<string> MergedSymbols { get; init; }
-
-    /// <summary>
-    /// コード (条件式の外) で展開した、値を持つシンボルの名前 (<see cref="PreprocessorOptions.ValueSymbols"/>)。
-    /// </summary>
-    /// <remarks>
-    /// <c>[numthreads(THREADGROUP_SIZE, 1, 1)]</c> のように値をコードで使用すると、木は値ごとに違う。
-    /// 条件に現れた値を並べても、ほかの値の構成を表したことにならない。
-    /// </remarks>
-    internal ImmutableArray<string> CodeValueSymbols { get; init; } = [];
 
     /// <summary>
     /// 値の出どころが付いたリテラル (<see cref="ShaderSyntaxToken.ValueSymbol"/>) としてコードに出した、値を持つシンボルの名前。
     /// </summary>
     /// <remarks>
     /// 構文と型は値によらない (条件ごとの定数)。値を求める側が構成ごとの値で判定すれば、1 本の木でどの値の構成も表せる。
-    /// <c>##</c> でつないだり <c>#</c> で文字列にしたりした名前は、トークンが値によって変わるので <see cref="CodeValueSymbols"/> に入る。
     /// </remarks>
     internal ImmutableArray<string> ValueConstantSymbols { get; init; } = [];
 
     /// <summary>条件ごとの定数のマクロとしてリテラルに残した (<see cref="ShaderSyntaxToken.ConstantMacro"/>) マクロの名前。</summary>
     internal ImmutableArray<string> ConstantMacros { get; init; } = [];
 
-    /// <summary>
-    /// 条件ごとの定数のマクロを展開したリテラルを <c>##</c> でつないだか <c>#</c> で文字列にした、そのマクロの名前。
-    /// つないだ結果は値によって別のトークンになるので、構成ごとの値で判定できない。前処理し直すときに条件ごとの定数のマクロから外す。
-    /// </summary>
-    internal ImmutableArray<string> PastedConstantMacros { get; init; } = [];
-
-    /// <summary>
-    /// 条件によって中身が変わるマクロを使う文を、定義ごとに複製した回数。
-    /// </summary>
-    /// <remarks>
-    /// この方式が実際に働いているかを測るためにある。
-    /// 指摘の数が変わらないことは「壊れていない」ことを示すが、「使われている」ことも「安全である」ことも示さない(<see cref="HoistGiveUps"/> と合わせて見る)。
-    /// </remarks>
+    /// <summary>構成ごとに複製した文と宣言の数。</summary>
     public int HoistedUnits { get; init; }
-
-    /// <summary>文の切れ目を読み直した回数。</summary>
-    /// <remarks>記号を数えて決めた切れ目が、展開してみると文にならなかった回数である。展開前のトークンだけでは切れ目が決まらないことの目安になる。</remarks>
-    public int HoistRetries { get; init; }
-
-    /// <summary>どの切れ目でも文にならず、複製を諦めた回数。</summary>
-    /// <remarks>
-    /// 0 であることは安全の証拠ではない。諦めた回数であって、取り違えたまま通した回数ではない。
-    /// 取り違えたまま通っていないことは、構文解析で確かめている(<see cref="ShaderLanguageOptions.IsCompleteUnits"/>)。
-    /// </remarks>
-    public int HoistGiveUps { get; init; }
 
     /// <summary>指定した名前が、非活性領域を含めてどこかに現れたかどうかを判定する。</summary>
     /// <param name="name">調べる識別子。</param>

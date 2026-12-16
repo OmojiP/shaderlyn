@@ -12,7 +12,4 @@ internal sealed record WgslLanguageOptions : ShaderLanguageOptions
 
     /// <inheritdoc/>
     public override string DescribeUnavailable() => "WGSL";
-
-    /// <inheritdoc/>
-    public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => true;
 }

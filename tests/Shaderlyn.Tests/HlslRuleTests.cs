@@ -2059,26 +2059,25 @@ public sealed class HlslRuleTests
     /// <c>if</c> の本体が、一方ではブロック、もう一方では文になり、対応が取れない。
     /// </para>
     /// <para>
-    /// 定義が 17 通りあり、複製の上限 (16 通り) を超えるので、この文は定義ごとに複製されない (巻き上げの対象外)。
+    /// 1 つの文で 10 個のキーワードのマクロを使用するので、組み合わせが複製の上限を超え、残りの構成は別の木で解析する。
     /// <c>if</c> 文自身のトークンは構成で変わらないので、
     /// 選択肢として分ける単位も見つからない (<c>ConditionalMerge.AlignOrChoose</c>)。
     /// </para>
     /// </remarks>
+    internal static readonly string UntrackableDefinitions =
+        string.Concat(Enumerable.Range(1, 9).Select(i => $"#ifdef _LIMIT{i}\n#define LIMIT{i} if (v < {i})\n#else\n#define LIMIT{i}\n#endif\n"))
+        + "#ifdef _BLOCK\n#define BODY { v = 1; }\n#else\n#define BODY v = 2;\n#endif\n";
+
+    /// <summary><see cref="UntrackableDefinitions"/> のキーワードの宣言。</summary>
+    internal static readonly string UntrackablePragmas =
+        string.Concat(Enumerable.Range(1, 9).Select(i => $"#pragma multi_compile _ _LIMIT{i}\n")) + "#pragma multi_compile _ _BLOCK\n";
+
+    /// <summary><see cref="UntrackableDefinitions"/> のマクロをすべて使用する文。</summary>
+    internal static readonly string UntrackableStatement =
+        "if (v > 0)\n" + string.Join(' ', Enumerable.Range(1, 9).Select(i => $"LIMIT{i}")) + " BODY\n";
+
     private static readonly string UntrackableSource =
-        "#pragma multi_compile _ " + string.Join(" ", Enumerable.Range(0, 16).Select(i => $"_MODE_{(char)('A' + i)}")) + "\n"
-        + "#ifdef _MODE_A\n"
-        + "#define BODY { v = 1; }\n"
-        + string.Concat(Enumerable.Range(1, 15).Select(i => $"#elif defined(_MODE_{(char)('A' + i)})\n#define BODY v = {i + 1};\n"))
-        + "#else\n"
-        + "#define BODY v = 17;\n"
-        + "#endif\n"
-        + "half4 frag() : SV_Target\n"
-        + "{\n"
-        + "    half v = 0;\n"
-        + "    if (v > 0)\n"
-        + "        BODY\n"
-        + "    return v;\n"
-        + "}";
+        UntrackablePragmas + UntrackableDefinitions + "half4 frag() : SV_Target\n{\n    half v = 0;\n" + UntrackableStatement + "    return v;\n}";
 
     [Fact]
     public void 条件を追えなかった箇所を報告する()

@@ -80,17 +80,6 @@ public sealed class VariantSpace
     /// <param name="declarations">宣言。宣言された順に並べる。</param>
     /// <param name="groups">組。宣言された順に並べる。</param>
     public VariantSpace(IEnumerable<VariantDeclaration> declarations, IEnumerable<VariantGroup> groups)
-        : this(declarations, groups, null)
-    {
-    }
-
-    /// <summary>宣言と組と、並べ直しで外しても構成にしない名前から作る。</summary>
-    /// <param name="declarations">宣言。宣言された順に並べる。</param>
-    /// <param name="groups">組。宣言された順に並べる。</param>
-    /// <param name="defaultOnConflictNames">
-    /// 並べ直しで外しても構成にしない、値を持つシンボルの名前 (<see cref="DefaultOnConflictNames"/>)。
-    /// </param>
-    public VariantSpace(IEnumerable<VariantDeclaration> declarations, IEnumerable<VariantGroup> groups, IEnumerable<string>? defaultOnConflictNames)
     {
         ArgumentNullException.ThrowIfNull(declarations);
         ArgumentNullException.ThrowIfNull(groups);
@@ -98,7 +87,6 @@ public sealed class VariantSpace
         Declarations = [.. declarations];
         Groups = [.. groups.Where(g => !g.Symbols.IsDefaultOrEmpty)];
         Symbols = Declarations.Select(d => d.Name).ToImmutableHashSet(StringComparer.Ordinal);
-        DefaultOnConflictNames = defaultOnConflictNames?.ToImmutableHashSet(StringComparer.Ordinal) ?? ImmutableHashSet.Create<string>(StringComparer.Ordinal);
     }
 
     /// <summary>宣言。宣言された順に、宣言の数だけ並ぶ。</summary>
@@ -112,13 +100,6 @@ public sealed class VariantSpace
 
     /// <summary>シンボルが 1 つも無いかどうか。</summary>
     public bool IsEmpty => Declarations.IsEmpty;
-
-    /// <summary>並べ直しで外しても構成にしない、値を持つシンボルの名前。外した値は解析せず、既定の値の側だけを解析する。</summary>
-    /// <remarks>
-    /// 値ごとに取り込むファイルが違い、1 つの木に並べられない軸に使用する (Unreal の頂点ファクトリ)。こうした軸は、どの値も並べ直しになる。
-    /// すべての値の構成を作ると、構成の上限をこの軸だけで使い切る。並べられなかった分岐の値 (並べ直しでないもの) は、ほかの名前と同じく構成にする。
-    /// </remarks>
-    public ImmutableHashSet<string> DefaultOnConflictNames { get; }
 
     /// <summary>値を持つシンボルと、その値の範囲。名前から、とりうる値 (小さい順) への対応。</summary>
     /// <remarks>宣言した値の条件 (<see cref="VariantValues.Atom"/>) から集める。値を持つシンボルが無ければ空。</remarks>
@@ -151,19 +132,9 @@ public sealed class VariantSpace
         ArgumentNullException.ThrowIfNull(other);
 
         // 組だけの空間 (宣言は別の空間にある値の、同時には有効にならない組) も足す。
-        return other.IsEmpty && other.Groups.IsEmpty && other.DefaultOnConflictNames.IsEmpty ? this
-            : IsEmpty && Groups.IsEmpty && DefaultOnConflictNames.IsEmpty ? other
-            : new VariantSpace([.. Declarations, .. other.Declarations], [.. Groups, .. other.Groups], DefaultOnConflictNames.Union(other.DefaultOnConflictNames));
-    }
-
-    /// <summary>並べ直しで外しても構成にしない名前を加えた空間を作る (<see cref="DefaultOnConflictNames"/>)。</summary>
-    /// <param name="name">値を持つシンボルの名前。</param>
-    /// <returns>加えた空間。</returns>
-    public VariantSpace WithDefaultOnConflict(string name)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(name);
-
-        return DefaultOnConflictNames.Contains(name) ? this : new VariantSpace(Declarations, Groups, DefaultOnConflictNames.Add(name));
+        return other.IsEmpty && other.Groups.IsEmpty ? this
+            : IsEmpty && Groups.IsEmpty ? other
+            : new VariantSpace([.. Declarations, .. other.Declarations], [.. Groups, .. other.Groups]);
     }
 
     /// <summary>組から分かる、実在する組み合わせの制約。</summary>

@@ -177,12 +177,6 @@ internal sealed class GlslParser : ShaderParser
             : lower is "u" or "ul" or "us" or "uls" or "l" or "s";
     }
 
-    /// <summary>そのトークン列が、文・宣言として過不足なく閉じているかを判定する。</summary>
-    /// <param name="tokens">判定するトークン列。</param>
-    /// <returns>閉じていれば <see langword="true"/>。</returns>
-    public static bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens)
-        => IsCompleteUnits(tokens, static t => new GlslParser(t));
-
     /// <inheritdoc/>
     protected override bool IsBuiltInTypeName(string name) => GlslKeywords.IsBuiltInType(name) && IsKeyword(name);
 

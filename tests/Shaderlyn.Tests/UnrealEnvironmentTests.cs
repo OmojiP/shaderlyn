@@ -1415,9 +1415,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal([0, 1], variants.ValueSymbols["DIM"].ToArray());
         Assert.Equal([0, 1], variants.ValueSymbols["PLATFORM_SUPPORTS_INLINE_RAY_TRACING"].ToArray());
         Assert.Contains("UNKNOWN", variants.Symbols);
-        Assert.Empty(variants.DefaultOnConflictNames);
 
-        // 頂点ファクトリの軸は、値ごとに取り込む .ush が違い 1 つの木に並べられないので、並べ直しで外したときは既定の値だけを解析する。
         UnrealShaderClass mesh = new(
             "FMeshVS",
             ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal),
@@ -1425,7 +1423,6 @@ public sealed class UnrealEnvironmentTests : IDisposable
             ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal));
         (_, VariantSpace meshVariants) = UnrealOptions.MergeClasses([mesh]);
         Assert.Equal([0, 1], meshVariants.ValueSymbols[UnrealVertexFactories.Macro].ToArray());
-        Assert.Equal([UnrealVertexFactories.Macro], meshVariants.DefaultOnConflictNames);
 
         // 頂点ファクトリの軸は、クラスが軸にしない解析で使う頂点ファクトリ (FLocalVertexFactory など) を先頭 (既定の構成) にする。
         UnrealShaderClass localMesh = new(

@@ -27,7 +27,7 @@ public static class HlslSyntaxTree
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        // 言語が無ければ HLSL の既定で読む。巻き上げの判定にも要る。
+        // 言語が無ければ HLSL の既定で読む。
         PreprocessorOptions effective = options ?? new PreprocessorOptions();
 
         if (effective.Language is not HlslLanguageOptions)

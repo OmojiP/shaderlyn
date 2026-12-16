@@ -214,23 +214,11 @@ public sealed class ProgramTests : IDisposable
     }
 
     /// <summary>利用者が書いたヘッダの中で条件を追えなかった箇所も、CF0103 で伝えることを検証する。</summary>
-    /// <remarks>定義が 17 通りあり、複製の上限 (16 通り) を超えるので複製しない。Unity やパッケージのヘッダと違い、利用者が直せる。</remarks>
+    /// <remarks>1 つの文で使用するマクロの組み合わせが複製の上限を超えるので、構成ごとの木を比較する。Unity やパッケージのヘッダと違い、利用者が直せる。</remarks>
     [Fact]
     public async Task 利用者のヘッダで条件を追えなかった箇所を報告する()
     {
-        string[] modes = [.. Enumerable.Range(0, 16).Select(i => $"_MODE_{(char)('A' + i)}")];
-        File.WriteAllText(
-            Path.Combine(_workDirectory, "Body.hlsl"),
-            string.Join(
-                Environment.NewLine,
-                [
-                    "#if defined(_MODE_A)",
-                    "#define BODY { v = 1; }",
-                    .. modes.Skip(1).SelectMany((mode, i) => new[] { $"#elif defined({mode})", $"#define BODY v = {i + 2};" }),
-                    "#else",
-                    "#define BODY v = 17;",
-                    "#endif",
-                ]));
+        File.WriteAllText(Path.Combine(_workDirectory, "Body.hlsl"), HlslRuleTests.UntrackableDefinitions);
         CreateShaderFile(
             "Test.shader",
             $$"""
@@ -243,14 +231,13 @@ public sealed class ProgramTests : IDisposable
                         HLSLPROGRAM
                         #pragma vertex vert
                         #pragma fragment frag
-                        #pragma multi_compile _ {{string.Join(" ", modes)}}
+            {{Indent(HlslRuleTests.UntrackablePragmas)}}
                         #include "Body.hlsl"
                         float4 vert(float4 p : POSITION) : SV_POSITION { return p; }
                         float4 frag() : SV_Target
                         {
                             float v = 0;
-                            if (v > 0)
-                                BODY
+            {{Indent(HlslRuleTests.UntrackableStatement)}}
                             return v;
                         }
                         ENDHLSL
@@ -263,6 +250,8 @@ public sealed class ProgramTests : IDisposable
 
         Assert.Contains("Body.hlsl", output, StringComparison.Ordinal);
         Assert.Contains("CF0103", output, StringComparison.Ordinal);
+
+        static string Indent(string text) => text.TrimEnd().Replace("\n", "\n            ", StringComparison.Ordinal);
     }
 
     /// <summary>別々のファイルの局所変数を、同じ範囲の重複した宣言 (CF0314) と報告しないことを検証する。</summary>

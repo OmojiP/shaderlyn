@@ -263,101 +263,6 @@ internal abstract class ShaderParser
 
     private readonly List<ShaderSyntaxToken> _unanalyzedIdentifiers = [];
 
-    /// <summary>そのトークン列が、文・宣言として過不足なく閉じているかを判定する。</summary>
-    /// <param name="tokens">判定するトークン列。</param>
-    /// <param name="create">トークン列を読むパーサを作る (シェーダー言語ごとの派生した型)。</param>
-    /// <returns>閉じていれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// 括弧の数では判定できない。
-    /// <c>float v = ;</c> は括弧が釣り合い末尾も <c>;</c> だが、文ではない。
-    /// 中身が構成によって変わるマクロを複製すると、この形が現れる
-    /// (<c>#define VAL</c> と <c>#define VAL 1</c> を切り替えた場合)。
-    /// </para>
-    /// <para>
-    /// 文法で確かめれば、あとで本番の構文解析が見るものと同じ入力を、同じ規則で読むことになる。
-    /// 判断がずれる余地が無い。
-    /// </para>
-    /// <para>
-    /// 1 つに限らない。マクロが 2 つの文に展開されることはあり、
-    /// どちらも閉じているならそのまま並べてよい。
-    /// </para>
-    /// </remarks>
-    protected static bool IsCompleteUnits(
-        ImmutableArray<ShaderSyntaxToken> tokens,
-        Func<ImmutableArray<ShaderSyntaxToken>, ShaderParser> create)
-    {
-        if (tokens.IsDefaultOrEmpty)
-        {
-            return true;
-        }
-
-        int consumed = 0;
-
-        while (consumed < tokens.Length)
-        {
-            if (!TryParseSingleUnit(tokens[consumed..], create, out int length))
-            {
-                return false;
-            }
-
-            consumed += length;
-        }
-
-        return true;
-    }
-
-    /// <summary>トークン列の先頭から、文・宣言を 1 つだけ読む。</summary>
-    /// <param name="tokens">読むトークン列。</param>
-    /// <param name="create">トークン列を読むパーサを作る (シェーダー言語ごとの派生した型)。</param>
-    /// <param name="consumed">読んだトークンの数。読めなかった場合は 0。</param>
-    /// <returns>誤り無く読めた場合は <see langword="true"/>。</returns>
-    /// <remarks>文として読めなければ宣言として読み直す。関数の中なら文、ファイルの直下なら宣言だが、どちらの位置のトークン列かは呼び出し側にも分からないことがある。</remarks>
-    protected static bool TryParseSingleUnit(
-        ImmutableArray<ShaderSyntaxToken> tokens,
-        Func<ImmutableArray<ShaderSyntaxToken>, ShaderParser> create,
-        out int consumed)
-    {
-        if (TryParseOne(tokens, create, asStatement: true, out consumed))
-        {
-            return true;
-        }
-
-        return TryParseOne(tokens, create, asStatement: false, out consumed);
-    }
-
-    /// <summary>1 つ分を読んでみる。</summary>
-    /// <param name="tokens">読むトークン列。</param>
-    /// <param name="create">トークン列を読むパーサを作る (シェーダー言語ごとの派生した型)。</param>
-    /// <param name="asStatement">文として読むなら <see langword="true"/>、宣言なら <see langword="false"/>。</param>
-    /// <param name="consumed">読んだトークンの数。</param>
-    /// <returns>誤り無く読めた場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 解析は失敗しても例外を投げない。
-    /// 誤りは診断として溜まり、読めなかった部分は <see cref="IncompleteDeclarationSyntax"/> になる。
-    /// そのため、診断の有無と進んだ量の両方を見る。
-    /// </remarks>
-    private static bool TryParseOne(
-        ImmutableArray<ShaderSyntaxToken> tokens,
-        Func<ImmutableArray<ShaderSyntaxToken>, ShaderParser> create,
-        bool asStatement,
-        out int consumed)
-    {
-        ShaderParser parser = create(tokens);
-        parser._assumesTemplateNames = true;
-        ShaderSyntaxNode unit = asStatement ? parser.ParseStatement() : parser.ParseDeclaration();
-
-        consumed = parser._index;
-
-        if (parser._diagnostics.Count > 0 || consumed == 0 || unit is IncompleteDeclarationSyntax)
-        {
-            consumed = 0;
-            return false;
-        }
-
-        return true;
-    }
-
     protected ShaderSyntaxToken Current => Peek(0);
 
 
@@ -1074,10 +979,6 @@ internal abstract class ShaderParser
     /// 引数の個数を誤って報告していた (CF0402)。
     /// </remarks>
     private readonly HashSet<string> _templateNames = new(StringComparer.Ordinal);
-
-    /// <summary>テンプレート宣言を確認できない名前でも、呼び出しや名前修飾の直前の山括弧を型引数として扱うか。</summary>
-    /// <remarks><see cref="IsCompleteUnits"/> は断片だけを解析し、断片外のテンプレート宣言を確認できないため、この設定を使用する。</remarks>
-    private bool _assumesTemplateNames;
 
     /// <summary>列挙子を、<c>enum class</c> と書かなくても型の名前で修飾しないと書けないか (Slang は <c>[UnscopedEnum]</c> を付けなければそう)。</summary>
     protected virtual bool EnumMembersNeedQualificationByDefault => false;
@@ -2690,7 +2591,7 @@ internal abstract class ShaderParser
                 case ShaderSyntaxKind.LessThanToken
                     when AcceptsTemplates
                          && expression is IdentifierExpressionSyntax identifier
-                         && (_assumesTemplateNames || _templateNames.Contains(identifier.Name) || (AcceptsDottedTypeNames && IsKnownTypeName(identifier.Name)))
+                         && (_templateNames.Contains(identifier.Name) || (AcceptsDottedTypeNames && IsKnownTypeName(identifier.Name)))
                          && (FindTypeArgumentsEnd(ShaderSyntaxKind.ColonColonToken, allowsValues: true)
                              ?? (AcceptsDottedTypeNames ? FindTypeArgumentsEnd(ShaderSyntaxKind.DotToken, allowsValues: true) : null)) is int qualifiedClose:
                 {
@@ -2713,7 +2614,7 @@ internal abstract class ShaderParser
                 case ShaderSyntaxKind.LessThanToken
                     when ((AcceptsTemplates
                            && (expression is MemberAccessExpressionSyntax
-                               || (expression is IdentifierExpressionSyntax { Name: var calledName } && (_assumesTemplateNames || _templateNames.Contains(calledName)))))
+                               || (expression is IdentifierExpressionSyntax { Name: var calledName } && (_templateNames.Contains(calledName)))))
                           || expression is IdentifierExpressionSyntax { Name: var typeName } && IsBuiltInTemplateTypeName(typeName))
                          && FindTypeArgumentsEnd(allowsValues: expression is IdentifierExpressionSyntax) is int close:
                 {

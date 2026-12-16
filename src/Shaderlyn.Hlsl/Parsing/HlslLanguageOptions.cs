@@ -74,9 +74,6 @@ public sealed record HlslLanguageOptions : ShaderLanguageOptions
     public override string DescribeUnavailable() => DialectName ?? HlslLanguageFeatures.Describe(Dialects);
 
     /// <inheritdoc/>
-    public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => HlslParser.IsCompleteUnits(tokens, Features);
-
-    /// <inheritdoc/>
     /// <remarks>
     /// FXC のみの場合に展開後のカンマで区切る。
     /// <c>#define C , y</c> の <c>TWO(x C)</c> は FXC で実引数が二つ、DXC で一つ。

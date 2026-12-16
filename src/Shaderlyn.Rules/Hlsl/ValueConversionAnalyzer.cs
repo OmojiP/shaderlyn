@@ -482,7 +482,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        // 巻き上げによる複製はソース位置が同じなので、対象を区別できるように診断に条件を付ける。
+        // 構成ごとの複製はソース位置が同じなので、対象を区別できるように診断に条件を付ける。
         SymbolCondition shown = conditions.Simplify(failed == considered ? declared : mismatched);
         string where = shown.IsAlways ? string.Empty : $" (構成：{shown} のとき)";
 

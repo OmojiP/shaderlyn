@@ -171,9 +171,6 @@ internal sealed record GlslLanguageOptions(int? Version, GlslProfile Profile, Gl
     /// <inheritdoc/>
     public override string DescribeUnavailable() => "GLSL";
 
-    /// <inheritdoc/>
-    public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => GlslParser.IsCompleteUnits(tokens);
-
     /// <summary>ES のときに glslang が定義する拡張のマクロ (Versions.cpp の getPreamble)。</summary>
     private static readonly string[] EsExtensionMacros =
     [

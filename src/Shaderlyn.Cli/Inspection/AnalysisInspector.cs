@@ -348,16 +348,14 @@ internal static partial class AnalysisInspector
             writer.WriteNumber("start", program.CodeSpan.Start);
             writer.WriteNumber("length", program.CodeSpan.Length);
 
-            // 条件で中身が変わるマクロを使う文を、定義ごとに複製した回数。
+            // 構成によって形が変わる文を、構成ごとに複製した回数。
             // 同じ位置に複数の形が並ぶのはこれが働いたためであり、
             // 見えていないと「なぜ 2 回出るのか」が読み取れない。
             PreprocessResult result = program.Tree.PreprocessResult;
 
-            if (result.HoistedUnits > 0 || result.HoistGiveUps > 0)
+            if (result.HoistedUnits > 0)
             {
                 writer.WriteNumber("hoistedUnits", result.HoistedUnits);
-                writer.WriteNumber("hoistRetries", result.HoistRetries);
-                writer.WriteNumber("hoistGiveUps", result.HoistGiveUps);
             }
 
             writer.WriteStartArray("declarations");

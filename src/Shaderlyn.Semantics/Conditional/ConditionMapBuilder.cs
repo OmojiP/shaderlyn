@@ -48,9 +48,8 @@ internal static class ConditionMapBuilder
                 continue;
             }
 
-            // まとめた構成は、組み立てのときにキーワードごとの条件で突き合わせてある。
-            ConditionalMergeResult merged = variant.PackedMerge ?? ConditionalMerge.Merge(
-                baseline.Tree.Root, variant.Tree.Root, variant.EnabledSymbols, baseline.Text.FilePath, attribute: null, isUserFile);
+            ConditionalMergeResult merged = ConditionalMerge.Merge(
+                baseline.Tree.Root, variant.Tree.Root, variant.EnabledSymbols, baseline.Text.FilePath, isUserFile);
 
             unmerged.AddRange(merged.UnmergedLocations);
 
@@ -76,7 +75,7 @@ internal static class ConditionMapBuilder
 
             foreach (ConditionalNode conditional in merged.ConditionalNodes)
             {
-                // 複製の条件は巻き上げが付けたものが正しい。取り違えうる位置では突き合わせの結果を使わない。
+                // 複製の条件は前処理が付けたものが正しい。取り違えうる位置では突き合わせの結果を使わない。
                 if (IsInsideAny(conditional.Node, ambiguous))
                 {
                     continue;
@@ -431,7 +430,7 @@ internal static class ConditionMapBuilder
 
             foreach (ConditionalTokenRange range in result.ConditionalRegions)
             {
-                // 定義ごとに複製した文 (条件の巻き上げ) は、どれも同じ位置から作られる。
+                // 構成ごとに複製した文は、どれも同じ位置から作られる。
                 // 位置に直すと _A の複製と !_A の複製が重なり、どちらも「常に」になってしまう。
                 // 複製ごとに別のトークンを持っているので、トークンで引く。
                 if (range.IsHoisted)
@@ -489,34 +488,28 @@ internal static class ConditionMapBuilder
     /// <summary>複製した文以外の範囲を出どころごとに区切り、同じトークンに付く条件を 1 つにまとめる。</summary>
     /// <param name="result">展開の結果。</param>
     /// <returns>区切りごとの位置・トークンの番号の範囲・条件。</returns>
-    /// <remarks>
-    /// <c>#if A</c> の直下の <c>#if B</c> は、外側と内側の範囲が同じトークンになるので掛け合わせる。
-    /// 省略した再取り込みのために写した範囲は、もう 1 つの取り込みで現れる条件なので足し合わせる (<see cref="ConditionalTokenRange.Reinclusion"/>)。
-    /// </remarks>
+    /// <remarks><c>#if A</c> の直下の <c>#if B</c> は、外側と内側の範囲が同じトークンになるので掛け合わせる。</remarks>
     private static IEnumerable<(Location Location, int Start, int End, SymbolCondition Condition)> CombinePieces(PreprocessResult result)
     {
         Dictionary<(int Start, int End), int> index = [];
-        List<(Location Location, int Start, int End, SortedDictionary<int, SymbolCondition> Inclusions)> pieces = [];
+        List<(Location Location, int Start, int End, SymbolCondition Condition)> pieces = [];
 
         foreach (ConditionalTokenRange range in result.ConditionalRegions.Where(r => !r.IsHoisted))
         {
             foreach ((Location location, int start, int end) in GetRegionPieces(result.Tokens, range))
             {
-                if (!index.TryGetValue((start, end), out int position))
+                if (index.TryGetValue((start, end), out int position))
                 {
-                    index[(start, end)] = position = pieces.Count;
-                    pieces.Add((location, start, end, []));
+                    pieces[position] = pieces[position] with { Condition = pieces[position].Condition.And(range.Condition) };
+                    continue;
                 }
 
-                SortedDictionary<int, SymbolCondition> inclusions = pieces[position].Inclusions;
-
-                inclusions[range.Reinclusion] = inclusions.TryGetValue(range.Reinclusion, out SymbolCondition outer)
-                    ? outer.And(range.Condition)
-                    : range.Condition;
+                index[(start, end)] = pieces.Count;
+                pieces.Add((location, start, end, range.Condition));
             }
         }
 
-        return pieces.Select(p => (p.Location, p.Start, p.End, p.Inclusions.Values.Aggregate((a, b) => a.Or(b))));
+        return pieces;
     }
 
     /// <summary>定義ごとに複製した文のトークンに、その複製の条件を付ける。</summary>

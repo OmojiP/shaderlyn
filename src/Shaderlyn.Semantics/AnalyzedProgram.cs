@@ -93,36 +93,9 @@ public sealed class AnalyzedProgram
     /// </remarks>
     public ImmutableArray<string> EnabledSymbols { get; init; } = [];
 
-    /// <summary>このバリアントの木で、両方の分岐を並べられずに既定の値で読んだシンボルの条件。既定の構成の木なら「常に」。</summary>
-    /// <remarks>
-    /// バリアントが並べなかった分岐には、そのバリアントで選んだ既定値の条件も必要。
-    /// これを <see cref="AnalyzedCondition"/> に掛け合わせ、別の値の構成に宣言や使用があると見なすのを防ぐ。
-    /// </remarks>
+    /// <summary>このバリアントの木で、値を固定して読んだシンボルの条件。既定の構成の木なら「常に」。</summary>
+    /// <remarks><see cref="AnalyzedCondition"/> に掛け合わせ、別の値の構成に宣言や使用があると見なすのを防ぐ。</remarks>
     public SymbolCondition FixedCondition { get; init; } = SymbolCondition.Always;
-
-    /// <summary>互いに関係しないキーワードをまとめて有効にした構成なら、既定の木と突き合わせた結果。そうでなければ <see langword="null"/>。</summary>
-    /// <remarks>
-    /// <para>
-    /// まとめた構成の <see cref="EnabledSymbols"/> は論理積ではない。
-    /// 既定の木との違いは、それぞれどれか 1 つのキーワードが起こしたもので、
-    /// 突き合わせの時点でキーワードごとの条件を付けてある。
-    /// 条件の索引はこの結果をそのまま使う (<see cref="Conditional.ConditionMapBuilder"/>)。
-    /// </para>
-    /// <para>
-    /// 木そのものは、まとめたキーワードをすべて有効にした 1 つの実在する構成である。
-    /// </para>
-    /// </remarks>
-    public Conditional.ConditionalMergeResult? PackedMerge { get; init; }
-
-    /// <summary>互いに関係しないキーワードをまとめて有効にした構成かどうか。</summary>
-    public bool IsPacked => PackedMerge is not null;
-
-    /// <summary>分岐の中で定義したマクロがコードとして使われたために、両方の分岐を並べなかったシンボル。</summary>
-    /// <remarks>
-    /// 展開の結果 (<see cref="ShaderSyntaxTree.PreprocessResult"/>) の <c>BothBranchDeclines</c> には現れない。
-    /// 展開し直すときに並べる対象から外すためである。なぜバリアントが要ったのかを数えるために残す。挙動には使わない。
-    /// </remarks>
-    public ImmutableArray<string> MacroConflictSymbols { get; init; } = [];
 
     /// <summary>この木を解析した構成が表す条件。既定の構成なら「常に」。</summary>
     /// <remarks>

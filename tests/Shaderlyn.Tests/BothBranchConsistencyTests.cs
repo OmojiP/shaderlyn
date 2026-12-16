@@ -199,7 +199,6 @@ public sealed partial class BothBranchConsistencyTests
 
             // 並べる機構だけを比べる。キーワードをまとめると、並べない経路も _A と _B を同時に有効にした構成を作り、
             // 並べる経路が同じ木で見つける誤りを見つけるようになる。
-            PackIndependentSymbols = false,
         };
 
         ShaderCompilation compilation = UnityCompilation.Create(text, tree, options);

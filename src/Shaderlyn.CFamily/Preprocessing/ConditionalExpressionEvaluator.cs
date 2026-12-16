@@ -75,6 +75,33 @@ internal static class ConditionalExpressionEvaluator
         return error is null ? value : 0;
     }
 
+    /// <summary>二項演算子の優先順位を返す。</summary>
+    /// <param name="kind">演算子の種類。</param>
+    /// <returns>優先順位。大きいほど強く結び付く。二項演算子でなければ負の値。</returns>
+    internal static int GetPrecedence(ShaderSyntaxKind kind) => kind switch
+    {
+        ShaderSyntaxKind.BarBarToken => 1,
+        ShaderSyntaxKind.AmpersandAmpersandToken => 2,
+        ShaderSyntaxKind.BarToken => 3,
+        ShaderSyntaxKind.CaretToken => 4,
+        ShaderSyntaxKind.AmpersandToken => 5,
+        ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken => 6,
+        ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
+            or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken => 7,
+        ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken => 8,
+        ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken => 9,
+        ShaderSyntaxKind.AsteriskToken or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => 10,
+        _ => -1,
+    };
+
+    /// <summary>二項演算を計算する。計算できない組み合わせ (0 による除算など) は 0 にする。</summary>
+    /// <param name="operation">演算子の種類。</param>
+    /// <param name="left">左の値。</param>
+    /// <param name="right">右の値。</param>
+    /// <returns>結果。</returns>
+    internal static long ApplyOrZero(ShaderSyntaxKind operation, long left, long right)
+        => new Parser([]).Apply(operation, left, right);
+
     /// <summary>条件式を再帰下降で解析しながら評価する。</summary>
     /// <remarks>構文木を作らず、解析しながら値を計算する。条件式は評価結果しか必要なく、木を保持する用途が無いためである。</remarks>
     private sealed class Parser(ImmutableArray<ShaderSyntaxToken> tokens)
@@ -286,7 +313,7 @@ internal static class ConditionalExpressionEvaluator
         /// <param name="left">左辺の値。</param>
         /// <param name="right">右辺の値。</param>
         /// <returns>演算結果。</returns>
-        private long Apply(ShaderSyntaxKind operatorKind, long left, long right)
+        public long Apply(ShaderSyntaxKind operatorKind, long left, long right)
         {
             switch (operatorKind)
             {
@@ -334,21 +361,7 @@ internal static class ConditionalExpressionEvaluator
         /// <summary>演算子の優先順位を返す。値が大きいほど強く結合する。</summary>
         /// <param name="kind">演算子の種別。</param>
         /// <returns>優先順位。演算子でない場合は負の値。</returns>
-        private static int GetPrecedence(ShaderSyntaxKind kind) => kind switch
-        {
-            ShaderSyntaxKind.BarBarToken => 1,
-            ShaderSyntaxKind.AmpersandAmpersandToken => 2,
-            ShaderSyntaxKind.BarToken => 3,
-            ShaderSyntaxKind.CaretToken => 4,
-            ShaderSyntaxKind.AmpersandToken => 5,
-            ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken => 6,
-            ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
-                or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken => 7,
-            ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken => 8,
-            ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken => 9,
-            ShaderSyntaxKind.AsteriskToken or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => 10,
-            _ => -1,
-        };
+        private static int GetPrecedence(ShaderSyntaxKind kind) => ConditionalExpressionEvaluator.GetPrecedence(kind);
 
         /// <summary>最初のエラーだけを記録する。</summary>
         /// <param name="message">エラーの内容。</param>

@@ -21,9 +21,6 @@ internal sealed record SlangLanguageOptions : ShaderLanguageOptions
     public override string DescribeUnavailable() => "Slang";
 
     /// <inheritdoc/>
-    public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => SlangParser.IsCompleteUnits(tokens);
-
-    /// <inheritdoc/>
     /// <remarks>Slang の <c>#language slang 2026</c> は、言語のバージョンを選ぶ。</remarks>
     public override bool IsLanguageDirective(string name) => name is "language" or "lang";
 

@@ -54,15 +54,12 @@ public sealed class VariantShapeTests
     private static ShaderCompilation CompileWithoutHoisting(string code, SemanticsOptions? options = null)
         => UnityCompilation.CreateForHlsl(
             SourceText.From(code, "Shape.hlsl"),
-            (options ?? new SemanticsOptions()) with { HoistConditionalMacros = false });
+            (options ?? new SemanticsOptions()) with { BothBranchSymbols = [] });
 
     /// <summary>作った構成を、期待値と同じ書き方にする。</summary>
     /// <returns>構成を並べた文字列。</returns>
-    /// <remarks>まとめて有効にした構成は <c>{_A,_B}</c> と書く。論理積の組 (<c>_A+_B</c>) とは意味が違う。</remarks>
     private static string DescribeVariants(ShaderCompilation compilation)
-        => string.Join(" / ", compilation.SymbolVariants.Select(v => v.IsPacked
-            ? "{" + string.Join(",", v.EnabledSymbols) + "}"
-            : string.Join("+", v.EnabledSymbols)));
+        => string.Join(" / ", compilation.SymbolVariants.Select(v => string.Join("+", v.EnabledSymbols)));
 
     /// <summary>どれかの木にある、その名前の関数の仮引数の数を集める。</summary>
     /// <param name="compilation">解析結果。</param>
@@ -201,10 +198,10 @@ public sealed class VariantShapeTests
             ""
         },
         {
-            // 外側が文の途中で分かれていると、内側を並べても外側の分岐が片方しか木に載らない。
-            "25 並べられない #if の中の #if",
+            // 外側が文の途中で分かれていても、文の全体を複製して 1 本の木に並べる。
+            "25 文の途中で分かれる #if の中の #if",
             "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\nfloat F() {\n    float m\n#ifdef _A\n        = 1;\n#ifdef _B\n    m = 3;\n#endif\n    float k\n#else\n        = 2;\n    float k\n#endif\n        = 0;\n    return m + k;\n}",
-            "_A / _B / _A+_B"
+            ""
         },
         {
             // 25 の書き換え。外側を文ごとに分ける。
@@ -353,15 +350,6 @@ public sealed class VariantShapeTests
     }
 
     [Fact]
-    public void 互いに関係しないシンボルは1回の展開にまとめて上限を1つ分だけ使う()
-    {
-        ShaderCompilation compilation = CompileWithoutHoisting(TwoIndependentSplits, new SemanticsOptions { MaxSymbolVariants = 1 });
-
-        Assert.Equal("{_A,_B}", DescribeVariants(compilation));
-        Assert.Empty(compilation.UnexploredSymbols);
-    }
-
-    [Fact]
     public void ビット演算の論理和はどちらかのキーワードの条件として読む()
     {
         ShaderCompilation compilation = Compile(
@@ -387,7 +375,7 @@ public sealed class VariantShapeTests
         string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
 
         Assert.Equal("", DescribeVariants(compilation));
-        Assert.Contains("F ( ) { return 1 ; return USE_A ; }", text, StringComparison.Ordinal);
+        Assert.Contains("F ( ) { return USE_A ; return 1 ; }", text, StringComparison.Ordinal);
     }
 
     /// <summary>未定義の名前を 0 として解くことを検証する。</summary>
@@ -608,7 +596,6 @@ public sealed class VariantShapeTests
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -631,7 +618,6 @@ public sealed class VariantShapeTests
             : Compile("#pragma multi_compile _ _A\n" + definitions + body);
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -661,7 +647,6 @@ public sealed class VariantShapeTests
         string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));
 
         // 取り込んだヘッダの関数の中身は、構文解析で読み飛ばす (ShaderParser)。
@@ -693,7 +678,7 @@ public sealed class VariantShapeTests
         "#if defined(_RP)\n#define FEATURE_D 1\n#endif\n#if defined(FEATURE_D)\n#define IDX_D 3\n#if defined(_LL)\n#define IDX_L 4\n#define IDX_S (IDX_L + 1)\n#endif\n#elif defined(_LL)\n#define IDX_L 3\n#define IDX_S (IDX_L + 1)\n#endif\n",
         "float F()\n{\n    float r = 0;\n#if defined(FEATURE_D)\n    r = IDX_D;\n#endif\n#ifdef _LL\n    r = IDX_S;\n#endif\n    return r;\n}\n",
         "r = ( 4 + 1 ) ;",
-        "r = ( 3 + 1 ) ;",
+        "r = 3 ;",
         false)]
     [InlineData(
         "#if defined(_RP)\n#define FEATURE_D 1\n#endif\n#if defined(FEATURE_D)\n#define IDX_D 3\n#if defined(_LL)\n#define IDX_L 4\n#define IDX_S (IDX_L + 1)\n#endif\n#elif defined(_LL)\n#define IDX_L 3\n#define IDX_S (IDX_L + 1)\n#endif\n",
@@ -726,7 +711,6 @@ public sealed class VariantShapeTests
         string text = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
         Assert.Equal("", DescribeVariants(compilation));
 
@@ -817,7 +801,6 @@ public sealed class VariantShapeTests
                 + "#ifdef _ARRAY\n#define LM_PARAM(t) Texture2DArray t\n#define LM_ARGS float2 uv, float slice\n#define LM_SAMPLE LOAD_ARRAY\n#define LM_SLICE , slice\n"
                 + "#else\n#define LM_PARAM(t) Texture2D t\n#define LM_ARGS float2 uv\n#define LM_SAMPLE LOAD_2D\n#define LM_SLICE\n#endif\n"));
 
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));
         Assert.Equal(2, compilation.Programs[0].Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().Count(f => f.Name == "F"));
     }
@@ -887,37 +870,6 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary>ヘッダで書き分けたマクロを複製できない使用があっても、その領域を並べないだけで、同じシンボルのほかの領域は並べることを検証する。</summary>
-    /// <remarks>
-    /// HDRP の TerrainLit_Splatmap.hlsl は、<c>#ifdef _MASKMAP</c> で <c>SampleMasks</c> と <c>NullMask</c> を書き分け、
-    /// 両方を本体で参照する <c>SampleResults</c> を使用する。
-    /// 同じファイルのコードの <c>#ifdef _MASKMAP</c> の中に <c>#if defined(_TERRAIN_BLEND_HEIGHT)</c> がある。
-    /// 書き分けた領域を並べてから補えないと分かると、シンボル全体の並べ直しになり、内側の分岐がどの木にも載らなかった。
-    /// 本体で 2 つの書き分けたマクロを参照するマクロは、今は組み合わせごとに複製できる。このテストでは、途中に <c>#define</c> がある文で使用して、複製できない使用を作る。
-    /// </remarks>
-    [Fact]
-    public void ヘッダで書き分けたマクロを複製できなくても同じシンボルのほかの領域は並べる()
-    {
-        const string definitions = "#ifdef _MASKMAP\n#define SAMPLE(i) (i)\n#define NULL_MASK(i) (i * 2)\n#else\n#define SAMPLE(i) 0\n#define NULL_MASK(i) 1\n#endif\n#define RESULTS(i) SAMPLE(i) + NULL_MASK(i)\nstatic const float kResult = RESULTS(1);\n#ifdef _BLEND_HEIGHT\nstatic const float kHeightResult = RESULTS(\n#define TWO 2\n    TWO);\n#endif\n";
-        ShaderCompilation compilation = Compile(
-            "#pragma multi_compile _ _MASKMAP\n#pragma multi_compile _ _BLEND_HEIGHT\n#include \"Defines.hlsl\"\n"
-            + "float F(float m)\n{\n    float r = RESULTS(m);\n#ifdef _MASKMAP\n#if defined(_BLEND_HEIGHT)\n    float height = m;\n    r += height;\n#endif\n#endif\n    return r;\n}\n",
-            ("Defines.hlsl", definitions));
-
-        HashSet<string> names =
-        [
-            .. compilation.Programs.Concat(compilation.SymbolVariants)
-                .SelectMany(p => p.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>())
-                .SelectMany(f => f.Body!.DescendantTokens())
-                .Select(t => t.Text),
-        ];
-
-        // 複製できない使用 (#ifdef _BLEND_HEIGHT の中の、途中に #define がある文) があるので、_MASKMAP は構成ごとに展開する。
-        // 内側の分岐 (#if defined(_BLEND_HEIGHT) の height) も、どれかの木に載る。
-        Assert.Equal("_MASKMAP", DescribeVariants(compilation));
-        Assert.Contains("height", names);
-    }
-
     /// <summary>使い回したヘッダで書き分けたマクロも、使用をすべて定義ごとに複製できたら並べたものとして数え直すことを検証する。</summary>
     /// <remarks>ヘッダの展開結果は、別のファイルの解析でも使い回す。そのときも、補えたかの判断に使う記録を当て直す。</remarks>
     [Fact]
@@ -956,7 +908,6 @@ public sealed class VariantShapeTests
             + "#ifndef _NORMAL\nstruct Varyings\n{\n    float4 position;\n#ifdef NEED_UV1\n    float2 uv1;\n#endif\n};\n#endif\n"
             + "float F() { return 0; }\n");
 
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -980,11 +931,11 @@ public sealed class VariantShapeTests
 
         string tree = string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text));
 
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
-        Assert.Contains(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines, d => d.Symbol == "_A" && d.Reason == BothBranchDeclineReason.RegionNotSelfContained);
-        Assert.Equal("_A", DescribeVariants(compilation));
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Equal("", DescribeVariants(compilation));
         Assert.Contains("float G ( )", tree);
-        Assert.DoesNotContain("return v ;", tree);
+        Assert.Contains("return v ;", tree);
+        Assert.Contains("return - v ;", tree);
     }
 
     /// <summary><c>else</c> で始まる分岐 (領域の前の <c>if</c> 文の続き) を持つ領域は、そのまま並べないことを検証する。</summary>
@@ -1143,7 +1094,6 @@ public sealed class VariantShapeTests
         PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(result.BothBranchDeclines);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
 
         // return の文ごとの、複製の条件と式。
@@ -1156,7 +1106,7 @@ public sealed class VariantShapeTests
                                 + ": " + string.Join(" ", result.Tokens.Skip(pair.index + 1).TakeWhile(t => t.Text != ";").Select(t => t.Text))),
         ];
 
-        Assert.Equal(["_L4: x0 + x1 + x2 + x3", "_L3 && !_L4: x0 + x1 + x2", "!_L3 && !_L4: x0 + x1"], returns);
+        Assert.Equal(["_L4: x0 + x1 + x2 + x3", "_L3: x0 + x1 + x2", "!_L3 && !_L4: x0 + x1"], returns);
     }
 
     /// <summary>展開した本体が <c>;</c> で終わるマクロの呼び出しだけの分岐は、後ろの宣言まで含めて書き換えないことを検証する。</summary>
@@ -1194,7 +1144,6 @@ public sealed class VariantShapeTests
         PreprocessResult result = compilation.Programs[0].Tree.PreprocessResult;
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(result.BothBranchDeclines);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -1213,7 +1162,6 @@ public sealed class VariantShapeTests
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
         Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -1466,7 +1414,6 @@ public sealed class VariantShapeTests
             + "float4 F()\n{\n    float4 a = T1.Load(int3(0, 0, 0));\n    return a;\n}\n");
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));
         Assert.Contains("T1 . Load", string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text)), StringComparison.Ordinal);
     }
@@ -1506,42 +1453,7 @@ public sealed class VariantShapeTests
             + "void F(uint i, float4 c)\n{\n#ifdef _FINAL\n    {\n        if (i == 0) U0[uint2(0, 0)] = c;\n        if (i == 1) U1[uint2(0, 0)] = c;\n    }\n#else\n    {\n        U0[uint2(1, 1)] = c;\n    }\n#endif\n}\n");
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts);
         Assert.Equal("", DescribeVariants(compilation));
-    }
-
-    /// <summary>
-    /// 1 つの文で組み合わせが上限を超えるマクロを使用しても、上限に収まるマクロは組み合わせて複製することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// SSDSpatialAccumulation.usf の <c>OutputMultiplexedSignal(SignalOutput_UAVs_0, …, SignalOutput_UAVs_3, CONFIG_SIGNAL_OUTPUT_LAYOUT, …)</c> の形。
-    /// 以前は 1 つでも上限を超えると、きっかけのマクロのほかはどれも構成ごとの展開に回し、そのシンボルを並べ直していた。
-    /// 2 通りのマクロを 5 つ使用すると組み合わせは 32 通りで、上限 (16) を超える。
-    /// 上限を超えた最後のマクロ (<c>VE</c>) だけを構成ごとの展開に回し、そのシンボルの木だけを作る。
-    /// </remarks>
-    [Fact]
-    public void 上限を超えるマクロだけを組み合わせから外して複製する()
-    {
-        System.Text.StringBuilder source = new();
-
-        foreach (string name in new[] { "A", "B", "C", "D", "E" })
-        {
-            source.Append($"#pragma multi_compile _ _{name}\n");
-        }
-
-        source.Append("float V0;\n");
-
-        foreach (string name in new[] { "A", "B", "C", "D", "E" })
-        {
-            source.Append($"#ifdef _{name}\nfloat V{name};\n#else\n#define V{name} V0\n#endif\n");
-        }
-
-        source.Append("float F()\n{\n    return VA + VB + VC + VD + VE;\n}\n");
-        ShaderCompilation compilation = Compile(source.ToString());
-
-        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Equal("_E", DescribeVariants(compilation));
-        Assert.Contains("return VA + VB + VC + VD + V0 ;", string.Join(" ", compilation.Programs[0].Tree.Root.DescendantTokens().Select(t => t.Text)), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1653,15 +1565,18 @@ public sealed class VariantShapeTests
     /// その形は本体を条件として解析でき、算術を含む本体もキーワードの値を列挙して読めるので、ここでは関数形式で書き分けたマクロにする。
     /// </remarks>
     [Fact]
-    public void マクロの本体を通して見るキーワードも並べられなかったと数える()
+    public void 関数形式で書き分けたマクロを通して見るキーワードも条件に入る()
     {
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile LOW HIGH\n#pragma multi_compile _ _REJECT\n#ifdef LOW\n#define REJECTION(k) (defined(_REJECT) * 0 * k)\n#else\n#define REJECTION(k) (defined(_REJECT) * k)\n#endif\nfloat F() {\n#if REJECTION(2)\n    return 1;\n#else\n    return 0;\n#endif\n}");
 
-        Assert.Contains(
-            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
-            d => d.Symbol == "_REJECT" && d.Reason == BothBranchDeclineReason.UnreadableCondition);
-        Assert.Contains("_REJECT", DescribeVariants(compilation), StringComparison.Ordinal);
+        Assert.Equal("", DescribeVariants(compilation));
+        Assert.Equal(
+            [
+                SymbolCondition.Symbol("_REJECT").And(SymbolCondition.Symbol("LOW", false)),
+                SymbolCondition.Symbol("_REJECT", false).Or(SymbolCondition.Symbol("LOW")),
+            ],
+            compilation.Programs[0].Tree.PreprocessResult.ConditionalRegions.Select(r => r.Condition));
     }
 
     /// <summary>キーワードで書き分けたマクロを算術で使用する条件を、キーワードの値を列挙して読むことを検証する。</summary>
@@ -1792,13 +1707,16 @@ public sealed class VariantShapeTests
     /// 導く側を並べても、切り替える側を既定の構成で正しく選べなければならない。
     /// </remarks>
     [Fact]
-    public void ヘッダの分岐で導いたマクロで中身を切り替えても既定の構成を崩さない()
+    public void ヘッダの分岐で導いたマクロの引数の個数は個数が違う構成だけで報告する()
     {
         ShaderCompilation compilation = Compile(
             "#pragma multi_compile _ DOTS_ON\n#include \"Lightmap.hlsl\"\nfloat F() { return SAMPLE_LM(1, 2, 3); }",
             ("Lightmap.hlsl", "#ifndef LM_INCLUDED\n#define LM_INCLUDED\n#ifdef DOTS_ON\n#define DOTS_ENABLED\n#endif\n#if defined(DOTS_ENABLED)\n#define SAMPLE_LM(a, b, c, d) Sample4(a, b, c, d)\n#else\n#define SAMPLE_LM(a, b, c) Sample3(a, b, c)\n#endif\n#endif\n"));
 
-        Assert.Empty(compilation.Programs[0].Diagnostics);
+        Assert.Equal(
+            "マクロ 'SAMPLE_LM' の引数の個数が一致しません (期待 4 個、実際 3 個)。 (DOTS_ON のとき)",
+            Assert.Single(compilation.Programs[0].Diagnostics).GetMessage());
+        Assert.Contains("Sample3", string.Join(' ', compilation.Programs[0].Tree.PreprocessResult.Tokens.Select(t => t.Text)), StringComparison.Ordinal);
     }
 
     /// <summary>古いキーワードが新しいキーワードの名前を定義する形を検証する。</summary>
@@ -1859,60 +1777,11 @@ public sealed class VariantShapeTests
         Assert.Empty(result.Macros["QUALIFIERS"].Body);
         Assert.Equal("", DescribeVariants(compilation));
         Assert.Equal(
-            [SymbolCondition.Symbol("_HEIGHTMAP", false), SymbolCondition.Symbol("_HEIGHTMAP")],
+            [SymbolCondition.Symbol("_HEIGHTMAP"), SymbolCondition.Symbol("_HEIGHTMAP", false)],
             result.ConditionalRegions.Where(r => r.IsHoisted).Select(r => r.Condition));
         Assert.Equal(
             SymbolCondition.Symbol("_HEIGHTMAP"),
             result.ConditionalRegions.Single(r => r.IsHoisted && result.Tokens.Skip(r.Start).Take(r.Length).Any(t => t.Text == "linear")).Condition);
-    }
-
-    /// <summary>並べてよい領域を、取り込んだヘッダの中でも位置で決めることを検証する。</summary>
-    /// <remarks>バリアントは既定の構成が並べた領域だけを並べる。ヘッダの判断もマクロの状態で変わるので、ヘッダの領域も記録と制限の対象にする。</remarks>
-    [Fact]
-    public void 並べてよい領域はヘッダの中でも位置で決める()
-    {
-        PreprocessorOptions options = new()
-        {
-            BothBranchSymbols = ["_A"],
-            ConfigurationSymbols = ["_A"],
-            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
-            {
-                ["H.hlsl"] = "float4 _Common;\n#ifdef _A\nfloat4 _WithA;\n#endif\n",
-            }),
-        };
-
-        SourceText root = SourceText.From("#include \"H.hlsl\"\nfloat4 _Root;\n", "Root.hlsl");
-
-        PreprocessResult free = new ShaderPreprocessor(options).Preprocess(root);
-        PreprocessResult same = new ShaderPreprocessor(
-            options with { MergeOnlyRegions = new MergedRegionSet(free.MergedRegions) }).Preprocess(root);
-        PreprocessResult none = new ShaderPreprocessor(
-            options with { MergeOnlyRegions = new MergedRegionSet([]) }).Preprocess(root);
-
-        Assert.Contains(free.MergedRegions, r => r.FilePath.EndsWith("H.hlsl", StringComparison.Ordinal));
-        Assert.Contains(same.Tokens, t => t.Text == "_WithA");
-        Assert.DoesNotContain(none.Tokens, t => t.Text == "_WithA");
-        Assert.Contains(
-            none.BothBranchDeclines,
-            d => d.Symbol == "_A" && d.Reason == BothBranchDeclineReason.OutsideDefaultMergedRegions);
-    }
-
-    /// <summary>バリアントが、キーワードで導いたマクロの条件を既定の構成と同じに読むことを検証する。</summary>
-    /// <remarks>
-    /// HDRP の Lit.shader は <c>#if !defined(_DISABLE_SSR_TRANSPARENT)</c> の中で <c>WRITE_NORMAL_BUFFER</c> を定義し、
-    /// <c>#ifdef WRITE_NORMAL_BUFFER</c> で取り込むヘッダを切り替える。
-    /// バリアントがマクロの条件を覚えずに展開すると、その分岐を並べず、関係の無いキーワードのバリアントでも
-    /// 既定の木との違いが出て、そのキーワードの否定が条件に付く。
-    /// </remarks>
-    [Fact]
-    public void バリアントもキーワードで導いたマクロの条件を覚えて並べる()
-    {
-        ShaderCompilation compilation = CompileWithoutHoisting(
-            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#if !defined(_B)\n#define WNB\n#endif\n#ifdef WNB\nfloat4 _WithWnb;\n#else\nfloat4 _WithoutWnb;\n#endif\nfloat F() {\n    float m\n#ifdef _A\n        = 1\n#else\n        = 2\n#endif\n        ;\n    return m;\n}");
-
-        Assert.Equal("_A", DescribeVariants(compilation));
-        Assert.Equal(SymbolCondition.Symbol("_B"), ConditionOfDeclaration(compilation, "_WithoutWnb"));
-        Assert.Equal(SymbolCondition.Symbol("_B", false), ConditionOfDeclaration(compilation, "_WithWnb"));
     }
 
     /// <summary>関数 2 つが、それぞれ別のキーワードで文の途中から分かれるコード。</summary>
@@ -1929,27 +1798,6 @@ public sealed class VariantShapeTests
         => program.Tree.Root.DescendantNodesAndSelf()
             .OfType<VariableDeclarationSyntax>()
             .First(d => d.Variables.Any(v => v.Name == name));
-
-    /// <summary>互いに関係しないキーワードを 1 つの構成にまとめ、違いごとにそのキーワードの条件を付けることを検証する。</summary>
-    /// <remarks>
-    /// まとめた木の <c>float m = 1</c> は <c>_A</c> だけで現れる。論理積 (<c>_A かつ _B</c>) を付けると、
-    /// <c>_A</c> だけを有効にした構成にこの宣言が存在しないことになる。
-    /// </remarks>
-    [Fact]
-    public void 互いに関係しないキーワードは1つの構成にまとめる()
-    {
-        ShaderCompilation compilation = CompileWithoutHoisting(TwoIndependentSplits);
-
-        Assert.Equal("{_A,_B}", DescribeVariants(compilation));
-
-        AnalyzedProgram packed = compilation.SymbolVariants[0];
-        Semantics.Conditional.ConditionMap map = compilation.GetConditionMap();
-
-        Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOfDeclaration(compilation, "m"));
-        Assert.Equal(SymbolCondition.Symbol("_B", false), ConditionOfDeclaration(compilation, "n"));
-        Assert.Equal(SymbolCondition.Symbol("_A"), map.GetCondition(FindDeclaration(packed, "m")));
-        Assert.Equal(SymbolCondition.Symbol("_B"), map.GetCondition(FindDeclaration(packed, "n")));
-    }
 
     /// <summary>一方のキーワードの違いが、もう一方の違いで使う名前を宣言するならまとめないことを検証する。</summary>
     /// <remarks>
@@ -1980,14 +1828,6 @@ public sealed class VariantShapeTests
     }
 
     [Fact]
-    public void まとめないように設定すれば1つずつ展開する()
-    {
-        ShaderCompilation compilation = CompileWithoutHoisting(TwoIndependentSplits, new SemanticsOptions { PackIndependentSymbols = false });
-
-        Assert.Equal("_A / _B", DescribeVariants(compilation));
-    }
-
-    [Fact]
     public void 分岐の中でマクロを定義するキーワードはまとめない()
     {
         // _A を有効にすると VALUE の中身が変わり、使う側の文は _A の連なりの外にある。
@@ -1998,24 +1838,6 @@ public sealed class VariantShapeTests
             + "float G() {\n    float n\n#ifdef _B\n        = 3\n#else\n        = 4\n#endif\n        ;\n    return n;\n}");
 
         Assert.Equal("_A / _B", DescribeVariants(compilation));
-    }
-
-    [Fact]
-    public void キーワードで導いたマクロを条件でだけ使うキーワードはまとめる()
-    {
-        // USE_A は条件でしか使わない。#ifdef USE_A の連なりは _A を見ていることになり、違いのキーワードを決められる。
-        ShaderCompilation compilation = CompileWithoutHoisting(
-            "#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n#ifdef _A\n#define USE_A\n#endif\n"
-            + "float F() {\n    float m\n#ifdef USE_A\n        = 1\n#else\n        = 2\n#endif\n        ;\n    return m;\n}\n"
-            + "float G() {\n    float n\n#ifdef _B\n        = 3\n#else\n        = 4\n#endif\n        ;\n    return n;\n}");
-
-        Assert.Equal("{_A,_B}", DescribeVariants(compilation));
-
-        // 既定の構成は USE_A が無い側 (= 2) を読む。並べた #define が効いたまま読むと = 1 の側になる。
-        Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOfDeclaration(compilation, "m"));
-        Assert.Equal(
-            SymbolCondition.Symbol("_A"),
-            compilation.GetConditionMap().GetCondition(FindDeclaration(compilation.SymbolVariants[0], "m")));
     }
 
     /// <summary>並べなかった <c>#elif</c> に <c>defined</c> 無しで書いたキーワードも、条件に現れたものとして数えることを検証する。</summary>
@@ -2056,30 +1878,8 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOfDeclaration(compilation, "_HeaderA"));
         Assert.Equal(
-            [SymbolCondition.Symbol("_A"), SymbolCondition.Symbol("_A", false)],
+            [SymbolCondition.Symbol("_A", false), SymbolCondition.Symbol("_A")],
             compilation.Programs[0].Tree.PreprocessResult.ConditionalRegions.Where(r => r.IsHoisted).Select(r => r.Condition));
-    }
-
-    /// <summary>バリアントにしか無いノードに、そのバリアントが並べた分岐の条件も付くことを検証する。</summary>
-    /// <remarks>
-    /// HDRP の LutBuilder3D.compute は、<c>TONEMAPPING_ACES_APPROX</c> の木でだけ現れる呼び出しが
-    /// 並べた <c>#ifdef HDR_COLORSPACE_CONVERSION</c> の中にある。並べた範囲を既定の木からしか集めていなかったため、
-    /// 呼び出しに <c>HDR_COLORSPACE_CONVERSION</c> が付かず、その定義が存在しない構成があると誤って報告していた (CF0311)。
-    /// </remarks>
-    [Fact]
-    public void バリアントにしか無いノードにもその木で並べた分岐の条件が付く()
-    {
-        // A_ON をコードで使うので _A は並べずに展開し直す (条件の巻き上げを切る。巻き上げると、使用する文を定義の有無で複製して並べる)。
-        // _A の木にしか #ifdef _H の中身が無い。
-        ShaderCompilation compilation = CompileWithoutHoisting(
-            "#pragma multi_compile _ _A\n#pragma multi_compile _ _H\n#ifdef _A\n#define A_ON 1\n#endif\nfloat G() { return A_ON; }\n"
-            + "float F() {\n    float m = 0;\n#ifdef _H\n#ifdef _A\n    float k = 5;\n#endif\n#endif\n    return m;\n}");
-
-        AnalyzedProgram onlyA = compilation.SymbolVariants.Single(v => v.EnabledSymbols.SequenceEqual(["_A"]));
-
-        Assert.Equal(
-            SymbolCondition.Symbol("_A").And(SymbolCondition.Symbol("_H")),
-            compilation.GetConditionMap().GetCondition(FindDeclaration(onlyA, "k")));
     }
 
     [Fact]
@@ -2130,9 +1930,7 @@ public sealed class VariantShapeTests
             "#pragma multi_compile _ _A\nfloat F() {\n#if defined(NOT_DEFINED_ANYWHERE)\n    return 0;\n#elif defined(_A)\n    return 1;\n#else\n    return 2;\n#endif\n}");
 
         Assert.Equal("", DescribeVariants(compilation));
-        Assert.DoesNotContain(
-            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
-            d => d.Reason == BothBranchDeclineReason.FollowsUnmergedBranch);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
     }
 
     /// <summary>
@@ -2149,9 +1947,7 @@ public sealed class VariantShapeTests
             "#pragma multi_compile _ _B\nfloat F() {\n#if 1\n    return 0;\n#elif defined(_B)\n    return 1;\n#else\n    return 2;\n#endif\n}");
 
         Assert.Equal("", DescribeVariants(compilation));
-        Assert.DoesNotContain(
-            compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines,
-            d => d.Reason == BothBranchDeclineReason.FollowsUnmergedBranch);
+        Assert.Empty(compilation.Programs[0].Tree.PreprocessResult.BothBranchDeclines);
     }
 
     /// <summary>
@@ -2342,7 +2138,6 @@ public sealed class VariantShapeTests
                 + "#ifdef _WRITE_MV\n#undef LOCAL_UNUSED\n    bool forceNoMotion = any(mvParams.yw == 0.0);\n    outMV = forceNoMotion ? 0 : 1;\n#endif\n}\n"));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.DoesNotContain("_DOTS", compilation.Programs[0].MacroConflictSymbols);
     }
 
     /// <summary>
@@ -2444,7 +2239,6 @@ public sealed class VariantShapeTests
             ("Input.hlsl", header));
 
         Assert.Equal("", DescribeVariants(compilation));
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
     }
 
     /// <summary>
@@ -2479,7 +2273,6 @@ public sealed class VariantShapeTests
         {
             BothBranchSymbols = symbols,
             DeclaredSymbols = symbols,
-            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
             ValueSymbols = VariantValues.Collect(symbols),
             PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("Q", "1"),
         };
@@ -2510,7 +2303,6 @@ public sealed class VariantShapeTests
         {
             BothBranchSymbols = symbols,
             DeclaredSymbols = symbols,
-            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
             ValueSymbols = VariantValues.Collect(symbols),
             PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("Q", "1"),
         };
@@ -2578,7 +2370,6 @@ public sealed class VariantShapeTests
                 + "#ifdef _DOTS\n#define _RemapMin0 LoadMin()\n#define _RemapMax0 LoadMax()\n#endif\n#define IDX(n) n##0\n"));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.DoesNotContain("_DOTS", compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -2624,7 +2415,6 @@ public sealed class VariantShapeTests
             ("Vars.hlsl", "#ifdef _EIGHT\n#define TERRAIN_VARS float4 _A0; float4 _A1;\nuint _Count;\n#else\n#define TERRAIN_VARS float4 _A0;\nuint _Count;\n#endif\n"));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.DoesNotContain("_EIGHT", compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -2734,7 +2524,6 @@ public sealed class VariantShapeTests
             + "float4 Frag() : SV_Target { return Calc(1).xyxy; }\n");
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -2820,7 +2609,6 @@ public sealed class VariantShapeTests
             ("Fsr.hlsl", "#if FSR_ALPHA\nfloat4 Apply()\n#else\nfloat3 Apply()\n#endif\n{\n#if FSR_ALPHA\n    float4 c = 1;\n#else\n    float3 c = 1;\n#endif\n    return c;\n}\n"));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -2841,7 +2629,6 @@ public sealed class VariantShapeTests
             + "T Get() { return 1; }\n#endif\nfloat4 Frag() : SV_Target { return 0; }\n");
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -2893,7 +2680,6 @@ public sealed class VariantShapeTests
         {
             BothBranchSymbols = symbols,
             DeclaredSymbols = symbols,
-            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
             ValueSymbols = VariantValues.Collect(symbols),
             PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("Q", "1"),
             IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
@@ -2908,7 +2694,6 @@ public sealed class VariantShapeTests
         PreprocessResult result = new ShaderPreprocessor(options).Preprocess(root);
 
         Assert.Empty(result.BothBranchDeclines);
-        Assert.True(result.MergedMacroConflicts.IsDefaultOrEmpty);
         Assert.Contains(result.Tokens, t => t.Text == "_Manual");
         Assert.Contains(result.Tokens, t => t.Text == "_Auto");
     }
@@ -2954,7 +2739,6 @@ public sealed class VariantShapeTests
                 + "float Blend()\n{\n    if (_BLEND)\n    {\n        return 1;\n    }\n    return 0;\n}\n#endif\n"));
 
         Assert.Equal("", DescribeVariants(compilation));
-        Assert.True(compilation.Programs[0].Tree.PreprocessResult.MergedMacroConflicts.IsDefaultOrEmpty);
     }
 
     /// <summary>本体に <c>defined</c> を含むマクロを条件に書いた <c>#if</c> を、本体の条件として並べることを検証する。</summary>
@@ -3003,7 +2787,6 @@ public sealed class VariantShapeTests
             ("Keys.hlsl", "#ifdef _B\n#undef _A\n#endif\n"),
             ("Loop.hlsl", "#ifndef LOOP_INCLUDED\n#define LOOP_INCLUDED\n#ifdef _B\n#define LOOP_BEGIN(n) { uint i = 0; [loop] while (i < n) { ++i;\n#define LOOP_END } }\n#else\n#define LOOP_BEGIN(n) for (uint i = 0u; i < n; ++i) {\n#define LOOP_END }\n#endif\n#endif\n"));
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols.IsDefault ? [] : compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -3078,7 +2861,6 @@ public sealed class VariantShapeTests
                 + "float4 Frag() : SV_Target\n{\n    float c = 1;\n#if HAS_R\n    c = MODEL(c);\n#endif\n    return c;\n}\n"));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -3100,7 +2882,6 @@ public sealed class VariantShapeTests
                 "#ifdef _4RT\n#define OUT_D(N) out float4 N##0 : SV_Target0, out float2 N##3 : SV_Target3\n#else\n#define OUT_D(N) out float4 N##0 : SV_Target0\n#endif\n"));
 
         Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("", DescribeVariants(compilation));
     }
 
@@ -3166,10 +2947,8 @@ public sealed class VariantShapeTests
         {
             BothBranchSymbols = symbols,
             DeclaredSymbols = symbols,
-            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
             ValueSymbols = VariantValues.Collect(symbols),
             PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("D", "0"),
-            HoistConditionalMacros = true,
         };
 
         SourceText root = SourceText.From(
@@ -3179,7 +2958,6 @@ public sealed class VariantShapeTests
         PreprocessResult result = new ShaderPreprocessor(options).Preprocess(root);
 
         Assert.Empty(result.BothBranchDeclines);
-        Assert.True(result.MergedMacroConflicts.IsDefaultOrEmpty);
     }
 
     /// <summary>
@@ -3577,10 +3355,9 @@ public sealed class VariantShapeTests
         {
             BothBranchSymbols = symbols,
             DeclaredSymbols = symbols,
-            ConfigurationSymbols = symbols.Union(VariantValues.Collect(symbols).Keys),
             ValueSymbols = VariantValues.Collect(symbols),
+            ConstantMacros = true,
             PredefinedMacros = ImmutableDictionary<string, string>.Empty.Add("D", "0"),
-            HoistConditionalMacros = true,
         };
     }
 
@@ -3602,12 +3379,11 @@ public sealed class VariantShapeTests
         PreprocessResult result = new ShaderPreprocessor(ValueSymbolOptions()).Preprocess(root);
 
         Assert.Equal("D", Assert.Single(result.ValueConstantSymbols));
-        Assert.Empty(result.CodeValueSymbols);
         Assert.Equal(2, result.Tokens.Count(t => t.ValueSymbol == "D" && t.Text == "0"));
     }
 
     /// <summary>
-    /// 値の出どころが付いたリテラルを <c>##</c> でつなぐか <c>#</c> で文字列にすると、値ごとの木を作る名前として記録することを検証する。
+    /// 値の出どころが付いたリテラルを <c>##</c> でつなぐか <c>#</c> で文字列にする宣言を、値ごとに複製することを検証する。
     /// </summary>
     /// <remarks>
     /// つないだ名前 (<c>v0</c> と <c>v1</c>) や文字列 (<c>"0"</c> と <c>"1"</c>) は値によって変わるので、条件ごとの定数にはならない。
@@ -3617,11 +3393,14 @@ public sealed class VariantShapeTests
     [Theory]
     [InlineData("#define CAT(a, b) a##b\n#define CAT2(a, b) CAT(a, b)\nfloat CAT2(v, D);\n")]
     [InlineData("#define STR(a) #a\n#define STR2(a) STR(a)\nstatic const string kName = STR2(D);\n")]
-    public void 値の出どころが付いたリテラルをつなぐか文字列にすると値ごとの木を作る(string code)
+    public void 値の出どころが付いたリテラルをつなぐか文字列にする宣言は値ごとに複製する(string code)
     {
         PreprocessResult result = new ShaderPreprocessor(ValueSymbolOptions()).Preprocess(SourceText.From(code, "Root.usf"));
 
-        Assert.Equal("D", Assert.Single(result.CodeValueSymbols));
+        Assert.Equal(
+            [SymbolCondition.Symbol("D==0"), SymbolCondition.Symbol("D==1"), SymbolCondition.Symbol("D==2")],
+            result.ConditionalRegions.Select(r => r.Condition));
+        Assert.All(result.ConditionalRegions, r => Assert.True(r.IsHoisted));
         Assert.DoesNotContain(result.Tokens, t => t.ValueSymbol is not null);
     }
 }

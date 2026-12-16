@@ -719,8 +719,6 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         };
 
         int hoisted = 0;
-        int retried = 0;
-        int gaveUp = 0;
         int hoistingShaders = 0;
         List<string> broken = [];
 
@@ -737,13 +735,11 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             }
 
             int withHoisting = CountSyntaxErrors(
-                text, shared with { HoistConditionalMacros = true }, out ImmutableArray<PreprocessResult> results);
+                text, shared, out ImmutableArray<PreprocessResult> results);
 
             int units = results.Sum(r => r.HoistedUnits);
 
             hoisted += units;
-            retried += results.Sum(r => r.HoistRetries);
-            gaveUp += results.Sum(r => r.HoistGiveUps);
 
             if (units > 0)
             {
@@ -757,7 +753,7 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
                 continue;
             }
 
-            int withoutHoisting = CountSyntaxErrors(text, shared with { HoistConditionalMacros = false }, out _);
+            int withoutHoisting = CountSyntaxErrors(text, shared with { BothBranchSymbols = [] }, out _);
 
             if (withHoisting > withoutHoisting)
             {
@@ -766,7 +762,7 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         }
 
         _output.WriteLine($"{files.Length} 件で確かめました。巻き上げが起きたファイル: {hoistingShaders}");
-        _output.WriteLine($"複製した文: {hoisted}、切れ目を読み直した: {retried}、諦めた: {gaveUp}");
+        _output.WriteLine($"複製した文: {hoisted}");
 
         Assert.True(
             broken.Count == 0,
@@ -815,7 +811,6 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             IncludeCache = new IncludeCache(),
         };
 
-        const string MacroUsedInCode = "MacroUsedInCode";
 
         int compilations = 0;
         int withVariants = 0;
@@ -900,10 +895,6 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
                     Add(decline.Symbol, $"{decline.Reason} ({where})");
                 }
 
-                foreach (string symbol in program.MacroConflictSymbols)
-                {
-                    Add(symbol, MacroUsedInCode);
-                }
             }
 
             foreach (Semantics.AnalyzedProgram variant in compilation.SymbolVariants)

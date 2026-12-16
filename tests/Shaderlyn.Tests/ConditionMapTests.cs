@@ -58,7 +58,7 @@ public sealed class ConditionMapTests
     /// <summary>1 本の木にまとめた状態でブロックを解析する。</summary>
     /// <param name="body">HLSLPROGRAM の中身。</param>
     /// <param name="pragmas">足す <c>#pragma</c> 行。</param>
-    /// <param name="hoist">条件によって中身が変わるマクロを巻き上げるかどうか。</param>
+    /// <param name="hoist">1 本の木にまとめるか。まとめない場合は、構成ごとの木を比較する。</param>
     /// <returns>解析結果。</returns>
     /// <remarks>既定の経路である。#ifdef の両方の分岐が 1 本の木に載り、条件は展開が残した範囲から引ける。</remarks>
     /// <param name="userFiles">取り込める利用者のファイル (URP の Core.hlsl のほか)。</param>
@@ -91,7 +91,7 @@ public sealed class ConditionMapTests
             IncludeResolver = new InMemoryIncludeResolver(
                 new Dictionary<string, string>(userFiles ?? [], StringComparer.Ordinal) { [UrpCorePath] = string.Empty }),
             IsUserInclude = path => userFiles?.ContainsKey(path) == true,
-            HoistConditionalMacros = hoist,
+            BothBranchSymbols = hoist ? null : [],
         };
 
         return UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), options);
@@ -539,31 +539,6 @@ public sealed class ConditionMapTests
         Assert.Equal(normal.Negate(), found["_Third"]);
     }
 
-    /// <summary>文の途中で取り込んだヘッダの後ろは、文の始まりとして扱わない。</summary>
-    /// <param name="body">文の途中で取り込む関数の本体。</param>
-    /// <param name="whenOn"><c>_A</c> が有効な構成で解析する文。</param>
-    [Theory]
-    [InlineData("float r =\n#include \"a.hlsl\"\n+ V; return r;", "float r = 1.0 + p . x ;")]
-    [InlineData("float r =\n#ifdef _A\n#include \"a.hlsl\"\n#else\n#include \"b.hlsl\"\n#endif\n; return r;", "float r = 1.0 ;")]
-    public void 文の途中で取り込んだヘッダの後ろで文を区切らない(string body, string whenOn)
-    {
-        string code = "#pragma multi_compile _ _A\n#ifdef _A\n#define V p.x\n#else\n#define V p.yx\n#endif\nfloat F(float2 p) { " + body + " }\n";
-
-        ShaderCompilation compilation = UnityCompilation.CreateForHlsl(
-            SourceText.From(code, "Shape.hlsl"),
-            new SemanticsOptions
-            {
-                IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string> { ["a.hlsl"] = "1.0\n", ["b.hlsl"] = "2.0\n" }),
-            });
-
-        AnalyzedProgram variant = Assert.Single(compilation.SymbolVariants);
-
-        Assert.Equal("_A", string.Join("+", variant.EnabledSymbols));
-        Assert.Contains(whenOn, string.Join(" ", variant.Tree.PreprocessResult.Tokens.Select(t => t.Text)), StringComparison.Ordinal);
-        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
-        Assert.Empty(variant.Tree.Diagnostics);
-    }
-
     /// <summary>前の分岐がどの構成も覆う場合は、後ろの <c>#elif</c> を並べず、構成も追加しない。</summary>
     [Fact]
     public void どの構成も前の分岐を通る連なりのelifは並べない()
@@ -911,35 +886,6 @@ public sealed class ConditionMapTests
     }
 
     [Fact]
-    public void 巻き上げを諦めた箇所があればシンボルは構成ごとに展開し直す()
-    {
-        // 間に #undef がある文は複製しない (#if 系の指令と #define なら単位ごと複製するが、#undef では複製しない)。
-        // その文の CTYPE は既定の構成の値でしか展開されない。
-        // ほかの使い方を補えていても、そのシンボルは構成ごとの展開がまだ要る。
-        ShaderCompilation compilation = CompileFolded(
-            """
-            #ifdef _A
-            #define CTYPE float3
-            #else
-            #define CTYPE float4
-            #endif
-
-            float4 Use()
-            {
-                CTYPE d = 1.0;
-                CTYPE e = CTYPE(
-            #undef ONE
-                    1, 2, 3, 4
-                );
-                return d.x + e.x;
-            }
-            """,
-            "#pragma shader_feature_local _A\n#pragma shader_feature_local _B");
-
-        Assert.Contains(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("_A"));
-    }
-
-    [Fact]
     public void 同じ場所が別の形になる文は両方を選択肢として残す()
     {
         // 諦めて Unknown にすると、その文では条件を根拠にするルールが何も言えなくなる。
@@ -980,7 +926,7 @@ public sealed class ConditionMapTests
     public void 利用者のヘッダの中でも同じ場所が別の形になる文は両方を選択肢として残す()
     {
         ShaderCompilation compilation = CompileFolded(
-            "#include \"Assets/Use.hlsl\"",
+            "#ifdef _NORMALMAP\n#endif\n#include \"Assets/Use.hlsl\"",
             "#pragma shader_feature_local _NORMALMAP",
             hoist: false,
             userFiles: new() { ["Assets/Use.hlsl"] = DifferentFormBody });

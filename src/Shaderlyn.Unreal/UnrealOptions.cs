@@ -536,12 +536,6 @@ public sealed partial record UnrealOptions
             variants = variants.Union(Exclusions(classes, variants));
         }
 
-        // 頂点ファクトリは、値ごとに取り込む .ush が違い、1 つの木に並べられない。並べ直しで外したときは、既定の値だけを解析する。
-        if (permutations.ContainsKey(UnrealVertexFactories.Macro))
-        {
-            variants = variants.WithDefaultOnConflict(UnrealVertexFactories.Macro);
-        }
-
         return (macros.ToImmutable(), variants);
 
         // 軸の値の先頭が、既定の構成で解析する値になる (VariantSpace.ForValues)。

@@ -18,9 +18,6 @@ internal sealed record GodotLanguageOptions(string? ShaderType = null) : ShaderL
     /// <inheritdoc/>
     public override string DescribeUnavailable() => "Godot";
 
-    /// <inheritdoc/>
-    public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => GodotParser.IsCompleteUnits(tokens);
-
     /// <summary>字句の並びから、最初の <c>shader_type</c> の種類を読む。</summary>
     /// <param name="tokens">展開する前の字句。</param>
     /// <returns>シェーダーの種類。無ければ <see langword="null"/>。</returns>

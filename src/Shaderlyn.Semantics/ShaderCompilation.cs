@@ -1849,32 +1849,14 @@ public sealed partial class ShaderCompilation
             covered = SymbolVariants.Any(variant =>
                 variant.CodeSpan.Start == program.CodeSpan.Start
                 && string.Equals(variant.KernelName, program.KernelName, StringComparison.Ordinal)
-                && (variant.IsPacked
-                    ? IsCoveredByPacked(variant, enabled, condition, map)
-                    : variant.EnabledSymbols.Any(symbol => !enabled.Contains(symbol))
-                      && variant.EnabledSymbols.All(symbol => !map.IsPossible(condition.And(SymbolCondition.Symbol(symbol, false))))));
+                && variant.EnabledSymbols.Any(symbol => !enabled.Contains(symbol))
+                && variant.EnabledSymbols.All(symbol => !map.IsPossible(condition.And(SymbolCondition.Symbol(symbol, false)))));
 
             cache[(condition, program)] = covered;
         }
 
         return covered;
     }
-
-    /// <summary>キーワードをまとめて有効にしたバリアントの木に、そのノードがその構成の文脈で載っているかを判定する。</summary>
-    /// <param name="variant">まとめた構成のバリアント。</param>
-    /// <param name="enabled">ノードが属する木で有効にしたシンボル。</param>
-    /// <param name="condition">ノードの存在する条件。</param>
-    /// <param name="map">条件の索引。</param>
-    /// <returns>載っていれば <see langword="true"/>。</returns>
-    /// <remarks>まとめた構成の違いは、どれか 1 つのキーワードのものである。ノードがそのうちの 1 つ (この木では有効にしていないもの) を要し、ほかのどれとも両立するなら、その木に載っている。</remarks>
-    private static bool IsCoveredByPacked(
-        AnalyzedProgram variant,
-        ImmutableArray<string> enabled,
-        SymbolCondition condition,
-        Conditional.ConditionMap map)
-        => variant.EnabledSymbols.Any(symbol => !enabled.Contains(symbol)
-                                                && !map.IsPossible(condition.And(SymbolCondition.Symbol(symbol, false))))
-           && variant.EnabledSymbols.All(symbol => map.IsPossible(condition.And(SymbolCondition.Symbol(symbol))));
 
     /// <summary>ルールが検査するノードを、それが属する構成とともに列挙する。</summary>
     /// <returns><see cref="EnumerateRuleDeclarations()"/> の宣言と、その中のノード。</returns>

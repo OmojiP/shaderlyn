@@ -22,7 +22,6 @@ public sealed class MacroHoistingTests
         {
             BothBranchSymbols = [.. kept],
             DeclaredSymbols = [.. kept],
-            HoistConditionalMacros = true,
             Language = HlslLanguageOptions.Default,
         };
 
@@ -94,7 +93,6 @@ public sealed class MacroHoistingTests
         {
             BothBranchSymbols = ["_A"],
             DeclaredSymbols = ["_A"],
-            HoistConditionalMacros = true,
             Language = new HlslLanguageOptions { LanguageVersion = HlslLanguageVersion.Hlsl2021 },
         };
 
@@ -221,11 +219,9 @@ public sealed class MacroHoistingTests
     }
 
     [Fact]
-    public void 括弧が釣り合っていても文にならない複製は取り消す()
+    public void 空の定義で文が完成しない構成もその条件のもとに残す()
     {
-        // 片方の定義が空だと float v = ; になる。
-        // 括弧は釣り合い、末尾も ; なので、記号を数えるだけでは通ってしまう。
-        // 通すと 1 本の木に文にならない断片が並び、そこから先の構文解析が総崩れになる。
+        // _A の構成では float v = ; になり、コンパイルできない。構文の誤りを _A の構成のものとして報告できるように残す。
         PreprocessResult result = Preprocess(
             """
             #ifdef _A
@@ -238,8 +234,8 @@ public sealed class MacroHoistingTests
             """,
             "_A");
 
-        Assert.Equal("float v = 1 ;", TextOf(result).Trim());
-        Assert.Empty(result.ConditionalRegions);
+        Assert.Equal("float v = 1 ; float v = ;", TextOf(result).Trim());
+        Assert.Equal([SymbolCondition.Symbol("_A", false), SymbolCondition.Symbol("_A")], result.ConditionalRegions.Select(r => r.Condition));
     }
 
     [Fact]
@@ -270,7 +266,6 @@ public sealed class MacroHoistingTests
         Assert.Contains("float3 color = float3 ( 0 , 0 , 0 ) ;", text, StringComparison.Ordinal);
         Assert.Contains("float4 color = float4 ( 0 , 0 , 0 ) ;", text, StringComparison.Ordinal);
         Assert.Equal(2, text.Split("color", StringSplitOptions.None).Length - 1);
-        Assert.Empty(result.MergedMacroConflicts);
     }
 
     [Fact]
@@ -485,39 +480,12 @@ public sealed class MacroHoistingTests
     }
 
     [Fact]
-    public void 無効にすれば1通りでしか展開しない()
-    {
-        PreprocessorOptions options = new()
-        {
-            BothBranchSymbols = ["_A"],
-            DeclaredSymbols = ["_A"],
-            HoistConditionalMacros = false,
-        };
-
-        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(
-            SourceText.From(
-                """
-                #ifdef _A
-                #define CTYPE float3
-                #else
-                #define CTYPE float4
-                #endif
-
-                CTYPE color;
-                """,
-                "test.hlsl"));
-
-        Assert.DoesNotContain("float3", TextOf(result), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void 取り込みを切り替える領域も条件ごとに処理する()
     {
         PreprocessorOptions options = new()
         {
             BothBranchSymbols = ["_A"],
             DeclaredSymbols = ["_A"],
-            MergeSwitchedIncludes = true,
             IncludeResolver = new DictionaryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["a.hlsl"] = "float4 fromA;",
@@ -544,45 +512,12 @@ public sealed class MacroHoistingTests
     }
 
     [Fact]
-    public void 取り込みの切り替えを並べなければ片方しか残らない()
+    public void 切り替えたヘッダが定義したマクロを使用する文は定義ごとに複製する()
     {
         PreprocessorOptions options = new()
         {
             BothBranchSymbols = ["_A"],
             DeclaredSymbols = ["_A"],
-            MergeSwitchedIncludes = false,
-            IncludeResolver = new DictionaryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["a.hlsl"] = "float4 fromA;",
-                ["b.hlsl"] = "float4 fromB;",
-            }),
-        };
-
-        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(
-            SourceText.From(
-                """
-                #ifdef _A
-                #include "a.hlsl"
-                #else
-                #include "b.hlsl"
-                #endif
-                """,
-                "test.hlsl"));
-
-        Assert.DoesNotContain("fromA", TextOf(result), StringComparison.Ordinal);
-        Assert.Contains("_A", result.DeclinedBothBranchSymbols);
-    }
-
-    [Fact]
-    public void 切り替えたヘッダが定義したマクロをコードで使えば並べ直しを求める()
-    {
-        // ヘッダの中身は、並べるかを決める時点では読んでいない。
-        // 定義したマクロがコードとして展開されたら、そのシンボルは並べずに展開し直す。
-        PreprocessorOptions options = new()
-        {
-            BothBranchSymbols = ["_A"],
-            DeclaredSymbols = ["_A"],
-            MergeSwitchedIncludes = true,
             IncludeResolver = new DictionaryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["a.hlsl"] = "#define VALUE_TYPE float3",
@@ -603,7 +538,8 @@ public sealed class MacroHoistingTests
                 """,
                 "test.hlsl"));
 
-        Assert.Contains("_A", result.MergedMacroConflicts);
+        Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOf(result, "float3"));
+        Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOf(result, "float4"));
     }
 
     /// <summary>ヘッダを取り込んで展開する。</summary>
@@ -617,7 +553,6 @@ public sealed class MacroHoistingTests
         {
             BothBranchSymbols = [.. kept],
             DeclaredSymbols = [.. kept],
-            HoistConditionalMacros = true,
             Language = HlslLanguageOptions.Default,
             IncludeResolver = new DictionaryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -641,7 +576,6 @@ public sealed class MacroHoistingTests
             "#ifdef _A\n#define VALUE_TYPE float3\n#else\n#define VALUE_TYPE float4\n#endif\n",
             "_A");
 
-        Assert.Empty(result.MergedMacroConflicts);
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOf(result, "float3"));
         Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOf(result, "float4"));
     }
@@ -660,7 +594,6 @@ public sealed class MacroHoistingTests
         SymbolCondition a = SymbolCondition.Symbol("_A");
         SymbolCondition b = SymbolCondition.Symbol("_B");
 
-        Assert.Empty(result.MergedMacroConflicts);
         Assert.Equal(b.And(a), ConditionOf(result, "float3"));
         Assert.Equal(b.And(a.Negate()), ConditionOf(result, "float4"));
         Assert.Equal(SymbolCondition.Always, ConditionOf(result, "after"));
@@ -694,7 +627,6 @@ public sealed class MacroHoistingTests
             "#ifdef _A\n#define USE_X 1\n#else\n#define USE_X 0\n#endif\n",
             "_A");
 
-        Assert.Empty(result.MergedMacroConflicts);
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOf(result, "withX"));
         Assert.Equal(SymbolCondition.Symbol("_A", false), ConditionOf(result, "withoutX"));
     }
@@ -720,7 +652,6 @@ public sealed class MacroHoistingTests
             "_ADDITIONAL_LIGHTS",
             "_ADDITIONAL_LIGHTS_VERTEX");
 
-        Assert.Empty(result.MergedMacroConflicts);
         Assert.Equal(
             SymbolCondition.Symbol("_ADDITIONAL_LIGHTS_VERTEX").And(SymbolCondition.Symbol("_CLUSTER", false)),
             ConditionOf(result, "vertexLights"));

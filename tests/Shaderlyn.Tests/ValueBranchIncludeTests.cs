@@ -47,7 +47,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Material.hlsl"] = "#ifndef CULL\n#define CULL 0\n#endif\n#define DERIVED (CULL || OTHER)\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("V==1", ConditionOf(compilation, "_Culled"));
     }
 
@@ -84,7 +83,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Local.hlsl"] = "#define NEEDS (CULL && (SPEEDTREE || DITHER))\n#if NEEDS\nfloat4 _Params;\n#endif\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("V==1", ConditionOf(compilation, "_Params"));
     }
 
@@ -140,7 +138,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Local.hlsl"] = "#include \"Shared.h\"\n#ifndef CULL\n#define CULL 0\n#endif\n#if CULL\nfloat4 _Data[SIZE];\n#else\nfloat4 _Other[SIZE];\n#endif\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -168,7 +165,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Skin.hlsl"] = "#ifndef CULL\n#define CULL 0\n#endif\n#if CULL\n#define NUM 5\nfloat4 _Cloth[NUM];\n#endif\n#if CULL\nfloat4 _More[NUM];\n#endif\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Equal("V==1", ConditionOf(compilation, "_More"));
     }
 
@@ -218,7 +214,7 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
     /// 以前は先頭のヘッダの 2 度目の取り込み (条件なし) の条件を範囲の全体に足し、取り込み直さないファイルの関数まで「常に」存在することにしていた。
     /// </remarks>
     [Fact]
-    public void 飛ばした2度目の取り込みの条件をそのヘッダの部分にだけ足す()
+    public void 一部の構成で取り込んだヘッダは残りの構成でも取り込む()
     {
         ShaderCompilation compilation = Analyze(
             """
@@ -231,7 +227,7 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
             """,
             packages: new() { ["Once.hlsl"] = "#pragma once\nfloat4 _Once;\n", ["After.hlsl"] = "float4 _After;\n" });
 
-        Assert.Equal("Always", ConditionOf(compilation, "_Once"));
+        Assert.Equal(["V!=1", "V==1"], ConditionsOf(compilation, "_Once"));
         Assert.Equal("V==1", ConditionOf(compilation, "_After"));
     }
 
@@ -292,7 +288,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Encoding.hlsl"] = "#ifndef C2\n#define C2 0\n#endif\n#ifndef CA\n#define CA 0\n#endif\nfloat F(int k)\n{\n    float x = 0;\n    if (k == 0) { x = 1; }\n#if CA >= 2 && S >= 2\n    else if (k == 1) { x = 2; }\n#endif\n#if C2\n    else if (k == 2) { x = 3; }\n#endif\n    return x;\n}\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -320,7 +315,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Accumulator.hlsl"] = "float F()\n{\n    float x = 0;\n#if METHOD == M_JIM\n    x = 2;\n#elif METHOD == M_RING\n    x = 3;\n#endif\n    return x;\n}\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -355,7 +349,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Accumulator.hlsl"] = "#ifndef X\n#define X 0\n#endif\nfloat F() { return X; }\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -391,7 +384,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Encoding.hlsl"] = "#ifndef T\n#define T 0\n#endif\nvoid F(uint k, out float a)\n#if T == 0\n{\n    a = 0;\n    if (k == 0) { a = 1; }\n#if S >= 2\n    else if (k == 1) { a = 2; }\n#endif\n}\n#else\n{\n    a = 3;\n}\n#endif\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -428,7 +420,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
                 ["Encoding.hlsl"] = "#ifndef T\n#define T 0\n#endif\nvoid F(uint k, out float a)\n#if T == 0\n{\n    a = 0;\n    if (k == 0) { a = 1; }\n#if S >= 2\n    else if (k == 1) { a = 2; }\n#endif\n}\n#else\n{\n    a = 3;\n}\n#endif\n",
             });
 
-        Assert.Empty(compilation.Programs[0].MacroConflictSymbols);
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -436,6 +427,16 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
     /// <param name="compilation">解析した結果。</param>
     /// <param name="name">宣言した変数の名前。</param>
     /// <returns>条件。木に存在しなければ <c>Never</c>。</returns>
+    /// <summary>その名前の uniform の宣言ごとの条件を、文字列の順に並べて返す。</summary>
+    private static string[] ConditionsOf(ShaderCompilation compilation, string name)
+        =>
+        [
+            .. compilation.Programs[0].Uniforms
+                .Where(u => u.Name == name)
+                .Select(u => compilation.GetConditionMap().Simplify(compilation.GetEffectiveCondition(u.Declaration, compilation.Programs[0])).ToString().Replace(" ", "", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
     private static string ConditionOf(ShaderCompilation compilation, string name)
     {
         AnalyzedProgram program = compilation.Programs[0];
@@ -498,7 +499,6 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
             _output.WriteLine($"{diagnostic.Location.LineSpan.Start} {diagnostic.Id} {diagnostic.Severity}: {diagnostic.GetMessage()}");
         }
 
-        _output.WriteLine($"conflicts: {string.Join(" ", compilation.Programs[0].MacroConflictSymbols)}");
         _output.WriteLine($"variants: {string.Join(" / ", compilation.SymbolVariants.Select(v => string.Join("+", v.EnabledSymbols)))}");
         return diagnostics;
     }

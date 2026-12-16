@@ -273,22 +273,10 @@ public sealed class ShaderSyntaxToken
         };
 
     /// <summary>中身が同じで、別のインスタンスである複製を返す。</summary>
-    /// <returns>複製されたトークン。</returns>
-    /// <remarks>
-    /// 条件の巻き上げが、複製した文どうしを見分けるのに使う。
-    /// 複製はどれも同じ位置を持つので、位置では区別できない。
-    /// インスタンスが違えば、どのトークンがどの複製のものかを引ける
-    /// (<see cref="Preprocessing.ConditionalTokenRange.IsHoisted"/>)。
-    /// </remarks>
+    /// <returns>複製したトークン。</returns>
+    /// <remarks>構成ごとに複製した文は、どれも同じ位置を持つ。どの複製のトークンかをインスタンスで見分ける (<see cref="Preprocessing.ConditionalTokenRange.IsHoisted"/>)。</remarks>
     internal ShaderSyntaxToken Duplicate()
-        => Duplicate(IsAtLineStart);
-
-    /// <summary>行の先頭かどうかを変えて、同じ位置と中身の別のトークンを作る。</summary>
-    /// <param name="isAtLineStart">行の先頭のトークンとして扱うか。</param>
-    /// <returns>作ったトークン。</returns>
-    /// <remarks>指令の行の次に並べ替えたトークンは、行の先頭にしないと指令の行の続きとして読まれる(<c>ShaderPreprocessor.TryRewriteEnclosingUnit</c>)。</remarks>
-    internal ShaderSyntaxToken Duplicate(bool isAtLineStart)
-        => new(Kind, Source, Span, Text, isAtLineStart, LeadingTrivia, TrailingTrivia, ValueText, IsMissing,
+        => new(Kind, Source, Span, Text, IsAtLineStart, LeadingTrivia, TrailingTrivia, ValueText, IsMissing,
             IsFromMacroExpansion, MacroDefinitionSpan, MacroArgumentSpan, MacroDefinitionSource)
         {
             FollowsWithoutSpace = FollowsWithoutSpace,

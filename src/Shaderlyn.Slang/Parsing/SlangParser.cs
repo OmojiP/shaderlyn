@@ -30,11 +30,6 @@ internal sealed class SlangParser : ShaderParser
     {
     }
 
-    /// <summary>トークン列が、宣言の区切りで終わっているか。</summary>
-    /// <returns>区切りで終わっていれば <see langword="true"/>。</returns>
-    public static bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens)
-        => IsCompleteUnits(tokens, static t => new SlangParser(t));
-
     /// <inheritdoc/>
     protected override string UnavailableSubject => "Slang";
 
