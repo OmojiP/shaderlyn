@@ -2208,9 +2208,7 @@ public static partial class UnrealShaderClasses
                             }
                         }
 
-                        // 基底クラスの組をまとめて書き換える: PermutationVector.Set<FBase::FPermutationDomain>(FBase::RemapPermutation(…))。
-                        // 読まないと、基底クラスの RemapPermutation で変わる組 (TemporalSuperResolution.cpp の FTSRConvolutionNetworkShader は、
-                        // アルファを使用する組の DIM_16BIT_VALU を 0 にする) を、コンパイルされる組とみなしていた。
+                        // 基底クラスの RemapPermutation が返す各次元の値を反映し、変更前の組をコンパイル対象に含めない。
                         else if (context.Vector is { } whole && IsPermutationDomain(dimension))
                         {
                             if (certain && assigned is { Kind: ValueKind.Vector, Text: { } remapped })
@@ -2382,8 +2380,7 @@ public static partial class UnrealShaderClasses
 
         /// <summary>呼び出しの相手を探し、引数を結び付ける。</summary>
         /// <remarks>
-        /// 値の組か、その中の基底クラスの組 (<c>PermutationVector.Get&lt;FBase::FPermutationDomain&gt;()</c>) を渡した仮引数は、
-        /// 式として結び付けず、今の組を指す名前 (<c>VectorNames</c>) にする。次元はクラスの名前で引くので、組の一部でも同じ組から読める。
+        /// 基底クラスの組を渡した仮引数も現在の組を参照する。次元をクラス名で解決するため、基底クラスのフィールドも同じ組から取得できる。
         /// </remarks>
         private (ModifyFunction Function, ClassDeclaration Class, Dictionary<string, ShaderSyntaxToken[]> Bindings, List<string> VectorNames)? ResolveCall(
             ConcurrentDictionary<string, ConcurrentBag<ModifyFunction>> functions,

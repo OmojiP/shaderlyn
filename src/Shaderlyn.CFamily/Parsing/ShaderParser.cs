@@ -1075,15 +1075,8 @@ internal abstract class ShaderParser
     /// </remarks>
     private readonly HashSet<string> _templateNames = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 型引数を書いた形 (<c>名前&lt;…&gt;(</c>・<c>名前&lt;…&gt;::</c>) を、template として宣言したのを見ていない名前でも型引数として読むか。
-    /// 文・宣言が閉じているかだけを判定するとき (<see cref="IsCompleteUnits"/>) に使用する。
-    /// </summary>
-    /// <remarks>
-    /// その判定は、文を複製した断片だけを読むので、template の宣言が見えない。
-    /// Unreal の TSRConvolutionNetwork.ush の <c>GetNeighborElementIndex&lt;LaneStrideX, LaneStrideY&gt;(ElementIndex, Offset)</c> を比較の連なりとして読み、
-    /// 型のマクロ (<c>tsr_short2</c>) を仮引数で使用する関数を複製できなかった。
-    /// </remarks>
+    /// <summary>テンプレート宣言を確認できない名前でも、呼び出しや名前修飾の直前の山括弧を型引数として扱うか。</summary>
+    /// <remarks><see cref="IsCompleteUnits"/> は断片だけを解析し、断片外のテンプレート宣言を確認できないため、この設定を使用する。</remarks>
     private bool _assumesTemplateNames;
 
     /// <summary>列挙子を、<c>enum class</c> と書かなくても型の名前で修飾しないと書けないか (Slang は <c>[UnscopedEnum]</c> を付けなければそう)。</summary>

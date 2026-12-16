@@ -500,7 +500,7 @@ internal sealed partial class ShaderPreprocessor
         if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name))
         {
 
-            // 定義を記録する領域の条件を評価している間は、条件に書かれた名前と同じく、補えたかが決まるまで待つ (NoteMergedMacroConditionUse)。
+            // マクロ本体を経由した参照も、定義の巻き上げで補えるかが決まるまで競合の記録を保留する。
             if (_expandingCondition && _choosingRecordedBranch && _conditionRegion is { } region)
             {
                 NoteMergedMacroConditionUse([name], region.Pushed ? null : region.Directive);

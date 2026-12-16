@@ -680,13 +680,7 @@ public sealed class HlslExpressionParsingTests
         Assert.Equal(2, list.Elements.Count(e => e.Node is not null));
     }
 
-    /// <summary>
-    /// 文・宣言が閉じているかの判定は、template として宣言したのを見ていない名前でも、型引数を書いた形を型引数として読むことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// この判定は文を複製した断片だけを読むので、template の宣言が見えない (Unreal の TSRConvolutionNetwork.ush)。
-    /// 以前は比較の連なりとして読んで閉じていないと判定し、型のマクロを使用する文や関数を複製できなかった。
-    /// </remarks>
+    /// <summary>テンプレート宣言を含まない断片でも、型引数付きの呼び出しを含む文の終端を判定できることを検証する。</summary>
     /// <param name="code">判定するコード。</param>
     [Theory]
     [InlineData("TLaneVector2D<half, VectorSize, LaneStrideX, LaneStrideY> One = TLaneVector2D<half, VectorSize, LaneStrideX, LaneStrideY>::Const(half(1.0));")]

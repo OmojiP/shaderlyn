@@ -1182,13 +1182,7 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
 
         public bool IsGeneratedInclude(string path) => false;
     }
-    /// <summary>
-    /// 定義だけを書き分けるヘッダの値の領域の中に、どの構成でも定義されない名前の <c>#ifdef</c> があっても、領域を補うことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の TSRConvolutionNetworkPass.ush の形 (ウェーブの大きさの領域の中の <c>#ifdef PLATFORM_SPECIFIC_TENSOR_REGISTER_LAYOUT</c>)。
-    /// 以前はその定義の条件を読めないとして領域を補えないものにし、<c>Q</c> の値ごとの木を作っていた。
-    /// </remarks>
+    /// <summary>未定義名の <c>#ifdef</c> を含むヘッダでも、マクロ定義を値ごとの木に分けずに扱えることを検証する。</summary>
     [Fact]
     public void 定義されない名前のifdefを含むヘッダの値の領域も補う()
     {

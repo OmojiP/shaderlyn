@@ -438,9 +438,7 @@ internal sealed partial class ShaderPreprocessor
 
                 BeginConditional(directiveToken, value, kept);
 
-                // 条件付きで覚えていない名前は、定義の条件でも、今のマクロ表に定義があるかで決まる (経路の条件の ReadPathSymbol と同じ)。
-                // 読めないとすると、Unreal の TSRConvolutionNetworkPass.ush のウェーブの大きさの領域が、中の
-                // #ifdef PLATFORM_SPECIFIC_TENSOR_REGISTER_LAYOUT (どの構成でも定義されない) のために補えないものになり、DIM_WAVE_SIZE の値ごとの木を作っていた。
+                // 定義条件が不明で、両分岐を並べる対象でもない名前は、マクロ表の定義の有無で条件を確定する。
                 SymbolCondition? definedForRecord = defined
                     ?? (symbol is not null && !_options.BothBranchSymbols.Contains(symbol)
                         ? _macros.ContainsKey(symbol) ? SymbolCondition.Always : SymbolCondition.Never
@@ -874,11 +872,7 @@ internal sealed partial class ShaderPreprocessor
             NoteMergedMacroConditionUse(line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text), directive);
         }
 
-        // 囲む条件から値が決まった条件の展開は、その場の値で分岐を選ぶためのものではない (#if と同じ)。
-        // 構成によらない値 (決して成り立たない・常に成り立つ) に読めた条件も、#if と同じく読んだ値で分岐を選び、展開した値を使用しない。
-        // Unreal の TSRUpdateHistory.usf は CONFIG_SAMPLES を品質ごとに名前 1 つ (CONFIG_SAMPLES_PLUS など) で定義し、
-        // #if CONFIG_SAMPLES == CONFIG_SAMPLES_1X1 / #elif CONFIG_SAMPLES == CONFIG_SAMPLES_3X3 / … と読む。どの分岐も決して成り立たないが、
-        // #elif の展開で並べた分岐で定義したマクロを使用したと数え、DIM_UPDATE_QUALITY の値ごとの木を作っていた。
+        // 周囲の条件や静的な評価で分岐が決まれば、マクロ展開を構成別の再展開が必要な使用として数えない。
         bool? readValue = enclosed
             ?? (isStatic && !read.IsUnknown
                 ? read.IsAlways ? true : read.IsNever ? false : null

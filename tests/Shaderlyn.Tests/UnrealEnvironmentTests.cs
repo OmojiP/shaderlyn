@@ -1252,14 +1252,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain(spatial.Exclusions, e => e.Value == "DIM_SIGNAL_PROCESSING==0" || e.Key == "DIM_SIGNAL_PROCESSING==0");
     }
 
-    /// <summary>
-    /// 基底クラスの組を渡して呼ぶ <c>RemapPermutation</c>・<c>ShouldCompilePermutation</c>・<c>ModifyCompilationEnvironment</c> も、組ごとに実行することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unreal の TemporalSuperResolution.cpp の <c>FTSRRejectShadingCS</c> と、基底クラスの <c>FTSRConvolutionNetworkShader</c> の形。
-    /// 以前は、アルファを使用する組とウェーブの大きさが 0 の組の 16 ビット演算を除かず、フラグの値も決まらなかった。
-    /// TSRRejectShading.usf を 1 本の木で解析すると、存在しない構成の重複した宣言を CF0314 として報告した。
-    /// </remarks>
+    /// <summary>基底クラスの組を渡した呼び出しで、組ごとの除外とコンパイルフラグが反映されることを検証する。</summary>
+    /// <remarks>TSRRejectShading の基底クラス呼び出しを再現する。</remarks>
     [Fact]
     public void 基底クラスの組を渡して呼ぶ関数も組ごとに実行する()
     {
