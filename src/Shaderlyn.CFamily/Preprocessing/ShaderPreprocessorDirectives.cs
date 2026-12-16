@@ -340,7 +340,9 @@ internal sealed partial class ShaderPreprocessor
                 bool choosing = kept is null && !isStatic && !skipped;
                 _evaluatingKeptCondition = kept is not null || skipped || readValue is not null;
                 _choosingRecordedBranch = kept is null && (WillRecordDefinitions(directiveToken) || RecordsDefinitionsByPath(line, directiveToken, directiveToken));
+                _conditionRegion = (directiveToken, false);
                 bool taken = EvaluateUnmergedCondition(line, choosing, directiveToken);
+                _conditionRegion = null;
                 _evaluatingKeptCondition = false;
                 _choosingRecordedBranch = false;
 
@@ -435,7 +437,16 @@ internal sealed partial class ShaderPreprocessor
                 }
 
                 BeginConditional(directiveToken, value, kept);
-                EnterDefinitionBranch(_conditionals[^1], expectDefined ? defined : defined?.Negate(), starts: true);
+
+                // 条件付きで覚えていない名前は、定義の条件でも、今のマクロ表に定義があるかで決まる (経路の条件の ReadPathSymbol と同じ)。
+                // 読めないとすると、Unreal の TSRConvolutionNetworkPass.ush のウェーブの大きさの領域が、中の
+                // #ifdef PLATFORM_SPECIFIC_TENSOR_REGISTER_LAYOUT (どの構成でも定義されない) のために補えないものになり、DIM_WAVE_SIZE の値ごとの木を作っていた。
+                SymbolCondition? definedForRecord = defined
+                    ?? (symbol is not null && !_options.BothBranchSymbols.Contains(symbol)
+                        ? _macros.ContainsKey(symbol) ? SymbolCondition.Always : SymbolCondition.Never
+                        : null);
+
+                EnterDefinitionBranch(_conditionals[^1], expectDefined ? definedForRecord : definedForRecord?.Negate(), starts: true);
                 _conditionals[^1].UndefinedName = expectDefined ? null : symbol;
 
                 // インクルードガード: ヘッダが自分で定義した名前のために、2 度目の取り込みの中身を飛ばした。
@@ -656,7 +667,9 @@ internal sealed partial class ShaderPreprocessor
             // #if CONFIG_SIGNAL_INPUT_TEXTURE_TYPE == SIGNAL_TEXTURE_TYPE_UINT1 / #elif … UINT2 / #elif … UINT3 の後ろの #elif で、その定義の条件のシンボルを並べ直した。
             _evaluatingKeptCondition = state.IsParentSkipping || neverTrue;
             _choosingRecordedBranch = neverTrue || state.RecordsDefinitions || RecordsDefinitionsByPath(line, directiveToken, state.Directive);
+            _conditionRegion = (directiveToken, true);
             bool condition = EvaluateUnmergedCondition(line, !state.IsParentSkipping && !neverTrue, directiveToken);
+            _conditionRegion = null;
             _evaluatingKeptCondition = false;
             _choosingRecordedBranch = false;
 
@@ -862,13 +875,22 @@ internal sealed partial class ShaderPreprocessor
         }
 
         // 囲む条件から値が決まった条件の展開は、その場の値で分岐を選ぶためのものではない (#if と同じ)。
-        _evaluatingKeptCondition = kept is not null || enclosed is not null;
+        // 構成によらない値 (決して成り立たない・常に成り立つ) に読めた条件も、#if と同じく読んだ値で分岐を選び、展開した値を使用しない。
+        // Unreal の TSRUpdateHistory.usf は CONFIG_SAMPLES を品質ごとに名前 1 つ (CONFIG_SAMPLES_PLUS など) で定義し、
+        // #if CONFIG_SAMPLES == CONFIG_SAMPLES_1X1 / #elif CONFIG_SAMPLES == CONFIG_SAMPLES_3X3 / … と読む。どの分岐も決して成り立たないが、
+        // #elif の展開で並べた分岐で定義したマクロを使用したと数え、DIM_UPDATE_QUALITY の値ごとの木を作っていた。
+        bool? readValue = enclosed
+            ?? (isStatic && !read.IsUnknown
+                ? read.IsAlways ? true : read.IsNever ? false : null
+                : null);
+
+        _evaluatingKeptCondition = kept is not null || readValue is not null;
         _choosingRecordedBranch = kept is null && (isStatic || state.RecordsDefinitions || WillRecordDefinitions(directive) || RecordsDefinitionsByPath(line, directive, directive));
         bool taken = EvaluateCondition(line);
         _evaluatingKeptCondition = false;
         _choosingRecordedBranch = false;
 
-        if (enclosed is { } decided)
+        if (readValue is { } decided)
         {
             taken = decided;
         }

@@ -2208,6 +2208,25 @@ public static partial class UnrealShaderClasses
                             }
                         }
 
+                        // 基底クラスの組をまとめて書き換える: PermutationVector.Set<FBase::FPermutationDomain>(FBase::RemapPermutation(…))。
+                        // 読まないと、基底クラスの RemapPermutation で変わる組 (TemporalSuperResolution.cpp の FTSRConvolutionNetworkShader は、
+                        // アルファを使用する組の DIM_16BIT_VALU を 0 にする) を、コンパイルされる組とみなしていた。
+                        else if (context.Vector is { } whole && IsPermutationDomain(dimension))
+                        {
+                            if (certain && assigned is { Kind: ValueKind.Vector, Text: { } remapped })
+                            {
+                                foreach (string pair in remapped.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                                {
+                                    int separator = pair.LastIndexOf('=');
+                                    whole[pair[..separator]] = long.Parse(pair[(separator + 1)..], CultureInfo.InvariantCulture);
+                                }
+                            }
+                            else
+                            {
+                                context.State.VectorUnknown = true;
+                            }
+                        }
+
                         i = setClose - 1;
                         continue;
                     }
@@ -2358,11 +2377,15 @@ public static partial class UnrealShaderClasses
                 return;
             }
 
-            Execute(found.Function, found.Class, found.Bindings, context.Environment, certain, context.Depth + 1, context.Vector);
+            Execute(found.Function, found.Class, found.Bindings, context.Environment, certain, context.Depth + 1, context.Vector, found.VectorNames);
         }
 
         /// <summary>呼び出しの相手を探し、引数を結び付ける。</summary>
-        private (ModifyFunction Function, ClassDeclaration Class, Dictionary<string, ShaderSyntaxToken[]> Bindings)? ResolveCall(
+        /// <remarks>
+        /// 値の組か、その中の基底クラスの組 (<c>PermutationVector.Get&lt;FBase::FPermutationDomain&gt;()</c>) を渡した仮引数は、
+        /// 式として結び付けず、今の組を指す名前 (<c>VectorNames</c>) にする。次元はクラスの名前で引くので、組の一部でも同じ組から読める。
+        /// </remarks>
+        private (ModifyFunction Function, ClassDeclaration Class, Dictionary<string, ShaderSyntaxToken[]> Bindings, List<string> VectorNames)? ResolveCall(
             ConcurrentDictionary<string, ConcurrentBag<ModifyFunction>> functions,
             ShaderSyntaxToken[] statement,
             int at,
@@ -2395,14 +2418,33 @@ public static partial class UnrealShaderClasses
             }
 
             Dictionary<string, ShaderSyntaxToken[]> bindings = new(StringComparer.Ordinal);
+            List<string> vectorNames = [];
 
             for (int k = 0; k < count && k < found.Function.Parameters.Length; k++)
             {
+                if (IsPermutationVector(arguments[k], context))
+                {
+                    vectorNames.Add(found.Function.Parameters[k]);
+                    continue;
+                }
+
                 bindings[found.Function.Parameters[k]] = ResolvePermutationGets(Substitute(arguments[k], context.Bindings, 0), context);
             }
 
-            return (found.Function, found.Class, bindings);
+            return (found.Function, found.Class, bindings, vectorNames);
         }
+
+        /// <summary>値の組の型の名前 (<c>FPermutationDomain</c>) かを判定する。</summary>
+        private static bool IsPermutationDomain(string name) => name.EndsWith("PermutationDomain", StringComparison.Ordinal);
+
+        /// <summary>式が、今の値の組か、その中の基底クラスの組 (<c>PermutationVector.Get&lt;FBase::FPermutationDomain&gt;()</c>) かを判定する。</summary>
+        private static bool IsPermutationVector(ShaderSyntaxToken[] tokens, Context context)
+            => context.Vector is not null
+               && tokens.Length > 0
+               && tokens[0].Kind == ShaderSyntaxKind.IdentifierToken
+               && context.VectorNames.Contains(tokens[0].Text)
+               && (tokens.Length == 1
+                   || (TryReadGetChain(tokens, 0, out int end, out string? dimension) && end == tokens.Length && IsPermutationDomain(dimension)));
 
         /// <summary>
         /// 式の中で呼ぶ関数を評価する。<c>ShouldCompilePermutation</c> と <c>RemapPermutation</c> は実行し、
@@ -2515,7 +2557,7 @@ public static partial class UnrealShaderClasses
                     return null;
                 }
 
-                Context called = Execute(found.Function, found.Class, found.Bindings, new Environment(), certain: true, context.Depth + 1, context.Vector);
+                Context called = Execute(found.Function, found.Class, found.Bindings, new Environment(), certain: true, context.Depth + 1, context.Vector, found.VectorNames);
                 return called.State.Result ?? Value.Unknown;
             }
 

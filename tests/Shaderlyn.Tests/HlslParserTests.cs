@@ -679,6 +679,25 @@ public sealed class HlslExpressionParsingTests
 
         Assert.Equal(2, list.Elements.Count(e => e.Node is not null));
     }
+
+    /// <summary>
+    /// 文・宣言が閉じているかの判定は、template として宣言したのを見ていない名前でも、型引数を書いた形を型引数として読むことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// この判定は文を複製した断片だけを読むので、template の宣言が見えない (Unreal の TSRConvolutionNetwork.ush)。
+    /// 以前は比較の連なりとして読んで閉じていないと判定し、型のマクロを使用する文や関数を複製できなかった。
+    /// </remarks>
+    /// <param name="code">判定するコード。</param>
+    [Theory]
+    [InlineData("TLaneVector2D<half, VectorSize, LaneStrideX, LaneStrideY> One = TLaneVector2D<half, VectorSize, LaneStrideX, LaneStrideY>::Const(half(1.0));")]
+    [InlineData("const uint Index = GetNeighborElementIndex<LaneStrideX, LaneStrideY>(ElementIndex, Offset);")]
+    public void 閉じているかの判定は宣言の見えないtemplateの型引数も読む(string code)
+    {
+        ImmutableArray<ShaderSyntaxToken> tokens =
+            [.. new ShaderLexer(SourceText.From(code, "a.hlsl")).Lex(out _).Where(t => t.Kind != ShaderSyntaxKind.EndOfFileToken)];
+
+        Assert.True(Hlsl.Parsing.HlslParser.IsCompleteUnits(tokens, Hlsl.Parsing.HlslDialect.Dxc(Hlsl.Parsing.HlslLanguageVersion.Hlsl2021).Features));
+    }
 }
 
 public sealed class HlslIntegrationTests

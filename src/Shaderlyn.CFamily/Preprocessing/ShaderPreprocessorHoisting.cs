@@ -36,6 +36,17 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>今、定義ごとに複製しているマクロの名前。組み合わせごとに複製しているときは 2 つ以上。</summary>
     private readonly HashSet<string> _hoistingMacros = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// 並べなかった <c>#if</c>・<c>#elif</c> の条件を評価している間の、その指令と、連なりの状態を積んだか (<c>#elif</c> は積んである)。
+    /// 本体を通して読んだ並べた分岐のマクロも、条件に書かれた名前と同じく扱う (<see cref="NoteMergedMacroUse"/>)。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DualPixelVectorization.ush の <c>#if PLATFORM_SUPPORT_16BITS_DPV</c> (本体は <c>(PLATFORM_SUPPORTS_REAL_TYPES)</c>) は、
+    /// 関数の定義を並べるマクロだけを書き分ける領域である。Platform.ush は並べた <c>#ifndef PLATFORM_SUPPORTS_REAL_TYPES</c> で既定の値を与える。
+    /// 本体を通した名前だけをすぐ並べ直しにしていたので、補えた領域なのに PLATFORM_SUPPORTS_REAL_TYPES の値ごとの木を作っていた。
+    /// </remarks>
+    private (ShaderSyntaxToken Directive, bool Pushed)? _conditionRegion;
+
     /// <summary>今展開している複製の条件。</summary>
     private SymbolCondition _hoistingCondition = SymbolCondition.Always;
 
@@ -239,8 +250,16 @@ internal sealed partial class ShaderPreprocessor
     /// マクロの展開を読み終えてファイルへ戻ったとき、展開が文の切れ目で終わっていれば、ファイルの今の位置へ文の始まりの目印を置く。
     /// </summary>
     /// <remarks>
-    /// 展開内の <c>;</c> や <c>{</c> には書き換えに使えるファイル位置がないため、ファイルに戻った位置を記録する。
-    /// <c>}</c> は初期化子の終端と区別できないため対象外。
+    /// 展開から出た <c>;</c> と <c>{</c> では目印を置かない (<see cref="NoteUnitBoundary"/>。ファイルの位置が無い)。
+    /// 置かずにいると、<c>CBUFFER_START(UnityTerrain)</c> (<c>cbuffer UnityTerrain {</c> に展開する) の直後のメンバーは、
+    /// 条件で中身が変わるマクロを使用していても複製されない (HDRP の TerrainLitData.hlsl の <c>UNITY_TERRAIN_CB_VARS</c>。
+    /// _TERRAIN_8_LAYERS で書き分けたメンバーの並びを 1 通りで展開し、_TERRAIN_8_LAYERS を並べ直していた)。
+    /// <para>
+    /// <c>}</c> では、ファイルの次のトークンが <c>else</c>・<c>while</c> 以外の名前の場合だけ置く。初期化の波括弧を閉じたのなら、次は <c>;</c> か <c>,</c> である。
+    /// Unreal の DualPixelVectorization.ush は、関数の定義を並べるマクロの呼び出しを続けて書く
+    /// (<c>DEFINE_DPV_FUNCTION_FOR_FLOAT_VECTORS(DEFINE_DPV_FUNCTION_VECTOR)</c> / <c>DEFINE_DPV_FUNCTION_FOR_HALF_VECTORS(DEFINE_DPV_FUNCTION_VECTOR)</c>)。
+    /// 置かないと、2 つ目の呼び出し (PLATFORM_SUPPORTS_REAL_TYPES で中身が変わる) を複製できず、PLATFORM_SUPPORTS_REAL_TYPES の値ごとの木を作っていた。
+    /// </para>
     /// </remarks>
     private void MoveUnitAnchorPastExpansion()
     {
@@ -250,7 +269,8 @@ internal sealed partial class ShaderPreprocessor
             || !CurrentSource.IsFile
             || IsSkipping
             || _output.Count == 0
-            || _output[^1].Kind is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenBraceToken)
+            || !(_output[^1].Kind is ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenBraceToken
+                 || (_output[^1].Kind == ShaderSyntaxKind.CloseBraceToken && StartsStatementAfterBrace(CurrentSource)))
             || _unitParenDepth != 0
             || _unitBracketDepth != 0
             || _unitInitializerDepth != 0)
@@ -260,6 +280,12 @@ internal sealed partial class ShaderPreprocessor
 
         TokenSource source = CurrentSource;
         _unitAnchor = (source, source.Index, _output.Count);
+
+        static bool StartsStatementAfterBrace(TokenSource source)
+            => source.Index < source.Tokens.Length
+               && source.Tokens[source.Index] is { Kind: ShaderSyntaxKind.IdentifierToken } next
+               && !next.TextIs("else")
+               && !next.TextIs("while");
     }
 
     /// <summary>

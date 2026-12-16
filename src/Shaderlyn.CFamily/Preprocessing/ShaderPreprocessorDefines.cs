@@ -499,7 +499,16 @@ internal sealed partial class ShaderPreprocessor
         // どの構成でも同じ定義の場合は、展開は構成で変わらない (IsSameInEveryConfiguration)。
         if (_mergedMacros.TryGetValue(name, out ImmutableArray<string> symbols) && !IsSameInEveryConfiguration(name))
         {
-            AddMergedMacroConflicts(symbols);
+
+            // 定義を記録する領域の条件を評価している間は、条件に書かれた名前と同じく、補えたかが決まるまで待つ (NoteMergedMacroConditionUse)。
+            if (_expandingCondition && _choosingRecordedBranch && _conditionRegion is { } region)
+            {
+                NoteMergedMacroConditionUse([name], region.Pushed ? null : region.Directive);
+            }
+            else
+            {
+                AddMergedMacroConflicts(symbols);
+            }
         }
 
         // 取り込みの結果は使い回される。そのときは展開をやり直さないので、記録から知るしかない。
