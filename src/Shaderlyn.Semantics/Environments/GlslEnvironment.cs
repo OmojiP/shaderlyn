@@ -8,7 +8,7 @@ using Shaderlyn.Glsl;
 
 namespace Shaderlyn.Semantics.Environments;
 
-/// <summary> GLSL の環境の設定。</summary>
+/// <summary>GLSL の環境の設定。</summary>
 internal sealed record GlslEnvironmentOptions
 {
     /// <summary>既定の設定。構成の軸なし。</summary>
@@ -78,7 +78,7 @@ internal sealed record GlslEnvironmentOptions
     }
 }
 
-/// <summary> GLSL の環境。glslang でコンパイルするファイル (<c>.vert</c> / <c>.frag</c> など) を、1 ファイル 1 単位で読む。</summary>
+/// <summary>GLSL の環境。glslang でコンパイルするファイル (<c>.vert</c> / <c>.frag</c> など) を、1 ファイル 1 単位で読む。</summary>
 /// <param name="options">環境の設定。</param>
 /// <remarks>
 /// <para>

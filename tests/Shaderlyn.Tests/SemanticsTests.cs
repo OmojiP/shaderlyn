@@ -43,7 +43,7 @@ public sealed class SemanticsTests
     /// </remarks>
     private const string UrpCorePath = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    /// <summary> URP のヘッダの代わりに置く、最小限の定義。</summary>
+    /// <summary>URP のヘッダの代わりに置く、最小限の定義。</summary>
     /// <remarks>
     /// 空にしてはならない。
     /// 空だと SAMPLE_TEXTURE2D などのマクロが未定義のまま識別子として残り、
@@ -248,7 +248,7 @@ public sealed class SemanticsTests
             program => program.Uniforms.Any(u => u.Name == "_FogTint"));
     }
 
-    /// <summary> <c>CGPROGRAM</c> には Unity が自動で取り込むヘッダを取り込むことを検証する。</summary>
+    /// <summary><c>CGPROGRAM</c> には Unity が自動で取り込むヘッダを取り込むことを検証する。</summary>
     /// <remarks>
     /// <c>HLSLSupport.cginc</c> と <c>UnityShaderVariables.cginc</c> は書かなくても取り込まれる。
     /// <c>HLSLPROGRAM</c> には取り込まれない。
@@ -364,7 +364,7 @@ public sealed class SemanticsTests
         Assert.Contains(compilation.Programs[0].Uniforms, u => u.Name == "_Tint");
     }
 
-    /// <summary> <c>#pragma target</c> から <c>SHADER_TARGET</c> を決めることを検証する。</summary>
+    /// <summary><c>#pragma target</c> から <c>SHADER_TARGET</c> を決めることを検証する。</summary>
     /// <remarks>
     /// ヘッダは <c>#if SHADER_TARGET &lt; 30</c> で経路を選ぶ。既定の 45 のまま読むと、
     /// <c>#pragma target 2.0</c> の Pass では決して通らない経路を検査する。
@@ -1163,7 +1163,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("_Cutoff", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary> <c>_Foo</c> を <c>_A</c> の <c>#ifdef</c> の中でだけ宣言するシェーダー。</summary>
+    /// <summary><c>_Foo</c> を <c>_A</c> の <c>#ifdef</c> の中でだけ宣言するシェーダー。</summary>
     /// <param name="insideLines">条件の中に置く行。</param>
     /// <param name="outsideLines">条件の外に置く行。</param>
     /// <returns>組み立てたシェーダーのソース。</returns>
@@ -1284,7 +1284,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("UnityPerMaterial", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary> <c>_Cutoff</c> を定数バッファの外で宣言し、指定した行を足した URP シェーダー。</summary>
+    /// <summary><c>_Cutoff</c> を定数バッファの外で宣言し、指定した行を足した URP シェーダー。</summary>
     /// <param name="extraLines">定数バッファの前に置く行。</param>
     /// <returns>組み立てたシェーダーのソース。</returns>
     private static string CutoffOutsideBufferShader(string extraLines)
@@ -1465,7 +1465,7 @@ public sealed class RenderPipelineProfileTests
     }
 }
 
-/// <summary> HLSL の型分類の検証。</summary>
+/// <summary>HLSL の型分類の検証。</summary>
 /// <remarks>分類できないものを分類したことにしないのが最も重要な性質である。誤った分類は、そのまま型不一致の誤検出になる。</remarks>
 public sealed class HlslTypeClassifierTests
 {

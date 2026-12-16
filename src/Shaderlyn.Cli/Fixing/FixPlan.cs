@@ -10,7 +10,7 @@ namespace Shaderlyn.Cli.Fixing;
 /// <param name="Fix">修正。</param>
 internal readonly record struct PlannedFix(string RuleId, DiagnosticFix Fix);
 
-/// <summary> 1 つのファイルに適用する修正。</summary>
+/// <summary>1 つのファイルに適用する修正。</summary>
 /// <param name="FilePath">ファイルのフルパス。</param>
 /// <param name="SourceLength">解析したときのテキストの長さ。書き込む前に、ファイルが変わっていないかの確認に使う。</param>
 /// <param name="Fixes">適用する修正。置き換えはどれも重ならない。</param>
@@ -176,7 +176,7 @@ internal sealed class FixPlan
         };
     }
 
-    /// <summary> 2 つの置き換えが同じ位置を書き換えるか。</summary>
+    /// <summary>2 つの置き換えが同じ位置を書き換えるか。</summary>
     /// <remarks>範囲が重なるものに加えて、同じ位置への差し込み 2 つと、置き換える範囲の内側への差し込みも重なるものとする。どちらも当てる順で結果が変わる。</remarks>
     private static bool Conflicts(TextReplacement left, TextReplacement right)
     {

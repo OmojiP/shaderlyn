@@ -3,7 +3,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> HLSL の、そのステージで使用できない機能 (HL0356) と GetAttributeAtVertex の実引数 (HL0355) の検証。</summary>
+/// <summary>HLSL の、そのステージで使用できない機能 (HL0356) と GetAttributeAtVertex の実引数 (HL0355) の検証。</summary>
 /// <remarks>
 /// 報告する例は、FXC (Windows SDK 10.0.26100.0) か DXC 1.8 がエラーにすることを確かめたもの。報告しない例は、そのコンパイラが通すもの。
 /// Slang の SG0364・SG0365 は <see cref="SlangRuleTests"/> で確かめている。

@@ -10,7 +10,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> Unity がパスをどのコンパイラでコンパイルするかの判定 (<see cref="UnityCompilerSelection"/>) の検証。</summary>
+/// <summary>Unity がパスをどのコンパイラでコンパイルするかの判定 (<see cref="UnityCompilerSelection"/>) の検証。</summary>
 /// <remarks>期待値は Unity 2022.3〜6.6 の実測 (ShaderProbePack、HLSL_Compatibility_Findings.md) から取った。</remarks>
 public sealed class UnityCompilerSelectionTests
 {
@@ -106,7 +106,7 @@ public sealed class UnityCompilerSelectionTests
         }
     }
 
-    /// <summary> <c>#pragma</c> と Unity のバージョンごとの判定。DX11 と DX12 を対象にする。</summary>
+    /// <summary><c>#pragma</c> と Unity のバージョンごとの判定。DX11 と DX12 を対象にする。</summary>
     /// <param name="pragmas"><c>#pragma</c> の行 (<c>|</c> で区切る)。</param>
     /// <param name="version">Unity のバージョン。</param>
     /// <param name="expected">期待するコンパイル先 (<c>|</c> で区切る)。</param>

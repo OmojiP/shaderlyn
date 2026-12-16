@@ -4,7 +4,7 @@ using Shaderlyn.Hlsl.Syntax;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の整数の定数式を、値が確実に決まるときだけ計算する。</summary>
+/// <summary>Slang の整数の定数式を、値が確実に決まるときだけ計算する。</summary>
 /// <remarks>
 /// <para>
 /// 読むのは、整数のリテラル、列挙子 (<c>E.A</c>・<c>E::A</c>、<c>[UnscopedEnum]</c> の <c>A</c>)、ファイルの直下と構造体の <c>static const</c> の整数の変数、

@@ -8,7 +8,7 @@ using Shaderlyn.Slang;
 
 namespace Shaderlyn.Semantics.Environments;
 
-/// <summary> Slang の環境。1 ファイルを 1 つの単位にする。</summary>
+/// <summary>Slang の環境。1 ファイルを 1 つの単位にする。</summary>
 /// <remarks>
 /// <para>
 /// 構文は <see cref="SlangSyntaxTree"/> で読む。<c>import</c> で取り込むモジュールの宣言は、取り込んだヘッダと同じく見えるようにする (<see cref="SlangModules"/>)。

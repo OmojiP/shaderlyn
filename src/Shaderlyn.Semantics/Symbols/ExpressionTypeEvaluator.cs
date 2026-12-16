@@ -79,7 +79,7 @@ public sealed class ExpressionTypeEvaluator
     internal FrozenDictionary<string, FrozenDictionary<string, ImmutableArray<FunctionDeclarationSyntax>>> StructFunctions { get; init; }
         = FrozenDictionary<string, FrozenDictionary<string, ImmutableArray<FunctionDeclarationSyntax>>>.Empty;
 
-    /// <summary> template の構造体の名前から、型引数の名前への対応 (HLSL 2021)。</summary>
+    /// <summary>template の構造体の名前から、型引数の名前への対応 (HLSL 2021)。</summary>
     /// <remarks>
     /// フィールドやメソッドの型が型引数そのもの (<c>T v;</c>) なら、受け手の型引数 (<c>Box&lt;float4&gt; b</c> の <c>float4</c>) で置き換える。
     /// 置き換えられなければ分からない型にする。
@@ -109,7 +109,7 @@ public sealed class ExpressionTypeEvaluator
     /// <remarks>型引数が何に置き換わるかは使う側で決まるので、その型だと答えると別の型の値について判断することになる。</remarks>
     internal FrozenSet<string> UnknownTypeNames { get; init; } = FrozenSet<string>.Empty;
 
-    /// <summary> template の関数の名前から、その名前を持つ関数 (template でないものを含む) の戻り値の決まり方への対応 (HLSL 2021)。</summary>
+    /// <summary>template の関数の名前から、その名前を持つ関数 (template でないものを含む) の戻り値の決まり方への対応 (HLSL 2021)。</summary>
     internal FrozenDictionary<string, ImmutableArray<TemplateFunctionCandidate>> TemplateFunctions { get; init; }
         = FrozenDictionary<string, ImmutableArray<TemplateFunctionCandidate>>.Empty;
 
@@ -249,7 +249,7 @@ public sealed class ExpressionTypeEvaluator
         return EvaluateIntrinsic(name, arguments);
     }
 
-    /// <summary> template の関数の呼び出しの型を求める。</summary>
+    /// <summary>template の関数の呼び出しの型を求める。</summary>
     /// <param name="candidates">同じ名前の関数すべての、戻り値の決まり方。</param>
     /// <param name="invocation">呼び出し。</param>
     /// <returns>当てはまりうる候補のどれでも同じ型になるならその型。それ以外は <see langword="null"/>。</returns>
@@ -989,7 +989,7 @@ public sealed class ExpressionTypeEvaluator
     /// <param name="structName">構造体の名前。</param>
     /// <param name="type">宣言に書かれたメンバーの型。</param>
     /// <param name="receiver">受け手の式。</param>
-    /// <returns> template の構造体でなければ <paramref name="type"/>。型引数そのものなら置き換えた型。置き換えられなければ <see langword="null"/>。</returns>
+    /// <returns>template の構造体でなければ <paramref name="type"/>。型引数そのものなら置き換えた型。置き換えられなければ <see langword="null"/>。</returns>
     /// <remarks>
     /// 受け手が名前 (<c>b</c>) で、その宣言の型引数が 1 つの名前 (<c>Box&lt;float4&gt;</c>) のときだけ置き換える。
     /// 型引数を含む別の形 (<c>vector&lt;T, 3&gt;</c>) は、書かれた名前 (<c>vector</c>) のままで、数値型とは見なされない。
@@ -1087,14 +1087,14 @@ public sealed class ExpressionTypeEvaluator
             ? TypeSystem.ComposeNumeric("bool", components)
             : null;
 
-    /// <summary> 2 つの式の型を突き合わせ、揃えた結果の型を求める。</summary>
+    /// <summary>2 つの式の型を突き合わせ、揃えた結果の型を求める。</summary>
     /// <param name="left">一方の式。</param>
     /// <param name="right">もう一方の式。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     private string? Combine(ExpressionSyntax left, ExpressionSyntax right)
         => Combine(Evaluate(left), Evaluate(right));
 
-    /// <summary> 2 つの型を突き合わせ、揃えた結果の型を求める。</summary>
+    /// <summary>2 つの型を突き合わせ、揃えた結果の型を求める。</summary>
     /// <param name="left">一方の型名。</param>
     /// <param name="right">もう一方の型名。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>

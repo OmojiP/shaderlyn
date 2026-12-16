@@ -57,7 +57,7 @@ public sealed class MacroExpansionTests
     /// <summary>DXC の規則 (C の規則) で読む設定。</summary>
     private static PreprocessorOptions Dxc => new() { Language = new Shaderlyn.Hlsl.Parsing.HlslLanguageOptions { LanguageVersion = Shaderlyn.Hlsl.Parsing.HlslLanguageVersion.Hlsl2018 } };
 
-    /// <summary> FXC では、実引数の中のマクロを展開してから区切り、展開で出てきたカンマも実引数の区切りにすることを検証する。DXC は C の規則で区切る。</summary>
+    /// <summary>FXC では、実引数の中のマクロを展開してから区切り、展開で出てきたカンマも実引数の区切りにすることを検証する。DXC は C の規則で区切る。</summary>
     /// <remarks>
     /// Windows SDK 10.0.26100 の fxc と DXC 1.8 で確認した。Unity の EntityLighting.hlsl の
     /// <c>SAMPLE_TEXTURE2D_LIGHTMAP(tex, smp, coord LIGHTMAP_SLICE_ARG_USE)</c> (DOTS インスタンシングで <c>, slice</c>) の形。
@@ -831,7 +831,7 @@ public sealed class IncludeHandlingTests
                 """))));
     }
 
-    /// <summary> <c>#pragma once</c> を書いたファイルを、2 度目からは取り込まないことを検証する。</summary>
+    /// <summary><c>#pragma once</c> を書いたファイルを、2 度目からは取り込まないことを検証する。</summary>
     /// <remarks>
     /// Unreal Engine のヘッダは、インクルードガードではなく <c>#pragma once</c> で二重の取り込みを防ぐ。
     /// 扱わずにいると、同じヘッダを何度も展開し、宣言の重複や再定義を誤って報告し、展開の量も膨れ上がっていた。

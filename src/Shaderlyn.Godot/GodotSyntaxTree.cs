@@ -8,7 +8,7 @@ using Shaderlyn.Godot.Parsing;
 
 namespace Shaderlyn.Godot;
 
-/// <summary> Godot シェーダー言語のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
+/// <summary>Godot シェーダー言語のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
 internal static class GodotSyntaxTree
 {
     /// <summary>Godot シェーダー言語のコードを解析して構文木を作る。</summary>

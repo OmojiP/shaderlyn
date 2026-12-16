@@ -2,7 +2,7 @@ using Shaderlyn.LanguageServer;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> Markdown をプレーンテキストに書き換える処理 (<see cref="MarkdownPlainText"/>) の試験。</summary>
+/// <summary>Markdown をプレーンテキストに書き換える処理 (<see cref="MarkdownPlainText"/>) の試験。</summary>
 public class MarkdownPlainTextTests
 {
     [Fact]

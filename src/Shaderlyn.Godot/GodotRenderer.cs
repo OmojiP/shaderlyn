@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.Godot;
 
-/// <summary> Godot のレンダラー (プロジェクトの設定 <c>rendering/renderer/rendering_method</c>)。</summary>
+/// <summary>Godot のレンダラー (プロジェクトの設定 <c>rendering/renderer/rendering_method</c>)。</summary>
 /// <remarks>
 /// Godot 4.7.2 では <c>CURRENT_RENDERER</c>、使用できる組み込み関数と uniform ヒント、varying の上限がレンダラーで異なる。
 /// Forward+ と Mobile では組み込み varying の分だけ番号をずらす (<see cref="GodotRenderers.BaseVaryingIndex"/>)。
@@ -22,7 +22,7 @@ internal enum GodotRenderer
 /// <summary><see cref="GodotRenderer"/> の値ごとの性質。</summary>
 internal static class GodotRenderers
 {
-    /// <summary> varying の数の上限 (<c>get_maximum_shader_varyings</c>)。</summary>
+    /// <summary>varying の数の上限 (<c>get_maximum_shader_varyings</c>)。</summary>
     /// <remarks>
     /// 本来は GPU で決まる。Vulkan と OpenGL は頂点の出力とフラグメントの入力の成分の数の小さい方を 4 で割ったもの、D3D12 は 32、Metal は 31。
     /// デスクトップの GPU では Vulkan・D3D12・OpenGL のどれも 32 になる (Godot 4.7.2 で確かめた) ので、32 とする。
@@ -82,7 +82,7 @@ internal static class GodotRenderers
         _ => 0,
     };
 
-    /// <summary> Godot のプリプロセッサが定義するマクロ (<c>CURRENT_RENDERER</c> と、それと比べる <c>RENDERER_*</c>)。</summary>
+    /// <summary>Godot のプリプロセッサが定義するマクロ (<c>CURRENT_RENDERER</c> と、それと比べる <c>RENDERER_*</c>)。</summary>
     /// <param name="renderer">レンダラー。</param>
     /// <returns>マクロの名前と値。</returns>
     public static ImmutableDictionary<string, string> CreateBuiltinMacros(this GodotRenderer renderer)

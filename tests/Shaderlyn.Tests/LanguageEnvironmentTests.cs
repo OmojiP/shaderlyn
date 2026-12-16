@@ -2,7 +2,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> HLSL 以外の言語の環境 (GLSL・Godot・Slang・WGSL) の検証。</summary>
+/// <summary>HLSL 以外の言語の環境 (GLSL・Godot・Slang・WGSL) の検証。</summary>
 /// <remarks>
 /// どの言語も意味解析のモデルを作り、その言語で確かめた C 系の言語に共通のルールを働かせる。
 /// GLSL の型と組み込みを知っているので、<c>vec3</c> を宣言されていない名前と読むような誤検出は出ない。
@@ -104,7 +104,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.DoesNotContain("Common.hlsl", output, StringComparison.Ordinal);
     }
 
-    /// <summary> <c>.mesh</c> は Unity のメッシュのアセット (YAML) と重なるので、拡張子だけでは GLSL として読まない。GLSL の環境を指定したときだけ読む。</summary>
+    /// <summary><c>.mesh</c> は Unity のメッシュのアセット (YAML) と重なるので、拡張子だけでは GLSL として読まない。GLSL の環境を指定したときだけ読む。</summary>
     [Fact]
     public async Task meshは拡張子だけではGLSLとして読まない()
     {
@@ -146,7 +146,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.DoesNotContain("old.hlsl", text, StringComparison.Ordinal);
     }
 
-    /// <summary> GLSL の取り込みも、解析対象の外のファイルは読まない (HLSL と同じ <c>IncludeBoundary</c>)。中のファイルは読む。</summary>
+    /// <summary>GLSL の取り込みも、解析対象の外のファイルは読まない (HLSL と同じ <c>IncludeBoundary</c>)。中のファイルは読む。</summary>
     [Fact]
     public async Task GLSLの取り込みは解析対象の外を読まない()
     {

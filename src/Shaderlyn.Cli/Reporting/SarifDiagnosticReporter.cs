@@ -36,7 +36,7 @@ internal sealed class SarifDiagnosticReporter
     private readonly string _toolVersion;
     private readonly IncludeTraceMode _includeTrace;
 
-    /// <summary> SARIF レポータを生成する。</summary>
+    /// <summary>SARIF レポータを生成する。</summary>
     /// <param name="rules">出力に含めるルール定義。</param>
     /// <param name="basePath">ファイルパスを相対化する基点。</param>
     /// <param name="toolVersion">ツールのバージョン。</param>

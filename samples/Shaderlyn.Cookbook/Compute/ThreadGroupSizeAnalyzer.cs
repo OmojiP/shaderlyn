@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary> <c>[numthreads]</c> のスレッド数を確かめる。</summary>
+/// <summary><c>[numthreads]</c> のスレッド数を確かめる。</summary>
 /// <remarks> GPU の実行単位 (wave / warp) の倍数でないと、スレッドが遊んだまま起動されることになる。</remarks>
 public sealed class ThreadGroupSizeAnalyzer(int multipleOf) : ShaderRuleAnalyzer
 {

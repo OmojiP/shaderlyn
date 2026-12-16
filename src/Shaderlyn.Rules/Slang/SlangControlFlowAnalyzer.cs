@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の switch と break / continue の書き方 (SG0321) と、条件の中の代入 (SG0343) を検査する。</summary>
+/// <summary>Slang の switch と break / continue の書き方 (SG0321) と、条件の中の代入 (SG0343) を検査する。</summary>
 /// <remarks>
 /// 重複する <c>case</c> は両方を整数定数にできる場合に検査し、列挙子も値で比較する。
 /// 条件の代入は制御文の条件で括弧で囲んでいない場合に報告し、三項演算子の条件は対象外。

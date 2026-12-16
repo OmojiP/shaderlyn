@@ -6,7 +6,7 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> fixture ファイルへのアクセスを提供する。</summary>
+/// <summary>fixture ファイルへのアクセスを提供する。</summary>
 internal static class Fixtures
 {
     /// <summary>fixture が置かれたフォルダー。</summary>

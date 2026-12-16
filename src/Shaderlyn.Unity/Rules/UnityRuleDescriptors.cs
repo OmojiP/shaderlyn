@@ -2,7 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary> Unity の環境でだけ働くルールのうち、ShaderLab と HLSL を突き合わせるものと、<c>#pragma</c> のエントリポイントを見るものの定義。</summary>
+/// <summary>Unity の環境でだけ働くルールのうち、ShaderLab と HLSL を突き合わせるものと、<c>#pragma</c> のエントリポイントを見るものの定義。</summary>
 /// <remarks> ID は v0.1 から変えていない。ベースライン・抑制コメント・設定の <c>rules:</c> がそのまま効く。</remarks>
 internal static class UnityRuleDescriptors
 {

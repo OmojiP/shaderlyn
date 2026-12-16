@@ -109,7 +109,7 @@ public sealed class IncludePatternTests : IDisposable
         }
     }
 
-    /// <summary> <c>--unity-project</c> を付ければ、どう渡しても正しい include を報告しないことを検証する。</summary>
+    /// <summary><c>--unity-project</c> を付ければ、どう渡しても正しい include を報告しないことを検証する。</summary>
     /// <param name="target">プロジェクトからの解析対象。</param>
     [Theory]
     [InlineData("Assets")]
@@ -127,7 +127,7 @@ public sealed class IncludePatternTests : IDisposable
         Assert.DoesNotContain("CF0310", output, StringComparison.Ordinal);
     }
 
-    /// <summary> <c>--unity-project</c> を付けなければプロジェクトを推定せず、引けない理由と見つけたプロジェクトを添えることを検証する。</summary>
+    /// <summary><c>--unity-project</c> を付けなければプロジェクトを推定せず、引けない理由と見つけたプロジェクトを添えることを検証する。</summary>
     [Fact]
     public async Task プロジェクトを付けなければ推定せずに理由を添える()
     {

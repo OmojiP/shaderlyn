@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Shaderlyn.Unity;
 
-/// <summary> <c>--unity-generate</c> が書き出すパッケージ 1 つ。</summary>
+/// <summary><c>--unity-generate</c> が書き出すパッケージ 1 つ。</summary>
 /// <param name="Name">パッケージの名前 (<c>com.unity.render-pipelines.universal</c>)。</param>
 /// <param name="Source">出どころ (<c>packages-lock.json</c> の <c>source</c>。<c>registry</c> / <c>git</c> / <c>builtin</c> など)。</param>
 /// <param name="SourceDirectory">写す元のフォルダー。</param>
@@ -25,7 +25,7 @@ internal sealed record UnityGeneratedPackage(
     ImmutableArray<string> Files,
     long Bytes);
 
-/// <summary> <c>--unity-generate</c> で書き出すものの一覧。書き出す前に利用者に見せて確かめる。</summary>
+/// <summary><c>--unity-generate</c> で書き出すものの一覧。書き出す前に利用者に見せて確かめる。</summary>
 /// <param name="Packages">書き出すパッケージ。シェーダーのファイルを持たないものは含まない。</param>
 /// <param name="CgIncludesDirectory">Unity Editor のヘッダのフォルダー。Editor が見つからなければ <see langword="null"/>。</param>
 /// <param name="CgIncludesFiles">Editor のヘッダのフォルダーのファイル (相対)。</param>

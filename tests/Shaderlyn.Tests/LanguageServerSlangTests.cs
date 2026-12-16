@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> VS Code 拡張の指摘・説明 (ホバー)・定義へ移動・補完・引数の案内を、Slang のファイルで働かせたときの検証。</summary>
+/// <summary>VS Code 拡張の指摘・説明 (ホバー)・定義へ移動・補完・引数の案内を、Slang のファイルで働かせたときの検証。</summary>
 /// <remarks> Slang の型と標準ライブラリで答える。import したモジュールの宣言も使う。</remarks>
 public sealed class LanguageServerSlangTests : IDisposable
 {

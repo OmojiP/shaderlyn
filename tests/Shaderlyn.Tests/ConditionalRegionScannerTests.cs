@@ -10,7 +10,7 @@ namespace Shaderlyn.Tests;
 /// <remarks>誤って「並べてよい」と言うと構文木が壊れる。その先のすべての判断が狂うので、判定できないものは並べない側へ倒っていることを確かめる。</remarks>
 public sealed class ConditionalRegionScannerTests
 {
-    /// <summary> <c>#if</c> の行から始まるコードを走査する。</summary>
+    /// <summary><c>#if</c> の行から始まるコードを走査する。</summary>
     /// <param name="code">走査するコード。</param>
     /// <returns>判定結果。</returns>
     private static ConditionalRegionLayout Scan(string code)
@@ -273,7 +273,7 @@ public sealed class ConditionalRegionScannerTests
                 """));
     }
 
-    /// <summary> 2 つの入れ子の領域の条件が違う場合や、間で <c>#define</c> する場合は、外側も並べないことを検証する。</summary>
+    /// <summary>2 つの入れ子の領域の条件が違う場合や、間で <c>#define</c> する場合は、外側も並べないことを検証する。</summary>
     /// <param name="second">後ろの領域の条件の行。</param>
     /// <param name="middle">2 つの領域の間のコード。</param>
     [Theory]

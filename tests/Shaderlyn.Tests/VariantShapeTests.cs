@@ -459,7 +459,7 @@ public sealed class VariantShapeTests
             p => p.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().Any(d => d.Variables.Any(v => v.Name == "b")));
     }
 
-    /// <summary> <c>else</c> だけを書き分ける分岐は、前の <c>if</c> が別の <c>#if</c> の中にあっても、構文を壊さないことを検証する。</summary>
+    /// <summary><c>else</c> だけを書き分ける分岐は、前の <c>if</c> が別の <c>#if</c> の中にあっても、構文を壊さないことを検証する。</summary>
     /// <remarks>
     /// Unreal の ReflectionEnvironmentComposite.ush の形。<c>else</c> から先だけを複製すると、
     /// <c>_SPHERE</c> の <c>BRANCH if (…)</c> を並べなかった構成の木に <c>else</c> だけが残り、構文の誤り (CF0001) になった。
@@ -987,7 +987,7 @@ public sealed class VariantShapeTests
         Assert.DoesNotContain("return v ;", tree);
     }
 
-    /// <summary> <c>else</c> で始まる分岐 (領域の前の <c>if</c> 文の続き) を持つ領域は、そのまま並べないことを検証する。</summary>
+    /// <summary><c>else</c> で始まる分岐 (領域の前の <c>if</c> 文の続き) を持つ領域は、そのまま並べないことを検証する。</summary>
     /// <remarks>
     /// HDRP の ShaderPassRaytracingVisibility.hlsl の形。並べると、<c>#if</c> の側の文の後ろに <c>else</c> が続き、構文の誤り (CF0001) になった。
     /// </remarks>
@@ -1083,7 +1083,7 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary> <c>if (…) { … } else</c> までを書き分け、<c>#endif</c> の後ろに次の文が続く分岐も、文の外へ巻き上げて並べることを検証する。</summary>
+    /// <summary><c>if (…) { … } else</c> までを書き分け、<c>#endif</c> の後ろに次の文が続く分岐も、文の外へ巻き上げて並べることを検証する。</summary>
     /// <remarks>
     /// HDRP の LightEvaluation.hlsl (後ろが <c>if</c> の文) と LightLoop.hlsl (後ろがブロック) の、<c>#if defined(SCREEN_SPACE_SHADOWS_ON)</c> の形。
     /// </remarks>
@@ -1123,7 +1123,7 @@ public sealed class VariantShapeTests
         Assert.Equal("", DescribeVariants(compilation));
     }
 
-    /// <summary> 1 つの文の途中に <c>#if</c> が続けて書かれていても、分岐の組み合わせごとに文を複製して並べることを検証する。</summary>
+    /// <summary>1 つの文の途中に <c>#if</c> が続けて書かれていても、分岐の組み合わせごとに文を複製して並べることを検証する。</summary>
     /// <remarks>
     /// HDRP の LayeredLitData.hlsl の <c>BlendLayeredDiffusionProfile</c> の形。<c>return</c> の式の途中で、<c>#if _LAYER_COUNT &gt;= 3</c> と
     /// <c>#if _LAYER_COUNT &gt;= 4</c> で項を加える。<c>_LAYER_COUNT</c> は LayeredLit.shader が層のキーワードで 2〜4 に書き分ける。
@@ -2937,7 +2937,7 @@ public sealed class VariantShapeTests
         Assert.Empty(result.BothBranchDeclines);
     }
 
-    /// <summary> 2 度取り込んだヘッダが同じ本体で定義したマクロを、定義が存在する構成と存在しない構成に複製することを検証する。</summary>
+    /// <summary>2 度取り込んだヘッダが同じ本体で定義したマクロを、定義が存在する構成と存在しない構成に複製することを検証する。</summary>
     /// <remarks>
     /// URP の GlobalIllumination.hlsl は、キーワード <c>_REFLECTION_PROBE_BLENDING</c> が無ければ <c>0</c> と定義し、コードで <c>if (_REFLECTION_PROBE_BLENDING)</c> と使用する。
     /// 最初の取り込みが <c>DEBUG_DISPLAY</c> の中にあると、同じ本体の定義が 2 つ記録される。

@@ -63,7 +63,7 @@ internal sealed class LocalScopes
     /// <summary>関数の中の宣言を集める。</summary>
     /// <param name="function">対象の関数。</param>
     /// <param name="conditions">出現条件の索引。条件付きの宣言が外側を隠すかどうかを決めるのに使う。</param>
-    /// <param name="loopVariablesLeak"> <c>for</c> の初期化の変数を、ループの後でも見えるようにするか (FXC と DXC 2021 より前)。</param>
+    /// <param name="loopVariablesLeak"><c>for</c> の初期化の変数を、ループの後でも見えるようにするか (FXC と DXC 2021 より前)。</param>
     /// <param name="ownNameInInitializer">
     /// 宣言の初期値の中で、宣言している名前がもう見えるか。HLSL (C と同じ) は見え、GLSL は初期値の後から見える
     /// (GLSL 4.60 の 4.2.2 節。<c>vec4 p = vec4(p, 1.0);</c> の右の <c>p</c> は外側の <c>p</c>)。

@@ -9,7 +9,7 @@ namespace Shaderlyn.LanguageServer;
 /// </remarks>
 internal static class MarkdownPlainText
 {
-    /// <summary> Markdown をプレーンテキストに書き換える。</summary>
+    /// <summary>Markdown をプレーンテキストに書き換える。</summary>
     /// <param name="markdown">ホバーや補完の説明の Markdown。</param>
     /// <returns>プレーンテキスト。</returns>
     public static string Convert(string markdown)

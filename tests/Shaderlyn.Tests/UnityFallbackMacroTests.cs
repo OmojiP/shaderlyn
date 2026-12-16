@@ -3,7 +3,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> Unity のヘッダを取り込めない環境のための既定のマクロ (<c>UnityShaderStubs</c>) の検証。</summary>
+/// <summary>Unity のヘッダを取り込めない環境のための既定のマクロ (<c>UnityShaderStubs</c>) の検証。</summary>
 /// <remarks>既定のマクロは、展開するときに定義が存在しない名前にだけ使用する。実物のヘッダが <c>#if !defined(...)</c> で確かめてから定義する名前も、実物の定義になる。</remarks>
 public sealed class UnityFallbackMacroTests : IDisposable
 {

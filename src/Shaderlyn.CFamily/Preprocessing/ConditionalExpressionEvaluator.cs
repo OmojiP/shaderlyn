@@ -4,11 +4,11 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary> <c>#if</c> / <c>#elif</c> の条件式を評価する。</summary>
+/// <summary><c>#if</c> / <c>#elif</c> の条件式を評価する。</summary>
 /// <remarks>
 /// <para>
-/// C プリプロセッサの条件式は整数式に限られる。浮動小数も文字列も使えず、
-/// 値はすべて 64 ビット整数として扱う。
+/// C プリプロセッサの条件式は整数式に限られ、浮動小数も文字列も使用できない。
+/// 値は 64 ビット整数 (GLSL の規則では 32 ビット) で計算する。
 /// </para>
 /// <para>
 /// マクロ展開後に残った識別子は 0 とみなす。

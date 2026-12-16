@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Glsl.Parsing;
 
-/// <summary> GLSL の組み込みの型と修飾子。構文解析が、宣言の始まりと型の名前を見分けるために使う。</summary>
+/// <summary>GLSL の組み込みの型と修飾子。構文解析が、宣言の始まりと型の名前を見分けるために使う。</summary>
 /// <remarks>
 /// glslang 16.6.0 の文法 (<c>glslang.y</c> の <c>type_specifier_nonarray</c> と、修飾子の規則) と、
 /// 字句解析のキーワードの表 (<c>Scan.cpp</c>) に揃えている。拡張で足される型と修飾子も含む

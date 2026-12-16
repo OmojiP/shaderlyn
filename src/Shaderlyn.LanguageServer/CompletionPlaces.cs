@@ -114,7 +114,7 @@ internal static class CompletionPlaces
         return FindInDirective(line, offset);
     }
 
-    /// <summary> Godot の、関数の外の宣言の中で何を書く場所かを決める (<c>render_mode</c> のモード、uniform のヒントなど)。</summary>
+    /// <summary>Godot の、関数の外の宣言の中で何を書く場所かを決める (<c>render_mode</c> のモード、uniform のヒントなど)。</summary>
     /// <param name="tokens">展開前のトークン列。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>場所。宣言の中でなければ <see cref="CompletionPlace.Code"/>。</returns>

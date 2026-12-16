@@ -4,7 +4,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Unity;
 
-/// <summary> <c>#pragma kernel</c> が宣言する、コンピュートシェーダーの入口 1 つ分。</summary>
+/// <summary><c>#pragma kernel</c> が宣言する、コンピュートシェーダーの入口 1 つ分。</summary>
 /// <param name="Name">カーネルの名前。</param>
 /// <param name="Macros">そのカーネルをコンパイルするときにだけ定義されるマクロ。値を書かない指定は <c>1</c> とみなす。</param>
 /// <param name="NameToken">カーネル名のトークン。診断の位置に使う。</param>

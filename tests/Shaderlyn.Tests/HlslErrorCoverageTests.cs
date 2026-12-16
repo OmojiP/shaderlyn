@@ -9,7 +9,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> HLSL コンパイラのエラーコードとの対応を、違反するコードで確かめる。</summary>
+/// <summary>HLSL コンパイラのエラーコードとの対応を、違反するコードで確かめる。</summary>
 /// <remarks>
 /// <para>
 /// 表に書いただけでは、いつの間にか報告しなくなっても誰も気づかない。
@@ -70,7 +70,7 @@ public sealed class HlslErrorCoverageTests
         { "3517", "CF0310", "static const float u = notDefinedAnywhere;" },
     };
 
-    /// <summary> 1 つの HLSL のコードが、場所によってどの規則に分かれるか。</summary>
+    /// <summary>1 つの HLSL のコードが、場所によってどの規則に分かれるか。</summary>
     /// <remarks> HLSL のコードは「何が起きたか」で 1 つにまとまっているが、この解析ツールの規則は「どこで起きたか」で分けてある。直し方が場所によって違うので、そのほうが読んで直せる。</remarks>
     public static TheoryData<string, string, string> Split => new()
     {

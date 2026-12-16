@@ -34,7 +34,7 @@ public readonly record struct FunctionSignature(
     int MaximumArguments,
     FunctionDeclarationSyntax? Declaration = null);
 
-/// <summary> HLSL の構文木からトップレベルの宣言を取り出す。</summary>
+/// <summary>HLSL の構文木からトップレベルの宣言を取り出す。</summary>
 /// <remarks>
 /// <para>
 /// 1 回の走査ですべてを集める。
@@ -50,7 +50,7 @@ public readonly record struct FunctionSignature(
 /// </remarks>
 internal static class UniformCollector
 {
-    /// <summary> uniform ではないことを示す修飾子。</summary>
+    /// <summary>uniform ではないことを示す修飾子。</summary>
     /// <remarks>
     /// <c>static</c> はシェーダー内部の変数、<c>groupshared</c> は
     /// コンピュートシェーダーのスレッドグループ共有メモリであり、

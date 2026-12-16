@@ -6,7 +6,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary> <c>#pragma</c> の説明。</summary>
+/// <summary><c>#pragma</c> の説明。</summary>
 /// <remarks>
 /// <para>
 /// <c>#pragma</c> は 1 語で挙動が大きく変わるのに、名前から中身が読めない。
@@ -109,7 +109,7 @@ internal static partial class HoverBuilder
         ["surface"] = "サーフェスシェーダー",
     };
 
-    /// <summary> <c>#pragma</c> について答える。</summary>
+    /// <summary><c>#pragma</c> について答える。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>説明。<c>#pragma</c> の上に無い場合は <see langword="null"/>。</returns>

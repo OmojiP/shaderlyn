@@ -64,7 +64,7 @@ public sealed class VariantSpaceTests
             space.Declarations.Where(d => d.IsImplicit).Select(d => (d.Name, d.Location!.Span.Start)));
     }
 
-    /// <summary> Unity 同梱のシェーダーすべてで、これまでの関数と同じ答えを出すことを検証する。</summary>
+    /// <summary>Unity 同梱のシェーダーすべてで、これまでの関数と同じ答えを出すことを検証する。</summary>
     /// <remarks>字句解析だけで足りるので、全件を見る。Unity が無ければ飛ばす。</remarks>
     [Fact]
     public void Unity同梱のシェーダーでもこれまでの関数と同じ答えを出す()

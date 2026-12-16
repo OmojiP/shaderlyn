@@ -53,11 +53,11 @@ internal sealed partial class ShaderPreprocessor
     /// </remarks>
     private readonly TrackedNameSet _conditionallyDefinedMacros = new();
 
-    /// <summary> <see cref="_conditionallyDefinedMacros"/> の中身のハッシュ。取り込みの展開結果を使い回す鍵に入れる。</summary>
+    /// <summary><see cref="_conditionallyDefinedMacros"/> の中身のハッシュ。取り込みの展開結果を使い回す鍵に入れる。</summary>
     /// <remarks>同じマクロ表でも、どのマクロが構成によって変わるかが違えば、並べる分岐が変わる。</remarks>
     private ulong _conditionallyDefinedHash;
 
-    /// <summary> <see cref="_conditionallyDefinedMacros"/> のうち、並べなかった領域の中だけで定義・削除した名前と、その領域の条件が見ているシンボル。</summary>
+    /// <summary><see cref="_conditionallyDefinedMacros"/> のうち、並べなかった領域の中だけで定義・削除した名前と、その領域の条件が見ているシンボル。</summary>
     /// <remarks>
     /// <para>
     /// 並べなかった領域は、木ごとにどれか 1 つの分岐を選ぶ。その中だけで定義したマクロは、木の中では 1 通りに決まっている。
@@ -241,7 +241,7 @@ internal sealed partial class ShaderPreprocessor
     /// <summary>残せなかった理由。計測のために残す。</summary>
     private readonly HashSet<BothBranchDecline> _bothBranchDeclines = [];
 
-    /// <summary> 1 つずつ有効にしただけでは通らない、条件に書かれたシンボルの組。</summary>
+    /// <summary>1 つずつ有効にしただけでは通らない、条件に書かれたシンボルの組。</summary>
     /// <remarks>
     /// <c>#if defined(_A) &amp;&amp; defined(_B)</c> の中は、どちらか一方だけの構成には現れない。
     /// 構成ごとの展開が要る領域では、この組をそのまま 1 つの構成として作る必要がある。

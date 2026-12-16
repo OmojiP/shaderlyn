@@ -38,7 +38,7 @@ internal static class AutoProvidedUniforms
         "_HDR",
     ];
 
-    /// <summary> uniform がテクスチャプロパティに付随して自動的に用意されるものかを判定する。</summary>
+    /// <summary>uniform がテクスチャプロパティに付随して自動的に用意されるものかを判定する。</summary>
     /// <param name="uniformName">uniform の名前。</param>
     /// <param name="properties">シェーダーのプロパティ一覧。</param>
     /// <returns>自動的に用意されるものであれば <see langword="true"/>。</returns>
@@ -65,7 +65,7 @@ internal static class AutoProvidedUniforms
         return false;
     }
 
-    /// <summary> Unity エンジンが値を与える組み込み uniform かを判定する。</summary>
+    /// <summary>Unity エンジンが値を与える組み込み uniform かを判定する。</summary>
     /// <param name="uniformName">uniform の名前。</param>
     /// <returns>組み込み uniform であれば <see langword="true"/>。</returns>
     /// <remarks> Unity の組み込み変数は <c>unity_</c> 接頭辞を使う規約になっている。マテリアルではなくエンジンが値を与えるため、Properties への公開は不要である。</remarks>

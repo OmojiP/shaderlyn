@@ -5,7 +5,7 @@ using Shaderlyn.Wgsl;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> WGSL の構文解析の検証 (WG1)。</summary>
+/// <summary>WGSL の構文解析の検証 (WG1)。</summary>
 /// <remarks>通る例は、naga 30 が誤りにしない書き方 (naga・wgpu の試験、webgpu-samples、Bevy にあるもの)。</remarks>
 public sealed class WgslSyntaxTests
 {

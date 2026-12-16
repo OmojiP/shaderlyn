@@ -3,11 +3,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Profiles;
 
-/// <summary> Universal Render Pipeline (URP) の知識。</summary>
+/// <summary>Universal Render Pipeline (URP) の知識。</summary>
 /// <remarks>収録している知識は URP 14 系 (Unity 2022 LTS) 以降を基準にしている。この範囲では、ここで扱っている規約 (定数バッファの名前、変換関数の名前) に変更は無い。</remarks>
 internal sealed class UrpProfile : IRenderPipelineProfile
 {
-    /// <summary> URP であることの根拠となる、取り込みパスに含まれる文字列。</summary>
+    /// <summary>URP であることの根拠となる、取り込みパスに含まれる文字列。</summary>
     /// <remarks>
     /// <c>core</c> パッケージも根拠に含めている。
     /// URP のシェーダーは <c>Core.hlsl</c> を経由して SRP Core のヘッダを取り込むが、

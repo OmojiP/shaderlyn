@@ -84,7 +84,7 @@ public sealed class ConditionalMergeResult
     public bool IsComplete => UnmergedLocations.IsEmpty;
 }
 
-/// <summary> 2 つの構成で組み立てた構文木を突き合わせて、ノードごとの出現条件を求める。</summary>
+/// <summary>2 つの構成で組み立てた構文木を突き合わせて、ノードごとの出現条件を求める。</summary>
 /// <remarks>
 /// <para>
 /// 突き合わせられる根拠はマスクしたテキストにある。
@@ -513,7 +513,7 @@ internal static class ConditionalMerge
         => node.DescendantTokens().Any(t => !t.IsFromMacroExpansion
                                            && string.Equals(t.Source.FilePath, ownFilePath, StringComparison.Ordinal));
 
-    /// <summary> 2 つのノードが、それ自身の部分では同じトークンの並びでできているかを判定する。</summary>
+    /// <summary>2 つのノードが、それ自身の部分では同じトークンの並びでできているかを判定する。</summary>
     /// <param name="left">既定の構成のノード。</param>
     /// <param name="right">バリアントのノード。</param>
     /// <returns>同じ並びであれば <see langword="true"/>。</returns>
@@ -662,7 +662,7 @@ internal static class ConditionalMerge
         return positions;
     }
 
-    /// <summary> 2 つの木のノードを対応づけるための鍵。</summary>
+    /// <summary>2 つの木のノードを対応づけるための鍵。</summary>
     /// <param name="Type">ノードの種類。</param>
     /// <param name="Source">出どころのファイル。</param>
     /// <param name="Span">出どころの中での範囲。</param>

@@ -76,7 +76,7 @@ internal static class SemanticsSetup
         };
     }
 
-    /// <summary> Unity のシェーダーのコンパイラの選び方に関わる設定 (バージョン、API、Shader Compiler Backend) を決める。</summary>
+    /// <summary>Unity のシェーダーのコンパイラの選び方に関わる設定 (バージョン、API、Shader Compiler Backend) を決める。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
     /// <returns>決めた設定と、それぞれをどこから読んだか。</returns>
     /// <remarks>
@@ -150,7 +150,7 @@ internal static class SemanticsSetup
         };
     }
 
-    /// <summary> Unity Editor のデータフォルダーを決める。</summary>
+    /// <summary>Unity Editor のデータフォルダーを決める。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <returns>データフォルダー。見つからない場合は <see langword="null"/>。</returns>
     /// <param name="settings">設定ファイルを反映した実行時の設定。Unity 以外の環境では探さない。</param>
@@ -179,7 +179,7 @@ internal static class SemanticsSetup
         return ResolveEditorData(options, settings).Path;
     }
 
-    /// <summary> Unity Editor のデータフォルダーを決め、<c>--unity-generate</c> で書き出したものを使ったかも返す。</summary>
+    /// <summary>Unity Editor のデータフォルダーを決め、<c>--unity-generate</c> で書き出したものを使ったかも返す。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
     /// <returns>データフォルダー (見つからなければ <see langword="null"/>) と、それが書き出したものか。</returns>
@@ -227,7 +227,7 @@ internal static class SemanticsSetup
         return Directory.Exists(UnityInstallation.GetCgIncludesDirectory(data)) ? data : null;
     }
 
-    /// <summary> <c>#include</c> を探すフォルダーを、優先する順に返す。</summary>
+    /// <summary><c>#include</c> を探すフォルダーを、優先する順に返す。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
     /// <param name="editorData">Unity Editor のデータフォルダー。</param>
@@ -258,7 +258,7 @@ internal static class SemanticsSetup
         return [.. searchPaths];
     }
 
-    /// <summary> <c>Packages/&lt;パッケージ名&gt;/...</c> 形式の参照を解決する解決器を作る。</summary>
+    /// <summary><c>Packages/&lt;パッケージ名&gt;/...</c> 形式の参照を解決する解決器を作る。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="editorData">Unity Editor のデータフォルダー。</param>
     /// <returns>作った解決器。どちらの指定も無ければ <see langword="null"/>。</returns>
@@ -291,7 +291,7 @@ internal static class SemanticsSetup
         return roots.Count > 0 ? new UnityPackageIncludeResolver(roots) : null;
     }
 
-    /// <summary> <c>#include</c> の解決器を組み立てる。</summary>
+    /// <summary><c>#include</c> の解決器を組み立てる。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="editorData">Unity Editor のデータフォルダー。</param>
     /// <returns>組み立てた解決器。</returns>
@@ -564,7 +564,7 @@ internal static class SemanticsSetup
     }
 }
 
-/// <summary> Unity のシェーダーのコンパイラの選び方に関わる設定と、それぞれをどこから読んだか。</summary>
+/// <summary>Unity のシェーダーのコンパイラの選び方に関わる設定と、それぞれをどこから読んだか。</summary>
 /// <param name="EditorVersion">Unity のバージョン。分からなければ <see langword="null"/>。</param>
 /// <param name="EditorVersionSource">バージョンを読んだ場所。</param>
 /// <param name="GraphicsApis">シェーダーをコンパイルする API。</param>

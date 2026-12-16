@@ -73,7 +73,7 @@ internal sealed class AnalyzerDriver
     /// <summary>設定によって有効と判定され、実際に実行されるアナライザ。</summary>
     public ImmutableArray<DiagnosticAnalyzer> Analyzers { get; }
 
-    /// <summary> 1 ファイルを解析し、診断を返す。</summary>
+    /// <summary>1 ファイルを解析し、診断を返す。</summary>
     /// <param name="unit">解析対象のファイルと構文木。</param>
     /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>ソースコード上の出現順に整列した診断。字句・構文解析段階の診断も含む。</returns>

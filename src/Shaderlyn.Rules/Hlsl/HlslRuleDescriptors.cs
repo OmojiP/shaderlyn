@@ -2,7 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary> HLSL のコードを対象にするルールの定義。</summary>
+/// <summary>HLSL のコードを対象にするルールの定義。</summary>
 /// <remarks>
 /// 字句解析・プリプロセス・構文解析が報告するもの (CF0001 / CF0002 / CF0020 / CF0021) は
 /// <c>Shaderlyn.Hlsl</c> 側にある。ここにあるのはアナライザが報告するものだけである。

@@ -6,10 +6,10 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary> ShaderLab の入れ物と宣言の説明。</summary>
+/// <summary>ShaderLab の入れ物と宣言の説明。</summary>
 internal static partial class HoverBuilder
 {
-    /// <summary> <c>Shader</c> の宣言を説明する。</summary>
+    /// <summary><c>Shader</c> の宣言を説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="shader">対象の宣言。</param>
     /// <returns>説明。</returns>
@@ -40,7 +40,7 @@ internal static partial class HoverBuilder
             + "\n\nUnity は上から順に見て、動く最初の SubShader を使用する。",
             subShader.Keyword.Span);
 
-    /// <summary> <c>Pass</c> を説明する。</summary>
+    /// <summary><c>Pass</c> を説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="pass">対象の Pass。</param>
     /// <returns>説明。</returns>

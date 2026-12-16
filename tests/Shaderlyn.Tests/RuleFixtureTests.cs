@@ -327,7 +327,7 @@ public sealed class RuleFixtureTests
             .Analyze(compilation.CreateAnalysisTarget());
     }
 
-    /// <summary> Unity のヘッダを、中身の無いファイルとして返す。</summary>
+    /// <summary>Unity のヘッダを、中身の無いファイルとして返す。</summary>
     /// <remarks>
     /// Unity がインストールされていなくても検証できなければならない。
     /// ここで見たいのは規則が働くかどうかであって、

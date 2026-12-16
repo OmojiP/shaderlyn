@@ -8,7 +8,7 @@ using Shaderlyn.Slang.Parsing;
 
 namespace Shaderlyn.Slang;
 
-/// <summary> Slang のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
+/// <summary>Slang のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
 internal static class SlangSyntaxTree
 {
     /// <summary>Slang のコードを解析して構文木を作る。</summary>

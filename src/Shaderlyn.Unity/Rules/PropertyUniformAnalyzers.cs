@@ -8,7 +8,7 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary> Properties と HLSL の uniform の対応を検査する (SL1001 / SL1003)。</summary>
+/// <summary>Properties と HLSL の uniform の対応を検査する (SL1001 / SL1003)。</summary>
 /// <remarks>
 /// <para>
 /// このルールが M3 の中心である。

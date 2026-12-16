@@ -365,7 +365,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             DescribeCandidates(AllMembers(structs, structure, includeMethods: true), "メンバー")));
     }
 
-    /// <summary> GLSL の <c>.length()</c> を、配列でもベクトルでも行列でもない値 (スカラー) に使っているかを検査する。</summary>
+    /// <summary>GLSL の <c>.length()</c> を、配列でもベクトルでも行列でもない値 (スカラー) に使っているかを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="types">GLSL の型の仕組み。</param>
     /// <param name="binder">式の型を取得する仕組み。</param>

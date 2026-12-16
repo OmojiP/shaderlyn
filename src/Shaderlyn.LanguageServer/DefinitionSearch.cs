@@ -12,7 +12,7 @@ namespace Shaderlyn.LanguageServer;
 /// <summary>定義の探索。</summary>
 internal static partial class DefinitionBuilder
 {
-    /// <summary> <c>Properties</c> のプロパティ名から、HLSL 側の宣言を探す。</summary>
+    /// <summary><c>Properties</c> のプロパティ名から、HLSL 側の宣言を探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>見つかった定義。プロパティ名の上に無い場合は <see langword="null"/>。</returns>
@@ -113,7 +113,7 @@ internal static partial class DefinitionBuilder
             ? ToTarget(location)
             : null;
 
-    /// <summary> <c>#include</c> に書かれたパスから、取り込んだファイルを探す。</summary>
+    /// <summary><c>#include</c> に書かれたパスから、取り込んだファイルを探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>見つかったファイル。パスの上に無い場合は <see langword="null"/>。</returns>
@@ -217,7 +217,7 @@ internal static partial class DefinitionBuilder
         return null;
     }
 
-    /// <summary> HLSL の名前から、対応する <c>Properties</c> の宣言を探す。</summary>
+    /// <summary>HLSL の名前から、対応する <c>Properties</c> の宣言を探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="name">探す名前。</param>
     /// <returns>見つかった定義。無い場合は <see langword="null"/>。</returns>

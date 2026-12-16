@@ -68,7 +68,7 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary> Pass を内側として、外へ向かって順に囲んでいるブロックを列挙する。</summary>
+    /// <summary>Pass を内側として、外へ向かって順に囲んでいるブロックを列挙する。</summary>
     /// <param name="pass">起点となる Pass。</param>
     /// <returns>Pass 自身の本体を先頭とする、内側から外側へのブロックの列。</returns>
     /// <remarks>

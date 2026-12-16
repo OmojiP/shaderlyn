@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> VS Code 拡張の指摘・説明 (ホバー)・定義へ移動・補完・引数の案内を、WGSL のファイルで働かせたときの検証 (WG4)。</summary>
+/// <summary>VS Code 拡張の指摘・説明 (ホバー)・定義へ移動・補完・引数の案内を、WGSL のファイルで働かせたときの検証 (WG4)。</summary>
 /// <remarks> WGSL の型と組み込み関数で答える。型を書かない <c>let</c> は、初期値の型を具体的にしたもので説明する。</remarks>
 public sealed class LanguageServerWgslTests : IDisposable
 {

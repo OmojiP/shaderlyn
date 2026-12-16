@@ -6,7 +6,7 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.ShaderLab.Parsing;
 
-/// <summary> ShaderLab のトークン列を構文木へ組み立てる再帰下降パーサ。</summary>
+/// <summary>ShaderLab のトークン列を構文木へ組み立てる再帰下降パーサ。</summary>
 /// <remarks>
 /// <para>
 /// このパーサは決して例外を投げない。
@@ -105,7 +105,7 @@ internal sealed class ShaderLabParser
         return new ShaderLabCompilationUnitSyntax(shader, leadingSkipped, trailingSkipped, endOfFile);
     }
 
-    /// <summary> <c>Shader</c> キーワードが現れるまでトークンを読み飛ばす。</summary>
+    /// <summary><c>Shader</c> キーワードが現れるまでトークンを読み飛ばす。</summary>
     /// <returns>解析を省略したトークン。読み飛ばしが無ければ <see langword="null"/>。</returns>
     private SkippedTokensSyntax? SkipUntilShaderKeyword()
     {
@@ -164,7 +164,7 @@ internal sealed class ShaderLabParser
         return new SkippedTokensSyntax(skipped.ToImmutable());
     }
 
-    /// <summary> <c>Shader "名前" { ... }</c> を解析する。</summary>
+    /// <summary><c>Shader "名前" { ... }</c> を解析する。</summary>
     /// <returns>解析した宣言。</returns>
     /// <remarks>文法: <c>ShaderDeclaration := 'Shader' StringLiteral Block</c></remarks>
     private ShaderDeclarationSyntax ParseShaderDeclaration()
@@ -260,7 +260,7 @@ internal sealed class ShaderLabParser
         return ParseCommand();
     }
 
-    /// <summary> <c>Properties { ... }</c> を解析する。</summary>
+    /// <summary><c>Properties { ... }</c> を解析する。</summary>
     /// <returns>解析したブロック。</returns>
     /// <remarks>文法: <c>PropertiesBlock := 'Properties' '{' PropertyDeclaration* '}'</c></remarks>
     private PropertiesBlockSyntax ParsePropertiesBlock()
@@ -496,7 +496,7 @@ internal sealed class ShaderLabParser
         return new TextureDefaultValueSyntax(value, openBrace, body.ToImmutable(), closeBrace);
     }
 
-    /// <summary> <c>Tags { "キー" = "値" }</c> を解析する。</summary>
+    /// <summary><c>Tags { "キー" = "値" }</c> を解析する。</summary>
     /// <returns>解析したブロック。</returns>
     /// <remarks>文法: <c>TagsBlock := 'Tags' '{' ( StringLiteral '=' StringLiteral )* '}'</c></remarks>
     private TagsBlockSyntax ParseTagsBlock()
@@ -524,7 +524,7 @@ internal sealed class ShaderLabParser
         return new TagsBlockSyntax(keyword, openBrace, tags.ToImmutable(), closeBrace);
     }
 
-    /// <summary> <c>Stencil { ... }</c> を解析する。</summary>
+    /// <summary><c>Stencil { ... }</c> を解析する。</summary>
     /// <returns>解析したブロック。</returns>
     /// <remarks>
     /// 中身は <c>Ref 1</c> や <c>Comp Equal</c> といった命令の並びである。
@@ -553,7 +553,7 @@ internal sealed class ShaderLabParser
         return new StencilBlockSyntax(keyword, openBrace, commands.ToImmutable(), closeBrace);
     }
 
-    /// <summary> <c>GrabPass { }</c> を解析する。</summary>
+    /// <summary><c>GrabPass { }</c> を解析する。</summary>
     /// <returns>解析したブロック。</returns>
     private GrabPassSyntax ParseGrabPass()
     {
@@ -655,7 +655,7 @@ internal sealed class ShaderLabParser
         return new CommandSyntax(name, arguments.ToImmutable(), openBrace, body.ToImmutable(), closeBrace);
     }
 
-    /// <summary> <c>[_PropertyName]</c> 形式の引数を解析する。</summary>
+    /// <summary><c>[_PropertyName]</c> 形式の引数を解析する。</summary>
     /// <param name="lastToken">読み取った最後のトークン。行末判定のために呼び出し元へ返す。</param>
     /// <returns>解析した引数。</returns>
     private PropertyReferenceArgumentSyntax ParsePropertyReferenceArgument(out SyntaxToken lastToken)

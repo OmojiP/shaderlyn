@@ -5,7 +5,7 @@ using Shaderlyn.Slang.Parsing;
 
 namespace Shaderlyn.Slang;
 
-/// <summary> Slang の設定 (<see cref="PreprocessorOptions.Language"/>)。</summary>
+/// <summary>Slang の設定 (<see cref="PreprocessorOptions.Language"/>)。</summary>
 internal sealed record SlangLanguageOptions : ShaderLanguageOptions
 {
     /// <summary>既定の設定。</summary>

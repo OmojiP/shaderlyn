@@ -7,7 +7,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary> Unity では効かない <c>#pragma once</c> を報告する (UN0101)。</summary>
+/// <summary>Unity では効かない <c>#pragma once</c> を報告する (UN0101)。</summary>
 /// <remarks>
 /// <para>
 /// Unity 2022.3 / 6.3 / 6.6 の実測では、<c>#pragma once</c> を書いたファイルを 2 度取り込むと、再定義のエラーになる

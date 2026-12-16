@@ -24,7 +24,7 @@ internal static class ControlFlow
     /// <returns>必ず抜けるなら <see langword="true"/>。</returns>
     public static bool AlwaysExits(StatementSyntax? statement) => AlwaysExits(statement, static _ => true);
 
-    /// <summary> 1 つの構成に存在する文だけを見て、その文を通ると必ず関数を抜けるかを判定する。</summary>
+    /// <summary>1 つの構成に存在する文だけを見て、その文を通ると必ず関数を抜けるかを判定する。</summary>
     /// <param name="statement">対象の文。</param>
     /// <param name="present">その構成に文が存在するかを答える。</param>
     /// <returns>必ず抜けるなら <see langword="true"/>。</returns>

@@ -2,7 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary> WGSL にしか無いルール (WG) の定義。</summary>
+/// <summary>WGSL にしか無いルール (WG) の定義。</summary>
 /// <remarks>
 /// どれも naga 30 (wgpu の WGSL のコンパイラ) が誤りにするもので、naga に読ませて確かめた。
 /// 番号は、同じ種類の GLSL のルール (GL) にそろえる (拡張は GL0001 と WG0001)。

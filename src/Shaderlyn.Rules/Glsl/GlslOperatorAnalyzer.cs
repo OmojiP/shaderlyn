@@ -512,7 +512,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             };
         }
 
-        /// <summary> ?: の 2 つの枝の型がそろうか (glslang の addSelection)。暗黙の変換でどちらかを他方の型にできればよい。型が分からない枝、配列の枝があれば検査しない。</summary>
+        /// <summary>?: の 2 つの枝の型がそろうか (glslang の addSelection)。暗黙の変換でどちらかを他方の型にできればよい。型が分からない枝、配列の枝があれば検査しない。</summary>
         private void CheckSelection(ConditionalExpressionSyntax conditional)
         {
             // void の枝は、もう一方も void のときだけ書ける。

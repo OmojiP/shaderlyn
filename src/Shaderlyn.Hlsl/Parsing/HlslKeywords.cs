@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Hlsl.Parsing;
 
-/// <summary> HLSL / Cg のキーワードと組み込み型の一覧。</summary>
+/// <summary>HLSL / Cg のキーワードと組み込み型の一覧。</summary>
 /// <remarks>
 /// <para>
 /// 構文解析で「宣言か式か」を判断するために使う。

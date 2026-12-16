@@ -653,7 +653,7 @@ public sealed partial class ShaderLanguageServer
                 cancellationToken);
     }
 
-    /// <summary> Unreal の生成物を作った後に ini や C++ が変わっていたら、通知で伝える。</summary>
+    /// <summary>Unreal の生成物を作った後に ini や C++ が変わっていたら、通知で伝える。</summary>
     /// <param name="session">解析に使う単位。</param>
     /// <remarks>
     /// 生成物のフォルダーごとに、サーバーが動いている間に 1 度だけ確かめる。
@@ -682,7 +682,7 @@ public sealed partial class ShaderLanguageServer
         });
     }
 
-    /// <summary> <c>--unity-generate</c> で書き出したものが、今のプロジェクトと合っていなければ、通知で伝える。</summary>
+    /// <summary><c>--unity-generate</c> で書き出したものが、今のプロジェクトと合っていなければ、通知で伝える。</summary>
     /// <param name="session">解析に使う単位。</param>
     /// <remarks>書き出したフォルダーごとに、サーバーが動いている間に 1 度だけ確かめる (<see cref="Unity.UnityIncludeGeneration.DescribeMismatch"/>)。</remarks>
     private void CheckUnityGeneration(AnalysisSession session)
@@ -1743,7 +1743,7 @@ public sealed partial class ShaderLanguageServer
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary> 1 つのスクリプトを解析した結果を、指摘があるファイルごとに送る。</summary>
+    /// <summary>1 つのスクリプトを解析した結果を、指摘があるファイルごとに送る。</summary>
     /// <param name="document">解析したスクリプト。</param>
     /// <param name="stage">解析の深さ。</param>
     /// <param name="diagnostics">解析で出た指摘。</param>

@@ -330,7 +330,7 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal("f", function.Name);
     }
 
-    /// <summary> C のビットフィールドを、数値の位置で 1 件だけ報告することを検証する。</summary>
+    /// <summary>C のビットフィールドを、数値の位置で 1 件だけ報告することを検証する。</summary>
     /// <remarks>
     /// HLSL にビットフィールドは無く、Unity も
     /// 「syntax error: unexpected integer constant」として拒む。誤りであること自体は正しい。
@@ -356,7 +356,7 @@ public sealed class HlslDeclarationParsingTests
         Assert.Contains("FXC では使用できません", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary> <c>class</c> / <c>interface</c> を、どのコンパイラと HLSL のバージョンでも構造体と同じ形で読むことを検証する。</summary>
+    /// <summary><c>class</c> / <c>interface</c> を、どのコンパイラと HLSL のバージョンでも構造体と同じ形で読むことを検証する。</summary>
     /// <remarks> FXC でも DXC のどの版でも使える。Unity でも使える (利用者が Unity 6.3 / 6.6 で確かめた)。以前は解釈できない宣言として報告していた (誤検出)。</remarks>
     [Fact]
     public void classとinterfaceは構造体として読む()
@@ -374,7 +374,7 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal("IBase", tree.Root.Declarations.OfType<StructDeclarationSyntax>().ElementAt(1).BaseTypeName);
     }
 
-    /// <summary> operator による演算子の多重定義を、Unity で使えない構文として報告することを検証する。</summary>
+    /// <summary>operator による演算子の多重定義を、Unity で使えない構文として報告することを検証する。</summary>
     /// <remarks> Unity は "syntax error: unexpected token 'operator'" で拒む。構造体の中でも外でも報告し、後ろの宣言は読み続ける。</remarks>
     [Theory]
     [InlineData("struct S { float4 v; S operator+(S o) { S r; r.v = v + o.v; return r; } };")]
@@ -389,7 +389,7 @@ public sealed class HlslDeclarationParsingTests
         Assert.Contains(tree.Root.Declarations, d => d is FunctionDeclarationSyntax { Name: "f" });
     }
 
-    /// <summary> <c>#line</c> を、Unity で使えない構文として報告することを検証する。</summary>
+    /// <summary><c>#line</c> を、Unity で使えない構文として報告することを検証する。</summary>
     /// <remarks>Unity は "syntax error: unexpected token 'line'" で拒む。</remarks>
     [Fact]
     public void LineはUnityで使えない構文として報告する()
@@ -502,7 +502,7 @@ public sealed class HlslDeclarationParsingTests
         Assert.Equal(!unity, tree.Diagnostics.Any(d => d.Id == "CF0002"));
     }
 
-    /// <summary> <c>[[vk::binding(0, 0)]]</c> のような二重角括弧の注釈を読み飛ばすことを検証する。</summary>
+    /// <summary><c>[[vk::binding(0, 0)]]</c> のような二重角括弧の注釈を読み飛ばすことを検証する。</summary>
     /// <remarks>
     /// 読み飛ばさないと、後ろの宣言が丸ごと <c>CF0001</c> になり、
     /// その uniform を使っている場所が「宣言されていない」ことになる。

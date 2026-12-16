@@ -286,7 +286,7 @@ public static class HlslIntrinsics
             ["SampleCmpLevelZero"] = TextureMethodReturnType.Scalar,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary> HLSL の組み込み関数の名前。</summary>
+    /// <summary>HLSL の組み込み関数の名前。</summary>
     /// <remarks>
     /// <para>
     /// これは「名前を知っているか」だけの表である。

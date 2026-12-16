@@ -7,7 +7,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary> Unity の環境。</summary>
+/// <summary>Unity の環境。</summary>
 /// <param name="options">Unity の環境の設定。</param>
 /// <remarks>
 /// <para>

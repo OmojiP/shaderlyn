@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary> GLSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
+/// <summary>GLSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
 /// <remarks>
 /// <para>
 /// 設定ファイルの <c>symbols:</c> を構成の軸にする (HLSL の環境と同じ書き方)。<c>units:</c> は読まない。

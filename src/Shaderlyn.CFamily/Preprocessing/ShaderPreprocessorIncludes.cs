@@ -8,14 +8,14 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary> #include。取り込み先の解決、循環の検出、展開結果の使い回し。</summary>
+/// <summary>#include。取り込み先の解決、循環の検出、展開結果の使い回し。</summary>
 internal sealed partial class ShaderPreprocessor
 {
     // --------------------------------------------------------------------
     // #include
     // --------------------------------------------------------------------
 
-    /// <summary> <c>#include</c> を処理する。</summary>
+    /// <summary><c>#include</c> を処理する。</summary>
     /// <param name="directiveToken">指令名のトークン。</param>
     /// <param name="directive">指令の名前 (<c>include</c>、環境が足した <c>include_with_pragmas</c> など)。取り込みの記録に残す。</param>
     /// <remarks>
@@ -478,7 +478,7 @@ internal sealed partial class ShaderPreprocessor
         MoveUnitAnchorPastInclude();
     }
 
-    /// <summary> <c>#include</c> に書かれたパスの位置を求める。</summary>
+    /// <summary><c>#include</c> に書かれたパスの位置を求める。</summary>
     /// <param name="directiveToken">指令名のトークン。</param>
     /// <param name="line">指令の行のトークン。</param>
     /// <returns>パスの位置。</returns>
@@ -520,7 +520,7 @@ internal sealed partial class ShaderPreprocessor
             : first.GetLocation();
     }
 
-    /// <summary> <c>#include</c> の行からパスを取り出す。</summary>
+    /// <summary><c>#include</c> の行からパスを取り出す。</summary>
     /// <param name="line">指令の行のトークン。</param>
     /// <returns>取り出したパス。解釈できない場合は <see langword="null"/>。</returns>
     private static string? ExtractIncludePath(ImmutableArray<ShaderSyntaxToken> line)
@@ -644,7 +644,7 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary> <c>#pragma once</c> かインクルードガードのために、2 度目の取り込みを飛ばしたことを覚える。</summary>
+    /// <summary><c>#pragma once</c> かインクルードガードのために、2 度目の取り込みを飛ばしたことを覚える。</summary>
     /// <param name="filePath">飛ばしたファイル。</param>
     /// <remarks>
     ///

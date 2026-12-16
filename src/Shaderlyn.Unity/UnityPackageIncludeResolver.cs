@@ -39,7 +39,7 @@ internal sealed class UnityPackageIncludeResolver : IIncludeResolver
         _boundary = boundary ?? new IncludeBoundary(_packageRoots);
     }
 
-    /// <summary> Unity プロジェクトのフォルダーから、標準的なパッケージの置き場所を推定して解決器を作る。</summary>
+    /// <summary>Unity プロジェクトのフォルダーから、標準的なパッケージの置き場所を推定して解決器を作る。</summary>
     /// <param name="projectDirectory">Unity プロジェクトのルート。</param>
     /// <param name="unityEditorDataDirectory">Unity Editor のデータフォルダー。無い場合は <see langword="null"/>。</param>
     /// <param name="generatedDirectory">

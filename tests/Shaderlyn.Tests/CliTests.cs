@@ -301,7 +301,7 @@ public sealed class ProgramTests : IDisposable
         }
         """;
 
-    /// <summary> <c>--min-severity</c> は出力だけを絞り、終了コードは絞る前のすべての指摘で決める。表示を絞ったことで CI の合否が変わってはならない。</summary>
+    /// <summary><c>--min-severity</c> は出力だけを絞り、終了コードは絞る前のすべての指摘で決める。表示を絞ったことで CI の合否が変わってはならない。</summary>
     [Fact]
     public async Task 重要度で出力を絞っても終了コードはすべての指摘で決める()
     {
@@ -782,7 +782,7 @@ public sealed class ProgramTests : IDisposable
         Assert.Contains("--unity-project", output, StringComparison.Ordinal);
     }
 
-    /// <summary> Unity プロジェクトの指定が無くても、Editor 同梱のパッケージから解決できることを検証する。</summary>
+    /// <summary>Unity プロジェクトの指定が無くても、Editor 同梱のパッケージから解決できることを検証する。</summary>
     /// <remarks>
     /// <c>Library/PackageCache</c> が無くても、Editor に同梱された URP のヘッダは引ける。
     /// この経路が壊れると、Unity の入った機械でも TOOL0004 で落ちるようになる。
@@ -872,7 +872,7 @@ public sealed class ProgramTests : IDisposable
         Assert.DoesNotContain("CF0310", output, StringComparison.Ordinal);
     }
 
-    /// <summary> <c>#include</c> を書いていないシェーダーは、ヘッダを引けない環境でも検査されることを検証する。</summary>
+    /// <summary><c>#include</c> を書いていないシェーダーは、ヘッダを引けない環境でも検査されることを検証する。</summary>
     /// <remarks>取り込むものが無いファイルに「1 つも解決できません」と言っても意味がなく、ヘッダに依存しない検査まで巻き添えで止まるのは行き過ぎである。</remarks>
     [Fact]
     public async Task includeを書いていないシェーダーはTOOL0004にならない()

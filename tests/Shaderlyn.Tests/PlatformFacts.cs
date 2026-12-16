@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary> Windows でだけ実行するテスト。</summary>
+/// <summary>Windows でだけ実行するテスト。</summary>
 /// <remarks>
 /// <para>
 /// ドライブ文字にまつわる検証は、Windows でしか意味を持たない。
@@ -26,7 +26,7 @@ public sealed class WindowsOnlyFactAttribute : FactAttribute
     }
 }
 
-/// <summary> Windows でだけ実行する、引数つきのテスト。</summary>
+/// <summary>Windows でだけ実行する、引数つきのテスト。</summary>
 /// <remarks><see cref="WindowsOnlyFactAttribute"/> と同じ理由による。</remarks>
 public sealed class WindowsOnlyTheoryAttribute : TheoryAttribute
 {
@@ -40,7 +40,7 @@ public sealed class WindowsOnlyTheoryAttribute : TheoryAttribute
     }
 }
 
-/// <summary> Windows 以外でだけ実行するテスト。</summary>
+/// <summary>Windows 以外でだけ実行するテスト。</summary>
 /// <remarks> Windows 側だけを直すと、Unix 側の経路が誰にも試されなくなる。言語サーバは Linux と macOS でも動く。ドライブ文字を持たないパスに対する変換を、こちらで確かめる。</remarks>
 public sealed class UnixOnlyFactAttribute : FactAttribute
 {

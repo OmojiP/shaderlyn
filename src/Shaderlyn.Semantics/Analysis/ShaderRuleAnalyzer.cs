@@ -50,7 +50,7 @@ public abstract class ShaderRuleAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    /// <summary> GLSL のモデルも調べるか。既定は <see langword="false"/> (HLSL のモデルだけを調べる)。</summary>
+    /// <summary>GLSL のモデルも調べるか。既定は <see langword="false"/> (HLSL のモデルだけを調べる)。</summary>
     /// <remarks>
     /// <para>
     /// HLSL を前提に書いたルールを、GLSL に当てない。
@@ -63,20 +63,20 @@ public abstract class ShaderRuleAnalyzer : DiagnosticAnalyzer
     /// </remarks>
     internal virtual bool AnalyzesGlsl => (Languages & ShaderLanguages.Glsl) != 0;
 
-    /// <summary> Godot シェーダー言語のモデルも調べるか。既定は <see langword="false"/>。</summary>
+    /// <summary>Godot シェーダー言語のモデルも調べるか。既定は <see langword="false"/>。</summary>
     /// <remarks>
     /// GLSL と同じく、組み込みのルールは Godot で確かめたものだけがこれを立てる (<see cref="AnalyzesGlsl"/>)。
     /// Godot の型と組み込み関数は GLSL ES と同じでも、組み込みの変数とステージの決まりが違うので、GLSL で確かめたルールをそのまま当てない。
     /// </remarks>
     internal virtual bool AnalyzesGodot => (Languages & ShaderLanguages.Godot) != 0;
 
-    /// <summary> Slang のモデルも調べるか。既定は <see langword="false"/>。</summary>
+    /// <summary>Slang のモデルも調べるか。既定は <see langword="false"/>。</summary>
     /// <remarks>
     /// Slang は HLSL の型と組み込み関数を持つが、ジェネリック・インターフェイス・モジュールがあるので、HLSL で確かめたルールをそのまま当てない (<see cref="AnalyzesGlsl"/>)。
     /// </remarks>
     internal virtual bool AnalyzesSlang => (Languages & ShaderLanguages.Slang) != 0;
 
-    /// <summary> WGSL のモデルも調べるか。既定は <see langword="false"/>。</summary>
+    /// <summary>WGSL のモデルも調べるか。既定は <see langword="false"/>。</summary>
     /// <remarks>
     /// WGSL は型の名前も、暗黙の変換 (抽象的な数だけ) も、宣言の順序 (関数の外の名前は後ろで宣言してよい) も C 系の言語と違うので、ほかの言語で確かめたルールをそのまま当てない (<see cref="AnalyzesGlsl"/>)。
     /// </remarks>

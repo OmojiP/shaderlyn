@@ -94,7 +94,7 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         return bestDistance <= maximumDistance ? best : null;
     }
 
-    /// <summary> 2 つの文字列の編集距離を求める。</summary>
+    /// <summary>2 つの文字列の編集距離を求める。</summary>
     /// <param name="left">比較する文字列。</param>
     /// <param name="right">比較する文字列。</param>
     /// <param name="limit">この値を超えた時点で計算を打ち切る。</param>
@@ -182,7 +182,7 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
         // RP プロファイルを持つルール (URP0005 など) の領分とする。
     }
 
-    /// <summary> <c>RenderType</c> タグの値を検査する。</summary>
+    /// <summary><c>RenderType</c> タグの値を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="tag">検査するタグ。</param>
     /// <remarks>
@@ -253,7 +253,7 @@ internal sealed class TagAnalyzer : DiagnosticAnalyzer
     private static string Requote(SyntaxToken token, string value)
         => token.Text.StartsWith('"') ? $"\"{value}\"" : value;
 
-    /// <summary> <c>Queue</c> タグの値を検査する。</summary>
+    /// <summary><c>Queue</c> タグの値を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="tag">検査するタグ。</param>
     /// <remarks>値は <c>Transparent+100</c> のように基準名と数値オフセットの組み合わせを取れる。純粋な数値 (<c>2500</c> など) も指定できるため、それらは妥当とみなす。</remarks>

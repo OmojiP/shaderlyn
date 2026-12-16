@@ -289,7 +289,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return structs;
         }
 
-        /// <summary> in / out のブロックの location (glslang の fixBlockLocations と、メンバーの layoutTypeCheck)。</summary>
+        /// <summary>in / out のブロックの location (glslang の fixBlockLocations と、メンバーの layoutTypeCheck)。</summary>
         private void AddBlockLocations(
             ShaderSyntaxToken at,
             LayoutSet layout,

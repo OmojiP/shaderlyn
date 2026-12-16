@@ -858,7 +858,9 @@ internal sealed partial class ShaderPreprocessor
     /// <remarks>
     /// <paramref name="checkCallForm"/> が有効で関数形式の定義しかない場合は、呼び出しの形を確認する。
     /// <paramref name="within"/> で絞った後に分岐数の上限を適用し、条件が未確定なら <paramref name="anyCount"/> で上限を省ける。
-    /// <paramref name="inCondition"/> が真の場合、入力ファイル内の条件付き定義が一つだけのマクロは除く。ヘッダの定義は対象に含める。
+    /// <paramref name="inCondition"/> が真の場合、入力ファイル内の条件付き定義が一つだけのマクロは除く。
+    /// ただしヘッダの定義、並べた分岐での定義、巻き上げで補う領域での定義は、一つだけでも対象に含める。
+    /// 複数の定義が同じ本体で全構成を覆い、マクロ表とも一致する場合は、無条件の定義一つとして返す。
     /// </remarks>
     private List<(SymbolCondition Condition, MacroDefinition? Definition)>? GetHoistableDefinitions(
         string name,
@@ -1513,7 +1515,7 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary> 1 つの単位のトークンを、今のマクロ表で展開して出力へ足す。</summary>
+    /// <summary>1 つの単位のトークンを、今のマクロ表で展開して出力へ足す。</summary>
     /// <param name="unit">展開するトークン。</param>
     /// <remarks>主ループと同じ処理を、積んだソースを読み終えるまで回す。指令は含まれていない (<see cref="EnumerateUnitEnds"/> が確かめている)。</remarks>
     private void ExpandTokensAsUnit(ImmutableArray<ShaderSyntaxToken> unit)

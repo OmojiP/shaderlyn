@@ -6,14 +6,14 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary> #define と #undef。マクロ表の更新。</summary>
+/// <summary>#define と #undef。マクロ表の更新。</summary>
 internal sealed partial class ShaderPreprocessor
 {
     // --------------------------------------------------------------------
     // #define / #undef
     // --------------------------------------------------------------------
 
-    /// <summary> <c>#define</c> を処理する。</summary>
+    /// <summary><c>#define</c> を処理する。</summary>
     /// <remarks>
     ///
     /// 関数形式かオブジェクト形式かは
@@ -76,7 +76,7 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary> <c>#define</c> の行をマクロ定義として読む。</summary>
+    /// <summary><c>#define</c> の行をマクロ定義として読む。</summary>
     /// <param name="line">指令の行のトークン。先頭はマクロ名。</param>
     /// <param name="report">書き方の誤りを報告するかどうか。</param>
     /// <returns>読み取った定義。</returns>
@@ -1052,7 +1052,7 @@ internal sealed partial class ShaderPreprocessor
         return result;
     }
 
-    /// <summary> <see cref="GetDefinedCondition"/> が前に求めた条件と、そのときの定義の記録と並べた分岐の条件。</summary>
+    /// <summary><see cref="GetDefinedCondition"/> が前に求めた条件と、そのときの定義の記録と並べた分岐の条件。</summary>
     /// <remarks>
     /// 定義の記録は、変わるたびに別のオブジェクトに置き換わる (ヘッダの記録は <see cref="SetHeaderDefinition"/>、解析しているファイルの記録は、縮めると別の並びにし、加えると数が増える)。
     /// 参照と数が同じなら、記録は同じである。
@@ -1466,7 +1466,7 @@ internal sealed partial class ShaderPreprocessor
         return symbols is { Count: > 0 } ? symbols.ToImmutable() : null;
     }
 
-    /// <summary> <c>#define</c> の本体が参照する、構成で変わる名前が、どれも並べなかった領域の中だけで定義したマクロなら、そのシンボルを加える。</summary>
+    /// <summary><c>#define</c> の本体が参照する、構成で変わる名前が、どれも並べなかった領域の中だけで定義したマクロなら、そのシンボルを加える。</summary>
     /// <param name="body">本体。</param>
     /// <param name="symbols">今の位置の、並べなかった領域の条件のシンボル。</param>
     /// <returns>加えたシンボル。それ以外の構成で変わる名前を参照していれば <see langword="null"/>。</returns>
@@ -1535,7 +1535,7 @@ internal sealed partial class ShaderPreprocessor
     /// <remarks>
     /// 書き換えはすべてここを通す。
     /// マクロ表のハッシュ (<see cref="_macroTableHash"/>) が実際の表とずれると、
-    /// 取り込みの展開結果を**別の状態のもので使い回してしまう**。
+    /// 取り込みの展開結果を別の状態のもので使い回してしまう。
     /// ずれても症状は「違う展開結果が返る」ことだけで、エラーにも例外にもならない。
     /// <para>
     /// 条件付きのマクロ表 (<see cref="_conditionalTable"/>) にも、今いる並べた分岐の条件で記録する。
@@ -1651,7 +1651,7 @@ internal sealed partial class ShaderPreprocessor
         => _rootSource is { } root
            && (ReferenceEquals(token.Source, root) || ReferenceEquals(token.Source, _options.LeadingText));
 
-    /// <summary> 2 つのマクロ定義が同じ中身かを判定する。</summary>
+    /// <summary>2 つのマクロ定義が同じ中身かを判定する。</summary>
     /// <param name="left">比べる定義。</param>
     /// <param name="right">比べる定義。</param>
     /// <param name="spacing">トークンの間の空白の有無も比べるか。</param>

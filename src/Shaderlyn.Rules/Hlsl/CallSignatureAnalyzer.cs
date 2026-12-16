@@ -911,7 +911,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary> GLSL で、構造体の値と、別の型 (別の構造体か数値の型) の間で渡そうとしているか。</summary>
+    /// <summary>GLSL で、構造体の値と、別の型 (別の構造体か数値の型) の間で渡そうとしているか。</summary>
     /// <param name="binder">名前が指す宣言を引く仕組み。</param>
     /// <param name="argumentType">実引数の型。分からなければ <see langword="null"/>。</param>
     /// <param name="parameterType">仮引数の型。</param>
@@ -1081,7 +1081,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             : $"{elementType}[{actualLength}] を渡しています";
     }
 
-    /// <summary> GLSL で、実引数が添字を付けない配列なら、その形 (<c>float[5]</c>) を返す。</summary>
+    /// <summary>GLSL で、実引数が添字を付けない配列なら、その形 (<c>float[5]</c>) を返す。</summary>
     /// <param name="argument">実引数。</param>
     /// <param name="binder">名前が指す宣言を引く仕組み。</param>
     /// <returns>配列なら形。配列でないか、分からなければ <see langword="null"/>。</returns>
@@ -1119,7 +1119,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary> GLSL の、大きさを書かずに宣言した配列の変数か (外側の次元を <c>[]</c> と書き、初期化子が無い)。</summary>
+    /// <summary>GLSL の、大きさを書かずに宣言した配列の変数か (外側の次元を <c>[]</c> と書き、初期化子が無い)。</summary>
     /// <param name="variable">変数の宣言子。</param>
     /// <returns>そうなら <see langword="true"/>。</returns>
     /// <remarks>

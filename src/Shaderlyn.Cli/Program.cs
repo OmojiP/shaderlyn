@@ -600,7 +600,7 @@ public static class Program
     /// <remarks>テストが差し替える。</remarks>
     internal static Func<string?> ReadConfirmation { get; set; } = () => Console.IsInputRedirected ? null : Console.ReadLine() ?? string.Empty;
 
-    /// <summary> Unity のプロジェクトの <c>Library</c> と Unity Editor から、解析に要るヘッダを書き出す (<c>--unity-generate</c>)。</summary>
+    /// <summary>Unity のプロジェクトの <c>Library</c> と Unity Editor から、解析に要るヘッダを書き出す (<c>--unity-generate</c>)。</summary>
     /// <param name="options">コマンドラインの指定 (設定ファイルの <c>unity: project</c> / <c>editor</c> を埋めたもの)。</param>
     /// <param name="outputDirectory">書き出す先。</param>
     /// <param name="output">通常の出力先。</param>
@@ -741,7 +741,7 @@ public static class Program
             ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024.0):0.0} MB")
             : string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.0} KB");
 
-    /// <summary> Unreal のエンジンとプロジェクトの C++ から、生成される取り込みを作って書き出す (<c>--unreal-generate</c>)。</summary>
+    /// <summary>Unreal のエンジンとプロジェクトの C++ から、生成される取り込みを作って書き出す (<c>--unreal-generate</c>)。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
     /// <param name="outputDirectory">書き出す先。</param>
     /// <param name="output">通常の出力先。</param>

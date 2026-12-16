@@ -73,7 +73,7 @@ public sealed record UnityProjectSettings(
         return new UnityProjectSettings(version, apis, [.. dxc.Order()]);
     }
 
-    /// <summary> <c>m_BuildTargetGraphicsAPIs</c> から Windows のスタンドアロン向けの API を読む。</summary>
+    /// <summary><c>m_BuildTargetGraphicsAPIs</c> から Windows のスタンドアロン向けの API を読む。</summary>
     /// <param name="lines">ファイルの行。</param>
     /// <returns>API。無ければ空。</returns>
     /// <remarks>

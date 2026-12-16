@@ -19,7 +19,7 @@ public sealed record HostEnvironment(
     ImmutableArray<string> DefaultExtensions,
     Func<IShaderEnvironment> CreateEnvironment)
 {
-    /// <summary> HLSL ではない言語の環境が、ファイルを解析単位にする口。設定されていれば <see cref="CreateEnvironment"/> は使わない。</summary>
+    /// <summary>HLSL ではない言語の環境が、ファイルを解析単位にする口。設定されていれば <see cref="CreateEnvironment"/> は使わない。</summary>
     /// <remarks>
     /// <para>
     /// Godot のシェーダー言語のように、HLSL の字句解析・型を使えない言語を足すための口である。

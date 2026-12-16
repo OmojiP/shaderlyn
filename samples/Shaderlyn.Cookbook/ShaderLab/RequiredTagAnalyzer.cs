@@ -6,7 +6,7 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary> <c>SubShader</c> に指定したタグがあることを確かめ、値も縛る。</summary>
+/// <summary><c>SubShader</c> に指定したタグがあることを確かめ、値も縛る。</summary>
 /// <remarks>
 /// <para>
 /// 「無いこと」を報告するので、集めてから判定する。

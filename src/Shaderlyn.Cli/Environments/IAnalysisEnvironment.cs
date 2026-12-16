@@ -5,10 +5,10 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary> 1 ファイルを解析単位にした結果。</summary>
+/// <summary>1 ファイルを解析単位にした結果。</summary>
 /// <param name="Target">アナライザに渡す解析単位。</param>
 /// <param name="IncludePaths">解析中に取り込んだファイルのパス。結果のキャッシュの鍵に使う。</param>
-/// <param name="Compilation"> HLSL のセマンティックモデル。意味解析をしなかった場合と、HLSL ではない言語の環境では <see langword="null"/>。</param>
+/// <param name="Compilation">HLSL のセマンティックモデル。意味解析をしなかった場合と、HLSL ではない言語の環境では <see langword="null"/>。</param>
 internal sealed record PreparedFile(
     AnalysisTarget Target,
     ImmutableArray<string> IncludePaths,
@@ -43,7 +43,7 @@ internal interface IAnalysisEnvironment
     /// <remarks>言語サーバーが、解析せずに宣言されたシンボルを読むのに使う。</remarks>
     Semantics.Environments.IShaderEnvironment? ShaderEnvironment { get; }
 
-    /// <summary> 1 ファイルを解析単位にする。</summary>
+    /// <summary>1 ファイルを解析単位にする。</summary>
     /// <param name="text">解析するファイル。</param>
     /// <param name="semantics">意味解析の設定。<see langword="null"/> なら構文だけを見る。</param>
     /// <param name="timings">段ごとの時間を受け取る先。<see langword="null"/> なら測らない。</param>

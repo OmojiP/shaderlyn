@@ -313,7 +313,7 @@ public static class UnityCompilerSelection
         return targets;
     }
 
-    /// <summary> Unity 6.6 がその API でコンパイルしない <c>#pragma require</c> の値か。</summary>
+    /// <summary>Unity 6.6 がその API でコンパイルしない <c>#pragma require</c> の値か。</summary>
     /// <param name="api">API。</param>
     /// <param name="value">値。</param>
     /// <returns>コンパイルしないなら <see langword="true"/>。</returns>

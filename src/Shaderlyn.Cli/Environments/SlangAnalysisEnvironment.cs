@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary> Slang の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
+/// <summary>Slang の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
 /// <remarks>
 /// <para>
 /// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ書き方)。<c>units:</c> は、エントリポイントの名前 (<c>entry</c>) とステージ (<c>stage</c>) だけを読む

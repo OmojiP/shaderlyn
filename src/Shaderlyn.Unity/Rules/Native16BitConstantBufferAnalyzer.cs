@@ -9,7 +9,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary> 16 ビットの型を有効にした DXC に届く定数バッファのメンバーに、<c>half</c> / <c>min16float</c> などがあれば報告する (UN0205)。</summary>
+/// <summary>16 ビットの型を有効にした DXC に届く定数バッファのメンバーに、<c>half</c> / <c>min16float</c> などがあれば報告する (UN0205)。</summary>
 /// <remarks>
 /// <para>
 /// <c>#pragma require native16bit</c> と、<c>UNITY_DEVICE_SUPPORTS_NATIVE_16BIT</c> が有効な構成は、

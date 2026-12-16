@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> GLSL の環境 (<see cref="GlslEnvironment"/>) の検証。意味解析のモデルを作り、ステージ・バージョン・定義済みマクロを決める。</summary>
+/// <summary>GLSL の環境 (<see cref="GlslEnvironment"/>) の検証。意味解析のモデルを作り、ステージ・バージョン・定義済みマクロを決める。</summary>
 /// <remarks>定義済みマクロの値は、glslang 16.6.0 で <c>#ifndef</c> と <c>#error</c> を使って確かめたものである。</remarks>
 public sealed class GlslEnvironmentTests : IDisposable
 {

@@ -411,7 +411,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    /// <summary> GLSL で、関数の外の名前を、その宣言より前で使っているかを調べる。</summary>
+    /// <summary>GLSL で、関数の外の名前を、その宣言より前で使っているかを調べる。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">識別子がある木。</param>
     /// <param name="identifier">検査する識別子。</param>

@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary> <c>for</c> がまわる回数の上限を確かめる。</summary>
+/// <summary><c>for</c> がまわる回数の上限を確かめる。</summary>
 /// <remarks>
 /// <para>
 /// 回数が定数で書かれているものだけを見る。

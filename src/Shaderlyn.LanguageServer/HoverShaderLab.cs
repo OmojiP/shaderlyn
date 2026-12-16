@@ -10,10 +10,10 @@ using Shaderlyn.Unity.Rules;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary> ShaderLab 側の要素の説明。</summary>
+/// <summary>ShaderLab 側の要素の説明。</summary>
 internal static partial class HoverBuilder
 {
-    /// <summary> ShaderLab の要素について答える。</summary>
+    /// <summary>ShaderLab の要素について答える。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>説明。答えるものが無い場合は <see langword="null"/>。</returns>

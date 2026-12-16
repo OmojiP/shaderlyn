@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、取り除かれた宣言 (<c>[RemovedSince(版, "説明")]</c>) の使用を検査する (SG0341)。</summary>
+/// <summary>Slang の、取り除かれた宣言 (<c>[RemovedSince(版, "説明")]</c>) の使用を検査する (SG0341)。</summary>
 /// <remarks>
 /// <para>
 /// 版が、ファイルの言語のバージョン (<c>#language slang 2026</c>。書かなければ slangc 2026.19 の既定の 2025) 以下なら取り除かれている (slangc の E31207)。

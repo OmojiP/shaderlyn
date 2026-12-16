@@ -15,7 +15,7 @@ internal sealed partial class ShaderPreprocessor
     // 条件付きコンパイル
     // --------------------------------------------------------------------
 
-    /// <summary> 1 つの <c>#if</c> ブロックの状態。</summary>
+    /// <summary>1 つの <c>#if</c> ブロックの状態。</summary>
     /// <param name="Directive">この状態を作った指令のトークン。診断の位置に使う。</param>
     private sealed record ConditionalState(ShaderSyntaxToken Directive)
     {
@@ -1450,7 +1450,7 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary> <c>#ifdef</c> / <c>#ifndef</c> の名前を、宣言されたシンボルの条件として読む。</summary>
+    /// <summary><c>#ifdef</c> / <c>#ifndef</c> の名前を、宣言されたシンボルの条件として読む。</summary>
     /// <param name="symbol">条件に書かれた名前。読み取れなかった場合は <see langword="null"/>。</param>
     /// <param name="expectDefined"><c>#ifdef</c> であれば <see langword="true"/>。</param>
     /// <param name="directive">指令名のトークン。</param>
@@ -1567,7 +1567,7 @@ internal sealed partial class ShaderPreprocessor
         return error is null;
     }
 
-    /// <summary> <c>#ifdef</c> / <c>#ifndef</c> を評価する。</summary>
+    /// <summary><c>#ifdef</c> / <c>#ifndef</c> を評価する。</summary>
     /// <param name="directiveToken">指令名のトークン。</param>
     /// <param name="expectDefined">定義されていることを期待する場合は <see langword="true"/>。</param>
     /// <param name="symbol">条件に書かれたシンボル。読み取れなかった場合は <see langword="null"/>。</param>
@@ -1598,7 +1598,7 @@ internal sealed partial class ShaderPreprocessor
         return defined == expectDefined;
     }
 
-    /// <summary> <c>#ifdef</c> / <c>#ifndef</c> の名前の後ろに続く記述を報告する。</summary>
+    /// <summary><c>#ifdef</c> / <c>#ifndef</c> の名前の後ろに続く記述を報告する。</summary>
     /// <param name="directiveToken">指令名のトークン。</param>
     /// <param name="line">指令の行のトークン。先頭が条件の名前で、2 つ以上ある。</param>
     /// <param name="expectDefined"><c>#ifdef</c> であれば <see langword="true"/>。</param>
@@ -1699,7 +1699,7 @@ internal sealed partial class ShaderPreprocessor
         }
     }
 
-    /// <summary> <c>defined X</c> と <c>defined(X)</c> を 1 か 0 のリテラルへ置き換える。</summary>
+    /// <summary><c>defined X</c> と <c>defined(X)</c> を 1 か 0 のリテラルへ置き換える。</summary>
     /// <param name="tokens">条件式のトークン列。</param>
     /// <returns>置き換え後のトークン列。</returns>
     private ImmutableArray<ShaderSyntaxToken> ResolveDefinedOperators(ImmutableArray<ShaderSyntaxToken> tokens)

@@ -115,7 +115,7 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
         Assert.Equal("V==1", ConditionOf(compilation, "_Collection"));
     }
 
-    /// <summary> <c>#pragma once</c> のヘッダを値の分岐で初めて取り込み、別の値の分岐の取り込みを飛ばしても、定義はその値でも有効とする。</summary>
+    /// <summary><c>#pragma once</c> のヘッダを値の分岐で初めて取り込み、別の値の分岐の取り込みを飛ばしても、定義はその値でも有効とする。</summary>
     /// <remarks>
     /// Unreal の SplineMeshShaderParams.h の <c>SPLINE_MESH_PARAMS_FLOAT4_SIZE</c>。以前は記録が 1 度目の値の定義だけで、
     /// 2 度目の値の分岐の中では構成で変わる名前と判定し、それを使用する領域を並べずに <c>V</c> を並べ直していた。
@@ -172,7 +172,7 @@ public sealed class ValueBranchIncludeTests(ITestOutputHelper output)
         Assert.Equal("V==1", ConditionOf(compilation, "_More"));
     }
 
-    /// <summary> 1 本の木に 2 度取り込んだヘッダの宣言には、それぞれの取り込みの条件だけを付ける。</summary>
+    /// <summary>1 本の木に 2 度取り込んだヘッダの宣言には、それぞれの取り込みの条件だけを付ける。</summary>
     /// <remarks>
     /// HDRP の Lit.shader の DepthOnly パス。<c>#ifdef WRITE_NORMAL_BUFFER</c> と <c>#else</c> の分岐で、どちらもインクルードガードの無い VaryingMesh.hlsl を取り込む。
     /// 以前は範囲を位置で引き、2 つの取り込みの条件が両方の構造体のメンバーに掛かった。

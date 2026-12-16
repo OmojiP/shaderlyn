@@ -2,7 +2,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> C 系の言語に共通のルールを GLSL で働かせたときの検証。</summary>
+/// <summary>C 系の言語に共通のルールを GLSL で働かせたときの検証。</summary>
 /// <remarks>
 /// <para>
 /// 誤りの例は、どれも glslang 16.6.0 (<c>--target-env vulkan1.3</c>) がエラーにすることを確かめたものである。
@@ -819,7 +819,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("CF0310", output, StringComparison.Ordinal);
     }
 
-    /// <summary> OpenGL 向けの <c>texture2D(…)</c> は組み込み関数で、ES の 3.00 には無い。Vulkan 向けでは型の名前なので報告しない。</summary>
+    /// <summary>OpenGL 向けの <c>texture2D(…)</c> は組み込み関数で、ES の 3.00 には無い。Vulkan 向けでは型の名前なので報告しない。</summary>
     [Theory]
     [InlineData("opengl", true)]
     [InlineData("vulkan1.0", false)]
@@ -1166,7 +1166,7 @@ public sealed class GlslRuleTests : IDisposable
         Assert.DoesNotContain("a.comp(6:", output, StringComparison.Ordinal);
     }
 
-    /// <summary> HLSL にしか無い検査 (HL で始まるルール) は、GLSL では働かない。</summary>
+    /// <summary>HLSL にしか無い検査 (HL で始まるルール) は、GLSL では働かない。</summary>
     [Fact]
     public async Task HLSLにしか無いルールは出さない()
     {

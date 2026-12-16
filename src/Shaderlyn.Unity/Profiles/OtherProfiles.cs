@@ -3,7 +3,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Profiles;
 
-/// <summary> Built-in レンダーパイプラインの知識。</summary>
+/// <summary>Built-in レンダーパイプラインの知識。</summary>
 /// <remarks>
 /// <para>
 /// 意図的に空である。
@@ -39,7 +39,7 @@ internal sealed class BuiltInPipelineProfile : IRenderPipelineProfile
     public bool AppliesTo(ShaderCompilation compilation) => true;
 }
 
-/// <summary> High Definition Render Pipeline (HDRP) の知識。</summary>
+/// <summary>High Definition Render Pipeline (HDRP) の知識。</summary>
 /// <remarks>
 /// <para>
 /// 定数バッファの名前のみを収録した最小限の実装である。

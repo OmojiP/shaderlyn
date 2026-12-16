@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の <c>throw</c> と <c>try</c> の書き方を検査する (SG0345)。</summary>
+/// <summary>Slang の <c>throw</c> と <c>try</c> の書き方を検査する (SG0345)。</summary>
 /// <remarks>
 /// <para>
 /// <c>throws</c> を書かない関数の、<c>catch</c> で受けない <c>throw</c> (E30115) と <c>try</c> (E30093)。

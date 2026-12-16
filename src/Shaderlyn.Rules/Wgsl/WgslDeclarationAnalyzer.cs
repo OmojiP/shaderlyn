@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary> WGSL の宣言の決まりを検査する。</summary>
+/// <summary>WGSL の宣言の決まりを検査する。</summary>
 /// <remarks>構造体のメンバーの名前の重複 (CF0314)。naga 30 は「redefinition」の誤りにする。</remarks>
 internal sealed class WgslDeclarationAnalyzer : SemanticRuleAnalyzer
 {

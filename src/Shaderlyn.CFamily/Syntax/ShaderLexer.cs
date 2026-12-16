@@ -21,7 +21,7 @@ public sealed class ShaderLexer
     private readonly SourceText _text;
     private readonly List<LexerDiagnostic> _diagnostics = [];
 
-    /// <summary> trivia を集める作業用の Builder。トークンごとに作らず使い回す。</summary>
+    /// <summary>trivia を集める作業用の Builder。トークンごとに作らず使い回す。</summary>
     /// <remarks>
     /// <see cref="LexTrivia"/> は入れ子に呼ばれず、結果は <c>ToImmutable</c> で写して返すので、使い回してよい。
     /// trivia の無いトークンが大半で、毎回作ると Builder と内部の配列の確保が字句解析の確保の多くを占めていた。
@@ -613,7 +613,7 @@ public sealed class ShaderLexer
         return ShaderSyntaxKind.NumericLiteralToken;
     }
 
-    /// <summary> 8 ビットの浮動小数点数のリテラルの接尾辞の、<c>f</c> の後ろ (glslang の <c>1.0fe2m1</c> など)。</summary>
+    /// <summary>8 ビットの浮動小数点数のリテラルの接尾辞の、<c>f</c> の後ろ (glslang の <c>1.0fe2m1</c> など)。</summary>
     private static readonly string[] Float8SuffixTails = ["e2m1", "e3m2", "e2m3", "ue8m0", "mxint8"];
 
     /// <summary>数値リテラルの型接尾辞を読み飛ばす。</summary>

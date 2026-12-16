@@ -279,7 +279,7 @@ public sealed class HlslEnvironmentTests(ITestOutputHelper output)
         Assert.DoesNotContain(Analyze(code, Unit(code, "ps_6_6")), d => d.Id == "HL0003");
     }
 
-    /// <summary> <c>enum</c> は DXC 2017 から使えることを検証する。2016 と FXC では報告する (手元の DXC 1.8 / FXC で確かめた)。</summary>
+    /// <summary><c>enum</c> は DXC 2017 から使えることを検証する。2016 と FXC では報告する (手元の DXC 1.8 / FXC で確かめた)。</summary>
     [Fact]
     public void enumはDXC2017から使える()
     {

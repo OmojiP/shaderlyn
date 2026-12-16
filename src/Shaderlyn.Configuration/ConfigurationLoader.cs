@@ -6,7 +6,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Configuration;
 
-/// <summary> <c>.shaderlyn.yaml</c> を読み込む。</summary>
+/// <summary><c>.shaderlyn.yaml</c> を読み込む。</summary>
 /// <remarks>
 /// <para>
 /// 知らないキーは誤りとして報告する。
@@ -510,7 +510,7 @@ internal static class ConfigurationLoader
             return enabled;
         }
 
-        /// <summary> 16 ビットの型を使う設定で、シェーダーモデル 6.2 より前のターゲットの単位を報告する。</summary>
+        /// <summary>16 ビットの型を使う設定で、シェーダーモデル 6.2 より前のターゲットの単位を報告する。</summary>
         /// <param name="units">コンパイル単位。</param>
         /// <param name="enabled">16 ビットの型を使うか。</param>
         /// <returns>コンパイル単位 (そのまま)。</returns>
@@ -1036,7 +1036,7 @@ internal static class ConfigurationLoader
                 : Path.GetFullPath(Path.Combine(baseDirectory, path));
         }
 
-        /// <summary> <c>include-paths</c> を読み、設定ファイルからの相対で解決する。</summary>
+        /// <summary><c>include-paths</c> を読み、設定ファイルからの相対で解決する。</summary>
         /// <returns>絶対パスに直した探索パス。</returns>
         /// <remarks>相対の基点は設定ファイルの場所である。実行時の作業フォルダーを基点にすると、どこから実行したかによって解決結果が変わり、CI とローカルで挙動が食い違う。</remarks>
         private ImmutableArray<string> ReadIncludePaths()

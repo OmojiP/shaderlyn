@@ -3,7 +3,7 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary> ShaderLab の命令・タグ・属性について、既知の名前と取りうる値をまとめた表。</summary>
+/// <summary>ShaderLab の命令・タグ・属性について、既知の名前と取りうる値をまとめた表。</summary>
 /// <remarks>
 /// <para>
 /// ここに無いものを「誤り」と断定してはならない。
@@ -69,7 +69,7 @@ internal static class ShaderLabKnownValues
     /// <summary>面のカリング方法として指定できる値。</summary>
     public static FrozenSet<string> CullModes { get; } = Set("Back", "Front", "Off");
 
-    /// <summary> <c>Queue</c> タグに指定できる基準名。</summary>
+    /// <summary><c>Queue</c> タグに指定できる基準名。</summary>
     /// <remarks>実際の値は <c>Transparent+100</c> のように数値のオフセットを伴えるため、値の検証ではオフセット部分を切り離してからこの集合と照合する。</remarks>
     public static FrozenSet<string> RenderQueues { get; } = Set(
         "Background", "Geometry", "AlphaTest", "Transparent", "Overlay");
@@ -78,7 +78,7 @@ internal static class ShaderLabKnownValues
     /// <remarks>深度書き込みとの矛盾検査 (SL1020) で、対象となるキューを判定するために使う。</remarks>
     public static FrozenSet<string> TransparentQueues { get; } = Set("Transparent", "Overlay");
 
-    /// <summary> <c>RenderType</c> タグに使われる既知の値。</summary>
+    /// <summary><c>RenderType</c> タグに使われる既知の値。</summary>
     /// <remarks>
     /// <para>
     /// これは網羅的な一覧ではない。

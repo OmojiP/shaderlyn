@@ -9,7 +9,7 @@ namespace Shaderlyn.Configuration;
 /// <param name="Message">問題の内容。</param>
 internal readonly record struct ConfigurationProblem(int Line, string Message);
 
-/// <summary> <c>.shaderlyn.yaml</c> の内容。</summary>
+/// <summary><c>.shaderlyn.yaml</c> の内容。</summary>
 /// <remarks>
 /// <para>
 /// この型は解析の実行時設定 (<c>AnalyzerOptions</c> や <c>SemanticsOptions</c>) とは別物である。
@@ -53,7 +53,7 @@ internal sealed record ShaderlynConfiguration
     /// <summary>Unity Editor のデータフォルダー (<c>unity: editor</c>)。設定ファイルからの相対で解決済み。</summary>
     public string? UnityEditorPath { get; init; }
 
-    /// <summary> <c>--unity-generate</c> で書き出したフォルダー (<c>unity: generated</c>)。設定ファイルからの相対で解決済み。</summary>
+    /// <summary><c>--unity-generate</c> で書き出したフォルダー (<c>unity: generated</c>)。設定ファイルからの相対で解決済み。</summary>
     /// <remarks>
     /// プロジェクトの <c>Library/PackageCache</c> と、プロジェクトと同じバージョンの Unity Editor が見つからないとき、代わりにここから読む
     /// (GitHub のホストランナーなど)。見つかれば本物を読む。

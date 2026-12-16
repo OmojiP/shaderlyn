@@ -10,7 +10,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> HLSL 単体ファイル (<c>.compute</c> など) の解析の検証。</summary>
+/// <summary>HLSL 単体ファイル (<c>.compute</c> など) の解析の検証。</summary>
 public sealed class ComputeShaderTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -45,7 +45,7 @@ public sealed class ComputeShaderTests : IDisposable
         return (output.ToString(), error.ToString());
     }
 
-    /// <summary> <c>.compute</c> を ShaderLab として読まないことを検証する。</summary>
+    /// <summary><c>.compute</c> を ShaderLab として読まないことを検証する。</summary>
     /// <remarks>
     /// これがこの機能を作った理由である。
     /// 以前は正しい <c>.compute</c> に「ファイルの先頭に 'Shader' 以外の記述があります」
@@ -84,7 +84,7 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.Contains("1 ファイルを解析", output, StringComparison.Ordinal);
     }
 
-    /// <summary> <c>#pragma kernel</c> が指す関数が無ければ報告することを検証する。</summary>
+    /// <summary><c>#pragma kernel</c> が指す関数が無ければ報告することを検証する。</summary>
     /// <remarks>埋め込み HLSL と同じ道を通っているので、HLSL のルールがそのまま働く。</remarks>
     [Fact]
     public async Task 存在しないカーネルを報告する()
@@ -106,7 +106,7 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.Contains("CSMain", output, StringComparison.Ordinal);
     }
 
-    /// <summary> <c>#pragma kernel</c> が並べたマクロが効くことを検証する。</summary>
+    /// <summary><c>#pragma kernel</c> が並べたマクロが効くことを検証する。</summary>
     /// <remarks>
     /// これを読まないと、Unity 同梱の <c>.compute</c> が誤検出だらけになる。
     /// 実測では 192 件に対して 123 件の「エントリポイントが見つかりません」が出た。

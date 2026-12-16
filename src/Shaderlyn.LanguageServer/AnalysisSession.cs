@@ -22,7 +22,7 @@ internal enum AnalysisDepth
     Full,
 }
 
-/// <summary> 1 つのワークスペースに対する解析の設定を保持する。</summary>
+/// <summary>1 つのワークスペースに対する解析の設定を保持する。</summary>
 /// <remarks>
 /// <para>
 /// 2 つの実行器を持ち分けるのがこの型の要点である。
@@ -414,7 +414,7 @@ internal sealed class AnalysisSession
                 : throw new InvalidOperationException("引数の解析に失敗しました。");
     }
 
-    /// <summary> Unity プロジェクトのルートを探す。</summary>
+    /// <summary>Unity プロジェクトのルートを探す。</summary>
     /// <param name="startDirectory">探索を始めるフォルダー。</param>
     /// <returns>見つかったルート。無い場合は <see langword="null"/>。</returns>
     private static string? FindUnityProject(string? startDirectory)

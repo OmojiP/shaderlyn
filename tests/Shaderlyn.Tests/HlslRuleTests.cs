@@ -9,7 +9,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> HLSL のコードを対象にするルールの検証。</summary>
+/// <summary>HLSL のコードを対象にするルールの検証。</summary>
 public sealed class HlslRuleTests
 {
     private const string UrpCorePath = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
@@ -508,7 +508,7 @@ public sealed class HlslRuleTests
         Assert.Empty(diagnostics.Where(d => d.Id is "CF0201" or "CF0202"));
     }
 
-    /// <summary> <c>#if _A</c> の形もシンボルとして扱うことを検証する。</summary>
+    /// <summary><c>#if _A</c> の形もシンボルとして扱うことを検証する。</summary>
     /// <param name="directive">条件の書き方。</param>
     /// <remarks>
     /// Unity は有効なシンボルを値 1 のマクロとして定義するため、
@@ -1521,7 +1521,7 @@ public sealed class HlslRuleTests
         Assert.Contains("float2", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary> for の初期化の変数は、ループの後でも囲む波括弧の中で見えることを検証する。</summary>
+    /// <summary>for の初期化の変数は、ループの後でも囲む波括弧の中で見えることを検証する。</summary>
     /// <remarks> Unity (fxc) はこの読み方で通す。同じ波括弧の前の同じ名前より優先する (警告 X3078)。</remarks>
     [Fact]
     public void ループの初期化の変数はループの後でも見える()
@@ -2101,7 +2101,7 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0103"), Describe(diagnostics));
     }
 
-    /// <summary> <c>#elif</c> や別々の <c>#ifdef</c> で 3 通りに書き分けたマクロでも、使う文を定義ごとに複製して条件を追うことを検証する。</summary>
+    /// <summary><c>#elif</c> や別々の <c>#ifdef</c> で 3 通りに書き分けたマクロでも、使う文を定義ごとに複製して条件を追うことを検証する。</summary>
     /// <remarks>
     /// <c>if</c> の本体が、構成によってブロックにも文にもなる形である。
     /// 以前は <c>#elif</c> のシンボルを構成ごとの展開に回し、木の対応が取れずに CF0103 になっていた。
@@ -2171,7 +2171,7 @@ public sealed class HlslRuleTests
         Assert.Contains("構成：!_A のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary> <c>#undef</c> してから定義し直したマクロも、使う文を定義ごとに複製することを検証する。</summary>
+    /// <summary><c>#undef</c> してから定義し直したマクロも、使う文を定義ごとに複製することを検証する。</summary>
     /// <remarks>
     /// <c>#undef</c> は、それまでの定義の条件を縮める (常に → <c>!_A</c>)。
     /// 以前は <c>#undef</c> された名前を覚えるのをやめていたので、構成ごとに展開して CF0103 になっていた。
@@ -2267,7 +2267,7 @@ public sealed class HlslRuleTests
         Assert.Contains("(_A のとき)", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary> 1 つの文で条件で中身の変わるマクロを 2 つ使っても、定義の組み合わせごとに複製することを検証する。</summary>
+    /// <summary>1 つの文で条件で中身の変わるマクロを 2 つ使っても、定義の組み合わせごとに複製することを検証する。</summary>
     /// <remarks>以前は 1 つだけを複製し、もう一方は構成ごとに展開していた。名前と数値のように同じ位置が別の種類の式になると、木の対応が取れず CF0103 になっていた。</remarks>
     [Fact]
     public void 一つの文で二つのマクロを使っても組み合わせごとに複製する()
@@ -3767,7 +3767,7 @@ public sealed class HlslRuleTests
         Assert.True(Has(diagnostics, "CF0312") == reported, Describe(diagnostics));
     }
 
-    /// <summary> typedef の別名を、元の型として読むことを検証する。</summary>
+    /// <summary>typedef の別名を、元の型として読むことを検証する。</summary>
     /// <remarks>typedef は Unity でも使える。別名は分からない型になり、その式の検査を見送っていた。</remarks>
     [Theory]
     [InlineData("V2 b = 0;", "b.y", false)]
@@ -4412,7 +4412,7 @@ public sealed class HlslRuleTests
         Assert.True(diagnostics.Count(d => d.Id == "CF0314") <= 1, Describe(diagnostics));
     }
 
-    /// <summary> for の初期化の変数を、囲む波括弧の宣言として突き合わせることを検証する。</summary>
+    /// <summary>for の初期化の変数を、囲む波括弧の宣言として突き合わせることを検証する。</summary>
     /// <remarks> fxc で確かめた。ループの後で同じ名前を宣言すると X3003。初期化の変数のほうが後なら、前の宣言より優先する旨の警告 (X3078) で済む。</remarks>
     [Theory]
     [InlineData("for (int i = 0; i < 2; i++) { } float i = 1; return i;", true)]
@@ -4561,7 +4561,7 @@ public sealed class HlslRuleTests
         Assert.False(Has(diagnostics, "CF0313"), Describe(diagnostics));
     }
 
-    /// <summary> <c>class</c> / <c>interface</c> を使ったシェーダーで、解釈できないことを報告することを検証する。</summary>
+    /// <summary><c>class</c> / <c>interface</c> を使ったシェーダーで、解釈できないことを報告することを検証する。</summary>
     /// <remarks>
     /// この変更の前は、診断が 1 件も出なかった。
     /// 宣言は「<c>interface</c> 型の変数」として取り込まれ、

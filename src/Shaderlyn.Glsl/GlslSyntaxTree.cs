@@ -8,7 +8,7 @@ using Shaderlyn.Glsl.Parsing;
 
 namespace Shaderlyn.Glsl;
 
-/// <summary> GLSL のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
+/// <summary>GLSL のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
 /// <remarks>単位 P2 の試作。共通の構文木と共通の構文解析器で GLSL を読めるかを確認するためにある。</remarks>
 internal static class GlslSyntaxTree
 {

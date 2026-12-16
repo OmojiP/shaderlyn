@@ -69,7 +69,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// <summary>GLSL の関数の宣言だけ (プロトタイプ) の形の頭に付ける印。変数とだけぶつかる。</summary>
     private const string PrototypePrefix = "<prototype>";
 
-    /// <summary> GLSL のブロックの名前の形の頭に付ける印。後ろに記憶域 (uniform など) を付ける。ブロックの名前どうしは、記憶域が同じときだけぶつかる (SameName)。</summary>
+    /// <summary>GLSL のブロックの名前の形の頭に付ける印。後ろに記憶域 (uniform など) を付ける。ブロックの名前どうしは、記憶域が同じときだけぶつかる (SameName)。</summary>
     private const string BlockPrefix = "<block>";
 
     /// <summary>シンボルを有効にして展開した木 (バリアント) で見つかった宣言。</summary>

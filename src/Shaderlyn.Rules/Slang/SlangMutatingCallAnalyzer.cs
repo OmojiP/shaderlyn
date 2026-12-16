@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、書き換えられない値への <c>[mutating]</c> のメソッドの呼び出しを検査する (SG0309)。</summary>
+/// <summary>Slang の、書き換えられない値への <c>[mutating]</c> のメソッドの呼び出しを検査する (SG0309)。</summary>
 /// <remarks>
 /// 非 <c>[mutating]</c> メソッドの暗黙の <c>this</c>、uniform や定数バッファーの値、コピーできない型の <c>in</c> 引数を対象にする。
 /// コピー可能な <c>in</c> 引数は slangc で警告に留まるため除く。

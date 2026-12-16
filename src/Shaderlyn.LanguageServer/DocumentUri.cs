@@ -1,6 +1,6 @@
 namespace Shaderlyn.LanguageServer;
 
-/// <summary> LSP の URI とファイルパスを相互に変換する。</summary>
+/// <summary>LSP の URI とファイルパスを相互に変換する。</summary>
 /// <remarks>
 /// VS Code の <c>file:///c%3A/...</c> と .NET の <c>file:///c:/...</c> は同じパスを指すが、エディターは別の URI として扱う。
 /// 定義への移動で別タブが開くのを防ぐため、ドライブ文字の表現をそろえる。
@@ -10,7 +10,7 @@ internal static class DocumentUri
     /// <summary>ドライブ文字のコロンを符号化した形。</summary>
     private const string EncodedDriveColon = "%3A";
 
-    /// <summary> URI をファイルパスへ変換する。</summary>
+    /// <summary>URI をファイルパスへ変換する。</summary>
     /// <param name="uri">LSP の URI。</param>
     /// <returns>ファイルパス。変換できない場合は <see langword="null"/>。</returns>
     /// <remarks>

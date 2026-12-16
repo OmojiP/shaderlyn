@@ -292,7 +292,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return names.ToImmutable();
     }
 
-    /// <summary> Unity がそのままコンパイルする単位 (<c>.shader</c> のパスか <c>.compute</c> のカーネル) かを判定する。</summary>
+    /// <summary>Unity がそのままコンパイルする単位 (<c>.shader</c> のパスか <c>.compute</c> のカーネル) かを判定する。</summary>
     /// <param name="unit">コンパイル単位。</param>
     /// <param name="filePath">解析しているファイルのパス。</param>
     /// <param name="isCompute">コンピュートシェーダーなら <see langword="true"/>。</param>
@@ -305,7 +305,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return isCompute || unit.Data is UnityProgramBlock { Block: not null };
     }
 
-    /// <summary> <c>#pragma surface 関数 照明モデル</c> から照明モデルの名前を読む。</summary>
+    /// <summary><c>#pragma surface 関数 照明モデル</c> から照明モデルの名前を読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>照明モデルの名前。サーフェスシェーダーでなければ <see langword="null"/>。</returns>
     private static string? ReadSurfaceLighting(ImmutableArray<ShaderSyntaxToken> tokens)
@@ -379,7 +379,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             : null;
     }
 
-    /// <summary> <c>#pragma target</c> から、Unity が定義する <c>SHADER_TARGET</c> の値を読む。</summary>
+    /// <summary><c>#pragma target</c> から、Unity が定義する <c>SHADER_TARGET</c> の値を読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>
     /// <c>SHADER_TARGET</c> の値 (<c>#pragma target 3.5</c> なら <c>35</c>)。

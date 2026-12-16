@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> GLSL の組み込みの関数と変数の表 (<see cref="GlslBuiltins"/>) の検証。</summary>
+/// <summary>GLSL の組み込みの関数と変数の表 (<see cref="GlslBuiltins"/>) の検証。</summary>
 /// <remarks>
 /// <para>
 /// 表は glslang の <c>--dump-builtin-symbols</c> から作る (<c>tools/glsl/builtins.mjs</c>)。

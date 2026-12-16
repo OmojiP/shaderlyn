@@ -151,7 +151,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
         Assert.Equal(editor, AnalysisSettings.EnvironmentForOpenedFile(extension, collected, environmentChosen: true) ?? environment);
     }
 
-    /// <summary> <see cref="ShaderRuleVerifier"/> は、CLI でファイルを直接指定したときと同じ環境で解析する。表に無い拡張子でも同じになる。</summary>
+    /// <summary><see cref="ShaderRuleVerifier"/> は、CLI でファイルを直接指定したときと同じ環境で解析する。表に無い拡張子でも同じになる。</summary>
     [Theory]
     [InlineData(".txt")]
     [InlineData(".USF")]

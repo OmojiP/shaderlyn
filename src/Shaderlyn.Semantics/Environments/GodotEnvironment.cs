@@ -8,7 +8,7 @@ using Shaderlyn.Godot;
 
 namespace Shaderlyn.Semantics.Environments;
 
-/// <summary> Godot シェーダー言語の環境。1 ファイルを 1 つの単位にする。</summary>
+/// <summary>Godot シェーダー言語の環境。1 ファイルを 1 つの単位にする。</summary>
 /// <remarks>
 /// <para>
 /// シェーダーの種類はファイルの <c>shader_type</c> で決まる (<see cref="GodotLanguageOptions.ShaderType"/>)。組み込みの変数は種類で変わる (<see cref="Symbols.GodotTypeSystem"/>)。

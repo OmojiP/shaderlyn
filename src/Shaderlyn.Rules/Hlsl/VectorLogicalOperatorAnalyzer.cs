@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary> HLSL 2021 で、ベクトルや行列に <c>&amp;&amp;</c> / <c>||</c> / <c>?:</c> を使っている式を報告する (HL0349)。</summary>
+/// <summary>HLSL 2021 で、ベクトルや行列に <c>&amp;&amp;</c> / <c>||</c> / <c>?:</c> を使っている式を報告する (HL0349)。</summary>
 /// <remarks>
 /// DXC 1.8 で確認した HLSL 2021 の短絡評価に基づく。
 /// 到達する全ターゲットが DXC の HLSL 2021 の場合だけ報告する。

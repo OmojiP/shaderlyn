@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> NuGet で配るライブラリの公開 API を、記録した一覧 (PublicApi.txt) と照合する。</summary>
+/// <summary>NuGet で配るライブラリの公開 API を、記録した一覧 (PublicApi.txt) と照合する。</summary>
 /// <remarks>
 /// <para>
 /// 公開した型とメンバーは、利用者のコードが触れる約束になる。

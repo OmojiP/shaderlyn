@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary> template の関数と同じ名前を持つ関数 1 つの、戻り値の型の決まり方 (HLSL 2021)。</summary>
+/// <summary>template の関数と同じ名前を持つ関数 1 つの、戻り値の型の決まり方 (HLSL 2021)。</summary>
 /// <param name="Declaration">関数の宣言。</param>
 /// <param name="TypeParameters">型引数の名前。template でない関数では空。</param>
 /// <param name="ReturnType">戻り値の型名。型引数を含む型 (<c>vector&lt;T, 3&gt;</c>) で決められなければ <see langword="null"/>。</param>

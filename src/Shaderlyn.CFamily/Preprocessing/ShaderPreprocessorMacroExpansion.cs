@@ -614,7 +614,7 @@ internal sealed partial class ShaderPreprocessor
         return length;
     }
 
-    /// <summary> 2 つのトークン列を連結する。境界の 2 トークンは 1 つのトークンへ融合する。</summary>
+    /// <summary>2 つのトークン列を連結する。境界の 2 トークンは 1 つのトークンへ融合する。</summary>
     /// <param name="left">左側のトークン列。</param>
     /// <param name="right">右側のトークン列。</param>
     /// <param name="callSite">呼び出し位置のトークン。</param>
@@ -937,7 +937,7 @@ internal sealed partial class ShaderPreprocessor
         return result.ToImmutable();
     }
 
-    /// <summary> <c>defined</c> とその被演算子を、展開せずにそのまま複写する。</summary>
+    /// <summary><c>defined</c> とその被演算子を、展開せずにそのまま複写する。</summary>
     /// <param name="tokens">対象のトークン列。</param>
     /// <param name="index"><c>defined</c> の位置。</param>
     /// <param name="result">複写先。</param>

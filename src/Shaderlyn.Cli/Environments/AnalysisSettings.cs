@@ -82,7 +82,7 @@ internal static class AnalysisSettings
     public static string? HlslEnvironmentFor(string extension)
         => HlslEnvironmentByExtension.TryGetValue(extension, out string? environment) ? environment : null;
 
-    /// <summary> CLI で、1 つのファイルを解析する環境を決める。</summary>
+    /// <summary>CLI で、1 つのファイルを解析する環境を決める。</summary>
     /// <param name="extension">拡張子。</param>
     /// <param name="configured">設定ファイル (とコマンドライン) で決まる環境の名前。設定ファイルの環境を作れなかったら <see langword="null"/>。</param>
     /// <param name="configuredExtensions">その環境がフォルダーから集める拡張子。</param>

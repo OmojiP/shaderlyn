@@ -79,7 +79,7 @@ internal abstract class ShaderParser
     /// <summary>二重角括弧の属性 (GLSL の <c>[[unroll]]</c>) を、読み飛ばさずに構文木に残すか。</summary>
     protected virtual bool KeepsDoubleBracketAttributes => false;
 
-    /// <summary> <c>discard</c> と同じ形で、語と <c>;</c> だけで書く文 (GLSL の <c>ignoreIntersectionEXT;</c>) の語かを判定する。既定は無い。</summary>
+    /// <summary><c>discard</c> と同じ形で、語と <c>;</c> だけで書く文 (GLSL の <c>ignoreIntersectionEXT;</c>) の語かを判定する。既定は無い。</summary>
     /// <param name="text">判定する語。</param>
     /// <returns>その文の語なら <see langword="true"/>。</returns>
     protected virtual bool IsLanguageJumpKeyword(string text) => false;
@@ -147,7 +147,7 @@ internal abstract class ShaderParser
     /// <returns>そうなら <see langword="true"/>。言語のバージョンに関わらず、式の中で型引数付きの呼び出しとして読む。</returns>
     protected virtual bool IsBuiltInTemplateTypeName(string name) => false;
 
-    /// <summary> 1 語ではない修飾 (GLSL の <c>layout(location = 0)</c> など) を、今の位置から読む。</summary>
+    /// <summary>1 語ではない修飾 (GLSL の <c>layout(location = 0)</c> など) を、今の位置から読む。</summary>
     /// <param name="modifiers">読んだトークンを足す先。</param>
     /// <returns>読んだら <see langword="true"/>。今の位置がそうでなければ <see langword="false"/> (何も読まない)。</returns>
     /// <remarks>宣言の前の修飾子の並びの中で、1 語の修飾子 (<see cref="IsDeclarationModifier"/>) と交互に尋ねる。</remarks>
@@ -231,7 +231,7 @@ internal abstract class ShaderParser
     /// <returns>読んだ式。その形でなければ <see langword="null"/> (位置を動かさない)。</returns>
     protected virtual ExpressionSyntax? TryParseLanguagePrimary() => null;
 
-    /// <summary> if・while などの条件の、言語に固有の形 (Slang の <c>if (let x = optional)</c>) を読む。</summary>
+    /// <summary>if・while などの条件の、言語に固有の形 (Slang の <c>if (let x = optional)</c>) を読む。</summary>
     /// <returns>読んだ条件。その形でなければ <see langword="null"/> (位置を動かさない)。</returns>
     protected virtual ExpressionSyntax? TryParseLanguageCondition() => null;
 
@@ -796,7 +796,7 @@ internal abstract class ShaderParser
         };
     }
 
-    /// <summary> HLSL 2021 の演算子の多重定義 (<c>Complex operator+(Complex other) { ... }</c>) を関数として解析する。</summary>
+    /// <summary>HLSL 2021 の演算子の多重定義 (<c>Complex operator+(Complex other) { ... }</c>) を関数として解析する。</summary>
     /// <param name="attributes">属性。</param>
     /// <param name="modifiers">修飾子。</param>
     /// <param name="returnType">戻り値の型。</param>
@@ -1803,7 +1803,7 @@ internal abstract class ShaderParser
         return new AttributeSyntax(openBracket, name, openParen, arguments.ToImmutable(), closeParen, closeBracket);
     }
 
-    /// <summary> <c>[[vk::binding(0, 0)]]</c> のような二重角括弧の注釈を読み飛ばす。</summary>
+    /// <summary><c>[[vk::binding(0, 0)]]</c> のような二重角括弧の注釈を読み飛ばす。</summary>
     /// <remarks>
     /// <para>
     /// 報告しない。 この注釈が指示するのはレジスタやディスクリプタの割り当てで、
@@ -2351,7 +2351,7 @@ internal abstract class ShaderParser
     /// <returns>解析した式。</returns>
     protected ExpressionSyntax ParseExpression() => ParseAssignment();
 
-    /// <summary> <c>while</c> と <c>for</c> の条件を解析する。GLSL では変数の宣言も書ける (<c>while (bool b = x &lt; 45)</c>)。</summary>
+    /// <summary><c>while</c> と <c>for</c> の条件を解析する。GLSL では変数の宣言も書ける (<c>while (bool b = x &lt; 45)</c>)。</summary>
     /// <returns>解析した式。宣言なら <see cref="ConditionDeclarationExpressionSyntax"/>。</returns>
     private ExpressionSyntax ParseCondition()
     {

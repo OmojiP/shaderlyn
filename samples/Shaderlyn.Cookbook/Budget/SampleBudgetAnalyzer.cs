@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary> 1 つのコードブロックでのテクスチャサンプリングの回数を制限する。</summary>
+/// <summary>1 つのコードブロックでのテクスチャサンプリングの回数を制限する。</summary>
 /// <remarks>
 /// <para>
 /// サンプリングは 2 つの形で現れる。

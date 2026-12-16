@@ -3155,7 +3155,7 @@ internal sealed partial class ShaderPreprocessor
     // #pragma
     // --------------------------------------------------------------------
 
-    /// <summary> <c>#pragma</c> を記録する。</summary>
+    /// <summary><c>#pragma</c> を記録する。</summary>
     /// <remarks>内容は解釈せずそのまま保持する。<c>#pragma vertex</c> や <c>#pragma multi_compile</c> はルールが必要とするため、読み飛ばしてはならない。</remarks>
     private void ProcessPragma()
     {
@@ -3175,7 +3175,7 @@ internal sealed partial class ShaderPreprocessor
     /// <summary><c>#pragma once</c> を書いたファイルの印の名前に付ける前置き。識別子には書けない形にする。</summary>
     private const string OnceMarkerPrefix = "#pragma once:";
 
-    /// <summary> <c>#pragma once</c> を書いたファイルを、2 度目からは取り込まないものとして覚える。</summary>
+    /// <summary><c>#pragma once</c> を書いたファイルを、2 度目からは取り込まないものとして覚える。</summary>
     /// <param name="onceToken"><c>once</c> のトークン。</param>
     /// <remarks>
     /// 取り込み済みの状態をキャッシュの照合に含めるため、印はマクロ名として使用できない名前でマクロ表に置く。
@@ -3192,7 +3192,7 @@ internal sealed partial class ShaderPreprocessor
     /// <returns>取り込み済みなら <see langword="true"/>。</returns>
     private bool IsIncludedOnce(string filePath) => _macros.ContainsKey(OnceMarkerPrefix + filePath);
 
-    /// <summary> <c>#line</c> の形を検査する。行番号は付け替えない。</summary>
+    /// <summary><c>#line</c> の形を検査する。行番号は付け替えない。</summary>
     /// <param name="directiveToken">指令名のトークン。</param>
     /// <param name="line">指令の行のトークン。</param>
     /// <remarks>

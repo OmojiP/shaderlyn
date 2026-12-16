@@ -3,7 +3,7 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary> ShaderLab 単体で検査できるルールの定義。</summary>
+/// <summary>ShaderLab 単体で検査できるルールの定義。</summary>
 /// <remarks> HLSL 側の情報を必要とするルール (プロパティと uniform の対応など) はここには含まれない。それらは意味解析層が入る M3 以降で追加する。</remarks>
 internal static class ShaderLabRuleDescriptors
 {

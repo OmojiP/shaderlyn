@@ -155,7 +155,7 @@ internal sealed class SuppressionLookup
         }
     }
 
-    /// <summary> 1 行から抑制コメントを読み取る。</summary>
+    /// <summary>1 行から抑制コメントを読み取る。</summary>
     /// <param name="content">行の内容。</param>
     /// <param name="kind">読み取った指示の種類。</param>
     /// <param name="ruleIds">読み取ったルール ID。</param>

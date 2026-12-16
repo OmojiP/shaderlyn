@@ -11,7 +11,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> 2 つの構成で組み立てた構文木を突き合わせる検証。</summary>
+/// <summary>2 つの構成で組み立てた構文木を突き合わせる検証。</summary>
 /// <remarks>ここで求めた条件が、この先のすべての判断の前提になる。条件を取り違えても解析は最後まで走り、誤った前提で指摘が出るだけになるので、実物の形で確かめる。</remarks>
 public sealed class ConditionalMergeTests
 {
@@ -21,7 +21,7 @@ public sealed class ConditionalMergeTests
     private const string UrpCorePath =
         "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    /// <summary> 2 つの構成でブロックを解析し、突き合わせる。</summary>
+    /// <summary>2 つの構成でブロックを解析し、突き合わせる。</summary>
     /// <param name="body">HLSLPROGRAM の中身。</param>
     /// <param name="keyword">有効にするシンボル。</param>
     /// <param name="files">取り込めるファイル (URP の Core.hlsl のほか)。</param>

@@ -529,7 +529,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return _terms.Length == 1 ? terms.First() : string.Join(" || ", terms.Select(t => $"({t})"));
     }
 
-    /// <summary> 2 つの項を論理積で 1 つにする。</summary>
+    /// <summary>2 つの項を論理積で 1 つにする。</summary>
     /// <param name="left">左の項。</param>
     /// <param name="right">右の項。</param>
     /// <param name="merged">組み立てた項。</param>
@@ -756,7 +756,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         }
     }
 
-    /// <summary> 1 つのシンボルの真偽だけが違う項を見つけて、そのシンボルを落とした項にまとめる。</summary>
+    /// <summary>1 つのシンボルの真偽だけが違う項を見つけて、そのシンボルを落とした項にまとめる。</summary>
     /// <param name="terms">対象の項。</param>
     /// <param name="combined">まとめた結果。まとめられなかった場合は <see langword="null"/>。</param>
     /// <returns>1 組でもまとめられれば <see langword="true"/>。</returns>
@@ -792,7 +792,7 @@ public readonly struct SymbolCondition : IEquatable<SymbolCondition>
         return false;
     }
 
-    /// <summary> 2 つの項が 1 つのシンボルの真偽だけで違うなら、そのシンボルを落とした項を返す。</summary>
+    /// <summary>2 つの項が 1 つのシンボルの真偽だけで違うなら、そのシンボルを落とした項を返す。</summary>
     /// <param name="left">片方の項。</param>
     /// <param name="right">もう片方の項。</param>
     /// <param name="reduced">落とした結果の項。</param>

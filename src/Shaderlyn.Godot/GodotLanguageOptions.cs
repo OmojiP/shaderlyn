@@ -5,7 +5,7 @@ using Shaderlyn.Godot.Parsing;
 
 namespace Shaderlyn.Godot;
 
-/// <summary> Godot シェーダー言語の設定 (<see cref="PreprocessorOptions.Language"/>)。</summary>
+/// <summary>Godot シェーダー言語の設定 (<see cref="PreprocessorOptions.Language"/>)。</summary>
 /// <param name="ShaderType">シェーダーの種類 (<c>shader_type spatial;</c> の <c>spatial</c>)。分からなければ <see langword="null"/> (取り込まれる断片など)。</param>
 internal sealed record GodotLanguageOptions(string? ShaderType = null) : ShaderLanguageOptions
 {

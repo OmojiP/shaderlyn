@@ -50,7 +50,7 @@ public enum ShaderPropertyKind
     Any,
 }
 
-/// <summary> ShaderLab のプロパティ型名を <see cref="ShaderPropertyKind"/> へ変換する。</summary>
+/// <summary>ShaderLab のプロパティ型名を <see cref="ShaderPropertyKind"/> へ変換する。</summary>
 internal static class ShaderPropertyKinds
 {
     /// <summary>型名から種別を求める。</summary>

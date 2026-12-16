@@ -202,7 +202,7 @@ public sealed class UnityShaderModel
         return properties.ToImmutable();
     }
 
-    /// <summary> ShaderLab の側からプロパティを参照している名前を集める。</summary>
+    /// <summary>ShaderLab の側からプロパティを参照している名前を集める。</summary>
     /// <param name="tree">ShaderLab の構文木。</param>
     /// <returns>参照されている名前。</returns>
     /// <remarks> <c>Cull [_Cull]</c> のように、プロパティをレンダーステートの値として使う記法がある。</remarks>

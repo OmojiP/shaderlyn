@@ -1108,7 +1108,7 @@ internal sealed partial class ShaderPreprocessor
     /// <param name="output">書き換えたトークンを足す先。</param>
     /// <param name="copies">これまでに並べた単位の数 (条件の組の数)。上限と比較する。</param>
     /// <param name="selections">処理した並べない領域の、通った分岐。その領域は巻き上げず、通った分岐だけを残す。</param>
-    /// <param name="pairing">ブロック内で、同じ条件の後続領域に同じ分岐を選ぶか。呼び出し側が複製の括弧の釣り合いを確認する。</param>
+    /// <param name="pairing">同じ条件の後続領域に同じ分岐を選ぶか。分岐ごとの括弧の釣り合いは求めず、呼び出し側が複製した単位で確認する。</param>
     /// <param name="headerFrom">最初の領域を探し始める位置 (<see cref="FindHeaderRegion"/>)。</param>
     /// <param name="context">
     /// 外側で選んだ分岐の条件。指定すると、どの構成でも成り立たない組の分岐は中身を並べない。

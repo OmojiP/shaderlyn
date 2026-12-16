@@ -4,7 +4,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Wgsl;
 
-/// <summary> WGSL の設定 (<see cref="PreprocessorOptions.Language"/>)。WGSL にプリプロセッサは無いので、字句を読むためだけに使う。</summary>
+/// <summary>WGSL の設定 (<see cref="PreprocessorOptions.Language"/>)。WGSL にプリプロセッサは無いので、字句を読むためだけに使う。</summary>
 internal sealed record WgslLanguageOptions : ShaderLanguageOptions
 {
     /// <summary>既定の設定。</summary>

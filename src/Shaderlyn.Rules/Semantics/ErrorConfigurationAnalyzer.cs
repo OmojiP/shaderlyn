@@ -66,7 +66,7 @@ internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
         int ErrorLine,
         Location Location);
 
-    /// <summary> <c>#error</c> に到達した構成ごとに、報告の内容を求める。同じ <c>#error</c> と同じ条件は 1 件にする。</summary>
+    /// <summary><c>#error</c> に到達した構成ごとに、報告の内容を求める。同じ <c>#error</c> と同じ条件は 1 件にする。</summary>
     /// <returns>報告の内容。</returns>
     /// <remarks>位置は、到達した <c>#error</c> がこのファイルにあればその行、無ければファイルの先頭である。</remarks>
     public static IEnumerable<ErrorConfigurationReport> Describe(ShaderCompilation compilation)

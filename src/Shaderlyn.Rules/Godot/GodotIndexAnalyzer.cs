@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary> Godot シェーダー言語の添字 (<c>a[i]</c>) を検査する (GD0307)。</summary>
+/// <summary>Godot シェーダー言語の添字 (<c>a[i]</c>) を検査する (GD0307)。</summary>
 /// <remarks>
 ///
 /// Godot 4.7.2 の <c>ShaderLanguage::_parse_expression</c> の添字の検査を写した。

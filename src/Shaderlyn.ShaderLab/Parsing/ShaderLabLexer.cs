@@ -4,7 +4,7 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.ShaderLab.Parsing;
 
-/// <summary> ShaderLab のソーステキストをトークン列へ分解する。</summary>
+/// <summary>ShaderLab のソーステキストをトークン列へ分解する。</summary>
 /// <remarks>
 /// <para>
 /// 字句解析は決して例外を投げない。

@@ -5,7 +5,7 @@ using Shaderlyn.Slang;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> Slang の構文解析の検証 (SG1)。</summary>
+/// <summary>Slang の構文解析の検証 (SG1)。</summary>
 /// <remarks>通る例は、slangc 2026.19 が誤りにしない書き方 (slang の例とテスト、SaschaWillems の Vulkan の例、Falcor にあるもの)。</remarks>
 public sealed class SlangSyntaxTests
 {

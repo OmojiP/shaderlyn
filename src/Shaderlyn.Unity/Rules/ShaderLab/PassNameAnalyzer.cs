@@ -17,7 +17,7 @@ internal sealed class PassNameAnalyzer : DiagnosticAnalyzer
     public override void Initialize(AnalysisContext context)
         => context.RegisterNodeAction<SubShaderSyntax>(AnalyzeSubShader);
 
-    /// <summary> SubShader 内の Pass 名を集めて重複を報告する。</summary>
+    /// <summary>SubShader 内の Pass 名を集めて重複を報告する。</summary>
     /// <remarks>
     /// <para>
     /// 重複の判定は SubShader 単位で行う。別の SubShader に同名の Pass があるのは正常であり、
@@ -60,7 +60,7 @@ internal sealed class PassNameAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary> Pass の <c>Name</c> 命令から名前のトークンを取り出す。</summary>
+    /// <summary>Pass の <c>Name</c> 命令から名前のトークンを取り出す。</summary>
     /// <param name="pass">対象の Pass。</param>
     /// <returns>名前のトークン。<c>Name</c> 命令が無い場合は <see langword="null"/>。</returns>
     private static SyntaxToken? FindPassNameToken(PassSyntax pass)

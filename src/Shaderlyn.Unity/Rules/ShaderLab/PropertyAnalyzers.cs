@@ -102,7 +102,7 @@ internal sealed class PropertyAttributeAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary> <c>Enum</c> 属性を検査する。</summary>
+    /// <summary><c>Enum</c> 属性を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="attribute">検査する属性。</param>
     /// <param name="argumentCount">引数の個数。</param>

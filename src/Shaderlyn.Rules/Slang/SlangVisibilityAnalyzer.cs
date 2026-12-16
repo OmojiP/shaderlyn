@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の private のメンバーと、別のモジュールの public でない宣言の使い方を検査する (SG0401)。</summary>
+/// <summary>Slang の private のメンバーと、別のモジュールの public でない宣言の使い方を検査する (SG0401)。</summary>
 /// <remarks>
 /// <para>
 /// 構造体の <c>private</c> のフィールドとメソッドは、その構造体の中 (中に定義した構造体を含む) でだけ使える

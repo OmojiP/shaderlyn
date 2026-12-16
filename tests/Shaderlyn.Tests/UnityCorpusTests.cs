@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> Unity が同梱している実際のシェーダーコードに対する堅牢性の検証。</summary>
+/// <summary>Unity が同梱している実際のシェーダーコードに対する堅牢性の検証。</summary>
 /// <remarks>
 /// <para>
 /// 自分で書いた fixture は、無意識のうちに自分の実装が扱える範囲に収まってしまう。
@@ -1013,7 +1013,7 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
     private static readonly ImmutableHashSet<string> ShaderWideRules =
         ["SL1001", "SL1004", "CF0201", "CF0202", "CF0101", "CF0102", "SL1041"];
 
-    /// <summary> Pass やカーネルを 1 つずつに分けて解析しても、Pass ごとに判定するルールの指摘が変わらないことを確かめる。</summary>
+    /// <summary>Pass やカーネルを 1 つずつに分けて解析しても、Pass ごとに判定するルールの指摘が変わらないことを確かめる。</summary>
     /// <remarks>
     /// <para>
     /// 別々にコンパイルされるコードを同じものと見なしていないかを測る。

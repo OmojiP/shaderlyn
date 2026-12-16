@@ -482,7 +482,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
                 : null;
         }
 
-        /// <summary> Godot が名前を読んだときに書き込みと見なす形か (名前、か配列の varying の <c>v[i]</c> のすぐ後ろが代入の演算子)。</summary>
+        /// <summary>Godot が名前を読んだときに書き込みと見なす形か (名前、か配列の varying の <c>v[i]</c> のすぐ後ろが代入の演算子)。</summary>
         private static bool IsDirectTarget(ExpressionSyntax expression)
         {
             ExpressionSyntax target = expression.Parent is ElementAccessExpressionSyntax element && element.Target == expression ? element : expression;

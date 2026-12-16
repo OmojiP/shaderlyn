@@ -177,7 +177,7 @@ internal static partial class AnalysisInspector
 
     /// <summary>構成ごとの展開 1 件を、有効にしたシンボルで表す。</summary>
     /// <param name="variant">対象のバリアント。</param>
-    /// <returns> 1 つなら <c>_A</c>、論理積の組なら <c>_A+_B</c>、互いに関係しないシンボルを 1 回にまとめた展開なら <c>{_A,_B}</c>。</returns>
+    /// <returns>1 つなら <c>_A</c>、論理積の組なら <c>_A+_B</c>、互いに関係しないシンボルを 1 回にまとめた展開なら <c>{_A,_B}</c>。</returns>
     private static string DescribeConfiguration(AnalyzedProgram variant)
         => variant.IsPacked
             ? "{" + string.Join(",", variant.EnabledSymbols) + "}"

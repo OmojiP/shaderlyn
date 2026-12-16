@@ -280,7 +280,7 @@ public sealed class ConfigurationLoaderTests
         Assert.NotNull(configuration.UnityEditorPath);
     }
 
-    /// <summary> v0.1 の書き方 (節の外の profile) も読み、unity: の下へ移すよう伝えることを検証する。</summary>
+    /// <summary>v0.1 の書き方 (節の外の profile) も読み、unity: の下へ移すよう伝えることを検証する。</summary>
     [Fact]
     public void 節の外のprofileも警告して読む()
     {

@@ -177,7 +177,7 @@ internal sealed class AnalysisRunner
         return AnalysisResult.Merge(perFile, analyzedCount);
     }
 
-    /// <summary> 1 ファイルを解析する。</summary>
+    /// <summary>1 ファイルを解析する。</summary>
     /// <param name="filePath">解析対象のファイルパス。</param>
     /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>検出した診断と、実際に解析できたかどうか。読み込みに失敗した場合は解析できなかったものとして数え、読み込み失敗を表す診断 1 件を返す。</returns>

@@ -7,7 +7,7 @@ using Shaderlyn.Godot;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary> Godot シェーダー言語の型システム。</summary>
+/// <summary>Godot シェーダー言語の型システム。</summary>
 /// <remarks>
 /// <para>
 /// Godot シェーダー言語の型と演算は GLSL ES 3.0 と同じで、暗黙の変換も無い (<c>float a = 1;</c> は誤り)。

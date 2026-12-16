@@ -573,7 +573,7 @@ public sealed partial class ExpressionTypeBinder
                && functions.TryGetValue(functionName, out overloads);
     }
 
-    /// <summary> template の関数と、それと同じ名前の関数の、戻り値の型の決まり方を集める (HLSL 2021)。</summary>
+    /// <summary>template の関数と、それと同じ名前の関数の、戻り値の型の決まり方を集める (HLSL 2021)。</summary>
     /// <param name="declarations">トップレベルの宣言。</param>
     /// <returns>template の関数の名前から、その名前を持つ関数すべての戻り値の決まり方への対応。</returns>
     /// <remarks>

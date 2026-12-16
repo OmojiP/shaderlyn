@@ -278,7 +278,7 @@ internal static partial class AnalysisInspector
         return Shorten(builder.ToString());
     }
 
-    /// <summary> 2 つのトークンの間に空白が要るかを判定する。</summary>
+    /// <summary>2 つのトークンの間に空白が要るかを判定する。</summary>
     /// <param name="previous">前のトークンの種別。</param>
     /// <param name="current">後のトークンの種別。</param>
     /// <returns>空白が要る場合は <see langword="true"/>。</returns>

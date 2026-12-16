@@ -158,7 +158,7 @@ internal sealed class IncludePathAnalyzer : SemanticRuleAnalyzer
         return "ヘッダの場所を --include-path (設定ファイルは include-paths) に加えてください。";
     }
 
-    /// <summary> <c>#include</c> が利用者のファイルに書かれたものかを判定する。</summary>
+    /// <summary><c>#include</c> が利用者のファイルに書かれたものかを判定する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="include">判定する <c>#include</c>。</param>
     /// <returns>このファイルか、利用者が書いたヘッダに書かれたものであれば <see langword="true"/>。</returns>

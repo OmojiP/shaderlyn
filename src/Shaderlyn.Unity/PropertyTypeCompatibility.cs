@@ -2,7 +2,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Unity;
 
-/// <summary> ShaderLab のプロパティ型と HLSL の uniform の型が噛み合うかを判定する。</summary>
+/// <summary>ShaderLab のプロパティ型と HLSL の uniform の型が噛み合うかを判定する。</summary>
 /// <remarks>
 /// <para>
 /// 「合っている」ではなく「明らかに食い違っている」だけを判定する。

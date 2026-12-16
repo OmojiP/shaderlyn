@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> Slang の、構文の誤りのあるモジュールの <c>import</c> (SG0353) と、実験中のモジュールの <c>import</c> (SG0362) を検査する。</summary>
+/// <summary>Slang の、構文の誤りのあるモジュールの <c>import</c> (SG0353) と、実験中のモジュールの <c>import</c> (SG0362) を検査する。</summary>
 /// <remarks>
 /// slangc 2026.19 の E39999 に従い、推移的な依存先の構文エラーも <c>import</c> の位置に一件報告する。
 /// モジュール内の診断は、そのファイルを解析するときに報告する。

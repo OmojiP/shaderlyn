@@ -7,7 +7,7 @@ using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> docs/custom-rules/cookbook.md に載せたルールが動くことの検証。</summary>
+/// <summary>docs/custom-rules/cookbook.md に載せたルールが動くことの検証。</summary>
 /// <remarks>「出ること」と「正しいコードに出ないこと」を対で確かめる。手引きを写した人が最初に踏むのは誤検出であり、それは例のほうの責任である。</remarks>
 public sealed class CookbookTests
 {
@@ -173,7 +173,7 @@ public sealed class CookbookTests
         Assert.Equal("構成：_LOW_QUALITY のとき、関数 'ExpensiveCall' は使用できません。", diagnostic.GetMessage());
     }
 
-    /// <summary> <c>#ifdef</c> の外の呼び出しも、その構成で実行されるので報告する。その構成に無い呼び出し (<c>#ifndef</c> の中) は報告しない。</summary>
+    /// <summary><c>#ifdef</c> の外の呼び出しも、その構成で実行されるので報告する。その構成に無い呼び出し (<c>#ifndef</c> の中) は報告しない。</summary>
     [Fact]
     public void 条件の外の呼び出しもその構成のものとして報告する()
     {

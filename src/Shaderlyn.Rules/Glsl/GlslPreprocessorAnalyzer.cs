@@ -275,7 +275,7 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary> <c>#pragma optimize</c> / <c>#pragma debug</c> の形か。名前・<c>(</c>・1 つのトークン・<c>)</c> の 4 つである。</summary>
+    /// <summary><c>#pragma optimize</c> / <c>#pragma debug</c> の形か。名前・<c>(</c>・1 つのトークン・<c>)</c> の 4 つである。</summary>
     /// <param name="tokens">指令の名前の後ろのトークン。</param>
     /// <returns>形が合えば <see langword="true"/>。</returns>
     /// <remarks>括弧の中が <c>on</c> でも <c>off</c> でもないものは、glslang も誤りにしない (知らない <c>#pragma</c> と同じく無視する)。</remarks>

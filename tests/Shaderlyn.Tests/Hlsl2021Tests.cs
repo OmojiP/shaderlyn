@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> HLSL 2021 の構文を受け付ける環境での解析の検証。</summary>
+/// <summary>HLSL 2021 の構文を受け付ける環境での解析の検証。</summary>
 /// <remarks>
 /// <para>
 /// 既定のコンパイラ (FXC。Unity の既定のコンパイラ) は <c>template</c> / <c>enum</c> / 演算子の多重定義 / ビットフィールドを受け付けないので、
@@ -89,7 +89,7 @@ public sealed class Hlsl2021Tests
         Assert.Empty(diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning));
     }
 
-    /// <summary> HLSL 2021 / SM6 で正しく書いたコードに、警告やエラーを出さないことを検証する。</summary>
+    /// <summary>HLSL 2021 / SM6 で正しく書いたコードに、警告やエラーを出さないことを検証する。</summary>
     /// <param name="code">正しいコード。</param>
     [Theory]
     [InlineData("struct S { float x; float Get() { return x; } }; float4 main() : SV_Target { S s; s.x = 1; return s.Get(); }")]
@@ -134,7 +134,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains("a, b, f", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary> HLSL 2021 では for の初期化の変数をループの外で使えないことを検証する (DXC 1.8: use of undeclared identifier)。</summary>
+    /// <summary>HLSL 2021 では for の初期化の変数をループの外で使えないことを検証する (DXC 1.8: use of undeclared identifier)。</summary>
     [Fact]
     public void forの変数をループの外で使うと報告する()
     {
@@ -152,7 +152,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains("'i'", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary> HLSL 2021 ではベクトルと行列に &amp;&amp; / || / ?: を使えないことを検証する (HL0349)。行は DXC 1.8 がエラーにした式。</summary>
+    /// <summary>HLSL 2021 ではベクトルと行列に &amp;&amp; / || / ?: を使えないことを検証する (HL0349)。行は DXC 1.8 がエラーにした式。</summary>
     [Fact]
     public void ベクトルへの論理演算子と条件演算子を報告する()
     {
@@ -361,7 +361,7 @@ public sealed class Hlsl2021Tests
         Assert.DoesNotContain(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
     }
 
-    /// <summary> FXC と DXC 2021 より前では、for の変数をループの外で使う箇所を、2021 へ移せないと情報で伝えることを検証する (HL0354)。</summary>
+    /// <summary>FXC と DXC 2021 より前では、for の変数をループの外で使う箇所を、2021 へ移せないと情報で伝えることを検証する (HL0354)。</summary>
     /// <param name="compiler">コンパイラ。</param>
     [Theory]
     [InlineData(HlslCompiler.Fxc)]

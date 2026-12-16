@@ -6,7 +6,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary> <c>#pragma target</c> の下限を確かめる。</summary>
+/// <summary><c>#pragma target</c> の下限を確かめる。</summary>
 /// <remarks>
 /// <para>
 /// 書かれていないことも報告する。

@@ -42,7 +42,7 @@ internal readonly record struct WgslValue(WgslValueKind Kind, Int128 Integer, do
     };
 }
 
-/// <summary> WGSL の定数式 (<c>const</c> と数のリテラルだけでできた式) の値を求める。</summary>
+/// <summary>WGSL の定数式 (<c>const</c> と数のリテラルだけでできた式) の値を求める。</summary>
 /// <remarks>
 /// <para>
 /// 求めるのは、数と真偽値のスカラーの演算 (単項の <c>-</c> <c>!</c> <c>~</c>、二項の算術・ビット・シフト・比較・論理) と、<c>const</c> の名前、

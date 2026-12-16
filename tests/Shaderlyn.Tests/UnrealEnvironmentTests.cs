@@ -7,7 +7,7 @@ using Shaderlyn.Unreal;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> Unreal Engine の環境の検証。エンジン本体は使わず、同じ形のフォルダーを作って確かめる。</summary>
+/// <summary>Unreal Engine の環境の検証。エンジン本体は使わず、同じ形のフォルダーを作って確かめる。</summary>
 public sealed class UnrealEnvironmentTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -2534,7 +2534,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("1", defines["PROJECT_SUPPORTS_LUMEN"]);
     }
 
-    /// <summary> ini のコンソール変数を、エンジンの ini、プロジェクトの ini の順に読み、後のものを優先する。コンソール変数の節だけを読み、名前に点の無い設定の項目と配列の書き方は読まない。</summary>
+    /// <summary>ini のコンソール変数を、エンジンの ini、プロジェクトの ini の順に読み、後のものを優先する。コンソール変数の節だけを読み、名前に点の無い設定の項目と配列の書き方は読まない。</summary>
     [Fact]
     public void iniのコンソール変数を読む()
     {

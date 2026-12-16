@@ -69,7 +69,7 @@ public sealed record PreprocessorOptions
     /// <summary>条件付きのマクロ展開や文の途中の分岐を、文・宣言ごとに複製して残すか。</summary>
     /// <remarks>
     /// SuperC の条件の巻き上げを文・宣言に適用する (Gazzillo &amp; Grimm, PLDI 2012)。
-    /// ブロックを含まない候補を <see cref="ShaderLanguageOptions.IsCompleteUnits"/> で検証する。
+    /// 文の複製は <see cref="ShaderLanguageOptions.IsCompleteUnits"/> で検証する。ブロックや指令を含む関数・文は、単位全体を分岐に書き換えて複製する。
     /// <see cref="BothBranchSymbols"/> が空の場合は複製しない。この設定の既定値は無効で、意味解析では既定で有効。
     /// </remarks>
     public bool HoistConditionalMacros { get; init; }
@@ -91,7 +91,7 @@ public sealed record PreprocessorOptions
 
     /// <summary>取り込み先を切り替える分岐を、それぞれの条件のもとで同じトークン列に展開するか。</summary>
     /// <remarks>
-    /// 取り込み先のマクロ定義も条件付きで記録する。そのマクロがコードで展開される場合は、構成ごとの展開に切り替える。
+    /// 取り込み先のマクロ定義も条件付きで記録する。そのマクロを使用する文は定義ごとに複製し、複製できない場合は構成ごとの展開に切り替える。
     /// この設定の既定値は無効で、意味解析では既定で有効。
     /// </remarks>
     public bool MergeSwitchedIncludes { get; init; }

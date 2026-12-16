@@ -1581,10 +1581,10 @@ internal static class ConditionalRegionScanner
         return (brace, paren, bracket);
     }
 
-    /// <summary> <c>{</c> で始まる分岐を、ブロックの文として並べてよいかを判定する。</summary>
+    /// <summary><c>{</c> で始まる分岐を、ブロックの文として並べてよいかを判定する。</summary>
     /// <param name="tokens">走査するトークン列。</param>
     /// <param name="start"><c>#if</c> の行の次のトークンの位置。</param>
-    /// <returns> <c>#if</c> より前のコード (指令の行を除く) が無いか、<c>;</c> か <c>{</c> で終わっていれば <see langword="true"/>。</returns>
+    /// <returns><c>#if</c> より前のコード (指令の行を除く) が無いか、<c>;</c> か <c>{</c> で終わっていれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
     /// <c>)</c> や <c>else</c> の後なら、分岐は関数の本体か文の一部である。

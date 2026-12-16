@@ -168,7 +168,7 @@ internal sealed class CachedInclude
     public string Hash { get; set; } = string.Empty;
 }
 
-/// <summary> 1 ファイル分の解析結果。</summary>
+/// <summary>1 ファイル分の解析結果。</summary>
 internal sealed class CachedFile
 {
     /// <summary><see cref="AnalysisCacheDocument.Sources"/> の添字。</summary>

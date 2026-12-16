@@ -11,7 +11,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> HLSL 2021 の演算子の多重定義 (<c>operator+</c> など) を関数として読むことの検証 (U9c)。</summary>
+/// <summary>HLSL 2021 の演算子の多重定義 (<c>operator+</c> など) を関数として読むことの検証 (U9c)。</summary>
 /// <remarks>期待する結果は DXC (<c>-HV 2021</c>) で確かめた。演算子は構造体の中でだけ定義できる。</remarks>
 public sealed class Hlsl2021OperatorTests
 {

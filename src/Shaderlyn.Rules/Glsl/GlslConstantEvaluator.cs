@@ -33,7 +33,7 @@ internal enum GlslConstantKind
     Bool,
 }
 
-/// <summary> GLSL の定数の式の値を求める (glslang の定数の畳み込みのうち、スカラーのもの)。</summary>
+/// <summary>GLSL の定数の式の値を求める (glslang の定数の畳み込みのうち、スカラーのもの)。</summary>
 /// <remarks>
 /// <para>
 /// リテラル、<c>const</c> の変数 (初期値が定数のもの)、単項・二項・条件の演算子、スカラーの値の作成 (<c>int(x)</c>) を畳む。

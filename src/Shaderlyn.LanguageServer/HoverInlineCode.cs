@@ -16,7 +16,7 @@ namespace Shaderlyn.LanguageServer;
 /// </remarks>
 internal static class HoverInlineCode
 {
-    /// <summary> Markdown の中のコードブロックを、行内のコードに書き換える。</summary>
+    /// <summary>Markdown の中のコードブロックを、行内のコードに書き換える。</summary>
     /// <param name="markdown">ホバーの Markdown。</param>
     /// <returns>書き換えた Markdown。コードブロックが無ければ元のまま。</returns>
     public static string Convert(string markdown)

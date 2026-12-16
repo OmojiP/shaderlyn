@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary> Slang のインターフェイスの名前が <c>I</c> で始まっているかを検査する。</summary>
+/// <summary>Slang のインターフェイスの名前が <c>I</c> で始まっているかを検査する。</summary>
 /// <remarks>
 /// <para>
 /// Slang だけに当てる例である。 <c>interface</c> は HLSL (シェーダーモデル 5 の動的リンク) にもあるが、

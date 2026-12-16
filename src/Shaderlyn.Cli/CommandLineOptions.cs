@@ -18,7 +18,7 @@ internal enum OutputFormat
     /// <summary>GitHub Code Scanning へアップロードするための SARIF 2.1.0。</summary>
     Sarif,
 
-    /// <summary> GitHub Actions のワークフローコマンド形式。Code Scanning を有効化していないリポジトリでも、PR にインライン注釈が表示される。</summary>
+    /// <summary>GitHub Actions のワークフローコマンド形式。Code Scanning を有効化していないリポジトリでも、PR にインライン注釈が表示される。</summary>
     GitHub,
 }
 
@@ -132,7 +132,7 @@ internal sealed class CommandLineOptions
     /// <remarks>指定された場合、解析結果をベースラインとして出力する。既存の指摘を凍結して導入するための操作であり、このとき指摘があっても終了コードは 0 になる。</remarks>
     public string? WriteBaselinePath { get; private set; }
 
-    /// <summary> Unity プロジェクトのルートフォルダー。</summary>
+    /// <summary>Unity プロジェクトのルートフォルダー。</summary>
     /// <remarks>
     /// 利用者に明示的に指定してもらうものである。
     /// URP のシェーダーは <c>Packages/com.unity.render-pipelines.universal/...</c> の形で
@@ -144,7 +144,7 @@ internal sealed class CommandLineOptions
     /// </remarks>
     public string? UnityProjectPath { get; private set; }
 
-    /// <summary> Unity Editor のデータフォルダー。</summary>
+    /// <summary>Unity Editor のデータフォルダー。</summary>
     /// <remarks>
     /// Unity 同梱のヘッダ (<c>CGIncludes</c>) と、Editor に同梱された
     /// URP / HDRP のパッケージ (<c>BuiltInPackages</c>) はここから解決する。
@@ -178,7 +178,7 @@ internal sealed class CommandLineOptions
         UnityGeneratedDirectory ??= generatedDirectory;
     }
 
-    /// <summary> Unity だけの指定 (<c>--profile</c> / <c>--unity-project</c> / <c>--unity-editor</c>) を外す。</summary>
+    /// <summary>Unity だけの指定 (<c>--profile</c> / <c>--unity-project</c> / <c>--unity-editor</c>) を外す。</summary>
     /// <remarks>
     /// Unity 以外の環境で、Unity のプロジェクトのパスが探索パスに混ざらないようにする。
     /// CLI は外す前に指定を覚えておき、エラーにする (<see cref="EffectiveSettings.UnityOnlyCommandLineOptions"/>)。

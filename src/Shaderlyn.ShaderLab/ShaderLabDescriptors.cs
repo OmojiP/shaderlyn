@@ -2,7 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.ShaderLab;
 
-/// <summary> ShaderLab の字句・構文解析が報告するルール定義。</summary>
+/// <summary>ShaderLab の字句・構文解析が報告するルール定義。</summary>
 internal static class ShaderLabDescriptors
 {
     /// <summary>構文エラー。</summary>

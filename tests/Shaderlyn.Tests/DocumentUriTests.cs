@@ -2,7 +2,7 @@ using Shaderlyn.LanguageServer;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> LSP の URI とファイルパスの変換の検証。</summary>
+/// <summary>LSP の URI とファイルパスの変換の検証。</summary>
 /// <remarks>
 /// <para>
 /// 同じファイルを指す URI の書き方は 1 つではない。

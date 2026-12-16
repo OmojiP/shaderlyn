@@ -8,7 +8,7 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// <remarks>
 /// 各分岐の処理中はマクロ表をその分岐の定義に差し替え、終了時に復元する。
 /// マクロが波括弧を生成する場合があるため、単位の終端は展開後の括弧の対応で判定する。
-/// <c>#define</c> や <c>#include</c> など、条件分岐以外の指令を含む単位は再実行を避けるため複製しない。
+/// 単位の中の <c>#define</c>・<c>#error</c>・<c>#warning</c> は複製ごとに処理する。<c>#undef</c> や <c>#include</c> を含む単位は複製しない。
 /// </remarks>
 internal sealed partial class ShaderPreprocessor
 {

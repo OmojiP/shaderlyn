@@ -10,7 +10,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary> SRP Batcher との互換性を検査する (URP0001 / URP0002)。</summary>
+/// <summary>SRP Batcher との互換性を検査する (URP0001 / URP0002)。</summary>
 /// <remarks>
 /// <para>
 /// SRP Batcher は「マテリアルごとの値がすべて所定の定数バッファに収まっている」ことを前提に、

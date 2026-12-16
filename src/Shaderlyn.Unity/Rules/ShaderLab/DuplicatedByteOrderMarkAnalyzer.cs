@@ -6,7 +6,7 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary> .shader の先頭に重なった BOM を報告する (UN0002)。</summary>
+/// <summary>.shader の先頭に重なった BOM を報告する (UN0002)。</summary>
 /// <remarks>
 /// 1 つ目の BOM は読み込みで取り除いているので、テキストの先頭に残っている U+FEFF が重なった分である。
 /// 構文解析は、最初のトークンより前の U+FEFF を空白として読む (Unity と同じく、構文エラーにはしない)。

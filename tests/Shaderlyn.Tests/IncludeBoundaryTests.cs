@@ -3,7 +3,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> <c>#include</c> が読んでよい場所の検証。</summary>
+/// <summary><c>#include</c> が読んでよい場所の検証。</summary>
 /// <remarks>シェーダーは信頼できる入力とは限らない。制限が無いと、<c>#include</c> の 1 行で、解析を走らせた利用者が読めるファイルは何でも読めてしまう。</remarks>
 public sealed class IncludeBoundaryTests : IDisposable
 {

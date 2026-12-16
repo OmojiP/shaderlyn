@@ -2339,7 +2339,7 @@ public static partial class UnrealShaderClasses
             }
         }
 
-        /// <summary> <c>FShaderPlatformCachedIniValue&lt;T&gt; Name(TEXT("r.X"))</c> の宣言を読む。</summary>
+        /// <summary><c>FShaderPlatformCachedIniValue&lt;T&gt; Name(TEXT("r.X"))</c> の宣言を読む。</summary>
         /// <param name="statement">文。</param>
         /// <returns>変数の名前と、コンソール変数の名前の引数 (<c>TEXT("r.X")</c>)。宣言でなければ <see langword="null"/>。</returns>
         private static (string Name, ShaderSyntaxToken[] Argument)? ReadCachedIniValue(ShaderSyntaxToken[] statement)

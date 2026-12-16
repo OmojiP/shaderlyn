@@ -3,7 +3,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary> extension で IDifferentiable に適合させた型の、合成する dzero・dadd に入らないフィールド (E30125)。</summary>
+/// <summary>extension で IDifferentiable に適合させた型の、合成する dzero・dadd に入らないフィールド (E30125)。</summary>
 internal sealed partial class SlangDifferentialTypeAnalyzer
 {
     /// <summary>型の仮引数を微分する型にする制約。</summary>

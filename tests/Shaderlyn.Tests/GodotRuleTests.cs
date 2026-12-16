@@ -2,7 +2,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> Godot シェーダー言語に当てる C 系の共通のルールの検証 (GD2)。</summary>
+/// <summary>Godot シェーダー言語に当てる C 系の共通のルールの検証 (GD2)。</summary>
 /// <remarks>
 /// 誤りの例は、Godot 4.7.2 が同じ行で誤りにすることを確かめたもの (tools/oracles/godot-errors)。
 /// 通る例は、Godot が通すもの。CLI に .gdshader を渡して、Godot の環境で解析する。

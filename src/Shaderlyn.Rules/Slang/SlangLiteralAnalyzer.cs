@@ -68,7 +68,7 @@ internal sealed class SlangLiteralAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary> UTF-8 として読めないバイト (E10006) を、行ごとに 1 つ報告する。コメントの中も見る。</summary>
+    /// <summary>UTF-8 として読めないバイト (E10006) を、行ごとに 1 つ報告する。コメントの中も見る。</summary>
     /// <remarks>位置は、ファイルを読んだときに SourceText が覚える (本物の U+FFFD は含まない)。</remarks>
     private static void CheckEncoding(SyntaxTreeAnalysisContext context, Core.Text.SourceText text)
     {

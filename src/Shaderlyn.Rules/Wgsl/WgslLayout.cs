@@ -8,7 +8,7 @@ namespace Shaderlyn.Rules.Wgsl;
 /// <param name="Align">揃え (バイト)。</param>
 internal readonly record struct WgslTypeLayout(long Size, long Align);
 
-/// <summary> WGSL の型のメモリの配置を、仕様の規則 (Alignment and Size) で求める。</summary>
+/// <summary>WGSL の型のメモリの配置を、仕様の規則 (Alignment and Size) で求める。</summary>
 /// <remarks>
 /// スカラーは 4 バイト (f16 / i16 / u16 は 2、64 ビットの型は 8)。vec2 は要素の 2 倍、vec3 と vec4 は 4 倍の揃えで、vec3 の大きさは 3 倍。
 /// 行列は列のベクトルの配列。配列の要素の間隔は、要素の大きさを揃えに切り上げたもの。構造体は、メンバーを揃えに合わせて並べ、全体を最大の揃えに切り上げる

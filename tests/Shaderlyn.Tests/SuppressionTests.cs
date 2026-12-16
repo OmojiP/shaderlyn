@@ -10,7 +10,7 @@ namespace Shaderlyn.Tests;
 /// <remarks>抑制は「指摘が消える」機能なので、効きすぎる誤りに気づきにくい。意図した範囲だけが抑制されること、意図しない範囲が抑制されないことを、同じ重みで検証する。</remarks>
 public sealed class SuppressionTests
 {
-    /// <summary> Pass の中身を指定してシェーダーを組み立てる。</summary>
+    /// <summary>Pass の中身を指定してシェーダーを組み立てる。</summary>
     /// <param name="passLines">Pass の中に置く行。</param>
     /// <returns>組み立てたシェーダーのソース。</returns>
     /// <remarks>文字列の置換ではなく組み立てにしているのは、字下げの取り違えでテストが空振りするのを避けるためである。抑制のテストが空振りすると「抑制できている」ように見えてしまう。</remarks>

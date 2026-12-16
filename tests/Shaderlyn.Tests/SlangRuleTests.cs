@@ -2,7 +2,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> Slang に当てる C 系の共通のルールの検証 (SG2)。</summary>
+/// <summary>Slang に当てる C 系の共通のルールの検証 (SG2)。</summary>
 /// <remarks>通る例は slangc 2026.19 が誤りにしない書き方 (slang の例とテスト、Falcor にあるもの)。CLI に .slang を渡して、Slang の環境で解析する。</remarks>
 public sealed class SlangRuleTests : IDisposable
 {

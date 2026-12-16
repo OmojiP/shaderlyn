@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary> WGSL の関数の名前が小文字と <c>_</c> だけ (<c>snake_case</c>) で書かれているかを検査する。</summary>
+/// <summary>WGSL の関数の名前が小文字と <c>_</c> だけ (<c>snake_case</c>) で書かれているかを検査する。</summary>
 /// <remarks>
 /// <para>
 /// WGSL だけに当てる例である。 <see cref="Languages"/> を <see cref="ShaderLanguages.Wgsl"/> にすると、<c>.wgsl</c> だけが渡ってくる。

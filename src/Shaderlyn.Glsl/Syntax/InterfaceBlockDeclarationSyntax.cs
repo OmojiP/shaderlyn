@@ -3,7 +3,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Glsl.Syntax;
 
-/// <summary> GLSL のインスタンスの名前を持たないインターフェースブロック (<c>layout(std140) uniform UBO { mat4 m; };</c>)。</summary>
+/// <summary>GLSL のインスタンスの名前を持たないインターフェースブロック (<c>layout(std140) uniform UBO { mat4 m; };</c>)。</summary>
 /// <param name="modifiers">修飾子 (<c>layout(...)</c> と記憶域の修飾子)。</param>
 /// <param name="nameToken">ブロックの名前。</param>
 /// <param name="openBrace">開き波括弧。</param>

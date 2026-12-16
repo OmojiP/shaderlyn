@@ -39,7 +39,7 @@ public static partial class UnrealShaderRegistrations
     /// <summary>生成のフォルダーに書き出す一覧のファイルの名前。</summary>
     public const string FileName = "ShaderlynShaderRegistrations.tsv";
 
-    /// <summary> C++ のコード (コメントとマクロの定義を除いたもの) から登録を拾う。</summary>
+    /// <summary>C++ のコード (コメントとマクロの定義を除いたもの) から登録を拾う。</summary>
     /// <param name="sourceFile">C++ のファイル。</param>
     /// <param name="code">コメントとマクロの定義を除いた中身。</param>
     /// <param name="registrations">拾った登録を足す先。</param>

@@ -11,7 +11,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary> HLSL 2021 の構造体 (継承・メソッド・演算子・template の構造体) の検査の検証。</summary>
+/// <summary>HLSL 2021 の構造体 (継承・メソッド・演算子・template の構造体) の検査の検証。</summary>
 /// <remarks>どの例も DXC (<c>-HV 2021</c>) で結果を確かめた。報告する場合は、DXC がエラーにする場合だけである。</remarks>
 public sealed class Hlsl2021StructTests
 {
@@ -386,7 +386,7 @@ public sealed class Hlsl2021StructTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "CF0410");
     }
 
-    /// <summary> <c>class</c> / <c>interface</c> / 明示的な特殊化 (<c>template&lt;&gt;</c>) を構造体と同じに検査することを検証する (G8)。</summary>
+    /// <summary><c>class</c> / <c>interface</c> / 明示的な特殊化 (<c>template&lt;&gt;</c>) を構造体と同じに検査することを検証する (G8)。</summary>
     /// <param name="code">シェーダー全体。</param>
     /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]

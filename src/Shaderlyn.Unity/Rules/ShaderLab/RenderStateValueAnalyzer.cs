@@ -67,7 +67,7 @@ internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary> <c>Blend</c> 命令を検査する。</summary>
+    /// <summary><c>Blend</c> 命令を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="command">検査する命令。</param>
     /// <remarks>

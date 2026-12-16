@@ -169,7 +169,7 @@ public sealed class LanguageServerTests
         float4 Always() { return 0; }
         """;
 
-    /// <summary> HLSL の断片を単体で開いても解析し、断片では判断できない指摘を出さないことを検証する。</summary>
+    /// <summary>HLSL の断片を単体で開いても解析し、断片では判断できない指摘を出さないことを検証する。</summary>
     /// <remarks>
     /// Unity では <c>.hlsl</c> だけを編集することも多い。
     /// ステージの <c>#pragma</c> やシンボルの宣言は取り込む側の <c>.shader</c> にあるので、
@@ -242,7 +242,7 @@ public sealed class LanguageServerTests
         Assert.Contains("shaderlyn-disable-next-line CF0310", edit.GetProperty("newText").GetString());
     }
 
-    /// <summary> 1 行に同じ ID の指摘が複数あっても、抑制の候補を 1 つにまとめることを検証する。</summary>
+    /// <summary>1 行に同じ ID の指摘が複数あっても、抑制の候補を 1 つにまとめることを検証する。</summary>
     /// <remarks>範囲で絞っても、行を選んで直しを求めれば複数の指摘が同時に重なる。同じ編集を並べても選びようがない。</remarks>
     [Fact]
     public async Task 同じ行の同じ指摘に対する抑制を1つにまとめる()
@@ -593,7 +593,7 @@ public sealed class LanguageServerTests
         Assert.Contains("`!_A` のとき **`float4`**", markdown, StringComparison.Ordinal);
     }
 
-    /// <summary> <c>#define</c> の行の名前の上では、その行に書かれた定義と条件を答えることを検証する。</summary>
+    /// <summary><c>#define</c> の行の名前の上では、その行に書かれた定義と条件を答えることを検証する。</summary>
     /// <param name="pragma">シンボルの宣言。</param>
     /// <remarks>
     /// マクロ表には既定の構成で最後に効いた定義しか残らない。

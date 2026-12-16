@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Shaderlyn.Configuration.Yaml;
 
-/// <summary> YAML の読み取りで見つかった誤り。</summary>
+/// <summary>YAML の読み取りで見つかった誤り。</summary>
 /// <param name="Line">誤りのある 0 始まりの行番号。</param>
 /// <param name="Message">誤りの内容。</param>
 internal readonly record struct YamlError(int Line, string Message);

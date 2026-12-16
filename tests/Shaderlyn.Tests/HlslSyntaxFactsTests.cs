@@ -74,7 +74,7 @@ public sealed class HlslSyntaxFactsTests
         Assert.Equal(expected, value);
     }
 
-    /// <summary> 16 進の桁を接尾辞や指数と読み違えないことの確認。</summary>
+    /// <summary>16 進の桁を接尾辞や指数と読み違えないことの確認。</summary>
     /// <remarks>
     /// <c>0x1e</c> の <c>e</c> を指数と読むと、値も型も求まらなくなる。
     /// <c>0xff</c> の <c>f</c> を <c>float</c> の接尾辞と読むのも同じ間違いである。
