@@ -469,6 +469,10 @@ public readonly record struct ConditionalTokenRange(
     /// </para>
     /// </remarks>
     public bool IsHoisted { get; init; }
+
+    /// <summary>省略した再取り込みのために写した範囲なら、その取り込みの番号 (1 から)。元の範囲は 0。</summary>
+    /// <remarks>同じ位置の範囲は、番号が同じなら入れ子なのですべて成り立つ必要があり、番号が違えばどれかが成り立てばよい。</remarks>
+    internal int Reinclusion { get; init; }
 }
 
 /// <summary>現れた <c>#include</c> 1 件分。</summary>

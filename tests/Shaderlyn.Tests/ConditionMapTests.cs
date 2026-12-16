@@ -478,6 +478,115 @@ public sealed class ConditionMapTests
         Assert.Equal(normal.Negate(), found["_Neither"]);
     }
 
+    /// <summary>外側の分岐が内側の分岐だけを含む場合も、両方の条件が付く。</summary>
+    /// <remarks>外側と内側の範囲が同じトークンになる。</remarks>
+    [Fact]
+    public void 直下の条件だけを含む分岐でも条件が掛け合わされる()
+    {
+        ShaderCompilation compilation = CompileFolded(
+            """
+            #ifdef _NORMALMAP
+            #ifdef _DETAIL
+                float4 _Both;
+            #endif
+            #endif
+            """,
+            """
+            #pragma shader_feature_local _NORMALMAP
+                        #pragma shader_feature_local _DETAIL
+            """);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Assert.Equal(
+            SymbolCondition.Symbol("_NORMALMAP").And(SymbolCondition.Symbol("_DETAIL")),
+            WalkDeclarations(compilation)["_Both"]);
+    }
+
+    /// <summary><c>#elif</c> の条件は、前の分岐が外れた構成で決める。</summary>
+    /// <remarks><c>CALC</c> は <c>REQ</c> の分岐の中では必ず定義されているが、<c>#elif</c> に進む構成では定義されていない場合がある。</remarks>
+    [Fact]
+    public void elifの条件は前の分岐が外れた構成で決める()
+    {
+        ShaderCompilation compilation = CompileFolded(
+            """
+            #if defined(_NORMALMAP)
+            #define CALC
+            #if !defined(_DETAIL)
+            #define REQ
+            #endif
+            #endif
+            #if defined(REQ)
+                float4 _First;
+            #elif defined(CALC)
+                float4 _Second;
+            #else
+                float4 _Third;
+            #endif
+            """,
+            """
+            #pragma shader_feature_local _NORMALMAP
+                        #pragma shader_feature_local _DETAIL
+            """);
+
+        Assert.Empty(compilation.SymbolVariants);
+
+        Dictionary<string, SymbolCondition> found = WalkDeclarations(compilation);
+        SymbolCondition normal = SymbolCondition.Symbol("_NORMALMAP");
+        SymbolCondition detail = SymbolCondition.Symbol("_DETAIL");
+
+        Assert.Equal(normal.And(detail.Negate()), found["_First"]);
+        Assert.Equal(normal.And(detail), found["_Second"]);
+        Assert.Equal(normal.Negate(), found["_Third"]);
+    }
+
+    /// <summary>文の途中で取り込んだヘッダの後ろは、文の始まりとして扱わない。</summary>
+    /// <param name="body">文の途中で取り込む関数の本体。</param>
+    /// <param name="whenOn"><c>_A</c> が有効な構成で解析する文。</param>
+    [Theory]
+    [InlineData("float r =\n#include \"a.hlsl\"\n+ V; return r;", "float r = 1.0 + p . x ;")]
+    [InlineData("float r =\n#ifdef _A\n#include \"a.hlsl\"\n#else\n#include \"b.hlsl\"\n#endif\n; return r;", "float r = 1.0 ;")]
+    public void 文の途中で取り込んだヘッダの後ろで文を区切らない(string body, string whenOn)
+    {
+        string code = "#pragma multi_compile _ _A\n#ifdef _A\n#define V p.x\n#else\n#define V p.yx\n#endif\nfloat F(float2 p) { " + body + " }\n";
+
+        ShaderCompilation compilation = UnityCompilation.CreateForHlsl(
+            SourceText.From(code, "Shape.hlsl"),
+            new SemanticsOptions
+            {
+                IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string> { ["a.hlsl"] = "1.0\n", ["b.hlsl"] = "2.0\n" }),
+            });
+
+        AnalyzedProgram variant = Assert.Single(compilation.SymbolVariants);
+
+        Assert.Equal("_A", string.Join("+", variant.EnabledSymbols));
+        Assert.Contains(whenOn, string.Join(" ", variant.Tree.PreprocessResult.Tokens.Select(t => t.Text)), StringComparison.Ordinal);
+        Assert.Empty(compilation.Programs[0].Tree.Diagnostics);
+        Assert.Empty(variant.Tree.Diagnostics);
+    }
+
+    /// <summary>前の分岐がどの構成も覆う場合は、後ろの <c>#elif</c> を並べず、構成も追加しない。</summary>
+    [Fact]
+    public void どの構成も前の分岐を通る連なりのelifは並べない()
+    {
+        ShaderCompilation compilation = CompileFolded(
+            """
+            #if defined(_NORMALMAP)
+                float4 _First;
+            #elif !defined(_NORMALMAP)
+                float4 _Second;
+            #elif defined(_DETAIL)
+                float4 _Third;
+            #endif
+            """,
+            """
+            #pragma shader_feature_local _NORMALMAP
+                        #pragma shader_feature_local _DETAIL
+            """);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Assert.Equal(["_First", "_Second"], WalkDeclarations(compilation).Keys.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void 関数の中の条件は関数全体には及ばない()
     {

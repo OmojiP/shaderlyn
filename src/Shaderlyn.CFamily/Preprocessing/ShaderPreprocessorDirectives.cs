@@ -356,13 +356,15 @@ internal sealed partial class ShaderPreprocessor
                     NoteMergedMacroConditionUse(NamesNotChosenByDefinition(line), directiveToken);
                 }
 
+                SymbolCondition? pathCondition = TryReadPathCondition(line, directiveToken);
+
                 BeginConditional(directiveToken, taken, kept);
                 EnterDefinitionBranch(_conditionals[^1], neverTrue ? SymbolCondition.Never : read, starts: true);
                 _conditionals[^1].UndefinedName = ReadNotDefinedName(line);
                 _conditionals[^1].IsConfigurationDependent = !isStatic && ReferencesConfigurationDependentName(line);
                 AddConditionSymbols(_conditionals[^1], line);
                 NoteRegionDependencies(_conditionals[^1], line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text), readsValues: true);
-                EnterPathBranch(_conditionals[^1], directiveToken, TryReadPathCondition(line, directiveToken));
+                EnterPathBranch(_conditionals[^1], directiveToken, pathCondition);
                 break;
             }
 
@@ -436,6 +438,8 @@ internal sealed partial class ShaderPreprocessor
                     chosenByDefinition = true;
                 }
 
+                SymbolCondition? pathCondition = ReadPathSymbol(symbol, expectDefined, directiveToken);
+
                 BeginConditional(directiveToken, value, kept);
 
                 // 定義条件が不明で、両分岐を並べる対象でもない名前は、マクロ表の定義の有無で条件を確定する。
@@ -490,7 +494,7 @@ internal sealed partial class ShaderPreprocessor
                     _conditionals[^1].RegionDependsOnMacros = true;
                 }
 
-                EnterPathBranch(_conditionals[^1], directiveToken, ReadPathSymbol(symbol, expectDefined, directiveToken));
+                EnterPathBranch(_conditionals[^1], directiveToken, pathCondition);
                 break;
             }
 
@@ -618,6 +622,24 @@ internal sealed partial class ShaderPreprocessor
             AddStaticLineSymbols(line);
         }
 
+        if (state.Folded)
+        {
+            LeaveFoldedBranch(state);
+
+            // 前の分岐だけでどの構成も覆う連なりでは、この分岐はどの構成でも通らない。
+            if (!IsPossibleBranch(state.Remaining, _conditionals.Count - 1))
+            {
+                neverTrue = true;
+                AddStaticLineSymbols(line);
+
+                // 条件で参照された名前の記録だけを行う。成り立たない条件の下では、どの定義も有効にならない。
+                state.KeptCondition = null;
+                TryReadDefinedCondition(line);
+            }
+        }
+
+        SymbolCondition? pathCondition = TryReadPathCondition(line, directiveToken);
+
         EndInactiveBranch(state, directiveToken);
         AddConditionSymbols(state, line);
         NoteRegionDependencies(state, line.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text), readsValues: true);
@@ -688,7 +710,7 @@ internal sealed partial class ShaderPreprocessor
 
         RecordBareKeywords(line, recordedBefore);
         StartInactiveBranch(state, directiveToken);
-        EnterPathBranch(state, directiveToken, TryReadPathCondition(line, directiveToken));
+        EnterPathBranch(state, directiveToken, pathCondition);
 
         if (state.RecordsDefinitions)
         {
@@ -1027,14 +1049,24 @@ internal sealed partial class ShaderPreprocessor
         return branch;
     }
 
+    /// <summary>並べた分岐を終え、それまでの分岐がすべて外れた条件を現在の条件にする。</summary>
+    /// <param name="state">対象の条件ブロック。</param>
+    /// <remarks>終えた分岐の条件のまま <c>#elif</c> の式を読むと、その分岐の中では必ず定義されているマクロの条件が「常に」になる。</remarks>
+    private void LeaveFoldedBranch(ConditionalState state)
+    {
+        CloseConditionalRange();
+        CloseBranchRange(state);
+
+        state.KeptCondition = state.Remaining;
+    }
+
     /// <summary>両方の分岐を残す領域で、次の分岐へ移る。</summary>
     /// <param name="state">対象の条件ブロック。</param>
     /// <param name="branch">その分岐に付ける条件。</param>
     /// <remarks>どの構成でも通らない分岐は、条件を付けずに読み飛ばす。同時には定義されないシンボルを外側と合わせて求める分岐も、どの構成でも通らない。通らないと分かっているコードを並べても、指せる構成が無い。</remarks>
     private void EnterFoldedBranch(ConditionalState state, SymbolCondition branch)
     {
-        CloseConditionalRange();
-        CloseBranchRange(state);
+        LeaveFoldedBranch(state);
 
         if (branch.IsNever || !IsPossibleBranch(branch, _conditionals.Count - 1))
         {

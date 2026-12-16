@@ -949,6 +949,12 @@ internal sealed partial class ShaderPreprocessor
             };
         }
 
+        // float r = の次の行で取り込むファイルを切り替える領域。どちらも並べると、1 つの文に両方の中身が続く。
+        if (layout == ConditionalRegionLayout.SwitchesIncludes && (_unitInitializerDepth > 0 || EndsInsideStatement()))
+        {
+            return BothBranchDeclineReason.RegionSwitchesIncludes;
+        }
+
         if (FollowsUnmergedIfStatement(CurrentSource.Tokens, CurrentSource.Index))
         {
             return BothBranchDeclineReason.RegionNotSelfContained;

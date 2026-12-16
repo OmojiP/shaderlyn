@@ -427,8 +427,6 @@ internal static class ConditionMapBuilder
 
             HashSet<SourceText>? repeated = result.ConditionalRegions.IsDefaultOrEmpty ? null : FindRepeatedSources(result.Tokens, result.ConditionalRegions);
 
-            // 同じトークンの範囲 (2 度目の取り込みを飛ばしたヘッダに写した範囲。ShaderPreprocessor.AddSkippedReincludeRanges) は、位置の範囲と同じく足し合わせる。
-            Dictionary<(int Start, int End), int> tokenRegionIndex = [];
             TokenRegions? own = null;
 
             foreach (ConditionalTokenRange range in result.ConditionalRegions)
@@ -450,40 +448,30 @@ internal static class ConditionMapBuilder
 
                         locations.Add(copied);
                     }
+                }
+            }
 
+            foreach ((Location location, int start, int end, SymbolCondition condition) in CombinePieces(result))
+            {
+                SymbolCondition present = condition.And(analyzed);
+
+                if (repeated is not null && repeated.Contains(location.Source))
+                {
+                    own ??= new TokenRegions(FindPositions(program.Tree.Root, result.Tokens, repeated), []);
+                    own.Regions.Add(new TokenRegion(start, end, present));
                     continue;
                 }
 
-                foreach ((Location location, int start, int end) in GetRegionPieces(result.Tokens, range))
+                (SyntaxNode Root, SourceText Source, TextSpan Span) key = (program.Tree.Root, location.Source, location.Span);
+
+                if (byLocation.TryGetValue(key, out SymbolCondition existing))
                 {
-                    SymbolCondition present = range.Condition.And(analyzed);
-
-                    if (repeated is not null && repeated.Contains(location.Source))
-                    {
-                        own ??= new TokenRegions(FindPositions(program.Tree.Root, result.Tokens, repeated), []);
-
-                        if (tokenRegionIndex.TryGetValue((start, end), out int index))
-                        {
-                            own.Regions[index] = own.Regions[index] with { Condition = own.Regions[index].Condition.Or(present) };
-                            continue;
-                        }
-
-                        tokenRegionIndex[(start, end)] = own.Regions.Count;
-                        own.Regions.Add(new TokenRegion(start, end, present));
-                        continue;
-                    }
-
-                    (SyntaxNode Root, SourceText Source, TextSpan Span) key = (program.Tree.Root, location.Source, location.Span);
-
-                    if (byLocation.TryGetValue(key, out SymbolCondition existing))
-                    {
-                        byLocation[key] = existing.Or(present);
-                        continue;
-                    }
-
-                    byLocation[key] = present;
-                    order.Add(key);
+                    byLocation[key] = existing.Or(present);
+                    continue;
                 }
+
+                byLocation[key] = present;
+                order.Add(key);
             }
 
             if (own is not null)
@@ -496,6 +484,39 @@ internal static class ConditionMapBuilder
         {
             regions.Add(new ConditionalRegion(Location.Create(key.Source, key.Span), byLocation[key], key.Root));
         }
+    }
+
+    /// <summary>複製した文以外の範囲を出どころごとに区切り、同じトークンに付く条件を 1 つにまとめる。</summary>
+    /// <param name="result">展開の結果。</param>
+    /// <returns>区切りごとの位置・トークンの番号の範囲・条件。</returns>
+    /// <remarks>
+    /// <c>#if A</c> の直下の <c>#if B</c> は、外側と内側の範囲が同じトークンになるので掛け合わせる。
+    /// 省略した再取り込みのために写した範囲は、もう 1 つの取り込みで現れる条件なので足し合わせる (<see cref="ConditionalTokenRange.Reinclusion"/>)。
+    /// </remarks>
+    private static IEnumerable<(Location Location, int Start, int End, SymbolCondition Condition)> CombinePieces(PreprocessResult result)
+    {
+        Dictionary<(int Start, int End), int> index = [];
+        List<(Location Location, int Start, int End, SortedDictionary<int, SymbolCondition> Inclusions)> pieces = [];
+
+        foreach (ConditionalTokenRange range in result.ConditionalRegions.Where(r => !r.IsHoisted))
+        {
+            foreach ((Location location, int start, int end) in GetRegionPieces(result.Tokens, range))
+            {
+                if (!index.TryGetValue((start, end), out int position))
+                {
+                    index[(start, end)] = position = pieces.Count;
+                    pieces.Add((location, start, end, []));
+                }
+
+                SortedDictionary<int, SymbolCondition> inclusions = pieces[position].Inclusions;
+
+                inclusions[range.Reinclusion] = inclusions.TryGetValue(range.Reinclusion, out SymbolCondition outer)
+                    ? outer.And(range.Condition)
+                    : range.Condition;
+            }
+        }
+
+        return pieces.Select(p => (p.Location, p.Start, p.End, p.Inclusions.Values.Aggregate((a, b) => a.Or(b))));
     }
 
     /// <summary>定義ごとに複製した文のトークンに、その複製の条件を付ける。</summary>

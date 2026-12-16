@@ -758,8 +758,12 @@ internal sealed partial class ShaderPreprocessor
         ILookup<string, string> children = _firstInclusions.Values.ToLookup(i => i.IncludingFilePath, i => i.FilePath, StringComparer.OrdinalIgnoreCase);
         Dictionary<string, List<(int Start, int End)>>? runs = null;
 
+        int reinclusion = 0;
+
         foreach ((string filePath, SymbolCondition second) in _skippedReincludes)
         {
+            reinclusion++;
+
             if (!_firstInclusions.TryGetValue(filePath, out FirstInclusion inclusion))
             {
                 continue;
@@ -825,7 +829,7 @@ internal sealed partial class ShaderPreprocessor
                     }
 
                     int start = Math.Max(spanStart, range.Start);
-                    added.Add(range with { Start = start, Length = Math.Min(spanEnd, end) - start, Condition = copied });
+                    added.Add(range with { Start = start, Length = Math.Min(spanEnd, end) - start, Condition = copied, Reinclusion = reinclusion });
                 }
             }
         }

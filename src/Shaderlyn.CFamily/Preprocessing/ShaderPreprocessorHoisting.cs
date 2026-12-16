@@ -231,13 +231,24 @@ internal sealed partial class ShaderPreprocessor
 
         TokenSource source = CurrentSource;
 
-        _unitAnchor = source.IsFile && !IsSkipping && _unitParenDepth == 0 && _unitBracketDepth == 0 && _unitInitializerDepth == 0
+        _unitAnchor = source.IsFile && !IsSkipping && _unitParenDepth == 0 && _unitBracketDepth == 0 && _unitInitializerDepth == 0 && !EndsInsideStatement()
             ? (source, source.Index, _output.Count)
             : null;
 
         // 文の途中で取り込んだ場合は、書き換えの目印も使用しない。単位を前処理し直すと、もう一度取り込む。
         PlaceRewriteAnchor(_unitAnchor);
     }
+
+    /// <summary>出力の末尾が、続きのある文の途中かを判定する。</summary>
+    /// <remarks><c>float r =</c> の次の行で取り込んだヘッダの後ろは、括弧が閉じていても文の切れ目ではない。</remarks>
+    private bool EndsInsideStatement()
+        => _output.Count > 0
+           && _output[^1].Kind is not (ShaderSyntaxKind.SemicolonToken
+               or ShaderSyntaxKind.OpenBraceToken
+               or ShaderSyntaxKind.CloseBraceToken
+               or ShaderSyntaxKind.CloseParenToken
+               or ShaderSyntaxKind.CloseBracketToken
+               or ShaderSyntaxKind.ColonToken);
 
     /// <summary>マクロ展開で文の境界に達したら、ソースに戻った位置を巻き上げの起点にする。</summary>
     /// <remarks>
