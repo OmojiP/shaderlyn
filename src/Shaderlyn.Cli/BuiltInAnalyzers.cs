@@ -171,6 +171,7 @@ public static class BuiltInAnalyzers
         new StageRestrictedFeatureAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
+        new SymbolNameDeclarationAnalyzer(),
         new UserTypeConversionAnalyzer(),
         new ValueConversionAnalyzer(),
         new UndeclaredIdentifierAnalyzer(),

@@ -159,4 +159,11 @@ public interface IShaderEnvironment
     ///  ヘッダは宣言だけを書くので、定義が存在しないこと (CF0311) を誤りにしない。
     /// </remarks>
     bool IsFunctionDefinedByEngine(string name) => false;
+
+    /// <summary>有効でない構成でも、シンボルの名前を <c>int</c> の値として使用できるか。既定は <see langword="false"/>。</summary>
+    /// <remarks>
+    /// Unity は、有効でないキーワードを <c>static const int _A = 0;</c> として宣言する (2022.3・6.3・6.6 で確認)。
+    /// ほかの環境では、有効でない構成の名前は宣言されていない。
+    /// </remarks>
+    internal bool DeclaresDisabledSymbols => false;
 }

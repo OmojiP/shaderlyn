@@ -59,6 +59,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     public string Name => "unity";
 
     /// <inheritdoc/>
+    bool IShaderEnvironment.DeclaresDisabledSymbols => true;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// Unity のヘッダが引けない環境でも宣言を取り出せるよう、定義されていない名前にだけ使用する最小限のマクロを渡す(<see cref="UnityOptions.UseFallbackMacros"/>、<see cref="UnityShaderStubs"/>、<see cref="PreprocessorOptions.FallbackMacros"/>)。
     /// </remarks>

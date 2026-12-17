@@ -583,6 +583,13 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        // シンボルの名前は、有効な構成では値に置き換わる。有効でない構成で宣言されるかは環境で決まる。
+        if (!visible && program.Variants.IsDeclared(identifier.Name))
+        {
+            visible = true;
+            declaredWhen = compilation.Environment.DeclaresDisabledSymbols ? null : SymbolCondition.Symbol(identifier.Name);
+        }
+
         if (!uses.TryGetValue((location.FilePath, location.Span.Start), out Uses? use))
         {
             // 見える木しか無い位置は、覚えておいても報告にならない。条件を求める費用もかけない。
@@ -710,7 +717,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>識別子が参照できる宣言を、構文木とコードブロックの文脈で検索する。</summary>
     /// <remarks>
-    /// 局所変数とマクロは木ごとに解決する。シンボル、uniform、大域宣言、取り込んだヘッダの宣言はコードブロック単位で扱う。
+    /// 局所変数とマクロは木ごとに解決する。uniform、大域宣言、取り込んだヘッダの宣言はコードブロック単位で扱う。
     /// 未解析領域に現れた名前は宣言が存在しうるものとする。構成によるグローバル変数・関数の宣言不足は CF0315・CF0311 が扱う。
     /// </remarks>
     private sealed class DeclaredNames
@@ -759,7 +766,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                    && !_compilation.IsGlsl)
                || Own(program).Contains(name);
 
-        /// <summary>そのコードブロックの名前 (シンボル・uniform・このファイルに書いた関数の外の宣言) を返す。</summary>
+        /// <summary>そのコードブロックの名前 (uniform・このファイルに書いた関数の外の宣言) を返す。</summary>
         /// <param name="program">木。</param>
         /// <returns>同じコードブロックのどの木かで宣言された名前。</returns>
         /// <remarks>
@@ -780,7 +787,6 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                         continue;
                     }
 
-                    names.UnionWith(tree.Variants.Symbols);
                     names.UnionWith(tree.Uniforms.Select(uniform => uniform.Name));
                     AddWrittenDeclarations(_compilation, tree, names);
                 }

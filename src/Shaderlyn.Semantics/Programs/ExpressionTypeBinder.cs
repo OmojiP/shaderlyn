@@ -1579,7 +1579,7 @@ public sealed partial class ExpressionTypeBinder
     /// <summary>グローバルに宣言された名前の型を取得する。</summary>
     /// <returns>型を特定できなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// uniform を優先し、存在しなければ <c>static</c>・<c>groupshared</c> の変数を探す。
+    /// uniform を優先し、存在しなければ <c>static</c>・<c>groupshared</c> の変数、構成の軸になるシンボルの順に探す。
     /// uniform は現在の構成の木を優先し、存在しなければシェーダー全体から取得する。
     /// 現在の木で条件ごとに型が異なる場合は不明とする。
     /// 他のカーネルや構成での型による誤報告を避けるため。
@@ -1607,7 +1607,10 @@ public sealed partial class ExpressionTypeBinder
                 : null;
         }
 
-        return found;
+        // 有効な構成で置き換わる 1 も int なので、シンボルの名前はどの構成でも int になる。
+        return found is null && _compilation.Environment.DeclaresDisabledSymbols && Program.Variants.IsDeclared(name)
+            ? new ResolvedTypeName("int", IsArray: false)
+            : found;
     }
 
     /// <summary>uniform の宣言の型。</summary>
