@@ -3754,7 +3754,7 @@ public sealed class HlslRuleTests
     [Theory]
     [InlineData("half4 c = 1;", "ToSRGB(c).w", false)]      // float4 の候補
     [InlineData("half3 c = 1;", "ToSRGB(c).w", true)]       // float3 の候補。float4 へは渡せない
-    [InlineData("half c = 1;", "ToSRGB(c).y", false)]       // 複製だけの候補どうしは比べない (型を決めない)
+    [InlineData("half c = 1;", "ToSRGB(c).y", true)]        // float の候補。成分を複製する候補より優先される
     public void 多重定義は成分を切り捨てる候補を除いて決める(string declaration, string expression, bool reported)
     {
         ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(

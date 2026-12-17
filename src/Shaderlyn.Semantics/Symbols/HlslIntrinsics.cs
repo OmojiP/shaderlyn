@@ -110,6 +110,9 @@ public static class HlslIntrinsics
         ("asfloat", "float"),
         ("asint", "int"),
         ("asuint", "uint"),
+        ("asfloat16", "float16_t"),
+        ("asint16", "int16_t"),
+        ("asuint16", "uint16_t"),
 
         // 半精度との相互変換。ビット列を uint に詰める。
         ("f32tof16", "uint"),
@@ -376,29 +379,10 @@ public static class HlslIntrinsics
         "ObjectToWorld", "WorldToObject",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>コンパイラがあらかじめ定義している定数の名前。</summary>
-    /// <remarks>
-    /// <para>
-    /// DXR の <c>HIT_KIND_*</c> と <c>RAY_FLAG_*</c> は、宣言もマクロも無しに使える。
-    /// 関数ではないので <see cref="IntrinsicNames"/> とは分けて持つ (補完で関数として出さない)。
-    /// </para>
-    /// <para>
-    /// 名前は DirectX Raytracing (DXR) Functional Spec の定義による。
-    /// </para>
-    /// </remarks>
+    /// <summary>コンパイラがあらかじめ定義している、<see cref="UnsignedConstantNames"/> のほかの定数の名前。</summary>
+    /// <remarks>補完で関数として提示しないように、<see cref="IntrinsicNames"/> とは分けて持つ。</remarks>
     private static readonly FrozenSet<string> ConstantNames = new[]
     {
-        "HIT_KIND_TRIANGLE_FRONT_FACE", "HIT_KIND_TRIANGLE_BACK_FACE",
-        "RAY_FLAG_NONE", "RAY_FLAG_FORCE_OPAQUE", "RAY_FLAG_FORCE_NON_OPAQUE",
-        "RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH", "RAY_FLAG_SKIP_CLOSEST_HIT_SHADER",
-        "RAY_FLAG_CULL_BACK_FACING_TRIANGLES", "RAY_FLAG_CULL_FRONT_FACING_TRIANGLES",
-        "RAY_FLAG_CULL_OPAQUE", "RAY_FLAG_CULL_NON_OPAQUE",
-        "RAY_FLAG_SKIP_TRIANGLES", "RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES",
-
-        // DXR 1.1 の RayQuery の CandidateType() と CommittedStatus() の値
-        "CANDIDATE_NON_OPAQUE_TRIANGLE", "CANDIDATE_PROCEDURAL_PRIMITIVE",
-        "COMMITTED_NOTHING", "COMMITTED_TRIANGLE_HIT", "COMMITTED_PROCEDURAL_PRIMITIVE_HIT",
-
         // シェーダーモデル 6.6 の動的リソース。宣言せずに ResourceDescriptorHeap[i] と書く
         "ResourceDescriptorHeap", "SamplerDescriptorHeap",
 
@@ -410,10 +394,29 @@ public static class HlslIntrinsics
         "GROUP_SYNC", "GROUP_SCOPE", "DEVICE_SCOPE",
     }.ToFrozenSet(StringComparer.Ordinal);
 
+    /// <summary>コンパイラがあらかじめ定義している、型が <c>uint</c> の定数の名前 (DXC 1.8 で確認)。</summary>
+    /// <remarks>名前は DirectX Raytracing (DXR) Functional Spec の定義による。</remarks>
+    private static readonly FrozenSet<string> UnsignedConstantNames = new[]
+    {
+        "HIT_KIND_TRIANGLE_FRONT_FACE", "HIT_KIND_TRIANGLE_BACK_FACE",
+        "RAY_FLAG_NONE", "RAY_FLAG_FORCE_OPAQUE", "RAY_FLAG_FORCE_NON_OPAQUE",
+        "RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH", "RAY_FLAG_SKIP_CLOSEST_HIT_SHADER",
+        "RAY_FLAG_CULL_BACK_FACING_TRIANGLES", "RAY_FLAG_CULL_FRONT_FACING_TRIANGLES",
+        "RAY_FLAG_CULL_OPAQUE", "RAY_FLAG_CULL_NON_OPAQUE",
+        "RAY_FLAG_SKIP_TRIANGLES", "RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES",
+
+        // DXR 1.1 の RayQuery の CandidateType() と CommittedStatus() の値
+        "CANDIDATE_NON_OPAQUE_TRIANGLE", "CANDIDATE_PROCEDURAL_PRIMITIVE",
+        "COMMITTED_NOTHING", "COMMITTED_TRIANGLE_HIT", "COMMITTED_PROCEDURAL_PRIMITIVE_HIT",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     /// <summary>その名前が、コンパイラがあらかじめ定義している定数かどうかを判定する。</summary>
     /// <returns>定義済みの定数であれば <see langword="true"/>。</returns>
     public static bool IsKnownConstant(string? name)
-        => name is not null && ConstantNames.Contains(name);
+        => name is not null && (ConstantNames.Contains(name) || IsUnsignedConstant(name));
+
+    /// <summary>その名前が、コンパイラがあらかじめ定義している <c>uint</c> の定数かどうかを判定する。</summary>
+    internal static bool IsUnsignedConstant(string name) => UnsignedConstantNames.Contains(name);
 
     /// <summary>その名前が組み込み関数かどうかを判定する。</summary>
     /// <returns>組み込み関数であれば <see langword="true"/>。</returns>

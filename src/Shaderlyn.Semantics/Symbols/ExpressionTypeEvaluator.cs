@@ -150,8 +150,22 @@ public sealed class ExpressionTypeEvaluator
         PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.ExclamationToken }
             negation => ToBool(Evaluate(negation.Operand)),
 
+        // ビットの反転は、整数の型を変えない。
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.TildeToken } complement
+            => Evaluate(complement.Operand) is { } type && IsInteger(type) ? type : null,
+
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } step
+            => EvaluateStep(step.Operand),
+        PostfixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } step
+            => EvaluateStep(step.Operand),
+
         _ => null,
     };
+
+    /// <summary><c>++</c> と <c>--</c> の結果の型を求める。</summary>
+    /// <returns>数値型なら被演算子の型。演算子を多重定義できる構造体などは <see langword="null"/>。</returns>
+    private string? EvaluateStep(ExpressionSyntax operand)
+        => Evaluate(operand) is { } type && TypeSystem.TryDescribeNumeric(type, out _) ? type : null;
 
     /// <summary>呼び出しの形をした式の型を求める。</summary>
     /// <param name="invocation">対象の呼び出し。</param>
@@ -320,8 +334,7 @@ public sealed class ExpressionTypeEvaluator
     /// Unity のヘッダは <c>Max3</c> や <c>LinearToSRGB</c> を型ごとに多重定義している。
     /// </para>
     /// <para>
-    /// 完全に一致する候補が無ければ、成分を切り捨てる候補を除いて答える (<see cref="ResolveWithoutTruncation"/>)。
-    /// それ以外の変換どうしの順位には踏み込まない。
+    /// 完全に一致する候補が存在しない場合は、引数ごとの変換を比較して決める (<see cref="ResolveByConversions"/>)。
     /// </para>
     /// </remarks>
     private string? ResolveReturnType(ImmutableArray<FunctionSignature> signatures, ImmutableArray<ExpressionSyntax> arguments)
@@ -370,7 +383,7 @@ public sealed class ExpressionTypeEvaluator
 
         string? match = null;
         HashSet<FunctionDeclarationSyntax> seen = [];
-        List<(string ReturnType, int[] Ranks)> viable = [];
+        List<(string ReturnType, ArgumentConversion[] Conversions)> viable = [];
         bool rankable = true;
 
         foreach (FunctionSignature signature in signatures)
@@ -402,15 +415,15 @@ public sealed class ExpressionTypeEvaluator
                 // 完全に一致しない候補は、変換の順位で比べるために取っておく。
                 if (rankable)
                 {
-                    switch (RankConversions(parameters, argumentTypes))
+                    switch (DescribeConversions(parameters, arguments, argumentTypes))
                     {
                         case null:
                             rankable = false;
                             break;
                         case { Length: 0 }:
                             break;
-                        case int[] ranks:
-                            viable.Add((signature.ReturnType, ranks));
+                        case { } conversions:
+                            viable.Add((signature.ReturnType, conversions));
                             break;
                     }
                 }
@@ -426,28 +439,44 @@ public sealed class ExpressionTypeEvaluator
             match = signature.ReturnType;
         }
 
-        return match ?? (rankable ? ResolveWithoutTruncation(viable) : null);
+        return match ?? (rankable ? ResolveByConversions(viable) : null);
     }
 
-    /// <summary>変換の順位。小さいほど良い。</summary>
-    private const int RankIdentical = 0;
-
-    /// <summary>形は同じで基底型だけが変わる (<c>half4</c> から <c>float4</c>)。</summary>
-    private const int RankBaseConversion = 1;
-
-    /// <summary>スカラーを全成分へ複製する。</summary>
-    private const int RankSplat = 2;
-
-    /// <summary>成分を切り捨てる。</summary>
-    private const int RankTruncation = 3;
-
-    /// <summary>候補の仮引数へ実引数を渡すときの、引数ごとの変換の順位を求める。</summary>
-    /// <param name="parameters">候補の仮引数。</param>
-    /// <param name="argumentTypes">実引数の型。</param>
-    /// <returns>引数ごとの順位。渡せない候補は空の配列。数値型でない引数や配列の仮引数があって順位を決められなければ <see langword="null"/>。</returns>
-    private int[]? RankConversions(ImmutableArray<ParameterSyntax> parameters, string?[] argumentTypes)
+    /// <summary>成分の形の変換。値が小さいほど優先される。</summary>
+    private enum ShapeConversion
     {
-        int[] ranks = new int[argumentTypes.Length];
+        /// <summary>形が同じ。</summary>
+        Same,
+
+        /// <summary>スカラーを全成分へ複製する。</summary>
+        Splat,
+
+        /// <summary>成分を切り捨てる。</summary>
+        Truncation,
+    }
+
+    /// <summary>実引数 1 つを仮引数へ渡すときの変換。</summary>
+    /// <param name="Shape">成分の形の変換。</param>
+    /// <param name="Source">実引数の基底型。</param>
+    /// <param name="IsLiteral">実引数が、接尾辞のない数値だけの式か。</param>
+    /// <param name="Target">仮引数の基底型。</param>
+    private readonly record struct ArgumentConversion(ShapeConversion Shape, string Source, bool IsLiteral, string Target)
+    {
+        /// <summary>基底型どうしの優先順位を使用せずに比較するときの順位。小さいほど優先される。</summary>
+        public int Rank => Shape == ShapeConversion.Same && Source != Target ? 1 : (int)Shape * 2;
+    }
+
+    /// <summary>候補の仮引数へ実引数を渡すときの、引数ごとの変換を求める。</summary>
+    /// <param name="parameters">候補の仮引数。</param>
+    /// <param name="arguments">実引数。</param>
+    /// <param name="argumentTypes">実引数の型。</param>
+    /// <returns>引数ごとの変換。渡せない候補は空の配列。数値型でない引数や配列の仮引数があって比較できなければ <see langword="null"/>。</returns>
+    private ArgumentConversion[]? DescribeConversions(
+        ImmutableArray<ParameterSyntax> parameters,
+        ImmutableArray<ExpressionSyntax> arguments,
+        string?[] argumentTypes)
+    {
+        ArgumentConversion[] conversions = new ArgumentConversion[argumentTypes.Length];
 
         for (int i = 0; i < argumentTypes.Length; i++)
         {
@@ -471,37 +500,37 @@ public sealed class ExpressionTypeEvaluator
                              && argument.Rows == target.Rows
                              && argument.Columns == target.Columns;
 
-            ranks[i] = sameShape
-                ? (string.Equals(argument.BaseName, target.BaseName, StringComparison.Ordinal) ? RankIdentical : RankBaseConversion)
-                : argument.Kind == ShaderNumericKind.Scalar ? RankSplat : RankTruncation;
+            conversions[i] = new ArgumentConversion(
+                sameShape ? ShapeConversion.Same : argument.Kind == ShaderNumericKind.Scalar ? ShapeConversion.Splat : ShapeConversion.Truncation,
+                argument.BaseName,
+                IsUntypedLiteral(arguments[i]),
+                target.BaseName);
         }
 
-        return ranks;
+        return conversions;
     }
 
-    /// <summary>完全に一致する候補が無いとき、成分を切り捨てる候補を除いて戻り値の型を決める。</summary>
-    /// <param name="viable">渡せる候補の戻り値の型と、引数ごとの変換の順位。</param>
-    /// <returns>残った候補がすべて同じ型を返すならその型。それ以外は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 切り捨てる候補を除くのは、すべての引数で同等以上の別候補がある場合だけ。
-    /// 引数間で優劣が分かれる候補は、変換の細かな順位を仮定せず保持する。
-    /// </remarks>
-    private static string? ResolveWithoutTruncation(List<(string ReturnType, int[] Ranks)> viable)
+    /// <summary>接尾辞のない数値だけで書いた式か (<c>2.2</c>・<c>-1</c>・<c>1.0 / 2.2</c>)。</summary>
+    /// <remarks>FXC と DXC は、こうした式の型を、渡す先に合わせて決める。</remarks>
+    private static bool IsUntypedLiteral(ExpressionSyntax expression) => expression switch
     {
-        if (viable.Count == 0)
-        {
-            return null;
-        }
+        LiteralExpressionSyntax literal => literal.Token.Kind == ShaderSyntaxKind.NumericLiteralToken && ShaderLiteral.GetSuffix(literal.Token).Length == 0,
+        ParenthesizedExpressionSyntax { Expression: { } inner } => IsUntypedLiteral(inner),
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken } unary => IsUntypedLiteral(unary.Operand),
+        BinaryExpressionSyntax binary => IsUntypedLiteral(binary.Left) && IsUntypedLiteral(binary.Right),
+        _ => false,
+    };
 
+    /// <summary>ほかの候補より優先されない候補を除いて、戻り値の型を決める。</summary>
+    /// <param name="viable">渡せる候補の戻り値の型と、引数ごとの変換。</param>
+    /// <returns>残った候補がすべて同じ型を返すならその型。それ以外は <see langword="null"/>。</returns>
+    private string? ResolveByConversions(List<(string ReturnType, ArgumentConversion[] Conversions)> viable)
+    {
         string? resolved = null;
 
-        foreach ((string returnType, int[] ranks) in viable)
+        foreach ((string returnType, ArgumentConversion[] conversions) in viable)
         {
-            bool dominated = ranks.Contains(RankTruncation)
-                             && viable.Any(other => !other.Ranks.Contains(RankTruncation)
-                                                    && other.Ranks.Zip(ranks).All(pair => pair.First <= pair.Second));
-
-            if (dominated)
+            if (viable.Any(other => IsPreferred(other.Conversions, conversions)))
             {
                 continue;
             }
@@ -515,6 +544,40 @@ public sealed class ExpressionTypeEvaluator
         }
 
         return resolved;
+    }
+
+    /// <summary>候補が、別の候補より必ず優先されるかを判定する。</summary>
+    /// <param name="better">優先されうる候補の変換。</param>
+    /// <param name="worse">比較する候補の変換。</param>
+    /// <returns>
+    /// すべての引数で同等以上で、どれかの引数で上回れば <see langword="true"/>。
+    /// 引数の間で優劣が分かれる場合と、基底型の優先順位が決まらない場合は <see langword="false"/>。
+    /// </returns>
+    private bool IsPreferred(ArgumentConversion[] better, ArgumentConversion[] worse)
+    {
+        // FXC と DXC は、切り捨てずに渡せる候補があれば、成分を切り捨てる候補を選ばない。ほかの言語では、どの引数でも劣らない場合に限る。
+        if (worse.Any(c => c.Shape == ShapeConversion.Truncation)
+            && !better.Any(c => c.Shape == ShapeConversion.Truncation)
+            && (TypeSystem is HlslTypeSystem || better.Zip(worse).All(pair => pair.First.Rank <= pair.Second.Rank)))
+        {
+            return true;
+        }
+
+        bool wins = false;
+
+        foreach ((ArgumentConversion first, ArgumentConversion second) in better.Zip(worse))
+        {
+            if (first.Shape > second.Shape
+                || TypeSystem.CompareOverloadTargets(first.Source, first.IsLiteral, first.Target, second.Target) is not { } order
+                || order > 0)
+            {
+                return false;
+            }
+
+            wins |= first.Shape < second.Shape || order < 0;
+        }
+
+        return wins;
     }
 
     /// <summary>テクスチャのメソッドの結果の型を求める。</summary>
