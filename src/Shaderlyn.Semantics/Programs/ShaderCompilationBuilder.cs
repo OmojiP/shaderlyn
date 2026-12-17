@@ -1321,7 +1321,8 @@ internal static class ShaderCompilationBuilder
         {
             foreach (ShaderSyntaxToken token in macro.Body)
             {
-                if (token.Kind == ShaderSyntaxKind.IdentifierToken)
+                // 自分の名前に展開するマクロ (#define MainCS MainCS) は、別の場所に宣言がある根拠にならない。
+                if (token.Kind == ShaderSyntaxKind.IdentifierToken && token.Text != macro.Name)
                 {
                     identifiers.Add(token.Text);
                 }

@@ -389,13 +389,23 @@ public sealed partial record UnrealOptions
         HlslShaderStage? stage = UnrealShaderRegistrations.ToStage(registration.Frequency);
         string display = $"{functions.FirstOrDefault() ?? registration.EntryPoint} (SF_{registration.Frequency}"
                          + (distinguisher is null ? ")" : $", {distinguisher})");
+        ImmutableDictionary<string, string> macros = platformMacros
+            .SetItems(classMacros)
+            .SetItems(UnrealShaderRegistrations.CreateStageMacros(registration.Frequency));
+
+        // エンジンは、レイトレーシングのヒットグループを除いて、エントリポイントの名前を同じ名前のマクロとして定義する (Shader.cpp の ModifyCompilationEnvironment)。
+        if (registration.Frequency != "RayHitGroup")
+        {
+            macros = macros.SetItem(registration.EntryPoint, registration.EntryPoint);
+        }
+
         string origin = $"C++ の {registration.Macro} ({Path.GetFileName(registration.SourceFile)} の {registration.ShaderClass})";
 
         return whole with
         {
             Name = named ? display : null,
             DisplayName = display,
-            ExtraMacros = platformMacros.SetItems(classMacros).SetItems(UnrealShaderRegistrations.CreateStageMacros(registration.Frequency)),
+            ExtraMacros = macros,
             Variants = baseVariants?.Union(classVariants),
             EntryPoints = [.. functions.Select(f => new ShaderEntryPoint(f, origin, Stage: stage is HlslShaderStage.Library ? null : stage))],
             Target = stage is { } s ? new HlslShaderTarget(s, 6, 6) : null,

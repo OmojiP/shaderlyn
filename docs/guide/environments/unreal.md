@@ -92,6 +92,8 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
   `hlsl: version` を書くと、すべてのシェーダーをそのバージョンで解析します。エンジンのフォルダーが存在しないときの既定は 2018 です。
   `--env` に、どう決めたかを表示します
 - `#pragma once` を扱います。エンジンのヘッダは、インクルードガードではなく `#pragma once` で二重の取り込みを防いでいます
+- エンジンは、シェーダーごとにエントリポイントの名前をマクロとして定義します。`#ifdef LightGridInjectionCS` のように
+  エントリポイントの名前で分けたコードは、そのエントリポイントの単位で解析します (レイトレーシングのヒットグループを除く)。
 - エンジンの C++ がコンパイルのときに定義するマクロのうち、PC の Direct3D で値の決まる `HAS_INVERTED_Z_BUFFER=1` は既定で定義します。
   プロジェクトの設定で値の変わるもの（`UE_LWC_RENDER_TILE_SIZE_*`、作業色空間の行列 `WORKING_COLOR_SPACE_*` など）と、
   パーミュテーションの `DIM_*` は定義しません。使用している場合は `defines` / `symbols:` に書いてください。

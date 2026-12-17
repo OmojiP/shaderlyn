@@ -1656,6 +1656,42 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("IMPLEMENT_GLOBAL_SHADER", output, StringComparison.Ordinal);
     }
 
+    /// <summary>エンジンは、エントリポイントの名前を同じ名前のマクロとして定義する。<c>#ifdef</c> で分けたコードは、その単位だけで解析する。</summary>
+    [Fact]
+    public async Task エントリポイントの名前をマクロとして定義する()
+    {
+        Write(".shaderlyn.yaml", """
+            version: 1
+            environment: unreal
+            unreal:
+              engine: Engine
+              generated: Generated
+            """);
+        Write("Engine/Shaders/Private/Grid.usf", """
+            #ifdef BuildGridCS
+            [numthreads(8, 8, 1)]
+            void BuildGridCS() { float x = undeclaredInBuild; }
+            #endif
+
+            #ifdef DebugGridPS
+            float4 DebugGridPS() : SV_Target0 { return 1; }
+            #endif
+            """);
+        Write("Generated/" + UnrealShaderRegistrations.FileName, """
+            # 仮想パス	エントリポイント	ステージ	クラス	マクロ	C++ のファイル
+            /Engine/Private/Grid.usf	BuildGridCS	Compute	FBuildGridCS	IMPLEMENT_GLOBAL_SHADER	Grid.cpp
+            /Engine/Private/Grid.usf	DebugGridPS	Pixel	FDebugGridPS	IMPLEMENT_GLOBAL_SHADER	Grid.cpp
+            """);
+
+        WriteGenerationStamp();
+        (_, string output, _) = await RunAsync(Path.Combine(_workDirectory, "Engine", "Shaders"));
+
+        Assert.Contains("undeclaredInBuild", output, StringComparison.Ordinal);
+
+        // エントリポイントは、どちらの単位にもある。
+        Assert.DoesNotContain("CF0301", output, StringComparison.Ordinal);
+    }
+
     /// <summary>同じエントリポイントとステージでも、定義するものの違うクラスの登録は別の単位にする。まとめると、片方のクラスのマクロともう片方のパーミュテーションの、実在しない組み合わせを読んでしまう。</summary>
     [Fact]
     public async Task 定義するものの違うクラスは別の単位にする()
