@@ -199,9 +199,9 @@ float3 Shade(float3 n) { return n * 2; }
 **Unity の `SHADER_STAGE_VERTEX` や `SHADER_STAGE_FRAGMENT` は、宣言されたシンボルと同じように両方の分岐を検査します。**
 Unity はコードブロックをステージごとにコンパイルし、そのステージのマクロだけを定義するためです。
 
-- ステージは `#pragma vertex` / `fragment` / `geometry` / `hull` / `domain` から決めます（`#pragma surface` は頂点とフラグメント）。どれか 1 つが必ず有効になります
+- ステージは `#pragma vertex` / `fragment` / `geometry` / `hull` / `domain` / `raytracing` から決めます（`#pragma surface` は頂点とフラグメント、`#pragma raytracing` は `SHADER_STAGE_RAY_TRACING`）。どれか 1 つが必ず有効になります
 - ステージが 1 つだけのコードブロックでは、そのステージのマクロを常に定義します
-- `multi_compile_fragment` のようにステージを限る宣言のシンボルは、ほかのステージでは有効にしません
+- `multi_compile_fragment` や `shader_feature_local_raytracing` のようにステージを限る宣言のシンボルは、ほかのステージでは有効にしません
 - エントリポイントの検査（[HL0356](../rules/HL0356.md)・[CF0302](../rules/CF0302.md)）は、そのステージの構成に存在するコードだけを見ます
 - コンピュートシェーダーのカーネルでは、これまでどおり `SHADER_STAGE_COMPUTE` を定義します
 

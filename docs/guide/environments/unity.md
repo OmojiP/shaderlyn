@@ -153,7 +153,7 @@ Unity では `#pragma once` が無効です (2022.3 / 6.3 / 6.6 で確認した)
 
 ## ステージ
 
-Unity はコードブロックをステージ（頂点・フラグメントなど）ごとにコンパイルし、そのステージの `SHADER_STAGE_*` だけを定義します。
+Unity はコードブロックをステージ（頂点・フラグメント・レイトレーシングなど）ごとにコンパイルし、そのステージの `SHADER_STAGE_*` だけを定義します。
 Shaderlyn も `#ifdef SHADER_STAGE_FRAGMENT` の両方の分岐を検査し、`multi_compile_fragment` などのシンボルはそのステージでだけ有効にします。
 詳しくは [条件付きコンパイル](../conditional-compilation.md#31-条件式を解析する) を参照してください。
 

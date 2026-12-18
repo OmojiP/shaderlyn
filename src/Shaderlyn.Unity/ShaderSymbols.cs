@@ -185,7 +185,7 @@ public static class ShaderSymbols
             : null;
 
     /// <summary>エントリポイントを指定する <c>#pragma</c> と、Unity がそのコードをコンパイルするステージのシンボル。</summary>
-    /// <remarks><c>surface</c> は、Unity が頂点シェーダーとフラグメントシェーダーを作る。</remarks>
+    /// <remarks><c>surface</c> は、Unity が頂点シェーダーとフラグメントシェーダーを作る。<c>raytracing</c> は、パス全体をレイトレーシングのシェーダーとしてコンパイルする。</remarks>
     private static readonly Dictionary<string, string[]> EntryStages = new(StringComparer.Ordinal)
     {
         ["vertex"] = ["SHADER_STAGE_VERTEX"],
@@ -194,6 +194,7 @@ public static class ShaderSymbols
         ["hull"] = ["SHADER_STAGE_HULL"],
         ["domain"] = ["SHADER_STAGE_DOMAIN"],
         ["surface"] = ["SHADER_STAGE_VERTEX", "SHADER_STAGE_FRAGMENT"],
+        ["raytracing"] = ["SHADER_STAGE_RAY_TRACING"],
     };
 
     /// <summary>ステージのシンボルを並べる順。</summary>
@@ -202,7 +203,7 @@ public static class ShaderSymbols
     /// ステージを限る宣言はほとんどが <c>_fragment</c> なので、フラグメントを先頭にして、既定の構成でその宣言の先頭のシンボルと両立させる。
     /// </remarks>
     private static readonly string[] StageOrder =
-        ["SHADER_STAGE_FRAGMENT", "SHADER_STAGE_VERTEX", "SHADER_STAGE_HULL", "SHADER_STAGE_DOMAIN", "SHADER_STAGE_GEOMETRY"];
+        ["SHADER_STAGE_FRAGMENT", "SHADER_STAGE_VERTEX", "SHADER_STAGE_HULL", "SHADER_STAGE_DOMAIN", "SHADER_STAGE_GEOMETRY", "SHADER_STAGE_RAY_TRACING"];
 
     /// <summary>ステージを限る宣言 (<c>multi_compile_fragment</c>・<c>shader_feature_local_vertex</c> など) が対象にするステージのシンボルを返す。</summary>
     /// <param name="pragmaName"><c>#pragma</c> の名前。</param>
@@ -218,6 +219,7 @@ public static class ShaderSymbols
             "geometry" => "SHADER_STAGE_GEOMETRY",
             "hull" => "SHADER_STAGE_HULL",
             "domain" => "SHADER_STAGE_DOMAIN",
+            "raytracing" => "SHADER_STAGE_RAY_TRACING",
             _ => null,
         };
     }

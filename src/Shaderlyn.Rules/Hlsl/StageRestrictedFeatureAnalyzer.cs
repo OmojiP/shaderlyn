@@ -447,6 +447,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         "geometry" => HlslShaderStage.Geometry,
         "hull" => HlslShaderStage.Hull,
         "domain" => HlslShaderStage.Domain,
+        "raygeneration" or "intersection" or "anyhit" or "closesthit" or "miss" or "callable" => HlslShaderStage.Library,
         _ => null,
     };
 

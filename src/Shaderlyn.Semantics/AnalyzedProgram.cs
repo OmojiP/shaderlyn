@@ -62,6 +62,7 @@ public sealed class AnalyzedProgram
             Environments.HlslShaderStage.Geometry => "SHADER_STAGE_GEOMETRY",
             Environments.HlslShaderStage.Hull => "SHADER_STAGE_HULL",
             Environments.HlslShaderStage.Domain => "SHADER_STAGE_DOMAIN",
+            Environments.HlslShaderStage.Library => "SHADER_STAGE_RAY_TRACING",
             _ => null,
         };
 

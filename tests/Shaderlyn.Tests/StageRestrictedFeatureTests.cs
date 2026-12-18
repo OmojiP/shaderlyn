@@ -104,6 +104,44 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         Assert.Equal(reported ? 1 : 0, Reports(output, "HL0356").Length);
     }
 
+    /// <summary>レイトレーシングのパスでは SHADER_STAGE_RAY_TRACING を定義して検査することを検証する。</summary>
+    [Theory]
+    [InlineData("#ifndef SHADER_STAGE_RAY_TRACING", false)]
+    [InlineData("#ifdef SHADER_STAGE_RAY_TRACING", true)]
+    public async Task レイトレーシングのパスではそのステージのマクロを定義する(string condition, bool reported)
+    {
+        string output = await AnalyzeAsync("Test.shader", $$"""
+            Shader "Test/RayTracing"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma raytracing surface_shader
+                        struct Payload { float value; };
+                        struct Attributes { float2 barycentrics; };
+                        void AlphaTest(float alpha)
+                        {
+                        {{condition}}
+                            clip(alpha);
+                        #endif
+                        }
+                        [shader("closesthit")]
+                        void ClosestHit(inout Payload payload : SV_RayPayload, Attributes attributes : SV_IntersectionAttributes)
+                        {
+                            AlphaTest(attributes.barycentrics.x);
+                            payload.value = 1;
+                        }
+                        ENDHLSL
+                    }
+                }
+            }
+            """, "--no-config");
+
+        Assert.Equal(reported ? 1 : 0, Reports(output, "HL0356").Length);
+    }
+
     [Fact]
     public async Task ピクセルシェーダーの機能と_LODを指定するサンプリングは報告しない()
     {
