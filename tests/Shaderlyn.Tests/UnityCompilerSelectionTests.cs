@@ -132,6 +132,8 @@ public sealed class UnityCompilerSelectionTests
     [InlineData("multi_compile _ UNITY_DEVICE_SUPPORTS_NATIVE_16BIT", "6.3", "dx11: FXC (UNITY_DEVICE_SUPPORTS_NATIVE_16BIT が無効な構成)|dx11: DXC (HLSL 2018、16 ビットの型) (UNITY_DEVICE_SUPPORTS_NATIVE_16BIT が有効な構成、この API では使用できない、DX11 では有効にならないキーワード)|dx12: FXC (UNITY_DEVICE_SUPPORTS_NATIVE_16BIT が無効な構成)|dx12: DXC (HLSL 2018、16 ビットの型) (UNITY_DEVICE_SUPPORTS_NATIVE_16BIT が有効な構成)")]
     [InlineData("multi_compile _ UNITY_DEVICE_SUPPORTS_INLINE_RAY_TRACING", "2022.3", "dx11: FXC|dx12: FXC")]
     [InlineData("multi_compile _ UNITY_DEVICE_SUPPORTS_WAVE_ANY", "6.3", "dx11: FXC|dx12: FXC")]
+    [InlineData("raytracing test", "6.3", "dx11: DXC (HLSL 2018) (この API では使用できない、#pragma raytracing は DX11 では実行できない)|dx12: DXC (HLSL 2018) (#pragma raytracing)")]
+    [InlineData("raytracing test|never_use_dxc", "6.6", "dx11: DXC (HLSL 2018) (この API では使用できない、#pragma raytracing は DX11 では実行できない)|dx12: DXC (HLSL 2018) (#pragma raytracing)")]
     public void パスのコンパイラを決める(string pragmas, string version, string expected)
         => Assert.Equal(expected, Describe(Select(pragmas, new UnityOptions { EditorVersion = version }, isCompute: false)));
 
@@ -149,6 +151,14 @@ public sealed class UnityCompilerSelectionTests
             + "|dx12: FXC (UNITY_DEVICE_SUPPORTS_WAVE_ANY が無効な構成)"
             + "|dx12: DXC (HLSL 2018) (UNITY_DEVICE_SUPPORTS_WAVE_ANY が有効な構成)",
             actual);
+    }
+
+    [Fact]
+    public void レイトレーシングのパスはVulkanとMetalではコンパイルされない()
+    {
+        UnityOptions options = new() { EditorVersion = "6.6", GraphicsApis = [UnityGraphicsApi.Vulkan, UnityGraphicsApi.Metal] };
+
+        Assert.All(Select("raytracing test", options, isCompute: false), target => Assert.False(target.IsUsable));
     }
 
     [Fact]

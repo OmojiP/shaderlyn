@@ -10,6 +10,7 @@ namespace Shaderlyn.Unity;
 /// <remarks>
 /// Unity 2022.3〜6.6 の DX11・DX12・Vulkan の実測に基づく。
 /// 既定は FXC。
+/// レイトレーシングのパスは、<c>#pragma</c> によらず DXC になる。
 /// DXC で失敗しても FXC に戻らない。
 /// Unity の DXC は HLSL 2018 と旧式のサンプラー構文を受理する。
 /// <c>use_dxc</c>・<c>require</c> とキーワードで DXC を選び、ウェーブ系キーワードはコンピュートシェーダーに限り選択に使用する。
@@ -158,6 +159,20 @@ public static class UnityCompilerSelection
         UnityVersionBand band)
     {
         string platform = UnityGraphicsApis.GetName(api);
+
+        // レイトレーシングのパスは never_use_dxc を書いても DXC でコンパイルされ、Vulkan と Metal ではコンパイルされない (6.3・6.6 で確認)。
+        // DX11 ではレイトレーシングを実行できない。
+        if (pragmas.IsRayTracing)
+        {
+            HlslDialect dialect = pragmas.Requires("native16bit") ? Dxc16Bit : Dxc;
+
+            return api switch
+            {
+                UnityGraphicsApi.Direct3D12 => [new HlslCompileTarget(platform, dialect) { Reason = "#pragma raytracing" }],
+                UnityGraphicsApi.Direct3D11 => [new HlslCompileTarget(platform, dialect) { IsUsable = false, Reason = "#pragma raytracing は DX11 では実行できない" }],
+                _ => [new HlslCompileTarget(platform, dialect) { IsUsable = false, Reason = "#pragma raytracing はこの API でコンパイルされない" }],
+            };
+        }
 
         // OpenGL 系は確かめていない。FXC の結果を変換して使うので、FXC として扱う。
         if (api is UnityGraphicsApi.OpenGLES3 or UnityGraphicsApi.OpenGLCore)
@@ -416,6 +431,9 @@ public sealed class UnityCompilerPragmas
     /// </remarks>
     public ImmutableArray<ImmutableArray<string>> AlwaysOnGroups { get; private set; } = [];
 
+    /// <summary><c>#pragma raytracing</c> があるか (レイトレーシングのパスか)。</summary>
+    internal bool IsRayTracing { get; private set; }
+
     /// <summary>トークン列から読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>読んだもの。</returns>
@@ -454,6 +472,10 @@ public sealed class UnityCompilerPragmas
                 case "use_dxc":
                     result.UseDxcForAll |= arguments.Count == 0;
                     useDxc.UnionWith(arguments.Select(a => a.ToLowerInvariant()));
+                    break;
+
+                case "raytracing":
+                    result.IsRayTracing = true;
                     break;
 
                 case "never_use_dxc":
@@ -526,6 +548,7 @@ public sealed class UnityCompilerPragmas
             ConditionalRequirements = [.. ConditionalRequirements.Concat(included.ConditionalRequirements).Distinct()],
             DeviceKeywords = DeviceKeywords,
             AlwaysOnGroups = AlwaysOnGroups,
+            IsRayTracing = IsRayTracing,
         };
     }
 

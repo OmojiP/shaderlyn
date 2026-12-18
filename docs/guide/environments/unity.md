@@ -195,11 +195,14 @@ Unity の DXC は `sampler2D` / `tex2D` を受け付けます。Shaderlyn の判
 | `UNITY_DEVICE_SUPPORTS_INLINE_RAY_TRACING` が有効な構成 | FXC | DXC | DXC | DXC |
 | `UNITY_DEVICE_SUPPORTS_WAVE_*` が有効な構成 | コンピュートシェーダーだけ DXC | 同左 | 同左 | 同左 |
 | Shader Compiler Backend を DXC | ― | ― | ― | その API は DXC (`never_use_dxc` が優先される) |
+| `#pragma raytracing` のパス | DXC (未確認) | DXC | DXC | DXC |
 
 - Unity のバージョン・対象の API・Shader Compiler Backend は、`--unity-project` のプロジェクトから取得します。設定ファイルで上書きできます
   ([設定](../configuration.md#unity))。読み込んだ内容は `--env` に表示されます
 - バージョンが不明なときは、どのバージョンの結果も並べます。バージョンで変わる指摘 (UN0201 / UN0203 の一部と UN0202) は出しません
 - DXC でコンパイルされるパスは DX11 では使用できません。使用できない API でのエラーは利用者に表示されないので、そこでは構文を報告しません
+- レイトレーシングのパスは、`never_use_dxc` を書いても DXC でコンパイルされ、Vulkan と Metal ではコンパイルされません (6.3 と 6.6 で確認)。
+  DX12 でだけ使用できるものとして扱います
 - この判定は、ShaderProbePack で実測した 2022.3〜6.6 (10 プロジェクト、DX11 / DX12 / Vulkan) の 5980 の組み合わせと一致することを確認しています
 
 ## Unity だけのルール
