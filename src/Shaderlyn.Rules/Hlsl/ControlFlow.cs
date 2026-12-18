@@ -1,4 +1,5 @@
 using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Rules;
 
@@ -70,4 +71,55 @@ internal static class ControlFlow
         // switch も、構文の誤りから作られた文も、ここでは判断しない。
         _ => true,
     };
+
+    /// <summary>その文を通ると必ず関数を抜ける構成の条件を求める。</summary>
+    /// <param name="statement">対象の文。</param>
+    /// <param name="conditionOf">文が存在する構成の条件を答える。</param>
+    /// <returns>必ず抜ける構成の条件。表しきれない場合は <see cref="SymbolCondition.Unknown"/>。</returns>
+    /// <remarks>
+    /// <see cref="AlwaysExits(StatementSyntax?, Func{ShaderSyntaxNode, bool})"/> と同じ規則で、構成を 1 つずつ試さずに条件のまま求める。
+    /// 構成を試す方法では、独立な <c>#ifdef</c> の数だけ構成が 2 倍に増える。
+    /// </remarks>
+    public static SymbolCondition ExitCondition(StatementSyntax? statement, Func<ShaderSyntaxNode, SymbolCondition> conditionOf)
+    {
+        if (statement is null)
+        {
+            return SymbolCondition.Never;
+        }
+
+        SymbolCondition exits = statement switch
+        {
+            ReturnStatementSyntax => SymbolCondition.Always,
+            BlockStatementSyntax block => AnyExits(block, conditionOf),
+            IfStatementSyntax { ElseStatement: { } otherwise } branch
+                => ExitCondition(branch.ThenStatement, conditionOf).And(ExitCondition(otherwise, conditionOf)),
+            IfStatementSyntax => SymbolCondition.Never,
+            ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax => SymbolCondition.Always,
+            ExpressionStatementSyntax
+                or LocalDeclarationStatementSyntax
+                or EmptyStatementSyntax
+                or JumpStatementSyntax
+                or SwitchLabelStatementSyntax => SymbolCondition.Never,
+            _ => SymbolCondition.Always,
+        };
+
+        return exits.IsNever ? exits : conditionOf(statement).And(exits);
+
+        static SymbolCondition AnyExits(BlockStatementSyntax block, Func<ShaderSyntaxNode, SymbolCondition> conditionOf)
+        {
+            SymbolCondition any = SymbolCondition.Never;
+
+            foreach (StatementSyntax child in block.Statements)
+            {
+                any = any.Or(ExitCondition(child, conditionOf));
+
+                if (any.IsAlways || any.IsUnknown)
+                {
+                    break;
+                }
+            }
+
+            return any;
+        }
+    }
 }

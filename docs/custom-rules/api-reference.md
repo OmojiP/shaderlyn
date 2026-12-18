@@ -688,7 +688,7 @@ foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.Enumera
 ```csharp
 List<StatementSyntax> statements = [.. body.DescendantNodesAndSelf().OfType<StatementSyntax>()];
 
-// 条件が不明なノードがある、シンボルが多すぎる (MaxConfigurationSymbols を超える) 場合は数えない
+// 条件が不明なノードがある場合は数えない
 if (!compilation.TryEnumerateConfigurations(statements, program, out var configurations) || configurations.IsEmpty)
 {
     return;

@@ -269,6 +269,40 @@ public sealed class ConditionMap
     /// </remarks>
     public bool IsPossible(SymbolCondition condition) => _constraints.IsPossible(condition);
 
+    /// <summary>条件の真偽を決めるために、次に値を決めるシンボルを選ぶ。</summary>
+    /// <param name="conditions">真偽を決めたい条件。</param>
+    /// <returns>最も多くの条件に現れるシンボル。同数なら名前の順で先のもの。どの条件も真偽が決まっていれば <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 入れ子の <c>#ifdef</c> は、外側のシンボルを先に決めると、無効の側で内側の条件がすべて偽に決まる。
+    /// 内側から決めると、外側で決まるはずの組み合わせまで分けることになる。
+    /// </remarks>
+    internal static string? ChooseSplitSymbol(IEnumerable<SymbolCondition> conditions)
+    {
+        Dictionary<string, int> counts = new(StringComparer.Ordinal);
+
+        foreach (SymbolCondition condition in conditions)
+        {
+            foreach (string symbol in condition.EnumerateSymbols())
+            {
+                counts[symbol] = counts.GetValueOrDefault(symbol) + 1;
+            }
+        }
+
+        string? chosen = null;
+        int most = 0;
+
+        foreach ((string symbol, int count) in counts)
+        {
+            if (count > most || (count == most && StringComparer.Ordinal.Compare(symbol, chosen) < 0))
+            {
+                chosen = symbol;
+                most = count;
+            }
+        }
+
+        return chosen;
+    }
+
     /// <summary>成立しない項と、キーワードの宣言制約から決まる部分を条件から除く。</summary>
     public SymbolCondition Simplify(SymbolCondition condition) => _constraints.Reduce(condition);
 

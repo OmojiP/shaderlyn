@@ -3466,6 +3466,81 @@ public sealed class HlslRuleTests
         Assert.Contains("!_B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>条件に現れるシンボルが多い関数でも、値を返さない構成を報告することを検証する。</summary>
+    [Fact]
+    public void シンボルが多い関数でも値を返さない構成を報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            [
+                "#pragma vertex vert",
+                "#pragma fragment frag",
+                "#pragma shader_feature_local _B",
+                .. Enumerable.Range(1, 14).Select(i => $"#pragma multi_compile _ _K{i}"),
+                "float4 vert(float4 p : POSITION) : SV_POSITION { return p; }",
+                "float4 F(float x)",
+                "{",
+                .. Enumerable.Range(1, 14).SelectMany(i => new[] { $"#ifdef _K{i}", $"    x += {i};", "#endif" }),
+                "#ifdef _B",
+                "    return x;",
+                "#endif",
+                "}",
+                "half4 frag() : SV_Target { return F(1); }",
+            ]));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0501");
+        Assert.Contains("(構成：!_B のとき)", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>条件に現れるシンボルが多い初期化でも、個数が合わない構成を報告することを検証する。</summary>
+    [Fact]
+    public void シンボルが多い初期化でも個数が合わない構成を報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            [
+                "#pragma multi_compile _ _A",
+                .. Enumerable.Range(1, 13).Select(i => $"#pragma multi_compile _ _K{i}"),
+                "half4 frag() : SV_Target",
+                "{",
+                "    float c[13] = {",
+                .. Enumerable.Range(1, 13).SelectMany(i => new[] { $"#ifdef _K{i}", "        1,", "#else", "        2,", "#endif" }),
+                "#ifdef _A",
+                "        3,",
+                "#endif",
+                "    };",
+                "    return c[0];",
+                "}",
+            ]));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0412");
+        Assert.Contains("14 個書いていますが、13 個必要です", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("(構成：_A のとき)", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>型が構成で変わる名前が多い式でも、型が合わない構成を報告することを検証する。</summary>
+    /// <remarks>5 つの名前の型の組み合わせは 32 通りある。</remarks>
+    [Fact]
+    public void 型が変わる名前が多い式でも型が合わない構成を報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            [
+                .. new[] { "_A", "_B", "_C", "_D", "_E" }.Select(k => $"#pragma multi_compile _ {k}"),
+                "half4 frag() : SV_Target",
+                "{",
+                .. new[] { ("_A", "a"), ("_B", "b"), ("_C", "c"), ("_D", "d") }
+                    .SelectMany(p => new[] { $"#ifdef {p.Item1}", $"    float {p.Item2} = 1;", "#else", $"    half {p.Item2} = 1;", "#endif" }),
+                "#ifdef _E",
+                "    float2 e = 1;",
+                "#else",
+                "    float e = 1;",
+                "#endif",
+                "    float3 x = a + b + c + d + e;",
+                "    return x.xyzz;",
+                "}",
+            ]));
+
+        Assert.Contains(diagnostics, d => d.GetMessage().Contains("_E のとき", StringComparison.Ordinal));
+    }
+
     /// <summary>どの構成でも返す、分岐ごとに書き分けた関数は報告しないことを検証する。</summary>
     [Fact]
     public void 分岐ごとに返す関数は報告しない()

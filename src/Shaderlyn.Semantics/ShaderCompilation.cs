@@ -2067,17 +2067,13 @@ public sealed partial class ShaderCompilation
     /// <summary><see cref="GetTreeConfiguration"/> の結果。</summary>
     private Dictionary<AnalyzedProgram, SymbolCondition>? _treeConfigurations;
 
-    /// <summary><see cref="TryEnumerateConfigurations"/> が組み合わせを試すシンボルの上限。</summary>
-    /// <remarks>組み合わせは 2 のこの数乗になる。超えたら数えずに見送る。</remarks>
-    public const int MaxConfigurationSymbols = 12;
-
     /// <summary>ノードの出現条件に現れるシンボルの、実在する組み合わせを列挙する。</summary>
     /// <param name="nodes">対象のノード。どれも <paramref name="program"/> の木のもの (か、その木へ足したもの)。</param>
     /// <param name="program">ノードが属するコードブロック。その木を解析した構成に合う組み合わせだけを返す。</param>
     /// <param name="configurations">組み合わせごとの、存在するノード。</param>
     /// <returns>
     /// 列挙できれば <see langword="true"/>。
-    /// 条件が分からないノードがある場合と、シンボルが <see cref="MaxConfigurationSymbols"/> を超える場合は <see langword="false"/>。
+    /// 条件が分からないノードがある場合は <see langword="false"/>。
     /// </returns>
     /// <remarks>
     /// <para>
@@ -2088,6 +2084,9 @@ public sealed partial class ShaderCompilation
     /// <para>
     /// 同じ <c>#pragma</c> 行のシンボルを同時に有効にする組み合わせなど、実在しないものは含めない
     /// (<see cref="Conditional.ConditionMap.IsPossible"/>)。条件の付いたノードが無ければ、組み合わせは 1 つである。
+    /// </para>
+    /// <para>
+    /// シンボルの値は、ノードが存在するかが決まるまでしか決めない。すべての組み合わせを試すと、シンボルの数だけ 2 倍に増える。
     /// </para>
     /// <para>
     /// 列挙できないときに数えずに済ませるのは、分からないことを誤りにしないためである。
@@ -2104,7 +2103,6 @@ public sealed partial class ShaderCompilation
         configurations = [];
 
         List<(ShaderSyntaxNode Node, SymbolCondition Condition)> conditioned = [];
-        SortedSet<string> symbols = new(StringComparer.Ordinal);
 
         foreach (ShaderSyntaxNode node in nodes)
         {
@@ -2116,91 +2114,46 @@ public sealed partial class ShaderCompilation
             }
 
             conditioned.Add((node, condition));
-            symbols.UnionWith(condition.EnumerateSymbols());
         }
 
-        symbols.UnionWith(program.AnalyzedCondition.EnumerateSymbols());
-
-        if (symbols.Count > MaxConfigurationSymbols)
-        {
-            return false;
-        }
-
+        // 同じ条件のノードはまとめて判定する。
+        SymbolCondition[] distinct = [.. conditioned.Select(c => c.Condition).Distinct()];
+        Dictionary<SymbolCondition, int> indexOf = distinct.Select((condition, index) => (condition, index)).ToDictionary();
         Conditional.ConditionMap map = GetConditionMap();
-        string[] ordered = [.. symbols];
         ImmutableArray<Conditional.NodeConfiguration>.Builder builder =
             ImmutableArray.CreateBuilder<Conditional.NodeConfiguration>();
 
-        // 同じ名前の値のシンボル (QUALITY==1 と QUALITY==2) は、同時には成り立たない。2 つ以上を有効にする組み合わせは試さない。
-        // 試すと、組み合わせごとに論理積を作って成り立つかを判定することになる。Unreal の頂点ファクトリ (20 の値) を 1 本の木に並べると、
-        // 値のシンボルだけで組み合わせが数千になり、値を返さない経路の検査 (CF0501) の時間の大半を占めていた。
-        int[] exclusiveMasks =
-        [
-            .. ordered
-                .Select((symbol, index) => (Name: VariantValues.TryParseAtom(symbol, out string? name, out _) ? name : null, Bit: 1 << index))
-                .Where(atom => atom.Name is not null)
-                .GroupBy(atom => atom.Name, StringComparer.Ordinal)
-                .Where(group => group.Skip(1).Any())
-                .Select(group => group.Aggregate(0, (mask, atom) => mask | atom.Bit)),
-        ];
-
-        for (int mask = 0; mask < 1 << ordered.Length; mask++)
-        {
-            if (EnablesTwoValues(mask))
-            {
-                continue;
-            }
-
-            HashSet<string> enabled = new(StringComparer.Ordinal);
-            SymbolCondition assignment = SymbolCondition.Always;
-
-            for (int i = 0; i < ordered.Length; i++)
-            {
-                bool on = (mask & (1 << i)) != 0;
-
-                if (on)
-                {
-                    enabled.Add(ordered[i]);
-                }
-
-                assignment = assignment.And(SymbolCondition.Symbol(ordered[i], on));
-            }
-
-            // 判定の処理は構成ごとに 1 度だけ作る。ノードごとにメソッドグループを渡すと、そのたびに確保する。
-            Func<string, bool> isEnabled = enabled.Contains;
-
-            if (!map.IsPossible(assignment) || !program.AnalyzedCondition.IsSatisfiedBy(isEnabled))
-            {
-                continue;
-            }
-
-            HashSet<ShaderSyntaxNode> present = [];
-
-            foreach ((ShaderSyntaxNode node, SymbolCondition condition) in conditioned)
-            {
-                if (condition.IsSatisfiedBy(isEnabled))
-                {
-                    present.Add(node);
-                }
-            }
-
-            builder.Add(new Conditional.NodeConfiguration([.. enabled], present));
-        }
-
+        Split(distinct, program.AnalyzedCondition, SymbolCondition.Always, ImmutableHashSet.Create<string>(StringComparer.Ordinal));
         configurations = builder.ToImmutable();
         return true;
 
-        bool EnablesTwoValues(int mask)
+        // 条件の真偽がどれも決まるまで、条件に現れるシンボルの値を 1 つずつ決めて構成を分ける。
+        void Split(SymbolCondition[] present, SymbolCondition analyzed, SymbolCondition assignment, ImmutableHashSet<string> enabled)
         {
-            foreach (int values in exclusiveMasks)
+            if (analyzed.IsNever || !map.IsPossible(assignment))
             {
-                if (System.Numerics.BitOperations.PopCount((uint)(mask & values)) > 1)
-                {
-                    return true;
-                }
+                return;
             }
 
-            return false;
+            string? symbol = Conditional.ConditionMap.ChooseSplitSymbol([.. present, analyzed]);
+
+            if (symbol is null)
+            {
+                builder.Add(new Conditional.NodeConfiguration(
+                    enabled,
+                    [.. conditioned.Where(c => present[indexOf[c.Condition]].IsAlways).Select(c => c.Node)]));
+                return;
+            }
+
+            foreach (bool value in (ReadOnlySpan<bool>)[false, true])
+            {
+                bool? ValueOf(string name) => name == symbol ? value : null;
+                Split(
+                    [.. present.Select(c => c.Assume(ValueOf))],
+                    analyzed.Assume(ValueOf),
+                    assignment.And(SymbolCondition.Symbol(symbol, value)),
+                    value ? enabled.Add(symbol) : enabled);
+            }
         }
     }
 

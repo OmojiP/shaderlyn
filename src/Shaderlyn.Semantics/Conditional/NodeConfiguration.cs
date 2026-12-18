@@ -3,7 +3,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Semantics.Conditional;
 
-/// <summary>ノードの出現条件に現れるシンボルを 1 通りに決めた構成と、そこに存在するノード。</summary>
+/// <summary>ノードの出現条件に現れるシンボルの値を決めた構成と、そこに存在するノード。</summary>
 /// <remarks>
 /// <para>
 /// 数えたり合計したりするルールのためにある。
@@ -29,7 +29,8 @@ public sealed class NodeConfiguration
         _present = present;
     }
 
-    /// <summary>この構成で有効にしたシンボル。出現条件に現れたシンボルのうち、有効な側を並べる。</summary>
+    /// <summary>この構成で有効にしたシンボル。値を決めたシンボルのうち、有効な側を並べる。</summary>
+    /// <remarks>ほかのシンボルの値で、どのノードが存在するかが決まった後のシンボルは、値を決めない (無効として扱ってよい)。</remarks>
     public ImmutableHashSet<string> EnabledSymbols { get; }
 
     /// <summary>そのノードが、この構成で存在するかを判定する。</summary>

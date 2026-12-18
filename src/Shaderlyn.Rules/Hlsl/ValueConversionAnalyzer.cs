@@ -214,57 +214,47 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return ControlFlow.AlwaysExits(body) ? null : SymbolCondition.Always;
         }
 
-        List<ShaderSyntaxNode> statements = [.. body.DescendantNodesAndSelf().OfType<StatementSyntax>()];
+        ConditionMap conditions = compilation.GetConditionMap();
 
         // 関数全体は複数の条件範囲にまたがりうるため、戻り値の型の位置で関数の出現条件を取得する。
-        ShaderSyntaxNode head = function.ReturnType;
+        // 関数が存在し、かつこの木が表す構成だけを評価する。別の構成で構文が変わる文は対応するバリアントの木にある。
+        SymbolCondition scope = compilation.GetEffectiveCondition(function.ReturnType, program)
+            .And(compilation.GetTreeConfiguration(program))
+            .And(program.AnalyzedCondition);
+        SymbolCondition exits = ControlFlow.ExitCondition(body, statement => compilation.GetEffectiveCondition(statement, program));
+        SymbolCondition missing = scope.And(exits.Negate());
 
-        if (!compilation.TryEnumerateConfigurations([head, .. statements], program, out ImmutableArray<NodeConfiguration> configurations)
-            || configurations.Length <= 1)
+        if (scope.IsUnknown || missing.IsUnknown)
         {
             return ControlFlow.AlwaysExits(body) ? null : SymbolCondition.Always;
         }
 
-        // 関数が存在し、かつこの木が表す構成だけを評価する。別の構成で構文が変わる文は対応するバリアントの木にある。
-        SymbolCondition tree = compilation.GetTreeConfiguration(program);
-        configurations = [.. configurations.Where(c => c.Contains(head) && tree.IsSatisfiedBy(c.EnabledSymbols.Contains))];
-
-        if (configurations.IsEmpty)
+        if (!conditions.IsPossible(missing))
         {
             return null;
         }
 
-        SortedSet<string> symbols = new(StringComparer.Ordinal);
+        if (!conditions.IsPossible(scope.And(exits)))
+        {
+            return SymbolCondition.Always;
+        }
 
-        foreach (ShaderSyntaxNode statement in statements)
+        // 利用者に示す条件は、文の出現条件に現れるシンボルだけで書く。関数やこの木の条件のシンボルは、どの値でもよいとして消す。
+        HashSet<string> symbols = new(StringComparer.Ordinal);
+
+        foreach (StatementSyntax statement in body.DescendantNodesAndSelf().OfType<StatementSyntax>())
         {
             symbols.UnionWith(compilation.GetEffectiveCondition(statement, program).EnumerateSymbols());
         }
 
-        SymbolCondition missing = SymbolCondition.Never;
-        int failed = 0;
+        SymbolCondition shown = missing;
 
-        foreach (NodeConfiguration configuration in configurations)
+        foreach (string symbol in missing.EnumerateSymbols().Where(s => !symbols.Contains(s)).ToList())
         {
-            if (ControlFlow.AlwaysExits(body, configuration.Contains))
-            {
-                continue;
-            }
-
-            failed++;
-            SymbolCondition assignment = SymbolCondition.Always;
-
-            foreach (string symbol in symbols)
-            {
-                assignment = assignment.And(SymbolCondition.Symbol(symbol, configuration.EnabledSymbols.Contains(symbol)));
-            }
-
-            missing = missing.Or(assignment);
+            shown = shown.Assume(s => s == symbol ? true : null).Or(shown.Assume(s => s == symbol ? false : null));
         }
 
-        return failed == 0
-            ? null
-            : failed == configurations.Length ? SymbolCondition.Always : compilation.GetConditionMap().Simplify(missing);
+        return conditions.Simplify(shown.IsUnknown ? missing : shown);
     }
 
     /// <summary>初期化子を検査する。</summary>
@@ -490,9 +480,6 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(
             HlslRuleDescriptors.InitializerCountMismatch, location, target, counts.Wrote, counts.Need, where));
 
-        static int Sum(Dictionary<SymbolCondition, int> counts, HashSet<string> enabled)
-            => counts.Where(pair => pair.Key.IsSatisfiedBy(enabled.Contains)).Sum(pair => pair.Value);
-
         static Dictionary<SymbolCondition, int> Fix(Dictionary<SymbolCondition, int> counts, SymbolCondition assumption)
         {
             Dictionary<SymbolCondition, int> result = [];
@@ -510,7 +497,8 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return result;
         }
 
-        // 仮定の下で、残りの記号の組み合わせごとに数えて比べる。組み合わせが多すぎて判断できなければ false。
+        // 仮定の下で、必要な個数と書いた個数がどれも決まる構成ごとに数えて比べる。
+        // すべての組み合わせを試すと、シンボルの数だけ 2 倍に増える。数える条件の真偽を決めるシンボルだけを決めて分ける。
         bool CountMismatches(
             Dictionary<SymbolCondition, int> requiredCounts,
             Dictionary<SymbolCondition, int> writtenCounts,
@@ -518,58 +506,81 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             SymbolCondition treeHere,
             SymbolCondition assumed)
         {
-            SortedSet<string> symbols = new(StringComparer.Ordinal);
-
-            foreach (SymbolCondition condition in requiredCounts.Keys.Concat(writtenCounts.Keys).Append(declaredHere))
-            {
-                symbols.UnionWith(condition.EnumerateSymbols());
-            }
-
-            // 組み合わせが多すぎるときは判断しない。
-            if (symbols.Count > ShaderCompilation.MaxConfigurationSymbols)
+            if (declaredHere.IsUnknown)
             {
                 return false;
             }
 
-            string[] ordered = [.. symbols];
+            (SymbolCondition Condition, int Required, int Written)[] parts =
+            [
+                .. requiredCounts.Select(pair => (pair.Key, pair.Value, 0)),
+                .. writtenCounts.Select(pair => (pair.Key, 0, pair.Value)),
+            ];
 
-            for (int mask = 0; mask < 1 << ordered.Length; mask++)
+            // 報告する個数は、すべての組み合わせを順に試したときに最初に合わない構成のものにする。分ける順によらず同じ構成を選ぶ。
+            (int Wrote, int Need)? earliest = null;
+            ImmutableHashSet<string> earliestEnabled = [];
+
+            Split([.. parts.Select(p => p.Condition.IsUnknown ? SymbolCondition.Never : p.Condition)], declaredHere, SymbolCondition.Always, []);
+            first ??= earliest;
+            return true;
+
+            void Split(SymbolCondition[] present, SymbolCondition declaredIn, SymbolCondition assignment, ImmutableHashSet<string> enabled)
             {
-                HashSet<string> enabled = new(StringComparer.Ordinal);
-                SymbolCondition assignment = SymbolCondition.Always;
-
-                for (int i = 0; i < ordered.Length; i++)
+                // 宣言そのものが無い構成と、この木が表さない構成は数えない。
+                if (declaredIn.IsNever || !conditions.IsPossible(assignment.And(treeHere).And(assumed)))
                 {
-                    bool on = (mask & (1 << i)) != 0;
+                    return;
+                }
 
-                    if (on)
+                string? symbol = ConditionMap.ChooseSplitSymbol([.. present, declaredIn]);
+
+                if (symbol is null)
+                {
+                    int need = 0;
+                    int wrote = 0;
+
+                    for (int i = 0; i < parts.Length; i++)
                     {
-                        enabled.Add(ordered[i]);
+                        if (present[i].IsAlways)
+                        {
+                            need += parts[i].Required;
+                            wrote += parts[i].Written;
+                        }
                     }
 
-                    assignment = assignment.And(SymbolCondition.Symbol(ordered[i], on));
+                    considered++;
+
+                    if (need != wrote)
+                    {
+                        if (earliest is null || ComesFirst(enabled, earliestEnabled))
+                        {
+                            earliest = (wrote, need);
+                            earliestEnabled = enabled;
+                        }
+
+                        failed++;
+                        mismatched = mismatched.Or(assignment.And(assumed));
+                    }
+
+                    return;
                 }
 
-                // 宣言そのものが無い構成と、この木が表さない構成は数えない。
-                if (!declaredHere.IsSatisfiedBy(enabled.Contains) || !conditions.IsPossible(assignment.And(treeHere).And(assumed)))
+                foreach (bool value in (ReadOnlySpan<bool>)[false, true])
                 {
-                    continue;
-                }
-
-                int need = Sum(requiredCounts, enabled);
-                int wrote = Sum(writtenCounts, enabled);
-                considered++;
-
-                if (need != wrote)
-                {
-                    first ??= (wrote, need);
-                    failed++;
-                    mismatched = mismatched.Or(assignment.And(assumed));
+                    bool? ValueOf(string name) => name == symbol ? value : null;
+                    Split(
+                        [.. present.Select(c => c.Assume(ValueOf))],
+                        declaredIn.Assume(ValueOf),
+                        assignment.And(SymbolCondition.Symbol(symbol, value)),
+                        value ? enabled.Add(symbol) : enabled);
                 }
             }
-
-            return true;
         }
+
+        // シンボルを名前の順にビットとした数で比べる。有効なシンボルのうち、片方にしか無い名前の最も後ろのものが後の側にある。
+        static bool ComesFirst(ImmutableHashSet<string> enabled, ImmutableHashSet<string> other)
+            => enabled.SymmetricExcept(other).Max(StringComparer.Ordinal) is { } last && other.Contains(last);
     }
 
     /// <summary>代入先が必要とする成分の個数を求める。</summary>

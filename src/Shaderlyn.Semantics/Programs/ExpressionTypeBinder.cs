@@ -785,7 +785,6 @@ public sealed partial class ExpressionTypeBinder
     /// <summary>式の型を、型が確定する構成ごとに返す。</summary>
     /// <returns>構成と型の組。型が不明な構成は含まない。</returns>
     /// <remarks>
-    /// 仮定数の上限を超える場合は、構成を分けずに評価する。
     /// 返す条件には木の構成を含めない。診断では <see cref="ShaderCompilation.GetTreeConfiguration"/> と結合する。
     /// </remarks>
     public ImmutableArray<ConditionalType> GetTypesByConfiguration(ExpressionSyntax expression)
@@ -997,7 +996,7 @@ public sealed partial class ExpressionTypeBinder
 
     /// <summary>式に含まれる名前の型が構成によって変わる場合に、型を評価するための仮定を列挙する。</summary>
     /// <remarks>
-    /// 参照位置と候補の宣言の出現条件を結合する。全体で型が一つに決まる場合や仮定数が上限を超える場合は空を返す。
+    /// 参照位置と候補の宣言の出現条件を結合する。全体で型が一つに決まる場合は空を返す。
     /// </remarks>
     public ImmutableArray<SymbolCondition> EnumerateAssumptions(
         ShaderSyntaxNode node,
@@ -1013,7 +1012,7 @@ public sealed partial class ExpressionTypeBinder
     /// <param name="node">式を含むノード。この位置の出現条件から始める。</param>
     /// <param name="expressions">型を求めたい式。</param>
     /// <param name="conditions">出現条件の索引。</param>
-    /// <returns>成り立つ仮定。どの式の中の名前も 1 つの型に決まっていれば空。仮定が多すぎる場合も空 (判断しない)。</returns>
+    /// <returns>成り立つ仮定。どの式の中の名前も 1 つの型に決まっていれば空。</returns>
     /// <remarks>
     /// 代入の左辺と右辺のように、同じ構成で型を比べる式に使う。式ごとに別々に仮定を立てると、左辺は <c>_A</c>、右辺は <c>_D</c> という同時には比べられない組を比べることになる。
     /// 両方の式に出てくる名前をまとめて仮定を立てれば、1 つの仮定の下で両方の型が決まる。
@@ -1106,12 +1105,6 @@ public sealed partial class ExpressionTypeBinder
                 }
             }
 
-            // 仮定が増えすぎたら判断しない。どれも同じ重みで調べる理由が無い。
-            if (next.Count > MaxAssumptions)
-            {
-                return [];
-            }
-
             assumptions = next;
         }
 
@@ -1159,11 +1152,6 @@ public sealed partial class ExpressionTypeBinder
                             next.Add(combined);
                         }
                     }
-                }
-
-                if (next.Count > MaxAssumptions)
-                {
-                    return [];
                 }
 
                 assumptions = next;
@@ -1217,11 +1205,6 @@ public sealed partial class ExpressionTypeBinder
                         next.Add(combined);
                     }
                 }
-            }
-
-            if (next.Count > MaxAssumptions)
-            {
-                return [];
             }
 
             assumptions = next;
@@ -1523,9 +1506,6 @@ public sealed partial class ExpressionTypeBinder
             ThisType = node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } method ? OwnerOf(method) : null,
         };
     }
-
-    /// <summary>1 つの式について調べる仮定の上限。</summary>
-    private const int MaxAssumptions = 16;
 
     /// <summary>関数の中の名前の範囲を、関数ごとに 1 回だけ作る。</summary>
     /// <returns>その関数の範囲。</returns>
