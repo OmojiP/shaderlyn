@@ -1369,6 +1369,48 @@ public sealed class HlslRuleTests
     }
 
     // ------------------------------------------------------------------
+    /// <summary>ステージで分けたコードも検査することを検証する。</summary>
+    [Fact]
+    public void ステージで分けたコードも検査する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma vertex vert",
+            "#pragma fragment frag",
+            "float4 vert(float4 p : POSITION) : SV_POSITION { return p; }",
+            "half4 frag() : SV_Target",
+            "{",
+            "    float3 v = 1;",
+            "#ifdef SHADER_STAGE_FRAGMENT",
+            "    return v.w;",
+            "#else",
+            "    return 0;",
+            "#endif",
+            "}"));
+
+        // 以前は SHADER_STAGE_FRAGMENT をどの構成でも定義せず、#ifdef の中を解析しなかった。
+        Assert.Single(diagnostics, d => d.Id == "CF0312");
+    }
+
+    /// <summary>ステージが 1 つだけのコードでは、そのステージのシンボルがいつも定義されていることを検証する。</summary>
+    [Fact]
+    public void ステージが1つだけならそのステージのシンボルはいつも定義されている()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma fragment frag",
+            "half4 frag() : SV_Target",
+            "{",
+            "    float3 v = 1;",
+            "#ifdef SHADER_STAGE_FRAGMENT",
+            "    return v.w;",
+            "#else",
+            "    return 0;",
+            "#endif",
+            "}"));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0312");
+        Assert.DoesNotContain("構成：", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
     // CF0312: そのメンバーが存在しない
     // ------------------------------------------------------------------
 

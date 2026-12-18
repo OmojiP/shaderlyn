@@ -117,6 +117,12 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             options = options with { PredefinedMacros = options.PredefinedMacros.SetItem("SHADER_TARGET", shaderTarget) };
         }
 
+        // ステージが 1 つだけなら、そのステージの SHADER_STAGE_* はいつも定義される。2 つ以上なら構成の軸にする (ShaderSymbols)。
+        if (unit.Data is UnityProgramBlock && ShaderSymbols.ReadSingleStage(tokens) is { } stage)
+        {
+            options = options with { PredefinedMacros = options.PredefinedMacros.SetItem(stage, "1") };
+        }
+
         if (unit.Data is UnityProgramBlock { Block.Delimiter.StartKeyword: "CGPROGRAM" })
         {
             options = WithCgAutoIncludes(options, filePath, ReadSurfaceLighting(tokens));

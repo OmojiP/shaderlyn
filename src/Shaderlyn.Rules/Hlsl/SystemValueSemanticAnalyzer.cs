@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Environments;
@@ -46,7 +47,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                Checker checker = new(context, program, stage, compilers, reported);
+                Checker checker = new(context, compilation, program, stage, compilers, reported);
                 checker.CheckFunction(function, functions);
             }
         }
@@ -125,6 +126,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
     /// <summary>1 つのエントリポイントを検査する。</summary>
     private sealed class Checker(
         SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
         AnalyzedProgram program,
         HlslShaderStage stage,
         ImmutableArray<SystemValueCompiler> compilers,
@@ -227,6 +229,12 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 
             foreach (VariableDeclarationSyntax field in declaration.Fields)
             {
+                // このステージのコンパイルに無いフィールド (#if defined(SHADER_STAGE_FRAGMENT) の中など) は見ない。
+                if (!_compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(field, program).And(_compiled)))
+                {
+                    continue;
+                }
+
                 foreach (VariableDeclaratorSyntax declarator in field.Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>())
                 {
                     CheckSemantics(declarator.Semantics, declarator.NameToken, shape, declarator.IsArray ? null : field.Type.Name);
@@ -235,6 +243,9 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                 CheckStruct(field.Type.Name, shape, depth + 1);
             }
         }
+
+        /// <summary>このステージのエントリポイントをコンパイルする構成の条件。</summary>
+        private readonly SymbolCondition _compiled = program.GetStageCondition(stage);
 
         private StructDeclarationSyntax? FindStruct(string name)
             => program.Structs.FirstOrDefault(s => s.Keyword.Text is "struct" or "class" && s.Name == name);

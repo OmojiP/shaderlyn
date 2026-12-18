@@ -88,6 +88,22 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         Assert.Contains(detail, report, StringComparison.Ordinal);
     }
 
+    /// <summary>そのステージのコンパイルに存在しないコードは、そのステージの機能として検査しないことを検証する。</summary>
+    /// <remarks>Unity はステージごとにコンパイルし、そのステージの SHADER_STAGE_* だけを定義する。</remarks>
+    [Theory]
+    [InlineData("#ifdef SHADER_STAGE_FRAGMENT", false)]
+    [InlineData("#ifndef SHADER_STAGE_FRAGMENT", true)]
+    [InlineData("#if defined(SHADER_STAGE_VERTEX)", true)]
+    public async Task ステージで分けたコードはそのステージでだけ検査する(string condition, bool reported)
+    {
+        string output = await AnalyzeAsync("Test.shader", UnityShader(
+            "o.pos.x += Shade(uv);",
+            string.Empty,
+            $"float Shade(float2 uv)\n{{\n{condition}\n    return ddx(uv.x);\n#else\n    return 0;\n#endif\n}}\n"), "--no-config");
+
+        Assert.Equal(reported ? 1 : 0, Reports(output, "HL0356").Length);
+    }
+
     [Fact]
     public async Task ピクセルシェーダーの機能と_LODを指定するサンプリングは報告しない()
     {

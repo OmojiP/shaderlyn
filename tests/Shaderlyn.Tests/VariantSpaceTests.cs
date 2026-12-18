@@ -83,10 +83,11 @@ public sealed class VariantSpaceTests
             ImmutableArray<ShaderSyntaxToken> tokens = Lex(File.ReadAllText(path));
             VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(tokens);
 
+            // ステージの軸 (SHADER_STAGE_*) は、これまでの関数には無い。それを除いて比較する。
             Assert.True(
-                ShaderSymbols.CollectDeclaredFromTokens(tokens).SetEquals(space.Symbols),
+                ShaderSymbols.CollectDeclaredFromTokens(tokens).SetEquals(space.Symbols.Where(s => !IsStage(s))),
                 path);
-            AssertSameConstraints(ShaderSymbols.CollectConstraintsFromTokens(tokens), space.Constraints);
+            AssertSameConstraints(ShaderSymbols.CollectConstraintsFromTokens(tokens), WithoutStages(space).Constraints);
             checkedFiles++;
         }
 
@@ -126,6 +127,47 @@ public sealed class VariantSpaceTests
     /// <summary>2 つの制約が同じ組を持つことを確かめる。</summary>
     /// <param name="expected">これまでの関数が作った制約。</param>
     /// <param name="actual">構成の空間が作った制約。</param>
+    /// <summary>頂点とフラグメントのコードでは、ステージのシンボルを構成の軸にすることを検証する。</summary>
+    [Fact]
+    public void ステージが2つ以上あればステージのシンボルを軸にする()
+    {
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("""
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_fragment _ _X _Y
+            #pragma multi_compile_vertex _V
+            #pragma multi_compile _ _Z
+            """));
+
+        Assert.Contains(new VariantGroup(["SHADER_STAGE_FRAGMENT", "SHADER_STAGE_VERTEX"], RequiresOne: true), space.Groups);
+
+        // ステージを限るシンボルは、ほかのステージでは有効にならない。限らないシンボルは制約を受けない。
+        Assert.True(space.Constraints.AreExclusive("_X", "SHADER_STAGE_VERTEX"));
+        Assert.True(space.Constraints.AreExclusive("_V", "SHADER_STAGE_FRAGMENT"));
+        Assert.False(space.Constraints.AreExclusive("_Z", "SHADER_STAGE_VERTEX"));
+        Assert.False(space.Constraints.IsPossible(SymbolCondition.Symbol("_V").And(SymbolCondition.Symbol("SHADER_STAGE_FRAGMENT"))));
+        Assert.True(space.Constraints.IsPossible(SymbolCondition.Symbol("_V").And(SymbolCondition.Symbol("SHADER_STAGE_VERTEX"))));
+    }
+
+    /// <summary>ステージが 1 つだけのコードでは、ステージのシンボルを軸にしないことを検証する。</summary>
+    [Fact]
+    public void ステージが1つだけならステージのシンボルを軸にしない()
+    {
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma fragment frag\n#pragma multi_compile_fragment _ _X\n"));
+
+        Assert.DoesNotContain(space.Symbols, IsStage);
+    }
+
+    private static bool IsStage(string symbol) => symbol.StartsWith("SHADER_STAGE_", StringComparison.Ordinal);
+
+    /// <summary>ステージのシンボルを除いた空間を作る。</summary>
+    private static VariantSpace WithoutStages(VariantSpace space)
+        => new(
+            space.Declarations.Where(d => !IsStage(d.Name)),
+            space.Groups
+                .Where(g => !g.Symbols.All(IsStage))
+                .Select(g => g with { Symbols = [.. g.Symbols.Where(s => !IsStage(s))] }));
+
     private static void AssertSameConstraints(SymbolConstraints expected, SymbolConstraints actual)
     {
         Assert.Equal(expected.ExclusivePairs.Order(), actual.ExclusivePairs.Order());

@@ -49,6 +49,25 @@ public sealed class AnalyzedProgram
     /// <remarks>環境が読んだもの (<see cref="Environments.IShaderEnvironment.ReadEntryPoints"/>)。</remarks>
     public ImmutableArray<Environments.ShaderEntryPoint> EntryPoints { get; init; } = [];
 
+    /// <summary>そのステージのエントリポイントをコンパイルする構成の条件を返す。</summary>
+    /// <param name="stage">ステージ。</param>
+    /// <returns>ステージのシンボル (<see cref="VariantDeclaration.IsStage"/>) を宣言していればその条件。していなければ「常に」。</returns>
+    /// <remarks>Unity はステージごとにコンパイルし、そのステージの <c>SHADER_STAGE_*</c> だけを定義する。エントリポイントから届くコードは、この構成に存在するものだけがコンパイルされる。</remarks>
+    internal SymbolCondition GetStageCondition(Environments.HlslShaderStage stage)
+    {
+        string? name = stage switch
+        {
+            Environments.HlslShaderStage.Vertex => "SHADER_STAGE_VERTEX",
+            Environments.HlslShaderStage.Pixel => "SHADER_STAGE_FRAGMENT",
+            Environments.HlslShaderStage.Geometry => "SHADER_STAGE_GEOMETRY",
+            Environments.HlslShaderStage.Hull => "SHADER_STAGE_HULL",
+            Environments.HlslShaderStage.Domain => "SHADER_STAGE_DOMAIN",
+            _ => null,
+        };
+
+        return name is not null && Variants.IsStageSymbol(name) ? SymbolCondition.Symbol(name) : SymbolCondition.Always;
+    }
+
     /// <summary>このブロックが占めるファイル上の範囲。</summary>
     /// <remarks>同じファイルの中でブロックを見分けるための識別子でもある。範囲はどの経路でも必ず決まる。</remarks>
     public TextSpan CodeSpan { get; }

@@ -28,7 +28,12 @@ public sealed record VariantDeclaration(
     string Name,
     VariantSymbolKind Kind,
     Location? Location,
-    bool IsImplicit = false);
+    bool IsImplicit = false)
+{
+    /// <summary>ステージごとのコンパイルで定義されるシンボル (Unity の <c>SHADER_STAGE_FRAGMENT</c>) かどうか。</summary>
+    /// <remarks>利用者が宣言したキーワードではないので、キーワードを対象にするルールは除く。</remarks>
+    internal bool IsStage { get; init; }
+}
 
 /// <summary>1 つの宣言に並んだシンボルの組。</summary>
 /// <param name="Symbols">並んでいるシンボル。</param>
@@ -146,4 +151,9 @@ public sealed class VariantSpace
     /// <param name="name">シンボルの名前。</param>
     /// <returns>宣言されていれば <see langword="true"/>。</returns>
     public bool IsDeclared(string name) => Symbols.Contains(name);
+
+    /// <summary>ステージごとのコンパイルで定義されるシンボルかを判定する (<see cref="VariantDeclaration.IsStage"/>)。</summary>
+    /// <param name="name">シンボルの名前。</param>
+    /// <returns>そうであれば <see langword="true"/>。</returns>
+    internal bool IsStageSymbol(string name) => Declarations.Any(d => d.IsStage && d.Name == name);
 }

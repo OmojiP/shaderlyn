@@ -55,8 +55,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
+                SymbolCondition compiled = StageOf(stage) is { } known ? program.GetStageCondition(known) : SymbolCondition.Always;
                 (List<FunctionDeclarationSyntax> reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites) =
-                    ReachThroughTakenBranches(compilation, program, entry);
+                    ReachThroughTakenBranches(compilation, program, entry, compiled);
 
                 foreach (FunctionDeclarationSyntax function in reached)
                 {
@@ -83,6 +84,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     {
                         if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program), compilation.GetConditionMap()) is not { } feature
                             || !compilation.IsReportable(node)
+                            // このステージのコンパイルに無いコード (#ifdef SHADER_STAGE_FRAGMENT の中など) は届かない。
+                            || (!compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(node, program).And(compiled)))
                             || IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program)))
                         {
                             continue;
@@ -266,6 +269,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="compilation">コンパイル。</param>
     /// <param name="program">木。</param>
     /// <param name="entry">エントリポイント。</param>
+    /// <param name="compiled">エントリポイントのステージをコンパイルする構成の条件。この構成に無い呼び出しはたどらない。</param>
     /// <returns>エントリポイントと、そこから届く関数 (たどった順)。呼ばれる関数ごとの、たどった呼び出し (多重定義が 1 つに決まらない呼び出しは、候補のすべてに入れる)。</returns>
     /// <remarks>
     /// <para>
@@ -281,7 +285,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     private static (List<FunctionDeclarationSyntax> Reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CallSites) ReachThroughTakenBranches(
         ShaderCompilation compilation,
         AnalyzedProgram program,
-        FunctionDeclarationSyntax entry)
+        FunctionDeclarationSyntax entry,
+        SymbolCondition compiled)
     {
         Dictionary<InvocationExpressionSyntax, IEnumerable<FunctionDeclarationSyntax>> resolved = new(ReferenceEqualityComparer.Instance);
         HashSet<InvocationExpressionSyntax> notTaken = new(ReferenceEqualityComparer.Instance);
@@ -302,7 +307,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
                 foreach (InvocationExpressionSyntax call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
                 {
-                    if (notTaken.Contains(call))
+                    if (notTaken.Contains(call)
+                        || (!compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(call, program).And(compiled))))
                     {
                         continue;
                     }
@@ -432,6 +438,17 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             .Any(assumption => binder.GetEvaluatorFor(access, assumption, conditions).Evaluate(access.Target) is { } type
                                && type.StartsWith("Texture", StringComparison.Ordinal));
     }
+
+    /// <summary>ステージの名前 (<see cref="Entries"/>) に当たるステージ。</summary>
+    private static HlslShaderStage? StageOf(string stage) => stage switch
+    {
+        "vertex" => HlslShaderStage.Vertex,
+        "pixel" => HlslShaderStage.Pixel,
+        "geometry" => HlslShaderStage.Geometry,
+        "hull" => HlslShaderStage.Hull,
+        "domain" => HlslShaderStage.Domain,
+        _ => null,
+    };
 
     /// <summary>ステージの分かるエントリポイントと、ステージの名前 (<c>[shader("…")]</c> に書く名前。ピクセルシェーダーは pixel)。</summary>
     private static IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> Entries(AnalyzedProgram program, ImmutableArray<FunctionDeclarationSyntax> functions)

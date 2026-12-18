@@ -97,9 +97,21 @@ public static class ShaderSymbols
     {
         List<VariantDeclaration> declarations = [];
         List<VariantGroup> groups = [];
+        Dictionary<string, ShaderSyntaxToken> stages = new(StringComparer.Ordinal);
+        List<(int Group, string Stage)> stageLines = [];
 
         foreach ((ShaderSyntaxToken name, IEnumerable<ShaderSyntaxToken> arguments) in pragmas)
         {
+            if (EntryStages.TryGetValue(name.Text, out string[]? entryStages))
+            {
+                foreach (string stage in entryStages)
+                {
+                    stages.TryAdd(stage, name);
+                }
+
+                continue;
+            }
+
             if (!IsDeclaringPragmaName(name.Text))
             {
                 continue;
@@ -126,12 +138,88 @@ public static class ShaderSymbols
                     .Select(a => new VariantDeclaration(a.Text, kind, a.GetLocation())));
             }
 
-            groups.AddRange(lines
-                .Where(l => l.Symbols.Count > 0)
-                .Select(l => new VariantGroup([.. l.Symbols], IsRequiredSet(l.PragmaName, l.HasPlaceholder))));
+            foreach (DeclaringLine line in lines.Where(l => l.Symbols.Count > 0))
+            {
+                if (kind == VariantSymbolKind.Compiled && StageOfKeywords(name.Text) is { } stage)
+                {
+                    stageLines.Add((groups.Count, stage));
+                }
+
+                groups.Add(new VariantGroup([.. line.Symbols], IsRequiredSet(line.PragmaName, line.HasPlaceholder)));
+            }
+        }
+
+        // ステージが 1 つなら構成の軸にはならない。そのシンボルは環境が常に定義する (ReadSingleStage)。
+        if (stages.Count > 1)
+        {
+            // Unity はステージごとにコンパイルし、そのステージの SHADER_STAGE_* だけを定義する。
+            string[] ordered = [.. StageOrder.Where(stages.ContainsKey)];
+
+            declarations.AddRange(ordered.Select(stage =>
+                new VariantDeclaration(stage, VariantSymbolKind.Compiled, stages[stage].GetLocation(), IsImplicit: true) { IsStage = true }));
+            groups.Add(new VariantGroup([.. ordered], RequiresOne: true));
+
+            // ステージを限る宣言 (multi_compile_fragment など) のシンボルは、ほかのステージでは定義されない。
+            // 同じ行に、ほかのステージのシンボルを並べて表す (ほかのステージでは行のどれも有効にならない)。
+            foreach ((int index, string stage) in stageLines)
+            {
+                if (stages.ContainsKey(stage))
+                {
+                    groups[index] = groups[index] with { Symbols = [.. groups[index].Symbols, .. ordered.Where(s => s != stage)] };
+                }
+            }
         }
 
         return new VariantSpace(declarations, groups);
+    }
+
+    /// <summary>コンパイルするステージが 1 つだけのコードの、そのステージのシンボルを返す。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>ステージのシンボル。ステージが無いか、2 つ以上あれば <see langword="null"/> (2 つ以上なら構成の軸にする)。</returns>
+    internal static string? ReadSingleStage(ImmutableArray<ShaderSyntaxToken> tokens)
+        => EnumeratePragmaLines(tokens)
+            .SelectMany(line => EntryStages.TryGetValue(line.Name.Text, out string[]? stages) ? stages : [])
+            .Distinct(StringComparer.Ordinal)
+            .ToArray() is [var single]
+            ? single
+            : null;
+
+    /// <summary>エントリポイントを指定する <c>#pragma</c> と、Unity がそのコードをコンパイルするステージのシンボル。</summary>
+    /// <remarks><c>surface</c> は、Unity が頂点シェーダーとフラグメントシェーダーを作る。</remarks>
+    private static readonly Dictionary<string, string[]> EntryStages = new(StringComparer.Ordinal)
+    {
+        ["vertex"] = ["SHADER_STAGE_VERTEX"],
+        ["fragment"] = ["SHADER_STAGE_FRAGMENT"],
+        ["geometry"] = ["SHADER_STAGE_GEOMETRY"],
+        ["hull"] = ["SHADER_STAGE_HULL"],
+        ["domain"] = ["SHADER_STAGE_DOMAIN"],
+        ["surface"] = ["SHADER_STAGE_VERTEX", "SHADER_STAGE_FRAGMENT"],
+    };
+
+    /// <summary>ステージのシンボルを並べる順。</summary>
+    /// <remarks>
+    /// 既定の構成では、先頭のステージを有効にする (どれか 1 つが必ず有効な組の先頭)。
+    /// ステージを限る宣言はほとんどが <c>_fragment</c> なので、フラグメントを先頭にして、既定の構成でその宣言の先頭のシンボルと両立させる。
+    /// </remarks>
+    private static readonly string[] StageOrder =
+        ["SHADER_STAGE_FRAGMENT", "SHADER_STAGE_VERTEX", "SHADER_STAGE_HULL", "SHADER_STAGE_DOMAIN", "SHADER_STAGE_GEOMETRY"];
+
+    /// <summary>ステージを限る宣言 (<c>multi_compile_fragment</c>・<c>shader_feature_local_vertex</c> など) が対象にするステージのシンボルを返す。</summary>
+    /// <param name="pragmaName"><c>#pragma</c> の名前。</param>
+    /// <returns>ステージのシンボル。ステージを限らない宣言は <see langword="null"/>。</returns>
+    private static string? StageOfKeywords(string pragmaName)
+    {
+        int underscore = pragmaName.LastIndexOf('_');
+
+        return underscore < 0 ? null : pragmaName[(underscore + 1)..] switch
+        {
+            "vertex" => "SHADER_STAGE_VERTEX",
+            "fragment" => "SHADER_STAGE_FRAGMENT",
+            "geometry" => "SHADER_STAGE_GEOMETRY",
+            "hull" => "SHADER_STAGE_HULL",
+            "domain" => "SHADER_STAGE_DOMAIN",
+            _ => null,
+        };
     }
 
     /// <summary>展開する前のトークン列から、<c>#pragma</c> の名前と引数を読む。</summary>
