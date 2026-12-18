@@ -1587,8 +1587,8 @@ public sealed partial class ExpressionTypeBinder
                 : null;
         }
 
-        // 有効な構成で置き換わる 1 も int なので、シンボルの名前はどの構成でも int になる。ステージのシンボルは、無効なステージで宣言されない。
-        return found is null && _compilation.Environment.DeclaresDisabledSymbols && Program.Variants.IsDeclared(name) && !Program.Variants.IsStageSymbol(name)
+        // 有効な構成で置き換わる 1 も int なので、シンボルの名前はどの構成でも int になる。ステージや色空間のシンボルは、無効な構成では宣言されない。
+        return found is null && _compilation.Environment.DeclaresDisabledSymbols && Program.Variants.IsDeclared(name) && !Program.Variants.IsEnvironmentSymbol(name)
             ? new ResolvedTypeName("int", IsArray: false)
             : found;
     }

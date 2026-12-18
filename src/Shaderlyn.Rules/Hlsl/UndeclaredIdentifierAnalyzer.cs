@@ -587,7 +587,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         if (!visible && program.Variants.IsDeclared(identifier.Name))
         {
             visible = true;
-            declaredWhen = compilation.Environment.DeclaresDisabledSymbols && !program.Variants.IsStageSymbol(identifier.Name)
+            declaredWhen = compilation.Environment.DeclaresDisabledSymbols && !program.Variants.IsEnvironmentSymbol(identifier.Name)
                 ? null
                 : SymbolCondition.Symbol(identifier.Name);
         }

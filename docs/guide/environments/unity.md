@@ -13,7 +13,7 @@ ShaderLab (`.shader`) とコンピュートシェーダー (`.compute`) を、�
 - [Unity Editor の場所](#unity-editor-の場所)
 - [Library と Unity Editor が存在しないマシンで解析する](#library-と-unity-editor-が存在しないマシンで解析する)
 - [`#include` の解決](#include-の解決)
-- [ステージ](#ステージ)
+- [ステージ・色空間・XR](#ステージ色空間xr)
 - [レンダーパイプライン](#レンダーパイプライン)
 - [シェーダーのコンパイラ](#シェーダーのコンパイラ)
 - [Unity だけのルール](#unity-だけのルール)
@@ -151,10 +151,11 @@ shaderlyn Assets --unity-project . --include-path ../SharedShaderLibrary
 
 Unity では `#pragma once` が無効です (2022.3 / 6.3 / 6.6 で確認した)。Shaderlyn も Unity の環境では有効にせず、書いてあれば [UN0101](../../rules/UN0101.md) で伝えます。
 
-## ステージ
+## ステージ・色空間・XR
 
 Unity はコードブロックをステージ（頂点・フラグメント・レイトレーシングなど）ごとにコンパイルし、そのステージの `SHADER_STAGE_*` だけを定義します。
 Shaderlyn も `#ifdef SHADER_STAGE_FRAGMENT` の両方の分岐を検査し、`multi_compile_fragment` などのシンボルはそのステージでだけ有効にします。
+色空間がガンマのときの `UNITY_COLORSPACE_GAMMA` と、XR のシングルパスインスタンシングの `STEREO_INSTANCING_ON` も、両方の分岐を検査します。
 詳しくは [条件付きコンパイル](../conditional-compilation.md#31-条件式を解析する) を参照してください。
 
 ## レンダーパイプライン

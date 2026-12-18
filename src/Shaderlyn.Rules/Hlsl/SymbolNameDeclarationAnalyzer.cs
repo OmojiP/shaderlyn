@@ -63,7 +63,7 @@ internal sealed class SymbolNameDeclarationAnalyzer : SemanticRuleAnalyzer
         {
             names = cache[program] =
             [
-                .. program.Variants.Declarations.Where(d => d.Kind == VariantSymbolKind.Compiled && !d.IsStage).Select(d => d.Name),
+                .. program.Variants.Declarations.Where(d => d.Kind == VariantSymbolKind.Compiled && !d.IsEnvironment).Select(d => d.Name),
             ];
         }
 

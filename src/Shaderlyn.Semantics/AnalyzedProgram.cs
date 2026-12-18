@@ -51,7 +51,7 @@ public sealed class AnalyzedProgram
 
     /// <summary>そのステージのエントリポイントをコンパイルする構成の条件を返す。</summary>
     /// <param name="stage">ステージ。</param>
-    /// <returns>ステージのシンボル (<see cref="VariantDeclaration.IsStage"/>) を宣言していればその条件。していなければ「常に」。</returns>
+    /// <returns>ステージのシンボルを構成の軸として宣言していればその条件。していなければ「常に」。</returns>
     /// <remarks>Unity はステージごとにコンパイルし、そのステージの <c>SHADER_STAGE_*</c> だけを定義する。エントリポイントから届くコードは、この構成に存在するものだけがコンパイルされる。</remarks>
     internal SymbolCondition GetStageCondition(Environments.HlslShaderStage stage)
     {
@@ -66,7 +66,7 @@ public sealed class AnalyzedProgram
             _ => null,
         };
 
-        return name is not null && Variants.IsStageSymbol(name) ? SymbolCondition.Symbol(name) : SymbolCondition.Always;
+        return name is not null && Variants.IsEnvironmentSymbol(name) ? SymbolCondition.Symbol(name) : SymbolCondition.Always;
     }
 
     /// <summary>このブロックが占めるファイル上の範囲。</summary>

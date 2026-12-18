@@ -1411,6 +1411,30 @@ public sealed class HlslRuleTests
         Assert.DoesNotContain("構成：", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>色空間がガンマのときや XR のときだけのコードも検査することを検証する。</summary>
+    [Theory]
+    [InlineData("UNITY_COLORSPACE_GAMMA")]
+    [InlineData("STEREO_INSTANCING_ON")]
+    public void プロジェクトの設定で決まるマクロの分岐も検査する(string symbol)
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma vertex vert",
+            "#pragma fragment frag",
+            "float4 vert(float4 p : POSITION) : SV_POSITION { return p; }",
+            "half4 frag() : SV_Target",
+            "{",
+            "    float3 v = 1;",
+            $"#ifdef {symbol}",
+            "    return v.w;",
+            "#else",
+            "    return 0;",
+            "#endif",
+            "}"));
+
+        // 以前はどの構成でも定義せず、#ifdef の中を解析しなかった。
+        Assert.Single(diagnostics, d => d.Id == "CF0312");
+    }
+
     // CF0312: そのメンバーが存在しない
     // ------------------------------------------------------------------
 

@@ -99,16 +99,25 @@ public static class ShaderSymbols
         List<VariantGroup> groups = [];
         Dictionary<string, ShaderSyntaxToken> stages = new(StringComparer.Ordinal);
         List<(int Group, string Stage)> stageLines = [];
+        ShaderSyntaxToken? entry = null;
 
         foreach ((ShaderSyntaxToken name, IEnumerable<ShaderSyntaxToken> arguments) in pragmas)
         {
             if (EntryStages.TryGetValue(name.Text, out string[]? entryStages))
             {
+                entry ??= name;
+
                 foreach (string stage in entryStages)
                 {
                     stages.TryAdd(stage, name);
                 }
 
+                continue;
+            }
+
+            if (name.Text == "kernel")
+            {
+                entry ??= name;
                 continue;
             }
 
@@ -156,7 +165,7 @@ public static class ShaderSymbols
             string[] ordered = [.. StageOrder.Where(stages.ContainsKey)];
 
             declarations.AddRange(ordered.Select(stage =>
-                new VariantDeclaration(stage, VariantSymbolKind.Compiled, stages[stage].GetLocation(), IsImplicit: true) { IsStage = true }));
+                new VariantDeclaration(stage, VariantSymbolKind.Compiled, stages[stage].GetLocation(), IsImplicit: true) { IsEnvironment = true }));
             groups.Add(new VariantGroup([.. ordered], RequiresOne: true));
 
             // ステージを限る宣言 (multi_compile_fragment など) のシンボルは、ほかのステージでは定義されない。
@@ -170,8 +179,40 @@ public static class ShaderSymbols
             }
         }
 
+        // 色空間と XR は、プロジェクトの設定で決まる。どちらの設定のプロジェクトでも使用されうるので、構成の軸にする。
+        if (entry is not null)
+        {
+            AddEnvironmentSymbol(ColorSpaceSymbol, entry);
+
+            if (stages.ContainsKey("SHADER_STAGE_VERTEX") || stages.ContainsKey("SHADER_STAGE_FRAGMENT"))
+            {
+                AddEnvironmentSymbol(StereoInstancingSymbol, entry);
+            }
+        }
+
         return new VariantSpace(declarations, groups);
+
+        // 利用者が自分で宣言していれば、その宣言に従う。
+        void AddEnvironmentSymbol(string symbol, ShaderSyntaxToken at)
+        {
+            if (declarations.All(d => d.Name != symbol))
+            {
+                declarations.Add(new VariantDeclaration(symbol, VariantSymbolKind.Compiled, at.GetLocation(), IsImplicit: true) { IsEnvironment = true });
+                groups.Add(new VariantGroup([symbol], RequiresOne: false));
+            }
+        }
     }
+
+    /// <summary>プロジェクトの色空間がガンマのときに Unity が定義するマクロ。</summary>
+    /// <remarks>ラスタライズ・レイトレーシング・コンピュートのどのシェーダーでも定義される (6.3・6.6 で確認)。</remarks>
+    private const string ColorSpaceSymbol = "UNITY_COLORSPACE_GAMMA";
+
+    /// <summary>XR のシングルパスインスタンシングで Unity が有効にするキーワード。</summary>
+    /// <remarks>
+    /// 頂点・フラグメントのシェーダーにだけ加わる。
+    /// マルチビュー (<c>STEREO_MULTIVIEW_ON</c>) は OpenGL 系と Vulkan でだけ効き、ダブルワイド (<c>UNITY_SINGLE_PASS_STEREO</c>) は SRP のヘッダが <c>#error</c> にするので、軸にしない。
+    /// </remarks>
+    private const string StereoInstancingSymbol = "STEREO_INSTANCING_ON";
 
     /// <summary>コンパイルするステージが 1 つだけのコードの、そのステージのシンボルを返す。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>

@@ -97,7 +97,7 @@ internal static class ShaderCompilationBuilder
             VariantSpace declared = environment.ReadDeclaredVariants(unit, unitTokens);
             ImmutableHashSet<string> blockSymbols = declared.Symbols;
             SymbolConstraints constraints = declared.Constraints;
-            ImmutableHashSet<string> stageSymbols = [.. declared.Declarations.Where(d => d.IsStage).Select(d => d.Name)];
+            ImmutableHashSet<string> environmentSymbols = [.. declared.Declarations.Where(d => d.IsEnvironment).Select(d => d.Name)];
 
             // どの構成も、この単位のマクロ (Unity なら #pragma kernel の指定) を重ねて展開する。
             // 落とすと、そのカーネルでは決して通らない分岐を読み、誤りとして報告する。
@@ -109,7 +109,7 @@ internal static class ShaderCompilationBuilder
             ImmutableHashSet<string> ownSymbols = blockSymbols;
             ImmutableHashSet<string> includedSymbols = [];
 
-            PreprocessorOptions blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, stageSymbols);
+            PreprocessorOptions blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, environmentSymbols);
 
             ShaderSyntaxTree tree = ParseAllConfigurations(environment, unit, ref blockOptions, options.SyntaxTimings);
 
@@ -120,7 +120,7 @@ internal static class ShaderCompilationBuilder
             if (TryAddIncludedSymbols(tree, treeVariants, ref blockSymbols, ref constraints))
             {
                 includedSymbols = blockSymbols.Except(ownSymbols);
-                blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, stageSymbols);
+                blockOptions = BlockOptions(baseOptions, blockSymbols, constraints, options, environmentSymbols);
 
                 tree = ParseAllConfigurations(environment, unit, ref blockOptions, options.SyntaxTimings);
                 treeVariants = environment.ReadVariants(unit, tree.PreprocessResult);
@@ -684,7 +684,7 @@ internal static class ShaderCompilationBuilder
     /// <param name="blockSymbols">並べる対象のシンボル。</param>
     /// <param name="constraints">宣言から分かる構成の制約。</param>
     /// <param name="options">実行時設定。</param>
-    /// <param name="stageSymbols">ステージのシンボル (<see cref="VariantDeclaration.IsStage"/>)。キーワードではないので、指定によらず両方の分岐を並べる。</param>
+    /// <param name="environmentSymbols">Unity がコンパイルのときに定義するシンボル (<see cref="VariantDeclaration.IsEnvironment"/>)。キーワードではないので、指定によらず両方の分岐を並べる。</param>
     /// <returns>作った設定。</returns>
     /// <remarks> <c>_</c> の無い <c>multi_compile</c> の行は、既定の構成でも先頭のシンボルを定義する。「どれも無い」構成は実在しない。</remarks>
     private static PreprocessorOptions BlockOptions(
@@ -692,11 +692,11 @@ internal static class ShaderCompilationBuilder
         ImmutableHashSet<string> blockSymbols,
         SymbolConstraints constraints,
         SemanticsOptions options,
-        ImmutableHashSet<string> stageSymbols)
+        ImmutableHashSet<string> environmentSymbols)
         => baseOptions with
         {
             PredefinedMacros = ConfigurationMacros(baseOptions.PredefinedMacros, [], constraints),
-            BothBranchSymbols = options.BothBranchSymbols?.Union(stageSymbols) ?? blockSymbols,
+            BothBranchSymbols = options.BothBranchSymbols?.Union(environmentSymbols) ?? blockSymbols,
             DeclaredSymbols = blockSymbols,
 
             ValueSymbols = VariantValues.Collect(blockSymbols),
