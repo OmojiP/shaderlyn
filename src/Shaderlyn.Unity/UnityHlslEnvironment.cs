@@ -132,8 +132,12 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         // include ファイルを単体で読んだときは、どこから取り込まれるかで変わるので決めない。
         if (IsCompiledShader(unit, filePath, out bool isCompute))
         {
-            ImmutableArray<HlslCompileTarget> targets =
-                UnityCompilerSelection.Select(tokens, isCompute, _options, ReadIncludedPragmas(tokens, options, filePath));
+            ImmutableArray<HlslCompileTarget> targets = UnityCompilerSelection.Select(
+                UnityCompilerPragmas.Read(tokens),
+                isCompute,
+                _options,
+                ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: false),
+                ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: true));
             options = options.WithHlsl(h => h with { CompileTargets = targets });
         }
 
@@ -216,15 +220,18 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         _ => null,
     };
 
-    /// <summary>取り込む include ファイルの中の <c>#pragma use_dxc</c> / <c>require</c> を集める。</summary>
+    /// <summary>取り込む include ファイルの中の、コンパイル先に関わる <c>#pragma</c> を集める。</summary>
     /// <param name="tokens">コードブロックを字句解析しただけのトークン列。</param>
     /// <param name="options">この単位の設定。include の解決に使う。</param>
     /// <param name="filePath">解析しているファイルのパス。</param>
-    /// <returns>集めたもの。2022.3 でありえないか、何も無ければ <see langword="null"/>。</returns>
+    /// <param name="withPragmasOnly"><c>#include_with_pragmas</c> だけをたどるか。</param>
+    /// <returns>集めたもの。そのバージョンでありえないか、何も無ければ <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// 2022.3 だけが include ファイルの中の指定を使う。 2023.2 以降は無視して FXC に渡す (実測)。
-    /// バージョンが 2022.3 以外と分かっていれば読まない。
+    /// 2022.3 は、どの include ファイルの中の指定も使う。
+    /// 2023.2 以降は <c>#include</c> の中の指定を無視して FXC に渡し、<c>#include_with_pragmas</c> の中の指定だけを使う (実測)。
+    /// <paramref name="withPragmasOnly"/> が <see langword="false"/> なら 2022.3 の分を、<see langword="true"/> なら 2023.2 以降の分を集め、
+    /// バージョンが分かっていて使わない分は読まない。
     /// </para>
     /// <para>
     /// <c>#if</c> は評価せず、書かれた <c>#include</c> を全部たどる。ファイルの中身は <see cref="SourceText"/> ごとに覚える。
@@ -233,17 +240,18 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     private UnityCompilerPragmas? ReadIncludedPragmas(
         ImmutableArray<ShaderSyntaxToken> tokens,
         PreprocessorOptions options,
-        string filePath)
+        string filePath,
+        bool withPragmasOnly)
     {
         if (options.IncludeResolver is not { } resolver
-            || (_options.VersionBand is { } band && band != UnityVersionBand.Unity2022_3))
+            || (_options.VersionBand is { } band && (band == UnityVersionBand.Unity2022_3) == withPragmasOnly))
         {
             return null;
         }
 
         UnityCompilerPragmas result = new();
         HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
-        Stack<(string Name, string From)> pending = new(ReadIncludeNames(tokens).Select(name => (name, filePath)).Reverse());
+        Stack<(string Name, string From)> pending = new(ReadIncludeNames(tokens, withPragmasOnly).Select(name => (name, filePath)).Reverse());
 
         while (pending.Count > 0 && visited.Count < 4096)
         {
@@ -261,15 +269,16 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
                     ? cache.GetOrLex(text, out _)
                     : new ShaderLexer(text).Lex(out _);
 
-                return new IncludedFile(UnityCompilerPragmas.Read(headerTokens), ReadIncludeNames(headerTokens));
+                return new IncludedFile(UnityCompilerPragmas.Read(headerTokens), ReadIncludeNames(headerTokens, false), ReadIncludeNames(headerTokens, true));
             });
 
+            // only_renderers は後の行が有効になるので、これまでに取り込んだ分を前に置く。
             if (!file.Pragmas.HasNoCompilerPragmas)
             {
-                result = result.WithIncluded(file.Pragmas);
+                result = file.Pragmas.WithIncluded(result);
             }
 
-            foreach (string next in file.Includes.Reverse())
+            foreach (string next in (withPragmasOnly ? file.WithPragmasIncludes : file.Includes).Reverse())
             {
                 pending.Push((next, header.FilePath ?? from));
             }
@@ -280,8 +289,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
 
     /// <summary>トークン列の <c>#include "..."</c> / <c>#include_with_pragmas "..."</c> の名前を集める。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <param name="withPragmasOnly"><c>#include_with_pragmas</c> だけを集めるか。</param>
     /// <returns>名前 (引用符を外したもの)。</returns>
-    private static ImmutableArray<string> ReadIncludeNames(ImmutableArray<ShaderSyntaxToken> tokens)
+    private static ImmutableArray<string> ReadIncludeNames(ImmutableArray<ShaderSyntaxToken> tokens, bool withPragmasOnly)
     {
         ImmutableArray<string>.Builder names = ImmutableArray.CreateBuilder<string>();
 
@@ -289,7 +299,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         {
             if (tokens[i].Kind == ShaderSyntaxKind.HashToken
                 && tokens[i].IsAtLineStart
-                && tokens[i + 1].Text is "include" or "include_with_pragmas"
+                && (tokens[i + 1].Text == "include_with_pragmas" || (!withPragmasOnly && tokens[i + 1].Text == "include"))
                 && tokens[i + 2].Kind == ShaderSyntaxKind.StringLiteralToken
                 && !tokens[i + 2].IsAtLineStart
                 && tokens[i + 2].Text.Length >= 2)
@@ -488,4 +498,5 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
 /// <summary>include ファイル 1 つの、コンパイラの選び方に関わる <c>#pragma</c> と、取り込む名前。</summary>
 /// <param name="Pragmas"><c>#pragma</c>。</param>
 /// <param name="Includes">取り込む名前。</param>
-internal sealed record IncludedFile(UnityCompilerPragmas Pragmas, ImmutableArray<string> Includes);
+/// <param name="WithPragmasIncludes"><c>#include_with_pragmas</c> で取り込む名前。</param>
+internal sealed record IncludedFile(UnityCompilerPragmas Pragmas, ImmutableArray<string> Includes, ImmutableArray<string> WithPragmasIncludes);

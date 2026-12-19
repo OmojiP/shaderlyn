@@ -134,6 +134,18 @@ public sealed class UnityCompilerSelectionTests
     [InlineData("multi_compile _ UNITY_DEVICE_SUPPORTS_WAVE_ANY", "6.3", "dx11: FXC|dx12: FXC")]
     [InlineData("raytracing test", "6.3", "dx11: DXC (HLSL 2018) (この API では使用できない、#pragma raytracing は DX11 では実行できない)|dx12: DXC (HLSL 2018) (#pragma raytracing)")]
     [InlineData("raytracing test|never_use_dxc", "6.6", "dx11: DXC (HLSL 2018) (この API では使用できない、#pragma raytracing は DX11 では実行できない)|dx12: DXC (HLSL 2018) (#pragma raytracing)")]
+    [InlineData("only_renderers vulkan metal", "6.3", "dx11: FXC (この API では使用できない、#pragma only_renderers に含まれない)|dx12: FXC (この API では使用できない、#pragma only_renderers に含まれない)")]
+    [InlineData("only_renderers d3d11 vulkan", "6.3", "dx11: FXC|dx12: FXC")]
+    [InlineData("exclude_renderers d3d11", "6.6", "dx11: FXC (この API では使用できない、#pragma exclude_renderers で外している)|dx12: FXC (この API では使用できない、#pragma exclude_renderers で外している)")]
+    [InlineData("exclude_renderers gles3 glcore", "6.3", "dx11: FXC|dx12: FXC")]
+    [InlineData("only_renderers d3d11|only_renderers vulkan", "6.3", "dx11: FXC (この API では使用できない、#pragma only_renderers に含まれない)|dx12: FXC (この API では使用できない、#pragma only_renderers に含まれない)")]
+    [InlineData("only_renderers vulkan|only_renderers d3d12", "6.3", "dx11: FXC (この API では使用できない、#pragma only_renderers に含まれない)|dx12: FXC (この API では使用できない、#pragma only_renderers に含まれない)")]
+    [InlineData("only_renderers d3d11 vulkan|exclude_renderers d3d11", "6.3", "dx11: FXC (この API では使用できない、#pragma exclude_renderers で外している)|dx12: FXC (この API では使用できない、#pragma exclude_renderers で外している)")]
+    [InlineData("only_renderers dx12", "6.5", "dx11: FXC|dx12: FXC")]
+    [InlineData("only_renderers dx12", "6.6", "dx11: FXC (この API では使用できない、#pragma only_renderers に含まれない)|dx12: FXC")]
+    [InlineData("exclude_renderers dx12", "6.6", "dx11: FXC|dx12: FXC (この API では使用できない、#pragma exclude_renderers で外している)")]
+    [InlineData("only_renderers playstation", "6.3", "dx11: FXC (この API では使用できない、#pragma only_renderers に含まれない)|dx12: FXC (この API では使用できない、#pragma only_renderers に含まれない)")]
+    [InlineData("use_dxc|only_renderers vulkan", "6.6", "dx11: FXC (この API では使用できない、#pragma only_renderers に含まれない)|dx12: DXC (HLSL 2018) (この API では使用できない、#pragma only_renderers に含まれない)")]
     public void パスのコンパイラを決める(string pragmas, string version, string expected)
         => Assert.Equal(expected, Describe(Select(pragmas, new UnityOptions { EditorVersion = version }, isCompute: false)));
 
@@ -186,6 +198,23 @@ public sealed class UnityCompilerSelectionTests
         Assert.Equal(
             "vulkan: DXC (HLSL 2018) (#pragma use_dxc)|metal: DXC (HLSL 2018) (#pragma use_dxc)",
             Describe(Select("use_dxc", options, isCompute: false)));
+    }
+
+    [Fact]
+    public void only_renderersとexclude_renderersはVulkanとOpenGL系にも効く()
+    {
+        UnityOptions options = new()
+        {
+            EditorVersion = "6.3",
+            GraphicsApis = [UnityGraphicsApi.Vulkan, UnityGraphicsApi.OpenGLES3, UnityGraphicsApi.OpenGLCore, UnityGraphicsApi.Metal],
+        };
+
+        Assert.Equal(
+            "vulkan: FXC|gles3: FXC (この API では使用できない、#pragma exclude_renderers で外している)|glcore: FXC (この API では使用できない、#pragma exclude_renderers で外している)|metal: FXC",
+            Describe(Select("exclude_renderers gles3 glcore", options, isCompute: false)));
+        Assert.Equal(
+            "vulkan: FXC (この API では使用できない、#pragma only_renderers に含まれない)|gles3: FXC|glcore: FXC (この API では使用できない、#pragma only_renderers に含まれない)|metal: FXC (この API では使用できない、#pragma only_renderers に含まれない)",
+            Describe(Select("only_renderers gles3", options, isCompute: false)));
     }
 
     [Fact]
@@ -247,6 +276,86 @@ public sealed class UnityCompilerSelectionTests
 
         HlslCompileTarget dx12 = Assert.Single(compilation.Programs[0].Tree.Hlsl().CompileTargets, t => t.Platform == "dx12");
         Assert.Equal(expected, dx12.Dialect.DisplayName);
+    }
+
+    [Theory]
+    [InlineData("2022.3", "include", false)]
+    [InlineData("2022.3", "include_with_pragmas", false)]
+    [InlineData("6.3", "include", true)]
+    [InlineData("6.3", "include_with_pragmas", false)]
+    [InlineData("6.6", "include_with_pragmas", false)]
+    public void include_ファイルの中のonly_renderersはバージョンと取り込み方で効くかが変わる(string version, string directive, bool usable)
+    {
+        string source = $$"""
+            Shader "Test"
+            {
+                HLSLINCLUDE
+                float4 _Shared;
+                ENDHLSL
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        #{{directive}} "Outer.hlsl"
+                        float4 vert(float4 p : POSITION) : SV_POSITION { return p; }
+                        float4 frag() : SV_Target { return 1; }
+                        ENDHLSL
+                    }
+                }
+            }
+            """;
+
+        SourceText text = SourceText.From(source, Path.Combine("Assets", "Test.shader"));
+        SemanticsOptions semantics = new()
+        {
+            IncludeResolver = new CFamily.Preprocessing.InMemoryIncludeResolver(
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Outer.hlsl"] = $"#{directive} \"Inner.hlsl\"\n",
+                    ["Inner.hlsl"] = "#pragma only_renderers vulkan\n",
+                }),
+        };
+
+        ShaderCompilation compilation = UnityCompilation.Create(
+            text, ShaderLabSyntaxTree.Parse(text), semantics, new UnityOptions { EditorVersion = version });
+
+        Assert.All(compilation.Programs[0].Tree.Hlsl().CompileTargets, t => Assert.Equal(usable, t.IsUsable));
+    }
+
+    [Fact]
+    public void 共通コード片のonly_renderersはパスに効く()
+    {
+        string source = """
+            Shader "Test"
+            {
+                HLSLINCLUDE
+                #pragma only_renderers vulkan
+                ENDHLSL
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        float4 vert(float4 p : POSITION) : SV_POSITION { return p; }
+                        float4 frag() : SV_Target { return 1; }
+                        ENDHLSL
+                    }
+                }
+            }
+            """;
+
+        SourceText text = SourceText.From(source, Path.Combine("Assets", "Test.shader"));
+        ShaderCompilation compilation = UnityCompilation.Create(
+            text, ShaderLabSyntaxTree.Parse(text), new SemanticsOptions(), new UnityOptions { EditorVersion = "6.3" });
+
+        ImmutableArray<HlslCompileTarget> targets = compilation.Programs[0].Tree.Hlsl().CompileTargets;
+        Assert.NotEmpty(targets);
+        Assert.All(targets, t => Assert.False(t.IsUsable));
     }
 
     [Fact]

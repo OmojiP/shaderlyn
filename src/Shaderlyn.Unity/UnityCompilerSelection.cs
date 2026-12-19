@@ -11,6 +11,7 @@ namespace Shaderlyn.Unity;
 /// Unity 2022.3〜6.6 の DX11・DX12・Vulkan の実測に基づく。
 /// 既定は FXC。
 /// レイトレーシングのパスは、<c>#pragma</c> によらず DXC になる。
+/// <c>only_renderers</c> / <c>exclude_renderers</c> で外した API は、使用できないコンパイル先にする。
 /// DXC で失敗しても FXC に戻らない。
 /// Unity の DXC は HLSL 2018 と旧式のサンプラー構文を受理する。
 /// <c>use_dxc</c>・<c>require</c> とキーワードで DXC を選び、ウェーブ系キーワードはコンピュートシェーダーに限り選択に使用する。
@@ -90,6 +91,21 @@ public static class UnityCompilerSelection
         bool isCompute,
         UnityOptions options,
         UnityCompilerPragmas? included = null)
+        => Select(pragmas, isCompute, options, included, null);
+
+    /// <summary>読み取った <c>#pragma</c> からコンパイル先を決める。</summary>
+    /// <param name="pragmas">読み取った <c>#pragma</c>。</param>
+    /// <param name="isCompute">コンピュートシェーダーか。</param>
+    /// <param name="options">Unity の環境の設定。</param>
+    /// <param name="included">取り込んだ include ファイルの <c>#pragma</c>。2022.3 だけが使う。</param>
+    /// <param name="includedWithPragmas"><c>#include_with_pragmas</c> で取り込んだファイルの <c>#pragma</c>。2023.2 以降が <c>only_renderers</c> / <c>exclude_renderers</c> だけを使う。</param>
+    /// <returns>コンパイル先。</returns>
+    internal static ImmutableArray<HlslCompileTarget> Select(
+        UnityCompilerPragmas pragmas,
+        bool isCompute,
+        UnityOptions options,
+        UnityCompilerPragmas? included,
+        UnityCompilerPragmas? includedWithPragmas)
     {
         ArgumentNullException.ThrowIfNull(pragmas);
         ArgumentNullException.ThrowIfNull(options);
@@ -98,7 +114,7 @@ public static class UnityCompilerSelection
 
         if (options.VersionBand is { } known)
         {
-            return [.. apis.SelectMany(api => Decide(Effective(pragmas, included, known), isCompute, options, api, known))];
+            return [.. apis.SelectMany(api => Decide(Effective(pragmas, included, includedWithPragmas, known), isCompute, options, api, known))];
         }
 
         // バージョンが分からなければ、まとまりごとに決めて並べる。同じ結果はまとめる。
@@ -110,7 +126,7 @@ public static class UnityCompilerSelection
 
             foreach (UnityVersionBand band in UnityVersions.AllBands)
             {
-                foreach (HlslCompileTarget target in Decide(Effective(pragmas, included, band), isCompute, options, api, band))
+                foreach (HlslCompileTarget target in Decide(Effective(pragmas, included, includedWithPragmas, band), isCompute, options, api, band))
                 {
                     int index = found.FindIndex(f => SameTarget(f.Target, target));
 
@@ -136,13 +152,20 @@ public static class UnityCompilerSelection
         return merged.ToImmutable();
     }
 
-    /// <summary>そのまとまりで効く <c>#pragma</c>。2022.3 は include ファイルの中の <c>use_dxc</c> / <c>require</c> も効く。</summary>
+    /// <summary>そのまとまりで効く <c>#pragma</c>。</summary>
     /// <param name="pragmas">コードブロックに直接書いたもの。</param>
-    /// <param name="included">include ファイルの中のもの。</param>
+    /// <param name="included">include ファイルの中のもの。2022.3 で効く。</param>
+    /// <param name="includedWithPragmas"><c>#include_with_pragmas</c> で取り込んだファイルの中のもの。2023.2 以降で効く。</param>
     /// <param name="band">Unity のバージョンのまとまり。</param>
     /// <returns>効くもの。</returns>
-    private static UnityCompilerPragmas Effective(UnityCompilerPragmas pragmas, UnityCompilerPragmas? included, UnityVersionBand band)
-        => band == UnityVersionBand.Unity2022_3 && included is not null ? pragmas.WithIncluded(included) : pragmas;
+    private static UnityCompilerPragmas Effective(
+        UnityCompilerPragmas pragmas,
+        UnityCompilerPragmas? included,
+        UnityCompilerPragmas? includedWithPragmas,
+        UnityVersionBand band)
+        => band == UnityVersionBand.Unity2022_3
+            ? included is null ? pragmas : pragmas.WithIncluded(included)
+            : includedWithPragmas is null ? pragmas : pragmas.WithIncludedRenderers(includedWithPragmas);
 
     /// <summary>1 つの API と 1 つのまとまりでのコンパイル先を決める。</summary>
     /// <param name="pragmas">読み取った <c>#pragma</c>。</param>
@@ -160,6 +183,30 @@ public static class UnityCompilerSelection
     {
         string platform = UnityGraphicsApis.GetName(api);
 
+        if (pragmas.ExcludesRenderer(api, band) is { } excluded)
+        {
+            return [.. DecideCompiled(pragmas, isCompute, options, api, band, platform).Select(t => t with { IsUsable = false, Reason = excluded })];
+        }
+
+        return DecideCompiled(pragmas, isCompute, options, api, band, platform);
+    }
+
+    /// <summary>その API でコンパイルされるパスのコンパイル先を決める。</summary>
+    /// <param name="pragmas">読み取った <c>#pragma</c>。</param>
+    /// <param name="isCompute">コンピュートシェーダーか。</param>
+    /// <param name="options">Unity の環境の設定。</param>
+    /// <param name="api">API。</param>
+    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="platform">API の名前。</param>
+    /// <returns>コンパイル先。</returns>
+    private static IEnumerable<HlslCompileTarget> DecideCompiled(
+        UnityCompilerPragmas pragmas,
+        bool isCompute,
+        UnityOptions options,
+        UnityGraphicsApi api,
+        UnityVersionBand band,
+        string platform)
+    {
         // レイトレーシングのパスは never_use_dxc を書いても DXC でコンパイルされ、Vulkan と Metal ではコンパイルされない (6.3・6.6 で確認)。
         // DX11 ではレイトレーシングを実行できない。
         if (pragmas.IsRayTracing)
@@ -434,6 +481,12 @@ public sealed class UnityCompilerPragmas
     /// <summary><c>#pragma raytracing</c> があるか (レイトレーシングのパスか)。</summary>
     internal bool IsRayTracing { get; private set; }
 
+    /// <summary><c>#pragma only_renderers</c> の行ごとの名前。</summary>
+    internal ImmutableArray<ImmutableArray<string>> OnlyRendererLines { get; private set; } = [];
+
+    /// <summary><c>#pragma exclude_renderers</c> の行ごとの名前。</summary>
+    internal ImmutableArray<ImmutableArray<string>> ExcludeRendererLines { get; private set; } = [];
+
     /// <summary>トークン列から読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>読んだもの。</returns>
@@ -446,6 +499,8 @@ public sealed class UnityCompilerPragmas
         List<(string, string)> conditional = [];
         List<string> keywords = [];
         List<ImmutableArray<string>> alwaysOn = [];
+        List<ImmutableArray<string>> onlyRenderers = [];
+        List<ImmutableArray<string>> excludeRenderers = [];
 
         for (int i = 0; i + 2 < tokens.Length; i++)
         {
@@ -476,6 +531,14 @@ public sealed class UnityCompilerPragmas
 
                 case "raytracing":
                     result.IsRayTracing = true;
+                    break;
+
+                case "only_renderers":
+                    onlyRenderers.Add([.. arguments]);
+                    break;
+
+                case "exclude_renderers":
+                    excludeRenderers.Add([.. arguments]);
                     break;
 
                 case "never_use_dxc":
@@ -524,16 +587,26 @@ public sealed class UnityCompilerPragmas
         result.ConditionalRequirements = [.. conditional.Distinct()];
         result.DeviceKeywords = [.. keywords.Distinct(StringComparer.Ordinal)];
         result.AlwaysOnGroups = [.. alwaysOn];
+        result.OnlyRendererLines = [.. onlyRenderers];
+        result.ExcludeRendererLines = [.. excludeRenderers];
         return result;
     }
 
-    /// <summary><c>use_dxc</c> も <c>require</c> も無いか。</summary>
-    public bool HasNoCompilerPragmas => !HasUseDxc && UnconditionalRequirements.IsEmpty && ConditionalRequirements.IsEmpty;
+    /// <summary><c>use_dxc</c>・<c>require</c>・<c>only_renderers</c>・<c>exclude_renderers</c> のどれも無いか。</summary>
+    public bool HasNoCompilerPragmas
+        => !HasUseDxc
+           && UnconditionalRequirements.IsEmpty
+           && ConditionalRequirements.IsEmpty
+           && OnlyRendererLines.IsEmpty
+           && ExcludeRendererLines.IsEmpty;
 
-    /// <summary>include ファイルの中の <c>use_dxc</c> と <c>require</c> を足したものを返す。</summary>
+    /// <summary>include ファイルの中の <c>use_dxc</c>・<c>require</c>・<c>only_renderers</c>・<c>exclude_renderers</c> を加えたものを返す。</summary>
     /// <param name="included">include ファイルの中のもの。</param>
-    /// <returns>足したもの。</returns>
-    /// <remarks>2022.3 で効くと確かめたのは <c>use_dxc</c> と <c>require</c> だけなので、<c>never_use_dxc</c> とキーワードは足さない。</remarks>
+    /// <returns>加えたもの。</returns>
+    /// <remarks>
+    /// 2022.3 で効くと確認したのはこの 4 つだけなので、<c>never_use_dxc</c> とキーワードは加えない。
+    /// <c>only_renderers</c> は後の行が有効になるので、コードブロックの行を後に置く。
+    /// </remarks>
     public UnityCompilerPragmas WithIncluded(UnityCompilerPragmas included)
     {
         ArgumentNullException.ThrowIfNull(included);
@@ -549,8 +622,80 @@ public sealed class UnityCompilerPragmas
             DeviceKeywords = DeviceKeywords,
             AlwaysOnGroups = AlwaysOnGroups,
             IsRayTracing = IsRayTracing,
+            OnlyRendererLines = [.. included.OnlyRendererLines, .. OnlyRendererLines],
+            ExcludeRendererLines = [.. ExcludeRendererLines, .. included.ExcludeRendererLines],
         };
     }
+
+    /// <summary>include ファイルの中の <c>only_renderers</c> / <c>exclude_renderers</c> だけを加えたものを返す。</summary>
+    /// <param name="included"><c>#include_with_pragmas</c> で取り込んだファイルの中のもの。</param>
+    /// <returns>加えたもの。</returns>
+    /// <remarks>2023.2 以降の <c>#include_with_pragmas</c> の中で効くと確認したのは、この 2 つだけ。</remarks>
+    internal UnityCompilerPragmas WithIncludedRenderers(UnityCompilerPragmas included)
+    {
+        UnityCompilerPragmas result = (UnityCompilerPragmas)MemberwiseClone();
+        result.OnlyRendererLines = [.. included.OnlyRendererLines, .. OnlyRendererLines];
+        result.ExcludeRendererLines = [.. ExcludeRendererLines, .. included.ExcludeRendererLines];
+        return result;
+    }
+
+    /// <summary><c>only_renderers</c> / <c>exclude_renderers</c> がその API を外しているかを判定する。</summary>
+    /// <param name="api">API。</param>
+    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <returns>外していればその理由。外していなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 2022.3〜6.6 で測定した扱いに合わせる。
+    /// <c>only_renderers</c> は最後の行が有効になり、<c>exclude_renderers</c> はすべての行が有効になる。
+    /// Unity が認識しない名前だけの行は無視される。
+    /// </para>
+    /// <para>
+    /// <c>d3d11</c> は DX11 と DX12 を指す。<c>dx12</c> は 6.6 から DX12 だけを指し、6.5 以前は認識されない。
+    /// <c>d3d12</c> はどのバージョンでも認識されない。
+    /// </para>
+    /// </remarks>
+    internal string? ExcludesRenderer(UnityGraphicsApi api, UnityVersionBand band)
+    {
+        ImmutableArray<string> only = OnlyRendererLines.LastOrDefault(line => line.Any(name => IsRecognizedRenderer(name, band)));
+
+        if (!only.IsDefault && !only.Any(name => RendererIncludes(name, api, band)))
+        {
+            return "#pragma only_renderers に含まれない";
+        }
+
+        return ExcludeRendererLines.Any(line => line.Any(name => RendererIncludes(name, api, band)))
+            ? "#pragma exclude_renderers で外している"
+            : null;
+    }
+
+    /// <summary>Unity が <c>only_renderers</c> / <c>exclude_renderers</c> の名前として認識するか。</summary>
+    /// <param name="name">名前。</param>
+    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <returns>認識するなら <see langword="true"/>。</returns>
+    /// <remarks>認識しないと分かっている名前のほかは、コンソールなどの名前も含めて認識するとみなす。</remarks>
+    private static bool IsRecognizedRenderer(string name, UnityVersionBand band) => name switch
+    {
+        "d3d12" => false,
+        "dx12" => band == UnityVersionBand.Unity6_6OrLater,
+        "webgpu" => band != UnityVersionBand.Unity2022_3,
+        _ => true,
+    };
+
+    /// <summary><c>only_renderers</c> / <c>exclude_renderers</c> の名前が、その API を指すか。</summary>
+    /// <param name="name">名前。</param>
+    /// <param name="api">API。</param>
+    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <returns>指すなら <see langword="true"/>。</returns>
+    private static bool RendererIncludes(string name, UnityGraphicsApi api, UnityVersionBand band) => name switch
+    {
+        "d3d11" => api is UnityGraphicsApi.Direct3D11 or UnityGraphicsApi.Direct3D12,
+        "dx12" => api == UnityGraphicsApi.Direct3D12 && band == UnityVersionBand.Unity6_6OrLater,
+        "vulkan" => api == UnityGraphicsApi.Vulkan,
+        "metal" => api == UnityGraphicsApi.Metal,
+        "glcore" => api == UnityGraphicsApi.OpenGLCore,
+        "gles3" => api == UnityGraphicsApi.OpenGLES3,
+        _ => false,
+    };
 
     /// <summary>キーワードの条件の無い <c>#pragma require</c> にその値があるか。</summary>
     /// <returns>あれば <see langword="true"/>。</returns>
