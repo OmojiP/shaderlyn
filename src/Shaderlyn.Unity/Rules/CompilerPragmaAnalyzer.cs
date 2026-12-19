@@ -36,7 +36,7 @@ internal sealed class CompilerPragmaAnalyzer : SemanticRuleAnalyzer
 
         UnityOptions options = environment.Options;
         UnityVersionBand? band = options.VersionBand;
-        bool dx11 = (options.GraphicsApis.IsDefaultOrEmpty ? UnityGraphicsApis.Default : options.GraphicsApis).Contains(UnityGraphicsApi.Direct3D11);
+        bool dx11 = options.CompiledApis.Contains(UnityGraphicsApi.Direct3D11);
 
         // HLSLINCLUDE の指定は Pass ごとに渡るので、同じ位置を重ねて報告しない。
         HashSet<(int, string)> reported = [];

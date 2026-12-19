@@ -210,13 +210,16 @@ Unity はコードブロックをステージごとにコンパイルし、そ�
 
 - `UNITY_COLORSPACE_GAMMA` は、色空間がガンマのときに定義されます。エントリポイントを指定したコード（コンピュートシェーダーとレイトレーシングを含む）で軸にします
 - `STEREO_INSTANCING_ON`（シングルパスインスタンシング）と `STEREO_MULTIVIEW_ON`（マルチビュー）は、XR で有効になるキーワードです。頂点とフラグメントのコードで軸にし、2 つが同時に有効になる構成は解析しません
-- インスタンシングは DX11・DX12・Vulkan・Metal の構成でだけ、マルチビューは OpenGL 系と Vulkan の構成でだけ有効にします。プロジェクトの API にその方式に対応するものが存在しなければ、軸にしません
+- インスタンシングは Windows と Android の DX11・DX12・Vulkan の構成でだけ、マルチビューは Windows と Android の OpenGL 系と Vulkan の構成でだけ有効にします。対応する構成が存在しなければ、軸にしません
 - `SHADER_API_*` は、プロジェクトのグラフィックス API（[設定](configuration.md#unity) の `graphics-apis`）が 2 つ以上ある場合に、エントリポイントを指定したコードで軸にします。どれか 1 つが必ず有効になります。DX11 と DX12 はどちらも `SHADER_API_D3D11` です。
   API が 1 つの場合は、その API のマクロを定義します
+- `SHADER_API_DX12` は、Unity 6.6 の DX12 の構成で定義します。DX11 と DX12 の両方がある場合は軸にし、DX11 と DX12 の構成を見分けます。バージョンが不明な場合も軸にします
+- 解析するプラットフォーム（[設定](configuration.md#unity) の `platforms`）に同じ API が 2 つ以上ある場合（Windows と Android の Vulkan など）は、`UNITY_PLATFORM_*` も軸にします。
+  `SHADER_API_MOBILE` やライトマップの符号化など、プラットフォーム・API・設定で決まるほかのマクロは、その組の構成で定義します（[プラットフォームと設定のマクロ](environments/unity.md#プラットフォームと設定のマクロ)）。
+  tier によって変わるマクロ（モバイルの `UNITY_PBS_USE_BRDF2`・`UNITY_PBS_USE_BRDF3` など）は軸にします
 - `#pragma only_renderers` / `exclude_renderers` で外した API は軸にしません。API の構成のコードは、その API のコンパイラで検査します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）
-- `UNITY_PLATFORM_OSX` は Metal の構成で、`UNITY_PLATFORM_WINDOWS` はそれ以外の API の構成で定義します（デスクトップとして扱います）
 - `UNITY_COMPILER_DXC` は、DXC でコンパイルされる構成で定義します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）。
-  同じ構成が DXC と FXC の両方でコンパイルされる場合（6.6 で DX12 だけを DXC にしたプロジェクトの `SHADER_API_D3D11` など）は軸にします。
+  同じ構成が DXC と FXC の両方でコンパイルされる場合（バージョンが不明で、バージョンによってコンパイラが変わる場合など）は軸にします。
   `UNITY_COMPILER_HLSL` は定義しません（HLSLPROGRAM では Unity が定義しません。CGPROGRAM では `HLSLSupport.cginc` が定義します）
 - `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`SHADER_TARGET` が 45 以上の構成と、Vulkan・Metal の構成で定義します（Unity 2022.3・6.3・6.6 で確認）。
   `SHADER_TARGET` が 45 未満の DX11・DX12 では、6.6 のプロジェクトによっては定義されましたが、解析では定義しません

@@ -35,7 +35,10 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownReportFormats = ["text", "json", "sarif", "github"];
 
     /// <summary><c>unity:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownUnityKeys = ["profile", "project", "editor", "generated", "version", "graphics-apis", "shader-compiler-backend"];
+    private static readonly string[] KnownUnityKeys = ["profile", "project", "editor", "generated", "version", "graphics-apis", "platforms", "shader-compiler-backend"];
+
+    /// <summary><c>unity: platforms</c> で受け付ける名前。</summary>
+    private static readonly string[] KnownPlatforms = ["windows", "macos", "android", "ios"];
 
     /// <summary><c>unity: graphics-apis</c> で受け付ける名前。</summary>
     private static readonly string[] KnownGraphicsApis = ["dx11", "dx12", "vulkan", "metal", "gles3", "glcore"];
@@ -254,7 +257,9 @@ internal static class ConfigurationLoader
                 UnityEditorPath = ResolvePath(ReadOptionalScalar(unity, "editor")),
                 UnityGeneratedDirectory = ResolvePath(ReadOptionalScalar(unity, "generated")),
                 UnityVersion = ReadUnityVersion(unity),
-                UnityGraphicsApis = ReadUnityGraphicsApis(unity),
+                UnityGraphicsApis = unity?.TryGet("graphics-apis", out YamlNode? apisNode) == true && apisNode is YamlMapping ? [] : ReadUnityGraphicsApis(unity),
+                UnityPlatformGraphicsApis = ReadUnityPlatformGraphicsApis(unity),
+                UnityPlatforms = ReadUnityPlatforms(unity),
                 UnityShaderCompilerBackend = ReadUnityShaderCompilerBackend(unity),
                 UnrealEngineDirectory = ResolvePath(ReadOptionalScalar(unreal, "engine")),
                 UnrealProjectDirectory = ResolvePath(ReadOptionalScalar(unreal, "project")),
@@ -709,10 +714,20 @@ internal static class ConfigurationLoader
                 return [];
             }
 
-            ImmutableArray<string>.Builder apis = ImmutableArray.CreateBuilder<string>();
-            int line = unity.TryGet("graphics-apis", out YamlNode? node) ? node.Line : 0;
+            return ReadGraphicsApiNames(unity, "graphics-apis", "graphics-apis");
+        }
 
-            foreach (string value in ReadStringSequence(unity, "graphics-apis"))
+        /// <summary>グラフィックス API の名前の並びを読む。</summary>
+        /// <param name="mapping">並びを持つ節。</param>
+        /// <param name="key">並びのキー。</param>
+        /// <param name="label">エラーの文に入れる名前。</param>
+        /// <returns>API の名前 (小文字)。</returns>
+        private ImmutableArray<string> ReadGraphicsApiNames(YamlMapping mapping, string key, string label)
+        {
+            ImmutableArray<string>.Builder apis = ImmutableArray.CreateBuilder<string>();
+            int line = mapping.TryGet(key, out YamlNode? node) ? node.Line : 0;
+
+            foreach (string value in ReadStringSequence(mapping, key))
             {
                 string name = value.Trim().ToLowerInvariant() switch
                 {
@@ -728,11 +743,71 @@ internal static class ConfigurationLoader
                 else
                 {
                     problems.Add(new ConfigurationProblem(
-                        line, $"unity: の graphics-apis に知らない API '{value}' があります ({string.Join(" / ", KnownGraphicsApis)} のどれか)。"));
+                        line, $"unity: の {label} に知らない API '{value}' があります ({string.Join(" / ", KnownGraphicsApis)} のどれか)。"));
                 }
             }
 
             return [.. apis.Distinct(StringComparer.Ordinal)];
+        }
+
+        /// <summary>プラットフォームごとのグラフィックス API (<c>unity: graphics-apis</c> の対応付け) を読む。</summary>
+        /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
+        /// <returns>プラットフォームの名前から API の名前 (小文字) への対応。並びで書いた場合は空。</returns>
+        private ImmutableDictionary<string, ImmutableArray<string>> ReadUnityPlatformGraphicsApis(YamlMapping? unity)
+        {
+            if (unity is null || !unity.TryGet("graphics-apis", out YamlNode? node) || node is not YamlMapping mapping)
+            {
+                return ImmutableDictionary<string, ImmutableArray<string>>.Empty;
+            }
+
+            ImmutableDictionary<string, ImmutableArray<string>>.Builder result = ImmutableDictionary.CreateBuilder<string, ImmutableArray<string>>(StringComparer.Ordinal);
+
+            foreach (string key in mapping.Keys)
+            {
+                string platform = key.Trim().ToLowerInvariant();
+
+                if (!KnownPlatforms.Contains(platform))
+                {
+                    problems.Add(new ConfigurationProblem(
+                        mapping.Entries[key].Line, $"unity: の graphics-apis に知らないプラットフォーム '{key}' があります ({string.Join(" / ", KnownPlatforms)} のどれか)。"));
+                    continue;
+                }
+
+                result[platform] = ReadGraphicsApiNames(mapping, key, $"graphics-apis の {key}");
+            }
+
+            return result.ToImmutable();
+        }
+
+        /// <summary>シェーダーをビルドするプラットフォーム (<c>unity: platforms</c>) を読む。</summary>
+        /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
+        /// <returns>プラットフォームの名前 (小文字)。指定が存在しなければ空。</returns>
+        private ImmutableArray<string> ReadUnityPlatforms(YamlMapping? unity)
+        {
+            if (unity is null)
+            {
+                return [];
+            }
+
+            ImmutableArray<string>.Builder platforms = ImmutableArray.CreateBuilder<string>();
+            int line = unity.TryGet("platforms", out YamlNode? node) ? node.Line : 0;
+
+            foreach (string value in ReadStringSequence(unity, "platforms"))
+            {
+                string name = value.Trim().ToLowerInvariant();
+
+                if (KnownPlatforms.Contains(name))
+                {
+                    platforms.Add(name);
+                }
+                else
+                {
+                    problems.Add(new ConfigurationProblem(
+                        line, $"unity: の platforms に知らないプラットフォーム '{value}' があります ({string.Join(" / ", KnownPlatforms)} のどれか)。"));
+                }
+            }
+
+            return [.. platforms.Distinct(StringComparer.Ordinal)];
         }
 
         /// <summary>Shader Compiler Backend (<c>unity: shader-compiler-backend</c>) を読む。</summary>

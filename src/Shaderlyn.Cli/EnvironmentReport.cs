@@ -318,7 +318,21 @@ internal static partial class EnvironmentReport
             Line(builder, "  Unity のバージョン: 不明 (バージョンで変わる判定は、どのバージョンの結果も並べます。unity: の version で指定できます)");
         }
 
-        Line(builder, $"  グラフィックス API: {string.Join(", ", compiler.GraphicsApis.Select(UnityGraphicsApis.GetName))} ({compiler.GraphicsApisSource})");
+        Line(builder, $"  プラットフォーム: {string.Join(", ", compiler.Platforms.Select(UnityPlatforms.GetName))} ({compiler.PlatformsSource}。unity: の platforms で指定できます)");
+
+        if (compiler.Platforms.Contains(UnityPlatform.Windows))
+        {
+            Line(builder, $"  グラフィックス API: {string.Join(", ", compiler.GraphicsApis.Select(UnityGraphicsApis.GetName))} ({compiler.GraphicsApisSource})");
+        }
+
+        foreach ((UnityPlatform platform, ImmutableArray<UnityGraphicsApi> apis) in compiler.PlatformGraphicsApis.OrderBy(p => p.Key))
+        {
+            Line(builder, $"  {UnityPlatforms.GetName(platform)} のグラフィックス API: {string.Join(", ", apis.Select(UnityGraphicsApis.GetName))} ({compiler.PlatformGraphicsApisSource.GetValueOrDefault(platform, "既定")})");
+        }
+
+        UnityGraphicsSettings graphics = compiler.GraphicsSettings;
+        Line(builder, "  ライトマップの符号化: " + string.Join(", ", compiler.Platforms.Select(p => $"{UnityPlatforms.GetName(p)}={graphics.LightmapEncodingOf(p)}")));
+        Line(builder, "  法線マップの符号化: " + string.Join(", ", compiler.Platforms.Select(p => $"{UnityPlatforms.GetName(p)}={(graphics.NormalMapEncodingOf(p) == UnityNormalMapEncoding.Xyz ? "XYZ" : "DXT5nm")}")));
         Line(builder, compiler.DxcBackendApis.IsEmpty
             ? $"  Shader Compiler Backend: FXC ({compiler.DxcBackendSource})"
             : $"  Shader Compiler Backend: DXC ({string.Join(", ", compiler.DxcBackendApis.Select(UnityGraphicsApis.GetName))}、{compiler.DxcBackendSource})");

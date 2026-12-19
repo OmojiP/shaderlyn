@@ -177,6 +177,11 @@ internal static class AnalysisCacheKey
             material.AppendLine(compiler.EditorVersion ?? "(unknown)");
             material.AppendLine(string.Join(",", compiler.GraphicsApis));
             material.AppendLine(string.Join(",", compiler.DxcBackendApis));
+            material.AppendLine(string.Join(",", compiler.Platforms));
+            material.AppendLine(string.Join(";", compiler.PlatformGraphicsApis.OrderBy(p => p.Key).Select(p => $"{p.Key}={string.Join(",", p.Value)}")));
+            Unity.UnityGraphicsSettings graphics = compiler.GraphicsSettings;
+            material.AppendLine(string.Join(";", Enum.GetValues<Unity.UnityPlatform>().Select(p => $"{p}:{graphics.LightmapEncodingOf(p)}/{graphics.NormalMapEncodingOf(p)}/{string.Join("|", graphics.TiersOf(p))}")));
+            material.AppendLine(graphics.VulkanPreTransform.ToString());
         }
 
         material.AppendLine(

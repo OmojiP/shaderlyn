@@ -1151,9 +1151,8 @@ internal static class ShaderCompilationBuilder
     /// <returns>先頭のコード。定義し分けられなければ <see langword="null"/>。</returns>
     /// <remarks>
     /// 値の降順に <c>#elif</c> を並べ、同時に有効な条件では最大値を選ぶ。
-    /// 削除するマクロは、削除するシンボルのどれかが有効なら <c>#undef</c> する (Unity の Metal の構成の <c>UNITY_PLATFORM_WINDOWS</c>)。
     /// 全シンボルを有効にした実際の値がこの規則に合わない場合は構成別に展開する。
-    /// 非整数値・値を持つシンボル・同じマクロの削除と値の変更が混ざるものも対象外。
+    /// 非整数値・削除・値を持つシンボルも対象外。
     /// </remarks>
     private static SourceText? EnvironmentPrelude(
         IShaderEnvironment environment,
@@ -1165,7 +1164,6 @@ internal static class ShaderCompilationBuilder
     {
         ImmutableDictionary<string, string> macros = options.PredefinedMacros;
         SortedDictionary<string, Dictionary<int, List<string>>> changes = new(StringComparer.Ordinal);
-        SortedDictionary<string, List<string>> removals = new(StringComparer.Ordinal);
 
         foreach (string symbol in symbols.Order(StringComparer.Ordinal))
         {
@@ -1176,15 +1174,9 @@ internal static class ShaderCompilationBuilder
 
             ImmutableDictionary<string, string> adjusted = environment.PrepareVariant(unit, baseline, [symbol], macros);
 
-            foreach (string removed in macros.Keys.Where(name => !adjusted.ContainsKey(name)))
+            if (macros.Keys.Any(name => !adjusted.ContainsKey(name)))
             {
-                if (!removals.TryGetValue(removed, out List<string>? removing))
-                {
-                    removing = [];
-                    removals[removed] = removing;
-                }
-
-                removing.Add(symbol);
+                return null;
             }
 
             foreach ((string name, string value) in adjusted)
@@ -1215,26 +1207,13 @@ internal static class ShaderCompilationBuilder
             }
         }
 
-        if ((changes.Count == 0 && removals.Count == 0) || removals.Keys.Any(changes.ContainsKey))
+        if (changes.Count == 0)
         {
             return null;
         }
 
         ImmutableDictionary<string, string> all = environment.PrepareVariant(unit, baseline, symbols, macros);
-
-        if (removals.Keys.Any(all.ContainsKey))
-        {
-            return null;
-        }
-
         StringBuilder text = new();
-
-        foreach ((string name, List<string> removing) in removals)
-        {
-            text.Append("#if ")
-                .Append(string.Join(" || ", removing.Select(symbol => "defined(" + symbol + ")")))
-                .Append("\n#undef ").Append(name).Append("\n#endif\n");
-        }
 
         foreach ((string name, Dictionary<int, List<string>> byValue) in changes)
         {

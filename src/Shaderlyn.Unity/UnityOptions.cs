@@ -26,8 +26,9 @@ public sealed record UnityOptions
     /// 現在のルールが見ている範囲の外にある。
     /// </para>
     /// <para>
-    /// <c>SHADER_API_D3D11</c> は、解析するコードごとに、コンパイルする API (<see cref="GraphicsApis"/>) のマクロに置き換える。
-    /// API が 2 つ以上の場合は構成の軸にする。<c>UNITY_PLATFORM_WINDOWS</c> も、Metal の構成では <c>UNITY_PLATFORM_OSX</c> にする。
+    /// <c>SHADER_API_D3D11</c>・<c>SHADER_API_DESKTOP</c>・<c>UNITY_PLATFORM_WINDOWS</c> は、解析するコードごとに、
+    /// コンパイルするプラットフォームと API (<see cref="Targets"/>) と設定 (<see cref="GraphicsSettings"/>) で決まるマクロに置き換える。
+    /// 組が 2 つ以上の場合は構成の軸にする (<see cref="UnitEnvironment"/>)。
     /// </para>
     /// <para>
     /// <c>UNITY_COMPILER_HLSL</c> は定義しない。HLSLPROGRAM では Unity は定義せず、CGPROGRAM が取り込む <c>HLSLSupport.cginc</c> が定義する。
@@ -59,9 +60,58 @@ public sealed record UnityOptions
     /// <summary><see cref="EditorVersion"/> のまとまり。分からなければ <see langword="null"/>。</summary>
     public UnityVersionBand? VersionBand => UnityVersions.TryGetBand(EditorVersion, out UnityVersionBand? band) ? band : null;
 
-    /// <summary>シェーダーをコンパイルするグラフィックス API。既定は DX11 と DX12 (<see cref="UnityGraphicsApis.Default"/>)。</summary>
-    /// <remarks>コンパイル先を決め、<c>SHADER_API_*</c> を定義する。2 つ以上の API のマクロは構成の軸にする。</remarks>
+    /// <summary>Windows でシェーダーをコンパイルするグラフィックス API。既定は DX11 と DX12 (<see cref="UnityGraphicsApis.Default"/>)。</summary>
+    /// <remarks>
+    /// コンパイル先を決め、<c>SHADER_API_*</c> を定義する。2 つ以上の API のマクロは構成の軸にする。
+    /// Metal は macOS のものとして扱う。Windows 以外のプラットフォームは <see cref="PlatformGraphicsApis"/> で指定する。
+    /// </remarks>
     public ImmutableArray<UnityGraphicsApi> GraphicsApis { get; init; } = UnityGraphicsApis.Default;
+
+    /// <summary>シェーダーをビルドするプラットフォーム。既定は Windows だけ (<see cref="UnityPlatforms.Default"/>)。</summary>
+    internal ImmutableArray<UnityPlatform> Platforms { get; init; } = UnityPlatforms.Default;
+
+    /// <summary>Windows 以外のプラットフォームの API。指定が存在しないプラットフォームは Unity の既定 (<see cref="UnityPlatforms.DefaultApis"/>)。</summary>
+    /// <remarks>Windows を指定した場合は <see cref="GraphicsApis"/> より優先する。</remarks>
+    internal ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>> PlatformGraphicsApis { get; init; } =
+        ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Empty;
+
+    /// <summary>シェーダーに定義されるマクロを変える、プロジェクトの設定 (ライトマップ・法線マップの符号化、tier など)。</summary>
+    internal UnityGraphicsSettings GraphicsSettings { get; init; } = UnityGraphicsSettings.Default;
+
+    /// <summary>シェーダーをコンパイルするプラットフォームと API の組。</summary>
+    /// <remarks><see cref="GraphicsApis"/> の Metal は macOS の組にする (macOS をプラットフォームに含めていなくても)。</remarks>
+    internal ImmutableArray<UnityGraphicsTarget> Targets => CreateTargets();
+
+    /// <summary>コンパイルする API (<see cref="Targets"/> の API を重ねずに並べたもの)。</summary>
+    internal ImmutableArray<UnityGraphicsApi> CompiledApis => [.. Targets.Select(t => t.Api).Distinct()];
+
+    private ImmutableArray<UnityGraphicsTarget> CreateTargets()
+    {
+        ImmutableArray<UnityPlatform> platforms = Platforms.IsDefaultOrEmpty ? UnityPlatforms.Default : Platforms;
+        List<UnityGraphicsTarget> targets = [];
+
+        foreach (UnityPlatform platform in platforms.Distinct())
+        {
+            ImmutableArray<UnityGraphicsApi> apis = PlatformGraphicsApis.TryGetValue(platform, out ImmutableArray<UnityGraphicsApi> configured) && !configured.IsDefaultOrEmpty
+                ? configured
+                : platform == UnityPlatform.Windows
+                    ? GraphicsApis.IsDefaultOrEmpty ? UnityGraphicsApis.Default : GraphicsApis
+                    : UnityPlatforms.DefaultApis(platform);
+
+            foreach (UnityGraphicsApi api in apis.Distinct())
+            {
+                UnityPlatform actual = platform == UnityPlatform.Windows && api == UnityGraphicsApi.Metal ? UnityPlatform.MacOS : platform;
+                UnityGraphicsTarget target = new(actual, api);
+
+                if (!targets.Contains(target))
+                {
+                    targets.Add(target);
+                }
+            }
+        }
+
+        return [.. targets];
+    }
 
     /// <summary>Shader Compiler Backend を DXC にした API (Unity 6.6 から)。既定は無し。</summary>
     /// <remarks>DX11 は設定に関わらず FXC でコンパイルされる。</remarks>

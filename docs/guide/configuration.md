@@ -67,7 +67,8 @@ Unity の環境だけで使用する設定です。
 | `editor`  | Unity Editor のデータフォルダー。`--unity-editor` の指定が優先されます                            |
 | `generated` | `--unity-generate` で生成したファイルのフォルダー。設定ファイルからの相対で解決されます。プロジェクトの `Library/PackageCache` と、プロジェクトと同じバージョンの Unity Editor が見つからないときに、代わりにここから読み込みます。`project` を指定しなくても読み込みます ([CI で Library を使用せずに解析する](environments/unity.md#library-と-unity-editor-が存在しないマシンで解析する)) |
 | `version` | Unity のバージョン (`6.3` / `6000.3.0f1` / `2022.3` など)。書いていない場合は、プロジェクトの `ProjectSettings/ProjectVersion.txt` から取得します |
-| `graphics-apis` | シェーダーをコンパイルするグラフィックス API の並び: `dx11` / `dx12` / `vulkan` / `metal` / `gles3` / `glcore`。書いていない場合は、プロジェクトの Windows 向けの設定から取得し、それも存在しなければ `[dx11, dx12]`。`SHADER_API_VULKAN` などを `defines` / `--define` で定義した場合は、その API にします。2 つ以上の API の `SHADER_API_*` の分岐は、API ごとに検査します ([条件付きコンパイル](conditional-compilation.md#31-条件式を解析する)) |
+| `platforms` | シェーダーをビルドするプラットフォームの並び: `windows` / `macos` / `android` / `ios`。書いていない場合は `[windows]`。モバイルを含めると、`SHADER_API_MOBILE` などのマクロの分岐も検査します ([プラットフォームと設定のマクロ](environments/unity.md#プラットフォームと設定のマクロ)) |
+| `graphics-apis` | シェーダーをコンパイルするグラフィックス API の並び: `dx11` / `dx12` / `vulkan` / `metal` / `gles3` / `glcore`。並びは Windows の API です (`metal` は macOS として扱います)。`android: [vulkan]` のように、プラットフォームごとにも指定できます。書いていない場合は、プロジェクトのそのプラットフォーム向けの設定から取得し、それも存在しなければ Unity の既定 (Windows は `[dx11, dx12]`、Android は `[vulkan, gles3]`、macOS と iOS は `[metal]`)。`SHADER_API_VULKAN` などを `defines` / `--define` で定義した場合は、その API だけを解析します。2 つ以上の API の `SHADER_API_*` の分岐は、API ごとに検査します ([条件付きコンパイル](conditional-compilation.md#31-条件式を解析する)) |
 | `shader-compiler-backend` | Shader Compiler Backend (Unity 6.6 から): `fxc` / `dxc`。`dxc` は DX11 以外の API を DXC にします。書いていない場合は、プロジェクトのビルドプロファイルから取得します |
 
 ### シェーダーのコンパイラ

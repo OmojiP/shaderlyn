@@ -72,6 +72,9 @@ internal static class SemanticsSetup
                 : RenderPipelineProfiles.Default,
             EditorVersion = compiler.EditorVersion,
             GraphicsApis = compiler.GraphicsApis,
+            Platforms = compiler.Platforms,
+            PlatformGraphicsApis = compiler.PlatformGraphicsApis,
+            GraphicsSettings = compiler.GraphicsSettings,
             DxcBackendApis = compiler.DxcBackendApis,
         };
     }
@@ -82,7 +85,8 @@ internal static class SemanticsSetup
     /// <remarks>
     /// 設定ファイルの <c>unity:</c> の指定が勝つ。無ければ Unity プロジェクトの設定ファイルを読む。
     /// それも無ければ、バージョンは不明 (どのバージョンの結果も並べる)、API は DX11 と DX12、Backend は FXC。
-    /// API は、<c>--define</c> / <c>defines</c> で <c>SHADER_API_D3D11</c> 以外の API のマクロを定義していれば、その API にする。
+    /// プラットフォームは設定ファイルの <c>platforms</c> (既定は Windows だけ)。Windows 以外の API は、設定ファイル、プロジェクト、Unity の既定の順に決める。
+    /// <c>--define</c> / <c>defines</c> で <c>SHADER_API_D3D11</c> 以外の API のマクロを定義していれば、その API だけを解析する。
     /// </remarks>
     public static UnityCompilerSettings ResolveUnityCompilerSettings(EffectiveSettings settings)
     {
@@ -120,22 +124,73 @@ internal static class SemanticsSetup
                 .Distinct(),
         ];
 
+        ImmutableArray<UnityGraphicsApi> configuredWindows = configuration.UnityPlatformGraphicsApis.TryGetValue("windows", out ImmutableArray<string> windowsNames)
+            ? ParseApis(windowsNames)
+            : configuredApis;
+
         (ImmutableArray<UnityGraphicsApi> apis, string apisSource) = !definedApis.IsEmpty
             ? (definedApis, "定義済みマクロ")
-            : !configuredApis.IsEmpty
-                ? (configuredApis, FromConfiguration)
+            : !configuredWindows.IsEmpty
+                ? (configuredWindows, FromConfiguration)
                 : !project.GraphicsApis.IsEmpty
                     ? (project.GraphicsApis, FromProject)
                     : (UnityGraphicsApis.Default, FromDefault);
 
+        ImmutableArray<UnityPlatform> platforms =
+        [
+            .. configuration.UnityPlatforms.Select(name => UnityPlatforms.TryParse(name, out UnityPlatform platform) ? (UnityPlatform?)platform : null).OfType<UnityPlatform>(),
+        ];
+        string platformsSource = platforms.IsEmpty ? FromDefault : FromConfiguration;
+        platforms = platforms.IsEmpty ? UnityPlatforms.Default : platforms;
+
+        // Windows 以外の API は、設定ファイル、プロジェクト、Unity の既定の順に決める。
+        ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Builder platformApis = ImmutableDictionary.CreateBuilder<UnityPlatform, ImmutableArray<UnityGraphicsApi>>();
+        Dictionary<UnityPlatform, string> platformApisSource = [];
+
+        foreach (UnityPlatform platform in platforms.Where(p => p != UnityPlatform.Windows))
+        {
+            (ImmutableArray<UnityGraphicsApi> list, string source) = configuration.UnityPlatformGraphicsApis.TryGetValue(UnityPlatforms.GetName(platform), out ImmutableArray<string> names) && !ParseApis(names).IsEmpty
+                ? (ParseApis(names), FromConfiguration)
+                : project.PlatformGraphicsApis.TryGetValue(platform, out ImmutableArray<UnityGraphicsApi> fromProject) && !fromProject.IsEmpty
+                    ? (fromProject, FromProject)
+                    : (UnityPlatforms.DefaultApis(platform), FromDefault);
+
+            // SHADER_API_* を定義した場合は、その API だけを解析する。
+            if (!definedApis.IsEmpty)
+            {
+                list = [.. list.Where(definedApis.Contains)];
+                source = "定義済みマクロ";
+            }
+
+            platformApis[platform] = list;
+            platformApisSource[platform] = source;
+        }
+
+        if (!definedApis.IsEmpty)
+        {
+            platforms = [.. platforms.Where(p => p == UnityPlatform.Windows || !platformApis[p].IsEmpty)];
+        }
+
+        UnityOptions targets = new() { GraphicsApis = apis, Platforms = platforms, PlatformGraphicsApis = platformApis.ToImmutable() };
+
         (ImmutableArray<UnityGraphicsApi> dxc, string dxcSource) = configuration.UnityShaderCompilerBackend switch
         {
-            "dxc" => ([.. apis.Where(api => api != UnityGraphicsApi.Direct3D11)], FromConfiguration),
+            "dxc" => ([.. targets.CompiledApis.Where(api => api != UnityGraphicsApi.Direct3D11)], FromConfiguration),
             "fxc" => ([], FromConfiguration),
             _ => !project.DxcBackendApis.IsEmpty ? (project.DxcBackendApis, FromProject) : ([], FromDefault),
         };
 
-        return new UnityCompilerSettings(version, versionSource, apis, apisSource, dxc, dxcSource);
+        return new UnityCompilerSettings(version, versionSource, apis, apisSource, dxc, dxcSource)
+        {
+            Platforms = platforms,
+            PlatformsSource = platformsSource,
+            PlatformGraphicsApis = platformApis.ToImmutable(),
+            PlatformGraphicsApisSource = platformApisSource.ToImmutableDictionary(),
+            GraphicsSettings = project.GraphicsSettings,
+        };
+
+        static ImmutableArray<UnityGraphicsApi> ParseApis(ImmutableArray<string> names)
+            => [.. names.Select(name => UnityGraphicsApis.TryParse(name, out UnityGraphicsApi api) ? (UnityGraphicsApi?)api : null).OfType<UnityGraphicsApi>()];
     }
 
     /// <summary>実行時設定から、Unreal の環境の設定を作る。</summary>
@@ -590,4 +645,21 @@ internal sealed record UnityCompilerSettings(
     ImmutableArray<UnityGraphicsApi> GraphicsApis,
     string GraphicsApisSource,
     ImmutableArray<UnityGraphicsApi> DxcBackendApis,
-    string DxcBackendSource);
+    string DxcBackendSource)
+{
+    /// <summary>シェーダーをビルドするプラットフォーム。</summary>
+    public ImmutableArray<UnityPlatform> Platforms { get; init; } = UnityPlatforms.Default;
+
+    /// <summary>プラットフォームを読んだ場所。</summary>
+    public string PlatformsSource { get; init; } = "既定";
+
+    /// <summary>Windows 以外のプラットフォームの API。</summary>
+    public ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>> PlatformGraphicsApis { get; init; } =
+        ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Empty;
+
+    /// <summary>Windows 以外のプラットフォームの API を読んだ場所。</summary>
+    public ImmutableDictionary<UnityPlatform, string> PlatformGraphicsApisSource { get; init; } = ImmutableDictionary<UnityPlatform, string>.Empty;
+
+    /// <summary>プロジェクトから読んだ、マクロを変える設定。</summary>
+    public UnityGraphicsSettings GraphicsSettings { get; init; } = UnityGraphicsSettings.Default;
+}

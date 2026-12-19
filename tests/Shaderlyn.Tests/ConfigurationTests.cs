@@ -319,9 +319,28 @@ public sealed class ConfigurationLoaderTests
         Assert.Equal("dxc", configuration.UnityShaderCompilerBackend);
     }
 
+    [Fact]
+    public void unityのプラットフォームとプラットフォームごとのAPIを読む()
+    {
+        ShaderlynConfiguration configuration = ParseWithoutProblems("""
+            unity:
+              platforms: [windows, Android, ios]
+              graphics-apis:
+                windows: [dx12]
+                android: [gles3]
+            """);
+
+        Assert.Equal(["windows", "android", "ios"], configuration.UnityPlatforms.ToArray());
+        Assert.Empty(configuration.UnityGraphicsApis);
+        Assert.Equal(["dx12"], configuration.UnityPlatformGraphicsApis["windows"].ToArray());
+        Assert.Equal(["gles3"], configuration.UnityPlatformGraphicsApis["android"].ToArray());
+    }
+
     [Theory]
     [InlineData("version: six", "version")]
     [InlineData("graphics-apis: [dx13]", "dx13")]
+    [InlineData("platforms: [switch]", "switch")]
+    [InlineData("graphics-apis:\n    linux: [vulkan]", "linux")]
     [InlineData("shader-compiler-backend: spirv", "shader-compiler-backend")]
     public void unityのコンパイラの設定の誤りを報告する(string line, string expected)
     {

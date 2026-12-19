@@ -74,6 +74,20 @@ internal sealed record ShaderlynConfiguration
     public ImmutableArray<string> UnityGraphicsApis { get; init; } = [];
 
     /// <summary>
+    /// プラットフォームごとのグラフィックス API (<c>unity: graphics-apis</c> を <c>android: [vulkan]</c> のように書いた場合)。
+    /// キーはプラットフォームの名前 (<c>windows</c> / <c>macos</c> / <c>android</c> / <c>ios</c>)。指定が存在しない場合は空。
+    /// </summary>
+    /// <remarks>並びで書いた <c>graphics-apis</c> は Windows のもの (<see cref="UnityGraphicsApis"/>)。</remarks>
+    public ImmutableDictionary<string, ImmutableArray<string>> UnityPlatformGraphicsApis { get; init; } =
+        ImmutableDictionary<string, ImmutableArray<string>>.Empty;
+
+    /// <summary>
+    /// シェーダーをビルドするプラットフォーム (<c>unity: platforms</c>、<c>windows</c> / <c>macos</c> / <c>android</c> / <c>ios</c>)。指定が存在しない場合は空。
+    /// </summary>
+    /// <remarks>指定が存在しなければ Windows だけ。</remarks>
+    public ImmutableArray<string> UnityPlatforms { get; init; } = [];
+
+    /// <summary>
     /// Shader Compiler Backend (<c>unity: shader-compiler-backend</c>、Unity 6.6 から)。<c>fxc</c> か <c>dxc</c>。指定が無い場合は <see langword="null"/>。
     /// </summary>
     /// <remarks>指定が無ければ、プロジェクトのビルドプロファイルから読む。<c>dxc</c> は DX11 以外の API を DXC にする。</remarks>

@@ -48,18 +48,18 @@ public sealed class UnityPlatformCompilerMacroTests
         Assert.Equal(reported, Reports(new UnityOptions { EditorVersion = "6.3", GraphicsApis = Apis(apis) }, pragma, condition));
     }
 
-    /// <summary>同じ構成が DXC と FXC の両方でコンパイルされる場合は、<c>UNITY_COMPILER_DXC</c> を構成の軸にすることを検証する。</summary>
-    /// <remarks>6.6 で Shader Compiler Backend を DXC にしたプロジェクトは、DX12 だけを DXC でコンパイルする。DX11 は FXC のまま。</remarks>
+    /// <summary>DX11 と DX12 でコンパイラが違う場合は、<c>UNITY_COMPILER_DXC</c> の両方の分岐を検査することを検証する。</summary>
+    /// <remarks>6.6 で Shader Compiler Backend を DXC にしたプロジェクトは、DX12 だけを DXC でコンパイルする。DX11 は FXC のまま。DX12 の構成は <c>SHADER_API_DX12</c> で見分ける。</remarks>
     [Theory]
     [InlineData("#ifdef UNITY_COMPILER_DXC", true)]
     [InlineData("#ifndef UNITY_COMPILER_DXC", true)]
     [InlineData("#if defined(UNITY_COMPILER_DXC) && defined(SHADER_API_VULKAN)", false)]
-    public void DX11とDX12でコンパイラが違えばUNITY_COMPILER_DXCを軸にする(string condition, bool reported)
+    public void DX11とDX12でコンパイラが違えば両方の分岐を検査する(string condition, bool reported)
     {
         Assert.Equal(reported, Reports(Unity66DxcProject, string.Empty, condition));
     }
 
-    /// <summary>軸にした <c>UNITY_COMPILER_DXC</c> の分岐は、DXC のコンパイル先だけで検査することを検証する。</summary>
+    /// <summary><c>UNITY_COMPILER_DXC</c> の分岐は、DXC のコンパイル先だけで検査することを検証する。</summary>
     [Theory]
     [InlineData("#ifdef UNITY_COMPILER_DXC", false)]
     [InlineData("#ifndef UNITY_COMPILER_DXC", true)]

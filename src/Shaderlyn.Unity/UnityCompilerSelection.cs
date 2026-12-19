@@ -110,7 +110,7 @@ public static class UnityCompilerSelection
         ArgumentNullException.ThrowIfNull(pragmas);
         ArgumentNullException.ThrowIfNull(options);
 
-        ImmutableArray<UnityGraphicsApi> apis = options.GraphicsApis.IsDefaultOrEmpty ? UnityGraphicsApis.Default : options.GraphicsApis;
+        ImmutableArray<UnityGraphicsApi> apis = options.CompiledApis;
 
         if (options.VersionBand is { } known)
         {

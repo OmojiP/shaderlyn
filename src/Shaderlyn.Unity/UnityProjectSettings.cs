@@ -22,6 +22,13 @@ public sealed record UnityProjectSettings(
     /// <summary>何も読めなかったときの値。</summary>
     public static UnityProjectSettings Empty { get; } = new(null, [], []);
 
+    /// <summary>プラットフォームごとのグラフィックス API (<c>m_BuildTargetGraphicsAPIs</c>)。書かれていないプラットフォームは含まない。</summary>
+    internal ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>> PlatformGraphicsApis { get; init; } =
+        ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Empty;
+
+    /// <summary>シェーダーに定義されるマクロを変える設定 (ライトマップ・法線マップの符号化、tier など)。</summary>
+    internal UnityGraphicsSettings GraphicsSettings { get; init; } = UnityGraphicsSettings.Default;
+
     /// <summary>Unity の <c>BuildTarget.StandaloneWindows</c> / <c>StandaloneWindows64</c> の番号。</summary>
     private static readonly string[] WindowsBuildTargets = ["5", "19"];
 
@@ -30,9 +37,9 @@ public sealed record UnityProjectSettings(
     /// <returns>設定。読めなかったものは空。</returns>
     /// <remarks>
     /// <para>
-    /// グラフィックス API は Windows のスタンドアロン向けだけを読む。
-    /// 解析の既定が Windows (DX11 と DX12) で、実測もそこで行ったためである。
-    /// Android などは <c>unity: graphics-apis</c> で指定する。
+    /// グラフィックス API は、<c>m_BuildTargetGraphicsAPIs</c> に書かれたプラットフォーム (Windows・macOS・Android・iOS) ごとに読む。
+    /// どのプラットフォームを解析するかは <c>unity: platforms</c> で決める (既定は Windows だけ)。
+    /// ライトマップ・法線マップの符号化と tier の設定も読む (<see cref="UnityGraphicsSettings"/>)。
     /// </para>
     /// <para>
     /// Shader Compiler Backend は、<c>GraphicsSettings.asset</c> と Windows のビルドプロファイルを読む。
@@ -53,7 +60,9 @@ public sealed record UnityProjectSettings(
             .Select(line => line["m_EditorVersion:".Length..].Trim())
             .FirstOrDefault(value => value.Length > 0);
 
-        ImmutableArray<UnityGraphicsApi> apis = ReadWindowsGraphicsApis(ReadLines(Path.Combine(settings, "ProjectSettings.asset")));
+        string[] projectSettings = ReadLines(Path.Combine(settings, "ProjectSettings.asset"));
+        ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>> platformApis = ReadPlatformGraphicsApis(projectSettings);
+        ImmutableArray<UnityGraphicsApi> apis = platformApis.TryGetValue(UnityPlatform.Windows, out ImmutableArray<UnityGraphicsApi> windows) ? windows : [];
 
         IEnumerable<string> profiles = SafeEnumerate(Path.Combine(projectPath, "Assets", "Settings", "Build Profiles"), "*.asset");
         HashSet<UnityGraphicsApi> dxc = [.. ReadDxcBackendApis(ReadLines(Path.Combine(settings, "GraphicsSettings.asset")))];
@@ -70,7 +79,11 @@ public sealed record UnityProjectSettings(
             }
         }
 
-        return new UnityProjectSettings(version, apis, [.. dxc.Order()]);
+        return new UnityProjectSettings(version, apis, [.. dxc.Order()])
+        {
+            PlatformGraphicsApis = platformApis,
+            GraphicsSettings = UnityGraphicsSettings.Read(projectSettings, ReadLines(Path.Combine(settings, "GraphicsSettings.asset"))),
+        };
     }
 
     /// <summary><c>m_BuildTargetGraphicsAPIs</c> から Windows のスタンドアロン向けの API を読む。</summary>
@@ -81,20 +94,42 @@ public sealed record UnityProjectSettings(
     /// Unity 6.6 は末尾に <c>i</c> が付く。
     /// </remarks>
     internal static ImmutableArray<UnityGraphicsApi> ReadWindowsGraphicsApis(string[] lines)
+        => ReadPlatformGraphicsApis(lines).TryGetValue(UnityPlatform.Windows, out ImmutableArray<UnityGraphicsApi> apis) ? apis : [];
+
+    /// <summary><c>m_BuildTargetGraphicsAPIs</c> から、プラットフォームごとの API を読む。</summary>
+    /// <param name="lines">ファイルの行。</param>
+    /// <returns>プラットフォームごとの API。書かれていないプラットフォームは含まない。</returns>
+    internal static ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>> ReadPlatformGraphicsApis(string[] lines)
     {
-        bool inWindows = false;
+        ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Builder result = ImmutableDictionary.CreateBuilder<UnityPlatform, ImmutableArray<UnityGraphicsApi>>();
+        UnityPlatform? current = null;
+
+        // 節の見出しより前の行 (見出しを含まない抜き出し) も、並びの中として読む。
+        bool inSection = true;
 
         foreach (string raw in lines)
         {
             string line = raw.Trim();
 
-            if (line.StartsWith("- m_BuildTarget:", StringComparison.Ordinal))
+            if (!raw.StartsWith("  - ", StringComparison.Ordinal) && !raw.StartsWith("    ", StringComparison.Ordinal))
             {
-                inWindows = line.EndsWith("WindowsStandaloneSupport", StringComparison.Ordinal);
+                inSection = line == "m_BuildTargetGraphicsAPIs:";
+                current = null;
                 continue;
             }
 
-            if (!inWindows || !line.StartsWith("m_APIs:", StringComparison.Ordinal))
+            if (!inSection)
+            {
+                continue;
+            }
+
+            if (line.StartsWith("- m_BuildTarget:", StringComparison.Ordinal))
+            {
+                current = UnityPlatforms.FromBuildTarget(line["- m_BuildTarget:".Length..].Trim());
+                continue;
+            }
+
+            if (current is not { } platform || !line.StartsWith("m_APIs:", StringComparison.Ordinal))
             {
                 continue;
             }
@@ -111,10 +146,10 @@ public sealed record UnityProjectSettings(
                 }
             }
 
-            return apis.ToImmutable();
+            result[platform] = apis.ToImmutable();
         }
 
-        return [];
+        return result.ToImmutable();
     }
 
     /// <summary><c>compilerSettings</c> から、DXC にした API を読む。</summary>

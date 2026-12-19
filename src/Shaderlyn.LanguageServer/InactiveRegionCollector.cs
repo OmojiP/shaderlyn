@@ -21,7 +21,7 @@ internal static class InactiveRegionCollector
 {
     /// <summary>ビルドの対象や段階によって値が変わる、Unity が定義するマクロの名前の先頭。</summary>
     /// <remarks>
-    /// 解析が仮に選んだ値 (<see cref="UnityOptions.DefaultPredefinedMacros"/>) に加えて、
+    /// 解析が仮に選んだ値 (<see cref="UnityOptions.DefaultPredefinedMacros"/>) と、プラットフォームや設定で決まるマクロ (<see cref="UnityPlatformMacros.Names"/>) に加えて、
     /// 解析では定義しないが実際のビルドでは定義される側の名前も含める。
     /// </remarks>
     private static readonly string[] EnvironmentMacroPrefixes =
@@ -128,6 +128,7 @@ internal static class InactiveRegionCollector
     /// <returns>変わるものであれば <see langword="true"/>。</returns>
     private static bool IsEnvironmentMacro(string name)
         => UnityOptions.DefaultPredefinedMacros.ContainsKey(name)
+           || UnityPlatformMacros.Names.Contains(name)
            || EnvironmentMacroPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
 
     /// <summary>いずれかの構成で展開の結果に残った、このファイルのトークンの位置を集める。</summary>

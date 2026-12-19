@@ -14,6 +14,7 @@ ShaderLab (`.shader`) とコンピュートシェーダー (`.compute`) を、�
 - [Library と Unity Editor が存在しないマシンで解析する](#library-と-unity-editor-が存在しないマシンで解析する)
 - [`#include` の解決](#include-の解決)
 - [ステージ・色空間・XR・API](#ステージ色空間xrapi)
+- [プラットフォームと設定のマクロ](#プラットフォームと設定のマクロ)
 - [レンダーパイプライン](#レンダーパイプライン)
 - [シェーダーのコンパイラ](#シェーダーのコンパイラ)
 - [Unity だけのルール](#unity-だけのルール)
@@ -157,9 +158,55 @@ Unity はコードブロックをステージ（頂点・フラグメント・�
 Shaderlyn も `#ifdef SHADER_STAGE_FRAGMENT` の両方の分岐を検査し、`multi_compile_fragment` などのシンボルはそのステージでだけ有効にします。
 色空間がガンマのときの `UNITY_COLORSPACE_GAMMA` と、XR の `STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON` も、両方の分岐を検査します。
 プロジェクトのグラフィックス API が 2 つ以上ある場合は、`SHADER_API_*` の分岐も API ごとに検査します。
-`UNITY_PLATFORM_*` と `UNITY_COMPILER_DXC` も、構成の API とコンパイラに合わせて定義します。
+`UNITY_COMPILER_DXC` は、DXC でコンパイルされる構成で定義します ([シェーダーのコンパイラ](#シェーダーのコンパイラ))。
 `--define` で `SHADER_API_VULKAN` などを定義した場合は、その API だけを解析します。
 詳しくは [条件付きコンパイル](../conditional-compilation.md#31-条件式を解析する) を参照してください。
+
+## プラットフォームと設定のマクロ
+
+Unity は、プラットフォーム・グラフィックス API・プロジェクトの設定によって、シェーダーに定義するマクロを変えます。
+Shaderlyn は、解析するプラットフォーム (`unity: platforms`、既定は Windows だけ) と API の組ごとに、次のマクロを定義します。
+組が 2 つ以上ある場合は、どの組の分岐も検査します。
+
+```yaml
+unity:
+  platforms: [windows, android, ios]
+  graphics-apis:
+    android: [vulkan]     # 書かなければプロジェクトの設定、それも存在しなければ Unity の既定
+```
+
+| マクロ | 定義される組 |
+| --- | --- |
+| `SHADER_API_D3D11` / `SHADER_API_VULKAN` など | API ごと。Unity 6.6 の DX12 は `SHADER_API_DX12` も |
+| `SHADER_API_DESKTOP` / `SHADER_API_MOBILE` | Windows・macOS / Android・iOS |
+| `UNITY_PLATFORM_WINDOWS` / `UNITY_PLATFORM_OSX` / `UNITY_PLATFORM_ANDROID` / `UNITY_PLATFORM_IOS` | プラットフォームごと |
+| `SHADER_API_GLES30` | Android の GLES3 |
+| `UNITY_NO_CUBEMAP_ARRAY` | Android |
+| `UNITY_FRAMEBUFFER_FETCH_AVAILABLE` | Metal と、Android の GLES3 |
+| `UNITY_NEEDS_RENDERPASS_FBFETCH_FALLBACK` | macOS の Metal |
+| `UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH` | Metal 以外 (Unity 6 から) |
+| `UNITY_NO_RGBM` | モバイル |
+| `UNITY_ENABLE_REFLECTION_BUFFERS` | すべて |
+
+設定によって変わるマクロは次のとおりです。
+
+| 設定 | マクロ |
+| --- | --- |
+| ライトマップの符号化 (Player Settings) | Low: モバイルは `UNITY_LIGHTMAP_DLDR_ENCODING`、デスクトップは `UNITY_LIGHTMAP_RGBM_ENCODING`。Normal: `UNITY_LIGHTMAP_RGBM_ENCODING`。High: `UNITY_LIGHTMAP_FULL_HDR` |
+| 法線マップの符号化 (モバイルだけ) | XYZ: `UNITY_NO_DXT5nm`。DXT5nm: `UNITY_ASTC_NORMALMAP_ENCODING` |
+| Vulkan の pretransform | Android の Vulkan で `UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION` |
+| tier の Standard シェーダーの品質 | Low / Medium / High: `UNITY_PBS_USE_BRDF3` / `UNITY_PBS_USE_BRDF2` / `UNITY_PBS_USE_BRDF1` (2022.3 の Android の Low は `UNITY_NO_FULL_STANDARD_SHADER` も) |
+| tier の機能 | カスケードシャドウが無効: `UNITY_NO_SCREENSPACE_SHADOWS`。反射プローブのボックス投影・合成: `UNITY_SPECCUBE_BOX_PROJECTION`・`UNITY_SPECCUBE_BLENDING`。詳細の法線マップ: `UNITY_ENABLE_DETAIL_NORMALMAP`。ライトプローブプロキシボリューム: `UNITY_LIGHT_PROBE_PROXY_VOLUME`。半透明の影のディザ: `UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS` |
+
+- 設定はプロジェクトの `ProjectSettings.asset` と `GraphicsSettings.asset` から読み込みます。書かれていない設定は Unity の既定にします。
+  デスクトップはライトマップが High、tier はどれも機能がすべて有効で品質が High です。
+  モバイルはライトマップが Low、法線マップが XYZ、tier は機能がすべて無効で、品質は tier 1 が Low、tier 2・3 が Medium です
+- tier によって値が変わるマクロ (モバイルの BRDF の品質など) は、どの tier の分岐も検査します
+- XR の方式 (`STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON`) は、Windows と Android の構成でだけ有効にします (macOS と iOS には XR のランタイムが存在しません)
+- 読み込んだプラットフォームと設定は `--env` に表示されます
+- この対応は、ShaderProbePack で 2022.3・6.3・6.5・6.6 を測定して確認しています。
+  2022.3〜6.4 のエディターは、ライトマップの符号化に作業中のプラットフォームの設定を使用しました。
+  ビルドでは対象のプラットフォームに切り替えてコンパイルするので、Shaderlyn はプラットフォームごとの設定を使用します
 
 ## レンダーパイプライン
 

@@ -1,0 +1,457 @@
+using System.Collections.Immutable;
+using System.Text;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+
+namespace Shaderlyn.Unity;
+
+/// <summary>構成の軸にする環境のシンボル (<see cref="ShaderSymbols"/> が構成の空間に加える)。</summary>
+/// <param name="ApiMacros">コンパイルする API のマクロ。2 つ以上の場合は、どれか 1 つが必ず有効な組にする。</param>
+/// <param name="RequiredGroups">どれか 1 つが必ず有効な、ほかの組 (プラットフォームのマクロ、BRDF の品質のマクロ)。</param>
+/// <param name="OptionalSymbols">有効にも無効にもなるシンボル (<c>SHADER_API_DX12</c>・tier で変わるマクロ・<c>UNITY_COMPILER_DXC</c>)。</param>
+/// <param name="ExclusivePairs">同時には有効にならないシンボルの組。</param>
+/// <param name="StereoInstancing">XR のシングルパスインスタンシング (<c>STEREO_INSTANCING_ON</c>) を、頂点とフラグメントのコードで軸にするか。</param>
+/// <param name="StereoMultiview">XR のマルチビュー (<c>STEREO_MULTIVIEW_ON</c>) を、頂点とフラグメントのコードで軸にするか。</param>
+internal sealed record EnvironmentAxes(
+    ImmutableArray<string> ApiMacros,
+    ImmutableArray<ImmutableArray<string>> RequiredGroups,
+    ImmutableArray<string> OptionalSymbols,
+    ImmutableArray<(string A, string B)> ExclusivePairs,
+    bool StereoInstancing,
+    bool StereoMultiview)
+{
+    /// <summary>API の指定が存在しないときの軸 (Windows の DX11 と DX12 だけ。API は軸にしない)。</summary>
+    public static EnvironmentAxes Default { get; } = new([UnityGraphicsApis.D3D11Macro], [], [], [], StereoInstancing: true, StereoMultiview: false);
+}
+
+/// <summary>単位の構成の軸と、構成ごとに変わる環境のマクロ (API・プラットフォーム・設定・コンパイラで決まるもの)。</summary>
+/// <remarks>
+/// <para>
+/// 構成は、プラットフォームと API の組 (<see cref="UnityGraphicsTarget"/>) と tier で決まる。
+/// 組を見分けるシンボルを軸にする: API のマクロ、6.6 の <c>SHADER_API_DX12</c>、同じ API が 2 つ以上のプラットフォームにある場合はプラットフォームのマクロ。
+/// tier で変わるマクロ (<c>UNITY_PBS_USE_BRDF2</c> など) は、そのまま有効にも無効にもなるシンボルにする。
+/// </para>
+/// <para>
+/// それ以外の環境のマクロは、軸のシンボルを条件にして定義する先頭のコードを作る (<c>#if defined(UNITY_PLATFORM_ANDROID) &amp;&amp; defined(SHADER_API_VULKAN)</c>)。
+/// どの組でも定義されるものは、定義済みのマクロにする。
+/// </para>
+/// </remarks>
+internal sealed class UnitEnvironment
+{
+    /// <summary>DXC でコンパイルするときに Unity が定義するマクロ。</summary>
+    internal const string DxcMacro = "UNITY_COMPILER_DXC";
+
+    /// <summary>Standard シェーダーの品質で Unity が定義するマクロ。どの構成でも 1 つだけ定義される。</summary>
+    private static readonly string[] BrdfMacros = ["UNITY_PBS_USE_BRDF1", "UNITY_PBS_USE_BRDF2", "UNITY_PBS_USE_BRDF3"];
+
+    /// <summary>シングルパスインスタンシングに対応する API のマクロ。</summary>
+    /// <remarks>SRP の <c>TextureXR.hlsl</c> は、これ以外の API の <c>STEREO_INSTANCING_ON</c> を <c>#error</c> にする。</remarks>
+    private static readonly ImmutableHashSet<string> StereoInstancingApis = ["SHADER_API_D3D11", "SHADER_API_VULKAN", "SHADER_API_METAL"];
+
+    /// <summary>マルチビューに対応する API のマクロ。</summary>
+    /// <remarks><c>HLSLSupport.cginc</c> は、この API でだけ <c>STEREO_MULTIVIEW_ON</c> からマルチビューを有効にする。</remarks>
+    private static readonly ImmutableHashSet<string> StereoMultiviewApis = ["SHADER_API_GLCORE", "SHADER_API_GLES3", "SHADER_API_VULKAN"];
+
+    /// <summary><c>SHADER_TARGET</c> が 45 以上ならどの API でも、45 未満では Vulkan と Metal でだけ Unity が定義するマクロ (2022.3・6.3・6.6 で測定)。</summary>
+    private static readonly string[] AvailableMacros = ["SHADER_AVAILABLE_COMPUTE", "SHADER_AVAILABLE_RANDOMWRITE", "SHADER_AVAILABLE_MSAATEX"];
+
+    private readonly UnityGraphicsTarget[] _targets;
+    private readonly bool _apiAxis;
+    private readonly bool _platformAxis;
+    private readonly bool _dx12Axis;
+    private readonly bool _dx12Defined;
+
+    private UnitEnvironment(UnityGraphicsTarget[] targets, bool apiAxis, bool platformAxis, bool dx12Axis, bool dx12Defined)
+    {
+        _targets = targets;
+        _apiAxis = apiAxis;
+        _platformAxis = platformAxis;
+        _dx12Axis = dx12Axis;
+        _dx12Defined = dx12Defined;
+    }
+
+    /// <summary>構成の軸にする環境のシンボル。</summary>
+    public EnvironmentAxes Axes { get; private set; } = EnvironmentAxes.Default;
+
+    /// <summary>どの構成でも定義する環境のマクロ。</summary>
+    public ImmutableDictionary<string, string> BaseMacros { get; private set; } = ImmutableDictionary<string, string>.Empty;
+
+    /// <summary>構成ごとに変わる環境のマクロを定義する先頭のコード。存在しなければ空。</summary>
+    public string Prelude { get; private set; } = string.Empty;
+
+    /// <summary>コンパイル先。API・<c>SHADER_API_DX12</c>・<c>UNITY_COMPILER_DXC</c> の軸の条件を付けたもの。</summary>
+    public ImmutableArray<HlslCompileTarget> CompileTargets { get; private set; } = [];
+
+    /// <summary>単位の環境を作る。</summary>
+    /// <param name="options">Unity の環境の設定。</param>
+    /// <param name="targets">コンパイルするプラットフォームと API の組 (<c>only_renderers</c> で外したものを除いたもの)。</param>
+    /// <param name="axes">構成の軸を作るか (エントリポイントの指定があるコードだけ)。</param>
+    /// <param name="compileTargets">コンパイル先。include ファイルを単体で解析する場合は空。</param>
+    /// <param name="userMacros">利用者が定義したマクロ。同じ名前は定義しない。</param>
+    /// <returns>環境。</returns>
+    public static UnitEnvironment Create(
+        UnityOptions options,
+        IReadOnlyList<UnityGraphicsTarget> targets,
+        bool axes,
+        ImmutableArray<HlslCompileTarget> compileTargets,
+        ImmutableDictionary<string, string> userMacros)
+    {
+        // SHADER_API_D3D11 の組を先頭にし、DX11 を DX12 より先にする (既定の構成)。
+        UnityGraphicsTarget[] ordered =
+        [
+            .. targets
+                .Select((t, index) => (t, index))
+                .OrderBy(p => UnityGraphicsApis.MacroOf(p.t.Api) == UnityGraphicsApis.D3D11Macro ? 0 : 1)
+                .ThenBy(p => p.t.Api == UnityGraphicsApi.Direct3D11 ? 0 : 1)
+                .ThenBy(p => p.index)
+                .Select(p => p.t),
+        ];
+
+        if (!axes)
+        {
+            ordered = [ordered[0]];
+        }
+
+        string[] apiMacros = [.. ordered.Select(t => UnityGraphicsApis.MacroOf(t.Api)).Distinct(StringComparer.Ordinal)];
+        UnityVersionBand? band = options.VersionBand;
+        bool hasDx11 = ordered.Any(t => t.Api == UnityGraphicsApi.Direct3D11);
+        bool hasDx12 = ordered.Any(t => t.Api == UnityGraphicsApi.Direct3D12);
+
+        // 6.6 の DX12 は SHADER_API_DX12 も定義する。DX11 と同じ SHADER_API_D3D11 の構成を見分けるのに使用する。
+        // バージョンが不明な場合は、DX12 の構成で定義されるかは決まらないので、どちらもありうる。
+        bool dx12Axis = hasDx12 && (band is null || (band == UnityVersionBand.Unity6_6OrLater && hasDx11));
+        bool platformAxis = apiMacros.Any(m => ordered.Where(t => UnityGraphicsApis.MacroOf(t.Api) == m).Select(t => t.Platform).Distinct().Count() > 1);
+
+        UnitEnvironment environment = new(ordered, apiMacros.Length > 1, platformAxis, dx12Axis, band == UnityVersionBand.Unity6_6OrLater);
+        environment.Build(options, apiMacros, compileTargets, userMacros);
+        return environment;
+    }
+
+    /// <summary>その API のコンパイル先になる構成の条件 (軸のシンボルだけで表したもの)。</summary>
+    /// <param name="api">API。</param>
+    /// <returns>条件。</returns>
+    public SymbolCondition ApiCondition(UnityGraphicsApi api)
+    {
+        SymbolCondition condition = _apiAxis ? SymbolCondition.Symbol(UnityGraphicsApis.MacroOf(api)) : SymbolCondition.Always;
+
+        return Dx12Part(api) is { } dx12 ? condition.And(SymbolCondition.Symbol(UnityGraphicsApis.Dx12Macro, dx12)) : condition;
+    }
+
+    /// <summary>API の構成の <c>SHADER_API_DX12</c> の条件。</summary>
+    /// <returns>定義される構成の場合は <see langword="true"/>、定義されない構成の場合は <see langword="false"/>、どちらもありうる場合は <see langword="null"/>。</returns>
+    private bool? Dx12Part(UnityGraphicsApi api)
+        => !_dx12Axis ? null
+            : api == UnityGraphicsApi.Direct3D11 ? false
+            : api == UnityGraphicsApi.Direct3D12 && _dx12Defined ? true
+            : null;
+
+    private void Build(UnityOptions options, string[] apiMacros, ImmutableArray<HlslCompileTarget> compileTargets, ImmutableDictionary<string, string> userMacros)
+    {
+        string[] platformMacros = [.. _targets.Select(t => UnityPlatforms.MacroOf(t.Platform)).Distinct(StringComparer.Ordinal)];
+        List<string> optional = [];
+        List<(string, string)> pairs = [];
+
+        if (_dx12Axis)
+        {
+            optional.Add(UnityGraphicsApis.Dx12Macro);
+            Restrict(UnityGraphicsApis.Dx12Macro, _targets.Where(t => t.Api == UnityGraphicsApi.Direct3D12));
+        }
+
+        // 同じプラットフォームにない API の組は、同時には有効にならない。
+        if (_platformAxis && _apiAxis)
+        {
+            foreach (string platform in platformMacros)
+            {
+                foreach (string api in apiMacros.Where(api => !_targets.Any(t => UnityPlatforms.MacroOf(t.Platform) == platform && UnityGraphicsApis.MacroOf(t.Api) == api)))
+                {
+                    pairs.Add((platform, api));
+                }
+            }
+        }
+
+        // tier で変わるマクロは、有効にも無効にもなるシンボルにする。どの tier でも同時に定義されないものは同時に有効にしない。
+        Dictionary<UnityGraphicsTarget, ImmutableArray<ImmutableHashSet<string>>> tiers = _targets.ToDictionary(
+            t => t,
+            t => UnityPlatformMacros.Of(t, options.GraphicsSettings, options.EditorVersion));
+        Dictionary<UnityGraphicsTarget, ImmutableHashSet<string>> core = tiers.ToDictionary(
+            p => p.Key,
+            p => p.Value.Skip(1).Aggregate(p.Value[0], (a, b) => a.Intersect(b)));
+        string[] varying =
+        [
+            .. tiers.SelectMany(p => p.Value.SelectMany(set => set).Except(core[p.Key])).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal),
+        ];
+        List<ImmutableArray<string>> requiredGroups = [];
+
+        if (_platformAxis)
+        {
+            requiredGroups.Add([.. platformMacros]);
+        }
+
+        // BRDF の品質は、どの構成でも 1 つだけ定義される。tier で変わる場合は、現れるものすべてを、どれか 1 つが必ず有効な組にする。
+        string[] brdf = [];
+
+        if (varying.Any(BrdfMacros.Contains))
+        {
+            brdf = [.. BrdfMacros.Where(name => tiers.Values.Any(sets => sets.Any(set => set.Contains(name))))];
+            requiredGroups.Add([.. brdf]);
+            varying = [.. varying.Where(name => !BrdfMacros.Contains(name))];
+
+            foreach (string symbol in brdf)
+            {
+                Restrict(symbol, _targets.Where(t => tiers[t].Any(set => set.Contains(symbol))));
+            }
+        }
+
+        foreach (string symbol in varying)
+        {
+            optional.Add(symbol);
+            Restrict(symbol, _targets.Where(t => tiers[t].Any(set => set.Contains(symbol))));
+        }
+
+        for (int i = 0; i < varying.Length; i++)
+        {
+            for (int j = i + 1; j < varying.Length; j++)
+            {
+                if (!tiers.Values.Any(sets => sets.Any(set => set.Contains(varying[i]) && set.Contains(varying[j]))))
+                {
+                    pairs.Add((varying[i], varying[j]));
+                }
+            }
+        }
+
+        // 軸のシンボルではない環境のマクロを、定義する組の条件で定義する。
+        HashSet<string> axisSymbols = new([.. varying, .. brdf], StringComparer.Ordinal);
+
+        if (_apiAxis)
+        {
+            axisSymbols.UnionWith(apiMacros);
+        }
+
+        if (_platformAxis)
+        {
+            axisSymbols.UnionWith(platformMacros);
+        }
+
+        if (_dx12Axis)
+        {
+            axisSymbols.Add(UnityGraphicsApis.Dx12Macro);
+        }
+
+        ImmutableDictionary<string, string>.Builder baseMacros = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        SortedDictionary<string, List<string>> conditional = new(StringComparer.Ordinal);
+
+        foreach (string name in core.Values.SelectMany(set => set).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            if (axisSymbols.Contains(name) || userMacros.ContainsKey(name))
+            {
+                continue;
+            }
+
+            UnityGraphicsTarget[] defining = [.. _targets.Where(t => core[t].Contains(name))];
+
+            if (defining.Length == _targets.Length)
+            {
+                baseMacros[name] = "1";
+            }
+            else
+            {
+                Add(conditional, Or(defining.Select(Identity)), name);
+            }
+        }
+
+        // SHADER_AVAILABLE_* は SHADER_TARGET と API で決まる。キーワードを添えた #pragma target は、SHADER_TARGET を構成ごとに変える (PrepareVariant)。
+        string[] available = [.. AvailableMacros.Where(name => !userMacros.ContainsKey(name))];
+        UnityGraphicsTarget[] alwaysAvailable = [.. _targets.Where(t => t.Api is UnityGraphicsApi.Vulkan or UnityGraphicsApi.Metal)];
+
+        if (alwaysAvailable.Length == _targets.Length)
+        {
+            available.ToList().ForEach(name => baseMacros[name] = "1");
+        }
+        else
+        {
+            string condition = alwaysAvailable.Length == 0 ? "SHADER_TARGET >= 45" : $"SHADER_TARGET >= 45 || {Or(alwaysAvailable.Select(Identity))}";
+            available.ToList().ForEach(name => Add(conditional, condition, name));
+        }
+
+        CompileTargets = [.. compileTargets.Select(t => UnityGraphicsApis.TryParse(t.Platform, out UnityGraphicsApi api) ? t with { EnvironmentCondition = ApiCondition(api) } : t)];
+
+        if (!CompileTargets.IsEmpty && !userMacros.ContainsKey(DxcMacro))
+        {
+            BuildCompilerMacro(optional, pairs, conditional, baseMacros, apiMacros);
+        }
+
+        // XR は、Windows と Android の対応する API の構成でだけ有効になる (macOS と iOS には XR のランタイムが存在しない)。
+        UnityGraphicsTarget[] stereoInstancing = [.. _targets.Where(t => SupportsXr(t) && StereoInstancingApis.Contains(UnityGraphicsApis.MacroOf(t.Api)))];
+        UnityGraphicsTarget[] stereoMultiview = [.. _targets.Where(t => SupportsXr(t) && StereoMultiviewApis.Contains(UnityGraphicsApis.MacroOf(t.Api)))];
+        Restrict(ShaderSymbols.StereoInstancingSymbol, stereoInstancing);
+        Restrict(ShaderSymbols.StereoMultiviewSymbol, stereoMultiview);
+
+        Axes = new EnvironmentAxes([.. apiMacros], [.. requiredGroups], [.. optional], [.. pairs.Distinct()], stereoInstancing.Length > 0, stereoMultiview.Length > 0);
+        BaseMacros = baseMacros.ToImmutable();
+
+        StringBuilder prelude = new();
+
+        foreach ((string condition, List<string> names) in conditional)
+        {
+            prelude.Append("#if ").Append(condition).Append('\n');
+
+            foreach (string name in names)
+            {
+                prelude.Append("#define ").Append(name).Append(" 1\n");
+            }
+
+            prelude.Append("#endif\n");
+        }
+
+        Prelude = prelude.ToString();
+
+        // シンボルが、指定した組の構成でだけ有効になるように、ほかの組だけにある API・プラットフォームと同時に有効にしない。
+        void Restrict(string symbol, IEnumerable<UnityGraphicsTarget> allowed)
+        {
+            UnityGraphicsTarget[] list = [.. allowed];
+
+            if (_apiAxis)
+            {
+                pairs.AddRange(apiMacros.Where(api => list.All(t => UnityGraphicsApis.MacroOf(t.Api) != api)).Select(api => (symbol, api)));
+            }
+
+            if (_platformAxis)
+            {
+                pairs.AddRange(platformMacros.Where(p => list.All(t => UnityPlatforms.MacroOf(t.Platform) != p)).Select(p => (symbol, p)));
+            }
+        }
+    }
+
+    /// <summary><c>UNITY_COMPILER_DXC</c> を、DXC のコンパイル先の構成で定義する。</summary>
+    /// <remarks>同じ構成に DXC と FXC の両方のコンパイル先がある場合 (バージョンが不明な場合など) は、構成の軸にする。</remarks>
+    private void BuildCompilerMacro(
+        List<string> optional,
+        List<(string, string)> pairs,
+        SortedDictionary<string, List<string>> conditional,
+        ImmutableDictionary<string, string>.Builder baseMacros,
+        string[] apiMacros)
+    {
+        HlslCompileTarget[] usable = [.. CompileTargets.Where(t => t.IsUsable)];
+        HlslCompileTarget[] dxc = [.. usable.Where(IsDxc)];
+
+        if (dxc.Length == 0)
+        {
+            return;
+        }
+
+        if (HasBothCompilers(usable))
+        {
+            optional.Add(DxcMacro);
+
+            if (_apiAxis)
+            {
+                pairs.AddRange(apiMacros.Where(api => dxc.All(t => ApiMacroOf(t) != api)).Select(api => (DxcMacro, api)));
+            }
+
+            CompileTargets = [.. CompileTargets.Select(t => t with { EnvironmentCondition = t.EnvironmentCondition.And(SymbolCondition.Symbol(DxcMacro, IsDxc(t))) })];
+            return;
+        }
+
+        string[] conditions = [.. dxc.Select(ConditionText).Distinct(StringComparer.Ordinal)];
+
+        if (conditions.Contains(string.Empty))
+        {
+            baseMacros[DxcMacro] = "1";
+        }
+        else
+        {
+            Add(conditional, string.Join(" || ", conditions.Select(c => $"({c})")), DxcMacro);
+        }
+    }
+
+    /// <summary>コンパイル先になる構成の条件を、前処理の式で書く。</summary>
+    /// <returns>式。条件が存在しなければ空。</returns>
+    private string ConditionText(HlslCompileTarget target)
+    {
+        List<string> parts = [];
+
+        if (UnityGraphicsApis.TryParse(target.Platform, out UnityGraphicsApi api))
+        {
+            if (_apiAxis)
+            {
+                parts.Add($"defined({UnityGraphicsApis.MacroOf(api)})");
+            }
+
+            if (Dx12Part(api) is { } dx12)
+            {
+                parts.Add(dx12 ? $"defined({UnityGraphicsApis.Dx12Macro})" : $"!defined({UnityGraphicsApis.Dx12Macro})");
+            }
+        }
+
+        if (!target.WhenAnySymbol.IsDefaultOrEmpty)
+        {
+            parts.Add("(" + string.Join(" || ", target.WhenAnySymbol.Select(s => $"defined({s})")) + ")");
+        }
+
+        parts.AddRange(target.UnlessAnySymbol.Select(s => $"!defined({s})"));
+        return string.Join(" && ", parts);
+    }
+
+    /// <summary>組を見分ける、軸のシンボルの条件を前処理の式で書く。</summary>
+    /// <returns>式。条件が無ければ <c>1</c>。</returns>
+    private string Identity(UnityGraphicsTarget target)
+    {
+        List<string> parts = [];
+
+        if (_apiAxis)
+        {
+            parts.Add($"defined({UnityGraphicsApis.MacroOf(target.Api)})");
+        }
+
+        if (Dx12Part(target.Api) is { } dx12)
+        {
+            parts.Add(dx12 ? $"defined({UnityGraphicsApis.Dx12Macro})" : $"!defined({UnityGraphicsApis.Dx12Macro})");
+        }
+
+        if (_platformAxis)
+        {
+            parts.Add($"defined({UnityPlatforms.MacroOf(target.Platform)})");
+        }
+
+        return parts.Count == 0 ? "1" : string.Join(" && ", parts);
+    }
+
+    private static bool SupportsXr(UnityGraphicsTarget target) => target.Platform is UnityPlatform.Windows or UnityPlatform.Android;
+
+    private static string Or(IEnumerable<string> conditions)
+    {
+        string[] distinct = [.. conditions.Distinct(StringComparer.Ordinal)];
+        return distinct.Length == 1 ? distinct[0] : string.Join(" || ", distinct.Select(c => $"({c})"));
+    }
+
+    private static void Add(SortedDictionary<string, List<string>> conditional, string condition, string name)
+    {
+        if (!conditional.TryGetValue(condition, out List<string>? names))
+        {
+            names = [];
+            conditional[condition] = names;
+        }
+
+        names.Add(name);
+    }
+
+    private static string? ApiMacroOf(HlslCompileTarget target)
+        => UnityGraphicsApis.TryParse(target.Platform, out UnityGraphicsApi api) ? UnityGraphicsApis.MacroOf(api) : null;
+
+    private static bool IsDxc(HlslCompileTarget target) => target.Dialect.Compiler == HlslCompiler.Dxc;
+
+    /// <summary>同じ構成に、使用できる DXC と FXC のコンパイル先が両方あるかを判定する。</summary>
+    /// <param name="usable">使用できるコンパイル先。</param>
+    /// <returns>存在する場合は <see langword="true"/>。</returns>
+    /// <remarks>API の軸の条件 (<see cref="HlslCompileTarget.EnvironmentCondition"/>) が両立し、一方が有効にするキーワードをもう一方がすべて無効にしない場合は、同じ構成になりうる。</remarks>
+    private static bool HasBothCompilers(HlslCompileTarget[] usable)
+        => usable.Where(IsDxc).Any(dxc => usable.Any(fxc =>
+            !IsDxc(fxc)
+            && ApiMacroOf(fxc) == ApiMacroOf(dxc)
+            && !dxc.EnvironmentCondition.And(fxc.EnvironmentCondition).IsNever
+            && !Separates(dxc, fxc)
+            && !Separates(fxc, dxc)));
+
+    private static bool Separates(HlslCompileTarget a, HlslCompileTarget b)
+        => !a.WhenAnySymbol.IsDefaultOrEmpty && a.WhenAnySymbol.All(b.UnlessAnySymbol.Contains);
+}

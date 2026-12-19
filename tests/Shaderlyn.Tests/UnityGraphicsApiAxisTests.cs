@@ -19,7 +19,7 @@ public sealed class UnityGraphicsApiAxisTests
     {
         VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(
             Lex("#pragma vertex vert\n#pragma fragment frag\n"),
-            ["SHADER_API_D3D11", "SHADER_API_VULKAN", "SHADER_API_GLES3"]);
+            Axes("dx11,vulkan,gles3"));
 
         Assert.Contains(new VariantGroup(["SHADER_API_D3D11", "SHADER_API_VULKAN", "SHADER_API_GLES3"], RequiresOne: true), space.Groups);
         Assert.True(space.IsEnvironmentSymbol("SHADER_API_VULKAN"));
@@ -37,7 +37,7 @@ public sealed class UnityGraphicsApiAxisTests
     [Fact]
     public void APIが1つならXRはその方式だけを軸にする()
     {
-        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma vertex vert\n#pragma fragment frag\n"), ["SHADER_API_GLES3"]);
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma vertex vert\n#pragma fragment frag\n"), Axes("gles3"));
 
         Assert.False(space.IsDeclared("SHADER_API_GLES3"));
         Assert.False(space.IsDeclared("STEREO_INSTANCING_ON"));
@@ -48,7 +48,7 @@ public sealed class UnityGraphicsApiAxisTests
     [Fact]
     public void コンピュートシェーダーもAPIを軸にする()
     {
-        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma kernel CSMain\n"), ["SHADER_API_D3D11", "SHADER_API_METAL"]);
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma kernel CSMain\n"), Axes("dx11,metal"));
 
         Assert.True(space.IsEnvironmentSymbol("SHADER_API_METAL"));
         Assert.False(space.IsDeclared("STEREO_INSTANCING_ON"));
@@ -168,6 +168,12 @@ public sealed class UnityGraphicsApiAxisTests
         ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), new SemanticsOptions(), options);
 
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
+    }
+
+    private static EnvironmentAxes Axes(string apis)
+    {
+        UnityOptions options = new() { EditorVersion = "6.3", GraphicsApis = [.. apis.Split(',').Select(name => UnityGraphicsApis.TryParse(name, out UnityGraphicsApi api) ? api : throw new ArgumentException(name))] };
+        return UnitEnvironment.Create(options, options.Targets, axes: true, [], ImmutableDictionary<string, string>.Empty).Axes;
     }
 
     private static ImmutableArray<ShaderSyntaxToken> Lex(string code)
