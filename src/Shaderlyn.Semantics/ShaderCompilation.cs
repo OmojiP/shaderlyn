@@ -1561,7 +1561,7 @@ public sealed partial class ShaderCompilation
             program.Unit.AllowsExternalDefinitions ? "external" : string.Empty,
             string.Join(",", hlsl.Dialects.Select(d => d.ToString())),
             string.Join(",", hlsl.CompileTargets.Select(t =>
-                $"{t.Platform}/{t.Dialect}/{t.IsUsable}/{string.Join("+", t.WhenAnySymbol)}/{string.Join("+", t.UnlessAnySymbol)}")),
+                $"{t.Platform}/{t.Dialect}/{t.IsUsable}/{string.Join("+", t.WhenAnySymbol)}/{string.Join("+", t.UnlessAnySymbol)}/{t.PlatformSymbol}")),
             program.EnabledSymbols.IsDefault ? string.Empty : string.Join(",", program.EnabledSymbols),
             program.AnalyzedCondition.ToString(),
             string.Join(",", program.Variants.Symbols.Order(StringComparer.Ordinal)));

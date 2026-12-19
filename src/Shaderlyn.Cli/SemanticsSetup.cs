@@ -82,6 +82,7 @@ internal static class SemanticsSetup
     /// <remarks>
     /// 設定ファイルの <c>unity:</c> の指定が勝つ。無ければ Unity プロジェクトの設定ファイルを読む。
     /// それも無ければ、バージョンは不明 (どのバージョンの結果も並べる)、API は DX11 と DX12、Backend は FXC。
+    /// API は、<c>--define</c> / <c>defines</c> で <c>SHADER_API_D3D11</c> 以外の API のマクロを定義していれば、その API にする。
     /// </remarks>
     public static UnityCompilerSettings ResolveUnityCompilerSettings(EffectiveSettings settings)
     {
@@ -109,11 +110,23 @@ internal static class SemanticsSetup
                 .OfType<UnityGraphicsApi>(),
         ];
 
-        (ImmutableArray<UnityGraphicsApi> apis, string apisSource) = !configuredApis.IsEmpty
-            ? (configuredApis, FromConfiguration)
-            : !project.GraphicsApis.IsEmpty
-                ? (project.GraphicsApis, FromProject)
-                : (UnityGraphicsApis.Default, FromDefault);
+        // SHADER_API_* を定義していれば、その API だけを解析するつもりである。
+        ImmutableArray<UnityGraphicsApi> definedApis =
+        [
+            .. settings.Defines
+                .Select(define => define.Split('=')[0])
+                .Select(name => UnityGraphicsApis.FromMacro(name))
+                .OfType<UnityGraphicsApi>()
+                .Distinct(),
+        ];
+
+        (ImmutableArray<UnityGraphicsApi> apis, string apisSource) = !definedApis.IsEmpty
+            ? (definedApis, "定義済みマクロ")
+            : !configuredApis.IsEmpty
+                ? (configuredApis, FromConfiguration)
+                : !project.GraphicsApis.IsEmpty
+                    ? (project.GraphicsApis, FromProject)
+                    : (UnityGraphicsApis.Default, FromDefault);
 
         (ImmutableArray<UnityGraphicsApi> dxc, string dxcSource) = configuration.UnityShaderCompilerBackend switch
         {

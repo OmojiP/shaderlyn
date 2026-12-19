@@ -26,7 +26,8 @@ public sealed record UnityOptions
     /// 現在のルールが見ている範囲の外にある。
     /// </para>
     /// <para>
-    /// 別の構成で解析したい場合は <c>--define</c> で上書きする。
+    /// <c>SHADER_API_D3D11</c> は、解析するコードごとに、コンパイルする API (<see cref="GraphicsApis"/>) のマクロに置き換える。
+    /// API が 2 つ以上なら構成の軸にする。
     /// </para>
     /// </remarks>
     public static ImmutableDictionary<string, string> DefaultPredefinedMacros { get; } =
@@ -56,6 +57,7 @@ public sealed record UnityOptions
     public UnityVersionBand? VersionBand => UnityVersions.TryGetBand(EditorVersion, out UnityVersionBand? band) ? band : null;
 
     /// <summary>シェーダーをコンパイルするグラフィックス API。既定は DX11 と DX12 (<see cref="UnityGraphicsApis.Default"/>)。</summary>
+    /// <remarks>コンパイル先を決め、<c>SHADER_API_*</c> を定義する。2 つ以上の API のマクロは構成の軸にする。</remarks>
     public ImmutableArray<UnityGraphicsApi> GraphicsApis { get; init; } = UnityGraphicsApis.Default;
 
     /// <summary>Shader Compiler Backend を DXC にした API (Unity 6.6 から)。既定は無し。</summary>

@@ -18,6 +18,10 @@ public sealed record HlslCompileTarget(string Platform, HlslDialect Dialect)
     /// <summary>このコンパイル先になるのは、このシンボルがどれも有効でない構成だけ。空なら条件は無い。</summary>
     public ImmutableArray<string> UnlessAnySymbol { get; init; } = [];
 
+    /// <summary>このコンパイル先になるのは、このシンボルが有効な構成だけ。API を構成の軸にしたときの、その API のシンボル。</summary>
+    /// <remarks>出現条件が分からないノードの判定 (<see cref="AppliesTo"/>) では見ない。どの API の構成かが分からないため。</remarks>
+    internal string? PlatformSymbol { get; init; }
+
     /// <summary>その API で使えるか。</summary>
     /// <remarks>Unity は DXC が要るシェーダーを DX11 では使えないものとして扱う (コンパイルしない、または作っても使わない)。使えないコンパイル先のエラーは、利用者には見えない。</remarks>
     public bool IsUsable { get; init; } = true;
@@ -33,6 +37,11 @@ public sealed record HlslCompileTarget(string Platform, HlslDialect Dialect)
             SymbolCondition condition = WhenAnySymbol.IsDefaultOrEmpty
                 ? SymbolCondition.Always
                 : WhenAnySymbol.Aggregate(SymbolCondition.Never, (c, s) => c.Or(SymbolCondition.Symbol(s)));
+
+            if (PlatformSymbol is not null)
+            {
+                condition = condition.And(SymbolCondition.Symbol(PlatformSymbol));
+            }
 
             return UnlessAnySymbol.IsDefaultOrEmpty
                 ? condition

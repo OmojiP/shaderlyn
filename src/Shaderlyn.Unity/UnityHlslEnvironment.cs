@@ -52,6 +52,16 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// <summary>include ファイルごとの、コンパイラの選び方に関わる <c>#pragma</c> と、取り込む名前。</summary>
     private readonly ConditionalWeakTable<SourceText, IncludedFile> _includedFiles = [];
 
+    /// <summary>単位ごとの、コンパイルする API のマクロ (<see cref="ApiMacrosOf"/>)。</summary>
+    private readonly ConditionalWeakTable<ShaderCompilationUnit, ApiMacroList> _apiMacros = [];
+
+    /// <summary>Unity が API と <c>SHADER_TARGET</c> で定義する、機能のマクロ。</summary>
+    /// <remarks><c>SHADER_TARGET</c> が 45 以上ならどの API でも定義され、45 未満では Vulkan と Metal でだけ定義される (2022.3・6.3・6.6 で測定)。</remarks>
+    private static readonly string[] AvailableMacros = ["SHADER_AVAILABLE_COMPUTE", "SHADER_AVAILABLE_RANDOMWRITE", "SHADER_AVAILABLE_MSAATEX"];
+
+    /// <summary><c>SHADER_TARGET</c> によらず <see cref="AvailableMacros"/> を定義する API のマクロ。</summary>
+    private static readonly string[] AlwaysAvailableApis = ["SHADER_API_VULKAN", "SHADER_API_METAL"];
+
     /// <summary>Unity の環境の設定。</summary>
     internal UnityOptions Options => _options;
 
@@ -123,6 +133,11 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             options = options with { PredefinedMacros = options.PredefinedMacros.SetItem(stage, "1") };
         }
 
+        // API が 1 つなら、そのマクロをいつも定義する。2 つ以上なら構成の軸にする (ShaderSymbols)。
+        ImmutableArray<string> apis = ApiMacrosOf(unit);
+        bool apiAxis = apis.Length > 1 && ShaderSymbols.HasEntryPoint(tokens);
+        options = options with { PredefinedMacros = WithApiMacros(options.PredefinedMacros, apis, apiAxis) };
+
         if (unit.Data is UnityProgramBlock { Block.Delimiter.StartKeyword: "CGPROGRAM" })
         {
             options = WithCgAutoIncludes(options, filePath, ReadSurfaceLighting(tokens));
@@ -138,6 +153,15 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
                 _options,
                 ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: false),
                 ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: true));
+
+            // API を構成の軸にしたら、その API のコンパイル先は、その API の構成だけのものになる。
+            if (apiAxis)
+            {
+                targets = [.. targets.Select(t => UnityGraphicsApis.TryParse(t.Platform, out UnityGraphicsApi api) && apis.Contains(UnityGraphicsApis.MacroOf(api))
+                    ? t with { PlatformSymbol = UnityGraphicsApis.MacroOf(api) }
+                    : t)];
+            }
+
             options = options.WithHlsl(h => h with { CompileTargets = targets });
         }
 
@@ -146,7 +170,74 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
 
     /// <inheritdoc/>
     public VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens)
-        => ShaderSymbols.ReadVariantSpaceFromTokens(WithIncludeTokens(unit, tokens));
+        => ShaderSymbols.ReadVariantSpaceFromTokens(WithIncludeTokens(unit, tokens), ApiMacrosOf(unit));
+
+    /// <summary>その単位のコードをコンパイルする API の <c>SHADER_API_*</c> を返す。</summary>
+    /// <param name="unit">対象の単位。</param>
+    /// <returns>マクロの名前。<c>SHADER_API_D3D11</c> があれば先頭に置く (既定の構成にする)。</returns>
+    /// <remarks>
+    /// 設定の API から、コードブロックと共通コード片の <c>only_renderers</c> / <c>exclude_renderers</c> で外したものを除く。
+    /// すべて外していれば、設定の API のまま (どの API でも使用できないことは、コンパイル先で表す)。
+    /// バージョンが不明なら、どのバージョンでも外している API だけを除く。
+    /// </remarks>
+    private ImmutableArray<string> ApiMacrosOf(ShaderCompilationUnit unit)
+        => _apiMacros.GetValue(unit, u =>
+        {
+            UnityCompilerPragmas pragmas = UnityCompilerPragmas.Read(WithIncludeTokens(u, new ShaderLexer(u.Text).Lex(out _)));
+            ImmutableArray<UnityGraphicsApi> configured = _options.GraphicsApis.IsDefaultOrEmpty ? UnityGraphicsApis.Default : _options.GraphicsApis;
+            UnityGraphicsApi[] compiled = [.. configured.Where(api => !Excluded(api))];
+
+            return new ApiMacroList([
+                .. (compiled.Length == 0 ? configured.AsEnumerable() : compiled)
+                    .Select(UnityGraphicsApis.MacroOf)
+                    .Distinct(StringComparer.Ordinal)
+                    .OrderBy(macro => macro == UnityGraphicsApis.D3D11Macro ? 0 : 1),
+            ]);
+
+            bool Excluded(UnityGraphicsApi api) => _options.VersionBand is { } band
+                ? pragmas.ExcludesRenderer(api, band) is not null
+                : UnityVersions.AllBands.All(b => pragmas.ExcludesRenderer(api, b) is not null);
+        }).Macros;
+
+    /// <summary>定義済みマクロの <c>SHADER_API_*</c> を、コンパイルする API のものにする。</summary>
+    /// <param name="macros">定義済みマクロ。</param>
+    /// <param name="apis">コンパイルする API のマクロ。</param>
+    /// <param name="axis">API を構成の軸にするか。</param>
+    /// <returns>書き換えたマクロ。</returns>
+    /// <remarks>
+    /// 利用者が <c>--define</c> で別の API のマクロを定義していれば、既定の <c>SHADER_API_D3D11</c> を外して、その API に固定する。
+    /// 既定の <c>SHADER_API_D3D11</c> も無ければ、利用者の指定のまま。
+    /// </remarks>
+    private static ImmutableDictionary<string, string> WithApiMacros(ImmutableDictionary<string, string> macros, ImmutableArray<string> apis, bool axis)
+    {
+        if (UnityGraphicsApis.Macros.Any(m => m != UnityGraphicsApis.D3D11Macro && macros.ContainsKey(m)))
+        {
+            macros = macros.Remove(UnityGraphicsApis.D3D11Macro);
+        }
+        else if (macros.ContainsKey(UnityGraphicsApis.D3D11Macro))
+        {
+            macros = axis ? macros.Remove(UnityGraphicsApis.D3D11Macro) : macros.Remove(UnityGraphicsApis.D3D11Macro).SetItem(apis[0], "1");
+        }
+        else
+        {
+            return macros;
+        }
+
+        // SHADER_TARGET が 45 未満で API が分かれていれば、Vulkan と Metal の構成でだけ定義する (PrepareVariant)。
+        return ReadTarget(macros) >= 45 || AlwaysAvailableApis.Any(macros.ContainsKey) ? WithAvailableMacros(macros) : macros;
+    }
+
+    /// <summary><see cref="AvailableMacros"/> を定義する。</summary>
+    /// <param name="macros">定義済みマクロ。</param>
+    /// <returns>定義したマクロ。</returns>
+    private static ImmutableDictionary<string, string> WithAvailableMacros(ImmutableDictionary<string, string> macros)
+        => AvailableMacros.Aggregate(macros, (m, name) => m.ContainsKey(name) ? m : m.SetItem(name, "1"));
+
+    /// <summary>定義済みマクロの <c>SHADER_TARGET</c> の値を読む。</summary>
+    /// <param name="macros">定義済みマクロ。</param>
+    /// <returns>値。読めなければ -1。</returns>
+    private static int ReadTarget(ImmutableDictionary<string, string> macros)
+        => macros.TryGetValue("SHADER_TARGET", out string? text) && int.TryParse(text, CultureInfo.InvariantCulture, out int value) ? value : -1;
 
     /// <summary>コードブロックより先に読む共通コード片のトークンを、コードブロックのトークンの前に並べる。</summary>
     /// <param name="unit">対象の単位。</param>
@@ -164,7 +255,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     }
 
     /// <inheritdoc/>
-    public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result) => ShaderSymbols.ReadVariantSpace(result.Pragmas);
+    public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result) => ShaderSymbols.ReadVariantSpace(result.Pragmas, ApiMacrosOf(unit));
 
     /// <inheritdoc/>
     /// <remarks>先頭が下線で小文字を含まない名前を候補とし、プラットフォームマクロとの混同を避ける。</remarks>
@@ -356,6 +447,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// 添えたキーワードのどれかを有効にした構成で、<c>SHADER_TARGET</c> を引き上げる (下げはしない)。
     /// 取り込んだヘッダに書いたもの (<c>#include_with_pragmas</c>) も、既定の構成の展開の結果から読む。
     /// </para>
+    /// <para>
+    /// <c>SHADER_TARGET</c> が 45 以上になった構成と、Vulkan・Metal の構成では、<see cref="AvailableMacros"/> も定義する。
+    /// </para>
     /// </remarks>
     public ImmutableDictionary<string, string> PrepareVariant(
         ShaderCompilationUnit unit,
@@ -365,7 +459,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     {
         ArgumentNullException.ThrowIfNull(macros);
 
-        int current = macros.TryGetValue("SHADER_TARGET", out string? text) && int.TryParse(text, CultureInfo.InvariantCulture, out int value) ? value : -1;
+        int current = ReadTarget(macros);
         int best = current;
 
         foreach (PragmaDirective pragma in baseline.Pragmas)
@@ -383,7 +477,12 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             best = Math.Max(best, model);
         }
 
-        return best > current ? macros.SetItem("SHADER_TARGET", best.ToString(CultureInfo.InvariantCulture)) : macros;
+        if (best > current)
+        {
+            macros = macros.SetItem("SHADER_TARGET", best.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return best >= 45 || enabledSymbols.Any(AlwaysAvailableApis.Contains) ? WithAvailableMacros(macros) : macros;
     }
 
     /// <summary>シェーダーモデルの書き方 (<c>4.5</c>) を、<c>SHADER_TARGET</c> の値 (<c>45</c>) にする。</summary>
@@ -494,6 +593,10 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return options with { Prelude = prelude };
     }
 }
+
+/// <summary>単位のコードをコンパイルする API のマクロ。</summary>
+/// <param name="Macros">マクロの名前。</param>
+internal sealed record ApiMacroList(ImmutableArray<string> Macros);
 
 /// <summary>include ファイル 1 つの、コンパイラの選び方に関わる <c>#pragma</c> と、取り込む名前。</summary>
 /// <param name="Pragmas"><c>#pragma</c>。</param>

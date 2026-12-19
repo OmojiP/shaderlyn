@@ -25,7 +25,7 @@ internal static class InactiveRegionCollector
     /// 解析では定義しないが実際のビルドでは定義される側の名前も含める。
     /// </remarks>
     private static readonly string[] EnvironmentMacroPrefixes =
-        ["SHADER_API_", "SHADER_STAGE_", "SHADER_TARGET", "UNITY_PLATFORM_", "UNITY_COMPILER_", "UNITY_VERSION"];
+        ["SHADER_API_", "SHADER_AVAILABLE_", "SHADER_STAGE_", "SHADER_TARGET", "UNITY_PLATFORM_", "UNITY_COMPILER_", "UNITY_VERSION"];
 
     /// <summary>すべての構成で効いていない範囲を集める。</summary>
     /// <returns>行の順に並べ、重なりをまとめた範囲。</returns>

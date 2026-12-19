@@ -175,7 +175,7 @@ float3 Shade(float3 n) { return n * 2; }
 | `#if X`、`#if X == 1`、`#if X > 0`、`#if defined(_A) + defined(_B) == 1` | 構成ごとに式の値を求める。宣言されたシンボルは、有効な構成では 1、無効な構成では 0 になる |
 | `!`、`&&`、`\|\|`、括弧 | 条件どうしを組み合わせる |
 | `#if X == 2`、`#if defined(_X) && defined(_Y)`（同じ行） | どの構成でも成り立たない。[CF0203](../rules/CF0203.md) を報告し、中は解析しない |
-| `#if SHADER_API_D3D11` | 宣言されたシンボルではないので、1 通りの値で解く |
+| `#if UNITY_VERSION >= 600000` | 宣言されたシンボルではないので、1 通りの値で解く |
 
 `#ifdef _A`、`#if _A`、`#if _A == 1` は同じ条件になります。Unity は有効なシンボルを値 1 のマクロとして定義するためです。
 
@@ -205,13 +205,18 @@ Unity はコードブロックをステージごとにコンパイルし、そ�
 - エントリポイントの検査（[HL0356](../rules/HL0356.md)・[CF0302](../rules/CF0302.md)）は、そのステージの構成に存在するコードだけを見ます
 - コンピュートシェーダーのカーネルでは、これまでどおり `SHADER_STAGE_COMPUTE` を定義します
 
-**Unity の `UNITY_COLORSPACE_GAMMA` と `STEREO_INSTANCING_ON` も、両方の分岐を検査します。**
-どちらもプロジェクトの設定（色空間と XR）で決まり、同じシェーダーがどちらの設定のプロジェクトでも使用されうるためです。
+**Unity の色空間・XR・グラフィックス API のマクロも、両方の分岐を検査します。**
+どれもプロジェクトの設定で決まり、同じシェーダーがどの設定のプロジェクトでも使用されうるためです。
 
 - `UNITY_COLORSPACE_GAMMA` は、色空間がガンマのときに定義されます。エントリポイントを指定したコード（コンピュートシェーダーとレイトレーシングを含む）で軸にします
-- `STEREO_INSTANCING_ON` は、XR のシングルパスインスタンシングで有効になるキーワードです。頂点とフラグメントのコードで軸にします
+- `STEREO_INSTANCING_ON`（シングルパスインスタンシング）と `STEREO_MULTIVIEW_ON`（マルチビュー）は、XR で有効になるキーワードです。頂点とフラグメントのコードで軸にし、2 つが同時に有効になる構成は解析しません
+- インスタンシングは DX11・DX12・Vulkan・Metal の構成でだけ、マルチビューは OpenGL 系と Vulkan の構成でだけ有効にします。プロジェクトの API にその方式に対応するものが存在しなければ、軸にしません
+- `SHADER_API_*` は、プロジェクトのグラフィックス API（[設定](configuration.md#unity) の `graphics-apis`）が 2 つ以上ある場合に、エントリポイントを指定したコードで軸にします。どれか 1 つが必ず有効になります。DX11 と DX12 はどちらも `SHADER_API_D3D11` です。
+  API が 1 つの場合は、その API のマクロを定義します
+- `#pragma only_renderers` / `exclude_renderers` で外した API は軸にしません。API の構成のコードは、その API のコンパイラで検査します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）
+- `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`SHADER_TARGET` が 45 以上の構成と、Vulkan・Metal の構成で定義します（Unity 2022.3・6.3・6.6 で確認）。
+  `SHADER_TARGET` が 45 未満の DX11・DX12 では、6.6 のプロジェクトによっては定義されましたが、解析では定義しません
 - 同じ名前を `multi_compile` などで宣言している場合は、その宣言に従います
-- マルチビュー（`STEREO_MULTIVIEW_ON`）は OpenGL 系と Vulkan でだけ有効になるので、軸にしません
 
 ### 3.2 両方の分岐を並べる（方法 A）
 

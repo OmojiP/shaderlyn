@@ -80,20 +80,45 @@ public static class ShaderSymbols
     /// </para>
     /// </remarks>
     public static VariantSpace ReadVariantSpace(ImmutableArray<PragmaDirective> pragmas)
-        => BuildVariantSpace(pragmas.Select(p => (p.NameToken, (IEnumerable<ShaderSyntaxToken>)p.Arguments)));
+        => ReadVariantSpace(pragmas, DefaultApiMacros);
+
+    /// <summary><c>#pragma</c> の宣言と、コンパイルする API から、構成の空間を作る。</summary>
+    /// <param name="pragmas">現れた <c>#pragma</c>。</param>
+    /// <param name="apiMacros">コンパイルする API の <c>SHADER_API_*</c>。2 つ以上なら構成の軸にする。</param>
+    /// <returns>宣言と組。</returns>
+    internal static VariantSpace ReadVariantSpace(ImmutableArray<PragmaDirective> pragmas, ImmutableArray<string> apiMacros)
+        => BuildVariantSpace(pragmas.Select(p => (p.NameToken, (IEnumerable<ShaderSyntaxToken>)p.Arguments)), apiMacros);
 
     /// <summary>展開する前のトークン列から、構成の空間を作る。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>宣言と組。</returns>
     /// <remarks>展開の前に要る (<see cref="CollectDeclaredFromTokens"/>)。このファイル自身に書かれた <c>#pragma</c> だけを見る。</remarks>
     public static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens)
-        => BuildVariantSpace(EnumeratePragmaLines(tokens));
+        => ReadVariantSpaceFromTokens(tokens, DefaultApiMacros);
+
+    /// <summary>展開する前のトークン列と、コンパイルする API から、構成の空間を作る。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <param name="apiMacros">コンパイルする API の <c>SHADER_API_*</c>。2 つ以上なら構成の軸にする。</param>
+    /// <returns>宣言と組。</returns>
+    internal static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens, ImmutableArray<string> apiMacros)
+        => BuildVariantSpace(EnumeratePragmaLines(tokens), apiMacros);
+
+    /// <summary>API の指定が無いときの、コンパイルする API のマクロ (DX11 と DX12)。</summary>
+    internal static ImmutableArray<string> DefaultApiMacros { get; } = [UnityGraphicsApis.D3D11Macro];
+
+    /// <summary>エントリポイントの指定 (<c>#pragma vertex</c>・<c>kernel</c> など) があるかを判定する。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>あれば <see langword="true"/>。</returns>
+    internal static bool HasEntryPoint(ImmutableArray<ShaderSyntaxToken> tokens)
+        => EnumeratePragmaLines(tokens).Any(line => EntryStages.ContainsKey(line.Name.Text) || line.Name.Text == "kernel");
 
     /// <summary><c>#pragma</c> の名前と引数から、構成の空間を作る。</summary>
     /// <param name="pragmas">名前のトークンと、引数のトークン。</param>
+    /// <param name="apiMacros">コンパイルする API の <c>SHADER_API_*</c>。</param>
     /// <returns>宣言と組。</returns>
     private static VariantSpace BuildVariantSpace(
-        IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> pragmas)
+        IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> pragmas,
+        ImmutableArray<string> apiMacros)
     {
         List<VariantDeclaration> declarations = [];
         List<VariantGroup> groups = [];
@@ -179,18 +204,53 @@ public static class ShaderSymbols
             }
         }
 
-        // 色空間と XR は、プロジェクトの設定で決まる。どちらの設定のプロジェクトでも使用されうるので、構成の軸にする。
+        // 色空間・XR・API は、プロジェクトの設定で決まる。どの設定のプロジェクトでも使用されうるので、構成の軸にする。
         if (entry is not null)
         {
             AddEnvironmentSymbol(ColorSpaceSymbol, entry);
 
+            if (apiMacros.Length > 1)
+            {
+                declarations.AddRange(apiMacros.Select(api =>
+                    new VariantDeclaration(api, VariantSymbolKind.Compiled, entry.GetLocation(), IsImplicit: true) { IsEnvironment = true }));
+                groups.Add(new VariantGroup([.. apiMacros], RequiresOne: true));
+            }
+
             if (stages.ContainsKey("SHADER_STAGE_VERTEX") || stages.ContainsKey("SHADER_STAGE_FRAGMENT"))
             {
-                AddEnvironmentSymbol(StereoInstancingSymbol, entry);
+                bool instancing = apiMacros.Any(StereoInstancingApis.Contains);
+                bool multiview = apiMacros.Any(StereoMultiviewApis.Contains);
+
+                if (instancing)
+                {
+                    AddEnvironmentSymbol(StereoInstancingSymbol, entry);
+                }
+
+                if (multiview)
+                {
+                    AddEnvironmentSymbol(StereoMultiviewSymbol, entry);
+                }
+
+                // XR の方式は 1 つだけが有効になり、その方式に対応しない API の構成では有効にならない。
+                AddExclusive(StereoInstancingSymbol, [StereoMultiviewSymbol]);
+                AddExclusive(StereoInstancingSymbol, apiMacros.Where(api => !StereoInstancingApis.Contains(api)));
+                AddExclusive(StereoMultiviewSymbol, apiMacros.Where(api => !StereoMultiviewApis.Contains(api)));
             }
         }
 
         return new VariantSpace(declarations, groups);
+
+        // 両方が宣言されている場合だけ、同時に有効にならないことを組で表す。
+        void AddExclusive(string symbol, IEnumerable<string> others)
+        {
+            foreach (string other in others)
+            {
+                if (declarations.Any(d => d.Name == symbol) && declarations.Any(d => d.Name == other))
+                {
+                    groups.Add(new VariantGroup([symbol, other], RequiresOne: false));
+                }
+            }
+        }
 
         // 利用者が自分で宣言していれば、その宣言に従う。
         void AddEnvironmentSymbol(string symbol, ShaderSyntaxToken at)
@@ -210,9 +270,20 @@ public static class ShaderSymbols
     /// <summary>XR のシングルパスインスタンシングで Unity が有効にするキーワード。</summary>
     /// <remarks>
     /// 頂点・フラグメントのシェーダーにだけ加わる。
-    /// マルチビュー (<c>STEREO_MULTIVIEW_ON</c>) は OpenGL 系と Vulkan でだけ効き、ダブルワイド (<c>UNITY_SINGLE_PASS_STEREO</c>) は SRP のヘッダが <c>#error</c> にするので、軸にしない。
+    /// ダブルワイド (<c>UNITY_SINGLE_PASS_STEREO</c>) は SRP のヘッダが <c>#error</c> にするので、軸にしない。
     /// </remarks>
     private const string StereoInstancingSymbol = "STEREO_INSTANCING_ON";
+
+    /// <summary>XR のマルチビューで Unity が有効にするキーワード。</summary>
+    private const string StereoMultiviewSymbol = "STEREO_MULTIVIEW_ON";
+
+    /// <summary>シングルパスインスタンシングに対応する API のマクロ。</summary>
+    /// <remarks>SRP の <c>TextureXR.hlsl</c> は、これ以外の API の <c>STEREO_INSTANCING_ON</c> を <c>#error</c> にする。</remarks>
+    private static readonly ImmutableHashSet<string> StereoInstancingApis = ["SHADER_API_D3D11", "SHADER_API_VULKAN", "SHADER_API_METAL"];
+
+    /// <summary>マルチビューに対応する API のマクロ。</summary>
+    /// <remarks><c>HLSLSupport.cginc</c> は、この API でだけ <c>STEREO_MULTIVIEW_ON</c> からマルチビューを有効にする。</remarks>
+    private static readonly ImmutableHashSet<string> StereoMultiviewApis = ["SHADER_API_GLCORE", "SHADER_API_GLES3", "SHADER_API_VULKAN"];
 
     /// <summary>コンパイルするステージが 1 つだけのコードの、そのステージのシンボルを返す。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
