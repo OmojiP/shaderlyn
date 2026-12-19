@@ -55,6 +55,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// <summary>単位ごとの、コンパイルする API のマクロ (<see cref="ApiMacrosOf"/>)。</summary>
     private readonly ConditionalWeakTable<ShaderCompilationUnit, ApiMacroList> _apiMacros = [];
 
+    /// <summary>単位ごとの、構成で変わる環境のマクロの決め方 (<see cref="PrepareUnit"/> で決める)。</summary>
+    private readonly ConditionalWeakTable<ShaderCompilationUnit, UnitEnvironment> _unitEnvironments = [];
+
     /// <summary>Unity が API と <c>SHADER_TARGET</c> で定義する、機能のマクロ。</summary>
     /// <remarks><c>SHADER_TARGET</c> が 45 以上ならどの API でも定義され、45 未満では Vulkan と Metal でだけ定義される (2022.3・6.3・6.6 で測定)。</remarks>
     private static readonly string[] AvailableMacros = ["SHADER_AVAILABLE_COMPUTE", "SHADER_AVAILABLE_RANDOMWRITE", "SHADER_AVAILABLE_MSAATEX"];
@@ -136,7 +139,10 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         // API が 1 つなら、そのマクロをいつも定義する。2 つ以上なら構成の軸にする (ShaderSymbols)。
         ImmutableArray<string> apis = ApiMacrosOf(unit);
         bool apiAxis = apis.Length > 1 && ShaderSymbols.HasEntryPoint(tokens);
+        bool managesPlatform = IsDefaultPlatform(options.PredefinedMacros);
+        bool managesCompiler = !options.PredefinedMacros.ContainsKey(UnitEnvironment.DxcMacro);
         options = options with { PredefinedMacros = WithApiMacros(options.PredefinedMacros, apis, apiAxis) };
+        ImmutableArray<HlslCompileTarget> targets = [];
 
         if (unit.Data is UnityProgramBlock { Block.Delimiter.StartKeyword: "CGPROGRAM" })
         {
@@ -147,7 +153,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         // include ファイルを単体で読んだときは、どこから取り込まれるかで変わるので決めない。
         if (IsCompiledShader(unit, filePath, out bool isCompute))
         {
-            ImmutableArray<HlslCompileTarget> targets = UnityCompilerSelection.Select(
+            targets = UnityCompilerSelection.Select(
                 UnityCompilerPragmas.Read(tokens),
                 isCompute,
                 _options,
@@ -157,20 +163,47 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             // API を構成の軸にしたら、その API のコンパイル先は、その API の構成だけのものになる。
             if (apiAxis)
             {
-                targets = [.. targets.Select(t => UnityGraphicsApis.TryParse(t.Platform, out UnityGraphicsApi api) && apis.Contains(UnityGraphicsApis.MacroOf(api))
-                    ? t with { PlatformSymbol = UnityGraphicsApis.MacroOf(api) }
+                targets = [.. targets.Select(t => UnitEnvironment.ApiMacroOf(t) is { } macro && apis.Contains(macro)
+                    ? t with { EnvironmentCondition = SymbolCondition.Symbol(macro) }
                     : t)];
             }
-
-            options = options.WithHlsl(h => h with { CompileTargets = targets });
         }
 
-        return options;
+        UnitEnvironment environment = new(apiAxis ? apis : [], targets, managesPlatform, managesCompiler && !targets.IsEmpty);
+
+        // 同じ構成が DXC と FXC の両方でコンパイルされる場合は、UNITY_COMPILER_DXC を構成の軸にする (ShaderSymbols)。
+        if (environment.IsDxcAxis)
+        {
+            targets = [.. targets.Select(t => t with
+            {
+                EnvironmentCondition = t.EnvironmentCondition.And(SymbolCondition.Symbol(UnitEnvironment.DxcMacro, t.Dialect.Compiler == HlslCompiler.Dxc)),
+            })];
+        }
+
+        _unitEnvironments.AddOrUpdate(unit, environment);
+        options = options with { PredefinedMacros = environment.Apply([], options.PredefinedMacros) };
+
+        return targets.IsEmpty ? options : options.WithHlsl(h => h with { CompileTargets = targets });
     }
+
+    /// <summary>定義済みマクロの <c>UNITY_PLATFORM_*</c> が既定のもの (利用者が別のプラットフォームを指定していない) かを判定する。</summary>
+    /// <param name="macros">定義済みマクロ。</param>
+    /// <returns>既定の場合は <see langword="true"/>。API に合わせて書き換える。</returns>
+    private static bool IsDefaultPlatform(ImmutableDictionary<string, string> macros)
+        => macros.ContainsKey(UnityGraphicsApis.WindowsPlatformMacro)
+           && !macros.Keys.Any(name => name.StartsWith("UNITY_PLATFORM_", StringComparison.Ordinal)
+                                       && name != UnityGraphicsApis.WindowsPlatformMacro
+                                       && !name.StartsWith("UNITY_PLATFORM_SUPPORTS_", StringComparison.Ordinal));
 
     /// <inheritdoc/>
     public VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens)
-        => ShaderSymbols.ReadVariantSpaceFromTokens(WithIncludeTokens(unit, tokens), ApiMacrosOf(unit));
+        => ShaderSymbols.ReadVariantSpaceFromTokens(WithIncludeTokens(unit, tokens), ApiMacrosOf(unit), DxcAxisExclusions(unit));
+
+    /// <summary><c>UNITY_COMPILER_DXC</c> を構成の軸にする単位の、DXC でコンパイルされない API のマクロを返す。</summary>
+    /// <param name="unit">対象の単位。</param>
+    /// <returns>API のマクロ。軸にしない場合は <see langword="null"/>。</returns>
+    private ImmutableArray<string>? DxcAxisExclusions(ShaderCompilationUnit unit)
+        => _unitEnvironments.TryGetValue(unit, out UnitEnvironment? environment) && environment.IsDxcAxis ? environment.FxcOnlyApis : null;
 
     /// <summary>その単位のコードをコンパイルする API の <c>SHADER_API_*</c> を返す。</summary>
     /// <param name="unit">対象の単位。</param>
@@ -255,7 +288,8 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     }
 
     /// <inheritdoc/>
-    public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result) => ShaderSymbols.ReadVariantSpace(result.Pragmas, ApiMacrosOf(unit));
+    public VariantSpace ReadVariants(ShaderCompilationUnit unit, PreprocessResult result)
+        => ShaderSymbols.ReadVariantSpace(result.Pragmas, ApiMacrosOf(unit), DxcAxisExclusions(unit));
 
     /// <inheritdoc/>
     /// <remarks>先頭が下線で小文字を含まない名前を候補とし、プラットフォームマクロとの混同を避ける。</remarks>
@@ -482,6 +516,11 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             macros = macros.SetItem("SHADER_TARGET", best.ToString(CultureInfo.InvariantCulture));
         }
 
+        if (_unitEnvironments.TryGetValue(unit, out UnitEnvironment? environment))
+        {
+            macros = environment.Apply(enabledSymbols, macros);
+        }
+
         return best >= 45 || enabledSymbols.Any(AlwaysAvailableApis.Contains) ? WithAvailableMacros(macros) : macros;
     }
 
@@ -597,6 +636,110 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
 /// <summary>単位のコードをコンパイルする API のマクロ。</summary>
 /// <param name="Macros">マクロの名前。</param>
 internal sealed record ApiMacroList(ImmutableArray<string> Macros);
+
+/// <summary>単位の構成ごとに、API とコンパイラで変わる環境のマクロ (<c>UNITY_PLATFORM_*</c>・<c>UNITY_COMPILER_DXC</c>) の決め方。</summary>
+/// <param name="AxisApis">構成の軸にした API のマクロ。軸にしない場合は空。</param>
+/// <param name="Targets">コンパイル先。include ファイルを単体で解析する場合は空。</param>
+/// <param name="ManagesPlatform"><c>UNITY_PLATFORM_*</c> を API に合わせるか。利用者が別のプラットフォームを指定した場合は合わせない。</param>
+/// <param name="ManagesCompiler"><c>UNITY_COMPILER_DXC</c> をコンパイル先に合わせるか。利用者が定義した場合は合わせない。</param>
+/// <remarks>
+/// <c>UNITY_COMPILER_DXC</c> は、構成の API とキーワードで決まるコンパイル先がすべて DXC の場合に定義する。
+/// 同じ構成に DXC と FXC の両方のコンパイル先がある場合 (6.6 の DX11 と DX12 など) は、構成の軸にする (<see cref="IsDxcAxis"/>)。
+/// </remarks>
+internal sealed record UnitEnvironment(ImmutableArray<string> AxisApis, ImmutableArray<HlslCompileTarget> Targets, bool ManagesPlatform, bool ManagesCompiler)
+{
+    /// <summary>DXC でコンパイルするときに Unity が定義するマクロ。</summary>
+    internal const string DxcMacro = "UNITY_COMPILER_DXC";
+
+    /// <summary><c>UNITY_COMPILER_DXC</c> を構成の軸にするか。</summary>
+    public bool IsDxcAxis { get; } = ManagesCompiler && HasBothCompilers(Targets);
+
+    /// <summary>軸にした API のうち、DXC でコンパイルされないもの。<c>UNITY_COMPILER_DXC</c> と同時には有効にならない。</summary>
+    public ImmutableArray<string> FxcOnlyApis => [.. AxisApis.Where(api => !Targets.Any(t => t.IsUsable && IsDxc(t) && ApiMacroOf(t) == api))];
+
+    /// <summary>構成のマクロに、その構成の API とコンパイラのマクロを反映する。</summary>
+    /// <param name="enabledSymbols">構成で有効にしたシンボル。</param>
+    /// <param name="macros">構成のマクロ。</param>
+    /// <returns>反映したマクロ。</returns>
+    /// <remarks>
+    /// <para>
+    /// 構成の API は、有効にしたシンボルか定義済みのマクロから読む。どちらにも存在しなければ既定の構成の API (軸の先頭)。
+    /// </para>
+    /// <para>
+    /// 有効にしたシンボルに API が 2 つ以上ある場合 (1 つの木にまとめられるかの確認) は、
+    /// 定義済みのマクロはどの API でも定義される場合だけ残し、定義されていないマクロはどれかの API で定義されれば定義する。
+    /// API を 1 つずつ有効にした結果を、ShaderCompilationBuilder の EnvironmentPrelude がこの規則で 1 つの木にまとめる。
+    /// </para>
+    /// </remarks>
+    public ImmutableDictionary<string, string> Apply(ImmutableArray<string> enabledSymbols, ImmutableDictionary<string, string> macros)
+    {
+        string[] apis = [.. enabledSymbols.Where(UnityGraphicsApis.Macros.Contains).Distinct(StringComparer.Ordinal)];
+
+        if (apis.Length == 0)
+        {
+            string? api = UnityGraphicsApis.Macros.FirstOrDefault(macros.ContainsKey) ?? (AxisApis.IsEmpty ? null : AxisApis[0]);
+
+            if (api is null)
+            {
+                return macros;
+            }
+
+            apis = [api];
+        }
+
+        if (ManagesPlatform)
+        {
+            macros = Set(macros, UnityGraphicsApis.WindowsPlatformMacro, [.. apis.Select(a => UnityGraphicsApis.PlatformMacroOf(a) == UnityGraphicsApis.WindowsPlatformMacro)]);
+            macros = Set(macros, UnityGraphicsApis.OsxPlatformMacro, [.. apis.Select(a => UnityGraphicsApis.PlatformMacroOf(a) == UnityGraphicsApis.OsxPlatformMacro)]);
+        }
+
+        if (ManagesCompiler && !IsDxcAxis)
+        {
+            HashSet<string> enabled = [.. enabledSymbols, .. macros.Keys];
+            macros = Set(macros, DxcMacro, [.. apis.Select(a => CompilesWithDxc(a, enabled))]);
+        }
+
+        return macros;
+
+        static ImmutableDictionary<string, string> Set(ImmutableDictionary<string, string> macros, string name, bool[] definedByApi)
+            => macros.ContainsKey(name)
+                ? definedByApi.All(d => d) ? macros : macros.Remove(name)
+                : definedByApi.Any(d => d) ? macros.SetItem(name, "1") : macros;
+    }
+
+    /// <summary>その API とシンボルの構成で使用できるコンパイル先が、すべて DXC かを判定する。</summary>
+    /// <param name="api">API のマクロ。</param>
+    /// <param name="enabled">有効なシンボルと定義済みのマクロ。</param>
+    /// <returns>すべて DXC なら <see langword="true"/>。使用できるコンパイル先が存在しなければ <see langword="false"/>。</returns>
+    private bool CompilesWithDxc(string api, HashSet<string> enabled)
+    {
+        HlslCompileTarget[] applying = [.. Targets.Where(t => t.IsUsable && ApiMacroOf(t) == api && t.AppliesTo(enabled))];
+        return applying.Length > 0 && applying.All(IsDxc);
+    }
+
+    /// <summary>コンパイル先の API のマクロを返す。</summary>
+    /// <param name="target">コンパイル先。</param>
+    /// <returns>マクロの名前。API の名前を読み取れなければ <see langword="null"/>。</returns>
+    internal static string? ApiMacroOf(HlslCompileTarget target)
+        => UnityGraphicsApis.TryParse(target.Platform, out UnityGraphicsApi api) ? UnityGraphicsApis.MacroOf(api) : null;
+
+    private static bool IsDxc(HlslCompileTarget target) => target.Dialect.Compiler == HlslCompiler.Dxc;
+
+    /// <summary>同じ API のマクロとキーワードの構成に、使用できる DXC と FXC のコンパイル先が両方あるかを判定する。</summary>
+    /// <param name="targets">コンパイル先。</param>
+    /// <returns>存在する場合は <see langword="true"/>。</returns>
+    /// <remarks>一方が有効にするキーワードを、もう一方がすべて無効にする場合は、同じ構成にならない。</remarks>
+    private static bool HasBothCompilers(ImmutableArray<HlslCompileTarget> targets)
+        => targets.Where(t => t.IsUsable && IsDxc(t)).Any(dxc => targets.Any(fxc =>
+            fxc.IsUsable
+            && !IsDxc(fxc)
+            && ApiMacroOf(fxc) == ApiMacroOf(dxc)
+            && !Separates(dxc, fxc)
+            && !Separates(fxc, dxc)));
+
+    private static bool Separates(HlslCompileTarget a, HlslCompileTarget b)
+        => !a.WhenAnySymbol.IsDefaultOrEmpty && a.WhenAnySymbol.All(b.UnlessAnySymbol.Contains);
+}
 
 /// <summary>include ファイル 1 つの、コンパイラの選び方に関わる <c>#pragma</c> と、取り込む名前。</summary>
 /// <param name="Pragmas"><c>#pragma</c>。</param>

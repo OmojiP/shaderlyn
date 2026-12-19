@@ -69,6 +69,7 @@ public interface IShaderEnvironment
     /// <param name="unit">対象の単位。</param>
     /// <param name="tokens">単位のテキストを字句解析しただけのトークン。</param>
     /// <returns>構成の空間。</returns>
+    /// <remarks>解析では <see cref="PrepareUnit"/> のあとに呼ぶ。単位の設定で決まる軸 (Unity の <c>UNITY_COMPILER_DXC</c>) を含めるためである。</remarks>
     VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens);
 
     /// <summary>展開の結果から、構成の空間を読む。取り込んだヘッダの宣言も含む。</summary>

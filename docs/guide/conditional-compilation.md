@@ -214,6 +214,10 @@ Unity はコードブロックをステージごとにコンパイルし、そ�
 - `SHADER_API_*` は、プロジェクトのグラフィックス API（[設定](configuration.md#unity) の `graphics-apis`）が 2 つ以上ある場合に、エントリポイントを指定したコードで軸にします。どれか 1 つが必ず有効になります。DX11 と DX12 はどちらも `SHADER_API_D3D11` です。
   API が 1 つの場合は、その API のマクロを定義します
 - `#pragma only_renderers` / `exclude_renderers` で外した API は軸にしません。API の構成のコードは、その API のコンパイラで検査します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）
+- `UNITY_PLATFORM_OSX` は Metal の構成で、`UNITY_PLATFORM_WINDOWS` はそれ以外の API の構成で定義します（デスクトップとして扱います）
+- `UNITY_COMPILER_DXC` は、DXC でコンパイルされる構成で定義します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）。
+  同じ構成が DXC と FXC の両方でコンパイルされる場合（6.6 で DX12 だけを DXC にしたプロジェクトの `SHADER_API_D3D11` など）は軸にします。
+  `UNITY_COMPILER_HLSL` は定義しません（HLSLPROGRAM では Unity が定義しません。CGPROGRAM では `HLSLSupport.cginc` が定義します）
 - `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`SHADER_TARGET` が 45 以上の構成と、Vulkan・Metal の構成で定義します（Unity 2022.3・6.3・6.6 で確認）。
   `SHADER_TARGET` が 45 未満の DX11・DX12 では、6.6 のプロジェクトによっては定義されましたが、解析では定義しません
 - 同じ名前を `multi_compile` などで宣言している場合は、その宣言に従います

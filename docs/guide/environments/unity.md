@@ -157,6 +157,7 @@ Unity はコードブロックをステージ（頂点・フラグメント・�
 Shaderlyn も `#ifdef SHADER_STAGE_FRAGMENT` の両方の分岐を検査し、`multi_compile_fragment` などのシンボルはそのステージでだけ有効にします。
 色空間がガンマのときの `UNITY_COLORSPACE_GAMMA` と、XR の `STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON` も、両方の分岐を検査します。
 プロジェクトのグラフィックス API が 2 つ以上ある場合は、`SHADER_API_*` の分岐も API ごとに検査します。
+`UNITY_PLATFORM_*` と `UNITY_COMPILER_DXC` も、構成の API とコンパイラに合わせて定義します。
 `--define` で `SHADER_API_VULKAN` などを定義した場合は、その API だけを解析します。
 詳しくは [条件付きコンパイル](../conditional-compilation.md#31-条件式を解析する) を参照してください。
 
@@ -199,6 +200,8 @@ Unity の DXC は `sampler2D` / `tex2D` を受け付けます。Shaderlyn の判
 | `UNITY_DEVICE_SUPPORTS_WAVE_*` が有効な構成 | コンピュートシェーダーだけ DXC | 同左 | 同左 | 同左 |
 | Shader Compiler Backend を DXC | ― | ― | ― | その API は DXC (`never_use_dxc` が優先される) |
 | `#pragma raytracing` のパス | DXC (未確認) | DXC | DXC | DXC |
+| GLES3 | いつも FXC | DX12・Vulkan・Metal と同じ (`use_dxc gles3` も有効) | 同左 | `use_dxc` で DXC。DXC が必要な `require` とキーワードの構成はコンパイルされない |
+| OpenGL Core | いつも FXC | 同左 | 同左 | FXC。DXC が必要な `require` とキーワードの構成はコンパイルされない |
 
 - Unity のバージョン・対象の API・Shader Compiler Backend は、`--unity-project` のプロジェクトから取得します。設定ファイルで上書きできます
   ([設定](../configuration.md#unity))。読み込んだ内容は `--env` に表示されます
@@ -212,6 +215,7 @@ Unity の DXC は `sampler2D` / `tex2D` を受け付けます。Shaderlyn の判
   - Unity が認識しない名前だけを書いた `only_renderers` は無視されます
   - `only_renderers` を複数行書いた場合は最後の行が、`exclude_renderers` はすべての行が有効になります
   - include ファイルの中の指定は、2022.3 では `#include` で取り込んだ場合も、2023.2 以降は `#include_with_pragmas` で取り込んだ場合だけ有効になります
+- DXC でコンパイルされる構成では `UNITY_COMPILER_DXC` を定義します。同じ構成が DXC と FXC の両方でコンパイルされる場合 (6.6 で DX12 だけを DXC にしたプロジェクトなど) は、両方の分岐を検査します
 - この判定は、ShaderProbePack で実測した 2022.3〜6.6 (10 プロジェクト、DX11 / DX12 / Vulkan) の 5980 の組み合わせと一致することを確認しています
 
 ## Unity だけのルール

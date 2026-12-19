@@ -106,6 +106,19 @@ public static class UnityGraphicsApis
     /// <summary>DX11 と DX12 のコンパイルで Unity が定義するマクロ。</summary>
     internal const string D3D11Macro = "SHADER_API_D3D11";
 
+    /// <summary>Windows 向けのコンパイルで Unity が定義するマクロ。</summary>
+    internal const string WindowsPlatformMacro = "UNITY_PLATFORM_WINDOWS";
+
+    /// <summary>macOS 向けのコンパイルで Unity が定義するマクロ。</summary>
+    internal const string OsxPlatformMacro = "UNITY_PLATFORM_OSX";
+
+    /// <summary>その API のマクロ (<see cref="MacroOf"/>) の構成で Unity が定義する <c>UNITY_PLATFORM_*</c>。</summary>
+    /// <param name="apiMacro">API のマクロ。</param>
+    /// <returns>マクロの名前。</returns>
+    /// <remarks>Metal は macOS、それ以外は Windows のスタンドアロン向けとして扱う (どちらもデスクトップ)。</remarks>
+    internal static string PlatformMacroOf(string apiMacro)
+        => apiMacro == "SHADER_API_METAL" ? OsxPlatformMacro : WindowsPlatformMacro;
+
     /// <summary><see cref="MacroOf"/> が返すマクロの名前。</summary>
     internal static ImmutableArray<string> Macros { get; } =
         ["SHADER_API_D3D11", "SHADER_API_VULKAN", "SHADER_API_METAL", "SHADER_API_GLCORE", "SHADER_API_GLES3"];

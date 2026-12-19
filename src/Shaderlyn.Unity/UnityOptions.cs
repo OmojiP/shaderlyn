@@ -27,7 +27,10 @@ public sealed record UnityOptions
     /// </para>
     /// <para>
     /// <c>SHADER_API_D3D11</c> は、解析するコードごとに、コンパイルする API (<see cref="GraphicsApis"/>) のマクロに置き換える。
-    /// API が 2 つ以上なら構成の軸にする。
+    /// API が 2 つ以上の場合は構成の軸にする。<c>UNITY_PLATFORM_WINDOWS</c> も、Metal の構成では <c>UNITY_PLATFORM_OSX</c> にする。
+    /// </para>
+    /// <para>
+    /// <c>UNITY_COMPILER_HLSL</c> は定義しない。HLSLPROGRAM では Unity は定義せず、CGPROGRAM が取り込む <c>HLSLSupport.cginc</c> が定義する。
     /// </para>
     /// </remarks>
     public static ImmutableDictionary<string, string> DefaultPredefinedMacros { get; } =
@@ -35,7 +38,7 @@ public sealed record UnityOptions
             .WithComparers(StringComparer.Ordinal)
             .Add("SHADER_API_D3D11", "1")
             .Add("SHADER_API_DESKTOP", "1")
-            .Add("UNITY_COMPILER_HLSL", "1")
+            .Add("UNITY_PLATFORM_WINDOWS", "1")
             .Add("SHADER_TARGET", "45")
 
             // Unity 6 を想定する。#if UNITY_VERSION >= ... という分岐が

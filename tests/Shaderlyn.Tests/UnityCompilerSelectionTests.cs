@@ -184,6 +184,34 @@ public sealed class UnityCompilerSelectionTests
             Describe(Select("never_use_dxc", options, isCompute: false)));
     }
 
+    /// <summary>OpenGL 系のコンパイラが、バージョンと <c>#pragma</c> で変わることを検証する (ShaderProbePack で 2022.3〜6.6 を測定)。</summary>
+    [Theory]
+    [InlineData("use_dxc", "2022.3", "gles3: FXC|glcore: FXC")]
+    [InlineData("require wavebasic", "2022.3", "gles3: FXC|glcore: FXC")]
+    [InlineData("use_dxc", "6.3", "gles3: DXC (HLSL 2018) (#pragma use_dxc)|glcore: FXC")]
+    [InlineData("use_dxc gles3", "6.3", "gles3: DXC (HLSL 2018) (#pragma use_dxc)|glcore: FXC")]
+    [InlineData("use_dxc glcore", "6.3", "gles3: FXC|glcore: FXC")]
+    [InlineData("require wavebasic", "6.3", "gles3: DXC (HLSL 2018) (#pragma require wavebasic)|glcore: FXC")]
+    [InlineData("use_dxc", "6.6", "gles3: DXC (HLSL 2018) (#pragma use_dxc)|glcore: FXC")]
+    [InlineData(
+        "require wavebasic",
+        "6.6",
+        "gles3: DXC (HLSL 2018) (この API では使用できない、#pragma require wavebasic は OpenGL 系ではコンパイルされない)|glcore: DXC (HLSL 2018) (この API では使用できない、#pragma require wavebasic は OpenGL 系ではコンパイルされない)")]
+    [InlineData(
+        "multi_compile _ UNITY_DEVICE_SUPPORTS_NATIVE_16BIT",
+        "6.6",
+        "gles3: FXC (UNITY_DEVICE_SUPPORTS_NATIVE_16BIT が無効な構成)|gles3: DXC (HLSL 2018、16 ビットの型) (UNITY_DEVICE_SUPPORTS_NATIVE_16BIT が有効な構成、この API では使用できない、6.6 は OpenGL 系でこのキーワードの構成をコンパイルしない)|glcore: FXC (UNITY_DEVICE_SUPPORTS_NATIVE_16BIT が無効な構成)|glcore: DXC (HLSL 2018、16 ビットの型) (UNITY_DEVICE_SUPPORTS_NATIVE_16BIT が有効な構成、この API では使用できない、6.6 は OpenGL 系でこのキーワードの構成をコンパイルしない)")]
+    public void OpenGL系のコンパイラはバージョンで変わる(string pragmas, string version, string expected)
+    {
+        UnityOptions options = new()
+        {
+            EditorVersion = version,
+            GraphicsApis = [UnityGraphicsApi.OpenGLES3, UnityGraphicsApi.OpenGLCore],
+        };
+
+        Assert.Equal(expected, Describe(Select(pragmas, options, isCompute: false)));
+    }
+
     [Fact]
     public void VulkanとMetalにはd3d11の指定が効かない()
     {

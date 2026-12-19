@@ -221,12 +221,6 @@ public static class UnityCompilerSelection
             };
         }
 
-        // OpenGL 系は確かめていない。FXC の結果を変換して使うので、FXC として扱う。
-        if (api is UnityGraphicsApi.OpenGLES3 or UnityGraphicsApi.OpenGLCore)
-        {
-            return [new HlslCompileTarget(platform, HlslDialect.Fxc)];
-        }
-
         bool latest = band == UnityVersionBand.Unity6_6OrLater;
 
         // 2023.2〜6.3 は require inlineraytracing を満たす GPU が無いと判定し、シェーダーそのものをコンパイルしない。
@@ -273,6 +267,24 @@ public static class UnityCompilerSelection
 
         // DXC にするキーワードだけが並んだ _ の無い multi_compile の行があれば、キーワードが無効な構成は無い。
         bool keywordAlwaysOn = pragmas.AlwaysOnGroups.Any(group => group.All(k => keywords.Any(kw => kw.Keyword == k)));
+
+        // 6.6 は、DXC が必要な require とキーワードの構成を、OpenGL 系ではコンパイルしない (2022.3〜6.6 で確認)。
+        bool openGl = api is UnityGraphicsApi.OpenGLCore or UnityGraphicsApi.OpenGLES3;
+
+        if (openGl && latest && required is not null)
+        {
+            return [new HlslCompileTarget(platform, sixteenBit ? Dxc16Bit : Dxc)
+            {
+                IsUsable = false,
+                Reason = $"#pragma require {required} は OpenGL 系ではコンパイルされない",
+            }];
+        }
+
+        // OpenGL Core は DXC を使用しない。GLES3 は 2023.2 から、ほかの API と同じく DXC に切り替わる。
+        if (api == UnityGraphicsApi.OpenGLCore || (api == UnityGraphicsApi.OpenGLES3 && band == UnityVersionBand.Unity2022_3))
+        {
+            return latest ? OpenGlKeywordTargets(platform, keywords, keywordAlwaysOn, HlslDialect.Fxc) : [new HlslCompileTarget(platform, HlslDialect.Fxc)];
+        }
 
         if (api == UnityGraphicsApi.Direct3D11)
         {
@@ -350,6 +362,11 @@ public static class UnityCompilerSelection
             return [new HlslCompileTarget(platform, baseDialect) { Reason = baseReason }];
         }
 
+        if (openGl && latest)
+        {
+            return OpenGlKeywordTargets(platform, keywords, keywordAlwaysOn, baseDialect, baseReason);
+        }
+
         List<HlslCompileTarget> targets = [];
 
         // もとから DXC でも、キーワードが有効な構成のコンパイル先として持っておく。
@@ -374,6 +391,32 @@ public static class UnityCompilerSelection
 
         return targets;
     }
+
+    /// <summary>6.6 の OpenGL 系のコンパイル先を作る。DXC にするキーワードの構成はコンパイルされない。</summary>
+    /// <param name="platform">API の名前。</param>
+    /// <param name="keywords">DXC にするキーワード。</param>
+    /// <param name="keywordAlwaysOn">キーワードが無効な構成が存在しないか。</param>
+    /// <param name="baseDialect">キーワードが無効な構成のコンパイラ。</param>
+    /// <param name="baseReason">キーワードが無効な構成のコンパイラになった理由。</param>
+    /// <returns>コンパイル先。</returns>
+    private static HlslCompileTarget[] OpenGlKeywordTargets(
+        string platform,
+        List<(string Keyword, bool SixteenBit, string? Reason)> keywords,
+        bool keywordAlwaysOn,
+        HlslDialect baseDialect,
+        string? baseReason = null)
+        =>
+        [
+            .. keywordAlwaysOn
+                ? []
+                : new[] { new HlslCompileTarget(platform, baseDialect) { UnlessAnySymbol = [.. keywords.Select(k => k.Keyword)], Reason = baseReason } },
+            .. keywords.Select(k => new HlslCompileTarget(platform, k.SixteenBit ? Dxc16Bit : Dxc)
+            {
+                WhenAnySymbol = [k.Keyword],
+                IsUsable = false,
+                Reason = "6.6 は OpenGL 系でこのキーワードの構成をコンパイルしない",
+            }),
+        ];
 
     /// <summary>Unity 6.6 がその API でコンパイルしない <c>#pragma require</c> の値か。</summary>
     /// <param name="api">API。</param>
@@ -745,6 +788,7 @@ public sealed class UnityCompilerPragmas
             UnityGraphicsApi.Direct3D12 => names.Contains("d3d11") || (latest && names.Contains("dx12")),
             UnityGraphicsApi.Vulkan => names.Contains("vulkan"),
             UnityGraphicsApi.Metal => names.Contains("metal"),
+            UnityGraphicsApi.OpenGLES3 => names.Contains("gles3"),
             _ => false,
         };
     }

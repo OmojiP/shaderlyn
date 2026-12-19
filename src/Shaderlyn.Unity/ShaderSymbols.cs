@@ -85,9 +85,10 @@ public static class ShaderSymbols
     /// <summary><c>#pragma</c> の宣言と、コンパイルする API から、構成の空間を作る。</summary>
     /// <param name="pragmas">現れた <c>#pragma</c>。</param>
     /// <param name="apiMacros">コンパイルする API の <c>SHADER_API_*</c>。2 つ以上なら構成の軸にする。</param>
+    /// <param name="dxcExclusions"><c>UNITY_COMPILER_DXC</c> を構成の軸にする場合は、DXC でコンパイルされない API のマクロ。軸にしない場合は <see langword="null"/>。</param>
     /// <returns>宣言と組。</returns>
-    internal static VariantSpace ReadVariantSpace(ImmutableArray<PragmaDirective> pragmas, ImmutableArray<string> apiMacros)
-        => BuildVariantSpace(pragmas.Select(p => (p.NameToken, (IEnumerable<ShaderSyntaxToken>)p.Arguments)), apiMacros);
+    internal static VariantSpace ReadVariantSpace(ImmutableArray<PragmaDirective> pragmas, ImmutableArray<string> apiMacros, ImmutableArray<string>? dxcExclusions = null)
+        => BuildVariantSpace(pragmas.Select(p => (p.NameToken, (IEnumerable<ShaderSyntaxToken>)p.Arguments)), apiMacros, dxcExclusions);
 
     /// <summary>展開する前のトークン列から、構成の空間を作る。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
@@ -99,9 +100,10 @@ public static class ShaderSymbols
     /// <summary>展開する前のトークン列と、コンパイルする API から、構成の空間を作る。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <param name="apiMacros">コンパイルする API の <c>SHADER_API_*</c>。2 つ以上なら構成の軸にする。</param>
+    /// <param name="dxcExclusions"><c>UNITY_COMPILER_DXC</c> を構成の軸にする場合は、DXC でコンパイルされない API のマクロ。軸にしない場合は <see langword="null"/>。</param>
     /// <returns>宣言と組。</returns>
-    internal static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens, ImmutableArray<string> apiMacros)
-        => BuildVariantSpace(EnumeratePragmaLines(tokens), apiMacros);
+    internal static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens, ImmutableArray<string> apiMacros, ImmutableArray<string>? dxcExclusions = null)
+        => BuildVariantSpace(EnumeratePragmaLines(tokens), apiMacros, dxcExclusions);
 
     /// <summary>API の指定が無いときの、コンパイルする API のマクロ (DX11 と DX12)。</summary>
     internal static ImmutableArray<string> DefaultApiMacros { get; } = [UnityGraphicsApis.D3D11Macro];
@@ -115,10 +117,12 @@ public static class ShaderSymbols
     /// <summary><c>#pragma</c> の名前と引数から、構成の空間を作る。</summary>
     /// <param name="pragmas">名前のトークンと、引数のトークン。</param>
     /// <param name="apiMacros">コンパイルする API の <c>SHADER_API_*</c>。</param>
+    /// <param name="dxcExclusions"><c>UNITY_COMPILER_DXC</c> を構成の軸にする場合は、DXC でコンパイルされない API のマクロ。</param>
     /// <returns>宣言と組。</returns>
     private static VariantSpace BuildVariantSpace(
         IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> pragmas,
-        ImmutableArray<string> apiMacros)
+        ImmutableArray<string> apiMacros,
+        ImmutableArray<string>? dxcExclusions)
     {
         List<VariantDeclaration> declarations = [];
         List<VariantGroup> groups = [];
@@ -235,6 +239,13 @@ public static class ShaderSymbols
                 AddExclusive(StereoInstancingSymbol, [StereoMultiviewSymbol]);
                 AddExclusive(StereoInstancingSymbol, apiMacros.Where(api => !StereoInstancingApis.Contains(api)));
                 AddExclusive(StereoMultiviewSymbol, apiMacros.Where(api => !StereoMultiviewApis.Contains(api)));
+            }
+
+            // 同じ構成が DXC と FXC の両方でコンパイルされる (6.6 の DX12 だけが DXC など)。DXC でコンパイルされない API の構成では有効にならない。
+            if (dxcExclusions is { } fxcOnly)
+            {
+                AddEnvironmentSymbol(UnitEnvironment.DxcMacro, entry);
+                AddExclusive(UnitEnvironment.DxcMacro, fxcOnly);
             }
         }
 
