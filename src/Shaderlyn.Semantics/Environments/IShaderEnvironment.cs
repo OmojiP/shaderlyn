@@ -10,7 +10,7 @@ namespace Shaderlyn.Semantics.Environments;
 /// <summary>環境 (Unity、Unreal、独自エンジン) が、解析に与えるもの。言語に依らない部分。</summary>
 /// <remarks>
 /// <para>
-/// 解析は環境の決まりを持たない。 どのシンボルが構成の軸になるか、どの指令を受け付けるか、
+/// 解析は環境の決まりを持たない。 どのシンボルが構成を切り替えるシンボルになるか、どの指令を受け付けるか、
 /// コンパイル単位ごとに何を定義するかは、ここから受け取る。
 /// </para>
 /// <para>
@@ -69,7 +69,7 @@ public interface IShaderEnvironment
     /// <param name="unit">対象の単位。</param>
     /// <param name="tokens">単位のテキストを字句解析しただけのトークン。</param>
     /// <returns>構成の空間。</returns>
-    /// <remarks>解析では <see cref="PrepareUnit"/> のあとに呼ぶ。単位の設定で決まる軸 (Unity の <c>UNITY_COMPILER_DXC</c>) を含めるためである。</remarks>
+    /// <remarks>解析では <see cref="PrepareUnit"/> のあとに呼ぶ。単位の設定で決まる、構成を切り替えるシンボル (Unity の <c>UNITY_COMPILER_DXC</c>) を含めるためである。</remarks>
     VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens);
 
     /// <summary>展開の結果から、構成の空間を読む。取り込んだヘッダの宣言も含む。</summary>
@@ -87,7 +87,7 @@ public interface IShaderEnvironment
     /// </remarks>
     ImmutableArray<ShaderEntryPoint> ReadEntryPoints(ShaderCompilationUnit unit, PreprocessResult result);
 
-    /// <summary>宣言されていない名前が、構成の軸になるシンボルのつもりで書かれたものらしいかを判定する。</summary>
+    /// <summary>宣言されていない名前が、構成を切り替えるシンボルのつもりで書かれたものらしいかを判定する。</summary>
     /// <param name="name">条件に書かれた名前。</param>
     /// <returns>シンボルらしければ <see langword="true"/>。宣言し忘れとして報告する (CF0201)。</returns>
     /// <remarks>

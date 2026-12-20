@@ -18,7 +18,7 @@ public sealed record HlslCompileTarget(string Platform, HlslDialect Dialect)
     /// <summary>このコンパイル先になるのは、このシンボルがどれも有効でない構成だけ。空なら条件は無い。</summary>
     public ImmutableArray<string> UnlessAnySymbol { get; init; } = [];
 
-    /// <summary>このコンパイル先になる、環境のシンボルの条件 (API のマクロや <c>UNITY_COMPILER_DXC</c> を構成の軸にした場合)。</summary>
+    /// <summary>このコンパイル先になる、環境のシンボルの条件 (API のマクロや <c>UNITY_COMPILER_DXC</c> を、構成を切り替えるシンボルにした場合)。</summary>
     /// <remarks>出現条件が分からないノードの判定 (<see cref="AppliesTo"/>) では見ない。どの API の構成かが分からないため。</remarks>
     internal SymbolCondition EnvironmentCondition { get; init; } = SymbolCondition.Always;
 

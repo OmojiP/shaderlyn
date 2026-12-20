@@ -125,7 +125,7 @@ public sealed partial record UnrealOptions
     /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>)。立っていれば <c>__HLSL_ENABLE_16_BIT</c> を定義する。</summary>
     public bool Enable16BitTypes { get; init; }
 
-    /// <summary>パーミュテーションと、値の決まらないマクロを構成の軸にするか (<c>unreal: permutations</c>)。既定は <see langword="false"/>。</summary>
+    /// <summary>パーミュテーションと、値の決まらないマクロを、構成を切り替えるシンボルにするか (<c>unreal: permutations</c>)。既定は <see langword="false"/>。</summary>
     /// <remarks>
     /// <para>
     /// 立てると、C++ の登録の単位ごとに、パーミュテーションの値のそれぞれと、組で値の変わる定義を読む。
@@ -204,7 +204,7 @@ public sealed partial record UnrealOptions
     }
 
     /// <summary>生成のフォルダーにあるシェーダーの登録 (<see cref="UnrealShaderRegistrations"/>) から、ファイルの単位を作るものを返す。</summary>
-    /// <param name="variants">設定の構成の軸。単位の構成の軸 (パーミュテーションなど) に重ねる。</param>
+    /// <param name="variants">設定の構成を切り替えるシンボル。単位の構成を切り替えるシンボル (パーミュテーションなど) に重ねる。</param>
     /// <returns>
     /// ファイル全体の単位を受け取り、登録されたエントリポイントごとの単位を返す。登録が無いファイルは空を返す。生成のフォルダーが無いか、登録の一覧が無ければ <see langword="null"/>。
     /// </returns>
@@ -255,7 +255,7 @@ public sealed partial record UnrealOptions
             // 定義するものが同じクラス (パーミュテーションを C++ のテンプレートで分けたものなど) は 1 つにまとめる。
             // どの組も ShouldCompilePermutation で除かれるクラスは、このプラットフォームではコンパイルされない。単位にしない
             // (RTWriteMaskDecode.usf。RHISupportsRenderTargetWriteMask は PC で false。エントリポイントはコンソールのヘッダにある)。
-            // パーミュテーションを軸にしない設定でも使う。どの組でも false と決まったときだけ印が付く。
+            // パーミュテーションを、構成を切り替えるシンボルにしない設定でも使う。どの組でも false と決まったときだけ印が付く。
             IGrouping<(string EntryPoint, string Frequency, string Shape), UnrealShaderRegistration>[] found =
             [
                 .. byPath[virtualPath]
@@ -328,7 +328,7 @@ public sealed partial record UnrealOptions
     }
 
     /// <summary>
-    /// クラスが読む頂点ファクトリ (<see cref="UnrealVertexFactories.DefaultMacro"/>)。パーミュテーションを軸にしない解析で、これが違うクラスは別の単位にする。
+    /// クラスが読む頂点ファクトリ (<see cref="UnrealVertexFactories.DefaultMacro"/>)。パーミュテーションを、構成を切り替えるシンボルにしない解析で、これが違うクラスは別の単位にする。
     /// </summary>
     /// <remarks>
     /// まとめると値が決まらず、どの頂点ファクトリの <c>.ush</c> も読んで、同じ関数の定義が重なっていた
@@ -365,7 +365,7 @@ public sealed partial record UnrealOptions
     /// <param name="classes">C++ のシェーダーのクラス。</param>
     /// <param name="hasFallback">シェーダーが、その名前の既定の値を <c>#ifndef</c> で書いているかを返すもの (<see cref="HasFallbackDefinition(SourceText, Lazy{ImmutableArray{string}}, string)"/>)。</param>
     /// <param name="platformMacros">シェーダープラットフォームでエンジンが定義するマクロ。</param>
-    /// <param name="baseVariants">設定の構成の軸。パーミュテーションを構成の軸にしないなら <see langword="null"/> (環境の構成の軸を使う)。</param>
+    /// <param name="baseVariants">設定の構成を切り替えるシンボル。パーミュテーションを、構成を切り替えるシンボルにしないなら <see langword="null"/> (環境の構成を切り替えるシンボルを使う)。</param>
     /// <param name="named">同じファイルにほかの単位があり、名前で見分ける必要があるか。</param>
     /// <param name="distinguisher">同じエントリポイントとステージのほかの単位と見分けるために、名前に添える語 (クラスの名前)。</param>
     /// <returns>単位。</returns>
@@ -381,7 +381,7 @@ public sealed partial record UnrealOptions
     {
         UnrealShaderRegistration registration = group[0];
         ImmutableArray<UnrealShaderClass?> found = [.. group.Select(r => FindClass(classes, r.ShaderClass))];
-        // 値の決まらないマクロとパーミュテーションは構成の軸にする。両方の分岐を読み、値の分かるものはその値のそれぞれを読む。
+        // 値の決まらないマクロとパーミュテーションは構成を切り替えるシンボルにする。両方の分岐を読み、値の分かるものはその値のそれぞれを読む。
         (ImmutableDictionary<string, string> classMacros, VariantSpace classVariants) =
             MergeClasses(found, name => ComparedValues(whole.Text, name), hasFallback);
 
@@ -438,7 +438,7 @@ public sealed partial record UnrealOptions
     /// <returns>値が確定するマクロと、構成で変わる値を表す構成空間。</returns>
     /// <remarks>
     /// 値が不明なマクロは、比較式に現れる整数ごとに構成を分ける。定義の有無だけで扱うと、異なる整数を比較する分岐を同時に解析し、CF0004 を誤って報告する。
-    /// 整数との比較がなければ定義の有無を軸にする。コンパイラのフラグは <see cref="CompilerFlagMacros"/> でマクロに変換する。
+    /// 整数との比較がなければ定義の有無で構成を切り替える。コンパイラのフラグは <see cref="CompilerFlagMacros"/> でマクロに変換する。
     /// </remarks>
     internal static (ImmutableDictionary<string, string> Macros, VariantSpace Variants) MergeClasses(
         ImmutableArray<UnrealShaderClass?> classes,
@@ -467,7 +467,7 @@ public sealed partial record UnrealOptions
                 permutations.TryAdd(name, []);
             }
 
-            // パーミュテーションの組で値の変わる定義とフラグも、構成の軸にする。フラグは、エンジンが定義するマクロにする。
+            // パーミュテーションの組で値の変わる定義とフラグも、構成を切り替えるシンボルにする。フラグは、エンジンが定義するマクロにする。
             foreach (string name in shaderClass.Varying.Keys)
             {
                 if (AxisName(name) is { } axis)
@@ -502,7 +502,7 @@ public sealed partial record UnrealOptions
 
         foreach ((string name, List<string?> values) in defines.Where(p => !permutations.ContainsKey(p.Key)))
         {
-            // どのクラスも必ず定義するが値が決まらないマクロで、シェーダーが #ifndef で既定の値を書いているものは、構成の軸にしない (UnrealShaderClasses.DefinedWithUnknownValue)。
+            // どのクラスも必ず定義するが値が決まらないマクロで、シェーダーが #ifndef で既定の値を書いているものは、構成を切り替えるシンボルにしない (UnrealShaderClasses.DefinedWithUnknownValue)。
             // 既定の値の側だけを読む。エンジンの値は決まらないので、既定の値を代わりに読む。定義されている側に 1 を与えて読むと、値で長さを決める配列などを誤りと報告する。
             if (!anyMissing
                 && values.All(v => v == UnrealShaderClasses.DefinedWithUnknownValue)
@@ -532,7 +532,7 @@ public sealed partial record UnrealOptions
                 : VariantSpace.ForValues(name, [.. values.Select(v => int.Parse(v!, System.Globalization.CultureInfo.InvariantCulture)).GroupBy(v => v).OrderByDescending(g => g.Count()).Select(g => g.Key)]));
         }
 
-        // クラスが見つからなかった単位は、ほかのクラスの値を使えない。値の決まったマクロも構成の軸にする。
+        // クラスが見つからなかった単位は、ほかのクラスの値を使えない。値の決まったマクロも構成を切り替えるシンボルにする。
         if (anyMissing)
         {
             foreach (string name in macros.Keys.ToList())
@@ -548,8 +548,8 @@ public sealed partial record UnrealOptions
 
         return (macros.ToImmutable(), variants);
 
-        // 軸の値の先頭が、既定の構成で解析する値になる (VariantSpace.ForValues)。
-        // 頂点ファクトリは、クラスが軸にしない解析で使うもの (UnrealVertexFactories.DefaultMacro。FLocalVertexFactory、
+        // 構成を切り替えるシンボルの値の先頭が、既定の構成で解析する値になる (VariantSpace.ForValues)。
+        // 頂点ファクトリは、クラスが構成を切り替えるシンボルにしない解析で使うもの (UnrealVertexFactories.DefaultMacro。FLocalVertexFactory、
         // コンパイルされなければ最初のもの) を先頭にする。番号の順では、名前の順で先頭のパーティクルのスプライトの頂点ファクトリになり、
         // VelocityShader.usf などをパーティクルの .ush で解析していた。クラスごとに違えば、多くのクラスが使うものにする。
         ImmutableArray<int> OrderAxisValues(string name, ImmutableArray<int> values)
@@ -780,17 +780,17 @@ public sealed partial record UnrealOptions
     [GeneratedRegex(@"\G\r?\n(?:[ \t]*\r?\n)*[ \t]*#[ \t]*error\b", RegexOptions.CultureInvariant)]
     private static partial Regex ErrorDirective();
 
-    /// <summary>定義かフラグの名前から、構成の軸の名前を求める。フラグはエンジンが定義するマクロにする。</summary>
+    /// <summary>定義かフラグの名前から、構成を切り替えるシンボルの名前を求める。フラグはエンジンが定義するマクロにする。</summary>
     /// <param name="name">定義かフラグの名前。</param>
-    /// <returns>軸の名前。マクロにならないフラグなら <see langword="null"/>。</returns>
+    /// <returns>構成を切り替えるシンボルの名前。マクロにならないフラグなら <see langword="null"/>。</returns>
     private static string? AxisName(string name)
         => name.StartsWith("CFLAG_", StringComparison.Ordinal)
             ? CompilerFlagMacros.FirstOrDefault(p => p.Flag == name).Macro
             : name;
 
-    /// <summary>クラスで、その構成の軸がとる値。</summary>
+    /// <summary>クラスで、その構成を切り替えるシンボルがとる値。</summary>
     /// <param name="shaderClass">クラス。</param>
-    /// <param name="axis">軸の名前 (パーミュテーション、定義、フラグのマクロ)。</param>
+    /// <param name="axis">構成を切り替えるシンボルの名前 (パーミュテーション、定義、フラグのマクロ)。</param>
     /// <returns>値。決まらなければ <see langword="null"/>。そのクラスが定義しなければ 0。</returns>
     private static ImmutableArray<int>? AxisValues(UnrealShaderClass shaderClass, string axis)
     {
@@ -814,12 +814,12 @@ public sealed partial record UnrealOptions
 
     /// <summary>どのクラスでも同時には現れない値の組を、同時には有効にならない組 (<see cref="VariantGroup"/>) にする。</summary>
     /// <param name="classes">クラス (どれも見つかっている)。</param>
-    /// <param name="variants">構成の軸。両方の値が軸にある組だけを使う。</param>
+    /// <param name="variants">構成を切り替えるシンボル。両方の値が構成を切り替えるシンボルにある組だけを使う。</param>
     /// <returns>組の制約だけを持つ空間。</returns>
     /// <remarks>
     /// <c>ShouldCompilePermutation</c> などが除外した組を診断対象から外す。
-    /// すべてのクラスで成立し、両方の値が構成の軸にある制約に限る。
-    /// 値を確定できない比較由来の定義は、名前をそのまま構成の軸として扱う。
+    /// すべてのクラスで成立し、両方の値が構成を切り替えるシンボルにある制約に限る。
+    /// 値を確定できない比較由来の定義は、名前をそのまま構成を切り替えるシンボルとして扱う。
     /// </remarks>
     private static VariantSpace Exclusions(ImmutableArray<UnrealShaderClass?> classes, VariantSpace variants)
     {

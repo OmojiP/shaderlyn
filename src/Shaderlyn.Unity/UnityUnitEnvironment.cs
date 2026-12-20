@@ -18,17 +18,17 @@ internal enum EnvironmentAxisKind
     Exclusive,
 }
 
-/// <summary>構成の軸にする環境のシンボルの決まり。</summary>
+/// <summary>構成を切り替えるシンボルにする、環境のシンボルの決まり。</summary>
 /// <param name="Symbols">シンボル。</param>
 /// <param name="Kind">決まりの種類。</param>
 /// <param name="RasterOnly">頂点かフラグメントのステージがあるコードだけに加えるか (XR)。</param>
 internal sealed record EnvironmentAxis(ImmutableArray<string> Symbols, EnvironmentAxisKind Kind, bool RasterOnly = false);
 
-/// <summary>構成の軸にする環境のシンボル (<see cref="ShaderSymbols"/> が、エントリポイントの指定があるコードの構成の空間に順に加える)。</summary>
+/// <summary>構成を切り替えるシンボルにする、環境のシンボル (<see cref="ShaderSymbols"/> が、エントリポイントの指定があるコードの構成の空間に順に加える)。</summary>
 /// <param name="Rules">決まり。</param>
 internal sealed record EnvironmentAxes(ImmutableArray<EnvironmentAxis> Rules)
 {
-    /// <summary>API の指定が存在しないときの軸 (Windows の DX11 と DX12 だけ。API は軸にしない)。</summary>
+    /// <summary>API の指定が存在しないときの、構成を切り替えるシンボル (Windows の DX11 と DX12 だけ。API は構成を切り替えるシンボルにしない)。</summary>
     public static EnvironmentAxes Default { get; } = new(
     [
         new([ShaderSymbols.ColorSpaceSymbol], EnvironmentAxisKind.Optional),
@@ -37,15 +37,15 @@ internal sealed record EnvironmentAxes(ImmutableArray<EnvironmentAxis> Rules)
     ]);
 }
 
-/// <summary>単位の構成の軸と、構成ごとに変わる環境のマクロ (API・プラットフォーム・設定・コンパイラで決まるもの)。</summary>
+/// <summary>単位の構成を切り替えるシンボルと、構成ごとに変わる環境のマクロ (API・プラットフォーム・設定・コンパイラで決まるもの)。</summary>
 /// <remarks>
 /// <para>
 /// 構成は、プラットフォームと API の組 (<see cref="UnityGraphicsTarget"/>) と tier で決まる。
-/// 組を見分けるシンボルを軸にする: API のマクロ、6.6 の <c>SHADER_API_DX12</c>、同じ API が 2 つ以上のプラットフォームにある場合はプラットフォームのマクロ。
+/// 組を見分けるシンボルを、構成を切り替えるシンボルにする: API のマクロ、6.6 の <c>SHADER_API_DX12</c>、同じ API が 2 つ以上のプラットフォームにある場合はプラットフォームのマクロ。
 /// tier で変わるマクロ (<c>UNITY_PBS_USE_BRDF2</c> など) は、そのまま有効にも無効にもなるシンボルにする。
 /// </para>
 /// <para>
-/// それ以外の環境のマクロは、軸のシンボルを条件にして定義するコードを作り、Shaderlyn がシェーダーのコードの前に差し込む (<c>#if defined(UNITY_PLATFORM_ANDROID) &amp;&amp; defined(SHADER_API_VULKAN)</c>)。
+/// それ以外の環境のマクロは、構成を切り替えるシンボルを条件にして定義するコードを作り、Shaderlyn がシェーダーのコードの前に差し込む (<c>#if defined(UNITY_PLATFORM_ANDROID) &amp;&amp; defined(SHADER_API_VULKAN)</c>)。
 /// どの組でも定義されるものは、定義済みのマクロにする。
 /// </para>
 /// </remarks>
@@ -83,7 +83,7 @@ internal sealed class UnitEnvironment
         _dx12Defined = dx12Defined;
     }
 
-    /// <summary>構成の軸にする環境のシンボル。</summary>
+    /// <summary>構成を切り替えるシンボルにする、環境のシンボル。</summary>
     public EnvironmentAxes Axes { get; private set; } = EnvironmentAxes.Default;
 
     /// <summary>どの構成でも定義する環境のマクロ。</summary>
@@ -92,13 +92,13 @@ internal sealed class UnitEnvironment
     /// <summary>Shaderlyn がシェーダーのコードの前に差し込む、構成ごとに変わる環境のマクロを定義するコード。存在しなければ空。</summary>
     public string Prelude { get; private set; } = string.Empty;
 
-    /// <summary>コンパイル先。API・<c>SHADER_API_DX12</c>・<c>UNITY_COMPILER_DXC</c> の軸の条件を付けたもの。</summary>
+    /// <summary>コンパイル先。API・<c>SHADER_API_DX12</c>・<c>UNITY_COMPILER_DXC</c> を切り替えるシンボルの条件を付けたもの。</summary>
     public ImmutableArray<HlslCompileTarget> CompileTargets { get; private set; } = [];
 
     /// <summary>単位の環境を作る。</summary>
     /// <param name="options">Unity の環境の設定。</param>
     /// <param name="targets">コンパイルするプラットフォームと API の組 (<c>only_renderers</c> で外したものを除いたもの)。</param>
-    /// <param name="axes">構成の軸を作るか (エントリポイントの指定があるコードだけ)。</param>
+    /// <param name="axes">構成を切り替えるシンボルを作るか (エントリポイントの指定があるコードだけ)。</param>
     /// <param name="compileTargets">コンパイル先。include ファイルを単体で解析する場合は空。</param>
     /// <param name="userMacros">利用者が定義したマクロ。同じ名前は定義しない。</param>
     /// <returns>環境。</returns>
@@ -140,7 +140,7 @@ internal sealed class UnitEnvironment
         return environment;
     }
 
-    /// <summary>その API のコンパイル先になる構成の条件 (軸のシンボルだけで表したもの)。</summary>
+    /// <summary>その API のコンパイル先になる構成の条件 (構成を切り替えるシンボルだけで表したもの)。</summary>
     /// <param name="api">API。</param>
     /// <returns>条件。</returns>
     public SymbolCondition ApiCondition(UnityGraphicsApi api)
@@ -232,7 +232,7 @@ internal sealed class UnitEnvironment
             }
         }
 
-        // 軸のシンボルではない環境のマクロを、定義する組の条件で定義する。
+        // 構成を切り替えるシンボルではない環境のマクロを、定義する組の条件で定義する。
         HashSet<string> axisSymbols = new([.. varying, .. brdf], StringComparer.Ordinal);
 
         if (_apiAxis)
@@ -358,7 +358,7 @@ internal sealed class UnitEnvironment
     }
 
     /// <summary><c>UNITY_COMPILER_DXC</c> を、DXC のコンパイル先の構成で定義する。</summary>
-    /// <remarks>同じ構成に DXC と FXC の両方のコンパイル先がある場合 (バージョンが不明な場合など) は、構成の軸にする。</remarks>
+    /// <remarks>同じ構成に DXC と FXC の両方のコンパイル先がある場合 (バージョンが不明な場合など) は、構成を切り替えるシンボルにする。</remarks>
     private void BuildCompilerMacro(
         List<string> optional,
         List<(string, string)> pairs,
@@ -414,7 +414,7 @@ internal sealed class UnitEnvironment
         return string.Join(" && ", parts);
     }
 
-    /// <summary>組を見分ける、軸のシンボルの条件を前処理の式で書く。</summary>
+    /// <summary>組を見分ける、構成を切り替えるシンボルの条件を前処理の式で書く。</summary>
     /// <returns>式。条件が無ければ <c>1</c>。</returns>
     private string Identity(UnityGraphicsTarget target)
     {
@@ -428,7 +428,7 @@ internal sealed class UnitEnvironment
         return parts.Count == 0 ? "1" : string.Join(" && ", parts);
     }
 
-    /// <summary>API を見分ける、軸のシンボルの条件を前処理の式の項で書く (<see cref="ApiCondition"/> と同じ条件)。</summary>
+    /// <summary>API を見分ける、構成を切り替えるシンボルの条件を前処理の式の項で書く (<see cref="ApiCondition"/> と同じ条件)。</summary>
     private List<string> ApiParts(UnityGraphicsApi api)
     {
         List<string> parts = [];
@@ -473,7 +473,7 @@ internal sealed class UnitEnvironment
     /// <summary>同じ構成に、使用できる DXC と FXC のコンパイル先が両方あるかを判定する。</summary>
     /// <param name="usable">使用できるコンパイル先。</param>
     /// <returns>存在する場合は <see langword="true"/>。</returns>
-    /// <remarks>API の軸の条件 (<see cref="HlslCompileTarget.EnvironmentCondition"/>) が両立し、一方が有効にするキーワードをもう一方がすべて無効にしない場合は、同じ構成になりうる。</remarks>
+    /// <remarks>API を切り替えるシンボルの条件 (<see cref="HlslCompileTarget.EnvironmentCondition"/>) が両立し、一方が有効にするキーワードをもう一方がすべて無効にしない場合は、同じ構成になりうる。</remarks>
     private static bool HasBothCompilers(HlslCompileTarget[] usable)
         => usable.Where(IsDxc).Any(dxc => usable.Any(fxc =>
             !IsDxc(fxc)

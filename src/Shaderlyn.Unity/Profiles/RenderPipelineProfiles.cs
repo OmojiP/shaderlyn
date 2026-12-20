@@ -45,6 +45,34 @@ internal static class RenderPipelineProfiles
         return false;
     }
 
+    /// <summary>プロジェクトの <c>Packages/manifest.json</c> から、プロファイルの名前を決める。</summary>
+    /// <param name="projectRoot">Unity プロジェクトのルート。</param>
+    /// <returns>HDRP のパッケージがあり URP のパッケージが無い場合は <c>hdrp</c>。それ以外は <see langword="null"/> (既定を使用する)。</returns>
+    public static string? DetectFromProject(string? projectRoot)
+    {
+        string? manifest = projectRoot is null ? null : Path.Combine(projectRoot, "Packages", "manifest.json");
+
+        if (manifest is null || !File.Exists(manifest))
+        {
+            return null;
+        }
+
+        string text;
+
+        try
+        {
+            text = File.ReadAllText(manifest);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        bool hdrp = text.Contains("\"com.unity.render-pipelines.high-definition\"", StringComparison.Ordinal);
+        bool urp = text.Contains("\"com.unity.render-pipelines.universal\"", StringComparison.Ordinal);
+        return hdrp && !urp ? "hdrp" : null;
+    }
+
     /// <summary>指定できるプロファイル名を並べた文字列を返す。</summary>
     /// <returns>エラーメッセージやヘルプに使う文字列。</returns>
     public static string GetAvailableNames() => string.Join(", ", All.Select(p => p.Name));

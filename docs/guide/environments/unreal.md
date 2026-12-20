@@ -54,7 +54,7 @@ units:
 ```
 
 - **パーミュテーションは、既定では C++ から読みません。** `SHADER_PERMUTATION_BOOL` / `SHADER_PERMUTATION_INT` に合わせて `symbols:` に書いてください。
-  `unreal: permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを構成の軸にします ([下記](#c-から生成されるファイルを作る))
+  `unreal: permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを、構成を切り替えるシンボルにします ([下記](#c-から生成されるファイルを作る))
 - コンパイラと言語のバージョンは、汎用の HLSL と同じ表に従います ([汎用の HLSL「コンパイラと言語のバージョン」](hlsl.md#コンパイラと言語のバージョン))
 
 テンプレートとサンプルが [samples/environments/unreal](../../../samples/environments/unreal/) にあります。
@@ -150,7 +150,7 @@ unreal:
 - **頂点ファクトリは、シェーダーのクラスに合わせて選びます。** メッシュに描くマテリアルのシェーダー (`FMeshMaterialShader` の派生) は、
   頂点ファクトリごとにコンパイルされます。`ShouldCompilePermutation` を頂点ファクトリごとに実行し、コンパイルされる頂点ファクトリだけを解析します
   (`HairStrandsMaterialVS.usf` は髪の頂点ファクトリでだけ解析します)。頂点ファクトリの `ModifyCompilationEnvironment` が定義するマクロ
-  (`PARTICLE_SPRITE_FACTORY` など) も、エンジンのコマンドラインと同じく、どのファイルよりも先に定義します。`unreal: permutations: true` なら頂点ファクトリを構成の軸 (`SHADERLYN_VERTEX_FACTORY`) にし、
+  (`PARTICLE_SPRITE_FACTORY` など) も、エンジンのコマンドラインと同じく、どのファイルよりも先に定義します。`unreal: permutations: true` なら頂点ファクトリを、構成を切り替えるシンボル (`SHADERLYN_VERTEX_FACTORY`) にし、
   そうでなければ 1 つ (コンパイルされる場合は `FLocalVertexFactory`、されなければ、コンパイルされるものの最初) を選んで解析します
 - C++ で値が決まらないマクロでも、1 つの変数を別々の定数と比べて決めるもの (`Mode == EMode::A ? 1 : 0` の形。
   `MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING` と `MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_PROGRAMMABLE_BLENDING` など) は、同時には有効にしません

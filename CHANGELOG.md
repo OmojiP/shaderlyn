@@ -52,6 +52,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- Unity: プロファイルを指定しない場合に、プロジェクトの `Packages/manifest.json` に HDRP があり URP が存在しなければ `hdrp` にする。
+  これまでは HDRP のプロジェクトでも `urp` になり、HDRP のヘッダを取り込まないシェーダーに URP の規則を当てはめていた
 - URP0001〜URP0003: SubShader の `RenderPipeline` のタグが `HDRenderPipeline` だけのシェーダーには、URP の規則を適用しない。
   SRP Core のヘッダだけを取り込む HDRP のシェーダー (`BlitCubeTextureFace.shader` など) に、URP の規則を当てはめていた
 - FXC で、関数形式マクロの実引数の中のマクロを展開してから実引数を区切るようにした (FXC と同じ)

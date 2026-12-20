@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Core.Syntax;
 
-/// <summary>構成の軸になるシンボルの種類。</summary>
+/// <summary>構成を切り替えるシンボルの種類。</summary>
 public enum VariantSymbolKind
 {
     /// <summary>構成ごとに別々にコンパイルされる (Unity の <c>multi_compile</c> / <c>shader_feature</c>、Unreal のパーミュテーション)。</summary>
@@ -13,7 +13,7 @@ public enum VariantSymbolKind
     Runtime,
 }
 
-/// <summary>構成の軸になるシンボルの宣言 1 つ。</summary>
+/// <summary>構成を切り替えるシンボルの宣言 1 つ。</summary>
 /// <param name="Name">シンボルの名前。</param>
 /// <param name="Kind">シンボルの種類。</param>
 /// <param name="Location">
@@ -63,7 +63,7 @@ public sealed record VariantGroup(ImmutableArray<string> Symbols, bool RequiresO
     }
 }
 
-/// <summary>構成の空間。どのシンボルが構成の軸になり、どの組み合わせが実在するか。</summary>
+/// <summary>構成の空間。どのシンボルが構成を切り替えるシンボルになり、どの組み合わせが実在するか。</summary>
 /// <remarks>
 /// <para>
 /// 言語にも環境にも依らない形で持つ。

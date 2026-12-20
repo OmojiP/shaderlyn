@@ -853,7 +853,7 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>構成の軸になるシンボル (<c>symbols:</c>) を読む。</summary>
+        /// <summary>構成を切り替えるシンボル (<c>symbols:</c>) を読む。</summary>
         /// <returns>シンボルと、同時には有効にならない組。</returns>
         /// <remarks>
         /// <code>
@@ -864,7 +864,7 @@ internal static class ConfigurationLoader
         ///   - one-of: [MODE_A, MODE_B]   # 同時には有効にならず、どれか 1 つは有効
         ///   - at-most-one: [FX_A, FX_B]  # 同時には有効にならない
         /// </code>
-        /// 組に書いた名前は、<c>name</c> で宣言していなくても構成の軸になる。
+        /// 組に書いた名前は、<c>name</c> で宣言していなくても構成を切り替えるシンボルになる。
         /// </remarks>
         private (ImmutableArray<ConfiguredSymbol> Symbols, ImmutableArray<ConfiguredSymbolGroup> Groups) ReadSymbols()
         {

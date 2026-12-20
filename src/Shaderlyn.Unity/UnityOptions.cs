@@ -28,7 +28,7 @@ public sealed record UnityOptions
     /// <para>
     /// <c>SHADER_API_D3D11</c>・<c>SHADER_API_DESKTOP</c>・<c>UNITY_PLATFORM_WINDOWS</c> は、解析するコードごとに、
     /// コンパイルするプラットフォームと API (<see cref="Targets"/>) と設定 (<see cref="GraphicsSettings"/>) で決まるマクロに置き換える。
-    /// 組が 2 つ以上の場合は構成の軸にする (<see cref="UnitEnvironment"/>)。
+    /// 組が 2 つ以上の場合は構成を切り替えるシンボルにする (<see cref="UnitEnvironment"/>)。
     /// </para>
     /// <para>
     /// <c>UNITY_COMPILER_HLSL</c> は定義しない。HLSLPROGRAM では Unity は定義せず、CGPROGRAM が取り込む <c>HLSLSupport.cginc</c> が定義する。
@@ -62,7 +62,7 @@ public sealed record UnityOptions
 
     /// <summary>Windows でシェーダーをコンパイルするグラフィックス API。既定は DX11 と DX12 (<see cref="UnityGraphicsApis.Default"/>)。</summary>
     /// <remarks>
-    /// コンパイル先を決め、<c>SHADER_API_*</c> を定義する。2 つ以上の API のマクロは構成の軸にする。
+    /// コンパイル先を決め、<c>SHADER_API_*</c> を定義する。2 つ以上の API のマクロは構成を切り替えるシンボルにする。
     /// Metal は macOS のものとして扱う。Windows 以外のプラットフォームは <see cref="PlatformGraphicsApis"/> で指定する。
     /// </remarks>
     public ImmutableArray<UnityGraphicsApi> GraphicsApis { get; init; } = UnityGraphicsApis.Default;

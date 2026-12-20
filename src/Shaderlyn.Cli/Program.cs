@@ -784,7 +784,7 @@ public static class Program
                 Unreal.UnrealShaderLanguageVersions.ReadShaderPlatformSettings(engine, Unreal.UnrealShaderLanguageVersions.DefaultShaderPlatform),
                 Unreal.UnrealConsoleVariables.ReadOverrides(engine, configuration.UnrealProjectDirectory),
 
-                // 解析で解決できない頂点ファクトリ (仮想パスを割り当てていないプラグインのもの) は、構成の軸に入れない。
+                // 解析で解決できない頂点ファクトリ (仮想パスを割り当てていないプラグインのもの) は、構成を切り替えるシンボルに入れない。
                 ShaderFileResolver(settings));
 
             // マテリアルのシェーダーが取り込む Material.ush / VertexFactory.ush の代わり。

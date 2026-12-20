@@ -9,7 +9,7 @@ namespace Shaderlyn.Unreal;
 /// <summary>頂点ファクトリ (<c>IMPLEMENT_VERTEX_FACTORY_TYPE</c>) を C++ から読み、<c>/Engine/Generated/VertexFactory.ush</c> の代わりを作る。</summary>
 /// <remarks>
 /// 頂点ファクトリごとに入出力や関数の宣言が変わる。
-/// 頂点ファクトリを <see cref="Macro"/> の値として構成の軸にし、シェーダークラスの <c>ShouldCompilePermutation</c> で有効な組を決める (<see cref="UnrealShaderClasses"/>)。
+/// 頂点ファクトリを <see cref="Macro"/> の値として構成を切り替えるシンボルにし、シェーダークラスの <c>ShouldCompilePermutation</c> で有効な組を決める (<see cref="UnrealShaderClasses"/>)。
 /// </remarks>
 public static partial class UnrealVertexFactories
 {
@@ -17,7 +17,7 @@ public static partial class UnrealVertexFactories
     public const string Macro = "SHADERLYN_VERTEX_FACTORY";
 
     /// <summary>
-    /// <see cref="Macro"/> が決まらないとき (パーミュテーションを軸にしない解析) に使う頂点ファクトリの番号。シェーダーのクラスが、コンパイルされる頂点ファクトリから決めて定義する。
+    /// <see cref="Macro"/> が決まらないとき (パーミュテーションを、構成を切り替えるシンボルにしない解析) に使う頂点ファクトリの番号。シェーダーのクラスが、コンパイルされる頂点ファクトリから決めて定義する。
     /// </summary>
     public const string DefaultMacro = "SHADERLYN_DEFAULT_VERTEX_FACTORY";
 
@@ -27,7 +27,7 @@ public static partial class UnrealVertexFactories
     /// <summary>頂点ファクトリの定義するマクロを書き出すファイルの名前。生成物のフォルダーの直下に置く (<see cref="CreatePrelude"/>)。</summary>
     public const string DefinesFileName = "ShaderlynVertexFactoryDefines.ush";
 
-    /// <summary>軸の値が決まらないとき (パーミュテーションを軸にしない解析) に使う頂点ファクトリ。静的メッシュのもの。</summary>
+    /// <summary>構成を切り替えるシンボルの値が決まらないとき (パーミュテーションを、構成を切り替えるシンボルにしない解析) に使う頂点ファクトリ。静的メッシュのもの。</summary>
     public const string DefaultName = "FLocalVertexFactory";
 
     /// <summary>C++ のコードから頂点ファクトリの登録を集める。</summary>
@@ -147,7 +147,7 @@ public static partial class UnrealVertexFactories
     /// <returns>コード。頂点ファクトリのマクロのファイルが無ければ <see langword="null"/>。</returns>
     /// <remarks>
     /// テンプレートが <c>VertexFactory.ush</c> より前に参照するため、<c>ModifyCompilationEnvironment</c> の定義を最初に読み込む。
-    /// 独立した構成の軸にすると実在しない組が生じる。
+    /// 独立した構成を切り替えるシンボルにすると実在しない組が生じる。
     /// 定義の有無を参照する <c>#ifdef</c> のため、番号を評価する式での代用もできない。
     /// </remarks>
     public static string? CreatePrelude(string generatedDirectory)

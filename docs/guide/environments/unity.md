@@ -213,7 +213,7 @@ unity:
 
 ## レンダーパイプライン
 
-既定は `urp` で、`urp` / `brp` / `hdrp` から選べます。
+既定は `urp` で、`urp` / `brp` / `hdrp` から選べます。指定しない場合でも、プロジェクトの `Packages/manifest.json` に HDRP があり URP が存在しなければ `hdrp` にします。
 
 対応の度合いはパイプラインで違います。
 
@@ -273,7 +273,7 @@ Unity の DXC は `sampler2D` / `tex2D` を受け付けます。Shaderlyn の判
 ShaderLab のルール (`SL`)、Unity のルール (`UN`)、URP のルール (`URP`) は、Unity の環境でだけ報告します ([ルールの一覧](../../rules/README.md))。
 宣言されていないシンボル ([CF0201](../../rules/CF0201.md)) は、下線で始まる大文字の名前 (`_NORMALMAP`) を報告します。
 
-構成の軸は `#pragma multi_compile` / `shader_feature` / `dynamic_branch` から、エントリポイントは `#pragma vertex` / `fragment` / `kernel` などから取得します。
+構成を切り替えるシンボルは `#pragma multi_compile` / `shader_feature` / `dynamic_branch` から、エントリポイントは `#pragma vertex` / `fragment` / `kernel` などから取得します。
 設定ファイルの `symbols:` と `units:` は使用しません。
 
 ## 設定ファイルの例

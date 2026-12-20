@@ -262,6 +262,33 @@ public sealed class UnityPlatformSettingsTests
         }
     }
 
+    /// <summary>プロファイルを指定しない場合に、プロジェクトの manifest.json から HDRP のプロジェクトを判定することを検証する。</summary>
+    [Theory]
+    [InlineData("\"com.unity.render-pipelines.high-definition\": \"17.3.0\"", null, "hdrp")]
+    [InlineData("\"com.unity.render-pipelines.high-definition\": \"17.3.0\", \"com.unity.render-pipelines.universal\": \"17.3.0\"", null, "urp")]
+    [InlineData("\"com.unity.render-pipelines.universal\": \"17.3.0\"", null, "urp")]
+    [InlineData("\"com.unity.render-pipelines.high-definition\": \"17.3.0\"", "brp", "brp")]
+    public void プロファイルをmanifestから決める(string dependencies, string? configured, string expected)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "shaderlyn-profile-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(directory, "Packages"));
+
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "Packages", "manifest.json"), "{ \"dependencies\": { " + dependencies + " } }");
+            string config = Path.Combine(directory, ".shaderlyn.yaml");
+            File.WriteAllText(config, "environment: unity\n" + (configured is null ? string.Empty : $"profile: {configured}\n"));
+
+            Assert.True(Cli.CommandLineOptions.TryParse(["--config", config, "--unity-project", directory, "a.shader"], out Cli.CommandLineOptions? options, out _));
+
+            Assert.Equal(expected, Cli.EffectiveSettings.Create(options).Profile);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static UnityOptions Options(string platforms)
         => new()
         {

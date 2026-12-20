@@ -10,7 +10,7 @@ namespace Shaderlyn.Semantics.Environments;
 /// <summary>汎用の HLSL 環境の設定。</summary>
 public sealed record HlslEnvironmentOptions
 {
-    /// <summary>既定の設定。HLSL 2021、構成の軸なし。</summary>
+    /// <summary>既定の設定。HLSL 2021、構成を切り替えるシンボルなし。</summary>
     public static HlslEnvironmentOptions Default { get; } = new();
 
     /// <summary>環境の名前。既定は <c>hlsl</c>。同じ作りで設定だけが違う環境 (<c>unreal</c>) は名前を変える。</summary>
@@ -73,7 +73,7 @@ public sealed record HlslEnvironmentOptions
     /// </summary>
     /// <remarks>
     /// Unreal Engine は、メッシュに描くマテリアルのシェーダーに、頂点ファクトリの定義するマクロをコマンドラインで定義する。
-    /// どれを定義するかは頂点ファクトリ (構成の軸) で変わるので、マクロの表 (<see cref="ShaderCompilationUnit.ExtraMacros"/>) では書けない。
+    /// どれを定義するかは頂点ファクトリ (構成を切り替えるシンボル) で変わるので、マクロの表 (<see cref="ShaderCompilationUnit.ExtraMacros"/>) では書けない。
     /// </remarks>
     public Func<ShaderCompilationUnit, string?>? SelectUnitPrelude { get; init; }
 
@@ -240,7 +240,7 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
     }
 
     /// <inheritdoc/>
-    /// <remarks>構成の軸は設定で宣言するものなので、宣言に無い名前をシンボルとは見なさない。</remarks>
+    /// <remarks>構成を切り替えるシンボルは設定で宣言するものなので、宣言に無い名前をシンボルとは見なさない。</remarks>
     public bool LooksLikeVariantSymbol(string name) => false;
 
     /// <inheritdoc/>

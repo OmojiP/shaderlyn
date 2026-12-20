@@ -106,7 +106,7 @@ internal sealed record ShaderlynConfiguration
     public string? UnrealGeneratedDirectory { get; init; }
 
     /// <summary>
-    /// パーミュテーションと、値の決まらないマクロを構成の軸にするか (<c>unreal: permutations</c>)。書いていなければ <see langword="null"/> (しない)。
+    /// パーミュテーションと、値の決まらないマクロを、構成を切り替えるシンボルにするか (<c>unreal: permutations</c>)。書いていなければ <see langword="null"/> (しない)。
     /// </summary>
     public bool? UnrealPermutations { get; init; }
 
@@ -194,7 +194,7 @@ internal sealed record ShaderlynConfiguration
     /// </summary>
     public bool SlangGenericEntryPoints { get; init; }
 
-    /// <summary>構成の軸になるシンボル (<c>symbols:</c> の <c>name</c>)。</summary>
+    /// <summary>構成を切り替えるシンボル (<c>symbols:</c> の <c>name</c>)。</summary>
     /// <remarks>Unity の環境では使わない (Unity は <c>#pragma multi_compile</c> から読む)。</remarks>
     public ImmutableArray<ConfiguredSymbol> Symbols { get; init; } = [];
 

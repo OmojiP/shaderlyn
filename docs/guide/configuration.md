@@ -49,7 +49,7 @@ rules:
 | `glsl`          | GLSL の設定 ([下記](#glsl))                                     |
 | `godot`         | Godot の設定 ([下記](#godot))                                   |
 | `slang`         | Slang の設定 ([下記](#slang))                                   |
-| `symbols`       | 構成の軸になるシンボル。汎用の HLSL 環境で使用する ([下記](#symbols)) |
+| `symbols`       | 構成を切り替えるシンボル。汎用の HLSL 環境で使用する ([下記](#symbols)) |
 | `units`         | コンパイル単位。汎用の HLSL 環境で使用する ([下記](#units))         |
 | `include-paths` | `#include` の追加探索パス。設定ファイルからの相対で解決されます。ここに書いたパスと、設定ファイルを置いたフォルダーは、`#include` で読み込んでよい範囲に入ります ([`#include` で読み込む範囲](cli-usage.md#include-で読み込む範囲)) |
 | `defines`       | 定義済みマクロ。`NAME` または `NAME=VALUE`。値を書かない `NAME` は、HLSL では `1`、GLSL と Slang では空のマクロです (DXC・glslang・slangc の `-D` と同じ) |
@@ -62,7 +62,7 @@ Unity の環境だけで使用する設定です。
 
 | キー      | 内容                                                                                          |
 | --------- | --------------------------------------------------------------------------------------------- |
-| `profile` | レンダーパイプライン: `urp` / `brp` / `hdrp`。`--profile` の指定が優先されます                    |
+| `profile` | レンダーパイプライン: `urp` / `brp` / `hdrp`。`--profile` の指定が優先されます。書いていない場合は、プロジェクトの `Packages/manifest.json` に HDRP があり URP が存在しなければ `hdrp`、それ以外は `urp` |
 | `project` | Unity プロジェクトのルート。設定ファイルからの相対で解決されます。`--unity-project` の指定が優先されます |
 | `editor`  | Unity Editor のデータフォルダー。`--unity-editor` の指定が優先されます                            |
 | `generated` | `--unity-generate` で生成したファイルのフォルダー。設定ファイルからの相対で解決されます。プロジェクトの `Library/PackageCache` と、プロジェクトと同じバージョンの Unity Editor が見つからないときに、代わりにここから読み込みます。`project` を指定しなくても読み込みます ([CI で Library を使用せずに解析する](environments/unity.md#library-と-unity-editor-が存在しないマシンで解析する)) |
@@ -214,7 +214,7 @@ units:
 
 ## unreal
 
-`environment: unreal` で使用する設定です。コンパイル単位と構成の軸 (パーミュテーション) は、汎用の HLSL と同じく `units:` と `symbols:` に書きます。
+`environment: unreal` で使用する設定です。コンパイル単位と構成を切り替えるシンボル (パーミュテーション) は、汎用の HLSL と同じく `units:` と `symbols:` に書きます。
 コンパイラと言語のバージョンは `hlsl: compiler` / `hlsl: version` で変えられます (Unreal の既定は DXC の `2018`。Unreal Engine の実際のコンパイラは確認していません)。
 
 | キー            | 内容                                                                                   |
@@ -223,7 +223,7 @@ units:
 | `project`       | プロジェクトのフォルダー。`/Project` を `Shaders` の下に割り当てます。書かなければ、上のフォルダーの `.uproject` から探します |
 | `generated`     | `--unreal-generate` で C++ から作ったフォルダー。`/Engine/Generated` に割り当てます ([環境ごとの使用方法](environments/unreal.md#c-から生成されるファイルを作る)) |
 | `virtual-paths` | そのほかの仮想パスの割り当て (`/Plugin/MyPlugin: Plugins/MyPlugin/Shaders`)            |
-| `permutations`  | `true` で、`generated` に生成したパーミュテーションの組を構成の軸にします (既定は `false`) |
+| `permutations`  | `true` で、`generated` に生成したパーミュテーションの組を、構成を切り替えるシンボルにします (既定は `false`) |
 
 ```yaml
 environment: unreal
@@ -248,15 +248,15 @@ units:
 - シェーダーコンパイラが定義するマクロは、PC の Direct3D 12 を想定して `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1` を定義します。
   プロジェクトのプラットフォームと合わないときは `defines` で上書きしてください
 - パーミュテーションは、既定では C++ から読みません。`SHADER_PERMUTATION_BOOL` / `SHADER_PERMUTATION_INT` に合わせて `symbols:` に書いてください
-- `permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを構成の軸にします。
+- `permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを、構成を切り替えるシンボルにします。
   生成のときは、値の組ごとに `ShouldCompilePermutation` / `RemapPermutation` / `ModifyCompilationEnvironment` を解析し、
-  コンパイルされない組を除きます。組で値の変わる定義 (`SetDefine`) とフラグ (`CFLAG_AllowRealTypes` など) は軸にして、同時には現れない値の組を記録します。
+  コンパイルされない組を除きます。組で値の変わる定義 (`SetDefine`) とフラグ (`CFLAG_AllowRealTypes` など) は、構成を切り替えるシンボルにして、同時には現れない値の組を記録します。
   プラットフォームを問う関数は PC の Direct3D 12 (SM6) として答えます。解析できなかった式があれば、その組は除きません。
   エントリポイントとステージが同じでも、定義するものが違うクラスは別のコンパイル単位にします
 
 ## symbols
 
-構成の軸になるシンボルを宣言します。Unity の `#pragma multi_compile` に当たるもので、宣言したシンボルの構成ごとにコードを解析します。
+構成を切り替えるシンボルを宣言します。Unity の `#pragma multi_compile` に当たるもので、宣言したシンボルの構成ごとにコードを解析します。
 Unity の環境では使用しません (`#pragma` から取得します)。
 
 ```yaml
@@ -274,7 +274,7 @@ symbols:
 ## units
 
 コンパイル単位を書きます。1 つのファイルに複数の単位を当てられます (頂点シェーダーとピクセルシェーダーを 1 つのファイルに書く場合など)。
-どの単位にも当てはまらないファイルは、ファイル全体を 1 つの単位にし、`symbols:` のすべてを構成の軸にして解析します。
+どの単位にも当てはまらないファイルは、ファイル全体を 1 つの単位にし、`symbols:` のすべてを、構成を切り替えるシンボルにして解析します。
 
 ```yaml
 units:
@@ -282,7 +282,7 @@ units:
     entry: MainPS              # この名前の関数が存在しなければ CF0301
     target: ps_6_6             # DXC の -T と同じ書き方
     defines: [USE_FOO=1]       # この単位でだけ定義するマクロ
-    symbols: [QUALITY]         # この単位で使用する構成の軸。省略するとすべて
+    symbols: [QUALITY]         # この単位で使用する、構成を切り替えるシンボル。省略するとすべて
 ```
 
 Slang のファイルでは、`entry` と `stage` (slangc の `-stage` と同じ名前。`vertex` / `fragment` / `compute` / `geometry` / `hull` / `domain` / `mesh` / `amplification` など) だけを参照します。

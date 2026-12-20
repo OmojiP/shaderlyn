@@ -53,7 +53,7 @@ shaderlyn Shaders --env      # どの環境で、何を解析するかを表示�
 | ページ | 内容 |
 | --- | --- |
 | [Unity](environments/unity.md) | プロジェクトと Unity Editor の指定、Library が存在しないマシンでの解析 (`--unity-generate`)、レンダーパイプライン、FXC と DXC の選ばれ方 |
-| [汎用の HLSL (DXC)](environments/hlsl.md) | コンパイル単位 (`units:`) と構成の軸 (`symbols:`)、コンパイラと言語のバージョンで使用できる構文 |
+| [汎用の HLSL (DXC)](environments/hlsl.md) | コンパイル単位 (`units:`) と構成を切り替えるシンボル (`symbols:`)、コンパイラと言語のバージョンで使用できる構文 |
 | [Unreal Engine](environments/unreal.md) | エンジンとプロジェクトの仮想パス、C++ から生成されるファイル (`--unreal-generate`)、解析の前提 |
 | [GLSL](environments/glsl.md) | glslang と同じ検査、`glsl: target` (Vulkan / OpenGL)、ステージと `#version` の決め方 |
 | [Godot](environments/godot.md) | Godot 4.7.2 と同じ検査、`project.godot` と `res://`、レンダラーの決め方 |
@@ -64,7 +64,7 @@ shaderlyn Shaders --env      # どの環境で、何を解析するかを表示�
 
 | | Unity | 汎用の HLSL / Unreal |
 | --- | --- | --- |
-| 構成の軸 | `#pragma multi_compile` / `shader_feature` / `dynamic_branch` | 設定ファイルの `symbols:` |
+| 構成を切り替えるシンボル | `#pragma multi_compile` / `shader_feature` / `dynamic_branch` | 設定ファイルの `symbols:` |
 | エントリポイント | `#pragma vertex` / `fragment` / `kernel` など | 設定ファイルの `units:` の `entry` |
 | コンパイラと言語のバージョン | パスと API ごとに判定する。既定は FXC、`#pragma use_dxc` などで DXC の 2018 ([Unity](environments/unity.md#シェーダーのコンパイラ)) | `hlsl: compiler` と `hlsl: version` (汎用の HLSL は DXC の 2021。Unreal はエンジンの設定に合わせてシェーダーごとに決める) |
 | 宣言されていないシンボル (CF0201) | 下線で始まる大文字の名前 (`_NORMALMAP`) を報告 | 報告しない (`_DEBUG` などが条件に使用されるため) |
@@ -72,7 +72,7 @@ shaderlyn Shaders --env      # どの環境で、何を解析するかを表示�
 | Unity だけのオプション | `--profile` / `--unity-project` / `--unity-editor` | 指定するとエラー |
 | VS Code の構成の選択 | `#pragma` で宣言したシンボル | `symbols:` のシンボル。値を持つシンボルは `QUALITY = 2` のように値を選ぶ |
 
-GLSL は `#version` と拡張で使用できる書き方が決まり、構成の軸は `symbols:`、エントリポイントは `main` です ([GLSL](environments/glsl.md))。
+GLSL は `#version` と拡張で使用できる書き方が決まり、構成を切り替えるシンボルは `symbols:`、エントリポイントは `main` です ([GLSL](environments/glsl.md))。
 
 ## 独自エンジン
 

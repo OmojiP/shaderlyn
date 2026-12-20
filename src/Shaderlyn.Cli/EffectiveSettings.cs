@@ -130,7 +130,7 @@ internal sealed class EffectiveSettings
                     .. configuration.Problems,
                     new ConfigurationProblem(
                         0,
-                        "symbols: と units: は Unity の環境では使用しません。Unity の構成の軸は #pragma multi_compile などから、"
+                        "symbols: と units: は Unity の環境では使用しません。Unity の構成を切り替えるシンボルは #pragma multi_compile などから、"
                         + "コンパイル単位は ShaderLab から読み取ります。ほかの環境で使用する場合は environment を指定してください。"),
                 ],
             };
@@ -180,7 +180,7 @@ internal sealed class EffectiveSettings
         return new EffectiveSettings(
             configuration,
             environment,
-            options.Profile ?? configuration.Profile ?? RenderPipelineProfiles.Default.Name,
+            options.Profile ?? configuration.Profile ?? (isUnity ? RenderPipelineProfiles.DetectFromProject(options.UnityProjectPath) : null) ?? RenderPipelineProfiles.Default.Name,
             includePaths,
             defines,
             analyzerOptions,

@@ -205,7 +205,9 @@ internal static partial class EnvironmentReport
 
         string profileSource = options.Profile is not null
             ? "コマンドライン"
-            : configuration.Profile is not null ? "設定ファイル" : "既定";
+            : configuration.Profile is not null ? "設定ファイル"
+            : settings.Profile != Shaderlyn.Unity.Profiles.RenderPipelineProfiles.Default.Name ? "プロジェクトの Packages/manifest.json"
+            : "既定";
 
         string environmentSource = options.Environment is not null
             ? "コマンドライン"
@@ -387,7 +389,7 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>汎用の HLSL 環境の設定 (言語のバージョン・構成の軸・コンパイル単位) を書き出す。</summary>
+    /// <summary>汎用の HLSL 環境の設定 (言語のバージョン・構成を切り替えるシンボル・コンパイル単位) を書き出す。</summary>
     /// <param name="builder">書き出し先。</param>
     /// <param name="configuration">設定ファイルの内容。</param>
     /// <param name="defaultVersion">指定が無いときの言語のバージョン。</param>
@@ -456,7 +458,7 @@ internal static partial class EnvironmentReport
         WriteSymbols(builder, configuration);
     }
 
-    /// <summary>構成の軸 (<c>symbols:</c>) を書き出す。</summary>
+    /// <summary>構成を切り替えるシンボル (<c>symbols:</c>) を書き出す。</summary>
     /// <param name="builder">書き出し先。</param>
     /// <param name="configuration">設定ファイルの内容。</param>
     private static void WriteSymbols(StringBuilder builder, ShaderlynConfiguration configuration)
@@ -465,7 +467,7 @@ internal static partial class EnvironmentReport
             ", ",
             configuration.Symbols.Select(s => s.Values.IsEmpty ? s.Name : $"{s.Name} ∈ {{{string.Join(", ", s.Values)}}}")
                 .Concat(configuration.SymbolGroups.Select(g => $"{(g.RequiresOne ? "one-of" : "at-most-one")} [{string.Join(", ", g.Symbols)}]")));
-        Line(builder, $"  構成の軸 (symbols): {(symbols.Length == 0 ? "(なし)" : symbols)}");
+        Line(builder, $"  構成を切り替えるシンボル (symbols): {(symbols.Length == 0 ? "(なし)" : symbols)}");
     }
 
     /// <summary>Unity Editor を書き出す。</summary>

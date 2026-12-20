@@ -47,7 +47,7 @@ internal sealed record GlslBuiltinVariable(string Type, string Storage, Immutabl
 /// <summary>GLSL の組み込みの関数と変数の表 (<c>GlslBuiltins.g.txt</c>)。</summary>
 /// <remarks>
 /// <c>tools/glsl/builtins.mjs</c> が glslang の <c>--dump-builtin-symbols</c> から生成する。
-/// API・プロファイル・バージョン・ステージのうち不明な軸は可能な候補の和を取り、未宣言の誤検出を避ける。
+/// API・プロファイル・バージョン・ステージのうち不明なものは可能な候補の和を取り、未宣言の誤検出を避ける。
 /// </remarks>
 internal sealed class GlslBuiltins
 {

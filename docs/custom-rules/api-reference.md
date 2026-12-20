@@ -997,7 +997,7 @@ CTYPE d = 1.0;   // float3 d = 1.0; (_A) と float4 d = 1.0; (!_A) の 2 つの�
 
 ### `IHlslEnvironment` / `IShaderEnvironment` (`Shaderlyn.Semantics.Environments`)
 
-エンジンの決まり (構成の軸、エントリポイント、定義済みマクロ、生成される取り込み) を解析に教えます。
+エンジンの決まり (構成を切り替えるシンボル、エントリポイント、定義済みマクロ、生成される取り込み) を解析に教えます。
 言語に依らないインターフェースは `IShaderEnvironment` にあり、HLSL を使用する環境は `IHlslEnvironment` (`IShaderEnvironment` に HLSL として解析することを追加したもの) を実装します。
 組み込みの実装は `UnityHlslEnvironment` (`Shaderlyn.Unity`) と `HlslEnvironment` (汎用の HLSL。Unreal は `UnrealOptions.CreateEnvironment` で作る) です。
 セマンティックモデルを作った環境は `compilation.Environment` で取得できます。
@@ -1008,7 +1008,7 @@ CTYPE d = 1.0;   // float3 d = 1.0; (_A) と float4 d = 1.0; (!_A) の 2 つの�
 | `Parse` | 単位のコードを環境の言語で解析する。`IHlslEnvironment` は HLSL として解析する (実装しなくてよい) |
 | `ReadDeclaredVariants` / `ReadVariants` | 構成の空間 (`VariantSpace`)。展開の前と後に読み取る |
 | `ReadEntryPoints` | エントリポイント (`ShaderEntryPoint`)。CF0301 が見る |
-| `LooksLikeVariantSymbol` | 宣言されていない名前を、構成の軸の宣言し忘れとして報告するか (CF0201) |
+| `LooksLikeVariantSymbol` | 宣言されていない名前を、構成を切り替えるシンボルの宣言し忘れとして報告するか (CF0201) |
 | `IsGeneratedInclude` | ビルドのときに生成される取り込みか (CF0021 にしない) |
 | `GetFunctionsDeclaredIn` | 解決できない取り込みが宣言しうる関数の名前。関数を宣言しない場合は空、不明な場合は `null` (既定)。CF0401 / CF0402 が見る |
 

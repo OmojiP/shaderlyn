@@ -1559,7 +1559,7 @@ public sealed partial class ExpressionTypeBinder
     /// <summary>グローバルに宣言された名前の型を取得する。</summary>
     /// <returns>型を特定できなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// uniform を優先し、存在しなければ <c>static</c>・<c>groupshared</c> の変数、構成の軸になるシンボルの順に探す。
+    /// uniform を優先し、存在しなければ <c>static</c>・<c>groupshared</c> の変数、構成を切り替えるシンボルの順に探す。
     /// uniform は現在の構成の木を優先し、存在しなければシェーダー全体から取得する。
     /// 現在の木で条件ごとに型が異なる場合は不明とする。
     /// 他のカーネルや構成での型による誤報告を避けるため。

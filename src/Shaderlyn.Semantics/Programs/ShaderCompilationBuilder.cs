@@ -94,7 +94,7 @@ internal static class ShaderCompilationBuilder
             // どの構成も、この単位のマクロ (Unity なら #pragma kernel の指定) を重ねて展開する。
             // 落とすと、そのカーネルでは決して通らない分岐を読み、誤りとして報告する。
             // 単位の中身で決まる設定 (Unity なら #pragma target、CGPROGRAM が取り込むヘッダ) は環境が与える。
-            // 構成の軸が単位の設定で決まることがある (Unity の UNITY_COMPILER_DXC) ので、宣言より先に読む。
+            // 構成を切り替えるシンボルが単位の設定で決まることがある (Unity の UNITY_COMPILER_DXC) ので、宣言より先に読む。
             PreprocessorOptions baseOptions = environment.PrepareUnit(
                 unit, unitTokens, WithExtraMacros(preprocessorOptions, unit.ExtraMacros), text.FilePath);
 

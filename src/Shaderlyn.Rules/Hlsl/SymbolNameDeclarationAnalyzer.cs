@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>構成の軸になるシンボルと同じ名前の宣言を、構文エラーとして報告する (CF0001)。</summary>
+/// <summary>構成を切り替えるシンボルと同じ名前の宣言を、構文エラーとして報告する (CF0001)。</summary>
 /// <remarks>シンボルが有効な構成では、<c>float _A = 2;</c> の名前が置き換わり、<c>float 1 = 2;</c> になる。</remarks>
 internal sealed class SymbolNameDeclarationAnalyzer : SemanticRuleAnalyzer
 {

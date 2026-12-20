@@ -11,7 +11,7 @@ namespace Shaderlyn.Semantics.Environments;
 /// <summary>GLSL の環境の設定。</summary>
 internal sealed record GlslEnvironmentOptions
 {
-    /// <summary>既定の設定。構成の軸なし。</summary>
+    /// <summary>既定の設定。構成を切り替えるシンボルなし。</summary>
     public static GlslEnvironmentOptions Default { get; } = new();
 
     /// <summary>
@@ -194,7 +194,7 @@ internal sealed class GlslEnvironment(GlslEnvironmentOptions? options = null) : 
     }
 
     /// <inheritdoc/>
-    /// <remarks>構成の軸は設定で宣言するものなので、宣言に無い名前をシンボルとは見なさない。</remarks>
+    /// <remarks>構成を切り替えるシンボルは設定で宣言するものなので、宣言に無い名前をシンボルとは見なさない。</remarks>
     public bool LooksLikeVariantSymbol(string name) => false;
 
     /// <inheritdoc/>

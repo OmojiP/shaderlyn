@@ -12,7 +12,7 @@ namespace Shaderlyn.LanguageServer;
 /// <summary>利用者が選べる、条件のシンボル。</summary>
 /// <param name="Name">シンボルの名前。値を持つシンボルでは、値の条件 (<c>QUALITY==2</c>)。</param>
 /// <param name="Declared">
-/// 構成の軸として宣言されたシンボルかどうか。Unity なら <c>#pragma multi_compile</c> など、
+/// 構成を切り替えるシンボルとして宣言されたものかどうか。Unity なら <c>#pragma multi_compile</c> など、
 /// ほかの環境なら設定ファイルの <c>symbols:</c> で宣言したもの。
 /// </param>
 /// <param name="Groups">
@@ -50,7 +50,7 @@ internal readonly record struct ConditionGroup(int Id, bool RequiresOne);
 
 /// <summary>条件式から、エディタで切り替えられるシンボルを集める。</summary>
 /// <remarks>
-/// 未定義名を選ぶと値 1 で再解析し、構成軸のシンボルを選ぶとその構成の非活性範囲を表示する。
+/// 未定義名を選ぶと値 1 で再解析し、構成を切り替えるシンボルを選ぶとその構成の非活性範囲を表示する。
 /// 現在の選択によって候補が消えないよう、追加の定義を与える前のモデルを使用する。
 /// </remarks>
 internal static class ConditionSymbols
@@ -138,7 +138,7 @@ internal static class ConditionSymbols
         return [.. symbols.Select(name => Create(name, declared, groups))];
     }
 
-    /// <summary>選んだシンボルから、構成の軸として宣言されたシンボルを除く。</summary>
+    /// <summary>選んだシンボルから、構成を切り替えるシンボルとして宣言されたものを除く。</summary>
     /// <param name="text">対象のテキスト。</param>
     /// <param name="symbols">利用者が選んだシンボル。</param>
     /// <param name="environment">宣言を読む環境。<see langword="null"/> なら何も除かない。</param>

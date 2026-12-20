@@ -39,7 +39,7 @@ public static partial class UnrealUniformBufferGenerator
     /// ini に書かれたコンソール変数の値 (<see cref="UnrealConsoleVariables.ReadOverrides"/>)。C++ に書いた既定値より優先する。
     /// </param>
     /// <param name="shaderFileExists">
-    /// シェーダーのファイルの仮想パスを、解析で解決できるかを判定する手続き。解決できない頂点ファクトリ (割り当てていないプラグインのもの) は軸に入れない。
+    /// シェーダーのファイルの仮想パスを、解析で解決できるかを判定する手続き。解決できない頂点ファクトリ (割り当てていないプラグインのもの) は、構成を切り替えるシンボルの値に入れない。
     /// <see langword="null"/> なら判定しない。
     /// </param>
     /// <returns>書き出した結果。</returns>
@@ -790,7 +790,7 @@ public static partial class UnrealUniformBufferGenerator
         written.Add(defines);
         written.Add(UnrealShaderRegistrations.Write(outputDirectory, parsed.ShaderRegistrations));
 
-        // メッシュに描くマテリアルのシェーダーは、頂点ファクトリを軸にする (UnrealVertexFactories)。
+        // メッシュに描くマテリアルのシェーダーは、頂点ファクトリを、構成を切り替えるシンボルにする (UnrealVertexFactories)。
         ImmutableArray<UnrealVertexFactory> vertexFactories = UnrealVertexFactories.Order(
             parsed.VertexFactories.Values.Where(f => parsed.ShaderFileExists?.Invoke(f.ShaderFile) != false));
         parsed.Classes.VertexFactories = vertexFactories;

@@ -208,18 +208,18 @@ Unity はコードブロックをステージごとにコンパイルし、そ�
 **Unity の色空間・XR・グラフィックス API のマクロも、両方の分岐を検査します。**
 どれもプロジェクトの設定で決まり、同じシェーダーがどの設定のプロジェクトでも使用されうるためです。
 
-- `UNITY_COLORSPACE_GAMMA` は、色空間がガンマのときに定義されます。エントリポイントを指定したコード（コンピュートシェーダーとレイトレーシングを含む）で軸にします
-- `STEREO_INSTANCING_ON`（シングルパスインスタンシング）と `STEREO_MULTIVIEW_ON`（マルチビュー）は、XR で有効になるキーワードです。頂点とフラグメントのコードで軸にし、2 つが同時に有効になる構成は解析しません
-- インスタンシングは Windows・macOS・Android の DX11・DX12・Vulkan・Metal の構成でだけ、マルチビューは Windows と Android の OpenGL 系と Vulkan の構成でだけ有効にします。対応する構成が存在しなければ、軸にしません
-- `SHADER_API_*` は、プロジェクトのグラフィックス API（[設定](configuration.md#unity) の `graphics-apis`）が 2 つ以上ある場合に、エントリポイントを指定したコードで軸にします。どれか 1 つが必ず有効になります。DX11 と DX12 はどちらも `SHADER_API_D3D11` です。
+- `UNITY_COLORSPACE_GAMMA` は、色空間がガンマのときに定義されます。エントリポイントを指定したコード（コンピュートシェーダーとレイトレーシングを含む）で、定義された構成と定義されない構成の両方を解析します
+- `STEREO_INSTANCING_ON`（シングルパスインスタンシング）と `STEREO_MULTIVIEW_ON`（マルチビュー）は、XR で有効になるキーワードです。頂点とフラグメントのコードで、どちらかを有効にした構成と、どちらも無効な構成を解析します。2 つが同時に有効になる構成は解析しません
+- インスタンシングは Windows・macOS・Android の DX11・DX12・Vulkan・Metal の構成でだけ、マルチビューは Windows と Android の OpenGL 系と Vulkan の構成でだけ有効にします。対応する構成が存在しなければ、定義しません
+- `SHADER_API_*` は、プロジェクトのグラフィックス API（[設定](configuration.md#unity) の `graphics-apis`）が 2 つ以上ある場合に、エントリポイントを指定したコードで、API ごとの構成を解析します。どれか 1 つが必ず有効になります。DX11 と DX12 はどちらも `SHADER_API_D3D11` です。
   API が 1 つの場合は、その API のマクロを定義します
-- `SHADER_API_DX12` は、Unity 6.6 の DX12 の構成で定義します。DX11 と DX12 の両方がある場合は軸にし、DX11 と DX12 の構成を見分けます。バージョンが不明な場合も軸にします
-- 解析するプラットフォーム（[設定](configuration.md#unity) の `platforms`）に同じ API が 2 つ以上ある場合（Windows と Android の Vulkan など）は、`UNITY_PLATFORM_*` も軸にします。
+- `SHADER_API_DX12` は、Unity 6.6 の DX12 の構成で定義します。DX11 と DX12 の両方がある場合は、定義された構成と定義されない構成の両方を解析し、DX11 と DX12 の構成を見分けます。バージョンが不明な場合も両方を解析します
+- 解析するプラットフォーム（[設定](configuration.md#unity) の `platforms`）に同じ API が 2 つ以上ある場合（Windows と Android の Vulkan など）は、`UNITY_PLATFORM_*` もプラットフォームごとの構成を解析します。
   `SHADER_API_MOBILE` やライトマップの符号化など、プラットフォーム・API・設定で決まるほかのマクロは、そのプラットフォームと API の構成で定義します（[プラットフォームと設定のマクロ](environments/unity.md#プラットフォームと設定のマクロ)）。
-  tier によって変わるマクロ（モバイルの `UNITY_PBS_USE_BRDF2`・`UNITY_PBS_USE_BRDF3` など）は軸にします
-- `#pragma only_renderers` / `exclude_renderers` で外した API は軸にしません。API の構成のコードは、その API のコンパイラで検査します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）
+  tier によって変わるマクロ（モバイルの `UNITY_PBS_USE_BRDF2`・`UNITY_PBS_USE_BRDF3` など）は、定義された構成と定義されない構成の両方を解析します
+- `#pragma only_renderers` / `exclude_renderers` で外した API の構成は解析しません。API の構成のコードは、その API のコンパイラで検査します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）
 - `UNITY_COMPILER_DXC` は、DXC でコンパイルされる構成で定義します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）。
-  同じ構成が DXC と FXC の両方でコンパイルされる場合（バージョンが不明で、バージョンによってコンパイラが変わる場合など）は軸にします。
+  同じ構成が DXC と FXC の両方でコンパイルされる場合（バージョンが不明で、バージョンによってコンパイラが変わる場合など）は、定義された構成と定義されない構成の両方を解析します。
   `UNITY_COMPILER_HLSL` は定義しません（HLSLPROGRAM では Unity が定義しません。CGPROGRAM では `HLSLSupport.cginc` が定義します）
 - `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`SHADER_TARGET` が 45 以上の構成と、Vulkan・Metal の構成で定義します（Unity 2022.3・6.3・6.6 で確認）。
   `SHADER_TARGET` が 45 未満の DX11・DX12 では、6.6 のプロジェクトによっては定義されましたが、解析では定義しません
@@ -843,7 +843,7 @@ Unity や外部パッケージのヘッダのノードと、それらのマク�
 
 | 項目 | 内容 | コード |
 | --- | --- | --- |
-| `shaderlyn/conditionSymbols` | 切り替え候補になる名前の一覧を返す。`declared` はその名前が構成の軸として宣言されたシンボルか (Unity は `#pragma`、ほかの環境は設定ファイルの `symbols:`。v0.1 の `declaredByPragma` も同じ値で返す)。値を持つシンボルは値ごとの名前 (`QUALITY==2`) で並び、`variable` と `value` が付く。同時には有効にならない組は、各シンボルの `groups` (属するすべての組の番号) と、結果の `groups` (組ごとの `requiresOne`) で表す。`group` / `requiresOne` は最初の組だけを表す (古い拡張のため) | [OnConditionSymbolsAsync](../../src/Shaderlyn.LanguageServer/ShaderLanguageServer.cs)、[ConditionSymbol](../../src/Shaderlyn.LanguageServer/ConditionSymbols.cs) |
+| `shaderlyn/conditionSymbols` | 切り替え候補になる名前の一覧を返す。`declared` はその名前が構成を切り替えるシンボルとして宣言されたか (Unity は `#pragma`、ほかの環境は設定ファイルの `symbols:`。v0.1 の `declaredByPragma` も同じ値で返す)。値を持つシンボルは値ごとの名前 (`QUALITY==2`) で並び、`variable` と `value` が付く。同時には有効にならない組は、各シンボルの `groups` (属するすべての組の番号) と、結果の `groups` (組ごとの `requiresOne`) で表す。`group` / `requiresOne` は最初の組だけを表す (古い拡張のため) | [OnConditionSymbolsAsync](../../src/Shaderlyn.LanguageServer/ShaderLanguageServer.cs)、[ConditionSymbol](../../src/Shaderlyn.LanguageServer/ConditionSymbols.cs) |
 | `shaderlyn/setDefinedSymbols` | 選んだ名前を定義済みとして解析し直す | [OnSetDefinedSymbolsAsync](../../src/Shaderlyn.LanguageServer/ShaderLanguageServer.cs) |
 | `shaderlyn/inactiveRegions` | 無効な領域の通知 | [PublishInactiveRegionsAsync](../../src/Shaderlyn.LanguageServer/ShaderLanguageServer.cs) |
 | ホバー | 同じ位置の複製を構成ごとに並べる（[HoverBuilder](../../src/Shaderlyn.LanguageServer/HoverBuilder.cs)）。マクロの上では呼び出し位置の展開結果を構成ごとに、`#define` の行ではその行の定義と条件を示す（[HoverMacros](../../src/Shaderlyn.LanguageServer/HoverMacros.cs)、`PreprocessResult.WrittenDefinitions`） | |

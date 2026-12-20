@@ -87,7 +87,7 @@ public static partial class UnrealShaderClasses
         /// </summary>
         public ImmutableDictionary<string, string>? PlatformSettings { get; set; }
 
-        /// <summary>マテリアルと使う頂点ファクトリ (<see cref="UnrealVertexFactories.Order"/>)。メッシュに描くマテリアルのシェーダーで、頂点ファクトリを軸にする。</summary>
+        /// <summary>マテリアルと使う頂点ファクトリ (<see cref="UnrealVertexFactories.Order"/>)。メッシュに描くマテリアルのシェーダーで、頂点ファクトリを、構成を切り替えるシンボルにする。</summary>
         public ImmutableArray<UnrealVertexFactory> VertexFactories { get; set; } = [];
 
         /// <summary>
@@ -626,7 +626,7 @@ public static partial class UnrealShaderClasses
 
         /// <summary>
         /// マテリアルと使う頂点ファクトリ。この順の番号が <see cref="UnrealVertexFactories.Macro"/> の値である。
-        /// メッシュに描くマテリアルのシェーダーでは、頂点ファクトリをパーミュテーションと同じく軸にする (<see cref="IsMeshMaterialShader"/>)。
+        /// メッシュに描くマテリアルのシェーダーでは、頂点ファクトリをパーミュテーションと同じく、構成を切り替えるシンボルにする (<see cref="IsMeshMaterialShader"/>)。
         /// </summary>
         public ImmutableArray<UnrealVertexFactory> VertexFactories
         {
@@ -1221,7 +1221,7 @@ public static partial class UnrealShaderClasses
         /// パーミュテーションの値の組ごとに、エンジンと同じ関数を実行する。
         /// <c>ShouldCompilePermutation</c> が <see langword="false"/> を返す組 (<c>RemapPermutation</c> で書き換わる組を含む) はコンパイルされない。
         /// 残った組ごとに <c>ModifyCompilationEnvironment</c> を実行して、定義とフラグを求める。
-        /// 組ごとに値の変わる定義は構成の軸にし、同時には現れない値の組は、同時には有効にならない組として書き出す
+        /// 組ごとに値の変わる定義は構成を切り替えるシンボルにし、同時には現れない値の組は、同時には有効にならない組として書き出す
         /// (<see cref="UnrealShaderClass.Exclusions"/>)。
         /// </para>
         /// <para>
@@ -1240,7 +1240,7 @@ public static partial class UnrealShaderClasses
                 };
             }
 
-            // パーミュテーションを軸にしない解析では、頂点ファクトリを 1 つに決めて読む。
+            // パーミュテーションを、構成を切り替えるシンボルにしない解析では、頂点ファクトリを 1 つに決めて読む。
             // そのクラスが LocalVertexFactory とコンパイルされないなら、コンパイルされるものの最初を使う
             // (髪の頂点ファクトリとだけコンパイルされる HairStrandsMaterialVS.usf を、静的メッシュの頂点ファクトリで読まない)。
             if (evaluated is not null
@@ -1261,11 +1261,11 @@ public static partial class UnrealShaderClasses
         /// <summary>クラスのマクロとパーミュテーションを求める (<see cref="Evaluate(string)"/>)。</summary>
         /// <param name="key">クラスの鍵。</param>
         /// <param name="vertexFactoryAxis">
-        /// 頂点ファクトリの軸を、組ごとには評価せず、すべての値で足すか。
+        /// 頂点ファクトリを切り替えるシンボルを、組ごとには評価せず、すべての値で足すか。
         /// メッシュに描くマテリアルのシェーダーで、<c>ShouldCompilePermutation</c> が頂点ファクトリを見ないときである。
         /// 組ごとに評価すると、頂点ファクトリの数だけ実行することになる。
         /// </param>
-        /// <param name="vertexFactoryValues">頂点ファクトリの軸をすべての値で足すときの、使える頂点ファクトリの番号。</param>
+        /// <param name="vertexFactoryValues">頂点ファクトリを切り替えるシンボルをすべての値で足すときの、使える頂点ファクトリの番号。</param>
         /// <returns>求めたもの。クラスが見つからなければ <see langword="null"/>。</returns>
         private UnrealShaderClass? EvaluateWithoutVertexFactories(string key, out bool vertexFactoryAxis, out ImmutableArray<int> vertexFactoryValues)
         {
@@ -1289,7 +1289,7 @@ public static partial class UnrealShaderClasses
 
             SortedDictionary<string, ImmutableArray<int>?> permutations = new(StringComparer.Ordinal);
 
-            // 頂点ファクトリも軸にする。ShouldCompilePermutation が頂点ファクトリを見るなら、組ごとに、使える頂点ファクトリを決める。
+            // 頂点ファクトリも、構成を切り替えるシンボルにする。ShouldCompilePermutation が頂点ファクトリを見るなら、組ごとに、使える頂点ファクトリを決める。
             // 見ないなら、どの頂点ファクトリともコンパイルされるので、組ごとには評価せずに足す。
             if (!_vertexFactories.IsEmpty && IsMeshMaterialShader(declaration))
             {
@@ -1449,7 +1449,7 @@ public static partial class UnrealShaderClasses
             SortedDictionary<string, ImmutableArray<int>?> permutations = new(StringComparer.Ordinal);
             SortedDictionary<string, ImmutableArray<int>> varying = new(StringComparer.Ordinal);
 
-            // 組ごとの値。構成の軸になるもの (パーミュテーションと、組で値の変わる定義とフラグ) を、同時に現れるかを見るのに使う。
+            // 組ごとの値。構成を切り替えるシンボルになるもの (パーミュテーションと、組で値の変わる定義とフラグ) を、同時に現れるかを見るのに使う。
             List<Dictionary<string, long>> rows = [.. results.Select(_ => new Dictionary<string, long>(StringComparer.Ordinal))];
 
             foreach ((string dimension, string macro, _) in axes)
@@ -1505,7 +1505,7 @@ public static partial class UnrealShaderClasses
         /// <param name="perVector">組ごとの定義。</param>
         /// <param name="absent">その組で定義しなかったときの値 (条件式では 0 と読まれる)。</param>
         /// <param name="varying">組で整数の値が変わる名前と値を足す先。</param>
-        /// <param name="rows">組ごとの、構成の軸の値を足す先。</param>
+        /// <param name="rows">組ごとの、構成を切り替えるシンボルの値を足す先。</param>
         /// <returns>どの組でも同じ値のものと、決まらないもの (<see langword="null"/>)。</returns>
         private static SortedDictionary<string, string?> Collapse(
             List<SortedDictionary<string, string?>> perVector,
@@ -2981,7 +2981,7 @@ public static partial class UnrealShaderClasses
         /// <summary>シェーダーの型を表す値の印 (<see cref="Value.Text"/> の頭)。</summary>
         private const string ShaderTypePrefix = "ShaderType:";
 
-        /// <summary>今の組の頂点ファクトリ。頂点ファクトリを軸にしていなければ決まらない。</summary>
+        /// <summary>今の組の頂点ファクトリ。頂点ファクトリを、構成を切り替えるシンボルにしていなければ決まらない。</summary>
         private Value VertexFactoryValue(Context context)
             => context.Vector is { } vector
                && vector.TryGetValue(VertexFactoryDimension, out long index)

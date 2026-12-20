@@ -82,9 +82,9 @@ public static class ShaderSymbols
     public static VariantSpace ReadVariantSpace(ImmutableArray<PragmaDirective> pragmas)
         => ReadVariantSpace(pragmas, EnvironmentAxes.Default);
 
-    /// <summary><c>#pragma</c> の宣言と、環境の軸から、構成の空間を作る。</summary>
+    /// <summary><c>#pragma</c> の宣言と、環境の、構成を切り替えるシンボルから、構成の空間を作る。</summary>
     /// <param name="pragmas">現れた <c>#pragma</c>。</param>
-    /// <param name="axes">構成の軸にする環境のシンボル。</param>
+    /// <param name="axes">構成を切り替えるシンボルにする、環境のシンボル。</param>
     /// <returns>宣言と組。</returns>
     internal static VariantSpace ReadVariantSpace(ImmutableArray<PragmaDirective> pragmas, EnvironmentAxes axes)
         => BuildVariantSpace(pragmas.Select(p => (p.NameToken, (IEnumerable<ShaderSyntaxToken>)p.Arguments)), axes);
@@ -96,9 +96,9 @@ public static class ShaderSymbols
     public static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens)
         => ReadVariantSpaceFromTokens(tokens, EnvironmentAxes.Default);
 
-    /// <summary>展開する前のトークン列と、環境の軸から、構成の空間を作る。</summary>
+    /// <summary>展開する前のトークン列と、環境の、構成を切り替えるシンボルから、構成の空間を作る。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
-    /// <param name="axes">構成の軸にする環境のシンボル。</param>
+    /// <param name="axes">構成を切り替えるシンボルにする、環境のシンボル。</param>
     /// <returns>宣言と組。</returns>
     internal static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens, EnvironmentAxes axes)
         => BuildVariantSpace(EnumeratePragmaLines(tokens), axes);
@@ -111,7 +111,7 @@ public static class ShaderSymbols
 
     /// <summary><c>#pragma</c> の名前と引数から、構成の空間を作る。</summary>
     /// <param name="pragmas">名前のトークンと、引数のトークン。</param>
-    /// <param name="axes">構成の軸にする環境のシンボル。</param>
+    /// <param name="axes">構成を切り替えるシンボルにする、環境のシンボル。</param>
     /// <returns>宣言と組。</returns>
     private static VariantSpace BuildVariantSpace(
         IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> pragmas,
@@ -180,7 +180,7 @@ public static class ShaderSymbols
             }
         }
 
-        // ステージが 1 つなら構成の軸にはならない。そのシンボルは環境が常に定義する (ReadSingleStage)。
+        // ステージが 1 つなら構成を切り替えるシンボルにはならない。そのシンボルは環境が常に定義する (ReadSingleStage)。
         if (stages.Count > 1)
         {
             // Unity はステージごとにコンパイルし、そのステージの SHADER_STAGE_* だけを定義する。
@@ -201,7 +201,7 @@ public static class ShaderSymbols
             }
         }
 
-        // 色空間・XR・API などは、プロジェクトの設定で決まる。どの構成の分岐も検査するので、構成の軸にする (UnitEnvironment)。
+        // 色空間・XR・API などは、プロジェクトの設定で決まる。どの構成の分岐も検査するので、構成を切り替えるシンボルにする (UnitEnvironment)。
         if (entry is not null)
         {
             bool raster = stages.ContainsKey("SHADER_STAGE_VERTEX") || stages.ContainsKey("SHADER_STAGE_FRAGMENT");
@@ -257,7 +257,7 @@ public static class ShaderSymbols
     /// <summary>XR のシングルパスインスタンシングで Unity が有効にするキーワード。</summary>
     /// <remarks>
     /// 頂点・フラグメントのシェーダーにだけ加わる。
-    /// ダブルワイド (<c>UNITY_SINGLE_PASS_STEREO</c>) は SRP のヘッダが <c>#error</c> にするので、軸にしない。
+    /// ダブルワイド (<c>UNITY_SINGLE_PASS_STEREO</c>) は SRP のヘッダが <c>#error</c> にするので、構成を切り替えるシンボルにしない。
     /// </remarks>
     internal const string StereoInstancingSymbol = "STEREO_INSTANCING_ON";
 
@@ -266,7 +266,7 @@ public static class ShaderSymbols
 
     /// <summary>コンパイルするステージが 1 つだけのコードの、そのステージのシンボルを返す。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
-    /// <returns>ステージのシンボル。ステージが無いか、2 つ以上あれば <see langword="null"/> (2 つ以上なら構成の軸にする)。</returns>
+    /// <returns>ステージのシンボル。ステージが無いか、2 つ以上あれば <see langword="null"/> (2 つ以上なら構成を切り替えるシンボルにする)。</returns>
     internal static string? ReadSingleStage(ImmutableArray<ShaderSyntaxToken> tokens)
         => EnumeratePragmaLines(tokens)
             .SelectMany(line => EntryStages.TryGetValue(line.Name.Text, out string[]? stages) ? stages : [])

@@ -126,7 +126,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             options = options with { PredefinedMacros = options.PredefinedMacros.SetItem("SHADER_TARGET", shaderTarget) };
         }
 
-        // ステージが 1 つだけなら、そのステージの SHADER_STAGE_* はいつも定義される。2 つ以上なら構成の軸にする (ShaderSymbols)。
+        // ステージが 1 つだけなら、そのステージの SHADER_STAGE_* はいつも定義される。2 つ以上なら構成を切り替えるシンボルにする (ShaderSymbols)。
         if (unit.Data is UnityProgramBlock && ShaderSymbols.ReadSingleStage(tokens) is { } stage)
         {
             options = options with { PredefinedMacros = options.PredefinedMacros.SetItem(stage, "1") };
@@ -146,7 +146,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
                 ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: true));
         }
 
-        // API・プラットフォーム・設定・コンパイラで変わる環境のマクロは、構成の軸のシンボルを条件にして定義する (UnitEnvironment)。
+        // API・プラットフォーム・設定・コンパイラで変わる環境のマクロは、構成を切り替えるシンボルを条件にして定義する (UnitEnvironment)。
         UnitEnvironment environment = CreateEnvironment(unit, ShaderSymbols.HasEntryPoint(tokens), compileTargets, options.PredefinedMacros, out ImmutableDictionary<string, string> userMacros);
         _unitEnvironments.AddOrUpdate(unit, environment);
 
@@ -166,14 +166,14 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
 
     /// <summary>単位の環境を作る。</summary>
     /// <param name="unit">対象の単位。</param>
-    /// <param name="axes">構成の軸を作るか (エントリポイントの指定があるか)。</param>
+    /// <param name="axes">構成を切り替えるシンボルを作るか (エントリポイントの指定があるか)。</param>
     /// <param name="compileTargets">コンパイル先。</param>
     /// <param name="macros">定義済みマクロ。</param>
     /// <param name="userMacros">環境のマクロを外した、利用者の定義済みマクロ。</param>
     /// <returns>環境。</returns>
     /// <remarks>
     /// 利用者が既定 (<c>SHADER_API_D3D11</c>・<c>SHADER_API_DESKTOP</c>・<c>UNITY_PLATFORM_WINDOWS</c>) 以外の API やプラットフォームのマクロを定義した場合は、それに当てはまる組だけを解析する。
-    /// API のマクロが 1 つも定義されていない場合は、利用者の定義のまま解析する (構成の軸も作らない)。
+    /// API のマクロが 1 つも定義されていない場合は、利用者の定義のまま解析する (構成を切り替えるシンボルも作らない)。
     /// </remarks>
     private UnitEnvironment CreateEnvironment(
         ShaderCompilationUnit unit,
@@ -229,10 +229,10 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     public VariantSpace ReadDeclaredVariants(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken> tokens)
         => ShaderSymbols.ReadVariantSpaceFromTokens(WithIncludeTokens(unit, tokens), AxesOf(unit, tokens));
 
-    /// <summary>単位の構成の軸にする環境のシンボルを返す。</summary>
+    /// <summary>単位の構成を切り替えるシンボルにする、環境のシンボルを返す。</summary>
     /// <param name="unit">対象の単位。</param>
     /// <param name="tokens">単位のトークン。環境をまだ作っていない場合 (言語サーバーがシンボルだけを読み取る場合) に使用する。</param>
-    /// <returns>軸。</returns>
+    /// <returns>構成を切り替えるシンボル。</returns>
     private EnvironmentAxes AxesOf(ShaderCompilationUnit unit, ImmutableArray<ShaderSyntaxToken>? tokens)
     {
         if (_unitEnvironments.TryGetValue(unit, out UnitEnvironment? environment))

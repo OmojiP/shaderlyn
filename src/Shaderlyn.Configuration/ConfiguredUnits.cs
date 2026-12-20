@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Configuration;
 
-/// <summary>設定ファイルの <c>symbols:</c> で宣言した、構成の軸になるシンボル。</summary>
+/// <summary>設定ファイルの <c>symbols:</c> で宣言した、構成を切り替えるシンボル。</summary>
 /// <param name="Name">シンボルの名前。</param>
 /// <param name="Values">とりうる値。空なら「定義されているか・いないか」。先頭が既定の値。</param>
 /// <param name="Line">書いた 0 始まりの行。</param>
@@ -37,7 +37,7 @@ internal sealed record ConfiguredUnit(string Files, string BaseDirectory, int Li
     /// <summary>この単位でだけ定義するマクロ (<c>defines</c>)。<c>NAME</c> または <c>NAME=VALUE</c>。</summary>
     public ImmutableArray<string> Defines { get; init; } = [];
 
-    /// <summary>この単位で使う構成の軸 (<c>symbols</c>)。<see langword="null"/> なら <c>symbols:</c> で宣言したものすべて。</summary>
+    /// <summary>この単位で使う構成を切り替えるシンボル (<c>symbols</c>)。<see langword="null"/> なら <c>symbols:</c> で宣言したものすべて。</summary>
     public ImmutableArray<string>? Symbols { get; init; }
 
     /// <summary>ファイルがこの単位の対象かを判定する。</summary>

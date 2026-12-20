@@ -18,10 +18,10 @@ namespace Shaderlyn.Semantics.Environments;
 /// エントリポイントを決めない。 Slang のファイルはモジュールであることが多く、エントリポイントはコンパイルのときに選ぶ。
 /// </para>
 /// <para>
-/// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ)。
+/// 設定ファイルの <c>symbols:</c> を、構成を切り替えるシンボルにする (GLSL の環境と同じ)。
 /// </para>
 /// </remarks>
-/// <param name="variants">構成の軸。</param>
+/// <param name="variants">構成を切り替えるシンボル。</param>
 /// <param name="target">コンパイル先 (設定ファイルの <c>slang: target</c>)。指定が無ければ <see langword="null"/> (GPU のコンパイル先とみなす)。</param>
 /// <param name="unscopedEnums">どの列挙型の列挙子も修飾せずに書けるか (設定ファイルの <c>slang: unscoped-enums</c>)。</param>
 /// <param name="experimentalFeatures">実験中のモジュールを import できるか (設定ファイルの <c>slang: experimental-features</c>)。</param>

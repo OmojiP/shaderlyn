@@ -18,13 +18,13 @@ namespace Shaderlyn.Semantics.Environments;
 /// <c>main</c> のような必ず要る関数は無いので、無いことを報告しない。
 /// </para>
 /// <para>
-/// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ)。
+/// 設定ファイルの <c>symbols:</c> を、構成を切り替えるシンボルにする (GLSL の環境と同じ)。
 /// </para>
 /// <para>
 /// レンダラーは、設定 (<c>godot: renderer</c>)、ファイルのプロジェクトの <c>project.godot</c>、Forward+ の順に決める (<see cref="ResolveRenderer"/>)。
 /// </para>
 /// </remarks>
-/// <param name="variants">構成の軸。</param>
+/// <param name="variants">構成を切り替えるシンボル。</param>
 /// <param name="renderer">設定で決めたレンダラー。<see langword="null"/> なら <c>project.godot</c> から読む。</param>
 /// <param name="projectRoot">設定で決めたプロジェクトのフォルダー。<see langword="null"/> なら、ファイルから上へ辿って探す。</param>
 internal sealed class GodotEnvironment(VariantSpace? variants = null, GodotRenderer? renderer = null, string? projectRoot = null) : IShaderEnvironment

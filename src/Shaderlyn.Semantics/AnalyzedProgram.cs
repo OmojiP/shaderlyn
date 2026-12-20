@@ -51,7 +51,7 @@ public sealed class AnalyzedProgram
 
     /// <summary>そのステージのエントリポイントをコンパイルする構成の条件を返す。</summary>
     /// <param name="stage">ステージ。</param>
-    /// <returns>ステージのシンボルを構成の軸として宣言していればその条件。していなければ「常に」。</returns>
+    /// <returns>ステージのシンボルを、構成を切り替えるシンボルとして宣言していればその条件。していなければ「常に」。</returns>
     /// <remarks>Unity はステージごとにコンパイルし、そのステージの <c>SHADER_STAGE_*</c> だけを定義する。エントリポイントから届くコードは、この構成に存在するものだけがコンパイルされる。</remarks>
     internal SymbolCondition GetStageCondition(Environments.HlslShaderStage stage)
     {
