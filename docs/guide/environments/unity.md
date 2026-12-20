@@ -201,7 +201,9 @@ unity:
 - 設定はプロジェクトの `ProjectSettings.asset` と `GraphicsSettings.asset` から読み込みます。書かれていない設定は Unity の既定にします。
   デスクトップはライトマップが High、tier はどれも機能がすべて有効で品質が High です。
   モバイルはライトマップが Low、法線マップが XYZ、tier は機能がすべて無効で、品質は tier 1 が Low、tier 2・3 が Medium です
-- tier によって値が変わるマクロ (モバイルの BRDF の品質など) は、どの tier の分岐も検査します
+- tier によって値が変わるマクロ (モバイルの BRDF の品質など) は、どの tier の分岐も検査します。
+  BRDF の品質以外のマクロは、tier の設定にない組み合わせ (tier 1 の品質と tier 2 の機能など) も検査します。
+  別の tier の設定でも誤りがないかを確認できますが、tier の設定どうしの関係を前提にしたコードでは誤検出になることがあります
 - XR の方式 (`STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON`) は、Windows と Android の構成でだけ有効にします (macOS と iOS には XR のランタイムが存在しません)
 - 読み込んだプラットフォームと設定は `--env` に表示されます
 - この対応は、ShaderProbePack で 2022.3・6.3・6.5・6.6 を測定して確認しています。
