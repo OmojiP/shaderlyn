@@ -1392,6 +1392,20 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("TransformObjectToHClip", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\"RenderPipeline\" = \"HDRenderPipeline\"", false)]
+    [InlineData("\"RenderPipeline\" = \"UniversalPipeline\"", true)]
+    public void HDRPのタグだけのシェーダーにURPルールを適用しない(string tag, bool reported)
+    {
+        string source = CorrectUrpShader
+            .Replace("return positionOS;", "return UnityObjectToClipPos(positionOS);", StringComparison.Ordinal)
+            .Replace("\"RenderPipeline\" = \"UniversalPipeline\"", tag, StringComparison.Ordinal);
+
+        ImmutableArray<Diagnostic> diagnostics = Analyze(source);
+
+        Assert.Equal(reported, Has(diagnostics, "URP0003"));
+    }
+
     [Fact]
     public void SRPのヘッダを取り込んでいないシェーダーにURPルールを適用しない()
     {

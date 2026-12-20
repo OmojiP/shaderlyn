@@ -12,7 +12,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 追加
 
-- Unity: 設定ファイルの `unity: platforms` で、解析するプラットフォーム (`windows`・`macos`・`android`・`ios`。既定は `windows`) を選べるようにした。
+- Unity: 設定ファイルの `unity: platforms` で、解析するプラットフォーム (`windows`・`macos`・`android`・`ios`。既定はすべて) を選べるようにした。
   `graphics-apis` はプラットフォームごとにも書ける (`graphics-apis: { android: [vulkan] }`)。書かない場合はプロジェクトの設定、それも存在しない場合は Unity の既定の API を使用する。
   プラットフォームと API の組ごとに、`SHADER_API_MOBILE`・`UNITY_PLATFORM_ANDROID` などのマクロを定義する ([Unity](docs/guide/environments/unity.md#プラットフォームと設定のマクロ))
 - Unity: `defines` / `--define` で `SHADER_API_VULKAN` などの API や、`UNITY_PLATFORM_ANDROID`・`SHADER_API_MOBILE` などのプラットフォームのマクロを定義した場合は、
@@ -36,7 +36,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - 値を持つシンボル (`symbols:` の値や Unreal Engine のパーミュテーション) をコードで使用する場合も、値ごとに木を作らずに 1 本の木で解析する
 - Unity: 次のマクロを、構成ごとに定義する (どの構成の分岐も検査する)
   - `SHADER_STAGE_*`: コードブロックのステージごと。`#pragma raytracing` のパスは `SHADER_STAGE_RAY_TRACING`
-  - `UNITY_COLORSPACE_GAMMA` (色空間) と `STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON` (XR)
+  - `UNITY_COLORSPACE_GAMMA` (色空間) と `STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON` (XR。Windows・macOS・Android の対応する API の構成)
   - `SHADER_API_*`: プロジェクトのグラフィックス API (`graphics-apis`、プロジェクトの設定、既定は DX11 と DX12) ごと。
     `#pragma only_renderers` / `exclude_renderers` で外した API は使用できないものとして扱う
   - `SHADER_API_DX12` (Unity 6.6 の DX12)、`UNITY_PLATFORM_*`、`UNITY_COMPILER_DXC` (DXC でコンパイルされる構成)
@@ -52,6 +52,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- URP0001〜URP0003: SubShader の `RenderPipeline` のタグが `HDRenderPipeline` だけのシェーダーには、URP の規則を適用しない。
+  SRP Core のヘッダだけを取り込む HDRP のシェーダー (`BlitCubeTextureFace.shader` など) に、URP の規則を当てはめていた
 - FXC で、関数形式マクロの実引数の中のマクロを展開してから実引数を区切るようにした (FXC と同じ)
 - 文の途中で取り込むファイルを切り替える形で、誤って CF0001 を報告していた
 

@@ -146,12 +146,12 @@ public sealed class UnityPlatformSettingsTests
         Assert.Equal(reported, Reports(Options(platforms), condition));
     }
 
-    /// <summary>macOS と iOS の構成では XR の方式を有効にしないことを検証する。</summary>
+    /// <summary>iOS の構成では XR の方式を有効にしないことを検証する。</summary>
     [Theory]
-    [InlineData("macos", false)]
+    [InlineData("macos", true)]
     [InlineData("ios", false)]
     [InlineData("windows", true)]
-    public void macOSとiOSではXRを有効にしない(string platform, bool reported)
+    public void iOSではXRを有効にしない(string platform, bool reported)
     {
         Assert.Equal(reported, Reports(Options(platform), "#ifdef STEREO_INSTANCING_ON"));
     }

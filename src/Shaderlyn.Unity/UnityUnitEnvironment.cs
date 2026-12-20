@@ -45,7 +45,7 @@ internal sealed record EnvironmentAxes(ImmutableArray<EnvironmentAxis> Rules)
 /// tier で変わるマクロ (<c>UNITY_PBS_USE_BRDF2</c> など) は、そのまま有効にも無効にもなるシンボルにする。
 /// </para>
 /// <para>
-/// それ以外の環境のマクロは、軸のシンボルを条件にして定義する先頭のコードを作る (<c>#if defined(UNITY_PLATFORM_ANDROID) &amp;&amp; defined(SHADER_API_VULKAN)</c>)。
+/// それ以外の環境のマクロは、軸のシンボルを条件にして定義するコードを作り、Shaderlyn がシェーダーのコードの前に差し込む (<c>#if defined(UNITY_PLATFORM_ANDROID) &amp;&amp; defined(SHADER_API_VULKAN)</c>)。
 /// どの組でも定義されるものは、定義済みのマクロにする。
 /// </para>
 /// </remarks>
@@ -89,7 +89,7 @@ internal sealed class UnitEnvironment
     /// <summary>どの構成でも定義する環境のマクロ。</summary>
     public ImmutableDictionary<string, string> BaseMacros { get; private set; } = ImmutableDictionary<string, string>.Empty;
 
-    /// <summary>構成ごとに変わる環境のマクロを定義する先頭のコード。存在しなければ空。</summary>
+    /// <summary>Shaderlyn がシェーダーのコードの前に差し込む、構成ごとに変わる環境のマクロを定義するコード。存在しなければ空。</summary>
     public string Prelude { get; private set; } = string.Empty;
 
     /// <summary>コンパイル先。API・<c>SHADER_API_DX12</c>・<c>UNITY_COMPILER_DXC</c> の軸の条件を付けたもの。</summary>
@@ -293,7 +293,7 @@ internal sealed class UnitEnvironment
             BuildCompilerMacro(optional, pairs, conditional, baseMacros, apiMacros);
         }
 
-        // XR は、Windows と Android の対応する API の構成でだけ有効になる (macOS と iOS には XR のランタイムが存在しない)。
+        // XR は、Windows・macOS・Android の対応する API の構成でだけ有効になる (6.3 で XR を有効にしてビルドして測定。iOS の ARKit では作られない)。
         UnityGraphicsTarget[] stereoInstancing = [.. _targets.Where(t => SupportsXr(t) && StereoInstancingApis.Contains(UnityGraphicsApis.MacroOf(t.Api)))];
         UnityGraphicsTarget[] stereoMultiview = [.. _targets.Where(t => SupportsXr(t) && StereoMultiviewApis.Contains(UnityGraphicsApis.MacroOf(t.Api)))];
         Restrict(ShaderSymbols.StereoInstancingSymbol, stereoInstancing);
@@ -446,7 +446,7 @@ internal sealed class UnitEnvironment
         return parts;
     }
 
-    private static bool SupportsXr(UnityGraphicsTarget target) => target.Platform is UnityPlatform.Windows or UnityPlatform.Android;
+    private static bool SupportsXr(UnityGraphicsTarget target) => target.Platform is not UnityPlatform.IOS;
 
     private static string Or(IEnumerable<string> conditions)
     {

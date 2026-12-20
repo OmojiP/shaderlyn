@@ -84,7 +84,7 @@ internal sealed record ShaderlynConfiguration
     /// <summary>
     /// シェーダーをビルドするプラットフォーム (<c>unity: platforms</c>、<c>windows</c> / <c>macos</c> / <c>android</c> / <c>ios</c>)。指定が存在しない場合は空。
     /// </summary>
-    /// <remarks>指定が存在しなければ Windows だけ。</remarks>
+    /// <remarks>指定が存在しなければ、すべてのプラットフォーム。</remarks>
     public ImmutableArray<string> UnityPlatforms { get; init; } = [];
 
     /// <summary>

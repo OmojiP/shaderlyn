@@ -38,7 +38,7 @@ public sealed record UnityProjectSettings(
     /// <remarks>
     /// <para>
     /// グラフィックス API は、<c>m_BuildTargetGraphicsAPIs</c> に書かれたプラットフォーム (Windows・macOS・Android・iOS) ごとに読む。
-    /// どのプラットフォームを解析するかは <c>unity: platforms</c> で決める (既定は Windows だけ)。
+    /// どのプラットフォームを解析するかは <c>unity: platforms</c> で決める (既定はすべて)。
     /// ライトマップ・法線マップの符号化と tier の設定も読む (<see cref="UnityGraphicsSettings"/>)。
     /// </para>
     /// <para>

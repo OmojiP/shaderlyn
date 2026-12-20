@@ -165,7 +165,7 @@ Shaderlyn も `#ifdef SHADER_STAGE_FRAGMENT` の両方の分岐を検査し、`m
 ## プラットフォームと設定のマクロ
 
 Unity は、プラットフォーム・グラフィックス API・プロジェクトの設定によって、シェーダーに定義するマクロを変えます。
-Shaderlyn は、解析するプラットフォーム (`unity: platforms`、既定は Windows だけ) と API の組ごとに、次のマクロを定義します。
+Shaderlyn は、解析するプラットフォーム (`unity: platforms`、既定はすべて) と API の組ごとに、次のマクロを定義します。
 組が 2 つ以上ある場合は、どの組の分岐も検査します。
 
 ```yaml
@@ -204,7 +204,8 @@ unity:
 - tier によって値が変わるマクロ (モバイルの BRDF の品質など) は、どの tier の分岐も検査します。
   BRDF の品質以外のマクロは、tier の設定にない組み合わせ (tier 1 の品質と tier 2 の機能など) も検査します。
   別の tier の設定でも誤りがないかを確認できますが、tier の設定どうしの関係を前提にしたコードでは誤検出になることがあります
-- XR の方式 (`STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON`) は、Windows と Android の構成でだけ有効にします (macOS と iOS には XR のランタイムが存在しません)
+- XR の方式 (`STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON`) は、Windows・macOS・Android の構成でだけ有効にします。
+  Unity 6.3 で XR を有効にしてビルドすると、Windows と macOS では XR の構成が作られ、iOS (ARKit) では作られませんでした
 - 読み込んだプラットフォームと設定は `--env` に表示されます
 - この対応は、ShaderProbePack で 2022.3・2023.2・6.3・6.4・6.5・6.6 を測定して確認しています。
   2022.3〜6.4 のエディターは、ライトマップの符号化に作業中のプラットフォームの設定を使用しました。

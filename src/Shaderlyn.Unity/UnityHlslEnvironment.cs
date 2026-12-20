@@ -38,7 +38,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// <summary>サーフェスシェーダーに Unity が自動で取り込むヘッダ。</summary>
     private static readonly string[] SurfaceAutoIncludes = ["UnityCG.cginc", "Lighting.cginc"];
 
-    /// <summary>作った先頭のコード。同じヘッダの組には同じテキストを返し、字句解析の結果を使い回す。</summary>
+    /// <summary>Shaderlyn がシェーダーのコードの前に差し込む、自動で取り込むヘッダの #include。同じヘッダの組には同じテキストを返し、字句解析の結果を使い回す。</summary>
     private static readonly ConcurrentDictionary<string, SourceText> CgPreludes = new(StringComparer.Ordinal);
 
     /// <summary>関数名を第 1 引数に取る <c>#pragma</c>。</summary>
@@ -55,7 +55,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// <summary>単位ごとの、コンパイルするプラットフォームと API の組 (<see cref="GraphicsTargetsOf"/>)。</summary>
     private readonly ConditionalWeakTable<ShaderCompilationUnit, GraphicsTargetList> _graphicsTargets = [];
 
-    /// <summary>作った環境のマクロの先頭のコード。同じコードには同じテキストを返す。</summary>
+    /// <summary>Shaderlyn がシェーダーのコードの前に差し込む、環境のマクロを定義するコード。同じコードには同じテキストを返す。</summary>
     private static readonly ConcurrentDictionary<string, SourceText> EnvironmentPreludes = new(StringComparer.Ordinal);
 
     /// <summary>単位ごとの、構成で変わる環境のマクロの決め方 (<see cref="PrepareUnit"/> で決める)。</summary>
@@ -219,7 +219,7 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         return UnitEnvironment.Create(_options, targets, axes, compileTargets, userMacros);
     }
 
-    /// <summary>環境のマクロを定義する先頭のコードを作る。同じコードには同じテキストを返し、字句解析の結果を使い回す。</summary>
+    /// <summary>Shaderlyn がシェーダーのコードの前に差し込む、環境のマクロを定義するコードを作る。同じコードには同じテキストを返し、字句解析の結果を使い回す。</summary>
     /// <param name="text">コード。</param>
     /// <returns>テキスト。</returns>
     private static SourceText EnvironmentPrelude(string text)

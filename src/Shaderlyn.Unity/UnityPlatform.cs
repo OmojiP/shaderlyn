@@ -21,8 +21,11 @@ internal enum UnityPlatform
 /// <summary>プラットフォームの名前と、プラットフォームで決まる値。</summary>
 internal static class UnityPlatforms
 {
-    /// <summary>設定が存在しないときに対象とするプラットフォーム (Windows だけ)。</summary>
+    /// <summary><see cref="UnityOptions"/> の既定のプラットフォーム (Windows だけ。API は <see cref="UnityOptions.GraphicsApis"/> で決まる)。</summary>
     public static ImmutableArray<UnityPlatform> Default { get; } = [UnityPlatform.Windows];
+
+    /// <summary>すべてのプラットフォーム (設定ファイルに <c>platforms</c> が書かれていない場合に解析する)。</summary>
+    public static ImmutableArray<UnityPlatform> All { get; } = [UnityPlatform.Windows, UnityPlatform.MacOS, UnityPlatform.Android, UnityPlatform.IOS];
 
     /// <summary>設定に書く名前と、<c>ProjectSettings.asset</c> の <c>m_BuildTargetGraphicsAPIs</c> の名前。</summary>
     private static readonly ImmutableArray<(string Name, UnityPlatform Platform, string BuildTarget)> Names =

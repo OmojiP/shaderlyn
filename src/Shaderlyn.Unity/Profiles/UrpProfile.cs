@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Shaderlyn.Semantics;
+using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Unity.Profiles;
 
@@ -93,6 +94,11 @@ internal sealed class UrpProfile : IRenderPipelineProfile
     {
         ArgumentNullException.ThrowIfNull(compilation);
 
+        if (compilation.GetUnity() is { } unity && IsHdrpOnly(unity))
+        {
+            return false;
+        }
+
         bool matched = false;
 
         foreach (string path in compilation.AllIncludePaths)
@@ -115,5 +121,25 @@ internal sealed class UrpProfile : IRenderPipelineProfile
         }
 
         return matched;
+    }
+
+    /// <summary>SubShader の <c>RenderPipeline</c> のタグが HDRP だけを指定しているか。</summary>
+    /// <remarks>
+    /// SRP Core のヘッダだけを取り込む HDRP のシェーダー (<c>BlitCubeTextureFace.shader</c> など) は、取り込みのパスでは HDRP と判定できない。
+    /// URP の SubShader も持つシェーダー (Shader Graph が複数のパイプライン向けに書き出したものなど) は対象から外さない。
+    /// </remarks>
+    private static bool IsHdrpOnly(UnityShaderModel unity)
+    {
+        string[] pipelines =
+        [
+            .. unity.Tree.Root.DescendantNodesAndSelf()
+                .OfType<SubShaderSyntax>()
+                .SelectMany(s => s.Body.Statements.OfType<TagsBlockSyntax>())
+                .SelectMany(tags => tags.Tags)
+                .Where(tag => string.Equals(tag.Key, "RenderPipeline", StringComparison.OrdinalIgnoreCase))
+                .Select(tag => tag.Value.Trim()),
+        ];
+
+        return pipelines.Length > 0 && pipelines.All(p => string.Equals(p, "HDRenderPipeline", StringComparison.OrdinalIgnoreCase));
     }
 }

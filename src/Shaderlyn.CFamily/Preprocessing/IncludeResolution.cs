@@ -113,7 +113,7 @@ internal sealed class FileSystemIncludeResolver : IIncludeResolver
             : null;
     }
 
-    /// <summary>パスを絶対パスにする。できなければ (先頭のコードの仮の名前など) そのまま返す。</summary>
+    /// <summary>パスを絶対パスにする。できなければ (Shaderlyn がシェーダーのコードの前に差し込むコードの仮の名前など) そのまま返す。</summary>
     /// <param name="filePath">パス。</param>
     /// <returns>絶対パス。</returns>
     private static string ToFullPath(string filePath)

@@ -1147,8 +1147,8 @@ internal static class ShaderCompilationBuilder
     /// <param name="baseline">既定の構成で展開した結果。</param>
     /// <param name="options">展開に使った設定。</param>
     /// <param name="symbols">環境のマクロを変えるシンボル。</param>
-    /// <param name="basePrelude">もとの先頭のコード。後ろに続ける。</param>
-    /// <returns>先頭のコード。定義し分けられなければ <see langword="null"/>。</returns>
+    /// <param name="basePrelude">もとの、Shaderlyn がシェーダーのコードの前に差し込むマクロを定義するコード。後ろに続ける。</param>
+    /// <returns>Shaderlyn がシェーダーのコードの前に差し込むマクロを定義するコード。定義し分けられなければ <see langword="null"/>。</returns>
     /// <remarks>
     /// 値の降順に <c>#elif</c> を並べ、同時に有効な条件では最大値を選ぶ。
     /// 全シンボルを有効にした実際の値がこの規則に合わない場合は構成別に展開する。

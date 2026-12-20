@@ -85,7 +85,7 @@ internal static class SemanticsSetup
     /// <remarks>
     /// 設定ファイルの <c>unity:</c> の指定が勝つ。無ければ Unity プロジェクトの設定ファイルを読む。
     /// それも無ければ、バージョンは不明 (どのバージョンの結果も並べる)、API は DX11 と DX12、Backend は FXC。
-    /// プラットフォームは設定ファイルの <c>platforms</c> (既定は Windows だけ)。Windows 以外の API は、設定ファイル、プロジェクト、Unity の既定の順に決める。
+    /// プラットフォームは設定ファイルの <c>platforms</c> (既定はすべて)。Windows 以外の API は、設定ファイル、プロジェクト、Unity の既定の順に決める。
     /// <c>--define</c> / <c>defines</c> で <c>SHADER_API_D3D11</c> 以外の API のマクロを定義していれば、その API だけを解析する。
     /// </remarks>
     public static UnityCompilerSettings ResolveUnityCompilerSettings(EffectiveSettings settings)
@@ -141,7 +141,7 @@ internal static class SemanticsSetup
             .. configuration.UnityPlatforms.Select(name => UnityPlatforms.TryParse(name, out UnityPlatform platform) ? (UnityPlatform?)platform : null).OfType<UnityPlatform>(),
         ];
         string platformsSource = platforms.IsEmpty ? FromDefault : FromConfiguration;
-        platforms = platforms.IsEmpty ? UnityPlatforms.Default : platforms;
+        platforms = platforms.IsEmpty ? UnityPlatforms.All : platforms;
 
         // Windows 以外の API は、設定ファイル、プロジェクト、Unity の既定の順に決める。
         ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Builder platformApis = ImmutableDictionary.CreateBuilder<UnityPlatform, ImmutableArray<UnityGraphicsApi>>();
@@ -648,7 +648,7 @@ internal sealed record UnityCompilerSettings(
     string DxcBackendSource)
 {
     /// <summary>シェーダーをビルドするプラットフォーム。</summary>
-    public ImmutableArray<UnityPlatform> Platforms { get; init; } = UnityPlatforms.Default;
+    public ImmutableArray<UnityPlatform> Platforms { get; init; } = UnityPlatforms.All;
 
     /// <summary>プラットフォームを読んだ場所。</summary>
     public string PlatformsSource { get; init; } = "既定";
