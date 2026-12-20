@@ -54,24 +54,9 @@ public static class UnityVersions
     {
         band = null;
 
-        if (string.IsNullOrWhiteSpace(version))
+        if (!TryParse(version, out int major, out int minor))
         {
             return false;
-        }
-
-        string[] parts = version.Trim().Split('.');
-
-        if (parts.Length < 2
-            || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int major)
-            || !int.TryParse(LeadingDigits(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture, out int minor))
-        {
-            return false;
-        }
-
-        // Unity 6 は 6000.x と書かれる。
-        if (major == 6000)
-        {
-            major = 6;
         }
 
         band = major switch
@@ -89,6 +74,37 @@ public static class UnityVersions
         };
 
         return band is not null;
+    }
+
+    /// <summary>Unity 6 より前のバージョン (2017〜2023) か。</summary>
+    /// <param name="version">バージョン。</param>
+    /// <returns>読み取れて Unity 6 より前の場合は <see langword="true"/>。不明な場合は <see langword="false"/>。</returns>
+    internal static bool IsBeforeUnity6(string? version)
+        => TryParse(version, out int major, out _) && major >= 2017;
+
+    /// <summary>バージョンのメジャーとマイナーを読み取る。Unity 6 の 6000.x はメジャーを 6 にする。</summary>
+    /// <returns>読み取れた場合は <see langword="true"/>。</returns>
+    private static bool TryParse(string? version, out int major, out int minor)
+    {
+        major = 0;
+        minor = 0;
+
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return false;
+        }
+
+        string[] parts = version.Trim().Split('.');
+
+        if (parts.Length < 2
+            || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out major)
+            || !int.TryParse(LeadingDigits(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture, out minor))
+        {
+            return false;
+        }
+
+        major = major == 6000 ? 6 : major;
+        return true;
     }
 
     /// <summary>先頭の数字だけを取り出す (<c>0f1</c> → <c>0</c>)。</summary>

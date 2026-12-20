@@ -117,7 +117,6 @@ public static class ShaderSymbols
         IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> pragmas,
         EnvironmentAxes axes)
     {
-        ImmutableArray<string> apiMacros = axes.ApiMacros;
         List<VariantDeclaration> declarations = [];
         List<VariantGroup> groups = [];
         Dictionary<string, ShaderSyntaxToken> stages = new(StringComparer.Ordinal);
@@ -202,51 +201,27 @@ public static class ShaderSymbols
             }
         }
 
-        // 色空間・XR・API は、プロジェクトの設定で決まる。どの設定のプロジェクトでも使用されうるので、構成の軸にする。
+        // 色空間・XR・API などは、プロジェクトの設定で決まる。どの構成の分岐も検査するので、構成の軸にする (UnitEnvironment)。
         if (entry is not null)
         {
-            AddEnvironmentSymbol(ColorSpaceSymbol, entry);
+            bool raster = stages.ContainsKey("SHADER_STAGE_VERTEX") || stages.ContainsKey("SHADER_STAGE_FRAGMENT");
 
-            if (apiMacros.Length > 1)
+            foreach (EnvironmentAxis axis in axes.Rules.Where(a => raster || !a.RasterOnly))
             {
-                declarations.AddRange(apiMacros.Select(api =>
-                    new VariantDeclaration(api, VariantSymbolKind.Compiled, entry.GetLocation(), IsImplicit: true) { IsEnvironment = true }));
-                groups.Add(new VariantGroup([.. apiMacros], RequiresOne: true));
-            }
-
-            if (stages.ContainsKey("SHADER_STAGE_VERTEX") || stages.ContainsKey("SHADER_STAGE_FRAGMENT"))
-            {
-                // XR の方式は 1 つだけが有効になる。対応しない API・プラットフォームの構成では有効にならない (UnitEnvironment の組)。
-                if (axes.StereoInstancing)
+                switch (axis.Kind)
                 {
-                    AddEnvironmentSymbol(StereoInstancingSymbol, entry);
+                    case EnvironmentAxisKind.Optional:
+                        axis.Symbols.ToList().ForEach(symbol => AddEnvironmentSymbol(symbol, entry));
+                        break;
+                    case EnvironmentAxisKind.OneOf when axis.Symbols.Length > 1 && axis.Symbols.All(s => declarations.All(d => d.Name != s)):
+                        declarations.AddRange(axis.Symbols.Select(symbol =>
+                            new VariantDeclaration(symbol, VariantSymbolKind.Compiled, entry.GetLocation(), IsImplicit: true) { IsEnvironment = true }));
+                        groups.Add(new VariantGroup(axis.Symbols, RequiresOne: true));
+                        break;
+                    case EnvironmentAxisKind.Exclusive:
+                        AddExclusive(axis.Symbols[0], axis.Symbols.Skip(1));
+                        break;
                 }
-
-                if (axes.StereoMultiview)
-                {
-                    AddEnvironmentSymbol(StereoMultiviewSymbol, entry);
-                }
-
-                AddExclusive(StereoInstancingSymbol, [StereoMultiviewSymbol]);
-            }
-
-            // プラットフォーム・BRDF の品質など、どれか 1 つが必ず有効な環境のマクロの組 (UnitEnvironment)。
-            foreach (ImmutableArray<string> group in axes.RequiredGroups.Where(g => g.Length > 1 && g.All(s => declarations.All(d => d.Name != s))))
-            {
-                declarations.AddRange(group.Select(symbol =>
-                    new VariantDeclaration(symbol, VariantSymbolKind.Compiled, entry.GetLocation(), IsImplicit: true) { IsEnvironment = true }));
-                groups.Add(new VariantGroup(group, RequiresOne: true));
-            }
-
-            // SHADER_API_DX12・tier で変わるマクロ・UNITY_COMPILER_DXC (UnitEnvironment)。
-            foreach (string symbol in axes.OptionalSymbols)
-            {
-                AddEnvironmentSymbol(symbol, entry);
-            }
-
-            foreach ((string a, string b) in axes.ExclusivePairs)
-            {
-                AddExclusive(a, [b]);
             }
         }
 
@@ -277,7 +252,7 @@ public static class ShaderSymbols
 
     /// <summary>プロジェクトの色空間がガンマのときに Unity が定義するマクロ。</summary>
     /// <remarks>ラスタライズ・レイトレーシング・コンピュートのどのシェーダーでも定義される (6.3・6.6 で確認)。</remarks>
-    private const string ColorSpaceSymbol = "UNITY_COLORSPACE_GAMMA";
+    internal const string ColorSpaceSymbol = "UNITY_COLORSPACE_GAMMA";
 
     /// <summary>XR のシングルパスインスタンシングで Unity が有効にするキーワード。</summary>
     /// <remarks>

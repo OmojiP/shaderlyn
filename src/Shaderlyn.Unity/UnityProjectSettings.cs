@@ -86,19 +86,13 @@ public sealed record UnityProjectSettings(
         };
     }
 
-    /// <summary><c>m_BuildTargetGraphicsAPIs</c> から Windows のスタンドアロン向けの API を読む。</summary>
+    /// <summary><c>m_BuildTargetGraphicsAPIs</c> から、プラットフォームごとの API を読む。</summary>
     /// <param name="lines">ファイルの行。</param>
-    /// <returns>API。無ければ空。</returns>
+    /// <returns>プラットフォームごとの API。書かれていないプラットフォームは含まない。</returns>
     /// <remarks>
     /// <c>m_APIs</c> は 4 バイトずつのリトルエンディアンの番号を 16 進で並べたもの (<c>1200000002000000</c> = DX12, DX11)。
     /// Unity 6.6 は末尾に <c>i</c> が付く。
     /// </remarks>
-    internal static ImmutableArray<UnityGraphicsApi> ReadWindowsGraphicsApis(string[] lines)
-        => ReadPlatformGraphicsApis(lines).TryGetValue(UnityPlatform.Windows, out ImmutableArray<UnityGraphicsApi> apis) ? apis : [];
-
-    /// <summary><c>m_BuildTargetGraphicsAPIs</c> から、プラットフォームごとの API を読む。</summary>
-    /// <param name="lines">ファイルの行。</param>
-    /// <returns>プラットフォームごとの API。書かれていないプラットフォームは含まない。</returns>
     internal static ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>> ReadPlatformGraphicsApis(string[] lines)
     {
         ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Builder result = ImmutableDictionary.CreateBuilder<UnityPlatform, ImmutableArray<UnityGraphicsApi>>();

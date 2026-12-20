@@ -159,7 +159,7 @@ Shaderlyn も `#ifdef SHADER_STAGE_FRAGMENT` の両方の分岐を検査し、`m
 色空間がガンマのときの `UNITY_COLORSPACE_GAMMA` と、XR の `STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON` も、両方の分岐を検査します。
 プロジェクトのグラフィックス API が 2 つ以上ある場合は、`SHADER_API_*` の分岐も API ごとに検査します。
 `UNITY_COMPILER_DXC` は、DXC でコンパイルされる構成で定義します ([シェーダーのコンパイラ](#シェーダーのコンパイラ))。
-`--define` で `SHADER_API_VULKAN` などを定義した場合は、その API だけを解析します。
+`--define` で `SHADER_API_VULKAN` や `UNITY_PLATFORM_ANDROID`・`SHADER_API_MOBILE` などを定義した場合は、その API やプラットフォームの組だけを解析します。
 詳しくは [条件付きコンパイル](../conditional-compilation.md#31-条件式を解析する) を参照してください。
 
 ## プラットフォームと設定のマクロ
@@ -206,7 +206,7 @@ unity:
   別の tier の設定でも誤りがないかを確認できますが、tier の設定どうしの関係を前提にしたコードでは誤検出になることがあります
 - XR の方式 (`STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON`) は、Windows と Android の構成でだけ有効にします (macOS と iOS には XR のランタイムが存在しません)
 - 読み込んだプラットフォームと設定は `--env` に表示されます
-- この対応は、ShaderProbePack で 2022.3・6.3・6.5・6.6 を測定して確認しています。
+- この対応は、ShaderProbePack で 2022.3・2023.2・6.3・6.4・6.5・6.6 を測定して確認しています。
   2022.3〜6.4 のエディターは、ライトマップの符号化に作業中のプラットフォームの設定を使用しました。
   ビルドでは対象のプラットフォームに切り替えてコンパイルするので、Shaderlyn はプラットフォームごとの設定を使用します
 

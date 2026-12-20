@@ -100,8 +100,7 @@ public sealed record UnityOptions
 
             foreach (UnityGraphicsApi api in apis.Distinct())
             {
-                UnityPlatform actual = platform == UnityPlatform.Windows && api == UnityGraphicsApi.Metal ? UnityPlatform.MacOS : platform;
-                UnityGraphicsTarget target = new(actual, api);
+                UnityGraphicsTarget target = UnityGraphicsTarget.Of(platform, api);
 
                 if (!targets.Contains(target))
                 {

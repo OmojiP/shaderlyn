@@ -51,7 +51,7 @@ public sealed class UnityCompilerSelectionTests
             "    m_Automatic: 1",
         ];
 
-        Assert.Equal(new[] { UnityGraphicsApi.Direct3D12, UnityGraphicsApi.Direct3D11 }, UnityProjectSettings.ReadWindowsGraphicsApis(lines).ToArray());
+        Assert.Equal(new[] { UnityGraphicsApi.Direct3D12, UnityGraphicsApi.Direct3D11 }, UnityProjectSettings.ReadPlatformGraphicsApis(lines)[UnityPlatform.Windows].ToArray());
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class UnityCompilerSelectionTests
     {
         string[] lines = ["  - m_BuildTarget: WindowsStandaloneSupport", "    m_APIs: 12000000i"];
 
-        Assert.Equal(new[] { UnityGraphicsApi.Direct3D12 }, UnityProjectSettings.ReadWindowsGraphicsApis(lines).ToArray());
+        Assert.Equal(new[] { UnityGraphicsApi.Direct3D12 }, UnityProjectSettings.ReadPlatformGraphicsApis(lines)[UnityPlatform.Windows].ToArray());
     }
 
     [Fact]

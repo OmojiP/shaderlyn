@@ -93,9 +93,32 @@ internal static class UnityPlatforms
     /// <param name="platform">プラットフォーム。</param>
     /// <returns>モバイルの場合は <see langword="true"/>。</returns>
     internal static bool IsMobile(UnityPlatform platform) => platform is UnityPlatform.Android or UnityPlatform.IOS;
+
+    /// <summary>プラットフォームを指定するマクロ (<c>UNITY_PLATFORM_*</c> と <c>SHADER_API_DESKTOP</c>・<c>SHADER_API_MOBILE</c>) の名前。</summary>
+    internal static ImmutableArray<string> SelectorMacros { get; } =
+        ["UNITY_PLATFORM_WINDOWS", "UNITY_PLATFORM_OSX", "UNITY_PLATFORM_ANDROID", "UNITY_PLATFORM_IOS", "SHADER_API_DESKTOP", "SHADER_API_MOBILE"];
+
+    /// <summary>プラットフォームを指定するマクロが、そのプラットフォームに当てはまるか。</summary>
+    /// <param name="macro">マクロの名前 (<see cref="SelectorMacros"/> のどれか)。</param>
+    /// <param name="platform">プラットフォーム。</param>
+    /// <returns>当てはまる場合は <see langword="true"/>。</returns>
+    internal static bool Matches(string macro, UnityPlatform platform) => macro switch
+    {
+        "SHADER_API_MOBILE" => IsMobile(platform),
+        "SHADER_API_DESKTOP" => !IsMobile(platform),
+        _ => MacroOf(platform) == macro,
+    };
 }
 
 /// <summary>シェーダーをコンパイルするプラットフォームと API の組 1 つ。</summary>
 /// <param name="Platform">プラットフォーム。</param>
 /// <param name="Api">グラフィックス API。</param>
-internal sealed record UnityGraphicsTarget(UnityPlatform Platform, UnityGraphicsApi Api);
+internal sealed record UnityGraphicsTarget(UnityPlatform Platform, UnityGraphicsApi Api)
+{
+    /// <summary>プラットフォームと API の組を作る。Windows の Metal は macOS の組にする。</summary>
+    /// <param name="platform">プラットフォーム。</param>
+    /// <param name="api">グラフィックス API。</param>
+    /// <returns>組。</returns>
+    public static UnityGraphicsTarget Of(UnityPlatform platform, UnityGraphicsApi api)
+        => new(platform == UnityPlatform.Windows && api == UnityGraphicsApi.Metal ? UnityPlatform.MacOS : platform, api);
+}

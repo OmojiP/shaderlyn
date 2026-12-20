@@ -5,23 +5,36 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>構成の軸にする環境のシンボル (<see cref="ShaderSymbols"/> が構成の空間に加える)。</summary>
-/// <param name="ApiMacros">コンパイルする API のマクロ。2 つ以上の場合は、どれか 1 つが必ず有効な組にする。</param>
-/// <param name="RequiredGroups">どれか 1 つが必ず有効な、ほかの組 (プラットフォームのマクロ、BRDF の品質のマクロ)。</param>
-/// <param name="OptionalSymbols">有効にも無効にもなるシンボル (<c>SHADER_API_DX12</c>・tier で変わるマクロ・<c>UNITY_COMPILER_DXC</c>)。</param>
-/// <param name="ExclusivePairs">同時には有効にならないシンボルの組。</param>
-/// <param name="StereoInstancing">XR のシングルパスインスタンシング (<c>STEREO_INSTANCING_ON</c>) を、頂点とフラグメントのコードで軸にするか。</param>
-/// <param name="StereoMultiview">XR のマルチビュー (<c>STEREO_MULTIVIEW_ON</c>) を、頂点とフラグメントのコードで軸にするか。</param>
-internal sealed record EnvironmentAxes(
-    ImmutableArray<string> ApiMacros,
-    ImmutableArray<ImmutableArray<string>> RequiredGroups,
-    ImmutableArray<string> OptionalSymbols,
-    ImmutableArray<(string A, string B)> ExclusivePairs,
-    bool StereoInstancing,
-    bool StereoMultiview)
+/// <summary>環境のシンボルの決まりの種類。</summary>
+internal enum EnvironmentAxisKind
+{
+    /// <summary>それぞれ有効にも無効にもなる。</summary>
+    Optional,
+
+    /// <summary>どれか 1 つが必ず有効になる。</summary>
+    OneOf,
+
+    /// <summary>2 つが同時には有効にならない。</summary>
+    Exclusive,
+}
+
+/// <summary>構成の軸にする環境のシンボルの決まり。</summary>
+/// <param name="Symbols">シンボル。</param>
+/// <param name="Kind">決まりの種類。</param>
+/// <param name="RasterOnly">頂点かフラグメントのステージがあるコードだけに加えるか (XR)。</param>
+internal sealed record EnvironmentAxis(ImmutableArray<string> Symbols, EnvironmentAxisKind Kind, bool RasterOnly = false);
+
+/// <summary>構成の軸にする環境のシンボル (<see cref="ShaderSymbols"/> が、エントリポイントの指定があるコードの構成の空間に順に加える)。</summary>
+/// <param name="Rules">決まり。</param>
+internal sealed record EnvironmentAxes(ImmutableArray<EnvironmentAxis> Rules)
 {
     /// <summary>API の指定が存在しないときの軸 (Windows の DX11 と DX12 だけ。API は軸にしない)。</summary>
-    public static EnvironmentAxes Default { get; } = new([UnityGraphicsApis.D3D11Macro], [], [], [], StereoInstancing: true, StereoMultiview: false);
+    public static EnvironmentAxes Default { get; } = new(
+    [
+        new([ShaderSymbols.ColorSpaceSymbol], EnvironmentAxisKind.Optional),
+        new([ShaderSymbols.StereoInstancingSymbol], EnvironmentAxisKind.Optional, RasterOnly: true),
+        new([ShaderSymbols.StereoInstancingSymbol, ShaderSymbols.StereoMultiviewSymbol], EnvironmentAxisKind.Exclusive, RasterOnly: true),
+    ]);
 }
 
 /// <summary>単位の構成の軸と、構成ごとに変わる環境のマクロ (API・プラットフォーム・設定・コンパイラで決まるもの)。</summary>
@@ -286,7 +299,29 @@ internal sealed class UnitEnvironment
         Restrict(ShaderSymbols.StereoInstancingSymbol, stereoInstancing);
         Restrict(ShaderSymbols.StereoMultiviewSymbol, stereoMultiview);
 
-        Axes = new EnvironmentAxes([.. apiMacros], [.. requiredGroups], [.. optional], [.. pairs.Distinct()], stereoInstancing.Length > 0, stereoMultiview.Length > 0);
+        // 構成の空間に加える順は、宣言の順 (シンボルを調べる順) になる。
+        List<EnvironmentAxis> rules = [new([ShaderSymbols.ColorSpaceSymbol], EnvironmentAxisKind.Optional)];
+
+        if (_apiAxis)
+        {
+            rules.Add(new([.. apiMacros], EnvironmentAxisKind.OneOf));
+        }
+
+        if (stereoInstancing.Length > 0)
+        {
+            rules.Add(new([ShaderSymbols.StereoInstancingSymbol], EnvironmentAxisKind.Optional, RasterOnly: true));
+        }
+
+        if (stereoMultiview.Length > 0)
+        {
+            rules.Add(new([ShaderSymbols.StereoMultiviewSymbol], EnvironmentAxisKind.Optional, RasterOnly: true));
+        }
+
+        rules.Add(new([ShaderSymbols.StereoInstancingSymbol, ShaderSymbols.StereoMultiviewSymbol], EnvironmentAxisKind.Exclusive, RasterOnly: true));
+        rules.AddRange(requiredGroups.Select(group => new EnvironmentAxis(group, EnvironmentAxisKind.OneOf)));
+        rules.AddRange(optional.Select(symbol => new EnvironmentAxis([symbol], EnvironmentAxisKind.Optional)));
+        rules.AddRange(pairs.Distinct().Select(pair => new EnvironmentAxis([pair.Item1, pair.Item2], EnvironmentAxisKind.Exclusive)));
+        Axes = new EnvironmentAxes([.. rules]);
         BaseMacros = baseMacros.ToImmutable();
 
         StringBuilder prelude = new();
@@ -368,20 +403,7 @@ internal sealed class UnitEnvironment
     /// <returns>式。条件が存在しなければ空。</returns>
     private string ConditionText(HlslCompileTarget target)
     {
-        List<string> parts = [];
-
-        if (UnityGraphicsApis.TryParse(target.Platform, out UnityGraphicsApi api))
-        {
-            if (_apiAxis)
-            {
-                parts.Add($"defined({UnityGraphicsApis.MacroOf(api)})");
-            }
-
-            if (Dx12Part(api) is { } dx12)
-            {
-                parts.Add(dx12 ? $"defined({UnityGraphicsApis.Dx12Macro})" : $"!defined({UnityGraphicsApis.Dx12Macro})");
-            }
-        }
+        List<string> parts = UnityGraphicsApis.TryParse(target.Platform, out UnityGraphicsApi api) ? ApiParts(api) : [];
 
         if (!target.WhenAnySymbol.IsDefaultOrEmpty)
         {
@@ -396,17 +418,7 @@ internal sealed class UnitEnvironment
     /// <returns>式。条件が無ければ <c>1</c>。</returns>
     private string Identity(UnityGraphicsTarget target)
     {
-        List<string> parts = [];
-
-        if (_apiAxis)
-        {
-            parts.Add($"defined({UnityGraphicsApis.MacroOf(target.Api)})");
-        }
-
-        if (Dx12Part(target.Api) is { } dx12)
-        {
-            parts.Add(dx12 ? $"defined({UnityGraphicsApis.Dx12Macro})" : $"!defined({UnityGraphicsApis.Dx12Macro})");
-        }
+        List<string> parts = ApiParts(target.Api);
 
         if (_platformAxis)
         {
@@ -414,6 +426,24 @@ internal sealed class UnitEnvironment
         }
 
         return parts.Count == 0 ? "1" : string.Join(" && ", parts);
+    }
+
+    /// <summary>API を見分ける、軸のシンボルの条件を前処理の式の項で書く (<see cref="ApiCondition"/> と同じ条件)。</summary>
+    private List<string> ApiParts(UnityGraphicsApi api)
+    {
+        List<string> parts = [];
+
+        if (_apiAxis)
+        {
+            parts.Add($"defined({UnityGraphicsApis.MacroOf(api)})");
+        }
+
+        if (Dx12Part(api) is { } dx12)
+        {
+            parts.Add(dx12 ? $"defined({UnityGraphicsApis.Dx12Macro})" : $"!defined({UnityGraphicsApis.Dx12Macro})");
+        }
+
+        return parts;
     }
 
     private static bool SupportsXr(UnityGraphicsTarget target) => target.Platform is UnityPlatform.Windows or UnityPlatform.Android;

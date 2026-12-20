@@ -260,7 +260,7 @@ internal sealed record UnityGraphicsSettings
 
 /// <summary>プラットフォーム・API・設定から、Unity がシェーダーに定義するマクロを求める。</summary>
 /// <remarks>
-/// HLSLPROGRAM の頂点のステージで、2022.3・6.3・6.5・6.6 の CompileVariant を使用して測定した (ShaderProbePack の SETTINGS/ と RENDERERS/)。
+/// HLSLPROGRAM の頂点のステージで、2022.3・2023.2・6.3・6.4・6.5・6.6 の CompileVariant を使用して測定した (ShaderProbePack の SETTINGS/ と RENDERERS/)。
 /// 2022.3〜6.4 の CompileVariant は、ライトマップの符号化に作業中のプラットフォームの設定を使用した。ここではビルドと同じく、そのプラットフォームの設定を使用する。
 /// </remarks>
 internal static class UnityPlatformMacros
@@ -320,7 +320,7 @@ internal static class UnityPlatformMacros
         }
 
         // Unity 6 から。バージョンが不明な場合は、既定 (UNITY_VERSION) と同じく Unity 6 とみなす。
-        if (!metal && band is not (UnityVersionBand.Unity2022_3) && !IsUnity2023(editorVersion))
+        if (!metal && !UnityVersions.IsBeforeUnity6(editorVersion))
         {
             common.Add("UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH");
         }
@@ -379,7 +379,4 @@ internal static class UnityPlatformMacros
             macros.Add(name);
         }
     }
-
-    /// <summary>2023.x のバージョンか。</summary>
-    private static bool IsUnity2023(string? version) => version?.Trim().StartsWith("2023.", StringComparison.Ordinal) == true;
 }

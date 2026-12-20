@@ -58,6 +58,34 @@ public sealed class UnityPlatformSettingsTests
         Assert.Equal(reported, Reports(options, condition));
     }
 
+    /// <summary>バージョンで変わるマクロを、2022.3〜6.6 で測定したとおりに定義することを検証する。</summary>
+    [Theory]
+    [InlineData("2022.3.62f2", "android", "#ifdef UNITY_NO_FULL_STANDARD_SHADER", true)]
+    [InlineData("2023.2.22f1", "android", "#ifdef UNITY_NO_FULL_STANDARD_SHADER", false)]
+    [InlineData("2022.3.62f2", "windows", "#ifdef UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH", false)]
+    [InlineData("2023.2.22f1", "windows", "#ifdef UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH", false)]
+    [InlineData("6000.4.12f1", "windows", "#ifdef UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH", true)]
+    [InlineData("6000.4.12f1", "android", "#ifdef UNITY_NO_FULL_STANDARD_SHADER", false)]
+    public void バージョンで変わるマクロは測定に合わせる(string version, string platforms, string condition, bool reported)
+    {
+        Assert.Equal(reported, Reports(Options(platforms) with { EditorVersion = version }, condition));
+    }
+
+    /// <summary>定義済みのマクロで API やプラットフォームを指定した場合は、当てはまる組だけを解析することを検証する。</summary>
+    [Theory]
+    [InlineData("SHADER_API_VULKAN", "#ifdef SHADER_API_D3D11", false)]
+    [InlineData("SHADER_API_VULKAN", "#ifdef UNITY_PLATFORM_WINDOWS", true)]
+    [InlineData("-SHADER_API_D3D11,SHADER_API_METAL", "#ifdef UNITY_PLATFORM_OSX", true)]
+    [InlineData("-SHADER_API_D3D11,SHADER_API_METAL", "#ifdef UNITY_PLATFORM_WINDOWS", false)]
+    [InlineData("SHADER_API_MOBILE", "#ifdef SHADER_API_DESKTOP", false)]
+    [InlineData("SHADER_API_MOBILE", "#if defined(UNITY_PLATFORM_ANDROID) && defined(SHADER_API_VULKAN)", true)]
+    [InlineData("UNITY_PLATFORM_IOS", "#ifdef SHADER_API_METAL", true)]
+    [InlineData("UNITY_PLATFORM_IOS", "#ifdef SHADER_API_D3D11", false)]
+    public void 定義済みのマクロで組を絞る(string defines, string condition, bool reported)
+    {
+        Assert.Equal(reported, Reports(Options("windows"), condition, defines));
+    }
+
     /// <summary>DX12 だけの 6.6 のプロジェクトでは、<c>SHADER_API_DX12</c> をいつも定義することを検証する。</summary>
     [Fact]
     public void DX12だけならSHADER_API_DX12をいつも定義する()
@@ -241,10 +269,10 @@ public sealed class UnityPlatformSettingsTests
             Platforms = [.. platforms.Split(',').Select(name => UnityPlatforms.TryParse(name, out UnityPlatform platform) ? platform : throw new ArgumentException(name))],
         };
 
-    private static bool Reports(UnityOptions options, string condition)
-        => Analyze(options, condition, "return v.w;").Any(d => d.Id == "CF0312");
+    private static bool Reports(UnityOptions options, string condition, string? defines = null)
+        => Analyze(options, condition, "return v.w;", defines).Any(d => d.Id == "CF0312");
 
-    private static ImmutableArray<Diagnostic> Analyze(UnityOptions options, string condition, string statement)
+    private static ImmutableArray<Diagnostic> Analyze(UnityOptions options, string condition, string statement, string? defines = null)
     {
         string source = $$"""
             Shader "Test"
@@ -273,7 +301,15 @@ public sealed class UnityPlatformSettingsTests
             """;
 
         SourceText text = SourceText.From(source, Path.Combine("Assets", "Test.shader"));
-        ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), new SemanticsOptions(), options);
+        ImmutableDictionary<string, string> macros = UnityOptions.DefaultPredefinedMacros;
+
+        foreach (string define in (defines ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            macros = define.StartsWith('-') ? macros.Remove(define[1..]) : macros.SetItem(define, "1");
+        }
+
+        SemanticsOptions semantics = defines is null ? new SemanticsOptions() : new SemanticsOptions { PredefinedMacros = macros };
+        ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), semantics, options);
 
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }

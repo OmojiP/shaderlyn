@@ -172,9 +172,8 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// <param name="userMacros">環境のマクロを外した、利用者の定義済みマクロ。</param>
     /// <returns>環境。</returns>
     /// <remarks>
-    /// 既定のマクロ (<see cref="UnityOptions.DefaultPredefinedMacros"/>) の <c>SHADER_API_D3D11</c> が存在する場合だけ、環境のマクロを決める。
-    /// 利用者が <c>SHADER_API_VULKAN</c> などを定義していれば、その API の組だけを解析する。
-    /// <c>SHADER_API_D3D11</c> も存在しなければ、利用者の定義のまま (構成の軸も作らない)。
+    /// 利用者が既定 (<c>SHADER_API_D3D11</c>・<c>SHADER_API_DESKTOP</c>・<c>UNITY_PLATFORM_WINDOWS</c>) 以外の API やプラットフォームのマクロを定義した場合は、それに当てはまる組だけを解析する。
+    /// API のマクロが 1 つも定義されていない場合は、利用者の定義のまま解析する (構成の軸も作らない)。
     /// </remarks>
     private UnitEnvironment CreateEnvironment(
         ShaderCompilationUnit unit,
@@ -185,24 +184,38 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     {
         ImmutableArray<UnityGraphicsTarget> targets = GraphicsTargetsOf(unit);
 
-        if (!macros.ContainsKey(UnityGraphicsApis.D3D11Macro))
+        if (!UnityGraphicsApis.Macros.Any(macros.ContainsKey))
         {
             userMacros = macros;
-            UnityGraphicsTarget? defined = UnityGraphicsApis.Macros.Where(macros.ContainsKey).Select(m => targets.FirstOrDefault(t => UnityGraphicsApis.MacroOf(t.Api) == m)).FirstOrDefault(t => t is not null);
-            return UnitEnvironment.Create(_options, [defined ?? targets[0]], false, compileTargets, macros);
+            return UnitEnvironment.Create(_options, [targets[0]], false, compileTargets, macros);
         }
 
-        string[] definedApis = [.. UnityGraphicsApis.Macros.Where(m => m != UnityGraphicsApis.D3D11Macro && macros.ContainsKey(m))];
+        // 既定の D3D11 と Windows は、ほかの指定が存在する場合は指定として扱わない。
+        string[] apis = [.. UnityGraphicsApis.Macros.Where(macros.ContainsKey)];
+        apis = apis.Length > 1 ? [.. apis.Where(m => m != UnityGraphicsApis.D3D11Macro)] : apis;
+        string[] platforms = [.. UnityPlatforms.SelectorMacros.Where(macros.ContainsKey)];
+        platforms = platforms.Any(m => m is not ("UNITY_PLATFORM_WINDOWS" or "SHADER_API_DESKTOP"))
+            ? [.. platforms.Where(m => m is not ("UNITY_PLATFORM_WINDOWS" or "SHADER_API_DESKTOP"))]
+            : [];
+        bool narrowsApi = apis is not [UnityGraphicsApis.D3D11Macro];
 
-        if (definedApis.Length > 0)
+        bool Selected(UnityGraphicsTarget t)
+            => (!narrowsApi || apis.Contains(UnityGraphicsApis.MacroOf(t.Api))) && platforms.All(m => UnityPlatforms.Matches(m, t.Platform));
+
+        if (narrowsApi || platforms.Length > 0)
         {
-            UnityGraphicsTarget[] matching = [.. targets.Where(t => definedApis.Contains(UnityGraphicsApis.MacroOf(t.Api)))];
+            UnityGraphicsTarget[] matching = [.. targets.Where(Selected)];
+
+            // 設定にない組を指定した場合は、指定したプラットフォーム (なければ Windows) と API (なければそのプラットフォームの既定) の組を作る。
+            UnityPlatform platform = Enum.GetValues<UnityPlatform>().FirstOrDefault(p => platforms.Length > 0 && platforms.All(m => UnityPlatforms.Matches(m, p)));
             targets = matching.Length > 0
                 ? [.. matching]
-                : [.. definedApis.Select(m => UnityGraphicsApis.FromMacro(m) is { } api ? new UnityGraphicsTarget(api == UnityGraphicsApi.Metal ? UnityPlatform.MacOS : UnityPlatform.Windows, api) : null).OfType<UnityGraphicsTarget>()];
+                : narrowsApi
+                    ? [.. apis.Select(UnityGraphicsApis.FromMacro).OfType<UnityGraphicsApi>().Select(api => UnityGraphicsTarget.Of(platform, api))]
+                    : [.. UnityPlatforms.DefaultApis(platform).Select(api => UnityGraphicsTarget.Of(platform, api))];
         }
 
-        userMacros = macros.RemoveRange([.. UnityGraphicsApis.Macros, "SHADER_API_DESKTOP", UnityGraphicsApis.WindowsPlatformMacro]);
+        userMacros = macros.RemoveRange([.. UnityGraphicsApis.Macros, .. UnityPlatforms.SelectorMacros]);
         return UnitEnvironment.Create(_options, targets, axes, compileTargets, userMacros);
     }
 
