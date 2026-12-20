@@ -380,6 +380,6 @@ internal static class UnityPlatformMacros
         }
     }
 
-    /// <summary>2023.x か (Unity 6 より前で、2022.3 のまとまりに入らないもの)。</summary>
+    /// <summary>2023.x のバージョンか。</summary>
     private static bool IsUnity2023(string? version) => version?.Trim().StartsWith("2023.", StringComparison.Ordinal) == true;
 }
