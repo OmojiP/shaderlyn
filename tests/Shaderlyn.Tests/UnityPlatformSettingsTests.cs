@@ -262,6 +262,17 @@ public sealed class UnityPlatformSettingsTests
         }
     }
 
+    /// <summary>Unity が定義するマクロの表のすべてのマクロが、手引きの「プラットフォームと設定のマクロ」に書かれていることを検証する。</summary>
+    [Fact]
+    public void 定義するマクロはすべて手引きに書かれている()
+    {
+        string guide = File.ReadAllText(Path.Combine(TestPaths.RepositoryRoot(), "docs", "guide", "environments", "unity.md"));
+        int start = guide.IndexOf("## プラットフォームと設定のマクロ", StringComparison.Ordinal);
+        string section = guide[start..guide.IndexOf("\n## ", start + 1, StringComparison.Ordinal)];
+
+        Assert.Empty(UnityPlatformMacros.Names.Where(name => !section.Contains($"`{name}`", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>プロファイルを指定しない場合に、プロジェクトの manifest.json から HDRP のプロジェクトを判定することを検証する。</summary>
     [Theory]
     [InlineData("\"com.unity.render-pipelines.high-definition\": \"17.3.0\"", null, "hdrp")]

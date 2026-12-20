@@ -265,6 +265,47 @@ internal sealed record UnityGraphicsSettings
 /// </remarks>
 internal static class UnityPlatformMacros
 {
+    /// <summary>Unity が定義するマクロと、定義する条件の表 (測定した結果)。</summary>
+    /// <remarks>手引きの「プラットフォームと設定のマクロ」の表と一致することを、テストで確認する。</remarks>
+    private static readonly ImmutableArray<(string Name, Func<MacroContext, bool> When)> Rules =
+    [
+        .. UnityGraphicsApis.Macros.Select(name => (name, (Func<MacroContext, bool>)(c => UnityGraphicsApis.MacroOf(c.Api) == name))),
+        .. Enum.GetValues<UnityPlatform>().Select(p => (UnityPlatforms.MacroOf(p), (Func<MacroContext, bool>)(c => c.Platform == p))),
+        (UnityGraphicsApis.Dx12Macro, c => c.Api == UnityGraphicsApi.Direct3D12 && c.Band == UnityVersionBand.Unity6_6OrLater),
+        ("SHADER_API_MOBILE", c => c.Mobile),
+        ("SHADER_API_DESKTOP", c => !c.Mobile),
+        ("SHADER_API_GLES30", c => c.Platform == UnityPlatform.Android && c.Api == UnityGraphicsApi.OpenGLES3),
+        ("UNITY_ENABLE_REFLECTION_BUFFERS", _ => true),
+        ("UNITY_NO_RGBM", c => c.Mobile),
+        ("UNITY_NO_DXT5nm", c => c.Mobile && c.Settings.NormalMapEncodingOf(c.Platform) == UnityNormalMapEncoding.Xyz),
+        ("UNITY_ASTC_NORMALMAP_ENCODING", c => c.Mobile && c.Settings.NormalMapEncodingOf(c.Platform) == UnityNormalMapEncoding.Dxt5nm),
+        ("UNITY_NO_CUBEMAP_ARRAY", c => c.Platform == UnityPlatform.Android),
+        ("UNITY_FRAMEBUFFER_FETCH_AVAILABLE", c => c.Api == UnityGraphicsApi.Metal || (c.Platform == UnityPlatform.Android && c.Api == UnityGraphicsApi.OpenGLES3)),
+        ("UNITY_NEEDS_RENDERPASS_FBFETCH_FALLBACK", c => c.Platform == UnityPlatform.MacOS && c.Api == UnityGraphicsApi.Metal),
+        ("UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION", c => c.Platform == UnityPlatform.Android && c.Api == UnityGraphicsApi.Vulkan && c.Settings.VulkanPreTransform),
+
+        // Unity 6 から。バージョンが不明な場合は、既定 (UNITY_VERSION) と同じく Unity 6 とみなす。
+        ("UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH", c => c.Api != UnityGraphicsApi.Metal && !UnityVersions.IsBeforeUnity6(c.Version)),
+        ("UNITY_LIGHTMAP_DLDR_ENCODING", c => c.Lightmap == UnityLightmapEncoding.Low && c.Mobile),
+        ("UNITY_LIGHTMAP_RGBM_ENCODING", c => c.Lightmap == UnityLightmapEncoding.Normal || (c.Lightmap == UnityLightmapEncoding.Low && !c.Mobile)),
+        ("UNITY_LIGHTMAP_FULL_HDR", c => c.Lightmap == UnityLightmapEncoding.High),
+
+        // tier ごとの設定。
+        ("UNITY_PBS_USE_BRDF3", c => c.Tier.StandardShaderQuality == 0),
+        ("UNITY_PBS_USE_BRDF2", c => c.Tier.StandardShaderQuality == 1),
+        ("UNITY_PBS_USE_BRDF1", c => c.Tier.StandardShaderQuality >= 2),
+        ("UNITY_NO_FULL_STANDARD_SHADER", c => c.Tier.StandardShaderQuality == 0 && c.Platform == UnityPlatform.Android && c.Band == UnityVersionBand.Unity2022_3),
+        ("UNITY_NO_SCREENSPACE_SHADOWS", c => !c.Tier.CascadedShadowMaps),
+        ("UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS", c => c.Tier.DitherMaskForAlphaBlendedShadows),
+        ("UNITY_SPECCUBE_BOX_PROJECTION", c => c.Tier.ReflectionProbeBoxProjection),
+        ("UNITY_SPECCUBE_BLENDING", c => c.Tier.ReflectionProbeBlending),
+        ("UNITY_ENABLE_DETAIL_NORMALMAP", c => c.Tier.DetailNormalMap),
+        ("UNITY_LIGHT_PROBE_PROXY_VOLUME", c => c.Tier.EnableLppv),
+    ];
+
+    /// <summary>このクラスが定義しうるマクロの名前 (利用者の定義と区別するために使用する)。</summary>
+    public static ImmutableHashSet<string> Names { get; } = Rules.Select(r => r.Name).ToImmutableHashSet(StringComparer.Ordinal);
+
     /// <summary>その組の構成で Unity が定義するマクロを、tier ごとに返す。</summary>
     /// <param name="target">プラットフォームと API の組。</param>
     /// <param name="settings">プロジェクトの設定。</param>
@@ -272,111 +313,24 @@ internal static class UnityPlatformMacros
     /// <returns>tier 1〜3 のマクロ。</returns>
     public static ImmutableArray<ImmutableHashSet<string>> Of(UnityGraphicsTarget target, UnityGraphicsSettings settings, string? editorVersion)
     {
-        UnityPlatform platform = target.Platform;
-        bool mobile = UnityPlatforms.IsMobile(platform);
-        bool metal = target.Api == UnityGraphicsApi.Metal;
         UnityVersions.TryGetBand(editorVersion, out UnityVersionBand? band);
 
-        ImmutableHashSet<string>.Builder common = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
-        common.Add(UnityGraphicsApis.MacroOf(target.Api));
-        common.Add(UnityPlatforms.MacroOf(platform));
-        common.Add(mobile ? "SHADER_API_MOBILE" : "SHADER_API_DESKTOP");
-        common.Add("UNITY_ENABLE_REFLECTION_BUFFERS");
-
-        if (target.Api == UnityGraphicsApi.Direct3D12 && band == UnityVersionBand.Unity6_6OrLater)
+        return [.. settings.TiersOf(target.Platform).Select(tier =>
         {
-            common.Add(UnityGraphicsApis.Dx12Macro);
-        }
-
-        if (platform == UnityPlatform.Android && target.Api == UnityGraphicsApi.OpenGLES3)
-        {
-            common.Add("SHADER_API_GLES30");
-        }
-
-        if (mobile)
-        {
-            common.Add("UNITY_NO_RGBM");
-            common.Add(settings.NormalMapEncodingOf(platform) == UnityNormalMapEncoding.Xyz ? "UNITY_NO_DXT5nm" : "UNITY_ASTC_NORMALMAP_ENCODING");
-        }
-
-        if (platform == UnityPlatform.Android)
-        {
-            common.Add("UNITY_NO_CUBEMAP_ARRAY");
-        }
-
-        if (metal || (platform == UnityPlatform.Android && target.Api == UnityGraphicsApi.OpenGLES3))
-        {
-            common.Add("UNITY_FRAMEBUFFER_FETCH_AVAILABLE");
-        }
-
-        if (platform == UnityPlatform.MacOS && metal)
-        {
-            common.Add("UNITY_NEEDS_RENDERPASS_FBFETCH_FALLBACK");
-        }
-
-        if (platform == UnityPlatform.Android && target.Api == UnityGraphicsApi.Vulkan && settings.VulkanPreTransform)
-        {
-            common.Add("UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION");
-        }
-
-        // Unity 6 から。バージョンが不明な場合は、既定 (UNITY_VERSION) と同じく Unity 6 とみなす。
-        if (!metal && !UnityVersions.IsBeforeUnity6(editorVersion))
-        {
-            common.Add("UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH");
-        }
-
-        common.Add(settings.LightmapEncodingOf(platform) switch
-        {
-            UnityLightmapEncoding.Low => mobile ? "UNITY_LIGHTMAP_DLDR_ENCODING" : "UNITY_LIGHTMAP_RGBM_ENCODING",
-            UnityLightmapEncoding.Normal => "UNITY_LIGHTMAP_RGBM_ENCODING",
-            _ => "UNITY_LIGHTMAP_FULL_HDR",
-        });
-
-        ImmutableHashSet<string> shared = common.ToImmutable();
-
-        return [.. settings.TiersOf(platform).Select(tier =>
-        {
-            ImmutableHashSet<string>.Builder macros = shared.ToBuilder();
-            macros.Add(tier.StandardShaderQuality switch
-            {
-                0 => "UNITY_PBS_USE_BRDF3",
-                1 => "UNITY_PBS_USE_BRDF2",
-                _ => "UNITY_PBS_USE_BRDF1",
-            });
-
-            if (tier.StandardShaderQuality == 0 && platform == UnityPlatform.Android && band == UnityVersionBand.Unity2022_3)
-            {
-                macros.Add("UNITY_NO_FULL_STANDARD_SHADER");
-            }
-
-            AddIf(macros, !tier.CascadedShadowMaps, "UNITY_NO_SCREENSPACE_SHADOWS");
-            AddIf(macros, tier.DitherMaskForAlphaBlendedShadows, "UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS");
-            AddIf(macros, tier.ReflectionProbeBoxProjection, "UNITY_SPECCUBE_BOX_PROJECTION");
-            AddIf(macros, tier.ReflectionProbeBlending, "UNITY_SPECCUBE_BLENDING");
-            AddIf(macros, tier.DetailNormalMap, "UNITY_ENABLE_DETAIL_NORMALMAP");
-            AddIf(macros, tier.EnableLppv, "UNITY_LIGHT_PROBE_PROXY_VOLUME");
-            return macros.ToImmutable();
+            MacroContext context = new(target, settings, editorVersion, band, tier);
+            return Rules.Where(r => r.When(context)).Select(r => r.Name).ToImmutableHashSet(StringComparer.Ordinal);
         })];
     }
 
-    /// <summary>このクラスが定義しうるマクロの名前 (利用者の定義と区別するために使用する)。</summary>
-    public static ImmutableHashSet<string> Names { get; } = ImmutableHashSet.Create(
-        StringComparer.Ordinal,
-        "SHADER_API_D3D11", "SHADER_API_VULKAN", "SHADER_API_METAL", "SHADER_API_GLCORE", "SHADER_API_GLES3", UnityGraphicsApis.Dx12Macro,
-        "SHADER_API_GLES30", "SHADER_API_MOBILE", "SHADER_API_DESKTOP",
-        "UNITY_PLATFORM_WINDOWS", "UNITY_PLATFORM_OSX", "UNITY_PLATFORM_ANDROID", "UNITY_PLATFORM_IOS",
-        "UNITY_ENABLE_REFLECTION_BUFFERS", "UNITY_NO_RGBM", "UNITY_NO_DXT5nm", "UNITY_ASTC_NORMALMAP_ENCODING", "UNITY_NO_CUBEMAP_ARRAY",
-        "UNITY_FRAMEBUFFER_FETCH_AVAILABLE", "UNITY_NEEDS_RENDERPASS_FBFETCH_FALLBACK", "UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION",
-        "UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH", "UNITY_LIGHTMAP_DLDR_ENCODING", "UNITY_LIGHTMAP_RGBM_ENCODING", "UNITY_LIGHTMAP_FULL_HDR",
-        "UNITY_PBS_USE_BRDF1", "UNITY_PBS_USE_BRDF2", "UNITY_PBS_USE_BRDF3", "UNITY_NO_FULL_STANDARD_SHADER",
-        "UNITY_NO_SCREENSPACE_SHADOWS", "UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS", "UNITY_SPECCUBE_BOX_PROJECTION",
-        "UNITY_SPECCUBE_BLENDING", "UNITY_ENABLE_DETAIL_NORMALMAP", "UNITY_LIGHT_PROBE_PROXY_VOLUME");
-
-    private static void AddIf(ImmutableHashSet<string>.Builder macros, bool condition, string name)
+    /// <summary>マクロの条件に渡す、組・設定・バージョン・tier。</summary>
+    private sealed record MacroContext(UnityGraphicsTarget Target, UnityGraphicsSettings Settings, string? Version, UnityVersionBand? Band, UnityTierSettings Tier)
     {
-        if (condition)
-        {
-            macros.Add(name);
-        }
+        public UnityPlatform Platform => Target.Platform;
+
+        public UnityGraphicsApi Api => Target.Api;
+
+        public bool Mobile => UnityPlatforms.IsMobile(Target.Platform);
+
+        public UnityLightmapEncoding Lightmap => Settings.LightmapEncodingOf(Target.Platform);
     }
 }
