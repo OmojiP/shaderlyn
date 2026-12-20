@@ -77,7 +77,7 @@ internal sealed record UnityGraphicsSettings
 
     /// <summary>そのプラットフォームのライトマップの符号化の品質。</summary>
     /// <param name="platform">プラットフォーム。</param>
-    /// <returns>品質。設定に存在しなければ、デスクトップは High、モバイルは Low (iOS で測定)。</returns>
+    /// <returns>品質。設定に存在しなければ、デスクトップは High、モバイルは Low。</returns>
     public UnityLightmapEncoding LightmapEncodingOf(UnityPlatform platform)
         => LightmapEncoding.TryGetValue(Group(platform), out UnityLightmapEncoding value)
             ? value
@@ -85,7 +85,7 @@ internal sealed record UnityGraphicsSettings
 
     /// <summary>そのプラットフォームの法線マップの符号化。</summary>
     /// <param name="platform">プラットフォーム。</param>
-    /// <returns>符号化。設定に存在しなければ、デスクトップは DXT5nm、モバイルは XYZ (iOS で測定)。</returns>
+    /// <returns>符号化。設定に存在しなければ、デスクトップは DXT5nm、モバイルは XYZ。</returns>
     public UnityNormalMapEncoding NormalMapEncodingOf(UnityPlatform platform)
         => NormalMapEncoding.TryGetValue(Group(platform), out UnityNormalMapEncoding value)
             ? value
