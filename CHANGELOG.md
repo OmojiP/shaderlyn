@@ -15,6 +15,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Unity: 設定ファイルの `unity: platforms` で、解析するプラットフォーム (`windows`・`macos`・`android`・`ios`。既定は `windows`) を選べるようにした。
   `graphics-apis` はプラットフォームごとにも書ける (`graphics-apis: { android: [vulkan] }`)。書かない場合はプロジェクトの設定、それも存在しない場合は Unity の既定の API を使用する。
   プラットフォームと API の組ごとに、`SHADER_API_MOBILE`・`UNITY_PLATFORM_ANDROID` などのマクロを定義する ([Unity](docs/guide/environments/unity.md#プラットフォームと設定のマクロ))
+- Unity: `defines` / `--define` で `SHADER_API_VULKAN` などの API や、`UNITY_PLATFORM_ANDROID`・`SHADER_API_MOBILE` などのプラットフォームのマクロを定義した場合は、
+  その組だけを解析し、その組の環境のマクロ (`UNITY_PLATFORM_OSX` など) を定義する。`SHADER_API_D3D11` を外したかどうかで扱いは変わらない
 - Unity: プロジェクトの設定 (ライトマップと法線マップの符号化、tier の設定、Vulkan の pretransform) で決まるマクロ (`UNITY_LIGHTMAP_FULL_HDR`・`UNITY_PBS_USE_BRDF1` など) を、
   `ProjectSettings.asset` と `GraphicsSettings.asset` から読み取って定義する。2022.3・2023.2・6.3・6.4・6.5・6.6 で測定した対応に合わせた。読み込んだ設定は `--env` に表示する
 - `#if _A` のように宣言したシンボルの名前をコードに書いた箇所を検査する。
