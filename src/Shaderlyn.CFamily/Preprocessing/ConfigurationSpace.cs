@@ -349,8 +349,8 @@ internal sealed class ConfigurationSpace
         CollectVariables(high, variables, visited);
     }
 
-    /// <summary>制約でつながったシンボルをまとめ、まとまりごとに制約の決定図を作る。</summary>
-    /// <remarks>まとまりのシンボルを続けて並べる。離すと、「ちょうど 1 つ」の制約の決定図がシンボルの数の指数で大きくなる。</remarks>
+    /// <summary>制約で互いに関係するシンボルどうしで制約の二分決定図を作り、関係しないシンボルは別の二分決定図にする。</summary>
+    /// <remarks>同じ二分決定図のシンボルは続けて並べる。離すと、「ちょうど 1 つ」の制約の二分決定図がシンボルの数の指数で大きくなる。</remarks>
     private void AddConstraints(SymbolConstraints constraints)
     {
         Dictionary<string, string> parents = new(StringComparer.Ordinal);

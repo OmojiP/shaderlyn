@@ -681,7 +681,7 @@ internal static class ConfigurationLoader
         /// <returns>バージョン。指定が無いか読めなければ <see langword="null"/>。</returns>
         /// <remarks>
         /// <c>6.3</c> / <c>6000.3.0f1</c> / <c>2022.3</c> のように、主番号と副番号が数字で始まるものを受け付ける。
-        /// どのまとまりに当たるかは Unity の環境が決める。
+        /// どのバージョンの範囲に当たるかは Unity の環境が決める。
         /// </remarks>
         private string? ReadUnityVersion(YamlMapping? unity)
         {

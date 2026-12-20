@@ -142,7 +142,7 @@ internal static class FixWriter
         return builder.ToString();
     }
 
-    /// <summary>変わった行のまとまり。</summary>
+    /// <summary>変わった行の範囲。</summary>
     /// <param name="FirstLine">最初の行 (0 始まり)。</param>
     /// <param name="LastLine">最後の行 (0 始まり。この行を含む)。</param>
     /// <param name="OldLines">当てる前の行。</param>

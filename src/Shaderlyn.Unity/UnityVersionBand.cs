@@ -28,12 +28,12 @@ public enum UnityVersionBand
 /// <summary>Unity のバージョンの読み取り。</summary>
 public static class UnityVersions
 {
-    /// <summary>まとまりの一覧 (古い順)。</summary>
+    /// <summary>バージョンの範囲の一覧 (古い順)。</summary>
     public static IReadOnlyList<UnityVersionBand> AllBands { get; } =
         [UnityVersionBand.Unity2022_3, UnityVersionBand.Unity2023_2To6_3, UnityVersionBand.Unity6_4To6_5, UnityVersionBand.Unity6_6OrLater];
 
-    /// <summary>まとまりの画面に出す名前。</summary>
-    /// <param name="band">まとまり。</param>
+    /// <summary>バージョンの範囲の、画面に出す名前。</summary>
+    /// <param name="band">バージョンの範囲。</param>
     /// <returns>名前 (<c>Unity 6.4〜6.5</c> など)。</returns>
     public static string Describe(UnityVersionBand band) => band switch
     {
@@ -43,12 +43,12 @@ public static class UnityVersions
         _ => "Unity 6.6 以降",
     };
 
-    /// <summary>バージョンを読んで、まとまりを返す。</summary>
+    /// <summary>バージョンを読んで、バージョンの範囲を返す。</summary>
     /// <param name="version">
     /// バージョン。
     /// <c>ProjectVersion.txt</c> の書き方 (<c>6000.3.0f1</c> / <c>2022.3.62f2</c>) と、 短い書き方 (<c>6.3</c> / <c>2022.3</c>) を受け付ける。
     /// </param>
-    /// <param name="band">まとまり。</param>
+    /// <param name="band">バージョンの範囲。</param>
     /// <returns>読めたら <see langword="true"/>。</returns>
     public static bool TryGetBand(string? version, [NotNullWhen(true)] out UnityVersionBand? band)
     {

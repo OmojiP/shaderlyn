@@ -112,7 +112,7 @@ internal sealed class CompilerPragmaAnalyzer : SemanticRuleAnalyzer
     /// <summary><c>#pragma use_dxc</c> を検査する。</summary>
     /// <param name="name"><c>use_dxc</c> のトークン。</param>
     /// <param name="arguments">API の名前。</param>
-    /// <param name="band">Unity のバージョンのまとまり。分からなければ <see langword="null"/>。</param>
+    /// <param name="band">Unity のバージョンの範囲。分からなければ <see langword="null"/>。</param>
     /// <param name="dx11">対象の API に DX11 があるか。</param>
     /// <param name="report">報告する手続き。</param>
     private static void AnalyzeUseDxc(
@@ -186,7 +186,7 @@ internal sealed class CompilerPragmaAnalyzer : SemanticRuleAnalyzer
 
     /// <summary><c>#pragma require</c> を検査する。</summary>
     /// <param name="arguments">値 (<c>:</c> の後ろはキーワード)。</param>
-    /// <param name="band">Unity のバージョンのまとまり。分からなければ <see langword="null"/>。</param>
+    /// <param name="band">Unity のバージョンの範囲。分からなければ <see langword="null"/>。</param>
     /// <param name="dx11">対象の API に DX11 があるか。</param>
     /// <param name="report">報告する手続き。</param>
     /// <returns>キーワードの条件が無い、DXC が要る値のトークン。無ければ <see langword="null"/>。</returns>

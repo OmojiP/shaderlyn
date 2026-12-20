@@ -65,7 +65,7 @@ internal sealed class UnitEnvironment
     /// <remarks><c>HLSLSupport.cginc</c> は、この API でだけ <c>STEREO_MULTIVIEW_ON</c> からマルチビューを有効にする。</remarks>
     private static readonly ImmutableHashSet<string> StereoMultiviewApis = ["SHADER_API_GLCORE", "SHADER_API_GLES3", "SHADER_API_VULKAN"];
 
-    /// <summary><c>SHADER_TARGET</c> が 45 以上ならどの API でも、45 未満では Vulkan と Metal でだけ Unity が定義するマクロ (2022.3・6.3・6.6 で測定)。</summary>
+    /// <summary><c>SHADER_TARGET</c> が 45 以上ならどの API でも、45 未満では Vulkan と Metal (6.6 からは DX11・DX12 も) でだけ Unity が定義するマクロ (2022.3・6.3・6.6 で測定)。</summary>
     private static readonly string[] AvailableMacros = ["SHADER_AVAILABLE_COMPUTE", "SHADER_AVAILABLE_RANDOMWRITE", "SHADER_AVAILABLE_MSAATEX"];
 
     private readonly UnityGraphicsTarget[] _targets;
@@ -274,7 +274,13 @@ internal sealed class UnitEnvironment
 
         // SHADER_AVAILABLE_* は SHADER_TARGET と API で決まる。キーワードを添えた #pragma target は、SHADER_TARGET を構成ごとに変える (PrepareVariant)。
         string[] available = [.. AvailableMacros.Where(name => !userMacros.ContainsKey(name))];
-        UnityGraphicsTarget[] alwaysAvailable = [.. _targets.Where(t => t.Api is UnityGraphicsApi.Vulkan or UnityGraphicsApi.Metal)];
+        // Unity 6.6 からは、DX11・DX12 も SHADER_TARGET に関わらず定義する (新しく作ったプロジェクトで測定)。
+        bool d3dAlways = options.VersionBand == UnityVersionBand.Unity6_6OrLater;
+        UnityGraphicsTarget[] alwaysAvailable =
+        [
+            .. _targets.Where(t => t.Api is UnityGraphicsApi.Vulkan or UnityGraphicsApi.Metal
+                || (d3dAlways && t.Api is UnityGraphicsApi.Direct3D11 or UnityGraphicsApi.Direct3D12)),
+        ];
 
         if (alwaysAvailable.Length == _targets.Length)
         {

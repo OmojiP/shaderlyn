@@ -76,6 +76,31 @@ public sealed class UnityGraphicsApiAxisTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "CF0312");
     }
 
+    /// <summary>取り込んだファイルの <c>exclude_renderers</c> で外した API も、解析する構成から外すことを検証する。</summary>
+    /// <remarks>2023.2 以降は <c>#include_with_pragmas</c> で取り込んだファイルの指定だけが有効になる。</remarks>
+    [Theory]
+    [InlineData("#include_with_pragmas \"Renderers.hlsl\"", false)]
+    [InlineData("#include \"Renderers.hlsl\"", true)]
+    public void 取り込んだファイルのexclude_renderersで外したAPIは解析しない(string include, bool reported)
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            "dx12,vulkan", include, "#ifdef SHADER_API_VULKAN", "return v.w;",
+            new Dictionary<string, string> { ["Renderers.hlsl"] = "#pragma exclude_renderers vulkan\n" });
+
+        Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0312"));
+    }
+
+    /// <summary>Unity 6.6 からは、DX11・DX12 でも <c>SHADER_TARGET</c> に関わらず <c>SHADER_AVAILABLE_RANDOMWRITE</c> を定義することを検証する。</summary>
+    [Theory]
+    [InlineData("6.6", false)]
+    [InlineData("6.5", true)]
+    public void 六点六のDX12はSHADER_AVAILABLEをいつも定義する(string version, bool reported)
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze("dx12", "#pragma target 3.5", "#ifndef SHADER_AVAILABLE_RANDOMWRITE", "return v.w;", version: version);
+
+        Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0312"));
+    }
+
     /// <summary>API ごとのコンパイラで、その API の構成のコードを検査することを検証する。</summary>
     /// <remarks>6.3 の <c>use_dxc vulkan</c> は Vulkan だけを DXC にする。DX12 は FXC のままなので、<c>enum</c> を使用できない。</remarks>
     [Theory]
@@ -129,7 +154,13 @@ public sealed class UnityGraphicsApiAxisTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "CF0312");
     }
 
-    private static ImmutableArray<Diagnostic> Analyze(string apis, string pragma, string condition, string statement)
+    private static ImmutableArray<Diagnostic> Analyze(
+        string apis,
+        string pragma,
+        string condition,
+        string statement,
+        Dictionary<string, string>? includes = null,
+        string version = "6.3")
     {
         string source = $$"""
             Shader "Test"
@@ -160,12 +191,13 @@ public sealed class UnityGraphicsApiAxisTests
 
         UnityOptions options = new()
         {
-            EditorVersion = "6.3",
+            EditorVersion = version,
             GraphicsApis = [.. apis.Split(',').Select(name => UnityGraphicsApis.TryParse(name, out UnityGraphicsApi api) ? api : throw new ArgumentException(name))],
         };
 
         SourceText text = SourceText.From(source, Path.Combine("Assets", "Test.shader"));
-        ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), new SemanticsOptions(), options);
+        SemanticsOptions semantics = includes is null ? new SemanticsOptions() : new SemanticsOptions { IncludeResolver = new Shaderlyn.CFamily.Preprocessing.InMemoryIncludeResolver(includes) };
+        ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), semantics, options);
 
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }

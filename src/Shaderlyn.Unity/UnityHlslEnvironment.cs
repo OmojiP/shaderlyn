@@ -135,16 +135,18 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         // コンパイラはパス (コンピュートシェーダーはカーネル) と API ごとに決まる。
         // include ファイルを単体で読んだときは、どこから取り込まれるかで変わるので決めない。
         ImmutableArray<HlslCompileTarget> compileTargets = [];
+        UnityCompilerPragmas? included = null;
+        UnityCompilerPragmas? includedWithPragmas = null;
 
         if (IsCompiledShader(unit, filePath, out bool isCompute))
         {
-            compileTargets = UnityCompilerSelection.Select(
-                UnityCompilerPragmas.Read(tokens),
-                isCompute,
-                _options,
-                ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: false),
-                ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: true));
+            included = ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: false);
+            includedWithPragmas = ReadIncludedPragmas(tokens, options, filePath, withPragmasOnly: true);
+            compileTargets = UnityCompilerSelection.Select(UnityCompilerPragmas.Read(tokens), isCompute, _options, included, includedWithPragmas);
         }
+
+        // 取り込んだファイルの only_renderers / exclude_renderers も含めて、コンパイルする組を決める。
+        _graphicsTargets.AddOrUpdate(unit, new GraphicsTargetList(ReadGraphicsTargets(unit, included, includedWithPragmas)));
 
         // API・プラットフォーム・設定・コンパイラで変わる環境のマクロは、構成を切り替えるシンボルを条件にして定義する (UnitEnvironment)。
         UnitEnvironment environment = CreateEnvironment(unit, ShaderSymbols.HasEntryPoint(tokens), compileTargets, options.PredefinedMacros, out ImmutableDictionary<string, string> userMacros);
@@ -252,19 +254,33 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// すべて外していれば、設定の組のまま (どの API でも使用できないことは、コンパイル先で表す)。
     /// バージョンが不明なら、どのバージョンでも外している API だけを除く。
     /// </remarks>
+    /// <remarks>
+    /// 単位を準備したあと (<see cref="PrepareUnit"/>) は、取り込んだファイルの指定も含めた結果を返す。
+    /// 準備する前 (言語サーバーがシンボルだけを読み取る場合) は、コードブロックと共通コード片の指定だけで決める。
+    /// </remarks>
     private ImmutableArray<UnityGraphicsTarget> GraphicsTargetsOf(ShaderCompilationUnit unit)
-        => _graphicsTargets.GetValue(unit, u =>
-        {
-            UnityCompilerPragmas pragmas = UnityCompilerPragmas.Read(WithIncludeTokens(u, new ShaderLexer(u.Text).Lex(out _)));
-            ImmutableArray<UnityGraphicsTarget> configured = _options.Targets;
-            UnityGraphicsTarget[] compiled = [.. configured.Where(t => !Excluded(t.Api))];
+        => _graphicsTargets.TryGetValue(unit, out GraphicsTargetList? list) ? list.Targets : ReadGraphicsTargets(unit, null, null);
 
-            return new GraphicsTargetList(compiled.Length == 0 ? configured : [.. compiled]);
+    /// <summary>コンパイルする組を、コードブロック・共通コード片・取り込んだファイルの <c>only_renderers</c> / <c>exclude_renderers</c> から決める。</summary>
+    /// <param name="unit">対象の単位。</param>
+    /// <param name="included">取り込んだファイルの <c>#pragma</c> (2022.3 で有効)。読んでいなければ <see langword="null"/>。</param>
+    /// <param name="includedWithPragmas"><c>#include_with_pragmas</c> で取り込んだファイルの <c>#pragma</c> (2023.2 以降で有効)。読んでいなければ <see langword="null"/>。</param>
+    /// <returns>組。</returns>
+    private ImmutableArray<UnityGraphicsTarget> ReadGraphicsTargets(ShaderCompilationUnit unit, UnityCompilerPragmas? included, UnityCompilerPragmas? includedWithPragmas)
+    {
+        UnityCompilerPragmas pragmas = UnityCompilerPragmas.Read(WithIncludeTokens(unit, new ShaderLexer(unit.Text).Lex(out _)));
+        ImmutableArray<UnityGraphicsTarget> configured = _options.Targets;
+        UnityGraphicsTarget[] compiled = [.. configured.Where(t => !Excluded(t.Api))];
 
-            bool Excluded(UnityGraphicsApi api) => _options.VersionBand is { } band
-                ? pragmas.ExcludesRenderer(api, band) is not null
-                : UnityVersions.AllBands.All(b => pragmas.ExcludesRenderer(api, b) is not null);
-        }).Targets;
+        return compiled.Length == 0 ? configured : [.. compiled];
+
+        bool Excluded(UnityGraphicsApi api) => _options.VersionBand is { } band
+            ? ExcludedIn(api, band)
+            : UnityVersions.AllBands.All(b => ExcludedIn(api, b));
+
+        bool ExcludedIn(UnityGraphicsApi api, UnityVersionBand band)
+            => UnityCompilerSelection.Effective(pragmas, included, includedWithPragmas, band).ExcludesRenderer(api, band) is not null;
+    }
 
     /// <summary>コードブロックより先に読む共通コード片のトークンを、コードブロックのトークンの前に並べる。</summary>
     /// <param name="unit">対象の単位。</param>

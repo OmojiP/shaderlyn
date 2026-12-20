@@ -57,7 +57,7 @@ public sealed record UnityOptions
     /// <remarks>シェーダーのコンパイラの選び方がバージョンで変わる (<see cref="UnityCompilerSelection"/>)。 分からなければ、どのバージョンの結果も並べる。</remarks>
     public string? EditorVersion { get; init; }
 
-    /// <summary><see cref="EditorVersion"/> のまとまり。分からなければ <see langword="null"/>。</summary>
+    /// <summary><see cref="EditorVersion"/> が含まれるバージョンの範囲。分からなければ <see langword="null"/>。</summary>
     public UnityVersionBand? VersionBand => UnityVersions.TryGetBand(EditorVersion, out UnityVersionBand? band) ? band : null;
 
     /// <summary>Windows でシェーダーをコンパイルするグラフィックス API。既定は DX11 と DX12 (<see cref="UnityGraphicsApis.Default"/>)。</summary>

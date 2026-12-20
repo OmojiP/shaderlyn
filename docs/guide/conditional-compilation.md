@@ -217,12 +217,11 @@ Unity はコードブロックをステージごとにコンパイルし、そ�
 - 解析するプラットフォーム（[設定](configuration.md#unity) の `platforms`）に同じ API が 2 つ以上ある場合（Windows と Android の Vulkan など）は、`UNITY_PLATFORM_*` もプラットフォームごとの構成を解析します。
   `SHADER_API_MOBILE` やライトマップの符号化など、プラットフォーム・API・設定で決まるほかのマクロは、そのプラットフォームと API の構成で定義します（[プラットフォームと設定のマクロ](environments/unity.md#プラットフォームと設定のマクロ)）。
   tier によって変わるマクロ（モバイルの `UNITY_PBS_USE_BRDF2`・`UNITY_PBS_USE_BRDF3` など）は、定義された構成と定義されない構成の両方を解析します
-- `#pragma only_renderers` / `exclude_renderers` で外した API の構成は解析しません。API の構成のコードは、その API のコンパイラで検査します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）
+- `#pragma only_renderers` / `exclude_renderers` で外した API の構成は解析しません。取り込んだファイルの中の指定も含みます (2022.3 は `#include`、2023.2 以降は `#include_with_pragmas` で取り込んだファイル)。API の構成のコードは、その API のコンパイラで検査します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）
 - `UNITY_COMPILER_DXC` は、DXC でコンパイルされる構成で定義します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）。
   同じ構成が DXC と FXC の両方でコンパイルされる場合（バージョンが不明で、バージョンによってコンパイラが変わる場合など）は、定義された構成と定義されない構成の両方を解析します。
   `UNITY_COMPILER_HLSL` は定義しません（HLSLPROGRAM では Unity が定義しません。CGPROGRAM では `HLSLSupport.cginc` が定義します）
-- `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`SHADER_TARGET` が 45 以上の構成と、Vulkan・Metal の構成で定義します（Unity 2022.3・6.3・6.6 で確認）。
-  `SHADER_TARGET` が 45 未満の DX11・DX12 では、6.6 のプロジェクトによっては定義されましたが、解析では定義しません
+- `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`SHADER_TARGET` が 45 以上の構成と、Vulkan・Metal の構成で定義します。Unity 6.6 からは、DX11・DX12 の構成でも `SHADER_TARGET` に関係なく定義します（Unity 2022.3・6.3・6.6 で確認）。
 - 同じ名前を `multi_compile` などで宣言している場合は、その宣言に従います
 
 ### 3.2 両方の分岐を並べる（方法 A）
@@ -676,7 +675,7 @@ CLI から対象を変える手段はありません（`--keep-both-branches` �
 `Presence` は式のまま持ち、判定が必要になったときに、`ConfigurationSpace` が二分決定図（BDD）で正確に判定します。
 宣言の制約（同時に有効にならない組、どれか 1 つが必ず有効な組）も判定に含めるので、実在しない構成の分岐や定義は、どこにも現れません。
 
-- 制約でつながったシンボルのまとまりごとに決定図を作る。関係のないシンボルの制約で図が大きくならない
+- 制約 (同時に有効にならない、どれか 1 つが必ず有効) で互いに関係しないシンボルは、別々に計算する。関係のないシンボルの制約で判定が遅くならない
 - 報告やホバーに示す条件は、`ToCondition` が短い形にする。冗長な項の存在しない積和形を求め、書かれた条件と同じ集合であれば書かれた形を優先する
 - 値を持つシンボル（`QUALITY` が 0 / 1 / 2 をとる）は、`QUALITY==2` のような値ごとの名前で表し、ちょうど 1 つが有効という制約を加える
 

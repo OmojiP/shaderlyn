@@ -249,7 +249,7 @@ Unity の DXC は `sampler2D` / `tex2D` を受け付けます。Shaderlyn の判
 | `UNITY_DEVICE_SUPPORTS_INLINE_RAY_TRACING` が有効な構成 | FXC | DXC | DXC | DXC |
 | `UNITY_DEVICE_SUPPORTS_WAVE_*` が有効な構成 | コンピュートシェーダーだけ DXC | 同左 | 同左 | 同左 |
 | Shader Compiler Backend を DXC | ― | ― | ― | その API は DXC (`never_use_dxc` が優先される) |
-| `#pragma raytracing` のパス | DXC (未確認) | DXC | DXC | DXC |
+| `#pragma raytracing` のパス | DXC | DXC | DXC | DXC |
 | GLES3 | いつも FXC | DX12・Vulkan・Metal と同じ (`use_dxc gles3` も有効) | 同左 | `use_dxc` で DXC。DXC が必要な `require` とキーワードの構成はコンパイルされない |
 | OpenGL Core | いつも FXC | 同左 | 同左 | FXC。DXC が必要な `require` とキーワードの構成はコンパイルされない |
 

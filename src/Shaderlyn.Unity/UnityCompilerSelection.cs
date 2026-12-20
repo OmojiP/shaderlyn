@@ -117,7 +117,7 @@ public static class UnityCompilerSelection
             return [.. apis.SelectMany(api => Decide(Effective(pragmas, included, includedWithPragmas, known), isCompute, options, api, known))];
         }
 
-        // バージョンが分からなければ、まとまりごとに決めて並べる。同じ結果はまとめる。
+        // バージョンが分からなければ、バージョンの範囲ごとに決めて並べる。同じ結果はまとめる。
         ImmutableArray<HlslCompileTarget>.Builder merged = ImmutableArray.CreateBuilder<HlslCompileTarget>();
 
         foreach (UnityGraphicsApi api in apis)
@@ -152,13 +152,13 @@ public static class UnityCompilerSelection
         return merged.ToImmutable();
     }
 
-    /// <summary>そのまとまりで効く <c>#pragma</c>。</summary>
+    /// <summary>そのバージョンの範囲で効く <c>#pragma</c>。</summary>
     /// <param name="pragmas">コードブロックに直接書いたもの。</param>
     /// <param name="included">include ファイルの中のもの。2022.3 で効く。</param>
     /// <param name="includedWithPragmas"><c>#include_with_pragmas</c> で取り込んだファイルの中のもの。2023.2 以降で効く。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <returns>効くもの。</returns>
-    private static UnityCompilerPragmas Effective(
+    internal static UnityCompilerPragmas Effective(
         UnityCompilerPragmas pragmas,
         UnityCompilerPragmas? included,
         UnityCompilerPragmas? includedWithPragmas,
@@ -167,12 +167,12 @@ public static class UnityCompilerSelection
             ? included is null ? pragmas : pragmas.WithIncluded(included)
             : includedWithPragmas is null ? pragmas : pragmas.WithIncludedRenderers(includedWithPragmas);
 
-    /// <summary>1 つの API と 1 つのまとまりでのコンパイル先を決める。</summary>
+    /// <summary>1 つの API と 1 つのバージョンの範囲でのコンパイル先を決める。</summary>
     /// <param name="pragmas">読み取った <c>#pragma</c>。</param>
     /// <param name="isCompute">コンピュートシェーダーか。</param>
     /// <param name="options">Unity の環境の設定。</param>
     /// <param name="api">API。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <returns>コンパイル先。</returns>
     private static IEnumerable<HlslCompileTarget> Decide(
         UnityCompilerPragmas pragmas,
@@ -196,7 +196,7 @@ public static class UnityCompilerSelection
     /// <param name="isCompute">コンピュートシェーダーか。</param>
     /// <param name="options">Unity の環境の設定。</param>
     /// <param name="api">API。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <param name="platform">API の名前。</param>
     /// <returns>コンパイル先。</returns>
     private static IEnumerable<HlslCompileTarget> DecideCompiled(
@@ -442,15 +442,15 @@ public static class UnityCompilerSelection
            && a.WhenAnySymbol.SequenceEqual(b.WhenAnySymbol)
            && a.UnlessAnySymbol.SequenceEqual(b.UnlessAnySymbol);
 
-    /// <summary>理由にまとまりを添える。</summary>
+    /// <summary>理由にバージョンの範囲を添える。</summary>
     /// <param name="reason">理由。</param>
-    /// <param name="bands">まとまり。</param>
+    /// <param name="bands">バージョンの範囲。</param>
     /// <returns>添えた理由。</returns>
     private static string JoinReason(string? reason, string bands)
         => reason is null ? bands : $"{reason}、{bands}";
 
-    /// <summary>まとまりの並びを短く言う (<c>Unity 6.5 以前</c> など)。</summary>
-    /// <param name="bands">まとまり (古い順)。</param>
+    /// <summary>バージョンの範囲の並びを短く言う (<c>Unity 6.5 以前</c> など)。</summary>
+    /// <param name="bands">バージョンの範囲 (古い順)。</param>
     /// <returns>言葉。</returns>
     internal static string DescribeBands(IReadOnlyList<UnityVersionBand> bands)
     {
@@ -684,7 +684,7 @@ public sealed class UnityCompilerPragmas
 
     /// <summary><c>only_renderers</c> / <c>exclude_renderers</c> がその API を外しているかを判定する。</summary>
     /// <param name="api">API。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <returns>外していればその理由。外していなければ <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
@@ -713,7 +713,7 @@ public sealed class UnityCompilerPragmas
 
     /// <summary>Unity が <c>only_renderers</c> / <c>exclude_renderers</c> の名前として認識するか。</summary>
     /// <param name="name">名前。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <returns>認識するなら <see langword="true"/>。</returns>
     /// <remarks>認識しないと分かっている名前のほかは、コンソールなどの名前も含めて認識するとみなす。</remarks>
     private static bool IsRecognizedRenderer(string name, UnityVersionBand band) => name switch
@@ -727,7 +727,7 @@ public sealed class UnityCompilerPragmas
     /// <summary><c>only_renderers</c> / <c>exclude_renderers</c> の名前が、その API を指すか。</summary>
     /// <param name="name">名前。</param>
     /// <param name="api">API。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <returns>指すなら <see langword="true"/>。</returns>
     private static bool RendererIncludes(string name, UnityGraphicsApi api, UnityVersionBand band) => name switch
     {
@@ -746,7 +746,7 @@ public sealed class UnityCompilerPragmas
 
     /// <summary><c>#pragma use_dxc</c> がその API に効くか。</summary>
     /// <param name="api">API。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <returns>効くなら <see langword="true"/>。</returns>
     /// <remarks>
     /// <list type="bullet">
@@ -762,7 +762,7 @@ public sealed class UnityCompilerPragmas
 
     /// <summary><c>#pragma never_use_dxc</c> がその API に効くか。API の名前の読み方は <see cref="UseDxcApplies"/> と同じとみなす。</summary>
     /// <param name="api">API。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <returns>効くなら <see langword="true"/>。</returns>
     public bool NeverUseDxcApplies(UnityGraphicsApi api, UnityVersionBand band)
         => Applies(NeverUseDxcForAll, NeverUseDxcApis, api, band);
@@ -771,7 +771,7 @@ public sealed class UnityCompilerPragmas
     /// <param name="all">API の指定が無いものがあるか。</param>
     /// <param name="names">API の名前。</param>
     /// <param name="api">API。</param>
-    /// <param name="band">Unity のバージョンのまとまり。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
     /// <returns>効くなら <see langword="true"/>。</returns>
     private static bool Applies(bool all, ImmutableHashSet<string> names, UnityGraphicsApi api, UnityVersionBand band)
     {

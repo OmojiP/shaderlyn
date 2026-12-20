@@ -42,6 +42,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   - `SHADER_API_DX12` (Unity 6.6 の DX12)、`UNITY_PLATFORM_*`、`UNITY_COMPILER_DXC` (DXC でコンパイルされる構成)
 - Unity: `UNITY_COMPILER_HLSL` を既定で定義しないようにした。Unity は HLSLPROGRAM で定義しない (CGPROGRAM では `HLSLSupport.cginc` が定義する)
 - Unity: `#pragma raytracing` のパスを、DX12 の DXC でコンパイルされるものとして検査する
+- Unity: `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` を、`SHADER_TARGET` が 45 以上の構成と Vulkan・Metal の構成で定義する。
+  Unity 6.6 からは DX11・DX12 の構成でも `SHADER_TARGET` に関係なく定義する
 - Unity: ヘッダを取り込めない場合のための既定のマクロは、ヘッダが定義しない名前にだけ使用する。
   ヘッダが `#if !defined(…)` で確認してから定義するマクロ (`UNITY_VERTEX_INPUT_INSTANCE_ID` など) に既定の空の定義が残り、インスタンシングの構成で CF0312 と報告していた
 - HLSL の多重定義を、引数の変換の優先順位から選ぶ (`PositivePow(x, 2.2)` など)。FXC と DXC で約 870 通りの呼び出しを測定した結果に合わせた
@@ -54,6 +56,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 - Unity: プロファイルを指定しない場合に、プロジェクトの `Packages/manifest.json` に HDRP があり URP が存在しなければ `hdrp` にする。
   これまでは HDRP のプロジェクトでも `urp` になり、HDRP のヘッダを取り込まないシェーダーに URP の規則を当てはめていた
+- Unity: 取り込んだファイルの `#pragma only_renderers` / `exclude_renderers` で外した API の構成も解析しない
+  (2022.3 は `#include`、2023.2 以降は `#include_with_pragmas` で取り込んだファイル)。これまではコンパイラの判定だけに使用していた
 - URP0001〜URP0003: SubShader の `RenderPipeline` のタグが `HDRenderPipeline` だけのシェーダーには、URP の規則を適用しない。
   SRP Core のヘッダだけを取り込む HDRP のシェーダー (`BlitCubeTextureFace.shader` など) に、URP の規則を当てはめていた
 - FXC で、関数形式マクロの実引数の中のマクロを展開してから実引数を区切るようにした (FXC と同じ)
