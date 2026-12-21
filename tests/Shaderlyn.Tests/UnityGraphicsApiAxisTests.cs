@@ -90,13 +90,18 @@ public sealed class UnityGraphicsApiAxisTests
         Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0312"));
     }
 
-    /// <summary>Unity 6.6 からは、DX11・DX12 でも <c>SHADER_TARGET</c> に関わらず <c>SHADER_AVAILABLE_RANDOMWRITE</c> を定義することを検証する。</summary>
+    /// <summary>
+    /// Unity 6.6 からは、DX12 と、DX12 が FXC のときの DX11 で、<c>SHADER_TARGET</c> に関わらず <c>SHADER_AVAILABLE_RANDOMWRITE</c> を定義することを検証する。
+    /// </summary>
     [Theory]
-    [InlineData("6.6", false)]
-    [InlineData("6.5", true)]
-    public void 六点六のDX12はSHADER_AVAILABLEをいつも定義する(string version, bool reported)
+    [InlineData("6.6", "dx12", false, false)]
+    [InlineData("6.6", "dx11", false, false)]
+    [InlineData("6.6", "dx11", true, true)]
+    [InlineData("6.6", "dx12", true, false)]
+    [InlineData("6.5", "dx12", false, true)]
+    public void 六点六のDX12はSHADER_AVAILABLEをいつも定義する(string version, string api, bool dx12Dxc, bool reported)
     {
-        ImmutableArray<Diagnostic> diagnostics = Analyze("dx12", "#pragma target 3.5", "#ifndef SHADER_AVAILABLE_RANDOMWRITE", "return v.w;", version: version);
+        ImmutableArray<Diagnostic> diagnostics = Analyze(api, "#pragma target 3.5", "#ifndef SHADER_AVAILABLE_RANDOMWRITE", "return v.w;", version: version, dx12Dxc: dx12Dxc);
 
         Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0312"));
     }
@@ -173,7 +178,8 @@ public sealed class UnityGraphicsApiAxisTests
         string condition,
         string statement,
         Dictionary<string, string>? includes = null,
-        string version = "6.3")
+        string version = "6.3",
+        bool dx12Dxc = false)
     {
         string source = $$"""
             Shader "Test"
@@ -205,6 +211,7 @@ public sealed class UnityGraphicsApiAxisTests
         UnityOptions options = new()
         {
             EditorVersion = version,
+            DxcBackendApis = dx12Dxc ? [UnityGraphicsApi.Direct3D12] : [],
             GraphicsApis = [.. apis.Split(',').Select(name => UnityGraphicsApis.TryParse(name, out UnityGraphicsApi api) ? api : throw new ArgumentException(name))],
         };
 

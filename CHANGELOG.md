@@ -14,6 +14,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 - Unity: `#pragma target 4.6` / `5.0` のときも、`SHADER_TARGET` を 45 として定義する (Unity 2022.3〜6.6 で測定)。
   これまでは 46・50 と定義し、Unity がコンパイルしない `#if SHADER_TARGET >= 46` の中を検査していた
+- Unity: 6.6 でビルドプロファイルの DX12 のコンパイラを DXC にしたプロジェクトでは、DX11 の構成で `#pragma target` が 4.5 未満のとき、
+  `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` を定義しない (0.3.7 は定義していた。Unity 6.6 で測定)
 
 ## [0.3.7] - 2026-12-21
 
