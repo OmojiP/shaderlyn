@@ -138,8 +138,10 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0101", "interface IFoo\n{\n    enum E { A, B }\n}\n")]
     [InlineData("SG0101", "float4 main() : SV_Target\n{\n    float helper(int x) { return x; }\n    return 0;\n}\n")]
     // インターフェイスの適合の循環
-    [InlineData("SG0342", "interface IValue { float get(); }\nstruct BadImpl : IValue\n{\n    IValue child;\n    float get() { return 0; }\n}\n")]
-    [InlineData("SG0342", "interface IFoo { float a(); }\ninterface IBar { float b(); }\nstruct BarImpl : IBar { IFoo foo; float b() { return 0; } }\nstruct FooImpl : IFoo { IBar bar; float a() { return 0; } }\n")]
+    [InlineData("SG0342", "interface IValue { float get(); }\nstruct BadImpl : IValue\n{\n    IValue child;\n    float get() { return 0; }\n}\nIValue make() { BadImpl b; return b; }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { o[0] = make().get(); }\n")]
+    [InlineData("SG0342", "interface IFoo { float a(); }\ninterface IBar { float b(); }\nstruct BarImpl : IBar { IFoo foo; float b() { return 0; } }\nstruct FooImpl : IFoo { IBar bar; float a() { return 0; } }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { IFoo f = FooImpl(); IBar b = BarImpl(); o[0] = f.a() + b.b(); }\n")]
+    // ジェネリックの型の仮引数へ渡すと、動的なディスパッチの値に入る
+    [InlineData("SG0342", "interface IT { float t(float x); }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nfloat g<T : IT>(T v) { return v.t(1); }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { C c; o[0] = g(c); }\n")]
     // 資源を包めない型、属性と可視性の繰り返し
     [InlineData("SG0404", "StructuredBuffer<Texture2D> textures;\n")]
     [InlineData("SG0404", "float f(Optional<SamplerState> s) { return 0; }\n")]
@@ -572,6 +574,12 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("struct C { int v; [mutating] void set(int x) { v = x; } }\n[__NonCopyableType]\nstruct N { int v; [mutating] void set(int x) { v = x; } }\nint f(C c, inout N n) { c.set(1); n.set(2); return c.v + n.v; }\n")]
     // 循環しない適合: ポインターのフィールド、ほかのインターフェイスだけを持つ構造体
     [InlineData("interface INode { float get(); }\ninterface ILeaf { float v(); }\nstruct Node : INode { INode* next; ILeaf leaf; float get() { return 0; } }\nstruct Leaf : ILeaf { float x; float v() { return x; } }\n")]
+    // 循環する適合を使用しないもの (slangc は、エントリポイントから届くコードで使用する適合だけで値の大きさを決める):
+    // インターフェイスの値にしない、具体的な型のまま使用する、エントリポイントから届かない関数の中だけで使用する、エントリポイントが存在しない
+    [InlineData("interface IT { float t(float x); }\nstruct A : IT { float c; float t(float x) { return x + c; } }\nstruct C : IT { IT f0; IT f1; float t(float x) { return f0.t(f1.t(x)); } }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { IT a = A(); o[0] = a.t(1); }\n")]
+    [InlineData("interface IT { float t(float x); }\nstruct A : IT { float t(float x) { return x; } }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nIT make() { A a; return a; }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { C c; c.f0 = make(); o[0] = c.t(1); }\n")]
+    [InlineData("interface IT { float t(float x); }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nIT unused() { C c; return c; }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { o[0] = 1; }\n")]
+    [InlineData("interface IT { float t(float x); }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nIT make() { C c; return c; }\n")]
     // 形のそろった演算子: スカラーと 1 成分の値はどの形とも組める、import glsl の行列とベクトルの積
     [InlineData("float3 f(float3 a, float4 b, float1 one, float2x2 m)\n{\n    float3 c = a + b.xyz + one + 2.0;\n    c *= 0.5;\n    float2x2 n = m * m + 1.0;\n    return c + n[0].x;\n}\n")]
     [InlineData("import glsl;\nfloat2 f(float2 v, float2x2 m)\n{\n    return m * v;\n}\n")]

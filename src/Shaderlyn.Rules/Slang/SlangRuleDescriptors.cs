@@ -184,7 +184,8 @@ internal static class SlangRuleDescriptors
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "インターフェイスに適合する構造体のフィールドに、たどると同じインターフェイスへ戻るインターフェイス型の値があります。"
-            + "動的なディスパッチでは値の大きさが決まらないので、slangc はコンパイルの誤り (E41002・E41003) にします。",
+            + "動的なディスパッチでは値の大きさが決まらないので、slangc はコンパイルの誤り (E41002・E41003) にします。"
+            + "エントリポイントから届くコードで、その構造体の値をインターフェイスの型かジェネリックの型の仮引数へ渡している場合に報告します。",
         helpLinkUri: DocumentationLinks.For("SG0342"));
 
     /// <summary>アクセスできない宣言を使った。</summary>

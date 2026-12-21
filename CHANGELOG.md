@@ -16,6 +16,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   これまでは 46・50 と定義し、Unity がコンパイルしない `#if SHADER_TARGET >= 46` の中を検査していた
 - Unity: 6.6 でビルドプロファイルの DX12 のコンパイラを DXC にしたプロジェクトでは、DX11 の構成で `#pragma target` が 4.5 未満のとき、
   `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` を定義しない (0.3.7 は定義していた。Unity 6.6 で測定)
+- Slang: SG0342 (インターフェイスの適合の循環) を、slangc と同じく、エントリポイントから届くコードで使用される適合だけで判定する。
+  これまでは、宣言しただけで使用しない構造体 (アプリケーションから適合を指定するものなど) も報告していた
 
 ## [0.3.7] - 2026-12-21
 
