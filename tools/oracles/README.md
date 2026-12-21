@@ -102,7 +102,7 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | naga | 30.0.1 | crates.io の naga-cli (`cargo install naga-cli --locked`) |
 | Godot | 4.7.2-stable | [godotengine/godot のリリース](https://github.com/godotengine/godot/releases/tag/4.7.2-stable) |
 
-## コーパスでの結果 (2026-11-25)
+## コーパスでの結果 (2026-12-21)
 
 `tools/corpus/fetch.mjs` で取得したコーパスを、Release の CLI でコンパイラと比較した結果です。
 誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
@@ -115,8 +115,8 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | GLSL | glslang 16.6.0 | opengl-es-sdk-for-android・LearnOpenGL | 393 | 0 | 0 | 0 | — |
 | WGSL | naga 30.0.1 | 誤りの試験・naga・wgpu・webgpu-samples・Bevy | 565 | 248 | 0 | 0 | 14 |
 | Godot | Godot 4.7.2 | 誤りの例・godot-demo-projects・godot-shaders | 618 | 414 | 0 | 0 | 0 |
-| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 4 | 699 | 59 |
-| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 569 | 465 | 3 | 256 | 12 |
+| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 4 | 698 | 59 |
+| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 569 | 465 | 3 | 255 | 12 |
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 7 | 2 | 6 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 446 | 192 | 623 | 551 | 289 |
 

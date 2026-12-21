@@ -195,9 +195,11 @@ internal sealed partial class ShaderPreprocessor
     }
 
     /// <summary>どの構成も通らない分岐を読み飛ばす。現れた名前は、未使用などの誤った報告を防ぐために記録する。</summary>
+    /// <remarks>コンパイラは読み飛ばす分岐の中の指令の並びも検査するので、入れ子の <c>#else</c> の重複などは有効な分岐と同じく報告する。</remarks>
     private void SkipBranch(SourceReader reader, ConditionalChain chain, ShaderSyntaxToken directive)
     {
-        int depth = 0;
+        // 読み飛ばす分岐の中の入れ子ごとに、#else を見たか。
+        Stack<bool> nested = new();
 
         while (!reader.AtEnd)
         {
@@ -210,7 +212,7 @@ internal sealed partial class ShaderPreprocessor
 
             string name = SourceLines.NameAt(reader.Tokens, reader.Index)?.Text ?? string.Empty;
 
-            if (depth == 0 && name is "elif" or "else" or "endif")
+            if (nested.Count == 0 && name is "elif" or "else" or "endif")
             {
                 ShaderSyntaxToken end = reader.Tokens[reader.Index + 1];
 
@@ -224,20 +226,54 @@ internal sealed partial class ShaderPreprocessor
                 return;
             }
 
-            depth += name switch { "if" or "ifdef" or "ifndef" => 1, "endif" => -1, _ => 0 };
+            ShaderSyntaxToken nameToken = reader.Tokens[reader.Index + 1];
             reader.Index++;
             ImmutableArray<ShaderSyntaxToken> line = reader.TakeLine();
 
-            if (name is "if" or "ifdef" or "ifndef" or "elif")
+            switch (name)
             {
-                RecordConditionalIdentifiers(line[1..]);
-            }
-            else
-            {
-                foreach (ShaderSyntaxToken token in line)
-                {
-                    RecordSkipped(token);
-                }
+                case "if" or "ifdef" or "ifndef":
+                    if (_options.GlslRules && _nesting + nested.Count == MaxGlslNesting)
+                    {
+                        ReportError(nameToken, "#if の入れ子が深すぎます (65 段まで)。");
+                    }
+
+                    nested.Push(false);
+                    RecordConditionalIdentifiers(line[1..]);
+                    break;
+                case "elif":
+                    if (nested.TryPeek(out bool seenElse) && seenElse)
+                    {
+                        ReportError(nameToken, "#else より後に #elif は書けません。");
+                    }
+
+                    RecordConditionalIdentifiers(line[1..]);
+                    break;
+                case "else":
+                    CheckBareDirective("else", line[1..]);
+
+                    if (nested.TryPop(out bool seen))
+                    {
+                        if (seen)
+                        {
+                            ReportError(nameToken, "1 つの #if に #else は 1 つしか書けません。");
+                        }
+
+                        nested.Push(true);
+                    }
+
+                    break;
+                case "endif":
+                    CheckBareDirective("endif", line[1..]);
+                    nested.TryPop(out _);
+                    break;
+                default:
+                    foreach (ShaderSyntaxToken token in line)
+                    {
+                        RecordSkipped(token);
+                    }
+
+                    break;
             }
         }
     }

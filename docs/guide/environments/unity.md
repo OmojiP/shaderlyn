@@ -207,6 +207,7 @@ unity:
 - XR の方式 (`STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON`) は、Windows・macOS・Android の構成でだけ有効にします。
   Unity 6.3 で XR を有効にしてビルドすると、Windows と macOS では XR の構成が作られ、iOS (ARKit) では作られませんでした
 - 読み込んだプラットフォームと設定は `--env` に表示されます
+- WebGL・WebGPU・Linux・visionOS と家庭用ゲーム機は、まだ解析するプラットフォームに選べません。Android の XR のマルチビューは、Unity での測定がまだです
 - この対応は、ShaderProbePack で 2022.3・2023.2・6.3・6.4・6.5・6.6 を測定して確認しています。
   2022.3〜6.4 のエディターは、ライトマップの符号化に作業中のプラットフォームの設定を使用しました。
   ビルドでは対象のプラットフォームに切り替えてコンパイルするので、Shaderlyn はプラットフォームごとの設定を使用します

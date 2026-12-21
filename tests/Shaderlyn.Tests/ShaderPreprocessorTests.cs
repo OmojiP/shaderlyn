@@ -51,6 +51,21 @@ public sealed class MacroExpansionTests
         Assert.Equal(1, diagnostic.Location.LineSpan.Start.Character);
     }
 
+    /// <summary>読み飛ばす分岐の中の入れ子の指令の並びも、有効な分岐と同じく検査することを検証する。</summary>
+    /// <param name="content">コード。</param>
+    /// <param name="message">期待する報告の一部。</param>
+    [Theory]
+    [InlineData("#if 0\n#if 1\n#else\n#else\n#endif\n#endif\n", "#else は 1 つしか")]
+    [InlineData("#if 0\n#if 1\n#else\n#elif 1\n#endif\n#endif\n", "#else より後に #elif")]
+    [InlineData("#if 0\n#ifdef M\n#else extra\n#endif\n#endif\n", "#else の後には何も書けません")]
+    [InlineData("#if 0\n#ifdef M\n#endif extra\n#endif\n", "#endif の後には何も書けません")]
+    public void 読み飛ばす分岐の中の指令の並びも検査する(string content, string message)
+    {
+        Diagnostic diagnostic = Assert.Single(PreprocessorHarness.Run(content).Diagnostics, d => d.Id == "CF0002");
+
+        Assert.Contains(message, diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
     /// <summary>FXC の規則 (Unity の既定) で読む設定。</summary>
     private static PreprocessorOptions Fxc => new() { Language = Shaderlyn.Hlsl.Parsing.HlslLanguageOptions.Default };
 
