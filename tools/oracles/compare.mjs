@@ -14,6 +14,7 @@
 //
 // 数えるもの:
 //   誤報告   コンパイラが誤りにしないファイルに Shaderlyn が出したエラーと警告
+//            ただし、コンパイラも同じ行に警告を出したもの (Shaderlyn も警告の場合) と、正解の others (試験のほかの指示の引数で出た誤りと警告) と同じ行のものは除く
 //   見落とし コンパイラの誤りの行に、Shaderlyn のエラーが無いもの。取り込んだファイルの中の誤りは、そのファイルの同じ行で探す
 //   先走り   コンパイラが誤りにするファイルで、コンパイラの最初の誤りより前の行に Shaderlyn が出したエラー。
 //            Godot のように最初の誤りで止まるコンパイラでは、その前は正しいはずなので、誤報告の疑いがある
@@ -23,7 +24,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 const args = process.argv.slice(2);
 const details = args.includes("--details");
@@ -58,15 +59,21 @@ for (const oraclePath of oracles) {
   let falsePositives = 0;
   let misses = 0;
   let early = 0;
+  let agreed = 0;
   let failing = 0;
 
   for (const path of paths) {
     const expected = oracle.files[path].errors.map(e => ({ ...e, path: e.file ? includedPath(path, e.file) : path }));
     const reported = ours.filter(d => d.analyzed === key(path));
-    const row = { file: path, theirs: expected, ours: reported.map(({ analyzed, ...d }) => d), falsePositives: [], misses: [], early: [] };
+    const row = { file: path, theirs: expected, ours: reported.map(({ analyzed, ...d }) => d), falsePositives: [], agreed: [], misses: [], early: [] };
 
     if (expected.length === 0) {
-      row.falsePositives = reported.filter(d => d.severity !== "info");
+      // コンパイラも同じ行に警告を出したもの (Shaderlyn も警告の場合) と、試験のほかの指示の引数で誤りか警告が出た行のものは、誤報告にしない。
+      const sameLine = (d, list) => (list ?? []).some(e => d.line === e.line && key(d.file) === key(e.file ? includedPath(path, e.file) : path));
+      for (const d of reported.filter(d => d.severity !== "info")) {
+        const agrees = (d.severity === "warning" && sameLine(d, oracle.files[path].warnings)) || sameLine(d, oracle.files[path].others);
+        (agrees ? row.agreed : row.falsePositives).push(d);
+      }
     } else {
       failing++;
       // 行が記録の仕方で決まる誤り (Godot のプリプロセッサの失敗) は、ファイルのどこかに Shaderlyn のエラーがあれば合うとする。
@@ -76,6 +83,7 @@ for (const oraclePath of oracles) {
     }
 
     falsePositives += row.falsePositives.length;
+    agreed += row.agreed.length;
     misses += row.misses.length;
     early += row.early.length;
     rows.push(row);
@@ -95,7 +103,8 @@ for (const oraclePath of oracles) {
 
   anyDifference ||= falsePositives + misses + early > 0;
   console.log(`${oraclePath} (${oracle.tool}): ${paths.length} ファイル、コンパイラが誤りにする ${failing}。`
-    + `誤報告 ${falsePositives} 件、見落とし ${misses} 件、先走り ${early} 件`);
+    + `誤報告 ${falsePositives} 件、見落とし ${misses} 件、先走り ${early} 件`
+    + (agreed > 0 ? ` (コンパイラも警告するか、試験のほかの指示で報告するもの ${agreed} 件は誤報告に含めない)` : ""));
 }
 
 if (jsonOut) {
@@ -173,6 +182,10 @@ function configFor(language, commandLine, path) {
     } else if ((word === "-I" && words[i + 1]) || (word.startsWith("-I") && word.length > 2)) {
       // 試験の実行は、リポジトリの根 (tests の親) から相対で書く。ファイルの上のフォルダーから、そのパスがあるところを探す。
       const relativePath = word === "-I" ? words[++i] : word.slice(2);
+      if (isAbsolute(relativePath)) {
+        includes.push(relativePath.replaceAll("\\", "/"));
+        continue;
+      }
       for (let dir = dirname(resolve(path)); ; dir = dirname(dir)) {
         if (existsSync(join(dir, relativePath))) {
           includes.push(resolve(dir, relativePath).replaceAll("\\", "/"));

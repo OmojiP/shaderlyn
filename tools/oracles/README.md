@@ -81,6 +81,14 @@ SHADERLYN_GODOT=<Godot の場所> node tools/oracles/record.mjs godot .work/v0.3
 `compare.mjs` は、コンパイラが誤りにしないファイルに出たエラーと警告を「誤報告」、コンパイラの誤りの行に Shaderlyn のエラーが存在しないものを「見落とし」、
 コンパイラの最初の誤りより前の行に出たエラーを「先走り」(誤報告の疑い) として数えます。
 
+Slang では、コンパイラの警告と、試験のファイルにある 2 つ目以降の指示の行 (`//TEST:`・`//DIAGNOSTIC_TEST:`) の引数で出た誤りと警告も記録します。
+次のものは誤報告に含めず、件数を別に表示します。
+
+- コンパイラも同じ行に警告を出した、Shaderlyn の警告
+- 2 つ目以降の指示の行の引数で、コンパイラが誤りか警告を出した行への指摘
+
+正解の誤り (見落としを数える対象) は、これまでどおり最初の指示の行の引数で出たものだけです。
+
 `--use-args` を付けると、正解に記録したコンパイラの引数のうち設定ファイルに当たるもの (Slang の `-target`・`-experimental-feature`・`-specialize` と `-entry f<T>`・`-unscoped-enum`・`-D`・`-I`) を、
 ファイルごとの一時の設定ファイルにして Shaderlyn に渡します。コマンドラインの指定によって出る誤りも、同じ指定で比較できます。付けなければ、どのファイルも `--no-config` で解析します。
 
@@ -102,10 +110,11 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | naga | 30.0.1 | crates.io の naga-cli (`cargo install naga-cli --locked`) |
 | Godot | 4.7.2-stable | [godotengine/godot のリリース](https://github.com/godotengine/godot/releases/tag/4.7.2-stable) |
 
-## コーパスでの結果 (2026-12-21)
+## コーパスでの結果 (2026-12-22)
 
 `tools/corpus/fetch.mjs` で取得したコーパスを、Release の CLI でコンパイラと比較した結果です。
-誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
+誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
+GLSL・WGSL・Godot は 2026-12-21、Slang は 2026-12-22 に正解を記録し直して比較した結果です。
 
 | 言語 | コンパイラ | コーパス | ファイル | コンパイラの誤り | 誤報告 | 見落とし | 先走り |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -115,10 +124,11 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | GLSL | glslang 16.6.0 | opengl-es-sdk-for-android・LearnOpenGL | 393 | 0 | 0 | 0 | — |
 | WGSL | naga 30.0.1 | 誤りの試験・naga・wgpu・webgpu-samples・Bevy | 565 | 248 | 0 | 0 | 14 |
 | Godot | Godot 4.7.2 | 誤りの例・godot-demo-projects・godot-shaders | 618 | 414 | 0 | 0 | 0 |
-| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 4 | 698 | 59 |
-| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 569 | 465 | 3 | 255 | 12 |
-| Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 7 | 2 | 6 | 0 |
-| Slang | slangc 2026.19 | Falcor (`--use-args`) | 446 | 192 | 623 | 551 | 289 |
+| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 698 | 59 |
+| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 220 | 12 |
+| Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
+| Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
+| Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 654 | 5 |
 
 残っているものの理由:
 
@@ -127,4 +137,6 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 - GLSL の比較では、Shaderlyn に `glsl: compiler: glslang` を渡します。拡張 (`GL_GOOGLE_include_directive` / `GL_ARB_shading_language_include`) を
   有効にしていない `#include` は glslangValidator だけが誤りにし、glslc は通すためです (ogl-samples の 21 ファイル)
 - WGSL の先走りは、naga が最初の誤りで止まった後ろの、本当の誤りです
-- Slang の Falcor は、Falcor のビルドと同じ取り込みの場所 (`-I`) と定義を与えていないため、取り込みが見つからない (CF0021) ことと、その巻き添えの構文の誤り (CF0001) が大半です
+- Slang の Falcor は、取り込みの場所に `Source/Falcor`・`Source`・`Source/Modules` を渡して記録しました (`SHADERLYN_SLANG_ARGS="-I <Falcor>/Source/Falcor -I <Falcor>/Source -I <Falcor>/Source/Modules"`)。
+  Falcor のアプリケーションが定義するマクロは渡していないので、slangc もそれによる誤りを報告します。Shaderlyn も同じ条件で比較します
+- Slang の見落としは、まだ分類していません
