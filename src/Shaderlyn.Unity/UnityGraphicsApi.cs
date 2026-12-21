@@ -3,9 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// Unity がシェーダーをコンパイルするグラフィックス API。
-/// </summary>
+/// <summary>Unity がシェーダーをコンパイルするグラフィックス API。</summary>
 /// <remarks>値は Unity の <c>GraphicsDeviceType</c> と同じ (<c>ProjectSettings.asset</c> に書かれる番号)。</remarks>
 public enum UnityGraphicsApi
 {
@@ -28,9 +26,7 @@ public enum UnityGraphicsApi
     Vulkan = 21,
 }
 
-/// <summary>
-/// グラフィックス API の名前と番号の対応。
-/// </summary>
+/// <summary>グラフィックス API の名前と番号の対応。</summary>
 public static class UnityGraphicsApis
 {
     /// <summary>設定が無いときに対象とする API。Windows の既定 (DX11 と DX12)。</summary>
@@ -82,6 +78,43 @@ public static class UnityGraphicsApis
         api = default;
         return false;
     }
+
+    /// <summary>その API のコンパイルで Unity が定義する <c>SHADER_API_*</c>。</summary>
+    /// <param name="api">API。</param>
+    /// <returns>マクロの名前。DX11 と DX12 はどちらも <c>SHADER_API_D3D11</c>。</returns>
+    internal static string MacroOf(UnityGraphicsApi api) => api switch
+    {
+        UnityGraphicsApi.Vulkan => "SHADER_API_VULKAN",
+        UnityGraphicsApi.Metal => "SHADER_API_METAL",
+        UnityGraphicsApi.OpenGLCore => "SHADER_API_GLCORE",
+        UnityGraphicsApi.OpenGLES3 => "SHADER_API_GLES3",
+        _ => D3D11Macro,
+    };
+
+    /// <summary><c>SHADER_API_D3D11</c> 以外の <c>SHADER_API_*</c> から、その API を返す。</summary>
+    /// <param name="macro">マクロの名前。</param>
+    /// <returns>API。<c>SHADER_API_D3D11</c> (DX11 と DX12 のどちらか決まらない) と知らない名前は <see langword="null"/>。</returns>
+    internal static UnityGraphicsApi? FromMacro(string macro) => macro switch
+    {
+        "SHADER_API_VULKAN" => UnityGraphicsApi.Vulkan,
+        "SHADER_API_METAL" => UnityGraphicsApi.Metal,
+        "SHADER_API_GLCORE" => UnityGraphicsApi.OpenGLCore,
+        "SHADER_API_GLES3" => UnityGraphicsApi.OpenGLES3,
+        _ => null,
+    };
+
+    /// <summary>6.6 以降の DX12 のコンパイルで Unity が <c>SHADER_API_D3D11</c> に加えて定義するマクロ。</summary>
+    internal const string Dx12Macro = "SHADER_API_DX12";
+
+    /// <summary>DX11 と DX12 のコンパイルで Unity が定義するマクロ。</summary>
+    internal const string D3D11Macro = "SHADER_API_D3D11";
+
+    /// <summary>Windows 向けのコンパイルで Unity が定義するマクロ。</summary>
+    internal const string WindowsPlatformMacro = "UNITY_PLATFORM_WINDOWS";
+
+    /// <summary><see cref="MacroOf"/> が返すマクロの名前。</summary>
+    internal static ImmutableArray<string> Macros { get; } =
+        ["SHADER_API_D3D11", "SHADER_API_VULKAN", "SHADER_API_METAL", "SHADER_API_GLCORE", "SHADER_API_GLES3"];
 
     /// <summary>Unity の <c>GraphicsDeviceType</c> の番号から API を引く。</summary>
     /// <param name="deviceType">番号。</param>

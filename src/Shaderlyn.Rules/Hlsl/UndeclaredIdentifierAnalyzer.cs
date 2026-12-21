@@ -14,29 +14,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 宣言されていない識別子の使用を報告する (CF0310)。
-/// </summary>
+/// <summary>宣言されていない識別子の使用を報告する (CF0310)。</summary>
 /// <remarks>
-/// <para>
-/// <b>この検査は「宣言をすべて把握できている」ことが前提である。</b>
-/// 取り込めなかったヘッダが 1 つでもあれば、そこにある宣言が見えないまま
-/// 「宣言されていない」と言うことになる。だから依存が揃うまでは何もしない。
-/// </para>
-/// <para>
-/// <b>呼び出しの対象も見る。</b>
-/// 組み込み関数の名前を <see cref="HlslIntrinsics.IsKnownFunction(string?, Hlsl.Parsing.HlslLanguageFeatures)"/> で除けるので、
-/// スペルミスの関数呼び出しも報告できる。
-/// 表に無い名前が出たら、それは表の不足である。報告しないのではなく表へ足す。
-/// </para>
-/// <para>
-/// <b>関数の中の変数としてしか宣言されていない名前は、その位置で見えるかを確かめる。</b>
-/// 別の関数の局所変数は、その位置からは見えない。
-/// 名前が指す宣言は <see cref="ExpressionTypeBinder.ResolveName"/> で引き、
-/// 同じ位置が現れるすべての木で何も指していない (<see cref="DeclaredNameKind.NotFound"/>) ときだけ報告する。
-/// 決められない (<see cref="DeclaredNameKind.Undecidable"/>) なら報告しない。
-/// 関数の外の宣言やマクロとしてどこかにある名前は、これまでどおり範囲を見ずに「宣言されている」とする。
-/// </para>
+/// 未解決の取り込みがある場合は、依存先の宣言を確認できないため検査を省く。
+/// 同じ使用位置が現れる全構文木で <see cref="ExpressionTypeBinder.ResolveName"/> が <see cref="DeclaredNameKind.NotFound"/> のときだけ報告する。
+/// グローバル宣言とマクロは位置によらず宣言済みとして扱う。
 /// </remarks>
 internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
 {
@@ -53,12 +35,8 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// <inheritdoc/>
     protected override bool AnalyzesWgsl => true;
 
-    /// <summary>
-    /// 宣言なしで使える名前。
-    /// </summary>
-    /// <remarks>
-    /// 真偽値のリテラルは構文の上では識別子と同じ形をしている。
-    /// </remarks>
+    /// <summary>宣言なしで使える名前。</summary>
+    /// <remarks>真偽値のリテラルは構文の上では識別子と同じ形をしている。</remarks>
     private static readonly string[] AlwaysAvailable = ["true", "false"];
 
     /// <inheritdoc/>
@@ -234,7 +212,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// Slang の関数の、throws の型と、ジェネリックの制約の型の名前のトークン (<c>throws E</c> の E、<c>&lt;T : IFoo&gt;</c> と <c>where T : IFoo</c> の IFoo)。
     /// </summary>
     /// <remarks>
-    /// 構文解析はこれらを読み飛ばした宣言の名前に入れる (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>) ので、宣言されているかは読み飛ばした名前を除いて確かめる。
+    /// 構文解析はこれらを解析を省略した宣言の名前に入れる (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>) ので、宣言されているかは読み飛ばした名前を除いて確かめる。
     /// 関数と、囲む型のジェネリックの仮引数の名前は除く。<c>where</c> の型の側 (T) は見ず、<c>:</c> の後ろだけを見る。
     /// </remarks>
     private static IEnumerable<ShaderSyntaxToken> SlangSignatureTypes(AnalyzedProgram program, FunctionDeclarationSyntax function, ref Dictionary<AnalyzedProgram, Dictionary<ShaderSyntaxToken, int>>? positions)
@@ -317,7 +295,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// <param name="program">型を使う木。</param>
     /// <param name="name">型の名前。</param>
     /// <param name="cache">モデルの中で宣言した名前 (初めて使うときに集める)。</param>
-    /// <param name="ignoreUnanalyzed">読み飛ばした宣言の名前を、宣言として数えないか (読み飛ばした位置そのものの型を確かめるとき)。</param>
+    /// <param name="ignoreUnanalyzed">解析を省略した宣言の名前を、宣言として数えないか (読み飛ばした位置そのものの型を確かめるとき)。</param>
     /// <returns>宣言されていなければ <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
@@ -326,7 +304,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// </para>
     /// <para>
     /// 構文木に残らない宣言 (ジェネリックの仮引数・typealias・associatedtype・extension・GLSL の書き方のブロック) の名前は、
-    /// 読み飛ばした宣言の名前 (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>) から足す。マクロの名前も足す。
+    /// 解析を省略した宣言の名前 (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>) から足す。マクロの名前も足す。
     /// </para>
     /// </remarks>
     private static bool IsUndeclaredSlangType(ShaderCompilation compilation, AnalyzedProgram program, string name, ref HashSet<string>? cache, bool ignoreUnanalyzed = false)
@@ -433,9 +411,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    /// <summary>
-    /// GLSL で、関数の外の名前を、その宣言より前で使っているかを調べる。
-    /// </summary>
+    /// <summary>GLSL で、関数の外の名前を、その宣言より前で使っているかを調べる。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">識別子がある木。</param>
     /// <param name="identifier">検査する識別子。</param>
@@ -498,9 +474,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return location;
     }
 
-    /// <summary>
-    /// 型引数を書いた組み込みの型の値の作成 (<c>vector&lt;float, 2&gt;(x, y)</c>、<c>matrix&lt;T, 2, 2&gt;(…)</c>) の型の名前か。
-    /// </summary>
+    /// <summary>型引数を書いた組み込みの型の値の作成 (<c>vector&lt;float, 2&gt;(x, y)</c>、<c>matrix&lt;T, 2, 2&gt;(…)</c>) の型の名前か。</summary>
     /// <param name="identifier">識別子。</param>
     /// <returns>そうなら <see langword="true"/>。</returns>
     private static bool IsBuiltInTemplateConstruction(IdentifierExpressionSyntax identifier)
@@ -609,6 +583,15 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        // シンボルの名前は、有効な構成では値に置き換わる。有効でない構成で宣言されるかは環境で決まる。
+        if (!visible && program.Variants.IsDeclared(identifier.Name))
+        {
+            visible = true;
+            declaredWhen = compilation.Environment.DeclaresDisabledSymbols && !program.Variants.IsEnvironmentSymbol(identifier.Name)
+                ? null
+                : SymbolCondition.Symbol(identifier.Name);
+        }
+
         if (!uses.TryGetValue((location.FilePath, location.Span.Start), out Uses? use))
         {
             // 見える木しか無い位置は、覚えておいても報告にならない。条件を求める費用もかけない。
@@ -655,39 +638,11 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         bool Visible,
         SymbolCondition? DeclaredWhen);
 
-    /// <summary>
-    /// 1 つの位置の使用を、木をまたいで集めたもの。
-    /// </summary>
+    /// <summary>同じ位置の識別子参照を、既定の構成とバリアントから集める。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>ある木で見えなくても、その構成で誤りとは限らない。逆に、別の木で見えても誤りでないとは限らない。</b>
-    /// どちらも、木を解析した構成を踏まえて判断する。
-    /// </para>
-    /// <para>
-    /// 突き合わせで既定の木へ並べた分岐は、宣言の側が並べられずにバリアントの木にしか無いことがある。
-    /// 既定の木では使う側だけがあって宣言が見えないが、その構成の木には両方がある。
-    /// </para>
-    /// <code>
-    /// #if USE_TILES
-    /// void MAIN(uint groupThreadId : SV_GroupThreadID)   // 仮引数の違う関数の頭は並べられない
-    /// #else
-    /// void MAIN(uint3 dispatchThreadId : SV_DispatchThreadID)
-    /// #endif
-    /// {
-    /// #if USE_TILES
-    ///     if (groupThreadId == 0u) { ... }   // 並べられる。既定の木では仮引数が見えない
-    /// #endif
-    /// }
-    /// </code>
-    /// <para>
-    /// 一方、<c>#ifdef _B</c> の中でだけ定義したマクロや局所変数を常に使っていれば、
-    /// <c>_B</c> の木では見えても、<c>!_B</c> の構成では宣言されていない。
-    /// 「どれかの木で見えれば誤りではない」とすると、これを見落とす。
-    /// </para>
-    /// <para>
-    /// そこで、見えなかった木の使用の条件から、見えた木の使用の条件を除いて、残る構成があるかを見る。
-    /// 条件の分からない使用があれば判断しない。
-    /// </para>
+    /// 使用時に宣言を解決できなかった条件から、解決できた条件を除いて診断対象を求める。
+    /// 既定の木では参照だけが残り、同じ構成のバリアントに宣言がある場合を区別するため。
+    /// 参照の条件を特定できない場合は判定を見送る。
     /// </remarks>
     private sealed class Uses(Location location, string name)
     {
@@ -701,7 +656,6 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         public List<Occurrence> Occurrences { get; } = [];
 
         /// <summary>宣言が見えない構成を求める。</summary>
-        /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
         /// <returns>そういう構成があればその条件。無いか判断できなければ <see langword="null"/>。</returns>
         public SymbolCondition? Missing(ShaderCompilation compilation)
         {
@@ -717,27 +671,43 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             ConditionMap map = compilation.GetConditionMap();
             SymbolCondition missing = SymbolCondition.Never;
 
-            foreach (Occurrence occurrence in Occurrences)
+            // 同じ木の同じ位置の使用 (取り込みを繰り返したヘッダの写し) は、見えた宣言の条件を足し合わせてから差し引く。
+            // 使用の条件は位置で引くので写しの和になるが、定義ごとに複製した宣言の条件は写しごとに違う。
+            // 写しごとに差し引くと、ほかの写しの構成が「宣言されていない」として残る (Unreal の LocalVertexFactory.ush は
+            // 頂点ファクトリ 5・10・15 の分岐でそれぞれ取り込まれ、VF_VertexOffset を使用する局所変数の宣言を複製する)。
+            foreach (IGrouping<AnalyzedProgram, Occurrence> copies in Occurrences.GroupBy(o => o.Program))
             {
-                if (occurrence.Visible && occurrence.DeclaredWhen is null)
+                if (copies.Any(o => o.Visible && o.DeclaredWhen is null))
                 {
                     continue;
                 }
 
                 // その木が表す構成を掛ける。どの木も解析していない組み合わせについては言わない。
-                SymbolCondition use = compilation.GetEffectiveCondition(occurrence.Node, occurrence.Program)
-                    .And(compilation.GetTreeConfiguration(occurrence.Program));
+                // 使用そのものを定義ごとに複製していれば、写しごとに条件が違うので足し合わせる。
+                AnalyzedProgram program = copies.Key;
+                SymbolCondition use = SymbolCondition.Never;
+                SymbolCondition declared = SymbolCondition.Never;
+
+                foreach (Occurrence copy in copies)
+                {
+                    use = use.Or(compilation.GetEffectiveCondition(copy.Node, program));
+
+                    if (copy.Visible)
+                    {
+                        declared = declared.Or(copy.DeclaredWhen!.Value);
+                    }
+                }
+
+                use = use.And(compilation.GetTreeConfiguration(program));
 
                 if (use.IsUnknown)
                 {
                     return null;
                 }
 
-                SymbolCondition hidden = occurrence.Visible
-                    ? use.And(occurrence.DeclaredWhen!.Value.Negate())
-                    : use;
+                SymbolCondition hidden = use.And(declared.Negate());
 
-                if (!hidden.IsUnknown && compilation.IsPossibleIn(occurrence.Program, hidden))
+                if (!hidden.IsUnknown && compilation.IsPossibleIn(program, hidden))
                 {
                     missing = missing.Or(hidden);
                 }
@@ -747,35 +717,10 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 木ごとに、宣言されている名前を引く。
-    /// </summary>
+    /// <summary>識別子が参照できる宣言を、構文木とコードブロックの文脈で検索する。</summary>
     /// <remarks>
-    /// <para>
-    /// 取り込んだヘッダの宣言も含める。使ってよいかどうかとは別の話である。
-    /// </para>
-    /// <para>
-    /// <b>どの構成でも解析されない領域に現れた名前は、宣言されているものとして扱う。</b>
-    /// <c>SHADER_API_*</c> のような環境の条件は 1 通りにしか解かないため、
-    /// その裏側で宣言される名前はこの解析からは見えない。
-    /// バリアントの上限を超えたシンボルの領域も同じである。
-    /// </para>
-    /// <para>
-    /// <b>マクロは木ごとに見る。</b>
-    /// 同じコードブロックの木をまとめると、<c>#ifdef _B</c> の中でだけ定義したマクロを、
-    /// <c>_B</c> を有効にしていない木でも「宣言されている」とすることになる。
-    /// 条件ごとに見え方が違うことは <see cref="Uses"/> が判断する。
-    /// 関数の中の変数も、使う位置で木ごとに解決する。
-    /// </para>
-    /// <para>
-    /// シンボル・uniform・関数の外の宣言は、コードブロックごとにまとめる。
-    /// 一部の構成でだけある変数と関数は、CF0315 と CF0311 が構成を添えて報告する。
-    /// </para>
-    /// <para>
-    /// <b>取り込んだヘッダの宣言はコードブロックごとに見る</b> (<see cref="ShaderCompilation.GetHeaderDeclaredNames"/>)。
-    /// 別の Pass が取り込んだヘッダの宣言は、そのコードからは見えない。
-    /// ヘッダの中で条件付きの宣言は、変数は CF0315、関数は CF0311 が構成ごとに判断している。
-    /// </para>
+    /// 局所変数とマクロは木ごとに解決する。uniform、大域宣言、取り込んだヘッダの宣言はコードブロック単位で扱う。
+    /// 未解析領域に現れた名前は宣言が存在しうるものとする。構成によるグローバル変数・関数の宣言不足は CF0315・CF0311 が扱う。
     /// </remarks>
     private sealed class DeclaredNames
     {
@@ -784,7 +729,6 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         private readonly Dictionary<(int Start, string? Kernel), HashSet<string>> _own = [];
 
         /// <summary>組み立てる。</summary>
-        /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
         public DeclaredNames(ShaderCompilation compilation)
         {
             _compilation = compilation;
@@ -795,7 +739,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             MayBeHidden = !compilation.SymbolVariants.IsEmpty || compilation.Programs.Length > 1;
         }
 
-        /// <summary>木によって見え方が違いうるか。違わないなら、見える位置を覚えておく必要が無い。</summary>
+        /// <summary>木によって見え方が違いうるか。違わないなら、見える位置を覚えておく必要がない。</summary>
         public bool MayBeHidden { get; }
 
         /// <summary>その木で名前が宣言されているかを判定する。</summary>
@@ -805,7 +749,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         /// <returns>宣言されていれば <see langword="true"/>。</returns>
         /// <remarks>
         /// <para>
-        /// <b>マクロの名前が識別子のまま木に残っているなら、その位置ではそのマクロは定義されていない。</b>
+        /// マクロの名前が識別子のまま木に残っているなら、その位置ではそのマクロは定義されていない。
         /// 定義されていれば展開されて消えている。マクロの表は展開を終えたときのもので、
         /// <c>#ifdef _B</c> の中の <c>#define</c> も条件付きで載っている。
         /// 表に名前があることだけで「宣言されている」とすると、<c>!_B</c> の構成で使っている箇所を見落とす。
@@ -824,13 +768,11 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                    && !_compilation.IsGlsl)
                || Own(program).Contains(name);
 
-        /// <summary>
-        /// そのコードブロックの名前 (シンボル・uniform・このファイルに書いた関数の外の宣言) を返す。
-        /// </summary>
+        /// <summary>そのコードブロックの名前 (uniform・このファイルに書いた関数の外の宣言) を返す。</summary>
         /// <param name="program">木。</param>
         /// <returns>同じコードブロックのどの木かで宣言された名前。</returns>
         /// <remarks>
-        /// <b>これらはコードブロックごとにまとめる。</b>
+        /// これらはコードブロックごとにまとめる。
         /// 一部の構成でだけある変数や関数は、CF0315 / CF0311 が構成を添えて報告する。
         /// ここで木ごとに見ると、同じ誤りを 2 つのルールが報告し、並べ方によって報告が変わる。
         /// </remarks>
@@ -847,7 +789,6 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                         continue;
                     }
 
-                    names.UnionWith(tree.Variants.Symbols);
                     names.UnionWith(tree.Uniforms.Select(uniform => uniform.Name));
                     AddWrittenDeclarations(_compilation, tree, names);
                 }
@@ -923,17 +864,13 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 構造体のメソッドの中かを判定する。メソッドの中では <c>this</c> が使える (DXC で確かめた)。
-    /// </summary>
-    /// <param name="node">対象のノード。</param>
+    /// <summary>構造体のメソッドの中かを判定する。メソッドの中では <c>this</c> が使える (DXC で確かめた)。</summary>
     /// <returns>構造体の中のメソッドか、構造体の外で定義したメソッド (<c>uint Wave::GetIndex()</c>) の中なら <see langword="true"/>。</returns>
     private static bool IsInsideMethod(SyntaxNode node)
         => node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
            && (function.IsMethodDefinition || function.Ancestors().Any(a => a is StructDeclarationSyntax));
 
     /// <summary>変数の宣言が関数の中の変数かを判定する。構造体のフィールドは変数ではない。</summary>
-    /// <param name="declaration">対象の宣言。</param>
     /// <returns>関数の中の変数なら <see langword="true"/>。</returns>
     private static bool IsInsideFunction(VariableDeclarationSyntax declaration)
     {

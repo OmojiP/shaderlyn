@@ -5,26 +5,19 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// 1 行の <c>#pragma</c> が宣言したシンボルの並び。
-/// </summary>
+/// <summary>1 行の <c>#pragma</c> が宣言したシンボルの並び。</summary>
 /// <param name="Symbols">並んでいるシンボル。<c>_</c> は含まない。</param>
-/// <param name="RequiresOne">
-/// どれか 1 つが必ず有効かどうか。<c>_</c> の無い <c>multi_compile</c> の行が該当する。
-/// </param>
+/// <param name="RequiresOne">どれか 1 つが必ず有効かどうか。<c>_</c> の無い <c>multi_compile</c> の行が該当する。</param>
 /// <remarks>
-/// <b>同じ行のシンボルは、同時には有効にならない。</b>
-/// <c>#pragma multi_compile _ _X _Y</c> の <c>_X</c> と <c>_Y</c> を両方有効にした構成は無い。
+/// 同じ行のシンボルは、同時には有効にならない。<c>#pragma multi_compile _ _X _Y</c> の <c>_X</c> と <c>_Y</c> を両方有効にした構成は無い。
 /// <paramref name="RequiresOne"/> が立っていれば、さらに「どれも無効」も無い。
 /// </remarks>
 public readonly record struct SymbolGroup(ImmutableArray<string> Symbols, bool RequiresOne);
 
-/// <summary>
-/// <c>#pragma</c> によるシェーダーのシンボルの宣言を読み取る。
-/// </summary>
+/// <summary><c>#pragma</c> によるシェーダーのシンボルの宣言を読み取る。</summary>
 /// <remarks>
 /// <para>
-/// <b>「どれが宣言か」の判断は 1 か所に置く。</b>
+/// 「どれが宣言か」の判断は 1 か所に置く。
 /// この判断は 2 か所で必要になる。
 /// 宣言と使用が噛み合っているかを検査するルール (CF0201 / CF0202) と、
 /// シンボルを 1 つずつ有効にして展開する解析である。
@@ -37,24 +30,16 @@ public readonly record struct SymbolGroup(ImmutableArray<string> Symbols, bool R
 /// </remarks>
 public static class ShaderSymbols
 {
-    /// <summary>
-    /// シンボルを宣言する <c>#pragma</c> の名前の先頭。
-    /// </summary>
-    /// <remarks>
-    /// <c>_local</c> はマテリアル単位、<c>_fragment</c> などは段階を限るバリアントで、
-    /// いずれもシンボルを宣言する点は同じである。
-    /// </remarks>
+    /// <summary>シンボルを宣言する <c>#pragma</c> の名前の先頭。</summary>
+    /// <remarks> <c>_local</c> はマテリアル単位、<c>_fragment</c> などは段階を限るバリアントで、いずれもシンボルを宣言する点は同じである。</remarks>
     private static readonly string[] DeclaringPragmaPrefixes =
         ["shader_feature", "multi_compile", "dynamic_branch"];
 
-    /// <summary>
-    /// 「シンボル無しの構成」を表す名前かどうかを判定する。
-    /// </summary>
-    /// <param name="name">判定する名前。</param>
+    /// <summary>「シンボル無しの構成」を表す名前かどうかを判定する。</summary>
     /// <returns>シンボルではなく、プレースホルダーであれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>下線だけの名前はすべてプレースホルダーである。</b>
+    /// 下線だけの名前はすべてプレースホルダーである。
     /// Unity 同梱のシェーダーは <c>_</c> を 1,323 回、<c>__</c> を 28 回使っている。
     /// <c>_</c> だけを除いていたため、<c>__</c> が
     /// 「宣言されているのに条件のどこにも現れないシンボル」として報告されていた。
@@ -67,28 +52,20 @@ public static class ShaderSymbols
     public static bool IsNoSymbol(string name)
         => !string.IsNullOrEmpty(name) && name.All(c => c == '_');
 
-    /// <summary>
-    /// その <c>#pragma</c> がシンボルを宣言するものかを判定する。
-    /// </summary>
+    /// <summary>その <c>#pragma</c> がシンボルを宣言するものかを判定する。</summary>
     /// <param name="pragma">判定する <c>#pragma</c>。</param>
     /// <returns>シンボルを宣言するものであれば <see langword="true"/>。</returns>
     public static bool IsDeclaringPragma(PragmaDirective pragma)
         => IsDeclaringPragmaName(pragma.Name);
 
-    /// <summary>
-    /// その名前の <c>#pragma</c> がシンボルを宣言するものかを判定する。
-    /// </summary>
+    /// <summary>その名前の <c>#pragma</c> がシンボルを宣言するものかを判定する。</summary>
     /// <param name="name"><c>#pragma</c> の直後に書かれた名前。</param>
     /// <returns>シンボルを宣言するものであれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 展開前のトークンしか持たない呼び出し元 (エディタのホバーなど) のためにある。
-    /// </remarks>
+    /// <remarks>展開前のトークンしか持たない呼び出し元 (エディタのホバーなど) のためにある。</remarks>
     public static bool IsDeclaringPragmaName(string name)
         => DeclaringPragmaPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal));
 
-    /// <summary>
-    /// <c>#pragma</c> の宣言から、構成の空間を作る。
-    /// </summary>
+    /// <summary><c>#pragma</c> の宣言から、構成の空間を作る。</summary>
     /// <param name="pragmas">現れた <c>#pragma</c>。取り込んだヘッダの分も含めてよい。</param>
     /// <returns>宣言と組。</returns>
     /// <remarks>
@@ -103,30 +80,69 @@ public static class ShaderSymbols
     /// </para>
     /// </remarks>
     public static VariantSpace ReadVariantSpace(ImmutableArray<PragmaDirective> pragmas)
-        => BuildVariantSpace(pragmas.Select(p => (p.NameToken, (IEnumerable<ShaderSyntaxToken>)p.Arguments)));
+        => ReadVariantSpace(pragmas, EnvironmentAxes.Default);
 
-    /// <summary>
-    /// 展開する前のトークン列から、構成の空間を作る。
-    /// </summary>
+    /// <summary><c>#pragma</c> の宣言と、環境の、構成を切り替えるシンボルから、構成の空間を作る。</summary>
+    /// <param name="pragmas">現れた <c>#pragma</c>。</param>
+    /// <param name="axes">構成を切り替えるシンボルにする、環境のシンボル。</param>
+    /// <returns>宣言と組。</returns>
+    internal static VariantSpace ReadVariantSpace(ImmutableArray<PragmaDirective> pragmas, EnvironmentAxes axes)
+        => BuildVariantSpace(pragmas.Select(p => (p.NameToken, (IEnumerable<ShaderSyntaxToken>)p.Arguments)), axes);
+
+    /// <summary>展開する前のトークン列から、構成の空間を作る。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>宣言と組。</returns>
-    /// <remarks>
-    /// 展開の前に要る (<see cref="CollectDeclaredFromTokens"/>)。このファイル自身に書かれた <c>#pragma</c> だけを見る。
-    /// </remarks>
+    /// <remarks>展開の前に要る (<see cref="CollectDeclaredFromTokens"/>)。このファイル自身に書かれた <c>#pragma</c> だけを見る。</remarks>
     public static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens)
-        => BuildVariantSpace(EnumeratePragmaLines(tokens));
+        => ReadVariantSpaceFromTokens(tokens, EnvironmentAxes.Default);
+
+    /// <summary>展開する前のトークン列と、環境の、構成を切り替えるシンボルから、構成の空間を作る。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <param name="axes">構成を切り替えるシンボルにする、環境のシンボル。</param>
+    /// <returns>宣言と組。</returns>
+    internal static VariantSpace ReadVariantSpaceFromTokens(ImmutableArray<ShaderSyntaxToken> tokens, EnvironmentAxes axes)
+        => BuildVariantSpace(EnumeratePragmaLines(tokens), axes);
+
+    /// <summary>エントリポイントの指定 (<c>#pragma vertex</c>・<c>kernel</c> など) があるかを判定する。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>あれば <see langword="true"/>。</returns>
+    internal static bool HasEntryPoint(ImmutableArray<ShaderSyntaxToken> tokens)
+        => EnumeratePragmaLines(tokens).Any(line => EntryStages.ContainsKey(line.Name.Text) || line.Name.Text == "kernel");
 
     /// <summary><c>#pragma</c> の名前と引数から、構成の空間を作る。</summary>
     /// <param name="pragmas">名前のトークンと、引数のトークン。</param>
+    /// <param name="axes">構成を切り替えるシンボルにする、環境のシンボル。</param>
     /// <returns>宣言と組。</returns>
     private static VariantSpace BuildVariantSpace(
-        IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> pragmas)
+        IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> pragmas,
+        EnvironmentAxes axes)
     {
         List<VariantDeclaration> declarations = [];
         List<VariantGroup> groups = [];
+        Dictionary<string, ShaderSyntaxToken> stages = new(StringComparer.Ordinal);
+        List<(int Group, string Stage)> stageLines = [];
+        ShaderSyntaxToken? entry = null;
 
         foreach ((ShaderSyntaxToken name, IEnumerable<ShaderSyntaxToken> arguments) in pragmas)
         {
+            if (EntryStages.TryGetValue(name.Text, out string[]? entryStages))
+            {
+                entry ??= name;
+
+                foreach (string stage in entryStages)
+                {
+                    stages.TryAdd(stage, name);
+                }
+
+                continue;
+            }
+
+            if (name.Text == "kernel")
+            {
+                entry ??= name;
+                continue;
+            }
+
             if (!IsDeclaringPragmaName(name.Text))
             {
                 continue;
@@ -153,17 +169,153 @@ public static class ShaderSymbols
                     .Select(a => new VariantDeclaration(a.Text, kind, a.GetLocation())));
             }
 
-            groups.AddRange(lines
-                .Where(l => l.Symbols.Count > 0)
-                .Select(l => new VariantGroup([.. l.Symbols], IsRequiredSet(l.PragmaName, l.HasPlaceholder))));
+            foreach (DeclaringLine line in lines.Where(l => l.Symbols.Count > 0))
+            {
+                if (kind == VariantSymbolKind.Compiled && StageOfKeywords(name.Text) is { } stage)
+                {
+                    stageLines.Add((groups.Count, stage));
+                }
+
+                groups.Add(new VariantGroup([.. line.Symbols], IsRequiredSet(line.PragmaName, line.HasPlaceholder)));
+            }
+        }
+
+        // ステージが 1 つなら構成を切り替えるシンボルにはならない。そのシンボルは環境が常に定義する (ReadSingleStage)。
+        if (stages.Count > 1)
+        {
+            // Unity はステージごとにコンパイルし、そのステージの SHADER_STAGE_* だけを定義する。
+            string[] ordered = [.. StageOrder.Where(stages.ContainsKey)];
+
+            declarations.AddRange(ordered.Select(stage =>
+                new VariantDeclaration(stage, VariantSymbolKind.Compiled, stages[stage].GetLocation(), IsImplicit: true) { IsEnvironment = true }));
+            groups.Add(new VariantGroup([.. ordered], RequiresOne: true));
+
+            // ステージを限る宣言 (multi_compile_fragment など) のシンボルは、ほかのステージでは定義されない。
+            // 同じ行に、ほかのステージのシンボルを並べて表す (ほかのステージでは行のどれも有効にならない)。
+            foreach ((int index, string stage) in stageLines)
+            {
+                if (stages.ContainsKey(stage))
+                {
+                    groups[index] = groups[index] with { Symbols = [.. groups[index].Symbols, .. ordered.Where(s => s != stage)] };
+                }
+            }
+        }
+
+        // 色空間・XR・API などは、プロジェクトの設定で決まる。どの構成の分岐も検査するので、構成を切り替えるシンボルにする (UnitEnvironment)。
+        if (entry is not null)
+        {
+            bool raster = stages.ContainsKey("SHADER_STAGE_VERTEX") || stages.ContainsKey("SHADER_STAGE_FRAGMENT");
+
+            foreach (EnvironmentAxis axis in axes.Rules.Where(a => raster || !a.RasterOnly))
+            {
+                switch (axis.Kind)
+                {
+                    case EnvironmentAxisKind.Optional:
+                        axis.Symbols.ToList().ForEach(symbol => AddEnvironmentSymbol(symbol, entry));
+                        break;
+                    case EnvironmentAxisKind.OneOf when axis.Symbols.Length > 1 && axis.Symbols.All(s => declarations.All(d => d.Name != s)):
+                        declarations.AddRange(axis.Symbols.Select(symbol =>
+                            new VariantDeclaration(symbol, VariantSymbolKind.Compiled, entry.GetLocation(), IsImplicit: true) { IsEnvironment = true }));
+                        groups.Add(new VariantGroup(axis.Symbols, RequiresOne: true));
+                        break;
+                    case EnvironmentAxisKind.Exclusive:
+                        AddExclusive(axis.Symbols[0], axis.Symbols.Skip(1));
+                        break;
+                }
+            }
         }
 
         return new VariantSpace(declarations, groups);
+
+        // 両方が宣言されている場合だけ、同時に有効にならないことを組で表す。
+        void AddExclusive(string symbol, IEnumerable<string> others)
+        {
+            foreach (string other in others)
+            {
+                if (declarations.Any(d => d.Name == symbol) && declarations.Any(d => d.Name == other))
+                {
+                    groups.Add(new VariantGroup([symbol, other], RequiresOne: false));
+                }
+            }
+        }
+
+        // 利用者が自分で宣言していれば、その宣言に従う。
+        void AddEnvironmentSymbol(string symbol, ShaderSyntaxToken at)
+        {
+            if (declarations.All(d => d.Name != symbol))
+            {
+                declarations.Add(new VariantDeclaration(symbol, VariantSymbolKind.Compiled, at.GetLocation(), IsImplicit: true) { IsEnvironment = true });
+                groups.Add(new VariantGroup([symbol], RequiresOne: false));
+            }
+        }
     }
 
-    /// <summary>
-    /// 展開する前のトークン列から、<c>#pragma</c> の名前と引数を読む。
-    /// </summary>
+    /// <summary>プロジェクトの色空間がガンマのときに Unity が定義するマクロ。</summary>
+    /// <remarks>ラスタライズ・レイトレーシング・コンピュートのどのシェーダーでも定義される (6.3・6.6 で確認)。</remarks>
+    internal const string ColorSpaceSymbol = "UNITY_COLORSPACE_GAMMA";
+
+    /// <summary>XR のシングルパスインスタンシングで Unity が有効にするキーワード。</summary>
+    /// <remarks>
+    /// 頂点・フラグメントのシェーダーにだけ加わる。
+    /// ダブルワイド (<c>UNITY_SINGLE_PASS_STEREO</c>) は SRP のヘッダが <c>#error</c> にするので、構成を切り替えるシンボルにしない。
+    /// </remarks>
+    internal const string StereoInstancingSymbol = "STEREO_INSTANCING_ON";
+
+    /// <summary>XR のマルチビューで Unity が有効にするキーワード。</summary>
+    internal const string StereoMultiviewSymbol = "STEREO_MULTIVIEW_ON";
+
+    /// <summary>コンパイルするステージが 1 つだけのコードの、そのステージのシンボルを返す。</summary>
+    /// <param name="tokens">字句解析しただけのトークン列。</param>
+    /// <returns>ステージのシンボル。ステージが無いか、2 つ以上あれば <see langword="null"/> (2 つ以上なら構成を切り替えるシンボルにする)。</returns>
+    internal static string? ReadSingleStage(ImmutableArray<ShaderSyntaxToken> tokens)
+        => EnumeratePragmaLines(tokens)
+            .SelectMany(line => EntryStages.TryGetValue(line.Name.Text, out string[]? stages) ? stages : [])
+            .Distinct(StringComparer.Ordinal)
+            .ToArray() is [var single]
+            ? single
+            : null;
+
+    /// <summary>エントリポイントを指定する <c>#pragma</c> と、Unity がそのコードをコンパイルするステージのシンボル。</summary>
+    /// <remarks><c>surface</c> は、Unity が頂点シェーダーとフラグメントシェーダーを作る。<c>raytracing</c> は、パス全体をレイトレーシングのシェーダーとしてコンパイルする。</remarks>
+    private static readonly Dictionary<string, string[]> EntryStages = new(StringComparer.Ordinal)
+    {
+        ["vertex"] = ["SHADER_STAGE_VERTEX"],
+        ["fragment"] = ["SHADER_STAGE_FRAGMENT"],
+        ["geometry"] = ["SHADER_STAGE_GEOMETRY"],
+        ["hull"] = ["SHADER_STAGE_HULL"],
+        ["domain"] = ["SHADER_STAGE_DOMAIN"],
+        ["surface"] = ["SHADER_STAGE_VERTEX", "SHADER_STAGE_FRAGMENT"],
+        ["raytracing"] = ["SHADER_STAGE_RAY_TRACING"],
+    };
+
+    /// <summary>ステージのシンボルを並べる順。</summary>
+    /// <remarks>
+    /// 既定の構成では、先頭のステージを有効にする (どれか 1 つが必ず有効な組の先頭)。
+    /// ステージを限る宣言はほとんどが <c>_fragment</c> なので、フラグメントを先頭にして、既定の構成でその宣言の先頭のシンボルと両立させる。
+    /// </remarks>
+    private static readonly string[] StageOrder =
+        ["SHADER_STAGE_FRAGMENT", "SHADER_STAGE_VERTEX", "SHADER_STAGE_HULL", "SHADER_STAGE_DOMAIN", "SHADER_STAGE_GEOMETRY", "SHADER_STAGE_RAY_TRACING"];
+
+    /// <summary>ステージを限る宣言 (<c>multi_compile_fragment</c>・<c>shader_feature_local_vertex</c> など) が対象にするステージのシンボルを返す。</summary>
+    /// <param name="pragmaName"><c>#pragma</c> の名前。</param>
+    /// <returns>ステージのシンボル。ステージを限らない宣言は <see langword="null"/>。</returns>
+    private static string? StageOfKeywords(string pragmaName)
+    {
+        int underscore = pragmaName.LastIndexOf('_');
+
+        return underscore < 0 ? null : pragmaName[(underscore + 1)..] switch
+        {
+            "vertex" => "SHADER_STAGE_VERTEX",
+            "fragment" => "SHADER_STAGE_FRAGMENT",
+            "geometry" => "SHADER_STAGE_GEOMETRY",
+            "hull" => "SHADER_STAGE_HULL",
+            "domain" => "SHADER_STAGE_DOMAIN",
+            "raytracing" => "SHADER_STAGE_RAY_TRACING",
+            _ => null,
+        };
+    }
+
+    /// <summary>展開する前のトークン列から、<c>#pragma</c> の名前と引数を読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>名前のトークンと、行の終わりまでの引数のトークン。</returns>
     private static IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> EnumeratePragmaLines(
@@ -192,15 +344,10 @@ public static class ShaderSymbols
         }
     }
 
-    /// <summary>
-    /// 宣言されているシンボルのトークンを列挙する。
-    /// </summary>
+    /// <summary>宣言されているシンボルのトークンを列挙する。</summary>
     /// <param name="pragmas">現れた <c>#pragma</c>。</param>
     /// <returns>シンボルの名前を表すトークン。</returns>
-    /// <remarks>
-    /// 位置が要る呼び出し元のためにトークンのまま返す。
-    /// 名前だけでよければ <see cref="CollectDeclared"/> を使う。
-    /// </remarks>
+    /// <remarks>位置が要る呼び出し元のためにトークンのまま返す。名前だけでよければ <see cref="CollectDeclared"/> を使う。</remarks>
     public static IEnumerable<ShaderSyntaxToken> EnumerateDeclared(ImmutableArray<PragmaDirective> pragmas)
     {
         foreach (PragmaDirective pragma in pragmas)
@@ -221,9 +368,7 @@ public static class ShaderSymbols
         }
     }
 
-    /// <summary>
-    /// 宣言されているシンボルの名前を集める。
-    /// </summary>
+    /// <summary>宣言されているシンボルの名前を集める。</summary>
     /// <param name="pragmas">現れた <c>#pragma</c>。</param>
     /// <returns>宣言されたシンボルの名前。</returns>
     /// <remarks>
@@ -236,28 +381,22 @@ public static class ShaderSymbols
     public static HashSet<string> CollectDeclared(ImmutableArray<PragmaDirective> pragmas)
         => [.. pragmas.SelectMany(LinesOf).SelectMany(l => l.Symbols)];
 
-    /// <summary>
-    /// 組み込みの宣言が作るシンボルを、その宣言の名前のトークンと組にして列挙する。
-    /// </summary>
+    /// <summary>組み込みの宣言が作るシンボルを、その宣言の名前のトークンと組にして列挙する。</summary>
     /// <param name="pragmas">現れた <c>#pragma</c>。</param>
     /// <returns>宣言の名前 (<c>multi_compile_fog</c>) のトークンと、それが作るシンボルの名前。</returns>
-    /// <remarks>
-    /// シンボルの名前は書かれていないので、指摘はその宣言の行に出すしかない。
-    /// </remarks>
+    /// <remarks>シンボルの名前は書かれていないので、指摘はその宣言の行に出すしかない。</remarks>
     public static IEnumerable<(ShaderSyntaxToken Declaration, string Symbol)> EnumerateBuiltInDeclared(
         ImmutableArray<PragmaDirective> pragmas)
         => pragmas
             .Where(p => BuiltInSets.ContainsKey(p.Name))
             .SelectMany(p => LinesOf(p).SelectMany(l => l.Symbols).Select(s => (p.NameToken, s)));
 
-    /// <summary>
-    /// 展開する前のトークン列から、宣言されているシンボルを集める。
-    /// </summary>
+    /// <summary>展開する前のトークン列から、宣言されているシンボルを集める。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>宣言されたシンボルの名前。</returns>
     /// <remarks>
     /// <para>
-    /// <b>展開の前に知る必要がある場面がある。</b>
+    /// 展開の前に知る必要がある場面がある。
     /// <c>#ifdef</c> の両方の分岐を残すかどうかは展開しながら決めるため、
     /// 「どれがシンボルか」は展開が始まる前に分かっていなければならない。
     /// </para>
@@ -269,18 +408,16 @@ public static class ShaderSymbols
     public static HashSet<string> CollectDeclaredFromTokens(ImmutableArray<ShaderSyntaxToken> tokens)
         => [.. EnumerateDeclaringLines(tokens).SelectMany(line => line.Symbols)];
 
-    /// <summary>
-    /// 宣言から分かる構成の制約を集める。
-    /// </summary>
+    /// <summary>宣言から分かる構成の制約を集める。</summary>
     /// <param name="pragmas">現れた <c>#pragma</c>。</param>
     /// <returns>集めた制約。</returns>
     /// <remarks>
     /// <para>
-    /// <b>同じ行に並べたシンボルは、どれか 1 つしか有効にならない。</b>
+    /// 同じ行に並べたシンボルは、どれか 1 つしか有効にならない。
     /// <c>#pragma multi_compile _ _X _Y</c> の <c>_X</c> と <c>_Y</c> を両方有効にした構成は無い。
     /// </para>
     /// <para>
-    /// <b><c>_</c> の無い <c>multi_compile</c> の行は、どれか 1 つが必ず有効になる</b> (<see cref="IsRequiredSet"/>)。
+    /// <c>_</c> の無い <c>multi_compile</c> の行は、どれか 1 つが必ず有効になる (<see cref="IsRequiredSet"/>)。
     /// </para>
     /// </remarks>
     public static SymbolConstraints CollectConstraints(ImmutableArray<PragmaDirective> pragmas)
@@ -330,26 +467,11 @@ public static class ShaderSymbols
                 .Where(line => line.Symbols.Count > 0);
     }
 
-    /// <summary>
-    /// 組み込みの宣言 (<c>#pragma multi_compile_fog</c> など) が作るシンボル。
-    /// </summary>
+    /// <summary>組み込みの宣言 (<c>#pragma multi_compile_fog</c> など) が作るシンボル。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>書かれていないシンボルも宣言されている。</b>
-    /// <c>#pragma multi_compile_fog</c> は <c>FOG_LINEAR</c> / <c>FOG_EXP</c> / <c>FOG_EXP2</c> の構成を作るが、
-    /// 名前はどこにも書かれていない。表が無いと、ヘッダの <c>#if defined(FOG_LINEAR)</c> の中は
-    /// どの構成でも読まれない。
-    /// </para>
-    /// <para>
-    /// 中身は Unity のマニュアル (「Shader keywords」の組み込みの宣言の一覧) による。
-    /// <b>同時に有効にならないことがはっきりしているものだけを 1 つの行にする。</b>
-    /// 霧のモード、ライトの種類、影を落とすときの種類がそうである。
-    /// 残りは 1 つずつの行にする。実在しない組み合わせを読むことはあっても、実在する構成を読み落とすことは無い。
-    /// </para>
-    /// <para>
-    /// <c>_</c> の無い行は、どれか 1 つが必ず有効になる。<c>multi_compile_fwdbase</c> の <c>DIRECTIONAL</c> は
-    /// 常に定義されている。<c>multi_compile_shadowcaster</c> は <c>SHADOWS_DEPTH</c> か <c>SHADOWS_CUBE</c> のどちらかになる。
-    /// </para>
+    /// 指令に名前が明記されないキーワードを宣言済みとして展開する。
+    /// Unity の組み込み指令の一覧に基づき、排他と分かるものだけを一行にまとめる。
+    /// <c>_</c> が存在しない行は、いずれか一つが常に有効になる。
     /// </remarks>
     private static readonly Dictionary<string, ImmutableArray<DeclaringLine>> BuiltInSets = CreateBuiltInSets();
 
@@ -406,15 +528,12 @@ public static class ShaderSymbols
         };
     }
 
-    /// <summary>
-    /// 宣言の行を、そのままの並びで集める。
-    /// </summary>
+    /// <summary>宣言の行を、そのままの並びで集める。</summary>
     /// <param name="pragmas">展開後の <c>#pragma</c>。</param>
     /// <returns>行ごとのシンボルと、その行がどれか 1 つを必ず有効にするか。</returns>
     /// <remarks>
-    /// <b>利用者に構成を選ばせる画面のためにある。</b>
-    /// <see cref="CollectConstraints"/> が返す制約は「同時に有効にならない組」を答えられるが、
-    /// 「この行のどれか 1 つ」という単位は取り出せない。
+    /// 利用者に構成を選ばせる画面のためにある。
+    /// <see cref="CollectConstraints"/> が返す制約は「同時に有効にならない組」を答えられるが、「この行のどれか 1 つ」という単位は取り出せない。
     /// 画面はその単位で、選べるもの・外せないものを決める。
     /// </remarks>
     public static ImmutableArray<SymbolGroup> CollectGroups(ImmutableArray<PragmaDirective> pragmas)
@@ -425,37 +544,21 @@ public static class ShaderSymbols
                 [.. line.Symbols],
                 IsRequiredSet(line.PragmaName, line.HasPlaceholder)))];
 
-    /// <summary>
-    /// 展開する前のトークン列から、宣言から分かる構成の制約を集める。
-    /// </summary>
+    /// <summary>展開する前のトークン列から、宣言から分かる構成の制約を集める。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>集めた制約。</returns>
-    /// <remarks>
-    /// 展開の前に要る。決して成り立たない分岐は並べず、
-    /// どれか 1 つが必ず有効になる行は、既定の構成でも先頭のシンボルを定義する。
-    /// </remarks>
+    /// <remarks>展開の前に要る。決して成り立たない分岐は並べず、どれか 1 つが必ず有効になる行は、既定の構成でも先頭のシンボルを定義する。</remarks>
     public static SymbolConstraints CollectConstraintsFromTokens(ImmutableArray<ShaderSyntaxToken> tokens)
         => ToConstraints(EnumerateDeclaringLines(tokens));
 
-    /// <summary>
-    /// その宣言の行が、どれか 1 つを必ず有効にするものかを判定する。
-    /// </summary>
+    /// <summary>その宣言の行が、どれか 1 つを必ず有効にするものかを判定する。</summary>
     /// <param name="pragmaName"><c>#pragma</c> の直後に書かれた名前。</param>
     /// <param name="hasPlaceholder">行に <c>_</c> (シンボル無しの構成) があるかどうか。</param>
     /// <returns>必ず有効にするものなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <b><c>multi_compile</c> は、書いた数だけの構成を作る。</b>
-    /// 「どれも無い」構成は <c>_</c> を書いたときだけ作られる。
-    /// <c>#pragma multi_compile MODE_A MODE_B</c> は <c>MODE_A</c> と <c>MODE_B</c> の 2 通りしか無い。
-    /// </para>
-    /// <para>
-    /// <b><c>shader_feature</c> は対象にしない。</b>
-    /// 「どのキーワードも定義しない構成も必ずコンパイルする」と説明されている
-    /// (Unity 2019.4 の「Shader variants and keywords」)。
-    /// 新しいバージョンの説明ははっきりしないので、「無し」も実在するものとして扱う側へ倒す。
-    /// <c>dynamic_branch</c> は構成を作らないので対象外である。
-    /// </para>
+    /// <c>multi_compile</c> は <c>_</c> がある場合だけキーワードなしの構成を作る。
+    /// <c>shader_feature</c> はキーワードなしの構成も存在するとみなす。
+    /// <c>dynamic_branch</c> は構成を作らない。
     /// </remarks>
     public static bool IsRequiredSet(string pragmaName, bool hasPlaceholder)
         => !hasPlaceholder && pragmaName.StartsWith("multi_compile", StringComparison.Ordinal);
@@ -478,9 +581,7 @@ public static class ShaderSymbols
     /// <param name="HasPlaceholder"><c>_</c> (シンボル無しの構成) があるかどうか。</param>
     private readonly record struct DeclaringLine(string PragmaName, IReadOnlyList<string> Symbols, bool HasPlaceholder);
 
-    /// <summary>
-    /// 展開する前のトークン列から、シンボルを宣言する <c>#pragma</c> の行を読む。
-    /// </summary>
+    /// <summary>展開する前のトークン列から、シンボルを宣言する <c>#pragma</c> の行を読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>宣言の行。</returns>
     private static IEnumerable<DeclaringLine> EnumerateDeclaringLines(ImmutableArray<ShaderSyntaxToken> tokens)

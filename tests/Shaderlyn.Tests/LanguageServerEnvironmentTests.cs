@@ -2,9 +2,7 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 言語サーバーを Unity 以外の環境 (設定ファイルの <c>environment: hlsl</c>) で使ったときの検証。
-/// </summary>
+/// <summary>言語サーバーを Unity 以外の環境 (設定ファイルの <c>environment: hlsl</c>) で使ったときの検証。</summary>
 public sealed class LanguageServerEnvironmentTests : IDisposable
 {
     private const string Shader = """

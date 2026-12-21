@@ -2,9 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// HLSL のコードを対象にするルールの定義。
-/// </summary>
+/// <summary>HLSL のコードを対象にするルールの定義。</summary>
 /// <remarks>
 /// 字句解析・プリプロセス・構文解析が報告するもの (CF0001 / CF0002 / CF0020 / CF0021) は
 /// <c>Shaderlyn.Hlsl</c> 側にある。ここにあるのはアナライザが報告するものだけである。
@@ -14,11 +12,7 @@ internal static class HlslRuleDescriptors
     private const string CorrectnessCategory = "Correctness";
 
     /// <summary>構造体内でセマンティクスが重複している。</summary>
-    /// <remarks>
-    /// 構造体の中でしか検査しない。
-    /// 別々の構造体が同じセマンティクスを使うのは正常であり、
-    /// 頂点入力と頂点出力で同じ <c>TEXCOORD0</c> を使うのはむしろ普通である。
-    /// </remarks>
+    /// <remarks>構造体の中でしか検査しない。別々の構造体が同じセマンティクスを使うのは正常であり、頂点入力と頂点出力で同じ <c>TEXCOORD0</c> を使うのはむしろ普通である。</remarks>
     public static DiagnosticDescriptor DuplicateSemantic { get; } = new(
         id: "HL0210",
         title: "セマンティクスが重複しています",
@@ -136,7 +130,7 @@ internal static class HlslRuleDescriptors
 
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
-    /// <b>「定義があるか」ではなく「その構成に定義があるか」を見る。</b>
+    /// 「定義があるか」ではなく「その構成に定義があるか」を見る。
     /// 定義が <c>#ifdef</c> の中にあると、宣言だけを見れば揃っているように見え、
     /// シンボルを 1 つずつ有効にした木を見ても、どれかには必ず定義がある。
     /// 食い違うのは「呼ぶ側の条件」と「定義がある条件」の組み合わせであり、
@@ -156,7 +150,7 @@ internal static class HlslRuleDescriptors
 
     /// <summary>使っている変数の宣言が、その構成には存在しない。</summary>
     /// <remarks>
-    /// <b>関数についての <see cref="FunctionDefinitionNotFound"/> と同じことを、グローバル変数について言う。</b>
+    /// 関数についての <see cref="FunctionDefinitionNotFound"/> と同じことを、グローバル変数について言う。
     /// 宣言が <c>#ifdef</c> の中にだけあると、名前はどこかの構成で宣言されているので、
     /// 「宣言されていない識別子」にはならない。
     /// </remarks>
@@ -185,7 +179,7 @@ internal static class HlslRuleDescriptors
 
     /// <summary>参照している構造体のメンバーが、その構成には存在しない。</summary>
     /// <remarks>
-    /// <b>メンバーが「あるか」ではなく「その構成にあるか」を見る。</b>
+    /// メンバーが「あるか」ではなく「その構成にあるか」を見る。
     /// <c>#ifdef</c> で囲まれたメンバーは、条件を外れた場所からは参照できない。
     /// 1 本の木にはメンバーも参照も両方あるので、
     /// 出現条件を見なければ食い違いに気づけない。
@@ -204,7 +198,7 @@ internal static class HlslRuleDescriptors
 
     /// <summary>実引数を仮引数の型へ変換できない。</summary>
     /// <remarks>
-    /// <b>成分が増える向きの変換だけを見る。</b>
+    /// 成分が増える向きの変換だけを見る。
     /// HLSL は成分を減らす変換 (<c>float3</c> → <c>float2</c>) を警告付きで許すが、
     /// 増やす変換は許さない。スカラーからの複製は別で、これは許される。
     /// 確実に誤りと言えるのは増える向きだけである。
@@ -223,10 +217,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0401"));
 
     /// <summary>引数の個数が、その構成に存在するどの宣言とも合わない。</summary>
-    /// <remarks>
-    /// 個数が合う宣言が 1 つも無いということは、その呼び出しは解決できない。
-    /// 定義そのものが無い場合 (CF0311) とは区別する。名前はあるが形が合っていない。
-    /// </remarks>
+    /// <remarks>個数が合う宣言が 1 つも無いということは、その呼び出しは解決できない。定義そのものが無い場合 (CF0311) とは区別する。名前はあるが形が合っていない。</remarks>
     public static DiagnosticDescriptor ArgumentCountMismatch { get; } = new(
         id: "CF0402",
         title: "引数の個数が一致しません",
@@ -239,11 +230,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0402"));
 
     /// <summary>参照しているメンバーが存在しない。</summary>
-    /// <remarks>
-    /// <b>存在しないことを言い切れる場合だけ報告する。</b>
-    /// 対象がこのシェーダー自身が書いた構造体か、成分の数が分かる数値型のときに限る。
-    /// 取り込んだヘッダの構造体やテクスチャのメソッドには踏み込まない。
-    /// </remarks>
+    /// <remarks>存在しないことを言い切れる場合だけ報告する。対象がこのシェーダー自身が書いた構造体か、成分の数が分かる数値型のときに限る。取り込んだヘッダの構造体やテクスチャのメソッドには踏み込まない。</remarks>
     public static DiagnosticDescriptor MemberNotFound { get; } = new(
         id: "CF0312",
         title: "存在しないメンバー",
@@ -258,10 +245,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0312"));
 
     /// <summary><c>out</c> の引数に、書き戻せない式を渡している。</summary>
-    /// <remarks>
-    /// <c>out</c> / <c>inout</c> は呼び出し側の変数へ書き戻す。
-    /// リテラルや関数の戻り値には書き戻す先が無い。
-    /// </remarks>
+    /// <remarks> <c>out</c> / <c>inout</c> は呼び出し側の変数へ書き戻す。リテラルや関数の戻り値には書き戻す先が無い。</remarks>
     public static DiagnosticDescriptor ArgumentNotAssignable { get; } = new(
         id: "CF0403",
         title: "out の引数に書き戻せません",
@@ -274,10 +258,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0403"));
 
     /// <summary>代入や初期化で、値を代入先の型へ変換できない。</summary>
-    /// <remarks>
-    /// 判定は引数の受け渡し (CF0401) と同じである。
-    /// 成分が増える向きだけを誤りとする。
-    /// </remarks>
+    /// <remarks>判定は引数の受け渡し (CF0401) と同じである。成分が増える向きだけを誤りとする。</remarks>
     public static DiagnosticDescriptor ValueNotConvertible { get; } = new(
         id: "CF0410",
         title: "値を代入先の型へ変換できません",
@@ -310,7 +291,7 @@ internal static class HlslRuleDescriptors
     /// <summary>構成によっては、渡すときに成分が落ちる。</summary>
     /// <remarks>
     /// <para>
-    /// <b>条件ごとに違う型で宣言した名前だけを見る。</b>
+    /// 条件ごとに違う型で宣言した名前だけを見る。
     /// 成分を減らす変換そのものは HLSL が警告付きで通すものであり、
     /// 意図して書く場面も多い。どこでも報告すると、意図した切り捨てに埋もれて読まれなくなる。
     /// </para>
@@ -340,11 +321,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0413"));
 
     /// <summary>値を返さずに関数を抜ける経路がある。</summary>
-    /// <remarks>
-    /// <b>「抜けない経路がある」ことを言い切れる場合だけ報告する。</b>
-    /// 知らない形の文は「抜ける」に倒して数える。
-    /// そうしないと、実際には必ず返している関数を誤って指摘することになる。
-    /// </remarks>
+    /// <remarks>「抜けない経路がある」ことを言い切れる場合だけ報告する。知らない形の文は「抜ける」に倒して数える。そうしないと、実際には必ず返している関数を誤って指摘することになる。</remarks>
     public static DiagnosticDescriptor MissingReturn { get; } = new(
         id: "CF0501",
         title: "値を返さずに終わる経路があります",
@@ -368,11 +345,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0412"));
 
     /// <summary>宣言されていない識別子を使っている。</summary>
-    /// <remarks>
-    /// <b>宣言をすべて把握できているときだけ働く。</b>
-    /// 取り込めなかったヘッダがあると、そこにある宣言が見えないまま
-    /// 「宣言されていない」と言うことになる。
-    /// </remarks>
+    /// <remarks>宣言をすべて把握できているときだけ働く。取り込めなかったヘッダがあると、そこにある宣言が見えないまま「宣言されていない」と言うことになる。</remarks>
     public static DiagnosticDescriptor UndeclaredIdentifier { get; } = new(
         id: "CF0310",
         title: "宣言されていない識別子です",
@@ -389,13 +362,13 @@ internal static class HlslRuleDescriptors
     /// <summary>同じ名前を 2 回宣言している。</summary>
     /// <remarks>
     /// <para>
-    /// <b>同時に成り立たない条件で分けて宣言している形は報告しない。</b>
+    /// 同時に成り立たない条件で分けて宣言している形は報告しない。
     /// <c>#ifdef</c> の両方の分岐に同じ名前を書くのは普通の書き方であり、
     /// 1 本の木に並べたからといって二重宣言ではない。
     /// 2 つの出現条件を掛け合わせて、成り立つ構成があるときだけ報告する。
     /// </para>
     /// <para>
-    /// <b>関数は形まで見る。</b>
+    /// 関数は形まで見る。
     /// HLSL は多重定義を許すので、名前が同じでも仮引数の型が違えば誤りではない。
     /// 宣言だけ (プロトタイプ) を先に書く形も正しい。
     /// 同じ形の実装が 2 つあるときだけ報告する。
@@ -414,14 +387,11 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0314"));
 
     /// <summary>数値型コンストラクタの引数の個数が合わない。</summary>
-    /// <remarks>
-    /// <c>float3(1, 2)</c> のように、成分の数と書いた値の数が合わない形。
-    /// 1 つだけ渡す形はスカラーの複製と切り捨てが許されるので別に扱う。
-    /// </remarks>
+    /// <remarks> <c>float3(1, 2)</c> のように、成分の数と書いた値の数が合わない形。1 つだけ渡す形はスカラーの複製と切り捨てが許されるので別に扱う。</remarks>
     public static DiagnosticDescriptor ConstructorArgumentMismatch { get; } = new(
         id: "CF0404",
         title: "コンストラクタに渡す成分の数が一致しません",
-        messageFormat: "{0} のコンストラクタには成分を {1} 個渡してください (渡している成分は {2} 個です)。",
+        messageFormat: "{0} のコンストラクタには成分を {1} 個渡してください (渡している成分は {2} 個です)。{3}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "数値型のコンストラクタに渡した値の成分の数が、その型と合っていません。"
@@ -430,10 +400,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0404"));
 
     /// <summary>同じレジスタを 2 つ以上の宣言が使っている。</summary>
-    /// <remarks>
-    /// レジスタの種類 (<c>b</c> / <c>t</c> / <c>s</c> / <c>u</c>) ごとに別の空間である。
-    /// <c>b0</c> と <c>t0</c> は衝突しない。
-    /// </remarks>
+    /// <remarks>レジスタの種類 (<c>b</c> / <c>t</c> / <c>s</c> / <c>u</c>) ごとに別の空間である。<c>b0</c> と <c>t0</c> は衝突しない。</remarks>
     public static DiagnosticDescriptor DuplicateRegister { get; } = new(
         id: "HL0211",
         title: "レジスタが重複しています",
@@ -446,10 +413,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("HL0211"));
 
     /// <summary>配列の添字が範囲を超えている。</summary>
-    /// <remarks>
-    /// 添字も長さも数字で書かれている場合だけ判定する。
-    /// 変数の添字は実行時に決まるので、ここでは何も言えない。
-    /// </remarks>
+    /// <remarks>添字も長さも数字で書かれている場合だけ判定する。変数の添字は実行時に決まるので、ここでは何も言えない。</remarks>
     public static DiagnosticDescriptor ArrayIndexOutOfBounds { get; } = new(
         id: "CF0510",
         title: "配列の添字が範囲を超えています",
@@ -461,10 +425,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0510"));
 
     /// <summary>整数のリテラルが 32 ビットに収まらない。</summary>
-    /// <remarks>
-    /// <b>字句解析ツールは値を検査しない。</b>
-    /// リテラルとして読めることだけを保証し、範囲の検査はここへ委ねている。
-    /// </remarks>
+    /// <remarks>字句解析ツールは値を検査しない。リテラルとして読めることだけを保証し、範囲の検査はここへ委ねている。</remarks>
     public static DiagnosticDescriptor LiteralTruncated { get; } = new(
         id: "CF0511",
         title: "整数のリテラルが 32 ビットに収まりません",
@@ -477,10 +438,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0511"));
 
     /// <summary>配列の仮引数に、形の合わない実引数を渡している。</summary>
-    /// <remarks>
-    /// 配列は要素の型と長さの両方が一致していなければならない。
-    /// 成分を減らす変換も、長さの違う配列の受け渡しも許されない。
-    /// </remarks>
+    /// <remarks>配列は要素の型と長さの両方が一致していなければならない。成分を減らす変換も、長さの違う配列の受け渡しも許されない。</remarks>
     public static DiagnosticDescriptor ArrayArgumentMismatch { get; } = new(
         id: "CF0405",
         title: "関数の配列型の引数が一致しません",
@@ -493,10 +451,7 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("CF0405"));
 
     /// <summary>template の型引数を、実引数から 1 つに決められない (HLSL 2021)。</summary>
-    /// <remarks>
-    /// 同じ型引数に当たる実引数の型は完全に一致しなければならない。
-    /// 接尾辞の無い数 (<c>1.0</c>) は <c>float</c> とは別の型として推論される。DXC で確かめた。
-    /// </remarks>
+    /// <remarks>同じ型引数に当たる実引数の型は完全に一致しなければならない。接尾辞の無い数 (<c>1.0</c>) は <c>float</c> とは別の型として推論される。DXC で確かめた。</remarks>
     public static DiagnosticDescriptor TemplateArgumentConflict { get; } = new(
         id: "HL0345",
         title: "template の型引数を実引数から決められません",

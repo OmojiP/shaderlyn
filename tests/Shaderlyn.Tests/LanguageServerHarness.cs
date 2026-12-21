@@ -7,14 +7,8 @@ using Shaderlyn.LanguageServer.Protocol;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 言語サーバを同じプロセスで動かし、やり取りを流すための足場。
-/// </summary>
-/// <remarks>
-/// <b>実際のストリームを通す。</b>
-/// ハンドラを直接呼ぶ形にすると、
-/// メッセージの枠の組み立てと読み取りという最も壊れやすい部分を検証できない。
-/// </remarks>
+/// <summary>言語サーバを同じプロセスで動かし、やり取りを流すための足場。</summary>
+/// <remarks>実際のストリームを通す。ハンドラを直接呼ぶ形にすると、メッセージの枠の組み立てと読み取りという最も壊れやすい部分を検証できない。</remarks>
 internal sealed class LanguageServerHarness : IAsyncDisposable
 {
     /// <summary>やり取りに使うスクリプトの URI。</summary>
@@ -29,17 +23,9 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
     private readonly LspConnection _client;
     private int _version;
 
-    /// <summary>
-    /// 足場を用意する。
-    /// </summary>
-    /// <param name="documentUri">
-    /// やり取りに使う URI。省略した場合は <see cref="DocumentUri"/>。
-    /// エディタごとの URI の書き方の違いを再現するために差し替える。
-    /// </param>
-    /// <param name="analyzers">
-    /// 実行するアナライザ。省略した場合は組み込みルール。
-    /// 自作ルールを足したサーバを再現するために差し替える。
-    /// </param>
+    /// <summary>足場を用意する。</summary>
+    /// <param name="documentUri">やり取りに使う URI。省略した場合は <see cref="DocumentUri"/>。エディタごとの URI の書き方の違いを再現するために差し替える。</param>
+    /// <param name="analyzers">実行するアナライザ。省略した場合は組み込みルール。自作ルールを足したサーバを再現するために差し替える。</param>
     public LanguageServerHarness(
         string? documentUri = null,
         IEnumerable<DiagnosticAnalyzer>? analyzers = null)
@@ -60,12 +46,10 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
     public string Uri { get; }
 
     /// <summary>初期化を済ませる。</summary>
-    /// <returns>完了を表すタスク。</returns>
     public Task InitializeAsync() => InitializeAsync(null);
 
     /// <summary>エディタからの設定を添えて初期化を済ませる。</summary>
     /// <param name="initializationOptions">initialize の要求に添える設定。</param>
-    /// <returns>完了を表すタスク。</returns>
     public async Task InitializeAsync(object? initializationOptions)
     {
         await SendAsync(new
@@ -80,7 +64,6 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
 
     /// <summary>エディタの機能 (capabilities) を添えて初期化を済ませる。</summary>
     /// <param name="capabilities">initialize の要求に添えるエディタの機能。</param>
-    /// <returns>完了を表すタスク。</returns>
     public async Task InitializeWithCapabilitiesAsync(object capabilities)
     {
         await SendAsync(new
@@ -96,7 +79,6 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
     /// <summary>ワークスペースのルートを添えて初期化を済ませる。</summary>
     /// <param name="initializationOptions">initialize の要求に添える設定。</param>
     /// <param name="workspaceDirectory">ワークスペースのルート。設定ファイルはここから探される。</param>
-    /// <returns>完了を表すタスク。</returns>
     public async Task InitializeAsync(object? initializationOptions, string workspaceDirectory)
     {
         await SendAsync(new
@@ -116,7 +98,6 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
 
     /// <summary>スクリプトを開く。</summary>
     /// <param name="text">スクリプトの中身。</param>
-    /// <returns>完了を表すタスク。</returns>
     public async Task OpenAsync(string text)
     {
         _version = 1;
@@ -133,7 +114,6 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
 
     /// <summary>スクリプトを編集する。</summary>
     /// <param name="text">新しい中身。</param>
-    /// <returns>完了を表すタスク。</returns>
     public async Task ChangeAsync(string text)
     {
         _version++;
@@ -150,7 +130,6 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
     }
 
     /// <summary>スクリプトを保存したことを知らせる。</summary>
-    /// <returns>完了を表すタスク。</returns>
     public async Task SaveAsync()
     {
         await SendAsync(new
@@ -163,7 +142,6 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
 
     /// <summary>メッセージを 1 件送る。</summary>
     /// <param name="message">送る内容。</param>
-    /// <returns>完了を表すタスク。</returns>
     public async Task SendAsync(object message)
     {
         string json = JsonSerializer.Serialize(message);
@@ -180,9 +158,7 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
                ?? throw new InvalidOperationException("サーバとの接続が閉じました。");
     }
 
-    /// <summary>
-    /// 次に届く診断の通知を待つ。
-    /// </summary>
+    /// <summary>次に届く診断の通知を待つ。</summary>
     /// <returns>診断の配列。</returns>
     /// <remarks>応答と通知が混ざって届くため、診断の通知だけを拾う。</remarks>
     public async Task<JsonElement> ReceiveDiagnosticsAsync()
@@ -201,29 +177,19 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// 指定した URI への、指定したルールの指摘を含む診断が届くまで待つ。
-    /// </summary>
+    /// <summary>指定した URI への、指定したルールの指摘を含む診断が届くまで待つ。</summary>
     /// <param name="uri">待つ診断の送り先。</param>
     /// <param name="ruleId">待つルールの ID。</param>
     /// <returns>診断の配列。</returns>
-    /// <remarks>
-    /// 取り込んだヘッダの指摘は、解析したスクリプトではなくヘッダの URI へ届く。
-    /// 送り先を確かめずに受け取ると、どちらに届いたのかを検証できない。
-    /// </remarks>
+    /// <remarks>取り込んだヘッダの指摘は、解析したスクリプトではなくヘッダの URI へ届く。送り先を確かめずに受け取ると、どちらに届いたのかを検証できない。</remarks>
     public Task<JsonElement> ReceiveDiagnosticsForAsync(string uri, string ruleId)
         => ReceiveDiagnosticsForAsync(uri, diagnostics => diagnostics.EnumerateArray().Any(d => d.GetProperty("code").GetString() == ruleId));
 
-    /// <summary>
-    /// 指定した文書への診断のうち、条件に合うものが届くのを待つ。それより前の通知は読み捨てる。
-    /// </summary>
+    /// <summary>指定した文書への診断のうち、条件に合うものが届くのを待つ。それより前の通知は読み捨てる。</summary>
     /// <param name="uri">文書の URI。</param>
     /// <param name="accept">受け取る診断の条件。</param>
     /// <returns>条件に合った診断の配列。</returns>
-    /// <remarks>
-    /// 1 つの操作で同じ文書への通知が複数届くことがある (開いたときの解析と、保存したときの解析)。
-    /// 届く順は環境で違うので、「次の通知」ではなく「条件に合う通知」を待つ。
-    /// </remarks>
+    /// <remarks> 1 つの操作で同じ文書への通知が複数届くことがある (開いたときの解析と、保存したときの解析)。届く順は環境で違うので、「次の通知」ではなく「条件に合う通知」を待つ。</remarks>
     public async Task<JsonElement> ReceiveDiagnosticsForAsync(string uri, Func<JsonElement, bool> accept)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
@@ -248,9 +214,7 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         throw new InvalidOperationException($"{uri} へ条件に合う診断が届きませんでした。");
     }
 
-    /// <summary>
-    /// 指定したメソッドの通知が次に届くのを待つ。
-    /// </summary>
+    /// <summary>指定したメソッドの通知が次に届くのを待つ。</summary>
     /// <param name="method">待つ通知のメソッド名。</param>
     /// <returns>通知の params。</returns>
     public async Task<JsonElement> ReceiveNotificationAsync(string method)
@@ -267,9 +231,7 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// 指定した文字列の上にカーソルを置いて説明を求める。
-    /// </summary>
+    /// <summary>指定した文字列の上にカーソルを置いて説明を求める。</summary>
     /// <param name="source">スクリプトの中身。位置を数えるために使う。</param>
     /// <param name="target">カーソルを置く文字列。</param>
     /// <returns>返ってきた説明。</returns>
@@ -316,9 +278,7 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// 位置を指す要求を送り、応答を受け取る。
-    /// </summary>
+    /// <summary>位置を指す要求を送り、応答を受け取る。</summary>
     /// <param name="method">LSP の要求の名前。</param>
     /// <param name="source">スクリプトの中身。位置を数えるために使う。</param>
     /// <param name="target">カーソルを置く文字列。</param>
@@ -367,16 +327,10 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// 指定したルールの指摘を含む診断が届くまで待つ。
-    /// </summary>
+    /// <summary>指定したルールの指摘を含む診断が届くまで待つ。</summary>
     /// <param name="ruleId">待つルールの ID。</param>
     /// <returns>診断の配列。</returns>
-    /// <remarks>
-    /// <b>診断は 2 回に分けて届く。</b>
-    /// 構文だけを見た結果が先に、意味解析まで含めた結果が後から届く。
-    /// 意味解析のルールを待つ場合、1 回目だけを見ていると必ず取りこぼす。
-    /// </remarks>
+    /// <remarks>診断は 2 回に分けて届く。構文だけを見た結果が先に、意味解析まで含めた結果が後から届く。意味解析のルールを待つ場合、1 回目だけを見ていると必ず取りこぼす。</remarks>
     public async Task<JsonElement> ReceiveDiagnosticsForAsync(string ruleId)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
@@ -395,9 +349,7 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         throw new InvalidOperationException($"{ruleId} を含む診断が届きませんでした。");
     }
 
-    /// <summary>
-    /// 指定した文字列の上にカーソルを置いて定義を求める。
-    /// </summary>
+    /// <summary>指定した文字列の上にカーソルを置いて定義を求める。</summary>
     /// <param name="source">スクリプトの中身。位置を数えるために使う。</param>
     /// <param name="target">カーソルを置く文字列。</param>
     /// <returns>返ってきた定義の配列。</returns>
@@ -412,16 +364,14 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         });
     }
 
-    /// <summary>
-    /// 文字列の位置を行と桁で表す。
-    /// </summary>
+    /// <summary>文字列の位置を行と桁で表す。</summary>
     /// <param name="source">スクリプトの中身。</param>
     /// <param name="target">探す文字列。</param>
     /// <returns>0 始まりの行と桁。</returns>
     /// <remarks>
     /// <para>語の途中を指す。端はほかの要素と重なりうる。</para>
     /// <para>
-    /// <b>目印に改行を含めてはならない。</b>
+    /// 目印に改行を含めてはならない。
     /// 検証対象の文字列はソースに書かれた生文字列リテラルであり、
     /// 改行はチェックアウトの設定しだいで LF にも CRLF にもなる。
     /// 改行をまたぐ目印は、環境によって見つかったり見つからなかったりする。
@@ -441,9 +391,7 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         return (before.Count(c => c == '\n'), offset - (before.LastIndexOf('\n') + 1));
     }
 
-    /// <summary>
-    /// 指摘に対する直しを求める。
-    /// </summary>
+    /// <summary>指摘に対する直しを求める。</summary>
     /// <param name="diagnostic">対象の指摘。</param>
     /// <returns>返ってきた直しの配列。</returns>
     public async Task<JsonElement> RequestCodeActionsAsync(JsonElement diagnostic)
@@ -456,18 +404,14 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
         });
     }
 
-    /// <summary>
-    /// 範囲を指定して直しを求める。
-    /// </summary>
+    /// <summary>範囲を指定して直しを求める。</summary>
     /// <param name="startLine">範囲の開始行 (0 始まり)。</param>
     /// <param name="startCharacter">範囲の開始桁 (0 始まり)。</param>
     /// <param name="endLine">範囲の終端行 (0 始まり)。</param>
     /// <param name="endCharacter">範囲の終端桁 (0 始まり)。</param>
     /// <param name="ruleId">要求に添えるルール ID。</param>
     /// <returns>返ってきた直しの配列。</returns>
-    /// <remarks>
-    /// 指摘 1 件の範囲ではなく、利用者が行を選んだ状態を再現するために使う。
-    /// </remarks>
+    /// <remarks>指摘 1 件の範囲ではなく、利用者が行を選んだ状態を再現するために使う。</remarks>
     public async Task<JsonElement> RequestCodeActionsAsync(
         int startLine, int startCharacter, int endLine, int endCharacter, string ruleId)
     {
@@ -556,14 +500,12 @@ internal sealed class LanguageServerHarness : IAsyncDisposable
 
     /// <summary>定義済みにするシンボルを送る。</summary>
     /// <param name="symbols">定義済みにするシンボル。空なら定義を足さない状態に戻す。</param>
-    /// <returns>完了を表すタスク。</returns>
     public async Task SetDefinedSymbolsAsync(params string[] symbols)
         => await RequestAsync(
             "shaderlyn/setDefinedSymbols", new { textDocument = new { uri = Uri }, symbols });
 
     /// <summary>シンボルを選び、効いていない範囲をその構成で表示させる。</summary>
     /// <param name="symbols">有効にするシンボル。選ばなかったシンボルは無効として扱われる。</param>
-    /// <returns>完了を表すタスク。</returns>
     public async Task SetSelectedConfigurationAsync(params string[] symbols)
         => await RequestAsync(
             "shaderlyn/setDefinedSymbols",

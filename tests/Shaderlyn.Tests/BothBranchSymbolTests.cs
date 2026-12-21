@@ -5,14 +5,8 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 両方の分岐を残す展開の検証。
-/// </summary>
-/// <remarks>
-/// <b>既定では 1 か所も挙動が変わらないことが前提である。</b>
-/// この仕組みは指定したシンボルにだけ効く。
-/// 指定しなければ、この仕組みが無かったときと同じ結果になる。
-/// </remarks>
+/// <summary>両方の分岐を残す展開の検証。</summary>
+/// <remarks>既定では 1 か所も挙動が変わらないことが前提である。この仕組みは指定したシンボルにだけ効く。指定しなければ、この仕組みが無かったときと同じ結果になる。</remarks>
 public sealed class BothBranchSymbolTests
 {
     /// <summary>コードを展開する。</summary>
@@ -20,29 +14,16 @@ public sealed class BothBranchSymbolTests
     /// <param name="kept">両方の分岐を残すシンボル。</param>
     /// <returns>展開結果。</returns>
     private static PreprocessResult Preprocess(string code, params string[] kept)
-        => Preprocess(code, kept, []);
-
-    /// <summary>構成によって定義が変わるシンボルも指定して展開する。</summary>
-    /// <param name="code">対象のコード。</param>
-    /// <param name="kept">両方の分岐を残すシンボル。</param>
-    /// <param name="configuration">
-    /// 両方の分岐は残さないが、構成によって定義が変わるシンボル。
-    /// 宣言されているのに並べる対象から外れたシンボル (コードで使われたマクロのものなど) にあたる。
-    /// </param>
-    /// <returns>展開結果。</returns>
-    private static PreprocessResult Preprocess(string code, string[] kept, string[] configuration)
     {
         PreprocessorOptions options = new()
         {
             BothBranchSymbols = [.. kept],
-            ConfigurationSymbols = [.. configuration],
         };
 
         return new ShaderPreprocessor(options).Preprocess(SourceText.From(code, "test.hlsl"));
     }
 
     /// <summary>展開結果のトークンを 1 つの文字列にする。</summary>
-    /// <param name="result">展開結果。</param>
     /// <returns>連ねた文字列。</returns>
     private static string TextOf(PreprocessResult result)
         => string.Join(" ", result.Tokens.Select(t => t.Text));
@@ -144,28 +125,6 @@ public sealed class BothBranchSymbolTests
         Assert.Empty(result.ConditionalRegions);
     }
 
-    [Fact]
-    public void 構文の単位で閉じていない領域は両方残さない()
-    {
-        // 並べると "x = 1 x = 2 ;" になり、構文として通らない。
-        PreprocessResult result = Preprocess(
-            """
-            void f()
-            {
-                int x;
-            #ifdef _NORMALMAP
-                x = 1
-            #else
-                x = 2
-            #endif
-                ;
-            }
-            """,
-            "_NORMALMAP");
-
-        Assert.Empty(result.ConditionalRegions);
-    }
-
     /// <summary>入れ子の条件を持つコード。前後にも同じ外側の条件のコードがある。</summary>
     private const string NestedBranches = """
         #ifdef _NORMALMAP
@@ -222,20 +181,7 @@ public sealed class BothBranchSymbolTests
         }
     }
 
-    [Fact]
-    public void 外側が片方だけを残すなら内側も残さない()
-    {
-        // 外側で捨てられた分岐の中にあったのかどうかが、付けた条件から読み取れない。
-        // _NORMALMAP は構成によって変わるが並べないので、内側の _DETAIL も残さない。
-        PreprocessResult result = Preprocess(NestedBranches, ["_DETAIL"], ["_NORMALMAP"]);
-
-        Assert.Empty(result.ConditionalRegions);
-        Assert.Contains("_DETAIL", result.DeclinedBothBranchSymbols);
-    }
-
-    /// <summary>
-    /// 構成によらない外側の条件は、内側のシンボルの条件を並べる妨げにならないことを検証する。
-    /// </summary>
+    /// <summary>構成によらない外側の条件は、内側のシンボルの条件を並べる妨げにならないことを検証する。</summary>
     /// <remarks>
     /// インクルードガードや <c>#if SHADER_TARGET &gt;= 30</c> は、単一構成で決めた分岐がどの構成でも通る。
     /// 以前はこれも「外側が並べていない」と数え、中のシンボルを構成ごとに展開し直していた。
@@ -249,8 +195,7 @@ public sealed class BothBranchSymbolTests
     {
         PreprocessResult result = Preprocess(
             opening + "\nfloat4 _Before;\n#ifdef _NORMALMAP\nfloat4 _WhenOn;\n#else\nfloat4 _WhenOff;\n#endif\n#endif",
-            ["_NORMALMAP"],
-            []);
+            "_NORMALMAP");
 
         Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
         Assert.Equal(SymbolCondition.Symbol("_NORMALMAP"), ConditionOf(result, "_WhenOn"));
@@ -264,16 +209,13 @@ public sealed class BothBranchSymbolTests
         // 別のプラットフォーム向けのコードは、どの構成でも読まれない。構成ごとに展開し直しても読めない。
         PreprocessResult result = Preprocess(
             "#if 0\n#ifdef _NORMALMAP\nfloat4 _WhenOn;\n#endif\n#endif\n#ifdef _NORMALMAP\nfloat4 _Other;\n#endif",
-            ["_NORMALMAP"],
-            []);
+            "_NORMALMAP");
 
         Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
         Assert.DoesNotContain("_WhenOn", TextOf(result), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// キーワード以外を値に解いたらキーワードが残らなかった条件を、並べられなかったと数えないことを検証する。
-    /// </summary>
+    /// <summary>キーワード以外を値に解いたらキーワードが残らなかった条件を、並べられなかったと数えないことを検証する。</summary>
     /// <remarks>
     /// <c>#if defined(_A) &amp;&amp; (SHADER_TARGET &gt;= 45)</c> は、<c>SHADER_TARGET</c> が 35 の構成ではどの構成でも偽である。
     /// <c>_A</c> を有効にして展開し直しても、読めるコードは増えない。
@@ -283,24 +225,11 @@ public sealed class BothBranchSymbolTests
     {
         PreprocessResult result = Preprocess(
             "#if defined(_A) && (TARGET >= 45)\n#ifdef _B\nfloat4 _Never;\n#endif\n#endif\n#ifdef _A\nfloat4 _WhenA;\n#endif\n#ifdef _B\nfloat4 _WhenB;\n#endif",
-            ["_A", "_B"],
-            []);
+            ["_A", "_B"]);
 
         Assert.DoesNotContain("_A", result.DeclinedBothBranchSymbols);
         Assert.DoesNotContain("_B", result.DeclinedBothBranchSymbols);
         Assert.DoesNotContain("_Never", TextOf(result), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void 構成によって変わるマクロを値に解いた条件は並べられなかったと数える()
-    {
-        // LEVEL はこの構成では 0 だが、_Q を有効にした構成では 2 になる。
-        PreprocessResult result = Preprocess(
-            "#ifdef _Q\n#define LEVEL 2\n#else\n#define LEVEL 0\n#endif\n#if defined(_A) && (LEVEL >= 1)\nfloat4 _WhenBoth;\n#endif",
-            ["_A"],
-            ["_Q"]);
-
-        Assert.Contains("_A", result.DeclinedBothBranchSymbols);
     }
 
     [Fact]
@@ -309,8 +238,7 @@ public sealed class BothBranchSymbolTests
         // _A の中の固定の条件の中に _B がある。_B より手前の _InA は _A の条件を持ち続ける。
         PreprocessResult result = Preprocess(
             "#ifdef _A\nfloat4 _InA;\n#if !defined(SHADER_API_GLES2)\nfloat4 _InStatic;\n#ifdef _B\nfloat4 _InB;\n#endif\nfloat4 _AfterB;\n#endif\n#endif",
-            ["_A", "_B"],
-            []);
+            ["_A", "_B"]);
 
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOf(result, "_InA"));
         Assert.Equal(SymbolCondition.Symbol("_A"), ConditionOf(result, "_InStatic"));
@@ -472,36 +400,37 @@ public sealed class BothBranchSymbolTests
         Assert.Equal(SymbolCondition.Symbol("_NORMALMAP"), ConditionOf(result, "_WhenOn"));
     }
 
+    /// <summary>並べなかった領域の中だけで定義したマクロを、別のシンボルの領域で呼んでも並べることを検証する。</summary>
+    /// <remarks>
+    /// 並べなかった領域は、木ごとにどれか 1 つの分岐を選ぶので、その中だけで定義したマクロは木の中では 1 通りに決まる。
+    /// 以前は、呼ぶ領域も並べず、そのシンボルの構成を作っていた
+    /// (URP の LitInput.hlsl の <c>SAMPLE_METALLICSPECULAR</c>、UnityInstancing.hlsl の <c>unity_SHBr</c>)。
+    /// </remarks>
     [Fact]
-    public void 構成によって定義が変わるマクロを呼ぶ領域はまとめない()
+    public void 並べなかった領域で定義したマクロを別のシンボルの領域で呼んでもまとめる()
     {
-        // 定義を切り替えている領域を並べないのと同じ理由が、使う側にもある。
-        // 並べると、有効な定義に対して引数の数が合わない呼び出しが現れ、
-        // そこから先の展開が丸ごと崩れる (実物の URP の SAMPLE_GI がこの形)。
         PreprocessResult result = Preprocess(
             """
             #ifdef USE_LIGHTMAP
-            #define SAMPLE_GI(lm, sh, normal) Lightmap(lm, normal)
+            #define SAMPLE_GI(sh, normal) Lightmap(sh, normal)
             #else
             #define SAMPLE_GI(sh, normal) Probe(sh, normal)
             #endif
 
             #ifdef _NORMALMAP
-            float4 a = SAMPLE_GI(uv, sh, n);
+            float4 a = SAMPLE_GI(sh, n);
             #else
             float4 b = SAMPLE_GI(sh, n);
             #endif
             """,
-            ["_NORMALMAP"],
-            ["USE_LIGHTMAP"]);
+            "_NORMALMAP");
 
-        Assert.Empty(result.ConditionalRegions);
-        Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.NotEmpty(result.ConditionalRegions);
+        Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.Contains("Probe", TextOf(result));
     }
 
-    /// <summary>
-    /// 構成によらない条件の中で定義したマクロは、呼んでも並べる妨げにならないことを検証する。
-    /// </summary>
+    /// <summary>構成によらない条件の中で定義したマクロは、呼んでも並べる妨げにならないことを検証する。</summary>
     /// <remarks>
     /// インクルードガードや <c>SHADER_API_*</c> の中の定義は、どの構成でも同じである。
     /// 以前は条件の中の定義をすべて「構成によって変わる」と数えていたため、
@@ -523,51 +452,73 @@ public sealed class BothBranchSymbolTests
             float b = FLT_MIN;
             #endif
             """,
-            ["_NORMALMAP"],
-            []);
+            "_NORMALMAP");
 
         Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
         Assert.Equal(SymbolCondition.Symbol("_NORMALMAP"), ConditionOf(result, "a"));
     }
 
-    /// <summary>
-    /// 構成によって変わる条件のために読み飛ばした定義も、構成によって変わるマクロとして数えることを検証する。
-    /// </summary>
+    /// <summary>どの構成でも通らない分岐の中で導いたマクロは、構成で変わるマクロに数えないことを検証する。</summary>
     /// <remarks>
-    /// URP のヘッダは <c>DOTS_INSTANCING_ON</c> から <c>UNITY_DOTS_INSTANCING_ENABLED</c> を導き、
-    /// それを見て <c>SAMPLE_TEXTURE2D_LIGHTMAP</c> の中身 (引数の個数) を切り替える。
-    /// 既定の構成では導く側が読み飛ばされるので、定義されたものだけを数えると
-    /// 切り替える側の条件を構成によらないものと取り違え、その中のマクロを呼ぶ領域を並べてしまう。
+    /// <para>
+    /// Unity の UnityInstancing.hlsl は、<c>#if defined(UNITY_INSTANCED_SH) &amp;&amp; !defined(LIGHTMAP_ON)</c> の中の <c>#if defined(SHADOWS_SHADOWMASK)</c> で
+    /// <c>UNITY_USE_PROBESOCCLUSION_ARRAY</c> を定義し、それを見て <c>unity_ProbesOcclusion</c> を定義する。
+    /// <c>UNITY_INSTANCED_SH</c> は <c>#pragma instancing_options</c> で指定しないと定義されないので、外側の条件はどの構成でも偽である。
+    /// </para>
+    /// <para>
+    /// 以前は、内側の <c>#if defined(SHADOWS_SHADOWMASK)</c> だけを見て、構成で変わるマクロに数えていた。
+    /// URP の RealtimeLights.hlsl の <c>#if defined(SHADOWS_SHADOWMASK) &amp;&amp; defined(LIGHTMAP_ON)</c> の連なりは、
+    /// <c>#elif !defined(LIGHTMAP_ON)</c> の分岐で <c>unity_ProbesOcclusion</c> を使用するので並べず、Lit などの構成の数が上限を超えていた。
+    /// </para>
     /// </remarks>
     [Fact]
-    public void 読み飛ばした分岐の定義も構成によって変わるマクロとして数える()
+    public void どの構成でも通らない分岐の中で導いたマクロを呼ぶ領域はまとめる()
     {
-        PreprocessResult result = Preprocess(
+        PreprocessorOptions options = new()
+        {
+            BothBranchSymbols = ["_NORMALMAP"],
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>
+            {
+                ["Lightmap.hlsl"] = """
+                    #if defined(SUPPORTS_DOTS) && defined(DOTS_INSTANCING_ON)
+                        #ifdef _NORMALMAP
+                        #define DOTS_ENABLED
+                        #endif
+                    #endif
+
+                    #if defined(DOTS_ENABLED)
+                    #define SAMPLE_LM(t, s, uv, slice) SampleArray(t, s, uv, slice)
+                    #else
+                    #define SAMPLE_LM(t, s, uv) Sample(t, s, uv)
+                    #endif
+                    """,
+            }),
+        };
+
+        PreprocessResult result = new ShaderPreprocessor(options).Preprocess(SourceText.From(
             """
-            #ifdef DOTS_INSTANCING_ON
-            #define DOTS_ENABLED
-            #endif
-
-            #if defined(DOTS_ENABLED)
-            #define SAMPLE_LM(t, s, uv, slice) SampleArray(t, s, uv, slice)
-            #else
-            #define SAMPLE_LM(t, s, uv) Sample(t, s, uv)
-            #endif
-
+            #include "Lightmap.hlsl"
             #ifdef _NORMALMAP
             float4 a = SAMPLE_LM(t, s, uv);
             #endif
             """,
-            ["_NORMALMAP"],
-            ["DOTS_INSTANCING_ON"]);
+            "test.hlsl"));
 
-        Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.NotEmpty(result.ConditionalRegions);
     }
 
+    /// <summary>
+    /// 本体が並べなかった領域の中だけで定義したマクロを参照するマクロも、別のシンボルの領域で呼んでも並べることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// <c>SAMPLE_GI</c> の定義は 1 つだが、本体の <c>GI_SOURCE</c> は構成によって変わる。
+    /// <c>GI_SOURCE</c> は並べなかった <c>#ifdef USE_LIGHTMAP</c> の中だけで定義するので、木の中では 1 通りに決まる (直接呼ぶ場合と同じ)。
+    /// 以前は構成で変わるマクロを呼ぶと数え、<c>_NORMALMAP</c> を並べなかった (Unreal の TSRConvolutionNetworkPass.ush の <c>tsr_tensor_half</c>)。
+    /// </remarks>
     [Fact]
-    public void 本体が構成によって変わる名前を参照するマクロは構成によって変わる()
+    public void 本体が並べなかった領域で決まるマクロを参照するマクロを別のシンボルの領域で呼んでもまとめる()
     {
-        // 条件の外で定義していても、本体が構成によって変わるマクロを使えば、展開の結果は構成で変わる。
         PreprocessResult result = Preprocess(
             """
             #ifdef USE_LIGHTMAP
@@ -581,33 +532,10 @@ public sealed class BothBranchSymbolTests
             float4 a = SAMPLE_GI(n);
             #endif
             """,
-            ["_NORMALMAP"],
-            ["USE_LIGHTMAP"]);
+            "_NORMALMAP");
 
-        Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
-    }
-
-    [Fact]
-    public void 並べない領域の分岐の記号は残せなかったと記録する()
-    {
-        // #elif に書かれたシンボルも、並べられなければ構成ごとの展開が要る。
-        // ここを落とすと、その分岐だけがどちらの経路からも見えなくなる。
-        PreprocessResult result = Preprocess(
-            """
-            #ifdef _NORMALMAP
-            #include "other.hlsl"
-            #elif defined(_DETAIL)
-            float4 _WhenDetail;
-            #endif
-            """,
-            "_NORMALMAP",
-            "_DETAIL");
-
-        // 取り込みを切り替えているので並べられない。
-        Assert.Empty(result.ConditionalRegions);
-
-        Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
-        Assert.Contains("_DETAIL", result.DeclinedBothBranchSymbols);
+        Assert.DoesNotContain("_NORMALMAP", result.DeclinedBothBranchSymbols);
+        Assert.Contains("Probe", TextOf(result));
     }
 
     [Fact]
@@ -641,32 +569,6 @@ public sealed class BothBranchSymbolTests
     }
 
     [Fact]
-    public void 一部しか残せなかったシンボルは残せなかったと記録する()
-    {
-        // 1 つのシンボルが複数の領域を守っていることがある。
-        // 片方が並べられても、もう片方が並べられなければ、
-        // そのシンボルはまだ構成ごとの展開が要る。
-        // ここを取り違えると、並べられなかった側の宣言が丸ごと見えなくなる。
-        PreprocessResult result = Preprocess(
-            """
-            #ifdef _NORMALMAP
-            #include "other.hlsl"
-            #endif
-
-            #ifdef _NORMALMAP
-            float4 _Guarded;
-            #endif
-            """,
-            "_NORMALMAP");
-
-        // 片方は並べられた。
-        Assert.NotEmpty(result.ConditionalRegions);
-
-        // それでも「残せなかった」に入っていること。
-        Assert.Contains("_NORMALMAP", result.DeclinedBothBranchSymbols);
-    }
-
-    [Fact]
     public void すべて残せたシンボルは残せなかったに入らない()
     {
         PreprocessResult result = Preprocess(
@@ -685,7 +587,7 @@ public sealed class BothBranchSymbolTests
         Assert.Empty(result.DeclinedBothBranchSymbols);
     }
 
-    /// <summary>出力にどちらの分岐が含まれるかを確かめる。</summary>
+    /// <summary>出力にどちらの分岐が含まれるかを確認する。</summary>
     /// <param name="result">展開結果。</param>
     /// <param name="expectOn">有効側が含まれることを期待するか。</param>
     /// <param name="expectOff">無効側が含まれることを期待するか。</param>

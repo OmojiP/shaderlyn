@@ -10,16 +10,14 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// SRP Batcher との互換性を検査する (URP0001 / URP0002)。
-/// </summary>
+/// <summary>SRP Batcher との互換性を検査する (URP0001 / URP0002)。</summary>
 /// <remarks>
 /// <para>
 /// SRP Batcher は「マテリアルごとの値がすべて所定の定数バッファに収まっている」ことを前提に、
 /// 描画呼び出しをまとめる。1 つでも外れているとそのシェーダーはバッチの対象外になる。
 /// </para>
 /// <para>
-/// <b>この不具合はエラーとして現れない。</b>
+/// この不具合はエラーとして現れない。
 /// コンパイルは通り、描画結果も変わらず、ただ描画呼び出しが増えて遅くなるだけである。
 /// フレームデバッガを開いて初めて気づく種類の問題であり、
 /// だからこそ静的解析で先に見つける価値がある。
@@ -59,10 +57,7 @@ internal sealed class SrpBatcherAnalyzer : SemanticRuleAnalyzer
         CheckBufferContainsOnlyNumericValues(context, buffers, bufferName, FailsWithDxcOnMetal(compilation));
     }
 
-    /// <summary>
-    /// 定数バッファの中のテクスチャがコンパイルエラーになるコンパイル先 (Unity 2022.3 の DXC で Metal 向け) があるかを判定する。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <summary>定数バッファの中のテクスチャがコンパイルエラーになるコンパイル先 (Unity 2022.3 の DXC で Metal 向け) があるかを判定する。</summary>
     /// <returns>あれば <see langword="true"/>。</returns>
     /// <remarks>
     /// 2022.3 の <c>#pragma use_dxc</c> で Metal 向けにコンパイルすると、
@@ -86,34 +81,10 @@ internal sealed class SrpBatcherAnalyzer : SemanticRuleAnalyzer
                       && string.Equals(target.Platform, metal, StringComparison.Ordinal)));
     }
 
-    /// <summary>
-    /// マテリアルの uniform が定数バッファの中で宣言されているかを検査する (URP0001)。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="bufferName">定数バッファの名前。</param>
+    /// <summary>マテリアルの uniform が指定の定数バッファ内にあるかを検査する (URP0001)。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>検査するのは「uniform の宣言がどこにあるか」であって、
-    /// 「Properties の項目が定数バッファに列挙されているか」ではない。</b>
-    /// </para>
-    /// <para>
-    /// SRP Batcher が見ているのは HLSL の uniform 宣言である。
-    /// <c>Properties</c> にあっても HLSL で uniform を宣言していない項目は、
-    /// バインドされる値を持たないので互換性に関係しない。
-    /// Unity 自身のシェーダーには、マテリアルエディタの表示を制御するためだけの
-    /// <c>Properties</c> 項目が多数あり、これらを指摘するのは誤りである。
-    /// </para>
-    /// <para>
-    /// 逆に、uniform として宣言されているのに定数バッファの外にあるものは、
-    /// 「マテリアルごとの値がバッファの外にある」状態そのものであり、
-    /// これがバッチを無効にする。
-    /// </para>
-    /// <para>
-    /// テクスチャとサンプラは定数バッファに入れられないため対象外とする。
-    /// <c>[PerRendererData]</c> が付いたプロパティも、
-    /// <c>MaterialPropertyBlock</c> から値が来るため定数バッファに入れてはならない。
-    /// </para>
+    /// UI 専用など HLSL の uniform 宣言を持たない <c>Properties</c> 項目は、バインドされないため対象外。
+    /// バッファに格納できないテクスチャとサンプラー、および <c>MaterialPropertyBlock</c> から値を受ける <c>[PerRendererData]</c> も除く。
     /// </remarks>
     private static void CheckPropertiesAreInBuffer(
         SyntaxTreeAnalysisContext context,
@@ -143,16 +114,14 @@ internal sealed class SrpBatcherAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// どれかのコードブロックで、その名前の uniform が定数バッファの外に宣言されているかを判定する。
-    /// </summary>
+    /// <summary>どれかのコードブロックで、その名前の uniform が定数バッファの外に宣言されているかを判定する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="name">プロパティの名前。</param>
     /// <param name="bufferName">定数バッファの名前。</param>
     /// <returns>外にあるブロックがあれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>Pass ごとに判定する。</b> SRP Batcher は Pass ごとに定数バッファの形を見る。
+    /// Pass ごとに判定する。 SRP Batcher は Pass ごとに定数バッファの形を見る。
     /// 1 つの Pass でも外にあれば互換性は崩れる。
     /// </para>
     /// <para>
@@ -185,9 +154,7 @@ internal sealed class SrpBatcherAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>
-    /// 定数バッファにテクスチャやサンプラが入っていないかを検査する (URP0002)。
-    /// </summary>
+    /// <summary>定数バッファにテクスチャやサンプラが入っていないかを検査する (URP0002)。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="buffers">マテリアル用の定数バッファ。</param>
     /// <param name="bufferName">定数バッファの名前。</param>
@@ -232,17 +199,15 @@ internal sealed class SrpBatcherAnalyzer : SemanticRuleAnalyzer
     }
 }
 
-/// <summary>
-/// そのレンダーパイプラインで推奨されない API の使用を検査する (URP0003)。
-/// </summary>
+/// <summary>そのレンダーパイプラインで推奨されない API の使用を検査する (URP0003)。</summary>
 /// <remarks>
 /// <para>
-/// <b>マクロ展開前のコードを見る。</b>
+/// マクロ展開前のコードを見る。
 /// <c>UNITY_MATRIX_MVP</c> のようにマクロ自体を対象にしたい場合、
 /// 展開後のトークン列にはその名前が残っておらず、検出しようがない。
 /// </para>
 /// <para>
-/// <b>プロファイルの指定だけでは発火しない。</b>
+/// プロファイルの指定だけでは発火しない。
 /// 対象のシェーダー自身が SRP のヘッダを取り込んでいることを確認してから適用する。
 /// Built-in 用のシェーダーにとっては <c>UnityObjectToClipPos</c> が正規の書き方であり、
 /// それを指摘するのは端的に誤りである。

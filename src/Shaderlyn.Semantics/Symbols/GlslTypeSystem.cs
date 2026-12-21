@@ -6,28 +6,12 @@ using Shaderlyn.Glsl;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// GLSL の型と組み込み関数 (<see cref="ShaderTypeSystem"/>)。
-/// </summary>
+/// <summary>GLSL の型と組み込み関数 (<see cref="ShaderTypeSystem"/>)。</summary>
 /// <remarks>
-/// <para>
-/// <b>型の名前と形。</b> <c>vecN</c> / <c>ivecN</c> / <c>uvecN</c> / <c>bvecN</c> / <c>dvecN</c>、<c>matN</c> / <c>matNxM</c> / <c>dmat…</c> と、
-/// 明示的な幅の算術型 (GL_EXT_shader_explicit_arithmetic_types の <c>f16vec3</c> など) を読む。
-/// 行列は、GLSL の <c>matCxR</c> (C 列 R 行) を <c>Rows = C</c>、<c>Columns = R</c> として持つ
-/// (<see cref="ShaderTypeSystem.MultipliesMatricesAlgebraically"/>)。
-/// サンプラー・テクスチャ・イメージは、次元で分類する (<c>sampler2D</c> と <c>texture2D</c> と <c>image2D</c> は <see cref="ShaderTypeClass.Texture2D"/>)。
-/// </para>
-/// <para>
-/// <b>暗黙の変換は HLSL よりずっと狭い。</b> 成分の数が違えば変換できない (切り捨ても、スカラーの複製も無い)。
-/// 要素の型の変換は、言語のバージョンと、有効にした拡張で変わる (<see cref="GlslConversions"/>。glslang と同じ)。
-/// ES の 3.10 より前と、デスクトップの 1.10 には暗黙の変換が無い。
-/// </para>
-/// <para>
-/// バージョンが分からない木 (取り込まれる断片) は、4.60 ですべての拡張を有効にしたものとして読む (いちばん多くの変換を通す)。
-/// </para>
-/// <para>
-/// 組み込みの関数と変数は、glslang から作った表 (<see cref="GlslBuiltins"/>) を、木のバージョン・プロファイル・ステージで絞って引く。
-/// </para>
+/// <c>matCxR</c> は <c>Rows = C</c>、<c>Columns = R</c> として保持する。
+/// 変換は成分数を変えず、言語バージョンと拡張に従う (<see cref="GlslConversions"/>)。
+/// バージョン不明の断片は 4.60 で全拡張が有効と仮定する。
+/// 組み込み表は木のバージョン・プロファイル・ステージで絞る。
 /// </remarks>
 internal sealed class GlslTypeSystem : ShaderTypeSystem
 {
@@ -207,16 +191,13 @@ internal sealed class GlslTypeSystem : ShaderTypeSystem
     /// 別のバージョン・プロファイル・ステージにはあるが、この構成には無い組み込み関数の名前か (1.20 の trunc、テッセレーションの評価シェーダーの barrier など)。
     /// 表にこの構成が無い (どの組み込み関数も無い) ときは <see langword="false"/>。
     /// </summary>
-    /// <param name="name">名前。</param>
     /// <returns>この構成に無い組み込み関数なら <see langword="true"/>。</returns>
     internal bool IsUnavailableBuiltinFunction(string name)
         => GlslBuiltins.Instance.Functions.ContainsKey(name)
            && Builtins.GetFunctions(name).IsEmpty
            && !Builtins.FunctionNames.IsEmpty;
 
-    /// <summary>
-    /// 別のバージョン・プロファイル・ステージにはあるが、この構成には無い組み込みのブロックのメンバーか (ES の <c>gl_in[i].gl_ClipDistance</c> など)。
-    /// </summary>
+    /// <summary>別のバージョン・プロファイル・ステージにはあるが、この構成には無い組み込みのブロックのメンバーか (ES の <c>gl_in[i].gl_ClipDistance</c> など)。</summary>
     /// <param name="block">ブロックの変数の名前 (<c>gl_in</c>)。</param>
     /// <param name="member">メンバーの名前。</param>
     /// <returns>この構成に無いメンバーなら <see langword="true"/>。</returns>
@@ -226,7 +207,6 @@ internal sealed class GlslTypeSystem : ShaderTypeSystem
            && !Builtins.VariableNames.IsEmpty;
 
     /// <summary>別のバージョン・プロファイル・ステージにはあるが、この構成には無い組み込み変数の名前か (ES の gl_ClipDistance など)。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>この構成に無い組み込み変数なら <see langword="true"/>。</returns>
     internal bool IsUnavailableBuiltinVariable(string name)
         => GlslBuiltins.Instance.Variables.ContainsKey(name)
@@ -238,12 +218,10 @@ internal sealed class GlslTypeSystem : ShaderTypeSystem
     /// ステージは、そのバージョンで書けるもの (頂点とフラグメント、ジオメトリは 1.50・ES の 3.10、テッセレーションは 4.00・ES の 3.10、
     /// コンピュートは 4.30・ES の 3.10) だけを見る。表には、そのバージョンで書けないステージの構成 (1.20 のコンピュートなど) もある。
     /// </summary>
-    /// <param name="name">名前。</param>
     /// <returns>別のステージにあるなら <see langword="true"/>。</returns>
     internal bool IsBuiltinFunctionOfOtherStage(string name) => IsOfOtherStage(view => !view.GetFunctions(name).IsEmpty);
 
     /// <summary>同じバージョンとプロファイルの、別のステージにある組み込み変数の名前か (<see cref="IsBuiltinFunctionOfOtherStage"/> と同じステージを見る)。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>別のステージにあるなら <see langword="true"/>。</returns>
     internal bool IsBuiltinVariableOfOtherStage(string name) => IsOfOtherStage(view => !view.GetVariables(name).IsEmpty);
 

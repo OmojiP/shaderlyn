@@ -2,13 +2,12 @@ using System.Collections.Immutable;
 using Shaderlyn.Cli;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Unreal;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// Unreal Engine の環境の検証。エンジン本体は使わず、同じ形のフォルダーを作って確かめる。
-/// </summary>
+/// <summary>Unreal Engine の環境の検証。エンジン本体は使わず、同じ形のフォルダーを作って確かめる。</summary>
 public sealed class UnrealEnvironmentTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -598,6 +597,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
     /// <summary>
     /// マテリアルのシェーダーには、エンジンと同じく <c>IS_MATERIAL_SHADER=1</c> を定義する。
     /// ブレンドモードは既定のマテリアルと同じ不透明 (<c>MATERIALBLENDING_SOLID=1</c>) にする。
+    /// 仮想テクスチャのサンプル数 (<c>NUM_VIRTUALTEXTURE_SAMPLES</c>) も、既定のマテリアルと同じ 0 を定義する。
     /// </summary>
     [Fact]
     public async Task マテリアルのシェーダーにはマテリアルの印を定義する()
@@ -625,6 +625,11 @@ public sealed class UnrealEnvironmentTests : IDisposable
             #elif MATERIALBLENDING_TRANSLUCENT
             float MarkerTranslucent = ;
             #endif
+            #ifndef NUM_VIRTUALTEXTURE_SAMPLES
+            float MarkerNoVirtualTexture = ;
+            #elif NUM_VIRTUALTEXTURE_SAMPLES == 0 && NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS == 0
+            float MarkerNoSamples = ;
+            #endif
             """);
         Write("Shaders/Private/GlobalPass.usf", """
             #if IS_MATERIAL_SHADER
@@ -640,6 +645,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("MaterialPass.usf(5:", output, StringComparison.Ordinal);
         Assert.Contains("MaterialPass.usf(8:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("MaterialPass.usf(10:", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaterialPass.usf(13:", output, StringComparison.Ordinal);
+        Assert.Contains("MaterialPass.usf(15:", output, StringComparison.Ordinal);
         Assert.Contains("GlobalPass.usf(4:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("GlobalPass.usf(2:", output, StringComparison.Ordinal);
     }
@@ -832,7 +839,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("64", plain.Defines["THREADGROUP_SIZE"]);
         Assert.Equal("2", plain.Defines["USE_TEXT"]);
         Assert.Equal("1", plain.Defines["ENABLED"]);
-        Assert.Null(plain.Defines["FROM_FUNCTION"]);
+        // 必ず通る文で、値の決まらない式を定義したもの。定義するかが決まらないもの (null) とは分ける。
+        Assert.Equal(UnrealShaderClasses.DefinedWithUnknownValue, plain.Defines["FROM_FUNCTION"]);
         Assert.Equal("1", plain.Defines["ALWAYS"]);
         Assert.False(plain.Defines.ContainsKey("NEVER"));
         Assert.Equal("2", plain.Defines["BIN_PASS"]);
@@ -937,10 +945,115 @@ public sealed class UnrealEnvironmentTests : IDisposable
                     }
                 };
 
+                class FBlendPS : public FGlobalShader
+                {
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        EBlendMode Mode = EBlendMode::Default;
+                        if (UsesBlending(Parameters.MaterialParameters))
+                        {
+                            Mode = DefaultBlendMode(Parameters.Platform);
+                        }
+                        OutEnvironment.SetDefine(TEXT("BLEND_DUAL"), Mode == EBlendMode::Dual ? 1u : 0u);
+                        OutEnvironment.SetDefine(TEXT("BLEND_PROGRAMMABLE"), Mode == EBlendMode::Programmable ? 1u : 0u);
+                    }
+                };
+
                 IMPLEMENT_GLOBAL_SHADER(FShadowCS, "/Engine/Private/Shadow.usf", "MainCS", SF_Compute);
+                IMPLEMENT_GLOBAL_SHADER(FBlendPS, "/Engine/Private/Blend.usf", "MainPS", SF_Pixel);
                 IMPLEMENT_GLOBAL_SHADER(FRasterizeVS, "/Engine/Private/Rasterize.usf", "MainVS", SF_Vertex);
                 IMPLEMENT_SHADER_TYPE(template<>, TSimulationPS<PCM_DepthBuffer>, TEXT("/Engine/Private/Simulation.usf"), TEXT("MainPS"), SF_Pixel);
                 IMPLEMENT_SHADER_TYPE(template<>, TSimulationPS<PCM_None>, TEXT("/Engine/Private/Simulation.usf"), TEXT("MainPS"), SF_Pixel);
+                """),
+            ("HitShaders.cpp", """
+                static bool IsSupportedFactory(int32 Factory)
+                {
+                    return false;
+                }
+
+                static bool ShouldCompileForProject(EShaderPlatform Platform)
+                {
+                    return false;
+                }
+
+                static bool ShouldCompileForProject(const FGlobalShaderPermutationParameters& Parameters)
+                {
+                    return true;
+                }
+
+                class FTraceCS : public FGlobalShader
+                {
+                    class FTraceDim : SHADER_PERMUTATION_BOOL("DIM_TRACE");
+                    using FPermutationDomain = TShaderPermutationDomain<FTraceDim>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        return !PermutationVector.Get<FTraceDim>() || ShouldCompileForProject(Parameters);
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FTraceCS, "/Engine/Private/Trace.usf", "MainCS", SF_Compute);
+
+                static bool NeedsHitShader(EBlendMode BlendMode)
+                {
+                    switch (BlendMode)
+                    {
+                        case BLEND_Opaque: return false;
+                        case BLEND_Masked: return true;
+                        default: return false;
+                    }
+                }
+
+                static bool UsesEtcProfile(EShaderPlatform ShaderPlatform)
+                {
+                    switch (ShaderPlatform)
+                    {
+                    case SP_METAL:
+                    case SP_VULKAN_ES3_1_ANDROID:
+                        return true;
+                    default:
+                        break;
+                    }
+                    return false;
+                }
+
+                class FHitCS : public FGlobalShader
+                {
+                    class FHitDim : SHADER_PERMUTATION_BOOL("DIM_HIT");
+                    using FPermutationDomain = TShaderPermutationDomain<FHitDim>;
+
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        OutEnvironment.SetDefine(TEXT("ETC_LIKE"), UsesEtcProfile(Parameters.Platform) ? 1 : 0);
+                    }
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        return !PermutationVector.Get<FHitDim>() || NeedsHitShader(Parameters.MaterialParameters.BlendMode);
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FHitCS, "/Engine/Private/Hit.usf", "MainCS", SF_Compute);
+                """),
+            ("Voxelization.cpp", """
+                bool IsSupportedFactory(int32 Factory)
+                {
+                    return true;
+                }
+                """),
+            ("Voxelization.h", """
+                class FVoxelizeCS : public FGlobalShader
+                {
+                    class FFactoryDim : SHADER_PERMUTATION_BOOL("DIM_FACTORY");
+                    using FPermutationDomain = TShaderPermutationDomain<FFactoryDim>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        return !PermutationVector.Get<FFactoryDim>() || IsSupportedFactory(0);
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FVoxelizeCS, "/Engine/Private/Voxelize.usf", "MainCS", SF_Compute);
                 """),
         ],
         output,
@@ -970,17 +1083,310 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal([0], classes["FRasterizeVS"].Permutations["NANITE_PRIM_SHADER"]!.Value.ToArray());
         Assert.Equal([0, 1], classes["FRasterizeVS"].Permutations["NANITE_MESH_SHADER"]!.Value.ToArray());
 
+        // ほかのファイルの static の関数は呼べない。同じ名前の、ほかのファイルの static でない関数を呼ぶ
+        // (RayTracingMaterialHitShaders.cpp と GPULightmass の IsSupportedVertexFactoryType)。
+        Assert.Equal([0, 1], classes["FVoxelizeCS"].Permutations["DIM_FACTORY"]!.Value.ToArray());
+
+        // 仮引数の数が同じ多重定義は、実引数の名前と同じ名前の仮引数を持つものを呼ぶ (PathTracing.cpp の ShouldCompileGPULightmassShadersForProject)。
+        Assert.Equal([0, 1], classes["FTraceCS"].Permutations["DIM_TRACE"]!.Value.ToArray());
+
+        // 決まらない値の switch は、どの case の return も戻り値の候補にする。最初の case の false と決めない
+        // (PathTracing.cpp の NeedsAnyHitShader(EBlendMode))。
+        Assert.Equal([0, 1], classes["FHitCS"].Permutations["DIM_HIT"]!.Value.ToArray());
+
+        // シェーダープラットフォームで分ける switch は、解析するプラットフォーム (SP_PCD3D_SM6) の case が無ければ default を通る
+        // (RuntimeVirtualTextureRender.cpp の UseEtcProfile)。
+        Assert.Equal("0", classes["FHitCS"].Defines["ETC_LIKE"]);
+
         // 解析では、同時には現れない値の組を、同時には有効にならない組にする。フラグはエンジンが定義するマクロにする。
         (_, VariantSpace variants) = UnrealOptions.MergeClasses([shadow]);
         Assert.True(variants.Constraints.AreExclusive("DIM_INLINE==1", "SHADOW_TYPE==2"));
         Assert.True(variants.Constraints.AreExclusive("DIM_INLINE==1", "PLATFORM_SUPPORTS_REAL_TYPES==0"));
         Assert.Equal([0, 2], variants.ValueSymbols["LIGHT_SOURCE_MODE"].ToArray());
 
+        // 値の決まらない 1 つの変数を別々の定数と比べて決める定義は、どれも値が決まらないが、同時には有効にならない
+        // (MobileBasePassRendering.h の MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING と …_PROGRAMMABLE_BLENDING)。
+        UnrealShaderClass blend = classes["FBlendPS"];
+        Assert.Equal(UnrealShaderClasses.DefinedWithUnknownValue, blend.Defines["BLEND_DUAL"]);
+        Assert.Contains(new KeyValuePair<string, string>("BLEND_DUAL", "BLEND_PROGRAMMABLE"), blend.Exclusions);
+        (_, VariantSpace blendVariants) = UnrealOptions.MergeClasses([blend]);
+        Assert.True(blendVariants.Constraints.AreExclusive("BLEND_DUAL", "BLEND_PROGRAMMABLE"));
+
         // 1 つを除いて「無い」とした値は、残りの値である。DIM_INLINE == 1 と SHADOW_TYPE が 0 でも 1 でもないことは、同時には成り立たない。
         SymbolCondition receiverInline = SymbolCondition.Symbol("DIM_INLINE==1")
             .And(SymbolCondition.Symbol("SHADOW_TYPE==0", isDefined: false))
             .And(SymbolCondition.Symbol("SHADOW_TYPE==1", isDefined: false));
         Assert.False(variants.Constraints.IsPossible(receiverInline));
+    }
+
+    /// <summary>
+    /// 名前の無い列挙のメンバーで範囲を書いた次元も値を決め、組ごとに <c>ShouldCompilePermutation</c> を実行することを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の NaniteShading.cpp の <c>FShadingBinBuildCS</c>。<c>SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets)</c> の
+    /// <c>MaxSimultaneousRenderTargets</c> は RHIDefinitions.h の名前の無い列挙のメンバーで、以前は読めずに組ごとの実行をしなかった。
+    /// PC ではコンパイルされない <c>OPTIMIZE_WRITE_MASK</c> の組まで解析し、コンソールのヘッダにある関数を宣言されていないと報告していた。
+    /// </remarks>
+    [Fact]
+    public void 名前の無い列挙のメンバーで範囲を書いた次元も組ごとに読む()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedAnonymousEnum");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("RHIDefinitions.h", """
+                enum
+                {
+                    MaxSimultaneousRenderTargets = 8,
+                    MaxSimultaneousRenderTargets_NumBits = 3,
+                };
+                """),
+            ("NaniteShading.cpp", """
+                class FShadingBinBuildCS : public FGlobalShader
+                {
+                    class FOptimizeWriteMaskDim : SHADER_PERMUTATION_BOOL("OPTIMIZE_WRITE_MASK");
+                    class FNumExports : SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets);
+                    using FPermutationDomain = TShaderPermutationDomain<FOptimizeWriteMaskDim, FNumExports>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        if (PermutationVector.Get<FOptimizeWriteMaskDim>() && !FDataDrivenShaderPlatformInfo::GetSupportsRenderTargetWriteMask(Parameters.Platform))
+                        {
+                            return false;
+                        }
+                        if (!PermutationVector.Get<FOptimizeWriteMaskDim>() && PermutationVector.Get<FNumExports>() > 1)
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FShadingBinBuildCS, "/Engine/Private/Nanite/NaniteShadeBinning.usf", "ShadingBinBuildCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass binning = UnrealShaderClasses.Read(output)["FShadingBinBuildCS"];
+
+        // 書き込みマスクに対応しないプラットフォーム (PC) では、OPTIMIZE_WRITE_MASK が 1 の組も、NUM_EXPORTS が 2 以上の組もコンパイルされない。
+        Assert.Equal([0], binning.Permutations["OPTIMIZE_WRITE_MASK"]!.Value.ToArray());
+        Assert.Equal([1], binning.Permutations["NUM_EXPORTS"]!.Value.ToArray());
+    }
+
+    /// <summary>
+    /// <c>ShouldCompilePermutation</c> が呼ぶ整数を返す関数と、クラスで修飾した定数を読み、除かれる組を決めることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の ScreenSpaceDenoise.cpp の <c>FSSDSpatialAccumulationCS</c>。<c>SignalMaxBatchSize(SignalProcessing)</c> は信号の種類ごとに
+    /// まとめて処理できる数 (影は <c>IScreenSpaceDenoiser::kMaxBatchSize</c>、ほかは 1) を返し、それを超えるバッチの大きさの組を除く。
+    /// 以前は <c>bool</c> を返す関数しか実行せず、修飾した定数も読まなかったので、影以外の信号でバッチの大きさが 2 以上の組も解析し、
+    /// SSDSpatialAccumulation.usf の <c>#error</c> に到達すると報告していた。
+    /// </remarks>
+    [Fact]
+    public void 整数を返す関数とクラスで修飾した定数で除かれる組を読む()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedIntegerFunction");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("ScreenSpaceDenoise.h", """
+                class IScreenSpaceDenoiser
+                {
+                public:
+                    static const int32 kMaxBatchSize = 4;
+                };
+                """),
+            ("ScreenSpaceDenoise.cpp", """
+                enum class ESignalProcessing
+                {
+                    ShadowVisibilityMask,
+                    Reflections,
+                    MAX,
+                };
+
+                static int32 SignalMaxBatchSize(ESignalProcessing SignalProcessing)
+                {
+                    if (SignalProcessing == ESignalProcessing::ShadowVisibilityMask)
+                    {
+                        return IScreenSpaceDenoiser::kMaxBatchSize;
+                    }
+                    else if (SignalProcessing == ESignalProcessing::Reflections)
+                    {
+                        return 1;
+                    }
+                    check(0);
+                    return 1;
+                }
+
+                class FSignalProcessingDim : SHADER_PERMUTATION_ENUM_CLASS("DIM_SIGNAL_PROCESSING", ESignalProcessing);
+                class FSignalBatchSizeDim : SHADER_PERMUTATION_RANGE_INT("DIM_SIGNAL_BATCH_SIZE", 1, IScreenSpaceDenoiser::kMaxBatchSize);
+
+                class FSSDSpatialAccumulationCS : public FGlobalShader
+                {
+                    using FPermutationDomain = TShaderPermutationDomain<FSignalProcessingDim, FSignalBatchSizeDim>;
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        ESignalProcessing SignalProcessing = PermutationVector.Get<FSignalProcessingDim>();
+                        if (PermutationVector.Get<FSignalBatchSizeDim>() > SignalMaxBatchSize(SignalProcessing))
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FSSDSpatialAccumulationCS, "/Engine/Private/ScreenSpaceDenoise/SSDSpatialAccumulation.usf", "MainCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass spatial = UnrealShaderClasses.Read(output)["FSSDSpatialAccumulationCS"];
+
+        Assert.Equal([1, 2, 3, 4], spatial.Permutations["DIM_SIGNAL_BATCH_SIZE"]!.Value.ToArray());
+
+        // 反射 (1) はバッチの大きさ 1 の組だけがコンパイルされる。影 (0) は 4 まで。
+        Assert.Contains(new KeyValuePair<string, string>("DIM_SIGNAL_BATCH_SIZE==2", "DIM_SIGNAL_PROCESSING==1"), spatial.Exclusions);
+        Assert.Contains(new KeyValuePair<string, string>("DIM_SIGNAL_BATCH_SIZE==4", "DIM_SIGNAL_PROCESSING==1"), spatial.Exclusions);
+        Assert.DoesNotContain(spatial.Exclusions, e => e.Value == "DIM_SIGNAL_PROCESSING==0" || e.Key == "DIM_SIGNAL_PROCESSING==0");
+    }
+
+    /// <summary>基底クラスの組を渡した呼び出しで、組ごとの除外とコンパイルフラグが反映されることを検証する。</summary>
+    /// <remarks>TSRRejectShading の基底クラス呼び出しを再現する。</remarks>
+    [Fact]
+    public void 基底クラスの組を渡して呼ぶ関数も組ごとに実行する()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedSubDomain");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("TemporalSuperResolution.cpp", """
+                class FNetworkShader : public FGlobalShader
+                {
+                public:
+                    class FWaveSizeOps : SHADER_PERMUTATION_SPARSE_INT("DIM_WAVE_SIZE", 0, 16);
+                    class F16BitVALUDim : SHADER_PERMUTATION_BOOL("DIM_16BIT_VALU");
+                    class FAlphaChannelDim : SHADER_PERMUTATION_BOOL("DIM_ALPHA_CHANNEL");
+                    using FPermutationDomain = TShaderPermutationDomain<FWaveSizeOps, F16BitVALUDim, FAlphaChannelDim>;
+
+                    static FPermutationDomain RemapPermutation(FPermutationDomain PermutationVector)
+                    {
+                        if (PermutationVector.Get<FAlphaChannelDim>())
+                        {
+                            PermutationVector.Set<F16BitVALUDim>(false);
+                        }
+                        return PermutationVector;
+                    }
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters, FPermutationDomain PermutationVector)
+                    {
+                        if (PermutationVector.Get<FWaveSizeOps>() == 0 && PermutationVector.Get<F16BitVALUDim>())
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, const FPermutationDomain& PermutationVector, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        if (PermutationVector.Get<F16BitVALUDim>())
+                        {
+                            OutEnvironment.CompilerFlags.Add(CFLAG_AllowRealTypes);
+                        }
+                    }
+                };
+
+                class FRejectShadingCS : public FNetworkShader
+                {
+                    class FResurrectionDim : SHADER_PERMUTATION_BOOL("DIM_RESURRECTION");
+                    using FPermutationDomain = TShaderPermutationDomain<FNetworkShader::FPermutationDomain, FResurrectionDim>;
+
+                    static FPermutationDomain RemapPermutation(FPermutationDomain PermutationVector)
+                    {
+                        PermutationVector.Set<FNetworkShader::FPermutationDomain>(
+                            FNetworkShader::RemapPermutation(PermutationVector.Get<FNetworkShader::FPermutationDomain>()));
+                        return PermutationVector;
+                    }
+
+                    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        if (PermutationVector != RemapPermutation(PermutationVector))
+                        {
+                            return false;
+                        }
+                        if (!FNetworkShader::ShouldCompilePermutation(Parameters, PermutationVector.Get<FNetworkShader::FPermutationDomain>()))
+                        {
+                            return false;
+                        }
+                        return true;
+                    }
+
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        FPermutationDomain PermutationVector(Parameters.PermutationId);
+                        FNetworkShader::ModifyCompilationEnvironment(Parameters, PermutationVector.Get<FNetworkShader::FPermutationDomain>(), OutEnvironment);
+                    }
+                };
+                IMPLEMENT_GLOBAL_SHADER(FRejectShadingCS, "/Engine/Private/TemporalSuperResolution/TSRRejectShading.usf", "MainCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass reject = UnrealShaderClasses.Read(output)["FRejectShadingCS"];
+
+        // RemapPermutation (アルファ) と ShouldCompilePermutation (ウェーブの大きさ 0) で除かれる組。
+        Assert.Contains(new KeyValuePair<string, string>("DIM_16BIT_VALU==1", "DIM_ALPHA_CHANNEL==1"), reject.Exclusions);
+        Assert.Contains(new KeyValuePair<string, string>("DIM_16BIT_VALU==1", "DIM_WAVE_SIZE==0"), reject.Exclusions);
+
+        // ModifyCompilationEnvironment が、16 ビット演算の組だけにフラグを足す。
+        Assert.Contains(new KeyValuePair<string, string>("CFLAG_AllowRealTypes==0", "DIM_16BIT_VALU==1"), reject.Exclusions);
+        Assert.Contains(new KeyValuePair<string, string>("CFLAG_AllowRealTypes==1", "DIM_16BIT_VALU==0"), reject.Exclusions);
+    }
+
+    /// <summary>
+    /// 値の数をキャストした列挙のメンバーで書いた次元も、値を決めることを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の MegaLights.cpp の <c>SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX)</c>。
+    /// 以前はキャストも列挙のメンバーも読まず、値が決まらなかった。MegaLightsSampling.usf の <c>#ifndef TILE_TYPE</c> の既定の値と合わせて、
+    /// <c>TILE_TYPE</c> を並べ直していた。
+    /// </remarks>
+    [Fact]
+    public void 値の数をキャストした列挙のメンバーで書いた次元も値を決める()
+    {
+        string output = Path.Combine(_workDirectory, "GeneratedCastEnumCount");
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("MegaLights.cpp", """
+                namespace MegaLights
+                {
+                    enum class ETileType : uint8
+                    {
+                        SimpleShading = 0,
+                        ComplexShading = 1,
+                        SHADING_MAX = 2,
+
+                        Empty = 2,
+                        MAX = 3
+                    };
+                }
+
+                class FShadeLightSamplesCS : public FGlobalShader
+                {
+                    class FTileType : SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX);
+                    using FPermutationDomain = TShaderPermutationDomain<FTileType>;
+                };
+                IMPLEMENT_GLOBAL_SHADER(FShadeLightSamplesCS, "/Engine/Private/MegaLights/MegaLightsShading.usf", "ShadeLightSamplesCS", SF_Compute);
+                """),
+        ],
+        output,
+        ImmutableDictionary<string, string>.Empty);
+
+        UnrealShaderClass shading = UnrealShaderClasses.Read(output)["FShadeLightSamplesCS"];
+
+        Assert.Equal([0, 1], shading.Permutations["TILE_TYPE"]!.Value.ToArray());
     }
 
     /// <summary>
@@ -1009,6 +1415,25 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal([0, 1], variants.ValueSymbols["DIM"].ToArray());
         Assert.Equal([0, 1], variants.ValueSymbols["PLATFORM_SUPPORTS_INLINE_RAY_TRACING"].ToArray());
         Assert.Contains("UNKNOWN", variants.Symbols);
+
+        UnrealShaderClass mesh = new(
+            "FMeshVS",
+            ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal),
+            ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [new KeyValuePair<string, ImmutableArray<int>?>(UnrealVertexFactories.Macro, [0, 1])]),
+            ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal));
+        (_, VariantSpace meshVariants) = UnrealOptions.MergeClasses([mesh]);
+        Assert.Equal([0, 1], meshVariants.ValueSymbols[UnrealVertexFactories.Macro].ToArray());
+
+        // 頂点ファクトリの軸は、クラスが軸にしない解析で使う頂点ファクトリ (FLocalVertexFactory など) を先頭 (既定の構成) にする。
+        UnrealShaderClass localMesh = new(
+            "FLocalMeshVS",
+            ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [new KeyValuePair<string, string?>(UnrealVertexFactories.DefaultMacro, "2")]),
+            ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [new KeyValuePair<string, ImmutableArray<int>?>(UnrealVertexFactories.Macro, [0, 1, 2, 3])]),
+            ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal));
+        (_, VariantSpace localVariants) = UnrealOptions.MergeClasses([localMesh]);
+        Assert.Equal(
+            [.. new[] { 2, 0, 1, 3 }.Select(v => VariantValues.Atom(UnrealVertexFactories.Macro, v))],
+            localVariants.Groups.Single(g => g.Symbols.Contains(VariantValues.Atom(UnrealVertexFactories.Macro, 0))).Symbols.ToArray());
 
         // 値の分からないマクロも、シェーダーが整数と比べていれば、その整数を値にする。
         SourceText shader = SourceText.From(
@@ -1059,6 +1484,120 @@ public sealed class UnrealEnvironmentTests : IDisposable
         (ImmutableDictionary<string, string> withMissing, VariantSpace missingVariants) = UnrealOptions.MergeClasses([first, null]);
         Assert.False(withMissing.ContainsKey("SAME"));
         Assert.Contains("SAME", missingVariants.Symbols);
+    }
+
+    /// <summary>どのクラスも必ず定義するが値が決まらないマクロで、シェーダーが既定の値を書いているものは、構成の軸にしないことを検証する。</summary>
+    /// <remarks>
+    /// Unreal の HeterogeneousVolumesVoxelGridPipeline.usf は <c>#ifndef THREADGROUP_SIZE_3D</c> / <c>#define THREADGROUP_SIZE_3D 1</c> と書き、
+    /// C++ は <c>SetDefine</c> で必ず値を与える。定義されている・いないの軸にすると、既定の値の定義を使用するたびに並べ直していた。
+    /// 既定の値を書いていない名前 (GPUFastFourierTransformCore.ush の <c>RADIX</c>) に値 1 を与えると、値で長さを決める配列を誤りと報告した。
+    /// </remarks>
+    [Fact]
+    public void 必ず定義するが値が決まらないマクロは既定の値の側を読む()
+    {
+        static UnrealShaderClass Class(string name, string? value)
+            => new(
+                name,
+                ImmutableSortedDictionary.CreateRange(StringComparer.Ordinal, [new KeyValuePair<string, string?>("THREADGROUP_SIZE", value)]),
+                ImmutableSortedDictionary<string, ImmutableArray<int>?>.Empty.WithComparers(StringComparer.Ordinal),
+                ImmutableSortedDictionary<string, string?>.Empty.WithComparers(StringComparer.Ordinal));
+
+        ImmutableArray<UnrealShaderClass?> always = [Class("FFirst", UnrealShaderClasses.DefinedWithUnknownValue), Class("FSecond", UnrealShaderClasses.DefinedWithUnknownValue)];
+        SourceText withFallback = SourceText.From("#ifndef THREADGROUP_SIZE\n#define THREADGROUP_SIZE 64\n#endif\n", "Pass.usf");
+        SourceText withoutFallback = SourceText.From("[numthreads(THREADGROUP_SIZE, 1, 1)]\n", "Pass.usf");
+
+        Assert.True(UnrealOptions.HasFallbackDefinition(withFallback, "THREADGROUP_SIZE"));
+        Assert.True(UnrealOptions.HasFallbackDefinition(SourceText.From("#if !defined(THREADGROUP_SIZE)\n#define THREADGROUP_SIZE 8\n#endif\n#if defined(THREADGROUP_SIZE)\n#endif\n", "Pass.usf"), "THREADGROUP_SIZE"));
+        Assert.False(UnrealOptions.HasFallbackDefinition(withoutFallback, "THREADGROUP_SIZE"));
+
+        // #ifndef の中が #error のもの (HairStrandsVisibilityPS.usf の HAIR_RENDER_MODE) と、値を条件で見るものは、既定の値の側だけを読まない。
+        Assert.False(UnrealOptions.HasFallbackDefinition(SourceText.From("#ifndef THREADGROUP_SIZE\n#error Undefined\n#endif\n", "Pass.usf"), "THREADGROUP_SIZE"));
+        Assert.False(UnrealOptions.HasFallbackDefinition(SourceText.From("#ifndef THREADGROUP_SIZE\n#define THREADGROUP_SIZE 0\n#endif\n#if THREADGROUP_SIZE\n#endif\n", "Pass.usf"), "THREADGROUP_SIZE"));
+        Assert.False(UnrealOptions.HasFallbackDefinition(SourceText.From("#ifndef THREADGROUP_SIZE_X\n#endif\n", "Pass.usf"), "THREADGROUP_SIZE"));
+
+        // 既定の値を書いていれば、定義も構成の軸もしない (既定の値の側を読む)。
+        (ImmutableDictionary<string, string> fallback, VariantSpace fallbackVariants) = UnrealOptions.MergeClasses(
+            always, hasFallback: name => UnrealOptions.HasFallbackDefinition(withFallback, name));
+        Assert.False(fallback.ContainsKey("THREADGROUP_SIZE"));
+        Assert.DoesNotContain("THREADGROUP_SIZE", fallbackVariants.Symbols);
+
+        // 既定の値を書いていなければ、今までどおり定義されている・いないの軸にする。
+        (_, VariantSpace noFallback) = UnrealOptions.MergeClasses(
+            always, hasFallback: name => UnrealOptions.HasFallbackDefinition(withoutFallback, name));
+        Assert.Contains("THREADGROUP_SIZE", noFallback.Symbols);
+
+        // シェーダーが値を比べていれば、比べている値を軸にする。
+        (_, VariantSpace compared) = UnrealOptions.MergeClasses(always, name => name == "THREADGROUP_SIZE" ? [0, 64] : [], _ => true);
+        Assert.Equal([0, 64], compared.ValueSymbols["THREADGROUP_SIZE"].ToArray());
+
+        // 定義するかが決まらないクラスがあれば、既定の値を書いていても、定義されている・いないの軸にする。
+        (_, VariantSpace maybe) = UnrealOptions.MergeClasses(
+            [Class("FFirst", UnrealShaderClasses.DefinedWithUnknownValue), Class("FSecond", null)], hasFallback: _ => true);
+        Assert.Contains("THREADGROUP_SIZE", maybe.Symbols);
+    }
+
+    /// <summary>
+    /// 既定の値を取り込むヘッダに書いた場合も、必ず定義するが値が決まらないマクロを構成の軸にしないことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// Unreal の DistanceFieldObjectCulling.usf は、DistanceFieldLightingShared.ush の <c>#ifndef UPDATEOBJECTS_THREADGROUP_SIZE</c> の既定の値を使用する。
+    /// ファイルだけを調べていたときは軸にし、既定の値を使用する文ごとに並べ直していた。
+    /// 取り込むヘッダは、仮想パスでも、取り込むファイルのフォルダーからの相対パスでも探す。
+    /// 値を条件で見ているかは、今までどおりファイルだけで調べる。軸の値は、ファイルの条件で比較している整数から作るからである
+    /// (GPUFastFourierTransform.usf の <c>RADIX</c> は、ファイルに既定の値を書き、ヘッダが値を比較する。軸にすると #error に到達すると報告した)。
+    /// </remarks>
+    [Fact]
+    public void 取り込むヘッダに書いた既定の値も読む()
+    {
+        Write("Engine/Shaders/Private/Shared/Fallback.ush", "#ifndef GROUP_SIZE\n#define GROUP_SIZE 64\n#endif\n");
+        Write("Engine/Shaders/Private/Shared/Common.ush", "#include \"Fallback.ush\"\n");
+        Write("Engine/Shaders/Private/Compared.ush", "#ifndef COMPARED_SIZE\n#define COMPARED_SIZE 1\n#endif\n#ifndef HEADER_COMPARED_SIZE\n#define HEADER_COMPARED_SIZE 1\n#endif\n#if HEADER_COMPARED_SIZE > 32\n#endif\n");
+        Write("Engine/Shaders/Private/Pass.usf", """
+            #include "/Engine/Private/Shared/Common.ush"
+            #include "Compared.ush"
+            #if COMPARED_SIZE > 32
+            #endif
+            groupshared uint Values[GROUP_SIZE];
+            [numthreads(GROUP_SIZE, 1, 1)]
+            void MainCS() {}
+            """);
+
+        UnrealUniformBufferGenerator.GenerateFromTexts(
+        [
+            ("Pass.cpp", """
+                class FPassCS : public FGlobalShader
+                {
+                    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                    {
+                        OutEnvironment.SetDefine(TEXT("GROUP_SIZE"), GetGroupSize());
+                        OutEnvironment.SetDefine(TEXT("COMPARED_SIZE"), GetGroupSize());
+                        OutEnvironment.SetDefine(TEXT("HEADER_COMPARED_SIZE"), GetGroupSize());
+                        OutEnvironment.SetDefine(TEXT("MISSING_SIZE"), GetGroupSize());
+                    }
+                };
+
+                IMPLEMENT_GLOBAL_SHADER(FPassCS, "/Engine/Private/Pass.usf", "MainCS", SF_Compute);
+                """),
+        ],
+        Path.Combine(_workDirectory, "Generated"));
+
+        UnrealOptions options = new()
+        {
+            EngineDirectory = Path.Combine(_workDirectory, "Engine"),
+            GeneratedDirectory = Path.Combine(_workDirectory, "Generated"),
+            PermutationAxes = true,
+        };
+
+        string path = Path.Combine(_workDirectory, "Engine", "Shaders", "Private", "Pass.usf");
+        SourceText text = SourceText.From(File.ReadAllText(path), path);
+        ShaderCompilationUnit unit = Assert.Single(options.CreateRegisteredUnits()!(new ShaderCompilationUnit(text, new TextSpan(0, text.Length))));
+
+        // ヘッダが既定の値を書いた名前は、ヘッダだけが値を条件で見ていても軸にしない。
+        // ファイルが値を条件で見ている名前と、既定の値が存在しない名前は、今までどおり軸にする。
+        Assert.DoesNotContain("GROUP_SIZE", unit.Variants!.Symbols);
+        Assert.DoesNotContain("HEADER_COMPARED_SIZE", unit.Variants.Symbols);
+        Assert.Equal([0, 32], unit.Variants.ValueSymbols["COMPARED_SIZE"].ToArray());
+        Assert.Contains("MISSING_SIZE", unit.Variants.Symbols);
     }
 
     /// <summary>
@@ -1117,10 +1656,43 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("IMPLEMENT_GLOBAL_SHADER", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じエントリポイントとステージでも、定義するものの違うクラスの登録は別の単位にする。
-    /// まとめると、片方のクラスのマクロともう片方のパーミュテーションの、実在しない組み合わせを読んでしまう。
-    /// </summary>
+    /// <summary>エンジンは、エントリポイントの名前を同じ名前のマクロとして定義する。<c>#ifdef</c> で分けたコードは、その単位だけで解析する。</summary>
+    [Fact]
+    public async Task エントリポイントの名前をマクロとして定義する()
+    {
+        Write(".shaderlyn.yaml", """
+            version: 1
+            environment: unreal
+            unreal:
+              engine: Engine
+              generated: Generated
+            """);
+        Write("Engine/Shaders/Private/Grid.usf", """
+            #ifdef BuildGridCS
+            [numthreads(8, 8, 1)]
+            void BuildGridCS() { float x = undeclaredInBuild; }
+            #endif
+
+            #ifdef DebugGridPS
+            float4 DebugGridPS() : SV_Target0 { return 1; }
+            #endif
+            """);
+        Write("Generated/" + UnrealShaderRegistrations.FileName, """
+            # 仮想パス	エントリポイント	ステージ	クラス	マクロ	C++ のファイル
+            /Engine/Private/Grid.usf	BuildGridCS	Compute	FBuildGridCS	IMPLEMENT_GLOBAL_SHADER	Grid.cpp
+            /Engine/Private/Grid.usf	DebugGridPS	Pixel	FDebugGridPS	IMPLEMENT_GLOBAL_SHADER	Grid.cpp
+            """);
+
+        WriteGenerationStamp();
+        (_, string output, _) = await RunAsync(Path.Combine(_workDirectory, "Engine", "Shaders"));
+
+        Assert.Contains("undeclaredInBuild", output, StringComparison.Ordinal);
+
+        // エントリポイントは、どちらの単位にもある。
+        Assert.DoesNotContain("CF0301", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>同じエントリポイントとステージでも、定義するものの違うクラスの登録は別の単位にする。まとめると、片方のクラスのマクロともう片方のパーミュテーションの、実在しない組み合わせを読んでしまう。</summary>
     [Fact]
     public async Task 定義するものの違うクラスは別の単位にする()
     {
@@ -1455,9 +2027,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("1", UnrealShaderClasses.ReadGlobalDefines(forced)["FORWARD_SHADING_FORCES_SKYLIGHT_CUBEMAPS_BLENDING"]);
     }
 
-    /// <summary>
-    /// 条件の決まらない分岐の中の <c>return</c> も、関数の戻り値に入れる。
-    /// </summary>
+    /// <summary>条件の決まらない分岐の中の <c>return</c> も、関数の戻り値に入れる。</summary>
     /// <remarks>
     /// <list type="bullet">
     ///   <item><description>
@@ -1666,6 +2236,88 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("#include \"/Engine/Generated/ShaderlynVertexFactoryDefines.ush\"", vertexFactory, StringComparison.Ordinal);
         string vertexFactoryDefines = File.ReadAllText(Path.Combine(output, UnrealVertexFactories.DefinesFileName));
         Assert.Contains("#define SHADERLYN_VERTEX_FACTORY SHADERLYN_DEFAULT_VERTEX_FACTORY", vertexFactoryDefines, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 頂点ファクトリの <c>ModifyCompilationEnvironment</c> は、<c>Parameters.VertexFactoryType</c> をその頂点ファクトリとして実行する。
+    /// <c>UseGPUScene</c> は、解析するプラットフォーム (PC の Direct3D 12、SM6) の答え (使用する) にする。
+    /// 決まらないと、<c>VF_SUPPORTS_PRIMITIVE_SCENE_DATA</c> を生成物に書かず、シェーダーが 0 として読んでいた
+    /// (UE 5.5 の <c>LocalVertexFactory.cpp</c>。レイトレーシングのヒットシェーダーで <c>#error</c> に到達した)。
+    /// スキンメッシュの頂点ファクトリのテンプレートの実引数 (骨の影響数) は、登録の型の名前 (<c>…Default</c> / <c>…Unlimited</c>) で決める。
+    /// ほかの頂点ファクトリの関数を呼び出しても (<c>FSplineMeshVertexFactory</c> から <c>FLocalVertexFactory::ModifyCompilationEnvironment</c>)、
+    /// <c>Parameters.VertexFactoryType</c> は呼び出した頂点ファクトリである。
+    /// </summary>
+    [Fact]
+    public void 頂点ファクトリのマクロをその頂点ファクトリの答えで決める()
+    {
+        (string Path, string Text)[] sources =
+        [
+            ("VertexFactories.cpp", """
+                void FLocalVertexFactory::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                {
+                	const bool bVFSupportsPrimtiveSceneData = Parameters.VertexFactoryType->SupportsPrimitiveIdStream() && UseGPUScene(Parameters.Platform, GetMaxSupportedFeatureLevel(Parameters.Platform));
+                	OutEnvironment.SetDefine(TEXT("VF_SUPPORTS_PRIMITIVE_SCENE_DATA"), bVFSupportsPrimtiveSceneData);
+                }
+                void FOtherVertexFactory::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                {
+                	OutEnvironment.SetDefine(TEXT("VF_SUPPORTS_PRIMITIVE_SCENE_DATA"), Parameters.VertexFactoryType->SupportsPrimitiveIdStream() && UseGPUScene(Parameters.Platform));
+                }
+                IMPLEMENT_VERTEX_FACTORY_TYPE(FLocalVertexFactory, "/Engine/Private/LocalVertexFactory.ush",
+                	EVertexFactoryFlags::UsedWithMaterials | EVertexFactoryFlags::SupportsPrimitiveIdStream);
+                IMPLEMENT_VERTEX_FACTORY_TYPE(FOtherVertexFactory, "/Engine/Private/OtherVertexFactory.ush",
+                	EVertexFactoryFlags::UsedWithMaterials);
+                void FSplineMeshVertexFactory::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                {
+                	OutEnvironment.SetDefine(TEXT("USE_SPLINEDEFORM"), TEXT("1"));
+                	FLocalVertexFactory::ModifyCompilationEnvironment(Parameters, OutEnvironment);
+                }
+                IMPLEMENT_VERTEX_FACTORY_TYPE(FSplineMeshVertexFactory, "/Engine/Private/LocalVertexFactory.ush",
+                	EVertexFactoryFlags::UsedWithMaterials | EVertexFactoryFlags::SupportsPrimitiveIdStream);
+                enum GPUSkinBoneInfluenceType
+                {
+                	DefaultBoneInfluence,
+                	UnlimitedBoneInfluence
+                };
+                template <GPUSkinBoneInfluenceType BoneInfluenceType>
+                class TGPUSkinVertexFactory : public FGPUBaseSkinVertexFactory
+                {
+                };
+                template <GPUSkinBoneInfluenceType BoneInfluenceType>
+                void TGPUSkinVertexFactory<BoneInfluenceType>::ModifyCompilationEnvironment(const FVertexFactoryShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
+                {
+                	OutEnvironment.SetDefine(TEXT("GPU_SKINNED_MESH_FACTORY"), 1);
+                	OutEnvironment.SetDefine(TEXT("GPUSKIN_UNLIMITED_BONE_INFLUENCE"), BoneInfluenceType == UnlimitedBoneInfluence ? 1 : 0);
+                }
+                IMPLEMENT_GPUSKINNING_VERTEX_FACTORY_TYPE(TGPUSkinVertexFactory, "/Engine/Private/GpuSkinVertexFactory.ush", EVertexFactoryFlags::UsedWithMaterials);
+                """),
+        ];
+
+        string output = Path.Combine(_workDirectory, "Generated");
+        UnrealUniformBufferGenerator.GenerateFromTexts(sources, output);
+
+        // 名前の順: 0 FLocalVertexFactory、1 FOtherVertexFactory、2 FSplineMeshVertexFactory、3 TGPUSkinVertexFactoryDefault、4 TGPUSkinVertexFactoryUnlimited。
+        string defines = File.ReadAllText(Path.Combine(output, UnrealVertexFactories.DefinesFileName)).ReplaceLineEndings("\n");
+        string local = Between("#if SHADERLYN_VERTEX_FACTORY == 0", "#elif SHADERLYN_VERTEX_FACTORY == 1");
+        string other = Between("#elif SHADERLYN_VERTEX_FACTORY == 1", "#elif SHADERLYN_VERTEX_FACTORY == 2");
+        string spline = Between("#elif SHADERLYN_VERTEX_FACTORY == 2", "#elif SHADERLYN_VERTEX_FACTORY == 3");
+        string skin = Between("#elif SHADERLYN_VERTEX_FACTORY == 3", "#elif SHADERLYN_VERTEX_FACTORY == 4");
+        string unlimited = defines[defines.IndexOf("#elif SHADERLYN_VERTEX_FACTORY == 4", StringComparison.Ordinal)..];
+        Assert.Contains("#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 1\n", local, StringComparison.Ordinal);
+        Assert.Contains("#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 0\n", other, StringComparison.Ordinal);
+
+        // 呼び出したほかの頂点ファクトリの関数でも、Parameters.VertexFactoryType は呼び出した頂点ファクトリである。
+        Assert.Contains("#define USE_SPLINEDEFORM 1\n", spline, StringComparison.Ordinal);
+        Assert.Contains("#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 1\n", spline, StringComparison.Ordinal);
+
+        // テンプレートのクラスの関数 (TGPUSkinVertexFactory<BoneInfluenceType>::ModifyCompilationEnvironment) も実行する。
+        Assert.Contains("#define GPU_SKINNED_MESH_FACTORY 1\n", skin, StringComparison.Ordinal);
+
+        // 骨の影響数は、登録の型の名前 (…Default / …Unlimited) が表すテンプレートの実引数で決める。
+        Assert.Contains("#define GPUSKIN_UNLIMITED_BONE_INFLUENCE 0\n", skin, StringComparison.Ordinal);
+        Assert.Contains("#define GPUSKIN_UNLIMITED_BONE_INFLUENCE 1\n", unlimited, StringComparison.Ordinal);
+
+        string Between(string start, string end)
+            => defines[defines.IndexOf(start, StringComparison.Ordinal)..defines.IndexOf(end, StringComparison.Ordinal)];
     }
 
     /// <summary>
@@ -1915,10 +2567,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Equal("1", defines["PROJECT_SUPPORTS_LUMEN"]);
     }
 
-    /// <summary>
-    /// ini のコンソール変数を、エンジンの ini、プロジェクトの ini の順に読み、後のものを優先する。
-    /// コンソール変数の節だけを読み、名前に点の無い設定の項目と配列の書き方は読まない。
-    /// </summary>
+    /// <summary>ini のコンソール変数を、エンジンの ini、プロジェクトの ini の順に読み、後のものを優先する。コンソール変数の節だけを読み、名前に点の無い設定の項目と配列の書き方は読まない。</summary>
     [Fact]
     public void iniのコンソール変数を読む()
     {

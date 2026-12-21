@@ -2,9 +2,7 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Glsl.Parsing;
 
-/// <summary>
-/// GLSL の組み込みの型と修飾子。構文解析が、宣言の始まりと型の名前を見分けるために使う。
-/// </summary>
+/// <summary>GLSL の組み込みの型と修飾子。構文解析が、宣言の始まりと型の名前を見分けるために使う。</summary>
 /// <remarks>
 /// glslang 16.6.0 の文法 (<c>glslang.y</c> の <c>type_specifier_nonarray</c> と、修飾子の規則) と、
 /// 字句解析のキーワードの表 (<c>Scan.cpp</c>) に揃えている。拡張で足される型と修飾子も含む
@@ -80,9 +78,7 @@ internal static class GlslKeywords
         "layout", "spirv_storage_class", "spirv_decorate", "spirv_decorate_id", "spirv_decorate_string",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// インターフェースブロックを作る修飾子。これらのどれかの後に <c>名前 {</c> が続けば、ブロックとして読む。
-    /// </summary>
+    /// <summary>インターフェースブロックを作る修飾子。これらのどれかの後に <c>名前 {</c> が続けば、ブロックとして読む。</summary>
     public static FrozenSet<string> BlockQualifiers { get; } = new[]
     {
         "uniform", "buffer", "in", "out", "shared",
@@ -94,7 +90,6 @@ internal static class GlslKeywords
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>組み込みの型かを判定する。</summary>
-    /// <param name="name">判定する名前。</param>
     /// <returns>組み込みの型なら <see langword="true"/>。</returns>
     public static bool IsBuiltInType(string name) => BuiltInTypes.Contains(name);
 

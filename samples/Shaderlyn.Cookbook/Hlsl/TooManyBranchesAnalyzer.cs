@@ -5,9 +5,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// <c>else if</c> の連なりが長すぎるものを報告する。
-/// </summary>
+/// <summary><c>else if</c> の連なりが長すぎるものを報告する。</summary>
 /// <remarks>
 /// <c>else if</c> は「else の中に if がある」形で表される。
 /// 連なりの先頭でだけ数え、途中の if では数えない。

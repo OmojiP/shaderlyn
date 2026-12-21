@@ -7,13 +7,8 @@ using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// docs/custom-rules/cookbook.md に載せたルールが動くことの検証。
-/// </summary>
-/// <remarks>
-/// <b>「出ること」と「正しいコードに出ないこと」を対で確かめる。</b>
-/// 手引きを写した人が最初に踏むのは誤検出であり、それは例のほうの責任である。
-/// </remarks>
+/// <summary>docs/custom-rules/cookbook.md に載せたルールが動くことの検証。</summary>
+/// <remarks>「出ること」と「正しいコードに出ないこと」を対で確かめる。手引きを写した人が最初に踏むのは誤検出であり、それは例のほうの責任である。</remarks>
 public sealed class CookbookTests
 {
     /// <summary>コードブロックを 1 つ持つシェーダーを組み立てる。</summary>
@@ -153,13 +148,8 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>
-    /// シンボルが定義された構成でだけ禁じられる関数を報告する。
-    /// </summary>
-    /// <remarks>
-    /// 出現条件を使うので、#ifdef の外に書いた同じ呼び出しは報告されない。
-    /// これが「条件付きの禁止」の意味である。
-    /// </remarks>
+    /// <summary>シンボルが定義された構成でだけ禁じられる関数を報告する。</summary>
+    /// <remarks>出現条件を使うので、#ifdef の外に書いた同じ呼び出しは報告されない。これが「条件付きの禁止」の意味である。</remarks>
     [Fact]
     public void 特定の構成でだけ禁じた関数を報告する()
     {
@@ -183,9 +173,7 @@ public sealed class CookbookTests
         Assert.Equal("構成：_LOW_QUALITY のとき、関数 'ExpensiveCall' は使用できません。", diagnostic.GetMessage());
     }
 
-    /// <summary>
-    /// <c>#ifdef</c> の外の呼び出しも、その構成で実行されるので報告する。その構成に無い呼び出し (<c>#ifndef</c> の中) は報告しない。
-    /// </summary>
+    /// <summary><c>#ifdef</c> の外の呼び出しも、その構成で実行されるので報告する。その構成に無い呼び出し (<c>#ifndef</c> の中) は報告しない。</summary>
     [Fact]
     public void 条件の外の呼び出しもその構成のものとして報告する()
     {
@@ -278,11 +266,9 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>
-    /// 書かれた型が仮引数の型と違っても、解決先が禁じた形なら報告することの確認。
-    /// </summary>
+    /// <summary>書かれた型が仮引数の型と違っても、解決先が禁じた形なら報告することの確認。</summary>
     /// <remarks>
-    /// <b>実引数に書かれた型で照合していたら、この呼び出しは素通りする。</b>
+    /// 実引数に書かれた型で照合していたら、この呼び出しは素通りする。
     /// <c>1</c> の型は <c>int</c> であって <c>float</c> ではないが、
     /// 呼ばれるのは <c>Mix(float, float2)</c> のほうである。
     /// </remarks>
@@ -321,13 +307,8 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>
-    /// どれが呼ばれるか決まらない呼び出しは見送ることの確認。
-    /// </summary>
-    /// <remarks>
-    /// 型の分からない引数が、そのまま候補を分けている。
-    /// <b>決まっていないものを「その形で呼んでいる」とは言えない。</b>
-    /// </remarks>
+    /// <summary>どれが呼ばれるか決まらない呼び出しは見送ることの確認。</summary>
+    /// <remarks>型の分からない引数が、そのまま候補を分けている。決まっていないものを「その形で呼んでいる」とは言えない。</remarks>
     [Fact]
     public void 呼ばれる先が決まらなければ見送る()
         => AssertNone(
@@ -342,13 +323,8 @@ public sealed class CookbookTests
                             }
                 """));
 
-    /// <summary>
-    /// メンバー呼び出しは報告しないことの確認。
-    /// </summary>
-    /// <remarks>
-    /// テクスチャのメソッドには宣言が無く、解決先を指せない。
-    /// <see cref="OverloadResolutionStatus.Intrinsic"/> が返るので、この例は報告しない。
-    /// </remarks>
+    /// <summary>メンバー呼び出しは報告しないことの確認。</summary>
+    /// <remarks>テクスチャのメソッドには宣言が無く、解決先を指せない。<see cref="OverloadResolutionStatus.Intrinsic"/> が返るので、この例は報告しない。</remarks>
     [Fact]
     public void メンバー呼び出しは報告しない()
         => AssertNone(
@@ -1134,13 +1110,8 @@ public sealed class CookbookTests
         Assert.Contains("2", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 数値として読めない値でも解析が止まらないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 書き間違いは設定の読み込み側が <c>TOOL0003</c> で報告する。
-    /// ルールの側は既定値へ倒し、解析そのものは続ける。
-    /// </remarks>
+    /// <summary>数値として読めない値でも解析が止まらないことを検証する。</summary>
+    /// <remarks>書き間違いは設定の読み込み側が <c>TOOL0003</c> で報告する。ルールの側は既定値へ倒し、解析そのものは続ける。</remarks>
     [Fact]
     public void 読めない値のoptionsは既定値へ倒す()
         => AssertNone(

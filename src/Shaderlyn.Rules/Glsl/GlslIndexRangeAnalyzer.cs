@@ -10,25 +10,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 定数の添字を、配列の大きさ・ベクトルの成分の数・行列の列の数で検査する (GL0307)。
-/// glslang 16.6.0 の ParseContextBase.cpp の <c>checkIndex</c> を移したもの。
-/// </summary>
+/// <summary>GLSL の配列・ベクトル・行列で、範囲外の定数添字を報告する (GL0307)。</summary>
 /// <remarks>
-/// <para>
-/// 負の添字は、何を添字で引いても報告する。大きすぎる添字は、添字で引くものの型を言い切れるときだけ報告する。
-/// 宣言の名前か、それを添字で引いた式 (<c>a[1][2]</c>、<c>m[1][3]</c>) で、配列の大きさが数で書かれているもの、
-/// またはベクトルか行列の変数である。構造体のメンバーと、大きさを書かない配列は見ない。
-/// ただし外側の大きさを省いて初期化した配列 (<c>const int a[] = int[](3, 2);</c>) は、初期化子の大きさにする。
-/// </para>
-/// <para>
-/// 組み込みの変数は、大きさが決まった配列だけを見る。<c>gl_FragData</c> (gl_MaxDrawBuffers)、<c>gl_BoundingBox</c> 系 (2)、
-/// <c>gl_SampleMask</c> / <c>gl_SampleMaskIn</c> (gl_MaxSamples から 1)、テッセレーションの制御シェーダーの <c>gl_out</c> (<c>layout(vertices = …) out;</c> の値)。
-/// 大きさは glslang の既定の資源の値である。
-/// </para>
-/// <para>
-/// 添字は glslang の front-end の定数 (リテラルと <c>const</c> の変数) だけを見る。特殊化の定数 (<c>constant_id</c>) を使う添字は見ない。
-/// </para>
+/// glslang 16.6.0 の <c>checkIndex</c> に基づく。負の定数添字は常に報告し、上限は宣言や初期化子から確定できる場合だけ検査する。
+/// 組み込み配列は glslang の既定のリソース上限やテッセレーション出力頂点数を参照する。特殊化定数による添字は検査対象から除く。
 /// </remarks>
 internal sealed class GlslIndexRangeAnalyzer : SemanticRuleAnalyzer
 {

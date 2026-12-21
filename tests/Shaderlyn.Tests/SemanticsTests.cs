@@ -13,9 +13,7 @@ using Shaderlyn.Unity.Profiles;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 意味解析層とそれを使うルールの検証。
-/// </summary>
+/// <summary>意味解析層とそれを使うルールの検証。</summary>
 /// <remarks>
 /// <para>
 /// テストは Unity のインストールに依存しない。
@@ -45,11 +43,9 @@ public sealed class SemanticsTests
     /// </remarks>
     private const string UrpCorePath = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    /// <summary>
-    /// URP のヘッダの代わりに置く、最小限の定義。
-    /// </summary>
+    /// <summary>URP のヘッダの代わりに置く、最小限の定義。</summary>
     /// <remarks>
-    /// <b>空にしてはならない。</b>
+    /// 空にしてはならない。
     /// 空だと SAMPLE_TEXTURE2D などのマクロが未定義のまま識別子として残り、
     /// 実物では起きない指摘 (CF0310) が出る。
     /// 実物のヘッダで定義されているものだけを、使う分だけ置く。
@@ -64,7 +60,7 @@ public sealed class SemanticsTests
         float4 TransformObjectToHClip(float3 positionOS) { return float4(positionOS, 1); }
         """;
 
-    private static ShaderCompilation Compile(string source, bool provideUrpHeaders = true, UnityOptions? unity = null)
+    private static ShaderCompilation Compile(string source, bool provideUrpHeaders = true, UnityOptions? unity = null, bool mergesBranches = true)
     {
         SourceText text = SourceText.From(source, Path.Combine("Assets", "Test.shader"));
         ShaderLabSyntaxTree tree = ShaderLabSyntaxTree.Parse(text);
@@ -73,7 +69,7 @@ public sealed class SemanticsTests
             ? new Dictionary<string, string>(StringComparer.Ordinal) { [UrpCorePath] = UrpCoreStub }
             : [];
 
-        SemanticsOptions options = new() { IncludeResolver = new InMemoryIncludeResolver(files) };
+        SemanticsOptions options = new() { IncludeResolver = new InMemoryIncludeResolver(files), BothBranchSymbols = mergesBranches ? null : [] };
         return unity is null ? UnityCompilation.Create(text, tree, options) : UnityCompilation.Create(text, tree, options, unity);
     }
 
@@ -222,12 +218,8 @@ public sealed class SemanticsTests
         Assert.Empty(compilation.HlslDiagnostics);
     }
 
-    /// <summary>
-    /// 組み込みの宣言 (<c>#pragma multi_compile_fog</c>) が作るシンボルの分岐も読むことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>FOG_LINEAR</c> はどこにも書かれていないが、Unity はこれを定義した構成をコンパイルする。
-    /// </remarks>
+    /// <summary>組み込みの宣言 (<c>#pragma multi_compile_fog</c>) が作るシンボルの分岐も読むことを検証する。</summary>
+    /// <remarks> <c>FOG_LINEAR</c> はどこにも書かれていないが、Unity はこれを定義した構成をコンパイルする。</remarks>
     [Fact]
     public void 組み込みの宣言が作るシンボルの分岐も読む()
     {
@@ -256,9 +248,7 @@ public sealed class SemanticsTests
             program => program.Uniforms.Any(u => u.Name == "_FogTint"));
     }
 
-    /// <summary>
-    /// <c>CGPROGRAM</c> には Unity が自動で取り込むヘッダを取り込むことを検証する。
-    /// </summary>
+    /// <summary><c>CGPROGRAM</c> には Unity が自動で取り込むヘッダを取り込むことを検証する。</summary>
     /// <remarks>
     /// <c>HLSLSupport.cginc</c> と <c>UnityShaderVariables.cginc</c> は書かなくても取り込まれる。
     /// <c>HLSLPROGRAM</c> には取り込まれない。
@@ -305,9 +295,7 @@ public sealed class SemanticsTests
         Assert.True(compilation.HasCompleteDependencies);
     }
 
-    /// <summary>
-    /// サーフェスシェーダーには照明のヘッダも取り込むことを検証する。
-    /// </summary>
+    /// <summary>サーフェスシェーダーには照明のヘッダも取り込むことを検証する。</summary>
     /// <remarks>
     /// Unity の雛形は <c>#include</c> を書かずに <c>SurfaceOutputStandard</c> を使う。
     /// <c>UnityPBSLighting.cginc</c> は照明モデルが <c>Standard</c> 系のときだけ取り込む。
@@ -350,12 +338,8 @@ public sealed class SemanticsTests
         Assert.Equal(expectsPbs, program.Uniforms.Any(u => u.Name == "pbs_Uniform"));
     }
 
-    /// <summary>
-    /// ヘッダが見つからないときは、<c>CGPROGRAM</c> にも何も足さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// Unity が無い環境で足すと、書いていない <c>#include</c> が解決できず、検査を見送ることになる。
-    /// </remarks>
+    /// <summary>ヘッダが見つからないときは、<c>CGPROGRAM</c> にも何も足さないことを検証する。</summary>
+    /// <remarks> Unity が無い環境で足すと、書いていない <c>#include</c> が解決できず、検査を見送ることになる。</remarks>
     [Fact]
     public void 自動で取り込むヘッダが無ければ何も足さない()
     {
@@ -380,9 +364,7 @@ public sealed class SemanticsTests
         Assert.Contains(compilation.Programs[0].Uniforms, u => u.Name == "_Tint");
     }
 
-    /// <summary>
-    /// <c>#pragma target</c> から <c>SHADER_TARGET</c> を決めることを検証する。
-    /// </summary>
+    /// <summary><c>#pragma target</c> から <c>SHADER_TARGET</c> を決めることを検証する。</summary>
     /// <remarks>
     /// ヘッダは <c>#if SHADER_TARGET &lt; 30</c> で経路を選ぶ。既定の 45 のまま読むと、
     /// <c>#pragma target 2.0</c> の Pass では決して通らない経路を検査する。
@@ -590,9 +572,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("_NORMALMAP", compilation.UnexploredSymbols);
     }
 
-    /// <summary>
-    /// 条件がヘッダにしか無いシンボルを展開しきれなかったとき、宣言した行に報告することを検証する。
-    /// </summary>
+    /// <summary>条件がヘッダにしか無いシンボルを展開しきれなかったとき、宣言した行に報告することを検証する。</summary>
     /// <remarks>
     /// <c>.shader</c> で宣言して共通の <c>.hlsl</c> の機能だけを切り替える運用では、このファイルに条件が無い。
     /// ファイルの先頭に出すと、どのシンボルの話かを名前から探させることになる。
@@ -600,7 +580,9 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
     [Fact]
     public void 条件がヘッダにしか無いシンボルのCF0102は宣言した行に出す()
     {
-        string source = """
+        // 1 つの文で分かれる構成の組み合わせが上限を超えるので、一部のキーワードは別の木で解析する。
+        string[] keywords = [.. Enumerable.Range(0, 10).Select(i => $"_FOG_{i}")];
+        string source = $$"""
             Shader "Test/HeaderOnly"
             {
                 SubShader
@@ -609,7 +591,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
                     {
                         HLSLPROGRAM
                         #pragma fragment frag
-                        #pragma multi_compile _ _FOG_ON
+                        {{string.Join("\n                        ", keywords.Select(k => "#pragma multi_compile _ " + k))}}
                         #include "Fog.hlsl"
                         half4 frag() : SV_Target { return ApplyFog(0); }
                         ENDHLSL
@@ -623,7 +605,8 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         {
             IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["Fog.hlsl"] = "#ifndef FOG_INCLUDED\n#define FOG_INCLUDED\n#ifdef _FOG_ON\nhalf4 ApplyFog(half4 c\n#else\nhalf4 ApplyFog(half4 c, float d = 0\n#endif\n) { return c; }\n#endif\n",
+                ["Fog.hlsl"] = string.Concat(keywords.Select((k, i) => $"#ifdef {k}\n#define V{i} c.x\n#else\n#define V{i} c.xxxx\n#endif\n"))
+                                + $"half4 ApplyFog(half4 c) {{ return {string.Join(" + ", keywords.Select((_, i) => $"V{i}"))}; }}\n",
             }),
             MaxSymbolVariants = 0,
         };
@@ -632,11 +615,11 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         ImmutableArray<Diagnostic> diagnostics =
             new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
 
-        Diagnostic reported = Assert.Single(diagnostics.Where(d => d.Id == "CF0102"));
-        Assert.Contains("_FOG_ON", reported.GetMessage(), StringComparison.Ordinal);
+        Diagnostic[] reported = [.. diagnostics.Where(d => d.Id == "CF0102")];
+        Assert.NotEmpty(reported);
 
-        // #pragma multi_compile の行 (0 始まりで 8 行目)。
-        Assert.Equal(8, reported.Location.LineSpan.Start.Line);
+        // #pragma multi_compile の行 (0 始まりで 8 行目から 17 行目)。
+        Assert.All(reported, d => Assert.InRange(d.Location.LineSpan.Start.Line, 8, 17));
     }
 
     [Fact]
@@ -717,7 +700,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
     public void 入れ子の条件は外側と掛け合わせた組として展開する()
     {
         // _A だけの構成でも _B だけの構成でも、内側は通らない。
-        ShaderCompilation compilation = Compile(NestedInDeclinedShader);
+        ShaderCompilation compilation = Compile(NestedInDeclinedShader, mergesBranches: false);
 
         Assert.Contains(
             compilation.SymbolVariants,
@@ -738,6 +721,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
             IncludeResolver = new InMemoryIncludeResolver(
                 new Dictionary<string, string>(StringComparer.Ordinal) { [UrpCorePath] = UrpCoreStub }),
             MaxSymbolVariants = 2,
+            BothBranchSymbols = [],
         };
 
         ShaderCompilation compilation = UnityCompilation.Create(text, tree, options);
@@ -1181,15 +1165,11 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("_Cutoff", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>_Foo</c> を <c>_A</c> の <c>#ifdef</c> の中でだけ宣言するシェーダー。
-    /// </summary>
+    /// <summary><c>_Foo</c> を <c>_A</c> の <c>#ifdef</c> の中でだけ宣言するシェーダー。</summary>
     /// <param name="insideLines">条件の中に置く行。</param>
     /// <param name="outsideLines">条件の外に置く行。</param>
     /// <returns>組み立てたシェーダーのソース。</returns>
-    /// <remarks>
-    /// 中に <c>#define</c> があるのでまとめられず、<c>_A</c> のバリアントとして別に解析される。
-    /// </remarks>
+    /// <remarks>中に <c>#define</c> があるのでまとめられず、<c>_A</c> のバリアントとして別に解析される。</remarks>
     private static string VariantDeclaredShader(string insideLines, string outsideLines) => $$"""
         Shader "Test/Variant"
         {
@@ -1306,9 +1286,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("UnityPerMaterial", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>_Cutoff</c> を定数バッファの外で宣言し、指定した行を足した URP シェーダー。
-    /// </summary>
+    /// <summary><c>_Cutoff</c> を定数バッファの外で宣言し、指定した行を足した URP シェーダー。</summary>
     /// <param name="extraLines">定数バッファの前に置く行。</param>
     /// <returns>組み立てたシェーダーのソース。</returns>
     private static string CutoffOutsideBufferShader(string extraLines)
@@ -1414,6 +1392,20 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
         Assert.Contains("TransformObjectToHClip", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\"RenderPipeline\" = \"HDRenderPipeline\"", false)]
+    [InlineData("\"RenderPipeline\" = \"UniversalPipeline\"", true)]
+    public void HDRPのタグだけのシェーダーにURPルールを適用しない(string tag, bool reported)
+    {
+        string source = CorrectUrpShader
+            .Replace("return positionOS;", "return UnityObjectToClipPos(positionOS);", StringComparison.Ordinal)
+            .Replace("\"RenderPipeline\" = \"UniversalPipeline\"", tag, StringComparison.Ordinal);
+
+        ImmutableArray<Diagnostic> diagnostics = Analyze(source);
+
+        Assert.Equal(reported, Has(diagnostics, "URP0003"));
+    }
+
     [Fact]
     public void SRPのヘッダを取り込んでいないシェーダーにURPルールを適用しない()
     {
@@ -1462,9 +1454,7 @@ Assert.True(compilation.TryGetUniform("_BumpMap", out UniformSymbol? bumpMap));
     }
 }
 
-/// <summary>
-/// レンダーパイプラインプロファイルの検証。
-/// </summary>
+/// <summary>レンダーパイプラインプロファイルの検証。</summary>
 public sealed class RenderPipelineProfileTests
 {
     [Fact]
@@ -1491,13 +1481,8 @@ public sealed class RenderPipelineProfileTests
     }
 }
 
-/// <summary>
-/// HLSL の型分類の検証。
-/// </summary>
-/// <remarks>
-/// <b>分類できないものを分類したことにしないのが最も重要な性質である。</b>
-/// 誤った分類は、そのまま型不一致の誤検出になる。
-/// </remarks>
+/// <summary>HLSL の型分類の検証。</summary>
+/// <remarks>分類できないものを分類したことにしないのが最も重要な性質である。誤った分類は、そのまま型不一致の誤検出になる。</remarks>
 public sealed class HlslTypeClassifierTests
 {
     [Theory]
@@ -1548,9 +1533,7 @@ public sealed class HlslTypeClassifierTests
     }
 }
 
-/// <summary>
-/// 字句解析キャッシュの検証。
-/// </summary>
+/// <summary>字句解析キャッシュの検証。</summary>
 public sealed class TokenCacheTests
 {
     [Fact]

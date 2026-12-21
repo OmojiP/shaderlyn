@@ -4,9 +4,7 @@ using Shaderlyn.Unreal;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 設定ファイルに書いていない Unreal Engine のエンジンとプロジェクトを、解析するファイルから見つけること (<see cref="UnrealLocator"/>) の検証。
-/// </summary>
+/// <summary>設定ファイルに書いていない Unreal Engine のエンジンとプロジェクトを、解析するファイルから見つけること (<see cref="UnrealLocator"/>) の検証。</summary>
 /// <remarks>
 /// エンジン本体は使わず、印のファイル (Build/Build.version と Shaders/Public/Platform.ush) を置いた同じ形のフォルダーを作る。
 /// .uproject の EngineAssociation は空にする (プロジェクトを含むエンジンの木を上へ探す)。インストールしたエンジンの登録は PC で変わるので試さない。

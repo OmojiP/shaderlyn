@@ -3,18 +3,13 @@ using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 利用者が自作するルールの経路 (docs/custom-rules/tutorial.md) の検証。
-/// </summary>
-/// <remarks>
-/// <b>これは利用者との契約である。</b>
-/// 手順書に書いたとおりに書けば動くこと、
-/// 実装を間違えたときに、何も伝えられないまま壊れないことを、ここで確かめる。
-/// </remarks>
+/// <summary>利用者が自作するルールの経路 (docs/custom-rules/tutorial.md) の検証。</summary>
+/// <remarks>これは利用者との契約である。手順書に書いたとおりに書けば動くこと、実装を間違えたときに、何も伝えられないまま壊れないことを、ここで確かめる。</remarks>
 public sealed class CustomRuleTests
 {
     private const string SampleShader = """
@@ -67,9 +62,7 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// バリアントにしか現れないコードも歩くことを検証する。
-    /// </summary>
+    /// <summary>バリアントにしか現れないコードも歩くことを検証する。</summary>
     /// <remarks>
     /// <para>
     /// <c>#ifdef</c> が文の途中で切れているため、この領域は 1 本の木に並べられず、
@@ -146,21 +139,23 @@ public sealed class CustomRuleTests
                     return;
                 }
 
-                string? type = c.Compilation.GetExpressionTypeBinder(c.Program).GetEvaluatorFor(c.Node).Evaluate(c.Node);
-                c.ReportDiagnostic(Rule, c.Node.Name, type ?? "不明");
+                // 1 本の木に並べた構成では、型が構成によって変わる。構成ごとに求める。
+                foreach (ConditionalType type in c.Compilation.GetExpressionTypeBinder(c.Program).GetTypesByConfiguration(c.Node))
+                {
+                    c.ReportDiagnostic(Rule, c.Node.Name, type.Type);
+                }
             });
         }
     }
 
-    /// <summary>
-    /// 形は同じでも構成によって意味が変わるコードを、その構成の文脈で渡すことを検証する。
-    /// </summary>
+    /// <summary>形は同じでも構成によって意味が変わるコードを、その構成の文脈で渡すことを検証する。</summary>
     /// <remarks>
     /// <para>
-    /// ヘッダが分岐ごとに同じマクロを違う中身で定義しているので、両方の分岐を 1 本の木に並べられず、
-    /// <c>_LOW_PRECISION</c> の構成として別に展開される。
-    /// <c>PRECISE_VECTOR v = 0;</c> は既定の木にもバリアントの木にも同じ形であるので、
-    /// 突き合わせは「同じ」と見て既定の木へ足さない。
+    /// ヘッダが分岐ごとに同じマクロを違う中身で定義している。
+    /// 今は <c>PRECISE_VECTOR v = 0;</c> を定義ごとに複製して 1 本の木に並べるので、
+    /// 自作ルールは構成ごとの型 (<c>GetTypesByConfiguration</c>) で両方を見る。
+    /// 以前は <c>_LOW_PRECISION</c> の構成として別に展開しており、
+    /// 形が既定の木と同じなので、突き合わせは「同じ」と見て既定の木へ足さなかった。
     /// </para>
     /// <para>
     /// 既定の木だけを歩くと、<c>v</c> は <c>float3</c> にしか見えない。
@@ -221,12 +216,8 @@ public sealed class CustomRuleTests
         Assert.Contains("half4", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 自作ルールのテストに組み込みルールが混ざらないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 混ざると、自作ルールのテストが組み込みルールの変更で落ちるようになる。
-    /// </remarks>
+    /// <summary>自作ルールのテストに組み込みルールが混ざらないことを検証する。</summary>
+    /// <remarks>混ざると、自作ルールのテストが組み込みルールの変更で落ちるようになる。</remarks>
     [Fact]
     public void 渡したアナライザだけが走る()
     {
@@ -250,13 +241,8 @@ public sealed class CustomRuleTests
         Assert.True(diagnostics.IsEmpty, ShaderRuleVerifier.Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 取り込んだヘッダの中身は歩かないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>他人のコードを指摘しても直しようがない。</b>
-    /// あわせて、テストがディスク上の Unity のインストール状態に依存しないことも確かめる。
-    /// </remarks>
+    /// <summary>取り込んだヘッダの中身は歩かないことを検証する。</summary>
+    /// <remarks>他人のコードを指摘しても直しようがない。あわせて、テストがディスク上の Unity のインストール状態に依存しないことも確かめる。</remarks>
     [Fact]
     public void 取り込んだヘッダの中身は指摘しない()
     {
@@ -285,13 +271,8 @@ public sealed class CustomRuleTests
         Assert.True(diagnostics.IsEmpty, ShaderRuleVerifier.Describe(diagnostics));
     }
 
-    /// <summary>
-    /// 共通コード片を Pass の数だけ報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>HLSLINCLUDE</c> のコードは各 Pass の木に現れる。
-    /// 素朴に歩くと、同じ 1 行が Pass の数だけ指摘される。
-    /// </remarks>
+    /// <summary>共通コード片を Pass の数だけ報告しないことを検証する。</summary>
+    /// <remarks> <c>HLSLINCLUDE</c> のコードは各 Pass の木に現れる。素朴に歩くと、同じ 1 行が Pass の数だけ指摘される。</remarks>
     [Fact]
     public void 共通コード片は一度しか指摘しない()
     {
@@ -390,14 +371,8 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 申告漏れを、何も伝えずに通さないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>申告漏れのルールは設定ファイルから無効にできない。</b>
-    /// 利用者から見ると「消し方の分からない指摘」になる。
-    /// Roslyn では実行時に壊れても何も知らせない種類の誤りなので、ここでは必ず表に出す。
-    /// </remarks>
+    /// <summary>申告漏れを、何も伝えずに通さないことを検証する。</summary>
+    /// <remarks>申告漏れのルールは設定ファイルから無効にできない。利用者から見ると「消し方の分からない指摘」になる。Roslyn では実行時に壊れても何も知らせない種類の誤りなので、ここでは必ず表に出す。</remarks>
     [Fact]
     public void 申告していないルールを報告したら知らせる()
     {
@@ -434,13 +409,8 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 書式の穴が埋まらないまま表示されるのを知らせることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 出力としては成立してしまうので、これを見ていないと
-    /// 「'{1}' が食い違っています」という文面が利用者に届く。
-    /// </remarks>
+    /// <summary>書式の穴が埋まらないまま表示されるのを知らせることを検証する。</summary>
+    /// <remarks>出力としては成立してしまうので、これを見ていないと「'{1}' が食い違っています」という文面が利用者に届く。</remarks>
     [Fact]
     public void メッセージの引数が足りなければ知らせる()
     {
@@ -453,12 +423,8 @@ public sealed class CustomRuleTests
         Assert.Contains("2", reported.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じ誤りを何度も報告しないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// ノードごとに報告するルールで誤ると、出力が同じ行で埋まって元の指摘が読めなくなる。
-    /// </remarks>
+    /// <summary>同じ誤りを何度も報告しないことを検証する。</summary>
+    /// <remarks>ノードごとに報告するルールで誤ると、出力が同じ行で埋まって元の指摘が読めなくなる。</remarks>
     [Fact]
     public void 同じ実装の誤りは一度だけ知らせる()
     {
@@ -497,13 +463,8 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 手順書に載せた ShaderLab のルールが、そのまま動くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>手順書のコードが動かないのは、書いていないのより悪い。</b>
-    /// 載せた形はここで固定する。
-    /// </remarks>
+    /// <summary>手順書に載せた ShaderLab のルールが、そのまま動くことを検証する。</summary>
+    /// <remarks>手順書のコードが動かないのは、書いていないのより悪い。載せた形はここで固定する。</remarks>
     [Fact]
     public void 手順書のShaderLabのルールが動く()
     {
@@ -533,9 +494,7 @@ public sealed class CustomRuleTests
         }
     }
 
-    /// <summary>
-    /// 手順書に載せた「集めてから判定する」形が動くことを検証する。
-    /// </summary>
+    /// <summary>手順書に載せた「集めてから判定する」形が動くことを検証する。</summary>
     [Fact]
     public void 手順書の集計するルールが動く()
     {

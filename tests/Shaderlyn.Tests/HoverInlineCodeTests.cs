@@ -2,9 +2,7 @@ using Shaderlyn.LanguageServer;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// ホバーのコードブロックを行内のコードに書き換える処理 (<see cref="HoverInlineCode"/>) の試験。
-/// </summary>
+/// <summary>ホバーのコードブロックを行内のコードに書き換える処理 (<see cref="HoverInlineCode"/>) の試験。</summary>
 public class HoverInlineCodeTests
 {
     [Fact]

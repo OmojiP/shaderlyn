@@ -2,9 +2,7 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Wgsl.Parsing;
 
-/// <summary>
-/// WGSL のキーワードと予約語。名前 (変数・関数・構造体・メンバー・仮引数) にできない。
-/// </summary>
+/// <summary>WGSL のキーワードと予約語。名前 (変数・関数・構造体・メンバー・仮引数) にできない。</summary>
 /// <remarks>
 /// WGSL の仕様の表 (Keyword Summary。naga 30 の <c>keywords/wgsl.rs</c> の RESERVED と同じもの) から写した。
 /// <c>__</c> で始まる名前も予約されている。
@@ -36,7 +34,6 @@ internal static class WgslKeywords
     ], StringComparer.Ordinal);
 
     /// <summary>名前にできない語か (キーワード、予約語、__ で始まる語)。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>名前にできなければ <see langword="true"/>。</returns>
     public static bool IsReserved(string name)
         => Keywords.Contains(name) || Reserved.Contains(name) || name.StartsWith("__", StringComparison.Ordinal);

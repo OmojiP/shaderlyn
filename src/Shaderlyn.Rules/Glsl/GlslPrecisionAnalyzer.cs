@@ -9,23 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// GLSL ES で、精度を決めていない型の宣言を検査する (GL0201)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>setPrecisionDefaults</c> と <c>precisionQualifierCheck</c> を移したもの。
-/// </summary>
+/// <summary>GLSL ES で、精度を決めていない型の宣言を検査する (GL0201)。</summary>
 /// <remarks>
-/// <para>
-/// ES では型ごとに既定の精度があり、無い型の宣言には精度の修飾子が要る。
-/// フラグメントシェーダーの <c>float</c> には既定が無い (<c>int</c> / <c>uint</c> は <c>mediump</c>)。ほかのステージは <c>int</c> / <c>uint</c> / <c>float</c> とも <c>highp</c>。
-/// サンプラーは <c>sampler2D</c> / <c>samplerCube</c> / <c>samplerExternalOES</c> だけが <c>lowp</c> で、ほか (イメージを含む) は既定が無い。
-/// </para>
-/// <para>
-/// 検査するのは、変数・仮引数・関数の戻り値・構造体とブロックのメンバーの宣言である (glslang の文法の fully_specified_type と struct_declaration)。
-/// <c>precision mediump float;</c> は、書いた位置より後ろの宣言の既定を決める。範囲 (関数の中) は見ない。
-/// </para>
-/// <para>
-/// デスクトップの GLSL では既定がすべて <c>highp</c> なので、報告することは無い。
-/// </para>
+/// glslang 16.6.0 の <c>setPrecisionDefaults</c> と <c>precisionQualifierCheck</c> に基づく。
+/// フラグメントの <c>float</c> や一部のリソース型には既定の精度が存在しない。
+/// <c>precision</c> 文は後続の宣言に反映するが、関数スコープの違いは扱わない。
 /// </remarks>
 internal sealed class GlslPrecisionAnalyzer : SemanticRuleAnalyzer
 {

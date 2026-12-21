@@ -7,16 +7,14 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// Godot シェーダー言語の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
-/// </summary>
+/// <summary>Godot シェーダー言語の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
 /// <remarks>
 /// <para>
-/// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ書き方)。<c>units:</c> は読まない。
+/// 設定ファイルの <c>symbols:</c> を、構成を切り替えるシンボルにする (GLSL の環境と同じ書き方)。<c>units:</c> は読まない。
 /// シェーダーの種類はファイルの <c>shader_type</c> で決まる (<see cref="GodotEnvironment"/>)。
 /// </para>
 /// <para>
-/// <b>ルールは、Godot で確かめたものだけが働く</b> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesGodot"/>)。
+/// ルールは、Godot で確かめたものだけが働く (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesGodot"/>)。
 /// </para>
 /// </remarks>
 /// <param name="configuration">設定ファイルの内容。</param>

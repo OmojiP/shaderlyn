@@ -6,9 +6,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unreal.Rules;
 
-/// <summary>
-/// エンジンが生成するファイルが無いために、宣言の検査を行っていないことを報告する (UE0001 / UE0002)。
-/// </summary>
+/// <summary>エンジンが生成するファイルが無いために、宣言の検査を行っていないことを報告する (UE0001 / UE0002)。</summary>
 /// <remarks>
 /// <para>
 /// 解決できなかった取り込みが、どれもエンジンが生成するファイルであるときだけ報告する。
@@ -57,7 +55,6 @@ internal sealed class GeneratedIncludeAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>Unreal の環境で、宣言の一覧が欠けている理由がエンジンが生成するファイルだけかを判定する。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <returns>そうなら <see langword="true"/>。<c>CF0101</c> (<see cref="SkippedCheckAnalyzer"/>) は、このときは報告しない。</returns>
     private static bool IsOnlyGeneratedMissing(ShaderCompilation compilation)
         => compilation.Environment.Name == UnrealOptions.EnvironmentName

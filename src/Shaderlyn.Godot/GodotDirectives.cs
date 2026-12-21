@@ -7,9 +7,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Godot;
 
-/// <summary>
-/// Godot のプリプロセッサ (<c>servers/rendering/shader_preprocessor.cpp</c>) の規則で、C の規則と違うものを当てる。
-/// </summary>
+/// <summary>Godot のプリプロセッサ (<c>servers/rendering/shader_preprocessor.cpp</c>) の規則で、C の規則と違うものを当てる。</summary>
 /// <remarks>
 /// <para>
 /// Godot は、C のプリプロセッサが警告に留めるもの (マクロの中身を変えた定義し直し、<c>#ifdef A B</c> の余分な語) も誤りにする。

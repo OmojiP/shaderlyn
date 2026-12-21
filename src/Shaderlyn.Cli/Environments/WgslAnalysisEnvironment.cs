@@ -6,12 +6,10 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// WGSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
-/// </summary>
+/// <summary>WGSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
 /// <remarks>
 /// WGSL にはプリプロセッサも取り込みも無いので、設定ファイルの <c>symbols:</c> と <c>units:</c> は読まない。
-/// <b>ルールは、WGSL で確かめたものだけが働く</b> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesWgsl"/>)。
+/// ルールは、WGSL で確かめたものだけが働く (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesWgsl"/>)。
 /// </remarks>
 internal sealed class WgslAnalysisEnvironment : IAnalysisEnvironment
 {

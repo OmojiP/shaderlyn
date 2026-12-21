@@ -9,25 +9,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// サンプラーとイメージの実引数の修飾子を、仮引数と照らし合わせる (GL0313)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>handleFunctionCall</c> の「argument cannot drop memory qualifier when passed to formal parameter」と
-/// 「image formats must match」を移したもの。
-/// </summary>
+/// <summary>GLSL のサンプラーとイメージの実引数が、仮引数のメモリ修飾子と形式に適合するかを検査する (GL0313)。</summary>
 /// <remarks>
-/// <para>
-/// メモリの修飾子 (<c>coherent</c>・<c>volatile</c>・<c>readonly</c>・<c>writeonly</c> など。<c>restrict</c> を除く) を持つ変数は、
-/// その修飾子を持たない仮引数に渡せない。<c>coherent</c> 系は、より広い範囲の修飾子 (<c>coherent</c> は <c>devicecoherent</c> も) を持つ仮引数に渡せる。
-/// 組み込み関数は、イメージの読み書きの関数だけを見る (<c>imageLoad</c> は <c>writeonly</c>、<c>imageStore</c> は <c>readonly</c>、
-/// アトミックの関数はどちらも受け取らない)。
-/// </para>
-/// <para>
-/// 利用者の関数には、イメージの形式 (<c>layout(rgba8)</c> など) が仮引数と同じ変数しか渡せない。
-/// <c>writeonly</c> の仮引数には、どちらかの形式が無ければ渡せる。
-/// </para>
-/// <para>
-/// 実引数は、名前 (関数の外の変数と仮引数) とそれを添字で引いたものだけを見る。利用者の関数は、実引数の数の合う宣言が 1 つだけのときに見る。
-/// </para>
+/// glslang 16.6.0 の <c>handleFunctionCall</c> に基づく。利用者定義関数は引数の数が合う宣言を一意に特定できる場合に検査する。
+/// <c>writeonly</c> の仮引数では、実引数か仮引数の形式指定が省略されていても適合する。
 /// </remarks>
 internal sealed partial class GlslArgumentQualifierAnalyzer : SemanticRuleAnalyzer
 {

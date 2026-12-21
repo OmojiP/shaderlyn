@@ -1,37 +1,21 @@
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// LSP の URI とファイルパスを相互に変換する。
-/// </summary>
+/// <summary>LSP の URI とファイルパスを相互に変換する。</summary>
 /// <remarks>
-/// <para>
-/// <b>エディタは URI、解析はパスで話す。</b>
-/// 変換を 1 か所にまとめておかないと、
-/// Windows のドライブ文字や日本語を含むパスの扱いが場所ごとに食い違う。
-/// </para>
-/// <para>
-/// <b>同じファイルを指す URI の書き方は 1 つではない。</b>
-/// VS Code は Windows のドライブ文字のコロンを <c>file:///c%3A/...</c> と符号化して送ってくるが、
-/// .NET の <see cref="Uri.AbsoluteUri"/> は <c>file:///c:/...</c> を返す。
-/// 文字列としては別物であり、
-/// エディタは開いているスクリプトとは<b>別のスクリプト</b>として扱う。
-/// 定義へ飛ぶ操作でこれを返すと、同じファイルなのに新しいタブが開き、
-/// 「ファイルが見つからなかったため、エディターを開くことができませんでした」と表示される。
-/// </para>
+/// VS Code の <c>file:///c%3A/...</c> と .NET の <c>file:///c:/...</c> は同じパスを指すが、エディターは別の URI として扱う。
+/// 定義への移動で別タブが開くのを防ぐため、ドライブ文字の表現をそろえる。
 /// </remarks>
 internal static class DocumentUri
 {
     /// <summary>ドライブ文字のコロンを符号化した形。</summary>
     private const string EncodedDriveColon = "%3A";
 
-    /// <summary>
-    /// URI をファイルパスへ変換する。
-    /// </summary>
+    /// <summary>URI をファイルパスへ変換する。</summary>
     /// <param name="uri">LSP の URI。</param>
     /// <returns>ファイルパス。変換できない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b><see cref="Uri.LocalPath"/> は符号化されたドライブ文字を見抜けない。</b>
+    /// <see cref="Uri.LocalPath"/> は符号化されたドライブ文字を見抜けない。
     /// VS Code は <c>file:///c%3A/Users/...</c> と送ってくるが、
     /// <see cref="Uri"/> は解析の時点で <c>c%3A</c> をドライブとして認識せず、
     /// 復号だけして <c>/c:/Users/...</c> を返す。先頭のスラッシュが残る。
@@ -39,7 +23,7 @@ internal static class DocumentUri
     /// <para>
     /// これを <see cref="Path.GetFullPath(string)"/> に渡すと、
     /// 現在のドライブからの絶対パスとみなされて <c>C:\c:\Users\...</c> になる。
-    /// <b>存在しようのないパスである。</b>
+    /// 存在しようのないパスである。
     /// エディタはこれを開こうとして
     /// 「ファイルが見つからなかったため、エディターを開くことができませんでした」と表示する。
     /// </para>
@@ -59,9 +43,7 @@ internal static class DocumentUri
         return HasLeadingSlashBeforeDrive(path) ? path[1..] : path;
     }
 
-    /// <summary>
-    /// パスが <c>/c:/...</c> の形をしているかを判定する。
-    /// </summary>
+    /// <summary>パスが <c>/c:/...</c> の形をしているかを判定する。</summary>
     /// <param name="path">判定するパス。</param>
     /// <returns>この形であれば <see langword="true"/>。</returns>
     /// <remarks>
@@ -75,9 +57,7 @@ internal static class DocumentUri
            && char.IsAsciiLetter(path[1])
            && path[2] == ':';
 
-    /// <summary>
-    /// ファイルパスを URI へ変換する。
-    /// </summary>
+    /// <summary>ファイルパスを URI へ変換する。</summary>
     /// <param name="filePath">ファイルパス。</param>
     /// <returns>LSP の URI。</returns>
     public static string FromFilePath(string filePath)
@@ -86,14 +66,12 @@ internal static class DocumentUri
         return new Uri(Path.GetFullPath(filePath)).AbsoluteUri;
     }
 
-    /// <summary>
-    /// 相手が使っている書き方に合わせて、ファイルパスを URI へ変換する。
-    /// </summary>
+    /// <summary>相手が使っている書き方に合わせて、ファイルパスを URI へ変換する。</summary>
     /// <param name="filePath">ファイルパス。</param>
     /// <param name="likeUri">相手から受け取った URI。書き方の見本として使う。</param>
     /// <returns>LSP の URI。</returns>
     /// <remarks>
-    /// <b>こちらの流儀を押し付けない。</b>
+    /// こちらの流儀を押し付けない。
     /// 送り手がドライブ文字のコロンを符号化しているなら、こちらも符号化して返す。
     /// 同じファイルを指しているのに文字列が違うと、
     /// エディタはそれを別のスクリプトとして開こうとする。

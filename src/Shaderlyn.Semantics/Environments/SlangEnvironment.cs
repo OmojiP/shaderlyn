@@ -8,22 +8,20 @@ using Shaderlyn.Slang;
 
 namespace Shaderlyn.Semantics.Environments;
 
-/// <summary>
-/// Slang の環境。1 ファイルを 1 つの単位にする。
-/// </summary>
+/// <summary>Slang の環境。1 ファイルを 1 つの単位にする。</summary>
 /// <remarks>
 /// <para>
 /// 構文は <see cref="SlangSyntaxTree"/> で読む。<c>import</c> で取り込むモジュールの宣言は、取り込んだヘッダと同じく見えるようにする (<see cref="SlangModules"/>)。
 /// 型と組み込み関数は、HLSL 2021 の型システムに Slang の標準ライブラリの名前を足したもの (<see cref="Symbols.SlangTypeSystem"/>)。
 /// </para>
 /// <para>
-/// <b>エントリポイントを決めない。</b> Slang のファイルはモジュールであることが多く、エントリポイントはコンパイルのときに選ぶ。
+/// エントリポイントを決めない。 Slang のファイルはモジュールであることが多く、エントリポイントはコンパイルのときに選ぶ。
 /// </para>
 /// <para>
-/// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ)。
+/// 設定ファイルの <c>symbols:</c> を、構成を切り替えるシンボルにする (GLSL の環境と同じ)。
 /// </para>
 /// </remarks>
-/// <param name="variants">構成の軸。</param>
+/// <param name="variants">構成を切り替えるシンボル。</param>
 /// <param name="target">コンパイル先 (設定ファイルの <c>slang: target</c>)。指定が無ければ <see langword="null"/> (GPU のコンパイル先とみなす)。</param>
 /// <param name="unscopedEnums">どの列挙型の列挙子も修飾せずに書けるか (設定ファイルの <c>slang: unscoped-enums</c>)。</param>
 /// <param name="experimentalFeatures">実験中のモジュールを import できるか (設定ファイルの <c>slang: experimental-features</c>)。</param>

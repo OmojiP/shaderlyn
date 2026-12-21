@@ -21,18 +21,11 @@ internal enum GlslExtensionBehavior
     Require,
 }
 
-/// <summary>
-/// ファイルの中の位置ごとの、拡張の振る舞い。glslang 16.6.0 の Versions.cpp の <c>updateExtensionBehavior</c> を移したもの。
-/// </summary>
+/// <summary>ファイルの中の位置ごとの、拡張の振る舞い。glslang 16.6.0 の Versions.cpp の <c>updateExtensionBehavior</c> を移したもの。</summary>
 /// <remarks>
-/// <para>
-/// <c>#extension</c> は書いた位置より後ろのコードにだけ効く。プリプロセッサが覚えた指令の位置 (<see cref="RecordedDirective.OutputIndex"/>) と、
-/// 構文木のトークンの、展開した出力の中の位置を比べる。
-/// </para>
-/// <para>
-/// 1 つの拡張を有効にすると、ほかの拡張も有効になることがある (<c>GL_KHR_shader_subgroup_arithmetic</c> は <c>GL_KHR_shader_subgroup_basic</c> も)。
-/// glslang と同じに広げる。<c>all</c> は、それまでに名前の出た拡張すべてに効く (<c>enable</c> と <c>require</c> は誤り)。
-/// </para>
+/// <c>#extension</c> は展開後のトークン位置 (<see cref="RecordedDirective.OutputIndex"/>) から後続のコードに適用する。
+/// 依存する拡張にも反映する。
+/// <c>all</c> はそれまでに名前が現れた拡張を対象とし、<c>enable</c> と <c>require</c> は指定できない。
 /// </remarks>
 internal sealed class GlslExtensionTimeline
 {
@@ -180,9 +173,7 @@ internal sealed class GlslExtensionTimeline
     /// <returns>有効なら <see langword="true"/>。</returns>
     public bool IsOn(string extension, ShaderSyntaxToken? at) => GetBehavior(extension, at) != GlslExtensionBehavior.Disable;
 
-    /// <summary>
-    /// 指令の時点で、拡張を有効にしているか (<c>#include</c> など)。プリプロセッサが指令を覚えた順で比較する。
-    /// </summary>
+    /// <summary>指令の時点で、拡張を有効にしているか (<c>#include</c> など)。プリプロセッサが指令を覚えた順で比較する。</summary>
     /// <param name="extension">拡張の名前。</param>
     /// <param name="directiveIndex">指令の、<see cref="PreprocessResult.RecordedDirectives"/> の中の順番。</param>
     /// <param name="onByDefault">

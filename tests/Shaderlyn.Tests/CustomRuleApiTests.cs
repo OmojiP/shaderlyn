@@ -9,9 +9,7 @@ using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 自作ルール向けの、構成を扱う API の検証 (docs/custom-rules/api-reference.md)。
-/// </summary>
+/// <summary>自作ルール向けの、構成を扱う API の検証 (docs/custom-rules/api-reference.md)。</summary>
 public sealed class CustomRuleApiTests
 {
     private static readonly DiagnosticDescriptor Rule = new(
@@ -206,6 +204,31 @@ public sealed class CustomRuleApiTests
         Assert.Contains(("Leaf", 2, "常に"), found);
         Assert.Contains(("Optional", 1, "_A"), found);
         Assert.Equal(3, found.Count);
+    }
+
+    /// <summary>シンボルが 12 個を超えても、存在するノードが変わる構成だけに分けて列挙することを検証する。</summary>
+    [Fact]
+    public void 入れ子の分岐は存在するノードが変わる構成だけに分けて列挙する()
+    {
+        int configurations = 0;
+        int most = 0;
+        string body = string.Concat(Enumerable.Range(1, 14).Select(i => $"#ifdef _K{i}\n    c += {i};\n"))
+                      + string.Concat(Enumerable.Repeat("#endif\n", 14));
+
+        new ShaderRuleVerifier(new ProbeAnalyzer(c =>
+        {
+            List<ShaderSyntaxNode> statements = [.. c.Node.DescendantNodesAndSelf().OfType<ExpressionStatementSyntax>()];
+
+            Assert.True(c.Compilation.TryEnumerateConfigurations(statements, c.Program, out var found));
+            configurations = found.Length;
+            most = found.Max(configuration => statements.Count(configuration.Contains));
+        })).Analyze(Shader(
+            string.Concat(Enumerable.Range(1, 14).Select(i => $"#pragma multi_compile _ _K{i}\n"))
+            + "float4 vert(float4 p : POSITION) : SV_POSITION { return p; }\n"
+            + "half4 frag() : SV_Target\n{\n    float c = 0;\n" + body + "    return c;\n}\n"));
+
+        Assert.Equal(15, configurations);
+        Assert.Equal(14, most);
     }
 
     [Fact]

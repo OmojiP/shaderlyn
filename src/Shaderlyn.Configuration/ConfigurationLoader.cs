@@ -6,12 +6,10 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Configuration;
 
-/// <summary>
-/// <c>.shaderlyn.yaml</c> を読み込む。
-/// </summary>
+/// <summary><c>.shaderlyn.yaml</c> を読み込む。</summary>
 /// <remarks>
 /// <para>
-/// <b>知らないキーは誤りとして報告する。</b>
+/// 知らないキーは誤りとして報告する。
 /// 綴りを間違えたキーを、何も伝えずに無視すると、
 /// 設定したつもりのルールが効かないまま運用されることになる。
 /// これは静的解析の導入で最も避けたい失敗である。
@@ -24,9 +22,7 @@ namespace Shaderlyn.Configuration;
 internal static class ConfigurationLoader
 {
     /// <summary>最上位で認識するキー。</summary>
-    /// <remarks>
-    /// <c>profile</c> は v0.1 の書き方である。今は <c>unity:</c> の節に書く。節の外も、警告を出して読む。
-    /// </remarks>
+    /// <remarks> <c>profile</c> は v0.1 の書き方である。今は <c>unity:</c> の節に書く。節の外も、警告を出して読む。</remarks>
     private static readonly string[] KnownRootKeys =
     [
         "version", "environment", "unity", "unreal", "hlsl", "glsl", "godot", "slang", "profile", "include-paths", "defines", "symbols", "units", "rules", "report",
@@ -39,7 +35,10 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownReportFormats = ["text", "json", "sarif", "github"];
 
     /// <summary><c>unity:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownUnityKeys = ["profile", "project", "editor", "generated", "version", "graphics-apis", "shader-compiler-backend"];
+    private static readonly string[] KnownUnityKeys = ["profile", "project", "editor", "generated", "version", "graphics-apis", "platforms", "shader-compiler-backend"];
+
+    /// <summary><c>unity: platforms</c> で受け付ける名前。</summary>
+    private static readonly string[] KnownPlatforms = ["windows", "macos", "android", "ios"];
 
     /// <summary><c>unity: graphics-apis</c> で受け付ける名前。</summary>
     private static readonly string[] KnownGraphicsApis = ["dx11", "dx12", "vulkan", "metal", "gles3", "glcore"];
@@ -88,16 +87,10 @@ internal static class ConfigurationLoader
     private static readonly System.Text.RegularExpressions.Regex TargetPattern =
         new("^(ps|vs|gs|hs|ds|cs|lib|ms|as)_[0-9]+_[0-9]+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    /// <summary>
-    /// 指定したフォルダーから上へ辿って設定ファイルを探す。
-    /// </summary>
+    /// <summary>指定したフォルダーから上へ辿って設定ファイルを探す。</summary>
     /// <param name="startDirectory">探索を開始するフォルダー。</param>
     /// <returns>見つかった設定ファイルのパス。見つからない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// リポジトリのルートに置く運用を想定している。
-    /// 解析対象のパスからルートまでを辿ることで、
-    /// どのフォルダーから実行しても同じ設定が使われるようにする。
-    /// </remarks>
+    /// <remarks>リポジトリのルートに置く運用を想定している。解析対象のパスからルートまでを辿ることで、どのフォルダーから実行しても同じ設定が使われるようにする。</remarks>
     public static string? FindConfigurationFile(string startDirectory)
     {
         ArgumentNullException.ThrowIfNull(startDirectory);
@@ -126,14 +119,10 @@ internal static class ConfigurationLoader
         return null;
     }
 
-    /// <summary>
-    /// 設定ファイルを読み込む。
-    /// </summary>
+    /// <summary>設定ファイルを読み込む。</summary>
     /// <param name="filePath">設定ファイルのパス。</param>
     /// <returns>読み込んだ設定。</returns>
-    /// <remarks>
-    /// ファイルが読めない場合も例外にはせず、問題として報告した空の設定を返す。
-    /// </remarks>
+    /// <remarks>ファイルが読めない場合も例外にはせず、問題として報告した空の設定を返す。</remarks>
     public static ShaderlynConfiguration Load(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -155,13 +144,9 @@ internal static class ConfigurationLoader
         return Parse(content, filePath);
     }
 
-    /// <summary>
-    /// 設定の内容を読み取る。
-    /// </summary>
+    /// <summary>設定の内容を読み取る。</summary>
     /// <param name="content">設定ファイルの内容。</param>
-    /// <param name="filePath">
-    /// 設定ファイルのパス。相対パスの解決と診断の位置に使う。
-    /// </param>
+    /// <param name="filePath">設定ファイルのパス。相対パスの解決と診断の位置に使う。</param>
     /// <returns>読み込んだ設定。</returns>
     public static ShaderlynConfiguration Parse(string content, string filePath)
     {
@@ -272,7 +257,9 @@ internal static class ConfigurationLoader
                 UnityEditorPath = ResolvePath(ReadOptionalScalar(unity, "editor")),
                 UnityGeneratedDirectory = ResolvePath(ReadOptionalScalar(unity, "generated")),
                 UnityVersion = ReadUnityVersion(unity),
-                UnityGraphicsApis = ReadUnityGraphicsApis(unity),
+                UnityGraphicsApis = unity?.TryGet("graphics-apis", out YamlNode? apisNode) == true && apisNode is YamlMapping ? [] : ReadUnityGraphicsApis(unity),
+                UnityPlatformGraphicsApis = ReadUnityPlatformGraphicsApis(unity),
+                UnityPlatforms = ReadUnityPlatforms(unity),
                 UnityShaderCompilerBackend = ReadUnityShaderCompilerBackend(unity),
                 UnrealEngineDirectory = ResolvePath(ReadOptionalScalar(unreal, "engine")),
                 UnrealProjectDirectory = ResolvePath(ReadOptionalScalar(unreal, "project")),
@@ -309,14 +296,8 @@ internal static class ConfigurationLoader
             };
         }
 
-        /// <summary>
-        /// 設定ファイルのバージョンを確かめる。
-        /// </summary>
-        /// <remarks>
-        /// バージョンが無いことは誤りにしない。書き始めの障壁を上げないためである。
-        /// 知らないバージョンは報告する。読み方が変わっている可能性があり、
-        /// 何も伝えずに古い解釈を当てはめると意図と違う設定になる。
-        /// </remarks>
+        /// <summary>設定ファイルのバージョンを確かめる。</summary>
+        /// <remarks>バージョンが無いことは誤りにしない。書き始めの障壁を上げないためである。知らないバージョンは報告する。読み方が変わっている可能性があり、何も伝えずに古い解釈を当てはめると意図と違う設定になる。</remarks>
         private void CheckVersion()
         {
             if (!root.TryGetScalar("version", out YamlScalar? version))
@@ -340,16 +321,11 @@ internal static class ConfigurationLoader
             }
         }
 
-        /// <summary>
-        /// 値を 1 つだけ書くキーに、並びや写像が書かれていないかを確かめる。
-        /// </summary>
+        /// <summary>値を 1 つだけ書くキーに、並びや写像が書かれていないかを確認する。</summary>
         /// <param name="mapping">確かめる写像。無ければ何もしない。</param>
         /// <param name="context">メッセージに含める文脈 (<c>unity:</c> など)。最上位なら空。</param>
         /// <param name="keys">値を 1 つだけ書くキー。</param>
-        /// <remarks>
-        /// <b>型の違う値を黙って捨てない。</b> <c>environment: [unreal]</c> を読めないまま捨てると、
-        /// 既定の Unity の環境で解析し、設定が効いていないことに気づけない。
-        /// </remarks>
+        /// <remarks>型の違う値を黙って捨てない。 <c>environment: [unreal]</c> を読めないまま捨てると、既定の Unity の環境で解析し、設定が効いていないことに気づけない。</remarks>
         private void ReportNonScalars(YamlMapping? mapping, string context, params string[] keys)
         {
             if (mapping is null)
@@ -395,14 +371,12 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>
-        /// レンダーパイプラインのプロファイルを読む。
-        /// </summary>
+        /// <summary>レンダーパイプラインのプロファイルを読む。</summary>
         /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
         /// <returns>プロファイルの名前。指定が無ければ <see langword="null"/>。</returns>
         /// <remarks>
         /// <para>
-        /// <b>節の外の <c>profile</c> も読む。</b> v0.1 の設定ファイルをそのまま使えるようにするためである。
+        /// 節の外の <c>profile</c> も読む。 v0.1 の設定ファイルをそのまま使えるようにするためである。
         /// ただし、Unity の環境だけの設定であることが分かるよう、<c>unity:</c> の下へ移すよう伝える。
         /// </para>
         /// <para>
@@ -434,9 +408,7 @@ internal static class ConfigurationLoader
             return inSection;
         }
 
-        /// <summary>
-        /// Unreal の仮想パスの割り当て (<c>unreal: virtual-paths</c>) を読む。
-        /// </summary>
+        /// <summary>Unreal の仮想パスの割り当て (<c>unreal: virtual-paths</c>) を読む。</summary>
         /// <param name="unreal"><c>unreal:</c> の節。無ければ <see langword="null"/>。</param>
         /// <returns>仮想パスから、設定ファイルからの相対で解決したフォルダーへの対応。</returns>
         /// <remarks>
@@ -543,9 +515,7 @@ internal static class ConfigurationLoader
             return enabled;
         }
 
-        /// <summary>
-        /// 16 ビットの型を使う設定で、シェーダーモデル 6.2 より前のターゲットの単位を報告する。
-        /// </summary>
+        /// <summary>16 ビットの型を使う設定で、シェーダーモデル 6.2 より前のターゲットの単位を報告する。</summary>
         /// <param name="units">コンパイル単位。</param>
         /// <param name="enabled">16 ビットの型を使うか。</param>
         /// <returns>コンパイル単位 (そのまま)。</returns>
@@ -711,7 +681,7 @@ internal static class ConfigurationLoader
         /// <returns>バージョン。指定が無いか読めなければ <see langword="null"/>。</returns>
         /// <remarks>
         /// <c>6.3</c> / <c>6000.3.0f1</c> / <c>2022.3</c> のように、主番号と副番号が数字で始まるものを受け付ける。
-        /// どのまとまりに当たるかは Unity の環境が決める。
+        /// どのバージョンの範囲に当たるかは Unity の環境が決める。
         /// </remarks>
         private string? ReadUnityVersion(YamlMapping? unity)
         {
@@ -744,10 +714,20 @@ internal static class ConfigurationLoader
                 return [];
             }
 
-            ImmutableArray<string>.Builder apis = ImmutableArray.CreateBuilder<string>();
-            int line = unity.TryGet("graphics-apis", out YamlNode? node) ? node.Line : 0;
+            return ReadGraphicsApiNames(unity, "graphics-apis", "graphics-apis");
+        }
 
-            foreach (string value in ReadStringSequence(unity, "graphics-apis"))
+        /// <summary>グラフィックス API の名前の並びを読む。</summary>
+        /// <param name="mapping">並びを持つ節。</param>
+        /// <param name="key">並びのキー。</param>
+        /// <param name="label">エラーの文に入れる名前。</param>
+        /// <returns>API の名前 (小文字)。</returns>
+        private ImmutableArray<string> ReadGraphicsApiNames(YamlMapping mapping, string key, string label)
+        {
+            ImmutableArray<string>.Builder apis = ImmutableArray.CreateBuilder<string>();
+            int line = mapping.TryGet(key, out YamlNode? node) ? node.Line : 0;
+
+            foreach (string value in ReadStringSequence(mapping, key))
             {
                 string name = value.Trim().ToLowerInvariant() switch
                 {
@@ -763,11 +743,71 @@ internal static class ConfigurationLoader
                 else
                 {
                     problems.Add(new ConfigurationProblem(
-                        line, $"unity: の graphics-apis に知らない API '{value}' があります ({string.Join(" / ", KnownGraphicsApis)} のどれか)。"));
+                        line, $"unity: の {label} に知らない API '{value}' があります ({string.Join(" / ", KnownGraphicsApis)} のどれか)。"));
                 }
             }
 
             return [.. apis.Distinct(StringComparer.Ordinal)];
+        }
+
+        /// <summary>プラットフォームごとのグラフィックス API (<c>unity: graphics-apis</c> の対応付け) を読む。</summary>
+        /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
+        /// <returns>プラットフォームの名前から API の名前 (小文字) への対応。並びで書いた場合は空。</returns>
+        private ImmutableDictionary<string, ImmutableArray<string>> ReadUnityPlatformGraphicsApis(YamlMapping? unity)
+        {
+            if (unity is null || !unity.TryGet("graphics-apis", out YamlNode? node) || node is not YamlMapping mapping)
+            {
+                return ImmutableDictionary<string, ImmutableArray<string>>.Empty;
+            }
+
+            ImmutableDictionary<string, ImmutableArray<string>>.Builder result = ImmutableDictionary.CreateBuilder<string, ImmutableArray<string>>(StringComparer.Ordinal);
+
+            foreach (string key in mapping.Keys)
+            {
+                string platform = key.Trim().ToLowerInvariant();
+
+                if (!KnownPlatforms.Contains(platform))
+                {
+                    problems.Add(new ConfigurationProblem(
+                        mapping.Entries[key].Line, $"unity: の graphics-apis に知らないプラットフォーム '{key}' があります ({string.Join(" / ", KnownPlatforms)} のどれか)。"));
+                    continue;
+                }
+
+                result[platform] = ReadGraphicsApiNames(mapping, key, $"graphics-apis の {key}");
+            }
+
+            return result.ToImmutable();
+        }
+
+        /// <summary>シェーダーをビルドするプラットフォーム (<c>unity: platforms</c>) を読む。</summary>
+        /// <param name="unity"><c>unity:</c> の節。無ければ <see langword="null"/>。</param>
+        /// <returns>プラットフォームの名前 (小文字)。指定が存在しなければ空。</returns>
+        private ImmutableArray<string> ReadUnityPlatforms(YamlMapping? unity)
+        {
+            if (unity is null)
+            {
+                return [];
+            }
+
+            ImmutableArray<string>.Builder platforms = ImmutableArray.CreateBuilder<string>();
+            int line = unity.TryGet("platforms", out YamlNode? node) ? node.Line : 0;
+
+            foreach (string value in ReadStringSequence(unity, "platforms"))
+            {
+                string name = value.Trim().ToLowerInvariant();
+
+                if (KnownPlatforms.Contains(name))
+                {
+                    platforms.Add(name);
+                }
+                else
+                {
+                    problems.Add(new ConfigurationProblem(
+                        line, $"unity: の platforms に知らないプラットフォーム '{value}' があります ({string.Join(" / ", KnownPlatforms)} のどれか)。"));
+                }
+            }
+
+            return [.. platforms.Distinct(StringComparer.Ordinal)];
         }
 
         /// <summary>Shader Compiler Backend (<c>unity: shader-compiler-backend</c>) を読む。</summary>
@@ -813,9 +853,7 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>
-        /// 構成の軸になるシンボル (<c>symbols:</c>) を読む。
-        /// </summary>
+        /// <summary>構成を切り替えるシンボル (<c>symbols:</c>) を読む。</summary>
         /// <returns>シンボルと、同時には有効にならない組。</returns>
         /// <remarks>
         /// <code>
@@ -826,7 +864,7 @@ internal static class ConfigurationLoader
         ///   - one-of: [MODE_A, MODE_B]   # 同時には有効にならず、どれか 1 つは有効
         ///   - at-most-one: [FX_A, FX_B]  # 同時には有効にならない
         /// </code>
-        /// 組に書いた名前は、<c>name</c> で宣言していなくても構成の軸になる。
+        /// 組に書いた名前は、<c>name</c> で宣言していなくても構成を切り替えるシンボルになる。
         /// </remarks>
         private (ImmutableArray<ConfiguredSymbol> Symbols, ImmutableArray<ConfiguredSymbolGroup> Groups) ReadSymbols()
         {
@@ -941,9 +979,7 @@ internal static class ConfigurationLoader
             return new ConfiguredSymbol(name.Value, [.. values], name.Line);
         }
 
-        /// <summary>
-        /// コンパイル単位 (<c>units:</c>) を読む。
-        /// </summary>
+        /// <summary>コンパイル単位 (<c>units:</c>) を読む。</summary>
         /// <param name="symbols">宣言したシンボル。単位が使うシンボルの名前を確かめる。</param>
         /// <param name="groups">宣言した組。</param>
         /// <returns>単位。</returns>
@@ -1075,16 +1111,9 @@ internal static class ConfigurationLoader
                 : Path.GetFullPath(Path.Combine(baseDirectory, path));
         }
 
-        /// <summary>
-        /// <c>include-paths</c> を読み、設定ファイルからの相対で解決する。
-        /// </summary>
+        /// <summary><c>include-paths</c> を読み、設定ファイルからの相対で解決する。</summary>
         /// <returns>絶対パスに直した探索パス。</returns>
-        /// <remarks>
-        /// <b>相対の基点は設定ファイルの場所である。</b>
-        /// 実行時の作業フォルダーを基点にすると、
-        /// どこから実行したかによって解決結果が変わり、
-        /// CI とローカルで挙動が食い違う。
-        /// </remarks>
+        /// <remarks>相対の基点は設定ファイルの場所である。実行時の作業フォルダーを基点にすると、どこから実行したかによって解決結果が変わり、CI とローカルで挙動が食い違う。</remarks>
         private ImmutableArray<string> ReadIncludePaths()
         {
             string? baseDirectory = Path.GetDirectoryName(Path.GetFullPath(filePath));
@@ -1135,9 +1164,7 @@ internal static class ConfigurationLoader
             return values.ToImmutable();
         }
 
-        /// <summary>
-        /// <c>rules</c> の内容を読む。
-        /// </summary>
+        /// <summary><c>rules</c> の内容を読む。</summary>
         /// <param name="options">読み取ったルール固有のオプション。</param>
         /// <param name="patterns">ルール ID の正規表現と重要度 (書いた順)。</param>
         /// <returns>ルール ID から重要度への対応。</returns>
@@ -1206,9 +1233,7 @@ internal static class ConfigurationLoader
         /// <param name="key">書かれたキー (<c>/</c> で囲んだもの)。</param>
         /// <param name="value">値。重要度か、<c>severity</c> だけを持つ写像。</param>
         /// <param name="patterns">読んだものを足す先。</param>
-        /// <remarks>
-        /// <c>options</c> は書けない。オプションはルールごとに意味が違うので、まとめて渡すとどのルールにも合わない値を渡すことになる。
-        /// </remarks>
+        /// <remarks> <c>options</c> は書けない。オプションはルールごとに意味が違うので、まとめて渡すとどのルールにも合わない値を渡すことになる。</remarks>
         private void ReadRulePattern(string key, YamlNode value, ImmutableArray<RuleSeverityPattern>.Builder patterns)
         {
             YamlScalar? scalar = value as YamlScalar;
@@ -1421,17 +1446,11 @@ internal static class ConfigurationLoader
                 + "none, info, warning, error のいずれかを指定してください。"));
         }
 
-        /// <summary>
-        /// 認識できないキーを報告する。
-        /// </summary>
+        /// <summary>認識できないキーを報告する。</summary>
         /// <param name="mapping">検査する写像。</param>
         /// <param name="knownKeys">認識するキー。</param>
         /// <param name="context">メッセージに含める文脈。</param>
-        /// <remarks>
-        /// <b>綴りを間違えたキーを、何も伝えずに無視してはならない。</b>
-        /// 「設定したつもりで効いていない」ことに気づけないまま運用されるのは、
-        /// 設定を書けないことよりも悪い。
-        /// </remarks>
+        /// <remarks>綴りを間違えたキーを、何も伝えずに無視してはならない。「設定したつもりで効いていない」ことに気づけないまま運用されるのは、設定を書けないことよりも悪い。</remarks>
         private void ReportUnknownKeys(YamlMapping mapping, string[] knownKeys, string context)
         {
             foreach (string key in mapping.Keys)

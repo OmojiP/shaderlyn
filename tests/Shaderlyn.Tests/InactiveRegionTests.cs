@@ -7,13 +7,8 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 条件が外れて効いていない範囲の検証。
-/// </summary>
-/// <remarks>
-/// エディタはこの範囲を薄く表示する。効いているコードを薄くすると、
-/// 出荷されるコードが「直しても意味が無いもの」に見えてしまう。
-/// </remarks>
+/// <summary>条件が外れて効いていない範囲の検証。</summary>
+/// <remarks>エディタはこの範囲を薄く表示する。効いているコードを薄くすると、出荷されるコードが「直しても意味が無いもの」に見えてしまう。</remarks>
 public sealed class InactiveRegionTests
 {
     /// <summary>プリプロセスして、非活性の分岐を行の範囲 (始まり, 終わりの次) で返す。</summary>

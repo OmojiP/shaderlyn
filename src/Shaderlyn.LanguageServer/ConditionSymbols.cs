@@ -9,12 +9,10 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// 利用者が選べる、条件のシンボル。
-/// </summary>
-/// <param name="Name">シンボルの名前。値を持つシンボルでは、値ごとの原子 (<c>QUALITY==2</c>)。</param>
+/// <summary>利用者が選べる、条件のシンボル。</summary>
+/// <param name="Name">シンボルの名前。値を持つシンボルでは、値の条件 (<c>QUALITY==2</c>)。</param>
 /// <param name="Declared">
-/// 構成の軸として宣言されたシンボルかどうか。Unity なら <c>#pragma multi_compile</c> など、
+/// 構成を切り替えるシンボルとして宣言されたものかどうか。Unity なら <c>#pragma multi_compile</c> など、
 /// ほかの環境なら設定ファイルの <c>symbols:</c> で宣言したもの。
 /// </param>
 /// <param name="Groups">
@@ -24,7 +22,7 @@ namespace Shaderlyn.LanguageServer;
 /// <param name="Variable">値を持つシンボルの名前 (<c>QUALITY</c>)。値を持たなければ <see langword="null"/>。</param>
 /// <param name="Value">値を持つシンボルの値。値を持たなければ <see langword="null"/>。</param>
 /// <remarks>
-/// <b>同じ組のシンボルは同時に有効にならない。</b>
+/// 同じ組のシンボルは同時に有効にならない。
 /// 選ばせる画面は、組ごとに「組では 1 つだけ」「外せない組がある」を守る。
 /// 守らないと、実在しない構成を選べてしまう。値を持つシンボルは、値を 1 つ選ぶ組になる。
 /// </remarks>
@@ -43,43 +41,17 @@ internal readonly record struct ConditionSymbol(
     public bool RequiresOne => !Groups.IsDefaultOrEmpty && Groups[0].RequiresOne;
 }
 
-/// <summary>
-/// 同時には有効にならないシンボルの組。
-/// </summary>
+/// <summary>同時には有効にならないシンボルの組。</summary>
 /// <param name="Id">組の番号。</param>
 /// <param name="RequiresOne">
 /// 組のどれか 1 つが必ず有効かどうか。<c>_</c> の無い <c>multi_compile</c>、設定ファイルの <c>one-of</c>、値を持つシンボルが該当する。
 /// </param>
 internal readonly record struct ConditionGroup(int Id, bool RequiresOne);
 
-/// <summary>
-/// 条件で参照されているシンボルのうち、利用者が選んで切り替えられるものを集める。
-/// </summary>
+/// <summary>条件式から、エディタで切り替えられるシンボルを集める。</summary>
 /// <remarks>
-/// <para>
-/// 候補は 2 種類ある。
-/// </para>
-/// <list type="bullet">
-///   <item><description>
-///     <b>どこでも定義されていないシンボル。</b>
-///     断片の <c>#ifdef _FOO</c> の <c>_FOO</c> は取り込む側の <c>.shader</c> が定義するので、
-///     単体で解析するとその分岐の中は一度も検査されない。選ぶと <c>#define 名前 1</c> として解析し直す。
-///   </description></item>
-///   <item><description>
-///     <b>構成の軸として宣言されたシンボル。</b>
-///     解析はすべてのバリアントを合わせて見るので、シンボルで分かれる分岐はどれも効いているように見える。
-///     選ぶと、そのシンボルを有効にした構成で「効いていない範囲」を表示する。
-///   </description></item>
-/// </list>
-/// <para>
-/// 宣言は環境が読んだ構成の空間 (<see cref="AnalyzedProgram.Variants"/>) から引く。Unity の <c>#pragma</c> も、
-/// 設定ファイルの <c>symbols:</c> も同じ形になる。
-/// </para>
-/// <para>
-/// <b>定義を足していないセマンティックモデルから集めること。</b>
-/// 利用者が選んだシンボルを定義済みにしたモデルでは、そのシンボルが「定義されている」側に入り、
-/// 候補から消えてしまう。
-/// </para>
+/// 未定義名を選ぶと値 1 で再解析し、構成を切り替えるシンボルを選ぶとその構成の非活性範囲を表示する。
+/// 現在の選択によって候補が消えないよう、追加の定義を与える前のモデルを使用する。
 /// </remarks>
 internal static class ConditionSymbols
 {
@@ -147,7 +119,7 @@ internal static class ConditionSymbols
                     continue;
                 }
 
-                // 値を持つシンボルは、値ごとの原子を並べる。画面は値を 1 つ選ばせる。
+                // 値を持つシンボルは、値の条件を並べる。画面は値を 1 つ選ばせる。
                 if (valueSymbols.TryGetValue(token.Text, out ImmutableArray<int> values))
                 {
                     symbols.UnionWith(values.Select(value => VariantValues.Atom(token.Text, value)));
@@ -166,16 +138,14 @@ internal static class ConditionSymbols
         return [.. symbols.Select(name => Create(name, declared, groups))];
     }
 
-    /// <summary>
-    /// 選んだシンボルから、構成の軸として宣言されたシンボルを除く。
-    /// </summary>
+    /// <summary>選んだシンボルから、構成を切り替えるシンボルとして宣言されたものを除く。</summary>
     /// <param name="text">対象のテキスト。</param>
     /// <param name="symbols">利用者が選んだシンボル。</param>
     /// <param name="environment">宣言を読む環境。<see langword="null"/> なら何も除かない。</param>
     /// <returns>指摘を出す解析で定義済みにするシンボル。</returns>
     /// <remarks>
     /// <para>
-    /// <b>シンボルは指摘を出す解析では定義しない。</b>
+    /// シンボルは指摘を出す解析では定義しない。
     /// シンボルの分岐はバリアントとして展開済みで、定義を足しても検査される範囲は増えない。
     /// 足すと、バリアントごとに別のシンボルも有効になり、
     /// <c>multi_compile _ A B</c> の A と B が同時に定義された、ありえない構成を検査することになる。

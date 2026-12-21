@@ -12,23 +12,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// コードが届くコンパイル先 (API と、コンパイラと HLSL のバージョン) のうち、その構文や型を使えないものがあれば報告する (HL0003)。
-/// </summary>
+/// <summary>コードが届くコンパイル先 (API と、コンパイラと HLSL のバージョン) のうち、その構文や型を使えないものがあれば報告する (HL0003)。</summary>
 /// <remarks>
-/// <para>
-/// <b>1 つのパスは、API ごとに別のコンパイラや HLSL のバージョンでコンパイルされることがある。</b>
-/// Unity で <c>#pragma use_dxc</c> を書いたパスは、DX12 は DXC、DX11 は FXC でコンパイルされうる
-/// (<see cref="HlslCompileTarget"/>)。パーサーはどれかのコンパイラと HLSL のバージョンで使える構文を読むので、
-/// 片方でしか使えない構文 (<c>enum</c> など) は、ここで API を添えて報告する。
-/// どのコンパイラと HLSL のバージョンでも使えない構文は、パーサーが HL0003 として報告済みである。
-/// </para>
-/// <para>
-/// <b>構成ごとに、そのノードに届くコンパイル先だけを見る。</b>
-/// <c>#ifdef UNITY_DEVICE_SUPPORTS_NATIVE_16BIT</c> の中の <c>float16_t</c> は、
-/// キーワードが有効な構成 (DXC) でしかコンパイルされない。
-/// </para>
-/// <para>使えないコンパイル先 (<see cref="HlslCompileTarget.IsUsable"/> が偽) は見ない。そこでのエラーは利用者に見えない。</para>
+/// パーサーは少なくとも一つのターゲットが受理する構文を解析する。
+/// ここでは、条件からそのノードに到達する利用可能なターゲットだけを検査し、未対応の API を報告する。
+/// 全ターゲットで未対応の構文はパーサーが報告済み。
 /// </remarks>
 internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
 {
@@ -137,22 +125,15 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         };
     }
 
-    /// <summary>
-    /// グローバルな interface 型の変数を見分ける。
-    /// </summary>
+    /// <summary>グローバルな interface 型の変数を見分ける。</summary>
     /// <param name="variable">変数の宣言。</param>
     /// <param name="program">宣言が属する木。</param>
     /// <returns>見分けた構文。当てはまらなければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// interface の変数は、FXC のシェーダーモデル 5 の動的リンクのためのもので、実体はコンパイルの外から結び付ける。
-    /// DXC はどの版でも拒み (<c>variable type 'ILight' is an abstract class</c>)、
-    /// FXC もシェーダーモデル 5.0 より前では拒む (<c>abstract interfaces not supported on ps_4_0</c>)。手元の FXC / DXC 1.8 と Unity で確かめた。
-    /// </para>
-    /// <para>
-    /// シェーダーモデルは <c>#pragma target</c> から読む (Unity。無ければ Unity の既定の 3.5)。
-    /// 単位にターゲットがあれば (<c>units:</c> の <c>target</c>) それを使う。どちらも無ければ FXC では報告しない。
-    /// </para>
+    /// FXC のシェーダーモデル 5 で動的リンクに使用できる構文。
+    /// DXC は拒否する。
+    /// シェーダーモデルはコンパイル単位のターゲットを優先し、Unity では <c>#pragma target</c> または既定の 3.5 を使用する。
+    /// 特定できない場合は FXC での違反を報告しない。
     /// </remarks>
     private static Construct? DescribeInterfaceVariable(VariableDeclarationSyntax variable, AnalyzedProgram program)
     {
@@ -215,7 +196,6 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>型名を見分ける (<c>int64_t</c>、<c>float32_t</c>、<c>float16_t3</c> など)。</summary>
-    /// <param name="type">型。</param>
     /// <returns>見分けた型。当てはまらなければ <see langword="null"/>。</returns>
     private static Construct? DescribeType(TypeSyntax type)
     {
@@ -271,22 +251,15 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
     }
 }
 
-/// <summary>
-/// ノードに届くコンパイル先を求める。
-/// </summary>
+/// <summary>ノードに届くコンパイル先を求める。</summary>
 internal static class CompileTargets
 {
-    /// <summary>
-    /// そのノードが、どの構成でどのコンパイル先に届くかを求める。
-    /// </summary>
+    /// <summary>そのノードが、どの構成でどのコンパイル先に届くかを求める。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="node">ノード。</param>
     /// <param name="program">ノードが属する木。</param>
     /// <returns>届く、使えるコンパイル先。コンパイル先が分からなければ空。</returns>
-    /// <remarks>
-    /// ノードの出現条件と、コンパイル先の構成の条件が両立するなら届く。
-    /// 出現条件が分からなければ、木を解析した構成で決める。
-    /// </remarks>
+    /// <remarks>ノードの出現条件と、コンパイル先の構成の条件が両立するなら届く。出現条件が分からなければ、木を解析した構成で決める。</remarks>
     public static IEnumerable<HlslCompileTarget> Reaching(ShaderCompilation compilation, ShaderSyntaxNode node, AnalyzedProgram program)
     {
         ImmutableArray<HlslCompileTarget> targets = program.Tree.Hlsl().CompileTargets;

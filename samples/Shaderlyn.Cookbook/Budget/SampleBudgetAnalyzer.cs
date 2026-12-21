@@ -7,27 +7,25 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 1 つのコードブロックでのテクスチャサンプリングの回数を制限する。
-/// </summary>
+/// <summary>1 つのコードブロックでのテクスチャサンプリングの回数を制限する。</summary>
 /// <remarks>
 /// <para>
-/// <b>サンプリングは 2 つの形で現れる。</b>
+/// サンプリングは 2 つの形で現れる。
 /// <c>tex2D(...)</c> のような関数の呼び出しと、
 /// <c>SAMPLE_TEXTURE2D</c> のようなマクロが展開されてできる
 /// <c>_MainTex.Sample(...)</c> の形である。どちらも数えないと数が合わない。
 /// </para>
 /// <para>
-/// <b>Pass ごとに数える。</b>
+/// Pass ごとに数える。
 /// 予算はコンパイルされる 1 つのシェーダーに対するものであり、
 /// <c>HLSLINCLUDE</c> のコードは Pass ごとに入る。
 /// </para>
 /// <para>
-/// <b>報告は予算を超えた最初の呼び出しを指す。</b>
+/// 報告は予算を超えた最初の呼び出しを指す。
 /// ブロック全体を指しても、どれを削ればよいかの手がかりにならない。
 /// </para>
 /// <para>
-/// <b>構成ごとに数える。</b>
+/// 構成ごとに数える。
 /// キーワードを有効にした構成にしか無い呼び出しも数えるために、既定の木へ足したノードまで見る
 /// (<see cref="ShaderCompilation.EnumerateOwnNodes"/>)。そのうえで、同時には存在しない呼び出しを足し合わせないように、
 /// 構成ごとに数えた最大を予算と比べる (<see cref="ShaderCompilation.TryEnumerateConfigurations"/>)。
@@ -42,10 +40,7 @@ public sealed class SampleBudgetAnalyzer(int maxSamples, params string[] functio
     /// <param name="types">解析した言語の型と組み込み関数 (<c>compilation.TypeSystem</c>)。</param>
     /// <param name="name">関数またはメソッドの名前。</param>
     /// <returns>数えるなら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>名前を渡さなければ、ツールが知っているサンプリング関数を数える。</b>
-    /// 一覧を自分で持つと、新しい読み方が増えたときに古いままになる。
-    /// </remarks>
+    /// <remarks>名前を渡さなければ、ツールが知っているサンプリング関数を数える。一覧を自分で持つと、新しい読み方が増えたときに古いままになる。</remarks>
     private bool Counts(ShaderTypeSystem types, string name)
         => _functions.IsEmpty ? types.IsTextureSamplingFunction(name) : _functions.Contains(name);
 

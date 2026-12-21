@@ -6,21 +6,10 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// 頂点ファクトリ (<c>IMPLEMENT_VERTEX_FACTORY_TYPE</c>) を C++ から読み、<c>/Engine/Generated/VertexFactory.ush</c> の代わりを作る。
-/// </summary>
+/// <summary>頂点ファクトリ (<c>IMPLEMENT_VERTEX_FACTORY_TYPE</c>) を C++ から読み、<c>/Engine/Generated/VertexFactory.ush</c> の代わりを作る。</summary>
 /// <remarks>
-/// <para>
-/// <b>メッシュに描くマテリアルのシェーダー (<c>FMeshMaterialShader</c> の派生) は、頂点ファクトリごとにコンパイルされる。</b>
-/// エンジンは <c>VertexFactory.ush</c> を、その頂点ファクトリの <c>.ush</c> (<c>LocalVertexFactory.ush</c> など) を取り込むものにする。
-/// 頂点ファクトリによって、入力の構造体のメンバーや関数が違う。
-/// </para>
-/// <para>
-/// どの頂点ファクトリとコンパイルするかは、シェーダーのクラスの <c>ShouldCompilePermutation</c> が
-/// <c>Parameters.VertexFactoryType->GetFName()</c> や <c>->SupportsLumenMeshCards()</c> で決める。
-/// 頂点ファクトリを、パーミュテーションと同じく構成の軸 (<see cref="Macro"/> の値) にし、組ごとにこれを実行する
-/// (<see cref="UnrealShaderClasses"/>)。
-/// </para>
+/// 頂点ファクトリごとに入出力や関数の宣言が変わる。
+/// 頂点ファクトリを <see cref="Macro"/> の値として構成を切り替えるシンボルにし、シェーダークラスの <c>ShouldCompilePermutation</c> で有効な組を決める (<see cref="UnrealShaderClasses"/>)。
 /// </remarks>
 public static partial class UnrealVertexFactories
 {
@@ -28,8 +17,7 @@ public static partial class UnrealVertexFactories
     public const string Macro = "SHADERLYN_VERTEX_FACTORY";
 
     /// <summary>
-    /// <see cref="Macro"/> が決まらないとき (パーミュテーションを軸にしない解析) に使う頂点ファクトリの番号。
-    /// シェーダーのクラスが、コンパイルされる頂点ファクトリから決めて定義する。
+    /// <see cref="Macro"/> が決まらないとき (パーミュテーションを、構成を切り替えるシンボルにしない解析) に使う頂点ファクトリの番号。シェーダーのクラスが、コンパイルされる頂点ファクトリから決めて定義する。
     /// </summary>
     public const string DefaultMacro = "SHADERLYN_DEFAULT_VERTEX_FACTORY";
 
@@ -39,7 +27,7 @@ public static partial class UnrealVertexFactories
     /// <summary>頂点ファクトリの定義するマクロを書き出すファイルの名前。生成物のフォルダーの直下に置く (<see cref="CreatePrelude"/>)。</summary>
     public const string DefinesFileName = "ShaderlynVertexFactoryDefines.ush";
 
-    /// <summary>軸の値が決まらないとき (パーミュテーションを軸にしない解析) に使う頂点ファクトリ。静的メッシュのもの。</summary>
+    /// <summary>構成を切り替えるシンボルの値が決まらないとき (パーミュテーションを、構成を切り替えるシンボルにしない解析) に使う頂点ファクトリ。静的メッシュのもの。</summary>
     public const string DefaultName = "FLocalVertexFactory";
 
     /// <summary>C++ のコードから頂点ファクトリの登録を集める。</summary>
@@ -154,22 +142,13 @@ public static partial class UnrealVertexFactories
         return [path, definesPath];
     }
 
-    /// <summary>
-    /// メッシュに描くマテリアルのシェーダーの単位で、先頭に差し込むコード。頂点ファクトリの定義するマクロを、どのファイルよりも先に定義する。
-    /// </summary>
+    /// <summary>メッシュに描くマテリアルのシェーダーの単位で、先頭に差し込むコード。頂点ファクトリの定義するマクロを、どのファイルよりも先に定義する。</summary>
     /// <param name="generatedDirectory">生成物のフォルダー。</param>
     /// <returns>コード。頂点ファクトリのマクロのファイルが無ければ <see langword="null"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>エンジンは、頂点ファクトリの <c>ModifyCompilationEnvironment</c> のマクロをコマンドラインで定義する。</b>
-    /// マテリアルのテンプレート (<c>MaterialTemplate.ush</c>) は、<c>VertexFactory.ush</c> を取り込む前にこれを使い、
-    /// <c>Definitions.usf</c> は定義されていなければ 0 にする。<c>VertexFactory.ush</c> で定義しては遅い。
-    /// </para>
-    /// <para>
-    /// 構成の軸 (パーミュテーションの組で値の変わる定義) にもしない。頂点ファクトリの値と独立した軸になり、
-    /// 実在しない組み合わせ (髪のカードの頂点ファクトリで <c>HAIR_CARD_MESH_FACTORY</c> が 0) の木を読んでしまう。
-    /// <c>#ifdef HAIR_STRAND_MESH_FACTORY</c> のように定義されているかで分けるコードがあるので、頂点ファクトリの番号の式にも定義できない。
-    /// </para>
+    /// テンプレートが <c>VertexFactory.ush</c> より前に参照するため、<c>ModifyCompilationEnvironment</c> の定義を最初に読み込む。
+    /// 独立した構成を切り替えるシンボルにすると実在しない組が生じる。
+    /// 定義の有無を参照する <c>#ifdef</c> のため、番号を評価する式での代用もできない。
     /// </remarks>
     public static string? CreatePrelude(string generatedDirectory)
         => File.Exists(Path.Combine(generatedDirectory, DefinesFileName))
@@ -192,9 +171,7 @@ public static partial class UnrealVertexFactories
 /// <param name="Flags">対応する機能 (<c>EVertexFactoryFlags</c> の名前。<c>SupportsLumenMeshCards</c> など)。</param>
 public sealed record UnrealVertexFactory(string Name, string ShaderFile, ImmutableHashSet<string> Flags)
 {
-    /// <summary>
-    /// 頂点ファクトリの型のメソッド (<c>VertexFactoryType->SupportsLumenMeshCards()</c>) に、登録のフラグで答える。
-    /// </summary>
+    /// <summary>頂点ファクトリの型のメソッド (<c>VertexFactoryType-&gt;SupportsLumenMeshCards()</c>) に、登録のフラグで答える。</summary>
     /// <param name="method">メソッドの名前。</param>
     /// <returns>答え。フラグで決まらないメソッドなら <see langword="null"/>。</returns>
     public bool? Answer(string method) => method switch

@@ -11,9 +11,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 式の演算子とリテラルを、使える版と拡張で検査する (GL0001)。
-/// </summary>
+/// <summary>式の演算子とリテラルを、使える版と拡張で検査する (GL0001)。</summary>
 /// <remarks>
 /// glslang.y の式の規則の動作を移したもの。
 /// <list type="bullet">

@@ -3,10 +3,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 解析ドライバの検証に使う最小の構文ノード群。
-/// ShaderLab / HLSL のパーサに依存せずにドライバ単体を検証するために用意している。
-/// </summary>
+/// <summary>解析ドライバの検証に使う最小の構文ノード群。ShaderLab / HLSL のパーサに依存せずにドライバ単体を検証するために用意している。</summary>
 internal abstract class TestNode : SyntaxNode
 {
     protected TestNode(TextSpan span, IReadOnlyList<TestNode> children)

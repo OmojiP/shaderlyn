@@ -1,12 +1,9 @@
 namespace Shaderlyn.Semantics.Analysis;
 
-/// <summary>
-/// ルールを当てるシェーダーの言語 (<see cref="ShaderRuleAnalyzer.Languages"/>)。組み合わせて指定できる。
-/// </summary>
+/// <summary>ルールを当てるシェーダーの言語 (<see cref="ShaderRuleAnalyzer.Languages"/>)。組み合わせて指定できる。</summary>
 /// <remarks>
 /// 環境 (<c>environment</c>) と言語の対応は次のとおり。
-/// <c>unity</c>・<c>hlsl</c>・<c>unreal</c> と独自エンジンの HLSL の環境は <see cref="Hlsl"/>、
-/// <c>glsl</c> は <see cref="Glsl"/>、<c>godot</c> は <see cref="Godot"/>、<c>slang</c> は <see cref="Slang"/>、<c>wgsl</c> は <see cref="Wgsl"/>。
+/// <c>unity</c>・<c>hlsl</c>・<c>unreal</c> と独自エンジンの HLSL の環境は <see cref="Hlsl"/>、 <c>glsl</c> は <see cref="Glsl"/>、<c>godot</c> は <see cref="Godot"/>、<c>slang</c> は <see cref="Slang"/>、<c>wgsl</c> は <see cref="Wgsl"/>。
 /// </remarks>
 [Flags]
 public enum ShaderLanguages

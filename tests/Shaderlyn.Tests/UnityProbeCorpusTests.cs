@@ -9,12 +9,10 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// Unity のコンパイラの判定 (<see cref="UnityCompilerSelection"/>) を、Unity で実測した結果と照らし合わせる。
-/// </summary>
+/// <summary>Unity のコンパイラの判定 (<see cref="UnityCompilerSelection"/>) を、Unity で実測した結果と照らし合わせる。</summary>
 /// <remarks>
 /// <para>
-/// <b>実測の結果はリポジトリに入れない。</b> ShaderProbePack を入れた Unity プロジェクトを並べたフォルダー
+/// 実測の結果はリポジトリに入れない。 ShaderProbePack を入れた Unity プロジェクトを並べたフォルダー
 /// (<c>p20223</c> / <c>p63</c> / <c>p66_dxc</c> など) を、環境変数 <c>SHADERLYN_UNITY_PROBE</c> に渡したときだけ動く。
 /// </para>
 /// <para>

@@ -4,19 +4,17 @@ using System.Text.Json;
 
 namespace Shaderlyn.LanguageServer.Protocol;
 
-/// <summary>
-/// Language Server Protocol のメッセージを標準入出力でやり取りする。
-/// </summary>
+/// <summary>Language Server Protocol のメッセージを標準入出力でやり取りする。</summary>
 /// <remarks>
 /// <para>
-/// <b>プロトコルのライブラリを使わず自前で書いている。</b>
+/// プロトコルのライブラリを使わず自前で書いている。
 /// 単一バイナリで配布するにあたり依存を増やしたくないためで、
 /// 設定ファイルの YAML を自前で読んでいるのと同じ判断である。
 /// 実際に必要なのは「<c>Content-Length</c> 行 + 空行 + JSON 本体」という枠と、
 /// 数えるほどのメソッドだけである。
 /// </para>
 /// <para>
-/// <b>本体は <see cref="JsonDocument"/> で読み、<see cref="Utf8JsonWriter"/> で書く。</b>
+/// 本体は <see cref="JsonDocument"/> で読み、<see cref="Utf8JsonWriter"/> で書く。
 /// 型に対応付けて往復させると、AOT では反射が使えず生成器の設定が要る。
 /// 診断の出力層が既に同じ書き方をしている。
 /// </para>
@@ -29,9 +27,7 @@ public sealed class LspConnection
     private readonly Stream _output;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
-    /// <summary>
-    /// 接続を生成する。
-    /// </summary>
+    /// <summary>接続を生成する。</summary>
     /// <param name="input">受信するストリーム。</param>
     /// <param name="output">送信するストリーム。</param>
     public LspConnection(Stream input, Stream output)
@@ -43,10 +39,7 @@ public sealed class LspConnection
         _output = output;
     }
 
-    /// <summary>
-    /// メッセージを 1 件受け取る。
-    /// </summary>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <summary>メッセージを 1 件受け取る。</summary>
     /// <returns>受け取ったメッセージ。ストリームが閉じた場合は <see langword="null"/>。</returns>
     public async Task<JsonDocument?> ReadAsync(CancellationToken cancellationToken)
     {
@@ -82,15 +75,9 @@ public sealed class LspConnection
         }
     }
 
-    /// <summary>
-    /// ヘッダを読み、本体の長さを求める。
-    /// </summary>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <summary>ヘッダを読み、本体の長さを求める。</summary>
     /// <returns>本体の長さ。ストリームが閉じた場合は 0。</returns>
-    /// <remarks>
-    /// ヘッダは ASCII の行の並びで、空行で終わる。
-    /// <c>Content-Type</c> は現れても無視してよい。
-    /// </remarks>
+    /// <remarks>ヘッダは ASCII の行の並びで、空行で終わる。<c>Content-Type</c> は現れても無視してよい。</remarks>
     private async Task<int> ReadContentLengthAsync(CancellationToken cancellationToken)
     {
         int length = 0;
@@ -118,7 +105,6 @@ public sealed class LspConnection
     }
 
     /// <summary>ヘッダの 1 行を読む。</summary>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
     /// <returns>改行を除いた行。ストリームが閉じた場合は <see langword="null"/>。</returns>
     private async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
     {
@@ -143,16 +129,11 @@ public sealed class LspConnection
         }
     }
 
-    /// <summary>
-    /// メッセージを 1 件送る。
-    /// </summary>
+    /// <summary>メッセージを 1 件送る。</summary>
     /// <param name="write">本体を書く処理。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>送信の完了を表すタスク。</returns>
-    /// <remarks>
-    /// 解析は並行して走るため、書き込みは 1 件ずつ直列化する。
-    /// 途中で混ざると枠が壊れ、以降のすべてのメッセージが読めなくなる。
-    /// </remarks>
+    /// <remarks>解析は並行して走るため、書き込みは 1 件ずつ直列化する。途中で混ざると枠が壊れ、以降のすべてのメッセージが読めなくなる。</remarks>
     public async Task WriteAsync(Action<Utf8JsonWriter> write, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(write);

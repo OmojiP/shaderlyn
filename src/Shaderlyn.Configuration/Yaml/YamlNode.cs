@@ -4,9 +4,7 @@ using System.Globalization;
 
 namespace Shaderlyn.Configuration.Yaml;
 
-/// <summary>
-/// 読み込んだ YAML の 1 要素。
-/// </summary>
+/// <summary>読み込んだ YAML の 1 要素。</summary>
 /// <remarks>
 /// <para>
 /// スカラー・写像 (マッピング)・並び (シーケンス) の 3 種類しか持たない。
@@ -14,7 +12,7 @@ namespace Shaderlyn.Configuration.Yaml;
 /// </para>
 /// <para>
 /// どの要素も元の行番号を保持する。
-/// <b>設定の誤りは、その設定が書かれた行を指して報告できなければ直せない。</b>
+/// 設定の誤りは、その設定が書かれた行を指して報告できなければ直せない。
 /// </para>
 /// </remarks>
 internal abstract class YamlNode
@@ -29,9 +27,7 @@ internal sealed class YamlScalar : YamlNode
     /// <summary>値の文字列表現。</summary>
     public required string Value { get; init; }
 
-    /// <summary>
-    /// 真偽値として解釈する。
-    /// </summary>
+    /// <summary>真偽値として解釈する。</summary>
     /// <param name="value">解釈できた値。</param>
     /// <returns>解釈できた場合は <see langword="true"/>。</returns>
     /// <remarks>YAML 1.1 で真偽値として扱われる綴りのうち、実際に使われるものを受け付ける。</remarks>
@@ -68,11 +64,7 @@ internal sealed class YamlScalar : YamlNode
 internal sealed class YamlMapping : YamlNode
 {
     /// <summary>キーから値への対応。</summary>
-    /// <remarks>
-    /// キーの大文字小文字は区別する。
-    /// 設定ファイルのキーは仕様として決まっており、
-    /// 揺れを許すと「書いたつもりが効いていない」誤りを見逃す。
-    /// </remarks>
+    /// <remarks>キーの大文字小文字は区別する。設定ファイルのキーは仕様として決まっており、揺れを許すと「書いたつもりが効いていない」誤りを見逃す。</remarks>
     public required ImmutableDictionary<string, YamlNode> Entries { get; init; }
 
     /// <summary>キーが現れた順。</summary>

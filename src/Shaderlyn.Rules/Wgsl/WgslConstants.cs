@@ -42,16 +42,14 @@ internal readonly record struct WgslValue(WgslValueKind Kind, Int128 Integer, do
     };
 }
 
-/// <summary>
-/// WGSL の定数式 (<c>const</c> と数のリテラルだけでできた式) の値を求める。
-/// </summary>
+/// <summary>WGSL の定数式 (<c>const</c> と数のリテラルだけでできた式) の値を求める。</summary>
 /// <remarks>
 /// <para>
 /// 求めるのは、数と真偽値のスカラーの演算 (単項の <c>-</c> <c>!</c> <c>~</c>、二項の算術・ビット・シフト・比較・論理) と、<c>const</c> の名前、
 /// スカラーの型の値の作成 (<c>u32(1)</c>) だけである。ベクトル・配列・組み込み関数は求めない (分からない値にする)。
 /// </para>
 /// <para>
-/// <b>あふれは型の範囲で調べる。</b> 具体的な型 (<c>i32</c>・<c>u32</c>) の演算が範囲を超えたら、その位置を <see cref="Overflows"/> に残す (naga の「operation overflowed」)。
+/// あふれは型の範囲で調べる。 具体的な型 (<c>i32</c>・<c>u32</c>) の演算が範囲を超えたら、その位置を <see cref="Overflows"/> に残す (naga の「operation overflowed」)。
 /// 抽象的な整数は 64 ビットの符号付きの範囲で調べる。
 /// </para>
 /// </remarks>
@@ -158,9 +156,7 @@ internal sealed class WgslConstants
             : null;
     }
 
-    /// <summary>
-    /// 式が実行時の値を使っているか (<c>let</c>・<c>var</c>・仮引数・<c>override</c>・関数の外の <c>var</c> の名前を含む)。
-    /// </summary>
+    /// <summary>式が実行時の値を使っているか (<c>let</c>・<c>var</c>・仮引数・<c>override</c>・関数の外の <c>var</c> の名前を含む)。</summary>
     /// <returns>使っている名前の宣言の種類 (<c>let</c> など)。使っていなければ <see langword="null"/>。</returns>
     public string? FindRuntimeName(ExpressionSyntax expression)
     {

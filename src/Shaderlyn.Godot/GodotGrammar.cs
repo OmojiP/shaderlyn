@@ -8,9 +8,7 @@ using Shaderlyn.Godot.Parsing;
 
 namespace Shaderlyn.Godot;
 
-/// <summary>
-/// 共通の構文解析器は読めるが、Godot のシェーダーのコンパイラ (<c>ShaderLanguage</c>) が構文の段階で誤りにする書き方を報告する (CF0001)。
-/// </summary>
+/// <summary>共通の構文解析器は読めるが、Godot のシェーダーのコンパイラ (<c>ShaderLanguage</c>) が構文の段階で誤りにする書き方を報告する (CF0001)。</summary>
 /// <remarks>
 /// <para>
 /// Godot の文法は C 系の言語より狭い。関数の外の変数は <c>const</c> / <c>uniform</c> / <c>varying</c> だけ、配列は 1 次元だけ、

@@ -8,20 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 16 ビット・8 ビットの型を、保存にしか使えないときに計算に使っていないかを検査する (GL0001)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>requireFloat16Arithmetic</c> / <c>requireInt16Arithmetic</c> / <c>requireInt8Arithmetic</c> の呼び出しを移したもの。
-/// </summary>
+/// <summary>GLSL の 8・16 ビット型を保存用の拡張だけで使用できる箇所を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 保存用の拡張 (<c>GL_EXT_shader_16bit_storage</c>、<c>GL_EXT_shader_8bit_storage</c>) だけを有効にしているときは、
-/// 16 ビット・8 ビットの型 (<c>float16_t</c>、<c>i16vec2</c>、<c>uint8_t</c> など) を uniform と buffer のブロックの中にしか置けない。
-/// 変数の宣言、仮引数、組み込み関数の実引数と戻り値、<c>[</c>、2 つ以上の成分の選び出し、値の作成、構造体と配列の代入と <c>return</c> には、
-/// 算術の拡張 (<c>GL_EXT_shader_explicit_arithmetic_types</c> など) が要る。
-/// </para>
-/// <para>
-/// 型が分からない式は検査しない。
-/// </para>
+/// glslang 16.6.0 の <c>requireFloat16Arithmetic</c>・<c>requireInt16Arithmetic</c>・<c>requireInt8Arithmetic</c> に基づく。
+/// 保存用の拡張しかない場合は uniform・buffer ブロック内での保存に限る。
+/// 型を特定できない式は検査しない。
 /// </remarks>
 internal sealed class GlslSmallTypeStorageAnalyzer : SemanticRuleAnalyzer
 {

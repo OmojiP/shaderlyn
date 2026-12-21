@@ -7,14 +7,8 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.ShaderLab;
 
-/// <summary>
-/// 解析済みの ShaderLab ファイル。構文木と、字句・構文解析で検出した診断を保持する。
-/// </summary>
-/// <remarks>
-/// 字句解析・構文解析・親の設定という一連の手順をこの型に閉じ込めている。
-/// 利用側が手順を組み立てる必要をなくし、親の設定漏れのような不完全な木が
-/// 外へ出ていかないようにするためである。
-/// </remarks>
+/// <summary>解析済みの ShaderLab ファイル。構文木と、字句・構文解析で検出した診断を保持する。</summary>
+/// <remarks>字句解析・構文解析・親の設定という一連の手順をこの型に閉じ込めている。利用側が手順を組み立てる必要をなくし、親の設定漏れのような不完全な木が外へ出ていかないようにするためである。</remarks>
 public sealed class ShaderLabSyntaxTree
 {
     private ShaderLabSyntaxTree(
@@ -35,26 +29,17 @@ public sealed class ShaderLabSyntaxTree
     /// <summary>構文木の根。</summary>
     public ShaderLabCompilationUnitSyntax Root { get; }
 
-    /// <summary>
-    /// 字句解析が生成したトークン列。
-    /// </summary>
-    /// <remarks>
-    /// 構文木を経由せずトークン列を直接参照したい用途 (抑制コメントの走査など) のために公開している。
-    /// </remarks>
+    /// <summary>字句解析が生成したトークン列。</summary>
+    /// <remarks>構文木を経由せずトークン列を直接参照したい用途 (抑制コメントの走査など) のために公開している。</remarks>
     public ImmutableArray<SyntaxToken> Tokens { get; }
 
     /// <summary>字句・構文解析で検出した診断。</summary>
     public ImmutableArray<Diagnostic> Diagnostics { get; }
 
-    /// <summary>
-    /// ソーステキストを解析して構文木を作る。
-    /// </summary>
+    /// <summary>ソーステキストを解析して構文木を作る。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
     /// <returns>解析結果。</returns>
-    /// <remarks>
-    /// <b>このメソッドは入力がどれだけ壊れていても例外を投げない。</b>
-    /// 解釈できない箇所は診断として報告され、構文木にはそのままトークンとして残る。
-    /// </remarks>
+    /// <remarks>このメソッドは入力がどれだけ壊れていても例外を投げない。解釈できない箇所は診断として報告され、構文木にはそのままトークンとして残る。</remarks>
     public static ShaderLabSyntaxTree Parse(SourceText text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -82,13 +67,11 @@ public sealed class ShaderLabSyntaxTree
         return new ShaderLabSyntaxTree(text, root, tokens, diagnostics.ToImmutable());
     }
 
-    /// <summary>
-    /// 構文木からソーステキストを復元する。
-    /// </summary>
+    /// <summary>構文木からソーステキストを復元する。</summary>
     /// <returns>復元されたテキスト。</returns>
     /// <remarks>
     /// <para>
-    /// <b>この結果は常に元のテキストと完全に一致しなければならない。</b>
+    /// この結果は常に元のテキストと完全に一致しなければならない。
     /// 一致しない場合、構文木のどこかでトークンが欠落しているか順序が狂っており、
     /// そのままでは将来のフォーマッタや自動修正が成立しない。
     /// </para>

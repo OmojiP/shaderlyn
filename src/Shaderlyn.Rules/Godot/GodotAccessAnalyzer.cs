@@ -8,25 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の、書き込めない値への書き込み (GD0309) と、out / inout の仮引数に渡せない値 (GD0306) を検査する。
-/// </summary>
+/// <summary>Godot シェーダーで書き込めない値への書き込みと、<c>out</c>・<c>inout</c> に渡せない実引数を検査する。</summary>
 /// <remarks>
-/// <para>
-/// Godot 4.7.2 の <c>ShaderLanguage::_validate_assign</c> と、関数の呼び出しの out の実引数の検査を写した。
-/// 代入 (<c>=</c>、<c>+=</c> など) と <c>++</c> / <c>--</c> の左は、添字とメンバーを外した元の名前で決まる。
-/// <list type="bullet">
-/// <item>uniform と const の変数 (関数の外・関数の中・<c>const</c> の仮引数) には書き込めない</item>
-/// <item>組み込みの変数は、その関数で書き込めないもの (<c>TIME</c>、<c>fragment</c> の <c>VERTEX</c>、<c>VIEWPORT_SIZE</c> など) に書き込めない</item>
-/// <item>関数の呼び出しの結果と、同じ成分を 2 度選んだスウィズル (<c>v.xx</c>) には書き込めない</item>
-/// </list>
-/// varying への書き込みは、ステージの規則が別にあるので、ここでは見ない。
-/// </para>
-/// <para>
-/// 利用者の関数の out / inout の仮引数 (<c>const</c> の仮引数でないもの) には、リテラル・式・関数の呼び出しの結果・const の変数・uniform・
-/// 書き込めない組み込みを渡せない。ベクトルと行列の添字 (<c>v[0]</c>) は Godot では演算なので渡せない (配列の要素 <c>a[0]</c> は渡せる)。
-/// メンバー (<c>v.x</c>) は、元の変数が const のときだけ渡せない。組み込み関数の out の仮引数 (<c>modf</c> の 2 番目など) も同じに扱う。
-/// </para>
+/// Godot 4.7.2 の <c>ShaderLanguage::_validate_assign</c> と呼び出し時の検査に基づく。
+/// 添字やメンバーへの代入は元の変数で判定する。ベクトル・行列の添字は演算として扱うため、配列要素と異なり <c>out</c>・<c>inout</c> に渡せない。
+/// <c>varying</c> への書き込みはステージ別のルールで検査する。
 /// </remarks>
 internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
 {

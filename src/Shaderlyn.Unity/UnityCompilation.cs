@@ -8,26 +8,20 @@ using Shaderlyn.ShaderLab;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// Unity のシェーダーからセマンティックモデルを作る。
-/// </summary>
+/// <summary>Unity のシェーダーからセマンティックモデルを作る。</summary>
 /// <remarks>
 /// <c>.shader</c> と HLSL 単体ファイルで違うのは、コンパイル単位の切り出し方だけである。
 /// 以降は同じ道 (<see cref="ShaderCompilation.Create"/>) を通るので、片方だけ検査が抜けることがない。
 /// </remarks>
 public static class UnityCompilation
 {
-    /// <summary>
-    /// 解析済みの ShaderLab 構文木からセマンティックモデルを作る。
-    /// </summary>
+    /// <summary>解析済みの ShaderLab 構文木からセマンティックモデルを作る。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
     /// <param name="shaderLabTree">解析済みの ShaderLab 構文木。</param>
     /// <param name="options">実行時設定。</param>
     /// <param name="unity">Unity の環境の設定。</param>
     /// <returns>構築されたセマンティックモデル。</returns>
-    /// <remarks>
-    /// <b>このメソッドは入力がどれだけ壊れていても例外を投げない。</b>
-    /// </remarks>
+    /// <remarks>このメソッドは入力がどれだけ壊れていても例外を投げない。</remarks>
     public static ShaderCompilation Create(
         SourceText text,
         ShaderLabSyntaxTree shaderLabTree,
@@ -50,27 +44,25 @@ public static class UnityCompilation
             options));
     }
 
-    /// <summary>
-    /// HLSL 単体ファイル (<c>.compute</c> など) を解析してセマンティックモデルを作る。
-    /// </summary>
+    /// <summary>HLSL 単体ファイル (<c>.compute</c> など) を解析してセマンティックモデルを作る。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
     /// <param name="options">実行時設定。</param>
     /// <param name="unity">Unity の環境の設定。</param>
     /// <returns>構築されたセマンティックモデル。</returns>
     /// <remarks>
     /// <para>
-    /// <b>ファイル全体を 1 つの <c>HLSLPROGRAM</c> として扱う。</b>
+    /// ファイル全体を 1 つの <c>HLSLPROGRAM</c> として扱う。
     /// 展開・構文解析・セマンティックモデル・HLSL のルール群は、
     /// 埋め込み HLSL とまったく同じ道を通る。
     /// </para>
     /// <para>
-    /// <b>ShaderLab の構文木は、全部を空白でマスクしたテキストから作る。</b>
+    /// ShaderLab の構文木は、全部を空白でマスクしたテキストから作る。
     /// ShaderLab の木を見るルールが、対象の無い空の木を歩くだけで済むようにするためである。
-    /// 空のテキストではなく<b>同じ長さ</b>のテキストにしているのは、
+    /// 空のテキストではなく同じ長さのテキストにしているのは、
     /// 長さが食い違うと位置を扱う処理が「たまたま通る」状態になるためである。
     /// </para>
     /// <para>
-    /// <b>このメソッドは入力がどれだけ壊れていても例外を投げない。</b>
+    /// このメソッドは入力がどれだけ壊れていても例外を投げない。
     /// </para>
     /// </remarks>
     public static ShaderCompilation CreateForHlsl(
@@ -113,9 +105,7 @@ public static class UnityCompilation
         return compilation;
     }
 
-    /// <summary>
-    /// 元のテキストと同じ長さ・同じ改行位置を持つ、中身の無いテキストを作る。
-    /// </summary>
+    /// <summary>元のテキストと同じ長さ・同じ改行位置を持つ、中身の無いテキストを作る。</summary>
     /// <param name="text">元のテキスト。</param>
     /// <returns>全部を空白で埋めたテキスト。</returns>
     private static SourceText CreateBlankText(SourceText text)

@@ -7,17 +7,15 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 取り込んではいけないヘッダを報告する。
-/// </summary>
+/// <summary>取り込んではいけないヘッダを報告する。</summary>
 /// <remarks>
 /// <para>
-/// <b>利用者のファイルに書かれた <c>#include</c> だけを見る。</b>
+/// 利用者のファイルに書かれた <c>#include</c> だけを見る。
 /// このシェーダーと、利用者が書いて取り込んだヘッダ (共通の .hlsl) である。
 /// Unity や外部パッケージのヘッダが取り込んだものは、利用者に直しようがない。
 /// </para>
 /// <para>
-/// <b>同じ 1 行が複数のブロックに現れる。</b>
+/// 同じ 1 行が複数のブロックに現れる。
 /// <c>HLSLINCLUDE</c> に書いた取り込みは Pass ごとの解析に入るので、
 /// 位置で重複を落とさないと Pass の数だけ報告することになる。
 /// </para>

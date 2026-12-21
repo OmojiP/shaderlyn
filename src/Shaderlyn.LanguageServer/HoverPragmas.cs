@@ -6,18 +6,16 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// <c>#pragma</c> の説明。
-/// </summary>
+/// <summary><c>#pragma</c> の説明。</summary>
 /// <remarks>
 /// <para>
-/// <b><c>#pragma</c> は 1 語で挙動が大きく変わるのに、名前から中身が読めない。</b>
+/// <c>#pragma</c> は 1 語で挙動が大きく変わるのに、名前から中身が読めない。
 /// <c>shader_feature</c> と <c>multi_compile</c> は並べて書かれるが、
 /// 前者はビルドで使われていないバリアントが取り除かれ、実行時に有効にしても何も起きない。
 /// Unity はこの取り違えをエラーにしないため、その場で読めるようにする。
 /// </para>
 /// <para>
-/// <b>知らない名前を「間違い」と言わない。</b>
+/// 知らない名前を「間違い」と言わない。
 /// <c>#pragma</c> は Unity のバージョンやプラットフォームごとに増える。
 /// 知らない名前は、知らないと言うにとどめる。
 /// </para>
@@ -74,13 +72,8 @@ internal static partial class HoverBuilder
         ["multi_compile_particles"] = "ビルトインのパーティクル用のバリアント (ソフトパーティクルなど) を作る。",
     };
 
-    /// <summary>
-    /// シンボルを宣言する <c>#pragma</c> の名前の先頭と、その説明。
-    /// </summary>
-    /// <remarks>
-    /// <c>_local</c> や <c>_fragment</c> が後ろに付いた形は、ここに付け足して説明する。
-    /// 組み合わせをすべて並べても、説明の中身は変わらない。
-    /// </remarks>
+    /// <summary>シンボルを宣言する <c>#pragma</c> の名前の先頭と、その説明。</summary>
+    /// <remarks> <c>_local</c> や <c>_fragment</c> が後ろに付いた形は、ここに付け足して説明する。組み合わせをすべて並べても、説明の中身は変わらない。</remarks>
     internal static readonly (string Prefix, string Description)[] KeywordPragmaDescriptions =
     [
         ("shader_feature",
@@ -116,9 +109,7 @@ internal static partial class HoverBuilder
         ["surface"] = "サーフェスシェーダー",
     };
 
-    /// <summary>
-    /// <c>#pragma</c> について答える。
-    /// </summary>
+    /// <summary><c>#pragma</c> について答える。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>説明。<c>#pragma</c> の上に無い場合は <see langword="null"/>。</returns>
@@ -199,9 +190,7 @@ internal static partial class HoverBuilder
         return new HoverResult($"```hlsl\n{line}\n```\n\n{body}", name.Span);
     }
 
-    /// <summary>
-    /// シンボルを宣言する <c>#pragma</c> を、接尾辞まで含めて説明する。
-    /// </summary>
+    /// <summary>シンボルを宣言する <c>#pragma</c> を、接尾辞まで含めて説明する。</summary>
     /// <param name="name"><c>#pragma</c> の名前。</param>
     /// <returns>説明。シンボルを宣言する形でない場合は <see langword="null"/>。</returns>
     /// <remarks>

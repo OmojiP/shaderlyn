@@ -12,12 +12,10 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// シェーダーのシンボルの宣言と使用が噛み合っているかを検査する (CF0201 / CF0202 / CF0203)。
-/// </summary>
+/// <summary>シェーダーのシンボルの宣言と使用が噛み合っているかを検査する (CF0201 / CF0202 / CF0203)。</summary>
 /// <remarks>
 /// <para>
-/// <b>シンボルは宣言して初めて切り替えられる。</b>
+/// シンボルは宣言して初めて切り替えられる。
 /// <c>#ifdef _NORMALMAP</c> と書いても、
 /// <c>#pragma shader_feature _NORMALMAP</c> がどこにも無ければ、
 /// その分岐は決してコンパイルに含まれない。
@@ -52,7 +50,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
     /// <inheritdoc/>
     /// <remarks>
     /// <para>
-    /// <b>宣言も使用もパスをまたぐ。</b>
+    /// 宣言も使用もパスをまたぐ。
     /// <c>HLSLINCLUDE</c> に書いた <c>#pragma</c> や <c>#ifdef</c> は
     /// SubShader のすべてのパスに入る。
     /// パスごとに判定すると、同じ 1 行をパスの数だけ報告してしまい、
@@ -75,7 +73,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
         {
             declared.UnionWith(program.Variants.Symbols);
 
-            // 値を持つシンボルは原子 (QUALITY==2) で宣言されるが、条件には名前 (QUALITY) で書く。
+            // 値を持つシンボルは値の条件 (QUALITY==2) で宣言されるが、条件には名前 (QUALITY) で書く。
             declared.UnionWith(program.Variants.ValueSymbols.Keys);
 
             foreach (ShaderSyntaxToken token in program.Tree.PreprocessResult.ConditionalIdentifiers)
@@ -110,9 +108,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// どの構成でも成り立たない条件を報告する。
-    /// </summary>
+    /// <summary>どの構成でも成り立たない条件を報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="result">プリプロセスの結果。</param>
@@ -140,9 +136,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 宣言されていないシンボルを報告する。
-    /// </summary>
+    /// <summary>宣言されていないシンボルを報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="result">プリプロセスの結果。</param>
@@ -150,12 +144,12 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
     /// <param name="reported">すでに報告した場所。</param>
     /// <remarks>
     /// <para>
-    /// <b>このファイルに書かれた条件だけを見る。</b>
+    /// このファイルに書かれた条件だけを見る。
     /// 取り込んだヘッダの条件は、そのヘッダの都合で書かれたものであり、
     /// 利用者に直しようがない。
     /// </para>
     /// <para>
-    /// <b>環境がシンボルらしいと言う名前だけを報告する (<see cref="Semantics.Environments.IShaderEnvironment.LooksLikeVariantSymbol"/>)。</b>
+    /// 環境がシンボルらしいと言う名前だけを報告する (<see cref="Semantics.Environments.IShaderEnvironment.LooksLikeVariantSymbol"/>)。
     /// 条件にはプラットフォームの判定 (<c>SHADER_API_D3D11</c>) や
     /// コンパイラが定義する名前も現れる。それらは宣言されていなくて当然である。
     /// シンボルはアンダースコアで始まる大文字の名前という慣習があり、
@@ -185,18 +179,13 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 宣言したのに使われていないシンボルを報告する。
-    /// </summary>
+    /// <summary>宣言したのに使われていないシンボルを報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="variants">木から読んだ構成の空間。</param>
     /// <param name="referenced">シェーダー全体で参照されたシンボル。</param>
     /// <param name="reported">すでに報告した場所。</param>
-    /// <remarks>
-    /// 宣言そのものがこのファイルに書かれている場合だけを見る。
-    /// ヘッダが宣言したシンボルを使うかどうかは、このシェーダーの都合ではない。
-    /// </remarks>
+    /// <remarks>宣言そのものがこのファイルに書かれている場合だけを見る。ヘッダが宣言したシンボルを使うかどうかは、このシェーダーの都合ではない。</remarks>
     private static void ReportUnused(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -207,7 +196,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
         // 名前が書かれていない宣言 (組み込みの宣言が作るもの) は、使うかどうかを利用者が選んでいない。
         foreach (VariantDeclaration declaration in variants.Declarations)
         {
-            // 値を持つシンボルは、値ごとの原子 (QUALITY==2) として宣言されている。条件に書くのは名前 (QUALITY) である。
+            // 値を持つシンボルは、値の条件 (QUALITY==2) として宣言されている。条件に書くのは名前 (QUALITY) である。
             string name = VariantValues.TryParseAtom(declaration.Name, out string? valueName, out _) ? valueName : declaration.Name;
 
             if (declaration.IsImplicit
@@ -225,9 +214,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// そのシンボルが、有効なときにコンパイラや HLSL のバージョンを切り替えるかを判定する。
-    /// </summary>
+    /// <summary>そのシンボルが、有効なときにコンパイラや HLSL のバージョンを切り替えるかを判定する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="name">シンボル。</param>
     /// <returns>切り替えるなら <see langword="true"/>。</returns>
@@ -238,14 +225,11 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
     private static bool SwitchesCompiler(ShaderCompilation compilation, string name)
         => compilation.Programs.Any(p => p.Tree.Hlsl().CompileTargets.Any(t => t.WhenAnySymbol.Contains(name)));
 
-    /// <summary>
-    /// コードの中で名前として現れた識別子を集める。
-    /// </summary>
-    /// <param name="tokens">対象のトークン列。</param>
+    /// <summary>コードの中で名前として現れた識別子を集める。</summary>
     /// <returns>現れた識別子の名前。</returns>
     /// <remarks>
     /// <para>
-    /// <b><c>#ifdef</c> だけを見ていては、使われているかを判定できない。</b>
+    /// <c>#ifdef</c> だけを見ていては、使われているかを判定できない。
     /// <c>#pragma dynamic_branch</c> で宣言したシンボルはバリアントを作らず、
     /// <c>if (_HDR_OVERLAY)</c> のように実行時の分岐として書かれる。
     /// 条件だけを数えると「宣言したのに使っていない」と誤って言うことになる。

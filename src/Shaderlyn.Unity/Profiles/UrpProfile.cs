@@ -1,20 +1,14 @@
 using System.Collections.Immutable;
 using Shaderlyn.Semantics;
+using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Unity.Profiles;
 
-/// <summary>
-/// Universal Render Pipeline (URP) の知識。
-/// </summary>
-/// <remarks>
-/// 収録している知識は URP 14 系 (Unity 2022 LTS) 以降を基準にしている。
-/// この範囲では、ここで扱っている規約 (定数バッファの名前、変換関数の名前) に変更は無い。
-/// </remarks>
+/// <summary>Universal Render Pipeline (URP) の知識。</summary>
+/// <remarks>収録している知識は URP 14 系 (Unity 2022 LTS) 以降を基準にしている。この範囲では、ここで扱っている規約 (定数バッファの名前、変換関数の名前) に変更は無い。</remarks>
 internal sealed class UrpProfile : IRenderPipelineProfile
 {
-    /// <summary>
-    /// URP であることの根拠となる、取り込みパスに含まれる文字列。
-    /// </summary>
+    /// <summary>URP であることの根拠となる、取り込みパスに含まれる文字列。</summary>
     /// <remarks>
     /// <c>core</c> パッケージも根拠に含めている。
     /// URP のシェーダーは <c>Core.hlsl</c> を経由して SRP Core のヘッダを取り込むが、
@@ -27,11 +21,9 @@ internal sealed class UrpProfile : IRenderPipelineProfile
         "com.unity.render-pipelines.core",
     ];
 
-    /// <summary>
-    /// このプロファイルの対象外であることを示す、取り込みパスに含まれる文字列。
-    /// </summary>
+    /// <summary>このプロファイルの対象外であることを示す、取り込みパスに含まれる文字列。</summary>
     /// <remarks>
-    /// <b>HDRP のシェーダーも SRP Core を取り込む。</b>
+    /// HDRP のシェーダーも SRP Core を取り込む。
     /// そのため <see cref="PipelineIncludeMarkers"/> だけで判定すると、
     /// HDRP のシェーダーを URP のものとみなしてしまう。
     /// 規約の多くは SRP 共通だが、診断メッセージが誤ったパイプライン名を名乗るうえ、
@@ -54,7 +46,7 @@ internal sealed class UrpProfile : IRenderPipelineProfile
     /// <inheritdoc/>
     /// <remarks>
     /// <para>
-    /// 収録しているのは、URP で<b>動作しない、あるいは意図しない結果になる</b>ものに限る。
+    /// 収録しているのは、URP で動作しない、あるいは意図しない結果になるものに限る。
     /// 「古い書き方だが動く」ものは含めない。動くものを機械的に指摘すると、
     /// 移行の判断をルールが奪ってしまう。
     /// </para>
@@ -91,7 +83,7 @@ internal sealed class UrpProfile : IRenderPipelineProfile
     /// これを根拠にできる。
     /// </para>
     /// <para>
-    /// <b>取り込みパスは、解決できたかどうかにかかわらず判定に使う。</b>
+    /// 取り込みパスは、解決できたかどうかにかかわらず判定に使う。
     /// Unity をインストールしていない環境ではヘッダを読めないが、
     /// <c>#include</c> にそう書いてあること自体が URP を使っている証拠である。
     /// 解決できた場合だけ判定できる作りにすると、CI で URP のルールが
@@ -101,6 +93,11 @@ internal sealed class UrpProfile : IRenderPipelineProfile
     public bool AppliesTo(ShaderCompilation compilation)
     {
         ArgumentNullException.ThrowIfNull(compilation);
+
+        if (compilation.GetUnity() is { } unity && IsHdrpOnly(unity))
+        {
+            return false;
+        }
 
         bool matched = false;
 
@@ -124,5 +121,25 @@ internal sealed class UrpProfile : IRenderPipelineProfile
         }
 
         return matched;
+    }
+
+    /// <summary>SubShader の <c>RenderPipeline</c> のタグが HDRP だけを指定しているか。</summary>
+    /// <remarks>
+    /// SRP Core のヘッダだけを取り込む HDRP のシェーダー (<c>BlitCubeTextureFace.shader</c> など) は、取り込みのパスでは HDRP と判定できない。
+    /// URP の SubShader も持つシェーダー (Shader Graph が複数のパイプライン向けに書き出したものなど) は対象から外さない。
+    /// </remarks>
+    private static bool IsHdrpOnly(UnityShaderModel unity)
+    {
+        string[] pipelines =
+        [
+            .. unity.Tree.Root.DescendantNodesAndSelf()
+                .OfType<SubShaderSyntax>()
+                .SelectMany(s => s.Body.Statements.OfType<TagsBlockSyntax>())
+                .SelectMany(tags => tags.Tags)
+                .Where(tag => string.Equals(tag.Key, "RenderPipeline", StringComparison.OrdinalIgnoreCase))
+                .Select(tag => tag.Value.Trim()),
+        ];
+
+        return pipelines.Length > 0 && pipelines.All(p => string.Equals(p, "HDRenderPipeline", StringComparison.OrdinalIgnoreCase));
     }
 }

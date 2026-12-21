@@ -4,9 +4,7 @@ using Shaderlyn.Configuration;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// 解析設定。同じ設定ファイルと同じ環境で解析するファイルを、その設定と一緒に持つ。
-/// </summary>
+/// <summary>解析設定。同じ設定ファイルと同じ環境で解析するファイルを、その設定と一緒に持つ。</summary>
 /// <param name="Options">この解析設定のコマンドラインの指定 (設定ファイルと環境を決めた写し)。</param>
 /// <param name="Settings">この解析設定で使う設定 (設定ファイルとコマンドラインの指定を合わせたもの)。</param>
 /// <param name="Environment">この解析設定の環境。</param>
@@ -17,26 +15,16 @@ internal sealed record AnalysisSetting(
     IAnalysisEnvironment Environment,
     ImmutableArray<string> Files);
 
-/// <summary>
-/// 解析するファイルを、解析設定 (設定ファイルと環境の組。<see cref="AnalysisSetting"/>) ごとに分ける。
-/// </summary>
+/// <summary>解析するファイルを、解析設定 (設定ファイルと環境の組。<see cref="AnalysisSetting"/>) ごとに分ける。</summary>
 /// <remarks>
-/// <para>
-/// <b>ファイルごとに、一番近い設定ファイルを使う</b> (言語サーバーと同じ決まり)。
-/// <c>--config</c> を指定すれば、すべてのファイルにその設定ファイルを使う。<c>--no-config</c> なら使わない。
-/// </para>
-/// <para>
-/// <b>環境は設定ファイル (かコマンドライン) の指定に従う。</b> ただし、その環境が集める拡張子でないファイルのうち、
-/// HLSL 以外の言語 (GLSL・Godot・Slang・WGSL) の拡張子のものは、その言語の環境で読む。
-/// Unity のプロジェクトにある <c>.wgsl</c> は WGSL として読み、<c>.hlsl</c> (Unity では取り込まれる側) は今までどおり単体では読まない。
-/// 環境を決めていなければ、Unreal Engine の <c>.usf</c> は Unreal Engine の環境で読む (<see cref="EnvironmentForFile"/>)。
-/// </para>
+/// ファイルごとに最も近い設定を使用する。
+/// <c>--config</c> で上書きし、<c>--no-config</c> で省略する。
+/// 環境の対象拡張子に含まれない GLSL・Godot・Slang・WGSL は各言語の環境へ渡す。
+/// 環境未指定の <c>.usf</c> は Unreal とする (<see cref="EnvironmentForFile"/>)。
 /// </remarks>
 internal static class AnalysisSettings
 {
-    /// <summary>
-    /// ほかの用途と重なる拡張子。拡張子だけでは言語を決めず、その言語の環境を指定したときだけ読む。
-    /// </summary>
+    /// <summary>ほかの用途と重なる拡張子。拡張子だけでは言語を決めず、その言語の環境を指定したときだけ読む。</summary>
     /// <remarks>
     /// <c>.mesh</c> は GLSL のメッシュシェーダーの拡張子だが、Unity のメッシュのアセット (中身は YAML) と同じである。
     /// Unity の組み込みのパッケージにもあり、GLSL として読むと構文エラーを並べてしまう。
@@ -61,15 +49,13 @@ internal static class AnalysisSettings
     public static string? LanguageFor(string extension)
         => LanguageByExtension.TryGetValue(extension, out string? language) ? language : null;
 
-    /// <summary>
-    /// 拡張子から、環境を決めていないときに使う HLSL の環境の名前への対応。
-    /// </summary>
+    /// <summary>拡張子から、環境を決めていないときに使う HLSL の環境の名前への対応。</summary>
     /// <remarks>
     /// <para>
     /// <c>.usf</c>・<c>.ush</c> は Unreal Engine だけが使う拡張子なので、設定ファイルが無くても Unreal Engine の環境で読む。
     /// </para>
     /// <para>
-    /// <b>HLSL の言語の表 (<see cref="LanguageByExtension"/>) とは、使う条件が違う。</b>
+    /// HLSL の言語の表 (<see cref="LanguageByExtension"/>) とは、使う条件が違う。
     /// GLSL などは HLSL の環境では読めないので、設定の環境 (Unity など) が何であってもその言語で読む。
     /// <c>.usf</c> は HLSL なので、どの HLSL の環境でも読める。環境を決めていれば (<c>environment: hlsl</c> など) その環境を優先し、
     /// この表は環境を決めていないときにだけ使う。
@@ -82,15 +68,11 @@ internal static class AnalysisSettings
             [".ush"] = Unreal.UnrealOptions.EnvironmentName,
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// 取り込まれる側の拡張子。フォルダーから集めたときは単体で解析しない (<c>environment: unreal</c> が <c>.usf</c> だけを集めるのと同じ)。
-    /// </summary>
+    /// <summary>取り込まれる側の拡張子。フォルダーから集めたときは単体で解析しない (<c>environment: unreal</c> が <c>.usf</c> だけを集めるのと同じ)。</summary>
     private static readonly FrozenSet<string> HeaderExtensions =
         new[] { ".ush" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// 環境を決めていないとき、拡張子から HLSL の環境の名前を引く (<c>.usf</c>・<c>.ush</c> → <c>unreal</c>)。
-    /// </summary>
+    /// <summary>環境を決めていないとき、拡張子から HLSL の環境の名前を引く (<c>.usf</c>・<c>.ush</c> → <c>unreal</c>)。</summary>
     /// <param name="extension">拡張子。</param>
     /// <returns>環境の名前。表に無い拡張子なら <see langword="null"/>。</returns>
     /// <remarks>
@@ -100,9 +82,7 @@ internal static class AnalysisSettings
     public static string? HlslEnvironmentFor(string extension)
         => HlslEnvironmentByExtension.TryGetValue(extension, out string? environment) ? environment : null;
 
-    /// <summary>
-    /// CLI で、1 つのファイルを解析する環境を決める。
-    /// </summary>
+    /// <summary>CLI で、1 つのファイルを解析する環境を決める。</summary>
     /// <param name="extension">拡張子。</param>
     /// <param name="configured">設定ファイル (とコマンドライン) で決まる環境の名前。設定ファイルの環境を作れなかったら <see langword="null"/>。</param>
     /// <param name="configuredExtensions">その環境がフォルダーから集める拡張子。</param>
@@ -151,9 +131,7 @@ internal static class AnalysisSettings
         return explicitFile ? configured : null;
     }
 
-    /// <summary>
-    /// 言語サーバーで、開いたファイルを設定の環境とは別の環境で解析するかを決める。
-    /// </summary>
+    /// <summary>言語サーバーで、開いたファイルを設定の環境とは別の環境で解析するかを決める。</summary>
     /// <param name="extension">拡張子。</param>
     /// <param name="configuredExtensions">設定の環境が集める拡張子。</param>
     /// <param name="environmentChosen">環境を決めているか (設定ファイルの <c>environment</c> がある)。</param>
@@ -267,7 +245,6 @@ internal static class AnalysisSettings
     }
 
     /// <summary>設定ファイルのパスを、比べられる形 (絶対パス) にする。</summary>
-    /// <param name="path">パス。</param>
     /// <returns>絶対パス。無ければ空文字列。</returns>
     private static string FullPathOrEmpty(string? path) => path is null ? string.Empty : Path.GetFullPath(path);
 

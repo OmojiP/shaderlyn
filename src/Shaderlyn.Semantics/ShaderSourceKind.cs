@@ -1,8 +1,6 @@
 namespace Shaderlyn.Semantics;
 
-/// <summary>
-/// 解析対象のファイルが、どの言語として書かれているか。
-/// </summary>
+/// <summary>解析対象のファイルが、どの言語として書かれているか。</summary>
 internal enum ShaderSourceKind
 {
     /// <summary>ShaderLab。埋め込まれた HLSL をブロックごとに解析する。</summary>
@@ -12,12 +10,10 @@ internal enum ShaderSourceKind
     Hlsl,
 }
 
-/// <summary>
-/// 拡張子から、どの言語として解析するかを決める。
-/// </summary>
+/// <summary>拡張子から、どの言語として解析するかを決める。</summary>
 /// <remarks>
 /// <para>
-/// <b>入口が 3 つあるので、判断はここに一本化する。</b>
+/// 入口が 3 つあるので、判断はここに一本化する。
 /// CLI・<c>--inspect</c>・エディタ常駐がそれぞれ別に判定すると、
 /// 「CLI では見るのにエディタでは見ない」という食い違いが生まれる。
 /// </para>
@@ -29,9 +25,7 @@ internal enum ShaderSourceKind
 /// </remarks>
 internal static class ShaderSourceKinds
 {
-    /// <summary>
-    /// パスから解析する言語を決める。
-    /// </summary>
+    /// <summary>パスから解析する言語を決める。</summary>
     /// <param name="filePath">対象のファイルパス。</param>
     /// <returns>解析する言語。判別できない場合は <see cref="ShaderSourceKind.ShaderLab"/>。</returns>
     /// <remarks>
@@ -51,14 +45,12 @@ internal static class ShaderSourceKinds
         };
     }
 
-    /// <summary>
-    /// ほかのシェーダーから取り込まれる前提の断片かどうかを判定する。
-    /// </summary>
+    /// <summary>ほかのシェーダーから取り込まれる前提の断片かどうかを判定する。</summary>
     /// <param name="filePath">対象のファイルパス。</param>
     /// <returns><c>.hlsl</c> / <c>.cginc</c> / <c>.hlslinc</c> / <c>.hlsli</c> / <c>.ush</c> なら <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>断片だけでは判断できないことがある。</b>
+    /// 断片だけでは判断できないことがある。
     /// シェーダーステージの <c>#pragma</c> やシンボルの宣言は、
     /// 取り込む側の <c>.shader</c> に書くのが普通である。
     /// 断片を単体で開いたときにそれが「無い」と報告すると、正しいファイルに指摘が並ぶ。

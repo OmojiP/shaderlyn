@@ -2,9 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Core.Diagnostics;
 
-/// <summary>
-/// 1 つのルールの定義。ルール ID・表題・メッセージ書式・既定の重要度などを保持する。
-/// </summary>
+/// <summary>1 つのルールの定義。ルール ID・表題・メッセージ書式・既定の重要度などを保持する。</summary>
 /// <remarks>
 /// <para>
 /// Roslyn の <c>DiagnosticDescriptor</c> と同じ役割を持つ。
@@ -21,9 +19,7 @@ namespace Shaderlyn.Core.Diagnostics;
 /// </remarks>
 public sealed partial record DiagnosticDescriptor
 {
-    /// <summary>
-    /// ルール定義を生成する。
-    /// </summary>
+    /// <summary>ルール定義を生成する。</summary>
     /// <param name="id">ルール ID。英大文字の接頭辞と 4 桁の数字から成る (例: <c>SL1003</c>)。</param>
     /// <param name="title">ルールの表題。一覧表示に使う短い説明。</param>
     /// <param name="messageFormat">
@@ -34,8 +30,7 @@ public sealed partial record DiagnosticDescriptor
     /// <param name="description">ルールの詳細説明。何が問題でどう修正するかを書く。</param>
     /// <param name="helpLinkUri">詳細ドキュメントへの URL。</param>
     /// <exception cref="ArgumentException">
-    /// <paramref name="id"/> が規定の書式に合わない場合、
-    /// または <paramref name="title"/>・<paramref name="messageFormat"/>・<paramref name="category"/> が空の場合。
+    /// <paramref name="id"/> が規定の書式に合わない場合、または <paramref name="title"/>・<paramref name="messageFormat"/>・<paramref name="category"/> が空の場合。
     /// </exception>
     public DiagnosticDescriptor(
         string id,
@@ -95,25 +90,20 @@ public sealed partial record DiagnosticDescriptor
     /// <summary>詳細ドキュメントへの URL。</summary>
     public string? HelpLinkUri { get; }
 
-    /// <summary>
-    /// ルール ID の接頭辞 (英字部分)。
-    /// </summary>
+    /// <summary>ルール ID の接頭辞 (英字部分)。</summary>
     /// <remarks>
-    /// <c>SL</c> は ShaderLab、<c>HL</c> は HLSL、<c>URP</c> は URP プロファイル、
-    /// <c>USER</c> は設定ファイル由来のユーザー定義ルールを表す。
+    /// <c>SL</c> は ShaderLab、<c>HL</c> は HLSL、<c>URP</c> は URP プロファイル、<c>USER</c> は設定ファイル由来のユーザー定義ルールを表す。
     /// </remarks>
     public string IdPrefix => IdPattern().Match(Id).Groups["prefix"].Value;
 
-    /// <summary>
-    /// <see cref="MessageFormat"/> が必要とする引数の数。
-    /// </summary>
+    /// <summary><see cref="MessageFormat"/> が必要とする引数の数。</summary>
     /// <remarks>
     /// <para>
     /// 書式の穴 (<c>{0}</c> <c>{1}</c> …) のうち最も大きい番号に 1 を足した値である。
     /// 穴が無ければ 0 になる。
     /// </para>
     /// <para>
-    /// <b>報告のたびに数え直さない。</b>
+    /// 報告のたびに数え直さない。
     /// ルール定義は作られたあと変わらないので、一度数えたら覚えておける。
     /// この値は、渡された引数の数と食い違っていないかの確認に使う
     /// (<c>TOOL0006</c>)。
@@ -135,15 +125,10 @@ public sealed partial record DiagnosticDescriptor
     [GeneratedRegex(@"^(?<prefix>[A-Z]+)(?<number>[0-9]{4})$", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
 
-    /// <summary>
-    /// 書式が必要とする引数の数を数える。
-    /// </summary>
+    /// <summary>書式が必要とする引数の数を数える。</summary>
     /// <param name="format">対象の書式。</param>
     /// <returns>必要な引数の数。穴が無ければ 0。</returns>
-    /// <remarks>
-    /// 番号は飛んでいてもよい。<c>{2}</c> だけを使う書式は引数を 3 個必要とする。
-    /// <c>string.Format</c> がそう振る舞うので、それに合わせる。
-    /// </remarks>
+    /// <remarks>番号は飛んでいてもよい。<c>{2}</c> だけを使う書式は引数を 3 個必要とする。<c>string.Format</c> がそう振る舞うので、それに合わせる。</remarks>
     private static int CountPlaceholders(string format)
     {
         int required = 0;

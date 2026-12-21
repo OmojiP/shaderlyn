@@ -8,9 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の private のメンバーと、別のモジュールの public でない宣言の使い方を検査する (SG0401)。
-/// </summary>
+/// <summary>Slang の private のメンバーと、別のモジュールの public でない宣言の使い方を検査する (SG0401)。</summary>
 /// <remarks>
 /// <para>
 /// 構造体の <c>private</c> のフィールドとメソッドは、その構造体の中 (中に定義した構造体を含む) でだけ使える
@@ -95,20 +93,12 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 別のモジュールの public でない宣言の使用を検査する (E30600)。
-    /// </summary>
+    /// <summary>別のモジュールの public でない宣言の使用を検査する (E30600)。</summary>
     /// <remarks>
-    /// <para>
-    /// 関数の外の宣言 (関数・構造体・列挙型・変数) は、書かなければ internal で、宣言したモジュールの中でだけ使える。
-    /// public の構造体のメンバーも、そのモジュールの言語が 2025 (既定) なら internal が既定で、2026 (<c>#language slang 2026</c>) なら public が既定である。
-    /// <c>module</c> の宣言も可視性の修飾子も無いファイルは、古い書き方のモジュールとして、すべてを public とみなす (slangc 2026.19 で確かめた)。
-    /// </para>
-    /// <para>
-    /// 見るのは、解析するファイル (<c>implementing</c> と <c>__include</c> の無いもの) が使う、取り込んだモジュールのファイルの宣言である。
-    /// 取り込んだモジュールを <c>__include</c> と <c>implementing</c> で分けて書いていれば、その各部分のファイルの宣言も見る。
-    /// 同じ名前の宣言がほかで public か、解析するファイルにあれば見ない。
-    /// </para>
+    /// トップレベルの既定は <c>internal</c>。
+    /// 公開構造体のメンバーは 2025 で <c>internal</c>、2026 で <c>public</c>。
+    /// モジュール宣言と可視性修飾子がない旧形式では公開とみなす。
+    /// 取り込んだ分割モジュールも調べ、同名の公開宣言や解析対象ファイルの宣言があれば除外する。
     /// </remarks>
     private static void AnalyzeModules(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
     {
@@ -350,9 +340,7 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 解析するファイルの宣言に書いた可視性を検査する (SG0402)。
-    /// </summary>
+    /// <summary>解析するファイルの宣言に書いた可視性を検査する (SG0402)。</summary>
     /// <remarks>
     /// <list type="bullet">
     /// <item>関数の外の宣言の <c>private</c> (E30603。private は型のメンバーにだけ書ける)</item>
@@ -601,9 +589,7 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
         return i < tokens.Length && tokens[i].Kind == ShaderSyntaxKind.IdentifierToken ? tokens[i].Text : null;
     }
 
-    /// <summary>
-    /// 宣言のキーワードの前に書いた可視性 (public・internal・private)。書いていなければ空文字列、前の語を引けなければ <see langword="null"/>。
-    /// </summary>
+    /// <summary>宣言のキーワードの前に書いた可視性 (public・internal・private)。書いていなければ空文字列、前の語を引けなければ <see langword="null"/>。</summary>
     /// <remarks>
     /// 構造体と列挙型の宣言は修飾子を持たないので、キーワードの前の語を、前の宣言の終わり (; { }) まで見る
     /// (属性 [ … ] と、修飾子の引数 ( … ) は越える。dyn・export などのほかの修飾子も越える)。
@@ -648,7 +634,7 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>
-    /// 型の extension (読み飛ばした宣言) の中の、private のメソッドの名前 (<c>extension S { private int f() { … } }</c> の f)。
+    /// 型の extension (解析を省略した宣言) の中の、private のメソッドの名前 (<c>extension S { private int f() { … } }</c> の f)。
     /// </summary>
     private static IEnumerable<string> ExtensionPrivates(CompilationUnitSyntax root, string type)
     {

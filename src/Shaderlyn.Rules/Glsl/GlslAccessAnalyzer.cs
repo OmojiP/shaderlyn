@@ -12,23 +12,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 書き込めない値への書き込み (GL0309) と、writeonly の値の読み取り (GL0310) を検査する。
-/// glslang 16.6.0 の ParseContextBase.cpp / ParseHelper.cpp の <c>lValueErrorCheck</c> と <c>rValueErrorCheck</c> を移したもの。
-/// </summary>
+/// <summary>GLSL で書き込めない値への書き込みと、<c>writeonly</c> の値の読み取りを検査する。</summary>
 /// <remarks>
-/// <para>
-/// 書き込みは、代入の左辺、<c>++</c> / <c>--</c>、利用者の関数の out / inout の仮引数と <c>modf</c> / <c>frexp</c> の第 2 引数に渡す実引数を見る。
-/// 書き込む先のもとの変数 (添字・メンバー・成分の選び出しを外したもの) が、const の変数と仮引数、uniform、ステージの入力、
-/// readonly の buffer、shaderRecordEXT の buffer なら報告する。変数でない値 (演算の結果、関数の戻り値など) も報告する。
-/// テッセレーションの制御シェーダーの、頂点ごとの出力の配列を <c>gl_InvocationID</c> でない添字で引いて書き込むものも報告する。
-/// </para>
-/// <para>
-/// 読み取りは、writeonly の buffer のブロック (かそのメンバー) を、演算子の項・代入の右辺・初期化子・<c>?:</c>・値の作成の実引数に使うものを見る (glslang が検査する所と同じ)。
-/// </para>
-/// <para>
-/// <c>gl_</c> の組み込みの変数と、もとの変数を言い切れない式 (バッファの参照を通るかもしれないもの) は見ない。
-/// </para>
+/// glslang 16.6.0 の <c>lValueErrorCheck</c> と <c>rValueErrorCheck</c> に基づく。読み取りは glslang が検査する式の位置に限る。
+/// 書き込み先は添字・メンバー・スウィズルの元の変数で判定する。組み込み変数と元の変数を特定できない式は検査対象から除く。
 /// </remarks>
 internal sealed class GlslAccessAnalyzer : SemanticRuleAnalyzer
 {

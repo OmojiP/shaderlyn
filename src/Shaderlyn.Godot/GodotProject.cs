@@ -5,9 +5,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Godot;
 
-/// <summary>
-/// Godot のプロジェクト (<c>project.godot</c> のあるフォルダー) を探して、その設定を読む。
-/// </summary>
+/// <summary>Godot のプロジェクト (<c>project.godot</c> のあるフォルダー) を探して、その設定を読む。</summary>
 /// <remarks>
 /// <para>
 /// プロジェクトのフォルダーは <c>res://</c> の根であり、<c>#include "res://..."</c> はそこから探す。
@@ -133,9 +131,7 @@ internal static class GodotProject
     }
 }
 
-/// <summary>
-/// <c>#include "res://..."</c> を、プロジェクトのフォルダー (<see cref="GodotProject"/>) から解決する。
-/// </summary>
+/// <summary><c>#include "res://..."</c> を、プロジェクトのフォルダー (<see cref="GodotProject"/>) から解決する。</summary>
 /// <remarks>
 /// <c>res://</c> で始まらないパスは、後に続く解決器 (取り込むファイルからの相対) に任せる。
 /// 読んでよい範囲 (<see cref="IncludeBoundary"/>) は、後に続く解決器と同じものを使う。

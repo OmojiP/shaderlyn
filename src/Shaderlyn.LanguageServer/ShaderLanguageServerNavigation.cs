@@ -6,14 +6,8 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// 名前をたどる操作への応答。
-/// </summary>
-/// <remarks>
-/// 補完・呼び出しの案内・参照の一覧・名前の変更は、
-/// どれも「カーソルの下の名前は何か」を起点にする。
-/// 起点の取り出しを 1 か所に置き、応答の組み立てだけをそれぞれで書く。
-/// </remarks>
+/// <summary>名前をたどる操作への応答。</summary>
+/// <remarks>補完・呼び出しの案内・参照の一覧・名前の変更は、どれも「カーソルの下の名前は何か」を起点にする。起点の取り出しを 1 か所に置き、応答の組み立てだけをそれぞれで書く。</remarks>
 public sealed partial class ShaderLanguageServer
 {
     /// <summary>その位置で書ける名前を返す。</summary>
@@ -199,18 +193,12 @@ public sealed partial class ShaderLanguageServer
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// カーソルの下の名前を書き換える編集を返す。
-    /// </summary>
+    /// <summary>カーソルの下の名前を書き換える編集を返す。</summary>
     /// <param name="message">受け取った要求。</param>
     /// <param name="request">文書とモデル。文書が開かれていなければ <see langword="null"/>。</param>
     /// <param name="cancellationToken">中断の合図。</param>
     /// <returns>応答を書き終えるまでの待ち。</returns>
-    /// <remarks>
-    /// <b>書き換えるのはこのファイルの中だけである。</b>
-    /// 取り込んだヘッダの名前まで書き換えると、
-    /// このファイルからは見えない場所を壊す。
-    /// </remarks>
+    /// <remarks>書き換えるのはこのファイルの中だけである。取り込んだヘッダの名前まで書き換えると、このファイルからは見えない場所を壊す。</remarks>
     private async Task OnRenameAsync(JsonElement message, ModelRequest? request, CancellationToken cancellationToken)
     {
         ImmutableArray<TextSpan> spans = [];

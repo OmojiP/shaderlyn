@@ -3,18 +3,16 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Profiles;
 
-/// <summary>
-/// Built-in レンダーパイプラインの知識。
-/// </summary>
+/// <summary>Built-in レンダーパイプラインの知識。</summary>
 /// <remarks>
 /// <para>
-/// <b>意図的に空である。</b>
+/// 意図的に空である。
 /// Built-in には SRP Batcher が無く、定数バッファの命名規約も存在しない。
 /// 「非推奨の API」も、Built-in においては <c>UnityObjectToClipPos</c> などが正規の書き方である。
 /// </para>
 /// <para>
 /// それでもクラスとして存在させているのは、
-/// <b>差し替え点が実在することを保証するため</b>である。
+/// 差し替え点が実在することを保証するためである。
 /// 「今は URP だけ」という理由で URP の知識をルールへ直接書き込むと、
 /// 後から他のパイプラインに対応する際に、どこがパイプライン依存だったのかを
 /// 全ルールから掘り起こすことになる。
@@ -37,19 +35,14 @@ internal sealed class BuiltInPipelineProfile : IRenderPipelineProfile
         ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal);
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// 固有のルールを 1 つも持たないため、当てはまるかどうかを判定する意味が無い。
-    /// 常に <see langword="true"/> を返しても、有効になるルールは存在しない。
-    /// </remarks>
+    /// <remarks>固有のルールを 1 つも持たないため、当てはまるかどうかを判定する意味が無い。常に <see langword="true"/> を返しても、有効になるルールは存在しない。</remarks>
     public bool AppliesTo(ShaderCompilation compilation) => true;
 }
 
-/// <summary>
-/// High Definition Render Pipeline (HDRP) の知識。
-/// </summary>
+/// <summary>High Definition Render Pipeline (HDRP) の知識。</summary>
 /// <remarks>
 /// <para>
-/// <b>定数バッファの名前のみを収録した最小限の実装である。</b>
+/// 定数バッファの名前のみを収録した最小限の実装である。
 /// HDRP のシェーダーは <c>ShaderGraph</c> から生成されるものが大半で、
 /// 手書きのシェーダーに対する検査の需要が URP ほど明確でない。
 /// </para>

@@ -5,12 +5,10 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// GLSL の古い組み込み関数 (<c>texture2D</c>・<c>textureCube</c> など) の呼び出しを報告する。
-/// </summary>
+/// <summary>GLSL の古い組み込み関数 (<c>texture2D</c>・<c>textureCube</c> など) の呼び出しを報告する。</summary>
 /// <remarks>
 /// <para>
-/// <b>GLSL だけに当てる例である。</b> <see cref="Languages"/> を <see cref="ShaderLanguages.Glsl"/> にすると、
+/// GLSL だけに当てる例である。 <see cref="Languages"/> を <see cref="ShaderLanguages.Glsl"/> にすると、
 /// <c>.vert</c>・<c>.frag</c> などの GLSL のファイルだけが渡ってくる。HLSL のファイルには当たらない。
 /// </para>
 /// <para>

@@ -6,26 +6,11 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Analysis;
 
-/// <summary>
-/// アナライザ群を構文木に適用し、診断を収集する実行エンジン。
-/// </summary>
+/// <summary>アナライザ群を構文木に適用し、診断を収集する実行エンジン。</summary>
 /// <remarks>
-/// <para>
-/// <b>設計の中心は「ルールが何個増えても構文木の走査は 1 回のまま」という点である。</b>
-/// 各アナライザは関心のあるノード型を申告し、ドライバは
-/// 「ノードの具象型 → 発火すべきアクション列」の対応表を作る。
-/// 走査中は各ノードにつき辞書を 1 回引くだけで、アナライザの数に比例した処理は発生しない。
-/// </para>
-/// <para>
-/// 対応表は具象型を初めて見た時点で構築して <see cref="_dispatchCache"/> に載せる。
-/// 基底型での登録 (例: すべての式ノードに反応する) を許すため、
-/// 登録型が具象型に代入可能かを <see cref="Type.IsAssignableFrom(Type)"/> で判定する必要があるが、
-/// この判定は型ごとに 1 回だけで済む。
-/// </para>
-/// <para>
-/// ドライバは生成後は不変であり、複数ファイルを並列に解析する用途でも共有できる。
-/// そのためキャッシュには <see cref="ConcurrentDictionary{TKey,TValue}"/> を使っている。
-/// </para>
+/// 構文木は一度だけ走査する。
+/// 基底型への登録も解決したアクション列をノードの具象型ごとにキャッシュする。
+/// ドライバは複数ファイルの並列解析で共有するため、並行アクセス可能な辞書を使用する。
 /// </remarks>
 internal sealed class AnalyzerDriver
 {
@@ -38,9 +23,7 @@ internal sealed class AnalyzerDriver
     /// <summary>ノードの具象型から、発火すべきアクション列への対応表。</summary>
     private readonly ConcurrentDictionary<Type, ImmutableArray<NodeActionRegistration>> _dispatchCache = new();
 
-    /// <summary>
-    /// アナライザ群を登録してドライバを生成する。
-    /// </summary>
+    /// <summary>アナライザ群を登録してドライバを生成する。</summary>
     /// <param name="analyzers">実行するアナライザ。</param>
     /// <param name="options">実行時設定。省略時は既定値を使う。</param>
     /// <remarks>
@@ -87,21 +70,14 @@ internal sealed class AnalyzerDriver
         _unitStartActions = [.. unitStartActions];
     }
 
-    /// <summary>
-    /// 設定によって有効と判定され、実際に実行されるアナライザ。
-    /// </summary>
+    /// <summary>設定によって有効と判定され、実際に実行されるアナライザ。</summary>
     public ImmutableArray<DiagnosticAnalyzer> Analyzers { get; }
 
-    /// <summary>
-    /// 1 ファイルを解析し、診断を返す。
-    /// </summary>
+    /// <summary>1 ファイルを解析し、診断を返す。</summary>
     /// <param name="unit">解析対象のファイルと構文木。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>ソースコード上の出現順に整列した診断。字句・構文解析段階の診断も含む。</returns>
-    /// <remarks>
-    /// 実行順序は「ファイル全体アクション → 構文木の走査 → 走査完了アクション」である。
-    /// 結果は最後に位置で整列されるため、この順序が出力順に影響することはない。
-    /// </remarks>
+    /// <remarks>実行順序は「ファイル全体アクション → 構文木の走査 → 走査完了アクション」である。結果は最後に位置で整列されるため、この順序が出力順に影響することはない。</remarks>
     public ImmutableArray<Diagnostic> Analyze(AnalysisTarget unit, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(unit);
@@ -146,14 +122,12 @@ internal sealed class AnalyzerDriver
         return ApplySuppressions(sink.ToSortedArray());
     }
 
-    /// <summary>
-    /// 抑制コメントで抑制するよう指示された診断を取り除く。
-    /// </summary>
+    /// <summary>抑制コメントで抑制するよう指示された診断を取り除く。</summary>
     /// <param name="diagnostics">取り除く前の診断。</param>
     /// <returns>抑制されなかった診断。</returns>
     /// <remarks>
     /// <para>
-    /// 判定は<b>診断が指しているファイル</b>に対して行う。
+    /// 判定は診断が指しているファイルに対して行う。
     /// 診断の位置情報はソーステキストそのものを保持しているため、
     /// include されたファイルの中の指摘も、そのファイルに書かれた抑制コメントで抑制できる。
     /// </para>
@@ -186,13 +160,11 @@ internal sealed class AnalyzerDriver
         return kept.Count == diagnostics.Length ? diagnostics : kept.ToImmutable();
     }
 
-    /// <summary>
-    /// 構文木を 1 回だけ走査し、各ノードに対応するアクションを発火させる。
-    /// </summary>
+    /// <summary>構文木を 1 回だけ走査し、各ノードに対応するアクションを発火させる。</summary>
     /// <param name="unit">解析対象。</param>
     /// <param name="perUnitNodeActions">このファイルにのみ有効なノードアクション。</param>
     /// <param name="sink">診断の受け皿。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     private void WalkTree(
         AnalysisTarget unit,
         List<NodeActionRegistration> perUnitNodeActions,
@@ -225,9 +197,7 @@ internal sealed class AnalyzerDriver
         }
     }
 
-    /// <summary>
-    /// 指定した具象ノード型で発火すべきグローバル登録の一覧を、キャッシュ経由で取得する。
-    /// </summary>
+    /// <summary>指定した具象ノード型で発火すべきグローバル登録の一覧を、キャッシュ経由で取得する。</summary>
     /// <param name="nodeType">ノードの具象型。</param>
     /// <returns>発火すべき登録の配列。該当が無ければ空配列。</returns>
     private ImmutableArray<NodeActionRegistration> GetGlobalActionsFor(Type nodeType)
@@ -236,9 +206,7 @@ internal sealed class AnalyzerDriver
             static (type, actions) => [.. actions.Where(a => a.NodeType.IsAssignableFrom(type))],
             _nodeActions);
 
-    /// <summary>
-    /// アナライザのコードを例外から保護しつつ実行する。
-    /// </summary>
+    /// <summary>アナライザのコードを例外から保護しつつ実行する。</summary>
     /// <param name="owner">実行するアナライザ。例外時の原因表示に使う。</param>
     /// <param name="sink">診断の受け皿。</param>
     /// <param name="unit">解析対象。例外を報告する位置の算出に使う。</param>

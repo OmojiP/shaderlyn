@@ -7,9 +7,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// WGSL の関数の再帰の呼び出しを検査する (WG0332)。
-/// </summary>
+/// <summary>WGSL の関数の再帰の呼び出しを検査する (WG0332)。</summary>
 /// <remarks>
 /// 関数が、直接 (<c>f</c> の中で <c>f()</c>) か、別の関数を通して (<c>f</c> → <c>g</c> → <c>f</c>) 自分自身を呼べば誤りである
 /// (naga 30 の「declaration of `f` is recursive」と「is cyclic」)。輪に入る関数ごとに、関数の名前の位置で報告する。

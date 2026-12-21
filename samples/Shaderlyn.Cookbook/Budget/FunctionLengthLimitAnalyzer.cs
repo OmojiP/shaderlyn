@@ -5,17 +5,15 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 関数の長さを制限する。
-/// </summary>
+/// <summary>関数の長さを制限する。</summary>
 /// <remarks>
 /// <para>
-/// <b>自分で書いた文だけを数える。</b>
+/// 自分で書いた文だけを数える。
 /// マクロが展開した文まで数えると、
 /// ヘッダのマクロを 1 行書いただけの関数が長い関数として報告される。
 /// </para>
 /// <para>
-/// <b>構成ごとに数える。</b>
+/// 構成ごとに数える。
 /// <c>#ifdef _A</c> と <c>#else</c> の文は、両方の分岐を並べた木には並んでいるが、同時には存在しない。
 /// 木の文をそのまま数えると、どの構成でも起きない長さを報告する
 /// (<see cref="Semantics.ShaderCompilation.TryEnumerateConfigurations"/>)。

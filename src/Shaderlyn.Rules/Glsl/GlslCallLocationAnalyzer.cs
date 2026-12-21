@@ -11,24 +11,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 呼べる場所の決まった組み込み関数を、その場所で検査する (GL0305)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>checkLocation</c> を移したもの。
-/// </summary>
+/// <summary>GLSL のバリア、インターロック、サンプラーの値の生成を記述できる位置を検査する (GL0305)。</summary>
 /// <remarks>
-/// <para>
-/// テッセレーションの制御シェーダーの <c>barrier()</c> と、<c>beginInvocationInterlockARB()</c> / <c>endInvocationInterlockARB()</c> は、
-/// main の中で、流れを分ける文 (glslang の controlFlowNestingLevel が増える所) の外に、<c>return;</c> より前に書く。
-/// interlock の 2 つは、ファイルの中でそれぞれ 1 回だけ、begin を end より前に呼ぶ。
-/// </para>
-/// <para>
-/// 流れを分ける文は、if の枝、while・do・for の全体 (条件を含む)、switch の本体、<c>?:</c> の 2 つの枝。
-/// if と switch の条件、<c>?:</c> の条件は含まない。glslang の文法の動作 (glslang.y) に合わせている。
-/// </para>
-/// <para>
-/// テクスチャとサンプラーから作るサンプラーの値 (<c>sampler2D(t, s)</c>) は、使う場所 (組み込み関数の実引数など) に直接書く。
-/// 利用者の関数の実引数、<c>?:</c> の枝、カンマの演算子の項には書けない (glslang の <c>samplerConstructorLocationCheck</c>)。
-/// </para>
+/// glslang 16.6.0 の <c>checkLocation</c> と <c>samplerConstructorLocationCheck</c> に基づく。
+/// 制御フローの内側にはループの条件を含むが、<c>if</c>・<c>switch</c>・三項演算子の条件は含めない。
 /// </remarks>
 internal sealed class GlslCallLocationAnalyzer : SemanticRuleAnalyzer
 {

@@ -38,8 +38,6 @@ public sealed class BlockStatementSyntax(
 }
 
 /// <summary>式を評価するだけの文。</summary>
-/// <param name="expression">式。</param>
-/// <param name="semicolonToken">終端のセミコロン。</param>
 public sealed class ExpressionStatementSyntax(
     ExpressionSyntax expression,
     ShaderSyntaxToken semicolonToken) : StatementSyntax
@@ -494,7 +492,6 @@ public sealed class JumpStatementSyntax(
 }
 
 /// <summary>セミコロンだけの空文。</summary>
-/// <param name="semicolonToken">セミコロン。</param>
 public sealed class EmptyStatementSyntax(ShaderSyntaxToken semicolonToken) : StatementSyntax
 {
     /// <summary>セミコロン。</summary>
@@ -508,10 +505,10 @@ public sealed class EmptyStatementSyntax(ShaderSyntaxToken semicolonToken) : Sta
 }
 
 /// <summary>解釈できなかった文。</summary>
-/// <param name="tokens">読み飛ばしたトークン。</param>
+/// <param name="tokens">解析を省略したトークン。</param>
 public sealed class IncompleteStatementSyntax(ImmutableArray<ShaderSyntaxToken> tokens) : StatementSyntax
 {
-    /// <summary>読み飛ばしたトークン。</summary>
+    /// <summary>解析を省略したトークン。</summary>
     public ImmutableArray<ShaderSyntaxToken> Tokens { get; } = tokens;
 
     /// <inheritdoc/>

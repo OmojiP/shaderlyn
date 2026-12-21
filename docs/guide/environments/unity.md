@@ -13,6 +13,8 @@ ShaderLab (`.shader`) とコンピュートシェーダー (`.compute`) を、�
 - [Unity Editor の場所](#unity-editor-の場所)
 - [Library と Unity Editor が存在しないマシンで解析する](#library-と-unity-editor-が存在しないマシンで解析する)
 - [`#include` の解決](#include-の解決)
+- [ステージ・色空間・XR・API](#ステージ色空間xrapi)
+- [プラットフォームと設定のマクロ](#プラットフォームと設定のマクロ)
 - [レンダーパイプライン](#レンダーパイプライン)
 - [シェーダーのコンパイラ](#シェーダーのコンパイラ)
 - [Unity だけのルール](#unity-だけのルール)
@@ -150,9 +152,69 @@ shaderlyn Assets --unity-project . --include-path ../SharedShaderLibrary
 
 Unity では `#pragma once` が無効です (2022.3 / 6.3 / 6.6 で確認した)。Shaderlyn も Unity の環境では有効にせず、書いてあれば [UN0101](../../rules/UN0101.md) で伝えます。
 
+## ステージ・色空間・XR・API
+
+Unity はコードブロックをステージ（頂点・フラグメント・レイトレーシングなど）ごとにコンパイルし、そのステージの `SHADER_STAGE_*` だけを定義します。
+Shaderlyn も `#ifdef SHADER_STAGE_FRAGMENT` の両方の分岐を検査し、`multi_compile_fragment` などのシンボルはそのステージでだけ有効にします。
+色空間がガンマのときの `UNITY_COLORSPACE_GAMMA` と、XR の `STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON` も、両方の分岐を検査します。
+プロジェクトのグラフィックス API が 2 つ以上ある場合は、`SHADER_API_*` の分岐も API ごとに検査します。
+`UNITY_COMPILER_DXC` は、DXC でコンパイルされる構成で定義します ([シェーダーのコンパイラ](#シェーダーのコンパイラ))。
+`--define` で `SHADER_API_VULKAN` や `UNITY_PLATFORM_ANDROID`・`SHADER_API_MOBILE` などを定義した場合は、その API やプラットフォームの組だけを解析します。
+詳しくは [条件付きコンパイル](../conditional-compilation.md#31-条件式を解析する) を参照してください。
+
+## プラットフォームと設定のマクロ
+
+Unity は、プラットフォーム・グラフィックス API・プロジェクトの設定によって、シェーダーに定義するマクロを変えます。
+Shaderlyn は、解析するプラットフォーム (`unity: platforms`、既定はすべて) と API の組ごとに、次のマクロを定義します。
+組が 2 つ以上ある場合は、どの組の分岐も検査します。
+
+```yaml
+unity:
+  platforms: [windows, android, ios]
+  graphics-apis:
+    android: [vulkan]     # 書かなければプロジェクトの設定、それも存在しなければ Unity の既定
+```
+
+| マクロ | 定義される組 |
+| --- | --- |
+| `SHADER_API_D3D11` (DX11・DX12)・`SHADER_API_VULKAN`・`SHADER_API_METAL`・`SHADER_API_GLCORE`・`SHADER_API_GLES3` | API ごと。Unity 6.6 の DX12 は `SHADER_API_DX12` も |
+| `SHADER_API_DESKTOP` / `SHADER_API_MOBILE` | Windows・macOS / Android・iOS |
+| `UNITY_PLATFORM_WINDOWS` / `UNITY_PLATFORM_OSX` / `UNITY_PLATFORM_ANDROID` / `UNITY_PLATFORM_IOS` | プラットフォームごと |
+| `SHADER_API_GLES30` | Android の GLES3 |
+| `UNITY_NO_CUBEMAP_ARRAY` | Android |
+| `UNITY_FRAMEBUFFER_FETCH_AVAILABLE` | Metal と、Android の GLES3 |
+| `UNITY_NEEDS_RENDERPASS_FBFETCH_FALLBACK` | macOS の Metal |
+| `UNITY_PLATFORM_SUPPORTS_DEPTH_FETCH` | Metal 以外 (Unity 6 から) |
+| `UNITY_NO_RGBM` | モバイル |
+| `UNITY_ENABLE_REFLECTION_BUFFERS` | すべて |
+
+設定によって変わるマクロは次のとおりです。
+
+| 設定 | マクロ |
+| --- | --- |
+| ライトマップの符号化 (Player Settings) | Low: モバイルは `UNITY_LIGHTMAP_DLDR_ENCODING`、デスクトップは `UNITY_LIGHTMAP_RGBM_ENCODING`。Normal: `UNITY_LIGHTMAP_RGBM_ENCODING`。High: `UNITY_LIGHTMAP_FULL_HDR` |
+| 法線マップの符号化 (モバイルだけ) | XYZ: `UNITY_NO_DXT5nm`。DXT5nm: `UNITY_ASTC_NORMALMAP_ENCODING` |
+| Vulkan の pretransform | Android の Vulkan で `UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION` |
+| tier の Standard シェーダーの品質 | Low / Medium / High: `UNITY_PBS_USE_BRDF3` / `UNITY_PBS_USE_BRDF2` / `UNITY_PBS_USE_BRDF1` (2022.3 の Android の Low は `UNITY_NO_FULL_STANDARD_SHADER` も) |
+| tier の機能 | カスケードシャドウが無効: `UNITY_NO_SCREENSPACE_SHADOWS`。反射プローブのボックス投影・合成: `UNITY_SPECCUBE_BOX_PROJECTION`・`UNITY_SPECCUBE_BLENDING`。詳細の法線マップ: `UNITY_ENABLE_DETAIL_NORMALMAP`。ライトプローブプロキシボリューム: `UNITY_LIGHT_PROBE_PROXY_VOLUME`。半透明の影のディザ: `UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS` |
+
+- 設定はプロジェクトの `ProjectSettings.asset` と `GraphicsSettings.asset` から読み込みます。書かれていない設定は Unity の既定にします。
+  デスクトップはライトマップが High、tier はどれも機能がすべて有効で品質が High です。
+  モバイルはライトマップが Low、法線マップが XYZ、tier は機能がすべて無効で、品質は tier 1 が Low、tier 2・3 が Medium です
+- tier によって値が変わるマクロ (モバイルの BRDF の品質など) は、どの tier の分岐も検査します。
+  BRDF の品質以外のマクロは、tier の設定にない組み合わせ (tier 1 の品質と tier 2 の機能など) も検査します。
+  別の tier の設定でも誤りがないかを確認できますが、tier の設定どうしの関係を前提にしたコードでは誤検出になることがあります
+- XR の方式 (`STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON`) は、Windows・macOS・Android の構成でだけ有効にします。
+  Unity 6.3 で XR を有効にしてビルドすると、Windows と macOS では XR の構成が作られ、iOS (ARKit) では作られませんでした
+- 読み込んだプラットフォームと設定は `--env` に表示されます
+- WebGL・WebGPU・Linux・visionOS と家庭用ゲーム機は、まだ解析するプラットフォームに選べません。Android の XR のマルチビューは、Unity での測定がまだです
+- この対応は、ShaderProbePack で 2022.3・2023.2・6.3・6.4・6.5・6.6 を測定して確認しています。
+  2022.3〜6.4 のエディターは、ライトマップの符号化に作業中のプラットフォームの設定を使用しました。
+  ビルドでは対象のプラットフォームに切り替えてコンパイルするので、Shaderlyn はプラットフォームごとの設定を使用します
+
 ## レンダーパイプライン
 
-既定は `urp` で、`urp` / `brp` / `hdrp` から選べます。
+既定は `urp` で、`urp` / `brp` / `hdrp` から選べます。指定しない場合でも、プロジェクトの `Packages/manifest.json` に HDRP があり URP が存在しなければ `hdrp` にします。
 
 対応の度合いはパイプラインで違います。
 
@@ -188,11 +250,23 @@ Unity の DXC は `sampler2D` / `tex2D` を受け付けます。Shaderlyn の判
 | `UNITY_DEVICE_SUPPORTS_INLINE_RAY_TRACING` が有効な構成 | FXC | DXC | DXC | DXC |
 | `UNITY_DEVICE_SUPPORTS_WAVE_*` が有効な構成 | コンピュートシェーダーだけ DXC | 同左 | 同左 | 同左 |
 | Shader Compiler Backend を DXC | ― | ― | ― | その API は DXC (`never_use_dxc` が優先される) |
+| `#pragma raytracing` のパス | DXC | DXC | DXC | DXC |
+| GLES3 | いつも FXC | DX12・Vulkan・Metal と同じ (`use_dxc gles3` も有効) | 同左 | `use_dxc` で DXC。DXC が必要な `require` とキーワードの構成はコンパイルされない |
+| OpenGL Core | いつも FXC | 同左 | 同左 | FXC。DXC が必要な `require` とキーワードの構成はコンパイルされない |
 
 - Unity のバージョン・対象の API・Shader Compiler Backend は、`--unity-project` のプロジェクトから取得します。設定ファイルで上書きできます
   ([設定](../configuration.md#unity))。読み込んだ内容は `--env` に表示されます
 - バージョンが不明なときは、どのバージョンの結果も並べます。バージョンで変わる指摘 (UN0201 / UN0203 の一部と UN0202) は出しません
 - DXC でコンパイルされるパスは DX11 では使用できません。使用できない API でのエラーは利用者に表示されないので、そこでは構文を報告しません
+- レイトレーシングのパスは、`never_use_dxc` を書いても DXC でコンパイルされ、Vulkan と Metal ではコンパイルされません (6.3 と 6.6 で確認)。
+  DX12 でだけ使用できるものとして扱います
+- `#pragma only_renderers` / `exclude_renderers` で外した API では、そのパスはコンパイルされないので、使用できないものとして扱います。
+  名前などの扱いは次のとおりです (2022.3〜6.6 で確認)
+  - `d3d11` は DX11 と DX12 を指します。`dx12` は 6.6 から DX12 だけを指し、6.5 以前は認識されません。`d3d12` はどのバージョンでも認識されません
+  - Unity が認識しない名前だけを書いた `only_renderers` は無視されます
+  - `only_renderers` を複数行書いた場合は最後の行が、`exclude_renderers` はすべての行が有効になります
+  - include ファイルの中の指定は、2022.3 では `#include` で取り込んだ場合も、2023.2 以降は `#include_with_pragmas` で取り込んだ場合だけ有効になります
+- DXC でコンパイルされる構成では `UNITY_COMPILER_DXC` を定義します。同じ構成が DXC と FXC の両方でコンパイルされる場合 (6.6 で DX12 だけを DXC にしたプロジェクトなど) は、両方の分岐を検査します
 - この判定は、ShaderProbePack で実測した 2022.3〜6.6 (10 プロジェクト、DX11 / DX12 / Vulkan) の 5980 の組み合わせと一致することを確認しています
 
 ## Unity だけのルール
@@ -200,7 +274,7 @@ Unity の DXC は `sampler2D` / `tex2D` を受け付けます。Shaderlyn の判
 ShaderLab のルール (`SL`)、Unity のルール (`UN`)、URP のルール (`URP`) は、Unity の環境でだけ報告します ([ルールの一覧](../../rules/README.md))。
 宣言されていないシンボル ([CF0201](../../rules/CF0201.md)) は、下線で始まる大文字の名前 (`_NORMALMAP`) を報告します。
 
-構成の軸は `#pragma multi_compile` / `shader_feature` / `dynamic_branch` から、エントリポイントは `#pragma vertex` / `fragment` / `kernel` などから取得します。
+構成を切り替えるシンボルは `#pragma multi_compile` / `shader_feature` / `dynamic_branch` から、エントリポイントは `#pragma vertex` / `fragment` / `kernel` などから取得します。
 設定ファイルの `symbols:` と `units:` は使用しません。
 
 ## 設定ファイルの例

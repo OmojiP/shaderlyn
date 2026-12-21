@@ -19,22 +19,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Semantics;
 
-/// <summary>
-/// 1 つの <c>.shader</c> について、ShaderLab と埋め込み HLSL を突き合わせた解析結果。
-/// </summary>
+/// <summary>プログラムの宣言や型を保持し、ShaderLab のプロパティと埋め込みコードの変数を関連付けるセマンティックモデル。</summary>
 /// <remarks>
-/// <para>
-/// <b>この型が M3 の中心である。</b>
-/// ShaderLab の <c>Properties</c> と HLSL の uniform は別の言語で別々に書かれており、
-/// 対応が取れているかは人間がレビューで見るしかなかった。
-/// 両者を 1 つのモデルに載せることで、その対応をルールとして書けるようにする。
-/// </para>
-/// <para>
-/// <b>構築は失敗しない。</b>
-/// 構文エラーがあっても、include が解決できなくても、
-/// 分かった範囲のモデルを作って返す。何が分からなかったかは
-/// <see cref="HasCompleteDependencies"/> と <see cref="UnresolvedIncludes"/> で判別できる。
-/// </para>
+/// 構文エラーや未解決の取り込みがあっても判明した範囲を保持する。
+/// <see cref="HasCompleteDependencies"/> と <see cref="UnresolvedIncludes"/> で解析範囲を確認できる。
 /// </remarks>
 public sealed partial class ShaderCompilation
 {
@@ -67,7 +55,7 @@ public sealed partial class ShaderCompilation
     /// <param name="first">その先頭のトークン。</param>
     /// <returns>鍵。</returns>
     /// <remarks>
-    /// <b>位置だけでは、同じマクロの展開から作られた多重定義を見分けられない。</b>
+    /// 位置だけでは、同じマクロの展開から作られた多重定義を見分けられない。
     /// 展開で生まれたトークンは呼び出し位置を持つので、
     /// <c>DEFINE_FOR_ALL(DEFINE_MIN)</c> が作る <c>min2(float2x2, …)</c> と <c>min2(float3x2, …)</c> は同じ位置になる。
     /// 位置だけで 1 つにまとめると最初の多重定義しか残らず、ほかの多重定義を呼ぶ正しい呼び出しを
@@ -75,6 +63,30 @@ public sealed partial class ShaderCompilation
     /// </remarks>
     private static (SourceText Source, int Start, string Shape) FunctionKey(FunctionDeclarationSyntax function, ShaderSyntaxToken first)
         => (first.Source, first.Span.Start, function.Name + "(" + string.Join(",", function.ParameterList.Select(p => p.Type.OverloadShape + new string('#', p.ArrayDimensions))) + ")");
+
+    /// <summary>関数の宣言ごとの鍵 (<see cref="FunctionKey"/>)。</summary>
+    /// <remarks>
+    /// 呼び出しごとに候補の宣言を絞る (<see cref="GetFunctionDeclarations(string, AnalyzedProgram)"/>) ときに、
+    /// 候補ごとに仮引数の型の文字列を作り直していた。1 つのファイルのルールは順に実行するので、ロックは必要ない。
+    /// </remarks>
+    private Dictionary<FunctionDeclarationSyntax, (SourceText Source, int Start, string Shape)>? _functionKeys;
+
+    /// <summary>関数の宣言の鍵を、覚えておいたものから返す (<see cref="FunctionKey"/>)。</summary>
+    /// <param name="function">関数の宣言。</param>
+    /// <param name="first">その先頭のトークン。</param>
+    /// <returns>鍵。</returns>
+    private (SourceText Source, int Start, string Shape) CachedFunctionKey(FunctionDeclarationSyntax function, ShaderSyntaxToken first)
+    {
+        _functionKeys ??= new(ReferenceEqualityComparer.Instance);
+
+        if (!_functionKeys.TryGetValue(function, out (SourceText Source, int Start, string Shape) key))
+        {
+            key = FunctionKey(function, first);
+            _functionKeys[function] = key;
+        }
+
+        return key;
+    }
 
     internal ShaderCompilation(
         SourceText text,
@@ -111,21 +123,14 @@ public sealed partial class ShaderCompilation
         _functionLikeMacroNames = BuildFunctionLikeMacroNames([.. programs, .. symbolVariants]);
     }
 
-    /// <summary>
-    /// シェーダーが自分で書いた HLSL のコードだけを残したテキスト。
-    /// </summary>
-    /// <remarks>
-    /// 元の <c>.shader</c> と同じ長さ・同じ行構成を持つ。
-    /// マクロ展開も include 解決もされていない、書かれたとおりのコードである。
-    /// </remarks>
+    /// <summary>シェーダーが自分で書いた HLSL のコードだけを残したテキスト。</summary>
+    /// <remarks>元の <c>.shader</c> と同じ長さ・同じ行構成を持つ。マクロ展開も include 解決もされていない、書かれたとおりのコードである。</remarks>
     public SourceText CodeText { get; }
 
-    /// <summary>
-    /// シェーダーが自分で書いた HLSL のコードを字句解析したトークン列。
-    /// </summary>
+    /// <summary>シェーダーが自分で書いた HLSL のコードを字句解析したトークン列。</summary>
     /// <remarks>
     /// <para>
-    /// <b>マクロ展開前のトークンである。</b>
+    /// マクロ展開前のトークンである。
     /// 「この識別子は使わない」という形のルールはこちらを見なければならない。
     /// <c>UNITY_MATRIX_MVP</c> のようなマクロは、展開後には名前が残らないためである。
     /// </para>
@@ -137,9 +142,7 @@ public sealed partial class ShaderCompilation
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> CodeTokens { get; }
 
-    /// <summary>
-    /// 利用者が書いて取り込んだヘッダ (<see cref="IsUserFile"/>) のコードを字句解析したトークン列。
-    /// </summary>
+    /// <summary>利用者が書いて取り込んだヘッダ (<see cref="IsUserFile"/>) のコードを字句解析したトークン列。</summary>
     /// <remarks>
     /// <para>
     /// <see cref="CodeTokens"/> と同じくマクロ展開前のトークンで、ヘッダのファイルを指す。
@@ -231,103 +234,35 @@ public sealed partial class ShaderCompilation
             : Analysis.ShaderLanguages.Hlsl;
 
     /// <summary>埋め込みコードブロックごとの解析結果。</summary>
-    /// <remarks>
-    /// 既定の構成 (どのシンボルも有効でない状態) のものだけを含む。
-    /// ブロックごとに 1 件を前提にしているルールが多く、
-    /// ここへシンボル構成を混ぜると同じ箇所を何度も報告することになる。
-    /// </remarks>
+    /// <remarks>既定の構成 (どのシンボルも有効でない状態) のものだけを含む。ブロックごとに 1 件を前提にしているルールが多く、ここへシンボル構成を混ぜると同じ箇所を何度も報告することになる。</remarks>
     public ImmutableArray<AnalyzedProgram> Programs { get; }
 
-    /// <summary>
-    /// シンボルを 1 つ有効にした構成での解析結果。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>シンボルは C# からも切り替えられる。</b>
-    /// 有効になっていない分岐のコードも「いつか通る」コードであり、
-    /// そこに書かれた宣言も構文の誤りも、見なければ見つからない。
-    /// </para>
-    /// <para>
-    /// ここに含まれる宣言は <see cref="Programs"/> のものと同じ索引に入っている。
-    /// 「宣言が見つからない」を根拠にするルールは、
-    /// シンボルで守られた宣言も見えている状態で判断する。
-    /// </para>
-    /// </remarks>
+    /// <summary>既定の構成とは別に展開したシンボル構成の解析結果。</summary>
+    /// <remarks>宣言は <see cref="Programs"/> と同じ索引に登録する。</remarks>
     public ImmutableArray<AnalyzedProgram> SymbolVariants { get; }
 
-    /// <summary>
-    /// 上限に達したために展開しなかったシンボル。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 何も伝えずに一部だけ調べると、調べていない箇所を「問題なし」と受け取られる。
-    /// この事実は報告しなければならない。
-    /// </para>
-    /// <para>
-    /// 1 つだけ有効にした構成を作らなかったシンボルである。
-    /// 組として同時に有効にする構成を作らなかったものは <see cref="UnexploredSymbolCombinations"/> に入る。
-    /// </para>
-    /// </remarks>
+    /// <summary>バリアントの上限により単独では展開しなかったシンボル。</summary>
+    /// <seealso cref="UnexploredSymbolCombinations"/>
     public ImmutableArray<string> UnexploredSymbols { get; }
 
-    /// <summary>
-    /// 上限に達したために展開しなかった、同時に有効にするシンボルの組。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>#ifdef _A</c> の中の <c>#ifdef _B</c> のように、組でしか通らない分岐のための構成である。
-    /// 組の中のシンボルは 1 つずつなら調べていることがあるので、<see cref="UnexploredSymbols"/> とは分けている。
-    /// 「<c>_A</c> を調べていない」と伝えると、読んでいる <c>_A</c> の分岐まで疑わせることになる。
-    /// </para>
-    /// <para>
-    /// 組の中はシンボルの名前順に並ぶ。組どうしの並びも決まっている。
-    /// 位置は、その組でしか通らない分岐を始めた指令を指す。
-    /// </para>
-    /// </remarks>
+    /// <summary>バリアントの上限により同時に有効にした構成を展開しなかったシンボルの組。</summary>
+    /// <remarks>組内はシンボルの名前順。位置はその組でのみ有効になる分岐の開始指令を指す。</remarks>
     public ImmutableArray<SymbolCombination> UnexploredSymbolCombinations { get; }
 
-    /// <summary>
-    /// どの構成でも解析されなかった非活性領域に現れた名前。
-    /// </summary>
+    /// <summary>解析していない非活性領域に出現した識別子。</summary>
     /// <remarks>
-    /// <para>
-    /// <c>SHADER_API_*</c> のような環境の条件は 1 通りにしか解かず、
-    /// 上限を超えたシンボルは展開しない。その裏側に書かれた宣言や参照は、どの木にも載らない。
-    /// 「見つからない」を根拠にする検査は、ここにある名前について判断を見送る。
-    /// </para>
-    /// <para>
-    /// シンボルの <c>#ifdef</c> の中は、そのシンボルのバリアントが解析しているので含まない。
-    /// 取り込んだヘッダの非活性領域は区別せず、すべて含む。
-    /// </para>
+    /// 入力ファイルではバリアントで解析済みの分岐を除外し、取り込み先ではすべての非活性領域を含める。
+    /// 宣言の不在を根拠にするルールでは、この集合に含まれる名前の判定を見送る。
     /// </remarks>
     public FrozenSet<string> UnanalyzedIdentifiers { get; }
 
-    /// <summary>
-    /// ノードがどのシンボルの組み合わせのもとで存在するかを引ける索引。
-    /// </summary>
-    /// <returns>出現条件の索引。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>呼ばれたときに組み立てる。</b>
-    /// 既定の構成とバリアントを突き合わせる費用は、条件を見るルールだけが負えばよい。
-    /// 一度組み立てたら使い回す。セマンティックモデルは作られたあと変わらない。
-    /// </para>
-    /// <para>
-    /// 条件を根拠に指摘を出すなら、
-    /// <see cref="Conditional.ConditionMap.IsComplete"/> も見ること。
-    /// 突き合わせられなかった箇所については、条件が分かっていない。
-    /// </para>
-    /// </remarks>
+    /// <summary>構文ノードの出現条件を保持する索引を、初回の参照時に構築して返す。</summary>
+    /// <remarks><see cref="Conditional.ConditionMap.IsComplete"/> が偽の場合、未照合の範囲の条件は不明。</remarks>
     public Conditional.ConditionMap GetConditionMap()
-        => _condition ??= Conditional.ConditionMapBuilder.Build(Programs, SymbolVariants);
+        => _condition ??= Conditional.ConditionMapBuilder.Build(Programs, SymbolVariants, IsUserInclude);
 
-    /// <summary>
-    /// <c>#include</c> に書かれていたパスと、解決できたファイルのパス。
-    /// </summary>
-    /// <remarks>
-    /// 解決の成否にかかわらず両方を含む。
-    /// どのパイプライン向けのシェーダーかを判定する根拠に使う。
-    /// </remarks>
+    /// <summary><c>#include</c> に書かれていたパスと、解決できたファイルのパス。</summary>
+    /// <remarks>解決の成否にかかわらず両方を含む。どのパイプライン向けのシェーダーかを判定する根拠に使う。</remarks>
     public ImmutableArray<string> AllIncludePaths { get; }
 
     /// <summary>解決できなかった include のパス。</summary>
@@ -341,18 +276,14 @@ public sealed partial class ShaderCompilation
     /// </summary>
     public ImmutableArray<Environments.ShaderCompilationUnit> NotCompiledUnits { get; init; } = [];
 
-    /// <summary>
-    /// 展開が <c>#error</c> に到達した構成。その構成はコンパイルできないので、宣言の有無を見る検査は考えない (<see cref="IsPossibleIn"/>)。
-    /// </summary>
+    /// <summary>展開が <c>#error</c> に到達した構成。その構成はコンパイルできないので、宣言の有無を見る検査は考えない (<see cref="IsPossibleIn"/>)。</summary>
     public ImmutableArray<ErrorConfiguration> ErrorConfigurations { get; init; } = [];
 
-    /// <summary>
-    /// <c>#error</c> に到達した構成を表す条件を返す。
-    /// </summary>
+    /// <summary><c>#error</c> に到達した構成を表す条件を返す。</summary>
     /// <param name="configuration">対象の構成。</param>
     /// <returns>
     /// 既定の構成なら、その木が表す構成 (<see cref="GetTreeConfiguration"/>)。
-    /// 構成ごとの木なら、有効にしたシンボルと、同じコードブロックのほかのシンボルを無効にした条件。
+    ///  構成ごとの木なら、有効にしたシンボルと、同じコードブロックのほかのシンボルを無効にした条件。
     /// </returns>
     public SymbolCondition GetErrorConfigurationCondition(ErrorConfiguration configuration)
     {
@@ -398,73 +329,24 @@ public sealed partial class ShaderCompilation
     /// <summary>埋め込みコードの解析で出た診断。</summary>
     /// <remarks>
     /// include 先のヘッダで出たものも、Pass ごとに重複したものも、すべてそのまま含む。
-    /// <b>診断として出力する用途には <see cref="ReportableHlslDiagnostics"/> を使うこと。</b>
+    /// 診断として出力する用途には <see cref="ReportableHlslDiagnostics"/> を使うこと。
     /// </remarks>
     public ImmutableArray<Diagnostic> HlslDiagnostics =>
         [.. Programs.SelectMany(p => p.Diagnostics)];
 
-    /// <summary>
-    /// 利用者へ報告してよい、埋め込みコードの解析で出た診断。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>構文エラーやプリプロセッサエラーは、それ自体が報告されなければならない。</b>
-    /// 報告されないと、指摘は「検査を見送った」という <c>CF0101</c> のメッセージの中にしか現れず、
-    /// 位置はファイルの先頭を指したまま、実際の箇所へは辿れない。
-    /// </para>
-    /// <para>
-    /// そのまま出すのではなく、<see cref="HlslDiagnostics"/> に次の 2 つの選別を加えている。
-    /// </para>
-    /// <list type="number">
-    ///   <item><description>
-    ///     <b>利用者のファイル (<see cref="IsUserFile"/>) にある指摘だけを残す。</b>
-    ///     Unity や外部パッケージのヘッダの中の問題は、利用者に直しようがない。
-    ///     利用者が書いた共通の <c>.hlsl</c> の構文エラーは、取り込む側の文脈で見つけて報告する
-    ///   </description></item>
-    ///   <item><description>
-    ///     <b>同じ位置の同じ指摘を 1 件にまとめる。</b>
-    ///     共通コード片は Pass の数だけ解析し直されるため、
-    ///     まとめないと 1 か所の誤りが Pass の数だけ並ぶ。
-    ///     シンボル構成でも同じ箇所を何度も見ることになるため、同じ扱いにする
-    ///   </description></item>
-    /// </list>
-    /// <para>
-    /// 位置は元のファイルのソーステキストへ付け替えてある。
-    /// マスクした複製の上では、ブロックの外の行が空白になっており
-    /// 指摘箇所の周辺を表示できず、そこに書かれた抑制コメントも読み取れない。
-    /// </para>
-    /// </remarks>
+    /// <summary>利用者のファイルを対象に、Pass や構成間の重複を除いた埋め込みコードの診断。</summary>
+    /// <remarks>元のファイルに診断位置を戻し、周辺行の表示と抑制コメントの取得に使用できるようにする。</remarks>
     public ImmutableArray<Diagnostic> ReportableHlslDiagnostics
         => _reportableHlslDiagnostics ??= BuildReportableHlslDiagnostics([.. Programs, .. SymbolVariants]);
 
     private ImmutableArray<Diagnostic>? _reportableHlslDiagnostics;
 
-    /// <summary>
-    /// uniform の一覧が信頼できるかどうか。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>「宣言が見つからない」ことを根拠に診断を出すルールは、必ずこれを確認しなければならない。</b>
-    /// include が解決できていない、あるいは HLSL の解析が途中で失敗している場合、
-    /// uniform の一覧には抜けがある。その状態で「対応する uniform が無い」と報告すれば、
-    /// 正しく書かれたシェーダーを誤りとして指摘することになる。
-    /// </para>
-    /// <para>
-    /// 判断できないときに報告しないのは消極的な妥協ではない。
-    /// 誤検出を出すルールは無効化され、そのルールが本当に見つけるはずだった不具合も
-    /// あわせて見逃されるようになる。
-    /// </para>
-    /// <para>
-    /// 検査を行わなかったこと自体は <c>CF0101</c> として報告されるので、
-    /// 利用者が「検査された」と誤解することはない。
-    /// </para>
-    /// </remarks>
+    /// <summary>取り込みと構文解析が完了し、uniform の一覧が揃っているか。</summary>
+    /// <remarks>不完全な場合は、宣言の不在を根拠に診断を報告するルールの判定を見送る (CF0101)。</remarks>
     public bool HasCompleteDependencies =>
         !IsIncludedFragment && UnresolvedIncludes.IsEmpty && !Programs.Any(p => p.Diagnostics.Any(BreaksAnalysis));
 
-    /// <summary>
-    /// 単体で解析した、取り込まれる断片 (GLSL の <c>.glsl</c>) か。
-    /// </summary>
+    /// <summary>単体で解析した、取り込まれる断片 (GLSL の <c>.glsl</c>) か。</summary>
     /// <remarks>
     /// 断片は、取り込む側で宣言した名前 (<c>hitAttributeEXT vec2 attribs;</c> など) を使う。単体で解析しても、それは見えない。
     /// 「宣言が無い」ことを根拠にする検査は行わない (<see cref="HasCompleteDependencies"/> が偽になる)。
@@ -473,14 +355,11 @@ public sealed partial class ShaderCompilation
         => IsGlsl && !Programs.IsEmpty && Programs.All(p => p.Tree.Language is Glsl.GlslLanguageOptions { Stage: null });
 
     /// <summary>プリプロセスか構文解析の診断のうち、解析の結果を信用できなくするもの (既定の重要度がエラーのもの) か。</summary>
-    /// <param name="diagnostic">診断。</param>
     /// <returns>そうなら <see langword="true"/>。</returns>
     /// <remarks>
     /// 警告 (<c>#ifdef A || B</c> の CF0003、マクロの定義し直しの CF0004) は、コンパイルも解析も止めない。
-    /// これらでブロックの検査を止めると、正しく読めたコードの誤りまで見送ることになる。
-    /// 利用者が重要度を変えても、解析が壊れているかどうかは変わらないので、既定の重要度で決める。
-    /// GLSL の予約語 (CF0001 の <see cref="CFamily.ShaderDescriptors.ReservedWord"/>) と、構文木を壊さない構文の誤り
-    /// (<see cref="CFamily.ShaderDescriptors.RecoverableSyntaxError"/>) は止めない。
+    /// これらでブロックの検査を止めると、正しく読めたコードの誤りまで見送ることになる。利用者が重要度を変えても、解析が壊れているかどうかは変わらないので、既定の重要度で決める。
+    /// GLSL の予約語 (CF0001 の <see cref="CFamily.ShaderDescriptors.ReservedWord"/>) と、構文木を壊さない構文の誤り(<see cref="CFamily.ShaderDescriptors.RecoverableSyntaxError"/>) は止めない。
     /// </remarks>
     public static bool BreaksAnalysis(Diagnostic diagnostic)
     {
@@ -490,26 +369,20 @@ public sealed partial class ShaderCompilation
                && !ReferenceEquals(diagnostic.Descriptor, CFamily.ShaderDescriptors.RecoverableSyntaxError);
     }
 
-    /// <summary>
-    /// 指定した名前の関数の多重定義が、見えていないかもしれないかを判定する。
-    /// </summary>
+    /// <summary>指定した名前の関数の多重定義が、見えていないかもしれないかを判定する。</summary>
     /// <param name="name">関数の名前。</param>
-    /// <returns>
-    /// 解析が途中で失敗しているか、解決できない取り込みのどれかがその名前の関数を宣言しうるなら <see langword="true"/>。
-    /// </returns>
+    /// <returns>解析が途中で失敗しているか、解決できない取り込みのどれかがその名前の関数を宣言しうるなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <see cref="HasCompleteDependencies"/> より緩い。解決できない取り込みが宣言する関数が分かっていれば
-    /// (<see cref="Environments.IShaderEnvironment.GetFunctionsDeclaredIn"/>、Unreal の uniform buffer の宣言など)、
-    /// ほかの名前の多重定義は欠けていない。呼び出しを多重定義と照らす検査 (CF0401 / CF0402) はこれを見る。
+    /// <see cref="HasCompleteDependencies"/> より緩い。
+    /// 解決できない取り込みが宣言する関数が分かっていれば(<see cref="Environments.IShaderEnvironment.GetFunctionsDeclaredIn"/>、Unreal の uniform buffer の宣言など)、ほかの名前の多重定義は欠けていない。
+    /// 呼び出しを多重定義と照らす検査 (CF0401 / CF0402) はこれを見る。
     /// 名前や型が宣言されているかを見る検査は、引き続き <see cref="HasCompleteDependencies"/> を見ること。
     /// </remarks>
     public bool MayLackOverloadsOf(string name)
         => Programs.Any(p => p.Diagnostics.Any(BreaksAnalysis))
            || UnresolvedIncludes.Any(path => Environment.GetFunctionsDeclaredIn(path) is not { } functions || functions.Contains(name));
 
-    /// <summary>
-    /// 呼び出しの位置で、指定した名前の関数の多重定義が見えていないかもしれないかを判定する。
-    /// </summary>
+    /// <summary>呼び出しの位置で、指定した名前の関数の多重定義が見えていないかもしれないかを判定する。</summary>
     /// <param name="name">関数の名前。</param>
     /// <param name="at">呼び出し。</param>
     /// <returns>見えていないかもしれないなら <see langword="true"/>。</returns>
@@ -520,9 +393,7 @@ public sealed partial class ShaderCompilation
     internal bool MayLackOverloadsOf(string name, ShaderSyntaxNode at)
         => MayLackOverloadsOf(name) && !IsBeforeFirstBreak(at);
 
-    /// <summary>
-    /// その位置で、宣言が無いことを根拠にする検査ができるか。
-    /// </summary>
+    /// <summary>その位置で、宣言が存在しないことを根拠にする検査ができるか。</summary>
     /// <param name="node">使っている位置。</param>
     /// <returns>できるなら <see langword="true"/>。</returns>
     /// <remarks>
@@ -531,20 +402,10 @@ public sealed partial class ShaderCompilation
     internal bool HasCompleteDependenciesAt(ShaderSyntaxNode node)
         => HasCompleteDependencies || IsBeforeFirstBreak(node);
 
-    /// <summary>
-    /// 解析を止める誤りがあっても、宣言が無いことを根拠にできる範囲の終わり (解析しているファイルの中の文字位置)。
-    /// GLSL で、解析を止める誤りがどれも解析しているファイルにあり、取り込みをすべて解決できたときの、最初の誤りの位置。
-    /// それ以外は <see langword="null"/>。
-    /// </summary>
+    /// <summary>GLSL で宣言の不在を判定できる範囲の終了位置。</summary>
     /// <remarks>
-    /// <para>
-    /// GLSL では、関数も変数も型も、使う位置より前に宣言しなければならない (glslang は前から順に読み、まだ宣言していない名前を誤りにする)。
-    /// 構文の誤りより前の位置で使う名前は、その位置より前の宣言しか指せず、その宣言は読めている。
-    /// glslang も、構文の誤りの位置まで読んだところの誤りを報告する。
-    /// </para>
-    /// <para>
-    /// HLSL は、取り込んだヘッダとマクロが宣言を作ることが多く、位置で区切っても宣言が揃っているとは言えないので、区切らない。
-    /// </para>
+    /// GLSL の名前は使用位置より前に宣言するため、取り込みをすべて解決でき、解析を止める誤りが対象ファイル内だけにあれば、最初の誤りの位置までは検査できる。
+    /// それ以外は <see langword="null"/>。
     /// </remarks>
     internal int? FirstBreakOffset
     {
@@ -583,9 +444,7 @@ public sealed partial class ShaderCompilation
     /// <summary><see cref="FirstBreakOffset"/> を求めたか。</summary>
     private bool _firstBreakOffsetKnown;
 
-    /// <summary>
-    /// 解析しているファイルの中で、解析を止める最初の誤りより前にある位置か (<see cref="FirstBreakOffset"/>)。
-    /// </summary>
+    /// <summary>解析しているファイルの中で、解析を止める最初の誤りより前にある位置か (<see cref="FirstBreakOffset"/>)。</summary>
     /// <param name="node">位置。</param>
     /// <returns>そうなら <see langword="true"/>。</returns>
     /// <remarks>マクロを展開してできたトークンは、展開した位置の範囲を持つ。展開した位置で比べる。</remarks>
@@ -597,24 +456,15 @@ public sealed partial class ShaderCompilation
            || IsOutsideBrokenFunctions(node);
 
     /// <summary>
-    /// 解析を止める誤りがあっても、宣言が無いことを根拠にできる位置があるか (GLSL の <see cref="FirstBreakOffset"/> か、HLSL と Slang の <see cref="BrokenFunctionSpans"/>)。
+    /// 解析を止める誤りがあっても、宣言が存在しないことを根拠にできる位置があるか (GLSL の <see cref="FirstBreakOffset"/> か、HLSL と Slang の <see cref="BrokenFunctionSpans"/>)。
     /// </summary>
     internal bool HasAnalyzableRegions => FirstBreakOffset is not null || BrokenFunctionSpans is not null;
 
-    /// <summary>
-    /// HLSL と Slang で、解析を止める誤りがどれも、解析しているファイルの関数の本体の中にあるときの、誤りから関数の終わりまでの範囲。それ以外は <see langword="null"/>。
-    /// </summary>
+    /// <summary>HLSL と Slang で、関数の構文エラーにより宣言の検査を省く範囲を返す。</summary>
     /// <remarks>
-    /// <para>
-    /// Slang では関数の外の名前を宣言より前でも使え、HLSL では取り込んだヘッダとマクロが宣言を作るので、GLSL のように位置で区切れない。そのかわり、関数の本体の中の構文の誤りは、
-    /// その本体の外の宣言 (関数・型・変数) を壊さない。本体の { と } が対応していれば、ほかの宣言はすべて読めている。
-    /// そこで、誤りを含む関数の外では、宣言が無いことを根拠にする検査を続ける。関数の中も、局所変数は使う位置より前に宣言するので、最初の誤りより前は続ける。
-    /// 見ないのは、最初の誤りを含む文 (本体の直下の文) の始まりから、その関数の終わりまでである。誤りを含む文は、誤りより前のトークンも読み違えていることがある。
-    /// </para>
-    /// <para>
-    /// 誤りが関数の外にある (宣言そのものが壊れている) か、本体の { と } が対応しない (後ろの宣言を本体に飲み込んでいる) か、
-    /// 取り込んだファイルに誤りがあるか、解決できない取り込みがあれば、区切らない。
-    /// </para>
+    /// 解析停止の原因がすべて解析対象ファイルの対応する波括弧を持つ関数内なら、最初の誤りを含む本体直下の文から末尾までを返す。
+    /// ほかの関数と、それより前の局所宣言は検査できる。
+    /// 関数外や依存先に誤りがある、または取り込みを解決できない場合は <see langword="null"/>。
     /// </remarks>
     internal ImmutableArray<TextSpan>? BrokenFunctionSpans
     {
@@ -738,18 +588,14 @@ public sealed partial class ShaderCompilation
            && IsAnalyzedText(first.Source)
            && !spans.Any(s => s.Start < node.Span.End && node.Span.Start < s.End);
 
-    /// <summary>
-    /// 名前から uniform を引く。
-    /// </summary>
+    /// <summary>名前から uniform を引く。</summary>
     /// <param name="name">uniform の名前。</param>
     /// <param name="uniform">見つかった uniform。</param>
     /// <returns>見つかった場合は <see langword="true"/>。</returns>
     /// <remarks>
     /// 複数のブロックが同じ名前を宣言している場合は、最初に見つかったものを返す。
-    /// Pass ごとに型が違う uniform を宣言するのは正当なコードではないため、
-    /// 型を見る用途ならどれを返しても結果は変わらない。
-    /// <b>宣言の置き場所を見る用途では <see cref="GetUniforms"/> を使うこと。</b>
-    /// 定数バッファの内外は Pass ごとに違いうる。
+    /// Pass ごとに型が違う uniform を宣言するのは正当なコードではないため、型を見る用途ならどれを返しても結果は変わらない。
+    /// 宣言の置き場所を見る用途では <see cref="GetUniforms"/> を使うこと。定数バッファの内外は Pass ごとに違いうる。
     /// </remarks>
     public bool TryGetUniform(string name, [NotNullWhen(true)] out UniformSymbol? uniform)
     {
@@ -765,16 +611,12 @@ public sealed partial class ShaderCompilation
         return false;
     }
 
-    /// <summary>
-    /// 名前に対応するすべての uniform 宣言を返す。
-    /// </summary>
+    /// <summary>名前に対応するすべての uniform 宣言を返す。</summary>
     /// <param name="name">uniform の名前。</param>
     /// <returns>見つかった宣言。無ければ空。</returns>
     /// <remarks>
-    /// 同じ名前が複数のブロックで宣言されるのは普通である
-    /// (共通コード片が各 Pass へ差し込まれるため)。
-    /// <b>SRP Batcher の検査では、1 つでも定数バッファの外にある宣言があれば
-    /// そのシェーダーはバッチの対象から外れる</b>ため、すべてを見る必要がある。
+    /// 同じ名前が複数のブロックで宣言されるのは普通である(共通コード片が各 Pass へ差し込まれるため)。
+    /// SRP Batcher の検査では、1 つでも定数バッファの外にある宣言があればそのシェーダーはバッチの対象から外れるため、すべてを見る必要がある。
     /// </remarks>
     public IReadOnlyList<UniformSymbol> GetUniforms(string name)
     {
@@ -782,57 +624,21 @@ public sealed partial class ShaderCompilation
         return _uniformsByName.TryGetValue(name, out List<UniformSymbol>? found) ? found : [];
     }
 
-    /// <summary>
-    /// 名前が、展開後のコードには現れないが別の場所には現れているかを判定する。
-    /// </summary>
-    /// <param name="name">調べる名前。</param>
-    /// <returns>現れている場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>「見つからない」ことを根拠にする診断は、必ずこれを確認しなければならない。</b>
-    /// 展開は単一構成でしか行わないため、
-    /// 解析したコードに現れないことは「使われていない」ことを意味しない。
-    /// </para>
-    /// <para>
-    /// 次の 2 か所を対象にしている。
-    /// </para>
-    /// <list type="number">
-    ///   <item><description>
-    ///     条件分岐の非活性領域のうち、どの構成でも解析されなかったもの (<see cref="UnanalyzedIdentifiers"/>)。
-    ///     シンボルの <c>#ifdef</c> の中は、そのシンボルのバリアントが解析しているので含めない。
-    ///     そこにある宣言や参照は、そのバリアントの索引に入っている
-    ///   </description></item>
-    ///   <item><description>
-    ///     マクロ定義の本体。呼び出されなかったマクロの中身は展開後のコードに現れない。
-    ///     URP の <c>LitInput.hlsl</c> は
-    ///     <c>#define SAMPLE_METALLICSPECULAR(uv) SAMPLE_TEXTURE2D(_MetallicGlossMap, ...)</c>
-    ///     のように、テクスチャの参照をマクロ定義の中だけに書く
-    ///   </description></item>
-    /// </list>
-    /// </remarks>
+    /// <summary>名前が未解析領域またはマクロ定義の本体に出現するかを判定する。</summary>
+    /// <remarks>展開後のコードに名前が見つからないことを根拠に報告する場合に確認する。バリアントで解析済みの分岐は、その木の索引で参照する。</remarks>
     public bool AppearsOutsideAnalyzedCode(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         return _inactiveIdentifiers.Contains(name);
     }
 
-    /// <summary>
-    /// 名前が、そのコードブロックの展開後のコードには現れないが、そのブロックの別の場所には現れているかを判定する。
-    /// </summary>
+    /// <summary>名前が、そのコードブロックの展開後のコードには現れないが、そのブロックの別の場所には現れているかを判定する。</summary>
     /// <param name="name">調べる名前。</param>
     /// <param name="program">対象のコードブロック。そのバリアントも含めて見る。</param>
     /// <returns>現れている場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>Pass やカーネルごとに判定する検査は、こちらを使う。</b>
-    /// <see cref="AppearsOutsideAnalyzedCode(string)"/> はシェーダー全体で集めるので、
-    /// 別の Pass の読み飛ばした分岐に名前があるだけで、この Pass の検査まで見送ってしまう。
-    /// Pass は別々にコンパイルされるので、別の Pass の構成でその名前が現れても、この Pass の話ではない。
-    /// </para>
-    /// <para>
-    /// URP の TerrainLit.shader は、ある Pass で <c>_HeightTransition</c> を <c>UnityPerMaterial</c> の外に置いているのに、
-    /// 別の Pass の読み飛ばした分岐に名前があるために <c>URP0001</c> を見送っていた。
-    /// </para>
+    /// Pass とカーネルは別々にコンパイルするため、別の単位の非活性分岐を根拠に診断を抑止しない。
+    /// シェーダー全体を調べる場合は <see cref="AppearsOutsideAnalyzedCode(string)"/> を使用する。
     /// </remarks>
     public bool AppearsOutsideAnalyzedCode(string name, AnalyzedProgram program)
     {
@@ -848,14 +654,11 @@ public sealed partial class ShaderCompilation
     internal FrozenDictionary<(int Start, string? Kernel), FrozenSet<string>> InactiveIdentifiersByBlock { get; init; } =
         FrozenDictionary<(int Start, string? Kernel), FrozenSet<string>>.Empty;
 
-    /// <summary>
-    /// 名前が関数形式マクロとして定義されているかどうかを判定する。
-    /// </summary>
-    /// <param name="name">調べる名前。</param>
+    /// <summary>名前が関数形式マクロとして定義されているかどうかを判定する。</summary>
     /// <returns>関数形式マクロであれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>呼び出しを構文木で探せるかどうかの判断に使う。</b>
+    /// 呼び出しを構文木で探せるかどうかの判断に使う。
     /// マクロは構文解析の前に展開されて消えるため、構文木には呼び出しの形が残っていない。
     /// マクロを対象にするルールは、展開前のトークン列を見なければならない。
     /// </para>
@@ -872,9 +675,7 @@ public sealed partial class ShaderCompilation
         return _functionLikeMacroNames.Contains(name);
     }
 
-    /// <summary>
-    /// 取り込んだファイルが利用者のものかを、パスから判定する。<see langword="null"/> なら取り込んだファイルは利用者のものではない。
-    /// </summary>
+    /// <summary>取り込んだファイルが利用者のものかを、パスから判定する。<see langword="null"/> なら取り込んだファイルは利用者のものではない。</summary>
     /// <remarks><see cref="SemanticsOptions.IsUserInclude"/> を受け取る。</remarks>
     internal Func<string, bool>? IsUserInclude { get; init; }
 
@@ -887,14 +688,12 @@ public sealed partial class ShaderCompilation
     /// <summary>パスごとの <see cref="IsUserFile"/> の結果。ルールから並列に引かれる。</summary>
     private readonly ConcurrentDictionary<string, bool> _userFiles = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// そのファイルが、利用者が書いて直せるファイルかどうかを判定する。
-    /// </summary>
+    /// <summary>そのファイルが、利用者が書いて直せるファイルかどうかを判定する。</summary>
     /// <param name="filePath">判定するファイルのパス。</param>
     /// <returns>解析しているファイルか、利用者が書いたヘッダなら <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>指摘は利用者が直せる場所にだけ出す。</b>
+    /// 指摘は利用者が直せる場所にだけ出す。
     /// 解析しているファイルのほかに、利用者が書いて取り込んだ共通の <c>.hlsl</c> もそれに当たる。
     /// Unity や外部パッケージのヘッダは当たらない。どれがそうかは <see cref="SemanticsOptions.IsUserInclude"/> が決める。
     /// </para>
@@ -915,20 +714,17 @@ public sealed partial class ShaderCompilation
                && _userFiles.GetOrAdd(filePath, static (path, predicate) => predicate(path), isUserInclude);
     }
 
-    /// <summary>
-    /// トークンが、利用者がこのファイルに書いたものかどうかを判定する。
-    /// </summary>
-    /// <param name="token">判定するトークン。</param>
+    /// <summary>トークンが、利用者がこのファイルに書いたものかどうかを判定する。</summary>
     /// <returns>このファイルに書かれたものであれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>エディタの操作 (ホバー・定義へ移動・補完) が使う判定である。</b>
+    /// エディタの操作 (ホバー・定義へ移動・補完) が使う判定である。
     /// カーソルは開いているスクリプトの中にしか無いので、そのスクリプトに書かれたかどうかで絞る。
     /// マクロ展開で生まれたトークンは位置が呼び出し側に重なっていて、
     /// カーソルの下にある語とは一致しない。
     /// </para>
     /// <para>
-    /// <b>指摘を出すかどうかには <see cref="IsReportable(ShaderSyntaxToken)"/> を使うこと。</b>
+    /// 指摘を出すかどうかには <see cref="IsReportable(ShaderSyntaxToken)"/> を使うこと。
     /// こちらは利用者が書いて取り込んだヘッダを含まない。
     /// </para>
     /// </remarks>
@@ -938,9 +734,7 @@ public sealed partial class ShaderCompilation
         return IsWrittenIn(token, path => string.Equals(path, Text.FilePath, StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// 位置が、解析しているファイルの中かどうかを判定する。
-    /// </summary>
+    /// <summary>位置が、解析しているファイルの中かどうかを判定する。</summary>
     /// <param name="location">判定する位置。</param>
     /// <returns>このファイルの中であれば <see langword="true"/>。</returns>
     /// <remarks>
@@ -953,15 +747,12 @@ public sealed partial class ShaderCompilation
         return string.Equals(location.FilePath, Text.FilePath, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ノードが、利用者がこのファイルに書いたものかどうかを判定する。
-    /// </summary>
-    /// <param name="node">判定するノード。</param>
+    /// <summary>ノードが、利用者がこのファイルに書いたものかどうかを判定する。</summary>
     /// <returns>このファイルに書かれたものであれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
     /// 判定のしかたは <see cref="IsReportable(ShaderSyntaxNode)"/> と同じで、ファイルをこのファイルに限る点だけが違う。
-    /// エディタの操作が使う。<b>指摘を出すかどうかには <see cref="IsReportable(ShaderSyntaxNode)"/> を使うこと。</b>
+    /// エディタの操作が使う。指摘を出すかどうかには <see cref="IsReportable(ShaderSyntaxNode)"/> を使うこと。
     /// </para>
     /// </remarks>
     public bool IsWrittenHere(ShaderSyntaxNode node)
@@ -970,14 +761,9 @@ public sealed partial class ShaderCompilation
         return IsWrittenIn(node, path => string.Equals(path, Text.FilePath, StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// ノードが、このファイルか利用者のヘッダが書いたマクロの本体から来たかどうかを判定する。
-    /// </summary>
-    /// <param name="node">判定するノード。</param>
+    /// <summary>ノードが、このファイルか利用者のヘッダが書いたマクロの本体から来たかどうかを判定する。</summary>
     /// <returns>利用者のマクロが作ったものであれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// Unity や外部パッケージのヘッダのマクロには印が付かない (<see cref="ShaderSyntaxToken.MacroDefinitionSpan"/>)。
-    /// </remarks>
+    /// <remarks>Unity や外部パッケージのヘッダのマクロには印が付かない (<see cref="ShaderSyntaxToken.MacroDefinitionSpan"/>)。</remarks>
     public bool IsFromOwnMacro(ShaderSyntaxNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -985,30 +771,12 @@ public sealed partial class ShaderCompilation
         return node.FirstToken?.MacroDefinitionSpan is not null;
     }
 
-    /// <summary>
-    /// ノードを報告してよいかを判定する。
-    /// </summary>
-    /// <param name="node">判定するノード。</param>
+    /// <summary>ノードを報告してよいかを判定する。</summary>
     /// <returns>報告してよければ <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>利用者が直せるコードだけを報告する。</b>
-    /// 利用者のファイル (<see cref="IsUserFile"/>: このファイルと、利用者が書いて取り込んだヘッダ) に書かれたコードと、
-    /// それらのファイルが書いたマクロの本体から来たコードである。
-    /// Unity や外部パッケージのヘッダのコードと、それらのマクロが作ったコードは対象外である。
-    /// </para>
-    /// <para>
-    /// 判定はノードの先頭のトークンで代表させる。ノードは複数のファイルにまたがりうる。
-    /// <b>先頭がヘッダのマクロの展開なら、展開でない最初のトークンで代表させる。</b>
-    /// <c>HLSLSupport.cginc</c> は D3D11 で <c>#define fixed4 half4</c> と定義する。
-    /// <c>fixed4 frag(v2f i) : SV_Target { ... }</c> の先頭の <c>fixed4</c> は展開の結果だが、
-    /// 関数名の <c>frag</c> は利用者が書いたトークンである。
-    /// </para>
-    /// <para>
-    /// マクロから来たコードの位置は、本体の位置になる
-    /// (<see cref="ShaderSyntaxNode.GetLocation"/>)。
-    /// そこが直す場所であり、同じマクロを何度使っても報告は 1 か所にまとまる。
-    /// </para>
+    /// <see cref="IsUserFile"/> のソースまたはマクロ本体に由来するノードを対象とする。
+    /// 先頭トークンが外部ヘッダのマクロ展開なら、展開由来でない最初のトークンで判定する。
+    /// マクロ由来の報告位置は修正対象となる本体の位置 (<see cref="ShaderSyntaxNode.GetLocation"/>)。
     /// </remarks>
     public bool IsReportable(ShaderSyntaxNode node)
     {
@@ -1016,14 +784,10 @@ public sealed partial class ShaderCompilation
         return IsWrittenIn(node, IsUserFile) || IsFromOwnMacro(node);
     }
 
-    /// <summary>
-    /// トークンを報告してよいかを判定する。
-    /// </summary>
-    /// <param name="token">判定するトークン。</param>
+    /// <summary>トークンを報告してよいかを判定する。</summary>
     /// <returns>報告してよければ <see langword="true"/>。</returns>
     /// <remarks>
-    /// ノードの一部 (メンバー名のトークンなど) だけを報告するルールが使う。
-    /// 判定の範囲は <see cref="IsReportable(ShaderSyntaxNode)"/> と同じである。
+    /// ノードの一部 (メンバー名のトークンなど) だけを報告するルールが使う。判定の範囲は <see cref="IsReportable(ShaderSyntaxNode)"/> と同じである。
     /// </remarks>
     public bool IsReportable(ShaderSyntaxToken token)
     {
@@ -1047,7 +811,7 @@ public sealed partial class ShaderCompilation
     /// <returns>書かれたものであれば <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>ふだんは覚えてある先頭のトークンを使う。</b>
+    /// ふだんは覚えてある先頭のトークンを使う。
     /// <c>DescendantTokens()</c> から取ると、判定 1 回につき列挙子が確保される。
     /// この判定はルールが宣言ごとに呼ぶので、
     /// 展開後の木の大きさに比例した数だけ実行される。
@@ -1089,15 +853,11 @@ public sealed partial class ShaderCompilation
         return false;
     }
 
-    /// <summary>
-    /// 関数の宣言が 1 つでもあるかどうか。
-    /// </summary>
+    /// <summary>関数の宣言が 1 つでもあるかどうか。</summary>
     /// <remarks>関数を見ないシェーダーで、木を歩く前に抜けるために使う。</remarks>
     public bool HasFunctionDeclarations => FunctionDeclarations.Count > 0;
 
-    /// <summary>
-    /// 指定した名前で宣言されている関数を、その木の宣言で返す。
-    /// </summary>
+    /// <summary>指定した名前で宣言されている関数を、その木の宣言で返す。</summary>
     /// <param name="name">関数の名前。</param>
     /// <param name="program">呼び出しがある木。</param>
     /// <returns>宣言。1 つも無ければ空。</returns>
@@ -1130,7 +890,7 @@ public sealed partial class ShaderCompilation
             {
                 if (declaration is FunctionDeclarationSyntax function && function.FirstToken is { } first)
                 {
-                    (SourceText Source, int Start, string Shape) key = FunctionKey(function, first);
+                    (SourceText Source, int Start, string Shape) key = CachedFunctionKey(function, first);
 
                     if (!own.TryGetValue(key, out List<FunctionDeclarationSyntax>? copies))
                     {
@@ -1151,23 +911,21 @@ public sealed partial class ShaderCompilation
         [
             .. all.Where(function => function.FirstToken is { } first
                                      && _functionBlocks is { } blocks
-                                     && blocks.TryGetValue(FunctionKey(function, first), out HashSet<(int Start, string? Kernel)>? inBlocks)
+                                     && blocks.TryGetValue(CachedFunctionKey(function, first), out HashSet<(int Start, string? Kernel)>? inBlocks)
                                      && inBlocks.Contains(program.BlockKey))
                   .SelectMany(function => function.FirstToken is { } first
-                                          && own.TryGetValue(FunctionKey(function, first), out List<FunctionDeclarationSyntax>? mine)
+                                          && own.TryGetValue(CachedFunctionKey(function, first), out List<FunctionDeclarationSyntax>? mine)
                 ? mine
                 : [function]),
         ];
     }
 
-    /// <summary>
-    /// 指定した名前で宣言されている関数をすべて返す。
-    /// </summary>
+    /// <summary>指定した名前で宣言されている関数をすべて返す。</summary>
     /// <param name="name">関数の名前。</param>
     /// <returns>宣言。1 つも無ければ空。</returns>
     /// <remarks>
     /// <para>
-    /// <b>取り込んだヘッダの宣言も含む。</b>
+    /// 取り込んだヘッダの宣言も含む。
     /// 呼ばれる先がヘッダにあることは普通であり、
     /// 候補から外すと「その関数は無い」という誤った答えになる。
     /// </para>
@@ -1185,21 +943,19 @@ public sealed partial class ShaderCompilation
             ? found
             : [];
 
-    /// <summary>
-    /// 呼び出しが、どの関数の宣言に解決されるかを求める。
-    /// </summary>
+    /// <summary>呼び出しが、どの関数の宣言に解決されるかを求める。</summary>
     /// <param name="invocation">対象の呼び出し。</param>
     /// <param name="program">その呼び出しが属するコードブロック。</param>
     /// <returns>解決結果。</returns>
     /// <remarks>
     /// <para>
-    /// <b>「どの関数が呼ばれたか」をルールから引くための入口である。</b>
+    /// 「どの関数が呼ばれたか」をルールから引くための入口である。
     /// 名前だけで判定すると、多重定義された関数では答えが出せない。
     /// 出現条件で候補を絞り、実引数の型で渡せるものを選ぶ、という手順は
     /// 書き写すたびに食い違うので 1 か所に置く。
     /// </para>
     /// <para>
-    /// <b>決められなかったことは、決められなかったと返す。</b>
+    /// 決められなかったことは、決められなかったと返す。
     /// <see cref="OverloadResolution.Status"/> を見ずに
     /// <see cref="OverloadResolution.Declaration"/> の <see langword="null"/> だけを見ると、
     /// 「調べていない」を「呼ばれていない」と取り違える。
@@ -1217,14 +973,12 @@ public sealed partial class ShaderCompilation
         return OverloadResolver.Resolve(this, invocation, GetExpressionTypeBinder(program));
     }
 
-    /// <summary>
-    /// コードブロックに対応する、式の型を求める仕組みを返す。
-    /// </summary>
+    /// <summary>コードブロックに対応する、式の型を求める仕組みを返す。</summary>
     /// <param name="program">対象のコードブロック。</param>
     /// <returns>型の束縛器。</returns>
     /// <remarks>
     /// <para>
-    /// <b>ノードごとに <c>new ExpressionTypeBinder(...)</c> してはいけない。</b>
+    /// ノードごとに <c>new ExpressionTypeBinder(...)</c> してはいけない。
     /// 組み立てには宣言と構造体のフィールドの集め直しが要るため、
     /// 式ごとに作ると走査が二乗になる。
     /// ここで返すものはコードブロックごとに 1 度だけ作られ、使い回される。
@@ -1249,11 +1003,9 @@ public sealed partial class ShaderCompilation
         return binder;
     }
 
-    /// <summary>
-    /// 関数の名前から宣言を引く索引。
-    /// </summary>
+    /// <summary>関数の名前から宣言を引く索引。</summary>
     /// <remarks>
-    /// <b>同じ宣言が Pass ごとに現れる。</b>
+    /// 同じ宣言が Pass ごとに現れる。
     /// 位置で 1 つに寄せる。先頭のトークンで判定するのは、
     /// 範囲を求めると部分木をたどることになり、
     /// ヘッダの関数すべてで行うと木を丸ごと歩くのと変わらない費用になるためである。
@@ -1329,13 +1081,8 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// 展開後の木すべてに現れる、宣言された名前。
-    /// </summary>
-    /// <remarks>
-    /// 変数・仮引数・関数・構造体・定数バッファの名前を含む。
-    /// マクロやシンボルは含まない。呼び出し側が足すこと。
-    /// </remarks>
+    /// <summary>展開後の木すべてに現れる、宣言された名前。</summary>
+    /// <remarks>変数・仮引数・関数・構造体・定数バッファの名前を含む。マクロやシンボルは含まない。呼び出し側が足すこと。</remarks>
     public FrozenSet<string> AllDeclaredNames
     {
         get
@@ -1345,9 +1092,7 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// 関数の中の変数と仮引数としてしか宣言されていない名前。
-    /// </summary>
+    /// <summary>関数の中の変数と仮引数としてしか宣言されていない名前。</summary>
     /// <remarks>
     /// <para>
     /// <see cref="AllDeclaredNames"/> のうち、関数の外の変数・関数・構造体・定数バッファ・構造体のフィールドとして
@@ -1368,9 +1113,7 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// 取り込んだヘッダの宣言に現れた名前 (<see cref="AllDeclaredNames"/> のうち、ヘッダにあるもの)。
-    /// </summary>
+    /// <summary>取り込んだヘッダの宣言に現れた名前 (<see cref="AllDeclaredNames"/> のうち、ヘッダにあるもの)。</summary>
     /// <remarks>
     /// <para>
     /// 解析しているファイルに書いた宣言は、その Pass やカーネルのコードからしか見えない。
@@ -1387,13 +1130,8 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// 宣言を 1 度だけ走査して覚える。
-    /// </summary>
-    /// <remarks>
-    /// 1 つのセマンティックモデルは 1 つのファイルのものであり、
-    /// 1 つのスレッドからしか使われない (<see cref="GetConditionMap"/> と同じ前提)。
-    /// </remarks>
+    /// <summary>宣言を 1 度だけ走査して覚える。</summary>
+    /// <remarks> 1 つのセマンティックモデルは 1 つのファイルのものであり、1 つのスレッドからしか使われない (<see cref="GetConditionMap"/> と同じ前提)。</remarks>
     private void ScanDeclarations()
     {
         if (_declaredNames is not null)
@@ -1483,7 +1221,7 @@ public sealed partial class ShaderCompilation
     /// <param name="declaration">ヘッダの宣言。</param>
     /// <returns>鍵。</returns>
     /// <remarks>
-    /// <b>位置だけでは、マクロを変えて同じヘッダを何度も取り込んだ宣言を見分けられない。</b>
+    /// 位置だけでは、マクロを変えて同じヘッダを何度も取り込んだ宣言を見分けられない。
     /// Unreal Engine の DoubleFloat.ush は、<c>DFConstructor</c> を <c>MakeDFScalar</c> / <c>MakeDFVector2</c> / … に変えながら
     /// <c>DoubleFloatOperations.ush</c> を取り込み、同じ位置から別の名前の関数を作る。
     /// 位置だけで 1 つにまとめると最初の名前しか残らず、ほかの名前を「どこにも宣言されていない」(CF0310) と報告していた。
@@ -1499,15 +1237,12 @@ public sealed partial class ShaderCompilation
                 _ => string.Empty,
             });
 
-    /// <summary>
-    /// そのコードブロックが取り込んだヘッダの宣言に現れた名前を返す。
-    /// </summary>
+    /// <summary>そのコードブロックが取り込んだヘッダの宣言に現れた名前を返す。</summary>
     /// <param name="block">コードブロック (<see cref="AnalyzedProgram.BlockKey"/>)。</param>
     /// <returns>名前。そのブロックの木が 1 つも無ければ空。</returns>
     /// <remarks>
-    /// <b>別の Pass が取り込んだヘッダの宣言は、そのコードからは見えない。</b>
-    /// シェーダー全体で集めた <see cref="HeaderDeclaredNames"/> を使うと、
-    /// ヘッダの取り込みを忘れた Pass で、別の Pass が取り込んだヘッダの名前を使っても見落とす。
+    /// 別の Pass が取り込んだヘッダの宣言は、そのコードからは見えない。
+    /// シェーダー全体で集めた <see cref="HeaderDeclaredNames"/> を使うと、ヘッダの取り込みを忘れた Pass で、別の Pass が取り込んだヘッダの名前を使っても見落とす。
     /// </remarks>
     public FrozenSet<string> GetHeaderDeclaredNames((int Start, string? Kernel) block)
     {
@@ -1604,9 +1339,7 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// <c>enum</c> の宣言が、外側に見せる名前を列挙する。
-    /// </summary>
+    /// <summary><c>enum</c> の宣言が、外側に見せる名前を列挙する。</summary>
     /// <param name="enumeration">対象の宣言。</param>
     /// <returns>型の名前と、スコープの無い列挙子の名前。</returns>
     /// <remarks>
@@ -1632,11 +1365,7 @@ public sealed partial class ShaderCompilation
     }
 
     /// <summary>変数の宣言が関数の中の変数かを判定する。</summary>
-    /// <param name="declaration">対象の宣言。</param>
-    /// <returns>
-    /// 関数の中の変数なら <see langword="true"/>。
-    /// 構造体のフィールドは、その構造体が関数の中にあっても変数ではないので <see langword="false"/>。
-    /// </returns>
+    /// <returns>関数の中の変数なら <see langword="true"/>。構造体のフィールドは、その構造体が関数の中にあっても変数ではないので <see langword="false"/>。</returns>
     private static bool IsInsideFunction(VariableDeclarationSyntax declaration)
     {
         foreach (SyntaxNode ancestor in declaration.Ancestors())
@@ -1657,46 +1386,16 @@ public sealed partial class ShaderCompilation
         return false;
     }
 
-    /// <summary>
-    /// ルールが検査する宣言を、それが属する構成とともに列挙する。
-    /// </summary>
-    /// <returns>
-    /// 既定の構成 (<see cref="Programs"/>) と各バリアント (<see cref="SymbolVariants"/>) の木にある、
-    /// このファイルに書かれたトップレベルの宣言。この順に返す。
-    /// </returns>
+    /// <summary>ルールの対象となる入力ファイルのトップレベル宣言を、属する構成とともに列挙する。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>どの構成の木も、その木の文脈で歩く。</b>
-    /// 形は同じでも構成によって意味が変わるコードがある。
-    /// 分岐ごとに同じマクロを違う中身で定義していれば、<c>PRECISE_VECTOR v = 0;</c> は
-    /// 既定の木でもバリアントの木でも同じ形の宣言だが、型は構成ごとに違う。
-    /// 突き合わせはこれを「同じ」と見るので、既定の木だけを歩くとバリアントの側の型では一度も検査されない。
-    /// </para>
-    /// <para>
-    /// <b>突き合わせで既定の木へ足したノード (<see cref="Conditional.ConditionMap.GetInsertedChildren"/>) は返さない。</b>
-    /// どれもバリアントの木にあり、そちらを歩けばその構成の文脈で渡る。
-    /// 既定の木の子として渡すと、そのノードの属さない構成の文脈で型を求めることになる。
-    /// 1 本の木として見せたい場合 (表示など) は <see cref="EnumerateOwnNodes"/> を使う。
-    /// </para>
-    /// <para>
-    /// <b>既定の木に並べた分岐のうち、あるバリアントの構成でしか存在しないものは、そのバリアントの木で歩く。</b>
-    /// 既定の木の宣言は既定の構成の中身で展開してある。
-    /// <c>#if !defined(ENABLE_ALPHA)</c> で <c>CTYPE</c> を <c>float3</c> と <c>float4</c> に書き分けていれば、
-    /// 既定の木の <c>CTYPE color</c> は <c>float3</c> である。
-    /// そこに並べた <c>#ifdef ENABLE_ALPHA</c> の中の <c>color.w</c> を既定の木の文脈で見ると、誤りに見える。
-    /// <c>ENABLE_ALPHA</c> を有効にしたバリアントの木には同じコードが正しい型で載っている。
-    /// </para>
-    /// <para>
-    /// 同じ位置のコードは構成の数だけ現れる。報告の重複はルールの側で除くこと。
-    /// ノードの出現条件は <see cref="GetEffectiveCondition"/> で求める。
-    /// </para>
+    /// <see cref="Programs"/>、<see cref="SymbolVariants"/> の順に列挙し、各ノードは展開元の木で渡す。
+    /// 同じ位置でも構成が異なると型が変わるため、追加ノードもバリアント側で評価し、診断の重複はルール側で除く。
+    /// 出現条件は <see cref="GetEffectiveCondition"/> で取得する。表示用の統合木には <see cref="EnumerateOwnNodes"/> を使用する。
     /// </remarks>
     public IEnumerable<(DeclarationSyntax Declaration, AnalyzedProgram Program)> EnumerateRuleDeclarations()
         => EnumerateRuleDeclarations(includeRepeated: false);
 
-    /// <summary>
-    /// 規則が検査する、この解析が書いた宣言を列挙する。前のコードブロックの繰り返しも返すかを選べる。
-    /// </summary>
+    /// <summary>規則が検査する、この解析が書いた宣言を列挙する。前のコードブロックの繰り返しも返すかを選べる。</summary>
     /// <param name="includeRepeated">
     /// 前のコードブロックと同じ文脈で同じに展開した宣言 (<see cref="IsRepeatedDeclaration"/>) も返すか。
     /// エントリポイントから届くかで結果の変わる検査 (コンパイル先の検査) は <see langword="true"/> にする。
@@ -1705,7 +1404,7 @@ public sealed partial class ShaderCompilation
     /// <remarks><see cref="EnumerateRuleDeclarations()"/> を見ること。</remarks>
     public IEnumerable<(DeclarationSyntax Declaration, AnalyzedProgram Program)> EnumerateRuleDeclarations(bool includeRepeated)
     {
-        Dictionary<(SymbolCondition, AnalyzedProgram), bool> covered = [];
+        HashSet<ShaderSyntaxNode> covered = CoveredNodes;
         FrozenSet<DeclarationSyntax> repeated = includeRepeated ? FrozenSet<DeclarationSyntax>.Empty : RepeatedDeclarations;
 
         foreach (AnalyzedProgram program in Programs.Concat(SymbolVariants))
@@ -1713,7 +1412,7 @@ public sealed partial class ShaderCompilation
             foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
             {
                 // このファイルが書いたマクロが作った宣言も歩く。本体は利用者が直せる。
-                if (!repeated.Contains(declaration) && IsReportable(declaration) && !IsCoveredByVariant(declaration, program, covered))
+                if (!repeated.Contains(declaration) && IsReportable(declaration) && !covered.Contains(declaration))
                 {
                     yield return (declaration, program);
                 }
@@ -1721,42 +1420,11 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// 宣言が、前のコードブロックで同じ文脈のもとに同じトークンの並びへ展開した宣言の繰り返しかを判定する。
-    /// </summary>
-    /// <param name="declaration">最上位の宣言。</param>
-    /// <returns>繰り返しなら <see langword="true"/>。</returns>
+    /// <summary>同じ位置と展開結果を持ち、別の木での検査結果を再利用できる宣言かを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>単位が多いと、同じヘッダを単位の数だけ検査していた。</b>
-    /// Unreal のシェーダーは、1 つの <c>.usf</c> をエントリポイントとステージごとの単位で解析する。
-    /// エンジンのヘッダも利用者のコードなので、規則は単位ごとにヘッダのすべての宣言を歩く。
-    /// </para>
-    /// <para>
-    /// <b>繰り返しとみなすのは、検査の結果が変わりえないときだけである。</b>
-    /// </para>
-    /// <list type="number">
-    ///   <item><description>
-    ///   コードブロックの文脈が同じ。ターゲット、コンパイラと HLSL のバージョン、コンパイル先、有効なシンボル、
-    ///   解析した構成、構成の軸が同じである (<see cref="ContextKey"/>)。
-    ///   </description></item>
-    ///   <item><description>前のコードブロックに、同じ位置から同じトークンの並びに展開した宣言がある。</description></item>
-    ///   <item><description>
-    ///   参照する名前の宣言が変わっていない。2 つのコードブロックで中身の違う宣言が宣言する名前を起点に、
-    ///   その名前を使う宣言とそれが宣言する名前をたどり、どれも使わない宣言だけを繰り返しとする
-    ///   (ヘッダが呼ぶ関数の定義がコードブロックで違えば、ヘッダの呼び出しは繰り返しではない)。
-    ///   </description></item>
-    /// </list>
-    /// <para>
-    /// コードブロックのエントリポイントは文脈に入れない。同じステージの単位でもエントリポイントは違い、入れると繰り返しが無くなる。
-    /// エントリポイントで結果の変わる検査 (エントリ関数の引数の検査) は繰り返しも歩く (<see cref="EnumerateRuleDeclarations(bool)"/>)。
-    /// </para>
-    /// <para>
-    /// <b>構成ごとの木 (バリアント) の宣言も、同じコードブロックの既定の木と比べて繰り返しを求める。</b>
-    /// 構成ごとの木は、ヘッダの大半が既定の木と同じ宣言になる (UE 5.5 のエンジンで、構成ごとの木の関数の 99% が既定の木と同じ位置・同じトークンだった)。
-    /// 同じ位置・同じトークンで、参照する名前の宣言とマクロも変わらない宣言は、どの構成でも検査の結果が同じなので、既定の木でだけ歩く。
-    /// 2 と 3 の条件は単位どうしと同じである。省くと、UE 5.5 のエンジン全体 (パーミュテーションあり) でルールの時間が 4 割減り、報告は変わらなかった。
-    /// </para>
+    /// 先行するコードブロックや同じブロックの既定構成と比較し、検査に関係する文脈や依存する宣言・マクロが変わる場合は繰り返しとみなさない。
+    /// 文脈にエントリポイントは含めないため、その違いで結果が変わるルールは <see cref="EnumerateRuleDeclarations(bool)"/> で繰り返しも列挙する。
+    /// UE 5.5 のエンジン全体で、重複する宣言の検査を省くと診断を維持したままルール実行時間が 4 割減った。
     /// </remarks>
     public bool IsRepeatedDeclaration(DeclarationSyntax declaration)
     {
@@ -1808,9 +1476,7 @@ public sealed partial class ShaderCompilation
         return repeated.ToFrozenSet();
     }
 
-    /// <summary>
-    /// 後の木の宣言のうち、前の木と同じ位置・同じトークンで、参照する名前の宣言も変わらないものを、繰り返しとして足す。
-    /// </summary>
+    /// <summary>後の木の宣言のうち、前の木と同じ位置・同じトークンで、参照する名前の宣言も変わらないものを、繰り返しとして足す。</summary>
     /// <param name="earlier">前の木。</param>
     /// <param name="program">後の木。</param>
     /// <param name="keysByProgram">求めた宣言の鍵を覚える先。</param>
@@ -1895,7 +1561,7 @@ public sealed partial class ShaderCompilation
             program.Unit.AllowsExternalDefinitions ? "external" : string.Empty,
             string.Join(",", hlsl.Dialects.Select(d => d.ToString())),
             string.Join(",", hlsl.CompileTargets.Select(t =>
-                $"{t.Platform}/{t.Dialect}/{t.IsUsable}/{string.Join("+", t.WhenAnySymbol)}/{string.Join("+", t.UnlessAnySymbol)}")),
+                $"{t.Platform}/{t.Dialect}/{t.IsUsable}/{string.Join("+", t.WhenAnySymbol)}/{string.Join("+", t.UnlessAnySymbol)}/{t.EnvironmentCondition}")),
             program.EnabledSymbols.IsDefault ? string.Empty : string.Join(",", program.EnabledSymbols),
             program.AnalyzedCondition.ToString(),
             string.Join(",", program.Variants.Symbols.Order(StringComparer.Ordinal)));
@@ -1958,9 +1624,7 @@ public sealed partial class ShaderCompilation
         return keys;
     }
 
-    /// <summary>
-    /// 変わった名前を使う宣言を、たどれる限り集める。使う宣言が宣言する名前も、変わった名前に加える。
-    /// </summary>
+    /// <summary>変わった名前を使う宣言を、たどれる限り集める。使う宣言が宣言する名前も、変わった名前に加える。</summary>
     /// <param name="declarations">コードブロックの最上位の宣言。</param>
     /// <param name="changed">変わった名前。</param>
     /// <returns>影響を受ける宣言。</returns>
@@ -2025,9 +1689,7 @@ public sealed partial class ShaderCompilation
         return affected;
     }
 
-    /// <summary>
-    /// 最上位の宣言が外へ見せる名前を求める。分からない種類の宣言は、含む識別子をすべて返す (多めに見る)。
-    /// </summary>
+    /// <summary>最上位の宣言が外へ見せる名前を求める。分からない種類の宣言は、含む識別子をすべて返す (多めに見る)。</summary>
     /// <param name="declaration">最上位の宣言。</param>
     /// <returns>名前。</returns>
     private static IEnumerable<string> DeclaredNames(DeclarationSyntax declaration)
@@ -2064,9 +1726,87 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// ノードが、その木では有効にしていないシンボルを要し、そのシンボルを有効にしたバリアントがあるかを判定する。
-    /// </summary>
+    /// <summary>ルールが検査する宣言の中で、バリアントの木で検査するノード (<see cref="IsCoveredByVariant"/>)。</summary>
+    private HashSet<ShaderSyntaxNode>? _coveredNodes;
+
+    /// <summary><see cref="_coveredNodes"/> を求めたかどうか。</summary>
+    private bool _coveredNodesComputed;
+
+    /// <summary><see cref="_coveredNodes"/> を求めるときの排他。</summary>
+    private object? _coveredNodesLock;
+
+    /// <summary>ルールが検査する宣言 (前のコードブロックの繰り返しも含む) の中で、バリアントの木で検査するノード。</summary>
+    /// <remarks>
+    /// どのルールも同じノードについて同じ判定をするので、最初に 1 回だけ求める。
+    /// ルールごとに判定すると、ルールは並列に走るので、ノードの条件を覚える表 (<c>ConditionMap</c>) への書き込みが競合した。
+    /// HDRP の AxF.shader で、CompileTargetAnalyzer の時間の 4 割がその待ちだった。
+    /// </remarks>
+    private HashSet<ShaderSyntaxNode> CoveredNodes
+        => LazyInitializer.EnsureInitialized(ref _coveredNodes, ref _coveredNodesComputed, ref _coveredNodesLock, ComputeCoveredNodes)!;
+
+    /// <summary><see cref="CoveredNodes"/> を求める。</summary>
+    /// <returns>バリアントの木で検査するノード。</returns>
+    /// <remarks>
+    /// 木ごとに並列に求める。求めている間、ほかのルールもこの結果を待つ (HDRP の AxF.shader では、1 つのスレッドで 4 秒かかった)。
+    /// ノードはどれか 1 つの木にだけ属するので、木ごとの結果を合わせればよい。
+    /// </remarks>
+    private HashSet<ShaderSyntaxNode> ComputeCoveredNodes()
+    {
+        HashSet<ShaderSyntaxNode> nodes = new(ReferenceEqualityComparer.Instance);
+
+        if (SymbolVariants.IsEmpty)
+        {
+            return nodes;
+        }
+
+        AnalyzedProgram[] programs = [.. Programs.Concat(SymbolVariants)];
+        List<ShaderSyntaxNode>[] found = new List<ShaderSyntaxNode>[programs.Length];
+
+        Parallel.For(0, programs.Length, i => found[i] = FindCoveredNodes(programs[i]));
+
+        foreach (List<ShaderSyntaxNode> list in found)
+        {
+            nodes.UnionWith(list);
+        }
+
+        return nodes;
+    }
+
+    /// <summary>1 つの木の中で、バリアントの木で検査するノードを集める (<see cref="ComputeCoveredNodes"/>)。</summary>
+    /// <param name="program">木。</param>
+    /// <returns>ノード。</returns>
+    private List<ShaderSyntaxNode> FindCoveredNodes(AnalyzedProgram program)
+    {
+        List<ShaderSyntaxNode> nodes = [];
+        Dictionary<(SymbolCondition, AnalyzedProgram), bool> cache = [];
+
+        foreach (DeclarationSyntax declaration in program.Tree.Root.Declarations)
+        {
+            if (!IsReportable(declaration))
+            {
+                continue;
+            }
+
+            if (IsCoveredByVariant(declaration, program, cache))
+            {
+                // 宣言ごと渡らない (EnumerateRuleDeclarations)。中は見なくてよい。
+                nodes.Add(declaration);
+                continue;
+            }
+
+            foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
+            {
+                if (node is ShaderSyntaxNode hlsl && IsCoveredByVariant(hlsl, program, cache))
+                {
+                    nodes.Add(hlsl);
+                }
+            }
+        }
+
+        return nodes;
+    }
+
+    /// <summary>ノードが、その木では有効にしていないシンボルを要し、そのシンボルを有効にしたバリアントがあるかを判定する。</summary>
     /// <param name="node">対象のノード。</param>
     /// <param name="program">そのノードが属する木。</param>
     /// <param name="cache">条件と木ごとの判定結果。同じ分岐のノードは同じ条件を持つ。</param>
@@ -2081,7 +1821,7 @@ public sealed partial class ShaderCompilation
     /// 条件に含まれるほかのシンボルの分岐は、既定の木と同じ領域を並べてあるので、その木にも載っている。
     /// </para>
     /// <para>
-    /// <b>バリアントの木にも同じことが言える。</b>
+    /// バリアントの木にも同じことが言える。
     /// <c>LOW_RESOLUTION</c> のバリアントの木も <c>#ifdef ENABLE_ALPHA</c> の分岐を並べていて、
     /// その中身は <c>ENABLE_ALPHA</c> を無効にした構成の型で展開してある。
     /// 両方を有効にした構成は作っていないので、その組み合わせでは検査しない。
@@ -2109,10 +1849,8 @@ public sealed partial class ShaderCompilation
             covered = SymbolVariants.Any(variant =>
                 variant.CodeSpan.Start == program.CodeSpan.Start
                 && string.Equals(variant.KernelName, program.KernelName, StringComparison.Ordinal)
-                && (variant.IsPacked
-                    ? IsCoveredByPacked(variant, enabled, condition, map)
-                    : variant.EnabledSymbols.Any(symbol => !enabled.Contains(symbol))
-                      && variant.EnabledSymbols.All(symbol => !map.IsPossible(condition.And(SymbolCondition.Symbol(symbol, false))))));
+                && variant.EnabledSymbols.Any(symbol => !enabled.Contains(symbol))
+                && variant.EnabledSymbols.All(symbol => !map.IsPossible(condition.And(SymbolCondition.Symbol(symbol, false)))));
 
             cache[(condition, program)] = covered;
         }
@@ -2120,35 +1858,9 @@ public sealed partial class ShaderCompilation
         return covered;
     }
 
-    /// <summary>
-    /// キーワードをまとめて有効にしたバリアントの木に、そのノードがその構成の文脈で載っているかを判定する。
-    /// </summary>
-    /// <param name="variant">まとめた構成のバリアント。</param>
-    /// <param name="enabled">ノードが属する木で有効にしたシンボル。</param>
-    /// <param name="condition">ノードの存在する条件。</param>
-    /// <param name="map">条件の索引。</param>
-    /// <returns>載っていれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// まとめた構成の違いは、どれか 1 つのキーワードのものである。
-    /// ノードがそのうちの 1 つ (この木では有効にしていないもの) を要し、ほかのどれとも両立するなら、その木に載っている。
-    /// </remarks>
-    private static bool IsCoveredByPacked(
-        AnalyzedProgram variant,
-        ImmutableArray<string> enabled,
-        SymbolCondition condition,
-        Conditional.ConditionMap map)
-        => variant.EnabledSymbols.Any(symbol => !enabled.Contains(symbol)
-                                                && !map.IsPossible(condition.And(SymbolCondition.Symbol(symbol, false))))
-           && variant.EnabledSymbols.All(symbol => map.IsPossible(condition.And(SymbolCondition.Symbol(symbol))));
-
-    /// <summary>
-    /// ルールが検査するノードを、それが属する構成とともに列挙する。
-    /// </summary>
+    /// <summary>ルールが検査するノードを、それが属する構成とともに列挙する。</summary>
     /// <returns><see cref="EnumerateRuleDeclarations()"/> の宣言と、その中のノード。</returns>
-    /// <remarks>
-    /// 宣言の中にあってこのファイル由来でないノード (ヘッダのマクロが作った部分) も含まれる。
-    /// 報告の直前に位置を確かめるルールは、その判定を省いてはならない。
-    /// </remarks>
+    /// <remarks>宣言の中にあってこのファイル由来でないノード (ヘッダのマクロが作った部分) も含まれる。報告の直前に位置を確かめるルールは、その判定を省いてはならない。</remarks>
     public IEnumerable<(ShaderSyntaxNode Node, AnalyzedProgram Program)> EnumerateRuleNodes()
         => EnumerateRuleNodes(includeRepeated: false);
 
@@ -2158,14 +1870,14 @@ public sealed partial class ShaderCompilation
     /// <remarks><see cref="EnumerateRuleNodes()"/> を見ること。</remarks>
     public IEnumerable<(ShaderSyntaxNode Node, AnalyzedProgram Program)> EnumerateRuleNodes(bool includeRepeated)
     {
-        Dictionary<(SymbolCondition, AnalyzedProgram), bool> covered = [];
+        HashSet<ShaderSyntaxNode> covered = CoveredNodes;
 
         foreach ((DeclarationSyntax declaration, AnalyzedProgram program) in EnumerateRuleDeclarations(includeRepeated))
         {
             foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
             {
                 // バリアントの構成でしか存在しない分岐は、そのバリアントの木で渡る (EnumerateRuleDeclarations)。
-                if (node is ShaderSyntaxNode hlsl && !IsCoveredByVariant(hlsl, program, covered))
+                if (node is ShaderSyntaxNode hlsl && !covered.Contains(hlsl))
                 {
                     yield return (hlsl, program);
                 }
@@ -2173,15 +1885,12 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// ノードが存在する条件を、それが属する構成を踏まえて求める。
-    /// </summary>
+    /// <summary>ノードが存在する条件を、それが属する構成を踏まえて求める。</summary>
     /// <param name="node">対象のノード。</param>
     /// <param name="program">そのノードが属するコードブロック。</param>
     /// <returns>存在する条件。追えなかった場合は <see cref="SymbolCondition.Unknown"/>。</returns>
     /// <remarks>
-    /// <b>バリアントの木の中で「条件が付いていない」は「どの構成でも」を意味しない。</b>
-    /// そのシンボルを有効にした構成の中での話である。
+    /// バリアントの木の中で「条件が付いていない」は「どの構成でも」を意味しない。そのシンボルを有効にした構成の中での話である。
     /// 出現条件に、その木を解析した構成 (<see cref="AnalyzedProgram.AnalyzedCondition"/>) を掛け合わせる。
     /// </remarks>
     public SymbolCondition GetEffectiveCondition(ShaderSyntaxNode node, AnalyzedProgram program)
@@ -2192,40 +1901,11 @@ public sealed partial class ShaderCompilation
         return GetConditionMap().GetCondition(node).And(program.AnalyzedCondition);
     }
 
-    /// <summary>
-    /// その木が実際に表す構成のうち、木の中の出現条件では表されない部分を返す。
-    /// </summary>
-    /// <param name="program">木。</param>
-    /// <returns>
-    /// その木を解析した構成 (<see cref="AnalyzedProgram.AnalyzedCondition"/>) に、
-    /// 同じコードブロックでバリアントになったシンボルと調べきれなかったシンボルのうち、
-    /// その木で有効にしていないものを無効として掛け合わせた条件。
-    /// </returns>
+    /// <summary>構文木が解析した構成を、ノードの出現条件に加えるための条件として返す。</summary>
     /// <remarks>
-    /// <para>
-    /// <b><see cref="AnalyzedProgram.AnalyzedCondition"/> は、有効にしたシンボルしか表さない。</b>
-    /// 既定の木は「常に」だが、実際にはバリアントになったシンボルをどれも無効にした構成である。
-    /// <c>_A</c> のバリアントの木も、<c>_B</c> は無効にしている。
-    /// そのまま使うと、どの木も解析していない組み合わせ (<c>_A &amp;&amp; _B</c>) についてまで結論を出してしまう。
-    /// 複数の木の結果を条件で突き合わせるルールは、ノードの出現条件にこれを掛けて使うこと。
-    /// </para>
-    /// <para>
-    /// 両方の分岐を 1 本の木に並べたシンボルは掛けない。並べた木はその両方の構成を表している。
-    /// </para>
-    /// <para>
-    /// <b>値を持つシンボルの値は、単位ごとに違うことがある。</b>
-    /// その木の単位に無い値の原子 (ほかの単位にだけある値) は、成り立たないとして掛ける。
-    /// 掛けないと、値が 0 から 3 の単位の木を、ほかの単位にだけある 4 の構成についても見ていることになり、
-    /// その単位では読まない <c>#else</c> (4 のときの宣言) が無いと報告していた
-    /// (Unreal の <c>SSRTReflections.usf</c> で CF0310。ステンシルの単位の <c>SSR_QUALITY</c> は 0 から 3)。
-    /// </para>
-    /// <para>
-    /// <b>その単位で値を持たない名前は、その木のマクロの値で決まっている。</b>
-    /// ほかの単位がパーミュテーションにしている名前を、ヘッダが <c>#ifndef</c> で既定の値に定義していれば、その値の原子だけが成り立つ。
-    /// 定義されていなければ、条件式と同じく 0 と読む。整数でない定義なら決めない。
-    /// 決めないと、その木の宣言をほかの値の構成でも見ていることになり、ほかの値の分岐の宣言が無いと報告していた
-    /// (Unreal の <c>DistanceFieldLightingShared.ush</c> の <c>OFFSET_DATA_STRUCT</c> で CF0310)。
-    /// </para>
+    /// 未展開のシンボルや別バリアントでのみ有効なシンボルを無効として扱う。両分岐を含むシンボルは制限しない。
+    /// 解析単位で使用できない値の条件は偽とする。値を持つシンボルとして宣言されていない名前は、
+    /// 現在のマクロ値 (未定義なら 0) で判定する。整数に評価できない場合は制約を付けない。
     /// </remarks>
     public SymbolCondition GetTreeConfiguration(AnalyzedProgram program)
     {
@@ -2292,9 +1972,9 @@ public sealed partial class ShaderCompilation
     /// 索引の制約 (<see cref="Conditional.ConditionMap.IsPossible"/>) に加えて、その木の単位の制約でも確かめる。
     /// </para>
     /// <para>
-    /// <b>索引の制約は、どの単位でも成り立つものだけである。</b>
+    /// 索引の制約は、どの単位でも成り立つものだけである。
     /// 単位ごとに違う制約 (Unreal のクラスで、同時にはコンパイルされないパーミュテーションの値の組) は入っていない。
-    /// それを使わないと、その単位では実在しない組み合わせで宣言が無いと報告していた
+    /// それを使わないと、その単位では実在しない組み合わせで宣言が存在しないと報告していた
     /// (Unreal の SingleLayerWaterComposite.usf の GENERATE_FROXELS と USE_WATER_PRE_PASS_STENCIL)。
     /// </para>
     /// </remarks>
@@ -2371,7 +2051,7 @@ public sealed partial class ShaderCompilation
             : null;
     }
 
-    /// <summary>どれかの木の構成の空間にある、値を持つシンボルの原子。</summary>
+    /// <summary>どれかの木の構成の空間にある、値の条件。</summary>
     private ImmutableArray<string> AllValueAtoms
         => _allValueAtoms ??=
         [
@@ -2387,29 +2067,26 @@ public sealed partial class ShaderCompilation
     /// <summary><see cref="GetTreeConfiguration"/> の結果。</summary>
     private Dictionary<AnalyzedProgram, SymbolCondition>? _treeConfigurations;
 
-    /// <summary><see cref="TryEnumerateConfigurations"/> が組み合わせを試すシンボルの上限。</summary>
-    /// <remarks>組み合わせは 2 のこの数乗になる。超えたら数えずに見送る。</remarks>
-    public const int MaxConfigurationSymbols = 12;
-
-    /// <summary>
-    /// ノードの出現条件に現れるシンボルの、実在する組み合わせを列挙する。
-    /// </summary>
+    /// <summary>ノードの出現条件に現れるシンボルの、実在する組み合わせを列挙する。</summary>
     /// <param name="nodes">対象のノード。どれも <paramref name="program"/> の木のもの (か、その木へ足したもの)。</param>
     /// <param name="program">ノードが属するコードブロック。その木を解析した構成に合う組み合わせだけを返す。</param>
     /// <param name="configurations">組み合わせごとの、存在するノード。</param>
     /// <returns>
-    /// 列挙できれば <see langword="true"/>。条件が分からないノードがある場合と、
-    /// シンボルが <see cref="MaxConfigurationSymbols"/> を超える場合は <see langword="false"/>。
+    /// 列挙できれば <see langword="true"/>。
+    /// 条件が分からないノードがある場合は <see langword="false"/>。
     /// </returns>
     /// <remarks>
     /// <para>
-    /// <b>ノードを数えたり合計したりするルールは、これで構成ごとに数える。</b>
+    /// ノードを数えたり合計したりするルールは、これで構成ごとに数える。
     /// 両方の分岐を並べた木には、同時には存在しないノードが並んでいる。木のノードをそのまま数えると、
     /// どの構成でも起きない数を報告する。構成ごとに数えた最大を上限と比べる。
     /// </para>
     /// <para>
     /// 同じ <c>#pragma</c> 行のシンボルを同時に有効にする組み合わせなど、実在しないものは含めない
     /// (<see cref="Conditional.ConditionMap.IsPossible"/>)。条件の付いたノードが無ければ、組み合わせは 1 つである。
+    /// </para>
+    /// <para>
+    /// シンボルの値は、ノードが存在するかが決まるまでしか決めない。すべての組み合わせを試すと、シンボルの数だけ 2 倍に増える。
     /// </para>
     /// <para>
     /// 列挙できないときに数えずに済ませるのは、分からないことを誤りにしないためである。
@@ -2426,7 +2103,6 @@ public sealed partial class ShaderCompilation
         configurations = [];
 
         List<(ShaderSyntaxNode Node, SymbolCondition Condition)> conditioned = [];
-        SortedSet<string> symbols = new(StringComparer.Ordinal);
 
         foreach (ShaderSyntaxNode node in nodes)
         {
@@ -2438,87 +2114,53 @@ public sealed partial class ShaderCompilation
             }
 
             conditioned.Add((node, condition));
-            symbols.UnionWith(condition.EnumerateSymbols());
         }
 
-        symbols.UnionWith(program.AnalyzedCondition.EnumerateSymbols());
-
-        if (symbols.Count > MaxConfigurationSymbols)
-        {
-            return false;
-        }
-
+        // 同じ条件のノードはまとめて判定する。
+        SymbolCondition[] distinct = [.. conditioned.Select(c => c.Condition).Distinct()];
+        Dictionary<SymbolCondition, int> indexOf = distinct.Select((condition, index) => (condition, index)).ToDictionary();
         Conditional.ConditionMap map = GetConditionMap();
-        string[] ordered = [.. symbols];
         ImmutableArray<Conditional.NodeConfiguration>.Builder builder =
             ImmutableArray.CreateBuilder<Conditional.NodeConfiguration>();
 
-        for (int mask = 0; mask < 1 << ordered.Length; mask++)
-        {
-            HashSet<string> enabled = new(StringComparer.Ordinal);
-            SymbolCondition assignment = SymbolCondition.Always;
-
-            for (int i = 0; i < ordered.Length; i++)
-            {
-                bool on = (mask & (1 << i)) != 0;
-
-                if (on)
-                {
-                    enabled.Add(ordered[i]);
-                }
-
-                assignment = assignment.And(SymbolCondition.Symbol(ordered[i], on));
-            }
-
-            if (!map.IsPossible(assignment) || !program.AnalyzedCondition.IsSatisfiedBy(enabled.Contains))
-            {
-                continue;
-            }
-
-            HashSet<ShaderSyntaxNode> present = [];
-
-            foreach ((ShaderSyntaxNode node, SymbolCondition condition) in conditioned)
-            {
-                if (condition.IsSatisfiedBy(enabled.Contains))
-                {
-                    present.Add(node);
-                }
-            }
-
-            builder.Add(new Conditional.NodeConfiguration([.. enabled], present));
-        }
-
+        Split(distinct, program.AnalyzedCondition, SymbolCondition.Always, ImmutableHashSet.Create<string>(StringComparer.Ordinal));
         configurations = builder.ToImmutable();
         return true;
+
+        // 条件の真偽がどれも決まるまで、条件に現れるシンボルの値を 1 つずつ決めて構成を分ける。
+        void Split(SymbolCondition[] present, SymbolCondition analyzed, SymbolCondition assignment, ImmutableHashSet<string> enabled)
+        {
+            if (analyzed.IsNever || !map.IsPossible(assignment))
+            {
+                return;
+            }
+
+            string? symbol = Conditional.ConditionMap.ChooseSplitSymbol([.. present, analyzed]);
+
+            if (symbol is null)
+            {
+                builder.Add(new Conditional.NodeConfiguration(
+                    enabled,
+                    [.. conditioned.Where(c => present[indexOf[c.Condition]].IsAlways).Select(c => c.Node)]));
+                return;
+            }
+
+            foreach (bool value in (ReadOnlySpan<bool>)[false, true])
+            {
+                bool? ValueOf(string name) => name == symbol ? value : null;
+                Split(
+                    [.. present.Select(c => c.Assume(ValueOf))],
+                    analyzed.Assume(ValueOf),
+                    assignment.And(SymbolCondition.Symbol(symbol, value)),
+                    value ? enabled.Add(symbol) : enabled);
+            }
+        }
     }
 
-    /// <summary>
-    /// このファイルに書かれたコードのノードだけを、1 本の木として列挙する。
-    /// </summary>
-    /// <param name="program">対象のコードブロック。</param>
-    /// <returns>このファイルに書かれた宣言と、その中のノード。突き合わせで足したノードも含む。</returns>
+    /// <summary>解析対象ファイルの宣言とその子ノードを、バリアントの追加分も含めて一つの木として列挙する。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>ルールが検査のために歩くなら <see cref="EnumerateRuleNodes()"/> を使う。</b>
-    /// こちらはバリアントにしか無いノードを既定の木の子として返すので、
-    /// そのノードの属さない構成の文脈で渡すことになる。1 本の木として見せる用途に向く。
-    /// </para>
-    /// <para>
-    /// 展開後の木の大半は取り込んだヘッダのコードであり、
-    /// そこを歩いても報告する場所は 1 つも見つからない。
-    /// Unity 同梱の 109 件では展開後のトークンが 1,428 万個あり、
-    /// **ルールの実行時間が全体の 7 割**を占めていた。
-    /// </para>
-    /// <para>
-    /// <b>ノードごとに <see cref="IsWrittenHere(ShaderSyntaxNode)"/> を呼ぶより速い。</b>
-    /// あの判定は最初のトークンを取り出すために列挙子を作る。
-    /// 数百万ノードで呼ぶと、判定そのものが費用になる。
-    /// 宣言の単位で 1 度だけ判定すれば、中のノードは見るまでもない。
-    /// </para>
-    /// <para>
-    /// 宣言の中にあってこのファイル由来でないノード (ヘッダのマクロが作った部分) も
-    /// 含まれる。**報告の直前に位置を確かめるルールは、その判定を省いてはならない。**
-    /// </para>
+    /// 表示用途ではバリアント固有のノードを既定の木の子として扱える。検査で各構成の文脈が必要な場合は <see cref="EnumerateRuleNodes()"/> を使用する。
+    /// ファイルの判定は宣言単位のため、ヘッダのマクロが生成した子も含む。診断前に報告位置を確認する必要がある。
     /// </remarks>
     public IEnumerable<SyntaxNode> EnumerateOwnNodes(AnalyzedProgram program)
     {
@@ -2560,16 +2202,11 @@ public sealed partial class ShaderCompilation
         }
     }
 
-    /// <summary>
-    /// そのノードの子として足すノードを、中身ごと列挙する。
-    /// </summary>
+    /// <summary>そのノードの子として足すノードを、中身ごと列挙する。</summary>
     /// <param name="conditions">ノードの出現条件。</param>
     /// <param name="node">足し先のノード。</param>
     /// <returns>足すノードとその中のノード。</returns>
-    /// <remarks>
-    /// このファイルが書いたものだけを返す。
-    /// 取り込んだヘッダの中身は、バリアントの側にしか無くても利用者に直しようがない。
-    /// </remarks>
+    /// <remarks>このファイルが書いたものだけを返す。取り込んだヘッダの中身は、バリアントの側にしか無くても利用者に直しようがない。</remarks>
     private IEnumerable<SyntaxNode> EnumerateInserted(ConditionMap conditions, ShaderSyntaxNode node)
     {
         foreach (ConditionalNode inserted in conditions.GetInsertedChildren(node))
@@ -2587,15 +2224,11 @@ public sealed partial class ShaderCompilation
     }
 
 
-    /// <summary>
-    /// このモデルを添えた解析単位を作る。
-    /// </summary>
+    /// <summary>このモデルを添えた解析単位を作る。</summary>
     /// <returns>アナライザに渡せる解析単位。</returns>
     /// <remarks>
-    /// <b>セマンティックモデルから解析単位を作る経路はここに一本化する。</b>
-    /// ShaderLab の構文診断と埋め込み HLSL の診断は、どちらもアナライザに属さない
-    /// 解析基盤の報告である。呼び出し側がその都度組み立てると、
-    /// 片方を渡し忘れた経路で「解析はしているのに報告されない指摘」が生まれる。
+    /// セマンティックモデルから解析単位を作る経路はここに一本化する。ShaderLab の構文診断と埋め込み HLSL の診断は、どちらもアナライザに属さない解析基盤の報告である。
+    /// 呼び出し側がその都度組み立てると、片方を渡し忘れた経路で「解析はしているのに報告されない指摘」が生まれる。
     /// </remarks>
     public AnalysisTarget CreateAnalysisTarget()
         => new AnalysisTarget(
@@ -2607,9 +2240,7 @@ public sealed partial class ShaderCompilation
                 ])
             .WithModel(this);
 
-    /// <summary>
-    /// 展開時に定義されていた関数形式マクロの名前を集める。
-    /// </summary>
+    /// <summary>展開時に定義されていた関数形式マクロの名前を集める。</summary>
     /// <param name="programs">解析済みのコードブロック。</param>
     /// <returns>関数形式マクロの名前。</returns>
     /// <remarks>ブロックごとに定義が異なりうるため、すべてのブロック分を合わせる。</remarks>
@@ -2631,9 +2262,7 @@ public sealed partial class ShaderCompilation
         return names.ToFrozenSet(StringComparer.Ordinal);
     }
 
-    /// <summary>
-    /// 埋め込みコードの診断から、報告してよいものを選び出す。
-    /// </summary>
+    /// <summary>埋め込みコードの診断から、報告してよいものを選び出す。</summary>
     /// <param name="programs">解析済みのコードブロック。</param>
     /// <returns>元のファイルを指すよう付け替えた、重複の無い診断。</returns>
     /// <remarks>選別の理由は <see cref="ReportableHlslDiagnostics"/> を参照。</remarks>
@@ -2674,29 +2303,20 @@ public sealed partial class ShaderCompilation
         return reportable.ToImmutable();
     }
 
-    /// <summary>
-    /// 名前が uniform として宣言された回数を返す。
-    /// </summary>
-    /// <param name="name">調べる名前。</param>
+    /// <summary>名前が uniform として宣言された回数を返す。</summary>
     /// <returns>宣言の数。既定の構成とバリアントのすべての木で数えた合計。</returns>
-    /// <remarks>
-    /// 同じ共通コード片が複数の Pass へ差し込まれると、宣言も Pass の数だけ増える。
-    /// 「宣言だけで使われていない」を判定するときは、出現の数とこの数を比べる。
-    /// </remarks>
+    /// <remarks>同じ共通コード片が複数の Pass へ差し込まれると、宣言も Pass の数だけ増える。「宣言だけで使われていない」を判定するときは、出現の数とこの数を比べる。</remarks>
     public int CountUniformDeclarations(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         return _declarationCounts.GetValueOrDefault(name);
     }
 
-    /// <summary>
-    /// 環境が切り出したコンパイル単位から、セマンティックモデルを作る。
-    /// </summary>
+    /// <summary>環境が切り出したコンパイル単位から、セマンティックモデルを作る。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
     /// <param name="units">解析するコンパイル単位。環境が作る。</param>
     /// <param name="codeText">
-    /// 利用者が書いた HLSL だけを残したテキスト。元のファイルと同じ長さ・同じ行構成を持つ。
-    /// HLSL だけのファイルなら <paramref name="text"/> そのもの。
+    /// 利用者が書いた HLSL だけを残したテキスト。元のファイルと同じ長さ・同じ行構成を持つ。HLSL だけのファイルなら <paramref name="text"/> そのもの。
     /// </param>
     /// <param name="environment">環境。構成の空間の読み方と、単位ごとの設定を与える。</param>
     /// <param name="source">環境が解析したファイルそのものの情報。</param>
@@ -2704,11 +2324,11 @@ public sealed partial class ShaderCompilation
     /// <returns>構築されたセマンティックモデル。</returns>
     /// <remarks>
     /// <para>
-    /// <b>環境ごとの作り方 (Unity なら <c>UnityCompilation</c>) は、これを呼ぶ。</b>
+    /// 環境ごとの作り方 (Unity なら <c>UnityCompilation</c>) は、これを呼ぶ。
     /// 独自エンジンの環境も、単位を切り出してこれを呼べばよい。
     /// </para>
     /// <para>
-    /// <b>このメソッドは入力がどれだけ壊れていても例外を投げない。</b>
+    /// このメソッドは入力がどれだけ壊れていても例外を投げない。
     /// </para>
     /// </remarks>
     public static ShaderCompilation Create(

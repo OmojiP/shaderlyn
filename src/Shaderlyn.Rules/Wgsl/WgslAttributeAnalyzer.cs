@@ -7,18 +7,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// WGSL の属性の置き場所 (WG0101) と、<c>@must_use</c> の関数の戻り値 (WG0338) を検査する。
-/// </summary>
+/// <summary>WGSL の属性の置き場所 (WG0101) と、<c>@must_use</c> の関数の戻り値 (WG0338) を検査する。</summary>
 /// <remarks>
-/// <para>
-/// WG0101: <c>@must_use</c> は値を返す関数にだけ書ける (変数・構造体のメンバー・値を返さない関数には書けない)。同じ属性を 2 度は書けない。
-/// 構造体のメンバーに書けるのは、<c>@align</c>・<c>@size</c>・<c>@location</c>・<c>@builtin</c>・<c>@interpolate</c>・<c>@invariant</c>・<c>@blend_src</c>・<c>@per_primitive</c> だけである
-/// (naga 30 の「unknown attribute」「only valid on function declarations」「repeated attribute」)。
-/// </para>
-/// <para>
-/// WG0338: <c>@must_use</c> の利用者の関数を、戻り値を使わない文 (<c>f();</c>) として呼んではならない。
-/// </para>
+/// naga 30 に基づき、属性を宣言の種類ごとに検査する。
+/// <c>@must_use</c> は値を返す関数に限り、呼び出しを単独の文にして戻り値を破棄できない。
 /// </remarks>
 internal sealed class WgslAttributeAnalyzer : SemanticRuleAnalyzer
 {

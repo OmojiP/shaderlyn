@@ -1,18 +1,10 @@
 namespace Shaderlyn.Cli.Inspection;
 
-/// <summary>
-/// ビューアーの画面を組み立てる JavaScript。
-/// </summary>
+/// <summary>ビューアーの画面を組み立てる JavaScript。</summary>
 internal static partial class AnalysisInspector
 {
-    /// <summary>
-    /// 画面の描画処理。
-    /// </summary>
-    /// <remarks>
-    /// <b>選択した要素に対応するソースの範囲を必ず示す。</b>
-    /// 構文木だけを見せても「このノードがどのコードのことか」を探す手間が残り、
-    /// 結局ソースと突き合わせる作業が人に残る。
-    /// </remarks>
+    /// <summary>画面の描画処理。</summary>
+    /// <remarks>選択した要素に対応するソースの範囲を必ず示す。構文木だけを見せても「このノードがどのコードのことか」を探す手間が残り、結局ソースと突き合わせる作業が人に残る。</remarks>
     private const string Script = """
         const src = DATA.source;
         const lineStarts = (() => {

@@ -2,9 +2,7 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.CFamily.Syntax;
 
-/// <summary>
-/// 型の記述。
-/// </summary>
+/// <summary>型の記述。</summary>
 /// <param name="modifierTokens">型名の前に置かれた修飾子。</param>
 /// <param name="nameToken">型名。</param>
 /// <param name="qualifierTokens">名前空間の修飾を表すトークン。</param>
@@ -14,9 +12,8 @@ namespace Shaderlyn.CFamily.Syntax;
 /// <param name="aliasOf">typedef の別名で書かれていれば、元の型の名前。</param>
 /// <param name="canonicalName">シェーダー言語が決めた、同じ型の短い名前 (<see cref="CanonicalName"/>)。</param>
 /// <remarks>
-/// <c>Texture2D&lt;float4&gt;</c> や <c>StructuredBuffer&lt;MyStruct&gt;</c> のテンプレート引数は
-/// トークン列として保持する。入れ子のテンプレートや行列型の記述まで構文木にしても、
-/// 現時点でそれを必要とするルールが無いためである。
+/// <c>Texture2D&lt;float4&gt;</c> や <c>StructuredBuffer&lt;MyStruct&gt;</c> のテンプレート引数はトークン列として保持する。
+/// 入れ子のテンプレートや行列型の記述まで構文木にしても、現時点でそれを必要とするルールが無いためである。
 /// </remarks>
 public sealed class TypeSyntax(
     ImmutableArray<ShaderSyntaxToken> modifierTokens,
@@ -28,18 +25,12 @@ public sealed class TypeSyntax(
     string? aliasOf = null,
     string? canonicalName = null) : ShaderSyntaxNode
 {
-    /// <summary>
-    /// typedef の別名で書かれていれば、元の型の名前。そうでなければ <see langword="null"/>。
-    /// </summary>
+    /// <summary>typedef の別名で書かれていれば、元の型の名前。そうでなければ <see langword="null"/>。</summary>
     public string? AliasOf { get; } = aliasOf;
 
-    /// <summary>
-    /// 型名の前に置かれた修飾子。
-    /// </summary>
+    /// <summary>型名の前に置かれた修飾子。</summary>
     /// <remarks>
-    /// <c>(const int) x</c> や <c>(unsigned int) x</c> のように、
-    /// 型変換の括弧の中にも現れる。
-    /// <b>読み飛ばすのではなく木に載せる。</b>
+    /// <c>(const int) x</c> や <c>(unsigned int) x</c> のように、型変換の括弧の中にも現れる。読み飛ばすのではなく木に載せる。
     /// 捨てると、その範囲を指す位置が作れなくなる。
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> ModifierTokens { get; } = modifierTokens;
@@ -49,33 +40,27 @@ public sealed class TypeSyntax(
 
     /// <summary>修飾を除いた型名。</summary>
     /// <remarks>
-    /// 同じ型の別の書き方は、シェーダー言語が決めた短い名前 (<see cref="CanonicalName"/>) にして返す。
-    /// 型名で比べるすべての判定が、書き方の違いを知らずに済む。
+    /// 同じ型の別の書き方は、シェーダー言語が決めた短い名前 (<see cref="CanonicalName"/>) にして返す。型名で比べるすべての判定が、書き方の違いを知らずに済む。
     /// typedef の別名 (<c>typedef float3 V3;</c> の <c>V3</c>) は元の型の名前 (<c>float3</c>) を返す。
     /// 書かれたとおりの名前は <see cref="NameToken"/> にある。
-    /// ポインターの型 (Slang の <c>float4*</c>) と、型引数を書いた型の中の型 (<c>RWStructuredBuffer&lt;float&gt;.Handle</c>) は、
-    /// 指す先の型や外側の型とは別の型なので、名前に <c>*</c> と <c>.Handle</c> を付ける。
+    /// ポインターの型 (Slang の <c>float4*</c>) と、型引数を書いた型の中の型 (<c>RWStructuredBuffer&lt;float&gt;.Handle</c>) は、 指す先の型や外側の型とは別の型なので、名前に <c>*</c> と <c>.Handle</c> を付ける。
+    /// ルールが型を比較するたびに参照するので、付けるものが存在しない場合は文字列を作らずに返す。
     /// </remarks>
-    public string Name => (AliasOf ?? CanonicalName ?? NameToken.Text)
-                          + string.Concat(NestedTypeTokens.Select(t => t.Text))
-                          + string.Concat(PointerTokens.Select(t => t.Text));
+    public string Name => NestedTypeTokens.IsEmpty && PointerTokens.IsEmpty
+        ? AliasOf ?? CanonicalName ?? NameToken.Text
+        : (AliasOf ?? CanonicalName ?? NameToken.Text)
+          + string.Concat(NestedTypeTokens.Select(t => t.Text))
+          + string.Concat(PointerTokens.Select(t => t.Text));
 
-    /// <summary>
-    /// シェーダー言語が決めた、同じ型の短い名前。当てはまらなければ <see langword="null"/>。
-    /// </summary>
+    /// <summary>シェーダー言語が決めた、同じ型の短い名前。当てはまらなければ <see langword="null"/>。</summary>
     /// <remarks>
-    /// HLSL の <c>vector&lt;float, 3&gt;</c> と <c>matrix&lt;half, 4, 4&gt;</c> は <c>float3</c> / <c>half4x4</c>、
-    /// 引数の無い <c>vector</c> / <c>matrix</c> は <c>float4</c> / <c>float4x4</c> である。
+    /// HLSL の <c>vector&lt;float, 3&gt;</c> と <c>matrix&lt;half, 4, 4&gt;</c> は <c>float3</c> / <c>half4x4</c>、 引数の無い <c>vector</c> / <c>matrix</c> は <c>float4</c> / <c>float4x4</c> である。
     /// </remarks>
     public string? CanonicalName { get; } = canonicalName;
 
-    /// <summary>
-    /// 名前空間の修飾を表すトークン。<c>UnifiedRT</c> と <c>::</c> が交互に並ぶ。
-    /// </summary>
+    /// <summary>名前空間の修飾を表すトークン。<c>UnifiedRT</c> と <c>::</c> が交互に並ぶ。</summary>
     /// <remarks>
-    /// HLSL 2021 の名前空間に対応するために必要である。
-    /// Unity のレイトレーシング関連のコードが
-    /// <c>UnifiedRT::InstanceData</c> のような修飾名を使っている。
+    /// HLSL 2021 の名前空間に対応するために必要である。Unity のレイトレーシング関連のコードが<c>UnifiedRT::InstanceData</c> のような修飾名を使っている。
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> QualifierTokens { get; } = qualifierTokens;
 
@@ -84,12 +69,10 @@ public sealed class TypeSyntax(
         ? Name
         : string.Concat(QualifierTokens.Select(t => t.Text)) + Name;
 
-    /// <summary>
-    /// 多重定義を見分けるための型の形。短い名前 (<see cref="Name"/>) に、それで消える型引数を添える。
-    /// </summary>
+    /// <summary>多重定義を見分けるための型の形。短い名前 (<see cref="Name"/>) に、それで消える型引数を添える。</summary>
     /// <remarks>
-    /// <c>vector</c> / <c>matrix</c> は短い名前に型引数が入っている。それ以外の template の型
-    /// (<c>TLaneVector2D&lt;half, 3, 2, 2&gt;</c>) は、型引数が違えば別の型である。
+    /// <c>vector</c> / <c>matrix</c> は短い名前に型引数が入っている。
+    /// それ以外の template の型 (<c>TLaneVector2D&lt;half, 3, 2, 2&gt;</c>) は、型引数が違えば別の型である。
     /// </remarks>
     public string OverloadShape
         => TemplateArguments.IsDefaultOrEmpty || Name != NameToken.Text
@@ -105,15 +88,11 @@ public sealed class TypeSyntax(
     /// <summary>テンプレート引数の閉じ山括弧。</summary>
     public ShaderSyntaxToken? CloseAngle { get; } = closeAngle;
 
-    /// <summary>
-    /// 型の側に書いた配列の指定 (GLSL の <c>vec4[3] positions</c> の <c>[3]</c>)。角括弧と大きさの式を含む。無ければ空。
-    /// </summary>
+    /// <summary>型の側に書いた配列の指定 (GLSL の <c>vec4[3] positions</c> の <c>[3]</c>)。角括弧と大きさの式を含む。無ければ空。</summary>
     /// <remarks>HLSL では書けないので、HLSL の木では常に空である。名前 (<see cref="Name"/>) には含めない。</remarks>
     public ImmutableArray<ShaderSyntaxToken> ArrayRanks { get; init; } = [];
 
-    /// <summary>
-    /// 型の後ろに書いたポインターの <c>*</c> (Slang の <c>float4* p</c>)。無ければ空。
-    /// </summary>
+    /// <summary>型の後ろに書いたポインターの <c>*</c> (Slang の <c>float4* p</c>)。無ければ空。</summary>
     /// <remarks>HLSL・GLSL では書けないので、それらの木では常に空である。名前 (<see cref="Name"/>) には含めない。</remarks>
     public ImmutableArray<ShaderSyntaxToken> PointerTokens { get; init; } = [];
 
@@ -173,18 +152,15 @@ public sealed class TypeSyntax(
     }
 }
 
-/// <summary>
-/// <c>: SV_POSITION</c> や <c>: register(t0)</c> のような修飾。
-/// </summary>
+/// <summary><c>: SV_POSITION</c> や <c>: register(t0)</c> のような修飾。</summary>
 /// <param name="colonToken"><c>:</c>。</param>
 /// <param name="nameToken">修飾の名前。</param>
 /// <param name="openParen">開き括弧。引数が無い場合は <see langword="null"/>。</param>
 /// <param name="argumentTokens">引数のトークン。</param>
 /// <param name="closeParen">閉じ括弧。引数が無い場合は <see langword="null"/>。</param>
 /// <remarks>
-/// セマンティクス (<c>SV_Target</c>、<c>TEXCOORD0</c>) と
-/// レジスタ指定 (<c>register(t0)</c>)、パックオフセット (<c>packoffset(c0)</c>) を
-/// 同じ形で表す。構文が同一であり、区別は名前を見れば足りるためである。
+/// セマンティクス (<c>SV_Target</c>、<c>TEXCOORD0</c>) と レジスタ指定 (<c>register(t0)</c>)、パックオフセット (<c>packoffset(c0)</c>) を 同じ形で表す。
+/// 構文が同一であり、区別は名前を見れば足りるためである。
 /// </remarks>
 public sealed class SemanticSyntax(
     ShaderSyntaxToken colonToken,
@@ -237,9 +213,7 @@ public sealed class SemanticSyntax(
     }
 }
 
-/// <summary>
-/// <c>[unroll]</c> や <c>[numthreads(8, 8, 1)]</c> のような属性。
-/// </summary>
+/// <summary><c>[unroll]</c> や <c>[numthreads(8, 8, 1)]</c> のような属性。</summary>
 /// <param name="openBracket">開き角括弧。</param>
 /// <param name="nameToken">属性名。</param>
 /// <param name="openParen">開き括弧。引数が無い場合は <see langword="null"/>。</param>
@@ -316,9 +290,7 @@ public sealed class CompilationUnitSyntax(
     /// <summary>終端トークン。</summary>
     public ShaderSyntaxToken EndOfFileToken { get; } = endOfFileToken;
 
-    /// <summary>
-    /// typedef の別名から、元の型の名前への対応。
-    /// </summary>
+    /// <summary>typedef の別名から、元の型の名前への対応。</summary>
     /// <remarks>
     /// 型の記述 (<see cref="TypeSyntax.Name"/>) は構文解析の時点で元の型の名前に置き換えてある。
     /// これは <c>V3(1, 2, 3)</c> のように、別名を関数のように呼んで値を作る式のためにある。
@@ -338,17 +310,14 @@ public sealed class CompilationUnitSyntax(
     }
 }
 
-/// <summary>
-/// 変数宣言 1 件の宣言子。
-/// </summary>
+/// <summary>変数宣言 1 件の宣言子。</summary>
 /// <param name="nameToken">変数名。</param>
 /// <param name="arrayRankTokens">配列の次元を表すトークン。角括弧と大きさの式を含む。</param>
 /// <param name="semantics">セマンティクスやレジスタ指定。</param>
 /// <param name="equalsToken">初期化子との間の等号。無い場合は <see langword="null"/>。</param>
 /// <param name="initializer">初期化子。無い場合は <see langword="null"/>。</param>
 /// <remarks>
-/// 配列の大きさをトークン列として保持しているのは、
-/// <c>float a[MAX_LIGHTS]</c> のようにマクロ由来の定数式が入りうるためである。
+/// 配列の大きさをトークン列として保持しているのは、<c>float a[MAX_LIGHTS]</c> のようにマクロ由来の定数式が入りうるためである。
 /// 式として解析することもできるが、現時点でそれを必要とするルールが無い。
 /// </remarks>
 public sealed class VariableDeclaratorSyntax(
@@ -382,7 +351,7 @@ public sealed class VariableDeclaratorSyntax(
         => ShaderSyntaxFacts.TryGetArrayLength(AllArrayRanks, out length);
 
     /// <summary>変数名の後ろと、宣言の型の側 (GLSL) に書いた配列の次元。</summary>
-    private ImmutableArray<ShaderSyntaxToken> AllArrayRanks
+    internal ImmutableArray<ShaderSyntaxToken> AllArrayRanks
         => Parent is VariableDeclarationSyntax { Type.ArrayRanks: { IsEmpty: false } typeRanks }
             ? [.. ArrayRankTokens, .. typeRanks]
             : ArrayRankTokens;
@@ -423,9 +392,7 @@ public sealed class VariableDeclaratorSyntax(
     }
 }
 
-/// <summary>
-/// 変数宣言。<c>static const float4 a = 0, b;</c> のように複数の宣言子を持てる。
-/// </summary>
+/// <summary>変数宣言。<c>static const float4 a = 0, b;</c> のように複数の宣言子を持てる。</summary>
 /// <param name="modifierTokens"><c>static</c> や <c>const</c> などの修飾子。</param>
 /// <param name="type">型。</param>
 /// <param name="declarators">宣言子。</param>
@@ -523,7 +490,7 @@ public sealed class ParameterSyntax(
         => ShaderSyntaxFacts.TryGetArrayLength(AllArrayRanks, out length);
 
     /// <summary>仮引数名の後ろと、型の側 (GLSL) に書いた配列の次元。</summary>
-    private ImmutableArray<ShaderSyntaxToken> AllArrayRanks
+    internal ImmutableArray<ShaderSyntaxToken> AllArrayRanks
         => Type.ArrayRanks.IsEmpty ? ArrayRankTokens : [.. ArrayRankTokens, .. Type.ArrayRanks];
 
     /// <summary>セマンティクス。</summary>
@@ -580,15 +547,16 @@ public sealed class ParameterSyntax(
 /// <param name="body">本体。プロトタイプ宣言の場合は <see langword="null"/>。</param>
 /// <param name="semicolonToken">プロトタイプ宣言の終端のセミコロン。</param>
 /// <param name="qualifierTokens">
-/// 構造体の外で書いたメソッドの定義 (<c>uint Wave::GetIndex() { ... }</c>) の、関数名の前の修飾。
-/// <c>Wave</c> と <c>::</c> が交互に並ぶ。ふつうの関数では空。
+/// 構造体の外で書いたメソッドの定義 (<c>uint Wave::GetIndex() { ... }</c>) の、関数名の前の修飾。<c>Wave</c> と <c>::</c> が交互に並ぶ。
+/// ふつうの関数では空。
 /// </param>
 /// <param name="operatorTokens">
 /// 演算子の多重定義 (HLSL 2021 の <c>Complex operator+(Complex other)</c>) の、<c>operator</c> に続く記号。
 /// <paramref name="nameToken"/> は <c>operator</c> になる。ふつうの関数では空。
 /// </param>
 /// <param name="specializationTokens">
-/// 明示的な特殊化 (HLSL 2021 の <c>template&lt;&gt; float Twice&lt;float&gt;(float x)</c>) の、関数名に付く型引数。山括弧を含む。ふつうの関数では空。
+/// 明示的な特殊化 (HLSL 2021 の <c>template&lt;&gt; float Twice&lt;float&gt;(float x)</c>) の、関数名に付く型引数。山括弧を含む。
+/// ふつうの関数では空。
 /// </param>
 public sealed class FunctionDeclarationSyntax(
     ImmutableArray<AttributeSyntax> attributes,
@@ -606,26 +574,27 @@ public sealed class FunctionDeclarationSyntax(
     ImmutableArray<ShaderSyntaxToken> specializationTokens = default) : DeclarationSyntax
 {
     /// <summary>
-    /// 名前の後ろに書いたジェネリックの仮引数の並び (Slang の <c>&lt;T : IFoo, let N : int&gt;</c>、<c>__generic&lt;…&gt;</c>)。山括弧を含む。無ければ空。
+    /// 名前の後ろに書いたジェネリックの仮引数の並び (Slang の <c>&lt;T : IFoo, let N : int&gt;</c>、<c>__generic&lt;…&gt;</c>)。
+    /// 山括弧を含む。無ければ空。
     /// </summary>
     /// <remarks>構文木にはせず、トークンのまま持つ (子のトークンには入れない)。HLSL・GLSL の木では常に空である。</remarks>
     public ImmutableArray<ShaderSyntaxToken> GenericParameterTokens { get; init; } = [];
 
     /// <summary>ジェネリックの仮引数の並びのうち、可変長の型の名前 (<c>each T</c> の <c>T</c>)。</summary>
     public IEnumerable<string> GenericPackNames
-        => GenericParameterTokens.Select((t, i) => (t, i))
-            .Where(p => p.t.Text == "each" && p.i + 1 < GenericParameterTokens.Length && GenericParameterTokens[p.i + 1].Kind == ShaderSyntaxKind.IdentifierToken)
-            .Select(p => GenericParameterTokens[p.i + 1].Text);
+        => GenericParameterTokens.IsEmpty
+            ? []
+            : GenericParameterTokens.Select((t, i) => (t, i))
+                .Where(p => p.t.Text == "each" && p.i + 1 < GenericParameterTokens.Length && GenericParameterTokens[p.i + 1].Kind == ShaderSyntaxKind.IdentifierToken)
+                .Select(p => GenericParameterTokens[p.i + 1].Text);
     /// <summary>明示的な特殊化の、関数名に付く型引数 (山括弧を含む)。ふつうの関数では空。</summary>
     public ImmutableArray<ShaderSyntaxToken> SpecializationTokens { get; } = specializationTokens.IsDefault ? [] : specializationTokens;
 
-    /// <summary>
-    /// 関数名の前の修飾 (<c>Wave</c> と <c>::</c>)。ふつうの関数では空。
-    /// </summary>
+    /// <summary>関数名の前の修飾 (<c>Wave</c> と <c>::</c>)。ふつうの関数では空。</summary>
     /// <remarks>
     /// 修飾があるのは、構造体の中で宣言したメソッドを外で定義したものである。
-    /// SRP の <c>ThreadingEmuImpl.hlsl</c> が <c>uint Wave::GetIndex() { return indexW; }</c> と書いていて、
-    /// D3D11 でもコンパイルされる。グローバルな関数ではないので、関数の表には載せない。
+    /// SRP の <c>ThreadingEmuImpl.hlsl</c> が <c>uint Wave::GetIndex() { return indexW; }</c> と書いていて、D3D11 でもコンパイルされる。
+    /// グローバルな関数ではないので、関数の表には載せない。
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> QualifierTokens { get; } = qualifierTokens.IsDefault ? [] : qualifierTokens;
 
@@ -647,9 +616,7 @@ public sealed class FunctionDeclarationSyntax(
     /// <summary>関数名のトークン。演算子の多重定義では <c>operator</c>。</summary>
     public ShaderSyntaxToken NameToken { get; } = nameToken;
 
-    /// <summary>
-    /// 演算子の多重定義の、<c>operator</c> に続く記号 (<c>+</c>、<c>[</c> と <c>]</c> など)。ふつうの関数では空。
-    /// </summary>
+    /// <summary>演算子の多重定義の、<c>operator</c> に続く記号 (<c>+</c>、<c>[</c> と <c>]</c> など)。ふつうの関数では空。</summary>
     public ImmutableArray<ShaderSyntaxToken> OperatorTokens { get; } = operatorTokens.IsDefault ? [] : operatorTokens;
 
     /// <summary>演算子の多重定義かどうか。</summary>
@@ -755,14 +722,14 @@ public sealed class FunctionDeclarationSyntax(
 /// <param name="closeBrace">閉じ波括弧。</param>
 /// <param name="declarators">構造体宣言に続く変数宣言子。</param>
 /// <param name="semicolonToken">終端のセミコロン。</param>
-/// <param name="colonToken">継承 (HLSL 2021 の <c>struct D : B</c>) の <c>:</c>。継承していなければ <see langword="null"/>。</param>
+/// <param name="colonToken">
+/// 継承 (HLSL 2021 の <c>struct D : B</c>) の <c>:</c>。継承していなければ <see langword="null"/>。
+/// </param>
 /// <param name="baseType">継承する構造体の型 (<c>B</c> / <c>Box&lt;T&gt;</c>)。継承していなければ <see langword="null"/>。</param>
 /// <param name="specializationTokens">
 /// 明示的な特殊化 (<c>template&lt;&gt; struct Box&lt;float&gt;</c>) の、構造体名に付く型引数。山括弧を含む。ふつうの構造体では空。
 /// </param>
-/// <remarks>
-/// HLSL 2021 の <c>class</c> と <c>interface</c> も同じ形で表す。<see cref="Keyword"/> がそのキーワードになる。
-/// </remarks>
+/// <remarks>HLSL 2021 の <c>class</c> と <c>interface</c> も同じ形で表す。<see cref="Keyword"/> がそのキーワードになる。</remarks>
 public sealed class StructDeclarationSyntax(
     ShaderSyntaxToken keyword,
     ShaderSyntaxToken? nameToken,
@@ -776,7 +743,8 @@ public sealed class StructDeclarationSyntax(
     ImmutableArray<ShaderSyntaxToken> specializationTokens = default) : DeclarationSyntax
 {
     /// <summary>
-    /// 名前の後ろに書いたジェネリックの仮引数の並び (Slang の <c>&lt;T : IFoo, let N : int&gt;</c>、<c>__generic&lt;…&gt;</c>)。山括弧を含む。無ければ空。
+    /// 名前の後ろに書いたジェネリックの仮引数の並び (Slang の <c>&lt;T : IFoo, let N : int&gt;</c>、<c>__generic&lt;…&gt;</c>)。
+    /// 山括弧を含む。無ければ空。
     /// </summary>
     /// <remarks>構文木にはせず、トークンのまま持つ (子のトークンには入れない)。HLSL・GLSL の木では常に空である。</remarks>
     public ImmutableArray<ShaderSyntaxToken> GenericParameterTokens { get; init; } = [];
@@ -799,9 +767,7 @@ public sealed class StructDeclarationSyntax(
     /// <remarks>基底のフィールドとメソッドは、この構造体のメンバーとしても使える。</remarks>
     public string? BaseTypeName => BaseType?.NameToken.Text;
 
-    /// <summary>
-    /// キーワードの前の修飾子。
-    /// </summary>
+    /// <summary>キーワードの前の修飾子。</summary>
     /// <remarks>
     /// <para>
     /// 構造体の前の修飾子は、続けて宣言した変数に付く (GLSL の <c>const struct S { float f; } s = S(1.0);</c>)。
@@ -824,13 +790,11 @@ public sealed class StructDeclarationSyntax(
     /// <remarks><see cref="NameOverride"/> があればそれを返す。</remarks>
     public string Name => NameOverride ?? NameToken?.Text ?? string.Empty;
 
-    /// <summary>
-    /// 型の名前を、名前のトークンとは別にするときの名前。
-    /// </summary>
+    /// <summary>型の名前を、名前のトークンとは別にするときの名前。</summary>
     /// <remarks>
     /// GLSL のインスタンスの名前を持つインターフェースブロックのブロックの名前は、型の名前ではない。
     /// 入力と出力に同じ名前のブロックを置ける (ジオメトリシェーダーの <c>in block { … } In[]; out block { … } Out;</c>)。
-    /// 修飾子と合わせた名前 (<c>in block</c>) を型の名前にして、入力と出力を分ける。
+    ///  修飾子と合わせた名前 (<c>in block</c>) を型の名前にして、入力と出力を分ける。
     /// </remarks>
     public string? NameOverride { get; init; }
 
@@ -904,11 +868,7 @@ public sealed class StructDeclarationSyntax(
 /// <param name="keyword"><c>typedef</c> キーワード。</param>
 /// <param name="tokens">型と別名を表すトークン。</param>
 /// <param name="semicolonToken">終端のセミコロン。</param>
-/// <remarks>
-/// 内容をトークン列として保持するにとどめる。
-/// typedef は解析対象のシェーダーでは稀にしか現れず、
-/// 構文木にしても現時点で使う先が無い。
-/// </remarks>
+/// <remarks>内容をトークン列として保持するにとどめる。typedef は解析対象のシェーダーでは稀にしか現れず、構文木にしても現時点で使う先が無い。</remarks>
 public sealed class TypedefDeclarationSyntax(
     ShaderSyntaxToken keyword,
     ImmutableArray<ShaderSyntaxToken> tokens,
@@ -937,11 +897,11 @@ public sealed class TypedefDeclarationSyntax(
     }
 }
 
-/// <summary>
-/// <c>enum</c> の宣言 (HLSL 2021)。
-/// </summary>
+/// <summary><c>enum</c> の宣言 (HLSL 2021)。</summary>
 /// <param name="keyword"><c>enum</c> キーワード。</param>
-/// <param name="scopeKeyword"><c>enum class</c> / <c>enum struct</c> の <c>class</c> / <c>struct</c>。無ければ <see langword="null"/>。</param>
+/// <param name="scopeKeyword">
+/// <c>enum class</c> / <c>enum struct</c> の <c>class</c> / <c>struct</c>。無ければ <see langword="null"/>。
+/// </param>
 /// <param name="nameToken">型の名前。無名の場合は <see langword="null"/>。</param>
 /// <param name="baseTypeTokens">基になる型の指定 (<c>: uint</c>) のトークン。無ければ空。</param>
 /// <param name="openBrace">開き波括弧。</param>
@@ -950,7 +910,7 @@ public sealed class TypedefDeclarationSyntax(
 /// <param name="semicolonToken">セミコロン。</param>
 /// <remarks>
 /// <para>
-/// <b>スコープの無い列挙子 (<c>enum Mode { A }</c>) は、外側の名前として見える。</b>
+/// スコープの無い列挙子 (<c>enum Mode { A }</c>) は、外側の名前として見える。
 /// <c>A</c> とも <c>Mode::A</c> とも書ける。<c>enum class</c> の列挙子は <c>Mode::A</c> とだけ書ける。
 /// </para>
 /// <para>
@@ -977,8 +937,9 @@ public sealed class EnumDeclarationSyntax(
     public bool IsScoped => ScopeKeyword is not null;
 
     /// <summary>
-    /// 列挙子を型の名前で修飾しないと書けないか。<c>enum class</c> のほか、Slang の <c>[UnscopedEnum]</c> の無い <c>enum</c> もそうである
-    /// (名前の見え方だけ。値の変換の決まりは <see cref="IsScoped"/> で決める)。
+    /// 列挙子を型の名前で修飾しないと書けないか。
+    /// <c>enum class</c> のほか、Slang の <c>[UnscopedEnum]</c> の無い <c>enum</c> もそうである(名前の見え方だけ。
+    /// 値の変換の決まりは <see cref="IsScoped"/> で決める)。
     /// </summary>
     public bool MembersNeedQualification => IsScoped || QualifiedByDefault;
 
@@ -1087,19 +1048,15 @@ public sealed class EnumMemberSyntax(
 }
 
 /// <summary>解釈できなかった宣言。</summary>
-/// <param name="tokens">読み飛ばしたトークン。</param>
+/// <param name="tokens">解析を省略したトークン。</param>
 public sealed class IncompleteDeclarationSyntax(ImmutableArray<ShaderSyntaxToken> tokens) : DeclarationSyntax
 {
-    /// <summary>読み飛ばしたトークン。</summary>
+    /// <summary>解析を省略したトークン。</summary>
     public ImmutableArray<ShaderSyntaxToken> Tokens { get; } = tokens;
 
-    /// <summary>
-    /// 本体の中を宣言として読んだもの (Slang の <c>extension</c> の本体のメンバー)。読んでいなければ空。
-    /// </summary>
+    /// <summary>本体の中を宣言として読んだもの (Slang の <c>extension</c> の本体のメンバー)。読んでいなければ空。</summary>
     /// <remarks>
-    /// <b>子のノードにはしない。</b>
-    /// 本体の中の名前は拡張する型のメンバーを指すが、意味の解析はそれを知らない。
-    /// 子にすると、木をたどる検査が本体の中の名前を「宣言されていない」と報告する。
+    /// 子のノードにはしない。本体の中の名前は拡張する型のメンバーを指すが、意味の解析はそれを知らない。子にすると、木をたどる検査が本体の中の名前を「宣言されていない」と報告する。
     /// 本体を見る検査 (メンバーの可視性など) だけが、このプロパティから読む。
     /// </remarks>
     public ImmutableArray<DeclarationSyntax> BodyMembers { get; init; } = [];
@@ -1114,18 +1071,13 @@ public sealed class IncompleteDeclarationSyntax(ImmutableArray<ShaderSyntaxToken
     }
 }
 
-/// <summary>
-/// <c>template</c> の宣言 (HLSL 2021)。<c>template&lt;typename T&gt;</c> に続く関数か構造体を持つ。
-/// </summary>
+/// <summary><c>template</c> の宣言 (HLSL 2021)。<c>template&lt;typename T&gt;</c> に続く関数か構造体を持つ。</summary>
 /// <param name="keyword"><c>template</c> キーワード。</param>
 /// <param name="openAngle">型引数の並びの開き山括弧。</param>
 /// <param name="parameterTokens">型引数の並び (<c>typename T, uint N = 4</c>) のトークン。カンマを含む。</param>
 /// <param name="closeAngle">型引数の並びの閉じ山括弧。</param>
 /// <param name="declaration">型引数を使う宣言 (関数か構造体)。</param>
-/// <remarks>
-/// 型引数 (<c>T</c>) を含む型は、使う側で何に置き換わるかが決まるまで分からない。
-/// 検査はそうした型を「分からない型」として扱う。
-/// </remarks>
+/// <remarks>型引数 (<c>T</c>) を含む型は、使う側で何に置き換わるかが決まるまで分からない。検査はそうした型を「分からない型」として扱う。</remarks>
 public sealed class TemplateDeclarationSyntax(
     ShaderSyntaxToken keyword,
     ShaderSyntaxToken openAngle,

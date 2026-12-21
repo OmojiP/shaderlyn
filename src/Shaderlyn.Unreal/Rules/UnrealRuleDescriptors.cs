@@ -2,9 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Unreal.Rules;
 
-/// <summary>
-/// Unreal Engine の環境だけのルールの定義。
-/// </summary>
+/// <summary>Unreal Engine の環境だけのルールの定義。</summary>
 /// <remarks>
 /// どちらも「検査していない」ことを伝えるルールである (<c>CF0101</c> と同じ考え方)。
 /// 原因と直し方が Unreal に固有なので、<c>CF0101</c> から分けて別の ID にしている。

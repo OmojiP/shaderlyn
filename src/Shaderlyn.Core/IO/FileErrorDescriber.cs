@@ -1,11 +1,9 @@
 namespace Shaderlyn.Core.IO;
 
-/// <summary>
-/// ファイルを読み書きできなかった理由を、利用者が直せる言葉にする。
-/// </summary>
+/// <summary>ファイルを読み書きできなかった理由を、利用者が直せる言葉にする。</summary>
 /// <remarks>
 /// <para>
-/// <b>例外のメッセージをそのまま出さない。</b>
+/// 例外のメッセージをそのまま出さない。
 /// 配布する CLI は Native AOT で、<c>UseSystemResourceKeys</c> を有効にしている。
 /// 例外のメッセージは <c>UnauthorizedAccess_IODenied_Path</c> のようなリソースの名前になり、利用者には読めない。
 /// 例外の種類と、パスの実際の状態 (フォルダーか、上のフォルダーがあるか) から理由を作る。
@@ -33,9 +31,7 @@ internal static class FileErrorDescriber
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
-    /// <summary>
-    /// 例外から、読み書きできなかった理由を作る。
-    /// </summary>
+    /// <summary>例外から、読み書きできなかった理由を作る。</summary>
     /// <param name="exception">読み書きで起きた例外。</param>
     /// <param name="path">読み書きしようとしたパス。</param>
     /// <returns>理由 (「〜です」「〜がありません」の形の文)。</returns>
@@ -80,14 +76,10 @@ internal static class FileErrorDescriber
         };
     }
 
-    /// <summary>
-    /// パスが、ファイルとして書けない名前 (Windows のデバイス名 <c>NUL</c> など) かを判定する。
-    /// </summary>
+    /// <summary>パスが、ファイルとして書けない名前 (Windows のデバイス名 <c>NUL</c> など) かを判定する。</summary>
     /// <param name="path">調べるパス。</param>
     /// <returns>デバイス名なら <see langword="true"/>。Windows 以外では常に <see langword="false"/>。</returns>
-    /// <remarks>
-    /// <c>NUL</c> に書くと、書き込みは成功したことになり、何も残らない。
-    /// </remarks>
+    /// <remarks> <c>NUL</c> に書くと、書き込みは成功したことになり、何も残らない。</remarks>
     public static bool IsDeviceName(string path)
     {
         ArgumentNullException.ThrowIfNull(path);

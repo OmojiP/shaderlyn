@@ -10,6 +10,70 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ## [未リリース]
 
+## [0.3.7] - 2026-12-21
+
+### 追加
+
+- Unity: 設定ファイルの `unity: platforms` で、解析するプラットフォーム (`windows`・`macos`・`android`・`ios`。既定はすべて) を選べるようにした。
+  `graphics-apis` はプラットフォームごとにも書ける (`graphics-apis: { android: [vulkan] }`)。書かない場合はプロジェクトの設定、それも存在しない場合は Unity の既定の API を使用する。
+  プラットフォームと API の組ごとに、`SHADER_API_MOBILE`・`UNITY_PLATFORM_ANDROID` などのマクロを定義する ([Unity](docs/guide/environments/unity.md#プラットフォームと設定のマクロ))
+- Unity: `defines` / `--define` で `SHADER_API_VULKAN` などの API や、`UNITY_PLATFORM_ANDROID`・`SHADER_API_MOBILE` などのプラットフォームのマクロを定義した場合は、
+  その組だけを解析し、その組の環境のマクロ (`UNITY_PLATFORM_OSX` など) を定義する。`SHADER_API_D3D11` を外したかどうかで扱いは変わらない
+- Unity: プロジェクトの設定 (ライトマップと法線マップの符号化、tier の設定、Vulkan の pretransform) で決まるマクロ (`UNITY_LIGHTMAP_FULL_HDR`・`UNITY_PBS_USE_BRDF1` など) を、
+  `ProjectSettings.asset` と `GraphicsSettings.asset` から読み取って定義する。2022.3・2023.2・6.3・6.4・6.5・6.6 で測定した対応に合わせた。読み込んだ設定は `--env` に表示する
+- `#if _A` のように宣言したシンボルの名前をコードに書いた箇所を検査する。
+  Unity は有効でないキーワードを `static const int _A = 0;` として宣言するので、`(b * _A).z` のような式も `int` として型を検査する。
+  汎用の HLSL・Unreal Engine では、有効でない構成でシンボルの名前を使用した箇所を CF0310 にする。シンボルと同じ名前の変数・引数・関数は、有効な構成で `float 1 = 2;` になるので CF0001 にする
+- Unreal Engine: エントリポイントの名前をマクロとして定義し、`#ifdef LightGridInjectionCS` のように分けたコードも解析する
+
+### 変更
+
+- 条件付きコンパイルの解析を作り直し、すべての構成を 1 本の構文木に残して 1 度に解析するようにした。
+  これまでは 1 本の木に並べられない `#if` があると構成ごとに解析し、シンボルが多いと一部の構成を解析しなかった (CF0102)。
+  今は、1 つの文や宣言の中で分かれる構成が 256 通りを超える場合だけ、構成ごとに解析する。URP・HDRP・Unreal Engine のシェーダーは、すべての構成を 1 本の木で解析できる。
+  2 つ以上のキーワードを同時に有効にしたときだけ起きる誤りも見つかる ([条件付きコンパイル](docs/guide/conditional-compilation.md))
+- 構成によって型が変わる値 (条件ごとに違う型で宣言した構造体のフィールドや関数の外の変数) を、構成ごとの型で検査する。
+  型が構成で決まらないために判定を省略していたルールも、構成ごとに判定する。補完と定義へ移動も、構成ごとの型を使用する
+- 構成の一部でだけ起きる誤り (マクロの誤りを含む) のメッセージに、その構成の条件を添える
+- 値を持つシンボル (`symbols:` の値や Unreal Engine のパーミュテーション) をコードで使用する場合も、値ごとに木を作らずに 1 本の木で解析する
+- Unity: 次のマクロを、構成ごとに定義する (どの構成の分岐も検査する)
+  - `SHADER_STAGE_*`: コードブロックのステージごと。`#pragma raytracing` のパスは `SHADER_STAGE_RAY_TRACING`
+  - `UNITY_COLORSPACE_GAMMA` (色空間) と `STEREO_INSTANCING_ON`・`STEREO_MULTIVIEW_ON` (XR。Windows・macOS・Android の対応する API の構成)
+  - `SHADER_API_*`: プロジェクトのグラフィックス API (`graphics-apis`、プロジェクトの設定、既定は DX11 と DX12) ごと。
+    `#pragma only_renderers` / `exclude_renderers` で外した API は使用できないものとして扱う
+  - `SHADER_API_DX12` (Unity 6.6 の DX12)、`UNITY_PLATFORM_*`、`UNITY_COMPILER_DXC` (DXC でコンパイルされる構成)
+- Unity: `UNITY_COMPILER_HLSL` を既定で定義しないようにした。Unity は HLSLPROGRAM で定義しない (CGPROGRAM では `HLSLSupport.cginc` が定義する)
+- Unity: `#pragma raytracing` のパスを、DX12 の DXC でコンパイルされるものとして検査する
+- Unity: `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` を、`SHADER_TARGET` が 45 以上の構成と Vulkan・Metal の構成で定義する。
+  Unity 6.6 からは DX11・DX12 の構成でも `SHADER_TARGET` に関係なく定義する
+- Unity: ヘッダを取り込めない場合のための既定のマクロは、ヘッダが定義しない名前にだけ使用する。
+  ヘッダが `#if !defined(…)` で確認してから定義するマクロ (`UNITY_VERTEX_INPUT_INSTANCE_ID` など) に既定の空の定義が残り、インスタンシングの構成で CF0312 と報告していた
+- HLSL の多重定義を、引数の変換の優先順位から選ぶ (`PositivePow(x, 2.2)` など)。FXC と DXC で約 870 通りの呼び出しを測定した結果に合わせた
+- 型を求められる式を増やした (`~`・`++`・`--`、`asuint16` などの関数、`RAY_FLAG_*` などの定数)
+- HL0356: 仮引数を条件にした分岐のうち、定数の実引数で実行されない側の使用は報告しない
+- Unreal Engine: `--unreal-generate` の生成物の形式を変えた。**0.3.6 までの生成物は、`--unreal-generate` で生成し直す必要がある**。
+  頂点ファクトリごとのコンパイルの環境、エンジンが必ず定義するが値が決まらないマクロの既定の値、コンパイルされないパーミュテーションの組の判定を修正した
+
+### 修正
+
+- Unity: プロファイルを指定しない場合に、プロジェクトの `Packages/manifest.json` に HDRP があり URP が存在しなければ `hdrp` にする。
+  これまでは HDRP のプロジェクトでも `urp` になり、HDRP のヘッダを取り込まないシェーダーに URP の規則を当てはめていた
+- Unity: 取り込んだファイルの `#pragma only_renderers` / `exclude_renderers` で外した API の構成も解析しない
+  (2022.3 は `#include`、2023.2 以降は `#include_with_pragmas` で取り込んだファイル)。これまではコンパイラの判定だけに使用していた
+- URP0001〜URP0003: SubShader の `RenderPipeline` のタグが `HDRenderPipeline` だけのシェーダーには、URP の規則を適用しない。
+  SRP Core のヘッダだけを取り込む HDRP のシェーダー (`BlitCubeTextureFace.shader` など) に、URP の規則を当てはめていた
+- FXC で、関数形式マクロの実引数の中のマクロを展開してから実引数を区切るようにした (FXC と同じ)
+- 文の途中で取り込むファイルを切り替える形で、誤って CF0001 を報告していた
+
+### 削除
+
+- **破壊的変更:** 公開 API から、作り直す前の前処理の型とオプションを削除した。
+  `IncludeCache`・`IncludeCacheKey`・`IncludeExpansion`・`IncludeReadSet`・`FirstInclusion`・`MergedRegion`・`MergedRegionSet`・`KeywordRegion`・`BothBranchDecline`、
+  `PreprocessResult` の `HoistGiveUps` など、`PreprocessorOptions` の `ConfigurationSymbols`・`IncludedDeclaredSymbols`・`HoistConditionalMacros`・`MergeSwitchedIncludes`、
+  `SemanticsOptions` の `HoistConditionalMacros`・`MergeSwitchedIncludes`・`PackIndependentSymbols`、`AnalyzedProgram` の `PackedMerge`・`IsPacked`・`MacroConflictSymbols`、
+  `ShaderCompilation.MaxConfigurationSymbols`。
+  `ShaderLanguageOptions.IsCompleteUnits` は `ExpandsMacroArgumentsBeforeSplitting` に置き換え、`BothBranchDeclineReason` の値は 2 つにした
+
 ## [0.3.6] - 2026-11-25
 
 ### 追加
@@ -1182,7 +1246,7 @@ Unity のシェーダーの解析結果は 0.1.1 と変わらない (Unity 同�
   `#undef` は、それまでの定義の条件を縮めるものとして扱う。
 - `#if … #elif … #else` や、別々の `#ifdef` (`#ifdef _A` / `#ifdef _B` / `#if !defined(_A) && !defined(_B)`) で 3 通りに書き分けたマクロを使う文を、定義ごとに複製せず構成ごとに展開していた。
   `if (v > 0) BODY` の `BODY` が構成によってブロックにも文にもなる形を SL0004 で報告し、構成をまたいだ検査を行っていなかった。
-  `#define` だけが並ぶ領域なら、定義が 4 通りまでは複製して 1 本の木に並べる ([条件で中身が変わるマクロ](docs/guide/conditional-compilation.md#33-条件で中身が変わるマクロ条件の巻き上げ))。
+  `#define` だけが並ぶ領域なら、定義が 4 通りまでは複製して 1 本の木に並べる ([条件で中身が変わるマクロ](docs/guide/conditional-compilation.md#33-条件で中身が変わるマクロ))。
 - 条件で中身が変わるマクロで文が終わり、その後ろに `#ifdef` や外側のブロックの `}` が続くと、使う文を複製できず SL0004 を報告していた (`if (v > 0) BODY` の次の行が `#ifdef _C`)。
 - 名前のない `#define` / `#undef` / `#ifdef` の HL0002 が、ファイルではなく「<不明>」を指していた。
 - カーネルの無い `.compute` に、HL0302 で `#pragma vertex / #pragma fragment` を求めていた (`#pragma kernel` を求める)。
@@ -1264,7 +1328,8 @@ CI で `--error-on` を使っている場合は、上げる前に手元で確認
   写して使えるルールの実例集 ([自作ルールの作り方](docs/custom-rules/tutorial.md))
 - Native AOT の単一バイナリ (5 プラットフォーム)
 
-[未リリース]: https://github.com/OmojiP/shaderlyn/compare/v0.3.6...HEAD
+[未リリース]: https://github.com/OmojiP/shaderlyn/compare/v0.3.7...HEAD
+[0.3.7]: https://github.com/OmojiP/shaderlyn/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/OmojiP/shaderlyn/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/OmojiP/shaderlyn/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/OmojiP/shaderlyn/compare/v0.3.3...v0.3.4

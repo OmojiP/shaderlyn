@@ -6,9 +6,7 @@ using Shaderlyn.Hlsl.Syntax;
 
 namespace Shaderlyn.Hlsl.Parsing;
 
-/// <summary>
-/// プリプロセス済みの HLSL トークン列を構文木へ組み立てるパーサ。
-/// </summary>
+/// <summary>プリプロセス済みの HLSL トークン列を構文木へ組み立てるパーサ。</summary>
 /// <remarks>
 /// C 系の言語に共通の構文解析器 (<see cref="ShaderParser"/>) を使い、ここでは HLSL に固有の部分
 /// (組み込みの型と修飾子、<c>cbuffer</c> / <c>tbuffer</c> と <c>namespace</c>、
@@ -17,18 +15,14 @@ namespace Shaderlyn.Hlsl.Parsing;
 /// </remarks>
 internal sealed class HlslParser : ShaderParser
 {
-    /// <summary>
-    /// パーサを生成する。
-    /// </summary>
+    /// <summary>パーサを生成する。</summary>
     /// <param name="tokens">プリプロセス済みのトークン列。</param>
     public HlslParser(ImmutableArray<ShaderSyntaxToken> tokens)
         : base(tokens)
     {
     }
 
-    /// <summary>
-    /// 解析ツールを生成する。利用者のファイルでないヘッダの関数の中身は読み飛ばす。
-    /// </summary>
+    /// <summary>解析ツールを生成する。利用者のファイルでないヘッダの関数の中身は読み飛ばす。</summary>
     /// <param name="tokens">解析するトークン列。</param>
     /// <param name="ownSource">解析しているファイル自身のテキスト。</param>
     /// <param name="isUserInclude">
@@ -41,14 +35,12 @@ internal sealed class HlslParser : ShaderParser
     }
 
     /// <summary>
-    /// 受け付ける構文。このコードをコンパイルするコンパイラと HLSL のバージョンの<b>どれかで</b>使えるもの (<see cref="HlslLanguageFeatures.Any"/>)。
+    /// 受け付ける構文。このコードをコンパイルするコンパイラと HLSL のバージョンのどれかで使えるもの (<see cref="HlslLanguageFeatures.Any"/>)。
     /// 既定は FXC で使えるもの。
     /// </summary>
     public HlslLanguageFeatures Features { get; init; } = HlslDialect.Fxc.Features;
 
-    /// <summary>
-    /// 使えない構文の報告 (HL0003) に入れる、どこで使えないかを伝える語 (<see cref="HlslLanguageOptions.DescribeUnavailable"/>)。
-    /// </summary>
+    /// <summary>使えない構文の報告 (HL0003) に入れる、どこで使えないかを伝える語 (<see cref="HlslLanguageOptions.DescribeUnavailable"/>)。</summary>
     public string DialectSubject { get; init; } = "FXC";
 
     /// <inheritdoc/>
@@ -65,31 +57,6 @@ internal sealed class HlslParser : ShaderParser
 
     /// <inheritdoc/>
     protected override bool AcceptsBitfields => Features.Bitfields;
-
-    /// <summary>
-    /// そのトークン列が、文・宣言として過不足なく閉じているかを判定する。
-    /// </summary>
-    /// <param name="tokens">判定するトークン列。</param>
-    /// <param name="features">受け付ける構文 (コンパイラと HLSL のバージョンで決まる)。<see langword="null"/> なら FXC。</param>
-    /// <returns>閉じていれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 構文解析と同じ構文で読む。FXC で読むと、HLSL 2021 の構文 (ビットフィールドなど) を含む文を閉じていないと判断し、
-    /// 条件の巻き上げで文を複製できなかった。
-    /// </remarks>
-    public static bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens, HlslLanguageFeatures? features = null)
-    {
-        HlslLanguageFeatures accepted = features ?? HlslDialect.Fxc.Features;
-        return IsCompleteUnits(tokens, t => new HlslParser(t) { Features = accepted });
-    }
-
-    /// <summary>
-    /// トークン列の先頭から、文・宣言を 1 つだけ読む (コンパイラは FXC)。
-    /// </summary>
-    /// <param name="tokens">読むトークン列。</param>
-    /// <param name="consumed">読んだトークンの数。読めなかった場合は 0。</param>
-    /// <returns>誤り無く読めた場合は <see langword="true"/>。</returns>
-    public static bool TryParseSingleUnit(ImmutableArray<ShaderSyntaxToken> tokens, out int consumed)
-        => TryParseSingleUnit(tokens, static t => new HlslParser(t), out consumed);
 
     /// <inheritdoc/>
     protected override bool IsBuiltInTypeName(string name) => HlslKeywords.IsKnownTypeName(name);
@@ -190,10 +157,7 @@ internal sealed class HlslParser : ShaderParser
 
     /// <summary><c>namespace</c> の宣言を解析する。</summary>
     /// <returns>解析した宣言。</returns>
-    /// <remarks>
-    /// 文法: <c>Namespace := 'namespace' Identifier? '{' Declaration* '}'</c>
-    /// 構造体や定数バッファと違い、終端のセミコロンは付かない。
-    /// </remarks>
+    /// <remarks>文法: <c>Namespace := 'namespace' Identifier? '{' Declaration* '}'</c>構造体や定数バッファと違い、終端のセミコロンは付かない。</remarks>
     private NamespaceDeclarationSyntax ParseNamespace()
     {
         ShaderSyntaxToken keyword = Advance();

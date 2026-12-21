@@ -2,7 +2,6 @@ Shaderlyn.CFamily.Preprocessing.BothBranchDecline : struct (System.IEquatable`1[
 Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: .ctor(System.String, Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason, System.String)
 Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason Reason { get; set; }
 Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.BothBranchDecline)
-Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: System.Nullable`1[Shaderlyn.Core.Text.TextSpan] DirectiveSpan { get; set; }
 Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: System.String FilePath { get; set; }
 Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: System.String Symbol { get; set; }
 Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: System.Void Deconstruct(out System.String, out Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason, out System.String)
@@ -12,16 +11,8 @@ Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: virtual System.Boolean Equa
 Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: virtual System.Int32 GetHashCode()
 Shaderlyn.CFamily.Preprocessing.BothBranchDecline :: virtual System.String ToString()
 Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason : enum (System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable)
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: CallsConfigurationDependentMacro = 7
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: FollowsUnmergedBranch = 9
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: NotInFile = 1
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: OuterNotMerged = 2
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: OutsideDefaultMergedRegions = 0
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: RegionDefinesMacros = 4
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: RegionNotSelfContained = 3
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: RegionSwitchesIncludes = 5
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: RegionUnterminated = 6
-Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: UnreadableCondition = 8
+Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: CallsConfigurationDependentMacro = 1
+Shaderlyn.CFamily.Preprocessing.BothBranchDeclineReason :: RegionNotSelfContained = 0
 Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange : struct (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange])
 Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange :: .ctor(System.Int32, System.Int32, Shaderlyn.Core.Syntax.SymbolCondition)
 Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange :: Shaderlyn.Core.Syntax.SymbolCondition Condition { get; set; }
@@ -35,18 +26,6 @@ Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange :: static System.Boolean o
 Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange :: virtual System.Boolean Equals(System.Object)
 Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange :: virtual System.Int32 GetHashCode()
 Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange :: virtual System.String ToString()
-Shaderlyn.CFamily.Preprocessing.FirstInclusion : struct (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.FirstInclusion])
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: .ctor(System.String, System.String, Shaderlyn.Core.Syntax.SymbolCondition)
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: Shaderlyn.Core.Syntax.SymbolCondition Condition { get; set; }
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.FirstInclusion)
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: System.String FilePath { get; set; }
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: System.String IncludingFilePath { get; set; }
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: System.Void Deconstruct(out System.String, out System.String, out Shaderlyn.Core.Syntax.SymbolCondition)
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: static System.Boolean op_Equality(Shaderlyn.CFamily.Preprocessing.FirstInclusion, Shaderlyn.CFamily.Preprocessing.FirstInclusion)
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: static System.Boolean op_Inequality(Shaderlyn.CFamily.Preprocessing.FirstInclusion, Shaderlyn.CFamily.Preprocessing.FirstInclusion)
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: virtual System.Boolean Equals(System.Object)
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: virtual System.Int32 GetHashCode()
-Shaderlyn.CFamily.Preprocessing.FirstInclusion :: virtual System.String ToString()
 Shaderlyn.CFamily.Preprocessing.IIncludeResolver : interface
 Shaderlyn.CFamily.Preprocessing.IIncludeResolver :: abstract System.Boolean TryResolve(System.String, System.String, out Shaderlyn.Core.Text.SourceText)
 Shaderlyn.CFamily.Preprocessing.IIncludeResolver :: virtual System.String CacheFingerprint { get; }
@@ -64,79 +43,9 @@ Shaderlyn.CFamily.Preprocessing.InactiveRegion :: virtual System.Int32 GetHashCo
 Shaderlyn.CFamily.Preprocessing.InactiveRegion :: virtual System.String ToString()
 Shaderlyn.CFamily.Preprocessing.IncludeCache : sealed class
 Shaderlyn.CFamily.Preprocessing.IncludeCache :: .ctor()
-Shaderlyn.CFamily.Preprocessing.IncludeCache :: System.Boolean TryGet(Shaderlyn.CFamily.Preprocessing.IncludeCacheKey, System.Func`2[Shaderlyn.CFamily.Preprocessing.IncludeReadSet,System.Boolean], out Shaderlyn.CFamily.Preprocessing.IncludeExpansion)
 Shaderlyn.CFamily.Preprocessing.IncludeCache :: System.Int32 Count { get; }
 Shaderlyn.CFamily.Preprocessing.IncludeCache :: System.Int32 Hits { get; }
 Shaderlyn.CFamily.Preprocessing.IncludeCache :: System.Int32 Misses { get; }
-Shaderlyn.CFamily.Preprocessing.IncludeCache :: System.Int32 ReadHits { get; }
-Shaderlyn.CFamily.Preprocessing.IncludeCache :: System.Void Add(Shaderlyn.CFamily.Preprocessing.IncludeCacheKey, Shaderlyn.CFamily.Preprocessing.IncludeExpansion)
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey : struct (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.IncludeCacheKey])
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: .ctor(System.String, System.UInt64, System.Int32)
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.IncludeCacheKey)
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: System.Int32 OptionsHash { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: System.String FilePath { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: System.UInt64 MacroTableHash { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: System.Void Deconstruct(out System.String, out System.UInt64, out System.Int32)
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: static System.Boolean op_Equality(Shaderlyn.CFamily.Preprocessing.IncludeCacheKey, Shaderlyn.CFamily.Preprocessing.IncludeCacheKey)
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: static System.Boolean op_Inequality(Shaderlyn.CFamily.Preprocessing.IncludeCacheKey, Shaderlyn.CFamily.Preprocessing.IncludeCacheKey)
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: virtual System.Boolean Equals(System.Object)
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: virtual System.Int32 GetHashCode()
-Shaderlyn.CFamily.Preprocessing.IncludeCacheKey :: virtual System.String ToString()
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion : sealed class (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.IncludeExpansion])
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: .ctor(System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken], System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,Shaderlyn.CFamily.Preprocessing.MacroDefinition]], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.PragmaDirective], System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Diagnostic], System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange], System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.BothBranchDecline], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.MergedRegion], System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.KeywordRegion], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.String]], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.Nullable`1[Shaderlyn.Core.Syntax.SymbolCondition]]], System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.Collections.Immutable.ImmutableArray`1[System.String]]], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.IncludeReference], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[System.String])
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: Shaderlyn.CFamily.Preprocessing.IncludeExpansion <Clone>$()
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: Shaderlyn.CFamily.Preprocessing.IncludeReadSet Reads { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.IncludeExpansion)
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.BothBranchDecline] BothBranchDeclines { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange] ConditionalRegions { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.FirstInclusion] FirstInclusions { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.IncludeReference] Includes { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.KeywordRegion] KeywordRegions { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.MergedRegion] MergedRegions { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.PragmaDirective] Pragmas { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken] ConditionalIdentifiers { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken] SkippedUserIdentifiers { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken] Tokens { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Diagnostic] Diagnostics { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Location] ReachedErrorDirectives { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[Shaderlyn.Core.Diagnostics.Location,Shaderlyn.Core.Syntax.SymbolCondition]] ConditionalErrorDirectives { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,Shaderlyn.CFamily.Preprocessing.MacroDefinition]] MacroChanges { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,Shaderlyn.Core.Syntax.SymbolCondition]] SkippedReincludes { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.Collections.Immutable.ImmutableArray`1[System.String]]] MergedMacros { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.Nullable`1[Shaderlyn.Core.Syntax.SymbolCondition]]] HeaderDefinitionChanges { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.String]] MacroKeywordChanges { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] CodeIdentifiers { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] ConditionallyDefined { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] DeclinedBothBranchSymbols { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] ExpandedRootMacros { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] MacroAffectingSymbols { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] MergedMacroConflicts { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] MergedSymbols { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] ResolvedIncludes { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] SkippedIdentifiers { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] UnknownMacroSources { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Collections.Immutable.ImmutableArray`1[System.String] UnresolvedIncludes { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: System.Void Deconstruct(out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken], out System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,Shaderlyn.CFamily.Preprocessing.MacroDefinition]], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.PragmaDirective], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Diagnostic], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.BothBranchDecline], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.MergedRegion], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.KeywordRegion], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.String]], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.Nullable`1[Shaderlyn.Core.Syntax.SymbolCondition]]], out System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[System.String,System.Collections.Immutable.ImmutableArray`1[System.String]]], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.IncludeReference], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.String])
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: static System.Boolean op_Equality(Shaderlyn.CFamily.Preprocessing.IncludeExpansion, Shaderlyn.CFamily.Preprocessing.IncludeExpansion)
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: static System.Boolean op_Inequality(Shaderlyn.CFamily.Preprocessing.IncludeExpansion, Shaderlyn.CFamily.Preprocessing.IncludeExpansion)
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: virtual System.Boolean Equals(System.Object)
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: virtual System.Int32 GetHashCode()
-Shaderlyn.CFamily.Preprocessing.IncludeExpansion :: virtual System.String ToString()
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet : sealed class (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.IncludeReadSet])
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: .ctor(System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[System.String], System.Collections.Immutable.ImmutableArray`1[System.String], System.UInt64)
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: Shaderlyn.CFamily.Preprocessing.IncludeReadSet <Clone>$()
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.IncludeReadSet)
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: System.Collections.Immutable.ImmutableArray`1[System.String] ConditionallyDefined { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: System.Collections.Immutable.ImmutableArray`1[System.String] HeaderDefinitions { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: System.Collections.Immutable.ImmutableArray`1[System.String] Macros { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: System.UInt64 Digest { get; set; }
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: System.Void Deconstruct(out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.UInt64)
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: static Shaderlyn.CFamily.Preprocessing.IncludeReadSet Empty { get; }
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: static System.Boolean op_Equality(Shaderlyn.CFamily.Preprocessing.IncludeReadSet, Shaderlyn.CFamily.Preprocessing.IncludeReadSet)
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: static System.Boolean op_Inequality(Shaderlyn.CFamily.Preprocessing.IncludeReadSet, Shaderlyn.CFamily.Preprocessing.IncludeReadSet)
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: virtual System.Boolean Equals(System.Object)
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: virtual System.Int32 GetHashCode()
-Shaderlyn.CFamily.Preprocessing.IncludeReadSet :: virtual System.String ToString()
 Shaderlyn.CFamily.Preprocessing.IncludeReference : struct (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.IncludeReference])
 Shaderlyn.CFamily.Preprocessing.IncludeReference :: .ctor(System.String, Shaderlyn.Core.Diagnostics.Location, System.String)
 Shaderlyn.CFamily.Preprocessing.IncludeReference :: Shaderlyn.Core.Diagnostics.Location Location { get; set; }
@@ -154,20 +63,6 @@ Shaderlyn.CFamily.Preprocessing.IncludeReference :: static System.Boolean op_Ine
 Shaderlyn.CFamily.Preprocessing.IncludeReference :: virtual System.Boolean Equals(System.Object)
 Shaderlyn.CFamily.Preprocessing.IncludeReference :: virtual System.Int32 GetHashCode()
 Shaderlyn.CFamily.Preprocessing.IncludeReference :: virtual System.String ToString()
-Shaderlyn.CFamily.Preprocessing.KeywordRegion : struct (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.KeywordRegion])
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: .ctor(System.String, System.Int32, System.Int32, System.Collections.Immutable.ImmutableArray`1[System.String], System.Boolean)
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: System.Boolean DependsOnMacros { get; set; }
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.KeywordRegion)
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: System.Collections.Immutable.ImmutableArray`1[System.String] Symbols { get; set; }
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: System.Int32 End { get; set; }
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: System.Int32 Start { get; set; }
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: System.String FilePath { get; set; }
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: System.Void Deconstruct(out System.String, out System.Int32, out System.Int32, out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Boolean)
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: static System.Boolean op_Equality(Shaderlyn.CFamily.Preprocessing.KeywordRegion, Shaderlyn.CFamily.Preprocessing.KeywordRegion)
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: static System.Boolean op_Inequality(Shaderlyn.CFamily.Preprocessing.KeywordRegion, Shaderlyn.CFamily.Preprocessing.KeywordRegion)
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: virtual System.Boolean Equals(System.Object)
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: virtual System.Int32 GetHashCode()
-Shaderlyn.CFamily.Preprocessing.KeywordRegion :: virtual System.String ToString()
 Shaderlyn.CFamily.Preprocessing.MacroDefinition : sealed class
 Shaderlyn.CFamily.Preprocessing.MacroDefinition :: .ctor(System.String, Shaderlyn.CFamily.Syntax.ShaderSyntaxToken, System.Boolean, System.Collections.Immutable.ImmutableArray`1[System.String], System.Boolean, System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken])
 Shaderlyn.CFamily.Preprocessing.MacroDefinition :: Shaderlyn.CFamily.Syntax.ShaderSyntaxToken NameToken { get; }
@@ -178,22 +73,6 @@ Shaderlyn.CFamily.Preprocessing.MacroDefinition :: System.Collections.Immutable.
 Shaderlyn.CFamily.Preprocessing.MacroDefinition :: System.Collections.Immutable.ImmutableArray`1[System.String] Parameters { get; }
 Shaderlyn.CFamily.Preprocessing.MacroDefinition :: System.String Name { get; }
 Shaderlyn.CFamily.Preprocessing.MacroDefinition :: static System.String VariadicArgumentName
-Shaderlyn.CFamily.Preprocessing.MergedRegion : struct (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.MergedRegion])
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: .ctor(System.String, System.Int32)
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.MergedRegion)
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: System.Int32 Start { get; set; }
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: System.String FilePath { get; set; }
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: System.Void Deconstruct(out System.String, out System.Int32)
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: static System.Boolean op_Equality(Shaderlyn.CFamily.Preprocessing.MergedRegion, Shaderlyn.CFamily.Preprocessing.MergedRegion)
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: static System.Boolean op_Inequality(Shaderlyn.CFamily.Preprocessing.MergedRegion, Shaderlyn.CFamily.Preprocessing.MergedRegion)
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: virtual System.Boolean Equals(System.Object)
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: virtual System.Int32 GetHashCode()
-Shaderlyn.CFamily.Preprocessing.MergedRegion :: virtual System.String ToString()
-Shaderlyn.CFamily.Preprocessing.MergedRegionSet : sealed class
-Shaderlyn.CFamily.Preprocessing.MergedRegionSet :: .ctor(System.Collections.Generic.IEnumerable`1[Shaderlyn.CFamily.Preprocessing.MergedRegion])
-Shaderlyn.CFamily.Preprocessing.MergedRegionSet :: System.Boolean Contains(Shaderlyn.CFamily.Preprocessing.MergedRegion)
-Shaderlyn.CFamily.Preprocessing.MergedRegionSet :: System.Int32 ContentHash { get; }
-Shaderlyn.CFamily.Preprocessing.MergedRegionSet :: System.Int32 Count { get; }
 Shaderlyn.CFamily.Preprocessing.PragmaDirective : struct (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.PragmaDirective])
 Shaderlyn.CFamily.Preprocessing.PragmaDirective :: .ctor(System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken], Shaderlyn.CFamily.Syntax.ShaderSyntaxToken)
 Shaderlyn.CFamily.Preprocessing.PragmaDirective :: Shaderlyn.CFamily.Syntax.ShaderSyntaxToken NameToken { get; set; }
@@ -215,8 +94,6 @@ Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange] ConditionalRegions { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.InactiveRegion] InactiveRegions { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.IncludeReference] Includes { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.KeywordRegion] KeywordRegions { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.MergedRegion] MergedRegions { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.PragmaDirective] IgnoredPragmas { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.PragmaDirective] Pragmas { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.RecordedDirective] RecordedDirectives { get; set; }
@@ -230,16 +107,12 @@ Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Location] ReachedErrorDirectives { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.Collections.Generic.KeyValuePair`2[Shaderlyn.Core.Diagnostics.Location,Shaderlyn.Core.Syntax.SymbolCondition]] ConditionalErrorDirectives { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.String] DeclinedBothBranchSymbols { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.String] MacroAffectingSymbols { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.String] MergedMacroConflicts { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.String] MergedSymbols { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.String] ResolvedIncludes { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.String] SkippedIdentifiers { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.String] SkippedIncludedIdentifiers { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableArray`1[System.String] UnresolvedIncludes { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Collections.Immutable.ImmutableDictionary`2[System.String,Shaderlyn.CFamily.Preprocessing.MacroDefinition] Macros { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Int32 HoistGiveUps { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Int32 HoistRetries { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Int32 HoistedUnits { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: System.Void Deconstruct(out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Diagnostic], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.PragmaDirective], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableDictionary`2[System.String,Shaderlyn.CFamily.Preprocessing.MacroDefinition], out System.Collections.Immutable.ImmutableArray`1[System.String], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.IncludeReference], out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Preprocessing.ConditionalTokenRange], out System.Collections.Immutable.ImmutableArray`1[System.String])
 Shaderlyn.CFamily.Preprocessing.PreprocessResult :: static System.Boolean op_Equality(Shaderlyn.CFamily.Preprocessing.PreprocessResult, Shaderlyn.CFamily.Preprocessing.PreprocessResult)
@@ -251,19 +124,17 @@ Shaderlyn.CFamily.Preprocessing.PreprocessorOptions : sealed class (System.IEqua
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: .ctor()
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preprocessing.IIncludeResolver IncludeResolver { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preprocessing.IncludeCache IncludeCache { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preprocessing.MergedRegionSet MergeOnlyRegions { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preprocessing.PreprocessorOptions <Clone>$()
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions Language { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.CFamily.Preprocessing.TokenCache TokenCache { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.Core.Syntax.SymbolConstraints SymbolConstraints { get; set; }
+Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.Core.Text.SourceText FallbackMacros { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.Core.Text.SourceText LeadingText { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: Shaderlyn.Core.Text.SourceText Prelude { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean CommentLineContinuation { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.PreprocessorOptions)
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean GlslRules { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean HoistConditionalMacros { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean HonorPragmaOnce { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean MergeSwitchedIncludes { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean NestedBlockComments { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean RecordUndefinedConditionIdentifiers { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean ReportUnresolvedIncludes { get; set; }
@@ -272,9 +143,7 @@ Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immuta
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableDictionary`2[System.String,System.String] PredefinedMacros { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] AdditionalIncludeDirectives { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] BothBranchSymbols { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] ConfigurationSymbols { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] DeclaredSymbols { get; set; }
-Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] IncludedDeclaredSymbols { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] PragmaIncludeDirectives { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] UnsupportedDirectives { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Func`2[System.String,System.Boolean] IsUserInclude { get; set; }
@@ -304,7 +173,6 @@ Shaderlyn.CFamily.Preprocessing.RecordedDirective :: virtual System.Int32 GetHas
 Shaderlyn.CFamily.Preprocessing.RecordedDirective :: virtual System.String ToString()
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions : abstract class (System.IEquatable`1[Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions])
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: abstract Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions <Clone>$()
-Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: abstract System.Boolean IsCompleteUnits(System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken])
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: abstract System.String DescribeUnavailable()
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: protected .ctor()
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: protected .ctor(Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions)
@@ -315,6 +183,7 @@ Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: static System.Boolean o
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean AllowsBareLineDirective { get; }
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean Equals(Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions)
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean Equals(System.Object)
+Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean ExpandsMacroArgumentsBeforeSplitting { get; }
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean IsLanguageDirective(System.String)
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Int32 GetHashCode()
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Nullable`1[System.Boolean] HasFeature(System.String)
@@ -1307,7 +1176,7 @@ Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: static System.Boolean op_Equality(
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: static System.Boolean op_Inequality(Shaderlyn.Hlsl.Parsing.HlslLanguageOptions, Shaderlyn.Hlsl.Parsing.HlslLanguageOptions)
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual Shaderlyn.Hlsl.Parsing.HlslLanguageOptions <Clone>$()
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean Equals(System.Object)
-Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean IsCompleteUnits(System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken])
+Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean ExpandsMacroArgumentsBeforeSplitting { get; }
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Int32 GetHashCode()
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.String DescribeUnavailable()
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.String ToString()
@@ -1400,16 +1269,13 @@ Shaderlyn.Semantics.AnalyzedProgram :: Shaderlyn.Core.Syntax.SymbolCondition Fix
 Shaderlyn.Semantics.AnalyzedProgram :: Shaderlyn.Core.Syntax.VariantSpace Variants { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: Shaderlyn.Core.Text.SourceText Text { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: Shaderlyn.Core.Text.TextSpan CodeSpan { get; }
-Shaderlyn.Semantics.AnalyzedProgram :: Shaderlyn.Semantics.Conditional.ConditionalMergeResult PackedMerge { get; set; }
 Shaderlyn.Semantics.AnalyzedProgram :: Shaderlyn.Semantics.Environments.ShaderCompilationUnit Unit { get; }
-Shaderlyn.Semantics.AnalyzedProgram :: System.Boolean IsPacked { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.StructDeclarationSyntax] Structs { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Diagnostic] Diagnostics { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Semantics.Environments.ShaderEntryPoint] EntryPoints { get; set; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Semantics.Symbols.ConstantBufferSymbol] ConstantBuffers { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Semantics.Symbols.UniformSymbol] Uniforms { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableArray`1[System.String] EnabledSymbols { get; set; }
-Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableArray`1[System.String] MacroConflictSymbols { get; set; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableArray`1[System.String] UnresolvedIncludes { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableDictionary`2[System.String,System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Semantics.Programs.FunctionSignature]] FunctionSignatures { get; }
 Shaderlyn.Semantics.AnalyzedProgram :: System.Collections.Immutable.ImmutableHashSet`1[System.String] FunctionNames { get; }
@@ -1442,7 +1308,6 @@ Shaderlyn.Semantics.Conditional.ConditionMap :: System.Collections.Immutable.Imm
 Shaderlyn.Semantics.Conditional.ConditionMap :: static Shaderlyn.Semantics.Conditional.ConditionMap Empty { get; }
 Shaderlyn.Semantics.Conditional.ConditionalMergeResult : sealed class
 Shaderlyn.Semantics.Conditional.ConditionalMergeResult :: System.Boolean IsComplete { get; }
-Shaderlyn.Semantics.Conditional.ConditionalMergeResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Location] UnattributedLocations { get; }
 Shaderlyn.Semantics.Conditional.ConditionalMergeResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Core.Diagnostics.Location] UnmergedLocations { get; }
 Shaderlyn.Semantics.Conditional.ConditionalMergeResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Semantics.Conditional.ConditionalNode] ConditionalNodes { get; }
 Shaderlyn.Semantics.Conditional.ConditionalMergeResult :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Semantics.Conditional.NodeInsertion] NodeInsertions { get; }
@@ -1725,9 +1590,6 @@ Shaderlyn.Semantics.SemanticsOptions :: Shaderlyn.Core.Analysis.ISyntaxTimingRec
 Shaderlyn.Semantics.SemanticsOptions :: Shaderlyn.Semantics.SemanticsOptions <Clone>$()
 Shaderlyn.Semantics.SemanticsOptions :: System.Boolean Equals(Shaderlyn.Semantics.SemanticsOptions)
 Shaderlyn.Semantics.SemanticsOptions :: System.Boolean FixedSymbolConfiguration { get; set; }
-Shaderlyn.Semantics.SemanticsOptions :: System.Boolean HoistConditionalMacros { get; set; }
-Shaderlyn.Semantics.SemanticsOptions :: System.Boolean MergeSwitchedIncludes { get; set; }
-Shaderlyn.Semantics.SemanticsOptions :: System.Boolean PackIndependentSymbols { get; set; }
 Shaderlyn.Semantics.SemanticsOptions :: System.Collections.Immutable.ImmutableDictionary`2[System.String,System.String] PredefinedMacros { get; set; }
 Shaderlyn.Semantics.SemanticsOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] BothBranchSymbols { get; set; }
 Shaderlyn.Semantics.SemanticsOptions :: System.Func`2[Shaderlyn.CFamily.Preprocessing.IncludeReference,System.String] DescribeUnresolvedInclude { get; set; }
@@ -1803,7 +1665,6 @@ Shaderlyn.Semantics.ShaderCompilation :: System.Int32 CountUniformDeclarations(S
 Shaderlyn.Semantics.ShaderCompilation :: static Shaderlyn.Semantics.ShaderCompilation Create(Shaderlyn.Core.Text.SourceText, System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Semantics.Environments.ShaderCompilationUnit], Shaderlyn.Core.Text.SourceText, Shaderlyn.Semantics.Environments.IShaderEnvironment, Shaderlyn.Semantics.Environments.ShaderSourceInfo, Shaderlyn.Semantics.SemanticsOptions = null)
 Shaderlyn.Semantics.ShaderCompilation :: static System.Boolean BreaksAnalysis(Shaderlyn.Core.Diagnostics.Diagnostic)
 Shaderlyn.Semantics.ShaderCompilation :: static System.Collections.Generic.IEnumerable`1[System.String] DeclaredNamesOf(Shaderlyn.CFamily.Syntax.EnumDeclarationSyntax)
-Shaderlyn.Semantics.ShaderCompilation :: static System.Int32 MaxConfigurationSymbols
 Shaderlyn.Semantics.Symbols.ConstantBufferSymbol : struct (System.IEquatable`1[Shaderlyn.Semantics.Symbols.ConstantBufferSymbol])
 Shaderlyn.Semantics.Symbols.ConstantBufferSymbol :: .ctor(System.String, Shaderlyn.Hlsl.Syntax.ConstantBufferDeclarationSyntax, System.Collections.Immutable.ImmutableArray`1[Shaderlyn.Semantics.Symbols.UniformSymbol])
 Shaderlyn.Semantics.Symbols.ConstantBufferSymbol :: Shaderlyn.Hlsl.Syntax.ConstantBufferDeclarationSyntax Declaration { get; set; }

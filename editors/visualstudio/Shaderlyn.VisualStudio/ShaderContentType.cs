@@ -4,12 +4,8 @@ using Microsoft.VisualStudio.Utilities;
 
 namespace Shaderlyn.VisualStudio;
 
-/// <summary>
-/// Shaderlyn が解析するファイルの種類 (コンテンツの種類) と、拡張子との対応。
-/// </summary>
-/// <remarks>
-/// 拡張子は、VS Code 拡張の documentSelector と揃える (サーバーの ShaderSourceKinds・各環境の Extensions)。
-/// </remarks>
+/// <summary>Shaderlyn が解析するファイルの種類 (コンテンツの種類) と、拡張子との対応。</summary>
+/// <remarks>拡張子は、VS Code 拡張の documentSelector と揃える (サーバーの ShaderSourceKinds・各環境の Extensions)。</remarks>
 internal static class ShaderContentType
 {
     /// <summary>コンテンツの種類の名前。</summary>
@@ -28,9 +24,7 @@ internal static class ShaderContentType
     [BaseDefinition(CodeRemoteContentDefinition.CodeRemoteContentTypeName)]
     internal static ContentTypeDefinition? Definition;
 
-    /// <summary>
-    /// HLSL Tools の種類に、言語サーバー用の種類を親として加える。
-    /// </summary>
+    /// <summary>HLSL Tools の種類に、言語サーバー用の種類を親として加える。</summary>
     /// <remarks>
     /// Visual Studio の言語サーバーのクライアントは、言語サーバー用の種類から派生した種類のファイルにしか付かない。
     /// 同じ名前の定義は 1 つの種類にまとめられ、親は両方の定義のものになる。

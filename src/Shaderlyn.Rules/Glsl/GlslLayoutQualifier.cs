@@ -9,9 +9,7 @@ namespace Shaderlyn.Rules.Glsl;
 /// <param name="HasValue"><c>=</c> を書いたか。</param>
 internal readonly record struct GlslLayoutEntry(ShaderSyntaxToken Name, ImmutableArray<ShaderSyntaxToken> Value, bool HasValue);
 
-/// <summary>
-/// 修飾子のトークン (<c>layout(std140, binding = 2) uniform</c>) から <c>layout(…)</c> の中身を取り出し、値の式を畳む。
-/// </summary>
+/// <summary>修飾子のトークン (<c>layout(std140, binding = 2) uniform</c>) から <c>layout(…)</c> の中身を取り出し、値の式を畳む。</summary>
 /// <remarks>
 /// GLSL の構文木は <c>layout(…)</c> を括弧ごと修飾子のトークンとして持ち、中の式を構文木にしない。
 /// そのため値の式は、ここでトークンから読んで畳む (<see cref="Evaluate"/>)。

@@ -2,9 +2,7 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 言語サーバーが、開いたファイルの場所から設定ファイルを探すことの検証。
-/// </summary>
+/// <summary>言語サーバーが、開いたファイルの場所から設定ファイルを探すことの検証。</summary>
 /// <remarks>
 /// リポジトリのルートを開き、サブフォルダー (<c>samples/environments/unreal</c> など) に置いた設定のファイルを編集する形を再現する。
 /// ワークスペースのルートからだけ探すと、サブフォルダーの設定が読まれず、Unity の環境で ShaderLab として読んでいた。

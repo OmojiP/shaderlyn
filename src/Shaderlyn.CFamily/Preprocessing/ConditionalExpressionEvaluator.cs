@@ -4,16 +4,14 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>
-/// <c>#if</c> / <c>#elif</c> の条件式を評価する。
-/// </summary>
+/// <summary><c>#if</c> / <c>#elif</c> の条件式を評価する。</summary>
 /// <remarks>
 /// <para>
-/// C プリプロセッサの条件式は整数式に限られる。浮動小数も文字列も使えず、
-/// 値はすべて 64 ビット整数として扱う。
+/// C プリプロセッサの条件式は整数式に限られ、浮動小数も文字列も使用できない。
+/// 値は 64 ビット整数 (GLSL の規則では 32 ビット) で計算する。
 /// </para>
 /// <para>
-/// <b>マクロ展開後に残った識別子は 0 とみなす。</b>
+/// マクロ展開後に残った識別子は 0 とみなす。
 /// これは C の規則であり、<c>#if UNDEFINED_MACRO</c> が偽になる根拠でもある。
 /// 未定義を誤りとして扱うと、条件付きコンパイルを使う実用的なコードが
 /// ほとんど解析できなくなる。
@@ -21,22 +19,15 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// </remarks>
 internal static class ConditionalExpressionEvaluator
 {
-    /// <summary>
-    /// 条件式を評価する。
-    /// </summary>
+    /// <summary>条件式を評価する。</summary>
     /// <param name="tokens">評価する式のトークン列。マクロ展開済みであること。</param>
     /// <param name="error">評価に失敗した場合の説明。</param>
     /// <returns>評価結果。失敗した場合は <see langword="false"/> を返す。</returns>
-    /// <remarks>
-    /// 評価に失敗した場合も例外は投げず、条件を偽として扱えるようにする。
-    /// 解釈できない条件式 1 つでファイル全体の解析を諦めるのは避けたい。
-    /// </remarks>
+    /// <remarks>評価に失敗した場合も例外は投げず、条件を偽として扱えるようにする。解釈できない条件式 1 つでファイル全体の解析を諦めるのは避けたい。</remarks>
     public static bool Evaluate(ImmutableArray<ShaderSyntaxToken> tokens, out string? error)
         => Evaluate(tokens, out error, undefinedIdentifiers: null);
 
-    /// <summary>
-    /// 条件式を評価し、評価した側に残った識別子 (定義されていないマクロ) を集める。
-    /// </summary>
+    /// <summary>条件式を評価し、評価した側に残った識別子 (定義されていないマクロ) を集める。</summary>
     /// <param name="tokens">評価する式のトークン列。マクロ展開済みであること。</param>
     /// <param name="error">評価に失敗した場合の説明。</param>
     /// <param name="undefinedIdentifiers">
@@ -67,9 +58,7 @@ internal static class ConditionalExpressionEvaluator
         return value != 0;
     }
 
-    /// <summary>
-    /// 先頭から式を 1 つだけ読んで評価する。後ろに残ったトークンは誤りにしない。
-    /// </summary>
+    /// <summary>先頭から式を 1 つだけ読んで評価する。後ろに残ったトークンは誤りにしない。</summary>
     /// <param name="tokens">評価する式のトークン列。マクロ展開済みであること。</param>
     /// <param name="consumed">読んだトークンの数。</param>
     /// <param name="error">評価に失敗した場合の説明。</param>
@@ -86,13 +75,35 @@ internal static class ConditionalExpressionEvaluator
         return error is null ? value : 0;
     }
 
-    /// <summary>
-    /// 条件式を再帰下降で解析しながら評価する。
-    /// </summary>
-    /// <remarks>
-    /// 構文木を作らず、解析しながら値を計算する。
-    /// 条件式は評価結果しか必要なく、木を保持する用途が無いためである。
-    /// </remarks>
+    /// <summary>二項演算子の優先順位を返す。</summary>
+    /// <param name="kind">演算子の種類。</param>
+    /// <returns>優先順位。大きいほど強く結び付く。二項演算子でなければ負の値。</returns>
+    internal static int GetPrecedence(ShaderSyntaxKind kind) => kind switch
+    {
+        ShaderSyntaxKind.BarBarToken => 1,
+        ShaderSyntaxKind.AmpersandAmpersandToken => 2,
+        ShaderSyntaxKind.BarToken => 3,
+        ShaderSyntaxKind.CaretToken => 4,
+        ShaderSyntaxKind.AmpersandToken => 5,
+        ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken => 6,
+        ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
+            or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken => 7,
+        ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken => 8,
+        ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken => 9,
+        ShaderSyntaxKind.AsteriskToken or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => 10,
+        _ => -1,
+    };
+
+    /// <summary>二項演算を計算する。計算できない組み合わせ (0 による除算など) は 0 にする。</summary>
+    /// <param name="operation">演算子の種類。</param>
+    /// <param name="left">左の値。</param>
+    /// <param name="right">右の値。</param>
+    /// <returns>結果。</returns>
+    internal static long ApplyOrZero(ShaderSyntaxKind operation, long left, long right)
+        => new Parser([]).Apply(operation, left, right);
+
+    /// <summary>条件式を再帰下降で解析しながら評価する。</summary>
+    /// <remarks>構文木を作らず、解析しながら値を計算する。条件式は評価結果しか必要なく、木を保持する用途が無いためである。</remarks>
     private sealed class Parser(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         private readonly ImmutableArray<ShaderSyntaxToken> _tokens = tokens;
@@ -107,9 +118,7 @@ internal static class ConditionalExpressionEvaluator
         /// <summary>32 ビットの整数で計算するか。値はその範囲に折り返す。</summary>
         public bool Int32 { get; init; }
 
-        /// <summary>
-        /// 短絡で評価しない部分を読んでいるか。glslang と同じく、いったん入ると、その部分式の残りも評価しないものとして読む。
-        /// </summary>
+        /// <summary>短絡で評価しない部分を読んでいるか。glslang と同じく、いったん入ると、その部分式の残りも評価しないものとして読む。</summary>
         private bool _shortCircuit;
 
         /// <summary>すべてのトークンを読み終えたかどうか。</summary>
@@ -153,16 +162,10 @@ internal static class ConditionalExpressionEvaluator
             return condition != 0 ? whenTrue : whenFalse;
         }
 
-        /// <summary>
-        /// 優先順位つきで二項演算子を評価する。
-        /// </summary>
+        /// <summary>優先順位つきで二項演算子を評価する。</summary>
         /// <param name="minimumPrecedence">この優先順位以上の演算子だけを処理する。</param>
         /// <returns>評価結果。</returns>
-        /// <remarks>
-        /// 優先順位登坂法 (precedence climbing) で実装している。
-        /// 演算子ごとに再帰関数を用意する方式に比べ、
-        /// 優先順位が 11 段階ある C の式を短く正確に書ける。
-        /// </remarks>
+        /// <remarks>優先順位登坂法 (precedence climbing) で実装している。演算子ごとに再帰関数を用意する方式に比べ、優先順位が 11 段階ある C の式を短く正確に書ける。</remarks>
         private long ParseBinary(int minimumPrecedence)
         {
             bool outerShortCircuit = _shortCircuit;
@@ -271,14 +274,9 @@ internal static class ConditionalExpressionEvaluator
             }
         }
 
-        /// <summary>
-        /// 数値リテラルを評価する。
-        /// </summary>
+        /// <summary>数値リテラルを評価する。</summary>
         /// <returns>評価結果。</returns>
-        /// <remarks>
-        /// 16 進数と型接尾辞に対応する。
-        /// 条件式に浮動小数は書けないため、小数点を含む値はエラーとする。
-        /// </remarks>
+        /// <remarks> 16 進数と型接尾辞に対応する。条件式に浮動小数は書けないため、小数点を含む値はエラーとする。</remarks>
         private long ParseNumericLiteral()
         {
             string text = _tokens[_index].Text;
@@ -307,7 +305,6 @@ internal static class ConditionalExpressionEvaluator
         }
 
         /// <summary>32 ビットの整数で計算するなら、値をその範囲に折り返す。</summary>
-        /// <param name="value">値。</param>
         /// <returns>折り返した値。</returns>
         private long Wrap(long value) => Int32 ? (int)value : value;
 
@@ -316,7 +313,7 @@ internal static class ConditionalExpressionEvaluator
         /// <param name="left">左辺の値。</param>
         /// <param name="right">右辺の値。</param>
         /// <returns>演算結果。</returns>
-        private long Apply(ShaderSyntaxKind operatorKind, long left, long right)
+        public long Apply(ShaderSyntaxKind operatorKind, long left, long right)
         {
             switch (operatorKind)
             {
@@ -364,28 +361,11 @@ internal static class ConditionalExpressionEvaluator
         /// <summary>演算子の優先順位を返す。値が大きいほど強く結合する。</summary>
         /// <param name="kind">演算子の種別。</param>
         /// <returns>優先順位。演算子でない場合は負の値。</returns>
-        private static int GetPrecedence(ShaderSyntaxKind kind) => kind switch
-        {
-            ShaderSyntaxKind.BarBarToken => 1,
-            ShaderSyntaxKind.AmpersandAmpersandToken => 2,
-            ShaderSyntaxKind.BarToken => 3,
-            ShaderSyntaxKind.CaretToken => 4,
-            ShaderSyntaxKind.AmpersandToken => 5,
-            ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken => 6,
-            ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
-                or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken => 7,
-            ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken => 8,
-            ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken => 9,
-            ShaderSyntaxKind.AsteriskToken or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => 10,
-            _ => -1,
-        };
+        private static int GetPrecedence(ShaderSyntaxKind kind) => ConditionalExpressionEvaluator.GetPrecedence(kind);
 
         /// <summary>最初のエラーだけを記録する。</summary>
         /// <param name="message">エラーの内容。</param>
-        /// <remarks>
-        /// 後続のエラーで上書きしないのは、最初の 1 件が原因で
-        /// 以降が連鎖的に壊れているだけの場合が多いためである。
-        /// </remarks>
+        /// <remarks>後続のエラーで上書きしないのは、最初の 1 件が原因で以降が連鎖的に壊れているだけの場合が多いためである。</remarks>
         private void Fail(string message)
         {
             Error ??= message;

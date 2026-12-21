@@ -9,19 +9,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 型の引数 (<c>coopmat&lt;float16_t, gl_ScopeSubgroup, 16, 8, gl_MatrixUseA&gt;</c> など) を検査する (GL0324)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>typeParametersCheck</c> と <c>declareVariable</c> の型の引数の検査を移したもの。
-/// </summary>
+/// <summary>GLSL の型引数と、それを持つ型の宣言を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 型の引数を取るのは、協調行列 (<c>coopmat</c>、<c>fcoopmatNV</c> など)、協調ベクトル (<c>coopvecNV</c>)、長いベクトル (<c>vector</c>)、
-/// テンソル (<c>tensorARM</c>、<c>tensorLayoutNV</c>、<c>tensorViewNV</c>) だけである。ほかの型 (<c>float&lt;16&gt;</c>) には書けない。
-/// 引数の数、要素の型、数の引数が定数の整数の式であることを見る。
-/// </para>
-/// <para>
-/// 協調行列は、shared の変数とブロックのメンバーにできない (GL0403)。
-/// </para>
+/// glslang 16.6.0 の <c>typeParametersCheck</c> と <c>declareVariable</c> に基づく。
+/// 対象は協調行列・協調ベクトル・長いベクトル・テンソル。
+/// 引数の個数と型に加え、数値引数が整数の定数式かを確認する。
 /// </remarks>
 internal sealed class GlslTypeParameterAnalyzer : SemanticRuleAnalyzer
 {

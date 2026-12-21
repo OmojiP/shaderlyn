@@ -9,20 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 演算子の両辺の型を検査する (GL0301)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>handleBinaryMath</c> / <c>handleUnaryMath</c> と、
-/// Intermediate.cpp の <c>addPairConversion</c> / <c>promoteBinary</c> / <c>promoteUnary</c> を移したもの。
-/// </summary>
+/// <summary>GLSL の単項・二項演算子のオペランド型を検査する (GL0301)。</summary>
 /// <remarks>
-/// <para>
-/// 両辺の要素の型を暗黙の変換でそろえ (<c>int + float</c> は <c>float</c> へ)、そろえた型と形 (スカラー・ベクトル・行列) の組で演算子が使えるかを決める。
-/// GLSL には成分を減らす変換も、スカラーをベクトルへ広げる変換 (<c>vec3 + vec4</c>) も無い。
-/// </para>
-/// <para>
-/// 両辺がスカラー・ベクトル・行列のときだけ検査する。構造体と配列は CF0406 が、代入 (<c>=</c>) は CF0410 が見る。
-/// 型が分からない辺、構成によって型が変わる辺、配列の値の辺があれば検査しない。
-/// </para>
+/// glslang 16.6.0 の <c>handleBinaryMath</c>・<c>handleUnaryMath</c>・<c>promoteBinary</c>・<c>promoteUnary</c> に基づく。
+/// 要素型を暗黙変換でそろえてから形状を検査する。
+/// 配列・構造体・単純代入は別の規則で扱い、構成によって型が異なる式は対象外。
 /// </remarks>
 internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
 {
@@ -521,10 +512,7 @@ internal sealed class GlslOperatorAnalyzer : SemanticRuleAnalyzer
             };
         }
 
-        /// <summary>
-        /// ?: の 2 つの枝の型がそろうか (glslang の addSelection)。暗黙の変換でどちらかを他方の型にできればよい。
-        /// 型が分からない枝、配列の枝があれば検査しない。
-        /// </summary>
+        /// <summary>?: の 2 つの枝の型がそろうか (glslang の addSelection)。暗黙の変換でどちらかを他方の型にできればよい。型が分からない枝、配列の枝があれば検査しない。</summary>
         private void CheckSelection(ConditionalExpressionSyntax conditional)
         {
             // void の枝は、もう一方も void のときだけ書ける。

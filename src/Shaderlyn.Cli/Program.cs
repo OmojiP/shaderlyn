@@ -19,21 +19,15 @@ using Shaderlyn.Cli.Environments;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// CLI の本体。配布する実行ファイル (Shaderlyn.Cli.App) も、自作ルール入りの CLI も、ここを呼ぶ。
-/// </summary>
+/// <summary>CLI の本体。配布する実行ファイル (Shaderlyn.Cli.App) も、自作ルール入りの CLI も、ここを呼ぶ。</summary>
 public static class Program
 {
-    /// <summary>
-    /// 解析を実行する。
-    /// </summary>
+    /// <summary>解析を実行する。</summary>
     /// <param name="args">コマンドライン引数。</param>
-    /// <param name="analyzers">
-    /// 実行するアナライザ。組み込みのものに加え、利用者が自作したアナライザを渡せる。
-    /// </param>
+    /// <param name="analyzers">実行するアナライザ。組み込みのものに加え、利用者が自作したアナライザを渡せる。</param>
     /// <param name="output">通常の出力先。</param>
     /// <param name="errorOutput">エラーメッセージの出力先。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>終了コード。</returns>
     /// <remarks>
     /// <para>
@@ -52,17 +46,13 @@ public static class Program
         CancellationToken cancellationToken = default)
         => RunAsync(args, analyzers, [], output, errorOutput, cancellationToken);
 
-    /// <summary>
-    /// 独自エンジンの環境を足して、解析を実行する。
-    /// </summary>
+    /// <summary>独自エンジンの環境を足して、解析を実行する。</summary>
     /// <param name="args">コマンドライン引数。</param>
     /// <param name="analyzers">実行するアナライザ。</param>
-    /// <param name="environments">
-    /// 足す環境。設定ファイルの <c>environment</c> か <c>--environment</c> に名前を書くと選ばれる。
-    /// </param>
+    /// <param name="environments">足す環境。設定ファイルの <c>environment</c> か <c>--environment</c> に名前を書くと選ばれる。</param>
     /// <param name="output">通常の出力先。</param>
     /// <param name="errorOutput">エラーメッセージの出力先。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>終了コード。</returns>
     /// <exception cref="ArgumentException">環境の名前が組み込みの環境やほかの環境と重なっている。</exception>
     public static async Task<ExitCode> RunAsync(
@@ -355,18 +345,14 @@ public static class Program
         return result.HasDiagnosticsAtOrAbove(options.ErrorOn) ? ExitCode.DiagnosticsFound : ExitCode.Success;
     }
 
-    /// <summary>
-    /// 修正をファイルに書き込む (<c>--fix</c>)。書き込まずに差分を出力する (<c>--fix-dry-run</c>)。
-    /// </summary>
+    /// <summary>修正をファイルに書き込む (<c>--fix</c>)。書き込まずに差分を出力する (<c>--fix-dry-run</c>)。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="plan">適用する修正。</param>
     /// <param name="output">差分の出力先。</param>
     /// <param name="errorOutput">適用した数と、適用しなかった修正の出力先。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>適用した (差分の表示では、適用する) 修正の数。</returns>
-    /// <remarks>
-    /// 適用した数は標準エラーへ出す。標準出力は、修正の後の指摘の報告 (JSON・SARIF のこともある) か差分に使う。
-    /// </remarks>
+    /// <remarks>適用した数は標準エラーへ出す。標準出力は、修正の後の指摘の報告 (JSON・SARIF のこともある) か差分に使う。</remarks>
     private static async Task<int> ApplyFixesAsync(
         CommandLineOptions options,
         FixPlan plan,
@@ -433,9 +419,7 @@ public static class Program
         return applied.Count;
     }
 
-    /// <summary>
-    /// 結果のキャッシュを読み込む。
-    /// </summary>
+    /// <summary>結果のキャッシュを読み込む。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="groups">設定ファイルと環境ごとの解析設定。</param>
     /// <param name="analyzers">実行するアナライザ。</param>
@@ -443,7 +427,7 @@ public static class Program
     /// <returns>読み込んだキャッシュ。<c>--cache</c> の指定が無ければ <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>読み込みの失敗はツールエラーにしない。</b>
+    /// 読み込みの失敗はツールエラーにしない。
     /// キャッシュは速さのための仕組みでしかなく、
     /// 捨てて全件を解析し直せば正しい結果になる。
     /// ただし何も伝えずに捨てると「なぜか毎回遅い」ことに気づけないので、
@@ -481,16 +465,11 @@ public static class Program
         return cache;
     }
 
-    /// <summary>
-    /// キャッシュを書き出せるかを、解析の前に確かめる。書き出せなければ、理由をすぐに伝える。
-    /// </summary>
+    /// <summary>キャッシュを書き出せるかを、解析の前に確かめる。書き出せなければ、理由をすぐに伝える。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="errorOutput">エラーメッセージの出力先。</param>
     /// <returns>書き出せるか (<c>--cache</c> が無ければ <see langword="true"/>)。</returns>
-    /// <remarks>
-    /// 解析の後に書き出すので、確かめずにいると、全件の解析が終わってから書けないことが分かる。
-    /// 書き出せなくても解析結果は正しいので、ツールエラーにはせずに解析を続ける。
-    /// </remarks>
+    /// <remarks>解析の後に書き出すので、確かめずにいると、全件の解析が終わってから書けないことが分かる。書き出せなくても解析結果は正しいので、ツールエラーにはせずに解析を続ける。</remarks>
     private static async Task<bool> CheckCacheWritableAsync(CommandLineOptions options, TextWriter errorOutput)
     {
         if (options.CachePath is not { } cachePath || AnalysisCache.CanWrite(cachePath, out string? error))
@@ -503,16 +482,12 @@ public static class Program
         return false;
     }
 
-    /// <summary>
-    /// 結果のキャッシュを書き出す。
-    /// </summary>
+    /// <summary>結果のキャッシュを書き出す。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="cache">書き出すキャッシュ。</param>
     /// <param name="errorOutput">エラーメッセージの出力先。</param>
     /// <returns>書き出しの完了を表すタスク。</returns>
-    /// <remarks>
-    /// 書き出せなくても解析結果は正しいので、ツールエラーにはしない。
-    /// </remarks>
+    /// <remarks>書き出せなくても解析結果は正しいので、ツールエラーにはしない。</remarks>
     private static async Task SaveCacheAsync(
         CommandLineOptions options,
         AnalysisCache? cache,
@@ -530,15 +505,13 @@ public static class Program
         }
     }
 
-    /// <summary>
-    /// ベースラインを読み込んで、記録済みの指摘を除外する。
-    /// </summary>
+    /// <summary>ベースラインを読み込んで、記録済みの指摘を除外する。</summary>
     /// <param name="baselinePath">ベースラインファイルのパス。</param>
     /// <param name="result">解析結果。除外後の結果で置き換える。</param>
     /// <param name="error">読み込みに失敗した場合の説明。</param>
     /// <returns>読み込めた場合は <see langword="true"/>。</returns>
     /// <remarks>
-    /// <b>読み込みの失敗はツールエラーとして扱う。</b>
+    /// 読み込みの失敗はツールエラーとして扱う。
     /// ベースラインが効いていない状態で解析を続けると、
     /// 大量の既存の指摘で CI が落ちるか、
     /// 逆に「新規の指摘だけを見ている」と誤解したまま運用されることになる。
@@ -559,9 +532,7 @@ public static class Program
         return true;
     }
 
-    /// <summary>
-    /// 解析の中身を表示する HTML を書き出す。
-    /// </summary>
+    /// <summary>解析の中身を表示する HTML を書き出す。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
     /// <param name="environment">解析する環境。</param>
@@ -570,13 +541,9 @@ public static class Program
     /// <param name="outputPath">出力先。</param>
     /// <param name="output">標準出力。</param>
     /// <param name="errorOutput">エラー出力。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>終了コード。</returns>
-    /// <remarks>
-    /// <b>対象は 1 ファイルに限る。</b>
-    /// 中身を確かめるための機能であり、
-    /// 複数ファイルを 1 つの画面に混ぜても目的の箇所を探しにくくなるだけである。
-    /// </remarks>
+    /// <remarks>対象は 1 ファイルに限る。中身を確かめるための機能であり、複数ファイルを 1 つの画面に混ぜても目的の箇所を探しにくくなるだけである。</remarks>
     private static async Task<ExitCode> WriteInspectionAsync(
         CommandLineOptions options,
         EffectiveSettings settings,
@@ -629,30 +596,20 @@ public static class Program
         return ExitCode.Success;
     }
 
-    /// <summary>
-    /// 確かめる問いの答えを読む。答えられないとき (標準入力が端末でない) は <see langword="null"/> を返す。
-    /// </summary>
+    /// <summary>確かめる問いの答えを読む。答えられないとき (標準入力が端末でない) は <see langword="null"/> を返す。</summary>
     /// <remarks>テストが差し替える。</remarks>
     internal static Func<string?> ReadConfirmation { get; set; } = () => Console.IsInputRedirected ? null : Console.ReadLine() ?? string.Empty;
 
-    /// <summary>
-    /// Unity のプロジェクトの <c>Library</c> と Unity Editor から、解析に要るヘッダを書き出す (<c>--unity-generate</c>)。
-    /// </summary>
+    /// <summary>Unity のプロジェクトの <c>Library</c> と Unity Editor から、解析に要るヘッダを書き出す (<c>--unity-generate</c>)。</summary>
     /// <param name="options">コマンドラインの指定 (設定ファイルの <c>unity: project</c> / <c>editor</c> を埋めたもの)。</param>
     /// <param name="outputDirectory">書き出す先。</param>
     /// <param name="output">通常の出力先。</param>
     /// <param name="errorOutput">エラーメッセージの出力先。</param>
     /// <returns>終了コード。</returns>
     /// <remarks>
-    /// <para>
-    /// 書き出す前に、パッケージとライセンスの一覧を出して y/n で確かめる。書き出したものは Unity のファイルの写しで、リポジトリに入れて使うからである。
-    /// <c>n</c> なら何も書かずに終わる (利用者が選んだことなので、ツールのエラーにしない)。
-    /// 入力を待てないとき (CI など) は、確かめずに書き出すことはせず、<c>--yes</c> を付けるよう伝えて終わる。
-    /// </para>
-    /// <para>
-    /// プロジェクトは <c>--unity-project</c> (か設定ファイルの <c>unity: project</c>) で、無ければ今のフォルダーから上へ探す。
-    /// Editor は解析と同じ手順で決める (<see cref="UnityInstallation.Lookup"/>)。Editor が見つからなくても、パッケージだけで書き出す。
-    /// </para>
+    /// Unity のファイルを複製するため、生成前に対象パッケージとライセンスを表示する。
+    /// 拒否は正常終了とし、入力できない環境では <c>--yes</c> が必要。
+    /// プロジェクト未指定時は作業ディレクトリから探索し、Editor がなくてもパッケージから生成する。
     /// </remarks>
     private static async Task<ExitCode> GenerateUnityAsync(
         CommandLineOptions options,
@@ -784,9 +741,7 @@ public static class Program
             ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024.0):0.0} MB")
             : string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.0} KB");
 
-    /// <summary>
-    /// Unreal のエンジンとプロジェクトの C++ から、生成される取り込みを作って書き出す (<c>--unreal-generate</c>)。
-    /// </summary>
+    /// <summary>Unreal のエンジンとプロジェクトの C++ から、生成される取り込みを作って書き出す (<c>--unreal-generate</c>)。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
     /// <param name="outputDirectory">書き出す先。</param>
     /// <param name="output">通常の出力先。</param>
@@ -829,7 +784,7 @@ public static class Program
                 Unreal.UnrealShaderLanguageVersions.ReadShaderPlatformSettings(engine, Unreal.UnrealShaderLanguageVersions.DefaultShaderPlatform),
                 Unreal.UnrealConsoleVariables.ReadOverrides(engine, configuration.UnrealProjectDirectory),
 
-                // 解析で解決できない頂点ファクトリ (仮想パスを割り当てていないプラグインのもの) は、構成の軸に入れない。
+                // 解析で解決できない頂点ファクトリ (仮想パスを割り当てていないプラグインのもの) は、構成を切り替えるシンボルに入れない。
                 ShaderFileResolver(settings));
 
             // マテリアルのシェーダーが取り込む Material.ush / VertexFactory.ush の代わり。
@@ -895,13 +850,11 @@ public static class Program
         return ExitCode.Success;
     }
 
-    /// <summary>
-    /// 現在の指摘をベースラインとして書き出す。
-    /// </summary>
+    /// <summary>現在の指摘をベースラインとして書き出す。</summary>
     /// <param name="baselinePath">書き出す先のパス。</param>
     /// <param name="result">解析結果。</param>
     /// <param name="output">結果を伝える出力先。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>書き出しの完了を表すタスク。</returns>
     private static async Task WriteBaselineAsync(
         string baselinePath,
@@ -924,9 +877,7 @@ public static class Program
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// 指定された形式で診断を整形する。
-    /// </summary>
+    /// <summary>指定された形式で診断を整形する。</summary>
     /// <param name="options">実行時オプション。</param>
     /// <param name="analyzers">実行したアナライザ。SARIF のルール一覧に使う。</param>
     /// <param name="result">解析結果。</param>
@@ -967,13 +918,11 @@ public static class Program
         };
     }
 
-    /// <summary>
-    /// レポートを出力先へ書き出す。
-    /// </summary>
+    /// <summary>レポートを出力先へ書き出す。</summary>
     /// <param name="options">実行時オプション。</param>
     /// <param name="report">整形済みのレポート。</param>
     /// <param name="output">標準出力先。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>書き出しの完了を表すタスク。</returns>
     private static async Task WriteReportAsync(
         CommandLineOptions options,
@@ -996,15 +945,10 @@ public static class Program
         await File.WriteAllTextAsync(options.OutputPath, report, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// 実装されている全ルールを一覧表示用に整形する。
-    /// </summary>
+    /// <summary>実装されている全ルールを一覧表示用に整形する。</summary>
     /// <param name="analyzers">対象のアナライザ。</param>
     /// <returns>ルール一覧のテキスト。</returns>
-    /// <remarks>
-    /// ルール ID 順に並べる。設定ファイルを書く利用者が、
-    /// 有効にできるルールを網羅的に確認するための出力である。
-    /// </remarks>
+    /// <remarks>ルール ID 順に並べる。設定ファイルを書く利用者が、有効にできるルールを網羅的に確認するための出力である。</remarks>
     private static string FormatRuleList(ImmutableArray<DiagnosticAnalyzer> analyzers)
     {
         ImmutableArray<DiagnosticDescriptor> descriptors = RuleCatalog.GetShaderRules(analyzers);
@@ -1112,9 +1056,7 @@ public static class Program
     /// <param name="groups">解析設定。</param>
     /// <param name="errorOutput">標準エラー。解析結果 (JSON や SARIF) には混ぜない。</param>
     /// <returns>非同期操作。</returns>
-    /// <remarks>
-    /// CI では書き出し直せないので、伝えるだけでジョブは落とさない。解析するファイルのある Unity の解析設定だけで、組ごとに 1 度だけ確かめる。
-    /// </remarks>
+    /// <remarks> CI では書き出し直せないので、伝えるだけでジョブは落とさない。解析するファイルのある Unity の解析設定だけで、組ごとに 1 度だけ確かめる。</remarks>
     private static async Task ReportMismatchedUnityGenerationAsync(ImmutableArray<AnalysisSetting> groups, TextWriter errorOutput)
     {
         IEnumerable<(string Generated, string Project)> pairs = groups

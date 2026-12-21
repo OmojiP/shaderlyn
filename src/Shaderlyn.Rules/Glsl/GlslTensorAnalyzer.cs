@@ -9,19 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// テンソル (<c>GL_ARM_tensors</c> の <c>tensorARM&lt;T, rank&gt;</c>) の組み込み関数の実引数を検査する (GL0303 / GL0304 / GL0306)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>tensorReadARM</c>・<c>tensorWriteARM</c>・<c>tensorSizeARM</c> の検査を移したもの。
-/// </summary>
+/// <summary>GLSL のテンソル組み込み関数の実引数を検査する。</summary>
 /// <remarks>
-/// <para>
-/// <c>tensorSizeARM(t, dim)</c> の <c>dim</c> は定数で、階数より小さくなければならない。
-/// <c>tensorReadARM</c> / <c>tensorWriteARM</c> の座標の配列の要素の数は階数と同じで、データの型は要素の型と同じでなければならない (変換しない)。
-/// 範囲の外の値 (<c>gl_TensorOperandsOutOfBoundsValueARM</c>) は読むときだけ書け、続けて要素と同じ型の定数を書く。
-/// </para>
-/// <para>
-/// テンソルの型と階数は、名前の宣言の型から求める。分からなければ見ない。
-/// </para>
+/// glslang 16.6.0 の <c>tensorReadARM</c>・<c>tensorWriteARM</c>・<c>tensorSizeARM</c> に基づく。
+/// 宣言から型と階数を求め、座標の長さとデータ型を検査する。
+/// 範囲外の既定値を指定できるのは読み取りだけ。
 /// </remarks>
 internal sealed class GlslTensorAnalyzer : SemanticRuleAnalyzer
 {

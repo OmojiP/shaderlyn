@@ -11,12 +11,8 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL 2021 の演算子の多重定義 (<c>operator+</c> など) を関数として読むことの検証 (U9c)。
-/// </summary>
-/// <remarks>
-/// 期待する結果は DXC (<c>-HV 2021</c>) で確かめた。演算子は構造体の中でだけ定義できる。
-/// </remarks>
+/// <summary>HLSL 2021 の演算子の多重定義 (<c>operator+</c> など) を関数として読むことの検証 (U9c)。</summary>
+/// <remarks>期待する結果は DXC (<c>-HV 2021</c>) で確かめた。演算子は構造体の中でだけ定義できる。</remarks>
 public sealed class Hlsl2021OperatorTests
 {
     [Fact]
@@ -126,6 +122,36 @@ public sealed class Hlsl2021OperatorTests
             """);
 
         Assert.Empty(diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning));
+    }
+
+    [Fact]
+    public async Task 構造体のメソッドがあっても長い二項演算の連なりの型を両辺1回ずつの評価で求める()
+    {
+        // 以前は、構造体の演算子を調べるために左辺を評価し、組み込みの演算でもう一度評価していた。
+        // 連なりが 1 段深くなるごとに評価の回数が 2 倍になり、HDRP の Lit.shader のルールに 20 分かかった。
+        string chain = string.Join(" | ", Enumerable.Range(0, 40).Select(i => $"(1 << {i % 31})"));
+        string code = $$"""
+            struct Light
+            {
+                float intensity;
+                float Get() { return intensity; }
+            };
+
+            int Flags() { int r = {{chain}}; return r; }
+            """;
+        SourceText text = SourceText.From(code, "test.hlsl");
+        ShaderCompilation compilation = ShaderCompilation.Create(
+            text, [HlslEnvironment.WholeFile(text)], text, new HlslEnvironment(), ShaderSourceInfo.None);
+        AnalyzedProgram program = Assert.Single(compilation.Programs);
+        ExpressionSyntax initializer = program.Tree.Root.DescendantNodesAndSelf()
+            .OfType<VariableDeclaratorSyntax>()
+            .Single(d => d.Name == "r")
+            .Initializer!;
+
+        // 指数的に増えると終わらないため、別のスレッドで評価して時間を区切る (10 秒を超えたら TimeoutException)。
+        Task<string?> evaluation = Task.Run(() => compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(initializer).Evaluate(initializer));
+
+        Assert.Equal("int", await evaluation.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
     private static ShaderSyntaxTree Parse2021(string code)

@@ -4,9 +4,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// エディタの拡張機能が対象にする拡張子が、言語サーバーの解析する拡張子と揃っていることの試験。
-/// </summary>
+/// <summary>エディタの拡張機能が対象にする拡張子が、言語サーバーの解析する拡張子と揃っていることの試験。</summary>
 /// <remarks>
 /// 拡張子の一覧は、サーバー (各環境の Extensions と ShaderSourceKinds)、VS Code (documentSelector)、
 /// Visual Studio (ShaderContentType)、Rider (shaderExtensions) の 4 か所に別々に書いてある。
@@ -14,9 +12,7 @@ namespace Shaderlyn.Tests;
 /// </remarks>
 public partial class EditorExtensionListTests
 {
-    /// <summary>
-    /// サーバーは解析するが、エディタでは対象にしない拡張子。
-    /// </summary>
+    /// <summary>サーバーは解析するが、エディタでは対象にしない拡張子。</summary>
     /// <remarks>
     /// <c>.mesh</c> (GLSL のメッシュシェーダー) は Unity のメッシュのアセットと同じ拡張子なので、エディタでは選ばない
     /// (<c>environment: glsl</c> を指定した CLI でだけ解析する。docs/guide/environments/glsl.md)。

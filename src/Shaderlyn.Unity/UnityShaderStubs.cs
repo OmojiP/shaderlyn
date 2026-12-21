@@ -2,44 +2,18 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// Unity のヘッダが取り込めなかった場合に備える、最小限のマクロ定義。
-/// </summary>
+/// <summary>Unity のヘッダを解決できないときに、宣言を解析するための代替マクロを提供する。</summary>
 /// <remarks>
-/// <para>
-/// <b>これが無いと Unity をインストールしていない環境で uniform を 1 つも取り出せない。</b>
-/// URP のシェーダーは <c>TEXTURE2D(_BaseMap)</c> や
-/// <c>CBUFFER_START(UnityPerMaterial)</c> の形で宣言を書く。
-/// これらは関数形式マクロであり、展開しなければ宣言として成立しない。
-/// GitHub Actions のランナーには Unity が無いのが普通であり、
-/// そこで解析が空振りするようでは PR 検査の道具として使えない。
-/// </para>
-/// <para>
-/// <b>実物のヘッダが取り込めた場合は、実物の定義が必ずこれを上書きする。</b>
-/// この先頭に差し込むコードは対象ファイルより前に処理されるため、
-/// 後から現れる <c>#define</c> が同じ名前を再定義する形になる。
-/// つまりここでの定義は「実物が無かった場合にだけ効く代替」であり、
-/// 実物の挙動を書き換えることはない。
-/// </para>
-/// <para>
-/// 収録するのは<b>宣言の形を決めるマクロだけ</b>に限っている。
-/// 計算内容を持つマクロまで用意すると、実物と食い違ったときに
-/// 誤った解析結果を「それらしく」出してしまう。
-/// 宣言の形だけであれば、実物と食い違っても
-/// 「uniform の名前と型が取れる」以上のことは主張しない。
-/// </para>
+/// 実物のヘッダにある <c>#ifndef</c> による定義を妨げないよう、マクロ表へ登録せず未定義名を展開するときだけ使用する。
+/// 実装を推測した解析を避けるため、型や変数宣言の形を決めるマクロだけを収録する。
 /// </remarks>
 internal static class UnityShaderStubs
 {
-    /// <summary>先頭に差し込むコードとして使うソーステキスト。</summary>
-    /// <remarks>
-    /// パスは実在しない識別子である。このパスでファイルを開こうとしてはならない。
-    /// </remarks>
+    /// <summary>代替のマクロの定義 (<c>#define</c> の行) のソーステキスト。</summary>
+    /// <remarks>パスは実在しない識別子である。このパスでファイルを開こうとしてはならない。</remarks>
     public static SourceText Prelude { get; } = SourceText.From(PreludeText, "<shaderlyn 既定マクロ>");
 
-    /// <summary>
-    /// 先頭に差し込むコードの内容。
-    /// </summary>
+    /// <summary>代替のマクロの定義の内容。</summary>
     /// <remarks>
     /// <para>
     /// 定義の形は Unity の <c>com.unity.render-pipelines.core</c> および

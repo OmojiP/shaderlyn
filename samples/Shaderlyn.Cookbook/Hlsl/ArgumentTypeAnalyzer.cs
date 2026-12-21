@@ -5,13 +5,8 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 指定した関数の、指定した位置の引数の型を確かめる。
-/// </summary>
-/// <remarks>
-/// <b>型が分からない式では報告しない。</b>
-/// 型の判定は完全ではない。分からないものを誤りとして報告してはならない。
-/// </remarks>
+/// <summary>指定した関数の、指定した位置の引数の型を確かめる。</summary>
+/// <remarks>型が分からない式では報告しない。型の判定は完全ではない。分からないものを誤りとして報告してはならない。</remarks>
 public sealed class ArgumentTypeAnalyzer(string function, int parameter, string expectedType) : ShaderRuleAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.ArgumentType];

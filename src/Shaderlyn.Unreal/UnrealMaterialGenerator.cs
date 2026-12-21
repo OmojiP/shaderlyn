@@ -4,28 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// マテリアルのシェーダーが取り込む <c>/Engine/Generated/Material.ush</c> の代わりを作る。
-/// </summary>
+/// <summary>Unreal のマテリアルシェーダーの解析に使用する <c>/Engine/Generated/Material.ush</c> を生成する。</summary>
 /// <remarks>
-/// <para>
-/// <b>エンジンは、マテリアルごとに <c>MaterialTemplate.ush</c> の穴 (<c>%{…}</c>) を埋めて <c>Material.ush</c> を作る。</b>
-/// 穴の中身はマテリアルのアセットのノードから作るので、シェーダーのソースと C++ だけでは決まらない。
-/// ここでは、どのマテリアルでも形の決まっている部分を C++ から作り、マテリアルごとに変わる部分は既定値で埋める。
-/// </para>
-/// <list type="bullet">
-///   <item><description>
-///   <c>pixel_material_inputs</c> (<c>FPixelMaterialInputs</c> のメンバー): <c>HLSLMaterialTranslator.cpp</c> の共有する属性
-///   (<c>SharedPixelProperties</c>) を、<c>MaterialAttributeDefinitionMap.cpp</c> の名前と型で並べる (エンジンと同じ)
-///   </description></item>
-///   <item><description>数の穴 (<c>num_material_texcoords</c> など): 0</description></item>
-///   <item><description>値を返す関数の本体 (<c>get_material_…</c>): <c>return 0</c></description></item>
-///   <item><description>ほかの穴 (ノードから作る計算や宣言): 空</description></item>
-/// </list>
-/// <para>
-/// これを生成物のフォルダーに置くと <c>/Engine/Generated/Material.ush</c> が解決でき、マテリアルのシェーダーでも宣言の検査を行う (UE0002 にならない)。
-/// 生成物のフォルダーのファイルは利用者のコードではないので、この中の報告は出ない。
-/// </para>
+/// マテリアルアセットのノードが必要な部分は既定値で埋める。<c>FPixelMaterialInputs</c> の共有属性はエンジンの C++ から取得する。
+/// 生成したヘッダの取り込みにより、マテリアルシェーダーの宣言を検査できる。生成物内の診断は報告対象から除く。
 /// </remarks>
 public static partial class UnrealMaterialGenerator
 {
@@ -35,9 +17,7 @@ public static partial class UnrealMaterialGenerator
     /// <summary>マテリアルの uniform buffer の名前 (<c>/Engine/Generated/UniformBuffers/Material.ush</c>)。</summary>
     public const string UniformBufferName = "Material";
 
-    /// <summary>
-    /// 代わりの <c>Material.ush</c> を書き出す。
-    /// </summary>
+    /// <summary>代わりの <c>Material.ush</c> を書き出す。</summary>
     /// <param name="outputDirectory">生成物のフォルダー。</param>
     /// <param name="engineDirectory">エンジンのフォルダー (<c>…/UE_5.5/Engine</c>)。</param>
     /// <returns>書き出したファイルのパス。テンプレートか C++ が見つからなければ <see langword="null"/>。</returns>

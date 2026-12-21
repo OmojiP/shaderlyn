@@ -5,23 +5,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の型が、どのインターフェイスに適合するか。利用者の宣言 (継承の並び・extension・インターフェイスの継承) と、標準ライブラリの表 (<see cref="SlangStandardConformance"/>) から決める。
-/// </summary>
+/// <summary>Slang の型がインターフェイスに適合するかを、宣言と <see cref="SlangStandardConformance"/> から判定する。</summary>
 /// <remarks>
-/// <para>
-/// 適合するのは、次のどれかでインターフェイスに届くときである。
-/// </para>
-/// <list type="bullet">
-/// <item>型の継承の並び (<c>struct S : IFoo</c>) と <c>extension S : IFoo</c>。基底の構造体の適合は受け継がない (slangc 2026.19 で確かめた)</item>
-/// <item>インターフェイスの継承 (<c>interface IBar : IFoo</c>)</item>
-/// <item>どの型にも当たる extension (<c>extension&lt;T : IBar&gt; T : IFoo</c>)。T の制約に適合する型は IFoo にも適合する。適合が増えなくなるまで繰り返す</item>
-/// <item>標準ライブラリの表。ベクトルと行列は、要素の型の適合で決まる (<c>float3</c> は <c>IFloat</c> に適合する)</item>
-/// </list>
-/// <para>
-/// 決められないときは <see langword="null"/> を返す。標準のモジュール (slang.numerics など) を取り込んだファイルでは、適合しないと言わない (モジュールが C++ の部分で組み込みの型の適合を足すため)。利用者のジェネリックの型に extension を書いたもの (<c>extension&lt;T&gt; Box&lt;T&gt; : IFoo</c>)、修飾した基底、2 度宣言した名前、
-/// 表で閉じていない標準ライブラリの型 (数の型・ベクトル・行列でないもの。C++ の部分が作る適合があるかもしれない)、知らない名前は決めない。
-/// </para>
+/// インターフェイスの継承と <c>extension</c> による適合を、適合先が増えなくなるまで反映する。基底構造体からの適合の継承は扱わない (slangc 2026.19 で確認)。
+/// ベクトルと行列の適合は要素型で決まる。標準モジュールがコンパイラ内部で適合を追加する場合や、宣言を解析だけで解決できない場合は、適合しないと断定せず <see langword="null"/> を返す。
 /// </remarks>
 internal sealed partial class SlangConformanceModel
 {
@@ -63,9 +50,7 @@ internal sealed partial class SlangConformanceModel
         return model;
     }
 
-    /// <summary>
-    /// 型がインターフェイスに適合するか。決められなければ <see langword="null"/>。
-    /// </summary>
+    /// <summary>型がインターフェイスに適合するか。決められなければ <see langword="null"/>。</summary>
     /// <param name="type">型の名前 (型引数を除いたもの。<c>float3</c>・<c>S</c>)。</param>
     /// <param name="requirement">インターフェイスの名前。</param>
     public bool? Conforms(string type, string requirement)

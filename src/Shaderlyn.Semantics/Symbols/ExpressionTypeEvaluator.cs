@@ -5,59 +5,29 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// 宣言から分かった名前の型。
-/// </summary>
+/// <summary>宣言から分かった名前の型。</summary>
 /// <param name="TypeName">宣言に書かれた型名。</param>
 /// <param name="IsArray">配列として宣言されているかどうか。</param>
 /// <param name="TemplateArgument">
 /// <c>StructuredBuffer&lt;float4&gt;</c> のようなテンプレート引数。無い場合は <see langword="null"/>。
 /// </param>
-/// <param name="ArrayDimensions">
-/// 配列の次元の数。<c>float3 a[4][8]</c> なら 2。配列でないか、数えていなければ 0 (配列なら 1 とみなす)。
-/// </param>
+/// <param name="ArrayDimensions">配列の次元の数。<c>float3 a[4][8]</c> なら 2。配列でないか、数えていなければ 0 (配列なら 1 とみなす)。</param>
 /// <remarks>
-/// <b>「それ自体の型」と「添字で取り出したものの型」を分けて持つ必要がある。</b>
+/// 「それ自体の型」と「添字で取り出したものの型」を分けて持つ必要がある。
 /// <c>float4 values[8];</c> の <c>values</c> 自体は配列であって <c>float4</c> ではない。
 /// 一方 <c>values[i]</c> は <c>float4</c> である。
-/// <c>StructuredBuffer&lt;float4&gt;</c> も同じで、
-/// 添字で取り出して初めて <c>float4</c> になる。
-/// 型名だけを持つと、この 2 つを取り違える。
+/// <c>StructuredBuffer&lt;float4&gt;</c> も同じで、添字で取り出して初めて <c>float4</c> になる。型名だけを持つと、この 2 つを取り違える。
 /// </remarks>
 public readonly record struct ResolvedTypeName(string TypeName, bool IsArray, string? TemplateArgument = null, int ArrayDimensions = 0);
 
-/// <summary>
-/// 式の型を、確実に分かる場合にだけ求める。
-/// </summary>
+/// <summary>式の型を、利用可能な宣言と変換規則から確定できる場合に返す。</summary>
 /// <remarks>
-/// <para>
-/// <b>これは型検査器ではない。</b>
-/// 分からないときは <see langword="null"/> を返す。
-/// 呼び出し側は「型が違う」ことを根拠に診断を出すため、
-/// 推測で型を返すと、正しく書かれたコードを誤りとして指摘することになる。
-/// </para>
-/// <para>
-/// <b>扱わないのは、規則そのものが決まらないものだけである。</b>
-/// 実引数の型による多重定義の選択は、暗黙の型変換の優先順位が要る。
-/// 踏み込むのは「完全に一致する候補」と「成分を切り捨てる候補は、どの引数でも劣らない候補に負ける」の 2 つだけである。
-/// <c>half</c> と <c>float</c> と <c>real</c> の間の順位は決まらないので扱わない。
-/// </para>
-/// <para>
-/// 多重定義は引数の<b>個数</b>で絞り、残った候補がすべて同じ型を返すときに答える。
-/// 行列の添字は行を表すベクトル、<c>asfloat</c> は形を変えず基底型だけを差し替える。
-/// どちらも規則が書けるので扱う。
-/// </para>
-/// <para>
-/// 扱わないことによる損失は「指摘が出ない」だけであり、方向として安全な側である。
-/// ただし報告しない範囲は測って狭める。表に無い組み込み関数は 0 件まで減らした
-/// (<see cref="HlslIntrinsics"/>)。
-/// </para>
+/// 多重定義では完全一致を優先し、成分を切り捨てる候補より全引数で劣らない候補を採る。
+/// 候補を一つに絞れなくても戻り値の型がすべて一致すれば、その型を返す。型が不明なら <see langword="null"/>。
 /// </remarks>
 public sealed class ExpressionTypeEvaluator
 {
-    /// <summary>
-    /// 型の名前・変換・組み込み関数を尋ねる先。既定は HLSL。
-    /// </summary>
+    /// <summary>型の名前・変換・組み込み関数を尋ねる先。既定は HLSL。</summary>
     /// <remarks>
     /// 束縛 (<see cref="Programs.ExpressionTypeBinder"/>) が、解析した言語の型システム (<c>compilation.TypeSystem</c>) を渡す。
     /// スウィズルの成分名 (位置 xyzw と色 rgba など) もここから読む。組を混ぜられないが、混ざっていても型は変わらない。
@@ -69,21 +39,16 @@ public sealed class ExpressionTypeEvaluator
     private readonly FrozenDictionary<string, FrozenDictionary<string, ResolvedTypeName>> _structFields;
     private readonly FrozenDictionary<string, ImmutableArray<FunctionSignature>>? _functionOverrides;
 
-    /// <summary>
-    /// 評価器を生成する。
-    /// </summary>
-    /// <param name="resolve">
-    /// 識別子が指す宣言の型を引く関数。見つからない、または型が定まらない場合は <see langword="null"/> を返す。
-    /// </param>
+    /// <summary>評価器を生成する。</summary>
+    /// <param name="resolve">識別子が指す宣言の型を引く関数。見つからない、または型が定まらない場合は <see langword="null"/> を返す。</param>
     /// <param name="functionSignatures">利用者が宣言した関数の、宣言されている形。</param>
     /// <param name="structFields">構造体の名前から、フィールド名と型への対応。</param>
     /// <param name="functionOverrides">
-    /// その構成で見える宣言だけに絞った形。<see cref="FunctionSignature"/> より先に引く。
-    /// 絞らない場合は <see langword="null"/>。
+    /// その構成で見える宣言だけに絞った形。<see cref="FunctionSignature"/> より先に引く。絞らない場合は <see langword="null"/>。
     /// </param>
     /// <remarks>
     /// <para>
-    /// <b>名前ではなく識別子のノードで引く。</b>
+    /// 名前ではなく識別子のノードで引く。
     /// 同じ名前でも、使っている位置によって指す宣言が違う。
     /// 内側の波括弧で宣言し直した名前は、その波括弧の中と外で別の変数である
     /// (<c>LocalScopes</c>)。
@@ -110,16 +75,11 @@ public sealed class ExpressionTypeEvaluator
     /// <summary>typedef の別名から、元の型の名前への対応。</summary>
     public FrozenDictionary<string, string> TypeAliases { get; init; } = FrozenDictionary<string, string>.Empty;
 
-    /// <summary>
-    /// 構造体の名前から、そのメソッドと多重定義した演算子 (<c>Get</c> / <c>operator+</c>) の宣言への対応 (HLSL 2021)。
-    /// 継承した基底のものを含む。
-    /// </summary>
+    /// <summary>構造体の名前から、そのメソッドと多重定義した演算子 (<c>Get</c> / <c>operator+</c>) の宣言への対応 (HLSL 2021)。継承した基底のものを含む。</summary>
     internal FrozenDictionary<string, FrozenDictionary<string, ImmutableArray<FunctionDeclarationSyntax>>> StructFunctions { get; init; }
         = FrozenDictionary<string, FrozenDictionary<string, ImmutableArray<FunctionDeclarationSyntax>>>.Empty;
 
-    /// <summary>
-    /// template の構造体の名前から、型引数の名前への対応 (HLSL 2021)。
-    /// </summary>
+    /// <summary>template の構造体の名前から、型引数の名前への対応 (HLSL 2021)。</summary>
     /// <remarks>
     /// フィールドやメソッドの型が型引数そのもの (<c>T v;</c>) なら、受け手の型引数 (<c>Box&lt;float4&gt; b</c> の <c>float4</c>) で置き換える。
     /// 置き換えられなければ分からない型にする。
@@ -128,9 +88,7 @@ public sealed class ExpressionTypeEvaluator
         = FrozenDictionary<string, ImmutableArray<string>>.Empty;
 
     /// <summary>enum の名前から、その型への対応 (HLSL 2021)。</summary>
-    /// <remarks>
-    /// <c>Mode::A</c> は <c>Mode</c>、スコープの無い enum の列挙子 (<c>P0</c>) はその enum の型になる。
-    /// </remarks>
+    /// <remarks> <c>Mode::A</c> は <c>Mode</c>、スコープの無い enum の列挙子 (<c>P0</c>) はその enum の型になる。</remarks>
     internal FrozenDictionary<string, EnumInfo> Enums { get; init; } = FrozenDictionary<string, EnumInfo>.Empty;
 
     /// <summary>スコープの無い enum の列挙子の名前から、enum の名前への対応。2 つの enum にある名前は載せない。</summary>
@@ -147,22 +105,15 @@ public sealed class ExpressionTypeEvaluator
     /// <summary>式を囲むメソッドを持つ構造体の名前 (<c>this</c> の型)。メソッドの中でなければ <see langword="null"/>。</summary>
     internal string? ThisType { get; init; }
 
-    /// <summary>
-    /// 分からない型として扱う型名。式を囲む <c>template</c> の型引数 (<c>T</c>) である (HLSL 2021)。
-    /// </summary>
+    /// <summary>分からない型として扱う型名。式を囲む <c>template</c> の型引数 (<c>T</c>) である (HLSL 2021)。</summary>
     /// <remarks>型引数が何に置き換わるかは使う側で決まるので、その型だと答えると別の型の値について判断することになる。</remarks>
     internal FrozenSet<string> UnknownTypeNames { get; init; } = FrozenSet<string>.Empty;
 
-    /// <summary>
-    /// template の関数の名前から、その名前を持つ関数 (template でないものを含む) の戻り値の決まり方への対応 (HLSL 2021)。
-    /// </summary>
+    /// <summary>template の関数の名前から、その名前を持つ関数 (template でないものを含む) の戻り値の決まり方への対応 (HLSL 2021)。</summary>
     internal FrozenDictionary<string, ImmutableArray<TemplateFunctionCandidate>> TemplateFunctions { get; init; }
         = FrozenDictionary<string, ImmutableArray<TemplateFunctionCandidate>>.Empty;
 
-    /// <summary>
-    /// 式の型名を求める。
-    /// </summary>
-    /// <param name="expression">対象の式。</param>
+    /// <summary>式の型名を求める。</summary>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     public string? Evaluate(ExpressionSyntax? expression)
     {
@@ -171,7 +122,6 @@ public sealed class ExpressionTypeEvaluator
     }
 
     /// <summary>式の型名を求める。型引数による絞り込みの前の値。</summary>
-    /// <param name="expression">対象の式。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     private string? EvaluateCore(ExpressionSyntax? expression) => expression switch
     {
@@ -200,12 +150,24 @@ public sealed class ExpressionTypeEvaluator
         PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.ExclamationToken }
             negation => ToBool(Evaluate(negation.Operand)),
 
+        // ビットの反転は、整数の型を変えない。
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.TildeToken } complement
+            => Evaluate(complement.Operand) is { } type && IsInteger(type) ? type : null,
+
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } step
+            => EvaluateStep(step.Operand),
+        PostfixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } step
+            => EvaluateStep(step.Operand),
+
         _ => null,
     };
 
-    /// <summary>
-    /// 呼び出しの形をした式の型を求める。
-    /// </summary>
+    /// <summary><c>++</c> と <c>--</c> の結果の型を求める。</summary>
+    /// <returns>数値型なら被演算子の型。演算子を多重定義できる構造体などは <see langword="null"/>。</returns>
+    private string? EvaluateStep(ExpressionSyntax operand)
+        => Evaluate(operand) is { } type && TypeSystem.TryDescribeNumeric(type, out _) ? type : null;
+
+    /// <summary>呼び出しの形をした式の型を求める。</summary>
     /// <param name="invocation">対象の呼び出し。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -213,7 +175,7 @@ public sealed class ExpressionTypeEvaluator
     /// 見る順序は、コンストラクタ、利用者が宣言した関数、組み込み関数である。
     /// </para>
     /// <para>
-    /// <b>宣言が組み込み関数より先でなければならない。</b>
+    /// 宣言が組み込み関数より先でなければならない。
     /// 利用者が <c>saturate</c> のような名前で自分の関数を定義することはありえる。
     /// 表を先に見ると、書かれている宣言を無視して誤った型を主張することになる。
     /// </para>
@@ -301,9 +263,7 @@ public sealed class ExpressionTypeEvaluator
         return EvaluateIntrinsic(name, arguments);
     }
 
-    /// <summary>
-    /// template の関数の呼び出しの型を求める。
-    /// </summary>
+    /// <summary>template の関数の呼び出しの型を求める。</summary>
     /// <param name="candidates">同じ名前の関数すべての、戻り値の決まり方。</param>
     /// <param name="invocation">呼び出し。</param>
     /// <returns>当てはまりうる候補のどれでも同じ型になるならその型。それ以外は <see langword="null"/>。</returns>
@@ -359,9 +319,7 @@ public sealed class ExpressionTypeEvaluator
         return result is null ? null : TypeAliases.GetValueOrDefault(result, result);
     }
 
-    /// <summary>
-    /// オーバーロードの中から戻り値の型を決める。
-    /// </summary>
+    /// <summary>オーバーロードの中から戻り値の型を決める。</summary>
     /// <param name="signatures">同じ名前で宣言されている形。</param>
     /// <param name="arguments">実引数。</param>
     /// <returns>型名。決まらない場合は <see langword="null"/>。</returns>
@@ -371,13 +329,12 @@ public sealed class ExpressionTypeEvaluator
     /// どれが選ばれるかを決めなくても、戻り値の型は確定しているためである。
     /// </para>
     /// <para>
-    /// <b>候補が割れていれば、実引数の型が仮引数の型とすべて一致する候補がちょうど 1 つのときに答える。</b>
+    /// 候補が割れていれば、実引数の型が仮引数の型とすべて一致する候補がちょうど 1 つのときに答える。
     /// 完全に一致する候補は、どんな暗黙の型変換の優先順位のもとでも選ばれる。
     /// Unity のヘッダは <c>Max3</c> や <c>LinearToSRGB</c> を型ごとに多重定義している。
     /// </para>
     /// <para>
-    /// 完全に一致する候補が無ければ、成分を切り捨てる候補を除いて答える (<see cref="ResolveWithoutTruncation"/>)。
-    /// それ以外の変換どうしの順位には踏み込まない。
+    /// 完全に一致する候補が存在しない場合は、引数ごとの変換を比較して決める (<see cref="ResolveByConversions"/>)。
     /// </para>
     /// </remarks>
     private string? ResolveReturnType(ImmutableArray<FunctionSignature> signatures, ImmutableArray<ExpressionSyntax> arguments)
@@ -426,7 +383,7 @@ public sealed class ExpressionTypeEvaluator
 
         string? match = null;
         HashSet<FunctionDeclarationSyntax> seen = [];
-        List<(string ReturnType, int[] Ranks)> viable = [];
+        List<(string ReturnType, ArgumentConversion[] Conversions)> viable = [];
         bool rankable = true;
 
         foreach (FunctionSignature signature in signatures)
@@ -458,15 +415,15 @@ public sealed class ExpressionTypeEvaluator
                 // 完全に一致しない候補は、変換の順位で比べるために取っておく。
                 if (rankable)
                 {
-                    switch (RankConversions(parameters, argumentTypes))
+                    switch (DescribeConversions(parameters, arguments, argumentTypes))
                     {
                         case null:
                             rankable = false;
                             break;
                         case { Length: 0 }:
                             break;
-                        case int[] ranks:
-                            viable.Add((signature.ReturnType, ranks));
+                        case { } conversions:
+                            viable.Add((signature.ReturnType, conversions));
                             break;
                     }
                 }
@@ -482,33 +439,44 @@ public sealed class ExpressionTypeEvaluator
             match = signature.ReturnType;
         }
 
-        return match ?? (rankable ? ResolveWithoutTruncation(viable) : null);
+        return match ?? (rankable ? ResolveByConversions(viable) : null);
     }
 
-    /// <summary>変換の順位。小さいほど良い。</summary>
-    private const int RankIdentical = 0;
-
-    /// <summary>形は同じで基底型だけが変わる (<c>half4</c> から <c>float4</c>)。</summary>
-    private const int RankBaseConversion = 1;
-
-    /// <summary>スカラーを全成分へ複製する。</summary>
-    private const int RankSplat = 2;
-
-    /// <summary>成分を切り捨てる。</summary>
-    private const int RankTruncation = 3;
-
-    /// <summary>
-    /// 候補の仮引数へ実引数を渡すときの、引数ごとの変換の順位を求める。
-    /// </summary>
-    /// <param name="parameters">候補の仮引数。</param>
-    /// <param name="argumentTypes">実引数の型。</param>
-    /// <returns>
-    /// 引数ごとの順位。渡せない候補は空の配列。
-    /// 数値型でない引数や配列の仮引数があって順位を決められなければ <see langword="null"/>。
-    /// </returns>
-    private int[]? RankConversions(ImmutableArray<ParameterSyntax> parameters, string?[] argumentTypes)
+    /// <summary>成分の形の変換。値が小さいほど優先される。</summary>
+    private enum ShapeConversion
     {
-        int[] ranks = new int[argumentTypes.Length];
+        /// <summary>形が同じ。</summary>
+        Same,
+
+        /// <summary>スカラーを全成分へ複製する。</summary>
+        Splat,
+
+        /// <summary>成分を切り捨てる。</summary>
+        Truncation,
+    }
+
+    /// <summary>実引数 1 つを仮引数へ渡すときの変換。</summary>
+    /// <param name="Shape">成分の形の変換。</param>
+    /// <param name="Source">実引数の基底型。</param>
+    /// <param name="IsLiteral">実引数が、接尾辞のない数値だけの式か。</param>
+    /// <param name="Target">仮引数の基底型。</param>
+    private readonly record struct ArgumentConversion(ShapeConversion Shape, string Source, bool IsLiteral, string Target)
+    {
+        /// <summary>基底型どうしの優先順位を使用せずに比較するときの順位。小さいほど優先される。</summary>
+        public int Rank => Shape == ShapeConversion.Same && Source != Target ? 1 : (int)Shape * 2;
+    }
+
+    /// <summary>候補の仮引数へ実引数を渡すときの、引数ごとの変換を求める。</summary>
+    /// <param name="parameters">候補の仮引数。</param>
+    /// <param name="arguments">実引数。</param>
+    /// <param name="argumentTypes">実引数の型。</param>
+    /// <returns>引数ごとの変換。渡せない候補は空の配列。数値型でない引数や配列の仮引数があって比較できなければ <see langword="null"/>。</returns>
+    private ArgumentConversion[]? DescribeConversions(
+        ImmutableArray<ParameterSyntax> parameters,
+        ImmutableArray<ExpressionSyntax> arguments,
+        string?[] argumentTypes)
+    {
+        ArgumentConversion[] conversions = new ArgumentConversion[argumentTypes.Length];
 
         for (int i = 0; i < argumentTypes.Length; i++)
         {
@@ -532,48 +500,37 @@ public sealed class ExpressionTypeEvaluator
                              && argument.Rows == target.Rows
                              && argument.Columns == target.Columns;
 
-            ranks[i] = sameShape
-                ? (string.Equals(argument.BaseName, target.BaseName, StringComparison.Ordinal) ? RankIdentical : RankBaseConversion)
-                : argument.Kind == ShaderNumericKind.Scalar ? RankSplat : RankTruncation;
+            conversions[i] = new ArgumentConversion(
+                sameShape ? ShapeConversion.Same : argument.Kind == ShaderNumericKind.Scalar ? ShapeConversion.Splat : ShapeConversion.Truncation,
+                argument.BaseName,
+                IsUntypedLiteral(arguments[i]),
+                target.BaseName);
         }
 
-        return ranks;
+        return conversions;
     }
 
-    /// <summary>
-    /// 完全に一致する候補が無いとき、成分を切り捨てる候補を除いて戻り値の型を決める。
-    /// </summary>
-    /// <param name="viable">渡せる候補の戻り値の型と、引数ごとの変換の順位。</param>
-    /// <returns>残った候補がすべて同じ型を返すならその型。それ以外は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>切り捨ては最も悪い変換である。</b> コンパイラは警告 (fxc の X3206) を出してまで通す。
-    /// SRP の <c>LinearToSRGB</c> は <c>real</c> から <c>real4</c> まで多重定義してあり、
-    /// D3D11 では <c>real</c> は <c>float</c> になる。<c>half4</c> を渡すと完全に一致する候補は無いが、
-    /// <c>float4</c> の候補は基底型を変えるだけで済み、ほかの候補は成分を切り捨てる。
-    /// </para>
-    /// <para>
-    /// <b>除くのは、どの引数でも劣らない候補がほかにある場合だけにする。</b>
-    /// ある引数では切り捨てるが別の引数では良い候補は、順位の付け方によって選ばれうる。
-    /// 変換の間の細かな順位 (基底型の変換と複製のどちらが良いか) には踏み込まない。
-    /// </para>
-    /// </remarks>
-    private static string? ResolveWithoutTruncation(List<(string ReturnType, int[] Ranks)> viable)
+    /// <summary>接尾辞のない数値だけで書いた式か (<c>2.2</c>・<c>-1</c>・<c>1.0 / 2.2</c>)。</summary>
+    /// <remarks>FXC と DXC は、こうした式の型を、渡す先に合わせて決める。</remarks>
+    private static bool IsUntypedLiteral(ExpressionSyntax expression) => expression switch
     {
-        if (viable.Count == 0)
-        {
-            return null;
-        }
+        LiteralExpressionSyntax literal => literal.Token.Kind == ShaderSyntaxKind.NumericLiteralToken && ShaderLiteral.GetSuffix(literal.Token).Length == 0,
+        ParenthesizedExpressionSyntax { Expression: { } inner } => IsUntypedLiteral(inner),
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken } unary => IsUntypedLiteral(unary.Operand),
+        BinaryExpressionSyntax binary => IsUntypedLiteral(binary.Left) && IsUntypedLiteral(binary.Right),
+        _ => false,
+    };
 
+    /// <summary>ほかの候補より優先されない候補を除いて、戻り値の型を決める。</summary>
+    /// <param name="viable">渡せる候補の戻り値の型と、引数ごとの変換。</param>
+    /// <returns>残った候補がすべて同じ型を返すならその型。それ以外は <see langword="null"/>。</returns>
+    private string? ResolveByConversions(List<(string ReturnType, ArgumentConversion[] Conversions)> viable)
+    {
         string? resolved = null;
 
-        foreach ((string returnType, int[] ranks) in viable)
+        foreach ((string returnType, ArgumentConversion[] conversions) in viable)
         {
-            bool dominated = ranks.Contains(RankTruncation)
-                             && viable.Any(other => !other.Ranks.Contains(RankTruncation)
-                                                    && other.Ranks.Zip(ranks).All(pair => pair.First <= pair.Second));
-
-            if (dominated)
+            if (viable.Any(other => IsPreferred(other.Conversions, conversions)))
             {
                 continue;
             }
@@ -589,9 +546,41 @@ public sealed class ExpressionTypeEvaluator
         return resolved;
     }
 
-    /// <summary>
-    /// テクスチャのメソッドの結果の型を求める。
-    /// </summary>
+    /// <summary>候補が、別の候補より必ず優先されるかを判定する。</summary>
+    /// <param name="better">優先されうる候補の変換。</param>
+    /// <param name="worse">比較する候補の変換。</param>
+    /// <returns>
+    /// すべての引数で同等以上で、どれかの引数で上回れば <see langword="true"/>。
+    /// 引数の間で優劣が分かれる場合と、基底型の優先順位が決まらない場合は <see langword="false"/>。
+    /// </returns>
+    private bool IsPreferred(ArgumentConversion[] better, ArgumentConversion[] worse)
+    {
+        // FXC と DXC は、切り捨てずに渡せる候補があれば、成分を切り捨てる候補を選ばない。ほかの言語では、どの引数でも劣らない場合に限る。
+        if (worse.Any(c => c.Shape == ShapeConversion.Truncation)
+            && !better.Any(c => c.Shape == ShapeConversion.Truncation)
+            && (TypeSystem is HlslTypeSystem || better.Zip(worse).All(pair => pair.First.Rank <= pair.Second.Rank)))
+        {
+            return true;
+        }
+
+        bool wins = false;
+
+        foreach ((ArgumentConversion first, ArgumentConversion second) in better.Zip(worse))
+        {
+            if (first.Shape > second.Shape
+                || TypeSystem.CompareOverloadTargets(first.Source, first.IsLiteral, first.Target, second.Target) is not { } order
+                || order > 0)
+            {
+                return false;
+            }
+
+            wins |= first.Shape < second.Shape || order < 0;
+        }
+
+        return wins;
+    }
+
+    /// <summary>テクスチャのメソッドの結果の型を求める。</summary>
     /// <param name="access">呼び出しの対象となっているメンバーアクセス。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -624,16 +613,11 @@ public sealed class ExpressionTypeEvaluator
         };
     }
 
-    /// <summary>
-    /// 組み込み関数の結果の型を求める。
-    /// </summary>
+    /// <summary>組み込み関数の結果の型を求める。</summary>
     /// <param name="name">関数の名前。</param>
     /// <param name="arguments">実引数。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 引数を揃えた型を先に求める。<c>lerp(half3, half3, half)</c> は
-    /// スカラーが各成分へ配られるため <c>half3</c> になる。
-    /// </remarks>
+    /// <remarks>引数を揃えた型を先に求める。<c>lerp(half3, half3, half)</c> はスカラーが各成分へ配られるため <c>half3</c> になる。</remarks>
     private string? EvaluateIntrinsic(string name, ImmutableArray<ExpressionSyntax> arguments)
     {
         // 実引数の型を求めるのは、多重定義の表で答える言語 (GLSL) だけにする。HLSL は下の規則で必要な実引数だけを見る。
@@ -700,9 +684,7 @@ public sealed class ExpressionTypeEvaluator
             : null;
     }
 
-    /// <summary>
-    /// 名前の型を求める。
-    /// </summary>
+    /// <summary>名前の型を求める。</summary>
     /// <param name="identifier">調べる識別子。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -711,7 +693,7 @@ public sealed class ExpressionTypeEvaluator
     /// <c>values</c> は <c>float4</c> ではなく <c>float4</c> の配列である。
     /// </para>
     /// <para>
-    /// <b><c>true</c> と <c>false</c> は予約語であり、名前として宣言されることはない。</b>
+    /// <c>true</c> と <c>false</c> は予約語であり、名前として宣言されることはない。
     /// 構文の上では識別子として現れるため、ここで <c>bool</c> と答えないと
     /// <c>bool</c> のリテラルだけが型の分からない式になる。
     /// 宣言を先に見るのは、万一同じ名前の宣言があってもそちらを優先するためである。
@@ -747,9 +729,7 @@ public sealed class ExpressionTypeEvaluator
         return Enums.Count > 0 ? UnscopedEnumerators.GetValueOrDefault(identifier.Name) : null;
     }
 
-    /// <summary>
-    /// 添字アクセスの結果の型を求める。
-    /// </summary>
+    /// <summary>添字アクセスの結果の型を求める。</summary>
     /// <param name="element">対象の添字アクセス。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -853,9 +833,7 @@ public sealed class ExpressionTypeEvaluator
     /// <summary>添字の起点が配列なら、その宣言の型を求める。</summary>
     /// <param name="root">添字を重ねた式の、いちばん内側の対象。</param>
     /// <returns>配列の宣言の型。配列でないか分からなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 名前 (<c>a[i]</c>) と、構造体の配列のフィールド (<c>data.v[i]</c>) を扱う。
-    /// </remarks>
+    /// <remarks>名前 (<c>a[i]</c>) と、構造体の配列のフィールド (<c>data.v[i]</c>) を扱う。</remarks>
     private ResolvedTypeName? ResolveArray(ExpressionSyntax root)
     {
         switch (root)
@@ -875,16 +853,10 @@ public sealed class ExpressionTypeEvaluator
         }
     }
 
-    /// <summary>
-    /// スウィズルの結果の型を求める。
-    /// </summary>
+    /// <summary>スウィズルの結果の型を求める。</summary>
     /// <param name="member">対象のメンバーアクセス。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 構文上は構造体のメンバー参照と区別が付かない。
-    /// 対象が数値型で、かつ名前が成分名だけでできている場合にのみスウィズルとみなす。
-    /// 数値型でなければ、構造体のフィールドとして型を引く。
-    /// </remarks>
+    /// <remarks>構文上は構造体のメンバー参照と区別が付かない。対象が数値型で、かつ名前が成分名だけでできている場合にのみスウィズルとみなす。数値型でなければ、構造体のフィールドとして型を引く。</remarks>
     private string? EvaluateSwizzle(MemberAccessExpressionSyntax member)
     {
         // enum の列挙子 (Mode::A) は、その enum の型である (HLSL 2021)。Slang は Mode.A とも書ける (Mode が変数の名前でなければ)。
@@ -933,9 +905,7 @@ public sealed class ExpressionTypeEvaluator
             : TypeSystem.ComposeNumeric(shape.BaseName, name.Length);
     }
 
-    /// <summary>
-    /// 行列のスウィズルの結果の型を求める。
-    /// </summary>
+    /// <summary>行列のスウィズルの結果の型を求める。</summary>
     /// <param name="shape">対象の行列の形。</param>
     /// <param name="name">メンバー名。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
@@ -1005,9 +975,7 @@ public sealed class ExpressionTypeEvaluator
         return -1;
     }
 
-    /// <summary>
-    /// 二項演算の結果の型を求める。
-    /// </summary>
+    /// <summary>二項演算の結果の型を求める。</summary>
     /// <param name="binary">対象の演算。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -1018,19 +986,24 @@ public sealed class ExpressionTypeEvaluator
     /// 左辺が演算子を多重定義した構造体なら、その演算子の戻り値の型になる (HLSL 2021)。
     /// 演算子は構造体の中でしか定義できないので、多重定義が効くのは左辺が構造体のときだけである。
     /// </para>
+    /// <para>
+    /// 両辺は 1 回ずつ評価し、型を組み込みの演算に渡す。構造体の演算子を調べたあとに組み込みの演算で左辺をもう一度評価すると、
+    /// 二項演算の連なり (<c>(1 &lt;&lt; 0) | (1 &lt;&lt; 1) | ...</c>) で、評価の回数が連なりの深さに対して指数的に増える。
+    /// </para>
     /// </remarks>
     private string? EvaluateBinary(BinaryExpressionSyntax binary)
     {
-        if (StructFunctions.Count > 0 && AsStruct(Evaluate(binary.Left)) is { } left)
+        string? left = Evaluate(binary.Left);
+
+        if (StructFunctions.Count > 0 && AsStruct(left) is { } structName)
         {
-            return EvaluateStructCall(left, "operator" + binary.OperatorToken.Text, argumentCount: 1, binary.Left);
+            return EvaluateStructCall(structName, "operator" + binary.OperatorToken.Text, argumentCount: 1, binary.Left);
         }
 
-        return EvaluateBuiltInBinary(binary);
+        return EvaluateBuiltInBinary(binary.OperatorToken.Kind, left, Evaluate(binary.Right));
     }
 
     /// <summary>型名が、メソッドか演算子を持つ構造体ならその名前を返す。</summary>
-    /// <param name="typeName">型名。</param>
     /// <returns>構造体の名前 (typedef の別名は元の名前)。当てはまらなければ <see langword="null"/>。</returns>
     private string? AsStruct(string? typeName)
         => typeName is not null
@@ -1045,9 +1018,7 @@ public sealed class ExpressionTypeEvaluator
     /// <param name="argumentCount">渡している引数の個数。</param>
     /// <param name="receiver">呼び出しの受け手の式。template の構造体なら、その型引数で戻り値を置き換える。</param>
     /// <returns>個数の合う宣言がすべて同じ型を返すならその型。それ以外は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 実引数の型による多重定義の選択はしない。template のメソッドは、型引数で戻り値が変わりうるので答えない。
-    /// </remarks>
+    /// <remarks>実引数の型による多重定義の選択はしない。template のメソッドは、型引数で戻り値が変わりうるので答えない。</remarks>
     private string? EvaluateStructCall(string structName, string functionName, int argumentCount, ExpressionSyntax receiver)
     {
         if (!StructFunctions.TryGetValue(structName, out FrozenDictionary<string, ImmutableArray<FunctionDeclarationSyntax>>? functions)
@@ -1081,10 +1052,7 @@ public sealed class ExpressionTypeEvaluator
     /// <param name="structName">構造体の名前。</param>
     /// <param name="type">宣言に書かれたメンバーの型。</param>
     /// <param name="receiver">受け手の式。</param>
-    /// <returns>
-    /// template の構造体でなければ <paramref name="type"/>。型引数そのものなら置き換えた型。
-    /// 置き換えられなければ <see langword="null"/>。
-    /// </returns>
+    /// <returns>template の構造体でなければ <paramref name="type"/>。型引数そのものなら置き換えた型。置き換えられなければ <see langword="null"/>。</returns>
     /// <remarks>
     /// 受け手が名前 (<c>b</c>) で、その宣言の型引数が 1 つの名前 (<c>Box&lt;float4&gt;</c>) のときだけ置き換える。
     /// 型引数を含む別の形 (<c>vector&lt;T, 3&gt;</c>) は、書かれた名前 (<c>vector</c>) のままで、数値型とは見なされない。
@@ -1112,53 +1080,42 @@ public sealed class ExpressionTypeEvaluator
     }
 
     /// <summary>組み込みの二項演算の結果の型を求める。</summary>
-    /// <param name="binary">対象の演算。</param>
+    /// <param name="kind">演算子の種類。</param>
+    /// <param name="left">左辺の型名。</param>
+    /// <param name="right">右辺の型名。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
-    private string? EvaluateBuiltInBinary(BinaryExpressionSyntax binary) => binary.OperatorToken.Kind switch
+    private string? EvaluateBuiltInBinary(ShaderSyntaxKind kind, string? left, string? right) => kind switch
     {
         ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken
-            or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => Combine(binary.Left, binary.Right),
+            or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => Combine(left, right),
 
-        ShaderSyntaxKind.AsteriskToken => EvaluateMultiplication(binary),
+        ShaderSyntaxKind.AsteriskToken => EvaluateMultiplication(left, right),
 
         ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken
-            => TypeSystem.EqualityComparesWholeValues ? "bool" : ToBool(Combine(binary.Left, binary.Right)),
+            => TypeSystem.EqualityComparesWholeValues ? "bool" : ToBool(Combine(left, right)),
 
         ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
             or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken
             or ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken or ShaderSyntaxKind.CaretCaretToken
-            => TypeSystem.ComparesWholeValues ? "bool" : ToBool(Combine(binary.Left, binary.Right)),
+            => TypeSystem.ComparesWholeValues ? "bool" : ToBool(Combine(left, right)),
 
         // ビット演算は整数どうしに限る。型の揃え方は算術と同じである。
         ShaderSyntaxKind.AmpersandToken or ShaderSyntaxKind.BarToken or ShaderSyntaxKind.CaretToken
-            => EvaluateBitwise(binary),
+            => IsInteger(left) && IsInteger(right) ? Combine(left, right) : null,
 
         // シフトの結果は左辺の基本型になる。成分数は揃える (1 << uint3(...) は int3)。
         ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken
-            => EvaluateShift(binary),
+            => EvaluateShift(left, right),
 
         _ => null,
     };
 
-    /// <summary>ビットごとの論理演算の結果の型を求める。</summary>
-    /// <param name="binary">対象の式。</param>
-    /// <returns>両辺が整数型なら揃えた型。それ以外は <see langword="null"/>。</returns>
-    private string? EvaluateBitwise(BinaryExpressionSyntax binary)
-    {
-        string? left = Evaluate(binary.Left);
-        string? right = Evaluate(binary.Right);
-
-        return IsInteger(left) && IsInteger(right) ? Combine(left, right) : null;
-    }
-
     /// <summary>シフトの結果の型を求める。</summary>
-    /// <param name="binary">対象の式。</param>
+    /// <param name="left">左辺の型名。</param>
+    /// <param name="right">右辺の型名。</param>
     /// <returns>両辺が整数型なら、左辺の基本型で成分数を揃えた型。それ以外は <see langword="null"/>。</returns>
-    private string? EvaluateShift(BinaryExpressionSyntax binary)
+    private string? EvaluateShift(string? left, string? right)
     {
-        string? left = Evaluate(binary.Left);
-        string? right = Evaluate(binary.Right);
-
         if (!IsInteger(left) || !IsInteger(right)
             || !TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape leftShape)
             || !TypeSystem.TryDescribeNumeric(right, out ShaderNumericShape rightShape)
@@ -1178,39 +1135,29 @@ public sealed class ExpressionTypeEvaluator
     }
 
     /// <summary>整数の基本型を持つ数値型かを判定する。</summary>
-    /// <param name="typeName">型名。</param>
     /// <returns>整数型なら <see langword="true"/>。</returns>
     private bool IsInteger(string? typeName)
         => TypeSystem.TryDescribeNumeric(typeName, out ShaderNumericShape shape)
            && shape.BaseName is "int" or "uint" or "dword" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t"
                or "int64_t" or "uint64_t" or "min16int" or "min16uint" or "min12int";
 
-    /// <summary>
-    /// 比較の結果の型を、成分数を保ったまま <c>bool</c> にする。
-    /// </summary>
+    /// <summary>比較の結果の型を、成分数を保ったまま <c>bool</c> にする。</summary>
     /// <param name="operandType">揃えた被演算子の型。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// HLSL の比較は成分ごとに行われる。<c>float4 &gt; float4</c> は <c>bool4</c> である。
-    /// スカラーどうしの比較だけが <c>bool</c> になる。
-    /// </remarks>
+    /// <remarks> HLSL の比較は成分ごとに行われる。<c>float4 &gt; float4</c> は <c>bool4</c> である。スカラーどうしの比較だけが <c>bool</c> になる。</remarks>
     private string? ToBool(string? operandType)
         => TypeSystem.TryDecomposeNumeric(operandType, out _, out int components)
             ? TypeSystem.ComposeNumeric("bool", components)
             : null;
 
-    /// <summary>
-    /// 2 つの式の型を突き合わせ、揃えた結果の型を求める。
-    /// </summary>
+    /// <summary>2 つの式の型を突き合わせ、揃えた結果の型を求める。</summary>
     /// <param name="left">一方の式。</param>
     /// <param name="right">もう一方の式。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     private string? Combine(ExpressionSyntax left, ExpressionSyntax right)
         => Combine(Evaluate(left), Evaluate(right));
 
-    /// <summary>
-    /// 2 つの型を突き合わせ、揃えた結果の型を求める。
-    /// </summary>
+    /// <summary>2 つの型を突き合わせ、揃えた結果の型を求める。</summary>
     /// <param name="left">一方の型名。</param>
     /// <param name="right">もう一方の型名。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
@@ -1253,21 +1200,19 @@ public sealed class ExpressionTypeEvaluator
     }
 
     /// <summary><c>*</c> の結果の型を求める。</summary>
-    /// <param name="binary">対象の式。</param>
+    /// <param name="left">左辺の型名。</param>
+    /// <param name="right">右辺の型名。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// HLSL は成分ごとの積である。GLSL は、行列とベクトルか行列どうしなら行列の積になる。
     /// 行列の形の持ち方 (<see cref="ShaderTypeSystem.MultipliesMatricesAlgebraically"/>) から、GLSL の <c>a * b</c> は <c>mul(b, a)</c> と同じ形になる。
     /// </remarks>
-    private string? EvaluateMultiplication(BinaryExpressionSyntax binary)
+    private string? EvaluateMultiplication(string? left, string? right)
     {
         if (!TypeSystem.MultipliesMatricesAlgebraically)
         {
-            return Combine(binary.Left, binary.Right);
+            return Combine(left, right);
         }
-
-        string? left = Evaluate(binary.Left);
-        string? right = Evaluate(binary.Right);
 
         return TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape a)
                && TypeSystem.TryDescribeNumeric(right, out ShaderNumericShape b)
@@ -1277,9 +1222,7 @@ public sealed class ExpressionTypeEvaluator
             : Combine(left, right);
     }
 
-    /// <summary>
-    /// 行列の積 (HLSL の <c>mul</c>) の結果の型を求める。
-    /// </summary>
+    /// <summary>行列の積 (HLSL の <c>mul</c>) の結果の型を求める。</summary>
     /// <param name="left">左の型名。</param>
     /// <param name="right">右の型名。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
@@ -1340,9 +1283,7 @@ public sealed class ExpressionTypeEvaluator
             : TypeSystem.Compose(new ShaderNumericShape(kind, baseName, leftRows, rightColumns));
     }
 
-    /// <summary>
-    /// 引数と同じ形で、基底型だけが決まっている関数の型を求める。
-    /// </summary>
+    /// <summary>引数と同じ形で、基底型だけが決まっている関数の型を求める。</summary>
     /// <param name="baseName">結果の基底型。</param>
     /// <param name="arguments">実引数。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
@@ -1363,10 +1304,7 @@ public sealed class ExpressionTypeEvaluator
         return TypeSystem.Compose(shape with { BaseName = baseName });
     }
 
-    /// <summary>
-    /// 行列を転置した型を求める。
-    /// </summary>
-    /// <param name="arguments">実引数。</param>
+    /// <summary>行列を転置した型を求める。</summary>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     private string? EvaluateTranspose(ImmutableArray<ExpressionSyntax> arguments)
         => arguments.Length == 1
@@ -1375,10 +1313,7 @@ public sealed class ExpressionTypeEvaluator
             ? TypeSystem.Compose(shape with { Rows = shape.Columns, Columns = shape.Rows })
             : null;
 
-    /// <summary>
-    /// 行列式の型を求める。
-    /// </summary>
-    /// <param name="arguments">実引数。</param>
+    /// <summary>行列式の型を求める。</summary>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     /// <remarks>行列式はスカラーである。基底型は元の行列と同じ。</remarks>
     private string? EvaluateDeterminant(ImmutableArray<ExpressionSyntax> arguments)

@@ -4,17 +4,15 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// トークンの位置から修正 (<see cref="DiagnosticFix"/>) を作り、指摘に添える。
-/// </summary>
+/// <summary>トークンの位置から修正 (<see cref="DiagnosticFix"/>) を作り、指摘に添える。</summary>
 /// <remarks>
 /// <para>
-/// <b>書き手が書いたトークンにだけ修正を作る。</b>
+/// 書き手が書いたトークンにだけ修正を作る。
 /// マクロの展開から来たトークンは、位置がマクロの使用箇所か定義を指すので、そこを書き換えると別のコードが壊れる。
 /// 足りないトークン (<see cref="ShaderSyntaxToken.IsMissing"/>) は、位置が決まらない。
 /// </para>
 /// <para>
-/// <b>修正は指摘と同じファイルの中だけを書き換える。</b>
+/// 修正は指摘と同じファイルの中だけを書き換える。
 /// 指摘がヘッダの中にあり、書き換える位置が別のファイルにある場合は、修正を添えない。
 /// </para>
 /// </remarks>

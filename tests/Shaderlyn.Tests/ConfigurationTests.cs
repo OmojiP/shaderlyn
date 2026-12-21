@@ -6,11 +6,9 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 設定ファイル用の YAML パーサーの検証。
-/// </summary>
+/// <summary>設定ファイル用の YAML パーサーの検証。</summary>
 /// <remarks>
-/// <b>読み取りの誤りは、壊れたことが表に出ない種類の不具合である。</b>
+/// 読み取りの誤りは、壊れたことが表に出ない種類の不具合である。
 /// 入れ子の深さを 1 つ取り違えただけで設定が別の意味になり、
 /// それでもツールは正常に動いているように見える。
 /// 書式ごとに 1 つずつ検証する。
@@ -214,9 +212,7 @@ public sealed class MinimalYamlParserTests
     }
 }
 
-/// <summary>
-/// 設定ファイルの読み込みの検証。
-/// </summary>
+/// <summary>設定ファイルの読み込みの検証。</summary>
 public sealed class ConfigurationLoaderTests
 {
     private static ShaderlynConfiguration Parse(string content)
@@ -284,9 +280,7 @@ public sealed class ConfigurationLoaderTests
         Assert.NotNull(configuration.UnityEditorPath);
     }
 
-    /// <summary>
-    /// v0.1 の書き方 (節の外の profile) も読み、unity: の下へ移すよう伝えることを検証する。
-    /// </summary>
+    /// <summary>v0.1 の書き方 (節の外の profile) も読み、unity: の下へ移すよう伝えることを検証する。</summary>
     [Fact]
     public void 節の外のprofileも警告して読む()
     {
@@ -325,9 +319,28 @@ public sealed class ConfigurationLoaderTests
         Assert.Equal("dxc", configuration.UnityShaderCompilerBackend);
     }
 
+    [Fact]
+    public void unityのプラットフォームとプラットフォームごとのAPIを読む()
+    {
+        ShaderlynConfiguration configuration = ParseWithoutProblems("""
+            unity:
+              platforms: [windows, Android, ios]
+              graphics-apis:
+                windows: [dx12]
+                android: [gles3]
+            """);
+
+        Assert.Equal(["windows", "android", "ios"], configuration.UnityPlatforms.ToArray());
+        Assert.Empty(configuration.UnityGraphicsApis);
+        Assert.Equal(["dx12"], configuration.UnityPlatformGraphicsApis["windows"].ToArray());
+        Assert.Equal(["gles3"], configuration.UnityPlatformGraphicsApis["android"].ToArray());
+    }
+
     [Theory]
     [InlineData("version: six", "version")]
     [InlineData("graphics-apis: [dx13]", "dx13")]
+    [InlineData("platforms: [switch]", "switch")]
+    [InlineData("graphics-apis:\n    linux: [vulkan]", "linux")]
     [InlineData("shader-compiler-backend: spirv", "shader-compiler-backend")]
     public void unityのコンパイラの設定の誤りを報告する(string line, string expected)
     {

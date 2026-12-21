@@ -7,18 +7,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang のポインター (<c>Ptr&lt;T, Access, AddressSpace&gt;</c>・<c>T*</c>) の暗黙の変換と、読むだけのポインターへの書き込みを検査する (CF0410・SG0309)。
-/// </summary>
+/// <summary>Slang のポインター (<c>Ptr&lt;T, Access, AddressSpace&gt;</c>・<c>T*</c>) の暗黙の変換と、読むだけのポインターへの書き込みを検査する (CF0410・SG0309)。</summary>
 /// <remarks>
-/// <para>
-/// ポインターは、要素の型・アクセス (<c>Access::Read</c> / <c>Access::ReadWrite</c>。書かなければ ReadWrite)・アドレス空間 (書かなければ Device) の
-/// どれかが違えば、暗黙に変換されない (slangc 2026.19 の E30019)。変換するなら <c>Ptr&lt;…&gt;(p)</c> と書く。<c>T*</c> は <c>Ptr&lt;T&gt;</c> と同じである。
-/// </para>
-/// <para>
-/// <c>Access::Read</c> のポインターの指す先 (<c>p[i]</c>・<c>*p</c>) には書き込めない (E30011)。out / inout の仮引数にも渡せない (E30047)。
-/// <c>typealias ReadPtr = Ptr&lt;int, Access::Read&gt;;</c> の別名も読む。
-/// </para>
+/// slangc 2026.19 に従い、要素型・アクセス・アドレス空間が一致する場合だけ暗黙変換を認める。
+/// <c>T*</c> は <c>Ptr&lt;T, ReadWrite, Device&gt;</c> 相当として扱い、型別名も解決する。
 /// </remarks>
 internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
 {

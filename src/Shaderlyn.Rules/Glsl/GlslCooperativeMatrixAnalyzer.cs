@@ -8,23 +8,12 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 協調行列 (<c>coopmat</c>、<c>fcoopmatNV</c> など) の式を検査する (GL0325 / CF0410)。
-/// glslang 16.6.0 の Intermediate.cpp の <c>promoteBinary</c> と <c>addConversion</c>、ParseHelper.cpp の協調行列の検査を移したもの。
-/// </summary>
+/// <summary>協調行列 (<c>coopmat</c>、<c>fcoopmatNV</c> など) の式を検査する (GL0325 / CF0410)。</summary>
 /// <remarks>
-/// <para>
-/// 協調行列の型は、要素の型と型の引数 (スコープ・行の数・列の数・用途) で決まる。型の引数は、書いた式のまま比べる
-/// (特殊化の定数の <c>Y</c> と <c>(Y+1)</c> は別の型)。整数のリテラルだけの式は値で比べる。
-/// </para>
-/// <para>
-/// 型の違う協調行列どうしの代入と演算、協調行列でない値の代入 (値の作成を除く)、協調行列と協調行列でない値の <c>+</c>・<c>-</c>・<c>/</c>、
-/// 要素の型と違う型のスカラーとの <c>*</c>、NV の協調行列どうしの <c>*</c>、<c>[ ][ ]</c> と成分の選択 (<c>.x</c>)、
-/// 値の作成の 2 つ以上の実引数と、スカラーでも協調行列でもない実引数を報告する。
-/// </para>
-/// <para>
-/// 式の型は、名前 (宣言の型)、値の作成、括弧、演算子、代入から求める。分からない式は見ない。
-/// </para>
+/// glslang 16.6.0 の <c>promoteBinary</c>・<c>addConversion</c> に基づく。
+/// 要素型に加えてスコープ・行列のサイズ・用途を比較する。
+/// 整数リテラルだけの式は値を比較し、特殊化定数などを含む引数は記述した式を比較する。
+/// 型を特定できない式は対象外。
 /// </remarks>
 internal sealed class GlslCooperativeMatrixAnalyzer : SemanticRuleAnalyzer
 {

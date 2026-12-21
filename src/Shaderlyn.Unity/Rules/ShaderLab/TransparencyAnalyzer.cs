@@ -7,23 +7,10 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// 半透明描画と深度書き込みの組み合わせの矛盾を検出する (SL1020)。
-/// </summary>
+/// <summary>半透明描画と深度書き込みの組み合わせの矛盾を検出する (SL1020)。</summary>
 /// <remarks>
-/// <para>
-/// <b>ZWrite の既定値が On である</b>ことが、このルールが必要な理由である。
-/// Transparent キューのシェーダーを書く際に <c>ZWrite Off</c> を書き忘れると、
-/// 半透明オブジェクトが深度バッファへ書き込み、
-/// 後ろにある半透明オブジェクトが深度テストで捨てられる。
-/// 見え方が描画順とカメラ位置に依存するため、開発中は気づかず
-/// 特定の視点でだけ破綻するという厄介な形で現れる。
-/// </para>
-/// <para>
-/// レンダーステートは Shader / Category / SubShader / Pass の各階層で指定でき、
-/// 内側の指定が外側を上書きする。そのため Pass を起点に外へ向かって
-/// 最も近い指定を探す必要がある。
-/// </para>
+/// <c>ZWrite</c> の既定は <c>On</c> なので、省略しても半透明の背後が深度テストで除かれうる。
+/// Pass から外側へたどり、最も近い設定を採用する。
 /// </remarks>
 internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
 {
@@ -40,7 +27,6 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
         => context.RegisterNodeAction<PassSyntax>(AnalyzePass);
 
     /// <summary>Pass 1 つの実効レンダーステートを求めて矛盾を検査する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
     private static void AnalyzePass(NodeAnalysisContext<PassSyntax> context)
     {
         PassSyntax pass = context.Node;
@@ -82,9 +68,7 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    /// Pass を内側として、外へ向かって順に囲んでいるブロックを列挙する。
-    /// </summary>
+    /// <summary>Pass を内側として、外へ向かって順に囲んでいるブロックを列挙する。</summary>
     /// <param name="pass">起点となる Pass。</param>
     /// <returns>Pass 自身の本体を先頭とする、内側から外側へのブロックの列。</returns>
     /// <remarks>
@@ -159,10 +143,7 @@ internal sealed class TransparencyAnalyzer : DiagnosticAnalyzer
     /// <summary>描画キューの値が半透明の領域かを判定する。</summary>
     /// <param name="queue">描画キューの値。</param>
     /// <returns>半透明とみなす場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 数値指定 (<c>"3100"</c> など) にも対応する必要がある。
-    /// 基準名にオフセットが付く形 (<c>Transparent+100</c>) は基準名だけを見れば足りる。
-    /// </remarks>
+    /// <remarks>数値指定 (<c>"3100"</c> など) にも対応する必要がある。基準名にオフセットが付く形 (<c>Transparent+100</c>) は基準名だけを見れば足りる。</remarks>
     private static bool IsTransparentQueue(string queue)
     {
         if (int.TryParse(queue, out int numeric))

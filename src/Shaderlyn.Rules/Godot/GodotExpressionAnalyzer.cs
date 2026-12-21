@@ -9,19 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の式を検査する。定数の式 (GD0317)、関数を値として使う (GD0312)、再帰 (GD0332)、整数のベクトルの 0 での割り算 (GD0333)。
-/// </summary>
+/// <summary>Godot シェーダー言語の式を検査する。定数の式 (GD0317)、関数を値として使う (GD0312)、再帰 (GD0332)、整数のベクトルの 0 での割り算 (GD0333)。</summary>
 /// <remarks>
-/// <para>Godot 4.7.2 で確かめた決まり。</para>
-/// <list type="bullet">
-/// <item><c>const</c> の初期値には、const でない変数・uniform・varying・利用者の関数の呼び出しを書けない。
-/// 組み込みの変数 (<c>TIME</c>) と組み込み関数 (<c>sin</c>) は書ける</item>
-/// <item>関数の名前 (利用者の関数と組み込み関数) は、呼び出しの外では使えない</item>
-/// <item>関数は自分自身を呼べない (Godot には前方宣言が無いので、再帰はこれだけ)</item>
-/// <item>定数の値の作成どうしの整数のベクトルの割り算 (<c>ivec2(4) / ivec2(0)</c>) と剰余 (<c>uvec2</c> を含む) で、右に 0 の成分があれば誤り。
-/// スカラーどうし (<c>4 / 0</c>) と <c>uvec</c> の割り算は Godot が何も言わない</item>
-/// </list>
+/// Godot 4.7.2 の挙動に基づく。
+/// 前方宣言が存在しないため再帰は自己呼び出しを検査する。
+/// ゼロ除算はコンパイラが報告する定数ベクトルの式を対象とし、スカラーの除算や符号なしベクトルの除算は対象外。
 /// </remarks>
 internal sealed class GodotExpressionAnalyzer : SemanticRuleAnalyzer
 {

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Environments;
@@ -9,25 +10,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// システム値のセマンティクス (<c>SV_Depth</c> など) が、エントリポイントのステージと向きで使用できるかを検査する (CF0302)。
-/// </summary>
+/// <summary>システム値のセマンティクス (<c>SV_Depth</c> など) が、エントリポイントのステージと向きで使用できるかを検査する (CF0302)。</summary>
 /// <remarks>
-/// <para>
-/// <b>使用できるかは表で決める。</b> 表は FXC・DXC・slangc に掛けて作った (<see cref="SystemValueSemantics"/>)。
-/// 3 つのコンパイラで表が違う (slangc は頂点シェーダーの入力に SV_Position を使用できない、FXC はシェーダーモデル 6 のものを使用できない、など) ので、
-/// ファイルをコンパイルするコンパイラの表を使う。表に無い組み合わせについては何も言わない。
-/// </para>
-/// <para>
-/// <b>ステージが分かるエントリポイントだけを見る。</b>
-/// ステージは <c>[shader("vertex")]</c> の属性か、環境が読んだエントリポイントのステージ
-/// (Unity の <c>#pragma vertex</c>、設定ファイルの target) で決める。
-/// </para>
-/// <para>
-/// 仮引数と戻り値に直接付いたセマンティクスと、そこで受け渡す構造体のフィールド (入れ子と基底の構造体を含む) を見る。
-/// ジオメトリ・ハル・ドメイン・メッシュシェーダーは、値の受け渡しの形 (頂点の配列・パッチ・ストリーム・<c>out vertices</c> など) ごとに表を引く。
-/// ハルシェーダーのパッチ定数の関数は、<c>[patchconstantfunc("…")]</c> で指定した関数の戻り値を見る。
-/// </para>
+/// FXC・DXC・slangc で異なる実測表 (<see cref="SystemValueSemantics"/>) をコンパイラごとに選ぶ。
+/// ステージと表の組み合わせが判明した場合だけ、引数・戻り値・構造体のフィールドを検査する。
+/// パッチ定数関数の戻り値も対象。
 /// </remarks>
 internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 {
@@ -60,7 +47,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                Checker checker = new(context, program, stage, compilers, reported);
+                Checker checker = new(context, compilation, program, stage, compilers, reported);
                 checker.CheckFunction(function, functions);
             }
         }
@@ -139,6 +126,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
     /// <summary>1 つのエントリポイントを検査する。</summary>
     private sealed class Checker(
         SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
         AnalyzedProgram program,
         HlslShaderStage stage,
         ImmutableArray<SystemValueCompiler> compilers,
@@ -241,6 +229,12 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 
             foreach (VariableDeclarationSyntax field in declaration.Fields)
             {
+                // このステージのコンパイルに無いフィールド (#if defined(SHADER_STAGE_FRAGMENT) の中など) は見ない。
+                if (!_compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(field, program).And(_compiled)))
+                {
+                    continue;
+                }
+
                 foreach (VariableDeclaratorSyntax declarator in field.Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>())
                 {
                     CheckSemantics(declarator.Semantics, declarator.NameToken, shape, declarator.IsArray ? null : field.Type.Name);
@@ -249,6 +243,9 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                 CheckStruct(field.Type.Name, shape, depth + 1);
             }
         }
+
+        /// <summary>このステージのエントリポイントをコンパイルする構成の条件。</summary>
+        private readonly SymbolCondition _compiled = program.GetStageCondition(stage);
 
         private StructDeclarationSyntax? FindStruct(string name)
             => program.Structs.FirstOrDefault(s => s.Keyword.Text is "struct" or "class" && s.Name == name);
@@ -288,9 +285,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>
-        /// セマンティクスを、受け取れない型の値に付けていないかを検査する (<c>uint2 id : SV_VertexID</c>・<c>float v : SV_ViewID</c>)。
-        /// </summary>
+        /// <summary>セマンティクスを、受け取れない型の値に付けていないかを検査する (<c>uint2 id : SV_VertexID</c>・<c>float v : SV_ViewID</c>)。</summary>
         /// <remarks>
         /// 型の表 (<see cref="SystemValueSemantics.IsTypeAllowed"/>) で、コンパイラが型の誤りにした型だけを報告する
         /// (slangc 2026.19 の E30701、DXC 1.8 の「SV_VertexID must be uint.」、FXC の X4555 など)。

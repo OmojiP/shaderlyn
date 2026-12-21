@@ -2,33 +2,20 @@ using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 利用者が定義した型 (enum と構造体) の値の変換と、enum への演算子を検査する
-/// (HL0347、構造体は CF0410 / CF0401 / CF0411、HLSL 2021)。
-/// </summary>
+/// <summary>利用者が定義した列挙型や構造体の型変換と、列挙型に対する演算子を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 規則は DXC (<c>-HV 2021</c>) で確かめた。見るのは、変数の初期化・代入・return・関数の実引数と、enum への演算子である。
-/// </para>
-/// <para>
-/// enum の型へ入れられるのは同じ enum の値だけである (<see cref="EnumInfo"/>)。
-/// 構造体へ入れられるのは同じ構造体か、そこから派生した構造体の値だけで、構造体と数の間も暗黙には変換されない。
-/// </para>
-/// <para>
-/// <b>構造体の検査は HLSL 2021 のときだけ行う。</b>
-/// Unity が使う FXC (HLSL 2018 相当) の変換の規則は確かめていない。
-/// template の構造体は、型引数が違えば別の型だが名前だけでは区別できないので見ない。
-/// </para>
-/// <para>
-/// <b>値の型が分かったときだけ見る。</b>数のリテラル (<c>1</c>) は数として扱う。DXC も <c>Mode m = 1;</c> を拒む。
-/// </para>
+/// HLSL 2021 の構造体への変換は、同じ型または派生型を許す。テンプレート構造体は名前だけで型引数を区別できないため対象外。
+/// 値の型が構成によって変わる場合は、変換できない構成を添えて報告する。
 /// </remarks>
 internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 {
@@ -77,7 +64,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         // 同じコードが Pass ごと・構成ごとに解析されるため、同じ位置を重ねて報告しない。
-        ReportedLocations reported = new();
+        Reporter reported = new(compilation);
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
@@ -87,6 +74,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             }
 
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            reported.Program = program;
 
             switch (node)
             {
@@ -141,11 +129,54 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
                     break;
             }
         }
+
+        foreach (Diagnostic diagnostic in reported.Locations.BuildConditional())
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary>
+    /// 型が構成によって変わる値について、構成ごとに型を求めて判定する。
+    /// </summary>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="node">値を含むノード。</param>
+    /// <param name="values">型を求める値。</param>
+    /// <param name="reported">報告の先。判定の間、報告に仮定の条件を添える。</param>
+    /// <param name="check">仮定の下の評価器で判定する手続き。</param>
+    /// <remarks>
+    /// 仮定の中で判定しているときは、入れ子にしない (同じ値をすでに仮定ごとに判定している)。
+    /// </remarks>
+    private static void CheckByAssumption(
+        ExpressionTypeBinder binder,
+        ShaderSyntaxNode node,
+        ImmutableArray<ExpressionSyntax> values,
+        Reporter reported,
+        Action<ExpressionTypeEvaluator> check)
+    {
+        if (reported.Assumption is not null)
+        {
+            return;
+        }
+
+        foreach (SymbolCondition assumption in binder.EnumerateAssumptions(node, values, reported.Conditions))
+        {
+            reported.Assumption = assumption;
+
+            try
+            {
+                check(binder.GetEvaluatorFor(node, assumption, reported.Conditions));
+            }
+            finally
+            {
+                reported.Assumption = null;
+            }
+        }
     }
 
     /// <summary>値を、受け取る側の型へ暗黙に変換できるかを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="receiver">受け取る側。</param>
     /// <param name="value">渡す値。</param>
     /// <param name="reported">報告済みの位置。</param>
@@ -154,11 +185,41 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         ExpressionTypeBinder binder,
         Receiver receiver,
         ExpressionSyntax value,
-        ReportedLocations reported)
+        Reporter reported)
+    {
+        if (binder.GetEvaluatorFor(value).Evaluate(value) is not { } valueType)
+        {
+            CheckByAssumption(binder, value, [value], reported, evaluator =>
+            {
+                if (evaluator.Evaluate(value) is { } assumed)
+                {
+                    CheckConversion(context, binder, receiver, value, assumed, reported);
+                }
+            });
+            return;
+        }
+
+        CheckConversion(context, binder, receiver, value, valueType, reported);
+    }
+
+    /// <summary>型の分かった値を、受け取る側の型へ暗黙に変換できるかを検査する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="receiver">受け取る側。</param>
+    /// <param name="value">渡す値。</param>
+    /// <param name="valueType">値の型。</param>
+    /// <param name="reported">報告の先。</param>
+    private static void CheckConversion(
+        SyntaxTreeAnalysisContext context,
+        ExpressionTypeBinder binder,
+        Receiver receiver,
+        ExpressionSyntax value,
+        string valueType,
+        Reporter reported)
     {
         string target = receiver.TypeName;
 
-        if (binder.GetEvaluatorFor(value).Evaluate(value) is not { } valueType || valueType == target)
+        if (valueType == target)
         {
             return;
         }
@@ -201,7 +262,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>構造体が関わる変換が成り立たない理由を返す (HLSL 2021)。</summary>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="target">受け取る側の型。</param>
     /// <param name="targetIsNumeric">受け取る側が数値型か。</param>
     /// <param name="value">値の型。</param>
@@ -258,7 +319,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     /// <summary>関数の実引数を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="invocation">呼び出し。</param>
     /// <param name="name">関数の名前。</param>
     /// <param name="reported">報告済みの位置。</param>
@@ -272,7 +333,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         ExpressionTypeBinder binder,
         InvocationExpressionSyntax invocation,
         string name,
-        ReportedLocations reported)
+        Reporter reported)
     {
         // 大域の関数の呼び出しでなければ見ない。取り込みを解決できていなければ、見えていない多重定義があるかもしれない
         // (CallSignatureAnalyzer と同じ)。
@@ -336,7 +397,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     /// <summary>構造体のメソッドの呼び出し (<c>w.poke(1.0, t)</c>) の実引数を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="program">対象のプログラム。</param>
     /// <param name="invocation">呼び出し。</param>
     /// <param name="access">メソッドを選ぶ <c>.</c> の式。</param>
@@ -347,7 +408,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     /// (slangc 2026.19 の E30019・E39999「no overload for 'poke' applicable to arguments of type (float, Test)」)。
     /// </para>
     /// <para>
-    /// <b>候補がそろっていると分かる構造体だけを見る。</b> 基底の型を持つもの、ジェネリックのもの、<c>extension</c> でメソッドを足せるもの、
+    /// 候補がそろっていると分かる構造体だけを見る。 基底の型を持つもの、ジェネリックのもの、<c>extension</c> でメソッドを足せるもの、
     /// 取り込んだファイルの構造体 (見えていない宣言があるかもしれない) は見ない。
     /// </para>
     /// </remarks>
@@ -358,7 +419,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         AnalyzedProgram program,
         InvocationExpressionSyntax invocation,
         MemberAccessExpressionSyntax access,
-        ReportedLocations reported)
+        Reporter reported)
     {
         if (binder.TypeSystem is not SlangTypeSystem && binder.Program.Tree.Hlsl().Features.ImplicitUserTypeConversion)
         {
@@ -410,28 +471,19 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 要素の型を書くバッファー (<c>StructuredBuffer&lt;A&gt;</c>・<c>ConstantBuffer&lt;A&gt;</c> など) の仮引数に、
-    /// 要素の構造体が違うバッファーの変数を渡していないかを検査する。
-    /// </summary>
+    /// <summary>構造体の要素型が異なるバッファー間の引数変換を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="receiver">受け取る側。</param>
     /// <param name="parameterType">仮引数の型。</param>
     /// <param name="value">渡す値。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <returns>報告したなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <para>
-    /// 要素の型が違えば別の型で、暗黙には変換されない (slangc 2026.19 の E30019。DXC 1.8 は <c>-HV 2018</c> でも誤りにする)。
-    /// 型の名前 (<see cref="TypeSyntax.Name"/>) には要素の型が入らないので、ほかの検査では同じ型に見える。
-    /// FXC (cs_5_0) は誤りにしないので、構造体の検査と同じく HLSL 2021 と Slang だけで見る。
-    /// </para>
-    /// <para>
-    /// <b>どちらの要素も構造体の場合だけ見る。</b> 派生した構造体のバッファーも、基底のバッファーへは入らない (DXC 1.8・slangc 2026.19)。
-    /// 数の要素 (<c>Texture2D&lt;float4&gt;</c> と <c>&lt;int4&gt;</c>) は、別名や 16 ビットの型の扱いで同じ型になることがあるので見ない。
-    /// 渡すのは、宣言が 1 つに決まる変数 (仮引数・局所変数・大域の変数) だけにする。
-    /// </para>
+    /// <see cref="TypeSyntax.Name"/> は要素型を含まないため個別に検査する。
+    /// HLSL 2021 と Slang で、宣言を一意に特定できる変数を対象とする。
+    /// 構造体の継承による変換も認めない。
+    /// 数値要素は別名や 16 ビット型の扱いが異なるため対象外。
     /// </remarks>
     private static bool CheckElementStruct(
         SyntaxTreeAnalysisContext context,
@@ -439,7 +491,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         Receiver receiver,
         TypeSyntax parameterType,
         ExpressionSyntax value,
-        ReportedLocations reported)
+        Reporter reported)
     {
         if ((binder.TypeSystem is not SlangTypeSystem && binder.Program.Tree.Hlsl().Features.ImplicitUserTypeConversion)
             || ExpressionTypeBinder.GetTemplateArgument(parameterType) is not { } expected
@@ -466,7 +518,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>テンプレートでも、Slang で変換を宣言から決められない型でもない構造体か。</summary>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="name">型の名前。</param>
     /// <returns>そうなら <see langword="true"/>。</returns>
     private static bool IsPlainStruct(ExpressionTypeBinder binder, string name)
@@ -474,9 +526,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
            && !binder.IsTemplateStruct(name)
            && !(binder.TypeSystem is SlangTypeSystem && IsSlangConvertible(binder, name));
 
-    /// <summary>
-    /// 多重定義した関数の呼び出しで、構造体の値の実引数を受け取れる宣言が無いものを報告する (Slang)。
-    /// </summary>
+    /// <summary>多重定義した関数の呼び出しで、構造体の値の実引数を受け取れる宣言が存在しないものを報告する (Slang)。</summary>
     /// <remarks>
     /// 実引数の数と仮引数の数がちょうど同じ宣言だけを候補にする (既定値と可変長の仮引数のある宣言、ジェネリックの宣言があれば見ない)。
     /// 型の分かる構造体の値の実引数について、どの候補の同じ位置の仮引数も、それを受け取れない (数の型か別の構造体) ときに報告する。
@@ -488,7 +538,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         InvocationExpressionSyntax invocation,
         string name,
         ImmutableArray<FunctionDeclarationSyntax> declarations,
-        ReportedLocations reported)
+        Reporter reported)
     {
         ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
 
@@ -540,9 +590,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// ジェネリックの宣言のある多重定義の呼び出しで、どの候補も実引数を受け取れないものを報告する (Slang の E39999)。
-    /// </summary>
+    /// <summary>ジェネリックの宣言のある多重定義の呼び出しで、どの候補も実引数を受け取れないものを報告する (Slang の E39999)。</summary>
     /// <remarks>
     /// 候補ごとに、実引数の数、型の仮引数でない仮引数の型 (数の型と構造体の取り違え、別の構造体)、型の仮引数に当たる型の食い違い (片方が構造体)、
     /// 型の仮引数の制約 (<c>&lt;T : IFoo&gt;</c>・<c>where T : IFoo</c>・<c>where T == int</c>) を見る。決められないことが 1 つでもある候補は、受け取るものとする。
@@ -554,7 +602,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         InvocationExpressionSyntax invocation,
         string name,
         ImmutableArray<FunctionDeclarationSyntax> declarations,
-        ReportedLocations reported)
+        Reporter reported)
     {
         ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
@@ -735,7 +783,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>演算子の被演算子に enum の値があれば、その演算子が使えるかを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="expression">演算の式。</param>
     /// <param name="operatorToken">演算子。</param>
     /// <param name="operands">被演算子。</param>
@@ -746,11 +794,40 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         ExpressionSyntax expression,
         ShaderSyntaxToken operatorToken,
         ExpressionSyntax[] operands,
-        ReportedLocations reported)
+        Reporter reported)
     {
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(expression);
         string?[] types = [.. operands.Select(evaluator.Evaluate)];
+
+        if (CheckOperands(context, binder, expression, operatorToken, operands, types, reported) || !types.Any(type => type is null))
+        {
+            return;
+        }
+
+        CheckByAssumption(binder, expression, [.. operands.Where((_, i) => types[i] is null)], reported, under =>
+            CheckOperands(context, binder, expression, operatorToken, operands, [.. operands.Select(under.Evaluate)], reported));
+    }
+
+    /// <summary>型を求めた被演算子について、enum の値に使えない演算子かを検査する。</summary>
+    /// <param name="context">解析コンテキスト。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="expression">演算の式。</param>
+    /// <param name="operatorToken">演算子。</param>
+    /// <param name="operands">被演算子。</param>
+    /// <param name="types">被演算子の型。不明なものは <see langword="null"/>。</param>
+    /// <param name="reported">報告の先。</param>
+    /// <returns>enum の値を見つけて判定を終えたら <see langword="true"/>。</returns>
+    private static bool CheckOperands(
+        SyntaxTreeAnalysisContext context,
+        ExpressionTypeBinder binder,
+        ExpressionSyntax expression,
+        ShaderSyntaxToken operatorToken,
+        ExpressionSyntax[] operands,
+        string?[] types,
+        Reporter reported)
+    {
         string symbol = operatorToken.Text;
+        bool found = false;
 
         for (int i = 0; i < operands.Length; i++)
         {
@@ -758,6 +835,8 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             {
                 continue;
             }
+
+            found = true;
 
             // ふつうの enum の値は数として使える。増減だけは使えない。
             if (!enumeration.IsScoped)
@@ -777,16 +856,18 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
                 if (other is null || other == type || !(binder.TypeSystem.TryDescribeNumeric(other, out _) || binder.TryGetEnum(other, out _)))
                 {
-                    return;
+                    return true;
                 }
 
                 ReportEnum(context, expression, $"{DescribeEnum(enumeration)} の値と {other} の値は比較できません。同じ enum の値どうしでだけ比較できます。", reported);
-                return;
+                return true;
             }
 
             ReportEnum(context, expression, $"{DescribeEnum(enumeration)} の値に '{symbol}' は使用できません。数として使用する場合は型変換 ((int) x) を書いてください。", reported);
-            return;
+            return true;
         }
+
+        return found;
     }
 
     /// <summary>enum の型を、画面に出す形にする。</summary>
@@ -820,15 +901,15 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="node">報告する位置のノード。</param>
     /// <param name="message">文。</param>
-    /// <param name="reported">報告済みの位置。</param>
-    private static void ReportEnum(SyntaxTreeAnalysisContext context, ShaderSyntaxNode node, string message, ReportedLocations reported)
+    /// <param name="reported">報告の先。</param>
+    private static void ReportEnum(SyntaxTreeAnalysisContext context, ShaderSyntaxNode node, string message, Reporter reported)
     {
-        if (node.GetLocation() is not { } location || !reported.Add(location))
+        if (node.GetLocation() is not { } location)
         {
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.EnumValueMismatch, location, message));
+        reported.Report(context, node, HlslRuleDescriptors.EnumValueMismatch, location, [message], when => [ConditionalReports.Describe(when) + message]);
     }
 
     /// <summary>構造体の食い違いを、受け取り方に合ったルールで報告する (CF0410 / CF0401 / CF0411)。</summary>
@@ -844,22 +925,92 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         ExpressionSyntax value,
         string valueType,
         string reason,
-        ReportedLocations reported)
+        Reporter reported)
     {
-        if (value.GetLocation() is not { } location || !reported.Add(location))
+        if (value.GetLocation() is not { } location)
         {
             return;
         }
 
-        Diagnostic diagnostic = receiver.Kind switch
+        (DiagnosticDescriptor descriptor, Func<string, object?[]> arguments) = receiver.Kind switch
         {
-            ReceiverKind.Argument => Diagnostic.Create(
-                HlslRuleDescriptors.ArgumentNotConvertible, location, receiver.FunctionName, receiver.Index, valueType, receiver.TypeName, reason),
-            ReceiverKind.Return => Diagnostic.Create(
-                HlslRuleDescriptors.ReturnNotConvertible, location, receiver.FunctionName, receiver.TypeName, $"{valueType} の値を返しています", reason),
-            _ => Diagnostic.Create(HlslRuleDescriptors.ValueNotConvertible, location, receiver.Label, valueType, reason),
+            ReceiverKind.Argument => (HlslRuleDescriptors.ArgumentNotConvertible,
+                (Func<string, object?[]>)(note => [receiver.FunctionName, receiver.Index, valueType, receiver.TypeName, reason + note])),
+            ReceiverKind.Return => (HlslRuleDescriptors.ReturnNotConvertible,
+                note => [receiver.FunctionName, receiver.TypeName, $"{valueType} の値を返しています", reason + note]),
+            _ => (HlslRuleDescriptors.ValueNotConvertible,
+                note => [receiver.Label, valueType, reason + note]),
         };
 
-        context.ReportDiagnostic(diagnostic);
+        reported.Report(
+            context,
+            value,
+            descriptor,
+            location,
+            arguments(string.Empty),
+            when => arguments(when.IsAlways ? string.Empty : $"構成：{when} のとき、この式は {valueType} です。"));
+    }
+
+    /// <summary>
+    /// 報告の先。同じ位置を重ねて報告せず、構成の条件が付く報告は条件の和をとる (<see cref="ReportedLocations"/>)。
+    /// </summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <remarks>
+    /// 次の報告には構成の条件を添える。
+    /// <list type="bullet">
+    ///   <item><description>仮定の下で判定したもの (<see cref="Assumption"/>)。仮定の条件を添える。</description></item>
+    ///   <item><description>定義ごとに複製した文・関数の中のもの。複製はどれも同じ位置にあるので、複製の条件を添え、複製をまたいで和をとる。</description></item>
+    /// </list>
+    /// </remarks>
+    private sealed class Reporter(ShaderCompilation compilation)
+    {
+        /// <summary>報告した位置と、構成の条件が付く報告。</summary>
+        public ReportedLocations Locations { get; } = new(compilation);
+
+        /// <summary>出現条件の索引。</summary>
+        public ConditionMap Conditions { get; } = compilation.GetConditionMap();
+
+        /// <summary>判定しているノードの木。</summary>
+        public AnalyzedProgram? Program { get; set; }
+
+        /// <summary>仮定の下で判定している間の仮定。それ以外は <see langword="null"/>。</summary>
+        public SymbolCondition? Assumption { get; set; }
+
+        /// <summary>報告する。</summary>
+        /// <param name="context">解析コンテキスト。</param>
+        /// <param name="node">報告の元になったノード。</param>
+        /// <param name="descriptor">ルール。</param>
+        /// <param name="location">報告の位置。</param>
+        /// <param name="arguments">構成の条件を添えない場合のメッセージの引数。</param>
+        /// <param name="withCondition">構成の条件を添えたメッセージの引数を作る手続き。</param>
+        public void Report(
+            SyntaxTreeAnalysisContext context,
+            ShaderSyntaxNode node,
+            DiagnosticDescriptor descriptor,
+            Location location,
+            object?[] arguments,
+            Func<SymbolCondition, object?[]> withCondition)
+        {
+            SymbolCondition? when = Assumption ?? (Conditions.GetCopyCondition(node) is not null ? SymbolCondition.Always : null);
+
+            if (when is { } condition && Program is { } program)
+            {
+                Locations.AddConditional(
+                    program,
+                    node,
+                    condition,
+                    descriptor,
+                    location,
+                    string.Join('\u0001', arguments.Select(a => a?.ToString() ?? string.Empty)),
+                    withCondition,
+                    withTreeConfiguration: Assumption is null);
+                return;
+            }
+
+            if (Locations.Add(location))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(descriptor, location, arguments));
+            }
+        }
     }
 }

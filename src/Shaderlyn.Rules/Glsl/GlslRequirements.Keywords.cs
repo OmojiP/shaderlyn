@@ -7,9 +7,7 @@ namespace Shaderlyn.Rules.Glsl;
 /// 型と修飾子のキーワードの検査。glslang 16.6.0 の glslang.y の type_specifier_nonarray と修飾子の規則の動作と、
 /// そこから呼ぶ Versions.cpp の検査 (doubleCheck、int16ScalarVectorCheck など) を移したもの。
 /// </summary>
-/// <remarks>
-/// 機能の名前 (<c>'16-bit signed integer'</c> など) は glslang の文のまま使う。glslang の出力と照らしやすくするためである。
-/// </remarks>
+/// <remarks>機能の名前 (<c>'16-bit signed integer'</c> など) は glslang の文のまま使う。glslang の出力と照らしやすくするためである。</remarks>
 internal sealed partial class GlslRequirements
 {
     private static readonly string[] AepGpuShader5 = ["GL_EXT_gpu_shader5", "GL_OES_gpu_shader5"];

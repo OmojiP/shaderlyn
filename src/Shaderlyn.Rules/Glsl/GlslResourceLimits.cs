@@ -2,9 +2,7 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 組み込みの整数の定数 (<c>gl_MaxDrawBuffers</c> など) の値。glslang 16.6.0 の既定の資源 (<c>glslang -c</c> が出す値) と同じ。
-/// </summary>
+/// <summary>組み込みの整数の定数 (<c>gl_MaxDrawBuffers</c> など) の値。glslang 16.6.0 の既定の資源 (<c>glslang -c</c> が出す値) と同じ。</summary>
 /// <remarks>glslang は、この値を定数として畳んで添字や配列の大きさを検査する。</remarks>
 internal static class GlslResourceLimits
 {

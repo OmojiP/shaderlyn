@@ -7,24 +7,11 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang のエントリポイントの入力と出力 (仮引数と戻り値) に、受け渡せない型を使用していないかを検査する (SG0407)。
-/// </summary>
+/// <summary>Slang のエントリポイントの入力と出力 (仮引数と戻り値) に、受け渡せない型を使用していないかを検査する (SG0407)。</summary>
 /// <remarks>
-/// <para>
-/// slangc 2026.19 が E38050 にするもののうち、宣言から決まるものを見る。
-/// </para>
-/// <list type="bullet">
-/// <item><c>DifferentialPair</c>・<c>DifferentialPtrPair</c>・<c>Atomic</c> は、どのステージの入力と出力にも使用できない (構造体のフィールドに含めても同じ)。</item>
-/// <item><c>CoopVec</c>・<c>CoopMat</c> は、頂点シェーダーとピクセルシェーダーの入力と出力に使用できない。</item>
-/// <item><c>OutputVertices</c>・<c>OutputIndices</c>・<c>OutputPrimitives</c> はメッシュシェーダーに、ストリーム (<c>TriangleStream</c> など) はジオメトリシェーダーにだけ使用できる。</item>
-/// <item><c>OutputIndices</c> の要素は <c>uint</c>・<c>uint2</c>・<c>uint3</c> にだけできる。</item>
-/// <item>行列 (<c>matrix&lt;float, 4, 5&gt;</c>) の行と列は 1 から 4 にだけできる。</item>
-/// </list>
-/// <para>
-/// slangc と同じく、構造体のフィールドの型が誤りでも、その構造体を受け渡す仮引数か関数に報告する。
-/// <c>uniform</c> の仮引数は入力と出力ではないので見ない。ステージの決め方は CF0302 と同じ (<see cref="SystemValueSemanticAnalyzer.EntryFunctions"/>)。
-/// </para>
+/// slangc 2026.19 の E38050 のうち、宣言から判断できるものを対象とする。
+/// 違反した型が構造体メンバーでも、受け渡す仮引数や関数に報告する。
+/// <c>uniform</c> 引数は除き、ステージは <see cref="SystemValueSemanticAnalyzer.EntryFunctions"/> で特定する。
 /// </remarks>
 internal sealed class SlangEntryPointVaryingAnalyzer : SemanticRuleAnalyzer
 {

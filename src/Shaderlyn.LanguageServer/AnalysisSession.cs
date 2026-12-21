@@ -12,9 +12,7 @@ using Shaderlyn.Cli.Environments;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// 解析の段。
-/// </summary>
+/// <summary>解析の段。</summary>
 internal enum AnalysisDepth
 {
     /// <summary>ShaderLab 単体で完結する検査だけ。入力のたびに走らせられる。</summary>
@@ -24,12 +22,10 @@ internal enum AnalysisDepth
     Full,
 }
 
-/// <summary>
-/// 1 つのワークスペースに対する解析の設定を保持する。
-/// </summary>
+/// <summary>1 つのワークスペースに対する解析の設定を保持する。</summary>
 /// <remarks>
 /// <para>
-/// <b>2 つの実行器を持ち分けるのがこの型の要点である。</b>
+/// 2 つの実行器を持ち分けるのがこの型の要点である。
 /// 意味解析を省いた検査は 0〜2ms で終わるが、
 /// 意味解析を伴う検査は Pass の数に比例して数百 ms かかる。
 /// 同じ頻度で走らせることはできない。
@@ -52,9 +48,7 @@ internal sealed class AnalysisSession
     /// <summary>意味解析に渡す HLSL の環境。宣言されたシンボルを、解析せずに読むのに使う。</summary>
     public Semantics.Environments.IShaderEnvironment? ShaderEnvironment => _environment.ShaderEnvironment;
 
-    /// <summary>
-    /// モデルを使う機能 (ホバー・定義へ移動・補完など) が働くか。構文だけを読む環境 (Godot など) では作らず、働かない。
-    /// </summary>
+    /// <summary>モデルを使う機能 (ホバー・定義へ移動・補完など) が働くか。構文だけを読む環境 (Godot など) では作らず、働かない。</summary>
     public bool HasSemanticModel => _environment.ShaderEnvironment is not null;
 
     /// <summary>解析する環境が、設定が無いときに解析する拡張子。</summary>
@@ -66,32 +60,23 @@ internal sealed class AnalysisSession
     /// </summary>
     public bool EnvironmentChosen { get; }
 
-    /// <summary>
-    /// 定義済みにするシンボルの組み合わせごとの、意味解析の設定と実行器。
-    /// </summary>
-    /// <remarks>
-    /// 解析は受信とは別のスレッドで走るため、同時に引かれる。
-    /// 組み合わせは利用者が選んだ数しか生まれないので、捨てずに持ち続ける。
-    /// </remarks>
+    /// <summary>定義済みにするシンボルの組み合わせごとの、意味解析の設定と実行器。</summary>
+    /// <remarks>解析は受信とは別のスレッドで走るため、同時に引かれる。組み合わせは利用者が選んだ数しか生まれないので、捨てずに持ち続ける。</remarks>
     private readonly ConcurrentDictionary<string, (SemanticsOptions Semantics, AnalysisRunner Full)> _withSymbols =
         new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 組み込みルールで解析の設定を組み立てる。
-    /// </summary>
+    /// <summary>組み込みルールで解析の設定を組み立てる。</summary>
     /// <param name="workspaceDirectory">ワークスペースのルート。設定ファイルの探索に使う。</param>
     public AnalysisSession(string? workspaceDirectory)
         : this(workspaceDirectory, BuiltInAnalyzers.All)
     {
     }
 
-    /// <summary>
-    /// 解析の設定を組み立てる。
-    /// </summary>
+    /// <summary>解析の設定を組み立てる。</summary>
     /// <param name="workspaceDirectory">ワークスペースのルート。設定ファイルの探索に使う。</param>
     /// <param name="analyzers">実行するアナライザ。</param>
     /// <remarks>
-    /// <b>アナライザを受け取るのは、自作ルールをエディタでも働かせるためである。</b>
+    /// アナライザを受け取るのは、自作ルールをエディタでも働かせるためである。
     /// CLI は <c>Program.RunAsync</c> で一覧を差し替えられる。
     /// ここを固定すると、同じルールが CI では落ちるのに編集中は出ないという
     /// 食い違いが残る (docs/custom-rules/tutorial.md)。
@@ -101,9 +86,7 @@ internal sealed class AnalysisSession
     {
     }
 
-    /// <summary>
-    /// 独自エンジンの環境を足して、解析の設定を組み立てる。
-    /// </summary>
+    /// <summary>独自エンジンの環境を足して、解析の設定を組み立てる。</summary>
     /// <param name="workspaceDirectory">ワークスペースのルート。設定ファイルの探索に使う。</param>
     /// <param name="analyzers">実行するアナライザ。</param>
     /// <param name="environments">自前のホストが足した環境。</param>
@@ -157,10 +140,7 @@ internal sealed class AnalysisSession
         _full = new AnalysisRunner(all, settings.AnalyzerOptions, _semantics, environment: _environment);
     }
 
-    /// <summary>
-    /// セマンティックモデルを組み立てる。
-    /// </summary>
-    /// <param name="text">対象のテキスト。</param>
+    /// <summary>セマンティックモデルを組み立てる。</summary>
     /// <returns>組み立てたセマンティックモデル。</returns>
     /// <remarks>
     /// カーソルの下の式の型を答えるために使う。
@@ -170,9 +150,7 @@ internal sealed class AnalysisSession
     /// </remarks>
     public ShaderCompilation CreateModel(SourceText text) => CreateModel(text, []);
 
-    /// <summary>
-    /// 指定したシンボルを定義済みにして、セマンティックモデルを組み立てる。
-    /// </summary>
+    /// <summary>指定したシンボルを定義済みにして、セマンティックモデルを組み立てる。</summary>
     /// <param name="text">対象のテキスト。</param>
     /// <param name="definedSymbols">定義済みにするシンボル。</param>
     /// <returns>組み立てたセマンティックモデル。</returns>
@@ -184,9 +162,7 @@ internal sealed class AnalysisSession
         return Build(text, ForSymbols(definedSymbols).Semantics);
     }
 
-    /// <summary>
-    /// 選んだシンボルだけを有効にした、1 つの構成のセマンティックモデルを組み立てる。
-    /// </summary>
+    /// <summary>選んだシンボルだけを有効にした、1 つの構成のセマンティックモデルを組み立てる。</summary>
     /// <param name="text">対象のテキスト。</param>
     /// <param name="enabledSymbols">有効にするシンボル。シンボルも含む。</param>
     /// <returns>組み立てたセマンティックモデル。</returns>
@@ -196,7 +172,7 @@ internal sealed class AnalysisSession
     /// 指摘は出さない。
     /// </para>
     /// <para>
-    /// <b>シンボルの両方の分岐を 1 つの木に並べない。</b>
+    /// シンボルの両方の分岐を 1 つの木に並べない。
     /// 並べると、選ばなかったシンボルの分岐も効いている側に残る。
     /// バリアントも展開しない。選ばなかったシンボルを有効にした構成は、利用者が見たいものではない。
     /// </para>
@@ -262,18 +238,13 @@ internal sealed class AnalysisSession
     public string? UnityGeneratedDirectory { get; }
 
     /// <summary>設定ファイルの読み込みで見つかった問題。</summary>
-    /// <remarks>
-    /// キーのスペルミスで設定が効かないまま運用されるのが最も避けたい失敗であるため、
-    /// エディタでも、何も伝えずに捨てることはしない。
-    /// </remarks>
+    /// <remarks>キーのスペルミスで設定が効かないまま運用されるのが最も避けたい失敗であるため、エディタでも、何も伝えずに捨てることはしない。</remarks>
     public ImmutableArray<Diagnostic> ConfigurationDiagnostics { get; }
 
-    /// <summary>
-    /// スクリプトを解析する。
-    /// </summary>
+    /// <summary>スクリプトを解析する。</summary>
     /// <param name="text">解析対象のテキスト。</param>
     /// <param name="stage">走らせる段。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>検出した診断。</returns>
     public ImmutableArray<Diagnostic> Analyze(
         SourceText text,
@@ -281,15 +252,11 @@ internal sealed class AnalysisSession
         CancellationToken cancellationToken = default)
         => Analyze(text, stage, [], cancellationToken);
 
-    /// <summary>
-    /// 指定したシンボルを定義済みにして、スクリプトを解析する。
-    /// </summary>
+    /// <summary>指定したシンボルを定義済みにして、スクリプトを解析する。</summary>
     /// <param name="text">解析対象のテキスト。</param>
     /// <param name="stage">走らせる段。</param>
-    /// <param name="definedSymbols">
-    /// 定義済みにするシンボル。ShaderLab 単体の段は展開を行わないので使わない。
-    /// </param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="definedSymbols">定義済みにするシンボル。ShaderLab 単体の段は展開を行わないので使わない。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>検出した診断。</returns>
     public ImmutableArray<Diagnostic> Analyze(
         SourceText text,
@@ -308,22 +275,20 @@ internal sealed class AnalysisSession
         return Analyze(PrepareWith(text, [.. definedSymbols]), cancellationToken);
     }
 
-    /// <summary>
-    /// 指摘・効いていない範囲・カーソルの下を答えるのに共通の、解析単位とセマンティックモデルを組み立てる。
-    /// </summary>
+    /// <summary>指摘・効いていない範囲・カーソルの下を答えるのに共通の、解析単位とセマンティックモデルを組み立てる。</summary>
     /// <param name="text">対象のテキスト。</param>
     /// <param name="definedSymbols">利用者が定義済みにしたシンボル。このファイルが宣言したシンボルは除く (<see cref="ConditionSymbols.ExcludeDeclaredSymbols"/>)。</param>
     /// <returns>組み立てたもの。</returns>
     /// <remarks>
     /// <para>
-    /// <b>文書のバージョンごとに 1 度だけ組み立てて使い回す。</b> 時間の大半はここで、ルールは残りの 2 割ほどである
+    /// 文書のバージョンごとに 1 度だけ組み立てて使い回す。 時間の大半はここで、ルールは残りの 2 割ほどである
     /// (URP の Lit.shader で、組み立て 1.1 秒・ルール 0.3 秒)。以前は指摘・効いていない範囲・ホバーで別々に組み立てていた。
     /// </para>
     /// <para>
     /// 構文木を歩く処理は木の深さだけ再帰するので、大きなスタックを持つスレッドで組み立てる (<see cref="DeepStack"/>)。
     /// </para>
     /// <para>
-    /// <b>組み立てたモデルは、複数のスレッドから同時に使えない。</b> 中で覚える索引 (関数の宣言や式の型) を、普通の辞書に入れている。
+    /// 組み立てたモデルは、複数のスレッドから同時に使えない。 中で覚える索引 (関数の宣言や式の型) を、普通の辞書に入れている。
     /// 使う側で 1 つずつ使う (<see cref="DocumentModel"/>)。
     /// </para>
     /// </remarks>
@@ -356,7 +321,7 @@ internal sealed class AnalysisSession
 
     /// <summary>組み立てた解析単位にルールを当てる。</summary>
     /// <param name="model">このセッションの <see cref="Prepare"/> で組み立てたもの。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>検出した診断。</returns>
     public ImmutableArray<Diagnostic> Analyze(PreparedModel model, CancellationToken cancellationToken = default)
     {
@@ -365,14 +330,12 @@ internal sealed class AnalysisSession
         return ForSymbols(model.Symbols).Full.AnalyzePrepared(model.File, cancellationToken);
     }
 
-    /// <summary>
-    /// シンボルの組み合わせに対応する設定と実行器を返す。
-    /// </summary>
+    /// <summary>シンボルの組み合わせに対応する設定と実行器を返す。</summary>
     /// <param name="definedSymbols">定義済みにするシンボル。</param>
     /// <returns>設定と、意味解析まで行う実行器。</returns>
     /// <remarks>
     /// <para>
-    /// <b>シンボルは <c>#define 名前 1</c> と同じ扱いにする。</b>
+    /// シンボルは <c>#define 名前 1</c> と同じ扱いにする。
     /// CLI の <c>--define</c> と同じ意味である。
     /// </para>
     /// <para>
@@ -398,7 +361,7 @@ internal sealed class AnalysisSession
     }
 
     /// <summary>シンボルを <c>#define 名前 1</c> として足した設定を返す。</summary>
-    /// <param name="symbols">足すシンボル。値を持つシンボルの原子 (<c>QUALITY==2</c>) は、その値で定義する。</param>
+    /// <param name="symbols">足すシンボル。値の条件 (<c>QUALITY==2</c>) は、その値で定義する。</param>
     /// <returns>足した設定。</returns>
     private SemanticsOptions DefineSymbols(IReadOnlyCollection<string> symbols)
     {
@@ -414,9 +377,7 @@ internal sealed class AnalysisSession
         return _semantics with { PredefinedMacros = macros };
     }
 
-    /// <summary>
-    /// ワークスペースから解析の設定を組み立てる。
-    /// </summary>
+    /// <summary>ワークスペースから解析の設定を組み立てる。</summary>
     /// <param name="workspaceDirectory">ワークスペースのルート。</param>
     /// <param name="environment">設定ファイルの環境の代わりに使う環境の名前。無ければ <see langword="null"/>。</param>
     /// <returns>組み立てた設定。</returns>
@@ -453,9 +414,7 @@ internal sealed class AnalysisSession
                 : throw new InvalidOperationException("引数の解析に失敗しました。");
     }
 
-    /// <summary>
-    /// Unity プロジェクトのルートを探す。
-    /// </summary>
+    /// <summary>Unity プロジェクトのルートを探す。</summary>
     /// <param name="startDirectory">探索を始めるフォルダー。</param>
     /// <returns>見つかったルート。無い場合は <see langword="null"/>。</returns>
     private static string? FindUnityProject(string? startDirectory)

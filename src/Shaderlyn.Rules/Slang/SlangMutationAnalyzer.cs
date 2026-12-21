@@ -8,20 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、書き換えられないメソッドの中でのフィールドへの書き込みと、読むだけの資源の要素への書き込みを検査する (SG0309)。
-/// </summary>
+/// <summary>Slang の、書き換えられないメソッドの中でのフィールドへの書き込みと、読むだけの資源の要素への書き込みを検査する (SG0309)。</summary>
 /// <remarks>
-/// <para>
-/// Slang の構造体 (とクラス) のメソッドは、<c>[mutating]</c> を書かなければ自分 (<c>this</c>) を書き換えられない。
-/// フィールドへの代入は「left of '=' is not an l-value」(E30011)、<c>++</c> と複合代入は「argument must be l-value」(E30047) になる (slangc 2026.19 で確かめた)。
-/// <c>__init</c> と <c>static</c> のメソッド、<c>static</c> のフィールドは書き換えられる。
-/// </para>
-/// <para>
-/// 見るのは、フィールドの名前 (仮引数や局所変数で隠れていないもの) か <c>this.フィールド</c> から始まり、メンバーを点でたどる書き込みである。
-/// 添字は、配列か数のフィールドに直接書いたもの (<c>a[0] = x</c>) だけを見る。資源の要素 (<c>buf[0] = x</c>) とポインターの先 (<c>*p = x</c>) は書き換えではないので見ない。
-/// 書き込む値の型が数か、フィールドそのものが数か利用者の構造体のときだけ報告する。GLSL の書き方のファイル (#version のあるもの) は見ない。
-/// </para>
+/// <c>[mutating]</c> のないメソッドは、フィールドへの代入などで <c>this</c> を変更できない。
+/// コンストラクターと <c>static</c> メソッド・フィールドは除く。
+/// 資源やポインターが指す要素の変更は <c>this</c> の変更と扱わない。
 /// </remarks>
 internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
 {
@@ -158,9 +149,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
         "Texture1D", "Texture1DArray", "Texture2D", "Texture2DArray", "Texture2DMS", "Texture2DMSArray", "Texture3D", "TextureCube", "TextureCubeArray",
     };
 
-    /// <summary>
-    /// 読むだけの資源の要素への書き込みを検査する (E30011・E30047・E30079)。
-    /// </summary>
+    /// <summary>読むだけの資源の要素への書き込みを検査する (E30011・E30047・E30079)。</summary>
     /// <remarks>
     /// 代入・複合代入・<c>++</c> / <c>--</c> の先、Interlocked の関数の 1 つ目の実引数、利用者の関数の out / inout の実引数、アドレスを取る <c>&amp;</c> の値が、
     /// 読むだけの資源の変数 (<c>StructuredBuffer</c>・<c>Buffer</c>・<c>Texture2D</c> など) の添字 (<c>sb[i]</c>・<c>sb[i].field</c>) なら報告する。

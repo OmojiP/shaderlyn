@@ -8,20 +8,9 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の変数の宣言の決まりを検査する (SG0102・SG0103・SG0316・SG0403)。
-/// </summary>
+/// <summary>Slang の変数宣言の修飾子、レジスタ、初期値、リソースの要素型と構造体フィールドを検査する。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item>SG0102: 関数の外の static の無い const の初期値つきの変数と constexpr の変数、初期値つきの uniform (slangc の E31224)、
-/// 局所変数の groupshared、構造体のフィールドの __ref / __constref (E31201)</item>
-/// <item>SG0103: register(…) の種類 (t・u・s・b) が資源の型と合わない (E31222)</item>
-/// <item>SG0316: static const の初期値の、uniform・定数バッファーのメンバー・関数の外の変数・利用者の関数とメソッドの呼び出し (E31226)</item>
-/// <item>SG0403: ParameterBlock・大きさを決めない配列・それを含む構造体の配列 (E30028)</item>
-/// <item>SG0405: テクスチャと型付きバッファーの要素の、行列・構造体・bool・資源の型 (E38029)</item>
-/// <item>SG0406: 構造体のフィールドの、参照の型 (Ref&lt;T&gt; など。E30030)</item>
-/// </list>
-/// GLSL の書き方のファイル (#version のあるもの) は、GLSL の決まりで読むので見ない。
+/// <c>#version</c> で GLSL として扱うファイルは対象外。
 /// </remarks>
 internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
 {
@@ -314,14 +303,8 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
     /// <param name="program">対象のプログラム。モジュールの宣言は、ファイルの宣言の前に並ぶ (SlangModules)。</param>
     /// <param name="conditions">宣言の条件。どの構成にもある宣言だけを比べる。</param>
     /// <remarks>
-    /// <para>
-    /// モジュールは別の名前の空間なので、同じ名前を宣言すること自体は誤りではない。使うと、どちらを指すか決まらない。
-    /// 宣言の行には報告しない (slangc も使用の行だけを誤りにする)。
-    /// </para>
-    /// <para>
-    /// 見るのは大域の変数だけである。関数は多重定義として並ぶので、同じ形のものだけがあいまいになるが、それは比べていない。
-    /// 関数の中で同じ名前の局所変数・仮引数を宣言していれば、そちらを指すので報告しない。<c>#include</c> で取り込んだファイルは同じモジュールなので比べない。
-    /// </para>
+    /// 同名の宣言があってもモジュール間では使用時だけ曖昧になる (slangc 2026.19 の E39999)。
+    /// 対象はグローバル変数の参照で、局所変数や仮引数による隠蔽と同一モジュールの <c>#include</c> は除く。
     /// </remarks>
     private static void ReportAmbiguousModuleGlobals(
         SyntaxTreeAnalysisContext context,
@@ -443,9 +426,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// レイトレーシングのエントリポイントの仮引数の向きを検査する (slangc 2026.19 で確かめた)。
-    /// </summary>
+    /// <summary>レイトレーシングのエントリポイントの仮引数の向きを検査する (slangc 2026.19 で確かめた)。</summary>
     /// <remarks>
     /// <list type="bullet">
     ///   <item>miss と callable の仮引数 (ペイロード) は <c>inout</c> でなければならない。<c>in</c> (向きを書かないものを含む) は E39018</item>

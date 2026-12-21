@@ -6,29 +6,11 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Wgsl.Parsing;
 
-/// <summary>
-/// WGSL のトークン列を、C 系の言語と共通の構文木 (<see cref="CompilationUnitSyntax"/>) に読む。
-/// </summary>
+/// <summary>WGSL を、意味解析とルールで共用する C 系の構文木 (<see cref="CompilationUnitSyntax"/>) に変換する。</summary>
 /// <remarks>
-/// <para>
-/// <b>木の形は C 系の言語にそろえる。</b>意味解析とルールを、HLSL・GLSL・Slang と同じものにするためである。
-/// WGSL の書き方は、次のように C 系のノードにする。
-/// </para>
-/// <list type="bullet">
-/// <item><c>var</c> / <c>let</c> / <c>const</c> / <c>override</c> は変数の宣言。キーワード (と <c>var&lt;storage, read&gt;</c> の山括弧の中) と属性のトークンは修飾子にする。
-/// 型を書かなければ、型の名前をキーワードのトークンにする (Slang の <c>let</c> と同じ。型は意味解析が初期値から求める)。</item>
-/// <item><c>fn</c> は関数の宣言。<c>-&gt;</c> が無ければ <c>void</c> を返す。戻り値の属性 (<c>-&gt; @location(0)</c>) は、関数の後ろの修飾 (セマンティクス) にする。</item>
-/// <item>構造体のメンバーは、1 つずつ変数の宣言にする (区切りの <c>,</c> を終端のトークンにする)。</item>
-/// <item><c>if</c> / <c>while</c> / <c>switch</c> の条件は、括弧を書かないので、欠けた括弧を補う。</item>
-/// <item><c>loop { … continuing { … } }</c> は、条件が <c>true</c> の <c>while</c> にする。<c>continuing</c> の中身は、本体の最後のブロックにする。</item>
-/// <item><c>break if c;</c> は、<c>if (c) break;</c> にする。</item>
-/// <item><c>case 1, 2:</c> は、選ぶ値ごとの <c>case</c> の札にして、後ろにブロックを置く。</item>
-/// </list>
-/// <para>
-/// <b>テンプレートの山括弧は、WGSL の仕様の手順で見つける</b> (template list discovery)。
-/// <c>a &lt; b</c> と <c>vec3&lt;f32&gt;</c> は、名前を知らなくても、後ろのトークンから見分けられる。
-/// <c>array&lt;vec3&lt;f32&gt;&gt;</c> の <c>&gt;&gt;</c> は、2 つの <c>&gt;</c> に分ける。
-/// </para>
+/// 型を省略した変数宣言は宣言キーワードを型名の位置に置き、意味解析で初期値から型を求める。
+/// <c>loop</c> は条件が <c>true</c> の <c>while</c>、<c>continuing</c> はその末尾のブロック、<c>break if</c> は <c>if</c> と <c>break</c> に変換する。
+/// テンプレート引数の山括弧は WGSL の template list discovery で識別し、入れ子の <c>&gt;&gt;</c> は 2 トークンに分ける。
 /// </remarks>
 internal sealed class WgslParser
 {
@@ -69,9 +51,7 @@ internal sealed class WgslParser
     // トークンの下ごしらえ
     // --------------------------------------------------------------------
 
-    /// <summary>
-    /// 整数の接尾辞 <c>i</c> (<c>1i</c>) を数のトークンに含める。C 系の字句解析は <c>i</c> を接尾辞として読まない。
-    /// </summary>
+    /// <summary>整数の接尾辞 <c>i</c> (<c>1i</c>) を数のトークンに含める。C 系の字句解析は <c>i</c> を接尾辞として読まない。</summary>
     private static List<ShaderSyntaxToken> MergeIntegerSuffixes(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         List<ShaderSyntaxToken> list = new(tokens.Length + 1);
@@ -102,9 +82,7 @@ internal sealed class WgslParser
         return list;
     }
 
-    /// <summary>
-    /// テンプレートの山括弧を見つける (WGSL の仕様の template list discovery)。
-    /// </summary>
+    /// <summary>テンプレートの山括弧を見つける (WGSL の仕様の template list discovery)。</summary>
     /// <returns>開きの <c>&lt;</c> の位置から、閉じの <c>&gt;</c> の位置への対応。</returns>
     /// <remarks>
     /// 名前の後ろの <c>&lt;</c> を候補にし、同じ括弧の深さで <c>&gt;</c> が来れば山括弧とする。
@@ -231,9 +209,7 @@ internal sealed class WgslParser
         return (head, rest);
     }
 
-    /// <summary>
-    /// ファイルの直下の <c>alias A = T;</c> を先に読む。WGSL の宣言は順序に依らず使えるので、使う所より後ろにあってもよい。
-    /// </summary>
+    /// <summary>ファイルの直下の <c>alias A = T;</c> を先に読む。WGSL の宣言は順序に依らず使えるので、使う所より後ろにあってもよい。</summary>
     private Dictionary<string, string> ScanAliases()
     {
         Dictionary<string, (ShaderSyntaxToken Name, ImmutableArray<ShaderSyntaxToken> Arguments)> raw = new(StringComparer.Ordinal);

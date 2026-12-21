@@ -3,9 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Cli.Fixing;
 
-/// <summary>
-/// 指摘が持つ修正を、1 つの並びにまとめる。
-/// </summary>
+/// <summary>指摘が持つ修正を、1 つの並びにまとめる。</summary>
 /// <remarks>
 /// <para>
 /// ルールが修正を添える方法は 2 つある。指摘の範囲を置き換える <see cref="Diagnostic.SuggestedReplacement"/> と、
@@ -20,15 +18,11 @@ namespace Shaderlyn.Cli.Fixing;
 /// </remarks>
 internal static class DiagnosticFixes
 {
-    /// <summary>
-    /// 指摘の修正を列挙する。
-    /// </summary>
+    /// <summary>指摘の修正を列挙する。</summary>
     /// <param name="diagnostic">対象の指摘。</param>
     /// <param name="textLength">修正を当てるテキストの長さ。範囲がこの外に出る修正は除く。</param>
     /// <returns>修正。<see cref="Diagnostic.SuggestedReplacement"/> から作ったものが先頭に来る。</returns>
-    /// <remarks>
-    /// 範囲がテキストの外に出るのは、解析の後にテキストが変わった場合である (キャッシュから戻した指摘など)。
-    /// </remarks>
+    /// <remarks>範囲がテキストの外に出るのは、解析の後にテキストが変わった場合である (キャッシュから戻した指摘など)。</remarks>
     public static ImmutableArray<DiagnosticFix> Collect(Diagnostic diagnostic, int textLength)
     {
         ArgumentNullException.ThrowIfNull(diagnostic);
@@ -56,9 +50,7 @@ internal static class DiagnosticFixes
     /// <summary>同じ修正を 1 つにまとめるための鍵。</summary>
     /// <param name="fix">対象の修正。</param>
     /// <returns>題名と置き換えから作った文字列。</returns>
-    /// <remarks>
-    /// シンボルの組み合わせごとに解析するので、同じ位置の同じ指摘が同じ修正を持って何度も現れる。
-    /// </remarks>
+    /// <remarks>シンボルの組み合わせごとに解析するので、同じ位置の同じ指摘が同じ修正を持って何度も現れる。</remarks>
     public static string KeyOf(DiagnosticFix fix)
     {
         ArgumentNullException.ThrowIfNull(fix);

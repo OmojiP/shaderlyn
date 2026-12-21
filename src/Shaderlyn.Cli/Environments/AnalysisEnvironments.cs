@@ -4,12 +4,10 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// このツールが持つ環境の一覧。
-/// </summary>
+/// <summary>このツールが持つ環境の一覧。</summary>
 /// <remarks>
 /// <para>
-/// <b>環境は 1 つの CLI にまとめて持つ。</b> 環境ごとの差はコードと表で、バイナリはほとんど大きくならない。
+/// 環境は 1 つの CLI にまとめて持つ。 環境ごとの差はコードと表で、バイナリはほとんど大きくならない。
 /// 分けると、配布物・VS Code 拡張・GitHub Action が環境の数だけ増える。
 /// 1 つのリポジトリで複数の環境を使うときも、設定ファイルの <c>environment</c> を切り替えるだけで済む。
 /// </para>
@@ -37,9 +35,7 @@ internal static class AnalysisEnvironments
     public static ImmutableArray<string> Names(ImmutableArray<HostEnvironment> hosts)
         => [.. BuiltInNames, .. hosts.IsDefault ? [] : hosts.Select(h => h.Name)];
 
-    /// <summary>
-    /// 自前のホストが足した環境を確かめる。
-    /// </summary>
+    /// <summary>自前のホストが足した環境を確かめる。</summary>
     /// <param name="hosts">足した環境。</param>
     /// <exception cref="ArgumentException">名前が組み込みの環境か、ほかの足した環境と重なっている。</exception>
     public static void Validate(ImmutableArray<HostEnvironment> hosts)
@@ -64,9 +60,7 @@ internal static class AnalysisEnvironments
         }
     }
 
-    /// <summary>
-    /// 設定から環境を作る。
-    /// </summary>
+    /// <summary>設定から環境を作る。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。足した環境も持つ。</param>
     /// <param name="environment">作った環境。</param>
     /// <returns>知っている名前なら <see langword="true"/>。</returns>

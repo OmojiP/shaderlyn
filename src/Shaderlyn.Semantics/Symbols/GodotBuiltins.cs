@@ -35,9 +35,7 @@ internal sealed record GodotStageFunction(string ShaderType, string StageFunctio
 /// <param name="Maximum">値の最大。</param>
 internal sealed record GodotConstantArgument(int Index, int Minimum, int Maximum);
 
-/// <summary>
-/// Godot シェーダー言語の組み込みの変数・描画のモード・ステンシルのモードの表 (<c>GodotBuiltins.g.txt</c>)。
-/// </summary>
+/// <summary>Godot シェーダー言語の組み込みの変数・描画のモード・ステンシルのモードの表 (<c>GodotBuiltins.g.txt</c>)。</summary>
 /// <remarks>
 /// 表は <c>tools/godot/builtins.mjs</c> が Godot のソース (<c>servers/rendering/shader_types.cpp</c>) から作り、アセンブリに埋め込む。
 /// 組み込み関数も Godot の表 (<c>shader_language.cpp</c> の <c>builtin_func_defs</c> など) から作る。

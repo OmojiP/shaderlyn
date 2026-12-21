@@ -7,17 +7,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// GLSL の型システム (<see cref="GlslTypeSystem"/>) と、GLSL の式の型の検証。
-/// </summary>
-/// <remarks>
-/// 暗黙の変換の規則は GLSL 4.60 と GLSL ES 3.20 の仕様書の 4.1.10 節による。
-/// </remarks>
+/// <summary>GLSL の型システム (<see cref="GlslTypeSystem"/>) と、GLSL の式の型の検証。</summary>
+/// <remarks>暗黙の変換の規則は GLSL 4.60 と GLSL ES 3.20 の仕様書の 4.1.10 節による。</remarks>
 public sealed class GlslTypeSystemTests
 {
-    /// <summary>
-    /// 宣言の後に置いた <c>r</c> の初期化の式の型を求める。
-    /// </summary>
+    /// <summary>宣言の後に置いた <c>r</c> の初期化の式の型を求める。</summary>
     /// <param name="declarations">関数の中の宣言。</param>
     /// <param name="expression">型を求める式。</param>
     /// <param name="version"><c>#version</c> の行。</param>
@@ -60,10 +54,7 @@ public sealed class GlslTypeSystemTests
     public void 成分の参照(string declarations, string expression, string expected)
         => Assert.Equal(expected, TypeOf(declarations, expression));
 
-    /// <summary>
-    /// GLSL の <c>*</c> は、行列があれば行列の積である。<c>matCxR</c> は C 列 R 行。
-    /// <c>m[i]</c> は列で、R 成分のベクトルになる。
-    /// </summary>
+    /// <summary>GLSL の <c>*</c> は、行列があれば行列の積である。<c>matCxR</c> は C 列 R 行。<c>m[i]</c> は列で、R 成分のベクトルになる。</summary>
     [Theory]
     [InlineData("mat4x3 m; vec4 v;", "m * v", "vec3")]
     [InlineData("mat4x3 m; vec3 v;", "v * m", "vec4")]

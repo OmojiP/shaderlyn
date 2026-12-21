@@ -7,11 +7,11 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// C++ がシェーダーを登録した 1 件。どの <c>.usf</c> の、どの関数を、どのステージでコンパイルするか。
-/// </summary>
+/// <summary>C++ がシェーダーを登録した 1 件。どの <c>.usf</c> の、どの関数を、どのステージでコンパイルするか。</summary>
 /// <param name="VirtualPath">シェーダーのファイルの仮想パス (<c>/Engine/Private/CapsuleShadowShaders.usf</c>)。</param>
-/// <param name="EntryPoint">エントリポイントの欄。ふつうは関数の名前で、ヒットグループは関数を並べる (<see cref="UnrealShaderRegistrations.EntryFunctions"/>)。</param>
+/// <param name="EntryPoint">
+/// エントリポイントの欄。ふつうは関数の名前で、ヒットグループは関数を並べる (<see cref="UnrealShaderRegistrations.EntryFunctions"/>)。
+/// </param>
 /// <param name="Frequency">ステージ (C++ の <c>SF_Pixel</c> などから <c>SF_</c> を除いたもの)。</param>
 /// <param name="ShaderClass">登録した C++ のクラス。</param>
 /// <param name="Macro">登録に使ったマクロ (<c>IMPLEMENT_GLOBAL_SHADER</c> など)。</param>
@@ -24,39 +24,22 @@ public sealed record UnrealShaderRegistration(
     string Macro,
     string SourceFile);
 
-/// <summary>
-/// C++ のシェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など) を読み書きする。
-/// </summary>
+/// <summary>C++ のシェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など) を読み書きする。</summary>
 /// <remarks>
-/// <para>
-/// <b>登録から、<c>.usf</c> ごとのエントリポイントとステージが分かる。</b>
-/// 設定の <c>units:</c> に書かなくても、エンジンが実際にコンパイルする単位で解析できる。
-/// </para>
-/// <para>
-/// 読むのは次の 3 つの形である (UE 5.5 のエンジンとプラグインで約 1800 件)。
-/// </para>
+/// <c>--unreal-generate</c> でエントリポイントとステージを <see cref="FileName"/> に保存する。
+/// 展開しても取得できないラッパーマクロは名前と件数を報告する。
 /// <code>
 /// IMPLEMENT_GLOBAL_SHADER(FClass, "/Engine/Private/X.usf", "MainCS", SF_Compute);
 /// IMPLEMENT_SHADER_TYPE(, FClass, TEXT("/Engine/Private/X.usf"), TEXT("Main"), SF_Pixel);
 /// IMPLEMENT_MATERIAL_SHADER_TYPE(, FClass, TEXT("/Engine/Private/X.usf"), TEXT("MainVS"), SF_Vertex);
 /// </code>
-/// <para>
-/// これらを包んだ独自のマクロ (<c>IMPLEMENT_SLATE_PIXELSHADER_TYPE</c> など) は読めない。パスがマクロの定義の中にあるためである。
-/// 読めなかったマクロは名前と数を伝える (<see cref="UnrealUniformBufferGeneration.UnreadShaderRegistrations"/>)。
-/// </para>
-/// <para>
-/// 生成 (<c>--unreal-generate</c>) のときに読んで <see cref="FileName"/> に書き出し、解析はそれを読む。
-/// エンジンの C++ は数万ファイルあり、解析のたびに読むと遅いためである。
-/// </para>
 /// </remarks>
 public static partial class UnrealShaderRegistrations
 {
     /// <summary>生成のフォルダーに書き出す一覧のファイルの名前。</summary>
     public const string FileName = "ShaderlynShaderRegistrations.tsv";
 
-    /// <summary>
-    /// C++ のコード (コメントとマクロの定義を除いたもの) から登録を拾う。
-    /// </summary>
+    /// <summary>C++ のコード (コメントとマクロの定義を除いたもの) から登録を拾う。</summary>
     /// <param name="sourceFile">C++ のファイル。</param>
     /// <param name="code">コメントとマクロの定義を除いた中身。</param>
     /// <param name="registrations">拾った登録を足す先。</param>
@@ -161,22 +144,14 @@ public static partial class UnrealShaderRegistrations
         }
     }
 
-    /// <summary>
-    /// 集めた独自のマクロの呼び出しを展開し、中の登録を拾う。拾えた呼び出しは、読めなかった登録の数から引く。
-    /// </summary>
+    /// <summary>集めた独自のマクロの呼び出しを展開し、中の登録を拾う。拾えた呼び出しは、読めなかった登録の数から引く。</summary>
     /// <param name="macros">集めた定義と呼び出し。</param>
     /// <param name="registrations">拾った登録を足す先。</param>
     /// <param name="unread">読めなかった登録のマクロの名前と数。</param>
     /// <remarks>
-    /// <para>
-    /// C のプリプロセッサと同じく、引数は括弧の外のカンマで分け、<c>#引数</c> を文字列にし、<c>##</c> でつなぐ。
-    /// 展開した中にほかの独自のマクロがあれば、それも展開する (4 段まで)。
-    /// </para>
-    /// <para>
-    /// <b>展開した中の <c>typedef</c> から、クラスのテンプレートの引数が分かる。</b>
-    /// <c>typedef TShadowProjectionPS&lt;Quality, UseFadePlane, …&gt; FShadowProjectionPS##Quality##…;</c> の後に
-    /// その名前で登録するので、登録のクラスを <c>TShadowProjectionPS&lt;1,false,…&gt;</c> にする。クラスのマクロを引数ごとに読める。
-    /// </para>
+    /// 引数は括弧の外のカンマで分け、文字列化・連結を処理する。
+    /// ラッパーマクロは最大四段まで展開する。
+    /// 展開後の <c>typedef</c> からテンプレート引数を復元し、クラスのマクロを特殊化ごとに評価できるようにする。
     /// </remarks>
     internal static void ExpandMacros(
         MacroRegistrations macros,
@@ -242,10 +217,8 @@ public static partial class UnrealShaderRegistrations
             : registration;
 
     /// <summary>独自のマクロの呼び出しを 1 つ展開する。</summary>
-    /// <returns>展開した中身。定義が無いか、引数の数が合わなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 同じ名前の定義が複数あれば、呼び出しと同じファイルの定義を使う。無ければ、引数の数が合うもののうちファイルの名前が先のもの。
-    /// </remarks>
+    /// <returns>展開した中身。定義が存在しないか、引数の数が合わなければ <see langword="null"/>。</returns>
+    /// <remarks>同じ名前の定義が複数あれば、呼び出しと同じファイルの定義を使う。無ければ、引数の数が合うもののうちファイルの名前が先のもの。</remarks>
     private static string? Expand(MacroRegistrations macros, string name, string arguments, string file, int depth)
     {
         if (depth > 4 || !macros.Definitions.TryGetValue(name, out ConcurrentBag<(string File, ImmutableArray<string> Parameters, string Body)>? candidates))
@@ -408,8 +381,8 @@ public static partial class UnrealShaderRegistrations
     /// <param name="entryPoint">エントリポイントの欄。</param>
     /// <returns>関数の名前。</returns>
     /// <remarks>
-    /// レイトレーシングのヒットグループは、1 つの登録に関数を並べる
-    /// (<c>"closesthit=MainCHS anyhit=MainAHS intersection=MainIS"</c>)。どれもエントリポイントである。
+    /// レイトレーシングのヒットグループは、1 つの登録に関数を並べる(<c>"closesthit=MainCHS anyhit=MainAHS intersection=MainIS"</c>)。
+    /// どれもエントリポイントである。
     /// </remarks>
     public static ImmutableArray<string> EntryFunctions(string entryPoint)
     {
@@ -503,9 +476,7 @@ public static partial class UnrealShaderRegistrations
         _ => null,
     };
 
-    /// <summary>
-    /// エンジンの C++ が、ステージごとにシェーダーに定義するマクロ (UE 5.5 の <c>ShaderCompiler.cpp</c>)。
-    /// </summary>
+    /// <summary>エンジンの C++ が、ステージごとにシェーダーに定義するマクロ (UE 5.5 の <c>ShaderCompiler.cpp</c>)。</summary>
     /// <remarks>そのステージのものが 1、ほかは 0 である。</remarks>
     public static ImmutableArray<(string Macro, string Frequency)> StageMacros { get; } =
     [

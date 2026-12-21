@@ -8,9 +8,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// ヘッダの中の取り込みを、ヘッダからではなく解析しているシェーダーからの相対で見つけたことを報告する (UN0102)。
-/// </summary>
+/// <summary>ヘッダの中の取り込みを、ヘッダからではなく解析しているシェーダーからの相対で見つけたことを報告する (UN0102)。</summary>
 /// <remarks>
 /// <para>
 /// 取り込みは見つかっているので、解析はそのまま続ける (Unity と同じく、そのファイルを読む)。

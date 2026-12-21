@@ -6,9 +6,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// キーワードの構成が <c>#error</c> に到達することを報告する (UN0103)。
-/// </summary>
+/// <summary>キーワードの構成が <c>#error</c> に到達することを報告する (UN0103)。</summary>
 /// <remarks>
 /// <para>
 /// Unity は <c>multi_compile</c> / <c>shader_feature</c> で宣言したキーワードの構成をすべてコンパイルするので、

@@ -8,9 +8,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// シンボルの宣言から分かる構成の制約の検証。
-/// </summary>
+/// <summary>シンボルの宣言から分かる構成の制約の検証。</summary>
 /// <remarks>
 /// <c>#pragma multi_compile _ _X _Y</c> の <c>_X</c> と <c>_Y</c> は同時に有効にならない。
 /// <c>#pragma multi_compile MODE_A MODE_B</c> はどちらかが必ず有効になる。
@@ -48,12 +46,8 @@ public sealed class SymbolConstraintsTests
         Assert.Equal(Z, XorY.Apply(X.And(Y).Or(Z)));
     }
 
-    /// <summary>
-    /// 制約から決まる部分を省いて短くすることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>#pragma multi_compile _A _B</c> と <c>#pragma multi_compile _C _D</c> は、どちらの行もちょうど 1 つが有効になる。
-    /// </remarks>
+    /// <summary>制約から決まる部分を省いて短くすることを検証する。</summary>
+    /// <remarks> <c>#pragma multi_compile _A _B</c> と <c>#pragma multi_compile _C _D</c> は、どちらの行もちょうど 1 つが有効になる。</remarks>
     [Fact]
     public void 必ずどれか1つが有効になる行の条件を短くする()
     {
@@ -138,6 +132,31 @@ public sealed class SymbolConstraintsTests
         Assert.False(OneOfModes.IsPossible(ModeA.Negate().And(ModeB.Negate())));
         Assert.True(OneOfModes.IsPossible(ModeA.Negate()));
         Assert.False(OneOfModes.IsPossible(ModeA.And(ModeB)));
+    }
+
+    [Fact]
+    public void 否定していないどの値も項のシンボルと組にならなければ成り立たない()
+    {
+        // Unreal の GPUFastFourierTransform.usf の形。MIXED_RADIX == 1 の組は、SCAN_LINE_LENGTH の 2・4 をコンパイルしない。
+        // 16 を否定すると、残る 2・4 はどちらも MIXED_RADIX == 1 と組にならない。
+        // 残る値が 1 つの場合しか照らしておらず、成り立つと見ていた。
+        SymbolConstraints constraints = VariantSpace.ForValues("SCAN", [2, 4, 16])
+            .Union(VariantSpace.ForValues("MIX", [0, 1]))
+            .Union(new VariantSpace(
+                [],
+                [
+                    new VariantGroup([VariantValues.Atom("MIX", 1), VariantValues.Atom("SCAN", 2)], RequiresOne: false),
+                    new VariantGroup([VariantValues.Atom("MIX", 1), VariantValues.Atom("SCAN", 4)], RequiresOne: false),
+                ]))
+            .Constraints;
+        SymbolCondition mixed = SymbolCondition.Symbol(VariantValues.Atom("MIX", 1));
+        SymbolCondition not16 = SymbolCondition.Symbol(VariantValues.Atom("SCAN", 16), isDefined: false);
+
+        Assert.False(constraints.IsPossible(mixed.And(not16)));
+
+        // 組になる値が残れば成り立つ。
+        Assert.True(constraints.IsPossible(mixed));
+        Assert.True(constraints.IsPossible(SymbolCondition.Symbol(VariantValues.Atom("MIX", 0)).And(not16)));
     }
 
     [Fact]

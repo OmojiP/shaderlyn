@@ -6,16 +6,14 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// <c>SubShader</c> に指定したタグがあることを確かめ、値も縛る。
-/// </summary>
+/// <summary><c>SubShader</c> に指定したタグがあることを確かめ、値も縛る。</summary>
 /// <remarks>
 /// <para>
-/// <b>「無いこと」を報告するので、集めてから判定する。</b>
+/// 「無いこと」を報告するので、集めてから判定する。
 /// ノードを 1 つ見るだけでは「どこにも無い」ことは言えない。
 /// </para>
 /// <para>
-/// <b><c>Pass</c> に書かれたタグは数えない。</b>
+/// <c>Pass</c> に書かれたタグは数えない。
 /// <c>Tags</c> は <c>SubShader</c> にも <c>Pass</c> にも書ける。
 /// 間に <c>Pass</c> を挟んで見つけたタグまで数えると、
 /// 「1 つの Pass にだけ書いた」シェーダーを「SubShader に書いてある」と誤って認めることになる。

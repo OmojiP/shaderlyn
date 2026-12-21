@@ -8,15 +8,17 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// C++ のシェーダーのクラス 1 つが、シェーダーに定義するマクロとパーミュテーション。
-/// </summary>
+/// <summary>C++ のシェーダーのクラス 1 つが、シェーダーに定義するマクロとパーミュテーション。</summary>
 /// <param name="Name">クラスの名前。</param>
 /// <param name="Defines">
-/// <c>ModifyCompilationEnvironment</c> の <c>SetDefine</c> で定義するマクロ。値が決まらないもの (条件付き、式) は <see langword="null"/>。
+/// <c>ModifyCompilationEnvironment</c> の <c>SetDefine</c> で定義するマクロ。
+/// 定義するかが決まらないもの (条件付き) は <see langword="null"/>。
+///  必ず定義するが値が決まらないもの (式) は <see cref="UnrealShaderClasses.DefinedWithUnknownValue"/>。
 /// </param>
 /// <param name="Permutations">パーミュテーションの次元のマクロと、とりうる値。値が決まらないものは <see langword="null"/>。</param>
-/// <param name="CompilerFlags">立てるコンパイラのフラグ (<c>CFLAG_InlineRayTracing</c> など)。条件付きのものは <see langword="null"/>。</param>
+/// <param name="CompilerFlags">
+/// 立てるコンパイラのフラグ (<c>CFLAG_InlineRayTracing</c> など)。条件付きのものは <see langword="null"/>。
+/// </param>
 public sealed record UnrealShaderClass(
     string Name,
     ImmutableSortedDictionary<string, string?> Defines,
@@ -43,24 +45,10 @@ public sealed record UnrealShaderClass(
     public bool NeverCompiled { get; init; }
 }
 
-/// <summary>
-/// C++ のシェーダーのクラスから、シェーダーに定義するマクロとパーミュテーションを読む。
-/// </summary>
+/// <summary>Unreal の C++ シェーダークラスから、クラスごとのマクロとパーミュテーションを収集する。</summary>
 /// <remarks>
-/// <para>
-/// <b>エンジンは、クラスごとに違うマクロでシェーダーをコンパイルする。</b>
-/// <c>ModifyCompilationEnvironment</c> の <c>SetDefine</c> と、パーミュテーションの次元 (<c>SHADER_PERMUTATION_BOOL("X")</c> など) である。
-/// これを知らないと、そのクラスでは決して通らない分岐を読み、誤りとして報告してしまう。
-/// </para>
-/// <para>
-/// <b>C++ を実行はしない。書かれたとおりに読める範囲だけを読む。</b>
-/// 継承をたどり、ほかのクラスの <c>ModifyCompilationEnvironment</c> の呼び出しは引数を渡して追う。
-/// <c>if</c> の条件は、定数 (<c>true</c>、数、<c>Lumen::ERayTracingShaderDispatchType::Inline</c> のような列挙の値) と、
-/// それを渡した引数・ローカル変数だけで決まるときに評価する。決まらない条件の中の <c>SetDefine</c> は、値が決まらないものにする。
-/// </para>
-/// <para>
-/// クラスを作るマクロ (<c>IMPLEMENT_LUMEN_COMPUTE_RAYTRACING_SHADER(F)</c> など) は、ほかのファイルで定義されていても展開する。
-/// </para>
+/// 継承と他クラスの <c>ModifyCompilationEnvironment</c> 呼び出しを追い、別ファイルのクラス生成マクロも展開する。
+/// 条件式は定数と値が判明した引数・局所変数だけで決まる場合に評価し、不明な分岐の <c>SetDefine</c> は条件付きの定義とする。
 /// </remarks>
 public static partial class UnrealShaderClasses
 {
@@ -69,6 +57,10 @@ public static partial class UnrealShaderClasses
 
     /// <summary>値が決まらないことを表す欄。</summary>
     private const string UnknownValue = "?";
+
+    /// <summary>定義済みだが値が不明な場合の印。未定義と扱うと #ifndef の既定値が誤って解析される。</summary>
+    /// <remarks># で始め、EvaluateGlobalDefines の対象から外す。</remarks>
+    internal const string DefinedWithUnknownValue = "#?";
 
     /// <summary>呼び出しを追う深さの上限。</summary>
     private const int MaxCallDepth = 16;
@@ -95,7 +87,7 @@ public static partial class UnrealShaderClasses
         /// </summary>
         public ImmutableDictionary<string, string>? PlatformSettings { get; set; }
 
-        /// <summary>マテリアルと使う頂点ファクトリ (<see cref="UnrealVertexFactories.Order"/>)。メッシュに描くマテリアルのシェーダーで、頂点ファクトリを軸にする。</summary>
+        /// <summary>マテリアルと使う頂点ファクトリ (<see cref="UnrealVertexFactories.Order"/>)。メッシュに描くマテリアルのシェーダーで、頂点ファクトリを、構成を切り替えるシンボルにする。</summary>
         public ImmutableArray<UnrealVertexFactory> VertexFactories { get; set; } = [];
 
         /// <summary>
@@ -226,6 +218,33 @@ public static partial class UnrealShaderClasses
                     }
 
                     next = value + 1;
+                }
+            }
+
+            // 名前の無い列挙 (enum { MaxSimultaneousRenderTargets = 8, … };) のメンバーは、整数の定数と同じく名前で引く。
+            // RHIDefinitions.h の MaxSimultaneousRenderTargets は、NaniteShading.cpp の SHADER_PERMUTATION_RANGE_INT("NUM_EXPORTS", 1, MaxSimultaneousRenderTargets) が使う。
+            // 読めないと次元の値が決まらず、組ごとに ShouldCompilePermutation を実行しなかった (PC ではコンパイルされない OPTIMIZE_WRITE_MASK の組まで解析していた)。
+            foreach (Match match in AnonymousEnum().Matches(text))
+            {
+                long? next = 0;
+
+                foreach (string member in Comment().Replace(match.Groups["body"].Value, " ").Split(',').Select(m => m.Trim()).Where(m => m.Length > 0))
+                {
+                    string[] parts = member.Split('=', 2, StringSplitOptions.TrimEntries);
+
+                    if (parts.Length == 2)
+                    {
+                        next = TryParseInteger(parts[1], out long written) ? written : null;
+                    }
+
+                    int? value = next is { } known and >= int.MinValue and <= int.MaxValue ? (int)known : null;
+
+                    if (IsIdentifier(parts[0]))
+                    {
+                        _constants.AddOrUpdate(parts[0], value, (_, old) => old == value ? old : null);
+                    }
+
+                    next = next + 1;
                 }
             }
 
@@ -460,8 +479,8 @@ public static partial class UnrealShaderClasses
     }
 
     /// <summary>
-    /// 登録のクラスの名前から、一覧の鍵を作る。名前空間を除き、テンプレートの引数は空白を詰めて残す
-    /// (<c>::TFoo&lt; A, B &gt;</c> → <c>TFoo&lt;A,B&gt;</c>)。
+    /// 登録のクラスの名前から、一覧の鍵を作る。
+    /// 名前空間を除き、テンプレートの引数は空白を詰めて残す(<c>::TFoo&lt; A, B &gt;</c> → <c>TFoo&lt;A,B&gt;</c>)。
     /// </summary>
     /// <param name="name">クラスの名前。</param>
     /// <returns>鍵。</returns>
@@ -516,7 +535,11 @@ public static partial class UnrealShaderClasses
     /// <summary>
     /// 読む関数の定義 1 つ (<c>ModifyCompilationEnvironment</c>、<c>ShouldCompilePermutation</c>、<c>RemapPermutation</c>)。
     /// </summary>
-    private sealed record ModifyFunction(string Owner, string File, ImmutableArray<string> Parameters, ShaderSyntaxToken[] Body);
+    private sealed record ModifyFunction(string Owner, string File, ImmutableArray<string> Parameters, ShaderSyntaxToken[] Body)
+    {
+        /// <summary>クラスの外で <c>static</c> を付けた関数か。書いたファイルの中からしか呼べない。</summary>
+        public bool IsFileLocal { get; init; }
+    }
 
     /// <summary>値。決まらなければ <see cref="Unknown"/>。</summary>
     private readonly record struct Value(ValueKind Kind, long Number, string? Text)
@@ -586,10 +609,7 @@ public static partial class UnrealShaderClasses
         /// <summary><c>GlobalBeginCompileShader</c> を入れておく所有者の名前。</summary>
         private const string GlobalOwner = "$Global";
 
-        /// <summary>
-        /// <c>bool</c> を返す関数 (クラスの static 関数と、クラスの外の関数)。鍵は <c>所有者::名前</c> (クラスの外は <c>$Free::名前</c>)。
-        /// <c>ShouldCompilePermutation</c> が呼ぶ <c>IsSupported(Parameters.Platform)</c> のような関数を実行するのに使う。
-        /// </summary>
+        /// <summary><c>ShouldCompilePermutation</c> から評価する真偽値・整数の関数。キーは <c>所有者::名前</c>、自由関数は <c>$Free::名前</c>。</summary>
         private readonly ConcurrentDictionary<string, ConcurrentBag<ModifyFunction>> _boolFunctions = new(StringComparer.Ordinal);
 
         /// <summary>クラスの外の関数の所有者の名前。</summary>
@@ -606,7 +626,7 @@ public static partial class UnrealShaderClasses
 
         /// <summary>
         /// マテリアルと使う頂点ファクトリ。この順の番号が <see cref="UnrealVertexFactories.Macro"/> の値である。
-        /// メッシュに描くマテリアルのシェーダーでは、頂点ファクトリをパーミュテーションと同じく軸にする (<see cref="IsMeshMaterialShader"/>)。
+        /// メッシュに描くマテリアルのシェーダーでは、頂点ファクトリをパーミュテーションと同じく、構成を切り替えるシンボルにする (<see cref="IsMeshMaterialShader"/>)。
         /// </summary>
         public ImmutableArray<UnrealVertexFactory> VertexFactories
         {
@@ -670,22 +690,34 @@ public static partial class UnrealShaderClasses
         /// </summary>
         /// <param name="factory">頂点ファクトリ。</param>
         /// <returns>マクロの名前から値。</returns>
-        /// <remarks>
-        /// エンジンは、頂点ファクトリごとにこれを実行してからシェーダーをコンパイルする。シェーダーはこのマクロで頂点ファクトリごとのコードを書き分ける。
-        /// </remarks>
+        /// <remarks>エンジンは、頂点ファクトリごとにこれを実行してからシェーダーをコンパイルする。シェーダーはこのマクロで頂点ファクトリごとのコードを書き分ける。</remarks>
         public ImmutableSortedDictionary<string, string> EvaluateVertexFactoryDefines(UnrealVertexFactory factory)
         {
             string owner = VertexFactoryOwner(factory.Name);
             Environment environment = new();
 
+            // Parameters.VertexFactoryType は、その頂点ファクトリにする。決めないと、LocalVertexFactory.cpp の
+            // VF_SUPPORTS_PRIMITIVE_SCENE_DATA (VertexFactoryType->SupportsPrimitiveIdStream() && UseGPUScene(...)) の値が決まらず、
+            // シェーダーが 0 として読み、レイトレーシングのヒットシェーダーの #error "HGS requires GPU Scene support" に到達していた。
+            int index = _vertexFactories.IndexOf(factory);
+            Dictionary<string, long>? vector = index >= 0 ? new(StringComparer.Ordinal) { [VertexFactoryDimension] = index } : null;
+
+            // スキンメッシュの頂点ファクトリは、骨の影響数をテンプレートの実引数で受け取る (TGPUSkinVertexFactory<UnlimitedBoneInfluence>)。
+            // 登録 (IMPLEMENT_GPUSKINNING_VERTEX_FACTORY_TYPE) は、その型の名前を クラス名 + Default / Unlimited にする。
+            // 実引数を決めないと、GPUSKIN_UNLIMITED_BONE_INFLUENCE (BoneInfluenceType == UnlimitedBoneInfluence ? 1 : 0) の値が決まらず、生成物に書かなかった。
+            Dictionary<string, ShaderSyntaxToken[]> bindings = owner != factory.Name && FindClass(owner, preferredFile: null) is { TemplateParameters.IsEmpty: false } template
+                ? TemplateBindings(template, $"{owner}<{factory.Name[owner.Length..]}BoneInfluence>")
+                : new(StringComparer.Ordinal);
+
             if ((_functions.TryGetValue(owner, out ConcurrentBag<ModifyFunction>? found) || _functions.TryGetValue(factory.Name, out found))
                 && found.FirstOrDefault(f => f.Parameters.Length == 2) is { } modify)
             {
-                Execute(modify, new ClassDeclaration(owner, modify.File, ["FVertexFactory"]), new(StringComparer.Ordinal), environment, certain: true, depth: 0, vector: null);
+                Execute(modify, new ClassDeclaration(owner, modify.File, ["FVertexFactory"]), bindings, environment, certain: true, depth: 0, vector);
             }
 
+            // 値の決まらないもの (必ず定義するものも) は書かない。ヘッダに書く値が無い。
             return environment.Defines
-                .Where(p => p.Value is not null)
+                .Where(p => p.Value is not null and not DefinedWithUnknownValue)
                 .ToImmutableSortedDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal);
         }
 
@@ -760,9 +792,7 @@ public static partial class UnrealShaderClasses
             return false;
         }
 
-        /// <summary>
-        /// メッシュに描くマテリアルのシェーダー (<c>FMeshMaterialShader</c> の派生) かを判定する。頂点ファクトリごとにコンパイルされる。
-        /// </summary>
+        /// <summary>メッシュに描くマテリアルのシェーダー (<c>FMeshMaterialShader</c> の派生) かを判定する。頂点ファクトリごとにコンパイルされる。</summary>
         private bool IsMeshMaterialShader(ClassDeclaration declaration, int depth = 0)
         {
             if (depth > MaxCallDepth)
@@ -880,22 +910,51 @@ public static partial class UnrealShaderClasses
                 {
                     ReadFunction(path, tokens, match, i, GlobalOwner, _global);
                 }
-                else if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && i >= 1 && tokens[i - 1].Text == "bool"
+                else if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken && i >= 1 && IsValueReturnType(tokens[i - 1].Text)
                          && i + 1 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)
                 {
                     // 名前ごとに引けるよう、所有者と名前を鍵にする。
                     ConcurrentDictionary<string, ConcurrentBag<ModifyFunction>> byOwner = new(StringComparer.Ordinal);
                     ReadFunction(path, tokens, match, i, owner ?? FreeOwner, byOwner);
+                    bool fileLocal = owner is null && IsStaticDeclaration(tokens, i - 1);
 
                     foreach ((string functionOwner, ConcurrentBag<ModifyFunction> functions) in byOwner)
                     {
                         foreach (ModifyFunction function in functions)
                         {
-                            _boolFunctions.GetOrAdd(functionOwner + "::" + word, _ => []).Add(function);
+                            _boolFunctions.GetOrAdd(functionOwner + "::" + word, _ => []).Add(function with { IsFileLocal = fileLocal });
                         }
                     }
                 }
             }
+        }
+
+        /// <summary>実行して値を使用する関数の、戻り値の型かを判定する (<see cref="_boolFunctions"/>)。</summary>
+        /// <param name="type">戻り値の型の名前。</param>
+        /// <returns><c>bool</c> か整数の型の場合は <see langword="true"/>。</returns>
+        private static bool IsValueReturnType(string type)
+            => type is "bool" or "int" or "int8" or "int16" or "int32" or "int64" or "uint8" or "uint16" or "uint32" or "uint64";
+
+        /// <summary>戻り値の型 (<paramref name="type"/> の位置) の前に、同じ宣言の <c>static</c> があるかを判定する。</summary>
+        /// <param name="tokens">ファイルのトークン。</param>
+        /// <param name="type">戻り値の型のトークンの位置。</param>
+        /// <returns>あれば <see langword="true"/>。</returns>
+        private static bool IsStaticDeclaration(ShaderSyntaxToken[] tokens, int type)
+        {
+            for (int k = type - 1; k >= 0 && k >= type - 3; k--)
+            {
+                if (tokens[k].Kind is not ShaderSyntaxKind.IdentifierToken)
+                {
+                    return false;
+                }
+
+                if (tokens[k].Text == "static")
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary><c>class</c> の宣言を読む。次元なら次元として覚える。</summary>
@@ -1074,7 +1133,7 @@ public static partial class UnrealShaderClasses
                 return;
             }
 
-            string? owner = at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken ? tokens[at - 2].Text : enclosing;
+            string? owner = at >= 2 && tokens[at - 1].Kind == ShaderSyntaxKind.ColonColonToken ? QualifierName(tokens, at - 2) : enclosing;
 
             if (owner is null)
             {
@@ -1083,6 +1142,49 @@ public static partial class UnrealShaderClasses
 
             ImmutableArray<string> names = [.. parameters.Select(ParameterName)];
             into.GetOrAdd(owner, _ => []).Add(new ModifyFunction(owner, path, names, tokens[(body + 1)..match[body]]));
+        }
+
+        /// <summary>
+        /// <c>X::F</c> の <c>X</c> の名前を取る。テンプレートのクラスの関数 (<c>TGPUSkinVertexFactory&lt;BoneInfluenceType&gt;::F</c>) は、
+        /// テンプレートの引数を除いたクラスの名前にする。
+        /// </summary>
+        /// <param name="tokens">トークン。</param>
+        /// <param name="last"><c>::</c> の直前のトークンの位置。</param>
+        /// <returns>名前。取れなければ <see langword="null"/>。</returns>
+        /// <remarks>
+        /// 以前は <c>&gt;</c> を名前として覚え、スキンメッシュの頂点ファクトリの <c>ModifyCompilationEnvironment</c> を実行していなかった
+        /// (<c>GPU_SKINNED_MESH_FACTORY</c> などを生成物に書いていなかった)。
+        /// </remarks>
+        private static string? QualifierName(ShaderSyntaxToken[] tokens, int last)
+        {
+            if (tokens[last].Kind == ShaderSyntaxKind.IdentifierToken)
+            {
+                return tokens[last].Text;
+            }
+
+            if (tokens[last].Kind != ShaderSyntaxKind.GreaterThanToken)
+            {
+                return null;
+            }
+
+            int depth = 0;
+
+            for (int i = last; i >= 1; i--)
+            {
+                depth += tokens[i].Kind switch
+                {
+                    ShaderSyntaxKind.GreaterThanToken => 1,
+                    ShaderSyntaxKind.LessThanToken => -1,
+                    _ => 0,
+                };
+
+                if (depth == 0)
+                {
+                    return tokens[i - 1].Kind == ShaderSyntaxKind.IdentifierToken ? tokens[i - 1].Text : null;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>引数の宣言から名前を取る (<c>const FFoo&amp; Parameters = X</c> → <c>Parameters</c>)。</summary>
@@ -1116,10 +1218,10 @@ public static partial class UnrealShaderClasses
         /// <returns>求めたもの。クラスが見つからなければ <see langword="null"/>。</returns>
         /// <remarks>
         /// <para>
-        /// <b>パーミュテーションの値の組ごとに、エンジンと同じ関数を実行する。</b>
+        /// パーミュテーションの値の組ごとに、エンジンと同じ関数を実行する。
         /// <c>ShouldCompilePermutation</c> が <see langword="false"/> を返す組 (<c>RemapPermutation</c> で書き換わる組を含む) はコンパイルされない。
         /// 残った組ごとに <c>ModifyCompilationEnvironment</c> を実行して、定義とフラグを求める。
-        /// 組ごとに値の変わる定義は構成の軸にし、同時には現れない値の組は、同時には有効にならない組として書き出す
+        /// 組ごとに値の変わる定義は構成を切り替えるシンボルにし、同時には現れない値の組は、同時には有効にならない組として書き出す
         /// (<see cref="UnrealShaderClass.Exclusions"/>)。
         /// </para>
         /// <para>
@@ -1138,7 +1240,7 @@ public static partial class UnrealShaderClasses
                 };
             }
 
-            // パーミュテーションを軸にしない解析では、頂点ファクトリを 1 つに決めて読む。
+            // パーミュテーションを、構成を切り替えるシンボルにしない解析では、頂点ファクトリを 1 つに決めて読む。
             // そのクラスが LocalVertexFactory とコンパイルされないなら、コンパイルされるものの最初を使う
             // (髪の頂点ファクトリとだけコンパイルされる HairStrandsMaterialVS.usf を、静的メッシュの頂点ファクトリで読まない)。
             if (evaluated is not null
@@ -1159,11 +1261,11 @@ public static partial class UnrealShaderClasses
         /// <summary>クラスのマクロとパーミュテーションを求める (<see cref="Evaluate(string)"/>)。</summary>
         /// <param name="key">クラスの鍵。</param>
         /// <param name="vertexFactoryAxis">
-        /// 頂点ファクトリの軸を、組ごとには評価せず、すべての値で足すか。
+        /// 頂点ファクトリを切り替えるシンボルを、組ごとには評価せず、すべての値で足すか。
         /// メッシュに描くマテリアルのシェーダーで、<c>ShouldCompilePermutation</c> が頂点ファクトリを見ないときである。
         /// 組ごとに評価すると、頂点ファクトリの数だけ実行することになる。
         /// </param>
-        /// <param name="vertexFactoryValues">頂点ファクトリの軸をすべての値で足すときの、使える頂点ファクトリの番号。</param>
+        /// <param name="vertexFactoryValues">頂点ファクトリを切り替えるシンボルをすべての値で足すときの、使える頂点ファクトリの番号。</param>
         /// <returns>求めたもの。クラスが見つからなければ <see langword="null"/>。</returns>
         private UnrealShaderClass? EvaluateWithoutVertexFactories(string key, out bool vertexFactoryAxis, out ImmutableArray<int> vertexFactoryValues)
         {
@@ -1187,7 +1289,7 @@ public static partial class UnrealShaderClasses
 
             SortedDictionary<string, ImmutableArray<int>?> permutations = new(StringComparer.Ordinal);
 
-            // 頂点ファクトリも軸にする。ShouldCompilePermutation が頂点ファクトリを見るなら、組ごとに、使える頂点ファクトリを決める。
+            // 頂点ファクトリも、構成を切り替えるシンボルにする。ShouldCompilePermutation が頂点ファクトリを見るなら、組ごとに、使える頂点ファクトリを決める。
             // 見ないなら、どの頂点ファクトリともコンパイルされるので、組ごとには評価せずに足す。
             if (!_vertexFactories.IsEmpty && IsMeshMaterialShader(declaration))
             {
@@ -1244,7 +1346,10 @@ public static partial class UnrealShaderClasses
                 key,
                 environment.Defines.ToImmutableSortedDictionary(StringComparer.Ordinal),
                 permutations.ToImmutableSortedDictionary(StringComparer.Ordinal),
-                environment.Flags.ToImmutableSortedDictionary(StringComparer.Ordinal));
+                environment.Flags.ToImmutableSortedDictionary(StringComparer.Ordinal))
+            {
+                Exclusions = [.. ComparisonExclusions([environment])],
+            };
         }
 
         /// <summary>テンプレートのクラスの仮引数に、鍵に書かれた実引数を結び付ける。</summary>
@@ -1344,7 +1449,7 @@ public static partial class UnrealShaderClasses
             SortedDictionary<string, ImmutableArray<int>?> permutations = new(StringComparer.Ordinal);
             SortedDictionary<string, ImmutableArray<int>> varying = new(StringComparer.Ordinal);
 
-            // 組ごとの値。構成の軸になるもの (パーミュテーションと、組で値の変わる定義とフラグ) を、同時に現れるかを見るのに使う。
+            // 組ごとの値。構成を切り替えるシンボルになるもの (パーミュテーションと、組で値の変わる定義とフラグ) を、同時に現れるかを見るのに使う。
             List<Dictionary<string, long>> rows = [.. results.Select(_ => new Dictionary<string, long>(StringComparer.Ordinal))];
 
             foreach ((string dimension, string macro, _) in axes)
@@ -1390,19 +1495,17 @@ public static partial class UnrealShaderClasses
                 flags.ToImmutableSortedDictionary(StringComparer.Ordinal))
             {
                 Varying = varying.ToImmutableSortedDictionary(StringComparer.Ordinal),
-                Exclusions = [.. exclusions],
+                Exclusions = [.. exclusions, .. ComparisonExclusions([.. results.Select(r => r.Environment)])],
             };
 
             static string Atom(string name, long value) => name + "==" + value.ToString(CultureInfo.InvariantCulture);
         }
 
-        /// <summary>
-        /// 組ごとの定義 (またはフラグ) を、どの組でも同じ値のもの、組で整数の値が変わるもの、決まらないものに分ける。
-        /// </summary>
+        /// <summary>組ごとの定義 (またはフラグ) を、どの組でも同じ値のもの、組で整数の値が変わるもの、決まらないものに分ける。</summary>
         /// <param name="perVector">組ごとの定義。</param>
         /// <param name="absent">その組で定義しなかったときの値 (条件式では 0 と読まれる)。</param>
         /// <param name="varying">組で整数の値が変わる名前と値を足す先。</param>
-        /// <param name="rows">組ごとの、構成の軸の値を足す先。</param>
+        /// <param name="rows">組ごとの、構成を切り替えるシンボルの値を足す先。</param>
         /// <returns>どの組でも同じ値のものと、決まらないもの (<see langword="null"/>)。</returns>
         private static SortedDictionary<string, string?> Collapse(
             List<SortedDictionary<string, string?>> perVector,
@@ -1449,9 +1552,7 @@ public static partial class UnrealShaderClasses
                 ? found.OrderBy(d => d.File == preferredFile ? 0 : 1).ThenBy(d => d.File, StringComparer.Ordinal).First()
                 : null;
 
-        /// <summary>
-        /// エンジンが呼ぶ関数を探す。クラスに無ければ、基底のクラスのものを使う (C++ の名前の探し方)。
-        /// </summary>
+        /// <summary>エンジンが呼ぶ関数を探す。クラスに無ければ、基底のクラスのものを使う (C++ の名前の探し方)。</summary>
         /// <param name="declaration">クラス。</param>
         /// <param name="functions">探す関数の種類。</param>
         /// <param name="parameterCount">エンジンが渡す引数の数 (<c>ModifyCompilationEnvironment</c> は 2、<c>ShouldCompilePermutation</c> は 1)。</param>
@@ -1584,9 +1685,7 @@ public static partial class UnrealShaderClasses
             /// <summary>値の組を指す名前 (<c>FPermutationDomain PermutationVector(…)</c> の <c>PermutationVector</c>)。</summary>
             public HashSet<string> VectorNames { get; } = new(StringComparer.Ordinal);
 
-            /// <summary>
-            /// いま実行している、通るかどうか決まらない分岐 (条件の決まらない if の分岐、ループの本体) の入れ子の深さ。
-            /// </summary>
+            /// <summary>いま実行している、通るかどうか決まらない分岐 (条件の決まらない if の分岐、ループの本体) の入れ子の深さ。</summary>
             /// <remarks>
             /// 0 なら、ここに届いた道ではどの文も実行されている。<c>if (決まらない) { return false; }</c> のあとは「必ずは通らない」が、
             /// 届いた道では、そのあとのローカル変数への代入は必ず行われているので、値を使える
@@ -1607,9 +1706,7 @@ public static partial class UnrealShaderClasses
             /// <summary>決まらない分岐の中の <c>return</c> の値 (通るかもしれない <c>return</c>)。</summary>
             public List<Value> PossibleReturns { get; } = [];
 
-            /// <summary>
-            /// 関数の戻り値。必ず通る <c>return</c> と、通るかもしれない <c>return</c> の値がどれも同じならその値、違えば決まらない値。
-            /// </summary>
+            /// <summary>関数の戻り値。必ず通る <c>return</c> と、通るかもしれない <c>return</c> の値がどれも同じならその値、違えば決まらない値。</summary>
             /// <remarks>
             /// <c>if (決まらない) { return false; } return false;</c> は false である (Substrate.cpp の FSubstrateClosureTilePassCS)。
             /// <c>if (決まらない) { return true; } return false;</c> は決まらない (PostProcessMaterial.cpp の FPostProcessMaterialPS)。
@@ -1724,10 +1821,44 @@ public static partial class UnrealShaderClasses
                 {
                     int bodyStart = token.Text == "do" ? i + 1 : (i + 1 < end && body[i + 1].Kind == ShaderSyntaxKind.OpenParenToken ? SkipParens(body, i + 1) : i + 1);
                     int bodyEnd = StatementEnd(body, match, bodyStart, end);
-                    bool ignored = false;
                     context.UndecidedBranches++;
-                    ExecuteRange(body, match, bodyStart, bodyEnd, context, certain: false, ref ignored);
+
+                    // switch は case ごとに、通るかどうか決まらない並びとして実行する。
+                    // 1 つの並びとして実行すると、最初の case の return で抜け、ほかの case の return を戻り値の候補に入れない。
+                    // PathTracing.cpp の NeedsAnyHitShader(EBlendMode) を、最初の case の false と決め、
+                    // AnyHit の TPathTracingMaterial がどの頂点ファクトリともコンパイルされないことにしていた。
+                    List<(int Start, int End, string? Label)> sections = token.Text == "switch" ? SwitchSections(body, match, bodyStart, bodyEnd) : [(bodyStart, bodyEnd, null)];
+
+                    // シェーダープラットフォームで分ける switch (case SP_METAL: …) で、解析するプラットフォームの case が無ければ、default だけを実行する
+                    // (RuntimeVirtualTextureRender.cpp の UseEtcProfile)。
+                    if (token.Text == "switch"
+                        && sections.Any(section => section.Label is not null)
+                        && sections.All(section => section.Label is null || (section.Label.StartsWith("SP_", StringComparison.Ordinal) && section.Label != AnalyzedShaderPlatform)))
+                    {
+                        context.UndecidedBranches--;
+
+                        foreach ((int sectionStart, int sectionEnd, _) in sections.Where(section => section.Label is null))
+                        {
+                            ExecuteRange(body, match, sectionStart, sectionEnd, context, certain, ref returned);
+                        }
+
+                        i = bodyEnd;
+                        continue;
+                    }
+
+                    foreach ((int sectionStart, int sectionEnd, _) in sections)
+                    {
+                        bool ignored = false;
+                        ExecuteRange(body, match, sectionStart, sectionEnd, context, certain: false, ref ignored);
+                    }
+
                     context.UndecidedBranches--;
+
+                    // 中の return で戻るかもしれないので、そのあとの文は必ずは通らない (if と同じ)。
+                    if (ContainsReturn(body, bodyStart, bodyEnd))
+                    {
+                        certain = false;
+                    }
 
                     // do { } while (…); の while の部分を飛ばす。
                     i = token.Text == "do" ? StatementEnd(body, match, bodyEnd, end) : bodyEnd;
@@ -1763,6 +1894,68 @@ public static partial class UnrealShaderClasses
                 ExecuteStatement(body[i..statementEnd], context, certain);
                 i = statementEnd;
             }
+        }
+
+        /// <summary><c>switch</c> の本体を、<c>case</c> と <c>default</c> のラベルごとの並びに分ける。</summary>
+        /// <param name="body">関数の本体のトークン。</param>
+        /// <param name="match">対応する括弧の位置。</param>
+        /// <param name="start">本体 (波括弧) の始まり。</param>
+        /// <param name="end">本体の終わり (含まない)。</param>
+        /// <returns>
+        /// ラベルの後ろから次のラベルまでの並びと、そのラベル (<c>case</c> の値のテキスト。<c>default</c> は <see langword="null"/>)。
+        /// 分けられなければ本体全体 (ラベルは <see langword="null"/>)。
+        /// </returns>
+        private static List<(int Start, int End, string? Label)> SwitchSections(ShaderSyntaxToken[] body, int[] match, int start, int end)
+        {
+            // 本体の波括弧の中の、case と default のラベルの後ろから、次のラベルまで。
+            if (start >= end || body[start].Kind != ShaderSyntaxKind.OpenBraceToken || match[start] < 0)
+            {
+                return [(start, end, null)];
+            }
+
+            int close = match[start];
+            List<(int Start, int End, string? Label)> sections = [];
+            int? sectionStart = null;
+            string? sectionLabel = null;
+            int depth = 0;
+
+            for (int k = start + 1; k < close; k++)
+            {
+                depth += body[k].Kind switch
+                {
+                    ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.OpenParenToken => 1,
+                    ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.CloseParenToken => -1,
+                    _ => 0,
+                };
+
+                if (depth != 0 || body[k].Text is not ("case" or "default"))
+                {
+                    continue;
+                }
+
+                int colon = k + 1;
+
+                while (colon < close && body[colon].Kind != ShaderSyntaxKind.ColonToken)
+                {
+                    colon++;
+                }
+
+                if (sectionStart is { } previous)
+                {
+                    sections.Add((previous, k, sectionLabel));
+                }
+
+                sectionLabel = body[k].Text == "default" ? null : string.Concat(body[(k + 1)..colon].Select(t => t.Text));
+                sectionStart = colon + 1;
+                k = colon;
+            }
+
+            if (sectionStart is { } last)
+            {
+                sections.Add((last, close, sectionLabel));
+            }
+
+            return sections.Count > 0 ? sections : [(start, end, null)];
         }
 
         /// <summary>範囲の中に、この関数から戻る <c>return</c> があるか (入れ子の分岐の中も含む)。</summary>
@@ -1845,6 +2038,144 @@ public static partial class UnrealShaderClasses
             return i >= 0 && body[i].Kind == ShaderSyntaxKind.CloseBracketToken;
         }
 
+        /// <summary>値が決まらない定義の値が、式と定数を比べた結果なら、比べた式と定数を覚える (<see cref="Environment.Comparisons"/>)。</summary>
+        /// <param name="name">定義の名前。</param>
+        /// <param name="value">評価した値。</param>
+        /// <param name="expression">値の式。</param>
+        /// <param name="context">実行の文脈。</param>
+        /// <param name="certain">必ず実行される文か。</param>
+        private void NoteComparison(string name, Value value, ShaderSyntaxToken[] expression, Context context, bool certain)
+        {
+            context.Environment.Comparisons.Remove(name);
+
+            if (certain && value.AsDefine is null && FindComparison(Substitute(expression, context.Bindings, 0), context) is { } comparison)
+            {
+                context.Environment.Comparisons[name] = comparison;
+            }
+        }
+
+        /// <summary>
+        /// 式が「式と定数を比べ、等しければ 0 でない数、違えば 0」(<c>Mode == EMode::A ? 1u : 0u</c>、<c>Mode == EMode::A</c>) なら、比べた式と定数を返す。
+        /// </summary>
+        /// <param name="tokens">式 (ローカル変数を置き換えたもの)。</param>
+        /// <param name="context">実行の文脈。</param>
+        /// <returns>比べた式と定数のテキスト。その形でなければ <see langword="null"/>。</returns>
+        /// <remarks>定数は、数か、<c>::</c> で修飾した名前 (列挙の値) に限る。違う名前の列挙の値は、違う値とみなす。</remarks>
+        private (string Subject, string Constant)? FindComparison(ShaderSyntaxToken[] tokens, Context context)
+        {
+            tokens = StripParens(tokens);
+
+            if (TopLevelIndex(tokens, ShaderSyntaxKind.QuestionToken) is int question and > 0)
+            {
+                int colon = TopLevelIndex(tokens[(question + 1)..], ShaderSyntaxKind.ColonToken) is int c and >= 0 ? question + 1 + c : -1;
+
+                if (colon < 0
+                    || Evaluate(tokens[(question + 1)..colon], context, 0) is not { Kind: ValueKind.Number, Number: not 0 }
+                    || Evaluate(tokens[(colon + 1)..], context, 0) is not { Kind: ValueKind.Number, Number: 0 })
+                {
+                    return null;
+                }
+
+                tokens = StripParens(tokens[..question]);
+            }
+
+            if (TopLevelIndex(tokens, ShaderSyntaxKind.EqualsEqualsToken) is not int equals || equals <= 0 || equals >= tokens.Length - 1)
+            {
+                return null;
+            }
+
+            ShaderSyntaxToken[] left = StripParens(tokens[..equals]);
+            ShaderSyntaxToken[] right = StripParens(tokens[(equals + 1)..]);
+
+            return IsConstant(right) && !IsConstant(left) ? (Text(left), Text(right))
+                : IsConstant(left) && !IsConstant(right) ? (Text(right), Text(left))
+                : null;
+
+            static bool IsConstant(ShaderSyntaxToken[] side)
+                => side is [{ Kind: ShaderSyntaxKind.NumericLiteralToken }]
+                   || (side.Length >= 3 && side.Any(t => t.Kind == ShaderSyntaxKind.ColonColonToken)
+                       && side.All(t => t.Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.ColonColonToken));
+
+            static string Text(ShaderSyntaxToken[] side) => string.Join(" ", side.Select(t => t.Text));
+        }
+
+        /// <summary>式を囲む括弧を外す。</summary>
+        private static ShaderSyntaxToken[] StripParens(ShaderSyntaxToken[] tokens)
+        {
+            while (tokens.Length >= 2 && tokens[0].Kind == ShaderSyntaxKind.OpenParenToken && SkipParens(tokens, 0) == tokens.Length)
+            {
+                tokens = tokens[1..^1];
+            }
+
+            return tokens;
+        }
+
+        /// <summary>括弧の外にある最初のトークンの位置。無ければ <see langword="null"/>。</summary>
+        private static int? TopLevelIndex(ShaderSyntaxToken[] tokens, ShaderSyntaxKind kind)
+        {
+            int depth = 0;
+
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                depth += tokens[i].Kind switch
+                {
+                    ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.OpenBracketToken => 1,
+                    ShaderSyntaxKind.CloseParenToken or ShaderSyntaxKind.CloseBracketToken => -1,
+                    _ => 0,
+                };
+
+                if (depth == 0 && tokens[i].Kind == kind)
+                {
+                    return i;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>同じ式を別の定数と比べた、値の決まらない定義どうしを、同時には有効にならない組として求める (<see cref="Environment.Comparisons"/>)。</summary>
+        /// <param name="environments">組ごとの定義 (組ごとに評価しなければ 1 つ)。</param>
+        /// <returns>どの組でも同時に 0 でない値にならない、定義の名前の組。</returns>
+        /// <remarks>
+        /// 同じ式の異なる比較結果を独立のマクロとすると、実在しない構成を作る。
+        /// 各組で排他が記録されているか、どちらかの定義が 0 の場合だけ、その制約を残す。
+        /// </remarks>
+        private static List<KeyValuePair<string, string>> ComparisonExclusions(IReadOnlyList<Environment> environments)
+        {
+            SortedSet<(string, string)> candidates = [];
+
+            foreach (Environment environment in environments)
+            {
+                foreach ((string left, (string leftSubject, string leftConstant)) in environment.Comparisons)
+                {
+                    foreach ((string right, (string rightSubject, string rightConstant)) in environment.Comparisons)
+                    {
+                        if (string.CompareOrdinal(left, right) < 0 && leftSubject == rightSubject && leftConstant != rightConstant)
+                        {
+                            candidates.Add((left, right));
+                        }
+                    }
+                }
+            }
+
+            return
+            [
+                .. candidates
+                    .Where(pair => environments.All(environment => Excludes(environment, pair.Item1, pair.Item2)))
+                    .Select(pair => new KeyValuePair<string, string>(pair.Item1, pair.Item2)),
+            ];
+
+            static bool Excludes(Environment environment, string left, string right)
+                => (environment.Comparisons.TryGetValue(left, out (string Subject, string Constant) a)
+                    && environment.Comparisons.TryGetValue(right, out (string Subject, string Constant) b)
+                    && a.Subject == b.Subject && a.Constant != b.Constant)
+                   || IsZero(environment, left)
+                   || IsZero(environment, right);
+
+            static bool IsZero(Environment environment, string name)
+                => !environment.Defines.TryGetValue(name, out string? value) || value == "0";
+        }
+
         /// <summary>式の文を実行する (定義、フラグ、呼び出し、ローカル変数、値の組の書き換え)。</summary>
         private void ExecuteStatement(ShaderSyntaxToken[] statement, Context context, bool certain)
         {
@@ -1877,6 +2208,23 @@ public static partial class UnrealShaderClasses
                             }
                         }
 
+                        // 基底クラスの RemapPermutation が返す各次元の値を反映し、変更前の組をコンパイル対象に含めない。
+                        else if (context.Vector is { } whole && IsPermutationDomain(dimension))
+                        {
+                            if (certain && assigned is { Kind: ValueKind.Vector, Text: { } remapped })
+                            {
+                                foreach (string pair in remapped.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                                {
+                                    int separator = pair.LastIndexOf('=');
+                                    whole[pair[..separator]] = long.Parse(pair[(separator + 1)..], CultureInfo.InvariantCulture);
+                                }
+                            }
+                            else
+                            {
+                                context.State.VectorUnknown = true;
+                            }
+                        }
+
                         i = setClose - 1;
                         continue;
                     }
@@ -1893,7 +2241,8 @@ public static partial class UnrealShaderClasses
                 if (text == "SetDefine" && arguments.Count == 2 && DefineName(arguments[0]) is { } name)
                 {
                     Value value = Evaluate(arguments[1], context, 0);
-                    context.Environment.Set(context.Environment.Defines, name, certain ? value.AsDefine : null);
+                    context.Environment.Set(context.Environment.Defines, name, certain ? value.AsDefine ?? DefinedWithUnknownValue : null);
+                    NoteComparison(name, value, arguments[1], context, certain);
                     i = close - 1;
                 }
 
@@ -1903,7 +2252,8 @@ public static partial class UnrealShaderClasses
                     if (!context.Environment.Defines.ContainsKey(unsetName))
                     {
                         Value value = Evaluate(arguments[1], context, 0);
-                        context.Environment.Set(context.Environment.Defines, unsetName, certain ? value.AsDefine : null);
+                        context.Environment.Set(context.Environment.Defines, unsetName, certain ? value.AsDefine ?? DefinedWithUnknownValue : null);
+                        NoteComparison(unsetName, value, arguments[1], context, certain);
                     }
 
                     i = close - 1;
@@ -1911,7 +2261,8 @@ public static partial class UnrealShaderClasses
                 else if (text == "SET_SHADER_DEFINE" && arguments.Count == 3 && arguments[1] is [{ Kind: ShaderSyntaxKind.IdentifierToken } macro])
                 {
                     Value value = Evaluate(arguments[2], context, 0);
-                    context.Environment.Set(context.Environment.Defines, macro.Text, certain ? value.AsDefine : null);
+                    context.Environment.Set(context.Environment.Defines, macro.Text, certain ? value.AsDefine ?? DefinedWithUnknownValue : null);
+                    NoteComparison(macro.Text, value, arguments[2], context, certain);
                     i = close - 1;
                 }
                 else if (text == "Add" && i >= 2 && statement[i - 2].Text == "CompilerFlags"
@@ -1988,9 +2339,7 @@ public static partial class UnrealShaderClasses
             }
         }
 
-        /// <summary>
-        /// <c>FShaderPlatformCachedIniValue&lt;T&gt; Name(TEXT("r.X"))</c> の宣言を読む。
-        /// </summary>
+        /// <summary><c>FShaderPlatformCachedIniValue&lt;T&gt; Name(TEXT("r.X"))</c> の宣言を読む。</summary>
         /// <param name="statement">文。</param>
         /// <returns>変数の名前と、コンソール変数の名前の引数 (<c>TEXT("r.X")</c>)。宣言でなければ <see langword="null"/>。</returns>
         private static (string Name, ShaderSyntaxToken[] Argument)? ReadCachedIniValue(ShaderSyntaxToken[] statement)
@@ -2026,11 +2375,14 @@ public static partial class UnrealShaderClasses
                 return;
             }
 
-            Execute(found.Function, found.Class, found.Bindings, context.Environment, certain, context.Depth + 1, context.Vector);
+            Execute(found.Function, found.Class, found.Bindings, context.Environment, certain, context.Depth + 1, context.Vector, found.VectorNames);
         }
 
         /// <summary>呼び出しの相手を探し、引数を結び付ける。</summary>
-        private (ModifyFunction Function, ClassDeclaration Class, Dictionary<string, ShaderSyntaxToken[]> Bindings)? ResolveCall(
+        /// <remarks>
+        /// 基底クラスの組を渡した仮引数も現在の組を参照する。次元をクラス名で解決するため、基底クラスのフィールドも同じ組から取得できる。
+        /// </remarks>
+        private (ModifyFunction Function, ClassDeclaration Class, Dictionary<string, ShaderSyntaxToken[]> Bindings, List<string> VectorNames)? ResolveCall(
             ConcurrentDictionary<string, ConcurrentBag<ModifyFunction>> functions,
             ShaderSyntaxToken[] statement,
             int at,
@@ -2063,14 +2415,33 @@ public static partial class UnrealShaderClasses
             }
 
             Dictionary<string, ShaderSyntaxToken[]> bindings = new(StringComparer.Ordinal);
+            List<string> vectorNames = [];
 
             for (int k = 0; k < count && k < found.Function.Parameters.Length; k++)
             {
+                if (IsPermutationVector(arguments[k], context))
+                {
+                    vectorNames.Add(found.Function.Parameters[k]);
+                    continue;
+                }
+
                 bindings[found.Function.Parameters[k]] = ResolvePermutationGets(Substitute(arguments[k], context.Bindings, 0), context);
             }
 
-            return (found.Function, found.Class, bindings);
+            return (found.Function, found.Class, bindings, vectorNames);
         }
+
+        /// <summary>値の組の型の名前 (<c>FPermutationDomain</c>) かを判定する。</summary>
+        private static bool IsPermutationDomain(string name) => name.EndsWith("PermutationDomain", StringComparison.Ordinal);
+
+        /// <summary>式が、今の値の組か、その中の基底クラスの組 (<c>PermutationVector.Get&lt;FBase::FPermutationDomain&gt;()</c>) かを判定する。</summary>
+        private static bool IsPermutationVector(ShaderSyntaxToken[] tokens, Context context)
+            => context.Vector is not null
+               && tokens.Length > 0
+               && tokens[0].Kind == ShaderSyntaxKind.IdentifierToken
+               && context.VectorNames.Contains(tokens[0].Text)
+               && (tokens.Length == 1
+                   || (TryReadGetChain(tokens, 0, out int end, out string? dimension) && end == tokens.Length && IsPermutationDomain(dimension)));
 
         /// <summary>
         /// 式の中で呼ぶ関数を評価する。<c>ShouldCompilePermutation</c> と <c>RemapPermutation</c> は実行し、
@@ -2183,7 +2554,7 @@ public static partial class UnrealShaderClasses
                     return null;
                 }
 
-                Context called = Execute(found.Function, found.Class, found.Bindings, new Environment(), certain: true, context.Depth + 1, context.Vector);
+                Context called = Execute(found.Function, found.Class, found.Bindings, new Environment(), certain: true, context.Depth + 1, context.Vector, found.VectorNames);
                 return called.State.Result ?? Value.Unknown;
             }
 
@@ -2202,6 +2573,9 @@ public static partial class UnrealShaderClasses
 
             return null;
         }
+
+        /// <summary>解析するシェーダープラットフォーム (PC の Direct3D 12、SM6) の列挙の値の名前。</summary>
+        private const string AnalyzedShaderPlatform = "SP_PCD3D_SM6";
 
         /// <summary>シェーダープラットフォームを問う関数と、解析するプラットフォーム (PC の Direct3D 12、SM6) での答え。</summary>
         private static readonly Dictionary<string, bool> PlatformFunctions = new(StringComparer.Ordinal)
@@ -2225,6 +2599,9 @@ public static partial class UnrealShaderClasses
             ["DoesPlatformSupportVirtualShadowMaps"] = true,
             ["DoesPlatformSupportNanite"] = true,
             ["DoesPlatformSupportLumenGI"] = true,
+
+            // GPU Scene は SM5 以上の PC で使用する (RenderUtils.cpp)。LocalVertexFactory.cpp などが VF_SUPPORTS_PRIMITIVE_SCENE_DATA を決める。
+            ["UseGPUScene"] = true,
         };
 
         /// <summary>
@@ -2272,6 +2649,22 @@ public static partial class UnrealShaderClasses
             return null;
         }
 
+        /// <summary>実引数が名前 1 つで、その位置の仮引数と同じ名前であるものの数。</summary>
+        private static int MatchingParameterNames(ModifyFunction function, List<ShaderSyntaxToken[]> arguments)
+        {
+            int matching = 0;
+
+            for (int k = 0; k < arguments.Count && k < function.Parameters.Length; k++)
+            {
+                if (arguments[k] is [{ Kind: ShaderSyntaxKind.IdentifierToken } name] && name.Text == function.Parameters[k])
+                {
+                    matching++;
+                }
+            }
+
+            return matching;
+        }
+
         /// <summary><c>bool</c> を返す関数を、呼び出しから探す。</summary>
         /// <returns>見つかった関数。見つからないか、引数の数の合う定義が 1 つに決まらなければ <see langword="null"/>。</returns>
         private ModifyFunction? FindBoolFunction(ShaderSyntaxToken[] tokens, int at, string name, List<ShaderSyntaxToken[]> arguments, Context context)
@@ -2287,11 +2680,19 @@ public static partial class UnrealShaderClasses
                 }
 
                 // 既定値のある引数は省略されることがあるので、引数の数以上の仮引数を持つものを選ぶ。同じファイルの定義を先にする。
+                // ほかのファイルの static の関数は呼べない。RayTracingMaterialHitShaders.cpp の static な IsSupportedVertexFactoryType と、
+                // GPULightmass の IsSupportedVertexFactoryType の両方があり、以前はどちらを選ぶかが実行ごとに変わり、
+                // FVLMVoxelization* の頂点ファクトリが生成のたびに違った。
+                // 同じ数の仮引数の多重定義 (PathTracing.cpp の ShouldCompileGPULightmassShadersForProject(Platform) と (Parameters)) は、
+                // 実引数の名前と同じ名前の仮引数が多いものを先にする。残りの並びは、ファイルの名前と書いた位置で決める。
                 ModifyFunction[] candidates =
                 [
-                    .. found.Where(f => f.Parameters.Length >= count)
-                        .OrderBy(f => f.File == context.Owner.File ? 0 : 1)
-                        .ThenBy(f => f.Parameters.Length),
+                    .. found.Where(f => f.Parameters.Length >= count && (!f.IsFileLocal || f.File == context.Function.File || f.File == context.Owner.File))
+                        .OrderBy(f => f.File == context.Function.File || f.File == context.Owner.File ? 0 : 1)
+                        .ThenBy(f => f.Parameters.Length)
+                        .ThenByDescending(f => MatchingParameterNames(f, arguments))
+                        .ThenBy(f => f.File, StringComparer.Ordinal)
+                        .ThenBy(f => f.Body.Length > 0 ? f.Body[0].Span.Start : 0),
                 ];
 
                 if (candidates.Length > 0)
@@ -2394,20 +2795,11 @@ public static partial class UnrealShaderClasses
             return Value.Unknown;
         }
 
-        /// <summary>
-        /// エンジンがどのシェーダーにも定義するマクロを求める。<c>GlobalBeginCompileShader</c> を実行し、値が決まったものだけを返す。
-        /// </summary>
+        /// <summary>エンジンがどのシェーダーにも定義するマクロを求める。<c>GlobalBeginCompileShader</c> を実行し、値が決まったものだけを返す。</summary>
         /// <returns>マクロの名前から値。</returns>
         /// <remarks>
-        /// <para>
-        /// エンジンは、プロジェクトの設定 (コンソール変数) とプラットフォームの設定から、どのシェーダーにもマクロを定義する
-        /// (<c>SUBSTRATE_ENABLED</c>、<c>USE_HAIR_TRIANGLE_STRIP</c> など)。シェーダーは、無ければ <c>#error</c> にすることが多い
-        /// (<c>Substrate.ush</c> の <c>#ifndef SUBSTRATE_ENABLED</c>)。
-        /// </para>
-        /// <para>
-        /// ステージやシェーダーの種類で変わるもの (<c>PIXELSHADER</c> など) は、条件が決まらないので値が決まらず、返さない。
-        /// <c>#</c> で始まる値 (<c>COMPILER_DEFINE</c> の <c>#define</c>) は、マクロにすると読み取りが崩れるので返さない。
-        /// </para>
+        /// プロジェクトとプラットフォームの設定から <c>GlobalBeginCompileShader</c> を評価する。
+        /// ステージやシェーダーの種類に依存して値が決まらない定義と、マクロとして展開できない <c>#</c> 始まりの値は除外する。
         /// </remarks>
         public ImmutableSortedDictionary<string, string> EvaluateGlobalDefines()
         {
@@ -2589,7 +2981,7 @@ public static partial class UnrealShaderClasses
         /// <summary>シェーダーの型を表す値の印 (<see cref="Value.Text"/> の頭)。</summary>
         private const string ShaderTypePrefix = "ShaderType:";
 
-        /// <summary>今の組の頂点ファクトリ。頂点ファクトリを軸にしていなければ決まらない。</summary>
+        /// <summary>今の組の頂点ファクトリ。頂点ファクトリを、構成を切り替えるシンボルにしていなければ決まらない。</summary>
         private Value VertexFactoryValue(Context context)
             => context.Vector is { } vector
                && vector.TryGetValue(VertexFactoryDimension, out long index)
@@ -2598,6 +2990,10 @@ public static partial class UnrealShaderClasses
                 : Value.Unknown;
 
         /// <summary><c>Parameters.VertexFactoryType</c> (<c>.</c> でも <c>-&gt;</c> でも) を、1 つの名前に置き換える (<see cref="VertexFactoryIdentifier"/>)。</summary>
+        /// <remarks>
+        /// 仮引数を実引数で置き換えると <c>(Parameters).VertexFactoryType</c> になる (<see cref="Substitute"/>)。
+        /// 括弧付きも認識し、呼び出し先の C++ で設定される頂点ファクトリ別のマクロを取得できるようにする。
+        /// </remarks>
         private static ShaderSyntaxToken[] ReplaceVertexFactoryType(ShaderSyntaxToken[] tokens)
         {
             if (!tokens.Any(t => t.Text is "VertexFactoryType" or "ShaderType"))
@@ -2619,6 +3015,26 @@ public static partial class UnrealShaderClasses
                     {
                         result.Add(Lex(tokens[name].Text == "ShaderType" ? ShaderTypeIdentifier : VertexFactoryIdentifier)[0]);
                         i = name;
+                        continue;
+                    }
+                }
+
+                // 括弧で囲んだ受け手: (Parameters).VertexFactoryType。括弧の中身 (名前 1 つ) ごと置き換える。
+                if (tokens[i].Kind == ShaderSyntaxKind.CloseParenToken
+                    && result.Count >= 2
+                    && result[^1].Kind == ShaderSyntaxKind.IdentifierToken
+                    && result[^2].Kind == ShaderSyntaxKind.OpenParenToken
+                    && i + 2 < tokens.Length)
+                {
+                    int member = tokens[i + 1].Kind == ShaderSyntaxKind.DotToken ? i + 2
+                        : tokens[i + 1].Kind == ShaderSyntaxKind.MinusToken && i + 3 < tokens.Length && tokens[i + 2].Kind == ShaderSyntaxKind.GreaterThanToken ? i + 3
+                        : -1;
+
+                    if (member > 0 && tokens[member].Text is "VertexFactoryType" or "ShaderType")
+                    {
+                        result.RemoveRange(result.Count - 2, 2);
+                        result.Add(Lex(tokens[member].Text == "ShaderType" ? ShaderTypeIdentifier : VertexFactoryIdentifier)[0]);
+                        i = member;
                         continue;
                     }
                 }
@@ -2732,13 +3148,32 @@ public static partial class UnrealShaderClasses
 
                 string text = arguments[index].Trim();
 
+                // 整数の型へのキャスト ((int32)MegaLights::ETileType::SHADING_MAX) は除く。
+                if (IntegerCast().Match(text) is { Success: true } cast)
+                {
+                    text = text[cast.Length..].Trim();
+                }
+
                 if (TryParseInteger(text, out long value))
                 {
                     return (int)value;
                 }
 
                 // 修飾した名前 (LumenRadianceCache::MaxBatchSize) は、定数を名前だけで覚えているので最後の部分で引く。
-                return constants.TryGetValue(text, out int? constant) || constants.TryGetValue(LastSegment(text), out constant) ? constant : null;
+                if (constants.TryGetValue(text, out int? constant) || constants.TryGetValue(LastSegment(text), out constant))
+                {
+                    return constant;
+                }
+
+                // 列挙のメンバー (E::Member。名前空間で修飾したものは最後の 2 つ)。MegaLights.cpp の SHADER_PERMUTATION_INT("TILE_TYPE", (int32)MegaLights::ETileType::SHADING_MAX)。
+                int last = text.LastIndexOf("::", StringComparison.Ordinal);
+                int previous = last > 0 ? text.LastIndexOf("::", last - 1, StringComparison.Ordinal) : -1;
+                string member = previous < 0 ? text : text[(previous + 2)..];
+
+                return last > 0
+                       && (enumMembers.TryGetValue(InFile(dimension.File, member), out int? memberValue) || enumMembers.TryGetValue(member, out memberValue))
+                    ? memberValue
+                    : null;
             }
 
             ImmutableArray<int>? values = dimension.Macro switch
@@ -2766,6 +3201,12 @@ public static partial class UnrealShaderClasses
         public SortedDictionary<string, string?> Defines { get; } = new(StringComparer.Ordinal);
 
         public SortedDictionary<string, string?> Flags { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// 値が決まらない定義のうち、値が「式と定数を比べた結果」(<c>Mode == EMode::A ? 1u : 0u</c>) のものの、比べた式と定数。
+        /// 同じ式を別の定数と比べた定義どうしは、同時には 0 でない値にならない (<c>ComparisonExclusions</c>)。
+        /// </summary>
+        public Dictionary<string, (string Subject, string Constant)> Comparisons { get; } = new(StringComparer.Ordinal);
 
         /// <summary>値を決める。決まらない値 (<see langword="null"/>) は、それまでの値を上書きして決まらないものにする。</summary>
         public void Set(SortedDictionary<string, string?> target, string name, string? value) => target[name] = value;
@@ -3092,6 +3533,15 @@ public static partial class UnrealShaderClasses
                 return identified;
             }
 
+            // クラスの中の定数 (IScreenSpaceDenoiser::kMaxBatchSize) は、修飾の無い名前で記録している (IntegerConstant)。
+            // 同じ名前で違う値の定数は記録が決まらない値になるので、取り違えない。
+            if (full.LastIndexOf("::", StringComparison.Ordinal) is int scope and >= 0
+                && constants.TryGetValue(full[(scope + 2)..], out int? scoped)
+                && scoped is { } s)
+            {
+                return new Value(ValueKind.Number, s, null);
+            }
+
             // 列挙の値 (E::A、または列挙の型の名前を含むもの) は、名前どうしで比べる。
             // 修飾の無い名前は変数かもしれないので、決まらないものにする。
             return full.Contains("::", StringComparison.Ordinal)
@@ -3228,7 +3678,7 @@ public static partial class UnrealShaderClasses
         IReadOnlyDictionary<string, string>? globalDefines = null)
     {
         StringBuilder text = new();
-        text.Append("# Shaderlyn が C++ のシェーダーのクラスから作った。クラス\t種類 (define / permutation / flag / varies / exclude / never / global)\t名前\t値 (? は決まらない)\n");
+        text.Append("# Shaderlyn が C++ のシェーダーのクラスから作った。クラス\t種類 (define / permutation / flag / varies / exclude / never / global)\t名前\t値 (? は決まらない。#? は必ず定義するが値が決まらない)\n");
         text.Append("# varies はパーミュテーションの組で値の変わる定義とフラグ。exclude は、コンパイルされる組では同時に現れない 2 つの値。\n");
         text.Append("# global (クラスは *) は、エンジンがどのシェーダーにも定義するマクロ (GlobalBeginCompileShader)。\n");
 
@@ -3663,6 +4113,20 @@ public static partial class UnrealShaderClasses
     /// <summary>C++ のコメント (<c>// …</c> と <c>/* … */</c>)。</summary>
     [GeneratedRegex("""//[^\n]*|/\*.*?\*/""", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex Comment();
+
+    /// <summary>式の先頭にある整数型へのキャスト (<c>(int32)</c> など)。</summary>
+    [GeneratedRegex("""^\(\s*(?:u?int(?:8|16|32|64)?|unsigned)\s*\)""", RegexOptions.CultureInvariant)]
+    private static partial Regex IntegerCast();
+
+    /// <summary>名前のない C++ の列挙を取得する。</summary>
+    [GeneratedRegex("""\benum\s*\{(?<body>[^{}]*)\}""", RegexOptions.CultureInvariant)]
+    private static partial Regex AnonymousEnum();
+
+    /// <summary>文字列が C++ の識別子かを判定する。</summary>
+    /// <param name="text">文字列。</param>
+    /// <returns>識別子であれば <see langword="true"/>。</returns>
+    private static bool IsIdentifier(string text)
+        => text.Length > 0 && (char.IsAsciiLetter(text[0]) || text[0] == '_') && text.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>整数の定数 (<c>constexpr int32 X = 3;</c>、<c>static constexpr int32 X = 3;</c>、<c>const static uint32 X = 3;</c>)。</summary>
     [GeneratedRegex("""\b(?:static\s+)?(?:constexpr|const)\s+(?:static\s+)?(?:u?int(?:8|16|32|64)?|unsigned|int)\s+(?<name>[A-Za-z_]\w*)\s*=\s*(?<value>\d+)\s*;""", RegexOptions.CultureInvariant)]

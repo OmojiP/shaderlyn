@@ -19,12 +19,10 @@ internal readonly record struct SignatureHelp(
     ImmutableArray<SignatureInfo> Signatures,
     int ActiveParameter);
 
-/// <summary>
-/// 呼び出しの途中で、その関数の形を見せる。
-/// </summary>
+/// <summary>呼び出しの途中で、その関数の形を見せる。</summary>
 /// <remarks>
 /// <para>
-/// <b>条件で形が変わる関数は、条件も添えて並べる。</b>
+/// 条件で形が変わる関数は、条件も添えて並べる。
 /// <c>#ifdef</c> で仮引数の型が切り替わる関数では、
 /// どちらの形を見ているのかが分からないと書きようがない。
 /// </para>
@@ -35,9 +33,7 @@ internal readonly record struct SignatureHelp(
 /// </remarks>
 internal static class SignatureHelpBuilder
 {
-    /// <summary>
-    /// カーソルの位置にある呼び出しの案内を組み立てる。
-    /// </summary>
+    /// <summary>カーソルの位置にある呼び出しの案内を組み立てる。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>案内。呼び出しの中でなければ <see langword="null"/>。</returns>
@@ -205,9 +201,7 @@ internal static class SignatureHelpBuilder
             ? string.Empty
             : string.Join(" ", parameter.ModifierTokens.Select(t => t.Text)) + " ";
 
-    /// <summary>
-    /// カーソルを囲む呼び出しを探す。
-    /// </summary>
+    /// <summary>カーソルを囲む呼び出しを探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>見つかった呼び出し。無ければ <see langword="null"/>。</returns>

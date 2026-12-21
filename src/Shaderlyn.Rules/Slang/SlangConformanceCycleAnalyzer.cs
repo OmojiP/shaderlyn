@@ -7,16 +7,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang のインターフェイスの適合の循環を検査する (SG0342)。
-/// </summary>
+/// <summary>Slang のインターフェイスの適合の循環を検査する (SG0342)。</summary>
 /// <remarks>
-/// <para>
-/// インターフェイス I に適合する構造体のフィールド (配列・<c>Optional&lt;J&gt;</c>・入れ子の構造体のフィールドを含む) に、インターフェイス型 J の値があれば、I から J へ辺を引く。
-/// 辺をたどって自分に戻り、適合する型がどれも輪に入るインターフェイスは「interface has cyclic dependency on itself」(E41002)、
-/// その輪の中のインターフェイスに適合し、フィールドが輪の中のインターフェイスへ戻る構造体は「type contains circular reference through conforming interface」(E41003) である。
-/// どちらも、そのインターフェイスの値の大きさが決まらないため (動的なディスパッチ)。
-/// </para>
+/// 適合する構造体のフィールドから別のインターフェイスに依存辺を張る。
+/// 配列・<c>Optional</c>・入れ子の構造体もたどる。
+/// 循環で値のサイズが確定しないインターフェイスは E41002、循環に戻るフィールドを持つ適合型は E41003 に相当する。
 /// </remarks>
 internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
 {

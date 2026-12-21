@@ -5,17 +5,15 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 使ってはいけないセマンティクスを報告する。
-/// </summary>
+/// <summary>使ってはいけないセマンティクスを報告する。</summary>
 /// <remarks>
 /// <para>
-/// <b><c>register(t0)</c> や <c>packoffset(c0)</c> も同じノードで表される。</b>
+/// <c>register(t0)</c> や <c>packoffset(c0)</c> も同じノードで表される。
 /// 構文が「コロンと名前」で同一だからである。
 /// 引数を伴うものはセマンティクスではないので外す。
 /// </para>
 /// <para>
-/// <b>大文字小文字は区別しない。</b>
+/// 大文字小文字は区別しない。
 /// <c>SV_Target</c> と <c>SV_TARGET</c> はどちらも書かれる。
 /// </para>
 /// </remarks>

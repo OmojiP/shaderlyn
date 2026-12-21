@@ -9,24 +9,13 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 組み込み関数の呼び出しに合う多重定義があるかを検査する (GL0302)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>findFunctionExact</c> / <c>findFunction120</c> / <c>findFunction400</c> を移したもの。
-/// </summary>
+/// <summary>GLSL 組み込み関数の呼び出しに適合するシグネチャを検査する (GL0302)。</summary>
 /// <remarks>
-/// <para>
-/// 実引数の型と同じ仮引数を持つ形が無ければ、暗黙の変換で合う形を探す。
-/// 変換できるかは glslang と同じく <c>#version</c> と有効にした拡張で決まる (ES の 3.10 より前と 1.10 では変換しない)。
-/// 書き戻す仮引数 (<c>out</c> / <c>inout</c>) は、どちらの向きに変換できても合うものとする (表は <c>out</c> と <c>inout</c> を分けていない)。
-/// ただし、アトミックの関数 (<c>atomicStore</c> を除く) の 1 つ目の仮引数は inout なので、両方の向きに変換できなければならない (<c>atomicAdd(intVar, 1.0)</c>)。
-/// </para>
-/// <para>
-/// 実引数の型がどれか 1 つでも分からないか、構成によって変わるか、型の引数を取る型 (<c>coopmat&lt;…&gt;</c>) なら検査しない。
-/// 配列 (添字を付けない配列の変数) は、配列の仮引数を持たない形には合わない (<c>interpolateAtCentroid(inArray)</c>、<c>sin(a)</c>)。
-/// 配列かどうか分からないか、その位置がどの型にも合う仮引数 (<c>*</c>) の形があれば検査しない。
-/// 引数の数が合う形が 1 つも無いときは、引数の数の検査 (CF0402) が報告するならそちらに任せる。
-/// CF0402 は解析全体の表で数を見るので、この構成にだけ無い数 (ES の 3.00 の <c>textureSize(s2D)</c>) はこのルールが報告する。利用者が同じ名前の関数を宣言していれば検査しない。
-/// </para>
+/// glslang 16.6.0 の <c>findFunctionExact</c>・<c>findFunction120</c>・<c>findFunction400</c> に基づく。
+/// 表が <c>out</c> と <c>inout</c> を区別しないため、書き戻しは一方向の変換で適合とする。
+/// ただし <c>atomicStore</c> 以外の <c>atomic</c> 系の第 1 引数は双方向が必要。
+/// 引数数は、この構成だけで不適合ならここで報告し、解析全体で不適合なら CF0402 に任せる。
+/// 型や配列かどうかが不明、同名の利用者定義がある、または配列・文字列を任意の型の仮引数に渡す呼び出しは報告しない。
 /// </remarks>
 internal sealed class GlslBuiltinCallAnalyzer : SemanticRuleAnalyzer
 {

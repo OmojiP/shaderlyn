@@ -6,50 +6,14 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Parsing;
 
-/// <summary>
-/// プリプロセス済みの C 系の言語のトークン列を構文木へ組み立てる共通の構文解析器 (再帰下降パーサ)。
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>このパーサは決して例外を投げない。</b>
-/// 期待するトークンが無い場合は長さ 0 の欠落トークンを合成し、
-/// 解釈できない区間は <c>Incomplete</c> 系のノードへ回収する。
-/// </para>
-/// <para>
-/// 入力はプリプロセス済みであることを前提とする。
-/// マクロは展開済みで、条件分岐の非活性領域は取り除かれ、指令は存在しない。
-/// </para>
-/// <para>
-/// <b>シェーダー言語ごとの違いは、派生した型が答える。</b>
-/// 組み込みの型の名前、修飾子、使える構文 (enum・template など)、その言語にだけある宣言 (HLSL の cbuffer など) である。
-/// </para>
-/// </remarks>
+/// <summary>前処理済みのトークン列を構文木へ組み立てる再帰下降パーサー。</summary>
+/// <remarks>言語固有の構文は派生型で判定する。欠落トークンを補い、解釈できない範囲は <c>Incomplete</c> 系のノードに格納する。</remarks>
 internal abstract class ShaderParser
 {
-    /// <summary>
-    /// 1 回の解析で報告する構文エラーの上限。
-    /// </summary>
-    /// <remarks>
-    /// マクロが期待どおり展開されないと、1 ファイルから数千件のエラーが出ることがある。
-    /// そのすべてを報告しても読み手の役に立たず、他のファイルの指摘が埋もれるだけなので、
-    /// 一定数で打ち切る。原因は先頭の数件を見れば分かる。
-    /// </remarks>
+    /// <summary>マクロ展開に失敗したファイルの構文エラーで、他の診断が埋もれるのを防ぐ。</summary>
     public const int MaxReportedErrors = 32;
 
-    /// <summary>
-    /// 1 つの式につなげられる二項演算の項の数。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>木の深さに上限を置くためにある。</b>
-    /// <c>a + b + c ...</c> は左へ伸びる二項式の連なりになり、
-    /// その木を歩く処理は項の数だけ再帰する。
-    /// </para>
-    /// <para>
-    /// 人が書く式がこの数に届くことはない。
-    /// 届くのは、マクロを重ねて作った展開結果である。
-    /// </para>
-    /// </remarks>
+    /// <summary>マクロ展開で長くなった二項式を走査するときの再帰深度を制限する。</summary>
     public const int MaxBinaryOperands = 8192;
 
     private readonly ImmutableArray<ShaderSyntaxToken> _tokens;
@@ -66,41 +30,15 @@ internal abstract class ShaderParser
     /// <summary>最後に構文エラーを報告した位置のトークン。同じ位置で重ねて報告しないために使う。</summary>
     private ShaderSyntaxToken? _lastErrorToken;
 
-    /// <summary>
-    /// パーサを生成する。
-    /// </summary>
-    /// <param name="tokens">プリプロセス済みのトークン列。</param>
+    /// <summary>前処理済みのトークン列を受け取る。</summary>
     protected ShaderParser(ImmutableArray<ShaderSyntaxToken> tokens)
         => _tokens = tokens.IsDefault ? [] : tokens;
 
-    /// <summary>
-    /// 解析ツールを生成する。利用者のファイルでないヘッダの関数の中身は読み飛ばす。
-    /// </summary>
-    /// <param name="tokens">解析するトークン列。</param>
-    /// <param name="ownSource">解析しているファイル自身のテキスト。</param>
-    /// <param name="isUserInclude">
-    /// 取り込んだファイルが利用者のものかをパスから判定する。利用者のヘッダの関数は中身まで作る。
-    /// <see langword="null"/> なら、解析しているファイルの関数だけを作る。
-    /// </param>
+    /// <summary>入力ファイルと、利用者が編集できるヘッダの関数本体を解析するパーサーを作成する。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Unity や外部パッケージのヘッダの関数の中身は、誰も見ていない。</b>
-    /// ルールがそれらのヘッダに求めるのは関数の形・構造体・宣言であり、
-    /// 本体の文は見ない。指摘するのも利用者が書いたコードだけである。
-    /// </para>
-    /// <para>
-    /// <b>利用者が書いたヘッダは別である。</b>共通の <c>.hlsl</c> の関数も利用者が直すコードであり、
-    /// 取り込む側の文脈で中身まで検査する。
-    /// </para>
-    /// <para>
-    /// それでも今までは中身をすべてノードにしていた。
-    /// Unity 同梱のシェーダーを 200 件並べた形で測ると、
-    /// <b>構文解析と親の設定だけで CPU 時間の半分</b>を使っていた。
-    /// </para>
-    /// <para>
-    /// 波括弧は残す。関数が実装を持つかどうか (CF0311) は括弧の有無で決まり、
-    /// 範囲も括弧から求まる。中の文だけを作らない。
-    /// </para>
+    /// <paramref name="isUserInclude"/> が <see langword="null"/> の場合は、入力ファイルの関数本体だけを解析する。
+    /// 外部ヘッダの関数は実装の有無 (CF0311) と位置を取得できるよう、宣言と波括弧を残す。
+    /// Unity 同梱シェーダー 200 件では、構文解析と親ノードの設定が CPU 時間の半分を占めた。
     /// </remarks>
     protected ShaderParser(ImmutableArray<ShaderSyntaxToken> tokens, SourceText? ownSource, Func<string, bool>? isUserInclude = null)
         : this(tokens)
@@ -128,9 +66,7 @@ internal abstract class ShaderParser
     /// <summary>ビットフィールドを読むか。</summary>
     protected abstract bool AcceptsBitfields { get; }
 
-    /// <summary>
-    /// 型の側の配列 (GLSL の <c>vec4[3] positions</c>) と、配列のコンストラクタ (<c>float[](0.1, 0.2)</c>) を読むか。既定は読まない。
-    /// </summary>
+    /// <summary>型の側の配列 (GLSL の <c>vec4[3] positions</c>) と、配列のコンストラクタ (<c>float[](0.1, 0.2)</c>) を読むか。既定は読まない。</summary>
     protected virtual bool AcceptsArrayTypes => false;
 
     /// <summary>ファイルの終わりで足りないもの (; や }) を、ファイルの本当の終わりで伝えるか。偽なら、最後のトークンの直後で伝える。</summary>
@@ -143,9 +79,7 @@ internal abstract class ShaderParser
     /// <summary>二重角括弧の属性 (GLSL の <c>[[unroll]]</c>) を、読み飛ばさずに構文木に残すか。</summary>
     protected virtual bool KeepsDoubleBracketAttributes => false;
 
-    /// <summary>
-    /// <c>discard</c> と同じ形で、語と <c>;</c> だけで書く文 (GLSL の <c>ignoreIntersectionEXT;</c>) の語かを判定する。既定は無い。
-    /// </summary>
+    /// <summary><c>discard</c> と同じ形で、語と <c>;</c> だけで書く文 (GLSL の <c>ignoreIntersectionEXT;</c>) の語かを判定する。既定は無い。</summary>
     /// <param name="text">判定する語。</param>
     /// <returns>その文の語なら <see langword="true"/>。</returns>
     protected virtual bool IsLanguageJumpKeyword(string text) => false;
@@ -158,9 +92,7 @@ internal abstract class ShaderParser
     protected virtual bool IsNumericSuffixAccepted(string suffix, bool floating)
         => suffix.All(c => c is 'f' or 'F' or 'h' or 'H' or 'u' or 'U' or 'l' or 'L');
 
-    /// <summary>
-    /// 文の先頭の、組み込みの型の名前に開き括弧が続く形 (<c>vec4(x);</c>) を、値の作成の式として読むか。
-    /// </summary>
+    /// <summary>文の先頭の、組み込みの型の名前に開き括弧が続く形 (<c>vec4(x);</c>) を、値の作成の式として読むか。</summary>
     /// <remarks>既定は宣言として読む。GLSL には括弧で囲んだ宣言子が無いので、式である。</remarks>
     protected virtual bool ReadsTypeNameCallAsExpression => false;
 
@@ -182,7 +114,6 @@ internal abstract class ShaderParser
     protected virtual bool ContinuesSemanticList(string name) => false;
 
     /// <summary>組み込みの型の名前かを判定する。</summary>
-    /// <param name="name">判定する名前。</param>
     /// <returns>組み込みの型なら <see langword="true"/>。</returns>
     protected abstract bool IsBuiltInTypeName(string name);
 
@@ -201,9 +132,7 @@ internal abstract class ShaderParser
     /// <returns>修飾子なら <see langword="true"/>。</returns>
     protected abstract bool IsParameterModifier(string text);
 
-    /// <summary>
-    /// 同じ型の別の書き方を、短い名前にする (<see cref="TypeSyntax.CanonicalName"/>)。
-    /// </summary>
+    /// <summary>同じ型の別の書き方を、短い名前にする (<see cref="TypeSyntax.CanonicalName"/>)。</summary>
     /// <param name="name">型名のトークン。</param>
     /// <param name="openAngle">テンプレート引数の開き山括弧。無い場合は <see langword="null"/>。</param>
     /// <param name="templateArguments">テンプレート引数のトークン。カンマを含む。</param>
@@ -214,31 +143,22 @@ internal abstract class ShaderParser
         ImmutableArray<ShaderSyntaxToken> templateArguments)
         => null;
 
-    /// <summary>
-    /// 型引数を書いて値を作れる組み込みの型 (HLSL の <c>vector&lt;float, 2&gt;(x, y)</c> の <c>vector</c>) かを判定する。
-    /// </summary>
-    /// <param name="name">名前。</param>
+    /// <summary>型引数を書いて値を作れる組み込みの型 (HLSL の <c>vector&lt;float, 2&gt;(x, y)</c> の <c>vector</c>) かを判定する。</summary>
     /// <returns>そうなら <see langword="true"/>。言語のバージョンに関わらず、式の中で型引数付きの呼び出しとして読む。</returns>
     protected virtual bool IsBuiltInTemplateTypeName(string name) => false;
 
-    /// <summary>
-    /// 1 語ではない修飾 (GLSL の <c>layout(location = 0)</c> など) を、今の位置から読む。
-    /// </summary>
+    /// <summary>1 語ではない修飾 (GLSL の <c>layout(location = 0)</c> など) を、今の位置から読む。</summary>
     /// <param name="modifiers">読んだトークンを足す先。</param>
     /// <returns>読んだら <see langword="true"/>。今の位置がそうでなければ <see langword="false"/> (何も読まない)。</returns>
     /// <remarks>宣言の前の修飾子の並びの中で、1 語の修飾子 (<see cref="IsDeclarationModifier"/>) と交互に尋ねる。</remarks>
     protected virtual bool TryParseModifierGroup(ImmutableArray<ShaderSyntaxToken>.Builder modifiers) => false;
 
-    /// <summary>
-    /// その言語にだけある宣言 (HLSL の <c>cbuffer</c> など) を読む。
-    /// </summary>
+    /// <summary>その言語にだけある宣言 (HLSL の <c>cbuffer</c> など) を読む。</summary>
     /// <returns>読んだ宣言。今の位置がそうでなければ <see langword="null"/> (何も読まない)。</returns>
     /// <remarks>属性・<c>enum</c>・<c>template</c>・<c>typedef</c>・<c>static_assert</c> の後、修飾子の前に尋ねる。</remarks>
     protected virtual DeclarationSyntax? TryParseLanguageDeclaration() => null;
 
-    /// <summary>
-    /// 言語に固有の宣言を読む。属性を読んだ後に呼ぶ。既定は <see cref="TryParseLanguageDeclaration()"/> を呼ぶ。
-    /// </summary>
+    /// <summary>言語に固有の宣言を読む。属性を読んだ後に呼ぶ。既定は <see cref="TryParseLanguageDeclaration()"/> を呼ぶ。</summary>
     /// <param name="attributes">宣言の前の属性 (Slang の <c>[shader("compute")]</c> など)。</param>
     /// <returns>読んだ宣言。その言語の宣言でなければ <see langword="null"/>。</returns>
     protected virtual DeclarationSyntax? TryParseLanguageDeclaration(ImmutableArray<AttributeSyntax> attributes) => TryParseLanguageDeclaration();
@@ -250,7 +170,6 @@ internal abstract class ShaderParser
     protected virtual bool AcceptsDottedTypeNames => false;
 
     /// <summary>型引数を書いて呼べる名前 (ジェネリックの関数と型) として覚える。</summary>
-    /// <param name="name">名前。</param>
     protected void RegisterTemplateName(string name) => _templateNames.Add(name);
 
     /// <summary>構造体と列挙型の閉じ波括弧の後ろの <c>;</c> を省いてよいか (Slang)。</summary>
@@ -263,15 +182,11 @@ internal abstract class ShaderParser
             ? CreateMissingToken(ShaderSyntaxKind.SemicolonToken)
             : Expect(ShaderSyntaxKind.SemicolonToken, "';'");
 
-    /// <summary>
-    /// 言語に固有の文を読む (Slang の <c>let</c> / <c>var</c> など)。文の属性を読んだ後、ほかの文より先に呼ぶ。
-    /// </summary>
+    /// <summary>言語に固有の文を読む (Slang の <c>let</c> / <c>var</c> など)。文の属性を読んだ後、ほかの文より先に呼ぶ。</summary>
     /// <returns>読んだ文。その言語の文でなければ <see langword="null"/> (位置を動かさない)。</returns>
     protected virtual StatementSyntax? TryParseLanguageStatement() => null;
 
-    /// <summary>
-    /// 宣言の名前の後ろのジェネリックの仮引数 (Slang の <c>T f&lt;T : IFoo&gt;(T x)</c>、<c>struct Box&lt;T&gt;</c>) を読む。
-    /// </summary>
+    /// <summary>宣言の名前の後ろのジェネリックの仮引数 (Slang の <c>T f&lt;T : IFoo&gt;(T x)</c>、<c>struct Box&lt;T&gt;</c>) を読む。</summary>
     /// <returns>読んだなら <see langword="true"/>。</returns>
     protected virtual bool TryParseGenericParameters() => false;
 
@@ -291,9 +206,7 @@ internal abstract class ShaderParser
         return tokens;
     }
 
-    /// <summary>
-    /// 関数の仮引数の後ろと構造体の基底の後ろに書く、言語に固有のもの (Slang の <c>-&gt; T</c>、<c>where T : IFoo</c>、2 つ目からの基底) を読み飛ばす。
-    /// </summary>
+    /// <summary>関数の仮引数の後ろと構造体の基底の後ろに書く、言語に固有のもの (Slang の <c>-&gt; T</c>、<c>where T : IFoo</c>、2 つ目からの基底) を読み飛ばす。</summary>
     protected virtual void SkipDeclarationSuffix()
     {
     }
@@ -309,22 +222,16 @@ internal abstract class ShaderParser
     /// <returns>式なら <see langword="true"/>。</returns>
     protected virtual bool LooksLikeLanguageExpression() => false;
 
-    /// <summary>
-    /// 式の後ろに続く、言語に固有のもの (Slang の <c>x is T</c>、<c>x as T</c>、<c>p-&gt;x</c>) を読む。
-    /// </summary>
+    /// <summary>式の後ろに続く、言語に固有のもの (Slang の <c>x is T</c>、<c>x as T</c>、<c>p-&gt;x</c>) を読む。</summary>
     /// <param name="expression">ここまでの式。</param>
     /// <returns>読んだ式。続くものが無ければ <see langword="null"/> (位置を動かさない)。</returns>
     protected virtual ExpressionSyntax? TryParseLanguagePostfix(ExpressionSyntax expression) => null;
 
-    /// <summary>
-    /// 式の先頭の、言語に固有の形 (Slang のラムダ式 <c>(int x) =&gt; x</c> など) を読む。
-    /// </summary>
+    /// <summary>式の先頭の、言語に固有の形 (Slang のラムダ式 <c>(int x) =&gt; x</c> など) を読む。</summary>
     /// <returns>読んだ式。その形でなければ <see langword="null"/> (位置を動かさない)。</returns>
     protected virtual ExpressionSyntax? TryParseLanguagePrimary() => null;
 
-    /// <summary>
-    /// if・while などの条件の、言語に固有の形 (Slang の <c>if (let x = optional)</c>) を読む。
-    /// </summary>
+    /// <summary>if・while などの条件の、言語に固有の形 (Slang の <c>if (let x = optional)</c>) を読む。</summary>
     /// <returns>読んだ条件。その形でなければ <see langword="null"/> (位置を動かさない)。</returns>
     protected virtual ExpressionSyntax? TryParseLanguageCondition() => null;
 
@@ -335,139 +242,33 @@ internal abstract class ShaderParser
         set => _index = value;
     }
 
-    /// <summary>構文木にせずに読み飛ばしたトークンの識別子を、名前を解析していない場所の名前として残す。</summary>
-    /// <param name="tokens">読み飛ばしたトークン。</param>
+    /// <summary>構文木にせずに解析を省略したトークンの識別子を、名前を解析していない場所の名前として残す。</summary>
+    /// <param name="tokens">解析を省略したトークン。</param>
     protected void MarkUnanalyzed(IEnumerable<ShaderSyntaxToken> tokens)
         => _unanalyzedIdentifiers.AddRange(tokens.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken));
 
-    /// <summary>
-    /// 構文木にせずに読み飛ばした宣言に現れた識別子。<see cref="ParseCompilationUnit"/> のあとで揃う。
-    /// </summary>
+    /// <summary>構文木にせずに解析を省略した宣言に現れた識別子。<see cref="ParseCompilationUnit"/> のあとで揃う。</summary>
     /// <remarks>
     /// <para>
-    /// <b>報告せずに読み飛ばした宣言のためにある。</b>
+    /// 報告せずに解析を省略した宣言のためにある。
     /// HLSL 2021 の <c>class</c> や <c>template</c> の明示的な特殊化は構文木にしないので、その名前はどこにも宣言されていないことになる。
     /// 呼び出しを「宣言されていない関数」と報告すると、正しいコードを誤りとして指摘することになる。
     /// </para>
     /// <para>
     /// 読み飛ばした <c>#if</c> の分岐と同じく、解析していない場所に現れた名前として扱う。
-    /// 報告して読み飛ばした宣言 (どのコンパイラと HLSL のバージョンでも使えない構文) では、ブロックの解析そのものが不完全になるので集めない。
+    /// 報告して解析を省略した宣言 (どのコンパイラと HLSL のバージョンでも使えない構文) では、ブロックの解析そのものが不完全になるので集めない。
     /// </para>
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> UnanalyzedIdentifiers => [.. _unanalyzedIdentifiers];
 
     private readonly List<ShaderSyntaxToken> _unanalyzedIdentifiers = [];
 
-    /// <summary>
-    /// そのトークン列が、文・宣言として過不足なく閉じているかを判定する。
-    /// </summary>
-    /// <param name="tokens">判定するトークン列。</param>
-    /// <param name="create">トークン列を読むパーサを作る (シェーダー言語ごとの派生した型)。</param>
-    /// <returns>閉じていれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>括弧の数では判定できない。</b>
-    /// <c>float v = ;</c> は括弧が釣り合い末尾も <c>;</c> だが、文ではない。
-    /// 中身が構成によって変わるマクロを複製すると、この形が現れる
-    /// (<c>#define VAL</c> と <c>#define VAL 1</c> を切り替えた場合)。
-    /// </para>
-    /// <para>
-    /// 文法で確かめれば、あとで本番の構文解析が見るものと同じ入力を、同じ規則で読むことになる。
-    /// 判断がずれる余地が無い。
-    /// </para>
-    /// <para>
-    /// 1 つに限らない。マクロが 2 つの文に展開されることはあり、
-    /// どちらも閉じているならそのまま並べてよい。
-    /// </para>
-    /// </remarks>
-    protected static bool IsCompleteUnits(
-        ImmutableArray<ShaderSyntaxToken> tokens,
-        Func<ImmutableArray<ShaderSyntaxToken>, ShaderParser> create)
-    {
-        if (tokens.IsDefaultOrEmpty)
-        {
-            return true;
-        }
-
-        int consumed = 0;
-
-        while (consumed < tokens.Length)
-        {
-            if (!TryParseSingleUnit(tokens[consumed..], create, out int length))
-            {
-                return false;
-            }
-
-            consumed += length;
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// トークン列の先頭から、文・宣言を 1 つだけ読む。
-    /// </summary>
-    /// <param name="tokens">読むトークン列。</param>
-    /// <param name="create">トークン列を読むパーサを作る (シェーダー言語ごとの派生した型)。</param>
-    /// <param name="consumed">読んだトークンの数。読めなかった場合は 0。</param>
-    /// <returns>誤り無く読めた場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>文として読めなければ宣言として読み直す。</b>
-    /// 関数の中なら文、ファイルの直下なら宣言だが、
-    /// どちらの位置のトークン列かは呼び出し側にも分からないことがある。
-    /// </remarks>
-    protected static bool TryParseSingleUnit(
-        ImmutableArray<ShaderSyntaxToken> tokens,
-        Func<ImmutableArray<ShaderSyntaxToken>, ShaderParser> create,
-        out int consumed)
-    {
-        if (TryParseOne(tokens, create, asStatement: true, out consumed))
-        {
-            return true;
-        }
-
-        return TryParseOne(tokens, create, asStatement: false, out consumed);
-    }
-
-    /// <summary>1 つ分を読んでみる。</summary>
-    /// <param name="tokens">読むトークン列。</param>
-    /// <param name="create">トークン列を読むパーサを作る (シェーダー言語ごとの派生した型)。</param>
-    /// <param name="asStatement">文として読むなら <see langword="true"/>、宣言なら <see langword="false"/>。</param>
-    /// <param name="consumed">読んだトークンの数。</param>
-    /// <returns>誤り無く読めた場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>解析は失敗しても例外を投げない。</b>
-    /// 誤りは診断として溜まり、読めなかった部分は <see cref="IncompleteDeclarationSyntax"/> になる。
-    /// そのため、診断の有無と進んだ量の両方を見る。
-    /// </remarks>
-    private static bool TryParseOne(
-        ImmutableArray<ShaderSyntaxToken> tokens,
-        Func<ImmutableArray<ShaderSyntaxToken>, ShaderParser> create,
-        bool asStatement,
-        out int consumed)
-    {
-        ShaderParser parser = create(tokens);
-        ShaderSyntaxNode unit = asStatement ? parser.ParseStatement() : parser.ParseDeclaration();
-
-        consumed = parser._index;
-
-        if (parser._diagnostics.Count > 0 || consumed == 0 || unit is IncompleteDeclarationSyntax)
-        {
-            consumed = 0;
-            return false;
-        }
-
-        return true;
-    }
-
     protected ShaderSyntaxToken Current => Peek(0);
 
 
     protected bool AtEnd => _index >= _tokens.Length || Current.Kind == ShaderSyntaxKind.EndOfFileToken;
 
-    /// <summary>
-    /// ファイル全体を解析する。
-    /// </summary>
+    /// <summary>ファイル全体を解析する。</summary>
     /// <param name="diagnostics">解析中に検出した構文エラー。</param>
     /// <returns>構文木の根。</returns>
     public CompilationUnitSyntax ParseCompilationUnit(out ImmutableArray<Diagnostic> diagnostics)
@@ -506,9 +307,7 @@ internal abstract class ShaderParser
     // 宣言
     // --------------------------------------------------------------------
 
-    /// <summary>
-    /// トップレベルまたはブロック内の宣言を 1 つ解析する。
-    /// </summary>
+    /// <summary>トップレベルまたはブロック内の宣言を 1 つ解析する。</summary>
     /// <returns>解析した宣言。</returns>
     /// <remarks>
     /// 文法:
@@ -607,10 +406,8 @@ internal abstract class ShaderParser
         => (CurrentTextIs("_Static_assert") || CurrentTextIs("static_assert"))
            && Peek(1).Kind == ShaderSyntaxKind.OpenParenToken;
 
-    /// <summary>
-    /// コンパイル時の表明 (<c>_Static_assert(式, "文")</c>) を読み飛ばす。
-    /// </summary>
-    /// <returns>読み飛ばした宣言。</returns>
+    /// <summary>コンパイル時の表明 (<c>_Static_assert(式, "文")</c>) を読み飛ばす。</summary>
+    /// <returns>解析を省略した宣言。</returns>
     /// <remarks>
     /// <para>
     /// DXC は C11 の <c>_Static_assert</c> を受け付け、HLSL 2021 では <c>static_assert</c> も使える。
@@ -668,44 +465,10 @@ internal abstract class ShaderParser
         return modifiers.ToImmutable();
     }
 
-    /// <summary>
-    /// この解析ツールが解釈しない宣言 (<c>class</c> / <c>interface</c>、HLSL 2018 の <c>enum</c> / <c>template</c> / <c>operator</c>、
-    /// HLSL 2021 の <c>template</c> の明示的な特殊化) を読み飛ばす。
-    /// </summary>
-    /// <param name="endsWithSemicolon">
-    /// 宣言がセミコロンで終わるかどうか。型宣言は <c>class Foo { ... } bar;</c> のように
-    /// 波括弧の後ろに宣言子が続きうるので真にする。
-    /// <c>template</c> が導くのは関数か変数で、関数は波括弧で終わるため偽にする。
-    /// 真のまま読み飛ばすと、次のセミコロンまで、つまり後ろの宣言を丸ごと捨ててしまう。
-    /// </param>
-    /// <param name="report">
-    /// HL0003 として報告するか。どのコンパイラと HLSL のバージョンでも使えない構文なら報告する。
-    /// 使えるが読めない形 (型引数の並びを読めない template) なら報告せず、名前を解析していない場所の名前として残す。
-    /// </param>
-    /// <returns>読み飛ばしたトークンを保持するノード。</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>何も伝えずに読み飛ばしてはならない。</b>
-    /// この経路が無かったとき、<c>interface IBase { ... };</c> は
-    /// <see cref="ParseFunctionOrVariable"/> に落ちて
-    /// 「<c>interface</c> 型の変数 <c>IBase</c>」として解析され、
-    /// 波括弧の中身は <see cref="ParseDeclaratorRest"/> の
-    /// <c>sampler_state { ... }</c> を読み飛ばす経路が捨てていた。
-    /// 診断は 1 件も出ず、中のメソッドもフィールドも無かったことになる。
-    /// </para>
-    /// <para>
-    /// 報告は <c>HL0003</c> で行う。これはブロックの診断として残るため、
-    /// <c>ShaderCompilation.HasCompleteDependencies</c> が偽になり、
-    /// 「無いこと」を根拠とするルールはこのブロックで報告しない。
-    /// </para>
-    /// <para>
-    /// <b>読み飛ばしは宣言の終わりまで行う。</b>
-    /// 中身を変数宣言として取り込むと、存在しない uniform を一覧に載せることになる。
-    /// <c>class Foo { ... } bar;</c> の <c>bar</c> も取り込まない。
-    /// このブロックでは「宣言が見つからない」を根拠にする検査が働かないため、
-    /// 取りこぼしても誤検出にはならない。
-    /// </para>
-    /// </remarks>
+    /// <summary>解析できない宣言を、不完全な宣言ノードとして保持する。</summary>
+    /// <param name="endsWithSemicolon">型宣言は波括弧の後ろに宣言子が続きうるため真。関数本体で終われる template 宣言では偽。</param>
+    /// <param name="report">対象のコンパイラと HLSL バージョンで使用できない構文を HL0003 として報告するか。</param>
+    /// <remarks>解析されなかった名前を保持し、不完全な宣言の不在を根拠とした誤報告を防ぐ。</remarks>
     private IncompleteDeclarationSyntax ParseUnsupportedTypeDeclaration(bool endsWithSemicolon, bool report)
     {
         ShaderSyntaxToken keyword = Current;
@@ -772,16 +535,11 @@ internal abstract class ShaderParser
         return new IncompleteDeclarationSyntax(skipped.ToImmutable());
     }
 
-    /// <summary>
-    /// 関数宣言か変数宣言かを判別して解析する。
-    /// </summary>
+    /// <summary>関数宣言か変数宣言かを判別して解析する。</summary>
     /// <param name="attributes">先に読み取った属性。</param>
     /// <param name="modifiers">先に読み取った修飾子。</param>
     /// <returns>解析した宣言。</returns>
-    /// <remarks>
-    /// 型と名前を読んだあとの記号で判別する。
-    /// 開き括弧が続けば関数、それ以外なら変数である。
-    /// </remarks>
+    /// <remarks>型と名前を読んだあとの記号で判別する。開き括弧が続けば関数、それ以外なら変数である。</remarks>
     private DeclarationSyntax ParseFunctionOrVariable(
         ImmutableArray<AttributeSyntax> attributes,
         ImmutableArray<ShaderSyntaxToken> modifiers)
@@ -943,9 +701,7 @@ internal abstract class ShaderParser
         };
     }
 
-    /// <summary>
-    /// HLSL 2021 の演算子の多重定義 (<c>Complex operator+(Complex other) { ... }</c>) を関数として解析する。
-    /// </summary>
+    /// <summary>HLSL 2021 の演算子の多重定義 (<c>Complex operator+(Complex other) { ... }</c>) を関数として解析する。</summary>
     /// <param name="attributes">属性。</param>
     /// <param name="modifiers">修飾子。</param>
     /// <param name="returnType">戻り値の型。</param>
@@ -1043,9 +799,7 @@ internal abstract class ShaderParser
     /// <param name="type">型。</param>
     /// <param name="firstName">最初の変数名。</param>
     /// <returns>解析した宣言。</returns>
-    /// <remarks>
-    /// 文法: <c>Variable := Type Declarator (',' Declarator)* ';'</c>
-    /// </remarks>
+    /// <remarks>文法: <c>Variable := Type Declarator (',' Declarator)* ';'</c> </remarks>
     private VariableDeclarationSyntax ParseVariableRest(
         ImmutableArray<ShaderSyntaxToken> modifiers,
         TypeSyntax type,
@@ -1218,7 +972,7 @@ internal abstract class ShaderParser
 
     /// <summary>ここまでに template として宣言した関数と構造体の名前。</summary>
     /// <remarks>
-    /// <b>名前の後ろの <c>&lt;</c> を型引数の始まりと読むのは、template の名前のときだけにする。</b>
+    /// 名前の後ろの <c>&lt;</c> を型引数の始まりと読むのは、template の名前のときだけにする。
     /// <c>a &lt; b, c &gt; (d)</c> は、<c>a</c> が template なら呼び出し、そうでなければ比較の並びである。
     /// C++ と同じく、名前の宣言を知らないと決められない。
     /// Unreal Engine の VirtualShadowMapDebug.usf の <c>or(OutputPixel &lt; BorderWidth, OutputPixel &gt;(…))</c> を呼び出しと読み、
@@ -1379,9 +1133,7 @@ internal abstract class ShaderParser
         };
     }
 
-    /// <summary>
-    /// 波括弧の中の宣言を、閉じ波括弧 (含まない) まで読む。
-    /// </summary>
+    /// <summary>波括弧の中の宣言を、閉じ波括弧 (含まない) まで読む。</summary>
     /// <returns>読んだ宣言。</returns>
     /// <remarks>言語にだけある宣言 (HLSL の <c>cbuffer</c> / <c>namespace</c>) の中身を読むためにある。</remarks>
     protected ImmutableArray<DeclarationSyntax> ParseMemberDeclarations()
@@ -1410,15 +1162,11 @@ internal abstract class ShaderParser
         return members.ToImmutable();
     }
 
-    /// <summary>
-    /// 今の位置が、中の宣言を外側の宣言として読むブロック (Slang の <c>__transparent_block { … }</c>) の始まりか。
-    /// </summary>
+    /// <summary>今の位置が、中の宣言を外側の宣言として読むブロック (Slang の <c>__transparent_block { … }</c>) の始まりか。</summary>
     /// <returns>始まりなら <see langword="true"/>。そのとき、ブロックの名前と <c>{</c> の 2 つのトークンを読む。</returns>
     protected virtual bool OpensTransparentBlock() => false;
 
-    /// <summary>
-    /// 中の宣言を外側の宣言として読むブロックの、始まり (名前と <c>{</c>) か終わり (<c>}</c>) を読む。
-    /// </summary>
+    /// <summary>中の宣言を外側の宣言として読むブロックの、始まり (名前と <c>{</c>) か終わり (<c>}</c>) を読む。</summary>
     /// <param name="into">読んだトークンを、宣言の形にせずに入れる先。</param>
     /// <param name="open">開いているブロックの数。</param>
     /// <returns>読んだなら <see langword="true"/>。</returns>
@@ -1448,13 +1196,13 @@ internal abstract class ShaderParser
     /// <summary><c>typedef</c> を解析する。</summary>
     /// <returns>解析した宣言。</returns>
     /// <remarks>
-    /// <para>
-    /// <b>別名を覚え、以降の型の記述では元の型の名前として扱う。</b>
+    ///
+    /// 別名を覚え、以降の型の記述では元の型の名前として扱う。
     /// <c>typedef float3 V3;</c> の後の <c>V3 v;</c> は <c>float3 v;</c> と同じ型であり、
     /// 型の分類も成分の数も <c>float3</c> として判定できる。
     /// 覚えるのは <c>typedef 型 別名;</c> の形だけにする。配列 (<c>typedef float A[4];</c>) などは、
     /// 別名を型として扱わないだけで、今までどおり分からない型になる。
-    /// </para>
+    ///
     /// </remarks>
     protected TypedefDeclarationSyntax ParseTypedef()
     {
@@ -1504,7 +1252,6 @@ internal abstract class ShaderParser
     }
 
     /// <summary>組み込み型か、組み込み型への typedef の別名かを判定する。</summary>
-    /// <param name="name">判定する名前。</param>
     /// <returns>確実に型なら <see langword="true"/>。</returns>
     private bool IsKnownTypeName(string name)
         => IsBuiltInTypeName(name)
@@ -1901,9 +1648,7 @@ internal abstract class ShaderParser
         return attributes.ToImmutable();
     }
 
-    /// <summary>
-    /// 二重角括弧の属性 (GLSL の <c>[[unroll]]</c>、<c>[[dependency_length(4)]]</c>) を読む。
-    /// </summary>
+    /// <summary>二重角括弧の属性 (GLSL の <c>[[unroll]]</c>、<c>[[dependency_length(4)]]</c>) を読む。</summary>
     /// <returns>最初の属性。開き角括弧は外側の <c>[</c>、閉じ角括弧は外側の <c>]</c> にする。</returns>
     /// <remarks>
     /// <c>[[unroll, dependency_infinite]]</c> のように並べた 2 つ目からと、内側の角括弧は構文木に残さない (今までどおり読み飛ばす)。
@@ -1959,12 +1704,10 @@ internal abstract class ShaderParser
         return new AttributeSyntax(openBracket, name, openParen, arguments.ToImmutable(), closeParen, closeBracket);
     }
 
-    /// <summary>
-    /// <c>[[vk::binding(0, 0)]]</c> のような二重角括弧の注釈を読み飛ばす。
-    /// </summary>
+    /// <summary><c>[[vk::binding(0, 0)]]</c> のような二重角括弧の注釈を読み飛ばす。</summary>
     /// <remarks>
     /// <para>
-    /// <b>報告しない。</b> この注釈が指示するのはレジスタやディスクリプタの割り当てで、
+    /// 報告しない。 この注釈が指示するのはレジスタやディスクリプタの割り当てで、
     /// この解析ツールはそれを検査しない
     /// (<c>docs/rules/README.md</c> の「報告しないもの」)。
     /// 読み飛ばしても、見送る検査は 1 つも無い。
@@ -2022,15 +1765,9 @@ internal abstract class ShaderParser
         return new BlockStatementSyntax(openBrace, statements.ToImmutable(), closeBrace);
     }
 
-    /// <summary>
-    /// そのトークンが、利用者のファイル (解析しているファイルと利用者のヘッダ) のものかを判定する。
-    /// </summary>
-    /// <param name="token">対象のトークン。</param>
+    /// <summary>そのトークンが、利用者のファイル (解析しているファイルと利用者のヘッダ) のものかを判定する。</summary>
     /// <returns>利用者のものであれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 自身のテキストを渡されていない場合 (ヘッダ単体の解析など) は、
-    /// すべてを自身のものとして扱う。読み飛ばさない側へ倒す。
-    /// </remarks>
+    /// <remarks>自身のテキストを渡されていない場合 (ヘッダ単体の解析など) は、すべてを自身のものとして扱う。読み飛ばさない側へ倒す。</remarks>
     protected bool IsFromOwnSource(ShaderSyntaxToken token)
     {
         // 同じファイルを別にマスクしたテキスト (Unity の HLSLINCLUDE を先に読むもの) も、このファイルのものである。
@@ -2055,15 +1792,9 @@ internal abstract class ShaderParser
         return own;
     }
 
-    /// <summary>
-    /// 波括弧の対応だけを取って、中の文を作らずに読み飛ばす。
-    /// </summary>
+    /// <summary>波括弧の対応だけを取って、中の文を作らずに読み飛ばす。</summary>
     /// <returns>中身が空のブロック。波括弧は本物である。</returns>
-    /// <remarks>
-    /// <b>ノードを作らないことが目的である。</b>
-    /// 取り込んだヘッダの関数の中身は、どのルールも見ていない。
-    /// 作れば構文解析でも親の設定でも走査でも費用がかかる。
-    /// </remarks>
+    /// <remarks>ノードを作らないことが目的である。取り込んだヘッダの関数の中身は、どのルールも見ていない。作れば構文解析でも親の設定でも走査でも費用がかかる。</remarks>
     protected BlockStatementSyntax SkipBlock()
     {
         ShaderSyntaxToken openBrace = Expect(ShaderSyntaxKind.OpenBraceToken, "'{'");
@@ -2145,9 +1876,7 @@ internal abstract class ShaderParser
         return new ExpressionStatementSyntax(expression, semicolon);
     }
 
-    /// <summary>
-    /// 現在位置が宣言の始まりに見えるかを判定する。
-    /// </summary>
+    /// <summary>現在位置が宣言の始まりに見えるかを判定する。</summary>
     /// <returns>宣言に見える場合は <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
@@ -2276,9 +2005,7 @@ internal abstract class ShaderParser
         return false;
     }
 
-    /// <summary>
-    /// 今の位置の型の名前の後ろに、型の引数 (<c>&lt;…&gt;</c>) と配列 (<c>[…]</c>) を挟んで、開き括弧が続くかを判定する。
-    /// </summary>
+    /// <summary>今の位置の型の名前の後ろに、型の引数 (<c>&lt;…&gt;</c>) と配列 (<c>[…]</c>) を挟んで、開き括弧が続くかを判定する。</summary>
     /// <returns>続けば <see langword="true"/> (<c>vec4(x)</c>、<c>coopmat&lt;…&gt;(x)</c>、<c>ivec2[2](a, b)</c> の値の作成)。</returns>
     private bool IsTypeNameFollowedByCall()
     {
@@ -2349,7 +2076,6 @@ internal abstract class ShaderParser
     }
 
     /// <summary><c>if</c> 文を解析する。</summary>
-    /// <param name="attributes">属性。</param>
     /// <returns>解析した文。</returns>
     private IfStatementSyntax ParseIf(ImmutableArray<AttributeSyntax> attributes)
     {
@@ -2373,7 +2099,6 @@ internal abstract class ShaderParser
     }
 
     /// <summary><c>for</c> 文を解析する。</summary>
-    /// <param name="attributes">属性。</param>
     /// <returns>解析した文。</returns>
     private ForStatementSyntax ParseFor(ImmutableArray<AttributeSyntax> attributes)
     {
@@ -2437,7 +2162,6 @@ internal abstract class ShaderParser
     }
 
     /// <summary><c>while</c> 文を解析する。</summary>
-    /// <param name="attributes">属性。</param>
     /// <returns>解析した文。</returns>
     private WhileStatementSyntax ParseWhile(ImmutableArray<AttributeSyntax> attributes)
     {
@@ -2451,7 +2175,6 @@ internal abstract class ShaderParser
     }
 
     /// <summary><c>do while</c> 文を解析する。</summary>
-    /// <param name="attributes">属性。</param>
     /// <returns>解析した文。</returns>
     private DoWhileStatementSyntax ParseDoWhile(ImmutableArray<AttributeSyntax> attributes)
     {
@@ -2470,7 +2193,6 @@ internal abstract class ShaderParser
     }
 
     /// <summary><c>switch</c> 文を解析する。</summary>
-    /// <param name="attributes">属性。</param>
     /// <returns>解析した文。</returns>
     private SwitchStatementSyntax ParseSwitch(ImmutableArray<AttributeSyntax> attributes)
     {
@@ -2530,9 +2252,7 @@ internal abstract class ShaderParser
     /// <returns>解析した式。</returns>
     protected ExpressionSyntax ParseExpression() => ParseAssignment();
 
-    /// <summary>
-    /// <c>while</c> と <c>for</c> の条件を解析する。GLSL では変数の宣言も書ける (<c>while (bool b = x &lt; 45)</c>)。
-    /// </summary>
+    /// <summary><c>while</c> と <c>for</c> の条件を解析する。GLSL では変数の宣言も書ける (<c>while (bool b = x &lt; 45)</c>)。</summary>
     /// <returns>解析した式。宣言なら <see cref="ConditionDeclarationExpressionSyntax"/>。</returns>
     private ExpressionSyntax ParseCondition()
     {
@@ -2672,9 +2392,7 @@ internal abstract class ShaderParser
         return ParsePostfix(ParsePrimary());
     }
 
-    /// <summary>
-    /// 開き括弧から始まる式が型変換かどうかを判定する。
-    /// </summary>
+    /// <summary>開き括弧から始まる式が型変換かどうかを判定する。</summary>
     /// <returns>型変換に見える場合は <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
@@ -2685,7 +2403,7 @@ internal abstract class ShaderParser
     /// 判定は 2 段構えにしている。
     /// 括弧の中が組み込み型なら型変換とみなす。
     /// 利用者定義の型名の場合は、閉じ括弧の次が
-    /// <b>識別子・リテラル・開き括弧のいずれか</b>のときだけ型変換とみなす。
+    /// 識別子・リテラル・開き括弧のいずれかのときだけ型変換とみなす。
     /// <c>-</c> や <c>+</c> を含めていないのは、<c>(a) - b</c> という減算のほうが
     /// <c>(MyType)-x</c> という型変換より圧倒的に多いためである。
     /// </para>
@@ -2811,7 +2529,6 @@ internal abstract class ShaderParser
     }
 
     /// <summary>後置演算 (呼び出し・添字・メンバーアクセス・増減) を解析する。</summary>
-    /// <param name="expression">対象の式。</param>
     /// <returns>解析した式。</returns>
     private ExpressionSyntax ParsePostfix(ExpressionSyntax expression)
     {
@@ -2897,7 +2614,7 @@ internal abstract class ShaderParser
                 case ShaderSyntaxKind.LessThanToken
                     when ((AcceptsTemplates
                            && (expression is MemberAccessExpressionSyntax
-                               || (expression is IdentifierExpressionSyntax { Name: var calledName } && _templateNames.Contains(calledName))))
+                               || (expression is IdentifierExpressionSyntax { Name: var calledName } && (_templateNames.Contains(calledName)))))
                           || expression is IdentifierExpressionSyntax { Name: var typeName } && IsBuiltInTemplateTypeName(typeName))
                          && FindTypeArgumentsEnd(allowsValues: expression is IdentifierExpressionSyntax) is int close:
                 {
@@ -2922,9 +2639,7 @@ internal abstract class ShaderParser
         return expression;
     }
 
-    /// <summary>
-    /// 現在の <c>&lt;</c> から型引数の並びが始まり、閉じ山括弧の直後に開き括弧 (または <paramref name="following"/>) が続くかを調べる。
-    /// </summary>
+    /// <summary>現在の <c>&lt;</c> から型引数の並びが始まり、閉じ山括弧の直後に開き括弧 (または <paramref name="following"/>) が続くかを調べる。</summary>
     /// <param name="following">閉じ山括弧の直後に続く記号。</param>
     /// <param name="allowsValues">
     /// 型でない引数の式 (単項・二項の演算と括弧) も許すか。template として宣言した名前の呼び出しにだけ許す。
@@ -3149,15 +2864,10 @@ internal abstract class ShaderParser
     // 補助とエラー回復
     // --------------------------------------------------------------------
 
-    /// <summary>
-    /// 宣言として解釈できない区間を、次の宣言が始まりそうな位置まで読み飛ばす。
-    /// </summary>
+    /// <summary>宣言として解釈できない区間を、次の宣言が始まりそうな位置まで読み飛ばす。</summary>
     /// <param name="message">報告するエラーの内容。</param>
-    /// <returns>読み飛ばしたトークンを保持するノード。</returns>
-    /// <remarks>
-    /// 同期点はセミコロンと波括弧である。
-    /// 宣言はこのいずれかで終わるため、そこまで捨てれば次の宣言から解析を再開できる。
-    /// </remarks>
+    /// <returns>解析を省略したトークンを保持するノード。</returns>
+    /// <remarks>同期点はセミコロンと波括弧である。宣言はこのいずれかで終わるため、そこまで捨てれば次の宣言から解析を再開できる。</remarks>
     protected IncompleteDeclarationSyntax RecoverDeclaration(string message)
     {
         ReportError(message);
@@ -3267,16 +2977,11 @@ internal abstract class ShaderParser
     protected bool CurrentTextIs(string text)
         => Current.Kind == ShaderSyntaxKind.IdentifierToken && Current.TextIs(text);
 
-    /// <summary>
-    /// 期待する種別のトークンを消費する。無い場合は欠落トークンを合成する。
-    /// </summary>
+    /// <summary>期待する種別のトークンを消費する。無い場合は欠落トークンを合成する。</summary>
     /// <param name="kind">期待するトークン種別。</param>
     /// <param name="expectation">エラーメッセージに出す「何が必要だったか」。</param>
     /// <returns>消費したトークン、または合成した欠落トークン。</returns>
-    /// <remarks>
-    /// 期待外れの場合にトークンを消費しない。
-    /// 消費してしまうと、本来そのトークンで始まるはずだった後続の構文まで巻き添えで壊れる。
-    /// </remarks>
+    /// <remarks>期待外れの場合にトークンを消費しない。消費してしまうと、本来そのトークンで始まるはずだった後続の構文まで巻き添えで壊れる。</remarks>
     protected ShaderSyntaxToken Expect(ShaderSyntaxKind kind, string expectation)
     {
         if (Current.Kind == kind)
@@ -3301,9 +3006,7 @@ internal abstract class ShaderParser
             ? $"ファイルの末尾には {expectation}{Space(expectation)}が必要です。"
             : $"{expectation}{Space(expectation)}が必要ですが '{Current.Text}' がありました。";
 
-    /// <summary>
-    /// 今の位置の <c>(</c> が、定義されていない関数形式のマクロの呼び出しに見えるなら、そう伝える文を作る。
-    /// </summary>
+    /// <summary>今の位置の <c>(</c> が、定義されていない関数形式のマクロの呼び出しに見えるなら、そう伝える文を作る。</summary>
     /// <returns>文。<c>名前(</c> の形でなければ <see langword="null"/>。</returns>
     /// <remarks>
     /// 宣言の位置 (ファイルの直下・構造体のメンバー・引数の並び) で <c>NAME(...)</c> が構文エラーになるのは、
@@ -3329,9 +3032,7 @@ internal abstract class ShaderParser
             + $"'{name.Text}' を定義する #define (またはそれを含む #include) がこの位置より前にあり、この構成で有効か確認してください。";
     }
 
-    /// <summary>
-    /// 要るものの名前と「が」の間の空白。記号や英字 ('}' / HLSLPROGRAM) なら空け、日本語 (式 / 型名) なら詰める。
-    /// </summary>
+    /// <summary>要るものの名前と「が」の間の空白。記号や英字 ('}' / HLSLPROGRAM) なら空け、日本語 (式 / 型名) なら詰める。</summary>
     /// <param name="expectation">要るもの。</param>
     /// <returns>空白か空。</returns>
     private static string Space(string expectation)
@@ -3353,15 +3054,9 @@ internal abstract class ShaderParser
             : new ShaderSyntaxToken(ShaderSyntaxKind.EndOfFileToken,
                 SourceText.From(string.Empty, "<空>"), new TextSpan(0, 0), string.Empty);
 
-    /// <summary>
-    /// 構文エラーを記録する。
-    /// </summary>
+    /// <summary>構文エラーを記録する。</summary>
     /// <param name="message">エラーの内容。</param>
-    /// <remarks>
-    /// 報告数に上限を設けている。マクロが期待どおり展開されないと
-    /// 1 ファイルから数千件のエラーが出ることがあり、
-    /// そのすべてを報告しても読み手の役に立たないためである。
-    /// </remarks>
+    /// <remarks>報告数に上限を設けている。マクロが期待どおり展開されないと1 ファイルから数千件のエラーが出ることがあり、そのすべてを報告しても読み手の役に立たないためである。</remarks>
     protected void ReportError(string message)
     {
         if (_reportedErrors >= MaxReportedErrors)

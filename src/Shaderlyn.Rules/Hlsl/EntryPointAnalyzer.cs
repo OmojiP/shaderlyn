@@ -11,9 +11,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 環境が指定したエントリポイントの関数があるかを検査する (CF0301)。
-/// </summary>
+/// <summary>環境が指定したエントリポイントの関数があるかを検査する (CF0301)。</summary>
 /// <remarks>
 /// <para>
 /// エントリポイント名のスペルミスは、そのシェーダーが丸ごとコンパイルできなくなる誤りである。
@@ -25,7 +23,7 @@ namespace Shaderlyn.Rules;
 /// Unity なら <c>#pragma vertex</c> などに書いた名前、設定でコンパイル単位を与える環境なら設定に書いた名前である。
 /// </para>
 /// <para>
-/// <b>依存関係が完全に解決できている場合にのみ検査する。</b>
+/// 依存関係が完全に解決できている場合にのみ検査する。
 /// 取り込めなかったヘッダにエントリポイントが定義されている可能性がある以上、
 /// 「見つからない」ことを根拠にはできない。
 /// </para>
@@ -57,9 +55,7 @@ internal sealed class EntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// エントリポイントの関数が cbuffer の中にあれば報告する (HL0303 / HL0304)。
-    /// </summary>
+    /// <summary>エントリポイントの関数が cbuffer の中にあれば報告する (HL0303 / HL0304)。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">検査するコードブロック。</param>
@@ -140,7 +136,7 @@ internal sealed class EntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>エントリポイントの関数が存在するかを確かめる。</summary>
+    /// <summary>エントリポイントの関数が存在するかを確認する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">検査するコードブロック。</param>

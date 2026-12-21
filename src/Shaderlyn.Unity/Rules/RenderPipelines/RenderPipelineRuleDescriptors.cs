@@ -4,16 +4,14 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// レンダーパイプライン固有のルールの定義。
-/// </summary>
+/// <summary>レンダーパイプライン固有のルールの定義。</summary>
 /// <remarks>
 /// <para>
 /// ID の接頭辞は <c>URP</c> だが、規約自体は SRP (URP と HDRP) に共通のものが多い。
 /// どのパイプラインで有効にするかは <c>IRenderPipelineProfile</c> が決める。
 /// </para>
 /// <para>
-/// <b>これらのルールは、プロファイルの指定だけでは有効にならない。</b>
+/// これらのルールは、プロファイルの指定だけでは有効にならない。
 /// 対象のシェーダー自身が SRP のヘッダを取り込んでいることを確認してから適用する。
 /// Built-in 時代のシェーダーが混在しているプロジェクトで、
 /// それらに SRP の規約を当てはめるのは誤りだからである。
@@ -29,7 +27,7 @@ internal static class RenderPipelineRuleDescriptors
     /// <remarks>
     /// SRP Batcher は「マテリアルごとの値がすべて 1 つの定数バッファに収まっている」ことを
     /// 前提に描画呼び出しをまとめる。1 つでも外れていると、そのシェーダーは
-    /// バッチの対象から外れる。<b>エラーにはならず、ただ遅くなる。</b>
+    /// バッチの対象から外れる。エラーにはならず、ただ遅くなる。
     /// </remarks>
     public static DiagnosticDescriptor SrpBatcherIncompatible { get; } = new(
         id: "URP0001",
@@ -48,7 +46,7 @@ internal static class RenderPipelineRuleDescriptors
     /// <summary>マテリアル定数バッファにテクスチャやサンプラが含まれている。</summary>
     /// <remarks>
     /// <para>
-    /// <b>既定は情報である。</b> コンパイラはテクスチャとサンプラを定数バッファの外へ出し、SRP Batcher との互換も変わらない
+    /// 既定は情報である。 コンパイラはテクスチャとサンプラを定数バッファの外へ出し、SRP Batcher との互換も変わらない
     /// (Unity 2022.3〜6.6 の URP で、FXC と DXC、D3D11 / D3D12 / Vulkan / Metal / OpenGL で確かめた)。
     /// </para>
     /// <para>
@@ -70,11 +68,7 @@ internal static class RenderPipelineRuleDescriptors
         helpLinkUri: DocumentationLinks.For("URP0002"));
 
     /// <summary>そのパイプラインで使うべきでない API の使用。</summary>
-    /// <remarks>
-    /// <b>マクロ展開前のコードに対して検査する。</b>
-    /// <c>UNITY_MATRIX_MVP</c> のようにマクロ自体を対象にしたい場合、
-    /// 展開後のトークン列にはその名前が残っていない。
-    /// </remarks>
+    /// <remarks>マクロ展開前のコードに対して検査する。<c>UNITY_MATRIX_MVP</c> のようにマクロ自体を対象にしたい場合、展開後のトークン列にはその名前が残っていない。</remarks>
     public static DiagnosticDescriptor ObsoleteApi { get; } = new(
         id: "URP0003",
         title: "このレンダーパイプラインで推奨されない API を使用しています",

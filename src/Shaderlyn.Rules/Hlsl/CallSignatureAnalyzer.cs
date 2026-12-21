@@ -11,26 +11,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 呼び出しが、その構成に存在する宣言と噛み合っているかを検査する
-/// (CF0401 / CF0402 / CF0403 / CF0405 / HL0345)。
-/// </summary>
+/// <summary>関数呼び出しを、その構成で有効な宣言のシグネチャと照合する (CF0401 / CF0402 / CF0403 / CF0405 / HL0345)。</summary>
 /// <remarks>
-/// <para>
-/// <b>3 つの検査を 1 つのアナライザに置いている。</b>
-/// どれも「その構成に存在する宣言はどれか」を決めたあとの話であり、
-/// そこが最も手のかかる部分だからである。分けると同じ絞り込みを 3 回書くことになる。
-/// </para>
-/// <para>
-/// <b>候補はその構成に存在する宣言だけに絞る。</b>
-/// <c>#ifdef</c> で仮引数が切り替わる関数では、
-/// 条件を見ないと別の構成の宣言が候補に混ざり、
-/// 合わない呼び出しが合っているように見える。
-/// </para>
-/// <para>
-/// <b>候補が 1 つも無い場合はここでは何も言わない。</b>
-/// その構成に定義が無いという話であり、CF0311 の担当である。
-/// </para>
+/// 検査で宣言候補の絞り込みを共有する。
+/// 別の構成の宣言を候補にすると型や個数の不一致を見逃す。
+/// 今の構成に宣言候補がない場合は CF0311 が報告する。
 /// </remarks>
 internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 {
@@ -102,7 +87,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="condition">出現条件の索引。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="invocation">検査する呼び出し。</param>
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
     /// <param name="analyzed">この木が表す構成の条件 (<see cref="ShaderCompilation.GetTreeConfiguration"/>)。</param>
@@ -234,6 +219,30 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
         string?[] argumentTypes = [.. arguments.Select(evaluator.Evaluate)];
 
+        // 配列の長さが値を持つシンボルの値で決まる実引数・仮引数 (条件ごとの定数。[NUM_SAMPLES] など) があれば、値ごとに照らす。
+        // 値ごとの木では、木ごとに長さが決まって照らしていた。値を分けずに照らすと、ほかの値の構成の検査が抜ける。
+        if (binder.EnumerateValueAssumptions(call, ArrayLengthChoices(binder, fitting, arguments)) is { IsEmpty: false } valueAssumptions)
+        {
+            ImmutableArray<SymbolCondition> typeAssumptions = argumentTypes.Any(type => type is null)
+                ? binder.EnumerateAssumptions(invocation, arguments, condition)
+                : [];
+            ImmutableArray<SymbolCondition> combined = typeAssumptions.IsEmpty
+                ? valueAssumptions
+                : [.. typeAssumptions.SelectMany(t => valueAssumptions.Select(v => t.And(v))).Where(a => a.IsUnknown || condition.IsPossible(a))];
+
+            AnalyzeCallByAssumption(compilation, condition, binder, invocation, name, call, fitting, arguments, combined, declaresArrays, reported);
+            return;
+        }
+
+        // 型の分からない実引数に、型が構成によって変わる名前 (条件ごとに違う型で宣言した変数やフィールド) があれば、仮定ごとに照らす。
+        // どの実引数も型が分かれば、仮定を分けても同じ型になるので分けない (呼び出しは多いので、仮定を求める費用を省く)。
+        if (argumentTypes.Any(type => type is null)
+            && binder.EnumerateAssumptions(invocation, arguments, condition) is { IsEmpty: false } assumptions)
+        {
+            AnalyzeCallByAssumption(compilation, condition, binder, invocation, name, call, fitting, arguments, assumptions, declaresArrays, reported);
+            return;
+        }
+
         List<FunctionDeclarationSyntax> accepting = [];
         List<(FunctionDeclarationSyntax Declaration, Mismatch Mismatch)> rejecting = [];
 
@@ -268,6 +277,74 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         AddMismatch(reported, binder.Program, arguments[rejected.Mismatch.Index], typeMissing, location, name, rejected.Declaration, rejected.Mismatch);
     }
 
+    /// <summary>実引数の型が構成によって変わる呼び出しを、仮定ごとに検査する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="condition">出現条件の索引。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="invocation">検査する呼び出し。</param>
+    /// <param name="name">関数の名前。</param>
+    /// <param name="call">呼び出しの出現条件 (木の構成を掛けたもの)。</param>
+    /// <param name="fitting">個数の合う宣言。</param>
+    /// <param name="arguments">実引数。</param>
+    /// <param name="assumptions">仮定 (<see cref="ExpressionTypeBinder.EnumerateAssumptions(ShaderSyntaxNode, ImmutableArray{ExpressionSyntax}, ConditionMap)"/>)。</param>
+    /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
+    /// <param name="reported">報告済みの位置。</param>
+    /// <remarks>
+    /// 定義ごとに複製した宣言を一つの木で扱うため、仮定ごとに有効な宣言と実引数の型だけを照合する。
+    /// 適合する宣言がない仮定の条件は論理和でまとめる。
+    /// </remarks>
+    private static void AnalyzeCallByAssumption(
+        ShaderCompilation compilation,
+        ConditionMap condition,
+        ExpressionTypeBinder binder,
+        InvocationExpressionSyntax invocation,
+        string name,
+        SymbolCondition call,
+        List<FunctionDeclarationSyntax> fitting,
+        ImmutableArray<ExpressionSyntax> arguments,
+        ImmutableArray<SymbolCondition> assumptions,
+        bool declaresArrays,
+        ReportedLocations reported)
+    {
+        foreach (SymbolCondition assumption in assumptions)
+        {
+            SymbolCondition under = call.And(assumption);
+            List<FunctionDeclarationSyntax> present = [.. fitting.Where(c => CallCompatibility.IsPresentWith(condition, c, under))];
+
+            if (present.Count == 0)
+            {
+                continue;
+            }
+
+            ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation, assumption, condition);
+            string?[] argumentTypes = [.. arguments.Select(evaluator.Evaluate)];
+            List<FunctionDeclarationSyntax> accepting = [];
+            List<(FunctionDeclarationSyntax Declaration, Mismatch Mismatch)> rejecting = [];
+
+            foreach (FunctionDeclarationSyntax declaration in present)
+            {
+                if (FindMismatch([.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays, (assumption, condition)) is { } mismatch)
+                {
+                    rejecting.Add((declaration, mismatch));
+                }
+                else
+                {
+                    accepting.Add(declaration);
+                }
+            }
+
+            if (PresentCondition(condition, present) is not { } presentCondition
+                || FindUncovered(compilation, binder.Program, condition, under.And(presentCondition), accepting) is not { } typeMissing
+                || rejecting.FirstOrDefault(r => CallCompatibility.IsPresentWith(condition, r.Declaration, typeMissing)) is not { Declaration: not null } rejected
+                || arguments[rejected.Mismatch.Index].GetLocation() is not { } location)
+            {
+                continue;
+            }
+
+            AddMismatch(reported, binder.Program, arguments[rejected.Mismatch.Index], typeMissing, location, name, rejected.Declaration, rejected.Mismatch);
+        }
+    }
+
     /// <summary>数えられない実引数 (Slang の expand / each を含む式と、読み飛ばしたラムダ式など)。</summary>
     /// <param name="argument">実引数。</param>
     /// <returns>数えられなければ <see langword="true"/>。</returns>
@@ -276,7 +353,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
            || argument.DescendantTokens().Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is "expand" or "each");
 
     /// <summary>宣言が、その数の実引数を受け付けるか。</summary>
-    /// <param name="binder">式の型を引く仕組み。言語を見る。</param>
+    /// <param name="binder">式の型を取得する仕組み。言語を見る。</param>
     /// <param name="declaration">関数の宣言。</param>
     /// <param name="count">実引数の数。</param>
     /// <returns>受け付ければ <see langword="true"/>。</returns>
@@ -290,7 +367,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             : declaration.ParameterList.Count() == count;
 
     /// <summary>バリアントの木の呼び出しを、その木を 1 つの構成として検査する。</summary>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="invocation">検査する呼び出し。</param>
     /// <param name="name">関数の名前。</param>
     /// <param name="candidates">その構成に存在しうる宣言。</param>
@@ -382,18 +459,14 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             describe);
     }
 
-    /// <summary>
-    /// 呼び出しのある構成のうち、受け付ける宣言がどれも存在しない構成を求める。
-    /// </summary>
+    /// <summary>呼び出しのある構成のうち、受け付ける宣言がどれも存在しない構成を求める。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="program">呼び出しのある木。その単位の制約でも、構成がありうるかを確かめる。</param>
+    /// <param name="program">呼び出しのある木。その単位の制約でも、構成がありうるかを確認する。</param>
     /// <param name="condition">出現条件の索引。</param>
     /// <param name="call">呼び出しの出現条件。</param>
     /// <param name="accepting">受け付ける宣言。</param>
     /// <returns>そういう構成があればその条件 (読める形に簡約したもの)。無いか、判断できなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 条件の分からない宣言は、どの構成にもあるものとして扱う。分からないものを根拠に報告しない。
-    /// </remarks>
+    /// <remarks>条件の分からない宣言は、どの構成にもあるものとして扱う。分からないものを根拠に報告しない。</remarks>
     private static SymbolCondition? FindUncovered(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -448,7 +521,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// 表に無い名前は見ない。
     /// </para>
     /// <para>
-    /// <b>同じ名前の関数がどこかで宣言されていれば見ない。</b> ヘッダも含めて、取り込めなかったヘッダがあれば見ない。
+    /// 同じ名前の関数がどこかで宣言されていれば見ない。 ヘッダも含めて、取り込めなかったヘッダがあれば見ない。
     /// そこに同じ名前の関数やマクロがあるかもしれない。
     /// </para>
     /// </remarks>
@@ -515,7 +588,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="condition">出現条件の索引。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="invocation">検査する呼び出し。</param>
     /// <param name="name">関数の名前。</param>
     /// <param name="candidates">同じ名前の関数すべて (template でないものを含む)。</param>
@@ -621,14 +694,11 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="condition">出現条件の索引。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="invocation">検査する呼び出し。</param>
     /// <param name="access">呼び出しの対象 (<c>s.Get</c>)。</param>
     /// <param name="reported">報告済みの位置。</param>
-    /// <remarks>
-    /// 宣言は出現条件で絞らない。そのため、宣言にも呼び出しにも条件が付いていないときだけ報告する。
-    /// template のメソッドがあれば、型引数で形が変わりうるので見ない。
-    /// </remarks>
+    /// <remarks>宣言は出現条件で絞らない。そのため、宣言にも呼び出しにも条件が付いていないときだけ報告する。template のメソッドがあれば、型引数で形が変わりうるので見ない。</remarks>
     private static void AnalyzeMethodCall(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -735,7 +805,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>仮引数の既定値を数えるか。GLSL には既定値が無い (<see cref="AcceptsArgumentCount(ExpressionTypeBinder, FunctionDeclarationSyntax, int)"/>)。</summary>
-    /// <param name="binder">式の型を引く仕組み。言語を見る。</param>
+    /// <param name="binder">式の型を取得する仕組み。言語を見る。</param>
     /// <returns>数えるなら <see langword="true"/>。</returns>
     private static bool HonorsDefaults(ExpressionTypeBinder binder) => binder.TypeSystem is not GlslTypeSystem;
 
@@ -781,25 +851,22 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         string ArgumentType,
         string ParameterType);
 
-    /// <summary>
-    /// 渡せない引数を探す。
-    /// </summary>
+    /// <summary>渡せない引数を探す。</summary>
     /// <param name="parameters">仮引数。</param>
     /// <param name="arguments">実引数の式。</param>
     /// <param name="argumentTypes">実引数の型。分からないものは <see langword="null"/>。</param>
     /// <param name="binder">名前が指す宣言を引く仕組み。</param>
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
+    /// <param name="assumption">実引数の型を求めた仮定と、出現条件の索引。仮定を立てていなければ <see langword="null"/>。</param>
     /// <returns>見つかった食い違い。無ければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>分からないものは合っているとみなす。</b>
-    /// 型が分からないことは「合っていない」ことの証拠にならない。
-    /// </remarks>
+    /// <remarks>分からないものは合っているとみなす。型が分からないことは「合っていない」ことの証拠にならない。</remarks>
     private static Mismatch? FindMismatch(
         ImmutableArray<ParameterSyntax> parameters,
         ImmutableArray<ExpressionSyntax> arguments,
         string?[] argumentTypes,
         ExpressionTypeBinder binder,
-        bool declaresArrays)
+        bool declaresArrays,
+        (SymbolCondition Assumption, ConditionMap Conditions)? assumption = null)
     {
         for (int i = 0; i < argumentTypes.Length && i < parameters.Length; i++)
         {
@@ -815,10 +882,10 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             // 配列は要素の型と長さの両方が一致していなければならない。
             if (parameter.IsArray)
             {
-                if (DescribeArrayMismatch(parameter, arguments[i], binder, declaresArrays) is { } reason)
+                if (DescribeArrayMismatch(parameter, arguments[i], binder, declaresArrays, assumption) is { } reason)
                 {
                     return new Mismatch(
-                        MismatchKind.ArrayMismatch, i, reason, DescribeArrayParameter(parameter));
+                        MismatchKind.ArrayMismatch, i, reason, DescribeArrayParameter(parameter, binder, assumption?.Assumption));
                 }
 
                 continue;
@@ -844,9 +911,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         return null;
     }
 
-    /// <summary>
-    /// GLSL で、構造体の値と、別の型 (別の構造体か数値の型) の間で渡そうとしているか。
-    /// </summary>
+    /// <summary>GLSL で、構造体の値と、別の型 (別の構造体か数値の型) の間で渡そうとしているか。</summary>
     /// <param name="binder">名前が指す宣言を引く仕組み。</param>
     /// <param name="argumentType">実引数の型。分からなければ <see langword="null"/>。</param>
     /// <param name="parameterType">仮引数の型。</param>
@@ -884,22 +949,21 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         return "out";
     }
 
-    /// <summary>
-    /// 配列の仮引数に対して、実引数の形が合わない理由を返す。
-    /// </summary>
+    /// <summary>配列の仮引数に対して、実引数の形が合わない理由を返す。</summary>
     /// <param name="parameter">対象の仮引数。</param>
     /// <param name="argument">渡している実引数。</param>
     /// <param name="binder">名前が指す宣言を引く仕組み。</param>
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
+    /// <param name="assumption">実引数の型を求めた仮定と、出現条件の索引。仮定を立てていなければ <see langword="null"/>。</param>
     /// <returns>合わない理由。合っているか判断できない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>実引数が名前で書かれている場合は、その位置で指している宣言の形で判断する。</b>
+    /// 実引数が名前で書かれている場合は、その位置で指している宣言の形で判断する。
     /// 別の関数に同じ名前で長さの違う配列があっても、取り違えない。
     /// 名前が何を指すか決められない、または候補の形が 1 つに決まらないなら報告しない。
     /// </para>
     /// <para>
-    /// <b>構造体の配列のフィールド (<c>data.v</c>) も配列である。</b> フィールドの宣言の形で判断する。
+    /// 構造体の配列のフィールド (<c>data.v</c>) も配列である。 フィールドの宣言の形で判断する。
     /// </para>
     /// <para>
     /// それ以外の式は、型が数値型などと分かったときだけ「配列ではない」とする。
@@ -911,11 +975,12 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ParameterSyntax parameter,
         ExpressionSyntax argument,
         ExpressionTypeBinder binder,
-        bool declaresArrays)
+        bool declaresArrays,
+        (SymbolCondition Assumption, ConditionMap Conditions)? assumption = null)
     {
         if (argument is MemberAccessExpressionSyntax member)
         {
-            return DescribeFieldArrayMismatch(parameter, member, binder, declaresArrays);
+            return DescribeFieldArrayMismatch(parameter, member, binder, declaresArrays, assumption);
         }
 
         if (argument is not IdentifierExpressionSyntax identifier)
@@ -937,15 +1002,16 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return "大きさの決まっていない配列を渡しています";
         }
 
+        // 長さは構成ごとに求め、仮定の下の値で照らす (条件ごとの定数。ExpressionTypeBinder.GetArrayLengths)。
         if (resolution.Kind is not (DeclaredNameKind.Local or DeclaredNameKind.Global)
-            || !resolution.TryGetArrayLength(out int actualLength)
+            || binder.ValueUnder(binder.GetArrayLengths(resolution), assumption?.Assumption) is not { } actualLength
             || resolution.Candidates.Select(c => c.Type.TypeName).Distinct(StringComparer.Ordinal).ToArray()
                 is not [string elementType])
         {
             return null;
         }
 
-        if (!parameter.TryGetArrayLength(out int expected))
+        if (binder.ValueUnder(binder.GetArrayLengths(parameter), assumption?.Assumption) is not { } expected)
         {
             return null;
         }
@@ -963,20 +1029,33 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <summary>構造体のフィールドを配列の仮引数へ渡す実引数を検査する。</summary>
     /// <param name="parameter">配列の仮引数。</param>
     /// <param name="member">実引数のメンバー参照。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を宣言しているか。</param>
+    /// <param name="assumption">実引数の型を求めた仮定と、出現条件の索引。仮定を立てていなければ <see langword="null"/>。</param>
     /// <returns>合わない理由。合っているか判断できない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 仮定の下では、条件ごとに違う長さで宣言したフィールドも、その仮定で見える宣言の長さで判断する。
+    /// </remarks>
     private static string? DescribeFieldArrayMismatch(
         ParameterSyntax parameter,
         MemberAccessExpressionSyntax member,
         ExpressionTypeBinder binder,
-        bool declaresArrays)
+        bool declaresArrays,
+        (SymbolCondition Assumption, ConditionMap Conditions)? assumption = null)
     {
-        if (binder.GetEvaluatorFor(member).Evaluate(member.Target) is not { } structType
-            || !binder.TryGetStructField(structType, member.Name, out VariableDeclaratorSyntax? field, out string? elementType))
+        ExpressionTypeEvaluator evaluator = assumption is { } under
+            ? binder.GetEvaluatorFor(member, under.Assumption, under.Conditions)
+            : binder.GetEvaluatorFor(member);
+        VariableDeclaratorSyntax? field = null;
+        string? elementType = null;
+
+        if (evaluator.Evaluate(member.Target) is not { } structType
+            || !(assumption is { } found
+                ? binder.TryGetStructField(structType, member.Name, found.Assumption, found.Conditions, out field, out elementType)
+                : binder.TryGetStructField(structType, member.Name, out field, out elementType)))
         {
             // 構造体のフィールドでなければ、成分の取り出し (v.xyz) などである。型が分かれば配列ではない。
-            return declaresArrays && binder.GetEvaluatorFor(member).Evaluate(member) is not null
+            return declaresArrays && evaluator.Evaluate(member) is not null
                 ? "配列ではない値を渡しています"
                 : null;
         }
@@ -986,7 +1065,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return declaresArrays ? "配列ではない値を渡しています" : null;
         }
 
-        if (!field.TryGetArrayLength(out int actualLength) || !parameter.TryGetArrayLength(out int expected))
+        if (binder.ValueUnder(binder.GetArrayLengths(field), assumption?.Assumption) is not { } actualLength
+            || binder.ValueUnder(binder.GetArrayLengths(parameter), assumption?.Assumption) is not { } expected)
         {
             return null;
         }
@@ -1001,9 +1081,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             : $"{elementType}[{actualLength}] を渡しています";
     }
 
-    /// <summary>
-    /// GLSL で、実引数が添字を付けない配列なら、その形 (<c>float[5]</c>) を返す。
-    /// </summary>
+    /// <summary>GLSL で、実引数が添字を付けない配列なら、その形 (<c>float[5]</c>) を返す。</summary>
     /// <param name="argument">実引数。</param>
     /// <param name="binder">名前が指す宣言を引く仕組み。</param>
     /// <returns>配列なら形。配列でないか、分からなければ <see langword="null"/>。</returns>
@@ -1041,9 +1119,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// GLSL の、大きさを書かずに宣言した配列の変数か (外側の次元を <c>[]</c> と書き、初期化子が無い)。
-    /// </summary>
+    /// <summary>GLSL の、大きさを書かずに宣言した配列の変数か (外側の次元を <c>[]</c> と書き、初期化子が無い)。</summary>
     /// <param name="variable">変数の宣言子。</param>
     /// <returns>そうなら <see langword="true"/>。</returns>
     /// <remarks>
@@ -1067,14 +1143,65 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>配列の仮引数を表す文字列を返す。</summary>
     /// <param name="parameter">対象の仮引数。</param>
-    /// <returns>画面に出す文字列。</returns>
-    private static string DescribeArrayParameter(ParameterSyntax parameter)
-        => parameter.TryGetArrayLength(out int length)
+    /// <param name="binder">長さを構成ごとに求める仕組み。</param>
+    /// <param name="assumption">照らした仮定。仮定を立てていなければ <see langword="null"/>。</param>
+    /// <returns>画面に出す文字列。長さは仮定の下の値で書く (値ごとの木の報告と同じ文面になる)。</returns>
+    private static string DescribeArrayParameter(ParameterSyntax parameter, ExpressionTypeBinder binder, SymbolCondition? assumption)
+        => binder.ValueUnder(binder.GetArrayLengths(parameter), assumption) is { } length
             ? $"{parameter.Type.Name}[{length}]"
             : $"{parameter.Type.Name} の配列";
 
+    /// <summary>
+    /// 配列の仮引数に渡す実引数と、その仮引数の、構成ごとの長さを集める (<see cref="ExpressionTypeBinder.EnumerateValueAssumptions"/> に渡す)。
+    /// </summary>
+    /// <param name="binder">長さを構成ごとに求める仕組み。</param>
+    /// <param name="fitting">個数の合う宣言。</param>
+    /// <param name="arguments">実引数。</param>
+    /// <returns>構成ごとの長さの並び。</returns>
+    private static IEnumerable<ImmutableArray<ConstantChoice>> ArrayLengthChoices(
+        ExpressionTypeBinder binder,
+        List<FunctionDeclarationSyntax> fitting,
+        ImmutableArray<ExpressionSyntax> arguments)
+    {
+        // 値の出どころで長さを書いた配列が無ければ、長さはどの構成でも 1 つに決まる (実引数の型を求める手間を省く)。
+        if (!binder.HasValueConstantArrayLengths)
+        {
+            yield break;
+        }
+
+        foreach (FunctionDeclarationSyntax declaration in fitting)
+        {
+            ImmutableArray<ParameterSyntax> parameters = [.. declaration.ParameterList];
+
+            for (int i = 0; i < parameters.Length && i < arguments.Length; i++)
+            {
+                if (!parameters[i].IsArray)
+                {
+                    continue;
+                }
+
+                yield return binder.GetArrayLengths(parameters[i]);
+
+                switch (arguments[i])
+                {
+                    case IdentifierExpressionSyntax identifier:
+                        yield return binder.GetArrayLengths(binder.ResolveName(identifier));
+                        break;
+
+                    case MemberAccessExpressionSyntax member
+                        when binder.GetEvaluatorFor(member).Evaluate(member.Target) is { } structType
+                             && binder.TryGetStructField(structType, member.Name, out VariableDeclaratorSyntax? field, out _):
+                        yield return binder.GetArrayLengths(field);
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+        }
+    }
+
     /// <summary>このシェーダーが、長さの書かれた配列を 1 つでも宣言しているかを調べる。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <returns>宣言していれば <see langword="true"/>。</returns>
     private static bool DeclaresArrays(ShaderCompilation compilation)
     {

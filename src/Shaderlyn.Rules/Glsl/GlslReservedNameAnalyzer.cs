@@ -8,21 +8,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 予約された名前の宣言を検査する (GL0401)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>reservedErrorCheck</c> と、その前の <c>redeclareBuiltinVariable</c> の判定を移したもの。
-/// </summary>
+/// <summary>予約された名前の宣言を検査する (GL0401)。</summary>
 /// <remarks>
-/// <para>
-/// <c>gl_</c> で始まる名前の変数・仮引数・ブロックのメンバーとインスタンスの名前を報告する。
-/// 関数の外で、組み込みの変数を再宣言できる場合 (デスクトップの 1.30 以降・ES の 3.20 以降か <c>GL_EXT_shader_io_blocks</c> の、
-/// <c>gl_ClipDistance</c>、<c>gl_FragDepth</c> など決まった名前) は報告しない。
-/// <c>gl_</c> で始まる名前のブロック (<c>out gl_PerVertex { … }</c>) は、組み込みのブロックの宣言し直しなので見ない。
-/// </para>
-/// <para>
-/// <c>__</c> を含む名前は、ES の 3.00 より前でだけ報告する (それ以降は glslang でも警告)。
-/// <c>GL_EXT_spirv_intrinsics</c> を有効にしていれば、どちらも報告しない。
-/// </para>
+/// glslang 16.6.0 の <c>reservedErrorCheck</c> と <c>redeclareBuiltinVariable</c> に基づく。
+/// 再宣言できる組み込み変数はバージョン・拡張に従い除外する。
+/// <c>__</c> は ES 3.00 未満のエラーだけを扱い、<c>GL_EXT_spirv_intrinsics</c> が有効なら検査を省略する。
 /// </remarks>
 internal sealed class GlslReservedNameAnalyzer : SemanticRuleAnalyzer
 {

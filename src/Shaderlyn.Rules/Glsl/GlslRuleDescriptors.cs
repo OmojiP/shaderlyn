@@ -2,12 +2,8 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// GLSL にしか無いルール (GL) の定義。
-/// </summary>
-/// <remarks>
-/// どれも glslang 16.6.0 が誤りにするものである。glslang の検査を移して、同じ所で同じ誤りを伝える。
-/// </remarks>
+/// <summary>GLSL にしか無いルール (GL) の定義。</summary>
+/// <remarks>どれも glslang 16.6.0 が誤りにするものである。glslang の検査を移して、同じ所で同じ誤りを伝える。</remarks>
 internal static class GlslRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";

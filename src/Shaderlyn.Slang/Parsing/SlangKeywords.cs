@@ -3,9 +3,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Slang.Parsing;
 
-/// <summary>
-/// Slang のキーワード。HLSL のものに、Slang が足すものを加える。
-/// </summary>
+/// <summary>Slang のキーワード。HLSL のものに、Slang が足すものを加える。</summary>
 /// <remarks>
 /// 元のデータは slang 2026.19 の <c>source/slang/slang-parser.cpp</c> (修飾子と宣言のキーワード) と、標準ライブラリ (<c>core.meta.slang</c>) の型。
 /// </remarks>
@@ -71,7 +69,6 @@ internal static class SlangKeywords
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>型の名前か。HLSL の型と、Slang が足す型。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>型なら <see langword="true"/>。</returns>
     public static bool IsKnownTypeName(string name) => HlslKeywords.IsKnownTypeName(name) || ExtraTypes.Contains(name);
 

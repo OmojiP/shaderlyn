@@ -4,9 +4,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// Slang の型システム。型・演算・HLSL の組み込み関数は HLSL 2021 の型システムに任せ、Slang の標準ライブラリの名前を足す。
-/// </summary>
+/// <summary>Slang の型システム。型・演算・HLSL の組み込み関数は HLSL 2021 の型システムに任せ、Slang の標準ライブラリの名前を足す。</summary>
 /// <remarks>
 /// <para>
 /// 標準ライブラリの名前は、slang のソースの <c>*.meta.slang</c> から <c>tools/slang/stdlib.mjs</c> が作った表 (<c>SlangStdlib.g.txt</c>) から引く。
@@ -176,7 +174,6 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>Slang の標準ライブラリの型の名前か。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>標準ライブラリの型なら <see langword="true"/>。</returns>
     internal bool IsStandardLibraryType(string? name)
         => name is not null && (_types.Contains(name) || SizedNumericType.IsMatch(name));
@@ -228,9 +225,7 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
               || value.Rows * value.Columns == 1
               || (value.Kind == target.Kind && value.Rows == target.Rows && value.Columns == target.Columns);
 
-    /// <summary>
-    /// out / inout の実引数として、要素の型が書き戻せるか。
-    /// </summary>
+    /// <summary>out / inout の実引数として、要素の型が書き戻せるか。</summary>
     /// <remarks>
     /// Slang は、暗黙の変換の要る値を out / inout に渡すことを「argument must be l-value」(E30047) にする
     /// (slangc 2026.19 で確かめた。double・half・int を out float に渡すもの、float を inout half に渡すもの)。

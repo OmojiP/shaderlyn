@@ -5,12 +5,10 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// <c>for</c> がまわる回数の上限を確かめる。
-/// </summary>
+/// <summary><c>for</c> がまわる回数の上限を確かめる。</summary>
 /// <remarks>
 /// <para>
-/// <b>回数が定数で書かれているものだけを見る。</b>
+/// 回数が定数で書かれているものだけを見る。
 /// 上限が uniform で決まるループは、回数が実行時にしか分からない。
 /// 分からないものを誤りとして報告してはならない。
 /// </para>

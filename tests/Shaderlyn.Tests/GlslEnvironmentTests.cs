@@ -6,12 +6,8 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// GLSL の環境 (<see cref="GlslEnvironment"/>) の検証。意味解析のモデルを作り、ステージ・バージョン・定義済みマクロを決める。
-/// </summary>
-/// <remarks>
-/// 定義済みマクロの値は、glslang 16.6.0 で <c>#ifndef</c> と <c>#error</c> を使って確かめたものである。
-/// </remarks>
+/// <summary>GLSL の環境 (<see cref="GlslEnvironment"/>) の検証。意味解析のモデルを作り、ステージ・バージョン・定義済みマクロを決める。</summary>
+/// <remarks>定義済みマクロの値は、glslang 16.6.0 で <c>#ifndef</c> と <c>#error</c> を使って確かめたものである。</remarks>
 public sealed class GlslEnvironmentTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -126,7 +122,7 @@ public sealed class GlslEnvironmentTests : IDisposable
     }
 
     /// <summary>
-    /// 取り込まれる断片 (<c>.glsl</c>) を単体で解析すると、取り込む側の宣言が見えない。宣言が無いことを根拠にする検査は見送り、そう伝える。
+    /// 取り込まれる断片 (<c>.glsl</c>) を単体で解析すると、取り込む側の宣言が見えない。宣言が存在しないことを根拠にする検査は見送り、そう伝える。
     /// 取り込む側のステージのファイルを解析すれば、断片の中の誤りも報告する。
     /// </summary>
     [Fact]

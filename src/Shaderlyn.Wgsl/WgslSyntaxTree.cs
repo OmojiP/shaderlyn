@@ -8,9 +8,7 @@ using Shaderlyn.Wgsl.Parsing;
 
 namespace Shaderlyn.Wgsl;
 
-/// <summary>
-/// WGSL のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。
-/// </summary>
+/// <summary>WGSL のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
 /// <remarks>
 /// WGSL にプリプロセッサは無いが、字句はプリプロセッサを通して読む (取り込みもマクロも無いので、トークンはそのまま出る)。
 /// 条件の範囲などの、木の外の情報をほかの言語と同じ形で持つためである。

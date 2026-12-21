@@ -5,9 +5,7 @@ using Microsoft.VisualStudio.Shell.Interop;
 
 namespace Shaderlyn.VisualStudio;
 
-/// <summary>
-/// 設定のページ (<see cref="ShaderlynOptionsPage"/>) の値を、言語サーバーのクライアントに渡す。
-/// </summary>
+/// <summary>設定のページ (<see cref="ShaderlynOptionsPage"/>) の値を、言語サーバーのクライアントに渡す。</summary>
 internal static class ShaderlynOptions
 {
     /// <summary>設定が変更されたとき (OK か適用を押したとき) に起きる。</summary>

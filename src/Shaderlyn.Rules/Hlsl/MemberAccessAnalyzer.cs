@@ -12,19 +12,17 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// メンバー参照が成り立っているかを検査する (CF0313 / CF0312)。
-/// </summary>
+/// <summary>メンバー参照が成り立っているかを検査する (CF0313 / CF0312)。</summary>
 /// <remarks>
 /// <para>
 /// 2 つの検査は同じ場所を歩く。
 /// 「そのメンバーがあるか」(CF0312) と
 /// 「その構成にあるか」(CF0313) は、順に見なければならない。
 /// 無いものを条件で語っても仕方がなく、
-/// 条件付きで<b>ある</b>ものを「無い」と言ってもいけない。
+/// 条件付きであるものを「無い」と言ってもいけない。
 /// </para>
 /// <para>
-/// <b>そのシェーダー自身が書いた構造体と、成分の数が分かる数値型だけを見る。</b>
+/// そのシェーダー自身が書いた構造体と、成分の数が分かる数値型だけを見る。
 /// 取り込んだヘッダの構造体を指摘しても直しようがなく、
 /// テクスチャのメソッド呼び出しは形が違う。
 /// </para>
@@ -75,7 +73,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
 
         // 同じコードが Pass ごと・構成ごとに解析されるため、同じ位置を重ねて報告しない。
         // 構成の条件が付く報告 (CF0313) は、木をまたいで条件の和をとって 1 件にする (ConditionalReports)。
-        ReportedLocations reported = new();
+        ReportedLocations reported = new(compilation);
         ConditionalReports reports = new(compilation);
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
@@ -95,7 +93,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        foreach (Diagnostic diagnostic in reports.Build())
+        foreach (Diagnostic diagnostic in reports.Build().Concat(reported.BuildConditional()))
         {
             context.ReportDiagnostic(diagnostic);
         }
@@ -106,7 +104,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="condition">出現条件の索引。</param>
     /// <param name="structs">このシェーダーが書いた構造体のうち、参照と同じコードブロックのもの。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="access">検査する参照。</param>
     /// <param name="program">
     /// 参照のある木。既定の木なら解析した構成 (<see cref="AnalyzedProgram.AnalyzedCondition"/>) は「常に」で、構成ごとの型もそこでだけ求める。
@@ -229,7 +227,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        AnalyzeSwizzle(context, binder.TypeSystem, typeName, access, reported);
+        AnalyzeSwizzle(context, binder.TypeSystem, typeName, access, reported, copy: (program, condition));
     }
 
     /// <summary>構造体のメンバー参照を検査する。</summary>
@@ -313,14 +311,11 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
     /// <summary>構造体のメソッドの呼び出し (HLSL 2021 の <c>s.Get()</c>) で、そのメソッドがあるかを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="structs">このシェーダーが書いた構造体のうち、参照と同じコードブロックのもの。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="access">呼び出しの対象の参照。</param>
     /// <param name="openTypes">メンバーが extension などから来うるので、見ない型 (Slang)。Slang でなければ <see langword="null"/>。</param>
     /// <param name="reported">報告済みの位置。</param>
-    /// <remarks>
-    /// フィールドと同じ名前なら報告しない (フィールドを呼ぶ誤りは扱わない)。
-    /// 基底を引けない構造体では「無い」とは言わない。
-    /// </remarks>
+    /// <remarks>フィールドと同じ名前なら報告しない (フィールドを呼ぶ誤りは扱わない)。基底を引けない構造体では「無い」とは言わない。</remarks>
     private static void AnalyzeMethodCall(
         SyntaxTreeAnalysisContext context,
         Dictionary<string, StructInfo> structs,
@@ -370,12 +365,10 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             DescribeCandidates(AllMembers(structs, structure, includeMethods: true), "メンバー")));
     }
 
-    /// <summary>
-    /// GLSL の <c>.length()</c> を、配列でもベクトルでも行列でもない値 (スカラー) に使っているかを検査する。
-    /// </summary>
+    /// <summary>GLSL の <c>.length()</c> を、配列でもベクトルでも行列でもない値 (スカラー) に使っているかを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="types">GLSL の型の仕組み。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="access">呼び出しの対象の参照 (<c>x.length</c>)。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>
@@ -434,12 +427,10 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             "length() は配列・ベクトル・行列にだけ使用できます。"));
     }
 
-    /// <summary>
-    /// 型が構成によって変わる名前について、構成ごとに型を求めて成分の取り出しを検査する。
-    /// </summary>
+    /// <summary>型が構成によって変わる名前について、構成ごとに型を求めて成分の取り出しを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="condition">出現条件の索引。</param>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="access">検査する参照。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>
@@ -489,6 +480,10 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
     /// <param name="access">検査する参照。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <param name="note">理由の前に添える文。構成ごとに型を求めた場合に、その構成を示す。</param>
+    /// <param name="copy">
+    /// 参照のある木と出現条件の索引。定義ごとに複製した文・関数の中の参照なら、複製の構成を添え、複製をまたいで条件の和をとる
+    /// (複製はどれも同じ位置にある)。構成ごとに型を求めた場合は <see langword="null"/>。
+    /// </param>
     /// <returns>報告したら <see langword="true"/>。</returns>
     /// <remarks>
     /// 行列には <c>_m00</c> 形式 (0 始まり) と <c>_11</c> 形式 (1 始まり) があり、
@@ -501,7 +496,8 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         string typeName,
         MemberAccessExpressionSyntax access,
         ReportedLocations reported,
-        string note = "")
+        string note = "",
+        (AnalyzedProgram Program, ConditionMap Conditions)? copy = null)
     {
         if (!types.TryDescribeNumeric(typeName, out ShaderNumericShape shape))
         {
@@ -512,9 +508,25 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             ? DescribeMatrixSwizzleError(access.Name, shape)
             : DescribeSwizzleError(access.Name, shape.Columns, types.ComponentNameSets);
 
-        if (error is not { } reason
-            || access.GetLocation() is not { } location
-            || !reported.Add(location))
+        if (error is not { } reason || access.GetLocation() is not { } location)
+        {
+            return false;
+        }
+
+        if (copy is { } where && where.Conditions.GetCopyCondition(access) is not null)
+        {
+            string member = $"成分 {access.Name} ";
+            return reported.AddConditional(
+                where.Program,
+                access,
+                SymbolCondition.Always,
+                HlslRuleDescriptors.MemberNotFound,
+                location,
+                typeName + "\u0001" + member + "\u0001" + reason,
+                when => [typeName, member, (when.IsAlways ? string.Empty : $"構成：{when} のとき、この式は {typeName} です。") + reason]);
+        }
+
+        if (!reported.Add(location))
         {
             return false;
         }
@@ -524,9 +536,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return true;
     }
 
-    /// <summary>
-    /// 行列の成分の取り出しとして成り立たない理由を返す。
-    /// </summary>
+    /// <summary>行列の成分の取り出しとして成り立たない理由を返す。</summary>
     /// <param name="name">取り出そうとしている成分名。</param>
     /// <param name="shape">元の行列の形。</param>
     /// <returns>成り立たない理由。成り立つなら <see langword="null"/>。</returns>
@@ -534,7 +544,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
     /// <para>
     /// 行列には 2 通りの書き方がある。
     /// <c>_m00</c> 形式は 0 始まり、<c>_11</c> 形式は 1 始まりで、
-    /// <b>混ぜて書くことはできない</b>。
+    /// 混ぜて書くことはできない。
     /// </para>
     /// <para>
     /// 行列にはこれ以外のメンバーが無いので、
@@ -606,18 +616,12 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         return true;
     }
 
-    /// <summary>
-    /// スウィズルとして成り立たない理由を返す。
-    /// </summary>
+    /// <summary>スウィズルとして成り立たない理由を返す。</summary>
     /// <param name="name">取り出そうとしている成分名。</param>
     /// <param name="components">元の型の成分数。</param>
     /// <param name="sets">言語の成分名の組 (HLSL なら <c>xyzw</c> と <c>rgba</c>、GLSL はそれに <c>stpq</c>)。1 つの参照では 1 つの組の文字だけを使える。</param>
     /// <returns>成り立たない理由。成り立つなら <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>スカラーとベクトルに、スウィズル以外のメンバーは無い。</b>
-    /// だからここでは「成り立たないものはすべて誤り」と言い切れる。
-    /// 規則の違う行列は、呼び出し元で除いてある。
-    /// </remarks>
+    /// <remarks>スカラーとベクトルに、スウィズル以外のメンバーは無い。だからここでは「成り立たないものはすべて誤り」と言い切れる。規則の違う行列は、呼び出し元で除いてある。</remarks>
     private static string? DescribeSwizzleError(string name, int components, ImmutableArray<string> sets)
     {
         if (name.Length == 0)
@@ -662,10 +666,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
     /// <summary>構造体にあるメンバーを並べた文字列を返す。</summary>
     /// <param name="members">メンバーの名前。</param>
     /// <returns>画面に出す文字列。</returns>
-    /// <remarks>
-    /// スペルミスのほとんどは、正しい名前を並べれば自分で気づける。
-    /// 多すぎる場合は並べない。読み手の助けにならない。
-    /// </remarks>
+    /// <remarks>スペルミスのほとんどは、正しい名前を並べれば自分で気づける。多すぎる場合は並べない。読み手の助けにならない。</remarks>
     /// <param name="kind">何を並べるか (<c>メンバー</c> / <c>列挙子</c>)。</param>
     private static string DescribeCandidates(IReadOnlySet<string> members, string kind)
         => members.Count is 0 or > 12
@@ -766,7 +767,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>GLSL の配列そのものの値 (添字を付けきっていない配列の名前) か。</summary>
-    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="target">対象の式。</param>
     /// <returns>どの候補も配列で、添字の数が次元より少なければ <see langword="true"/>。</returns>
     private static bool IsGlslArrayValue(ExpressionTypeBinder binder, ExpressionSyntax target)
@@ -804,21 +805,19 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         HashSet<string> Methods,
         HashSet<string> Unconditional);
 
-    /// <summary>
-    /// このシェーダーが書いた構造体を集める。
-    /// </summary>
+    /// <summary>このシェーダーが書いた構造体を集める。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="condition">出現条件の索引。</param>
     /// <returns>コードブロックごとの、構造体の名前と、その情報。</returns>
     /// <remarks>
     /// <para>
-    /// <b>コードブロックごとに分けて集める (<see cref="AnalyzedProgram.BlockKey"/>)。</b>
+    /// コードブロックごとに分けて集める (<see cref="AnalyzedProgram.BlockKey"/>)。
     /// 別の Pass に同じ名前の構造体があるのは普通である。
     /// 名前だけでまとめると、片方ではメンバーが <c>#if</c> の中、もう片方では常にある、という食い違いを
     /// 1 つの構造体の条件として取り違える (URP の Sprite-Lit-Default.shader の <c>Varyings</c>)。
     /// </para>
     /// <para>
-    /// <b>条件が付いたメンバーだけを条件の表に入れる。</b>
+    /// 条件が付いたメンバーだけを条件の表に入れる。
     /// 木のほとんどのメンバーは無条件であり、
     /// それを入れると表が膨らむだけで判定は 1 つも増えない。
     /// </para>

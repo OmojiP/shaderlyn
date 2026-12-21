@@ -1,8 +1,6 @@
 namespace Shaderlyn.Hlsl.Parsing;
 
-/// <summary>
-/// DXC の HLSL の言語のバージョン (<c>-HV</c>)。
-/// </summary>
+/// <summary>DXC の HLSL の言語のバージョン (<c>-HV</c>)。</summary>
 /// <remarks>
 /// <para>
 /// 値はバージョンの数そのものである。大小で比べられる。

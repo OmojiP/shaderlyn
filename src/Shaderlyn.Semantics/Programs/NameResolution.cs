@@ -8,7 +8,7 @@ namespace Shaderlyn.Semantics.Programs;
 /// <summary>名前が何を指していたか。</summary>
 public enum DeclaredNameKind
 {
-    /// <summary>関数の中にも関数の外にも、その名前の変数の宣言が無い。</summary>
+    /// <summary>関数の中にも関数の外にも、その名前の変数の宣言が存在しない。</summary>
     NotFound,
 
     /// <summary>関数の中の変数か仮引数を指す。</summary>
@@ -17,10 +17,7 @@ public enum DeclaredNameKind
     /// <summary>関数の外の変数 (uniform、<c>static</c> / <c>groupshared</c> の変数) を指す。</summary>
     Global,
 
-    /// <summary>
-    /// 判断できない。関数の中に、範囲を決められない場所で同じ名前が宣言されている
-    /// (波括弧を書かない <c>if (x) float a;</c> など)。
-    /// </summary>
+    /// <summary>判断できない。関数の中に、範囲を決められない場所で同じ名前が宣言されている(波括弧を書かない <c>if (x) float a;</c> など)。</summary>
     Undecidable,
 }
 
@@ -29,10 +26,7 @@ public enum DeclaredNameKind
 /// 宣言子 (<see cref="VariableDeclaratorSyntax"/>) か、仮引数 (<see cref="ParameterSyntax"/>)。
 /// </param>
 /// <param name="Type">宣言した型。</param>
-/// <param name="Condition">
-/// 使っている位置からこの宣言が見える条件。
-/// 関数の中の宣言なら、内側の同じ名前の宣言が無いことも掛け合わせてある。
-/// </param>
+/// <param name="Condition">使っている位置からこの宣言が見える条件。関数の中の宣言なら、内側の同じ名前の宣言が存在しないことも掛け合わせてある。</param>
 public readonly record struct DeclaredName(ShaderSyntaxNode Declarator, ResolvedTypeName Type, SymbolCondition Condition)
 {
     /// <summary>配列の要素の総数を求める。</summary>
@@ -73,15 +67,13 @@ public readonly record struct DeclaredName(ShaderSyntaxNode Declarator, Resolved
 /// </remarks>
 public readonly record struct NameResolution(DeclaredNameKind Kind, ImmutableArray<DeclaredName> Candidates)
 {
-    /// <summary>その名前の変数の宣言が無い。</summary>
+    /// <summary>その名前の変数の宣言が存在しない。</summary>
     public static NameResolution NotFound { get; } = new(DeclaredNameKind.NotFound, []);
 
     /// <summary>判断できない。</summary>
     public static NameResolution Undecidable { get; } = new(DeclaredNameKind.Undecidable, []);
 
-    /// <summary>
-    /// 候補のどれもが同じ長さの配列なら、その長さを求める。
-    /// </summary>
+    /// <summary>候補のどれもが同じ長さの配列なら、その長さを求める。</summary>
     /// <param name="length">配列の要素の総数。</param>
     /// <returns>候補が 1 つ以上あり、どれも同じ長さの配列だった場合は <see langword="true"/>。</returns>
     public bool TryGetArrayLength(out int length)

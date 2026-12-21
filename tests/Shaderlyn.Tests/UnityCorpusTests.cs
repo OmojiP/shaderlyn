@@ -10,9 +10,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// Unity が同梱している実際のシェーダーコードに対する堅牢性の検証。
-/// </summary>
+/// <summary>Unity が同梱している実際のシェーダーコードに対する堅牢性の検証。</summary>
 /// <remarks>
 /// <para>
 /// 自分で書いた fixture は、無意識のうちに自分の実装が扱える範囲に収まってしまう。
@@ -20,7 +18,7 @@ namespace Shaderlyn.Tests;
 /// Unity のインストール先にある数百ファイルを解析対象にする。
 /// </para>
 /// <para>
-/// <b>Unity が見つからない環境ではテストを飛ばす。</b>
+/// Unity が見つからない環境ではテストを飛ばす。
 /// CI の Linux ランナーには Unity が無く、
 /// そこで失敗させると本質的でない理由でビルドが赤くなる。
 /// </para>
@@ -31,19 +29,11 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
     private const int PerFileTimeoutMilliseconds = 5000;
 
     /// <summary>検証に使うファイル数の上限。</summary>
-    /// <remarks>
-    /// 全件を対象にするとテストが長くなりすぎる。
-    /// 不具合の検出には十分な数を、決定的な順序で選ぶ。
-    /// </remarks>
+    /// <remarks>全件を対象にするとテストが長くなりすぎる。不具合の検出には十分な数を、決定的な順序で選ぶ。</remarks>
     private const int MaxFiles = 400;
 
-    /// <summary>
-    /// 埋め込みコードの検証に使う .shader の数の上限。
-    /// </summary>
-    /// <remarks>
-    /// 埋め込みブロックごとに include の連鎖をすべて展開し直すため、
-    /// 1 件あたりの処理が重い。全件を対象にするとテストだけで数分かかる。
-    /// </remarks>
+    /// <summary>埋め込みコードの検証に使う .shader の数の上限。</summary>
+    /// <remarks>埋め込みブロックごとに include の連鎖をすべて展開し直すため、1 件あたりの処理が重い。全件を対象にするとテストだけで数分かかる。</remarks>
     private const int MaxEmbeddedBlockShaders = 60;
 
     /// <summary>Pass やカーネルに分けて比べるファイルの数の上限。</summary>
@@ -51,23 +41,15 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
     private const int MaxSplitFiles = 100;
 
     /// <summary>1 つのルールについて出力する実例の最大数。</summary>
-    /// <remarks>
-    /// 分布だけでは誤検出かどうかを判断できない。
-    /// 1 件だけだと、それを調べて納得した時点で残りを見落とす。
-    /// </remarks>
+    /// <remarks>分布だけでは誤検出かどうかを判断できない。1 件だけだと、それを調べて納得した時点で残りを見落とす。</remarks>
     private const int MaxExamplesPerRule = 5;
 
     private readonly ITestOutputHelper _output = output;
 
-    /// <summary>
-    /// 診断メッセージを、種類を数えるための短い形へ丸める。
-    /// </summary>
+    /// <summary>診断メッセージを、種類を数えるための短い形へ丸める。</summary>
     /// <param name="message">元のメッセージ。</param>
     /// <returns>丸めたメッセージ。</returns>
-    /// <remarks>
-    /// メッセージには具体的な識別子が埋め込まれているため、
-    /// そのまま数えるとすべてが別種になって分布が見えない。
-    /// </remarks>
+    /// <remarks>メッセージには具体的な識別子が埋め込まれているため、そのまま数えるとすべてが別種になって分布が見えない。</remarks>
     private static string Summarize(string message)
     {
         System.Text.StringBuilder builder = new();
@@ -378,12 +360,10 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             $"次のファイルでラウンドトリップが成立しませんでした:\n{string.Join("\n", roundTripFailures.Take(10))}");
     }
 
-    /// <summary>
-    /// 実際の .shader に埋め込まれた HLSL を、依存関係を解決したうえで解析できるかを検証する。
-    /// </summary>
+    /// <summary>実際の .shader に埋め込まれた HLSL を、依存関係を解決したうえで解析できるかを検証する。</summary>
     /// <remarks>
     /// <para>
-    /// <b>これが M2 の完了条件そのものである。</b>
+    /// これが M2 の完了条件そのものである。
     /// ヘッダファイルを単体で解析する検証とは意味が違う。
     /// <c>.cginc</c> や <c>.hlsl</c> の多くは、あらかじめ別のヘッダが
     /// 取り込まれていることを前提に書かれており、単体では成立しない。
@@ -490,9 +470,7 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             $"次のファイルの解析で例外が発生しました:\n{string.Join("\n", failures.Take(10))}");
     }
 
-    /// <summary>
-    /// 埋め込みコードブロックのトークンから、開始・終了シンボルを除いた中身を取り出す。
-    /// </summary>
+    /// <summary>埋め込みコードブロックのトークンから、開始・終了シンボルを除いた中身を取り出す。</summary>
     /// <param name="blockText">ブロック全体のテキスト。</param>
     /// <returns>中身のコード。取り出せない場合は <see langword="null"/>。</returns>
     private static string? ExtractProgramBody(string blockText)
@@ -560,19 +538,17 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         Assert.True(true);
     }
 
-    /// <summary>
-    /// 意味解析まで含めた解析を Unity 公式のシェーダーへ適用し、誤検出を測る。
-    /// </summary>
+    /// <summary>意味解析まで含めた解析を Unity 公式のシェーダーへ適用し、誤検出を測る。</summary>
     /// <remarks>
     /// <para>
-    /// <b>意味解析のルールは、実コードに当てて初めて誤検出が見える。</b>
+    /// 意味解析のルールは、実コードに当てて初めて誤検出が見える。
     /// 自分で書いた fixture は無意識のうちに自分の実装が扱える範囲へ収まるため、
     /// 「単一構成での展開では見えない宣言」や「マクロで組み立てられる宣言」といった
     /// 現実の書き方に当たらない。
     /// </para>
     /// <para>
     /// Unity 公式のシェーダーは正しく書かれている前提なので、
-    /// <b>ここで出る指摘は原則としてすべて誤検出である</b>。
+    /// ここで出る指摘は原則としてすべて誤検出である。
     /// 件数を出力し、増えたときに気づけるようにする。
     /// </para>
     /// </remarks>
@@ -691,12 +667,10 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             $"次のファイルの解析で例外が発生しました:\n{string.Join("\n", failures.Take(10))}");
     }
 
-    /// <summary>
-    /// 条件によって中身が変わるマクロの巻き上げが、実コードで構文木を壊さないことを確かめる。
-    /// </summary>
+    /// <summary>条件によって中身が変わるマクロの巻き上げが、実コードで構文木を壊さないことを確かめる。</summary>
     /// <remarks>
     /// <para>
-    /// <b>自分で書いた fixture では、単位の取り違えは現れない。</b>
+    /// 自分で書いた fixture では、単位の取り違えは現れない。
     /// 扱える形しか書かないためである。他人が書いた実コードに当てるしかない
     /// (条件の巻き上げ)。
     /// </para>
@@ -745,8 +719,6 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         };
 
         int hoisted = 0;
-        int retried = 0;
-        int gaveUp = 0;
         int hoistingShaders = 0;
         List<string> broken = [];
 
@@ -763,13 +735,11 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             }
 
             int withHoisting = CountSyntaxErrors(
-                text, shared with { HoistConditionalMacros = true }, out ImmutableArray<PreprocessResult> results);
+                text, shared, out ImmutableArray<PreprocessResult> results);
 
             int units = results.Sum(r => r.HoistedUnits);
 
             hoisted += units;
-            retried += results.Sum(r => r.HoistRetries);
-            gaveUp += results.Sum(r => r.HoistGiveUps);
 
             if (units > 0)
             {
@@ -783,7 +753,7 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
                 continue;
             }
 
-            int withoutHoisting = CountSyntaxErrors(text, shared with { HoistConditionalMacros = false }, out _);
+            int withoutHoisting = CountSyntaxErrors(text, shared with { BothBranchSymbols = [] }, out _);
 
             if (withHoisting > withoutHoisting)
             {
@@ -792,7 +762,7 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         }
 
         _output.WriteLine($"{files.Length} 件で確かめました。巻き上げが起きたファイル: {hoistingShaders}");
-        _output.WriteLine($"複製した文: {hoisted}、切れ目を読み直した: {retried}、諦めた: {gaveUp}");
+        _output.WriteLine($"複製した文: {hoisted}");
 
         Assert.True(
             broken.Count == 0,
@@ -801,12 +771,10 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         Assert.True(hoisted > 0, "巻き上げが 1 度も起きていません。この検証は何も確かめていません。");
     }
 
-    /// <summary>
-    /// 構成ごとの展開 (バリアント) を、なぜ作ったのかを数える。
-    /// </summary>
+    /// <summary>構成ごとの展開 (バリアント) を、なぜ作ったのかを数える。</summary>
     /// <remarks>
     /// <para>
-    /// <b>両方の分岐を並べられなかったシンボルは、有効にして展開し直す。</b>
+    /// 両方の分岐を並べられなかったシンボルは、有効にして展開し直す。
     /// 並べなかった理由は展開の結果に残っている (<see cref="PreprocessResult.BothBranchDeclines"/>)。
     /// 1 つのシンボルが何か所かで並べられなかったなら、バリアントを要らなくするにはそのすべてを直す必要がある。
     /// そこで理由ごとに「関わっているバリアント」と「その理由だけで作ったバリアント」を数える。
@@ -843,7 +811,6 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             IncludeCache = new IncludeCache(),
         };
 
-        const string MacroUsedInCode = "MacroUsedInCode";
 
         int compilations = 0;
         int withVariants = 0;
@@ -928,10 +895,6 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
                     Add(decline.Symbol, $"{decline.Reason} ({where})");
                 }
 
-                foreach (string symbol in program.MacroConflictSymbols)
-                {
-                    Add(symbol, MacroUsedInCode);
-                }
             }
 
             foreach (Semantics.AnalyzedProgram variant in compilation.SymbolVariants)
@@ -1029,9 +992,7 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
             .Count(d => d.Id == "CF0001");
     }
 
-    /// <summary>
-    /// シェーダー全体で判定するルール。Pass やカーネルに分けると答えが変わるのが正しいので、分割の比較から外す。
-    /// </summary>
+    /// <summary>シェーダー全体で判定するルール。Pass やカーネルに分けると答えが変わるのが正しいので、分割の比較から外す。</summary>
     /// <remarks>
     /// <list type="bullet">
     ///   <item><description><c>SL1001</c> / <c>SL1004</c>: プロパティがどれかの Pass で宣言・使用されているか</description></item>
@@ -1043,12 +1004,10 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
     private static readonly ImmutableHashSet<string> ShaderWideRules =
         ["SL1001", "SL1004", "CF0201", "CF0202", "CF0101", "CF0102", "SL1041"];
 
-    /// <summary>
-    /// Pass やカーネルを 1 つずつに分けて解析しても、Pass ごとに判定するルールの指摘が変わらないことを確かめる。
-    /// </summary>
+    /// <summary>Pass やカーネルを 1 つずつに分けて解析しても、Pass ごとに判定するルールの指摘が変わらないことを確かめる。</summary>
     /// <remarks>
     /// <para>
-    /// <b>別々にコンパイルされるコードを同じものと見なしていないかを測る。</b>
+    /// 別々にコンパイルされるコードを同じものと見なしていないかを測る。
     /// 1 つの <c>.shader</c> の Pass、1 つの <c>.compute</c> のカーネルは別々にコンパイルされる。
     /// 解析がそれらの宣言を混ぜると、ほかの Pass にしか無い宣言で誤りを見落としたり (分けると増える指摘)、
     /// ほかの Pass の型で誤りを報告したり (分けると消える指摘) する。
@@ -1154,17 +1113,12 @@ public sealed class UnityCorpusTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>
-    /// シェーダーを、Pass (カーネル) を 1 つだけ残したものに分ける。ほかは空白で塗りつぶし、位置を保つ。
-    /// </summary>
+    /// <summary>シェーダーを、Pass (カーネル) を 1 つだけ残したものに分ける。ほかは空白で塗りつぶし、位置を保つ。</summary>
     /// <param name="path">ファイルのパス。</param>
     /// <param name="content">ファイルの中身。</param>
     /// <param name="options">解析の設定。カーネルを見つけるのに使う。</param>
     /// <returns>分けたもの。分ける必要が無ければ空。</returns>
-    /// <remarks>
-    /// カーネルは、解析が読んだ <c>#pragma kernel</c> の行で分ける。
-    /// コメントの中や、読み飛ばした分岐の中の行を数えると、カーネルの無いものを作ってしまう。
-    /// </remarks>
+    /// <remarks>カーネルは、解析が読んだ <c>#pragma kernel</c> の行で分ける。コメントの中や、読み飛ばした分岐の中の行を数えると、カーネルの無いものを作ってしまう。</remarks>
     private static ImmutableArray<string> SplitIntoBlocks(string path, string content, Semantics.SemanticsOptions options)
     {
         List<TextSpan> blocks = [];

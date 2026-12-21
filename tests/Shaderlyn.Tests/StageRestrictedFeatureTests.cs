@@ -3,9 +3,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL の、そのステージで使用できない機能 (HL0356) と GetAttributeAtVertex の実引数 (HL0355) の検証。
-/// </summary>
+/// <summary>HLSL の、そのステージで使用できない機能 (HL0356) と GetAttributeAtVertex の実引数 (HL0355) の検証。</summary>
 /// <remarks>
 /// 報告する例は、FXC (Windows SDK 10.0.26100.0) か DXC 1.8 がエラーにすることを確かめたもの。報告しない例は、そのコンパイラが通すもの。
 /// Slang の SG0364・SG0365 は <see cref="SlangRuleTests"/> で確かめている。
@@ -90,6 +88,60 @@ public sealed class StageRestrictedFeatureTests : IDisposable
         Assert.Contains(detail, report, StringComparison.Ordinal);
     }
 
+    /// <summary>そのステージのコンパイルに存在しないコードは、そのステージの機能として検査しないことを検証する。</summary>
+    /// <remarks>Unity はステージごとにコンパイルし、そのステージの SHADER_STAGE_* だけを定義する。</remarks>
+    [Theory]
+    [InlineData("#ifdef SHADER_STAGE_FRAGMENT", false)]
+    [InlineData("#ifndef SHADER_STAGE_FRAGMENT", true)]
+    [InlineData("#if defined(SHADER_STAGE_VERTEX)", true)]
+    public async Task ステージで分けたコードはそのステージでだけ検査する(string condition, bool reported)
+    {
+        string output = await AnalyzeAsync("Test.shader", UnityShader(
+            "o.pos.x += Shade(uv);",
+            string.Empty,
+            $"float Shade(float2 uv)\n{{\n{condition}\n    return ddx(uv.x);\n#else\n    return 0;\n#endif\n}}\n"), "--no-config");
+
+        Assert.Equal(reported ? 1 : 0, Reports(output, "HL0356").Length);
+    }
+
+    /// <summary>レイトレーシングのパスでは SHADER_STAGE_RAY_TRACING を定義して検査することを検証する。</summary>
+    [Theory]
+    [InlineData("#ifndef SHADER_STAGE_RAY_TRACING", false)]
+    [InlineData("#ifdef SHADER_STAGE_RAY_TRACING", true)]
+    public async Task レイトレーシングのパスではそのステージのマクロを定義する(string condition, bool reported)
+    {
+        string output = await AnalyzeAsync("Test.shader", $$"""
+            Shader "Test/RayTracing"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma raytracing surface_shader
+                        struct Payload { float value; };
+                        struct Attributes { float2 barycentrics; };
+                        void AlphaTest(float alpha)
+                        {
+                        {{condition}}
+                            clip(alpha);
+                        #endif
+                        }
+                        [shader("closesthit")]
+                        void ClosestHit(inout Payload payload : SV_RayPayload, Attributes attributes : SV_IntersectionAttributes)
+                        {
+                            AlphaTest(attributes.barycentrics.x);
+                            payload.value = 1;
+                        }
+                        ENDHLSL
+                    }
+                }
+            }
+            """, "--no-config");
+
+        Assert.Equal(reported ? 1 : 0, Reports(output, "HL0356").Length);
+    }
+
     [Fact]
     public async Task ピクセルシェーダーの機能と_LODを指定するサンプリングは報告しない()
     {
@@ -98,6 +150,39 @@ public sealed class StageRestrictedFeatureTests : IDisposable
             "clip(i.uv.x); if (i.uv.y < 0) discard; c = tex2D(_MainTex, i.uv) + _Tex.Sample(sampler_Tex, i.uv) + ddx(i.uv.x);"), "--no-config");
 
         Assert.Empty(Reports(output, "HL0356"));
+    }
+
+    [Fact]
+    public async Task 構成によって型が変わるテクスチャーのサンプリングも報告する()
+    {
+        // _Tex の型は構成によって変わるので、型を 1 つに決められない。以前は型が不明として判定を省略していた。
+        string output = await AnalyzeAsync("Test.shader", """
+            Shader "Test/Array"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        CGPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        #pragma multi_compile _ _ARRAY
+                        #ifdef _ARRAY
+                        Texture2DArray _Tex;
+                        #else
+                        Texture2D _Tex;
+                        #endif
+                        SamplerState sampler_Tex;
+                        float4 vert(float4 p : POSITION, float3 uv : TEXCOORD0) : SV_POSITION { return p + _Tex.Sample(sampler_Tex, uv); }
+                        float4 frag() : SV_Target { return 0; }
+                        ENDCG
+                    }
+                }
+            }
+            """, "--no-config");
+
+        string report = Assert.Single(Reports(output, "HL0356"));
+        Assert.Contains("Sample (LOD を指定しないサンプリング) は頂点シェーダーでは使用できません", report, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -126,6 +211,80 @@ public sealed class StageRestrictedFeatureTests : IDisposable
 
         string report = Assert.Single(Reports(output, "HL0356"));
         Assert.Contains("エントリポイント 'vert' から届きます", report, StringComparison.Ordinal);
+    }
+
+    /// <summary>仮引数を条件にした分岐で、頂点シェーダーからの呼び出しが定数を渡して通らない側の使用は報告しないことを検証する。</summary>
+    /// <remarks>
+    /// FXC は定数の実引数で通らない側を消してから命令にする (Windows SDK 10.0.22621 の fxc で確認した)。
+    /// HDRP の LayeredLitData.hlsl の <c>GetBlendMask(..., bool useLodSampling = false, ...)</c> を、頂点の変位から <c>true</c> で呼ぶ形。
+    /// 既定値の <c>false</c> や実行時に決まる値を渡すと X4532 になるので報告する。
+    /// </remarks>
+    [Theory]
+    [InlineData("return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, true)", 0)]
+    [InlineData("if (useLod) return _Tex.SampleLevel(sampler_Tex, uv, 0); else return _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, true)", 0)]
+    [InlineData("return (!useLod) ? _Tex.SampleBias(sampler_Tex, uv, 0.5) : _Tex.SampleLevel(sampler_Tex, uv, 0);", "Mask(uv, 1)", 0)]
+    [InlineData("return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv)", 1)]
+    [InlineData("return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, uv.x > 0)", 1)]
+    [InlineData("useLod = uv.x > 0; return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : _Tex.SampleBias(sampler_Tex, uv, 0.5);", "Mask(uv, true)", 1)]
+    public async Task 定数の実引数で通らない分岐の使用は報告しない(string maskBody, string vertexCall, int expected)
+    {
+        string output = await AnalyzeAsync("Test.shader", $$"""
+            Shader "Test/Branch"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        Texture2D _Tex;
+                        SamplerState sampler_Tex;
+                        float4 Mask(float2 uv, bool useLod = false) { {{maskBody}} }
+                        float4 vert(float4 p : POSITION, float2 uv : TEXCOORD0) : SV_POSITION { return p + {{vertexCall}}; }
+                        float4 frag(float2 uv : TEXCOORD0) : SV_Target { return Mask(uv); }
+                        ENDHLSL
+                    }
+                }
+            }
+            """, "--no-config");
+
+        Assert.Equal(expected, Reports(output, "HL0356").Length);
+    }
+
+    /// <summary>定数の実引数で通らない分岐から呼ぶ関数の中の使用も、報告しないことを検証する。</summary>
+    /// <remarks>
+    /// HDRP の <c>GetBlendMask</c> の通らない側は <c>SAMPLE_UVMAPPING_TEXTURE2D</c> (関数 <c>SampleUVMapping</c>) を呼び、SampleBias はその関数の中にある。
+    /// 同じ関数を、頂点シェーダーから通る分岐で呼べば報告する。
+    /// </remarks>
+    [Theory]
+    [InlineData("Mask(uv, true)", 0)]
+    [InlineData("Mask(uv, true) + Biased(uv)", 1)]
+    public async Task 定数の実引数で通らない分岐から呼ぶ関数の中の使用は報告しない(string vertexCall, int expected)
+    {
+        string output = await AnalyzeAsync("Test.shader", $$"""
+            Shader "Test/Branch"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        Texture2D _Tex;
+                        SamplerState sampler_Tex;
+                        float4 Biased(float2 uv) { return _Tex.SampleBias(sampler_Tex, uv, 0.5); }
+                        float4 Mask(float2 uv, bool useLod = false) { return useLod ? _Tex.SampleLevel(sampler_Tex, uv, 0) : Biased(uv); }
+                        float4 vert(float4 p : POSITION, float2 uv : TEXCOORD0) : SV_POSITION { return p + {{vertexCall}}; }
+                        float4 frag(float2 uv : TEXCOORD0) : SV_Target { return Mask(uv); }
+                        ENDHLSL
+                    }
+                }
+            }
+            """, "--no-config");
+
+        Assert.Equal(expected, Reports(output, "HL0356").Length);
     }
 
     [Fact]

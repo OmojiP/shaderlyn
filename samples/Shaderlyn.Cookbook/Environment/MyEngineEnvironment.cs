@@ -9,9 +9,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cookbook.Environment;
 
-/// <summary>
-/// 独自エンジンの環境の例。エンジン独自の <c>#pragma</c> で、構成の軸とエントリポイントを宣言する。
-/// </summary>
+/// <summary>独自エンジンの環境の例。エンジン独自の <c>#pragma</c> で、構成の軸とエントリポイントを宣言する。</summary>
 /// <remarks>
 /// <para>
 /// このエンジン (架空の「MyEngine」) の決まり:

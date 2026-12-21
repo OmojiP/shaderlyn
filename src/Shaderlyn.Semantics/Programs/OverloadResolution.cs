@@ -6,24 +6,15 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Semantics.Programs;
 
-/// <summary>
-/// 呼び出しの解決がどこまで行えたか。
-/// </summary>
+/// <summary>呼び出しの解決がどこまで行えたか。</summary>
 /// <remarks>
-/// <b>「解決できなかった」には種類がある。</b>
-/// 宣言が無いのか、渡せる宣言が無いのか、複数あって選べないのかは、
-/// ルールから見ると別の話である。
-/// 「選べなかった」を「呼ばれていない」と取り違えると、
-/// 分からないことを根拠にした指摘が出る。
+/// 「解決できなかった」には種類がある。宣言が存在しないのか、渡せる宣言が存在しないのか、複数あって選べないのかは、ルールから見ると別の話である。
+/// 「選べなかった」を「呼ばれていない」と取り違えると、分からないことを根拠にした指摘が出る。
 /// </remarks>
 public enum OverloadResolutionStatus
 {
     /// <summary>判断できなかった。</summary>
-    /// <remarks>
-    /// 実引数の型が分からない、呼び出しの出現条件が追えない、
-    /// <c>obj.Method(...)</c> の形である、などが当たる。
-    /// <b>この値を見たルールは報告しないこと。</b>
-    /// </remarks>
+    /// <remarks>実引数の型が分からない、呼び出しの出現条件が追えない、<c>obj.Method(...)</c> の形である、などが当たる。この値を見たルールは報告しないこと。</remarks>
     Unknown,
 
     /// <summary>宣言が 1 つに決まった。</summary>
@@ -33,10 +24,10 @@ public enum OverloadResolutionStatus
     /// <remarks><c>lerp</c> や <c>saturate</c> のように、宣言がどこにも書かれていない関数である。</remarks>
     Intrinsic,
 
-    /// <summary>その構成に、その名前の関数宣言が無い。</summary>
+    /// <summary>その構成に、その名前の関数宣言が存在しない。</summary>
     NotDeclared,
 
-    /// <summary>その個数の実引数を受け付ける宣言が無い。</summary>
+    /// <summary>その個数の実引数を受け付ける宣言が存在しない。</summary>
     ArgumentCountMismatch,
 
     /// <summary>個数は合うが、実引数を渡せる宣言が 1 つも無い。</summary>
@@ -46,16 +37,14 @@ public enum OverloadResolutionStatus
     Ambiguous,
 }
 
-/// <summary>
-/// 呼び出し 1 か所を解決した結果。
-/// </summary>
+/// <summary>呼び出し 1 か所を解決した結果。</summary>
 /// <remarks>
 /// <para>
-/// <b>これは HLSL のオーバーロード解決の近似である。</b>
+/// これは HLSL のオーバーロード解決の近似である。
 /// 実際のコンパイラは変換の費用で候補を順位づける。
 /// ここでは「渡せる候補」を絞ったうえで、実引数の型と厳密に一致する位置が
 /// 最も多い候補を選ぶ。決め手が無ければ <see cref="OverloadResolutionStatus.Ambiguous"/> を返し、
-/// <b>当てずっぽうで 1 つを選ぶことはしない。</b>
+/// 当てずっぽうで 1 つを選ぶことはしない。
 /// </para>
 /// <para>
 /// 同じ形の宣言が複数あっても曖昧とは呼ばない。
@@ -89,22 +78,12 @@ public sealed class OverloadResolution
     /// <summary>どこまで解決できたか。</summary>
     public OverloadResolutionStatus Status { get; }
 
-    /// <summary>
-    /// 呼ばれる関数の宣言。
-    /// </summary>
-    /// <remarks>
-    /// 1 つに決まらなかった場合は <see langword="null"/>。
-    /// <b><see langword="null"/> は「そんな関数は無い」ではなく「決められなかった」である。</b>
-    /// </remarks>
+    /// <summary>呼ばれる関数の宣言。</summary>
+    /// <remarks>1 つに決まらなかった場合は <see langword="null"/>。 <see langword="null"/> は「そんな関数は無い」ではなく「決められなかった」である。</remarks>
     public FunctionDeclarationSyntax? Declaration { get; }
 
-    /// <summary>
-    /// 名前と出現条件で絞った候補。
-    /// </summary>
-    /// <remarks>
-    /// 曖昧だったときに「何と何で迷ったか」を利用者へ見せるために残している。
-    /// 実引数を渡せるかどうかでは絞っていない。
-    /// </remarks>
+    /// <summary>名前と出現条件で絞った候補。</summary>
+    /// <remarks>曖昧だったときに「何と何で迷ったか」を利用者へ見せるために残している。実引数を渡せるかどうかでは絞っていない。</remarks>
     public ImmutableArray<FunctionDeclarationSyntax> Candidates { get; }
 
     /// <summary>実引数の型。分からなかったものは <see langword="null"/>。</summary>
@@ -118,12 +97,10 @@ public sealed class OverloadResolution
     public bool IsResolved => Declaration is not null;
 }
 
-/// <summary>
-/// 呼び出しを、その構成に存在する宣言のどれかへ結びつける。
-/// </summary>
+/// <summary>呼び出しを、その構成に存在する宣言のどれかへ結びつける。</summary>
 /// <remarks>
 /// <para>
-/// <b>候補はその構成に存在する宣言だけに絞る。</b>
+/// 候補はその構成に存在する宣言だけに絞る。
 /// <c>#ifdef</c> で仮引数が切り替わる関数では、条件を見ないと
 /// 別の構成の宣言が候補に混ざる。
 /// </para>
@@ -138,9 +115,7 @@ internal static class OverloadResolver
     private static readonly OverloadResolution UnknownResult =
         new(OverloadResolutionStatus.Unknown, null, [], []);
 
-    /// <summary>
-    /// 呼び出しを解決する。
-    /// </summary>
+    /// <summary>呼び出しを解決する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="invocation">解決する呼び出し。</param>
     /// <param name="binder">実引数の型を求める仕組み。</param>
@@ -205,9 +180,7 @@ internal static class OverloadResolver
         return Choose(viable, candidates, argumentTypes);
     }
 
-    /// <summary>
-    /// 渡せる候補の中から 1 つを選ぶ。
-    /// </summary>
+    /// <summary>渡せる候補の中から 1 つを選ぶ。</summary>
     /// <param name="viable">実引数を渡せる候補。</param>
     /// <param name="candidates">名前と条件で絞った候補。</param>
     /// <param name="argumentTypes">実引数の型。</param>
@@ -241,18 +214,12 @@ internal static class OverloadResolver
             : new OverloadResolution(OverloadResolutionStatus.Ambiguous, null, candidates, argumentTypes);
     }
 
-    /// <summary>
-    /// 呼び出しの構成に存在しうる宣言だけへ絞る。
-    /// </summary>
+    /// <summary>呼び出しの構成に存在しうる宣言だけへ絞る。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="invocation">対象の呼び出し。</param>
     /// <param name="declared">同じ名前で宣言されているものすべて。</param>
     /// <returns>絞った候補。</returns>
-    /// <remarks>
-    /// <b>条件が分からないものは、あるものとして扱う。</b>
-    /// 無いことにすると、追えなかっただけの宣言を候補から外したうえで
-    /// 「1 つに決まった」と言うことになる。
-    /// </remarks>
+    /// <remarks>条件が分からないものは、あるものとして扱う。無いことにすると、追えなかっただけの宣言を候補から外したうえで「1 つに決まった」と言うことになる。</remarks>
     private static ImmutableArray<FunctionDeclarationSyntax> Narrow(
         ShaderCompilation compilation,
         InvocationExpressionSyntax invocation,
@@ -274,16 +241,14 @@ internal static class OverloadResolver
         return [.. declared.Where(c => CallCompatibility.IsPresentWith(condition, c, call))];
     }
 
-    /// <summary>
-    /// 実引数をすべて渡せるかを判定する。
-    /// </summary>
+    /// <summary>実引数をすべて渡せるかを判定する。</summary>
     /// <param name="types">型と変換を尋ねる先。</param>
     /// <param name="function">対象の宣言。</param>
     /// <param name="arguments">実引数の式。</param>
     /// <param name="argumentTypes">実引数の型。</param>
     /// <returns>渡せるなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <b>分からないものは渡せるとみなす。</b>
+    /// 分からないものは渡せるとみなす。
     /// 型が分からないことは「渡せない」ことの証拠にならない。
     /// そのぶん候補が絞りきれず <see cref="OverloadResolutionStatus.Ambiguous"/> や
     /// <see cref="OverloadResolutionStatus.Unknown"/> になるが、それが正しい答えである。
@@ -323,15 +288,13 @@ internal static class OverloadResolver
         return true;
     }
 
-    /// <summary>
-    /// 型の分からない引数のせいで候補を選べないかを判定する。
-    /// </summary>
+    /// <summary>型の分からない引数のせいで候補を選べないかを判定する。</summary>
     /// <param name="viable">実引数を渡せる候補。</param>
     /// <param name="argumentTypes">実引数の型。</param>
     /// <returns>選べないなら <see langword="true"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>型が分からないこと自体は、決め手を欠くことを意味しない。</b>
+    /// 型が分からないこと自体は、決め手を欠くことを意味しない。
     /// その位置の仮引数がどの候補でも同じ型なら、
     /// そこで候補が分かれることはなく、順位は他の位置で決まる。
     /// </para>

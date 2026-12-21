@@ -9,12 +9,10 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 利用者が書いて取り込んだヘッダ (共通の <c>.hlsl</c>) の指摘の検証。
-/// </summary>
+/// <summary>利用者が書いて取り込んだヘッダ (共通の <c>.hlsl</c>) の指摘の検証。</summary>
 /// <remarks>
 /// <para>
-/// <b>共通の <c>.hlsl</c> を取り込むのはよくある書き方であり、その中身も利用者が直すコードである。</b>
+/// 共通の <c>.hlsl</c> を取り込むのはよくある書き方であり、その中身も利用者が直すコードである。
 /// 以前は「取り込んだヘッダは直せない」として一律に報告しておらず、
 /// フォルダーを指定した解析では <c>.hlsl</c> も探索しないため、共通のヘッダの誤りはどこからも報告されなかった。
 /// </para>
@@ -183,9 +181,7 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.Contains(("Missing.hlsl", "CF0501"), Findings(output));
     }
 
-    /// <summary>
-    /// ヘッダの中の取り込みは、そのヘッダから引けなければ、解析しているシェーダーから引き直す (Unity 6.6 と同じ)。
-    /// </summary>
+    /// <summary>ヘッダの中の取り込みは、そのヘッダから引けなければ、解析しているシェーダーから引き直す (Unity 6.6 と同じ)。</summary>
     [Fact]
     public async Task ヘッダの中の取り込みはシェーダーからの相対でも引く()
     {
@@ -298,9 +294,7 @@ public sealed partial class UserHeaderTests : IDisposable
         Assert.Single(Findings(output), f => f == ("Common.hlsl", "CF0310"));
     }
 
-    /// <summary>
-    /// 構成によって本体が違うヘッダの関数の局所変数を、宣言されていない (CF0310) と報告しない。
-    /// </summary>
+    /// <summary>構成によって本体が違うヘッダの関数の局所変数を、宣言されていない (CF0310) と報告しない。</summary>
     /// <remarks>
     /// 既定の構成 (P_LOW) の木には <c>#if !defined(P_LOW)</c> の中身が無い。ヘッダの関数を位置で 1 度だけ見ていたので、
     /// P_HIGH の木にだけある局所変数 <c>r</c> の名前が漏れ、大域の名前として探して見つからなかった

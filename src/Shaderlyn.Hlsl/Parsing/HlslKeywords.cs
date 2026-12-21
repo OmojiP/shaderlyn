@@ -2,9 +2,7 @@ using System.Collections.Frozen;
 
 namespace Shaderlyn.Hlsl.Parsing;
 
-/// <summary>
-/// HLSL / Cg のキーワードと組み込み型の一覧。
-/// </summary>
+/// <summary>HLSL / Cg のキーワードと組み込み型の一覧。</summary>
 /// <remarks>
 /// <para>
 /// 構文解析で「宣言か式か」を判断するために使う。
@@ -12,7 +10,7 @@ namespace Shaderlyn.Hlsl.Parsing;
 /// 先頭が型名かどうかを知らないと区別できない。
 /// </para>
 /// <para>
-/// <b>ここに無い型名を誤りとして扱ってはならない。</b>
+/// ここに無い型名を誤りとして扱ってはならない。
 /// 利用者が <c>struct</c> や <c>typedef</c> で定義した型も宣言の先頭に来る。
 /// この表は「確実に型である」ことを判定するためのものであり、
 /// 型でないことの判定には使えない。
@@ -30,18 +28,14 @@ internal static class HlslKeywords
         "int16_t", "uint16_t", "float16_t", "int32_t", "uint32_t", "float32_t", "int64_t", "uint64_t", "float64_t",
     ];
 
-    /// <summary>
-    /// 組み込み型の名前。
-    /// </summary>
+    /// <summary>組み込み型の名前。</summary>
     /// <remarks>
     /// スカラー型から、ベクトル型 (<c>float4</c>) と行列型 (<c>float4x4</c>) を機械的に生成する。
     /// 手で列挙すると 13 × 21 = 273 個になり、書き漏らしが必ず起きる。
     /// </remarks>
     public static FrozenSet<string> BuiltInTypes { get; } = BuildBuiltInTypes();
 
-    /// <summary>
-    /// テクスチャやバッファなど、テンプレート引数を取りうるオブジェクト型。
-    /// </summary>
+    /// <summary>テクスチャやバッファなど、テンプレート引数を取りうるオブジェクト型。</summary>
     public static FrozenSet<string> ObjectTypes { get; } = new[]
     {
         "Texture1D", "Texture1DArray", "Texture2D", "Texture2DArray",
@@ -68,17 +62,15 @@ internal static class HlslKeywords
         "ThreadNodeOutputRecords", "GroupNodeOutputRecords",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 型名の直前に置ける修飾子。
-    /// </summary>
+    /// <summary>型名の直前に置ける修飾子。</summary>
     /// <remarks>
     /// <para>
     /// <c>(const int) x</c> や <c>(unsigned int) x</c> のように、
-    /// <b>型変換の括弧の中にも現れる</b>。
+    /// 型変換の括弧の中にも現れる。
     /// HDRP の計算ユーティリティがこの書き方を使っている。
     /// </para>
     /// <para>
-    /// <b><see cref="DeclarationModifiers"/> をそのまま使ってはならない。</b>
+    /// <see cref="DeclarationModifiers"/> をそのまま使ってはならない。
     /// あちらには <c>point</c> や <c>line</c> が入っている。
     /// これらは変数名としても普通に使われるので、
     /// <c>(point) - b</c> という減算を型変換と読み違える。
@@ -94,9 +86,7 @@ internal static class HlslKeywords
         "globallycoherent",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 宣言に付けられる修飾子。
-    /// </summary>
+    /// <summary>宣言に付けられる修飾子。</summary>
     public static FrozenSet<string> DeclarationModifiers { get; } = new[]
     {
         "static", "const", "uniform", "extern", "shared", "groupshared", "volatile",
@@ -113,9 +103,7 @@ internal static class HlslKeywords
         "point", "line", "triangle", "lineadj", "triangleadj",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// メッシュシェーダーと増幅シェーダーの引数に付く修飾子 (シェーダーモデル 6.5)。
-    /// </summary>
+    /// <summary>メッシュシェーダーと増幅シェーダーの引数に付く修飾子 (シェーダーモデル 6.5)。</summary>
     /// <remarks>
     /// <see cref="DeclarationModifiers"/> には入れない。<c>vertices</c> や <c>indices</c> は変数名としてもよく使うので、
     /// どこでも修飾子として読むと <c>indices[i] = 0;</c> を宣言と読み違える。引数の中でだけ読む。
@@ -124,7 +112,6 @@ internal static class HlslKeywords
         new[] { "vertices", "indices", "primitives", "payload" }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>指定した名前が確実に型かどうかを判定する。</summary>
-    /// <param name="name">判定する名前。</param>
     /// <returns>組み込み型またはオブジェクト型の場合は <see langword="true"/>。</returns>
     public static bool IsKnownTypeName(string name)
         => BuiltInTypes.Contains(name) || ObjectTypes.Contains(name);

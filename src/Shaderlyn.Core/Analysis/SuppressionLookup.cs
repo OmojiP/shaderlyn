@@ -4,67 +4,18 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Analysis;
 
-/// <summary>
-/// ソースコード中の抑制コメントを集めて、どの指摘を抑制するかを判定する。
-/// </summary>
+/// <summary>抑制コメントを索引化し、診断が抑制対象かを判定する。</summary>
 /// <remarks>
-/// <para>
-/// 抑制コメントは 5 種類ある。いずれもコメントの中に書く。
-/// </para>
-/// <list type="table">
-///   <item>
-///     <term><c>shaderlyn-disable-next-line [ID...]</c></term>
-///     <description>次の 1 行を抑制する</description>
-///   </item>
-///   <item>
-///     <term><c>shaderlyn-disable-line [ID...]</c></term>
-///     <description>その行を抑制する (行末コメントとして書く)</description>
-///   </item>
-///   <item>
-///     <term><c>shaderlyn-disable [ID...]</c></term>
-///     <description>その行以降を抑制する</description>
-///   </item>
-///   <item>
-///     <term><c>shaderlyn-enable [ID...]</c></term>
-///     <description>抑制を解除する</description>
-///   </item>
-///   <item>
-///     <term><c>shaderlyn-disable-file [ID...]</c></term>
-///     <description>ファイル全体を抑制する</description>
-///   </item>
-/// </list>
-/// <para>
-/// ルール ID を省略すると、そのコメントはすべてのルールに効く。
-/// </para>
-/// <para>
-/// <b>テキストとして走査する。</b> 構文木の trivia を辿らないのは、
-/// ShaderLab と HLSL の両方に、さらに include されたファイルにも
-/// 同じ仕組みで対応するためである。
-/// 抑制の書き方が言語によって変わるのは利用者にとって理不尽であり、
-/// 木の形に依存させると必ずそうなる。
-/// </para>
+/// ShaderLab、埋め込みコード、取り込んだヘッダで共通に扱えるよう、ソーステキストを走査する。
+/// ルール ID の指定が存在しない場合は全ルールが対象になる。
 /// </remarks>
 internal sealed class SuppressionLookup
 {
     /// <summary>抑制コメントの目印。</summary>
     private const string Marker = "shaderlyn-";
 
-    /// <summary>
-    /// ソーステキストごとの索引を共有するための保管庫。
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 同じヘッダが多数のファイルから取り込まれるため、
-    /// 索引を毎回作り直すと走査の費用が積み上がる。
-    /// キーは参照であり、内容の比較ではない。
-    /// </para>
-    /// <para>
-    /// <b>キーを弱参照で持つ。</b>
-    /// この保管庫は <see langword="static"/> であり、プロセスの寿命まで残る。
-    /// 編集のたびに新しいソーステキストができる常駐プロセスで強参照にすると、
-    /// 一度解析したテキストがすべて解放されなくなる。
-    /// </para>
-    /// </remarks>
+    /// <summary>取り込み元が異なる場合も、同じソーステキストの索引を共有する。</summary>
+    /// <remarks>編集中の旧テキストを解放できるよう、キーは弱参照で保持する。</remarks>
     private static readonly ConditionalWeakTable<SourceText, SuppressionLookup> Cache = [];
 
     private readonly ImmutableArray<SuppressionRange> _ranges;
@@ -74,18 +25,13 @@ internal sealed class SuppressionLookup
     /// <summary>抑制が 1 つも書かれていないかどうか。</summary>
     public bool IsEmpty => _ranges.IsEmpty;
 
-    /// <summary>
-    /// 抑制が有効な範囲 1 つ。
-    /// </summary>
+    /// <summary>抑制が有効な範囲 1 つ。</summary>
     /// <param name="StartLine">開始行 (この行を含む)。</param>
     /// <param name="EndLine">終了行 (この行を含む)。</param>
     /// <param name="RuleId">対象のルール ID。すべてのルールが対象の場合は <see langword="null"/>。</param>
     private readonly record struct SuppressionRange(int StartLine, int EndLine, string? RuleId);
 
-    /// <summary>
-    /// ソーステキストの索引を取得する。未作成であればここで走査する。
-    /// </summary>
-    /// <param name="text">対象のソーステキスト。</param>
+    /// <summary>ソーステキストの索引を取得する。未作成であればここで走査する。</summary>
     /// <returns>抑制の索引。</returns>
     public static SuppressionLookup GetOrCreate(SourceText text)
     {
@@ -93,9 +39,7 @@ internal sealed class SuppressionLookup
         return Cache.GetValue(text, static source => Build(source));
     }
 
-    /// <summary>
-    /// 指定した位置の指摘が抑制されているかを判定する。
-    /// </summary>
+    /// <summary>指定した位置の指摘が抑制されているかを判定する。</summary>
     /// <param name="ruleId">ルール ID。</param>
     /// <param name="line">0 始まりの行番号。</param>
     /// <returns>抑制されている場合は <see langword="true"/>。</returns>
@@ -116,10 +60,7 @@ internal sealed class SuppressionLookup
         return false;
     }
 
-    /// <summary>
-    /// ソーステキストを走査して抑制の範囲を組み立てる。
-    /// </summary>
-    /// <param name="text">対象のソーステキスト。</param>
+    /// <summary>ソーステキストを走査して抑制の範囲を組み立てる。</summary>
     /// <returns>組み立てた索引。</returns>
     private static SuppressionLookup Build(SourceText text)
     {
@@ -214,18 +155,12 @@ internal sealed class SuppressionLookup
         }
     }
 
-    /// <summary>
-    /// 1 行から抑制コメントを読み取る。
-    /// </summary>
+    /// <summary>1 行から抑制コメントを読み取る。</summary>
     /// <param name="content">行の内容。</param>
     /// <param name="kind">読み取った指示の種類。</param>
     /// <param name="ruleIds">読み取ったルール ID。</param>
     /// <returns>抑制コメントであれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>コメントの中にあることを確かめる。</b>
-    /// 目印を含む文字列リテラルを抑制コメントと誤認すると、
-    /// 意図せず指摘が消える。指摘が消えたことには誰も気づけない。
-    /// </remarks>
+    /// <remarks>コメントの中にあることを確かめる。目印を含む文字列リテラルを抑制コメントと誤認すると、意図せず指摘が消える。指摘が消えたことには誰も気づけない。</remarks>
     private static bool TryReadDirective(string content, out string kind, out ImmutableArray<string> ruleIds)
     {
         kind = string.Empty;
@@ -272,17 +207,11 @@ internal sealed class SuppressionLookup
         return true;
     }
 
-    /// <summary>
-    /// 目印がコメントの中にあるかを判定する。
-    /// </summary>
+    /// <summary>目印がコメントの中にあるかを判定する。</summary>
     /// <param name="content">行の内容。</param>
     /// <param name="markerIndex">目印の位置。</param>
     /// <returns>コメントの中であれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 同じ行の目印より前に <c>//</c> か <c>/*</c> があることを確かめる。
-    /// 複数行コメントの途中の行までは追わない。
-    /// 抑制コメントを複数行コメントの中に書く必然性が無いためである。
-    /// </remarks>
+    /// <remarks>同じ行の目印より前に <c>//</c> か <c>/*</c> があることを確かめる。複数行コメントの途中の行までは追わない。抑制コメントを複数行コメントの中に書く必然性が無いためである。</remarks>
     private static bool IsInsideComment(string content, int markerIndex)
     {
         for (int i = 0; i + 1 < markerIndex; i++)
@@ -296,14 +225,10 @@ internal sealed class SuppressionLookup
         return false;
     }
 
-    /// <summary>
-    /// 文字列がルール ID の形をしているかを判定する。
-    /// </summary>
+    /// <summary>文字列がルール ID の形をしているかを判定する。</summary>
     /// <param name="token">判定する文字列。</param>
     /// <returns>ルール ID の形であれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <see cref="Diagnostics.DiagnosticDescriptor"/> と同じ「英大文字の接頭辞 + 4 桁」の形で判定する。
-    /// </remarks>
+    /// <remarks> <see cref="Diagnostics.DiagnosticDescriptor"/> と同じ「英大文字の接頭辞 + 4 桁」の形で判定する。</remarks>
     private static bool LooksLikeRuleId(string token)
     {
         if (token.Length < 5)

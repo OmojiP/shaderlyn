@@ -4,17 +4,15 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Fixing;
 
-/// <summary>
-/// 修正をファイルに書き込む。書き込まずに差分を作る。
-/// </summary>
+/// <summary>修正をファイルに書き込む。書き込まずに差分を作る。</summary>
 /// <remarks>
 /// <para>
-/// <b>ファイルの BOM・エンコーディング・改行の書き方は変えない。</b>
+/// ファイルの BOM・エンコーディング・改行の書き方は変えない。
 /// 読み込みは解析と同じ (<see cref="SourceText.FromBytes"/>) で、書き込みは読み込んだエンコーディングで行い、元の BOM を付け直す。
 /// 改行は修正の文字列が持つものだけが入る (修正を作るルールが、ファイルの改行に合わせる)。
 /// </para>
 /// <para>
-/// <b>解析の後にファイルが変わっていれば書き込まない。</b>
+/// 解析の後にファイルが変わっていれば書き込まない。
 /// 修正の位置は解析したときのテキストの位置なので、長さが違えばずれた位置を書き換える。
 /// UTF-8 として読めないバイトがあるファイルも書き込まない。読み込んだ文字列から書き戻すと、そのバイトが U+FFFD に変わる。
 /// </para>
@@ -24,11 +22,9 @@ internal static class FixWriter
     /// <summary>差分の前後に表示する、変わらない行の数。</summary>
     private const int ContextLines = 3;
 
-    /// <summary>
-    /// ファイルを読み込み、修正を当てられるかを確認する。
-    /// </summary>
+    /// <summary>ファイルを読み込み、修正を当てられるかを確認する。</summary>
     /// <param name="file">ファイルに当てる修正。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>読み込んだテキスト。当てられなければその理由。</returns>
     public static async Task<(SourceText? Source, string? Error)> LoadAsync(
         FileFixes file, CancellationToken cancellationToken)
@@ -53,7 +49,7 @@ internal static class FixWriter
     /// <summary>修正を当てた文字列を、元のエンコーディングと BOM で書き込む。</summary>
     /// <param name="source">読み込んだテキスト。</param>
     /// <param name="file">ファイルに当てる修正。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>書き込みの完了。</returns>
     public static async Task WriteAsync(SourceText source, FileFixes file, CancellationToken cancellationToken)
     {
@@ -69,9 +65,7 @@ internal static class FixWriter
         await File.WriteAllBytesAsync(source.FilePath, bytes, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// 修正を当てる前と後の差分を、unified diff の形で作る。
-    /// </summary>
+    /// <summary>修正を当てる前と後の差分を、unified diff の形で作る。</summary>
     /// <param name="displayPath">差分に書くパス (<c>--base-path</c> からの相対)。</param>
     /// <param name="source">当てる前のテキスト。</param>
     /// <param name="file">ファイルに当てる修正。</param>
@@ -148,9 +142,7 @@ internal static class FixWriter
         return builder.ToString();
     }
 
-    /// <summary>
-    /// 変わった行のまとまり。
-    /// </summary>
+    /// <summary>変わった行の範囲。</summary>
     /// <param name="FirstLine">最初の行 (0 始まり)。</param>
     /// <param name="LastLine">最後の行 (0 始まり。この行を含む)。</param>
     /// <param name="OldLines">当てる前の行。</param>

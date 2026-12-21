@@ -8,22 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 組み込みの関数と変数に要る拡張と SPIR-V のバージョンを検査する (GL0001)。
-/// </summary>
+/// <summary>組み込みの関数と変数に要る拡張と SPIR-V のバージョンを検査する (GL0001)。</summary>
 /// <remarks>
-/// <para>
-/// 拡張で足される組み込み (<c>subgroupAdd</c> は GL_KHR_shader_subgroup_arithmetic、<c>gl_SubgroupSize</c> は GL_KHR_shader_subgroup_basic) は、
-/// その拡張を有効にしてから使わなければならない (glslang の handleFunctionCall と handleVariable の <c>requireExtensions</c>)。
-/// どの組み込みにどの拡張が要るかは、glslang から作った表 (<see cref="GlslBuiltins"/>) にある。
-/// </para>
-/// <para>
-/// サブグループの関数は SPIR-V 1.3 からで、8・16・64 ビットの値を渡すには GL_EXT_shader_subgroup_extended_types_* が要る
-/// (glslang の builtInOpCheck)。
-/// </para>
-/// <para>
-/// 利用者が同じ名前の関数を宣言していれば、組み込みとは見なさない。
-/// </para>
+/// 必要な拡張は glslang から生成した <see cref="GlslBuiltins"/> で確認する。
+/// サブグループ関数には SPIR-V 1.3、8・16・64 ビット型の引数には追加の拡張が必要。
+/// 同名の利用者定義関数は対象外。
 /// </remarks>
 internal sealed class GlslBuiltinRequirementAnalyzer : SemanticRuleAnalyzer
 {
@@ -186,14 +175,10 @@ internal sealed class GlslBuiltinRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 実引数の型で決まる、組み込み関数に要る拡張 (glslang の builtInOpCheck)。
-    /// </summary>
+    /// <summary>実引数の型で決まる、組み込み関数に要る拡張 (glslang の builtInOpCheck)。</summary>
     /// <remarks>
-    /// float のアトミック (GL_EXT_shader_atomic_float / float2)、64 ビットの整数のアトミック、メモリのスコープを取るアトミック (GL_KHR_memory_scope_semantics)、
-    /// 整数と bool の <c>mix</c> (GL_EXT_shader_integer_mix)、サンプラーを伴わないテクスチャの問い合わせ (GL_EXT_samplerless_texture_functions)、
-    /// 影のサンプラーの配列とキューブの <c>texture</c> / <c>textureLod</c> (GL_EXT_texture_shadow_lod) を見る。
-    /// 実引数の型が分からなければ検査しない。
+    /// アトミック、整数・真偽値の <c>mix</c>、一部のテクスチャ問い合わせを対象にする。
+    /// 実引数の型を特定できない場合は検査を省く。
     /// </remarks>
     private static void AnalyzeArgumentTypes(
         ExpressionTypeBinder binder,

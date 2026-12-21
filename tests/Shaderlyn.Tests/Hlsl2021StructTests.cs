@@ -11,12 +11,8 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL 2021 の構造体 (継承・メソッド・演算子・template の構造体) の検査の検証。
-/// </summary>
-/// <remarks>
-/// どの例も DXC (<c>-HV 2021</c>) で結果を確かめた。報告する場合は、DXC がエラーにする場合だけである。
-/// </remarks>
+/// <summary>HLSL 2021 の構造体 (継承・メソッド・演算子・template の構造体) の検査の検証。</summary>
+/// <remarks>どの例も DXC (<c>-HV 2021</c>) で結果を確かめた。報告する場合は、DXC がエラーにする場合だけである。</remarks>
 public sealed class Hlsl2021StructTests
 {
     /// <summary>構造体の宣言の前置き。</summary>
@@ -81,9 +77,7 @@ public sealed class Hlsl2021StructTests
         struct H { float v; float Get() { return v; } float Get(float k) { return v * k; } float2 Pair(float a) { return a; } float3 Pair(float a, float b) { return a; } };
         """;
 
-    /// <summary>
-    /// メソッドの呼び出しと <c>operator[]</c> / <c>operator()</c> を、DXC と同じに扱うことを検証する (G2 / G3)。
-    /// </summary>
+    /// <summary>メソッドの呼び出しと <c>operator[]</c> / <c>operator()</c> を、DXC と同じに扱うことを検証する (G2 / G3)。</summary>
     /// <param name="statement">main の中に書く文。</param>
     /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
@@ -127,9 +121,7 @@ public sealed class Hlsl2021StructTests
     /// <summary>template の構造体のメンバーを、DXC と同じに扱うことを検証する (G1)。</summary>
     /// <param name="statement">main の中に書く文。</param>
     /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
-    /// <remarks>
-    /// 型引数を付けた基底 (<c>Fixed : Box&lt;float3&gt;</c>) のフィールドの型は引かない (<c>f.v.w</c> は DXC ではエラーだが報告しない)。
-    /// </remarks>
+    /// <remarks>型引数を付けた基底 (<c>Fixed : Box&lt;float3&gt;</c>) のフィールドの型は引かない (<c>f.v.w</c> は DXC ではエラーだが報告しない)。</remarks>
     [Theory]
     [InlineData("Box<float4> b = (Box<float4>)0; float4 a = b.v", null)]
     [InlineData("Box<float4> b = (Box<float4>)0; b.missing = 1", "CF0312")]
@@ -198,9 +190,7 @@ public sealed class Hlsl2021StructTests
     public void 構造体に使えない演算子をDXCと同じに扱う(string statement, string? expected)
         => AssertReported(statement, expected, OperatorPrelude);
 
-    /// <summary>
-    /// 構造体の外の演算子の定義を報告し、それを使う式も報告することを検証する。
-    /// </summary>
+    /// <summary>構造体の外の演算子の定義を報告し、それを使う式も報告することを検証する。</summary>
     /// <remarks>
     /// DXC 1.8 は構造体の外の演算子の定義そのものを拒む (<c>overloading non-member 'operator*' is not allowed</c>)。
     /// DXC 1.6 は定義だけ通し、式には使わない (<c>2 * a</c> はエラー)。
@@ -341,9 +331,7 @@ public sealed class Hlsl2021StructTests
         Assert.Equal(["CF0411", "CF0411"], diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning).Select(d => d.Id));
     }
 
-    /// <summary>
-    /// 要素の構造体が違うバッファーを渡すと、DXC 1.8 (-HV 2021) は「no matching function」にする。FXC は誤りにしないので、HLSL 2018 では見ない。
-    /// </summary>
+    /// <summary>要素の構造体が違うバッファーを渡すと、DXC 1.8 (-HV 2021) は「no matching function」にする。FXC は誤りにしないので、HLSL 2018 では見ない。</summary>
     /// <param name="code">main の前に置くコード。</param>
     /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]
@@ -398,9 +386,7 @@ public sealed class Hlsl2021StructTests
         Assert.DoesNotContain(diagnostics, d => d.Id == "CF0410");
     }
 
-    /// <summary>
-    /// <c>class</c> / <c>interface</c> / 明示的な特殊化 (<c>template&lt;&gt;</c>) を構造体と同じに検査することを検証する (G8)。
-    /// </summary>
+    /// <summary><c>class</c> / <c>interface</c> / 明示的な特殊化 (<c>template&lt;&gt;</c>) を構造体と同じに検査することを検証する (G8)。</summary>
     /// <param name="code">シェーダー全体。</param>
     /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
     [Theory]

@@ -95,9 +95,7 @@ internal static class SystemValueSemantics
         return Shared.Value.Cells.Any(c => c.Key.Compiler == compiler && c.Value.Allowed.Contains(name));
     }
 
-    /// <summary>
-    /// セマンティクスがその型を受け取れるかを返す (<c>SystemValueTypes.g.txt</c>)。
-    /// </summary>
+    /// <summary>セマンティクスがその型を受け取れるかを返す (<c>SystemValueTypes.g.txt</c>)。</summary>
     /// <param name="compiler">コンパイラ。</param>
     /// <param name="stage">ステージ。</param>
     /// <param name="shape">受け渡しの形。</param>

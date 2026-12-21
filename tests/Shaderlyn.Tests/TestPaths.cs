@@ -5,9 +5,7 @@ namespace Shaderlyn.Tests;
 /// <summary>試験に環境変数で渡す、コーパスや道具の場所を読む。</summary>
 internal static class TestPaths
 {
-    /// <summary>
-    /// 環境変数の値を、場所として読む。相対パスはリポジトリの最上位から見る。
-    /// </summary>
+    /// <summary>環境変数の値を、場所として読む。相対パスはリポジトリの最上位から見る。</summary>
     /// <param name="name">環境変数の名前。</param>
     /// <returns>場所。環境変数が無いか空なら <see langword="null"/>。</returns>
     /// <remarks>

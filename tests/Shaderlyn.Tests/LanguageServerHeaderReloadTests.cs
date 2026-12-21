@@ -2,13 +2,8 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 取り込んだヘッダを書き換えて保存したあと、言語サーバーが新しい中身で解析し直すことの検証。
-/// </summary>
-/// <remarks>
-/// 言語サーバーは取り込みの読み込み結果を覚えている。覚えたままだと、ヘッダを書き換えても古い中身で解析し、
-/// ヘッダへの指摘が書き換える前の行に出る (行がずれて見える)。
-/// </remarks>
+/// <summary>取り込んだヘッダを書き換えて保存したあと、言語サーバーが新しい中身で解析し直すことの検証。</summary>
+/// <remarks>言語サーバーは取り込みの読み込み結果を覚えている。覚えたままだと、ヘッダを書き換えても古い中身で解析し、ヘッダへの指摘が書き換える前の行に出る (行がずれて見える)。</remarks>
 public sealed class LanguageServerHeaderReloadTests : IDisposable
 {
     private readonly string _workspace =

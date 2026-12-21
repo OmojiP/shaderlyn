@@ -3,14 +3,8 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// <c>#include</c> が読んでよい場所の検証。
-/// </summary>
-/// <remarks>
-/// <b>シェーダーは信頼できる入力とは限らない。</b>
-/// 制限が無いと、<c>#include</c> の 1 行で、解析を走らせた利用者が読めるファイルは
-/// 何でも読めてしまう。
-/// </remarks>
+/// <summary><c>#include</c> が読んでよい場所の検証。</summary>
+/// <remarks>シェーダーは信頼できる入力とは限らない。制限が無いと、<c>#include</c> の 1 行で、解析を走らせた利用者が読めるファイルは何でも読めてしまう。</remarks>
 public sealed class IncludeBoundaryTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "shaderlyn-boundary-" + Guid.NewGuid().ToString("N"));

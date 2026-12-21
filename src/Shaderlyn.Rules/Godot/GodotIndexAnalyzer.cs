@@ -7,11 +7,9 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の添字 (<c>a[i]</c>) を検査する (GD0307)。
-/// </summary>
+/// <summary>Godot シェーダー言語の添字 (<c>a[i]</c>) を検査する (GD0307)。</summary>
 /// <remarks>
-/// <para>
+///
 /// Godot 4.7.2 の <c>ShaderLanguage::_parse_expression</c> の添字の検査を写した。
 /// <list type="bullet">
 /// <item>添字は <c>int</c> か <c>uint</c> のスカラー</item>
@@ -19,7 +17,7 @@ namespace Shaderlyn.Rules.Godot;
 /// <item>添字がリテラル (<c>-</c> を付けたものを含む) なら、配列の長さ・ベクトルの成分の数・行列の列の数の中</item>
 /// </list>
 /// 定数の名前 (<c>const int K</c>) の添字は、Godot も範囲を調べない。
-/// </para>
+///
 /// </remarks>
 internal sealed class GodotIndexAnalyzer : SemanticRuleAnalyzer
 {

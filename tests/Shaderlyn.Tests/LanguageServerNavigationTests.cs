@@ -2,14 +2,8 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 名前をたどる操作 (補完・呼び出しの案内・参照の一覧・名前の変更) の検証。
-/// </summary>
-/// <remarks>
-/// <b>どれも「その構成に何があるか」を答える。</b>
-/// <c>#ifdef</c> で守られたメンバーを条件を伝えずに並べると、
-/// 別の構成で壊れるコードを書かせることになる。
-/// </remarks>
+/// <summary>名前をたどる操作 (補完・呼び出しの案内・参照の一覧・名前の変更) の検証。</summary>
+/// <remarks>どれも「その構成に何があるか」を答える。<c>#ifdef</c> で守られたメンバーを条件を伝えずに並べると、別の構成で壊れるコードを書かせることになる。</remarks>
 public sealed class LanguageServerNavigationTests
 {
     /// <summary>条件付きのメンバーと、名前を重ねた関数を持つシェーダー。</summary>

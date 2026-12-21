@@ -10,9 +10,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL 単体ファイル (<c>.compute</c> など) の解析の検証。
-/// </summary>
+/// <summary>HLSL 単体ファイル (<c>.compute</c> など) の解析の検証。</summary>
 public sealed class ComputeShaderTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -47,11 +45,9 @@ public sealed class ComputeShaderTests : IDisposable
         return (output.ToString(), error.ToString());
     }
 
-    /// <summary>
-    /// <c>.compute</c> を ShaderLab として読まないことを検証する。
-    /// </summary>
+    /// <summary><c>.compute</c> を ShaderLab として読まないことを検証する。</summary>
     /// <remarks>
-    /// <b>これがこの機能を作った理由である。</b>
+    /// これがこの機能を作った理由である。
     /// 以前は正しい <c>.compute</c> に「ファイルの先頭に 'Shader' 以外の記述があります」
     /// という <c>SL0001</c> が出ていた。指摘が出ないより、間違った指摘のほうが悪い。
     /// </remarks>
@@ -88,12 +84,8 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.Contains("1 ファイルを解析", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>#pragma kernel</c> が指す関数が無ければ報告することを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 埋め込み HLSL と同じ道を通っているので、HLSL のルールがそのまま働く。
-    /// </remarks>
+    /// <summary><c>#pragma kernel</c> が指す関数が無ければ報告することを検証する。</summary>
+    /// <remarks>埋め込み HLSL と同じ道を通っているので、HLSL のルールがそのまま働く。</remarks>
     [Fact]
     public async Task 存在しないカーネルを報告する()
     {
@@ -114,11 +106,9 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.Contains("CSMain", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>#pragma kernel</c> が並べたマクロが効くことを検証する。
-    /// </summary>
+    /// <summary><c>#pragma kernel</c> が並べたマクロが効くことを検証する。</summary>
     /// <remarks>
-    /// <b>これを読まないと、Unity 同梱の <c>.compute</c> が誤検出だらけになる。</b>
+    /// これを読まないと、Unity 同梱の <c>.compute</c> が誤検出だらけになる。
     /// 実測では 192 件に対して 123 件の「エントリポイントが見つかりません」が出た。
     /// 関数名そのものがマクロで、カーネルごとに違う名前になるためである。
     /// </remarks>
@@ -146,13 +136,8 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.DoesNotContain("error", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// シンボルのバリアントにも、カーネルが並べたマクロが効くことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 落とすと、このカーネルでは決して通らない <c>#ifndef USE_X</c> の中を
-    /// <c>_A</c> のバリアントが読み、そこの誤りを報告する。
-    /// </remarks>
+    /// <summary>シンボルのバリアントにも、カーネルが並べたマクロが効くことを検証する。</summary>
+    /// <remarks>落とすと、このカーネルでは決して通らない <c>#ifndef USE_X</c> の中を<c>_A</c> のバリアントが読み、そこの誤りを報告する。</remarks>
     [Fact]
     public async Task シンボルのバリアントにもkernelのマクロが効く()
     {
@@ -182,13 +167,8 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.DoesNotContain("onlyWithoutX", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// カーネルごとに別の解析単位になることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <c>VARIANT=0</c> と <c>VARIANT=1</c> は両立しないので、
-    /// 1 つの構成にまとめることはできない。
-    /// </remarks>
+    /// <summary>カーネルごとに別の解析単位になることを検証する。</summary>
+    /// <remarks> <c>VARIANT=0</c> と <c>VARIANT=1</c> は両立しないので、1 つの構成にまとめることはできない。</remarks>
     [Fact]
     public async Task カーネルごとに別の構成として解析する()
     {
@@ -220,9 +200,7 @@ public sealed class ComputeShaderTests : IDisposable
         await Task.CompletedTask;
     }
 
-    /// <summary>
-    /// 別のカーネルの宣言どうしを、同じ範囲の二重宣言と取り違えないことを検証する。
-    /// </summary>
+    /// <summary>別のカーネルの宣言どうしを、同じ範囲の二重宣言と取り違えないことを検証する。</summary>
     /// <remarks>
     /// カーネルごとの解析単位は、どれも同じコードブロックの位置から始まる。
     /// 位置だけで見分けると、<c>#if DIRECTIONAL_LIGHT</c> の両側 (それぞれ別のカーネルでしか通らない) が
@@ -262,9 +240,7 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.DoesNotContain("CF0314", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// カーネルごとに型の違う uniform を、そのカーネルの宣言で型付けすることを検証する。
-    /// </summary>
+    /// <summary>カーネルごとに型の違う uniform を、そのカーネルの宣言で型付けすることを検証する。</summary>
     /// <remarks>
     /// HDRP の DepthOfFieldMip.compute は <c>CTYPE=float3</c> / <c>CTYPE=float4</c> をカーネルごとに指定し、
     /// <c>RWTexture2D&lt;CTYPE&gt;</c> を宣言する。シェーダー全体で最初の宣言を使うと、別のカーネルの型で判定する。
@@ -295,9 +271,7 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.DoesNotContain("CF0410", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// カーネルのコンパイルで Unity が定義する <c>SHADER_STAGE_COMPUTE</c> を定義することを検証する。
-    /// </summary>
+    /// <summary>カーネルのコンパイルで Unity が定義する <c>SHADER_STAGE_COMPUTE</c> を定義することを検証する。</summary>
     /// <remarks>
     /// Unity の TextureXR.hlsl は、これが定義されているときだけ <c>UNITY_XR_ASSIGN_VIEW_INDEX</c> を定義する。
     /// 定義しないと、後ろに <c>;</c> を書かない呼び出しが構文エラーになる (HDRP の Exposure.compute)。
@@ -343,9 +317,7 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.True(compilation.GetUnity()!.IsStandaloneHlsl);
     }
 
-    /// <summary>
-    /// ダミーの ShaderLab の木から診断が漏れないことを検証する。
-    /// </summary>
+    /// <summary>ダミーの ShaderLab の木から診断が漏れないことを検証する。</summary>
     /// <remarks>
     /// 全部を空白でマスクしたテキストを ShaderLab として解析するので、
     /// そのままでは「'Shader' 宣言が見つかりません」が出る。
@@ -365,12 +337,8 @@ public sealed class ComputeShaderTests : IDisposable
         Assert.DoesNotContain(diagnostics, d => d.Id.StartsWith("SL", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// マスクしたテキストが元のファイルと同じ長さであることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// 長さが食い違うと、位置を扱う処理が「たまたま今は通る」状態になる。
-    /// </remarks>
+    /// <summary>マスクしたテキストが元のファイルと同じ長さであることを検証する。</summary>
+    /// <remarks>長さが食い違うと、位置を扱う処理が「たまたま今は通る」状態になる。</remarks>
     [Fact]
     public void ダミーのテキストは元と同じ長さになる()
     {

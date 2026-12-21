@@ -6,9 +6,7 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// fixture ファイルへのアクセスを提供する。
-/// </summary>
+/// <summary>fixture ファイルへのアクセスを提供する。</summary>
 internal static class Fixtures
 {
     /// <summary>fixture が置かれたフォルダー。</summary>
@@ -40,9 +38,7 @@ internal static class Fixtures
 
 public sealed class ShaderLabRoundTripTests
 {
-    /// <summary>
-    /// 構文木から元のテキストを 1 文字も欠けずに復元できることを検証する。
-    /// </summary>
+    /// <summary>構文木から元のテキストを 1 文字も欠けずに復元できることを検証する。</summary>
     /// <remarks>
     /// これは M1 における最も重要な不変条件である。
     /// 構文ノードの <c>ChildNodesAndTokens</c> でトークンを 1 つでも列挙し忘れると、
@@ -58,13 +54,8 @@ public sealed class ShaderLabRoundTripTests
         Assert.Equal(text.Content, tree.ToFullString());
     }
 
-    /// <summary>
-    /// 字句解析が生成したトークンが、ファイル全体を隙間なく覆っていることを検証する。
-    /// </summary>
-    /// <remarks>
-    /// ラウンドトリップが成立しても、それは「構文木が字句解析の結果を落としていない」ことしか示さない。
-    /// 字句解析の段階で文字を取りこぼしていないことは、こちらで別に確認する必要がある。
-    /// </remarks>
+    /// <summary>字句解析が生成したトークンが、ファイル全体を隙間なく覆っていることを検証する。</summary>
+    /// <remarks>ラウンドトリップが成立しても、それは「構文木が字句解析の結果を落としていない」ことしか示さない。字句解析の段階で文字を取りこぼしていないことは、こちらで別に確認する必要がある。</remarks>
     [Theory]
     [MemberData(nameof(Fixtures.ShaderLabFileNames), MemberType = typeof(Fixtures))]
     public void トークン列がファイル全体を隙間なく覆う(string fileName)

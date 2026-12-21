@@ -2,15 +2,8 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 出現条件の検証。
-/// </summary>
-/// <remarks>
-/// <b>ここを間違えても、何も壊れない。</b>
-/// 条件を取り違えても解析は最後まで走り、
-/// 「その構成では存在しない」という誤った前提で指摘が出るだけになる。
-/// 論理の性質は網羅的に確かめる。
-/// </remarks>
+/// <summary>出現条件の検証。</summary>
+/// <remarks>ここを間違えても、何も壊れない。条件を取り違えても解析は最後まで走り、「その構成では存在しない」という誤った前提で指摘が出るだけになる。論理の性質は網羅的に確かめる。</remarks>
 public sealed class SymbolConditionTests
 {
     private static readonly SymbolCondition A = SymbolCondition.Symbol("A");

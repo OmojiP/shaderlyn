@@ -8,16 +8,14 @@ using Shaderlyn.Wgsl;
 
 namespace Shaderlyn.Semantics.Environments;
 
-/// <summary>
-/// WGSL の環境。1 ファイルを 1 つの単位にする。
-/// </summary>
+/// <summary>WGSL の環境。1 ファイルを 1 つの単位にする。</summary>
 /// <remarks>
 /// <para>
 /// 構文は <see cref="WgslSyntaxTree"/> で読む。型と組み込み関数は <see cref="Symbols.WgslTypeSystem"/>。
 /// WGSL にはプリプロセッサも取り込みも無いので、ファイルの中だけを見る。
 /// </para>
 /// <para>
-/// <b>エントリポイントを決めない。</b> 1 つのファイルに頂点・フラグメント・計算のエントリポイントを並べてよく、どれを使うかはパイプラインを作るときに選ぶ。
+/// エントリポイントを決めない。 1 つのファイルに頂点・フラグメント・計算のエントリポイントを並べてよく、どれを使うかはパイプラインを作るときに選ぶ。
 /// </para>
 /// </remarks>
 internal sealed class WgslEnvironment : IShaderEnvironment

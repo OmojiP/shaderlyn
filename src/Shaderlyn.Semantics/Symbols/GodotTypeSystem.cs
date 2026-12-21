@@ -7,9 +7,7 @@ using Shaderlyn.Godot;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// Godot シェーダー言語の型システム。
-/// </summary>
+/// <summary>Godot シェーダー言語の型システム。</summary>
 /// <remarks>
 /// <para>
 /// Godot シェーダー言語の型と演算は GLSL ES 3.0 と同じで、暗黙の変換も無い (<c>float a = 1;</c> は誤り)。
@@ -73,9 +71,7 @@ internal sealed class GodotTypeSystem : ShaderTypeSystem
         FunctionNames = [.. Functions.Keys.Order(StringComparer.Ordinal)];
     }
 
-    /// <summary>
-    /// 組み込みの変数か定数を、その位置で使えるか。
-    /// </summary>
+    /// <summary>組み込みの変数か定数を、その位置で使えるか。</summary>
     /// <param name="name">名前。</param>
     /// <param name="function">囲んでいる関数の名前。関数の外なら <see langword="null"/>。</param>
     /// <returns>使えるなら <see langword="true"/>。組み込みでない名前は <see langword="false"/>。</returns>
@@ -101,9 +97,7 @@ internal sealed class GodotTypeSystem : ShaderTypeSystem
                && (functions.Contains("global") || (_stageFunctions.Contains(function) && functions.Contains(function)));
     }
 
-    /// <summary>
-    /// 組み込みの変数か定数が、その関数の中で書き込めないものか。
-    /// </summary>
+    /// <summary>組み込みの変数か定数が、その関数の中で書き込めないものか。</summary>
     /// <param name="name">名前。</param>
     /// <param name="function">囲んでいる関数の名前。</param>
     /// <returns>書き込めないと分かれば <see langword="true"/>。シェーダーの種類が分からないとき、その関数で使えないときは <see langword="false"/>。</returns>
@@ -127,9 +121,7 @@ internal sealed class GodotTypeSystem : ShaderTypeSystem
         return found is { IsConstant: true };
     }
 
-    /// <summary>
-    /// 組み込みの変数か定数を、その位置で使えるものから引く (説明と補完のため)。
-    /// </summary>
+    /// <summary>組み込みの変数か定数を、その位置で使えるものから引く (説明と補完のため)。</summary>
     /// <param name="name">名前。</param>
     /// <param name="function">囲んでいる関数の名前。関数の外なら <see langword="null"/>。</param>
     /// <returns>その関数のもの、どの関数でも使えるもの、定数の順に見つけたもの。その位置で使えなければ <see langword="null"/>。</returns>

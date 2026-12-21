@@ -6,9 +6,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// プリプロセッサの検証を短く書くための補助。
-/// </summary>
+/// <summary>プリプロセッサの検証を短く書くための補助。</summary>
 internal static class PreprocessorHarness
 {
     /// <summary>プリプロセスして結果を返す。</summary>
@@ -51,6 +49,61 @@ public sealed class MacroExpansionTests
         Assert.Equal("test.hlsl", diagnostic.Location.FilePath);
         Assert.Equal(0, diagnostic.Location.LineSpan.Start.Line);
         Assert.Equal(1, diagnostic.Location.LineSpan.Start.Character);
+    }
+
+    /// <summary>読み飛ばす分岐の中の入れ子の指令の並びも、有効な分岐と同じく検査することを検証する。</summary>
+    /// <param name="content">コード。</param>
+    /// <param name="message">期待する報告の一部。</param>
+    [Theory]
+    [InlineData("#if 0\n#if 1\n#else\n#else\n#endif\n#endif\n", "#else は 1 つしか")]
+    [InlineData("#if 0\n#if 1\n#else\n#elif 1\n#endif\n#endif\n", "#else より後に #elif")]
+    [InlineData("#if 0\n#ifdef M\n#else extra\n#endif\n#endif\n", "#else の後には何も書けません")]
+    [InlineData("#if 0\n#ifdef M\n#endif extra\n#endif\n", "#endif の後には何も書けません")]
+    public void 読み飛ばす分岐の中の指令の並びも検査する(string content, string message)
+    {
+        Diagnostic diagnostic = Assert.Single(PreprocessorHarness.Run(content).Diagnostics, d => d.Id == "CF0002");
+
+        Assert.Contains(message, diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>FXC の規則 (Unity の既定) で読む設定。</summary>
+    private static PreprocessorOptions Fxc => new() { Language = Shaderlyn.Hlsl.Parsing.HlslLanguageOptions.Default };
+
+    /// <summary>DXC の規則 (C の規則) で読む設定。</summary>
+    private static PreprocessorOptions Dxc => new() { Language = new Shaderlyn.Hlsl.Parsing.HlslLanguageOptions { LanguageVersion = Shaderlyn.Hlsl.Parsing.HlslLanguageVersion.Hlsl2018 } };
+
+    /// <summary>FXC では、実引数の中のマクロを展開してから区切り、展開で出てきたカンマも実引数の区切りにすることを検証する。DXC は C の規則で区切る。</summary>
+    /// <remarks>
+    /// Windows SDK 10.0.26100 の fxc と DXC 1.8 で確認した。Unity の EntityLighting.hlsl の
+    /// <c>SAMPLE_TEXTURE2D_LIGHTMAP(tex, smp, coord LIGHTMAP_SLICE_ARG_USE)</c> (DOTS インスタンシングで <c>, slice</c>) の形。
+    /// </remarks>
+    [Fact]
+    public void FXCは実引数のマクロを展開してから区切る()
+    {
+        const string code = "#define TWO(a, b) ((a) + (b))\n#define C , y\nTWO(x C)\n";
+
+        Assert.Equal("( ( x ) + ( y ) )", PreprocessorHarness.TextWithoutDiagnostics(code, Fxc));
+        Assert.Contains(PreprocessorHarness.Run(code, Dxc).Diagnostics, d => d.GetMessage().Contains("引数の個数が一致しません", StringComparison.Ordinal));
+    }
+
+    /// <summary>括弧の中のカンマは、FXC でも展開の後で区切りにならないことを検証する。</summary>
+    [Fact]
+    public void FXCでも括弧の中の展開したカンマは区切りにならない()
+    {
+        Assert.Equal("( x , y )", PreprocessorHarness.TextWithoutDiagnostics("#define ONE(a) a\n#define C , y\nONE((x C))\n", Fxc));
+    }
+
+    /// <summary>FXC は <c>#</c> と <c>##</c> の被演算子にも展開した実引数を使うことを検証する (C の規則では展開しない)。</summary>
+    /// <param name="code">コード。</param>
+    /// <param name="fxc">FXC の結果。</param>
+    /// <param name="dxc">DXC の結果。</param>
+    [Theory]
+    [InlineData("#define CAT(a, b) a##b\n#define N 1\nCAT(x, N)\n", "x1", "xN")]
+    [InlineData("#define STR(a) #a\n#define N 1\nSTR(N)\n", "\"1\"", "\"N\"")]
+    public void FXCは文字列化と連結にも展開した実引数を使う(string code, string fxc, string dxc)
+    {
+        Assert.Equal(fxc, PreprocessorHarness.TextWithoutDiagnostics(code, Fxc));
+        Assert.Equal(dxc, PreprocessorHarness.TextWithoutDiagnostics(code, Dxc));
     }
 
     [Fact]
@@ -793,9 +846,7 @@ public sealed class IncludeHandlingTests
                 """))));
     }
 
-    /// <summary>
-    /// <c>#pragma once</c> を書いたファイルを、2 度目からは取り込まないことを検証する。
-    /// </summary>
+    /// <summary><c>#pragma once</c> を書いたファイルを、2 度目からは取り込まないことを検証する。</summary>
     /// <remarks>
     /// Unreal Engine のヘッダは、インクルードガードではなく <c>#pragma once</c> で二重の取り込みを防ぐ。
     /// 扱わずにいると、同じヘッダを何度も展開し、宣言の重複や再定義を誤って報告し、展開の量も膨れ上がっていた。

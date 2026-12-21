@@ -18,18 +18,16 @@ namespace Shaderlyn.LanguageServer;
 /// <param name="Documentation">候補を選んだときに出す説明 (Markdown)。</param>
 internal readonly record struct CompletionItem(string Label, int Kind, string? Detail, string? Documentation = null);
 
-/// <summary>
-/// カーソルの位置で書ける名前を挙げる。
-/// </summary>
+/// <summary>カーソルの位置で書ける名前を挙げる。</summary>
 /// <remarks>
 /// <para>
-/// <b>この解析ツールが挙げる候補には条件が付く。</b>
+/// この解析ツールが挙げる候補には条件が付く。
 /// <c>#ifdef</c> で守られた構造体のメンバーは、
 /// その構成でだけ存在することを添えて出す。
 /// 何も断らずに並べると、別の構成で壊れるコードを書かせることになる。
 /// </para>
 /// <para>
-/// <b>絞り込みはエディタに任せる。</b>
+/// 絞り込みはエディタに任せる。
 /// 打ちかけの語で候補を削ると、書き直したときに候補が戻らない。
 /// ここでは「その位置で書ける名前」をすべて返す。
 /// </para>
@@ -43,9 +41,7 @@ internal static partial class CompletionBuilder
     private const int KindStruct = 22;
     private const int KindKeyword = 14;
 
-    /// <summary>
-    /// 補完の候補を組み立てる。
-    /// </summary>
+    /// <summary>補完の候補を組み立てる。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>候補。</returns>
@@ -104,16 +100,11 @@ internal static partial class CompletionBuilder
         return BuildNames(compilation, offset);
     }
 
-    /// <summary>
-    /// カーソルの直前が <c>.</c> なら、その左側の式を返す。
-    /// </summary>
+    /// <summary>カーソルの直前が <c>.</c> なら、その左側の式を返す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>左側の式。<c>.</c> の直後でなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 打ちかけの <c>IN.</c> は構文としては壊れているので、
-    /// 構文木ではなく元のテキストを見る。
-    /// </remarks>
+    /// <remarks>打ちかけの <c>IN.</c> は構文としては壊れているので、構文木ではなく元のテキストを見る。</remarks>
     private static MemberAccessExpressionSyntax? FindMemberTarget(
         ShaderCompilation compilation,
         int offset)
@@ -134,16 +125,8 @@ internal static partial class CompletionBuilder
         return null;
     }
 
-    /// <summary>
-    /// メンバーの候補を挙げる。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="access">対象のメンバー参照。</param>
-    /// <returns>候補。</returns>
-    /// <remarks>
-    /// 構造体ならメンバーを、数値型ならスウィズルの成分を出す。
-    /// 型が分からなければ何も出さない。誤った候補を出すより空のほうがよい。
-    /// </remarks>
+    /// <summary>構造体のメンバーまたは数値型のスウィズルを補完候補として返す。</summary>
+    /// <remarks>対象の型を一つに確定できない場合は、構成別の型から候補を求める。</remarks>
     private static ImmutableArray<CompletionItem> BuildMembers(
         ShaderCompilation compilation,
         MemberAccessExpressionSyntax access)
@@ -159,9 +142,78 @@ internal static partial class CompletionBuilder
 
         if (binder.GetEvaluatorFor(access).Evaluate(access.Target) is not { } typeName)
         {
+            return BuildMembersByConfiguration(compilation, binder, access);
+        }
+
+        return BuildMembersOf(compilation, binder, typeName);
+    }
+
+    /// <summary>構成別の型からメンバーの補完候補を集める。</summary>
+    /// <remarks>一部の構成にだけ存在する候補や、構成によって型が変わる候補には条件を添える。</remarks>
+    private static ImmutableArray<CompletionItem> BuildMembersByConfiguration(
+        ShaderCompilation compilation,
+        ExpressionTypeBinder binder,
+        MemberAccessExpressionSyntax access)
+    {
+        ImmutableArray<ConditionalType> types = binder.GetTypesByConfiguration(access.Target);
+
+        if (types.IsEmpty)
+        {
             return [];
         }
 
+        ConditionMap conditions = compilation.GetConditionMap();
+        Dictionary<string, List<(CompletionItem Item, SymbolCondition When)>> byLabel = new(StringComparer.Ordinal);
+        List<string> order = [];
+
+        foreach ((SymbolCondition when, string type) in types)
+        {
+            foreach (CompletionItem item in BuildMembersOf(compilation, binder, type).DistinctBy(i => i.Label, StringComparer.Ordinal))
+            {
+                if (!byLabel.TryGetValue(item.Label, out List<(CompletionItem Item, SymbolCondition When)>? uses))
+                {
+                    byLabel[item.Label] = uses = [];
+                    order.Add(item.Label);
+                }
+
+                uses.Add((item, when));
+            }
+        }
+
+        ImmutableArray<CompletionItem>.Builder items = ImmutableArray.CreateBuilder<CompletionItem>(order.Count);
+
+        foreach (string label in order)
+        {
+            List<(CompletionItem Item, SymbolCondition When)> uses = byLabel[label];
+            string?[] details = [.. uses.Select(u => u.Item.Detail).Distinct(StringComparer.Ordinal)];
+
+            // どの構成にも同じ候補があれば、構成を添えない。
+            if (uses.Count == types.Length && details.Length == 1)
+            {
+                items.Add(uses[0].Item);
+                continue;
+            }
+
+            string detail = string.Join(
+                " / ",
+                uses.GroupBy(u => u.Item.Detail, StringComparer.Ordinal)
+                    .Select(g => $"{g.Key} — 構成：{conditions.Simplify(g.Aggregate(SymbolCondition.Never, (all, u) => all.Or(u.When)))} のとき"));
+            items.Add(uses[0].Item with { Detail = detail });
+        }
+
+        return items.ToImmutable();
+    }
+
+    /// <summary>型のメンバーの候補を挙げる。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="typeName">型の名前。</param>
+    /// <returns>候補。</returns>
+    private static ImmutableArray<CompletionItem> BuildMembersOf(
+        ShaderCompilation compilation,
+        ExpressionTypeBinder binder,
+        string typeName)
+    {
         if (FindStruct(compilation, typeName) is { } structure)
         {
             return BuildStructMembers(compilation, structure);
@@ -177,10 +229,7 @@ internal static partial class CompletionBuilder
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="structure">対象の構造体。</param>
     /// <returns>候補。</returns>
-    /// <remarks>
-    /// <b>条件付きのメンバーには、その条件を添える。</b>
-    /// 断らずに並べると、別の構成で壊れるコードを書かせることになる。
-    /// </remarks>
+    /// <remarks>条件付きのメンバーには、その条件を添える。断らずに並べると、別の構成で壊れるコードを書かせることになる。</remarks>
     private static ImmutableArray<CompletionItem> BuildStructMembers(
         ShaderCompilation compilation,
         StructDeclarationSyntax structure)
@@ -224,9 +273,7 @@ internal static partial class CompletionBuilder
         return items.ToImmutable();
     }
 
-    /// <summary>
-    /// その位置で書ける名前を挙げる。
-    /// </summary>
+    /// <summary>その位置で書ける名前を挙げる。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>候補。</returns>
@@ -438,7 +485,6 @@ internal static partial class CompletionBuilder
     }
 
     /// <summary>関数の形を 1 行で表す。</summary>
-    /// <param name="function">対象の関数。</param>
     /// <returns>画面に出す文字列。</returns>
     internal static string DescribeSignature(FunctionDeclarationSyntax function)
         => $"{function.ReturnType.Name} {function.Name}("

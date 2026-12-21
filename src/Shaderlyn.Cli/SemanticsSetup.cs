@@ -11,24 +11,14 @@ using Shaderlyn.Unreal;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// コマンドライン引数から意味解析の設定を組み立てる。
-/// </summary>
-/// <remarks>
-/// <b>include の探索順序を決めるのがこの型の主な仕事である。</b>
-/// 順序を誤ると、プロジェクトが上書きしたはずのヘッダではなく
-/// Unity 同梱のヘッダが読まれ、解析結果が実際のビルドと食い違う。
-/// </remarks>
+/// <summary>コマンドライン引数から意味解析の設定を組み立てる。</summary>
+/// <remarks> include の探索順序を決めるのがこの型の主な仕事である。順序を誤ると、プロジェクトが上書きしたはずのヘッダではなくUnity 同梱のヘッダが読まれ、解析結果が実際のビルドと食い違う。</remarks>
 internal static class SemanticsSetup
 {
-    /// <summary>
-    /// コマンドライン引数と設定ファイルから意味解析の設定を作る。
-    /// </summary>
+    /// <summary>コマンドライン引数と設定ファイルから意味解析の設定を作る。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
-    /// <param name="syntaxTimings">
-    /// 構文木を作る段ごとの時間を受け取る先。<see langword="null"/> の場合は測らない。
-    /// </param>
+    /// <param name="syntaxTimings">構文木を作る段ごとの時間を受け取る先。<see langword="null"/> の場合は測らない。</param>
     /// <returns>意味解析の設定。</returns>
     public static SemanticsOptions Create(
         CommandLineOptions options,
@@ -43,7 +33,7 @@ internal static class SemanticsSetup
         return new SemanticsOptions
         {
             IncludeResolver = CreateIncludeResolver(options, settings, editorData),
-            IsUserInclude = CreateUserIncludePredicate(options, editorData, GeneratedMaterialOf(settings)),
+            IsUserInclude = CreateUserIncludePredicate(options, editorData, GeneratedFilesOf(settings)),
             DescribeUnresolvedInclude = CreateUnresolvedIncludeDescriber(options, settings),
             PredefinedMacros = BuildPredefinedMacros(settings.Environment, settings.Defines),
 
@@ -65,9 +55,7 @@ internal static class SemanticsSetup
         };
     }
 
-    /// <summary>
-    /// 実行時設定から、Unity の環境の設定を作る。
-    /// </summary>
+    /// <summary>実行時設定から、Unity の環境の設定を作る。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
     /// <returns>Unity の環境の設定。</returns>
     /// <remarks>知らないプロファイルの名前は既定 (URP) にする。名前の検査は設定を読む側で済ませている。</remarks>
@@ -84,18 +72,21 @@ internal static class SemanticsSetup
                 : RenderPipelineProfiles.Default,
             EditorVersion = compiler.EditorVersion,
             GraphicsApis = compiler.GraphicsApis,
+            Platforms = compiler.Platforms,
+            PlatformGraphicsApis = compiler.PlatformGraphicsApis,
+            GraphicsSettings = compiler.GraphicsSettings,
             DxcBackendApis = compiler.DxcBackendApis,
         };
     }
 
-    /// <summary>
-    /// Unity のシェーダーのコンパイラの選び方に関わる設定 (バージョン、API、Shader Compiler Backend) を決める。
-    /// </summary>
+    /// <summary>Unity のシェーダーのコンパイラの選び方に関わる設定 (バージョン、API、Shader Compiler Backend) を決める。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
     /// <returns>決めた設定と、それぞれをどこから読んだか。</returns>
     /// <remarks>
     /// 設定ファイルの <c>unity:</c> の指定が勝つ。無ければ Unity プロジェクトの設定ファイルを読む。
     /// それも無ければ、バージョンは不明 (どのバージョンの結果も並べる)、API は DX11 と DX12、Backend は FXC。
+    /// プラットフォームは設定ファイルの <c>platforms</c> (既定はすべて)。Windows 以外の API は、設定ファイル、プロジェクト、Unity の既定の順に決める。
+    /// <c>--define</c> / <c>defines</c> で <c>SHADER_API_D3D11</c> 以外の API のマクロを定義していれば、その API だけを解析する。
     /// </remarks>
     public static UnityCompilerSettings ResolveUnityCompilerSettings(EffectiveSettings settings)
     {
@@ -123,25 +114,86 @@ internal static class SemanticsSetup
                 .OfType<UnityGraphicsApi>(),
         ];
 
-        (ImmutableArray<UnityGraphicsApi> apis, string apisSource) = !configuredApis.IsEmpty
-            ? (configuredApis, FromConfiguration)
-            : !project.GraphicsApis.IsEmpty
-                ? (project.GraphicsApis, FromProject)
-                : (UnityGraphicsApis.Default, FromDefault);
+        // SHADER_API_* を定義していれば、その API だけを解析するつもりである。
+        ImmutableArray<UnityGraphicsApi> definedApis =
+        [
+            .. settings.Defines
+                .Select(define => define.Split('=')[0])
+                .Select(name => UnityGraphicsApis.FromMacro(name))
+                .OfType<UnityGraphicsApi>()
+                .Distinct(),
+        ];
+
+        ImmutableArray<UnityGraphicsApi> configuredWindows = configuration.UnityPlatformGraphicsApis.TryGetValue("windows", out ImmutableArray<string> windowsNames)
+            ? ParseApis(windowsNames)
+            : configuredApis;
+
+        (ImmutableArray<UnityGraphicsApi> apis, string apisSource) = !definedApis.IsEmpty
+            ? (definedApis, "定義済みマクロ")
+            : !configuredWindows.IsEmpty
+                ? (configuredWindows, FromConfiguration)
+                : !project.GraphicsApis.IsEmpty
+                    ? (project.GraphicsApis, FromProject)
+                    : (UnityGraphicsApis.Default, FromDefault);
+
+        ImmutableArray<UnityPlatform> platforms =
+        [
+            .. configuration.UnityPlatforms.Select(name => UnityPlatforms.TryParse(name, out UnityPlatform platform) ? (UnityPlatform?)platform : null).OfType<UnityPlatform>(),
+        ];
+        string platformsSource = platforms.IsEmpty ? FromDefault : FromConfiguration;
+        platforms = platforms.IsEmpty ? UnityPlatforms.All : platforms;
+
+        // Windows 以外の API は、設定ファイル、プロジェクト、Unity の既定の順に決める。
+        ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Builder platformApis = ImmutableDictionary.CreateBuilder<UnityPlatform, ImmutableArray<UnityGraphicsApi>>();
+        Dictionary<UnityPlatform, string> platformApisSource = [];
+
+        foreach (UnityPlatform platform in platforms.Where(p => p != UnityPlatform.Windows))
+        {
+            (ImmutableArray<UnityGraphicsApi> list, string source) = configuration.UnityPlatformGraphicsApis.TryGetValue(UnityPlatforms.GetName(platform), out ImmutableArray<string> names) && !ParseApis(names).IsEmpty
+                ? (ParseApis(names), FromConfiguration)
+                : project.PlatformGraphicsApis.TryGetValue(platform, out ImmutableArray<UnityGraphicsApi> fromProject) && !fromProject.IsEmpty
+                    ? (fromProject, FromProject)
+                    : (UnityPlatforms.DefaultApis(platform), FromDefault);
+
+            // SHADER_API_* を定義した場合は、その API だけを解析する。
+            if (!definedApis.IsEmpty)
+            {
+                list = [.. list.Where(definedApis.Contains)];
+                source = "定義済みマクロ";
+            }
+
+            platformApis[platform] = list;
+            platformApisSource[platform] = source;
+        }
+
+        if (!definedApis.IsEmpty)
+        {
+            platforms = [.. platforms.Where(p => p == UnityPlatform.Windows || !platformApis[p].IsEmpty)];
+        }
+
+        UnityOptions targets = new() { GraphicsApis = apis, Platforms = platforms, PlatformGraphicsApis = platformApis.ToImmutable() };
 
         (ImmutableArray<UnityGraphicsApi> dxc, string dxcSource) = configuration.UnityShaderCompilerBackend switch
         {
-            "dxc" => ([.. apis.Where(api => api != UnityGraphicsApi.Direct3D11)], FromConfiguration),
+            "dxc" => ([.. targets.CompiledApis.Where(api => api != UnityGraphicsApi.Direct3D11)], FromConfiguration),
             "fxc" => ([], FromConfiguration),
             _ => !project.DxcBackendApis.IsEmpty ? (project.DxcBackendApis, FromProject) : ([], FromDefault),
         };
 
-        return new UnityCompilerSettings(version, versionSource, apis, apisSource, dxc, dxcSource);
+        return new UnityCompilerSettings(version, versionSource, apis, apisSource, dxc, dxcSource)
+        {
+            Platforms = platforms,
+            PlatformsSource = platformsSource,
+            PlatformGraphicsApis = platformApis.ToImmutable(),
+            PlatformGraphicsApisSource = platformApisSource.ToImmutableDictionary(),
+            GraphicsSettings = project.GraphicsSettings,
+        };
+
+        static ImmutableArray<UnityGraphicsApi> ParseApis(ImmutableArray<string> names)
+            => [.. names.Select(name => UnityGraphicsApis.TryParse(name, out UnityGraphicsApi api) ? (UnityGraphicsApi?)api : null).OfType<UnityGraphicsApi>()];
     }
 
-    /// <summary>
-    /// 実行時設定から、Unreal の環境の設定を作る。
-    /// </summary>
+    /// <summary>実行時設定から、Unreal の環境の設定を作る。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
     /// <returns>Unreal の環境の設定。</returns>
     public static UnrealOptions CreateUnreal(EffectiveSettings settings)
@@ -166,9 +218,7 @@ internal static class SemanticsSetup
         };
     }
 
-    /// <summary>
-    /// Unity Editor のデータフォルダーを決める。
-    /// </summary>
+    /// <summary>Unity Editor のデータフォルダーを決める。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <returns>データフォルダー。見つからない場合は <see langword="null"/>。</returns>
     /// <param name="settings">設定ファイルを反映した実行時の設定。Unity 以外の環境では探さない。</param>
@@ -179,7 +229,7 @@ internal static class SemanticsSetup
     /// ローカルでの実行を「引数なしでもそれなりに動く」状態にしておくためである。
     /// </para>
     /// <para>
-    /// <b>公開しているのは、結果のキャッシュの鍵に混ぜるためである。</b>
+    /// 公開しているのは、結果のキャッシュの鍵に混ぜるためである。
     /// 推定の結果が変われば読まれるヘッダが変わるので、
     /// 指定を変えていなくても解析し直さなければならない。
     /// </para>
@@ -197,9 +247,7 @@ internal static class SemanticsSetup
         return ResolveEditorData(options, settings).Path;
     }
 
-    /// <summary>
-    /// Unity Editor のデータフォルダーを決め、<c>--unity-generate</c> で書き出したものを使ったかも返す。
-    /// </summary>
+    /// <summary>Unity Editor のデータフォルダーを決め、<c>--unity-generate</c> で書き出したものを使ったかも返す。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
     /// <returns>データフォルダー (見つからなければ <see langword="null"/>) と、それが書き出したものか。</returns>
@@ -247,9 +295,7 @@ internal static class SemanticsSetup
         return Directory.Exists(UnityInstallation.GetCgIncludesDirectory(data)) ? data : null;
     }
 
-    /// <summary>
-    /// <c>#include</c> を探すフォルダーを、優先する順に返す。
-    /// </summary>
+    /// <summary><c>#include</c> を探すフォルダーを、優先する順に返す。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
     /// <param name="editorData">Unity Editor のデータフォルダー。</param>
@@ -280,9 +326,7 @@ internal static class SemanticsSetup
         return [.. searchPaths];
     }
 
-    /// <summary>
-    /// <c>Packages/&lt;パッケージ名&gt;/...</c> 形式の参照を解決する解決器を作る。
-    /// </summary>
+    /// <summary><c>Packages/&lt;パッケージ名&gt;/...</c> 形式の参照を解決する解決器を作る。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="editorData">Unity Editor のデータフォルダー。</param>
     /// <returns>作った解決器。どちらの指定も無ければ <see langword="null"/>。</returns>
@@ -315,9 +359,7 @@ internal static class SemanticsSetup
         return roots.Count > 0 ? new UnityPackageIncludeResolver(roots) : null;
     }
 
-    /// <summary>
-    /// <c>#include</c> の解決器を組み立てる。
-    /// </summary>
+    /// <summary><c>#include</c> の解決器を組み立てる。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="editorData">Unity Editor のデータフォルダー。</param>
     /// <returns>組み立てた解決器。</returns>
@@ -414,15 +456,13 @@ internal static class SemanticsSetup
         return new CompositeIncludeResolver([.. resolvers]);
     }
 
-    /// <summary>
-    /// 解決できなかった <c>#include</c> の理由を述べる文を作る関数を作る。
-    /// </summary>
+    /// <summary>解決できなかった <c>#include</c> の理由を述べる文を作る関数を作る。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
     /// <returns>関数。</returns>
     /// <remarks>
     /// <para>
-    /// <b>Unity プロジェクトは推定しない。</b> 解析は明示した設定で行う。
+    /// Unity プロジェクトは推定しない。 解析は明示した設定で行う。
     /// 代わりに、指定していないために引けないものには、そのことと、解析対象の上で見つけたプロジェクトを添える。
     /// </para>
     /// <list type="bullet">
@@ -482,10 +522,7 @@ internal static class SemanticsSetup
     /// <summary>解析対象のパスから、読んでよい範囲の根にするフォルダーを決める。</summary>
     /// <param name="path">解析対象のパス。</param>
     /// <returns>フォルダーならそのもの、ファイルならそれを置いたフォルダー (絶対パス)。</returns>
-    /// <remarks>
-    /// フォルダーを付けずに渡したファイル (<c>shaderlyn Main.shader</c>) は作業フォルダーにある。
-    /// 絶対パスにせずにフォルダーを取ると空になり、根から外れる。
-    /// </remarks>
+    /// <remarks>フォルダーを付けずに渡したファイル (<c>shaderlyn Main.shader</c>) は作業フォルダーにある。絶対パスにせずにフォルダーを取ると空になり、根から外れる。</remarks>
     private static string InputRoot(string path)
     {
         string full;
@@ -502,39 +539,27 @@ internal static class SemanticsSetup
         return Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full;
     }
 
-    /// <summary>Unreal Engine の環境で使う、代わりの <c>Material.ush</c> のパス。Unreal の環境でなければ <see langword="null"/>。</summary>
+    /// <summary>
+    /// Unreal Engine の環境で使う生成物のうち、利用者のファイルとしないもののパス。Unreal の環境でなければ空。
+    /// 代わりの <c>Material.ush</c> と、頂点ファクトリの <c>VertexFactory.ush</c>・<c>ShaderlynVertexFactoryDefines.ush</c> である。
+    /// </summary>
     /// <param name="settings">設定。</param>
     /// <returns>ファイルの絶対パス。</returns>
-    private static string? GeneratedMaterialOf(EffectiveSettings settings)
+    private static ImmutableArray<string> GeneratedFilesOf(EffectiveSettings settings)
         => settings.Environment == UnrealOptions.EnvironmentName && CreateUnreal(settings).GeneratedDirectory is { } generated
-            ? Path.GetFullPath(Path.Combine(generated, Unreal.UnrealMaterialGenerator.FileName))
-            : null;
+            ?
+            [
+                .. new[] { Unreal.UnrealMaterialGenerator.FileName, Unreal.UnrealVertexFactories.FileName, Unreal.UnrealVertexFactories.DefinesFileName }
+                    .Select(name => Path.GetFullPath(Path.Combine(generated, name))),
+            ]
+            : [];
 
-    /// <summary>
-    /// 取り込んだファイルのうち、利用者が書いて直せるものを判定する関数を作る。
-    /// </summary>
-    /// <param name="options">コマンドライン引数の解析結果。</param>
-    /// <param name="editorData">Unity Editor のデータフォルダー。</param>
-    /// <param name="generatedMaterial">Unreal Engine の生成物の、代わりの <c>Material.ush</c> のパス。無ければ <see langword="null"/>。</param>
-    /// <returns>パスを受け取り、利用者のファイルなら <see langword="true"/> を返す関数。</returns>
+    /// <summary>取り込んだファイルが、利用者に診断を報告できるファイルかを判定する関数を作成する。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>直せないのは Unity と外部パッケージのヘッダだけである。</b>
-    /// プロジェクトの <c>Library</c> (Package Manager が展開した <c>PackageCache</c>) と、
-    /// Unity Editor に同梱のヘッダ (<c>CGIncludes</c> と同梱パッケージ) がそれに当たる。
-    /// それ以外は利用者のファイルとする。<c>Assets</c> の下の共通の <c>.hlsl</c>、
-    /// <c>Packages</c> に埋め込んだパッケージ、<c>file:</c> で参照するローカルのパッケージ、
-    /// <c>--include-path</c> の下のヘッダである。
-    /// </para>
-    /// <para>
-    /// 絶対パスでないもの (先に差し込むスタブなど) は利用者のファイルとしない。実在するファイルではない。
-    /// </para>
-    /// <para>
-    /// Unreal Engine の代わりの <c>Material.ush</c> (<c>--unreal-generate</c> がテンプレートの穴を既定値で埋めたもの) も利用者のファイルとしない。
-    /// その中の報告は利用者には直せない。uniform buffer の宣言などほかの生成物は、利用者のコードと重なる宣言 (CF0314) を報告するので、利用者のファイルのままにする。
-    /// </para>
+    /// 完全修飾パスを対象とし、Unity の Library・Editor データ・生成先と、
+    /// <paramref name="generatedFiles"/> で指定された Unreal の生成物を除く。
     /// </remarks>
-    public static Func<string, bool> CreateUserIncludePredicate(CommandLineOptions options, string? editorData, string? generatedMaterial = null)
+    public static Func<string, bool> CreateUserIncludePredicate(CommandLineOptions options, string? editorData, IReadOnlyCollection<string>? generatedFiles = null)
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -561,20 +586,12 @@ internal static class SemanticsSetup
 
         return path => Path.IsPathFullyQualified(path)
                        && !(externalRoots.IsRestricted && externalRoots.Allows(path))
-                       && !string.Equals(path, generatedMaterial, StringComparison.OrdinalIgnoreCase);
+                       && generatedFiles?.Any(generated => string.Equals(path, generated, StringComparison.OrdinalIgnoreCase)) != true;
     }
 
-    /// <summary>
-    /// <c>--define</c> の指定を、環境の既定のマクロへ重ねる。
-    /// </summary>
-    /// <param name="environment">環境の名前。Unity なら Unity の既定のマクロに重ね、それ以外は何も無いところに重ねる。</param>
-    /// <param name="defines"><c>NAME</c> または <c>NAME=VALUE</c> 形式の指定。</param>
-    /// <returns>定義済みマクロの表。</returns>
+    /// <summary><c>--define</c> の指定を環境の既定マクロへ適用する。</summary>
     /// <remarks>
-    /// 値を省略した場合は、HLSL (Unity・Unreal を含む) では <c>1</c> とみなす。DXC・FXC の <c>-D</c> と同じ規則である。
-    /// GLSL と Slang では空とみなす。glslang と slangc の <c>-D</c> は、値を書かなければ空のマクロにする (2026-11-14 に確かめた。
-    /// <c>-DFOO</c> の <c>#if FOO == 1</c> は、どちらも前処理の式の誤りになる)。
-    /// 汎用の HLSL 環境の、DXC が定義するマクロは環境が足す。
+    /// 値を省略した場合は DXC・FXC と同様に HLSL で <c>1</c>、glslang・slangc と同様に GLSL と Slang で空文字列を使用する。
     /// </remarks>
     public static ImmutableDictionary<string, string> BuildPredefinedMacros(string environment, ImmutableArray<string> defines)
         => ApplyDefines(
@@ -615,9 +632,7 @@ internal static class SemanticsSetup
     }
 }
 
-/// <summary>
-/// Unity のシェーダーのコンパイラの選び方に関わる設定と、それぞれをどこから読んだか。
-/// </summary>
+/// <summary>Unity のシェーダーのコンパイラの選び方に関わる設定と、それぞれをどこから読んだか。</summary>
 /// <param name="EditorVersion">Unity のバージョン。分からなければ <see langword="null"/>。</param>
 /// <param name="EditorVersionSource">バージョンを読んだ場所。</param>
 /// <param name="GraphicsApis">シェーダーをコンパイルする API。</param>
@@ -630,4 +645,21 @@ internal sealed record UnityCompilerSettings(
     ImmutableArray<UnityGraphicsApi> GraphicsApis,
     string GraphicsApisSource,
     ImmutableArray<UnityGraphicsApi> DxcBackendApis,
-    string DxcBackendSource);
+    string DxcBackendSource)
+{
+    /// <summary>シェーダーをビルドするプラットフォーム。</summary>
+    public ImmutableArray<UnityPlatform> Platforms { get; init; } = UnityPlatforms.All;
+
+    /// <summary>プラットフォームを読んだ場所。</summary>
+    public string PlatformsSource { get; init; } = "既定";
+
+    /// <summary>Windows 以外のプラットフォームの API。</summary>
+    public ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>> PlatformGraphicsApis { get; init; } =
+        ImmutableDictionary<UnityPlatform, ImmutableArray<UnityGraphicsApi>>.Empty;
+
+    /// <summary>Windows 以外のプラットフォームの API を読んだ場所。</summary>
+    public ImmutableDictionary<UnityPlatform, string> PlatformGraphicsApisSource { get; init; } = ImmutableDictionary<UnityPlatform, string>.Empty;
+
+    /// <summary>プロジェクトから読んだ、マクロを変える設定。</summary>
+    public UnityGraphicsSettings GraphicsSettings { get; init; } = UnityGraphicsSettings.Default;
+}

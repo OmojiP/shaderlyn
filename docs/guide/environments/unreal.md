@@ -54,7 +54,7 @@ units:
 ```
 
 - **パーミュテーションは、既定では C++ から読みません。** `SHADER_PERMUTATION_BOOL` / `SHADER_PERMUTATION_INT` に合わせて `symbols:` に書いてください。
-  `unreal: permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを構成の軸にします ([下記](#c-から生成されるファイルを作る))
+  `unreal: permutations: true` にすると、`--unreal-generate` が C++ から読み取ったパーミュテーションを、構成を切り替えるシンボルにします ([下記](#c-から生成されるファイルを作る))
 - コンパイラと言語のバージョンは、汎用の HLSL と同じ表に従います ([汎用の HLSL「コンパイラと言語のバージョン」](hlsl.md#コンパイラと言語のバージョン))
 
 テンプレートとサンプルが [samples/environments/unreal](../../../samples/environments/unreal/) にあります。
@@ -92,6 +92,8 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
   `hlsl: version` を書くと、すべてのシェーダーをそのバージョンで解析します。エンジンのフォルダーが存在しないときの既定は 2018 です。
   `--env` に、どう決めたかを表示します
 - `#pragma once` を扱います。エンジンのヘッダは、インクルードガードではなく `#pragma once` で二重の取り込みを防いでいます
+- エンジンは、シェーダーごとにエントリポイントの名前をマクロとして定義します。`#ifdef LightGridInjectionCS` のように
+  エントリポイントの名前で分けたコードは、そのエントリポイントの単位で解析します (レイトレーシングのヒットグループを除く)。
 - エンジンの C++ がコンパイルのときに定義するマクロのうち、PC の Direct3D で値の決まる `HAS_INVERTED_Z_BUFFER=1` は既定で定義します。
   プロジェクトの設定で値の変わるもの（`UE_LWC_RENDER_TILE_SIZE_*`、作業色空間の行列 `WORKING_COLOR_SPACE_*` など）と、
   パーミュテーションの `DIM_*` は定義しません。使用している場合は `defines` / `symbols:` に書いてください。
@@ -148,13 +150,17 @@ unreal:
 - **頂点ファクトリは、シェーダーのクラスに合わせて選びます。** メッシュに描くマテリアルのシェーダー (`FMeshMaterialShader` の派生) は、
   頂点ファクトリごとにコンパイルされます。`ShouldCompilePermutation` を頂点ファクトリごとに実行し、コンパイルされる頂点ファクトリだけを解析します
   (`HairStrandsMaterialVS.usf` は髪の頂点ファクトリでだけ解析します)。頂点ファクトリの `ModifyCompilationEnvironment` が定義するマクロ
-  (`PARTICLE_SPRITE_FACTORY` など) も、エンジンのコマンドラインと同じく、どのファイルよりも先に定義します。`unreal: permutations: true` なら頂点ファクトリを構成の軸 (`SHADERLYN_VERTEX_FACTORY`) にし、
+  (`PARTICLE_SPRITE_FACTORY` など) も、エンジンのコマンドラインと同じく、どのファイルよりも先に定義します。`unreal: permutations: true` にした場合は、頂点ファクトリを、構成を切り替えるシンボル (`SHADERLYN_VERTEX_FACTORY`) にし、
   そうでなければ 1 つ (コンパイルされる場合は `FLocalVertexFactory`、されなければ、コンパイルされるものの最初) を選んで解析します
+- C++ で値が決まらないマクロでも、1 つの変数を別々の定数と比較して決めるもの (`Mode == EMode::A ? 1 : 0` の形。
+  `MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING` と `MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_PROGRAMMABLE_BLENDING` など) は、同時には有効にしません
+- **仮想テクスチャのサンプル数は、既定のマテリアルと同じ 0 にします** (`NUM_VIRTUALTEXTURE_SAMPLES=0`、`NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS=0`)。
+  エンジンはマテリアルごとにサンプル数を定義します。仮想テクスチャを使用するマテリアルでだけ有効になる分岐は解析しません
 - **マテリアルのブレンドモードは、既定のマテリアルと同じ不透明にします** (`MATERIALBLENDING_SOLID=1`)。
   エンジンはマテリアルごとに `MATERIALBLENDING_*` のどれか 1 つを定義します。半透明などのマテリアルでだけ有効になる分岐は解析しません
 - 生成ファイルが存在しない場合、マテリアルのシェーダーでは従来どおり宣言の検査を行いません (UE0002。不要な場合は `rules:` で `UE0002: none` に設定します)
 - マテリアルの「使用する対象」のフラグ (Used with Geometry Cache など) は C++ から決められないので、`unreal: permutations: true` では、どのフラグも立ちうるものとして頂点ファクトリを選びます。
-  UE 5.5 のエンジンでは `VolumetricFogVoxelization.usf` に CF0313 が報告されます。ボリュームのマテリアルに Geometry Cache・Beam/Trail・APEX クロスのフラグが立つと、
+  UE 5.5 のエンジンでは `VolumetricFogVoxelization.usf` に CF0313 が報告されます。ボリュームのマテリアルに Geometry Cache・Beam/Trail・ランドスケープ・スケルタルメッシュ (APEX クロスを含む) のフラグが立つと、
   エンジンがコンパイルして失敗する組み合わせで、エンジンのコードにある不一致です
 - 宣言の型は、エンジンと同じ規則で C++ の型から決めます (`FVector4f` → `float4` など)。認識できない型は `float4` として扱い、`--unreal-generate` の出力に記載します
 - 生成したファイルは、エンジンかプロジェクトの C++ や ini を変更した場合に再生成してください。バージョン管理に含める必要はありません。

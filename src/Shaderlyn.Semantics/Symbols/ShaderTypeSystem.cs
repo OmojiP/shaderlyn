@@ -3,12 +3,10 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Semantics.Symbols;
 
-/// <summary>
-/// 言語の型システム (型と組み込み関数。計画の D3)。意味解析・ルール・言語サーバーは、型の名前や組み込み関数をここから尋ねる。
-/// </summary>
+/// <summary>言語の型システム (型と組み込み関数。計画の D3)。意味解析・ルール・言語サーバーは、型の名前や組み込み関数をここから尋ねる。</summary>
 /// <remarks>
 /// <para>
-/// <b>言語に依らないのは、型の分類 (<see cref="ShaderTypeClass"/>) と数値の形 (<see cref="ShaderNumericShape"/>) である。</b>
+/// 言語に依らないのは、型の分類 (<see cref="ShaderTypeClass"/>) と数値の形 (<see cref="ShaderNumericShape"/>) である。
 /// HLSL の <c>float3</c> も GLSL の <c>vec3</c> も、要素が <c>float</c> で 3 成分のベクトルである。
 /// 言語が答えるのは、名前と形の対応、暗黙の変換、組み込み関数と定数、成分の名前である。
 /// </para>
@@ -23,14 +21,13 @@ public abstract class ShaderTypeSystem
     // --------------------------------------------------------------------
 
     /// <summary>型の名前を分類する。</summary>
-    /// <param name="typeName">型の名前。</param>
     /// <returns>分類。知らない名前は <see cref="ShaderTypeClass.Unknown"/>。</returns>
     public abstract ShaderTypeClass Classify(string? typeName);
 
     /// <summary>
-    /// 言語の組み込みの型の名前かを判定する。<see cref="Classify"/> が分類しない型 (GLSL の <c>accelerationStructureEXT</c>、<c>coopmat</c> など) も含む。
+    /// 言語の組み込みの型の名前かを判定する。
+    /// <see cref="Classify"/> が分類しない型 (GLSL の <c>accelerationStructureEXT</c>、<c>coopmat</c> など) も含む。
     /// </summary>
-    /// <param name="name">名前。</param>
     /// <returns>組み込みの型なら <see langword="true"/>。既定は <see cref="Classify"/> が分類するものだけ。</returns>
     public virtual bool IsBuiltInTypeName(string? name) => Classify(name) != ShaderTypeClass.Unknown;
 
@@ -64,18 +61,22 @@ public abstract class ShaderTypeSystem
     /// <returns>結果の要素の型。決められなければ <see langword="null"/>。</returns>
     public abstract string? GetWiderBaseName(string left, string right);
 
+    /// <summary>多重定義を選ぶとき、実引数の基底型からどちらの仮引数の基底型への変換が優先されるかを比較する。</summary>
+    /// <param name="source">実引数の基底型。</param>
+    /// <param name="isLiteral">実引数が、接尾辞のない数値だけの式か。</param>
+    /// <param name="first">一方の仮引数の基底型。</param>
+    /// <param name="second">もう一方の仮引数の基底型。</param>
+    /// <returns><paramref name="first"/> が優先されるなら負、<paramref name="second"/> が優先されるなら正、同じなら 0。決まらなければ <see langword="null"/>。</returns>
+    internal virtual int? CompareOverloadTargets(string source, bool isLiteral, string first, string second)
+        => string.Equals(first, second, StringComparison.Ordinal) ? 0 : null;
+
     /// <summary>ベクトルの成分の名前の組 (HLSL なら <c>xyzw</c> と <c>rgba</c>)。1 つの参照では 1 つの組の文字だけを使える。</summary>
     public abstract ImmutableArray<string> ComponentNameSets { get; }
 
-    /// <summary>
-    /// その木の言語のバージョンで使う型システムを返す。既定は自分自身。
-    /// </summary>
+    /// <summary>その木の言語のバージョンで使う型システムを返す。既定は自分自身。</summary>
     /// <param name="tree">木。</param>
     /// <returns>型システム。</returns>
-    /// <remarks>
-    /// GLSL は暗黙の変換が <c>#version</c> とプロファイルで変わる (ES には無い)。
-    /// 式の型を求める束縛器は、木ごとにこれで引き直す。
-    /// </remarks>
+    /// <remarks> GLSL は暗黙の変換が <c>#version</c> とプロファイルで変わる (ES には無い)。式の型を求める束縛器は、木ごとにこれで引き直す。</remarks>
     internal virtual ShaderTypeSystem ForTree(ShaderSyntaxTree tree) => this;
 
     /// <summary>数値のリテラルの型の名前を求める。</summary>
@@ -84,9 +85,7 @@ public abstract class ShaderTypeSystem
     /// <remarks>接尾辞の意味が言語で違う (GLSL の <c>lf</c> は double、HLSL の <c>h</c> は half)。</remarks>
     internal virtual string? GetLiteralTypeName(ShaderSyntaxToken token) => ShaderLiteral.GetTypeName(token);
 
-    /// <summary>
-    /// 行列を含む <c>*</c> が行列の積か。<see langword="false"/> なら成分ごとの積 (HLSL。行列の積は <c>mul</c>)。
-    /// </summary>
+    /// <summary>行列を含む <c>*</c> が行列の積か。<see langword="false"/> なら成分ごとの積 (HLSL。行列の積は <c>mul</c>)。</summary>
     /// <remarks>
     /// GLSL は行列の積である。行列の形 (<see cref="ShaderNumericShape"/>) は、GLSL の <c>matCxR</c> (C 列 R 行) を
     /// <c>Rows = C</c>、<c>Columns = R</c> として持つ (HLSL の <c>floatCxR</c> と同じ並び)。
@@ -94,9 +93,7 @@ public abstract class ShaderTypeSystem
     /// </remarks>
     internal virtual bool MultipliesMatricesAlgebraically => false;
 
-    /// <summary>
-    /// 比較と論理の演算の結果が、いつも 1 つの <c>bool</c> か (GLSL)。<see langword="false"/> なら成分ごとの <c>bool</c> (HLSL)。
-    /// </summary>
+    /// <summary>比較と論理の演算の結果が、いつも 1 つの <c>bool</c> か (GLSL)。<see langword="false"/> なら成分ごとの <c>bool</c> (HLSL)。</summary>
     /// <remarks>GLSL の <c>==</c> はベクトルどうしでも <c>bool</c> を返す。成分ごとの比較は <c>equal</c> などの組み込み関数で書く。</remarks>
     internal virtual bool ComparesWholeValues => false;
 
@@ -105,7 +102,6 @@ public abstract class ShaderTypeSystem
     internal virtual bool EqualityComparesWholeValues => ComparesWholeValues;
 
     /// <summary>組み込み変数 (GLSL の <c>gl_FragCoord</c> など) の型を引く。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>型。組み込み変数でなければ <see langword="null"/> (既定)。</returns>
     /// <remarks>式の型を求めるとき、宣言の見つからない名前について尋ねる。</remarks>
     internal virtual ResolvedTypeName? GetBuiltinVariable(string name) => null;
@@ -124,9 +120,7 @@ public abstract class ShaderTypeSystem
         return false;
     }
 
-    /// <summary>
-    /// 関数の呼び出しの実引数に書いたリテラルを、暗黙に変換できない型の仮引数へも変換して渡すか (Godot の <c>f(0)</c> を <c>float</c> の仮引数へ)。既定は渡さない。
-    /// </summary>
+    /// <summary>関数の呼び出しの実引数に書いたリテラルを、暗黙に変換できない型の仮引数へも変換して渡すか (Godot の <c>f(0)</c> を <c>float</c> の仮引数へ)。既定は渡さない。</summary>
     /// <param name="argument">実引数の式。</param>
     /// <param name="parameterType">仮引数の型。</param>
     /// <returns>変換して渡すなら <see langword="true"/>。</returns>
@@ -170,7 +164,6 @@ public abstract class ShaderTypeSystem
     // --------------------------------------------------------------------
 
     /// <summary>その名前が、あらかじめ定義されている定数かを判定する。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>定義済みの定数なら <see langword="true"/>。</returns>
     public abstract bool IsKnownConstant(string? name);
 

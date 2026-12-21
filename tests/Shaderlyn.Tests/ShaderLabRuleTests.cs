@@ -8,9 +8,7 @@ using Shaderlyn.Unity.Rules;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// ルールを 1 つだけ動かして診断を取り出すための補助。
-/// </summary>
+/// <summary>ルールを 1 つだけ動かして診断を取り出すための補助。</summary>
 internal static class RuleTestHarness
 {
     /// <summary>指定したアナライザだけを適用して診断を得る。</summary>
@@ -544,14 +542,8 @@ public sealed class ShaderNameAnalyzerTests
 
 public sealed class RealisticShaderRuleTests
 {
-    /// <summary>
-    /// 現実的で正しく書かれたシェーダーに対して、指摘が 1 件も出ないことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// リンタにとって最も重要な性質は「正しいコードを誤りと言わないこと」である。
-    /// 誤検出が出るルールは、そのルールだけでなくツール全体が信用されなくなり、
-    /// 最終的に丸ごと無効化される。
-    /// </remarks>
+    /// <summary>現実的で正しく書かれたシェーダーに対して、指摘が 1 件も出ないことを検証する。</summary>
+    /// <remarks>リンタにとって最も重要な性質は「正しいコードを誤りと言わないこと」である。誤検出が出るルールは、そのルールだけでなくツール全体が信用されなくなり、最終的に丸ごと無効化される。</remarks>
     [Theory]
     [InlineData("UrpLit.shader")]
     [InlineData("BuiltInLegacy.shader")]

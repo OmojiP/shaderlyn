@@ -3,13 +3,8 @@ using Shaderlyn.Configuration;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 環境ごとの設定ファイルのテンプレート (samples/environments) の検証。
-/// </summary>
-/// <remarks>
-/// テンプレートは利用者が写して使う。設定の書式が変わったときに、誰にも気づかれずに読めなくなってはならない。
-/// README に書いた「出るはずの指摘」が実際に出ることも確かめる。
-/// </remarks>
+/// <summary>環境ごとの設定ファイルのテンプレート (samples/environments) の検証。</summary>
+/// <remarks>テンプレートは利用者が写して使う。設定の書式が変わったときに、誰にも気づかれずに読めなくなってはならない。README に書いた「出るはずの指摘」が実際に出ることも確かめる。</remarks>
 public sealed class EnvironmentTemplateTests
 {
     private static string TemplateDirectory(string name)

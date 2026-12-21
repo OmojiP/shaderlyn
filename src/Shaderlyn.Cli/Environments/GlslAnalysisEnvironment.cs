@@ -7,16 +7,14 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// GLSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
-/// </summary>
+/// <summary>GLSL の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
 /// <remarks>
 /// <para>
-/// 設定ファイルの <c>symbols:</c> を構成の軸にする (HLSL の環境と同じ書き方)。<c>units:</c> は読まない。
+/// 設定ファイルの <c>symbols:</c> を、構成を切り替えるシンボルにする (HLSL の環境と同じ書き方)。<c>units:</c> は読まない。
 /// ステージ・エントリポイント・言語のバージョンは、ファイルの拡張子と <c>#version</c> で決まる (<see cref="GlslEnvironment"/>)。
 /// </para>
 /// <para>
-/// <b>ルールは、GLSL で確かめたものだけが働く</b> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesGlsl"/>)。
+/// ルールは、GLSL で確かめたものだけが働く (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesGlsl"/>)。
 /// C 系の言語に共通のルール (CF) は働き、HLSL にしか無いルール (HL) は働かない。
 /// </para>
 /// </remarks>

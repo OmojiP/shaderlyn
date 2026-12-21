@@ -1,8 +1,6 @@
 namespace Shaderlyn.Cli.Inspection;
 
-/// <summary>
-/// ビューアーのタブを組み立てる JavaScript。
-/// </summary>
+/// <summary>ビューアーのタブを組み立てる JavaScript。</summary>
 internal static partial class AnalysisInspector
 {
     /// <summary>タブの定義と初期化。</summary>
@@ -28,9 +26,7 @@ internal static partial class AnalysisInspector
               if (program.hoistedUnits) {
                 box.append(note("条件で中身が変わるマクロを使用する文や、文の途中で分かれる #if を含む文を " + program.hoistedUnits +
                                 " か所で定義・分岐ごとに複製し、それぞれに条件を付けています。" +
-                                "同じ位置に複数の形が並ぶのはこのためです。" +
-                                (program.hoistGiveUps ? "文にならず複製を諦めた箇所が " +
-                                 program.hoistGiveUps + " か所あります。" : "")));
+                                "同じ位置に複数の形が並ぶのはこのためです。"));
               }
               if (program.truncated) {
                 box.append(note("ノード数の上限に達したため、途中で打ち切っています。"));

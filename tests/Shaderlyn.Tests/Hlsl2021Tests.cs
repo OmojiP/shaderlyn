@@ -12,9 +12,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL 2021 の構文を受け付ける環境での解析の検証。
-/// </summary>
+/// <summary>HLSL 2021 の構文を受け付ける環境での解析の検証。</summary>
 /// <remarks>
 /// <para>
 /// 既定のコンパイラ (FXC。Unity の既定のコンパイラ) は <c>template</c> / <c>enum</c> / 演算子の多重定義 / ビットフィールドを受け付けないので、
@@ -75,9 +73,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains(tree.UnanalyzedIdentifiers, t => t.Text == "Make");
     }
 
-    /// <summary>
-    /// 読み飛ばした template の関数を呼んでも、宣言されていないと報告しないことを検証する。
-    /// </summary>
+    /// <summary>読み飛ばした template の関数を呼んでも、宣言されていないと報告しないことを検証する。</summary>
     [Fact]
     public void 読み飛ばした宣言を呼んでも宣言が無いとは言わない()
     {
@@ -93,9 +89,7 @@ public sealed class Hlsl2021Tests
         Assert.Empty(diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning));
     }
 
-    /// <summary>
-    /// HLSL 2021 / SM6 で正しく書いたコードに、警告やエラーを出さないことを検証する。
-    /// </summary>
+    /// <summary>HLSL 2021 / SM6 で正しく書いたコードに、警告やエラーを出さないことを検証する。</summary>
     /// <param name="code">正しいコード。</param>
     [Theory]
     [InlineData("struct S { float x; float Get() { return x; } }; float4 main() : SV_Target { S s; s.x = 1; return s.Get(); }")]
@@ -117,9 +111,7 @@ public sealed class Hlsl2021Tests
             string.Join("\n", diagnostics.Select(d => $"{d.Id} {d.Severity}: {d.GetMessage()}")));
     }
 
-    /// <summary>
-    /// ビットフィールドを構造体のフィールドとして読み、無いメンバーを DXC と同じく報告することを検証する (U9e)。
-    /// </summary>
+    /// <summary>ビットフィールドを構造体のフィールドとして読み、無いメンバーを DXC と同じく報告することを検証する (U9e)。</summary>
     [Fact]
     public void ビットフィールドをフィールドとして読む()
     {
@@ -142,9 +134,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains("a, b, f", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// HLSL 2021 では for の初期化の変数をループの外で使えないことを検証する (DXC 1.8: use of undeclared identifier)。
-    /// </summary>
+    /// <summary>HLSL 2021 では for の初期化の変数をループの外で使えないことを検証する (DXC 1.8: use of undeclared identifier)。</summary>
     [Fact]
     public void forの変数をループの外で使うと報告する()
     {
@@ -162,9 +152,7 @@ public sealed class Hlsl2021Tests
         Assert.Contains("'i'", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// HLSL 2021 ではベクトルと行列に &amp;&amp; / || / ?: を使えないことを検証する (HL0349)。行は DXC 1.8 がエラーにした式。
-    /// </summary>
+    /// <summary>HLSL 2021 ではベクトルと行列に &amp;&amp; / || / ?: を使えないことを検証する (HL0349)。行は DXC 1.8 がエラーにした式。</summary>
     [Fact]
     public void ベクトルへの論理演算子と条件演算子を報告する()
     {
@@ -248,6 +236,105 @@ public sealed class Hlsl2021Tests
         Assert.Empty(Assert.Single(diagnostics, d => d.Id == "HL0349").Fixes);
     }
 
+    /// <summary>
+    /// 構成によって型が変わる変数に論理演算子を使うと、ベクトルになる構成だけを添えて報告することを検証する。
+    /// 以前は型が不明として判定を省略していた。
+    /// </summary>
+    [Fact]
+    public void 構成によってベクトルになる変数への論理演算子を構成ごとに報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = AnalyzeWithMode("""
+            float4 main(float3 a : A, float d : D) : SV_Target
+            {
+            #if MODE == 2
+                float3 m = a;
+            #else
+                float m = d;
+            #endif
+                bool3 r = m && d;
+                return float4(r.x, 0, 0, 1);
+            }
+            """);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "HL0349");
+        Assert.Contains("構成：MODE == 2 のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Single(diagnostic.Fixes);
+    }
+
+    /// <summary>
+    /// 型のマクロを仮引数に使用する関数は定義ごとに複製して並べる。ベクトルになる複製の構成を添えて報告することを検証する。
+    /// </summary>
+    [Fact]
+    public void 型のマクロで複製した関数の論理演算子に複製の構成を添えて報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = AnalyzeWithMode("""
+            #if MODE == 2
+                #define MASK float3
+            #else
+                #define MASK float
+            #endif
+
+            bool3 Test(MASK m, float d) { return m && d; }
+
+            float4 main(float3 a : A) : SV_Target { return float4(Test((MASK)a, 1).x, 0, 0, 1); }
+            """);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "HL0349");
+        Assert.Contains("構成：MODE == 2 のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Single(diagnostic.Fixes);
+    }
+
+    /// <summary>
+    /// 構成によって構造体になる変数を数の変数へ入れたり、数の仮引数へ渡したりすると、構造体になる構成を添えて報告することを検証する。
+    /// 以前は型が不明として判定を省略していた。
+    /// </summary>
+    /// <param name="statement">変数 v を使用する文。</param>
+    /// <param name="expected">報告するルール。</param>
+    [Theory]
+    [InlineData("float r = v; return r;", "CF0410")]
+    [InlineData("return Take(v);", "CF0401")]
+    public void 構成によって構造体になる変数の変換を構成ごとに報告する(string statement, string expected)
+    {
+        ImmutableArray<Diagnostic> diagnostics = AnalyzeWithMode($$"""
+            struct S { float a; };
+            float Take(float x) { return x; }
+            float4 main(float d : D) : SV_Target
+            {
+            #if MODE == 2
+                S v = (S)0;
+            #else
+                float v = d;
+            #endif
+                {{statement}}
+            }
+            """);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+        Assert.Equal(expected, diagnostic.Id);
+        Assert.Contains("構成：MODE == 2 のとき、この式は S です。", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>型のマクロで複製した関数の中の構造体の変換に、複製の構成を添えて報告することを検証する。</summary>
+    [Fact]
+    public void 型のマクロで複製した関数の構造体の変換に複製の構成を添えて報告する()
+    {
+        ImmutableArray<Diagnostic> diagnostics = AnalyzeWithMode("""
+            struct S { float a; };
+            #if MODE == 2
+                #define T S
+            #else
+                #define T float
+            #endif
+
+            float Get(T v) { float r = v; return r; }
+
+            float4 main() : SV_Target { return 0; }
+            """);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0410");
+        Assert.Contains("構成：MODE == 2 のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
     /// <summary>FXC では for の変数をループの後でも使え、ベクトルへの論理演算子は成分ごとに計算することを検証する。</summary>
     [Fact]
     public void FXCではforの変数とベクトルへの論理演算子を報告しない()
@@ -274,9 +361,7 @@ public sealed class Hlsl2021Tests
         Assert.DoesNotContain(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
     }
 
-    /// <summary>
-    /// FXC と DXC 2021 より前では、for の変数をループの外で使う箇所を、2021 へ移せないと情報で伝えることを検証する (HL0354)。
-    /// </summary>
+    /// <summary>FXC と DXC 2021 より前では、for の変数をループの外で使う箇所を、2021 へ移せないと情報で伝えることを検証する (HL0354)。</summary>
     /// <param name="compiler">コンパイラ。</param>
     [Theory]
     [InlineData(HlslCompiler.Fxc)]
@@ -327,7 +412,6 @@ public sealed class Hlsl2021Tests
     }
 
     /// <summary>HLSL 2021 の環境で 1 ファイルを解析する。</summary>
-    /// <param name="code">コード。</param>
     /// <returns>診断。</returns>
     private static ImmutableArray<Diagnostic> Analyze(string code)
     {
@@ -340,6 +424,29 @@ public sealed class Hlsl2021Tests
             new Hlsl2021Environment(),
             ShaderSourceInfo.None);
 
+        return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
+    }
+
+    /// <summary>DXC の HLSL 2021 で、<c>MODE</c> が 1 / 2 をとる環境で 1 ファイルを解析する。</summary>
+    /// <param name="code">コード。</param>
+    /// <returns>診断。</returns>
+    private static ImmutableArray<Diagnostic> AnalyzeWithMode(string code)
+    {
+        SourceText text = SourceText.From(code, "test.hlsl");
+
+        ShaderCompilation compilation = ShaderCompilation.Create(
+            text,
+            [HlslEnvironment.WholeFile(text)],
+            text,
+            new HlslEnvironment(new HlslEnvironmentOptions
+            {
+                Compiler = HlslCompiler.Dxc,
+                LanguageVersion = HlslLanguageVersion.Hlsl2021,
+                Variants = VariantSpace.ForValues("MODE", [1, 2]),
+            }),
+            ShaderSourceInfo.None);
+
+        Assert.Empty(compilation.SymbolVariants);
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }
 

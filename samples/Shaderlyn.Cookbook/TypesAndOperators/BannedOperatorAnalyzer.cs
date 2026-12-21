@@ -5,19 +5,17 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 使ってはいけない演算子を報告する。
-/// </summary>
+/// <summary>使ってはいけない演算子を報告する。</summary>
 /// <remarks>
 /// <para>
-/// <b>演算子は 4 つのノードに分かれて現れる。</b>
+/// 演算子は 4 つのノードに分かれて現れる。
 /// 二項演算・代入・前置・後置のどれかを忘れると、
 /// 「<c>%</c> を禁じたのに <c>%=</c> が素通りする」という穴になる。
 /// </para>
 /// <para>
-/// <b>複合代入は同じ演算として扱う。</b>
+/// 複合代入は同じ演算として扱う。
 /// <c>%</c> を渡せば <c>%=</c> も報告する。
-/// <b>末尾の等号を自分で落としてはいけない。</b>
+/// 末尾の等号を自分で落としてはいけない。
 /// <c>&lt;=</c> まで巻き込む。複合代入かどうかは
 /// <see cref="ShaderSyntaxFacts.IsCompoundAssignment"/> が答える。
 /// </para>

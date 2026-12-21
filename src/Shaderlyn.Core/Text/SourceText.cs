@@ -3,9 +3,7 @@ using System.Text;
 
 namespace Shaderlyn.Core.Text;
 
-/// <summary>
-/// 解析対象となる 1 ファイル分のソーステキストと、その行位置索引を保持する。
-/// </summary>
+/// <summary>解析対象となる 1 ファイル分のソーステキストと、その行位置索引を保持する。</summary>
 /// <remarks>
 /// <para>
 /// 全ての層はファイル内容をこの型を通してのみ参照する。
@@ -33,19 +31,14 @@ public sealed class SourceText
     /// <summary>ファイルの内容全体。</summary>
     public string Content { get; }
 
-    /// <summary>
-    /// UTF-8 として読めなかったバイトの並びを置き換えた文字 (U+FFFD) の位置。ファイルから読んだ UTF-8 のテキストだけが持つ。
-    /// </summary>
+    /// <summary>UTF-8 として読めなかったバイトの並びを置き換えた文字 (U+FFFD) の位置。ファイルから読んだ UTF-8 のテキストだけが持つ。</summary>
     /// <remarks>ファイルに書いた本物の U+FFFD (EF BF BD) は含まない。</remarks>
     public System.Collections.Immutable.ImmutableArray<int> InvalidUtf8Offsets { get; private init; } = [];
 
-    /// <summary>
-    /// このテキストの出所を示すパス。
-    /// </summary>
+    /// <summary>このテキストの出所を示すパス。</summary>
     /// <remarks>
-    /// 診断の出力とベースラインの照合に使う。メモリ上で生成したテキストの場合は
-    /// <c>&lt;memory&gt;</c> のような実在しないパスが入りうるため、
-    /// このパスでファイルを開き直す処理を書いてはならない。
+    /// 診断の出力とベースラインの照合に使う。
+    /// メモリ上で生成したテキストの場合は<c>&lt;memory&gt;</c> のような実在しないパスが入りうるため、このパスでファイルを開き直す処理を書いてはならない。
     /// </remarks>
     public string FilePath { get; }
 
@@ -55,13 +48,8 @@ public sealed class SourceText
     /// <summary>テキストの長さ (UTF-16 コードユニット数)。</summary>
     public int Length => Content.Length;
 
-    /// <summary>
-    /// テキストの行数。
-    /// </summary>
-    /// <remarks>
-    /// 末尾が改行で終わるファイルの場合、その改行の後ろにある空の行も 1 行として数える。
-    /// これはエディタの行番号表示と一致させるためである。
-    /// </remarks>
+    /// <summary>テキストの行数。</summary>
+    /// <remarks>末尾が改行で終わるファイルの場合、その改行の後ろにある空の行も 1 行として数える。これはエディタの行番号表示と一致させるためである。</remarks>
     public int LineCount => _lineStarts.Length;
 
     /// <summary>指定オフセットの文字を取得する。</summary>
@@ -69,9 +57,7 @@ public sealed class SourceText
     /// <returns>その位置の文字。</returns>
     public char this[int index] => Content[index];
 
-    /// <summary>
-    /// 文字列からソーステキストを生成する。
-    /// </summary>
+    /// <summary>文字列からソーステキストを生成する。</summary>
     /// <param name="content">ファイルの内容。</param>
     /// <param name="filePath">出所を示すパス。テストやメモリ上生成では任意の識別子でよい。</param>
     /// <param name="encoding">エンコーディング。省略時は UTF-8 とみなす。</param>
@@ -94,17 +80,14 @@ public sealed class SourceText
         return new SourceText(content, filePath, encoding ?? Encoding.UTF8);
     }
 
-    /// <summary>
-    /// ファイルを読み込んでソーステキストを生成する。
-    /// </summary>
+    /// <summary>ファイルを読み込んでソーステキストを生成する。</summary>
     /// <param name="filePath">読み込むファイルのパス。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>生成されたソーステキスト。</returns>
     /// <exception cref="IOException">ファイルの読み込みに失敗した場合。</exception>
     /// <remarks>
     /// BOM があればそれに従い、無ければ UTF-8 として読む。
-    /// Unity が生成する .shader ファイルは BOM 付き UTF-8 のことも BOM 無しのこともあるため、
-    /// どちらでも読めるようにしておく必要がある。
+    /// Unity が生成する .shader ファイルは BOM 付き UTF-8 のことも BOM 無しのこともあるため、どちらでも読めるようにしておく必要がある。
     /// </remarks>
     public static async Task<SourceText> LoadAsync(string filePath, CancellationToken cancellationToken = default)
     {
@@ -114,9 +97,7 @@ public sealed class SourceText
         return FromBytes(bytes, filePath);
     }
 
-    /// <summary>
-    /// ファイルを読み込んでソーステキストを生成する (同期版)。
-    /// </summary>
+    /// <summary>ファイルを読み込んでソーステキストを生成する (同期版)。</summary>
     /// <param name="filePath">読み込むファイルのパス。</param>
     /// <returns>生成されたソーステキスト。</returns>
     /// <exception cref="IOException">ファイルの読み込みに失敗した場合。</exception>
@@ -127,9 +108,7 @@ public sealed class SourceText
         return FromBytes(File.ReadAllBytes(filePath), filePath);
     }
 
-    /// <summary>
-    /// ファイルの中身のバイト列からソーステキストを生成する。
-    /// </summary>
+    /// <summary>ファイルの中身のバイト列からソーステキストを生成する。</summary>
     /// <param name="bytes">ファイルの中身。</param>
     /// <param name="filePath">出所を示すパス。</param>
     /// <returns>生成されたソーステキスト。読んだエンコーディングは <see cref="Encoding"/> に入る。</returns>
@@ -138,7 +117,7 @@ public sealed class SourceText
     /// BOM があればそれに従う (UTF-8 / UTF-16 LE / UTF-16 BE)。無ければ UTF-8 として読む。
     /// </para>
     /// <para>
-    /// <b>BOM の無い UTF-16 も、NUL の並び方から見分けて読む。</b>
+    /// BOM の無い UTF-16 も、NUL の並び方から見分けて読む。
     /// ASCII の多いテキストを UTF-16 で書くと、1 バイトおきに NUL が並ぶ。
     /// UTF-8 として読むと NUL を挟んだ文字列になり、どの構文も読めない。
     /// DXC は UTF-16 のファイルを読めるので、汎用の HLSL の環境ではそのまま解析できなければならない。
@@ -239,9 +218,7 @@ public sealed class SourceText
     /// <summary>UTF-16 (LE / BE、BOM の有無によらない) で読んだかどうか。</summary>
     public bool IsUtf16 => Encoding.CodePage is 1200 or 1201;
 
-    /// <summary>
-    /// 行・桁の位置をオフセットへ変換する。
-    /// </summary>
+    /// <summary>行・桁の位置をオフセットへ変換する。</summary>
     /// <param name="position">0 始まりの行・桁。</param>
     /// <returns>対応するオフセット。</returns>
     /// <remarks>
@@ -249,7 +226,7 @@ public sealed class SourceText
     /// エディタは行・桁で位置を伝えてくるため、内部の表現へ直す必要がある。
     /// </para>
     /// <para>
-    /// <b>範囲の外は端へ丸める。</b>
+    /// 範囲の外は端へ丸める。
     /// 編集の途中でエディタが送ってくる位置は、
     /// こちらが持っているテキストより後ろを指していることがある。
     /// 例外にすると、その 1 回のために応答が返らなくなる。
@@ -264,9 +241,7 @@ public sealed class SourceText
         return Math.Clamp(lineStart + position.Character, lineStart, lineEnd);
     }
 
-    /// <summary>
-    /// オフセットを行・桁の位置へ変換する。
-    /// </summary>
+    /// <summary>オフセットを行・桁の位置へ変換する。</summary>
     /// <param name="position">0 始まりのオフセット。テキスト長と等しい値 (終端) も許容する。</param>
     /// <returns>対応する行・桁の位置。</returns>
     /// <exception cref="ArgumentOutOfRangeException">オフセットが負、またはテキスト長を超える場合。</exception>
@@ -279,17 +254,13 @@ public sealed class SourceText
         return new LinePosition(line, position - _lineStarts[line]);
     }
 
-    /// <summary>
-    /// 文字範囲を行・桁の範囲へ変換する。
-    /// </summary>
+    /// <summary>文字範囲を行・桁の範囲へ変換する。</summary>
     /// <param name="span">変換する文字範囲。</param>
     /// <returns>対応する行・桁の範囲。</returns>
     public LinePositionSpan GetLinePositionSpan(TextSpan span)
         => new(GetLinePosition(span.Start), GetLinePosition(span.End));
 
-    /// <summary>
-    /// 指定行の範囲を、行末の改行文字を含めずに返す。
-    /// </summary>
+    /// <summary>指定行の範囲を、行末の改行文字を含めずに返す。</summary>
     /// <param name="lineIndex">0 始まりの行番号。</param>
     /// <returns>その行の文字範囲。</returns>
     /// <exception cref="ArgumentOutOfRangeException">行番号が範囲外の場合。</exception>
@@ -316,9 +287,7 @@ public sealed class SourceText
         return TextSpan.FromBounds(start, end);
     }
 
-    /// <summary>
-    /// 指定行の内容を、行末の改行文字を含めずに返す。
-    /// </summary>
+    /// <summary>指定行の内容を、行末の改行文字を含めずに返す。</summary>
     /// <param name="lineIndex">0 始まりの行番号。</param>
     /// <returns>その行の文字列。</returns>
     public string GetLineText(int lineIndex) => ToString(GetLineSpan(lineIndex));
@@ -343,9 +312,7 @@ public sealed class SourceText
     /// <returns><see cref="Content"/> と同じ文字列。</returns>
     public override string ToString() => Content;
 
-    /// <summary>
-    /// オフセットを含む行の番号を二分探索で求める。
-    /// </summary>
+    /// <summary>オフセットを含む行の番号を二分探索で求める。</summary>
     /// <param name="position">検索するオフセット。</param>
     /// <returns>0 始まりの行番号。</returns>
     private int FindLineIndex(int position)
@@ -356,9 +323,7 @@ public sealed class SourceText
         return index >= 0 ? index : ~index - 1;
     }
 
-    /// <summary>
-    /// 各行の先頭オフセットを列挙した表を構築する。
-    /// </summary>
+    /// <summary>各行の先頭オフセットを列挙した表を構築する。</summary>
     /// <param name="content">対象のテキスト。</param>
     /// <returns>行頭オフセットの昇順配列。先頭要素は常に 0。</returns>
     /// <remarks>

@@ -9,19 +9,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 協調ベクトル (<c>GL_NV_cooperative_vector</c> の <c>coopvecNV&lt;T, N&gt;</c>) の使い方を検査する (GL0306 / GL0302 / GL0307 / CF0312)。
-/// glslang 16.6.0 の ParseHelper.cpp と ParseContextBase.cpp の協調ベクトルの検査を移したもの。
-/// </summary>
+/// <summary>GLSL の協調ベクトルの組み込み関数、添字、成分参照を検査する。</summary>
 /// <remarks>
-/// <para>
-/// <c>coopVecMatMulNV</c> と <c>coopVecMatMulAddNV</c> の解釈・M・K・行列の配置・転置の実引数、<c>coopVecOuterProductAccumulateNV</c> の行列の配置と解釈の実引数は、
-/// 定数の式でなければならない。<c>coopVecOuterProductAccumulateNV</c> の 2 つの協調ベクトルは、要素の型が同じでなければならない。
-/// </para>
-/// <para>
-/// 協調ベクトルの定数の添字は要素の数より小さくなければならず、成分の選択 (<c>.x</c>) は書けない。
-/// 定数でないと言い切れるのは、const の付いていない変数の名前だけ (特殊化の定数の式などは報告しない)。
-/// </para>
+/// glslang 16.6.0 の協調ベクトルの検査に基づく。
+/// 行列積や外積の制御引数は定数が必要で、定数要件の違反は非 <c>const</c> 変数名から確定できる場合に報告する。
 /// </remarks>
 internal sealed class GlslCooperativeVectorAnalyzer : SemanticRuleAnalyzer
 {

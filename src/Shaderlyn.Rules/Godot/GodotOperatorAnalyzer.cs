@@ -7,22 +7,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語の演算子の型 (GD0301) と、条件が bool か (GD0311) を検査する。
-/// </summary>
+/// <summary>Godot シェーダー言語の演算子の型 (GD0301) と、条件が bool か (GD0311) を検査する。</summary>
 /// <remarks>
-/// <para>
-/// Godot 4.7.2 の <c>ShaderLanguage::_validate_operator</c> の型の組の表を写した。Godot には暗黙の変換が無いので、GLSL より狭い。
-/// <list type="bullet">
-/// <item>比較 (<c>&lt;</c> など) は、同じ型のスカラーの <c>int</c> / <c>uint</c> / <c>float</c> どうしだけ。<c>==</c> / <c>!=</c> は同じ型どうし</item>
-/// <item><c>&amp;&amp;</c> / <c>||</c> / <c>!</c> は <c>bool</c> だけ</item>
-/// <item>符号の反転と <c>++</c> / <c>--</c> は、整数と浮動小数点数のスカラーとベクトルだけ (行列と bool は不可)</item>
-/// <item><c>+ - * /</c> は同じ型か、スカラーとそれを要素に持つベクトル・行列、<c>*</c> はベクトルと同じ大きさの行列 (順は問わない)</item>
-/// <item><c>%</c>・シフト・ビット演算は整数の型だけ。スカラーとベクトルなら、スカラーは右</item>
-/// <item>複合代入 (<c>+=</c> など) は、左と同じ型か、左のベクトル・行列の要素の型のスカラー</item>
-/// </list>
-/// 代入 (<c>=</c>) と初期化は CF0410 が見る。配列の値と、型の分からない式は検査しない。
-/// </para>
+/// Godot 4.7.2 の <c>ShaderLanguage::_validate_operator</c> の型の組に基づき、GLSL の暗黙変換を適用しない。
+/// 代入と初期化は CF0410 が扱う。
+/// 配列や型が不明な式は対象外。
 /// </remarks>
 internal sealed class GodotOperatorAnalyzer : SemanticRuleAnalyzer
 {

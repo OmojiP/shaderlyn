@@ -7,13 +7,8 @@ namespace Shaderlyn.Semantics.Symbols;
 /// Slang の標準ライブラリの、型がどのインターフェイスに適合するかの表 (<c>SlangConformance.g.txt</c>。<c>tools/slang/stdlib.mjs</c> が作る)。
 /// </summary>
 /// <remarks>
-/// <para>
-/// 組み込みの数の型 (<c>float</c> など) は <c>__BuiltinFloatingPointType</c> などに適合し、そのインターフェイスが <c>IFloat</c> などを継承する。
-/// ベクトルと行列は、要素の型によって適合が決まる (<c>__generic&lt;T : __BuiltinFloatingPointType, let N : int&gt; extension vector&lt;T,N&gt; : IFloat</c>)。
-/// </para>
-/// <para>
-/// 標準のモジュール (slang/neural など) にだけある行は、そのモジュールを import したときだけ使う。
-/// </para>
+/// ベクトルと行列の適合は要素型によって決まる。
+/// 特定の標準モジュールで追加される適合は、そのモジュールを取り込んだ場合だけ使用する。
 /// </remarks>
 internal sealed class SlangStandardConformance
 {

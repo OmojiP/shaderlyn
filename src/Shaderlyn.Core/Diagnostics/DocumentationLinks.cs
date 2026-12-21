@@ -1,8 +1,6 @@
 namespace Shaderlyn.Core.Diagnostics;
 
-/// <summary>
-/// ルールの説明ドキュメントへの URL を組み立てる。
-/// </summary>
+/// <summary>ルールの説明ドキュメントへの URL を組み立てる。</summary>
 /// <remarks>
 /// <para>
 /// SARIF の <c>helpUri</c> として出力され、GitHub のアラート画面から辿れるようになる。
@@ -19,10 +17,7 @@ internal static class DocumentationLinks
     private const string BaseUrl =
         "https://github.com/OmojiP/shaderlyn/blob/main/docs/rules/";
 
-    /// <summary>
-    /// 指定したルール ID に対応するドキュメントの URL を返す。
-    /// </summary>
-    /// <param name="ruleId">ルール ID。</param>
+    /// <summary>指定したルール ID に対応するドキュメントの URL を返す。</summary>
     /// <returns>ドキュメントの URL。</returns>
     public static string For(string ruleId)
     {

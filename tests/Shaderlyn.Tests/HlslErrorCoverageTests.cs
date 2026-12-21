@@ -9,9 +9,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL コンパイラのエラーコードとの対応を、違反するコードで確かめる。
-/// </summary>
+/// <summary>HLSL コンパイラのエラーコードとの対応を、違反するコードで確かめる。</summary>
 /// <remarks>
 /// <para>
 /// 表に書いただけでは、いつの間にか報告しなくなっても誰も気づかない。
@@ -28,12 +26,8 @@ public sealed class HlslErrorCoverageTests
     private const string UrpCorePath =
         "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
-    /// <summary>
-    /// 対応表に「報告する」と書いたコードと、それを起こすコード。
-    /// </summary>
-    /// <remarks>
-    /// 埋め込み HLSL の中身だけを書く。頂点・フラグメントの雛形は共通で足す。
-    /// </remarks>
+    /// <summary>対応表に「報告する」と書いたコードと、それを起こすコード。</summary>
+    /// <remarks>埋め込み HLSL の中身だけを書く。頂点・フラグメントの雛形は共通で足す。</remarks>
     public static TheoryData<string, string, string> Covered => new()
     {
         // 字句 (1001-1008)
@@ -76,14 +70,8 @@ public sealed class HlslErrorCoverageTests
         { "3517", "CF0310", "static const float u = notDefinedAnywhere;" },
     };
 
-    /// <summary>
-    /// 1 つの HLSL のコードが、場所によってどの規則に分かれるか。
-    /// </summary>
-    /// <remarks>
-    /// HLSL のコードは「何が起きたか」で 1 つにまとまっているが、
-    /// この解析ツールの規則は「どこで起きたか」で分けてある。
-    /// 直し方が場所によって違うので、そのほうが読んで直せる。
-    /// </remarks>
+    /// <summary>1 つの HLSL のコードが、場所によってどの規則に分かれるか。</summary>
+    /// <remarks> HLSL のコードは「何が起きたか」で 1 つにまとまっているが、この解析ツールの規則は「どこで起きたか」で分けてある。直し方が場所によって違うので、そのほうが読んで直せる。</remarks>
     public static TheoryData<string, string, string> Split => new()
     {
         // 3017 ERR_UNSUPPORTED_CAST

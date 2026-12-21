@@ -6,12 +6,10 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Cli.Inspection;
 
-/// <summary>
-/// シンボルごとに、両方の分岐を 1 本の木に並べたか、構成ごとに展開したかを書き出す。
-/// </summary>
+/// <summary>シンボルごとに、両方の分岐を 1 本の木に並べたか、構成ごとに展開したかを書き出す。</summary>
 /// <remarks>
 /// <para>
-/// <b>構成ごとの展開 (バリアント) が増えた理由を、利用者が自分のシェーダーで確かめられるようにする。</b>
+/// 構成ごとの展開 (バリアント) が増えた理由を、利用者が自分のシェーダーで確かめられるようにする。
 /// 展開は解析を遅くし、上限 (<c>--max-symbol-variants</c>) に届けば <c>CF0102</c> になる。
 /// 書き方を変えれば並べられることが多いが、どの <c>#if</c> が原因なのかが見えなければ直しようがない。
 /// </para>
@@ -21,24 +19,14 @@ namespace Shaderlyn.Cli.Inspection;
 /// </remarks>
 internal static partial class AnalysisInspector
 {
-    /// <summary>並べなかった理由の、画面に出す説明。</summary>
+    /// <summary>すべての構成を 1 本の木に残せなかった理由の、画面に出す説明。</summary>
     private static readonly Dictionary<BothBranchDeclineReason, string> DeclineReasonLabels = new()
     {
-        [BothBranchDeclineReason.RegionNotSelfContained] = "分岐の中身が文・宣言の単位で閉じていない",
-        [BothBranchDeclineReason.RegionDefinesMacros] = "分岐の中で、コードで使用するマクロを定義している (定義ごとの複製で補えなかった)",
-        [BothBranchDeclineReason.RegionSwitchesIncludes] = "分岐で取り込むファイルを切り替えている",
-        [BothBranchDeclineReason.RegionUnterminated] = "#endif が存在しない",
-        [BothBranchDeclineReason.CallsConfigurationDependentMacro] = "分岐の中で、構成によって定義が変わるマクロを使用している",
-        [BothBranchDeclineReason.UnreadableCondition] = "条件式をシンボルの条件として解析できない (値として解いた)",
-        [BothBranchDeclineReason.OuterNotMerged] = "外側の #if を並べていない",
-        [BothBranchDeclineReason.FollowsUnmergedBranch] = "並べなかった #if に続く #elif",
-        [BothBranchDeclineReason.NotInFile] = "指令がマクロの展開から出てきた",
-        [BothBranchDeclineReason.OutsideDefaultMergedRegions] = "既定の構成が並べなかった領域",
+        [BothBranchDeclineReason.RegionNotSelfContained] = "1 つの文や宣言で分かれる構成の組み合わせが、上限を超えている",
+        [BothBranchDeclineReason.CallsConfigurationDependentMacro] = "1 回のマクロの使用で分かれる構成の組み合わせが、上限を超えている",
     };
 
-    /// <summary>
-    /// コードブロック 1 つの、シンボルごとの扱いを書き出す。
-    /// </summary>
+    /// <summary>コードブロック 1 つの、シンボルごとの扱いを書き出す。</summary>
     /// <param name="writer">書き出し先。</param>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">対象のコードブロック (既定の構成)。</param>
@@ -66,14 +54,12 @@ internal static partial class AnalysisInspector
 
         HashSet<string> conditional = new(result.ConditionalIdentifiers.Select(t => t.Text), StringComparer.Ordinal);
         HashSet<string> declined = new(result.DeclinedBothBranchSymbols, StringComparer.Ordinal);
-        HashSet<string> conflicts = new(program.MacroConflictSymbols.IsDefault ? [] : program.MacroConflictSymbols, StringComparer.Ordinal);
         HashSet<string> defaults = new(
             ShaderSymbols.CollectConstraints(result.Pragmas).RequiredGroups.Select(g => g[0]),
             StringComparer.Ordinal);
 
         SortedSet<string> symbols = new(ShaderSymbols.CollectDeclared(result.Pragmas), StringComparer.Ordinal);
         symbols.UnionWith(declined);
-        symbols.UnionWith(conflicts);
         symbols.UnionWith(variants.SelectMany(v => v.EnabledSymbols));
 
         writer.WriteStartArray("symbols");
@@ -86,9 +72,9 @@ internal static partial class AnalysisInspector
                 ? ("variant", "方法 B: 構成ごとに展開した")
                 : compilation.UnexploredSymbols.Contains(symbol)
                     ? ("unexplored", "方法 B が必要だが、上限で展開していない (CF0102)")
-                    : (declined.Contains(symbol) || conflicts.Contains(symbol)) && defaults.Contains(symbol)
+                    : declined.Contains(symbol) && defaults.Contains(symbol)
                         ? ("default", "既定の構成で有効。無効な側は同じ行の別のシンボルの構成で解析する")
-                        : declined.Contains(symbol) || conflicts.Contains(symbol)
+                        : declined.Contains(symbol)
                             ? ("declined", "並べられなかったが、構成は作っていない")
                             : conditional.Contains(symbol)
                                 ? ("merged", "方法 A: 両方の分岐を 1 本の木に並べた")
@@ -106,13 +92,8 @@ internal static partial class AnalysisInspector
             {
                 if (string.Equals(decline.Symbol, symbol, StringComparison.Ordinal))
                 {
-                    WriteReason(writer, compilation, DeclineReasonLabels.GetValueOrDefault(decline.Reason, decline.Reason.ToString()), decline.FilePath, decline.DirectiveSpan);
+                    WriteReason(writer, compilation, DeclineReasonLabels.GetValueOrDefault(decline.Reason, decline.Reason.ToString()), decline.FilePath, null);
                 }
-            }
-
-            if (conflicts.Contains(symbol))
-            {
-                WriteReason(writer, compilation, "並べた分岐で定義したマクロを、コードで使用している (取り込むファイルの切り替えなど)", null, null);
             }
 
             writer.WriteEndArray();
@@ -125,12 +106,7 @@ internal static partial class AnalysisInspector
     }
 
     /// <summary>上限で展開しなかった組を書き出す。</summary>
-    /// <param name="writer">書き出し先。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <remarks>
-    /// 組はシェーダー全体で数えるので、ブロックごとではなく 1 か所にまとめる。
-    /// 位置は、その組でしか通らない分岐を始めた指令である。
-    /// </remarks>
+    /// <remarks>組はシェーダー全体で数えるので、ブロックごとではなく 1 か所にまとめる。位置は、その組でしか通らない分岐を始めた指令である。</remarks>
     private static void WriteUnexploredCombinations(Utf8JsonWriter writer, ShaderCompilation compilation)
     {
         writer.WriteStartArray("unexploredCombinations");
@@ -154,10 +130,7 @@ internal static partial class AnalysisInspector
     /// <param name="label">理由の説明。</param>
     /// <param name="filePath">その指令が書かれたファイル。分からなければ <see langword="null"/>。</param>
     /// <param name="span">その指令の位置。分からなければ <see langword="null"/>。</param>
-    /// <remarks>
-    /// このファイルに書かれた指令なら行を出し、選ぶとソースを示せるようにする。
-    /// ヘッダの指令は、このファイルの行では表せないのでパスだけを出す。
-    /// </remarks>
+    /// <remarks>このファイルに書かれた指令なら行を出し、選ぶとソースを示せるようにする。ヘッダの指令は、このファイルの行では表せないのでパスだけを出す。</remarks>
     private static void WriteReason(
         Utf8JsonWriter writer,
         ShaderCompilation compilation,
@@ -189,14 +162,9 @@ internal static partial class AnalysisInspector
 
     /// <summary>構成ごとの展開 1 件を、有効にしたシンボルで表す。</summary>
     /// <param name="variant">対象のバリアント。</param>
-    /// <returns>
-    /// 1 つなら <c>_A</c>、論理積の組なら <c>_A+_B</c>、
-    /// 互いに関係しないシンボルを 1 回にまとめた展開なら <c>{_A,_B}</c>。
-    /// </returns>
+    /// <returns>1 つなら <c>_A</c>、論理積の組なら <c>_A+_B</c>。</returns>
     private static string DescribeConfiguration(AnalyzedProgram variant)
-        => variant.IsPacked
-            ? "{" + string.Join(",", variant.EnabledSymbols) + "}"
-            : string.Join("+", variant.EnabledSymbols);
+        => string.Join("+", variant.EnabledSymbols);
 
     /// <summary>文字列の並びを書き出す。</summary>
     /// <param name="writer">書き出し先。</param>

@@ -4,14 +4,12 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Analysis;
 
-/// <summary>
-/// 構文ノードに対するアクションの型消去済み呼び出し口。
-/// </summary>
+/// <summary>構文ノードに対するアクションの型消去済み呼び出し口。</summary>
 /// <param name="node">対象のノード。登録された型へのキャストは呼び出し先が行う。</param>
 /// <param name="unit">解析中のファイル。</param>
 /// <param name="options">実行時設定。</param>
 /// <param name="sink">診断の受け皿。</param>
-/// <param name="cancellationToken">キャンセル用トークン。</param>
+/// <param name="cancellationToken">キャンセルトークン。</param>
 internal delegate void NodeActionInvoker(
     SyntaxNode node,
     AnalysisTarget unit,
@@ -19,20 +17,15 @@ internal delegate void NodeActionInvoker(
     DiagnosticCollector sink,
     CancellationToken cancellationToken);
 
-/// <summary>
-/// ノードアクション 1 件の登録内容。
-/// </summary>
+/// <summary>ノードアクション 1 件の登録内容。</summary>
 /// <param name="NodeType">アクションが関心を持つノードの型。この型に代入可能なノードで発火する。</param>
 /// <param name="Invoke">型消去済みの呼び出し口。</param>
 /// <param name="Owner">登録元のアナライザ。例外が起きた際の原因特定に使う。</param>
 internal sealed record NodeActionRegistration(Type NodeType, NodeActionInvoker Invoke, DiagnosticAnalyzer Owner);
 
-/// <summary>
-/// アナライザがアクションを登録するためのコンテキスト。ドライバの構築時に一度だけ渡される。
-/// </summary>
+/// <summary>アナライザがアクションを登録するためのコンテキスト。ドライバの構築時に一度だけ渡される。</summary>
 /// <remarks>
-/// ここで登録されたアクションは以降すべてのファイルに適用される。
-/// ファイル単位の状態が必要な場合は <see cref="RegisterAnalysisStartAction"/> を使うこと。
+/// ここで登録されたアクションは以降すべてのファイルに適用される。ファイル単位の状態が必要な場合は <see cref="RegisterAnalysisStartAction"/> を使うこと。
 /// </remarks>
 public sealed class AnalysisContext
 {
@@ -53,9 +46,7 @@ public sealed class AnalysisContext
         _unitStartActions = unitStartActions;
     }
 
-    /// <summary>
-    /// 指定した型の構文ノードに対して実行するアクションを登録する。
-    /// </summary>
+    /// <summary>指定した型の構文ノードに対して実行するアクションを登録する。</summary>
     /// <typeparam name="TNode">関心のあるノードの型。</typeparam>
     /// <param name="action">ノードごとに呼ばれるアクション。</param>
     /// <remarks>
@@ -81,43 +72,28 @@ public sealed class AnalysisContext
             _owner));
     }
 
-    /// <summary>
-    /// ファイル全体に対して 1 回だけ実行するアクションを登録する。
-    /// </summary>
+    /// <summary>ファイル全体に対して 1 回だけ実行するアクションを登録する。</summary>
     /// <param name="action">ファイルごとに呼ばれるアクション。</param>
-    /// <remarks>
-    /// 構文木を必要としない検査 (ファイル全体のテキストに対する検査など) や、
-    /// 構文木の根から独自に走査したい場合に使う。
-    /// </remarks>
+    /// <remarks>構文木を必要としない検査 (ファイル全体のテキストに対する検査など) や、 構文木の根から独自に走査したい場合に使用する。</remarks>
     public void RegisterSyntaxTreeAction(Action<SyntaxTreeAnalysisContext> action)
     {
         ArgumentNullException.ThrowIfNull(action);
         _syntaxTreeActions.Add((_owner, action));
     }
 
-    /// <summary>
-    /// ファイルの解析開始時に実行するアクションを登録する。ファイル単位の状態を作るために使う。
-    /// </summary>
+    /// <summary>ファイルの解析開始時に実行するアクションを登録する。ファイル単位の状態を作るために使う。</summary>
     /// <param name="action">ファイルの解析開始時に呼ばれるアクション。</param>
     /// <remarks>
-    /// <para>
-    /// 「宣言を集めてから、走査の最後にまとめて判定する」種類のルールのための仕組みである。
-    /// 渡されるコンテキストに対してさらにノードアクションと終了アクションを登録でき、
-    /// それらはこのファイルの解析中にのみ有効になる。
-    /// </para>
-    /// <para>
-    /// 典型的な使い方:
+    /// 渡されたコンテキストのノード・終了アクションは、そのファイルの解析中だけ実行される。
+    /// アナライザのインスタンスは全ファイルで共有されるため、状態はアクションのクロージャに保持する。
     /// <code>
-    /// context.RegisterAnalysisStartAction(start =>
+    /// context.RegisterAnalysisStartAction(start =&gt;
     /// {
     ///     HashSet&lt;string&gt; declared = [];
-    ///     start.RegisterNodeAction&lt;PropertySyntax&gt;(c => declared.Add(c.Node.Name));
-    ///     start.RegisterAnalysisEndAction(end => { /* declared を使って判定・報告 */ });
+    ///     start.RegisterNodeAction&lt;PropertySyntax&gt;(c =&gt; declared.Add(c.Node.Name));
+    ///     start.RegisterAnalysisEndAction(end =&gt; { /* declared を使って判定・報告 */ });
     /// });
     /// </code>
-    /// 状態をアナライザのインスタンスフィールドに置いてはならない。
-    /// インスタンスは全ファイルで共有されるため、前のファイルの情報が混入する。
-    /// </para>
     /// </remarks>
     public void RegisterAnalysisStartAction(Action<AnalysisStartContext> action)
     {
@@ -126,9 +102,7 @@ public sealed class AnalysisContext
     }
 }
 
-/// <summary>
-/// ファイル 1 つ分の解析開始時に渡されるコンテキスト。このファイルにのみ有効なアクションを登録できる。
-/// </summary>
+/// <summary>ファイル 1 つ分の解析開始時に渡されるコンテキスト。このファイルにのみ有効なアクションを登録できる。</summary>
 public sealed class AnalysisStartContext
 {
     private readonly DiagnosticAnalyzer _owner;
@@ -157,12 +131,10 @@ public sealed class AnalysisStartContext
     /// <summary>実行時設定。</summary>
     public AnalyzerOptions Options { get; }
 
-    /// <summary>キャンセル用トークン。</summary>
+    /// <summary>キャンセルトークン。</summary>
     public CancellationToken CancellationToken { get; }
 
-    /// <summary>
-    /// このファイルの走査中にのみ有効なノードアクションを登録する。
-    /// </summary>
+    /// <summary>このファイルの走査中にのみ有効なノードアクションを登録する。</summary>
     /// <typeparam name="TNode">関心のあるノードの型。</typeparam>
     /// <param name="action">ノードごとに呼ばれるアクション。</param>
     public void RegisterNodeAction<TNode>(Action<NodeAnalysisContext<TNode>> action)
@@ -177,9 +149,7 @@ public sealed class AnalysisStartContext
             _owner));
     }
 
-    /// <summary>
-    /// このファイルの走査が終わった時点で実行するアクションを登録する。
-    /// </summary>
+    /// <summary>このファイルの走査が終わった時点で実行するアクションを登録する。</summary>
     /// <param name="action">走査完了後に呼ばれるアクション。</param>
     /// <remarks>走査中に集めた情報をもとに診断を報告するのはここで行う。</remarks>
     public void RegisterAnalysisEndAction(Action<AnalysisEndContext> action)
@@ -189,9 +159,7 @@ public sealed class AnalysisStartContext
     }
 }
 
-/// <summary>
-/// 構文ノード 1 つに対するアクションへ渡されるコンテキスト。
-/// </summary>
+/// <summary>構文ノード 1 つに対するアクションへ渡されるコンテキスト。</summary>
 /// <typeparam name="TNode">対象ノードの型。</typeparam>
 public readonly struct NodeAnalysisContext<TNode>
     where TNode : SyntaxNode
@@ -224,39 +192,30 @@ public readonly struct NodeAnalysisContext<TNode>
     /// <summary>実行時設定。</summary>
     public AnalyzerOptions Options { get; }
 
-    /// <summary>キャンセル用トークン。</summary>
+    /// <summary>キャンセルトークン。</summary>
     public CancellationToken CancellationToken { get; }
 
     /// <summary>診断を報告する。</summary>
     /// <param name="diagnostic">報告する診断。</param>
     public void ReportDiagnostic(Diagnostic diagnostic) => _sink.ReportFrom(_owner, diagnostic);
 
-    /// <summary>
-    /// 検査対象ノードの位置に診断を報告する。
-    /// </summary>
+    /// <summary>検査対象ノードの位置に診断を報告する。</summary>
     /// <param name="descriptor">報告するルール。</param>
     /// <param name="messageArguments">メッセージ書式へ埋め込む引数。</param>
     /// <remarks>ノード全体を指す最も一般的な報告形なので、短く書けるようにしている。</remarks>
     public void ReportDiagnostic(DiagnosticDescriptor descriptor, params object?[] messageArguments)
         => _sink.ReportFrom(_owner, Diagnostic.Create(descriptor, Location.Create(Unit.Text, Node.Span), messageArguments));
 
-    /// <summary>
-    /// ノード内の指定範囲に診断を報告する。
-    /// </summary>
+    /// <summary>ノード内の指定範囲に診断を報告する。</summary>
     /// <param name="descriptor">報告するルール。</param>
     /// <param name="span">指摘する範囲。</param>
     /// <param name="messageArguments">メッセージ書式へ埋め込む引数。</param>
-    /// <remarks>
-    /// ノード全体ではなく識別子だけを指したい場合に使う。
-    /// 波線が広すぎる指摘は読み手が問題箇所を特定できないため、可能な限り狭い範囲を指すこと。
-    /// </remarks>
+    /// <remarks>ノード全体ではなく識別子だけを指したい場合に使用する。波線が広すぎる指摘は読み手が問題箇所を特定できないため、可能な限り狭い範囲を指すこと。</remarks>
     public void ReportDiagnostic(DiagnosticDescriptor descriptor, TextSpan span, params object?[] messageArguments)
         => _sink.ReportFrom(_owner, Diagnostic.Create(descriptor, Location.Create(Unit.Text, span), messageArguments));
 }
 
-/// <summary>
-/// ファイル全体に対するアクションへ渡されるコンテキスト。
-/// </summary>
+/// <summary>ファイル全体に対するアクションへ渡されるコンテキスト。</summary>
 public readonly struct SyntaxTreeAnalysisContext
 {
     private readonly DiagnosticCollector _sink;
@@ -282,16 +241,14 @@ public readonly struct SyntaxTreeAnalysisContext
     /// <summary>実行時設定。</summary>
     public AnalyzerOptions Options { get; }
 
-    /// <summary>キャンセル用トークン。</summary>
+    /// <summary>キャンセルトークン。</summary>
     public CancellationToken CancellationToken { get; }
 
     /// <summary>診断を報告する。</summary>
     /// <param name="diagnostic">報告する診断。</param>
     public void ReportDiagnostic(Diagnostic diagnostic) => _sink.ReportFrom(_owner, diagnostic);
 
-    /// <summary>
-    /// 指定範囲に診断を報告する。
-    /// </summary>
+    /// <summary>指定範囲に診断を報告する。</summary>
     /// <param name="descriptor">報告するルール。</param>
     /// <param name="span">指摘する範囲。</param>
     /// <param name="messageArguments">メッセージ書式へ埋め込む引数。</param>
@@ -299,9 +256,7 @@ public readonly struct SyntaxTreeAnalysisContext
         => _sink.ReportFrom(_owner, Diagnostic.Create(descriptor, Location.Create(Unit.Text, span), messageArguments));
 }
 
-/// <summary>
-/// ファイル 1 つ分の走査完了後に渡されるコンテキスト。
-/// </summary>
+/// <summary>ファイル 1 つ分の走査完了後に渡されるコンテキスト。</summary>
 public readonly struct AnalysisEndContext
 {
     private readonly DiagnosticCollector _sink;
@@ -327,16 +282,14 @@ public readonly struct AnalysisEndContext
     /// <summary>実行時設定。</summary>
     public AnalyzerOptions Options { get; }
 
-    /// <summary>キャンセル用トークン。</summary>
+    /// <summary>キャンセルトークン。</summary>
     public CancellationToken CancellationToken { get; }
 
     /// <summary>診断を報告する。</summary>
     /// <param name="diagnostic">報告する診断。</param>
     public void ReportDiagnostic(Diagnostic diagnostic) => _sink.ReportFrom(_owner, diagnostic);
 
-    /// <summary>
-    /// 指定範囲に診断を報告する。
-    /// </summary>
+    /// <summary>指定範囲に診断を報告する。</summary>
     /// <param name="descriptor">報告するルール。</param>
     /// <param name="span">指摘する範囲。</param>
     /// <param name="messageArguments">メッセージ書式へ埋め込む引数。</param>

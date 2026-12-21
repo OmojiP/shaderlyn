@@ -4,13 +4,8 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// CLI の <c>--fix</c> / <c>--fix-dry-run</c> / <c>--fix-rule</c> と、JSON・SARIF に書き出す修正。
-/// </summary>
-/// <remarks>
-/// <b>書き込んだ後のファイルの中身を、バイト列で確認する。</b>
-/// 文字列で比較すると、BOM と改行の書き方が変わったことを見逃す。
-/// </remarks>
+/// <summary>CLI の <c>--fix</c> / <c>--fix-dry-run</c> / <c>--fix-rule</c> と、JSON・SARIF に書き出す修正。</summary>
+/// <remarks>書き込んだ後のファイルの中身を、バイト列で確認する。文字列で比較すると、BOM と改行の書き方が変わったことを見逃す。</remarks>
 public sealed class CliFixTests : IDisposable
 {
     private const string MissingStatic = "const float k = 1.0;\nfloat f() { return k; }\n";

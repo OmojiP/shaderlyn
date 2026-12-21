@@ -8,13 +8,8 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 補完の候補が、カーソルの位置で書けるものに限られることの検証。
-/// </summary>
-/// <remarks>
-/// 以前は <c>.</c> の直後かどうかしか見ず、<c>#</c> の後ろやコメントの中でも
-/// 組み込み関数や型を出していた。
-/// </remarks>
+/// <summary>補完の候補が、カーソルの位置で書けるものに限られることの検証。</summary>
+/// <remarks>以前は <c>.</c> の直後かどうかしか見ず、<c>#</c> の後ろやコメントの中でも組み込み関数や型を出していた。</remarks>
 public sealed class CompletionTests
 {
     /// <summary>カーソルの位置を表す目印。</summary>

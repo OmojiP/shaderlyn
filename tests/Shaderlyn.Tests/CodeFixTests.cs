@@ -10,12 +10,10 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// ルールが添える修正 (<see cref="Core.Diagnostics.DiagnosticFix"/>) を、言語サーバーのコードアクションとして受け取り、当ててみる。
-/// </summary>
+/// <summary>ルールが添える修正 (<see cref="Core.Diagnostics.DiagnosticFix"/>) を、言語サーバーのコードアクションとして受け取り、当ててみる。</summary>
 /// <remarks>
 /// <para>
-/// <b>当てた後の文と、当てた後にその指摘が消えることの両方を確認する。</b>
+/// 当てた後の文と、当てた後にその指摘が消えることの両方を確認する。
 /// 文だけを比べると、修正したつもりで別の誤りを作る修正 (差し込む位置のずれなど) を見逃す。
 /// </para>
 /// <para>
@@ -112,9 +110,7 @@ public sealed class CodeFixTests : IDisposable
         Assert.DoesNotContain(ruleId, await AnalyzeIdsAsync(path));
     }
 
-    /// <summary>
-    /// 重なった BOM を消す修正 (UN0002)。ファイルから読んだときのテキストで確認する。
-    /// </summary>
+    /// <summary>重なった BOM を消す修正 (UN0002)。ファイルから読んだときのテキストで確認する。</summary>
     /// <remarks>
     /// <see cref="SourceText"/> は先頭の U+FEFF を 1 つ取り除くので、残っているのが重なった分である。
     /// 言語サーバーが受け取る文はエディタが BOM を外した後のものだが、そこからもう 1 つ取り除いてしまうため、

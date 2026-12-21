@@ -24,9 +24,7 @@ internal sealed record GlslBuiltinFunction(
     /// <summary>型の決まった仮引数の数 (<c>...</c> を除く)。</summary>
     public int FixedParameterCount => IsVariadic ? Parameters.Length - 1 : Parameters.Length;
 
-    /// <summary>
-    /// 拡張で足される型 (16 ビット・64 ビットの数値、<c>f16sampler2D</c>、協調行列など) を使う形か。
-    /// </summary>
+    /// <summary>拡張で足される型 (16 ビット・64 ビットの数値、<c>f16sampler2D</c>、協調行列など) を使う形か。</summary>
     /// <remarks>説明と引数の案内で、よく使う形を先に並べるのに使う。</remarks>
     public bool UsesExtensionTypes => Parameters.Append(ReturnType).Any(t =>
         t.Contains("16", StringComparison.Ordinal)
@@ -46,20 +44,10 @@ internal sealed record GlslBuiltinFunction(
 /// <param name="Extensions">使うのに要る拡張 (どれか 1 つ)。要らなければ空。</param>
 internal sealed record GlslBuiltinVariable(string Type, string Storage, ImmutableArray<string> Extensions);
 
-/// <summary>
-/// GLSL の組み込みの関数と変数の表 (<c>GlslBuiltins.g.txt</c>)。
-/// </summary>
+/// <summary>GLSL の組み込みの関数と変数の表 (<c>GlslBuiltins.g.txt</c>)。</summary>
 /// <remarks>
-/// <para>
-/// 表は <c>tools/glsl/builtins.mjs</c> が glslang の <c>--dump-builtin-symbols</c> から作る。
-/// 構成 (Vulkan か OpenGL、プロファイル、バージョン、ステージ) ごとに、使える関数と変数が違う。
-/// </para>
-/// <para>
-/// <b>分からないものは、ありうるすべての構成を合わせる。</b>
-/// ステージの分からない断片 (<c>.glsl</c>) はすべてのステージの、バージョンの分からない木はすべてのバージョンの組み込みを使う。
-/// Vulkan 向けか OpenGL 向けか (glslang の <c>-V</c>) が分からなければ、両方の組み込みを合わせる。
-/// 多く知っているほうが、正しいコードを「宣言されていない」と言わずに済む。
-/// </para>
+/// <c>tools/glsl/builtins.mjs</c> が glslang の <c>--dump-builtin-symbols</c> から生成する。
+/// API・プロファイル・バージョン・ステージのうち不明なものは可能な候補の和を取り、未宣言の誤検出を避ける。
 /// </remarks>
 internal sealed class GlslBuiltins
 {
@@ -111,9 +99,7 @@ internal sealed class GlslBuiltins
     /// <summary>表。初めて使うときに読む。</summary>
     public static GlslBuiltins Instance => Table.Value;
 
-    /// <summary>
-    /// 言語のバージョン・プロファイル・ステージで使える組み込みを返す。
-    /// </summary>
+    /// <summary>言語のバージョン・プロファイル・ステージで使える組み込みを返す。</summary>
     /// <param name="version">バージョン。分からなければ <see langword="null"/> (すべてのバージョンを合わせる)。</param>
     /// <param name="profile">プロファイル。</param>
     /// <param name="stage">ステージ。分からなければ <see langword="null"/> (すべてのステージを合わせる)。</param>
@@ -317,9 +303,7 @@ internal sealed class GlslBuiltins
     }
 }
 
-/// <summary>
-/// ある構成 (バージョン・プロファイル・ステージ) で使える GLSL の組み込み。
-/// </summary>
+/// <summary>ある構成 (バージョン・プロファイル・ステージ) で使える GLSL の組み込み。</summary>
 internal sealed class GlslBuiltinView
 {
     private readonly GlslBuiltins _table;
@@ -344,7 +328,6 @@ internal sealed class GlslBuiltinView
     public ImmutableArray<string> VariableNames { get; }
 
     /// <summary>その名前の関数の多重定義のうち、使えるもの。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>多重定義。無ければ空。</returns>
     public ImmutableArray<GlslBuiltinFunction> GetFunctions(string name)
         => _functions.GetOrAdd(name, n => _table.Functions.TryGetValue(n, out ImmutableArray<(GlslBuiltinFunction Function, int Set)> all)
@@ -352,7 +335,6 @@ internal sealed class GlslBuiltinView
             : []);
 
     /// <summary>その名前の組み込み変数の、使える形をすべて引く (構成によって入力と出力が違うものがある)。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>変数。無ければ空。</returns>
     public ImmutableArray<GlslBuiltinVariable> GetVariables(string name)
         => _table.Variables.TryGetValue(name, out ImmutableArray<(GlslBuiltinVariable Variable, int Set)> all)
@@ -360,7 +342,6 @@ internal sealed class GlslBuiltinView
             : [];
 
     /// <summary>その名前の組み込み変数を引く。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>変数。無ければ <see langword="null"/>。拡張の要らないものを先に返す。</returns>
     public GlslBuiltinVariable? GetVariable(string name)
         => _table.Variables.TryGetValue(name, out ImmutableArray<(GlslBuiltinVariable Variable, int Set)> all)

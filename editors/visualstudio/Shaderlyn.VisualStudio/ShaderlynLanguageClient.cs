@@ -7,9 +7,7 @@ using Newtonsoft.Json.Linq;
 
 namespace Shaderlyn.VisualStudio;
 
-/// <summary>
-/// Shaderlyn の言語サーバーを起こし、Visual Studio とつなぐ (Shaderlyn のファイルの種類)。
-/// </summary>
+/// <summary>Shaderlyn の言語サーバーを起こし、Visual Studio とつなぐ (Shaderlyn のファイルの種類)。</summary>
 /// <remarks>
 /// ホバーのコードは行内のコードで受け取る (<c>hoverCodeBlocks: false</c>)。
 /// Visual Studio はコードブロックに「コードのコピー」の見出しを付け、1 行の宣言でも大きな枠で表示する。
@@ -29,13 +27,8 @@ internal sealed class ShaderlynLanguageClient : ShaderlynLanguageClientBase
     protected override string LogName => "lsp";
 }
 
-/// <summary>
-/// HLSL Tools のファイルの種類 (HLSL) に、Shaderlyn の指摘とコードアクションだけを出す。
-/// </summary>
-/// <remarks>
-/// 補完・ホバーなどは HLSL Tools のものを使う。
-/// 同じ位置にホバーや補完が 2 つずつ出ないよう、サーバーには <c>languageFeatures: false</c> を渡す。
-/// </remarks>
+/// <summary>HLSL Tools のファイルの種類 (HLSL) に、Shaderlyn の指摘とコードアクションだけを出す。</summary>
+/// <remarks>補完・ホバーなどは HLSL Tools のものを使う。同じ位置にホバーや補完が 2 つずつ出ないよう、サーバーには <c>languageFeatures: false</c> を渡す。</remarks>
 [Export(typeof(ILanguageClient))]
 [ContentType(ShaderContentType.HlslToolsName)]
 [RunOnContext(RunningContext.RunOnHost)]
@@ -51,14 +44,10 @@ internal sealed class HlslToolsLanguageClient : ShaderlynLanguageClientBase
     protected override string LogName => "hlsl-tools";
 }
 
-/// <summary>
-/// 言語サーバーを起こす処理の共通部分。
-/// </summary>
+/// <summary>言語サーバーを起こす処理の共通部分。</summary>
 internal abstract class ShaderlynLanguageClientBase : ILanguageClient
 {
-    /// <summary>
-    /// Initializes a new instance of the <see cref="ShaderlynLanguageClientBase"/> class.
-    /// </summary>
+    /// <summary>Initializes a new instance of the <see cref="ShaderlynLanguageClientBase"/> class. </summary>
     protected ShaderlynLanguageClientBase()
     {
         // 設定のページで実行ファイルを変えたら、言語サーバーを起動し直す。
@@ -108,7 +97,6 @@ internal abstract class ShaderlynLanguageClientBase : ILanguageClient
     }
 
     /// <summary>言語サーバーを止めて、起動し直す。</summary>
-    /// <returns>完了を表すタスク。</returns>
     private async Task RestartAsync()
     {
         if (StopAsync is { } stop)

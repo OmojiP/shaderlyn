@@ -81,12 +81,12 @@ jobs:
           restore-keys: |
             shaderlyn-${{ runner.os }}-${{ github.ref }}-
 
-      - uses: OmojiP/shaderlyn/action@v0.3.6
+      - uses: OmojiP/shaderlyn/action@v0.3.7
         with:
           paths: Assets/Shaders
           unity-project: .
           cache: .shaderlyn-cache.json
-          version: v0.3.6
+          version: v0.3.7
           upload-sarif: false
 ```
 

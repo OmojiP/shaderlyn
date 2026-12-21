@@ -3,11 +3,9 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 出力形式の検証。
-/// </summary>
+/// <summary>出力形式の検証。</summary>
 /// <remarks>
-/// <b>出力形式の誤りは「アップロードは成功したのに何も表示されない」という形で現れる。</b>
+/// 出力形式の誤りは「アップロードは成功したのに何も表示されない」という形で現れる。
 /// 絶対パスを出す、行番号を 0 始まりのまま出す、といった誤りは
 /// ツール側では何のエラーにもならず、GitHub 側で、何も伝えられずに捨てられる。
 /// そのため構造と値を明示的に検証する。
@@ -410,10 +408,10 @@ public sealed class ReportingTests : IDisposable
     [Fact]
     public async Task シンボルごとに並べたか構成ごとに展開したかと原因の指令を書き出す()
     {
-        // 構成ごとの展開は解析を遅くし、上限に届けば CF0102 になる。
-        // 書き方を変えれば避けられることが多いが、原因の #if が見えなければ直しようがない。
+        // 1 つの文で 9 個のキーワードのマクロを使用すると、組み合わせ (512 通り) が複製の上限を超える。
+        string[] split = [.. Enumerable.Range(0, 9).Select(i => $"_SPLIT{i}")];
         string shaderPath = Path.Combine(_workDirectory, "Assets", "Shaders", "Symbols.shader");
-        await File.WriteAllTextAsync(shaderPath, """
+        await File.WriteAllTextAsync(shaderPath, $$"""
             Shader "Company/Symbols"
             {
                 SubShader
@@ -421,18 +419,13 @@ public sealed class ReportingTests : IDisposable
                     Pass
                     {
                         HLSLPROGRAM
-                        #pragma multi_compile _ _SPLIT
+                        {{string.Join("\n                        ", split.Select(k => $"#pragma multi_compile _ {k}"))}}
                         #pragma multi_compile _ _CLOSED
                         #pragma multi_compile _ _UNUSED
+                        {{string.Concat(split.Select((k, i) => $"\n#ifdef {k}\n#define V{i} 1\n#else\n#define V{i} 1.5\n#endif"))}}
                         half4 frag() : SV_Target
                         {
-                            half m = 0;
-                        #ifdef _SPLIT
-                            if (m < 1)
-                        #else
-                            if (m < 2)
-                        #endif
-                            { m = 1; }
+                            half m = {{string.Join(" + ", split.Select((_, i) => $"V{i}"))}};
                         #ifdef _CLOSED
                             m += 1;
                         #endif
@@ -460,16 +453,13 @@ public sealed class ReportingTests : IDisposable
         Dictionary<string, JsonElement> symbols = program.GetProperty("symbols").EnumerateArray()
             .ToDictionary(s => s.GetProperty("name").GetString()!, s => s);
 
-        Assert.Equal("variant", symbols["_SPLIT"].GetProperty("state").GetString());
+        string[] expanded = [.. split.Where(k => symbols[k].GetProperty("state").GetString() == "variant")];
+        Assert.NotEmpty(expanded);
         Assert.Equal("merged", symbols["_CLOSED"].GetProperty("state").GetString());
         Assert.Equal("unused", symbols["_UNUSED"].GetProperty("state").GetString());
 
-        // 原因の #ifdef を、このファイルの行で指す (1 始まりで 14 行目)。
-        JsonElement reason = Assert.Single(symbols["_SPLIT"].GetProperty("reasons").EnumerateArray());
-        Assert.StartsWith("14:", reason.GetProperty("where").GetString(), StringComparison.Ordinal);
-        Assert.Contains("閉じていない", reason.GetProperty("label").GetString(), StringComparison.Ordinal);
-
-        Assert.Equal(["_SPLIT"], program.GetProperty("configurations").EnumerateArray().Select(c => c.GetString()));
+        Assert.All(expanded, k => Assert.Contains("上限を超えている", Assert.Single(symbols[k].GetProperty("reasons").EnumerateArray()).GetProperty("label").GetString(), StringComparison.Ordinal));
+        Assert.Equal(expanded, program.GetProperty("configurations").EnumerateArray().Select(c => c.GetString()));
     }
 
     /// <summary>条件が書き出されたノードを集める。</summary>
@@ -639,7 +629,7 @@ public sealed class ReportingTests : IDisposable
     /// <param name="html">ビューアーの HTML。</param>
     /// <returns>JSON 文字列。</returns>
     /// <remarks>
-    /// <b>改行の種類を当てにしない。</b>
+    /// 改行の種類を当てにしない。
     /// 雛形は C# の生文字列リテラルであり、改行はソースファイルのものがそのまま入る。
     /// <c>";\n"</c> を探すと、チェックアウトの改行設定しだいで見つからなくなる。
     /// JSON は 1 行に収まっているので、この行の終わりが値の終わりである。

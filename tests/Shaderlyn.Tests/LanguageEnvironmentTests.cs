@@ -2,9 +2,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL 以外の言語の環境 (GLSL・Godot・Slang・WGSL) の検証。
-/// </summary>
+/// <summary>HLSL 以外の言語の環境 (GLSL・Godot・Slang・WGSL) の検証。</summary>
 /// <remarks>
 /// どの言語も意味解析のモデルを作り、その言語で確かめた C 系の言語に共通のルールを働かせる。
 /// GLSL の型と組み込みを知っているので、<c>vec3</c> を宣言されていない名前と読むような誤検出は出ない。
@@ -106,10 +104,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.DoesNotContain("Common.hlsl", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>.mesh</c> は Unity のメッシュのアセット (YAML) と重なるので、拡張子だけでは GLSL として読まない。
-    /// GLSL の環境を指定したときだけ読む。
-    /// </summary>
+    /// <summary><c>.mesh</c> は Unity のメッシュのアセット (YAML) と重なるので、拡張子だけでは GLSL として読まない。GLSL の環境を指定したときだけ読む。</summary>
     [Fact]
     public async Task meshは拡張子だけではGLSLとして読まない()
     {
@@ -129,9 +124,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.Contains("meshlet.mesh", glsl, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// ファイルごとに一番近い設定ファイルを使う。入れ子の設定ファイルは、その下のファイルにだけ効く。
-    /// </summary>
+    /// <summary>ファイルごとに一番近い設定ファイルを使う。入れ子の設定ファイルは、その下のファイルにだけ効く。</summary>
     [Fact]
     public async Task 入れ子の設定ファイルはその下のファイルにだけ効く()
     {
@@ -153,9 +146,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.DoesNotContain("old.hlsl", text, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// GLSL の取り込みも、解析対象の外のファイルは読まない (HLSL と同じ <c>IncludeBoundary</c>)。中のファイルは読む。
-    /// </summary>
+    /// <summary>GLSL の取り込みも、解析対象の外のファイルは読まない (HLSL と同じ <c>IncludeBoundary</c>)。中のファイルは読む。</summary>
     [Fact]
     public async Task GLSLの取り込みは解析対象の外を読まない()
     {
@@ -190,10 +181,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         }
     }
 
-    /// <summary>
-    /// 解析設定 (設定ファイルと環境) をまたいでも、指摘はファイルの順に並ぶ。
-    /// 同じヘッダを 2 つの解析設定が取り込んでも、ヘッダの指摘は 1 件にまとまる。
-    /// </summary>
+    /// <summary>解析設定 (設定ファイルと環境) をまたいでも、指摘はファイルの順に並ぶ。同じヘッダを 2 つの解析設定が取り込んでも、ヘッダの指摘は 1 件にまとまる。</summary>
     [Fact]
     public async Task 解析設定をまたいでも並び順と重複のまとめ方は変わらない()
     {
@@ -242,9 +230,7 @@ public sealed class LanguageEnvironmentTests : IDisposable
         Assert.Contains(".shaderlyn.yaml(2", text, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 解析設定が複数あっても、変わっていなければキャッシュを使い回す。入れ子の設定ファイルを変えたら使い回さない。
-    /// </summary>
+    /// <summary>解析設定が複数あっても、変わっていなければキャッシュを使い回す。入れ子の設定ファイルを変えたら使い回さない。</summary>
     [Fact]
     public async Task 解析設定が複数あっても設定ファイルを変えたらキャッシュを使い回さない()
     {

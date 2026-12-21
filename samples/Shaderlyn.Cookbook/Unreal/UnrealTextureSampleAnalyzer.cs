@@ -11,7 +11,7 @@ namespace Shaderlyn.Cookbook;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Unreal Engine の環境だけに当てる例である。</b> Unreal の <c>.usf</c>・<c>.ush</c> は HLSL なので、<see cref="Languages"/> は既定の
+/// Unreal Engine の環境だけに当てる例である。 Unreal の <c>.usf</c>・<c>.ush</c> は HLSL なので、<see cref="Languages"/> は既定の
 /// <see cref="ShaderLanguages.Hlsl"/> のままにし、環境の名前 (<see cref="Semantics.Environments.IShaderEnvironment.Name"/>) で絞る。
 /// 汎用の HLSL や Unity のファイルには当たらない。
 /// </para>

@@ -2,9 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules.Godot;
 
-/// <summary>
-/// Godot シェーダー言語にしか無いルール (GD) の定義。
-/// </summary>
+/// <summary>Godot シェーダー言語にしか無いルール (GD) の定義。</summary>
 /// <remarks>
 /// どれも Godot 4.7.2 のシェーダーのコンパイラ (<c>servers/rendering/shader_language.cpp</c>) が誤りにするもので、Godot に読ませて確かめた。
 /// 番号は、同じ種類の GLSL のルール (GL) にそろえる (演算子は GL0301 と GD0301)。

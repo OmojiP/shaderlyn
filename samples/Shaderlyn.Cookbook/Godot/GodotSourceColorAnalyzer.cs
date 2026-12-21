@@ -11,7 +11,7 @@ namespace Shaderlyn.Cookbook;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Godot だけに当てる例である。</b> <see cref="Languages"/> を <see cref="ShaderLanguages.Godot"/> にすると、
+/// Godot だけに当てる例である。 <see cref="Languages"/> を <see cref="ShaderLanguages.Godot"/> にすると、
 /// <c>.gdshader</c>・<c>.gdshaderinc</c> だけが渡ってくる。
 /// </para>
 /// <para>

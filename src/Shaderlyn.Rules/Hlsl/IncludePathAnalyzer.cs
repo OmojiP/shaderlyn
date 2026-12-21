@@ -9,29 +9,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 解決できない <c>#include</c> を、その行で報告する (CF0021)。
-/// </summary>
+/// <summary>解決できない <c>#include</c> を、その行で報告する (CF0021)。</summary>
 /// <remarks>
-/// <para>
-/// <b>解決できなかったことは CF0101 が伝えるが、場所は伝えない。</b>
-/// CF0101 はファイルの先頭に出る 1 件の報告であり、
-/// パスを綴り間違えた行がどこかは分からない。
-/// 直す相手が 1 行に決まっているなら、その行を指すべきである。
-/// </para>
-/// <para>
-/// <b>1 件も解決できていないときは、原因はパスではなく環境である。</b>
-/// Unity のヘッダを引けない状態は「シェーダーの誤り」ではなく
-/// 「解析の前提が揃っていない」状態であり、直す相手が違う。
-/// そこで <c>CF0021</c> を 1 行ずつ並べる代わりに、
-/// <c>TOOL0004</c> をファイルごとに 1 件だけ、直し方とともに報告する。
-/// </para>
-/// <para>
-/// <b>どちらの場合もエラーにする。</b>
-/// ヘッダの中身を知らないまま行った検査は、出た指摘も出なかった指摘も当てにならない。
-/// かつては警告のまま解析を続けていたが、
-/// 「精度が落ちたことが分からない結果」を利用者が信じてしまう形になっていた。
-/// </para>
+/// CF0101 は依存関係の不足をファイル単位で報告する。
+/// この規則では該当行を示す。
+/// ただし取り込みが一件も解決できない場合は、環境設定を見直せるよう、行ごとの CF0021 に代えてファイルごとに TOOL0004 を報告する。
 /// </remarks>
 internal sealed class IncludePathAnalyzer : SemanticRuleAnalyzer
 {
@@ -72,7 +54,6 @@ internal sealed class IncludePathAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>読んでよい範囲の外にあったために読まなかった include があるかを判定する。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <returns>あれば <see langword="true"/>。</returns>
     private static bool HasOutsideBoundary(ShaderCompilation compilation)
         => compilation.Programs.Any(p => p.Tree.PreprocessResult.Includes.Any(i => i.OutsideBoundaryPath is not null));
@@ -89,25 +70,15 @@ internal sealed class IncludePathAnalyzer : SemanticRuleAnalyzer
             ? "読み込んでよい範囲の外にあるため読み込みません。読み込む場合は --include-path (設定ファイルは include-paths) に加えてください。"
             : string.Empty;
 
-    /// <summary>
-    /// この解析で include を 1 件でも解決できたかを判定する。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <summary>この解析で include を 1 件でも解決できたかを判定する。</summary>
     /// <returns>1 件でも解決できていれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 解決の仕組みが働いていることの確認である。
-    /// 1 件も解決できていないなら、原因はパスではなく設定にある。
-    /// </remarks>
+    /// <remarks>解決の仕組みが働いていることの確認である。1 件も解決できていないなら、原因はパスではなく設定にある。</remarks>
     private static bool HasResolvedAnything(ShaderCompilation compilation)
         => compilation.Programs.Any(p => !p.Tree.PreprocessResult.ResolvedIncludes.IsEmpty);
 
-    /// <summary>
-    /// 解析の前提が揃っていないことを、ファイルごとに 1 件だけ報告する。
-    /// </summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <summary>解析の前提が揃っていないことを、ファイルごとに 1 件だけ報告する。</summary>
     /// <remarks>
-    /// <b>直し方を書く。</b>
+    /// 直し方を書く。
     /// この状態に落ちる原因はほぼ 2 つ (指定していない / CI がキャッシュしていない) であり、
     /// 「見つかりません」とだけ言われても利用者は次に何をすればよいか分からない。
     /// 引けなかったヘッダを 1 つ添えて、何を探しに行ったのかも示す。
@@ -141,14 +112,12 @@ internal sealed class IncludePathAnalyzer : SemanticRuleAnalyzer
             compilation.DescribeUnresolvedInclude?.Invoke(include) ?? DescribeFix(include.Path)));
     }
 
-    /// <summary>
-    /// 引けなかったパスの形から、直し方を選ぶ。
-    /// </summary>
+    /// <summary>引けなかったパスの形から、直し方を選ぶ。</summary>
     /// <param name="path">書かれたままのパス。</param>
     /// <returns>直し方の文面。</returns>
     /// <remarks>
     /// <para>
-    /// <b>パスの形を見ずに Unity の直し方を案内しない。</b>
+    /// パスの形を見ずに Unity の直し方を案内しない。
     /// <c>definitely/missing.hlsl</c> のようなパスに「--unity-project を渡す」
     /// 「PackageCache をキャッシュする」と言っても直らない。
     /// 利用者は効果の無い設定を試して時間を失う。
@@ -189,9 +158,7 @@ internal sealed class IncludePathAnalyzer : SemanticRuleAnalyzer
         return "ヘッダの場所を --include-path (設定ファイルは include-paths) に加えてください。";
     }
 
-    /// <summary>
-    /// <c>#include</c> が利用者のファイルに書かれたものかを判定する。
-    /// </summary>
+    /// <summary><c>#include</c> が利用者のファイルに書かれたものかを判定する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="include">判定する <c>#include</c>。</param>
     /// <returns>このファイルか、利用者が書いたヘッダに書かれたものであれば <see langword="true"/>。</returns>

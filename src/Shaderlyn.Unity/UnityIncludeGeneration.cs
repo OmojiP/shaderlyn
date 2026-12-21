@@ -6,9 +6,7 @@ using System.Text.Json;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// <c>--unity-generate</c> が書き出すパッケージ 1 つ。
-/// </summary>
+/// <summary><c>--unity-generate</c> が書き出すパッケージ 1 つ。</summary>
 /// <param name="Name">パッケージの名前 (<c>com.unity.render-pipelines.universal</c>)。</param>
 /// <param name="Source">出どころ (<c>packages-lock.json</c> の <c>source</c>。<c>registry</c> / <c>git</c> / <c>builtin</c> など)。</param>
 /// <param name="SourceDirectory">写す元のフォルダー。</param>
@@ -27,9 +25,7 @@ internal sealed record UnityGeneratedPackage(
     ImmutableArray<string> Files,
     long Bytes);
 
-/// <summary>
-/// <c>--unity-generate</c> で書き出すものの一覧。書き出す前に利用者に見せて確かめる。
-/// </summary>
+/// <summary><c>--unity-generate</c> で書き出すものの一覧。書き出す前に利用者に見せて確かめる。</summary>
 /// <param name="Packages">書き出すパッケージ。シェーダーのファイルを持たないものは含まない。</param>
 /// <param name="CgIncludesDirectory">Unity Editor のヘッダのフォルダー。Editor が見つからなければ <see langword="null"/>。</param>
 /// <param name="CgIncludesFiles">Editor のヘッダのフォルダーのファイル (相対)。</param>
@@ -51,29 +47,10 @@ internal sealed record UnityGenerationPlan(
     public long Bytes => Packages.Sum(p => p.Bytes) + CgIncludesFiles.Sum(f => new FileInfo(Path.Combine(CgIncludesDirectory!, f)).Length);
 }
 
-/// <summary>
-/// Unity のプロジェクトの <c>Library</c> と Unity Editor から、シェーダーの解析に要るヘッダだけを書き出す (<c>--unity-generate</c>)。
-/// </summary>
+/// <summary><c>--unity-generate</c> 用に、Unity のヘッダを別マシンで解析できる形に書き出す。</summary>
 /// <remarks>
-/// <para>
-/// <b>GitHub のホストランナーには、プロジェクトの <c>Library</c> も Unity Editor も無い。</b>
-/// パッケージのヘッダ (<c>Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl</c> など) と
-/// Editor のヘッダ (<c>UnityCG.cginc</c> など) を読めないので、セルフホストランナーでしか解析できなかった。
-/// 手元で要るものだけを書き出してリポジトリに入れれば、ホストランナーでも解析できる。
-/// </para>
-/// <para>
-/// 書き出すフォルダーの中は、Editor のデータフォルダーとプロジェクトの <c>Library</c> と同じ形にする
-/// (<c>Editor/Data/Resources/CGIncludes</c>、<c>Editor/Data/Resources/PackageManager/BuiltInPackages</c>、<c>Library/PackageCache</c>)。
-/// 解析では、本物が見つからないときに、そのフォルダーを代わりに渡すだけで今の解決器がそのまま読める。
-/// </para>
-/// <para>
-/// 写すのは、取り込まれうる拡張子のファイル (<see cref="IncludableExtensions"/>) と、<c>package.json</c>、ライセンスの表示 (<c>LICENSE.md</c> と <c>Third Party Notices.md</c>) だけである。
-/// Unity のパッケージの多くは Unity Companion License で、写しにライセンスと著作権の表示を添えることを求める (5 項)。
-/// <c>Library/PackageCache</c> は URP のプロジェクトで 1.5 GB あるが、写すものは数 MB になる。
-/// </para>
-/// <para>
-/// <b>記録 (<see cref="RecordFileName"/>) にはマシンに依存するパスを書かない。</b> 書き出したものはリポジトリに入れて、ほかのマシンで読む。
-/// </para>
+/// 既存の取り込み解決器で参照できるよう、Editor と <c>Library</c> の階層を維持する。
+/// ヘッダとパッケージ情報に加えて、ライセンスと第三者通知を同梱する。生成記録にはマシン固有のパスを含めない。
 /// </remarks>
 internal static class UnityIncludeGeneration
 {
@@ -101,23 +78,15 @@ internal static class UnityIncludeGeneration
         ".hlsl", ".hlsli", ".cginc", ".cg", ".glslinc", ".glsl", ".inc", ".h",
     };
 
-    /// <summary>
-    /// 書き出すものを決める。何も書かない。
-    /// </summary>
+    /// <summary>書き出すものを決める。何も書かない。</summary>
     /// <param name="projectDirectory">Unity のプロジェクトのルート。</param>
     /// <param name="editorDataDirectory">Unity Editor のデータフォルダー。見つからなければ <see langword="null"/>。</param>
     /// <param name="cgIncludesDirectory">Editor のヘッダのフォルダー。見つからなければ <see langword="null"/>。</param>
     /// <returns>書き出すものの一覧。</returns>
     /// <remarks>
-    /// <para>
-    /// <c>Packages/packages-lock.json</c> があれば、そこに並ぶパッケージを、出どころ (<c>source</c>) ごとの置き場所から写す。
-    /// <c>registry</c> と <c>git</c> は <c>Library/PackageCache/&lt;名前&gt;@&lt;ハッシュ&gt;</c>、<c>builtin</c> は Editor の同梱パッケージから。
-    /// <c>embedded</c> (プロジェクトの <c>Packages</c> の下) はリポジトリにあるので写さない。
-    /// <c>local</c> (<c>file:</c> で参照するもの) は、解析も読まないので写さない。
-    /// </para>
-    /// <para>
-    /// lock が無ければ、<c>Library/PackageCache</c> と同梱パッケージのうち、シェーダーのファイルを持つものを全部写す。
-    /// </para>
+    /// ロックファイルがある場合は <c>source</c> に従い、キャッシュまたは Editor 同梱のパッケージを選ぶ。
+    /// <c>embedded</c> と <c>local</c> はコピー対象外。
+    /// ロックがなければキャッシュと同梱パッケージからシェーダーファイルを持つものを選ぶ。
     /// </remarks>
     public static UnityGenerationPlan Plan(string projectDirectory, string? editorDataDirectory, string? cgIncludesDirectory)
     {
@@ -202,9 +171,7 @@ internal static class UnityIncludeGeneration
             => Path.GetFullPath(path).StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    /// 書き出す。前に書き出したもの (<see cref="RecordFileName"/> のあるフォルダー) は、消してから書き直す。
-    /// </summary>
+    /// <summary>書き出す。前に書き出したもの (<see cref="RecordFileName"/> のあるフォルダー) は、消してから書き直す。</summary>
     /// <param name="plan">書き出すもの (<see cref="Plan"/>)。</param>
     /// <param name="outputDirectory">書き出す先。</param>
     /// <exception cref="InvalidOperationException">書き出す先に、記録の無いファイルがある (ほかのものを消さないため)。</exception>
@@ -254,9 +221,7 @@ internal static class UnityIncludeGeneration
         File.WriteAllText(Path.Combine(outputDirectory, RecordFileName), CreateRecord(plan));
     }
 
-    /// <summary>
-    /// 書き出したものが、今のプロジェクトと合っているかを確かめる。
-    /// </summary>
+    /// <summary>書き出したものが、今のプロジェクトと合っているかを確認する。</summary>
     /// <param name="generatedDirectory">書き出したフォルダー (設定の <c>unity: generated</c>)。</param>
     /// <param name="projectDirectory">Unity のプロジェクトのルート。</param>
     /// <returns>合っていなければ、利用者に伝える文。合っていれば <see langword="null"/>。</returns>
@@ -418,9 +383,7 @@ internal static class UnityIncludeGeneration
                || fileName.StartsWith("Third Party Notices", StringComparison.OrdinalIgnoreCase)
                || fileName.StartsWith("Third-Party Notices", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// パッケージのライセンスを見分ける。LICENSE の中身を見て、見分けられなければ <c>package.json</c> の <c>license</c> を使う。
-    /// </summary>
+    /// <summary>パッケージのライセンスを見分ける。LICENSE の中身を見て、見分けられなければ <c>package.json</c> の <c>license</c> を使う。</summary>
     /// <returns>ライセンスの名前と補足。見分けられなければ名前は <see langword="null"/>。</returns>
     private static (string? License, string? Note) DetectLicense(string directory)
     {

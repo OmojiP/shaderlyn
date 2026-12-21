@@ -6,9 +6,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Reporting;
 
-/// <summary>
-/// 診断を人間が読むための整形テキストとして出力する。
-/// </summary>
+/// <summary>診断を人間が読むための整形テキストとして出力する。</summary>
 /// <remarks>
 /// <para>
 /// 1 件目の行は <c>パス(行,桁): 重要度 ID: メッセージ</c> という、
@@ -28,18 +26,13 @@ namespace Shaderlyn.Cli.Reporting;
 internal sealed class TextDiagnosticReporter
 {
     /// <summary>2 文目以降の行頭に付ける字下げ。</summary>
-    /// <remarks>
-    /// 見出し行の続きであることが分かればよい。
-    /// メッセージの開始位置に揃えるとパスの長さの分だけ右に寄り、かえって読みにくい。
-    /// </remarks>
+    /// <remarks>見出し行の続きであることが分かればよい。メッセージの開始位置に揃えるとパスの長さの分だけ右に寄り、かえって読みにくい。</remarks>
     private const string MessageIndent = "    ";
 
     private readonly bool _useColor;
     private readonly IncludeTraceMode _includeTrace;
 
-    /// <summary>
-    /// テキストレポータを生成する。
-    /// </summary>
+    /// <summary>テキストレポータを生成する。</summary>
     /// <param name="useColor">ANSI エスケープシーケンスによる色付けを行うかどうか。</param>
     /// <param name="includeTrace">ヘッダの中の指摘に、取り込んだ経路をどこまで出すか。</param>
     public TextDiagnosticReporter(bool useColor, IncludeTraceMode includeTrace = IncludeTraceMode.First)
@@ -48,9 +41,7 @@ internal sealed class TextDiagnosticReporter
         _includeTrace = includeTrace;
     }
 
-    /// <summary>
-    /// 診断の一覧を整形して返す。
-    /// </summary>
+    /// <summary>診断の一覧を整形して返す。</summary>
     /// <param name="diagnostics">出力する診断。ソースコード上の出現順に整列済みであることを前提とする。</param>
     /// <param name="analyzedFileCount">解析したファイル数。要約行に表示する。</param>
     /// <param name="hiddenCount">重要度で絞って出力しなかった指摘の数。0 より大きければ要約行に添える。</param>
@@ -69,9 +60,7 @@ internal sealed class TextDiagnosticReporter
         return builder.ToString();
     }
 
-    /// <summary>
-    /// 診断 1 件を、位置の見出し行・該当行のソース・下線の 3 行構成で追記する。
-    /// </summary>
+    /// <summary>診断 1 件を、位置の見出し行・該当行のソース・下線の 3 行構成で追記する。</summary>
     /// <param name="builder">追記先。</param>
     /// <param name="diagnostic">出力する診断。</param>
     private void AppendDiagnostic(StringBuilder builder, Diagnostic diagnostic)
@@ -113,16 +102,10 @@ internal sealed class TextDiagnosticReporter
         }
     }
 
-    /// <summary>
-    /// メッセージを 1 文ずつ改行して追記する。
-    /// </summary>
+    /// <summary>メッセージを 1 文ずつ改行して追記する。</summary>
     /// <param name="builder">追記先。</param>
     /// <param name="message">出力するメッセージ。</param>
-    /// <remarks>
-    /// 1 文目は見出し行の続きとしてそのまま置く。
-    /// 位置とメッセージが同じ行に並ぶ書式はエディタがファイル位置として認識するため、
-    /// ここを崩すとクリックで飛べなくなる。
-    /// </remarks>
+    /// <remarks> 1 文目は見出し行の続きとしてそのまま置く。位置とメッセージが同じ行に並ぶ書式はエディタがファイル位置として認識するため、ここを崩すとクリックで飛べなくなる。</remarks>
     private static void AppendMessage(StringBuilder builder, string message)
     {
         bool isFirst = true;
@@ -144,16 +127,10 @@ internal sealed class TextDiagnosticReporter
         }
     }
 
-    /// <summary>
-    /// メッセージを文の区切りで分ける。
-    /// </summary>
+    /// <summary>メッセージを文の区切りで分ける。</summary>
     /// <param name="message">分けるメッセージ。</param>
     /// <returns>句点までを 1 つとした文の並び。空の文は含まない。</returns>
-    /// <remarks>
-    /// 端末の幅で折り返すのではなく文で分ける。
-    /// 幅で折ると、環境によって切れ目が変わり、
-    /// 出力を貼り付けて共有したときに読み手ごとに違う形になる。
-    /// </remarks>
+    /// <remarks>端末の幅で折り返すのではなく文で分ける。幅で折ると、環境によって切れ目が変わり、出力を貼り付けて共有したときに読み手ごとに違う形になる。</remarks>
     private static IEnumerable<string> SplitIntoSentences(string message)
     {
         int start = 0;
@@ -182,9 +159,7 @@ internal sealed class TextDiagnosticReporter
         }
     }
 
-    /// <summary>
-    /// 指摘箇所のソース行と、その下に指摘範囲を示す下線を追記する。
-    /// </summary>
+    /// <summary>指摘箇所のソース行と、その下に指摘範囲を示す下線を追記する。</summary>
     /// <param name="builder">追記先。</param>
     /// <param name="diagnostic">出力する診断。</param>
     /// <param name="lineSpan">診断の行・桁範囲。</param>
@@ -221,9 +196,7 @@ internal sealed class TextDiagnosticReporter
         builder.AppendLine();
     }
 
-    /// <summary>
-    /// 重要度ごとの件数と解析ファイル数からなる要約行を追記する。
-    /// </summary>
+    /// <summary>重要度ごとの件数と解析ファイル数からなる要約行を追記する。</summary>
     /// <param name="builder">追記先。</param>
     /// <param name="diagnostics">出力した診断。</param>
     /// <param name="analyzedFileCount">解析したファイル数。</param>
@@ -257,9 +230,7 @@ internal sealed class TextDiagnosticReporter
         _ => "36",                          // シアン
     };
 
-    /// <summary>
-    /// 色付けが有効な場合のみ、文字列を ANSI エスケープシーケンスで囲む。
-    /// </summary>
+    /// <summary>色付けが有効な場合のみ、文字列を ANSI エスケープシーケンスで囲む。</summary>
     /// <param name="text">対象の文字列。</param>
     /// <param name="colorCode">ANSI 色コード。</param>
     /// <returns>色付けした文字列、または元の文字列。</returns>
@@ -267,9 +238,6 @@ internal sealed class TextDiagnosticReporter
         => _useColor ? $"{Escape}[{colorCode}m{text}{Escape}[0m" : text;
 
     /// <summary>ANSI エスケープシーケンスの開始文字。</summary>
-    /// <remarks>
-    /// ソース中に生の ESC バイトを置くとエディタや差分ツールで壊れやすいため、
-    /// 定数として明示的に定義する。
-    /// </remarks>
+    /// <remarks>ソース中に生の ESC バイトを置くとエディタや差分ツールで壊れやすいため、定数として明示的に定義する。</remarks>
     private static readonly string Escape = ((char)0x1B).ToString();
 }

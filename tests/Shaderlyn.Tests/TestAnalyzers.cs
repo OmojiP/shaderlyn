@@ -39,10 +39,7 @@ internal sealed class ExpressionAnalyzer : DiagnosticAnalyzer
         => context.RegisterNodeAction<TestExpressionNode>(c => c.ReportDiagnostic(TestDescriptors.Expression));
 }
 
-/// <summary>
-/// ファイル単位の状態を使い、走査後にまとめて判定するアナライザ。
-/// 「どこからも参照されていない宣言」という集約型ルールの雛形。
-/// </summary>
+/// <summary>ファイル単位の状態を使い、走査後にまとめて判定するアナライザ。「どこからも参照されていない宣言」という集約型ルールの雛形。</summary>
 internal sealed class UnusedDeclarationAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [TestDescriptors.Unused];

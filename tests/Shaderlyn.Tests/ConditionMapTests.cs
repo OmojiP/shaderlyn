@@ -11,15 +11,8 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// ルールから出現条件をどう見るかの検証。
-/// </summary>
-/// <remarks>
-/// <b>ルールが実際に書く形で確かめる。</b>
-/// 索引を単体で突いても、ルールから素直に使えるかは分からない。
-/// ここでは「木を歩いて、条件を見て、報告するかを決める」という
-/// ルールと同じ順序で書く。
-/// </remarks>
+/// <summary>ルールから出現条件をどう見るかの検証。</summary>
+/// <remarks>ルールが実際に書く形で確かめる。索引を単体で突いても、ルールから素直に使えるかは分からない。ここでは「木を歩いて、条件を見て、報告するかを決める」というルールと同じ順序で書く。</remarks>
 public sealed class ConditionMapTests
 {
     private const string UrpCorePath =
@@ -65,12 +58,9 @@ public sealed class ConditionMapTests
     /// <summary>1 本の木にまとめた状態でブロックを解析する。</summary>
     /// <param name="body">HLSLPROGRAM の中身。</param>
     /// <param name="pragmas">足す <c>#pragma</c> 行。</param>
-    /// <param name="hoist">条件によって中身が変わるマクロを巻き上げるかどうか。</param>
+    /// <param name="hoist">1 本の木にまとめるか。まとめない場合は、構成ごとの木を比較する。</param>
     /// <returns>解析結果。</returns>
-    /// <remarks>
-    /// 既定の経路である。#ifdef の両方の分岐が 1 本の木に載り、
-    /// 条件は展開が残した範囲から引ける。
-    /// </remarks>
+    /// <remarks>既定の経路である。#ifdef の両方の分岐が 1 本の木に載り、条件は展開が残した範囲から引ける。</remarks>
     /// <param name="userFiles">取り込める利用者のファイル (URP の Core.hlsl のほか)。</param>
     private static ShaderCompilation CompileFolded(
         string body,
@@ -101,15 +91,13 @@ public sealed class ConditionMapTests
             IncludeResolver = new InMemoryIncludeResolver(
                 new Dictionary<string, string>(userFiles ?? [], StringComparer.Ordinal) { [UrpCorePath] = string.Empty }),
             IsUserInclude = path => userFiles?.ContainsKey(path) == true,
-            HoistConditionalMacros = hoist,
+            BothBranchSymbols = hoist ? null : [],
         };
 
         return UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), options);
     }
 
-    /// <summary>
-    /// ルールと同じ形で、宣言を歩いて条件を集める。
-    /// </summary>
+    /// <summary>ルールと同じ形で、宣言を歩いて条件を集める。</summary>
     /// <param name="compilation">対象のセマンティックモデル。</param>
     /// <returns>変数名とその出現条件。</returns>
     private static Dictionary<string, SymbolCondition> WalkDeclarations(ShaderCompilation compilation)
@@ -490,6 +478,90 @@ public sealed class ConditionMapTests
         Assert.Equal(normal.Negate(), found["_Neither"]);
     }
 
+    /// <summary>外側の分岐が内側の分岐だけを含む場合も、両方の条件が付く。</summary>
+    /// <remarks>外側と内側の範囲が同じトークンになる。</remarks>
+    [Fact]
+    public void 直下の条件だけを含む分岐でも条件が掛け合わされる()
+    {
+        ShaderCompilation compilation = CompileFolded(
+            """
+            #ifdef _NORMALMAP
+            #ifdef _DETAIL
+                float4 _Both;
+            #endif
+            #endif
+            """,
+            """
+            #pragma shader_feature_local _NORMALMAP
+                        #pragma shader_feature_local _DETAIL
+            """);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Assert.Equal(
+            SymbolCondition.Symbol("_NORMALMAP").And(SymbolCondition.Symbol("_DETAIL")),
+            WalkDeclarations(compilation)["_Both"]);
+    }
+
+    /// <summary><c>#elif</c> の条件は、前の分岐が外れた構成で決める。</summary>
+    /// <remarks><c>CALC</c> は <c>REQ</c> の分岐の中では必ず定義されているが、<c>#elif</c> に進む構成では定義されていない場合がある。</remarks>
+    [Fact]
+    public void elifの条件は前の分岐が外れた構成で決める()
+    {
+        ShaderCompilation compilation = CompileFolded(
+            """
+            #if defined(_NORMALMAP)
+            #define CALC
+            #if !defined(_DETAIL)
+            #define REQ
+            #endif
+            #endif
+            #if defined(REQ)
+                float4 _First;
+            #elif defined(CALC)
+                float4 _Second;
+            #else
+                float4 _Third;
+            #endif
+            """,
+            """
+            #pragma shader_feature_local _NORMALMAP
+                        #pragma shader_feature_local _DETAIL
+            """);
+
+        Assert.Empty(compilation.SymbolVariants);
+
+        Dictionary<string, SymbolCondition> found = WalkDeclarations(compilation);
+        SymbolCondition normal = SymbolCondition.Symbol("_NORMALMAP");
+        SymbolCondition detail = SymbolCondition.Symbol("_DETAIL");
+
+        Assert.Equal(normal.And(detail.Negate()), found["_First"]);
+        Assert.Equal(normal.And(detail), found["_Second"]);
+        Assert.Equal(normal.Negate(), found["_Third"]);
+    }
+
+    /// <summary>前の分岐がどの構成も覆う場合は、後ろの <c>#elif</c> を並べず、構成も追加しない。</summary>
+    [Fact]
+    public void どの構成も前の分岐を通る連なりのelifは並べない()
+    {
+        ShaderCompilation compilation = CompileFolded(
+            """
+            #if defined(_NORMALMAP)
+                float4 _First;
+            #elif !defined(_NORMALMAP)
+                float4 _Second;
+            #elif defined(_DETAIL)
+                float4 _Third;
+            #endif
+            """,
+            """
+            #pragma shader_feature_local _NORMALMAP
+                        #pragma shader_feature_local _DETAIL
+            """);
+
+        Assert.Empty(compilation.SymbolVariants);
+        Assert.Equal(["_First", "_Second"], WalkDeclarations(compilation).Keys.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void 関数の中の条件は関数全体には及ばない()
     {
@@ -608,10 +680,7 @@ public sealed class ConditionMapTests
     }
 
     /// <summary>同じ場所が構成によって別のコードになるシェーダー。</summary>
-    /// <remarks>
-    /// <c>VALUE</c> は位置も種類も同じまま、トークンだけが入れ替わる。
-    /// 位置と種類で対応を取るだけでは「同じノード」と見なしてしまう。
-    /// </remarks>
+    /// <remarks> <c>VALUE</c> は位置も種類も同じまま、トークンだけが入れ替わる。位置と種類で対応を取るだけでは「同じノード」と見なしてしまう。</remarks>
     private const string DifferentFormBody = """
         #ifdef _NORMALMAP
             #define VALUE float2(1, 1)
@@ -663,15 +732,13 @@ public sealed class ConditionMapTests
                 "複製した宣言の条件が決して成り立たないものになっている"));
     }
 
-    /// <summary>
-    /// 定義ごとに複製した文のそれぞれに、その定義の条件が付くことを検証する。
-    /// </summary>
+    /// <summary>定義ごとに複製した文のそれぞれに、その定義の条件が付くことを検証する。</summary>
     /// <param name="pragma">シンボルの宣言。</param>
     /// <param name="whenA"><c>float3</c> の複製に付く条件。</param>
     /// <param name="otherwise"><c>float4</c> の複製に付く条件。</param>
     /// <remarks>
     /// <para>
-    /// <b>和を取ると、どの複製も「常に」になる。</b>
+    /// 和を取ると、どの複製も「常に」になる。
     /// <c>_A || !_A</c> はどの構成でも成り立つので、<c>float3 d</c> がどの構成にもあることになり、
     /// <c>!_A</c> の構成で <c>d</c> の型を <c>float3</c> と取り違える。
     /// </para>
@@ -739,12 +806,13 @@ public sealed class ConditionMapTests
         // Unreal の GPUFastFourierTransform.usf の形。仮引数の配列の長さを、条件ごとに定義を変えたマクロで書く。
         // 複製はどれも元の位置が同じなので、宣言を位置で 1 つに寄せると、片方の条件の複製しか候補に残らなかった。
         // 残った複製の条件の構成でしか比べられず、別の構成の呼び出しを「長さが合わない」と報告していた (CF0405)。
+        // 接尾辞の無い整数のリテラル 1 つのマクロは、複製せずに条件ごとの定数として残す。接尾辞を付けて複製させる。
         ShaderCompilation compilation = CompileFolded(
             """
             #ifdef _A
-            #define RADIX 2
+            #define RADIX 2u
             #else
-            #define RADIX 4
+            #define RADIX 4u
             #endif
 
             void Shuffle(inout float2 L[2][RADIX]) { L[0][0] = L[1][0]; }
@@ -761,16 +829,16 @@ public sealed class ConditionMapTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        Assert.Equal(["[2][2] _A", "[2][4] !_A"], found);
+        Assert.Equal(["[2][2u] _A", "[2][4u] !_A"], found);
     }
 
     [Fact]
     public void 別のシンボルの分岐の中で複製した文にもそのシンボルの条件が残る()
     {
-        // _B の分岐の中で CTYPE を使うと、_B は構成ごとに展開する (構成で定義が変わるマクロを分岐の中で使っている)。
-        // 既定の木の #else 側の複製には、突き合わせから !_B が付く。
-        // 複製の中だからと突き合わせの結果を捨てると !_B が消え、_B の木の複製と同時にあることになる
-        // (CF0314「既に宣言されています」の誤報告)。
+        // _B の分岐の中で CTYPE を使っても、_B の分岐を並べ、その中の文を CTYPE の定義ごとに複製する。
+        // 複製には、囲む分岐の条件 (_B か !_B) が残らなければならない。
+        // 消えると、_B の側の複製と #else の側の複製が同時にあることになる (CF0314「既に宣言されています」の誤報告)。
+        // 以前は _B を構成ごとに展開しており、#else の側の複製の !_B は突き合わせから付いていた。
         ShaderCompilation compilation = CompileFolded(
             """
             #ifdef _A
@@ -801,44 +869,20 @@ public sealed class ConditionMapTests
                 .Where(d => d.Variables.Any(v => v.Name == "d")),
         ];
 
-        Assert.NotEmpty(otherwise);
+        Assert.Equal(4, otherwise.Length);
 
+        // 初期値が 0 の複製は #else の側 (!_B)、1 の複製は _B の側にある。
         Assert.All(
             otherwise,
-            declaration => Assert.False(
-                condition.IsPossible(condition.GetCondition(declaration).And(SymbolCondition.Symbol("_B"))),
-                condition.GetCondition(declaration).ToString()));
-    }
-
-    [Fact]
-    public void 巻き上げを諦めた箇所があればシンボルは構成ごとに展開し直す()
-    {
-        // 間に指令がある文は複製しない。その文の CTYPE は既定の構成の値でしか展開されない。
-        // ほかの使い方を補えていても、そのシンボルは構成ごとの展開がまだ要る。
-        ShaderCompilation compilation = CompileFolded(
-            """
-            #ifdef _A
-            #define CTYPE float3
-            #else
-            #define CTYPE float4
-            #endif
-
-            float4 Use()
+            declaration =>
             {
-                CTYPE d = 1.0;
-                CTYPE e = CTYPE(
-            #ifdef _B
-                    1, 2, 3, 4
-            #else
-                    0, 0, 0, 0
-            #endif
-                );
-                return d.x + e.x;
-            }
-            """,
-            "#pragma shader_feature_local _A\n#pragma shader_feature_local _B");
+                bool inB = declaration.DescendantTokens().Any(t => t.Text == "1");
+                SymbolCondition other = SymbolCondition.Symbol("_B", isDefined: !inB);
 
-        Assert.Contains(compilation.SymbolVariants, v => v.EnabledSymbols.Contains("_A"));
+                Assert.False(
+                    condition.IsPossible(condition.GetCondition(declaration).And(other)),
+                    condition.GetCondition(declaration).ToString());
+            });
     }
 
     [Fact]
@@ -871,6 +915,32 @@ public sealed class ConditionMapTests
             c => c.Node is VariableDeclarationSyntax);
 
         Assert.Equal("_NORMALMAP", inserted.Condition.ToString());
+    }
+
+    /// <summary>利用者が書いたヘッダの中でも、同じ場所が別の形になる文は両方を選択肢として残すことを検証する。</summary>
+    /// <remarks>
+    /// 以前は解析しているファイルの文・宣言だけを選択肢にしていた。パッケージをプロジェクトの Packages フォルダーに置いた HDRP では、
+    /// HDShadowAlgorithms.hlsl などの利用者のヘッダで、構成によって中身の変わる文の対応が取れなかった (CF0103)。
+    /// </remarks>
+    [Fact]
+    public void 利用者のヘッダの中でも同じ場所が別の形になる文は両方を選択肢として残す()
+    {
+        ShaderCompilation compilation = CompileFolded(
+            "#ifdef _NORMALMAP\n#endif\n#include \"Assets/Use.hlsl\"",
+            "#pragma shader_feature_local _NORMALMAP",
+            hoist: false,
+            userFiles: new() { ["Assets/Use.hlsl"] = DifferentFormBody });
+
+        ConditionMap condition = compilation.GetConditionMap();
+
+        Assert.True(condition.IsComplete);
+
+        VariableDeclarationSyntax baseline = compilation.Programs
+            .SelectMany(p => p.Tree.Root.DescendantNodesAndSelf())
+            .OfType<VariableDeclarationSyntax>()
+            .Single(d => d.Variables.Any(v => v.Name == "varying"));
+
+        Assert.Equal("!_NORMALMAP", condition.GetCondition(baseline).ToString());
     }
 
     [Fact]

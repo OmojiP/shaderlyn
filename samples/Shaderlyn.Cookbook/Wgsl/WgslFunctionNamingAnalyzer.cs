@@ -6,12 +6,10 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// WGSL の関数の名前が小文字と <c>_</c> だけ (<c>snake_case</c>) で書かれているかを検査する。
-/// </summary>
+/// <summary>WGSL の関数の名前が小文字と <c>_</c> だけ (<c>snake_case</c>) で書かれているかを検査する。</summary>
 /// <remarks>
 /// <para>
-/// <b>WGSL だけに当てる例である。</b> <see cref="Languages"/> を <see cref="ShaderLanguages.Wgsl"/> にすると、<c>.wgsl</c> だけが渡ってくる。
+/// WGSL だけに当てる例である。 <see cref="Languages"/> を <see cref="ShaderLanguages.Wgsl"/> にすると、<c>.wgsl</c> だけが渡ってくる。
 /// HLSL や GLSL では <c>camelCase</c> の名前が普通なので、言語を絞らないと誤検出になる。
 /// </para>
 /// <para>
@@ -41,7 +39,6 @@ public sealed class WgslFunctionNamingAnalyzer : ShaderRuleAnalyzer
     }
 
     /// <summary><c>shadeSurface</c> を <c>shade_surface</c> にする。</summary>
-    /// <param name="name">名前。</param>
     /// <returns>小文字と <c>_</c> の名前。</returns>
     private static string ToSnakeCase(string name)
     {

@@ -2,12 +2,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// ShaderLab のプロパティ型と HLSL の uniform の型が噛み合うかを判定する。
-/// </summary>
+/// <summary>ShaderLab のプロパティ型と HLSL の uniform の型が噛み合うかを判定する。</summary>
 /// <remarks>
 /// <para>
-/// <b>「合っている」ではなく「明らかに食い違っている」だけを判定する。</b>
+/// 「合っている」ではなく「明らかに食い違っている」だけを判定する。
 /// 戻り値が <see langword="false"/> になるのは、その組み合わせで
 /// マテリアルの値が正しく届かないことが確実な場合に限る。
 /// 判断がつかない組み合わせはすべて「食い違っていない」として扱う。
@@ -20,9 +18,7 @@ namespace Shaderlyn.Unity;
 /// </remarks>
 internal static class PropertyTypeCompatibility
 {
-    /// <summary>
-    /// プロパティの型と HLSL の型が明らかに食い違っていないかを判定する。
-    /// </summary>
+    /// <summary>プロパティの型と HLSL の型が明らかに食い違っていないかを判定する。</summary>
     /// <param name="propertyKind">ShaderLab 側のプロパティ型。</param>
     /// <param name="typeClass">HLSL 側の型の分類。</param>
     /// <returns>食い違いを断定できない場合は <see langword="true"/>。</returns>
@@ -68,15 +64,10 @@ internal static class PropertyTypeCompatibility
         };
     }
 
-    /// <summary>
-    /// プロパティの型に対して期待される HLSL の型を、診断メッセージ用の文字列で返す。
-    /// </summary>
+    /// <summary>プロパティの型に対して期待される HLSL の型を、診断メッセージ用の文字列で返す。</summary>
     /// <param name="propertyKind">ShaderLab 側のプロパティ型。</param>
     /// <returns>期待される型の例。</returns>
-    /// <remarks>
-    /// 「何が間違っているか」だけでなく「どう書けばよいか」を示すために使う。
-    /// 直し方の書かれていない指摘は、抑制されるか誤った直し方をされる。
-    /// </remarks>
+    /// <remarks>「何が間違っているか」だけでなく「どう書けばよいか」を示すために使う。直し方の書かれていない指摘は、抑制されるか誤った直し方をされる。</remarks>
     public static string DescribeExpectedType(ShaderPropertyKind propertyKind) => propertyKind switch
     {
         ShaderPropertyKind.Color or ShaderPropertyKind.Vector => "float4 / half4 などのベクトル型",

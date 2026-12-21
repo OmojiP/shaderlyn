@@ -8,25 +8,14 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// 微分する関数の戻り値に流れ込む、微分しない関数の呼び出し (E41022)。
-/// </summary>
+/// <summary>微分する関数の戻り値に流れ込む、微分しない関数の呼び出し (E41022)。</summary>
 internal sealed partial class SlangCustomDerivativeAnalyzer
 {
-    /// <summary>
-    /// 微分する関数 (<c>[ForwardDifferentiable]</c>・<c>[Differentiable]</c>) の中で、微分しない (か弱い微分の属性の) 利用者の関数を呼び、
-    /// その結果が戻り値に流れ込むものを報告する (slangc の E41022)。
-    /// </summary>
+    /// <summary>微分可能な関数の戻り値に、必要な微分を提供しない利用者定義関数の結果が流れる場合を報告する。</summary>
     /// <remarks>
-    /// slangc 2026.19 で確かめた条件。
-    /// <list type="bullet">
-    /// <item>結果が戻り値に流れ込む呼び出しだけが誤り。文として書いた呼び出し、使わない局所変数への代入、if の条件、out の仮引数への代入は通る</item>
-    /// <item>微分しない仮引数 (no_diff) でない仮引数への実引数がすべてリテラル (か、リテラルで初期化して代入し直さない局所変数) なら通る。static const の値や uniform は誤り</item>
-    /// <item><c>no_diff g(x)</c>・<c>no_diff(g(x))</c> と書けば通る</item>
-    /// <item>前向きの微分の属性の関数は、後ろ向きに微分する関数からは呼べない</item>
-    /// </list>
-    /// 見るのは、戻り値が微分する組み込みの型 (float・half・double とそのベクトル・行列) で、ジェネリックでない関数の外の関数だけである。
-    /// 自分で書いた微分 (<c>[ForwardDerivative]</c> など) と <c>[PrimalSubstitute]</c> のある関数は、その微分で満たすので見ない。組み込みの関数は見ない。
+    /// slangc 2026.19 の E41022 に基づく。
+    /// <c>no_diff</c>、微分対象の実引数がすべてリテラル相当の場合、カスタム微分や <c>PrimalSubstitute</c> がある場合は除く。
+    /// 対象は組み込みの微分可能な型を返す非ジェネリックのグローバル関数。
     /// </remarks>
     private static void CheckNonDifferentiableCalls(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax[] all, ImmutableArray<ShaderSyntaxToken> tokens, SyntaxTreeAnalysisContext context)
     {

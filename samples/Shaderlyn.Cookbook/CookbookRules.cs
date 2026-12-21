@@ -2,11 +2,9 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// docs/custom-rules/cookbook.md に載せているルールの実物。
-/// </summary>
+/// <summary>docs/custom-rules/cookbook.md に載せているルールの実物。</summary>
 /// <remarks>
-/// <b>手引きに載せたコードが動かないのは、書いていないのより悪い。</b>
+/// 手引きに載せたコードが動かないのは、書いていないのより悪い。
 /// 載せた形をここに置き、<c>CookbookTests</c> (tests/Shaderlyn.Tests) で動くことを確かめる。
 /// </remarks>
 internal static class CookbookRules

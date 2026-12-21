@@ -11,9 +11,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 型と修飾子のキーワードを、使える版・拡張・ステージ・場所で検査する (GL0001 / GL0002 / GL0101)。
-/// </summary>
+/// <summary>型と修飾子のキーワードを、使える版・拡張・ステージ・場所で検査する (GL0001 / GL0002 / GL0101)。</summary>
 /// <remarks>
 /// glslang が型と修飾子を読むときの検査 (glslang.y の type_specifier_nonarray と修飾子の規則) を、
 /// 宣言・仮引数・値の作成 (<c>uint(x)</c>)・修飾子だけの宣言 (<c>layout(…) in;</c>) の、型と修飾子のトークンに掛ける
@@ -699,9 +697,7 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 仮引数に書けない修飾子 (glslang の <c>paramCheckFix</c>)。補助・補間の修飾子、layout、invariant は書けない。
-    /// </summary>
+    /// <summary>仮引数に書けない修飾子 (glslang の <c>paramCheckFix</c>)。補助・補間の修飾子、layout、invariant は書けない。</summary>
     /// <param name="requirement">バージョンと拡張。</param>
     /// <param name="tokens">仮引数とその型の修飾子。</param>
     private static void CheckParameterQualifiers(GlslRequirements requirement, ImmutableArray<ShaderSyntaxToken> tokens)
@@ -724,9 +720,7 @@ internal sealed class GlslDeclarationRequirementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 関数の外の変数の記憶域を見る (glslang の <c>declareVariable</c> と <c>globalQualifierTypeCheck</c>)。
-    /// </summary>
+    /// <summary>関数の外の変数の記憶域を見る (glslang の <c>declareVariable</c> と <c>globalQualifierTypeCheck</c>)。</summary>
     /// <param name="requirement">バージョンと拡張。</param>
     /// <param name="variable">関数の外の変数の宣言。</param>
     /// <remarks>

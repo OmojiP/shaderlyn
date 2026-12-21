@@ -5,12 +5,10 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// このツールが報告しうるルールの一覧。
-/// </summary>
+/// <summary>このツールが報告しうるルールの一覧。</summary>
 /// <remarks>
 /// <para>
-/// <b>アナライザが申告するルールだけでは足りない。</b>
+/// アナライザが申告するルールだけでは足りない。
 /// 構文エラー (SL0001 / CF0001) やプリプロセッサのエラー (CF0002) は
 /// 解析基盤そのものが報告するもので、どのアナライザにも属さない。
 /// ツール自身の問題 (TOOL 系) も同様である。
@@ -24,9 +22,7 @@ namespace Shaderlyn.Cli;
 /// </remarks>
 internal static class RuleCatalog
 {
-    /// <summary>
-    /// アナライザに属さない、解析基盤が報告するルール。
-    /// </summary>
+    /// <summary>アナライザに属さない、解析基盤が報告するルール。</summary>
     private static ImmutableArray<DiagnosticDescriptor> FrameworkDescriptors { get; } =
     [
         ShaderLab.ShaderLabDescriptors.SyntaxError,
@@ -39,16 +35,14 @@ internal static class RuleCatalog
         CFamily.ShaderDescriptors.UnresolvedInclude,
     ];
 
-    /// <summary>
-    /// ツール自身の問題を表すルール。
-    /// </summary>
+    /// <summary>ツール自身の問題を表すルール。</summary>
     /// <remarks>
     /// <para>
     /// シェーダーコードの問題ではないため、<c>--list-rules</c> には出さない。
     /// SARIF には含める。出力に現れる ID が <c>rules</c> に無いのは不整合だからである。
     /// </para>
     /// <para>
-    /// <b>ドキュメントは「読んだ人が直せるもの」にだけ用意する。</b>
+    /// ドキュメントは「読んだ人が直せるもの」にだけ用意する。
     /// <c>TOOL0005</c> と <c>TOOL0006</c> はアナライザの実装の誤りであり、
     /// 読むのは自分でルールを書いた人である。直し方が書けるので用意する。
     /// </para>
@@ -62,15 +56,10 @@ internal static class RuleCatalog
         WellKnownDescriptors.MessageArgumentMismatch,
     ];
 
-    /// <summary>
-    /// シェーダーコードを対象とするルールをすべて返す。
-    /// </summary>
+    /// <summary>シェーダーコードを対象とするルールをすべて返す。</summary>
     /// <param name="analyzers">実行するアナライザ。</param>
     /// <returns>ルール ID 順に並べた定義。</returns>
-    /// <remarks>
-    /// <c>--list-rules</c> とルールのドキュメント検証が使う。
-    /// ツール自身の問題を表すルールは含まない。
-    /// </remarks>
+    /// <remarks> <c>--list-rules</c> とルールのドキュメント検証が使う。ツール自身の問題を表すルールは含まない。</remarks>
     public static ImmutableArray<DiagnosticDescriptor> GetShaderRules(
         ImmutableArray<DiagnosticAnalyzer> analyzers)
         =>
@@ -81,9 +70,7 @@ internal static class RuleCatalog
                 .OrderBy(d => d.Id, StringComparer.Ordinal)
         ];
 
-    /// <summary>
-    /// 出力に現れうるすべてのルールを返す。
-    /// </summary>
+    /// <summary>出力に現れうるすべてのルールを返す。</summary>
     /// <param name="analyzers">実行するアナライザ。</param>
     /// <returns>ルール ID 順に並べた定義。</returns>
     /// <remarks>SARIF の <c>rules</c> セクションが使う。</remarks>

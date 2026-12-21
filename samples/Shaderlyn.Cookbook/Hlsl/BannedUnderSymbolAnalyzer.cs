@@ -6,12 +6,10 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// あるシンボルが定義されている構成でのみ禁じられる関数を報告する。
-/// </summary>
+/// <summary>あるシンボルが定義されている構成でのみ禁じられる関数を報告する。</summary>
 /// <remarks>
 /// <para>
-/// <b>構成の条件の掛け方は API に任せる。</b>
+/// 構成の条件の掛け方は API に任せる。
 /// <see cref="NodeActionOptions.When"/> で、その構成に存在しうる呼び出しだけを受け取る。
 /// <c>#ifdef</c> の外の呼び出しも、その構成で実行されるので報告する。<c>#ifndef</c> の中の呼び出しは受け取らない。
 /// </para>

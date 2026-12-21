@@ -4,12 +4,10 @@ using System.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// NuGet で配るライブラリの公開 API を、記録した一覧 (PublicApi.txt) と照合する。
-/// </summary>
+/// <summary>NuGet で配るライブラリの公開 API を、記録した一覧 (PublicApi.txt) と照合する。</summary>
 /// <remarks>
 /// <para>
-/// <b>公開した型とメンバーは、利用者のコードが触れる約束になる。</b>
+/// 公開した型とメンバーは、利用者のコードが触れる約束になる。
 /// 型を 1 つ public にしただけでも、次からは消すのも変えるのも破壊的変更になる。
 /// レビューで差分の中の <c>public</c> に気づくのは難しいので、一覧の差分として見せる。
 /// </para>

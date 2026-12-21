@@ -5,16 +5,12 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Fixing;
 
-/// <summary>
-/// 適用すると決めた修正 1 つ。
-/// </summary>
+/// <summary>適用すると決めた修正 1 つ。</summary>
 /// <param name="RuleId">修正を添えたルールの ID。</param>
 /// <param name="Fix">修正。</param>
 internal readonly record struct PlannedFix(string RuleId, DiagnosticFix Fix);
 
-/// <summary>
-/// 1 つのファイルに適用する修正。
-/// </summary>
+/// <summary>1 つのファイルに適用する修正。</summary>
 /// <param name="FilePath">ファイルのフルパス。</param>
 /// <param name="SourceLength">解析したときのテキストの長さ。書き込む前に、ファイルが変わっていないかの確認に使う。</param>
 /// <param name="Fixes">適用する修正。置き換えはどれも重ならない。</param>
@@ -42,26 +38,11 @@ internal sealed record FileFixes(string FilePath, int SourceLength, ImmutableArr
     }
 }
 
-/// <summary>
-/// CLI の <c>--fix</c> / <c>--fix-dry-run</c> で適用する修正を決める。
-/// </summary>
+/// <summary>CLI の <c>--fix</c> / <c>--fix-dry-run</c> で適用する修正を決める。</summary>
 /// <remarks>
-/// <para>
-/// <b>確認せずにファイルを書き換えるので、書き手の意図が変わらない修正だけを選ぶ。</b>
-/// </para>
-/// <list type="bullet">
-/// <item>既定の候補 (<see cref="DiagnosticFix.IsPreferred"/>) がちょうど 1 つある修正を選ぶ。</item>
-/// <item>
-/// 既定の候補が無く、候補が 1 つだけの修正 (SL1003 の型の修正など) は、そのルールを <c>--fix-rule</c> で指定したときだけ選ぶ。
-/// 利用者がそのルールの修正を確認して頼んだものとして扱う。
-/// 候補が 2 つ以上ある修正は、どちらにするかを決められないので選ばない。
-/// </item>
-/// <item>解析の対象のファイルだけを書き換える。取り込んだヘッダ (パッケージや Unity 同梱のものを含む) は書き換えない。</item>
-/// <item>
-/// 同じ位置を書き換える修正が 2 つあれば、前のものだけを選ぶ。両方を当てると、どちらの意図とも違う文になる。
-/// 残った指摘は、修正を当てた後の解析で報告される。
-/// </item>
-/// </list>
+/// 既定の修正候補が一つなら採用する。
+/// 既定が存在しない単一候補は <c>--fix-rule</c> に明記されたルールに限る。
+/// 書き換えは解析の起点になったファイルだけに適用し、重複する編集は先の候補を採用する。
 /// </remarks>
 internal sealed class FixPlan
 {
@@ -88,9 +69,7 @@ internal sealed class FixPlan
     /// <summary>ほかの修正と同じ位置を書き換えるので、選ばなかった修正の数。</summary>
     public int ConflictingCount { get; }
 
-    /// <summary>
-    /// 指摘から、適用する修正を決める。
-    /// </summary>
+    /// <summary>指摘から、適用する修正を決める。</summary>
     /// <param name="diagnostics">指摘。ベースラインと抑制コメントで除いた後のもの。</param>
     /// <param name="targetFiles">解析の対象のファイル (フルパス)。</param>
     /// <param name="ruleIds"><c>--fix-rule</c> で指定したルール ID。空ならすべてのルール。</param>
@@ -197,13 +176,8 @@ internal sealed class FixPlan
         };
     }
 
-    /// <summary>
-    /// 2 つの置き換えが同じ位置を書き換えるか。
-    /// </summary>
-    /// <remarks>
-    /// 範囲が重なるものに加えて、同じ位置への差し込み 2 つと、置き換える範囲の内側への差し込みも重なるものとする。
-    /// どちらも当てる順で結果が変わる。
-    /// </remarks>
+    /// <summary>2 つの置き換えが同じ位置を書き換えるか。</summary>
+    /// <remarks>範囲が重なるものに加えて、同じ位置への差し込み 2 つと、置き換える範囲の内側への差し込みも重なるものとする。どちらも当てる順で結果が変わる。</remarks>
     private static bool Conflicts(TextReplacement left, TextReplacement right)
     {
         if (left.Span.Start == right.Span.Start)

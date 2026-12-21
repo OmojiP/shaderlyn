@@ -2,11 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace Shaderlyn.Cli.Caching;
 
-/// <summary>
-/// キャッシュに記録するルール定義。
-/// </summary>
+/// <summary>キャッシュに記録するルール定義。</summary>
 /// <remarks>
-/// <b>ルール定義もキャッシュへ書き出す。</b>
+/// ルール定義もキャッシュへ書き出す。
 /// 復元した診断を SARIF などへ出力するには、表題・分類・詳細ページの URL が要る。
 /// 実行時のルール一覧から引き直す手もあるが、
 /// 設定ファイルで定義された利用者のルールは一覧に現れないため、
@@ -39,11 +37,9 @@ internal sealed class CachedRule
     public string? HelpLinkUri { get; set; }
 }
 
-/// <summary>
-/// キャッシュに記録する指摘 1 件。
-/// </summary>
+/// <summary>キャッシュに記録する指摘 1 件。</summary>
 /// <remarks>
-/// <b>メッセージは組み立て終わった文字列で持つ。</b>
+/// メッセージは組み立て終わった文字列で持つ。
 /// 書式と引数のまま持つと、引数の型 (数値・列挙・独自の型) を
 /// JSON へ往復させる必要があり、書式指定子の解釈がずれた瞬間に
 /// 「キャッシュしたときだけ文面が違う」という最悪の症状になる。
@@ -54,10 +50,7 @@ internal sealed class CachedDiagnostic
     [JsonPropertyName("rule")]
     public int Rule { get; set; }
 
-    /// <summary>
-    /// 指摘箇所があるファイルの、<see cref="AnalysisCacheDocument.Sources"/> の添字。
-    /// 解析したファイル自身なら -1。
-    /// </summary>
+    /// <summary>指摘箇所があるファイルの、<see cref="AnalysisCacheDocument.Sources"/> の添字。解析したファイル自身なら -1。</summary>
     /// <remarks>
     /// 利用者が書いて取り込んだヘッダの指摘は、そのヘッダを指す。
     /// ヘッダは取り込むファイル一式 (<see cref="CachedFile.Includes"/>) に入っており、内容の一致はそちらで確かめる。
@@ -158,9 +151,7 @@ internal sealed class CachedRouteStep
     public int Length { get; set; }
 }
 
-/// <summary>
-/// 取り込んだファイル 1 つと、記録した時点でのその内容のハッシュ。
-/// </summary>
+/// <summary>取り込んだファイル 1 つと、記録した時点でのその内容のハッシュ。</summary>
 /// <remarks>
 /// パスは <see cref="AnalysisCacheDocument.Sources"/> の添字で持つ。
 /// 中規模プロジェクトでは同じヘッダ群を数百のシェーダーが取り込むため、
@@ -177,9 +168,7 @@ internal sealed class CachedInclude
     public string Hash { get; set; } = string.Empty;
 }
 
-/// <summary>
-/// 1 ファイル分の解析結果。
-/// </summary>
+/// <summary>1 ファイル分の解析結果。</summary>
 internal sealed class CachedFile
 {
     /// <summary><see cref="AnalysisCacheDocument.Sources"/> の添字。</summary>
@@ -190,11 +179,9 @@ internal sealed class CachedFile
     [JsonPropertyName("h")]
     public string Hash { get; set; } = string.Empty;
 
-    /// <summary>
-    /// 解析中に解決した (あるいは解決できなかった) 取り込み先。
-    /// </summary>
+    /// <summary>解析中に解決した (あるいは解決できなかった) 取り込み先。</summary>
     /// <remarks>
-    /// <b>これがキャッシュの要点である。</b>
+    /// これがキャッシュの要点である。
     /// ヘッダを 1 つ修正したら、それを取り込むシェーダーはすべて解析し直さなければならない。
     /// 解決できなかったパスも記録する。あとからファイルが増えれば結果が変わるためである。
     /// </remarks>
@@ -206,22 +193,15 @@ internal sealed class CachedFile
     public List<CachedDiagnostic> Diagnostics { get; set; } = [];
 }
 
-/// <summary>
-/// キャッシュファイルの内容。
-/// </summary>
+/// <summary>キャッシュファイルの内容。</summary>
 internal sealed class AnalysisCacheDocument
 {
     /// <summary>キャッシュの書式のバージョン。</summary>
     [JsonPropertyName("version")]
     public int Version { get; set; } = AnalysisCache.SupportedVersion;
 
-    /// <summary>
-    /// 解析ツールと設定を表す鍵。
-    /// </summary>
-    /// <remarks>
-    /// 一致しない場合、記録されている結果は<b>すべて捨てる</b>。
-    /// 設定やルールが変わったのに古い結果を出すのが、この仕組みの最悪の壊れ方である。
-    /// </remarks>
+    /// <summary>解析ツールと設定を表す鍵。</summary>
+    /// <remarks>一致しない場合、記録されている結果はすべて捨てる。設定やルールが変わったのに古い結果を出すのが、この仕組みの最悪の壊れ方である。</remarks>
     [JsonPropertyName("key")]
     public string Key { get; set; } = string.Empty;
 
@@ -238,12 +218,7 @@ internal sealed class AnalysisCacheDocument
     public List<CachedFile> Files { get; set; } = [];
 }
 
-/// <summary>
-/// キャッシュの入出力に使う JSON の型情報。
-/// </summary>
-/// <remarks>
-/// Native AOT ではリフレクションによる直列化が使えないため、
-/// ソース生成された型情報を使う。
-/// </remarks>
+/// <summary>キャッシュの入出力に使う JSON の型情報。</summary>
+/// <remarks> Native AOT ではリフレクションによる直列化が使えないため、ソース生成された型情報を使う。</remarks>
 [JsonSerializable(typeof(AnalysisCacheDocument))]
 internal sealed partial class AnalysisCacheJsonContext : JsonSerializerContext;

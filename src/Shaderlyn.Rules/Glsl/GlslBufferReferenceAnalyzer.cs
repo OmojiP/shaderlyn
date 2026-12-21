@@ -9,17 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// バッファの参照 (<c>layout(buffer_reference) buffer T { … };</c> の型 <c>T</c>) の演算と修飾子を検査する (GL0301 / GL0101)。
-/// glslang 16.6.0 の ParseHelper.cpp と Intermediate.cpp の参照の型の検査を移したもの。
-/// </summary>
+/// <summary>GLSL のバッファ参照に対する演算と修飾子を検査する。</summary>
 /// <remarks>
-/// <para>
-/// 参照の型には <c>==</c> と <c>!=</c> を使えない。足し引き (<c>GL_EXT_buffer_reference2</c>) は、参照と整数の <c>+</c>、参照から整数の <c>-</c>、
-/// 整数と参照の <c>+</c>、<c>+=</c> と <c>-=</c> の整数、参照どうしの <c>-</c> (差) だけで、参照どうしの <c>+</c> と <c>+=</c> / <c>-=</c>、整数から参照を引くものは書けない。
-/// 大きさの決まっていない配列を含むブロックの参照は足し引きできない。
-/// </para>
-/// <para>参照の型の変数には <c>const</c> を書けない。</para>
+/// glslang 16.6.0 の ParseHelper.cpp と Intermediate.cpp に基づく。
+/// <c>GL_EXT_buffer_reference2</c> の参照同士の演算は差だけ。
+/// サイズ未確定の配列を含むブロックの参照は算術に使用できない。
 /// </remarks>
 internal sealed class GlslBufferReferenceAnalyzer : SemanticRuleAnalyzer
 {

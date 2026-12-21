@@ -10,38 +10,26 @@ import {
 
 let client: LanguageClient | undefined;
 
-/** 定義済みにしたシンボルを覚えておく workspaceState の鍵の接頭辞。後ろにスクリプトの URI が付く。 */
+/** workspaceState で、定義済みシンボルをスクリプトの URI ごとに保存するキーの接頭辞。 */
 const DefinedSymbolsKeyPrefix = "shaderlyn.definedSymbols:";
 
-/** サーバが送ってくる、条件が外れて効いていない範囲。行は 0 始まりで、終わりの行は含まない。 */
+/** 非活性領域の行範囲。開始は 0 始まりで、終端は含まない。 */
 interface InactiveRegionsParams {
   uri: string;
   regions: { start: { line: number }; end: { line: number } }[];
 }
 
-/**
- * 効いていない範囲を、すべての構成を合わせて出すか、選んだ構成で出すか。
- *
- * 選んだ構成では、選ばなかったシンボルを無効として扱う。
- */
+/** 選択した構成では、選択されていないシンボルを無効として表示する。 */
 type SymbolDisplay = "allConfigurations" | "selectedConfiguration";
 
-/** サーバが返す、選べるシンボルと今の表示の仕方。 */
 interface ConditionSymbolsResponse {
   display?: SymbolDisplay;
   symbols: ConditionSymbol[];
-  /** 同時には有効にならない組ごとの「どれか 1 つが必ず有効か」。番号はシンボルの `groups` と同じ。古いサーバは返さない。 */
+  /** 排他グループごとの必須選択。ID はシンボルの groups と共通で、旧サーバーは返さない。 */
   groups?: { id: number; requiresOne: boolean }[];
 }
 
-/**
- * 選べる条件のシンボル 1 つ。
- *
- * `group` は同じ `#pragma` の行で宣言されたものをまとめる番号で、
- * 同じ行のシンボルは**同時には有効にならない**。
- * `requiresOne` が立っている行は、どれか 1 つが**必ず有効**になる
- * (`#pragma multi_compile MODE_A MODE_B` のように `_` を書いていない行)。
- */
+/** 構成を選択するためのシンボル。組内では同時に 1 つだけ有効にできる。 */
 interface ConditionSymbol {
   name: string;
   defined: boolean;
@@ -53,34 +41,24 @@ interface ConditionSymbol {
   group?: number;
   /** 最初の組のどれか 1 つが必ず有効か。 */
   requiresOne?: boolean;
-  /**
-   * 属しているすべての組の番号。1 つのシンボルが複数の組に入ることがある
-   * (`at-most-one: [A, B]` と `at-most-one: [B, C]` の `B`)。古いサーバは返さない。
-   */
+  /** 所属するすべての排他グループの ID。旧サーバーは group だけを返す。 */
   groups?: number[];
   /** 値を持つシンボルの名前 (`QUALITY`)。`name` は値ごとの名前 (`QUALITY==2`) になる。 */
   variable?: string;
-  /** 値を持つシンボルの値。 */
   value?: number;
 }
 
-/** 宣言されたシンボルかどうか。古いサーバの `declaredByPragma` も読む。 */
 function isDeclared(symbol: ConditionSymbol): boolean {
   return (symbol.declared ?? symbol.declaredByPragma) === true;
 }
 
-/**
- * 画面に出す名前。値を持つシンボルは `QUALITY = 2` と見せる。
- *
- * サーバへ送るのは `name` (`QUALITY==2`) のほうである。
- */
+// 表示用の表記と、サーバーに送る識別子 (QUALITY==2) は区別する。
 function labelOf(symbol: ConditionSymbol): string {
   return symbol.variable !== undefined && symbol.value !== undefined
     ? `${symbol.variable} = ${symbol.value}`
     : symbol.name;
 }
 
-/** workspaceState に覚えておく、ファイルごとの選択。 */
 interface SymbolSelection {
   symbols: string[];
   display: SymbolDisplay;
@@ -90,7 +68,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const server = resolveServerPath(context);
 
   if (server === undefined) {
-    // 起動できないことを表示する
     void vscode.window.showErrorMessage(
       "shaderlyn の言語サーバが見つかりません。" +
         "shaderlyn.serverPath に実行ファイルのパスを設定してください。",
@@ -107,29 +84,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     documentSelector: [
       { scheme: "file", language: "shaderlab" },
       { scheme: "file", pattern: "**/*.shader" },
-      // HLSL だけを編集することも多い。どの言語として開かれるかは入れている拡張で変わる
-      // (組み込みの hlsl、Unity 向け拡張の UnityShader など) ので、言語ではなく拡張子で選ぶ。
-      // サーバが HLSL 単体として読む拡張子 (ShaderSourceKinds) と揃えること。
-      // .hlsli は汎用の HLSL (environment: hlsl)、.usf / .ush は Unreal (environment: unreal) のもの。
+      // HLSL の言語 ID は導入した拡張に依存するため、サーバーの ShaderSourceKinds と同じ拡張子で選ぶ。
       { scheme: "file", pattern: "**/*.{hlsl,hlsli,cginc,hlslinc,compute,usf,ush}" },
-      // GLSL (サーバの GlslAnalysisEnvironment.Extensions と揃えること。tests の EditorExtensionListTests が確かめる)。
-      // .mesh は Unity のメッシュのアセットと同じ拡張子なので選ばない。
+      // .mesh は Unity のメッシュアセットにも使用されるため除外する。
       { scheme: "file", pattern: "**/*.{vert,frag,comp,geom,tesc,tese,task,rgen,rint,rahit,rchit,rmiss,rcall,glsl}" },
-      // Godot のシェーダー (サーバの GodotAnalysisEnvironment.Extensions と揃えること)。
       { scheme: "file", pattern: "**/*.{gdshader,gdshaderinc}" },
-      // Slang (サーバの SlangAnalysisEnvironment.Extensions と揃えること)。
       { scheme: "file", pattern: "**/*.slang" },
-      // WGSL (サーバの WgslAnalysisEnvironment.Extensions と揃えること)。
       { scheme: "file", pattern: "**/*.wgsl" },
     ],
     synchronize: {
-      // 設定を書き換えたらサーバへ伝える。
-      // キーを 1 文字打ち間違えただけで検査が効かないまま運用されるのを避けるため、
-      // 設定ファイルの変更は取りこぼさない。
       fileEvents: vscode.workspace.createFileSystemWatcher("**/.shaderlyn.yaml"),
     },
-    // 効いていない範囲はこの拡張が表示できる。
-    // 表示しないクライアントのために、サーバは申告があったときだけ求める (保存のたびにセマンティックモデルを組むため)。
+    // 非活性領域を表示するクライアントだけが、サーバーにセマンティックモデルの構築を要求する。
     initializationOptions: { inactiveRegions: true },
     outputChannelName: "Shaderlyn",
   };
@@ -157,12 +123,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   await restoreDefinedSymbols(context);
 }
 
-/**
- * 条件が外れて効いていない範囲を薄く表示する。
- *
- * `#ifdef` の中が効いているかどうかは、シンボルの定義を追わなければ分からない。
- * 効いていないコードを修正しても何も変わらないので、見ただけで区別できるようにする。
- */
+/** 非活性領域に薄い表示を適用する。 */
 class InactiveRegionDecorator implements vscode.Disposable {
   /** URI ごとの、最後に受け取った範囲。エディタを開き直したときに付け直すために持つ。 */
   private readonly regions = new Map<string, vscode.Range[]>();
@@ -223,12 +184,7 @@ class InactiveRegionDecorator implements vscode.Disposable {
   }
 }
 
-/**
- * 解析の中身をタブで開く。
- *
- * 指摘の理由が分からないとき、原因が構文解析なのかマクロ展開なのか
- * 型判定なのかを切り分ける手段が無いと、再現環境を作るところから始めることになる。
- */
+/** 構文解析・マクロ展開・型判定の結果をタブで表示する。 */
 async function showInspector(): Promise<void> {
   const editor = vscode.window.activeTextEditor;
 
@@ -250,23 +206,14 @@ async function showInspector(): Promise<void> {
     "shaderlyn.inspector",
     "解析の中身: " + editor.document.fileName.split(/[\\/]/).pop(),
     vscode.ViewColumn.Beside,
-    // 外部を一切参照しない 1 枚の HTML なので、要るのはスクリプトの実行だけである。
+    // 解析結果の HTML は外部リソースを参照しない。
     { enableScripts: true },
   );
 
   panel.webview.html = response.html;
 }
 
-/**
- * 条件のシンボルを選び、その状態で解析し直して表示する。
- *
- * 選べるものは 2 種類ある。
- *
- * - 定義されていないシンボル: HLSL の断片では、`#ifdef _FOO` の `_FOO` を取り込む側の .shader が定義するので、
- *   断片だけを開くとその分岐の中が一度も検査されない。選ぶと `#define 名前 1` と同じ扱いになる。
- * - このファイルが宣言したシンボル: 選ぶと、そのシンボルだけを有効にした構成で効いていない範囲を薄く表示する。
- *   シンボルの分岐はバリアントとして検査済みなので、指摘は変わらない。
- */
+// 未定義のシンボルを選ぶと定義して再解析する。宣言済みのシンボルは既に解析済みなので、非活性領域の表示だけを切り替える。
 async function selectConditionSymbols(context: vscode.ExtensionContext): Promise<void> {
   const editor = vscode.window.activeTextEditor;
 
@@ -296,8 +243,7 @@ async function selectConditionSymbols(context: vscode.ExtensionContext): Promise
   const others = response.symbols.filter(symbol => !isDeclared(symbol));
   const byLabel = new Map(response.symbols.map(symbol => [labelOf(symbol), symbol]));
 
-  // シンボルを 1 つも選ばないときに、すべての構成を合わせるか、シンボルをすべて外した構成にするかを決める項目。
-  // `multi_compile _ _FOO` の「_FOO を外した構成」を見る手段は、これを外して確定する以外に無い。
+  // 全構成の表示を外して空のまま確定すると、multi_compile の _ に対応する構成を選択できる。
   const allConfigurations: vscode.QuickPickItem = {
     label: "$(layers) すべての構成を合わせて表示",
     description: "シンボルを選ばないとき、シンボルで分かれる分岐を薄くしない",
@@ -332,7 +278,7 @@ async function selectConditionSymbols(context: vscode.ExtensionContext): Promise
     declared.length > 0 ? allConfigurations : undefined,
   );
 
-  // 取り消したときは何も変えない。何も選ばずに確定したときは「すべて外す」である。
+  // キャンセルと、選択をすべて解除して確定した場合を区別する。
   if (picked === undefined) {
     return;
   }
@@ -342,7 +288,6 @@ async function selectConditionSymbols(context: vscode.ExtensionContext): Promise
     .map(item => byLabel.get(item.label)?.name ?? item.label);
   const declaredNames = new Set(declared.map(symbol => symbol.name));
 
-  // シンボルを選んだなら、その構成で表示する。選んでいなければ「すべての構成」の項目に従う。
   const display: SymbolDisplay =
     declared.length > 0 && (symbols.some(name => declaredNames.has(name)) || !picked.includes(allConfigurations))
       ? "selectedConfiguration"
@@ -355,12 +300,7 @@ async function selectConditionSymbols(context: vscode.ExtensionContext): Promise
   );
 }
 
-/**
- * 同じ `#pragma` の行で宣言されたことを、項目の説明に書く。
- *
- * 同じ行のシンボルは同時に有効にならないので、選ぶと他が外れる。
- * 説明が無いと、選んだ覚えのないものが外れたように見える。
- */
+// 排他グループの別の項目が外れる理由を、項目の説明に表示する。
 function describeGroup(symbol: ConditionSymbol): string | undefined {
   if (symbol.group === undefined) {
     return undefined;
@@ -379,9 +319,7 @@ function describeGroup(symbol: ConditionSymbol): string | undefined {
     : "同じ行では 1 つだけ有効にできます";
 }
 
-/**
- * シンボルが属している組の番号。古いサーバは `group` だけを返すので、それを 1 つの組として読む。
- */
+// 旧サーバーは group だけを返すため、単一のグループとして補う。
 function groupsOf(symbol: ConditionSymbol | undefined): number[] {
   if (symbol === undefined) {
     return [];
@@ -390,27 +328,16 @@ function groupsOf(symbol: ConditionSymbol | undefined): number[] {
   return symbol.groups ?? (symbol.group !== undefined ? [symbol.group] : []);
 }
 
-/**
- * 実在する構成だけを選べるようにして、シンボルを選ばせる。
- *
- * Unity の `#pragma multi_compile` は、同じ行に並べたシンボルのうち**1 つだけ**が有効な構成を作る。
- * `_` を書いていない行は、どれか 1 つが**必ず**有効になる。
- * 素の複数選択では、この 2 つをどちらも破れてしまい、
- * 実在しない構成を選べた。
- *
- * 解析の側は `_` の無い行に何も選ばれていなければ先頭のシンボルを有効にするので、
- * 「両方外した」つもりの表示と、実際に解析した構成が食い違っていた。
- */
+// 排他と必須選択を UI 側でも適用する。サーバーが補った構成と表示中の選択を一致させるため。
 function pickSymbols(
   items: vscode.QuickPickItem[],
   symbols: ConditionSymbol[],
   groupInfo: ConditionSymbolsResponse["groups"],
   allConfigurations: vscode.QuickPickItem | undefined,
 ): Promise<readonly vscode.QuickPickItem[] | undefined> {
-  // 項目は画面に出す名前で引く (値を持つシンボルは `QUALITY = 2`)。
   const byName = new Map(symbols.map(symbol => [labelOf(symbol), symbol]));
 
-  // 組ごとの「どれか 1 つが必ず有効か」。古いサーバは返さないので、そのときはシンボルの requiresOne から決める。
+  // 旧サーバーが組の情報を返さない場合は、シンボルの requiresOne を使用する。
   const requiresOne = new Map((groupInfo ?? []).map(group => [group.id, group.requiresOne]));
 
   const quickPick = vscode.window.createQuickPick();
@@ -419,12 +346,10 @@ function pickSymbols(
   quickPick.title = "条件のシンボルを選ぶ";
   quickPick.placeholder = "シンボルを選ぶと、その構成で無効な範囲を薄く表示します";
 
-  // 区切りは選べないので、最初の選択から外しておく。
   quickPick.selectedItems = items.filter(
     item => item.kind !== vscode.QuickPickItemKind.Separator && item.picked === true,
   );
 
-  // 直前の選択。同じ行で 2 つ目が選ばれたときに、どちらを残すかを決めるのに使う。
   let previous = new Set(quickPick.selectedItems);
 
   return new Promise(resolve => {
@@ -432,7 +357,7 @@ function pickSymbols(
       const repaired = repairSelection(selection, previous, items, byName, requiresOne, allConfigurations);
 
       if (repaired !== undefined) {
-        // 修正した結果もこの通知を呼ぶが、そのときは修正するところが無く `undefined` が返る。
+        // 選択の補正でも通知される。補正不要なら undefined を返して再通知を止める。
         previous = new Set(repaired);
         quickPick.selectedItems = repaired;
         return;
@@ -455,17 +380,8 @@ function pickSymbols(
   });
 }
 
-/**
- * 実在しない構成になっていれば、選択を修正したものを返す。
- *
- * 修正する必要が無ければ `undefined` を返す。
- *
- * - 同じ行で 2 つ以上選ばれたら、**今選んだもの**を残して他を外す
- * - どれか 1 つが必ず有効な行が空になったら、**直前に選ばれていたもの**へ戻す
- *
- * ただし、宣言されたシンボルを 1 つも選んでいない状態は「すべての構成を合わせて表示」であって、
- * 構成を 1 つに決めていない。この状態では「外せない行」も働かせない。
- */
+// 排他グループでは直前に選んだ項目を優先する。必須の組が空になった場合は以前の選択へ戻す。
+// 全構成を表示する場合は必須の組も空にできる。補正が不要な場合は undefined を返す。
 function repairSelection(
   selection: readonly vscode.QuickPickItem[],
   previous: Set<vscode.QuickPickItem>,
@@ -488,11 +404,7 @@ function repairSelection(
     }
   }
 
-  // 構成を 1 つに決めているか。決めていなければ、行を空のままにしておける。
-  //
-  // 「すべての構成を合わせて表示」を外したときも構成を 1 つに決めたことになる。
-  // ここを見ないと、それを外して行も空にした「シンボルが 1 つも無い構成」を選べてしまう。
-  // そんな構成は `_` の無い行には存在せず、解析は先頭のシンボルを補って別の構成を見ることになる。
+  // 全構成を表示しない場合、シンボルを選んでいなくても必須グループは空にできない。
   const choosingConfiguration =
     (allConfigurations !== undefined && !selected.has(allConfigurations)) ||
     [...groups.values()].some(members => members.some(item => selected.has(item)));
@@ -501,7 +413,6 @@ function repairSelection(
     const chosen = members.filter(item => selected.has(item));
 
     if (chosen.length > 1) {
-      // 今選んだものを残す。前から選ばれていたものが外れる。
       const added = chosen.find(item => !previous.has(item)) ?? chosen[chosen.length - 1];
 
       for (const item of chosen) {
@@ -518,8 +429,7 @@ function repairSelection(
       groupRequiresOne.get(group) ?? members.some(item => byName.get(item.label)?.requiresOne === true);
 
     if (choosingConfiguration && requiresOne && chosen.length === 0) {
-      // 外せない行である。直前に選ばれていたものへ戻す。無ければ先頭を選ぶ。
-      // 解析もこの行には先頭のシンボルを補うので、補ったものを画面にも出す。
+      // 前の選択が存在しない場合は、解析側と同じグループの先頭を選ぶ。
       const restored = members.find(item => previous.has(item)) ?? members[0];
       selected.add(restored);
       changed = true;
@@ -529,12 +439,7 @@ function repairSelection(
   return changed ? items.filter(item => selected.has(item)) : undefined;
 }
 
-/**
- * 前に選んだシンボルをサーバへ送り直す。
- *
- * サーバは選択を覚えているが、ウィンドウを再読み込みするとサーバごと起動し直して消える。
- * 選び直させないよう、エディタ側で覚えておいたものを起動のたびに送る。
- */
+// サーバーの再起動で消える選択を、エディタが保存した状態から復元する。
 async function restoreDefinedSymbols(context: vscode.ExtensionContext): Promise<void> {
   if (client === undefined) {
     return;
@@ -547,7 +452,7 @@ async function restoreDefinedSymbols(context: vscode.ExtensionContext): Promise<
 
     const saved = context.workspaceState.get<string[] | SymbolSelection>(key);
 
-    // 表示を切り替えられるようになる前は、シンボルの配列だけを覚えていた。
+    // 旧形式はシンボル配列だけを保存していた。
     const selection: SymbolSelection | undefined = Array.isArray(saved)
       ? { symbols: saved, display: "allConfigurations" }
       : saved;
@@ -567,12 +472,6 @@ export async function deactivate(): Promise<void> {
   client = undefined;
 }
 
-/**
- * 言語サーバの実行ファイルを決める。
- *
- * 設定で明示されていればそれを使い、無ければ拡張に同梱したものを探す。
- * 同梱は OS ごとに別のファイルになる。
- */
 function resolveServerPath(context: vscode.ExtensionContext): string | undefined {
   const configured = vscode.workspace
     .getConfiguration("shaderlyn")
@@ -584,8 +483,7 @@ function resolveServerPath(context: vscode.ExtensionContext): string | undefined
 
   const executable = process.platform === "win32" ? "shaderlyn-lsp.exe" : "shaderlyn-lsp";
 
-  // 配布物は OS ごとに分けて同梱する。
-  // 開発中は 1 つしか要らないので、直下に置いたものも見る。
+  // 配布物は OS 別。開発用に拡張の直下に置いた実行ファイルも参照する。
   const candidates = [
     path.join(context.extensionPath, "server", process.platform, executable),
     path.join(context.extensionPath, "server", executable),

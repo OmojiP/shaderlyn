@@ -688,7 +688,7 @@ foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.Enumera
 ```csharp
 List<StatementSyntax> statements = [.. body.DescendantNodesAndSelf().OfType<StatementSyntax>()];
 
-// 条件が不明なノードがある、シンボルが多すぎる (MaxConfigurationSymbols を超える) 場合は数えない
+// 条件が不明なノードがある場合は数えない
 if (!compilation.TryEnumerateConfigurations(statements, program, out var configurations) || configurations.IsEmpty)
 {
     return;
@@ -955,9 +955,9 @@ if (conditions.IsPossible(missing))
 | `Start`     | 範囲の先頭の、展開後のトークン列での位置                                              |
 | `Length`    | 範囲に含まれるトークンの数                                                            |
 | `Condition` | その範囲が存在する条件 (`SymbolCondition`)                                            |
-| `IsHoisted` | 条件で中身が変わるマクロを使用する文を、定義ごとに複製した範囲か (条件の巻き上げ)         |
+| `IsHoisted` | 構成によって形が変わる文や宣言を、構成ごとに複製した範囲か                             |
 
-`IsHoisted` が `true` の範囲は、同じ文を定義の数だけ並べたものです。
+`IsHoisted` が `true` の範囲は、同じ文を構成の数だけ並べたものです。
 
 ```hlsl
 #ifdef _A
@@ -969,12 +969,12 @@ if (conditions.IsPossible(missing))
 CTYPE d = 1.0;   // float3 d = 1.0; (_A) と float4 d = 1.0; (!_A) の 2 つの範囲になる
 ```
 
-**巻き上げた範囲は、ソース上の位置で見分けられません。**
+**複製した範囲は、ソース上の位置で見分けられません。**
 複製はどれも同じ位置 (`CTYPE d = 1.0;` の位置) を持つため、`Location` や `TextSpan` に変換すると `_A` の複製と `!_A` の複製が重なります。
 複製ごとにトークンは別のインスタンスなので、見分けるにはトークンそのもので比較してください。
 
 ノードがどの条件で存在するかを知りたいだけの場合は、この範囲を参照せずに `ConditionMap.GetCondition(node)` を使用してください。
-巻き上げた範囲の条件も、そこに含まれています。
+複製した範囲の条件も、そこに含まれています。
 
 ### `AnalyzerOptions`
 
@@ -997,7 +997,7 @@ CTYPE d = 1.0;   // float3 d = 1.0; (_A) と float4 d = 1.0; (!_A) の 2 つの�
 
 ### `IHlslEnvironment` / `IShaderEnvironment` (`Shaderlyn.Semantics.Environments`)
 
-エンジンの決まり (構成の軸、エントリポイント、定義済みマクロ、生成される取り込み) を解析に教えます。
+エンジンの決まり (構成を切り替えるシンボル、エントリポイント、定義済みマクロ、生成される取り込み) を解析に教えます。
 言語に依らないインターフェースは `IShaderEnvironment` にあり、HLSL を使用する環境は `IHlslEnvironment` (`IShaderEnvironment` に HLSL として解析することを追加したもの) を実装します。
 組み込みの実装は `UnityHlslEnvironment` (`Shaderlyn.Unity`) と `HlslEnvironment` (汎用の HLSL。Unreal は `UnrealOptions.CreateEnvironment` で作る) です。
 セマンティックモデルを作った環境は `compilation.Environment` で取得できます。
@@ -1008,7 +1008,7 @@ CTYPE d = 1.0;   // float3 d = 1.0; (_A) と float4 d = 1.0; (!_A) の 2 つの�
 | `Parse` | 単位のコードを環境の言語で解析する。`IHlslEnvironment` は HLSL として解析する (実装しなくてよい) |
 | `ReadDeclaredVariants` / `ReadVariants` | 構成の空間 (`VariantSpace`)。展開の前と後に読み取る |
 | `ReadEntryPoints` | エントリポイント (`ShaderEntryPoint`)。CF0301 が見る |
-| `LooksLikeVariantSymbol` | 宣言されていない名前を、構成の軸の宣言し忘れとして報告するか (CF0201) |
+| `LooksLikeVariantSymbol` | 宣言されていない名前を、構成を切り替えるシンボルの宣言し忘れとして報告するか (CF0201) |
 | `IsGeneratedInclude` | ビルドのときに生成される取り込みか (CF0021 にしない) |
 | `GetFunctionsDeclaredIn` | 解決できない取り込みが宣言しうる関数の名前。関数を宣言しない場合は空、不明な場合は `null` (既定)。CF0401 / CF0402 が見る |
 

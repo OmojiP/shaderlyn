@@ -125,9 +125,7 @@ internal static class GlslConversions
     private static bool IsEightBitFloat(string type)
         => type is "floate5m2_t" or "floate4m3_t" or "floate2m1_t" or "floate3m2_t" or "floate2m3_t" or "floatmxint8_t";
 
-    /// <summary>
-    /// 二項の演算子で、両辺の要素の型をそろえる先を求める (glslang の <c>getConversionDestinationType</c>)。
-    /// </summary>
+    /// <summary>二項の演算子で、両辺の要素の型をそろえる先を求める (glslang の <c>getConversionDestinationType</c>)。</summary>
     /// <param name="left">左の要素の型。</param>
     /// <param name="right">右の要素の型。</param>
     /// <param name="version">言語のバージョン。</param>

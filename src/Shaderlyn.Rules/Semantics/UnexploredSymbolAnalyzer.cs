@@ -9,30 +9,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 展開しきれなかったシンボルの経路があることを報告する (CF0102)。
-/// </summary>
+/// <summary>展開しきれなかったシンボルの経路があることを報告する (CF0102)。</summary>
 /// <remarks>
-/// <para>
-/// <b>「調べていない」ことを伝えないままにしてはならない。</b>
-/// シンボルは C# からも切り替えられるため、宣言された経路はどれもいつか通る。
-/// 上限を超えて展開しなかった経路のコードは、一度も読んでいない。
-/// そこに構文エラーがあっても、そこでしか使われないプロパティがあっても、何も出ない。
-/// </para>
-/// <para>
-/// 指摘が出ないことを「問題が無い」と受け取られるのは、
-/// 誤検出よりも発見が遅れ、結果として高くつく。
-/// </para>
-/// <para>
-/// <b>調べなかった条件の位置に、シンボルごとに出す。</b>
-/// ファイルの先頭に 1 件だけ出すと、どの <c>#ifdef</c> の中が読まれていないのかを
-/// 利用者が名前から探すことになる。条件の行に出せば、その場で抑制コメントも書ける。
-/// </para>
-/// <para>
-/// <b>組として同時に有効にする構成は、組ごとに出す。</b>
-/// 組の中のシンボルは 1 つずつなら調べていることがある。
-/// シンボルごとの指摘にすると、読んでいる分岐まで読んでいないように伝わる。
-/// </para>
+/// 展開上限により未解析となった条件を、対応する指令の位置に報告する。
+/// 同時に有効にする組は組単位で報告し、単独で解析済みのシンボルに未解析の印を付けない。
 /// </remarks>
 internal sealed class UnexploredSymbolAnalyzer : SemanticRuleAnalyzer
 {
@@ -62,8 +42,6 @@ internal sealed class UnexploredSymbolAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>1 つだけ有効にする構成を作らなかったシンボルを報告する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     private static void ReportSymbols(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         if (compilation.UnexploredSymbols.IsEmpty)
@@ -140,15 +118,13 @@ internal sealed class UnexploredSymbolAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>同時に有効にする構成を作らなかったシンボルの組を報告する。</summary>
-    /// <param name="context">解析コンテキスト。</param>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <remarks>
     /// <para>
     /// 位置は、その組でしか通らない分岐を始めた指令である。
     /// <c>#ifdef _A</c> の中の <c>#ifdef _B</c> なら、内側の <c>#ifdef</c> になる。
     /// </para>
     /// <para>
-    /// <b>取り込んだヘッダに書かれた条件は、ヘッダの位置を指さない。</b>
+    /// 取り込んだヘッダに書かれた条件は、ヘッダの位置を指さない。
     /// 指摘は解析しているファイルに出すものなので、条件がこのファイルの外にあるときは、
     /// シンボルごとの報告と同じようにファイルの先頭へ出す。
     /// </para>

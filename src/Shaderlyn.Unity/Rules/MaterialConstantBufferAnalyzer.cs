@@ -8,9 +8,7 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// テクスチャプロパティに対して Unity が自動的に用意する uniform を判別する。
-/// </summary>
+/// <summary>テクスチャプロパティに対して Unity が自動的に用意する uniform を判別する。</summary>
 /// <remarks>
 /// <para>
 /// <c>2D</c> のプロパティ <c>_BaseMap</c> を宣言すると、Unity は
@@ -19,7 +17,7 @@ namespace Shaderlyn.Unity.Rules;
 /// 「Properties に対応するものが無い」と指摘してはならない。
 /// </para>
 /// <para>
-/// <b>接尾辞だけで判定してはならない。</b>
+/// 接尾辞だけで判定してはならない。
 /// <c>_Foo_ST</c> という名前の uniform があっても、
 /// <c>_Foo</c> というテクスチャプロパティが実在しなければ自動生成されない。
 /// 対応するテクスチャプロパティの存在まで確かめる必要がある。
@@ -40,9 +38,7 @@ internal static class AutoProvidedUniforms
         "_HDR",
     ];
 
-    /// <summary>
-    /// uniform がテクスチャプロパティに付随して自動的に用意されるものかを判定する。
-    /// </summary>
+    /// <summary>uniform がテクスチャプロパティに付随して自動的に用意されるものかを判定する。</summary>
     /// <param name="uniformName">uniform の名前。</param>
     /// <param name="properties">シェーダーのプロパティ一覧。</param>
     /// <returns>自動的に用意されるものであれば <see langword="true"/>。</returns>
@@ -69,34 +65,18 @@ internal static class AutoProvidedUniforms
         return false;
     }
 
-    /// <summary>
-    /// Unity エンジンが値を与える組み込み uniform かを判定する。
-    /// </summary>
+    /// <summary>Unity エンジンが値を与える組み込み uniform かを判定する。</summary>
     /// <param name="uniformName">uniform の名前。</param>
     /// <returns>組み込み uniform であれば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// Unity の組み込み変数は <c>unity_</c> 接頭辞を使う規約になっている。
-    /// マテリアルではなくエンジンが値を与えるため、Properties への公開は不要である。
-    /// </remarks>
+    /// <remarks> Unity の組み込み変数は <c>unity_</c> 接頭辞を使う規約になっている。マテリアルではなくエンジンが値を与えるため、Properties への公開は不要である。</remarks>
     public static bool IsEngineProvided(string uniformName)
         => uniformName.StartsWith("unity_", StringComparison.Ordinal);
 }
 
-/// <summary>
-/// マテリアル定数バッファの uniform が Properties に公開されているかを検査する (SL1002)。
-/// </summary>
+/// <summary>マテリアル定数バッファの uniform が Properties に公開されているかを検査する (SL1002)。</summary>
 /// <remarks>
-/// <para>
-/// <b>検査対象をマテリアル用の定数バッファに限っている。</b>
-/// HLSL の大域変数一般を対象にすると、スクリプトから設定する大域 uniform
-/// (<c>_GlobalWindDirection</c> のようなもの) がすべて指摘され、誤検出の山になる。
-/// </para>
-/// <para>
-/// マテリアル用の定数バッファに置かれた値は、定義上「マテリアルごとの値」である。
-/// それが Properties に無いということは、インスペクタからは触れないということであり、
-/// 指摘する意味がある。とはいえスクリプトから設定する内部状態という正当な用途もあるため、
-/// 既定の重要度は情報にとどめている。
-/// </para>
+/// 検査をマテリアル用バッファに限定し、スクリプトで設定するグローバル uniform を除く。
+/// マテリアル用でもスクリプトから設定する内部状態は妥当なため、既定は情報。
 /// </remarks>
 internal sealed class MaterialConstantBufferAnalyzer : SemanticRuleAnalyzer
 {
@@ -107,7 +87,7 @@ internal sealed class MaterialConstantBufferAnalyzer : SemanticRuleAnalyzer
     /// <inheritdoc/>
     /// <remarks>
     /// <para>
-    /// <b>報告するのは、この <c>.shader</c> 自身が書いた宣言だけである。</b>
+    /// 報告するのは、この <c>.shader</c> 自身が書いた宣言だけである。
     /// 定数バッファを共有ヘッダで定義し、複数のシェーダーから取り込む構成は普通にある。
     /// その場合、バッファの中身はこのシェーダーの <c>Properties</c> とは関係が無い。
     /// ヘッダ側の宣言を指摘しても、そのヘッダを共有する他のシェーダーのために

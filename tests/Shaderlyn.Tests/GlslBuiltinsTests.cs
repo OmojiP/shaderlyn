@@ -10,13 +10,11 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// GLSL の組み込みの関数と変数の表 (<see cref="GlslBuiltins"/>) の検証。
-/// </summary>
+/// <summary>GLSL の組み込みの関数と変数の表 (<see cref="GlslBuiltins"/>) の検証。</summary>
 /// <remarks>
 /// <para>
 /// 表は glslang の <c>--dump-builtin-symbols</c> から作る (<c>tools/glsl/builtins.mjs</c>)。
-/// 環境変数 <c>SHADERLYN_GLSLANG</c> に glslang の実行ファイルを渡すと、表を作り直して、リポジトリの表と同じかを確かめる。
+/// 環境変数 <c>SHADERLYN_GLSLANG</c> に glslang の実行ファイルを渡すと、表を作り直して、リポジトリの表と同じかを確認する。
 /// </para>
 /// <para>
 /// 環境変数 <c>SHADERLYN_GLSL_CORPUS</c> にコーパスの置き場所を渡すと、コーパスの関数の呼び出しと <c>gl_</c> の名前がすべて解決することを確かめる。
@@ -26,9 +24,7 @@ public sealed class GlslBuiltinsTests(ITestOutputHelper output)
 {
     private readonly ITestOutputHelper _output = output;
 
-    /// <summary>
-    /// 関数の中の宣言の後に置いた <c>r</c> の初期化の式の型を求める。
-    /// </summary>
+    /// <summary>関数の中の宣言の後に置いた <c>r</c> の初期化の式の型を求める。</summary>
     private static string? TypeOf(string fileName, string declarations, string expression, string version = "#version 450")
     {
         string code = $$"""

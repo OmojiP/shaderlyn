@@ -8,20 +8,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 配列を作る式 (<c>float[3](a, b, c)</c>) を検査する (GL0319 / GL0001)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>handleConstructorCall</c> (「arrayed constructor」) と、
-/// <c>constructorError</c> の配列の検査 (「array constructor must have at least one argument」
-/// 「array constructor needs one argument per array element」) を移したもの。
-/// </summary>
+/// <summary>GLSL の配列コンストラクターの引数と利用条件を検査する (GL0319 / GL0001)。</summary>
 /// <remarks>
-/// <para>
-/// 配列を作る式は、ES でない 1.20 (か <c>GL_3DL_array_objects</c>) と ES の 3.00 から書ける (GL0001)。
-/// </para>
-/// <para>
-/// 実引数は 1 つ以上要る。大きさを書いた配列では、実引数の数が大きさと同じでなければならない (GL0319)。
-/// 大きさは 1 次元の整数のリテラルのときだけ見る。
-/// </para>
+/// glslang 16.6.0 の <c>handleConstructorCall</c> と <c>constructorError</c> に基づく。
+/// バージョン・拡張の要件はプロファイルで異なる。
+/// 実引数の数とサイズを照合するのは一次元の整数リテラル指定に限る。
 /// </remarks>
 internal sealed class GlslArrayConstructorAnalyzer : SemanticRuleAnalyzer
 {

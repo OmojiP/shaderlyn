@@ -9,19 +9,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 16 ビットより小さい浮動小数の型 (<c>bfloat16_t</c>、<c>floate5m2_t</c>、<c>floate4m3_t</c>、<c>floate2m1_t</c> などのマイクロスケーリングの型) の使い方を検査する
-/// (GL0403 / GL0303 / GL0302)。glslang 16.6.0 の ParseHelper.cpp のこれらの型の検査を移したもの。
-/// </summary>
+/// <summary>GLSL の <c>bfloat16_t</c> と低ビット幅の浮動小数点型の宣言・構築・変換を検査する。</summary>
 /// <remarks>
-/// <para>
-/// これらの型 (とそれを含む構造体) は入力と出力にできない。8 ビットより小さい型 (<c>floate2m1_t</c>・<c>floate3m2_t</c>・<c>floate2m3_t</c>) は、
-/// ブロックのメンバーと shared の変数にもできない。
-/// </para>
-/// <para>
-/// マイクロスケーリングの型の値の作成の実引数は、特殊化でない定数でなければならない。
-/// <c>bfloat16_t</c> と 8 ビットの浮動小数の型は、<c>bool</c> との間で値を作れない。
-/// </para>
+/// glslang 16.6.0 の ParseHelper.cpp に基づく。
+/// 型を含む構造体にも入出力の制限を適用する。
+/// マイクロスケーリング型の構築には特殊化定数以外の定数が必要。
 /// </remarks>
 internal sealed class GlslSmallFloatAnalyzer : SemanticRuleAnalyzer
 {

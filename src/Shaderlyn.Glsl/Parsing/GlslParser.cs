@@ -7,9 +7,7 @@ using Shaderlyn.Glsl.Syntax;
 
 namespace Shaderlyn.Glsl.Parsing;
 
-/// <summary>
-/// プリプロセス済みの GLSL トークン列を構文木へ組み立てるパーサ。
-/// </summary>
+/// <summary>プリプロセス済みの GLSL トークン列を構文木へ組み立てるパーサ。</summary>
 /// <remarks>
 /// C 系の言語に共通の構文解析器 (<see cref="ShaderParser"/>) を使い、ここでは GLSL の違いだけを答える。
 /// 組み込みの型と修飾子、<c>layout(...)</c>、インターフェースブロック、<c>precision</c> 文、修飾子だけの宣言である。
@@ -179,12 +177,6 @@ internal sealed class GlslParser : ShaderParser
             : lower is "u" or "ul" or "us" or "uls" or "l" or "s";
     }
 
-    /// <summary>そのトークン列が、文・宣言として過不足なく閉じているかを判定する。</summary>
-    /// <param name="tokens">判定するトークン列。</param>
-    /// <returns>閉じていれば <see langword="true"/>。</returns>
-    public static bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens)
-        => IsCompleteUnits(tokens, static t => new GlslParser(t));
-
     /// <inheritdoc/>
     protected override bool IsBuiltInTypeName(string name) => GlslKeywords.IsBuiltInType(name) && IsKeyword(name);
 
@@ -288,9 +280,7 @@ internal sealed class GlslParser : ShaderParser
         return null;
     }
 
-    /// <summary>
-    /// 今の位置から、修飾子 (1 語と <c>layout(...)</c>) の並びを読み進めずに数える。
-    /// </summary>
+    /// <summary>今の位置から、修飾子 (1 語と <c>layout(...)</c>) の並びを読み進めずに数える。</summary>
     /// <param name="hasBlockQualifier">インターフェースブロックを作る修飾子があったか。</param>
     /// <param name="modifierCount">修飾子の数。</param>
     /// <returns>修飾子の並びの直後のトークンの、今の位置からの距離。</returns>
@@ -361,7 +351,7 @@ internal sealed class GlslParser : ShaderParser
     /// <returns>読んだ宣言。</returns>
     /// <remarks>
     /// <para>
-    /// <b>インスタンスの名前があるブロック (<c>uniform UBO { mat4 m; } ubo;</c>) は、構造体の宣言として読む。</b>
+    /// インスタンスの名前があるブロック (<c>uniform UBO { mat4 m; } ubo;</c>) は、構造体の宣言として読む。
     /// 構造体とそれに続けて宣言した変数 (<c>struct UBO { mat4 m; } ubo;</c>) と同じく、<c>ubo.m</c> で使うからである。
     /// 最後の修飾子をキーワードに、それより前の修飾子を <see cref="StructDeclarationSyntax.Modifiers"/> に置く。
     /// </para>

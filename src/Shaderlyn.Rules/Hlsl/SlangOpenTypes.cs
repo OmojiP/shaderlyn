@@ -6,21 +6,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// Slang で、メンバーを書いた構造体の宣言だけからは決められない型 (メンバーの検査をしない型) を集める。
-/// </summary>
+/// <summary>Slang で、メンバーを書いた構造体の宣言だけからは決められない型 (メンバーの検査をしない型) を集める。</summary>
 /// <remarks>
-/// <para>
-/// Slang の型のメンバーは、構造体の宣言のほかに、<c>extension T { … }</c> と <c>property</c> / <c>__subscript</c> からも来る。
-/// 構文解析はそれらを読み飛ばしているので、それに当たる型のメンバーを「無い」とは言えない。
-/// </para>
-/// <list type="bullet">
-///   <item><description><c>extension</c> の対象の型。対象がジェネリックの仮引数 (<c>extension&lt;T : IFoo&gt; T</c>) なら、どの型にもメンバーが足されうるので、すべての型</description></item>
-///   <item><description>読み飛ばしたメンバー (<c>property</c>・<c>__subscript</c>・<c>associatedtype</c> など) を持つ構造体とインターフェイス</description></item>
-///   <item><description>基底がメンバーを決められない型である構造体。インターフェイス (か、構造体として見つからない型) の <c>extension</c> があれば、基底を持つ構造体すべて
-///   (2 つ目からの基底 <c>struct S : IA, IB</c> は構文木に残していないので、どの基底から足されるかを決められない)</description></item>
-/// </list>
-/// <para>取り込んだモジュールの宣言も見る (モジュールのトークンは木に入っている)。</para>
+/// <c>extension</c> や構文木に含まれない <c>property</c>・<c>__subscript</c> などからメンバーが追加されうる型を集める。
+/// 拡張対象が型パラメーターなら全型を含める。
+/// 基底の列を完全には保持しないため、基底の拡張から影響を受けうる派生型も含める。
 /// </remarks>
 internal sealed class SlangOpenTypes : IReadOnlySet<string>
 {

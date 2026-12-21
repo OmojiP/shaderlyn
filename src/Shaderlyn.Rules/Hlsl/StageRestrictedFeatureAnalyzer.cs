@@ -4,31 +4,17 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// エントリポイントから、そのステージで使用できない機能 (<c>discard</c>・<c>clip</c>・微分・LOD を指定しないサンプリング) に届くものを報告する
-/// (HLSL は HL0356、Slang は SG0365)。
-/// </summary>
+/// <summary>エントリポイントから直接または間接に使用される、ステージで禁止された破棄・微分・暗黙 LOD の命令を報告する。</summary>
 /// <remarks>
-/// <para>
-/// 誤りになる条件は、FXC・DXC 1.8・slangc 2026.19 にステージごとにコンパイルさせて決めた (2026-11-24)。コンパイラで条件が違うので、規則を分けている。
-/// </para>
-/// <list type="bullet">
-/// <item><c>discard</c> と <c>clip</c>: ピクセルシェーダー以外のどのステージでも誤り (FXC の X4532、DXC の「Opcode Discard not valid」、slangc の E36107・E36100)</item>
-/// <item>微分 (<c>ddx</c>・<c>ddy</c>・<c>fwidth</c> など): 頂点・ジオメトリ・ハル・ドメインのシェーダーで誤り。HLSL はコンピュートシェーダーでも FXC が誤りにする
-///   (DXC はシェーダーモデル 6.6 から使用できるので見ない)。slangc はレイトレーシングとメッシュのステージでは通す</item>
-/// <item>LOD を指定しないサンプリング (<c>Sample</c>・<c>SampleBias</c>・<c>SampleCmp</c>・<c>CalculateLevelOfDetail</c>、DX9 の <c>tex2D</c> など):
-///   HLSL だけ。条件は微分と同じ。slangc はどのステージでも通す (LOD を補う)</item>
-/// </list>
-/// <para>
-/// エントリポイントのステージは、<c>[shader("…")]</c> の属性と環境が読んだエントリポイントで決める (<see cref="SystemValueSemanticAnalyzer.EntryFunctions"/>)。
-/// エントリポイントと、そこから呼び出しをたどって届く関数の本体を見る。HLSL は使用した箇所に、Slang は slangc と同じくエントリポイントの名前に報告する。
-/// </para>
+/// 判定条件は FXC、DXC 1.8、slangc 2026.19 の実測に基づく。HLSL (HL0356) は使用箇所、Slang (SG0365) はエントリポイント名に報告する。
+/// FXC ではコンピュートシェーダーの微分と暗黙 LOD も対象になる。slangc は暗黙 LOD を補い、レイトレーシングとメッシュのステージでは微分も受理する。
 /// </remarks>
 internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 {
@@ -69,7 +55,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                IEnumerable<FunctionDeclarationSyntax> reached = [entry, .. compilation.EnumerateCallees(entry, program, int.MaxValue).Select(c => c.Function)];
+                SymbolCondition compiled = StageOf(stage) is { } known ? program.GetStageCondition(known) : SymbolCondition.Always;
+                (List<FunctionDeclarationSyntax> reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites) =
+                    ReachThroughTakenBranches(compilation, program, entry, compiled);
 
                 foreach (FunctionDeclarationSyntax function in reached)
                 {
@@ -94,8 +82,11 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
                     foreach (ShaderSyntaxNode node in function.Body.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
                     {
-                        if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program)) is not { } feature
-                            || !compilation.IsReportable(node))
+                        if (Classify(node, userFunctions, compilation.IsSlang, () => binder ??= compilation.GetExpressionTypeBinder(program), compilation.GetConditionMap()) is not { } feature
+                            || !compilation.IsReportable(node)
+                            // このステージのコンパイルに無いコード (#ifdef SHADER_STAGE_FRAGMENT の中など) は届かない。
+                            || (!compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(node, program).And(compiled)))
+                            || IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program)))
                         {
                             continue;
                         }
@@ -110,6 +101,265 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// <summary>エントリポイントから到達するすべての呼び出しで実行されない分岐かを判定する。</summary>
+    /// <param name="node">到達可能性を調べるノード。</param>
+    /// <param name="function">ノードを含む関数。</param>
+    /// <param name="callSites">エントリポイントから到達する呼び出しを関数ごとにまとめたもの。</param>
+    /// <param name="binder">必要時に作成する、構成ごとの定数値の評価器。</param>
+    /// <remarks>
+    /// FXC は定数の実引数により到達しない分岐を、ステージの制約に違反する命令の生成前に削除する。
+    /// <c>if</c> と三項演算子で、条件が書き換えられていない仮引数またはその否定であり、すべての呼び出しで定数または定数の既定値を使用する場合に判定する。
+    /// </remarks>
+    private static bool IsInBranchNotTaken(
+        ShaderSyntaxNode node,
+        FunctionDeclarationSyntax function,
+        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites,
+        Func<ExpressionTypeBinder> binder)
+    {
+        if (function.Body is not { } body)
+        {
+            return false;
+        }
+
+        SyntaxNode child = node;
+
+        while (!ReferenceEquals(child, body) && child.Parent is { } parent)
+        {
+            (ExpressionSyntax Condition, bool WhenTrue)? branch = parent switch
+            {
+                ConditionalExpressionSyntax conditional when ReferenceEquals(child, conditional.WhenTrue) => (conditional.Condition, true),
+                ConditionalExpressionSyntax conditional when ReferenceEquals(child, conditional.WhenFalse) => (conditional.Condition, false),
+                IfStatementSyntax statement when ReferenceEquals(child, statement.ThenStatement) => (statement.Condition, true),
+                IfStatementSyntax statement when ReferenceEquals(child, statement.ElseStatement) => (statement.Condition, false),
+                _ => null,
+            };
+
+            if (branch is { } found && IsNeverTaken(function, body, found.Condition, found.WhenTrue, callSites, binder))
+            {
+                return true;
+            }
+
+            child = parent;
+        }
+
+        return false;
+    }
+
+    /// <summary>仮引数を条件にした分岐の片側が、どの呼び出しでも通らないかを判定する (<see cref="IsInBranchNotTaken"/>)。</summary>
+    /// <param name="function">分岐を含む関数。</param>
+    /// <param name="body">その本体。</param>
+    /// <param name="condition">分岐の条件。</param>
+    /// <param name="whenTrue">条件が成り立つ側か。</param>
+    /// <param name="callSites">関数ごとの呼び出し。</param>
+    /// <param name="binder">リテラルの構成ごとの値を求める仕組み (必要になったときに作る)。</param>
+    /// <returns>どの呼び出しでも通らなければ <see langword="true"/>。</returns>
+    private static bool IsNeverTaken(
+        FunctionDeclarationSyntax function,
+        BlockStatementSyntax body,
+        ExpressionSyntax condition,
+        bool whenTrue,
+        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites,
+        Func<ExpressionTypeBinder> binder)
+    {
+        bool negated = false;
+        ExpressionSyntax operand = Unparenthesize(condition);
+
+        while (operand is PrefixUnaryExpressionSyntax { OperatorToken.Text: "!" } not)
+        {
+            negated = !negated;
+            operand = Unparenthesize(not.Operand);
+        }
+
+        if (operand is not IdentifierExpressionSyntax { Name: var name })
+        {
+            return false;
+        }
+
+        ParameterSyntax[] parameters = [.. function.ParameterList];
+        int index = Array.FindIndex(parameters, p => p.Name == name);
+
+        if (index < 0
+            || IsAssigned(body, name)
+            || !callSites.TryGetValue(function, out List<InvocationExpressionSyntax>? calls)
+            || calls.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (InvocationExpressionSyntax call in calls)
+        {
+            ExpressionSyntax? argument = call.ArgumentExpressions.ElementAtOrDefault(index) ?? parameters[index].DefaultValue;
+
+            // 条件の値がこの側を選ぶ呼び出しがあれば、通る。値を持つシンボルの値 (条件ごとの定数) は構成ごとに見て、
+            // どれかの構成でこの側を選べば通る (値ごとの木では、その値の木で通り、このルールは構成の条件を添えずに報告する)。
+            if (ConstantTruths(argument, call, binder) is not { IsEmpty: false } values || values.Any(value => (value != negated) == whenTrue))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>関数の本体で、その名前に代入しているかを判定する。</summary>
+    /// <param name="body">関数の本体。</param>
+    /// <param name="name">仮引数の名前。</param>
+    /// <returns>代入・増減していれば <see langword="true"/>。</returns>
+    private static bool IsAssigned(BlockStatementSyntax body, string name)
+    {
+        ShaderSyntaxToken? previous = null;
+        bool previousIsName = false;
+
+        foreach (ShaderSyntaxToken token in body.DescendantTokens())
+        {
+            if (previousIsName && token.Text is "=" or "+=" or "-=" or "*=" or "/=" or "%=" or "&=" or "|=" or "^=" or "<<=" or ">>=" or "++" or "--")
+            {
+                return true;
+            }
+
+            if (token.Text == name && previous?.Text is "++" or "--")
+            {
+                return true;
+            }
+
+            previousIsName = token.Kind == ShaderSyntaxKind.IdentifierToken && token.Text == name;
+            previous = token;
+        }
+
+        return false;
+    }
+
+    /// <summary>実引数が定数の真偽なら、構成ごとの真偽を返す。</summary>
+    /// <param name="argument">実引数 (省略した場合は既定値)。</param>
+    /// <param name="call">実引数を書いた呼び出し。整数のリテラルの、構成ごとの値を求める位置。</param>
+    /// <param name="binder">リテラルの構成ごとの値を求める仕組み。</param>
+    /// <returns><c>true</c>・<c>false</c>・整数のリテラルなら、構成ごとの真偽 (重複を除く)。それ以外は空。</returns>
+    /// <remarks>
+    /// <c>true</c>・<c>false</c> は識別子の式として解析される。
+    /// 整数のリテラルは、値を持つシンボルから展開した値 (条件ごとの定数) なら構成ごとに値が違う (<see cref="ExpressionTypeBinder.GetLiteralValues"/>)。
+    /// </remarks>
+    private static ImmutableArray<bool> ConstantTruths(ExpressionSyntax? argument, InvocationExpressionSyntax call, Func<ExpressionTypeBinder> binder)
+        => (argument is null ? null : Unparenthesize(argument)) switch
+        {
+            IdentifierExpressionSyntax { Name: "true" } => [true],
+            IdentifierExpressionSyntax { Name: "false" } => [false],
+            // 書き方は今までどおり、接尾辞の無い 10 進の整数に限る。値は構成ごとに求める。
+            LiteralExpressionSyntax literal
+                when long.TryParse(literal.Token.Text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _)
+                => [.. binder().GetLiteralValues(literal.Token, call).Select(c => c.Value != 0).Distinct()],
+            _ => [],
+        };
+
+    /// <summary>括弧を外した式を返す。</summary>
+    private static ExpressionSyntax Unparenthesize(ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        return expression;
+    }
+
+    /// <summary>エントリポイントから、どれかの呼び出しで通る分岐の中の呼び出しだけをたどって、届く関数とその呼び出しを求める。</summary>
+    /// <param name="compilation">コンパイル。</param>
+    /// <param name="program">木。</param>
+    /// <param name="entry">エントリポイント。</param>
+    /// <param name="compiled">エントリポイントのステージをコンパイルする構成の条件。この構成に無い呼び出しはたどらない。</param>
+    /// <returns>エントリポイントと、そこから届く関数 (たどった順)。呼ばれる関数ごとの、たどった呼び出し (多重定義が 1 つに決まらない呼び出しは、候補のすべてに入れる)。</returns>
+    /// <remarks>
+    /// <para>
+    /// 報告する箇所と、通らない分岐は、別の関数にあることが多い。
+    /// HDRP の <c>GetBlendMask</c> の通らない側が呼ぶ <c>SampleUVMapping</c> の中の SampleBias は、<c>SampleUVMapping</c> の中だけを見ても通らないと分からない。
+    /// 通らない分岐の中の呼び出し (<see cref="IsInBranchNotTaken"/>) はたどらない。
+    /// </para>
+    /// <para>
+    /// 呼び出しを外すと、呼ばれる関数の呼び出しが減り、別の分岐も通らなくなることがある。変わらなくなるまで、たどり直す。
+    /// 外すのは呼び出しだけなので、繰り返すたびに外す呼び出しは増えるだけで、必ず終わる。
+    /// </para>
+    /// </remarks>
+    private static (List<FunctionDeclarationSyntax> Reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CallSites) ReachThroughTakenBranches(
+        ShaderCompilation compilation,
+        AnalyzedProgram program,
+        FunctionDeclarationSyntax entry,
+        SymbolCondition compiled)
+    {
+        Dictionary<InvocationExpressionSyntax, IEnumerable<FunctionDeclarationSyntax>> resolved = new(ReferenceEqualityComparer.Instance);
+        HashSet<InvocationExpressionSyntax> notTaken = new(ReferenceEqualityComparer.Instance);
+        ExpressionTypeBinder? binder = null;
+
+        while (true)
+        {
+            List<FunctionDeclarationSyntax> reached = [entry];
+            HashSet<FunctionDeclarationSyntax> visited = new(ReferenceEqualityComparer.Instance) { entry };
+            Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> sites = new(ReferenceEqualityComparer.Instance);
+
+            for (int i = 0; i < reached.Count; i++)
+            {
+                if (reached[i].Body is not { } body)
+                {
+                    continue;
+                }
+
+                foreach (InvocationExpressionSyntax call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                {
+                    if (notTaken.Contains(call)
+                        || (!compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(call, program).And(compiled))))
+                    {
+                        continue;
+                    }
+
+                    if (!resolved.TryGetValue(call, out IEnumerable<FunctionDeclarationSyntax>? callees))
+                    {
+                        OverloadResolution resolution = compilation.ResolveCall(call, program);
+                        callees = resolution.Declaration is { } declaration ? [declaration] : [.. resolution.Candidates];
+                        resolved[call] = callees;
+                    }
+
+                    foreach (FunctionDeclarationSyntax callee in callees)
+                    {
+                        if (!sites.TryGetValue(callee, out List<InvocationExpressionSyntax>? list))
+                        {
+                            list = [];
+                            sites[callee] = list;
+                        }
+
+                        list.Add(call);
+
+                        if (visited.Add(callee))
+                        {
+                            reached.Add(callee);
+                        }
+                    }
+                }
+            }
+
+            bool changed = false;
+
+            foreach (FunctionDeclarationSyntax function in reached)
+            {
+                if (function.Body is not { } body)
+                {
+                    continue;
+                }
+
+                foreach (InvocationExpressionSyntax call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                {
+                    if (!notTaken.Contains(call) && resolved.ContainsKey(call) && IsInBranchNotTaken(call, function, sites, () => binder ??= compilation.GetExpressionTypeBinder(program)))
+                    {
+                        notTaken.Add(call);
+                        changed = true;
+                    }
+                }
+            }
+
+            if (!changed)
+            {
+                return (reached, sites);
             }
         }
     }
@@ -137,7 +387,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>ステージで制限される機能か。違えば <see langword="null"/>。</summary>
-    private static (Feature Kind, string Name)? Classify(SyntaxNode node, HashSet<string> userFunctions, bool slang, Func<ExpressionTypeBinder> binder)
+    private static (Feature Kind, string Name)? Classify(SyntaxNode node, HashSet<string> userFunctions, bool slang, Func<ExpressionTypeBinder> binder, ConditionMap conditions)
     {
         switch (node)
         {
@@ -159,14 +409,47 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
             case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access }
                 when !slang && ImplicitLodMethods.Contains(access.Name)
-                     && binder().GetEvaluatorFor(access.Target).Evaluate(access.Target) is { } receiver
-                     && receiver.StartsWith("Texture", StringComparison.Ordinal):
+                     && IsTexture(binder(), conditions, access):
                 return (Feature.ImplicitLod, access.Name);
 
             default:
                 return null;
         }
     }
+
+    /// <summary>メソッドを呼ぶ値がテクスチャーか。</summary>
+    /// <param name="binder">式の型を引く仕組み。</param>
+    /// <param name="conditions">出現条件の索引。</param>
+    /// <param name="access">メソッドを選ぶ <c>.</c> の式。</param>
+    /// <returns>テクスチャーなら <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 型が構成によって変わる値 (<c>#ifdef _A</c> で <c>Texture2D</c>、<c>#else</c> で <c>Texture2DArray</c> と宣言した変数) は、
+    /// 構成ごとに型を求め、どれかの構成でテクスチャーになれば使用しているものとする。
+    /// このルールは、条件の中の機能も構成の条件を添えずに報告するので、それと揃える。
+    /// </remarks>
+    private static bool IsTexture(ExpressionTypeBinder binder, ConditionMap conditions, MemberAccessExpressionSyntax access)
+    {
+        if (binder.GetEvaluatorFor(access.Target).Evaluate(access.Target) is { } receiver)
+        {
+            return receiver.StartsWith("Texture", StringComparison.Ordinal);
+        }
+
+        return binder.EnumerateAssumptions(access, access.Target, conditions)
+            .Any(assumption => binder.GetEvaluatorFor(access, assumption, conditions).Evaluate(access.Target) is { } type
+                               && type.StartsWith("Texture", StringComparison.Ordinal));
+    }
+
+    /// <summary>ステージの名前 (<see cref="Entries"/>) に当たるステージ。</summary>
+    private static HlslShaderStage? StageOf(string stage) => stage switch
+    {
+        "vertex" => HlslShaderStage.Vertex,
+        "pixel" => HlslShaderStage.Pixel,
+        "geometry" => HlslShaderStage.Geometry,
+        "hull" => HlslShaderStage.Hull,
+        "domain" => HlslShaderStage.Domain,
+        "raygeneration" or "intersection" or "anyhit" or "closesthit" or "miss" or "callable" => HlslShaderStage.Library,
+        _ => null,
+    };
 
     /// <summary>ステージの分かるエントリポイントと、ステージの名前 (<c>[shader("…")]</c> に書く名前。ピクセルシェーダーは pixel)。</summary>
     private static IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> Entries(AnalyzedProgram program, ImmutableArray<FunctionDeclarationSyntax> functions)

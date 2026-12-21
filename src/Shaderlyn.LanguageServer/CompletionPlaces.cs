@@ -49,16 +49,14 @@ internal enum CompletionPlace
     GodotUniformHint,
 }
 
-/// <summary>
-/// カーソルの位置が何を書く場所かを決める。
-/// </summary>
+/// <summary>カーソルの位置が何を書く場所かを決める。</summary>
 /// <remarks>
 /// <para>
-/// <b>指令の行は構文木に残らないので、展開前のトークン列から決める。</b>
+/// 指令の行は構文木に残らないので、展開前のトークン列から決める。
 /// 木だけを見ていると、<c>#</c> の後ろでも HLSL のコードの候補 (組み込み関数や型) を出してしまう。
 /// </para>
 /// <para>
-/// <b>分からない場所では何も出さない。</b>
+/// 分からない場所では何も出さない。
 /// 書けない名前を並べると、選んだ利用者がコンパイルの失敗で初めて気づくことになる。
 /// </para>
 /// </remarks>
@@ -116,9 +114,7 @@ internal static class CompletionPlaces
         return FindInDirective(line, offset);
     }
 
-    /// <summary>
-    /// Godot の、関数の外の宣言の中で何を書く場所かを決める (<c>render_mode</c> のモード、uniform のヒントなど)。
-    /// </summary>
+    /// <summary>Godot の、関数の外の宣言の中で何を書く場所かを決める (<c>render_mode</c> のモード、uniform のヒントなど)。</summary>
     /// <param name="tokens">展開前のトークン列。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>場所。宣言の中でなければ <see cref="CompletionPlace.Code"/>。</returns>
@@ -247,7 +243,6 @@ internal static class CompletionPlaces
     }
 
     /// <summary>名前として書きかけうるトークンかを判定する。</summary>
-    /// <param name="token">対象のトークン。</param>
     /// <returns>識別子かキーワードなら <see langword="true"/>。</returns>
     /// <remarks><c>#if</c> の <c>if</c> は、識別子ではなくキーワードとして字句解析される。</remarks>
     private static bool IsWord(ShaderSyntaxToken token)
@@ -257,9 +252,7 @@ internal static class CompletionPlaces
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>HLSL 単体のファイルか、<c>.shader</c> の HLSL のブロックの中なら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <c>.shader</c> の ShaderLab の部分 (<c>Properties</c> や <c>Tags</c>) で HLSL の候補を出しても、書ける場所ではない。
-    /// </remarks>
+    /// <remarks> <c>.shader</c> の ShaderLab の部分 (<c>Properties</c> や <c>Tags</c>) で HLSL の候補を出しても、書ける場所ではない。</remarks>
     private static bool IsInHlsl(ShaderCompilation compilation, int offset)
     {
         if (compilation.GetUnity() is not { IsStandaloneHlsl: false })

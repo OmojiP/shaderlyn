@@ -2,9 +2,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// WGSL に当てる C 系の共通のルールの検証 (WG2)。
-/// </summary>
+/// <summary>WGSL に当てる C 系の共通のルールの検証 (WG2)。</summary>
 /// <remarks>
 /// 通る例は naga 30 が誤りにしない書き方 (naga・wgpu の試験、webgpu-samples、Bevy にあるもの)。CLI に .wgsl を渡して、WGSL の環境で解析する。
 /// </remarks>

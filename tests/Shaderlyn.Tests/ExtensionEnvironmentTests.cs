@@ -7,9 +7,7 @@ using Shaderlyn.Testing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 拡張子ごとに、どの環境で解析するかの検証 (CLI のフォルダーの指定・ファイルの直接指定、言語サーバー、<see cref="ShaderRuleVerifier"/>)。
-/// </summary>
+/// <summary>拡張子ごとに、どの環境で解析するかの検証 (CLI のフォルダーの指定・ファイルの直接指定、言語サーバー、<see cref="ShaderRuleVerifier"/>)。</summary>
 /// <remarks>
 /// <para>
 /// 4 か所で別々に決めていると、同じファイルがテストと CLI とエディタで違う環境になる
@@ -83,10 +81,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
         { ".wgsl", Wgsl, Wgsl, Wgsl, Wgsl },
     };
 
-    /// <summary>
-    /// 環境を決めている場合の表。
-    /// 列は、書いた環境・拡張子・CLI でフォルダーを指定 (<see langword="null"/> は解析しない)・CLI でファイルを直接指定・エディタで開く。
-    /// </summary>
+    /// <summary>環境を決めている場合の表。列は、書いた環境・拡張子・CLI でフォルダーを指定 (<see langword="null"/> は解析しない)・CLI でファイルを直接指定・エディタで開く。</summary>
     public static TheoryData<string, string, string?, string, string> WithEnvironment => new()
     {
         { Unity, ".shader", Unity, Unity, Unity },
@@ -156,9 +151,7 @@ public sealed class ExtensionEnvironmentTests : IDisposable
         Assert.Equal(editor, AnalysisSettings.EnvironmentForOpenedFile(extension, collected, environmentChosen: true) ?? environment);
     }
 
-    /// <summary>
-    /// <see cref="ShaderRuleVerifier"/> は、CLI でファイルを直接指定したときと同じ環境で解析する。表に無い拡張子でも同じになる。
-    /// </summary>
+    /// <summary><see cref="ShaderRuleVerifier"/> は、CLI でファイルを直接指定したときと同じ環境で解析する。表に無い拡張子でも同じになる。</summary>
     [Theory]
     [InlineData(".txt")]
     [InlineData(".USF")]

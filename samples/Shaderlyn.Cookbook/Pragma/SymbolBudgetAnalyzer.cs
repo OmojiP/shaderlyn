@@ -7,14 +7,8 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// 1 つのコードブロックが宣言するシンボルの数を制限する。
-/// </summary>
-/// <remarks>
-/// <b>バリアントの数はシンボルの数の指数で増える。</b>
-/// 10 個宣言すれば最大 1,024 通りがコンパイルされる。
-/// ビルド時間とメモリを決めるのはここなので、上限はシンボルの数で決める。
-/// </remarks>
+/// <summary>1 つのコードブロックが宣言するシンボルの数を制限する。</summary>
+/// <remarks>バリアントの数はシンボルの数の指数で増える。10 個宣言すれば最大 1,024 通りがコンパイルされる。ビルド時間とメモリを決めるのはここなので、上限はシンボルの数で決める。</remarks>
 public sealed class SymbolBudgetAnalyzer(int maxSymbols) : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [CookbookRules.TooManySymbols];

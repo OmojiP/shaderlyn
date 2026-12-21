@@ -7,39 +7,11 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// GLSL のプリプロセッサの指令を検査する (GL0003)。glslang 16.6.0 の preprocessor/Pp.cpp の誤りを移したもの。
-/// </summary>
+/// <summary>GLSL の前処理指令と条件式を glslang 16.6.0 の規則に沿って検査する (GL0003)。</summary>
 /// <remarks>
-/// <para>
-/// ES では、<c>#if</c> / <c>#elif</c> の式に定義されていないマクロを書くと誤りである (<c>evalToToken</c> の
-/// 「undefined macro in expression not allowed in es profile」)。<c>&amp;&amp;</c> の左が 0、<c>||</c> の左が 0 でないときの右のように、
-/// 短絡で評価しない側は除く (<c>#if defined(A) &amp;&amp; A</c> は書ける)。
-/// 前処理が記録したもの (<see cref="PreprocessResult.UndefinedConditionIdentifiers"/>) を報告する。
-/// </para>
-/// <para>
-/// <c>#extension</c> の形 (<c>CPPextension</c> と Versions.cpp の <c>updateExtensionBehavior</c>) も見る。
-/// 名前・<c>:</c>・振る舞い (<c>require</c> / <c>enable</c> / <c>warn</c> / <c>disable</c>) の順に書き、後ろには何も書けない。
-/// <c>all</c> には <c>require</c> と <c>enable</c> を書けない。glslang が知らない拡張 (<see cref="GlslKnownExtensions"/> に存在しないもの) は <c>require</c> にできない。
-/// </para>
-/// <para>
-/// <c>GL_GOOGLE_include_directive</c> と <c>GL_ARB_shading_language_include</c> のどちらも有効でない位置の <c>#include</c> も誤りにする
-/// (Pp.cpp の <c>CPPinclude</c> の「required extension not requested」)。
-/// glslc (shaderc) は、ファイルの最初で <c>GL_GOOGLE_include_directive</c> を有効にする (<c>-E</c> の出力に <c>#extension</c> の行が入る)。
-/// そのため、設定ファイルの <c>glsl: compiler</c> が <c>glslang</c> のときだけ、拡張を書かない <c>#include</c> を誤りにする。
-/// <c>glslc</c> のときと指定が無いときは、<c>#extension</c> で無効にした (<c>disable</c>、<c>all : disable</c>) 後ろの <c>#include</c> だけを誤りにする (glslc も誤りにする)。
-/// </para>
-/// <para>
-/// 到達した <c>#error</c> も伝える (<c>CPPerror</c>)。GLSL には構成を選ぶエンジンが無く、到達すればコンパイルが止まる。
-/// HLSL と同じく情報として伝える CF0104 は、GLSL では構成によらないものを出さない (<see cref="ErrorConfigurationAnalyzer"/>)。
-/// </para>
-/// <para>
-/// <c>#define</c> と <c>#undef</c> の予約された名前 (ParseHelper.cpp の <c>reservedPpErrorCheck</c>) と、
-/// <c>#pragma optimize</c> / <c>#pragma debug</c> と、SPIR-V を作るときの <c>#pragma STDGL</c> の形 (<c>handlePragma</c>) も見る。
-/// </para>
-/// <para>
-/// <c>#version</c> は、ファイルの最初 (前にはコメントと空白だけ) に 1 つだけ書ける (Pp.cpp の <c>CPPversion</c> の「must occur first in shader」)。
-/// </para>
+/// GLSL ES の条件式では、短絡評価で省略されなかった未定義マクロを報告する。
+/// glslc は取り込み拡張を暗黙に有効化するため、拡張指定の欠落は glslang を選択した場合だけ報告する。
+/// 到達した <c>#error</c> は GLSL のコンパイルエラーとして報告する。
 /// </remarks>
 internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
 {
@@ -193,9 +165,7 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
     /// </summary>
     /// <param name="context">解析コンテキスト。</param>
     /// <param name="text">解析しているファイル。</param>
-    /// <remarks>
-    /// 前処理の指令の中のトークンも数えるので、展開した後のトークンでなく、ファイルの文字列をコメントと文字列を除いて読む。
-    /// </remarks>
+    /// <remarks>前処理の指令の中のトークンも数えるので、展開した後のトークンでなく、ファイルの文字列をコメントと文字列を除いて読む。</remarks>
     private static void ReportLongTokens(SyntaxTreeAnalysisContext context, Core.Text.SourceText text)
     {
         string content = text.ToString();
@@ -305,9 +275,7 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
-    /// <summary>
-    /// <c>#pragma optimize</c> / <c>#pragma debug</c> の形か。名前・<c>(</c>・1 つのトークン・<c>)</c> の 4 つである。
-    /// </summary>
+    /// <summary><c>#pragma optimize</c> / <c>#pragma debug</c> の形か。名前・<c>(</c>・1 つのトークン・<c>)</c> の 4 つである。</summary>
     /// <param name="tokens">指令の名前の後ろのトークン。</param>
     /// <returns>形が合えば <see langword="true"/>。</returns>
     /// <remarks>括弧の中が <c>on</c> でも <c>off</c> でもないものは、glslang も誤りにしない (知らない <c>#pragma</c> と同じく無視する)。</remarks>
@@ -319,9 +287,7 @@ internal sealed class GlslPreprocessorAnalyzer : SemanticRuleAnalyzer
     /// <summary><c>#pragma STDGL invariant(all)</c> の形か。</summary>
     /// <param name="tokens">指令の名前の後ろのトークン。</param>
     /// <returns>形が合えば <see langword="true"/>。</returns>
-    /// <remarks>
-    /// glslang は、括弧の片方だけが合わないものは誤りにしない (<c>(</c> と <c>)</c> の両方が違うときだけ「Invalid STDGL declaration」)。
-    /// </remarks>
+    /// <remarks> glslang は、括弧の片方だけが合わないものは誤りにしない (<c>(</c> と <c>)</c> の両方が違うときだけ「Invalid STDGL declaration」)。</remarks>
     private static bool IsInvariantAllPragma(ImmutableArray<ShaderSyntaxToken> tokens)
         => tokens.Length == 5
            && (tokens[2].Kind == ShaderSyntaxKind.OpenParenToken || tokens[4].Kind == ShaderSyntaxKind.CloseParenToken)

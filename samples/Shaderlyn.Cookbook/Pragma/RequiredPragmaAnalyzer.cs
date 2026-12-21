@@ -6,21 +6,19 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// コードブロックに必須の <c>#pragma</c> があることを確かめる。
-/// </summary>
+/// <summary>コードブロックに必須の <c>#pragma</c> があることを確かめる。</summary>
 /// <remarks>
 /// <para>
-/// <b><c>#pragma</c> は展開後の構文木に残らない。</b>
+/// <c>#pragma</c> は展開後の構文木に残らない。
 /// プリプロセッサが記録したものを見る。
 /// </para>
 /// <para>
-/// <b>ヘッダが書いた <c>#pragma</c> も数える。</b>
+/// ヘッダが書いた <c>#pragma</c> も数える。
 /// 共通のヘッダで <c>multi_compile_instancing</c> を配っている構成は普通にあり、
 /// そこで書かれていれば要件は満たされている。
 /// </para>
 /// <para>
-/// <b>Pass ごとに見る。</b> <c>#pragma</c> は Pass ごとに効くためである。
+/// Pass ごとに見る。 <c>#pragma</c> は Pass ごとに効くためである。
 /// </para>
 /// </remarks>
 public sealed class RequiredPragmaAnalyzer(string name, string? argument = null) : DiagnosticAnalyzer

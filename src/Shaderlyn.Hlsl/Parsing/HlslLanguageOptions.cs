@@ -4,9 +4,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Hlsl.Parsing;
 
-/// <summary>
-/// HLSL の言語の設定 (<see cref="PreprocessorOptions.Language"/>)。コンパイラと HLSL のバージョン、コンパイル先を持つ。
-/// </summary>
+/// <summary>HLSL の言語の設定 (<see cref="PreprocessorOptions.Language"/>)。コンパイラと HLSL のバージョン、コンパイル先を持つ。</summary>
 /// <remarks>
 /// 展開そのものには関わらない。構文解析 (<see cref="HlslSyntaxTree.Parse"/>) とルールが読む。
 /// 展開と構文解析の設定を 1 つにまとめて渡しているので、プリプロセッサの設定に入れて渡す。
@@ -16,36 +14,28 @@ public sealed record HlslLanguageOptions : ShaderLanguageOptions
     /// <summary>既定の設定。FXC (Unity の既定のコンパイラ) で読む。</summary>
     public static HlslLanguageOptions Default { get; } = new();
 
-    /// <summary>
-    /// このコードをコンパイルするコンパイラと HLSL のバージョン。既定は FXC (Unity の既定のコンパイラ)。
-    /// </summary>
+    /// <summary>このコードをコンパイルするコンパイラと HLSL のバージョン。既定は FXC (Unity の既定のコンパイラ)。</summary>
     /// <remarks>
     /// <para>
-    /// <b>1 つのコードが複数のコンパイラや HLSL のバージョンでコンパイルされることがある。</b>
+    /// 1 つのコードが複数のコンパイラや HLSL のバージョンでコンパイルされることがある。
     /// パーサーは、どれかのコンパイラと HLSL のバージョンが受け付ける構文を読む (<see cref="HlslLanguageFeatures.Any"/>)。
     /// どのコンパイラと HLSL のバージョンも受け付けない構文を HL0003 として報告する。
     /// </para>
     /// </remarks>
     public ImmutableArray<HlslDialect> Dialects { get; init; } = [HlslDialect.Fxc];
 
-    /// <summary>
-    /// DXC の言語のバージョン。設定すると、その HLSL のバージョンの DXC 1 つにする (<see cref="Dialects"/> の略記)。
-    /// </summary>
-    /// <remarks>
-    /// 読むと、並べたもののうち最も新しい DXC の HLSL のバージョンを返す。DXC が無ければ <see cref="HlslLanguageVersion.Hlsl2018"/>。
-    /// </remarks>
+    /// <summary>DXC の言語のバージョン。設定すると、その HLSL のバージョンの DXC 1 つにする (<see cref="Dialects"/> の略記)。</summary>
+    /// <remarks>読むと、並べたもののうち最も新しい DXC の HLSL のバージョンを返す。DXC が無ければ <see cref="HlslLanguageVersion.Hlsl2018"/>。</remarks>
     public HlslLanguageVersion LanguageVersion
     {
         get => Dialects.Where(d => d.Compiler == HlslCompiler.Dxc).Select(d => d.LanguageVersion).Max() ?? HlslLanguageVersion.Hlsl2018;
         init => Dialects = [HlslDialect.Dxc(value)];
     }
 
-    /// <summary>並べたコンパイラと HLSL のバージョンの<b>どれかで</b>使える構文と型。パーサーはこれで読む。</summary>
+    /// <summary>並べたコンパイラと HLSL のバージョンのどれかで使える構文と型。パーサーはこれで読む。</summary>
     public HlslLanguageFeatures Features => HlslLanguageFeatures.Any(Dialects);
 
-    /// <summary>
-    /// コンパイル先 (API と、コンパイラと HLSL のバージョンの組)。環境が分かるときだけ並べる。空なら分からない。
-    /// </summary>
+    /// <summary>コンパイル先 (API と、コンパイラと HLSL のバージョンの組)。環境が分かるときだけ並べる。空なら分からない。</summary>
     /// <remarks>
     /// <para>
     /// 設定すると、コンパイラと HLSL のバージョン (<see cref="Dialects"/>) をコンパイル先のものにする。
@@ -72,12 +62,10 @@ public sealed record HlslLanguageOptions : ShaderLanguageOptions
         }
     } = [];
 
-    /// <summary>
-    /// 使えない構文を報告するとき (HL0003) に、どこで使えないかを伝える名前 (<c>Unity のシェーダー</c>)。
-    /// </summary>
+    /// <summary>使えない構文を報告するとき (HL0003) に、どこで使えないかを伝える名前 (<c>Unity のシェーダー</c>)。</summary>
     /// <remarks>
-    /// <see langword="null"/> ならコンパイラと HLSL のバージョンで言う (<c>FXC</c> / <c>HLSL 2018</c>)。
-    /// 環境が与える。Unity の環境は、Unity のコンパイルでエラーになることを伝える。
+    /// <see langword="null"/> ならコンパイラと HLSL のバージョンで言う (<c>FXC</c> / <c>HLSL 2018</c>)。 環境が与える。
+    /// Unity の環境は、Unity のコンパイルでエラーになることを伝える。
     /// </remarks>
     public string? DialectName { get; init; }
 
@@ -86,12 +74,16 @@ public sealed record HlslLanguageOptions : ShaderLanguageOptions
     public override string DescribeUnavailable() => DialectName ?? HlslLanguageFeatures.Describe(Dialects);
 
     /// <inheritdoc/>
-    public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => HlslParser.IsCompleteUnits(tokens, Features);
+    /// <remarks>
+    /// FXC のみの場合に展開後のカンマで区切る。
+    /// <c>#define C , y</c> の <c>TWO(x C)</c> は FXC で実引数が二つ、DXC で一つ。
+    /// 対象に DXC が含まれる場合は、C と同様に展開前に区切る。
+    /// </remarks>
+    public override bool ExpandsMacroArgumentsBeforeSplitting
+        => !Dialects.IsDefaultOrEmpty && Dialects.All(d => d.Compiler == HlslCompiler.Fxc);
 }
 
-/// <summary>
-/// プリプロセッサの設定と構文木から、HLSL の言語の設定を読み書きする。
-/// </summary>
+/// <summary>プリプロセッサの設定と構文木から、HLSL の言語の設定を読み書きする。</summary>
 public static class HlslLanguageExtensions
 {
     /// <summary>HLSL の言語の設定を返す。設定が無ければ既定 (<see cref="HlslLanguageOptions.Default"/>)。</summary>
@@ -113,9 +105,7 @@ public static class HlslLanguageExtensions
         return options with { Language = change(options.Hlsl()) };
     }
 
-    /// <summary>
-    /// 木を読んだ HLSL の言語の設定 (コンパイラと HLSL のバージョン・コンパイル先・使える構文) を返す。
-    /// </summary>
+    /// <summary>木を読んだ HLSL の言語の設定 (コンパイラと HLSL のバージョン・コンパイル先・使える構文) を返す。</summary>
     /// <param name="tree">構文木。</param>
     /// <returns>HLSL の言語の設定。HLSL の木でなければ既定 (<see cref="HlslLanguageOptions.Default"/>)。</returns>
     public static HlslLanguageOptions Hlsl(this ShaderSyntaxTree tree)

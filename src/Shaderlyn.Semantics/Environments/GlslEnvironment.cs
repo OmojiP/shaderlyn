@@ -8,12 +8,10 @@ using Shaderlyn.Glsl;
 
 namespace Shaderlyn.Semantics.Environments;
 
-/// <summary>
-/// GLSL の環境の設定。
-/// </summary>
+/// <summary>GLSL の環境の設定。</summary>
 internal sealed record GlslEnvironmentOptions
 {
-    /// <summary>既定の設定。構成の軸なし。</summary>
+    /// <summary>既定の設定。構成を切り替えるシンボルなし。</summary>
     public static GlslEnvironmentOptions Default { get; } = new();
 
     /// <summary>
@@ -38,9 +36,7 @@ internal sealed record GlslEnvironmentOptions
     /// <summary>入力と出力の location をコンパイラが決めるか (設定ファイルの <c>glsl: auto-map-locations</c>)。</summary>
     public bool AutoMapLocations { get; init; }
 
-    /// <summary>
-    /// 拡張を有効にしていない <c>#include</c> を誤りにするか。設定ファイルの <c>glsl: compiler</c> が <c>glslang</c> のときだけ誤りにする。
-    /// </summary>
+    /// <summary>拡張を有効にしていない <c>#include</c> を誤りにするか。設定ファイルの <c>glsl: compiler</c> が <c>glslang</c> のときだけ誤りにする。</summary>
     /// <remarks>glslang (glslangValidator) は誤りにする。glslc (shaderc) は <c>GL_GOOGLE_include_directive</c> を自分で有効にするので通す。</remarks>
     public bool IncludeRequiresExtension { get; init; }
 
@@ -82,13 +78,11 @@ internal sealed record GlslEnvironmentOptions
     }
 }
 
-/// <summary>
-/// GLSL の環境。glslang でコンパイルするファイル (<c>.vert</c> / <c>.frag</c> など) を、1 ファイル 1 単位で読む。
-/// </summary>
+/// <summary>GLSL の環境。glslang でコンパイルするファイル (<c>.vert</c> / <c>.frag</c> など) を、1 ファイル 1 単位で読む。</summary>
 /// <param name="options">環境の設定。</param>
 /// <remarks>
 /// <para>
-/// <b>ステージはファイルの拡張子、言語のバージョンはファイルの <c>#version</c> で決まる</b> (glslang と同じ)。
+/// ステージはファイルの拡張子、言語のバージョンはファイルの <c>#version</c> で決まる (glslang と同じ)。
 /// ステージのファイルのエントリポイントは <c>main</c> である。
 /// ステージを表さない拡張子 (<c>.glsl</c>) は取り込まれる断片として読み、エントリポイントもバージョンも決めない。
 /// </para>
@@ -200,15 +194,13 @@ internal sealed class GlslEnvironment(GlslEnvironmentOptions? options = null) : 
     }
 
     /// <inheritdoc/>
-    /// <remarks>構成の軸は設定で宣言するものなので、宣言に無い名前をシンボルとは見なさない。</remarks>
+    /// <remarks>構成を切り替えるシンボルは設定で宣言するものなので、宣言に無い名前をシンボルとは見なさない。</remarks>
     public bool LooksLikeVariantSymbol(string name) => false;
 
     /// <inheritdoc/>
     public bool IsGeneratedInclude(string path) => false;
 
-    /// <summary>
-    /// ファイル全体を 1 つの単位にする。
-    /// </summary>
+    /// <summary>ファイル全体を 1 つの単位にする。</summary>
     /// <param name="text">ファイル。</param>
     /// <returns>単位。取り込まれる断片 (<c>.glsl</c>) なら、宣言だけの関数の定義が取り込む側にありうる (<see cref="ShaderCompilationUnit.AllowsExternalDefinitions"/>)。</returns>
     public static ShaderCompilationUnit WholeFile(SourceText text)

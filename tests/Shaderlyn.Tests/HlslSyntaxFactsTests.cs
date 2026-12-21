@@ -5,13 +5,8 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// リテラルの読み解きと、構文の上の事実を答える仕組みの検証。
-/// </summary>
-/// <remarks>
-/// <b>ここが答えられないものは、ルールの側で文字列を切り刻むことになる。</b>
-/// 接尾辞・16 進・8 進は、書き写されるたびに片方だけが取りこぼす。
-/// </remarks>
+/// <summary>リテラルの読み解きと、構文の上の事実を答える仕組みの検証。</summary>
+/// <remarks>ここが答えられないものは、ルールの側で文字列を切り刻むことになる。接尾辞・16 進・8 進は、書き写されるたびに片方だけが取りこぼす。</remarks>
 public sealed class HlslSyntaxFactsTests
 {
     /// <summary>1 つの式を字句解析して、最初のトークンを返す。</summary>
@@ -79,9 +74,7 @@ public sealed class HlslSyntaxFactsTests
         Assert.Equal(expected, value);
     }
 
-    /// <summary>
-    /// 16 進の桁を接尾辞や指数と読み違えないことの確認。
-    /// </summary>
+    /// <summary>16 進の桁を接尾辞や指数と読み違えないことの確認。</summary>
     /// <remarks>
     /// <c>0x1e</c> の <c>e</c> を指数と読むと、値も型も求まらなくなる。
     /// <c>0xff</c> の <c>f</c> を <c>float</c> の接尾辞と読むのも同じ間違いである。
@@ -124,9 +117,7 @@ public sealed class HlslSyntaxFactsTests
         Assert.Equal(expected, ShaderSyntaxFacts.GetCompoundAssignmentOperand(compound));
     }
 
-    /// <summary>
-    /// 比較演算子を複合代入として扱わないことの確認。
-    /// </summary>
+    /// <summary>比較演算子を複合代入として扱わないことの確認。</summary>
     /// <remarks>末尾の等号を落とす形で自前に求めると、ここを取り違える。</remarks>
     [Theory]
     [InlineData(ShaderSyntaxKind.LessThanEqualsToken)]

@@ -445,8 +445,8 @@ Unity・Unreal・汎用の HLSL (DXC) のどれにも当てはまらないエン
 架空のエンジン「MyEngine」は、次のように書きます。
 
 ```hlsl
-#pragma variant QUALITY 0 1 2     // 値を持つ構成の軸。先頭の値が既定
-#pragma variant USE_FOG           // 定義されるか・されないかの構成の軸
+#pragma variant QUALITY 0 1 2     // 値を持つ、構成を切り替えるシンボル。先頭の値が既定
+#pragma variant USE_FOG           // 定義されるか・されないかで構成を切り替えるシンボル
 #pragma entry MainPS ps_6_6       // エントリポイントとコンパイルのターゲット
 ```
 
@@ -456,9 +456,9 @@ Unity・Unreal・汎用の HLSL (DXC) のどれにも当てはまらないエン
 | --- | --- |
 | `ConfigurePreprocessor` | どの単位にも共通する設定。言語のバージョン、エンジンのコンパイラが定義するマクロ |
 | `PrepareUnit` | 単位ごとの設定。ターゲットで決まるマクロ (`HlslShaderTarget.CreateDxcMacros`) |
-| `ReadDeclaredVariants` / `ReadVariants` | 構成の軸。展開の前 (字句解析しただけのトークン) と後 (取り込んだヘッダの指令も含む) の 2 回読み取る |
+| `ReadDeclaredVariants` / `ReadVariants` | 構成を切り替えるシンボル。展開の前 (字句解析しただけのトークン) と後 (取り込んだヘッダの指令も含む) の 2 回読み取る |
 | `ReadEntryPoints` | エントリポイント。この名前の関数が存在しなければ CF0301。ステージ (`Stage`) を渡すと、システム値のセマンティクスを CF0302 で検査する |
-| `LooksLikeVariantSymbol` | 宣言されていない名前を、構成の軸の宣言し忘れとして報告するか (CF0201) |
+| `LooksLikeVariantSymbol` | 宣言されていない名前を、構成を切り替えるシンボルの宣言し忘れとして報告するか (CF0201) |
 | `IsGeneratedInclude` | ビルドのときに生成される取り込みか。解決できなくても CF0021 にしない |
 | `GetFunctionsDeclaredIn` | (省略可) 解決できない取り込みが宣言しうる関数の名前。分かっていれば、ほかの名前の呼び出しを CF0401 / CF0402 で検査できる |
 
@@ -556,7 +556,7 @@ public sealed class MyEngineEnvironment : IHlslEnvironment
         return space;
     }
 
-    // 字句解析しただけのトークンから #pragma の行を読み取る。展開の前に構成の軸を知るために使用する。
+    // 字句解析しただけのトークンから #pragma の行を読み取る。展開の前に構成を切り替えるシンボルを知るために使用する。
     private static IEnumerable<PragmaDirective> ReadPragmas(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i + 2 < tokens.Length; i++)

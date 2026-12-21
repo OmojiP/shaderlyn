@@ -9,9 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 汎用の HLSL 環境 (<see cref="HlslEnvironment"/>) の検証。DXC で直接コンパイルする構成を想定する。
-/// </summary>
+/// <summary>汎用の HLSL 環境 (<see cref="HlslEnvironment"/>) の検証。DXC で直接コンパイルする構成を想定する。</summary>
 public sealed class HlslEnvironmentTests(ITestOutputHelper output)
 {
     private readonly ITestOutputHelper _output = output;
@@ -281,9 +279,7 @@ public sealed class HlslEnvironmentTests(ITestOutputHelper output)
         Assert.DoesNotContain(Analyze(code, Unit(code, "ps_6_6")), d => d.Id == "HL0003");
     }
 
-    /// <summary>
-    /// <c>enum</c> は DXC 2017 から使えることを検証する。2016 と FXC では報告する (手元の DXC 1.8 / FXC で確かめた)。
-    /// </summary>
+    /// <summary><c>enum</c> は DXC 2017 から使えることを検証する。2016 と FXC では報告する (手元の DXC 1.8 / FXC で確かめた)。</summary>
     [Fact]
     public void enumはDXC2017から使える()
     {

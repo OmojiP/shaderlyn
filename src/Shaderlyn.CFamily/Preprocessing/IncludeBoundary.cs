@@ -2,27 +2,11 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.CFamily.Preprocessing;
 
-/// <summary>
-/// <c>#include</c> が読んでよい場所を決める。
-/// </summary>
+/// <summary>許可されたルートを基準に <c>#include</c> の読み込みを制限する。</summary>
 /// <remarks>
-/// <para>
-/// <b>シェーダーは信頼できる入力とは限らない。</b>
-/// <c>#include</c> に書かれたパスをそのまま読むと、
-/// <c>#include "C:/Users/.../.ssh/id_rsa"</c> の 1 行で、
-/// 解析を走らせた利用者が読めるファイルは何でも読めてしまう。
-/// 読んだ中身は解析に使われ、<c>--inspect</c> の出力にも現れる。
-/// </para>
-/// <para>
-/// <b>判定は「取り込み元のフォルダー」ではなく「許可された根」で行う。</b>
-/// <c>Assets/Shaders/A.shader</c> から <c>#include "../Common.hlsl"</c> と書くのは正当で、
-/// これは取り込み元のフォルダーの外に出る。根で見れば、これは通り、
-/// プロジェクトの外へ出るものだけが止まる。
-/// </para>
-/// <para>
-/// 根を 1 つも与えなければ制限しない。
-/// ライブラリとして組み込んでいる側の挙動を変えないためである。
-/// </para>
+/// シェーダーがプロジェクト外のファイルを解析へ取り込むのを防ぐ。
+/// 親ディレクトリへの相対参照も、解決先が許可されたルート内の場合は認める。
+/// ルート未指定では既存のライブラリ利用との互換性のため制限しない。
 /// </remarks>
 internal sealed class IncludeBoundary
 {
@@ -31,9 +15,7 @@ internal sealed class IncludeBoundary
 
     private readonly ImmutableArray<string> _roots;
 
-    /// <summary>
-    /// 境界を生成する。
-    /// </summary>
+    /// <summary>境界を生成する。</summary>
     /// <param name="allowedRoots">読み込みを許すフォルダー。空なら制限しない。</param>
     public IncludeBoundary(IEnumerable<string> allowedRoots)
     {
@@ -51,16 +33,10 @@ internal sealed class IncludeBoundary
     /// <summary>制限を掛けているかどうか。</summary>
     public bool IsRestricted => !_roots.IsEmpty;
 
-    /// <summary>
-    /// そのパスを読んでよいかを判定する。
-    /// </summary>
+    /// <summary>そのパスを読んでよいかを判定する。</summary>
     /// <param name="fullPath">解決した絶対パス。</param>
     /// <returns>読んでよければ <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>別のホストは常に断る。</b>
-    /// <c>\\host\share\...</c> は探索パスの外にある別の計算機であり、
-    /// 読みにいくこと自体が通信になる。根を与えていない場合でも断る。
-    /// </remarks>
+    /// <remarks>別のホストは常に断る。<c>\\host\share\...</c> は探索パスの外にある別の計算機であり、読みにいくこと自体が通信になる。根を与えていない場合でも断る。</remarks>
     public bool Allows(string fullPath)
     {
         ArgumentNullException.ThrowIfNull(fullPath);

@@ -5,24 +5,10 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Godot.Parsing;
 
-/// <summary>
-/// プリプロセス済みの Godot シェーダー言語のトークン列を構文木へ組み立てるパーサ。
-/// </summary>
+/// <summary>Godot シェーダー言語を解析する <see cref="ShaderParser"/> の実装。</summary>
 /// <remarks>
-/// <para>
-/// C 系の言語に共通の構文解析器 (<see cref="ShaderParser"/>) を使い、ここでは Godot の違いだけを答える。
-/// Godot シェーダー言語は GLSL ES 3.0 から派生した言語で、<c>#version</c>・<c>layout</c>・インターフェースブロックは無い。
-/// </para>
-/// <para>
-/// Godot に固有の構文は次のとおり。
-/// <list type="bullet">
-/// <item><c>shader_type spatial;</c>、<c>render_mode unshaded, cull_disabled;</c>、<c>stencil_mode …;</c>、<c>group_uniforms a.b;</c>。
-/// 構文木にしない宣言 (<see cref="IncompleteDeclarationSyntax"/>) として読み、中の語は意味解析と規則が読む</item>
-/// <item>uniform のヒント (<c>uniform vec4 c : source_color, hint_range(0, 1) = vec4(1.0);</c>)。
-/// セマンティクス (<see cref="SemanticSyntax"/>) の並びとして読む。2 つ目からの区切りはカンマである</item>
-/// <item><c>instance uniform</c> / <c>global uniform</c>、<c>varying</c>、補間 (<c>flat</c> / <c>smooth</c>) と精度 (<c>lowp</c> など) の修飾子</item>
-/// </list>
-/// </para>
+/// <c>shader_type</c> などの専用宣言は、後続の意味解析が参照できるよう <see cref="IncompleteDeclarationSyntax"/> に格納する。
+/// uniform のヒントは、カンマ区切りの <see cref="SemanticSyntax"/> として扱う。
 /// </remarks>
 internal sealed class GodotParser : ShaderParser
 {
@@ -41,12 +27,6 @@ internal sealed class GodotParser : ShaderParser
         : base(tokens, ownSource, isUserInclude)
     {
     }
-
-    /// <summary>そのトークン列が、文・宣言として過不足なく閉じているかを判定する。</summary>
-    /// <param name="tokens">判定するトークン列。</param>
-    /// <returns>閉じていれば <see langword="true"/>。</returns>
-    public static bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens)
-        => IsCompleteUnits(tokens, static t => new GodotParser(t));
 
     /// <inheritdoc/>
     protected override string UnavailableSubject => "Godot シェーダー言語";

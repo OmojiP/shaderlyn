@@ -2,18 +2,14 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// Unity の環境でだけ働くルールのうち、ShaderLab と HLSL を突き合わせるものと、<c>#pragma</c> のエントリポイントを見るものの定義。
-/// </summary>
-/// <remarks>
-/// ID は v0.1 から変えていない。ベースライン・抑制コメント・設定の <c>rules:</c> がそのまま効く。
-/// </remarks>
+/// <summary>Unity の環境でだけ働くルールのうち、ShaderLab と HLSL を突き合わせるものと、<c>#pragma</c> のエントリポイントを見るものの定義。</summary>
+/// <remarks> ID は v0.1 から変えていない。ベースライン・抑制コメント・設定の <c>rules:</c> がそのまま効く。</remarks>
 internal static class UnityRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";
     private const string UsageCategory = "Usage";
 
-    /// <summary>プロパティに対応する uniform 宣言が無い。</summary>
+    /// <summary>プロパティに対応する uniform 宣言が存在しない。</summary>
     public static DiagnosticDescriptor MissingUniformDeclaration { get; } = new(
         id: "SL1001",
         title: "プロパティに対応する HLSL の宣言が存在しません",
@@ -27,11 +23,7 @@ internal static class UnityRuleDescriptors
         helpLinkUri: DocumentationLinks.For("SL1001"));
 
     /// <summary>マテリアル定数バッファの uniform が Properties に公開されていない。</summary>
-    /// <remarks>
-    /// 検査対象をマテリアル用の定数バッファに限っている。
-    /// HLSL の大域変数一般を対象にすると、スクリプトから設定する大域 uniform が
-    /// すべて指摘され、誤検出の山になる。
-    /// </remarks>
+    /// <remarks>検査対象をマテリアル用の定数バッファに限っている。HLSL の大域変数一般を対象にすると、スクリプトから設定する大域 uniform がすべて指摘され、誤検出の山になる。</remarks>
     public static DiagnosticDescriptor UniformNotExposed { get; } = new(
         id: "SL1002",
         title: "定数バッファの uniform が Properties に公開されていません",
@@ -43,7 +35,7 @@ internal static class UnityRuleDescriptors
             + "スクリプトから設定する意図的な内部状態であれば、この指摘は抑制して構いません。",
         helpLinkUri: DocumentationLinks.For("SL1002"));
 
-    /// <summary>プロパティの型と uniform の型が食い違っている。</summary>
+    /// <summary>プロパティの型と uniform の型が一致しない。</summary>
     public static DiagnosticDescriptor PropertyTypeMismatch { get; } = new(
         id: "SL1003",
         title: "プロパティの型と HLSL の型が一致しません",

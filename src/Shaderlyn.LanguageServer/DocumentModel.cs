@@ -4,9 +4,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// 解析単位とセマンティックモデル (<see cref="AnalysisSession.Prepare"/>) と、モデルを組み立てたときのシンボル。
-/// </summary>
+/// <summary>解析単位とセマンティックモデル (<see cref="AnalysisSession.Prepare"/>) と、モデルを組み立てたときのシンボル。</summary>
 /// <param name="File">環境が組み立てた解析単位とモデル。</param>
 /// <param name="Symbols">定義済みにしたシンボル (このファイルが宣言したシンボルを除いたもの)。ルールを当てる実行器を選ぶのに使う。</param>
 internal sealed record PreparedModel(PreparedFile File, ImmutableArray<string> Symbols)
@@ -15,25 +13,11 @@ internal sealed record PreparedModel(PreparedFile File, ImmutableArray<string> S
     public ShaderCompilation? Compilation => File.Compilation;
 }
 
-/// <summary>
-/// 開いている文書の、あるバージョンのセマンティックモデル。指摘・効いていない範囲・ホバーなどで共有する。
-/// </summary>
+/// <summary>文書のバージョンごとに解析モデルを一度構築し、診断とエディタ機能で共有する。</summary>
 /// <remarks>
-/// <para>
-/// <b>組み立ては 1 度だけ、受信のループの外で行う。</b>
-/// 組み立ては大きいシェーダーで 1 秒ほどかかる (URP の Lit.shader)。受信のループで組み立てると、
-/// その間に届いた編集の通知が詰まり、入力のたびに出る指摘 (構文の段) まで遅れる。
-/// </para>
-/// <para>
-/// <b>同じ文書の組み立ては 1 つずつ行い、始める前に新しいバージョンが来ていたら組み立てない。</b>
-/// 打鍵のたびに補完などを求められると、バージョンごとの組み立てが同時に走って CPU を取り合い、
-/// どの応答も遅れる (URP の Lit.shader で、5 回の編集のそれぞれのホバーが 3.5 秒)。
-/// 組み立てなかったバージョンへの要求には、空で答える (<see cref="SupersededException"/>)。
-/// </para>
-/// <para>
-/// <b>使うのは 1 つずつにする (<see cref="UseAsync"/>)。</b>
-/// モデルは中で覚える索引を普通の辞書に入れているので、ルールとホバーが同時に使うと壊れる。
-/// </para>
+/// 大きなシェーダーの構築で編集通知を止めないよう、受信ループの外で実行する。
+/// 同じ文書の構築は直列化し、開始前に新しいバージョンが届いた場合は <see cref="SupersededException"/> で省略を知らせる。
+/// モデル内の索引は並行アクセスに対応しないため、使用も <see cref="UseAsync"/> で直列化する。
 /// </remarks>
 internal sealed class DocumentModel
 {
@@ -91,9 +75,7 @@ internal sealed class DocumentModel
         }
     }
 
-    /// <summary>
-    /// 置き換えられても組み立てる。指摘を出す解析が待っている場合に呼ぶ。受信のループから呼ぶ。
-    /// </summary>
+    /// <summary>置き換えられても組み立てる。指摘を出す解析が待っている場合に呼ぶ。受信のループから呼ぶ。</summary>
     /// <remarks>
     /// 指摘を出す解析は、次の編集が届くと打ち切られる (そのときは組み立てなくてよい)。
     /// 設定ファイルの書き換えなどでモデルだけが置き換えられた場合は打ち切られないので、組み立てないと指摘が出ないままになる。
@@ -123,7 +105,7 @@ internal sealed class DocumentModel
     /// <summary>組み立てを待ち、ほかに使っているものがなくなってから使う。</summary>
     /// <typeparam name="T">結果の型。</typeparam>
     /// <param name="use">モデルを使う処理。</param>
-    /// <param name="cancellationToken">キャンセル用トークン。</param>
+    /// <param name="cancellationToken">キャンセルトークン。</param>
     /// <returns>処理の結果。</returns>
     public async Task<T> UseAsync<T>(Func<PreparedModel, T> use, CancellationToken cancellationToken)
     {
@@ -143,9 +125,7 @@ internal sealed class DocumentModel
     }
 }
 
-/// <summary>
-/// 組み立てを始める前に、同じ文書の新しいモデルに置き換えられた。このモデルへの要求には空で答える。
-/// </summary>
+/// <summary>組み立てを始める前に、同じ文書の新しいモデルに置き換えられた。このモデルへの要求には空で答える。</summary>
 internal sealed class SupersededException : OperationCanceledException
 {
     /// <summary>例外を作る。</summary>

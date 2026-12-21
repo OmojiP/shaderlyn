@@ -6,12 +6,10 @@ using Shaderlyn.Unreal.Rules;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// このツールに組み込まれているアナライザの一覧。
-/// </summary>
+/// <summary>このツールに組み込まれているアナライザの一覧。</summary>
 /// <remarks>
 /// <para>
-/// <b>ルールを追加したら必ずこの配列に登録すること。</b>
+/// ルールを追加したら必ずこの配列に登録すること。
 /// Native AOT ではアセンブリをリフレクションで走査して
 /// <see cref="DiagnosticAnalyzer"/> の派生型を自動収集することができないため、
 /// 静的な配列として明示的に列挙する必要がある。
@@ -24,9 +22,7 @@ namespace Shaderlyn.Cli;
 /// </remarks>
 public static class BuiltInAnalyzers
 {
-    /// <summary>
-    /// 組み込みアナライザの全一覧。
-    /// </summary>
+    /// <summary>組み込みアナライザの全一覧。</summary>
     public static ImmutableArray<DiagnosticAnalyzer> All { get; } =
     [
         // ShaderLab 単体で完結するルール。
@@ -175,6 +171,7 @@ public static class BuiltInAnalyzers
         new StageRestrictedFeatureAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
+        new SymbolNameDeclarationAnalyzer(),
         new UserTypeConversionAnalyzer(),
         new ValueConversionAnalyzer(),
         new UndeclaredIdentifierAnalyzer(),

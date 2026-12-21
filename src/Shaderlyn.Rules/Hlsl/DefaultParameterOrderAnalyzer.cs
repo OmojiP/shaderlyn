@@ -6,9 +6,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 既定値のある仮引数の後ろに、既定値の無い仮引数があるかを検査する (CF0316)。
-/// </summary>
+/// <summary>既定値のある仮引数の後ろに、既定値の無い仮引数があるかを検査する (CF0316)。</summary>
 /// <remarks>
 /// FXC (X3044 <c>missing default value for parameter</c>)・DXC 1.8 (<c>missing default argument on parameter</c>)・
 /// slangc 2026.19 (E30704) がエラーにする。構造体のメソッドと、名前空間の中の関数も見る。

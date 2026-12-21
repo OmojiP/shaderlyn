@@ -4,16 +4,12 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Configuration;
 
-/// <summary>
-/// 設定ファイルの読み込みで見つかった問題。
-/// </summary>
+/// <summary>設定ファイルの読み込みで見つかった問題。</summary>
 /// <param name="Line">問題のある 0 始まりの行番号。</param>
 /// <param name="Message">問題の内容。</param>
 internal readonly record struct ConfigurationProblem(int Line, string Message);
 
-/// <summary>
-/// <c>.shaderlyn.yaml</c> の内容。
-/// </summary>
+/// <summary><c>.shaderlyn.yaml</c> の内容。</summary>
 /// <remarks>
 /// <para>
 /// この型は解析の実行時設定 (<c>AnalyzerOptions</c> や <c>SemanticsOptions</c>) とは別物である。
@@ -30,12 +26,8 @@ internal sealed record ShaderlynConfiguration
     /// <summary>設定ファイルの既定の名前。</summary>
     public const string FileName = ".shaderlyn.yaml";
 
-    /// <summary>
-    /// このツールが理解する設定ファイルのバージョン。
-    /// </summary>
-    /// <remarks>
-    /// 書式を変更する際にこれを上げ、古いバージョンを読んだときに何が変わったかを示せるようにする。
-    /// </remarks>
+    /// <summary>このツールが理解する設定ファイルのバージョン。</summary>
+    /// <remarks>書式を変更する際にこれを上げ、古いバージョンを読んだときに何が変わったかを示せるようにする。</remarks>
     public const int SupportedVersion = 1;
 
     /// <summary>何も設定されていない状態。</summary>
@@ -51,9 +43,7 @@ internal sealed record ShaderlynConfiguration
     /// <remarks>知らない環境の名前を、書いた行に報告するために使う。名前を知っているのは CLI である。</remarks>
     public int EnvironmentLine { get; init; }
 
-    /// <summary>
-    /// 適用するレンダーパイプラインプロファイルの名前 (<c>unity: profile</c>)。指定が無い場合は <see langword="null"/>。
-    /// </summary>
+    /// <summary>適用するレンダーパイプラインプロファイルの名前 (<c>unity: profile</c>)。指定が無い場合は <see langword="null"/>。</summary>
     /// <remarks>節の外の <c>profile</c> も読む (警告を出す)。両方あれば <c>unity:</c> の節が勝つ。</remarks>
     public string? Profile { get; init; }
 
@@ -63,9 +53,7 @@ internal sealed record ShaderlynConfiguration
     /// <summary>Unity Editor のデータフォルダー (<c>unity: editor</c>)。設定ファイルからの相対で解決済み。</summary>
     public string? UnityEditorPath { get; init; }
 
-    /// <summary>
-    /// <c>--unity-generate</c> で書き出したフォルダー (<c>unity: generated</c>)。設定ファイルからの相対で解決済み。
-    /// </summary>
+    /// <summary><c>--unity-generate</c> で書き出したフォルダー (<c>unity: generated</c>)。設定ファイルからの相対で解決済み。</summary>
     /// <remarks>
     /// プロジェクトの <c>Library/PackageCache</c> と、プロジェクトと同じバージョンの Unity Editor が見つからないとき、代わりにここから読む
     /// (GitHub のホストランナーなど)。見つかれば本物を読む。
@@ -86,6 +74,20 @@ internal sealed record ShaderlynConfiguration
     public ImmutableArray<string> UnityGraphicsApis { get; init; } = [];
 
     /// <summary>
+    /// プラットフォームごとのグラフィックス API (<c>unity: graphics-apis</c> を <c>android: [vulkan]</c> のように書いた場合)。
+    /// キーはプラットフォームの名前 (<c>windows</c> / <c>macos</c> / <c>android</c> / <c>ios</c>)。指定が存在しない場合は空。
+    /// </summary>
+    /// <remarks>並びで書いた <c>graphics-apis</c> は Windows のもの (<see cref="UnityGraphicsApis"/>)。</remarks>
+    public ImmutableDictionary<string, ImmutableArray<string>> UnityPlatformGraphicsApis { get; init; } =
+        ImmutableDictionary<string, ImmutableArray<string>>.Empty;
+
+    /// <summary>
+    /// シェーダーをビルドするプラットフォーム (<c>unity: platforms</c>、<c>windows</c> / <c>macos</c> / <c>android</c> / <c>ios</c>)。指定が存在しない場合は空。
+    /// </summary>
+    /// <remarks>指定が存在しなければ、すべてのプラットフォーム。</remarks>
+    public ImmutableArray<string> UnityPlatforms { get; init; } = [];
+
+    /// <summary>
     /// Shader Compiler Backend (<c>unity: shader-compiler-backend</c>、Unity 6.6 から)。<c>fxc</c> か <c>dxc</c>。指定が無い場合は <see langword="null"/>。
     /// </summary>
     /// <remarks>指定が無ければ、プロジェクトのビルドプロファイルから読む。<c>dxc</c> は DX11 以外の API を DXC にする。</remarks>
@@ -104,16 +106,14 @@ internal sealed record ShaderlynConfiguration
     public string? UnrealGeneratedDirectory { get; init; }
 
     /// <summary>
-    /// パーミュテーションと、値の決まらないマクロを構成の軸にするか (<c>unreal: permutations</c>)。書いていなければ <see langword="null"/> (しない)。
+    /// パーミュテーションと、値の決まらないマクロを、構成を切り替えるシンボルにするか (<c>unreal: permutations</c>)。書いていなければ <see langword="null"/> (しない)。
     /// </summary>
     public bool? UnrealPermutations { get; init; }
 
     /// <summary>Unreal の仮想パスの割り当て (<c>unreal: virtual-paths</c>)。フォルダーは設定ファイルからの相対で解決済み。</summary>
     public ImmutableDictionary<string, string> UnrealVirtualPaths { get; init; } = ImmutableDictionary<string, string>.Empty;
 
-    /// <summary>
-    /// コンパイラ (<c>hlsl: compiler</c>)。<c>dxc</c> か <c>fxc</c>。指定が無い場合は <see langword="null"/> (DXC)。
-    /// </summary>
+    /// <summary>コンパイラ (<c>hlsl: compiler</c>)。<c>dxc</c> か <c>fxc</c>。指定が無い場合は <see langword="null"/> (DXC)。</summary>
     /// <remarks>汎用の HLSL 環境と Unreal の環境で使う。FXC のときは <see cref="HlslVersion"/> を使わない。</remarks>
     public string? HlslCompiler { get; init; }
 
@@ -194,7 +194,7 @@ internal sealed record ShaderlynConfiguration
     /// </summary>
     public bool SlangGenericEntryPoints { get; init; }
 
-    /// <summary>構成の軸になるシンボル (<c>symbols:</c> の <c>name</c>)。</summary>
+    /// <summary>構成を切り替えるシンボル (<c>symbols:</c> の <c>name</c>)。</summary>
     /// <remarks>Unity の環境では使わない (Unity は <c>#pragma multi_compile</c> から読む)。</remarks>
     public ImmutableArray<ConfiguredSymbol> Symbols { get; init; } = [];
 
@@ -226,9 +226,7 @@ internal sealed record ShaderlynConfiguration
         ImmutableDictionary<string, ImmutableDictionary<string, string>>.Empty
             .WithComparers(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// 出力に出す指摘の最低の重要度 (<c>report: min-severity</c>)。
-    /// </summary>
+    /// <summary>出力に出す指摘の最低の重要度 (<c>report: min-severity</c>)。</summary>
     /// <remarks>
     /// キーは出力形式の名前 (<c>text</c> / <c>json</c> / <c>sarif</c> / <c>github</c>)。
     /// すべての形式に同じ値を書いたときは、空文字のキーに置く。
@@ -242,11 +240,9 @@ internal sealed record ShaderlynConfiguration
     /// </summary>
     public string? ReportIncludeTrace { get; init; }
 
-    /// <summary>
-    /// 読み込みで見つかった問題。
-    /// </summary>
+    /// <summary>読み込みで見つかった問題。</summary>
     /// <remarks>
-    /// <b>問題があっても読み込みは失敗させない。</b>
+    /// 問題があっても読み込みは失敗させない。
     /// 設定ファイルの些細な誤記で解析全体が動かなくなるより、
     /// 読めた範囲で解析を続けたほうがよい。
     /// ただし問題自体は必ず報告する。何も伝えずに無視すると

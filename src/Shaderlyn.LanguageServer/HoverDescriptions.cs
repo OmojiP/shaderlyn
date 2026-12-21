@@ -11,26 +11,18 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// 要素ごとの説明文。
-/// </summary>
+/// <summary>要素ごとの説明文。</summary>
 internal static partial class HoverBuilder
 {
     /// <summary>GLSL の組み込み関数の説明に並べる多重定義の数。</summary>
     private const int MaxListedOverloads = 8;
 
-    /// <summary>
-    /// 型名を説明する。
-    /// </summary>
+    /// <summary>型名を説明する。</summary>
     /// <param name="types">型を尋ねる先。</param>
     /// <param name="name">型名。</param>
     /// <param name="span">対応する範囲。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// <b>型名の上で「型を判定できません」と答えてはならない。</b>
-    /// <c>half4</c> は型であって、型が不明な式ではない。
-    /// 分類が分からない型 (構造体など) でも、型であることは分かる。
-    /// </remarks>
+    /// <remarks>型名の上で「型を判定できません」と答えてはならない。<c>half4</c> は型であって、型が不明な式ではない。分類が分からない型 (構造体など) でも、型であることは分かる。</remarks>
     private static HoverResult DescribeType(ShaderTypeSystem types, string name, TextSpan span)
     {
         string body = types.TryDescribeNumeric(name, out ShaderNumericShape shape)
@@ -52,17 +44,12 @@ internal static partial class HoverBuilder
         return new HoverResult($"```hlsl\n{name}\n```\n\n{body}", span);
     }
 
-    /// <summary>
-    /// 変数の宣言を説明する。
-    /// </summary>
+    /// <summary>変数の宣言を説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="declaration">対象の宣言。</param>
     /// <param name="declarator">カーソルの下にある宣言子。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// uniform であるかどうかと、どの定数バッファに入っているかを出す。
-    /// SRP Batcher が効くかどうかはこの 2 つで決まる。
-    /// </remarks>
+    /// <remarks> uniform であるかどうかと、どの定数バッファに入っているかを出す。SRP Batcher が効くかどうかはこの 2 つで決まる。</remarks>
     private static HoverResult DescribeVariable(
         ShaderCompilation compilation,
         VariableDeclarationSyntax declaration,
@@ -115,7 +102,6 @@ internal static partial class HoverBuilder
     }
 
     /// <summary>関数の宣言を説明する。</summary>
-    /// <param name="function">対象の関数。</param>
     /// <returns>説明。</returns>
     private static HoverResult DescribeFunction(FunctionDeclarationSyntax function)
         => new(
@@ -123,7 +109,6 @@ internal static partial class HoverBuilder
             function.NameToken.Span);
 
     /// <summary>関数の形を 1 行で表す。</summary>
-    /// <param name="function">対象の関数。</param>
     /// <returns>組み立てた文字列。</returns>
     private static string FormatSignature(FunctionDeclarationSyntax function)
     {
@@ -195,18 +180,12 @@ internal static partial class HoverBuilder
         return $"```hlsl\n{string.Join("\n", forms)}\n```\n\n組み込み関数{rest}{extensions}";
     }
 
-    /// <summary>
-    /// 呼び出しの対象を説明する。
-    /// </summary>
+    /// <summary>呼び出しの対象を説明する。</summary>
     /// <param name="binder">式の型を求める束縛器。型と組み込みは、この木の言語のバージョンのもの (<see cref="ExpressionTypeBinder.TypeSystem"/>) を使う。</param>
     /// <param name="program">対象のコードブロック。</param>
     /// <param name="identifier">呼び出しの対象となっている識別子。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// <b>コンストラクタは型である。</b>
-    /// <c>half4(1, 0, 0, 0)</c> の <c>half4</c> を
-    /// 「型が不明な式」として扱ってはならない。
-    /// </remarks>
+    /// <remarks>コンストラクタは型である。<c>half4(1, 0, 0, 0)</c> の <c>half4</c> を「型が不明な式」として扱ってはならない。</remarks>
     private static HoverResult DescribeCallee(ExpressionTypeBinder binder, AnalyzedProgram program, IdentifierExpressionSyntax identifier)
     {
         ShaderTypeSystem types = binder.TypeSystem;
@@ -275,15 +254,13 @@ internal static partial class HoverBuilder
                 identifier.Span);
     }
 
-    /// <summary>
-    /// 呼び出された関数の宣言を探し、仮引数まで含めた形を組み立てる。
-    /// </summary>
+    /// <summary>呼び出された関数の宣言を探し、仮引数まで含めた形を組み立てる。</summary>
     /// <param name="program">対象のコードブロック。</param>
     /// <param name="name">関数の名前。</param>
     /// <returns>見つかった形。無い場合は空。</returns>
     /// <remarks>
     /// <para>
-    /// <b>引数の個数だけでは、何を渡せばよいか分からない。</b>
+    /// 引数の個数だけでは、何を渡せばよいか分からない。
     /// <c>TransformObjectToHClip(引数 1 個)</c> と言われても、
     /// 渡すのが <c>float3</c> なのか <c>float4</c> なのかが分からない。
     /// 構文木には取り込んだヘッダの宣言も入っているので、そこから取り出す。
@@ -324,16 +301,14 @@ internal static partial class HoverBuilder
             ? $"{signature.MinimumArguments} 個"
             : $"{signature.MinimumArguments}〜{signature.MaximumArguments} 個";
 
-    /// <summary>
-    /// 値を表す式を説明する。
-    /// </summary>
+    /// <summary>値を表す式を説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="binder">型の評価器を用意する束縛器。</param>
     /// <param name="expression">対象の式。</param>
     /// <returns>説明。</returns>
     /// <remarks>
     /// <para>
-    /// <b>ここだけが「型を判定できません」と答えてよい場所である。</b>
+    /// ここだけが「型を判定できません」と答えてよい場所である。
     /// 値を表す式について型が分からないことは、
     /// 型を根拠にするルールが何も報告しないことと直結している。
     /// </para>
@@ -387,7 +362,6 @@ internal static partial class HoverBuilder
     }
 
     /// <summary>ノードを囲む関数の名前。関数の外なら <see langword="null"/>。</summary>
-    /// <param name="node">ノード。</param>
     /// <returns>関数の名前。</returns>
     private static string? EnclosingFunction(SyntaxNode node)
     {
@@ -421,16 +395,14 @@ internal static partial class HoverBuilder
         return $"```hlsl\n{string.Join("\n", forms)}\n```\n\n組み込み関数{rest}{highEnd}{stage}";
     }
 
-    /// <summary>
-    /// 構成ごとに型を求めて説明する。
-    /// </summary>
+    /// <summary>構成ごとに型を求めて説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="binder">型の評価器を用意する束縛器。</param>
     /// <param name="expression">対象の式。</param>
     /// <returns>説明。構成を決めても型が分からない場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>どの構成でも型が分かるときだけ答える。</b>
+    /// どの構成でも型が分かるときだけ答える。
     /// 一部の構成しか分からない状態で型を並べると、
     /// 並んでいない構成が「存在しない」のか「分からなかった」のか区別が付かない。
     /// </para>
@@ -490,7 +462,6 @@ internal static partial class HoverBuilder
     }
 
     /// <summary>表示できる長さに整えて返す。</summary>
-    /// <param name="text">対象の文字列。</param>
     /// <returns>表示する文字列。</returns>
     private static string Shorten(string text)
     {

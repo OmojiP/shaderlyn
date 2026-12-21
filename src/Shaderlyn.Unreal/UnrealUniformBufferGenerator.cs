@@ -9,34 +9,15 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// エンジンとプロジェクトの C++ から、ビルドのときに生成される uniform buffer の宣言
-/// (<c>/Engine/Generated/UniformBuffers/&lt;名前&gt;.ush</c>、<c>GeneratedUniformBuffers.ush</c>、<c>GeneratedInstancedStereo.ush</c>) を作る。
-/// </summary>
+/// <summary>Unreal Engine がコンパイル時に生成する uniform buffer のヘッダを、エンジンとプロジェクトの C++ から生成する。</summary>
 /// <remarks>
-/// <para>
-/// エンジンは C++ の <c>BEGIN_GLOBAL_SHADER_PARAMETER_STRUCT</c> などで書いた構造体から、コンパイルの直前に宣言を作る
-/// (UE 5.5 の <c>ShaderParameters.cpp</c> の <c>CreateHLSLUniformBufferDeclaration</c>)。ディスクには無いので、
-/// それを使うシェーダーは宣言が揃わず、宣言の検査ができなかった。同じ C++ を読んで宣言を作る。
-/// </para>
-/// <para>
-/// <b>C++ のマクロは、Shaderlyn のプリプロセッサで、ファイルの中で定義された順に展開する。</b>
-/// View のメンバーはマクロの表 (<c>VIEW_UNIFORM_BUFFER_MEMBER_TABLE</c>) で書かれ、表の中のマクロは
-/// View と InstancedView で定義し直されている。<c>SHADER_PARAMETER</c> などは定義せずに残し、それを拾う。
-/// <c>#if</c> はすべての分岐を読む (どれかの構成にあるメンバーは、宣言されているものとする)。<c>#include</c> は読まない。
-/// </para>
-/// <para>
-/// 作る宣言は、エンジンのものと同じ名前 (<c>View_TranslatedWorldToClip</c> の cbuffer のメンバーと、
-/// <c>View.TranslatedWorldToClip</c> で参照できる構造体) を持つ。エンジンは前処理の後に <c>View.X</c> を <c>View_X</c> へ
-/// 文字列で置き換えるが (<c>CleanupUniformBufferCode</c>)、Shaderlyn は置き換えずに解析するので、構造体の変数として宣言する。
-/// 定数バッファの詰め物 (<c>Padding</c>) とバインドレスの名前は作らない (名前の検査に要らない)。
-/// </para>
+/// 生成対象はディスクに存在しない <c>/Engine/Generated/UniformBuffers/&lt;名前&gt;.ush</c>、<c>GeneratedUniformBuffers.ush</c>、<c>GeneratedInstancedStereo.ush</c>。
+/// 構成ごとのメンバーを含めるために <c>#if</c> の全分岐を解析する。<c>#include</c> の展開は省略する。
+/// エンジンの <c>CleanupUniformBufferCode</c> による <c>View.X</c> から <c>View_X</c> への置換は行わないため、構造体の変数と cbuffer メンバーの両方を宣言する。
 /// </remarks>
 public static partial class UnrealUniformBufferGenerator
 {
-    /// <summary>
-    /// エンジンの C++ がシェーダーに定義するマクロの名前を、1 行に 1 つ書いたファイル。書き出す先の直下に置く。
-    /// </summary>
+    /// <summary>エンジンの C++ がシェーダーに定義するマクロの名前を、1 行に 1 つ書いたファイル。書き出す先の直下に置く。</summary>
     public const string EngineDefinesFileName = "ShaderlynEngineDefines.txt";
 
     /// <summary>Scene の uniform buffer の名前。</summary>
@@ -45,22 +26,20 @@ public static partial class UnrealUniformBufferGenerator
     /// <summary>配列の要素数を読めなかったときに使う数。添字の範囲の検査で誤検出を出さないよう大きくする。</summary>
     private const int UnknownArraySize = 4096;
 
-    /// <summary>
-    /// C++ を読んで、生成される取り込みを書き出す。
-    /// </summary>
+    /// <summary>C++ を読んで、生成される取り込みを書き出す。</summary>
     /// <param name="sourceRoots">
     /// C++ を探すフォルダー (エンジンの <c>Source</c> と <c>Plugins</c> と <c>Shaders/Shared</c>、プロジェクトの <c>Source</c> と <c>Plugins</c>)。
     /// </param>
     /// <param name="outputDirectory">書き出す先。<c>/Engine/Generated</c> に割り当てるフォルダー。</param>
     /// <param name="platformSettings">
     /// 解析するシェーダープラットフォームの設定 (<see cref="UnrealShaderLanguageVersions.ReadShaderPlatformSettings"/>)。
-    /// パーミュテーションを読むとき、<c>FDataDrivenShaderPlatformInfo</c> の問い合わせに答えるのに使う。
+    ///  パーミュテーションを読むとき、<c>FDataDrivenShaderPlatformInfo</c> の問い合わせに答えるのに使う。
     /// </param>
     /// <param name="consoleVariableOverrides">
     /// ini に書かれたコンソール変数の値 (<see cref="UnrealConsoleVariables.ReadOverrides"/>)。C++ に書いた既定値より優先する。
     /// </param>
     /// <param name="shaderFileExists">
-    /// シェーダーのファイルの仮想パスを、解析で解決できるかを判定する手続き。解決できない頂点ファクトリ (割り当てていないプラグインのもの) は軸に入れない。
+    /// シェーダーのファイルの仮想パスを、解析で解決できるかを判定する手続き。解決できない頂点ファクトリ (割り当てていないプラグインのもの) は、構成を切り替えるシンボルの値に入れない。
     /// <see langword="null"/> なら判定しない。
     /// </param>
     /// <returns>書き出した結果。</returns>
@@ -188,7 +167,6 @@ public static partial class UnrealUniformBufferGenerator
     }
 
     /// <summary>読む C++ のファイルか (<c>.h</c> / <c>.cpp</c> / <c>.inl</c>)。</summary>
-    /// <param name="path">パス。</param>
     /// <returns>読むなら <see langword="true"/>。</returns>
     internal static bool IsSourceFile(string path)
         => path.EndsWith(".h", StringComparison.OrdinalIgnoreCase)
@@ -269,7 +247,6 @@ public static partial class UnrealUniformBufferGenerator
     }
 
     /// <summary>C++ とシェーダーが共有するヘッダ (<c>Shaders/Shared</c> の下) かを判定する。</summary>
-    /// <param name="path">ファイルのパス。</param>
     /// <returns>共有するヘッダなら <see langword="true"/>。整数の <c>#define</c> を、クラスの値を読むのに使う。</returns>
     private static bool IsSharedShaderHeader(string path)
         => path.Replace('\\', '/').Contains("/Shaders/Shared/", StringComparison.OrdinalIgnoreCase);
@@ -343,9 +320,7 @@ public static partial class UnrealUniformBufferGenerator
         }
     }
 
-    /// <summary>
-    /// ファイルの中で定義されたマクロを展開する。<c>#if</c> はすべての分岐を読み、<c>#include</c> は読まない。
-    /// </summary>
+    /// <summary>ファイルの中で定義されたマクロを展開する。<c>#if</c> はすべての分岐を読み、<c>#include</c> は読まない。</summary>
     internal static ImmutableArray<ShaderSyntaxToken> Expand(string path, string text)
     {
         StringBuilder kept = new(text.Length);
@@ -815,7 +790,7 @@ public static partial class UnrealUniformBufferGenerator
         written.Add(defines);
         written.Add(UnrealShaderRegistrations.Write(outputDirectory, parsed.ShaderRegistrations));
 
-        // メッシュに描くマテリアルのシェーダーは、頂点ファクトリを軸にする (UnrealVertexFactories)。
+        // メッシュに描くマテリアルのシェーダーは、頂点ファクトリを、構成を切り替えるシンボルにする (UnrealVertexFactories)。
         ImmutableArray<UnrealVertexFactory> vertexFactories = UnrealVertexFactories.Order(
             parsed.VertexFactories.Values.Where(f => parsed.ShaderFileExists?.Invoke(f.ShaderFile) != false));
         parsed.Classes.VertexFactories = vertexFactories;
@@ -1118,9 +1093,7 @@ public static partial class UnrealUniformBufferGenerator
     [GeneratedRegex("""\benum\s+(?:class\s+)?(?<name>[A-Za-z_]\w*)\s*(?::\s*[A-Za-z_]\w*\s*)?\{(?<body>[^{}]*)\}""", RegexOptions.CultureInvariant)]
     private static partial Regex EnumDeclaration();
 
-    /// <summary>
-    /// メンバーを 1 つずつマクロにする列挙の、メンバーの名前。数を表す最後のメンバー (<c>DVSM_MAX</c>) は除く (ループはその手前まで)。
-    /// </summary>
+    /// <summary>メンバーを 1 つずつマクロにする列挙の、メンバーの名前。数を表す最後のメンバー (<c>DVSM_MAX</c>) は除く (ループはその手前まで)。</summary>
     /// <param name="parsed">読んだもの。</param>
     /// <returns>マクロの名前。</returns>
     /// <remarks>
@@ -1162,14 +1135,12 @@ public static partial class UnrealUniformBufferGenerator
     private static partial Regex ResourceMacro();
 }
 
-/// <summary>
-/// <see cref="UnrealUniformBufferGenerator.Generate"/> の結果。
-/// </summary>
+/// <summary><see cref="UnrealUniformBufferGenerator.Generate"/> の結果。</summary>
 /// <param name="SourceFileCount">読んだ C++ のファイルの数 (構造体か登録を含むもの)。</param>
 /// <param name="UniformBufferCount">見つけた uniform buffer の数。</param>
 /// <param name="EngineDefineCount">見つけた、エンジンの C++ がシェーダーに定義するマクロの数。</param>
 /// <param name="WrittenFiles">書き出したファイル。</param>
-/// <param name="Incomplete">メンバーを読み切れなかった uniform buffer (定義が無い、別のファイルのマクロでメンバーを書いている)。</param>
+/// <param name="Incomplete">メンバーを読み切れなかった uniform buffer (定義が存在しない、別のファイルのマクロでメンバーを書いている)。</param>
 /// <param name="UnknownTypes">知らない C++ の型 (float4 として書いた)。</param>
 /// <param name="ShaderRegistrationCount">見つけたシェーダーの登録 (<c>IMPLEMENT_GLOBAL_SHADER</c> など) の数。</param>
 /// <param name="UnreadShaderRegistrations">読めなかったシェーダーの登録のマクロの名前と数 (パスをマクロの定義の中に書いた独自のマクロなど)。</param>

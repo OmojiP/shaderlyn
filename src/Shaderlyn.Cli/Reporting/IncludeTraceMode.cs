@@ -1,8 +1,7 @@
 namespace Shaderlyn.Cli.Reporting;
 
 /// <summary>
-/// ヘッダの中の指摘に、どのシェーダーから取り込んだかの経路 (<see cref="Core.Diagnostics.IncludeRoute"/>) をどこまで出すか
-/// (<c>--include-trace</c>、設定ファイルの <c>report: include-trace</c>)。
+/// ヘッダの中の指摘に、どのシェーダーから取り込んだかの経路 (<see cref="Core.Diagnostics.IncludeRoute"/>) をどこまで出すか(<c>--include-trace</c>、設定ファイルの <c>report: include-trace</c>)。
 /// </summary>
 public enum IncludeTraceMode
 {

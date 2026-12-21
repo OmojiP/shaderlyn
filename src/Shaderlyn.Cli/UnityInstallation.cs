@@ -2,9 +2,7 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// Unity Editor のインストール先を探す。
-/// </summary>
+/// <summary>Unity Editor のインストール先を探す。</summary>
 /// <remarks>
 /// <para>
 /// <c>--unity-editor</c> を省略できるようにするための仕組みである。
@@ -12,7 +10,7 @@ namespace Shaderlyn.Cli;
 /// 「オプションを 1 つ書き忘れたせいで検査が、何も伝えられないまま素通りしていた」という事故が起きる。
 /// </para>
 /// <para>
-/// <b>見つからないこと自体は、ここでは失敗にしない。</b>
+/// 見つからないこと自体は、ここでは失敗にしない。
 /// Editor が無くても、プロジェクトの <c>Library/PackageCache</c> から引ければ解析は成立する。
 /// どちらからも引けず <c>#include</c> を 1 つも解決できなかった場合に、
 /// <c>TOOL0004</c> のエラーとして報告される (docs/rules/TOOL0004.md)。
@@ -20,9 +18,7 @@ namespace Shaderlyn.Cli;
 /// </remarks>
 internal static class UnityInstallation
 {
-    /// <summary>
-    /// Editor のデータフォルダーを決め、どう決めたかも返す。
-    /// </summary>
+    /// <summary>Editor のデータフォルダーを決め、どう決めたかも返す。</summary>
     /// <param name="explicitPath"><c>--unity-editor</c> の指定。無ければ <see langword="null"/>。</param>
     /// <param name="projectPath"><c>--unity-project</c> の指定。無ければ <see langword="null"/>。</param>
     /// <returns>決めた結果。</returns>
@@ -102,9 +98,7 @@ internal static class UnityInstallation
     /// </remarks>
     private static readonly string[][] CgIncludesCandidates = [[DataDirectoryMarker], ["Resources", DataDirectoryMarker]];
 
-    /// <summary>
-    /// Editor のデータフォルダーから、Unity のシェーダーヘッダ (<c>UnityCG.cginc</c> など) のフォルダーを求める。
-    /// </summary>
+    /// <summary>Editor のデータフォルダーから、Unity のシェーダーヘッダ (<c>UnityCG.cginc</c> など) のフォルダーを求める。</summary>
     /// <param name="editorData">Editor のデータフォルダー。</param>
     /// <returns>見つかったフォルダー。どこにも無ければ <c>Data/CGIncludes</c> (無いことを伝えるため)。</returns>
     public static string GetCgIncludesDirectory(string editorData)
@@ -130,9 +124,7 @@ internal static class UnityInstallation
     private static bool IsDataDirectory(string candidate)
         => Directory.Exists(GetCgIncludesDirectory(candidate));
 
-    /// <summary>
-    /// プロジェクトが使っている Unity Editor のデータフォルダーを探す。
-    /// </summary>
+    /// <summary>プロジェクトが使っている Unity Editor のデータフォルダーを探す。</summary>
     /// <param name="projectPath">Unity プロジェクトのルート。</param>
     /// <returns>見つかったデータフォルダー。見つからない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -148,15 +140,11 @@ internal static class UnityInstallation
         return Lookup(null, projectPath).DataPath;
     }
 
-    /// <summary>
-    /// インストール済みの Unity のうち、最も新しいもののデータフォルダーを探す。
-    /// </summary>
+    /// <summary>インストール済みの Unity のうち、最も新しいもののデータフォルダーを探す。</summary>
     /// <returns>見つかったデータフォルダー。見つからない場合は <see langword="null"/>。</returns>
     public static string? FindNewestInstalledEditorData() => FindNewestInstalledEditorData(GetHubRoots());
 
-    /// <summary>
-    /// <c>ProjectSettings/ProjectVersion.txt</c> から Editor のバージョンを読む。
-    /// </summary>
+    /// <summary><c>ProjectSettings/ProjectVersion.txt</c> から Editor のバージョンを読む。</summary>
     /// <param name="projectPath">Unity プロジェクトのルート。</param>
     /// <returns>読み取れたバージョン文字列。読めない場合は <see langword="null"/>。</returns>
     /// <remarks>
@@ -192,9 +180,7 @@ internal static class UnityInstallation
         return null;
     }
 
-    /// <summary>
-    /// Unity Hub がインストール先として使うフォルダーを、プラットフォームごとに列挙する。
-    /// </summary>
+    /// <summary>Unity Hub がインストール先として使うフォルダーを、プラットフォームごとに列挙する。</summary>
     /// <returns>存在する探索ルート。</returns>
     private static ImmutableArray<string> GetHubRoots()
     {
@@ -248,9 +234,7 @@ internal static class UnityInstallation
         return null;
     }
 
-    /// <summary>
-    /// Editor のインストールフォルダーからデータフォルダーを求める。
-    /// </summary>
+    /// <summary>Editor のインストールフォルダーからデータフォルダーを求める。</summary>
     /// <param name="editorRoot">Editor のインストールフォルダー。</param>
     /// <returns>データフォルダー。存在しない場合は <see langword="null"/>。</returns>
     /// <remarks>

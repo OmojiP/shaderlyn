@@ -2,9 +2,7 @@ using System.Text.Json;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 言語サーバーが、セマンティックモデルを受信のループの外で、文書ごとに 1 つずつ組み立てること (DocumentModel) の検証。
-/// </summary>
+/// <summary>言語サーバーが、セマンティックモデルを受信のループの外で、文書ごとに 1 つずつ組み立てること (DocumentModel) の検証。</summary>
 public sealed class LanguageServerModelTests
 {
     private const string Source = """

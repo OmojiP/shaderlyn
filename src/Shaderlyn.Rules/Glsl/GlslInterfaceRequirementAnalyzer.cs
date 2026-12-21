@@ -8,9 +8,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// ステージの入力と出力の変数の宣言を、使える版とプロファイルで検査する (GL0001)。
-/// </summary>
+/// <summary>ステージの入力と出力の変数の宣言を、使える版とプロファイルで検査する (GL0001)。</summary>
 /// <remarks>
 /// glslang 16.6.0 の ParseHelper.cpp の <c>globalQualifierFixCheck</c> (<c>in</c> / <c>out</c> の版)、
 /// <c>globalQualifierTypeCheck</c> (入力と出力に使える型)、<c>arrayQualifierError</c> / <c>arrayError</c> (入力と出力の配列) を移したもの。

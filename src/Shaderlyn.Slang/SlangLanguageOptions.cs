@@ -5,9 +5,7 @@ using Shaderlyn.Slang.Parsing;
 
 namespace Shaderlyn.Slang;
 
-/// <summary>
-/// Slang の設定 (<see cref="PreprocessorOptions.Language"/>)。
-/// </summary>
+/// <summary>Slang の設定 (<see cref="PreprocessorOptions.Language"/>)。</summary>
 internal sealed record SlangLanguageOptions : ShaderLanguageOptions
 {
     /// <summary>既定の設定。</summary>
@@ -21,9 +19,6 @@ internal sealed record SlangLanguageOptions : ShaderLanguageOptions
 
     /// <inheritdoc/>
     public override string DescribeUnavailable() => "Slang";
-
-    /// <inheritdoc/>
-    public override bool IsCompleteUnits(ImmutableArray<ShaderSyntaxToken> tokens) => SlangParser.IsCompleteUnits(tokens);
 
     /// <inheritdoc/>
     /// <remarks>Slang の <c>#language slang 2026</c> は、言語のバージョンを選ぶ。</remarks>

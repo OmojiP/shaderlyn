@@ -5,12 +5,10 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// Unreal の仮想パス (<c>/Engine/Private/Common.ush</c>) をディスクのファイルに解決する。
-/// </summary>
+/// <summary>Unreal の仮想パス (<c>/Engine/Private/Common.ush</c>) をディスクのファイルに解決する。</summary>
 /// <remarks>
 /// <para>
-/// <b>Unreal のシェーダーは、ディスクの場所ではなく仮想パスで取り込む。</b>
+/// Unreal のシェーダーは、ディスクの場所ではなく仮想パスで取り込む。
 /// エンジンは <c>/Engine</c> を <c>Engine/Shaders</c> に、プラグインは <c>/Plugin/名前</c> をプラグインの <c>Shaders</c> に割り当てる
 /// (C++ の <c>AddShaderSourceDirectoryMapping</c>)。割り当ては設定で与える (<see cref="UnrealOptions"/>)。
 /// </para>

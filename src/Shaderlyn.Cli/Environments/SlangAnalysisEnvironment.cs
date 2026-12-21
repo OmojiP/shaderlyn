@@ -7,17 +7,15 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Cli.Environments;
 
-/// <summary>
-/// Slang の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。
-/// </summary>
+/// <summary>Slang の環境。1 ファイルを 1 つの単位にし、意味解析のモデルを作る。</summary>
 /// <remarks>
 /// <para>
-/// 設定ファイルの <c>symbols:</c> を構成の軸にする (GLSL の環境と同じ書き方)。<c>units:</c> は、エントリポイントの名前 (<c>entry</c>) とステージ (<c>stage</c>) だけを読む
+/// 設定ファイルの <c>symbols:</c> を、構成を切り替えるシンボルにする (GLSL の環境と同じ書き方)。<c>units:</c> は、エントリポイントの名前 (<c>entry</c>) とステージ (<c>stage</c>) だけを読む
 /// (slangc の <c>-entry</c> と <c>-stage</c>)。ファイル全体を 1 つの単位にすることは変わらない (当てはまる単位のエントリポイントをすべて持つ)。
 /// <c>import</c> で取り込むモジュールは、取り込みと同じ探し方 (ファイルのフォルダー、<c>include-paths</c>) で探す (<see cref="SlangEnvironment"/>)。
 /// </para>
 /// <para>
-/// <b>ルールは、Slang で確かめたものだけが働く</b> (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesSlang"/>)。
+/// ルールは、Slang で確かめたものだけが働く (<see cref="Semantics.Analysis.ShaderRuleAnalyzer.AnalyzesSlang"/>)。
 /// </para>
 /// </remarks>
 /// <param name="configuration">設定ファイルの内容。</param>

@@ -10,19 +10,15 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// カーソルの下の要素についての説明。
-/// </summary>
+/// <summary>カーソルの下の要素についての説明。</summary>
 /// <param name="Markdown">表示する内容。</param>
 /// <param name="Span">対応するソース上の範囲。</param>
 internal readonly record struct HoverResult(string Markdown, TextSpan Span);
 
-/// <summary>
-/// カーソルの下の要素について答える。
-/// </summary>
+/// <summary>カーソルの下の要素について答える。</summary>
 /// <remarks>
 /// <para>
-/// <b>「型を判定できません」と答えてよいのは、値を表す式だけである。</b>
+/// 「型を判定できません」と答えてよいのは、値を表す式だけである。
 /// 型名や宣言の上でそう答えると、
 /// 解析が壊れているという印象だけを与えて何の役にも立たない。
 /// 何であるかが分かる要素は、分かる形で答える。
@@ -37,9 +33,7 @@ internal readonly record struct HoverResult(string Markdown, TextSpan Span);
 /// </remarks>
 internal static partial class HoverBuilder
 {
-    /// <summary>
-    /// 指定した位置の説明を組み立てる。
-    /// </summary>
+    /// <summary>指定した位置の説明を組み立てる。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>説明。答えるものが無い場合は <see langword="null"/>。</returns>
@@ -59,16 +53,11 @@ internal static partial class HoverBuilder
             : result;
     }
 
-    /// <summary>
-    /// 埋め込み HLSL の要素について答える。
-    /// </summary>
+    /// <summary>埋め込み HLSL の要素について答える。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>説明。答えるものが無い場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 最も内側のノードから外へ辿り、説明できるものが見つかった時点で止める。
-    /// 内側ほど利用者が指したものに近い。
-    /// </remarks>
+    /// <remarks>最も内側のノードから外へ辿り、説明できるものが見つかった時点で止める。内側ほど利用者が指したものに近い。</remarks>
     private static HoverResult? BuildForHlsl(ShaderCompilation compilation, int offset)
     {
         foreach (AnalyzedProgram program in compilation.Programs)
@@ -109,23 +98,21 @@ internal static partial class HoverBuilder
         return null;
     }
 
-    /// <summary>
-    /// カーソルの下にある最も内側のノードを探す。
-    /// </summary>
+    /// <summary>カーソルの下にある最も内側のノードを探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">対象のコードブロック。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>見つかったノード。同じ位置に複製された文があれば、複製ごとに 1 つずつ。無い場合は空。</returns>
     /// <remarks>
     /// <para>
-    /// <b>範囲の内側にあることを、端に触れていることより優先する。</b>
+    /// 範囲の内側にあることを、端に触れていることより優先する。
     /// <c>uv.x</c> の <c>.</c> は <c>uv</c> の終端でもある。
     /// 短いほうを選ぶ規則だけで決めると、<c>.</c> の上で <c>uv</c> を答えることになり、
     /// 利用者が見ている語と食い違う。
     /// </para>
     /// <para>
-    /// <b>同じ位置に、親子でないノードが並ぶことがある。</b>
-    /// 条件で中身が変わるマクロを使う文は、定義ごとに複製されて同じ位置に並ぶ (条件の巻き上げ)。
+    /// 同じ位置に、親子でないノードが並ぶことがある。
+    /// 条件で中身が変わるマクロを使う文は、定義ごとに複製されて同じ位置に並ぶ。
     /// 1 つだけ選ぶと、どの構成の話なのかが分からないまま、片方の構成の型だけを答えることになる。
     /// 複製ごとに最も内側のものを残す。
     /// </para>
@@ -155,15 +142,10 @@ internal static partial class HoverBuilder
         return inside.Count > 0 ? inside : touching;
     }
 
-    /// <summary>
-    /// 候補に、より内側のノードを残す。
-    /// </summary>
+    /// <summary>候補に、より内側のノードを残す。</summary>
     /// <param name="candidates">これまでの候補。どれも同じ長さを持つ。</param>
     /// <param name="node">新しく見つかったノード。木は親から子の順に辿るので、親より後に来る。</param>
-    /// <remarks>
-    /// 短いものが見つかれば入れ替える。同じ長さなら、直前の候補の子孫であれば置き換え
-    /// (内側のほうが利用者が指したものに近い)、そうでなければ別の複製として並べる。
-    /// </remarks>
+    /// <remarks>短いものが見つかれば入れ替える。同じ長さなら、直前の候補の子孫であれば置き換え(内側のほうが利用者が指したものに近い)、そうでなければ別の複製として並べる。</remarks>
     private static void KeepInnermost(List<ShaderSyntaxNode> candidates, ShaderSyntaxNode node)
     {
         if (candidates.Count > 0 && node.Span.Length > candidates[0].Span.Length)
@@ -202,15 +184,13 @@ internal static partial class HoverBuilder
         return false;
     }
 
-    /// <summary>
-    /// 同じ位置に複製された要素の説明を、構成ごとにまとめる。
-    /// </summary>
+    /// <summary>同じ位置に複製された要素の説明を、構成ごとにまとめる。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="found">複製ごとの要素と説明。</param>
     /// <returns>まとめた説明。</returns>
     /// <remarks>
     /// <para>
-    /// <b>説明が同じなら 1 つにまとめる。</b>
+    /// 説明が同じなら 1 つにまとめる。
     /// <c>CTYPE d = 1.0;</c> の <c>1.0</c> は、どの複製でも同じ <c>float</c> である。
     /// 構成を並べても読み手に伝わることは増えない。
     /// </para>
@@ -259,7 +239,6 @@ internal static partial class HoverBuilder
     }
 
     /// <summary>条件を見出しとして表す。</summary>
-    /// <param name="condition">対象の条件。</param>
     /// <returns>組み立てた文字列。</returns>
     private static string DescribeCondition(SymbolCondition condition)
         => condition.IsAlways
@@ -268,19 +247,14 @@ internal static partial class HoverBuilder
                 ? "**条件を追えていない構成**"
                 : $"**`#if {condition}`** のとき";
 
-    /// <summary>
-    /// ノード 1 つを説明する。
-    /// </summary>
+    /// <summary>ノード 1 つを説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">対象のコードブロック。</param>
     /// <param name="binder">型の評価器を用意する束縛器。</param>
     /// <param name="node">説明するノード。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>説明。このノードでは答えられない場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 宣言のほうを式より先に見る。
-    /// <c>half4 _BaseColor;</c> の <c>half4</c> は型であって、型が不明な式ではない。
-    /// </remarks>
+    /// <remarks>宣言のほうを式より先に見る。<c>half4 _BaseColor;</c> の <c>half4</c> は型であって、型が不明な式ではない。</remarks>
     private static HoverResult? Describe(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -323,16 +297,14 @@ internal static partial class HoverBuilder
         _ => null,
     };
 
-    /// <summary>
-    /// 説明に、その要素が存在する条件を添える。
-    /// </summary>
+    /// <summary>説明に、その要素が存在する条件を添える。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="node">説明した要素。</param>
     /// <param name="described">組み立てた説明。</param>
     /// <returns>条件を添えた説明。</returns>
     /// <remarks>
     /// <para>
-    /// <b>条件付きの要素は、そう見えなければならない。</b>
+    /// 条件付きの要素は、そう見えなければならない。
     /// <c>#ifdef</c> で囲まれた宣言は 1 本の木の中にあり、
     /// 何も断らなければ無条件の宣言と区別が付かない。
     /// 「ここにあるのだから使える」と読まれると、

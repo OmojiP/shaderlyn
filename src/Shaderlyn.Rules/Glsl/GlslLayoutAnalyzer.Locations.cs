@@ -28,9 +28,7 @@ internal sealed partial class GlslLayoutAnalyzer
         private readonly List<UsedLocation> _usedLocations = [];
         private Dictionary<string, ImmutableArray<(string Type, VariableDeclaratorSyntax Declarator)>>? _structs;
 
-        /// <summary>
-        /// 変数の location を覚え、前の宣言と重なれば報告する (glslang の addUsedLocation)。
-        /// </summary>
+        /// <summary>変数の location を覚え、前の宣言と重なれば報告する (glslang の addUsedLocation)。</summary>
         private void AddUsedLocation(
             ShaderSyntaxToken at,
             LayoutSet layout,
@@ -188,9 +186,7 @@ internal sealed partial class GlslLayoutAnalyzer
             _ => type,
         };
 
-        /// <summary>
-        /// 入力と出力の型が使う location の数 (glslang の computeTypeLocationSize)。分からなければ <see langword="null"/>。
-        /// </summary>
+        /// <summary>入力と出力の型が使う location の数 (glslang の computeTypeLocationSize)。分からなければ <see langword="null"/>。</summary>
         /// <param name="typeName">型の名前。</param>
         /// <param name="declarator">配列の大きさを持つ宣言子。</param>
         /// <param name="arrayedIo">いちばん外の配列の次元を除くか (ジオメトリシェーダーの入力など)。</param>
@@ -293,9 +289,7 @@ internal sealed partial class GlslLayoutAnalyzer
             return structs;
         }
 
-        /// <summary>
-        /// in / out のブロックの location (glslang の fixBlockLocations と、メンバーの layoutTypeCheck)。
-        /// </summary>
+        /// <summary>in / out のブロックの location (glslang の fixBlockLocations と、メンバーの layoutTypeCheck)。</summary>
         private void AddBlockLocations(
             ShaderSyntaxToken at,
             LayoutSet layout,

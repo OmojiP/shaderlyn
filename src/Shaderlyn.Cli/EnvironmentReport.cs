@@ -11,18 +11,16 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Cli;
 
-/// <summary>
-/// 解析はせずに、解析が使う環境 (設定ファイル・Unity のインストール先・パッケージの解決先) を書き出す。
-/// </summary>
+/// <summary>解析はせずに、解析が使う環境 (設定ファイル・Unity のインストール先・パッケージの解決先) を書き出す。</summary>
 /// <remarks>
 /// <para>
-/// <b>環境の誤りは、指摘が「出ない」ことでしか現れない。</b>
+/// 環境の誤りは、指摘が「出ない」ことでしか現れない。
 /// Editor やパッケージの場所を取り違えるとヘッダが読めず、ルールは誤検出を避けるために自ら検査を見送る
 /// (<c>CF0101</c>)。設定ファイルを拾えていなければ、書いたはずの重要度が効かない。
 /// どちらも解析結果だけを見ていては気づきにくいので、解析の前に確かめられるようにする。
 /// </para>
 /// <para>
-/// <b>解析と同じ手順で決める。</b>
+/// 解析と同じ手順で決める。
 /// ここで独自に探すと、表示と実際の解析が食い違う。Editor の決め方は <see cref="UnityInstallation.Lookup"/>、
 /// 探索順は <see cref="SemanticsSetup.GetIncludeSearchPaths"/>、パッケージは解析と同じ解決器に尋ねる。
 /// </para>
@@ -35,9 +33,7 @@ internal static partial class EnvironmentReport
     /// <summary>問題を示す印。</summary>
     private const string Warning = "⚠ ";
 
-    /// <summary>
-    /// 環境を書き出した文字列を作る。
-    /// </summary>
+    /// <summary>環境を書き出した文字列を作る。</summary>
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="settings">設定ファイルを反映した実行時の設定。</param>
     /// <param name="environment">解析する環境。</param>
@@ -209,7 +205,9 @@ internal static partial class EnvironmentReport
 
         string profileSource = options.Profile is not null
             ? "コマンドライン"
-            : configuration.Profile is not null ? "設定ファイル" : "既定";
+            : configuration.Profile is not null ? "設定ファイル"
+            : settings.Profile != Shaderlyn.Unity.Profiles.RenderPipelineProfiles.Default.Name ? "プロジェクトの Packages/manifest.json"
+            : "既定";
 
         string environmentSource = options.Environment is not null
             ? "コマンドライン"
@@ -322,7 +320,21 @@ internal static partial class EnvironmentReport
             Line(builder, "  Unity のバージョン: 不明 (バージョンで変わる判定は、どのバージョンの結果も並べます。unity: の version で指定できます)");
         }
 
-        Line(builder, $"  グラフィックス API: {string.Join(", ", compiler.GraphicsApis.Select(UnityGraphicsApis.GetName))} ({compiler.GraphicsApisSource})");
+        Line(builder, $"  プラットフォーム: {string.Join(", ", compiler.Platforms.Select(UnityPlatforms.GetName))} ({compiler.PlatformsSource}。unity: の platforms で指定できます)");
+
+        if (compiler.Platforms.Contains(UnityPlatform.Windows))
+        {
+            Line(builder, $"  グラフィックス API: {string.Join(", ", compiler.GraphicsApis.Select(UnityGraphicsApis.GetName))} ({compiler.GraphicsApisSource})");
+        }
+
+        foreach ((UnityPlatform platform, ImmutableArray<UnityGraphicsApi> apis) in compiler.PlatformGraphicsApis.OrderBy(p => p.Key))
+        {
+            Line(builder, $"  {UnityPlatforms.GetName(platform)} のグラフィックス API: {string.Join(", ", apis.Select(UnityGraphicsApis.GetName))} ({compiler.PlatformGraphicsApisSource.GetValueOrDefault(platform, "既定")})");
+        }
+
+        UnityGraphicsSettings graphics = compiler.GraphicsSettings;
+        Line(builder, "  ライトマップの符号化: " + string.Join(", ", compiler.Platforms.Select(p => $"{UnityPlatforms.GetName(p)}={graphics.LightmapEncodingOf(p)}")));
+        Line(builder, "  法線マップの符号化: " + string.Join(", ", compiler.Platforms.Select(p => $"{UnityPlatforms.GetName(p)}={(graphics.NormalMapEncodingOf(p) == UnityNormalMapEncoding.Xyz ? "XYZ" : "DXT5nm")}")));
         Line(builder, compiler.DxcBackendApis.IsEmpty
             ? $"  Shader Compiler Backend: FXC ({compiler.DxcBackendSource})"
             : $"  Shader Compiler Backend: DXC ({string.Join(", ", compiler.DxcBackendApis.Select(UnityGraphicsApis.GetName))}、{compiler.DxcBackendSource})");
@@ -377,7 +389,7 @@ internal static partial class EnvironmentReport
         }
     }
 
-    /// <summary>汎用の HLSL 環境の設定 (言語のバージョン・構成の軸・コンパイル単位) を書き出す。</summary>
+    /// <summary>汎用の HLSL 環境の設定 (言語のバージョン・構成を切り替えるシンボル・コンパイル単位) を書き出す。</summary>
     /// <param name="builder">書き出し先。</param>
     /// <param name="configuration">設定ファイルの内容。</param>
     /// <param name="defaultVersion">指定が無いときの言語のバージョン。</param>
@@ -446,7 +458,7 @@ internal static partial class EnvironmentReport
         WriteSymbols(builder, configuration);
     }
 
-    /// <summary>構成の軸 (<c>symbols:</c>) を書き出す。</summary>
+    /// <summary>構成を切り替えるシンボル (<c>symbols:</c>) を書き出す。</summary>
     /// <param name="builder">書き出し先。</param>
     /// <param name="configuration">設定ファイルの内容。</param>
     private static void WriteSymbols(StringBuilder builder, ShaderlynConfiguration configuration)
@@ -455,7 +467,7 @@ internal static partial class EnvironmentReport
             ", ",
             configuration.Symbols.Select(s => s.Values.IsEmpty ? s.Name : $"{s.Name} ∈ {{{string.Join(", ", s.Values)}}}")
                 .Concat(configuration.SymbolGroups.Select(g => $"{(g.RequiresOne ? "one-of" : "at-most-one")} [{string.Join(", ", g.Symbols)}]")));
-        Line(builder, $"  構成の軸 (symbols): {(symbols.Length == 0 ? "(なし)" : symbols)}");
+        Line(builder, $"  構成を切り替えるシンボル (symbols): {(symbols.Length == 0 ? "(なし)" : symbols)}");
     }
 
     /// <summary>Unity Editor を書き出す。</summary>
@@ -566,9 +578,7 @@ internal static partial class EnvironmentReport
     /// <param name="options">コマンドライン引数の解析結果。</param>
     /// <param name="packages">パッケージの解決器。</param>
     /// <param name="includes">解析対象に直接書かれた <c>#include</c>。</param>
-    /// <remarks>
-    /// プロジェクトの <c>Packages/manifest.json</c> の依存と、解析対象が <c>Packages/</c> で参照しているパッケージを並べる。
-    /// </remarks>
+    /// <remarks>プロジェクトの <c>Packages/manifest.json</c> の依存と、解析対象が <c>Packages/</c> で参照しているパッケージを並べる。</remarks>
     private static void WritePackages(
         StringBuilder builder,
         CommandLineOptions options,
@@ -674,9 +684,7 @@ internal static partial class EnvironmentReport
     /// <summary>解析対象に直接書かれた <c>#include</c> を集める。</summary>
     /// <param name="files">解析対象のファイル。</param>
     /// <returns>集めた行。</returns>
-    /// <remarks>
-    /// 展開はしない。環境が揃っているかを見るためのものなので、条件で外れる行も数える。
-    /// </remarks>
+    /// <remarks>展開はしない。環境が揃っているかを見るためのものなので、条件で外れる行も数える。</remarks>
     private static ImmutableArray<IncludeLine> ReadDirectIncludes(ImmutableArray<string> files)
     {
         ImmutableArray<IncludeLine>.Builder lines = ImmutableArray.CreateBuilder<IncludeLine>();
@@ -755,7 +763,6 @@ internal static partial class EnvironmentReport
     }
 
     /// <summary>絶対パスにする。できなければそのまま返す。</summary>
-    /// <param name="path">対象のパス。</param>
     /// <returns>絶対パス。</returns>
     private static string FullPath(string path)
     {

@@ -8,16 +8,9 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、static でないメンバーの使い方 (SG0344) と、式の形 (SG0301 の <c>-&gt;</c>・添字・sizeof、CF0510 の添字の範囲) を検査する。
-/// </summary>
+/// <summary>Slang のインスタンスメンバーへの参照と、<c>-&gt;</c>・添字・<c>sizeof</c> の適用先を検査する。</summary>
 /// <remarks>
-/// <list type="bullet">
-/// <item>SG0344: static のメソッドの中の <c>this</c> (E30120) と、修飾しない static でないメソッドの呼び出しとフィールド (E30100)。
-/// 型の名前で書いた static でないフィールド (<c>Color.Red</c> の Color が構造体。E30100)</item>
-/// <item>SG0301: ポインターでない構造体の値への <c>-&gt;</c> (E30101)、スカラーの値への添字 (E30013)、関数の名前の <c>sizeof</c> (E30099)</item>
-/// <item>CF0510: 大きさを数で書いた配列の、負の数と定数の式の添字の範囲の外 (E30029。数のリテラルの添字は CF0510 の本体が見る)</item>
-/// </list>
+/// 配列の添字は負の値と定数式による範囲外を対象とし、数値リテラルは共通の CF0510 が検査する。
 /// </remarks>
 internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
 {

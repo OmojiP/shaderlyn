@@ -8,22 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 関数の名前と変数の名前の重なりを検査する (GL0312 / GL0405)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>handleFunctionCall</c> の「can't use function syntax on variable」と、
-/// <c>handleFunctionDeclarator</c> の「redefinition of built-in function」、ES の 3.00 以降の組み込みの名前の宣言し直しを移したもの。
-/// </summary>
+/// <summary>関数の名前と変数の名前の重なりを検査する (GL0312 / GL0405)。</summary>
 /// <remarks>
-/// <para>
-/// 関数の中の変数と仮引数は、同じ名前の関数を隠す。隠された関数を呼ぶと誤りになる (GL0312)。
-/// 呼び出しを含む宣言子の変数は、まだ見えないので数えない (<c>S S = S(0);</c>)。
-/// デスクトップの 1.10 では関数と変数の名前の空間が分かれているので、検査しない。
-/// </para>
-/// <para>
-/// ES では、組み込み関数と同じ形 (仮引数の型の並び) の関数を宣言できない。
-/// ES の 3.00 以降は、組み込み関数と同じ名前の関数 (形が違っても) と、関数の外の変数も宣言できない (GL0405)。
-/// glslang は ES の 3.00 以降で、組み込みと利用者の宣言を同じ名前の範囲に置く (setNoBuiltInRedeclarations)。
-/// </para>
+/// glslang 16.6.0 の <c>handleFunctionCall</c> と <c>handleFunctionDeclarator</c> に基づく。
+/// 初期化中の宣言子は同名関数をまだ隠さず、デスクトップ 1.10 では名前空間自体が分かれる。
+/// ES 3.00 以降は組み込み関数と名前空間を共有するため、異なるシグネチャの再宣言も報告する。
 /// </remarks>
 internal sealed class GlslFunctionNameAnalyzer : SemanticRuleAnalyzer
 {

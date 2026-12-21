@@ -53,6 +53,6 @@ symbols:
 ```
 
 コンパイル先は [`slang: target`](../configuration.md#slang) に書きます (CPU と CUDA では、資源をバッファーに入れられるなど、決まりが違います)。
-構成の軸は GLSL と同じく `symbols:` に書きます。
+構成を切り替えるシンボルは GLSL と同じく `symbols:` に書きます。
 `[shader("…")]` を書かずに slangc の `-entry` と `-stage` でエントリポイントを選ぶ場合は、`units:` に `entry` と `stage` を書きます ([units](../configuration.md#units))。
 テンプレートとサンプルは [samples/environments/slang](../../../samples/environments/slang/) にあります。

@@ -33,9 +33,7 @@ internal enum GlslConstantKind
     Bool,
 }
 
-/// <summary>
-/// GLSL の定数の式の値を求める (glslang の定数の畳み込みのうち、スカラーのもの)。
-/// </summary>
+/// <summary>GLSL の定数の式の値を求める (glslang の定数の畳み込みのうち、スカラーのもの)。</summary>
 /// <remarks>
 /// <para>
 /// リテラル、<c>const</c> の変数 (初期値が定数のもの)、単項・二項・条件の演算子、スカラーの値の作成 (<c>int(x)</c>) を畳む。
@@ -53,7 +51,6 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
     private const int MaxDepth = 32;
 
     /// <summary>式の値を求める。</summary>
-    /// <param name="expression">式。</param>
     /// <returns>値。求められなければ <see langword="null"/>。</returns>
     public GlslConstant? Evaluate(ExpressionSyntax expression) => Evaluate(expression, 0);
 
@@ -61,7 +58,6 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
     /// 式が定数でないと言い切れるかを判定する。<c>const</c> でない変数や、関数の呼び出しを含む式である。
     /// コンマの演算子と、定数でない式で初期化した <c>const</c> の変数 (4.20 からのローカル変数) も定数でない。
     /// </summary>
-    /// <param name="expression">式。</param>
     /// <returns>言い切れれば <see langword="true"/>。</returns>
     public bool IsCertainlyNotConstant(ExpressionSyntax expression) => IsNotConstant(expression, 0);
 
@@ -88,10 +84,7 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
         _ => false,
     };
 
-    /// <summary>
-    /// 式の成分ごとの値を求める。スカラーなら 1 つ、<c>ivec2(1, -2)</c> のような値の作成なら成分ごと。
-    /// </summary>
-    /// <param name="expression">式。</param>
+    /// <summary>式の成分ごとの値を求める。スカラーなら 1 つ、<c>ivec2(1, -2)</c> のような値の作成なら成分ごと。</summary>
     /// <returns>成分ごとの値。どれか 1 つでも求められなければ <see langword="null"/>。</returns>
     public ImmutableArray<GlslConstant>? EvaluateComponents(ExpressionSyntax expression)
     {
@@ -183,7 +176,6 @@ internal sealed class GlslConstantEvaluator(ExpressionTypeBinder binder, GlslBui
     };
 
     /// <summary>リテラルのトークンの値 (<c>true</c> / <c>false</c> を含む)。</summary>
-    /// <param name="token">トークン。</param>
     /// <returns>値。リテラルでなければ <see langword="null"/>。</returns>
     public static GlslConstant? EvaluateLiteral(ShaderSyntaxToken token)
     {

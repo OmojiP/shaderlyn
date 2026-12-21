@@ -5,21 +5,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 変換フィードバック (<c>xfb_buffer</c>・<c>xfb_offset</c>・<c>xfb_stride</c>) のバッファごとの検査。
-/// glslang 16.6.0 の linkValidate.cpp の <c>addXfbBufferOffset</c> と <c>computeTypeXfbSize</c>、
-/// localintermediate.h の <c>setXfbBufferStride</c>、ParseHelper.cpp の <c>fixXfbOffsets</c> と型の無い宣言の既定値を移したもの。
-/// </summary>
+/// <summary>GLSL の変換フィードバックのオフセットとストライドをバッファごとに検査する。</summary>
 /// <remarks>
-/// <para>
-/// 宣言を書いた順に読む。<c>layout(xfb_buffer = N) out;</c> で既定のバッファが変わる (初めは 0)。
-/// <c>xfb_offset</c> を書いた出力は、バッファの中の範囲 (オフセットから型の大きさの分) を使い、前の範囲と重なれば誤り。
-/// 同じバッファの <c>xfb_stride</c> は、どれも同じ値でなければならない。
-/// </para>
-/// <para>
-/// <c>xfb_offset</c> を書いたブロックは、オフセットを書いていないメンバーに、前のメンバーの後ろから順にオフセットを割り当てる。
-/// 型の大きさが分からないもの (大きさの決まっていない配列、型の分からない構造体) は範囲を覚えない。
-/// </para>
+/// glslang 16.6.0 の <c>addXfbBufferOffset</c>、<c>computeTypeXfbSize</c>、<c>setXfbBufferStride</c>、<c>fixXfbOffsets</c> に基づく。
+/// 宣言順に既定のバッファとメンバーの暗黙オフセットを反映する。
+/// サイズが不明な出力の範囲は記録しない。
 /// </remarks>
 internal sealed partial class GlslLayoutAnalyzer
 {

@@ -5,20 +5,11 @@ using System.Text;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// <c>--unreal-generate</c> が読んだ ini と C++ の記録。生成した後に変わったかを確かめるのに使う。
-/// </summary>
+/// <summary><c>--unreal-generate</c> が読んだ ini と C++ の記録。生成した後に変わったかを確認するのに使う。</summary>
 /// <remarks>
-/// <para>
-/// <b>生成物は、生成したときの ini と C++ から作った写しである。</b>
-/// プロジェクトの設定 (ini) を変えたり、エンジンやプロジェクトの C++ を変えたりしても、生成し直すまで解析は古い値で読む。
-/// Substrate を有効にしたのに <c>SUBSTRATE_ENABLED=0</c> のまま読むと、黙って誤検出が出る。
-/// </para>
-/// <para>
-/// ini は中身のハッシュを、C++ は一覧と更新日時と大きさを記録する。
-/// ini は数個なので一瞬で読める。C++ はエンジンだけで 9 万を超え、中身を読むと、ディスクのキャッシュが無いときに
-/// 生成し直すのと同じくらい (UE 5.5 で約 100 秒) かかる。一覧と更新日時なら約 2 秒で済む。
-/// </para>
+/// 設定だけを変更して生成し直さないと、古いマクロで解析してしまう。
+/// 少数の ini は内容のハッシュ、多数の C++ ファイルはパス・更新日時・サイズで照合する。
+/// UE 5.5 では、後者は内容の読み込みに約 100 秒かかるところを約 2 秒で確認できた。
 /// </remarks>
 public static class UnrealGenerationStamp
 {
@@ -26,11 +17,9 @@ public static class UnrealGenerationStamp
     public const string FileName = "ShaderlynGenerationStamp.tsv";
 
     /// <summary>記録の形式の版。形式を変えたら上げる。</summary>
-    private const string FormatVersion = "1";
+    private const string FormatVersion = "2";
 
-    /// <summary>
-    /// 読んだ ini と C++ を記録する。
-    /// </summary>
+    /// <summary>読んだ ini と C++ を記録する。</summary>
     /// <param name="outputDirectory">生成物のフォルダー。</param>
     /// <param name="engineDirectory">エンジンのフォルダー。</param>
     /// <param name="projectDirectory">プロジェクトのフォルダー。無ければ <see langword="null"/>。</param>
@@ -65,9 +54,7 @@ public static class UnrealGenerationStamp
         File.WriteAllText(Path.Combine(outputDirectory, FileName), builder.ToString());
     }
 
-    /// <summary>
-    /// 生成した後に ini と C++ が変わったかを確かめる。
-    /// </summary>
+    /// <summary>生成した後に ini と C++ が変わったかを確認する。</summary>
     /// <param name="generatedDirectory">生成物のフォルダー (設定の <c>unreal: generated</c>)。</param>
     /// <returns>確かめた結果。生成物のフォルダーが無ければ <see langword="null"/>。</returns>
     public static UnrealGenerationStaleness? Check(string generatedDirectory)
@@ -211,9 +198,7 @@ public static class UnrealGenerationStamp
     }
 }
 
-/// <summary>
-/// 生成した後に ini と C++ が変わったかを確かめた結果 (<see cref="UnrealGenerationStamp.Check"/>)。
-/// </summary>
+/// <summary>生成した後に ini と C++ が変わったかを確かめた結果 (<see cref="UnrealGenerationStamp.Check"/>)。</summary>
 public sealed class UnrealGenerationStaleness
 {
     /// <summary>記録があったか。この版より前の Shaderlyn で生成したものには無い。</summary>

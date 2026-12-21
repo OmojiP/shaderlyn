@@ -7,10 +7,7 @@ namespace Shaderlyn.Tests;
 
 public sealed class AnalyzerDriverTests
 {
-    /// <summary>
-    /// 検証用の木を組み立てる。
-    /// 宣言 "A" は識別子から参照され、宣言 "B" はどこからも参照されない。
-    /// </summary>
+    /// <summary>検証用の木を組み立てる。宣言 "A" は識別子から参照され、宣言 "B" はどこからも参照されない。</summary>
     private static AnalysisTarget CreateUnit(string content = "declare A; declare B; use A;")
     {
         SourceText text = SourceText.From(content, "test.shader");

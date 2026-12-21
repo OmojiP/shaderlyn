@@ -185,9 +185,7 @@ internal sealed class GlslWorkGroupSizeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>
-    /// 配列の一番外の大きさ。整数のリテラルか、大きさを書いた配列の length() (<c>gl_out.length()</c>。宣言し直した組み込みのブロックも) だけを求める。
-    /// </summary>
+    /// <summary>配列の一番外の大きさ。整数のリテラルか、大きさを書いた配列の length() (<c>gl_out.length()</c>。宣言し直した組み込みのブロックも) だけを求める。</summary>
     private static long? OuterSize(AnalyzedProgram program, ImmutableArray<ShaderSyntaxToken> ranks)
     {
         switch (ranks)

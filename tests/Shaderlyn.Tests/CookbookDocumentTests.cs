@@ -5,12 +5,10 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 実例集 (docs/custom-rules/cookbook.md) に載せた C# のコードが、今の API でコンパイルできることを検証する。
-/// </summary>
+/// <summary>実例集 (docs/custom-rules/cookbook.md) に載せた C# のコードが、今の API でコンパイルできることを検証する。</summary>
 /// <remarks>
 /// <para>
-/// <b>ドキュメントのコードは <c>samples/Shaderlyn.Cookbook</c> と一字一句同じではない。</b>
+/// ドキュメントのコードは <c>samples/Shaderlyn.Cookbook</c> と一字一句同じではない。
 /// 説明のために短くしてあり、診断の定義も <c>Rule</c> という名前だけで済ませている。
 /// そのため中身の一致は求めない。確かめるのは、書き写した人がそのまま使える形か、である。
 /// </para>
@@ -24,12 +22,8 @@ public sealed partial class CookbookDocumentTests
     private static string DocumentPath
         => Path.Combine(AppContext.BaseDirectory, "docs", "custom-rules", "cookbook.md");
 
-    /// <summary>
-    /// ドキュメントのコードが前提にしている <c>using</c>。
-    /// </summary>
-    /// <remarks>
-    /// ドキュメントは読みやすさのために <c>using</c> を省いている。書き写す人が足すものをここに並べる。
-    /// </remarks>
+    /// <summary>ドキュメントのコードが前提にしている <c>using</c>。</summary>
+    /// <remarks>ドキュメントは読みやすさのために <c>using</c> を省いている。書き写す人が足すものをここに並べる。</remarks>
     private const string Usings = """
         using System;
         using System.Collections.Generic;
@@ -58,9 +52,7 @@ public sealed partial class CookbookDocumentTests
         using static Shaderlyn.CookbookDocument.Stubs;
         """;
 
-    /// <summary>
-    /// ドキュメントのコードが名前だけで参照している診断の定義。
-    /// </summary>
+    /// <summary>ドキュメントのコードが名前だけで参照している診断の定義。</summary>
     /// <remarks>ドキュメントは冒頭で「診断の定義は省いている」と断っている。</remarks>
     private const string StubSource = """
         namespace Shaderlyn.CookbookDocument;
@@ -135,9 +127,7 @@ public sealed partial class CookbookDocumentTests
         }
     }
 
-    /// <summary>
-    /// ブロック 1 つを、単独でコンパイルできる形に包む。
-    /// </summary>
+    /// <summary>ブロック 1 つを、単独でコンパイルできる形に包む。</summary>
     /// <param name="index">ブロックの番号。名前空間を分けるのに使う。</param>
     /// <param name="code">ブロックの中身。</param>
     /// <returns>コンパイルするソース。</returns>

@@ -4,17 +4,13 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Core.Diagnostics;
 
-/// <summary>
-/// ヘッダの中の指摘が、解析したファイルからどの <c>#include</c> をたどって取り込まれたか。
-/// </summary>
+/// <summary>ヘッダの中の指摘が、解析したファイルからどの <c>#include</c> をたどって取り込まれたか。</summary>
 /// <param name="FilePath">解析したファイル (<c>.shader</c> など)。</param>
 /// <param name="Origin">そのファイルの中のどこから取り込んだか (<c>Pass "Forward"</c> など)。分からなければ <see langword="null"/>。</param>
-/// <param name="Includes">
-/// たどった <c>#include</c> の位置。先頭は解析したファイルに書いたもので、末尾は指摘のあるヘッダを取り込んだもの。
-/// </param>
+/// <param name="Includes">たどった <c>#include</c> の位置。先頭は解析したファイルに書いたもので、末尾は指摘のあるヘッダを取り込んだもの。</param>
 /// <remarks>
 /// <para>
-/// <b>ヘッダの指摘は、どのシェーダーから来たかが分からないと直しにくい。</b>
+/// ヘッダの指摘は、どのシェーダーから来たかが分からないと直しにくい。
 /// 共通のヘッダの指摘は、取り込む側の構成 (キーワード) や先に定義したマクロで中身が変わる。
 /// 指摘はヘッダの位置に出すので、経路を添えて、取り込んだ側を辿れるようにする。
 /// </para>
@@ -29,9 +25,7 @@ public sealed record IncludeRoute(string FilePath, string? Origin, ImmutableArra
         "|",
         [FilePath, Origin ?? string.Empty, .. Includes.Select(l => $"{l.FilePath}:{l.Span.Start.ToString(CultureInfo.InvariantCulture)}")]);
 
-    /// <summary>
-    /// 1 行で表す (<c>Lit.shader(23:13) Pass "Forward" → Common.hlsl(5:10)</c>)。
-    /// </summary>
+    /// <summary>1 行で表す (<c>Lit.shader(23:13) Pass "Forward" → Common.hlsl(5:10)</c>)。</summary>
     /// <param name="formatPath">ファイルのパスを表示の形にする手続き。</param>
     /// <returns>表示する文字列。</returns>
     public string Describe(Func<string, string> formatPath)

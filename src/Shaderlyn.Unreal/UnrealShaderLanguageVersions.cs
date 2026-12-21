@@ -8,24 +8,11 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Unreal;
 
-/// <summary>
-/// Unreal Engine がシェーダーごとに HLSL のどのバージョンでコンパイルするかを決める。
-/// </summary>
+/// <summary>Unreal Engine がシェーダーごとに HLSL のどのバージョンでコンパイルするかを決める。</summary>
 /// <remarks>
-/// <para>
-/// エンジンはプラットフォームの設定 (<c>Engine/Config/&lt;プラットフォーム&gt;/DataDrivenPlatformInfo.ini</c> の
-/// <c>[ShaderPlatform …]</c> の <c>EnablesHLSL2021ByDefault</c>) で決める (UE 5.5 の <c>ShaderCompiler.cpp</c>)。
-/// </para>
-/// <list type="bullet">
-///   <item><description>0 (または書いていない): どのシェーダーも HLSL 2018</description></item>
-///   <item><description>1: グローバルシェーダーは HLSL 2021、マテリアルのシェーダーは 2018 (UE 5.5 の PC の <c>PCD3D_SM6</c>)</description></item>
-///   <item><description>2: どのシェーダーも HLSL 2021</description></item>
-/// </list>
-/// <para>
-/// マテリアルのシェーダーかは、マテリアルから生成される <c>/Engine/Generated/Material.ush</c> を取り込むかで見分ける。
-/// <c>BasePassVertexCommon.ush</c> のようにヘッダを経由して取り込むものもあるので、取り込みをたどる。
-/// <c>#if</c> の条件は見ない (どれかの経路で取り込めば、マテリアルのシェーダーとみなす)。
-/// </para>
+/// UE 5.5 の <c>EnablesHLSL2021ByDefault</c> に従う。
+/// 0 は全シェーダーで 2018、1 はグローバルのみ 2021、2 は全シェーダーで 2021。
+/// 条件にかかわらず取り込みをたどり、<c>/Engine/Generated/Material.ush</c> に到達するものをマテリアルとみなす。
 /// </remarks>
 public static partial class UnrealShaderLanguageVersions
 {
@@ -57,9 +44,7 @@ public static partial class UnrealShaderLanguageVersions
     /// <summary>取り込みをたどる深さの上限。</summary>
     private const int MaxIncludeDepth = 64;
 
-    /// <summary>
-    /// エンジンの設定から、そのシェーダープラットフォームの <c>EnablesHLSL2021ByDefault</c> を読む。
-    /// </summary>
+    /// <summary>エンジンの設定から、そのシェーダープラットフォームの <c>EnablesHLSL2021ByDefault</c> を読む。</summary>
     /// <param name="engineDirectory">エンジンのフォルダー (<c>…/UE_5.5/Engine</c>)。</param>
     /// <param name="shaderPlatform">シェーダープラットフォームの名前 (<c>PCD3D_SM6</c>)。</param>
     /// <returns>値 (0 / 1 / 2)。設定が見つからなければ <see langword="null"/>。節はあるが書いていなければ 0。</returns>
@@ -73,9 +58,7 @@ public static partial class UnrealShaderLanguageVersions
         return settings.TryGetValue("EnablesHLSL2021ByDefault", out string? text) && int.TryParse(text, out int value) ? value : 0;
     }
 
-    /// <summary>
-    /// エンジンの設定 (<c>DataDrivenPlatformInfo.ini</c>) から、そのシェーダープラットフォームの節を読む。
-    /// </summary>
+    /// <summary>エンジンの設定 (<c>DataDrivenPlatformInfo.ini</c>) から、そのシェーダープラットフォームの節を読む。</summary>
     /// <param name="engineDirectory">エンジンのフォルダー (<c>…/UE_5.5/Engine</c>)。</param>
     /// <param name="shaderPlatform">シェーダープラットフォームの名前 (<c>PCD3D_SM6</c>)。</param>
     /// <returns>キーから値 (大文字と小文字を区別しない)。節が見つからなければ <see langword="null"/>。</returns>
@@ -133,13 +116,11 @@ public static partial class UnrealShaderLanguageVersions
         return null;
     }
 
-    /// <summary>
-    /// その設定の値で、単位ごとに言語のバージョンを決める手続きを作る。
-    /// </summary>
+    /// <summary>その設定の値で、単位ごとに言語のバージョンを決める手続きを作る。</summary>
     /// <param name="enablesHlsl2021ByDefault"><see cref="ReadEnablesHlsl2021ByDefault"/> の値。</param>
     /// <returns>
-    /// 単位ごとに決める手続き。どの単位も同じバージョンなら <see langword="null"/>
-    /// (そのバージョンは <see cref="EnvironmentLanguageVersion"/>)。
+    /// 単位ごとに決める手続き。
+    /// どの単位も同じバージョンなら <see langword="null"/> (そのバージョンは <see cref="EnvironmentLanguageVersion"/>)。
     /// </returns>
     public static Func<string, IIncludeResolver?, HlslLanguageVersion>? CreateSelector(int enablesHlsl2021ByDefault)
     {
@@ -162,9 +143,7 @@ public static partial class UnrealShaderLanguageVersions
     public static HlslLanguageVersion EnvironmentLanguageVersion(int enablesHlsl2021ByDefault)
         => enablesHlsl2021ByDefault is 1 or 2 ? HlslLanguageVersion.Hlsl2021 : HlslLanguageVersion.Hlsl2018;
 
-    /// <summary>
-    /// そのファイルが、取り込みをたどって <see cref="MaterialInclude"/> に届くかを判定する。
-    /// </summary>
+    /// <summary>そのファイルが、取り込みをたどって <see cref="MaterialInclude"/> に届くかを判定する。</summary>
     /// <param name="filePath">単位のファイル。</param>
     /// <param name="resolver">取り込みを解決する手続き。無ければ、そのファイルに直接書いた取り込みだけを見る。</param>
     /// <param name="cache">ファイルごとの結果。</param>

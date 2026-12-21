@@ -5,12 +5,10 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// Slang のインターフェイスの名前が <c>I</c> で始まっているかを検査する。
-/// </summary>
+/// <summary>Slang のインターフェイスの名前が <c>I</c> で始まっているかを検査する。</summary>
 /// <remarks>
 /// <para>
-/// <b>Slang だけに当てる例である。</b> <c>interface</c> は HLSL (シェーダーモデル 5 の動的リンク) にもあるが、
+/// Slang だけに当てる例である。 <c>interface</c> は HLSL (シェーダーモデル 5 の動的リンク) にもあるが、
 /// 名前の付け方の決まりは Slang のプロジェクトのものなので、<see cref="Languages"/> を <see cref="ShaderLanguages.Slang"/> にする。
 /// </para>
 /// <para>

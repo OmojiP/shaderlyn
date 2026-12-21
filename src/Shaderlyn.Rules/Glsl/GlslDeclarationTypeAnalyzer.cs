@@ -11,23 +11,10 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 宣言の型を検査する (GL0403 / GL0404)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>samplerCheck</c>・<c>voidErrorCheck</c>・<c>checkIoArrayConsistency</c> のテッセレーションの入力の検査を移したもの。
-/// </summary>
+/// <summary>宣言の型を検査する (GL0403 / GL0404)。</summary>
 /// <remarks>
-/// <para>
-/// サンプラー・イメージ・テクスチャの型と、それをメンバーに持つ構造体の変数は、uniform でなければならない
-/// (<c>GL_ARB_bindless_texture</c> を有効にしたときを除く)。関数の外と中の変数を見る。
-/// これらの型と <c>atomic_uint</c> の仮引数は、<c>out</c> / <c>inout</c> にできない (<c>parameterTypeCheck</c>)。
-/// </para>
-/// <para>
-/// void の変数・構造体のメンバー・名前のある仮引数は宣言できない。
-/// </para>
-/// <para>
-/// テッセレーションの制御・評価のシェーダーの、patch でない入力の配列 (とブロックの配列) の大きさは、gl_MaxPatchVertices (glslang の既定の資源の 32) か、省いたもの。
-/// 大きさを数で書いたものだけを見る。
-/// </para>
+/// glslang 16.6.0 の <c>samplerCheck</c>、<c>voidErrorCheck</c>、<c>parameterTypeCheck</c>、<c>checkIoArrayConsistency</c> に基づく。
+/// テッセレーションの非パッチ入力配列のサイズは、整数で指定された場合に既定の <c>gl_MaxPatchVertices</c> (32) と比較する。
 /// </remarks>
 internal sealed partial class GlslDeclarationTypeAnalyzer : SemanticRuleAnalyzer
 {

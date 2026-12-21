@@ -4,9 +4,7 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// 型引数まで含めた WGSL の型 (<c>array&lt;vec3&lt;f32&gt;, 4&gt;</c>)。
-/// </summary>
+/// <summary>型引数まで含めた WGSL の型 (<c>array&lt;vec3&lt;f32&gt;, 4&gt;</c>)。</summary>
 /// <param name="Name">型の名前 (別名は元の型にしてある)。</param>
 /// <param name="Arguments">型引数。型でない引数 (配列の大きさ、アドレス空間、形式) は <see cref="Tokens"/> だけを持つ型にする。</param>
 /// <param name="Tokens">この型を書いたトークン。</param>
@@ -22,9 +20,7 @@ internal sealed record WgslTypeRef(string Name, ImmutableArray<WgslTypeRef> Argu
         => Arguments.IsDefaultOrEmpty ? Name : $"{Name}<{string.Join(", ", Arguments.Select(a => a.Name.Length > 0 ? a.ToString() : string.Concat(a.Tokens.Select(t => t.Text))))}>";
 }
 
-/// <summary>
-/// ファイルの構造体と別名から、WGSL の型の形を引く。
-/// </summary>
+/// <summary>ファイルの構造体と別名から、WGSL の型の形を引く。</summary>
 internal sealed class WgslTypes
 {
     /// <summary>テクスチャ・サンプラーなど、資源の変数 (アドレス空間を書かない var) にだけ使える型。</summary>

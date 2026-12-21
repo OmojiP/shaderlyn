@@ -11,20 +11,16 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// マクロの説明。
-/// </summary>
+/// <summary>マクロの説明。</summary>
 internal static partial class HoverBuilder
 {
-    /// <summary>
-    /// マクロについて答える。
-    /// </summary>
+    /// <summary>マクロについて答える。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>説明。マクロの上に無い場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>構文木にはマクロの呼び出しが残っていない。</b>
+    /// 構文木にはマクロの呼び出しが残っていない。
     /// 展開されて消えているため、構文木を辿っても
     /// <c>CBUFFER_START</c> や <c>TEXTURE2D</c> の上では何も見つからない。
     /// Unity のシェーダーはこれらを多用するので、
@@ -74,6 +70,12 @@ internal static partial class HoverBuilder
                 continue;
             }
 
+            // 値を持つシンボル (条件ごとの定数) は、マクロ表の定義が既定の構成の値でしかない。宣言した値を並べる。
+            if (DescribeValueSymbol(program, token, macro) is { } valueSymbol)
+            {
+                return valueSymbol;
+            }
+
             if (DescribeExpansionsByCondition(compilation, program, token) is { } byCondition)
             {
                 return new HoverResult(
@@ -105,6 +107,32 @@ internal static partial class HoverBuilder
         return null;
     }
 
+    /// <summary>値を持つシンボルの名前を説明する。宣言した値を並べる。</summary>
+    /// <param name="program">名前のある木。</param>
+    /// <param name="token">カーソルの下にある名前のトークン (展開前)。</param>
+    /// <param name="macro">マクロ表の定義。</param>
+    /// <returns>説明。値を持つシンボルでなければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 値をコードで使用しても、1 本の木で解析する (条件ごとの定数)。マクロ表の定義はその木を展開した構成の値でしかないので、
+    /// 定義を 1 つだけ出すと、ほかの値の構成が無いように読める。
+    /// </remarks>
+    private static HoverResult? DescribeValueSymbol(AnalyzedProgram program, ShaderSyntaxToken token, MacroDefinition macro)
+    {
+        if (macro.Body is not [{ ValueSymbol: { } symbol } literal]
+            || !string.Equals(symbol, token.Text, StringComparison.Ordinal)
+            || !program.Variants.ValueSymbols.TryGetValue(symbol, out ImmutableArray<int> values)
+            || values.Length < 2)
+        {
+            return null;
+        }
+
+        return new HoverResult(
+            $"```hlsl\n{token.Text}\n```\n\n"
+            + "値を持つシンボル。**値は構成によって変わります。**\n\n"
+            + $"宣言した値: {string.Join("・", values)} (この木は {literal.Text} で展開)",
+            token.Span);
+    }
+
     /// <summary>マクロの定義を 1 行で表す。</summary>
     /// <param name="macro">対象の定義。</param>
     /// <returns><c>#define</c> の形の文字列。</returns>
@@ -117,16 +145,11 @@ internal static partial class HoverBuilder
         return $"#define {macro.Name}{parameters} {shown}";
     }
 
-    /// <summary>
-    /// カーソルが <c>#define</c> の行の名前の上なら、その行に書かれた定義を説明する。
-    /// </summary>
+    /// <summary>カーソルが <c>#define</c> の行の名前の上なら、その行に書かれた定義を説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="token">カーソルの下にある名前のトークン (展開前)。</param>
     /// <returns>説明。<c>#define</c> の名前の上でなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// その定義に通る条件も添える。読み飛ばした分岐の定義でも、別の構成では効いている。
-    /// 同じ名前を別の条件で定義していれば、それも並べる。
-    /// </remarks>
+    /// <remarks>その定義に通る条件も添える。読み飛ばした分岐の定義でも、別の構成では効いている。同じ名前を別の条件で定義していれば、それも並べる。</remarks>
     private static HoverResult? DescribeWrittenDefinition(ShaderCompilation compilation, ShaderSyntaxToken token)
     {
         foreach (AnalyzedProgram program in compilation.Programs)
@@ -159,16 +182,11 @@ internal static partial class HoverBuilder
         return null;
     }
 
-    /// <summary>
-    /// 条件ごとに書き分けたマクロの定義を並べる。
-    /// </summary>
+    /// <summary>条件ごとに書き分けたマクロの定義を並べる。</summary>
     /// <param name="program">対象のコードブロック。</param>
     /// <param name="name">マクロの名前。</param>
     /// <returns>定義を並べた文字列。書き分けていなければ <see langword="null"/>。</returns>
-    /// <remarks>
-    /// 中身が 2 通り以上あり、どれかに条件が付いているときだけ並べる。
-    /// 同じ中身を何度定義していても、読み手に伝わることは増えない。
-    /// </remarks>
+    /// <remarks>中身が 2 通り以上あり、どれかに条件が付いているときだけ並べる。同じ中身を何度定義していても、読み手に伝わることは増えない。</remarks>
     private static string? DescribeDefinitionsByCondition(AnalyzedProgram program, string name)
     {
         (MacroDefinition Definition, SymbolCondition Condition)[] definitions =
@@ -190,19 +208,17 @@ internal static partial class HoverBuilder
                 + $"`{FormatDefinition(d.Definition)}`"));
     }
 
-    /// <summary>
-    /// マクロの呼び出し位置で、構成ごとに何へ展開されたかを説明する。
-    /// </summary>
+    /// <summary>マクロの呼び出し位置で、構成ごとに何へ展開されたかを説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">対象のコードブロック。</param>
     /// <param name="token">カーソルの下にあるマクロ名のトークン (展開前)。</param>
     /// <returns>構成ごとの展開結果を並べた文字列。構成によって変わらなければ <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>マクロ表の定義を出すだけでは、既定の構成の値しか分からない。</b>
+    /// マクロ表の定義を出すだけでは、既定の構成の値しか分からない。
     /// <c>#ifdef _A</c> で <c>float3</c>、<c>#else</c> で <c>float4</c> と定義したマクロは、
     /// マクロ表には既定の構成の 1 つしか残らない。
-    /// 使う文は定義ごとに複製されて 1 本の木に並んでいるので (条件の巻き上げ)、
+    /// 使う文は定義ごとに複製されて 1 本の木に並んでいるので、
     /// その位置に展開されたトークンを複製ごとに集め、複製の条件と組にして出す。
     /// </para>
     /// <para>
@@ -299,17 +315,12 @@ internal static partial class HoverBuilder
             byCondition.Select(e => $"- `{(e.Condition.IsUnknown ? "条件を追えていない構成" : e.Condition.ToString())}` のとき **`{Shorten(e.Text)}`**"));
     }
 
-    /// <summary>
-    /// 定数バッファを説明する。
-    /// </summary>
+    /// <summary>定数バッファを説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="buffer">対象の定数バッファ。</param>
     /// <param name="span">対応する範囲。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// マテリアル用の定数バッファかどうかを出す。
-    /// SRP Batcher が効くかどうかはここに入っているかで決まる。
-    /// </remarks>
+    /// <remarks>マテリアル用の定数バッファかどうかを出す。SRP Batcher が効くかどうかはここに入っているかで決まる。</remarks>
     private static HoverResult DescribeConstantBufferSymbol(
         ShaderCompilation compilation,
         ConstantBufferSymbol buffer,

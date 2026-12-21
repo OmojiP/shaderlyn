@@ -6,21 +6,14 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// ShaderLab の入れ物と宣言の説明。
-/// </summary>
+/// <summary>ShaderLab の入れ物と宣言の説明。</summary>
 internal static partial class HoverBuilder
 {
-    /// <summary>
-    /// <c>Shader</c> の宣言を説明する。
-    /// </summary>
+    /// <summary><c>Shader</c> の宣言を説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="shader">対象の宣言。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// シェーダー名はマテリアルの選択メニューの階層そのものである。
-    /// 最後の区切りより後ろが実際に並ぶ名前になる。
-    /// </remarks>
+    /// <remarks>シェーダー名はマテリアルの選択メニューの階層そのものである。最後の区切りより後ろが実際に並ぶ名前になる。</remarks>
     private static HoverResult DescribeShaderDeclaration(
         ShaderCompilation compilation,
         ShaderDeclarationSyntax shader)
@@ -47,16 +40,11 @@ internal static partial class HoverBuilder
             + "\n\nUnity は上から順に見て、動く最初の SubShader を使用する。",
             subShader.Keyword.Span);
 
-    /// <summary>
-    /// <c>Pass</c> を説明する。
-    /// </summary>
+    /// <summary><c>Pass</c> を説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="pass">対象の Pass。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// <c>LightMode</c> はこの Pass がいつ描かれるかを決める。
-    /// 書かれていないと既定の扱いになり、意図した段階で描かれないことがある。
-    /// </remarks>
+    /// <remarks> <c>LightMode</c> はこの Pass がいつ描かれるかを決める。書かれていないと既定の扱いになり、意図した段階で描かれないことがある。</remarks>
     private static HoverResult DescribePass(ShaderCompilation compilation, PassSyntax pass)
     {
         string name = pass.Body.Statements
@@ -79,16 +67,10 @@ internal static partial class HoverBuilder
             pass.Keyword.Span);
     }
 
-    /// <summary>
-    /// プロパティの型を説明する。
-    /// </summary>
+    /// <summary>プロパティの型を説明する。</summary>
     /// <param name="type">対象の型。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// <b>HLSL 側で受ける型が分からないと対応が取れない。</b>
-    /// <c>Color</c> を <c>float</c> で受けるといった食い違いは、
-    /// 実行して初めて「値が届かない」形で現れる。
-    /// </remarks>
+    /// <remarks> HLSL 側で受ける型が分からないと対応が取れない。<c>Color</c> を <c>float</c> で受けるといった食い違いは、実行して初めて「値が届かない」形で現れる。</remarks>
     private static HoverResult DescribePropertyType(PropertyTypeSyntax type)
     {
         string hlsl = type.TypeName.ToUpperInvariant() switch
@@ -112,15 +94,10 @@ internal static partial class HoverBuilder
             type.TypeToken.Span);
     }
 
-    /// <summary>
-    /// プロパティ属性を説明する。
-    /// </summary>
+    /// <summary>プロパティ属性を説明する。</summary>
     /// <param name="attribute">対象の属性。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// 属性は <c>MaterialPropertyDrawer</c> で自由に足せるため、
-    /// 知らない名前を誤りとして扱ってはならない。
-    /// </remarks>
+    /// <remarks>属性は <c>MaterialPropertyDrawer</c> で自由に足せるため、知らない名前を誤りとして扱ってはならない。</remarks>
     private static HoverResult DescribeAttribute(PropertyAttributeSyntax attribute)
     {
         string meaning = attribute.Name switch
@@ -144,17 +121,12 @@ internal static partial class HoverBuilder
             attribute.NameToken.Span);
     }
 
-    /// <summary>
-    /// 埋め込みコードブロックを説明する。
-    /// </summary>
+    /// <summary>埋め込みコードブロックを説明する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="block">対象のブロック。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>説明。</returns>
-    /// <remarks>
-    /// <c>HLSLINCLUDE</c> は同じブロック内の各 <c>*PROGRAM</c> の先頭へ差し込まれる。
-    /// この挙動を知らないと、なぜ他の Pass にも影響するのかが分からない。
-    /// </remarks>
+    /// <remarks> <c>HLSLINCLUDE</c> は同じブロック内の各 <c>*PROGRAM</c> の先頭へ差し込まれる。この挙動を知らないと、なぜ他の Pass にも影響するのかが分からない。</remarks>
     private static HoverResult DescribeProgramBlock(
         ShaderCompilation compilation,
         ProgramBlockSyntax block,
@@ -177,9 +149,7 @@ internal static partial class HoverBuilder
             GetProgramKeywordSpan(block, offset));
     }
 
-    /// <summary>
-    /// カーソルが指しているほうのキーワードの範囲を求める。
-    /// </summary>
+    /// <summary>カーソルが指しているほうのキーワードの範囲を求める。</summary>
     /// <param name="block">対象のブロック。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>キーワードの範囲。</returns>

@@ -9,21 +9,14 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.LanguageServer;
 
-/// <summary>
-/// 定義の探索。
-/// </summary>
+/// <summary>定義の探索。</summary>
 internal static partial class DefinitionBuilder
 {
-    /// <summary>
-    /// <c>Properties</c> のプロパティ名から、HLSL 側の宣言を探す。
-    /// </summary>
+    /// <summary><c>Properties</c> のプロパティ名から、HLSL 側の宣言を探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>見つかった定義。プロパティ名の上に無い場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// プロパティと uniform は別の言語で別々に書かれており、
-    /// 対応が取れているかを目で追うのが最も面倒な部分である。
-    /// </remarks>
+    /// <remarks>プロパティと uniform は別の言語で別々に書かれており、対応が取れているかを目で追うのが最も面倒な部分である。</remarks>
     private static DefinitionTarget? FindShaderLabProperty(ShaderCompilation compilation, int offset)
     {
         foreach (PropertySymbol property in compilation.GetUnity()?.Properties ?? [])
@@ -44,16 +37,11 @@ internal static partial class DefinitionBuilder
         return null;
     }
 
-    /// <summary>
-    /// 関数の中の宣言を探す。
-    /// </summary>
+    /// <summary>関数の中の宣言を探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="name">探す名前のトークン。</param>
     /// <returns>見つかった定義。無い場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <b>名前を使っている位置を囲む関数の中だけを見る。</b>
-    /// 別の関数の同名の変数へ飛ばすと、読み手を誤った場所へ連れて行くことになる。
-    /// </remarks>
+    /// <remarks>名前を使っている位置を囲む関数の中だけを見る。別の関数の同名の変数へ飛ばすと、読み手を誤った場所へ連れて行くことになる。</remarks>
     private static DefinitionTarget? FindLocal(ShaderCompilation compilation, ShaderSyntaxToken name)
     {
         foreach (AnalyzedProgram program in compilation.Programs)
@@ -125,15 +113,13 @@ internal static partial class DefinitionBuilder
             ? ToTarget(location)
             : null;
 
-    /// <summary>
-    /// <c>#include</c> に書かれたパスから、取り込んだファイルを探す。
-    /// </summary>
+    /// <summary><c>#include</c> に書かれたパスから、取り込んだファイルを探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="offset">カーソルのオフセット。</param>
     /// <returns>見つかったファイル。パスの上に無い場合は <see langword="null"/>。</returns>
     /// <remarks>
     /// <para>
-    /// <b>書かれたパスへは飛べない。</b>
+    /// 書かれたパスへは飛べない。
     /// <c>Packages/com.unity.render-pipelines.universal/...</c> は実在するフォルダーではなく、
     /// 実体は <c>Library/PackageCache</c> の下にある。
     /// 解決後のパスを使わなければ、開けないタブが出るだけになる。
@@ -166,9 +152,7 @@ internal static partial class DefinitionBuilder
         return null;
     }
 
-    /// <summary>
-    /// 関数または構造体の宣言をすべて探す。
-    /// </summary>
+    /// <summary>関数または構造体の宣言をすべて探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="name">探す名前。</param>
     /// <returns>見つかった定義。</returns>
@@ -178,7 +162,7 @@ internal static partial class DefinitionBuilder
     /// URP の関数へ飛べないのでは、飛べる先がほとんど無くなる。
     /// </para>
     /// <para>
-    /// <b>候補が複数あるなら、すべて返す。</b>
+    /// 候補が複数あるなら、すべて返す。
     /// <c>#ifdef</c> で切り替わる同名の関数は、シンボルごとに別の定義である。
     /// 1 つに決め打つと、利用者が読みたいほうへ飛べないことがある。
     /// エディタは複数の候補を受け取ると、選ばせる画面を出す。
@@ -233,9 +217,7 @@ internal static partial class DefinitionBuilder
         return null;
     }
 
-    /// <summary>
-    /// HLSL の名前から、対応する <c>Properties</c> の宣言を探す。
-    /// </summary>
+    /// <summary>HLSL の名前から、対応する <c>Properties</c> の宣言を探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="name">探す名前。</param>
     /// <returns>見つかった定義。無い場合は <see langword="null"/>。</returns>
@@ -252,18 +234,9 @@ internal static partial class DefinitionBuilder
         return null;
     }
 
-    /// <summary>
-    /// 構造体のフィールドの宣言を探す。
-    /// </summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
-    /// <param name="offset">カーソルのオフセット。</param>
-    /// <returns>見つかった定義。フィールド名の上に無い場合は <see langword="null"/>。</returns>
-    /// <remarks>
-    /// <c>IN.uv</c> のような書き方はシェーダーの至るところに現れる。
-    /// 名前だけで探すと別の場所の同名の宣言へ飛ばすことになるので、
-    /// 左側の型を求めてから、その構造体の中を探す。
-    /// </remarks>
-    private static DefinitionTarget? FindStructField(ShaderCompilation compilation, int offset)
+    /// <summary>参照先の構造体を型から特定し、カーソル位置のフィールドに対応する宣言を返す。</summary>
+    /// <remarks>左辺の型が構成によって変わる場合は、各構成で該当した宣言を返す。</remarks>
+    private static IEnumerable<DefinitionTarget> FindStructField(ShaderCompilation compilation, int offset)
     {
         foreach (AnalyzedProgram program in compilation.Programs)
         {
@@ -280,19 +253,20 @@ internal static partial class DefinitionBuilder
                     continue;
                 }
 
-                if (binder.GetEvaluatorFor(member).Evaluate(member.Target) is not { } targetType)
-                {
-                    continue;
-                }
+                string[] targetTypes = binder.GetEvaluatorFor(member).Evaluate(member.Target) is { } targetType
+                    ? [targetType]
+                    : [.. binder.GetTypesByConfiguration(member.Target).Select(t => t.Type).Distinct(StringComparer.Ordinal)];
 
-                if (FindField(program, targetType, member.Name) is { } field)
+                DefinitionTarget[] fields = [.. targetTypes.Select(type => FindField(program, type, member.Name)).OfType<DefinitionTarget>().Distinct()];
+
+                if (fields.Length > 0)
                 {
-                    return field;
+                    return fields;
                 }
             }
         }
 
-        return null;
+        return [];
     }
 
     /// <summary>構造体の中からフィールドを探す。</summary>

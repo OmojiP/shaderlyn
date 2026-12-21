@@ -219,9 +219,7 @@ internal sealed partial class GlslRequirements
         }
     }
 
-    /// <summary>
-    /// 拡張を有効にする行 (<c>#extension X : enable</c>) を加える修正を作る。
-    /// </summary>
+    /// <summary>拡張を有効にする行 (<c>#extension X : enable</c>) を加える修正を作る。</summary>
     /// <param name="at">報告する位置のトークン。</param>
     /// <param name="extension">有効にする拡張。</param>
     /// <returns>修正。作れない場合は <see langword="null"/>。</returns>

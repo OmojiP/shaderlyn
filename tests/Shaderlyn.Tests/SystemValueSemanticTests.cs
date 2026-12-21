@@ -3,9 +3,7 @@ using Shaderlyn.Cli;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// システム値のセマンティクスをステージと向きで検査するルール (CF0302) の検証。
-/// </summary>
+/// <summary>システム値のセマンティクスをステージと向きで検査するルール (CF0302) の検証。</summary>
 /// <remarks>
 /// 報告する例は、FXC (Windows SDK 10.0.26100.0)・DXC 1.8・slangc 2026.19 がエラーにすることを確かめたもの。
 /// 報告しない例は、そのコンパイラが通すもの。
@@ -206,6 +204,41 @@ public sealed class SystemValueSemanticTests : IDisposable
         string output = await AnalyzeAsync("a.slang", code, "--no-config");
 
         Assert.Empty(Reports(output));
+    }
+
+    /// <summary>フラグメントのステージでしか存在しないフィールドは、頂点シェーダーの出力として検査しないことを検証する。</summary>
+    /// <remarks>HDRP の VertMesh.hlsl は、SV_IsFrontFace のフィールドを <c>SHADER_STAGE_FRAGMENT</c> のときだけ構造体に加える。</remarks>
+    [Theory]
+    [InlineData("#if defined(SHADER_STAGE_FRAGMENT)", 0)]
+    [InlineData("#if 1", 1)]
+    public async Task フラグメントのステージにしか無いフィールドは頂点シェーダーの出力として検査しない(string condition, int reports)
+    {
+        string output = await AnalyzeAsync("Test.shader", $$"""
+            Shader "Test/Face"
+            {
+                SubShader
+                {
+                    Pass
+                    {
+                        HLSLPROGRAM
+                        #pragma vertex vert
+                        #pragma fragment frag
+                        struct v2f
+                        {
+                            float4 pos : SV_POSITION;
+                        {{condition}}
+                            bool face : SV_IsFrontFace;
+                        #endif
+                        };
+                        v2f vert(float4 p : POSITION) { v2f o = (v2f)0; o.pos = p; return o; }
+                        half4 frag(v2f i) : SV_Target { return 0; }
+                        ENDHLSL
+                    }
+                }
+            }
+            """, "--no-config");
+
+        Assert.Equal(reports, Reports(output).Length);
     }
 
     [Fact]

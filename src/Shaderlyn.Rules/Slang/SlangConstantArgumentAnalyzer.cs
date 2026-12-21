@@ -8,20 +8,11 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang の、コンパイル時の定数でなければならない実引数を検査する (SG0352)。テクスチャの <c>Sample</c> などの offset (E40012)。
-/// </summary>
+/// <summary>Slang の、コンパイル時の定数でなければならない実引数を検査する (SG0352)。テクスチャの <c>Sample</c> などの offset (E40012)。</summary>
 /// <remarks>
-/// <para>
-/// offset の実引数 (<c>t.Sample(s, uv, offset)</c> の 3 つ目など) に、定数でないと言える値を使っていれば誤り。定数でないと言えるのは、次の名前を使う式である。
-/// </para>
-/// <list type="bullet">
-/// <item>定数バッファーのメンバーと、関数の外の static const でない変数 (uniform)</item>
-/// <item>ループの中で増減する変数 (<c>[ForceUnroll]</c> の無いループの for の変数)</item>
-/// <item>宣言の後に、if などの中で代入し直す局所変数</item>
-/// <item>エントリポイントの仮引数と、それらの名前を使う初期値の局所変数 (初期値の位置で伝える)</item>
-/// </list>
-/// ほかの関数の仮引数は、関数を展開すれば定数になりうるので見ない。ByteAddressBuffer の LoadAligned・Store・StoreAligned の揃えも同じに見る。
+/// 実行時の値と判定できる変数やエントリポイントの引数を報告する。
+/// 通常の関数の仮引数は、展開後に定数になりうるため除く。
+/// テクスチャのオフセットと同様に <c>ByteAddressBuffer</c> のアラインメントも扱う。
 /// </remarks>
 internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
 {

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Syntax;
@@ -12,74 +13,23 @@ namespace Shaderlyn.Semantics.Programs;
 /// <param name="Declarator">宣言子 (<see cref="VariableDeclaratorSyntax"/>) か、仮引数 (<see cref="ParameterSyntax"/>)。</param>
 /// <param name="Condition">
 /// 使っている位置からこの宣言が見える条件。
-/// 宣言そのものの出現条件に、内側の同じ名前の宣言が無いことを掛け合わせたもの
+/// 宣言そのものの出現条件に、内側の同じ名前の宣言が存在しないことを掛け合わせたもの
 /// (<see cref="LocalScopes.Lookup"/>)。範囲に載せる時点では宣言の出現条件だけを持つ。
 /// </param>
 internal readonly record struct LocalDeclaration(ResolvedTypeName Type, ShaderSyntaxNode Declarator, SymbolCondition Condition);
 
-/// <summary>
-/// 関数 1 つの中で、名前がどの宣言を指すかを決める。
-/// </summary>
+/// <summary>関数内の参照位置から、名前に対応する局所宣言を解決する。</summary>
 /// <remarks>
-/// <para>
-/// <b>名前の範囲は波括弧ごとに追う。</b>
-/// 使っている位置から外側へたどり、最初に見つかった範囲の宣言を採る。
-/// 範囲を作るのは次の 4 つである。
-/// </para>
-/// <list type="bullet">
-///   <item><description>波括弧 (<see cref="BlockStatementSyntax"/>)。使っている文より前の文の宣言が見える</description></item>
-///   <item><description><c>switch</c> の本体 (<see cref="SwitchStatementSyntax"/>)。波括弧と同じ扱い</description></item>
-///   <item><description>
-///     <c>for</c> の初期化 (<see cref="ForStatementSyntax"/>)。その <c>for</c> 文の中で見え、
-///     囲む波括弧の中ではその <c>for</c> 文より後でも見える (下記)
-///   </description></item>
-///   <item><description>関数の仮引数。関数の中のどこからでも見える</description></item>
-/// </list>
-/// <para>
-/// <b>前後は文の順番で比べる。文字位置では比べない。</b>
-/// マクロ展開で生まれたトークンはすべて呼び出し位置の範囲を持つので、
-/// マクロが宣言と使用の両方を生むと、位置では前後が決まらない。
-/// </para>
-/// <para>
-/// <b>条件付きの宣言は、外側の宣言を確実には隠さない。</b>
-/// <c>#ifdef _A</c> の中の <c>float4 a</c> は、<c>_A</c> が無い構成では存在しないので、
-/// そこでは外側の <c>float3 a</c> が見える。
-/// 使う位置で確実に存在する宣言が見つかるまで、外側の範囲の宣言も候補に加える。
-/// 候補の型が割れていれば型を決めず、構成ごとに決める仕組みに任せる
-/// (<see cref="ExpressionTypeBinder.EnumerateAssumptions(ShaderSyntaxNode, ExpressionSyntax, ConditionMap)"/>)。
-/// </para>
-/// <para>
-/// <b>範囲の規則に載らない場所の宣言は、その名前を判断しない。</b>
-/// 波括弧を書かない <c>if (x) float a;</c> のような宣言は、どの範囲にも属さない。
-/// 位置を決められない宣言があるのに外側の宣言で型を決めると、別の変数の型で判定することになる。
-/// </para>
-/// <para>
-/// GLSL では、波括弧を書かない <c>if</c> / <c>else</c> / <c>while</c> / <c>do</c> / <c>for</c> の本体は、それだけで 1 つの範囲になる
-/// (glslang.y の <c>statement_scoped</c>)。そこに書いた宣言は、ほかのどの文からも見えないので、名前の解決に加えない。
-/// </para>
-/// <para>
-/// <b>同じ範囲に同じ名前の宣言が複数あれば、使う位置に近い (後に書いた) 宣言を採る。</b>
-/// 条件付きの宣言なら、それが無い構成ではその前の宣言も候補に残す。
-/// </para>
-/// <para>
-/// <b><c>for</c> の初期化の変数は、囲む波括弧の範囲へ漏れる。</b>
-/// Unity (fxc) が通すのはこの読み方である。ループの後でも見え、
-/// 同じ波括弧の前の同じ名前の宣言より優先する (警告 X3078 "most recent declaration will be used")。
-/// 漏れるのは囲む波括弧までで、その外では見えない。
-/// DXC の <c>-HV 2021</c> は C++ と同じく <c>for</c> 文の中に閉じ込める。コードをコンパイルするコンパイラがどれも DXC の HLSL 2021 なら、閉じ込める
-/// (<see cref="HlslLanguageFeatures.LoopVariableOutsideLoop"/>)。
-/// </para>
-/// <para>
-/// 波括弧を書かない <c>for</c> / <c>if</c> / <c>while</c> の本体にある <c>for</c> の変数は、
-/// 外の文の後で使うと fxc が内部エラーになる。その位置では名前を判断しない。
-/// </para>
+/// マクロ展開でトークンのソース位置が重複するため、宣言と参照の前後関係は文と宣言子の順序で判定する。
+/// 条件付き宣言が存在しない構成では、同じスコープの先行宣言や外側の宣言も候補に残す。
+/// <c>switch</c> の本体は単一のスコープで、仮引数は関数全体から参照できる。
+/// FXC では <c>for</c> の初期化変数が囲むブロックまで有効になる。DXC の HLSL 2021 はループ内に限る。
+/// 波括弧が省略された制御文の中の宣言は GLSL では外から参照できない。範囲を特定できない場合は名前解決を見送る。
 /// </remarks>
 internal sealed class LocalScopes
 {
     /// <summary>範囲の中の宣言 1 つ。</summary>
-    /// <param name="Statement">
-    /// 範囲の中での文の順番。<c>for</c> 文そのものの範囲での初期化は -1、仮引数は <see cref="int.MinValue"/>。
-    /// </param>
+    /// <param name="Statement">範囲の中での文の順番。<c>for</c> 文そのものの範囲での初期化は -1、仮引数は <see cref="int.MinValue"/>。</param>
     /// <param name="Declarator">同じ文の中での宣言子の順番 (<c>float a, b;</c> の <c>b</c> は 1)。</param>
     /// <param name="Declaration">宣言。</param>
     private readonly record struct Entry(int Statement, int Declarator, LocalDeclaration Declaration);
@@ -90,10 +40,7 @@ internal sealed class LocalScopes
     /// <summary>範囲の中での、文の順番。</summary>
     private readonly Dictionary<SyntaxNode, int> _statementIndex = [];
 
-    /// <summary>
-    /// 範囲の直下の文の中で、波括弧を挟まずに入れ子になった <c>for</c> 文の初期化で宣言された名前と、その文の順番。
-    /// 文の後で使うと fxc が内部エラーになるので、判断しない。
-    /// </summary>
+    /// <summary>範囲の直下の文の中で、波括弧を挟まずに入れ子になった <c>for</c> 文の初期化で宣言された名前と、その文の順番。文の後で使うと fxc が内部エラーになるので、判断しない。</summary>
     private readonly Dictionary<SyntaxNode, Dictionary<string, List<int>>> _loopNames = [];
 
     /// <summary>範囲の規則に載らない場所で宣言された名前。</summary>
@@ -116,9 +63,7 @@ internal sealed class LocalScopes
     /// <summary>関数の中の宣言を集める。</summary>
     /// <param name="function">対象の関数。</param>
     /// <param name="conditions">出現条件の索引。条件付きの宣言が外側を隠すかどうかを決めるのに使う。</param>
-    /// <param name="loopVariablesLeak">
-    /// <c>for</c> の初期化の変数を、ループの後でも見えるようにするか (FXC と DXC 2021 より前)。
-    /// </param>
+    /// <param name="loopVariablesLeak"><c>for</c> の初期化の変数を、ループの後でも見えるようにするか (FXC と DXC 2021 より前)。</param>
     /// <param name="ownNameInInitializer">
     /// 宣言の初期値の中で、宣言している名前がもう見えるか。HLSL (C と同じ) は見え、GLSL は初期値の後から見える
     /// (GLSL 4.60 の 4.2.2 節。<c>vec4 p = vec4(p, 1.0);</c> の右の <c>p</c> は外側の <c>p</c>)。
@@ -227,27 +172,26 @@ internal sealed class LocalScopes
             }
         }
 
-        HasVaryingTypes = _scopes.Values
+        VaryingNames = _scopes.Values
             .SelectMany(byName => byName)
             .GroupBy(pair => pair.Key, StringComparer.Ordinal)
-            .Any(group => group.SelectMany(pair => pair.Value).Select(e => e.Declaration.Type).Distinct().Count() > 1);
+            .Where(group => group.SelectMany(pair => pair.Value).Select(e => e.Declaration.Type).Distinct().Count() > 1)
+            .Select(group => group.Key)
+            .ToFrozenSet(StringComparer.Ordinal);
+        HasVaryingTypes = VaryingNames.Count > 0;
     }
 
-    /// <summary>
-    /// 同じ名前を違う型で宣言している箇所があるかどうか。
-    /// </summary>
-    /// <remarks>
-    /// 無ければ、構成ごとに型を決める仕組みを動かす必要が無い。
-    /// 範囲が違えば別の変数なので、実際に型が割れるとは限らない。早抜けのための目安である。
-    /// </remarks>
+    /// <summary>関数の中で違う型で宣言している名前。</summary>
+    /// <remarks>範囲が違えば別の変数なので、実際に型が割れるとは限らない。早抜けのための目安である (<see cref="HasVaryingTypes"/>)。</remarks>
+    public FrozenSet<string> VaryingNames { get; }
+
+    /// <summary>同じ名前に複数の型が宣言されており、構成別の型評価が必要になりうるかを示す。</summary>
+    /// <remarks>別のスコープにある同名変数も数えるため、実際に同じ参照の型が変わるかは参照位置で解決する。</remarks>
     public bool HasVaryingTypes { get; }
 
     /// <summary>識別子から見える宣言を返す。</summary>
     /// <param name="identifier">使っている識別子。</param>
-    /// <returns>
-    /// 見える宣言。関数の中に宣言が無ければ空 (関数の外を引けばよい)。
-    /// 範囲の規則に載らない宣言があって判断できない場合は <see langword="null"/>。
-    /// </returns>
+    /// <returns>見える宣言。関数の中に宣言が無ければ空 (関数の外を引けばよい)。範囲の規則に載らない宣言があって判断できない場合は <see langword="null"/>。</returns>
     public ImmutableArray<LocalDeclaration>? Lookup(IdentifierExpressionSyntax identifier)
     {
         ArgumentNullException.ThrowIfNull(identifier);
@@ -269,8 +213,17 @@ internal sealed class LocalScopes
             return null;
         }
 
-        ImmutableArray<LocalDeclaration>.Builder found = ImmutableArray.CreateBuilder<LocalDeclaration>();
         SymbolCondition use = _conditions.GetCondition(identifier);
+
+        // どの構成にも存在しない使用 (定義ごとに複製した文のうち、この木の構成では通らない複製) は判断しない。
+        // 「決して成り立たない」はどの条件にも含まれるので、最も近い宣言を確実に存在するものとして選び、別の複製の宣言の型で判定していた。
+        // Unreal の TSRResolveHistory.usf で、DIM_16BIT_VALU を既定の値で展開した木に残った 16 ビットの場合の複製の Color を float3 の複製と取り違え、CF0410 と報告していた。
+        if (use.IsNever)
+        {
+            return null;
+        }
+
+        ImmutableArray<LocalDeclaration>.Builder found = ImmutableArray.CreateBuilder<LocalDeclaration>();
         SyntaxNode child = identifier;
 
         // 内側の範囲で同じ名前の宣言が存在する構成。そこでは外側の宣言は隠れている。
@@ -333,14 +286,8 @@ internal sealed class LocalScopes
     /// <param name="scope">範囲を作るノード。</param>
     /// <param name="child">範囲の直下にある、使っている位置を含むノード。</param>
     /// <param name="identifier">使っている識別子。</param>
-    /// <returns>
-    /// 文の順番と、同じ文の中での宣言子の順番。
-    /// この位置より前の宣言が見える。同じ文なら、その宣言子までが見える。
-    /// </returns>
-    /// <remarks>
-    /// 同じ宣言子を含むのは、C と同じく宣言した名前がその初期化子の中で既に見えるためである
-    /// (<c>float a = a;</c> の右の <c>a</c> は、いま宣言した <c>a</c>)。
-    /// </remarks>
+    /// <returns>文の順番と、同じ文の中での宣言子の順番。この位置より前の宣言が見える。同じ文なら、その宣言子までが見える。</returns>
+    /// <remarks>同じ宣言子を含むのは、C と同じく宣言した名前がその初期化子の中で既に見えるためである(<c>float a = a;</c> の右の <c>a</c> は、いま宣言した <c>a</c>)。</remarks>
     private (int Statement, int Declarator) PositionOf(SyntaxNode scope, SyntaxNode child, IdentifierExpressionSyntax identifier)
     {
         int statement = scope switch
@@ -442,9 +389,7 @@ internal sealed class LocalScopes
         }
     }
 
-    /// <summary>
-    /// 文の中で、波括弧のブロックと switch を挟まずに入れ子になった for を返す (文そのものは除く)。
-    /// </summary>
+    /// <summary>文の中で、波括弧のブロックと switch を挟まずに入れ子になった for を返す (文そのものは除く)。</summary>
     /// <param name="statement">文。</param>
     /// <returns>入れ子の for。順番は決まっていない。</returns>
     /// <remarks>

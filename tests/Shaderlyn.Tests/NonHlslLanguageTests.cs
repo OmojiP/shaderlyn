@@ -9,9 +9,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// HLSL ではない言語の環境でも、CLI の実行から出力までが通ることの検証 (Godot の余地)。
-/// </summary>
+/// <summary>HLSL ではない言語の環境でも、CLI の実行から出力までが通ることの検証 (Godot の余地)。</summary>
 /// <remarks>
 /// <para>
 /// Godot のシェーダー言語は HLSL の字句解析・型を使えない。それでも、言語ごとの解析器が解析単位

@@ -8,12 +8,8 @@ using Shaderlyn.Glsl.Parsing;
 
 namespace Shaderlyn.Glsl;
 
-/// <summary>
-/// GLSL のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。
-/// </summary>
-/// <remarks>
-/// 単位 P2 の試作。共通の構文木と共通の構文解析器で GLSL を読めるかを確かめるためにある。
-/// </remarks>
+/// <summary>GLSL のコードを解析して、構文木 (<see cref="ShaderSyntaxTree"/>) を作る入口。</summary>
+/// <remarks>単位 P2 の試作。共通の構文木と共通の構文解析器で GLSL を読めるかを確認するためにある。</remarks>
 internal static class GlslSyntaxTree
 {
     /// <summary>GLSL コードを解析して構文木を作る。</summary>
@@ -90,9 +86,7 @@ internal static class GlslSyntaxTree
         }
     }
 
-    /// <summary>
-    /// そのバージョンと拡張で使えない予約語を、構文の誤り (CF0001) として報告する (glslang の「Reserved word.」)。
-    /// </summary>
+    /// <summary>そのバージョンと拡張で使えない予約語を、構文の誤り (CF0001) として報告する (glslang の「Reserved word.」)。</summary>
     /// <param name="diagnostics">報告を足す先。</param>
     /// <param name="tokens">展開したトークン。</param>
     /// <param name="text">解析しているファイル。このファイルに書いた語だけを報告する。</param>

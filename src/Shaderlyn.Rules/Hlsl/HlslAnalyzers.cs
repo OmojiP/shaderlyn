@@ -13,11 +13,9 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 構造体の中でセマンティクスが重複していないかを検査する (HL0210)。
-/// </summary>
+/// <summary>構造体の中でセマンティクスが重複していないかを検査する (HL0210)。</summary>
 /// <remarks>
-/// <b>検査するのは、そのシェーダー自身が書いた構造体だけである。</b>
+/// 検査するのは、そのシェーダー自身が書いた構造体だけである。
 /// Unity のヘッダで定義された構造体を指摘しても直しようがない。
 /// <para>
 /// DXC でコンパイルするエントリポイントの入出力に届く構造体 (メンバーの構造体を含む) なら、エラーにする。
@@ -27,9 +25,7 @@ namespace Shaderlyn.Rules;
 /// </remarks>
 internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>
-    /// セマンティクスではない修飾。
-    /// </summary>
+    /// <summary>セマンティクスではない修飾。</summary>
     /// <remarks>
     /// <c>: register(t0)</c> や <c>: packoffset(c0)</c> は構文上セマンティクスと同じ形をしているが、
     /// 意味が違うので重複の検査から外す。
@@ -59,11 +55,8 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>DXC でコンパイルするエントリポイントの入出力に届く構造体の名前を集める。</summary>
-    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <returns>構造体の名前。メンバーの構造体も含む。</returns>
-    /// <remarks>
-    /// コンパイル先が分からない環境 (汎用の HLSL) は、木のコンパイラで決める (HL0304 と同じ)。
-    /// </remarks>
+    /// <remarks>コンパイル先が分からない環境 (汎用の HLSL) は、木のコンパイラで決める (HL0304 と同じ)。</remarks>
     private static HashSet<string> CollectDxcEntryStructs(ShaderCompilation compilation)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
@@ -147,10 +140,15 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        // 両方の分岐を並べた構造体には、同時には存在しないフィールドが並ぶ (#ifdef A の float4 v : TEXCOORD3 と、#elif B の float2 v : TEXCOORD3)。
+        // 重複と数えるのは、同時に存在しうるフィールドどうしだけにする。条件が不明なら、今までどおり重複と数える。
+        ConditionMap conditions = compilation.GetConditionMap();
+        Dictionary<string, List<SymbolCondition>> seen = new(StringComparer.OrdinalIgnoreCase);
 
         foreach (VariableDeclarationSyntax field in declaration.Fields)
         {
+            SymbolCondition present = conditions.GetCondition(field);
+
             foreach (VariableDeclaratorSyntax variable in field.Variables)
             {
                 foreach (SemanticSyntax semantic in variable.Semantics)
@@ -162,12 +160,19 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
                         continue;
                     }
 
-                    if (seen.Add(semantic.Name))
+                    if (!seen.TryGetValue(semantic.Name, out List<SymbolCondition>? earlier))
                     {
+                        seen[semantic.Name] = [present];
                         continue;
                     }
 
-                    ReportDuplicate(context, declaration, semantic, error, reported);
+                    bool overlaps = earlier.Any(e => conditions.IsPossible(e.And(present)));
+                    earlier.Add(present);
+
+                    if (overlaps)
+                    {
+                        ReportDuplicate(context, declaration, semantic, error, reported);
+                    }
                 }
             }
         }

@@ -11,55 +11,11 @@ using Shaderlyn.Semantics.Conditional;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// 同じ名前を 2 回宣言している箇所を報告する (CF0314)。
-/// </summary>
+/// <summary>同じ名前が同一スコープの同じ構成で再宣言される箇所を報告する (CF0314)。</summary>
 /// <remarks>
-/// <para>
-/// <b>出現条件があって初めて書ける検査である。</b>
-/// <c>#ifdef</c> の両方の分岐を 1 本の木に並べると、同じ名前の宣言が 2 つ現れる。
-/// 数えるだけでは、普通の書き方を誤りと言うことになる。
-/// 2 つの出現条件を掛け合わせ、**同時に成り立つ構成があるときだけ**報告する。
-/// </para>
-/// <code>
-/// #ifdef A
-///     float4 _Color;   // A
-/// #else
-///     float4 _Color;   // !A   → A ∧ !A は成り立たない。報告しない
-/// #endif
-/// </code>
-/// <para>
-/// <b>関数は形まで見る。</b>
-/// HLSL は多重定義を許すので、仮引数の型が違えば誤りではない。
-/// 宣言だけを先に書く形 (プロトタイプ) も正しい。
-/// 同じ形の実装が 2 つあるときだけ報告する。
-/// </para>
-/// <para>
-/// <b>関数の中は、波括弧 1 つ分だけを 1 つの範囲として見る。</b>
-/// 同じ波括弧の直下に並ぶ宣言どうしだけを突き合わせる。
-/// 内側の波括弧で同じ名前を宣言するのは覆い隠し (shadowing) であり、誤りではない。
-/// 名前の範囲を外側へたどらないので、覆い隠しを二重宣言と取り違えることがない。
-/// </para>
-/// <code>
-/// float a;
-/// #ifdef _D
-///     float4 a;   // 同じ波括弧の直下。_D の構成では 2 つある → 報告する
-/// #endif
-/// { float a; }    // 内側の波括弧。覆い隠しであって二重宣言ではない → 報告しない
-/// </code>
-/// <para>
-/// 範囲の単位は名前の解決と同じである。
-/// <c>switch</c> の本体は 1 つの範囲で、別の <c>case</c> の同じ名前は二重宣言になる (X3003)。
-/// 仮引数は関数のいちばん外の波括弧と同じ範囲にある (X3036)。
-/// </para>
-/// <para>
-/// 波括弧を書かない <c>if (x) float a;</c> は、それ自体が 1 つの範囲になるため集めない。
-/// </para>
-/// <para>
-/// <b><c>for</c> の初期化の変数は、囲む波括弧の宣言として数える。</b>
-/// Unity (fxc) では囲む波括弧へ漏れ、後で同じ名前を宣言すると X3003 になる。
-/// ただし初期化の変数のほうが後なら誤りではない。前の宣言より優先する旨の警告 (X3078) で済む。
-/// </para>
+/// 関数は同一シグネチャの実装が複数ある場合に報告する。変数は <c>switch</c> の本体を単一の範囲とし、
+/// 仮引数は関数の最外ブロックと同じ範囲として判定する。
+/// FXC の <c>for</c> 初期化変数は囲むブロックに含める。後から宣言された初期化変数は X3078 の警告にとどまる。
 /// </remarks>
 internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
 {
@@ -88,10 +44,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// <param name="Name">宣言している名前。</param>
     /// <param name="Location">報告に使う位置。</param>
     /// <param name="Condition">その宣言が存在する条件。</param>
-    /// <param name="Shape">
-    /// 同じ名前でも別のものとして扱う形。関数なら仮引数の型の並び。
-    /// 変数なら空。
-    /// </param>
+    /// <param name="Shape">同じ名前でも別のものとして扱う形。関数なら仮引数の型の並び。変数なら空。</param>
     /// <param name="IsLoopVariable"><c>for</c> の初期化で宣言した変数か。</param>
     /// <param name="IsGlsl">GLSL の宣言か。</param>
     /// <param name="IsFunction">関数 (プロトタイプを含む) か。</param>
@@ -116,10 +69,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// <summary>GLSL の関数の宣言だけ (プロトタイプ) の形の頭に付ける印。変数とだけぶつかる。</summary>
     private const string PrototypePrefix = "<prototype>";
 
-    /// <summary>
-    /// GLSL のブロックの名前の形の頭に付ける印。後ろに記憶域 (uniform など) を付ける。
-    /// ブロックの名前どうしは、記憶域が同じときだけぶつかる (SameName)。
-    /// </summary>
+    /// <summary>GLSL のブロックの名前の形の頭に付ける印。後ろに記憶域 (uniform など) を付ける。ブロックの名前どうしは、記憶域が同じときだけぶつかる (SameName)。</summary>
     private const string BlockPrefix = "<block>";
 
     /// <summary>シンボルを有効にして展開した木 (バリアント) で見つかった宣言。</summary>
@@ -133,7 +83,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// <param name="location">宣言の位置。</param>
     /// <returns>位置の組。</returns>
     /// <remarks>
-    /// <b>位置だけではファイルを見分けられない。</b>
+    /// 位置だけではファイルを見分けられない。
     /// 取り込んだヘッダの関数の開き波括弧が、別のファイルの関数と同じ位置にあると、
     /// 両方の局所変数を同じ範囲のものとして突き合わせてしまう。
     /// Unreal Engine のシェーダーのように、報告するヘッダが多い環境で起きていた
@@ -494,7 +444,6 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>関数を、多重定義として区別する形で表す。</summary>
-    /// <param name="function">対象の関数。</param>
     /// <returns>仮引数の型を並べた文字列。</returns>
     /// <remarks>
     /// 型引数 (<c>TLaneVector2D&lt;half, 3, …&gt;</c> と <c>&lt;half, 1, …&gt;</c>) と配列の次元 (<c>Complex a[N]</c> と <c>Complex a[2][N]</c>) が
@@ -510,11 +459,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// <param name="configurations">このブロックを構成を決めて展開した木。</param>
     /// <param name="fileOrder">ファイルが現れた順。別のファイルの宣言は、先に現れたファイルのものを先とする。</param>
     /// <param name="reported">既に報告した位置。</param>
-    /// <remarks>
-    /// 3 つ以上あるときは、先に書かれたものとの組を 1 つだけ報告する。
-    /// 先の宣言が別のファイルにあれば、行番号にファイル名を添える。
-    /// 同じ誤りを組み合わせの数だけ並べても読みにくくなるだけである。
-    /// </remarks>
+    /// <remarks> 3 つ以上あるときは、先に書かれたものとの組を 1 つだけ報告する。先の宣言が別のファイルにあれば、行番号にファイル名を添える。同じ誤りを組み合わせの数だけ並べても読みにくくなるだけである。</remarks>
     private static void Report(
         SyntaxTreeAnalysisContext context,
         ConditionMap condition,
@@ -599,36 +544,10 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                && (IsVariable(earlier) && later.IsFunction || IsVariable(later) && earlier.IsFunction);
     }
 
-    /// <summary>2 つの宣言が同時に存在しうるかを判定する。</summary>
-    /// <param name="condition">出現条件の索引。</param>
-    /// <param name="earlier">先に書かれた宣言。</param>
-    /// <param name="later">後に書かれた宣言。</param>
-    /// <param name="configurations">このブロックを構成を決めて展開した木。</param>
-    /// <returns>同時に存在しうるなら <see langword="true"/>。</returns>
+    /// <summary>2 つの宣言が同時に存在する構成があるかを判定する。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>条件が分からないときは報告しない。</b>
-    /// 突き合わせられなかった箇所では、同時に存在するかを言えない。
-    /// </para>
-    /// <para>
-    /// <b>両方の条件を満たす構成を展開していれば、その木で決める。</b>
-    /// バリアントにだけある宣言の条件は「有効にしたシンボルがすべて定義されている」であり、
-    /// 有効にしなかったシンボルが無いことまでは含まない。
-    /// </para>
-    /// <code>
-    /// #ifdef _A               // 並べられない
-    ///     #ifdef _B
-    ///         Texture2DArray _Src;  // _A と _B の構成で見つかる → 条件は A ∧ B
-    ///     #else
-    ///         Texture2D _Src;       // _A の構成で見つかる     → 条件は A (本当は A ∧ !B)
-    ///     #endif
-    /// #endif
-    /// </code>
-    /// <para>
-    /// 条件だけを掛け合わせると <c>A ∧ B</c> が成り立ち、正しい書き方を誤りと言うことになる。
-    /// <c>_A</c> と <c>_B</c> の構成の木には後者が無いので、同時には存在しないと分かる。
-    /// 満たす構成を 1 つも展開していなければ、条件だけで判断する。
-    /// </para>
+    /// 出現条件を特定できない場合は判定を見送る。両方の条件を満たすバリアントがあれば、宣言の有無はその木で確認する。
+    /// バリアントから得た条件は有効にしなかったシンボルの否定を含まず、論理積だけでは別分岐の宣言を重複と誤認しうる。
     /// </remarks>
     private static bool Collides(
         ConditionMap condition,

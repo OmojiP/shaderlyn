@@ -4,25 +4,11 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// マテリアルの定数バッファの外で宣言した uniform を、バッファの中へ移す修正を作る (URP0001)。
-/// </summary>
+/// <summary>マテリアルの定数バッファの外で宣言した uniform を、バッファの中へ移す修正を作る (URP0001)。</summary>
 /// <remarks>
-/// <para>
-/// <b>移しても意味が変わらないと言い切れる場合だけ作る。</b> 条件は次のとおり。
-/// </para>
-/// <list type="number">
-/// <item>そのバッファ (<c>CBUFFER_START(名前)</c> … <c>CBUFFER_END</c>) がファイルに 1 つだけある。</item>
-/// <item>バッファの外の宣言が、1 行だけの単純な宣言 (<c>half _Smoothness;</c>) としてファイルに 1 つだけある。</item>
-/// <item>宣言とバッファが同じコードのブロック (<c>HLSLPROGRAM</c> など) にあるか、バッファが共通コード片 (<c>HLSLINCLUDE</c>・<c>CGINCLUDE</c>) にある。
-/// 別の Pass のブロックへ移すと、元の Pass から宣言が消える。</item>
-/// <item>宣言と <c>CBUFFER_END</c> の間に条件の指令 (<c>#if</c> など) が無い。条件が変わってしまう。</item>
-/// <item>宣言を後ろへ移す場合は、その間でその名前を使っていない。使う位置より後ろに宣言が来てしまう。</item>
-/// </list>
-/// <para>
-/// 宣言の行を消し、<c>CBUFFER_END</c> の行の直前に、バッファの中の行と同じ字下げで加える。
-/// ファイルの文字だけを見るので、構文木を持たない ShaderLab のファイルの中でも作れる。
-/// </para>
+/// 宣言とバッファがそれぞれ一意で、宣言が一行の場合に限る。
+/// 同じプログラムか共通ブロックへ移し、条件指令をまたがず、移動で使用が宣言より前になる場合は修正しない。
+/// テキストから編集を作るため、埋め込みの構文木は不要。
 /// </remarks>
 internal static partial class MaterialBufferFix
 {

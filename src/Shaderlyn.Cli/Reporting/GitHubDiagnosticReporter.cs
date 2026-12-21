@@ -6,12 +6,10 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Reporting;
 
-/// <summary>
-/// 診断を GitHub Actions のワークフローコマンドとして出力する。
-/// </summary>
+/// <summary>診断を GitHub Actions のワークフローコマンドとして出力する。</summary>
 /// <remarks>
 /// <para>
-/// <b>Code Scanning を有効にしていないリポジトリでも PR にインライン注釈が出る。</b>
+/// Code Scanning を有効にしていないリポジトリでも PR にインライン注釈が出る。
 /// SARIF のアップロードには Code Scanning の有効化が要り、
 /// プライベートリポジトリでは有料プランが前提になることがある。
 /// この形式なら、標準出力へ書くだけで注釈が付く。
@@ -26,9 +24,7 @@ internal sealed class GitHubDiagnosticReporter
     private readonly string _basePath;
     private readonly IncludeTraceMode _includeTrace;
 
-    /// <summary>
-    /// レポータを生成する。
-    /// </summary>
+    /// <summary>レポータを生成する。</summary>
     /// <param name="basePath">ファイルパスを相対化する基点。</param>
     /// <param name="includeTrace">ヘッダの中の指摘に、取り込んだ経路をどこまで添えるか。注釈は位置を 1 つしか持てないので、本文に足す。</param>
     public GitHubDiagnosticReporter(string basePath, IncludeTraceMode includeTrace = IncludeTraceMode.First)
@@ -38,9 +34,7 @@ internal sealed class GitHubDiagnosticReporter
         _includeTrace = includeTrace;
     }
 
-    /// <summary>
-    /// 診断の一覧をワークフローコマンドとして整形する。
-    /// </summary>
+    /// <summary>診断の一覧をワークフローコマンドとして整形する。</summary>
     /// <param name="diagnostics">出力する診断。</param>
     /// <param name="analyzedFileCount">解析したファイル数。</param>
     /// <returns>整形済みのテキスト。</returns>
@@ -86,7 +80,6 @@ internal sealed class GitHubDiagnosticReporter
     }
 
     /// <summary>本文に足す、取り込んだ経路。</summary>
-    /// <param name="diagnostic">対象の診断。</param>
     /// <returns>足す文字列。経路が無ければ空。</returns>
     private string DescribeRoutes(Diagnostic diagnostic)
     {
@@ -105,9 +98,7 @@ internal sealed class GitHubDiagnosticReporter
     /// <summary>重要度に対応するワークフローコマンド名を返す。</summary>
     /// <param name="severity">対象の重要度。</param>
     /// <returns>コマンド名。</returns>
-    /// <remarks>
-    /// GitHub が注釈として表示するのは <c>error</c>、<c>warning</c>、<c>notice</c> の 3 種類である。
-    /// </remarks>
+    /// <remarks> GitHub が注釈として表示するのは <c>error</c>、<c>warning</c>、<c>notice</c> の 3 種類である。</remarks>
     private static string ToCommandName(DiagnosticSeverity severity) => severity switch
     {
         DiagnosticSeverity.Error => "error",
@@ -115,15 +106,9 @@ internal sealed class GitHubDiagnosticReporter
         _ => "notice",
     };
 
-    /// <summary>
-    /// ファイルパスをリポジトリのルートからの相対に直す。
-    /// </summary>
-    /// <param name="path">対象のパス。</param>
+    /// <summary>ファイルパスをリポジトリのルートからの相対に直す。</summary>
     /// <returns>相対パス。</returns>
-    /// <remarks>
-    /// <b>絶対パスでは注釈が差分に対応づかない。</b>
-    /// GitHub はワークスペースからの相対パスでファイルを特定する。
-    /// </remarks>
+    /// <remarks>絶対パスでは注釈が差分に対応づかない。GitHub はワークスペースからの相対パスでファイルを特定する。</remarks>
     private string ToRelativePath(string path)
     {
         try
@@ -137,29 +122,17 @@ internal sealed class GitHubDiagnosticReporter
         }
     }
 
-    /// <summary>
-    /// ワークフローコマンドの本文をエスケープする。
-    /// </summary>
-    /// <param name="text">対象の文字列。</param>
+    /// <summary>ワークフローコマンドの本文をエスケープする。</summary>
     /// <returns>エスケープした文字列。</returns>
-    /// <remarks>
-    /// 改行をそのまま出すとコマンドがそこで切れ、
-    /// 残りがログに素の文字列として現れる。
-    /// </remarks>
+    /// <remarks>改行をそのまま出すとコマンドがそこで切れ、残りがログに素の文字列として現れる。</remarks>
     private static string EscapeData(string text) => text
         .Replace("%", "%25", StringComparison.Ordinal)
         .Replace("\r", "%0D", StringComparison.Ordinal)
         .Replace("\n", "%0A", StringComparison.Ordinal);
 
-    /// <summary>
-    /// ワークフローコマンドの属性値をエスケープする。
-    /// </summary>
-    /// <param name="text">対象の文字列。</param>
+    /// <summary>ワークフローコマンドの属性値をエスケープする。</summary>
     /// <returns>エスケープした文字列。</returns>
-    /// <remarks>
-    /// 本文のエスケープに加えて、区切りに使われる <c>,</c> と <c>:</c> も置き換える。
-    /// ルールの表題にコロンが含まれると、そこで属性が切れて位置がずれる。
-    /// </remarks>
+    /// <remarks>本文のエスケープに加えて、区切りに使われる <c>,</c> と <c>:</c> も置き換える。ルールの表題にコロンが含まれると、そこで属性が切れて位置がずれる。</remarks>
     private static string EscapeProperty(string text) => EscapeData(text)
         .Replace(",", "%2C", StringComparison.Ordinal)
         .Replace(":", "%3A", StringComparison.Ordinal);

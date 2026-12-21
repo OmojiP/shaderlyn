@@ -7,9 +7,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Wgsl;
 
-/// <summary>
-/// WGSL の型のメモリの配置 (WG0103) と大きさ (WG0339) を検査する。
-/// </summary>
+/// <summary>WGSL の型のメモリの配置 (WG0103) と大きさ (WG0339) を検査する。</summary>
 /// <remarks>
 /// <para>
 /// WG0103: 構造体のメンバーの <c>@align(n)</c> は 2 の累乗で、型の揃え以上でなければならない。<c>@size(n)</c> は型の大きさ以上でなければならない。

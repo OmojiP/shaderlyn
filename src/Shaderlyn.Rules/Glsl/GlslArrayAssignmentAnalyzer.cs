@@ -7,19 +7,12 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 配列の代入と初期化で、大きさが合っているかを検査する (CF0410)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>addConversion</c> が、配列どうしの型を完全に一致させることを移したもの。
-/// </summary>
+/// <summary>GLSL の配列の代入・初期化でサイズの一致を検査する (CF0410)。</summary>
 /// <remarks>
-/// <para>
-/// GLSL の配列は、大きさまで同じでなければ代入できない。大きさを書かない配列 (<c>float u[];</c>) へも、それからも代入できない。
-/// 初期化では、宣言の外側の大きさを省けば値の大きさになる (<c>float a[] = float[](1.0, 2.0);</c>)。
-/// </para>
-/// <para>
-/// 大きさが分かるものだけを見る。名前 (変数と仮引数)・配列の値の作成 (<c>float[3](…)</c>)・波括弧の初期化子 (外側の要素の数だけ) である。
-/// 大きさが数で書かれていない次元 (定数の名前、特殊化定数) と、次元の数が違うものは見ない。
-/// </para>
+/// glslang 16.6.0 の <c>addConversion</c> に基づく。
+/// 代入は同じサイズを要求し、サイズ未指定の配列も拒否する。
+/// 初期化では省略した外側のサイズを値から得られる。
+/// サイズを判断できる宣言・配列コンストラクター・初期化子を対象にし、次元数の違いは扱わない。
 /// </remarks>
 internal sealed class GlslArrayAssignmentAnalyzer : SemanticRuleAnalyzer
 {

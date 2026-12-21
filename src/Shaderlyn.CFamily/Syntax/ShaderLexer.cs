@@ -3,12 +3,10 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.CFamily.Syntax;
 
-/// <summary>
-/// HLSL / Cg のソーステキストをトークン列へ分解する。
-/// </summary>
+/// <summary>HLSL / Cg のソーステキストをトークン列へ分解する。</summary>
 /// <remarks>
 /// <para>
-/// <b>この字句解析ツールは決して例外を投げない。</b>
+/// この字句解析ツールは決して例外を投げない。
 /// 未知の文字は <see cref="ShaderSyntaxKind.BadToken"/> として 1 文字ずつ返し、
 /// 閉じられていない文字列やコメントはその行またはファイル末尾までを 1 つのトークンとして返す。
 /// </para>
@@ -23,9 +21,7 @@ public sealed class ShaderLexer
     private readonly SourceText _text;
     private readonly List<LexerDiagnostic> _diagnostics = [];
 
-    /// <summary>
-    /// trivia を集める作業用の Builder。トークンごとに作らず使い回す。
-    /// </summary>
+    /// <summary>trivia を集める作業用の Builder。トークンごとに作らず使い回す。</summary>
     /// <remarks>
     /// <see cref="LexTrivia"/> は入れ子に呼ばれず、結果は <c>ToImmutable</c> で写して返すので、使い回してよい。
     /// trivia の無いトークンが大半で、毎回作ると Builder と内部の配列の確保が字句解析の確保の多くを占めていた。
@@ -43,9 +39,7 @@ public sealed class ShaderLexer
     /// <summary>直前のトークンの本体の終わり。まだ無ければ -1。</summary>
     private int _previousEnd = -1;
 
-    /// <summary>
-    /// 字句解析ツールを生成する。
-    /// </summary>
+    /// <summary>字句解析ツールを生成する。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
     public ShaderLexer(SourceText text)
     {
@@ -53,12 +47,9 @@ public sealed class ShaderLexer
         _text = text;
     }
 
-    /// <summary>
-    /// 行末に <c>\</c> を書いた <c>//</c> のコメントを、次の行へ続けるか。既定は続ける (C と HLSL)。
-    /// </summary>
+    /// <summary>行末に <c>\</c> を書いた <c>//</c> のコメントを、次の行へ続けるか。既定は続ける (C と HLSL)。</summary>
     /// <remarks>
-    /// 行の継続の無い GLSL (ES の 3.00 より前と、デスクトップの 4.20 より前。glslang の lineContinuationCheck) では、
-    /// コメントは行の終わりで終わる。
+    /// 行の継続の無い GLSL (ES の 3.00 より前と、デスクトップの 4.20 より前。glslang の lineContinuationCheck) では、コメントは行の終わりで終わる。
     /// </remarks>
     public bool CommentLineContinuation { get; init; } = true;
 
@@ -70,16 +61,12 @@ public sealed class ShaderLexer
     /// <remarks>WGSL のコメントは入れ子にできる (<c>/* a /* b */ c */</c> の全体が 1 つのコメント)。</remarks>
     public bool NestedBlockComments { get; init; }
 
-    /// <summary>
-    /// 字句解析の過程で検出した問題。
-    /// </summary>
+    /// <summary>字句解析の過程で検出した問題。</summary>
     /// <param name="Span">問題のある範囲。</param>
     /// <param name="Message">問題の内容。</param>
     public readonly record struct LexerDiagnostic(TextSpan Span, string Message);
 
-    /// <summary>
-    /// ソーステキスト全体をトークン列へ分解する。
-    /// </summary>
+    /// <summary>ソーステキスト全体をトークン列へ分解する。</summary>
     /// <param name="diagnostics">字句解析の過程で検出した問題。</param>
     /// <returns>トークンの列。末尾には必ず終端トークンが 1 つ含まれる。</returns>
     public ImmutableArray<ShaderSyntaxToken> Lex(out ImmutableArray<LexerDiagnostic> diagnostics)
@@ -101,9 +88,7 @@ public sealed class ShaderLexer
         return tokens.ToImmutable();
     }
 
-    /// <summary>
-    /// 先行 trivia、トークン本体、後続 trivia をこの順に読んで 1 つのトークンを組み立てる。
-    /// </summary>
+    /// <summary>先行 trivia、トークン本体、後続 trivia をこの順に読んで 1 つのトークンを組み立てる。</summary>
     /// <returns>読み取ったトークン。</returns>
     private ShaderSyntaxToken LexToken()
     {
@@ -144,16 +129,10 @@ public sealed class ShaderLexer
         };
     }
 
-    /// <summary>
-    /// 空白・改行・行継続・コメントを読み進める。
-    /// </summary>
+    /// <summary>空白・改行・行継続・コメントを読み進める。</summary>
     /// <param name="isTrailing">後続 trivia として読んでいるかどうか。</param>
     /// <returns>読み取った trivia の列。</returns>
-    /// <remarks>
-    /// 改行を読んだ時点で「次のトークンは行頭」と記録する。
-    /// <b>行継続 (<c>\</c> + 改行) では記録しない。</b>
-    /// 複数行にわたるマクロ定義の 2 行目以降が指令として誤解釈されるのを防ぐためである。
-    /// </remarks>
+    /// <remarks>改行を読んだ時点で「次のトークンは行頭」と記録する。行継続 (<c>\</c> + 改行) では記録しない。複数行にわたるマクロ定義の 2 行目以降が指令として誤解釈されるのを防ぐためである。</remarks>
     private ImmutableArray<ShaderSyntaxTrivia> LexTrivia(bool isTrailing)
     {
         ImmutableArray<ShaderSyntaxTrivia>.Builder trivia = _trivia;
@@ -216,15 +195,9 @@ public sealed class ShaderLexer
         return trivia.ToImmutable();
     }
 
-    /// <summary>
-    /// 単一行コメントを読み進める。
-    /// </summary>
+    /// <summary>単一行コメントを読み進める。</summary>
     /// <returns>読み取った trivia。</returns>
-    /// <remarks>
-    /// 行継続で次の行へ続くコメントに対応する必要がある。
-    /// <c>// コメント \</c> と書くと次の行もコメントの一部になり、
-    /// これを見落とすと次の行のコードが有効なコードとして解析されてしまう。
-    /// </remarks>
+    /// <remarks>行継続で次の行へ続くコメントに対応する必要がある。<c>// コメント \</c> と書くと次の行もコメントの一部になり、これを見落とすと次の行のコードが有効なコードとして解析されてしまう。</remarks>
     private ShaderSyntaxTrivia LexSingleLineComment()
     {
         int start = _position;
@@ -337,9 +310,7 @@ public sealed class ShaderLexer
         return (LexPunctuation(), null);
     }
 
-    /// <summary>
-    /// 区切り記号と演算子を読み進める。
-    /// </summary>
+    /// <summary>区切り記号と演算子を読み進める。</summary>
     /// <returns>読み取ったトークンの種別。</returns>
     /// <remarks>
     /// 長い記号から順に照合する (最長一致)。
@@ -465,17 +436,11 @@ public sealed class ShaderLexer
         return (ShaderSyntaxKind.StringLiteralToken, value);
     }
 
-    /// <summary>
-    /// 引用符で囲まれたリテラルを読み進める。
-    /// </summary>
+    /// <summary>引用符で囲まれたリテラルを読み進める。</summary>
     /// <param name="quote">囲んでいる引用符。</param>
     /// <param name="kind">生成するトークンの種別。</param>
     /// <returns>トークンの種別と、引用符を外した値。</returns>
-    /// <remarks>
-    /// バックスラッシュによるエスケープを解釈する。
-    /// 改行に達した時点で閉じ忘れとみなすのは、
-    /// 閉じ忘れ 1 か所でファイル全体を文字列として飲み込まないためである。
-    /// </remarks>
+    /// <remarks>バックスラッシュによるエスケープを解釈する。改行に達した時点で閉じ忘れとみなすのは、閉じ忘れ 1 か所でファイル全体を文字列として飲み込まないためである。</remarks>
     private (ShaderSyntaxKind Kind, string? ValueText) LexStringLiteral(char quote, ShaderSyntaxKind kind)
     {
         int start = _position;
@@ -524,9 +489,7 @@ public sealed class ShaderLexer
 
     private static readonly string[] SpecialFloatSuffixes = ["#QNAN", "#SNAN", "#INF", "#IND"];
 
-    /// <summary>
-    /// 数値リテラルを読み進める。
-    /// </summary>
+    /// <summary>数値リテラルを読み進める。</summary>
     /// <returns>トークンの種別。</returns>
     /// <remarks>
     /// <para>
@@ -650,9 +613,7 @@ public sealed class ShaderLexer
         return ShaderSyntaxKind.NumericLiteralToken;
     }
 
-    /// <summary>
-    /// 8 ビットの浮動小数点数のリテラルの接尾辞の、<c>f</c> の後ろ (glslang の <c>1.0fe2m1</c> など)。
-    /// </summary>
+    /// <summary>8 ビットの浮動小数点数のリテラルの接尾辞の、<c>f</c> の後ろ (glslang の <c>1.0fe2m1</c> など)。</summary>
     private static readonly string[] Float8SuffixTails = ["e2m1", "e3m2", "e2m3", "ue8m0", "mxint8"];
 
     /// <summary>数値リテラルの型接尾辞を読み飛ばす。</summary>

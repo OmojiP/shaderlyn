@@ -9,23 +9,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 組み込み関数の、定数でなければならない実引数と、その値の範囲を検査する (GL0303 / GL0304)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>builtInOpCheck</c> のうち、実引数の定数と値の検査を移したもの。
-/// </summary>
+/// <summary>GLSL 組み込み関数の実引数について、定数が必要な位置、値の範囲、メモリセマンティクスを検査する。</summary>
 /// <remarks>
-/// <para>
-/// テクセルのオフセット (<c>textureOffset</c> などの <c>offset</c>)、<c>textureGather</c> の成分の番号、<c>textureGatherOffsets</c> のオフセット、
-/// サブグループのクラスターの大きさ、SPIR-V 1.5 より前の <c>subgroupBroadcast</c> の id、<c>rayQueryGetIntersection*</c> の committed を見る。
-/// </para>
-/// <para>
-/// スコープとセマンティクスを取るアトミックとバリアの関数 (<c>GL_KHR_memory_scope_semantics</c>) は、それらの実引数が定数か、
-/// セマンティクスの組み合わせが正しいかも見る (GL0314。glslang の <c>memorySemanticsCheck</c>)。
-/// </para>
-/// <para>
-/// 定数でないと言い切れる式 (<c>const</c> でない変数・仮引数を使う式) だけを報告する。分からない式は報告しない。
-/// 値は glslang の既定の資源の上限 (<c>gl_MinProgramTexelOffset</c> = -8、<c>gl_MaxProgramTexelOffset</c> = 7) で確かめる。
-/// </para>
+/// glslang 16.6.0 の <c>builtInOpCheck</c> と <c>memorySemanticsCheck</c> に基づく。
+/// 定数要件は定数でないと判定できる場合だけ報告する。値の範囲は glslang の既定のリソース上限を使用する。
 /// </remarks>
 internal sealed class GlslBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
 {

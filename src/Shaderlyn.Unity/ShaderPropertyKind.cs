@@ -1,12 +1,7 @@
 namespace Shaderlyn.Unity;
 
-/// <summary>
-/// ShaderLab の <c>Properties</c> に書けるプロパティの型。
-/// </summary>
-/// <remarks>
-/// ShaderLab の型名をそのまま列挙にしている。
-/// HLSL 側の型との対応は <see cref="PropertyTypeCompatibility"/> が持つ。
-/// </remarks>
+/// <summary>ShaderLab の <c>Properties</c> に書けるプロパティの型。</summary>
+/// <remarks>ShaderLab の型名をそのまま列挙にしている。HLSL 側の型との対応は <see cref="PropertyTypeCompatibility"/> が持つ。</remarks>
 public enum ShaderPropertyKind
 {
     /// <summary>このツールが知らない型名。検査の対象外とする。</summary>
@@ -27,12 +22,10 @@ public enum ShaderPropertyKind
     /// <summary><c>Int</c>。</summary>
     Int,
 
-    /// <summary>
-    /// <c>Integer</c>。
-    /// </summary>
+    /// <summary><c>Integer</c>。</summary>
     /// <remarks>
-    /// <c>Int</c> とは別物である。<c>Int</c> は内部的に浮動小数点として保持されるのに対し、
-    /// <c>Integer</c> は Unity 2021.1 で追加された真の整数プロパティである。
+    /// <c>Int</c> とは別物である。
+    /// <c>Int</c> は内部的に浮動小数点として保持されるのに対し、<c>Integer</c> は Unity 2021.1 で追加された真の整数プロパティである。
     /// HLSL 側の型に対する要求は同じなので、このツールでは同じ扱いをする。
     /// </remarks>
     Integer,
@@ -52,28 +45,18 @@ public enum ShaderPropertyKind
     /// <summary><c>CubeArray</c>。キューブマップ配列。</summary>
     TextureCubeArray,
 
-    /// <summary>
-    /// <c>Any</c>。任意の型。
-    /// </summary>
-    /// <remarks>
-    /// どの型としても解釈されうるため、HLSL 側の型との整合性は検査しない。
-    /// </remarks>
+    /// <summary><c>Any</c>。任意の型。</summary>
+    /// <remarks>どの型としても解釈されうるため、HLSL 側の型との整合性は検査しない。</remarks>
     Any,
 }
 
-/// <summary>
-/// ShaderLab のプロパティ型名を <see cref="ShaderPropertyKind"/> へ変換する。
-/// </summary>
+/// <summary>ShaderLab のプロパティ型名を <see cref="ShaderPropertyKind"/> へ変換する。</summary>
 internal static class ShaderPropertyKinds
 {
-    /// <summary>
-    /// 型名から種別を求める。
-    /// </summary>
+    /// <summary>型名から種別を求める。</summary>
     /// <param name="typeName">ShaderLab に書かれた型名。</param>
     /// <returns>対応する種別。知らない型名の場合は <see cref="ShaderPropertyKind.Unknown"/>。</returns>
-    /// <remarks>
-    /// ShaderLab は大文字小文字を区別しないため、比較も区別せずに行う。
-    /// </remarks>
+    /// <remarks> ShaderLab は大文字小文字を区別しないため、比較も区別せずに行う。</remarks>
     public static ShaderPropertyKind FromTypeName(string? typeName) => typeName switch
     {
         null => ShaderPropertyKind.Unknown,
@@ -96,9 +79,7 @@ internal static class ShaderPropertyKinds
     /// <summary>種別がテクスチャを表すかどうかを判定する。</summary>
     /// <param name="kind">判定する種別。</param>
     /// <returns>テクスチャの場合は <see langword="true"/>。</returns>
-    /// <remarks>
-    /// テクスチャは定数バッファに入れられないため、SRP Batcher の検査で区別が必要になる。
-    /// </remarks>
+    /// <remarks>テクスチャは定数バッファに入れられないため、SRP Batcher の検査で区別が必要になる。</remarks>
     public static bool IsTexture(this ShaderPropertyKind kind) => kind is
         ShaderPropertyKind.Texture2D
         or ShaderPropertyKind.Texture3D

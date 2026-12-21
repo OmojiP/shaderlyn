@@ -10,7 +10,7 @@ Shader "Conditional/SplitIf"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #pragma multi_compile_local _ _FLIP
 
-            // if の条件と本体が #endif をまたいで分かれている。並べられない形である。
+            // if の条件と本体が #endif をまたいで分かれている。if の文の外へ #ifdef を巻き上げ、条件ごとに文を並べる。
             half4 flip(float2 uv)
             {
                 half4 c = 0;

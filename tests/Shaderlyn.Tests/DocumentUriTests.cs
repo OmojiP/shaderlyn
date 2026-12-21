@@ -2,19 +2,17 @@ using Shaderlyn.LanguageServer;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// LSP の URI とファイルパスの変換の検証。
-/// </summary>
+/// <summary>LSP の URI とファイルパスの変換の検証。</summary>
 /// <remarks>
 /// <para>
-/// <b>同じファイルを指す URI の書き方は 1 つではない。</b>
+/// 同じファイルを指す URI の書き方は 1 つではない。
 /// ここを取り違えると、開いているファイルへ飛んだつもりが
 /// 実在しないパスの新しいタブを開くことになる。
 /// 画面には「ファイルが見つからなかったため、エディターを開くことができませんでした」とだけ出て、
 /// 原因はどこにも表示されない。
 /// </para>
 /// <para>
-/// <b>ドライブ文字の検証は Windows でだけ行う。</b>
+/// ドライブ文字の検証は Windows でだけ行う。
 /// <c>c:\Users\...</c> は Unix では相対パスであり、
 /// <see cref="Path.GetFullPath(string)"/> が現在のフォルダーを前に付けてしまう。
 /// 検証したい挙動とは無関係な理由で落ちる。
@@ -24,7 +22,6 @@ namespace Shaderlyn.Tests;
 public sealed class DocumentUriTests
 {
     /// <summary>区切り文字の違いを吸収して比べられる形にする。</summary>
-    /// <param name="path">対象のパス。</param>
     /// <returns>区切りをスラッシュに揃えたパス。</returns>
     /// <remarks>
     /// <see cref="DocumentUri.ToFilePath(string?)"/> は区切りを正規化しない。

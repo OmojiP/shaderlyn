@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Core.Syntax;
 
-/// <summary>構成の軸になるシンボルの種類。</summary>
+/// <summary>構成を切り替えるシンボルの種類。</summary>
 public enum VariantSymbolKind
 {
     /// <summary>構成ごとに別々にコンパイルされる (Unity の <c>multi_compile</c> / <c>shader_feature</c>、Unreal のパーミュテーション)。</summary>
@@ -13,9 +13,7 @@ public enum VariantSymbolKind
     Runtime,
 }
 
-/// <summary>
-/// 構成の軸になるシンボルの宣言 1 つ。
-/// </summary>
+/// <summary>構成を切り替えるシンボルの宣言 1 つ。</summary>
 /// <param name="Name">シンボルの名前。</param>
 /// <param name="Kind">シンボルの種類。</param>
 /// <param name="Location">
@@ -23,26 +21,25 @@ public enum VariantSymbolKind
 /// 設定ファイルなど、ソースの外で宣言されたものは <see langword="null"/>。
 /// </param>
 /// <param name="IsImplicit">
-/// 名前がどこにも書かれていない宣言かどうか。
-/// Unity の <c>#pragma multi_compile_fog</c> は <c>FOG_LINEAR</c> などを、名前を書かずに宣言する。
+/// 名前がどこにも書かれていない宣言かどうか。Unity の <c>#pragma multi_compile_fog</c> は <c>FOG_LINEAR</c> などを、名前を書かずに宣言する。
 /// </param>
-/// <remarks>
-/// 同じ名前が何度も宣言されることがある。宣言の数だけ並ぶ (重複の検査に要る)。
-/// </remarks>
+/// <remarks>同じ名前が何度も宣言されることがある。宣言の数だけ並ぶ (重複の検査に要る)。</remarks>
 public sealed record VariantDeclaration(
     string Name,
     VariantSymbolKind Kind,
     Location? Location,
-    bool IsImplicit = false);
+    bool IsImplicit = false)
+{
+    /// <summary>キーワードではなく、Unity がコンパイルのときに定義するシンボル (<c>SHADER_STAGE_FRAGMENT</c>・<c>UNITY_COLORSPACE_GAMMA</c> など) かどうか。</summary>
+    /// <remarks>利用者が宣言したキーワードではないので、キーワードを対象にするルールは除く。</remarks>
+    internal bool IsEnvironment { get; init; }
+}
 
-/// <summary>
-/// 1 つの宣言に並んだシンボルの組。
-/// </summary>
+/// <summary>1 つの宣言に並んだシンボルの組。</summary>
 /// <param name="Symbols">並んでいるシンボル。</param>
 /// <param name="RequiresOne">どれか 1 つが必ず有効かどうか。</param>
 /// <remarks>
-/// <b>組のシンボルは、同時には有効にならない。</b>
-/// <c>#pragma multi_compile _ _X _Y</c> の <c>_X</c> と <c>_Y</c> を両方有効にした構成は無い。
+/// 組のシンボルは、同時には有効にならない。<c>#pragma multi_compile _ _X _Y</c> の <c>_X</c> と <c>_Y</c> を両方有効にした構成は無い。
 /// <paramref name="RequiresOne"/> が立っていれば、さらに「どれも無効」も無い。
 /// </remarks>
 public sealed record VariantGroup(ImmutableArray<string> Symbols, bool RequiresOne)
@@ -66,12 +63,10 @@ public sealed record VariantGroup(ImmutableArray<string> Symbols, bool RequiresO
     }
 }
 
-/// <summary>
-/// 構成の空間。どのシンボルが構成の軸になり、どの組み合わせが実在するか。
-/// </summary>
+/// <summary>構成の空間。どのシンボルが構成を切り替えるシンボルになり、どの組み合わせが実在するか。</summary>
 /// <remarks>
 /// <para>
-/// <b>言語にも環境にも依らない形で持つ。</b>
+/// 言語にも環境にも依らない形で持つ。
 /// Unity は <c>#pragma multi_compile</c> から、Unreal はパーミュテーションの宣言から、
 /// 独自エンジンは設定から、それぞれこの形を作る。解析と規則はこの形だけを見る。
 /// </para>
@@ -111,23 +106,17 @@ public sealed class VariantSpace
     /// <summary>シンボルが 1 つも無いかどうか。</summary>
     public bool IsEmpty => Declarations.IsEmpty;
 
-    /// <summary>
-    /// 値を持つシンボルと、その値の範囲。名前から、とりうる値 (小さい順) への対応。
-    /// </summary>
-    /// <remarks>
-    /// 宣言の原子 (<see cref="VariantValues.Atom"/>) から集める。値を持つシンボルが無ければ空。
-    /// </remarks>
+    /// <summary>値を持つシンボルと、その値の範囲。名前から、とりうる値 (小さい順) への対応。</summary>
+    /// <remarks>宣言した値の条件 (<see cref="VariantValues.Atom"/>) から集める。値を持つシンボルが無ければ空。</remarks>
     public ImmutableDictionary<string, ImmutableArray<int>> ValueSymbols => _valueSymbols ??= VariantValues.Collect(Symbols);
 
     private ImmutableDictionary<string, ImmutableArray<int>>? _valueSymbols;
 
-    /// <summary>
-    /// 値を持つシンボルを宣言した空間を作る。
-    /// </summary>
+    /// <summary>値を持つシンボルを宣言した空間を作る。</summary>
     /// <param name="name">シンボルの名前。</param>
     /// <param name="values">とりうる値。先頭が既定の値になる。</param>
     /// <param name="location">宣言の位置。設定ファイルなどソースの外なら <see langword="null"/>。</param>
-    /// <returns>値ごとの原子と、「ちょうど 1 つ」の組を持つ空間。</returns>
+    /// <returns>値の条件と、「ちょうど 1 つ」の組を持つ空間。</returns>
     public static VariantSpace ForValues(string name, IReadOnlyList<int> values, Location? location = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
@@ -162,4 +151,9 @@ public sealed class VariantSpace
     /// <param name="name">シンボルの名前。</param>
     /// <returns>宣言されていれば <see langword="true"/>。</returns>
     public bool IsDeclared(string name) => Symbols.Contains(name);
+
+    /// <summary>Unity がコンパイルのときに定義するシンボルかを判定する (<see cref="VariantDeclaration.IsEnvironment"/>)。</summary>
+    /// <param name="name">シンボルの名前。</param>
+    /// <returns>そうであれば <see langword="true"/>。</returns>
+    internal bool IsEnvironmentSymbol(string name) => Declarations.Any(d => d.IsEnvironment && d.Name == name);
 }

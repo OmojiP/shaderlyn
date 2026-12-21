@@ -4,12 +4,10 @@ using Shaderlyn.ShaderLab.Syntax;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// ルール API リファレンスと実装の照合。
-/// </summary>
+/// <summary>ルール API リファレンスと実装の照合。</summary>
 /// <remarks>
 /// <para>
-/// <b>ノード型の一覧が欠けていると、ルールを書く人はその型に辿り着けない。</b>
+/// ノード型の一覧が欠けていると、ルールを書く人はその型に辿り着けない。
 /// <c>RegisterNodeAction&lt;TNode&gt;</c> の <c>TNode</c> に何を書けるかは、
 /// この一覧だけが答える。載っていない型は、利用者から見れば存在しないのと同じである。
 /// </para>
@@ -25,14 +23,9 @@ public sealed partial class ApiReferenceTests
     private static string ReferencePath
         => Path.Combine(AppContext.BaseDirectory, "docs", "custom-rules", "api-reference.md");
 
-    /// <summary>
-    /// ドキュメントに書かれている型名を拾う正規表現。
-    /// </summary>
+    /// <summary>ドキュメントに書かれている型名を拾う正規表現。</summary>
     /// <returns>照合に使う正規表現。</returns>
-    /// <remarks>
-    /// バッククォートで囲まれたものだけを見る。
-    /// 地の文に現れた語まで拾うと、説明のために書いた名前で落ちる。
-    /// </remarks>
+    /// <remarks>バッククォートで囲まれたものだけを見る。地の文に現れた語まで拾うと、説明のために書いた名前で落ちる。</remarks>
     [GeneratedRegex("`([A-Za-z]+Syntax(?:Node)?)`")]
     private static partial Regex TypeNameInDocument();
 
@@ -44,12 +37,10 @@ public sealed partial class ApiReferenceTests
         typeof(Hlsl.Syntax.ConstantBufferDeclarationSyntax).Assembly,
     ];
 
-    /// <summary>
-    /// 一覧に載っていなければならないノード型。
-    /// </summary>
+    /// <summary>一覧に載っていなければならないノード型。</summary>
     /// <returns>ShaderLab と HLSL の公開ノード型。</returns>
     /// <remarks>
-    /// 抽象型も含める。<b>登録先として使うのはむしろ抽象型のほうである。</b>
+    /// 抽象型も含める。登録先として使うのはむしろ抽象型のほうである。
     /// 基底型を指定すると派生型すべてで発火するため、
     /// 「式すべて」を見たい人は <see cref="ExpressionSyntax"/> を書く。
     /// </remarks>
@@ -67,14 +58,9 @@ public sealed partial class ApiReferenceTests
         ];
     }
 
-    /// <summary>
-    /// 実在する型の名前をすべて集める。
-    /// </summary>
+    /// <summary>実在する型の名前をすべて集める。</summary>
     /// <returns>公開されている型の名前。</returns>
-    /// <remarks>
-    /// ノード型に限らない。<c>TypeSyntax</c> のように
-    /// ノードではない型の名前もドキュメントには現れる。
-    /// </remarks>
+    /// <remarks>ノード型に限らない。<c>TypeSyntax</c> のようにノードではない型の名前もドキュメントには現れる。</remarks>
     private static HashSet<string> AllPublicTypeNames()
     {
         HashSet<string> names = new(StringComparer.Ordinal);

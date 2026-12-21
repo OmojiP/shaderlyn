@@ -8,9 +8,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Cli.Reporting;
 
-/// <summary>
-/// 診断を SARIF 2.1.0 として出力する。
-/// </summary>
+/// <summary>診断を SARIF 2.1.0 として出力する。</summary>
 /// <remarks>
 /// <para>
 /// GitHub の Code Scanning へアップロードするための形式である。
@@ -18,7 +16,7 @@ namespace Shaderlyn.Cli.Reporting;
 /// セキュリティタブに一覧が蓄積される。
 /// </para>
 /// <para>
-/// <b>直列化は手で書いている。</b>
+/// 直列化は手で書いている。
 /// SARIF の構造は入れ子が深く、必要なのはそのごく一部である。
 /// 対応する型を並べるより、書き出す内容をそのまま読めるほうが保守しやすい。
 /// Native AOT でリフレクションによる直列化が使えないという事情もある。
@@ -38,9 +36,7 @@ internal sealed class SarifDiagnosticReporter
     private readonly string _toolVersion;
     private readonly IncludeTraceMode _includeTrace;
 
-    /// <summary>
-    /// SARIF レポータを生成する。
-    /// </summary>
+    /// <summary>SARIF レポータを生成する。</summary>
     /// <param name="rules">出力に含めるルール定義。</param>
     /// <param name="basePath">ファイルパスを相対化する基点。</param>
     /// <param name="toolVersion">ツールのバージョン。</param>
@@ -62,9 +58,7 @@ internal sealed class SarifDiagnosticReporter
         _includeTrace = includeTrace;
     }
 
-    /// <summary>
-    /// 診断の一覧を SARIF として整形する。
-    /// </summary>
+    /// <summary>診断の一覧を SARIF として整形する。</summary>
     /// <param name="diagnostics">出力する診断。</param>
     /// <returns>SARIF の JSON。</returns>
     public string Format(ImmutableArray<Diagnostic> diagnostics)
@@ -120,9 +114,7 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndObject();
     }
 
-    /// <summary>
-    /// ルール定義 1 件を書き出す。
-    /// </summary>
+    /// <summary>ルール定義 1 件を書き出す。</summary>
     /// <param name="writer">書き出し先。</param>
     /// <param name="rule">対象のルール。</param>
     /// <remarks>
@@ -170,13 +162,9 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndObject();
     }
 
-    /// <summary>
-    /// 指摘 1 件を書き出す。
-    /// </summary>
-    /// <param name="writer">書き出し先。</param>
-    /// <param name="diagnostic">対象の診断。</param>
+    /// <summary>指摘 1 件を書き出す。</summary>
     /// <remarks>
-    /// <b><c>partialFingerprints</c> を必ず付ける。</b>
+    /// <c>partialFingerprints</c> を必ず付ける。
     /// これが無いと、GitHub は行番号を含めた位置で同一性を判断する。
     /// 無関係な行を足しただけで同じ問題が新しいアラートとして立ち上がり、
     /// 解決済みのアラートが積み上がっていく。
@@ -224,9 +212,7 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndObject();
     }
 
-    /// <summary>
-    /// 指摘の修正を、SARIF の <c>fixes</c> として書き出す。修正が無ければ何も書かない。
-    /// </summary>
+    /// <summary>指摘の修正を、SARIF の <c>fixes</c> として書き出す。修正が無ければ何も書かない。</summary>
     /// <param name="writer">書き出し先。</param>
     /// <param name="diagnostic">対象の指摘。</param>
     /// <remarks>
@@ -289,8 +275,6 @@ internal sealed class SarifDiagnosticReporter
     }
 
     /// <summary>ヘッダの中の指摘に、取り込んだ経路の <c>#include</c> を relatedLocations として添える。</summary>
-    /// <param name="writer">書き出し先。</param>
-    /// <param name="diagnostic">対象の診断。</param>
     /// <remarks>GitHub のコードスキャンは、関連する場所としてリンクを出す。</remarks>
     private void WriteIncludeRoutes(Utf8JsonWriter writer, Diagnostic diagnostic)
     {
@@ -338,13 +322,10 @@ internal sealed class SarifDiagnosticReporter
         writer.WriteEndArray();
     }
 
-    /// <summary>
-    /// ファイルパスを、リポジトリのルートからの相対 URI に直す。
-    /// </summary>
-    /// <param name="path">対象のパス。</param>
+    /// <summary>ファイルパスを、リポジトリのルートからの相対 URI に直す。</summary>
     /// <returns>相対 URI。</returns>
     /// <remarks>
-    /// <b>絶対パスのままでは GitHub がリポジトリ内のファイルへ対応づけられない。</b>
+    /// 絶対パスのままでは GitHub がリポジトリ内のファイルへ対応づけられない。
     /// 対応づかない結果はアラートとして表示されず、
     /// 「アップロードは成功したのに何も出ない」という分かりにくい失敗になる。
     /// 区切りは <c>/</c> に統一する。SARIF の URI はそう定められている。

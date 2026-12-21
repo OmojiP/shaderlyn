@@ -9,9 +9,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 構成の空間 (<see cref="VariantSpace"/>) と、Unity の <c>#pragma</c> からそれを作る読み取りの検証。
-/// </summary>
+/// <summary>構成の空間 (<see cref="VariantSpace"/>) と、Unity の <c>#pragma</c> からそれを作る読み取りの検証。</summary>
 /// <remarks>
 /// 読み取りは、これまでの <see cref="ShaderSymbols"/> の各関数と同じ答えを出さなければならない。
 /// 解析と規則をこの形へ移していくとき、答えが変わらないことの裏付けになる。
@@ -35,7 +33,7 @@ public sealed class VariantSpaceTests
     public void 展開前のトークンから読んだ空間はこれまでの関数と同じ答えを出す()
     {
         ImmutableArray<ShaderSyntaxToken> tokens = Lex(Declarations);
-        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(tokens);
+        VariantSpace space = WithoutEnvironment(ShaderSymbols.ReadVariantSpaceFromTokens(tokens));
 
         Assert.Equal(ShaderSymbols.CollectDeclaredFromTokens(tokens).Order(), space.Symbols.Order());
         AssertSameConstraints(ShaderSymbols.CollectConstraintsFromTokens(tokens), space.Constraints);
@@ -45,7 +43,7 @@ public sealed class VariantSpaceTests
     public void 展開後のpragmaから読んだ空間はこれまでの関数と同じ答えを出す()
     {
         ImmutableArray<PragmaDirective> pragmas = Preprocess(Declarations);
-        VariantSpace space = ShaderSymbols.ReadVariantSpace(pragmas);
+        VariantSpace space = WithoutEnvironment(ShaderSymbols.ReadVariantSpace(pragmas));
 
         Assert.Equal(ShaderSymbols.CollectDeclared(pragmas).Order(), space.Symbols.Order());
         AssertSameConstraints(ShaderSymbols.CollectConstraints(pragmas), space.Constraints);
@@ -66,9 +64,7 @@ public sealed class VariantSpaceTests
             space.Declarations.Where(d => d.IsImplicit).Select(d => (d.Name, d.Location!.Span.Start)));
     }
 
-    /// <summary>
-    /// Unity 同梱のシェーダーすべてで、これまでの関数と同じ答えを出すことを検証する。
-    /// </summary>
+    /// <summary>Unity 同梱のシェーダーすべてで、これまでの関数と同じ答えを出すことを検証する。</summary>
     /// <remarks>字句解析だけで足りるので、全件を見る。Unity が無ければ飛ばす。</remarks>
     [Fact]
     public void Unity同梱のシェーダーでもこれまでの関数と同じ答えを出す()
@@ -87,10 +83,10 @@ public sealed class VariantSpaceTests
             ImmutableArray<ShaderSyntaxToken> tokens = Lex(File.ReadAllText(path));
             VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(tokens);
 
-            Assert.True(
-                ShaderSymbols.CollectDeclaredFromTokens(tokens).SetEquals(space.Symbols),
-                path);
-            AssertSameConstraints(ShaderSymbols.CollectConstraintsFromTokens(tokens), space.Constraints);
+            // Unity がコンパイルのときに定義するシンボル (ステージ・色空間・XR) は、これまでの関数には無い。それを除いて比較する。
+            VariantSpace declared = WithoutEnvironment(space);
+            Assert.True(ShaderSymbols.CollectDeclaredFromTokens(tokens).SetEquals(declared.Symbols), path);
+            AssertSameConstraints(ShaderSymbols.CollectConstraintsFromTokens(tokens), declared.Constraints);
             checkedFiles++;
         }
 
@@ -130,6 +126,93 @@ public sealed class VariantSpaceTests
     /// <summary>2 つの制約が同じ組を持つことを確かめる。</summary>
     /// <param name="expected">これまでの関数が作った制約。</param>
     /// <param name="actual">構成の空間が作った制約。</param>
+    /// <summary>頂点とフラグメントのコードでは、ステージのシンボルを構成の軸にすることを検証する。</summary>
+    [Fact]
+    public void ステージが2つ以上あればステージのシンボルを軸にする()
+    {
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("""
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_fragment _ _X _Y
+            #pragma multi_compile_vertex _V
+            #pragma multi_compile _ _Z
+            """));
+
+        Assert.Contains(new VariantGroup(["SHADER_STAGE_FRAGMENT", "SHADER_STAGE_VERTEX"], RequiresOne: true), space.Groups);
+
+        // ステージを限るシンボルは、ほかのステージでは有効にならない。限らないシンボルは制約を受けない。
+        Assert.True(space.Constraints.AreExclusive("_X", "SHADER_STAGE_VERTEX"));
+        Assert.True(space.Constraints.AreExclusive("_V", "SHADER_STAGE_FRAGMENT"));
+        Assert.False(space.Constraints.AreExclusive("_Z", "SHADER_STAGE_VERTEX"));
+        Assert.False(space.Constraints.IsPossible(SymbolCondition.Symbol("_V").And(SymbolCondition.Symbol("SHADER_STAGE_FRAGMENT"))));
+        Assert.True(space.Constraints.IsPossible(SymbolCondition.Symbol("_V").And(SymbolCondition.Symbol("SHADER_STAGE_VERTEX"))));
+    }
+
+    /// <summary>ステージが 1 つだけのコードでは、ステージのシンボルを軸にしないことを検証する。</summary>
+    [Fact]
+    public void ステージが1つだけならステージのシンボルを軸にしない()
+    {
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma fragment frag\n#pragma multi_compile_fragment _ _X\n"));
+
+        Assert.DoesNotContain(space.Symbols, IsStage);
+    }
+
+    /// <summary>頂点とフラグメントのコードでは、色空間と XR のシンボルを構成の軸にすることを検証する。</summary>
+    [Fact]
+    public void 頂点とフラグメントのコードでは色空間とXRを軸にする()
+    {
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma vertex vert\n#pragma fragment frag\n"));
+
+        Assert.Contains(new VariantGroup(["UNITY_COLORSPACE_GAMMA"], RequiresOne: false), space.Groups);
+        Assert.Contains(new VariantGroup(["STEREO_INSTANCING_ON"], RequiresOne: false), space.Groups);
+        Assert.True(space.IsEnvironmentSymbol("UNITY_COLORSPACE_GAMMA"));
+        Assert.True(space.IsEnvironmentSymbol("STEREO_INSTANCING_ON"));
+    }
+
+    /// <summary>コンピュートシェーダーでは、色空間のシンボルだけを構成の軸にすることを検証する。</summary>
+    [Fact]
+    public void コンピュートシェーダーでは色空間だけを軸にする()
+    {
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma kernel CSMain\n"));
+
+        Assert.True(space.IsEnvironmentSymbol("UNITY_COLORSPACE_GAMMA"));
+        Assert.False(space.IsDeclared("STEREO_INSTANCING_ON"));
+    }
+
+    /// <summary>エントリポイントの指定が無いコード (include ファイル) では、環境のシンボルを軸にしないことを検証する。</summary>
+    [Fact]
+    public void エントリポイントの指定が無ければ色空間を軸にしない()
+    {
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("#pragma multi_compile _ _X\n"));
+
+        Assert.False(space.IsDeclared("UNITY_COLORSPACE_GAMMA"));
+    }
+
+    /// <summary>XR のキーワードを自分で宣言していれば、その宣言に従うことを検証する。</summary>
+    [Fact]
+    public void 自分で宣言したXRのキーワードはその宣言に従う()
+    {
+        VariantSpace space = ShaderSymbols.ReadVariantSpaceFromTokens(Lex("""
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ STEREO_INSTANCING_ON STEREO_MULTIVIEW_ON
+            """));
+
+        Assert.DoesNotContain(new VariantGroup(["STEREO_INSTANCING_ON"], RequiresOne: false), space.Groups);
+        Assert.Contains(new VariantGroup(["STEREO_INSTANCING_ON", "STEREO_MULTIVIEW_ON"], RequiresOne: false), space.Groups);
+        Assert.False(space.IsEnvironmentSymbol("STEREO_INSTANCING_ON"));
+    }
+
+    private static bool IsStage(string symbol) => symbol.StartsWith("SHADER_STAGE_", StringComparison.Ordinal);
+
+    /// <summary>Unity がコンパイルのときに定義するシンボルを除いた空間を作る。</summary>
+    private static VariantSpace WithoutEnvironment(VariantSpace space)
+        => new(
+            space.Declarations.Where(d => !space.IsEnvironmentSymbol(d.Name)),
+            space.Groups
+                .Where(g => !g.Symbols.All(space.IsEnvironmentSymbol))
+                .Select(g => g with { Symbols = [.. g.Symbols.Where(s => !space.IsEnvironmentSymbol(s))] }));
+
     private static void AssertSameConstraints(SymbolConstraints expected, SymbolConstraints actual)
     {
         Assert.Equal(expected.ExclusivePairs.Order(), actual.ExclusivePairs.Order());
@@ -139,13 +222,11 @@ public sealed class VariantSpaceTests
     }
 
     /// <summary>字句解析する。</summary>
-    /// <param name="code">コード。</param>
     /// <returns>トークン。</returns>
     private static ImmutableArray<ShaderSyntaxToken> Lex(string code)
         => new ShaderLexer(SourceText.From(code, "test.hlsl")).Lex(out _);
 
     /// <summary>展開して <c>#pragma</c> を集める。</summary>
-    /// <param name="code">コード。</param>
     /// <returns>集めた <c>#pragma</c>。</returns>
     private static ImmutableArray<PragmaDirective> Preprocess(string code)
         => HlslSyntaxTree.Parse(SourceText.From(code, "test.hlsl")).Pragmas;

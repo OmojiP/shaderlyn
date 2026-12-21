@@ -262,9 +262,7 @@ public sealed class CompileTargetRuleTests
         Assert.Equal("エントリ関数 frag の uniform 引数 k は 環境：dx12 (DXC (HLSL 2018)) では使用できません。", diagnostic.GetMessage());
     }
 
-    /// <summary>
-    /// <c>_</c> の無い multi_compile のデバイスのキーワードは常に有効なので、キーワードが無効な構成 (FXC) を考えないことを検証する。
-    /// </summary>
+    /// <summary><c>_</c> の無い multi_compile のデバイスのキーワードは常に有効なので、キーワードが無効な構成 (FXC) を考えないことを検証する。</summary>
     [Fact]
     public void 常に有効なデバイスのキーワードではFXCの構成を考えない()
     {

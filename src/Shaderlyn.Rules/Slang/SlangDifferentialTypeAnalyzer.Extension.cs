@@ -3,23 +3,17 @@ using Shaderlyn.CFamily.Syntax;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// extension で IDifferentiable に適合させた型の、合成する dzero・dadd に入らないフィールド (E30125)。
-/// </summary>
+/// <summary>extension で IDifferentiable に適合させた型の、合成する dzero・dadd に入らないフィールド (E30125)。</summary>
 internal sealed partial class SlangDifferentialTypeAnalyzer
 {
     /// <summary>型の仮引数を微分する型にする制約。</summary>
     private static readonly ImmutableHashSet<string> DifferentiableConstraints = ["IDifferentiable", "__BuiltinFloatingPointType", "IFloat"];
 
-    /// <summary>
-    /// extension で IDifferentiable に適合させ、dzero と dadd の両方を書いていない型の、
-    /// 定義では微分しないが extension の制約では微分する型の仮引数を使うフィールドを報告する (slangc 2026.19 の E30125)。
-    /// </summary>
+    /// <summary>制約を強めた <c>extension</c> での <c>IDifferentiable</c> 合成を検査する (E30125)。</summary>
     /// <remarks>
-    /// <c>struct V&lt;T : __BuiltinArithmeticType&gt; { T x; }</c> に <c>extension&lt;T : __BuiltinFloatingPointType&gt; V&lt;T&gt; : IDifferentiable { }</c> と書くと、
-    /// slangc が合成する dzero・dadd は、型の定義の側で微分しない x を含まない。
-    /// 型の定義の側でも T が微分する (制約が __BuiltinFloatingPointType など) 場合と、no_diff のフィールドは報告しない。
-    /// extension の型引数は、型の仮引数と同じ位置の名前で対応させる。型の定義に where の制約がある場合は、制約を読み切れないので見ない。
+    /// 合成した <c>dzero</c>・<c>dadd</c> は、元の型定義では微分できず、拡張の制約で微分可能になる型仮引数のフィールドを処理しない。
+    /// 両方を明示した型、<c>no_diff</c> のフィールド、型定義に <c>where</c> がある場合は除く。
+    /// 型引数は位置で対応させる。
     /// </remarks>
     private static void CheckExtensionSynthesis(CompilationUnitSyntax root, Dictionary<string, StructDeclarationSyntax?> byName, HashSet<string> differentiableInterfaces, Func<StructDeclarationSyntax, bool> hasWhere, Action<ShaderSyntaxToken, string> report)
     {

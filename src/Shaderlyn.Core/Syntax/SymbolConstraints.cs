@@ -3,31 +3,10 @@ using System.Collections.Immutable;
 
 namespace Shaderlyn.Core.Syntax;
 
-/// <summary>
-/// シンボルの宣言から分かる、構成の制約。
-/// </summary>
+/// <summary>シンボル宣言の排他条件や必須条件から、実在する構成を判定する。</summary>
 /// <remarks>
-/// <para>
-/// Unity がコンパイルするのは、宣言の行から作った組み合わせだけである。
-/// 条件の代数 (<see cref="SymbolCondition"/>) はこの事実を知らないので、
-/// 実在しない構成を「成り立つ」と扱い、決して通らない分岐を検査して誤りを報告する。
-/// 条件を「成り立つか」で判断する箇所は、ここを通して判断しなければならない。
-/// </para>
-/// <list type="bullet">
-///   <item><description>
-///     <b>同じ行のシンボルは、同時には定義されない。</b>
-///     <c>#pragma multi_compile _ _X _Y</c> は「無し・<c>_X</c>・<c>_Y</c>」の 3 通りである
-///   </description></item>
-///   <item><description>
-///     <b><c>_</c> の無い <c>multi_compile</c> の行は、どれか 1 つが必ず定義される。</b>
-///     <c>#pragma multi_compile MODE_A MODE_B</c> に「どちらも無い」構成は無い
-///   </description></item>
-/// </list>
-/// <para>
-/// 実行時には同じ行のキーワードを 2 つ有効にすることも、全部を無効にすることもできるが、
-/// そのとき使われるのはコンパイル済みのどれかのバリアントである。
-/// 実在しない組み合わせのコードがコンパイルされることは無い。
-/// </para>
+/// <c>#pragma multi_compile _ _X _Y</c> は最大一つ、<c>#pragma multi_compile MODE_A MODE_B</c> はちょうど一つを有効にする。
+/// <see cref="SymbolCondition"/> だけでは宣言の制約を判定できないため、分岐が成立するかの判定にはこの型を使用する。
 /// </remarks>
 public sealed class SymbolConstraints
 {
@@ -36,6 +15,9 @@ public sealed class SymbolConstraints
 
     private readonly FrozenSet<(string First, string Second)> _exclusivePairs;
     private readonly ImmutableArray<ImmutableArray<string>> _requiredGroups;
+
+    /// <summary><see cref="IsImpossible"/> のデリゲート。メソッドグループを渡すたびに作ると、条件を取得するたびに確保する。</summary>
+    private readonly Func<ImmutableArray<SymbolTerm>, bool> _isImpossible;
 
     /// <summary>制約から作る。</summary>
     /// <param name="exclusivePairs">同時には定義されない 2 つのシンボル。向きは問わない。</param>
@@ -53,6 +35,7 @@ public sealed class SymbolConstraints
             .ToFrozenSet();
 
         _requiredGroups = [.. requiredGroups.Where(g => g.Count > 0).Select(g => g.ToImmutableArray())];
+        _isImpossible = IsImpossible;
     }
 
     /// <summary>宣言の行から作る。</summary>
@@ -91,9 +74,7 @@ public sealed class SymbolConstraints
     public IEnumerable<(string First, string Second)> ExclusivePairs => _exclusivePairs;
 
     /// <summary>どれか 1 つが必ず定義されるシンボルの集まり。宣言に書かれた順に並ぶ。</summary>
-    /// <remarks>
-    /// 先頭のシンボルを、既定の構成で定義するものとして使う。どれを選んでも実在する構成の 1 つである。
-    /// </remarks>
+    /// <remarks>先頭のシンボルを、既定の構成で定義するものとして使う。どれを選んでも実在する構成の 1 つである。</remarks>
     public ImmutableArray<ImmutableArray<string>> RequiredGroups => _requiredGroups;
 
     /// <summary>2 つのシンボルが同時には定義されないかを判定する。</summary>
@@ -104,39 +85,14 @@ public sealed class SymbolConstraints
         => _exclusivePairs.Contains(Order(first, second));
 
     /// <summary>決して成り立たない項を落とした条件を返す。</summary>
-    /// <param name="condition">対象の条件。</param>
     /// <returns>落とした条件。</returns>
     public SymbolCondition Apply(SymbolCondition condition)
-        => IsEmpty ? condition : condition.WithoutTerms(IsImpossible);
+        => IsEmpty ? condition : condition.WithoutTerms(_isImpossible);
 
-    /// <summary>
-    /// 制約から決まる部分を省いて、短く書き直した条件を返す。
-    /// </summary>
-    /// <param name="condition">対象の条件。</param>
-    /// <returns>実在する構成について同じ意味になる、短い条件。</returns>
+    /// <summary>実在する構成での意味を保ちつつ、宣言の制約で決まる部分を条件式から除く。</summary>
     /// <remarks>
-    /// <para>
-    /// <b>利用者に条件を示すときに使う。</b>
-    /// <c>#pragma multi_compile _A _B</c> と <c>#pragma multi_compile _C _D</c> のもとでは、
-    /// <c>(_A &amp;&amp; !_C &amp;&amp; _D) || (!_B &amp;&amp; !_C &amp;&amp; _D)</c> は <c>_A &amp;&amp; _D</c> と同じである。
-    /// <c>!_B</c> なら <c>_A</c> が、<c>_D</c> なら <c>!_C</c> が決まる。
-    /// 長いまま示すと、読み手は自分で制約を当てはめて読み解くことになる。
-    /// </para>
-    /// <list type="bullet">
-    ///   <item><description>
-    ///     同時には定義されないシンボルがあれば、その否定は省く (<c>_D &amp;&amp; !_C</c> → <c>_D</c>)
-    ///   </description></item>
-    ///   <item><description>
-    ///     どれか 1 つが必ず定義される集まりで、1 つを除いて否定していれば、残りの 1 つにする (<c>!_B</c> → <c>_A</c>)
-    ///   </description></item>
-    ///   <item><description>
-    ///     ちょうど 1 つが定義される 2 つ組は、いったん片方の真偽に揃えてから項をまとめる。
-    ///     <c>(_A &amp;&amp; _D) || (_B &amp;&amp; _D)</c> は <c>_D</c> になる
-    ///   </description></item>
-    /// </list>
-    /// <para>
-    /// 実在しない構成についての意味は変わりうるので、構成が実在するかの判断には使わない (<see cref="IsPossible"/>)。
-    /// </para>
+    /// 排他により決まる否定を省き、必ず一つが有効な組では残る候補を肯定条件に変換する。
+    /// 実在しない構成での意味は変わりうる。構成の成立可否には <see cref="IsPossible"/> を使用する。
     /// </remarks>
     public SymbolCondition Reduce(SymbolCondition condition)
     {
@@ -178,9 +134,7 @@ public sealed class SymbolConstraints
         return ShortenValueGroups(named, exact);
     }
 
-    /// <summary>
-    /// 値を持つシンボルの、1 つの値を除くすべての値を並べた論理和を、その値の否定にまとめる。
-    /// </summary>
+    /// <summary>値を持つシンボルの、1 つの値を除くすべての値を並べた論理和を、その値の否定にまとめる。</summary>
     /// <param name="condition">整えた条件。</param>
     /// <param name="exact">どれか 1 つが必ず、1 つだけ定義される組。</param>
     /// <returns>まとめた条件。</returns>
@@ -190,7 +144,7 @@ public sealed class SymbolConstraints
     /// 値は「ちょうど 1 つ」の組なので、0 でなければ残りのどれかである。
     /// </para>
     /// <para>
-    /// 値を持つシンボルの組 (<see cref="VariantValues"/> の原子だけの組) だけを対象にする。
+    /// 値を持つシンボルの組 (<see cref="VariantValues"/> の値の条件だけの組) だけを対象にする。
     /// Unity の <c>multi_compile A B C</c> を <c>!C</c> と書くと、どの構成かがかえって分かりにくい。
     /// </para>
     /// </remarks>
@@ -214,7 +168,7 @@ public sealed class SymbolConstraints
         });
     }
 
-    /// <summary>組の原子が、1 つのシンボルの値ごとの原子だけでできているか。</summary>
+    /// <summary>組が、1 つの名前の値の条件だけでできているか。</summary>
     /// <param name="group">組。</param>
     /// <returns>3 つ以上の値を持つシンボルの組なら <see langword="true"/>。2 つなら否定と肯定が同じ長さなので対象にしない。</returns>
     private static bool IsValueGroup(ImmutableArray<string> group)
@@ -245,7 +199,7 @@ public sealed class SymbolConstraints
     /// <returns>まとめた項の並び。</returns>
     private static List<Dictionary<string, bool>> ShortenValueGroup(List<Dictionary<string, bool>> terms, ImmutableArray<string> group)
     {
-        // 組の原子を 1 つだけ (肯定で) 含む項を、残りの部分ごとに集める。
+        // 組のシンボルを 1 つだけ (肯定で) 含む項を、残りの部分ごとに集める。
         Dictionary<string, List<(Dictionary<string, bool> Term, string Atom)>> byRest = new(StringComparer.Ordinal);
 
         foreach (Dictionary<string, bool> term in terms)
@@ -335,14 +289,10 @@ public sealed class SymbolConstraints
     }
 
     /// <summary>その条件が成り立つ構成があるかを判定する。</summary>
-    /// <param name="condition">対象の条件。</param>
     /// <returns>あれば <see langword="true"/>。<see cref="SymbolCondition.Unknown"/> もあるものとする。</returns>
     public bool IsPossible(SymbolCondition condition) => !Apply(condition).IsNever;
 
-    /// <summary>
-    /// 条件が成り立つために、有効にする必要があるシンボルの組を列挙する。
-    /// </summary>
-    /// <param name="condition">対象の条件。</param>
+    /// <summary>条件が成り立つために、有効にする必要があるシンボルの組を列挙する。</summary>
     /// <returns>項ごとの、有効にするシンボル。名前順に並ぶ。</returns>
     /// <remarks>
     /// <para>
@@ -350,7 +300,7 @@ public sealed class SymbolConstraints
     /// 1 つだけの組は 1 つずつの構成で足りるので返さない。
     /// </para>
     /// <para>
-    /// <b>どれか 1 つが必ず定義される集まりでは、先頭が無いことも有効にするものを求める。</b>
+    /// どれか 1 つが必ず定義される集まりでは、先頭が無いことも有効にするものを求める。
     /// 既定の構成は先頭を定義しているので、<c>#ifdef MODE_A ... #else</c> の <c>#else</c> は、
     /// 同じ集まりの別のシンボルを有効にしないと通らない。
     /// その場合は、項が否定していない最初のシンボルを足す。足したものは 1 つだけの組でも返す。
@@ -393,10 +343,7 @@ public sealed class SymbolConstraints
     /// <summary>項が、実在しない構成を求めているかを判定する。</summary>
     /// <param name="term">対象の項。</param>
     /// <returns>求めているなら <see langword="true"/>。</returns>
-    /// <remarks>
-    /// 同時には定義されない 2 つを両方とも「定義されている」とする項と、
-    /// どれか 1 つが必ず定義される集まりの全部を「定義されていない」とする項が、それにあたる。
-    /// </remarks>
+    /// <remarks>同時には定義されない 2 つを両方とも「定義されている」とする項と、どれか 1 つが必ず定義される集まりの全部を「定義されていない」とする項が、それにあたる。</remarks>
     private bool IsImpossible(ImmutableArray<SymbolTerm> term)
     {
         for (int i = 0; i < term.Length; i++)
@@ -441,6 +388,17 @@ public sealed class SymbolConstraints
             if (open == 1 && !term.Contains(new SymbolTerm(remaining!, IsDefined: true)))
             {
                 (implied ??= []).Add(remaining!);
+            }
+
+            // 否定していないどの値も、項が定義するシンボルと同時には定義されないなら、どれも定義できない。
+            // Unreal の GPUFastFourierTransform.usf の MIXED_RADIX == 1 と、SCAN_LINE_LENGTH の 16 〜 4096 を否定した項
+            // (残る 2・4・8 は、どれも MIXED_RADIX == 1 とは組にならない)。
+            if (open > 1
+                && _exclusivePairs.Count > 0
+                && group.All(symbol => term.Contains(new SymbolTerm(symbol, IsDefined: false))
+                                       || term.Any(other => other.IsDefined && other.Symbol != symbol && AreExclusive(symbol, other.Symbol))))
+            {
+                return true;
             }
         }
 

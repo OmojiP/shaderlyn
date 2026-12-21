@@ -8,9 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>
-/// <c>for</c> の初期化で宣言した変数を、ループの外で使っている箇所を伝える (HL0354)。
-/// </summary>
+/// <summary><c>for</c> の初期化で宣言した変数を、ループの外で使っている箇所を伝える (HL0354)。</summary>
 /// <remarks>
 /// <para>
 /// FXC と DXC 2021 より前は、<c>for (int i = 0; ...)</c> の <c>i</c> を囲む波括弧の範囲へ漏らすので、ループの後でも使える。

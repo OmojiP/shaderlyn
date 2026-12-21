@@ -8,9 +8,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// Unity が読めない UTF-16 で保存したファイルを報告する (UN0001)。
-/// </summary>
+/// <summary>Unity が読めない UTF-16 で保存したファイルを報告する (UN0001)。</summary>
 /// <remarks>
 /// <para>
 /// Unity 2022.3 / 6.3 / 6.6 の実測では、UTF-16 のファイルは BOM があっても読めない。

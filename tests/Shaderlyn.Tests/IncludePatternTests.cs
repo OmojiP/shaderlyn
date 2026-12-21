@@ -4,9 +4,7 @@ using Shaderlyn.Core.Text;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 正しい <c>#include</c> を、どう CLI に渡しても解決できることの検証。
-/// </summary>
+/// <summary>正しい <c>#include</c> を、どう CLI に渡しても解決できることの検証。</summary>
 /// <remarks>
 /// <para>
 /// Unity では、取り込み元からの相対 (<c>../Lib/Lib.hlsl</c>、<c>..\Lib\Lib.hlsl</c>、<c>./Common.hlsl</c>)、
@@ -14,7 +12,7 @@ namespace Shaderlyn.Tests;
 /// <c>--unity-project</c> を付ければ、解析対象をフォルダーで渡しても 1 ファイルで渡しても、同じく解決できなければならない。
 /// </para>
 /// <para>
-/// <b>Unity プロジェクトは推定しない。</b> 付けなければ <c>Assets/...</c> などは引けないので、
+/// Unity プロジェクトは推定しない。 付けなければ <c>Assets/...</c> などは引けないので、
 /// 引けない理由と、解析対象の上で見つけたプロジェクトを CF0021 の文で伝える。
 /// </para>
 /// </remarks>
@@ -111,9 +109,7 @@ public sealed class IncludePatternTests : IDisposable
         }
     }
 
-    /// <summary>
-    /// <c>--unity-project</c> を付ければ、どう渡しても正しい include を報告しないことを検証する。
-    /// </summary>
+    /// <summary><c>--unity-project</c> を付ければ、どう渡しても正しい include を報告しないことを検証する。</summary>
     /// <param name="target">プロジェクトからの解析対象。</param>
     [Theory]
     [InlineData("Assets")]
@@ -131,9 +127,7 @@ public sealed class IncludePatternTests : IDisposable
         Assert.DoesNotContain("CF0310", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// <c>--unity-project</c> を付けなければプロジェクトを推定せず、引けない理由と見つけたプロジェクトを添えることを検証する。
-    /// </summary>
+    /// <summary><c>--unity-project</c> を付けなければプロジェクトを推定せず、引けない理由と見つけたプロジェクトを添えることを検証する。</summary>
     [Fact]
     public async Task プロジェクトを付けなければ推定せずに理由を添える()
     {
@@ -151,9 +145,7 @@ public sealed class IncludePatternTests : IDisposable
         Assert.DoesNotContain("include 'Sub/Inner.hlsl'", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// フォルダーを付けずにファイルを渡しても (作業フォルダーにあるファイル)、同じフォルダーのヘッダを引けることを検証する。
-    /// </summary>
+    /// <summary>フォルダーを付けずにファイルを渡しても (作業フォルダーにあるファイル)、同じフォルダーのヘッダを引けることを検証する。</summary>
     [Fact]
     public async Task フォルダーを付けずに渡したファイルからも引ける()
     {

@@ -3,13 +3,8 @@ using Shaderlyn.Rules;
 
 namespace Shaderlyn.Unity.Rules;
 
-/// <summary>
-/// ShaderLab 単体で検査できるルールの定義。
-/// </summary>
-/// <remarks>
-/// HLSL 側の情報を必要とするルール (プロパティと uniform の対応など) はここには含まれない。
-/// それらは意味解析層が入る M3 以降で追加する。
-/// </remarks>
+/// <summary>ShaderLab 単体で検査できるルールの定義。</summary>
+/// <remarks> HLSL 側の情報を必要とするルール (プロパティと uniform の対応など) はここには含まれない。それらは意味解析層が入る M3 以降で追加する。</remarks>
 internal static class ShaderLabRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";
@@ -18,7 +13,7 @@ internal static class ShaderLabRuleDescriptors
 
     /// <summary>タグ名のスペルミス。</summary>
     /// <remarks>
-    /// <b>未知のタグ名それ自体は報告しない。</b>
+    /// 未知のタグ名それ自体は報告しない。
     /// タグの名前空間は開かれており、レンダーパイプラインや地形システムなどが
     /// 独自のタグを自由に追加するためである。
     /// 既知のタグに十分近い名前だけを、スペルミスの疑いとして報告する。
@@ -47,11 +42,9 @@ internal static class ShaderLabRuleDescriptors
             + "UsePass で参照した場合にどちらが使用されるかは保証されません。",
         helpLinkUri: DocumentationLinks.For("SL1041"));
 
-    /// <summary>
-    /// タグの値にスペルミスの可能性がある。
-    /// </summary>
+    /// <summary>タグの値にスペルミスの可能性がある。</summary>
     /// <remarks>
-    /// <b>未知の値それ自体は報告しない。</b>
+    /// 未知の値それ自体は報告しない。
     /// <c>RenderType</c> のようにプロジェクトが自由な値を付けられるタグがあり、
     /// 一覧に無いことを根拠にすると正しいシェーダーを誤りとして指摘することになる。
     /// 既知の値に十分近いものだけを、スペルミスの疑いとして報告する。
@@ -124,10 +117,7 @@ internal static class ShaderLabRuleDescriptors
         helpLinkUri: DocumentationLinks.For("SL1030"));
 
     /// <summary>プロパティ属性の引数が不正。</summary>
-    /// <remarks>
-    /// 未知の属性名は報告しない。属性は <c>MaterialPropertyDrawer</c> を継承することで
-    /// プロジェクトごとに追加できるため、未知であること自体は誤りではない。
-    /// </remarks>
+    /// <remarks>未知の属性名は報告しない。属性は <c>MaterialPropertyDrawer</c> を継承することでプロジェクトごとに追加できるため、未知であること自体は誤りではない。</remarks>
     public static DiagnosticDescriptor InvalidAttributeArguments { get; } = new(
         id: "SL1031",
         title: "プロパティ属性の引数が不正です",
@@ -156,10 +146,7 @@ internal static class ShaderLabRuleDescriptors
         helpLinkUri: DocumentationLinks.For("UN0002"));
 
     /// <summary>解析の対象外のコードブロックがある。</summary>
-    /// <remarks>
-    /// <b>読んでいないことを伝えるためのルールである。</b>
-    /// 何も報告しないと、検査して問題が無かったのと区別が付かない。
-    /// </remarks>
+    /// <remarks>読んでいないことを伝えるためのルールである。何も報告しないと、検査して問題が無かったのと区別が付かない。</remarks>
     public static DiagnosticDescriptor UnanalyzedBlock { get; } = new(
         id: "SL0005",
         title: "解析の対象外のコードブロックです",

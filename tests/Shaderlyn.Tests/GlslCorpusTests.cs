@@ -7,9 +7,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// GLSL のコーパスを、共通の構文木と、GLSL に固有の構文の解析で読めるかの検証。
-/// </summary>
+/// <summary>GLSL のコーパスを、共通の構文木と、GLSL に固有の構文の解析で読めるかの検証。</summary>
 /// <remarks>
 /// <para>
 /// 環境変数 <c>SHADERLYN_GLSL_CORPUS</c> にコーパスの置き場所 (<c>node tools/corpus/fetch.mjs --only=glsl</c> で取ったもの) を
@@ -128,9 +126,7 @@ public sealed class GlslCorpusTests(ITestOutputHelper output)
         Assert.True(failedFiles == 0, $"構文エラーのあるファイルが {failedFiles} 件あります: {string.Join(", ", byMessage.Keys.Take(5))}");
     }
 
-    /// <summary>
-    /// GLSL のコーパス (コンパイルできるシェーダー) を解析して、誤りも警告も出ないことを確かめる。
-    /// </summary>
+    /// <summary>GLSL のコーパス (コンパイルできるシェーダー) を解析して、誤りも警告も出ないことを確かめる。</summary>
     /// <remarks>
     /// Vulkan の GLSL (SaschaWillems・Vulkan-Samples) と GLSL ES (ARM の OpenGL ES SDK) で、C 系の言語に共通のルールの誤検出が無いことを見る。
     /// 取り込まれる断片 (<c>.glsl</c>) に出る CF0101 (検査を見送った、情報) は数えない。
@@ -165,12 +161,8 @@ public sealed class GlslCorpusTests(ITestOutputHelper output)
         Assert.True(reported.Length == 0, $"{corpus} に誤りか警告が {reported.Length} 件出ました。");
     }
 
-    /// <summary>
-    /// Godot と Slang を、いちばん近い言語 (Godot は GLSL、Slang は HLSL 2021) として読んだときに、何が足りないかを数える。
-    /// </summary>
-    /// <remarks>
-    /// D1 (C 系の言語は構文木を共有する) を決める材料。足りないものが構文の追加で済むか、木の形から違うかを見る。
-    /// </remarks>
+    /// <summary>Godot と Slang を、いちばん近い言語 (Godot は GLSL、Slang は HLSL 2021) として読んだときに、何が足りないかを数える。</summary>
+    /// <remarks> D1 (C 系の言語は構文木を共有する) を決める材料。足りないものが構文の追加で済むか、木の形から違うかを見る。</remarks>
     [Fact]
     public void GodotとSlangを近い言語として読んだときの構文エラーを数える()
     {

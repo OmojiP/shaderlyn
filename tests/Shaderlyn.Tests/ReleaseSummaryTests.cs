@@ -2,12 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// リリースの概要 (docs/releases) の検証。
-/// </summary>
+/// <summary>リリースの概要 (docs/releases) の検証。</summary>
 /// <remarks>
 /// <para>
-/// <b>概要はリリースの本文の先頭に置かれ、GitHub の外 (Marketplace などから来た人) にも読まれる。</b>
+/// 概要はリリースの本文の先頭に置かれ、GitHub の外 (Marketplace などから来た人) にも読まれる。
 /// 書き忘れはリリースのワークフローが止めるが、それはタグを push した後である。PR の時点で見つける。
 /// </para>
 /// <para>

@@ -2,13 +2,8 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>
-/// Slang にしか無いルール (SG) の定義。
-/// </summary>
-/// <remarks>
-/// どれも slangc 2026.19 が誤りにするもので、slangc に読ませて確かめた。
-/// 番号は、同じ種類の GLSL のルール (GL) にそろえる。
-/// </remarks>
+/// <summary>Slang にしか無いルール (SG) の定義。</summary>
+/// <remarks>どれも slangc 2026.19 が誤りにするもので、slangc に読ませて確かめた。番号は、同じ種類の GLSL のルール (GL) にそろえる。</remarks>
 internal static class SlangRuleDescriptors
 {
     private const string CorrectnessCategory = "Correctness";

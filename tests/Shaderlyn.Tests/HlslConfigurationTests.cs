@@ -6,9 +6,7 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 汎用の HLSL 環境の設定 (<c>hlsl:</c> / <c>symbols:</c> / <c>units:</c>) と、CLI を通した解析の検証。
-/// </summary>
+/// <summary>汎用の HLSL 環境の設定 (<c>hlsl:</c> / <c>symbols:</c> / <c>units:</c>) と、CLI を通した解析の検証。</summary>
 public sealed class HlslConfigurationTests : IDisposable
 {
     private readonly string _workDirectory =
@@ -344,10 +342,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("エラー 0 件", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 関数の本体を値ごとの <c>#if</c> で書き分けても、本体を 2 つ並べて構文の誤りにしない
-    /// (Unreal Engine の HairStrandsCoverage.usf)。
-    /// </summary>
+    /// <summary>関数の本体を値ごとの <c>#if</c> で書き分けても、本体を 2 つ並べて構文の誤りにしない(Unreal Engine の HairStrandsCoverage.usf)。</summary>
     [Fact]
     public async Task 値ごとに書き分けた関数の本体を並べない()
     {
@@ -437,10 +432,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("'Twice'", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 条件ごとに違う型で宣言した uniform は、構成ごとの型で成分が落ちるかを判断する。
-    /// 以前は型を不明にして、本当に成分が落ちる構成も報告していなかった。
-    /// </summary>
+    /// <summary>条件ごとに違う型で宣言した uniform は、構成ごとの型で成分が落ちるかを判断する。以前は型を不明にして、本当に成分が落ちる構成も報告していなかった。</summary>
     [Fact]
     public async Task 条件ごとに型の違うuniformは構成ごとの型で成分の切り捨てを判断する()
     {
@@ -551,9 +543,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.DoesNotContain("CF0313", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じ文脈の単位が同じに展開したヘッダの宣言は 1 度だけ検査する。単位によって展開が違う宣言は、それぞれの単位で検査する。
-    /// </summary>
+    /// <summary>同じ文脈の単位が同じに展開したヘッダの宣言は 1 度だけ検査する。単位によって展開が違う宣言は、それぞれの単位で検査する。</summary>
     [Fact]
     public async Task 単位が同じに展開したヘッダは一度だけ検査する()
     {
@@ -590,9 +580,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("Common.hlsli(4:", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じステージの単位でもエントリポイントは違う。エントリ関数の uniform 引数の検査は、後の単位でも行う。
-    /// </summary>
+    /// <summary>同じステージの単位でもエントリポイントは違う。エントリ関数の uniform 引数の検査は、後の単位でも行う。</summary>
     [Fact]
     public async Task エントリポイントで変わる検査は後の単位でも行う()
     {
@@ -619,10 +607,7 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.Contains("エントリ関数 MainB の uniform 引数 scale", output, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// 同じに展開したヘッダの宣言でも、単位ごとの文脈 (ほかの宣言) で検査する。
-    /// ヘッダが呼ぶ関数の定義が単位で違えば、後の単位でだけ成り立つ指摘も出す。
-    /// </summary>
+    /// <summary>同じに展開したヘッダの宣言でも、単位ごとの文脈 (ほかの宣言) で検査する。ヘッダが呼ぶ関数の定義が単位で違えば、後の単位でだけ成り立つ指摘も出す。</summary>
     [Fact]
     public async Task 同じに展開したヘッダの宣言も単位ごとの文脈で検査する()
     {

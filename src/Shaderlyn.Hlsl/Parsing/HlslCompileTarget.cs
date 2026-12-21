@@ -3,41 +3,27 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Hlsl.Parsing;
 
-/// <summary>
-/// コードのコンパイル先 1 つ。どのグラフィックス API 向けに、どのコンパイラと HLSL のバージョンでコンパイルされるか。
-/// </summary>
+/// <summary>コードのコンパイル先 1 つ。どのグラフィックス API 向けに、どのコンパイラと HLSL のバージョンでコンパイルされるか。</summary>
 /// <param name="Platform">グラフィックス API の名前 (<c>dx11</c> / <c>dx12</c> / <c>vulkan</c> など)。</param>
 /// <param name="Dialect">コンパイラと HLSL のバージョン。</param>
 /// <remarks>
-/// <para>
-/// <b>1 つのコードは、API ごとに別のコンパイラや HLSL のバージョンでコンパイルされることがある。</b>
-/// Unity は既定で FXC を使い、<c>#pragma use_dxc</c> や <c>#pragma require</c> で DXC に切り替える。
-/// 切り替わるのは API ごとで、DX11 は FXC のまま、DX12 は DXC ということが起きる。
-/// </para>
-/// <para>
-/// 構成のキーワードでコンパイラの設定が変わることもある。Unity の <c>UNITY_DEVICE_SUPPORTS_NATIVE_16BIT</c> は、
-/// キーワードが有効な構成だけを DXC でコンパイルする。<see cref="WhenAnySymbol"/> / <see cref="UnlessAnySymbol"/> がその条件である。
-/// </para>
+/// 同じ API でも、キーワードでコンパイラ構成が切り替わる場合がある。
+/// <see cref="WhenAnySymbol"/> と <see cref="UnlessAnySymbol"/> は、このターゲットが使用される構成を表す。
 /// </remarks>
 public sealed record HlslCompileTarget(string Platform, HlslDialect Dialect)
 {
-    /// <summary>
-    /// このコンパイル先になるのは、このシンボルの<b>どれかが有効な</b>構成だけ。空なら条件は無い。
-    /// </summary>
+    /// <summary>このコンパイル先になるのは、このシンボルのどれかが有効な構成だけ。空なら条件は無い。</summary>
     public ImmutableArray<string> WhenAnySymbol { get; init; } = [];
 
-    /// <summary>
-    /// このコンパイル先になるのは、このシンボルが<b>どれも有効でない</b>構成だけ。空なら条件は無い。
-    /// </summary>
+    /// <summary>このコンパイル先になるのは、このシンボルがどれも有効でない構成だけ。空なら条件は無い。</summary>
     public ImmutableArray<string> UnlessAnySymbol { get; init; } = [];
 
-    /// <summary>
-    /// その API で使えるか。
-    /// </summary>
-    /// <remarks>
-    /// Unity は DXC が要るシェーダーを DX11 では使えないものとして扱う (コンパイルしない、または作っても使わない)。
-    /// 使えないコンパイル先のエラーは、利用者には見えない。
-    /// </remarks>
+    /// <summary>このコンパイル先になる、環境のシンボルの条件 (API のマクロや <c>UNITY_COMPILER_DXC</c> を、構成を切り替えるシンボルにした場合)。</summary>
+    /// <remarks>出現条件が分からないノードの判定 (<see cref="AppliesTo"/>) では見ない。どの API の構成かが分からないため。</remarks>
+    internal SymbolCondition EnvironmentCondition { get; init; } = SymbolCondition.Always;
+
+    /// <summary>その API で使えるか。</summary>
+    /// <remarks>Unity は DXC が要るシェーダーを DX11 では使えないものとして扱う (コンパイルしない、または作っても使わない)。使えないコンパイル先のエラーは、利用者には見えない。</remarks>
     public bool IsUsable { get; init; } = true;
 
     /// <summary>このコンパイル先になった理由 (<c>#pragma use_dxc</c> など)。画面に出す。</summary>
@@ -51,6 +37,11 @@ public sealed record HlslCompileTarget(string Platform, HlslDialect Dialect)
             SymbolCondition condition = WhenAnySymbol.IsDefaultOrEmpty
                 ? SymbolCondition.Always
                 : WhenAnySymbol.Aggregate(SymbolCondition.Never, (c, s) => c.Or(SymbolCondition.Symbol(s)));
+
+            if (!EnvironmentCondition.IsAlways)
+            {
+                condition = condition.And(EnvironmentCondition);
+            }
 
             return UnlessAnySymbol.IsDefaultOrEmpty
                 ? condition

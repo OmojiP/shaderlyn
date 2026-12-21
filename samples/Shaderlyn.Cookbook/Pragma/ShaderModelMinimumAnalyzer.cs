@@ -6,17 +6,15 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Cookbook;
 
-/// <summary>
-/// <c>#pragma target</c> の下限を確かめる。
-/// </summary>
+/// <summary><c>#pragma target</c> の下限を確かめる。</summary>
 /// <remarks>
 /// <para>
-/// <b>書かれていないことも報告する。</b>
+/// 書かれていないことも報告する。
 /// 省略したときのシェーダーモデルは下限より低い。
 /// 「書いていない」は分からないことではなく、確かめられる事実である。
 /// </para>
 /// <para>
-/// <b>数として読めない指定は見送る。</b>
+/// 数として読めない指定は見送る。
 /// <c>es3.1</c> や <c>gl4.1</c> のような書き方があり、これらは数の大小で比べられない。
 /// </para>
 /// </remarks>

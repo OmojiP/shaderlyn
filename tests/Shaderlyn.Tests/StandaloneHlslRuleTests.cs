@@ -7,12 +7,10 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>
-/// 取り込まれる前提の断片 (<c>.hlsl</c> など) を単体で解析したときの検証。
-/// </summary>
+/// <summary>取り込まれる前提の断片 (<c>.hlsl</c> など) を単体で解析したときの検証。</summary>
 /// <remarks>
 /// <para>
-/// <b>断片だけでは判断できないことを報告しない。</b>
+/// 断片だけでは判断できないことを報告しない。
 /// シェーダーステージの <c>#pragma</c> やシンボルの宣言は、取り込む側の <c>.shader</c> に書かれる。
 /// </para>
 /// <para>

@@ -9,20 +9,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Glsl;
 
-/// <summary>
-/// 計算・タスク・メッシュのシェーダーの微分 (<c>GL_NV_compute_shader_derivatives</c> / <c>GL_KHR_compute_shader_derivatives</c>) を検査する (GL0001 / GL0104)。
-/// glslang 16.6.0 の ParseHelper.cpp の <c>requireDerivativeLayout</c> と、ファイルの終わりの derivative_group の検査を移したもの。
-/// </summary>
+/// <summary>GLSL のコンピュート・タスク・メッシュシェーダーで、微分に必要な拡張とワークグループの配置を検査する。</summary>
 /// <remarks>
-/// <para>
-/// タスクとメッシュのシェーダーの微分の関数 (<c>dFdx</c> など) には <c>GL_KHR_compute_shader_derivatives</c> が要る (NV の拡張は計算シェーダーだけ)。
-/// <c>GL_KHR_compute_shader_derivatives</c> を有効にしたら、微分の関数より前に <c>layout(derivative_group_quadsKHR) in;</c> か
-/// <c>layout(derivative_group_linearKHR) in;</c> が要り、ファイルのどこかに KHR の名前の derivative_group が要る (ファイルの終わりで報告する)。
-/// </para>
-/// <para>
-/// derivative_group_quads は local_size_x と local_size_y が 2 の倍数、derivative_group_linear はワークグループの大きさが 4 の倍数でなければならない
-/// (特殊化の定数で決める大きさは見ない)。
-/// </para>
+/// glslang 16.6.0 の <c>requireDerivativeLayout</c> とファイル末尾の検査に基づく。NV 拡張はコンピュートシェーダーに限る。
+/// KHR 拡張では微分の呼び出し前に KHR の <c>derivative_group</c> が必要。ワークグループのサイズを特殊化定数で指定した場合はサイズ検査を省略する。
 /// </remarks>
 internal sealed class GlslComputeDerivativeAnalyzer : SemanticRuleAnalyzer
 {
