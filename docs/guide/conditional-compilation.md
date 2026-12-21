@@ -222,6 +222,7 @@ Unity はコードブロックをステージごとにコンパイルし、そ�
   同じ構成が DXC と FXC の両方でコンパイルされる場合（バージョンが不明で、バージョンによってコンパイラが変わる場合など）は、定義された構成と定義されない構成の両方を解析します。
   `UNITY_COMPILER_HLSL` は定義しません（HLSLPROGRAM では Unity が定義しません。CGPROGRAM では `HLSLSupport.cginc` が定義します）
 - `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`SHADER_TARGET` が 45 以上の構成と、Vulkan・Metal の構成で定義します。Unity 6.6 からは、DX11・DX12 の構成でも `SHADER_TARGET` に関係なく定義します（Unity 2022.3・6.3・6.6 で確認）。
+- `SHADER_TARGET` は `#pragma target` の値です (3.5 なら 35)。4.5 より高い指定 (4.6・5.0) でも 45 になります (Unity 2022.3〜6.6 で確認)
 - 同じ名前を `multi_compile` などで宣言している場合は、その宣言に従います
 
 ### 3.2 両方の分岐を並べる（方法 A）

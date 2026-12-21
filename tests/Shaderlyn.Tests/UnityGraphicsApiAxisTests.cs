@@ -101,6 +101,19 @@ public sealed class UnityGraphicsApiAxisTests
         Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0312"));
     }
 
+    /// <summary><c>#pragma target</c> が 4.5 より高くても、<c>SHADER_TARGET</c> は 45 になることを検証する。</summary>
+    [Theory]
+    [InlineData("5.0", "#if SHADER_TARGET >= 46", false)]
+    [InlineData("4.6", "#if SHADER_TARGET >= 46", false)]
+    [InlineData("5.0", "#if SHADER_TARGET >= 45", true)]
+    [InlineData("3.5", "#if SHADER_TARGET >= 35", true)]
+    public void SHADER_TARGETは45が上限(string target, string condition, bool reported)
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze("dx12", $"#pragma target {target}", condition, "return v.w;");
+
+        Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0312"));
+    }
+
     /// <summary>API ごとのコンパイラで、その API の構成のコードを検査することを検証する。</summary>
     /// <remarks>6.3 の <c>use_dxc vulkan</c> は Vulkan だけを DXC にする。DX12 は FXC のままなので、<c>enum</c> を使用できない。</remarks>
     [Theory]

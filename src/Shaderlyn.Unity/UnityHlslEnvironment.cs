@@ -532,7 +532,11 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     private static int ReadTarget(ImmutableDictionary<string, string> macros)
         => macros.TryGetValue("SHADER_TARGET", out string? text) && int.TryParse(text, CultureInfo.InvariantCulture, out int value) ? value : -1;
 
-    /// <summary>シェーダーモデルの書き方 (<c>4.5</c>) を、<c>SHADER_TARGET</c> の値 (<c>45</c>) にする。</summary>
+    /// <summary>Unity が定義する <c>SHADER_TARGET</c> の最大値。</summary>
+    /// <remarks><c>#pragma target 4.6</c> / <c>5.0</c> でも 45 になる (2022.3〜6.6 の CompileVariant と、6.3 のビルドで測定)。</remarks>
+    private const int MaxShaderTarget = 45;
+
+    /// <summary>シェーダーモデルの書き方 (<c>4.5</c>) を、Unity が定義する <c>SHADER_TARGET</c> の値 (<c>45</c>) にする。</summary>
     /// <param name="text">数値トークンの文字列。</param>
     /// <returns>値。読めなければ <see langword="null"/>。</returns>
     private static int? ParseShaderModel(string text)
@@ -540,14 +544,14 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
         int dot = text.IndexOf('.', StringComparison.Ordinal);
 
         return dot > 0 && dot + 1 < text.Length && int.TryParse(text.AsSpan(0, dot), out int major) && char.IsAsciiDigit(text[dot + 1])
-            ? (major * 10) + (text[dot + 1] - '0')
+            ? Math.Min((major * 10) + (text[dot + 1] - '0'), MaxShaderTarget)
             : null;
     }
 
     /// <summary><c>#pragma target</c> から、Unity が定義する <c>SHADER_TARGET</c> の値を読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>
-    /// <c>SHADER_TARGET</c> の値 (<c>#pragma target 3.5</c> なら <c>35</c>)。
+    /// <c>SHADER_TARGET</c> の値 (<c>#pragma target 3.5</c> なら <c>35</c>。4.5 より高い指定は <c>45</c>)。
     /// 指定が無ければ <see langword="null"/>。
     /// </returns>
     /// <remarks>
@@ -576,15 +580,9 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
             }
 
             // "4.5" は 1 つの数値トークンになる。"4.5" 以外の書き方 ("4.5 compute" の後半など) は無視する。
-            string text = tokens[i + 3].Text;
-            int dot = text.IndexOf('.');
-
-            if (dot > 0
-                && dot + 1 < text.Length
-                && int.TryParse(text.AsSpan(0, dot), out int major)
-                && char.IsAsciiDigit(text[dot + 1]))
+            if (ParseShaderModel(tokens[i + 3].Text) is { } model)
             {
-                best = Math.Max(best, (major * 10) + (text[dot + 1] - '0'));
+                best = Math.Max(best, model);
             }
         }
 
