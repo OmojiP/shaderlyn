@@ -150,9 +150,9 @@ unreal:
 - **頂点ファクトリは、シェーダーのクラスに合わせて選びます。** メッシュに描くマテリアルのシェーダー (`FMeshMaterialShader` の派生) は、
   頂点ファクトリごとにコンパイルされます。`ShouldCompilePermutation` を頂点ファクトリごとに実行し、コンパイルされる頂点ファクトリだけを解析します
   (`HairStrandsMaterialVS.usf` は髪の頂点ファクトリでだけ解析します)。頂点ファクトリの `ModifyCompilationEnvironment` が定義するマクロ
-  (`PARTICLE_SPRITE_FACTORY` など) も、エンジンのコマンドラインと同じく、どのファイルよりも先に定義します。`unreal: permutations: true` なら頂点ファクトリを、構成を切り替えるシンボル (`SHADERLYN_VERTEX_FACTORY`) にし、
+  (`PARTICLE_SPRITE_FACTORY` など) も、エンジンのコマンドラインと同じく、どのファイルよりも先に定義します。`unreal: permutations: true` にした場合は、頂点ファクトリを、構成を切り替えるシンボル (`SHADERLYN_VERTEX_FACTORY`) にし、
   そうでなければ 1 つ (コンパイルされる場合は `FLocalVertexFactory`、されなければ、コンパイルされるものの最初) を選んで解析します
-- C++ で値が決まらないマクロでも、1 つの変数を別々の定数と比べて決めるもの (`Mode == EMode::A ? 1 : 0` の形。
+- C++ で値が決まらないマクロでも、1 つの変数を別々の定数と比較して決めるもの (`Mode == EMode::A ? 1 : 0` の形。
   `MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_DUAL_SRC_BLENDING` と `MOBILE_TRANSLUCENT_COLOR_TRANSMITTANCE_PROGRAMMABLE_BLENDING` など) は、同時には有効にしません
 - **仮想テクスチャのサンプル数は、既定のマテリアルと同じ 0 にします** (`NUM_VIRTUALTEXTURE_SAMPLES=0`、`NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS=0`)。
   エンジンはマテリアルごとにサンプル数を定義します。仮想テクスチャを使用するマテリアルでだけ有効になる分岐は解析しません
