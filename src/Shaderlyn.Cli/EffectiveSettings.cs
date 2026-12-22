@@ -171,7 +171,13 @@ internal sealed class EffectiveSettings
 
         // 探索パスと定義は積み上げる。設定ファイルの内容を先に置くことで、
         // 同じマクロを両方で定義した場合にコマンドラインの指定が勝つ。
-        ImmutableArray<string> includePaths = [.. configuration.IncludePaths, .. options.IncludePaths];
+        // DXC の組み込みのヘッダ (hlsl: generated) は、-I の場所で見つからない取り込みにだけ使われるので、最後に探す。
+        ImmutableArray<string> includePaths =
+        [
+            .. configuration.IncludePaths,
+            .. options.IncludePaths,
+            .. configuration.HlslGeneratedDirectory is { } generated ? [generated] : (string[])[],
+        ];
         ImmutableArray<string> defines = [.. configuration.Defines, .. options.Defines];
 
         AnalyzerOptions analyzerOptions =

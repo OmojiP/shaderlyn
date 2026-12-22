@@ -114,6 +114,11 @@ public static class Program
             return await GenerateUnityAsync(options, unityOutput, output, errorOutput).ConfigureAwait(false);
         }
 
+        if (options.DxcGenerateOutputPath is { } dxcOutput)
+        {
+            return await GenerateDxcHeadersAsync(settings, dxcOutput, output, errorOutput).ConfigureAwait(false);
+        }
+
         if (!AnalysisEnvironments.TryCreate(settings, out IAnalysisEnvironment? environment))
         {
             await errorOutput.WriteLineAsync(AnalysisEnvironments.DescribeUnknown(settings.Environment, environments)).ConfigureAwait(false);
@@ -740,6 +745,73 @@ public static class Program
         => bytes >= 1024 * 1024
             ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024.0):0.0} MB")
             : string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.0} KB");
+
+    /// <summary>DXC に組み込まれたヘッダを取り出して書き出す (<c>--dxc-generate</c>)。</summary>
+    /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>
+    /// <param name="outputDirectory">書き出す先。</param>
+    /// <param name="output">通常の出力先。</param>
+    /// <param name="errorOutput">エラーメッセージの出力先。</param>
+    /// <returns>終了コード。</returns>
+    private static async Task<ExitCode> GenerateDxcHeadersAsync(
+        EffectiveSettings settings,
+        string outputDirectory,
+        TextWriter output,
+        TextWriter errorOutput)
+    {
+        string? location = settings.Configuration.HlslDxcPath;
+
+        if (DxcHeaderGenerator.Locate(location) is not { } dxc)
+        {
+            await errorOutput.WriteLineAsync(location is null
+                ? "--dxc-generate には DXC が必要です。設定ファイルの hlsl: dxc に DXC のフォルダーを書くか、dxc を PATH に置いてください。"
+                : $"hlsl: dxc の場所に dxc と dxcompiler が見つかりません: {location}").ConfigureAwait(false);
+            return ExitCode.ToolError;
+        }
+
+        string fullOutput = Path.GetFullPath(outputDirectory);
+
+        try
+        {
+            if (DxcHeaderGenerator.Extract(dxc.Compiler, out string? extractError) is not { } headers)
+            {
+                await errorOutput.WriteLineAsync($"{extractError} ({dxc.Compiler})").ConfigureAwait(false);
+                return ExitCode.ToolError;
+            }
+
+            DxcHeaderGenerator.Write(headers, fullOutput);
+
+            if (!DxcHeaderGenerator.Verify(dxc.Executable, headers, fullOutput, out string? verifyError))
+            {
+                // 確かめられなかったヘッダは、解析に使わないよう消す。
+                foreach (DxcHeaderGenerator.Header header in headers)
+                {
+                    File.Delete(Path.Combine(fullOutput, header.Name.Replace('/', Path.DirectorySeparatorChar)));
+                }
+
+                await errorOutput.WriteLineAsync($"取り出したヘッダを確認できませんでした: {verifyError} ({dxc.Compiler})").ConfigureAwait(false);
+                return ExitCode.ToolError;
+            }
+
+            await output.WriteLineAsync($"DXC の組み込みのヘッダ {headers.Count} 個を {fullOutput} に出力しました ({dxc.Compiler})。").ConfigureAwait(false);
+
+            foreach (DxcHeaderGenerator.Header header in headers)
+            {
+                await output.WriteLineAsync($"  {header.Name}").ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            await errorOutput.WriteLineAsync($"書き出せませんでした: {FileErrorDescriber.Describe(exception, fullOutput)}").ConfigureAwait(false);
+            return ExitCode.ToolError;
+        }
+
+        if (!string.Equals(settings.Configuration.HlslGeneratedDirectory is { } configured ? Path.GetFullPath(configured) : null, fullOutput, StringComparison.OrdinalIgnoreCase))
+        {
+            await output.WriteLineAsync($"解析に使用するには、設定ファイルの hlsl: generated に {fullOutput} を指定してください。").ConfigureAwait(false);
+        }
+
+        return ExitCode.Success;
+    }
 
     /// <summary>Unreal のエンジンとプロジェクトの C++ から、生成される取り込みを作って書き出す (<c>--unreal-generate</c>)。</summary>
     /// <param name="settings">設定ファイルとコマンドラインを合わせた設定。</param>

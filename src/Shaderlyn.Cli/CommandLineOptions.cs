@@ -84,6 +84,9 @@ internal sealed class CommandLineOptions
     /// </summary>
     public string? UnityGenerateOutputPath { get; private set; }
 
+    /// <summary>DXC に組み込まれたヘッダを取り出して出力するフォルダー (<c>--dxc-generate</c>)。指定が無い場合は <see langword="null"/>。</summary>
+    internal string? DxcGenerateOutputPath { get; private set; }
+
     /// <summary><c>--unity-generate</c> の実行前の確認に応答せず、「はい」と回答する (<c>--yes</c>)。</summary>
     public bool AssumeYes { get; private set; }
 
@@ -319,6 +322,7 @@ internal sealed class CommandLineOptions
             ["--inspect"] = (o, v) => Set(() => o.InspectOutputPath = v),
             ["--unreal-generate"] = (o, v) => Set(() => o.UnrealGenerateOutputPath = v),
             ["--unity-generate"] = (o, v) => Set(() => o.UnityGenerateOutputPath = v),
+            ["--dxc-generate"] = (o, v) => Set(() => o.DxcGenerateOutputPath = v),
             ["--fix-rule"] = ReadFixRules,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
@@ -350,7 +354,8 @@ internal sealed class CommandLineOptions
             && !parsed.ListRules
             && !parsed.ShowEnvironment
             && parsed.UnrealGenerateOutputPath is null
-            && parsed.UnityGenerateOutputPath is null)
+            && parsed.UnityGenerateOutputPath is null
+            && parsed.DxcGenerateOutputPath is null)
         {
             error = "解析対象のパスが指定されていません。ファイルまたはフォルダーを 1 つ以上指定してください。";
         }
@@ -453,6 +458,7 @@ internal sealed class CommandLineOptions
             : parsed.ShowEnvironment ? "--env"
             : parsed.UnityGenerateOutputPath is not null ? "--unity-generate"
             : parsed.UnrealGenerateOutputPath is not null ? "--unreal-generate"
+            : parsed.DxcGenerateOutputPath is not null ? "--dxc-generate"
             : null;
 
         return conflicting is null ? null : $"{option} は {conflicting} と同時に指定できません。";
@@ -653,6 +659,14 @@ internal sealed class CommandLineOptions
                                  解析できます。出力前にパッケージとライセンスの一覧を表示して確認します。
           --yes                  --unity-generate の確認プロンプトを表示せず、「はい」と回答します。
                                  入力待ちができない環境 (CI など) で出力するときに指定します。
+
+        HLSL (DXC):
+          --dxc-generate <フォルダー>
+                                 解析はせずに、DXC に組み込まれたヘッダ (<dx/linalg.h> など) を
+                                 設定ファイルの hlsl: dxc の DXC (無ければ PATH の dxc) から取り出し、
+                                 このフォルダーに出力します。設定ファイルの hlsl: generated に
+                                 このフォルダーを指定すると、#include <dx/linalg.h> などを解決して解析します。
+                                 DXC を更新した場合は再生成してください。
 
         Unreal Engine:
           --unreal-generate <フォルダー>

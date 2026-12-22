@@ -47,7 +47,7 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownUnrealKeys = ["engine", "project", "generated", "virtual-paths", "permutations"];
 
     /// <summary><c>hlsl:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types"];
+    private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types", "dxc", "generated"];
 
     /// <summary><c>glsl:</c> の節で認識するキー。</summary>
     private static readonly string[] KnownGlslKeys = ["compiler", "target", "spirv", "auto-map-locations", "auto-map-bindings"];
@@ -83,9 +83,9 @@ internal static class ConfigurationLoader
     /// <summary><c>symbols:</c> の要素で認識するキー。</summary>
     private static readonly string[] KnownSymbolKeys = ["name", "values", "one-of", "at-most-one"];
 
-    /// <summary>コンパイルのターゲットの形 (<c>ps_6_6</c>)。</summary>
+    /// <summary>コンパイルのターゲットの形 (<c>ps_6_6</c>。リンクするまでシェーダーモデルを決めないライブラリの <c>lib_6_x</c> も)。</summary>
     private static readonly System.Text.RegularExpressions.Regex TargetPattern =
-        new("^(ps|vs|gs|hs|ds|cs|lib|ms|as)_[0-9]+_[0-9]+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        new("^((ps|vs|gs|hs|ds|cs|lib|ms|as)_[0-9]+_[0-9]+|lib_[0-9]+_x)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>指定したフォルダーから上へ辿って設定ファイルを探す。</summary>
     /// <param name="startDirectory">探索を開始するフォルダー。</param>
@@ -216,7 +216,7 @@ internal static class ConfigurationLoader
             ReportNonScalars(root, string.Empty, "version", "environment", "profile");
             ReportNonScalars(unity, "unity: の ", "profile", "project", "editor", "generated", "version", "shader-compiler-backend");
             ReportNonScalars(unreal, "unreal: の ", "engine", "project");
-            ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types");
+            ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types", "dxc", "generated");
 
             YamlMapping? glsl = ReadSection("glsl");
 
@@ -269,6 +269,8 @@ internal static class ConfigurationLoader
                 HlslCompiler = ReadHlslCompiler(hlsl),
                 HlslVersion = ReadHlslVersion(hlsl),
                 HlslEnable16BitTypes = ReadHlslEnable16BitTypes(hlsl),
+                HlslDxcPath = ResolvePath(ReadOptionalScalar(hlsl, "dxc")),
+                HlslGeneratedDirectory = ResolvePath(ReadOptionalScalar(hlsl, "generated")),
                 GlslCompiler = ReadGlslCompiler(glsl),
                 GlslTarget = ReadGlslTarget(glsl),
                 GlslSpirv = ReadGlslSpirv(glsl),

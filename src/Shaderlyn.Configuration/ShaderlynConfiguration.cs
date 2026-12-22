@@ -127,6 +127,14 @@ internal sealed record ShaderlynConfiguration
     /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>、DXC の <c>-enable-16bit-types</c>)。指定が無い場合は <see langword="null"/>。</summary>
     public bool? HlslEnable16BitTypes { get; init; }
 
+    /// <summary>DXC の場所 (<c>hlsl: dxc</c>)。フォルダー・dxc の実行ファイル・dxcompiler のどれか。設定ファイルからの相対で解決済み。</summary>
+    /// <remarks><c>--dxc-generate</c> が組み込みのヘッダを取り出す元にする。指定が無ければ PATH の dxc を使う。</remarks>
+    internal string? HlslDxcPath { get; init; }
+
+    /// <summary>DXC の組み込みのヘッダを書き出したフォルダー (<c>hlsl: generated</c>、<c>--dxc-generate</c> の書き出し先)。</summary>
+    /// <remarks>取り込みを探す場所の最後に加える (DXC は <c>-I</c> の場所で見つからない取り込みを、組み込みのヘッダで解決する)。</remarks>
+    internal string? HlslGeneratedDirectory { get; init; }
+
     /// <summary>
     /// GLSL をコンパイルするコンパイラ (<c>glsl: compiler</c>)。<c>glslang</c> (glslangValidator) か <c>glslc</c> (shaderc)。
     /// 指定が無い場合は <see langword="null"/> で、glslc と同じく <c>GL_GOOGLE_include_directive</c> を最初から有効とする (拡張を書いていない <c>#include</c> を誤りにしない)。

@@ -40,6 +40,25 @@ units:
 
 テンプレートとサンプルが [samples/environments/hlsl](../../../samples/environments/hlsl/) にあります。
 
+## DXC に組み込まれたヘッダ
+
+DXC 1.10 以降は、`<dx/linalg.h>`・`<enable_if>`・`<type_traits>`・`<vector_utils>`・`<vk/spirv.h>` などのヘッダを組み込んでいて、`-I` を指定しなくても `#include` できます。
+Shaderlyn はこのヘッダを持たないので、利用者の DXC から取り出して使用します。
+
+```yaml
+hlsl:
+  dxc: C:/tools/dxc          # DXC のフォルダー (省略すると PATH の dxc)
+  generated: .shaderlyn/dxc  # 取り出したヘッダのフォルダー
+```
+
+```sh
+shaderlyn --dxc-generate .shaderlyn/dxc
+```
+
+- 取り出したヘッダは、DXC の組み込みのヘッダと前処理の結果が一致するかを、その DXC で確認します。一致しなければ出力しません
+- `hlsl: generated` のフォルダーは、取り込みを探す場所の最後に加えます。DXC と同じく、`include-paths` に同じ名前のファイルがあれば、そちらを使用します
+- DXC を更新した場合は、もう一度実行してください
+
 ## コンパイラと言語のバージョン
 
 使用できる構文と型は、コードをコンパイルするコンパイラ (FXC / DXC) と、DXC の言語のバージョン (`-HV`) で決まります。
