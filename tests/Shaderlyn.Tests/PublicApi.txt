@@ -1178,6 +1178,7 @@ Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual Shaderlyn.Hlsl.Parsing.Hls
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean Equals(System.Object)
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean ExpandsMacroArgumentsBeforeSplitting { get; }
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Int32 GetHashCode()
+Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Nullable`1[System.Boolean] HasFeature(System.String)
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.String DescribeUnavailable()
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.String ToString()
 Shaderlyn.Hlsl.Parsing.HlslLanguageVersion : enum (System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable)
@@ -1185,6 +1186,7 @@ Shaderlyn.Hlsl.Parsing.HlslLanguageVersion :: Hlsl2016 = 2016
 Shaderlyn.Hlsl.Parsing.HlslLanguageVersion :: Hlsl2017 = 2017
 Shaderlyn.Hlsl.Parsing.HlslLanguageVersion :: Hlsl2018 = 2018
 Shaderlyn.Hlsl.Parsing.HlslLanguageVersion :: Hlsl2021 = 2021
+Shaderlyn.Hlsl.Parsing.HlslLanguageVersion :: Hlsl202x = 2029
 Shaderlyn.Hlsl.Syntax.ConstantBufferDeclarationSyntax : sealed class (Shaderlyn.CFamily.Syntax.DeclarationSyntax)
 Shaderlyn.Hlsl.Syntax.ConstantBufferDeclarationSyntax :: .ctor(Shaderlyn.CFamily.Syntax.ShaderSyntaxToken, Shaderlyn.CFamily.Syntax.ShaderSyntaxToken, System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.SemanticSyntax], Shaderlyn.CFamily.Syntax.ShaderSyntaxToken, System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.DeclarationSyntax], Shaderlyn.CFamily.Syntax.ShaderSyntaxToken, Shaderlyn.CFamily.Syntax.ShaderSyntaxToken)
 Shaderlyn.Hlsl.Syntax.ConstantBufferDeclarationSyntax :: Shaderlyn.CFamily.Syntax.ShaderSyntaxToken CloseBrace { get; }
