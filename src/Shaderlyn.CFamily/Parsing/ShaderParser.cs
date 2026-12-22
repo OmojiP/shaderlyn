@@ -776,6 +776,14 @@ internal abstract class ShaderParser
             returnType = returnType.WithArrayRanks(ParseArrayRanks());
         }
 
+        // const のメソッド (HLSL 202x の int get() const)。
+        bool isConstMethod = AcceptsTemplates && CurrentTextIs("const") && Peek(1).Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.ColonToken;
+
+        if (isConstMethod)
+        {
+            _ = Advance();
+        }
+
         ImmutableArray<SemanticSyntax> semantics = ParseSemantics();
         SkipDeclarationSuffix();
 
@@ -793,6 +801,7 @@ internal abstract class ShaderParser
                 parameters.ToImmutable(), closeParen, semantics, body, null, qualifiers, operatorTokens, specializationTokens)
             {
                 GenericParameterTokens = genericParameters,
+                IsConstMethod = isConstMethod,
             };
         }
 
@@ -801,6 +810,7 @@ internal abstract class ShaderParser
             attributes, modifiers, returnType, name, openParen,
             parameters.ToImmutable(), closeParen, semantics, null, semicolon, qualifiers, operatorTokens, specializationTokens)
         {
+            IsConstMethod = isConstMethod,
             GenericParameterTokens = genericParameters,
         };
     }
@@ -885,6 +895,16 @@ internal abstract class ShaderParser
             SkipDoubleBracketAnnotation();
         }
 
+        // 可変長テンプレートの仮引数のパック (HLSL 202x の Rest... Others)。
+        bool pack = AcceptsTemplates && IsEllipsis(0);
+
+        if (pack)
+        {
+            _ = Advance();
+            _ = Advance();
+            _ = Advance();
+        }
+
         ShaderSyntaxToken name = Current.Kind == ShaderSyntaxKind.IdentifierToken
             ? Advance()
             : CreateMissingToken(ShaderSyntaxKind.IdentifierToken);
@@ -901,7 +921,7 @@ internal abstract class ShaderParser
             defaultValue = ParseExpression();
         }
 
-        return new ParameterSyntax(modifiers, type, name, arrayRanks, semantics, equals, defaultValue);
+        return new ParameterSyntax(modifiers, type, name, arrayRanks, semantics, equals, defaultValue) { IsPack = pack };
     }
 
     /// <summary>変数宣言の残りの部分を解析する。</summary>
@@ -2745,6 +2765,15 @@ internal abstract class ShaderParser
                 // 構文の形はメンバーアクセスと同じなので同じノードで表す。
                 case ShaderSyntaxKind.ColonColonToken:
                 {
+                    // パックの展開 (HLSL 202x の Sum(Second, Others...))。式はそのまま残す。
+                    if (AcceptsTemplates && IsEllipsis(0))
+                    {
+                        _ = Advance();
+                        _ = Advance();
+                        _ = Advance();
+                        break;
+                    }
+
                     ShaderSyntaxToken separator = Advance();
 
                     // テンプレートの中の依存する名前の template 指定 (Buf.template Load<T>(i))。名前ではないので読み飛ばす。
@@ -2820,6 +2849,14 @@ internal abstract class ShaderParser
         return expression;
     }
 
+    /// <summary>今の位置から <paramref name="offset"/> 個先が、3 つ並んだ <c>.</c> (<c>...</c>) かを判定する。</summary>
+    /// <param name="offset">今の位置からの距離。</param>
+    /// <returns>そうなら <see langword="true"/>。</returns>
+    private bool IsEllipsis(int offset)
+        => Peek(offset).Kind == ShaderSyntaxKind.DotToken
+           && Peek(offset + 1).Kind == ShaderSyntaxKind.DotToken
+           && Peek(offset + 2).Kind == ShaderSyntaxKind.DotToken;
+
     /// <summary>型引数の前に書ける名前 (<c>is_same</c>、名前空間で修飾した <c>hlsl::is_same</c> の <c>is_same</c>)。</summary>
     /// <returns>名前のトークン。当てはまらなければ <see langword="null"/>。</returns>
     private static ShaderSyntaxToken? NameBeforeTypeArguments(ExpressionSyntax expression) => expression switch
@@ -2881,7 +2918,8 @@ internal abstract class ShaderParser
                 case ShaderSyntaxKind.GreaterThanToken:
                     if (--depth == 0)
                     {
-                        return offset > 1 && Peek(offset + 1).Kind == following ? offset : null;
+                        // 空の型引数 (HLSL 202x の PackLength<>::Value) は、静的なメンバーの前にだけ書ける。
+                        return (offset > 1 || following == ShaderSyntaxKind.ColonColonToken) && Peek(offset + 1).Kind == following ? offset : null;
                     }
 
                     break;
@@ -2892,6 +2930,11 @@ internal abstract class ShaderParser
 
                 case ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken
                     or ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.ColonColonToken:
+                    break;
+
+                // パックの展開とパックの要素の数 (HLSL 202x の vector<T, 1 + sizeof...(Rest)>)。
+                case ShaderSyntaxKind.DotToken when allowsValues && IsEllipsis(offset):
+                    offset += 2;
                     break;
 
                 // 型でない template 引数の式 (Unreal の SetupTriangle< NANITE_SUBPIXEL_SAMPLES, !NANITE_TWO_SIDED >(...)。
@@ -2982,15 +3025,23 @@ internal abstract class ShaderParser
             case ShaderSyntaxKind.CharacterLiteralToken:
                 return new LiteralExpressionSyntax(Advance());
 
-            // 型を引数にした sizeof (sizeof(vector<float, 13>))。型は式として読めないので、構文木にせずに解析を省略する。
+            // 型を引数にした sizeof (sizeof(vector<float, 13>)) と、パックの要素の数 (HLSL 202x の sizeof...(Args))。
+            // 型は式として読めないので、構文木にせずに解析を省略する。
             case ShaderSyntaxKind.IdentifierToken
                 when CurrentTextIs("sizeof")
-                     && Peek(1).Kind == ShaderSyntaxKind.OpenParenToken
-                     && Peek(2).Kind == ShaderSyntaxKind.IdentifierToken
-                     && (IsKnownTypeName(Peek(2).Text) || IsBuiltInTemplateTypeName(Peek(2).Text)):
+                     && ((Peek(1).Kind == ShaderSyntaxKind.OpenParenToken
+                          && Peek(2).Kind == ShaderSyntaxKind.IdentifierToken
+                          && (IsKnownTypeName(Peek(2).Text) || IsBuiltInTemplateTypeName(Peek(2).Text)))
+                         || (IsEllipsis(1) && Peek(4).Kind == ShaderSyntaxKind.OpenParenToken)):
             {
                 ImmutableArray<ShaderSyntaxToken>.Builder tokens = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
                 tokens.Add(Advance());
+
+                while (Current.Kind == ShaderSyntaxKind.DotToken)
+                {
+                    tokens.Add(Advance());
+                }
+
                 int depth = 0;
 
                 do

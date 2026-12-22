@@ -304,12 +304,64 @@ public sealed class DxcConformanceTests(ITestOutputHelper output)
         Assert.Equal("15", target.Value.CreateDxcMacros(Hlsl.Parsing.HlslLanguageVersion.Hlsl2021)["__SHADER_TARGET_MINOR"]);
     }
 
+    /// <summary>HLSL 202x の可変長テンプレート・const のメソッド・mutable・__has_feature (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_HLSL_202xの書き方()
+    {
+        const string code = """
+            #if !__has_feature(cxx_variadic_templates)
+            #error variadic templates
+            #endif
+            template <typename T> T Sum(T First) { return First; }
+            template <typename T, typename U, typename... Rest>
+            T Sum(T First, U Second, Rest... Others) { return First + Sum(Second, Others...); }
+            template <typename... Args> uint CountArgs(Args... args) { return sizeof...(Args); }
+            template <typename T, typename... Rest>
+            vector<T, 1 + sizeof...(Rest)> MakeVector(T First, Rest... Others) { return vector<T, 1 + sizeof...(Rest)>(First, Others...); }
+            template <typename... Args> struct PackLength { static const uint Value = sizeof...(Args); };
+            struct S {
+              int x;
+              mutable int cache;
+              int get() { return 100; }
+              int get() const { return 200; }
+            };
+            float4 main() : SV_Target {
+              S s = (S)0;
+              return Sum(1.0, 2.0, 3.0) + CountArgs(1, 2, 3) + MakeVector(1.0, 2.0).x + PackLength<>::Value + s.get();
+            }
+            """;
+
+        Assert.DoesNotContain(
+            Analyze(code, "ps_6_0", "main", Hlsl.Parsing.HlslLanguageVersion.Hlsl202x),
+            d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning);
+    }
+
+    /// <summary>HLSL 2021 では、DXC と同じく可変長テンプレートを機能として報告しない (#error に到達しない)。</summary>
+    [Fact]
+    public void HLSL_2021では可変長テンプレートの機能が無い()
+    {
+        const string code = """
+            #if __has_feature(cxx_variadic_templates)
+            #error variadic templates
+            #endif
+            float4 main() : SV_Target { return 0; }
+            """;
+
+        Assert.DoesNotContain(Analyze(code, "ps_6_0", "main"), d => d.Id == "CF0104");
+        Assert.Contains(Analyze(code, "ps_6_0", "main", Hlsl.Parsing.HlslLanguageVersion.Hlsl202x), d => d.Id == "CF0104");
+    }
+
+    /// <summary>HLSL 202x の __HLSL_VERSION は、DXC と同じく 2029 にする。</summary>
+    [Fact]
+    public void HLSL_202xの__HLSL_VERSIONは2029()
+        => Assert.Equal("2029", HlslShaderTarget.CreateCommonDxcMacros(Hlsl.Parsing.HlslLanguageVersion.Hlsl202x)["__HLSL_VERSION"]);
+
     /// <summary>エラーと警告が無いことを確かめる。</summary>
     private void AssertNoProblems(string code, string target, string? entry)
         => Assert.DoesNotContain(Analyze(code, target, entry), d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning);
 
     /// <summary>汎用の HLSL 環境で、ファイル全体を 1 つの単位として解析する。</summary>
-    private ImmutableArray<Diagnostic> Analyze(string code, string target, string? entry)
+    private ImmutableArray<Diagnostic> Analyze(string code, string target, string? entry, Hlsl.Parsing.HlslLanguageVersion version = Hlsl.Parsing.HlslLanguageVersion.Hlsl2021)
     {
         Assert.True(HlslShaderTarget.TryParse(target, out HlslShaderTarget? parsed));
         SourceText text = SourceText.From(code, "shader.hlsl");
@@ -320,7 +372,8 @@ public sealed class DxcConformanceTests(ITestOutputHelper output)
             AllowsExternalDefinitions = parsed.Value.Stage == HlslShaderStage.Library,
         };
 
-        ShaderCompilation compilation = ShaderCompilation.Create(text, [unit], text, new HlslEnvironment(), ShaderSourceInfo.None);
+        ShaderCompilation compilation = ShaderCompilation.Create(
+            text, [unit], text, new HlslEnvironment(new HlslEnvironmentOptions { LanguageVersion = version }), ShaderSourceInfo.None);
         ImmutableArray<Diagnostic> diagnostics = new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
 
         foreach (Diagnostic diagnostic in diagnostics)

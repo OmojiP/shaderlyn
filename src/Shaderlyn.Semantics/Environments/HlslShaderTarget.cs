@@ -130,6 +130,12 @@ public readonly record struct HlslShaderTarget(HlslShaderStage Stage, int Major,
         macros["__HLSL_VERSION"] = ((int)languageVersion).ToString(System.Globalization.CultureInfo.InvariantCulture);
         macros["__hlsl_dx_compiler"] = "1";
 
+        // HLSL 202x は可変長テンプレートを使える (DXC 1.10 で確かめた)。
+        if (languageVersion >= HlslLanguageVersion.Hlsl202x)
+        {
+            macros["__cpp_variadic_templates"] = "200704";
+        }
+
         return macros.ToImmutable();
     }
 

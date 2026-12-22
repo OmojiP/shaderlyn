@@ -58,7 +58,9 @@ public sealed record HlslDialect(HlslCompiler Compiler, HlslLanguageVersion? Lan
     /// <summary>画面に出す名前。</summary>
     public string DisplayName => Label ?? (Compiler == HlslCompiler.Fxc
         ? "FXC"
-        : $"HLSL {(int)(LanguageVersion ?? HlslLanguageVersion.Hlsl2018)}");
+        : LanguageVersion == HlslLanguageVersion.Hlsl202x
+            ? "HLSL 202x"
+            : $"HLSL {(int)(LanguageVersion ?? HlslLanguageVersion.Hlsl2018)}");
 }
 
 /// <summary>コンパイラと HLSL のバージョンで使える構文と型の表。</summary>

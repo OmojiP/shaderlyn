@@ -850,8 +850,14 @@ internal static class ConfigurationLoader
                 return value;
             }
 
+            // 確定前の次のバージョン (DXC の -HV 202x)。DXC は __HLSL_VERSION を 2029 にする。
+            if (version.Value == "202x")
+            {
+                return 2029;
+            }
+
             problems.Add(new ConfigurationProblem(
-                version.Line, $"hlsl: の version には 2016 / 2017 / 2018 / 2021 のどれかを指定してください ('{version.Value}')。"));
+                version.Line, $"hlsl: の version には 2016 / 2017 / 2018 / 2021 / 202x のどれかを指定してください ('{version.Value}')。"));
             return null;
         }
 

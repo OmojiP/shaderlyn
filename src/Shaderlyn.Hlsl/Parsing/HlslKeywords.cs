@@ -97,6 +97,9 @@ internal static class HlslKeywords
     {
         "static", "const", "uniform", "extern", "shared", "groupshared", "volatile",
         "precise", "inline", "row_major", "column_major", "globallycoherent", "reordercoherent",
+
+        // HLSL 202x の、const のメソッドの中でも書き換えられるメンバー (mutable int cache;)。
+        "mutable",
         "nointerpolation", "linear", "centroid", "noperspective", "sample", "center",
         "in", "out", "inout", "unsigned", "snorm", "unorm",
 

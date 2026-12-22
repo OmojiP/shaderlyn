@@ -79,6 +79,7 @@ Shaderlyn はこの組ごとの表を持ち、使用できない構文を [HL000
 | `sampler2D` / `tex2D` (DX9 の書き方) | ○ | × | × | × | × |
 
 コンパイラは `hlsl: compiler`、言語のバージョンは `hlsl: version` で決めます (既定は DXC の 2021)。
+`hlsl: version: 202x` (DXC 1.10 の `-HV 202x`) では、2021 の構文に加えて、可変長テンプレート (`typename... T`・`args...`・`sizeof...`)、const のメソッド、`mutable` を読みます。
 Unity がパスごとにどちらを使用するかは [Unity「シェーダーのコンパイラ」](unity.md#シェーダーのコンパイラ) にあります。
 
 ## 独自エンジン

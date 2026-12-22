@@ -13,7 +13,7 @@ public abstract record ShaderLanguageOptions
     /// <returns>固有の指令なら <see langword="true"/>。既定は <see langword="false"/>。</returns>
     public virtual bool IsLanguageDirective(string name) => false;
 
-    /// <summary>条件式の <c>__has_feature(名前)</c> の値 (Slang)。その言語に無い書き方なら <see langword="null"/>。</summary>
+    /// <summary>条件式の <c>__has_feature(名前)</c> と <c>__has_extension(名前)</c> の値 (Slang・DXC)。その言語に無い書き方なら <see langword="null"/>。</summary>
     /// <param name="feature">機能の名前。</param>
     /// <returns>
     /// 機能があれば <see langword="true"/>、無ければ <see langword="false"/>。既定は <see langword="null"/> (読まない)。

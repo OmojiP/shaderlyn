@@ -413,10 +413,10 @@ internal sealed partial class MacroExpander(
         return literal.WithConstantChoices(token.Text, [.. values]);
     }
 
-    /// <summary>条件式の <c>defined</c> と <c>__has_feature</c> を読む。被演算子の名前は展開しない。</summary>
+    /// <summary>条件式の <c>defined</c> と <c>__has_feature</c> (<c>__has_extension</c>) を読む。被演算子の名前は展開しない。</summary>
     private bool TryReadConditionOperator(ShaderSyntaxToken token, int floor, ImmutableArray<ShaderSyntaxToken>.Builder output)
     {
-        if (token.Text == "__has_feature"
+        if (token.Text is "__has_feature" or "__has_extension"
             && _options.Language is { } language
             && PeekAhead(floor, 4) is [_, { Kind: ShaderSyntaxKind.OpenParenToken }, { Kind: ShaderSyntaxKind.IdentifierToken } feature, { Kind: ShaderSyntaxKind.CloseParenToken }]
             && language.HasFeature(feature.Text) is { } present)

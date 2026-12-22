@@ -456,7 +456,8 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                (p.ModifierTokens.Any(m => m.Text == "groupshared") ? "groupshared " : string.Empty)
                + p.Type.OverloadShape
                + string.Concat(p.ArrayRankTokens.Select(t => t.Text))
-               + string.Concat(p.Type.ArrayRanks.Select(t => t.Text))));
+               + string.Concat(p.Type.ArrayRanks.Select(t => t.Text))))
+           + (function.IsConstMethod ? " const" : string.Empty);
 
     /// <summary>同じ名前の宣言をつき合わせて報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>

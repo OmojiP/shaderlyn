@@ -493,6 +493,9 @@ public sealed class ParameterSyntax(
     /// <summary>配列の次元の数。配列でなければ 0。</summary>
     public int ArrayDimensions => ShaderSyntaxFacts.CountArrayDimensions(AllArrayRanks);
 
+    /// <summary>可変長テンプレートの仮引数のパック (HLSL 202x の <c>Rest... Others</c>) か。0 個以上の実引数を受け取る。</summary>
+    internal bool IsPack { get; init; }
+
     /// <summary>配列の要素の総数を求める。</summary>
     /// <param name="length">要素の総数。</param>
     /// <returns>数として書かれていた場合は <see langword="true"/>。</returns>
@@ -590,6 +593,9 @@ public sealed class FunctionDeclarationSyntax(
     /// </summary>
     /// <remarks>構文木にはせず、トークンのまま持つ (子のトークンには入れない)。HLSL・GLSL の木では常に空である。</remarks>
     public ImmutableArray<ShaderSyntaxToken> GenericParameterTokens { get; init; } = [];
+
+    /// <summary>仮引数の後ろに const を書いたメソッド (HLSL 202x の <c>int get() const</c>) か。const の有無だけが違うメソッドは別の多重定義である。</summary>
+    internal bool IsConstMethod { get; init; }
 
     /// <summary>ジェネリックの仮引数の並びのうち、可変長の型の名前 (<c>each T</c> の <c>T</c>)。</summary>
     public IEnumerable<string> GenericPackNames

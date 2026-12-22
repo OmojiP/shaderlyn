@@ -246,7 +246,7 @@ function hlslConfigFor(compiler, commandLine, path) {
   const version = words.find((w, i) => /^[-/]HV$/.test(words[i - 1] ?? ""));
   const hlsl = [
     ...(compiler === "fxc" ? ["  compiler: fxc"] : []),
-    ...(compiler !== "fxc" && ["2016", "2017", "2018", "2021"].includes(version) ? [`  version: ${version}`] : []),
+    ...(compiler !== "fxc" && ["2016", "2017", "2018", "2021", "202x"].includes(version) ? [`  version: ${version}`] : []),
     ...(words.some(w => /^[-/]enable-16bit-types$/.test(w)) ? ["  enable-16bit-types: true"] : []),
     // DXC の組み込みのヘッダ (shaderlyn --dxc-generate で書き出したフォルダー)。
     ...(compiler !== "fxc" && process.env.SHADERLYN_HLSL_GENERATED ? [`  generated: "${resolve(process.env.SHADERLYN_HLSL_GENERATED).replaceAll("\\", "/")}"`] : []),

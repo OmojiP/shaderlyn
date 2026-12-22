@@ -404,7 +404,7 @@ internal static partial class EnvironmentReport
             ? "  言語のバージョン: (FXC には無い)"
             : versionFromEngine
                 ? "  言語のバージョン: Unreal Engine の設定に従う (下記)"
-                : $"  言語のバージョン: {configuration.HlslVersion ?? defaultVersion}{(configuration.HlslVersion is null ? " (既定)" : string.Empty)}");
+                : $"  言語のバージョン: {(configuration.HlslVersion == 2029 ? "202x" : (configuration.HlslVersion ?? defaultVersion).ToString(System.Globalization.CultureInfo.InvariantCulture))}{(configuration.HlslVersion is null ? " (既定)" : string.Empty)}");
         Line(builder, $"  16 ビットの型 (enable-16bit-types): {(configuration.HlslEnable16BitTypes == true ? "使う (__HLSL_ENABLE_16_BIT=1)" : "使わない")}");
         WriteSymbols(builder, configuration);
 

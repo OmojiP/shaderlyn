@@ -81,6 +81,16 @@ public sealed record HlslLanguageOptions : ShaderLanguageOptions
     /// </remarks>
     public override bool ExpandsMacroArgumentsBeforeSplitting
         => !Dialects.IsDefaultOrEmpty && Dialects.All(d => d.Compiler == HlslCompiler.Fxc);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// DXC だけでコンパイルする場合に読む (FXC は <c>__has_feature</c> を知らない)。
+    /// 可変長テンプレート (<c>cxx_variadic_templates</c>) は HLSL 202x にだけある。ほかの機能は無いものとする。
+    /// </remarks>
+    public override bool? HasFeature(string feature)
+        => Dialects.IsDefaultOrEmpty || Dialects.Any(d => d.Compiler == HlslCompiler.Fxc)
+            ? null
+            : feature == "cxx_variadic_templates" && Dialects.Any(d => d.LanguageVersion >= HlslLanguageVersion.Hlsl202x);
 }
 
 /// <summary>プリプロセッサの設定と構文木から、HLSL の言語の設定を読み書きする。</summary>

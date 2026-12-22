@@ -25,7 +25,8 @@ public static class CallCompatibility
     public static bool IsVariadic(ParameterSyntax parameter)
     {
         ArgumentNullException.ThrowIfNull(parameter);
-        return parameter.ModifierTokens.Any(m => m.Text is "expand" or "each")
+        return parameter.IsPack
+               || parameter.ModifierTokens.Any(m => m.Text is "expand" or "each")
                || (parameter.Parent is FunctionDeclarationSyntax function && function.GenericPackNames.Contains(parameter.Type.Name, StringComparer.Ordinal));
     }
 

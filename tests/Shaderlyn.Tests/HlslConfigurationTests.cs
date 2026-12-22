@@ -53,6 +53,8 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.True(configuration.HlslEnable16BitTypes);
         Assert.Null(configuration.UnrealPermutations);
         Assert.True(ParseWithoutProblems("unreal:\n  permutations: true\n").UnrealPermutations);
+        Assert.Equal(2029, ParseWithoutProblems("hlsl:\n  version: 202x\n").HlslVersion);
+        Assert.Equal("lib_6_x", Assert.Single(ParseWithoutProblems("units:\n  - files: a.hlsl\n    target: lib_6_x\n").Units).Target);
         Assert.Equal(["QUALITY", "USE_FOG"], configuration.Symbols.Select(s => s.Name));
         Assert.Equal([0, 1, 2], configuration.Symbols[0].Values.ToArray());
         Assert.True(configuration.Symbols[1].Values.IsEmpty);
@@ -70,8 +72,8 @@ public sealed class HlslConfigurationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("hlsl:\n  version: 2020\n", "2016 / 2017 / 2018 / 2021")]
-    [InlineData("hlsl:\n  version: 2015\n", "2016 / 2017 / 2018 / 2021")]
+    [InlineData("hlsl:\n  version: 2020\n", "2016 / 2017 / 2018 / 2021 / 202x")]
+    [InlineData("hlsl:\n  version: 2015\n", "2016 / 2017 / 2018 / 2021 / 202x")]
     [InlineData("hlsl:\n  compiler: clang\n", "dxc か fxc")]
     [InlineData("symbols:\n  - name: Q\n    values: [0]\n", "2 つ以上")]
     [InlineData("symbols:\n  - name: Q\n    values: [a, b]\n", "整数")]

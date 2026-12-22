@@ -17,6 +17,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HLSL: シェーダーモデル 6.9・6.10 の書き方に対応する。`reordercoherent`、`__builtin_LinAlgMatrix [[__LinAlgMatrix_Attributes(…)]]` の型と `dx::__builtin_LinAlg_*`、
   `MaybeReorderThread`、オパシティマイクロマップとクラスターのジオメトリの定数 (`RAY_FLAG_FORCE_OMM_2_STATE`・`CLUSTER_ID_INVALID` など)、`REORDER_SCOPE`
 - HLSL: `units:` の `target` に、リンクするまでシェーダーモデルを決めないライブラリ `lib_6_x` を書ける
+- HLSL: `hlsl: version: 202x` (DXC 1.10 の確定前の次のバージョン) に対応する。可変長テンプレート (`typename... T`・`args...`・`sizeof...`)、const のメソッド、`mutable`、
+  条件式の `__has_feature` / `__has_extension` を読み、`__HLSL_VERSION` を 2029 として定義する
 
 ### 修正
 
