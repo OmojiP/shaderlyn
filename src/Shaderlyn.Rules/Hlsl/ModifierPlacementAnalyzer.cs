@@ -1,0 +1,334 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Hlsl.Syntax;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
+
+namespace Shaderlyn.Rules;
+
+/// <summary>宣言の場所や型に使用できない修飾子と、一緒に使用できない修飾子の組を報告する (HL0358)。</summary>
+/// <remarks>
+/// 表は DXC 1.10 と FXC 10.1 の実測に基づく。木をコンパイルするコンパイラのどれかが誤りにするものを報告し、片方だけが誤りにするものはそのコンパイラを添える。
+/// 型による判定は、型を数値型か既知のオブジェクト型として特定できる場合だけ行う。
+/// </remarks>
+internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
+{
+    /// <summary>誤りにするコンパイラ。</summary>
+    [Flags]
+    private enum Compilers
+    {
+        /// <summary>どれも誤りにしない。</summary>
+        None = 0,
+
+        /// <summary>DXC。</summary>
+        Dxc = 1,
+
+        /// <summary>FXC。</summary>
+        Fxc = 2,
+
+        /// <summary>DXC と FXC。</summary>
+        Both = Dxc | Fxc,
+    }
+
+    /// <summary>宣言の場所。</summary>
+    private enum Place
+    {
+        /// <summary>グローバル変数。</summary>
+        Global,
+
+        /// <summary>cbuffer の中の変数。</summary>
+        ConstantBuffer,
+
+        /// <summary>typedef。</summary>
+        Typedef,
+
+        /// <summary>関数。</summary>
+        Function,
+
+        /// <summary>構造体の中の関数。</summary>
+        Method,
+
+        /// <summary>仮引数。</summary>
+        Parameter,
+
+        /// <summary>構造体のフィールド。</summary>
+        Field,
+
+        /// <summary>局所変数。</summary>
+        Local,
+    }
+
+    private const string Interpolation = "nointerpolation linear centroid noperspective sample center";
+    private const string Geometry = "point line triangle lineadj triangleadj";
+    private const string Usage = "in out inout";
+
+    /// <summary>場所ごとの、使用できない修飾子と誤りにするコンパイラ。</summary>
+    private static readonly FrozenDictionary<(Place, string), Compilers> Placement = BuildPlacement();
+
+    /// <summary>一緒に使用できない修飾子の組と、その組を誤りにする場所とコンパイラ。</summary>
+    private static readonly ImmutableArray<(string First, string Second, Place[] Places, Compilers Compilers)> Conflicts = BuildConflicts();
+
+    /// <summary>UAV でない、globallycoherent を付けられないオブジェクトの型。</summary>
+    private static readonly FrozenSet<string> ReadOnlyResources = new[]
+    {
+        "Buffer", "ByteAddressBuffer", "StructuredBuffer", "Texture1D", "Texture1DArray", "Texture2D", "Texture2DArray",
+        "Texture2DMS", "Texture2DMSArray", "Texture3D", "TextureCube", "TextureCubeArray",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <inheritdoc/>
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.ModifierNotAllowed];
+
+    /// <inheritdoc/>
+    protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
+    {
+        ReportedLocations reported = new(compilation);
+
+        foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
+        {
+            if (program.Tree.Language is not HlslLanguageOptions language || !compilation.IsReportable(node)
+                || Describe(node) is not { } declaration)
+            {
+                continue;
+            }
+
+            Compilers compilers = language.Dialects.IsDefaultOrEmpty
+                ? Compilers.Dxc
+                : language.Dialects.Aggregate(Compilers.None, (all, d) => all | (d.Compiler == HlslCompiler.Fxc ? Compilers.Fxc : Compilers.Dxc));
+
+            foreach ((ShaderSyntaxToken token, string message) in Check(compilation, declaration.Place, declaration.Modifiers, declaration.TypeName, compilers))
+            {
+                if (token.GetLocation() is { } location && !reported.Contains(location))
+                {
+                    reported.Add(location);
+                    context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ModifierNotAllowed, location, message));
+                }
+            }
+        }
+    }
+
+    /// <summary>宣言の場所・修飾子・型の名前を取り出す。</summary>
+    /// <param name="node">ノード。</param>
+    /// <returns>宣言の中身。修飾子を持つ宣言でない場合は <see langword="null"/>。</returns>
+    private static (Place Place, ImmutableArray<ShaderSyntaxToken> Modifiers, string? TypeName)? Describe(ShaderSyntaxNode node)
+    {
+        switch (node)
+        {
+            case VariableDeclarationSyntax variable:
+            {
+                Place place = variable.Parent switch
+                {
+                    StructDeclarationSyntax => Place.Field,
+                    ConstantBufferDeclarationSyntax => Place.ConstantBuffer,
+                    CompilationUnitSyntax => Place.Global,
+                    _ when variable.Ancestors().Any(a => a is FunctionDeclarationSyntax) => Place.Local,
+                    _ => Place.Global,
+                };
+
+                return variable.Parent is CompilationUnitSyntax or StructDeclarationSyntax or ConstantBufferDeclarationSyntax || place == Place.Local
+                    ? (place, [.. variable.ModifierTokens.Concat(variable.Type.ModifierTokens).Where(t => !IsStaticConstMember(place, variable, t))], variable.Type.Name)
+                    : null;
+            }
+
+            case FunctionDeclarationSyntax function:
+                return (function.Parent is StructDeclarationSyntax ? Place.Method : Place.Function,
+                    [.. function.ModifierTokens, .. function.ReturnType.ModifierTokens], function.ReturnType.Name);
+            case ParameterSyntax parameter:
+                return (Place.Parameter, [.. parameter.ModifierTokens, .. parameter.Type.ModifierTokens], parameter.Type.Name);
+            case TypedefDeclarationSyntax typedef:
+            {
+                ImmutableArray<ShaderSyntaxToken> modifiers = [.. typedef.Tokens.TakeWhile(t => HlslKeywords.DeclarationModifiers.Contains(t.Text))];
+                return (Place.Typedef, modifiers, typedef.Tokens.Length > modifiers.Length ? typedef.Tokens[modifiers.Length].Text : null);
+            }
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>構造体の静的なメンバーの const か。静的なメンバー (static const float k = 1;) には const を付けられる。</summary>
+    private static bool IsStaticConstMember(Place place, VariableDeclarationSyntax variable, ShaderSyntaxToken token)
+        => place == Place.Field && token.Text == "const" && variable.ModifierTokens.Concat(variable.Type.ModifierTokens).Any(t => t.Text == "static");
+
+    /// <summary>1 つの宣言の修飾子を検査する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="place">宣言の場所。</param>
+    /// <param name="modifiers">修飾子。</param>
+    /// <param name="typeName">型の名前。特定できない場合は <see langword="null"/>。</param>
+    /// <param name="compilers">木をコンパイルするコンパイラ。</param>
+    /// <returns>報告する修飾子と文。</returns>
+    private static IEnumerable<(ShaderSyntaxToken Token, string Message)> Check(
+        ShaderCompilation compilation,
+        Place place,
+        ImmutableArray<ShaderSyntaxToken> modifiers,
+        string? typeName,
+        Compilers compilers)
+    {
+        foreach (ShaderSyntaxToken modifier in modifiers)
+        {
+            if (Placement.TryGetValue((place, modifier.Text), out Compilers rejecting) && (rejecting & compilers) != 0)
+            {
+                yield return (modifier, $"'{modifier.Text}' は{NameOf(place)}には使用できません。{By(rejecting, compilers)}");
+            }
+            else if (TypeProblem(compilation, place, modifier.Text, typeName) is { } problem && (problem.Compilers & compilers) != 0)
+            {
+                yield return (modifier, problem.Message + By(problem.Compilers, compilers));
+            }
+        }
+
+        foreach ((string first, string second, Place[] places, Compilers rejecting) in Conflicts)
+        {
+            if ((rejecting & compilers) != 0 && places.Contains(place)
+                && modifiers.FirstOrDefault(m => m.Text == first) is { } one
+                && modifiers.FirstOrDefault(m => m.Text == second) is { } other)
+            {
+                yield return (one.Span.Start > other.Span.Start ? one : other, $"'{first}' と '{second}' は{NameOf(place)}に一緒に使用できません。{By(rejecting, compilers)}");
+            }
+        }
+    }
+
+    /// <summary>型によって使用できない修飾子を判定する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="place">宣言の場所。</param>
+    /// <param name="modifier">修飾子。</param>
+    /// <param name="typeName">型の名前。</param>
+    /// <returns>文と誤りにするコンパイラ。問題が無いか、型を特定できない場合は <see langword="null"/>。</returns>
+    private static (string Message, Compilers Compilers)? TypeProblem(ShaderCompilation compilation, Place place, string modifier, string? typeName)
+    {
+        if (typeName is null)
+        {
+            return null;
+        }
+
+        bool numeric = compilation.TypeSystem.TryDescribeNumeric(typeName, out ShaderNumericShape shape);
+
+        return modifier switch
+        {
+            "row_major" or "column_major" when numeric && shape.Kind != ShaderNumericKind.Matrix
+                => ($"'{modifier}' は行列の型にだけ使用できます。", Compilers.Both),
+            "snorm" or "unorm" when numeric && shape.BaseName is not ("half" or "float" or "double" or "min16float" or "min10float" or "float16_t" or "float32_t" or "float64_t")
+                => ($"'{modifier}' は浮動小数の型にだけ使用できます。", Compilers.Both),
+            "globallycoherent" or "reordercoherent" when (numeric || ReadOnlyResources.Contains(typeName)) && place is not (Place.Field or Place.Typedef)
+                => ($"'{modifier}' は書き込みのできるバッファーとテクスチャ (RWBuffer など) にだけ使用できます。",
+                    modifier == "globallycoherent" && place is Place.Global or Place.ConstantBuffer ? Compilers.Both : Compilers.Dxc),
+            _ => null,
+        };
+    }
+
+    /// <summary>片方のコンパイラだけが誤りにする場合に、そのコンパイラを添える文。</summary>
+    private static string By(Compilers rejecting, Compilers compilers)
+        => (rejecting & compilers) == Compilers.Both || compilers != Compilers.Both
+            ? string.Empty
+            : rejecting.HasFlag(Compilers.Dxc) ? " (DXC)" : " (FXC)";
+
+    private static string NameOf(Place place) => place switch
+    {
+        Place.Global => "グローバル変数",
+        Place.ConstantBuffer => "cbuffer の変数",
+        Place.Typedef => "typedef",
+        Place.Function => "関数",
+        Place.Method => "メソッド",
+        Place.Parameter => "仮引数",
+        Place.Field => "構造体のフィールド",
+        _ => "局所変数",
+    };
+
+    /// <summary>場所ごとの表を作る。</summary>
+    private static FrozenDictionary<(Place, string), Compilers> BuildPlacement()
+    {
+        Dictionary<(Place, string), Compilers> table = [];
+
+        void Add(Compilers compilers, string words, params Place[] places)
+        {
+            foreach (Place place in places)
+            {
+                foreach (string word in words.Split(' '))
+                {
+                    table[(place, word)] = compilers;
+                }
+            }
+        }
+
+        // 仮引数の外の in / out / inout とジオメトリの種類は、どちらのコンパイラも誤りにする (FXC は構文の誤り)。
+        Add(Compilers.Both, $"{Usage} {Geometry}", Place.Global, Place.ConstantBuffer, Place.Typedef, Place.Function, Place.Method, Place.Field, Place.Local);
+
+        Add(Compilers.Both, "volatile export inline", Place.Global, Place.ConstantBuffer);
+        Add(Compilers.Dxc, Interpolation, Place.Global, Place.ConstantBuffer);
+
+        Add(Compilers.Both, "static extern uniform groupshared shared nointerpolation linear centroid noperspective export inline", Place.Typedef);
+        Add(Compilers.Dxc, "volatile sample center", Place.Typedef);
+
+        Add(Compilers.Both, "extern uniform", Place.Function, Place.Method);
+        Add(Compilers.Dxc, "volatile groupshared", Place.Function);
+        Add(Compilers.Dxc, $"volatile groupshared shared export {Interpolation}", Place.Method);
+
+        Add(Compilers.Both, "static extern shared export inline", Place.Parameter);
+        Add(Compilers.Dxc, "volatile", Place.Parameter);
+        Add(Compilers.Fxc, "groupshared", Place.Parameter);
+
+        Add(Compilers.Both, "extern uniform volatile const groupshared shared export inline", Place.Field);
+
+        Add(Compilers.Both, "extern uniform groupshared shared export inline", Place.Local);
+        Add(Compilers.Dxc, $"volatile {Interpolation}", Place.Local);
+
+        return table.ToFrozenDictionary();
+    }
+
+    /// <summary>一緒に使用できない修飾子の組を作る。</summary>
+    private static ImmutableArray<(string, string, Place[], Compilers)> BuildConflicts()
+    {
+        Place[] interpolated = [Place.Field, Place.Parameter, Place.Function];
+        ImmutableArray<(string, string, Place[], Compilers)>.Builder conflicts = ImmutableArray.CreateBuilder<(string, string, Place[], Compilers)>();
+
+        conflicts.Add(("static", "extern", [Place.Global, Place.ConstantBuffer], Compilers.Both));
+        conflicts.Add(("snorm", "unorm", [Place.Global, Place.ConstantBuffer, Place.Typedef, Place.Function, Place.Method, Place.Parameter, Place.Field, Place.Local], Compilers.Both));
+        conflicts.Add(("static", "uniform", [Place.Global, Place.ConstantBuffer], Compilers.Both));
+        conflicts.Add(("extern", "groupshared", [Place.Global, Place.ConstantBuffer], Compilers.Both));
+        conflicts.Add(("static", "shared", [Place.Global, Place.ConstantBuffer], Compilers.Dxc));
+
+        foreach (string other in new[] { "linear", "noperspective", "centroid" })
+        {
+            conflicts.Add(("nointerpolation", other, interpolated, Compilers.Both));
+        }
+
+        conflicts.Add(("nointerpolation", "sample", interpolated, Compilers.Dxc));
+
+        foreach ((string first, string second) in new[] { ("point", "line"), ("point", "triangle"), ("line", "triangle") })
+        {
+            conflicts.Add((first, second, [Place.Parameter], Compilers.Both));
+        }
+
+        foreach (string geometry in new[] { "point", "line", "triangle" })
+        {
+            foreach (string interpolation in new[] { "nointerpolation", "linear", "centroid", "noperspective", "sample" })
+            {
+                conflicts.Add((interpolation, geometry, [Place.Parameter], Compilers.Dxc));
+            }
+
+            conflicts.Add(("uniform", geometry, [Place.Parameter], Compilers.Dxc));
+        }
+
+        conflicts.Add(("uniform", "out", [Place.Parameter], Compilers.Both));
+        conflicts.Add(("uniform", "inout", [Place.Parameter], Compilers.Both));
+
+        foreach (string interpolation in new[] { "nointerpolation", "linear", "centroid", "noperspective", "sample" })
+        {
+            conflicts.Add(("uniform", interpolation, [Place.Parameter], Compilers.Dxc));
+        }
+
+        conflicts.Add(("in", "inout", [Place.Parameter], Compilers.Both));
+        conflicts.Add(("out", "inout", [Place.Parameter], Compilers.Both));
+
+        foreach (string usage in new[] { "in", "out", "inout" })
+        {
+            conflicts.Add(("groupshared", usage, [Place.Parameter], Compilers.Dxc));
+        }
+
+        return conflicts.ToImmutable();
+    }
+}

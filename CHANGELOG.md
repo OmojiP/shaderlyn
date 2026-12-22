@@ -19,6 +19,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HLSL: `units:` の `target` に、リンクするまでシェーダーモデルを決めないライブラリ `lib_6_x` を書ける
 - HLSL: `hlsl: version: 202x` (DXC 1.10 の確定前の次のバージョン) に対応する。可変長テンプレート (`typename... T`・`args...`・`sizeof...`)、const のメソッド、`mutable`、
   条件式の `__has_feature` / `__has_extension` を読み、`__HLSL_VERSION` を 2029 として定義する
+- HL0357: 演算子を使用できない型の値に使用した式。浮動小数のビット演算、bool の変数への算術の複合代入と増減、`double` の `%`、
+  最小精度の符号付き整数 (`min16int`・`min12int`) の `/`・`%` を報告する (FXC の X3082・X3020・X3684・X3706 と、DXC の同じ内容の誤り。[HL0357](docs/rules/HL0357.md))
+- HL0358: 宣言の場所や型に使用できない修飾子と、一緒に使用できない修飾子の組 (局所変数の `groupshared`、構造体のフィールドの `const`、仮引数の外の `in`・`out`、
+  行列でない型の `row_major`、`nointerpolation` と `linear` など)。DXC と FXC で決まりが違うものは、コンパイルするコンパイラのどれかが誤りにする場合に報告する ([HL0358](docs/rules/HL0358.md))
 
 ### 修正
 

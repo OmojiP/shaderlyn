@@ -128,6 +128,30 @@ internal static class HlslRuleDescriptors
             + "FXC は X4532、DXC は「Opcode ... not valid in shader model」でコンパイルの誤りにします。SampleLevel や tex2Dlod で LOD を指定してください。",
         helpLinkUri: DocumentationLinks.For("HL0356"));
 
+    /// <summary>演算子を、その演算子を使用できない型の値に使用している。</summary>
+    public static DiagnosticDescriptor OperandTypeNotAvailable { get; } = new(
+        id: "HL0357",
+        title: "演算子を使用できない型の値に使用しています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ビット演算 (&・|・^・~・<<・>>) は浮動小数の値に、算術の複合代入と増減は bool の変数に、% は double の値に、"
+            + "/ と % は最小精度の符号付き整数 (min16int・min12int) どうしに使用できません。"
+            + "FXC は X3082・X3020・X3684・X3706、DXC は同じ内容の誤りでコンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("HL0357"));
+
+    /// <summary>宣言の場所や型に使用できない修飾子か、一緒に使用できない修飾子の組を付けている。</summary>
+    public static DiagnosticDescriptor ModifierNotAllowed { get; } = new(
+        id: "HL0358",
+        title: "その宣言には使用できない修飾子です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "修飾子には、付けられる宣言の場所 (グローバル変数・局所変数・構造体のフィールド・関数・仮引数・typedef) と型が決まっています。"
+            + "たとえば groupshared と uniform は局所変数に、in と out は仮引数の外に、row_major は行列でない型に使用できません。"
+            + "nointerpolation と linear のように、一緒に使用できない組もあります。FXC と DXC はコンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("HL0358"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

@@ -169,6 +169,8 @@ public static class BuiltInAnalyzers
         new VectorLogicalOperatorAnalyzer(),
         new AttributeAtVertexAnalyzer(),
         new StageRestrictedFeatureAnalyzer(),
+        new OperandTypeAnalyzer(),
+        new ModifierPlacementAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
         new SymbolNameDeclarationAnalyzer(),
