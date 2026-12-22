@@ -336,6 +336,21 @@ public sealed class DxcConformanceTests(ITestOutputHelper output)
             d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning);
     }
 
+    /// <summary>大きさを書いた浮動小数の接尾辞と、重ねて書いた const のメソッド (DXC 1.10 の HLSL 202x が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_大きさを書いた浮動小数の接尾辞と重ねたconst()
+    {
+        const string code = """
+            float f32() { return 1.0f32; }
+            struct S { int x; int dup() const const { return x; } };
+            float4 main() : SV_Target { S s = (S)0; return f32() + s.dup(); }
+            """;
+
+        Assert.DoesNotContain(
+            Analyze(code, "ps_6_0", "main", Hlsl.Parsing.HlslLanguageVersion.Hlsl202x),
+            d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning);
+    }
+
     /// <summary>HLSL 2021 では、DXC と同じく可変長テンプレートを機能として報告しない (#error に到達しない)。</summary>
     [Fact]
     public void HLSL_2021では可変長テンプレートの機能が無い()
@@ -356,12 +371,67 @@ public sealed class DxcConformanceTests(ITestOutputHelper output)
     public void HLSL_202xの__HLSL_VERSIONは2029()
         => Assert.Equal("2029", HlslShaderTarget.CreateCommonDxcMacros(Hlsl.Parsing.HlslLanguageVersion.Hlsl202x)["__HLSL_VERSION"]);
 
+    /// <summary>effect の構文の注釈と状態のブロック、並べた文字列のリテラル (DXC 1.10 が警告を出して受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_effectの構文の注釈と並べた文字列()
+    {
+        const string code = """
+            Texture2D tex : register(t1) < int foo = 1; > { Filter = MIN_MAG_MIP_LINEAR; }, texa[3] < string Name = "texa"; int ArraySize = 3; >;
+            SamplerState samLinear : register(s7) < bool foo = 1 > 2; >;
+            static const string s = "my string " "with ";
+            float4 main(float2 uv : UV) : SV_Target { return tex.Sample(samLinear, uv) + texa[0].Sample(samLinear, uv); }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>範囲外の添字は、DXC では届かない関数の中でも誤り、HLSL 2016 では警告、FXC ではエントリポイントから届く関数の中だけで誤りにする。</summary>
+    [Fact]
+    public void 範囲外の添字はコンパイラと言語のバージョンで扱いが変わる()
+    {
+        const string dead = """
+            void dead() { int array[2]; array[2] = 0; }
+            float4 main() : SV_Target { return 0; }
+            """;
+        const string live = """
+            float4 main() : SV_Target { int a[2]; a[2] = 0; return a[1]; }
+            """;
+
+        Assert.Contains(Analyze(dead, "ps_6_0", "main"), d => d.Id == "CF0510" && d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(Analyze(dead, "ps_6_0", "main", Hlsl.Parsing.HlslLanguageVersion.Hlsl2016), d => d.Id == "CF0510" && d.Severity == DiagnosticSeverity.Warning);
+        Assert.DoesNotContain(Analyze(dead, "ps_5_0", "main", fxc: true), d => d.Id == "CF0510");
+        Assert.Contains(Analyze(live, "ps_5_0", "main", fxc: true), d => d.Id == "CF0510" && d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>値を返さない経路は、DXC ではどの関数でも、FXC ではエントリポイントから届く関数の中だけで報告する。</summary>
+    [Fact]
+    public void FXCではエントリポイントから届く関数の値を返さない経路だけを報告する()
+    {
+        const string dead = """
+            float3 e(float x) { if (x > 0) return 1; }
+            float4 main() : SV_Target { return 0; }
+            """;
+        const string live = """
+            float3 e(float x) { if (x > 0) return 1; }
+            float4 main(float x : X) : SV_Target { return float4(e(x), 1); }
+            """;
+
+        Assert.Contains(Analyze(dead, "ps_6_0", "main"), d => d.Id == "CF0501");
+        Assert.DoesNotContain(Analyze(dead, "ps_5_0", "main", fxc: true), d => d.Id == "CF0501");
+        Assert.Contains(Analyze(live, "ps_5_0", "main", fxc: true), d => d.Id == "CF0501" && d.Severity == DiagnosticSeverity.Error);
+    }
+
     /// <summary>エラーと警告が無いことを確かめる。</summary>
     private void AssertNoProblems(string code, string target, string? entry)
         => Assert.DoesNotContain(Analyze(code, target, entry), d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning);
 
     /// <summary>汎用の HLSL 環境で、ファイル全体を 1 つの単位として解析する。</summary>
-    private ImmutableArray<Diagnostic> Analyze(string code, string target, string? entry, Hlsl.Parsing.HlslLanguageVersion version = Hlsl.Parsing.HlslLanguageVersion.Hlsl2021)
+    private ImmutableArray<Diagnostic> Analyze(
+        string code,
+        string target,
+        string? entry,
+        Hlsl.Parsing.HlslLanguageVersion version = Hlsl.Parsing.HlslLanguageVersion.Hlsl2021,
+        bool fxc = false)
     {
         Assert.True(HlslShaderTarget.TryParse(target, out HlslShaderTarget? parsed));
         SourceText text = SourceText.From(code, "shader.hlsl");
@@ -373,7 +443,7 @@ public sealed class DxcConformanceTests(ITestOutputHelper output)
         };
 
         ShaderCompilation compilation = ShaderCompilation.Create(
-            text, [unit], text, new HlslEnvironment(new HlslEnvironmentOptions { LanguageVersion = version }), ShaderSourceInfo.None);
+            text, [unit], text, new HlslEnvironment(new HlslEnvironmentOptions { LanguageVersion = version, Compiler = fxc ? Hlsl.Parsing.HlslCompiler.Fxc : Hlsl.Parsing.HlslCompiler.Dxc }), ShaderSourceInfo.None);
         ImmutableArray<Diagnostic> diagnostics = new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
 
         foreach (Diagnostic diagnostic in diagnostics)

@@ -61,11 +61,11 @@ public sealed class HlslErrorCoverageTests
         { "3017", "CF0410", "half4 g(float2 uv) { float3 a = uv; return a.x; }" },
         { "3018", "CF0312", "half4 g(float2 uv) { return uv.z; }" },
         { "3025", "CF0403", "void s(out float3 b) { b = 0; }\nhalf4 g() { s(float3(0,0,0)); return 0; }" },
-        { "3030", "CF0510", "half4 g() { float arr[3] = {1,2,3}; return arr[5]; }" },
+        { "3030", "CF0510", "half4 g() { float arr[3] = {1,2,3}; return arr[5]; }\n#define COVERAGE_CALL g()" },
         { "3079", "CF0411", "void v() { return 1; }" },
-        { "3080", "CF0501", "float3 e() { }" },
+        { "3080", "CF0501", "float3 e() { }\n#define COVERAGE_CALL half4(e(), 1)" },
         { "3115", "HL0211", "Texture2D _A : register(t0);\nTexture2D _B : register(t0);\nstatic const float4 u = _A.Load(int3(0,0,0)) + _B.Load(int3(0,0,0));" },
-        { "3504", "CF0510", "half4 g() { float arr[2] = {1,2}; return arr[9]; }" },
+        { "3504", "CF0510", "half4 g() { float arr[2] = {1,2}; return arr[9]; }\n#define COVERAGE_CALL g()" },
         { "3510", "CF0311", "half4 decl(float2 a);\nstatic const float u = decl(float2(0,0)).x;" },
         { "3517", "CF0310", "static const float u = notDefinedAnywhere;" },
     };
@@ -162,7 +162,7 @@ public sealed class HlslErrorCoverageTests
     }
 
     /// <summary>埋め込みコードを解析して診断を得る。</summary>
-    /// <param name="body">HLSLPROGRAM の中に置く内容。</param>
+    /// <param name="body">HLSLPROGRAM の中に置く内容。COVERAGE_CALL を定義すると、フラグメントシェーダーがその値を返す (FXC はエントリポイントから届く関数の中だけを報告する誤りがある)。</param>
     /// <returns>検出した診断。</returns>
     private static ImmutableArray<Diagnostic> Analyze(string body)
     {
@@ -172,8 +172,11 @@ public sealed class HlslErrorCoverageTests
             + "            #pragma fragment frag\n"
             + "            #include \"" + UrpCorePath + "\"\n"
             + body + "\n"
+            + "            #ifndef COVERAGE_CALL\n"
+            + "            #define COVERAGE_CALL 0\n"
+            + "            #endif\n"
             + "            float4 vert(float4 p : POSITION) : SV_POSITION { return p; }\n"
-            + "            half4 frag() : SV_Target { return 0; }\n"
+            + "            half4 frag() : SV_Target { return COVERAGE_CALL; }\n"
             + "            ENDHLSL\n        }\n    }\n}\n";
 
         SourceText text = SourceText.From(source, Path.Combine("Assets", "Coverage.shader"));

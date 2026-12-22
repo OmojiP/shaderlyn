@@ -72,6 +72,32 @@ internal sealed class HlslParser : ShaderParser
     protected override bool AcceptsArrayReturnSuffix => true;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// 大きさを書いた浮動小数の接尾辞 (DXC の 1.0f32・1.0f16・1.0f64)。字句解析は 1.0f と 32 に分けるので、続けて書いたものを 1 つのリテラルとして読む。
+    /// DXC は HLSL 2021 では警告を出して、202x では何も言わずに受け付ける。
+    /// </remarks>
+    protected override ExpressionSyntax? TryParseLanguagePrimary()
+    {
+        if (Current.Kind == ShaderSyntaxKind.NumericLiteralToken
+            && Current.Text.Length > 1
+            && Current.Text[^1] is 'f' or 'F'
+            && Peek(1) is { Kind: ShaderSyntaxKind.NumericLiteralToken, Text: "16" or "32" or "64" } size
+            && ReferenceEquals(size.Source, Current.Source)
+            && size.Span.Start == Current.Span.End)
+        {
+            ShaderSyntaxToken literal = Advance();
+            _ = Advance();
+            return new LiteralExpressionSyntax(literal);
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>DXC は警告を出して読み飛ばし、FXC は受け付ける。</remarks>
+    protected override bool AcceptsEffectAnnotations => true;
+
+    /// <inheritdoc/>
     /// <remarks>型の名前の前の <c>struct</c> / <c>class</c> (<c>struct B b;</c>) と、テンプレートの依存する型の <c>typename</c> (<c>typename T::Type f()</c>) も、型の前の修飾子として読む。</remarks>
     protected override bool IsTypePrefixModifier(string text) => text is "struct" or "class" or "typename" || HlslKeywords.TypePrefixModifiers.Contains(text);
 

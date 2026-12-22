@@ -9,7 +9,8 @@
 // RUN 行の無いファイルは、SHADERLYN_HLSL_ARGS (空白で区切る。-T lib_6_6 など) の引数で掛ける。それも無ければ記録しない。
 // FXC は、RUN 行の -T・-E・-D・-I だけを /T・/E・/D・/I にして渡す。シェーダーモデル 6 以上のターゲットは FXC がコンパイルできないので記録しない。
 // FXC の結果の注記 (fxc-error {{…}} など) を持つ DXC の試験は、DXC の VerifierHelper.py と同じ手順で掛ける (directive は FXC_VERIFY)。
-// 末尾に空の cs_5_1 のエントリポイントを加えて掛け (:FXC_VERIFY_ARGUMENTS: があればその引数で掛ける)、最初の誤りの文かブロックをコメントにして掛け直す。
+// 末尾に空の cs_5_1 のエントリポイントを加えて掛け (:FXC_VERIFY_ARGUMENTS: があればその引数、RUN 行にステージを持つターゲットがあればそのエントリポイントで掛ける)、
+// 最初の誤りの文かブロックをコメントにして掛け直す。
 // これを誤りが出なくなるまで繰り返し、出た誤りと警告をすべて記録する。FXC は最初の誤りで止まることが多いので、行ごとの誤りを集めるための手順。
 
 import { spawn } from "node:child_process";
@@ -307,16 +308,46 @@ function commentStatementOrBlock(lines, start) {
 /** FXC の注記を持つ試験を、VerifierHelper.py と同じ手順で FXC に掛ける。 */
 async function verifyWithFxc(fxc, path, scratch) {
   const text = readFileSync(path, "utf8");
-  const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
   const custom = text.match(/^\s*\/\/\s*:FXC_VERIFY_ARGUMENTS:\s+(.*)$/m)?.[1]?.trim();
-  const args = custom ? split(custom) : ["/E", "_test_main", "/T", "cs_5_1"];
+  if (custom) {
+    return verifyOnce(fxc, path, scratch, text, split(custom), false);
+  }
+
+  // 試験の RUN 行にステージを持つターゲットがあれば、そのエントリポイントをシェーダーモデル 5.1 で掛ける (エントリポイントから届く所の誤りも出る)。
+  // そのエントリポイントで掛けられなければ、VerifierHelper.py と同じく空のエントリポイントを加えて掛ける。
+  const staged = allRunArguments(text, path).map(args => ({ target: targetOf(args), entry: entryOf(args) ?? "main" }))
+    .find(run => /^(vs|ps|gs|hs|ds|cs)_/.test(run.target ?? ""));
+  if (staged) {
+    const result = await verifyOnce(fxc, path, scratch, text, ["/E", staged.entry, "/T", `${staged.target.slice(0, 2)}_5_1`], false);
+    if (result) {
+      return result;
+    }
+  }
+  return verifyOnce(fxc, path, scratch, text, ["/E", "_test_main", "/T", "cs_5_1"], true);
+}
+
+/** VerifierHelper.py の手順で 1 回記録する。appendEntry で空のエントリポイントを加える。最初の 1 回が位置の無い誤りだけで失敗したら undefined。 */
+async function verifyOnce(fxc, path, scratch, text, args, appendEntry) {
+  const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
   const copy = join(scratch, basename(path));
   const errors = [];
   const warnings = [];
   for (let attempt = 0; attempt <= lines.length; attempt++) {
-    writeFileSync(copy, lines.join("\n") + (custom ? "" : "\n[numthreads(1,1,1)] void _test_main() {  }\n"));
-    const { stderr, stdout } = await run(fxc, copy, [...args, "/nologo", "/DVERIFY_FXC=1", "/I", dirname(path), "/Fo", "NUL"]);
+    writeFileSync(copy, lines.join("\n") + (appendEntry ? "\n[numthreads(1,1,1)] void _test_main() {  }\n" : ""));
+    const { stderr, stdout, code } = await run(fxc, copy, [...args, "/nologo", "/DVERIFY_FXC=1", "/I", dirname(path), "/Fo", "NUL"]);
     const found = parse(`${stderr}\n${stdout}`, scratch, copy);
+    // 位置の無い誤り (エントリポイントが見つからないなど) だけで失敗した場合。
+    // 最初の 1 回なら、エントリポイントを指定した記録では掛け直し、それ以外は行 0 の誤りとして残す。
+    // 途中なら、誤りの文をコメントにしたことでエントリポイントが消えたので、そこで止める。
+    if (code !== 0 && found.errors.every(e => e.line === 0 || e.file)) {
+      if (attempt === 0 && !appendEntry && args[1] !== undefined && !/:FXC_VERIFY_ARGUMENTS:/.test(text)) {
+        return undefined;
+      }
+      if (attempt === 0) {
+        errors.push(found.errors.find(e => e.line === 0) ?? { line: 0, message: `fxc が失敗しました (終了コード ${code})` });
+      }
+      break;
+    }
     // 最初の誤りの行までの誤りと警告を記録する (それより後ろは、その誤りに続いて出たものかもしれないので、コメントにしてから掛け直す)。
     const first = found.errors.filter(e => !e.file && e.line > 0).sort((a, b) => a.line - b.line)[0];
     for (const w of found.warnings.filter(w => !w.file && (!first || w.line <= first.line))) {
@@ -334,7 +365,7 @@ async function verifyWithFxc(fxc, path, scratch) {
     }
     commentStatementOrBlock(lines, first.line - 1);
   }
-  return { errors, warnings, args: custom ? args : [], directive: "FXC_VERIFY" };
+  return { errors, warnings, args: appendEntry ? [] : args, directive: "FXC_VERIFY" };
 }
 
 /** HLSL のファイルを FXC に掛け、誤りと警告を集める。シェーダーモデル 5 までのターゲットの RUN 行と、FXC の注記を持つ試験を使用する。 */

@@ -63,6 +63,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         // 別の Pass は別々にコンパイルされるので、そこで同じ番号を使っても衝突しない。
         Dictionary<(int Start, string? Kernel), Dictionary<string, List<RegisterOwner>>> registers = [];
         Dictionary<(int Start, string? Kernel), HashSet<string>> used = [];
+        FxcReachability fxc = new(compilation);
 
         // 報告できるのは利用者が書いたコードだけである。
         // 展開後の木の大半はヘッダで、そこを歩いても 1 件も見つからない。
@@ -79,7 +80,8 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
                     AnalyzeConstructor(context, compilation.GetExpressionTypeBinder(program), invocation, compilation.IsGlsl, compilation.IsSlang, reported, compilation.GetConditionMap);
                     break;
 
-                case ElementAccessExpressionSyntax access:
+                // FXC は、エントリポイントから届かない関数の中の範囲外の添字を誤りにしない (DXC は届かない関数の中でも誤りにする)。
+                case ElementAccessExpressionSyntax access when fxc.IsCompiled(program, access):
                     AnalyzeIndex(context, compilation.GetExpressionTypeBinder(program), access, reported);
                     break;
 
@@ -439,8 +441,14 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
                 && index >= length)
             {
                 reported.Add(location);
-                context.ReportDiagnostic(Diagnostic.Create(
-                    HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, (int)length, index));
+                Diagnostic diagnostic = Diagnostic.Create(
+                    HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, (int)length, index);
+
+                // DXC の HLSL 2016 は、範囲外の添字を警告にしてコンパイルする (DXC 1.10 で確かめた)。
+                context.ReportDiagnostic(binder.Program.Tree.Language is HlslLanguageOptions { Dialects: { IsDefaultOrEmpty: false } dialects }
+                                         && dialects.All(d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion == HlslLanguageVersion.Hlsl2016)
+                    ? diagnostic.WithSeverity(DiagnosticSeverity.Warning)
+                    : diagnostic);
                 return;
             }
         }

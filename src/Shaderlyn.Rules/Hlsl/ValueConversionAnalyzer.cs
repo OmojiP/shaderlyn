@@ -61,6 +61,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         ConditionMap conditions = compilation.GetConditionMap();
 
         Dictionary<AnalyzedProgram, ProgramStructs> structsByProgram = [];
+        FxcReachability fxc = new(compilation);
 
         foreach ((DeclarationSyntax declaration, AnalyzedProgram program) in compilation.EnumerateRuleDeclarations())
         {
@@ -81,7 +82,12 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            AnalyzeReturnPaths(context, compilation, program, function, reported);
+            // FXC は、エントリポイントから届かない関数の値を返さない経路を誤りにしない (DXC は誤りにする)。
+            if (fxc.IsCompiled(program, function))
+            {
+                AnalyzeReturnPaths(context, compilation, program, function, reported);
+            }
+
             AnalyzeFunction(
                 context, compilation, program, conditions, compilation.GetExpressionTypeBinder(program), function, structs, reported);
         }

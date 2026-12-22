@@ -10,7 +10,7 @@ Shader "Rules/CF0510"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             half4 use() { float arr[3] = {1,2,3}; return arr[5]; }
             float4 vert(float4 p : POSITION) : SV_POSITION { return p; }
-            half4 frag() : SV_Target { return 0; }
+            half4 frag() : SV_Target { return use(); }
             ENDHLSL
         }
     }

@@ -211,6 +211,9 @@ internal abstract class ShaderParser
     {
     }
 
+    /// <summary>変数の名前とセマンティクスの後ろの、effect の構文の注釈 (<c>&lt; string Name = "t"; &gt;</c>) を読み飛ばすか (HLSL)。</summary>
+    protected virtual bool AcceptsEffectAnnotations => false;
+
     /// <summary>仮引数の後ろの配列の次元を、戻り値の型の配列として読むか (HLSL の <c>int getA() [2]</c>)。</summary>
     protected virtual bool AcceptsArrayReturnSuffix => false;
 
@@ -776,10 +779,18 @@ internal abstract class ShaderParser
             returnType = returnType.WithArrayRanks(ParseArrayRanks());
         }
 
-        // const のメソッド (HLSL 202x の int get() const)。
-        bool isConstMethod = AcceptsTemplates && CurrentTextIs("const") && Peek(1).Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.ColonToken;
+        // const のメソッド (HLSL 202x の int get() const)。const を重ねて書いても (const const) DXC は警告にするだけである。
+        int constCount = 0;
 
-        if (isConstMethod)
+        while (AcceptsTemplates && PeekTextIs(constCount, "const"))
+        {
+            constCount++;
+        }
+
+        bool isConstMethod = constCount > 0
+                             && Peek(constCount).Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.ColonToken;
+
+        for (int i = 0; isConstMethod && i < constCount; i++)
         {
             _ = Advance();
         }
@@ -963,6 +974,30 @@ internal abstract class ShaderParser
     {
         ImmutableArray<ShaderSyntaxToken> arrayRanks = ParseArrayRanks();
         ImmutableArray<SemanticSyntax> semantics = ParseSemantics();
+
+        // effect の構文の注釈 (Texture2D t < string Name = "t"; int Size = 3; > ;)。中は宣言の並びで、> で始まる所で閉じる。
+        // 宣言の中に > を書ける (< bool foo = 1 > 2; >) ので、; までを 1 つの宣言として読み飛ばす。
+        if (AcceptsEffectAnnotations && Current.Kind == ShaderSyntaxKind.LessThanToken)
+        {
+            _ = Advance();
+
+            while (!AtEnd && Current.Kind != ShaderSyntaxKind.GreaterThanToken)
+            {
+                while (!AtEnd && Current.Kind is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.CloseBraceToken))
+                {
+                    _ = Advance();
+                }
+
+                if (Current.Kind != ShaderSyntaxKind.SemicolonToken)
+                {
+                    break;
+                }
+
+                _ = Advance();
+            }
+
+            _ = Expect(ShaderSyntaxKind.GreaterThanToken, "'>'");
+        }
 
         ShaderSyntaxToken? equals = null;
         ExpressionSyntax? initializer = null;
@@ -3021,7 +3056,19 @@ internal abstract class ShaderParser
                 return new LiteralExpressionSyntax(literal);
             }
 
+            // 並べた文字列のリテラル ("my string " "with ") は 1 つの文字列になる。2 つ目からは構文木に残さない。
             case ShaderSyntaxKind.StringLiteralToken:
+            {
+                ShaderSyntaxToken first = Advance();
+
+                while (Current.Kind == ShaderSyntaxKind.StringLiteralToken)
+                {
+                    _ = Advance();
+                }
+
+                return new LiteralExpressionSyntax(first);
+            }
+
             case ShaderSyntaxKind.CharacterLiteralToken:
                 return new LiteralExpressionSyntax(Advance());
 
