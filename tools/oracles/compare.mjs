@@ -26,8 +26,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { entryOf, targetOf, valuesOf } from "./hlsl.mjs";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { TEST_ENTRY, entryOf, targetOf, valuesOf } from "./hlsl.mjs";
 
 const args = process.argv.slice(2);
 const details = args.includes("--details");
@@ -57,9 +57,10 @@ let anyDifference = false;
 for (const oraclePath of oracles) {
   const oracle = JSON.parse(readFileSync(oraclePath, "utf8"));
   const paths = Object.keys(oracle.files);
-  const ours = analyze(paths, oracle.language, path => oracle.language === "hlsl"
-    ? hlslConfigFor(oracle.compiler, oracle.files[path].args, path)
-    : configFor(oracle.language, oracle.files[path].args, path));
+  const ours = analyze(paths, oracle.language, (path, analyzed) => oracle.language === "hlsl"
+    ? hlslConfigFor(oracle.compiler, oracle.files[path].args, analyzed)
+    : configFor(oracle.language, oracle.files[path].args, path),
+    path => appendsTestEntry(oracle, path));
 
   let falsePositives = 0;
   let misses = 0;
@@ -83,7 +84,8 @@ for (const oraclePath of oracles) {
       failing++;
       // 行が記録の仕方で決まる誤り (Godot のプリプロセッサの失敗) は、ファイルのどこかに Shaderlyn のエラーがあれば合うとする。
       row.misses = expected.filter(e => !reported.some(d => d.severity === "error" && key(d.file) === key(e.path) && (d.line === e.line || e.lines?.includes(d.line) || anyLine(e))));
-      const first = expected.find(e => key(e.path) === key(path) && !anyLine(e));
+      // 記録は見つけた順に並ぶ (FXC は前の段の誤りから出す) ので、行の最も小さいものを最初の誤りとする。
+      const first = expected.filter(e => key(e.path) === key(path) && !anyLine(e)).reduce((min, e) => (min && min.line <= e.line ? min : e), undefined);
       row.early = first ? reported.filter(d => d.severity === "error" && key(d.file) === key(path) && d.line < first.line) : [];
     }
 
@@ -122,22 +124,40 @@ if (configDirectory) {
 
 process.exit(anyDifference ? 1 : 0);
 
-/** Shaderlyn に掛け、指摘に「どのファイルを解析したときのものか」を付けて返す。 */
-function analyze(paths, language, configOf) {
+/**
+ * Shaderlyn に掛け、指摘に「どのファイルを解析したときのものか」を付けて返す。
+ * withTestEntry が真のファイルは、コンパイラに掛けたものと同じく末尾に空のエントリポイントを加えた写しを、同じフォルダーに作って解析する。
+ */
+function analyze(paths, language, configOf, withTestEntry) {
   const results = [];
   for (const path of paths) {
+    const copy = withTestEntry(path) ? join(dirname(path), `${basename(path, extname(path))}.shaderlyn-test-entry${extname(path)}`) : null;
+    if (copy) {
+      writeFileSync(copy, `${readFileSync(path, "utf8").replace(/\r?\n$/, "")}\n${TEST_ENTRY}\n`);
+    }
+    const analyzed = copy ?? path;
     // 取り込んだファイルの指摘も、解析したファイルごとに分けたいので、1 ファイルずつ渡す。
-    const config = configOf(path);
-    const run = spawnSync(cli, [...(config ? ["--config", config] : ["--no-config"]), "--environment", language, "--format", "json", "--include-trace", "none", path],
+    const config = configOf(path, analyzed);
+    const run = spawnSync(cli, [...(config ? ["--config", config] : ["--no-config"]), "--environment", language, "--format", "json", "--include-trace", "none", analyzed],
       { encoding: "utf8", maxBuffer: 1 << 30 });
+    if (copy) {
+      rmSync(copy, { force: true });
+    }
     if (!run.stdout) {
       throw new Error(`Shaderlyn が結果を返しませんでした (${path})。\n${run.stderr}`);
     }
     for (const d of JSON.parse(run.stdout).diagnostics) {
-      results.push({ analyzed: key(path), id: d.id, severity: d.severity, file: d.file, line: d.line, message: d.message });
+      const file = copy && key(d.file) === key(copy) ? path : d.file;
+      results.push({ analyzed: key(path), id: d.id, severity: d.severity, file, line: d.line, message: d.message });
     }
   }
   return results;
+}
+
+/** FXC の記録のうち、エントリポイントを指定せず、末尾に空のエントリポイントを加えて掛けたものか (hlsl.mjs の verifyWithFxc)。 */
+function appendsTestEntry(oracle, path) {
+  const file = oracle.files[path];
+  return useArgs && oracle.compiler === "fxc" && file.directive === "FXC_VERIFY" && !file.args;
 }
 
 /**
@@ -239,7 +259,8 @@ function hlslConfigFor(compiler, commandLine, path) {
     return null;
   }
 
-  const words = (commandLine ?? "").split(/\s+/).filter(w => w.length > 0);
+  // 末尾に空のエントリポイントを加えた写しは、その関数をエントリポイントにする。
+  const words = (commandLine || (compiler === "fxc" && path.includes(".shaderlyn-test-entry.") ? "/E _test_main /T cs_5_1" : "")).split(/\s+/).filter(w => w.length > 0);
   const target = targetOf(words);
   // DXC は、-E が無ければ main をエントリポイントにする。ライブラリ (lib_6_x) では -E を使用しない。
   const entry = target?.startsWith("lib") ? undefined : entryOf(words) ?? "main";

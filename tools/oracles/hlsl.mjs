@@ -326,6 +326,9 @@ async function verifyWithFxc(fxc, path, scratch) {
   return verifyOnce(fxc, path, scratch, text, ["/E", "_test_main", "/T", "cs_5_1"], true);
 }
 
+/** エントリポイントを指定しない FXC の記録で、ファイルの末尾に加える空のエントリポイント (VerifierHelper.py と同じ)。 */
+export const TEST_ENTRY = "[numthreads(1,1,1)] void _test_main() {  }";
+
 /** VerifierHelper.py の手順で 1 回記録する。appendEntry で空のエントリポイントを加える。最初の 1 回が位置の無い誤りだけで失敗したら undefined。 */
 async function verifyOnce(fxc, path, scratch, text, args, appendEntry) {
   const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
@@ -333,7 +336,7 @@ async function verifyOnce(fxc, path, scratch, text, args, appendEntry) {
   const errors = [];
   const warnings = [];
   for (let attempt = 0; attempt <= lines.length; attempt++) {
-    writeFileSync(copy, lines.join("\n") + (appendEntry ? "\n[numthreads(1,1,1)] void _test_main() {  }\n" : ""));
+    writeFileSync(copy, lines.join("\n") + (appendEntry ? `\n${TEST_ENTRY}\n` : ""));
     const { stderr, stdout, code } = await run(fxc, copy, [...args, "/nologo", "/DVERIFY_FXC=1", "/I", dirname(path), "/Fo", "NUL"]);
     const found = parse(`${stderr}\n${stdout}`, scratch, copy);
     // 位置の無い誤り (エントリポイントが見つからないなど) だけで失敗した場合。
