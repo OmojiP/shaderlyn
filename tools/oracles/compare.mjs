@@ -8,7 +8,8 @@
 // --use-args: 正解に記録したコンパイラの引数 (Slang の試験の -target・-experimental-feature・-specialize と -entry f<T>・-entry と -stage・-unscoped-enum・-D・-I) を、
 //   ファイルごとの一時の設定ファイル (slang: target / experimental-features / generic-entry-points / unscoped-enums と defines・include-paths・units の entry と stage) にして Shaderlyn に渡す。
 //   -I のパスは、試験を動かすフォルダー (ファイルの上のフォルダーのどれか) からの相対として探す。
-//   設定に当たる項目の無い引数 (-entry・-stage・-capability など) は渡さない。付けなければ、どのファイルも --no-config で解析する。
+//   HLSL は、-T と -E (units の target と entry)・-HV (version)・-enable-16bit-types・-D・-I を渡す。FXC で記録したものは compiler: fxc にする。
+//   設定に当たる項目の無い引数 (-capability・-O3 など) は渡さない。付けなければ、どのファイルも --no-config で解析する。
 //
 // Shaderlyn の CLI の場所は環境変数 SHADERLYN_CLI で渡す (無ければ src/Shaderlyn.Cli.App の Release のビルドの出力)。
 //
@@ -25,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { entryOf, targetOf, valuesOf } from "./hlsl.mjs";
 
 const args = process.argv.slice(2);
 const details = args.includes("--details");
@@ -54,7 +56,9 @@ let anyDifference = false;
 for (const oraclePath of oracles) {
   const oracle = JSON.parse(readFileSync(oraclePath, "utf8"));
   const paths = Object.keys(oracle.files);
-  const ours = analyze(paths, oracle.language, path => configFor(oracle.language, oracle.files[path].args, path));
+  const ours = analyze(paths, oracle.language, path => oracle.language === "hlsl"
+    ? hlslConfigFor(oracle.compiler, oracle.files[path].args, path)
+    : configFor(oracle.language, oracle.files[path].args, path));
 
   let falsePositives = 0;
   let misses = 0;
@@ -215,13 +219,51 @@ function configFor(language, commandLine, path) {
       : []),
   ].join("\n") + "\n";
 
+  return configFile(text);
+}
+
+/** 同じ内容の設定ファイルは 1 つだけ作り、そのパスを返す。 */
+function configFile(text) {
   if (!configs.has(text)) {
     const file = join(configDirectory, `${configs.size}.shaderlyn.yaml`);
     writeFileSync(file, text);
     configs.set(text, file);
   }
-
   return configs.get(text);
+}
+
+/** 記録した DXC・FXC の引数に当たる、HLSL の設定ファイルのパス。--use-args が無ければ null。 */
+function hlslConfigFor(compiler, commandLine, path) {
+  if (!useArgs || (!commandLine && compiler !== "fxc")) {
+    return null;
+  }
+
+  const words = (commandLine ?? "").split(/\s+/).filter(w => w.length > 0);
+  const target = targetOf(words);
+  // DXC は、-E が無ければ main をエントリポイントにする。ライブラリ (lib_6_x) では -E を使用しない。
+  const entry = target?.startsWith("lib") ? undefined : entryOf(words) ?? "main";
+  const version = words.find((w, i) => /^[-/]HV$/.test(words[i - 1] ?? ""));
+  const hlsl = [
+    ...(compiler === "fxc" ? ["  compiler: fxc"] : []),
+    ...(compiler !== "fxc" && ["2016", "2017", "2018", "2021"].includes(version) ? [`  version: ${version}`] : []),
+    ...(words.some(w => /^[-/]enable-16bit-types$/.test(w)) ? ["  enable-16bit-types: true"] : []),
+  ];
+  const includes = valuesOf(words, "I").map(d => resolve(dirname(path), d).replaceAll("\\", "/"));
+  const defines = valuesOf(words, "D");
+
+  const text = [
+    ...(hlsl.length > 0 ? ["hlsl:", ...hlsl] : []),
+    ...(includes.length > 0 ? ["include-paths:", ...includes.map(d => `  - "${d}"`)] : []),
+    ...(defines.length > 0 ? ["defines:", ...defines.map(d => `  - "${d.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`)] : []),
+    ...(target
+      ? ["units:",
+          `  - files: "${relative(configDirectory, resolve(path)).replaceAll("\\", "/")}"`,
+          ...(entry ? [`    entry: ${entry}`] : []),
+          `    target: ${target}`]
+      : []),
+  ].join("\n") + "\n";
+
+  return configFile(text);
 }
 
 /**

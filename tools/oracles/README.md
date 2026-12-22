@@ -6,7 +6,7 @@
 ## 使い方
 
 ```sh
-node tools/corpus/fetch.mjs --only=glsl,godot,slang,wgsl   # コーパスを .work/corpus/ に取る
+node tools/corpus/fetch.mjs --only=glsl,godot,hlsl,slang,wgsl   # コーパスを .work/corpus/ に取る
 SHADERLYN_GLSLANG=<glslang の場所> node tools/oracles/check.mjs glsl .work/corpus/SaschaWillems-Vulkan/shaders/glsl --failures
 ```
 
@@ -16,6 +16,8 @@ SHADERLYN_GLSLANG=<glslang の場所> node tools/oracles/check.mjs glsl .work/co
 | `SHADERLYN_SLANGC` | slangc | PATH から `slangc` を探す |
 | `SHADERLYN_NAGA` | naga | PATH から `naga` を探す |
 | `SHADERLYN_GODOT` | Godot (コンソール版の実行ファイル) | PATH から `godot` を探す |
+| `SHADERLYN_DXC` | DXC | PATH から `dxc` を探す |
+| `SHADERLYN_FXC` | FXC | PATH から `fxc` を探す |
 
 `check.mjs` はファイルごとに `ok` / `error` / `skip` のいずれかを1行で表示し、最後に状態ごとの件数を集計します。`--failures` を指定すると、`error` のファイルだけを表示します。
 
@@ -52,7 +54,7 @@ SHADERLYN_GLSLANG=<glslang の場所> node tools/oracles/compare-glsl.mjs .work/
 `--details` を指定すると、一致しない箇所を 1 件ずつ表示します。`--json=<パス>` を指定すると、ファイルごとの結果を JSON で出力します。
 glslang の Test のうち、単一ファイルのコンパイル結果ではないもの (`-E` の出力、複数ファイルをつないだ結果、HLSL として解析させた結果) は比較しません。
 
-## Godot・Slang・WGSL をコンパイラと行ごとに比較する
+## Godot・Slang・WGSL・HLSL をコンパイラと行ごとに比較する
 
 `record.mjs` でコンパイラの誤りの行を JSON に記録し、`compare.mjs` で Shaderlyn の指摘と比較します。
 記録した正解はコンパイラのバージョンに固定されるので、コンパイラを上げたら記録し直してください。
@@ -65,6 +67,9 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/godot/*.json --details
 | 言語 | 記録の仕方 |
 | --- | --- |
 | `godot` | Godot をヘッドレスで起動し、シェーダーのコードを `Shader` に渡して、コンパイラの誤り (`SHADER ERROR`) を集めます。Godot は最初の誤りで止まるので、誤りはファイルごとに 1 つです。元のプロジェクトは開かず、`project.godot` の下のシェーダーと取り込まれる断片だけを作業用のプロジェクトに写して解析します (`res://` の取り込みはそのまま解決できます) |
+
+| `dxc` | DXC の試験の RUN 行 (`// RUN: %dxc …`) の引数で DXC に掛けます。`-verify`・出力のファイルの引数・パイプの後ろは除きます。プリプロセッサだけを動かす RUN 行 (`-P`) など、ファイルをコンパイルしない RUN 行は使用しません。RUN 行の無いファイルは、`SHADERLYN_HLSL_ARGS` の引数 (`-T lib_6_6` など) で掛けます |
+| `fxc` | FXC の結果の注記 (`fxc-error {{…}}`) を持つ DXC の試験を、DXC の `utils/hct/VerifierHelper.py` と同じ手順で FXC に掛けます。末尾に空の `cs_5_1` のエントリポイントを加えて掛け、最初の誤りの文をコメントにして掛け直すことを繰り返し、出た誤りをすべて記録します。そのほかのファイルは、RUN 行のシェーダーモデル 5 までのターゲットで掛けます |
 
 Godot には誤りの試験の集まりが存在しないので、誤りを報告する所ごとに最小の例を作って使用します (`godot-errors/make.mjs`)。
 
@@ -89,7 +94,8 @@ Slang では、コンパイラの警告と、試験のファイルにある 2 �
 
 正解の誤り (見落としを数える対象) は、これまでどおり最初の指示の行の引数で出たものだけです。
 
-`--use-args` を付けると、正解に記録したコンパイラの引数のうち設定ファイルに当たるもの (Slang の `-target`・`-experimental-feature`・`-specialize` と `-entry f<T>`・`-unscoped-enum`・`-D`・`-I`) を、
+`--use-args` を付けると、正解に記録したコンパイラの引数のうち設定ファイルに当たるもの (Slang の `-target`・`-experimental-feature`・`-specialize` と `-entry f<T>`・`-unscoped-enum`・`-D`・`-I`、
+HLSL の `-T`・`-E`・`-HV`・`-enable-16bit-types`・`-D`・`-I`。FXC で記録したものは `hlsl: compiler: fxc`) を、
 ファイルごとの一時の設定ファイルにして Shaderlyn に渡します。コマンドラインの指定によって出る誤りも、同じ指定で比較できます。付けなければ、どのファイルも `--no-config` で解析します。
 
 ```sh
@@ -109,12 +115,14 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | slangc | 2026.19 | [shader-slang/slang のリリース](https://github.com/shader-slang/slang/releases/tag/v2026.19) |
 | naga | 30.0.1 | crates.io の naga-cli (`cargo install naga-cli --locked`) |
 | Godot | 4.7.2-stable | [godotengine/godot のリリース](https://github.com/godotengine/godot/releases/tag/4.7.2-stable) |
+| DXC | 1.10.2611 | [microsoft/DirectXShaderCompiler のリリース](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611) |
+| FXC | 10.1 | Windows SDK 10.0.26100 |
 
 ## コーパスでの結果 (2026-12-22)
 
 `tools/corpus/fetch.mjs` で取得したコーパスを、Release の CLI でコンパイラと比較した結果です。
 誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
-GLSL・WGSL・Godot は 2026-12-21、Slang は 2026-12-22 に正解を記録し直して比較した結果です。
+GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を記録し直して比較した結果です。
 
 | 言語 | コンパイラ | コーパス | ファイル | コンパイラの誤り | 誤報告 | 見落とし | 先走り |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -129,6 +137,9 @@ GLSL・WGSL・Godot は 2026-12-21、Slang は 2026-12-22 に正解を記録し�
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 654 | 5 |
+| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 540 | 759 | 8,631 | 132 |
+| HLSL | DXC 1.10.2611 | DirectX-Graphics-Samples (`-T lib_6_6`) | 359 | 31 | 0 | 43 | 0 |
+| HLSL | FXC 10.1 | DXC の試験の FXC の注記を持つもの (`--use-args`) | 85 | 54 | 7 | 8,096 | 33 |
 
 残っているものの理由:
 
@@ -140,3 +151,5 @@ GLSL・WGSL・Godot は 2026-12-21、Slang は 2026-12-22 に正解を記録し�
 - Slang の Falcor は、取り込みの場所に `Source/Falcor`・`Source`・`Source/Modules` を渡して記録しました (`SHADERLYN_SLANG_ARGS="-I <Falcor>/Source/Falcor -I <Falcor>/Source -I <Falcor>/Source/Modules"`)。
   Falcor のアプリケーションが定義するマクロは渡していないので、slangc もそれによる誤りを報告します。Shaderlyn も同じ条件で比較します
 - Slang の見落としは、まだ分類していません
+- HLSL の誤報告と見落としは、まだ修正・分類していません。DXC の試験の誤報告の多くは、シェーダーモデル 6.9・6.10 と HLSL 202x の、Shaderlyn がまだ対応していない機能です
+- DirectX-Graphics-Samples は、エントリポイントとターゲットがファイルごとに異なるので、すべてをライブラリ (`SHADERLYN_HLSL_ARGS="-T lib_6_6"`) として記録しました

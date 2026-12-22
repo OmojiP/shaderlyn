@@ -31,6 +31,16 @@ const corpora = [
     patterns: ["*.hlsl", "*.hlsli", "*.h"],
   },
   {
+    // DXC の試験。誤りになるものも含む。正解は、同じタグ (v1.10.2611) のリリースの dxc を流して記録する (tools/oracles/dxc.mjs)。
+    // 誤りを含むので ExternalCorpusTests では読まない。
+    name: "DirectXShaderCompiler",
+    url: "https://github.com/microsoft/DirectXShaderCompiler.git",
+    commit: "b6a4228f970e6900a4caaf54e8ba95bf0d22f939",
+    license: "NCSA (LLVM のライセンス。DXC の LICENSE.TXT)",
+    languages: ["hlsl"],
+    patterns: ["/tools/clang/test/**/*.hlsl", "/tools/clang/test/**/*.hlsli", "/tools/clang/test/**/*.h", "/LICENSE.TXT"],
+  },
+  {
     // GLSL と Slang の両方がある (同じサンプルを書き分けている)。
     name: "SaschaWillems-Vulkan",
     url: "https://github.com/SaschaWillems/Vulkan.git",

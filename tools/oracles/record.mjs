@@ -1,12 +1,14 @@
 // シェーダーをその言語のコンパイラ (答え合わせの道具) に掛け、誤りの行を JSON に記録する。compare.mjs が正解として読む。
 //
 // 使い方 (リポジトリのルートで):
-//   node tools/oracles/record.mjs <言語> <ファイルかフォルダー>... --out=<JSON のパス>
+//   node tools/oracles/record.mjs <言語かコンパイラ> <ファイルかフォルダー>... --out=<JSON のパス>
 //
 //   node tools/oracles/record.mjs godot .work/corpus/godot-demo-projects --out=.work/v0.3.4/oracle/godot/godot-demo-projects.json
 //
 // 言語と道具:
 //   wgsl   naga。SHADERLYN_NAGA (無ければ PATH の naga)。naga_oil の # の行を含むファイルは読まない (naga.mjs)
+//   dxc    DXC。SHADERLYN_DXC (無ければ PATH の dxc)。DXC の試験の RUN 行から引数を読む (hlsl.mjs)
+//   fxc    FXC。SHADERLYN_FXC (無ければ PATH の fxc)。RUN 行のシェーダーモデル 5 までのターゲットで掛ける (hlsl.mjs)
 //   slang  slangc。SHADERLYN_SLANGC (無ければ PATH の slangc)。テストの指示の行から引数を読む (slang.mjs)
 //   godot  Godot (コンソール版)。SHADERLYN_GODOT (無ければ PATH の godot)。.gdshader を読む (.gdshaderinc は取り込まれる断片なので単体では読まない)
 //
@@ -26,6 +28,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative, resolve } from "node:path";
+import { recordDxc, recordFxc } from "./hlsl.mjs";
 import { recordNaga } from "./naga.mjs";
 import { recordSlang } from "./slang.mjs";
 
@@ -35,13 +38,15 @@ const out = args.find(a => a.startsWith("--out="))?.slice("--out=".length);
 const targets = args.slice(1).filter(a => !a.startsWith("--"));
 
 const languages = {
+  dxc: { extensions: [".hlsl"], record: recordDxc },
+  fxc: { extensions: [".hlsl"], record: recordFxc },
   godot: { extensions: [".gdshader"], record: recordGodot },
   slang: { extensions: [".slang"], record: recordSlang },
   wgsl: { extensions: [".wgsl"], record: recordNaga },
 };
 
 if (!languages[language] || !out || targets.length === 0) {
-  console.error("使い方: node tools/oracles/record.mjs <godot|slang|wgsl> <ファイルかフォルダー>... --out=<JSON のパス>");
+  console.error("使い方: node tools/oracles/record.mjs <dxc|fxc|godot|slang|wgsl> <ファイルかフォルダー>... --out=<JSON のパス>");
   process.exit(2);
 }
 
