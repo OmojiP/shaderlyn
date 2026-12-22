@@ -65,7 +65,15 @@ internal sealed class HlslParser : ShaderParser
     protected override bool IsDeclarationModifier(string text) => HlslKeywords.DeclarationModifiers.Contains(text);
 
     /// <inheritdoc/>
-    protected override bool IsTypePrefixModifier(string text) => HlslKeywords.TypePrefixModifiers.Contains(text);
+    /// <remarks>DXC は <c>sample</c>・<c>precise</c>・<c>center</c>・<c>globallycoherent</c> を変数の名前にも使える (<c>sample = 1.0f;</c>)。</remarks>
+    protected override bool ModifierWordsCanBeNames => true;
+
+    /// <inheritdoc/>
+    protected override bool AcceptsArrayReturnSuffix => true;
+
+    /// <inheritdoc/>
+    /// <remarks>型の名前の前の <c>struct</c> / <c>class</c> (<c>struct B b;</c>) と、テンプレートの依存する型の <c>typename</c> (<c>typename T::Type f()</c>) も、型の前の修飾子として読む。</remarks>
+    protected override bool IsTypePrefixModifier(string text) => text is "struct" or "class" or "typename" || HlslKeywords.TypePrefixModifiers.Contains(text);
 
     /// <inheritdoc/>
     protected override bool IsParameterModifier(string text) => HlslKeywords.MeshParameterModifiers.Contains(text);
@@ -119,7 +127,8 @@ internal sealed class HlslParser : ShaderParser
     }
 
     /// <inheritdoc/>
-    protected override bool IsBuiltInTemplateTypeName(string name) => name is "vector" or "matrix";
+    /// <remarks><c>RayQuery&lt;RAY_FLAG_FORCE_OPAQUE&gt;()</c> も値の作成として書ける (DXC 1.8 以降)。</remarks>
+    protected override bool IsBuiltInTemplateTypeName(string name) => name is "vector" or "matrix" or "RayQuery";
 
     /// <inheritdoc/>
     protected override DeclarationSyntax? TryParseLanguageDeclaration()
@@ -134,7 +143,53 @@ internal sealed class HlslParser : ShaderParser
             return ParseNamespace();
         }
 
+        if (IsEffectTechnique())
+        {
+            return SkipEffectTechnique();
+        }
+
         return null;
+    }
+
+    /// <summary>今の位置が、effect の構文の technique (<c>technique T0 { pass P0 { … } }</c>) かを判定する。</summary>
+    /// <returns>そうなら <see langword="true"/>。</returns>
+    private bool IsEffectTechnique()
+        => (CurrentTextIs("technique") || CurrentTextIs("technique10") || CurrentTextIs("technique11"))
+           && (Peek(1).Kind == ShaderSyntaxKind.OpenBraceToken
+               || (Peek(1).Kind == ShaderSyntaxKind.IdentifierToken && Peek(2).Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.LessThanToken));
+
+    /// <summary>effect の構文の technique を読み飛ばす。</summary>
+    /// <returns>解析を省略した宣言。</returns>
+    /// <remarks>DXC と FXC は、シェーダーのコンパイルでは technique を無視する (DXC は警告を出す)。名前は何も宣言しない。</remarks>
+    private IncompleteDeclarationSyntax SkipEffectTechnique()
+    {
+        ImmutableArray<ShaderSyntaxToken>.Builder skipped = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
+
+        while (!AtEnd && Current.Kind != ShaderSyntaxKind.OpenBraceToken)
+        {
+            skipped.Add(Advance());
+        }
+
+        int depth = 0;
+
+        do
+        {
+            depth += Current.Kind switch
+            {
+                ShaderSyntaxKind.OpenBraceToken => 1,
+                ShaderSyntaxKind.CloseBraceToken => -1,
+                _ => 0,
+            };
+            skipped.Add(Advance());
+        }
+        while (!AtEnd && depth > 0);
+
+        if (Current.Kind == ShaderSyntaxKind.SemicolonToken)
+        {
+            skipped.Add(Advance());
+        }
+
+        return new IncompleteDeclarationSyntax(skipped.ToImmutable());
     }
 
     /// <summary>定数バッファの宣言を解析する。</summary>

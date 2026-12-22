@@ -149,7 +149,9 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             || function.NameToken.GetLocation() is not { } location
             || ReachesErrorInside(program, body)
             // Slang では __return_val への書き込みで戻り値を指定できる。
-            || (compilation.IsSlang && body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == "__return_val")))
+            || (compilation.IsSlang && body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == "__return_val"))
+            // auto の関数に値を返す return が無ければ、戻り値の型は void になる (DXC)。
+            || (returnType == "auto" && !body.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Any(statement => statement.Expression is not null)))
         {
             return;
         }
@@ -1212,7 +1214,9 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 
         foreach (StructDeclarationSyntax structure in program.Structs)
         {
-            if (structure.Name.Length > 0 && compilation.IsReportable(structure))
+            // 構文木にしなかったメンバー (名前の無いビットフィールド int : 0; など) を持つ構造体は、初期化子の要素の数が決まらない。
+            // DXC は名前の無いビットフィールドも初期化子の要素として数える。
+            if (structure.Name.Length > 0 && compilation.IsReportable(structure) && !structure.Members.Any(m => m is IncompleteDeclarationSyntax incomplete && incomplete.Tokens.Any(t => t.Kind != ShaderSyntaxKind.SemicolonToken)))
             {
                 if (structs.TryGetValue(structure.Name, out StructDeclarationSyntax? earlier))
                 {

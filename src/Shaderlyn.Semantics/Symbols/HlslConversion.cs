@@ -11,7 +11,8 @@ namespace Shaderlyn.Semantics.Symbols;
 /// <para>
 /// 確実に誤りと言える向きだけを false にする。
 /// HLSL は成分を減らす変換を警告付きで許し、スカラーからの複製も許す。
-/// 許さないのは成分が増える向きだけである。
+/// 許さないのは成分が増える向きと、成分の数が違う行列とベクトルの間の変換 (1 行か 1 列の行列を除く) である。
+/// 規則は DXC 1.10 と FXC 10.1 で確認した。
 /// </para>
 /// </remarks>
 public static class HlslConversion
@@ -52,35 +53,49 @@ public static class HlslConversion
     /// 見るのは形だけである。
     /// </para>
     /// <para>
-    /// <c>out</c> / <c>inout</c> では成分を減らす向きも許されない。
-    /// 書き戻す先が足りないためである。その場合に <paramref name="exact"/> を立てる。
+    /// <c>out</c> / <c>inout</c> の引数では、値を渡す向きと書き戻す向きの両方が成り立たなければならない。その場合に <paramref name="exact"/> を立てる。
+    /// DXC は、スカラーの変数を <c>out float2</c> に渡すことを警告付きで受け付ける (渡すときに複製し、書き戻すときに切り捨てる)。
+    /// FXC はこれを誤りにするが、ここでは DXC に合わせて受け付ける。
+    /// </para>
+    /// <para>
+    /// 行列とベクトルは、成分の数が同じなら互いに渡せる (<c>float2x2</c> と <c>float4</c>)。
+    /// 1 行か 1 列の行列 (<c>float1x4</c>・<c>float4x1</c>) はベクトルと同じく、成分を減らす向きにも渡せる。
     /// </para>
     /// </remarks>
     public static bool IsConvertible(ShaderNumericShape value, ShaderNumericShape target, bool exact)
-    {
-        if (exact)
-        {
-            return value.Kind == target.Kind
-                   && value.Rows == target.Rows
-                   && value.Columns == target.Columns;
-        }
+        => exact
+            ? IsConvertible(value, target) && IsConvertible(target, value)
+            : IsConvertible(value, target);
 
-        // スカラーは全成分へ複製される。行列にも渡せる。
-        if (value.Kind == ShaderNumericKind.Scalar)
+    /// <summary>値の形を、受け取る側の形へ暗黙に変換できるかを判定する (成分を減らす向きを含む)。</summary>
+    private static bool IsConvertible(ShaderNumericShape value, ShaderNumericShape target)
+    {
+        // スカラーは全成分へ複製される。行列にも渡せる。受け取る側がスカラーなら切り捨てられる。
+        if (value.Kind == ShaderNumericKind.Scalar || target.Kind == ShaderNumericKind.Scalar)
         {
             return true;
         }
 
-        // 行列とベクトルは互いに渡せない。受け取る側がスカラーなら切り捨てられる。
-        if (value.Kind != target.Kind)
+        int valueCount = value.Rows * value.Columns;
+        int targetCount = target.Rows * target.Columns;
+
+        // 成分が 1 つのベクトルと行列 (int1・int1x1) は、スカラーと同じく複製され、切り捨てた先にもなる。
+        if (valueCount == 1 || targetCount == 1)
         {
-            return target.Kind == ShaderNumericKind.Scalar;
+            return true;
         }
 
-        return value.Kind == ShaderNumericKind.Matrix
-            ? value.Rows >= target.Rows && value.Columns >= target.Columns
-            : value.Columns >= target.Columns;
+        return (value.Kind, target.Kind) switch
+        {
+            (ShaderNumericKind.Vector, ShaderNumericKind.Vector) => value.Columns >= target.Columns,
+            (ShaderNumericKind.Matrix, ShaderNumericKind.Matrix) => value.Rows >= target.Rows && value.Columns >= target.Columns,
+            (ShaderNumericKind.Vector, _) => valueCount == targetCount || (IsLine(target) && valueCount >= targetCount),
+            _ => valueCount == targetCount || (IsLine(value) && valueCount >= targetCount),
+        };
     }
+
+    /// <summary>1 行か 1 列の行列か。</summary>
+    private static bool IsLine(ShaderNumericShape shape) => shape.Rows == 1 || shape.Columns == 1;
 
     /// <summary>渡せはするが、成分が落ちる変換かどうかを判定する。</summary>
     /// <param name="valueType">渡す値の型名。</param>

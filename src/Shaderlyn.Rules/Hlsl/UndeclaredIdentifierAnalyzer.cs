@@ -474,11 +474,11 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         return location;
     }
 
-    /// <summary>型引数を書いた組み込みの型の値の作成 (<c>vector&lt;float, 2&gt;(x, y)</c>、<c>matrix&lt;T, 2, 2&gt;(…)</c>) の型の名前か。</summary>
+    /// <summary>型引数を書いた組み込みの型の値の作成 (<c>vector&lt;float, 2&gt;(x, y)</c>、<c>matrix&lt;T, 2, 2&gt;(…)</c>、<c>RayQuery&lt;RAY_FLAG_FORCE_OPAQUE&gt;()</c>) の型の名前か。</summary>
     /// <param name="identifier">識別子。</param>
     /// <returns>そうなら <see langword="true"/>。</returns>
     private static bool IsBuiltInTemplateConstruction(IdentifierExpressionSyntax identifier)
-        => identifier.Name is "vector" or "matrix"
+        => identifier.Name is "vector" or "matrix" or "RayQuery"
            && identifier.Parent is InvocationExpressionSyntax { OpenAngle: not null } invocation
            && ReferenceEquals(invocation.Target, identifier);
 

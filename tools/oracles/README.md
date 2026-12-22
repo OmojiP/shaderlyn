@@ -68,7 +68,7 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/godot/*.json --details
 | --- | --- |
 | `godot` | Godot をヘッドレスで起動し、シェーダーのコードを `Shader` に渡して、コンパイラの誤り (`SHADER ERROR`) を集めます。Godot は最初の誤りで止まるので、誤りはファイルごとに 1 つです。元のプロジェクトは開かず、`project.godot` の下のシェーダーと取り込まれる断片だけを作業用のプロジェクトに写して解析します (`res://` の取り込みはそのまま解決できます) |
 
-| `dxc` | DXC の試験の RUN 行 (`// RUN: %dxc …`) の引数で DXC に掛けます。`-verify`・出力のファイルの引数・パイプの後ろは除きます。プリプロセッサだけを動かす RUN 行 (`-P`) など、ファイルをコンパイルしない RUN 行は使用しません。RUN 行の無いファイルは、`SHADERLYN_HLSL_ARGS` の引数 (`-T lib_6_6` など) で掛けます |
+| `dxc` | DXC の試験の RUN 行 (`// RUN: %dxc …`) の引数で DXC に掛けます。`-verify`・出力のファイルの引数・パイプの後ろは除きます。DXIL の検証を止める `-Vd` も、Shaderlyn に当たる設定が無いので除きます (検証の誤りも記録します)。プリプロセッサだけを動かす RUN 行 (`-P`) など、ファイルをコンパイルしない RUN 行は使用しません。RUN 行の無いファイルは、`SHADERLYN_HLSL_ARGS` の引数 (`-T lib_6_6` など) で掛けます |
 | `fxc` | FXC の結果の注記 (`fxc-error {{…}}`) を持つ DXC の試験を、DXC の `utils/hct/VerifierHelper.py` と同じ手順で FXC に掛けます。末尾に空の `cs_5_1` のエントリポイントを加えて掛け、最初の誤りの文をコメントにして掛け直すことを繰り返し、出た誤りをすべて記録します。そのほかのファイルは、RUN 行のシェーダーモデル 5 までのターゲットで掛けます |
 
 Godot には誤りの試験の集まりが存在しないので、誤りを報告する所ごとに最小の例を作って使用します (`godot-errors/make.mjs`)。
@@ -97,6 +97,7 @@ Slang では、コンパイラの警告と、試験のファイルにある 2 �
 `--use-args` を付けると、正解に記録したコンパイラの引数のうち設定ファイルに当たるもの (Slang の `-target`・`-experimental-feature`・`-specialize` と `-entry f<T>`・`-unscoped-enum`・`-D`・`-I`、
 HLSL の `-T`・`-E`・`-HV`・`-enable-16bit-types`・`-D`・`-I`。FXC で記録したものは `hlsl: compiler: fxc`) を、
 ファイルごとの一時の設定ファイルにして Shaderlyn に渡します。コマンドラインの指定によって出る誤りも、同じ指定で比較できます。付けなければ、どのファイルも `--no-config` で解析します。
+HLSL では、環境変数 `SHADERLYN_HLSL_GENERATED` に `shaderlyn --dxc-generate` で書き出したフォルダーを渡すと、DXC で記録したものに `hlsl: generated` を付けます (DXC に組み込まれたヘッダを解決します)。
 
 ```sh
 node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args

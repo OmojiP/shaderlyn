@@ -43,6 +43,9 @@ public enum HlslShaderStage
 /// <remarks>DXC の <c>-T</c> に渡す書き方である。DXC が定義するマクロ (<see cref="CreateDxcMacros"/>) を決めるのに使う。</remarks>
 public readonly record struct HlslShaderTarget(HlslShaderStage Stage, int Major, int Minor)
 {
+    /// <summary>リンクするまでシェーダーモデルを決めないライブラリ (<c>lib_6_x</c>) の、マイナーバージョンとして扱う値。</summary>
+    private const int OfflineLibraryMinor = 15;
+
     /// <summary>ステージの接頭辞。</summary>
     private static readonly ImmutableArray<(string Prefix, HlslShaderStage Stage)> Prefixes =
     [
@@ -57,7 +60,7 @@ public readonly record struct HlslShaderTarget(HlslShaderStage Stage, int Major,
         ("as", HlslShaderStage.Amplification),
     ];
 
-    /// <summary><c>ps_6_6</c> の形を読む。</summary>
+    /// <summary><c>ps_6_6</c> の形を読む。<c>lib_6_x</c> も読む。</summary>
     /// <param name="text">読む文字列。</param>
     /// <param name="target">読んだターゲット。</param>
     /// <returns>読めたら <see langword="true"/>。</returns>
@@ -67,9 +70,15 @@ public readonly record struct HlslShaderTarget(HlslShaderStage Stage, int Major,
 
         string[] parts = text?.Split('_') ?? [];
 
-        if (parts.Length != 3
-            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int major)
-            || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int minor))
+        if (parts.Length != 3 || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int major))
+        {
+            return false;
+        }
+
+        // lib_6_x は、リンクするまでシェーダーモデルを決めないライブラリ。DXC は __SHADER_TARGET_MINOR を 15 にする (DXC 1.10 で確かめた)。
+        int minor = OfflineLibraryMinor;
+
+        if (!(parts[0] == "lib" && parts[2] == "x") && !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out minor))
         {
             return false;
         }

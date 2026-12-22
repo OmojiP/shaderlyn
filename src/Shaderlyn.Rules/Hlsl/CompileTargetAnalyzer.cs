@@ -38,6 +38,13 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            // 利用者が同じ名前の関数を定義していれば (float4 tex2D(LegacyTex tx, float2 uv))、DX9 の組み込み関数ではない。
+            if (node is InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var called } }
+                && !compilation.GetFunctionDeclarations(called, program).IsEmpty)
+            {
+                continue;
+            }
+
             // 型 (int64_t など) はパーサーが見ないので、コンパイラと HLSL のバージョンが 1 つだけでも見る。
             // コンパイル先が分からなければ (汎用の HLSL)、コンパイラと HLSL のバージョンを 1 つのコンパイル先として見る。ただし見るのは interface の変数だけ
             // (型は、コンパイルの設定 (-enable-16bit-types など) が分からないと決められない)。

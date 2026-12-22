@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-const Commit = '52e290027dda8158080beb069aa8114998d66b5c';
+const Commit = 'b6a4228f970e6900a4caaf54e8ba95bf0d22f939';
 const SourceUrl =
   `https://raw.githubusercontent.com/microsoft/DirectXShaderCompiler/${Commit}/utils/hct/gen_intrin_main.txt`;
 
@@ -52,7 +52,8 @@ for (const rawLine of text.split(/\r?\n/)) {
   }
 
   // 関数形式の組み込み関数だけを扱う。メソッドは受け取る側の型が要るので別に扱う。
-  if (namespace !== 'Intrinsics') {
+  // DxIntrinsics は dx:: の名前空間の組み込み関数 (dx::MaybeReorderThread、dx::__builtin_LinAlg_* など)。名前空間を除いた名前で入れる。
+  if (namespace !== 'Intrinsics' && namespace !== 'DxIntrinsics') {
     continue;
   }
 
@@ -123,7 +124,7 @@ namespace Shaderlyn.Semantics.Symbols;
 /// <summary>組み込み関数が受け付ける引数の数。</summary>
 /// <param name="Counts">多重定義ごとの引数の数。</param>
 /// <param name="VariadicFrom">この数以上ならいくつでも受け付ける。可変長でなければ -1。</param>
-public readonly record struct IntrinsicArity(int[] Counts, int VariadicFrom)
+internal readonly record struct IntrinsicArity(int[] Counts, int VariadicFrom)
 {
     /// <summary>その数の引数を受け付けるかを判定する。</summary>
     /// <param name="count">引数の数。</param>
@@ -132,7 +133,7 @@ public readonly record struct IntrinsicArity(int[] Counts, int VariadicFrom)
 }
 
 /// <summary>組み込み関数の引数の数の表。</summary>
-public static partial class HlslIntrinsicArity
+internal static partial class HlslIntrinsicArity
 {
     /// <summary>名前から、受け付ける引数の数への対応。</summary>
     public static FrozenDictionary<string, IntrinsicArity> Functions { get; } =

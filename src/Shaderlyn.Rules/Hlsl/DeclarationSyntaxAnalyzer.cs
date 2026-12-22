@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Glsl;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
@@ -86,10 +87,14 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
                 // Godot は 32 ビットに収まらないリテラルを何も言わずに通す (Godot 4.7.2 で確かめた) ので、報告しない。
                 // Slang は 32 ビットに収まらない整数のリテラルを 64 ビットの整数にする (slangc 2026.19。0x1122334455667788、9223372036854775807) ので、報告しない。
                 // WGSL の型を書かない整数は 64 ビットまで持てる (AbstractInt)。範囲の検査は WGSL の規則として別に行う。
+                // DXC は整数のリテラルを 64 ビットの値として扱い、32 ビット以下の整数の型へ変換するときだけ切り捨てる (DXC 1.10 で確かめた)。
                 case LiteralExpressionSyntax literal
                     when !compilation.IsGodot && !compilation.IsSlang && !compilation.IsWgsl
                          && !(program.Tree.Language is GlslLanguageOptions
-                              && compilation.TypeSystem.ForTree(program.Tree).GetLiteralTypeName(literal.Token) is "int64_t" or "uint64_t"):
+                              && compilation.TypeSystem.ForTree(program.Tree).GetLiteralTypeName(literal.Token) is "int64_t" or "uint64_t")
+                         && !(program.Tree.Language is HlslLanguageOptions { Dialects: var dialects }
+                              && dialects.All(d => d.Compiler == HlslCompiler.Dxc)
+                              && !IsNarrowedToInt32(literal, compilation.GetExpressionTypeBinder(program))):
                     AnalyzeLiteral(context, literal, reported);
                     break;
 
@@ -303,6 +308,37 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         }
 
         return total;
+    }
+
+    /// <summary>リテラルが、32 ビット以下の整数の型の変数・構築子・型変換・代入へそのまま渡されるか。</summary>
+    /// <param name="literal">リテラル。</param>
+    /// <param name="binder">式の型を求める。</param>
+    /// <returns>受け取る側の型が 32 ビット以下の整数と分かれば <see langword="true"/>。</returns>
+    /// <remarks>
+    /// DXC はリテラルどうしの演算 (<c>0x100000000 &gt;&gt; 4</c>) も 64 ビットで計算するので、演算の中のリテラルは対象にしない。
+    /// 関数の引数など、受け取る側の型をここで求めないものも対象にしない。
+    /// </remarks>
+    private static bool IsNarrowedToInt32(LiteralExpressionSyntax literal, ExpressionTypeBinder binder)
+    {
+        Shaderlyn.Core.Syntax.SyntaxNode node = literal;
+
+        while (node.Parent is ParenthesizedExpressionSyntax or PrefixUnaryExpressionSyntax)
+        {
+            node = node.Parent;
+        }
+
+        string? target = node.Parent switch
+        {
+            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } declarator when declarator.Initializer == node => declaration.Type.Name,
+            AssignmentExpressionSyntax assignment when assignment.Right == node => binder.GetEvaluatorFor(assignment).Evaluate(assignment.Left),
+            CastExpressionSyntax cast => cast.Type.Name,
+            InvocationExpressionSyntax { Target: IdentifierExpressionSyntax callee } => callee.Name,
+            _ => null,
+        };
+
+        return binder.TypeSystem.TryDescribeNumeric(target, out ShaderNumericShape shape)
+               && shape.BaseName is "int" or "uint" or "dword" or "bool" or "min16int" or "min16uint" or "min12int"
+                   or "int16_t" or "uint16_t" or "int32_t" or "uint32_t";
     }
 
     /// <summary>整数のリテラルが 32 ビットに収まっているかを検査する。</summary>
@@ -535,7 +571,9 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     {
         ImmutableArray<ShaderSyntaxToken> arguments = annotation.ArgumentTokens;
 
+        // register(space1) は空間だけを決め、番号はコンパイラが割り当てる。番号の衝突ではない。
         return arguments.Length == 1 && arguments[0].Kind == ShaderSyntaxKind.IdentifierToken
+               && !arguments[0].Text.StartsWith("space", StringComparison.OrdinalIgnoreCase)
             ? arguments[0].Text
             : null;
     }

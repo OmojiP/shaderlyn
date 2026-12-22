@@ -1,0 +1,333 @@
+using System.Collections.Immutable;
+using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Text;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Environments;
+using Xunit.Abstractions;
+
+namespace Shaderlyn.Tests;
+
+/// <summary>DXC 1.10 の試験との比較で見つかった書き方を、汎用の HLSL 環境 (DXC、HLSL 2021) で検証する。</summary>
+/// <remarks>受け付けるコードは、どれも DXC 1.10.2611 が誤りにしないことを確かめてある。誤りにするコードは、DXC も誤りにする。</remarks>
+public sealed class DxcConformanceTests(ITestOutputHelper output)
+{
+    private readonly ITestOutputHelper _output = output;
+
+    /// <summary>名前の無い構造体の typedef と、名前のある構造体の typedef (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_名前の無い構造体の_typedef_と_名前のある構造体の_typedef()
+    {
+        const string code = """
+            typedef struct { int4 a; } S;
+            typedef struct Named { float x; } Alias;
+            float4 main() : SV_Target { S s = (S)0; Alias a = (Alias)0; return s.a.x + a.x; }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>型の前の struct (struct B b;) (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_型の前の_struct_struct_B_b()
+    {
+        const string code = """
+            struct B { float4 b; };
+            struct B cb;
+            struct M { struct B base; };
+            float4 main() : SV_Target { struct B local = cb; return local.b; }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>構造体の外のメソッド・静的なメンバー・テンプレートのメソッドの定義 (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_構造体の外のメソッド_静的なメンバー_テンプレートのメソッドの定義()
+    {
+        const string code = """
+            class C2 { float2 f; float2 get(); };
+            class C3 { float3 f; float3 get(); };
+            float2 C2::get() { return f; }
+            float3 C3::get() { return f; }
+            struct S { static float4 data; };
+            float4 S::data = 0.25f;
+            template <typename T> class TC { TC cast(); };
+            template <class T> TC<T> TC<T>::cast() { TC result; return result; }
+            float4 main() : SV_Target { C2 a; C3 b; return float4(a.get(), b.get().xy); }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>配列の長さだけが違う多重定義 (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_配列の長さだけが違う多重定義()
+    {
+        const string code = """
+            void f(inout int2x3 e[1]) { e[0][0] = 1; }
+            void f(inout int2x3 e[2]) { e[1][0] = 1; }
+            float4 main() : SV_Target { int2x3 a[1]; int2x3 b[2]; f(a); f(b); return 0; }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>修飾子と同じ綴りの変数と center (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_修飾子と同じ綴りの変数と_center()
+    {
+        const string code = """
+            float main(center float t : T) : SV_Target {
+              float sample; sample = 1.0f;
+              int globallycoherent = 1; globallycoherent += 10;
+              return t + sample + globallycoherent;
+            }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>名前の無いビットフィールド (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_名前の無いビットフィールド()
+    {
+        const string code = """
+            struct foo { int x : 8; int : 8; int y : 16; };
+            struct T2 { int subid : 32; int : 0; };
+            struct T3 { T2 a; T2 b; };
+            float4 main() : SV_Target { foo f = (foo)0; T3 t = { {0, 0}, {0, 0} }; return f.x + t.a.subid; }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>配列を返す関数 (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_配列を返す関数()
+    {
+        const string code = """
+            export int getA() [2] { int a[2] = { 1, 2 }; return a; }
+            """;
+
+        AssertNoProblems(code, "lib_6_3", null);
+    }
+
+    /// <summary>technique・利用者の tex2D と abs・値を返さない auto の関数 (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_technique_利用者の_tex2D_と_abs_値を返さない_auto_の関数()
+    {
+        const string code = """
+            technique T0 { pass {} }
+            RaytracingAccelerationStructure RTAS;
+            float4 tex2D(Texture2D t, float2 uv) { return 0; }
+            Texture2D tx;
+            struct Struct { int x; };
+            int abs(Struct s) { return 42; }
+            auto WriteOutput(uint i) { }
+            float4 main(float2 uv : UV) : SV_Target {
+              return tex2D(tx, uv) + abs(-1);
+            }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>成分の数が同じ行列とベクトルの変換と、out へのスカラー (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_成分の数が同じ行列とベクトルの変換と_out_へのスカラー()
+    {
+        const string code = """
+            cbuffer C { float2x2 m; float4 v; int2x2 im; int1 i1; float1x4 r; };
+            void takeOut(out float2 o) { o = 0; }
+            float4 g() { return m; }
+            float4 main() : SV_Target {
+              float4 a = m; float2x2 b = v; float4 c = r; float d = 0; takeOut(d);
+              int1 e = im; int4 f = i1;
+              return a + b[0].xyxy + c + d + e + f + g();
+            }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>64 ビットの型へ渡す大きな整数のリテラル (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_64_ビットの型へ渡す大きな整数のリテラル()
+    {
+        const string code = """
+            RWBuffer<uint64_t> b;
+            [numthreads(1,1,1)] void main() {
+              uint64_t x = 0x100000000ULL;
+              uint64_t y = 4294967296;
+              uint64_t2 z = uint64_t2(4294967296, 1);
+              uint w = 0x100000000 >> 4;
+              b[0] = x + y + z.x + w;
+            }
+            """;
+
+        AssertNoProblems(code, "cs_6_0", "main");
+    }
+
+    /// <summary>空間だけを指定したレジスタ (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_空間だけを指定したレジスタ()
+    {
+        const string code = """
+            Buffer<float> a : register(space1);
+            Buffer<float> c : register(space1);
+            float4 main() : SV_Target { return a[0] + c[0]; }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>組み込みの定数・AddUint64・RayQuery の値の作成 (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_組み込みの定数_AddUint64_RayQuery_の値の作成()
+    {
+        const string code = """
+            StateObjectConfig soc = { STATE_OBJECT_FLAGS_ALLOW_LOCAL_DEPENDENCIES_ON_EXTERNAL_DEFINITONS | STATE_OBJECT_FLAG_ALLOW_STATE_OBJECT_ADDITIONS };
+            RaytracingPipelineConfig1 rpc = { 32, RAYTRACING_PIPELINE_FLAG_ALLOW_OPACITY_MICROMAPS };
+            RaytracingAccelerationStructure RTAS;
+            RWBuffer<uint> buf;
+            [shader("raygeneration")] void rg() {
+              RayQuery<RAY_FLAG_FORCE_OPAQUE> q = RayQuery<RAY_FLAG_FORCE_OPAQUE>();
+              RayDesc d = (RayDesc)0;
+              q.TraceRayInline(RTAS, 0, 0xff, d);
+              buf[0] = HIT_KIND_NONE + CLUSTER_ID_INVALID + AddUint64(uint2(1, 2), uint2(3, 4)).x + q.Proceed();
+            }
+            """;
+
+        AssertNoProblems(code, "lib_6_10", null);
+    }
+
+    /// <summary>reordercoherent・長いベクトル・型の sizeof・REORDER_SCOPE (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_reordercoherent_長いベクトル_型の_sizeof_REORDER_SCOPE()
+    {
+        const string code = """
+            reordercoherent RWBuffer<float> rcBuf;
+            RWByteAddressBuffer out_buf;
+            [shader("raygeneration")] void main() {
+              vector<float, 13> v = 1;
+              out_buf.Store(0, sizeof(vector<float, 13>) + (uint)v[12] + (uint)rcBuf[0]);
+              Barrier(UAV_MEMORY, REORDER_SCOPE);
+            }
+            """;
+
+        AssertNoProblems(code, "lib_6_9", null);
+    }
+
+    /// <summary>基底の構造体への型変換を inout に渡す (DXC 1.10 が受け付ける)。</summary>
+    [Fact]
+    public void DXCが受け付ける_基底の構造体への型変換を_inout_に渡す()
+    {
+        const string code = """
+            struct Base { float z; };
+            struct Derived : Base { float u; };
+            void UpdateBase(inout Base b) { b.z = 3; }
+            float4 main() : SV_Target { Derived d = (Derived)0; UpdateBase((Base)d); return d.z; }
+            """;
+
+        AssertNoProblems(code, "ps_6_0", "main");
+    }
+
+    /// <summary>成分の数が違う行列とベクトルの変換は、DXC と同じく誤りにする。</summary>
+    [Fact]
+    public void 成分の数が違う行列とベクトルの変換は誤りにする()
+    {
+        const string code = """
+            cbuffer C { float2x2 m; };
+            float4 main() : SV_Target { float3 v = m; return v.xyzz; }
+            """;
+
+        Assert.Contains(Analyze(code, "ps_6_0", "main"), d => d.Id == "CF0410");
+    }
+
+    /// <summary>out の仮引数へ、成分の少ないベクトルを渡すことは、DXC と同じく誤りにする。</summary>
+    [Fact]
+    public void out_の仮引数へ成分の少ないベクトルを渡すことは誤りにする()
+    {
+        const string code = """
+            void f(out float3 o) { o = 0; }
+            float4 main() : SV_Target { float2 v = 0; f(v); return v.xyxy; }
+            """;
+
+        Assert.Contains(Analyze(code, "ps_6_0", "main"), d => d.Id == "CF0401");
+    }
+
+    /// <summary>32 ビットの整数の変数へ渡す大きな整数のリテラルは、DXC と同じく報告する。</summary>
+    [Fact]
+    public void 三十二ビットの変数へ渡す大きな整数のリテラルは報告する()
+    {
+        const string code = """
+            RWBuffer<uint> b;
+            [numthreads(1,1,1)] void main() { uint x = 0x100000000; b[0] = x; }
+            """;
+
+        Assert.Contains(Analyze(code, "cs_6_0", "main"), d => d.Id == "CF0511");
+    }
+
+    /// <summary>同じ構造体のメソッドを 2 回定義すると、重複として報告する。</summary>
+    [Fact]
+    public void 同じ構造体のメソッドの重複は報告する()
+    {
+        const string code = """
+            class C2 { float2 f; float2 get(); };
+            float2 C2::get() { return f; }
+            float2 C2::get() { return f; }
+            float4 main() : SV_Target { C2 a; return a.get().xyxy; }
+            """;
+
+        Assert.Contains(Analyze(code, "ps_6_0", "main"), d => d.Id == "CF0314");
+    }
+
+    /// <summary>同じ番号のレジスタを 2 つの資源に指定すると報告する。</summary>
+    [Fact]
+    public void 同じ番号のレジスタは報告する()
+    {
+        const string code = """
+            Buffer<float> a : register(t0);
+            Buffer<float> c : register(t0);
+            float4 main() : SV_Target { return a[0] + c[0]; }
+            """;
+
+        Assert.Contains(Analyze(code, "ps_6_0", "main"), d => d.Id == "HL0211");
+    }
+
+    /// <summary>リンクするまでシェーダーモデルを決めないライブラリ (lib_6_x) を読む。</summary>
+    [Fact]
+    public void lib_6_xを読む()
+    {
+        Assert.True(HlslShaderTarget.TryParse("lib_6_x", out HlslShaderTarget? target));
+        Assert.Equal("15", target.Value.CreateDxcMacros(Hlsl.Parsing.HlslLanguageVersion.Hlsl2021)["__SHADER_TARGET_MINOR"]);
+    }
+
+    /// <summary>エラーと警告が無いことを確かめる。</summary>
+    private void AssertNoProblems(string code, string target, string? entry)
+        => Assert.DoesNotContain(Analyze(code, target, entry), d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning);
+
+    /// <summary>汎用の HLSL 環境で、ファイル全体を 1 つの単位として解析する。</summary>
+    private ImmutableArray<Diagnostic> Analyze(string code, string target, string? entry)
+    {
+        Assert.True(HlslShaderTarget.TryParse(target, out HlslShaderTarget? parsed));
+        SourceText text = SourceText.From(code, "shader.hlsl");
+        ShaderCompilationUnit unit = HlslEnvironment.WholeFile(text) with
+        {
+            Target = parsed,
+            EntryPoints = entry is null ? [] : [new ShaderEntryPoint(entry, "設定ファイルの entry")],
+            AllowsExternalDefinitions = parsed.Value.Stage == HlslShaderStage.Library,
+        };
+
+        ShaderCompilation compilation = ShaderCompilation.Create(text, [unit], text, new HlslEnvironment(), ShaderSourceInfo.None);
+        ImmutableArray<Diagnostic> diagnostics = new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
+
+        foreach (Diagnostic diagnostic in diagnostics)
+        {
+            _output.WriteLine($"{diagnostic.Location.LineSpan.Start} {diagnostic.Id} {diagnostic.Severity}: {diagnostic.GetMessage()}");
+        }
+
+        return diagnostics;
+    }
+}

@@ -444,13 +444,19 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>関数を、多重定義として区別する形で表す。</summary>
-    /// <returns>仮引数の型を並べた文字列。</returns>
+    /// <returns>構造体の外の定義の修飾 (<c>c_f3::</c>) と、仮引数の型を並べた文字列。</returns>
     /// <remarks>
-    /// 型引数 (<c>TLaneVector2D&lt;half, 3, …&gt;</c> と <c>&lt;half, 1, …&gt;</c>) と配列の次元 (<c>Complex a[N]</c> と <c>Complex a[2][N]</c>) が
-    /// 違えば別の多重定義である。型の名前だけで比べると、Unreal Engine の TSR や FFT のシェーダーを重複と報告していた。
+    /// 型引数 (<c>TLaneVector2D&lt;half, 3, …&gt;</c> と <c>&lt;half, 1, …&gt;</c>)、配列の長さ (<c>int2x3 e[1]</c> と <c>e[2]</c>)、
+    /// <c>groupshared</c> の仮引数 (HLSL 202x) が違えば別の多重定義である。別の構造体のメソッドの定義 (<c>c_f2::get</c> と <c>c_f3::get</c>) もぶつからない。
+    /// 長さを式で書いた配列は、書いた式の綴りで比べる。
     /// </remarks>
     private static string DescribeShape(FunctionDeclarationSyntax function)
-        => string.Join(",", function.ParameterList.Select(p => p.Type.OverloadShape + new string('#', p.ArrayDimensions)));
+        => string.Concat(function.QualifierTokens.Select(t => t.Text))
+           + string.Join(",", function.ParameterList.Select(p =>
+               (p.ModifierTokens.Any(m => m.Text == "groupshared") ? "groupshared " : string.Empty)
+               + p.Type.OverloadShape
+               + string.Concat(p.ArrayRankTokens.Select(t => t.Text))
+               + string.Concat(p.Type.ArrayRanks.Select(t => t.Text))));
 
     /// <summary>同じ名前の宣言をつき合わせて報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>

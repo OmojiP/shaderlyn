@@ -105,6 +105,17 @@ public sealed class TypeSyntax(
     /// <summary>ポインターの型か。</summary>
     public bool IsPointer => !PointerTokens.IsEmpty;
 
+    /// <summary>配列の次元を加えた型を作る (HLSL の配列を返す関数 <c>int getA() [2]</c>)。</summary>
+    /// <param name="ranks">加える配列の次元 (角括弧を含む)。</param>
+    /// <returns>新しい型。</returns>
+    internal TypeSyntax WithArrayRanks(ImmutableArray<ShaderSyntaxToken> ranks)
+        => new(ModifierTokens, NameToken, QualifierTokens, OpenAngle, TemplateArguments, CloseAngle, AliasOf, CanonicalName)
+        {
+            ArrayRanks = [.. ArrayRanks, .. ranks],
+            PointerTokens = PointerTokens,
+            NestedTypeTokens = NestedTypeTokens,
+        };
+
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {

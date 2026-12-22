@@ -1,5 +1,6 @@
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics.Conditional;
 
 namespace Shaderlyn.Semantics.Programs;
@@ -77,14 +78,17 @@ public static class CallCompatibility
 
     /// <summary>式が書き戻せる先かどうかを判定する。</summary>
     /// <returns>書き戻せるなら <see langword="true"/>。</returns>
-    /// <remarks>書き戻せないと言い切れる形だけを false にする。リテラル、関数の戻り値、演算の結果には書き戻す先が無い。それ以外は分からないものとして扱う。</remarks>
+    /// <remarks>
+    /// 書き戻せないと言い切れる形だけを false にする。リテラル、関数の戻り値、演算の結果には書き戻す先が無い。それ以外は分からないものとして扱う。
+    /// 構造体の型への型変換 (<c>(Base)derived</c>) は、DXC では元の変数の基底の部分を指すので、書き戻せる。
+    /// </remarks>
     public static bool IsAssignable(ExpressionSyntax expression) => expression switch
     {
         ParenthesizedExpressionSyntax parenthesized => IsAssignable(parenthesized.Expression),
         LiteralExpressionSyntax => false,
         InvocationExpressionSyntax => false,
         BinaryExpressionSyntax => false,
-        CastExpressionSyntax => false,
+        CastExpressionSyntax cast => !HlslKeywords.IsKnownTypeName(cast.Type.Name) && IsAssignable(cast.Operand),
         ConditionalExpressionSyntax => false,
         _ => true,
     };

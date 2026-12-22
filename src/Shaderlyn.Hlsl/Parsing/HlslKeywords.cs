@@ -60,6 +60,9 @@ internal static class HlslKeywords
         "ThreadNodeInputRecord", "RWThreadNodeInputRecord", "EmptyNodeInput",
         "NodeOutput", "NodeOutputArray", "EmptyNodeOutput", "EmptyNodeOutputArray",
         "ThreadNodeOutputRecords", "GroupNodeOutputRecords",
+
+        // シェーダーモデル 6.10 の線形代数の行列 (__builtin_LinAlgMatrix [[__LinAlgMatrix_Attributes(…)]] m)。dx/linalg.h が使う。
+        "__builtin_LinAlgMatrix",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>型名の直前に置ける修飾子。</summary>
@@ -84,14 +87,17 @@ internal static class HlslKeywords
 
         // UAV の型に付く。型変換にも書ける ((globallycoherent RWByteAddressBuffer)x。DXC 1.8 で確かめた。Unreal の WorkDistribution.ush)
         "globallycoherent",
+
+        // シェーダーモデル 6.9 の、SER の並べ替えをまたいで一貫させる UAV (reordercoherent RWBuffer<float> b)。
+        "reordercoherent",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>宣言に付けられる修飾子。</summary>
     public static FrozenSet<string> DeclarationModifiers { get; } = new[]
     {
         "static", "const", "uniform", "extern", "shared", "groupshared", "volatile",
-        "precise", "inline", "row_major", "column_major", "globallycoherent",
-        "nointerpolation", "linear", "centroid", "noperspective", "sample",
+        "precise", "inline", "row_major", "column_major", "globallycoherent", "reordercoherent",
+        "nointerpolation", "linear", "centroid", "noperspective", "sample", "center",
         "in", "out", "inout", "unsigned", "snorm", "unorm",
 
         // ライブラリ (lib_6_x) からほかのライブラリへ見せる関数 (export void F())。

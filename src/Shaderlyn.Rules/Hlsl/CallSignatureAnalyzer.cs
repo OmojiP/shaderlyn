@@ -210,7 +210,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        if (fitting.Count == 0)
+        // 組み込み関数の側が個数を受け付けるなら、型の合う組み込み関数が選ばれうる (利用者の abs(Struct) と組み込みの abs(-1))。型は照らさない。
+        if (fitting.Count == 0 || intrinsicAccepts)
         {
             return;
         }

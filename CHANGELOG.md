@@ -10,6 +10,14 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ## [未リリース]
 
+### 追加
+
+- HLSL: `--dxc-generate <フォルダー>` で、DXC 1.10 以降に組み込まれたヘッダ (`<dx/linalg.h>`・`<enable_if>`・`<vector_utils>` など) を、利用者の DXC から取り出して出力する。
+  設定ファイルの `hlsl: generated` にそのフォルダーを指定すると、取り込みを解決して解析する。DXC の場所は `hlsl: dxc` に書く (省略すると PATH の dxc)
+- HLSL: シェーダーモデル 6.9・6.10 の書き方に対応する。`reordercoherent`、`__builtin_LinAlgMatrix [[__LinAlgMatrix_Attributes(…)]]` の型と `dx::__builtin_LinAlg_*`、
+  `MaybeReorderThread`、オパシティマイクロマップとクラスターのジオメトリの定数 (`RAY_FLAG_FORCE_OMM_2_STATE`・`CLUSTER_ID_INVALID` など)、`REORDER_SCOPE`
+- HLSL: `units:` の `target` に、リンクするまでシェーダーモデルを決めないライブラリ `lib_6_x` を書ける
+
 ### 修正
 
 - Unity: `#pragma target 4.6` / `5.0` のときも、`SHADER_TARGET` を 45 として定義する (Unity 2022.3〜6.6 で測定)。
@@ -18,6 +26,21 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` を定義しない (0.3.7 は定義していた。Unity 6.6 で測定)
 - Slang: SG0342 (インターフェイスの適合の循環) を、slangc と同じく、エントリポイントから届くコードで使用される適合だけで判定する。
   これまでは、宣言しただけで使用しない構造体 (アプリケーションから適合を指定するものなど) も報告していた
+- HLSL: DXC 1.10 の試験と比較して見つかった、DXC が受け付けるコードの誤報告を修正する。
+  - 構文: `typedef struct { … } S;`、型の前の `struct` (`struct B b;`)、構造体の外の静的なメンバーの定義 (`float4 S::data = 0.25f;`) とテンプレートのメソッドの定義 (`C<T> C<T>::cast()`)、
+    名前の無いビットフィールド (`int : 8;`)、配列を返すライブラリの関数 (`int getA() [2]`)、`center` の修飾子と、`sample`・`precise` などの名前の変数、
+    effect の構文の `technique`、`typename`、`RayQuery<…>()`、`Buf.template Load<T>()`、型を引数にした `sizeof`、`hlsl::is_same<T, U>::value` のような修飾したテンプレートの名前
+  - CF0314: 別の構造体のメソッドの定義 (`c_f2::get` と `c_f3::get`) と、配列の長さだけが違う多重定義を、重複と報告しない
+  - CF0401 / CF0410 / CF0411: 成分の数が同じ行列とベクトルの変換 (`float2x2` と `float4`)、1 行か 1 列の行列とベクトルの変換、成分が 1 つのベクトル (`int1`) の変換と、
+    スカラーの変数を `out float2` に渡すことを、DXC と同じく受け付ける
+  - CF0401: 組み込み関数と同じ名前の関数を定義していても (`int abs(Struct s)`)、組み込み関数の呼び出し (`abs(-1)`) を報告しない
+  - CF0403: 基底の構造体への型変換 (`(Base)derived`) を `out` / `inout` の引数に渡すことを報告しない
+  - CF0412: 名前の無いビットフィールドを持つ構造体の初期化子の要素の数を判定しない
+  - CF0501: 値を返す `return` の無い `auto` の関数を報告しない (戻り値の型は `void`)
+  - CF0511: DXC では、64 ビットの型へ渡すリテラル (`uint64_t x = 0x100000000ULL;`) とリテラルどうしの演算を報告しない
+  - CF0310: `AddUint64` などの組み込み関数と、サブオブジェクトのフラグ (`STATE_OBJECT_FLAG_ALLOW_STATE_OBJECT_ADDITIONS` など) を、宣言されていない名前と報告しない
+  - HL0003: 利用者が定義した `tex2D` などの関数の呼び出しを、DX9 の組み込み関数と報告しない
+  - HL0211: 空間だけを指定したレジスタ (`register(space1)`) を重複と報告しない
 
 ## [0.3.7] - 2026-12-21
 

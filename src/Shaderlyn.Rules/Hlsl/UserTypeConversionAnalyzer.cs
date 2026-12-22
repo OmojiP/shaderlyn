@@ -337,9 +337,9 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     {
         // 大域の関数の呼び出しでなければ見ない。取り込みを解決できていなければ、見えていない多重定義があるかもしれない
         // (CallSignatureAnalyzer と同じ)。
-        // Slang で組み込み関数と同じ名前の関数 (mul など) は、合わない実引数なら組み込み関数が選ばれる。
+        // 組み込み関数と同じ名前の関数 (Slang の mul、HLSL の abs(Struct)) は、合わない実引数なら組み込み関数が選ばれる。
         if (compilation.MayLackOverloadsOf(name, invocation) || binder.CallsNonGlobalFunction(invocation, name)
-            || (binder.TypeSystem is SlangTypeSystem && compilation.TypeSystem.IsKnownFunction(name, binder.Program.Tree)))
+            || compilation.TypeSystem.IsKnownFunction(name, binder.Program.Tree))
         {
             return;
         }
