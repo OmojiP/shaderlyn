@@ -1,6 +1,7 @@
 using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Shaderlyn.Cli;
 using Shaderlyn.Cookbook;
 using Shaderlyn.LanguageServer;
@@ -1294,8 +1295,8 @@ public sealed class LanguageServerTests
         // エディタはそれを別のスクリプトとして扱う。
         // 同じファイルなのに新しいタブが開き、
         // 「ファイルが見つからなかったため、エディターを開くことができませんでした」と出る。
-        string encoded = LanguageServerHarness.DocumentUri
-            .Replace("file:///C:", "file:///C%3A", StringComparison.OrdinalIgnoreCase);
+        // 一時フォルダーはどのドライブにもあり得るので、ドライブ文字を決めずに置き換える。
+        string encoded = Regex.Replace(LanguageServerHarness.DocumentUri, "^file:///([A-Za-z]):", "file:///$1%3A");
 
         Assert.Contains("%3A", encoded, StringComparison.Ordinal);
 
