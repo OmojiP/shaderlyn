@@ -28,6 +28,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0360: 誤った `packoffset` (cbuffer・tbuffer の外の変数、4 成分の境界をまたぐ位置、`c` 以外のレジスタ、DXC での重なり、FXC での指定の有無の混在など。[HL0360](docs/rules/HL0360.md))
 - HL0361: 組み込み関数の、暗黙の変換をせずに特定の型だけを受け付ける引数に、ほかの型の値を渡している呼び出し (Interlocked の関数の `float` やベクトルの対象、
   `asuint` の `double`、`WaveActiveBitAnd` の `int`、`fma` の `float` など)。引数の型の表は DXC の組み込み関数の表から作る ([HL0361](docs/rules/HL0361.md))
+- HL0362: レイトレーシングのペイロードのアクセス修飾子 (`: read(…)`・`: write(…)`) の誤り。値を書き込むステージか読み取るステージが存在しない組み合わせ、
+  同じ修飾子の重複、caller・anyhit・closesthit・miss 以外のステージ ([HL0362](docs/rules/HL0362.md))
 - HLSL: 括弧を伴う注釈を `register`・`packoffset` とペイロードのアクセス修飾子 (`read`・`write`) だけに限り、ほかの注釈の括弧 (`registers(u3)`・`REGISTER(t0)` など) と括弧を付けていない `register` を構文の誤り (CF0001) にする
 
 ### 修正

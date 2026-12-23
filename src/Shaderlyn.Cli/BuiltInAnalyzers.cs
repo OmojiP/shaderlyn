@@ -174,6 +174,7 @@ public static class BuiltInAnalyzers
         new RegisterBindingAnalyzer(),
         new PackOffsetAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
+        new PayloadAccessQualifierAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
         new SymbolNameDeclarationAnalyzer(),

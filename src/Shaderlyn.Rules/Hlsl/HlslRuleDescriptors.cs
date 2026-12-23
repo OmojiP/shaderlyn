@@ -185,6 +185,17 @@ internal static class HlslRuleDescriptors
             + "Interlocked の関数の操作の対象には、ベクトルや行列でなくスカラーの変数を渡す必要があります。",
         helpLinkUri: DocumentationLinks.For("HL0361"));
 
+    /// <summary>ペイロードのアクセス修飾子 (read・write) の指定が誤っている。</summary>
+    public static DiagnosticDescriptor InvalidPayloadAccessQualifier { get; } = new(
+        id: "HL0362",
+        title: "ペイロードのアクセス修飾子の指定が誤っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "レイトレーシングのペイロードのフィールドに付ける read と write には、値を書き込むステージと読み取るステージが揃うように指定する必要があります。"
+            + "miss・closesthit・anyhit で読み取る値は caller か anyhit が書き込み、miss と closesthit で書き込む値は caller が読み取る必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0362"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。
