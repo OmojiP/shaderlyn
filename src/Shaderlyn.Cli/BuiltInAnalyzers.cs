@@ -177,6 +177,7 @@ public static class BuiltInAnalyzers
         new PayloadAccessQualifierAnalyzer(),
         new CastShapeAnalyzer(),
         new OperandShapeAnalyzer(),
+        new WriteTargetAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
         new SymbolNameDeclarationAnalyzer(),

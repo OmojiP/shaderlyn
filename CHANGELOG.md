@@ -34,6 +34,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0363: ベクトルや行列の値を、変換できない形の型へ明示的に型変換している式 (`(float4)uv`・`(float2)m2x2` など)。
   規則は DXC と FXC で、成分が 1 から 4 のすべての形の組を確認したもの ([HL0363](docs/rules/HL0363.md))
 - HL0364: 二項演算子の両辺が、形を揃えられないベクトルと行列である式 (`float2 + float2x2`・`float1x2 + float2x1` など。[HL0364](docs/rules/HL0364.md))
+- HL0365: 書き込めない先への代入・複合代入・増減と、それらを `out` / `inout` の仮引数に渡す呼び出し。`const` の変数、定数バッファの変数、
+  読み取り専用の資源の要素 (`StructuredBuffer`・`Texture2D` など)、成分が重複するスウィズル、演算の結果を対象にする。
+  Unity と Unreal の FXC は定数バッファの変数への書き込みを受け付けるため、その場合は DXC でもコンパイルするコードだけを報告する ([HL0365](docs/rules/HL0365.md))
+- HLSL: 設定ファイルの `hlsl:` に `backwards-compatibility` を追加する。`true` で互換モード (DXC の `-Gec`、FXC の `/Gec`) でコンパイルするものとして扱い、定数バッファの変数への書き込みを報告しない
 - HLSL: 括弧を伴う注釈を `register`・`packoffset` とペイロードのアクセス修飾子 (`read`・`write`) だけに限り、ほかの注釈の括弧 (`registers(u3)`・`REGISTER(t0)` など) と括弧を付けていない `register` を構文の誤り (CF0001) にする
 
 ### 修正

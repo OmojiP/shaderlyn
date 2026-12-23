@@ -47,7 +47,7 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownUnrealKeys = ["engine", "project", "generated", "virtual-paths", "permutations"];
 
     /// <summary><c>hlsl:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types", "dxc", "generated"];
+    private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types", "backwards-compatibility", "dxc", "generated"];
 
     /// <summary><c>glsl:</c> の節で認識するキー。</summary>
     private static readonly string[] KnownGlslKeys = ["compiler", "target", "spirv", "auto-map-locations", "auto-map-bindings"];
@@ -216,7 +216,7 @@ internal static class ConfigurationLoader
             ReportNonScalars(root, string.Empty, "version", "environment", "profile");
             ReportNonScalars(unity, "unity: の ", "profile", "project", "editor", "generated", "version", "shader-compiler-backend");
             ReportNonScalars(unreal, "unreal: の ", "engine", "project");
-            ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types", "dxc", "generated");
+            ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types", "backwards-compatibility", "dxc", "generated");
 
             YamlMapping? glsl = ReadSection("glsl");
 
@@ -269,6 +269,7 @@ internal static class ConfigurationLoader
                 HlslCompiler = ReadHlslCompiler(hlsl),
                 HlslVersion = ReadHlslVersion(hlsl),
                 HlslEnable16BitTypes = ReadHlslEnable16BitTypes(hlsl),
+                HlslBackwardsCompatibility = ReadOptionalBoolean(hlsl, "backwards-compatibility", "hlsl:"),
                 HlslDxcPath = ResolvePath(ReadOptionalScalar(hlsl, "dxc")),
                 HlslGeneratedDirectory = ResolvePath(ReadOptionalScalar(hlsl, "generated")),
                 GlslCompiler = ReadGlslCompiler(glsl),

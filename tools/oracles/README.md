@@ -95,7 +95,7 @@ Slang では、コンパイラの警告と、試験のファイルにある 2 �
 正解の誤り (見落としを数える対象) は、これまでどおり最初の指示の行の引数で出たものだけです。
 
 `--use-args` を付けると、正解に記録したコンパイラの引数のうち設定ファイルに当たるもの (Slang の `-target`・`-experimental-feature`・`-specialize` と `-entry f<T>`・`-unscoped-enum`・`-D`・`-I`、
-HLSL の `-T`・`-E`・`-HV`・`-enable-16bit-types`・`-D`・`-I`。FXC で記録したものは `hlsl: compiler: fxc`) を、
+HLSL の `-T`・`-E`・`-HV`・`-enable-16bit-types`・`-Gec`・`-D`・`-I`。FXC で記録したものは `hlsl: compiler: fxc`) を、
 ファイルごとの一時の設定ファイルにして Shaderlyn に渡します。コマンドラインの指定によって出る誤りも、同じ指定で比較できます。付けなければ、どのファイルも `--no-config` で解析します。
 HLSL では、環境変数 `SHADERLYN_HLSL_GENERATED` に `shaderlyn --dxc-generate` で書き出したフォルダーを渡すと、DXC で記録したものに `hlsl: generated` を付けます (DXC に組み込まれたヘッダを解決します)。
 
@@ -138,9 +138,9 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 654 | 5 |
-| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 573 | 1 | 2,756 | 23 |
+| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 573 | 1 | 2,661 | 23 |
 | HLSL | DXC 1.10.2611 | DirectX-Graphics-Samples (`-T lib_6_6`) | 359 | 31 | 0 | 43 | 0 |
-| HLSL | FXC 10.1 | DXC の試験の FXC の注記を持つもの (`--use-args`) | 85 | 57 | 0 | 2,979 | 0 |
+| HLSL | FXC 10.1 | DXC の試験の FXC の注記を持つもの (`--use-args`) | 85 | 57 | 0 | 2,927 | 0 |
 
 残っているものの理由:
 

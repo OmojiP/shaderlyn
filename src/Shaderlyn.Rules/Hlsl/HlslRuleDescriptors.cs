@@ -218,6 +218,16 @@ internal static class HlslRuleDescriptors
             + "行列と成分の数が違うベクトルや、どちらの行と列も相手以下にならない行列どうし (float1x2 と float2x1 など) は揃えられません。",
         helpLinkUri: DocumentationLinks.For("HL0364"));
 
+    public static DiagnosticDescriptor NotWritableTarget { get; } = new(
+        id: "HL0365",
+        title: "書き込めない先に書き込んでいます",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "const の変数、定数バッファの変数 (関数の外で static を付けずに宣言した変数)、読み取り専用の資源の要素、"
+            + "同じ成分を 2 回以上含むスウィズル、演算や関数の呼び出しの結果には書き込めません。",
+        helpLinkUri: DocumentationLinks.For("HL0365"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

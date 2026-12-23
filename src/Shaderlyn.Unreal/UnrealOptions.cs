@@ -1027,6 +1027,9 @@ public sealed partial record UnrealOptions
             AcceptHlsl2021DeclarationsIn2018 = engineDefault is not null,
             Hlsl2021Macros = Compiler == HlslCompiler.Dxc ? Hlsl2021Macros : ImmutableDictionary<string, string>.Empty,
             Enable16BitTypes = Enable16BitTypes,
+
+            // エンジンは、FXC を D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY で呼び出す (D3DShaderCompiler.cpp)。
+            BackwardsCompatibility = Compiler == HlslCompiler.Fxc,
             Variants = variants ?? VariantSpace.Empty,
             GeneratedIncludePrefixes = GeneratedIncludePrefixes,
             GeneratedIncludeFunctions = GeneratedIncludeFunctions,

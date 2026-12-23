@@ -84,6 +84,9 @@ public sealed record HlslEnvironmentOptions
     /// <remarks>DXC の版によって、このオプションでマクロを定義するかが違う (1.6 は定義しない)。設定で明示したときだけ定義する。</remarks>
     public bool Enable16BitTypes { get; init; }
 
+    /// <summary>互換モードでコンパイルするか (DXC の <c>-Gec</c>、FXC の <c>/Gec</c>)。立っていれば、定数バッファの変数への書き込みを受け付けるものとして扱う。</summary>
+    public bool BackwardsCompatibility { get; init; }
+
     /// <summary>どの単位にも共通する構成の空間。単位ごとの指定 (<see cref="ShaderCompilationUnit.Variants"/>) があれば、そちらを使う。</summary>
     public VariantSpace Variants { get; init; } = VariantSpace.Empty;
 

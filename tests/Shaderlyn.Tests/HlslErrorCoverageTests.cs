@@ -116,6 +116,9 @@ public sealed class HlslErrorCoverageTests
         // 3020 ERR_TYPE_MISMATCH。演算子を使用できない型は HL0357
         { "3020 演算子の両辺の形", "HL0364", "half4 f(float2 uv, float2x2 m) { return (uv + m).x; }" },
 
+        // 3025。書き戻す先が存在しない式を out の引数に渡す呼び出しは CF0403
+        { "3025 書き込めない先への代入", "HL0365", "half4 f(float2 uv) { const float c = uv.x; c = 2; return c; }" },
+
         // 3013 ERR_NOT_MATCHING_INTRINSIC など。引数の個数が合わない呼び出しは CF0402
         { "3013 組み込み関数の引数の型", "HL0361", "uint f(double d) { return asuint(d); }" },
 

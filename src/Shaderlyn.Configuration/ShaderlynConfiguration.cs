@@ -127,6 +127,9 @@ internal sealed record ShaderlynConfiguration
     /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>、DXC の <c>-enable-16bit-types</c>)。指定が無い場合は <see langword="null"/>。</summary>
     public bool? HlslEnable16BitTypes { get; init; }
 
+    /// <summary>互換モードでコンパイルするか (<c>hlsl: backwards-compatibility</c>、DXC の <c>-Gec</c> と FXC の <c>/Gec</c>)。指定が無い場合は <see langword="null"/>。</summary>
+    public bool? HlslBackwardsCompatibility { get; init; }
+
     /// <summary>DXC の場所 (<c>hlsl: dxc</c>)。フォルダー・dxc の実行ファイル・dxcompiler のどれか。設定ファイルからの相対で解決済み。</summary>
     /// <remarks><c>--dxc-generate</c> が組み込みのヘッダを取り出す元にする。指定が無ければ PATH の dxc を使う。</remarks>
     internal string? HlslDxcPath { get; init; }

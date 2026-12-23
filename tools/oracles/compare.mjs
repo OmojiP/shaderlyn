@@ -8,7 +8,7 @@
 // --use-args: 正解に記録したコンパイラの引数 (Slang の試験の -target・-experimental-feature・-specialize と -entry f<T>・-entry と -stage・-unscoped-enum・-D・-I) を、
 //   ファイルごとの一時の設定ファイル (slang: target / experimental-features / generic-entry-points / unscoped-enums と defines・include-paths・units の entry と stage) にして Shaderlyn に渡す。
 //   -I のパスは、試験を動かすフォルダー (ファイルの上のフォルダーのどれか) からの相対として探す。
-//   HLSL は、-T と -E (units の target と entry)・-HV (version)・-enable-16bit-types・-D・-I を渡す。FXC で記録したものは compiler: fxc にする。
+//   HLSL は、-T と -E (units の target と entry)・-HV (version)・-enable-16bit-types・-Gec・-D・-I を渡す。FXC で記録したものは compiler: fxc にする。
 //   SHADERLYN_HLSL_GENERATED に shaderlyn --dxc-generate で書き出したフォルダーを渡すと、DXC で記録したものに hlsl: generated を付ける。
 //   設定に当たる項目の無い引数 (-capability・-O3 など) は渡さない。付けなければ、どのファイルも --no-config で解析する。
 //
@@ -269,6 +269,7 @@ function hlslConfigFor(compiler, commandLine, path) {
     ...(compiler === "fxc" ? ["  compiler: fxc"] : []),
     ...(compiler !== "fxc" && ["2016", "2017", "2018", "2021", "202x"].includes(version) ? [`  version: ${version}`] : []),
     ...(words.some(w => /^[-/]enable-16bit-types$/.test(w)) ? ["  enable-16bit-types: true"] : []),
+    ...(words.some(w => /^[-/]Gec$/.test(w)) ? ["  backwards-compatibility: true"] : []),
     // DXC の組み込みのヘッダ (shaderlyn --dxc-generate で書き出したフォルダー)。
     ...(compiler !== "fxc" && process.env.SHADERLYN_HLSL_GENERATED ? [`  generated: "${resolve(process.env.SHADERLYN_HLSL_GENERATED).replaceAll("\\", "/")}"`] : []),
   ];

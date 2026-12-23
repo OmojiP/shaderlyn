@@ -35,6 +35,7 @@ public sealed class HlslConfigurationTests : IDisposable
             hlsl:
               version: 2018
               enable-16bit-types: true
+              backwards-compatibility: true
             symbols:
               - name: QUALITY
                 values: [0, 1, 2]
@@ -51,6 +52,7 @@ public sealed class HlslConfigurationTests : IDisposable
 
         Assert.Equal(2018, configuration.HlslVersion);
         Assert.True(configuration.HlslEnable16BitTypes);
+        Assert.True(configuration.HlslBackwardsCompatibility);
         Assert.Null(configuration.UnrealPermutations);
         Assert.True(ParseWithoutProblems("unreal:\n  permutations: true\n").UnrealPermutations);
         Assert.Equal(2029, ParseWithoutProblems("hlsl:\n  version: 202x\n").HlslVersion);
