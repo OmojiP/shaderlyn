@@ -196,6 +196,28 @@ internal static class HlslRuleDescriptors
             + "miss・closesthit・anyhit で読み取る値は caller か anyhit が書き込み、miss と closesthit で書き込む値は caller が読み取る必要があります。",
         helpLinkUri: DocumentationLinks.For("HL0362"));
 
+    /// <summary>数値型の値を、変換できない形の数値型へ明示的に型変換している。</summary>
+    public static DiagnosticDescriptor InvalidCastShape { get; } = new(
+        id: "HL0363",
+        title: "値をその形の型へ型変換できません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "明示的な型変換では、ベクトルの成分や行列の行と列を減らすことはできますが、増やすことはできません。"
+            + "ベクトルと行列の間は、成分の数が同じ場合と、1 行か 1 列の行列とベクトルの間で成分を減らす場合だけ変換できます。",
+        helpLinkUri: DocumentationLinks.For("HL0363"));
+
+    /// <summary>二項演算子の両辺が、揃えられない形のベクトルと行列である。</summary>
+    public static DiagnosticDescriptor OperandShapeMismatch { get; } = new(
+        id: "HL0364",
+        title: "演算子の両辺の形を揃えられません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "二項演算子は、両辺の形を、成分の少ないほうに揃えてから計算します。"
+            + "行列と成分の数が違うベクトルや、どちらの行と列も相手以下にならない行列どうし (float1x2 と float2x1 など) は揃えられません。",
+        helpLinkUri: DocumentationLinks.For("HL0364"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

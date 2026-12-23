@@ -48,6 +48,10 @@ public sealed class HlslTypeSystem : ShaderTypeSystem
     public override string? GetWiderBaseName(string left, string right) => HlslTypeClassifier.GetWiderBaseName(left, right);
 
     /// <inheritdoc/>
+    internal override ShaderNumericShape? CombineMismatchedShapes(ShaderNumericShape left, ShaderNumericShape right)
+        => HlslConversion.CombineOperandShapes(left, right);
+
+    /// <inheritdoc/>
     /// <remarks>FXC と DXC 1.8 で、引数が 1 つと 2 つの呼び出しを測定した結果に合わせている。測定していない型の組は比較しない。</remarks>
     internal override int? CompareOverloadTargets(string source, bool isLiteral, string first, string second)
     {

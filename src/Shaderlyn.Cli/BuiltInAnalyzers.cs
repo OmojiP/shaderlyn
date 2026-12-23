@@ -175,6 +175,8 @@ public static class BuiltInAnalyzers
         new PackOffsetAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
         new PayloadAccessQualifierAnalyzer(),
+        new CastShapeAnalyzer(),
+        new OperandShapeAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
         new SymbolNameDeclarationAnalyzer(),

@@ -118,6 +118,58 @@ public sealed class OperandTypeTests(ITestOutputHelper output)
         Assert.Equal([2, 3, 4, 7, 8], Lines(Analyze(code, fxc: false)));
     }
 
+    /// <summary>サンプラー・テクスチャ・バッファの値を被演算子か条件にした式。</summary>
+    private const string Objects = """
+        SamplerState s;
+        SamplerState s2;
+        Texture2D<float4> t;
+        RWBuffer<float> o;
+        float f(float a, bool b, int i) {
+          SamplerState ls = s;
+          float r = 0;
+          r += a + s;
+          r += t * 2;
+          r += (s < s2);
+          r += (s == a);
+          r += (s != t);
+          r += (s && b);
+          r += (i & s);
+          r += -s;
+          r += !t;
+          ls += 1;
+          a += s;
+          r += s ? 1 : 0;
+          r += (s == s2);
+          ls++;
+          return r;
+        }
+        float unused(float a) {
+          float r = 0;
+          r += (s == s2);
+          r += (t + a);
+          return r;
+        }
+        [numthreads(1, 1, 1)] void main() {
+          bool b = o[1] > 0;
+          o[0] = f(o[0], b, o[2]) + t.SampleLevel(s, 0, 0).x + (s, o[3]) + t[uint2(0, 0)].x;
+          o[1] += 1;
+        }
+        """;
+
+    /// <summary>DXC は、オブジェクトの値への演算子をすべて誤りにする。</summary>
+    [Fact]
+    public void DXCではオブジェクトの値への演算子を報告する()
+    {
+        Assert.Equal([.. Enumerable.Range(8, 14), 26, 27], Lines(Analyze(Objects, fxc: false)));
+    }
+
+    /// <summary>FXC は増減を受け付け、同じ型どうしの == は到達する関数の中でだけ誤りにする。</summary>
+    [Fact]
+    public void FXCではオブジェクトの増減と到達しない関数の同じ型どうしの比較を報告しない()
+    {
+        Assert.Equal([.. Enumerable.Range(8, 13), 27], Lines(Analyze(Objects, fxc: true)));
+    }
+
     /// <summary>HL0357 を報告した行。</summary>
     private static int[] Lines(ImmutableArray<Diagnostic> diagnostics)
         => [.. diagnostics.Where(d => d.Id == "HL0357").Select(d => d.Location.LineSpan.Start.Line + 1).Order()];

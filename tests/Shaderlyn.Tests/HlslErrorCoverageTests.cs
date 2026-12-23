@@ -65,6 +65,7 @@ public sealed class HlslErrorCoverageTests
         { "3017", "CF0410", "half4 g(float2 uv) { float3 a = uv; return a.x; }" },
         { "3018", "CF0312", "half4 g(float2 uv) { return uv.z; }" },
         { "3020", "HL0357", "half4 g() { bool b = true; b += 1; return b; }" },
+        { "3022", "HL0357", "SamplerState s;\nhalf4 g(float2 uv) { return uv.x + s; }" },
         { "3025", "CF0403", "void s(out float3 b) { b = 0; }\nhalf4 g() { s(float3(0,0,0)); return 0; }" },
         { "3030", "CF0510", "half4 g() { float arr[3] = {1,2,3}; return arr[5]; }\n#define COVERAGE_CALL g()" },
         { "3035", "HL0358", "struct C { const float a; };" },
@@ -110,6 +111,10 @@ public sealed class HlslErrorCoverageTests
         },
         { "3017 初期化", "CF0410", "half4 f(float2 uv) { float3 a = uv; return a.x; }" },
         { "3017 代入", "CF0410", "half4 f(float2 uv) { float3 a = 0; a = uv; return a.x; }" },
+        { "3017 型変換", "HL0363", "half4 f(float2 uv) { return (float4)uv; }" },
+
+        // 3020 ERR_TYPE_MISMATCH。演算子を使用できない型は HL0357
+        { "3020 演算子の両辺の形", "HL0364", "half4 f(float2 uv, float2x2 m) { return (uv + m).x; }" },
 
         // 3013 ERR_NOT_MATCHING_INTRINSIC など。引数の個数が合わない呼び出しは CF0402
         { "3013 組み込み関数の引数の型", "HL0361", "uint f(double d) { return asuint(d); }" },

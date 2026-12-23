@@ -97,6 +97,50 @@ public static class HlslConversion
     /// <summary>1 行か 1 列の行列か。</summary>
     private static bool IsLine(ShaderNumericShape shape) => shape.Rows == 1 || shape.Columns == 1;
 
+    /// <summary>二項演算子の両辺の形から、演算の形を求める。</summary>
+    /// <param name="left">左辺の形。</param>
+    /// <param name="right">右辺の形。</param>
+    /// <returns>演算の形 (基底名は揃える前のもの)。両辺の形を揃えられない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>
+    /// 1 成分の値は相手の形に揃う。ベクトルどうしは短いほうに、行列どうしは行と列の両方が小さいほうに揃う (成分が落ちる側は警告 X3206)。
+    /// 行列どうしで、どちらの行と列も相手以下にならない組 (<c>float1x2</c> と <c>float2x1</c>) は揃わない。
+    /// </para>
+    /// <para>
+    /// ベクトルと行列は、成分の数が同じなら左辺の形に揃う。1 行か 1 列の行列とベクトルは、成分の少ないほうに揃う。それ以外の組は揃わない。
+    /// 規則は DXC 1.10 の構文木の型で、成分が 1 から 4 のすべての形の組を確認した。FXC も同じ組を誤りにする。
+    /// </para>
+    /// </remarks>
+    internal static ShaderNumericShape? CombineOperandShapes(ShaderNumericShape left, ShaderNumericShape right)
+    {
+        int leftCount = left.Rows * left.Columns;
+        int rightCount = right.Rows * right.Columns;
+
+        if (left.Kind == ShaderNumericKind.Scalar || leftCount == 1)
+        {
+            return right;
+        }
+
+        if (right.Kind == ShaderNumericKind.Scalar || rightCount == 1)
+        {
+            return left;
+        }
+
+        return (left.Kind, right.Kind) switch
+        {
+            (ShaderNumericKind.Vector, ShaderNumericKind.Vector) => left.Columns <= right.Columns ? left : right,
+            (ShaderNumericKind.Matrix, ShaderNumericKind.Matrix) when Covers(left, right) => right,
+            (ShaderNumericKind.Matrix, ShaderNumericKind.Matrix) when Covers(right, left) => left,
+            (ShaderNumericKind.Matrix, ShaderNumericKind.Matrix) => null,
+            _ when leftCount == rightCount => left,
+            _ when IsLine(left.Kind == ShaderNumericKind.Matrix ? left : right) => leftCount <= rightCount ? left : right,
+            _ => null,
+        };
+    }
+
+    /// <summary>行列 <paramref name="outer"/> の行と列が、どちらも <paramref name="inner"/> 以上か。</summary>
+    private static bool Covers(ShaderNumericShape outer, ShaderNumericShape inner) => outer.Rows >= inner.Rows && outer.Columns >= inner.Columns;
+
     /// <summary>渡せはするが、成分が落ちる変換かどうかを判定する。</summary>
     /// <param name="valueType">渡す値の型名。</param>
     /// <param name="targetType">受け取る側の型名。</param>

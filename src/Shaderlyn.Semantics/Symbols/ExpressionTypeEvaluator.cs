@@ -1087,21 +1087,21 @@ public sealed class ExpressionTypeEvaluator
     private string? EvaluateBuiltInBinary(ShaderSyntaxKind kind, string? left, string? right) => kind switch
     {
         ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken
-            or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => Combine(left, right),
+            or ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken => CombineOperands(left, right),
 
         ShaderSyntaxKind.AsteriskToken => EvaluateMultiplication(left, right),
 
         ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken
-            => TypeSystem.EqualityComparesWholeValues ? "bool" : ToBool(Combine(left, right)),
+            => TypeSystem.EqualityComparesWholeValues ? "bool" : ToBool(CombineOperands(left, right)),
 
         ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken
             or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanEqualsToken
             or ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken or ShaderSyntaxKind.CaretCaretToken
-            => TypeSystem.ComparesWholeValues ? "bool" : ToBool(Combine(left, right)),
+            => TypeSystem.ComparesWholeValues ? "bool" : ToBool(CombineOperands(left, right)),
 
         // ビット演算は整数どうしに限る。型の揃え方は算術と同じである。
         ShaderSyntaxKind.AmpersandToken or ShaderSyntaxKind.BarToken or ShaderSyntaxKind.CaretToken
-            => IsInteger(left) && IsInteger(right) ? Combine(left, right) : null,
+            => IsInteger(left) && IsInteger(right) ? CombineOperands(left, right) : null,
 
         // シフトの結果は左辺の基本型になる。成分数は揃える (1 << uint3(...) は int3)。
         ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken
@@ -1199,6 +1199,26 @@ public sealed class ExpressionTypeEvaluator
             : null;
     }
 
+    /// <summary>二項演算子の両辺の型から、演算の型を求める。</summary>
+    /// <param name="left">左辺の型名。</param>
+    /// <param name="right">右辺の型名。</param>
+    /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
+    /// <remarks>形の違う値どうしは、言語の決まり (<see cref="ShaderTypeSystem.CombineMismatchedShapes"/>) で揃える。</remarks>
+    private string? CombineOperands(string? left, string? right)
+    {
+        if (Combine(left, right) is { } combined)
+        {
+            return combined;
+        }
+
+        return TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape a)
+               && TypeSystem.TryDescribeNumeric(right, out ShaderNumericShape b)
+               && TypeSystem.GetWiderBaseName(a.BaseName, b.BaseName) is { } baseName
+               && TypeSystem.CombineMismatchedShapes(a, b) is { } shape
+            ? TypeSystem.Compose(shape with { BaseName = baseName })
+            : null;
+    }
+
     /// <summary><c>*</c> の結果の型を求める。</summary>
     /// <param name="left">左辺の型名。</param>
     /// <param name="right">右辺の型名。</param>
@@ -1211,7 +1231,7 @@ public sealed class ExpressionTypeEvaluator
     {
         if (!TypeSystem.MultipliesMatricesAlgebraically)
         {
-            return Combine(left, right);
+            return CombineOperands(left, right);
         }
 
         return TypeSystem.TryDescribeNumeric(left, out ShaderNumericShape a)

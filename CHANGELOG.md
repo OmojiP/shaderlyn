@@ -20,7 +20,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HLSL: `hlsl: version: 202x` (DXC 1.10 の確定前の次のバージョン) に対応する。可変長テンプレート (`typename... T`・`args...`・`sizeof...`)、const のメソッド、`mutable`、
   条件式の `__has_feature` / `__has_extension` を読み、`__HLSL_VERSION` を 2029 として定義する
 - HL0357: 演算子を使用できない型の値に使用した式。浮動小数のビット演算、bool の変数への算術の複合代入と増減、`double` の `%`、
-  最小精度の符号付き整数 (`min16int`・`min12int`) の `/`・`%` を報告する (FXC の X3082・X3020・X3684・X3706 と、DXC の同じ内容の誤り。[HL0357](docs/rules/HL0357.md))
+  最小精度の符号付き整数 (`min16int`・`min12int`) の `/`・`%`、サンプラー・テクスチャ・バッファの値への演算子と、それらを条件にした条件演算子を報告する
+  (FXC の X3082・X3020・X3022・X3684・X3706 と、DXC の同じ内容の誤り。[HL0357](docs/rules/HL0357.md))
 - HL0358: 宣言の場所や型に使用できない修飾子と、一緒に使用できない修飾子の組 (局所変数の `groupshared`、構造体のフィールドの `const`、仮引数の外の `in`・`out`、
   行列でない型の `row_major`、`nointerpolation` と `linear` など)。DXC と FXC で決まりが違うものは、コンパイルするコンパイラのどれかが誤りにする場合に報告する ([HL0358](docs/rules/HL0358.md))
 - HL0359: 宣言の型に合わない種類のレジスタ (サンプラーの `c`、書き込みのできる資源の `t` など) と、誤った `register` の書き方 (cbuffer へのシェーダーの種類の指定、
@@ -30,10 +31,15 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   `asuint` の `double`、`WaveActiveBitAnd` の `int`、`fma` の `float` など)。引数の型の表は DXC の組み込み関数の表から作る ([HL0361](docs/rules/HL0361.md))
 - HL0362: レイトレーシングのペイロードのアクセス修飾子 (`: read(…)`・`: write(…)`) の誤り。値を書き込むステージか読み取るステージが存在しない組み合わせ、
   同じ修飾子の重複、caller・anyhit・closesthit・miss 以外のステージ ([HL0362](docs/rules/HL0362.md))
+- HL0363: ベクトルや行列の値を、変換できない形の型へ明示的に型変換している式 (`(float4)uv`・`(float2)m2x2` など)。
+  規則は DXC と FXC で、成分が 1 から 4 のすべての形の組を確認したもの ([HL0363](docs/rules/HL0363.md))
+- HL0364: 二項演算子の両辺が、形を揃えられないベクトルと行列である式 (`float2 + float2x2`・`float1x2 + float2x1` など。[HL0364](docs/rules/HL0364.md))
 - HLSL: 括弧を伴う注釈を `register`・`packoffset` とペイロードのアクセス修飾子 (`read`・`write`) だけに限り、ほかの注釈の括弧 (`registers(u3)`・`REGISTER(t0)` など) と括弧を付けていない `register` を構文の誤り (CF0001) にする
 
 ### 修正
 
+- HLSL: 形の違うベクトルや行列どうしの演算 (`float4 + float2` など) の型を、DXC と同じく成分の少ないほうの形として扱う。
+  これまでは型を特定できないものとして扱っていたため、結果を成分の多い変数に代入する誤り (CF0410) などを報告していなかった
 - HLSL: `unsigned int`・`unsigned int2`・`unsigned int2x2` を、DXC と同じく `uint`・`uint2`・`uint2x2` として扱う。これまでは宣言した変数を `int` として扱っていた
 - Unity: `#pragma target 4.6` / `5.0` のときも、`SHADER_TARGET` を 45 として定義する (Unity 2022.3〜6.6 で測定)。
   これまでは 46・50 と定義し、Unity がコンパイルしない `#if SHADER_TARGET >= 46` の中を検査していた

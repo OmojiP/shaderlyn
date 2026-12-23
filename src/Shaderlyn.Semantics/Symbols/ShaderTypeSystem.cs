@@ -101,6 +101,13 @@ public abstract class ShaderTypeSystem
     /// <remarks>Slang で <c>import glsl;</c> を書くと、<c>==</c> と <c>!=</c> だけが GLSL の決まりになる (ベクトルどうしでも <c>bool</c>)。</remarks>
     internal virtual bool EqualityComparesWholeValues => ComparesWholeValues;
 
+    /// <summary>形の違う数値の値どうしの二項演算で、演算の形を求める。</summary>
+    /// <param name="left">左辺の形。</param>
+    /// <param name="right">右辺の形。</param>
+    /// <returns>演算の形。揃わない場合と、言語が形の違う値どうしの演算を認めない場合 (既定) は <see langword="null"/>。</returns>
+    /// <remarks>HLSL は、成分の多いほうを切り捨てて揃える (<c>float4 + float2</c> は <c>float2</c>)。</remarks>
+    internal virtual ShaderNumericShape? CombineMismatchedShapes(ShaderNumericShape left, ShaderNumericShape right) => null;
+
     /// <summary>組み込み変数 (GLSL の <c>gl_FragCoord</c> など) の型を引く。</summary>
     /// <returns>型。組み込み変数でなければ <see langword="null"/> (既定)。</returns>
     /// <remarks>式の型を求めるとき、宣言の見つからない名前について尋ねる。</remarks>

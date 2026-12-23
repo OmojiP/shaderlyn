@@ -17,6 +17,7 @@ namespace Shaderlyn.Rules;
 /// <remarks>
 /// 規則は DXC 1.10 と FXC 10.1 の実測に基づく。被演算子の型が不明な場合は報告しない。
 /// FXC は、double の <c>%</c> と最小精度の符号付き整数の <c>/</c>・<c>%</c> を、エントリポイントから到達する関数の中の、値を使用する式でだけ誤りにする。
+/// サンプラー・テクスチャ・バッファの値は、条件演算子で選ぶことはできるが、演算子の被演算子にも条件にもできない。構造体の被演算子は CF0406 が報告する。
 /// </remarks>
 internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
 {
@@ -30,6 +31,17 @@ internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
     private static readonly FrozenSet<string> IntegerOperators = new[]
     {
         "&", "|", "^", "<<", ">>", "&=", "|=", "^=", "<<=", ">>=",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>演算子を使用できないオブジェクトの型の基底名。</summary>
+    /// <remarks>Cg のサンプラー (<c>sampler2D</c> など) は FXC の古いターゲットでの扱いを確認していないため含めない。</remarks>
+    private static readonly FrozenSet<string> ObjectNames = new[]
+    {
+        "SamplerState", "SamplerComparisonState",
+        "Texture1D", "Texture1DArray", "Texture2D", "Texture2DArray", "Texture2DMS", "Texture2DMSArray", "Texture3D", "TextureCube", "TextureCubeArray",
+        "RWTexture1D", "RWTexture1DArray", "RWTexture2D", "RWTexture2DArray", "RWTexture3D",
+        "Buffer", "RWBuffer", "ByteAddressBuffer", "RWByteAddressBuffer", "StructuredBuffer", "RWStructuredBuffer",
+        "AppendStructuredBuffer", "ConsumeStructuredBuffer", "RaytracingAccelerationStructure",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>被演算子の型の分類。</summary>
@@ -72,7 +84,7 @@ internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
-            if (node is not (BinaryExpressionSyntax or AssignmentExpressionSyntax or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax)
+            if (node is not (BinaryExpressionSyntax or AssignmentExpressionSyntax or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax or ConditionalExpressionSyntax)
                 || program.Tree.Language is not HlslLanguageOptions language
                 || !compilation.IsReportable(node))
             {
@@ -87,14 +99,33 @@ internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
 
             OperandKind KindOf(ExpressionSyntax operand) => Classify(compilation, evaluator, operand, doubleLiterals: !anyFxc);
 
-            if (Describe(expression, KindOf, anyFxc) is not { } found
-                || found.Token.GetLocation() is not { } location
-                || reported.Contains(location))
+            (ShaderSyntaxToken Token, string Message)? found = null;
+
+            if (DescribeObject(binder, evaluator, expression) is { } use)
             {
-                continue;
+                // FXC は増減を受け付け、同じ型どうしの ==・!= はコンパイルする関数の中でだけ誤りにする。
+                HlslCompilerSet compilers = HlslCompilerSets.Of(language);
+                HlslCompilerSet rejecting = HlslCompilerSet.Dxc;
+
+                if (!use.FxcAccepts && (!use.FxcCompiledOnly || fxc.IsCompiled(program, expression)))
+                {
+                    rejecting |= HlslCompilerSet.Fxc;
+                }
+
+                if ((rejecting & compilers) != HlslCompilerSet.None)
+                {
+                    found = (use.Token, use.Message + rejecting.Suffix(compilers));
+                }
+            }
+            else if (Describe(expression, KindOf, anyFxc) is { } numeric
+                     && !(numeric.CompiledOnly && onlyFxc && (!fxc.IsCompiled(program, expression) || IsDiscarded(expression))))
+            {
+                found = (numeric.Token, numeric.Message);
             }
 
-            if (found.CompiledOnly && onlyFxc && (!fxc.IsCompiled(program, expression) || IsDiscarded(expression)))
+            if (found is null
+                || found.Value.Token.GetLocation() is not { } location
+                || reported.Contains(location))
             {
                 continue;
             }
@@ -102,7 +133,7 @@ internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
             // 定義ごとに複製した文・関数の中なら、その複製の構成のときの誤りである。構成を添えて、複製をまたいで条件の和をとる。
             if (conditions.GetCopyCondition(expression) is not null)
             {
-                string message = found.Message;
+                string message = found.Value.Message;
                 reported.AddConditional(
                     program,
                     expression,
@@ -115,7 +146,7 @@ internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
             }
 
             reported.Add(location);
-            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.OperandTypeNotAvailable, location, found.Message));
+            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.OperandTypeNotAvailable, location, found.Value.Message));
         }
 
         foreach (Diagnostic diagnostic in reported.BuildConditional())
@@ -200,6 +231,73 @@ internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
 
         return null;
     }
+
+    /// <summary>式 1 つについて、オブジェクトの値を演算子の被演算子か条件にしていればその中身を返す。</summary>
+    /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="evaluator">式の型の評価器。</param>
+    /// <param name="expression">演算子の式。</param>
+    /// <returns>報告する位置と文と、FXC が受け付けるか・コンパイルする関数の中でだけ誤りにするか。問題が無ければ <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 右辺だけがオブジェクトの場合は、左辺の型が判明していて構造体でないときだけ報告する。左辺の構造体の演算子 (HLSL 2021) が使用されるかもしれない。
+    /// ふつうの代入 (<c>=</c>) とカンマは、型が一致すれば使用できるため対象にしない。
+    /// </remarks>
+    private static (ShaderSyntaxToken Token, string Message, bool FxcAccepts, bool FxcCompiledOnly)? DescribeObject(
+        ExpressionTypeBinder binder,
+        ExpressionTypeEvaluator evaluator,
+        ExpressionSyntax expression)
+    {
+        // 被演算子がオブジェクトの演算の式なら、その式の側で報告する。
+        string? ObjectOf(ExpressionSyntax operand)
+            => !IsOperation(operand) && evaluator.Evaluate(operand) is { } type && !binder.IsStructType(type) && ObjectNames.Contains(type.Split('<')[0].Trim()) ? type : null;
+
+        bool KnownNonStruct(ExpressionSyntax operand)
+            => evaluator.Evaluate(operand) is { } type && !binder.IsStructType(type);
+
+        string Message(string type, ShaderSyntaxToken token)
+            => $"{type} の値に演算子 '{token.Text}' は使用できません。演算子を使用できるのは数値型 (スカラー・ベクトル・行列) の値だけです。";
+
+        (ShaderSyntaxToken Token, string Message, bool FxcAccepts, bool FxcCompiledOnly)? Binary(ShaderSyntaxToken token, ExpressionSyntax left, ExpressionSyntax right)
+        {
+            string? leftObject = ObjectOf(left);
+            string? rightObject = leftObject is null && KnownNonStruct(left) ? ObjectOf(right) : null;
+
+            if ((leftObject ?? rightObject) is not { } type)
+            {
+                return null;
+            }
+
+            bool sameTypeEquality = token.Text is "==" or "!=" && leftObject is not null && ObjectOf(right) == leftObject;
+            return (token, Message(type, token), false, sameTypeEquality);
+        }
+
+        switch (expression)
+        {
+            case BinaryExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.CommaToken } binary:
+                return Binary(binary.OperatorToken, binary.Left, binary.Right);
+            case AssignmentExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.EqualsToken } assignment:
+                return Binary(assignment.OperatorToken, assignment.Left, assignment.Right);
+            case PrefixUnaryExpressionSyntax unary when ObjectOf(unary.Operand) is { } type:
+                return (unary.OperatorToken, Message(type, unary.OperatorToken), unary.OperatorToken.Text is "++" or "--", false);
+            case PostfixUnaryExpressionSyntax postfix when ObjectOf(postfix.Operand) is { } type:
+                return (postfix.OperatorToken, Message(type, postfix.OperatorToken), true, false);
+            case ConditionalExpressionSyntax conditional when ObjectOf(conditional.Condition) is { } type:
+                return (conditional.QuestionToken, $"条件演算子 (?:) の条件に {type} の値は使用できません。条件には数値型の値を使用してください。", false, false);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>括弧を除いた式が、代入 (<c>=</c>) とカンマ以外の演算子の式か。</summary>
+    /// <param name="expression">式。</param>
+    /// <returns>演算子の式なら <see langword="true"/>。</returns>
+    private static bool IsOperation(ExpressionSyntax expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax { Expression: { } inner } => IsOperation(inner),
+        BinaryExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.CommaToken } => true,
+        AssignmentExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.EqualsToken } => true,
+        PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax => true,
+        _ => false,
+    };
 
     /// <summary>計算の型が最小精度の符号付き整数になるか。</summary>
     /// <param name="left">左の被演算子の分類。</param>
