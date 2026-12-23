@@ -292,6 +292,15 @@ internal static class HlslRuleDescriptors
         description: "テクスチャとバッファの添字には、型ごとに決まった数の成分が必要です。配列・ベクトル・行列の添字はスカラーです。",
         helpLinkUri: DocumentationLinks.For("HL0372"));
 
+    public static DiagnosticDescriptor AmbiguousResource { get; } = new(
+        id: "HL0373",
+        title: "使用するリソースが 1 つに決まりません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "リソースの変数は、コンパイル時に 1 つのグローバルなリソースに決まる必要があります。実行時の条件でリソースを選ぶことはできません。",
+        helpLinkUri: DocumentationLinks.For("HL0373"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

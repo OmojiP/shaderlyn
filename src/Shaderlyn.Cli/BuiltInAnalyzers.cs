@@ -184,6 +184,7 @@ public static class BuiltInAnalyzers
         new ConditionTypeAnalyzer(),
         new ArrayValueAnalyzer(),
         new ResourceIndexAnalyzer(),
+        new LocalResourceAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
         new SymbolNameDeclarationAnalyzer(),

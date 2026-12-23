@@ -1,0 +1,1472 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using System.Globalization;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
+
+namespace Shaderlyn.Rules;
+
+/// <summary>エントリポイントから関数を順にたどり、リソースの変数が指しうるグローバルなリソースを求める。</summary>
+/// <remarks>
+/// 条件が実行時に決まることと、使用した結果が出力に影響することを確認できる場合だけ、使用を見つけたものとする。
+/// 同じシンボルに依存する条件どうしは、同時に成り立たない場合があるため判定しない。
+/// </remarks>
+internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedProgram program)
+{
+    private const int MaxDepth = 24;
+
+    /// <summary>1 つのエントリポイントでたどる関数の数の上限。超えた場合は残りを判定しない。</summary>
+    private const int MaxCalls = 4000;
+
+    /// <summary>取りうる値の範囲がコンパイル時に決まるシステム値。</summary>
+    private static readonly FrozenSet<string> BoundedSemantics = new[]
+    {
+        "SV_GroupThreadID", "SV_GroupIndex", "SV_SampleIndex", "SV_OutputControlPointID", "SV_GSInstanceID", "SV_RenderTargetArrayIndex", "SV_ViewportArrayIndex",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly Value Undefined = new([], []);
+    private static readonly Value Unknown = new(null, []);
+
+    private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
+    private readonly HlslAggregateTypes _types = new(compilation, program);
+    private readonly HlslWriteTarget _writes = new(compilation, program);
+    private readonly ConditionMap _conditions = compilation.GetConditionMap();
+    private readonly Dictionary<string, bool> _holdsResource = new(StringComparer.Ordinal);
+    private readonly Dictionary<FunctionDeclarationSyntax, bool> _selects = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<FunctionDeclarationSyntax, HashSet<string>> _written = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<string> _done = new(StringComparer.Ordinal);
+    private readonly List<Finding> _findings = [];
+    private readonly bool _usesFxc = program.Tree.Language is not HlslLanguageOptions language || HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Fxc);
+    private ImmutableHashSet<ShaderSyntaxNode> _selectedBy = [];
+    private int _calls;
+
+    /// <summary>見つけた使用。</summary>
+    /// <param name="Node">報告する位置のノード。</param>
+    /// <param name="Resources">指しうるグローバルなリソースの名前。</param>
+    public readonly record struct Finding(ShaderSyntaxNode Node, ImmutableArray<string> Resources);
+
+    /// <summary>リソースの値 1 つ。</summary>
+    /// <param name="Roots">指しうるグローバルなリソース。空は未代入、<see langword="null"/> は特定できないことを表す。</param>
+    /// <param name="Dependencies">どれを指すかを決めた条件が依存する変数の宣言。</param>
+    private sealed record Value(ImmutableSortedSet<string>? Roots, ImmutableHashSet<ShaderSyntaxNode> Dependencies)
+    {
+        public bool SameRoots(Value other)
+            => Roots is null ? other.Roots is null : other.Roots is not null && Roots.SetEquals(other.Roots);
+    }
+
+    /// <summary>変数か値の中の、リソースごとの値。キーはフィールドと配列の要素を並べた位置 (<c>.t[0]</c>)。値そのものの場合は空文字列。</summary>
+    private sealed class Contents : Dictionary<string, Value>
+    {
+        public Contents()
+            : base(StringComparer.Ordinal)
+        {
+        }
+
+        public static Contents Of(Value value) => new() { [string.Empty] = value };
+
+        /// <summary>位置の値。上の階層を特定できない場合は、その中も特定できない。</summary>
+        public Value At(string path)
+        {
+            if (TryGetValue(path, out Value? value))
+            {
+                return value;
+            }
+
+            return this.Any(p => p.Value.Roots is null && path.StartsWith(p.Key, StringComparison.Ordinal)) ? Unknown : Undefined;
+        }
+
+        /// <summary>位置の中だけを取り出す。</summary>
+        public Contents Under(string path)
+        {
+            Contents found = [];
+
+            foreach ((string key, Value value) in this)
+            {
+                if (key.StartsWith(path, StringComparison.Ordinal))
+                {
+                    found[key[path.Length..]] = value;
+                }
+                else if (value.Roots is null && path.StartsWith(key, StringComparison.Ordinal))
+                {
+                    found[string.Empty] = Unknown;
+                }
+            }
+
+            return found;
+        }
+    }
+
+    /// <summary>文の前後の状態。</summary>
+    private sealed class State
+    {
+        public Dictionary<ShaderSyntaxNode, Contents> Variables { get; init; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>この位置へ到達することを決めた条件が依存する変数の宣言。</summary>
+        public ImmutableHashSet<ShaderSyntaxNode> Path { get; set; } = [];
+
+        /// <summary>この位置に到達することを確認できないか。</summary>
+        public bool Uncertain { get; set; }
+
+        public State Copy() => new()
+        {
+            Variables = new Dictionary<ShaderSyntaxNode, Contents>(Variables, ReferenceEqualityComparer.Instance),
+            Path = Path,
+            Uncertain = Uncertain,
+        };
+    }
+
+    /// <summary>関数の呼び出し 1 つ。</summary>
+    private sealed class Frame
+    {
+        public required FunctionDeclarationSyntax Function { get; init; }
+
+        public Frame? Caller { get; init; }
+
+        /// <summary>関数を呼び出している式。エントリポイントでは <see langword="null"/>。</summary>
+        public InvocationExpressionSyntax? Call { get; init; }
+
+        /// <summary>戻り値が出力に影響するか。</summary>
+        public bool ReturnObserved { get; init; }
+
+        /// <summary>実行時に決まる値を渡した仮引数と、その値が依存する変数の宣言。</summary>
+        public Dictionary<ShaderSyntaxNode, ImmutableHashSet<ShaderSyntaxNode>> Parameters { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>展開されないループの変数。配列の添字に使用した場合だけ、実行時の値とみなす。</summary>
+        public Dictionary<ShaderSyntaxNode, ImmutableHashSet<ShaderSyntaxNode>> Counters { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public List<(State State, Contents? Value)> Returns { get; } = [];
+
+        public Stack<(List<State> Breaks, List<State> Continues)> Jumps { get; } = [];
+    }
+
+    /// <summary>エントリポイントから到達する、1 つに決まらないリソースの使用を求める。</summary>
+    public IReadOnlyList<Finding> Analyze(FunctionDeclarationSyntax entry)
+    {
+        _findings.Clear();
+        _done.Clear();
+        _calls = 0;
+
+        if (entry.Body is null || !Selects(entry, []))
+        {
+            return [];
+        }
+
+        Frame frame = new() { Function = entry, ReturnObserved = true };
+
+        foreach (ParameterSyntax parameter in entry.ParameterList)
+        {
+            if (!parameter.Semantics.Any(s => BoundedSemantics.Contains(s.Name)) && !IsResourceHolder(parameter.Type.Name))
+            {
+                frame.Parameters[parameter] = [parameter];
+            }
+        }
+
+        Execute(entry.Body, new State(), frame);
+        return [.. _findings];
+    }
+
+    /// <summary>文を実行する。</summary>
+    /// <returns>次の文へ進む状態。進まない場合は <see langword="null"/>。</returns>
+    private State? Execute(StatementSyntax statement, State state, Frame frame)
+    {
+        SymbolCondition present = _conditions.GetCondition(statement);
+
+        if (present.IsAlways || present.Equals(_conditions.GetCondition((ShaderSyntaxNode)statement.Parent!)))
+        {
+            return ExecutePresent(statement, state, frame);
+        }
+
+        // 構成によって存在する文の後は、変わった変数の値を特定できない。
+        State before = state.Copy();
+        State? after = ExecutePresent(statement, state, frame);
+
+        if (after is null)
+        {
+            before.Uncertain = true;
+            return before;
+        }
+
+        return Join(before, after, null, before);
+    }
+
+    private State? ExecutePresent(StatementSyntax statement, State state, Frame frame)
+    {
+        switch (statement)
+        {
+            case BlockStatementSyntax block:
+                return Sequence(block.Statements, state, frame);
+
+            case ExpressionStatementSyntax expression:
+                Visit(expression.Expression, state, frame);
+                return state;
+
+            case LocalDeclarationStatementSyntax { Declaration: VariableDeclarationSyntax declaration }:
+                Declare(declaration, state, frame);
+                return state;
+
+            case LocalDeclarationStatementSyntax or EmptyStatementSyntax or SwitchLabelStatementSyntax:
+                return state;
+
+            case IfStatementSyntax branch:
+                return If(branch, state, frame);
+
+            case ForStatementSyntax loop:
+                if (loop.Initializer is VariableDeclarationSyntax initializer)
+                {
+                    Declare(initializer, state, frame);
+                }
+                else if (loop.Initializer is ExpressionSyntax initial)
+                {
+                    Visit(initial, state, frame);
+                }
+
+                return Loop(loop, loop.Attributes, loop.Condition, loop.Body, runsFirst: RunsAtLeastOnce(loop), state, frame);
+
+            case WhileStatementSyntax loop:
+                return Loop(loop, loop.Attributes, loop.Condition, loop.Body, runsFirst: false, state, frame);
+
+            case DoWhileStatementSyntax loop:
+                return Loop(loop, loop.Attributes, loop.Condition, loop.Body, runsFirst: true, state, frame);
+
+            case SwitchStatementSyntax body:
+                return Switch(body, state, frame);
+
+            case ReturnStatementSyntax { Expression: var value }:
+                Contents? returned = null;
+
+                if (value is not null)
+                {
+                    Visit(value, state, frame);
+                    returned = Resolve(value, state, frame);
+                }
+
+                frame.Returns.Add((state, returned));
+                return null;
+
+            case JumpStatementSyntax { Keyword.Text: "break" } when frame.Jumps.Count > 0:
+                frame.Jumps.Peek().Breaks.Add(state);
+                return null;
+
+            case JumpStatementSyntax { Keyword.Text: "continue" } when frame.Jumps.Count > 0:
+                frame.Jumps.Peek().Continues.Add(state);
+                return null;
+
+            // discard の後も実行は続くが、結果は出力されない場合がある。
+            default:
+                state.Uncertain = true;
+                return state;
+        }
+    }
+
+    private State? Sequence(ImmutableArray<StatementSyntax> statements, State state, Frame frame)
+    {
+        State? current = state;
+
+        foreach (StatementSyntax statement in statements)
+        {
+            if (current is null)
+            {
+                return null;
+            }
+
+            current = Execute(statement, current, frame);
+        }
+
+        return current;
+    }
+
+    private State? If(IfStatementSyntax branch, State state, Frame frame)
+    {
+        Visit(branch.Condition, state, frame);
+
+        if (Constant(branch.Condition) is { } known)
+        {
+            return known ? Execute(branch.ThenStatement, state, frame) : branch.ElseStatement is { } other ? Execute(other, state, frame) : state;
+        }
+
+        ImmutableHashSet<ShaderSyntaxNode>? dependencies = Runtime(branch.Condition, frame);
+        State then = Enter(state, dependencies);
+        State otherwise = Enter(state, dependencies);
+        State? afterThen = Execute(branch.ThenStatement, then, frame);
+        State? afterElse = branch.ElseStatement is { } alternative ? Execute(alternative, otherwise, frame) : otherwise;
+
+        return (afterThen, afterElse) switch
+        {
+            ({ } a, { } b) => Join(a, b, dependencies, state),
+            ({ } a, null) => a,
+            (null, { } b) => b,
+            _ => null,
+        };
+    }
+
+    private static State Enter(State state, ImmutableHashSet<ShaderSyntaxNode>? dependencies)
+    {
+        State entered = state.Copy();
+
+        if (dependencies is null)
+        {
+            entered.Uncertain = true;
+        }
+        else
+        {
+            entered.Path = entered.Path.Union(dependencies);
+        }
+
+        return entered;
+    }
+
+    /// <summary>2 つの経路の状態を合わせる。</summary>
+    /// <param name="first">状態。</param>
+    /// <param name="second">もう 1 つの状態。</param>
+    /// <param name="dependencies">どちらの経路を通るかを決める条件が依存する変数の宣言。実行時に決まることを確認できない場合は <see langword="null"/>。</param>
+    /// <param name="before">分かれる前の状態。</param>
+    private static State Join(State first, State second, ImmutableHashSet<ShaderSyntaxNode>? dependencies, State before)
+    {
+        // すでに通った条件と同じ変数に依存する条件は、結果が決まっている場合がある。
+        dependencies = dependencies is not null && dependencies.Overlaps(before.Path) ? null : dependencies;
+
+        State joined = new()
+        {
+            // どちらの経路も合流する場合は、分かれた条件によらずに到達する。
+            Path = first.Path.Union(second.Path).Except(dependencies ?? []).Union(before.Path),
+            Uncertain = before.Uncertain || (dependencies is not null && (first.Uncertain || second.Uncertain)),
+        };
+
+        foreach ((ShaderSyntaxNode variable, Contents contents) in first.Variables)
+        {
+            if (second.Variables.TryGetValue(variable, out Contents? others))
+            {
+                joined.Variables[variable] = ReferenceEquals(contents, others) ? contents : Join(contents, others, dependencies);
+            }
+        }
+
+        foreach ((ShaderSyntaxNode variable, Contents contents) in first.Variables.Concat(second.Variables))
+        {
+            // 片方の経路だけで代入した static 変数。
+            if (!joined.Variables.ContainsKey(variable) && variable.Parent?.Parent is CompilationUnitSyntax)
+            {
+                joined.Variables[variable] = Join(contents, [], dependencies);
+            }
+        }
+
+        return joined;
+    }
+
+    private static Contents Join(Contents first, Contents second, ImmutableHashSet<ShaderSyntaxNode>? dependencies)
+    {
+        Contents joined = [];
+
+        foreach (string path in first.Keys.Union(second.Keys, StringComparer.Ordinal))
+        {
+            joined[path] = Join(first.At(path), second.At(path), dependencies);
+        }
+
+        return joined;
+    }
+
+    private static Value Join(Value first, Value second, ImmutableHashSet<ShaderSyntaxNode>? dependencies)
+    {
+        ImmutableHashSet<ShaderSyntaxNode> before = first.Dependencies.Union(second.Dependencies);
+
+        if (first.SameRoots(second))
+        {
+            return first with { Dependencies = before };
+        }
+
+        return first.Roots is null || second.Roots is null || dependencies is null || before.Overlaps(dependencies)
+            ? Unknown
+            : new Value(first.Roots.Union(second.Roots), before.Union(dependencies));
+    }
+
+    private State? Loop(
+        ShaderSyntaxNode loop, ImmutableArray<AttributeSyntax> attributes, ExpressionSyntax? condition, StatementSyntax body, bool runsFirst, State state, Frame frame)
+    {
+        bool isUnrolled = attributes.Any(a => a.Name == "unroll");
+        ImmutableHashSet<ShaderSyntaxNode>? dependencies = condition is null || isUnrolled
+            ? null
+            : Runtime(condition, frame, loop) ?? (IsKeptAsLoop(loop, attributes) ? [] : null);
+
+        if (dependencies is null)
+        {
+            // 回数がコンパイル時に決まるループは展開されるため、代入する変数の値は繰り返しごとに決まる。
+            Forget(loop, state);
+            State entered = state.Copy();
+            entered.Uncertain |= !runsFirst;
+            frame.Jumps.Push(([], []));
+            Execute(body, entered, frame);
+            (List<State> left, _) = frame.Jumps.Pop();
+
+            // return で抜ける場合と、抜ける条件が不明な場合がある。
+            State after = state.Copy();
+            after.Uncertain |= left.Count > 0 || loop.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Any() || (!runsFirst && condition is null);
+            return after;
+        }
+
+        ImmutableHashSet<ShaderSyntaxNode> repetition = [loop];
+        State first = Enter(state, dependencies);
+
+        // FXC は、配列の長さから回数を決めて展開する場合がある。
+        if (!_usesFxc && CounterOf(loop as ForStatementSyntax) is { } counter)
+        {
+            frame.Counters[counter] = repetition;
+        }
+
+        // 1 回目で変数の値の変化を求め、2 回目で、前の繰り返しの値も含めて使用を判定する。
+        Finding[] found = [.. _findings];
+        (State? next, _) = RunBody(first.Copy());
+        _findings.Clear();
+        _findings.AddRange(found);
+        State head = next is null ? first : Join(first, next, repetition, first);
+        (next, List<State> exits) = RunBody(head.Copy());
+
+        if (next is not null)
+        {
+            exits.Add(next);
+        }
+
+        if (!runsFirst)
+        {
+            exits.Add(state);
+        }
+
+        if (exits.Count == 0)
+        {
+            return null;
+        }
+
+        State exit = exits[0];
+
+        foreach (State other in exits.Skip(1))
+        {
+            exit = JoinCases(exit, other, repetition.Union(dependencies).Union(other.Path.Union(exit.Path).Except(state.Path)), state);
+        }
+
+        // 前から条件に依存していた値は、ループの条件と打ち消し合う場合がある。
+        foreach ((ShaderSyntaxNode variable, Contents contents) in state.Variables)
+        {
+            if (contents.Values.Any(v => v.Dependencies.Overlaps(dependencies)) && AssignedNames(loop).Contains(NameOf(variable)))
+            {
+                exit.Variables[variable] = Contents.Of(Unknown);
+            }
+        }
+
+        return exit;
+
+        (State? Next, List<State> Breaks) RunBody(State start)
+        {
+            frame.Jumps.Push(([], []));
+            State? normal = Execute(body, start, frame);
+            (List<State> breaks, List<State> continues) = frame.Jumps.Pop();
+
+            foreach (State jumped in continues)
+            {
+                normal = normal is null ? jumped : Join(normal, jumped, jumped.Path.Except(start.Path), start);
+            }
+
+            return (normal, breaks);
+        }
+    }
+
+    /// <summary>回数が決まっていても、展開されないループか。<c>[loop]</c> を付けた場合と、回数が多い場合。</summary>
+    private bool IsKeptAsLoop(ShaderSyntaxNode loop, ImmutableArray<AttributeSyntax> attributes)
+        => loop is ForStatementSyntax { Incrementors: [{ Node: PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" } or PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" } }] } counted
+            && CountOf(counted) is { } count
+            && count >= (attributes.Any(a => a.Name == "loop") ? 2 : 100);
+
+    private State? Switch(SwitchStatementSyntax body, State state, Frame frame)
+    {
+        Visit(body.Expression, state, frame);
+        ImmutableHashSet<ShaderSyntaxNode>? dependencies = body.Expression.DescendantNodesAndSelf().Any(n => n is BinaryExpressionSyntax or CastExpressionSyntax)
+            ? null
+            : Runtime(body.Expression, frame);
+
+        if (dependencies is null)
+        {
+            Forget(body, state);
+        }
+
+        frame.Jumps.Push(([], []));
+        State? current = null;
+        bool hasDefault = false;
+
+        foreach (StatementSyntax statement in body.Statements)
+        {
+            if (statement is SwitchLabelStatementSyntax label)
+            {
+                hasDefault |= label.Value is null;
+                State entered = Enter(state, dependencies);
+                current = current is null ? entered : Join(current, entered, dependencies, entered);
+            }
+            else if (current is not null)
+            {
+                current = Execute(statement, current, frame);
+            }
+        }
+
+        (List<State> breaks, List<State> continues) = frame.Jumps.Pop();
+
+        if (frame.Jumps.Count > 0)
+        {
+            frame.Jumps.Peek().Continues.AddRange(continues);
+        }
+
+        if (!hasDefault)
+        {
+            breaks.Add(Enter(state, dependencies));
+        }
+
+        if (current is not null)
+        {
+            breaks.Add(current);
+        }
+
+        if (breaks.Count == 0)
+        {
+            return null;
+        }
+
+        // case の値の数だけ合流するが、どれを通るかを決める値は 1 つである。
+        State joined = breaks[0];
+
+        foreach (State other in breaks.Skip(1))
+        {
+            joined = JoinCases(joined, other, dependencies, state);
+        }
+
+        return joined;
+    }
+
+    private static State JoinCases(State first, State second, ImmutableHashSet<ShaderSyntaxNode>? dependencies, State before)
+    {
+        State joined = Join(first, second, dependencies, before);
+
+        if (dependencies is null)
+        {
+            return joined;
+        }
+
+        foreach (ShaderSyntaxNode variable in joined.Variables.Keys.ToArray())
+        {
+            if (first.Variables.TryGetValue(variable, out Contents? a) && second.Variables.TryGetValue(variable, out Contents? b))
+            {
+                foreach (string path in joined.Variables[variable].Keys.ToArray())
+                {
+                    if (a.At(path) is { Roots: { } left } x && b.At(path) is { Roots: { } right } y && !left.SetEquals(right))
+                    {
+                        joined.Variables[variable][path] = new Value(left.Union(right), x.Dependencies.Union(y.Dependencies).Union(dependencies));
+                    }
+                }
+            }
+        }
+
+        return joined;
+    }
+
+    /// <summary>ノードの中で代入する可能性のある変数の値を、特定できないものにする。</summary>
+    private void Forget(ShaderSyntaxNode node, State state)
+    {
+        HashSet<string> names = [.. AssignedNames(node)];
+
+        foreach (ShaderSyntaxNode variable in state.Variables.Keys.ToArray())
+        {
+            if (names.Contains(NameOf(variable)))
+            {
+                state.Variables[variable] = Contents.Of(Unknown);
+            }
+        }
+    }
+
+    private static string NameOf(ShaderSyntaxNode declarator) => declarator switch
+    {
+        VariableDeclaratorSyntax variable => variable.Name,
+        ParameterSyntax parameter => parameter.Name,
+        _ => string.Empty,
+    };
+
+    /// <summary>代入の左辺か、ユーザー定義の関数の引数に現れる名前。</summary>
+    private IEnumerable<string> AssignedNames(ShaderSyntaxNode node)
+        => node.DescendantNodesAndSelf().SelectMany(n => n switch
+        {
+            AssignmentExpressionSyntax assignment => RootName(assignment.Left),
+            PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } unary => RootName(unary.Operand),
+            PostfixUnaryExpressionSyntax postfix => RootName(postfix.Operand),
+            InvocationExpressionSyntax invocation => invocation.ArgumentExpressions.Where(a => !IsReadOnlyCall(invocation)).SelectMany(RootName),
+            _ => [],
+        });
+
+    /// <summary>引数へ書き込まない組み込み関数の呼び出しか。</summary>
+    private bool IsReadOnlyCall(InvocationExpressionSyntax invocation)
+        => invocation.TargetName is { } name
+            ? compilation.GetFunctionDeclarations(name, program).IsEmpty
+                && name is not ("sincos" or "modf" or "frexp" or "asuint")
+                && !name.StartsWith("Interlocked", StringComparison.Ordinal)
+            : invocation.Target is MemberAccessExpressionSyntax { Name: "Sample" or "SampleLevel" or "SampleGrad" or "SampleBias" or "SampleCmp" or "SampleCmpLevelZero" or "Gather" };
+
+    private static IEnumerable<string> RootName(ExpressionSyntax expression)
+        => RootOf(expression) is { } root ? [root.Name] : [];
+
+    private static IdentifierExpressionSyntax? RootOf(ExpressionSyntax expression) => expression switch
+    {
+        IdentifierExpressionSyntax identifier => identifier,
+        MemberAccessExpressionSyntax member => RootOf(member.Target),
+        ElementAccessExpressionSyntax element => RootOf(element.Target),
+        ParenthesizedExpressionSyntax parenthesized => RootOf(parenthesized.Expression),
+        _ => null,
+    };
+
+    private void Declare(VariableDeclarationSyntax declaration, State state, Frame frame)
+    {
+        foreach (VariableDeclaratorSyntax variable in declaration.Variables)
+        {
+            if (variable.Initializer is { } initializer)
+            {
+                Visit(initializer, state, frame);
+            }
+
+            if (IsResourceHolder(declaration.Type.Name))
+            {
+                state.Variables[variable] = variable.Initializer is { } value ? Resolve(value, state, frame) ?? Contents.Of(Unknown) : [];
+            }
+        }
+    }
+
+    /// <summary>式を評価し、リソースの使用・代入・関数の呼び出しを順に処理する。</summary>
+    private void Visit(ExpressionSyntax expression, State state, Frame frame)
+    {
+        switch (expression)
+        {
+            case AssignmentExpressionSyntax assignment:
+                Visit(assignment.Right, state, frame);
+                Visit(assignment.Left, state, frame);
+
+                if (HoldsResource(assignment.Left))
+                {
+                    Assign(assignment.Left, assignment.OperatorToken.Kind == ShaderSyntaxKind.EqualsToken ? Resolve(assignment.Right, state, frame) : null, state);
+                }
+
+                break;
+
+            case InvocationExpressionSyntax invocation:
+                foreach (ExpressionSyntax argument in invocation.ArgumentExpressions)
+                {
+                    Visit(argument, state, frame);
+                }
+
+                if (invocation.Target is MemberAccessExpressionSyntax method)
+                {
+                    Visit(method.Target, state, frame);
+
+                    if (IsResource(method.Target))
+                    {
+                        foreach (ExpressionSyntax argument in invocation.ArgumentExpressions.Where(IsResource))
+                        {
+                            Use(invocation, argument, observed: false, state, frame);
+                        }
+
+                        Use(invocation, method.Target, IsWrite(method.Name) || (method.Name == "GetDimensions" && invocation.ArgumentExpressions.Any(a => IsReadLater(a, invocation, frame))), state, frame);
+                    }
+                }
+                else if (!HoldsResource(invocation))
+                {
+                    // リソースを返す関数は、値を使用する側 (Resolve) でたどる。
+                    Call(invocation, state, frame);
+                }
+
+                break;
+
+            case ElementAccessExpressionSyntax element:
+                Visit(element.Index, state, frame);
+                Visit(element.Target, state, frame);
+
+                if (IsResource(element.Target))
+                {
+                    Use(element, element.Target, IsWritten(element), state, frame);
+                }
+
+                break;
+
+            default:
+                foreach (ShaderSyntaxNode child in expression.ChildNodes().OfType<ShaderSyntaxNode>())
+                {
+                    if (child is ExpressionSyntax inner)
+                    {
+                        Visit(inner, state, frame);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private static bool IsWrite(string method)
+        => method is "Append" or "Store" or "Store2" or "Store3" or "Store4" or "IncrementCounter" or "DecrementCounter" || method.StartsWith("Interlocked", StringComparison.Ordinal);
+
+    /// <summary>要素が代入の左辺か。</summary>
+    private static bool IsWritten(ExpressionSyntax expression)
+    {
+        SyntaxNode node = expression;
+
+        while (node.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax)
+        {
+            if (node.Parent is ElementAccessExpressionSyntax outer && ReferenceEquals(outer.Index, node))
+            {
+                return false;
+            }
+
+            node = node.Parent;
+        }
+
+        return node.Parent is AssignmentExpressionSyntax assignment && ReferenceEquals(assignment.Left, node);
+    }
+
+    private void Use(ExpressionSyntax access, ExpressionSyntax resource, bool observed, State state, Frame frame)
+    {
+        if (state.Uncertain
+            || Resolve(resource, state, frame)?.At(string.Empty) is not { Roots: { Count: > 1 } roots } value
+            || value.Dependencies.Overlaps(state.Path))
+        {
+            return;
+        }
+
+        _selectedBy = value.Dependencies;
+
+        if (!observed && !IsObserved(access, frame, []))
+        {
+            return;
+        }
+
+        ShaderSyntaxNode? place = access;
+
+        for (Frame? current = frame; place is not null && !compilation.IsReportable(place); current = current.Caller)
+        {
+            place = current?.Call;
+
+            if (current is null)
+            {
+                return;
+            }
+        }
+
+        if (place is not null && !_findings.Any(f => ReferenceEquals(f.Node, place)))
+        {
+            _findings.Add(new Finding(place, [.. roots]));
+        }
+    }
+
+    /// <summary>値が、出力かリソースへの書き込みに影響するか。確認できない場合は <see langword="false"/>。</summary>
+    private bool IsObserved(ExpressionSyntax value, Frame frame, HashSet<ShaderSyntaxNode> visited)
+    {
+        SyntaxNode node = value;
+
+        while (true)
+        {
+            switch (node.Parent)
+            {
+                case ParenthesizedExpressionSyntax or MemberAccessExpressionSyntax or CastExpressionSyntax or PrefixUnaryExpressionSyntax or InitializerListExpressionSyntax:
+                    break;
+
+                case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "/" } sum:
+                    // 同じ変数どうしの演算は、打ち消し合う場合がある。
+                    if (sum.OperatorToken.Text != "+" && NamesIn(sum.Left).Overlaps(NamesIn(sum.Right)) && node is not InvocationExpressionSyntax)
+                    {
+                        return false;
+                    }
+
+                    break;
+
+                case ElementAccessExpressionSyntax element when ReferenceEquals(element.Index, node):
+                    return IsResource(element.Target) && IsWritten(element);
+
+                // 0 を掛けた結果は使用されない。
+                case BinaryExpressionSyntax { OperatorToken.Text: "*" } product:
+                    if ((ReferenceEquals(product.Left, node) ? product.Right : product.Left) is var factor && Unwrap(factor) is LiteralExpressionSyntax literal && !IsNonZero(literal))
+                    {
+                        return false;
+                    }
+
+                    break;
+
+                case InvocationExpressionSyntax { TargetName: { } name } call when !ReferenceEquals(call.Target, node):
+                    if (!compilation.GetFunctionDeclarations(name, program).IsEmpty || name is not ("saturate" or "abs" or "sqrt" or "exp" or "log" or "sin" or "cos" or "float" or "float2" or "float3" or "float4" or "half2" or "half3" or "half4"
+                        or "normalize" or "length" or "frac" or "floor" or "ceil" or "uint" or "int" or "uint2" or "uint3" or "uint4" or "asuint" or "asfloat" or "asint" or "rcp"))
+                    {
+                        return false;
+                    }
+
+                    break;
+
+                case ReturnStatementSyntax:
+                    return frame.ReturnObserved;
+
+                case VariableDeclaratorSyntax variable when ReferenceEquals(variable.Initializer, node):
+                    return IsVariableObserved(variable, variable.Name, (ShaderSyntaxNode)node, frame, visited);
+
+                case AssignmentExpressionSyntax assignment when ReferenceEquals(assignment.Right, node):
+                    if (IsResourceElement(assignment.Left))
+                    {
+                        return true;
+                    }
+
+                    return RootOf(assignment.Left) is { } root
+                        && _binder.ResolveName(root) is { Kind: DeclaredNameKind.Local, Candidates: [{ } target] }
+                        && IsVariableObserved(target.Declarator, root.Name, assignment, frame, visited);
+
+                default:
+                    return false;
+            }
+
+            node = node.Parent;
+        }
+    }
+
+    private static HashSet<string> NamesIn(ExpressionSyntax expression)
+        => [.. expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Select(i => i.Name)];
+
+    /// <summary>後ろの位置が、値を選んだ条件とは無関係に実行されることを確認できるか。</summary>
+    private bool IsExecuted(IdentifierExpressionSyntax identifier, ShaderSyntaxNode from, Frame frame)
+    {
+        HashSet<SyntaxNode> enclosing = new(from.Ancestors(), ReferenceEqualityComparer.Instance);
+
+        return identifier.Ancestors().TakeWhile(a => !enclosing.Contains(a)).All(a => a switch
+        {
+            IfStatementSyntax branch => Constant(branch.Condition) is null && Runtime(branch.Condition, frame) is { } dependencies && !dependencies.Overlaps(_selectedBy),
+            ForStatementSyntax loop => CountOf(loop) > 0,
+            WhileStatementSyntax or SwitchStatementSyntax => false,
+            _ => true,
+        });
+    }
+
+    /// <summary>代入した変数が、後ろで出力に影響するか。</summary>
+    private bool IsVariableObserved(ShaderSyntaxNode variable, string name, ShaderSyntaxNode assignedAt, Frame frame, HashSet<ShaderSyntaxNode> visited)
+    {
+        if (!visited.Add(assignedAt) || visited.Count > 64)
+        {
+            return false;
+        }
+
+        List<IdentifierExpressionSyntax> later = [];
+        bool passed = false;
+
+        foreach (ShaderSyntaxNode node in frame.Function.Body!.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
+        {
+            if (ReferenceEquals(node, assignedAt))
+            {
+                passed = true;
+            }
+            else if (passed && node is IdentifierExpressionSyntax identifier && identifier.Name == name && !identifier.Ancestors().Contains(assignedAt)
+                && _binder.ResolveName(identifier) is { Candidates: [{ } candidate] } && ReferenceEquals(candidate.Declarator, variable))
+            {
+                later.Add(identifier);
+            }
+        }
+
+        // 値全体を代入し直す場合は、前の値が使用されない場合がある。
+        if (later.Any(i => i.Parent is AssignmentExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.EqualsToken } assignment && ReferenceEquals(assignment.Left, i)))
+        {
+            return false;
+        }
+
+        if (variable is ParameterSyntax parameter && frame.Caller is null && parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(m => m.Text is "out" or "inout"))
+        {
+            return true;
+        }
+
+        if (variable is ParameterSyntax output && frame is { Caller: { } caller, Call: { } call } && IsOutput(output))
+        {
+            int index = frame.Function.ParameterList.TakeWhile(p => !ReferenceEquals(p, output)).Count();
+            return IsReadLater(call.ArgumentExpressions.ElementAt(index), call, caller);
+        }
+
+        return later.Any(i => IsExecuted(i, assignedAt, frame) && IsObserved(i, frame, visited));
+    }
+
+    /// <summary>出力の引数に渡した変数が、後ろで出力に影響するか。</summary>
+    private bool IsReadLater(ExpressionSyntax argument, InvocationExpressionSyntax invocation, Frame frame)
+        => RootOf(argument) is { } root
+            && _binder.ResolveName(root) is { Kind: DeclaredNameKind.Local, Candidates: [{ } target] }
+            && IsVariableObserved(target.Declarator, root.Name, invocation, frame, []);
+
+    /// <summary>書き込みのできるリソースの要素か。</summary>
+    private bool IsResourceElement(ExpressionSyntax expression) => expression switch
+    {
+        MemberAccessExpressionSyntax member => IsResourceElement(member.Target),
+        ParenthesizedExpressionSyntax parenthesized => IsResourceElement(parenthesized.Expression),
+        ElementAccessExpressionSyntax element => IsResource(element.Target) || IsResourceElement(element.Target),
+        _ => false,
+    };
+
+    private void Assign(ExpressionSyntax target, Contents? value, State state)
+    {
+        if (RootOf(target) is not { } root || _binder.ResolveName(root) is not { Candidates: [{ } candidate] })
+        {
+            return;
+        }
+
+        if (!state.Variables.TryGetValue(candidate.Declarator, out Contents? before))
+        {
+            before = [];
+        }
+
+        string? path = PathOf(target);
+
+        if (path is null)
+        {
+            state.Variables[candidate.Declarator] = Contents.Of(Unknown);
+            return;
+        }
+
+        Contents after = [];
+
+        foreach ((string key, Value old) in before)
+        {
+            if (!key.StartsWith(path, StringComparison.Ordinal))
+            {
+                after[key] = old;
+            }
+        }
+
+        foreach ((string key, Value assigned) in value ?? Contents.Of(Unknown))
+        {
+            after[path + key] = assigned;
+        }
+
+        state.Variables[candidate.Declarator] = after;
+    }
+
+    /// <summary>変数の中の位置。添字が定数でない場合は <see langword="null"/>。</summary>
+    private string? PathOf(ExpressionSyntax expression)
+    {
+        switch (expression)
+        {
+            case IdentifierExpressionSyntax:
+                return string.Empty;
+
+            case ParenthesizedExpressionSyntax parenthesized:
+                return PathOf(parenthesized.Expression);
+
+            case MemberAccessExpressionSyntax member:
+                return PathOf(member.Target) is { } owner ? $"{owner}.{member.Name}" : null;
+
+            case ElementAccessExpressionSyntax element:
+                return PathOf(element.Target) is { } array && IndexOf(element) is { } index ? string.Create(CultureInfo.InvariantCulture, $"{array}[{index}]") : null;
+
+            default:
+                return null;
+        }
+    }
+
+    private long? IndexOf(ElementAccessExpressionSyntax element)
+        => Unwrap(element.Index) is LiteralExpressionSyntax literal && _binder.GetLiteralValues(literal.Token, element) is [{ } only] ? only.Value : null;
+
+    private static ExpressionSyntax Unwrap(ExpressionSyntax expression)
+        => expression is ParenthesizedExpressionSyntax parenthesized ? Unwrap(parenthesized.Expression) : expression;
+
+    /// <summary>式の値に含まれるリソースを求める。特定できない場合は <see langword="null"/>。</summary>
+    private Contents? Resolve(ExpressionSyntax expression, State state, Frame frame)
+    {
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return Resolve(parenthesized.Expression, state, frame);
+
+            case IdentifierExpressionSyntax identifier:
+                if (_binder.ResolveName(identifier) is not { Candidates: [{ } candidate] } resolved)
+                {
+                    return null;
+                }
+
+                if (state.Variables.TryGetValue(candidate.Declarator, out Contents? contents))
+                {
+                    return contents;
+                }
+
+                return resolved.Kind == DeclaredNameKind.Global && candidate.Declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration }
+                    ? declaration.HasModifier("static")
+                        ? []
+                        : ResourceElementTypeAnalyzer.IsResource(candidate.Type.TypeName) ? Contents.Of(new Value([identifier.Name], [])) : null
+                    : null;
+
+            case MemberAccessExpressionSyntax member when IsResourceHolder(TypeName(member.Target)):
+                return Resolve(member.Target, state, frame)?.Under("." + member.Name);
+
+            // グローバルな配列は、どの要素も同じリソースとして扱われる。
+            case ElementAccessExpressionSyntax element when Resolve(element.Target, state, frame) is { } array:
+                if (array.TryGetValue(string.Empty, out Value? whole))
+                {
+                    return Contents.Of(whole);
+                }
+
+                if (IndexOf(element) is { } index)
+                {
+                    return array.Under(string.Create(CultureInfo.InvariantCulture, $"[{index}]"));
+                }
+
+                return (CounterIndex(element.Index, frame) ?? Runtime(element.Index, frame)) is { } indexed ? AnyElement(array, indexed) : null;
+
+            case ConditionalExpressionSyntax conditional:
+                if (Constant(conditional.Condition) is { } known)
+                {
+                    return Resolve(known ? conditional.WhenTrue : conditional.WhenFalse, state, frame);
+                }
+
+                return Resolve(conditional.WhenTrue, state, frame) is { } whenTrue && Resolve(conditional.WhenFalse, state, frame) is { } whenFalse
+                    ? Join(whenTrue, whenFalse, Runtime(conditional.Condition, frame))
+                    : null;
+
+            case InitializerListExpressionSyntax list when list.Parent is VariableDeclaratorSyntax { AllArrayRanks.IsEmpty: false }:
+                Contents elements = [];
+                int position = 0;
+
+                foreach (ExpressionSyntax item in list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>())
+                {
+                    if (!IsResource(item) || Resolve(item, state, frame) is not { } single)
+                    {
+                        return null;
+                    }
+
+                    elements[string.Create(CultureInfo.InvariantCulture, $"[{position++}]")] = single.At(string.Empty);
+                }
+
+                return elements;
+
+            case InvocationExpressionSyntax invocation:
+                return Call(invocation, state, frame);
+
+            default:
+                return null;
+        }
+    }
+
+    private ImmutableHashSet<ShaderSyntaxNode>? CounterIndex(ExpressionSyntax index, Frame frame)
+        => Unwrap(index) is IdentifierExpressionSyntax identifier && _binder.ResolveName(identifier) is { Candidates: [{ } candidate] }
+            ? frame.Counters.GetValueOrDefault(candidate.Declarator)
+            : null;
+
+    private static Contents? AnyElement(Contents array, ImmutableHashSet<ShaderSyntaxNode> indexed)
+    {
+        Value? any = null;
+
+        foreach ((string key, Value value) in array)
+        {
+            if (value.Roots is null || value.Dependencies.Overlaps(indexed) || key.Count(c => c == '[') != 1 || key[^1] != ']')
+            {
+                return null;
+            }
+
+            any = any is null ? value : new Value(any.Roots!.Union(value.Roots), any.Dependencies.Union(value.Dependencies));
+        }
+
+        return any is null ? null : Contents.Of(any.Roots!.Count > 1 ? any with { Dependencies = any.Dependencies.Union(indexed) } : any);
+    }
+
+    /// <summary>関数の呼び出しをたどる。</summary>
+    /// <returns>戻り値に含まれるリソース。特定できない場合は <see langword="null"/>。</returns>
+    private Contents? Call(InvocationExpressionSyntax invocation, State state, Frame frame)
+    {
+        ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
+
+        if (invocation.TargetName is not { } name
+            || _binder.CallsNonGlobalFunction(invocation, name)
+            || compilation.GetFunctionDeclarations(name, program) is not { IsEmpty: false } declarations)
+        {
+            return null;
+        }
+
+        FunctionDeclarationSyntax[] definitions = [.. declarations.Where(d => d.Body is not null && d.ParameterList.Count() == arguments.Length)];
+        bool passesAmbiguous = arguments.Any(a => HoldsResource(a) && Resolve(a, state, frame) is { } passed && passed.Values.Any(v => v.Roots is { Count: > 1 }));
+
+        if (definitions is not [{ } function]
+            || function.Parent is TemplateDeclarationSyntax
+            || Depth(frame) >= MaxDepth
+            || _calls >= MaxCalls
+            || (!passesAmbiguous && !Selects(function, [])))
+        {
+            foreach (ExpressionSyntax argument in arguments.Where(HoldsResource))
+            {
+                // 書き込む仮引数を特定できない。
+                if (definitions is not [{ } single] || single.ParameterList.Any(IsOutput))
+                {
+                    Assign(argument, null, state);
+                }
+            }
+
+            return null;
+        }
+
+        _calls++;
+        ParameterSyntax[] parameters = [.. function.ParameterList];
+        Frame called = new() { Function = function, Caller = frame, Call = invocation, ReturnObserved = IsObserved(invocation, frame, []) };
+        State inner = new() { Path = state.Path, Uncertain = state.Uncertain };
+
+        foreach ((ShaderSyntaxNode variable, Contents contents) in state.Variables)
+        {
+            if (variable.Parent?.Parent is CompilationUnitSyntax)
+            {
+                inner.Variables[variable] = contents;
+            }
+        }
+
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            ParameterSyntax parameter = parameters[i];
+
+            if (IsResourceHolder(parameter.Type.Name))
+            {
+                inner.Variables[parameter] = parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(m => m.Text == "out")
+                    ? []
+                    : Resolve(arguments[i], state, frame) ?? Contents.Of(Unknown);
+            }
+            else if (!IsOutput(parameter) && Runtime(arguments[i], frame) is { } dependencies)
+            {
+                called.Parameters[parameter] = dependencies;
+            }
+        }
+
+        State? end = Execute(function.Body!, inner, called);
+        List<(State State, Contents? Value)> exits = [.. called.Returns];
+
+        if (end is not null)
+        {
+            exits.Add((end, null));
+        }
+
+        if (exits.Count == 0)
+        {
+            return null;
+        }
+
+        State joined = exits[0].State;
+        Contents? returned = Returned(exits, state);
+
+        foreach ((State other, _) in exits.Skip(1))
+        {
+            // 途中の return に進むかどうかは、その経路の条件で決まる。
+            ImmutableHashSet<ShaderSyntaxNode>? dependencies = joined.Uncertain || other.Uncertain ? null : joined.Path.Union(other.Path).Except(state.Path);
+            joined = Join(joined, other, dependencies, state);
+        }
+
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            ParameterSyntax parameter = parameters[i];
+
+            if (IsOutput(parameter) && IsResourceHolder(parameter.Type.Name))
+            {
+                Assign(arguments[i], joined.Variables.GetValueOrDefault(parameter), state);
+            }
+        }
+
+        foreach ((ShaderSyntaxNode variable, Contents contents) in joined.Variables)
+        {
+            if (variable.Parent?.Parent is CompilationUnitSyntax)
+            {
+                state.Variables[variable] = contents;
+            }
+        }
+
+        return returned;
+    }
+
+    /// <summary>戻り値に含まれるリソースを、すべての <c>return</c> から求める。</summary>
+    private static Contents? Returned(List<(State State, Contents? Value)> exits, State before)
+    {
+        if (exits.Any(e => e.Value is null))
+        {
+            return null;
+        }
+
+        if (exits.Count > 2
+            && exits.All(e => !e.State.Uncertain && e.Value is { Count: 1 } only && only.TryGetValue(string.Empty, out Value? value) && value is { Roots.Count: 1, Dependencies.IsEmpty: true }))
+        {
+            // return に進む条件どうしが同じ変数に依存する場合も、最初と最後の return には進める。
+            Value[] values = [.. exits.Select(e => e.Value![string.Empty])];
+
+            return values[0].SameRoots(values[^1])
+                ? values.All(v => v.SameRoots(values[0])) ? exits[0].Value : null
+                : Contents.Of(new Value(
+                    values[0].Roots!.Union(values.SelectMany(v => v.Roots!)),
+                    exits.Aggregate(ImmutableHashSet<ShaderSyntaxNode>.Empty, (all, e) => all.Union(e.State.Path)).Except(before.Path)));
+        }
+
+        Contents joined = exits[0].Value!;
+        State previous = exits[0].State;
+
+        foreach ((State other, Contents? value) in exits.Skip(1))
+        {
+            ImmutableHashSet<ShaderSyntaxNode>? dependencies = previous.Uncertain || other.Uncertain ? null : previous.Path.Union(other.Path).Except(before.Path);
+            joined = Join(joined, value!, dependencies);
+            previous = other;
+        }
+
+        return joined;
+    }
+
+    private static int Depth(Frame frame)
+    {
+        int depth = 0;
+
+        for (Frame? current = frame.Caller; current is not null; current = current.Caller)
+        {
+            depth++;
+        }
+
+        return depth;
+    }
+
+    private static bool IsOutput(ParameterSyntax parameter) => parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(m => m.Text is "out" or "inout");
+
+    /// <summary>関数か、そこから呼び出す関数が、リソースを変数へ代入するか、条件で選ぶか。</summary>
+    private bool Selects(FunctionDeclarationSyntax function, HashSet<FunctionDeclarationSyntax> visiting)
+    {
+        if (_selects.TryGetValue(function, out bool known))
+        {
+            return known;
+        }
+
+        if (function.Body is null || !visiting.Add(function))
+        {
+            return false;
+        }
+
+        bool selects = IsResourceHolder(function.ReturnType.Name);
+
+        foreach (ShaderSyntaxNode node in selects ? [] : function.Body.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
+        {
+            if (node switch
+                {
+                    VariableDeclarationSyntax declaration => IsResourceHolder(declaration.Type.Name),
+                    ConditionalExpressionSyntax conditional => HoldsResource(conditional.WhenTrue),
+                    AssignmentExpressionSyntax assignment => assignment.OperatorToken.Kind == ShaderSyntaxKind.EqualsToken && HoldsResource(assignment.Left),
+                    InvocationExpressionSyntax { TargetName: { } name } => compilation.GetFunctionDeclarations(name, program).Any(f => Selects(f, visiting)),
+                    _ => false,
+                })
+            {
+                selects = true;
+                break;
+            }
+        }
+
+        _selects[function] = selects;
+        return selects;
+    }
+
+    private HlslValueType? TypeOf(ExpressionSyntax expression)
+        => Unwrap(expression) is ConditionalExpressionSyntax conditional ? TypeOf(conditional.WhenTrue) : _types.TypeOf(expression);
+
+    private string? TypeName(ExpressionSyntax expression) => TypeOf(expression)?.Name;
+
+    /// <summary>配列でないリソースの値か。</summary>
+    private bool IsResource(ExpressionSyntax expression)
+        => TypeOf(expression) is { IsArray: false } type && ResourceElementTypeAnalyzer.IsResource(type.Name);
+
+    private bool HoldsResource(ExpressionSyntax expression) => IsResourceHolder(TypeName(expression));
+
+    /// <summary>リソースか、リソースをフィールドに持つ構造体か。</summary>
+    private bool IsResourceHolder(string? type)
+    {
+        if (type is null)
+        {
+            return false;
+        }
+
+        if (_holdsResource.TryGetValue(type, out bool holds))
+        {
+            return holds;
+        }
+
+        _holdsResource[type] = false;
+        holds = ResourceElementTypeAnalyzer.IsResource(type)
+            || program.Structs.Any(s => s.Name == type && s.Fields.Any(f => IsResourceHolder(f.Type.Name)));
+        _holdsResource[type] = holds;
+        return holds;
+    }
+
+    /// <summary>条件が定数の場合の値。</summary>
+    private static bool? Constant(ExpressionSyntax condition) => Unwrap(condition) switch
+    {
+        LiteralExpressionSyntax { Token.Text: "true" } or IdentifierExpressionSyntax { Name: "true" } => true,
+        LiteralExpressionSyntax { Token.Text: "false" } or IdentifierExpressionSyntax { Name: "false" } => false,
+        _ => null,
+    };
+
+    /// <summary><c>for</c> で宣言した、ただ 1 つの変数。</summary>
+    private static VariableDeclaratorSyntax? CounterOf(ForStatementSyntax? loop)
+        => loop?.Initializer is VariableDeclarationSyntax declaration && declaration.Variables.ToArray() is [{ } only] ? only : null;
+
+    /// <summary>最初の繰り返しを必ず実行する <c>for</c> か (<c>for (i = 0; i &lt; 4; …)</c>)。</summary>
+    private bool RunsAtLeastOnce(ForStatementSyntax loop) => CountOf(loop) > 0;
+
+    /// <summary><c>for (i = 0; i &lt; 4; i++)</c> の形のループの、始まりと終わりの値の差。</summary>
+    private long? CountOf(ForStatementSyntax loop)
+        => CounterOf(loop) is { Initializer: LiteralExpressionSyntax start } variable
+            && loop.Condition is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=", Left: IdentifierExpressionSyntax counter, Right: LiteralExpressionSyntax end }
+            && counter.Name == variable.Name
+            && _binder.GetLiteralValues(start.Token, loop) is [{ } first]
+            && _binder.GetLiteralValues(end.Token, loop) is [{ } last]
+                ? last.Value - first.Value
+                : null;
+
+    /// <summary>式の値が、コンパイル時に決まらないことを確認する。</summary>
+    /// <param name="expression">式。</param>
+    /// <param name="frame">式を含む関数の呼び出し。</param>
+    /// <param name="loop">式がループの条件の場合は、そのループ。中で書き換える変数との比較を、実行時の回数とみなすために使用する。</param>
+    /// <returns>依存する変数の宣言。確認できない場合は <see langword="null"/>。</returns>
+    private ImmutableHashSet<ShaderSyntaxNode>? Runtime(ExpressionSyntax expression, Frame frame, ShaderSyntaxNode? loop = null)
+    {
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return Runtime(parenthesized.Expression, frame, loop);
+
+            case CastExpressionSyntax { Type.ArrayRanks.IsEmpty: true } cast:
+                return Runtime(cast.Operand, frame);
+
+            case PrefixUnaryExpressionSyntax { OperatorToken.Text: "!" or "-" or "+" or "~" } unary:
+                return Runtime(unary.Operand, frame);
+
+            case IdentifierExpressionSyntax identifier:
+                return RuntimeVariable(identifier, frame);
+
+            case MemberAccessExpressionSyntax member:
+                return Runtime(member.Target, frame);
+
+            case ElementAccessExpressionSyntax element:
+                return IsResource(element.Target)
+                    ? null
+                    : Runtime(element.Target, frame);
+
+            case BinaryExpressionSyntax binary:
+                return RuntimeBinary(binary, frame, loop);
+
+            default:
+                return null;
+        }
+    }
+
+    private ImmutableHashSet<ShaderSyntaxNode>? RuntimeVariable(IdentifierExpressionSyntax identifier, Frame frame)
+    {
+        if (_binder.ResolveName(identifier) is not { Candidates: [{ } candidate] } resolved || IsResourceHolder(candidate.Type.TypeName))
+        {
+            return null;
+        }
+
+        if (resolved.Kind == DeclaredNameKind.Global)
+        {
+            return candidate.Declarator is VariableDeclaratorSyntax { Initializer: null, Parent: VariableDeclarationSyntax global }
+                && !global.HasModifier("static")
+                && !global.HasModifier("const")
+                    ? [candidate.Declarator]
+                    : null;
+        }
+
+        if (resolved.Kind != DeclaredNameKind.Local || WrittenIn(frame.Function).Contains(identifier.Name))
+        {
+            return null;
+        }
+
+        return candidate.Declarator switch
+        {
+            ParameterSyntax parameter => frame.Parameters.GetValueOrDefault(parameter),
+            VariableDeclaratorSyntax { Initializer: { } initializer and not InitializerListExpressionSyntax } => Runtime(initializer, frame),
+            _ => null,
+        };
+    }
+
+    private HashSet<string> WrittenIn(FunctionDeclarationSyntax function)
+    {
+        if (!_written.TryGetValue(function, out HashSet<string>? names))
+        {
+            _written[function] = names = [.. AssignedNames(function.Body!)];
+        }
+
+        return names;
+    }
+
+    private ImmutableHashSet<ShaderSyntaxNode>? RuntimeBinary(BinaryExpressionSyntax binary, Frame frame, ShaderSyntaxNode? loop)
+    {
+        string symbol = binary.OperatorToken.Text;
+        ImmutableHashSet<ShaderSyntaxNode>? left = Runtime(binary.Left, frame);
+        ImmutableHashSet<ShaderSyntaxNode>? right = Runtime(binary.Right, frame);
+
+        if (left is not null && right is not null)
+        {
+            // 同じ変数に依存する値どうしは、打ち消し合う場合がある。
+            return left.Overlaps(right) ? null : left.Union(right);
+        }
+
+        if ((left ?? right) is not { } dependencies)
+        {
+            return null;
+        }
+
+        ExpressionSyntax dynamic = left is not null ? binary.Left : binary.Right;
+        ExpressionSyntax other = Unwrap(left is not null ? binary.Right : binary.Left);
+
+        // for (i = 0; i < count; i++) の回数は、count で決まる。
+        if (loop is ForStatementSyntax { Incrementors: [_, ..] } counted
+            && CounterOf(counted) is { Initializer: LiteralExpressionSyntax } counter
+            && symbol is "<" or "<=" or "!="
+            && right is not null
+            && other is IdentifierExpressionSyntax compared
+            && compared.Name == counter.Name)
+        {
+            return dependencies;
+        }
+
+        if (symbol is "&&" or "||")
+        {
+            return Constant(other) == (symbol == "&&") ? dependencies : null;
+        }
+
+        if (other is not LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.NumericLiteralToken } literal)
+        {
+            return null;
+        }
+
+        switch (symbol)
+        {
+            case "+" or "-":
+                return dependencies;
+
+            case "*" or "/" or "&" or "|":
+                return IsNonZero(literal) ? dependencies : null;
+
+            case "==" or "!=" or "<" or ">" or "<=" or ">=":
+                bool zero = !IsNonZero(literal);
+
+                // 範囲の限られた値との比較は、結果が決まる場合がある。
+                if (_binder.GetLiteralValues(literal.Token, binary) is [{ Value: < 0 or >= ushort.MaxValue }])
+                {
+                    return null;
+                }
+
+                if (zero && symbol is not ("==" or "!=") && Unwrap(dynamic) is BinaryExpressionSyntax or CastExpressionSyntax)
+                {
+                    return null;
+                }
+
+                if (Unwrap(dynamic) is BinaryExpressionSyntax { OperatorToken.Text: "&" or "|" or "/" or "*" } && !(zero && symbol is "==" or "!="))
+                {
+                    return null;
+                }
+
+                if (_types.TypeOf(dynamic) is not { IsArray: false } type || !compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape) || shape.BaseName == "bool")
+                {
+                    return null;
+                }
+
+                // 符号なし整数の < 0 と >= 0 は、結果が決まっている。
+                bool compares = left is not null ? symbol is "<" or ">=" : symbol is ">" or "<=";
+                return zero && compares && shape.BaseName.Contains("uint", StringComparison.Ordinal) ? null : dependencies;
+
+            default:
+                return null;
+        }
+    }
+
+    private static bool IsNonZero(LiteralExpressionSyntax literal) => literal.Token.Text.Any(c => c is >= '1' and <= '9');
+}

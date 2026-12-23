@@ -45,6 +45,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0370: スカラーでない値を、`if`・`while`・`do`・`for` の条件か `switch` の値に使用している文 (`if (color > 0)` など。[HL0370](docs/rules/HL0370.md))
 - HL0371: 配列の値の誤った使用 (要素の型か総数が一致しない代入、演算子・条件演算子・組み込み関数での使用、`.x` などのメンバー) と、スカラーか構造体に付けた添字 (`v[0][0]` など。[HL0371](docs/rules/HL0371.md))
 - HL0372: 成分の数がテクスチャやバッファの次元と一致しない添字 (`RWTexture2D` に `uint3` の `SV_DispatchThreadID` を指定するなど) と、添字・`.mips`・`.sample` を使用できない型での使用 ([HL0372](docs/rules/HL0372.md))
+- HL0373: 実行時の条件によって異なるグローバルなリソースを指す変数や式の使用 ([HL0373](docs/rules/HL0373.md))
 - HLSL: 宣言されていない型の名前 (`Float3 color;`・`ulong count;`・`Buffer<Foo>` など) を CF0310 で報告する。これまでは変数と関数の名前だけを確認していた。
   使用する位置より後ろで宣言した構造体、名前空間を指定していない型、コンパイラに存在しない型 (FXC の `RayDesc` など) も対象にする
 - HLSL: `int64_t`・`float32_t`・`float16_t` などを使用できない設定 (`enable-16bit-types` の指定がない場合など) での使用を、汎用の HLSL と Unreal でも HL0003 で報告する
