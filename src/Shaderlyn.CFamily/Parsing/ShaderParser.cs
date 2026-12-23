@@ -3047,6 +3047,15 @@ internal abstract class ShaderParser
                     or ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.ColonColonToken:
                     break;
 
+                // メソッドの型引数に書いた配列の型 (buffer.Load<float[2]>(0))。
+                case ShaderSyntaxKind.OpenBracketToken
+                    when !allowsValues
+                         && Peek(offset - 1).Kind == ShaderSyntaxKind.IdentifierToken
+                         && Peek(offset + 1).Kind is ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.IdentifierToken
+                         && Peek(offset + 2).Kind == ShaderSyntaxKind.CloseBracketToken:
+                    offset += 2;
+                    break;
+
                 // パックの展開とパックの要素の数 (HLSL 202x の vector<T, 1 + sizeof...(Rest)>)。
                 case ShaderSyntaxKind.DotToken when allowsValues && IsEllipsis(offset):
                     offset += 2;

@@ -224,40 +224,54 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         static string Contained(string name, (string Type, string? Field) found)
             => found.Field is null ? $"{name} は使用できません。" : $"{name} は使用できません。フィールド '{found.Field}' がリソース ({found.Type}) です。";
 
-        (string Type, string? Field)? FindResource(string name, bool throughBase, int depth = 0)
+        (string Type, string? Field)? FindResource(string name, bool throughBase)
+            => ResourceElementTypeAnalyzer.FindResource(compilation, program, type, name, throughBase);
+    }
+
+    /// <summary>型がリソースか、リソースのフィールドを含む構造体かを調べる。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">型を使用する木。</param>
+    /// <param name="use">型を使用するノード。このノードと同じ条件のフィールドも対象にする。</param>
+    /// <param name="name">型の名前。</param>
+    /// <param name="throughBase">基底の構造体のフィールドも対象にするか。</param>
+    /// <param name="depth">構造体をたどった深さ。</param>
+    /// <returns>リソースの型と、そのフィールド。型そのものがリソースの場合、フィールドは <see langword="null"/>。含まない場合は <see langword="null"/>。</returns>
+    internal static (string Type, string? Field)? FindResource(
+        ShaderCompilation compilation, AnalyzedProgram program, ShaderSyntaxNode use, string name, bool throughBase = true, int depth = 0)
+    {
+        if (depth == 0 && IsContainedObject(name))
         {
-            if (depth == 0 && IsContainedObject(name))
-            {
-                return (name, null);
-            }
-
-            if (depth > 8 || program.Structs.Where(s => s.Name == name).ToArray() is not [{ Parent: not TemplateDeclarationSyntax } structure])
-            {
-                return null;
-            }
-
-            foreach (VariableDeclarationSyntax field in structure.Fields)
-            {
-                SymbolCondition condition = conditions.GetCondition(field);
-
-                if (field.HasModifier("static") || !(condition.IsAlways || condition.Equals(conditions.GetCondition(type))))
-                {
-                    continue;
-                }
-
-                if (IsContainedObject(field.Type.NameToken.Text))
-                {
-                    return (field.Type.NameToken.Text, field.Variables.First().Name);
-                }
-
-                if (FindResource(field.Type.Name, throughBase, depth + 1) is { } nested)
-                {
-                    return (nested.Type, $"{field.Variables.First().Name}.{nested.Field}");
-                }
-            }
-
-            return throughBase && structure.BaseTypeName is { } parent ? FindResource(parent, throughBase, depth + 1) : null;
+            return (name, null);
         }
+
+        ConditionMap conditions = compilation.GetConditionMap();
+
+        if (depth > 8 || program.Structs.Where(s => s.Name == name).ToArray() is not [{ Parent: not TemplateDeclarationSyntax } structure])
+        {
+            return null;
+        }
+
+        foreach (VariableDeclarationSyntax field in structure.Fields)
+        {
+            SymbolCondition condition = conditions.GetCondition(field);
+
+            if (field.HasModifier("static") || !(condition.IsAlways || condition.Equals(conditions.GetCondition(use))))
+            {
+                continue;
+            }
+
+            if (IsContainedObject(field.Type.NameToken.Text))
+            {
+                return (field.Type.NameToken.Text, field.Variables.First().Name);
+            }
+
+            if (FindResource(compilation, program, use, field.Type.Name, throughBase, depth + 1) is { } nested)
+            {
+                return (nested.Type, $"{field.Variables.First().Name}.{nested.Field}");
+            }
+        }
+
+        return throughBase && structure.BaseTypeName is { } parent ? FindResource(compilation, program, use, parent, throughBase, depth + 1) : null;
     }
 
     private static bool IsContainedObject(string type) => IsResource(type) || type is "ConstantBuffer" or "TextureBuffer" or "RaytracingAccelerationStructure";

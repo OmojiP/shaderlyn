@@ -72,6 +72,7 @@ internal sealed class ResourceIndexAnalyzer : SemanticRuleAnalyzer
         {
             if (node is not (ElementAccessExpressionSyntax or MemberAccessExpressionSyntax { Name: "mips" or "sample" })
                 || program.Tree.Language is not HlslLanguageOptions language
+                || node is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } && ReferenceEquals(call.Target, node)
                 || !compilation.IsReportable(node))
             {
                 continue;

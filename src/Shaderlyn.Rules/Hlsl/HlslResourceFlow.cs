@@ -67,6 +67,12 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         /// <summary>グローバルなリソースへ代入する。</summary>
         GlobalAssignment,
+
+        /// <summary>テクスチャのメソッドに、実行時に決まるオフセットを渡している。</summary>
+        RuntimeOffset,
+
+        /// <summary>テクスチャのメソッドに、範囲外のオフセットを渡している。</summary>
+        OffsetOutOfRange,
     }
 
     /// <summary>リソースの値 1 つ。</summary>
@@ -155,6 +161,12 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         /// <summary>実行時に決まる値を渡した仮引数と、その値が依存する変数の宣言。</summary>
         public Dictionary<ShaderSyntaxNode, ImmutableHashSet<ShaderSyntaxNode>> Parameters { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>一部の成分だけが実行時に決まる場合を含む、オフセットとして使用すると誤りになる仮引数。</summary>
+        public Dictionary<ShaderSyntaxNode, ImmutableHashSet<ShaderSyntaxNode>> Offsets { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>範囲外のオフセットになる定数を渡した仮引数。</summary>
+        public HashSet<ShaderSyntaxNode> OutOfRange { get; } = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>展開されないループの変数。配列の添字に使用した場合だけ、実行時の値とみなす。</summary>
         public Dictionary<ShaderSyntaxNode, ImmutableHashSet<ShaderSyntaxNode>> Counters { get; } = new(ReferenceEqualityComparer.Instance);
@@ -625,7 +637,12 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     {
         if (invocation.TargetName is not { } name)
         {
-            return invocation.Target is MemberAccessExpressionSyntax { Name: "Sample" or "SampleLevel" or "SampleGrad" or "SampleBias" or "SampleCmp" or "SampleCmpLevelZero" or "Gather" };
+            return invocation.Target is MemberAccessExpressionSyntax method
+                && TypeOf(method.Target) is { IsArray: false } owner
+                && HlslMethodSignatures.Types.TryGetValue(owner.Name, out FrozenDictionary<string, MethodOverload[]>? methods)
+                && methods.TryGetValue(method.Name, out MethodOverload[]? overloads)
+                && overloads.Where(o => o.Parameters.Length == invocation.ArgumentExpressions.Count()).ToArray() is { Length: > 0 } candidates
+                && candidates.All(o => o.Parameters[index].Usage == IntrinsicParameterUsage.In);
         }
 
         ImmutableArray<FunctionDeclarationSyntax> declarations = compilation.GetFunctionDeclarations(name, program);
@@ -697,6 +714,8 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                             Assign(changed, null, state, frame);
                         }
                     }
+
+                    CheckOffset(invocation, state, frame);
 
                     if (IsResource(method.Target))
                     {
@@ -853,11 +872,17 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
                 // 0 を掛けた結果は使用されない。
                 case BinaryExpressionSyntax { OperatorToken.Text: "*" } product:
-                    if ((ReferenceEquals(product.Left, node) ? product.Right : product.Left) is var factor && Unwrap(factor) is LiteralExpressionSyntax literal && !IsNonZero(literal))
+                    if (MayBeZero(ReferenceEquals(product.Left, node) ? product.Right : product.Left))
                     {
                         return false;
                     }
 
+                    break;
+
+                // 相手の引数が定数でなければ、結果は値によって変わる。
+                case InvocationExpressionSyntax { TargetName: "dot" or "lerp" or "max" or "min" or "mul" or "pow" or "distance" } combined
+                    when combined.ArgumentExpressions.All(a => ReferenceEquals(a, node) || (Runtime(a, frame) is not null && !NamesIn(a).Overlaps(NamesIn((ExpressionSyntax)node))))
+                         && compilation.GetFunctionDeclarations(combined.TargetName!, program).IsEmpty:
                     break;
 
                 case InvocationExpressionSyntax { TargetName: { } name } call when !ReferenceEquals(call.Target, node):
@@ -881,6 +906,11 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                         return true;
                     }
 
+                    if (assignment.OperatorToken.Text == "*=" && MayBeZero(assignment.Left))
+                    {
+                        return false;
+                    }
+
                     return RootOf(assignment.Left) is { } root
                         && _binder.ResolveName(root) is { Kind: DeclaredNameKind.Local, Candidates: [{ } target] }
                         && IsVariableObserved(target.Declarator, root.Name, assignment, frame, visited);
@@ -892,6 +922,15 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             node = node.Parent;
         }
     }
+
+    /// <summary>0 のリテラルか、0 で初期化した変数か。掛けた結果が 0 に決まる場合がある。</summary>
+    private bool MayBeZero(ExpressionSyntax factor) => Unwrap(factor) switch
+    {
+        LiteralExpressionSyntax literal => !IsNonZero(literal),
+        IdentifierExpressionSyntax identifier => _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: { } initializer } }] }
+            && Unwrap(initializer) is LiteralExpressionSyntax value && !IsNonZero(value),
+        _ => false,
+    };
 
     private static HashSet<string> NamesIn(ExpressionSyntax expression)
         => [.. expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Select(i => i.Name)];
@@ -1216,6 +1255,15 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             {
                 called.Parameters[parameter] = dependencies;
             }
+
+            if (!IsOutput(parameter) && !IsResourceHolder(parameter.Type.Name) && RuntimeOffset(arguments[i], frame) is { } offset)
+            {
+                called.Offsets[parameter] = offset;
+            }
+            else if (!IsOutput(parameter) && IsOutOfRange(arguments[i], frame))
+            {
+                called.OutOfRange.Add(parameter);
+            }
         }
 
         State? end = Execute(function.Body!, inner, called);
@@ -1337,6 +1385,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                     VariableDeclarationSyntax declaration => IsResourceHolder(declaration.Type.Name),
                     ConditionalExpressionSyntax conditional => HoldsResource(conditional.WhenTrue),
                     AssignmentExpressionSyntax assignment => assignment.OperatorToken.Kind == ShaderSyntaxKind.EqualsToken && HoldsResource(assignment.Left),
+                    InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax } sampled => OffsetOf(sampled) is { } offset && Unwrap(offset) is not LiteralExpressionSyntax { Token.Text: ['0' or '1' or '2' or '3' or '4' or '5' or '6' or '7'] },
                     InvocationExpressionSyntax { TargetName: { } name } => compilation.GetFunctionDeclarations(name, program).Any(f => Selects(f, visiting)),
                     _ => false,
                 })
@@ -1349,6 +1398,135 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         _selects[function] = selects;
         return selects;
     }
+
+    /// <summary>テクスチャのメソッドに渡した、コンパイル時に決まる必要があるオフセット。</summary>
+    /// <returns>オフセットの引数。渡していない場合と、<c>Gather</c> のように実行時の値を使用できる場合は <see langword="null"/>。</returns>
+    private ExpressionSyntax? OffsetOf(InvocationExpressionSyntax invocation)
+    {
+        if (invocation.Target is not MemberAccessExpressionSyntax method)
+        {
+            return null;
+        }
+
+        int index = method.Name switch
+        {
+            "Load" => 1,
+            "Sample" => 2,
+            "SampleBias" or "SampleLevel" or "SampleCmp" or "SampleCmpLevelZero" => 3,
+            "SampleGrad" or "SampleCmpLevel" or "SampleCmpBias" => 4,
+            "SampleCmpGrad" => 5,
+            _ => -1,
+        };
+
+        if (index < 0 || TypeOf(method.Target) is not { IsArray: false } texture)
+        {
+            return null;
+        }
+
+        return texture.Name switch
+        {
+            "Texture1D" or "Texture1DArray" or "Texture2D" or "Texture2DArray" or "Texture3D" => invocation.ArgumentExpressions.ElementAtOrDefault(index),
+            "Texture2DMS" or "Texture2DMSArray" when method.Name == "Load" => invocation.ArgumentExpressions.ElementAtOrDefault(2),
+            _ => null,
+        };
+    }
+
+    /// <summary>オフセットが、コンパイル時に決まる -8 以上 7 以下の値かを検査する。シェーダーモデル 6.7 以降の DXC は、どの値も受け付ける。</summary>
+    private void CheckOffset(InvocationExpressionSyntax invocation, State state, Frame frame)
+    {
+        if (state.Uncertain || OffsetOf(invocation) is not { } offset)
+        {
+            return;
+        }
+
+        HlslCompilerSet rejecting = HlslCompilerSet.Fxc | (HlslShaderModels.Of(program) is < 67 ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
+
+        // 1 次元のテクスチャでは、2 つ目以降の成分は使用されない。
+        bool truncated = TypeOf(((MemberAccessExpressionSyntax)invocation.Target).Target) is { Name: "Texture1D" or "Texture1DArray" }
+            && !(TypeOf(offset) is { IsArray: false } type && compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar);
+
+        if ((truncated ? Runtime(offset, frame) : RuntimeOffset(offset, frame)) is { } dependencies)
+        {
+            _selectedBy = dependencies;
+
+            if (!dependencies.Overlaps(state.Path) && IsObserved(invocation, frame, []))
+            {
+                Add(offset, invocation, [], rejecting, FindingKind.RuntimeOffset, frame);
+            }
+        }
+        else if (!truncated && IsOutOfRange(offset, frame))
+        {
+            _selectedBy = [];
+
+            if (IsObserved(invocation, frame, []))
+            {
+                Add(offset, invocation, [], rejecting, FindingKind.OffsetOutOfRange, frame);
+            }
+        }
+    }
+
+    /// <summary>オフセットの成分のどれかが、実行時に決まることを確認する。</summary>
+    /// <returns>依存する変数の宣言。確認できない場合は <see langword="null"/>。</returns>
+    private ImmutableHashSet<ShaderSyntaxNode>? RuntimeOffset(ExpressionSyntax expression, Frame frame)
+    {
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return RuntimeOffset(parenthesized.Expression, frame);
+
+            case CastExpressionSyntax { Type.ArrayRanks.IsEmpty: true } cast:
+                return RuntimeOffset(cast.Operand, frame);
+
+            case InvocationExpressionSyntax { TargetName: { } name } constructor when compilation.TypeSystem.TryDescribeNumeric(name, out _):
+                return constructor.ArgumentExpressions.Select(a => RuntimeOffset(a, frame)).FirstOrDefault(d => d is not null);
+
+            // リソースから読み取った値。
+            case ElementAccessExpressionSyntax element when IsResource(element.Target):
+                return [];
+
+            case ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax array } element when TypeOf(array) is { IsArray: true } && HasDistinctElements(array):
+                return Runtime(element.Index, frame);
+
+            case ConditionalExpressionSyntax conditional
+                when Unwrap(conditional.WhenTrue) is LiteralExpressionSyntax first && Unwrap(conditional.WhenFalse) is LiteralExpressionSyntax second && first.Token.Text != second.Token.Text:
+                return Runtime(conditional.Condition, frame);
+
+            case IdentifierExpressionSyntax identifier
+                when _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ } candidate] } && !WrittenIn(frame.Function).Contains(identifier.Name):
+                return candidate.Declarator switch
+                {
+                    ParameterSyntax parameter => frame.Parameters.GetValueOrDefault(parameter) ?? frame.Offsets.GetValueOrDefault(parameter),
+                    VariableDeclaratorSyntax { Initializer: { } initializer and not InitializerListExpressionSyntax } => RuntimeOffset(initializer, frame),
+                    _ => null,
+                };
+
+            default:
+                return Runtime(expression, frame);
+        }
+    }
+
+    /// <summary>初期値の要素がすべて異なる、書き換えない配列か。同じ値だけの配列は、添字によらず値が決まる。</summary>
+    private bool HasDistinctElements(IdentifierExpressionSyntax array)
+        => _binder.ResolveName(array) is { Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: InitializerListExpressionSyntax list } }] }
+            && list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>().Select(e => string.Concat(e.DescendantTokens().Select(t => t.Text))).ToArray() is { Length: > 1 } texts
+            && texts.Distinct().Count() == texts.Length;
+
+    /// <summary>オフセットの成分のどれかが、どの構成でも -8 以上 7 以下でない値か。</summary>
+    private bool IsOutOfRange(ExpressionSyntax expression, Frame frame, bool negative = false) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => IsOutOfRange(parenthesized.Expression, frame, negative),
+        PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" } unary => IsOutOfRange(unary.Operand, frame, !negative),
+        InvocationExpressionSyntax { TargetName: { } name } constructor when !negative && compilation.TypeSystem.TryDescribeNumeric(name, out _)
+            => constructor.ArgumentExpressions.Any(a => IsOutOfRange(a, frame)),
+        IdentifierExpressionSyntax identifier when !negative
+            => _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ } candidate] }
+                && !WrittenIn(frame.Function).Contains(identifier.Name)
+                && (frame.OutOfRange.Contains(candidate.Declarator)
+                    || (candidate.Declarator is VariableDeclaratorSyntax { Initializer: { } initializer and not InitializerListExpressionSyntax } && IsOutOfRange(initializer, frame))),
+        LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.NumericLiteralToken } literal
+            => _binder.GetLiteralValues(literal.Token, literal) is { IsDefaultOrEmpty: false } values && values.All(v => unchecked((int)(negative ? -v.Value : v.Value)) is < -8 or > 7),
+        _ => false,
+    };
 
     private HlslValueType? TypeOf(ExpressionSyntax expression)
         => Unwrap(expression) is ConditionalExpressionSyntax conditional ? TypeOf(conditional.WhenTrue) : _types.TypeOf(expression);

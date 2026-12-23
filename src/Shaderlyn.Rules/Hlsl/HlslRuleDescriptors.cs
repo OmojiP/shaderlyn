@@ -310,6 +310,26 @@ internal static class HlslRuleDescriptors
         description: "vector と matrix の要素にはスカラーの型だけを使用できます。要素の数と、行と列の数は 1 以上 4 以下です。シェーダーモデル 6.9 以降の vector は 1024 以下です。",
         helpLinkUri: DocumentationLinks.For("HL0374"));
 
+    /// <summary>リソースのメソッドに、どの多重定義も受け付けない引数を渡している。</summary>
+    public static DiagnosticDescriptor InvalidMethodArgument { get; } = new(
+        id: "HL0375",
+        title: "メソッドに渡した引数が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "テクスチャ・バッファ・ストリームのメソッドに渡した引数の数か型が、どの多重定義とも一致しません。Texture2D の Load には、ミップマップの番号を含む 3 成分の値が必要です。",
+        helpLinkUri: DocumentationLinks.For("HL0375"));
+
+    /// <summary>テクスチャのメソッドのオフセットが、コンパイル時に決まらないか、範囲外である。</summary>
+    public static DiagnosticDescriptor InvalidTextureOffset { get; } = new(
+        id: "HL0376",
+        title: "テクスチャのオフセットが定数でないか、範囲外です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Sample や Load のオフセットには、コンパイル時に決まる -8 以上 7 以下の値だけを使用できます。DXC のシェーダーモデル 6.7 以降では、どの値も使用できます。",
+        helpLinkUri: DocumentationLinks.For("HL0376"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

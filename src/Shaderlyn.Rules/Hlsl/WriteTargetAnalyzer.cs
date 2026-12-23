@@ -57,6 +57,20 @@ internal sealed class WriteTargetAnalyzer : SemanticRuleAnalyzer
                     Check(postfix.Operand, null);
                     break;
 
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax method } call:
+                    ExpressionSyntax[] passed = [.. call.ArgumentExpressions];
+                    MethodOverload[] overloads = FindMethodOverloads(compilation, program, method, passed.Length);
+
+                    for (int i = 0; i < passed.Length; i++)
+                    {
+                        if (overloads.Length > 0 && overloads.All(o => o.Parameters[i].Usage == IntrinsicParameterUsage.Out))
+                        {
+                            Check(passed[i], null, argument: true);
+                        }
+                    }
+
+                    break;
+
                 case InvocationExpressionSyntax { TargetName: { } name } invocation:
                     ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
 
@@ -109,6 +123,14 @@ internal sealed class WriteTargetAnalyzer : SemanticRuleAnalyzer
             context.ReportDiagnostic(diagnostic);
         }
     }
+
+    /// <summary>リソースのメソッドの多重定義のうち、引数の数が同じもの。</summary>
+    private static MethodOverload[] FindMethodOverloads(ShaderCompilation compilation, AnalyzedProgram program, MemberAccessExpressionSyntax method, int count)
+        => compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(method).Evaluate(method.Target) is { } owner
+           && HlslMethodSignatures.Types.TryGetValue(owner, out var methods)
+           && methods.TryGetValue(method.Name, out MethodOverload[]? overloads)
+            ? [.. overloads.Where(o => o.Parameters.Length == count)]
+            : [];
 
     /// <summary>呼び出しが、実引数に値を書き込むか。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>

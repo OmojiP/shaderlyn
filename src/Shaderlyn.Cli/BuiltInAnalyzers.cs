@@ -186,6 +186,7 @@ public static class BuiltInAnalyzers
         new ResourceIndexAnalyzer(),
         new LocalResourceAnalyzer(),
         new VectorTypeArgumentAnalyzer(),
+        new ResourceMethodCallAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
         new SymbolNameDeclarationAnalyzer(),
