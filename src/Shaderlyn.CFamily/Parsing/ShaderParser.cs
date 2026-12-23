@@ -137,11 +137,13 @@ internal abstract class ShaderParser
     protected abstract bool IsParameterModifier(string text);
 
     /// <summary>同じ型の別の書き方を、短い名前にする (<see cref="TypeSyntax.CanonicalName"/>)。</summary>
+    /// <param name="modifiers">型名の前に置かれた修飾子。</param>
     /// <param name="name">型名のトークン。</param>
     /// <param name="openAngle">テンプレート引数の開き山括弧。無い場合は <see langword="null"/>。</param>
     /// <param name="templateArguments">テンプレート引数のトークン。カンマを含む。</param>
     /// <returns>短い名前。当てはまらなければ <see langword="null"/>。</returns>
     protected virtual string? GetCanonicalTypeName(
+        ImmutableArray<ShaderSyntaxToken> modifiers,
         ShaderSyntaxToken name,
         ShaderSyntaxToken? openAngle,
         ImmutableArray<ShaderSyntaxToken> templateArguments)
@@ -505,6 +507,12 @@ internal abstract class ShaderParser
 
         while (true)
         {
+            // unsigned は型の一部である (HLSL の unsigned int は uint)。型名と一緒に型として読む (ParseType)。
+            if (Current.Text == "unsigned" && IsTypePrefixModifier(Current.Text) && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken)
+            {
+                break;
+            }
+
             if (Current.Kind == ShaderSyntaxKind.IdentifierToken && IsDeclarationModifier(Current.Text))
             {
                 modifiers.Add(Advance());
@@ -1669,15 +1677,17 @@ internal abstract class ShaderParser
             ? ParseArrayRanks()
             : [];
 
+        ImmutableArray<ShaderSyntaxToken> modifierTokens = modifiers.ToImmutable();
+
         return new TypeSyntax(
-            modifiers.ToImmutable(),
+            modifierTokens,
             name,
             qualifiers.ToImmutable(),
             openAngle,
             arguments,
             closeAngle,
             aliasOf,
-            GetCanonicalTypeName(name, openAngle, arguments))
+            GetCanonicalTypeName(modifierTokens, name, openAngle, arguments))
         {
             ArrayRanks = arrayRanks,
             PointerTokens = pointers.ToImmutable(),

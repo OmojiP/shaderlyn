@@ -271,8 +271,25 @@ public sealed class HlslDeclarationParsingTests
         CastExpressionSyntax cast = Assert.Single(
             tree.Root.DescendantNodesAndSelf().OfType<CastExpressionSyntax>());
 
-        Assert.Equal("int", cast.Type.Name);
+        Assert.Equal("int", cast.Type.NameToken.Text);
         Assert.Equal(["const", "unsigned"], cast.Type.ModifierTokens.Select(t => t.Text).ToArray());
+    }
+
+    /// <summary>DXC と同じく、unsigned を付けた int とそのベクトル・行列を uint の型として読むことを検証する。</summary>
+    [Fact]
+    public void unsigned_int_は_uint_として読む()
+    {
+        ShaderSyntaxTree tree = HlslHarness.ParseValid("""
+            static unsigned int a;
+            void f(unsigned int2 b)
+            {
+                unsigned int2x2 c = (unsigned int)b.x;
+            }
+            """);
+
+        string[] names = [.. tree.Root.DescendantNodesAndSelf().OfType<TypeSyntax>().Select(t => t.Name)];
+
+        Assert.Equal(["uint", "void", "uint2", "uint2x2", "uint"], names);
     }
 
     /// <summary>既定のコンパイラ (FXC) で使えない宣言 (<c>enum</c> / <c>template</c>) を報告することを検証する。</summary>

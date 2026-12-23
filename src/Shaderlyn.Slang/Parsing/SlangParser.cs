@@ -113,7 +113,11 @@ internal sealed class SlangParser : ShaderParser
     /// <c>vector&lt;int, 4&gt;</c> を <c>int4</c>、<c>matrix&lt;float, 2, 3&gt;</c> を <c>float2x3</c> にする (HLSL と同じ)。
     /// 大きさを数で書いたものだけ。型引数を書かない <c>vector</c> は Slang には無いので、そろえない。
     /// </remarks>
-    protected override string? GetCanonicalTypeName(ShaderSyntaxToken name, ShaderSyntaxToken? openAngle, ImmutableArray<ShaderSyntaxToken> templateArguments)
+    protected override string? GetCanonicalTypeName(
+        ImmutableArray<ShaderSyntaxToken> modifiers,
+        ShaderSyntaxToken name,
+        ShaderSyntaxToken? openAngle,
+        ImmutableArray<ShaderSyntaxToken> templateArguments)
     {
         bool isVector = name.Text == "vector";
 

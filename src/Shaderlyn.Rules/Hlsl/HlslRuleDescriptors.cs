@@ -174,6 +174,17 @@ internal static class HlslRuleDescriptors
             + "変数がレジスタの 4 成分の境界をまたぐ位置や、配列・行列・構造体をレジスタの途中から置く位置は使用できません。",
         helpLinkUri: DocumentationLinks.For("HL0360"));
 
+    /// <summary>組み込み関数の、変換を許さない仮引数に、受け付けない型の値を渡している。</summary>
+    public static DiagnosticDescriptor IntrinsicArgumentTypeMismatch { get; } = new(
+        id: "HL0361",
+        title: "組み込み関数の引数の型が一致しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Interlocked の関数・asuint・WaveActiveBitAnd などの組み込み関数には、暗黙の変換をせずに特定の型の値だけを受け付ける引数があります。"
+            + "Interlocked の関数の操作の対象には、ベクトルや行列でなくスカラーの変数を渡す必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0361"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

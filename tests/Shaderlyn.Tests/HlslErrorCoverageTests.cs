@@ -88,6 +88,11 @@ public sealed class HlslErrorCoverageTests
         { "3530", "HL0359", "SamplerState _CoverageSampler : register(c1);" },
         { "3541", "HL0360", "cbuffer CoverageBuffer { float4 _Value : packoffset(t2); };" },
         { "3679", "HL0358", "globallycoherent float4 g;" },
+        {
+            "3681", "HL0361",
+            "#pragma target 5.0\nRWBuffer<float> _CoverageCounts : register(u1);\n"
+            + "half4 g() { InterlockedAdd(_CoverageCounts[0], 1); return 0; }\n#define COVERAGE_CALL g()"
+        },
         { "3684", "HL0357", "half4 g(double d) { return (float)(d % 2); }\n#define COVERAGE_CALL g(1)" },
         { "3706", "HL0357", "half4 g(min16int m) { return m / 2; }\n#define COVERAGE_CALL g(3)" },
         { "3721", "HL0359", "Texture2D _CoverageTexture : register(t0, space1);" },
@@ -105,6 +110,9 @@ public sealed class HlslErrorCoverageTests
         },
         { "3017 初期化", "CF0410", "half4 f(float2 uv) { float3 a = uv; return a.x; }" },
         { "3017 代入", "CF0410", "half4 f(float2 uv) { float3 a = 0; a = uv; return a.x; }" },
+
+        // 3013 ERR_NOT_MATCHING_INTRINSIC など。引数の個数が合わない呼び出しは CF0402
+        { "3013 組み込み関数の引数の型", "HL0361", "uint f(double d) { return asuint(d); }" },
 
         // 3018 ERR_SUBSCRIPT
         {

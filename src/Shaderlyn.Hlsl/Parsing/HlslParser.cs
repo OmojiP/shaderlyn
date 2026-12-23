@@ -112,12 +112,19 @@ internal sealed class HlslParser : ShaderParser
     /// <c>vector&lt;float, 3&gt;</c> と <c>matrix&lt;half, 4, 4&gt;</c> は <c>float3</c> / <c>half4x4</c>、
     /// 引数の無い <c>vector</c> / <c>matrix</c> は <c>float4</c> / <c>float4x4</c> にする。
     /// 引数を読み取れない形は、短い名前にしない。
+    /// DXC は <c>unsigned int</c>・<c>unsigned int2</c>・<c>unsigned int2x2</c> を <c>uint</c>・<c>uint2</c>・<c>uint2x2</c> として扱う。
     /// </remarks>
     protected override string? GetCanonicalTypeName(
+        ImmutableArray<ShaderSyntaxToken> modifiers,
         ShaderSyntaxToken name,
         ShaderSyntaxToken? openAngle,
         ImmutableArray<ShaderSyntaxToken> templateArguments)
     {
+        if (openAngle is null && modifiers.Any(m => m.Text == "unsigned") && IsSignedIntegerTypeName(name.Text))
+        {
+            return "u" + name.Text;
+        }
+
         bool isVector = name.Text == "vector";
 
         if (!isVector && name.Text != "matrix")
@@ -154,6 +161,12 @@ internal sealed class HlslParser : ShaderParser
             ? templateArguments[0].Text + templateArguments[2].Text
             : templateArguments[0].Text + templateArguments[2].Text + "x" + templateArguments[4].Text;
     }
+
+    /// <summary>名前が <c>int</c> とそのベクトル・行列の型か (<c>int</c>・<c>int3</c>・<c>int2x4</c>)。</summary>
+    private static bool IsSignedIntegerTypeName(string name)
+        => name == "int"
+           || (name.Length == 4 && name.StartsWith("int", StringComparison.Ordinal) && name[3] is >= '1' and <= '4')
+           || (name.Length == 6 && name.StartsWith("int", StringComparison.Ordinal) && name[3] is >= '1' and <= '4' && name[4] == 'x' && name[5] is >= '1' and <= '4');
 
     /// <inheritdoc/>
     /// <remarks><c>RayQuery&lt;RAY_FLAG_FORCE_OPAQUE&gt;()</c> も値の作成として書ける (DXC 1.8 以降)。</remarks>

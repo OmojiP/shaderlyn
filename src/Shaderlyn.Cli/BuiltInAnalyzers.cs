@@ -173,6 +173,7 @@ public static class BuiltInAnalyzers
         new ModifierPlacementAnalyzer(),
         new RegisterBindingAnalyzer(),
         new PackOffsetAnalyzer(),
+        new IntrinsicArgumentTypeAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
         new SymbolNameDeclarationAnalyzer(),

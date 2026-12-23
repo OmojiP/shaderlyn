@@ -26,10 +26,13 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0359: 宣言の型に合わない種類のレジスタ (サンプラーの `c`、書き込みのできる資源の `t` など) と、誤った `register` の書き方 (cbuffer へのシェーダーの種類の指定、
   同じ種類のレジスタの重複、誤った空間、FXC のシェーダーモデル 5.1 より前での空間など。[HL0359](docs/rules/HL0359.md))
 - HL0360: 誤った `packoffset` (cbuffer・tbuffer の外の変数、4 成分の境界をまたぐ位置、`c` 以外のレジスタ、DXC での重なり、FXC での指定の有無の混在など。[HL0360](docs/rules/HL0360.md))
+- HL0361: 組み込み関数の、暗黙の変換をせずに特定の型だけを受け付ける引数に、ほかの型の値を渡している呼び出し (Interlocked の関数の `float` やベクトルの対象、
+  `asuint` の `double`、`WaveActiveBitAnd` の `int`、`fma` の `float` など)。引数の型の表は DXC の組み込み関数の表から作る ([HL0361](docs/rules/HL0361.md))
 - HLSL: 括弧を伴う注釈を `register`・`packoffset` とペイロードのアクセス修飾子 (`read`・`write`) だけに限り、ほかの注釈の括弧 (`registers(u3)`・`REGISTER(t0)` など) と括弧を付けていない `register` を構文の誤り (CF0001) にする
 
 ### 修正
 
+- HLSL: `unsigned int`・`unsigned int2`・`unsigned int2x2` を、DXC と同じく `uint`・`uint2`・`uint2x2` として扱う。これまでは宣言した変数を `int` として扱っていた
 - Unity: `#pragma target 4.6` / `5.0` のときも、`SHADER_TARGET` を 45 として定義する (Unity 2022.3〜6.6 で測定)。
   これまでは 46・50 と定義し、Unity がコンパイルしない `#if SHADER_TARGET >= 46` の中を検査していた
 - Unity: 6.6 でビルドプロファイルの DX12 のコンパイラを DXC にしたプロジェクトでは、DX11 の構成で `#pragma target` が 4.5 未満のとき、
