@@ -301,6 +301,15 @@ internal static class HlslRuleDescriptors
         description: "リソースの変数は、コンパイル時に 1 つのグローバルなリソースに決まる必要があります。実行時の条件でリソースを選ぶことはできません。",
         helpLinkUri: DocumentationLinks.For("HL0373"));
 
+    public static DiagnosticDescriptor InvalidVectorArgument { get; } = new(
+        id: "HL0374",
+        title: "vector・matrix の型引数が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "vector と matrix の要素にはスカラーの型だけを使用できます。要素の数と、行と列の数は 1 以上 4 以下です。シェーダーモデル 6.9 以降の vector は 1024 以下です。",
+        helpLinkUri: DocumentationLinks.For("HL0374"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

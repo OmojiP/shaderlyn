@@ -17,6 +17,12 @@ namespace Shaderlyn.Rules;
 /// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。メッシュシェーダーの属性と出力は CF0303 が報告する。</remarks>
 internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 {
+    /// <summary><c>[shader("…")]</c> に指定できるステージの名前。</summary>
+    private static readonly string[] StageNames =
+    [
+        "compute", "vertex", "pixel", "hull", "domain", "geometry", "raygeneration", "intersection", "anyhit", "closesthit", "miss", "callable", "mesh", "amplification", "node",
+    ];
+
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.MissingSemantic, HlslRuleDescriptors.InvalidEntryPointSignature];
 
@@ -36,6 +42,14 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             ImmutableArray<FunctionDeclarationSyntax> declared = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations)];
             ImmutableArray<FunctionDeclarationSyntax> functions = [.. declared.Where(f => f.IsDefinition)];
 
+            if (HlslCompilerSets.Of((HlslLanguageOptions)program.Tree.Language).HasFlag(HlslCompilerSet.Dxc))
+            {
+                foreach (FunctionDeclarationSyntax function in functions.Where(f => !f.Attributes.IsEmpty))
+                {
+                    CheckStageAttributes(compilation, program, function, reported);
+                }
+            }
+
             foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
             {
                 HlslCompilerSet compilers = SystemValueSemanticAnalyzer.CompilersOf(compilation, function, program)
@@ -51,6 +65,67 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         foreach (Diagnostic diagnostic in reported.BuildConditional())
         {
             context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary><c>[shader("…")]</c> の値と、値の異なる <c>[shader]</c>・<c>[WaveSize]</c> の重複を検査する。どれも DXC だけの属性である。</summary>
+    private static void CheckStageAttributes(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax function, ReportedLocations reported)
+    {
+        ConditionMap conditions = compilation.GetConditionMap();
+        HlslCompilerSet compilers = HlslCompilerSets.Of((HlslLanguageOptions)program.Tree.Language);
+
+        foreach (IGrouping<string, AttributeSyntax> attributes in function.Attributes.GroupBy(a => a.Name.ToLowerInvariant()).Where(g => g.Key is "shader" or "wavesize"))
+        {
+            AttributeSyntax? first = null;
+
+            foreach (AttributeSyntax attribute in attributes)
+            {
+                if (attributes.Key == "shader")
+                {
+                    if (attribute.ArgumentTokens is not [{ } argument])
+                    {
+                        Report(attribute, "[shader(\"…\")] には、ステージの名前を 1 つだけ指定してください。");
+                        continue;
+                    }
+
+                    if (argument.Kind == ShaderSyntaxKind.StringLiteralToken && !StageNames.Contains(argument.Text.Trim('"')))
+                    {
+                        Report(attribute, $"[shader({argument.Text})] は指定できません。指定できるのは {string.Join("・", StageNames)} だけです (大文字と小文字を区別します)。");
+                        continue;
+                    }
+                }
+
+                // 構成によってどちらかだけが存在する属性は、重複しない。
+                if (!conditions.GetCondition(attribute).Equals(conditions.GetCondition(function)))
+                {
+                    continue;
+                }
+
+                first ??= attribute;
+
+                if (Text(first) != Text(attribute))
+                {
+                    Report(attribute, $"[{Text(first)}] と [{Text(attribute)}] を、同じ関数に付けることはできません。");
+                }
+            }
+        }
+
+        static string Text(AttributeSyntax attribute) => $"{attribute.Name}({string.Concat(attribute.ArgumentTokens.Select(t => t.Text == "," ? ", " : t.Text))})";
+
+        void Report(AttributeSyntax attribute, string message)
+        {
+            if (compilation.IsReportable(attribute.NameToken))
+            {
+                string text = message + HlslCompilerSet.Dxc.Suffix(compilers);
+                reported.AddConditional(
+                    program,
+                    attribute,
+                    SymbolCondition.Always,
+                    HlslRuleDescriptors.InvalidEntryPointSignature,
+                    attribute.NameToken.GetLocation(),
+                    text,
+                    when => [ConditionalReports.Describe(when) + text]);
+            }
         }
     }
 

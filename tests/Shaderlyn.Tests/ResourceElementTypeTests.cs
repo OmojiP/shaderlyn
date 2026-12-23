@@ -22,6 +22,17 @@ public sealed class ResourceElementTypeTests
     [InlineData("Texture2D<min16float4> r;", 0, 0)]
     [InlineData("StructuredBuffer<S> r;", 0, 0)]
     [InlineData("StructuredBuffer<float4x4> r;", 0, 0)]
+    [InlineData("struct R { Texture2D t; }; StructuredBuffer<R> r;", 1, 1)]
+    [InlineData("struct R { SamplerState s; float k; }; struct N { R i; }; RWStructuredBuffer<N> r;", 1, 1)]
+    [InlineData("struct R { Texture2D t; }; struct D : R { float k; }; StructuredBuffer<D> r;", 0, 1)]
+    [InlineData("struct R { static Texture2D t; float k; }; StructuredBuffer<R> r;", 0, 0)]
+    [InlineData("struct R { Texture2D t; }; groupshared R r;", 0, 1)]
+    [InlineData("groupshared Texture2D r;", 0, 1)]
+    [InlineData("groupshared S r;", 0, 0)]
+    [InlineData("struct R { Texture2D t; }; ConstantBuffer<R> r[4];", 1, 0)]
+    [InlineData("struct R { Texture2D t; }; ConstantBuffer<R> r;", 0, 0)]
+    [InlineData("struct R { Texture2D t; }; ConstantBuffer<R> r[1];", 0, 0)]
+    [InlineData("struct R { Texture2D t; }; void f(NodeOutput<R> r) { }", 1, 0)]
     public void 使用できない要素の型を報告する(string declaration, int dxc, int fxc)
     {
         string code = "struct S { float2 a; float2 b; }; " + declaration + " [numthreads(1, 1, 1)] void main() { }";

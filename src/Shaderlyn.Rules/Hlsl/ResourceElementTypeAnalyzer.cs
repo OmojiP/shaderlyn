@@ -53,6 +53,10 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         "NodeOutput", "NodeOutputArray", "ThreadNodeOutputRecords", "GroupNodeOutputRecords",
     }.ToFrozenSet(StringComparer.Ordinal);
 
+    /// <summary>ノードシェーダーのレコードを要素にする型。</summary>
+    private static readonly FrozenSet<string> NodeRecords = DxcRequiresArguments.Where(t => t.Contains("Record", StringComparison.Ordinal) || t.StartsWith("NodeOutput", StringComparison.Ordinal))
+        .ToFrozenSet(StringComparer.Ordinal);
+
     /// <summary>テクスチャ・バッファ・サンプラーの型の名前か。</summary>
     internal static bool IsResource(string type) => TypedResources.Contains(type) || StructuredResources.Contains(type) || PlainObjects.Contains(type);
 
@@ -70,7 +74,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             if (node is not TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true } type
                 || program.Tree.Language is not HlslLanguageOptions language
                 || !compilation.IsReportable(node)
-                || Describe(compilation, compilation.GetExpressionTypeBinder(program), type) is not { } problem)
+                || (Describe(compilation, compilation.GetExpressionTypeBinder(program), type) ?? DescribeContained(compilation, program, conditions, type)) is not { } problem)
             {
                 continue;
             }
@@ -171,6 +175,92 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", HlslCompilerSet.Dxc)
             : null;
     }
+
+    /// <summary>要素の構造体がリソースを含むために使用できない場合、その内容を返す。</summary>
+    /// <remarks>構成によって存在するフィールドは、型を使用する位置と条件が同じ場合だけ対象にする。</remarks>
+    private static (string Message, HlslCompilerSet Rejecting)? DescribeContained(ShaderCompilation compilation, AnalyzedProgram program, ConditionMap conditions, TypeSyntax type)
+    {
+        string resource = type.NameToken.Text;
+
+        if (type.Parent is VariableDeclarationSyntax declaration
+            && declaration.HasModifier("groupshared")
+            && FindResource(resource, throughBase: true) is { } shared)
+        {
+            return ($"groupshared の変数に {Contained(resource, shared)}", HlslCompilerSet.Fxc);
+        }
+
+        if (type.TemplateArguments is not [{ } element])
+        {
+            return null;
+        }
+
+        if (StructuredResources.Contains(resource) || TypedResources.Contains(resource))
+        {
+            // DXC は、基底の構造体に含まれるリソースを誤りにしない。
+            return FindResource(element.Text, throughBase: false) is { } own
+                ? ($"{resource} の要素に {Contained(element.Text, own)}", HlslCompilerSet.Both)
+                : FindResource(element.Text, throughBase: true) is { } inherited
+                    ? ($"{resource} の要素に {Contained(element.Text, inherited)}", HlslCompilerSet.Fxc)
+                    : null;
+        }
+
+        if (NodeRecords.Contains(resource) && FindResource(element.Text, throughBase: true) is { } record)
+        {
+            return ($"{resource} のレコードに {Contained(element.Text, record)}", HlslCompilerSet.Dxc);
+        }
+
+        return resource is "ConstantBuffer" or "TextureBuffer"
+            && type.Parent is VariableDeclarationSyntax { Parent: CompilationUnitSyntax } variable
+            && variable.Variables.Any(v => v.IsArray && HasSeveralElements(v))
+            && FindResource(element.Text, throughBase: false) is { } viewed
+                ? ($"{resource} の配列の要素に {Contained(element.Text, viewed)}", HlslCompilerSet.Dxc)
+                : null;
+
+        // DXC は、長さが 1 の配列を受け付ける。
+        bool HasSeveralElements(VariableDeclaratorSyntax v)
+            => v.AllArrayRanks is [_, { Kind: ShaderSyntaxKind.CloseBracketToken }, ..]
+                || new HlslAggregateTypes(compilation, program).Declared(resource, v.AllArrayRanks).Dimensions.Any(d => d > 1);
+
+        static string Contained(string name, (string Type, string? Field) found)
+            => found.Field is null ? $"{name} は使用できません。" : $"{name} は使用できません。フィールド '{found.Field}' がリソース ({found.Type}) です。";
+
+        (string Type, string? Field)? FindResource(string name, bool throughBase, int depth = 0)
+        {
+            if (depth == 0 && IsContainedObject(name))
+            {
+                return (name, null);
+            }
+
+            if (depth > 8 || program.Structs.Where(s => s.Name == name).ToArray() is not [{ Parent: not TemplateDeclarationSyntax } structure])
+            {
+                return null;
+            }
+
+            foreach (VariableDeclarationSyntax field in structure.Fields)
+            {
+                SymbolCondition condition = conditions.GetCondition(field);
+
+                if (field.HasModifier("static") || !(condition.IsAlways || condition.Equals(conditions.GetCondition(type))))
+                {
+                    continue;
+                }
+
+                if (IsContainedObject(field.Type.NameToken.Text))
+                {
+                    return (field.Type.NameToken.Text, field.Variables.First().Name);
+                }
+
+                if (FindResource(field.Type.Name, throughBase, depth + 1) is { } nested)
+                {
+                    return (nested.Type, $"{field.Variables.First().Name}.{nested.Field}");
+                }
+            }
+
+            return throughBase && structure.BaseTypeName is { } parent ? FindResource(parent, throughBase, depth + 1) : null;
+        }
+    }
+
+    private static bool IsContainedObject(string type) => IsResource(type) || type is "ConstantBuffer" or "TextureBuffer" or "RaytracingAccelerationStructure";
 
     private static bool Is64Bit(string name) => name is "double" or "float64_t" or "int64_t" or "uint64_t";
 }

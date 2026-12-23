@@ -18,7 +18,7 @@ namespace Shaderlyn.Rules;
 internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.AmbiguousResource];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.AmbiguousResource, HlslRuleDescriptors.NotWritableTarget];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -27,33 +27,41 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs.Concat(compilation.SymbolVariants))
         {
-            if (program.Tree.Language is not HlslLanguageOptions || !program.UnresolvedIncludes.IsDefaultOrEmpty)
+            if (program.Tree.Language is not HlslLanguageOptions language || !program.UnresolvedIncludes.IsDefaultOrEmpty)
             {
                 continue;
             }
 
             ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
             HlslResourceFlow? flow = null;
+            HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
-            foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
+            // DXC は、シェーダーモデル 6.3 以降のライブラリの export を付けた関数もコンパイルする。lib_6_x は、リンクするまで判定しない。
+            IEnumerable<(FunctionDeclarationSyntax Function, HlslShaderStage Stage)> exported = program.Unit.Target is { Stage: HlslShaderStage.Library, Major: 6, Minor: >= 3 and < 15 }
+                ? functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export")).Select(f => (f, HlslShaderStage.Library))
+                : [];
+
+            foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions).Concat(exported))
             {
                 flow ??= new HlslResourceFlow(compilation, program);
 
                 foreach (HlslResourceFlow.Finding finding in flow.Analyze(entry))
                 {
-                    if (finding.Node.GetLocation() is not { } location)
+                    if ((finding.Rejecting & compilers) == HlslCompilerSet.None || finding.Node.GetLocation() is not { } location)
                     {
                         continue;
                     }
 
-                    string names = string.Join("・", finding.Resources.Select(r => $"'{r}'"));
-                    string message = $"この位置で使用するリソースは、実行時の条件によって {names} のどれかになり、1 つに決まりません。リソースを選ぶのではなく、使用した結果を選んでください。";
+                    string message = Describe(finding) + finding.Rejecting.Suffix(compilers);
+                    DiagnosticDescriptor descriptor = finding.Kind == HlslResourceFlow.FindingKind.GlobalAssignment
+                        ? HlslRuleDescriptors.NotWritableTarget
+                        : HlslRuleDescriptors.AmbiguousResource;
 
                     reported.AddConditional(
                         program,
                         finding.Node,
                         program.GetStageCondition(stage),
-                        HlslRuleDescriptors.AmbiguousResource,
+                        descriptor,
                         location,
                         message,
                         when => [ConditionalReports.Describe(when) + message]);
@@ -65,5 +73,21 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
         {
             context.ReportDiagnostic(diagnostic);
         }
+    }
+
+    private static string Describe(HlslResourceFlow.Finding finding)
+    {
+        string names = string.Join("・", finding.Resources.Select(r => $"'{r}'"));
+        bool isAccess = ReferenceEquals(finding.Node, finding.Access);
+
+        return finding.Kind switch
+        {
+            HlslResourceFlow.FindingKind.GlobalAssignment => $"グローバルなリソース {names} には代入できません。局所変数か static の変数に代入してください。",
+            HlslResourceFlow.FindingKind.Unassigned => isAccess
+                ? "リソースを代入していない変数を使用しています。使用する前に、グローバルなリソースを代入してください。"
+                : "この条件によって、リソースを代入していない変数を使用する場合があります。どの経路でも、同じグローバルなリソースを代入してください。",
+            _ => (isAccess ? "この位置で使用するリソースは、実行時の条件によって" : "この条件によって、使用するリソースが")
+                + $" {names} のどれかになり、1 つに決まりません。リソースを選ぶのではなく、使用した結果を選んでください。",
+        };
     }
 }

@@ -17,6 +17,8 @@ public sealed class LocalResourceTests
         static uint sg = 1;
         static const uint sc = 1;
         static Texture2D<float4> ST;
+        static Texture2D<float4> SI = A;
+        static Texture2D<float4> SA[] = { A, B };
         RWTexture2D<float4> W1, W2;
         struct H { Texture2D<float4> t;
         float k; };
@@ -89,6 +91,59 @@ public sealed class LocalResourceTests
     {
         Assert.Equal(0, Count(statement, fxc: false));
         Assert.Equal(0, Count(statement, fxc: true));
+    }
+
+    [Theory]
+    [InlineData("O[0] = use(t);", true, true)]
+    [InlineData("O[0] = use(ST);", true, true)]
+    [InlineData("H h; h.k = 1; O[0] = use(h.t);", true, true)]
+    [InlineData("Texture2D<float4> la[2]; la[0] = A; O[0] = use(la[1]);", true, true)]
+    [InlineData("SamplerState s; O[0] = A.SampleLevel(s, 0, 0).x;", true, true)]
+    [InlineData("if (cb > 2) t = A; O[0] = use(t);", true, false)]
+    [InlineData("switch (cb) { case 1: t = A; break; } O[0] = use(t);", true, false)]
+    [InlineData("use(t);", false, false)]
+    [InlineData("O[0] = use(SI) + use(SA[1]);", false, false)]
+    [InlineData("O[0] = cond(t, false);", false, false)]
+    [InlineData("setA(t); O[0] = use(t);", false, false)]
+    [InlineData("H h; h.t = A; O[0] = use(h.t);", false, false)]
+    [InlineData("switch (cb) { case 1: t = A; break; default: return; } O[0] = use(t);", false, false)]
+    public void リソースを代入していない変数の使用を報告する(string statement, bool dxc, bool fxc)
+    {
+        Assert.Equal(dxc, Count(statement, fxc: false) > 0);
+        Assert.Equal(fxc, Count(statement, fxc: true) > 0);
+    }
+
+    [Theory]
+    [InlineData("A = B; O[0] = 1;", true)]
+    [InlineData("S = S2; O[0] = 1;", true)]
+    [InlineData("if (cb > 2) A = B; O[0] = use(A);", true)]
+    [InlineData("A = A; O[0] = use(A);", false)]
+    [InlineData("if (false) A = B; O[0] = 1;", false)]
+    [InlineData("ST = B; O[0] = use(ST);", false)]
+    public void グローバルなリソースへの代入をDXCでも報告する(string statement, bool reported)
+        => Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count(Head + statement + "\n}\n", "cs", fxc: false, "HL0365"));
+
+    [Fact]
+    public void メンバー関数がフィールドへ代入する場合は報告しない()
+    {
+        const string code = """
+            Texture2D<float4> A; RWBuffer<float> O;
+            struct H { Texture2D<float4> t; void Init() { t = A; } };
+            [numthreads(1, 1, 1)] void main() { H h; h.Init(); O[0] = h.t.Load(int3(0, 0, 0)).x; }
+            """;
+
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "cs", fxc: false, "HL0373"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "cs", fxc: true, "HL0373"));
+    }
+
+    [Fact]
+    public void リソースを選ぶ条件の位置に報告する()
+    {
+        var diagnostic = Assert.Single(
+            HlslFileAnalysis.Analyze(Head + "t = A;\nif (cb > 2)\n t = B;\nO[0] = use(t); O[1] = use(t);\n}\n", "cs", fxc: false),
+            d => d.Id == "HL0373");
+
+        Assert.Equal("if (cb > 2)", diagnostic.Location.GetLineText().Trim());
     }
 
     [Fact]

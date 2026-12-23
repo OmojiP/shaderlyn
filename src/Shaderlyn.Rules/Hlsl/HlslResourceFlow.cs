@@ -29,7 +29,10 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         "SV_GroupThreadID", "SV_GroupIndex", "SV_SampleIndex", "SV_OutputControlPointID", "SV_GSInstanceID", "SV_RenderTargetArrayIndex", "SV_ViewportArrayIndex",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly Value Undefined = new([], []);
+    /// <summary>何も代入していないことを表す、リソースの名前の代わり。</summary>
+    private const string Unassigned = "";
+
+    private static readonly Value Undefined = new([Unassigned], []);
     private static readonly Value Unknown = new(null, []);
 
     private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
@@ -46,14 +49,31 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     private int _calls;
 
     /// <summary>見つけた使用。</summary>
-    /// <param name="Node">報告する位置のノード。</param>
-    /// <param name="Resources">指しうるグローバルなリソースの名前。</param>
-    public readonly record struct Finding(ShaderSyntaxNode Node, ImmutableArray<string> Resources);
+    /// <param name="Node">報告する位置のノード。リソースを選ぶ条件の式か、特定できない場合は使用する式。</param>
+    /// <param name="Access">リソースを使用する式。</param>
+    /// <param name="Resources">指しうるグローバルなリソースの名前。代入していない変数の使用では空。</param>
+    /// <param name="Rejecting">誤りにするコンパイラ。</param>
+    /// <param name="Kind">誤りの種類。</param>
+    public readonly record struct Finding(ShaderSyntaxNode Node, ShaderSyntaxNode Access, ImmutableArray<string> Resources, HlslCompilerSet Rejecting, FindingKind Kind);
+
+    /// <summary>誤りの種類。</summary>
+    public enum FindingKind
+    {
+        /// <summary>使用するリソースが 1 つに決まらない。</summary>
+        Ambiguous,
+
+        /// <summary>リソースを代入していない変数を使用する。</summary>
+        Unassigned,
+
+        /// <summary>グローバルなリソースへ代入する。</summary>
+        GlobalAssignment,
+    }
 
     /// <summary>リソースの値 1 つ。</summary>
-    /// <param name="Roots">指しうるグローバルなリソース。空は未代入、<see langword="null"/> は特定できないことを表す。</param>
+    /// <param name="Roots">指しうるグローバルなリソース。<see cref="Unassigned"/> は未代入、<see langword="null"/> は特定できないことを表す。</param>
     /// <param name="Dependencies">どれを指すかを決めた条件が依存する変数の宣言。</param>
-    private sealed record Value(ImmutableSortedSet<string>? Roots, ImmutableHashSet<ShaderSyntaxNode> Dependencies)
+    /// <param name="Origin">どれを指すかを決めた条件の式。</param>
+    private sealed record Value(ImmutableSortedSet<string>? Roots, ImmutableHashSet<ShaderSyntaxNode> Dependencies, ShaderSyntaxNode? Origin = null)
     {
         public bool SameRoots(Value other)
             => Roots is null ? other.Roots is null : other.Roots is not null && Roots.SetEquals(other.Roots);
@@ -139,7 +159,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         /// <summary>展開されないループの変数。配列の添字に使用した場合だけ、実行時の値とみなす。</summary>
         public Dictionary<ShaderSyntaxNode, ImmutableHashSet<ShaderSyntaxNode>> Counters { get; } = new(ReferenceEqualityComparer.Instance);
 
-        public List<(State State, Contents? Value)> Returns { get; } = [];
+        public List<(State State, Contents? Value, ShaderSyntaxNode? Statement)> Returns { get; } = [];
 
         public Stack<(List<State> Breaks, List<State> Continues)> Jumps { get; } = [];
     }
@@ -191,7 +211,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return before;
         }
 
-        return Join(before, after, null, before);
+        return Join(before, after, null, before, null);
     }
 
     private State? ExecutePresent(StatementSyntax statement, State state, Frame frame)
@@ -245,7 +265,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                     returned = Resolve(value, state, frame);
                 }
 
-                frame.Returns.Add((state, returned));
+                frame.Returns.Add((state, returned, statement));
                 return null;
 
             case JumpStatementSyntax { Keyword.Text: "break" } when frame.Jumps.Count > 0:
@@ -297,7 +317,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         return (afterThen, afterElse) switch
         {
-            ({ } a, { } b) => Join(a, b, dependencies, state),
+            ({ } a, { } b) => Join(a, b, dependencies, state, branch.Condition),
             ({ } a, null) => a,
             (null, { } b) => b,
             _ => null,
@@ -325,7 +345,8 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     /// <param name="second">もう 1 つの状態。</param>
     /// <param name="dependencies">どちらの経路を通るかを決める条件が依存する変数の宣言。実行時に決まることを確認できない場合は <see langword="null"/>。</param>
     /// <param name="before">分かれる前の状態。</param>
-    private static State Join(State first, State second, ImmutableHashSet<ShaderSyntaxNode>? dependencies, State before)
+    /// <param name="origin">報告する位置とする条件。特定できない場合は <see langword="null"/>。</param>
+    private static State Join(State first, State second, ImmutableHashSet<ShaderSyntaxNode>? dependencies, State before, ShaderSyntaxNode? origin)
     {
         // すでに通った条件と同じ変数に依存する条件は、結果が決まっている場合がある。
         dependencies = dependencies is not null && dependencies.Overlaps(before.Path) ? null : dependencies;
@@ -341,7 +362,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         {
             if (second.Variables.TryGetValue(variable, out Contents? others))
             {
-                joined.Variables[variable] = ReferenceEquals(contents, others) ? contents : Join(contents, others, dependencies);
+                joined.Variables[variable] = ReferenceEquals(contents, others) ? contents : Join(contents, others, dependencies, origin);
             }
         }
 
@@ -350,26 +371,26 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             // 片方の経路だけで代入した static 変数。
             if (!joined.Variables.ContainsKey(variable) && variable.Parent?.Parent is CompilationUnitSyntax)
             {
-                joined.Variables[variable] = Join(contents, [], dependencies);
+                joined.Variables[variable] = variable is VariableDeclaratorSyntax { Initializer: null } ? Join(contents, [], dependencies, origin) : Contents.Of(Unknown);
             }
         }
 
         return joined;
     }
 
-    private static Contents Join(Contents first, Contents second, ImmutableHashSet<ShaderSyntaxNode>? dependencies)
+    private static Contents Join(Contents first, Contents second, ImmutableHashSet<ShaderSyntaxNode>? dependencies, ShaderSyntaxNode? origin)
     {
         Contents joined = [];
 
         foreach (string path in first.Keys.Union(second.Keys, StringComparer.Ordinal))
         {
-            joined[path] = Join(first.At(path), second.At(path), dependencies);
+            joined[path] = Join(first.At(path), second.At(path), dependencies, origin);
         }
 
         return joined;
     }
 
-    private static Value Join(Value first, Value second, ImmutableHashSet<ShaderSyntaxNode>? dependencies)
+    private static Value Join(Value first, Value second, ImmutableHashSet<ShaderSyntaxNode>? dependencies, ShaderSyntaxNode? origin)
     {
         ImmutableHashSet<ShaderSyntaxNode> before = first.Dependencies.Union(second.Dependencies);
 
@@ -380,7 +401,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         return first.Roots is null || second.Roots is null || dependencies is null || before.Overlaps(dependencies)
             ? Unknown
-            : new Value(first.Roots.Union(second.Roots), before.Union(dependencies));
+            : new Value(first.Roots.Union(second.Roots), before.Union(dependencies), origin ?? first.Origin ?? second.Origin);
     }
 
     private State? Loop(
@@ -421,7 +442,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         (State? next, _) = RunBody(first.Copy());
         _findings.Clear();
         _findings.AddRange(found);
-        State head = next is null ? first : Join(first, next, repetition, first);
+        State head = next is null ? first : Join(first, next, repetition, first, null);
         (next, List<State> exits) = RunBody(head.Copy());
 
         if (next is not null)
@@ -443,7 +464,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         foreach (State other in exits.Skip(1))
         {
-            exit = JoinCases(exit, other, repetition.Union(dependencies).Union(other.Path.Union(exit.Path).Except(state.Path)), state);
+            exit = JoinCases(exit, other, repetition.Union(dependencies).Union(other.Path.Union(exit.Path).Except(state.Path)), state, condition);
         }
 
         // 前から条件に依存していた値は、ループの条件と打ち消し合う場合がある。
@@ -465,7 +486,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
             foreach (State jumped in continues)
             {
-                normal = normal is null ? jumped : Join(normal, jumped, jumped.Path.Except(start.Path), start);
+                normal = normal is null ? jumped : Join(normal, jumped, jumped.Path.Except(start.Path), start, null);
             }
 
             return (normal, breaks);
@@ -500,7 +521,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             {
                 hasDefault |= label.Value is null;
                 State entered = Enter(state, dependencies);
-                current = current is null ? entered : Join(current, entered, dependencies, entered);
+                current = current is null ? entered : Join(current, entered, dependencies, entered, body.Expression);
             }
             else if (current is not null)
             {
@@ -535,15 +556,15 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         foreach (State other in breaks.Skip(1))
         {
-            joined = JoinCases(joined, other, dependencies, state);
+            joined = JoinCases(joined, other, dependencies, state, body.Expression);
         }
 
         return joined;
     }
 
-    private static State JoinCases(State first, State second, ImmutableHashSet<ShaderSyntaxNode>? dependencies, State before)
+    private static State JoinCases(State first, State second, ImmutableHashSet<ShaderSyntaxNode>? dependencies, State before, ShaderSyntaxNode? origin)
     {
-        State joined = Join(first, second, dependencies, before);
+        State joined = Join(first, second, dependencies, before, origin);
 
         if (dependencies is null)
         {
@@ -558,7 +579,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 {
                     if (a.At(path) is { Roots: { } left } x && b.At(path) is { Roots: { } right } y && !left.SetEquals(right))
                     {
-                        joined.Variables[variable][path] = new Value(left.Union(right), x.Dependencies.Union(y.Dependencies).Union(dependencies));
+                        joined.Variables[variable][path] = new Value(left.Union(right), x.Dependencies.Union(y.Dependencies).Union(dependencies), origin);
                     }
                 }
             }
@@ -595,17 +616,24 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             AssignmentExpressionSyntax assignment => RootName(assignment.Left),
             PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } unary => RootName(unary.Operand),
             PostfixUnaryExpressionSyntax postfix => RootName(postfix.Operand),
-            InvocationExpressionSyntax invocation => invocation.ArgumentExpressions.Where(a => !IsReadOnlyCall(invocation)).SelectMany(RootName),
+            InvocationExpressionSyntax invocation => invocation.ArgumentExpressions.Where((_, i) => !IsReadOnlyArgument(invocation, i)).SelectMany(RootName),
             _ => [],
         });
 
-    /// <summary>引数へ書き込まない組み込み関数の呼び出しか。</summary>
-    private bool IsReadOnlyCall(InvocationExpressionSyntax invocation)
-        => invocation.TargetName is { } name
-            ? compilation.GetFunctionDeclarations(name, program).IsEmpty
-                && name is not ("sincos" or "modf" or "frexp" or "asuint")
-                && !name.StartsWith("Interlocked", StringComparison.Ordinal)
-            : invocation.Target is MemberAccessExpressionSyntax { Name: "Sample" or "SampleLevel" or "SampleGrad" or "SampleBias" or "SampleCmp" or "SampleCmpLevelZero" or "Gather" };
+    /// <summary>呼び出しが、引数へ書き込まないことを確認できるか。</summary>
+    private bool IsReadOnlyArgument(InvocationExpressionSyntax invocation, int index)
+    {
+        if (invocation.TargetName is not { } name)
+        {
+            return invocation.Target is MemberAccessExpressionSyntax { Name: "Sample" or "SampleLevel" or "SampleGrad" or "SampleBias" or "SampleCmp" or "SampleCmpLevelZero" or "Gather" };
+        }
+
+        ImmutableArray<FunctionDeclarationSyntax> declarations = compilation.GetFunctionDeclarations(name, program);
+
+        return declarations.IsEmpty
+            ? name is not ("sincos" or "modf" or "frexp" or "asuint") && !name.StartsWith("Interlocked", StringComparison.Ordinal) && !_binder.CallsNonGlobalFunction(invocation, name)
+            : declarations.All(d => d.ParameterList.ElementAtOrDefault(index) is not { } parameter || !IsOutput(parameter));
+    }
 
     private static IEnumerable<string> RootName(ExpressionSyntax expression)
         => RootOf(expression) is { } root ? [root.Name] : [];
@@ -646,7 +674,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
                 if (HoldsResource(assignment.Left))
                 {
-                    Assign(assignment.Left, assignment.OperatorToken.Kind == ShaderSyntaxKind.EqualsToken ? Resolve(assignment.Right, state, frame) : null, state);
+                    Assign(assignment.Left, assignment.OperatorToken.Kind == ShaderSyntaxKind.EqualsToken ? Resolve(assignment.Right, state, frame) : null, state, frame);
                 }
 
                 break;
@@ -660,6 +688,15 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 if (invocation.Target is MemberAccessExpressionSyntax method)
                 {
                     Visit(method.Target, state, frame);
+
+                    if (!IsResource(method.Target))
+                    {
+                        // メンバー関数は、フィールドと引数へ代入する場合がある。
+                        foreach (ExpressionSyntax changed in invocation.ArgumentExpressions.Append(method.Target).Where(HoldsResource))
+                        {
+                            Assign(changed, null, state, frame);
+                        }
+                    }
 
                     if (IsResource(method.Target))
                     {
@@ -727,7 +764,8 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     private void Use(ExpressionSyntax access, ExpressionSyntax resource, bool observed, State state, Frame frame)
     {
         if (state.Uncertain
-            || Resolve(resource, state, frame)?.At(string.Empty) is not { Roots: { Count: > 1 } roots } value
+            || Resolve(resource, state, frame)?.At(string.Empty) is not { Roots: { } roots } value
+            || RejectingOf(roots) is var rejecting && rejecting == HlslCompilerSet.None
             || value.Dependencies.Overlaps(state.Path))
         {
             return;
@@ -740,7 +778,38 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return;
         }
 
-        ShaderSyntaxNode? place = access;
+        Add(
+            value.Origin is { } origin && compilation.IsReportable(origin) ? origin : access,
+            access,
+            [.. roots.Where(r => r != Unassigned)],
+            rejecting,
+            roots.Contains(Unassigned) && roots.Count <= 2 ? FindingKind.Unassigned : FindingKind.Ambiguous,
+            frame);
+    }
+
+    /// <summary>候補の組を誤りにするコンパイラ。</summary>
+    /// <remarks>DXC は、シェーダーモデル 6.6 以降では、代入していないリソースの使用を受け付ける。FXC は、一部の経路だけで代入していない場合に受け付けることがある。</remarks>
+    private HlslCompilerSet RejectingOf(ImmutableSortedSet<string> roots)
+    {
+        int named = roots.Count(r => r != Unassigned);
+
+        if (named > 1)
+        {
+            return HlslCompilerSet.Both;
+        }
+
+        if (named == roots.Count)
+        {
+            return HlslCompilerSet.None;
+        }
+
+        return (program.Unit.Target is { Major: < 6 } or { Major: 6, Minor: < 6 } ? HlslCompilerSet.Dxc : HlslCompilerSet.None)
+            | (named == 0 ? HlslCompilerSet.Fxc : HlslCompilerSet.None);
+    }
+
+    private void Add(ShaderSyntaxNode node, ShaderSyntaxNode access, ImmutableArray<string> resources, HlslCompilerSet rejecting, FindingKind kind, Frame frame)
+    {
+        ShaderSyntaxNode? place = node;
 
         for (Frame? current = frame; place is not null && !compilation.IsReportable(place); current = current.Caller)
         {
@@ -754,7 +823,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         if (place is not null && !_findings.Any(f => ReferenceEquals(f.Node, place)))
         {
-            _findings.Add(new Finding(place, [.. roots]));
+            _findings.Add(new Finding(place, access, resources, rejecting, kind));
         }
     }
 
@@ -900,10 +969,27 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         _ => false,
     };
 
-    private void Assign(ExpressionSyntax target, Contents? value, State state)
+    private void Assign(ExpressionSyntax target, Contents? value, State state, Frame frame)
     {
         if (RootOf(target) is not { } root || _binder.ResolveName(root) is not { Candidates: [{ } candidate] })
         {
+            return;
+        }
+
+        if (candidate.Declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax } global } && !global.HasModifier("static"))
+        {
+            // DXC は、同じリソースの代入を受け付ける。FXC の誤りは WriteTargetAnalyzer が報告する。
+            if (!state.Uncertain
+                && ResourceElementTypeAnalyzer.IsResource(candidate.Type.TypeName)
+                && value is not null
+                && value.TryGetValue(string.Empty, out Value? assignedValue)
+                && assignedValue.Roots is { } roots
+                && !roots.Contains(root.Name)
+                && !roots.Contains(Unassigned))
+            {
+                Add(target, target, [root.Name], HlslCompilerSet.Dxc, FindingKind.GlobalAssignment, frame);
+            }
+
             return;
         }
 
@@ -987,7 +1073,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
                 return resolved.Kind == DeclaredNameKind.Global && candidate.Declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration }
                     ? declaration.HasModifier("static")
-                        ? []
+                        ? ((VariableDeclaratorSyntax)candidate.Declarator).Initializer is { } initial ? Resolve(initial, state, frame) : []
                         : ResourceElementTypeAnalyzer.IsResource(candidate.Type.TypeName) ? Contents.Of(new Value([identifier.Name], [])) : null
                     : null;
 
@@ -1015,7 +1101,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 }
 
                 return Resolve(conditional.WhenTrue, state, frame) is { } whenTrue && Resolve(conditional.WhenFalse, state, frame) is { } whenFalse
-                    ? Join(whenTrue, whenFalse, Runtime(conditional.Condition, frame))
+                    ? Join(whenTrue, whenFalse, Runtime(conditional.Condition, frame), conditional.Condition)
                     : null;
 
             case InitializerListExpressionSyntax list when list.Parent is VariableDeclaratorSyntax { AllArrayRanks.IsEmpty: false }:
@@ -1058,7 +1144,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 return null;
             }
 
-            any = any is null ? value : new Value(any.Roots!.Union(value.Roots), any.Dependencies.Union(value.Dependencies));
+            any = any is null ? value : new Value(any.Roots!.Union(value.Roots), any.Dependencies.Union(value.Dependencies), any.Origin ?? value.Origin);
         }
 
         return any is null ? null : Contents.Of(any.Roots!.Count > 1 ? any with { Dependencies = any.Dependencies.Union(indexed) } : any);
@@ -1074,11 +1160,16 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             || _binder.CallsNonGlobalFunction(invocation, name)
             || compilation.GetFunctionDeclarations(name, program) is not { IsEmpty: false } declarations)
         {
+            foreach (ExpressionSyntax argument in arguments.Where(HoldsResource))
+            {
+                Assign(argument, null, state, frame);
+            }
+
             return null;
         }
 
         FunctionDeclarationSyntax[] definitions = [.. declarations.Where(d => d.Body is not null && d.ParameterList.Count() == arguments.Length)];
-        bool passesAmbiguous = arguments.Any(a => HoldsResource(a) && Resolve(a, state, frame) is { } passed && passed.Values.Any(v => v.Roots is { Count: > 1 }));
+        bool passesAmbiguous = arguments.Any(a => HoldsResource(a) && Resolve(a, state, frame) is { } passed && (passed.Count == 0 || passed.Values.Any(v => v.Roots is { } roots && RejectingOf(roots) != HlslCompilerSet.None)));
 
         if (definitions is not [{ } function]
             || function.Parent is TemplateDeclarationSyntax
@@ -1091,7 +1182,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 // 書き込む仮引数を特定できない。
                 if (definitions is not [{ } single] || single.ParameterList.Any(IsOutput))
                 {
-                    Assign(argument, null, state);
+                    Assign(argument, null, state, frame);
                 }
             }
 
@@ -1128,11 +1219,11 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         }
 
         State? end = Execute(function.Body!, inner, called);
-        List<(State State, Contents? Value)> exits = [.. called.Returns];
+        List<(State State, Contents? Value, ShaderSyntaxNode? Statement)> exits = [.. called.Returns];
 
         if (end is not null)
         {
-            exits.Add((end, null));
+            exits.Add((end, null, null));
         }
 
         if (exits.Count == 0)
@@ -1143,11 +1234,11 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         State joined = exits[0].State;
         Contents? returned = Returned(exits, state);
 
-        foreach ((State other, _) in exits.Skip(1))
+        foreach ((State other, _, _) in exits.Skip(1))
         {
             // 途中の return に進むかどうかは、その経路の条件で決まる。
             ImmutableHashSet<ShaderSyntaxNode>? dependencies = joined.Uncertain || other.Uncertain ? null : joined.Path.Union(other.Path).Except(state.Path);
-            joined = Join(joined, other, dependencies, state);
+            joined = Join(joined, other, dependencies, state, null);
         }
 
         for (int i = 0; i < arguments.Length; i++)
@@ -1156,7 +1247,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
             if (IsOutput(parameter) && IsResourceHolder(parameter.Type.Name))
             {
-                Assign(arguments[i], joined.Variables.GetValueOrDefault(parameter), state);
+                Assign(arguments[i], joined.Variables.GetValueOrDefault(parameter), state, frame);
             }
         }
 
@@ -1172,7 +1263,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     }
 
     /// <summary>戻り値に含まれるリソースを、すべての <c>return</c> から求める。</summary>
-    private static Contents? Returned(List<(State State, Contents? Value)> exits, State before)
+    private static Contents? Returned(List<(State State, Contents? Value, ShaderSyntaxNode? Statement)> exits, State before)
     {
         if (exits.Any(e => e.Value is null))
         {
@@ -1189,20 +1280,25 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 ? values.All(v => v.SameRoots(values[0])) ? exits[0].Value : null
                 : Contents.Of(new Value(
                     values[0].Roots!.Union(values.SelectMany(v => v.Roots!)),
-                    exits.Aggregate(ImmutableHashSet<ShaderSyntaxNode>.Empty, (all, e) => all.Union(e.State.Path)).Except(before.Path)));
+                    exits.Aggregate(ImmutableHashSet<ShaderSyntaxNode>.Empty, (all, e) => all.Union(e.State.Path)).Except(before.Path),
+                    ConditionOf(exits[0].Statement)));
         }
 
         Contents joined = exits[0].Value!;
         State previous = exits[0].State;
+        ShaderSyntaxNode? statement = exits[0].Statement;
 
-        foreach ((State other, Contents? value) in exits.Skip(1))
+        foreach ((State other, Contents? value, ShaderSyntaxNode? next) in exits.Skip(1))
         {
             ImmutableHashSet<ShaderSyntaxNode>? dependencies = previous.Uncertain || other.Uncertain ? null : previous.Path.Union(other.Path).Except(before.Path);
-            joined = Join(joined, value!, dependencies);
+            joined = Join(joined, value!, dependencies, ConditionOf(statement) ?? ConditionOf(next));
+            statement = next;
             previous = other;
         }
 
         return joined;
+
+        static ExpressionSyntax? ConditionOf(ShaderSyntaxNode? statement) => statement?.Ancestors().OfType<IfStatementSyntax>().FirstOrDefault()?.Condition;
     }
 
     private static int Depth(Frame frame)
