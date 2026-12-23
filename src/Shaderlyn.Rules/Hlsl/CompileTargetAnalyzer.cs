@@ -46,8 +46,7 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             }
 
             // 型 (int64_t など) はパーサーが見ないので、コンパイラと HLSL のバージョンが 1 つだけでも見る。
-            // コンパイル先が分からなければ (汎用の HLSL)、コンパイラと HLSL のバージョンを 1 つのコンパイル先として見る。ただし見るのは interface の変数だけ
-            // (型は、コンパイルの設定 (-enable-16bit-types など) が分からないと決められない)。
+            // コンパイル先が分からなければ (汎用の HLSL)、コンパイラと HLSL のバージョンを 1 つのコンパイル先として見る。
             IEnumerable<HlslCompileTarget> targets = !program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty
                 ? CompileTargets.Reaching(compilation, node, program)
                 : construct.CheckWithoutTargets
@@ -90,7 +89,9 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
     private static Construct? Describe(ShaderSyntaxNode node, AnalyzedProgram program) => node switch
     {
         EnumDeclarationSyntax enumeration => new Construct(enumeration.NameToken ?? enumeration.Keyword, "enum", static d => d.Features.Enums),
-        TypeSyntax type => DescribeType(type),
+        // HLSL 2017 以前では、固定幅の型の名前を typedef で定義できる。
+        TypeSyntax type when program.Tree.Root.TypeAliases.ContainsKey(type.NameToken.Text) => null,
+        TypeSyntax type => DescribeType(type, program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty),
         VariableDeclarationSyntax variable => DescribeInterfaceVariable(variable, program),
         InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var name } target } when LegacyTextureIntrinsics.Contains(name)
             => new Construct(target.Identifier, $"DX9 の組み込み関数 {name}", static d => d.AcceptsLegacySamplerSyntax) { CheckWithoutTargets = true },
@@ -177,8 +178,10 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderSyntaxTree, HashSet<string>> InterfaceCache = [];
 
     /// <summary>型名を見分ける (<c>int64_t</c>、<c>float32_t</c>、<c>float16_t3</c> など)。</summary>
+    /// <param name="type">型。</param>
+    /// <param name="mentionsOption">16 ビットの型を有効にするコンパイラの引数を添えるか。Unity では <c>#pragma</c> で有効にするので添えない。</param>
     /// <returns>見分けた型。当てはまらなければ <see langword="null"/>。</returns>
-    private static Construct? DescribeType(TypeSyntax type)
+    private static Construct? DescribeType(TypeSyntax type, bool mentionsOption)
     {
         // vector<uint32_t, 2> は要素の型を見る。
         ShaderSyntaxToken token = type.NameToken.Text is "vector" or "matrix" && !type.TemplateArguments.IsDefaultOrEmpty
@@ -195,9 +198,9 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
 
         return scalar switch
         {
-            "int64_t" or "uint64_t" => new Construct(token, $"型 {written}", static d => d.Features.Int64Types),
-            "float64_t" or "float32_t" or "int32_t" or "uint32_t" => new Construct(token, $"型 {written}", static d => d.Features.ExplicitWidthTypes),
-            "float16_t" or "int16_t" or "uint16_t" => new Construct(token, $"型 {written}", static d => d.Features.SixteenBitTypes),
+            "int64_t" or "uint64_t" => new Construct(token, $"型 {written}", static d => d.Features.Int64Types) { CheckWithoutTargets = true },
+            "float64_t" or "float32_t" or "int32_t" or "uint32_t" => new Construct(token, $"型 {written}", static d => d.Features.ExplicitWidthTypes) { CheckWithoutTargets = true },
+            "float16_t" or "int16_t" or "uint16_t" => new Construct(token, mentionsOption ? $"型 {written} (-enable-16bit-types が必要)" : $"型 {written}", static d => d.Features.SixteenBitTypes) { CheckWithoutTargets = true },
             _ => null,
         };
     }

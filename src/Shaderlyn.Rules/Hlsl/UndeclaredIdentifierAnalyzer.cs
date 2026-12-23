@@ -74,6 +74,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         Dictionary<AnalyzedProgram, HashSet<string>> typeNames = [];
         Dictionary<AnalyzedProgram, Glsl.GlslExtensionTimeline> timelines = [];
         HashSet<string>? slangTypeNames = null;
+        HlslDeclaredTypes hlslTypes = new(compilation);
         Dictionary<AnalyzedProgram, Dictionary<ShaderSyntaxToken, int>>? slangPositions = null;
 
         // 報告できるのは利用者が書いたコードだけである。
@@ -116,6 +117,32 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 && wgslType.NameToken.GetLocation() is { } wgslLocation)
             {
                 undeclaredTypes.TryAdd((wgslLocation.FilePath, wgslLocation.Span.Start), (wgslLocation, wgslType.NameToken.Text, "どこにも"));
+                continue;
+            }
+
+            if (node is TypeSyntax { QualifierTokens.IsDefaultOrEmpty: false } qualified && program.Tree.Language is HlslLanguageOptions)
+            {
+                if (hlslTypes.FindMissingQualified(program, qualified) is { } absent
+                    && compilation.IsReportable(absent)
+                    && compilation.HasCompleteDependenciesAt(node)
+                    && absent.GetLocation() is { } absentLocation)
+                {
+                    undeclaredTypes.TryAdd((absentLocation.FilePath, absentLocation.Span.Start), (absentLocation, absent.Text, "どこにも"));
+                }
+
+                continue;
+            }
+
+            if (program.Tree.Language is HlslLanguageOptions && HlslTypeName(node) is { } hlslType)
+            {
+                if (compilation.IsReportable(hlslType)
+                    && compilation.HasCompleteDependenciesAt(node)
+                    && hlslTypes.DescribeMissing(program, hlslType, node) is { } missingType
+                    && hlslType.GetLocation() is { } hlslLocation)
+                {
+                    undeclaredTypes.TryAdd((hlslLocation.FilePath, hlslLocation.Span.Start), (hlslLocation, hlslType.Text, missingType));
+                }
+
                 continue;
             }
 
@@ -179,6 +206,36 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                     use.Name,
                     missing.IsAlways ? "どこにも" : $" 構成：{missing} のとき"));
             }
+        }
+    }
+
+    /// <summary>HLSL の型の構文か <c>typedef</c> から、宣言を確認する型の名前を取り出す。</summary>
+    /// <returns><c>Buffer&lt;T&gt;</c> や <c>vector&lt;T, N&gt;</c> では、要素の型の名前。名前空間を指定した型の場合は <see langword="null"/>。</returns>
+    private static ShaderSyntaxToken? HlslTypeName(ShaderSyntaxNode node)
+    {
+        switch (node)
+        {
+            // RayQuery<RAY_FLAG_NONE> の実引数は定数である。
+            case TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true, NameToken.Text: "RayQuery" } query:
+                return query.NameToken;
+
+            case TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true } type:
+                return HlslKeywords.IsKnownTypeName(type.NameToken.Text) || type.NameToken.Text is "vector" or "matrix" or "TextureBuffer"
+                    ? type.TemplateArguments switch
+                    {
+                        { IsDefaultOrEmpty: true } => type.NameToken,
+                        [{ } only] => only,
+                        [{ } first, { Kind: ShaderSyntaxKind.CommaToken }, ..] => first,
+                        _ => null,
+                    }
+                    : type.NameToken;
+
+            case TypedefDeclarationSyntax { Tokens: [{ Kind: ShaderSyntaxKind.IdentifierToken } name, { Kind: ShaderSyntaxKind.IdentifierToken }, ..] }
+                when !HlslKeywords.TypePrefixModifiers.Contains(name.Text):
+                return name;
+
+            default:
+                return null;
         }
     }
 

@@ -3251,6 +3251,7 @@ public sealed class HlslRuleTests
     {
         // DXR 1.1 の CandidateType() と CommittedStatus() の値 (Unreal Engine の TraceRayInline.ush)。DXC 1.8 で確かめた。
         ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma use_dxc",
             "RaytracingAccelerationStructure Scene;",
             "uint Trace(RayDesc ray)",
             "{",

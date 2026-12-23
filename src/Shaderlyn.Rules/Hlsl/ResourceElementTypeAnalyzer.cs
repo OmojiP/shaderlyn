@@ -38,6 +38,21 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         "SamplerState", "SamplerComparisonState", "ByteAddressBuffer", "RWByteAddressBuffer",
     }.ToFrozenSet(StringComparer.Ordinal);
 
+    /// <summary>型引数を省略できない型。<c>Buffer</c> と、サンプルしないテクスチャ以外は省略できる。</summary>
+    private static readonly FrozenSet<string> RequiresArguments = new[]
+    {
+        "Texture2DMS", "Texture2DMSArray", "ConstantBuffer", "TextureBuffer", "PointStream", "LineStream", "TriangleStream", "InputPatch", "OutputPatch",
+    }.Concat(StructuredResources).Concat(TypedResources.Where(t => t.StartsWith("RW", StringComparison.Ordinal) || t.StartsWith("Rasterizer", StringComparison.Ordinal)))
+        .ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>型引数を省略できない、DXC だけに存在する型。FXC では CF0310 が報告する。</summary>
+    private static readonly FrozenSet<string> DxcRequiresArguments = new[]
+    {
+        "RWTexture2DMS", "RWTexture2DMSArray", "FeedbackTexture2D", "FeedbackTexture2DArray", "RayQuery",
+        "DispatchNodeInputRecord", "RWDispatchNodeInputRecord", "GroupNodeInputRecords", "RWGroupNodeInputRecords", "ThreadNodeInputRecord", "RWThreadNodeInputRecord",
+        "NodeOutput", "NodeOutputArray", "ThreadNodeOutputRecords", "GroupNodeOutputRecords",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     /// <summary>テクスチャ・バッファ・サンプラーの型の名前か。</summary>
     internal static bool IsResource(string type) => TypedResources.Contains(type) || StructuredResources.Contains(type) || PlainObjects.Contains(type);
 
@@ -52,7 +67,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
-            if (node is not TypeSyntax { TemplateArguments: [{ } first, ..] } type
+            if (node is not TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true } type
                 || program.Tree.Language is not HlslLanguageOptions language
                 || !compilation.IsReportable(node)
                 || Describe(compilation, compilation.GetExpressionTypeBinder(program), type) is not { } problem)
@@ -60,6 +75,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            ShaderSyntaxToken first = type.TemplateArguments is [{ } argument, ..] ? argument : type.NameToken;
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
             if ((problem.Rejecting & compilers) == HlslCompilerSet.None || first.GetLocation() is not { } location || reported.Contains(location))
@@ -97,6 +113,14 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
     {
         string resource = type.NameToken.Text;
         bool typed = TypedResources.Contains(resource);
+
+        if (type.TemplateArguments.IsDefaultOrEmpty)
+        {
+            bool dxcOnly = DxcRequiresArguments.Contains(resource);
+            return (dxcOnly || RequiresArguments.Contains(resource)) && type.AliasOf is null && !binder.IsStructType(resource)
+                ? ($"{resource} の型引数を省略できません。{resource}<…> の形で型を指定してください。", dxcOnly ? HlslCompilerSet.Dxc : HlslCompilerSet.Both)
+                : null;
+        }
 
         if (!typed && !StructuredResources.Contains(resource))
         {

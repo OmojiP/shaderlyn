@@ -45,6 +45,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0370: スカラーでない値を、`if`・`while`・`do`・`for` の条件か `switch` の値に使用している文 (`if (color > 0)` など。[HL0370](docs/rules/HL0370.md))
 - HL0371: 配列の値の誤った使用 (要素の型か総数が一致しない代入、演算子・条件演算子・組み込み関数での使用、`.x` などのメンバー) と、スカラーか構造体に付けた添字 (`v[0][0]` など。[HL0371](docs/rules/HL0371.md))
 - HL0372: 成分の数がテクスチャやバッファの次元と一致しない添字 (`RWTexture2D` に `uint3` の `SV_DispatchThreadID` を指定するなど) と、添字・`.mips`・`.sample` を使用できない型での使用 ([HL0372](docs/rules/HL0372.md))
+- HLSL: 宣言されていない型の名前 (`Float3 color;`・`ulong count;`・`Buffer<Foo>` など) を CF0310 で報告する。これまでは変数と関数の名前だけを確認していた。
+  使用する位置より後ろで宣言した構造体、名前空間を指定していない型、コンパイラに存在しない型 (FXC の `RayDesc` など) も対象にする
+- HLSL: `int64_t`・`float32_t`・`float16_t` などを使用できない設定 (`enable-16bit-types` の指定がない場合など) での使用を、汎用の HLSL と Unreal でも HL0003 で報告する
+- HL0367: `RWTexture2D`・`StructuredBuffer`・`ConstantBuffer` などの、省略できない要素の型の省略も報告する
 - HL0358: 整数でない型の `unsigned` (`unsigned float2`) と、`signed` も報告する
 - HLSL: 構造体が関わる暗黙の変換 (CF0401・CF0410・CF0411) を、FXC と HLSL 2018 以前の DXC でも検査する。`out`・`inout` の構造体の仮引数も対象にする
 - HLSL: 数値型のコンストラクタに値を 1 つだけ渡し、成分の数が一致しないもの (`float3(1)`・`float2(color)`) と、配列や構造体を渡して一致しないものを CF0404 で報告する
