@@ -1,0 +1,386 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
+
+namespace Shaderlyn.Rules;
+
+/// <summary>配列の次元を含む、値の型。</summary>
+/// <param name="Name">型の名前。配列の場合は要素の型の名前。</param>
+/// <param name="Dimensions">配列の次元ごとの長さ。長さを特定できない次元は <see langword="null"/>。配列でなければ空。</param>
+internal readonly record struct HlslValueType(string Name, ImmutableArray<int?> Dimensions)
+{
+    public bool IsArray => !Dimensions.IsEmpty;
+
+    public override string ToString()
+        => Name + string.Concat(Dimensions.Select(d => $"[{d?.ToString(CultureInfo.InvariantCulture) ?? string.Empty}]"));
+}
+
+/// <summary>配列と構造体の値について、配列の次元を含む型と、暗黙に変換できるかを求める。</summary>
+internal sealed class HlslAggregateTypes(ShaderCompilation compilation, AnalyzedProgram program)
+{
+    private const int MaxDepth = 8;
+
+    private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
+
+    /// <summary>判定に使用した、構成によって異なる配列の長さ。</summary>
+    private readonly List<ImmutableArray<ConstantChoice>> _lengths = [];
+
+    /// <summary>判定しているノード。<see cref="Find"/> の外では <see langword="null"/>。</summary>
+    private ShaderSyntaxNode? _node;
+
+    /// <summary>配列の長さを決めるための仮定。</summary>
+    private SymbolCondition? _assumption;
+
+    /// <summary>構成によって異なる配列の長さがあれば、値の構成ごとに判定する。</summary>
+    /// <param name="node">判定するノード。</param>
+    /// <param name="find">判定する処理。</param>
+    /// <returns>見つかったものと、その構成。構成によらない場合は「常に」。</returns>
+    public IReadOnlyList<(SymbolCondition When, T Found)> Find<T>(ShaderSyntaxNode node, Func<IEnumerable<T>> find)
+    {
+        _node = node;
+        _assumption = null;
+        _lengths.Clear();
+
+        try
+        {
+            T[] always = [.. find()];
+
+            if (always.Length > 0 || _lengths.Count == 0)
+            {
+                return [.. always.Select(f => (SymbolCondition.Always, f))];
+            }
+
+            List<(SymbolCondition, T)> found = [];
+
+            foreach (SymbolCondition assumption in _binder.EnumerateValueAssumptions(_binder.GetConditionAt(node), [.. _lengths]))
+            {
+                _assumption = assumption;
+                found.AddRange(find().Select(f => (assumption, f)));
+            }
+
+            return found;
+        }
+        finally
+        {
+            _node = null;
+            _assumption = null;
+        }
+    }
+
+    /// <summary>式の値の型を求める。</summary>
+    /// <returns>型。特定できない場合は <see langword="null"/>。</returns>
+    public HlslValueType? TypeOf(ExpressionSyntax expression)
+    {
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return TypeOf(parenthesized.Expression);
+
+            case AssignmentExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.EqualsToken } assignment:
+                return TypeOf(assignment.Left);
+
+            case BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.CommaToken } comma:
+                return TypeOf(comma.Right);
+
+            case IdentifierExpressionSyntax identifier when OwnField(identifier) is { } own:
+                return own.Declarator is { } field ? Declared(own.Type, field.AllArrayRanks) : null;
+
+            case IdentifierExpressionSyntax identifier when _binder.ResolveName(identifier) is { Candidates: { IsDefaultOrEmpty: false } candidates }:
+                return candidates is not [{ } candidate]
+                    ? null
+                    : candidate.Declarator switch
+                    {
+                        VariableDeclaratorSyntax variable => Declared(candidate.Type.TypeName, variable.AllArrayRanks, identifier),
+                        ParameterSyntax parameter => Declared(candidate.Type.TypeName, parameter.AllArrayRanks, identifier),
+                        _ => null,
+                    };
+
+            case MemberAccessExpressionSyntax member when TypeOf(member.Target) is { } target:
+                if (target.IsArray)
+                {
+                    return null;
+                }
+
+                return _binder.IsStructType(target.Name)
+                    ? _binder.TryGetStructField(target.Name, member.Name, out VariableDeclaratorSyntax? declarator, out string? type)
+                        ? Declared(type, declarator.AllArrayRanks)
+                        : null
+                    : Scalar(expression);
+
+            case ElementAccessExpressionSyntax element when TypeOf(element.Target) is { IsArray: true } array:
+                return array with { Dimensions = array.Dimensions.RemoveAt(0) };
+
+            // 配列への型変換は、評価器が要素の型だけを返す。
+            case CastExpressionSyntax cast when !cast.Type.ArrayRanks.IsDefaultOrEmpty:
+                return Declared(cast.Type.Name, cast.Type.ArrayRanks);
+
+            case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } invocation
+                when !_binder.CallsNonGlobalFunction(invocation, name)
+                    && compilation.GetFunctionDeclarations(name, program) is { IsDefaultOrEmpty: false } functions
+                    && functions.Any(f => !f.ReturnType.ArrayRanks.IsEmpty):
+                return functions.Any(f => f.Parent is TemplateDeclarationSyntax)
+                    || functions.Select(f => Declared(f.ReturnType.Name, f.ReturnType.ArrayRanks)).ToArray() is not [{ } returned, .. var others]
+                    || others.Any(o => o.ToString() != returned.ToString())
+                    ? null
+                    : returned;
+
+            default:
+                return Scalar(expression);
+        }
+    }
+
+    /// <summary>宣言に書いた型から、値の型を作る。</summary>
+    public HlslValueType Declared(string type, ImmutableArray<ShaderSyntaxToken> ranks)
+    {
+        if (ranks.IsDefaultOrEmpty)
+        {
+            return new HlslValueType(type, []);
+        }
+
+        ImmutableArray<int?>.Builder dimensions = ImmutableArray.CreateBuilder<int?>();
+        int depth = 0;
+
+        for (int i = 0; i < ranks.Length; i++)
+        {
+            if (ranks[i].Kind == ShaderSyntaxKind.OpenBracketToken && depth++ == 0)
+            {
+                bool literal = i + 2 < ranks.Length && ranks[i + 2].Kind == ShaderSyntaxKind.CloseBracketToken;
+                dimensions.Add(literal ? LengthOf(ranks[i + 1]) : null);
+            }
+            else if (ranks[i].Kind == ShaderSyntaxKind.CloseBracketToken)
+            {
+                depth--;
+            }
+        }
+
+        return new HlslValueType(type, dimensions.ToImmutable());
+    }
+
+    /// <summary>配列の長さを書いたリテラルの値。仮定の下で 1 つに決まらない場合は <see langword="null"/>。</summary>
+    private int? LengthOf(ShaderSyntaxToken token)
+    {
+        ImmutableArray<ConstantChoice> values = _binder.GetLiteralValues(token, _node ?? program.Tree.Root);
+
+        if (values.Length > 1 && _assumption is null)
+        {
+            _lengths.Add(values);
+        }
+
+        return _binder.ValueUnder(values, _assumption) is >= 0 and <= int.MaxValue and { } length ? (int)length : null;
+    }
+
+    /// <summary>値の型を、暗黙に変換できるか。</summary>
+    /// <returns>変換できなければ <see langword="false"/>。特定できない場合は <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 配列と構造体は、中身を順に並べたスカラーの型と数がすべて一致する場合だけ、暗黙に変換できる。数値との間では変換できない。
+    /// HLSL 2021 の DXC は、中身が一致しても、配列と構造体の間と、異なる構造体の間では変換しない。
+    /// </remarks>
+    public bool? IsConvertible(HlslValueType from, HlslValueType to)
+    {
+        bool fromNumeric = IsNumeric(from);
+        bool toNumeric = IsNumeric(to);
+
+        if (fromNumeric && toNumeric)
+        {
+            return null;
+        }
+
+        if ((fromNumeric && IsAggregate(to)) || (toNumeric && IsAggregate(from)))
+        {
+            return false;
+        }
+
+        if (!IsAggregate(from) || !IsAggregate(to))
+        {
+            // オブジェクトの配列とオブジェクトの間は変換できない。
+            return from.Name == to.Name && from.IsArray != to.IsArray && ResourceElementTypeAnalyzer.IsResource(from.Name) ? false : null;
+        }
+
+        if (from.IsArray != to.IsArray && !program.Tree.Hlsl().Features.ImplicitUserTypeConversion)
+        {
+            return false;
+        }
+
+        return Flatten(from) is { } source && Flatten(to) is { } target ? source.SequenceEqual(target) : null;
+    }
+
+    /// <summary>配列か構造体が関わる明示の型変換で、値の成分の数が不足しているか。</summary>
+    /// <remarks>スカラーの値は、すべての成分へ複製される。型の違いは問わない。</remarks>
+    public bool LacksComponents(HlslValueType from, HlslValueType to)
+    {
+        if ((!IsAggregate(from) && !IsAggregate(to)) || (!IsAggregate(from) && !IsNumeric(from)) || (!IsAggregate(to) && !IsNumeric(to)))
+        {
+            return false;
+        }
+
+        return Flatten(from) is { } source
+            && Flatten(to) is { } target
+            && source.Sum(p => p.Count) is var count
+            && count < target.Sum(p => p.Count)
+            && !(count == 1 && !IsAggregate(from));
+    }
+
+    /// <summary>値をスカラーに分解した成分の数。特定できない場合は <see langword="null"/>。</summary>
+    public int? CountComponents(ExpressionSyntax expression)
+        => TypeOf(expression) is { } type && (IsNumeric(type) || IsAggregate(type)) && Flatten(type) is { } parts ? parts.Sum(p => p.Count) : null;
+
+    /// <summary>配列か構造体と判明している型か。</summary>
+    public bool IsAggregate(HlslValueType type)
+        => type.IsArray ? IsKnown(type.Name) : IsPlainStruct(type.Name);
+
+    private bool IsNumeric(HlslValueType type) => !type.IsArray && compilation.TypeSystem.TryDescribeNumeric(type.Name, out _);
+
+    private bool IsKnown(string name)
+        => compilation.TypeSystem.TryDescribeNumeric(name, out _) || IsPlainStruct(name) || ResourceElementTypeAnalyzer.IsResource(name);
+
+    private bool IsPlainStruct(string name) => _binder.IsStructType(name) && !_binder.IsTemplateStruct(name);
+
+    /// <summary>型の中身を、スカラーの型の名前と続く数の並びにする。</summary>
+    private List<(string Name, int Count)>? Flatten(HlslValueType type)
+    {
+        List<(string Name, int Count)> parts = [];
+        return Append(type, parts, depth: 0) ? parts : null;
+    }
+
+    private bool Append(HlslValueType type, List<(string Name, int Count)> parts, int depth)
+    {
+        int repeat = 1;
+
+        foreach (int? dimension in type.Dimensions)
+        {
+            if (dimension is not { } length || length <= 0 || (long)repeat * length > 65536)
+            {
+                return false;
+            }
+
+            repeat *= length;
+        }
+
+        if (compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape))
+        {
+            Add(parts, Normalize(shape.BaseName), repeat * shape.Rows * shape.Columns);
+            return true;
+        }
+
+        // 条件ごとに異なる宣言が複数ある構造体は、中身を特定できない。
+        if (depth >= MaxDepth || !IsPlainStruct(type.Name) || program.Structs.Where(s => s.Name == type.Name).ToArray() is not [{ } structure])
+        {
+            return false;
+        }
+
+        // 構造体の中で定義した無名の構造体のメンバーは、フィールドとして取り出せない。
+        if (structure.Members.Any(m => m is StructDeclarationSyntax))
+        {
+            return false;
+        }
+
+        List<(string Name, int Count)> one = [];
+
+        if (structure.BaseTypeName is { } parent && !Append(new HlslValueType(parent, []), one, depth + 1))
+        {
+            return false;
+        }
+
+        foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
+        {
+            if (!AlwaysExists(field, structure))
+            {
+                return false;
+            }
+
+            foreach (VariableDeclaratorSyntax declarator in field.Variables)
+            {
+                if (!Append(Declared(field.Type.Name, declarator.AllArrayRanks), one, depth + 1))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (one.Count == 1)
+        {
+            Add(parts, one[0].Name, one[0].Count * repeat);
+            return true;
+        }
+
+        if ((long)repeat * one.Count > 65536)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < repeat; i++)
+        {
+            foreach ((string name, int count) in one)
+            {
+                Add(parts, name, count);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>フィールドが、この木の構成では、構造体が存在すれば必ず存在するか。</summary>
+    private bool AlwaysExists(VariableDeclarationSyntax field, StructDeclarationSyntax structure)
+    {
+        ConditionMap conditions = compilation.GetConditionMap();
+        SymbolCondition present = conditions.GetCondition(field);
+        SymbolCondition owner = conditions.GetCondition(structure);
+
+        return present.Equals(owner)
+            || (!present.IsUnknown
+                && compilation.GetTreeConfiguration(program).And(owner).And(present.Negate()) is { IsUnknown: false } absent
+                && !conditions.IsPossible(absent));
+    }
+
+    private static void Add(List<(string Name, int Count)> parts, string name, int count)
+    {
+        if (parts.Count > 0 && parts[^1].Name == name)
+        {
+            parts[^1] = (name, parts[^1].Count + count);
+        }
+        else
+        {
+            parts.Add((name, count));
+        }
+    }
+
+    private static string Normalize(string name) => name switch
+    {
+        "float32_t" => "float",
+        "float64_t" => "double",
+        "int32_t" => "int",
+        "uint32_t" or "dword" => "uint",
+        _ => name,
+    };
+
+    /// <summary>名前が、メソッドを持つ構造体のフィールドか。関数の中の変数を優先する。</summary>
+    private (VariableDeclaratorSyntax? Declarator, string Type)? OwnField(IdentifierExpressionSyntax identifier)
+    {
+        if (_binder.ResolveName(identifier).Kind is DeclaredNameKind.Local or DeclaredNameKind.Undecidable
+            || _binder.GetEvaluatorFor(identifier).ThisType is not { } owner)
+        {
+            return null;
+        }
+
+        if (_binder.TryGetStructField(owner, identifier.Name, out VariableDeclaratorSyntax? declarator, out string? type))
+        {
+            return (declarator, type);
+        }
+
+        // 基底の構造体か、template の構造体のフィールドかもしれない。
+        return _binder.IsTemplateStruct(owner) || program.Structs.Any(s => s.Name == owner && s.BaseTypeName is not null) ? (null, string.Empty) : null;
+    }
+
+    private HlslValueType? Declared(string type, ImmutableArray<ShaderSyntaxToken> ranks, IdentifierExpressionSyntax identifier)
+        => ranks.IsDefaultOrEmpty ? Scalar(identifier) : Declared(type, ranks);
+
+    /// <summary>配列でない値の型を求める。</summary>
+    private HlslValueType? Scalar(ExpressionSyntax expression)
+        => _binder.GetEvaluatorFor(expression).Evaluate(expression) is { } type ? new HlslValueType(type, []) : null;
+}

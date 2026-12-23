@@ -237,6 +237,9 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
                     : null;
             }
 
+            case ConditionalExpressionSyntax conditional when StructOf(conditional.Condition) is { } condition:
+                return (conditional.QuestionToken, $"条件演算子 (?:) の条件に構造体 '{condition}' の値は使用できません。メンバーを指定してください。");
+
             case ConditionalExpressionSyntax conditional:
                 return (StructOf(conditional.WhenTrue) ?? StructOf(conditional.WhenFalse)) is { } chosen
                     ? (conditional.QuestionToken, $"条件演算子 (?:) で構造体 '{chosen}' の値は選べません。数値型の値しか選べないので、if 文で書いてください。")

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
@@ -58,6 +59,21 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
 
         Assert.Equal(separate.ToArray(), oneTree.ToArray());
         Assert.NotEmpty(oneTree);
+        Assert.Empty(compilation.SymbolVariants);
+    }
+
+    /// <summary>配列と構造体の変換の誤りを、値の構成ごとに報告することを検証する。</summary>
+    [Theory]
+    [InlineData("HL0371", "[numthreads(1, 1, 1)] void CS() { uint a[N]; uint b[2]; b = a; }")]
+    [InlineData("HL0371", "[numthreads(1, 1, 1)] void CS() { uint a[N]; uint2 b[2]; b = a; }")]
+    [InlineData("HL0371", "struct S { uint v[N]; }; [numthreads(1, 1, 1)] void CS() { S s; uint b[2]; b = s.v; }")]
+    [InlineData("HL0363", "struct S { uint v[N]; }; [numthreads(1, 1, 1)] void CS() { uint2 v = 0; S s = (S)v; }")]
+    public void 変換の誤りを値の構成で報告する(string rule, string source)
+    {
+        (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(Prefix + source + "\n");
+
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
+        Assert.Contains(oneTree, d => d.Contains(rule, StringComparison.Ordinal));
         Assert.Empty(compilation.SymbolVariants);
     }
 
@@ -245,7 +261,7 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
     /// 報告の有無と位置と個数は同じであることを比較する。
     /// </remarks>
     private static string StripCondition(string diagnostic)
-        => diagnostic.Contains(" (構成：", StringComparison.Ordinal) ? diagnostic[..diagnostic.IndexOf(" (構成：", StringComparison.Ordinal)] : diagnostic;
+        => Regex.Replace(diagnostic, " \\(構成：.*$|(?<=: )構成：.*? のとき、", string.Empty, RegexOptions.Singleline);
 
     /// <summary>値ごとの木と 1 本の木の両方で解析する。</summary>
     /// <param name="code">コード。</param>

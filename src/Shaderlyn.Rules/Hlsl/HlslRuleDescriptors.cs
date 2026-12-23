@@ -228,6 +228,70 @@ internal static class HlslRuleDescriptors
             + "同じ成分を 2 回以上含むスウィズル、演算や関数の呼び出しの結果には書き込めません。",
         helpLinkUri: DocumentationLinks.For("HL0365"));
 
+    public static DiagnosticDescriptor RecursiveCall { get; } = new(
+        id: "HL0366",
+        title: "関数が自分自身を呼び出しています (再帰)",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "HLSL では、直接または間接に自分自身を呼び出す関数を、エントリポイントから呼び出せません。",
+        helpLinkUri: DocumentationLinks.For("HL0366"));
+
+    public static DiagnosticDescriptor InvalidResourceElement { get; } = new(
+        id: "HL0367",
+        title: "テクスチャやバッファに使用できない要素の型です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Buffer とテクスチャの要素に使用できるのは、16 バイトまでのスカラーとベクトルです。"
+            + "StructuredBuffer を含むどの資源も、サンプラーやテクスチャを要素にできません。",
+        helpLinkUri: DocumentationLinks.For("HL0367"));
+
+    public static DiagnosticDescriptor MissingSemantic { get; } = new(
+        id: "HL0368",
+        title: "エントリポイントの入出力にセマンティクスを付けていません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "エントリポイントの仮引数と戻り値、そこで使用する構造体のフィールドには、どれもセマンティクスが必要です。",
+        helpLinkUri: DocumentationLinks.For("HL0368"));
+
+    public static DiagnosticDescriptor InvalidEntryPointSignature { get; } = new(
+        id: "HL0369",
+        title: "エントリポイントの属性か仮引数が、ステージの決まりに合っていません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "コンピュート・ジオメトリ・ハル・ドメインシェーダーには、ステージごとに必要な属性と、仮引数の形の決まりがあります。",
+        helpLinkUri: DocumentationLinks.For("HL0369"));
+
+    public static DiagnosticDescriptor NonScalarCondition { get; } = new(
+        id: "HL0370",
+        title: "条件の値がスカラーではありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "if・while・do・for の条件と switch の値に使用できるのは、スカラーの値だけです。",
+        helpLinkUri: DocumentationLinks.For("HL0370"));
+
+    public static DiagnosticDescriptor InvalidArrayValue { get; } = new(
+        id: "HL0371",
+        title: "配列か添字の使い方が誤っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "配列の値には、演算子・条件演算子・組み込み関数を使用できません。代入できるのは、要素の型と総数が一致する配列だけです。添字は、配列・ベクトル・行列・バッファーなどに使用できます。",
+        helpLinkUri: DocumentationLinks.For("HL0371"));
+
+    public static DiagnosticDescriptor InvalidIndex { get; } = new(
+        id: "HL0372",
+        title: "添字の成分の数が対象と一致しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "テクスチャとバッファの添字には、型ごとに決まった数の成分が必要です。配列・ベクトル・行列の添字はスカラーです。",
+        helpLinkUri: DocumentationLinks.For("HL0372"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。
@@ -496,7 +560,7 @@ internal static class HlslRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "数値型のコンストラクタに渡した値の成分の数が、その型と合っていません。"
             + "入れ子のベクトルは平らにして数えます。"
-            + "値を 1 つだけ渡す場合は、スカラーの複製と成分の切り捨てが許されます。",
+            + "HLSL では、スカラーを 1 つだけ渡して全成分へ複製することもできません。",
         helpLinkUri: DocumentationLinks.For("CF0404"));
 
     /// <summary>同じレジスタを 2 つ以上の宣言が使っている。</summary>

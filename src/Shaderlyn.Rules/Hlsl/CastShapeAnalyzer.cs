@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>数値型の値を、変換できない形の数値型へ明示的に型変換している式を報告する (HL0363)。</summary>
+/// <summary>変換できない形への明示的な型変換を報告する (HL0363)。</summary>
 /// <remarks>
 /// 明示的な型変換で変換できる形は、暗黙の変換 (<see cref="HlslConversion"/>) と同じである。DXC 1.10 と FXC 10.1 で、成分が 1 から 4 のすべての形の組を確認した。
 /// FXC は、列が 1 つの行列 (<c>float2x1</c> など) をそれより長いベクトルから作る変換を、エントリポイントから到達する関数の中でだけ誤りにする。DXC は受け付ける。
@@ -28,29 +28,58 @@ internal sealed class CastShapeAnalyzer : SemanticRuleAnalyzer
         ReportedLocations reported = new(compilation);
         ConditionMap conditions = compilation.GetConditionMap();
         FxcReachability fxc = new(compilation);
+        Dictionary<AnalyzedProgram, HlslAggregateTypes> typesOf = [];
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
             if (node is not CastExpressionSyntax cast
                 || program.Tree.Language is not HlslLanguageOptions language
-                || !compilation.IsReportable(cast)
-                || !compilation.TypeSystem.TryDescribeNumeric(cast.Type.Name, out ShaderNumericShape target))
+                || !compilation.IsReportable(cast))
             {
                 continue;
             }
 
-            ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
-            ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(cast);
+            if (!typesOf.TryGetValue(program, out HlslAggregateTypes? types))
+            {
+                typesOf.Add(program, types = new HlslAggregateTypes(compilation, program));
+            }
 
-            if (evaluator.Evaluate(cast.Operand) is not { } sourceType
-                || !compilation.TypeSystem.TryDescribeNumeric(sourceType, out ShaderNumericShape source))
+            // 成分の数が不足する配列と構造体の型変換は、配列の長さが構成によって異なる場合、値の構成ごとに報告する。
+            IReadOnlyList<(SymbolCondition When, (HlslValueType Source, HlslValueType Target) Found)> lacking = types.Find(
+                cast,
+                () => types.TypeOf(cast.Operand) is { } from && types.Declared(cast.Type.Name, cast.Type.ArrayRanks) is var to && types.LacksComponents(from, to)
+                    ? [(from, to)]
+                    : Array.Empty<(HlslValueType, HlslValueType)>());
+
+            if (lacking.Count > 0)
+            {
+                if (cast.Type.GetLocation() is { } at)
+                {
+                    foreach ((SymbolCondition when, (HlslValueType from, HlslValueType to)) in lacking)
+                    {
+                        Report(cast, program, when, at, $"{from} の値は {to} に型変換できません。値の成分の数が不足しています。");
+                    }
+                }
+
+                continue;
+            }
+
+            if (types.TypeOf(cast.Operand) is not { } sourceValue)
             {
                 continue;
             }
 
+            HlslValueType targetValue = types.Declared(cast.Type.Name, cast.Type.ArrayRanks);
             HlslCompilerSet rejecting = HlslCompilerSet.None;
 
-            if (!HlslConversion.IsConvertible(source, target, exact: false))
+            if (sourceValue.IsArray
+                || targetValue.IsArray
+                || !compilation.TypeSystem.TryDescribeNumeric(targetValue.Name, out ShaderNumericShape target)
+                || !compilation.TypeSystem.TryDescribeNumeric(sourceValue.Name, out ShaderNumericShape source))
+            {
+                continue;
+            }
+            else if (!HlslConversion.IsConvertible(source, target, exact: false))
             {
                 rejecting = HlslCompilerSet.Both;
             }
@@ -62,36 +91,42 @@ internal sealed class CastShapeAnalyzer : SemanticRuleAnalyzer
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
             if ((rejecting & compilers) == HlslCompilerSet.None
-                || cast.Type.GetLocation() is not { } location
-                || reported.Contains(location))
+                || cast.Type.GetLocation() is not { } location)
             {
                 continue;
             }
 
-            string targetType = cast.Type.Name;
-            string message = $"{sourceType} の値は {targetType} に型変換できません。{targetType}(…) に成分を指定して作成してください。{rejecting.Suffix(compilers)}";
-
-            // 定義ごとに複製した文・関数の中なら、その複製の構成のときの誤りである。構成を添えて、複製をまたいで条件の和をとる。
-            if (conditions.GetCopyCondition(cast) is not null)
-            {
-                reported.AddConditional(
-                    program,
-                    cast,
-                    SymbolCondition.Always,
-                    HlslRuleDescriptors.InvalidCastShape,
-                    location,
-                    message,
-                    when => [ConditionalReports.Describe(when) + message]);
-                continue;
-            }
-
-            reported.Add(location);
-            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.InvalidCastShape, location, message));
+            Report(cast, program, SymbolCondition.Always, location, $"{sourceValue} の値は {targetValue} に型変換できません。{targetValue}(…) に成分を指定して作成してください。{rejecting.Suffix(compilers)}");
         }
 
         foreach (Diagnostic diagnostic in reported.BuildConditional())
         {
             context.ReportDiagnostic(diagnostic);
+        }
+
+        void Report(CastExpressionSyntax cast, AnalyzedProgram program, SymbolCondition assumed, Location location, string message)
+        {
+            if (assumed.IsAlways && reported.Contains(location))
+            {
+                return;
+            }
+
+            // 定義ごとに複製した文・関数の中なら、その複製の構成のときの誤りである。構成を添えて、複製をまたいで条件の和をとる。
+            if (!assumed.IsAlways || conditions.GetCopyCondition(cast) is not null)
+            {
+                reported.AddConditional(
+                    program,
+                    cast,
+                    assumed,
+                    HlslRuleDescriptors.InvalidCastShape,
+                    location,
+                    message,
+                    when => [ConditionalReports.Describe(when) + message]);
+                return;
+            }
+
+            reported.Add(location);
+            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.InvalidCastShape, location, message));
         }
     }
 

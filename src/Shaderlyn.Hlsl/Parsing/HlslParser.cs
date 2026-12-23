@@ -47,6 +47,9 @@ internal sealed class HlslParser : ShaderParser
     protected override string UnavailableSubject => DialectSubject;
 
     /// <inheritdoc/>
+    protected override bool AcceptsCommaInIndex => true;
+
+    /// <inheritdoc/>
     protected override bool AcceptsEnums => Features.Enums;
 
     /// <inheritdoc/>
@@ -57,6 +60,11 @@ internal sealed class HlslParser : ShaderParser
 
     /// <inheritdoc/>
     protected override bool AcceptsBitfields => Features.Bitfields;
+
+    /// <inheritdoc/>
+    /// <remarks>DXC はどのバージョンでも、条件に変数の宣言を受け付ける。FXC は受け付けない。</remarks>
+    protected override ExpressionSyntax? TryParseLanguageCondition()
+        => Features.Int64Types ? TryParseConditionDeclaration() : null;
 
     /// <inheritdoc/>
     protected override bool RestrictsAnnotationArguments => true;

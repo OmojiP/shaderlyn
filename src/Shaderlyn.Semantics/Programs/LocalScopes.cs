@@ -119,6 +119,11 @@ internal sealed class LocalScopes
                     break;
 
                 case SwitchStatementSyntax body:
+                    if (body.Expression is ConditionDeclarationExpressionSyntax switchCondition)
+                    {
+                        AddDeclaration(body, -1, switchCondition.Declaration, tracked);
+                    }
+
                     AddStatements(body, body.Statements, tracked);
                     break;
 
@@ -141,8 +146,8 @@ internal sealed class LocalScopes
                     AddDeclaration(loop, -1, condition.Declaration, tracked);
                     break;
 
-                case IfStatementSyntax { Condition: ConditionDeclarationExpressionSyntax condition } branch when conditionDeclarationsInThenOnly:
-                    AddDeclaration(branch.ThenStatement, -1, condition.Declaration, tracked);
+                case IfStatementSyntax { Condition: ConditionDeclarationExpressionSyntax condition } branch:
+                    AddDeclaration(conditionDeclarationsInThenOnly ? branch.ThenStatement : branch, -1, condition.Declaration, tracked);
                     break;
 
                 default:

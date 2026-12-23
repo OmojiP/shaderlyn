@@ -1,7 +1,7 @@
 // record.mjs が記録した正解 (コンパイラの誤りの行) と、Shaderlyn の指摘を行ごとに比べる。言語に依らない (GLSL は compare-glsl.mjs)。
 //
 // 使い方 (リポジトリのルートで):
-//   node tools/oracles/compare.mjs <正解の JSON>... [--details] [--json=<パス>] [--use-args]
+//   node tools/oracles/compare.mjs <正解の JSON>... [--details] [--json=<パス>] [--use-args] [--jobs=<並列数>]
 //
 //   node tools/oracles/compare.mjs .work/v0.3.4/oracle/godot/*.json --details
 //
@@ -11,6 +11,8 @@
 //   HLSL は、-T と -E (units の target と entry)・-HV (version)・-enable-16bit-types・-Gec・-D・-I を渡す。FXC で記録したものは compiler: fxc にする。
 //   SHADERLYN_HLSL_GENERATED に shaderlyn --dxc-generate で書き出したフォルダーを渡すと、DXC で記録したものに hlsl: generated を付ける。
 //   設定に当たる項目の無い引数 (-capability・-O3 など) は渡さない。付けなければ、どのファイルも --no-config で解析する。
+//
+// --jobs: 同時に解析するファイルの数 (既定は 4)。
 //
 // Shaderlyn の CLI の場所は環境変数 SHADERLYN_CLI で渡す (無ければ src/Shaderlyn.Cli.App の Release のビルドの出力)。
 //
@@ -23,7 +25,7 @@
 //   Godot のプリプロセッサの失敗 (最初の # の行に出る) は、行を比べず、ファイルにエラーがあれば合うとする
 // 終了コードは、食い違いが無ければ 0、あれば 1、使い方の誤りは 2。
 
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
@@ -33,6 +35,7 @@ const args = process.argv.slice(2);
 const details = args.includes("--details");
 const jsonOut = args.find(a => a.startsWith("--json="))?.slice("--json=".length);
 const useArgs = args.includes("--use-args");
+const jobs = Math.max(1, Number(args.find(a => a.startsWith("--jobs="))?.slice("--jobs=".length)) || 4);
 const configDirectory = useArgs ? mkdtempSync(join(tmpdir(), "shaderlyn-oracle-")) : null;
 const configs = new Map();
 const oracles = args.filter(a => !a.startsWith("--"));
@@ -57,7 +60,7 @@ let anyDifference = false;
 for (const oraclePath of oracles) {
   const oracle = JSON.parse(readFileSync(oraclePath, "utf8"));
   const paths = Object.keys(oracle.files);
-  const ours = analyze(paths, oracle.language, (path, analyzed) => oracle.language === "hlsl"
+  const ours = await analyze(paths, oracle.language, (path, analyzed) => oracle.language === "hlsl"
     ? hlslConfigFor(oracle.compiler, oracle.files[path].args, analyzed)
     : configFor(oracle.language, oracle.files[path].args, path),
     path => appendsTestEntry(oracle, path));
@@ -128,9 +131,12 @@ process.exit(anyDifference ? 1 : 0);
  * Shaderlyn に掛け、指摘に「どのファイルを解析したときのものか」を付けて返す。
  * withTestEntry が真のファイルは、コンパイラに掛けたものと同じく末尾に空のエントリポイントを加えた写しを、同じフォルダーに作って解析する。
  */
-function analyze(paths, language, configOf, withTestEntry) {
-  const results = [];
-  for (const path of paths) {
+async function analyze(paths, language, configOf, withTestEntry) {
+  const results = new Array(paths.length);
+  let next = 0;
+
+  async function analyzeOne(index) {
+    const path = paths[index];
     const copy = withTestEntry(path) ? join(dirname(path), `${basename(path, extname(path))}.shaderlyn-test-entry${extname(path)}`) : null;
     if (copy) {
       writeFileSync(copy, `${readFileSync(path, "utf8").replace(/\r?\n$/, "")}\n${TEST_ENTRY}\n`);
@@ -138,20 +144,30 @@ function analyze(paths, language, configOf, withTestEntry) {
     const analyzed = copy ?? path;
     // 取り込んだファイルの指摘も、解析したファイルごとに分けたいので、1 ファイルずつ渡す。
     const config = configOf(path, analyzed);
-    const run = spawnSync(cli, [...(config ? ["--config", config] : ["--no-config"]), "--environment", language, "--format", "json", "--include-trace", "none", analyzed],
-      { encoding: "utf8", maxBuffer: 1 << 30 });
+    const run = await execute([...(config ? ["--config", config] : ["--no-config"]), "--environment", language, "--format", "json", "--include-trace", "none", analyzed]);
     if (copy) {
       rmSync(copy, { force: true });
     }
     if (!run.stdout) {
       throw new Error(`Shaderlyn が結果を返しませんでした (${path})。\n${run.stderr}`);
     }
-    for (const d of JSON.parse(run.stdout).diagnostics) {
+    results[index] = JSON.parse(run.stdout).diagnostics.map(d => {
       const file = copy && key(d.file) === key(copy) ? path : d.file;
-      results.push({ analyzed: key(path), id: d.id, severity: d.severity, file, line: d.line, message: d.message });
-    }
+      return { analyzed: key(path), id: d.id, severity: d.severity, file, line: d.line, message: d.message };
+    });
   }
-  return results;
+
+  await Promise.all(Array.from({ length: jobs }, async () => {
+    while (next < paths.length) {
+      await analyzeOne(next++);
+    }
+  }));
+  return results.flat();
+}
+
+/** Shaderlyn を実行する。指摘があると終了コードは 0 にならないので、終了コードは見ない。 */
+function execute(commandLine) {
+  return new Promise(done => execFile(cli, commandLine, { encoding: "utf8", maxBuffer: 1 << 30 }, (_, stdout, stderr) => done({ stdout, stderr })));
 }
 
 /** FXC の記録のうち、エントリポイントを指定せず、末尾に空のエントリポイントを加えて掛けたものか (hlsl.mjs の verifyWithFxc)。 */

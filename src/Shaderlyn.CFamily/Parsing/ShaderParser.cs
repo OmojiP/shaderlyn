@@ -172,6 +172,9 @@ internal abstract class ShaderParser
     /// <summary>修飾子と同じ綴りの語 (<c>out</c>・<c>point</c>・<c>buffer</c>、HLSL の <c>sample</c>・<c>precise</c>) を、後ろに名前が続かないときは変数の名前として読むか (Slang・HLSL)。</summary>
     protected virtual bool ModifierWordsCanBeNames => false;
 
+    /// <summary>添字の中にカンマ演算子を書けるか (HLSL の <c>a[x, y]</c>)。</summary>
+    protected virtual bool AcceptsCommaInIndex => false;
+
     /// <summary>型の名前を <c>.</c> で修飾してよいか (Slang の <c>BCTile.Differential</c>)。型引数を書いた型の後ろの <c>.</c> も静的なメンバーとして読む (<c>MLVec&lt;4&gt;.fromArray</c>)。</summary>
     protected virtual bool AcceptsDottedTypeNames => false;
 
@@ -246,6 +249,45 @@ internal abstract class ShaderParser
     /// <summary>if・while などの条件の、言語に固有の形 (Slang の <c>if (let x = optional)</c>) を読む。</summary>
     /// <returns>読んだ条件。その形でなければ <see langword="null"/> (位置を動かさない)。</returns>
     protected virtual ExpressionSyntax? TryParseLanguageCondition() => null;
+
+    /// <summary>条件に書いた変数の宣言 (<c>if (float q = f(x))</c>) を解析する。</summary>
+    /// <returns>解析した宣言。初期値を持つ宣言の形でなければ <see langword="null"/> (位置を動かさない)。</returns>
+    protected ExpressionSyntax? TryParseConditionDeclaration()
+    {
+        int name = 0;
+
+        // 名前が 2 つ以上続く並び (修飾子・型・変数) は、式には現れない。
+        while (Peek(name).Kind == ShaderSyntaxKind.IdentifierToken
+               && Peek(name + 1).Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.ColonColonToken)
+        {
+            name += Peek(name + 1).Kind == ShaderSyntaxKind.ColonColonToken ? 2 : 1;
+        }
+
+        if (Peek(name).Kind == ShaderSyntaxKind.IdentifierToken && Peek(name + 1).Kind == ShaderSyntaxKind.LessThanToken)
+        {
+            int depth = 0;
+
+            do
+            {
+                name++;
+                ShaderSyntaxKind kind = Peek(name).Kind;
+
+                if (kind is ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.CloseParenToken or ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.EndOfFileToken)
+                {
+                    return null;
+                }
+
+                depth += kind == ShaderSyntaxKind.LessThanToken ? 1 : kind == ShaderSyntaxKind.GreaterThanToken ? -1 : 0;
+            }
+            while (depth > 0);
+
+            name++;
+        }
+
+        return name > 0 && Peek(name).Kind == ShaderSyntaxKind.IdentifierToken && Peek(name + 1).Kind == ShaderSyntaxKind.EqualsToken
+            ? ParseConditionDeclaration()
+            : null;
+    }
 
     /// <summary>今の位置。トークン列 (プリプロセスの出力) の中の番号。言語に固有の形を先読みして、違えば戻すためにも使う。</summary>
     protected int Position
@@ -2455,7 +2497,7 @@ internal abstract class ShaderParser
     {
         ShaderSyntaxToken keyword = Advance();
         ShaderSyntaxToken openParen = Expect(ShaderSyntaxKind.OpenParenToken, "'('");
-        ExpressionSyntax expression = ParseCommaExpression();
+        ExpressionSyntax expression = TryParseLanguageCondition() ?? ParseCommaExpression();
         ShaderSyntaxToken closeParen = Expect(ShaderSyntaxKind.CloseParenToken, "')'");
         ShaderSyntaxToken openBrace = Expect(ShaderSyntaxKind.OpenBraceToken, "'{'");
 
@@ -2523,6 +2565,11 @@ internal abstract class ShaderParser
             return ParseCommaExpression();
         }
 
+        return ParseConditionDeclaration();
+    }
+
+    private ConditionDeclarationExpressionSyntax ParseConditionDeclaration()
+    {
         ImmutableArray<ShaderSyntaxToken> modifiers = ParseModifiers();
         TypeSyntax type = ParseType();
         ShaderSyntaxToken name = Current.Kind == ShaderSyntaxKind.IdentifierToken
@@ -2641,7 +2688,12 @@ internal abstract class ShaderParser
         {
             ShaderSyntaxToken openParen = Advance();
             TypeSyntax type = ParseType();
-            ParseArrayRanks();
+
+            if (ParseArrayRanks() is { IsEmpty: false } ranks)
+            {
+                type = type.WithArrayRanks(ranks);
+            }
+
             ShaderSyntaxToken closeParen = Expect(ShaderSyntaxKind.CloseParenToken, "')'");
             return new CastExpressionSyntax(openParen, type, closeParen, ParseUnary());
         }
@@ -2816,7 +2868,7 @@ internal abstract class ShaderParser
                     ShaderSyntaxToken openBracket = Advance();
 
                     // 複数の添字 (Slang の tensor[0, 1])。
-                    ExpressionSyntax index = AcceptsDottedTypeNames ? ParseCommaExpression() : ParseExpression();
+                    ExpressionSyntax index = AcceptsDottedTypeNames || AcceptsCommaInIndex ? ParseCommaExpression() : ParseExpression();
                     ShaderSyntaxToken closeBracket = Expect(ShaderSyntaxKind.CloseBracketToken, "']'");
                     expression = new ElementAccessExpressionSyntax(expression, openBracket, index, closeBracket);
                     break;

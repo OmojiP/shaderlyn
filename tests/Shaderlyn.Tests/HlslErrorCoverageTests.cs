@@ -63,6 +63,9 @@ public sealed class HlslErrorCoverageTests
         { "3013", "CF0402", "half4 f(float3 v) { return v.x; }\nstatic const float u = f(float3(0,0,0), 1).x;" },
         { "3014", "CF0404", "static const float u = float3(1, 2).x;" },
         { "3017", "CF0410", "half4 g(float2 uv) { float3 a = uv; return a.x; }" },
+        { "3017 配列", "HL0371", "half4 g(float2 uv) { float a[2] = { uv.x, uv.y }; uv = a; return uv.x; }" },
+        { "3120", "HL0372", "Texture2D<float4> t;\nhalf4 g(uint3 p) { return t[p]; }" },
+        { "3121", "HL0371", "half4 g(float2 uv) { return uv[0][0]; }" },
         { "3018", "CF0312", "half4 g(float2 uv) { return uv.z; }" },
         { "3020", "HL0357", "half4 g() { bool b = true; b += 1; return b; }" },
         { "3022", "HL0357", "SamplerState s;\nhalf4 g(float2 uv) { return uv.x + s; }" },
@@ -97,6 +100,10 @@ public sealed class HlslErrorCoverageTests
         { "3684", "HL0357", "half4 g(double d) { return (float)(d % 2); }\n#define COVERAGE_CALL g(1)" },
         { "3706", "HL0357", "half4 g(min16int m) { return m / 2; }\n#define COVERAGE_CALL g(3)" },
         { "3721", "HL0359", "Texture2D _CoverageTexture : register(t0, space1);" },
+        { "3019", "HL0370", "half4 g(float2 v) { if (v > 0) return 1; return 0; }" },
+        { "3500", "HL0366", "half4 g(float x) { return x > 1 ? g(x - 1) : 0; }\n#define COVERAGE_CALL g(3)" },
+        { "3037", "HL0367", "Buffer<double3> _CoverageBuffer;" },
+        { "3124", "HL0367", "Buffer<SamplerState> _CoverageBuffer;" },
     };
 
     /// <summary>1 つの HLSL のコードが、場所によってどの規則に分かれるか。</summary>

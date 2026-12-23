@@ -1,0 +1,449 @@
+using System.Collections.Immutable;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Environments;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
+
+namespace Shaderlyn.Rules;
+
+/// <summary>エントリポイントの、セマンティクスを付けていない入出力 (HL0368) と、ステージに必要な属性・仮引数の誤り (HL0369) を報告する。</summary>
+/// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。メッシュシェーダーの属性と出力は CF0303 が報告する。</remarks>
+internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
+{
+    /// <inheritdoc/>
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.MissingSemantic, HlslRuleDescriptors.InvalidEntryPointSignature];
+
+    /// <inheritdoc/>
+    protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
+    {
+        ReportedLocations reported = new(compilation);
+
+        foreach (AnalyzedProgram program in compilation.Programs)
+        {
+            // 属性やセマンティクスを定義するマクロを読み込めていないかもしれない。
+            if (program.Tree.Language is not HlslLanguageOptions || !program.UnresolvedIncludes.IsDefaultOrEmpty)
+            {
+                continue;
+            }
+
+            ImmutableArray<FunctionDeclarationSyntax> declared = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. declared.Where(f => f.IsDefinition)];
+
+            foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
+            {
+                HlslCompilerSet compilers = SystemValueSemanticAnalyzer.CompilersOf(compilation, function, program)
+                    .Aggregate(HlslCompilerSet.None, (all, c) => all | (c == SystemValueCompiler.Fxc ? HlslCompilerSet.Fxc : c == SystemValueCompiler.Dxc ? HlslCompilerSet.Dxc : HlslCompilerSet.None));
+
+                if (compilers != HlslCompilerSet.None && stage is not (HlslShaderStage.Mesh or HlslShaderStage.Amplification))
+                {
+                    new Checker(compilation, program, stage, compilers, declared, reported).Check(function, functions);
+                }
+            }
+        }
+
+        foreach (Diagnostic diagnostic in reported.BuildConditional())
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary>エントリポイント 1 つを検査する。</summary>
+    private sealed class Checker(
+        ShaderCompilation compilation,
+        AnalyzedProgram program,
+        HlslShaderStage stage,
+        HlslCompilerSet compilers,
+        ImmutableArray<FunctionDeclarationSyntax> declared,
+        ReportedLocations reported)
+    {
+        private readonly ConditionMap _conditions = compilation.GetConditionMap();
+        private readonly SymbolCondition _compiled = program.GetStageCondition(stage);
+        private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
+
+        public void Check(FunctionDeclarationSyntax function, ImmutableArray<FunctionDeclarationSyntax> functions)
+        {
+            if (!compilation.IsReportable(function.NameToken))
+            {
+                return;
+            }
+
+            CheckSemantics(function);
+
+            switch (stage)
+            {
+                case HlslShaderStage.Compute:
+                    CheckNumThreads(function);
+                    break;
+
+                case HlslShaderStage.Geometry:
+                    CheckGeometry(function);
+                    break;
+
+                case HlslShaderStage.Hull:
+                    CheckHull(function, functions);
+                    break;
+
+                case HlslShaderStage.Domain:
+                    CheckChoice(function, "domain", "ドメインシェーダー", "tri", "quad", "isoline");
+                    break;
+            }
+        }
+
+        /// <summary>仮引数と戻り値の、セマンティクスを付けていない値を報告する。</summary>
+        private void CheckSemantics(FunctionDeclarationSyntax function)
+        {
+            foreach (ParameterSyntax parameter in function.ParameterList)
+            {
+                string[] modifiers = [.. parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text)];
+
+                string type = parameter.Type.Name;
+                HlslCompilerSet rejecting = HlslCompilerSet.Both;
+
+                // DXC での uniform の仮引数は HL0003 が報告する。
+                if (modifiers.Contains("uniform"))
+                {
+                    continue;
+                }
+
+                if (ResourceElementTypeAnalyzer.IsResource(type) && parameter.Semantics.All(s => s.Name.Equals("register", StringComparison.OrdinalIgnoreCase)))
+                {
+                    Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, SymbolCondition.Always, parameter.NameToken, HlslCompilerSet.Dxc,
+                        $"エントリポイント '{function.Name}' の仮引数 '{parameter.Name}' では、リソース ({type}) を受け取れません。グローバル変数として宣言してください。");
+                    continue;
+                }
+
+                if (HasNoOutput && (modifiers.Contains("out") || (modifiers.Contains("inout") && !type.EndsWith("Stream", StringComparison.Ordinal))))
+                {
+                    CheckOutput(function, parameter.NameToken, type, parameter.Semantics, $"仮引数 '{parameter.Name}'");
+                    continue;
+                }
+
+                if (!parameter.Semantics.IsEmpty)
+                {
+                    if (stage == HlslShaderStage.Compute
+                        && parameter.Semantics is [{ } semantic]
+                        && !semantic.Name.StartsWith("SV_", StringComparison.OrdinalIgnoreCase)
+                        && compilation.TypeSystem.TryDescribeNumeric(type, out _))
+                    {
+                        ReportSignature(function, parameter.NameToken, $"コンピュートシェーダーの入力 '{parameter.Name}' には、'{semantic.Name}' を付けられません。SV_DispatchThreadID などのシステム値を付けてください。");
+                    }
+
+                    continue;
+                }
+
+                if (type is "InputPatch" or "OutputPatch" or "PointStream" or "LineStream" or "TriangleStream")
+                {
+                    type = parameter.Type.TemplateArguments.FirstOrDefault()?.Text ?? string.Empty;
+                    rejecting = parameter.Type.Name.EndsWith("Stream", StringComparison.Ordinal) ? HlslCompilerSet.Dxc : HlslCompilerSet.Both;
+                }
+
+                string direction = modifiers.Contains("out") ? "出力" : modifiers.Contains("inout") ? "入出力" : "入力";
+                CheckValue(parameter.NameToken, $"{direction} '{parameter.Name}'", type, function, rejecting);
+            }
+
+            if (function.ReturnType.Name == "void")
+            {
+                return;
+            }
+
+            if (HasNoOutput)
+            {
+                CheckOutput(function, function.NameToken, function.ReturnType.Name, function.Semantics, "戻り値");
+            }
+            else if (function.Semantics.IsEmpty)
+            {
+                CheckValue(function.NameToken, "戻り値", function.ReturnType.Name, function, HlslCompilerSet.Both);
+            }
+        }
+
+        /// <summary>値を返せないステージか。</summary>
+        private bool HasNoOutput => stage is HlslShaderStage.Compute or HlslShaderStage.Geometry;
+
+        /// <summary>値を返せないステージの出力を報告する。</summary>
+        private void CheckOutput(FunctionDeclarationSyntax function, ShaderSyntaxToken at, string type, ImmutableArray<SemanticSyntax> semantics, string subject)
+        {
+            bool numeric = compilation.TypeSystem.TryDescribeNumeric(type, out _);
+
+            // フィールドが存在しない構造体は、どちらのコンパイラも受け付ける。
+            if (!numeric && (program.Structs.Where(s => s.Name == type).ToArray() is not [{ } structure] || !structure.Fields.Any()))
+            {
+                return;
+            }
+
+            // DXC での誤ったシステム値は CF0302 が報告する。
+            bool reportedElsewhere = semantics.Any(s => s.Name.StartsWith("SV_", StringComparison.OrdinalIgnoreCase)) || (!numeric && stage == HlslShaderStage.Compute);
+            string text = stage == HlslShaderStage.Compute
+                ? $"コンピュートシェーダー '{function.Name}' は、{subject}で値を返せません。RWTexture2D や RWStructuredBuffer などのリソースに書き込んでください。"
+                : $"ジオメトリシェーダー '{function.Name}' は、{subject}で値を返せません。ストリームに出力してください。";
+            Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, SymbolCondition.Always, at, reportedElsewhere ? HlslCompilerSet.Fxc : HlslCompilerSet.Both, text);
+        }
+
+        /// <summary>値 1 つについて、セマンティクスが不足していれば報告する。</summary>
+        private void CheckValue(ShaderSyntaxToken name, string subject, string type, FunctionDeclarationSyntax function, HlslCompilerSet rejecting)
+        {
+            if (compilation.TypeSystem.TryDescribeNumeric(type, out _))
+            {
+                Report(HlslRuleDescriptors.MissingSemantic, function, SymbolCondition.Always, name, rejecting,
+                    $"エントリポイント '{function.Name}' の{subject}{Space(subject)}にセマンティクスを付けていません。");
+                return;
+            }
+
+            if (FindField(type, SymbolCondition.Always, depth: 0) is { } field)
+            {
+                Report(HlslRuleDescriptors.MissingSemantic, function, field.When, name, rejecting,
+                    $"エントリポイント '{function.Name}' の{subject}{Space(subject)}に使用する構造体のフィールド '{field.Structure}.{field.Name}' に、セマンティクスを付けていません。");
+            }
+        }
+
+        private static string Space(string subject) => subject.EndsWith('\'') ? " " : string.Empty;
+
+        /// <summary>構造体のフィールドのうち、セマンティクスを付けていない最初の数値を探す。基底と入れ子の構造体もたどる。</summary>
+        private (string Structure, string Name, SymbolCondition When)? FindField(string type, SymbolCondition when, int depth)
+        {
+            // 同じ名前の構造体が複数ある場合は、どれを使用するか特定できない。
+            if (depth > 8 || program.Structs.Where(s => s.Name == type).ToArray() is not [{ } structure])
+            {
+                return null;
+            }
+
+            if (structure.BaseTypeName is { } parent && FindField(parent, when, depth + 1) is { } inherited)
+            {
+                return inherited;
+            }
+
+            foreach (VariableDeclarationSyntax field in structure.Fields)
+            {
+                SymbolCondition present = _conditions.Simplify(when.And(_conditions.GetCondition(field)));
+
+                if (field.HasModifier("static")
+                    || present.IsUnknown
+                    || !_conditions.IsPossible(present)
+                    || (!_compiled.IsAlways && !_conditions.IsPossible(compilation.GetEffectiveCondition(field, program).And(_compiled))))
+                {
+                    continue;
+                }
+
+                foreach (VariableDeclaratorSyntax declarator in field.Variables.Where(v => v.Semantics.IsEmpty))
+                {
+                    if (compilation.TypeSystem.TryDescribeNumeric(field.Type.Name, out _))
+                    {
+                        return (structure.Name, declarator.Name, present);
+                    }
+
+                    if (FindField(field.Type.Name, present, depth + 1) is { } nested)
+                    {
+                        return nested;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>コンピュートシェーダーの <c>[numthreads]</c> を検査する。</summary>
+        private void CheckNumThreads(FunctionDeclarationSyntax function)
+        {
+            if (Find(function, "numthreads") is not { } attribute)
+            {
+                ReportSignature(function, function.NameToken, $"コンピュートシェーダー '{function.Name}' に [numthreads(x, y, z)] の属性がありません。");
+                return;
+            }
+
+            if (attribute.ArgumentTokens.Any(t => t.Text == "-") && attribute.ArgumentTokens.All(t => t.Text == "-" || t.Kind is ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.CommaToken))
+            {
+                ReportSignature(function, attribute.NameToken, "[numthreads(x, y, z)] に負の値は指定できません。");
+                return;
+            }
+
+            // 数値の並びだけを扱う。式や定数の名前は、値を求めない。
+            ImmutableArray<ConstantChoice>[] arguments = [.. attribute.ArgumentTokens.Where(t => t.Kind != ShaderSyntaxKind.CommaToken).Select(t => _binder.GetLiteralValues(t, function))];
+
+            if (arguments.Any(a => a.IsEmpty))
+            {
+                return;
+            }
+
+            if (arguments.Length != 3)
+            {
+                ReportSignature(function, attribute.NameToken, "[numthreads(x, y, z)] には 3 つの値を指定してください。");
+                return;
+            }
+
+            foreach ((SymbolCondition when, long[] sizes) in Values(function, arguments).Where(v => v.Values.Any(s => s is 0 or > 1024) || v.Values[0] * v.Values[1] * v.Values[2] > 1024 || v.Values[2] > 64))
+            {
+                ReportSignature(function, when, attribute.NameToken, $"[numthreads({string.Join(", ", sizes)})] は指定できません。どの値も 1 以上、z は 64 以下、3 つの積は 1024 以下にしてください。");
+            }
+        }
+
+        /// <summary>構成ごとの値の並びから、構成ごとの値の組を作る。値が 1 つに決まらない組は返さない。</summary>
+        private IEnumerable<(SymbolCondition When, long[] Values)> Values(FunctionDeclarationSyntax function, params ImmutableArray<ConstantChoice>[] choices)
+        {
+            ImmutableArray<SymbolCondition> assumptions = _binder.EnumerateValueAssumptions(_binder.GetConditionAt(function), choices);
+
+            foreach (SymbolCondition? assumption in assumptions.IsEmpty ? [null] : assumptions.Select(a => (SymbolCondition?)a))
+            {
+                long?[] values = [.. choices.Select(c => _binder.ValueUnder(c, assumption))];
+
+                if (values.All(v => v is not null))
+                {
+                    yield return (assumption ?? SymbolCondition.Always, [.. values.Select(v => v!.Value)]);
+                }
+            }
+        }
+
+        /// <summary>ジオメトリシェーダーの属性と仮引数を検査する。</summary>
+        private void CheckGeometry(FunctionDeclarationSyntax function)
+        {
+            if (Find(function, "maxvertexcount") is not { } count)
+            {
+                ReportSignature(function, function.NameToken, $"ジオメトリシェーダー '{function.Name}' に [maxvertexcount(n)] の属性がありません。");
+            }
+            else if (count.ArgumentTokens is [{ } number])
+            {
+                foreach ((SymbolCondition when, long[] maximum) in Values(function, _binder.GetLiteralValues(number, function)).Where(v => v.Values[0] is 0 or > 1024))
+                {
+                    ReportSignature(function, when, count.NameToken, $"[maxvertexcount({maximum[0]})] は指定できません。1 以上 1024 以下の値を指定してください。");
+                }
+            }
+
+            if (!function.ParameterList.Any(p => p.Type.Name == "InputPatch"
+                || p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(t => t.Text is "point" or "line" or "triangle" or "lineadj" or "triangleadj")))
+            {
+                // DXC は、入力の頂点を 1 つも宣言しないジオメトリシェーダーを受け付ける。
+                HlslCompilerSet rejecting = function.ParameterList.Any(p => p.IsArray) ? HlslCompilerSet.Both : HlslCompilerSet.Fxc;
+                Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, SymbolCondition.Always, function.NameToken, rejecting, $"ジオメトリシェーダー '{function.Name}' に、入力の頂点を受け取る仮引数がありません。point・line・triangle・lineadj・triangleadj のどれかを付けた配列の仮引数が必要です。");
+            }
+
+            foreach (ParameterSyntax parameter in function.ParameterList)
+            {
+                string[] modifiers = [.. parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text)];
+
+                if (parameter.Type.Name is "PointStream" or "LineStream" or "TriangleStream")
+                {
+                    if (!modifiers.Contains("inout"))
+                    {
+                        ReportSignature(function, parameter.NameToken, $"ストリームの '{parameter.Name}' には inout を付けてください。");
+                    }
+
+                    continue;
+                }
+
+                (string Primitive, int Vertices)? expected = modifiers.Select(m => m switch
+                {
+                    "point" => (m, 1),
+                    "line" => (m, 2),
+                    "triangle" => (m, 3),
+                    "lineadj" => (m, 4),
+                    "triangleadj" => (m, 6),
+                    _ => ((string, int)?)null,
+                }).FirstOrDefault(m => m is not null);
+
+                if (expected is not { } primitive)
+                {
+                    continue;
+                }
+
+                if (!parameter.IsArray)
+                {
+                    ReportSignature(function, parameter.NameToken, $"{primitive.Primitive} の入力 '{parameter.Name}' は、大きさが {primitive.Vertices} の配列にしてください。");
+                }
+                else
+                {
+                    foreach ((SymbolCondition when, long[] length) in Values(function, _binder.GetArrayLengths(parameter)).Where(v => v.Values[0] != primitive.Vertices))
+                    {
+                        ReportSignature(function, when, parameter.NameToken, $"{primitive.Primitive} の入力 '{parameter.Name}' の配列の大きさは {primitive.Vertices} にしてください ({length[0]} を指定しています)。");
+                    }
+                }
+            }
+        }
+
+        /// <summary>ハルシェーダーの属性を検査する。</summary>
+        private void CheckHull(FunctionDeclarationSyntax function, ImmutableArray<FunctionDeclarationSyntax> functions)
+        {
+            const string shader = "ハルシェーダー";
+            CheckChoice(function, "domain", shader, "tri", "quad", "isoline");
+            CheckChoice(function, "partitioning", shader, "integer", "fractional_even", "fractional_odd", "pow2");
+
+            CheckChoice(function, "outputtopology", shader, "triangle_cw", "triangle_ccw", "line", "point");
+
+            if (Find(function, "outputtopology") is { ArgumentTokens: [{ Text: "\"line\"" }] } topology
+                && Find(function, "domain") is { ArgumentTokens: [{ Text: "\"tri\"" or "\"quad\"" } domain] })
+            {
+                ReportSignature(function, topology.NameToken, $"[outputtopology(\"line\")] は、[domain({domain.Text})] と組み合わせられません。[domain(\"isoline\")] だけで使用できます。");
+            }
+
+            if (Find(function, "outputcontrolpoints") is not { } points)
+            {
+                ReportSignature(function, function.NameToken, $"{shader} '{function.Name}' に [outputcontrolpoints(n)] の属性がありません。");
+            }
+            else if (points.ArgumentTokens is [{ } number])
+            {
+                foreach ((SymbolCondition when, long[] value) in Values(function, _binder.GetLiteralValues(number, function)).Where(v => v.Values[0] > 32))
+                {
+                    ReportSignature(function, when, points.NameToken, $"[outputcontrolpoints({value[0]})] は指定できません。制御点は 32 個までです。");
+                }
+            }
+
+            if (Find(function, "patchconstantfunc") is not { } patch)
+            {
+                ReportSignature(function, function.NameToken, $"{shader} '{function.Name}' に [patchconstantfunc(\"関数の名前\")] の属性がありません。");
+            }
+            else if (patch.ArgumentTokens is [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal])
+            {
+                FunctionDeclarationSyntax[] targets = [.. functions.Where(f => f.Name == literal.Text.Trim('"'))];
+
+                if (targets.Length == 0)
+                {
+                    ReportSignature(function, patch.NameToken, $"[patchconstantfunc] に指定した関数 {literal.Text} が存在しません。");
+                }
+                else if (targets is [{ } target] && compilation.IsReportable(target.NameToken))
+                {
+                    CheckSemantics(target);
+                }
+            }
+        }
+
+        /// <summary>決まった文字列から 1 つを選ぶ属性を検査する。</summary>
+        private void CheckChoice(FunctionDeclarationSyntax function, string name, string shader, params string[] choices)
+        {
+            if (Find(function, name) is not { } attribute)
+            {
+                ReportSignature(function, function.NameToken, $"{shader} '{function.Name}' に [{name}(\"{choices[0]}\")] などの属性がありません。");
+            }
+            else if (attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal]
+                     && !choices.Contains(literal.Text.Trim('"'), StringComparer.Ordinal))
+            {
+                ReportSignature(function, attribute.NameToken, $"[{name}({literal.Text})] は指定できません。{string.Join("・", choices.Select(c => $"\"{c}\""))} のどれかを指定してください。");
+            }
+        }
+
+        /// <summary>関数の属性を探す。前方宣言だけに付けた属性も、定義に付けたものとして扱われる。</summary>
+        private AttributeSyntax? Find(FunctionDeclarationSyntax function, string name)
+            => function.Attributes.Concat(declared.Where(f => !f.IsDefinition && f.Name == function.Name).SelectMany(f => f.Attributes))
+                .FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        private void ReportSignature(FunctionDeclarationSyntax function, ShaderSyntaxToken at, string message)
+            => ReportSignature(function, SymbolCondition.Always, at, message);
+
+        private void ReportSignature(FunctionDeclarationSyntax function, SymbolCondition when, ShaderSyntaxToken at, string message)
+            => Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, when, at, HlslCompilerSet.Both, message);
+
+        private void Report(DiagnosticDescriptor descriptor, FunctionDeclarationSyntax function, SymbolCondition when, ShaderSyntaxToken at, HlslCompilerSet rejecting, string message)
+        {
+            if ((rejecting & compilers) == HlslCompilerSet.None || !compilation.IsReportable(at) || at.GetLocation() is not { } location)
+            {
+                return;
+            }
+
+            string text = message + rejecting.Suffix(compilers);
+            reported.AddConditional(program, function, when, descriptor, location, text, condition => [ConditionalReports.Describe(condition) + text]);
+        }
+    }
+}

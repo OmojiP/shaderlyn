@@ -1003,6 +1003,14 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return "大きさの決まっていない配列を渡しています";
         }
 
+        if (declaresArrays
+            && binder.TypeSystem is HlslTypeSystem
+            && binder.GetEvaluatorFor(identifier).Evaluate(identifier) is not null
+            && resolution.Candidates is [{ Type.IsArray: false }])
+        {
+            return "配列ではない値を渡しています";
+        }
+
         // 長さは構成ごとに求め、仮定の下の値で照らす (条件ごとの定数。ExpressionTypeBinder.GetArrayLengths)。
         if (resolution.Kind is not (DeclaredNameKind.Local or DeclaredNameKind.Global)
             || binder.ValueUnder(binder.GetArrayLengths(resolution), assumption?.Assumption) is not { } actualLength

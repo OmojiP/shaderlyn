@@ -96,6 +96,20 @@ public sealed class ModifierPlacementTests(ITestOutputHelper output)
         Assert.Equal(expected, Lines(Analyze(DxcOnly, fxc)));
     }
 
+    /// <summary>unsigned と signed を使用できる型は、コンパイラによって異なる。</summary>
+    [Theory]
+    [InlineData("unsigned int2 g;", false, false)]
+    [InlineData("unsigned min16int3 g;", false, true)]
+    [InlineData("unsigned min12int3 g;", true, true)]
+    [InlineData("unsigned float2 g;", true, true)]
+    [InlineData("signed int g;", true, true)]
+    public void 符号の修飾子を使用できない型を報告する(string declaration, bool dxc, bool fxc)
+    {
+        string code = declaration + "\n[numthreads(1, 1, 1)] void main() { }\n";
+        Assert.Equal(dxc, Lines(Analyze(code, fxc: false)).Length > 0);
+        Assert.Equal(fxc, Lines(Analyze(code, fxc: true)).Length > 0);
+    }
+
     /// <summary>HL0358 を報告した行。</summary>
     private static int[] Lines(ImmutableArray<Diagnostic> diagnostics)
         => [.. diagnostics.Where(d => d.Id == "HL0358").Select(d => d.Location.LineSpan.Start.Line + 1).Distinct().Order()];

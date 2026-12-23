@@ -113,6 +113,13 @@ public sealed class ExpressionTypeEvaluator
     internal FrozenDictionary<string, ImmutableArray<TemplateFunctionCandidate>> TemplateFunctions { get; init; }
         = FrozenDictionary<string, ImmutableArray<TemplateFunctionCandidate>>.Empty;
 
+    /// <summary>式が配列の変数か、配列のフィールドであるか。</summary>
+    internal bool IsArray(ExpressionSyntax expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => IsArray(parenthesized.Expression),
+        _ => ResolveArray(expression) is not null,
+    };
+
     /// <summary>式の型名を求める。</summary>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     public string? Evaluate(ExpressionSyntax? expression)
@@ -129,7 +136,7 @@ public sealed class ExpressionTypeEvaluator
 
         // 変換先が書かれている。パーサーが優先順位を解決済みなので、
         // (half)x * y の型を half と誤って主張することはない。
-        CastExpressionSyntax cast => cast.Type.Name,
+        CastExpressionSyntax cast => cast.Type.ArrayRanks.IsEmpty ? cast.Type.Name : null,
 
         LiteralExpressionSyntax literal => TypeSystem.GetLiteralTypeName(literal.Token),
         InvocationExpressionSyntax invocation => EvaluateInvocation(invocation),
@@ -339,6 +346,12 @@ public sealed class ExpressionTypeEvaluator
     /// </remarks>
     private string? ResolveReturnType(ImmutableArray<FunctionSignature> signatures, ImmutableArray<ExpressionSyntax> arguments)
     {
+        // HLSL の配列を返す関数 (float f()[2])。配列の型は表せない。
+        if (TypeSystem is HlslTypeSystem && signatures.Any(s => s.Declaration is { ReturnType.ArrayRanks.IsEmpty: false }))
+        {
+            return null;
+        }
+
         int argumentCount = arguments.Length;
         string? resolved = null;
         bool divided = false;
@@ -1037,6 +1050,7 @@ public sealed class ExpressionTypeEvaluator
             }
 
             if (overload.Parent is TemplateDeclarationSyntax
+                || !overload.ReturnType.ArrayRanks.IsEmpty
                 || (result is not null && result != overload.ReturnType.Name))
             {
                 return null;
@@ -1107,6 +1121,9 @@ public sealed class ExpressionTypeEvaluator
         ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken
             => EvaluateShift(left, right),
 
+        // カンマ演算子の値は、右の式の値である。
+        ShaderSyntaxKind.CommaToken => right,
+
         _ => null,
     };
 
@@ -1148,7 +1165,9 @@ public sealed class ExpressionTypeEvaluator
     private string? ToBool(string? operandType)
         => TypeSystem.TryDecomposeNumeric(operandType, out _, out int components)
             ? TypeSystem.ComposeNumeric("bool", components)
-            : null;
+            : TypeSystem is HlslTypeSystem && TypeSystem.TryDescribeNumeric(operandType, out ShaderNumericShape matrix) && matrix.Kind == ShaderNumericKind.Matrix
+                ? $"bool{matrix.Rows}x{matrix.Columns}"
+                : null;
 
     /// <summary>2 つの式の型を突き合わせ、揃えた結果の型を求める。</summary>
     /// <param name="left">一方の式。</param>

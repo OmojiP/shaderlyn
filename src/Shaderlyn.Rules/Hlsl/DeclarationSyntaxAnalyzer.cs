@@ -77,7 +77,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             switch (node)
             {
                 case InvocationExpressionSyntax invocation:
-                    AnalyzeConstructor(context, compilation.GetExpressionTypeBinder(program), invocation, compilation.IsGlsl, compilation.IsSlang, reported, compilation.GetConditionMap);
+                    AnalyzeConstructor(context, compilation, compilation.GetExpressionTypeBinder(program), invocation, compilation.IsGlsl, compilation.IsSlang, reported, compilation.GetConditionMap);
                     break;
 
                 // FXC は、エントリポイントから届かない関数の中の範囲外の添字を誤りにしない (DXC は届かない関数の中でも誤りにする)。
@@ -119,12 +119,14 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>数値型のコンストラクタに渡した引数の成分数を検査する。</summary>
     /// <remarks>
-    /// 単一引数はスカラーの複製や余分な成分の切り捨てを許す。複数引数は成分数の一致が必要だが、GLSL は最後の引数の一部を捨てられる。
+    /// HLSL は、引数の数によらず成分数の一致が必要になる。ほかの言語は、単一引数ではスカラーの複製や余分な成分の切り捨てを許す。
+    /// 複数引数は成分数の一致が必要だが、GLSL は最後の引数の一部を捨てられる。
     /// GLSL では行列から異なる大きさの行列へ変換でき、足りない成分は単位行列から補う。診断は glslang と同じ閉じ括弧に付ける。
     /// 引数の型が構成で異なる場合は <see cref="FindInvalidConfiguration"/> で構成ごとに数える。
     /// </remarks>
     private static void AnalyzeConstructor(
         SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
         ExpressionTypeBinder binder,
         InvocationExpressionSyntax invocation,
         bool glsl,
@@ -151,7 +153,16 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         string note = string.Empty;
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
 
-        if (CountComponents(binder, arguments, evaluator) is not { } written)
+        int? counted = CountComponents(binder, arguments, evaluator);
+
+        // HLSL では、配列と構造体の中身も成分として数える。
+        if (counted is null && binder.TypeSystem is HlslTypeSystem)
+        {
+            HlslAggregateTypes types = new(compilation, binder.Program);
+            counted = arguments.Aggregate((int?)0, (total, argument) => total + (argument is LiteralExpressionSyntax ? 1 : types.CountComponents(argument)));
+        }
+
+        if (counted is not { } written)
         {
             // 引数の型が構成によって変わる場合は (条件ごとに違う型で宣言した変数を渡す)、構成ごとに数える。
             if (FindInvalidConfiguration(binder, conditions(), invocation, shape, arguments) is not { } invalid)
@@ -212,7 +223,13 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     {
         int required = shape.Rows * shape.Columns;
 
-        // 1 つだけ渡す形は、複製も切り捨ても許される。
+        // HLSL は、1 つだけ渡す形でも複製と切り捨てをしない (DXC 1.10 と FXC 10.1)。
+        if (binder.TypeSystem is HlslTypeSystem)
+        {
+            return written == required;
+        }
+
+        // ほかの言語では、1 つだけ渡す形は、複製も切り捨ても許される。
         return arguments.Length == 1
             ? written == 1 || written >= required || IsMatrixFromMatrix(binder, shape, arguments[0], evaluator)
             : binder.TypeSystem.ConstructorsDropExtraComponents

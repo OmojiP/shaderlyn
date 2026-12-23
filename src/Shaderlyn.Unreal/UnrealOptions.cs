@@ -1050,13 +1050,16 @@ public sealed partial record UnrealOptions
 
     /// <summary>マテリアルのシェーダーにだけ定義するマクロ。</summary>
     /// <remarks>
-    /// UE 5.5 の <c>HLSLMaterialTranslator.cpp</c> と <c>MaterialShared.cpp</c> に基づき、不透明ブレンドと仮想テクスチャのサンプル数 0 を使用する。
-    /// どちらもエンジンが必ず定義するため、省略すると実在しない分岐や <c>#error</c> に到達する。
+    /// UE 5.5 の <c>HLSLMaterialTranslator.cpp</c> と <c>MaterialShared.cpp</c> に基づき、不透明ブレンド、仮想テクスチャのサンプル数 0、大きな座標 (LWC) の既定の形式を使用する。
+    /// どれもエンジンが必ず定義するため、省略すると実在しない分岐や <c>#error</c> に到達する。
     /// </remarks>
     public static ImmutableDictionary<string, string> MaterialShaderMacros { get; } =
         ImmutableDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal)
             .Add("IS_MATERIAL_SHADER", "1")
             .Add("MATERIALBLENDING_SOLID", "1")
+            .Add("MATERIAL_LWC_ENABLED", "1")
+            .Add("WSVECTOR_IS_TILEOFFSET", "1")
+            .Add("WSVECTOR_IS_DOUBLEFLOAT", "0")
             .Add("NUM_VIRTUALTEXTURE_SAMPLES", "0")
             .Add("NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS", "0");
 

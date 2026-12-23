@@ -1,0 +1,43 @@
+using System.Collections.Immutable;
+using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Core.Text;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Environments;
+
+namespace Shaderlyn.Tests;
+
+/// <summary>汎用の HLSL 環境で、<c>main</c> をエントリポイントにしてコードを解析する。</summary>
+internal static class HlslFileAnalysis
+{
+    /// <summary>コードを解析し、報告を返す。</summary>
+    /// <param name="code">HLSL のコード。</param>
+    /// <param name="stage">ターゲットのステージ (<c>cs</c> など)。</param>
+    /// <param name="fxc">FXC (シェーダーモデル 5.0) の場合は <see langword="true"/>、DXC (6.0) の場合は <see langword="false"/>。</param>
+    /// <param name="variants">構成の空間。省略した場合は、シンボルを宣言しない。</param>
+    public static ImmutableArray<Diagnostic> Analyze(string code, string stage, bool fxc, VariantSpace? variants = null)
+    {
+        Assert.True(HlslShaderTarget.TryParse(stage + (fxc ? "_5_0" : "_6_0"), out HlslShaderTarget? target));
+        SourceText text = SourceText.From(code, "shader.hlsl");
+        ShaderCompilationUnit unit = HlslEnvironment.WholeFile(text) with
+        {
+            Target = target,
+            EntryPoints = [new ShaderEntryPoint("main", "設定ファイルの entry", Stage: target.Value.Stage)],
+        };
+
+        HlslEnvironmentOptions options = new() { Compiler = fxc ? HlslCompiler.Fxc : HlslCompiler.Dxc };
+
+        if (variants is not null)
+        {
+            options = options with { Variants = variants };
+        }
+
+        ShaderCompilation compilation = ShaderCompilation.Create(text, [unit], text, new HlslEnvironment(options), ShaderSourceInfo.None);
+        return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
+    }
+
+    /// <summary>指定した ID の報告の数。</summary>
+    public static int Count(string code, string stage, bool fxc, string id) => Analyze(code, stage, fxc).Count(d => d.Id == id);
+}

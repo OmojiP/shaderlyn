@@ -268,7 +268,7 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
     /// <param name="expression">式。</param>
     /// <param name="depth">const の変数の初期値をたどった回数。</param>
     /// <returns>const でない変数か仮引数、または初期値がそれらに依存する const の変数を使用していれば <see langword="true"/>。</returns>
-    private bool DependsOnVariable(ExpressionSyntax expression, int depth)
+    public bool DependsOnVariable(ExpressionSyntax expression, int depth = 0)
         => depth < 8 && expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(identifier =>
             _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local or DeclaredNameKind.Global, Candidates: { IsDefaultOrEmpty: false } candidates }
             && candidates.All(c => !IsConst(c.Declarator) || InitializerOf(c.Declarator) is not { } initializer || DependsOnVariable(initializer, depth + 1)));

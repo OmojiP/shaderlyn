@@ -630,6 +630,9 @@ public sealed class UnrealEnvironmentTests : IDisposable
             #elif NUM_VIRTUALTEXTURE_SAMPLES == 0 && NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS == 0
             float MarkerNoSamples = ;
             #endif
+            #if WSVECTOR_IS_TILEOFFSET && !WSVECTOR_IS_DOUBLEFLOAT && MATERIAL_LWC_ENABLED
+            float MarkerTileOffset = ;
+            #endif
             """);
         Write("Shaders/Private/GlobalPass.usf", """
             #if IS_MATERIAL_SHADER
@@ -647,6 +650,7 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("MaterialPass.usf(10:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("MaterialPass.usf(13:", output, StringComparison.Ordinal);
         Assert.Contains("MaterialPass.usf(15:", output, StringComparison.Ordinal);
+        Assert.Contains("MaterialPass.usf(18:", output, StringComparison.Ordinal);
         Assert.Contains("GlobalPass.usf(4:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("GlobalPass.usf(2:", output, StringComparison.Ordinal);
     }

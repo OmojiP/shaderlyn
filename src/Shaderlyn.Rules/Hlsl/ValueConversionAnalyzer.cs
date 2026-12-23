@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Glsl.Parsing;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
@@ -62,6 +63,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 
         Dictionary<AnalyzedProgram, ProgramStructs> structsByProgram = [];
         FxcReachability fxc = new(compilation);
+        Dictionary<(AnalyzedProgram, HlslCompiler), HlslReturnFlow> flows = [];
 
         foreach ((DeclarationSyntax declaration, AnalyzedProgram program) in compilation.EnumerateRuleDeclarations())
         {
@@ -77,19 +79,17 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            if (declaration is not FunctionDeclarationSyntax { Body: not null } function)
+            foreach (FunctionDeclarationSyntax function in FunctionsIn(declaration, program))
             {
-                continue;
-            }
+                // FXC は、エントリポイントから届かない関数の値を返さない経路を誤りにしない (DXC は誤りにする)。
+                if (fxc.IsCompiled(program, function))
+                {
+                    AnalyzeReturnPaths(context, compilation, program, function, flows, reported);
+                }
 
-            // FXC は、エントリポイントから届かない関数の値を返さない経路を誤りにしない (DXC は誤りにする)。
-            if (fxc.IsCompiled(program, function))
-            {
-                AnalyzeReturnPaths(context, compilation, program, function, reported);
+                AnalyzeFunction(
+                    context, compilation, program, conditions, compilation.GetExpressionTypeBinder(program), function, structs, reported);
             }
-
-            AnalyzeFunction(
-                context, compilation, program, conditions, compilation.GetExpressionTypeBinder(program), function, structs, reported);
         }
 
         foreach (Diagnostic diagnostic in reported.BuildConditional())
@@ -99,6 +99,21 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 ? diagnostic.WithSeverity(DiagnosticSeverity.Warning)
                 : diagnostic);
         }
+    }
+
+    /// <summary>宣言に含まれる、本体を持つ関数を列挙する。HLSL では、構造体のメソッドと名前空間・template の中の関数を含む。</summary>
+    private static IEnumerable<FunctionDeclarationSyntax> FunctionsIn(DeclarationSyntax declaration, AnalyzedProgram program)
+    {
+        if (declaration is FunctionDeclarationSyntax { Body: not null } function)
+        {
+            return [function];
+        }
+
+        // 関数の中の構造体のメソッドは、囲む関数と一緒に検査する。
+        return program.Tree.Language is HlslLanguageOptions
+            ? declaration.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
+                .Where(f => f.Body is not null && !f.Ancestors().OfType<FunctionDeclarationSyntax>().Any())
+            : [];
     }
 
     /// <summary>関数本体の初期化、代入、戻り値を検査する。</summary>
@@ -140,12 +155,39 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>template の関数のうち、実体化されるか、戻り値の型が void になるかを特定できないもの。</summary>
+    /// <remarks>DXC は、呼び出されて実体化された template の関数だけについて、値を返さない経路を検査する。</remarks>
+    private static bool IsUnverifiableTemplate(AnalyzedProgram program, FunctionDeclarationSyntax function)
+    {
+        TemplateDeclarationSyntax[] templates = [.. function.Ancestors().OfType<TemplateDeclarationSyntax>()];
+
+        if (templates.Length == 0)
+        {
+            return false;
+        }
+
+        if (!function.ReturnType.QualifierTokens.IsEmpty
+            || !function.ReturnType.NestedTypeTokens.IsEmpty
+            || templates.Any(t => t.ParameterNames.Contains(function.ReturnType.Name)))
+        {
+            return true;
+        }
+
+        FunctionDeclarationSyntax[] sameName = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Name == function.Name)];
+
+        return sameName.Length != 1
+            || !program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(i =>
+                (i.TargetName ?? (i.Target as MemberAccessExpressionSyntax)?.Name) == function.Name
+                && !i.Ancestors().OfType<TemplateDeclarationSyntax>().Any());
+    }
+
     /// <summary>別々の構成に属する return を同時に評価すると、値を返さない経路を見逃す。</summary>
     private static void AnalyzeReturnPaths(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
         AnalyzedProgram program,
         FunctionDeclarationSyntax function,
+        Dictionary<(AnalyzedProgram, HlslCompiler), HlslReturnFlow> flows,
         ReportedLocations reported)
     {
         string returnType = function.ReturnType.Name;
@@ -157,6 +199,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             // Slang では __return_val への書き込みで戻り値を指定できる。
             || (compilation.IsSlang && body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == "__return_val"))
             // auto の関数に値を返す return が無ければ、戻り値の型は void になる (DXC)。
+            || (program.Tree.Language is HlslLanguageOptions && IsUnverifiableTemplate(program, function))
             || (returnType == "auto" && !body.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Any(statement => statement.Expression is not null)))
         {
             return;
@@ -173,7 +216,36 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        if (FindConfigurationsWithoutReturn(compilation, program, function, body) is not { } missing)
+        SymbolCondition? found;
+        string suffix = string.Empty;
+
+        if (program.Tree.Language is HlslLanguageOptions language)
+        {
+            HlslCompilerSet compilers = HlslCompilerSets.Of(language);
+            SymbolCondition? FindFor(HlslCompiler compiler)
+            {
+                if (!flows.TryGetValue((program, compiler), out HlslReturnFlow? flow))
+                {
+                    flow = flows[(program, compiler)] = new HlslReturnFlow(compilation, program, compiler);
+                }
+
+                return FindConfigurationsWithoutReturn(compilation, program, function, body, conditionOf => flow.ReachesEnd(body, conditionOf));
+            }
+
+            bool dxc = compilers.HasFlag(HlslCompilerSet.Dxc);
+            found = FindFor(dxc ? HlslCompiler.Dxc : HlslCompiler.Fxc);
+
+            if (found is not null && dxc && compilers.HasFlag(HlslCompilerSet.Fxc) && FindFor(HlslCompiler.Fxc) is null)
+            {
+                suffix = HlslCompilerSet.Dxc.Suffix(compilers);
+            }
+        }
+        else
+        {
+            found = FindConfigurationsWithoutReturn(compilation, program, function, body, conditionOf => ControlFlow.ExitCondition(body, conditionOf).Negate());
+        }
+
+        if (found is not { } missing)
         {
             return;
         }
@@ -186,7 +258,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             HlslRuleDescriptors.MissingReturn,
             location,
             $"{name}\u0001{returnType}",
-            when => [name, returnType, when.IsAlways ? string.Empty : $" (構成：{when} のとき)"]);
+            when => [name, returnType, (when.IsAlways ? string.Empty : $" (構成：{when} のとき)") + suffix]);
     }
 
     /// <summary>#error に到達した構成はコンパイルできないため、戻り値の欠落を報告しない (Unreal の PostfilterInput)。</summary>
@@ -209,17 +281,21 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="program">関数がある木。</param>
     /// <param name="function">関数。関数自身が存在しない構成は数えない。</param>
     /// <param name="body">関数の本体。</param>
+    /// <param name="reachesEnd">文の出現条件を返す関数を受け取り、値を返さずに末尾へ到達する条件を求める関数。</param>
     /// <returns>そういう構成の条件。どの構成でも必ず返すなら <see langword="null"/>。</returns>
     private static SymbolCondition? FindConfigurationsWithoutReturn(
         ShaderCompilation compilation,
         AnalyzedProgram program,
         FunctionDeclarationSyntax function,
-        BlockStatementSyntax body)
+        BlockStatementSyntax body,
+        Func<Func<ShaderSyntaxNode, SymbolCondition>, SymbolCondition> reachesEnd)
     {
+        SymbolCondition? WithoutConditions() => reachesEnd(static _ => SymbolCondition.Always).IsNever ? null : SymbolCondition.Always;
+
         // 出現条件は既定の木を基準とする。バリアントの木は展開済みの構成としてそのまま判定する。
         if (!program.EnabledSymbols.IsDefaultOrEmpty)
         {
-            return ControlFlow.AlwaysExits(body) ? null : SymbolCondition.Always;
+            return WithoutConditions();
         }
 
         ConditionMap conditions = compilation.GetConditionMap();
@@ -229,12 +305,12 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         SymbolCondition scope = compilation.GetEffectiveCondition(function.ReturnType, program)
             .And(compilation.GetTreeConfiguration(program))
             .And(program.AnalyzedCondition);
-        SymbolCondition exits = ControlFlow.ExitCondition(body, statement => compilation.GetEffectiveCondition(statement, program));
-        SymbolCondition missing = scope.And(exits.Negate());
+        SymbolCondition ends = reachesEnd(statement => compilation.GetEffectiveCondition(statement, program));
+        SymbolCondition missing = scope.And(ends);
 
         if (scope.IsUnknown || missing.IsUnknown)
         {
-            return ControlFlow.AlwaysExits(body) ? null : SymbolCondition.Always;
+            return WithoutConditions();
         }
 
         if (!conditions.IsPossible(missing))
@@ -242,7 +318,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return null;
         }
 
-        if (!conditions.IsPossible(scope.And(exits)))
+        if (!conditions.IsPossible(scope.And(ends.Negate())))
         {
             return SymbolCondition.Always;
         }
@@ -1107,9 +1183,26 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
+            string suffix = string.Empty;
+
+            // DXC は void の関数で void の式を返せる。型を特定できない呼び出しも、void の可能性がある。
+            if (binder.Program.Tree.Language is HlslLanguageOptions language
+                && HlslCompilerSets.Of(language) is var compilers
+                && compilers.HasFlag(HlslCompilerSet.Dxc)
+                && binder.GetEvaluatorFor(value).Evaluate(value) is var valueOfVoid
+                && (valueOfVoid == VoidTypeName || (valueOfVoid is null && value is InvocationExpressionSyntax)))
+            {
+                if (valueOfVoid is null || !compilers.HasFlag(HlslCompilerSet.Fxc))
+                {
+                    return;
+                }
+
+                suffix = HlslCompilerSet.Fxc.Suffix(compilers);
+            }
+
             if (reported.Add(location))
             {
-                Report(context, function.Name, returnType, "値を返しています", location);
+                Report(context, function.Name, returnType, "値を返しています" + suffix, location);
             }
 
             return;

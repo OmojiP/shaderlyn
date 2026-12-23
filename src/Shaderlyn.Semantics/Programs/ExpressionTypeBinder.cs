@@ -622,7 +622,7 @@ public sealed partial class ExpressionTypeBinder
         {
             TypeSyntax type = function.ReturnType;
             bool dependsOnParameters = type.TemplateArguments.Any(t => parameters.Contains(t.Text));
-            string? returnType = dependsOnParameters ? null : type.Name;
+            string? returnType = dependsOnParameters || !type.ArrayRanks.IsEmpty ? null : type.Name;
 
             if (!byName.TryGetValue(function.Name, out List<TemplateFunctionCandidate>? candidates))
             {
@@ -829,9 +829,10 @@ public sealed partial class ExpressionTypeBinder
         {
             LocalScopes scopes = GetScopes(function);
             FrozenSet<string> unknown = TemplateParametersOf(function);
+            Func<string, ResolvedTypeName?> outside = OutsideFunction(OwnerOf(function), LookupGlobal);
 
             evaluator = _byFunction[function] = new ExpressionTypeEvaluator(
-                identifier => Hide(Resolve(scopes, identifier, static candidates => candidates), unknown),
+                identifier => Hide(Resolve(scopes, identifier, static candidates => candidates, outside), unknown),
                 _functionSignatures,
                 _structFields)
             {
@@ -847,6 +848,24 @@ public sealed partial class ExpressionTypeBinder
         }
 
         return evaluator;
+    }
+
+    /// <summary>関数の中に宣言が存在しない名前の型を取得する関数を返す。HLSL のメソッドの中では、構造体のフィールドを優先する。</summary>
+    /// <param name="owner">メソッドを持つ構造体の名前。</param>
+    /// <param name="global">関数の外の名前の型を取得する関数。</param>
+    private Func<string, ResolvedTypeName?> OutsideFunction(string? owner, Func<string, ResolvedTypeName?> global)
+    {
+        if (owner is null || TypeSystem is not HlslTypeSystem)
+        {
+            return global;
+        }
+
+        FrozenDictionary<string, ResolvedTypeName>? fields = _structFields.GetValueOrDefault(owner);
+        FrozenDictionary<string, ImmutableArray<StructFieldVariant>>? varying = _varyingFields.GetValueOrDefault(owner);
+
+        return name => fields is not null && fields.TryGetValue(name, out ResolvedTypeName field)
+            ? field
+            : varying is not null && varying.ContainsKey(name) ? null : global(name);
     }
 
     /// <summary>名前だけの呼び出しが、囲む構造体のメソッドの呼び出し (<c>this.</c> を省いた形) かを判定する (HLSL 2021)。</summary>
@@ -1466,9 +1485,10 @@ public sealed partial class ExpressionTypeBinder
             return types.Length == 1 ? types[0] : null;
         }
 
+        Func<string, ResolvedTypeName?> outside = OutsideFunction(key.Function is null ? null : OwnerOf(key.Function), Global);
         Func<IdentifierExpressionSyntax, ResolvedTypeName?> resolve = scopes is null
             ? identifier => Global(identifier.Name)
-            : identifier => Hide(Resolve(scopes, identifier, Visible, Global), unknown);
+            : identifier => Hide(Resolve(scopes, identifier, Visible, outside), unknown);
 
         // 条件によって違う型を返す関数は、その構成で見える宣言だけに絞る。
         // 表を作り直すと関数の数だけ費用がかかるので、変わる名前だけを重ねる。

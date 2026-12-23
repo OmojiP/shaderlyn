@@ -2732,13 +2732,8 @@ public sealed class HlslRuleTests
     [InlineData("float3 f(float x) { switch ((int)x) { default: return 1; } }")]
     [InlineData("void f() { }")]                        // 値を返さない関数
 
-    // ループの中だけで返す形。コンパイラは境界が定数のループを展開するため、
-    // これを誤りとしない。展開できるかをここで判定することはできないので報告しない。
+    // 必ず 1 回は実行されるループ。FXC は境界が定数のループを展開する。
     [InlineData("float3 f() { for (int i = 0; i < 4; i++) { return 1; } }")]
-    [InlineData("float3 f(float x) { while (x > 0) { return 1; } }")]
-
-    // 抜けないループ。コンパイラはこれを誤りとするが、
-    // 上の形と区別が付かないので見落とす側に倒している。
     [InlineData("float3 f() { while (true) { } }")]
     public void 必ず返る関数は報告しない(string declaration)
     {
@@ -3526,7 +3521,7 @@ public sealed class HlslRuleTests
             "{",
             body,
             "}",
-            "half4 frag() : SV_Target { return F(1); }"));
+            "half4 frag(float4 p : SV_POSITION) : SV_Target { return F(p.x); }"));
 
         Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "CF0501");
         Assert.Contains("!_B のとき", diagnostic.GetMessage(), StringComparison.Ordinal);
@@ -3696,6 +3691,8 @@ public sealed class HlslRuleTests
     [InlineData("float3 a = float3(1, 2);", "float3")]
     [InlineData("float2 a = float2(1, 2, 3);", "float2")]
     [InlineData("float3 a = float3(uv);", "float3")]      // uv は float2
+    [InlineData("float3 a = float3(1);", "float3")]
+    [InlineData("float2 a = float2(float4(1,2,3,4));", "float2")]
     public void コンストラクタの引数の個数が合わないとき報告する(string body, string expected)
     {
         ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
@@ -3710,8 +3707,8 @@ public sealed class HlslRuleTests
     [Theory]
     [InlineData("float3 a = float3(1, 2, 3);")]
     [InlineData("float3 a = float3(uv, 0);")]             // 平らにして 3 個
-    [InlineData("float3 a = float3(1);")]                 // スカラーは複製される
-    [InlineData("float2 a = float2(float4(1,2,3,4));")]   // 1 つだけなら切り捨てが許される
+    [InlineData("float3 a = (float3)1;")]                 // 型変換なら複製される
+    [InlineData("float2 a = float2(float2x1(1, 2));")]
     public void 成り立つコンストラクタは報告しない(string body)
     {
         ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(

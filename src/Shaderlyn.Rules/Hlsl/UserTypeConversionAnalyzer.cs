@@ -258,6 +258,15 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             && DescribeStructMismatch(binder, target, targetIsNumeric, valueType, valueIsNumeric) is { } reason)
         {
             ReportStruct(context, receiver, value, valueType, reason, reported);
+            return;
+        }
+
+        if (binder.TypeSystem is not SlangTypeSystem
+            && binder.Program.Tree.Language is HlslLanguageOptions language
+            && language.Features.ImplicitUserTypeConversion
+            && DescribeImplicitMismatch(binder, reported.TypesOf(binder.Program), HlslCompilerSets.Of(language), target, valueType) is { } different)
+        {
+            ReportStruct(context, receiver, value, valueType, different, reported);
         }
     }
 
@@ -307,6 +316,32 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
+    /// <summary>構造体が関わる変換が成り立たない理由を返す (FXC と HLSL 2018 以前の DXC)。</summary>
+    /// <returns>成り立たない理由。成り立つか、判断しない場合は <see langword="null"/>。</returns>
+    private static string? DescribeImplicitMismatch(
+        ExpressionTypeBinder binder, HlslAggregateTypes types, HlslCompilerSet compilers, string target, string value)
+    {
+        if (types.IsConvertible(new HlslValueType(value, []), new HlslValueType(target, [])) is not false)
+        {
+            return null;
+        }
+
+        if (!binder.IsStructType(target))
+        {
+            return binder.IsStructType(value) ? "構造体は数へ暗黙に変換されません。メンバーを取り出してください。" : null;
+        }
+
+        if (!binder.IsStructType(value))
+        {
+            return $"数は構造体へ暗黙に変換されません。型変換 (({target}) x) を書くか、メンバーごとに代入してください。";
+        }
+
+        // 派生した構造体の値は、DXC だけが基底の構造体へ変換する。
+        return binder.IsDerivedFrom(value, target) is not false && compilers != HlslCompilerSet.Fxc
+            ? null
+            : $"異なる構造体の間で変換できるのは、メンバーの型と数が順番どおりに一致する場合だけです。型変換 (({target}) x) を書くか、メンバーごとに代入してください。";
+    }
+
     /// <summary>Slang で、暗黙の変換を宣言から決められない型か (インターフェイス、__init を持つ構造体、extension で足される型)。</summary>
     private static bool IsSlangConvertible(ExpressionTypeBinder binder, string name)
         => binder.Program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>()
@@ -325,7 +360,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>
     /// 多重定義を選ぶ規則は扱わないので、宣言がどれも同じ仮引数の型を持つ (プロトタイプと定義だけの) 関数に限る。
-    /// <c>out</c> / <c>inout</c> の仮引数は書き戻しの向きもあるので見ない。
+    /// <c>out</c> / <c>inout</c> の仮引数は、構造体が関わり、継承の関係がない場合だけを対象にする。
     /// </remarks>
     private static void CheckArguments(
         SyntaxTreeAnalysisContext context,
@@ -367,6 +402,10 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             {
                 CheckOverloadedArguments(context, compilation, binder, invocation, name, declarations, reported);
             }
+            else
+            {
+                CheckOverloadedStructs(context, binder, invocation, name, declarations, reported);
+            }
 
             return;
         }
@@ -378,7 +417,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         {
             ParameterSyntax parameter = parameters[i];
 
-            if (parameter.IsArray || parameter.ModifierTokens.Any(m => m.Text is "out" or "inout"))
+            if (parameter.IsArray || !CanCheckWriteBack(binder, parameter, arguments[i]))
             {
                 continue;
             }
@@ -461,7 +500,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
         for (int i = 0; i < parameters.Length && i < arguments.Length; i++)
         {
-            if (parameters[i].IsArray || parameters[i].ModifierTokens.Any(m => m.Text is "out" or "inout"))
+            if (parameters[i].IsArray || !CanCheckWriteBack(binder, parameters[i], arguments[i]))
             {
                 continue;
             }
@@ -469,6 +508,78 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             Receiver receiver = new(ReceiverKind.Argument, parameters[i].Type.Name, $"関数 '{name}' の第 {i + 1} 引数", name, i + 1);
             CheckConversion(context, binder, receiver, arguments[i], reported);
         }
+    }
+
+    /// <summary>HLSL の多重定義の呼び出しで、どの宣言も受け取れない構造体の値と、構造体だけを受け取る位置の数値を報告する。</summary>
+    private static void CheckOverloadedStructs(
+        SyntaxTreeAnalysisContext context,
+        ExpressionTypeBinder binder,
+        InvocationExpressionSyntax invocation,
+        string name,
+        ImmutableArray<FunctionDeclarationSyntax> declarations,
+        Reporter reported)
+    {
+        ExpressionSyntax[] arguments = [.. invocation.ArgumentExpressions];
+        ParameterSyntax[][] candidates = [.. declarations.Where(d => CallCompatibility.AcceptsArgumentCount(d.ParameterList, arguments.Length)).Select(d => d.ParameterList.ToArray())];
+        HlslAggregateTypes types = reported.TypesOf(binder.Program);
+
+        for (int i = 0; candidates.Length > 0 && i < arguments.Length; i++)
+        {
+            int index = i;
+
+            if (types.TypeOf(arguments[i]) is not { IsArray: false } value
+                || !candidates.All(p => index < p.Length && !p[index].IsArray && CanCheckWriteBack(binder, p[index], arguments[index]) && Rejects(p[index].Type.Name)))
+            {
+                continue;
+            }
+
+            string expected = string.Join("・", candidates.Select(p => p[index].Type.Name).Distinct(StringComparer.Ordinal));
+            ReportStruct(
+                context,
+                new Receiver(ReceiverKind.Argument, expected, $"関数 '{name}' の第 {i + 1} 引数", name, i + 1),
+                arguments[i],
+                value.Name,
+                "この値を受け取れる多重定義は存在しません。",
+                reported);
+            return;
+
+            bool Rejects(string target)
+            {
+                HlslValueType to = new(target, []);
+
+                // HLSL 2021 の DXC は、派生した構造体のほかは、中身が一致しても変換しない。
+                return types.IsConvertible(value, to) is false
+                    ? binder.IsStructType(value.Name) != binder.IsStructType(target) || binder.IsDerivedFrom(value.Name, target) is false
+                    : !binder.Program.Tree.Hlsl().Features.ImplicitUserTypeConversion
+                        && value.Name != target
+                        && types.IsAggregate(value)
+                        && types.IsAggregate(to)
+                        && binder.IsDerivedFrom(value.Name, target) is false;
+            }
+        }
+    }
+
+    /// <summary>書き戻す向きも考えたうえで、実引数の変換を判定できるか。</summary>
+    /// <remarks>構造体が関わる変換は、継承の関係がなければ、どちらの向きでも可否が同じになる。</remarks>
+    private static bool CanCheckWriteBack(ExpressionTypeBinder binder, ParameterSyntax parameter, ExpressionSyntax argument)
+    {
+        if (!parameter.ModifierTokens.Any(m => m.Text is "out" or "inout"))
+        {
+            return true;
+        }
+
+        if (binder.TypeSystem is SlangTypeSystem || binder.GetEvaluatorFor(argument).Evaluate(argument) is not { } type)
+        {
+            return false;
+        }
+
+        string target = parameter.Type.Name;
+        bool typeIsStruct = binder.IsStructType(type);
+        bool targetIsStruct = binder.IsStructType(target);
+
+        return typeIsStruct && targetIsStruct
+            ? binder.IsDerivedFrom(target, type) is false && binder.IsDerivedFrom(type, target) is false
+            : typeIsStruct || targetIsStruct;
     }
 
     /// <summary>構造体の要素型が異なるバッファー間の引数変換を検査する。</summary>
@@ -969,6 +1080,19 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
         /// <summary>出現条件の索引。</summary>
         public ConditionMap Conditions { get; } = compilation.GetConditionMap();
+
+        private readonly Dictionary<AnalyzedProgram, HlslAggregateTypes> _types = [];
+
+        /// <summary>配列と構造体の変換を判定する仕組み。</summary>
+        public HlslAggregateTypes TypesOf(AnalyzedProgram program)
+        {
+            if (!_types.TryGetValue(program, out HlslAggregateTypes? types))
+            {
+                _types.Add(program, types = new HlslAggregateTypes(compilation, program));
+            }
+
+            return types;
+        }
 
         /// <summary>判定しているノードの木。</summary>
         public AnalyzedProgram? Program { get; set; }

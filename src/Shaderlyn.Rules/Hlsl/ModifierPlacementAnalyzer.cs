@@ -190,6 +190,14 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
 
         return modifier switch
         {
+            "signed" => ("HLSL では 'signed' を使用できません。符号付きの整数には int を使用してください。", HlslCompilerSet.Both),
+
+            // unsigned int の型の名前は uint になる。DXC は min16int も受け付ける。
+            "unsigned" when numeric && shape.BaseName is "min16int" or "min16uint"
+                => ("'unsigned' は int とそのベクトル・行列にだけ使用できます。", HlslCompilerSet.Fxc),
+            "unsigned" when (numeric && !shape.BaseName.StartsWith("uint", StringComparison.Ordinal) && !shape.BaseName.StartsWith("int", StringComparison.Ordinal) && shape.BaseName != "dword")
+                || ResourceElementTypeAnalyzer.IsResource(typeName)
+                => ("'unsigned' は int とそのベクトル・行列にだけ使用できます。", HlslCompilerSet.Both),
             "row_major" or "column_major" when numeric && shape.Kind != ShaderNumericKind.Matrix
                 => ($"'{modifier}' は行列の型にだけ使用できます。", HlslCompilerSet.Both),
             "snorm" or "unorm" when numeric && shape.BaseName is not ("half" or "float" or "double" or "min16float" or "min10float" or "float16_t" or "float32_t" or "float64_t")
