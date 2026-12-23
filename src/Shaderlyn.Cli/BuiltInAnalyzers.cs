@@ -171,6 +171,8 @@ public static class BuiltInAnalyzers
         new StageRestrictedFeatureAnalyzer(),
         new OperandTypeAnalyzer(),
         new ModifierPlacementAnalyzer(),
+        new RegisterBindingAnalyzer(),
+        new PackOffsetAnalyzer(),
         new Rules.Slang.SlangLanguageDirectiveAnalyzer(),
         new LoopVariableScopeAnalyzer(),
         new SymbolNameDeclarationAnalyzer(),

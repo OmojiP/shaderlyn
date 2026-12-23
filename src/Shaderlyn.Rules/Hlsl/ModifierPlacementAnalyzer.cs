@@ -20,23 +20,6 @@ namespace Shaderlyn.Rules;
 /// </remarks>
 internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
 {
-    /// <summary>誤りにするコンパイラ。</summary>
-    [Flags]
-    private enum Compilers
-    {
-        /// <summary>どれも誤りにしない。</summary>
-        None = 0,
-
-        /// <summary>DXC。</summary>
-        Dxc = 1,
-
-        /// <summary>FXC。</summary>
-        Fxc = 2,
-
-        /// <summary>DXC と FXC。</summary>
-        Both = Dxc | Fxc,
-    }
-
     /// <summary>宣言の場所。</summary>
     private enum Place
     {
@@ -70,10 +53,10 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
     private const string Usage = "in out inout";
 
     /// <summary>場所ごとの、使用できない修飾子と誤りにするコンパイラ。</summary>
-    private static readonly FrozenDictionary<(Place, string), Compilers> Placement = BuildPlacement();
+    private static readonly FrozenDictionary<(Place, string), HlslCompilerSet> Placement = BuildPlacement();
 
     /// <summary>一緒に使用できない修飾子の組と、その組を誤りにする場所とコンパイラ。</summary>
-    private static readonly ImmutableArray<(string First, string Second, Place[] Places, Compilers Compilers)> Conflicts = BuildConflicts();
+    private static readonly ImmutableArray<(string First, string Second, Place[] Places, HlslCompilerSet Compilers)> Conflicts = BuildConflicts();
 
     /// <summary>UAV でない、globallycoherent を付けられないオブジェクトの型。</summary>
     private static readonly FrozenSet<string> ReadOnlyResources = new[]
@@ -98,9 +81,7 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            Compilers compilers = language.Dialects.IsDefaultOrEmpty
-                ? Compilers.Dxc
-                : language.Dialects.Aggregate(Compilers.None, (all, d) => all | (d.Compiler == HlslCompiler.Fxc ? Compilers.Fxc : Compilers.Dxc));
+            HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
             foreach ((ShaderSyntaxToken token, string message) in Check(compilation, declaration.Place, declaration.Modifiers, declaration.TypeName, compilers))
             {
@@ -167,27 +148,27 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
         Place place,
         ImmutableArray<ShaderSyntaxToken> modifiers,
         string? typeName,
-        Compilers compilers)
+        HlslCompilerSet compilers)
     {
         foreach (ShaderSyntaxToken modifier in modifiers)
         {
-            if (Placement.TryGetValue((place, modifier.Text), out Compilers rejecting) && (rejecting & compilers) != 0)
+            if (Placement.TryGetValue((place, modifier.Text), out HlslCompilerSet rejecting) && (rejecting & compilers) != 0)
             {
-                yield return (modifier, $"'{modifier.Text}' は{NameOf(place)}には使用できません。{By(rejecting, compilers)}");
+                yield return (modifier, $"'{modifier.Text}' は{NameOf(place)}には使用できません。{rejecting.Suffix(compilers)}");
             }
             else if (TypeProblem(compilation, place, modifier.Text, typeName) is { } problem && (problem.Compilers & compilers) != 0)
             {
-                yield return (modifier, problem.Message + By(problem.Compilers, compilers));
+                yield return (modifier, problem.Message + problem.Compilers.Suffix(compilers));
             }
         }
 
-        foreach ((string first, string second, Place[] places, Compilers rejecting) in Conflicts)
+        foreach ((string first, string second, Place[] places, HlslCompilerSet rejecting) in Conflicts)
         {
             if ((rejecting & compilers) != 0 && places.Contains(place)
                 && modifiers.FirstOrDefault(m => m.Text == first) is { } one
                 && modifiers.FirstOrDefault(m => m.Text == second) is { } other)
             {
-                yield return (one.Span.Start > other.Span.Start ? one : other, $"'{first}' と '{second}' は{NameOf(place)}に一緒に使用できません。{By(rejecting, compilers)}");
+                yield return (one.Span.Start > other.Span.Start ? one : other, $"'{first}' と '{second}' は{NameOf(place)}に一緒に使用できません。{rejecting.Suffix(compilers)}");
             }
         }
     }
@@ -198,7 +179,7 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
     /// <param name="modifier">修飾子。</param>
     /// <param name="typeName">型の名前。</param>
     /// <returns>文と誤りにするコンパイラ。問題が無いか、型を特定できない場合は <see langword="null"/>。</returns>
-    private static (string Message, Compilers Compilers)? TypeProblem(ShaderCompilation compilation, Place place, string modifier, string? typeName)
+    private static (string Message, HlslCompilerSet Compilers)? TypeProblem(ShaderCompilation compilation, Place place, string modifier, string? typeName)
     {
         if (typeName is null)
         {
@@ -210,21 +191,15 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
         return modifier switch
         {
             "row_major" or "column_major" when numeric && shape.Kind != ShaderNumericKind.Matrix
-                => ($"'{modifier}' は行列の型にだけ使用できます。", Compilers.Both),
+                => ($"'{modifier}' は行列の型にだけ使用できます。", HlslCompilerSet.Both),
             "snorm" or "unorm" when numeric && shape.BaseName is not ("half" or "float" or "double" or "min16float" or "min10float" or "float16_t" or "float32_t" or "float64_t")
-                => ($"'{modifier}' は浮動小数の型にだけ使用できます。", Compilers.Both),
+                => ($"'{modifier}' は浮動小数の型にだけ使用できます。", HlslCompilerSet.Both),
             "globallycoherent" or "reordercoherent" when (numeric || ReadOnlyResources.Contains(typeName)) && place is not (Place.Field or Place.Typedef)
                 => ($"'{modifier}' は書き込みのできるバッファーとテクスチャ (RWBuffer など) にだけ使用できます。",
-                    modifier == "globallycoherent" && place is Place.Global or Place.ConstantBuffer ? Compilers.Both : Compilers.Dxc),
+                    modifier == "globallycoherent" && place is Place.Global or Place.ConstantBuffer ? HlslCompilerSet.Both : HlslCompilerSet.Dxc),
             _ => null,
         };
     }
-
-    /// <summary>片方のコンパイラだけが誤りにする場合に、そのコンパイラを添える文。</summary>
-    private static string By(Compilers rejecting, Compilers compilers)
-        => (rejecting & compilers) == Compilers.Both || compilers != Compilers.Both
-            ? string.Empty
-            : rejecting.HasFlag(Compilers.Dxc) ? " (DXC)" : " (FXC)";
 
     private static string NameOf(Place place) => place switch
     {
@@ -239,11 +214,11 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
     };
 
     /// <summary>場所ごとの表を作る。</summary>
-    private static FrozenDictionary<(Place, string), Compilers> BuildPlacement()
+    private static FrozenDictionary<(Place, string), HlslCompilerSet> BuildPlacement()
     {
-        Dictionary<(Place, string), Compilers> table = [];
+        Dictionary<(Place, string), HlslCompilerSet> table = [];
 
-        void Add(Compilers compilers, string words, params Place[] places)
+        void Add(HlslCompilerSet compilers, string words, params Place[] places)
         {
             foreach (Place place in places)
             {
@@ -255,78 +230,78 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
         }
 
         // 仮引数の外の in / out / inout とジオメトリの種類は、どちらのコンパイラも誤りにする (FXC は構文の誤り)。
-        Add(Compilers.Both, $"{Usage} {Geometry}", Place.Global, Place.ConstantBuffer, Place.Typedef, Place.Function, Place.Method, Place.Field, Place.Local);
+        Add(HlslCompilerSet.Both, $"{Usage} {Geometry}", Place.Global, Place.ConstantBuffer, Place.Typedef, Place.Function, Place.Method, Place.Field, Place.Local);
 
-        Add(Compilers.Both, "volatile export inline", Place.Global, Place.ConstantBuffer);
-        Add(Compilers.Dxc, Interpolation, Place.Global, Place.ConstantBuffer);
+        Add(HlslCompilerSet.Both, "volatile export inline", Place.Global, Place.ConstantBuffer);
+        Add(HlslCompilerSet.Dxc, Interpolation, Place.Global, Place.ConstantBuffer);
 
-        Add(Compilers.Both, "static extern uniform groupshared shared nointerpolation linear centroid noperspective export inline", Place.Typedef);
-        Add(Compilers.Dxc, "volatile sample center", Place.Typedef);
+        Add(HlslCompilerSet.Both, "static extern uniform groupshared shared nointerpolation linear centroid noperspective export inline", Place.Typedef);
+        Add(HlslCompilerSet.Dxc, "volatile sample center", Place.Typedef);
 
-        Add(Compilers.Both, "extern uniform", Place.Function, Place.Method);
-        Add(Compilers.Dxc, "volatile groupshared", Place.Function);
-        Add(Compilers.Dxc, $"volatile groupshared shared export {Interpolation}", Place.Method);
+        Add(HlslCompilerSet.Both, "extern uniform", Place.Function, Place.Method);
+        Add(HlslCompilerSet.Dxc, "volatile groupshared", Place.Function);
+        Add(HlslCompilerSet.Dxc, $"volatile groupshared shared export {Interpolation}", Place.Method);
 
-        Add(Compilers.Both, "static extern shared export inline", Place.Parameter);
-        Add(Compilers.Dxc, "volatile", Place.Parameter);
-        Add(Compilers.Fxc, "groupshared", Place.Parameter);
+        Add(HlslCompilerSet.Both, "static extern shared export inline", Place.Parameter);
+        Add(HlslCompilerSet.Dxc, "volatile", Place.Parameter);
+        Add(HlslCompilerSet.Fxc, "groupshared", Place.Parameter);
 
-        Add(Compilers.Both, "extern uniform volatile const groupshared shared export inline", Place.Field);
+        Add(HlslCompilerSet.Both, "extern uniform volatile const groupshared shared export inline", Place.Field);
 
-        Add(Compilers.Both, "extern uniform groupshared shared export inline", Place.Local);
-        Add(Compilers.Dxc, $"volatile {Interpolation}", Place.Local);
+        Add(HlslCompilerSet.Both, "extern uniform groupshared shared export inline", Place.Local);
+        Add(HlslCompilerSet.Dxc, $"volatile {Interpolation}", Place.Local);
 
         return table.ToFrozenDictionary();
     }
 
     /// <summary>一緒に使用できない修飾子の組を作る。</summary>
-    private static ImmutableArray<(string, string, Place[], Compilers)> BuildConflicts()
+    private static ImmutableArray<(string, string, Place[], HlslCompilerSet)> BuildConflicts()
     {
         Place[] interpolated = [Place.Field, Place.Parameter, Place.Function];
-        ImmutableArray<(string, string, Place[], Compilers)>.Builder conflicts = ImmutableArray.CreateBuilder<(string, string, Place[], Compilers)>();
+        ImmutableArray<(string, string, Place[], HlslCompilerSet)>.Builder conflicts = ImmutableArray.CreateBuilder<(string, string, Place[], HlslCompilerSet)>();
 
-        conflicts.Add(("static", "extern", [Place.Global, Place.ConstantBuffer], Compilers.Both));
-        conflicts.Add(("snorm", "unorm", [Place.Global, Place.ConstantBuffer, Place.Typedef, Place.Function, Place.Method, Place.Parameter, Place.Field, Place.Local], Compilers.Both));
-        conflicts.Add(("static", "uniform", [Place.Global, Place.ConstantBuffer], Compilers.Both));
-        conflicts.Add(("extern", "groupshared", [Place.Global, Place.ConstantBuffer], Compilers.Both));
-        conflicts.Add(("static", "shared", [Place.Global, Place.ConstantBuffer], Compilers.Dxc));
+        conflicts.Add(("static", "extern", [Place.Global, Place.ConstantBuffer], HlslCompilerSet.Both));
+        conflicts.Add(("snorm", "unorm", [Place.Global, Place.ConstantBuffer, Place.Typedef, Place.Function, Place.Method, Place.Parameter, Place.Field, Place.Local], HlslCompilerSet.Both));
+        conflicts.Add(("static", "uniform", [Place.Global, Place.ConstantBuffer], HlslCompilerSet.Both));
+        conflicts.Add(("extern", "groupshared", [Place.Global, Place.ConstantBuffer], HlslCompilerSet.Both));
+        conflicts.Add(("static", "shared", [Place.Global, Place.ConstantBuffer], HlslCompilerSet.Dxc));
 
         foreach (string other in new[] { "linear", "noperspective", "centroid" })
         {
-            conflicts.Add(("nointerpolation", other, interpolated, Compilers.Both));
+            conflicts.Add(("nointerpolation", other, interpolated, HlslCompilerSet.Both));
         }
 
-        conflicts.Add(("nointerpolation", "sample", interpolated, Compilers.Dxc));
+        conflicts.Add(("nointerpolation", "sample", interpolated, HlslCompilerSet.Dxc));
 
         foreach ((string first, string second) in new[] { ("point", "line"), ("point", "triangle"), ("line", "triangle") })
         {
-            conflicts.Add((first, second, [Place.Parameter], Compilers.Both));
+            conflicts.Add((first, second, [Place.Parameter], HlslCompilerSet.Both));
         }
 
         foreach (string geometry in new[] { "point", "line", "triangle" })
         {
             foreach (string interpolation in new[] { "nointerpolation", "linear", "centroid", "noperspective", "sample" })
             {
-                conflicts.Add((interpolation, geometry, [Place.Parameter], Compilers.Dxc));
+                conflicts.Add((interpolation, geometry, [Place.Parameter], HlslCompilerSet.Dxc));
             }
 
-            conflicts.Add(("uniform", geometry, [Place.Parameter], Compilers.Dxc));
+            conflicts.Add(("uniform", geometry, [Place.Parameter], HlslCompilerSet.Dxc));
         }
 
-        conflicts.Add(("uniform", "out", [Place.Parameter], Compilers.Both));
-        conflicts.Add(("uniform", "inout", [Place.Parameter], Compilers.Both));
+        conflicts.Add(("uniform", "out", [Place.Parameter], HlslCompilerSet.Both));
+        conflicts.Add(("uniform", "inout", [Place.Parameter], HlslCompilerSet.Both));
 
         foreach (string interpolation in new[] { "nointerpolation", "linear", "centroid", "noperspective", "sample" })
         {
-            conflicts.Add(("uniform", interpolation, [Place.Parameter], Compilers.Dxc));
+            conflicts.Add(("uniform", interpolation, [Place.Parameter], HlslCompilerSet.Dxc));
         }
 
-        conflicts.Add(("in", "inout", [Place.Parameter], Compilers.Both));
-        conflicts.Add(("out", "inout", [Place.Parameter], Compilers.Both));
+        conflicts.Add(("in", "inout", [Place.Parameter], HlslCompilerSet.Both));
+        conflicts.Add(("out", "inout", [Place.Parameter], HlslCompilerSet.Both));
 
         foreach (string usage in new[] { "in", "out", "inout" })
         {
-            conflicts.Add(("groupshared", usage, [Place.Parameter], Compilers.Dxc));
+            conflicts.Add(("groupshared", usage, [Place.Parameter], HlslCompilerSet.Dxc));
         }
 
         return conflicts.ToImmutable();

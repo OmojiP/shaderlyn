@@ -59,6 +59,9 @@ internal sealed class HlslParser : ShaderParser
     protected override bool AcceptsBitfields => Features.Bitfields;
 
     /// <inheritdoc/>
+    protected override bool RestrictsAnnotationArguments => true;
+
+    /// <inheritdoc/>
     protected override bool IsBuiltInTypeName(string name) => HlslKeywords.IsKnownTypeName(name);
 
     /// <inheritdoc/>

@@ -151,11 +151,7 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             return null;
         }
 
-        int? shaderModel = program.Unit.Target is { } target
-            ? (target.Major * 10) + target.Minor
-            : !program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty
-                ? ReadPragmaTarget(program) ?? 35
-                : null;
+        int? shaderModel = HlslShaderModels.Of(program);
 
         return new Construct(
             variable.Type.NameToken,
@@ -179,28 +175,6 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>木ごとの interface の名前。</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderSyntaxTree, HashSet<string>> InterfaceCache = [];
-
-    /// <summary><c>#pragma target</c> のシェーダーモデルを読む (<c>4.5</c> → 45)。複数あれば最も高いもの。</summary>
-    /// <param name="program">木。</param>
-    /// <returns>シェーダーモデル。無ければ <see langword="null"/>。</returns>
-    private static int? ReadPragmaTarget(AnalyzedProgram program)
-    {
-        int? best = null;
-
-        foreach (CFamily.Preprocessing.PragmaDirective pragma in program.Tree.Pragmas)
-        {
-            if (pragma.Name == "target"
-                && pragma.Arguments.FirstOrDefault()?.Text is { } text
-                && text.Split('.') is [var major, var minor, ..]
-                && int.TryParse(major, out int a)
-                && int.TryParse(minor.AsSpan(0, Math.Min(1, minor.Length)), out int b))
-            {
-                best = Math.Max(best ?? 0, (a * 10) + b);
-            }
-        }
-
-        return best;
-    }
 
     /// <summary>型名を見分ける (<c>int64_t</c>、<c>float32_t</c>、<c>float16_t3</c> など)。</summary>
     /// <returns>見分けた型。当てはまらなければ <see langword="null"/>。</returns>

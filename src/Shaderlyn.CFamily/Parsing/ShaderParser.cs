@@ -66,6 +66,10 @@ internal abstract class ShaderParser
     /// <summary>ビットフィールドを読むか。</summary>
     protected abstract bool AcceptsBitfields { get; }
 
+    /// <summary>括弧を伴う注釈を register・packoffset とペイロードのアクセス修飾子 (read・write) だけに限るか (HLSL)。既定は限らない。</summary>
+    /// <remarks>DXC も FXC も、ほかの名前の注釈の括弧と、括弧を付けていない register・packoffset を構文の誤りにする。名前は小文字だけを受け付ける。</remarks>
+    protected virtual bool RestrictsAnnotationArguments => false;
+
     /// <summary>型の側の配列 (GLSL の <c>vec4[3] positions</c>) と、配列のコンストラクタ (<c>float[](0.1, 0.2)</c>) を読むか。既定は読まない。</summary>
     protected virtual bool AcceptsArrayTypes => false;
 
@@ -1749,6 +1753,20 @@ internal abstract class ShaderParser
             ShaderSyntaxToken? openParen = null;
             ShaderSyntaxToken? closeParen = null;
             ImmutableArray<ShaderSyntaxToken>.Builder arguments = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
+
+            if (RestrictsAnnotationArguments)
+            {
+                bool takesArguments = name.Text is "register" or "packoffset" or "read" or "write";
+
+                if (Current.Kind == ShaderSyntaxKind.OpenParenToken && !takesArguments)
+                {
+                    ReportError($"注釈 '{name.Text}' には括弧を付けられません。括弧を伴う注釈は register・packoffset と、ペイロードのアクセス修飾子 (read・write) だけです。");
+                }
+                else if (Current.Kind != ShaderSyntaxKind.OpenParenToken && name.Text is "register" or "packoffset")
+                {
+                    ReportError($"'{name.Text}' の後ろには '(' が必要です。");
+                }
+            }
 
             if (Current.Kind == ShaderSyntaxKind.OpenParenToken)
             {

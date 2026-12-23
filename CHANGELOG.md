@@ -23,6 +23,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   最小精度の符号付き整数 (`min16int`・`min12int`) の `/`・`%` を報告する (FXC の X3082・X3020・X3684・X3706 と、DXC の同じ内容の誤り。[HL0357](docs/rules/HL0357.md))
 - HL0358: 宣言の場所や型に使用できない修飾子と、一緒に使用できない修飾子の組 (局所変数の `groupshared`、構造体のフィールドの `const`、仮引数の外の `in`・`out`、
   行列でない型の `row_major`、`nointerpolation` と `linear` など)。DXC と FXC で決まりが違うものは、コンパイルするコンパイラのどれかが誤りにする場合に報告する ([HL0358](docs/rules/HL0358.md))
+- HL0359: 宣言の型に合わない種類のレジスタ (サンプラーの `c`、書き込みのできる資源の `t` など) と、誤った `register` の書き方 (cbuffer へのシェーダーの種類の指定、
+  同じ種類のレジスタの重複、誤った空間、FXC のシェーダーモデル 5.1 より前での空間など。[HL0359](docs/rules/HL0359.md))
+- HL0360: 誤った `packoffset` (cbuffer・tbuffer の外の変数、4 成分の境界をまたぐ位置、`c` 以外のレジスタ、DXC での重なり、FXC での指定の有無の混在など。[HL0360](docs/rules/HL0360.md))
+- HLSL: 括弧を伴う注釈を `register`・`packoffset` とペイロードのアクセス修飾子 (`read`・`write`) だけに限り、ほかの注釈の括弧 (`registers(u3)`・`REGISTER(t0)` など) と括弧を付けていない `register` を構文の誤り (CF0001) にする
 
 ### 修正
 

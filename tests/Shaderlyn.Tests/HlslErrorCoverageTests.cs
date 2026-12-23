@@ -79,13 +79,18 @@ public sealed class HlslErrorCoverageTests
         { "3082", "HL0357", "half4 g(float2 uv) { uint b = uv.x & 1; return b; }" },
         { "3083", "HL0358", "float e(point line float4 v[1]) { return 0; }" },
         { "3085", "HL0358", "snorm int g;" },
+        { "3091", "HL0360", "float4 _Offset : packoffset(c0);" },
         { "3115", "HL0211", "Texture2D _A : register(t0);\nTexture2D _B : register(t0);\nstatic const float4 u = _A.Load(int3(0,0,0)) + _B.Load(int3(0,0,0));" },
         { "3504", "CF0510", "half4 g() { float arr[2] = {1,2}; return arr[9]; }\n#define COVERAGE_CALL g()" },
         { "3510", "CF0311", "half4 decl(float2 a);\nstatic const float u = decl(float2(0,0)).x;" },
+        { "3515", "HL0359", "cbuffer CoverageBuffer : register(ps, b1) { float4 _Value; };" },
         { "3517", "CF0310", "static const float u = notDefinedAnywhere;" },
+        { "3530", "HL0359", "SamplerState _CoverageSampler : register(c1);" },
+        { "3541", "HL0360", "cbuffer CoverageBuffer { float4 _Value : packoffset(t2); };" },
         { "3679", "HL0358", "globallycoherent float4 g;" },
         { "3684", "HL0357", "half4 g(double d) { return (float)(d % 2); }\n#define COVERAGE_CALL g(1)" },
         { "3706", "HL0357", "half4 g(min16int m) { return m / 2; }\n#define COVERAGE_CALL g(3)" },
+        { "3721", "HL0359", "Texture2D _CoverageTexture : register(t0, space1);" },
     };
 
     /// <summary>1 つの HLSL のコードが、場所によってどの規則に分かれるか。</summary>

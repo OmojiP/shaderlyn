@@ -152,6 +152,28 @@ internal static class HlslRuleDescriptors
             + "nointerpolation と linear のように、一緒に使用できない組もあります。FXC と DXC はコンパイルに失敗します。",
         helpLinkUri: DocumentationLinks.For("HL0358"));
 
+    /// <summary>宣言の型に合わないレジスタの種類か、誤った register の書き方を指定している。</summary>
+    public static DiagnosticDescriptor InvalidRegister { get; } = new(
+        id: "HL0359",
+        title: "register の指定が誤っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "レジスタの種類は宣言の型で決まります。サンプラーは s、テクスチャと読み取り専用のバッファーは t、書き込みのできる資源は u、cbuffer は b を使用します。"
+            + "同じ種類のレジスタを 1 つの宣言に 2 つ指定すること、cbuffer にシェーダーの種類を指定すること、空間の誤った書き方もコンパイルの誤りになります。",
+        helpLinkUri: DocumentationLinks.For("HL0359"));
+
+    /// <summary>誤った packoffset を指定している。</summary>
+    public static DiagnosticDescriptor InvalidPackOffset { get; } = new(
+        id: "HL0360",
+        title: "packoffset の指定が誤っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "packoffset は cbuffer と tbuffer の中の変数にだけ、c のレジスタと 1 つの成分で指定できます。"
+            + "変数がレジスタの 4 成分の境界をまたぐ位置や、配列・行列・構造体をレジスタの途中から置く位置は使用できません。",
+        helpLinkUri: DocumentationLinks.For("HL0360"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。
