@@ -367,6 +367,51 @@ internal static class HlslRuleDescriptors
         description: "テクスチャ・バッファ・サンプラーは、同じ型の変数にだけ代入できます。数値や構造体との間は、明示的な型変換でも変換できません。文字列と関数の名前も同じです。",
         helpLinkUri: DocumentationLinks.For("HL0381"));
 
+    public static DiagnosticDescriptor InvalidArraySize { get; } = new(
+        id: "HL0382",
+        title: "配列の大きさが正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "配列の大きさには、コンパイル時に決まる正の整数を指定します。大きさを省略できるのは、初期化子を書いた変数の、最初の次元だけです。",
+        helpLinkUri: DocumentationLinks.For("HL0382"));
+
+    public static DiagnosticDescriptor InvalidInitializerForm { get; } = new(
+        id: "HL0383",
+        title: "初期化の書き方が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "{ … } は変数の初期化子としてだけ使用できます。構造体と配列のコンストラクターと、float2 v(1, 2); の形の初期化は使用できません。",
+        helpLinkUri: DocumentationLinks.For("HL0383"));
+
+    public static DiagnosticDescriptor InvalidBaseType { get; } = new(
+        id: "HL0384",
+        title: "継承できない型です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "継承できるのは、構造体・クラス・インターフェイスだけです。数値・リソース・enum の型と、自分自身は継承できません。",
+        helpLinkUri: DocumentationLinks.For("HL0384"));
+
+    public static DiagnosticDescriptor InvalidStatementAttribute { get; } = new(
+        id: "HL0385",
+        title: "ループと分岐の属性が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "[loop] と [unroll]、[branch] と [flatten] などは、同じ文に一緒に使用できません。",
+        helpLinkUri: DocumentationLinks.For("HL0385"));
+
+    public static DiagnosticDescriptor InvalidNumericLiteral { get; } = new(
+        id: "HL0386",
+        title: "数値リテラルの書き方が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "接尾辞・進数・桁数のいずれかが、コンパイラの受け付けない書き方です。1f は 1.0f と書いてください。",
+        helpLinkUri: DocumentationLinks.For("HL0386"));
+
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "HL0378",
         title: "呼び出す多重定義を 1 つに決められません",

@@ -374,6 +374,9 @@ public sealed class VariableDeclaratorSyntax(
             ? [.. ArrayRankTokens, .. typeRanks]
             : ArrayRankTokens;
 
+    /// <summary>宣言子の末尾の <c>{ … }</c> の <c>{</c> (<c>float v{1};</c>・<c>S s = (S){1};</c>)。状態の指定 (<c>SamplerState s { Filter = …; };</c>) では <see langword="null"/>。中身は構文木に残らない。</summary>
+    internal ShaderSyntaxToken? BraceInitializerToken { get; init; }
+
     /// <summary>セマンティクスやレジスタ指定。</summary>
     public ImmutableArray<SemanticSyntax> Semantics { get; } = semantics;
 
@@ -799,6 +802,9 @@ public sealed class StructDeclarationSyntax(
     /// <remarks>基底のフィールドとメソッドは、この構造体のメンバーとしても使える。</remarks>
     public string? BaseTypeName => BaseType?.NameToken.Text;
 
+    /// <summary>宣言に書いた順の、すべての継承元 (<c>struct A : Base, IFoo</c>)。<see cref="BaseType"/> を含む。</summary>
+    internal ImmutableArray<TypeSyntax> BaseTypes { get; init; } = baseType is null ? [] : [baseType];
+
     /// <summary>キーワードの前の修飾子。</summary>
     /// <remarks>
     /// <para>
@@ -873,9 +879,9 @@ public sealed class StructDeclarationSyntax(
             yield return ColonToken;
         }
 
-        if (BaseType is not null)
+        foreach (TypeSyntax parent in BaseTypes)
         {
-            yield return BaseType;
+            yield return parent;
         }
 
         yield return OpenBrace;

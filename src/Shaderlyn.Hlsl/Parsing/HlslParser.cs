@@ -83,6 +83,9 @@ internal sealed class HlslParser : ShaderParser
     protected override bool AcceptsArrayReturnSuffix => true;
 
     /// <inheritdoc/>
+    protected override bool AcceptsMultipleBaseTypes => true;
+
+    /// <inheritdoc/>
     protected override bool AcceptsTypedefDeclarators => true;
 
     /// <inheritdoc/>

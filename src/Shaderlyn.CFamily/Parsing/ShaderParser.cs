@@ -232,6 +232,12 @@ internal abstract class ShaderParser
     /// <summary>仮引数の後ろの配列の次元を、戻り値の型の配列として読むか (HLSL の <c>int getA() [2]</c>)。</summary>
     protected virtual bool AcceptsArrayReturnSuffix => false;
 
+    /// <summary>構造体の継承元を、カンマで区切って複数書けるか (<c>struct A : Base, IFoo</c>)。</summary>
+    protected virtual bool AcceptsMultipleBaseTypes => false;
+
+    /// <summary>ここまでに宣言したインターフェイスの名前。</summary>
+    private readonly HashSet<string> _interfaceNames = new(StringComparer.Ordinal);
+
     /// <summary>型の後ろの <c>*</c> をポインターの型として読むか (Slang の <c>float4* p</c>)。</summary>
     protected virtual bool AcceptsPointerTypes => false;
 
@@ -1083,12 +1089,17 @@ internal abstract class ShaderParser
 
         // sampler_state { ... } のようなサンプラ状態の指定。
         // 中身は Cg 時代の記法であり構文木にする価値が無いため、括弧ごと読み飛ばす。
+        ShaderSyntaxToken? brace = null;
+
         if (Current.Kind == ShaderSyntaxKind.OpenBraceToken)
         {
+            // 名前 = 値 の並びは、効果 (effect) の構文の状態の指定である。FXC も DXC も読み飛ばす。
+            bool isStateBlock = Peek(1).Kind == ShaderSyntaxKind.CloseBraceToken || (Peek(1).Kind == ShaderSyntaxKind.IdentifierToken && Peek(2).Kind == ShaderSyntaxKind.EqualsToken);
+            brace = isStateBlock ? null : Current;
             SkipBalancedBraces();
         }
 
-        return new VariableDeclaratorSyntax(name, arrayRanks, semantics, equals, initializer);
+        return new VariableDeclaratorSyntax(name, arrayRanks, semantics, equals, initializer) { BraceInitializerToken = brace };
     }
 
     /// <summary>初期化子を解析する。</summary>
@@ -1322,7 +1333,7 @@ internal abstract class ShaderParser
         // struct の継承 (HLSL 2021 の struct D : B)。基底のメンバーも使えるので、名前を残す。
         // 基底は型引数を持ちうる (struct Derived : Box<T>)。
         ShaderSyntaxToken? colon = null;
-        TypeSyntax? baseType = null;
+        ImmutableArray<TypeSyntax>.Builder baseTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
 
         if (Current.Kind == ShaderSyntaxKind.ColonToken)
         {
@@ -1330,9 +1341,23 @@ internal abstract class ShaderParser
 
             if (Current.Kind == ShaderSyntaxKind.IdentifierToken)
             {
-                baseType = ParseType();
+                baseTypes.Add(ParseType());
+            }
+
+            while (AcceptsMultipleBaseTypes && Current.Kind == ShaderSyntaxKind.CommaToken && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken)
+            {
+                _ = Advance();
+                baseTypes.Add(ParseType());
             }
         }
+
+        if (keyword.Text == "interface" && name is not null)
+        {
+            _interfaceNames.Add(name.Text);
+        }
+
+        // フィールドを持つのは構造体だけなので、インターフェイスより構造体を優先して継承元とする。
+        TypeSyntax? baseType = baseTypes.FirstOrDefault(t => !_interfaceNames.Contains(t.NameToken.Text)) ?? baseTypes.FirstOrDefault();
 
         SkipDeclarationSuffix();
 
@@ -1371,6 +1396,7 @@ internal abstract class ShaderParser
             keyword, name, openBrace, members, closeBrace, declarators.ToImmutable(), semicolon, colon, baseType,
             specialization.ToImmutable())
         {
+            BaseTypes = baseTypes.ToImmutable(),
             Modifiers = modifiers,
             GenericParameterTokens = genericParameters,
         };
