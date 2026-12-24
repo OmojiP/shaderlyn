@@ -123,7 +123,7 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 
 `tools/corpus/fetch.mjs` で取得したコーパスを、Release の CLI でコンパイラと比較した結果です。
 誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
-GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を記録し直し、HLSL は 2026-12-24 に比較した結果です。
+GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を記録し直し、HLSL は 2026-12-25 に比較した結果です。
 
 | 言語 | コンパイラ | コーパス | ファイル | コンパイラの誤り | 誤報告 | 見落とし | 先走り |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -138,9 +138,9 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 654 | 0 |
-| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 573 | 1 | 1,515 | 34 |
+| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 575 | 1 | 1,444 | 40 |
 | HLSL | DXC 1.10.2611 | DirectX-Graphics-Samples (`-T lib_6_6`) | 359 | 31 | 0 | 40 | 0 |
-| HLSL | FXC 10.1 | DXC の試験の FXC の注記を持つもの (`--use-args`) | 85 | 57 | 0 | 1,012 | 1 |
+| HLSL | FXC 10.1 | DXC の試験の FXC の注記を持つもの (`--use-args`) | 85 | 57 | 0 | 965 | 1 |
 
 残っているものの理由:
 
@@ -153,7 +153,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   Falcor のアプリケーションが定義するマクロは渡していないので、slangc もそれによる誤りを報告します。Shaderlyn も同じ条件で比較します
 - Slang の見落としは、まだ分類していません
 - HLSL の DXC の試験の誤報告 1 件は、実行されない分岐の中だけで参照するリソースのレジスタの重複 (HL0211) です (docs/guide/environments/hlsl.md の「DXC と違う所」)
-- HLSL の先走りは、値を返さない経路 (CF0501) を関数の名前の行に報告すること (DXC は閉じ括弧の行) と、意味の誤りがあるファイルで DXC がエントリポイントの不足 (CF0301) を報告しないことなどによる差です
+- HLSL の先走りは、値を返さない経路 (CF0501) を関数の名前の行に報告すること (DXC は閉じ括弧の行) と、意味の誤りがあるファイルで DXC がエントリポイントの不足 (CF0301) を報告しないこと、展開できないループ (HL0388) を DXC がループの属性でなく展開に失敗した命令の行に報告することなどによる差です
 - HLSL の見落としは、分類と検査の追加を進めています
 - FXC でエントリポイントを指定せずに記録した試験は、Shaderlyn にも、末尾に同じ空のエントリポイントを加えたファイルを解析させます
 - DirectX-Graphics-Samples は、エントリポイントとターゲットがファイルごとに異なるので、すべてをライブラリ (`SHADERLYN_HLSL_ARGS="-T lib_6_6"`) として記録しました

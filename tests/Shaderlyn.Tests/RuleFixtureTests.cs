@@ -49,6 +49,9 @@ public sealed class RuleFixtureTests
         // Hlsl2021TemplateTests で、汎用の HLSL 環境の .hlsl として確かめている。
         ["HL0345"] = "HLSL 2021 の template の呼び出しなので、Unity の .shader では起こせない",
 
+        // Unity はターゲットをコンパイル単位に指定しない。ShaderModelTests で、汎用の HLSL として確かめている。
+        ["HL0394"] = "ターゲットを指定した場合だけの規則なので、Unity の .shader では起こせない",
+
         // Unity にはメッシュシェーダーを指定する #pragma が存在しない。SystemValueSemanticTests で、Slang と汎用の HLSL として確かめている。
         ["CF0303"] = "メッシュシェーダーの規則なので、Unity の .shader では起こせない",
 

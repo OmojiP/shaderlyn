@@ -187,6 +187,7 @@ public static class BuiltInAnalyzers
         new UnwrittenOutputAnalyzer(),
         new UninitializedOperandAnalyzer(),
         new PrototypeMismatchAnalyzer(),
+        new ShaderModelAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
         new PayloadAccessQualifierAnalyzer(),
         new CastShapeAnalyzer(),

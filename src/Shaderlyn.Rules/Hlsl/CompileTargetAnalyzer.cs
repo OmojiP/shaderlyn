@@ -91,10 +91,14 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         EnumDeclarationSyntax enumeration => new Construct(enumeration.NameToken ?? enumeration.Keyword, "enum", static d => d.Features.Enums),
         // HLSL 2017 以前では、固定幅の型の名前を typedef で定義できる。
         TypeSyntax type when program.Tree.Root.TypeAliases.ContainsKey(type.NameToken.Text) => null,
-        TypeSyntax type => DescribeType(type, program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty),
+        TypeSyntax type => DescribeType(type, program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty) ?? DescribeDxcType(type, program),
+        InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "noise" } target }
+            => new Construct(target.Identifier, "組み込み関数 noise", static d => d.Compiler != HlslCompiler.Dxc) { CheckWithoutTargets = true },
         VariableDeclarationSyntax variable => DescribeInterfaceVariable(variable, program),
         InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var name } target } when LegacyTextureIntrinsics.Contains(name)
             => new Construct(target.Identifier, $"DX9 の組み込み関数 {name}", static d => d.AcceptsLegacySamplerSyntax) { CheckWithoutTargets = true },
+        InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var name } target } when DxcIntrinsics.Contains(name) || name.StartsWith("__builtin_LinAlg_", StringComparison.Ordinal)
+            => new Construct(target.Identifier, $"組み込み関数 {name}", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
         ParameterSyntax parameter => DescribeUniformParameter(parameter, program),
         IncompleteDeclarationSyntax { Tokens: [{ Text: "struct" or "class" or "interface" } keyword, { Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.SemicolonToken }] }
             => new Construct(keyword, $"{keyword.Text} の前方宣言", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
@@ -117,6 +121,25 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
 
         static bool IsJoined(ShaderSyntaxToken? token) => token?.Kind == ShaderSyntaxKind.GreaterThanGreaterThanToken;
     }
+
+    /// <summary>FXC が宣言しない組み込み関数。FXC は、呼び出さない関数の中でも誤りにする (X3004)。</summary>
+    private static readonly FrozenSet<string> DxcIntrinsics = new[]
+    {
+        "AcceptHitAndEndSearch", "AllocateRayQuery", "Barrier", "CallShader", "ClusterID", "CreateResourceFromHeap", "DebugBreak", "DispatchMesh",
+        "DispatchRaysDimensions", "DispatchRaysIndex", "GeometryIndex", "GetAttributeAtVertex", "GetGroupWaveCount", "GetGroupWaveIndex",
+        "GetRemainingRecursionLevels", "HitKind", "IgnoreHit", "InstanceID", "InstanceIndex", "InterlockedCompareExchangeFloatBitwise",
+        "InterlockedCompareStoreFloatBitwise", "IsDebuggingEnabled", "IsHelperLane", "MaybeReorderThread", "ObjectRayDirection", "ObjectRayOrigin",
+        "ObjectToWorld", "ObjectToWorld3x4", "ObjectToWorld4x3", "PrimitiveIndex", "QuadAll", "QuadAny", "QuadReadAcrossDiagonal", "QuadReadAcrossX",
+        "QuadReadAcrossY", "QuadReadLaneAt", "RayFlags", "RayTCurrent", "RayTMin", "ReportHit", "SetMeshOutputCounts", "TraceRay",
+        "TriangleObjectPositions", "WaveActiveAllEqual", "WaveActiveAllTrue", "WaveActiveAnyTrue", "WaveActiveBallot", "WaveActiveBitAnd",
+        "WaveActiveBitOr", "WaveActiveBitXor", "WaveActiveCountBits", "WaveActiveMax", "WaveActiveMin", "WaveActiveProduct", "WaveActiveSum",
+        "WaveGetLaneCount", "WaveGetLaneIndex", "WaveIsFirstLane", "WaveMatch", "WaveMultiPrefixBitAnd", "WaveMultiPrefixBitOr",
+        "WaveMultiPrefixBitXor", "WaveMultiPrefixCountBits", "WaveMultiPrefixProduct", "WaveMultiPrefixSum", "WavePrefixCountBits",
+        "WavePrefixProduct", "WavePrefixSum", "WaveReadLaneAt", "WaveReadLaneFirst", "WorldRayDirection", "WorldRayOrigin", "WorldToObject",
+        "WorldToObject3x4", "WorldToObject4x3", "and", "asfloat16", "asint16", "asuint16", "dot2add", "dot4add_i8packed", "dot4add_u8packed",
+        "isnormal", "or", "pack_clamp_s8", "pack_clamp_u8", "pack_s8", "pack_u8", "select", "unpack_s8s16", "unpack_s8s32", "unpack_u8u16",
+        "unpack_u8u32",
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>DX9 の書き方のテクスチャの組み込み関数。単体の DXC は知らない (<c>Unsupported intrinsic</c>)。</summary>
     private static readonly FrozenSet<string> LegacyTextureIntrinsics = new[]
@@ -223,6 +246,31 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             _ => null,
         };
     }
+
+    /// <summary>FXC が宣言しない型を見分ける。</summary>
+    private static Construct? DescribeDxcType(TypeSyntax type, AnalyzedProgram program)
+    {
+        string name = type.QualifiedName;
+
+        if (program.Structs.Any(s => s.Name == name))
+        {
+            return null;
+        }
+
+        // ConstantBuffer<T> と TextureBuffer<T> は、FXC のシェーダーモデル 5.1 で使用できる。
+        bool isBufferView = name is "ConstantBuffer" or "TextureBuffer" && !type.TemplateArguments.IsDefaultOrEmpty && program.Unit.Target is { Major: < 6 } target && (target.Major < 5 || target.Minor < 1);
+
+        return isBufferView || DxcTypes.Contains(name)
+            ? new Construct(type.NameToken, isBufferView ? $"型 {name} (FXC ではシェーダーモデル 5.1 が必要)" : $"型 {name}", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true }
+            : null;
+    }
+
+    private static readonly FrozenSet<string> DxcTypes = new[]
+    {
+        "FeedbackTexture2D", "FeedbackTexture2DArray", "dx::HitObject",
+        "DispatchNodeInputRecord", "RWDispatchNodeInputRecord", "GroupNodeInputRecords", "RWGroupNodeInputRecords", "ThreadNodeInputRecord", "RWThreadNodeInputRecord",
+        "NodeOutput", "NodeOutputArray", "ThreadNodeOutputRecords", "GroupNodeOutputRecords",
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>ベクトルと行列の形 (<c>3</c> / <c>4x4</c>) を外す。</summary>
     /// <param name="name">型名。</param>

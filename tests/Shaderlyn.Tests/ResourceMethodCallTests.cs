@@ -83,8 +83,15 @@ public sealed class ResourceMethodCallTests
     [InlineData("r = S.Sample(t2, uv);", true, true)]
     [InlineData("r = uv.Length();", true, true)]
     [InlineData("r = rt.SampleLevel(S, uv, 0);", true, true)]
-    [InlineData("r = t2.SampleCmpLevel(C, uv, 0, 0);", false, true)]
     public void 存在しないメソッドを報告する(string statement, bool dxc, bool fxc) => Check(statement, dxc, fxc, "CF0312");
+
+    [Fact]
+    public void 追加された時期の新しいメソッドは_DXC_ではシェーダーモデルを報告する()
+    {
+        const string call = "r = t2.SampleCmpLevel(C, uv, 0, 0);";
+        Assert.Equal(["HL0394"], Analyze(call, fxc: false).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id));
+        Assert.Equal(["CF0312"], Analyze(call, fxc: true).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id));
+    }
 
     [Theory]
     [InlineData("const uint x = 0; t2.GetDimensions(x, n);")]

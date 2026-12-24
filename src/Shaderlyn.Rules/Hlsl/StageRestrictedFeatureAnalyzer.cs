@@ -100,13 +100,61 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                         }
                         else
                         {
-                            ReportHlsl(context, entry, stage, node, feature, compilers, reported);
+                            // FXC は、入力に依存しない値の微分を 0 に置き換える。
+                            ImmutableArray<SystemValueCompiler> rejecting = feature.Kind == Feature.Derivative && compilers.Contains(SystemValueCompiler.Fxc)
+                                    && !((InvocationExpressionSyntax)node).ArgumentExpressions.Any(a => VariesWithInput(a, function, compilation, program))
+                                ? compilers.Remove(SystemValueCompiler.Fxc)
+                                : compilers;
+
+                            ReportHlsl(context, entry, stage, node, feature, rejecting, reported);
                         }
                     }
                 }
             }
         }
     }
+
+    /// <summary>式の値が、エントリポイントの入力によって変わる可能性があるか。</summary>
+    internal static bool VariesWithInput(ExpressionSyntax value, FunctionDeclarationSyntax function, ShaderCompilation compilation, AnalyzedProgram program)
+        => VariesWithInput(value, function, compilation, program, new HashSet<SyntaxNode>(ReferenceEqualityComparer.Instance));
+
+    private static bool VariesWithInput(ExpressionSyntax value, FunctionDeclarationSyntax function, ShaderCompilation compilation, AnalyzedProgram program, HashSet<SyntaxNode> visited)
+        => value.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(identifier =>
+        {
+            if (compilation.GetExpressionTypeBinder(program).ResolveName(identifier) is not { Candidates: { IsDefaultOrEmpty: false } candidates })
+            {
+                return false;
+            }
+
+            if (candidates is not [{ Declarator: VariableDeclaratorSyntax variable }]
+                || variable.Ancestors().OfType<VariableDeclarationSyntax>().FirstOrDefault() is not { } declaration
+                || declaration.HasModifier("groupshared"))
+            {
+                return true;
+            }
+
+            bool isLocal = variable.Ancestors().Contains(function);
+
+            if ((!isLocal && !declaration.HasModifier("static")) || !visited.Add(variable))
+            {
+                return false;
+            }
+
+            // 初期値のほかに書き込みが存在する変数は、入力によって変わるものとする。
+            return MayWrite(isLocal ? function : program.Tree.Root, variable.Name, compilation, program)
+                   || variable.DescendantNodesAndSelf().OfType<ExpressionSyntax>().Any(e => VariesWithInput(e, function, compilation, program, visited));
+        });
+
+    private static bool MayWrite(ShaderSyntaxNode root, string name, ShaderCompilation compilation, AnalyzedProgram program)
+        => root.DescendantNodesAndSelf().Any(n => n switch
+        {
+            AssignmentExpressionSyntax assignment => HlslWrite.RootOf(assignment.Left)?.Name == name,
+            PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } prefix => HlslWrite.RootOf(prefix.Operand)?.Name == name,
+            PostfixUnaryExpressionSyntax postfix => HlslWrite.RootOf(postfix.Operand)?.Name == name,
+            InvocationExpressionSyntax call => (call.TargetName is not { } called || !Derivatives.Contains(called) || !compilation.GetFunctionDeclarations(called, program).IsEmpty)
+                                               && call.ArgumentExpressions.Any(a => HlslWrite.RootOf(a)?.Name == name),
+            _ => false,
+        });
 
     /// <summary>コンパイラが、条件の定数の値か前の <c>return</c> によって取り除く可能性のあるコードか。</summary>
     internal static bool MayBeRemoved(ShaderSyntaxNode node, BlockStatementSyntax body, HlslConstantEvaluator constants)
@@ -122,7 +170,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             };
 
             if ((condition is not null && constants.Evaluate(condition) is not null)
-                || (parent is BlockStatementSyntax block && block.Statements.TakeWhile(s => !ReferenceEquals(s, child)).Any(s => s is JumpStatementSyntax or ReturnStatementSyntax)))
+                || (parent is BlockStatementSyntax block && block.Statements.TakeWhile(s => !ReferenceEquals(s, child)).Any(s => s is JumpStatementSyntax or ReturnStatementSyntax
+                        || (s is IfStatementSyntax exit && constants.Evaluate(exit.Condition) is not null && exit.DescendantNodesAndSelf().Any(n => n is JumpStatementSyntax or ReturnStatementSyntax)))))
             {
                 return true;
             }
@@ -140,7 +189,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     /// FXC は定数の実引数により到達しない分岐を、ステージの制約に違反する命令の生成前に削除する。
     /// <c>if</c> と三項演算子で、条件が書き換えられていない仮引数またはその否定であり、すべての呼び出しで定数または定数の既定値を使用する場合に判定する。
     /// </remarks>
-    private static bool IsInBranchNotTaken(
+    internal static bool IsInBranchNotTaken(
         ShaderSyntaxNode node,
         FunctionDeclarationSyntax function,
         Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites,
@@ -308,7 +357,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     /// 外すのは呼び出しだけなので、繰り返すたびに外す呼び出しは増えるだけで、必ず終わる。
     /// </para>
     /// </remarks>
-    private static (List<FunctionDeclarationSyntax> Reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CallSites) ReachThroughTakenBranches(
+    internal static (List<FunctionDeclarationSyntax> Reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CallSites) ReachThroughTakenBranches(
         ShaderCompilation compilation,
         AnalyzedProgram program,
         FunctionDeclarationSyntax entry,
@@ -414,7 +463,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         /// <summary><c>RasterizerOrdered</c> で始まるリソースへの書き込み。</summary>
         RasterizerOrdered,
 
-        /// <summary><c>EvaluateAttribute</c> で始まる、入力の補間。</summary>
+        /// <summary><c>EvaluateAttribute</c> で始まる入力の補間と、レンダーターゲットのサンプルの情報。</summary>
         AttributeEvaluation,
     }
 
@@ -432,7 +481,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     return (Feature.Discard, "clip");
                 }
 
-                if (!slang && AttributeAtVertexAnalyzer.Evaluations.Contains(name) && !AttributeAtVertexAnalyzer.IsUnused(call))
+                if (!slang && (AttributeAtVertexAnalyzer.Evaluations.Contains(name) || name is "GetRenderTargetSampleCount" or "GetRenderTargetSamplePosition") && !AttributeAtVertexAnalyzer.IsUnused(call))
                 {
                     return (Feature.AttributeEvaluation, name);
                 }
@@ -543,7 +592,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     };
 
     /// <summary>ステージの分かるエントリポイントと、ステージの名前 (<c>[shader("…")]</c> に書く名前。ピクセルシェーダーは pixel)。</summary>
-    private static IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> Entries(AnalyzedProgram program, ImmutableArray<FunctionDeclarationSyntax> functions)
+    internal static IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> Entries(AnalyzedProgram program, ImmutableArray<FunctionDeclarationSyntax> functions)
     {
         HashSet<FunctionDeclarationSyntax> seen = new(ReferenceEqualityComparer.Instance);
 

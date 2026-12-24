@@ -892,4 +892,15 @@ internal static class HlslRuleDescriptors
             + "enum class の値は数へ暗黙に変換されず、== / != (同じ enum どうし) のほかに演算子を使用できません。"
             + "ふつうの enum の値は数として使用できますが、++ / -- は使用できません。",
         helpLinkUri: DocumentationLinks.For("HL0347"));
+
+    /// <summary>HL0394: コンパイルするシェーダーモデルより新しい機能の使用。</summary>
+    public static DiagnosticDescriptor NewerShaderModel { get; } = new(
+        id: "HL0394",
+        title: "シェーダーモデルが対応していない機能です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "組み込みの関数・メソッド・型には、使用できるシェーダーモデルの下限があります。"
+            + "ターゲットのシェーダーモデルを上げるか、その機能を使用しない処理に書き換えてください。",
+        helpLinkUri: DocumentationLinks.For("HL0394"));
 }

@@ -265,13 +265,20 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                     ? [.. compilers.Where(c => IsPerPrimitive(c, semantic.Name))]
                     : [.. compilers.Where(c => SystemValueSemantics.IsAllowed(c, stage, shape, semantic.Name) == false)];
 
-                if (rejecting.Length == 0)
+                string? newer = rejecting.Length == 0 ? DescribeNewerModel(semantic.Name) : null;
+
+                if (rejecting.Length == 0 && newer is null)
                 {
                     CheckType(semantic.Name, name, shape, type);
                     continue;
                 }
 
-                string message = Describe(semantic.Name, shape, rejecting);
+                if (newer is not null)
+                {
+                    rejecting = [SystemValueCompiler.Dxc];
+                }
+
+                string message = newer ?? Describe(semantic.Name, shape, rejecting);
                 Location location = name.GetLocation();
 
                 if (reported.Add((location.FilePath, location.Span.Start, message)))
@@ -283,6 +290,25 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                         string.Join("・", rejecting.Select(NameOf))));
                 }
             }
+        }
+
+        /// <summary>DXC のターゲットのシェーダーモデルが、セマンティクスに対応していない場合の説明。</summary>
+        private string? DescribeNewerModel(string semantic)
+        {
+            if (program.Unit.Target is not { Major: 6, IsOfflineLibrary: false } target || !compilers.Contains(SystemValueCompiler.Dxc))
+            {
+                return null;
+            }
+
+            int minor = semantic.ToUpperInvariant() switch
+            {
+                "SV_BARYCENTRICS" or "SV_VIEWID" => 1,
+                "SV_SHADINGRATE" => 4,
+                "SV_STARTVERTEXLOCATION" or "SV_STARTINSTANCELOCATION" => 8,
+                _ => 0,
+            };
+
+            return target.Minor < minor ? $"'{semantic}' は、シェーダーモデル 6.{minor} 以降で使用できます (6.{target.Minor} でコンパイルします)" : null;
         }
 
         /// <summary>セマンティクスを、受け取れない型の値に付けていないかを検査する (<c>uint2 id : SV_VertexID</c>・<c>float v : SV_ViewID</c>)。</summary>
