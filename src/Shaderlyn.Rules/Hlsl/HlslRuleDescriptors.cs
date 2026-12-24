@@ -358,6 +358,15 @@ internal static class HlslRuleDescriptors
         description: "定数バッファの大きさは 65536 バイト以下にする必要があります。大きな配列は StructuredBuffer か ByteAddressBuffer に移してください。",
         helpLinkUri: DocumentationLinks.For("HL0380"));
 
+    public static DiagnosticDescriptor ObjectNotConvertible { get; } = new(
+        id: "HL0381",
+        title: "リソース・文字列・関数の名前を、ほかの型に変換できません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "テクスチャ・バッファ・サンプラーは、同じ型の変数にだけ代入できます。数値や構造体との間は、明示的な型変換でも変換できません。文字列と関数の名前も同じです。",
+        helpLinkUri: DocumentationLinks.For("HL0381"));
+
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "HL0378",
         title: "呼び出す多重定義を 1 つに決められません",

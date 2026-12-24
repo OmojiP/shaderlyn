@@ -1,0 +1,401 @@
+using System.Collections.Immutable;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
+
+namespace Shaderlyn.Rules;
+
+/// <summary>テクスチャ・バッファ・サンプラー・文字列・関数の名前を、変換できない型として使用しているコードを報告する (HL0381)。</summary>
+/// <remarks>規則は、DXC 1.10 と FXC 10.1 で、変換元と変換先の組をコンパイルした結果に基づく。演算子での使用は HL0357 が報告する。</remarks>
+internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
+{
+    private const int MaxDepth = 8;
+
+    /// <summary>値の種類。</summary>
+    private enum Kind
+    {
+        /// <summary>数値。</summary>
+        Numeric,
+
+        /// <summary>構造体。</summary>
+        Struct,
+
+        /// <summary>テクスチャ・バッファ・サンプラー。</summary>
+        Object,
+
+        /// <summary>文字列。</summary>
+        String,
+
+        /// <summary>関数の名前。</summary>
+        Function,
+    }
+
+    /// <summary>値か、値を受け取る側の型。</summary>
+    /// <param name="Kind">種類。</param>
+    /// <param name="Name">型の名前。</param>
+    /// <param name="Element">リソースの要素の型。書いていない場合は既定の型。特定できない場合は <see langword="null"/>。</param>
+    private readonly record struct ValueType(Kind Kind, string Name, string? Element = null)
+    {
+        /// <summary><c>unorm</c>・<c>snorm</c> を除いた要素の型。</summary>
+        public string? PlainElement => Element?.Split(' ')[^1];
+
+        public string Display => Kind switch
+        {
+            Kind.String => "文字列",
+            Kind.Function => $"関数 '{Name}'",
+            _ => Element is null ? Name : $"{Name}<{Element}>",
+        };
+    }
+
+    /// <inheritdoc/>
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.ObjectNotConvertible];
+
+    /// <inheritdoc/>
+    protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
+    {
+        ReportedLocations reported = new(compilation);
+        Dictionary<AnalyzedProgram, Checker> checkers = [];
+
+        foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
+        {
+            if (program.Tree.Language is not HlslLanguageOptions language || !compilation.IsReportable(node))
+            {
+                continue;
+            }
+
+            if (!checkers.TryGetValue(program, out Checker? checker))
+            {
+                checkers.Add(program, checker = new Checker(compilation, program, HlslCompilerSets.Of(language), reported));
+            }
+
+            checker.Check(node);
+        }
+
+        foreach (Diagnostic diagnostic in reported.BuildConditional())
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    private sealed class Checker(ShaderCompilation compilation, AnalyzedProgram program, HlslCompilerSet compilers, ReportedLocations reported)
+    {
+        private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
+
+        public void Check(ShaderSyntaxNode node)
+        {
+            switch (node)
+            {
+                case VariableDeclarationSyntax declaration:
+                    foreach (VariableDeclaratorSyntax variable in declaration.Variables.Where(v => !v.IsArray))
+                    {
+                        if (variable.Initializer is { } initializer and not InitializerListExpressionSyntax)
+                        {
+                            CheckConversion(TypeOf(declaration.Type), initializer, isCast: false);
+                        }
+                    }
+
+                    break;
+
+                case AssignmentExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.EqualsToken } assignment:
+                    CheckConversion(TypeOf(assignment.Left), assignment.Right, isCast: false);
+                    break;
+
+                case ReturnStatementSyntax { Expression: { } value } statement when statement.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+                                                                                    && function.ReturnType.ArrayRanks.IsDefaultOrEmpty:
+                    CheckConversion(TypeOf(function.ReturnType), value, isCast: false);
+                    break;
+
+                case CastExpressionSyntax cast when cast.Type.ArrayRanks.IsDefaultOrEmpty:
+                    CheckConversion(TypeOf(cast.Type), cast.Operand, isCast: true);
+                    break;
+
+                case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call when compilation.TypeSystem.TryDescribeNumeric(name, out _):
+                    foreach (ExpressionSyntax argument in call.ArgumentExpressions)
+                    {
+                        if (TypeOf(argument) is { Kind: not (Kind.Numeric or Kind.Struct) })
+                        {
+                            CheckConversion(new ValueType(Kind.Numeric, name), argument, isCast: false);
+                        }
+                    }
+
+                    break;
+
+                case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call:
+                    CheckArguments(call, name);
+                    break;
+            }
+        }
+
+        /// <summary>どの多重定義の仮引数にも変換できない実引数を報告する。</summary>
+        private void CheckArguments(InvocationExpressionSyntax call, string name)
+        {
+            if (compilation.MayLackOverloadsOf(name, call) || _binder.CallsNonGlobalFunction(call, name) || compilation.TypeSystem.IsKnownFunction(name, program.Tree))
+            {
+                return;
+            }
+
+            ImmutableArray<ExpressionSyntax> arguments = [.. call.ArgumentExpressions];
+            FunctionDeclarationSyntax[] functions = [.. compilation.GetFunctionDeclarations(name, program).Where(f => f.ParameterList.Count() >= arguments.Length)];
+
+            if (arguments.IsEmpty || functions.Length == 0 || functions.Any(f => f.Parent is TemplateDeclarationSyntax))
+            {
+                return;
+            }
+
+            (ExpressionSyntax Argument, ValueType Value, ValueType Target, HlslCompilerSet Rejecting)[] mismatches = [.. functions.Select(Mismatch).OfType<(ExpressionSyntax, ValueType, ValueType, HlslCompilerSet)>()];
+
+            if (mismatches.Length == functions.Length)
+            {
+                (ExpressionSyntax argument, ValueType value, ValueType target, _) = mismatches[0];
+                Report(argument, value, target, mismatches.Aggregate(HlslCompilerSet.Both, (all, m) => all & m.Rejecting));
+            }
+
+            (ExpressionSyntax, ValueType, ValueType, HlslCompilerSet)? Mismatch(FunctionDeclarationSyntax function)
+            {
+                ParameterSyntax[] parameters = [.. function.ParameterList];
+
+                for (int i = 0; i < arguments.Length; i++)
+                {
+                    if (!parameters[i].IsArray
+                        && TypeOf(parameters[i].Type) is { } target
+                        && TypeOf(arguments[i]) is { } value
+                        && Rejecting(target, value, isCast: false) is var rejecting and not HlslCompilerSet.None)
+                    {
+                        return (arguments[i], value, target, rejecting);
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        private void CheckConversion(ValueType? target, ExpressionSyntax value, bool isCast)
+        {
+            if (target is { } to && TypeOf(value) is { } from)
+            {
+                Report(value, from, to, Rejecting(to, from, isCast));
+            }
+        }
+
+        private void Report(ExpressionSyntax value, ValueType from, ValueType to, HlslCompilerSet rejecting)
+        {
+            if ((rejecting & compilers) == HlslCompilerSet.None || value.GetLocation() is not { } location)
+            {
+                return;
+            }
+
+            string advice = from.Kind switch
+            {
+                Kind.Function => "関数を呼び出す場合は、() を付けてください。",
+                Kind.Object when to.Kind != Kind.Object && !from.Name.StartsWith("Sampler", StringComparison.Ordinal) => "Sample・Load などのメソッドで値を読み取ってください。",
+                _ => string.Empty,
+            };
+            string text = $"{from.Display} は {to.Display} に変換できません。{advice}{rejecting.Suffix(compilers)}";
+            reported.AddConditional(program, value, SymbolCondition.Always, HlslRuleDescriptors.ObjectNotConvertible, location, text, when => [ConditionalReports.Describe(when) + text]);
+        }
+
+        /// <summary>変換を誤りにするコンパイラ。リソース・文字列・関数のどれも関わらない変換は、ほかの規則が検査する。</summary>
+        private HlslCompilerSet Rejecting(ValueType target, ValueType value, bool isCast)
+        {
+            if (value.Kind is Kind.String or Kind.Function)
+            {
+                return HlslCompilerSet.Both;
+            }
+
+            if (value.Kind == Kind.Object && target.Kind == Kind.Object)
+            {
+                return value.Name != target.Name ? HlslCompilerSet.Both
+                    : value.Element is null || target.Element is null || value.Element == target.Element ? HlslCompilerSet.None
+                    : value.PlainElement == target.PlainElement ? HlslCompilerSet.Fxc
+                    : HlslCompilerSet.Both;
+            }
+
+            if (value.Kind == Kind.Object || target.Kind == Kind.Object)
+            {
+                ValueType other = value.Kind == Kind.Object ? target : value;
+
+                // 型変換では、リソース 1 つだけを持つ構造体とリソースの間を変換できる。
+                return isCast && other.Kind == Kind.Struct && HoldsObject(other.Name, 0) is not false ? HlslCompilerSet.None : HlslCompilerSet.Both;
+            }
+
+            // リソースを持つ構造体と、リソースを持たない値の間の型変換。
+            return isCast
+                   && ((target.Kind == Kind.Struct && HoldsObject(target.Name, 0) is true && (value.Kind == Kind.Numeric || HoldsObject(value.Name, 0) is false))
+                       || (value.Kind == Kind.Struct && target.Kind == Kind.Numeric && HoldsObject(value.Name, 0) is true && !StartsWithNumeric(value.Name)))
+                ? HlslCompilerSet.Both
+                : HlslCompilerSet.None;
+        }
+
+        /// <summary>構造体の最初のフィールドが、リソースでないか。FXC と DXC は、変換に必要な数だけ前から取り出す。</summary>
+        private bool StartsWithNumeric(string name)
+            => program.Structs.FirstOrDefault(s => s.Name == name)?.Fields.FirstOrDefault(f => !f.HasModifier("static")) is not { } first || !ResourceElementTypeAnalyzer.IsResource(first.Type.Name);
+
+        /// <summary>構造体が、リソースのフィールドを持つか。特定できない型のフィールドがある場合は <see langword="null"/>。</summary>
+        private bool? HoldsObject(string name, int depth)
+        {
+            if (depth > MaxDepth || program.Structs.Where(s => s.Name == name).ToArray() is not [{ } structure])
+            {
+                return null;
+            }
+
+            bool? held = structure.BaseTypeName is { } parent ? HoldsObject(parent, depth + 1) : false;
+
+            foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
+            {
+                if (ResourceElementTypeAnalyzer.IsResource(field.Type.Name))
+                {
+                    return true;
+                }
+
+                if (!compilation.TypeSystem.TryDescribeNumeric(field.Type.Name, out _))
+                {
+                    bool? nested = HoldsObject(field.Type.Name, depth + 1);
+
+                    if (nested is true)
+                    {
+                        return true;
+                    }
+
+                    held = nested is null ? null : held;
+                }
+            }
+
+            return held;
+        }
+
+        /// <summary>宣言に書いた型。リソース・数値・構造体のどれでもない場合は <see langword="null"/>。</summary>
+        private ValueType? TypeOf(TypeSyntax type)
+        {
+            string name = type.Name;
+
+            if (program.Structs.Any(s => s.Name == name) || _binder.IsStructType(name))
+            {
+                return _binder.IsTemplateStruct(name) ? null : new ValueType(Kind.Struct, name);
+            }
+
+            // sampler は SamplerState の別名である。
+            return name == "sampler" ? new ValueType(Kind.Object, "SamplerState")
+                : ResourceElementTypeAnalyzer.IsResource(name) ? new ValueType(Kind.Object, name, ElementOf(type))
+                : compilation.TypeSystem.TryDescribeNumeric(name, out _) ? new ValueType(Kind.Numeric, name)
+                : null;
+        }
+
+        /// <summary>比較できる要素の型 (<c>float4</c>、<c>unorm float4</c>、構造体の名前)。</summary>
+        private string? ElementOf(TypeSyntax type)
+        {
+            // typedef の名前からは、要素の型を取得できない。
+            if (type.AliasOf is not null || type.NameToken.Text != type.Name)
+            {
+                return null;
+            }
+
+            ImmutableArray<ShaderSyntaxToken> tokens = type.TemplateArguments;
+
+            if (tokens.IsDefaultOrEmpty)
+            {
+                return type.Name.StartsWith("Texture", StringComparison.Ordinal) || type.Name == "Buffer" ? "float4" : null;
+            }
+
+            ShaderSyntaxToken last = tokens[^1];
+            bool simple = tokens.Length == 1 || (tokens.Length == 2 && tokens[0].Text is "unorm" or "snorm");
+
+            if (!simple)
+            {
+                return null;
+            }
+
+            bool known = compilation.TypeSystem.TryDescribeNumeric(last.Text, out ShaderNumericShape shape)
+                ? shape.BaseName is "float" or "int" or "uint" or "bool" or "half" or "min16float" && last.Text.StartsWith(shape.BaseName, StringComparison.Ordinal)
+                : program.Structs.Count(s => s.Name == last.Text) == 1;
+            return known ? string.Join(' ', tokens.Select(t => t.Text)) : null;
+        }
+
+        /// <summary>式の値の型。配列か、特定できない場合は <see langword="null"/>。</summary>
+        private ValueType? TypeOf(ExpressionSyntax expression)
+        {
+            switch (expression)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    return TypeOf(parenthesized.Expression);
+
+                case BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.CommaToken } comma:
+                    return TypeOf(comma.Right);
+
+                case LiteralExpressionSyntax literal when literal.DescendantTokens().All(t => t.Kind == ShaderSyntaxKind.StringLiteralToken):
+                    return new ValueType(Kind.String, "string");
+
+                case IdentifierExpressionSyntax identifier when _binder.ResolveName(identifier).Candidates is { IsDefaultOrEmpty: true }
+                                                                && compilation.GetFunctionDeclarations(identifier.Name, program) is { IsDefaultOrEmpty: false }:
+                    return new ValueType(Kind.Function, identifier.Name);
+
+                case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call
+                    when !_binder.CallsNonGlobalFunction(call, name) && !compilation.TypeSystem.IsKnownFunction(name, program.Tree)
+                         && compilation.GetFunctionDeclarations(name, program) is { IsDefaultOrEmpty: false } functions
+                         && ResourceElementTypeAnalyzer.IsResource(functions[0].ReturnType.Name):
+                    ValueType?[] returned = [.. functions.Select(f => f.ReturnType.ArrayRanks.IsDefaultOrEmpty && f.Parent is not TemplateDeclarationSyntax ? TypeOf(f.ReturnType) : null).Distinct()];
+                    return returned is [{ } only] ? only : null;
+            }
+
+            if (DeclarationOf(expression) is { } declaration)
+            {
+                return declaration.Dimensions == 0 ? TypeOf(declaration.Type) : null;
+            }
+
+            return _binder.GetEvaluatorFor(expression).Evaluate(expression) is not { } evaluated ? null
+                : compilation.TypeSystem.TryDescribeNumeric(evaluated, out _) ? new ValueType(Kind.Numeric, evaluated)
+                : _binder.IsStructType(evaluated) && !_binder.IsTemplateStruct(evaluated) ? new ValueType(Kind.Struct, evaluated)
+                : null;
+        }
+
+        /// <summary>変数・フィールド・配列の要素を宣言した型と、残っている配列の次元の数。</summary>
+        private (TypeSyntax Type, int Dimensions)? DeclarationOf(ExpressionSyntax expression)
+        {
+            switch (expression)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    return DeclarationOf(parenthesized.Expression);
+
+                case IdentifierExpressionSyntax identifier:
+                    return _binder.ResolveName(identifier).Candidates is [{ Declarator: { } declarator }] ? Declared(declarator) : null;
+
+                case ElementAccessExpressionSyntax element when DeclarationOf(element.Target) is { Dimensions: > 0 } array:
+                    return (array.Type, array.Dimensions - 1);
+
+                case MemberAccessExpressionSyntax member when DeclarationOf(member.Target) is { Dimensions: 0 } owner
+                                                              && _binder.IsStructType(owner.Type.Name) && !_binder.IsTemplateStruct(owner.Type.Name)
+                                                              && _binder.TryGetStructField(owner.Type.Name, member.Name, out VariableDeclaratorSyntax? field, out _):
+                    return Declared(field);
+
+                default:
+                    return null;
+            }
+
+            static (TypeSyntax, int)? Declared(SyntaxNode declarator) => declarator switch
+            {
+                VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable => (declaration.Type, Ranks(variable.AllArrayRanks)),
+                ParameterSyntax parameter => (parameter.Type, Ranks(parameter.AllArrayRanks)),
+                _ => null,
+            };
+
+            static int Ranks(ImmutableArray<ShaderSyntaxToken> tokens)
+            {
+                int depth = 0;
+                int count = 0;
+
+                foreach (ShaderSyntaxToken token in tokens.IsDefaultOrEmpty ? [] : tokens)
+                {
+                    count += token.Kind == ShaderSyntaxKind.OpenBracketToken && depth == 0 ? 1 : 0;
+                    depth += token.Kind == ShaderSyntaxKind.OpenBracketToken ? 1 : token.Kind == ShaderSyntaxKind.CloseBracketToken ? -1 : 0;
+                }
+
+                return count;
+            }
+        }
+    }
+}
