@@ -349,6 +349,15 @@ internal static class HlslRuleDescriptors
         description: "dx::HitObject、線形代数の行列、成分が 5 つ以上のベクトルは、定数バッファやエントリポイントの入出力などに使用できません。これらをフィールドに持つ構造体も同じです。",
         helpLinkUri: DocumentationLinks.For("HL0379"));
 
+    public static DiagnosticDescriptor ConstantBufferTooLarge { get; } = new(
+        id: "HL0380",
+        title: "定数バッファが大きすぎます",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "定数バッファの大きさは 65536 バイト以下にする必要があります。大きな配列は StructuredBuffer か ByteAddressBuffer に移してください。",
+        helpLinkUri: DocumentationLinks.For("HL0380"));
+
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "HL0378",
         title: "呼び出す多重定義を 1 つに決められません",

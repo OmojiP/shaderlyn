@@ -174,6 +174,7 @@ public static class BuiltInAnalyzers
         new ModifierPlacementAnalyzer(),
         new RegisterBindingAnalyzer(),
         new PackOffsetAnalyzer(),
+        new ConstantBufferSizeAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
         new PayloadAccessQualifierAnalyzer(),
         new CastShapeAnalyzer(),
