@@ -4,7 +4,7 @@
 // 誤りは「<ファイル>(<行>,<列>): error X3000: …」(FXC) か「<ファイル>:<行>:<列>: error: …」(DXC) の形で出る。
 //
 // 引数は、DXC の試験の RUN 行 (// RUN: %dxc …) の、最初のものから読む。2 つ目以降の RUN 行の引数でも掛け、そこで出た誤りと警告を others に記録する。
-// %s をファイルのパスにし、出力のファイル (-Fo など)・-verify・-Vd・パイプの後ろは除く。
+// %s をファイルのパスにし、出力のファイル (-Fo など)・-verify・-Vd・-fcgl・パイプの後ろは除く。
 // ファイルを入力にしない RUN 行 (%t の .cso を読むものなど) と、プリプロセッサだけを動かす RUN 行 (-P) は使用しない。
 // RUN 行の無いファイルは、SHADERLYN_HLSL_ARGS (空白で区切る。-T lib_6_6 など) の引数で掛ける。それも無ければ記録しない。
 // FXC は、RUN 行の -T・-E・-D・-I だけを /T・/E・/D・/I にして渡す。シェーダーモデル 6 以上のターゲットは FXC がコンパイルできないので記録しない。
@@ -79,8 +79,8 @@ function fromRunLine(line, path) {
     if (UnusedOptions.has(name)) {
       return undefined;
     }
-    // -Vd (DXIL の検証を止める) は、Shaderlyn に当たる設定が無いので除く (検証の誤りも記録する)。
-    if (name === "verify" || name === "Vd") {
+    // -Vd (DXIL の検証を止める) と -fcgl (最適化と検証の前で止める) は、対応する設定が Shaderlyn に存在しないため除く (検証の誤りも記録する)。
+    if (name === "verify" || name === "Vd" || name === "fcgl") {
       continue;
     }
     // -Fo <パス> と -Fo<パス>、-ftime-trace=<パス> の形がある。
@@ -170,11 +170,11 @@ function parse(output, cwd, path) {
   const unlocated = [];
   const seen = new Set();
   for (const line of output.split(/\r?\n/)) {
-    // DXC: <ファイル>:<行>:<列>: error: …  FXC: <ファイル>(<行>,<列>[-<列>]): error X3000: …
-    const match = line.match(/^(.+?):(\d+):(\d+): (fatal error|error|warning): (.*)$/)
+    // DXC: <ファイル>:<行>:<列>: error: … (検証の誤りは、列か位置を含まないことがある)  FXC: <ファイル>(<行>,<列>[-<列>]): error X3000: …
+    const match = line.match(/^(.+?):(\d+)(?::(\d+))?: (fatal error|error|warning): (.*)$/)
       ?? line.match(/^(.+?)\((\d+),(\d+)(?:-\d+)?\): (fatal error|error|warning) ?(.*)$/);
     if (!match) {
-      const bare = line.match(/^(?:fatal error|error): (.*)$/);
+      const bare = line.match(/^(?:Function: .+?: )?(?:fatal error|error): (.*)$/);
       if (bare) {
         unlocated.push(bare[1]);
       }
