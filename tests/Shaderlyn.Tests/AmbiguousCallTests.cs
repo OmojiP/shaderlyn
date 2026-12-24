@@ -38,6 +38,12 @@ public sealed class AmbiguousCallTests
     [InlineData("int x", "float x", "u", false)]
     [InlineData("half x", "float x", "i", false)]
     [InlineData("int x", "min16float x", "h", true)]
+    // 最小精度
+    [InlineData("min10float x", "float x", "h", false)]
+    [InlineData("min10float x", "min16float x", "v", true)]
+    [InlineData("min12int x", "int x", "u", false)]
+    [InlineData("min12int x", "min16int x", "i", true)]
+    [InlineData("min10float x", "min12int x", "1.0", false)]
     // 形
     [InlineData("float4 x", "float2x2 x", "v4", true)]
     [InlineData("float x", "float2 x", "v3", true)]

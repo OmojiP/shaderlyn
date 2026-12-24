@@ -64,12 +64,12 @@ internal static class HlslOverloadCost
     private static ulong? OfLiteral(string source, string target) => (source, target) switch
     {
         (_, not ("bool" or "int" or "uint" or "int64_t" or "uint64_t" or "int16_t" or "uint16_t" or "half" or "float" or "double"
-            or "float16_t" or "min16float" or "min16int" or "min16uint")) => null,
+            or "float16_t" or "min16float" or "min10float" or "min16int" or "min16uint" or "min12int")) => null,
         ("int", "bool") => Narrowing,
         ("int", "int" or "uint" or "int64_t" or "uint64_t" or "int16_t" or "uint16_t") => 0,
         ("int", _) => KindChange,
         ("float", "half" or "float" or "double" or "float16_t") => 0,
-        ("float", "min16float") => KindChange,
+        ("float", "min16float" or "min10float") => KindChange,
         ("float", _) => Narrowing,
         _ => null,
     };
@@ -101,7 +101,7 @@ internal static class HlslOverloadCost
             return (from.Kind, source) switch
             {
                 (ScalarKind.Bool, _) => fxc ? KindChange + Narrowing : KindChange,
-                (ScalarKind.Floating, "min16float") => Narrowing + Promotion,
+                (ScalarKind.Floating, "min16float" or "min10float") => Narrowing + Promotion,
                 (ScalarKind.Floating, _) => Narrowing,
                 _ => KindChange + Narrowing,
             };
@@ -120,7 +120,7 @@ internal static class HlslOverloadCost
         if (to.Kind == ScalarKind.Floating)
         {
             return from.Kind != ScalarKind.Floating ? KindChange
-                : target == "min16float" && source == "half" ? Narrowing + Promotion
+                : target is "min16float" or "min10float" && source == "half" ? Narrowing + Promotion
                 : to.Size > from.Size ? Promotion
                 : Narrowing;
         }
@@ -139,7 +139,7 @@ internal static class HlslOverloadCost
         bool toUnsigned = from.Kind == ScalarKind.Signed && to.Kind == ScalarKind.Unsigned;
 
         // 最小精度の整数は、符号付きから符号なしへの変換と、16 ビットの整数への変換を、種類の変わる変換として数える。
-        if (source is "min16int" or "min16uint")
+        if (source is "min16int" or "min16uint" or "min12int")
         {
             return target is "int16_t" or "uint16_t" ? KindChange + (toSigned ? ToSigned : 0)
                 : toUnsigned ? KindChange
@@ -170,6 +170,8 @@ internal static class HlslOverloadCost
         "uint16_t" => new(ScalarKind.Unsigned, 2),
         "min16int" => new(ScalarKind.Signed, 2),
         "min16uint" => new(ScalarKind.Unsigned, 2),
+        "min12int" => new(ScalarKind.Signed, 1),
+        "min10float" => new(ScalarKind.Floating, 0),
         "min16float" => new(ScalarKind.Floating, 1),
         "half" or "float16_t" => new(ScalarKind.Floating, 2),
         "float" => new(ScalarKind.Floating, 4),

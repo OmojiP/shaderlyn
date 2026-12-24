@@ -123,7 +123,7 @@ internal static class HlslRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "discard と clip はピクセルシェーダーでしか使用できません。微分 (ddx など) と LOD を指定しないサンプリング (Sample・tex2D など) は、"
+        description: "discard・clip と、RasterizerOrdered で始まるリソースへの書き込みは、ピクセルシェーダーでしか使用できません。微分 (ddx など) と LOD を指定しないサンプリング (Sample・tex2D など) は、"
             + "頂点・ジオメトリ・ハル・ドメインのシェーダーでは使用できません (FXC はコンピュートシェーダーでも使用できません)。"
             + "FXC は X4532、DXC は「Opcode ... not valid in shader model」でコンパイルの誤りにします。SampleLevel や tex2Dlod で LOD を指定してください。",
         helpLinkUri: DocumentationLinks.For("HL0356"));

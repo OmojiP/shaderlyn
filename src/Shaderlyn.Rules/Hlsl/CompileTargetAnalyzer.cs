@@ -96,6 +96,8 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var name } target } when LegacyTextureIntrinsics.Contains(name)
             => new Construct(target.Identifier, $"DX9 の組み込み関数 {name}", static d => d.AcceptsLegacySamplerSyntax) { CheckWithoutTargets = true },
         ParameterSyntax parameter => DescribeUniformParameter(parameter, program),
+        IncompleteDeclarationSyntax { Tokens: [{ Text: "struct" or "class" or "interface" } keyword, { Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.SemicolonToken }] }
+            => new Construct(keyword, $"{keyword.Text} の前方宣言", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
         _ => null,
     };
 

@@ -812,6 +812,13 @@ internal abstract class ShaderParser
         while (!AtEnd && Current.Kind != ShaderSyntaxKind.CloseParenToken)
         {
             int positionBefore = _index;
+
+            // 型の無い ... (C の可変長引数)。テンプレートのパック (Rest... Others) は型の後ろに書く。
+            if (AcceptsTemplates && IsEllipsis(0))
+            {
+                ReportError("可変長引数 (...) は使用できません。");
+            }
+
             parameters.Add(ShaderNodeOrTokenEntry.FromNode(ParseParameter()));
 
             if (Current.Kind == ShaderSyntaxKind.CommaToken)

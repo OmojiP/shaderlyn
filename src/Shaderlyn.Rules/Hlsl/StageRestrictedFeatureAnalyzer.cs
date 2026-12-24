@@ -11,7 +11,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>エントリポイントから直接または間接に使用される、ステージで禁止された破棄・微分・暗黙 LOD の命令を報告する。</summary>
+/// <summary>エントリポイントから直接または間接に使用される、ステージで禁止された破棄・微分・暗黙 LOD・順序付きリソースの命令を報告する。</summary>
 /// <remarks>
 /// 判定条件は FXC、DXC 1.8、slangc 2026.19 の実測に基づく。HLSL (HL0356) は使用箇所、Slang (SG0365) はエントリポイント名に報告する。
 /// FXC ではコンピュートシェーダーの微分と暗黙 LOD も対象になる。slangc は暗黙 LOD を補い、レイトレーシングとメッシュのステージでは微分も受理する。
@@ -45,6 +45,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
             HashSet<string> userFunctions = [.. functions.Select(f => f.Name)];
             ExpressionTypeBinder? binder = null;
+            HlslConstantEvaluator? constants = null;
 
             foreach ((FunctionDeclarationSyntax entry, string stage) in Entries(program, functions))
             {
@@ -86,7 +87,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                             || !compilation.IsReportable(node)
                             // このステージのコンパイルに無いコード (#ifdef SHADER_STAGE_FRAGMENT の中など) は届かない。
                             || (!compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(node, program).And(compiled)))
-                            || IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program)))
+                            || IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program))
+                            || (feature.Kind == Feature.RasterizerOrdered
+                                && MayBeRemoved(node, function.Body, constants ??= new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)))))
                         {
                             continue;
                         }
@@ -103,6 +106,29 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>コンパイラが、条件の定数の値か前の <c>return</c> によって取り除く可能性のあるコードか。</summary>
+    private static bool MayBeRemoved(ShaderSyntaxNode node, BlockStatementSyntax body, HlslConstantEvaluator constants)
+    {
+        for (SyntaxNode child = node; !ReferenceEquals(child, body) && child.Parent is { } parent; child = parent)
+        {
+            ExpressionSyntax? condition = parent switch
+            {
+                ConditionalExpressionSyntax conditional when !ReferenceEquals(child, conditional.Condition) => conditional.Condition,
+                IfStatementSyntax statement when !ReferenceEquals(child, statement.Condition) => statement.Condition,
+                WhileStatementSyntax statement when !ReferenceEquals(child, statement.Condition) => statement.Condition,
+                _ => null,
+            };
+
+            if ((condition is not null && constants.Evaluate(condition) is not null)
+                || (parent is BlockStatementSyntax block && block.Statements.TakeWhile(s => !ReferenceEquals(s, child)).Any(s => s is JumpStatementSyntax or ReturnStatementSyntax)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>エントリポイントから到達するすべての呼び出しで実行されない分岐かを判定する。</summary>
@@ -384,6 +410,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
         /// <summary>LOD を指定しないサンプリング。</summary>
         ImplicitLod,
+
+        /// <summary><c>RasterizerOrdered</c> で始まるリソースへの書き込み。</summary>
+        RasterizerOrdered,
     }
 
     /// <summary>ステージで制限される機能か。違えば <see langword="null"/>。</summary>
@@ -405,6 +434,11 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     return (Feature.Derivative, name);
                 }
 
+                if (!slang && name.StartsWith("Interlocked", StringComparison.Ordinal) && call.ArgumentExpressions.FirstOrDefault() is { } destination)
+                {
+                    return Ordered(destination, binder);
+                }
+
                 return !slang && ImplicitLodIntrinsics.Contains(name) && call.ArgumentExpressions.Count() == 2 ? (Feature.ImplicitLod, name) : null;
 
             case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access }
@@ -412,10 +446,59 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                      && IsTexture(binder(), conditions, access):
                 return (Feature.ImplicitLod, access.Name);
 
+            case AssignmentExpressionSyntax assignment when !slang:
+                return Ordered(assignment.Left, binder);
+
+            case PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } prefix when !slang:
+                return Ordered(prefix.Operand, binder);
+
+            case PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } postfix when !slang:
+                return Ordered(postfix.Operand, binder);
+
+            // メソッドは、書き込むもの (Store・InterlockedAdd など) だけを対象にする。GetDimensions はどのステージでも使用できる。
+            case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } method }
+                when !slang && (method.Name.StartsWith("Store", StringComparison.Ordinal) || method.Name.StartsWith("Interlocked", StringComparison.Ordinal)):
+                return OrderedType(method.Target, binder);
+
             default:
                 return null;
         }
     }
+
+    /// <summary>書き込む先が <c>RasterizerOrdered</c> で始まるリソースの要素なら、その機能を返す。</summary>
+    private static (Feature Kind, string Name)? Ordered(ExpressionSyntax target, Func<ExpressionTypeBinder> binder)
+    {
+        while (true)
+        {
+            switch (target)
+            {
+                case ElementAccessExpressionSyntax element:
+                    if (OrderedType(element.Target, binder) is { } found)
+                    {
+                        return found;
+                    }
+
+                    target = element.Target;
+                    break;
+
+                case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member:
+                    target = member.Target;
+                    break;
+
+                case ParenthesizedExpressionSyntax parenthesized:
+                    target = parenthesized.Expression;
+                    break;
+
+                default:
+                    return null;
+            }
+        }
+    }
+
+    private static (Feature Kind, string Name)? OrderedType(ExpressionSyntax resource, Func<ExpressionTypeBinder> binder)
+        => binder().GetEvaluatorFor(resource).Evaluate(resource) is { } type && type.StartsWith("RasterizerOrdered", StringComparison.Ordinal)
+            ? (Feature.RasterizerOrdered, type)
+            : null;
 
     /// <summary>メソッドを呼ぶ値がテクスチャーか。</summary>
     /// <param name="binder">式の型を引く仕組み。</param>
@@ -501,9 +584,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         // コンピュートシェーダーは FXC だけ (DXC はシェーダーモデル 6.6 から使用できる)。
         string[] rejecting = feature.Kind switch
         {
-            Feature.Discard when stage != "pixel" => [.. compilers.Select(NameOf)],
-            not Feature.Discard when stage is "vertex" or "geometry" or "hull" or "domain" => [.. compilers.Select(NameOf)],
-            not Feature.Discard when stage == "compute" => [.. compilers.Where(c => c == SystemValueCompiler.Fxc).Select(NameOf)],
+            Feature.Discard or Feature.RasterizerOrdered when stage != "pixel" => [.. compilers.Select(NameOf)],
+            Feature.Derivative or Feature.ImplicitLod when stage is "vertex" or "geometry" or "hull" or "domain" => [.. compilers.Select(NameOf)],
+            Feature.Derivative or Feature.ImplicitLod when stage == "compute" => [.. compilers.Where(c => c == SystemValueCompiler.Fxc).Select(NameOf)],
             _ => [],
         };
 
@@ -515,6 +598,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         string what = feature.Kind switch
         {
             Feature.Discard => $"{feature.Name} はピクセルシェーダーでしか使用できません",
+            Feature.RasterizerOrdered => $"{feature.Name} への書き込みはピクセルシェーダーでしか使用できません",
             Feature.Derivative => $"{feature.Name} (微分) は{StageName(stage)}では使用できません",
             _ => $"{feature.Name} (LOD を指定しないサンプリング) は{StageName(stage)}では使用できません",
         };
@@ -525,6 +609,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             Feature.ImplicitLod when feature.Name.StartsWith("SampleCmp", StringComparison.Ordinal) => "SampleCmpLevelZero を使用してください。",
             Feature.ImplicitLod when feature.Name.StartsWith("Calculate", StringComparison.Ordinal) => string.Empty,
             Feature.ImplicitLod => "LOD を指定する SampleLevel を使用してください。",
+            Feature.RasterizerOrdered => $"{feature.Name.Replace("RasterizerOrdered", "RW", StringComparison.Ordinal)} を使用してください。",
             _ => string.Empty,
         };
 

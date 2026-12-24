@@ -387,7 +387,7 @@ public sealed partial class ShaderCompilation
     /// <param name="at">呼び出し。</param>
     /// <returns>見えていないかもしれないなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <see cref="MayLackOverloadsOf(string)"/> に加えて、GLSL の構文の誤りより前の呼び出しは、見えている宣言で判断する
+    /// <see cref="MayLackOverloadsOf(string)"/> に加えて、GLSL と HLSL の構文の誤りより前の呼び出しは、見えている宣言で判断する
     /// (<see cref="IsBeforeFirstBreak"/>)。
     /// </remarks>
     internal bool MayLackOverloadsOf(string name, ShaderSyntaxNode at)
@@ -397,14 +397,15 @@ public sealed partial class ShaderCompilation
     /// <param name="node">使っている位置。</param>
     /// <returns>できるなら <see langword="true"/>。</returns>
     /// <remarks>
-    /// <see cref="HasCompleteDependencies"/> に加えて、GLSL の構文の誤りより前の位置ではできる (<see cref="IsBeforeFirstBreak"/>)。
+    /// <see cref="HasCompleteDependencies"/> に加えて、GLSL と HLSL の構文の誤りより前の位置ではできる (<see cref="IsBeforeFirstBreak"/>)。
     /// </remarks>
     internal bool HasCompleteDependenciesAt(ShaderSyntaxNode node)
         => HasCompleteDependencies || IsBeforeFirstBreak(node);
 
-    /// <summary>GLSL で宣言の不在を判定できる範囲の終了位置。</summary>
+    /// <summary>GLSL と HLSL で宣言の不在を判定できる範囲の終了位置。</summary>
     /// <remarks>
-    /// GLSL の名前は使用位置より前に宣言するため、取り込みをすべて解決でき、解析を止める誤りが対象ファイル内だけにあれば、最初の誤りの位置までは検査できる。
+    /// 名前は使用位置より前に宣言するため、取り込みをすべて解決でき、解析を止める誤りが対象ファイル内だけにあれば、最初の誤りの位置までは検査できる。
+    /// HLSL の構造体のメソッドは後ろのメンバーも参照できるため、最初の誤りを含む、関数の外の宣言の始まりまでとする。
     /// それ以外は <see langword="null"/>。
     /// </remarks>
     internal int? FirstBreakOffset
@@ -418,9 +419,12 @@ public sealed partial class ShaderCompilation
 
             int? offset = null;
 
-            if (IsGlsl && !IsIncludedFragment && UnresolvedIncludes.IsEmpty)
+            // .shader のコードブロックは、書いた順にコンパイルされるとは限らない。
+            bool declaresInOrder = IsGlsl || (Source.Root is null && Programs.All(p => p.Tree.Language is HlslLanguageOptions));
+
+            if (declaresInOrder && !IsIncludedFragment && UnresolvedIncludes.IsEmpty)
             {
-                foreach (Diagnostic diagnostic in Programs.SelectMany(p => p.Diagnostics).Where(BreaksAnalysis))
+                foreach ((AnalyzedProgram program, Diagnostic diagnostic) in Programs.SelectMany(p => p.Diagnostics.Where(BreaksAnalysis).Select(d => (p, d))))
                 {
                     if (!string.Equals(diagnostic.Location.FilePath, Text.FilePath, StringComparison.Ordinal))
                     {
@@ -428,7 +432,18 @@ public sealed partial class ShaderCompilation
                         break;
                     }
 
-                    offset = Math.Min(offset ?? int.MaxValue, diagnostic.Location.Span.Start);
+                    int start = diagnostic.Location.Span.Start;
+
+                    if (!IsGlsl)
+                    {
+                        start = program.Tree.Root.Declarations
+                            .Where(d => d.FirstToken is { } first && IsAnalyzedText(first.Source) && d.Span.Start <= start && start <= d.Span.End)
+                            .Select(d => d.Span.Start)
+                            .Append(start)
+                            .Min();
+                    }
+
+                    offset = Math.Min(offset ?? int.MaxValue, start);
                 }
             }
 
@@ -456,7 +471,7 @@ public sealed partial class ShaderCompilation
            || IsOutsideBrokenFunctions(node);
 
     /// <summary>
-    /// 解析を止める誤りがあっても、宣言が存在しないことを根拠にできる位置があるか (GLSL の <see cref="FirstBreakOffset"/> か、HLSL と Slang の <see cref="BrokenFunctionSpans"/>)。
+    /// 解析を止める誤りがあっても、宣言が存在しないことを根拠にできる位置があるか (GLSL と HLSL の <see cref="FirstBreakOffset"/> か、HLSL と Slang の <see cref="BrokenFunctionSpans"/>)。
     /// </summary>
     internal bool HasAnalyzableRegions => FirstBreakOffset is not null || BrokenFunctionSpans is not null;
 

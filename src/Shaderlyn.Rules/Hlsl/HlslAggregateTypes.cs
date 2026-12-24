@@ -259,7 +259,11 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
 
     /// <summary>値をスカラーに分解した成分の数。特定できない場合は <see langword="null"/>。</summary>
     public int? CountComponents(ExpressionSyntax expression)
-        => TypeOf(expression) is { } type && (IsNumeric(type) || IsAggregate(type)) && Flatten(type) is { } parts ? parts.Sum(p => p.Count) : null;
+        => TypeOf(expression) is { } type ? CountComponents(type) : null;
+
+    /// <summary>型をスカラーに分解した成分の数。特定できない場合は <see langword="null"/>。</summary>
+    public int? CountComponents(HlslValueType type)
+        => (IsNumeric(type) || IsAggregate(type)) && Flatten(type) is { } parts ? parts.Sum(p => p.Count) : null;
 
     /// <summary>配列か構造体と判明している型か。</summary>
     public bool IsAggregate(HlslValueType type)

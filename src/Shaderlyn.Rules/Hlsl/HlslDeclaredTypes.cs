@@ -81,6 +81,11 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
 
         if (Declared.Contains(name) || program.Tree.Root.TypeAliases.ContainsKey(name))
         {
+            if (DescribeIncomplete(program, token, type) is { } incomplete)
+            {
+                return incomplete;
+            }
+
             return IsOwnField(token, type)
                 ? "自身の定義の中ではまだ"
                 : IsDeclaredLater(program, token, type)
@@ -153,6 +158,53 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
                 ? null
                 : names.FirstOrDefault(n => n.Kind == ShaderSyntaxKind.IdentifierToken && !n.IsMissing && !Declared.Contains(n.Text));
     }
+
+    /// <summary>前方宣言だけの構造体を、中身の必要な位置で使用している場合に、その範囲を表す言葉を返す。</summary>
+    private string? DescribeIncomplete(AnalyzedProgram program, ShaderSyntaxToken token, ShaderSyntaxNode type)
+    {
+        if (program.Tree.Language is not HlslLanguageOptions language
+            || !HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Dxc)
+            || !RequiresCompleteType(type)
+            || token.IsFromMacroExpansion
+            || type.Ancestors().Any(a => a is TemplateDeclarationSyntax))
+        {
+            return null;
+        }
+
+        ILookup<bool, ShaderSyntaxNode> declarations = DeclarationsOf(program, token.Text).ToLookup(IsForwardDeclaration);
+        ShaderSyntaxNode[] definitions = [.. declarations[false]];
+
+        if (!declarations[true].Any())
+        {
+            return null;
+        }
+
+        if (definitions.Length == 0)
+        {
+            // ほかの構成の木だけにある定義は、この位置で参照できるかを特定できない。
+            return compilation.Programs.Concat(compilation.SymbolVariants).Any(p => DeclarationsOf(p, token.Text).Any(d => !IsForwardDeclaration(d)))
+                ? null
+                : "前方宣言だけで、構造体の中身がどこにも";
+        }
+
+        return definitions.All(d => d is StructDeclarationSyntax { Parent: CompilationUnitSyntax, NameToken: { IsFromMacroExpansion: false } name }
+                && ReferenceEquals(name.Source, token.Source)
+                && name.Span.Start > token.Span.Start)
+            ? "前方宣言だけで、構造体の中身がこの位置より前に"
+            : null;
+    }
+
+    private static bool IsForwardDeclaration(ShaderSyntaxNode node)
+        => node is IncompleteDeclarationSyntax { Tokens: [{ Text: "struct" or "class" }, { Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.SemicolonToken }] };
+
+    /// <summary>構造体の中身の宣言が必要な位置か。本体のない関数の宣言と <c>typedef</c> には必要でない。</summary>
+    private static bool RequiresCompleteType(ShaderSyntaxNode type) => type is TypeSyntax && type.Parent switch
+    {
+        VariableDeclarationSyntax or CastExpressionSyntax or StructDeclarationSyntax => true,
+        FunctionDeclarationSyntax function => function.IsDefinition,
+        ParameterSyntax { Parent: FunctionDeclarationSyntax function } => function.IsDefinition,
+        _ => false,
+    };
 
     /// <summary>構造体が、自身の型の値をフィールドに持つか。</summary>
     private static bool IsOwnField(ShaderSyntaxToken token, ShaderSyntaxNode type)
