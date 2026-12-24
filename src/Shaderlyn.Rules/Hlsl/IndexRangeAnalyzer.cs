@@ -210,7 +210,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
     /// <param name="node">対象のノード。</param>
     /// <param name="constants">条件の値を求める仕組み。</param>
     /// <param name="form">条件を定数とみなす範囲。<see cref="HlslConstantForm.Propagated"/> の場合は FXC として判定する。</param>
-    private static bool IsDead(ShaderSyntaxNode node, HlslConstantEvaluator constants, HlslConstantForm form)
+    internal static bool IsDead(ShaderSyntaxNode node, HlslConstantEvaluator constants, HlslConstantForm form)
     {
         bool isFxc = form == HlslConstantForm.Propagated;
 
@@ -386,15 +386,18 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    private static bool HasJump(StatementSyntax body)
+    internal static bool HasJump(StatementSyntax body)
         => body.DescendantNodesAndSelf().Any(n => n is ReturnStatementSyntax or JumpStatementSyntax);
 
     private static VariableDeclaratorSyntax? CounterOf(ForStatementSyntax loop)
         => loop.Initializer is VariableDeclarationSyntax declaration && declaration.Variables.ToArray() is [{ IsArray: false } only] ? only : null;
 
     /// <summary><c>for (int i = 0; i &lt; 4; i++)</c> の形のループで、変数がとる値を順に求める。</summary>
+    /// <param name="loop">ループ。</param>
+    /// <param name="constants">式の値を求める仕組み。</param>
+    /// <param name="stopAt">求める値の数の上限。省略した場合は、上限を超えるループの値を返さない。</param>
     /// <returns>値。形が異なる場合と、値が決まらないか多すぎる場合は <see langword="null"/>。</returns>
-    private static List<double>? ValuesOf(ForStatementSyntax loop, HlslConstantEvaluator constants)
+    internal static List<double>? ValuesOf(ForStatementSyntax loop, HlslConstantEvaluator constants, int stopAt = int.MaxValue)
     {
         if (CounterOf(loop) is not { Initializer: { } initializer } counter
             || constants.Evaluate(initializer) is not { IsInteger: true } first
@@ -425,6 +428,11 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
                 }
 
                 values.Add(value);
+
+                if (values.Count >= stopAt)
+                {
+                    return values;
+                }
             }
 
             return null;

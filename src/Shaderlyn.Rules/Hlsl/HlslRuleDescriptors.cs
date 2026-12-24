@@ -421,6 +421,24 @@ internal static class HlslRuleDescriptors
         description: "コンパイラの予約語と組み込みの型の名前は、変数・関数・構造体などの名前に使用できません。別の名前に変更してください。",
         helpLinkUri: DocumentationLinks.For("HL0387"));
 
+    public static DiagnosticDescriptor UnknownUnrollCount { get; } = new(
+        id: "HL0388",
+        title: "回数を特定できないため、[unroll] でループを展開できません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "繰り返しの回数がコンパイル時に決まらないループは、[unroll] で展開できません。[unroll(n)] で最大の回数を指定するか、[unroll] を削除してください。",
+        helpLinkUri: DocumentationLinks.For("HL0388"));
+
+    public static DiagnosticDescriptor EndlessLoop { get; } = new(
+        id: "HL0389",
+        title: "ループが終わりません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "条件が常に真で、break も return も存在しないループは、コンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("HL0389"));
+
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "HL0378",
         title: "呼び出す多重定義を 1 つに決められません",

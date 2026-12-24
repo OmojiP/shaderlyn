@@ -182,6 +182,8 @@ public static class BuiltInAnalyzers
         new StatementAttributeAnalyzer(),
         new NumericLiteralAnalyzer(),
         new ReservedNameAnalyzer(),
+        new UnrollCountAnalyzer(),
+        new EndlessLoopAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
         new PayloadAccessQualifierAnalyzer(),
         new CastShapeAnalyzer(),
