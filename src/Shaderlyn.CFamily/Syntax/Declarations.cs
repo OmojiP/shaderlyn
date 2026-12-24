@@ -496,6 +496,9 @@ public sealed class ParameterSyntax(
     /// <summary>可変長テンプレートの仮引数のパック (HLSL 202x の <c>Rest... Others</c>) か。0 個以上の実引数を受け取る。</summary>
     internal bool IsPack { get; init; }
 
+    /// <summary>仮引数の属性 (ワークグラフの <c>[MaxRecords(2)]</c>)。</summary>
+    internal ImmutableArray<AttributeSyntax> Attributes { get; init; } = [];
+
     /// <summary>配列の要素の総数を求める。</summary>
     /// <param name="length">要素の総数。</param>
     /// <returns>数として書かれていた場合は <see langword="true"/>。</returns>
@@ -519,6 +522,11 @@ public sealed class ParameterSyntax(
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {
+        foreach (AttributeSyntax attribute in Attributes)
+        {
+            yield return attribute;
+        }
+
         foreach (ShaderSyntaxToken modifier in ModifierTokens)
         {
             yield return modifier;

@@ -330,6 +330,15 @@ internal static class HlslRuleDescriptors
         description: "Sample や Load のオフセットには、コンパイル時に決まる -8 以上 7 以下の値だけを使用できます。DXC のシェーダーモデル 6.7 以降では、どの値も使用できます。",
         helpLinkUri: DocumentationLinks.For("HL0376"));
 
+    public static DiagnosticDescriptor InvalidNodeShader { get; } = new(
+        id: "HL0377",
+        title: "ノードシェーダーの属性か仮引数が、起動の種類の決まりに合っていません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ワークグラフのノードシェーダーには、起動の種類 (broadcasting・coalescing・thread) ごとに、必要な属性と、使用できる入力の決まりがあります。",
+        helpLinkUri: DocumentationLinks.For("HL0377"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

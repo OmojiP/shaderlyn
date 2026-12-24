@@ -924,11 +924,8 @@ internal abstract class ShaderParser
     /// <returns>解析した仮引数。</returns>
     protected ParameterSyntax ParseParameter()
     {
-        // 引数に付ける属性 (ワークグラフの [MaxRecords(2)] NodeOutput<T> output)。型の判定には関わらないので読み飛ばす。
-        if (Current.Kind == ShaderSyntaxKind.OpenBracketToken)
-        {
-            _ = ParseAttributes();
-        }
+        // 仮引数の属性 (ワークグラフの [MaxRecords(2)] NodeOutput<T> output)。
+        ImmutableArray<AttributeSyntax> attributes = Current.Kind == ShaderSyntaxKind.OpenBracketToken ? ParseAttributes() : [];
 
         ImmutableArray<ShaderSyntaxToken> modifiers = ParseModifiers();
 
@@ -986,7 +983,7 @@ internal abstract class ShaderParser
             defaultValue = ParseExpression();
         }
 
-        return new ParameterSyntax(modifiers, type, name, arrayRanks, semantics, equals, defaultValue) { IsPack = pack };
+        return new ParameterSyntax(modifiers, type, name, arrayRanks, semantics, equals, defaultValue) { IsPack = pack, Attributes = attributes };
     }
 
     /// <summary>変数宣言の残りの部分を解析する。</summary>

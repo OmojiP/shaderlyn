@@ -189,6 +189,13 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             return ($"groupshared の変数に {Contained(resource, shared)}", HlslCompilerSet.Fxc);
         }
 
+        if (NodeRecords.Contains(resource)
+            && type.TemplateArguments is [{ } outer, { } next, ..]
+            && (next.Kind == ShaderSyntaxKind.OpenBracketToken || (next.Kind == ShaderSyntaxKind.LessThanToken && (IsContainedObject(outer.Text) || NodeRecords.Contains(outer.Text)))))
+        {
+            return ($"{resource} のレコードに{(next.Kind == ShaderSyntaxKind.OpenBracketToken ? "配列" : $" {outer.Text} ")}は使用できません。値をフィールドに持つ構造体を宣言して使用してください。", HlslCompilerSet.Dxc);
+        }
+
         if (type.TemplateArguments is not [{ } element])
         {
             return null;
@@ -209,6 +216,11 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             return ($"{resource} のレコードに {Contained(element.Text, record)}", HlslCompilerSet.Dxc);
         }
 
+        if (NodeRecords.Contains(resource) && DescribeRecord(compilation, program, conditions, type, element.Text) is { } invalid)
+        {
+            return ($"{resource} のレコードに {element.Text} は使用できません。{invalid}", HlslCompilerSet.Dxc);
+        }
+
         return resource is "ConstantBuffer" or "TextureBuffer"
             && type.Parent is VariableDeclarationSyntax { Parent: CompilationUnitSyntax } variable
             && variable.Variables.Any(v => v.IsArray && HasSeveralElements(v))
@@ -226,6 +238,25 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
 
         (string Type, string? Field)? FindResource(string name, bool throughBase)
             => ResourceElementTypeAnalyzer.FindResource(compilation, program, type, name, throughBase);
+    }
+
+    /// <summary>ノードシェーダーのレコードに使用できない型の理由。使用できるか、特定できない場合は <see langword="null"/>。</summary>
+    private static string? DescribeRecord(ShaderCompilation compilation, AnalyzedProgram program, ConditionMap conditions, TypeSyntax use, string name)
+    {
+        if (compilation.TypeSystem.TryDescribeNumeric(name, out _))
+        {
+            return "値をフィールドに持つ構造体を宣言して使用してください。";
+        }
+
+        return IsEmpty(name, 0) ? "フィールドを 1 つ以上持つ構造体を使用してください。" : null;
+
+        bool IsEmpty(string type, int depth)
+            => depth <= 8
+                && program.Structs.Where(s => s.Name == type).ToArray() is [{ Parent: not TemplateDeclarationSyntax } structure]
+                && (conditions.GetCondition(structure).IsAlways || conditions.GetCondition(structure).Equals(conditions.GetCondition(use)))
+                && !structure.Members.OfType<StructDeclarationSyntax>().Any()
+                && structure.Fields.All(f => f.HasModifier("static") || (f.Type.TemplateArguments.IsEmpty && IsEmpty(f.Type.Name, depth + 1)))
+                && (structure.BaseTypeName is not { } parent || IsEmpty(parent, depth + 1));
     }
 
     /// <summary>型がリソースか、リソースのフィールドを含む構造体かを調べる。</summary>
