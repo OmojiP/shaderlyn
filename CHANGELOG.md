@@ -90,6 +90,22 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0392: 同じ関数の宣言と定義で一致しない、戻り値の型・`static` の有無・仮引数の既定値 ([HL0392](docs/rules/HL0392.md))
 - HL0393: 実行時に決まる値を使用した、テクスチャ・サンプラー・バッファの配列の添字 (FXC のシェーダーモデル 5.0 以前の X3512。[HL0393](docs/rules/HL0393.md))
 - HL0394: ターゲットのシェーダーモデルが対応していない、組み込みの関数・メソッド・型 ([HL0394](docs/rules/HL0394.md))
+- HL0395: 整数の値に付けた `centroid`・`linear` など、値に使用できない補間の修飾子 ([HL0395](docs/rules/HL0395.md))
+- HL0396: DXC でコンパイルするコードの、条件が成り立たないか、条件が定数式でない `_Static_assert` ([HL0396](docs/rules/HL0396.md))
+- HL0397: 初期値のない `const` の局所変数 (FXC) と、定義が存在しないか、構造体の中では初期化できない静的なメンバー ([HL0397](docs/rules/HL0397.md))
+- HL0398: `string` を使用できない場所 (関数の戻り値、DXC では仮引数・局所変数・構造体のメンバー・配列など) での使用と、`string` の変数の正しくない初期値 ([HL0398](docs/rules/HL0398.md))
+- HL0399: DXR のサブオブジェクト (`GlobalRootSignature`・`TriangleHitGroup` など) の、値の数と種類、宣言する場所の誤り ([HL0399](docs/rules/HL0399.md))
+- HL0400: ビットフィールドの、型のビット数を超えるビット数、整数でない型、構造体のメンバー以外での指定 ([HL0400](docs/rules/HL0400.md))
+- HL0401: `InterlockedAdd` などの対象に、局所変数・`static` の変数・仮引数か、`RWTexture2D<uint2>` などの成分を指定した呼び出し ([HL0401](docs/rules/HL0401.md))
+- HL0402: HLSL 202x の、`const` の値からの `const` でないメソッドの呼び出しと、`const` のメソッドの中での書き込み ([HL0402](docs/rules/HL0402.md))
+- HL0003: HLSL 2021 以前での `const` のメソッド・`mutable`・可変個の型引数、DXC での `namespace A::B` と `cbuffer` の中の `typedef` など、HLSL 202x で取り除かれた `shared`・`uniform`・`interface` なども報告する
+- HL0374・HL0367: 要素の型に指定した `string` と、`static const` の変数で指定した範囲外の要素の数も報告する
+- HL0381: 数値から `string` への変換と、`auto` か数値の変数に代入した `ResourceDescriptorHeap[i]` も報告する
+- HL0358: `row_major` と `column_major` の組、型引数と型変換の修飾子 (`vector<row_major float, 2>` など)、typedef の別名と一致しない修飾子、型名の後ろに書いた修飾子 (`float4 row_major m`)、`precise const` の関数 (FXC) も報告する
+- HL0003: FXC での `_Static_assert` と、HLSL 202x より前の `static_assert` も報告する
+- HL0357 / HL0381: `ConstantBuffer<T>`・`TextureBuffer<T>` の値への演算子と、`T` 以外の型への変換も報告する
+- HL0366: `S::f` と書いて呼び出す静的なメソッド、名前空間の関数、テンプレートの関数の再帰も報告する
+- HL0369: ノード以外のエントリポイントに付けたノードの属性 (DXC)、属性の重複 (FXC)、メッシュシェーダーの `primitives` に付けた `centroid`・`sample` も報告する
 - HL0003: FXC が宣言しない組み込み関数 (`WaveActiveSum`・`TraceRay`・`select` など) と型 (`FeedbackTexture2D`・シェーダーモデル 5.0 以前の `ConstantBuffer<T>` など) も報告する
 - HL0356: `GetRenderTargetSampleCount`・`GetRenderTargetSamplePosition` のピクセルシェーダー以外での使用と、DXC のコンピュートシェーダーの微分に必要な `[numthreads]` の条件
 - CF0302: セマンティクス (`SV_Barycentrics`・`SV_ViewID`・`SV_ShadingRate` など) に対応していない、DXC のシェーダーモデル
@@ -128,6 +144,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- CF0001: DXC だけでコンパイルする場合の名前のない宣言 (`float4 ;`) と、FXC でコンパイルする場合の `namespace A::B { }` を、構文の誤りと報告しない
+- HL0365: HLSL 202x の、`const` の値を通した `mutable` のメンバーへの書き込みを報告しない
+- HLSL: 型名の後ろに `const`・`static` を書いた宣言 (`float const x`) を、予約語の名前の誤り (HL0387) か構文の誤り (CF0001) として報告しない (DXC)
+- HLSL: テンプレートの関数が、本体の中で自分の名前を型引数付きで呼び出すコード (`f<N - 1>()`) を、構文の誤り (CF0001) として報告しない
+- HL0369: `SetMeshOutputCounts` の呼び出しと出力への書き込みが、同じ条件の中にあるメッシュシェーダーを報告しない
 - HL0356: FXC でコンパイルする場合に、入力に依存しない値 (定数バッファの変数など) の微分を誤って報告する不具合
 - `buffer.Load<>(0)` のような空の型引数を、構文エラー (CF0001) か誤った型引数 (HL0375) と報告していたのを修正した (HLSL)
 - `f<Box<float>>(x)` のように `>>` で閉じた型引数を、比較の式として解析していたのを修正した (HLSL 202x)

@@ -32,8 +32,12 @@ public sealed class TypeSyntax(
     /// <remarks>
     /// <c>(const int) x</c> や <c>(unsigned int) x</c> のように、型変換の括弧の中にも現れる。読み飛ばすのではなく木に載せる。
     /// 捨てると、その範囲を指す位置が作れなくなる。
+    /// HLSL で型名の後ろに書いた修飾子 (<c>float const x</c>) は、末尾の <see cref="TrailingModifierCount"/> 個に入る。
     /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> ModifierTokens { get; } = modifierTokens;
+
+    /// <summary><see cref="ModifierTokens"/> の末尾のうち、型名の後ろに書いた修飾子の数。</summary>
+    internal int TrailingModifierCount { get; init; }
 
     /// <summary>型名のトークン。修飾がある場合は最後の要素。</summary>
     public ShaderSyntaxToken NameToken { get; } = nameToken;
@@ -119,6 +123,7 @@ public sealed class TypeSyntax(
         {
             ArrayRanks = [.. ranks, .. ArrayRanks],
             AliasedRankCount = AliasedRankCount,
+            TrailingModifierCount = TrailingModifierCount,
             PointerTokens = PointerTokens,
             NestedTypeTokens = NestedTypeTokens,
         };
@@ -126,7 +131,9 @@ public sealed class TypeSyntax(
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {
-        foreach (ShaderSyntaxToken modifier in ModifierTokens)
+        int leading = ModifierTokens.Length - TrailingModifierCount;
+
+        foreach (ShaderSyntaxToken modifier in ModifierTokens.Take(leading))
         {
             yield return modifier;
         }
@@ -161,6 +168,11 @@ public sealed class TypeSyntax(
         foreach (ShaderSyntaxToken token in PointerTokens)
         {
             yield return token;
+        }
+
+        foreach (ShaderSyntaxToken modifier in ModifierTokens.Skip(leading))
+        {
+            yield return modifier;
         }
 
         foreach (ShaderSyntaxToken token in ArrayRanks.Take(ArrayRanks.Length - AliasedRankCount))
@@ -378,7 +390,10 @@ public sealed class VariableDeclaratorSyntax(
     internal ShaderSyntaxToken? BraceInitializerToken { get; init; }
 
     /// <summary>ビットフィールド (<c>uint a : 4;</c>) か。</summary>
-    internal bool IsBitfield { get; init; }
+    internal bool IsBitfield => BitfieldWidth is not null;
+
+    /// <summary>ビットフィールドのビット数。ビットフィールドでない場合は <see langword="null"/>。構文木の子には含まれない。</summary>
+    internal ShaderSyntaxToken? BitfieldWidth { get; init; }
 
     /// <summary>セマンティクスやレジスタ指定。</summary>
     public ImmutableArray<SemanticSyntax> Semantics { get; } = semantics;
@@ -446,7 +461,10 @@ public sealed class VariableDeclarationSyntax(
     /// <summary>指定した修飾子が付いているかどうかを判定する。</summary>
     /// <param name="modifier">調べる修飾子。</param>
     /// <returns>付いている場合は <see langword="true"/>。</returns>
-    public bool HasModifier(string modifier) => ModifierTokens.Any(t => t.TextIs(modifier));
+    /// <remarks>型名の後ろに書いた修飾子 (<c>float const x</c>) も含める。</remarks>
+    public bool HasModifier(string modifier)
+        => ModifierTokens.Any(t => t.TextIs(modifier))
+           || (Type.TrailingModifierCount > 0 && Type.ModifierTokens.Any(t => t.TextIs(modifier)));
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()

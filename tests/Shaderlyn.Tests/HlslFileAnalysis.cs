@@ -17,7 +17,8 @@ internal static class HlslFileAnalysis
     /// <param name="stage">ターゲットのステージ (<c>cs</c> など) か、ターゲットそのもの (<c>cs_6_6</c>)。</param>
     /// <param name="fxc">FXC (シェーダーモデル 5.0) の場合は <see langword="true"/>、DXC (6.0。メッシュ・増幅シェーダーは 6.5、ライブラリは 6.9) の場合は <see langword="false"/>。</param>
     /// <param name="variants">構成の空間。省略した場合は、シンボルを宣言しない。</param>
-    public static ImmutableArray<Diagnostic> Analyze(string code, string stage, bool fxc, VariantSpace? variants = null)
+    /// <param name="version">DXC の HLSL のバージョン。</param>
+    public static ImmutableArray<Diagnostic> Analyze(string code, string stage, bool fxc, VariantSpace? variants = null, HlslLanguageVersion version = HlslLanguageVersion.Hlsl2021)
     {
         Assert.True(HlslShaderTarget.TryParse(stage.Contains('_', StringComparison.Ordinal) ? stage : stage + (fxc ? "_5_0" : stage switch { "lib" => "_6_9", "ms" or "as" => "_6_5", _ => "_6_0" }), out HlslShaderTarget? target));
         SourceText text = SourceText.From(code, "shader.hlsl");
@@ -27,7 +28,7 @@ internal static class HlslFileAnalysis
             EntryPoints = [new ShaderEntryPoint("main", "設定ファイルの entry", Stage: target.Value.Stage)],
         };
 
-        HlslEnvironmentOptions options = new() { Compiler = fxc ? HlslCompiler.Fxc : HlslCompiler.Dxc };
+        HlslEnvironmentOptions options = new() { Compiler = fxc ? HlslCompiler.Fxc : HlslCompiler.Dxc, LanguageVersion = version };
 
         if (variants is not null)
         {

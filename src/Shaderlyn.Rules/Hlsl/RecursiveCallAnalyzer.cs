@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
@@ -54,6 +55,11 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
         private readonly Dictionary<FunctionDeclarationSyntax, List<Edge>> _edges = [];
         private readonly bool _ignoresDeadCalls = HlslCompilerSets.Of(language) == HlslCompilerSet.Fxc;
+
+        private readonly Lazy<ILookup<(string Space, string Name), FunctionDeclarationSyntax>> _namespaceFunctions = new(() => program.Tree.Root.DescendantNodesAndSelf()
+            .OfType<FunctionDeclarationSyntax>()
+            .Where(f => f.Body is not null && f.Parent is NamespaceDeclarationSyntax)
+            .ToLookup(f => (((NamespaceDeclarationSyntax)f.Parent!).Name, f.Name)));
 
         /// <summary>再帰する関数を報告する。</summary>
         public void Run()
@@ -223,9 +229,28 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
                 return _binder.GetEvaluatorFor(call).Evaluate(access.Target) is { } type ? MethodOf(type, access.Name, call) : null;
             }
 
+            if (call.Target is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken, Target: IdentifierExpressionSyntax { Name: var qualifier } } qualified)
+            {
+                return call.HasTypeArguments ? null
+                    : _binder.IsStructType(qualifier) ? MethodOf(qualifier, qualified.Name, call)
+                    : InNamespace(qualifier, qualified.Name, call);
+            }
+
             if (call.TargetName is not { } name)
             {
                 return null;
+            }
+
+            bool isGlobal = call.Target is IdentifierExpressionSyntax { IsGloballyQualified: true };
+
+            if (Template(name) is { } template)
+            {
+                return Instantiates(caller, call, template) ? (FunctionDeclarationSyntax)template.Declaration : null;
+            }
+
+            if (!isGlobal && call.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault() is { } space && InNamespace(space.Name, name, call) is { } sibling)
+            {
+                return sibling;
             }
 
             if (_binder.IsEnclosingStructFunction(call, name))
@@ -238,6 +263,25 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
                 ? null
                 : compilation.ResolveCall(call, program).Declaration is { } declaration ? DefinitionOf(declaration) : null;
         }
+
+        /// <summary>名前空間の関数のうち、実引数の個数が合うものが 1 つだけならそれを返す。</summary>
+        private FunctionDeclarationSyntax? InNamespace(string space, string name, InvocationExpressionSyntax call)
+            => _namespaceFunctions.Value[(space, name)].Where(f => CallCompatibility.AcceptsArgumentCount(f.ParameterList, call.ArgumentExpressions.Count())).ToList() is [{ } single]
+                ? single
+                : null;
+
+        /// <summary>同じ名前の関数がほかに存在しない、template の関数。特殊化がある場合は、再帰が終わる可能性がある。</summary>
+        private TemplateDeclarationSyntax? Template(string name)
+            => program.Tree.Root.Declarations.Where(d => (d is TemplateDeclarationSyntax { Declaration: FunctionDeclarationSyntax { Body: not null } inner } && inner.Name == name) || (d is FunctionDeclarationSyntax function && function.Name == name)).ToList()
+                is [TemplateDeclarationSyntax { ParameterNames.IsEmpty: false } single]
+                ? single
+                : null;
+
+        /// <summary>呼び出しが、同じ実体への再帰になるか。値の型引数が変わる呼び出し (<c>f&lt;N - 1&gt;()</c>) は、別の実体を呼び出す。</summary>
+        private static bool Instantiates(FunctionDeclarationSyntax caller, InvocationExpressionSyntax call, TemplateDeclarationSyntax template)
+            => caller.Parent is not TemplateDeclarationSyntax outer
+               || template.ParameterTokens.Count(t => t.Text is "typename" or "class") == template.ParameterNames.Length
+               || call.TypeArgumentTokens.Where(t => t.Kind != ShaderSyntaxKind.CommaToken).Select(t => t.Text).SequenceEqual(outer.ParameterNames);
 
         /// <summary>構造体のメソッドのうち、実引数の個数が合うものが 1 つだけならそれを返す。</summary>
         private FunctionDeclarationSyntax? MethodOf(string type, string name, InvocationExpressionSyntax call)

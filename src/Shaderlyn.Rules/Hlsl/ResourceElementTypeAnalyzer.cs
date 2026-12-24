@@ -137,7 +137,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         string element = type.TemplateArguments[0].Text;
         string? following = type.TemplateArguments.Length > 1 ? type.TemplateArguments[1].Text : null;
 
-        if (PlainObjects.Contains(element))
+        if (PlainObjects.Contains(element) || element == "string")
         {
             return ($"{resource} の要素に {element} は使用できません。要素には数値の型を使用してください。", HlslCompilerSet.Both);
         }

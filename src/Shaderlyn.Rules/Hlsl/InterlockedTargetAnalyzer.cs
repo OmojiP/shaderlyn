@@ -1,0 +1,105 @@
+using System.Collections.Immutable;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Symbols;
+
+namespace Shaderlyn.Rules;
+
+/// <summary><c>InterlockedAdd</c> などの対象にできない変数と、複数の成分を持つ型付きのバッファ・テクスチャの成分を報告する (HL0401)。</summary>
+/// <remarks>
+/// 規則は、DXC 1.10 と FXC 10.1 の結果に基づく。どちらも、エントリポイントから到達する関数の、実行される可能性がある場所でだけ誤りにする。
+/// 対象の型の誤りは HL0361 が報告する。
+/// </remarks>
+internal sealed class InterlockedTargetAnalyzer : HlslNodeAnalyzer
+{
+    /// <inheritdoc/>
+    protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.InvalidInterlockedTarget;
+
+    /// <inheritdoc/>
+    protected override void Check(ShaderSyntaxNode node, Scope scope)
+    {
+        if (node is not InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call
+            || !name.StartsWith("Interlocked", StringComparison.Ordinal)
+            || !scope.Compilation.TypeSystem.IsKnownFunction(name, scope.Program.Tree)
+            || scope.Binder.CallsNonGlobalFunction(call, name)
+            || !scope.Compilation.GetFunctionDeclarations(name).IsEmpty
+            || call.ArgumentExpressions.FirstOrDefault() is not { } target
+            || HlslConstantEvaluator.FunctionOf(call) is not { } function
+            || scope.Compilation.GetReachableFunctions(scope.Program) is not { } reachable
+            || !reachable.Contains(function)
+            || IndexRangeAnalyzer.IsDead(call, scope.Constants, HlslConstantForm.Propagated)
+            || Describe(target, name, scope) is not { } problem)
+        {
+            return;
+        }
+
+        scope.Report(call, target.DescendantTokens().First(), problem.Rejecting, problem.Message);
+    }
+
+    private static (string Message, HlslCompilerSet Rejecting)? Describe(ExpressionSyntax target, string name, Scope scope)
+    {
+        ExpressionSyntax current = target;
+        bool isElement = false;
+
+        while (true)
+        {
+            switch (current)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    current = parenthesized.Expression;
+                    continue;
+
+                case MemberAccessExpressionSyntax member:
+                    current = member.Target;
+                    continue;
+
+                case ElementAccessExpressionSyntax element:
+                    if (scope.Binder.GetEvaluatorFor(element).Evaluate(element.Target) is { } container && IsWritableResource(container))
+                    {
+                        return DescribeElement(target, element, container, scope);
+                    }
+
+                    isElement = true;
+                    current = element.Target;
+                    continue;
+
+                case IdentifierExpressionSyntax identifier:
+                    return scope.Binder.ResolveName(identifier).Candidates is { IsDefaultOrEmpty: false } candidates && candidates.All(c => IsPrivate(c.Declarator, isElement, scope))
+                        ? ($"{name} の対象に、変数 '{identifier.Name}' は使用できません。groupshared の変数か、RWStructuredBuffer・RWTexture2D などの要素を使用してください", HlslCompilerSet.Both)
+                        : null;
+
+                default:
+                    return null;
+            }
+        }
+    }
+
+    /// <summary>複数の成分を持つ型付きのリソースの、1 つの成分を対象にしているか。成分を選んでいない場合は HL0361 が報告する。</summary>
+    private static (string Message, HlslCompilerSet Rejecting)? DescribeElement(ExpressionSyntax target, ElementAccessExpressionSyntax element, string container, Scope scope)
+    {
+        ExpressionTypeEvaluator evaluator = scope.Binder.GetEvaluatorFor(element);
+
+        return !container.Contains("Structured", StringComparison.Ordinal)
+            && evaluator.Evaluate(element) is { } type && scope.Compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) && shape is { Kind: ShaderNumericKind.Vector, Columns: > 1 }
+            && evaluator.Evaluate(target) is { } selected && scope.Compilation.TypeSystem.TryDescribeNumeric(selected, out ShaderNumericShape component) && component.Kind == ShaderNumericKind.Scalar
+                ? ($"{container.Split('<')[0]} の要素の型が {type} の場合、成分を不可分に操作することはできません。要素の型をスカラーにするか、RWStructuredBuffer を使用してください", HlslCompilerSet.Both)
+                : null;
+    }
+
+    private static bool IsWritableResource(string type)
+        => type.StartsWith("RW", StringComparison.Ordinal) || type.StartsWith("RasterizerOrdered", StringComparison.Ordinal);
+
+    /// <summary>ほかのスレッドと共有されない変数か。仮引数は、groupshared の変数を渡した場合も複製になる。</summary>
+    /// <remarks>構造体の変数の要素は、構造体が持つリソースの要素の可能性がある。</remarks>
+    private static bool IsPrivate(Core.Syntax.SyntaxNode declarator, bool isElement, Scope scope)
+        => declarator switch
+        {
+            ParameterSyntax parameter => IsPlain(parameter.Type, isElement, scope) && !parameter.ModifierTokens.Any(m => m.Text is "groupshared" or "ref"),
+            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } => IsPlain(declaration.Type, isElement, scope) && !declaration.HasModifier("groupshared")
+                && (declaration.HasModifier("static") || declaration.Ancestors().OfType<FunctionDeclarationSyntax>().Any()),
+            _ => false,
+        };
+
+    private static bool IsPlain(TypeSyntax type, bool isElement, Scope scope) => scope.IsNumeric(type.Name) || (!isElement && scope.Binder.IsStructType(type.Name));
+}

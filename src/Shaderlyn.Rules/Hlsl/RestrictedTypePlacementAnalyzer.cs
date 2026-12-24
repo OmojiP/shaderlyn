@@ -49,7 +49,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                 InvocationExpressionSyntax { TargetName: "TraceRay" or "CallShader" } call
                     when call.ArgumentExpressions.LastOrDefault() is { } payload
                         && compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(call).Evaluate(payload) is { } name
-                        && known.Types.Find(name) is { } inPayload
+                        && known.Types.Find(name) is { Kind: not RestrictedKind.Mutable } inPayload
                     => (inPayload, $"{call.TargetName} に渡す構造体"),
                 _ => null,
             };
@@ -106,7 +106,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
         if (container is { } element)
         {
-            return types.Find(type.TemplateArguments) is { } inside && !(element.AllowsLongVector && inside.Kind == RestrictedKind.LongVector) ? (inside, element.Place + (element.AllowsLongVector || name.EndsWith("Buffer", StringComparison.Ordinal) ? " の要素" : string.Empty)) : null;
+            return types.Find(type.TemplateArguments) is { } inside && !(element.AllowsLongVector && inside.Kind == RestrictedKind.LongVector) && (inside.Kind != RestrictedKind.Mutable || name is "ConstantBuffer" or "TextureBuffer" or "StructuredBuffer") ? (inside, element.Place + (element.AllowsLongVector || name.EndsWith("Buffer", StringComparison.Ordinal) ? " の要素" : string.Empty)) : null;
         }
 
         string? place = null;
@@ -142,6 +142,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
         return place is not null
             && types.Find(type) is { } found
+            && (found.Kind != RestrictedKind.Mutable || place.StartsWith("定数バッファ", StringComparison.Ordinal))
             && !(allowsLongVector && found.Kind == RestrictedKind.LongVector)
             && !(allowsMatrix && found.Kind == RestrictedKind.Matrix)
                 ? (found, place)
@@ -164,6 +165,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
     internal enum RestrictedKind
     {
+        Mutable,
         HitObject,
         Matrix,
         LongVector,
@@ -198,7 +200,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
         /// <summary>型の並びに含まれる、<c>dx::HitObject</c> か線形代数の行列の書き方。</summary>
         public string? FindObject(ImmutableArray<ShaderSyntaxToken> type)
-            => FindTokens(type, NoArguments, 0) is { Kind: not RestrictedKind.LongVector } found ? found.Type : null;
+            => FindTokens(type, NoArguments, 0) is { Kind: not (RestrictedKind.LongVector or RestrictedKind.Mutable) } found ? found.Type : null;
 
         private Restricted? Find(TypeSyntax type, Dictionary<string, ImmutableArray<ShaderSyntaxToken>> bound, int depth)
             => type.AliasOf is { } alias
@@ -277,6 +279,11 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
             foreach (VariableDeclarationSyntax field in structure.Fields)
             {
+                if (field.HasModifier("mutable"))
+                {
+                    return new Restricted(RestrictedKind.Mutable, "mutable のフィールドを持つ構造体", field.Variables.First().Name);
+                }
+
                 if (!field.HasModifier("static")
                     && conditions.GetCondition(field).Equals(conditions.GetCondition(structure))
                     && Find(field.Type, inner, depth + 1) is { } found)

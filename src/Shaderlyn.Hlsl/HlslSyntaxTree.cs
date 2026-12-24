@@ -43,6 +43,7 @@ public static class HlslSyntaxTree
         HlslParser parser = new(preprocessed.Tokens, text, options?.IsUserInclude)
         {
             Features = language.Features,
+            IsDxcOnly = !language.Dialects.IsDefaultOrEmpty && language.Dialects.All(d => d.Compiler == HlslCompiler.Dxc),
             DialectSubject = language.DescribeUnavailable(),
         };
         CompilationUnitSyntax root = parser.ParseCompilationUnit(out ImmutableArray<Diagnostic> parseDiagnostics);

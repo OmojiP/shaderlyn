@@ -265,6 +265,25 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
     public int? CountComponents(HlslValueType type)
         => (IsNumeric(type) || IsAggregate(type)) && Flatten(type) is { } parts ? parts.Sum(p => p.Count) : null;
 
+    /// <summary><c>sizeof</c> の値。特定できない場合と、成分の大きさがコンパイラの設定で変わる場合は <see langword="null"/>。</summary>
+    public int? SizeOf(ExpressionSyntax operand)
+    {
+        HlslValueType? type = operand is IdentifierExpressionSyntax { Name: var name } && IsKnown(name) ? new HlslValueType(name, []) : TypeOf(operand);
+
+        if (type is not { } known || !(IsNumeric(known) || IsAggregate(known)) || HasBitfield(known.Name, 0) || Flatten(known) is not { } parts)
+        {
+            return null;
+        }
+
+        return parts.All(p => p.Name is "float" or "int" or "uint" or "bool") ? parts.Sum(p => p.Count) * 4
+            : parts.All(p => p.Name is "double" or "int64_t" or "uint64_t") ? parts.Sum(p => p.Count) * 8
+            : null;
+    }
+
+    private bool HasBitfield(string type, int depth)
+        => depth < 8 && program.Structs.Where(s => s.Name == type).Any(s =>
+            s.Fields.Any(f => f.Variables.Any(v => v.IsBitfield) || HasBitfield(f.Type.Name, depth + 1)) || (s.BaseTypeName is { } parent && HasBitfield(parent, depth + 1)));
+
     /// <summary>配列か構造体と判明している型か。</summary>
     public bool IsAggregate(HlslValueType type)
         => type.IsArray ? IsKnown(type.Name) : IsPlainStruct(type.Name);

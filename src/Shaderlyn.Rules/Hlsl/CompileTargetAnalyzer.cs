@@ -9,6 +9,7 @@ using Shaderlyn.Hlsl;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
@@ -33,7 +34,11 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         // 同じステージの単位でもエントリポイントは違うので、前のコードブロックの繰り返しも歩く。
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes(includeRepeated: true))
         {
-            if ((Describe(node, program) ?? DescribeNestedAngles(node)) is not { } construct || !compilation.IsReportable(node))
+            // 1 つのノードに複数の構文が当てはまることがあるので (エントリ関数の uniform 引数と、uniform 修飾子)、コンパイル先ごとに使用できないものを選ぶ。
+            Construct? versioned = DescribeVersionedSyntax(node, compilation.GetExpressionTypeBinder(program));
+            Construct? general = Describe(node, program) ?? DescribeNestedAngles(node);
+
+            if ((versioned is null && general is null) || !compilation.IsReportable(node))
             {
                 continue;
             }
@@ -49,13 +54,15 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             // コンパイル先が分からなければ (汎用の HLSL)、コンパイラと HLSL のバージョンを 1 つのコンパイル先として見る。
             IEnumerable<HlslCompileTarget> targets = !program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty
                 ? CompileTargets.Reaching(compilation, node, program)
-                : construct.CheckWithoutTargets
+                : versioned is { CheckWithoutTargets: true } || general is { CheckWithoutTargets: true }
                     ? program.Tree.Hlsl().Dialects.Select(d => new HlslCompileTarget(string.Empty, d))
                     : [];
 
+            bool withoutTargets = program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty;
+
             foreach (HlslCompileTarget target in targets)
             {
-                if (construct.IsAvailable(target.Dialect))
+                if ((IsUnavailable(versioned, target) ? versioned : IsUnavailable(general, target) ? general : null) is not { } construct)
                 {
                     continue;
                 }
@@ -70,6 +77,9 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
 
                 entry.Subjects.Add(target.Subject);
             }
+
+            bool IsUnavailable(Construct? candidate, HlslCompileTarget target)
+                => candidate is not null && (candidate.CheckWithoutTargets || !withoutTargets) && !candidate.IsAvailable(target.Dialect);
         }
 
         foreach ((ShaderSyntaxToken token, string name, SortedSet<string> subjects) in found.Values)
@@ -102,8 +112,65 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         ParameterSyntax parameter => DescribeUniformParameter(parameter, program),
         IncompleteDeclarationSyntax { Tokens: [{ Text: "struct" or "class" or "interface" } keyword, { Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.SemicolonToken }] }
             => new Construct(keyword, $"{keyword.Text} の前方宣言", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
+        IncompleteDeclarationSyntax { Tokens: [{ Text: "_Static_assert" } keyword, ..] }
+            => new Construct(keyword, "_Static_assert", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
+        IncompleteDeclarationSyntax { Tokens: [{ Text: "static_assert" } keyword, ..] }
+            => new Construct(keyword, "static_assert", static d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion >= HlslLanguageVersion.Hlsl202x) { CheckWithoutTargets = true },
         _ => null,
     };
+
+    private static bool Is202x(HlslDialect dialect) => dialect.Compiler == HlslCompiler.Dxc && dialect.LanguageVersion >= HlslLanguageVersion.Hlsl202x;
+
+    /// <summary>HLSL 202x で追加された構文と取り除かれた構文、cbuffer の中の使用できない宣言、アクセス指定を見分ける。</summary>
+    private static Construct? DescribeVersionedSyntax(ShaderSyntaxNode node, ExpressionTypeBinder binder)
+    {
+        return node switch
+        {
+            NamespaceDeclarationSyntax { Keyword.Kind: ShaderSyntaxKind.ColonColonToken } nested => new Construct(nested.Keyword, "入れ子の名前空間をまとめた宣言 (namespace A::B)", static d => d.Compiler == HlslCompiler.Fxc) { CheckWithoutTargets = true },
+            DeclarationSyntax { Parent: ConstantBufferDeclarationSyntax } member when DescribeMember(member) is { } described => described,
+            FunctionDeclarationSyntax { IsConstMethod: true } method => Added(method.NameToken, "const のメソッド"),
+            FunctionDeclarationSyntax function => Modifier(function.ModifierTokens),
+            VariableDeclarationSyntax variable => Modifier(variable.ModifierTokens.Concat(variable.Type.ModifierTokens)) ?? DescribeInitializer(variable, binder),
+            ParameterSyntax parameter => Modifier(parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens)),
+            TemplateDeclarationSyntax template when template.ParameterTokens.FirstOrDefault(t => t.Kind == ShaderSyntaxKind.DotToken) is { } dots => Added(dots, "可変個の型引数 (typename... T)"),
+            StructDeclarationSyntax { Keyword: { Text: "interface" } keyword } => Removed(keyword, "interface"),
+            IncompleteDeclarationSyntax { Tokens: [{ Text: "technique" or "technique10" or "technique11" } keyword, ..] } => Removed(keyword, keyword.Text),
+            IncompleteDeclarationSyntax { Tokens: [{ Text: "public" or "private" or "protected" } access, { Kind: ShaderSyntaxKind.ColonToken }, ..], Parent: StructDeclarationSyntax }
+                => new Construct(access, $"アクセス指定 ({access.Text}:)", static _ => false) { CheckWithoutTargets = true },
+            _ => null,
+        };
+
+        static Construct Added(ShaderSyntaxToken token, string name) => new(token, name, Is202x) { CheckWithoutTargets = true };
+
+        static Construct Removed(ShaderSyntaxToken token, string name) => new(token, name, static d => !Is202x(d)) { CheckWithoutTargets = true };
+
+        static Construct? Modifier(IEnumerable<ShaderSyntaxToken> modifiers)
+            => modifiers.FirstOrDefault(m => m.Text is "mutable" or "shared" or "uniform") is not { } modifier ? null
+                : modifier.Text == "mutable" ? Added(modifier, "mutable")
+                : Removed(modifier, modifier.Text);
+
+        static Construct? DescribeMember(DeclarationSyntax member) => member switch
+        {
+            TypedefDeclarationSyntax typedef => Unsupported(typedef.Tokens[0], "typedef"),
+            EnumDeclarationSyntax enumeration => Unsupported(enumeration.Keyword, "enum"),
+            TemplateDeclarationSyntax template => Unsupported(template.Keyword, "template"),
+            IncompleteDeclarationSyntax { Tokens: [{ Text: "using" or "_Static_assert" or "static_assert" } keyword, ..] } => Unsupported(keyword, keyword.Text),
+            NamespaceDeclarationSyntax space => Removed(space.Keyword, "cbuffer の中の namespace"),
+            ConstantBufferDeclarationSyntax buffer => Removed(buffer.Keyword, $"cbuffer の中の {buffer.Keyword.Text}"),
+            _ => null,
+        };
+
+        static Construct Unsupported(ShaderSyntaxToken token, string name) => new(token, $"cbuffer の中の {name}", static d => d.Compiler == HlslCompiler.Fxc) { CheckWithoutTargets = true };
+    }
+
+    /// <summary>HLSL 202x が誤りにする、定数バッファの変数 (static を付けていないグローバル変数を含む) の初期値を見分ける。</summary>
+    private static Construct? DescribeInitializer(VariableDeclarationSyntax variable, ExpressionTypeBinder binder)
+        => variable.Parent is CompilationUnitSyntax or NamespaceDeclarationSyntax or ConstantBufferDeclarationSyntax
+           && !variable.HasModifier("static") && !variable.HasModifier("groupshared")
+           && variable.Variables.FirstOrDefault(v => v.Initializer is not null) is { } initialized
+           && (binder.TypeSystem.TryDescribeNumeric(variable.Type.Name, out _) || binder.IsStructType(variable.Type.Name))
+            ? new Construct(initialized.NameToken, "定数バッファの変数の初期値", static d => !Is202x(d)) { CheckWithoutTargets = true }
+            : null;
 
     /// <summary>入れ子の型引数を閉じる <c>&gt;&gt;</c> を見分ける。HLSL 202x より前の DXC と FXC では、<c>&gt; &gt;</c> と書く必要がある。</summary>
     private static Construct? DescribeNestedAngles(ShaderSyntaxNode node)

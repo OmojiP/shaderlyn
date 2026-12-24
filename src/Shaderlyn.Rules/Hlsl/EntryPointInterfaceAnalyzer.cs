@@ -24,7 +24,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
     ];
 
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.MissingSemantic, HlslRuleDescriptors.InvalidEntryPointSignature];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.MissingSemantic, HlslRuleDescriptors.InvalidEntryPointSignature, HlslRuleDescriptors.InvalidInterpolation];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -329,6 +329,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             }
 
             CheckAttributes(function);
+            CheckInterpolation(function);
 
             switch (stage)
             {

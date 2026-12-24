@@ -32,6 +32,12 @@ internal sealed class BaseTypeAnalyzer : HlslNodeAnalyzer
         {
             string name = parent.NameToken.Text;
 
+            if (name is "PointStream" or "LineStream" or "TriangleStream" or "InputPatch" or "OutputPatch" or "ConstantBuffer" or "TextureBuffer" && !scope.Binder.IsStructType(name))
+            {
+                scope.Report(structure, parent.NameToken, HlslCompilerSet.Both, $"'{name}' は継承できません。継承できるのは、構造体・クラス・インターフェイスだけです");
+                continue;
+            }
+
             if (!parent.NestedTypeTokens.IsEmpty || !parent.QualifierTokens.IsEmpty || dependent.Contains(name))
             {
                 continue;

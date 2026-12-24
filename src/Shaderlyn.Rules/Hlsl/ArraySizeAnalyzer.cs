@@ -53,6 +53,13 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
                 continue;
             }
 
+            if (tokens[1].Text is "const" or "static" || (tokens.Length == 3 && tokens[1].Kind == ShaderSyntaxKind.AsteriskToken))
+            {
+                scope.Report(declaration, at, HlslCompilerSet.Both, $"配列の大きさに '{at.Text}' は使用できません");
+                sizes.Add(null);
+                continue;
+            }
+
             if (HasComma(tokens))
             {
                 scope.Report(declaration, at, HlslCompilerSet.Both, "配列の大きさに ',' は使用できません。多次元の配列は、次元ごとに [ ] を付けてください");

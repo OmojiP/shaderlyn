@@ -61,7 +61,7 @@ for (const oraclePath of oracles) {
   const oracle = JSON.parse(readFileSync(oraclePath, "utf8"));
   const paths = Object.keys(oracle.files);
   const ours = await analyze(paths, oracle.language, (path, analyzed) => oracle.language === "hlsl"
-    ? hlslConfigFor(oracle.compiler, oracle.files[path].args, analyzed)
+    ? hlslConfigFor(oracle.compiler, oracle.files[path].args, analyzed, oracle.files[path].directive)
     : configFor(oracle.language, oracle.files[path].args, path),
     path => appendsTestEntry(oracle, path));
 
@@ -270,7 +270,7 @@ function configFile(text) {
 }
 
 /** 記録した DXC・FXC の引数に当たる、HLSL の設定ファイルのパス。--use-args が無ければ null。 */
-function hlslConfigFor(compiler, commandLine, path) {
+function hlslConfigFor(compiler, commandLine, path, directive) {
   if (!useArgs || (!commandLine && compiler !== "fxc")) {
     return null;
   }
@@ -292,7 +292,8 @@ function hlslConfigFor(compiler, commandLine, path) {
     ...(compiler !== "fxc" && process.env.SHADERLYN_HLSL_GENERATED ? [`  generated: "${resolve(process.env.SHADERLYN_HLSL_GENERATED).replaceAll("\\", "/")}"`] : []),
   ];
   const includes = valuesOf(words, "I").map(d => resolve(dirname(path), d).replaceAll("\\", "/"));
-  const defines = valuesOf(words, "D");
+  // FXC の注記を持つ試験は、VERIFY_FXC を定義して記録している (hlsl.mjs の verifyOnce)。
+  const defines = [...valuesOf(words, "D"), ...(directive === "FXC_VERIFY" ? ["VERIFY_FXC=1"] : [])];
 
   const text = [
     ...(hlsl.length > 0 ? ["hlsl:", ...hlsl] : []),

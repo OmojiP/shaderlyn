@@ -26,6 +26,12 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         ["earlydepthstencil"] = [HlslShaderStage.Pixel],
         ["nodelaunch"] = [],
         ["nodeisprogramentry"] = [],
+        ["nodeid"] = [],
+        ["nodedispatchgrid"] = [],
+        ["nodemaxdispatchgrid"] = [],
+        ["nodemaxrecursiondepth"] = [],
+        ["nodelocalrootargumentstableindex"] = [],
+        ["nodeshareinputof"] = [],
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>ステージによらない、属性の引数の誤りを検査する。DXC は、呼び出していない関数の属性も検査する。</summary>
@@ -170,7 +176,8 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 }
 
                 // FXC は、属性の名前の大文字と小文字を区別する。
-                if (attribute.Name is "numthreads" or "earlydepthstencil"
+                if (attribute.Name is "numthreads" or "earlydepthstencil" or "maxvertexcount" or "instance" or "clipplanes"
+                        or "domain" or "partitioning" or "outputtopology" or "outputcontrolpoints" or "patchconstantfunc" or "maxtessfactor"
                     && function.Attributes.Take(i).FirstOrDefault(a => a.Name == attribute.Name) is { } first
                     && _conditions.GetCondition(first).And(when) is var both
                     && _conditions.IsPossible(both))

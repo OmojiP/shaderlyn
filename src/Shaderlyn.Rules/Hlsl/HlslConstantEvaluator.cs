@@ -108,6 +108,11 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
             return Evaluate(only, depth + 1) is { } operand ? Convert(operand, name, literal: only is LiteralExpressionSyntax) : null;
         }
 
+        if (name == "sizeof")
+        {
+            return arguments is [{ } operand] && types.SizeOf(operand) is { } size ? Integer(size) : null;
+        }
+
         // DXC も、min と max は定数式として計算する。
         return name is "min" or "max"
             && arguments.Length == 2

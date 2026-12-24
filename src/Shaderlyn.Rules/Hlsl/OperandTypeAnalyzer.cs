@@ -42,6 +42,7 @@ internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
         "RWTexture1D", "RWTexture1DArray", "RWTexture2D", "RWTexture2DArray", "RWTexture3D",
         "Buffer", "RWBuffer", "ByteAddressBuffer", "RWByteAddressBuffer", "StructuredBuffer", "RWStructuredBuffer",
         "AppendStructuredBuffer", "ConsumeStructuredBuffer", "RaytracingAccelerationStructure",
+        "ConstantBuffer", "TextureBuffer", "string",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>被演算子の型の分類。</summary>
@@ -262,6 +263,12 @@ internal sealed class OperandTypeAnalyzer : SemanticRuleAnalyzer
             string? rightObject = leftObject is null && KnownNonStruct(left) ? ObjectOf(right) : null;
 
             if ((leftObject ?? rightObject) is not { } type)
+            {
+                return null;
+            }
+
+            // 文字列は、文字列どうしの比較にだけ使用できる。
+            if (type == "string" && token.Text is "==" or "!=" && leftObject == ObjectOf(right))
             {
                 return null;
             }

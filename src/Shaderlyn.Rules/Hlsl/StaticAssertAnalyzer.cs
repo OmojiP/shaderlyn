@@ -1,0 +1,193 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Syntax;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
+
+namespace Shaderlyn.Rules;
+
+/// <summary>条件が成り立たないか、条件が定数式ではない <c>_Static_assert</c> を報告する (HL0396)。</summary>
+/// <remarks>規則は、DXC 1.10 の結果に基づく。DXC は、呼び出さない関数の中の表明も検査する。FXC は <c>_Static_assert</c> を認識しない (HL0003)。</remarks>
+internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
+{
+    private const int MaxDepth = 8;
+
+    /// <summary>DXC が、定数の引数でも定数式として計算しないことを確認した組み込み関数。</summary>
+    private static readonly FrozenSet<string> NonConstantIntrinsics = new[]
+    {
+        "abs", "all", "and", "any", "asfloat", "asint", "ceil", "clamp", "countbits", "dot", "exp", "f32tof16", "firstbithigh", "firstbitlow", "floor", "fmod",
+        "frac", "isinf", "isnan", "ldexp", "length", "lerp", "log2", "mad", "or", "pow", "radians", "rcp", "reversebits", "round", "rsqrt", "saturate", "select",
+        "sign", "sin", "sqrt", "step", "trunc",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <inheritdoc/>
+    protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.FailedStaticAssert;
+
+    /// <inheritdoc/>
+    protected override void Check(ShaderSyntaxNode node, Scope scope)
+    {
+        if (node is not IncompleteDeclarationSyntax { Tokens: [{ Text: "_Static_assert" or "static_assert" } keyword, { Kind: ShaderSyntaxKind.OpenParenToken }, ..] tokens } declaration
+            || Split(tokens) is not { } parts)
+        {
+            return;
+        }
+
+        if (parts.Message is [{ Kind: not ShaderSyntaxKind.StringLiteralToken }, ..] or [])
+        {
+            scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の 2 番目の引数には、文字列を書いてください");
+            return;
+        }
+
+        HashSet<string> dependent = [.. declaration.Ancestors().OfType<TemplateDeclarationSyntax>().SelectMany(t => t.ParameterNames)];
+
+        if (parts.Condition.Any(t => dependent.Contains(t.Text))
+            || HlslTokenExpression.Create(parts.Condition, declaration, scope.IsNumeric) is not { } condition
+            || UsesMember(condition))
+        {
+            return;
+        }
+
+        if (dependent.Count == 0 && FindVariable(condition, scope) is { } variable)
+        {
+            scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の条件は定数式にしてください。{variable} の値は、定数式では使用できません");
+            return;
+        }
+
+        string message = parts.Message is { } text ? $" ({string.Concat(text.Select(t => t.Text))})" : string.Empty;
+
+        foreach ((SymbolCondition when, bool _) in scope.Types.Find(declaration, () => Fails(condition, scope) ? [true] : Array.Empty<bool>()))
+        {
+            scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の条件が成り立ちません{message}", when);
+        }
+    }
+
+    /// <summary>括弧の中を、条件と文字列に分ける。</summary>
+    /// <returns>条件と文字列のトークン。文字列を省略した場合、<c>Message</c> は <see langword="null"/>。括弧が閉じていない場合は <see langword="null"/>。</returns>
+    private static (ImmutableArray<ShaderSyntaxToken> Condition, ImmutableArray<ShaderSyntaxToken>? Message)? Split(ImmutableArray<ShaderSyntaxToken> tokens)
+    {
+        int depth = 0;
+        int comma = -1;
+
+        for (int i = 1; i < tokens.Length; i++)
+        {
+            switch (tokens[i].Kind)
+            {
+                case ShaderSyntaxKind.OpenParenToken:
+                    depth++;
+                    break;
+
+                case ShaderSyntaxKind.CommaToken when depth == 1:
+                    comma = i;
+                    break;
+
+                case ShaderSyntaxKind.CloseParenToken when --depth == 0:
+                    return comma < 0 ? (tokens[2..i], null) : (tokens[2..comma], tokens[(comma + 1)..i]);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool Fails(ExpressionSyntax condition, Scope scope)
+        => condition is BinaryExpressionSyntax { OperatorToken.Text: "&&" } both
+            ? Fails(both.Left, scope) || (scope.Constants.Evaluate(both.Left) is { Form: not HlslConstantForm.Propagated, Value: not 0 } && Fails(both.Right, scope))
+            : scope.Constants.Evaluate(condition) is { Form: not HlslConstantForm.Propagated, Value: 0 }
+           && !condition.DescendantNodesAndSelf().OfType<ExpressionSyntax>().Any(e => IsInexact(e, scope));
+
+    /// <summary>計算した値が、コンパイラの値と異なる可能性があるか。負の値は、符号なし整数では大きな値になる。</summary>
+    private static bool IsInexact(ExpressionSyntax expression, Scope scope) => expression switch
+    {
+        PrefixUnaryExpressionSyntax { OperatorToken.Text: "-", Operand: LiteralExpressionSyntax literal } => HasUnsignedSuffix(literal),
+        BinaryExpressionSyntax { OperatorToken.Text: "==" or "!=" } binary => !IsInteger(binary.Left, scope) || !IsInteger(binary.Right, scope),
+        BinaryExpressionSyntax { OperatorToken.Text: "-" or "*" or "/" or "+" or "%" } or PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" or "~" } or IdentifierExpressionSyntax or CastExpressionSyntax
+            => scope.Constants.Evaluate(expression) is { Value: < 0 } && expression.DescendantNodesAndSelf().Any(n => n is IdentifierExpressionSyntax or CastExpressionSyntax || (n is LiteralExpressionSyntax literal && HasUnsignedSuffix(literal))),
+        _ => false,
+    };
+
+    private static bool IsInteger(ExpressionSyntax expression, Scope scope) => scope.Constants.Evaluate(expression) is { IsInteger: true };
+
+    private static bool HasUnsignedSuffix(LiteralExpressionSyntax literal) => literal.Token.Text.EndsWith("u", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>条件の中の、定数式では使用できない値を探す。</summary>
+    /// <returns>値の説明。存在しないか、特定できない場合は <see langword="null"/>。</returns>
+    private static string? FindVariable(ExpressionSyntax expression, Scope scope, int depth = 0)
+    {
+        if (depth > MaxDepth)
+        {
+            return null;
+        }
+
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return FindVariable(parenthesized.Expression, scope, depth);
+
+            case PrefixUnaryExpressionSyntax unary:
+                return FindVariable(unary.Operand, scope, depth);
+
+            case CastExpressionSyntax cast:
+                return FindVariable(cast.Operand, scope, depth);
+
+            // 左辺だけで結果が決まる場合、DXC は右辺を評価しない。
+            case BinaryExpressionSyntax { OperatorToken.Text: "&&" or "||" } logical:
+                return FindVariable(logical.Left, scope, depth)
+                    ?? (scope.Constants.Evaluate(logical.Left) is { } left && (left.Value != 0) == (logical.OperatorToken.Text == "&&") ? FindVariable(logical.Right, scope, depth) : null);
+
+            case BinaryExpressionSyntax binary:
+                return FindVariable(binary.Left, scope, depth) ?? FindVariable(binary.Right, scope, depth);
+
+            case ConditionalExpressionSyntax conditional:
+                return FindVariable(conditional.Condition, scope, depth)
+                    ?? (scope.Constants.Evaluate(conditional.Condition) is { } chosen ? FindVariable(chosen.Value != 0 ? conditional.WhenTrue : conditional.WhenFalse, scope, depth) : null);
+
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Target: IdentifierExpressionSyntax owner }:
+                return Declarations(owner, scope) is { Length: > 0 } ? $"'{owner.Name}'" : null;
+
+            case ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax array }:
+                return Declarations(array, scope) is { Length: > 0 } ? $"'{array.Name}'" : null;
+
+            case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call
+                when !scope.Binder.CallsNonGlobalFunction(call, name) && !scope.IsNumeric(name)
+                     && (scope.Compilation.TypeSystem.IsKnownFunction(name, scope.Program.Tree) ? NonConstantIntrinsics.Contains(name) : !scope.Compilation.GetFunctionDeclarations(name, scope.Program).IsDefaultOrEmpty):
+                return $"関数 '{name}'";
+
+            case IdentifierExpressionSyntax identifier when Declarations(identifier, scope) is { Length: > 0 } declarations && declarations.All(d => IsVariable(d, scope, depth)):
+                return $"'{identifier.Name}'";
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>条件の名前が、表明を含む構造体のメンバーを指す可能性があるか。メンバーは、同じ名前のグローバル変数より優先される。</summary>
+    private static bool UsesMember(ExpressionSyntax condition)
+        => condition.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault() is { } structure
+           && condition.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => structure.BaseType is not null || structure.Fields.Any(f => f.Variables.Any(v => v.Name == i.Name)));
+
+    /// <summary>名前が指す変数と仮引数。構造体のメンバーの可能性がある場合は空。</summary>
+    private static SyntaxNode[] Declarations(IdentifierExpressionSyntax identifier, Scope scope)
+    {
+        NameResolution resolved = scope.Binder.ResolveName(identifier);
+        bool mayBeMember = resolved.Kind != DeclaredNameKind.Local && identifier.Ancestors().OfType<StructDeclarationSyntax>().Any();
+        return mayBeMember || resolved.Candidates.IsDefaultOrEmpty ? [] : [.. resolved.Candidates.Select(c => c.Declarator)];
+    }
+
+    /// <summary>宣言した値を、DXC が定数式として扱わないか。浮動小数とベクトルの変数は、<c>static const</c> でも定数式ではない。</summary>
+    private static bool IsVariable(SyntaxNode declarator, Scope scope, int depth) => declarator switch
+    {
+        ParameterSyntax => true,
+        VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable
+            => !Has(declaration, "const")
+               || (declaration.Parent is CompilationUnitSyntax or ConstantBufferDeclarationSyntax && !Has(declaration, "static"))
+               || (scope.Compilation.TypeSystem.TryDescribeNumeric(declaration.Type.Name, out ShaderNumericShape shape) && (shape.Kind != ShaderNumericKind.Scalar || shape.BaseName is "float" or "half" or "double"))
+               || (variable.Initializer is { } initializer && FindVariable(initializer, scope, depth + 1) is not null),
+        _ => false,
+    };
+
+    private static bool Has(VariableDeclarationSyntax declaration, string modifier)
+        => declaration.HasModifier(modifier) || declaration.Type.ModifierTokens.Any(t => t.Text == modifier);
+}

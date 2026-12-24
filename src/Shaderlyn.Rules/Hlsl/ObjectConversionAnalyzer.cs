@@ -34,6 +34,9 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
         /// <summary>関数の名前。</summary>
         Function,
+
+        /// <summary>構造体を読み取る <c>ConstantBuffer&lt;T&gt;</c>・<c>TextureBuffer&lt;T&gt;</c>。</summary>
+        BufferView,
     }
 
     /// <summary>値か、値を受け取る側の型。</summary>
@@ -86,16 +89,37 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
     private sealed class Checker(ShaderCompilation compilation, AnalyzedProgram program, HlslCompilerSet compilers, ReportedLocations reported)
     {
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
+        private readonly HlslAggregateTypes _types = new(compilation, program);
+
+        /// <summary>型を特定できないまま使用した、<c>ResourceDescriptorHeap[i]</c>・<c>SamplerDescriptorHeap[i]</c> を報告する。</summary>
+        private void CheckHeap(ExpressionSyntax? value)
+        {
+            if (value is ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "ResourceDescriptorHeap" or "SamplerDescriptorHeap" } heap }
+                && compilers.HasFlag(HlslCompilerSet.Dxc) && _binder.ResolveName(heap).Candidates.IsDefaultOrEmpty && value.GetLocation() is { } location)
+            {
+                string text = $"{heap.Name} の要素の型を特定できません。Texture2D・SamplerState など、使用する型の変数に代入してください。{HlslCompilerSet.Dxc.Suffix(compilers)}";
+                reported.AddConditional(program, value, SymbolCondition.Always, HlslRuleDescriptors.ObjectNotConvertible, location, text, when => [ConditionalReports.Describe(when) + text]);
+            }
+        }
 
         public void Check(ShaderSyntaxNode node)
         {
             switch (node)
             {
+                case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member:
+                    CheckHeap(member.Target);
+                    break;
+
                 case VariableDeclarationSyntax declaration:
                     CheckLists(declaration);
 
                     foreach (VariableDeclaratorSyntax variable in declaration.Variables.Where(v => !v.IsArray))
                     {
+                        if (declaration.Type.Name == "auto" || compilation.TypeSystem.TryDescribeNumeric(declaration.Type.Name, out _))
+                        {
+                            CheckHeap(variable.Initializer);
+                        }
+
                         if (variable.Initializer is { } initializer and not InitializerListExpressionSyntax)
                         {
                             CheckConversion(TypeOf(declaration.Type), initializer, isCast: false);
@@ -122,7 +146,7 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                     {
                         if (TypeOf(argument) is { Kind: not (Kind.Numeric or Kind.Struct) })
                         {
-                            CheckConversion(new ValueType(Kind.Numeric, name), argument, isCast: false);
+                            CheckConversion(new ValueType(Kind.Numeric, name), argument, isCast: TypeOf(argument) is { Kind: Kind.BufferView });
                         }
                     }
 
@@ -221,6 +245,7 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
             string advice = from.Kind switch
             {
                 Kind.Function => "関数を呼び出す場合は、() を付けてください。",
+                Kind.BufferView => $"{from.Element} のメンバーを指定するか、{from.Element} の変数に代入してください。",
                 Kind.Object when to.Kind != Kind.Object && !from.Name.StartsWith("Sampler", StringComparison.Ordinal) => "Sample・Load などのメソッドで値を読み取ってください。",
                 _ => string.Empty,
             };
@@ -231,9 +256,26 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
         /// <summary>変換を誤りにするコンパイラ。リソース・文字列・関数のどれも関わらない変換は、ほかの規則が検査する。</summary>
         private HlslCompilerSet Rejecting(ValueType target, ValueType value, bool isCast)
         {
+            if (target.Kind == Kind.String)
+            {
+                return value.Kind == Kind.Numeric ? HlslCompilerSet.Both : HlslCompilerSet.None;
+            }
+
             if (value.Kind is Kind.String or Kind.Function)
             {
                 return HlslCompilerSet.Both;
+            }
+
+            // DXC は、T と異なる型には変換しない。FXC は、型変換と、並びが同じ構造体への代入を受け付ける。
+            if (value.Kind == Kind.BufferView || target.Kind == Kind.BufferView)
+            {
+                if (value.Element is not { } element || target.Kind is not (Kind.Numeric or Kind.Struct) || element == target.Name)
+                {
+                    return HlslCompilerSet.None;
+                }
+
+                (HlslValueType from, HlslValueType to) = (new(element, []), new(target.Name, []));
+                return (isCast ? _types.LacksComponents(from, to) : _types.IsConvertible(from, to) is false) ? HlslCompilerSet.Both : HlslCompilerSet.Dxc;
             }
 
             if (value.Kind == Kind.Object && target.Kind == Kind.Object)
@@ -308,7 +350,9 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
             }
 
             // sampler は SamplerState の別名である。
-            return name == "sampler" ? new ValueType(Kind.Object, "SamplerState")
+            return name == "string" ? new ValueType(Kind.String, name)
+                : name is "ConstantBuffer" or "TextureBuffer" ? new ValueType(Kind.BufferView, name, ElementOf(type))
+                : name == "sampler" ? new ValueType(Kind.Object, "SamplerState")
                 : ResourceElementTypeAnalyzer.IsResource(name) ? new ValueType(Kind.Object, name, ElementOf(type))
                 : compilation.TypeSystem.TryDescribeNumeric(name, out _) ? new ValueType(Kind.Numeric, name)
                 : null;

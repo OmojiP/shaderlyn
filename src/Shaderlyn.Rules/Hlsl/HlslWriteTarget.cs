@@ -71,6 +71,13 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
                         swizzlesRow |= inner is ElementAccessExpressionSyntax row && Numeric(evaluator, Strip(row.Target)) is { Kind: ShaderNumericKind.Matrix };
                     }
 
+                    // HLSL 202x の mutable のフィールドには、const の値を通しても書き込める。
+                    if (StructTypeOf(evaluator, inner) is { } owner && _binder.TryGetStructField(owner, member.Name, out VariableDeclaratorSyntax? field, out _)
+                        && field.Parent is VariableDeclarationSyntax fields && fields.HasModifier("mutable"))
+                    {
+                        return null;
+                    }
+
                     hasMember = true;
                     outer = expression;
                     expression = inner;
@@ -326,7 +333,7 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
     /// <summary>宣言に const を付けているか。</summary>
     private static bool IsConst(ShaderSyntaxNode declarator) => declarator switch
     {
-        ParameterSyntax parameter => parameter.ModifierTokens.Any(t => t.TextIs("const")),
+        ParameterSyntax parameter => parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(t => t.TextIs("const")),
         VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } => declaration.HasModifier("const"),
         _ => false,
     };

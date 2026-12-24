@@ -130,7 +130,7 @@ internal sealed class ConditionTypeAnalyzer : SemanticRuleAnalyzer
 
         return binder.IsStructType(type)
             ? $"{subject}に構造体 ({type}) は使用できません。スカラーの値を使用してください。"
-            : ResourceElementTypeAnalyzer.IsResource(type.Split('<')[0].Trim())
+            : type.Split('<')[0].Trim() is var name && (ResourceElementTypeAnalyzer.IsResource(name) || name is "ConstantBuffer" or "TextureBuffer")
                 ? $"{subject}に {type} は使用できません。スカラーの値を使用してください。"
                 : null;
     }

@@ -43,6 +43,9 @@ internal sealed class HlslParser : ShaderParser
     /// <summary>使えない構文の報告 (HL0003) に入れる、どこで使えないかを伝える語 (<see cref="HlslLanguageOptions.DescribeUnavailable"/>)。</summary>
     public string DialectSubject { get; init; } = "FXC";
 
+    /// <summary>DXC だけでコンパイルするか。</summary>
+    internal bool IsDxcOnly { get; init; }
+
     /// <inheritdoc/>
     protected override string UnavailableSubject => DialectSubject;
 
@@ -62,6 +65,10 @@ internal sealed class HlslParser : ShaderParser
     protected override bool AcceptsBitfields => Features.Bitfields;
 
     /// <inheritdoc/>
+    /// <remarks>DXC は、名前のない宣言 (<c>float4 ;</c>) を警告にとどめる。FXC は誤りにする。</remarks>
+    private protected override bool AcceptsOmittedName(string type) => IsDxcOnly && IsBuiltInTypeName(type);
+
+    /// <inheritdoc/>
     /// <remarks>DXC はどのバージョンでも、条件に変数の宣言を受け付ける。FXC は受け付けない。</remarks>
     protected override ExpressionSyntax? TryParseLanguageCondition()
         => Features.Int64Types ? TryParseConditionDeclaration() : null;
@@ -74,6 +81,12 @@ internal sealed class HlslParser : ShaderParser
 
     /// <inheritdoc/>
     protected override bool IsDeclarationModifier(string text) => HlslKeywords.DeclarationModifiers.Contains(text);
+
+    /// <inheritdoc/>
+    /// <remarks>DXC は、<c>const</c>・<c>static</c> などのほかは誤りにする (HL0358)。変数の名前にも使用できる <c>precise</c>・<c>sample</c> などは含めない。</remarks>
+    private protected override bool IsTrailingTypeModifier(string text)
+        => text is "const" or "static" or "extern" or "inline" or "unsigned" or "shared" or "groupshared" or "uniform" or "export" or "in" or "out" or "inout"
+            or "linear" or "centroid" or "noperspective" or "nointerpolation" or "row_major" or "column_major" or "snorm" or "unorm";
 
     /// <inheritdoc/>
     /// <remarks>DXC は <c>sample</c>・<c>precise</c>・<c>center</c>・<c>globallycoherent</c> を変数の名前にも使える (<c>sample = 1.0f;</c>)。</remarks>
@@ -253,7 +266,7 @@ internal sealed class HlslParser : ShaderParser
     private ConstantBufferDeclarationSyntax ParseConstantBuffer()
     {
         ShaderSyntaxToken keyword = Advance();
-        ShaderSyntaxToken? name = Current.Kind == ShaderSyntaxKind.IdentifierToken ? Advance() : null;
+        ShaderSyntaxToken? name = TakeBlockName();
         ImmutableArray<SemanticSyntax> semantics = ParseSemantics();
 
         ShaderSyntaxToken openBrace = Expect(ShaderSyntaxKind.OpenBraceToken, "'{'");
@@ -266,13 +279,36 @@ internal sealed class HlslParser : ShaderParser
         return new ConstantBufferDeclarationSyntax(keyword, name, semantics, openBrace, members, closeBrace, semicolon);
     }
 
+    /// <summary>cbuffer と namespace の名前を取り出す。DXC も FXC も、名前を省略すると誤りにする。</summary>
+    private ShaderSyntaxToken? TakeBlockName()
+    {
+        if (Current.Kind == ShaderSyntaxKind.IdentifierToken)
+        {
+            return Advance();
+        }
+
+        ReportError(DescribeExpected("名前"));
+        return null;
+    }
+
     /// <summary><c>namespace</c> の宣言を解析する。</summary>
     /// <returns>解析した宣言。</returns>
-    /// <remarks>文法: <c>Namespace := 'namespace' Identifier? '{' Declaration* '}'</c>構造体や定数バッファと違い、終端のセミコロンは付かない。</remarks>
+    /// <remarks>
+    /// 文法: <c>Namespace := 'namespace' Identifier ('::' Identifier)* '{' Declaration* '}'</c>。構造体や定数バッファと違い、終端のセミコロンは付かない。
+    /// <c>A::B</c> は入れ子の名前空間にする。内側のキーワードは <c>::</c> で、外側の波括弧は存在しない。
+    /// </remarks>
     private NamespaceDeclarationSyntax ParseNamespace()
     {
         ShaderSyntaxToken keyword = Advance();
-        ShaderSyntaxToken? name = Current.Kind == ShaderSyntaxKind.IdentifierToken ? Advance() : null;
+        ShaderSyntaxToken? name = TakeBlockName();
+
+        if (Current.Kind == ShaderSyntaxKind.ColonColonToken && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken)
+        {
+            ShaderSyntaxToken open = CreateMissingToken(ShaderSyntaxKind.OpenBraceToken);
+            NamespaceDeclarationSyntax inner = ParseNamespace();
+            return new NamespaceDeclarationSyntax(keyword, name, open, [inner], CreateMissingToken(ShaderSyntaxKind.CloseBraceToken));
+        }
+
         ShaderSyntaxToken openBrace = Expect(ShaderSyntaxKind.OpenBraceToken, "'{'");
         ImmutableArray<DeclarationSyntax> members = ParseMemberDeclarations();
         ShaderSyntaxToken closeBrace = Expect(ShaderSyntaxKind.CloseBraceToken, "'}'");

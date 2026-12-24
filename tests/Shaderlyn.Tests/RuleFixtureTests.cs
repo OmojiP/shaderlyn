@@ -52,6 +52,10 @@ public sealed class RuleFixtureTests
         // Unity はターゲットをコンパイル単位に指定しない。ShaderModelTests で、汎用の HLSL として確かめている。
         ["HL0394"] = "ターゲットを指定した場合だけの規則なので、Unity の .shader では起こせない",
 
+        // ビットフィールドは HLSL 2021、const のメソッドは HLSL 202x の構文。StringAndSubobjectTests と ConstMethodTests で、汎用の HLSL として確かめている。
+        ["HL0400"] = "HLSL 2021 のビットフィールドの宣言なので、Unity の .shader では起こせない",
+        ["HL0402"] = "HLSL 202x だけの規則なので、Unity の .shader では起こせない",
+
         // Unity にはメッシュシェーダーを指定する #pragma が存在しない。SystemValueSemanticTests で、Slang と汎用の HLSL として確かめている。
         ["CF0303"] = "メッシュシェーダーの規則なので、Unity の .shader では起こせない",
 

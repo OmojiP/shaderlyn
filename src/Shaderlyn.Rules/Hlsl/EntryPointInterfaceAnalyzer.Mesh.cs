@@ -88,7 +88,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             {
                 foreach (VariableDeclarationSyntax field in primitive.Fields)
                 {
-                    if (field.ModifierTokens.Concat(field.Type.ModifierTokens).FirstOrDefault(t => t.Text is "linear" or "noperspective") is { } interpolation
+                    if (field.ModifierTokens.Concat(field.Type.ModifierTokens).FirstOrDefault(t => t.Text is "linear" or "noperspective" or "centroid" or "sample") is { } interpolation
                         && _conditions.GetCondition(field).Equals(_conditions.GetCondition(primitive)))
                     {
                         ReportMesh(function, interpolation, $"プリミティブの出力 '{field.Variables.First().Name}' には、{interpolation.Text} を付けられません。プリミティブごとの値は補間されません。");
@@ -238,7 +238,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         }
 
         /// <summary>出力の配列の要素に、必ず残る代入で書き込んでいるか。</summary>
-        private bool WritesOutput(FunctionDeclarationSyntax function)
+        private bool WritesOutput(FunctionDeclarationSyntax function, int depth = 0)
         {
             if (function.Body is not { } body)
             {
@@ -251,7 +251,13 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 && RootOf(assignment.Left) is { } target
                 && function.ParameterList.Any(p => p.Name == target.Name && (Has(p, "vertices") || Has(p, "indices") || Has(p, "primitives")))
                 && _conditions.GetCondition(assignment).Equals(_conditions.GetCondition(function))
-                && !StageRestrictedFeatureAnalyzer.MayBeRemoved(assignment, body, constants));
+                && !StageRestrictedFeatureAnalyzer.MayBeRemoved(assignment, body, constants))
+                || (depth < 16 && body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call =>
+                    declared.Where(f => f.IsDefinition && f.Name == call.TargetName).ToArray() is [{ } target]
+                    && call.ArgumentExpressions.OfType<IdentifierExpressionSyntax>().Any(a => function.ParameterList.Any(p => p.Name == a.Name && (Has(p, "vertices") || Has(p, "indices") || Has(p, "primitives"))))
+                    && _conditions.GetCondition(call).Equals(_conditions.GetCondition(function))
+                    && !StageRestrictedFeatureAnalyzer.MayBeRemoved(call, body, constants)
+                    && WritesOutput(target, depth + 1)));
         }
 
         /// <summary>仮引数の値を、出力への代入の式で直接使用しているか。</summary>
@@ -436,7 +442,9 @@ internal sealed partial class EntryPointInterfaceAnalyzer
 
             InvocationExpressionSyntax site = calls[0].Site;
 
-            if (site.Ancestors().TakeWhile(a => !ReferenceEquals(a, function)).Any(a => a is IfStatementSyntax)
+            if (site.Ancestors().TakeWhile(a => !ReferenceEquals(a, function)).OfType<IfStatementSyntax>().Any(b => name == "DispatchMesh" || WritesOutside(b))
+                || (name != "DispatchMesh" && site.Ancestors().TakeWhile(a => !ReferenceEquals(a, function)).Any(a => a is ForStatementSyntax loop && WritesOutside(loop)
+                    && IndexRangeAnalyzer.ValuesOf(loop, new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)), 2) is null))
                 || (name == "DispatchMesh" && ReturnsBefore(function.Body, site)))
             {
                 ReportMesh(function, NameOf(site), $"{name} は、条件によらず必ず実行される位置で呼び出してください。");
@@ -444,6 +452,16 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             }
 
             return calls[0].Call;
+
+            // 呼び出しと同じ分岐の中だけで出力に書き込む場合は、書き込む前に必ず呼び出している。
+            bool WritesOutside(StatementSyntax statement)
+            {
+                StatementSyntax branch = statement is IfStatementSyntax { ElseStatement: { } otherwise } && site.Ancestors().Contains(otherwise) ? otherwise
+                    : statement is IfStatementSyntax conditional ? conditional.ThenStatement : statement;
+                string[] outputs = [.. function.ParameterList.Where(p => Has(p, "vertices") || Has(p, "indices") || Has(p, "primitives")).Select(p => p.Name)];
+
+                return function.Body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => outputs.Contains(i.Name) && !i.Ancestors().Contains(branch));
+            }
 
             // 構成や定数の条件によって存在しない可能性のある呼び出しがあれば、数えられない。
             bool Collect(FunctionDeclarationSyntax current, InvocationExpressionSyntax? outer, int depth)

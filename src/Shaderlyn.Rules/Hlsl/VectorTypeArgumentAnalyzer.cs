@@ -75,7 +75,7 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
 
         bool isNumeric = compilation.TypeSystem.TryDescribeNumeric(element.Text, out ShaderNumericShape shape);
 
-        if (isNumeric ? shape.Kind != ShaderNumericKind.Scalar : ResourceElementTypeAnalyzer.IsResource(element.Text) || (binder.IsStructType(element.Text) && !binder.IsTemplateStruct(element.Text)))
+        if (isNumeric ? shape.Kind != ShaderNumericKind.Scalar : element.Text == "string" || ResourceElementTypeAnalyzer.IsResource(element.Text) || (binder.IsStructType(element.Text) && !binder.IsTemplateStruct(element.Text)))
         {
             Report(element, SymbolCondition.Always, HlslCompilerSet.Both, $"{name} の要素に {element.Text} は使用できません。要素にはスカラーの型を使用してください。");
             return;
@@ -93,6 +93,13 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
                     ReportCount(sign, choice.Condition, HlslCompilerSet.Both, -choice.Value);
                 }
             }
+            else if (argument is [{ Kind: ShaderSyntaxKind.IdentifierToken } constant])
+            {
+                if (ValueOf(constant) is { } value and (< 1 or > 4))
+                {
+                    ReportCount(constant, SymbolCondition.Always, (value < 1 || value > dxcMaximum ? HlslCompilerSet.Dxc : HlslCompilerSet.None) | HlslCompilerSet.Fxc, value);
+                }
+            }
             else if (argument is [{ } count])
             {
                 foreach (ConstantChoice choice in binder.GetLiteralValues(count, node))
@@ -103,6 +110,14 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+
+        // テンプレートの仮引数の値は、呼び出しごとに異なる。
+        long? ValueOf(ShaderSyntaxToken constant)
+            => node.Ancestors().OfType<TemplateDeclarationSyntax>().Any(t => t.ParameterNames.Contains(constant.Text))
+               || HlslTokenExpression.Create([constant], node, t => compilation.TypeSystem.TryDescribeNumeric(t, out _)) is not { } expression
+               || new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)).Evaluate(expression) is not { IsInteger: true, Form: HlslConstantForm.Integer } known
+                ? null
+                : (long)known.Value;
 
         void ReportCount(ShaderSyntaxToken token, SymbolCondition when, HlslCompilerSet rejecting, long value)
         {

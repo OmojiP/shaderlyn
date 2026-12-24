@@ -17,7 +17,20 @@ namespace Shaderlyn.Rules;
 /// <param name="Origin">要素を持つ仮引数か関数の名前。</param>
 /// <param name="Condition">要素の存在する条件。</param>
 /// <param name="Shape">スカラーかベクトルの型。行列か、特定できない型の場合は <see langword="null"/>。</param>
-internal sealed record EntryElement(string Name, int Index, int Rows, SemanticSyntax Semantic, ShaderSyntaxToken Origin, SymbolCondition Condition, ShaderNumericShape? Shape)
+/// <param name="Variable">値を持つフィールド・仮引数・関数の名前。</param>
+/// <param name="Interpolation">値か、値を含む構造体に付けた補間の修飾子。</param>
+/// <param name="IsInteger">整数か真偽値の、スカラー・ベクトル・行列か。</param>
+internal sealed record EntryElement(
+    string Name,
+    int Index,
+    int Rows,
+    SemanticSyntax Semantic,
+    ShaderSyntaxToken Origin,
+    SymbolCondition Condition,
+    ShaderNumericShape? Shape,
+    ShaderSyntaxToken Variable,
+    ImmutableArray<ShaderSyntaxToken> Interpolation,
+    bool IsInteger)
 {
     /// <summary>使用する番号の範囲が重なるか。</summary>
     public bool Overlaps(EntryElement other)
@@ -70,19 +83,20 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
     {
         List<EntryElement> inputs = [];
         List<EntryElement> outputs = [];
-        Add(outputs, function.ReturnType, function.ReturnType.Name, [], function.Semantics, function.NameToken, _conditions.GetCondition(function), 0);
+        Add(outputs, function.ReturnType, function.ReturnType.Name, [], function.Semantics, function.NameToken, _conditions.GetCondition(function), 0, function.NameToken, ModifiersOf(function.ReturnType, function.ModifierTokens));
 
         foreach (ParameterSyntax parameter in function.ParameterList)
         {
             string[] modifiers = [.. parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text)];
             SymbolCondition condition = _conditions.GetCondition(parameter);
+            ImmutableArray<ShaderSyntaxToken> interpolation = ModifiersOf(parameter.Type, parameter.ModifierTokens);
 
             if (parameter.Type.Name is "InputPatch" or "OutputPatch" or "PointStream" or "LineStream" or "TriangleStream")
             {
                 if (parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } element, ..])
                 {
                     List<EntryElement> own = [];
-                    Add(own, null, element.Text, [], [], parameter.NameToken, condition, 0);
+                    Add(own, null, element.Text, [], [], parameter.NameToken, condition, 0, parameter.NameToken, interpolation);
                     yield return (parameter.Type.Name.EndsWith("Stream", StringComparison.Ordinal), [.. own]);
                 }
 
@@ -95,7 +109,7 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
                 if (modifiers.Any(m => m is "vertices" or "primitives"))
                 {
                     List<EntryElement> own = [];
-                    Add(own, parameter.Type, parameter.Type.Name, [], parameter.Semantics, parameter.NameToken, condition, 0);
+                    Add(own, parameter.Type, parameter.Type.Name, [], parameter.Semantics, parameter.NameToken, condition, 0, parameter.NameToken, interpolation);
                     yield return (true, [.. own]);
                 }
 
@@ -113,18 +127,21 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
 
             if (!modifiers.Contains("out"))
             {
-                Add(inputs, parameter.Type, parameter.Type.Name, ranks, parameter.Semantics, parameter.NameToken, condition, 0);
+                Add(inputs, parameter.Type, parameter.Type.Name, ranks, parameter.Semantics, parameter.NameToken, condition, 0, parameter.NameToken, interpolation);
             }
 
             if (modifiers.Contains("out") || modifiers.Contains("inout"))
             {
-                Add(outputs, parameter.Type, parameter.Type.Name, ranks, parameter.Semantics, parameter.NameToken, condition, 0);
+                Add(outputs, parameter.Type, parameter.Type.Name, ranks, parameter.Semantics, parameter.NameToken, condition, 0, parameter.NameToken, interpolation);
             }
         }
 
         yield return (false, [.. inputs]);
         yield return (true, [.. outputs]);
     }
+
+    private static ImmutableArray<ShaderSyntaxToken> ModifiersOf(TypeSyntax type, ImmutableArray<ShaderSyntaxToken> modifiers)
+        => [.. modifiers.Concat(type.ModifierTokens).Where(t => t.Text is "linear" or "centroid" or "sample" or "noperspective" or "nointerpolation").Distinct()];
 
     private void Add(
         List<EntryElement> elements,
@@ -134,7 +151,9 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
         ImmutableArray<SemanticSyntax> semantics,
         ShaderSyntaxToken origin,
         SymbolCondition condition,
-        int depth)
+        int depth,
+        ShaderSyntaxToken variable,
+        ImmutableArray<ShaderSyntaxToken> interpolation)
     {
         StructDeclarationSyntax[] structures = [.. program.Structs.Where(s => s.Name == name)];
 
@@ -148,14 +167,16 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
 
             if (structure.BaseTypeName is { } parent)
             {
-                Add(elements, structure.BaseType, parent, [], [], origin, condition, depth + 1);
+                Add(elements, structure.BaseType, parent, [], [], origin, condition, depth + 1, variable, interpolation);
             }
 
             foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
             {
-                foreach (VariableDeclaratorSyntax variable in field.Variables)
+                ImmutableArray<ShaderSyntaxToken> own = ModifiersOf(field.Type, field.ModifierTokens);
+
+                foreach (VariableDeclaratorSyntax declarator in field.Variables)
                 {
-                    Add(elements, field.Type, field.Type.Name, variable.AllArrayRanks, variable.Semantics, origin, condition.And(_conditions.GetCondition(field)), depth + 1);
+                    Add(elements, field.Type, field.Type.Name, declarator.AllArrayRanks, declarator.Semantics, origin, condition.And(_conditions.GetCondition(field)), depth + 1, declarator.NameToken, own.IsEmpty ? interpolation : own);
                 }
             }
 
@@ -185,7 +206,8 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
         if (text.Length > 0 && (text.Length == semantic.Name.Length || int.TryParse(semantic.Name[text.Length..], out _)))
         {
             int index = text.Length == semantic.Name.Length ? 0 : int.Parse(semantic.Name[text.Length..], System.Globalization.CultureInfo.InvariantCulture);
-            elements.Add(new EntryElement(text.ToUpperInvariant(), index, rows, semantic, origin, condition, described && shape.Kind != ShaderNumericKind.Matrix ? shape : null));
+            elements.Add(new EntryElement(text.ToUpperInvariant(), index, rows, semantic, origin, condition, described && shape.Kind != ShaderNumericKind.Matrix ? shape : null, variable, interpolation,
+                described && shape.BaseName is "int" or "uint" or "dword" or "bool" or "min16int" or "min12int" or "min16uint" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t"));
         }
     }
 }

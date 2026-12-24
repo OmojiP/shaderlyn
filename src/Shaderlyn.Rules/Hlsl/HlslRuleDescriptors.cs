@@ -903,4 +903,87 @@ internal static class HlslRuleDescriptors
         description: "組み込みの関数・メソッド・型には、使用できるシェーダーモデルの下限があります。"
             + "ターゲットのシェーダーモデルを上げるか、その機能を使用しない処理に書き換えてください。",
         helpLinkUri: DocumentationLinks.For("HL0394"));
+
+    /// <summary>HL0395: 入出力の値に使用できない、補間の修飾子。</summary>
+    public static DiagnosticDescriptor InvalidInterpolation { get; } = new(
+        id: "HL0395",
+        title: "この値には補間の修飾子を使用できません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "整数の値は補間できないため、linear・centroid・sample・noperspective を付けられません。"
+            + "SV_Position など、補間の方法が決まっているシステム値には nointerpolation を付けられません。",
+        helpLinkUri: DocumentationLinks.For("HL0395"));
+
+    /// <summary>HL0396: 成り立たない _Static_assert。</summary>
+    public static DiagnosticDescriptor FailedStaticAssert { get; } = new(
+        id: "HL0396",
+        title: "_Static_assert の条件が成り立ちません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "_Static_assert の条件は、0 以外の値になる定数式にする必要があります。"
+            + "条件が前提にしている定数か構造体を修正してください。",
+        helpLinkUri: DocumentationLinks.For("HL0396"));
+
+    /// <summary>HL0397: 初期値か定義が存在しない const の変数と静的なメンバー。</summary>
+    public static DiagnosticDescriptor MissingInitialValue { get; } = new(
+        id: "HL0397",
+        title: "変数の初期値か定義が存在しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "FXC では、const の局所変数に初期値が、構造体の静的なメンバーに構造体の外での定義が必要です。"
+            + "DXC では、ベクトルや配列の静的なメンバーを、構造体の中では初期化できません。",
+        helpLinkUri: DocumentationLinks.For("HL0397"));
+
+    /// <summary>HL0398: 使用できない場所の string と、文字列の変数の正しくない初期値。</summary>
+    public static DiagnosticDescriptor StringNotAvailable { get; } = new(
+        id: "HL0398",
+        title: "string をこの場所では使用できません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "DXC で string を使用できるのは、グローバル変数だけです。関数の戻り値と配列には使用できません。",
+        helpLinkUri: DocumentationLinks.For("HL0398"));
+
+    /// <summary>HL0399: DXR のサブオブジェクトの、正しくない宣言。</summary>
+    public static DiagnosticDescriptor InvalidSubobject { get; } = new(
+        id: "HL0399",
+        title: "サブオブジェクトの宣言が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "GlobalRootSignature・TriangleHitGroup などのサブオブジェクトはグローバルに宣言し、{ } の中に決まった数の値を書く必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0399"));
+
+    /// <summary>HL0400: ビットフィールドの、正しくない宣言。</summary>
+    public static DiagnosticDescriptor InvalidBitfield { get; } = new(
+        id: "HL0400",
+        title: "ビットフィールドの宣言が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ビットフィールドは、構造体のスカラーの整数のメンバーにだけ使用できます。ビット数は、型のビット数以下にする必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0400"));
+
+    /// <summary>HL0401: Interlocked の関数の対象にできない値。</summary>
+    public static DiagnosticDescriptor InvalidInterlockedTarget { get; } = new(
+        id: "HL0401",
+        title: "Interlocked の関数の対象にできない値です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Interlocked の関数の対象には、groupshared の変数か、RWStructuredBuffer・RWByteAddressBuffer・要素がスカラーの型付きのバッファとテクスチャの要素を使用します。",
+        helpLinkUri: DocumentationLinks.For("HL0401"));
+
+    /// <summary>HL0402: HLSL 202x の const のメソッドと const の値の、正しくない使い方。</summary>
+    public static DiagnosticDescriptor ConstMethodMisuse { get; } = new(
+        id: "HL0402",
+        title: "const のメソッドか const の値の使い方が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "HLSL 202x では、const の値と定数バッファの値から呼び出せるのは、const のメソッドだけです。const のメソッドの中では、mutable でないメンバーに書き込めません。",
+        helpLinkUri: DocumentationLinks.For("HL0402"));
 }
