@@ -184,6 +184,8 @@ public static class BuiltInAnalyzers
         new ReservedNameAnalyzer(),
         new UnrollCountAnalyzer(),
         new EndlessLoopAnalyzer(),
+        new UnwrittenOutputAnalyzer(),
+        new UninitializedOperandAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
         new PayloadAccessQualifierAnalyzer(),
         new CastShapeAnalyzer(),

@@ -41,6 +41,10 @@ public sealed class TextureOffsetTests
     [InlineData("r += F(uv, int2(0, -9));")]
     [InlineData("const int2 o = int2(0, 9); r += t.Sample(S, uv, o);")]
     [InlineData("float4 q = t.Sample(S, uv, v); r += q;")]
+    [InlineData("r += t.Sample(S, uv, ci > 0 ? int2(1, 1) : int2(1, 2));")]
+    [InlineData("[loop] for (int i = 0; i < 3; i++) r += t.SampleLevel(S, uv, 0, int2(i, 1));")]
+    [InlineData("[loop] for (int i = 0; i < 3; i++) r += t.SampleLevel(S, uv, 0, -i * 2 + 1);")]
+    [InlineData("for (int i = 0; i < ci; i++) r += t.SampleLevel(S, uv, 0, int2(i, 1));")]
     public void 定数でないか範囲外のオフセットを報告する(string statement)
     {
         Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0376");
@@ -53,6 +57,8 @@ public sealed class TextureOffsetTests
     [InlineData("r += t.Sample(S, uv, v - v) + t.Sample(S, uv, v * 0) + t.Sample(S, uv, v & 0);")]
     [InlineData("for (int i = 0; i < 3; i++) r += t.Sample(S, uv, int2(i, 1));")]
     [InlineData("if (false) r += t.Sample(S, uv, v);")]
+    [InlineData("r += t.Sample(S, uv, ci > 0 ? int2(1, 1) : 1);")]
+    [InlineData("[loop] for (int i = 0; i < 3; i++) r += t.SampleLevel(S, uv, 0, int2(i * 0, 1));")]
     [InlineData("float4 q = t.Sample(S, uv, v);")]
     [InlineData("r += t.Sample(S, uv, v) * 0;")]
     [InlineData("r += r * t.Sample(S, uv, v);")]

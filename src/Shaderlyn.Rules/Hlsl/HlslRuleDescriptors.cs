@@ -439,6 +439,24 @@ internal static class HlslRuleDescriptors
         description: "条件が常に真で、break も return も存在しないループは、コンパイルに失敗します。",
         helpLinkUri: DocumentationLinks.For("HL0389"));
 
+    public static DiagnosticDescriptor UnwrittenOutput { get; } = new(
+        id: "HL0390",
+        title: "out の仮引数に値を代入していません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "呼び出される関数の out の仮引数に、一度も値を代入しない成分が存在すると、FXC ではコンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("HL0390"));
+
+    public static DiagnosticDescriptor UninitializedOperand { get; } = new(
+        id: "HL0391",
+        title: "値を代入していない変数を演算に使用しています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "値を一度も代入していない変数を演算に使用し、その結果を出力すると、FXC ではコンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("HL0391"));
+
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "HL0378",
         title: "呼び出す多重定義を 1 つに決められません",

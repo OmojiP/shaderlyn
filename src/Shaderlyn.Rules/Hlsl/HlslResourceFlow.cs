@@ -171,6 +171,9 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         /// <summary>展開されないループの変数。配列の添字に使用した場合だけ、実行時の値とみなす。</summary>
         public Dictionary<ShaderSyntaxNode, ImmutableHashSet<ShaderSyntaxNode>> Counters { get; } = new(ReferenceEqualityComparer.Instance);
 
+        /// <summary>どのコンパイラでも展開されないループの、繰り返しの変数。</summary>
+        public HashSet<ShaderSyntaxNode> KeptCounters { get; } = new(ReferenceEqualityComparer.Instance);
+
         public List<(State State, Contents? Value, ShaderSyntaxNode? Statement)> Returns { get; } = [];
 
         public Stack<(List<State> Breaks, List<State> Continues)> Jumps { get; } = [];
@@ -449,6 +452,11 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             frame.Counters[counter] = repetition;
         }
 
+        if (loop is ForStatementSyntax counted && CounterOf(counted) is { } kept && IsNeverUnrolled(counted, kept, frame))
+        {
+            frame.KeptCounters.Add(kept);
+        }
+
         // 1 回目で変数の値の変化を求め、2 回目で、前の繰り返しの値も含めて使用を判定する。
         Finding[] found = [.. _findings];
         (State? next, _) = RunBody(first.Copy());
@@ -503,6 +511,24 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
             return (normal, breaks);
         }
+    }
+
+    /// <summary>どのコンパイラでも展開されないループか。</summary>
+    /// <remarks>FXC は、<c>[loop]</c> を付けていないループを、抜ける文か、繰り返しの変数で参照する配列の長さから回数を決めて展開する場合がある。</remarks>
+    private bool IsNeverUnrolled(ForStatementSyntax loop, VariableDeclaratorSyntax counter, Frame frame)
+    {
+        if (loop.Body.DescendantNodesAndSelf().Any(n => n is JumpStatementSyntax or ReturnStatementSyntax))
+        {
+            return false;
+        }
+
+        return loop.Attributes.Any(a => a.Name == "loop")
+            || !_usesFxc
+            || (loop.Condition is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "!=" } condition
+                && ((IsCounter(condition.Left) && Runtime(condition.Right, frame) is not null) || (IsCounter(condition.Right) && Runtime(condition.Left, frame) is not null))
+                && !loop.Body.DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>().Any(e => NamesIn(e.Index).Contains(counter.Name)));
+
+        bool IsCounter(ExpressionSyntax expression) => Unwrap(expression) is IdentifierExpressionSyntax identifier && identifier.Name == counter.Name;
     }
 
     /// <summary>回数が決まっていても、展開されないループか。<c>[loop]</c> を付けた場合と、回数が多い場合。</summary>
@@ -1488,8 +1514,19 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 return Runtime(element.Index, frame);
 
             case ConditionalExpressionSyntax conditional
-                when Unwrap(conditional.WhenTrue) is LiteralExpressionSyntax first && Unwrap(conditional.WhenFalse) is LiteralExpressionSyntax second && first.Token.Text != second.Token.Text:
+                when LiteralOffset(conditional.WhenTrue) is { } first && LiteralOffset(conditional.WhenFalse) is { } second && first != second:
                 return Runtime(conditional.Condition, frame);
+
+            case PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" } unary:
+                return RuntimeOffset(unary.Operand, frame);
+
+            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" } binary
+                when IsNonZeroLiteral(binary.Right) || IsNonZeroLiteral(binary.Left):
+                return RuntimeOffset(IsNonZeroLiteral(binary.Right) ? binary.Left : binary.Right, frame);
+
+            case IdentifierExpressionSyntax counter
+                when _binder.ResolveName(counter) is { Candidates: [{ } kept] } && frame.KeptCounters.Contains(kept.Declarator):
+                return [kept.Declarator];
 
             case IdentifierExpressionSyntax identifier
                 when _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ } candidate] } && !WrittenIn(frame.Function).Contains(identifier.Name):
@@ -1502,6 +1539,34 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
             default:
                 return Runtime(expression, frame);
+        }
+    }
+
+    /// <summary>どの成分も 0 でないリテラルか。</summary>
+    private bool IsNonZeroLiteral(ExpressionSyntax expression) => Unwrap(expression) switch
+    {
+        LiteralExpressionSyntax literal => IsNonZero(literal),
+        InvocationExpressionSyntax { TargetName: { } name } constructor => compilation.TypeSystem.TryDescribeNumeric(name, out _) && constructor.ArgumentExpressions.All(IsNonZeroLiteral),
+        _ => false,
+    };
+
+    /// <summary>リテラルだけで書いたオフセットの成分。すべての成分が同じ場合は、<c>1</c> と <c>int2(1, 1)</c> を区別しない。</summary>
+    private string? LiteralOffset(ExpressionSyntax expression)
+    {
+        switch (Unwrap(expression))
+        {
+            case LiteralExpressionSyntax literal:
+                return literal.Token.Text;
+
+            case PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" } unary when Unwrap(unary.Operand) is LiteralExpressionSyntax literal && IsNonZero(literal):
+                return "-" + literal.Token.Text;
+
+            case InvocationExpressionSyntax { TargetName: { } name } constructor when compilation.TypeSystem.TryDescribeNumeric(name, out _):
+                string?[] components = [.. constructor.ArgumentExpressions.Select(LiteralOffset)];
+                return components.Contains(null) ? null : string.Join(',', components.Distinct().Count() == 1 ? components.Distinct() : components);
+
+            default:
+                return null;
         }
     }
 
