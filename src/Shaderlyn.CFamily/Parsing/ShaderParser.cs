@@ -1300,11 +1300,8 @@ internal abstract class ShaderParser
     {
         ShaderSyntaxToken keyword = Advance();
 
-        // 構造体に付ける属性 (struct [raypayload] RayPayload)。読み飛ばす。
-        if (Current.Kind == ShaderSyntaxKind.OpenBracketToken)
-        {
-            _ = ParseAttributes();
-        }
+        // 構造体に付ける属性 (struct [raypayload] RayPayload)。
+        ImmutableArray<AttributeSyntax> attributes = Current.Kind == ShaderSyntaxKind.OpenBracketToken ? ParseAttributes() : [];
 
         ShaderSyntaxToken? name = Current.Kind == ShaderSyntaxKind.IdentifierToken ? Advance() : null;
         bool generic = name is not null && TryParseGenericParameters();
@@ -1397,6 +1394,7 @@ internal abstract class ShaderParser
             specialization.ToImmutable())
         {
             BaseTypes = baseTypes.ToImmutable(),
+            Attributes = attributes,
             Modifiers = modifiers,
             GenericParameterTokens = genericParameters,
         };
@@ -3123,7 +3121,7 @@ internal abstract class ShaderParser
                     break;
 
                 // 入れ子の型引数を一度に閉じる >> (f<Box<T>>(x))。型引数を読める言語でだけ。
-                case ShaderSyntaxKind.GreaterThanGreaterThanToken when AcceptsDottedTypeNames && depth == 2:
+                case ShaderSyntaxKind.GreaterThanGreaterThanToken when (AcceptsDottedTypeNames || AcceptsTemplates) && depth == 2:
                     return Peek(offset + 1).Kind == following ? offset : null;
 
                 case ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken

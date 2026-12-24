@@ -127,6 +127,9 @@ internal sealed record ShaderlynConfiguration
     /// <summary>16 ビットの型を使うか (<c>hlsl: enable-16bit-types</c>、DXC の <c>-enable-16bit-types</c>)。指定が無い場合は <see langword="null"/>。</summary>
     public bool? HlslEnable16BitTypes { get; init; }
 
+    /// <summary>ペイロードのアクセス修飾子を必須にするか (<c>hlsl: payload-qualifiers</c>)。指定が無い場合は <see langword="null"/>。</summary>
+    internal bool? HlslPayloadQualifiers { get; init; }
+
     /// <summary>互換モードでコンパイルするか (<c>hlsl: backwards-compatibility</c>、DXC の <c>-Gec</c> と FXC の <c>/Gec</c>)。指定が無い場合は <see langword="null"/>。</summary>
     public bool? HlslBackwardsCompatibility { get; init; }
 

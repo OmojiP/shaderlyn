@@ -245,6 +245,12 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
         /// <summary>メソッドに指定した型引数 (<c>Load&lt;T&gt;</c>) の誤り。</summary>
         private string? DescribeTypeArguments(HlslCompilerSet compiler)
         {
+            // DXC は、空の型引数を、書いていないものとして扱う。
+            if (compiler == HlslCompilerSet.Dxc && invocation.TypeArgumentTokens.IsEmpty)
+            {
+                return null;
+            }
+
             if (compiler == HlslCompilerSet.Fxc
                 || method.Name is not ("Load" or "Store")
                 || owner.Name is not ("ByteAddressBuffer" or "RWByteAddressBuffer" or "RasterizerOrderedByteAddressBuffer"))
@@ -253,10 +259,11 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
             }
 
             ImmutableArray<ShaderSyntaxToken> tokens = invocation.TypeArgumentTokens;
-            string first = tokens.FirstOrDefault()?.Text ?? string.Empty;
+            string first = (tokens is [_, { Kind: ShaderSyntaxKind.ColonColonToken }, .., { } qualified] ? qualified : tokens.FirstOrDefault())?.Text ?? string.Empty;
             bool several = tokens is [_, { Kind: ShaderSyntaxKind.CommaToken }, ..];
 
-            return several || (first == "void" && _isReached.Value) || tokens is [{ Kind: ShaderSyntaxKind.NumericLiteralToken }]
+            return several || first == "string" || (first == "void" && _isReached.Value) || tokens is [{ Kind: ShaderSyntaxKind.NumericLiteralToken }]
+                   || new RestrictedTypePlacementAnalyzer.RestrictedTypes(compilation, program).FindObject(tokens) is not null
                    || ResourceElementTypeAnalyzer.IsResource(first)
                    || ResourceElementTypeAnalyzer.FindResource(compilation, program, invocation, first) is not null
                 ? "の型引数には、数値の型か、リソースを含まない構造体を 1 つだけ指定してください。"

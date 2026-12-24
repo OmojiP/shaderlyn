@@ -33,7 +33,7 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
         // 同じステージの単位でもエントリポイントは違うので、前のコードブロックの繰り返しも歩く。
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes(includeRepeated: true))
         {
-            if (Describe(node, program) is not { } construct || !compilation.IsReportable(node))
+            if ((Describe(node, program) ?? DescribeNestedAngles(node)) is not { } construct || !compilation.IsReportable(node))
             {
                 continue;
             }
@@ -100,6 +100,23 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             => new Construct(keyword, $"{keyword.Text} の前方宣言", static d => d.Compiler != HlslCompiler.Fxc) { CheckWithoutTargets = true },
         _ => null,
     };
+
+    /// <summary>入れ子の型引数を閉じる <c>&gt;&gt;</c> を見分ける。HLSL 202x より前の DXC と FXC では、<c>&gt; &gt;</c> と書く必要がある。</summary>
+    private static Construct? DescribeNestedAngles(ShaderSyntaxNode node)
+    {
+        ShaderSyntaxToken? joined = node switch
+        {
+            TypeSyntax type => type.TemplateArguments.Append(type.CloseAngle).FirstOrDefault(IsJoined),
+            InvocationExpressionSyntax { HasTypeArguments: true } call => call.TypeArgumentTokens.Append(call.CloseAngle).FirstOrDefault(IsJoined),
+            _ => null,
+        };
+
+        return joined is null
+            ? null
+            : new Construct(joined, "型引数を閉じる '>>' ('> >' のように空白が必要)", static d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion >= HlslLanguageVersion.Hlsl202x) { CheckWithoutTargets = true };
+
+        static bool IsJoined(ShaderSyntaxToken? token) => token?.Kind == ShaderSyntaxKind.GreaterThanGreaterThanToken;
+    }
 
     /// <summary>DX9 の書き方のテクスチャの組み込み関数。単体の DXC は知らない (<c>Unsupported intrinsic</c>)。</summary>
     private static readonly FrozenSet<string> LegacyTextureIntrinsics = new[]

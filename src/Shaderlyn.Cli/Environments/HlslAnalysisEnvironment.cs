@@ -38,6 +38,7 @@ internal sealed class HlslAnalysisEnvironment : IAnalysisEnvironment
                 Compiler = configuration?.HlslCompiler == "fxc" ? HlslCompiler.Fxc : HlslCompiler.Dxc,
                 LanguageVersion = (HlslLanguageVersion)(configuration?.HlslVersion ?? 2021),
                 Enable16BitTypes = configuration?.HlslEnable16BitTypes == true,
+                PayloadQualifiers = configuration?.HlslPayloadQualifiers,
                 BackwardsCompatibility = configuration?.HlslBackwardsCompatibility == true,
                 Variants = BuildVariants(configuration!, null),
             }),

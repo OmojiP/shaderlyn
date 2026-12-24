@@ -123,4 +123,14 @@ public sealed class ResourceMethodCallTests
         => Assert.Equal(
             "Texture2D のメソッド 'Load' の第 1 引数に uint2 の値を渡すことはできません。3 成分のベクトルを渡してください。",
             Assert.Single(Analyze("r = t2.Load(id.xy);", fxc: false), d => d.Id == "HL0375").GetMessage());
+
+    [Theory]
+    [InlineData("Load<float>(0)", 0)]
+    [InlineData("Load<>(0)", 0)]
+    [InlineData("Load<string>(0)", 1)]
+    [InlineData("Load<dx::HitObject>(0)", 1)]
+    [InlineData("Load<float, float>(0)", 1)]
+    [InlineData("Load2<float>(0)", 1)]
+    public void 型引数を検査する(string call, int expected)
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"ByteAddressBuffer b; [shader(\"raygeneration\")] void main() {{ b.{call}; }}", "lib", fxc: false, "HL0375"));
 }

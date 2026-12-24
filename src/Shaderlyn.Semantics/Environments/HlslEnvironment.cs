@@ -36,6 +36,7 @@ public sealed record HlslEnvironmentOptions
         : HlslDialect.Dxc(languageVersion) with
         {
             Enable16BitTypes = Enable16BitTypes,
+            PayloadQualifiers = PayloadQualifiers,
             AcceptsHlsl2021Declarations = AcceptHlsl2021DeclarationsIn2018 && languageVersion < HlslLanguageVersion.Hlsl2021,
         };
 
@@ -83,6 +84,9 @@ public sealed record HlslEnvironmentOptions
     /// <summary>16 ビットの型を使うか (DXC の <c>-enable-16bit-types</c>)。立っていれば <c>__HLSL_ENABLE_16_BIT</c> を 1 で定義する。</summary>
     /// <remarks>DXC の版によって、このオプションでマクロを定義するかが違う (1.6 は定義しない)。設定で明示したときだけ定義する。</remarks>
     public bool Enable16BitTypes { get; init; }
+
+    /// <summary>ペイロードのアクセス修飾子を必須にするか (<see cref="HlslDialect.PayloadQualifiers"/>)。</summary>
+    internal bool? PayloadQualifiers { get; init; }
 
     /// <summary>互換モードでコンパイルするか (DXC の <c>-Gec</c>、FXC の <c>/Gec</c>)。立っていれば、定数バッファの変数への書き込みを受け付けるものとして扱う。</summary>
     public bool BackwardsCompatibility { get; init; }

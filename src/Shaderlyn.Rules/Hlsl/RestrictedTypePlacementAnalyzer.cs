@@ -8,11 +8,12 @@ using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>dx::HitObject</c>・線形代数の行列・成分が 5 つ以上のベクトルを、使用できない場所に使用しているコードを報告する (HL0379)。</summary>
+/// <summary><c>dx::HitObject</c>・線形代数の行列・成分が 5 つ以上のベクトル・リソースを、使用できない場所に使用しているコードを報告する (HL0379)。</summary>
 /// <remarks>規則は DXC 1.10 の実測に基づく。FXC にはどの型も存在しない。</remarks>
 internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 {
@@ -44,7 +45,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
             (Restricted Found, string Place)? problem = node switch
             {
-                TypeSyntax type => Describe(known.Types, known.Entries, type),
+                TypeSyntax type => Describe(known.Types, known.Entries, type) ?? DescribeExport(compilation, program, type),
                 InvocationExpressionSyntax { TargetName: "TraceRay" or "CallShader" } call
                     when call.ArgumentExpressions.LastOrDefault() is { } payload
                         && compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(call).Evaluate(payload) is { } name
@@ -147,21 +148,36 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                 : null;
     }
 
-    private enum RestrictedKind
+    /// <summary>ライブラリの <c>export</c> の関数の仮引数と戻り値に使用した、リソースかそれを含む構造体を返す。</summary>
+    private static (Restricted Found, string Place)? DescribeExport(ShaderCompilation compilation, AnalyzedProgram program, TypeSyntax type)
+    {
+        FunctionDeclarationSyntax? function = type.Parent as FunctionDeclarationSyntax ?? (type.Parent as ParameterSyntax)?.Parent as FunctionDeclarationSyntax;
+
+        return program.Unit.Target is { Stage: HlslShaderStage.Library }
+            && function is { IsDefinition: true }
+            && function.ModifierTokens.Any(m => m.Text == "export")
+            && !function.ModifierTokens.Any(m => m.Text == "static")
+            && ResourceElementTypeAnalyzer.FindResource(compilation, program, type, type.Name.Split('<')[0]) is { } resource
+                ? (new Restricted(RestrictedKind.Resource, resource.Type, resource.Field), "export の関数の仮引数と戻り値")
+                : null;
+    }
+
+    internal enum RestrictedKind
     {
         HitObject,
         Matrix,
         LongVector,
+        Resource,
     }
 
     /// <summary>使用できる場所の限られた型。</summary>
     /// <param name="Kind">種類。</param>
     /// <param name="Type">型の書き方。</param>
     /// <param name="Field">構造体に含まれる場合の、フィールドの経路。</param>
-    private readonly record struct Restricted(RestrictedKind Kind, string Type, string? Field);
+    internal readonly record struct Restricted(RestrictedKind Kind, string Type, string? Field);
 
     /// <summary>型が、使用できる場所の限られた型か、それを含む構造体かを調べる。</summary>
-    private sealed class RestrictedTypes(ShaderCompilation compilation, AnalyzedProgram program)
+    internal sealed class RestrictedTypes(ShaderCompilation compilation, AnalyzedProgram program)
     {
         private const int MaxDepth = 8;
 
@@ -179,6 +195,10 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
         /// <summary>型引数の並びの、最初の型を調べる。</summary>
         public Restricted? Find(ImmutableArray<ShaderSyntaxToken> arguments)
             => Split(arguments) is [{ } first, ..] ? FindTokens(first, NoArguments, 0) : null;
+
+        /// <summary>型の並びに含まれる、<c>dx::HitObject</c> か線形代数の行列の書き方。</summary>
+        public string? FindObject(ImmutableArray<ShaderSyntaxToken> type)
+            => FindTokens(type, NoArguments, 0) is { Kind: not RestrictedKind.LongVector } found ? found.Type : null;
 
         private Restricted? Find(TypeSyntax type, Dictionary<string, ImmutableArray<ShaderSyntaxToken>> bound, int depth)
             => type.AliasOf is { } alias
@@ -270,7 +290,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
         }
 
         /// <summary>型引数を、外側のカンマで区切る。</summary>
-        private static ImmutableArray<ImmutableArray<ShaderSyntaxToken>> Split(ImmutableArray<ShaderSyntaxToken> tokens)
+        internal static ImmutableArray<ImmutableArray<ShaderSyntaxToken>> Split(ImmutableArray<ShaderSyntaxToken> tokens)
         {
             ImmutableArray<ImmutableArray<ShaderSyntaxToken>>.Builder parts = ImmutableArray.CreateBuilder<ImmutableArray<ShaderSyntaxToken>>();
             int depth = 0;

@@ -38,6 +38,10 @@ public sealed record HlslDialect(HlslCompiler Compiler, HlslLanguageVersion? Lan
     /// <summary>16 ビットの型を有効にしてコンパイルするか (DXC の <c>-enable-16bit-types</c>)。</summary>
     public bool Enable16BitTypes { get; init; }
 
+    /// <summary>ペイロードのアクセス修飾子を必須にするか (DXC の <c>-enable-payload-qualifiers</c> と <c>-disable-payload-qualifiers</c>)。</summary>
+    /// <remarks><see langword="null"/> の場合は DXC の既定に従う (シェーダーモデル 6.7 以上で必須)。</remarks>
+    internal bool? PayloadQualifiers { get; init; }
+
     /// <summary>DX9 の書き方 (<c>sampler2D</c> / <c>tex2D</c> / <c>sampler_state</c>) を受け付けるか。</summary>
     /// <remarks>FXC は受け付け、単体の DXC は受け付けない。Unity の DXC は受け付ける (Unity がコンパイラへ渡す前に変換していると考えられる)。</remarks>
     public bool AcceptsLegacySamplerSyntax { get; init; } = Compiler == HlslCompiler.Fxc;

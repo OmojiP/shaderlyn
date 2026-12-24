@@ -36,4 +36,13 @@ public sealed class RestrictedTypePlacementTests
     [InlineData("static __builtin_LinAlgMatrix g;")]
     [InlineData("struct Q { H h; };")]
     public void 使用できる場所の型は報告しない(string code) => Assert.False(Reports(code));
+
+    [Theory]
+    [InlineData("export float4 g(Texture2D t) { return 0; }", true)]
+    [InlineData("Texture2D t; export Texture2D g() { return t; }", true)]
+    [InlineData("struct S { Texture2D t; }; export float4 g(S s) { return 0; }", true)]
+    [InlineData("float4 g(Texture2D t) { return 0; }", false)]
+    [InlineData("export float4 g(Texture2D t);", false)]
+    [InlineData("export float4 g(float4 t) { return t; }", false)]
+    public void exportの関数で受け渡すリソースを報告する(string code, bool expected) => Assert.Equal(expected, Reports(code));
 }

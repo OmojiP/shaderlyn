@@ -805,6 +805,9 @@ public sealed class StructDeclarationSyntax(
     /// <summary>宣言に書いた順の、すべての継承元 (<c>struct A : Base, IFoo</c>)。<see cref="BaseType"/> を含む。</summary>
     internal ImmutableArray<TypeSyntax> BaseTypes { get; init; } = baseType is null ? [] : [baseType];
 
+    /// <summary>キーワードの後ろの属性 (<c>struct [raypayload] P</c>)。子のノードには含めない。</summary>
+    internal ImmutableArray<AttributeSyntax> Attributes { get; init; } = [];
+
     /// <summary>キーワードの前の修飾子。</summary>
     /// <remarks>
     /// <para>

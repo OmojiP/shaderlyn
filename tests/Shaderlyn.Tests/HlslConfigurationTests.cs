@@ -35,6 +35,7 @@ public sealed class HlslConfigurationTests : IDisposable
             hlsl:
               version: 2018
               enable-16bit-types: true
+              payload-qualifiers: false
               backwards-compatibility: true
             symbols:
               - name: QUALITY
@@ -52,6 +53,7 @@ public sealed class HlslConfigurationTests : IDisposable
 
         Assert.Equal(2018, configuration.HlslVersion);
         Assert.True(configuration.HlslEnable16BitTypes);
+        Assert.False(configuration.HlslPayloadQualifiers);
         Assert.True(configuration.HlslBackwardsCompatibility);
         Assert.Null(configuration.UnrealPermutations);
         Assert.True(ParseWithoutProblems("unreal:\n  permutations: true\n").UnrealPermutations);
@@ -92,6 +94,7 @@ public sealed class HlslConfigurationTests : IDisposable
     [InlineData("unreal:\n  engines: x\n", "'engines'")]
     [InlineData("unreal:\n  permutations: maybe\n", "unreal: の permutations には true か false")]
     [InlineData("hlsl:\n  enable-16bit-types: yes-please\n", "true か false")]
+    [InlineData("hlsl:\n  payload-qualifiers: maybe\n", "true か false")]
     [InlineData("hlsl:\n  compiler: fxc\n  enable-16bit-types: true\n", "compiler が fxc では使用できません")]
     [InlineData("hlsl:\n  version: 2017\n  enable-16bit-types: true\n", "HLSL 2018 から使用できます")]
     [InlineData("hlsl:\n  enable-16bit-types: true\nunits:\n  - files: a.hlsl\n    target: ps_6_0\n", "シェーダーモデル 6.2 から")]

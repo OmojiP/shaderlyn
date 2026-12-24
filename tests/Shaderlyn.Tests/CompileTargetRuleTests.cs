@@ -368,4 +368,14 @@ public sealed class CompileTargetRuleTests
 
         return new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
     }
+
+    /// <summary>入れ子の型引数を閉じる <c>&gt;&gt;</c> は、HLSL 202x より前の DXC と FXC では使用できない。</summary>
+    [Theory]
+    [InlineData("StructuredBuffer<vector<float,4>> b; float4 main() : SV_Target { return b[0]; }", true, 1)]
+    [InlineData("StructuredBuffer<vector<float,4>> b; float4 main() : SV_Target { return b[0]; }", false, 1)]
+    [InlineData("StructuredBuffer<vector<float,4> > b; float4 main() : SV_Target { return b[0]; }", false, 0)]
+    [InlineData("template<typename T> struct R { T a; }; ByteAddressBuffer b; float4 main() : SV_Target { return b.Load<R<float>>(0).a; }", false, 1)]
+    [InlineData("float4 main(nointerpolation uint2 a : A) : SV_Target { return a.x < a.y >> (1); }", false, 0)]
+    public void 型引数を閉じる連続した山括弧を報告する(string code, bool fxc, int expected)
+        => Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc, "HL0003"));
 }
