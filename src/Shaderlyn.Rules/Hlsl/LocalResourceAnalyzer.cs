@@ -11,7 +11,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>実行時の条件によって異なるグローバルなリソースを指す変数や式の使用 (HL0373) と、テクスチャのメソッドに渡した、実行時に決まるオフセット (HL0376) を報告する。</summary>
+/// <summary>実行時の条件によって異なるグローバルなリソースを指す変数や式の使用 (HL0373) 、テクスチャのメソッドに渡した、実行時に決まるオフセット (HL0376)、リソースの配列の、実行時に決まる添字 (HL0393) を報告する。</summary>
 /// <remarks>
 /// 規則は DXC 1.10 と FXC 10.1 の実測に基づく。どちらのコンパイラも、最適化した後に候補が 1 つに決まる場合は誤りにしない。
 /// </remarks>
@@ -19,7 +19,7 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => 
-        [HlslRuleDescriptors.AmbiguousResource, HlslRuleDescriptors.NotWritableTarget, HlslRuleDescriptors.InvalidTextureOffset];
+        [HlslRuleDescriptors.AmbiguousResource, HlslRuleDescriptors.NotWritableTarget, HlslRuleDescriptors.InvalidTextureOffset, HlslRuleDescriptors.RuntimeResourceIndex];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -37,12 +37,12 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
             HlslResourceFlow? flow = null;
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
-            // DXC は、シェーダーモデル 6.3 以降のライブラリの export を付けた関数もコンパイルする。lib_6_x は、リンクするまで判定しない。
+            // DXC は、シェーダーモデル 6.3 以降のライブラリの export を付けた関数とレイトレーシングのシェーダーもコンパイルする。lib_6_x は、リンクするまで判定しない。
             IEnumerable<(FunctionDeclarationSyntax Function, HlslShaderStage Stage)> exported = program.Unit.Target is { Stage: HlslShaderStage.Library, Major: 6, Minor: >= 3 and < 15 }
-                ? functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export")).Select(f => (f, HlslShaderStage.Library))
+                ? functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export") || f.Attributes.Any(a => a.Name == "shader")).Select(f => (f, HlslShaderStage.Library))
                 : [];
 
-            foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions).Concat(exported))
+            foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions).Concat(exported).DistinctBy(e => e.Function))
             {
                 flow ??= new HlslResourceFlow(compilation, program);
 
@@ -58,6 +58,7 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
                     {
                         HlslResourceFlow.FindingKind.GlobalAssignment => HlslRuleDescriptors.NotWritableTarget,
                         HlslResourceFlow.FindingKind.RuntimeOffset or HlslResourceFlow.FindingKind.OffsetOutOfRange => HlslRuleDescriptors.InvalidTextureOffset,
+                        HlslResourceFlow.FindingKind.RuntimeArrayIndex => HlslRuleDescriptors.RuntimeResourceIndex,
                         _ => HlslRuleDescriptors.AmbiguousResource,
                     };
 
@@ -89,6 +90,7 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
             HlslResourceFlow.FindingKind.GlobalAssignment => $"グローバルなリソース {names} には代入できません。局所変数か static の変数に代入してください。",
             HlslResourceFlow.FindingKind.RuntimeOffset => "テクスチャのメソッドのオフセットには、コンパイル時に決まる値だけを使用できます。座標に加算してください。",
             HlslResourceFlow.FindingKind.OffsetOutOfRange => "テクスチャのメソッドのオフセットは、-8 以上 7 以下にしてください。",
+            HlslResourceFlow.FindingKind.RuntimeArrayIndex => "テクスチャ・サンプラー・バッファの配列の添字には、コンパイル時に決まる値だけを使用できます。",
             HlslResourceFlow.FindingKind.Unassigned => isAccess
                 ? "リソースを代入していない変数を使用しています。使用する前に、グローバルなリソースを代入してください。"
                 : "この条件によって、リソースを代入していない変数を使用する場合があります。どの経路でも、同じグローバルなリソースを代入してください。",

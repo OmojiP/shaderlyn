@@ -302,6 +302,15 @@ internal static class HlslRuleDescriptors
         description: "リソースの変数は、コンパイル時に 1 つのグローバルなリソースに決まる必要があります。実行時の条件でリソースを選ぶことはできません。",
         helpLinkUri: DocumentationLinks.For("HL0373"));
 
+    public static DiagnosticDescriptor RuntimeResourceIndex { get; } = new(
+        id: "HL0393",
+        title: "リソースの配列の添字がコンパイル時に決まりません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "FXC のシェーダーモデル 5.0 以前では、テクスチャ・サンプラー・バッファの配列の添字は、コンパイル時に決まる必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0393"));
+
     public static DiagnosticDescriptor InvalidVectorArgument { get; } = new(
         id: "HL0374",
         title: "vector・matrix の型引数が正しくありません",
