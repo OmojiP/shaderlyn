@@ -96,7 +96,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                         {
                             if (compilation.IsReportable(element.OpenBracket))
                             {
-                                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, name, length, index));
+                                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, name, length, index, string.Empty));
                             }
                         });
                         break;

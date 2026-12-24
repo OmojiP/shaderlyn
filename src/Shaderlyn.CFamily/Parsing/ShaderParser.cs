@@ -24,6 +24,9 @@ internal abstract class ShaderParser
 
     /// <summary>ここまでに読んだ typedef の、別名から元の型の名前への対応。</summary>
     private readonly Dictionary<string, string> _typeAliases = new(StringComparer.Ordinal);
+
+    /// <summary>配列に付けた typedef の別名から、要素の型と次元への対応。異なる内容で再定義した別名は <see langword="null"/>。</summary>
+    private readonly Dictionary<string, (string Name, ImmutableArray<ShaderSyntaxToken> Ranks)?> _arrayAliases = new(StringComparer.Ordinal);
     private int _index;
     private int _reportedErrors;
 
@@ -72,6 +75,9 @@ internal abstract class ShaderParser
 
     /// <summary>型の側の配列 (GLSL の <c>vec4[3] positions</c>) と、配列のコンストラクタ (<c>float[](0.1, 0.2)</c>) を読むか。既定は読まない。</summary>
     protected virtual bool AcceptsArrayTypes => false;
+
+    /// <summary>1 つの typedef に、配列の別名 (<c>typedef int A[2];</c>) と複数の別名 (<c>typedef int A[2], B;</c>) を書けるか。</summary>
+    protected virtual bool AcceptsTypedefDeclarators => false;
 
     /// <summary>ファイルの終わりで足りないもの (; や }) を、ファイルの本当の終わりで伝えるか。偽なら、最後のトークンの直後で伝える。</summary>
     /// <remarks>slangc は、ファイルの終わりの位置 (最後の改行の後ろ) で伝える。</remarks>
@@ -1477,8 +1483,8 @@ internal abstract class ShaderParser
     /// 別名を覚え、以降の型の記述では元の型の名前として扱う。
     /// <c>typedef float3 V3;</c> の後の <c>V3 v;</c> は <c>float3 v;</c> と同じ型であり、
     /// 型の分類も成分の数も <c>float3</c> として判定できる。
-    /// 覚えるのは <c>typedef 型 別名;</c> の形だけにする。配列 (<c>typedef float A[4];</c>) などは、
-    /// 別名を型として扱わないだけで、今までどおり分からない型になる。
+    /// 覚えるのは <c>typedef 型 別名;</c> の形と、<see cref="AcceptsTypedefDeclarators"/> の言語の配列だけにする。
+    /// それ以外は、別名を型として扱わないだけで、今までどおり分からない型になる。
     ///
     /// </remarks>
     protected TypedefDeclarationSyntax ParseTypedef()
@@ -1495,7 +1501,11 @@ internal abstract class ShaderParser
             ReportError("typedef には、型の後ろに別名の名前が必要です。");
         }
 
-        if (target is not null
+        if (AcceptsTypedefDeclarators && target is not null && !target.NameToken.IsMissing)
+        {
+            ParseTypedefDeclarators(target);
+        }
+        else if (target is not null
             && Current.Kind == ShaderSyntaxKind.IdentifierToken
             && Peek(1).Kind == ShaderSyntaxKind.SemicolonToken
             && !target.NameToken.IsMissing)
@@ -1528,11 +1538,50 @@ internal abstract class ShaderParser
         return new TypedefDeclarationSyntax(keyword, tokens.ToImmutable(), semicolon);
     }
 
+    /// <summary>typedef の別名の並び (<c>A[2], B</c>) を読み取り、元の型を記録する。</summary>
+    /// <param name="target">別名を付ける型。</param>
+    private void ParseTypedefDeclarators(TypeSyntax target)
+    {
+        while (Current.Kind == ShaderSyntaxKind.IdentifierToken)
+        {
+            string alias = Advance().Text;
+            ImmutableArray<ShaderSyntaxToken> ranks = [.. ParseArrayRanks(), .. target.ArrayRanks];
+
+            if (Current.Kind is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CommaToken))
+            {
+                return;
+            }
+
+            if (ranks.IsEmpty)
+            {
+                _typeAliases[alias] = target.Name;
+                _arrayAliases.Remove(alias);
+            }
+            else
+            {
+                // template の型引数は別名に写せない。#if の選択肢ごとに異なる別名も、どちらを指すか決まらない。
+                bool known = (target.TemplateArguments.IsEmpty || target.Name != target.NameToken.Text)
+                    && !_typeAliases.ContainsKey(alias)
+                    && (!_arrayAliases.TryGetValue(alias, out var earlier)
+                        || (earlier is { } same && same.Name == target.Name && same.Ranks.Select(t => t.Text).SequenceEqual(ranks.Select(t => t.Text))));
+                _arrayAliases[alias] = known ? (target.Name, ranks) : null;
+            }
+
+            if (Current.Kind == ShaderSyntaxKind.SemicolonToken)
+            {
+                return;
+            }
+
+            Advance();
+        }
+    }
+
     /// <summary>組み込み型か、組み込み型への typedef の別名かを判定する。</summary>
     /// <returns>確実に型なら <see langword="true"/>。</returns>
     private bool IsKnownTypeName(string name)
         => IsBuiltInTypeName(name)
-           || (_typeAliases.TryGetValue(name, out string? target) && IsBuiltInTypeName(target));
+           || (_typeAliases.TryGetValue(name, out string? target) && IsBuiltInTypeName(target))
+           || (_arrayAliases.GetValueOrDefault(name) is { } array && IsBuiltInTypeName(array.Name));
 
     // --------------------------------------------------------------------
     // 型・セマンティクス・属性
@@ -1689,6 +1738,9 @@ internal abstract class ShaderParser
         string? aliasOf = openAngle is null && qualifiers.Count == 0 && _typeAliases.TryGetValue(name.Text, out string? target)
             ? target
             : null;
+        (string Name, ImmutableArray<ShaderSyntaxToken> Ranks)? aliasedArray = openAngle is null && qualifiers.Count == 0 && aliasOf is null
+            ? _arrayAliases.GetValueOrDefault(name.Text)
+            : null;
 
         ImmutableArray<ShaderSyntaxToken> arguments = templateArguments.ToImmutable();
 
@@ -1725,10 +1777,11 @@ internal abstract class ShaderParser
             openAngle,
             arguments,
             closeAngle,
-            aliasOf,
+            aliasOf ?? aliasedArray?.Name,
             GetCanonicalTypeName(modifierTokens, name, openAngle, arguments))
         {
-            ArrayRanks = arrayRanks,
+            ArrayRanks = aliasedArray is { } array ? [.. arrayRanks, .. array.Ranks] : arrayRanks,
+            AliasedRankCount = aliasedArray?.Ranks.Length ?? 0,
             PointerTokens = pointers.ToImmutable(),
             NestedTypeTokens = nested.ToImmutable(),
         };

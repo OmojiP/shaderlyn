@@ -89,8 +89,14 @@ public sealed class TypeSyntax(
     public ShaderSyntaxToken? CloseAngle { get; } = closeAngle;
 
     /// <summary>型の側に書いた配列の指定 (GLSL の <c>vec4[3] positions</c> の <c>[3]</c>)。角括弧と大きさの式を含む。無ければ空。</summary>
-    /// <remarks>HLSL では書けないので、HLSL の木では常に空である。名前 (<see cref="Name"/>) には含めない。</remarks>
+    /// <remarks>
+    /// HLSL では、配列に付けた typedef の別名 (<c>typedef int A[2];</c> の <c>A</c>) と、配列を返す関数の戻り値の次元が入る。
+    /// 名前 (<see cref="Name"/>) には含めない。
+    /// </remarks>
     public ImmutableArray<ShaderSyntaxToken> ArrayRanks { get; init; } = [];
+
+    /// <summary><see cref="ArrayRanks"/> の末尾のうち、typedef の宣言から写したトークンの数。この型の構文には含まれない。</summary>
+    internal int AliasedRankCount { get; init; }
 
     /// <summary>型の後ろに書いたポインターの <c>*</c> (Slang の <c>float4* p</c>)。無ければ空。</summary>
     /// <remarks>HLSL・GLSL では書けないので、それらの木では常に空である。名前 (<see cref="Name"/>) には含めない。</remarks>
@@ -111,7 +117,8 @@ public sealed class TypeSyntax(
     internal TypeSyntax WithArrayRanks(ImmutableArray<ShaderSyntaxToken> ranks)
         => new(ModifierTokens, NameToken, QualifierTokens, OpenAngle, TemplateArguments, CloseAngle, AliasOf, CanonicalName)
         {
-            ArrayRanks = [.. ArrayRanks, .. ranks],
+            ArrayRanks = [.. ranks, .. ArrayRanks],
+            AliasedRankCount = AliasedRankCount,
             PointerTokens = PointerTokens,
             NestedTypeTokens = NestedTypeTokens,
         };
@@ -156,7 +163,7 @@ public sealed class TypeSyntax(
             yield return token;
         }
 
-        foreach (ShaderSyntaxToken token in ArrayRanks)
+        foreach (ShaderSyntaxToken token in ArrayRanks.Take(ArrayRanks.Length - AliasedRankCount))
         {
             yield return token;
         }

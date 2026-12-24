@@ -73,6 +73,25 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
         }
     }
 
+    /// <summary>構成の仮定を指定して判定する。</summary>
+    /// <param name="node">判定するノード。</param>
+    /// <param name="assumption">配列の長さを決めるための仮定。</param>
+    /// <param name="find">判定する処理。</param>
+    /// <returns>判定の結果。</returns>
+    public T Under<T>(ShaderSyntaxNode node, SymbolCondition? assumption, Func<T> find)
+    {
+        (_node, _assumption) = (node, assumption);
+
+        try
+        {
+            return find();
+        }
+        finally
+        {
+            (_node, _assumption) = (null, null);
+        }
+    }
+
     /// <summary>式の値の型を求める。</summary>
     /// <returns>型。特定できない場合は <see langword="null"/>。</returns>
     public HlslValueType? TypeOf(ExpressionSyntax expression)
@@ -163,7 +182,10 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
     }
 
     /// <summary>配列の長さを書いたリテラルの値。仮定の下で 1 つに決まらない場合は <see langword="null"/>。</summary>
-    private int? LengthOf(ShaderSyntaxToken token)
+    private int? LengthOf(ShaderSyntaxToken token) => LiteralOf(token) is >= 0 and <= int.MaxValue and { } length ? (int)length : null;
+
+    /// <summary>整数のリテラルの値。仮定の下で 1 つに決まらない場合は <see langword="null"/>。</summary>
+    public long? LiteralOf(ShaderSyntaxToken token)
     {
         ImmutableArray<ConstantChoice> values = _binder.GetLiteralValues(token, _node ?? program.Tree.Root);
 
@@ -172,7 +194,7 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
             _lengths.Add(values);
         }
 
-        return _binder.ValueUnder(values, _assumption) is >= 0 and <= int.MaxValue and { } length ? (int)length : null;
+        return _binder.ValueUnder(values, _assumption);
     }
 
     /// <summary>値の型を、暗黙に変換できるか。</summary>
@@ -226,6 +248,15 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
             && !(count == 1 && !IsAggregate(from));
     }
 
+    /// <summary>行と列が 2 つ以上ある行列から、成分の少ない配列か構造体への明示の型変換か。FXC だけが誤りにする。</summary>
+    public bool TruncatesMatrix(HlslValueType from, HlslValueType to)
+        => !from.IsArray
+            && IsAggregate(to)
+            && compilation.TypeSystem.TryDescribeNumeric(from.Name, out ShaderNumericShape matrix)
+            && matrix is { Kind: ShaderNumericKind.Matrix, Rows: > 1, Columns: > 1 }
+            && Flatten(to) is { } target
+            && target.Sum(p => p.Count) < matrix.Rows * matrix.Columns;
+
     /// <summary>値をスカラーに分解した成分の数。特定できない場合は <see langword="null"/>。</summary>
     public int? CountComponents(ExpressionSyntax expression)
         => TypeOf(expression) is { } type && (IsNumeric(type) || IsAggregate(type)) && Flatten(type) is { } parts ? parts.Sum(p => p.Count) : null;
@@ -233,6 +264,10 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
     /// <summary>配列か構造体と判明している型か。</summary>
     public bool IsAggregate(HlslValueType type)
         => type.IsArray ? IsKnown(type.Name) : IsPlainStruct(type.Name);
+
+    /// <summary>数値の型の形。配列と、数値でない型の場合は <see langword="null"/>。</summary>
+    public ShaderNumericShape? Describe(HlslValueType type)
+        => !type.IsArray && compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape) ? shape : null;
 
     private bool IsNumeric(HlslValueType type) => !type.IsArray && compilation.TypeSystem.TryDescribeNumeric(type.Name, out _);
 

@@ -57,7 +57,7 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             Prefix + "[numthreads(1, 1, 1)]\nvoid CS(uint3 id : SV_DispatchThreadID)\n{\n    uint samples[3];\n    samples[N] = id.x;\n}\n");
 
-        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
         Assert.NotEmpty(oneTree);
         Assert.Empty(compilation.SymbolVariants);
     }
@@ -175,7 +175,7 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             MacroPrefix + "float G(float x)\n{\n    float w[4];\n    w[S] = x;\n    return w[0];\n}\n" + UnhoistableLoop);
 
-        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
         Assert.NotEmpty(oneTree);
         Assert.Empty(compilation.SymbolVariants);
     }

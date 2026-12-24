@@ -1,0 +1,457 @@
+using System.Collections.Immutable;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Analysis;
+using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
+
+namespace Shaderlyn.Rules;
+
+/// <summary>HLSL の配列・ベクトル・行列の、範囲を超えた定数の添字を報告する (CF0510)。</summary>
+/// <remarks>
+/// 規則は DXC 1.10 と FXC 10.1 の実測に基づく。DXC は、値を直接読み書きする場所の添字だけを調べる。
+/// 実行されない場所では、ベクトルと行列の添字だけを調べる。FXC は、実行するコードの添字を、変数の値と回数の決まったループをたどって調べる。
+/// </remarks>
+internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
+{
+    /// <summary>値を順に調べる、ループの繰り返しの上限。</summary>
+    private const int MaxIterations = 4096;
+
+    /// <inheritdoc/>
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.ArrayIndexOutOfBounds];
+
+    /// <summary>範囲を超えた添字。</summary>
+    private readonly record struct Violation(string Target, int Length, long Index, HlslCompilerSet Compilers, bool IsWarning);
+
+    /// <inheritdoc/>
+    protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
+    {
+        ReportedLocations reported = new(compilation);
+        ConditionMap conditions = compilation.GetConditionMap();
+        FxcReachability fxc = new(compilation);
+        Dictionary<AnalyzedProgram, (HlslAggregateTypes Types, HlslConstantEvaluator Constants)> modelOf = [];
+        HashSet<(string File, int Start)> warnings = [];
+
+        foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
+        {
+            if (node is not ElementAccessExpressionSyntax access
+                || program.Tree.Language is not HlslLanguageOptions language
+                || !compilation.IsReportable(access)
+                || access.GetLocation() is not { } location)
+            {
+                continue;
+            }
+
+            if (!modelOf.TryGetValue(program, out var model))
+            {
+                HlslAggregateTypes types = new(compilation, program);
+                modelOf.Add(program, model = (types, new HlslConstantEvaluator(compilation, program, types)));
+            }
+
+            HlslCompilerSet compilers = HlslCompilerSets.Of(language);
+
+            foreach ((SymbolCondition assumed, Violation found) in model.Types.Find(access, () => Find(program, language, compilers, model.Types, model.Constants, fxc, access)))
+            {
+                if (assumed.IsAlways && reported.Contains(location))
+                {
+                    continue;
+                }
+
+                if (found.IsWarning)
+                {
+                    warnings.Add((location.FilePath, location.Span.Start));
+                }
+
+                string suffix = found.Compilers.Suffix(compilers);
+
+                if (!assumed.IsAlways || conditions.GetCopyCondition(access) is not null)
+                {
+                    reported.AddConditional(
+                        program,
+                        access,
+                        assumed,
+                        HlslRuleDescriptors.ArrayIndexOutOfBounds,
+                        location,
+                        $"{found.Length}/{found.Index}",
+                        when => [found.Target, found.Length, found.Index, (when.IsAlways ? string.Empty : $" ({ConditionalReports.Describe(when).TrimEnd('、')})") + suffix]);
+                    continue;
+                }
+
+                reported.Add(location);
+                context.ReportDiagnostic(WithSeverity(
+                    Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, found.Target, found.Length, found.Index, suffix)));
+            }
+        }
+
+        foreach (Diagnostic diagnostic in reported.BuildConditional())
+        {
+            context.ReportDiagnostic(WithSeverity(diagnostic));
+        }
+
+        // DXC の HLSL 2016 は、配列の範囲外の添字を警告にしてコンパイルする。
+        Diagnostic WithSeverity(Diagnostic diagnostic)
+            => warnings.Contains((diagnostic.Location.FilePath, diagnostic.Location.Span.Start)) ? diagnostic.WithSeverity(DiagnosticSeverity.Warning) : diagnostic;
+    }
+
+    private static IEnumerable<Violation> Find(
+        AnalyzedProgram program,
+        HlslLanguageOptions language,
+        HlslCompilerSet compilers,
+        HlslAggregateTypes types,
+        HlslConstantEvaluator constants,
+        FxcReachability fxc,
+        ElementAccessExpressionSyntax access)
+    {
+        HlslConstant? constant = constants.Evaluate(access.Index);
+
+        // 値が決まらない添字も、FXC はループの変数をたどって調べる。
+        if (constant is null && (!compilers.HasFlag(HlslCompilerSet.Fxc) || !access.Index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any()))
+        {
+            return [];
+        }
+
+        if (types.TypeOf(access.Target) is not { } target || LengthOf(types, target) is not { } length)
+        {
+            return [];
+        }
+
+        if (constant is null)
+        {
+            return fxc.IsCompiled(program, access) && !IsDead(access, constants, HlslConstantForm.Propagated) && FindInLoop(constants, access, length) is { } outside
+                ? [new Violation(Describe(access.Target), length, outside, HlslCompilerSet.Fxc, IsWarning: false)]
+                : [];
+        }
+
+        long index = (long)Math.Truncate(constant.Value.Value);
+
+        // 負の浮動小数は、符号なし整数への変換で 0 になる。
+        if ((index >= 0 && index < length) || (index < 0 && constant.Value.Form == HlslConstantForm.Floating))
+        {
+            return [];
+        }
+
+        HlslCompilerSet rejecting = HlslCompilerSet.None;
+
+        if (compilers.HasFlag(HlslCompilerSet.Dxc)
+            && IsDirectUse(types, access, isMatrix: types.Describe(target) is { Kind: ShaderNumericKind.Matrix })
+            && (target.IsArray
+                ? constant.Value.Form == HlslConstantForm.Integer && !IsDead(access, constants, HlslConstantForm.Integer)
+                : constant.Value.Form != HlslConstantForm.Propagated))
+        {
+            rejecting |= HlslCompilerSet.Dxc;
+        }
+
+        if (compilers.HasFlag(HlslCompilerSet.Fxc)
+            && fxc.IsCompiled(program, access)
+            && !IsDead(access, constants, HlslConstantForm.Propagated))
+        {
+            rejecting |= HlslCompilerSet.Fxc;
+        }
+
+        return rejecting == HlslCompilerSet.None
+            ? []
+            : [new Violation(
+                Describe(access.Target),
+                length,
+                index,
+                rejecting,
+                target.IsArray && language.Dialects is { IsDefaultOrEmpty: false } dialects
+                    && dialects.All(d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion == HlslLanguageVersion.Hlsl2016))];
+    }
+
+    /// <summary>1 つの添字で選択できる要素の数。</summary>
+    private static int? LengthOf(HlslAggregateTypes types, HlslValueType type)
+        => type.IsArray
+            ? type.Dimensions[0]
+            : types.Describe(type) switch
+            {
+                { Kind: ShaderNumericKind.Vector } vector => vector.Columns,
+                { Kind: ShaderNumericKind.Matrix } matrix => matrix.Rows,
+                _ => null,
+            };
+
+    /// <summary>添字を付ける式の綴り。</summary>
+    private static string Describe(ExpressionSyntax target) => string.Concat(target.DescendantTokens().Select(t => t.Text));
+
+    /// <summary>DXC が添字の値を調べる、要素の値を直接読み書きする場所か。</summary>
+    /// <remarks>
+    /// 要素のメンバー・添字・メソッドの対象、型変換・コンストラクタ・初期化子の値、別の添字の値では調べない。
+    /// 行列の行の添字は、続けて列の添字を付けた式でも調べる。
+    /// </remarks>
+    private static bool IsDirectUse(HlslAggregateTypes types, ExpressionSyntax access, bool isMatrix)
+    {
+        SyntaxNode use = access;
+
+        while (use.Parent is ParenthesizedExpressionSyntax
+               || (use.Parent is ConditionalExpressionSyntax conditional && conditional.Condition != use))
+        {
+            use = use.Parent;
+        }
+
+        if (isMatrix && use.Parent is ElementAccessExpressionSyntax column && column.Target == use)
+        {
+            return IsDirectUse(types, column, isMatrix: false);
+        }
+
+        return use.Parent switch
+        {
+            MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or CastExpressionSyntax or InitializerListExpressionSyntax => false,
+            InvocationExpressionSyntax { TargetName: { } name } => name != "sizeof" && types.Describe(new HlslValueType(name, [])) is null,
+            _ => true,
+        };
+    }
+
+    /// <summary>定数の条件か、必ず抜ける文によって、実行されない場所か。</summary>
+    /// <param name="node">対象のノード。</param>
+    /// <param name="constants">条件の値を求める仕組み。</param>
+    /// <param name="form">条件を定数とみなす範囲。<see cref="HlslConstantForm.Propagated"/> の場合は FXC として判定する。</param>
+    private static bool IsDead(ShaderSyntaxNode node, HlslConstantEvaluator constants, HlslConstantForm form)
+    {
+        bool isFxc = form == HlslConstantForm.Propagated;
+
+        for (ShaderSyntaxNode child = node; child.Parent is ShaderSyntaxNode parent && child is not FunctionDeclarationSyntax; child = parent)
+        {
+            switch (parent)
+            {
+                case IfStatementSyntax branch when child != branch.Condition:
+                    if (Truth(branch.Condition) is { } taken && taken != (child == branch.ThenStatement))
+                    {
+                        return true;
+                    }
+
+                    break;
+
+                case WhileStatementSyntax loop when child != loop.Condition && Truth(loop.Condition) == false:
+                case ForStatementSyntax { Condition: { } condition } counted when child == counted.Body
+                    && (Truth(condition) == false || (isFxc && ValuesOf(counted, constants) is { Count: 0 })):
+                    return true;
+
+                // どの case を実行するかは調べない。
+                case SwitchStatementSyntax selection when child != selection.Expression && Value(selection.Expression) is not null:
+                    return true;
+
+                // FXC は、選択されない側の式も調べる。
+                case ConditionalExpressionSyntax conditional when !isFxc && child != conditional.Condition
+                    && Truth(conditional.Condition) is { } chosen && chosen != (child == conditional.WhenTrue):
+                case BinaryExpressionSyntax { OperatorToken.Text: "&&" } both when !isFxc && child == both.Right && Truth(both.Left) == false:
+                case BinaryExpressionSyntax { OperatorToken.Text: "||" } either when !isFxc && child == either.Right && Truth(either.Left) == true:
+                    return true;
+
+                case BlockStatementSyntax block when Exits(block.Statements, child):
+                case SwitchStatementSyntax cases when Exits(cases.Statements, child):
+                    return true;
+
+                default:
+                    break;
+            }
+        }
+
+        return false;
+
+        bool Exits(ImmutableArray<StatementSyntax> statements, ShaderSyntaxNode before)
+        {
+            bool exited = false;
+
+            foreach (StatementSyntax statement in statements)
+            {
+                if (statement == before)
+                {
+                    return exited;
+                }
+
+                exited = statement is not SwitchLabelStatementSyntax && (exited || AlwaysExits(statement));
+            }
+
+            return false;
+        }
+
+        bool AlwaysExits(StatementSyntax statement) => statement switch
+        {
+            ReturnStatementSyntax => true,
+            JumpStatementSyntax jump => jump.Keyword.Text is "break" or "continue",
+            BlockStatementSyntax block => block.Statements.Any(AlwaysExits),
+            IfStatementSyntax branch => Truth(branch.Condition) switch
+            {
+                true => AlwaysExits(branch.ThenStatement),
+                false => branch.ElseStatement is { } only && AlwaysExits(only),
+                null => AlwaysExits(branch.ThenStatement) && branch.ElseStatement is { } other && AlwaysExits(other),
+            },
+            _ => false,
+        };
+
+        HlslConstant? Value(ExpressionSyntax expression) => constants.Evaluate(expression) is { } value && value.Form <= form ? value : null;
+
+        bool? Truth(ExpressionSyntax condition)
+        {
+            switch (condition)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    return Truth(parenthesized.Expression);
+
+                case BinaryExpressionSyntax { OperatorToken.Text: "&&" } both when Truth(both.Left) == false || Truth(both.Right) == false:
+                    return false;
+
+                case BinaryExpressionSyntax { OperatorToken.Text: "||" } either when Truth(either.Left) == true || Truth(either.Right) == true:
+                    return true;
+
+                default:
+                    return Value(condition) is { } value ? value.Value != 0 : null;
+            }
+        }
+    }
+
+    /// <summary>必ず実行される、回数の決まったループの中の添字について、範囲を超える最初の値を求める (FXC)。</summary>
+    private static long? FindInLoop(HlslConstantEvaluator constants, ElementAccessExpressionSyntax access, int length)
+    {
+        List<(VariableDeclaratorSyntax Counter, List<double> Values)> loops = [];
+
+        for (ShaderSyntaxNode child = access; child.Parent is ShaderSyntaxNode parent && child is not FunctionDeclarationSyntax; child = parent)
+        {
+            if (parent is ForStatementSyntax loop && child == loop.Body)
+            {
+                if (HasJump(loop.Body) || ValuesOf(loop, constants) is not { Count: > 0 } values || CounterOf(loop) is not { } counter)
+                {
+                    break;
+                }
+
+                loops.Add((counter, values));
+            }
+            else if (parent is IfStatementSyntax or SwitchStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax or ForStatementSyntax)
+            {
+                break;
+            }
+        }
+
+        List<(VariableDeclaratorSyntax Counter, List<double> Values)> enclosing = [.. loops];
+
+        // 添字に直接書いた変数のループがあれば、それだけを組み合わせる。
+        if (loops.RemoveAll(l => !Uses(l.Counter)) is var removed && loops.Count == 0 && removed > 0)
+        {
+            loops.AddRange(enclosing);
+        }
+
+        if (loops.Count == 0 || loops.Aggregate(1L, (total, l) => Math.Min(total * l.Values.Count, MaxIterations + 1L)) > MaxIterations)
+        {
+            return null;
+        }
+
+        bool unknown = false;
+        return Search(0);
+
+        bool Uses(VariableDeclaratorSyntax counter)
+            => access.Index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == counter.Name);
+
+        long? Search(int depth)
+        {
+            if (depth == loops.Count)
+            {
+                if (constants.Evaluate(access.Index) is not { } value)
+                {
+                    unknown = true;
+                    return null;
+                }
+
+                long index = (long)Math.Truncate(value.Value);
+                return index < 0 || index >= length ? index : null;
+            }
+
+            try
+            {
+                foreach (double value in loops[depth].Values)
+                {
+                    constants.Assumed[loops[depth].Counter] = value;
+
+                    if (Search(depth + 1) is { } found)
+                    {
+                        return found;
+                    }
+
+                    if (unknown)
+                    {
+                        return null;
+                    }
+                }
+
+                return null;
+            }
+            finally
+            {
+                constants.Assumed.Remove(loops[depth].Counter);
+            }
+        }
+    }
+
+    private static bool HasJump(StatementSyntax body)
+        => body.DescendantNodesAndSelf().Any(n => n is ReturnStatementSyntax or JumpStatementSyntax);
+
+    private static VariableDeclaratorSyntax? CounterOf(ForStatementSyntax loop)
+        => loop.Initializer is VariableDeclarationSyntax declaration && declaration.Variables.ToArray() is [{ IsArray: false } only] ? only : null;
+
+    /// <summary><c>for (int i = 0; i &lt; 4; i++)</c> の形のループで、変数がとる値を順に求める。</summary>
+    /// <returns>値。形が異なる場合と、値が決まらないか多すぎる場合は <see langword="null"/>。</returns>
+    private static List<double>? ValuesOf(ForStatementSyntax loop, HlslConstantEvaluator constants)
+    {
+        if (CounterOf(loop) is not { Initializer: { } initializer } counter
+            || constants.Evaluate(initializer) is not { IsInteger: true } first
+            || loop.Condition is not { } condition
+            || StepOf(loop, counter.Name, constants) is not { } step
+            || step == 0
+            || constants.IsWritten(counter, loop.Body))
+        {
+            return null;
+        }
+
+        List<double> values = [];
+
+        try
+        {
+            for (double value = first.Value; values.Count <= MaxIterations; value += step)
+            {
+                constants.Assumed[counter] = value;
+
+                if (constants.Evaluate(condition) is not { } goes)
+                {
+                    return null;
+                }
+
+                if (goes.Value == 0)
+                {
+                    return values;
+                }
+
+                values.Add(value);
+            }
+
+            return null;
+        }
+        finally
+        {
+            constants.Assumed.Remove(counter);
+        }
+    }
+
+    /// <summary>ループの 1 回ごとに、変数に加える値。</summary>
+    private static double? StepOf(ForStatementSyntax loop, string counter, HlslConstantEvaluator constants)
+        => loop.Incrementors.Select(i => i.Node).OfType<ExpressionSyntax>().ToArray() is not [{ } only] ? null : only switch
+        {
+            PrefixUnaryExpressionSyntax { Operand: IdentifierExpressionSyntax operand } unary when operand.Name == counter => Unit(unary.OperatorToken.Text),
+            PostfixUnaryExpressionSyntax { Operand: IdentifierExpressionSyntax operand } postfix when operand.Name == counter => Unit(postfix.OperatorToken.Text),
+            AssignmentExpressionSyntax { Left: IdentifierExpressionSyntax target, OperatorToken.Text: "+=" } add when target.Name == counter
+                => constants.Evaluate(add.Right) is { IsInteger: true } value ? value.Value : null,
+            AssignmentExpressionSyntax { Left: IdentifierExpressionSyntax target, OperatorToken.Text: "-=" } subtract when target.Name == counter
+                => constants.Evaluate(subtract.Right) is { IsInteger: true } value ? -value.Value : null,
+            _ => null,
+        };
+
+    private static double? Unit(string symbol) => symbol switch
+    {
+        "++" => 1,
+        "--" => -1,
+        _ => null,
+    };
+}

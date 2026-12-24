@@ -107,6 +107,67 @@ public sealed class ArrayValueTests
         Assert.Equal(expected, diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error));
     }
 
+    /// <summary>typedef で名前を付けた配列を、元の配列として扱う。</summary>
+    [Theory]
+    [InlineData("A2 a = { 1, 2 }; o[0] = a[1];", null)]
+    [InlineData("B a; a[2][1] = 1; o[0] = a[2][1];", null)]
+    [InlineData("A2 a[3]; a[2][1] = 1; o[0] = a[2][1];", null)]
+    [InlineData("C a = 1; o[0] = a;", null)]
+    [InlineData("A2 a = (A2)0; o[0] = a[1];", null)]
+    [InlineData("o[0] = fa()[1];", null)]
+    [InlineData("o[0] = fa();", "HL0371")]
+    [InlineData("A2 a = 0;", "HL0371")]
+    [InlineData("A2 a = { 1, 2 }; o[0] = a.x;", "HL0371")]
+    [InlineData("A2 a = { 1, 2 }; o[0] = a + 1;", "HL0371")]
+    [InlineData("A2 a = { 1 };", "CF0412")]
+    [InlineData("A2 a = { 1, 2 }; ta3(a);", "CF0405")]
+    [InlineData("float x = 1; A2 a = (A2)float1x1(x); A3 c = (A3)a;", "HL0363")]
+    public void typedefの配列を配列として扱う(string statement, string? id)
+    {
+        string code = "typedef float A2[2], A3[3], C; typedef A2 B[3]; RWBuffer<float> o; A2 fa() { A2 a = { 1, 2 }; return a; } void ta3(A3 a) { }\n[numthreads(1, 1, 1)] void main() { " + statement + " }\n";
+
+        foreach (bool fxc in new[] { false, true })
+        {
+            string[] errors = [.. HlslFileAnalysis.Analyze(code, "cs", fxc).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id)];
+            Assert.Equal(id is null ? [] : [id], errors);
+        }
+    }
+
+    /// <summary>#if の選択肢ごとに異なる長さで定義した typedef は、長さを特定しない。</summary>
+    [Fact]
+    public void 異なる内容で再定義したtypedefは報告しない()
+    {
+        string code = "typedef float A[2]; typedef float A[3]; RWBuffer<float> o; [numthreads(1, 1, 1)] void main() { A a; a[2] = 1; o[0] = a[2]; }";
+        Assert.DoesNotContain(HlslFileAnalysis.Analyze(code, "cs", fxc: false), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>中身の並びが一致する配列は、形が違っても仮引数へ渡せる。</summary>
+    [Theory]
+    [InlineData("takeArr(sa);", true, true)]
+    [InlineData("take4(v2);", true, true)]
+    [InlineData("take4(m22);", true, true)]
+    [InlineData("takeV2(a4);", true, true)]
+    [InlineData("takeArr(i2);", false, false)]
+    [InlineData("takeArr(v2);", false, false)]
+    // 構造体と配列の間の変換は、HLSL 2021 の DXC だけが受け付けない。
+    [InlineData("takeArr(s2);", false, true)]
+    public void 中身の並びが一致する配列を仮引数に渡せる(string statement, bool dxc, bool fxc)
+    {
+        string functions = "void take4(float x[4]) { } void takeV2(float2 x[2]) { }\n";
+        Assert.Equal(dxc ? 0 : 1, HlslFileAnalysis.Count(functions + Head + statement + "\n}\n", "cs", fxc: false, "CF0405"));
+        Assert.Equal(fxc ? 0 : 1, HlslFileAnalysis.Count(functions + Head + statement + "\n}\n", "cs", fxc: true, "CF0405"));
+    }
+
+    /// <summary>成分を減らす、行列から配列や構造体への型変換は、FXC だけが誤りにする。</summary>
+    [Theory]
+    [InlineData("a3 = (float[3])mat;")]
+    [InlineData("s2 = (S2)mat;")]
+    public void 行列の成分を減らす型変換はFXCだけが誤りにする(string statement)
+    {
+        Assert.DoesNotContain(Analyze(statement, fxc: false), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0363");
+    }
+
     /// <summary>派生した構造体の値を、基底の構造体に代入できるのは DXC だけである。</summary>
     [Fact]
     public void 派生した構造体の代入はFXCだけが誤りにする()

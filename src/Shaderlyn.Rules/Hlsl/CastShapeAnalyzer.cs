@@ -72,6 +72,17 @@ internal sealed class CastShapeAnalyzer : SemanticRuleAnalyzer
             HlslValueType targetValue = types.Declared(cast.Type.Name, cast.Type.ArrayRanks);
             HlslCompilerSet rejecting = HlslCompilerSet.None;
 
+            if (types.TruncatesMatrix(sourceValue, targetValue))
+            {
+                if (HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Fxc) && cast.Type.GetLocation() is { } truncated)
+                {
+                    Report(cast, program, SymbolCondition.Always, truncated,
+                        $"{sourceValue} の値は {targetValue} に型変換できません。行列の成分を減らす型変換はできません。{HlslCompilerSet.Fxc.Suffix(HlslCompilerSets.Of(language))}");
+                }
+
+                continue;
+            }
+
             if (sourceValue.IsArray
                 || targetValue.IsArray
                 || !compilation.TypeSystem.TryDescribeNumeric(targetValue.Name, out ShaderNumericShape target)

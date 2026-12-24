@@ -831,6 +831,8 @@ public sealed class ExpressionTypeEvaluator
 
         return shape.Kind switch
         {
+            // 列が 1 つの行列 (float2x1) の行は、スカラーではなく 1 成分のベクトルである。
+            ShaderNumericKind.Matrix when shape.Columns == 1 && TypeSystem is HlslTypeSystem => shape.BaseName + "1",
             ShaderNumericKind.Matrix => TypeSystem.ComposeNumeric(shape.BaseName, shape.Columns),
             ShaderNumericKind.Vector => shape.BaseName,
             _ => null,

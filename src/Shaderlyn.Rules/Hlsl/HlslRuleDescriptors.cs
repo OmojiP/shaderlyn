@@ -624,14 +624,14 @@ internal static class HlslRuleDescriptors
         helpLinkUri: DocumentationLinks.For("HL0211"));
 
     /// <summary>配列の添字が範囲を超えている。</summary>
-    /// <remarks>添字も長さも数字で書かれている場合だけ判定する。変数の添字は実行時に決まるので、ここでは何も言えない。</remarks>
+    /// <remarks>添字と長さがコンパイル時に決まる場合だけ判定する。</remarks>
     public static DiagnosticDescriptor ArrayIndexOutOfBounds { get; } = new(
         id: "CF0510",
         title: "配列の添字が範囲を超えています",
-        messageFormat: "'{0}' の長さは {1} ですが、要素 {2} を指定しています。",
+        messageFormat: "'{0}' の長さは {1} ですが、要素 {2} を指定しています。{3}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "配列の長さを超えた添字を書いています。"
+        description: "配列・ベクトル・行列の要素の数を超えた添字を指定しています。"
             + "添字は 0 始まりであることに注意してください。",
         helpLinkUri: DocumentationLinks.For("CF0510"));
 

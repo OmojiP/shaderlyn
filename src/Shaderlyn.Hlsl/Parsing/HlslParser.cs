@@ -83,6 +83,9 @@ internal sealed class HlslParser : ShaderParser
     protected override bool AcceptsArrayReturnSuffix => true;
 
     /// <inheritdoc/>
+    protected override bool AcceptsTypedefDeclarators => true;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// 大きさを書いた浮動小数の接尾辞 (DXC の 1.0f32・1.0f16・1.0f64)。字句解析は 1.0f と 32 に分けるので、続けて書いたものを 1 つのリテラルとして読む。
     /// DXC は HLSL 2021 では警告を出して、202x では何も言わずに受け付ける。

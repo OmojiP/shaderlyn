@@ -794,7 +794,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        foreach (VariableDeclarationSyntax field in structure.Fields)
+        foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
         {
             SymbolCondition condition = conditions.GetCondition(field);
 

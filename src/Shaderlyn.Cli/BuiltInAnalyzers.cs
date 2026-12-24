@@ -183,6 +183,7 @@ public static class BuiltInAnalyzers
         new EntryPointInterfaceAnalyzer(),
         new ConditionTypeAnalyzer(),
         new ArrayValueAnalyzer(),
+        new IndexRangeAnalyzer(),
         new ResourceIndexAnalyzer(),
         new LocalResourceAnalyzer(),
         new VectorTypeArgumentAnalyzer(),

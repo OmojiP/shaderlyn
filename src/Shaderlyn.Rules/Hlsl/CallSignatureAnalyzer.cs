@@ -179,7 +179,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         // バリアントの木は、それ自身を 1 つの構成として、合う宣言が 1 つでもあれば通す。
         if (!binder.Program.EnabledSymbols.IsDefaultOrEmpty)
         {
-            AnalyzeCallInVariant(binder, invocation, name, candidates, arguments, intrinsicAccepts, declaresArrays, reported);
+            AnalyzeCallInVariant(compilation, binder, invocation, name, candidates, arguments, intrinsicAccepts, declaresArrays, reported);
             return;
         }
 
@@ -249,7 +249,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (FunctionDeclarationSyntax declaration in fitting)
         {
-            if (FindMismatch([.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is { } mismatch)
+            if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is { } mismatch)
             {
                 rejecting.Add((declaration, mismatch));
             }
@@ -324,7 +324,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
             foreach (FunctionDeclarationSyntax declaration in present)
             {
-                if (FindMismatch([.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays, (assumption, condition)) is { } mismatch)
+                if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays, (assumption, condition)) is { } mismatch)
                 {
                     rejecting.Add((declaration, mismatch));
                 }
@@ -368,6 +368,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             : declaration.ParameterList.Count() == count;
 
     /// <summary>バリアントの木の呼び出しを、その木を 1 つの構成として検査する。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="invocation">検査する呼び出し。</param>
     /// <param name="name">関数の名前。</param>
@@ -377,6 +378,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
     /// <param name="reported">報告済みの位置。</param>
     private static void AnalyzeCallInVariant(
+        ShaderCompilation compilation,
         ExpressionTypeBinder binder,
         InvocationExpressionSyntax invocation,
         string name,
@@ -416,7 +418,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (FunctionDeclarationSyntax declaration in fitting)
         {
-            if (FindMismatch([.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is not { } mismatch)
+            if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is not { } mismatch)
             {
                 return;
             }
@@ -853,6 +855,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         string ParameterType);
 
     /// <summary>渡せない引数を探す。</summary>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="parameters">仮引数。</param>
     /// <param name="arguments">実引数の式。</param>
     /// <param name="argumentTypes">実引数の型。分からないものは <see langword="null"/>。</param>
@@ -862,6 +865,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <returns>見つかった食い違い。無ければ <see langword="null"/>。</returns>
     /// <remarks>分からないものは合っているとみなす。型が分からないことは「合っていない」ことの証拠にならない。</remarks>
     private static Mismatch? FindMismatch(
+        ShaderCompilation compilation,
         ImmutableArray<ParameterSyntax> parameters,
         ImmutableArray<ExpressionSyntax> arguments,
         string?[] argumentTypes,
@@ -883,7 +887,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             // 配列は要素の型と長さの両方が一致していなければならない。
             if (parameter.IsArray)
             {
-                if (DescribeArrayMismatch(parameter, arguments[i], binder, declaresArrays, assumption) is { } reason)
+                if (!AcceptsFlattenedArray(compilation, binder, parameter, arguments[i], assumption?.Assumption)
+                    && DescribeArrayMismatch(parameter, arguments[i], binder, declaresArrays, assumption) is { } reason)
                 {
                     return new Mismatch(
                         MismatchKind.ArrayMismatch, i, reason, DescribeArrayParameter(parameter, binder, assumption?.Assumption));
@@ -910,6 +915,30 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         }
 
         return null;
+    }
+
+    /// <summary>HLSL で、中身の並びが同じ別の配列か構造体を、配列の仮引数へ渡せる可能性があるか。</summary>
+    /// <remarks>
+    /// <c>int2[2]</c> の値は <c>int[4]</c> の仮引数へ渡せる (DXC と FXC の実測)。中身を特定できない構造体が関わる場合も、渡せる可能性があるとする。
+    /// </remarks>
+    private static bool AcceptsFlattenedArray(
+        ShaderCompilation compilation, ExpressionTypeBinder binder, ParameterSyntax parameter, ExpressionSyntax argument, SymbolCondition? assumption)
+    {
+        if (binder.TypeSystem is not HlslTypeSystem)
+        {
+            return false;
+        }
+
+        HlslAggregateTypes types = new(compilation, binder.Program);
+
+        return types.Under(argument, assumption, () =>
+        {
+            HlslValueType target = types.Declared(parameter.Type.Name, parameter.AllArrayRanks);
+
+            return types.TypeOf(argument) is { } source
+                && (types.IsConvertible(source, target)
+                    ?? (source.Name != target.Name && (binder.IsStructType(source.Name) || binder.IsStructType(target.Name))));
+        });
     }
 
     /// <summary>GLSL で、構造体の値と、別の型 (別の構造体か数値の型) の間で渡そうとしているか。</summary>

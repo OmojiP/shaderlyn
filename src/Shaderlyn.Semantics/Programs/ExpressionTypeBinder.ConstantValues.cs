@@ -76,6 +76,10 @@ public sealed partial class ExpressionTypeBinder
         return _compilation.GetTreeConfiguration(Program).And(_compilation.GetConditionMap().GetCondition(node));
     }
 
+    /// <summary>浮動小数のリテラルの値。整数か、数値として読み取れない場合は <see langword="null"/>。</summary>
+    internal double? GetFloatingLiteral(ShaderSyntaxToken token)
+        => !ShaderLiteral.TryGetInt64(token, out _) && ShaderLiteral.TryGetDouble(token, out double value) ? value : null;
+
     /// <summary>整数のリテラルの、構成ごとの値を求める。</summary>
     /// <param name="token">リテラルのトークン。</param>
     /// <param name="at">トークンを含むノード。使用する位置の条件をここで求める。</param>

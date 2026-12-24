@@ -38,6 +38,7 @@ public sealed class ConstantValueAccessTests
     private static readonly (string File, string Text, string Reason)[] Allowed =
     [
         ("ExpressionTypeBinder.ConstantValues.cs", "ShaderLiteral.TryGetInt64(token, out long written)", "構成ごとの値を求める手段そのもの"),
+        ("ExpressionTypeBinder.ConstantValues.cs", "ShaderLiteral.TryGetDouble(token, out double value)", "浮動小数のリテラル。構成ごとの値を持つのは整数だけである"),
         ("ExpressionTypeBinder.cs", "declarator.TryGetArrayLength(out int length)", "条件ごとに複数回宣言した構造体のフィールドの比較。そのフィールドの長さに条件ごとの定数を使用したら、値ごとの木を作る"),
         ("NameResolution.cs", "public bool TryGetArrayLength(out int length)", "公開 API。HLSL のルールは GetArrayLengths を使用する"),
         ("NameResolution.cs", "variable.TryGetArrayLength(out length)", "公開 API の実装"),
