@@ -1121,8 +1121,8 @@ public sealed class ExpressionTypeEvaluator
         ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken
             => EvaluateShift(left, right),
 
-        // カンマ演算子の値は、右の式の値である。
-        ShaderSyntaxKind.CommaToken => right,
+        // カンマ演算子の値は、右の式の値である。Slang の言語のバージョン 2026 では、タプルを作る。
+        ShaderSyntaxKind.CommaToken => TypeSystem is SlangTypeSystem ? null : right,
 
         _ => null,
     };

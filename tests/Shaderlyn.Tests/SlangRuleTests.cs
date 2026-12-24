@@ -778,6 +778,8 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("struct S { nointerpolation float a; float4 b; }\n[shader(\"fragment\")]\nfloat4 fsmain(S s, pervertex float c : C, float4 d : D) : SV_Target\n{\n    return GetAttributeAtVertex(s.a, 0) + GetAttributeAtVertex(s.b, 1) + GetAttributeAtVertex(c, 2) + GetAttributeAtVertex(d, 0);\n}\n")]
     // フラグメントシェーダーの discard・微分、どのステージでも通る Sample、レイトレーシングの微分
     [InlineData("Texture2D t;\nSamplerState s;\nfloat4 h(float4 v) { if (v.x < 0) discard; return ddx(v); }\n[shader(\"fragment\")]\nfloat4 ps(float4 v : P) : SV_Target { clip(v.y); return h(v); }\n[shader(\"vertex\")]\nfloat4 vs(float4 v : P) : SV_Position { return t.Sample(s, v.xy); }\nstruct Payload { float4 v; };\n[shader(\"closesthit\")]\nvoid ch(inout Payload p, BuiltInTriangleIntersectionAttributes a) { p.v = ddx(p.v); }\n")]
+    // 2026 の言語の、括弧で作るタプルの要素
+    [InlineData("#language 2026\nint f()\n{\n    let m = (1, 2, 3);\n    return m._0 + m._2;\n}\n")]
     public async Task slangcが通す書き方に誤りを出さない(string code)
         => Assert.Contains("1 ファイルを解析: エラー 0 件, 警告 0 件, 情報 0 件", await AnalyzeAsync(code), StringComparison.Ordinal);
 
