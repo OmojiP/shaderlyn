@@ -412,6 +412,15 @@ internal static class HlslRuleDescriptors
         description: "接尾辞・進数・桁数のいずれかが、コンパイラの受け付けない書き方です。1f は 1.0f と書いてください。",
         helpLinkUri: DocumentationLinks.For("HL0386"));
 
+    public static DiagnosticDescriptor ReservedName { get; } = new(
+        id: "HL0387",
+        title: "予約語や組み込みの型の名前を、宣言する名前に使用しています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "コンパイラの予約語と組み込みの型の名前は、変数・関数・構造体などの名前に使用できません。別の名前に変更してください。",
+        helpLinkUri: DocumentationLinks.For("HL0387"));
+
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "HL0378",
         title: "呼び出す多重定義を 1 つに決められません",

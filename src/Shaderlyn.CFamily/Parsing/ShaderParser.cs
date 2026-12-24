@@ -562,7 +562,9 @@ internal abstract class ShaderParser
         while (true)
         {
             // unsigned は型の一部である (HLSL の unsigned int は uint)。型名と一緒に型として読む (ParseType)。
-            if (Current.Text == "unsigned" && IsTypePrefixModifier(Current.Text) && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken)
+            // DXC は、unsigned の後ろに static などの宣言の修飾子を書くことも受け付ける。
+            if (Current.Text == "unsigned" && IsTypePrefixModifier(Current.Text) && Peek(1).Kind == ShaderSyntaxKind.IdentifierToken
+                && (!IsDeclarationModifier(Peek(1).Text) || IsTypePrefixModifier(Peek(1).Text)))
             {
                 break;
             }

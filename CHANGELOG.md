@@ -82,6 +82,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0379: ライブラリの `export` の関数の仮引数と戻り値に使用したリソースも報告する ([HL0379](docs/rules/HL0379.md))
 - HL0375: `Load<string>`・`Load<dx::HitObject>` など、使用できない型引数も報告する ([HL0375](docs/rules/HL0375.md))
 - CF0310: `dx::` も `using namespace dx` も付けていない `HitObject::…` と `MaybeReorderThread` の呼び出しを報告する (HLSL)
+- HL0387: 予約語や組み込みの型の名前を使用した、変数・仮引数・関数・構造体などの名前 (`float point`・`int new`、FXC での `sampler`・`texture`・`pass` など。[HL0387](docs/rules/HL0387.md))
 - HL0386: コンパイラが受け付けない数値リテラル (`1f`・`1.0lf`・`09` と、FXC での `0b11`・`1ull` など。[HL0386](docs/rules/HL0386.md))
 - HL0210: エントリポイントの、別々の仮引数・戻り値・基底の構造体での重複と、番号を省略した場合・配列・行列の番号の重なりも報告する。FXC でも、型の違う入力の重複と、1 つのレジスターに収まらない出力の重複はエラーにする (X3536・X4503・X4574)
 - HL0369: レイトレーシングのエントリポイントの仮引数の数・修飾子・型と戻り値、コンパイルするステージと一致しない `[shader("…")]`、エントリポイント以外の関数の `inout` のないストリーム、
@@ -92,7 +93,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - CF0401 / CF0402 / CF0403 / HL0365: 構造体のメソッド (`s.f(x)`・`S::f(x)`) と名前空間の関数 (`n::f(x)`) に渡した引数も検査する (HLSL)
 - CF0401: `out` / `inout` のベクトルか行列の仮引数に渡した、スカラーの変数 (FXC)
 - CF0501: FXC だけでコンパイルする場合に、呼び出されるメソッドと名前空間の関数の、値を返さない経路も報告する
-- HL0358: 符号なしの型に付けた `unsigned` (`unsigned uint`。FXC)
+- HL0358: 符号なしの型に付けた `unsigned` (`unsigned uint`。FXC)、同じ修飾子の重複、型の直前に書いていない `snorm`・`unorm`・`unsigned` (FXC)
 - CF0401 / CF0403: `out` / `inout` のスカラーの仮引数に渡したベクトルと行列、符号を反転した値、`x++` の結果、`true`・`false` (HLSL)
 - HL0365 などの式の型を使用する検査: `InputPatch`・`OutputPatch` の要素の型も求める
 - HL0369: メッシュシェーダーと増幅シェーダーの誤り (`SetMeshOutputCounts`・`DispatchMesh` の不足・重複・条件の中の呼び出し、出力の配列の大きさとインデックスの型、

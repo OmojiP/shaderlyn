@@ -192,6 +192,25 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        foreach (ShaderSyntaxToken repeated in modifiers.GroupBy(m => m.Text).SelectMany(g => g.Skip(1)))
+        {
+            HlslCompilerSet rejecting = place == Place.Parameter && repeated.Text is "in" or "out" or "inout" ? HlslCompilerSet.Both : HlslCompilerSet.Fxc;
+
+            if ((rejecting & compilers) != 0)
+            {
+                yield return (repeated, $"'{repeated.Text}' が重複しています。{rejecting.Suffix(compilers)}");
+            }
+        }
+
+        // FXC の構文では、snorm・unorm・unsigned は型の一部である。
+        for (int i = 0; compilers.HasFlag(HlslCompilerSet.Fxc) && i < modifiers.Length - 1; i++)
+        {
+            if (modifiers[i].Text is "snorm" or "unorm" or "unsigned" && modifiers[i + 1].Text is not ("snorm" or "unorm" or "unsigned"))
+            {
+                yield return (modifiers[i], $"'{modifiers[i].Text}' は型の直前に書く必要があります。{HlslCompilerSet.Fxc.Suffix(compilers)}");
+            }
+        }
+
         foreach ((string first, string second, Place[] places, HlslCompilerSet rejecting) in Conflicts)
         {
             if ((rejecting & compilers) != 0 && places.Contains(place)

@@ -181,6 +181,7 @@ public static class BuiltInAnalyzers
         new BaseTypeAnalyzer(),
         new StatementAttributeAnalyzer(),
         new NumericLiteralAnalyzer(),
+        new ReservedNameAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
         new PayloadAccessQualifierAnalyzer(),
         new CastShapeAnalyzer(),
