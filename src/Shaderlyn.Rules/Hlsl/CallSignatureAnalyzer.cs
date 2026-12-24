@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Core.Text;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
@@ -11,7 +12,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>関数呼び出しを、その構成で有効な宣言のシグネチャと照合する (CF0401 / CF0402 / CF0403 / CF0405 / HL0345)。</summary>
+/// <summary>関数呼び出しを、その構成で有効な宣言のシグネチャと照合する (CF0401 / CF0402 / CF0403 / CF0405 / HL0345 / HL0378)。</summary>
 /// <remarks>
 /// 検査で宣言候補の絞り込みを共有する。
 /// 別の構成の宣言を候補にすると型や個数の不一致を見逃す。
@@ -41,6 +42,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         HlslRuleDescriptors.ArgumentNotAssignable,
         HlslRuleDescriptors.ArrayArgumentMismatch,
         HlslRuleDescriptors.TemplateArgumentConflict,
+        HlslRuleDescriptors.AmbiguousCall,
     ];
 
     /// <inheritdoc/>
@@ -50,11 +52,12 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         // 配列は式で作れないので、渡せるのは配列として宣言された名前だけである。
         // 名前はその位置で指している宣言から引く (ExpressionTypeBinder.ResolveName)。
-        bool declaresArrays = DeclaresArrays(compilation);
+        bool declaresArrays = compilation.TypeSystem is HlslTypeSystem || DeclaresArrays(compilation);
 
         // 同じコードが Pass ごと・構成ごとに解析されるため、同じ位置を重ねて報告しない。
         // 既定の木の報告 (構成の条件が付くもの) は、木をまたいで条件の和をとって 1 件にする。
         ReportedLocations reported = new(compilation);
+        AmbiguousCallFinder ambiguous = new(compilation);
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
@@ -73,6 +76,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                     // 解析した構成だけにすると、既定の木の実引数の型をほかの値の構成にも当てはめ、
                     // その構成の多重定義と食い違うと報告していた (Unreal の TSRUpdateHistory.usf の DIM_ALPHA_CHANNEL)。
                     compilation.GetTreeConfiguration(program),
+                    ambiguous,
                     reported);
             }
         }
@@ -91,6 +95,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="invocation">検査する呼び出し。</param>
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
     /// <param name="analyzed">この木が表す構成の条件 (<see cref="ShaderCompilation.GetTreeConfiguration"/>)。</param>
+    /// <param name="ambiguous">あいまいな呼び出しを探す仕組み。</param>
     /// <param name="reported">報告済みの位置。</param>
     private static void AnalyzeCall(
         SyntaxTreeAnalysisContext context,
@@ -100,6 +105,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         InvocationExpressionSyntax invocation,
         bool declaresArrays,
         SymbolCondition analyzed,
+        AmbiguousCallFinder ambiguous,
         ReportedLocations reported)
     {
         if (!compilation.IsReportable(invocation))
@@ -111,6 +117,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         if (invocation.Target is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access)
         {
             AnalyzeMethodCall(context, compilation, condition, binder, invocation, access, reported);
+            AnalyzeMethodAmbiguity(
+                compilation, condition, binder, invocation, binder.GetEvaluatorFor(invocation).Evaluate(access.Target), access.Name, declaresArrays, ambiguous, reported);
             return;
         }
 
@@ -123,6 +131,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         // 大域の同じ名前の関数とは照らさない (HLSL 2021)。
         if (binder.CallsNonGlobalFunction(invocation, name))
         {
+            AnalyzeMethodAmbiguity(
+                compilation, condition, binder, invocation, ExpressionTypeBinder.EnclosingStructOf(invocation), name, declaresArrays, ambiguous, reported);
             return;
         }
 
@@ -179,7 +189,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         // バリアントの木は、それ自身を 1 つの構成として、合う宣言が 1 つでもあれば通す。
         if (!binder.Program.EnabledSymbols.IsDefaultOrEmpty)
         {
-            AnalyzeCallInVariant(compilation, binder, invocation, name, candidates, arguments, intrinsicAccepts, declaresArrays, reported);
+            AnalyzeCallInVariant(compilation, binder, invocation, name, candidates, arguments, intrinsicAccepts, declaresArrays, ambiguous, reported);
             return;
         }
 
@@ -231,7 +241,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                 ? valueAssumptions
                 : [.. typeAssumptions.SelectMany(t => valueAssumptions.Select(v => t.And(v))).Where(a => a.IsUnknown || condition.IsPossible(a))];
 
-            AnalyzeCallByAssumption(compilation, condition, binder, invocation, name, call, fitting, arguments, combined, declaresArrays, reported);
+            AnalyzeCallByAssumption(compilation, condition, binder, invocation, name, call, fitting, arguments, combined, declaresArrays, ambiguous, reported);
             return;
         }
 
@@ -240,7 +250,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         if (argumentTypes.Any(type => type is null)
             && binder.EnumerateAssumptions(invocation, arguments, condition) is { IsEmpty: false } assumptions)
         {
-            AnalyzeCallByAssumption(compilation, condition, binder, invocation, name, call, fitting, arguments, assumptions, declaresArrays, reported);
+            AnalyzeCallByAssumption(compilation, condition, binder, invocation, name, call, fitting, arguments, assumptions, declaresArrays, ambiguous, reported);
             return;
         }
 
@@ -258,6 +268,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                 accepting.Add(declaration);
             }
         }
+
+        ReportAmbiguity(compilation, condition, binder, invocation, name, call, ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes), reported);
 
         // 受け付ける宣言が、呼び出しのあるすべての構成に存在するか。個数と同じ理由で、1 つあれば通すのでは足りない。
         // 個数の合う宣言がある構成だけで比べる。個数の合わない構成は上で報告している。
@@ -289,6 +301,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="arguments">実引数。</param>
     /// <param name="assumptions">仮定 (<see cref="ExpressionTypeBinder.EnumerateAssumptions(ShaderSyntaxNode, ImmutableArray{ExpressionSyntax}, ConditionMap)"/>)。</param>
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
+    /// <param name="ambiguous">あいまいな呼び出しを探す仕組み。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>
     /// 定義ごとに複製した宣言を一つの木で扱うため、仮定ごとに有効な宣言と実引数の型だけを照合する。
@@ -305,6 +318,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ImmutableArray<ExpressionSyntax> arguments,
         ImmutableArray<SymbolCondition> assumptions,
         bool declaresArrays,
+        AmbiguousCallFinder ambiguous,
         ReportedLocations reported)
     {
         foreach (SymbolCondition assumption in assumptions)
@@ -333,6 +347,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                     accepting.Add(declaration);
                 }
             }
+
+            ReportAmbiguity(compilation, condition, binder, invocation, name, under, ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes), reported);
 
             if (PresentCondition(condition, present) is not { } presentCondition
                 || FindUncovered(compilation, binder.Program, condition, under.And(presentCondition), accepting) is not { } typeMissing
@@ -376,6 +392,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="arguments">実引数。</param>
     /// <param name="intrinsicAccepts">同じ名前の組み込み関数がその個数を受け付けるか。</param>
     /// <param name="declaresArrays">このシェーダーが長さの書かれた配列を 1 つでも宣言しているか。</param>
+    /// <param name="ambiguous">あいまいな呼び出しを探す仕組み。</param>
     /// <param name="reported">報告済みの位置。</param>
     private static void AnalyzeCallInVariant(
         ShaderCompilation compilation,
@@ -386,6 +403,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ImmutableArray<ExpressionSyntax> arguments,
         bool intrinsicAccepts,
         bool declaresArrays,
+        AmbiguousCallFinder ambiguous,
         ReportedLocations reported)
     {
         List<FunctionDeclarationSyntax> fitting =
@@ -415,15 +433,28 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
         string?[] argumentTypes = [.. arguments.Select(evaluator.Evaluate)];
         (FunctionDeclarationSyntax Declaration, Mismatch Mismatch)? first = null;
+        List<FunctionDeclarationSyntax> accepting = [];
 
         foreach (FunctionDeclarationSyntax declaration in fitting)
         {
-            if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is not { } mismatch)
+            if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is { } mismatch)
             {
-                return;
+                first ??= (declaration, mismatch);
+            }
+            else
+            {
+                accepting.Add(declaration);
+            }
+        }
+
+        if (accepting.Count > 0)
+        {
+            foreach (AmbiguousCall found in ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes).Where(f => f.Better.Count == 0).Take(1))
+            {
+                AddAmbiguity(reported, binder.Program, invocation, name, found, SymbolCondition.Always);
             }
 
-            first ??= (declaration, mismatch);
+            return;
         }
 
         if (first is { } rejected && arguments[rejected.Mismatch.Index].GetLocation() is { } location)
@@ -460,6 +491,46 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             location,
             $"{found.Kind}\u0001{found.ArgumentType}\u0001{found.ParameterType}\u0001{declaration.Span.Start}",
             describe);
+    }
+
+    /// <summary>同じ優先順位の宣言が一緒に存在し、より優先される宣言が存在しない構成があれば、あいまいな呼び出しとして報告する。</summary>
+    private static void ReportAmbiguity(
+        ShaderCompilation compilation,
+        ConditionMap condition,
+        ExpressionTypeBinder binder,
+        InvocationExpressionSyntax invocation,
+        string name,
+        SymbolCondition call,
+        IEnumerable<AmbiguousCall> found,
+        ReportedLocations reported)
+    {
+        foreach (AmbiguousCall ambiguity in found)
+        {
+            SymbolCondition both = call.And(condition.GetCondition(ambiguity.First)).And(condition.GetCondition(ambiguity.Second));
+
+            if (!both.IsUnknown && FindUncovered(compilation, binder.Program, condition, both, ambiguity.Better) is { } when)
+            {
+                AddAmbiguity(reported, binder.Program, invocation, name, ambiguity, when);
+                return;
+            }
+        }
+    }
+
+    private static void AddAmbiguity(
+        ReportedLocations reported, AnalyzedProgram program, InvocationExpressionSyntax invocation, string name, AmbiguousCall found, SymbolCondition when)
+    {
+        if (invocation.GetLocation() is { } location)
+        {
+            string suffix = found.Compilers.Suffix(HlslCompilerSets.Of(program.Tree.Hlsl()));
+            reported.AddConditional(
+                program,
+                invocation,
+                when,
+                HlslRuleDescriptors.AmbiguousCall,
+                location,
+                found.Description,
+                condition => [name, found.Description, suffix + DescribeCondition(condition)]);
+        }
     }
 
     /// <summary>呼び出しのある構成のうち、受け付ける宣言がどれも存在しない構成を求める。</summary>
@@ -737,6 +808,46 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ReportArity(context, invocation, $"{receiver}.{access.Name}", [.. overloads], actual, SymbolCondition.Always, reported);
     }
 
+    /// <summary>構造体のメソッドの呼び出しが、どの多重定義を選ぶかを決められないものかを検査する。</summary>
+    /// <remarks>派生した構造体のメソッドは、基底の同じ名前のメソッドを隠す。両方にある場合は検査しない。</remarks>
+    private static void AnalyzeMethodAmbiguity(
+        ShaderCompilation compilation,
+        ConditionMap condition,
+        ExpressionTypeBinder binder,
+        InvocationExpressionSyntax invocation,
+        string? receiver,
+        string name,
+        bool declaresArrays,
+        AmbiguousCallFinder ambiguous,
+        ReportedLocations reported)
+    {
+        if (binder.TypeSystem is not HlslTypeSystem
+            || receiver is null
+            || compilation.MayLackOverloadsOf(name, invocation)
+            || !condition.GetCondition(invocation).IsAlways
+            || !binder.TryGetStructFunctions(receiver, name, out ImmutableArray<FunctionDeclarationSyntax> overloads)
+            || overloads.Any(o => !condition.GetCondition(o).IsAlways)
+            || overloads.Select(o => o.Parent).OfType<StructDeclarationSyntax>().Distinct().Count() != 1)
+        {
+            return;
+        }
+
+        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
+        string?[] argumentTypes = [.. arguments.Select(evaluator.Evaluate)];
+        List<FunctionDeclarationSyntax> accepting =
+        [
+            .. overloads.Where(o => o.Parent is StructDeclarationSyntax
+                                    && AcceptsArgumentCount(binder, o, arguments.Length)
+                                    && FindMismatch(compilation, [.. o.ParameterList], arguments, argumentTypes, binder, declaresArrays) is null),
+        ];
+
+        if (ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes, isMethod: true).FirstOrDefault(f => f.Better.Count == 0) is { } found)
+        {
+            AddAmbiguity(reported, binder.Program, invocation, name, found, SymbolCondition.Always);
+        }
+    }
+
     /// <summary>Slang の extension で、型にメソッドを足しうるか (その型の extension か、ジェネリックの extension がある)。</summary>
     private static bool MayBeExtended(ImmutableArray<ShaderSyntaxToken> tokens, string receiver)
     {
@@ -998,7 +1109,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <para>
     /// それ以外の式は、型が数値型などと分かったときだけ「配列ではない」とする。
     /// 多次元配列の一部 (<c>a[0]</c>) のように、型が分からない式は配列かもしれない。
-    /// 報告するのは、このシェーダーが配列を宣言している場合だけにしている。
+    /// HLSL 以外では、このシェーダーが配列を宣言している場合だけ報告する。
     /// </para>
     /// </remarks>
     private static string? DescribeArrayMismatch(

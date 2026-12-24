@@ -77,6 +77,26 @@ public static class CallCompatibility
         return parameter.ModifierTokens.Any(t => IsWritebackModifier(t.Text));
     }
 
+    /// <summary>値を渡す向きを返す。</summary>
+    /// <param name="parameter">対象の仮引数。</param>
+    /// <returns><c>out</c> か <c>inout</c> (<c>in out</c> を含む)。渡すだけの仮引数なら空。</returns>
+    internal static string DirectionOf(ParameterSyntax parameter)
+        => !IsWriteback(parameter) ? string.Empty
+            : parameter.ModifierTokens.Any(t => t.Text is "in" or "inout") ? "inout"
+            : "out";
+
+    /// <summary>HLSL で、同じ型の仮引数を別のものとして区別する修飾を返す。</summary>
+    /// <param name="parameter">対象の仮引数。</param>
+    /// <param name="fxc">FXC の規則で区別するか。FXC は、<c>const</c> などの修飾子が 1 つでも違えば別の関数とみなす。DXC は、値を渡す向きだけを区別する。</param>
+    /// <returns>修飾を並べた文字列。</returns>
+    internal static string DescribeHlslModifiers(ParameterSyntax parameter, bool fxc)
+        => string.Join(' ', parameter.ModifierTokens
+            .Select(t => t.Text)
+            .Where(t => fxc && t is not ("in" or "out" or "inout"))
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .Append(DirectionOf(parameter)));
+
     /// <summary>式が書き戻せる先かどうかを判定する。</summary>
     /// <returns>書き戻せるなら <see langword="true"/>。</returns>
     /// <remarks>

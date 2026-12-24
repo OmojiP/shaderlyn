@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Semantics.Symbols;
@@ -74,6 +75,9 @@ public sealed class ExpressionTypeEvaluator
 
     /// <summary>typedef の別名から、元の型の名前への対応。</summary>
     public FrozenDictionary<string, string> TypeAliases { get; init; } = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>HLSL の多重定義を選ぶコンパイラ。どれでも戻り値の型が同じ場合だけ、呼び出しの型を決める。</summary>
+    internal ImmutableArray<HlslDialect> Dialects { get; init; } = [HlslDialect.Fxc];
 
     /// <summary>構造体の名前から、そのメソッドと多重定義した演算子 (<c>Get</c> / <c>operator+</c>) の宣言への対応 (HLSL 2021)。継承した基底のものを含む。</summary>
     internal FrozenDictionary<string, FrozenDictionary<string, ImmutableArray<FunctionDeclarationSyntax>>> StructFunctions { get; init; }
@@ -471,9 +475,9 @@ public sealed class ExpressionTypeEvaluator
     /// <summary>実引数 1 つを仮引数へ渡すときの変換。</summary>
     /// <param name="Shape">成分の形の変換。</param>
     /// <param name="Source">実引数の基底型。</param>
-    /// <param name="IsLiteral">実引数が、接尾辞のない数値だけの式か。</param>
     /// <param name="Target">仮引数の基底型。</param>
-    private readonly record struct ArgumentConversion(ShapeConversion Shape, string Source, bool IsLiteral, string Target)
+    /// <param name="Costs">HLSL の、コンパイラごとの変換の費用。ほかの言語では空。</param>
+    private readonly record struct ArgumentConversion(ShapeConversion Shape, string Source, string Target, ulong?[] Costs)
     {
         /// <summary>基底型どうしの優先順位を使用せずに比較するときの順位。小さいほど優先される。</summary>
         public int Rank => Shape == ShapeConversion.Same && Source != Target ? 1 : (int)Shape * 2;
@@ -516,12 +520,17 @@ public sealed class ExpressionTypeEvaluator
             conversions[i] = new ArgumentConversion(
                 sameShape ? ShapeConversion.Same : argument.Kind == ShaderNumericKind.Scalar ? ShapeConversion.Splat : ShapeConversion.Truncation,
                 argument.BaseName,
-                IsUntypedLiteral(arguments[i]),
-                target.BaseName);
+                target.BaseName,
+                TypeSystem is HlslTypeSystem ? DescribeCosts(argument, IsUntypedLiteral(arguments[i]), target, CallCompatibility.DirectionOf(parameter)) : []);
         }
 
         return conversions;
     }
+
+    private ulong?[] DescribeCosts(ShaderNumericShape argument, bool isLiteral, ShaderNumericShape target, string direction)
+        => [.. Dialects.Select(d =>
+            (direction == "out" ? 0 : HlslOverloadCost.Of(argument, isLiteral, target, d))
+            + (direction.Length == 0 ? 0 : HlslOverloadCost.Of(target, isLiteral: false, argument, d)))];
 
     /// <summary>接尾辞のない数値だけで書いた式か (<c>2.2</c>・<c>-1</c>・<c>1.0 / 2.2</c>)。</summary>
     /// <remarks>FXC と DXC は、こうした式の型を、渡す先に合わせて決める。</remarks>
@@ -539,6 +548,11 @@ public sealed class ExpressionTypeEvaluator
     /// <returns>残った候補がすべて同じ型を返すならその型。それ以外は <see langword="null"/>。</returns>
     private string? ResolveByConversions(List<(string ReturnType, ArgumentConversion[] Conversions)> viable)
     {
+        if (TypeSystem is HlslTypeSystem)
+        {
+            return ResolveByCosts(viable);
+        }
+
         string? resolved = null;
 
         foreach ((string returnType, ArgumentConversion[] conversions) in viable)
@@ -559,6 +573,23 @@ public sealed class ExpressionTypeEvaluator
         return resolved;
     }
 
+    /// <summary>HLSL の変換の費用で候補を選び、戻り値の型を決める。</summary>
+    private string? ResolveByCosts(List<(string ReturnType, ArgumentConversion[] Conversions)> viable)
+    {
+        HashSet<string> selected = new(StringComparer.Ordinal);
+
+        for (int d = 0; d < Dialects.Length; d++)
+        {
+            ulong?[] costs = [.. viable.Select(v => v.Conversions.Aggregate((ulong?)0, (sum, c) => sum + c.Costs[d]))];
+
+            // 費用の不明な型があっても、候補の戻り値がすべて同じ型なら決められる。
+            ulong? least = costs.Contains(null) ? null : costs.Min();
+            selected.UnionWith(viable.Where((_, i) => least is null || costs[i] == least).Select(v => v.ReturnType));
+        }
+
+        return selected.Count == 1 ? selected.First() : null;
+    }
+
     /// <summary>候補が、別の候補より必ず優先されるかを判定する。</summary>
     /// <param name="better">優先されうる候補の変換。</param>
     /// <param name="worse">比較する候補の変換。</param>
@@ -568,10 +599,9 @@ public sealed class ExpressionTypeEvaluator
     /// </returns>
     private bool IsPreferred(ArgumentConversion[] better, ArgumentConversion[] worse)
     {
-        // FXC と DXC は、切り捨てずに渡せる候補があれば、成分を切り捨てる候補を選ばない。ほかの言語では、どの引数でも劣らない場合に限る。
         if (worse.Any(c => c.Shape == ShapeConversion.Truncation)
             && !better.Any(c => c.Shape == ShapeConversion.Truncation)
-            && (TypeSystem is HlslTypeSystem || better.Zip(worse).All(pair => pair.First.Rank <= pair.Second.Rank)))
+            && better.Zip(worse).All(pair => pair.First.Rank <= pair.Second.Rank))
         {
             return true;
         }
@@ -581,13 +611,12 @@ public sealed class ExpressionTypeEvaluator
         foreach ((ArgumentConversion first, ArgumentConversion second) in better.Zip(worse))
         {
             if (first.Shape > second.Shape
-                || TypeSystem.CompareOverloadTargets(first.Source, first.IsLiteral, first.Target, second.Target) is not { } order
-                || order > 0)
+                || !string.Equals(first.Target, second.Target, StringComparison.Ordinal))
             {
                 return false;
             }
 
-            wins |= first.Shape < second.Shape || order < 0;
+            wins |= first.Shape < second.Shape;
         }
 
         return wins;

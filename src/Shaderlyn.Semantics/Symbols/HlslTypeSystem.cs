@@ -52,35 +52,6 @@ public sealed class HlslTypeSystem : ShaderTypeSystem
         => HlslConversion.CombineOperandShapes(left, right);
 
     /// <inheritdoc/>
-    /// <remarks>FXC と DXC 1.8 で、引数が 1 つと 2 つの呼び出しを測定した結果に合わせている。測定していない型の組は比較しない。</remarks>
-    internal override int? CompareOverloadTargets(string source, bool isLiteral, string first, string second)
-    {
-        if (string.Equals(first, second, StringComparison.Ordinal))
-        {
-            return 0;
-        }
-
-        return Rank(first) is { } a && Rank(second) is { } b ? a.CompareTo(b) : null;
-
-        int? Rank(string target) => (source, target) switch
-        {
-            (_, not ("half" or "float" or "min16float" or "int" or "uint")) => null,
-
-            // 接尾辞のない数値は、同じ種類の型のどれに渡しても同じ順位になる。
-            ("float", "half") when isLiteral => 1,
-            ("float", "float") or ("int" or "uint", "int" or "uint") when isLiteral => 1,
-
-            ("half" or "float" or "min16float" or "int" or "uint", _) when source == target => 0,
-            ("half" or "min16float", "float") or ("int", "uint") or ("uint", "int") => 1,
-
-            // int と uint は、half より float を優先する。
-            ("int" or "uint", "half") when !isLiteral => 3,
-            ("half" or "float" or "min16float" or "int" or "uint", _) => 2,
-            _ => null,
-        };
-    }
-
-    /// <inheritdoc/>
     public override bool IsConvertible(string? valueType, string? targetType, bool exact = false)
         => HlslConversion.IsConvertible(valueType, targetType, exact);
 

@@ -142,10 +142,12 @@ public sealed partial class ExpressionTypeBinder
             .ToFrozenDictionary(g => g.Key, g => g.First().Template.ParameterNames, StringComparer.Ordinal);
         _globalNames = CollectGlobalNames(program.Tree.Root.Declarations);
         _fileVariables = CollectFileVariables(_globalNames, program.Tree.Root.Declarations, out _ambiguousVariables);
+        _dialects = program.Tree.Hlsl().Dialects;
         _fileScope = new ExpressionTypeEvaluator(
             identifier => LookupGlobal(identifier.Name), _functionSignatures, _structFields)
         {
             TypeSystem = TypeSystem,
+            Dialects = _dialects,
             TypeAliases = program.Tree.Root.TypeAliases,
             StructFunctions = _structFunctions,
             TemplateFunctions = _templateFunctions,
@@ -555,6 +557,9 @@ public sealed partial class ExpressionTypeBinder
         return null;
     }
 
+    /// <summary>木をコンパイルするコンパイラと HLSL のバージョン。</summary>
+    private readonly ImmutableArray<HlslDialect> _dialects;
+
     /// <summary>構造体の名前から、継承する基底の型への対応。継承していなければ <see langword="null"/>。</summary>
     private FrozenDictionary<string, TypeSyntax?>? _structBases;
 
@@ -837,6 +842,7 @@ public sealed partial class ExpressionTypeBinder
                 _structFields)
             {
                 TypeSystem = TypeSystem,
+                Dialects = _dialects,
                 TypeAliases = Program.Tree.Root.TypeAliases,
                 StructFunctions = _structFunctions,
                 TemplateFunctions = _templateFunctions,
@@ -877,9 +883,11 @@ public sealed partial class ExpressionTypeBinder
     /// 同じ構造体のメソッドである。大域の同じ名前の関数 (引数の個数が違う) と照らすと、正しい呼び出しを誤りと言うことになる。
     /// </remarks>
     internal bool IsEnclosingStructFunction(InvocationExpressionSyntax invocation, string name)
-        => invocation.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
-           && OwnerOf(function) is { } owner
-           && TryGetStructFunctions(owner, name, out _);
+        => EnclosingStructOf(invocation) is { } owner && TryGetStructFunctions(owner, name, out _);
+
+    /// <summary>呼び出しを囲むメソッドの構造体の名前。メソッドの中でなければ <see langword="null"/>。</summary>
+    internal static string? EnclosingStructOf(InvocationExpressionSyntax invocation)
+        => invocation.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function ? OwnerOf(function) : null;
 
     /// <summary>名前だけの呼び出しが、同じ名前の大域の関数ではないものを呼んでいるかを判定する。</summary>
     /// <param name="invocation">呼び出し。</param>
@@ -1517,6 +1525,7 @@ public sealed partial class ExpressionTypeBinder
             overrides.Count == 0 ? null : overrides.ToFrozenDictionary(StringComparer.Ordinal))
         {
             TypeSystem = TypeSystem,
+            Dialects = _dialects,
             TypeAliases = Program.Tree.Root.TypeAliases,
             StructFunctions = _structFunctions,
             TemplateFunctions = _templateFunctions,

@@ -339,6 +339,15 @@ internal static class HlslRuleDescriptors
         description: "ワークグラフのノードシェーダーには、起動の種類 (broadcasting・coalescing・thread) ごとに、必要な属性と、使用できる入力の決まりがあります。",
         helpLinkUri: DocumentationLinks.For("HL0377"));
 
+    public static DiagnosticDescriptor AmbiguousCall { get; } = new(
+        id: "HL0378",
+        title: "呼び出す多重定義を 1 つに決められません",
+        messageFormat: "'{0}' の呼び出しがあいまいです。{1} の優先順位が同じです{2}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "実引数の型からの変換の優先順位が同じ多重定義が複数あると、コンパイラはどれを呼び出すかを決められません。実引数を、呼び出す多重定義の型へ変換してください。",
+        helpLinkUri: DocumentationLinks.For("HL0378"));
+
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
     /// 「定義があるか」ではなく「その構成に定義があるか」を見る。

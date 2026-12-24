@@ -6,8 +6,11 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Glsl;
 using Shaderlyn.Glsl.Syntax;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
@@ -185,7 +188,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                             && program.Tree.Language is not GlslLanguageOptions
                             && compilation.IsReportable(initializer))
                         {
-                            foreach (Declared declared in Describe(initializer, condition, glsl: false, sharesFunctionNames: false))
+                            foreach (Declared declared in Describe(initializer, condition, glsl: false, sharesFunctionNames: false, language: null))
                             {
                                 Add(declared with { IsLoopVariable = true }, KeyOf(open.GetLocation()));
                             }
@@ -210,6 +213,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
             void Collect(DeclarationSyntax declaration, (string File, int Start) scope)
             {
                 bool glsl = program.Tree.Language is GlslLanguageOptions;
+                HlslLanguageOptions? language = compilation.TypeSystem is HlslTypeSystem ? program.Tree.Hlsl() : null;
                 bool sharesFunctionNames = program.Tree.Language is GlslLanguageOptions { Version: { } version } && version != 110;
 
                 // GLSL では、大きさを書かない配列 (float u[][7];) を、後から大きさを書いて再宣言できる (GLSL 4.60 の 4.1.9 節)。
@@ -219,7 +223,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                         .Select(v => v.Name)]
                     : [];
 
-                foreach (Declared declared in Describe(declaration, condition, glsl, sharesFunctionNames))
+                foreach (Declared declared in Describe(declaration, condition, glsl, sharesFunctionNames, language))
                 {
                     // Slang の関数は、ジェネリックの制約 (__generic<T : IFloat> と <T : IInteger>) やコンパイル先 (__specialized_for_target) だけで
                     // 多重定義できる。今は仮引数の型しか比べられないので、関数の重複は報告しない。
@@ -292,12 +296,14 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// <param name="condition">出現条件の索引。</param>
     /// <param name="glsl">GLSL の宣言か。</param>
     /// <param name="sharesFunctionNames">変数と関数が同じ名前の空間にあるか。</param>
+    /// <param name="language">HLSL の設定。ほかの言語なら <see langword="null"/>。</param>
     /// <returns>分解した宣言。対象外なら空。</returns>
     private static IEnumerable<Declared> Describe(
         DeclarationSyntax declaration,
         ConditionMap condition,
         bool glsl,
-        bool sharesFunctionNames)
+        bool sharesFunctionNames,
+        HlslLanguageOptions? language)
     {
         switch (declaration)
         {
@@ -308,7 +314,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                     function.Name,
                     function.NameToken.GetLocation(),
                     condition.GetCondition(function),
-                    DescribeShape(function),
+                    DescribeShape(function, language),
                     IsGlsl: glsl,
                     IsFunction: true,
                     SharesFunctionNames: sharesFunctionNames);
@@ -320,7 +326,7 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                     function.Name,
                     function.NameToken.GetLocation(),
                     condition.GetCondition(function),
-                    PrototypePrefix + DescribeShape(function),
+                    PrototypePrefix + DescribeShape(function, language),
                     IsGlsl: glsl,
                     IsFunction: true,
                     SharesFunctionNames: sharesFunctionNames);
@@ -449,11 +455,13 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
     /// 型引数 (<c>TLaneVector2D&lt;half, 3, …&gt;</c> と <c>&lt;half, 1, …&gt;</c>)、配列の長さ (<c>int2x3 e[1]</c> と <c>e[2]</c>)、
     /// <c>groupshared</c> の仮引数 (HLSL 202x) が違えば別の多重定義である。別の構造体のメソッドの定義 (<c>c_f2::get</c> と <c>c_f3::get</c>) もぶつからない。
     /// 長さを式で書いた配列は、書いた式の綴りで比べる。
+    /// HLSL では、<c>f(float)</c> と <c>f(inout float)</c> も別の多重定義である。
     /// </remarks>
-    private static string DescribeShape(FunctionDeclarationSyntax function)
+    private static string DescribeShape(FunctionDeclarationSyntax function, HlslLanguageOptions? language)
         => string.Concat(function.QualifierTokens.Select(t => t.Text))
            + string.Join(",", function.ParameterList.Select(p =>
                (p.ModifierTokens.Any(m => m.Text == "groupshared") ? "groupshared " : string.Empty)
+               + (language is null ? string.Empty : CallCompatibility.DescribeHlslModifiers(p, fxc: HlslCompilerSets.Of(language) == HlslCompilerSet.Fxc) + " ")
                + p.Type.OverloadShape
                + string.Concat(p.ArrayRankTokens.Select(t => t.Text))
                + string.Concat(p.Type.ArrayRanks.Select(t => t.Text))))
