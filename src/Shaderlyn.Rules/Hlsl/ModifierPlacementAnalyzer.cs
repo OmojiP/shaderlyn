@@ -93,7 +93,7 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                     $"{NameOf(declaration.Place)}に ': {semantic.Token.Text}' を付けることはできません。{semantic.Compilers.Suffix(compilers)}"));
             }
 
-            foreach ((ShaderSyntaxToken token, string message) in Check(compilation, declaration.Place, declaration.Modifiers, declaration.TypeName, compilers))
+            foreach ((ShaderSyntaxToken token, string message) in Check(compilation, declaration.Place, declaration.Modifiers, declaration.TypeName, compilers).Concat(CheckUnsigned(node, declaration.Modifiers, compilers)))
             {
                 if (token.GetLocation() is { } location && !reported.Contains(location))
                 {
@@ -237,6 +237,26 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                     modifier == "globallycoherent" && place is Place.Global or Place.ConstantBuffer ? HlslCompilerSet.Both : HlslCompilerSet.Dxc),
             _ => null,
         };
+    }
+
+    /// <summary><c>unsigned uint</c> のように、符号なしの型に付けた <c>unsigned</c> を返す。FXC だけが誤りにする。</summary>
+    private static IEnumerable<(ShaderSyntaxToken Token, string Message)> CheckUnsigned(ShaderSyntaxNode node, ImmutableArray<ShaderSyntaxToken> modifiers, HlslCompilerSet compilers)
+    {
+        TypeSyntax? type = node switch
+        {
+            VariableDeclarationSyntax variable => variable.Type,
+            ParameterSyntax parameter => parameter.Type,
+            FunctionDeclarationSyntax function => function.ReturnType,
+            _ => null,
+        };
+
+        if (compilers.HasFlag(HlslCompilerSet.Fxc)
+            && modifiers.FirstOrDefault(m => m.Text == "unsigned") is { } modifier
+            && type?.NameToken.Text is { } written
+            && (written.StartsWith("uint", StringComparison.Ordinal) || written.StartsWith("dword", StringComparison.Ordinal)))
+        {
+            yield return (modifier, $"'unsigned' は符号なしの型 {written} には使用できません。{HlslCompilerSet.Fxc.Suffix(compilers)}");
+        }
     }
 
     private static string NameOf(Place place) => place switch

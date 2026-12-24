@@ -377,6 +377,9 @@ public sealed class VariableDeclaratorSyntax(
     /// <summary>宣言子の末尾の <c>{ … }</c> の <c>{</c> (<c>float v{1};</c>・<c>S s = (S){1};</c>)。状態の指定 (<c>SamplerState s { Filter = …; };</c>) では <see langword="null"/>。中身は構文木に残らない。</summary>
     internal ShaderSyntaxToken? BraceInitializerToken { get; init; }
 
+    /// <summary>ビットフィールド (<c>uint a : 4;</c>) か。</summary>
+    internal bool IsBitfield { get; init; }
+
     /// <summary>セマンティクスやレジスタ指定。</summary>
     public ImmutableArray<SemanticSyntax> Semantics { get; } = semantics;
 

@@ -113,6 +113,11 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
+        if (HlslMemberCall.Find(compilation, binder.Program, invocation) is { } member)
+        {
+            AnalyzeMemberCall(context, compilation, binder, invocation, member, declaresArrays, reported);
+        }
+
         // 構造体のメソッド (s.Get()、HLSL 2021)。
         if (invocation.Target is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access)
         {
@@ -655,7 +660,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                 call => [name, found.Index + 1, found.ParameterType, DescribeCondition(call) + found.Suffix]),
             _ => (
                 HlslRuleDescriptors.ArgumentNotConvertible,
-                call => [name, found.Index + 1, found.ArgumentType, found.ParameterType, DescribeCondition(call)]),
+                call => [name, found.Index + 1, found.ArgumentType, found.ParameterType, DescribeCondition(call) + found.Suffix]),
         };
 
     /// <summary>template の関数と同じ名前の関数の呼び出しを検査する (CF0402 / HL0345)。</summary>
@@ -807,6 +812,77 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         ReportArity(context, invocation, $"{receiver}.{access.Name}", [.. overloads], actual, SymbolCondition.Always, reported);
     }
+
+    /// <summary>HLSL のメソッドと名前空間の関数の呼び出しで、実引数の数と型を検査する。</summary>
+    private static void AnalyzeMemberCall(
+        SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
+        ExpressionTypeBinder binder,
+        InvocationExpressionSyntax invocation,
+        HlslMemberCall member,
+        bool declaresArrays,
+        ReportedLocations reported)
+    {
+        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        FunctionDeclarationSyntax[] fitting = [.. member.Declarations.Where(d => AcceptsArgumentCount(binder, d, arguments.Length))];
+
+        if (fitting.Length == 0)
+        {
+            // 値を通した呼び出しは AnalyzeMethodCall が報告する。
+            if (!member.IsInstance)
+            {
+                ReportArity(context, invocation, member.Name, [.. member.Declarations], arguments.Length, SymbolCondition.Always, reported);
+            }
+
+            return;
+        }
+
+        ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
+        string?[] argumentTypes = [.. arguments.Select(evaluator.Evaluate)];
+        (FunctionDeclarationSyntax Declaration, Mismatch Mismatch)? first = null;
+
+        foreach (FunctionDeclarationSyntax declaration in fitting)
+        {
+            if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is not { } mismatch)
+            {
+                return;
+            }
+
+            first ??= (declaration, mismatch);
+        }
+
+        if (first is not { } found || arguments[found.Mismatch.Index] is not { } argument || argument.GetLocation() is not { } location)
+        {
+            return;
+        }
+
+        Mismatch problem = found.Mismatch;
+
+        if (problem.Kind == MismatchKind.NotAssignable && !IsRejectedByDxc(compilation, binder.Program, argument))
+        {
+            HlslCompilerSet compilers = HlslCompilerSets.Of(binder.Program.Tree.Hlsl());
+
+            if (!compilers.HasFlag(HlslCompilerSet.Fxc))
+            {
+                return;
+            }
+
+            problem = problem with { Suffix = HlslCompilerSet.Fxc.Suffix(compilers) };
+        }
+
+        AddMismatch(reported, binder.Program, argument, SymbolCondition.Always, location, member.Name, found.Declaration, problem);
+    }
+
+    /// <summary>メソッドの <c>out</c> の仮引数に渡した変数でない値を、DXC が誤りにするか。</summary>
+    /// <remarks>
+    /// DXC は意味解析では検査せず、エントリポイントから到達する関数のコード生成に失敗する。
+    /// 演算の結果と同じ型への型変換は、一時的な変数として受け付ける。
+    /// </remarks>
+    private static bool IsRejectedByDxc(ShaderCompilation compilation, AnalyzedProgram program, ExpressionSyntax argument)
+        => Unwrap(argument) is LiteralExpressionSyntax or PrefixUnaryExpressionSyntax or InvocationExpressionSyntax
+           && compilation.GetReachableFunctions(program) is { } reachable
+           && argument.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+           && reachable.Contains(function);
 
     /// <summary>構造体のメソッドの呼び出しが、どの多重定義を選ぶかを決められないものかを検査する。</summary>
     /// <remarks>派生した構造体のメソッドは、基底の同じ名前のメソッドを隠す。両方にある場合は検査しない。</remarks>
@@ -1031,7 +1107,25 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                  || (!writeback && binder.TypeSystem.ConvertsLiteralArgument(arguments[i], parameter.Type.Name)))
                 && !IsGlslStructMismatch(binder, argumentTypes[i], parameter.Type.Name))
             {
+                if (writeback && hlsl is not null && HlslCompilerSets.Of(hlsl) is var set && set.HasFlag(HlslCompilerSet.Fxc) && LosesWrittenComponents(argumentTypes[i], parameter.Type.Name))
+                {
+                    return new Mismatch(MismatchKind.NotConvertible, i, argumentTypes[i]!, parameter.Type.Name, HlslCompilerSet.Fxc.Suffix(set));
+                }
+
                 continue;
+            }
+
+            if (writeback && hlsl is not null && StoresIntoFirstComponent(argumentTypes[i], parameter.Type.Name))
+            {
+                HlslCompilerSet compilers = HlslCompilerSets.Of(hlsl);
+                HlslCompilerSet rejecting = HlslCompilerSet.Fxc | (FailsToWriteBackInDxc(compilation, binder, parameter, arguments[i], argumentTypes[i]) ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
+
+                if ((rejecting & compilers) == HlslCompilerSet.None)
+                {
+                    continue;
+                }
+
+                return new Mismatch(MismatchKind.NotConvertible, i, argumentTypes[i]!, parameter.Type.Name, rejecting.Suffix(compilers));
             }
 
             return new Mismatch(
@@ -1039,6 +1133,54 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         }
 
         return null;
+
+        // FXC は、2 つ以上の成分を書き込む仮引数に、スカラーの変数を受け付けない。
+        bool LosesWrittenComponents(string? argument, string target)
+            => binder.TypeSystem.TryDescribeNumeric(argument, out ShaderNumericShape from) && binder.TypeSystem.TryDescribeNumeric(target, out ShaderNumericShape to)
+               && from.Rows * from.Columns == 1 && to.Rows * to.Columns > 1;
+
+        // DXC の意味解析は、スカラーを書き込む仮引数に、成分の型が異なるベクトルの変数を受け付ける。
+        bool StoresIntoFirstComponent(string? argument, string target)
+            => binder.TypeSystem.TryDescribeNumeric(argument, out ShaderNumericShape from) && binder.TypeSystem.TryDescribeNumeric(target, out ShaderNumericShape to)
+               && from.Kind == ShaderNumericKind.Vector && to.Rows * to.Columns == 1 && from.BaseName != to.BaseName;
+    }
+
+    /// <summary>スカラーを書き込む仮引数に渡したベクトルの変数へ、DXC が値を書き戻せずに失敗するか。</summary>
+    /// <remarks>
+    /// 失敗するのは、到達する関数の中で、浮動小数・整数・bool の区分が異なる場合である。
+    /// <c>out</c> では、変数の値を使用しなければ書き戻しも取り除かれ、コンパイルに成功する。
+    /// </remarks>
+    private static bool FailsToWriteBackInDxc(
+        ShaderCompilation compilation, ExpressionTypeBinder binder, ParameterSyntax parameter, ExpressionSyntax argument, string? argumentType)
+    {
+        if (!binder.TypeSystem.TryDescribeNumeric(argumentType, out ShaderNumericShape from)
+            || !binder.TypeSystem.TryDescribeNumeric(parameter.Type.Name, out ShaderNumericShape to)
+            || to.Kind != ShaderNumericKind.Scalar
+            || Category(from.BaseName) is not { } source || Category(to.BaseName) is not { } target || source == target
+            || Unwrap(argument) is not IdentifierExpressionSyntax variable
+            || argument.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { Body: { } body } function
+            || compilation.GetReachableFunctions(binder.Program)?.Contains(function) != true)
+        {
+            return false;
+        }
+
+        bool isLocal = function.ParameterList.Any(p => p.Name == variable.Name)
+                       || body.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Any(v => v.Name == variable.Name);
+
+        return isLocal && (DescribeModifier(parameter) == "inout" || body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(IsRead));
+
+        bool IsRead(IdentifierExpressionSyntax reference)
+            => reference.Name == variable.Name && reference != variable
+               && reference.Parent is not (InvocationExpressionSyntax or AssignmentExpressionSyntax or ParenthesizedExpressionSyntax)
+               && !reference.Ancestors().OfType<AssignmentExpressionSyntax>().Any(a => a.Left.DescendantNodesAndSelf().Contains(reference));
+
+        static char? Category(string name) => name switch
+        {
+            "float" or "half" or "double" => 'f',
+            "int" or "uint" => 'i',
+            "bool" => 'b',
+            _ => null,
+        };
     }
 
     /// <summary>HLSL で、中身の並びが同じ別の配列か構造体を、配列の仮引数へ渡せる可能性があるか。</summary>

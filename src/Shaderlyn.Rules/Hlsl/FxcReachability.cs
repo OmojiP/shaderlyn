@@ -1,3 +1,4 @@
+using Shaderlyn.Semantics.Programs;
 using System.Collections.Frozen;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Hlsl.Parsing;
@@ -60,9 +61,40 @@ internal sealed class FxcReachability(ShaderCompilation compilation)
                 reachable = found.ToFrozenSet();
             }
 
+            reachable = reachable is null ? null : IncludeMembers(program, reachable);
             _reachable[program] = reachable;
         }
 
         return reachable is null || reachable.Contains(function);
+    }
+
+    /// <summary>到達する関数から呼び出すメソッドと名前空間の関数を、到達する関数に加える。</summary>
+    private FrozenSet<FunctionDeclarationSyntax> IncludeMembers(AnalyzedProgram program, FrozenSet<FunctionDeclarationSyntax> reachable)
+    {
+        HashSet<FunctionDeclarationSyntax> found = [.. reachable];
+        Queue<FunctionDeclarationSyntax> pending = new(reachable);
+
+        while (pending.TryDequeue(out FunctionDeclarationSyntax? function))
+        {
+            foreach (InvocationExpressionSyntax call in function.Body?.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>() ?? [])
+            {
+                if (HlslMemberCall.Find(compilation, program, call) is not { } member)
+                {
+                    continue;
+                }
+
+                foreach (FunctionDeclarationSyntax callee in member.Declarations
+                             .Where(d => CallCompatibility.AcceptsArgumentCount(d.ParameterList, call.ArgumentExpressions.Count()))
+                             .SelectMany(d => compilation.EnumerateCallees(d, program, int.MaxValue).Select(c => c.Function).Prepend(d)))
+                {
+                    if (found.Add(callee))
+                    {
+                        pending.Enqueue(callee);
+                    }
+                }
+            }
+        }
+
+        return found.Count == reachable.Count ? reachable : found.ToFrozenSet();
     }
 }

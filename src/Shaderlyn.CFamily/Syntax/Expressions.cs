@@ -29,6 +29,9 @@ public sealed class IdentifierExpressionSyntax(ShaderSyntaxToken identifier) : E
     /// <summary>識別子の文字列。</summary>
     public string Name => Identifier.Text;
 
+    /// <summary>先頭に <c>::</c> を付けて、大域の名前を指定しているか (<c>::f(x)</c>)。</summary>
+    internal bool IsGloballyQualified { get; init; }
+
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()
     {

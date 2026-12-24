@@ -59,6 +59,21 @@ internal sealed class WriteTargetAnalyzer : SemanticRuleAnalyzer
 
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax method } call:
                     ExpressionSyntax[] passed = [.. call.ArgumentExpressions];
+
+                    // メソッドと名前空間の関数では、FXC だけが書き込めない変数を誤りにする。
+                    if (HlslMemberCall.Find(compilation, program, call) is { } member)
+                    {
+                        for (int i = 0; i < passed.Length; i++)
+                        {
+                            if (member.Declarations.All(d => d.ParameterList.ElementAtOrDefault(i) is { } parameter && CallCompatibility.IsWriteback(parameter)))
+                            {
+                                Check(passed[i], null, argument: true, HlslCompilerSet.Fxc);
+                            }
+                        }
+
+                        break;
+                    }
+
                     MethodOverload[] overloads = FindMethodOverloads(compilation, program, method, passed.Length);
 
                     for (int i = 0; i < passed.Length; i++)
@@ -85,20 +100,20 @@ internal sealed class WriteTargetAnalyzer : SemanticRuleAnalyzer
                     break;
             }
 
-            void Check(ExpressionSyntax expression, ExpressionSyntax? operand, bool argument = false)
+            void Check(ExpressionSyntax expression, ExpressionSyntax? operand, bool argument = false, HlslCompilerSet checking = HlslCompilerSet.Both)
             {
                 HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
                 if (target.Describe(expression, operand) is not { } problem
                     || (argument && problem.IsValue)
-                    || (problem.Rejecting & compilers) == HlslCompilerSet.None
+                    || (problem.Rejecting & checking & compilers) == HlslCompilerSet.None
                     || expression.GetLocation() is not { } location
                     || reported.Contains(location))
                 {
                     return;
                 }
 
-                string message = problem.Message + problem.Rejecting.Suffix(compilers);
+                string message = problem.Message + (problem.Rejecting & checking).Suffix(compilers);
 
                 if (conditions.GetCopyCondition(expression) is not null)
                 {

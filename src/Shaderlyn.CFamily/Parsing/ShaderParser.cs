@@ -1043,6 +1043,7 @@ internal abstract class ShaderParser
     protected VariableDeclaratorSyntax ParseDeclaratorRest(ShaderSyntaxToken name)
     {
         ImmutableArray<ShaderSyntaxToken> arrayRanks = ParseArrayRanks();
+        bool isBitfield = Current.Kind == ShaderSyntaxKind.ColonToken && Peek(1).Kind == ShaderSyntaxKind.NumericLiteralToken;
         ImmutableArray<SemanticSyntax> semantics = ParseSemantics();
 
         // effect の構文の注釈 (Texture2D t < string Name = "t"; int Size = 3; > ;)。中は宣言の並びで、> で始まる所で閉じる。
@@ -1099,7 +1100,7 @@ internal abstract class ShaderParser
             SkipBalancedBraces();
         }
 
-        return new VariableDeclaratorSyntax(name, arrayRanks, semantics, equals, initializer) { BraceInitializerToken = brace };
+        return new VariableDeclaratorSyntax(name, arrayRanks, semantics, equals, initializer) { BraceInitializerToken = brace, IsBitfield = isBitfield };
     }
 
     /// <summary>初期化子を解析する。</summary>
@@ -3280,11 +3281,9 @@ internal abstract class ShaderParser
                 return new IdentifierExpressionSyntax(Advance());
 
             // 大域の名前 (::AddLobeWithMIS(...))。構造体のメソッドから、同じ名前の大域の関数を呼ぶのに使う (HLSL 2021)。
-            // メソッドは大域の関数の候補に入らないので、名前の参照として読めば大域の関数を引く。
-            // 先頭の :: は木に残さない (名前の引き方に関わらない)。
             case ShaderSyntaxKind.ColonColonToken when Peek(1).Kind == ShaderSyntaxKind.IdentifierToken:
                 Advance();
-                return new IdentifierExpressionSyntax(Advance());
+                return new IdentifierExpressionSyntax(Advance()) { IsGloballyQualified = true };
 
             case ShaderSyntaxKind.OpenParenToken:
             {

@@ -16,7 +16,7 @@ namespace Shaderlyn.Rules;
 /// <summary>組み込み関数に、変換を許さない仮引数が受け付けない型の値を渡している呼び出しを報告する (HL0361)。</summary>
 /// <remarks>
 /// DXC の組み込み関数の表 (<see cref="HlslIntrinsicSignatures"/>) のうち、成分の型の分類が <c>_only</c> の仮引数 (DXC の NOCAST) と、
-/// スカラーだけを受け付ける <c>ref</c> の仮引数だけを検査する。ほかの仮引数は暗黙の変換で受け付けられるため見ない。
+/// スカラーだけを受け付ける <c>ref</c> の仮引数の型を検査する。ほかの仮引数は暗黙の変換で受け付けられるため、文字列だけを検査する。
 /// 引数の数が同じすべての多重定義が、同じ引数で受け付けない場合に報告する。
 /// FXC の規則は実測に基づく。FXC は Interlocked の対象の型の誤り (X3681) を、エントリポイントから到達する関数の中でだけ報告する。
 /// </remarks>
@@ -89,7 +89,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
             ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
 
-            if (Find(compilation, evaluator, language, name, candidates, arguments) is not { } found
+            if (Find(compilation, program, evaluator, language, name, candidates, arguments) is not { } found
                 || arguments[found.Index].GetLocation() is not { } location
                 || reported.Contains(location))
             {
@@ -109,7 +109,9 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            string message = found.Shape && name == "AddUint64"
+            string message = found is { Shape: false, Allowed.IsEmpty: true }
+                ? $"組み込み関数 '{name}' の第 {found.Index + 1} 引数に{found.Type}を渡すことはできません。"
+                : found.Shape && name == "AddUint64"
                 ? $"組み込み関数 'AddUint64' の第 {found.Index + 1} 引数に {found.Type} を渡すことはできません。uint2 か uint4 の値を渡してください。"
                 : found.Shape
                 ? $"組み込み関数 '{name}' の第 {found.Index + 1} 引数に {found.Type} を渡すことはできません。スカラーの変数を渡してください。"
@@ -142,6 +144,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>すべての候補が受け付けない引数を、先頭から探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">呼び出しが属する木。</param>
     /// <param name="evaluator">式の型の評価器。</param>
     /// <param name="language">木の言語の設定。</param>
     /// <param name="name">関数の名前。</param>
@@ -150,6 +153,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
     /// <returns>見つかった引数。存在しない場合は <see langword="null"/>。</returns>
     private static Mismatch? Find(
         ShaderCompilation compilation,
+        AnalyzedProgram program,
         ExpressionTypeEvaluator evaluator,
         HlslLanguageOptions language,
         string name,
@@ -158,6 +162,16 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
     {
         for (int i = 0; i < arguments.Length; i++)
         {
+            if (arguments[i] is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken })
+            {
+                return new Mismatch(i, "文字列", Shape: false, ComponentKind: null, Allowed: []);
+            }
+
+            if (IsBitfield(arguments[i]) && candidates.All(c => c.Parameters[i].Usage == IntrinsicParameterUsage.Ref))
+            {
+                return new Mismatch(i, "ビットフィールド", Shape: false, ComponentKind: null, Allowed: []);
+            }
+
             if (IsLiteralOnly(arguments[i])
                 || evaluator.Evaluate(arguments[i]) is not { } type
                 || !compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape))
@@ -205,6 +219,12 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
         }
 
         return null;
+
+        bool IsBitfield(ExpressionSyntax argument)
+            => argument is MemberAccessExpressionSyntax member
+               && evaluator.Evaluate(member.Target) is { } owner
+               && program.Structs.Where(s => s.Name == owner).ToArray() is [{ } structure]
+               && structure.Fields.SelectMany(f => f.Variables).Any(v => v.Name == member.Name && v.IsBitfield);
     }
 
     /// <summary>受け付ける型を並べた文を作る。</summary>
@@ -223,6 +243,11 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
     /// </returns>
     private static bool? RejectedByFxc(string name, Mismatch found)
     {
+        if (found.Type == "文字列")
+        {
+            return false;
+        }
+
         // FXC の half は float と同じに扱われるため、DXC と結果が異なりうる。
         if (found.ComponentKind == "half")
         {

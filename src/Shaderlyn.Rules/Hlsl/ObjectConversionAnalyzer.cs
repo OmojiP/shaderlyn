@@ -126,22 +126,22 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
                     break;
 
-                case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call:
-                    CheckArguments(call, name);
+                case InvocationExpressionSyntax call when HlslMemberCall.Find(compilation, program, call) is { } member:
+                    CheckArguments(call, member.Declarations);
+                    break;
+
+                case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call
+                    when !compilation.MayLackOverloadsOf(name, call) && !_binder.CallsNonGlobalFunction(call, name) && !compilation.TypeSystem.IsKnownFunction(name, program.Tree):
+                    CheckArguments(call, compilation.GetFunctionDeclarations(name, program));
                     break;
             }
         }
 
         /// <summary>どの多重定義の仮引数にも変換できない実引数を報告する。</summary>
-        private void CheckArguments(InvocationExpressionSyntax call, string name)
+        private void CheckArguments(InvocationExpressionSyntax call, ImmutableArray<FunctionDeclarationSyntax> declarations)
         {
-            if (compilation.MayLackOverloadsOf(name, call) || _binder.CallsNonGlobalFunction(call, name) || compilation.TypeSystem.IsKnownFunction(name, program.Tree))
-            {
-                return;
-            }
-
             ImmutableArray<ExpressionSyntax> arguments = [.. call.ArgumentExpressions];
-            FunctionDeclarationSyntax[] functions = [.. compilation.GetFunctionDeclarations(name, program).Where(f => f.ParameterList.Count() >= arguments.Length)];
+            FunctionDeclarationSyntax[] functions = [.. declarations.Where(f => f.ParameterList.Count() >= arguments.Length)];
 
             if (arguments.IsEmpty || functions.Length == 0 || functions.Any(f => f.Parent is TemplateDeclarationSyntax))
             {

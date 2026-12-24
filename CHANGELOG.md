@@ -88,7 +88,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   `export` の関数で受け渡すリソース (DXC) と、`SV_Coverage` と `SV_InnerCoverage` の両方の使用も報告する
 - HL0355 / HL0356: `EvaluateAttributeCentroid`・`EvaluateAttributeAtSample`・`EvaluateAttributeSnapped` に渡した補間する入力でない値と、ピクセルシェーダー以外での使用
 - HL0358: 局所変数と typedef に付けたセマンティクスと、局所変数に付けた `register` (FXC)
-- HL0361: `AddUint64` に渡した、成分が 1 つか 3 つの値 (DXC)
+- HL0361: `AddUint64` に渡した、成分が 1 つか 3 つの値 (DXC)、組み込み関数に渡した文字列、Interlocked の関数に渡したビットフィールド (DXC)
+- CF0401 / CF0402 / CF0403 / HL0365: 構造体のメソッド (`s.f(x)`・`S::f(x)`) と名前空間の関数 (`n::f(x)`) に渡した引数も検査する (HLSL)
+- CF0401: `out` / `inout` のベクトルか行列の仮引数に渡した、スカラーの変数 (FXC)
+- CF0501: FXC だけでコンパイルする場合に、呼び出されるメソッドと名前空間の関数の、値を返さない経路も報告する
+- HL0358: 符号なしの型に付けた `unsigned` (`unsigned uint`。FXC)
 - CF0401 / CF0403: `out` / `inout` のスカラーの仮引数に渡したベクトルと行列、符号を反転した値、`x++` の結果、`true`・`false` (HLSL)
 - HL0365 などの式の型を使用する検査: `InputPatch`・`OutputPatch` の要素の型も求める
 - HL0369: メッシュシェーダーと増幅シェーダーの誤り (`SetMeshOutputCounts`・`DispatchMesh` の不足・重複・条件の中の呼び出し、出力の配列の大きさとインデックスの型、

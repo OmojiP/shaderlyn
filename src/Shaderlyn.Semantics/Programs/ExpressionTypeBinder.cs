@@ -883,7 +883,8 @@ public sealed partial class ExpressionTypeBinder
     /// 同じ構造体のメソッドである。大域の同じ名前の関数 (引数の個数が違う) と照らすと、正しい呼び出しを誤りと言うことになる。
     /// </remarks>
     internal bool IsEnclosingStructFunction(InvocationExpressionSyntax invocation, string name)
-        => EnclosingStructOf(invocation) is { } owner && TryGetStructFunctions(owner, name, out _);
+        => invocation.Target is not IdentifierExpressionSyntax { IsGloballyQualified: true }
+           && EnclosingStructOf(invocation) is { } owner && TryGetStructFunctions(owner, name, out _);
 
     /// <summary>呼び出しを囲むメソッドの構造体の名前。メソッドの中でなければ <see langword="null"/>。</summary>
     internal static string? EnclosingStructOf(InvocationExpressionSyntax invocation)

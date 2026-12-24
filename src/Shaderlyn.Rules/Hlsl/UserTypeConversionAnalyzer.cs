@@ -110,7 +110,17 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
                     break;
 
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access, HasTypeArguments: false } method:
+                    if (binder.TypeSystem is HlslTypeSystem && HlslCompilerSets.Of(program.Tree.Hlsl()) == HlslCompilerSet.Fxc)
+                    {
+                        CheckMemberCall(method);
+                        break;
+                    }
+
                     CheckMethodArguments(context, compilation, binder, program, method, access, reported);
+                    break;
+
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax } qualified:
+                    CheckMemberCall(qualified);
                     break;
 
                 case BinaryExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.CommaToken } binary:
@@ -127,6 +137,14 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
                 default:
                     break;
+            }
+
+            void CheckMemberCall(InvocationExpressionSyntax call)
+            {
+                if (HlslMemberCall.Find(compilation, program, call) is { } member)
+                {
+                    CheckDeclaredArguments(context, compilation, binder, call, member.Name, member.Declarations, reported);
+                }
             }
         }
 
@@ -379,8 +397,19 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        ImmutableArray<FunctionDeclarationSyntax> declarations = compilation.GetFunctionDeclarations(name, binder.Program);
+        CheckDeclaredArguments(context, compilation, binder, invocation, name, compilation.GetFunctionDeclarations(name, binder.Program), reported);
+    }
 
+    /// <summary>候補の宣言が分かっている呼び出しの実引数を検査する。</summary>
+    private static void CheckDeclaredArguments(
+        SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
+        ExpressionTypeBinder binder,
+        InvocationExpressionSyntax invocation,
+        string name,
+        ImmutableArray<FunctionDeclarationSyntax> declarations,
+        Reporter reported)
+    {
         if (declarations.IsEmpty)
         {
             return;
