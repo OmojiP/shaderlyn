@@ -76,6 +76,9 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0361: `AddUint64` に渡した、成分が 1 つか 3 つの値 (DXC)
 - CF0401 / CF0403: `out` / `inout` のスカラーの仮引数に渡したベクトルと行列、符号を反転した値、`x++` の結果、`true`・`false` (HLSL)
 - HL0365 などの式の型を使用する検査: `InputPatch`・`OutputPatch` の要素の型も求める
+- HL0369: メッシュシェーダーと増幅シェーダーの誤り (`SetMeshOutputCounts`・`DispatchMesh` の不足・重複・条件の中の呼び出し、出力の配列の大きさとインデックスの型、
+  出力の読み取り、ペイロードと出力の大きさの上限など)、`groupshared` の配列の大きさの合計、ハルシェーダーとパッチ定数関数の `InputPatch`・`OutputPatch` の誤りも報告する
+- HL0210: メッシュシェーダーの頂点の出力と、プリミティブの出力の中での重複も、エラーとして報告する
 - HL0369: ジオメトリシェーダーの、種類の一致しない入力 (`line` と `lineadj` など)、`point` などを付けていない頂点の入力、出力する頂点の成分の合計が 1024 を超える `[maxvertexcount]`、
   出力ストリームの不足と `PointStream` 以外の複数のストリーム (DXC) も報告する。値を返さない関数に付けたセマンティクス (`void main() : SV_Target`) も報告する
 - HL0356: ピクセルシェーダー以外での、`RasterizerOrderedTexture2D` などへの書き込みも報告する

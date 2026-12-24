@@ -54,7 +54,7 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
 
             foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
             {
-                if (stage is HlslShaderStage.Vertex or HlslShaderStage.Pixel or HlslShaderStage.Geometry or HlslShaderStage.Hull or HlslShaderStage.Domain)
+                if (stage is HlslShaderStage.Vertex or HlslShaderStage.Pixel or HlslShaderStage.Geometry or HlslShaderStage.Hull or HlslShaderStage.Domain or HlslShaderStage.Mesh)
                 {
                     AnalyzeEntry(context, compilation, conditions, function, program.GetStageCondition(stage), semantics.SignaturesOf(function, stage), CompiledByDxc(compilation, program, function), reported);
                 }

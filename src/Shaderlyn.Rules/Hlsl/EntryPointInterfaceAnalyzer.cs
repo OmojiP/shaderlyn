@@ -14,8 +14,8 @@ using Shaderlyn.Semantics.Symbols;
 namespace Shaderlyn.Rules;
 
 /// <summary>エントリポイントの、セマンティクスを付けていない入出力 (HL0368) と、ステージに必要な属性・仮引数の誤り (HL0369) を報告する。</summary>
-/// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。メッシュシェーダーの属性と出力は CF0303 が報告する。</remarks>
-internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
+/// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。メッシュシェーダーの <c>[outputtopology]</c> の有無と、配列でない出力は CF0303 が報告する。</remarks>
+internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 {
     /// <summary><c>[shader("…")]</c> に指定できるステージの名前。</summary>
     private static readonly string[] StageNames =
@@ -59,7 +59,7 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 HlslCompilerSet compilers = SystemValueSemanticAnalyzer.CompilersOf(compilation, function, program)
                     .Aggregate(HlslCompilerSet.None, (all, c) => all | (c == SystemValueCompiler.Fxc ? HlslCompilerSet.Fxc : c == SystemValueCompiler.Dxc ? HlslCompilerSet.Dxc : HlslCompilerSet.None));
 
-                if (compilers != HlslCompilerSet.None && stage is not (HlslShaderStage.Mesh or HlslShaderStage.Amplification))
+                if (compilers != HlslCompilerSet.None)
                 {
                     new Checker(compilation, program, stage, compilers, declared, reported).Check(function, functions);
                 }
@@ -302,7 +302,7 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>エントリポイント 1 つを検査する。</summary>
-    private sealed class Checker(
+    private sealed partial class Checker(
         ShaderCompilation compilation,
         AnalyzedProgram program,
         HlslShaderStage stage,
@@ -321,16 +321,29 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
-            CheckSemantics(function);
+            // メッシュシェーダーと増幅シェーダーの仮引数は、修飾子ごとの決まりを検査する。
+            if (stage is not (HlslShaderStage.Mesh or HlslShaderStage.Amplification))
+            {
+                CheckSemantics(function);
+            }
 
             switch (stage)
             {
+                case HlslShaderStage.Mesh:
+                    CheckMesh(function);
+                    break;
+
+                case HlslShaderStage.Amplification:
+                    CheckAmplification(function);
+                    break;
+
                 case HlslShaderStage.Pixel:
                     CheckCoverage(function);
                     break;
 
                 case HlslShaderStage.Compute:
                     CheckNumThreads(function);
+                    CheckGroupShared(function, 32768);
                     break;
 
                 case HlslShaderStage.Geometry:
@@ -746,11 +759,20 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             }
             else if (points.ArgumentTokens is [{ } number])
             {
-                foreach ((SymbolCondition when, long[] value) in Values(function, _binder.GetLiteralValues(number, function)).Where(v => v.Values[0] > 32))
+                foreach ((SymbolCondition when, long[] value) in Values(function, _binder.GetLiteralValues(number, function)).Where(v => v.Values[0] is 0 or > 32))
                 {
+                    if (value[0] == 0)
+                    {
+                        // FXC は 0 を受け付ける。
+                        Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, when, points.NameToken, HlslCompilerSet.Dxc, "[outputcontrolpoints(0)] は指定できません。1 以上の値を指定してください。");
+                        continue;
+                    }
+
                     ReportSignature(function, when, points.NameToken, $"[outputcontrolpoints({value[0]})] は指定できません。制御点は 32 個までです。");
                 }
             }
+
+            FunctionDeclarationSyntax? patchConstant = null;
 
             if (Find(function, "patchconstantfunc") is not { } patch)
             {
@@ -767,8 +789,11 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 else if (targets is [{ } target] && compilation.IsReportable(target.NameToken))
                 {
                     CheckSemantics(target);
+                    patchConstant = target;
                 }
             }
+
+            CheckPatches(function, patchConstant);
         }
 
         /// <summary>決まった文字列から 1 つを選ぶ属性を検査する。</summary>

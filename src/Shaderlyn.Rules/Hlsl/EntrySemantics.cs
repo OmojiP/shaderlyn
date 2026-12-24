@@ -89,6 +89,19 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
                 continue;
             }
 
+            // 頂点の出力とプリミティブの出力には、同じセマンティクスを使用できる。
+            if (stage == HlslShaderStage.Mesh && parameter.IsArray)
+            {
+                if (modifiers.Any(m => m is "vertices" or "primitives"))
+                {
+                    List<EntryElement> own = [];
+                    Add(own, parameter.Type, parameter.Type.Name, [], parameter.Semantics, parameter.NameToken, condition, 0);
+                    yield return (true, [.. own]);
+                }
+
+                continue;
+            }
+
             bool perVertex = stage == HlslShaderStage.Geometry && parameter.IsArray;
 
             if (!perVertex && parameter.IsArray && parameter.Semantics.IsEmpty)
