@@ -1,0 +1,102 @@
+using System.Globalization;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Core.Syntax;
+
+namespace Shaderlyn.Rules;
+
+/// <summary>同じ関数の 2 つの宣言で、戻り値の型・<c>static</c>・仮引数の既定値が一致しないことを報告する (HL0392)。</summary>
+/// <remarks>規則は、DXC 1.10 と FXC 10.1 の結果に基づく。FXC は、定義より後の宣言を検査しない。本体が 2 つ存在する場合は、CF0314 が報告する。</remarks>
+internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
+{
+    /// <inheritdoc/>
+    protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.PrototypeMismatch;
+
+    /// <inheritdoc/>
+    protected override void Check(ShaderSyntaxNode node, Scope scope)
+    {
+        if (node is not FunctionDeclarationSyntax { Parent: CompilationUnitSyntax, NameToken.IsMissing: false, IsOperator: false, IsMethodDefinition: false } later)
+        {
+            return;
+        }
+
+        HlslCompilerSet compilers = HlslCompilerSets.Of(scope.Program.Tree.Hlsl());
+        HashSet<string> aliases = compilers == HlslCompilerSet.Fxc ? RedeclarationAnalyzer.AliasesOf(scope.Program.Tree) : [];
+        string shape = RedeclarationAnalyzer.DescribeShape(later, compilers, aliases);
+        ConditionMap conditions = scope.Compilation.GetConditionMap();
+
+        foreach (FunctionDeclarationSyntax earlier in scope.Program.Tree.Root.Declarations.TakeWhile(d => d != later).OfType<FunctionDeclarationSyntax>())
+        {
+            if (earlier.Name != later.Name || !earlier.QualifierTokens.IsEmpty || (earlier.IsDefinition && later.IsDefinition)
+                || RedeclarationAnalyzer.DescribeShape(earlier, compilers, aliases) != shape)
+            {
+                continue;
+            }
+
+            SymbolCondition when = PresenceOf(earlier, conditions);
+            SymbolCondition both = when.And(PresenceOf(later, conditions));
+
+            if (both.IsUnknown || !conditions.IsPossible(both))
+            {
+                continue;
+            }
+
+            HlslCompilerSet fxc = earlier.IsDefinition ? HlslCompilerSet.None : HlslCompilerSet.Fxc;
+            string place = DescribeLine(earlier, later);
+
+            if (HaveDifferentTypes(earlier.ReturnType, later.ReturnType))
+            {
+                scope.Report(later, later.NameToken, HlslCompilerSet.Dxc | fxc, $"関数 '{later.Name}' の戻り値の型が、{place}の宣言の型 '{earlier.ReturnType.Name}' と一致しません", when);
+                return;
+            }
+
+            bool isStatic = IsStatic(later);
+
+            if (IsStatic(earlier) != isStatic)
+            {
+                scope.Report(later, later.NameToken, fxc | (isStatic ? HlslCompilerSet.Dxc : HlslCompilerSet.None), $"関数 '{later.Name}' の static の有無が、{place}の宣言と一致しません", when);
+                return;
+            }
+
+            foreach ((ParameterSyntax before, ParameterSyntax after) in earlier.ParameterList.Zip(later.ParameterList))
+            {
+                if (after.DefaultValue is not null)
+                {
+                    scope.Report(
+                        later,
+                        after.NameToken,
+                        fxc | (before.DefaultValue is not null ? HlslCompilerSet.Dxc : HlslCompilerSet.None),
+                        $"仮引数 '{after.Name}' の既定値は、最初の宣言 ({place}) だけに指定してください",
+                        when);
+                    return;
+                }
+            }
+        }
+
+        static bool IsStatic(FunctionDeclarationSyntax function) => function.ModifierTokens.Any(m => m.Text == "static");
+    }
+
+    /// <summary>宣言の型がこの組み合わせになる条件。マクロで書いた型は、関数の一部だけが構成ごとに複製される。</summary>
+    private static SymbolCondition PresenceOf(FunctionDeclarationSyntax function, ConditionMap conditions)
+        => function.ParameterList.Aggregate(conditions.GetCondition(function).And(conditions.GetCondition(function.ReturnType)), (when, parameter) => when.And(conditions.GetCondition(parameter)));
+
+    /// <summary>戻り値の型が異なるか。別名と、最小精度の型どうしのように、同じ型を表す可能性がある組は除く。</summary>
+    private static bool HaveDifferentTypes(TypeSyntax first, TypeSyntax second)
+    {
+        return Describe(first) != Describe(second) && !(MayBeAlias(first) && MayBeAlias(second));
+
+        static string Describe(TypeSyntax type) => (type.OverloadShape == "dword" ? "uint" : type.OverloadShape) + string.Concat(type.ArrayRanks.Select(t => t.Text));
+
+        static bool MayBeAlias(TypeSyntax type)
+            => type.Name.Contains("_t", StringComparison.Ordinal) || type.Name.StartsWith("min1", StringComparison.Ordinal) || type.Name.StartsWith("half", StringComparison.Ordinal);
+    }
+
+    private static string DescribeLine(FunctionDeclarationSyntax earlier, FunctionDeclarationSyntax later)
+    {
+        Location at = earlier.NameToken.GetLocation();
+        string line = (at.LineSpan.Start.Line + 1).ToString(CultureInfo.InvariantCulture) + " 行目";
+        return at.FilePath == later.NameToken.GetLocation().FilePath ? line : $"{Path.GetFileName(at.FilePath)} の {line}";
+    }
+}

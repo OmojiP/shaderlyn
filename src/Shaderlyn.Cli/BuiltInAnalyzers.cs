@@ -186,6 +186,7 @@ public static class BuiltInAnalyzers
         new EndlessLoopAnalyzer(),
         new UnwrittenOutputAnalyzer(),
         new UninitializedOperandAnalyzer(),
+        new PrototypeMismatchAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
         new PayloadAccessQualifierAnalyzer(),
         new CastShapeAnalyzer(),

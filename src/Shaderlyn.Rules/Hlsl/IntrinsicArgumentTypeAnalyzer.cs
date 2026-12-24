@@ -16,7 +16,7 @@ namespace Shaderlyn.Rules;
 /// <summary>組み込み関数に、変換を許さない仮引数が受け付けない型の値を渡している呼び出しを報告する (HL0361)。</summary>
 /// <remarks>
 /// DXC の組み込み関数の表 (<see cref="HlslIntrinsicSignatures"/>) のうち、成分の型の分類が <c>_only</c> の仮引数 (DXC の NOCAST) と、
-/// スカラーだけを受け付ける <c>ref</c> の仮引数の型を検査する。ほかの仮引数は暗黙の変換で受け付けられるため、文字列だけを検査する。
+/// スカラーだけを受け付ける <c>ref</c> の仮引数の型を検査する。ほかの仮引数は、文字列と、受け付けない形 (<see cref="HlslIntrinsicShapes"/>) を検査する。
 /// 引数の数が同じすべての多重定義が、同じ引数で受け付けない場合に報告する。
 /// FXC の規則は実測に基づく。FXC は Interlocked の対象の型の誤り (X3681) を、エントリポイントから到達する関数の中でだけ報告する。
 /// </remarks>
@@ -57,6 +57,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
         ReportedLocations reported = new(compilation);
         ConditionMap conditions = compilation.GetConditionMap();
         FxcReachability fxc = new(compilation);
+        Dictionary<AnalyzedProgram, HlslAggregateTypes> types = [];
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
@@ -89,7 +90,12 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
             ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
 
-            if (Find(compilation, program, evaluator, language, name, candidates, arguments) is not { } found
+            if (!types.TryGetValue(program, out HlslAggregateTypes? aggregates))
+            {
+                types.Add(program, aggregates = new HlslAggregateTypes(compilation, program));
+            }
+
+            if ((Find(compilation, program, evaluator, language, name, candidates, arguments) ?? FindShape()) is not { } found
                 || arguments[found.Index].GetLocation() is not { } location
                 || reported.Contains(location))
             {
@@ -109,7 +115,9 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            string message = found is { Shape: false, Allowed.IsEmpty: true }
+            string message = found.Advice is { } advice
+                ? $"組み込み関数 '{name}' の第 {found.Index + 1} 引数に {found.Type} を渡すことはできません。{advice}"
+                : found is { Shape: false, Allowed.IsEmpty: true }
                 ? $"組み込み関数 '{name}' の第 {found.Index + 1} 引数に{found.Type}を渡すことはできません。"
                 : found.Shape && name == "AddUint64"
                 ? $"組み込み関数 'AddUint64' の第 {found.Index + 1} 引数に {found.Type} を渡すことはできません。uint2 か uint4 の値を渡してください。"
@@ -134,6 +142,10 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
 
             reported.Add(location);
             context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.IntrinsicArgumentTypeMismatch, location, message));
+
+            Mismatch? FindShape() => HlslIntrinsicShapes.Find(name, arguments, aggregates, compilation, program) is { } shape
+                ? new Mismatch(shape.Index, shape.Type, Shape: true, ComponentKind: null, Allowed: [], shape.Advice, shape.Rejecting)
+                : null;
         }
 
         foreach (Diagnostic diagnostic in reported.BuildConditional())
@@ -243,7 +255,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
     /// </returns>
     private static bool? RejectedByFxc(string name, Mismatch found)
     {
-        if (found.Type == "文字列")
+        if (found.Type == "文字列" || (found.Advice is not null && found.Rejecting.HasFlag(HlslCompilerSet.Fxc)))
         {
             return false;
         }
@@ -328,5 +340,8 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
     /// <param name="Shape">スカラーでないことが原因か。</param>
     /// <param name="ComponentKind">成分の型の名前。形が原因の場合は <see langword="null"/>。</param>
     /// <param name="Allowed">受け付ける型。形が原因の場合は空。</param>
-    private sealed record Mismatch(int Index, string Type, bool Shape, string? ComponentKind, ImmutableArray<string> Allowed);
+    /// <param name="Advice">受け付ける形の説明。<see cref="HlslIntrinsicShapes"/> で見つけた場合だけ存在する。</param>
+    /// <param name="Rejecting"><paramref name="Advice"/> が存在する場合に、誤りにするコンパイラ。</param>
+    private sealed record Mismatch(
+        int Index, string Type, bool Shape, string? ComponentKind, ImmutableArray<string> Allowed, string? Advice = null, HlslCompilerSet Rejecting = HlslCompilerSet.None);
 }

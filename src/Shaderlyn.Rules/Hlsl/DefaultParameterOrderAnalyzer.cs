@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
@@ -39,7 +40,7 @@ internal sealed class DefaultParameterOrderAnalyzer : SemanticRuleAnalyzer
                         continue;
                     }
 
-                    if (withDefault is null)
+                    if (withDefault is null || HasEarlierDefault(program, function, parameter))
                     {
                         continue;
                     }
@@ -55,6 +56,21 @@ internal sealed class DefaultParameterOrderAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>前の宣言で、仮引数に既定値を指定しているか。DXC は、既定値を複数の宣言に分けて指定することを認める。</summary>
+    private static bool HasEarlierDefault(AnalyzedProgram program, FunctionDeclarationSyntax function, ParameterSyntax parameter)
+    {
+        if (program.Tree.Language is not HlslLanguageOptions language || HlslCompilerSets.Of(language) != HlslCompilerSet.Dxc)
+        {
+            return false;
+        }
+
+        ParameterSyntax[] parameters = [.. function.ParameterList];
+        int index = Array.IndexOf(parameters, parameter);
+
+        return program.Tree.Root.Declarations.TakeWhile(d => d != function).OfType<FunctionDeclarationSyntax>()
+            .Any(f => f.Name == function.Name && f.ParameterList.Count() == parameters.Length && f.ParameterList.ElementAt(index).DefaultValue is not null);
     }
 
     /// <summary>関数の宣言を列挙する。関数の本体の中には入らない。</summary>

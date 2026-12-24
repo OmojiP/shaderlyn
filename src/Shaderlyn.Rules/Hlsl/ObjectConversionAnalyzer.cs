@@ -92,6 +92,8 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
             switch (node)
             {
                 case VariableDeclarationSyntax declaration:
+                    CheckLists(declaration);
+
                     foreach (VariableDeclaratorSyntax variable in declaration.Variables.Where(v => !v.IsArray))
                     {
                         if (variable.Initializer is { } initializer and not InitializerListExpressionSyntax)
@@ -135,6 +137,32 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                     CheckArguments(call, compilation.GetFunctionDeclarations(name, program));
                     break;
             }
+        }
+
+        /// <summary>数値だけを受け取る初期化リストに書いたリソースを報告する。FXC は誤りにしない。</summary>
+        private void CheckLists(VariableDeclarationSyntax declaration)
+        {
+            if (TypeOf(declaration.Type) is not { } target
+                || (target.Kind != Kind.Numeric
+                    && !(program.Structs.Where(s => s.Name == target.Name).ToArray() is [{ BaseTypeName: null } structure]
+                         && structure.Fields.All(f => compilation.TypeSystem.TryDescribeNumeric(f.Type.Name, out _)))))
+            {
+                return;
+            }
+
+            foreach (InitializerListExpressionSyntax list in declaration.Variables.Select(v => v.Initializer).OfType<InitializerListExpressionSyntax>())
+            {
+                foreach (ExpressionSyntax element in Flatten(list))
+                {
+                    if (TypeOf(element) is { Kind: Kind.Object } value)
+                    {
+                        Report(element, value, target, HlslCompilerSet.Dxc);
+                    }
+                }
+            }
+
+            static IEnumerable<ExpressionSyntax> Flatten(InitializerListExpressionSyntax list)
+                => list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>().SelectMany(e => e is InitializerListExpressionSyntax inner ? Flatten(inner) : [e]);
         }
 
         /// <summary>どの多重定義の仮引数にも変換できない実引数を報告する。</summary>

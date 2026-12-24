@@ -457,6 +457,15 @@ internal static class HlslRuleDescriptors
         description: "値を一度も代入していない変数を演算に使用し、その結果を出力すると、FXC ではコンパイルに失敗します。",
         helpLinkUri: DocumentationLinks.For("HL0391"));
 
+    public static DiagnosticDescriptor PrototypeMismatch { get; } = new(
+        id: "HL0392",
+        title: "関数の宣言どうしが一致しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "同じ関数の宣言 (プロトタイプ) と定義で、戻り値の型か static の有無が異なるか、仮引数の既定値を後の宣言に指定すると、コンパイルに失敗します。",
+        helpLinkUri: DocumentationLinks.For("HL0392"));
+
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "HL0378",
         title: "呼び出す多重定義を 1 つに決められません",
