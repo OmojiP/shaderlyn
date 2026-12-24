@@ -652,7 +652,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                 _ => [name, found.Index + 1, found.ParameterType, found.ArgumentType]),
             MismatchKind.NotAssignable => (
                 HlslRuleDescriptors.ArgumentNotAssignable,
-                call => [name, found.Index + 1, found.ParameterType, DescribeCondition(call)]),
+                call => [name, found.Index + 1, found.ParameterType, DescribeCondition(call) + found.Suffix]),
             _ => (
                 HlslRuleDescriptors.ArgumentNotConvertible,
                 call => [name, found.Index + 1, found.ArgumentType, found.ParameterType, DescribeCondition(call)]),
@@ -959,11 +959,13 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// <param name="Index">何番目の引数か。</param>
     /// <param name="ArgumentType">渡している値の型。</param>
     /// <param name="ParameterType">仮引数の型。</param>
+    /// <param name="Suffix">一部のコンパイラだけが誤りにする場合の、メッセージの末尾。</param>
     private readonly record struct Mismatch(
         MismatchKind Kind,
         int Index,
         string ArgumentType,
-        string ParameterType);
+        string ParameterType,
+        string Suffix = "");
 
     /// <summary>渡せない引数を探す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
@@ -989,10 +991,21 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             ParameterSyntax parameter = parameters[i];
             bool writeback = CallCompatibility.IsWriteback(parameter);
 
-            if (writeback && !CallCompatibility.IsAssignable(arguments[i]))
+            HlslLanguageOptions? hlsl = compilation.IsSlang ? null : binder.Program.Tree.Language as HlslLanguageOptions;
+
+            if (writeback && !CallCompatibility.IsAssignable(arguments[i], castsKeepVariable: hlsl is not null))
             {
                 return new Mismatch(
                     MismatchKind.NotAssignable, i, argumentTypes[i] ?? string.Empty, DescribeModifier(parameter));
+            }
+
+            // 型変換が元の変数を指すかは、型とコンパイラによって変わる。
+            if (writeback && hlsl is not null && !parameter.IsArray && Unwrap(arguments[i]) is CastExpressionSyntax
+                && new HlslWriteTarget(compilation, binder.Program).Describe(arguments[i], operand: null) is { IsValue: true } problem
+                && (problem.Rejecting & HlslCompilerSets.Of(hlsl)) != HlslCompilerSet.None)
+            {
+                return new Mismatch(
+                    MismatchKind.NotAssignable, i, argumentTypes[i] ?? string.Empty, DescribeModifier(parameter), problem.Rejecting.Suffix(HlslCompilerSets.Of(hlsl)));
             }
 
             // 配列は要素の型と長さの両方が一致していなければならない。
@@ -1366,4 +1379,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         return false;
     }
+
+    /// <summary>括弧を外した式を返す。</summary>
+    private static ExpressionSyntax Unwrap(ExpressionSyntax expression)
+        => expression is ParenthesizedExpressionSyntax parenthesized ? Unwrap(parenthesized.Expression) : expression;
 }

@@ -50,6 +50,19 @@ public sealed class ModifierPlacementTests(ITestOutputHelper output)
         [numthreads(1, 1, 1)] void main() { linear float l = 0; }
         """;
 
+    /// <summary>局所変数と typedef に付けたセマンティクスを報告する。</summary>
+    [Theory]
+    [InlineData("float4 main() : SV_Target { float a : S = 1; return a; }", true, true)]
+    [InlineData("typedef float F : S; float4 main() : SV_Target { return 0; }", true, true)]
+    [InlineData("float4 main() : SV_Target { float a : register(c0); return 0; }", false, true)]
+    [InlineData("float4 main() : SV_Target { struct L { float a : S; } l; return 0; }", false, false)]
+    [InlineData("static float4 g : S; float4 main(float a : S) : SV_Target { return 0; }", false, false)]
+    public void 局所変数のセマンティクスを報告する(string code, bool dxc, bool fxc)
+    {
+        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0358"));
+        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0358"));
+    }
+
     /// <summary>どちらのコンパイラも誤りにする宣言を報告する。</summary>
     [Theory]
     [InlineData(false)]

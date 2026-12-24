@@ -56,6 +56,7 @@ public static class HlslConversion
     /// <c>out</c> / <c>inout</c> の引数では、値を渡す向きと書き戻す向きの両方が成り立たなければならない。その場合に <paramref name="exact"/> を立てる。
     /// DXC は、スカラーの変数を <c>out float2</c> に渡すことを警告付きで受け付ける (渡すときに複製し、書き戻すときに切り捨てる)。
     /// FXC はこれを誤りにするが、ここでは DXC に合わせて受け付ける。
+    /// 逆に、ベクトルか行列の変数を <c>out float</c> に渡すことは、どちらのコンパイラも誤りにする。
     /// </para>
     /// <para>
     /// 行列とベクトルは、成分の数が同じなら互いに渡せる (<c>float2x2</c> と <c>float4</c>)。
@@ -64,7 +65,7 @@ public static class HlslConversion
     /// </remarks>
     public static bool IsConvertible(ShaderNumericShape value, ShaderNumericShape target, bool exact)
         => exact
-            ? IsConvertible(value, target) && IsConvertible(target, value)
+            ? IsConvertible(value, target) && IsConvertible(target, value) && (target.Rows * target.Columns > 1 || value.Rows * value.Columns == 1)
             : IsConvertible(value, target);
 
     /// <summary>値の形を、受け取る側の形へ暗黙に変換できるかを判定する (成分を減らす向きを含む)。</summary>

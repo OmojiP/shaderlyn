@@ -201,4 +201,13 @@ public sealed class IntrinsicArgumentTypeTests(ITestOutputHelper output)
 
         return diagnostics;
     }
+
+    /// <summary>AddUint64 は、成分が 2 つか 4 つの値だけを受け付ける (DXC)。</summary>
+    [Theory]
+    [InlineData("uint", 1)]
+    [InlineData("uint2", 0)]
+    [InlineData("uint3", 1)]
+    [InlineData("uint4", 0)]
+    public void AddUint64の成分の数を検査する(string type, int expected)
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"RWBuffer<uint> o; [numthreads(1, 1, 1)] void main(uint3 i : SV_GroupID) {{ {type} a = ({type})i.x; o[0] = AddUint64(a, a).x; }}", "cs", fxc: false, "HL0361"));
 }

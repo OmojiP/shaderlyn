@@ -16,7 +16,7 @@ internal static class HlslRuleDescriptors
     public static DiagnosticDescriptor DuplicateSemantic { get; } = new(
         id: "HL0210",
         title: "セマンティクスが重複しています",
-        messageFormat: "セマンティクス '{0}' が構造体 '{1}' の中で重複しています。",
+        messageFormat: "セマンティクス '{0}' が{1}で重複しています。",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "同じ構造体の複数のメンバーに同じセマンティクスが付いています。"
@@ -104,16 +104,17 @@ internal static class HlslRuleDescriptors
             + "関数は cbuffer の外に書いてください。",
         helpLinkUri: DocumentationLinks.For("HL0304"));
 
-    /// <summary>GetAttributeAtVertex に、補間しない頂点の入力でない値を渡している。</summary>
+    /// <summary>GetAttributeAtVertex に補間しない入力でない値を渡しているか、EvaluateAttribute* に補間する入力でない値を渡している。</summary>
     public static DiagnosticDescriptor AttributeAtVertexInput { get; } = new(
         id: "HL0355",
-        title: "GetAttributeAtVertex に nointerpolation の入力でない値を渡しています",
+        title: "入力を補間するか、頂点ごとに読み取る関数の引数が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "GetAttributeAtVertex は、ピクセルシェーダーの入力のうち nointerpolation を付けたものの、頂点ごとの値を読みます。"
             + "nointerpolation のない入力やグローバル変数を渡すと、DXC はコンパイルの誤り (Attribute ... must have nointerpolation mode) にします。"
-            + "入力の宣言に nointerpolation を付けてください。",
+            + "入力の宣言に nointerpolation を付けてください。"
+            + "EvaluateAttributeCentroid などは逆に、補間するピクセルシェーダーの入力だけを受け付けます。",
         helpLinkUri: DocumentationLinks.For("HL0355"));
 
     /// <summary>そのステージで使用できない機能に、エントリポイントから届く。</summary>
@@ -338,6 +339,15 @@ internal static class HlslRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ワークグラフのノードシェーダーには、起動の種類 (broadcasting・coalescing・thread) ごとに、必要な属性と、使用できる入力の決まりがあります。",
         helpLinkUri: DocumentationLinks.For("HL0377"));
+
+    public static DiagnosticDescriptor RestrictedTypePlacement { get; } = new(
+        id: "HL0379",
+        title: "この場所には使用できない型です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "dx::HitObject、線形代数の行列、成分が 5 つ以上のベクトルは、定数バッファやエントリポイントの入出力などに使用できません。これらをフィールドに持つ構造体も同じです。",
+        helpLinkUri: DocumentationLinks.For("HL0379"));
 
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
         id: "HL0378",

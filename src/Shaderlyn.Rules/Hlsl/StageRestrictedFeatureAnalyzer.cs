@@ -88,7 +88,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                             // このステージのコンパイルに無いコード (#ifdef SHADER_STAGE_FRAGMENT の中など) は届かない。
                             || (!compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(node, program).And(compiled)))
                             || IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program))
-                            || (feature.Kind == Feature.RasterizerOrdered
+                            || (feature.Kind is Feature.RasterizerOrdered or Feature.AttributeEvaluation
                                 && MayBeRemoved(node, function.Body, constants ??= new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)))))
                         {
                             continue;
@@ -109,7 +109,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>コンパイラが、条件の定数の値か前の <c>return</c> によって取り除く可能性のあるコードか。</summary>
-    private static bool MayBeRemoved(ShaderSyntaxNode node, BlockStatementSyntax body, HlslConstantEvaluator constants)
+    internal static bool MayBeRemoved(ShaderSyntaxNode node, BlockStatementSyntax body, HlslConstantEvaluator constants)
     {
         for (SyntaxNode child = node; !ReferenceEquals(child, body) && child.Parent is { } parent; child = parent)
         {
@@ -413,6 +413,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
         /// <summary><c>RasterizerOrdered</c> で始まるリソースへの書き込み。</summary>
         RasterizerOrdered,
+
+        /// <summary><c>EvaluateAttribute</c> で始まる、入力の補間。</summary>
+        AttributeEvaluation,
     }
 
     /// <summary>ステージで制限される機能か。違えば <see langword="null"/>。</summary>
@@ -427,6 +430,11 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                 if (name == "clip")
                 {
                     return (Feature.Discard, "clip");
+                }
+
+                if (!slang && AttributeAtVertexAnalyzer.Evaluations.Contains(name) && !AttributeAtVertexAnalyzer.IsUnused(call))
+                {
+                    return (Feature.AttributeEvaluation, name);
                 }
 
                 if (Derivatives.Contains(name))
@@ -584,7 +592,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         // コンピュートシェーダーは FXC だけ (DXC はシェーダーモデル 6.6 から使用できる)。
         string[] rejecting = feature.Kind switch
         {
-            Feature.Discard or Feature.RasterizerOrdered when stage != "pixel" => [.. compilers.Select(NameOf)],
+            Feature.Discard or Feature.RasterizerOrdered or Feature.AttributeEvaluation when stage != "pixel" => [.. compilers.Select(NameOf)],
             Feature.Derivative or Feature.ImplicitLod when stage is "vertex" or "geometry" or "hull" or "domain" => [.. compilers.Select(NameOf)],
             Feature.Derivative or Feature.ImplicitLod when stage == "compute" => [.. compilers.Where(c => c == SystemValueCompiler.Fxc).Select(NameOf)],
             _ => [],
@@ -597,7 +605,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
         string what = feature.Kind switch
         {
-            Feature.Discard => $"{feature.Name} はピクセルシェーダーでしか使用できません",
+            Feature.Discard or Feature.AttributeEvaluation => $"{feature.Name} はピクセルシェーダーでしか使用できません",
             Feature.RasterizerOrdered => $"{feature.Name} への書き込みはピクセルシェーダーでしか使用できません",
             Feature.Derivative => $"{feature.Name} (微分) は{StageName(stage)}では使用できません",
             _ => $"{feature.Name} (LOD を指定しないサンプリング) は{StageName(stage)}では使用できません",

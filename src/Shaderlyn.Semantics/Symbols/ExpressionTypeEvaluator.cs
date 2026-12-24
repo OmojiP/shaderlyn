@@ -823,6 +823,11 @@ public sealed class ExpressionTypeEvaluator
         if (element.Target is IdentifierExpressionSyntax identifier
             && _resolve(identifier) is { IsArray: false } resolved)
         {
+            if (resolved.TypeName is "InputPatch" or "OutputPatch")
+            {
+                return resolved.TemplateArgument;
+            }
+
             switch (TypeSystem.Classify(resolved.TypeName))
             {
                 // ConstantBuffer<T> / ParameterBlock<T> / TextureBuffer<T> は、それ自体が T の値として振る舞う。添字は T の添字である

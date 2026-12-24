@@ -103,13 +103,21 @@ public static class CallCompatibility
     /// 書き戻せないと言い切れる形だけを false にする。リテラル、関数の戻り値、演算の結果には書き戻す先が無い。それ以外は分からないものとして扱う。
     /// 構造体の型への型変換 (<c>(Base)derived</c>) は、DXC では元の変数の基底の部分を指すので、書き戻せる。
     /// </remarks>
-    public static bool IsAssignable(ExpressionSyntax expression) => expression switch
+    public static bool IsAssignable(ExpressionSyntax expression) => IsAssignable(expression, castsKeepVariable: false);
+
+    /// <summary>式が書き戻せる先かどうかを判定する。</summary>
+    /// <param name="expression">式。</param>
+    /// <param name="castsKeepVariable">数値の型への型変換が、元の変数を指す可能性があるか。HLSL では、型の組み合わせによって元の変数を指す。</param>
+    internal static bool IsAssignable(ExpressionSyntax expression, bool castsKeepVariable) => expression switch
     {
-        ParenthesizedExpressionSyntax parenthesized => IsAssignable(parenthesized.Expression),
+        ParenthesizedExpressionSyntax parenthesized => IsAssignable(parenthesized.Expression, castsKeepVariable),
         LiteralExpressionSyntax => false,
+        IdentifierExpressionSyntax { Name: "true" or "false" } => false,
+        PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" or "+" or "!" or "~" } => false,
+        PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } => false,
         InvocationExpressionSyntax => false,
         BinaryExpressionSyntax => false,
-        CastExpressionSyntax cast => !HlslKeywords.IsKnownTypeName(cast.Type.Name) && IsAssignable(cast.Operand),
+        CastExpressionSyntax cast => (castsKeepVariable || !HlslKeywords.IsKnownTypeName(cast.Type.Name)) && IsAssignable(cast.Operand, castsKeepVariable),
         ConditionalExpressionSyntax => false,
         _ => true,
     };

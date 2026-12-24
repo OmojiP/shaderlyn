@@ -240,11 +240,27 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
                 rejecting = HlslCompilerSet.Both;
                 break;
 
-            // FXC は、型変換と値の作成への書き込みを受け付ける。DXC は、形を変える型変換への書き込みを受け付ける。
-            case CastExpressionSyntax cast when numeric && !hasMember && !hasElement && Numeric(evaluator, Strip(cast.Operand)) is { } source
-                                                && (source.Kind, source.Rows, source.Columns) == (shape.Kind, shape.Rows, shape.Columns):
-                rejecting = HlslCompilerSet.Dxc;
+            // 基底の型を変えない型変換は、元の変数を指す。DXC では、スカラーの変数と、行列からスカラーかベクトルへの型変換を除く。
+            case CastExpressionSyntax cast when numeric && Numeric(evaluator, Strip(cast.Operand)) is { } source:
+                if (Strip(cast.Operand) is not (IdentifierExpressionSyntax or MemberAccessExpressionSyntax or ElementAccessExpressionSyntax)
+                    && DescribeValue(evaluator, Strip(cast.Operand), hasMember: false, hasElement: false, outer: null) is { } inner)
+                {
+                    return inner;
+                }
+
+                if (HaveDifferentBases(source.BaseName, shape.BaseName))
+                {
+                    rejecting = HlslCompilerSet.Both;
+                }
+                else if (!hasMember && !hasElement && source.BaseName == shape.BaseName
+                    && (source.Kind == ShaderNumericKind.Scalar || (source.Kind == ShaderNumericKind.Matrix && shape.Kind != ShaderNumericKind.Matrix)))
+                {
+                    rejecting = HlslCompilerSet.Dxc;
+                }
+
                 break;
+
+            // FXC は、値の作成への書き込みを受け付ける。
 
             case InvocationExpressionSyntax { TargetName: { } name } when compilation.TypeSystem.TryDescribeNumeric(name, out _):
                 rejecting = HlslCompilerSet.Dxc;
@@ -263,6 +279,11 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
             ? null
             : new HlslWriteProblem("演算や関数の呼び出しの結果は変数ではないため、書き込めません。", rejecting, IsValue: true);
     }
+
+    /// <summary>基底の型が異なると言い切れるか。Unity の half と fixed は、コンパイル先によって float と同じ型になるため、区別しない。</summary>
+    private bool HaveDifferentBases(string left, string right)
+        => left != right
+           && (compilation.Environment is HlslEnvironment || !(left is "float" or "half" or "fixed" or "min16float" && right is "float" or "half" or "fixed" or "min16float"));
 
     /// <summary>式の値が、実行時に決まる変数に依存すると言い切れるか。</summary>
     /// <param name="expression">式。</param>

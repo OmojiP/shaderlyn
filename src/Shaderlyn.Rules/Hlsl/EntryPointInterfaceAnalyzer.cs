@@ -47,6 +47,7 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 foreach (FunctionDeclarationSyntax function in functions.Where(f => !f.Attributes.IsEmpty))
                 {
                     CheckStageAttributes(compilation, program, function, reported);
+                    CheckRaytracing(compilation, program, function, reported);
                 }
             }
 
@@ -61,6 +62,27 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 if (compilers != HlslCompilerSet.None && stage is not (HlslShaderStage.Mesh or HlslShaderStage.Amplification))
                 {
                     new Checker(compilation, program, stage, compilers, declared, reported).Check(function, functions);
+                }
+            }
+
+            if (HlslCompilerSets.Of((HlslLanguageOptions)program.Tree.Language).HasFlag(HlslCompilerSet.Dxc))
+            {
+                if (program.Unit.Target is { Stage: HlslShaderStage.Library, IsOfflineLibrary: false })
+                {
+                    foreach (FunctionDeclarationSyntax function in functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export")))
+                    {
+                        CheckExportedResources(compilation, program, function, reported);
+                    }
+                }
+
+                foreach (ParameterSyntax parameter in declared.Where(f => !entries.Contains(f)).SelectMany(f => f.ParameterList))
+                {
+                    string[] modifiers = [.. parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text)];
+
+                    if (parameter.Type.Name is "PointStream" or "LineStream" or "TriangleStream" && !modifiers.Contains("inout") && !(modifiers.Contains("in") && modifiers.Contains("out")))
+                    {
+                        ReportDxc(compilation, program, parameter, parameter.NameToken, $"ストリームの '{parameter.Name}' には inout を付けてください。", reported);
+                    }
                 }
             }
 
@@ -99,6 +121,101 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    private static void ReportDxc(ShaderCompilation compilation, AnalyzedProgram program, ShaderSyntaxNode node, ShaderSyntaxToken at, string message, ReportedLocations reported)
+    {
+        if (compilation.IsReportable(at) && at.GetLocation() is { } location)
+        {
+            string text = message + HlslCompilerSet.Dxc.Suffix(HlslCompilerSets.Of((HlslLanguageOptions)program.Tree.Language));
+            reported.AddConditional(program, node, SymbolCondition.Always, HlslRuleDescriptors.InvalidEntryPointSignature, location, text, when => [ConditionalReports.Describe(when) + text]);
+        }
+    }
+
+    /// <summary>ライブラリの外へ公開する関数で受け渡すリソースを報告する。</summary>
+    private static void CheckExportedResources(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax function, ReportedLocations reported)
+    {
+        if (Find(function, function.ReturnType) is { } returned)
+        {
+            ReportDxc(compilation, program, function, function.NameToken, $"export を付けた関数 '{function.Name}' の戻り値では、リソース ({returned}) を受け渡せません。", reported);
+        }
+
+        foreach (ParameterSyntax parameter in function.ParameterList)
+        {
+            if (Find(parameter, parameter.Type) is { } resource)
+            {
+                ReportDxc(compilation, program, parameter, parameter.NameToken, $"export を付けた関数 '{function.Name}' の仮引数 '{parameter.Name}' では、リソース ({resource}) を受け渡せません。", reported);
+            }
+        }
+
+        string? Find(ShaderSyntaxNode use, TypeSyntax type)
+            => type.QualifierTokens.IsEmpty ? ResourceElementTypeAnalyzer.FindResource(compilation, program, use, type.NameToken.Text)?.Type : null;
+    }
+
+    /// <summary>レイトレーシングのエントリポイントの、仮引数の数・修飾子・型と戻り値を検査する。</summary>
+    private static void CheckRaytracing(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax function, ReportedLocations reported)
+    {
+        ConditionMap conditions = compilation.GetConditionMap();
+        SymbolCondition condition = conditions.GetCondition(function);
+
+        if (function.Attributes.Where(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)).ToArray() is not [{ ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] } attribute]
+            || !conditions.GetCondition(attribute).Equals(condition)
+            || function.ParameterList.Any(p => !conditions.GetCondition(p).Equals(condition)))
+        {
+            return;
+        }
+
+        string stage = literal.Text.Trim('"');
+        string[]? expected = stage switch
+        {
+            "raygeneration" or "intersection" => [],
+            "miss" => ["ペイロード"],
+            "callable" => ["引数"],
+            "anyhit" or "closesthit" => ["ペイロード", "交差の属性"],
+            _ => null,
+        };
+
+        if (expected is null)
+        {
+            return;
+        }
+
+        if (function.ReturnType.Name != "void")
+        {
+            ReportDxc(compilation, program, function, function.NameToken, $"{stage} シェーダー '{function.Name}' は値を返せません。戻り値の型を void にしてください。", reported);
+        }
+
+        // main(void) の void は、仮引数が存在しないことを表す。
+        ParameterSyntax[] parameters = [.. function.ParameterList.Where(p => p.Type.Name != "void")];
+
+        if (parameters.Length != expected.Length)
+        {
+            string required = expected.Length == 0 ? "仮引数を使用できません" : $"{string.Join("と", expected)}の {expected.Length} 個の仮引数が必要です";
+            ReportDxc(compilation, program, function, function.NameToken, $"{stage} シェーダー '{function.Name}' には{required} ({parameters.Length} 個を指定しています)。", reported);
+            return;
+        }
+
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            ParameterSyntax parameter = parameters[i];
+            string[] modifiers = [.. parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text)];
+            bool isInOut = modifiers.Contains("inout") || (modifiers.Contains("in") && modifiers.Contains("out"));
+
+            if (i == 0 && !isInOut)
+            {
+                ReportDxc(compilation, program, parameter, parameter.NameToken, $"{expected[i]}の仮引数 '{parameter.Name}' には inout を付けてください。", reported);
+            }
+            else if (i == 1 && (isInOut || modifiers.Contains("out")))
+            {
+                ReportDxc(compilation, program, parameter, parameter.NameToken, $"{expected[i]}の仮引数 '{parameter.Name}' には out と inout を付けられません。", reported);
+            }
+            else if (parameter.IsArray
+                || compilation.TypeSystem.TryDescribeNumeric(parameter.Type.Name, out _)
+                || ResourceElementTypeAnalyzer.FindResource(compilation, program, parameter, parameter.Type.NameToken.Text) is not null)
+            {
+                ReportDxc(compilation, program, parameter, parameter.NameToken, $"{expected[i]}の仮引数 '{parameter.Name}' の型は、数値のフィールドだけを持つ構造体にしてください。", reported);
+            }
+        }
+    }
+
     /// <summary><c>[shader("…")]</c> の値と、値の異なる <c>[shader]</c>・<c>[WaveSize]</c> の重複を検査する。どれも DXC だけの属性である。</summary>
     private static void CheckStageAttributes(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax function, ReportedLocations reported)
     {
@@ -132,6 +249,17 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
+                if (attributes.Key == "shader"
+                    && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.StringLiteralToken } named]
+                    && program.Unit.Target is { } target
+                    && target.Stage != HlslShaderStage.Library
+                    && program.EntryPoints.Any(e => e.Name == function.Name)
+                    && StageNameOf(target.Stage) is { } compiled
+                    && named.Text.Trim('"') != compiled)
+                {
+                    Report(attribute, $"{compiled} としてコンパイルするエントリポイント '{function.Name}' に、[shader({named.Text})] を付けることはできません。");
+                }
+
                 first ??= attribute;
 
                 if (Text(first) != Text(attribute))
@@ -140,6 +268,19 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+
+        static string? StageNameOf(HlslShaderStage stage) => stage switch
+        {
+            HlslShaderStage.Compute => "compute",
+            HlslShaderStage.Vertex => "vertex",
+            HlslShaderStage.Pixel => "pixel",
+            HlslShaderStage.Hull => "hull",
+            HlslShaderStage.Domain => "domain",
+            HlslShaderStage.Geometry => "geometry",
+            HlslShaderStage.Mesh => "mesh",
+            HlslShaderStage.Amplification => "amplification",
+            _ => null,
+        };
 
         static string Text(AttributeSyntax attribute) => $"{attribute.Name}({string.Concat(attribute.ArgumentTokens.Select(t => t.Text == "," ? ", " : t.Text))})";
 
@@ -184,6 +325,10 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 
             switch (stage)
             {
+                case HlslShaderStage.Pixel:
+                    CheckCoverage(function);
+                    break;
+
                 case HlslShaderStage.Compute:
                     CheckNumThreads(function);
                     break;
@@ -199,6 +344,19 @@ internal sealed class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 case HlslShaderStage.Domain:
                     CheckChoice(function, "domain", "ドメインシェーダー", "tri", "quad", "isoline");
                     break;
+            }
+        }
+
+        /// <summary><c>SV_Coverage</c> と <c>SV_InnerCoverage</c> の両方の入力を報告する。</summary>
+        private void CheckCoverage(FunctionDeclarationSyntax function)
+        {
+            EntryElement[] inputs = [.. new EntrySemantics(compilation, program).SignaturesOf(function, stage).Where(s => !s.IsOutput).SelectMany(s => s.Elements)];
+
+            if (inputs.FirstOrDefault(e => e.Name == "SV_COVERAGE") is { } coverage
+                && inputs.FirstOrDefault(e => e.Name == "SV_INNERCOVERAGE") is { } inner
+                && _conditions.IsPossible(coverage.Condition.And(inner.Condition).And(_compiled)))
+            {
+                ReportSignature(function, inner.Origin, "SV_Coverage と SV_InnerCoverage を、同じエントリポイントの入力に使用することはできません。");
             }
         }
 

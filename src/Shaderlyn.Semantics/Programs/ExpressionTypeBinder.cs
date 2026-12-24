@@ -1814,7 +1814,9 @@ public sealed partial class ExpressionTypeBinder
     /// <returns>テンプレート引数の型名。無い場合は <see langword="null"/>。</returns>
     /// <remarks> <c>StructuredBuffer&lt;float4&gt;</c> から要素の型を得るために使う。引数が 1 つの単純な形だけを扱う。</remarks>
     internal static string? GetTemplateArgument(TypeSyntax type)
-        => type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } single]
+        => type is { Name: "InputPatch" or "OutputPatch", TemplateArguments: [{ Kind: ShaderSyntaxKind.IdentifierToken } point, { Kind: ShaderSyntaxKind.CommaToken }, ..] }
+            ? point.Text
+            : type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } single]
             ? single.Text
             : null;
 }

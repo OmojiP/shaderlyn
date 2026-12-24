@@ -46,6 +46,9 @@ public readonly record struct HlslShaderTarget(HlslShaderStage Stage, int Major,
     /// <summary>リンクするまでシェーダーモデルを決めないライブラリ (<c>lib_6_x</c>) の、マイナーバージョンとして扱う値。</summary>
     private const int OfflineLibraryMinor = 15;
 
+    /// <summary>リンクするまでシェーダーモデルを決めないライブラリ (<c>lib_6_x</c>) か。</summary>
+    internal bool IsOfflineLibrary => Stage == HlslShaderStage.Library && Minor == OfflineLibraryMinor;
+
     /// <summary>ステージの接頭辞。</summary>
     private static readonly ImmutableArray<(string Prefix, HlslShaderStage Stage)> Prefixes =
     [

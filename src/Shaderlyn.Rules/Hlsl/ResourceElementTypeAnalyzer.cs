@@ -57,6 +57,9 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
     private static readonly FrozenSet<string> NodeRecords = DxcRequiresArguments.Where(t => t.Contains("Record", StringComparison.Ordinal) || t.StartsWith("NodeOutput", StringComparison.Ordinal))
         .ToFrozenSet(StringComparer.Ordinal);
 
+    /// <summary>ノードシェーダーのレコードを要素にする型の名前か。</summary>
+    internal static bool IsNodeRecord(string type) => NodeRecords.Contains(type);
+
     /// <summary>テクスチャ・バッファ・サンプラーの型の名前か。</summary>
     internal static bool IsResource(string type) => TypedResources.Contains(type) || StructuredResources.Contains(type) || PlainObjects.Contains(type);
 

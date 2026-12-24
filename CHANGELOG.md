@@ -67,6 +67,15 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0367: リソースをフィールドに持つ構造体を、`StructuredBuffer`・ノードシェーダーのレコード・`ConstantBuffer` の配列の要素に指定した場合と、`groupshared` の変数に指定した場合 (FXC) も報告する
 - HL0365: グローバルなテクスチャ・バッファ・サンプラーへの代入を、DXC でも報告する
 - HL0369: `[shader("…")]` の誤った値と、値の異なる `[shader]`・`[WaveSize]` の重複も報告する (DXC)
+- HL0379: `dx::HitObject`・線形代数の行列・成分が 5 つ以上のベクトルを、定数バッファ、エントリポイントの入出力、`groupshared` の変数などの使用できない場所で使用しているコード (DXC。[HL0379](docs/rules/HL0379.md))
+- HL0210: エントリポイントの、別々の仮引数・戻り値・基底の構造体での重複と、番号を省略した場合・配列・行列の番号の重なりも報告する。FXC でも、型の違う入力の重複と、1 つのレジスターに収まらない出力の重複はエラーにする (X3536・X4503・X4574)
+- HL0369: レイトレーシングのエントリポイントの仮引数の数・修飾子・型と戻り値、コンパイルするステージと一致しない `[shader("…")]`、エントリポイント以外の関数の `inout` のないストリーム、
+  `export` の関数で受け渡すリソース (DXC) と、`SV_Coverage` と `SV_InnerCoverage` の両方の使用も報告する
+- HL0355 / HL0356: `EvaluateAttributeCentroid`・`EvaluateAttributeAtSample`・`EvaluateAttributeSnapped` に渡した補間する入力でない値と、ピクセルシェーダー以外での使用
+- HL0358: 局所変数と typedef に付けたセマンティクスと、局所変数に付けた `register` (FXC)
+- HL0361: `AddUint64` に渡した、成分が 1 つか 3 つの値 (DXC)
+- CF0401 / CF0403: `out` / `inout` のスカラーの仮引数に渡したベクトルと行列、符号を反転した値、`x++` の結果、`true`・`false` (HLSL)
+- HL0365 などの式の型を使用する検査: `InputPatch`・`OutputPatch` の要素の型も求める
 - HL0369: ジオメトリシェーダーの、種類の一致しない入力 (`line` と `lineadj` など)、`point` などを付けていない頂点の入力、出力する頂点の成分の合計が 1024 を超える `[maxvertexcount]`、
   出力ストリームの不足と `PointStream` 以外の複数のストリーム (DXC) も報告する。値を返さない関数に付けたセマンティクス (`void main() : SV_Target`) も報告する
 - HL0356: ピクセルシェーダー以外での、`RasterizerOrderedTexture2D` などへの書き込みも報告する
@@ -117,6 +126,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   - CF0511: DXC では、64 ビットの型へ渡すリテラル (`uint64_t x = 0x100000000ULL;`) とリテラルどうしの演算を報告しない
   - CF0310: `AddUint64` などの組み込み関数と、サブオブジェクトのフラグ (`STATE_OBJECT_FLAG_ALLOW_STATE_OBJECT_ADDITIONS` など) を、宣言されていない名前と報告しない
   - HL0003: 利用者が定義した `tex2D` などの関数の呼び出しを、DX9 の組み込み関数と報告しない
+  - CF0403 / HL0365: 基底の型を変えない型変換 (`(float2)v = uv`、`f((float4)v)`) への書き込みを報告しない
+  - HL0210: `static` のフィールドを重複と数えない。仮引数のセマンティクスで上書きされるフィールドの重複を、エラーではなく警告にする
   - HL0369: `[maxvertexcount(0)]` を報告しない (FXC では誤りになるため報告する)
   - HL0211: 空間だけを指定したレジスタ (`register(space1)`) を重複と報告しない
   - 構文: effect の構文の注釈 (`Texture2D t < string Name = "t"; >;`)、並べた文字列のリテラル (`"a" "b"`)、大きさを書いた浮動小数の接尾辞 (`1.0f32`)、重ねた `const` (`int f() const const`)

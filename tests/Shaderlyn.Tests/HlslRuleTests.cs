@@ -113,7 +113,7 @@ public sealed class HlslRuleTests
             "Varyings vert(float4 p : POSITION) { Varyings o = (Varyings)0; o.positionCS = p; return o; }",
             "half4 frag(Varyings i) : SV_Target { Helper h = (Helper)0; return half4(i.inner.uv, h.a); }"));
 
-        Assert.Equal(DiagnosticSeverity.Error, Assert.Single(diagnostics, d => d.Id == "HL0210" && d.GetMessage().Contains("Inner", StringComparison.Ordinal)).Severity);
+        Assert.Equal(DiagnosticSeverity.Error, Assert.Single(diagnostics, d => d.Id == "HL0210" && d.GetMessage().Contains("'vert' の出力", StringComparison.Ordinal)).Severity);
 
         // 入出力に使わない構造体は、DXC も何も言わない。
         Assert.Equal(DiagnosticSeverity.Warning, Assert.Single(diagnostics, d => d.Id == "HL0210" && d.GetMessage().Contains("Helper", StringComparison.Ordinal)).Severity);

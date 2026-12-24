@@ -19,7 +19,7 @@ internal static class HlslFileAnalysis
     /// <param name="variants">構成の空間。省略した場合は、シンボルを宣言しない。</param>
     public static ImmutableArray<Diagnostic> Analyze(string code, string stage, bool fxc, VariantSpace? variants = null)
     {
-        Assert.True(HlslShaderTarget.TryParse(stage + (fxc ? "_5_0" : "_6_0"), out HlslShaderTarget? target));
+        Assert.True(HlslShaderTarget.TryParse(stage + (fxc ? "_5_0" : stage == "lib" ? "_6_9" : "_6_0"), out HlslShaderTarget? target));
         SourceText text = SourceText.From(code, "shader.hlsl");
         ShaderCompilationUnit unit = HlslEnvironment.WholeFile(text) with
         {

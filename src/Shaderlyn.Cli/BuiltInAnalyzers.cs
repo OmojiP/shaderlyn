@@ -66,6 +66,7 @@ public static class BuiltInAnalyzers
         new VariableDeclarationPresenceAnalyzer(),
         new MemberAccessAnalyzer(),
         new CallSignatureAnalyzer(),
+        new RestrictedTypePlacementAnalyzer(),
         new StructOperatorAnalyzer(),
 
         // GLSL にしか無いルール。

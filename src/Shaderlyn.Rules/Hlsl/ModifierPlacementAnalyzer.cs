@@ -83,6 +83,16 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
 
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
+            if (FindSemantic(node, declaration.Place) is { } semantic
+                && (semantic.Compilers & compilers) != 0
+                && semantic.Token.GetLocation() is { } where
+                && !reported.Contains(where))
+            {
+                reported.Add(where);
+                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ModifierNotAllowed, where,
+                    $"{NameOf(declaration.Place)}に ': {semantic.Token.Text}' を付けることはできません。{semantic.Compilers.Suffix(compilers)}"));
+            }
+
             foreach ((ShaderSyntaxToken token, string message) in Check(compilation, declaration.Place, declaration.Modifiers, declaration.TypeName, compilers))
             {
                 if (token.GetLocation() is { } location && !reported.Contains(location))
@@ -91,6 +101,26 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                     context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ModifierNotAllowed, location, message));
                 }
             }
+        }
+    }
+
+    /// <summary>局所変数か typedef に付けたセマンティクスを探す。DXC は、局所変数の <c>register</c> を無視する。</summary>
+    private static (ShaderSyntaxToken Token, HlslCompilerSet Compilers)? FindSemantic(ShaderSyntaxNode node, Place place)
+    {
+        switch (node)
+        {
+            case VariableDeclarationSyntax variable when place == Place.Local:
+                return variable.Variables.SelectMany(v => v.Semantics).FirstOrDefault(s => !s.NameToken.IsMissing) is { } semantic
+                    ? (semantic.NameToken, semantic.HasArguments ? HlslCompilerSet.Fxc : HlslCompilerSet.Both)
+                    : null;
+
+            case TypedefDeclarationSyntax typedef when !typedef.Tokens.Any(t => t.Kind == ShaderSyntaxKind.OpenBraceToken):
+                return typedef.Tokens.SkipWhile(t => t.Kind != ShaderSyntaxKind.ColonToken).Skip(1).FirstOrDefault() is { Kind: ShaderSyntaxKind.IdentifierToken } name
+                    ? (name, HlslCompilerSet.Both)
+                    : null;
+
+            default:
+                return null;
         }
     }
 

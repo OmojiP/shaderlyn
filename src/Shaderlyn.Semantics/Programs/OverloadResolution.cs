@@ -277,7 +277,7 @@ internal static class OverloadResolver
                 return false;
             }
 
-            if (writeback && !CallCompatibility.IsAssignable(arguments[index]))
+            if (writeback && !CallCompatibility.IsAssignable(arguments[index], castsKeepVariable: types is HlslTypeSystem))
             {
                 return false;
             }

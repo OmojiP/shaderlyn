@@ -89,7 +89,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
             ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
 
-            if (Find(compilation, evaluator, language, candidates, arguments) is not { } found
+            if (Find(compilation, evaluator, language, name, candidates, arguments) is not { } found
                 || arguments[found.Index].GetLocation() is not { } location
                 || reported.Contains(location))
             {
@@ -109,7 +109,9 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            string message = found.Shape
+            string message = found.Shape && name == "AddUint64"
+                ? $"組み込み関数 'AddUint64' の第 {found.Index + 1} 引数に {found.Type} を渡すことはできません。uint2 か uint4 の値を渡してください。"
+                : found.Shape
                 ? $"組み込み関数 '{name}' の第 {found.Index + 1} 引数に {found.Type} を渡すことはできません。スカラーの変数を渡してください。"
                 : $"組み込み関数 '{name}' の第 {found.Index + 1} 引数に {found.Type} の値を渡すことはできません。この引数に渡せる型は {Describe(found.Allowed, compilers)} です。";
             message += rejecting.Suffix(compilers);
@@ -142,6 +144,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="evaluator">式の型の評価器。</param>
     /// <param name="language">木の言語の設定。</param>
+    /// <param name="name">関数の名前。</param>
     /// <param name="candidates">引数の数が同じ多重定義。</param>
     /// <param name="arguments">実引数。</param>
     /// <returns>見つかった引数。存在しない場合は <see langword="null"/>。</returns>
@@ -149,6 +152,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
         ShaderCompilation compilation,
         ExpressionTypeEvaluator evaluator,
         HlslLanguageOptions language,
+        string name,
         IntrinsicOverload[] candidates,
         ImmutableArray<ExpressionSyntax> arguments)
     {
@@ -159,6 +163,12 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
                 || !compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape))
             {
                 continue;
+            }
+
+            // 64 ビットの整数を、下位と上位の 2 つの成分の組で受け取る。
+            if (name == "AddUint64" && shape is { Kind: not ShaderNumericKind.Matrix, Columns: 1 or 3 })
+            {
+                return new Mismatch(i, type, Shape: true, ComponentKind: null, Allowed: []);
             }
 
             IntrinsicParameter[] parameters = [.. candidates.Select(c => c.Parameters[i])];

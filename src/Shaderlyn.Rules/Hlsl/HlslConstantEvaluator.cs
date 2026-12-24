@@ -253,7 +253,7 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
                         Add(postfix.Operand);
                         break;
 
-                    case InvocationExpressionSyntax invocation when invocation.TargetName is not { } name || !IsScalar(name):
+                    case InvocationExpressionSyntax invocation when invocation.TargetName is not { } name || !(IsScalar(name) || AttributeAtVertexAnalyzer.Evaluations.Contains(name)):
                         foreach (ExpressionSyntax argument in invocation.ArgumentExpressions)
                         {
                             Add(argument);

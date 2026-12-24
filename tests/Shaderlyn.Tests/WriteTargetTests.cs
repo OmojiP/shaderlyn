@@ -157,6 +157,35 @@ public sealed class WriteTargetTests(ITestOutputHelper output)
             fxc));
     }
 
+    /// <summary>基底の型を変えない型変換は、元の変数を指す。DXC では、スカラーの変数を除く。</summary>
+    [Theory]
+    [InlineData("(float4)v = 1;", false, false)]
+    [InlineData("(float2)v = 1;", false, false)]
+    [InlineData("(float)v += 1;", false, false)]
+    [InlineData("((float4)v).x = 1;", false, false)]
+    [InlineData("(int4)v = 1;", true, true)]
+    [InlineData("(half4)v = 1;", true, true)]
+    [InlineData("((int4)v).x = 1;", true, true)]
+    [InlineData("(float)l = 1;", true, false)]
+    [InlineData("(float)m = 1;", true, false)]
+    [InlineData("outp((float)v);", false, false)]
+    [InlineData("o2((float2)v);", false, false)]
+    [InlineData("outp((float)l);", true, false)]
+    [InlineData("o2((int2)v);", true, true)]
+    [InlineData("outp(-l);", true, true)]
+    [InlineData("outp(l++);", true, true)]
+    [InlineData("outp(true);", true, true)]
+    [InlineData("outp(v.xy);", true, true)]
+    [InlineData("outp(v);", true, true)]
+    [InlineData("outp(v.y);", false, false)]
+    public void 型変換した変数への書き込みを判定する(string statement, bool dxc, bool fxc)
+    {
+        Assert.Equal(dxc, HasError(fxc: false));
+        Assert.Equal(fxc, HasError(fxc: true));
+
+        bool HasError(bool fxc) => Analyze(Declarations + statement + "\no[0] = l + v.x;\n}\n", fxc, compatible: false).Any(d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     /// <summary>汎用の HLSL 環境で、コンピュートシェーダーの main をエントリポイントにして解析する。</summary>
     private ImmutableArray<Diagnostic> Analyze(string code, bool fxc, bool compatible)
     {

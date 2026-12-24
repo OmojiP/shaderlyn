@@ -69,6 +69,9 @@ public sealed class EntryPointInterfaceTests
         { "HL0369", "gs", "[maxvertexcount(3)]void main(point V i[1]){}", true, false },
         { "HL0369", "gs", "[maxvertexcount(3)]float4 main(point V i[1],inout PointStream<V> s):SV_Position{return 0;}", true, true },
         { "HL0369", "vs", "void main():X{}", false, true },
+        { "HL0369", "ps", "[shader(\"vertex\")]void main(){}", true, false },
+        { "HL0369", "ps", "void f(LineStream<V> s){} void main(){}", true, false },
+        { "HL0369", "ps", "float4 main(uint a:SV_Coverage,uint b:SV_InnerCoverage):SV_Target{return 0;}", true, true },
         { "HL0369", "ps", "void main():SV_Target{}", false, true },
         { "HL0369", "ps", "void main():X{}", true, true },
         { "HL0369", "ps", "void f():X{} void main(){}", false, true },
@@ -122,6 +125,30 @@ public sealed class EntryPointInterfaceTests
         Assert.Equal(dxc, HlslFileAnalysis.Count(Declarations + code, stage, fxc: false, id) > 0);
         Assert.Equal(fxc, HlslFileAnalysis.Count(Declarations + code, stage, fxc: true, id) > 0);
     }
+
+    /// <summary>レイトレーシングのエントリポイントと、エクスポートする関数の仮引数を検査する (DXC)。</summary>
+    [Theory]
+    [InlineData("[shader(\"miss\")] void f() { }", true)]
+    [InlineData("[shader(\"miss\")] void f(P p) { }", true)]
+    [InlineData("[shader(\"miss\")] void f(inout float4 p) { }", true)]
+    [InlineData("[shader(\"miss\")] float f(inout P p) { return 1; }", true)]
+    [InlineData("[shader(\"anyhit\")] void f(inout P p) { }", true)]
+    [InlineData("[shader(\"closesthit\")] void f(inout P p, inout A a) { }", true)]
+    [InlineData("[shader(\"closesthit\")] void f(inout P p, float2 a) { }", true)]
+    [InlineData("[shader(\"callable\")] void f(inout R p) { }", true)]
+    [InlineData("[shader(\"raygeneration\")] void f(inout P p) { }", true)]
+    [InlineData("[shader(\"miss\")] void f(inout P p) { }", false)]
+    [InlineData("[shader(\"miss\")] void f(in out P p) { }", false)]
+    [InlineData("[shader(\"closesthit\")] void f(inout P p, in A a) { }", false)]
+    [InlineData("[shader(\"anyhit\")] void f(inout P p, BuiltInTriangleIntersectionAttributes a) { }", false)]
+    [InlineData("[shader(\"raygeneration\")] void f() { }", false)]
+    [InlineData("[shader(\"raygeneration\")] void f(void) { }", false)]
+    [InlineData("export void f(Texture2D t) { }", true)]
+    [InlineData("export float f(R r) { return 0; }", true)]
+    [InlineData("export void f(Texture2D t);", false)]
+    [InlineData("void f(Texture2D t) { }", false)]
+    public void ライブラリの関数の仮引数を検査する(string code, bool expected)
+        => Assert.Equal(expected, HlslFileAnalysis.Count("struct P { float a; }; struct A { float2 b; }; struct R { Texture2D t; }; " + code, "lib", fxc: false, "HL0369") > 0);
 
     /// <summary>値を持つシンボルで書いた属性と配列の大きさを、値の構成ごとに検査する (既定の値は正しい)。</summary>
     [Theory]
