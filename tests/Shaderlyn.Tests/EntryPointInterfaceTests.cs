@@ -6,6 +6,45 @@ namespace Shaderlyn.Tests;
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class EntryPointInterfaceTests
 {
+    [Theory]
+    [InlineData("HitObject::MakeNop();", 1)]
+    [InlineData("MaybeReorderThread(1,1);", 1)]
+    [InlineData("dx::HitObject h=dx::HitObject::MakeNop();dx::MaybeReorderThread(1,1);", 0)]
+    [InlineData("using namespace dx;MaybeReorderThread(1,1);", 0)]
+    public void dx_名前空間の名前には修飾が必要(string body, int expected)
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"[shader(\"raygeneration\")]void main(){{{body}}}", "lib", fxc: false, "CF0310"));
+
+    [Fact]
+    public void 空の型引数を解析できる()
+        => Assert.Equal(0, HlslFileAnalysis.Count("ByteAddressBuffer b;float4 main():SV_Target{return b.Load<>(0);}", "ps_6_6", fxc: false, "CF0001"));
+
+    [Theory]
+    [InlineData("cs_6_6", "[WaveSize(4)][numthreads(1,1,1)]void main(){}", 0)]
+    [InlineData("cs_6_8", "[WaveSize(4,8,8)][numthreads(1,1,1)]void main(){}", 0)]
+    [InlineData("cs_6_6", "static const uint K=4;[WaveSize(K)][numthreads(1,1,1)]void main(){}", 0)]
+    [InlineData("cs_6_5", "[WaveSize(4)][numthreads(1,1,1)]void main(){}", 1)]
+    [InlineData("cs_6_6", "[WaveSize(4,8)][numthreads(1,1,1)]void main(){}", 1)]
+    [InlineData("cs_6_6", "[WaveSize(3)][numthreads(1,1,1)]void main(){}", 1)]
+    [InlineData("cs_6_8", "[WaveSize(8,4)][numthreads(1,1,1)]void main(){}", 1)]
+    [InlineData("cs_6_8", "[WaveSize(4,8,16)][numthreads(1,1,1)]void main(){}", 1)]
+    [InlineData("cs_6_8", "[WaveSize][numthreads(1,1,1)]void main(){}", 1)]
+    [InlineData("ps_6_6", "[WaveSize(4)]float h(){return 1;}float4 main():SV_Target{return h();}", 0)]
+    [InlineData("lib_6_8", "[shader(\"compute\")][WaveSize(4)][numthreads(1,1,1)]void m(){}", 0)]
+    [InlineData("lib_6_8", "[shader(\"pixel\")][WaveSize(4)]float4 m():SV_Target{return 0;}", 1)]
+    [InlineData("ps_6_0", "[earlydepthstencil]float4 main():SV_Target{return 0;}", 0)]
+    [InlineData("ps_6_0", "[earlydepthstencil(1)]float4 main():SV_Target{return 0;}", 1)]
+    [InlineData("ps_6_0", "[numthreads(1,1,1)]float4 main():SV_Target{return 0;}", 1)]
+    [InlineData("ps_6_0", "[partitioning(\"integer\")]float4 main():SV_Target{return 0;}", 0)]
+    [InlineData("ps_5_0", "[numthreads(1,1,1)]float4 main():SV_Target{return 0;}", 0)]
+    [InlineData("ps_5_0", "[earlydepthstencil][earlydepthstencil]float4 main():SV_Target{return 0;}", 1)]
+    [InlineData("cs_6_0", "[NumThreads(1,1,1)]void main(){}", 0)]
+    [InlineData("cs_5_0", "[NumThreads(1,1,1)]void main(){}", 1)]
+    [InlineData("cs_5_0", "[NUMTHREADS(1,1,1)][numthreads(1,1,1)]void main(){}", 0)]
+    [InlineData("cs_5_0", "[numthreads(1.0,1,1)]void main(){}", 1)]
+    [InlineData("lib_6_8", "[shader(\"vertex\")][earlydepthstencil]float4 m():SV_Position{return 0;}", 1)]
+    public void 属性の引数とステージを検査する(string target, string code, int expected)
+        => Assert.Equal(expected, HlslFileAnalysis.Count(code, target, fxc: target.EndsWith("5_0", StringComparison.Ordinal), "HL0369"));
+
     private const string Declarations = """
         struct V{float4 p:SV_Position;float2 u:TEXCOORD0;}; struct N{float4 p:SV_Position;float2 u;}; struct NO{float4 p;float2 u;}; struct NN{ V v; float z; }; struct T{float e[3]:SV_TessFactor;float i:SV_InsideTessFactor;}; T pf(){T t=(T)0;return t;}
         T pfp(InputPatch<V,3> i){T t=(T)0;return t;}

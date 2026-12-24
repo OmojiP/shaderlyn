@@ -132,6 +132,13 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
             && (tokens[i + 2].Text != "dx" || name == "HitObject"));
     }
 
+    /// <summary><c>using namespace</c> で、名前空間を取り込んでいるか。</summary>
+    public static bool UsesNamespace(AnalyzedProgram program, string name)
+    {
+        ImmutableArray<ShaderSyntaxToken> tokens = [.. program.Tree.PreprocessResult.Tokens];
+        return Enumerable.Range(0, Math.Max(tokens.Length - 2, 0)).Any(i => tokens[i].Text == "using" && tokens[i + 1].Text == "namespace" && tokens[i + 2].Text == name);
+    }
+
     /// <summary><c>struct T</c> の形で書いた名前。仮引数の型に書いた場合は、前方宣言を兼ねる。</summary>
     private static IEnumerable<ShaderSyntaxToken> ElaboratedNames(AnalyzedProgram program)
     {

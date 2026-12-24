@@ -47,6 +47,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 foreach (FunctionDeclarationSyntax function in functions.Where(f => !f.Attributes.IsEmpty))
                 {
                     CheckStageAttributes(compilation, program, function, reported);
+                    CheckAttributeArguments(compilation, program, function, reported);
                     CheckRaytracing(compilation, program, function, reported);
                 }
             }
@@ -327,6 +328,8 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 CheckSemantics(function);
             }
 
+            CheckAttributes(function);
+
             switch (stage)
             {
                 case HlslShaderStage.Mesh:
@@ -541,6 +544,18 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             {
                 ReportSignature(function, attribute.NameToken, "[numthreads(x, y, z)] に負の値は指定できません。");
                 return;
+            }
+
+            if (attribute.ArgumentTokens.Any(t => _binder.GetFloatingLiteral(t) is not null))
+            {
+                ReportSignature(function, attribute.NameToken, "[numthreads(x, y, z)] には整数を指定してください。");
+                return;
+            }
+
+            if (attribute.Name != "numthreads" && function.Attributes.All(a => a.Name != "numthreads"))
+            {
+                Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, SymbolCondition.Always, attribute.NameToken, HlslCompilerSet.Fxc,
+                    $"FXC は属性の名前の大文字と小文字を区別します。[{attribute.Name}] は [numthreads] と書いてください。");
             }
 
             // 数値の並びだけを扱う。式や定数の名前は、値を求めない。

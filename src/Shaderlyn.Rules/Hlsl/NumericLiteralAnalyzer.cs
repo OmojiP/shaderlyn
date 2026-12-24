@@ -35,6 +35,7 @@ internal sealed partial class NumericLiteralAnalyzer : HlslNodeAnalyzer
             LiteralExpressionSyntax { Token: { } token } => [token],
             VariableDeclaratorSyntax variable => variable.ArrayRankTokens,
             ParameterSyntax parameter => parameter.ArrayRankTokens,
+            AttributeSyntax attribute => attribute.ArgumentTokens,
             _ => [],
         };
 

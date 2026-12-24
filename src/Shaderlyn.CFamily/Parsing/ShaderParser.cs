@@ -3116,8 +3116,8 @@ internal abstract class ShaderParser
                 case ShaderSyntaxKind.GreaterThanToken:
                     if (--depth == 0)
                     {
-                        // 空の型引数 (HLSL 202x の PackLength<>::Value) は、静的なメンバーの前にだけ書ける。
-                        return (offset > 1 || following == ShaderSyntaxKind.ColonColonToken) && Peek(offset + 1).Kind == following ? offset : null;
+                        // 型引数は空でもよい (HLSL 202x の PackLength<>::Value、buffer.Load<>(0))。比較の式では <> と続かない。
+                        return Peek(offset + 1).Kind == following ? offset : null;
                     }
 
                     break;

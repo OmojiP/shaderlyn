@@ -579,8 +579,13 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         // 組み込みは、その木の言語のバージョンとステージで使えるものだけを見る (GLSL の gl_FragCoord は頂点シェーダーに無い)。
         ShaderTypeSystem types = compilation.TypeSystem.ForTree(program.Tree);
 
+        // DXC の dx 名前空間の名前は、dx:: か using namespace dx がなければ参照できない。
+        bool lacksNamespace = program.Tree.Language is HlslLanguageOptions
+                              && identifier.Name is "HitObject" or "MaybeReorderThread"
+                              && !HlslDeclaredTypes.UsesNamespace(program, "dx");
+
         // GLSL の、この構成に無い組み込みの関数の呼び出しと変数は、GL0001 / GL0002 が伝える (GlslBuiltinCallAnalyzer、GlslBuiltinRequirementAnalyzer)。
-        if (types.IsKnownFunction(identifier.Name, program.Tree)
+        if ((!lacksNamespace && types.IsKnownFunction(identifier.Name, program.Tree))
             || (invoked && types is GlslTypeSystem glsl && glsl.IsUnavailableBuiltinFunction(identifier.Name))
             || (!invoked && types is GlslTypeSystem glslVariables && glslVariables.IsUnavailableBuiltinVariable(identifier.Name))
             || (types.IsKnownConstant(identifier.Name)
@@ -599,7 +604,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             || !compilation.IsReportable(identifier)
             || !compilation.HasCompleteDependenciesAt(identifier)
             || identifier.GetLocation() is not { } location
-            || qualifiers.Contains((location.FilePath, location.Span.Start)))
+            || (!lacksNamespace && qualifiers.Contains((location.FilePath, location.Span.Start))))
         {
             return;
         }

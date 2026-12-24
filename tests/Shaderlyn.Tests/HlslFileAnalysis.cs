@@ -14,12 +14,12 @@ internal static class HlslFileAnalysis
 {
     /// <summary>コードを解析し、報告を返す。</summary>
     /// <param name="code">HLSL のコード。</param>
-    /// <param name="stage">ターゲットのステージ (<c>cs</c> など)。</param>
+    /// <param name="stage">ターゲットのステージ (<c>cs</c> など) か、ターゲットそのもの (<c>cs_6_6</c>)。</param>
     /// <param name="fxc">FXC (シェーダーモデル 5.0) の場合は <see langword="true"/>、DXC (6.0。メッシュ・増幅シェーダーは 6.5、ライブラリは 6.9) の場合は <see langword="false"/>。</param>
     /// <param name="variants">構成の空間。省略した場合は、シンボルを宣言しない。</param>
     public static ImmutableArray<Diagnostic> Analyze(string code, string stage, bool fxc, VariantSpace? variants = null)
     {
-        Assert.True(HlslShaderTarget.TryParse(stage + (fxc ? "_5_0" : stage switch { "lib" => "_6_9", "ms" or "as" => "_6_5", _ => "_6_0" }), out HlslShaderTarget? target));
+        Assert.True(HlslShaderTarget.TryParse(stage.Contains('_', StringComparison.Ordinal) ? stage : stage + (fxc ? "_5_0" : stage switch { "lib" => "_6_9", "ms" or "as" => "_6_5", _ => "_6_0" }), out HlslShaderTarget? target));
         SourceText text = SourceText.From(code, "shader.hlsl");
         ShaderCompilationUnit unit = HlslEnvironment.WholeFile(text) with
         {
