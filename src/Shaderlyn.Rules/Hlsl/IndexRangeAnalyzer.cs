@@ -467,6 +467,12 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
 
                 values.Add(value);
 
+                // 0 から減らした uint の変数は、最大の値になる。
+                if (value + step < 0 && ((VariableDeclarationSyntax)loop.Initializer!).Type.Name is "uint" or "uint32_t" or "dword")
+                {
+                    value += 4294967296;
+                }
+
                 if (values.Count >= stopAt)
                 {
                     return values;

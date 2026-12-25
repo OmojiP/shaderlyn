@@ -85,6 +85,43 @@ public sealed class LoopIterationTests
     [InlineData("for (int k = 0; k < 3; k++) { [unroll] for (int j = 0; j < 3; j++) r += 0.5; }", false)]
     public void 外側のループの変数で回数が変わるループを報告する(string body, bool dxc) => AssertUnroll(body, dxc, false);
 
+    /// <summary>変数の値が条件を偽にしないループを報告する。</summary>
+    [Theory]
+    [InlineData("for (int i = 0; i < 4; i += 0) { r += 0.5; }", true, true)]
+    [InlineData("for (int i = 0; i < 4; i = i) { r += 0.5; }", true, true)]
+    [InlineData("for (int i = 0, j = 0; i < 4; j++) { r += 0.5; }", true, true)]
+    [InlineData("for (int i = 0; i < 4; i = 1) { r += 0.5; }", true, true)]
+    [InlineData("for (uint i = 4; i >= 0; i--) { r += 0.5; }", true, true)]
+    [InlineData("for (int i = 0; i != 5; i += 2) { r += 0.5; }", true, false)]
+    [InlineData("for (int i = 0; i < 4; i *= 2) { r += 0.5; }", true, false)]
+    [InlineData("for (int i = 1; i < 4; i *= 2) { r += 0.5; }", false, false)]
+    [InlineData("for (uint i = 8; i > 0; i >>= 1) { r += 0.5; }", false, false)]
+    [InlineData("for (int i = 0; i != 5; i++) { r += 0.5; }", false, false)]
+    [InlineData("for (int i = 0; i < 4; ) { i = 9; r += 0.5; }", false, false)]
+    public void 変数が変わらないループを報告する(string body, bool dxc, bool fxc)
+    {
+        Assert.Equal(dxc, Count(body, fxc: false, "HL0389") == 1);
+        Assert.Equal(fxc, Count(body, fxc: true, "HL0389") == 1);
+    }
+
+    /// <summary>条件の値が変わらないループは、DXC だけが誤りにする。</summary>
+    [Theory]
+    [InlineData("while (v.x > 0) { U[0] = 1; }", 1)]
+    [InlineData("float q = v.z * 2; while (q > 0) { U[0] = 1; }", 1)]
+    [InlineData("for (int j = 0; v.x > 0; j++) { U[0] = 1; }", 1)]
+    [InlineData("while (v.x > 0) { if (v.y > 1) discard; }", 1)]
+    [InlineData("while (v.x > 0) { }", 0)]
+    [InlineData("do { U[0] = 1; } while (v.x > 0);", 0)]
+    [InlineData("while (g > 0) { U[0] = 1; }", 0)]
+    [InlineData("while (v.x > 0) { if (v.y > 1) break; U[0] = 1; }", 0)]
+    [InlineData("float q = v.z; while (q > 0) { U[0] = 1; q -= 1; }", 0)]
+    public void 条件の値が変わらないループを報告する(string body, int expected)
+    {
+        string code = $"RWBuffer<float> U : register(u1); float g; float4 main(float4 v : V) : SV_Target {{ {body} return 0; }}";
+        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0389"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0389"));
+    }
+
     private static void AssertUnroll(string body, bool dxc, bool fxc, string functions = "")
     {
         Assert.Equal(dxc, Count(body, fxc: false, "HL0388", functions) == 1);

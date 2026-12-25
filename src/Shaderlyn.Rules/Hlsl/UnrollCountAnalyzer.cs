@@ -63,6 +63,12 @@ internal sealed class UnrollCountAnalyzer : HlslNodeAnalyzer
             rejecting &= HlslCompilerSet.Fxc;
         }
 
+        // DXC は、変数の値を変えない空のループを取り除く。
+        if (node is ForStatementSyntax { Body: BlockStatementSyntax { Statements.IsEmpty: true } } empty && !empty.Incrementors.Any(i => i.Node is not null))
+        {
+            rejecting &= HlslCompilerSet.Fxc;
+        }
+
         string bound = string.Join("', '", sources.Select(s => s.Name).Distinct());
         scope.Report(node, unroll.NameToken, rejecting, $"ループの回数が '{bound}' の値で変わるため、[unroll] で展開できません。[unroll(n)] で最大の回数を指定するか、[unroll] を削除してください");
     }

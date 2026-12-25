@@ -139,6 +139,17 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
             case CastExpressionSyntax cast when !cast.Type.ArrayRanks.IsDefaultOrEmpty:
                 return Declared(cast.Type.Name, cast.Type.ArrayRanks);
 
+            // 構造体か配列を指定した Load<S>(offset)。
+            case InvocationExpressionSyntax { HasTypeArguments: true, Target: MemberAccessExpressionSyntax { Name: "Load", Target: IdentifierExpressionSyntax buffer }, TypeArgumentTokens: [{ Kind: ShaderSyntaxKind.IdentifierToken, Text: var loaded }, ..] } load
+                when TypeOf(buffer) is { IsArray: false, Name: "ByteAddressBuffer" or "RWByteAddressBuffer" }:
+                return load.TypeArgumentTokens switch
+                {
+                    [_] when IsPlainStruct(loaded) => new HlslValueType(loaded, []),
+                    [_, { Kind: ShaderSyntaxKind.OpenBracketToken }, var length, { Kind: ShaderSyntaxKind.CloseBracketToken }] when IsKnown(loaded) && LiteralOf(length) is > 0 and < 65536 and { } count
+                        => new HlslValueType(loaded, [(int)count]),
+                    _ => Scalar(expression),
+                };
+
             case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } invocation
                 when !_binder.CallsNonGlobalFunction(invocation, name)
                     && compilation.GetFunctionDeclarations(name, program) is { IsDefaultOrEmpty: false } functions

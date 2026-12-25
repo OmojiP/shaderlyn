@@ -519,7 +519,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 
         if (declared.IsUnknown
             || CountRequiredComponents(compilation.TypeSystem, conditions, binder, declaration, variable, structs) is not { } required
-            || CountWrittenComponents(conditions, binder, list) is not { } written
+            || CountWrittenComponents(conditions, binder, compilation.IsSlang || program.Tree.Language is not Shaderlyn.Hlsl.Parsing.HlslLanguageOptions ? null : new HlslAggregateTypes(compilation, program), list) is not { } written
             || list.GetLocation() is not { } location
             || reported.Contains(location))
         {
@@ -834,12 +834,14 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     /// <summary>波括弧の中に書かれた成分の個数を数える。</summary>
     /// <param name="conditions">ノードの出現条件。</param>
     /// <param name="binder">式の型を取得する仕組み。</param>
+    /// <param name="aggregates">構造体と配列の成分を数える仕組み。HLSL 以外では <see langword="null"/>。</param>
     /// <param name="list">対象の初期化子リスト。</param>
     /// <returns>出現条件ごとの個数。1 つでも型が分からない要素があれば <see langword="null"/>。</returns>
     /// <remarks>代入先のメンバーと同じく、条件ごとに分けて数える。</remarks>
     private static Dictionary<SymbolCondition, int>? CountWrittenComponents(
         ConditionMap conditions,
         ExpressionTypeBinder binder,
+        HlslAggregateTypes? aggregates,
         InitializerListExpressionSyntax list)
     {
         Dictionary<SymbolCondition, int> counts = [];
@@ -860,7 +862,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
 
             if (element is InitializerListExpressionSyntax nested)
             {
-                if (CountWrittenComponents(conditions, binder, nested) is not { } inner)
+                if (CountWrittenComponents(conditions, binder, aggregates, nested) is not { } inner)
                 {
                     return null;
                 }
@@ -874,7 +876,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            if (binder.CountComponents(element) is not { } written)
+            if ((binder.CountComponents(element) ?? aggregates?.CountComponents(element)) is not { } written)
             {
                 return null;
             }

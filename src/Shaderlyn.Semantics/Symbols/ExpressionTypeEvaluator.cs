@@ -199,13 +199,13 @@ public sealed class ExpressionTypeEvaluator
             return EvaluateTemplateCall(candidates, invocation);
         }
 
-        // ほかの型引数を書いた呼び出しの型は、ByteAddressBuffer の Load<float4>(i) だけを主張する。
+        // ほかの型引数を書いた呼び出しの型は、ByteAddressBuffer の Load<float4>(i) と Load<S>(i) だけを主張する。
         if (invocation.HasTypeArguments)
         {
             return TypeSystem is HlslTypeSystem
                 && invocation is { Target: MemberAccessExpressionSyntax { Name: "Load", Target: IdentifierExpressionSyntax buffer }, TypeArgumentTokens: [{ Kind: ShaderSyntaxKind.IdentifierToken, Text: var loaded }] }
                 && _resolve(buffer) is { IsArray: false, TypeName: "ByteAddressBuffer" or "RWByteAddressBuffer" }
-                && TypeSystem.TryDescribeNumeric(loaded, out _)
+                && (TypeSystem.TryDescribeNumeric(loaded, out _) || (_structFields.ContainsKey(loaded) && !TemplateStructs.ContainsKey(loaded) && !UnknownTypeNames.Contains(loaded)))
                     ? loaded
                     : null;
         }
