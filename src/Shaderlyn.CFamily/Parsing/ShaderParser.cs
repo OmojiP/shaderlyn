@@ -407,7 +407,7 @@ internal abstract class ShaderParser
     private DeclarationSyntax ParseDeclaration(ImmutableArray<AttributeSyntax> attributes)
     {
         // enum は DXC 2017 から使える。どのコンパイラと HLSL のバージョンでも使えなければ、報告して読み飛ばす (FXC / DXC 2016)。
-        if (CurrentTextIs("enum"))
+        if (CurrentTextIs("enum") && !IsElaboratedEnum())
         {
             return AcceptsEnums
                 ? ParseEnum(attributes)
@@ -463,7 +463,7 @@ internal abstract class ShaderParser
         ImmutableArray<ShaderSyntaxToken> modifiers = ParseModifiers();
 
         // 修飾子の後ろの enum (Slang の public enum Mode { … })。
-        if (!modifiers.IsEmpty && AcceptsEnums && CurrentTextIs("enum"))
+        if (!modifiers.IsEmpty && AcceptsEnums && CurrentTextIs("enum") && !IsElaboratedEnum())
         {
             return ParseEnum(attributes);
         }
@@ -1322,11 +1322,13 @@ internal abstract class ShaderParser
         }
 
         ShaderSyntaxToken closeBrace = Expect(ShaderSyntaxKind.CloseBraceToken, "'}'");
+        ImmutableArray<ShaderNodeOrTokenEntry> declarators = AllowsOmittedTypeSemicolon ? [] : ParseTypeDeclarators();
         ShaderSyntaxToken semicolon = ExpectTypeSemicolon();
 
         return new EnumDeclarationSyntax(keyword, scope, name, baseType.ToImmutable(), openBrace, members.ToImmutable(), closeBrace, semicolon)
         {
             // 名前の無い enum の列挙子は、修飾する名前が無いので、そのまま書ける。
+            Declarators = declarators,
             QualifiedByDefault = EnumMembersNeedQualificationByDefault && name is not null && !attributes.Any(a => a.Name == "UnscopedEnum"),
         };
     }
@@ -1411,6 +1413,32 @@ internal abstract class ShaderParser
             return FinishTypedefOfStruct(typedefKeyword, keyword, name, openBrace, members, closeBrace, colon, baseType, specialization.ToImmutable(), modifiers);
         }
 
+        ImmutableArray<ShaderNodeOrTokenEntry> declarators = ParseTypeDeclarators();
+
+        ShaderSyntaxToken semicolon = declarators.Length > 0
+            ? Expect(ShaderSyntaxKind.SemicolonToken, "';'")
+            : ExpectTypeSemicolon();
+
+        return new StructDeclarationSyntax(
+            keyword, name, openBrace, members, closeBrace, declarators, semicolon, colon, baseType,
+            specialization.ToImmutable())
+        {
+            BaseTypes = baseTypes.ToImmutable(),
+            Attributes = attributes,
+            Modifiers = modifiers,
+            GenericParameterTokens = genericParameters,
+        };
+    }
+
+    /// <summary>今の位置が、型の名前の前に付けた <c>enum</c> (<c>enum Mode m;</c>) か。</summary>
+    private bool IsElaboratedEnum()
+        => IsTypePrefixModifier("enum")
+           && Peek(1) is { Kind: ShaderSyntaxKind.IdentifierToken, Text: not ("class" or "struct") }
+           && Peek(2).Kind == ShaderSyntaxKind.IdentifierToken;
+
+    /// <summary>構造体と列挙型の閉じ波括弧の後ろの、変数の宣言 (<c>struct Light { … } g_light;</c>) を読む。</summary>
+    private ImmutableArray<ShaderNodeOrTokenEntry> ParseTypeDeclarators()
+    {
         ImmutableArray<ShaderNodeOrTokenEntry>.Builder declarators =
             ImmutableArray.CreateBuilder<ShaderNodeOrTokenEntry>();
 
@@ -1429,19 +1457,7 @@ internal abstract class ShaderParser
             declarators.Add(ShaderNodeOrTokenEntry.FromToken(Advance()));
         }
 
-        ShaderSyntaxToken semicolon = declarators.Count > 0
-            ? Expect(ShaderSyntaxKind.SemicolonToken, "';'")
-            : ExpectTypeSemicolon();
-
-        return new StructDeclarationSyntax(
-            keyword, name, openBrace, members, closeBrace, declarators.ToImmutable(), semicolon, colon, baseType,
-            specialization.ToImmutable())
-        {
-            BaseTypes = baseTypes.ToImmutable(),
-            Attributes = attributes,
-            Modifiers = modifiers,
-            GenericParameterTokens = genericParameters,
-        };
+        return declarators.ToImmutable();
     }
 
     /// <summary>構造体の typedef の、閉じ波括弧の後ろの別名と <c>;</c> を読み、構造体の宣言を作る。</summary>

@@ -369,7 +369,11 @@ internal sealed class LocalScopes
             else if (statements[i] is LocalDeclarationStatementSyntax { Declaration: StructDeclarationSyntax structure })
             {
                 // 構造体の宣言と同時に宣言した変数 (struct S { float y[5]; } str;)。
-                AddStructInstances(scope, i, structure);
+                AddTypeInstances(scope, i, structure, structure.Name, structure.Declarators);
+            }
+            else if (statements[i] is LocalDeclarationStatementSyntax { Declaration: EnumDeclarationSyntax enumeration })
+            {
+                AddTypeInstances(scope, i, enumeration, enumeration.Name, enumeration.Declarators);
             }
             else if (_loopVariablesLeak && statements[i] is ForStatementSyntax { Initializer: VariableDeclarationSyntax initializer })
             {
@@ -430,15 +434,17 @@ internal sealed class LocalScopes
         }
     }
 
-    /// <summary>関数の中で構造体の宣言と同時に宣言した変数を、その文より後から見えるものとして載せる。</summary>
+    /// <summary>関数の中で構造体か列挙型の宣言と同時に宣言した変数を、その文より後から見えるものとして載せる。</summary>
     /// <param name="scope">範囲の節。</param>
     /// <param name="statement">文の番号。</param>
-    /// <param name="structure">構造体の宣言。</param>
-    private void AddStructInstances(SyntaxNode scope, int statement, StructDeclarationSyntax structure)
+    /// <param name="type">型の宣言。</param>
+    /// <param name="name">型の名前。</param>
+    /// <param name="declarators">型の宣言に続けて宣言した変数。</param>
+    private void AddTypeInstances(SyntaxNode scope, int statement, DeclarationSyntax type, string name, ImmutableArray<ShaderNodeOrTokenEntry> declarators)
     {
         int index = 0;
 
-        foreach (VariableDeclaratorSyntax variable in structure.Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>())
+        foreach (VariableDeclaratorSyntax variable in declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>())
         {
             Add(
                 scope,
@@ -447,9 +453,9 @@ internal sealed class LocalScopes
                     statement,
                     index++,
                     new LocalDeclaration(
-                        new ResolvedTypeName(structure.Name, variable.IsArray, null, variable.ArrayDimensions),
+                        new ResolvedTypeName(name, variable.IsArray, null, variable.ArrayDimensions),
                         variable,
-                        _conditions.GetCondition(structure))));
+                        _conditions.GetCondition(type))));
         }
     }
 

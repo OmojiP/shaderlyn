@@ -1669,6 +1669,14 @@ public sealed partial class ExpressionTypeBinder
             }
         }
 
+        foreach (EnumDeclarationSyntax enumeration in declarations.OfType<EnumDeclarationSyntax>())
+        {
+            foreach (VariableDeclaratorSyntax declarator in enumeration.Variables)
+            {
+                Note(declarator.Name, new ResolvedTypeName(enumeration.Name, declarator.IsArray, null, declarator.ArrayDimensions), enumeration);
+            }
+        }
+
         foreach ((string name, ImmutableArray<(VariableDeclarationSyntax Declaration, VariableDeclaratorSyntax Declarator)> named) in globals)
         {
             foreach ((VariableDeclarationSyntax declaration, VariableDeclaratorSyntax declarator) in named)

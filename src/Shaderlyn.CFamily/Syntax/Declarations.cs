@@ -1033,6 +1033,12 @@ public sealed class EnumDeclarationSyntax(
     /// <summary>閉じ波括弧。</summary>
     public ShaderSyntaxToken CloseBrace { get; } = closeBrace;
 
+    /// <summary>宣言に続けて宣言した変数 (<c>enum Mode { … } g_mode;</c>) と区切りのカンマ。</summary>
+    internal ImmutableArray<ShaderNodeOrTokenEntry> Declarators { get; init; } = [];
+
+    /// <summary>宣言に続けて宣言した変数。</summary>
+    internal IEnumerable<VariableDeclaratorSyntax> Variables => Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>();
+
     /// <summary>セミコロン。</summary>
     public ShaderSyntaxToken SemicolonToken { get; } = semicolonToken;
 
@@ -1064,6 +1070,12 @@ public sealed class EnumDeclarationSyntax(
         }
 
         yield return CloseBrace;
+
+        foreach (ShaderNodeOrTokenEntry entry in Declarators)
+        {
+            yield return entry.ToNodeOrToken();
+        }
+
         yield return SemicolonToken;
     }
 }

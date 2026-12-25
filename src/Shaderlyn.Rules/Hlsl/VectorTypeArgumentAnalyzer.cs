@@ -135,7 +135,7 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                if (!IsConstant(declarator, kind, 0))
+                if (!HlslConstantEvaluator.IsConstantVariable(binder, declarator, kind))
                 {
                     return (identifier.Identifier, HlslCompilerSet.Both);
                 }
@@ -149,16 +149,6 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
 
             return null;
         }
-
-        // 値を特定できない書き方の初期化子は、定数として扱う。
-        bool IsConstant(ShaderSyntaxNode declarator, DeclaredNameKind kind, int depth)
-            => declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } declared
-               && declaration.HasModifier("const")
-               && (kind == DeclaredNameKind.Local || declaration.HasModifier("static"))
-               && (depth > 8 || declared.Initializer is not { } initializer
-                   || initializer is not IdentifierExpressionSyntax copied
-                   || binder.ResolveName(copied) is not { Kind: var source and (DeclaredNameKind.Local or DeclaredNameKind.Global), Candidates: [{ Declarator: { } next, Condition.IsAlways: true }] }
-                   || IsConstant(next, source, depth + 1));
 
         // テンプレートの仮引数の値は、呼び出しごとに異なる。
         long? ValueOf(ShaderSyntaxToken constant)

@@ -61,6 +61,9 @@ public sealed class RuleFixtureTests
         ["HL0405"] = "HLSL 202x だけの規則なので、Unity の .shader では起こせない",
         ["HL0406"] = "シェーダーモデル 6.8 の Barrier と 6.9 の RayQuery の規則なので、Unity の .shader では起こせない",
 
+        // Unity の既定のコンパイラの FXC は、列挙型を受け付けない。EnumUseTests で、汎用の HLSL として確かめている。
+        ["HL0408"] = "DXC だけの列挙型の規則なので、Unity の .shader では起こせない",
+
         // Unity にはメッシュシェーダーを指定する #pragma が存在しない。SystemValueSemanticTests で、Slang と汎用の HLSL として確かめている。
         ["CF0303"] = "メッシュシェーダーの規則なので、Unity の .shader では起こせない",
 

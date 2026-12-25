@@ -1356,7 +1356,7 @@ public sealed partial class ShaderCompilation
 
     /// <summary><c>enum</c> の宣言が、外側に見せる名前を列挙する。</summary>
     /// <param name="enumeration">対象の宣言。</param>
-    /// <returns>型の名前と、スコープの無い列挙子の名前。</returns>
+    /// <returns>型の名前と、スコープの無い列挙子の名前と、宣言に続けて宣言した変数の名前。</returns>
     /// <remarks>
     /// スコープの無い列挙子 (<c>enum Mode { A }</c> の <c>A</c>) は、型の名前で修飾しなくても見える。
     /// <c>enum class</c> の列挙子は <c>Mode::A</c> とだけ書くので、名前としては見せない。
@@ -1376,6 +1376,11 @@ public sealed partial class ShaderCompilation
             {
                 yield return member.Name;
             }
+        }
+
+        foreach (VariableDeclaratorSyntax variable in enumeration.Variables)
+        {
+            yield return variable.Name;
         }
     }
 

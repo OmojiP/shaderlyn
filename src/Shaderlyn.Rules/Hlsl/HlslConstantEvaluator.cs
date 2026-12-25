@@ -227,6 +227,15 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
         return null;
     }
 
+    /// <summary>定数式に使用できる変数か。初期化子の値を特定できない場合は、使用できるものとして扱う。</summary>
+    internal static bool IsConstantVariable(ExpressionTypeBinder binder, ShaderSyntaxNode declarator, DeclaredNameKind kind, int depth = 0)
+        => declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } declared
+           && declaration.HasModifier("const")
+           && (kind == DeclaredNameKind.Local || declaration.HasModifier("static"))
+           && (depth > 8 || declared.Initializer is not IdentifierExpressionSyntax copied
+               || binder.ResolveName(copied) is not { Kind: var source and (DeclaredNameKind.Local or DeclaredNameKind.Global), Candidates: [{ Declarator: { } next, Condition.IsAlways: true }] }
+               || IsConstantVariable(binder, next, source, depth + 1));
+
     /// <summary>変数の値を、宣言した後で書き換える可能性があるか。</summary>
     /// <param name="variable">変数の宣言子。</param>
     /// <param name="scope">変数を使用できる範囲。</param>

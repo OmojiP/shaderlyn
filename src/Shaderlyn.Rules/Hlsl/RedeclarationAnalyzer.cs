@@ -176,6 +176,15 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                         }
                     }
 
+                    // enum class の列挙子は、その列挙型の範囲に入る。
+                    if (compilers != HlslCompilerSet.None && node is EnumDeclarationSyntax { IsScoped: true } enumeration)
+                    {
+                        foreach (EnumMemberSyntax member in enumeration.Members)
+                        {
+                            Add(DescribeMember(member, condition), KeyOf(enumeration.OpenBrace.GetLocation()));
+                        }
+                    }
+
                     (ShaderSyntaxToken open, ImmutableArray<StatementSyntax> statements) = node switch
                     {
                         BlockStatementSyntax body => (body.OpenBrace, body.Statements),
@@ -497,6 +506,23 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                     structure.Name, name.GetLocation(), condition.GetCondition(structure), StructShape, SharesTypeNames: isGlobal && compilers.HasFlag(HlslCompilerSet.Fxc));
                 break;
 
+            // enum class でない列挙型の列挙子は、変数と同じ名前の空間に入る。
+            case EnumDeclarationSyntax enumeration:
+                if (enumeration.NameToken is { IsMissing: false } enumName)
+                {
+                    yield return new Declared(enumeration.Name, enumName.GetLocation(), condition.GetCondition(enumeration), StructShape);
+                }
+
+                if (!enumeration.IsScoped)
+                {
+                    foreach (EnumMemberSyntax member in enumeration.Members)
+                    {
+                        yield return DescribeMember(member, condition);
+                    }
+                }
+
+                break;
+
             case TypedefDeclarationSyntax alias when isGlobal && AliasOf(alias) is { } aliasName:
                 yield return new Declared(
                     aliasName.Text, aliasName.GetLocation(), condition.GetCondition(alias), TypedefShape, SharesTypeNames: compilers.HasFlag(HlslCompilerSet.Fxc));
@@ -513,6 +539,9 @@ internal sealed class RedeclarationAnalyzer : SemanticRuleAnalyzer
                 SharesFunctionNames: true,
                 SharesTypeNames: isGlobal && compilers.HasFlag(HlslCompilerSet.Fxc)));
     }
+
+    private static Declared DescribeMember(EnumMemberSyntax member, ConditionMap condition)
+        => new(member.Name, member.NameToken.GetLocation(), condition.GetCondition(member), string.Empty, SharesFunctionNames: true);
 
     /// <summary>関数の外で宣言した typedef の別名。</summary>
     internal static HashSet<string> AliasesOf(ShaderSyntaxTree tree) => [.. tree.Root.Declarations.OfType<TypedefDeclarationSyntax>().Select(t => AliasOf(t)?.Text).OfType<string>()];

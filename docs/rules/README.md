@@ -251,6 +251,7 @@ HLSL 固有のもの (セマンティクス、レジスタ、cbuffer、template�
 | [HL0405](HL0405.md) | HLSL 202x の `auto` の、初期値の不足と、型を決められない初期値 | エラー |
 | [HL0406](HL0406.md) | `Barrier` に渡した、誤った組み合わせの値と、コンパイル時に決まらない値。`RayQuery` のフラグの不足 (DXC) | エラー |
 | [HL0407](HL0407.md) | 同じ `RWStructuredBuffer` への、`IncrementCounter` と `DecrementCounter` の両方の使用 | エラー |
+| [HL0408](HL0408.md) | 列挙子に指定した整数の定数でない値と、使用できない場所の列挙型の値 (違う列挙型の `case`、`enum class` の値の添字など) (DXC) | エラー |
 
 ## GLSL
 

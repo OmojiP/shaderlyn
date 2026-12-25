@@ -51,6 +51,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0356: ステージが決まっている組み込み関数の、ほかのステージでの使用も報告する。グループの同期・`groupshared` の変数の読み取り・`QuadReadAcrossX` など・
   レイトレーシングの関数 (`TraceRay`・`ReportHit`・`WorldRayOrigin` など)・`SetMeshOutputCounts`・`DispatchMesh` を対象にする。
   レイトレーシングのシェーダーでの微分と、LOD を指定しないサンプリングも報告する
+- HL0408: 列挙子に指定した整数の定数でない値と、違う列挙型の `case`、`enum class` の値の添字などの、列挙型の誤った使用 (DXC。[HL0408](docs/rules/HL0408.md))
 - HL0407: 1 つのエントリポイントでの、同じ `RWStructuredBuffer` への `IncrementCounter` と `DecrementCounter` の両方の使用 ([HL0407](docs/rules/HL0407.md))
 - HL0406: `RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS` を指定していない `RayQuery` での `RAY_FLAG_FORCE_OMM_2_STATE` の使用と、`Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0406](docs/rules/HL0406.md))
 - HL0405: HLSL 202x の `auto` の、初期値の不足・型を決められない初期値・使用できない場所での使用 ([HL0405](docs/rules/HL0405.md))
@@ -163,6 +164,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0361: 組み込み関数が受け付けない形の引数 (`cross` の 2 成分のベクトル、`transpose` のベクトル、`max` に渡したベクトルと行列の組など) と、リソース・構造体・配列
 - HL0376: 条件演算子で選択したベクトルと、展開されないループの変数を使用したオフセット
 - HL0381: 数値を初期化するリスト (`float2 v = { tex, 1 };`) に書いたテクスチャ・バッファ・サンプラー (DXC)
+- CF0314: 列挙型と列挙子の名前の重複も報告する (HLSL。[CF0314](docs/rules/CF0314.md))
 - CF0314: `cbuffer` のメンバー・構造体のフィールドとメソッド・typedef の名前の重複と、変数と関数の同じ名前 (HLSL)。FXC では、構造体と同じ名前の変数・関数も報告する
 - CF0401 / CF0402 / CF0403 / HL0365: 構造体のメソッド (`s.f(x)`・`S::f(x)`) と名前空間の関数 (`n::f(x)`) に渡した引数も検査する (HLSL)
 - CF0401: `out` / `inout` のベクトルか行列の仮引数に渡した、スカラーの変数 (FXC)
@@ -187,6 +189,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- CF0001: 型の名前の前に `enum` を付けた宣言 (`enum Mode m;`) と、列挙型の宣言に続けて書いた変数 (`enum Mode { … } m;`) を、構文の誤りと報告していたのを修正した (HLSL)
 - CF0402: 仮引数が存在しないことを表す `void f(void)` の関数を `f()` で呼び出すと、引数が 1 個必要だと報告していたのを修正した
 - CF0401: 整数の `out` の仮引数に浮動小数の変数を渡した呼び出しは、関数が定数の 0 だけを書き込む場合は報告しない (DXC)
 - HL0356: 微分とサンプリングの結果を、`out` の仮引数か戻り値で受け取った呼び出し元が使用しない場合は報告しない

@@ -68,6 +68,7 @@ public static class BuiltInAnalyzers
         new CallSignatureAnalyzer(),
         new RestrictedTypePlacementAnalyzer(),
         new TypeUseAnalyzer(),
+        new EnumUseAnalyzer(),
         new NodeRecordConversionAnalyzer(),
         new StructOperatorAnalyzer(),
 

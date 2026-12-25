@@ -129,7 +129,7 @@ internal sealed class HlslParser : ShaderParser
 
     /// <inheritdoc/>
     /// <remarks>型の名前の前の <c>struct</c> / <c>class</c> (<c>struct B b;</c>) と、テンプレートの依存する型の <c>typename</c> (<c>typename T::Type f()</c>) も、型の前の修飾子として読む。</remarks>
-    protected override bool IsTypePrefixModifier(string text) => text is "struct" or "class" or "typename" || HlslKeywords.TypePrefixModifiers.Contains(text);
+    protected override bool IsTypePrefixModifier(string text) => text is "struct" or "class" or "typename" || (text == "enum" && AcceptsEnums) || HlslKeywords.TypePrefixModifiers.Contains(text);
 
     /// <inheritdoc/>
     protected override bool IsParameterModifier(string text) => HlslKeywords.MeshParameterModifiers.Contains(text);

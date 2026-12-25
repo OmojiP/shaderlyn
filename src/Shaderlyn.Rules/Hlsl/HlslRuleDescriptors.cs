@@ -988,6 +988,16 @@ internal static class HlslRuleDescriptors
         description: "HLSL 202x では、const の値と定数バッファの値から呼び出せるのは、const のメソッドだけです。const のメソッドの中では、mutable でないメンバーに書き込めません。",
         helpLinkUri: DocumentationLinks.For("HL0402"));
 
+    /// <summary>HL0408: 列挙子の値の誤りと、列挙型の値を使用できない場所。</summary>
+    public static DiagnosticDescriptor InvalidEnumUse { get; } = new(
+        id: "HL0408",
+        title: "列挙型の使い方が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "列挙子の値には、コンパイル時に決まる整数を指定します。enum class の値は整数に暗黙に変換されないため、添字と配列の大きさに使用できません。case の値は、switch の値と同じ列挙型にします。",
+        helpLinkUri: DocumentationLinks.For("HL0408"));
+
     /// <summary>HL0403: 関数の属性の、正しくない引数と、付けられない場所。</summary>
     public static DiagnosticDescriptor InvalidFunctionAttribute { get; } = new(
         id: "HL0403",
