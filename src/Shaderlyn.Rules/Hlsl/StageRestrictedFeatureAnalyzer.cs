@@ -230,7 +230,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                 _ => null,
             };
 
-            if ((condition is not null && constants.Evaluate(condition) is not null)
+            // 必ず実行する側のコードは、取り除かない。
+            if ((condition is not null && constants.Evaluate(condition) is { } value && !(value.Value != 0 && parent is IfStatementSyntax taken && ReferenceEquals(child, taken.ThenStatement)))
                 || (parent is BlockStatementSyntax block && block.Statements.TakeWhile(s => !ReferenceEquals(s, child)).Any(s => s is JumpStatementSyntax or ReturnStatementSyntax
                         || (s is IfStatementSyntax exit && constants.Evaluate(exit.Condition) is not null && exit.DescendantNodesAndSelf().Any(n => n is JumpStatementSyntax or ReturnStatementSyntax)))))
             {
@@ -707,6 +708,15 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     HlslShaderStage.Mesh => "mesh",
                     _ => "amplification",
                 });
+            }
+
+            // パッチ定数関数も、ハルシェーダーとしてコンパイルする。
+            if (stage == HlslShaderStage.Hull
+                && function.Attributes.FirstOrDefault(a => a.Name.Equals("patchconstantfunc", StringComparison.OrdinalIgnoreCase)) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } patch] }
+                && functions.Where(f => f.Name == patch.Text.Trim('"')).ToArray() is [{ } constant]
+                && seen.Add(constant))
+            {
+                yield return (constant, "hull");
             }
         }
     }

@@ -36,6 +36,12 @@ internal sealed class UnrollCountAnalyzer : HlslNodeAnalyzer
             return;
         }
 
+        if (node is ForStatementSyntax inner && CounterOfKeptLoop(inner, condition, loop) is { } outer && !loop.Exits(scope).Any())
+        {
+            scope.Report(node, unroll.NameToken, HlslCompilerSet.Dxc, $"ループの回数が、展開されない外側のループの変数 '{outer}' で変わるため、[unroll] で展開できません。外側のループにも [unroll] を付けるか、[unroll(n)] で最大の回数を指定してください");
+            return;
+        }
+
         HlslRuntimeValues runtime = new(scope.Compilation, scope.Program, scope.Constants);
         List<(ShaderSyntaxNode Use, string Name)> sources = [];
 
@@ -59,6 +65,31 @@ internal sealed class UnrollCountAnalyzer : HlslNodeAnalyzer
 
         string bound = string.Join("', '", sources.Select(s => s.Name).Distinct());
         scope.Report(node, unroll.NameToken, rejecting, $"ループの回数が '{bound}' の値で変わるため、[unroll] で展開できません。[unroll(n)] で最大の回数を指定するか、[unroll] を削除してください");
+    }
+
+    /// <summary>条件が比較する、<c>[unroll]</c> を付けていない外側のループの変数。</summary>
+    private static string? CounterOfKeptLoop(ForStatementSyntax inner, ExpressionSyntax condition, HlslLoop loop)
+    {
+        if (condition is not BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" } comparison || loop.DirectionOf(comparison.Left) != 1)
+        {
+            return null;
+        }
+
+        string? bound = comparison.Right switch
+        {
+            IdentifierExpressionSyntax identifier => identifier.Name,
+            BinaryExpressionSyntax { OperatorToken.Text: "+", Left: IdentifierExpressionSyntax identifier, Right: LiteralExpressionSyntax } => identifier.Name,
+            _ => null,
+        };
+
+        return inner.Ancestors().OfType<ForStatementSyntax>().Any(outer =>
+                outer.Initializer is VariableDeclarationSyntax declaration
+                && declaration.Variables.Any(v => v.Name == bound)
+                && HlslLoop.Create(outer) is { } kept
+                && kept.DirectionOf(comparison.Right is BinaryExpressionSyntax sum ? sum.Left : comparison.Right) != 0
+                && !kept.Attributes.Any(a => a.Name.Equals("unroll", StringComparison.OrdinalIgnoreCase)))
+            ? bound
+            : null;
     }
 
     /// <summary>ループの条件が、実行時の値で決まるか。</summary>

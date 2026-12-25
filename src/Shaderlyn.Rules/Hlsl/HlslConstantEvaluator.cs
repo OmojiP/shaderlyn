@@ -396,6 +396,12 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
 
         double truncated = Math.Truncate(value.Value);
 
+        // 負の整数は、符号なし整数への変換で 2 の 32 乗を加えた値になる。
+        if (value.IsInteger && truncated is < 0 and >= int.MinValue && shape.BaseName is "uint" or "dword" or "uint32_t")
+        {
+            truncated += 4294967296;
+        }
+
         return truncated is < int.MinValue or > uint.MaxValue
             ? null
             : new HlslConstant(truncated, true, literal && value.Form == HlslConstantForm.Floating ? HlslConstantForm.Integer : value.Form);

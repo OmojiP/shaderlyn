@@ -516,7 +516,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
 
                     if (!_conditions.GetCondition(call).Equals(_conditions.GetCondition(current))
                         || StageRestrictedFeatureAnalyzer.MayBeRemoved(call, body, constants)
-                        || call.Ancestors().TakeWhile(a => !ReferenceEquals(a, body)).Any(a => a is SwitchStatementSyntax))
+                        || call.Ancestors().TakeWhile(a => !ReferenceEquals(a, body)).Any(a => a is SwitchStatementSyntax || (a is IfStatementSyntax branch && constants.Evaluate(branch.Condition) is not null)))
                     {
                         return false;
                     }

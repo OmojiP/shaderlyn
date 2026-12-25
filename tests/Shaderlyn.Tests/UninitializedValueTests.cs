@@ -80,7 +80,47 @@ public sealed class UninitializedValueTests
     [InlineData("for (int i = 0; i < k; i++) q += 1; return q.xyxy;", false)]
     [InlineData("Out(q); return q.x + 1;", false)]
     [InlineData("T.GetDimensions(q.x, q.y); return q.x + 1;", false)]
-    public void 代入していない変数の演算を報告する(string body, bool expected) => AssertReported("HL0391", "float2 q; " + body, expected);
+    public void 代入していない変数の演算を報告する(string body, bool expected) => Assert.Equal(expected ? 1 : 0, HlslFileAnalysis.Count(Wrap("float2 q; " + body, string.Empty), "ps", fxc: true, "HL0391"));
+
+    /// <summary>DXC が誤りにする使用だけを報告する。期待値は DXC 1.10.2611 の結果。</summary>
+    [Theory]
+    [InlineData("float a; return a + v.x;", true)]
+    [InlineData("float a; return a * v.x;", true)]
+    [InlineData("float a; return v.x - a;", true)]
+    [InlineData("float a; return -a + v.x;", true)]
+    [InlineData("float a; return Add(a, v.x);", true)]
+    [InlineData("float a; return lerp(v.x, v.y, a);", true)]
+    [InlineData("float a; float b = a + v.x; a = v.y; return b;", true)]
+    [InlineData("float a; float b = a + v.x; a = 1; return b;", false)]
+    [InlineData("float a; return a / v.x;", false)]
+    [InlineData("float a; return a + 1;", false)]
+    [InlineData("float a; return a + a;", false)]
+    [InlineData("float a; return Add(a, 1);", false)]
+    [InlineData("float a; return abs(a) + v.x;", false)]
+    [InlineData("float a; return max(a, v.x);", false)]
+    [InlineData("int a; return a + (int)v.x;", false)]
+    [InlineData("float a; return a;", false)]
+    [InlineData("float a; U[0] = a; return 0;", true)]
+    [InlineData("float4 a; a.xyz = v.xyz; U[0] = a; return 0;", true)]
+    [InlineData("float a; float b = a; U[0] = b; return 0;", true)]
+    [InlineData("float a; U[0] = a; a = 1; return 0;", false)]
+    [InlineData("int a; U[0] = a; return 0;", false)]
+    [InlineData("float a; U[0] = -a; return 0;", false)]
+    [InlineData("float a; for (int k = 0; k < 4; k++) a += v.x; return a;", true)]
+    [InlineData("float a; for (int k = 0; k < 4; k++) a = a + v.x; return a;", true)]
+    [InlineData("float a; [loop] for (int k = 0; k < 4; k++) a += v.x; return a;", false)]
+    [InlineData("float a; [unroll] for (int k = 0; k < 1; k++) a += sin(v.x * k); return a;", false)]
+    public void DXC_が誤りにする演算を報告する(string body, bool expected)
+        => Assert.Equal(
+            expected ? 1 : 0,
+            HlslFileAnalysis.Count($"RWBuffer<float4> U : register(u1); float Add(float x, float y) {{ return x + y; }} float4 main(float4 v : V) : SV_Target {{ {body} }}", "ps", fxc: false, "HL0391"));
+
+    /// <summary>後の <c>if</c> で値を代入する変数は、FXC では報告しない。</summary>
+    [Fact]
+    public void 後の分岐で代入する変数は_FXC_では報告しない()
+        => Assert.Equal(
+            0,
+            HlslFileAnalysis.Count("int c; float4 main(float4 v : V) : SV_Target { float a; float b = a + v.x; if (c) a = 1; return a > 3 ? b : v.y; }", "ps", fxc: true, "HL0391"));
 
     private static void AssertReported(string id, string body, bool expected, string functions = "")
     {

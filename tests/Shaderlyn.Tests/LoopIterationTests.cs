@@ -77,6 +77,14 @@ public sealed class LoopIterationTests
         Assert.Equal(fxc, Count(body, fxc: true, "HL0389") == 1);
     }
 
+    /// <summary>外側のループを展開しない場合に、その変数で回数が変わる内側のループを報告する。</summary>
+    [Theory]
+    [InlineData("for (int k = 0; k < 3; k++) { [unroll] for (int j = 0; j <= k; j++) r += 0.5; }", true)]
+    [InlineData("[loop] for (int k = 0; k < 3; k++) { [unroll] for (int j = 0; j <= k; j++) r += 0.5; }", true)]
+    [InlineData("[unroll] for (int k = 0; k < 3; k++) { [unroll] for (int j = 0; j <= k; j++) r += 0.5; }", false)]
+    [InlineData("for (int k = 0; k < 3; k++) { [unroll] for (int j = 0; j < 3; j++) r += 0.5; }", false)]
+    public void 外側のループの変数で回数が変わるループを報告する(string body, bool dxc) => AssertUnroll(body, dxc, false);
+
     private static void AssertUnroll(string body, bool dxc, bool fxc, string functions = "")
     {
         Assert.Equal(dxc, Count(body, fxc: false, "HL0388", functions) == 1);

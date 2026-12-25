@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
@@ -34,6 +35,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
         ReportedLocations reported = new(compilation);
         ConditionMap conditions = compilation.GetConditionMap();
         FxcReachability fxc = new(compilation);
+        HlslOutputUse outputs = new(compilation);
         Dictionary<AnalyzedProgram, (HlslAggregateTypes Types, HlslConstantEvaluator Constants)> modelOf = [];
         HashSet<(string File, int Start)> warnings = [];
 
@@ -55,7 +57,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
 
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
-            foreach ((SymbolCondition assumed, Violation found) in model.Types.Find(access, () => Find(program, language, compilers, model.Types, model.Constants, fxc, access)))
+            foreach ((SymbolCondition assumed, Violation found) in model.Types.Find(access, () => Find(program, language, compilers, model.Types, model.Constants, fxc, outputs, access)))
             {
                 if (assumed.IsAlways && reported.Contains(location))
                 {
@@ -105,6 +107,7 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
         HlslAggregateTypes types,
         HlslConstantEvaluator constants,
         FxcReachability fxc,
+        HlslOutputUse outputs,
         ElementAccessExpressionSyntax access)
     {
         HlslConstant? constant = constants.Evaluate(access.Index);
@@ -146,6 +149,17 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
             rejecting |= HlslCompilerSet.Dxc;
         }
 
+        // DXC は、定数バッファから読み取る命令を作るときに、変数の値も調べる。
+        if (compilers.HasFlag(HlslCompilerSet.Dxc)
+            && constant.Value.Form == HlslConstantForm.Propagated
+            && IsConstantBufferValue(outputs.BinderOf(program), access.Target)
+            && (target.IsArray ? target.Dimensions.Length == 1 && index > 0 && IsLastInBuffer(outputs.BinderOf(program), program, (IdentifierExpressionSyntax)access.Target) : types.Describe(target) is { Kind: ShaderNumericKind.Vector })
+            && !IsDead(access, constants, HlslConstantForm.Propagated)
+            && outputs.IsOutput(program, access))
+        {
+            rejecting |= HlslCompilerSet.Dxc;
+        }
+
         if (compilers.HasFlag(HlslCompilerSet.Fxc)
             && fxc.IsCompiled(program, access)
             && !IsDead(access, constants, HlslConstantForm.Propagated))
@@ -162,6 +176,30 @@ internal sealed class IndexRangeAnalyzer : SemanticRuleAnalyzer
                 rejecting,
                 target.IsArray && language.Dialects is { IsDefaultOrEmpty: false } dialects
                     && dialects.All(d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion == HlslLanguageVersion.Hlsl2016))];
+    }
+
+    /// <summary>構造体を含まない、定数バッファの変数か。</summary>
+    private static bool IsConstantBufferValue(ExpressionTypeBinder binder, ExpressionSyntax target)
+        => target is IdentifierExpressionSyntax identifier
+           && binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } declaration } }] }
+           && !declaration.HasModifier("static")
+           && !declaration.HasModifier("groupshared")
+           && binder.TypeSystem.TryDescribeNumeric(declaration.Type.Name, out _);
+
+    /// <summary>定数バッファの最後の変数か。DXC は、定数バッファの中のほかの変数を読み取る添字を誤りにしない。</summary>
+    private static bool IsLastInBuffer(ExpressionTypeBinder binder, AnalyzedProgram program, IdentifierExpressionSyntax identifier)
+    {
+        ShaderSyntaxNode? declaration = binder.ResolveName(identifier).Candidates[0].Declarator.Parent as ShaderSyntaxNode;
+
+        if (declaration?.Parent is ConstantBufferDeclarationSyntax buffer)
+        {
+            return buffer.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().LastOrDefault() == declaration
+                   && !buffer.DescendantTokens().Any(t => t.Text == "packoffset")
+                   && ((VariableDeclarationSyntax)declaration).Variables.Last().Name == identifier.Name;
+        }
+
+        VariableDeclarationSyntax[] globals = [.. program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>().Where(v => !v.HasModifier("static") && !v.HasModifier("groupshared"))];
+        return globals is [{ } only] && only == declaration && only.Variables.Count() == 1;
     }
 
     /// <summary>1 つの添字で選択できる要素の数。</summary>

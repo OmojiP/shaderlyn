@@ -464,7 +464,7 @@ internal static class HlslRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "値を一度も代入していない変数を演算に使用し、その結果を出力すると、FXC ではコンパイルに失敗します。",
+        description: "値を一度も代入していない変数を演算に使用し、その結果を出力すると、コンパイルに失敗します。DXC では、浮動小数の演算と UAV への書き込みなどに使用した場合に失敗します。",
         helpLinkUri: DocumentationLinks.For("HL0391"));
 
     public static DiagnosticDescriptor PrototypeMismatch { get; } = new(
