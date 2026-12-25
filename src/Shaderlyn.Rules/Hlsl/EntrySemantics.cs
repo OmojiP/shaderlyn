@@ -20,6 +20,7 @@ namespace Shaderlyn.Rules;
 /// <param name="Variable">値を持つフィールド・仮引数・関数の名前。</param>
 /// <param name="Interpolation">値か、値を含む構造体に付けた補間の修飾子。</param>
 /// <param name="IsInteger">整数か真偽値の、スカラー・ベクトル・行列か。</param>
+/// <param name="IsSizeKnown">配列の大きさをすべて特定できるか。配列でない場合は <see langword="true"/>。</param>
 internal sealed record EntryElement(
     string Name,
     int Index,
@@ -30,7 +31,8 @@ internal sealed record EntryElement(
     ShaderNumericShape? Shape,
     ShaderSyntaxToken Variable,
     ImmutableArray<ShaderSyntaxToken> Interpolation,
-    bool IsInteger)
+    bool IsInteger,
+    bool IsSizeKnown)
 {
     /// <summary>使用する番号の範囲が重なるか。</summary>
     public bool Overlaps(EntryElement other)
@@ -190,6 +192,7 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
 
         string text = semantic.Name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
         int rows = 1;
+        bool isSizeKnown = true;
         bool described = compilation.TypeSystem.TryDescribeNumeric(name, out ShaderNumericShape shape);
 
         if (described && shape.Kind == ShaderNumericKind.Matrix)
@@ -201,13 +204,14 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
         foreach (int? length in ranks.IsEmpty ? [] : _types.Declared(name, ranks).Dimensions)
         {
             rows *= Math.Clamp(length ?? 1, 1, 1024);
+            isSizeKnown &= length is not null;
         }
 
         if (text.Length > 0 && (text.Length == semantic.Name.Length || int.TryParse(semantic.Name[text.Length..], out _)))
         {
             int index = text.Length == semantic.Name.Length ? 0 : int.Parse(semantic.Name[text.Length..], System.Globalization.CultureInfo.InvariantCulture);
             elements.Add(new EntryElement(text.ToUpperInvariant(), index, rows, semantic, origin, condition, described && shape.Kind != ShaderNumericKind.Matrix ? shape : null, variable, interpolation,
-                described && shape.BaseName is "int" or "uint" or "dword" or "bool" or "min16int" or "min12int" or "min16uint" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t"));
+                described && shape.BaseName is "int" or "uint" or "dword" or "bool" or "min16int" or "min12int" or "min16uint" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t", isSizeKnown));
         }
     }
 }

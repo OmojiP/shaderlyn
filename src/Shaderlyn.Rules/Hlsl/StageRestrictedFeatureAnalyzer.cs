@@ -1,13 +1,14 @@
-using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
+using System.Collections.Immutable;
 
 namespace Shaderlyn.Rules;
 
@@ -39,6 +40,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     {
         // 同じ関数を複数のエントリポイントやバリアントの木から呼ぶので、同じ位置には 1 度だけ報告する。
         HashSet<Location> reported = [];
+        ConditionalReports reports = new(compilation);
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
@@ -60,6 +62,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                 SymbolCondition compiled = StageOf(stage) is { } known ? program.GetStageCondition(known) : SymbolCondition.Always;
                 (List<FunctionDeclarationSyntax> reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites) =
                     ReachThroughTakenBranches(compilation, program, entry, compiled);
+                Dictionary<FunctionDeclarationSyntax, SymbolCondition> paths = new(ReferenceEqualityComparer.Instance) { [entry] = SymbolCondition.Always };
 
                 foreach (FunctionDeclarationSyntax function in reached)
                 {
@@ -108,7 +111,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                                 ? compilers.Remove(SystemValueCompiler.Fxc)
                                 : compilers;
 
-                            ReportHlsl(context, entry, stage, node, feature, rejecting, reported);
+                            ReportHlsl(reports, program, entry, stage, node, PathCondition(function, callSites, compilation, program, paths), feature, rejecting);
                         }
 
                         // コンパイラは、結果を使用しない微分とサンプリングを、検査の前に取り除く。
@@ -120,12 +123,50 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                                 || (kind is Feature.Derivative or Feature.ImplicitLod
                                     && used is InvocationExpressionSyntax call
                                     && !HasStatus(call)
-                                    && new HlslUnusedValue(constants).IsUnused(call, body));
+                                    && new HlslUnusedValue(constants).IsUnused(call, body))
+                                || (kind == Feature.RasterizerOrdered
+                                    && used is ElementAccessExpressionSyntax or InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Load" } }
+                                    && new HlslUnusedValue(constants).IsUnused((ExpressionSyntax)used, body));
                         }
                     }
                 }
             }
         }
+
+        foreach (Diagnostic diagnostic in reports.Build())
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary>エントリポイントから関数に到達する構成。特定できない場合はどの構成でも到達するものとする。</summary>
+    private static SymbolCondition PathCondition(
+        FunctionDeclarationSyntax function,
+        Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites,
+        ShaderCompilation compilation,
+        AnalyzedProgram program,
+        Dictionary<FunctionDeclarationSyntax, SymbolCondition> known)
+    {
+        if (known.TryGetValue(function, out SymbolCondition path))
+        {
+            return path;
+        }
+
+        // 再帰する呼び出しでは、計算中の関数を「どの構成でも到達する」とみなす。
+        known[function] = SymbolCondition.Always;
+
+        SymbolCondition combined = SymbolCondition.Never;
+
+        foreach (InvocationExpressionSyntax call in callSites.GetValueOrDefault(function) ?? [])
+        {
+            SymbolCondition caller = call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } from
+                ? PathCondition(from, callSites, compilation, program, known)
+                : SymbolCondition.Always;
+
+            combined = combined.Or(compilation.GetEffectiveCondition(call, program).And(caller));
+        }
+
+        return known[function] = combined.IsUnknown ? SymbolCondition.Always : combined;
     }
 
     /// <summary>タイル リソースの状態を受け取る、サンプリングの多重定義か。</summary>
@@ -478,7 +519,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         /// <summary>LOD を指定しないサンプリング。</summary>
         ImplicitLod,
 
-        /// <summary><c>RasterizerOrdered</c> で始まるリソースへの書き込み。</summary>
+        /// <summary><c>RasterizerOrdered</c> で始まるリソースの要素の読み取りと書き込み。</summary>
         RasterizerOrdered,
 
         /// <summary><c>EvaluateAttribute</c> で始まる入力の補間と、レンダーターゲットのサンプルの情報。</summary>
@@ -530,9 +571,12 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             case PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } postfix when !slang:
                 return Ordered(postfix.Operand, binder);
 
-            // メソッドは、書き込むもの (Store・InterlockedAdd など) だけを対象にする。GetDimensions はどのステージでも使用できる。
+            case ElementAccessExpressionSyntax read when !slang && !IsWriteTarget(read):
+                return OrderedType(read.Target, binder);
+
+            // GetDimensions の結果は引数に書き込むため、使用しない場合と区別できない。
             case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } method }
-                when !slang && (method.Name.StartsWith("Store", StringComparison.Ordinal) || method.Name.StartsWith("Interlocked", StringComparison.Ordinal)):
+                when !slang && (method.Name == "Load" || method.Name.StartsWith("Store", StringComparison.Ordinal) || method.Name.StartsWith("Interlocked", StringComparison.Ordinal)):
                 return OrderedType(method.Target, binder);
 
             default:
@@ -568,6 +612,25 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                     return null;
             }
         }
+    }
+
+    /// <summary>代入・増減・Interlocked の関数の対象に含まれる要素か。</summary>
+    private static bool IsWriteTarget(ExpressionSyntax element)
+    {
+        ExpressionSyntax node = element;
+
+        while (node.Parent is MemberAccessExpressionSyntax or ParenthesizedExpressionSyntax || (node.Parent is ElementAccessExpressionSyntax outer && ReferenceEquals(outer.Target, node)))
+        {
+            node = (ExpressionSyntax)node.Parent;
+        }
+
+        return node.Parent switch
+        {
+            AssignmentExpressionSyntax assignment => ReferenceEquals(assignment.Left, node),
+            PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } or PostfixUnaryExpressionSyntax => true,
+            InvocationExpressionSyntax { TargetName: { } name } => name.StartsWith("Interlocked", StringComparison.Ordinal),
+            _ => false,
+        };
     }
 
     private static (Feature Kind, string Name)? OrderedType(ExpressionSyntax resource, Func<ExpressionTypeBinder> binder)
@@ -648,13 +711,14 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>HLSL: 使用した箇所に報告する。</summary>
     private static void ReportHlsl(
-        SyntaxTreeAnalysisContext context,
+        ConditionalReports reports,
+        AnalyzedProgram program,
         FunctionDeclarationSyntax entry,
         string stage,
-        SyntaxNode node,
+        ShaderSyntaxNode node,
+        SymbolCondition path,
         (Feature Kind, string Name) feature,
-        ImmutableArray<SystemValueCompiler> compilers,
-        HashSet<Location> reported)
+        ImmutableArray<SystemValueCompiler> compilers)
     {
         // 微分と LOD を指定しないサンプリングは、頂点・ジオメトリ・ハル・ドメインとレイトレーシングのシェーダーではどのコンパイラも誤りにする。
         // コンピュートシェーダーのサンプリングは FXC だけ (DXC はシェーダーモデル 6.6 から使用できる)。FXC はコンピュートシェーダーの微分を誤りにしない。
@@ -667,7 +731,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             _ => [],
         };
 
-        if (rejecting.Length == 0 || Location(node) is not { } location || !reported.Add(location))
+        if (rejecting.Length == 0 || Location(node) is not { } location)
         {
             return;
         }
@@ -675,7 +739,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         string what = feature.Kind switch
         {
             Feature.Discard or Feature.AttributeEvaluation => $"{feature.Name} はピクセルシェーダーでしか使用できません",
-            Feature.RasterizerOrdered => $"{feature.Name} への書き込みはピクセルシェーダーでしか使用できません",
+            Feature.RasterizerOrdered => $"{feature.Name} はピクセルシェーダーでしか使用できません",
             Feature.Derivative => $"{feature.Name} (微分) は{StageName(stage)}では使用できません",
             _ => $"{feature.Name} (LOD を指定しないサンプリング) は{StageName(stage)}では使用できません",
         };
@@ -690,8 +754,10 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             _ => string.Empty,
         };
 
-        context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.StageRestrictedFeature, location,
-            $"{what}。{StageName(stage)}{(stage == StageIntrinsicAnalyzer.Library ? string.Empty : "のエントリポイント")} '{entry.Name}' から届きます ({string.Join("・", rejecting)} がコンパイルの誤りにします)。{fix}".TrimEnd()));
+        string message = $"{what}。{StageName(stage)}{(stage == StageIntrinsicAnalyzer.Library ? string.Empty : "のエントリポイント")} '{entry.Name}' から届きます ({string.Join("・", rejecting)} がコンパイルの誤りにします)。{fix}".TrimEnd();
+
+        // 複数の Pass とエントリポイントから到達する箇所は、最初のエントリポイントの名前で 1 件にまとめる。
+        reports.Add(program, node, path, HlslRuleDescriptors.StageRestrictedFeature, location, string.Empty, when => [ConditionalReports.Describe(when) + message]);
     }
 
     /// <summary>Slang: slangc と同じく、エントリポイントの名前に報告する。</summary>

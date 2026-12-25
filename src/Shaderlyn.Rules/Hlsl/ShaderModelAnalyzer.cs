@@ -357,6 +357,9 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                 case TypeSyntax type when Types.TryGetValue(type.QualifiedName, out int model) && !program.Structs.Any(s => s.Name == type.Name):
                     return new Feature(type.QualifiedName, model, Exemption.None);
 
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "dx" } } builtin } when builtin.Name.StartsWith("__builtin_LinAlg_", StringComparison.Ordinal):
+                    return new Feature($"dx::{builtin.Name}", 70, Exemption.None);
+
                 case InvocationExpressionSyntax { TargetName: { } name } invocation:
                     string plain = Unqualified(name);
 

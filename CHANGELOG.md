@@ -89,13 +89,23 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0369: `[WaveSize]` の誤った値とシェーダーモデル、コンパイルするステージでは使用できない属性 (ピクセルシェーダーの `[numthreads]` など)、FXC での属性の重複と大文字・小文字の違いも報告する ([HL0369](docs/rules/HL0369.md))
 - HL0362: シェーダーモデル 6.7 以上で必須になる、ペイロードの `[raypayload]` とアクセス修飾子の不足も報告する。設定 `hlsl: payload-qualifiers` で、必須にするかを指定できる ([HL0362](docs/rules/HL0362.md))
 - HL0003: 入れ子の型引数を閉じる `>>` (`Buffer<vector<float, 4>>`) を報告する。HLSL 202x より前の DXC と FXC は受け付けない ([HL0003](docs/rules/HL0003.md))
+- CF0302: システム値の型を、DXC と FXC のすべてのステージと型の組を確認した結果で検査する。最小精度の型・`half`・`bool` と、`SV_ClipDistance` の配列も対象にする ([CF0302](docs/rules/CF0302.md))
+- HL0369: ピクセルシェーダーの出力に使用できないセマンティクス、`SV_DepthGreaterEqual` などに必要な `centroid` の付け忘れ、テッセレーションの係数の不足と大きさ、
+  入出力に使用した `double` と 64 ビットの整数も報告する ([HL0369](docs/rules/HL0369.md))
+- HL0356: ピクセルシェーダー以外での、`RasterizerOrdered` で始まるリソースの読み取りも報告する ([HL0356](docs/rules/HL0356.md))
 - HL0379: ライブラリの `export` の関数の仮引数と戻り値に使用したリソースも報告する ([HL0379](docs/rules/HL0379.md))
+- HL0379: `ReportHit`・`DispatchMesh` などに渡す構造体、パッチ定数関数の仮引数と戻り値、`Load`・`Store` の型引数、`typedef`・`using` で付けた別名も検査する。
+  成分が 5 つ以上のベクトルのスウィズルも報告する
+- HL0394: シェーダーモデル 6.10 で追加された線形代数の関数 (`dx::__builtin_LinAlg_…`) も報告する
+- HLSL: `using Name = Type;` で付けた別名を、`typedef` と同じく元の型として検査する
+- HLSL: `defines` と `--define` で指定したマクロを展開したコードの誤りを、マクロを使用した位置に報告する。`##` で連結した名前の誤りも、マクロを呼び出した位置に報告する
+- HL0356: `#if` の条件によって使用する箇所では、報告する構成をメッセージに表示する
 - HL0375: `Load<string>`・`Load<dx::HitObject>` など、使用できない型引数も報告する ([HL0375](docs/rules/HL0375.md))
 - CF0310: `dx::` も `using namespace dx` も付けていない `HitObject::…` と `MaybeReorderThread` の呼び出しを報告する (HLSL)
 - HL0387: 予約語や組み込みの型の名前を使用した、変数・仮引数・関数・構造体などの名前 (`float point`・`int new`、FXC での `sampler`・`texture`・`pass` など。[HL0387](docs/rules/HL0387.md))
 - HL0388: 繰り返しの回数がコンパイル時に決まらないループの `[unroll]` (`[unroll] for (uint i = 0; i < _Count; i++)` など)。FXC では、1024 回以上のループの `[unroll]` も報告する ([HL0388](docs/rules/HL0388.md))
 - HL0389: 条件が常に真で、`break` も `return` も存在しないループ ([HL0389](docs/rules/HL0389.md))
-- HL0390: FXC でコンパイルする関数の、値を代入していない成分が存在する `out` の仮引数 ([HL0390](docs/rules/HL0390.md))
+- HL0390: 値を代入していない成分が存在する、`out` の仮引数 (FXC) と、エントリポイントのシステム値の出力 (`SV_Position`・`SV_Depth` など。DXC と FXC。[HL0390](docs/rules/HL0390.md))
 - HL0391: FXC でコンパイルするエントリポイントの、値を代入していない変数の演算 (`float3 color; color += light;` など) ([HL0391](docs/rules/HL0391.md))
 - HL0392: 同じ関数の宣言と定義で一致しない、戻り値の型・`static` の有無・仮引数の既定値 ([HL0392](docs/rules/HL0392.md))
 - HL0393: 実行時に決まる値を使用した、テクスチャ・サンプラー・バッファの配列の添字 (FXC のシェーダーモデル 5.0 以前の X3512。[HL0393](docs/rules/HL0393.md))

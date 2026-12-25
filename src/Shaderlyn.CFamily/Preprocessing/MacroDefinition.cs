@@ -40,6 +40,9 @@ public sealed class MacroDefinition
         Body = body.IsDefault ? [] : body;
     }
 
+    /// <summary>展開したコードを、呼び出し位置に書かれたものとして報告するか (<see cref="PreprocessorOptions.CallSiteMacros"/>)。</summary>
+    internal bool IsCallSiteText { get; init; }
+
     /// <summary>マクロ名。</summary>
     public string Name { get; }
 

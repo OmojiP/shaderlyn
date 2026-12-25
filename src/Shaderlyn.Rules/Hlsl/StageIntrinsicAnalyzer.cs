@@ -332,7 +332,7 @@ internal sealed class StageIntrinsicAnalyzer : SemanticRuleAnalyzer
     private static string? NameOf(InvocationExpressionSyntax call) => call.Target switch
     {
         IdentifierExpressionSyntax identifier => identifier.Name,
-        MemberAccessExpressionSyntax { Name: "MaybeReorderThread", Target: IdentifierExpressionSyntax { Name: "dx" } } => "MaybeReorderThread",
+        MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "dx" } } function => function.Name,
         MemberAccessExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "HitObject", Target: IdentifierExpressionSyntax { Name: "dx" } } } => "HitObject",
         _ => null,
     };

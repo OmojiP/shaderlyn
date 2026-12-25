@@ -38,6 +38,30 @@ public sealed class RestrictedTypePlacementTests
     public void 使用できる場所の型は報告しない(string code) => Assert.False(Reports(code));
 
     [Theory]
+    [InlineData("using X = dx::HitObject; X g;", true)]
+    [InlineData("typedef dx::HitObject X; X g;", true)]
+    [InlineData("using X = L; ConstantBuffer<X> g;", true)]
+    [InlineData("using X = L; StructuredBuffer<X> g;", false)]
+    [InlineData("using X = float4; X g;", false)]
+    [InlineData("struct Q { using T = dx::HitObject; T t; }; Q g;", true)]
+    [InlineData("struct Q { using T = float; T t; }; Q g;", false)]
+    [InlineData("namespace A { struct Q { dx::HitObject t; }; } ConstantBuffer<A::Q> g;", true)]
+    [InlineData("namespace A { struct Q { float t; }; } struct Q { dx::HitObject t; }; ConstantBuffer<A::Q> g;", false)]
+    [InlineData("template<int I> struct Q { dx::HitObject t; }; template<> struct Q<1> { dx::HitObject t; }; ConstantBuffer<Q<2> > g;", true)]
+    public void 別名と名前空間の型を調べる(string code, bool expected) => Assert.Equal(expected, Reports(code));
+
+    [Theory]
+    [InlineData("[shader(\"intersection\")] void F() { L l = (L)0; ReportHit(0, 0, l); }", true)]
+    [InlineData("struct A { float2 b; }; [shader(\"intersection\")] void F() { A l = (A)0; ReportHit(0, 0, l); }", false)]
+    [InlineData("[shader(\"raygeneration\")] void F() { dx::HitObject h = dx::HitObject::MakeNop(); L l; h.GetAttributes(l); }", true)]
+    [InlineData("export float F(vector<float, 8> v) { return v.x; }", true)]
+    [InlineData("export float F(vector<float, 8> v) { return v[0]; }", false)]
+    [InlineData("export float F(vector<float, 4> v) { return v.x; }", false)]
+    [InlineData("struct M { __builtin_LinAlgMatrix m; }; ByteAddressBuffer B; [shader(\"raygeneration\")] void F() { M m = B.Load<M>(0); }", true)]
+    [InlineData("ByteAddressBuffer B; [shader(\"raygeneration\")] void F() { L m = B.Load<L>(0); }", false)]
+    public void 関数に渡す値とスウィズルを調べる(string code, bool expected) => Assert.Equal(expected, Reports(code));
+
+    [Theory]
     [InlineData("export float4 g(Texture2D t) { return 0; }", true)]
     [InlineData("Texture2D t; export Texture2D g() { return t; }", true)]
     [InlineData("struct S { Texture2D t; }; export float4 g(S s) { return 0; }", true)]

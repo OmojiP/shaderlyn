@@ -7,9 +7,9 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>一度も値を代入していない成分が存在する <c>out</c> の仮引数を報告する (HL0390)。FXC だけが誤りにする。</summary>
-/// <remarks>規則は、FXC 10.1 で、型と代入の仕方の組をコンパイルした結果に基づく。一部の経路だけで代入している場合は、FXC も誤りにしない。</remarks>
-internal sealed class UnwrittenOutputAnalyzer : HlslNodeAnalyzer
+/// <summary>一度も値を代入していない成分が存在する、<c>out</c> の仮引数 (FXC) と、エントリポイントのシステム値の出力 (DXC と FXC) を報告する (HL0390)。</summary>
+/// <remarks>規則は、DXC 1.10 と FXC 10.1 で、型と代入の仕方の組をコンパイルした結果に基づく。一部の経路だけで代入している場合は、どちらのコンパイラも誤りにしない。</remarks>
+internal sealed partial class UnwrittenOutputAnalyzer : HlslNodeAnalyzer
 {
     /// <inheritdoc/>
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.UnwrittenOutput;
@@ -17,6 +17,8 @@ internal sealed class UnwrittenOutputAnalyzer : HlslNodeAnalyzer
     /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
+        CheckEntryPoint(node, scope);
+
         if (node is not FunctionDeclarationSyntax { Body: { } body } function
             || !function.ParameterList.Any(IsOutput)
             || !HlslCompilerSets.Of(scope.Program.Tree.Hlsl()).HasFlag(HlslCompilerSet.Fxc)

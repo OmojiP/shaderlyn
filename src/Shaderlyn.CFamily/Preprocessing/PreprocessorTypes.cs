@@ -29,6 +29,10 @@ public sealed record PreprocessorOptions
     public ImmutableDictionary<string, string> PredefinedMacros { get; init; } =
         ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>設定で与えたマクロのうち、展開したコードを、呼び出し位置に書かれたものとして報告するマクロ。</summary>
+    /// <remarks>コンパイラの <c>-D</c> にあたる。定義の位置がないため、呼び出し位置を報告する。</remarks>
+    internal ImmutableHashSet<string> CallSiteMacros { get; init; } = ImmutableHashSet<string>.Empty;
+
     /// <summary>すべての構成を 1 つのトークン列に残すシンボル。</summary>
     /// <remarks>
     /// 分岐の条件は <c>ConditionalRegions</c> に記録する。文の途中で分かれる部分は、文や宣言の全体を構成ごとに複製する。

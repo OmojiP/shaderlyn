@@ -317,10 +317,11 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
         /// 型の表 (<see cref="SystemValueSemantics.IsTypeAllowed"/>) で、コンパイラが型の誤りにした型だけを報告する
         /// (slangc 2026.19 の E30701、DXC 1.8 の「SV_VertexID must be uint.」、FXC の X4555 など)。
         /// 表に無い型 (half・min16uint・構造体など) と、調べていないステージと形は見ない。配列の値も見ない。
+        /// FXC と DXC の型は <see cref="EntryPointInterfaceAnalyzer"/> が検査する。
         /// </remarks>
         private void CheckType(string semantic, ShaderSyntaxToken name, SystemValueShape shape, string? type)
         {
-            if (type is null)
+            if (type is null || !compilation.IsSlang)
             {
                 return;
             }

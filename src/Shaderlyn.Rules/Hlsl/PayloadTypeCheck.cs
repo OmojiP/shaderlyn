@@ -3,6 +3,7 @@ using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Environments;
+using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
@@ -42,7 +43,11 @@ internal static class PayloadTypeCheck
                      && IsSurelyReached(call):
                 if (scope.Binder.GetEvaluatorFor(call).Evaluate(payload) is { } name)
                 {
-                    CheckAnnotation(call, payload.Identifier, name, scope);
+                    // DXC と同じく、局所変数の宣言に報告する。
+                    ShaderSyntaxToken at = scope.Binder.ResolveName(payload) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } }] } && !declaration.HasModifier("const")
+                        ? declaration.Type.NameToken
+                        : payload.Identifier;
+                    CheckAnnotation(call, at, name, scope);
                 }
 
                 break;

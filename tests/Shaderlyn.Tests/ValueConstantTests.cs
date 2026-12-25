@@ -221,7 +221,8 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(
             MacroPrefix + "float G()\n{\n    vector<float, S> v = 0;\n    return v.x;\n}\n" + UnhoistableLoop);
 
-        Assert.Equal(separate.ToArray(), oneTree.ToArray());
+        Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
+        Assert.Contains(oneTree, d => d.StartsWith("HL0379", StringComparison.Ordinal) && d.Contains("構成：N == 4 のとき", StringComparison.Ordinal));
         Assert.Empty(compilation.SymbolVariants);
     }
 

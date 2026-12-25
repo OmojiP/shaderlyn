@@ -24,7 +24,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
     ];
 
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.MissingSemantic, HlslRuleDescriptors.InvalidEntryPointSignature, HlslRuleDescriptors.InvalidInterpolation];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.MissingSemantic, HlslRuleDescriptors.InvalidEntryPointSignature, HlslRuleDescriptors.InvalidInterpolation, HlslRuleDescriptors.SystemValueSemanticNotAllowed];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -330,6 +330,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 
             CheckAttributes(function);
             CheckInterpolation(function);
+            CheckValueTypes(function, isPatchConstant: false);
 
             switch (stage)
             {
@@ -343,6 +344,13 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 
                 case HlslShaderStage.Pixel:
                     CheckCoverage(function);
+                    CheckPixelOutputs(function);
+                    CheckConservativeDepth(function);
+                    CheckBarycentrics(function);
+                    break;
+
+                case HlslShaderStage.Vertex:
+                    CheckClipPlanes(function);
                     break;
 
                 case HlslShaderStage.Compute:
@@ -360,6 +368,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 
                 case HlslShaderStage.Domain:
                     CheckChoice(function, "domain", "ドメインシェーダー", "tri", "quad", "isoline");
+                    CheckTessellationFactors(function, Find(function, "domain"), isOutput: false);
                     break;
             }
         }
@@ -805,6 +814,8 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 else if (targets is [{ } target] && compilation.IsReportable(target.NameToken))
                 {
                     CheckSemantics(target);
+                    CheckValueTypes(target, isPatchConstant: true);
+                    CheckTessellationFactors(target, Find(function, "domain"), isOutput: true);
                     patchConstant = target;
                 }
             }
@@ -841,6 +852,15 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         {
             if ((rejecting & compilers) == HlslCompilerSet.None || !compilation.IsReportable(at) || at.GetLocation() is not { } location)
             {
+                return;
+            }
+
+            // CF0302 は、誤りにするコンパイラを 2 つ目の引数で示す。
+            if (descriptor.Id == HlslRuleDescriptors.SystemValueSemanticNotAllowed.Id)
+            {
+                HlslCompilerSet used = rejecting & compilers;
+                string names = used == HlslCompilerSet.Both ? "DXC・FXC" : used == HlslCompilerSet.Fxc ? "FXC" : "DXC";
+                reported.AddConditional(program, function, when, descriptor, location, message, condition => [ConditionalReports.Describe(condition) + message, names]);
                 return;
             }
 

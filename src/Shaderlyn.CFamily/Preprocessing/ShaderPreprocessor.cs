@@ -192,6 +192,7 @@ internal sealed partial class ShaderPreprocessor
         return new MacroDefinition(name, nameToken, isFunctionLike: false, [], isVariadic: false, [.. body])
         {
             IsSymbolValue = isSymbolValue,
+            IsCallSiteText = !isSymbolValue && _options.CallSiteMacros.Contains(name),
         };
     }
 

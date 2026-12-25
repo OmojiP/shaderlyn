@@ -29,7 +29,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
-            if (node is not (TypeSyntax or InvocationExpressionSyntax)
+            if (node is not (TypeSyntax or InvocationExpressionSyntax or MemberAccessExpressionSyntax)
                 || program.Tree.Language is not HlslLanguageOptions language
                 || !HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Dxc)
                 || !compilation.IsReportable(node)
@@ -43,18 +43,25 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                 known = programs[program] = (EntriesOf(program), new RestrictedTypes(compilation, program));
             }
 
+            SymbolCondition when = SymbolCondition.Always;
             (Restricted Found, string Place)? problem = node switch
             {
                 TypeSyntax type => Describe(known.Types, known.Entries, type) ?? DescribeExport(compilation, program, type),
-                InvocationExpressionSyntax { TargetName: "TraceRay" or "CallShader" } call
-                    when call.ArgumentExpressions.LastOrDefault() is { } payload
-                        && compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(call).Evaluate(payload) is { } name
-                        && known.Types.Find(name) is { Kind: not RestrictedKind.Mutable } inPayload
-                    => (inPayload, $"{call.TargetName} に渡す構造体"),
+                InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Load" or "Store" } method } call
+                    when !call.TypeArgumentTokens.IsDefaultOrEmpty && known.Types.Find(call.TypeArgumentTokens) is { Kind: RestrictedKind.Matrix or RestrictedKind.HitObject } inBuffer
+                    => (inBuffer, $"{method.Name} の型引数"),
+                InvocationExpressionSyntax call when NameOfStructCall(call) is { } function
+                    && call.ArgumentExpressions.LastOrDefault() is { } payload
+                    && compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(call).Evaluate(payload) is { } name
+                    && known.Types.Find(name) is { Kind: not RestrictedKind.Mutable } inPayload
+                    => (inPayload, $"{function} に渡す構造体"),
+                MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Parent: not InvocationExpressionSyntax } member
+                    when FindLongVector(member.Target, known.Types, compilation.GetExpressionTypeBinder(program), out when) is { } vector
+                    => (vector, $"成分の取り出し (.{member.Name}) "),
                 _ => null,
             };
 
-            if (problem is not { } found || node.GetLocation() is not { } location || reported.Contains(location))
+            if (problem is not { } found || (node.Parent is FunctionDeclarationSyntax { NameToken: { } functionName } ? functionName.GetLocation() : node.GetLocation()) is not { } location || reported.Contains(location))
             {
                 continue;
             }
@@ -63,9 +70,9 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                 + (found.Found.Field is { } field ? $"フィールド '{field}' に含まれています。" : string.Empty)
                 + HlslCompilerSet.Dxc.Suffix(HlslCompilerSets.Of(language));
 
-            if (conditions.GetCopyCondition(node) is not null)
+            if (!when.IsAlways || conditions.GetCopyCondition(node) is not null)
             {
-                reported.AddConditional(program, node, SymbolCondition.Always, HlslRuleDescriptors.RestrictedTypePlacement, location, message, when => [ConditionalReports.Describe(when) + message]);
+                reported.AddConditional(program, node, when, HlslRuleDescriptors.RestrictedTypePlacement, location, message, condition => [ConditionalReports.Describe(condition) + message]);
                 continue;
             }
 
@@ -79,14 +86,77 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    private static bool IsTypedResource(string name)
+        => name is "Buffer" or "RWBuffer" or "RasterizerOrderedBuffer" || (ResourceElementTypeAnalyzer.IsResource(name) && name.Contains("Texture", StringComparison.Ordinal));
+
+    /// <summary>構造体を渡す組み込み関数か、<c>dx::HitObject</c> のメソッドの名前。</summary>
+    private static string? NameOfStructCall(InvocationExpressionSyntax call) => call.Target switch
+    {
+        IdentifierExpressionSyntax { Name: "TraceRay" or "CallShader" or "ReportHit" or "DispatchMesh" } function => function.Name,
+        MemberAccessExpressionSyntax { Name: "GetAttributes", DotToken.Kind: ShaderSyntaxKind.DotToken } => "GetAttributes",
+        MemberAccessExpressionSyntax { Name: "TraceRay" or "Invoke", Target: MemberAccessExpressionSyntax { Name: "HitObject" } } method => $"dx::HitObject::{method.Name}",
+        _ => null,
+    };
+
+    /// <summary>成分が 5 つ以上のベクトルであることを、型の書き方から特定できる値を調べる。</summary>
+    /// <param name="value">調べる値。</param>
+    /// <param name="types">使用できる場所の限られた型。</param>
+    /// <param name="binder">名前を解決する仕組み。</param>
+    /// <param name="when">変数の宣言が構成によって異なる場合に、長いベクトルになる構成。</param>
+    private static Restricted? FindLongVector(ExpressionSyntax value, RestrictedTypes types, ExpressionTypeBinder binder, out SymbolCondition when)
+    {
+        when = SymbolCondition.Always;
+
+        if (value is ParenthesizedExpressionSyntax parenthesized)
+        {
+            return FindLongVector(parenthesized.Expression, types, binder, out when);
+        }
+
+        if (value is IdentifierExpressionSyntax name && binder.ResolveName(name) is { Candidates: { Length: > 1 } candidates })
+        {
+            (Restricted Found, SymbolCondition Condition)[] vectors = [.. candidates.Select(c => (Found: FindDeclared(c.Declarator), c.Condition))
+                .Where(c => c.Found is { Kind: RestrictedKind.LongVector, Field: null }).Select(c => (c.Found!.Value, c.Condition))];
+
+            if (vectors.Length == 0)
+            {
+                return null;
+            }
+
+            when = vectors.Select(v => v.Condition).Aggregate((a, b) => a.Or(b));
+            return vectors[0].Found;
+        }
+
+        Restricted? found = value switch
+        {
+            CastExpressionSyntax cast => types.Find(cast.Type),
+            InvocationExpressionSyntax { TargetName: "vector" } constructor => types.FindVector(constructor.TypeArgumentTokens),
+            IdentifierExpressionSyntax identifier when binder.ResolveName(identifier) is { Candidates: [{ Declarator: { } declarator }] } => FindDeclared(declarator),
+            _ => null,
+        };
+
+        return found is { Kind: RestrictedKind.LongVector, Field: null } ? found : null;
+
+        Restricted? FindDeclared(ShaderSyntaxNode declarator) => declarator switch
+        {
+            VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax declaration } => types.Find(declaration.Type),
+            ParameterSyntax { IsArray: false } parameter => types.Find(parameter.Type),
+            _ => null,
+        };
+    }
+
     private static HashSet<FunctionDeclarationSyntax> EntriesOf(AnalyzedProgram program)
     {
         ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
         return new HashSet<FunctionDeclarationSyntax>(
             functions.Where(f => f.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)))
-                .Concat(SystemValueSemanticAnalyzer.EntryFunctions(program, functions).Select(e => e.Function)),
+                .Concat(SystemValueSemanticAnalyzer.EntryFunctions(program, functions).Select(e => e.Function))
+                // パッチ定数の関数にも、エントリポイントと同じ制限がある。
+                .SelectMany(entry => functions.Where(f => IsPatchConstantFunctionOf(f, entry)).Prepend(entry)),
             ReferenceEqualityComparer.Instance);
     }
+
+    private static bool IsPatchConstantFunctionOf(FunctionDeclarationSyntax function, FunctionDeclarationSyntax entry)
+        => entry.Attributes.Any(a => a.Name.Equals("patchconstantfunc", StringComparison.OrdinalIgnoreCase) && a.ArgumentTokens is [{ } name] && name.Text.Trim('"') == function.Name);
 
     /// <summary>型を書いた場所で使用できない型と、その場所の説明を返す。</summary>
     private static (Restricted Found, string Place)? Describe(RestrictedTypes types, HashSet<FunctionDeclarationSyntax> entries, TypeSyntax type)
@@ -100,13 +170,14 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
             "StructuredBuffer" or "RWStructuredBuffer" or "RasterizerOrderedStructuredBuffer" or "AppendStructuredBuffer" or "ConsumeStructuredBuffer" => (name, true),
             "PointStream" or "LineStream" or "TriangleStream" => ("ジオメトリシェーダーのストリーム", false),
             "InputPatch" or "OutputPatch" => ("テッセレーションのパッチ", false),
+            _ when IsTypedResource(name) => (name, true),
             _ when ResourceElementTypeAnalyzer.IsNodeRecord(name) => ("ノードシェーダーのレコード", false),
             _ => null,
         };
 
         if (container is { } element)
         {
-            return types.Find(type.TemplateArguments) is { } inside && !(element.AllowsLongVector && inside.Kind == RestrictedKind.LongVector) && (inside.Kind != RestrictedKind.Mutable || name is "ConstantBuffer" or "TextureBuffer" or "StructuredBuffer") ? (inside, element.Place + (element.AllowsLongVector || name.EndsWith("Buffer", StringComparison.Ordinal) ? " の要素" : string.Empty)) : null;
+            return types.Find(type.TemplateArguments) is { } inside && !(element.AllowsLongVector && inside.Kind == RestrictedKind.LongVector) && (!IsTypedResource(name) || inside.Kind == RestrictedKind.Matrix) && (inside.Kind != RestrictedKind.Mutable || name is "ConstantBuffer" or "TextureBuffer" or "StructuredBuffer") ? (inside, element.Place + (element.AllowsLongVector || name.EndsWith("Buffer", StringComparison.Ordinal) ? " の要素" : string.Empty)) : null;
         }
 
         string? place = null;
@@ -190,9 +261,34 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
             .Concat(ExpressionTypeBinder.TemplateStructsOf(program.Tree.Root.Declarations).Select(t => t.Structure))
             .ToLookup(s => s.Name, StringComparer.Ordinal);
 
+        private Dictionary<string, ImmutableArray<ShaderSyntaxToken>?>? _aliases;
+
         public Restricted? Find(TypeSyntax type) => Find(type, NoArguments, 0);
 
+        /// <summary>typedef と using の別名が指す型。同じ名前の別名が複数ある場合は <see langword="null"/>。</summary>
+        private ImmutableArray<ShaderSyntaxToken>? AliasOf(string name)
+        {
+            _aliases ??= program.Tree.Root.DescendantNodesAndSelf()
+                .Where(n => n.Parent is not (TemplateDeclarationSyntax or StructDeclarationSyntax))
+                .Select(AliasIn)
+                .Where(t => t.Name.Length > 0)
+                .GroupBy(t => t.Name, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.ToArray() is [{ } only] ? only.Type : (ImmutableArray<ShaderSyntaxToken>?)null, StringComparer.Ordinal);
+
+            return _aliases.GetValueOrDefault(name);
+        }
+
+        private static (string Name, ImmutableArray<ShaderSyntaxToken> Type) AliasIn(SyntaxNode declaration) => declaration switch
+        {
+            TypedefDeclarationSyntax { Tokens.Length: > 1 } typedef => (typedef.Tokens[^1].Text, typedef.Tokens[..^1]),
+            IncompleteDeclarationSyntax { Tokens: [{ Text: "using" }, { } alias, { Kind: ShaderSyntaxKind.EqualsToken }, .. var type, { Kind: ShaderSyntaxKind.SemicolonToken }] } => (alias.Text, type),
+            _ => (string.Empty, []),
+        };
+
         public Restricted? Find(string name) => Find(null, name, [], NoArguments, 0);
+
+        /// <summary><c>vector&lt;…&gt;</c> の型引数を調べる。</summary>
+        public Restricted? FindVector(ImmutableArray<ShaderSyntaxToken> arguments) => Find(null, "vector", arguments, NoArguments, 0);
 
         /// <summary>型引数の並びの、最初の型を調べる。</summary>
         public Restricted? Find(ImmutableArray<ShaderSyntaxToken> arguments)
@@ -203,18 +299,26 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
             => FindTokens(type, NoArguments, 0) is { Kind: not (RestrictedKind.LongVector or RestrictedKind.Mutable) } found ? found.Type : null;
 
         private Restricted? Find(TypeSyntax type, Dictionary<string, ImmutableArray<ShaderSyntaxToken>> bound, int depth)
-            => type.AliasOf is { } alias
+            => type.QualifierTokens.IsDefaultOrEmpty && type.NameToken.Text != "__builtin_LinAlgMatrix" && AliasOf(type.NameToken.Text) is { Length: > 0 } aliased && _structs[type.NameToken.Text].FirstOrDefault() is null
+                ? FindTokens(aliased, bound, depth + 1)
+                : type.AliasOf is { } alias
                 ? Find(null, alias, [], bound, depth)
-                : Find(type.QualifierTokens is [{ } qualifier, _] ? qualifier.Text : null, type.NameToken.Text, type.TemplateArguments, bound, depth);
+                : Find(type.QualifierTokens is [.., { } qualifier, _] ? qualifier.Text : null, type.NameToken.Text, type.TemplateArguments, bound, depth);
 
         private Restricted? FindTokens(ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<string, ImmutableArray<ShaderSyntaxToken>> bound, int depth)
         {
             string? qualifier = null;
 
-            if (tokens is [{ } outer, { Kind: ShaderSyntaxKind.ColonColonToken }, ..])
+            while (tokens is [{ } outer, { Kind: ShaderSyntaxKind.ColonColonToken }, ..])
             {
                 qualifier = outer.Text;
                 tokens = tokens[2..];
+            }
+
+            // 行列の属性 ([[__LinAlgMatrix_Attributes(…)]]) は、型の種類を変えない。
+            if (tokens is [{ Text: "__builtin_LinAlgMatrix" } handle, { Kind: ShaderSyntaxKind.OpenBracketToken }, ..])
+            {
+                tokens = [handle];
             }
 
             return tokens switch
@@ -256,14 +360,39 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                         : null;
             }
 
-            if (qualifier is not null || _structs[name].ToArray() is not [{ } structure])
+            if (qualifier is null && arguments.IsEmpty && _structs[name].FirstOrDefault() is null && AliasOf(name) is { Length: > 0 } aliased)
+            {
+                return FindTokens(aliased, bound, depth + 1);
+            }
+
+            StructDeclarationSyntax[] structures = [.. _structs[name].Where(s => qualifier is null || s.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault()?.Name == qualifier)];
+
+            // 特殊化がある場合は、どの定義も使用できる場所の限られた型を含むときだけ、最初の定義で説明する。
+            if (structures.Count(s => s.SpecializationTokens.IsEmpty) != 1)
             {
                 return null;
             }
 
+            Restricted? result = null;
+
+            foreach (StructDeclarationSyntax structure in structures.OrderBy(s => s.SpecializationTokens.Length))
+            {
+                if (FindIn(structure, arguments, bound, depth) is not { } inside)
+                {
+                    return null;
+                }
+
+                result ??= inside;
+            }
+
+            return result;
+        }
+
+        private Restricted? FindIn(StructDeclarationSyntax structure, ImmutableArray<ShaderSyntaxToken> arguments, Dictionary<string, ImmutableArray<ShaderSyntaxToken>> bound, int depth)
+        {
             Dictionary<string, ImmutableArray<ShaderSyntaxToken>> inner = NoArguments;
 
-            if (structure.Parent is TemplateDeclarationSyntax template)
+            if (structure is { SpecializationTokens.IsEmpty: true, Parent: TemplateDeclarationSyntax template })
             {
                 ImmutableArray<ShaderSyntaxToken>[] given = [.. Split(arguments).Select(a => a is [{ } single] && bound.TryGetValue(single.Text, out ImmutableArray<ShaderSyntaxToken> outer) ? outer : a)];
 
@@ -276,6 +405,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
             }
 
             ConditionMap conditions = compilation.GetConditionMap();
+            ILookup<string, ImmutableArray<ShaderSyntaxToken>> aliases = structure.Members.Select(AliasIn).Where(a => a.Name.Length > 0).ToLookup(a => a.Name, a => a.Type, StringComparer.Ordinal);
 
             foreach (VariableDeclarationSyntax field in structure.Fields)
             {
@@ -286,7 +416,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
                 if (!field.HasModifier("static")
                     && conditions.GetCondition(field).Equals(conditions.GetCondition(structure))
-                    && Find(field.Type, inner, depth + 1) is { } found)
+                    && (aliases[field.Type.NameToken.Text].ToArray() is [var aliased] ? FindTokens(aliased, inner, depth + 1) : Find(field.Type, inner, depth + 1)) is { } found)
                 {
                     string own = field.Variables.First().Name;
                     return found with { Field = found.Field is null ? own : $"{own}.{found.Field}" };

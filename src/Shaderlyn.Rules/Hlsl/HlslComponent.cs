@@ -85,6 +85,9 @@ internal sealed class HlslComponent(ShaderNumericKind? kind, ImmutableArray<(str
         }
     }
 
+    /// <summary>構造体のフィールド。同じ名前のフィールドが複数ある場合は <see langword="null"/>。</summary>
+    public HlslComponent? Field(string name) => kind is null && Member(name) is [{ } only] ? only : null;
+
     private HlslComponent[]? Member(string name)
     {
         switch (kind)

@@ -450,11 +450,11 @@ internal static class HlslRuleDescriptors
 
     public static DiagnosticDescriptor UnwrittenOutput { get; } = new(
         id: "HL0390",
-        title: "out の仮引数に値を代入していません",
+        title: "出力に値を代入していません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "呼び出される関数の out の仮引数に、一度も値を代入しない成分が存在すると、FXC ではコンパイルに失敗します。",
+        description: "呼び出される関数の out の仮引数 (FXC) か、エントリポイントのシステム値の出力 (DXC と FXC) に、一度も値を代入しない成分が存在すると、コンパイルに失敗します。",
         helpLinkUri: DocumentationLinks.For("HL0390"));
 
     public static DiagnosticDescriptor UninitializedOperand { get; } = new(

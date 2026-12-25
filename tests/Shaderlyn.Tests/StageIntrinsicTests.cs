@@ -1,3 +1,4 @@
+using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Tests;
@@ -14,6 +15,17 @@ public sealed class StageIntrinsicTests
     private const string RayGeneration = "[shader(\"raygeneration\")] void F() { ";
     private const string ClosestHit = "[shader(\"closesthit\")] void F(inout P p, A a) { ";
     private const string AnyHit = "[shader(\"anyhit\")] void F(inout P p, A a) { ";
+
+    [Fact]
+    public void 構成によって到達する微分は構成を示して1件にまとめる()
+    {
+        const string code = "float D(float x) { return ddx(x); }\n"
+            + "float4 main(float v : A) : SV_Position {\n#if DETAIL\n    v += D(v);\n#endif\n    return v; }";
+        VariantSpace variants = VariantSpace.ForValues("DETAIL", [0, 1]);
+
+        var diagnostic = Assert.Single(HlslFileAnalysis.Analyze(code, "vs", fxc: false, variants), d => d.Id == "HL0356");
+        Assert.StartsWith("構成：", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
 
     [Theory]
     [InlineData("cs", Compute + "GroupMemoryBarrier(); }", false)]

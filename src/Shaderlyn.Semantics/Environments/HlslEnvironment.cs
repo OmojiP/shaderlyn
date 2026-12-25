@@ -160,6 +160,7 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
             PredefinedMacros = compilerMacros
                 .SetItems(Options.PredefinedMacros)
                 .SetItems(semantics.PredefinedMacros ?? ImmutableDictionary<string, string>.Empty),
+            CallSiteMacros = [.. semantics.PredefinedMacros?.Keys ?? []],
         };
     }
 
@@ -172,6 +173,11 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
     {
         ArgumentNullException.ThrowIfNull(unit);
         ArgumentNullException.ThrowIfNull(options);
+
+        if (Name == EnvironmentName && unit.ExtraMacros is { } unitDefines)
+        {
+            options = options with { CallSiteMacros = options.CallSiteMacros.Union(unitDefines.Keys) };
+        }
 
         if (Options.SelectUnitIncludeResolver is { } selectResolver && options.IncludeResolver is { } resolver)
         {

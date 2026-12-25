@@ -439,6 +439,8 @@ internal abstract class ShaderParser
             return languageDeclaration;
         }
 
+        RecordUsingAlias();
+
         // using namespace dx; (シェーダーモデル 6.9 の dx::HitObject など)。名前の引き方には関わらないので読み飛ばす。
         // 修飾した名前 (dx::HitObject) は今までどおり読める。
         if (CurrentTextIs("using"))
@@ -1609,6 +1611,41 @@ internal abstract class ShaderParser
 
         ShaderSyntaxToken semicolon = Expect(ShaderSyntaxKind.SemicolonToken, "';'");
         return new TypedefDeclarationSyntax(keyword, tokens.ToImmutable(), semicolon);
+    }
+
+    /// <summary>今の位置が <c>using 名前 = 型;</c> の場合に、typedef と同じく別名を記録する。位置は進めない。</summary>
+    /// <remarks>テンプレートの引数で決まる型・関数の型・参照の型は、別名に写せないため記録しない。</remarks>
+    private void RecordUsingAlias()
+    {
+        if (!CurrentTextIs("using") || Peek(1).Kind != ShaderSyntaxKind.IdentifierToken || Peek(2).Kind != ShaderSyntaxKind.EqualsToken
+            || Peek(3).Kind != ShaderSyntaxKind.IdentifierToken || PeekTextIs(3, "typename"))
+        {
+            return;
+        }
+
+        int length = 4;
+
+        while (Peek(length).Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.CommaToken
+               or ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.ColonColonToken)
+        {
+            length++;
+        }
+
+        if (Peek(length).Kind != ShaderSyntaxKind.SemicolonToken)
+        {
+            return;
+        }
+
+        int start = _index;
+        string alias = Peek(1).Text;
+        _index += 3;
+
+        if (ParseType() is { NameToken.IsMissing: false } target && Current.Kind == ShaderSyntaxKind.SemicolonToken)
+        {
+            _typeAliases[alias] = target.Name;
+        }
+
+        _index = start;
     }
 
     /// <summary>typedef の別名の並び (<c>A[2], B</c>) を読み取り、元の型を記録する。</summary>

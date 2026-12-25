@@ -270,7 +270,7 @@ internal sealed partial class MacroExpander(
             // オブジェクト形式のマクロの本体の ## も連結する (C の規則。#define T image1D dest ## 1)。
             ImmutableArray<ShaderSyntaxToken> body = macro.Body.Any(t => t.Kind == ShaderSyntaxKind.HashHashToken)
                 ? Substitute(macro, [], token)
-                : RelocateTokens(MarkMacroBody(macro), token);
+                : macro.IsCallSiteText ? WriteAtCallSite(macro.Body, token) : RelocateTokens(MarkMacroBody(macro), token);
 
             ReportDefinedFromMacro(macro, token);
             Push(body, macro.Name);
