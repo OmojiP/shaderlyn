@@ -151,7 +151,9 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 - WGSL の先走りは、naga が最初の誤りで止まった後ろの、本当の誤りです
 - Slang の Falcor は、取り込みの場所に `Source/Falcor`・`Source`・`Source/Modules` を渡して記録しました (`SHADERLYN_SLANG_ARGS="-I <Falcor>/Source/Falcor -I <Falcor>/Source -I <Falcor>/Source/Modules"`)。
   Falcor のアプリケーションが定義するマクロは渡していないので、slangc もそれによる誤りを報告します。Shaderlyn も同じ条件で比較します
-- Slang の見落としは、まだ分類していません
+- Slang の Falcor の見落としは、ほとんどが、アプリケーションが渡すマクロ (`SCENE_GEOMETRY_TYPES`・`SAMPLE_GENERATOR_TYPE`・`GROUP_SIZE` など) と、実行時に作成するモジュールが存在しないことによるものです。
+  Shaderlyn は、定義されていないマクロの `#if` を両方の場合で解析するため、マクロの定義を必要とするファイルを誤りにしません
+- Slang のほかの試験の見落としは、まだ分類していません
 - HLSL の DXC の試験の誤報告 1 件は、実行されない分岐の中だけで参照するリソースのレジスタの重複 (HL0211) です (docs/guide/environments/hlsl.md の「DXC と違う所」)
 - HLSL の先走りは、値を返さない経路 (CF0501) を関数の名前の行に報告すること (DXC は閉じ括弧の行) と、意味の誤りがあるファイルで DXC がエントリポイントの不足 (CF0301) を報告しないこと、展開できないループ (HL0388) を DXC がループの属性でなく展開に失敗した命令の行に報告すること、DXC が最初の誤りで検査を終えるファイルで、その前の行の誤った Barrier (HL0406) も報告することなどによる差です
 - HLSL の見落としは、分類と検査の追加を進めています
