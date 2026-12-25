@@ -265,7 +265,7 @@ internal static class SlangRuleDescriptors
         description: "変数の型に void を、ビットフィールドに整数でない型か型の幅を超える幅を、列挙型の基の型に整数でない型を、"
             + "特殊化定数にスカラーでも列挙型でもない型を使用しているか、構造体がフィールドを通して自分を値として含んでいるか、スレッドの番号 (SV_DispatchThreadID など) の仮引数の型が整数の 1 から 3 個の成分でないか、vector の要素にスカラーでない型を使用しているか、"
             + "エントリポイントの入力と出力に受け渡せない型 (Atomic・DifferentialPair、ほかのステージの OutputVertices やストリーム、5 以上の大きさの行列など) を使用しています。"
-            + "slangc はコンパイルの誤り (E30009・E31300・E31301・E32000・E31218・E41001・E38024・E38050・E38203) にします。",
+            + "slangc はコンパイルの誤り (E30009・E31300・E31301・E32000・E31218・E41001・E38011・E38012・E38024・E38050・E38203・E39028) にします。",
         helpLinkUri: DocumentationLinks.For("SG0407"));
 
     /// <summary>大きさの決まらない型の使い方の誤り。</summary>
@@ -462,9 +462,9 @@ internal static class SlangRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "インターフェイスに適合する型に、インターフェイスの要件 (本体が存在しないメソッド) が存在しないか、要件と [mutating]・static・throws・nonempty の制約が合わないか要件より強い制約のメソッドで満たしているか、"
+        description: "インターフェイスに適合する型に、インターフェイスの要件 (本体が存在しないメソッド) が存在しないか、要件と [mutating]・static・throws・nonempty の制約・仮引数の in と out が合わないか要件より強い制約のメソッドで満たしているか、"
             + "[anyValueSize(N)] を超える大きさの型か、[require(…)] で許されない機能を使用するメソッドで適合しています。"
-            + "slangc はコンパイルの誤り (E38100・E38105・E41019・E36110) にします。",
+            + "slangc はコンパイルの誤り (E38100・E38105・E38108・E41019・E36110) にします。",
         helpLinkUri: DocumentationLinks.For("SG0359"));
 
     /// <summary>自分で書いた微分の関数と no_diff の書き方の誤り。</summary>
@@ -589,6 +589,36 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "where optional の制約が提供するメソッドは、is で確認した後でなければ使用できません (E30403)。__constraint の対象に This は使用できません (E30427)。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0370"));
+
+    /// <summary>エントリポイントから到達する再帰。</summary>
+    public static DiagnosticDescriptor Recursion { get; } = new(
+        id: "SG0371",
+        title: "関数が自分自身を呼び出しています (再帰)",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "エントリポイントから到達する関数が、直接または間接に自分自身を呼び出しています。slangc はコンパイルの誤り (E55201) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0371"));
+
+    /// <summary>ジオメトリシェーダーの出力と [maxvertexcount] の不足。</summary>
+    public static DiagnosticDescriptor GeometryDeclarationMissing { get; } = new(
+        id: "SG0372",
+        title: "ジオメトリシェーダーに必要な宣言が存在しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ジオメトリシェーダーには、出力のストリーム (TriangleStream など) の仮引数と [maxvertexcount(N)] が必要です。slangc はコンパイルの誤り (E38045・E38046) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0372"));
+
+    /// <summary>値を設定していないインターフェイスの変数と、none の Optional の使用。</summary>
+    public static DiagnosticDescriptor UnsetValueUse { get; } = new(
+        id: "SG0373",
+        title: "値を設定していない変数を使用しています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "値を設定していないインターフェイスの変数のメソッドを呼び出しているか (E50101)、常に none である Optional の value を使用しています (E41027)。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0373"));
 
     /// <summary>条件の中の代入。</summary>
     public static DiagnosticDescriptor AssignmentInCondition { get; } = new(

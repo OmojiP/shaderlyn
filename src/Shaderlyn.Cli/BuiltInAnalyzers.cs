@@ -59,6 +59,8 @@ public static class BuiltInAnalyzers
         new Rules.Slang.SlangVectorElementAnalyzer(),
         new Rules.Slang.SlangBuiltinArgumentAnalyzer(),
         new Rules.Slang.SlangOptionalConstraintAnalyzer(),
+        new Rules.Slang.SlangRecursionAnalyzer(),
+        new Rules.Slang.SlangUnsetValueAnalyzer(),
         new ShaderStageAnalyzer(),
         new CompilerPragmaAnalyzer(),
         new Native16BitConstantBufferAnalyzer(),

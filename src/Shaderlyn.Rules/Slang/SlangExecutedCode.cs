@@ -21,15 +21,34 @@ internal sealed class SlangExecutedCode
         FunctionDeclarationSyntax[] functions = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.IsDefinition)];
         _binder = compilation.GetExpressionTypeBinder(program);
         _functions = functions.ToLookup(f => f.Name);
-        _calls = root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(c => c.Target is IdentifierExpressionSyntax).ToLookup(c => c.TargetName!);
+        _calls = root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(c => CalleeName(c) is not null).ToLookup(c => CalleeName(c)!);
         _entries = [.. StageRestrictedFeatureAnalyzer.Entries(program, [.. EntryPointAnalyzer.EnumerateFunctions(root.Declarations).Where(f => f.IsDefinition)]).Select(e => e.Function)];
+
+        // slangc は、エントリポイントを指定しない場合、[numthreads] だけを付けた関数もエントリポイントとして扱う。
+        if (program.Unit.Target is null)
+        {
+            _entries.UnionWith(functions.Where(f => f.Parent is CompilationUnitSyntax && f.Attributes.Any(a => a.Name == "numthreads")));
+        }
     }
+
+    /// <summary>呼び出す関数の名前。メンバーの呼び出しの場合は <see langword="null"/>。</summary>
+    public static string? CalleeName(InvocationExpressionSyntax call) => call.Target switch
+    {
+        IdentifierExpressionSyntax identifier => identifier.Name,
+        GenericNameExpressionSyntax generic => generic.Name,
+        _ => null,
+    };
 
     /// <summary>関数がエントリポイントか。</summary>
     public bool IsEntry(FunctionDeclarationSyntax function) => _entries.Contains(function);
 
     /// <summary>ノードが確実に実行されるか。</summary>
     public bool IsExecuted(ShaderSyntaxNode node) => IsExecuted(node, 0);
+
+    /// <summary>関数がエントリポイントか、条件を満たす関数の中に、確実に実行される呼び出しがあるか。</summary>
+    public bool IsCalled(FunctionDeclarationSyntax function, Func<FunctionDeclarationSyntax, bool> from)
+        => _entries.Contains(function)
+           || _calls[function.Name].Any(c => HlslConstantEvaluator.FunctionOf(c) is { } caller && from(caller) && IsExecuted(c));
 
     private bool IsExecuted(ShaderSyntaxNode node, int depth)
     {

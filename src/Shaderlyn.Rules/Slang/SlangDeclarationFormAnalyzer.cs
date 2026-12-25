@@ -99,6 +99,20 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
                         Report(SlangRuleDescriptors.InvalidDeclarationType, tag, $"列挙型の基の型は整数でなければなりません ({tag.Text} は使用できません)。");
                         break;
 
+                    // [raypayload] の構造体の、アクセス修飾子を付けていないフィールド (E40000)。
+                    case StructDeclarationSyntax payload when payload.Attributes.Any(a => a.Name == "raypayload")
+                        || (positions.TryGetValue(payload.Keyword, out int keyword) && keyword >= 3
+                            && tokens[keyword - 1].Kind == ShaderSyntaxKind.CloseBracketToken && tokens[keyword - 2].Text == "raypayload"
+                            && tokens[keyword - 3].Kind == ShaderSyntaxKind.OpenBracketToken):
+                        foreach (VariableDeclaratorSyntax field in payload.Members.OfType<VariableDeclarationSyntax>()
+                            .SelectMany(f => f.Variables)
+                            .Where(v => !v.Semantics.Any(s => s.Name is "read" or "write")))
+                        {
+                            Report(SlangRuleDescriptors.InvalidAttributeValue, field.NameToken, $"[raypayload] の構造体のフィールド '{field.Name}' には、read(…) か write(…) のアクセス修飾子が必要です。");
+                        }
+
+                        break;
+
                     // 関数の仮引数 (エントリポイントの uniform の仮引数) の [[vk::binding]]・[[vk::location]]。
                     case ParameterSyntax parameter when ParameterAttributesBefore(tokens, positions, parameter) is { Count: > 0 } parameterAttributes:
                         CheckBindingAttributes(parameter.Type, parameterAttributes, tokens, positions, Report);

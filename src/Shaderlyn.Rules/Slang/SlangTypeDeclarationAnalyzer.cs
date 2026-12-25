@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -1053,6 +1054,21 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
             .Where(g => g.Count() == 1)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
+        // 要件の仮引数の値を、実装の仮引数に渡せないことが型から分かるか。渡せない場合、slangc は既定の実装を置き換えるメソッドとして扱わない。
+        bool HaveUnrelatedTypes(FunctionDeclarationSyntax requirement, FunctionDeclarationSyntax method)
+            => requirement.ParameterList.Zip(method.ParameterList).Any(p =>
+            {
+                (string from, string to) = (p.First.Type.Name, p.Second.Type.Name);
+                bool fromNumeric = HlslTypeSystem.Instance.TryDescribeNumeric(from, out ShaderNumericShape a);
+                bool toNumeric = HlslTypeSystem.Instance.TryDescribeNumeric(to, out ShaderNumericShape b);
+
+                return fromNumeric && toNumeric
+                    ? a.Kind != ShaderNumericKind.Scalar && (a.Rows, a.Columns) != (b.Rows, b.Columns)
+                    : from != to && (fromNumeric || IsStruct(from)) && (toNumeric || IsStruct(to));
+            });
+
+        bool IsStruct(string name) => types.Any(t => t.Keyword.Text == "struct" && t.NameToken?.Text == name);
+
         foreach (StructDeclarationSyntax type in types)
         {
             if (type.Keyword.Text is not ("struct" or "class") || type.ColonToken is null)
@@ -1151,6 +1167,11 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                         report(SlangRuleDescriptors.InterfaceRequirement, implementation.NameToken,
                             Static(requirement) ? $"インターフェイスの要件 '{requirement.Name}' は static なので、static でないメソッドで満たせません。" : $"インターフェイスの要件 '{requirement.Name}' は static でないので、static のメソッドで満たせません。");
                     }
+                    else if (MismatchedDirection(requirement, implementation) is { } mismatched)
+                    {
+                        report(SlangRuleDescriptors.InterfaceRequirement, implementation.NameToken,
+                            $"仮引数 '{mismatched.Name}' の in・out・inout が、インターフェイスの要件 '{requirement.Name}' と一致しません。");
+                    }
                     else if (Signature(tokens, implementation) is { } actual && Signature(tokens, requirement) is { } expected)
                     {
                         // throws を書いた実装は、throws の無い要件を満たせない。nonempty の制約は合わせる。型の仮引数の制約は、要件より強くできない。
@@ -1182,7 +1203,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                 {
                     report(SlangRuleDescriptors.InheritanceAndOverride, method.NameToken, $"override の '{method.Name}' に当たるメソッド (同じ名前と仮引数の数) が、基底にありません。");
                 }
-                else if (!marked && required.Any(r => r.Name == method.Name && r.Body is not null && r.ParameterList.Count() == count))
+                else if (!marked && required.Any(r => r.Name == method.Name && r.Body is not null && r.ParameterList.Count() == count && MismatchedDirection(r, method) is null && !HaveUnrelatedTypes(r, method)))
                 {
                     // 戻り値の型 (その修飾子を含む) の前に書く。関数の修飾子 (public など) の後ろになる。
                     ShaderSyntaxToken returnType = method.ReturnType.ModifierTokens.FirstOrDefault() ?? method.ReturnType.NameToken;
@@ -1190,6 +1211,23 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                         TokenFixes.InsertBefore(returnType, "override ", "override を付ける"));
                 }
             }
+        }
+    }
+
+
+    /// <summary>要件の仮引数と、値を渡す方向が一致しない仮引数。<c>inout</c> の要件は、どの方向の仮引数でも満たせる。</summary>
+    private static ParameterSyntax? MismatchedDirection(FunctionDeclarationSyntax requirement, FunctionDeclarationSyntax implementation)
+    {
+        return requirement.ParameterList.Zip(implementation.ParameterList)
+            .FirstOrDefault(p => (Direction(p.First), Direction(p.Second)) is ("in", "out" or "inout") or ("out", "in" or "inout")).Second;
+
+        static string? Direction(ParameterSyntax parameter)
+        {
+            string[] modifiers = [.. parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text)];
+            return modifiers.Any(m => m is "ref" or "__ref" or "__constref" or "constref" or "borrow" or "each" or "expand") ? null
+                : modifiers.Contains("inout") || (modifiers.Contains("in") && modifiers.Contains("out")) ? "inout"
+                : modifiers.Contains("out") ? "out"
+                : "in";
         }
     }
 

@@ -203,6 +203,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- SG0347: インターフェイスの既定の実装と、仮引数の `in`・`out` か型が異なる同じ名前のメソッドに、`override` を求めないようにした (slangc は別のメソッドとして扱う)
 - CF0510: `uint` の変数に入れた負の値を大きな正の値として扱い、実行されない `if` の中の添字を報告しないようにした (FXC)
 - HL0385: 1 回も繰り返さないループの、負の回数の `[unroll]` を DXC で報告しないようにした
 - HL0391: 後の `if` の中で値を代入する変数を、FXC で報告しないようにした
@@ -344,6 +345,13 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0368: メッシュシェーダーの出力の値の読み取り。`+=`・`++` による更新と、関数の引数を含む (slangc の E54005。[SG0368](docs/rules/SG0368.md))
 - SG0369: `abort` の引数に渡した構造体・行列・配列 (slangc の E55211。[SG0369](docs/rules/SG0369.md))
 - SG0370: `where optional` の制約のメソッドを `is` で確認しない呼び出しと、`__constraint` の対象の `This` (slangc の E30403・E30427。[SG0370](docs/rules/SG0370.md))
+- SG0371: Slang の再帰。エントリポイントから到達し、取り除かれない呼び出しだけを報告する (slangc の E55201。[SG0371](docs/rules/SG0371.md))
+- SG0372: ジオメトリシェーダーの出力のストリームと `[maxvertexcount]` の不足 (slangc の E38045・E38046。[SG0372](docs/rules/SG0372.md))
+- SG0373: 値を設定していないインターフェイスの変数のメソッドの呼び出しと、`none` の `Optional` の `value` の使用 (slangc の E50101・E41027。[SG0373](docs/rules/SG0373.md))
+- SG0304 (Slang): ハルシェーダーとドメインシェーダーの `[outputtopology]` の正しくない値と、`[raypayload]` の構造体の、アクセス修飾子のないフィールド (slangc の E50061・E40000)
+- SG0407 (Slang): エントリポイントの戻り値の配列・資源と、入力と出力のインターフェイス (slangc の E38012・E38011・E39028)
+- SG0359: インターフェイスの要件と `in`・`out`・`inout` が一致しないメソッド (slangc の E38108)
+- SG0308: 大きさを決めない配列の `getCount` (slangc の E56002)
 - SG0304 (Slang): 2 つ以上のステージを指定した `[shader("compute_fragment")]` と、メッシュシェーダーの `[outputtopology]` の正しくない値 (slangc の E36116・E50060)
 - SG0407 (Slang): スカラーでない型を要素にした `vector` (slangc の E38203)
 - HL0356 / SG0365: エントリポイントから、そのステージでは使用できない機能に届くもの。
