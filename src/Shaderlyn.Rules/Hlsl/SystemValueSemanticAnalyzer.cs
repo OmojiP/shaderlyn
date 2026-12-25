@@ -63,7 +63,8 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
     {
         HashSet<FunctionDeclarationSyntax> seen = new(ReferenceEqualityComparer.Instance);
 
-        foreach (FunctionDeclarationSyntax function in functions)
+        // ステージを 1 つ指定してコンパイルする場合は、[shader] を付けたほかの関数をエントリポイントとして扱わない。
+        foreach (FunctionDeclarationSyntax function in program.Unit.Target is null or { Stage: HlslShaderStage.Library } ? functions : [])
         {
             if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
                 && StageOfAttribute(literal.Text.Trim('"')) is { } stage

@@ -38,6 +38,9 @@ internal sealed class SubobjectAnalyzer : HlslNodeAnalyzer
         ["ProceduralPrimitiveHitGroup"] = [Element.Text, Element.Text, Element.NonEmptyText],
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    /// <summary>サブオブジェクトの型の名前か。</summary>
+    public static bool IsSubobject(string type) => Elements.ContainsKey(type);
+
     /// <inheritdoc/>
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.InvalidSubobject;
 

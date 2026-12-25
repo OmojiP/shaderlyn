@@ -51,6 +51,7 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
         bool hasMember = false;
         bool hasElement = false;
         bool swizzlesRow = false;
+        bool swizzlesScalar = false;
         ExpressionSyntax? outer = null;
 
         while (true)
@@ -63,6 +64,8 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
 
                     if (Numeric(evaluator, inner) is { } shape)
                     {
+                        swizzlesScalar |= shape.Kind == ShaderNumericKind.Scalar;
+
                         if (HasDuplicateComponents(member.Name, shape))
                         {
                             return new HlslWriteProblem($"スウィズル '.{member.Name}' は同じ成分を 2 回以上含むため、書き込めません。成分を重複せずに指定してください。", HlslCompilerSet.Both);
@@ -87,6 +90,11 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
                 case ElementAccessExpressionSyntax element:
                 {
                     ExpressionSyntax inner = Strip(element.Target);
+
+                    if (IsReadOnlyRecord(inner))
+                    {
+                        return DescribeRecord();
+                    }
 
                     if (evaluator.Evaluate(inner) is { } type)
                     {
@@ -124,6 +132,9 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
                     continue;
                 }
 
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Get" } record } when IsReadOnlyRecord(Strip(record.Target)):
+                    return DescribeRecord();
+
                 case IdentifierExpressionSyntax identifier:
                     return DescribeVariable(identifier, operand, swizzlesRow);
 
@@ -131,7 +142,18 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
                     return DescribeValue(evaluator, expression, hasMember, hasElement, outer);
             }
         }
+
+        // DXC は、スカラーのスウィズルを通した書き込みを受け付ける。
+        HlslWriteProblem? DescribeRecord()
+            => swizzlesScalar ? null : new HlslWriteProblem("ノードの入力のレコードは読み取り専用のため、書き込めません。RW で始まる型の入力 (RWDispatchNodeInputRecord など) を使用してください。", HlslCompilerSet.Dxc);
     }
+
+    /// <summary>ワークグラフのノードの、読み取り専用のレコードの型か。</summary>
+    private bool IsReadOnlyRecord(ExpressionSyntax expression)
+        => expression is IdentifierExpressionSyntax identifier
+           && _binder.ResolveName(identifier).Candidates is [{ Type: { IsArray: false } type }]
+           && HlslNodeObjects.Find(type.TypeName) is { IsReadOnly: true }
+           && !expression.Ancestors().OfType<TemplateDeclarationSyntax>().Any();
 
     /// <summary>変数を元にする書き込みを判定する。</summary>
     /// <param name="identifier">元の変数の名前。</param>

@@ -48,6 +48,16 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0373: 実行時の条件によって異なるグローバルなリソースを指す変数や式の使用と、リソースを代入していない変数の使用 ([HL0373](docs/rules/HL0373.md))
 - HL0374: `vector`・`matrix` に指定した、使用できない要素の型と範囲外の要素の数 ([HL0374](docs/rules/HL0374.md))
 - HL0375: テクスチャ・バッファ・ストリームのメソッドに渡した、数か型がどの多重定義とも一致しない引数と、要素の型によって使用できないメソッド ([HL0375](docs/rules/HL0375.md))
+- HL0356: ステージが決まっている組み込み関数の、ほかのステージでの使用も報告する。グループの同期・`groupshared` の変数の読み取り・`QuadReadAcrossX` など・
+  レイトレーシングの関数 (`TraceRay`・`ReportHit`・`WorldRayOrigin` など)・`SetMeshOutputCounts`・`DispatchMesh` を対象にする。
+  レイトレーシングのシェーダーでの微分と、LOD を指定しないサンプリングも報告する
+- HL0406: `Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0406](docs/rules/HL0406.md))
+- HL0405: HLSL 202x の `auto` の、初期値の不足・型を決められない初期値・使用できない場所での使用 ([HL0405](docs/rules/HL0405.md))
+- HL0402: `const` の `RayQuery` と `dx::HitObject` の値からの、状態を変更するメソッドの呼び出しも報告する
+- HL0372: 2 つ目の添字を付けていない `.mips[i]` と `.sample[i]` の値の使用も報告する
+- HL0358: `vector<…>`・`matrix<…>` に付けた `snorm`・`unorm` の誤りも報告する
+- CF0312・HL0375: `RayQuery` と `dx::HitObject` の、存在しないメソッドと、受け付けない引数も報告する
+- HL0394: `RayQuery` と `dx::HitObject` の、シェーダーモデル 6.10 で追加されたメソッドも報告する
 - HL0376: テクスチャの `Sample`・`Load` などに渡したオフセットのうち、コンパイル時に決まらない値と、-8 以上 7 以下でない値 ([HL0376](docs/rules/HL0376.md))
 - HL0377: ワークグラフのノードシェーダーの、起動の種類・グリッドの大きさ・入力と出力の属性・`SV_DispatchGrid` の誤り ([HL0377](docs/rules/HL0377.md))
 - HL0378: 優先順位が同じ多重定義が複数あり、呼び出す関数を 1 つに決められない呼び出し (FXC の X3067、DXC の `call to … is ambiguous`)。
@@ -98,6 +108,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0400: ビットフィールドの、型のビット数を超えるビット数、整数でない型、構造体のメンバー以外での指定 ([HL0400](docs/rules/HL0400.md))
 - HL0401: `InterlockedAdd` などの対象に、局所変数・`static` の変数・仮引数か、`RWTexture2D<uint2>` などの成分を指定した呼び出し ([HL0401](docs/rules/HL0401.md))
 - HL0402: HLSL 202x の、`const` の値からの `const` でないメソッドの呼び出しと、`const` のメソッドの中での書き込み ([HL0402](docs/rules/HL0402.md))
+- HL0403: `[numthreads]`・`[domain]`・`[maxvertexcount]`・`[clipplanes]` などの属性の、正しくない数と種類の引数と、変数・文・構造体などに付けた関数の属性 ([HL0403](docs/rules/HL0403.md))
+- HL0404: ワークグラフのノードのレコードと出力の型に存在しない、メソッド・メンバー・添字の使用と、`[NodeTrackRWInputSharing]` を付けていないレコードの `FinishedCrossGroupSharing` の呼び出し ([HL0404](docs/rules/HL0404.md))
+- HL0365: 読み取り専用のノードのレコード (`ThreadNodeInputRecord` など) のメンバーへの書き込みも報告する
+- HL0377: `[NodeTrackRWInputSharing]` を付けたレコードを `RWDispatchNodeInputRecord` 以外の入力に使用した場合も報告する。1 つの仮引数に複数の誤りがある場合は、すべて報告する
+- HL0385: 回数に文字列を指定した `[unroll("2")]` も報告する (DXC)
 - HL0003: HLSL 2021 以前での `const` のメソッド・`mutable`・可変個の型引数、DXC での `namespace A::B` と `cbuffer` の中の `typedef` など、HLSL 202x で取り除かれた `shared`・`uniform`・`interface` なども報告する
 - HL0374・HL0367: 要素の型に指定した `string` と、`static const` の変数で指定した範囲外の要素の数も報告する
 - HL0381: 数値から `string` への変換と、`auto` か数値の変数に代入した `ResourceDescriptorHeap[i]` も報告する
@@ -149,6 +164,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HLSL: 型名の後ろに `const`・`static` を書いた宣言 (`float const x`) を、予約語の名前の誤り (HL0387) か構文の誤り (CF0001) として報告しない (DXC)
 - HLSL: テンプレートの関数が、本体の中で自分の名前を型引数付きで呼び出すコード (`f<N - 1>()`) を、構文の誤り (CF0001) として報告しない
 - HL0369: `SetMeshOutputCounts` の呼び出しと出力への書き込みが、同じ条件の中にあるメッシュシェーダーを報告しない
+- HL0356: 結果を使用しない微分とサンプリング、条件が定数の分岐の中の `discard`、FXC でコンパイルするコンピュートシェーダーの微分を報告しない
 - HL0356: FXC でコンパイルする場合に、入力に依存しない値 (定数バッファの変数など) の微分を誤って報告する不具合
 - `buffer.Load<>(0)` のような空の型引数を、構文エラー (CF0001) か誤った型引数 (HL0375) と報告していたのを修正した (HLSL)
 - `f<Box<float>>(x)` のように `>>` で閉じた型引数を、比較の式として解析していたのを修正した (HLSL 202x)

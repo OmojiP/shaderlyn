@@ -38,6 +38,12 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
         "StructuredBuffer", "RWStructuredBuffer", "RasterizerOrderedStructuredBuffer", "AppendStructuredBuffer", "ConsumeStructuredBuffer",
         "RWBuffer", "RasterizerOrderedBuffer");
 
+    /// <summary><c>dx::HitObject</c> の静的なメソッド。</summary>
+    private static readonly FrozenSet<string> StaticMethods = Set("MakeNop", "MakeMiss", "FromRayQuery", "TraceRay", "Invoke");
+
+    /// <summary>説明に並べるメソッドの数の上限。</summary>
+    private const int MaxListedMethods = 20;
+
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
         => [HlslRuleDescriptors.InvalidMethodArgument, HlslRuleDescriptors.MemberNotFound];
@@ -51,7 +57,8 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
-            if (node is not MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } method
+            if (node is not MemberAccessExpressionSyntax method
+                || (method.DotToken.Kind != ShaderSyntaxKind.DotToken && !IsHitObject(method.Target))
                 || program.Tree.Language is not HlslLanguageOptions language
                 || !compilation.IsReportable(method)
                 || !compilation.IsReportable(method.NameToken))
@@ -64,13 +71,19 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
                 typesOf.Add(program, types = new HlslAggregateTypes(compilation, program));
             }
 
-            if (types.TypeOf(method.Target) is not { } owner)
+            if ((method.DotToken.Kind == ShaderSyntaxKind.DotToken ? types.TypeOf(method.Target) : new HlslValueType("HitObject", [])) is not { } owner)
             {
                 continue;
             }
 
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
             InvocationExpressionSyntax? invocation = method.Parent is InvocationExpressionSyntax parent && ReferenceEquals(parent.Target, method) ? parent : null;
+
+            if (method.DotToken.Kind != ShaderSyntaxKind.DotToken && !StaticMethods.Contains(method.Name) && HlslMethodSignatures.Types["HitObject"].ContainsKey(method.Name))
+            {
+                Report(HlslRuleDescriptors.InvalidMethodArgument, method.NameToken.GetLocation(), $"dx::HitObject のメソッド '{method.Name}' は静的なメソッドではないため、値から呼び出してください。{HlslCompilerSet.Dxc.Suffix(compilers)}");
+                continue;
+            }
 
             if (FindMissing(compilation, owner, method, called: invocation is not null) is { } missing && (missing.Rejecting & compilers) != HlslCompilerSet.None)
             {
@@ -158,7 +171,7 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
 
         if (!methods.ContainsKey(name))
         {
-            return ($"使用できるメソッドは {string.Join("・", methods.Keys.Order(StringComparer.Ordinal))} です。", HlslCompilerSet.Both);
+            return (methods.Count > MaxListedMethods ? "メソッドの名前を確認してください。" : $"使用できるメソッドは {string.Join("・", methods.Keys.Order(StringComparer.Ordinal))} です。", HlslCompilerSet.Both);
         }
 
         if (!called)
@@ -178,6 +191,9 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
             .TakeWhile(a => a is ExpressionSyntax)
             .OfType<BinaryExpressionSyntax>()
             .Any(b => b.OperatorToken.Text == "<" && b.Left.Span.End == member.Span.End);
+
+    /// <summary>静的なメソッドを呼び出す <c>dx::HitObject</c> か。</summary>
+    private static bool IsHitObject(ExpressionSyntax target) => target is MemberAccessExpressionSyntax { Name: "HitObject", Target: IdentifierExpressionSyntax { Name: "dx" } };
 
     private static FrozenSet<string> Set(params string[] items) => items.ToFrozenSet(StringComparer.Ordinal);
 
@@ -330,6 +346,11 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
                 return true;
             }
 
+            if (type.IsArray && parameter.ComponentClass is "ray_desc" or "acceleration_struct" or "RayQuery" or "DxHitObject" or "udt")
+            {
+                return false;
+            }
+
             ShaderNumericKind? kind = null;
             string component = string.Empty;
 
@@ -368,6 +389,21 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
 
                 case "any_sampler":
                     return !type.IsArray && (type.Name is "SamplerState" or "sampler" || (compiler == HlslCompilerSet.Dxc && type.Name == "SamplerComparisonState" && (HlslShaderModels.Of(program) is not < 68 || !_isReached.Value)));
+
+                case "acceleration_struct":
+                    return type is { IsArray: false, Name: "RaytracingAccelerationStructure" };
+
+                case "ray_desc":
+                    return type is { IsArray: false, Name: "RayDesc" };
+
+                case "RayQuery":
+                    return type.Name == "RayQuery";
+
+                case "DxHitObject":
+                    return type.Name == "HitObject";
+
+                case "udt":
+                    return kind is null && !resource;
 
                 case "function" when compiler == HlslCompilerSet.Fxc:
                     return kind == ShaderNumericKind.Scalar;
@@ -472,6 +508,11 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
             { ComponentClass: "sampler" } => "SamplerState",
             { ComponentClass: "sampler_cmp" } => "SamplerComparisonState",
             { ComponentClass: "any_sampler" } => "SamplerState",
+            { ComponentClass: "acceleration_struct" } => "RaytracingAccelerationStructure",
+            { ComponentClass: "ray_desc" } => "RayDesc の値",
+            { ComponentClass: "RayQuery" } => "RayQuery",
+            { ComponentClass: "DxHitObject" } => "dx::HitObject",
+            { ComponentClass: "udt" } => "構造体の値",
             { ComponentClass: "element" } => $"{_element} の値",
             { ComponentClass: "function" } => "スカラーの値",
             { Usage: not IntrinsicParameterUsage.In, ComponentClass: "uint_only" } => "uint の変数",

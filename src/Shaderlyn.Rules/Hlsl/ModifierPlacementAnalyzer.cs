@@ -87,7 +87,8 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
 
             if (node is TypeSyntax type)
             {
-                foreach ((ShaderSyntaxToken token, string message) in CheckTypeArguments(compilation, type, compilers).Concat(CheckAlias(program, type, compilers)))
+                foreach ((ShaderSyntaxToken token, string message) in CheckTypeArguments(compilation, type, compilers).Concat(CheckAlias(program, type, compilers))
+                    .Concat(CheckElementModifiers(program, ModifiersOf(type), type.Name, type.TemplateArguments, compilers)))
                 {
                     if (token.GetLocation() is { } location && !reported.Contains(location))
                     {
@@ -115,7 +116,10 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
             }
 
             foreach ((ShaderSyntaxToken token, string message) in Check(compilation, declaration.Place, declaration.Modifiers, declaration.TypeName, compilers).Concat(CheckUnsigned(node, declaration.Modifiers, compilers)).Concat(CheckTrailing(node, compilers))
-                .Concat(node is TypedefDeclarationSyntax && declaration.TypeName is { } alias && program.Tree.Root.TypeAliases.ContainsKey(alias) ? CheckAlias(program, alias, declaration.Modifiers, compilers) : []))
+                .Concat(node is TypedefDeclarationSyntax && declaration.TypeName is { } alias && program.Tree.Root.TypeAliases.ContainsKey(alias) ? CheckAlias(program, alias, declaration.Modifiers, compilers) : [])
+                .Concat(node is TypedefDeclarationSyntax typedef && declaration.TypeName is { } aliased
+                    ? CheckElementModifiers(program, declaration.Modifiers, aliased, [.. typedef.Tokens.Skip(declaration.Modifiers.Length + 1).SkipWhile(t => t.Kind == ShaderSyntaxKind.LessThanToken)], compilers)
+                    : []))
             {
                 if (token.GetLocation() is { } location && !reported.Contains(location))
                 {
@@ -332,13 +336,60 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
     /// <remarks>FXC では、別名に <c>snorm</c> と <c>unorm</c> を付けられない。</remarks>
     private static IEnumerable<(ShaderSyntaxToken Token, string Message)> CheckAlias(AnalyzedProgram program, TypeSyntax type, HlslCompilerSet compilers)
     {
-        return type.AliasOf is null ? [] : CheckAlias(program, type.NameToken.Text, type.Parent switch
+        return type.AliasOf is null ? [] : CheckAlias(program, type.NameToken.Text, ModifiersOf(type), compilers);
+    }
+
+    private static ImmutableArray<ShaderSyntaxToken> ModifiersOf(TypeSyntax type) => type.Parent switch
+    {
+        VariableDeclarationSyntax variable => [.. variable.ModifierTokens, .. type.ModifierTokens],
+        ParameterSyntax parameter => [.. parameter.ModifierTokens, .. type.ModifierTokens],
+        FunctionDeclarationSyntax function => [.. function.ModifierTokens, .. type.ModifierTokens],
+        _ => type.ModifierTokens,
+    };
+
+    /// <summary><c>vector&lt;T, n&gt;</c>・<c>matrix&lt;T, r, c&gt;</c> に付けた <c>snorm</c>・<c>unorm</c> と、要素の型の修飾子の組を検査する。</summary>
+    /// <param name="program">検査する木。</param>
+    /// <param name="modifiers">型の修飾子。</param>
+    /// <param name="typeName">型の名前。</param>
+    /// <param name="arguments">山括弧の中のトークン。</param>
+    /// <param name="compilers">木をコンパイルするコンパイラ。</param>
+    /// <remarks>FXC では、山括弧の付いた型の前に <c>snorm</c> と <c>unorm</c> を書けない。</remarks>
+    private static IEnumerable<(ShaderSyntaxToken Token, string Message)> CheckElementModifiers(
+        AnalyzedProgram program,
+        ImmutableArray<ShaderSyntaxToken> modifiers,
+        string typeName,
+        ImmutableArray<ShaderSyntaxToken> arguments,
+        HlslCompilerSet compilers)
+    {
+        if (arguments.IsDefaultOrEmpty)
         {
-            VariableDeclarationSyntax variable => [.. variable.ModifierTokens, .. type.ModifierTokens],
-            ParameterSyntax parameter => [.. parameter.ModifierTokens, .. type.ModifierTokens],
-            FunctionDeclarationSyntax function => [.. function.ModifierTokens, .. type.ModifierTokens],
-            _ => type.ModifierTokens,
-        }, compilers);
+            yield break;
+        }
+
+        ImmutableArray<ShaderSyntaxToken> inner = [.. arguments.TakeWhile(t => Opposite(t.Text) is not null)];
+        string? element = inner.Length < arguments.Length ? arguments[inner.Length].Text : null;
+        bool isAlias = element is not null && program.Tree.Root.TypeAliases.ContainsKey(element);
+        HashSet<string> applied = [.. inner.Select(t => t.Text), .. isAlias ? ModifiersOf(program, element!, 0) : []];
+
+        if (isAlias)
+        {
+            foreach ((ShaderSyntaxToken Token, string Message) found in CheckAlias(program, element!, inner, compilers))
+            {
+                yield return found;
+            }
+        }
+
+        foreach (ShaderSyntaxToken modifier in modifiers.Where(m => typeName is "vector" or "matrix" && m.Text is "snorm" or "unorm"))
+        {
+            if (applied.Contains(Opposite(modifier.Text)!))
+            {
+                yield return (modifier, $"'{modifier.Text}' は、要素の型の '{Opposite(modifier.Text)}' と一緒に使用できません。");
+            }
+            else if (compilers.HasFlag(HlslCompilerSet.Fxc))
+            {
+                yield return (modifier, $"'{modifier.Text}' は、{typeName}<…> の前には書けません。要素の型に付けてください。{HlslCompilerSet.Fxc.Suffix(compilers)}");
+            }
+        }
     }
 
     private static IEnumerable<(ShaderSyntaxToken Token, string Message)> CheckAlias(AnalyzedProgram program, string name, ImmutableArray<ShaderSyntaxToken> modifiers, HlslCompilerSet compilers)

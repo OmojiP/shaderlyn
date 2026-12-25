@@ -130,6 +130,12 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
         {
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
+            // コマンドラインで定義したマクロの値は、ソースに位置がない。
+            if (!compilation.IsReportable(token))
+            {
+                token = tokens[start];
+            }
+
             if ((rejecting & compilers) == HlslCompilerSet.None || !compilation.IsReportable(token))
             {
                 return;

@@ -28,6 +28,18 @@ internal sealed class StatementAttributeAnalyzer : HlslNodeAnalyzer
             _ => [],
         };
 
+        // DXC は、ループでない文の [unroll] の引数も検査する。
+        if (node is StatementSyntax { LeadingAttributes.IsEmpty: false } other and not LocalDeclarationStatementSyntax)
+        {
+            foreach (AttributeSyntax attribute in other.LeadingAttributes)
+            {
+                if (attribute.Name.Equals("unroll", StringComparison.OrdinalIgnoreCase) && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.StringLiteralToken }])
+                {
+                    scope.Report(node, attribute.NameToken, HlslCompilerSet.Dxc, "[unroll] の回数は整数の定数にしてください");
+                }
+            }
+        }
+
         ConditionMap? conditions = attributes.Length > 1 ? scope.Compilation.GetConditionMap() : null;
 
         for (int i = 0; i < attributes.Length; i++)

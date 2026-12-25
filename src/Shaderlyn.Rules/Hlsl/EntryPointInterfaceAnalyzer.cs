@@ -265,7 +265,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 
                 if (Text(first) != Text(attribute))
                 {
-                    Report(attribute, $"[{Text(first)}] と [{Text(attribute)}] を、同じ関数に付けることはできません。");
+                    Report(first, $"[{Text(first)}] と [{Text(attribute)}] を、同じ関数に付けることはできません。");
                 }
             }
         }

@@ -29,6 +29,9 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
     private readonly Dictionary<SyntaxNode, Dictionary<SyntaxNode, int>> _orders = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<SyntaxNode> _visiting = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>引数から結果を求めるだけの組み込み関数か。</summary>
+    internal static bool IsPureFunction(string name) => Unary.Contains(name) || Combining.Contains(name) || name == "clamp" || (HlslTypeSystem.Instance.IsBuiltInTypeName(name) && char.IsAsciiDigit(name[^1]));
+
     /// <summary>値が出力に影響するか。</summary>
     /// <param name="value">値を求める式。</param>
     /// <param name="function">式を含む関数。</param>

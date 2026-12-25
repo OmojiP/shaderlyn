@@ -394,7 +394,18 @@ internal abstract class ShaderParser
         }
 
         ImmutableArray<AttributeSyntax> attributes = ParseAttributes();
+        DeclarationSyntax declaration = ParseDeclaration(attributes);
 
+        if (!attributes.IsEmpty && declaration is not FunctionDeclarationSyntax)
+        {
+            declaration.LeadingAttributes = attributes;
+        }
+
+        return declaration;
+    }
+
+    private DeclarationSyntax ParseDeclaration(ImmutableArray<AttributeSyntax> attributes)
+    {
         // enum は DXC 2017 から使える。どのコンパイラと HLSL のバージョンでも使えなければ、報告して読み飛ばす (FXC / DXC 2016)。
         if (CurrentTextIs("enum"))
         {
@@ -2249,7 +2260,18 @@ internal abstract class ShaderParser
     protected StatementSyntax ParseStatement()
     {
         ImmutableArray<AttributeSyntax> attributes = ParseAttributes();
+        StatementSyntax statement = ParseStatement(attributes);
 
+        if (!attributes.IsEmpty)
+        {
+            statement.LeadingAttributes = attributes;
+        }
+
+        return statement;
+    }
+
+    private StatementSyntax ParseStatement(ImmutableArray<AttributeSyntax> attributes)
+    {
         if (TryParseLanguageStatement() is { } languageStatement)
         {
             return languageStatement;

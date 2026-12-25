@@ -117,9 +117,14 @@ internal sealed class ResourceIndexAnalyzer : SemanticRuleAnalyzer
     {
         if (node is MemberAccessExpressionSyntax member)
         {
-            return types.TypeOf(member.Target) is { IsArray: false } owner
-                && IndexComponents.ContainsKey(owner.Name)
-                && !(member.Name == "mips" ? MipTypes : SampleTypes).Contains(owner.Name)
+            if (types.TypeOf(member.Target) is { IsArray: false } texture && HasView(texture.Name, member.Name))
+            {
+                return FindIncompleteView(member) is { } value
+                    ? (value, $".{member.Name} は、{texture} の .{member.Name}[…][位置] のように、2 つの添字を付けて使用してください。", HlslCompilerSet.Both)
+                    : null;
+            }
+
+            return types.TypeOf(member.Target) is { IsArray: false } owner && IndexComponents.ContainsKey(owner.Name)
                 ? (member, $"{owner} に .{member.Name} は存在しません。{(member.Name == "mips" ? "ミップマップを持つ、読み取り専用のテクスチャ" : "Texture2DMS と Texture2DMSArray")}だけで使用できます。", HlslCompilerSet.Both)
                 : null;
         }
@@ -161,8 +166,36 @@ internal sealed class ResourceIndexAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
+    /// <summary>テクスチャの型が、<c>.mips</c> か <c>.sample</c> を持つか。</summary>
+    internal static bool HasView(string type, string name) => (name == "mips" ? MipTypes : SampleTypes).Contains(type);
+
     private static bool IsView(HlslAggregateTypes types, MemberAccessExpressionSyntax view)
-        => types.TypeOf(view.Target) is { IsArray: false } owner && (view.Name == "mips" ? MipTypes : SampleTypes).Contains(owner.Name);
+        => types.TypeOf(view.Target) is { IsArray: false } owner && HasView(owner.Name, view.Name);
+
+    /// <summary>2 つの添字を付けずに、値として使用した <c>.mips</c>・<c>.sample</c> を返す。</summary>
+    /// <remarks>値を使用しない文 (<c>t.mips;</c>) は、どちらのコンパイラも受け付ける。</remarks>
+    private static ExpressionSyntax? FindIncompleteView(MemberAccessExpressionSyntax view)
+    {
+        ExpressionSyntax outer = StripOutward(view);
+
+        if (outer.Parent is not ElementAccessExpressionSyntax slice || !ReferenceEquals(slice.Target, outer))
+        {
+            return outer.Parent is ExpressionStatementSyntax ? null : view;
+        }
+
+        outer = StripOutward(slice);
+        return outer.Parent is ElementAccessExpressionSyntax element && ReferenceEquals(element.Target, outer) ? null : view;
+    }
+
+    private static ExpressionSyntax StripOutward(ExpressionSyntax expression)
+    {
+        while (expression.Parent is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized;
+        }
+
+        return expression;
+    }
 
     /// <summary>添字の値の成分の数を検査する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>

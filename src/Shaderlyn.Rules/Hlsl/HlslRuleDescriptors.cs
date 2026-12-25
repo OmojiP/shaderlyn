@@ -986,4 +986,44 @@ internal static class HlslRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "HLSL 202x では、const の値と定数バッファの値から呼び出せるのは、const のメソッドだけです。const のメソッドの中では、mutable でないメンバーに書き込めません。",
         helpLinkUri: DocumentationLinks.For("HL0402"));
+
+    /// <summary>HL0403: 関数の属性の、正しくない引数と、付けられない場所。</summary>
+    public static DiagnosticDescriptor InvalidFunctionAttribute { get; } = new(
+        id: "HL0403",
+        title: "関数の属性の引数か、属性を付ける場所が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "[numthreads]・[domain]・[maxvertexcount]・[clipplanes] などの属性には、決められた数と種類の引数を指定し、関数にだけ付けます。",
+        helpLinkUri: DocumentationLinks.For("HL0403"));
+
+    /// <summary>HL0404: ワークグラフのノードのレコードと出力に存在しない、メソッド・メンバー・添字の使用。</summary>
+    public static DiagnosticDescriptor InvalidNodeObjectAccess { get; } = new(
+        id: "HL0404",
+        title: "ノードのレコードか出力に存在しないメンバーを使用しています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ワークグラフのノードの入力と出力で使用できるメソッドと添字は、型によって決まっています。レコードのメンバーは、Get() か添字で取得したレコードから参照します。",
+        helpLinkUri: DocumentationLinks.For("HL0404"));
+
+    /// <summary>HL0405: auto の、使用できない場所と、型を推論できない値。</summary>
+    public static DiagnosticDescriptor InvalidAutoType { get; } = new(
+        id: "HL0405",
+        title: "auto を使用できない場所か、型を推論できない値です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "auto (HLSL 202x) は、初期値を持つ変数と、関数の戻り値の型にだけ使用できます。文字列、サブオブジェクト、初期化リストなどからは型を推論できません。",
+        helpLinkUri: DocumentationLinks.For("HL0405"));
+
+    /// <summary>HL0406: Barrier の、正しくない引数の組み合わせと、ステージで指定できない引数。</summary>
+    public static DiagnosticDescriptor InvalidBarrier { get; } = new(
+        id: "HL0406",
+        title: "Barrier の引数が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Barrier (シェーダーモデル 6.8) に指定できるメモリの種類と同期の範囲の組み合わせは、決まっています。スレッドグループを持たないステージでは、グループの同期とグループの範囲を指定できません。",
+        helpLinkUri: DocumentationLinks.For("HL0406"));
 }

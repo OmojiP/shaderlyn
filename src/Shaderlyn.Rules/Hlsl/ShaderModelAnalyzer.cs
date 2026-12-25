@@ -142,6 +142,12 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
         ["GetSamplePosition"] = 41,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    /// <summary>クラスターと三角形の頂点の位置を返す、シェーダーモデル 6.10 のメソッド。</summary>
+    private static readonly FrozenSet<string> ClusterMethods = new[]
+    {
+        "CandidateClusterID", "CommittedClusterID", "CandidateTriangleObjectPositions", "CommittedTriangleObjectPositions", "GetClusterID", "TriangleObjectPositions",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     private static readonly FrozenSet<string> Derivatives = new[]
     {
         "ddx", "ddy", "ddx_coarse", "ddx_fine", "ddy_coarse", "ddy_fine", "fwidth",
@@ -397,9 +403,11 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                     return UsesDerivative(name, stage) ? new Feature($"{StageName(stage)}の {name}", 66, Exemption.Unused) : null;
 
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } method } when _types.TypeOf(method.Target) is { IsArray: false } owner:
-                    if (owner.Name == "RayQuery")
+                    if (owner.Name is "RayQuery" or "HitObject")
                     {
-                        return new Feature("RayQuery", 65, Exemption.DeadCode);
+                        return ClusterMethods.Contains(method.Name)
+                            ? new Feature($"{owner.Name} の {method.Name}", 70, Exemption.None)
+                            : owner.Name == "RayQuery" ? new Feature("RayQuery", 65, Exemption.DeadCode) : null;
                     }
 
                     if (!ResourceElementTypeAnalyzer.IsResource(owner.Name) && !owner.Name.StartsWith("FeedbackTexture", StringComparison.Ordinal))

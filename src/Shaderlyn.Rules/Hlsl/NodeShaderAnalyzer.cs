@@ -213,6 +213,14 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
             {
                 CheckParameterAttributes(parameter);
 
+                if (Inputs.ContainsKey(parameter.Type.Name) && parameter.Type.Name != "RWDispatchNodeInputRecord"
+                    && parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } record]
+                    && program.Structs.Where(s => s.Name == record.Text).ToArray() is [{ } structure]
+                    && structure.Attributes.Any(a => a.Name.Equals("NodeTrackRWInputSharing", StringComparison.OrdinalIgnoreCase)))
+                {
+                    Report(parameter.NameToken, $"[NodeTrackRWInputSharing] を付けた構造体 {record.Text} は、RWDispatchNodeInputRecord 以外の入力のレコードには使用できません。");
+                }
+
                 if (IsNodeObject(parameter) && parameter.IsArray)
                 {
                     Report(parameter.NameToken, $"ノードシェーダーの仮引数 '{parameter.Name}' ({parameter.Type.Name}) は、配列にできません。"
@@ -328,7 +336,6 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
             }
 
             if (launch == Broadcasting
-                && Find("nodedispatchgrid").Length == 0
                 && Find("nodemaxdispatchgrid") is [{ } maximum]
                 && (inputs.Length == 0
                     || (inputs[0].Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } input] && GridsOf(input.Text) is [])))
@@ -459,7 +466,6 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
             if (maximum is not null && shared is not null)
             {
                 Report(shared.NameToken, "[MaxRecords] と [MaxRecordsSharedWith] を、同じ仮引数に付けることはできません。");
-                return;
             }
 
             if (maximum is not null && !output && parameter.Type.Name is not ("GroupNodeInputRecords" or "RWGroupNodeInputRecords" or "EmptyNodeInput"))
@@ -472,22 +478,19 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 if (!output)
                 {
                     Report(attribute.NameToken, $"[{attribute.Name}] を付けられるのは、ノードの出力だけです。");
-                    return;
                 }
-
-                if (!array && (ReferenceEquals(attribute, size) || ReferenceEquals(attribute, unbounded)))
+                else if (!array && (ReferenceEquals(attribute, size) || ReferenceEquals(attribute, unbounded)))
                 {
                     Report(attribute.NameToken, $"[{attribute.Name}] を付けられるのは、NodeOutputArray と EmptyNodeOutputArray だけです。");
-                    return;
                 }
             }
 
-            if (size is not null && unbounded is not null && ValuesOf(size) is [not (null or -1)])
+            if (array && size is not null && unbounded is not null && ValuesOf(size) is [not (null or -1)])
             {
                 Report(size.NameToken, "[UnboundedSparseNodes] を付けた仮引数の [NodeArraySize(n)] に指定できるのは、-1 だけです。");
             }
 
-            if (shared?.ArgumentTokens is [{ Kind: ShaderSyntaxKind.IdentifierToken } target])
+            if (output && maximum is null && shared?.ArgumentTokens is [{ Kind: ShaderSyntaxKind.IdentifierToken } target])
             {
                 if (target.Text == parameter.Name)
                 {

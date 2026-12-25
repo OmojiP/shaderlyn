@@ -56,6 +56,11 @@ public sealed class RuleFixtureTests
         ["HL0400"] = "HLSL 2021 のビットフィールドの宣言なので、Unity の .shader では起こせない",
         ["HL0402"] = "HLSL 202x だけの規則なので、Unity の .shader では起こせない",
 
+        // ワークグラフはシェーダーモデル 6.8 の機能。FunctionAttributeTests で、汎用の HLSL として確かめている。
+        ["HL0404"] = "ワークグラフのノードの規則なので、Unity の .shader では起こせない",
+        ["HL0405"] = "HLSL 202x だけの規則なので、Unity の .shader では起こせない",
+        ["HL0406"] = "シェーダーモデル 6.8 の Barrier の規則なので、Unity の .shader では起こせない",
+
         // Unity にはメッシュシェーダーを指定する #pragma が存在しない。SystemValueSemanticTests で、Slang と汎用の HLSL として確かめている。
         ["CF0303"] = "メッシュシェーダーの規則なので、Unity の .shader では起こせない",
 

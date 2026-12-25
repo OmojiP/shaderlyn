@@ -305,7 +305,11 @@ public sealed class AttributeSyntax(
 }
 
 /// <summary>宣言の基底クラス。</summary>
-public abstract class DeclarationSyntax : ShaderSyntaxNode;
+public abstract class DeclarationSyntax : ShaderSyntaxNode
+{
+    /// <summary>関数以外の宣言の前に書いた属性。子のノードには含めない。関数の属性は <see cref="FunctionDeclarationSyntax.Attributes"/> にある。</summary>
+    internal ImmutableArray<AttributeSyntax> LeadingAttributes { get; set; } = [];
+}
 
 /// <summary>ファイル全体を表す根ノード。</summary>
 /// <param name="declarations">トップレベルの宣言。</param>

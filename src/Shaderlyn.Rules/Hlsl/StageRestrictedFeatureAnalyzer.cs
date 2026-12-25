@@ -46,8 +46,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             HashSet<string> userFunctions = [.. functions.Select(f => f.Name)];
             ExpressionTypeBinder? binder = null;
             HlslConstantEvaluator? constants = null;
+            bool isLibrary = program.Unit.Target is { Stage: HlslShaderStage.Library };
 
-            foreach ((FunctionDeclarationSyntax entry, string stage) in Entries(program, functions))
+            foreach ((FunctionDeclarationSyntax entry, string stage) in Entries(program, functions).Concat(compilation.IsSlang ? [] : StageIntrinsicAnalyzer.Nodes(functions)).Concat(StageIntrinsicAnalyzer.Exported(program, functions)))
             {
                 ImmutableArray<SystemValueCompiler> compilers = SystemValueSemanticAnalyzer.CompilersOf(compilation, entry, program);
 
@@ -88,8 +89,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                             // このステージのコンパイルに無いコード (#ifdef SHADER_STAGE_FRAGMENT の中など) は届かない。
                             || (!compiled.IsAlways && !compilation.GetConditionMap().IsPossible(compilation.GetEffectiveCondition(node, program).And(compiled)))
                             || IsInBranchNotTaken(node, function, callSites, () => binder ??= compilation.GetExpressionTypeBinder(program))
-                            || (feature.Kind is Feature.RasterizerOrdered or Feature.AttributeEvaluation
-                                && MayBeRemoved(node, function.Body, constants ??= new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)))))
+                            // DXC は、ライブラリの中のラスタライザー順序付きビューを検査しない。
+                            || (isLibrary && feature.Kind == Feature.RasterizerOrdered)
+                            || (!compilation.IsSlang && IsRemoved(node, feature.Kind, function.Body)))
                         {
                             continue;
                         }
@@ -108,11 +110,27 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
                             ReportHlsl(context, entry, stage, node, feature, rejecting, reported);
                         }
+
+                        // コンパイラは、結果を使用しない微分とサンプリングを、検査の前に取り除く。
+                        bool IsRemoved(ShaderSyntaxNode used, Feature kind, BlockStatementSyntax body)
+                        {
+                            constants ??= new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program));
+
+                            return MayBeRemoved(used, body, constants)
+                                || (kind is Feature.Derivative or Feature.ImplicitLod
+                                    && used is InvocationExpressionSyntax call
+                                    && !HasStatus(call)
+                                    && new HlslUnusedValue(constants).IsUnused(call, body));
+                        }
                     }
                 }
             }
         }
     }
+
+    /// <summary>タイル リソースの状態を受け取る、サンプリングの多重定義か。</summary>
+    private static bool HasStatus(InvocationExpressionSyntax call)
+        => call.Target is MemberAccessExpressionSyntax method && call.ArgumentExpressions.Count() == (method.Name == "Sample" ? 5 : 6);
 
     /// <summary>式の値が、エントリポイントの入力によって変わる可能性があるか。</summary>
     internal static bool VariesWithInput(ExpressionSyntax value, FunctionDeclarationSyntax function, ShaderCompilation compilation, AnalyzedProgram program)
@@ -580,7 +598,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>ステージの名前 (<see cref="Entries"/>) に当たるステージ。</summary>
-    private static HlslShaderStage? StageOf(string stage) => stage switch
+    internal static HlslShaderStage? StageOf(string stage) => stage switch
     {
         "vertex" => HlslShaderStage.Vertex,
         "pixel" => HlslShaderStage.Pixel,
@@ -597,7 +615,8 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         HashSet<FunctionDeclarationSyntax> seen = new(ReferenceEqualityComparer.Instance);
 
         // レイトレーシングのステージ ([shader("closesthit")] など) は EntryFunctions が返さないので、属性から読む。
-        foreach (FunctionDeclarationSyntax function in functions)
+        // ステージを 1 つ指定してコンパイルする場合は、[shader] を付けたほかの関数をエントリポイントとして扱わない。
+        foreach (FunctionDeclarationSyntax function in program.Unit.Target is null or { Stage: HlslShaderStage.Library } ? functions : [])
         {
             if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
                 && literal.Text.Trim('"') is var name
@@ -637,13 +656,14 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         ImmutableArray<SystemValueCompiler> compilers,
         HashSet<Location> reported)
     {
-        // 微分と LOD を指定しないサンプリングは、頂点・ジオメトリ・ハル・ドメインのシェーダーではどのコンパイラも誤りにする。
-        // コンピュートシェーダーは FXC だけ (DXC はシェーダーモデル 6.6 から使用できる)。
+        // 微分と LOD を指定しないサンプリングは、頂点・ジオメトリ・ハル・ドメインとレイトレーシングのシェーダーではどのコンパイラも誤りにする。
+        // コンピュートシェーダーのサンプリングは FXC だけ (DXC はシェーダーモデル 6.6 から使用できる)。FXC はコンピュートシェーダーの微分を誤りにしない。
         string[] rejecting = feature.Kind switch
         {
             Feature.Discard or Feature.RasterizerOrdered or Feature.AttributeEvaluation when stage != "pixel" => [.. compilers.Select(NameOf)],
-            Feature.Derivative or Feature.ImplicitLod when stage is "vertex" or "geometry" or "hull" or "domain" => [.. compilers.Select(NameOf)],
-            Feature.Derivative or Feature.ImplicitLod when stage == "compute" => [.. compilers.Where(c => c == SystemValueCompiler.Fxc).Select(NameOf)],
+            Feature.Derivative or Feature.ImplicitLod when stage is "vertex" or "geometry" or "hull" or "domain"
+                or "raygeneration" or "intersection" or "anyhit" or "closesthit" or "miss" or "callable" or "node-thread" => [.. compilers.Select(NameOf)],
+            Feature.ImplicitLod when stage == "compute" => [.. compilers.Where(c => c == SystemValueCompiler.Fxc).Select(NameOf)],
             _ => [],
         };
 
@@ -671,7 +691,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         };
 
         context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.StageRestrictedFeature, location,
-            $"{what}。{StageName(stage)}のエントリポイント '{entry.Name}' から届きます ({string.Join("・", rejecting)} がコンパイルの誤りにします)。{fix}".TrimEnd()));
+            $"{what}。{StageName(stage)}{(stage == StageIntrinsicAnalyzer.Library ? string.Empty : "のエントリポイント")} '{entry.Name}' から届きます ({string.Join("・", rejecting)} がコンパイルの誤りにします)。{fix}".TrimEnd()));
     }
 
     /// <summary>Slang: slangc と同じく、エントリポイントの名前に報告する。</summary>
@@ -724,7 +744,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         _ => "slangc",
     };
 
-    private static string StageName(string stage) => stage switch
+    internal static string StageName(string stage) => stage switch
     {
         "vertex" => "頂点シェーダー",
         "pixel" => "ピクセルシェーダー",
@@ -734,6 +754,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         "domain" => "ドメインシェーダー",
         "mesh" => "メッシュシェーダー",
         "amplification" => "増幅シェーダー",
+        "node" => "ノードシェーダー",
+        "node-thread" => "thread で起動するノードシェーダー",
+        StageIntrinsicAnalyzer.Library => "ライブラリからエクスポートされる関数",
         _ => $"{stage} シェーダー",
     };
 }

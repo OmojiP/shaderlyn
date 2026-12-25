@@ -228,6 +228,20 @@ public sealed class ExpressionTypeEvaluator
                 return "int";
             }
 
+            // ワークグラフのノードのレコード (input.Get())。
+            if (TypeSystem is HlslTypeSystem && access is { Name: "Get" or "Count", Target: IdentifierExpressionSyntax receiverName }
+                && _resolve(receiverName) is { IsArray: false } record
+                && HlslNodeObjects.Find(record.TypeName) is { } node && node.Methods.ContainsKey(access.Name))
+            {
+                return access.Name == "Count" ? "uint" : record.TemplateArgument;
+            }
+
+            // レイトレーシングの型 (query.CommittedRayT()・hit.IsMiss()・dx::HitObject::MakeNop())。
+            if (TypeSystem is HlslTypeSystem && EvaluateRayObjectMethod(access) is { } returned)
+            {
+                return returned == "void" ? null : returned;
+            }
+
             // tex.Sample(...) のように、呼び出しの対象がメンバーの場合。
             return EvaluateTextureMethod(access);
         }
@@ -828,6 +842,11 @@ public sealed class ExpressionTypeEvaluator
                 return resolved.TemplateArgument;
             }
 
+            if (TypeSystem is HlslTypeSystem && HlslNodeObjects.Find(resolved.TypeName) is { HasSubscript: true, HasRecord: true })
+            {
+                return resolved.TemplateArgument;
+            }
+
             switch (TypeSystem.Classify(resolved.TypeName))
             {
                 // ConstantBuffer<T> / ParameterBlock<T> / TextureBuffer<T> は、それ自体が T の値として振る舞う。添字は T の添字である
@@ -1397,4 +1416,17 @@ public sealed class ExpressionTypeEvaluator
            && shape.Kind == ShaderNumericKind.Matrix
             ? shape.BaseName
             : null;
+
+    /// <summary><c>RayQuery</c> と <c>dx::HitObject</c> のメソッドの戻り値の型。該当しない場合は <see langword="null"/>。</summary>
+    private string? EvaluateRayObjectMethod(MemberAccessExpressionSyntax access)
+    {
+        string? type = access.DotToken.Kind == ShaderSyntaxKind.DotToken
+            ? Evaluate(access.Target)?.Split('<')[0]
+            : access.Target is MemberAccessExpressionSyntax { Name: "HitObject", Target: IdentifierExpressionSyntax { Name: "dx" } } ? "HitObject" : null;
+
+        return type is not null && AsStruct(type) is null
+            && HlslMethodSignatures.ReturnTypes.GetValueOrDefault(type) is { } methods
+            ? methods.GetValueOrDefault(access.Name)
+            : null;
+    }
 }

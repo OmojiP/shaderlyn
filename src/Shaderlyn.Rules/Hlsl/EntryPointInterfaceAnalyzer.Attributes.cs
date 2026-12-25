@@ -117,7 +117,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         => function.Attributes.FirstOrDefault(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } name] } ? name.Text.Trim('"') : null;
 
     /// <summary>属性の引数を <c>,</c> で分ける。</summary>
-    private static ImmutableArray<ImmutableArray<ShaderSyntaxToken>> SplitArguments(AttributeSyntax attribute)
+    internal static ImmutableArray<ImmutableArray<ShaderSyntaxToken>> SplitArguments(AttributeSyntax attribute)
     {
         if (attribute.ArgumentTokens.IsEmpty)
         {

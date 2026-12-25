@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Parsing;
@@ -12,6 +13,13 @@ namespace Shaderlyn.Rules;
 internal sealed class ConstMethodAnalyzer : HlslNodeAnalyzer
 {
     private const int MaxDepth = 16;
+
+    /// <summary>値を変更する、組み込みの型のメソッド。リソースのメソッドは、const の値からも呼び出せる。</summary>
+    private static readonly FrozenDictionary<string, string[]> MutatingMethods = new Dictionary<string, string[]>
+    {
+        ["RayQuery"] = ["TraceRayInline", "Proceed", "Abort", "CommitNonOpaqueTriangleHit", "CommitProceduralPrimitiveHit"],
+        ["HitObject"] = ["SetShaderTableIndex"],
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <inheritdoc/>
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.ConstMethodMisuse;
@@ -58,6 +66,17 @@ internal sealed class ConstMethodAnalyzer : HlslNodeAnalyzer
 
     private static void CheckCall(InvocationExpressionSyntax call, Scope scope)
     {
+        if (call.Target is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } builtin
+            && scope.Types.TypeOf(builtin.Target) is { IsArray: false } owner
+            && !scope.Binder.IsStructType(owner.Name)
+            && MutatingMethods.GetValueOrDefault(owner.Name.Split("::")[^1]) is { } mutating
+            && mutating.Contains(builtin.Name)
+            && IsConst(builtin.Target, scope, 0))
+        {
+            scope.Report(call, builtin.NameToken, HlslCompilerSet.Dxc, $"const の {owner.Name} から、値を変更するメソッド '{builtin.Name}' は呼び出せません");
+            return;
+        }
+
         if (HlslMemberCall.Find(scope.Compilation, scope.Program, call) is not { IsMethod: true } member
             || member.Declarations.Any(d => d.IsConstMethod || d.ModifierTokens.Any(m => m.Text == "static")))
         {
