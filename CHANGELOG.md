@@ -343,18 +343,20 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   または違うバージョンの `#language` を書いたもの (slangc の E15206・E15207・E15208・E00121・E00126。[SG0366](docs/rules/SG0366.md))
 - SG0367: `ByteAddressBuffer` の `LoadAligned`・`Store` の、2 のべき乗でない揃え (slangc の E41301。[SG0367](docs/rules/SG0367.md))
 - SG0368: メッシュシェーダーの出力の値の読み取り。`+=`・`++` による更新と、関数の引数を含む (slangc の E54005。[SG0368](docs/rules/SG0368.md))
-- SG0369: `abort` の引数に渡した構造体・行列・配列 (slangc の E55211。[SG0369](docs/rules/SG0369.md))
+- SG0369: `abort` の引数に渡した構造体・行列・配列・文字列・ポインター・リソースなど (slangc の E55211。[SG0369](docs/rules/SG0369.md))
 - SG0370: `where optional` の制約のメソッドを `is` で確認しない呼び出しと、`__constraint` の対象の `This` (slangc の E30403・E30427。[SG0370](docs/rules/SG0370.md))
 - SG0371: Slang の再帰。エントリポイントから到達し、取り除かれない呼び出しだけを報告する (slangc の E55201。[SG0371](docs/rules/SG0371.md))
 - SG0372: ジオメトリシェーダーの出力のストリームと `[maxvertexcount]` の不足 (slangc の E38045・E38046。[SG0372](docs/rules/SG0372.md))
 - SG0373: 値を設定していないインターフェイスの変数のメソッドの呼び出しと、`none` の `Optional` の `value` の使用 (slangc の E50101・E41027。[SG0373](docs/rules/SG0373.md))
-- SG0374: 両立しない `[require(…)]`。`extension` とそのメンバーの指定と対象の型の指定、関数の指定と呼び出す関数の指定を比較する (slangc の E36100・E36108・E36117。[SG0374](docs/rules/SG0374.md))
+- SG0374: 両立しない `[require(…)]`。`extension` とそのメンバーの指定と対象の型の指定、基底のインターフェイスの指定、関数の指定と呼び出す関数の指定を比較する。
+  1 つの `[require(…)]` に同時に満たせない名前を並べたものも報告する (slangc の E36100・E36108・E36111・E36117・E36118。[SG0374](docs/rules/SG0374.md))
 - SG0375: Slang の動的ディスパッチで使用できない型と参照。`createDynamicObject` で使用する `export struct` の、テクスチャや `Atomic` などのフィールドと、
   インターフェイスを含む型の `__ref`・`__constref` の仮引数、`ref` の accessor を報告する (slangc の E41014・E52010・E52012。[SG0375](docs/rules/SG0375.md))
 - SG0376: Slang の関数型 (`functype`) の変数の呼び出しと、コンパイル時に関数が決まらない変数の使用 (slangc の E33070・E55216。[SG0376](docs/rules/SG0376.md))
 - SG0377: Slang のアトミック操作の関数 (`InterlockedAdd`・`atomicAdd` など) の対象に渡した、共有されない変数 (slangc の E41403。[SG0377](docs/rules/SG0377.md))
 - SG0378: Slang の GLSL の書き方の、`writeonly` のバッファと画像の値の読み取り (slangc の E30119・E30048。[SG0378](docs/rules/SG0378.md))
 - SG0379: Slang の、実行時の条件によって異なるテクスチャやサンプラーを指す変数と式の使用 (slangc の E56004。[SG0379](docs/rules/SG0379.md))
+- SG0380: 設定ファイルの `slang: target` のコンパイル先で使用できない関数か型に到達するエントリポイント (slangc の E36107。[SG0380](docs/rules/SG0380.md))
 - SG0309: GLSL の書き方の `readonly` のバッファと画像への書き込みも報告する
 - SG0304 (Slang): ハルシェーダーとドメインシェーダーの `[outputtopology]` の正しくない値と、`[raypayload]` の構造体の、アクセス修飾子のないフィールド (slangc の E50061・E40000)
 - SG0407 (Slang): エントリポイントの戻り値の配列・資源と、入力と出力のインターフェイス (slangc の E38012・E38011・E39028)

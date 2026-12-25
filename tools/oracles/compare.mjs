@@ -190,6 +190,7 @@ function configFor(language, commandLine, path) {
   const defines = [];
   const includes = [];
   const entries = [];
+  let leadingStage = null;
   const targets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp"];
 
   for (let i = 0; i < words.length; i++) {
@@ -213,6 +214,8 @@ function configFor(language, commandLine, path) {
       const last = entries.findLast(e => e.stage === null);
       if (last) {
         last.stage = stage;
+      } else {
+        leadingStage = stage;
       }
     } else if (word === "-unscoped-enum") {
       slang.push("  unscoped-enums: true");
@@ -235,6 +238,11 @@ function configFor(language, commandLine, path) {
         if (dirname(dir) === dir) break;
       }
     }
+  }
+
+  // -entry の前に書いた -stage は、エントリポイントが 1 つの場合に、そのステージになる。
+  if (leadingStage && entries.length === 1) {
+    entries[0].stage ??= leadingStage;
   }
 
   if (slang.length === 0 && defines.length === 0 && includes.length === 0 && entries.length === 0) {

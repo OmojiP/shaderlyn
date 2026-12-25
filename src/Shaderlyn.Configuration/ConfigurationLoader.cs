@@ -77,7 +77,7 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownStages =
     [
         "vertex", "fragment", "pixel", "compute", "geometry", "hull", "domain", "mesh", "amplification",
-        "raygeneration", "intersection", "anyhit", "closesthit", "miss", "callable",
+        "raygeneration", "intersection", "anyhit", "closesthit", "miss", "callable", "node",
     ];
 
     /// <summary><c>symbols:</c> の要素で認識するキー。</summary>

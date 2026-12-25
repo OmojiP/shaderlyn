@@ -627,7 +627,7 @@ internal static class SlangRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "extension かそのメンバーの [require(…)] が対象の型の指定と両立しないか (E36100)、関数の [require(…)] が呼び出す関数に必要な機能と両立しません (E36108・E36117)。slangc はコンパイルの誤りにします。",
+        description: "同時に満たせない名前を 1 つの [require(…)] に並べているか (E36111)、extension かそのメンバー、基底のインターフェイスの [require(…)] が対象の型の指定と両立しないか (E36100・E36118)、関数の [require(…)] が呼び出す関数に必要な機能と両立しません (E36108・E36117)。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0374"));
 
     /// <summary>動的ディスパッチで使用できない型と参照。</summary>
@@ -679,6 +679,16 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "実行時の条件によって、異なるテクスチャやサンプラーを指す変数か式を使用しています。slangc は、SPIR-V・GLSL・WGSL のコンパイル先でコンパイルの誤り (E56004) にします。",
         helpLinkUri: DocumentationLinks.For("SG0379"));
+
+    /// <summary>コンパイル先で使用できない機能。</summary>
+    public static DiagnosticDescriptor UnsupportedOnTarget { get; } = new(
+        id: "SG0380",
+        title: "コンパイル先で使用できない機能です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "設定ファイルの slang: target のコンパイル先で使用できない関数か型に、エントリポイントから到達します。slangc はコンパイルの誤り (E36107) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0380"));
 
     /// <summary>条件の中の代入。</summary>
     public static DiagnosticDescriptor AssignmentInCondition { get; } = new(

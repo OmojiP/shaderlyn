@@ -105,6 +105,13 @@ public sealed class SlangExecutedCodeTests : IDisposable
     [InlineData("SG0379", "Texture2D<float> t0, t1;\nSamplerState s0, s1;\nStructuredBuffer<float> b0, b1;\n\n[shader(\"fragment\")]\nfloat main(bool b, float2 uv : TEXCOORD) : SV_Target {\n    float v = 0;\n    Texture2D<float> t = t0; if (b) t = t1; v += t.Sample(s0, uv);\n    return v;\n}\n")]
     [InlineData("SG0379", "Texture2D<float> t0, t1;\nSamplerState s0, s1;\nStructuredBuffer<float> b0, b1;\nTexture2D<float> pick(bool c) { return c ? t0 : t1; }\n[shader(\"fragment\")]\nfloat main(bool b, float2 uv : TEXCOORD) : SV_Target {\n    float v = 0;\n    v += pick(b).Sample(s0, uv);\n    return v;\n}\n")]
     [InlineData("SG0379", "Texture2D<float> t0, t1;\nSamplerState s0, s1;\nStructuredBuffer<float> b0, b1;\n\n[shader(\"fragment\")]\nfloat main(bool b, float2 uv : TEXCOORD) : SV_Target {\n    float v = 0;\n    v += t0.Sample(b ? s0 : s1, uv);\n    return v;\n}\n")]
+    [InlineData("SG0369", "RWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    abort(\"a %u\", \"x\");\n    o[0] = 1;\n}\n")]
+    [InlineData("SG0369", "SamplerState s;\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    abort(\"a %u\", s);\n    o[0] = 1;\n}\n")]
+    [InlineData("SG0374", "[require(glsl, hlsl)] void f() {}\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
+    [InlineData("SG0374", "[require(vertex, fragment)] void f() {}\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
+    [InlineData("SG0374", "[require(glsl)] interface I { void f(); }\n[require(hlsl)] struct S : I { void f() {} }\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
+    [InlineData("SG0379", "SubpassInput<float4> t0, t1;\n[shader(\"fragment\")]\nfloat main(bool b) : SV_Target {\n    return (b ? t0 : t1).SubpassLoad().x;\n}\n")]
+    [InlineData("SG0379", "RaytracingAccelerationStructure t0, t1;\n[shader(\"fragment\")]\nfloat main(bool b) : SV_Target {\n    RayDesc r = { float3(0), 0, float3(1), 1 };\n    RayQuery<RAY_FLAG_NONE> q;\n    q.TraceRayInline(b ? t0 : t1, 0, 0xff, r);\n    q.Proceed();\n    return q.CommittedRayT();\n}\n")]
     public async Task slangcが誤りにする書き方を報告する(string id, string code)
         => Assert.Contains(id, await AnalyzeAsync(code), StringComparison.Ordinal);
 
@@ -183,6 +190,34 @@ public sealed class SlangExecutedCodeTests : IDisposable
     [InlineData("Texture2D<float> t0, t1;\nSamplerState s0, s1;\nStructuredBuffer<float> b0, b1;\nTexture2D<float> pick(bool c) { return c ? t0 : t1; }\n[shader(\"fragment\")]\nfloat main(bool b, float2 uv : TEXCOORD) : SV_Target {\n    float v = 0;\n    v += pick(true).Sample(s0, uv);\n    return v;\n}\n")]
     [InlineData("Texture2D<float> t0, t1;\nSamplerState s0, s1;\nStructuredBuffer<float> b0, b1;\n\n[shader(\"fragment\")]\nfloat main(bool b, float2 uv : TEXCOORD) : SV_Target {\n    float v = 0;\n    v += b ? t0.Sample(s0, uv) : t1.Sample(s0, uv);\n    return v;\n}\n")]
     [InlineData("Texture2D<float> t0, t1;\nSamplerState s0, s1;\nStructuredBuffer<float> b0, b1;\n\n[shader(\"fragment\")]\nfloat main(bool b, float2 uv : TEXCOORD) : SV_Target {\n    float v = 0;\n    Texture2D<float> t = b ? t0 : t1; float unused = t.Sample(s0, uv);\n    return v;\n}\n")]
+    [InlineData("[require(glsl)] [require(hlsl)] void f() {}\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
+    [InlineData("[require(glsl, fragment)] void f() {}\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
+    [InlineData("[require(glsl)] interface I { void f(); }\n[require(glsl)] struct S : I { void f() {} }\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
+    [InlineData("RaytracingAccelerationStructure t0, t1;\n[shader(\"fragment\")]\nfloat main(bool b) : SV_Target {\n    RayDesc r = { float3(0), 0, float3(1), 1 };\n    RayQuery<RAY_FLAG_NONE> q;\n    q.TraceRayInline(t0, 0, 0xff, r);\n    q.Proceed();\n    return q.CommittedRayT();\n}\n")]
     public async Task slangcが通す書き方に誤りを出さない(string code)
         => Assert.DoesNotContain(" error ", await AnalyzeAsync(code), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("wgsl", true, "RWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    o[1] = WaveActiveCountBits(true);\n    o[0] = 1;\n}\n")]
+    [InlineData("spirv", false, "RWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    o[1] = WaveActiveCountBits(true);\n    o[0] = 1;\n}\n")]
+    [InlineData("metal", true, "[require(glsl)] void f() {}\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    f();\n    o[0] = 1;\n}\n")]
+    [InlineData("hlsl", true, "RWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main()\n{\n    abort(\"a\");\n    o[0] = 1;\n}\n")]
+    [InlineData("hlsl", false, "RWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main()\n{\n    abort();\n    o[0] = 1;\n}\n")]
+    [InlineData("glsl", false, "[require(glsl)] void f() {}\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    f();\n    o[0] = 1;\n}\n")]
+    [InlineData("spirv", true, "RWStructuredBuffer<uint> o;\nvoid f() { __target_switch { case hlsl: o[2] = 1; break; } }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    f();\n    o[0] = 1;\n}\n")]
+    [InlineData("hlsl", false, "RWStructuredBuffer<uint> o;\nvoid f() { __target_switch { case hlsl: o[2] = 1; break; } }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    f();\n    o[0] = 1;\n}\n")]
+    [InlineData("spirv", false, "RWStructuredBuffer<uint> o;\nvoid f() { __target_switch { case hlsl: o[2] = 1; break; default: o[2] = 2; break; } }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    f();\n    o[0] = 1;\n}\n")]
+    [InlineData("wgsl", false, "uint WaveActiveCountBits(bool b) { return 1; }\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    o[1] = WaveActiveCountBits(true);\n    o[0] = 1;\n}\n")]
+    [InlineData("wgsl", true, "RWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    if (false) o[1] = WaveActiveCountBits(true);\n    o[0] = 1;\n}\n")]
+    [InlineData("wgsl", false, "uint f() { return WaveActiveCountBits(true); }\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
+    public async Task コンパイル先で使用できない機能は設定ファイルのコンパイル先で判定する(string target, bool reported, string code)
+    {
+        File.WriteAllText(Path.Combine(_workDirectory, ".shaderlyn.yaml"), $"slang:\n  target: {target}\n");
+        string path = Path.Combine(_workDirectory, "a.slang");
+        File.WriteAllText(path, code);
+        StringWriter output = new();
+        await Program.RunAsync([path], BuiltInAnalyzers.All, output, new StringWriter());
+
+        Assert.Equal(reported, output.ToString().Contains("error SG0380", StringComparison.Ordinal));
+    }
 }

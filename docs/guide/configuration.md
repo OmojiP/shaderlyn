@@ -197,6 +197,7 @@ Slang のファイル (`.slang`) で使用する設定です。
 
 `target` を省略すると、GPU のコンパイル先 (SPIR-V や HLSL) とみなします。
 `cpp` / `cuda` / `ptx` を指定すると、GPU のコンパイル先でだけ誤りになる書き方 (`StructuredBuffer` に資源を含む構造体を格納するなど。[SG0404](../rules/SG0404.md)) を報告しません。`metal` も、`StructuredBuffer` に資源を含む構造体を格納することを報告しません (slangc と同じ)。
+`target` を指定すると、そのコンパイル先で使用できない組み込みの関数と型、`[require(…)]` の関数の使用も報告します ([SG0380](../rules/SG0380.md))。
 
 ```yaml
 slang:

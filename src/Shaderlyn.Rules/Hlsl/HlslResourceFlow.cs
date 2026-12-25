@@ -824,6 +824,15 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                     Visit(argument, state, frame);
                 }
 
+                if (compilation.IsSlang
+                    && invocation.Target is IdentifierExpressionSyntax { Name: "TraceRay" } or MemberAccessExpressionSyntax { Name: "TraceRayInline" })
+                {
+                    foreach (ExpressionSyntax argument in invocation.ArgumentExpressions.Where(IsResource))
+                    {
+                        Use(invocation, argument, observed: true, state, frame);
+                    }
+                }
+
                 if (invocation.Target is MemberAccessExpressionSyntax method)
                 {
                     Visit(method.Target, state, frame);
@@ -1277,7 +1286,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
                 return resolved.Kind == DeclaredNameKind.Global && candidate.Declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration }
                     && !declaration.HasModifier("static")
-                    && ResourceElementTypeAnalyzer.IsResource(candidate.Type.TypeName)
+                    && IsResourceType(candidate.Type.TypeName)
                         ? Contents.Of(new Value([identifier.Name], []))
                         : null;
 
@@ -1954,9 +1963,14 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
     /// <summary>配列でないリソースの値か。</summary>
     private bool IsResource(ExpressionSyntax expression)
-        => TypeOf(expression) is { IsArray: false } type && ResourceElementTypeAnalyzer.IsResource(type.Name);
+        => TypeOf(expression) is { IsArray: false } type && IsResourceType(type.Name);
 
     private bool HoldsResource(ExpressionSyntax expression) => IsResourceHolder(TypeName(expression));
+
+    /// <summary>リソースの型か。Slang では、局所変数に格納できないほかの型も含む。</summary>
+    private bool IsResourceType(string type)
+        => ResourceElementTypeAnalyzer.IsResource(type)
+           || (compilation.IsSlang && (type is "RaytracingAccelerationStructure" || type.StartsWith("SubpassInput", StringComparison.Ordinal)));
 
     /// <summary>リソースか、リソースをフィールドに持つ構造体か。</summary>
     private bool IsResourceHolder(string? type)
@@ -1972,7 +1986,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         }
 
         _holdsResource[type] = false;
-        holds = ResourceElementTypeAnalyzer.IsResource(type)
+        holds = IsResourceType(type)
             || program.Structs.Any(s => s.Name == type && s.Fields.Any(f => IsResourceHolder(f.Type.Name)));
         _holdsResource[type] = holds;
         return holds;

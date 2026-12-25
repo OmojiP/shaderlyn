@@ -94,6 +94,25 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             return "配列";
         }
 
+        if (argument is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken })
+        {
+            return "文字列";
+        }
+
+        if (argument is IdentifierExpressionSyntax reference
+            && binder.ResolveName(reference).Candidates is [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } }])
+        {
+            if (declaration.Type.IsPointer)
+            {
+                return "ポインター";
+            }
+
+            if (declaration.Type.NameToken.Text is "CoopVec" or "CoopMat" or "SamplerState" or "SamplerComparisonState" || SlangTypeContents.IsShaderResource(declaration.Type.NameToken.Text))
+            {
+                return $" {declaration.Type.NameToken.Text} の値";
+            }
+        }
+
         return binder.GetEvaluatorFor(argument).Evaluate(argument) is not { } type ? null
             : binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) ? (shape.Kind == ShaderNumericKind.Matrix ? $"行列 ({type}) " : null)
             : binder.IsStructType(type) && !binder.TryGetEnum(type, out _) ? $"構造体 ({type}) "

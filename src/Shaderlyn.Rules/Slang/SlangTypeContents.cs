@@ -30,6 +30,12 @@ internal sealed class SlangTypeContents
         }
     }
 
+    /// <summary>テクスチャかバッファの型の名前か。</summary>
+    public static bool IsShaderResource(string name)
+        => name is "Buffer" or "RWBuffer" or "StructuredBuffer" or "RWStructuredBuffer" or "ByteAddressBuffer" or "RWByteAddressBuffer"
+            or "Texture1D" or "Texture2D" or "Texture3D" or "TextureCube" or "Texture1DArray" or "Texture2DArray" or "TextureCubeArray" or "Texture2DMS" or "Texture2DMSArray"
+            or "RWTexture1D" or "RWTexture2D" or "RWTexture3D" or "RWTexture1DArray" or "RWTexture2DArray";
+
     /// <summary>名前が 1 つの宣言に決まる構造体・クラス・インターフェイス。</summary>
     public StructDeclarationSyntax? Find(string name) => _structs.GetValueOrDefault(name);
 
