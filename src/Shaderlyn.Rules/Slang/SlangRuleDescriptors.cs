@@ -88,7 +88,7 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "[mutating] を付けていない構造体 (かクラス) のメソッドの中で、自分のフィールドに代入しているか、++ / -- か複合代入で書き換えています。"
             + "Slang のメソッドは既定で自分を書き換えられないので、slangc はコンパイルの誤り (E30011・E30047) にします。"
-            + "読み取り専用の資源 (StructuredBuffer・Texture2D など) の要素への書き込み (Interlocked の書き込み先・out の実引数・& を含む) も報告します。Access::Read のポインターの指す先と、get だけの property への書き込みも報告します。",
+            + "読み取り専用の資源 (StructuredBuffer・Texture2D など) の要素への書き込み (Interlocked の書き込み先・out の実引数・& を含む) も報告します。Access::Read のポインターの指す先、get だけの property、GLSL の書き方の readonly の buffer と画像への書き込みも報告します。",
         helpLinkUri: DocumentationLinks.For("SG0309"));
 
     /// <summary>条件がスカラーでない。</summary>
@@ -649,6 +649,36 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "関数型 (functype) の変数を呼び出しているか (E33070)、コンパイル時に関数が決まらない変数の値を使用しています (E55216)。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0376"));
+
+    /// <summary>アトミック操作の対象にできない変数。</summary>
+    public static DiagnosticDescriptor InvalidAtomicTarget { get; } = new(
+        id: "SG0377",
+        title: "アトミック操作の対象にできない変数です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "InterlockedAdd や atomicAdd などの対象に、ほかのスレッドと共有されない変数を渡しています。slangc はコンパイルの誤り (E41403) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0377"));
+
+    /// <summary>writeonly のメンバーの読み取り。</summary>
+    public static DiagnosticDescriptor WriteOnlyRead { get; } = new(
+        id: "SG0378",
+        title: "writeonly のバッファの値を読み取っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "GLSL の書き方の buffer のブロックのメンバーか画像で、writeonly を付けたものの値を読み取っています。slangc はコンパイルの誤り (E30119・E30048) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0378"));
+
+    /// <summary>実行時の条件によって異なるリソースの使用。</summary>
+    public static DiagnosticDescriptor AmbiguousLocalResource { get; } = new(
+        id: "SG0379",
+        title: "使用するテクスチャやサンプラーが 1 つに決まりません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "実行時の条件によって、異なるテクスチャやサンプラーを指す変数か式を使用しています。slangc は、SPIR-V・GLSL・WGSL のコンパイル先でコンパイルの誤り (E56004) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0379"));
 
     /// <summary>条件の中の代入。</summary>
     public static DiagnosticDescriptor AssignmentInCondition { get; } = new(

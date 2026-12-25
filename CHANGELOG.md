@@ -352,6 +352,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0375: Slang の動的ディスパッチで使用できない型と参照。`createDynamicObject` で使用する `export struct` の、テクスチャや `Atomic` などのフィールドと、
   インターフェイスを含む型の `__ref`・`__constref` の仮引数、`ref` の accessor を報告する (slangc の E41014・E52010・E52012。[SG0375](docs/rules/SG0375.md))
 - SG0376: Slang の関数型 (`functype`) の変数の呼び出しと、コンパイル時に関数が決まらない変数の使用 (slangc の E33070・E55216。[SG0376](docs/rules/SG0376.md))
+- SG0377: Slang のアトミック操作の関数 (`InterlockedAdd`・`atomicAdd` など) の対象に渡した、共有されない変数 (slangc の E41403。[SG0377](docs/rules/SG0377.md))
+- SG0378: Slang の GLSL の書き方の、`writeonly` のバッファと画像の値の読み取り (slangc の E30119・E30048。[SG0378](docs/rules/SG0378.md))
+- SG0379: Slang の、実行時の条件によって異なるテクスチャやサンプラーを指す変数と式の使用 (slangc の E56004。[SG0379](docs/rules/SG0379.md))
+- SG0309: GLSL の書き方の `readonly` のバッファと画像への書き込みも報告する
 - SG0304 (Slang): ハルシェーダーとドメインシェーダーの `[outputtopology]` の正しくない値と、`[raypayload]` の構造体の、アクセス修飾子のないフィールド (slangc の E50061・E40000)
 - SG0407 (Slang): エントリポイントの戻り値の配列・資源と、入力と出力のインターフェイス (slangc の E38012・E38011・E39028)
 - SG0359: インターフェイスの要件と `in`・`out`・`inout` が一致しないメソッド (slangc の E38108)
