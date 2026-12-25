@@ -244,10 +244,21 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
                 isEntry = true;
                 string name = stage.Text.Trim('"');
 
+                if (name == "mesh"
+                    && function.Attributes.FirstOrDefault(a => a.Name == "outputtopology") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } topology] }
+                    && topology.Text.Trim('"').ToLowerInvariant() is not ("triangle" or "line" or "point"))
+                {
+                    report(SlangRuleDescriptors.InvalidAttributeValue, topology, $"メッシュシェーダーの [outputtopology({topology.Text})] は使用できません。triangle・line・point のどれかを指定してください。");
+                }
+
                 // _ を含む名前 (_raygen・ser_motion_raygen) は、ステージを含む能力の名前として書ける。
                 if (!Stages.Contains(name) && !name.Contains('_', StringComparison.Ordinal))
                 {
                     report(SlangRuleDescriptors.InvalidAttributeValue, attribute.NameToken, $"[shader(\"{name}\")] のステージの名前がありません (compute・vertex・fragment など)。");
+                }
+                else if (name.Split('_') is { Length: > 1 } parts && parts.All(Stages.Contains))
+                {
+                    report(SlangRuleDescriptors.InvalidAttributeValue, attribute.NameToken, $"[shader(\"{name}\")] には、ステージを 1 つだけ指定してください。");
                 }
             }
         }

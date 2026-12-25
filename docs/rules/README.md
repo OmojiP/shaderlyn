@@ -376,6 +376,10 @@ Slang 固有のものです。slangc 2026.19 がエラーにする箇所を、sl
 | [SG0364](SG0364.md) | GetAttributeAtVertex にエントリポイントの入力を直接渡していないか、nointerpolation を付けていないスカラーの入力を渡した | エラー |
 | [SG0365](SG0365.md) | エントリポイントから、そのステージでは使用できない機能 (フラグメントシェーダー以外の discard・clip、頂点シェーダーなどの微分、別のステージの [require(…)] の関数) に届く | エラー |
 | [SG0366](SG0366.md) | #language の指令が誤っているか、#version や別のバージョンの #language と一致しない | エラー |
+| [SG0367](SG0367.md) | ByteAddressBuffer の LoadAligned・Store の揃えが 2 のべき乗でない | エラー |
+| [SG0368](SG0368.md) | メッシュシェーダーの出力の値の読み取り (+=・++ による更新を含む) | エラー |
+| [SG0369](SG0369.md) | abort の引数に構造体・行列・配列を渡した | エラー |
+| [SG0370](SG0370.md) | where optional の制約のメソッドを is で確認せずに呼び出したか、__constraint の対象に This を指定した | エラー |
 | [SG0401](SG0401.md) | 構造体の private のメンバーをその構造体の外から使用したか、別のモジュールの public でない宣言を使用した | エラー |
 | [SG0402](SG0402.md) | 関数の外の private、public でない構造体の public のメンバー、public の宣言が public でない型を使用した | エラー |
 | [SG0403](SG0403.md) | ParameterBlock・大きさを決めない配列・それを含む構造体の配列を宣言した | エラー |

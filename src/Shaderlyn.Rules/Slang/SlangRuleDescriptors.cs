@@ -263,9 +263,9 @@ internal static class SlangRuleDescriptors
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "変数の型に void を、ビットフィールドに整数でない型か型の幅を超える幅を、列挙型の基の型に整数でない型を、"
-            + "特殊化定数にスカラーでも列挙型でもない型を使用しているか、構造体がフィールドを通して自分を値として含んでいるか、スレッドの番号 (SV_DispatchThreadID など) の仮引数の型が整数の 1 から 3 個の成分でないか、"
+            + "特殊化定数にスカラーでも列挙型でもない型を使用しているか、構造体がフィールドを通して自分を値として含んでいるか、スレッドの番号 (SV_DispatchThreadID など) の仮引数の型が整数の 1 から 3 個の成分でないか、vector の要素にスカラーでない型を使用しているか、"
             + "エントリポイントの入力と出力に受け渡せない型 (Atomic・DifferentialPair、ほかのステージの OutputVertices やストリーム、5 以上の大きさの行列など) を使用しています。"
-            + "slangc はコンパイルの誤り (E30009・E31300・E31301・E32000・E31218・E41001・E38024・E38050) にします。",
+            + "slangc はコンパイルの誤り (E30009・E31300・E31301・E32000・E31218・E41001・E38024・E38050・E38203) にします。",
         helpLinkUri: DocumentationLinks.For("SG0407"));
 
     /// <summary>大きさの決まらない型の使い方の誤り。</summary>
@@ -549,6 +549,46 @@ internal static class SlangRuleDescriptors
             + "1 つの翻訳単位 (#include で取り込んだファイルを含む) に、#language と GLSL の #version を両方書いたり、違うバージョンの #language を 2 つ書いたりすると、"
             + "slangc はコンパイルの誤り (E00121・E00126・E15206・E15207・E15208) にします。",
         helpLinkUri: DocumentationLinks.For("SG0366"));
+
+    /// <summary>2 のべき乗でない揃え。</summary>
+    public static DiagnosticDescriptor InvalidAlignment { get; } = new(
+        id: "SG0367",
+        title: "ByteAddressBuffer の揃え (alignment) の値が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ByteAddressBuffer の LoadAligned と Store に指定する揃え (alignment) は、2 のべき乗でなければなりません。slangc はコンパイルの誤り (E41301) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0367"));
+
+    /// <summary>メッシュシェーダーの出力の読み取り。</summary>
+    public static DiagnosticDescriptor MeshOutputRead { get; } = new(
+        id: "SG0368",
+        title: "メッシュシェーダーの出力は読み取れません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "メッシュシェーダーの頂点・インデックス・プリミティブの出力は、書き込みだけに使用できます。値を読み取るか、+= や ++ で更新すると、slangc はコンパイルの誤り (E54005) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0368"));
+
+    /// <summary>abort に渡せない型の引数。</summary>
+    public static DiagnosticDescriptor InvalidAbortArgument { get; } = new(
+        id: "SG0369",
+        title: "abort の引数に使用できない型です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "abort の書式の後の引数には、スカラーとベクトルを使用できます。構造体・行列・配列を渡すと、slangc はコンパイルの誤り (E55211) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0369"));
+
+    /// <summary>where optional の制約と __constraint の誤った使用。</summary>
+    public static DiagnosticDescriptor InvalidConstraintUse { get; } = new(
+        id: "SG0370",
+        title: "制約の対象か使い方が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "where optional の制約が提供するメソッドは、is で確認した後でなければ使用できません (E30403)。__constraint の対象に This は使用できません (E30427)。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0370"));
 
     /// <summary>条件の中の代入。</summary>
     public static DiagnosticDescriptor AssignmentInCondition { get; } = new(

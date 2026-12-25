@@ -340,6 +340,12 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   `[shader("…")]` を書かないエントリポイントも、システム値のセマンティクス (CF0302) とステージで使用できない機能 (SG0365) を検査する ([設定ファイル](docs/guide/configuration.md#units))
 - SG0366: Slang の `#language` の指令の誤り (知らないバージョン・言語の名前、バージョンを書いていない) と、1 つの翻訳単位に `#language` と GLSL の `#version`、
   または違うバージョンの `#language` を書いたもの (slangc の E15206・E15207・E15208・E00121・E00126。[SG0366](docs/rules/SG0366.md))
+- SG0367: `ByteAddressBuffer` の `LoadAligned`・`Store` の、2 のべき乗でない揃え (slangc の E41301。[SG0367](docs/rules/SG0367.md))
+- SG0368: メッシュシェーダーの出力の値の読み取り。`+=`・`++` による更新と、関数の引数を含む (slangc の E54005。[SG0368](docs/rules/SG0368.md))
+- SG0369: `abort` の引数に渡した構造体・行列・配列 (slangc の E55211。[SG0369](docs/rules/SG0369.md))
+- SG0370: `where optional` の制約のメソッドを `is` で確認しない呼び出しと、`__constraint` の対象の `This` (slangc の E30403・E30427。[SG0370](docs/rules/SG0370.md))
+- SG0304 (Slang): 2 つ以上のステージを指定した `[shader("compute_fragment")]` と、メッシュシェーダーの `[outputtopology]` の正しくない値 (slangc の E36116・E50060)
+- SG0407 (Slang): スカラーでない型を要素にした `vector` (slangc の E38203)
 - HL0356 / SG0365: エントリポイントから、そのステージでは使用できない機能に届くもの。
   HLSL は、ピクセルシェーダー以外の `discard`・`clip` と、頂点・ジオメトリ・ハル・ドメインのシェーダーの微分 (`ddx` など) と LOD を指定しないサンプリング
   (`Sample`・`tex2D` など。FXC はコンピュートシェーダーも) を、使用した箇所に報告する (FXC の X4532、DXC の「Opcode … not valid」)。
