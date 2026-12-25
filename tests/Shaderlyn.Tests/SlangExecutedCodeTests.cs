@@ -137,6 +137,14 @@ public sealed class SlangExecutedCodeTests : IDisposable
     [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nint r = spirv_asm {\nresult : $$int = OpIAdd $n $n;\nOpNop;\n};\nob[0]=i; }\n")]
     [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nint r = spirv_asm {\nOpNop;\n};\nob[0]=i; }\n")]
     [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\nOpIAdd $$int %a $n $n\n%b : $$int = OpIAdd %a %a;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0385", "import glsl;\nlayout(binding = ) uniform texture2D x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("SG0385", "import glsl;\nlayout(offset = 4) uniform texture2D x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("SG0385", "import glsl;\nlayout(bindng = 0) uniform texture2D x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("SG0385", "import glsl;\nlayout(binding) uniform texture2D x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("SG0385", "import glsl;\nlayout(std430 = 1, binding = 0) RWStructuredBuffer<float> x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("SG0385", "import glsl;\nlayout(row_major) cbuffer C { float4x4 m; }\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("SG0385", "import glsl;\nuniform atomic_uint x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("SG0385", "import glsl;\nlayout(binding = 0) uniform atomic_uint x[4];\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
     public async Task slangcが誤りにする書き方を報告する(string id, string code)
         => Assert.Contains(id, await AnalyzeAsync(code), StringComparison.Ordinal);
 
@@ -241,6 +249,11 @@ public sealed class SlangExecutedCodeTests : IDisposable
     [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%c = OpConstant $$int 2;\n};\nob[0]=i; }\n")]
     [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%a = OpUndef $$int;\n};\nob[0]=i; }\n")]
     [InlineData("RWStructuredBuffer<int> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main()\n{\n    float4 v = o[1];\n    spirv_asm\n    {\n        __truncate $$float2 %a $$float4 $v;\n        OpFAdd $$float2 %b %a %a;\n    };\n    o[0] = 1;\n}\n")]
+    [InlineData("import glsl;\nlayout(offset = 4, set = 0) uniform texture2D x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("import glsl;\nlayout(binding = 0, set = 1) uniform texture2D x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("import glsl;\nlayout(std430, binding = 0) RWStructuredBuffer<float> x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("import glsl;\nlayout(rgba32f, binding = 0) uniform image2D x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("import glsl;\nlayout(binding = 0, offset = 4) uniform atomic_uint x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
     public async Task slangcが通す書き方に誤りを出さない(string code)
         => Assert.DoesNotContain(" error ", await AnalyzeAsync(code), StringComparison.Ordinal);
 
@@ -267,6 +280,45 @@ public sealed class SlangExecutedCodeTests : IDisposable
 
         Assert.Equal(reported, output.ToString().Contains("error SG0380", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("cuda", true, "Texture2DMS<float> x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("cuda", true, "struct P{ Texture2DMS<float> x; }\nConstantBuffer<P> p;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("cuda", false, "struct P{ Texture2DMS<float> x; }\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("cuda", false, "Texture2D x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("cpp", false, "Texture2DMS<float> x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("metal", true, "RWTexture2DMS<float4> x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\nx[int2(0,0),1].xz=float2(1);\no[0]=1; }\n")]
+    [InlineData("metal", false, "RWTexture2DMS<float4> x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\nx[0,0]=float4(1);\no[0]=1; }\n")]
+    [InlineData("metal", true, "struct Q{Texture2D b;}\nstruct U{ConstantBuffer<Q> t;}\nParameterBlock<U> s;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=s.t.b.Load(int3(0)).x;\no[0]=1; }\n")]
+    [InlineData("metal", false, "struct Q{Texture2D b;}\nstruct U{ConstantBuffer<Q> t;}\nParameterBlock<U> s;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("metal", false, "struct Q{Texture2D b;}\nstruct U{ParameterBlock<Q> t;}\nParameterBlock<U> s;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=s.t.b.Load(int3(0)).x;\no[0]=1; }\n")]
+    [InlineData("metal", false, "struct Q{Texture2D b;}\nstruct U{ConstantBuffer<Q> t;}\nConstantBuffer<U> s;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=s.t.b.Load(int3(0)).x;\no[0]=1; }\n")]
+    [InlineData("spirv", false, "struct Q{Texture2D b;}\nstruct U{ConstantBuffer<Q> t;}\nParameterBlock<U> s;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=s.t.b.Load(int3(0)).x;\no[0]=1; }\n")]
+    [InlineData("metal", false, "SubpassInput<float4> f;\n[shader(\"fragment\")] float4 main() : SV_Target {\nreturn f.SubpassLoad();\n}\n")]
+    [InlineData("metal", true, "SubpassInput<float4> f;\nfloat4 h(){return f.SubpassLoad();}\n[shader(\"fragment\")] float4 main() : SV_Target {\nreturn h();\n}\n")]
+    [InlineData("metal", false, "SubpassInput<float4> f;\n[ForceInline] float4 h(){return f.SubpassLoad();}\n[shader(\"fragment\")] float4 main() : SV_Target {\nreturn h();\n}\n")]
+    [InlineData("metal", true, "struct M{SubpassInput<float4> f;}\nParameterBlock<M> p;\n[shader(\"fragment\")] float4 main() : SV_Target {\nreturn p.f.SubpassLoad();\n}\n")]
+    [InlineData("metal", false, "struct M{SubpassInput<float4> f;}\nParameterBlock<M> p;\n[shader(\"fragment\")] float4 main() : SV_Target {\nreturn 0;\n}\n")]
+    [InlineData("metal", false, "struct M{SubpassInput<float4> f;}\nConstantBuffer<M> p;\n[shader(\"fragment\")] float4 main() : SV_Target {\nreturn p.f.SubpassLoad();\n}\n")]
+    [InlineData("metal", true, "struct P{float3 c;}\nstruct A{float2 b;}\n[shader(\"miss\")]\nvoid main(inout P p)\n{\n}\n")]
+    [InlineData("metal", false, "struct P{float3 c;}\nstruct A{float2 b;}\n[shader(\"raygeneration\")]\nvoid main()\n{\n}\n")]
+    [InlineData("spirv", false, "struct P{float3 c;}\nstruct A{float2 b;}\n[shader(\"miss\")]\nvoid main(inout P p)\n{\n}\n")]
+    [InlineData("wgsl", true, "StructuredBuffer<float> x[2];\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=x[0][0];\no[0]=1; }\n")]
+    [InlineData("wgsl", false, "StructuredBuffer<float> x[2];\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("wgsl", false, "StructuredBuffer<float> x;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=x[0];\no[0]=1; }\n")]
+    [InlineData("spirv", true, "[shader(\"vertex\")] float4 main(bool4 a : A) : SV_Position { return 0; }\n")]
+    [InlineData("spirv", true, "[shader(\"vertex\")] float4 main(int2x2 a : A) : SV_Position { return 0; }\n")]
+    [InlineData("spirv", false, "[shader(\"vertex\")] float4 main(bool a : A) : SV_Position { return 0; }\n")]
+    [InlineData("spirv", false, "[shader(\"vertex\")] float4 main(float4x4 a : A) : SV_Position { return 0; }\n")]
+    [InlineData("glsl", false, "[shader(\"vertex\")] float4 main(bool4 a : A) : SV_Position { return 0; }\n")]
+    [InlineData("metal", true, "__target_intrinsic(metal, \"<invalid intrinsic>\")\nfloat u(float x);\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=u(1);\no[0]=1; }\n")]
+    [InlineData("metal", false, "__target_intrinsic(metal, \"<invalid intrinsic>\")\nfloat u(float x);\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\n\no[0]=1; }\n")]
+    [InlineData("metal", false, "__target_intrinsic(metal, \"<invalid intrinsic>\")\nfloat u(float x);\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\nif(false) o[1]=u(1);\no[0]=1; }\n")]
+    [InlineData("metal", false, "__target_intrinsic(metal, \"<not supported>\")\nfloat u(float x);\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=u(1);\no[0]=1; }\n")]
+    [InlineData("metal", true, "float u(float x){ __target_switch { case metal: __intrinsic_asm \"<invalid intrinsic>\"; default: return x; } }\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=u(1);\no[0]=1; }\n")]
+    [InlineData("hlsl", false, "float u(float x){ __target_switch { case metal: __intrinsic_asm \"<invalid intrinsic>\"; default: return x; } }\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d:SV_DispatchThreadID) {\no[1]=u(1);\no[0]=1; }\n")]
+    public async Task コンパイル先で使用できない宣言は設定ファイルのコンパイル先で判定する(string target, bool reported, string code)
+        => Assert.Equal(reported, (await AnalyzeWithConfigurationAsync($"  target: {target}\n", code)).Contains("error SG0384", StringComparison.Ordinal));
 
     [Theory]
     [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"invalid\")]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]

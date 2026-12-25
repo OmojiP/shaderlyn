@@ -1,0 +1,391 @@
+using System.Collections.Immutable;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Hlsl.Syntax;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Environments;
+using Shaderlyn.Semantics.Programs;
+
+namespace Shaderlyn.Rules.Slang;
+
+/// <summary>設定ファイルの <c>slang: target</c> のコンパイル先で使用できない型の宣言と、エントリポイントの入出力を検査する (SG0384)。</summary>
+/// <remarks>関数と型の機能の不足は <see cref="SlangTargetSupportAnalyzer"/> が検査する。</remarks>
+internal sealed class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
+{
+    private const int MaximumDepth = 8;
+
+    /// <inheritdoc/>
+    protected override bool AnalyzesSlang => true;
+
+    /// <inheritdoc/>
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.UnsupportedDeclaration];
+
+    /// <inheritdoc/>
+    protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
+    {
+        if (!compilation.IsSlang || compilation.Environment is not SlangEnvironment { Target: { } target })
+        {
+            return;
+        }
+
+        HashSet<ShaderSyntaxToken> reported = new(ReferenceEqualityComparer.Instance);
+
+        foreach (AnalyzedProgram program in compilation.Programs)
+        {
+            Checker checker = new(compilation, program, target, Report);
+
+            switch (target)
+            {
+                case "cuda" or "ptx":
+                    checker.CheckMultisampledTextures();
+                    break;
+
+                case "metal":
+                    checker.CheckMultisampledWrites();
+                    checker.CheckParameterBlocks();
+                    checker.CheckSubpassInputs();
+                    checker.CheckRayTracingEntries();
+                    break;
+
+                case "cpp":
+                    checker.CheckRayTracingEntries();
+                    break;
+
+                case "wgsl":
+                    checker.CheckBufferArrays();
+                    break;
+
+                case "spirv":
+                    checker.CheckVaryings();
+                    break;
+            }
+
+            checker.CheckIntrinsics();
+        }
+
+        void Report(ShaderSyntaxToken? token, string message)
+        {
+            if (token is not null && compilation.IsReportable(token) && token.GetLocation() is { } location && reported.Add(token))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.UnsupportedDeclaration, location, message));
+            }
+        }
+    }
+
+    private sealed class Checker
+    {
+        private readonly ShaderCompilation _compilation;
+        private readonly AnalyzedProgram _program;
+        private readonly string _target;
+        private readonly Action<ShaderSyntaxToken?, string> _report;
+        private readonly SlangTypeContents _types;
+        private readonly VariableDeclarationSyntax[] _globals;
+        private readonly FunctionDeclarationSyntax[] _functions;
+        private readonly Lazy<HashSet<FunctionDeclarationSyntax>> _reached;
+
+        public Checker(ShaderCompilation compilation, AnalyzedProgram program, string target, Action<ShaderSyntaxToken?, string> report)
+        {
+            _compilation = compilation;
+            _program = program;
+            _target = target;
+            _report = report;
+            _types = new SlangTypeContents(program);
+            _globals = [.. program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>()];
+            _functions = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()];
+            _reached = new Lazy<HashSet<FunctionDeclarationSyntax>>(Reach);
+        }
+
+        /// <summary>CUDA のマルチサンプルのテクスチャ (E55215)。使用していない宣言も誤りになる。</summary>
+        public void CheckMultisampledTextures()
+        {
+            foreach (VariableDeclarationSyntax global in _globals)
+            {
+                Check(global, 0);
+
+                foreach (TypeSyntax argument in global.Type.DescendantNodesAndSelf().OfType<TypeSyntax>())
+                {
+                    CheckFields(argument, 0);
+                }
+
+                // 型引数のトークン (ConstantBuffer<Params> の Params)。
+                foreach (ShaderSyntaxToken token in global.Type.DescendantTokens().Skip(1))
+                {
+                    CheckStructure(token.Text, 0);
+                }
+            }
+
+            void Check(VariableDeclarationSyntax variable, int depth)
+            {
+                if (variable.Type is { IsPointer: false, NestedTypeTokens.IsEmpty: true }
+                    && variable.Type.NameToken.Text is "Texture2DMS" or "Texture2DMSArray" or "RWTexture2DMS" or "RWTexture2DMSArray")
+                {
+                    _report(variable.Variables.FirstOrDefault()?.NameToken, $"{variable.Type.NameToken.Text} は、コンパイル先 {_target} では使用できません。");
+                }
+
+                CheckFields(variable.Type, depth);
+            }
+
+            void CheckFields(TypeSyntax type, int depth) => CheckStructure(type.NameToken.Text, depth);
+
+            void CheckStructure(string name, int depth)
+            {
+                if (depth <= MaximumDepth && _types.Find(name) is { Keyword.Text: "struct" } structure)
+                {
+                    foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
+                    {
+                        Check(field, depth + 1);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Metal の、マルチサンプルのテクスチャの一部の成分への書き込み (E41404)。</summary>
+        public void CheckMultisampledWrites()
+        {
+            foreach (AssignmentExpressionSyntax assignment in _functions.SelectMany(f => f.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>()))
+            {
+                if (assignment.Left is MemberAccessExpressionSyntax { Target: ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax texture } element }
+                    && element.Index.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any()
+                    && FindGlobal(texture.Name) is { } global && global.Declaration.Type.NameToken.Text is "RWTexture2DMS" or "RWTexture2DMSArray" && IsReached(assignment))
+                {
+                    _report(FindGlobal(texture.Name)?.Name, $"'{texture.Name}' に書き込んでいますが、コンパイル先 metal では、マルチサンプルのテクスチャに書き込めません。");
+                }
+            }
+        }
+
+        /// <summary>Metal の <c>ParameterBlock</c> の中の、リソースを含む <c>ConstantBuffer</c> と <c>SubpassInput</c> (E56101・E56109)。</summary>
+        public void CheckParameterBlocks()
+        {
+            foreach (VariableDeclarationSyntax global in _globals.Where(g => g.Type.NameToken.Text == "ParameterBlock"))
+            {
+                ShaderSyntaxToken[] argument = [.. global.Type.DescendantTokens().Skip(2)];
+
+                if (argument.Length < 2 || !IsUsed(global))
+                {
+                    continue;
+                }
+
+                argument = argument[..^1];
+
+                if (_types.Contains(argument, n => n is "SubpassInput" or "SubpassInputMS"))
+                {
+                    _report(global.Variables.FirstOrDefault()?.NameToken, "コンパイル先 metal では、ParameterBlock の中で SubpassInput を使用できません。ParameterBlock の外で宣言してください。");
+                }
+                else if (NestsResources(argument, 0))
+                {
+                    _report(global.Variables.FirstOrDefault()?.NameToken, "コンパイル先 metal では、ParameterBlock の中で、リソースを含む ConstantBuffer を使用できません。ConstantBuffer の代わりに ParameterBlock を使用してください。");
+                }
+            }
+        }
+
+        private bool NestsResources(ShaderSyntaxToken[] type, int depth)
+        {
+            if (depth > MaximumDepth || type.Length == 0)
+            {
+                return false;
+            }
+
+            if (type[0].Text == "ConstantBuffer")
+            {
+                return type.Length > 3 && _types.Contains(type[2..^1], n => SlangTypeContents.IsShaderResource(n) || n is "SamplerState" or "SamplerComparisonState");
+            }
+
+            return type.Length == 1 && _types.Find(type[0].Text) is { Keyword.Text: "struct" } structure
+                   && structure.Fields.Where(f => !f.HasModifier("static")).Any(f => NestsResources([.. f.Type.DescendantTokens()], depth + 1));
+        }
+
+        /// <summary>Metal の、フラグメントシェーダーのエントリポイント以外の関数での <c>SubpassInput</c> の使用 (E56108)。</summary>
+        public void CheckSubpassInputs()
+        {
+            SlangExecutedCode executed = new(_compilation, _program);
+
+            foreach (VariableDeclarationSyntax global in _globals.Where(g => g.Type.NameToken.Text is "SubpassInput" or "SubpassInputMS"))
+            {
+                foreach (VariableDeclaratorSyntax variable in global.Variables)
+                {
+                    if (References(variable.Name).Any(r => HlslConstantEvaluator.FunctionOf(r) is { } function && !executed.IsEntry(function) && !IsInlined(function)))
+                    {
+                        _report(variable.NameToken, $"コンパイル先 metal では、SubpassInput '{variable.Name}' を、フラグメントシェーダーのエントリポイントだけで使用できます。読み取った値を関数に渡してください。");
+                    }
+                }
+            }
+        }
+
+        /// <summary>レイトレーシングの引数を受け渡せないコンパイル先の、エントリポイント (E39032)。</summary>
+        public void CheckRayTracingEntries()
+        {
+            foreach (FunctionDeclarationSyntax function in _functions)
+            {
+                if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is { ArgumentTokens: [{ } stage] }
+                    && stage.Text.Trim('"') is "callable" or "closesthit" or "anyhit" or "miss"
+                    && (function.ParameterList.Any() || function.ReturnType.Name != "void"))
+                {
+                    _report(function.NameToken, $"コンパイル先 {_target} では、{stage.Text.Trim('"')} シェーダー '{function.Name}' の引数と戻り値を使用できません。");
+                }
+            }
+        }
+
+        /// <summary>WGSL の、バッファの配列 (E56105)。</summary>
+        public void CheckBufferArrays()
+        {
+            foreach (VariableDeclarationSyntax global in _globals.Where(g => g.Type.NameToken.Text is "StructuredBuffer" or "RWStructuredBuffer" or "ByteAddressBuffer" or "RWByteAddressBuffer"))
+            {
+                foreach (VariableDeclaratorSyntax variable in global.Variables.Where(v => v.IsArray))
+                {
+                    if (References(variable.Name).Any())
+                    {
+                        _report(variable.NameToken, $"コンパイル先 wgsl では、{global.Type.NameToken.Text} の配列は使用できません。");
+                    }
+                }
+            }
+        }
+
+        /// <summary>SPIR-V の、頂点シェーダーとフラグメントシェーダーの入出力に使用できない型 (E38051)。</summary>
+        public void CheckVaryings()
+        {
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(_program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+
+            foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(_program, functions))
+            {
+                if (stage is not (HlslShaderStage.Vertex or HlslShaderStage.Pixel))
+                {
+                    continue;
+                }
+
+                foreach (ParameterSyntax parameter in function.ParameterList.Where(p => !p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(t => t.Text == "uniform")))
+                {
+                    if (FindVarying(parameter.Type, 0) is { } type)
+                    {
+                        _report(parameter.NameToken, $"コンパイル先 spirv では、エントリポイント '{function.Name}' の仮引数 '{parameter.Name}' に {type} を使用できません。整数のベクトルか float の行列にしてください。");
+                    }
+                }
+
+                if (FindVarying(function.ReturnType, 0) is { } returned)
+                {
+                    _report(function.NameToken, $"コンパイル先 spirv では、エントリポイント '{function.Name}' の戻り値に {returned} を使用できません。整数のベクトルか float の行列にしてください。");
+                }
+            }
+        }
+
+        private string? FindVarying(TypeSyntax type, int depth)
+        {
+            string text = string.Concat(type.DescendantTokens().Where(t => t.Text is not ("nointerpolation" or "in" or "out" or "inout" or "const" or "linear" or "centroid" or "noperspective" or "sample")).Select(t => t.Text));
+
+            if (text is "bool2" or "bool3" or "bool4" || text.StartsWith("vector<bool", StringComparison.Ordinal)
+                || (text.StartsWith("matrix<", StringComparison.Ordinal) && IsIntegral(text["matrix<".Length..]))
+                || (text.Length > 3 && text[^2] == 'x' && char.IsAsciiDigit(text[^1]) && char.IsAsciiDigit(text[^3]) && IsIntegral(text[..^3])))
+            {
+                return text;
+            }
+
+            return depth <= MaximumDepth && _types.Find(type.NameToken.Text) is { Keyword.Text: "struct" } structure
+                ? structure.Fields.Where(f => !f.HasModifier("static")).Select(f => FindVarying(f.Type, depth + 1)).FirstOrDefault(f => f is not null)
+                : null;
+
+            static bool IsIntegral(string name) => name.StartsWith("int", StringComparison.Ordinal) || name.StartsWith("uint", StringComparison.Ordinal) || name.StartsWith("bool", StringComparison.Ordinal);
+        }
+
+        /// <summary>コンパイル先の定義が「使用できない」ことを表す文字列だけの関数の呼び出し (E55204)。</summary>
+        public void CheckIntrinsics()
+        {
+            // SPIR-V では、文字列を spirv_asm として解析する別の誤りになる。
+            if (_target == "spirv")
+            {
+                return;
+            }
+
+            ImmutableArray<ShaderSyntaxToken> tokens = _program.Tree.PreprocessResult.Tokens;
+            HashSet<string> unsupported = new(StringComparer.Ordinal);
+
+            for (int i = 0; i + 6 < tokens.Length; i++)
+            {
+                if (tokens[i].Text == "__target_intrinsic" && tokens[i + 2].Text == _target && tokens[i + 3].Kind == ShaderSyntaxKind.CommaToken && IsMarker(tokens[i + 4]))
+                {
+                    int open = Enumerable.Range(i + 6, Math.Min(12, tokens.Length - i - 6)).FirstOrDefault(j => tokens[j].Kind is ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.LessThanToken);
+
+                    if (open > 0 && tokens[open - 1].Kind == ShaderSyntaxKind.IdentifierToken)
+                    {
+                        unsupported.Add(tokens[open - 1].Text);
+                    }
+                }
+                else if (tokens[i].Text == "case" && tokens[i + 1].Text == _target && tokens[i + 3].Text == "__intrinsic_asm" && IsMarker(tokens[i + 4])
+                         && _functions.FirstOrDefault(f => f.DescendantTokens().Contains(tokens[i])) is { } function)
+                {
+                    unsupported.Add(function.Name);
+                }
+            }
+
+            if (unsupported.Count == 0)
+            {
+                return;
+            }
+
+            SlangExecutedCode executed = new(_compilation, _program);
+
+            foreach (InvocationExpressionSyntax call in _functions.SelectMany(f => f.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()))
+            {
+                if (SlangExecutedCode.CalleeName(call) is { } name && unsupported.Contains(name) && executed.IsExecuted(call))
+                {
+                    _report(call.Target.FirstToken, $"関数 '{name}' は、コンパイル先 {_target} では使用できないと宣言されています。");
+                }
+            }
+
+            static bool IsMarker(ShaderSyntaxToken token) => token.Text is "\"<invalid intrinsic>\"" or "\"<invalid intrinsics>\"" or "\"<Not supported>\"" or "\"invalid texture shape\"";
+        }
+
+        private (VariableDeclarationSyntax Declaration, ShaderSyntaxToken Name)? FindGlobal(string name)
+        {
+            foreach (VariableDeclarationSyntax global in _globals)
+            {
+                if (global.Variables.FirstOrDefault(v => v.Name == name) is { } variable)
+                {
+                    return (global, variable.NameToken);
+                }
+            }
+
+            return null;
+        }
+
+        private bool IsUsed(VariableDeclarationSyntax global) => global.Variables.Any(v => References(v.Name).Any());
+
+        /// <summary>エントリポイントから到達する関数の中の、グローバル変数の参照。</summary>
+        private IEnumerable<IdentifierExpressionSyntax> References(string name)
+        {
+            ExpressionTypeBinder binder = _compilation.GetExpressionTypeBinder(_program);
+            return _reached.Value.SelectMany(f => f.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>())
+                .Where(i => i.Name == name && binder.ResolveName(i).Kind == DeclaredNameKind.Global);
+        }
+
+        /// <summary>slangc が呼び出し元に展開する関数か。</summary>
+        private static bool IsInlined(FunctionDeclarationSyntax function)
+            => function.Attributes.Any(a => a.Name is "ForceInline" or "__unsafeForceInlineEarly");
+
+        private bool IsReached(ShaderSyntaxNode node) => HlslConstantEvaluator.FunctionOf(node) is { } function && _reached.Value.Contains(function);
+
+        private HashSet<FunctionDeclarationSyntax> Reach()
+        {
+            SlangExecutedCode executed = new(_compilation, _program);
+            HashSet<FunctionDeclarationSyntax> found = new(ReferenceEqualityComparer.Instance);
+            Stack<FunctionDeclarationSyntax> pending = new(_functions.Where(f => f.Body is not null && executed.IsEntry(f)));
+
+            while (pending.TryPop(out FunctionDeclarationSyntax? function))
+            {
+                if (!found.Add(function))
+                {
+                    continue;
+                }
+
+                foreach (InvocationExpressionSyntax call in function.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                {
+                    if (SlangExecutedCode.CalleeName(call) is { } name && _functions.Where(f => f.Name == name && f.Body is not null).ToArray() is [var callee])
+                    {
+                        pending.Push(callee);
+                    }
+                }
+            }
+
+            return found;
+        }
+    }
+}

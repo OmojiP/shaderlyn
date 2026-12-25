@@ -133,8 +133,8 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | GLSL | glslang 16.6.0 | opengl-es-sdk-for-android・LearnOpenGL | 393 | 0 | 0 | 0 | — |
 | WGSL | naga 30.0.1 | 誤りの試験・naga・wgpu・webgpu-samples・Bevy | 565 | 248 | 0 | 0 | 14 |
 | Godot | Godot 4.7.2 | 誤りの例・godot-demo-projects・godot-shaders | 618 | 414 | 0 | 0 | 0 |
-| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 503 | 15 |
-| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 187 | 2 |
+| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 469 | 15 |
+| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 167 | 2 |
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 654 | 0 |

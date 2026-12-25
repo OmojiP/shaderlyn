@@ -730,4 +730,24 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "spirv_asm の命令の書き方が誤っているか (E20001・E20003・E29100・E29105・E29117・E29118)、定義していない ID (E29114) か、最後の命令以外で result (E29101) を使用しています。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0383"));
+
+    /// <summary>コンパイル先で使用できない宣言。</summary>
+    public static DiagnosticDescriptor UnsupportedDeclaration { get; } = new(
+        id: "SG0384",
+        title: "コンパイル先で使用できない宣言です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "設定ファイルの slang: target のコンパイル先で使用できない型を宣言しているか (E41404・E55215・E56101・E56105・E56108・E56109)、エントリポイントの入出力 (E38051・E39032) か、そのコンパイル先では使用できないと宣言された関数 (E55204) を使用しています。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0384"));
+
+    /// <summary><c>layout</c> の修飾子の誤り。</summary>
+    public static DiagnosticDescriptor LayoutQualifier { get; } = new(
+        id: "SG0385",
+        title: "layout の修飾子が誤っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "slangc が受け付けない layout の名前か、値の過不足 (E20001・E20002・E20016・E31216・E31217)、atomic_uint の宣言の誤り (E00127・E00128) です。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0385"));
 }

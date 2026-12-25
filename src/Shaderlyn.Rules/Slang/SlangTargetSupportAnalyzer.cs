@@ -38,6 +38,8 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
             "QuadReadAcrossX", "QuadReadAcrossY", "QuadReadAcrossDiagonal",
         ]));
 
+    private static readonly int SubpassTargets = (Graphics + " metal").Split(' ').Sum(SlangSupport.TargetBit);
+
     private static readonly Dictionary<string, int> Types = Table(
         (Graphics + " metal cpp", ["Buffer", "RWBuffer", "RasterizerOrderedBuffer"]),
         (Graphics + " metal", ["RayQuery"]),
@@ -115,6 +117,9 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
                             when binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax variable } }] }
                                  && MissingType(variable.Type) is { } feature:
                             return feature;
+
+                        case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "SubpassLoad" } } when (SubpassTargets & target) == 0:
+                            return "SubpassInput のメソッド 'SubpassLoad' ";
 
                         case InvocationExpressionSyntax call when SlangExecutedCode.CalleeName(call) is { } callee && !SlangCapabilityConflictAnalyzer.IsInTargetSwitch(call):
                             // 引数のない abort() は、どのコンパイル先でも使用できる別の関数。
