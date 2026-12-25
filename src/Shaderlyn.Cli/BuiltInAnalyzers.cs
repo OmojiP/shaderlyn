@@ -176,6 +176,7 @@ public static class BuiltInAnalyzers
         new OperandTypeAnalyzer(),
         new ModifierPlacementAnalyzer(),
         new RegisterBindingAnalyzer(),
+        new RegisterRangeAnalyzer(),
         new PackOffsetAnalyzer(),
         new ConstantBufferSizeAnalyzer(),
         new ObjectConversionAnalyzer(),

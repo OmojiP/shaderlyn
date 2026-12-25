@@ -119,7 +119,7 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
     }
 
     /// <summary>角括弧ごとのトークン。最初と最後は角括弧。</summary>
-    private static ImmutableArray<ImmutableArray<ShaderSyntaxToken>> Split(ImmutableArray<ShaderSyntaxToken> ranks)
+    internal static ImmutableArray<ImmutableArray<ShaderSyntaxToken>> Split(ImmutableArray<ShaderSyntaxToken> ranks)
     {
         ImmutableArray<ImmutableArray<ShaderSyntaxToken>>.Builder dimensions = ImmutableArray.CreateBuilder<ImmutableArray<ShaderSyntaxToken>>();
         int depth = 0;

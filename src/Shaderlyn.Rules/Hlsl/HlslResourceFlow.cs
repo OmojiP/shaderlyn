@@ -1687,6 +1687,9 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 when _binder.ResolveName(counter) is { Candidates: [{ } kept] } && frame.KeptCounters.Contains(kept.Declarator):
                 return [kept.Declarator];
 
+            case IdentifierExpressionSyntax identifier when BranchOf(identifier, frame.Function) is { } branch:
+                return Runtime(branch.Condition, frame);
+
             case IdentifierExpressionSyntax identifier
                 when _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ } candidate] } && !WrittenIn(frame.Function).Contains(identifier.Name):
                 return candidate.Declarator switch
@@ -1700,6 +1703,75 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 return Runtime(expression, frame);
         }
     }
+
+    /// <summary>局所変数の値が、使用する前の <c>if</c> の条件によって異なるリテラルになる場合の、その <c>if</c>。</summary>
+    private IfStatementSyntax? BranchOf(IdentifierExpressionSyntax identifier, FunctionDeclarationSyntax function)
+    {
+        if (!WrittenIn(function).Contains(identifier.Name)
+            || _binder.ResolveName(identifier) is not { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax { Parent: BlockStatementSyntax block } local } } variable }] })
+        {
+            return null;
+        }
+
+        HashSet<ShaderSyntaxNode> assignments = new(
+            function.Body!.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>()
+                .Where(a => a is { OperatorToken.Text: "=", Left: IdentifierExpressionSyntax target, Parent: ExpressionStatementSyntax } && target.Name == variable.Name),
+            ReferenceEqualityComparer.Instance);
+
+        if (AssignedNames(function.Body!, assignments).Contains(variable.Name))
+        {
+            return null;
+        }
+
+        string? value = variable.Initializer is { } initializer ? IntegerOffset(initializer) : null;
+        IfStatementSyntax? branch = null;
+
+        foreach (StatementSyntax statement in block.Statements.SkipWhile(s => !ReferenceEquals(s, local)).Skip(1))
+        {
+            AssignmentExpressionSyntax[] written = [.. statement.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>().Where(assignments.Contains)];
+
+            if (identifier.Ancestors().Contains(statement))
+            {
+                return written.Length == 0 ? branch : null;
+            }
+
+            if (written.Length == 0)
+            {
+                continue;
+            }
+
+            string? before = value;
+            branch = null;
+            value = null;
+
+            if (written is [{ } only] && ReferenceEquals(only.Parent, statement))
+            {
+                value = IntegerOffset(only.Right);
+            }
+            else if (statement is IfStatementSyntax conditional
+                && !conditional.DescendantNodesAndSelf().Any(n => n is JumpStatementSyntax or ReturnStatementSyntax)
+                && ValueIn(conditional.ThenStatement) is { } whenTrue
+                && ValueIn(conditional.ElseStatement) is { } whenFalse)
+            {
+                branch = whenTrue == whenFalse ? null : conditional;
+                value = whenTrue == whenFalse ? whenTrue : null;
+            }
+
+            string? ValueIn(StatementSyntax? side)
+            {
+                AssignmentExpressionSyntax[] own = [.. written.Where(w => side is not null && w.Ancestors().Contains(side))];
+                return own.Length == 0 ? before
+                    : own is [{ } single] && (ReferenceEquals(single.Parent, side) || ReferenceEquals(single.Parent!.Parent, side)) ? IntegerOffset(single.Right)
+                    : null;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>整数のリテラルだけで指定したオフセット。</summary>
+    private string? IntegerOffset(ExpressionSyntax expression)
+        => LiteralOffset(expression) is { } text && text.All(c => char.IsAsciiDigit(c) || c is '-' or ',') ? text : null;
 
     /// <summary>2 つ以上の要素を持つリソースの配列の添字に、コンパイル時に決まる値が必要なコンパイラ。</summary>
     /// <remarks>

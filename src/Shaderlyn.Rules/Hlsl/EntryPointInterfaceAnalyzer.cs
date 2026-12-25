@@ -811,7 +811,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 {
                     ReportSignature(function, patch.NameToken, $"[patchconstantfunc] に指定した関数 {literal.Text} が存在しません。");
                 }
-                else if (targets is [{ } target] && compilation.IsReportable(target.NameToken))
+                else if (SelectPatchConstant(targets) is { } target && compilation.IsReportable(target.NameToken))
                 {
                     CheckSemantics(target);
                     CheckValueTypes(target, isPatchConstant: true);

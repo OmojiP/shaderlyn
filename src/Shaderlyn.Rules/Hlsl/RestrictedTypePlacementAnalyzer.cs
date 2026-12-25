@@ -225,11 +225,12 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
     {
         FunctionDeclarationSyntax? function = type.Parent as FunctionDeclarationSyntax ?? (type.Parent as ParameterSyntax)?.Parent as FunctionDeclarationSyntax;
 
-        return program.Unit.Target is { Stage: HlslShaderStage.Library }
+        // lib_6_x は、リンクするまで関数の仮引数と戻り値を検査しない。
+        return program.Unit.Target is { Stage: HlslShaderStage.Library, Minor: < 15 }
             && function is { IsDefinition: true }
             && function.ModifierTokens.Any(m => m.Text == "export")
             && !function.ModifierTokens.Any(m => m.Text == "static")
-            && ResourceElementTypeAnalyzer.FindResource(compilation, program, type, type.Name.Split('<')[0]) is { } resource
+            && ((ShaderModelAnalyzer.IsNodeType(type.Name) && !function.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)) ? (type.Name, null) : ResourceElementTypeAnalyzer.FindResource(compilation, program, type, type.Name.Split('<')[0])) is { } resource)
                 ? (new Restricted(RestrictedKind.Resource, resource.Type, resource.Field), "export の関数の仮引数と戻り値")
                 : null;
     }

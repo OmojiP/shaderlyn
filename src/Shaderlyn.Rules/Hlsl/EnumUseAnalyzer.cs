@@ -25,6 +25,14 @@ internal sealed class EnumUseAnalyzer : HlslNodeAnalyzer
                 CheckMembers(enumeration, scope);
                 break;
 
+            // enum E e; は、宣言した列挙型だけに使用できる。
+            case VariableDeclarationSyntax variable
+                when variable.ModifierTokens.Concat(variable.Type.ModifierTokens).Any(m => m.Text == "enum")
+                    && !scope.Binder.TryGetEnum(variable.Type.Name, out _)
+                    && !scope.Program.Tree.Root.DescendantNodesAndSelf().OfType<TypedefDeclarationSyntax>().Any(t => t.Tokens is [.., { } alias] && alias.Text == variable.Type.Name):
+                scope.Report(variable, variable.Type.NameToken, HlslCompilerSet.Dxc, $"列挙型 '{variable.Type.Name}' が宣言されていません。");
+                break;
+
             case SwitchLabelStatementSyntax { Value: { } value } label when label.Ancestors().OfType<SwitchStatementSyntax>().FirstOrDefault() is { } parent:
                 CheckLabel(value, parent.Expression, scope);
                 break;

@@ -240,7 +240,10 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
     /// <param name="variable">変数の宣言子。</param>
     /// <param name="scope">変数を使用できる範囲。</param>
     /// <returns>同じ名前の変数への代入か、値を書き戻す可能性がある関数の実引数があれば <see langword="true"/>。</returns>
-    public bool IsWritten(VariableDeclaratorSyntax variable, ShaderSyntaxNode? scope)
+    public bool IsWritten(VariableDeclaratorSyntax variable, ShaderSyntaxNode? scope) => IsWritten(variable.Name, scope);
+
+    /// <summary>その名前の変数か仮引数の値を、書き換える可能性があるか。</summary>
+    public bool IsWritten(string variable, ShaderSyntaxNode? scope)
     {
         if (scope is null)
         {
@@ -267,9 +270,21 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
                         Add(postfix.Operand);
                         break;
 
-                    case InvocationExpressionSyntax invocation when invocation.TargetName is not { } name || !(compilation.TypeSystem.TryDescribeNumeric(name, out _) || AttributeAtVertexAnalyzer.Evaluations.Contains(name)):
+                    case InvocationExpressionSyntax invocation when invocation.TargetName is not { } name || !(compilation.TypeSystem.TryDescribeNumeric(name, out _) || name == "GetAttributeAtVertex" || AttributeAtVertexAnalyzer.Evaluations.Contains(name)):
+                        ImmutableArray<FunctionDeclarationSyntax> callees = invocation.TargetName is { } called ? compilation.GetFunctionDeclarations(called, program) : [];
+                        int index = 0;
+
                         foreach (ExpressionSyntax argument in invocation.ArgumentExpressions)
                         {
+                            int position = index++;
+
+                            // どの多重定義も値を書き戻さない仮引数。
+                            if (!callees.IsEmpty && callees.All(f => f.ParameterList.ElementAtOrDefault(position) is not { } parameter
+                                || !parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(m => m.Text is "out" or "inout")))
+                            {
+                                continue;
+                            }
+
                             Add(argument);
                         }
 
@@ -281,7 +296,7 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
             }
         }
 
-        return names.Contains(variable.Name);
+        return names.Contains(variable);
 
         void Add(ExpressionSyntax expression)
         {

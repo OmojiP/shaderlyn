@@ -574,6 +574,7 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
         conflicts.Add(("static", "extern", [Place.Global, Place.ConstantBuffer], HlslCompilerSet.Both));
         conflicts.Add(("snorm", "unorm", [Place.Global, Place.ConstantBuffer, Place.Typedef, Place.Function, Place.Method, Place.Parameter, Place.Field, Place.Local, Place.Cast], HlslCompilerSet.Both));
         conflicts.Add(("row_major", "column_major", [Place.Global, Place.ConstantBuffer, Place.Typedef, Place.Function, Place.Method, Place.Parameter, Place.Field, Place.Local, Place.Cast], HlslCompilerSet.Both));
+        conflicts.Add(("static", "export", [Place.Function], HlslCompilerSet.Dxc));
         conflicts.Add(("static", "mutable", [Place.Field], HlslCompilerSet.Dxc));
         conflicts.Add(("precise", "const", [Place.Function, Place.Method], HlslCompilerSet.Fxc));
         conflicts.Add(("groupshared", "uniform", [Place.Global, Place.ConstantBuffer], HlslCompilerSet.Fxc));

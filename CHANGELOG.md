@@ -51,6 +51,14 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0356: ステージが決まっている組み込み関数の、ほかのステージでの使用も報告する。グループの同期・`groupshared` の変数の読み取り・`QuadReadAcrossX` など・
   レイトレーシングの関数 (`TraceRay`・`ReportHit`・`WorldRayOrigin` など)・`SetMeshOutputCounts`・`DispatchMesh` を対象にする。
   レイトレーシングのシェーダーでの微分と、LOD を指定しないサンプリングも報告する
+- HL0211: DXC と FXC のシェーダーモデル 5.1 で、リソースの配列が使用する番号の範囲と、空間を指定した宣言の重なりも報告する。DXC では、大きさを指定しない配列と、ほかの宣言の衝突も報告する
+- HL0369: パッチ定数関数の `InputPatch`・`OutputPatch` の要素の型の不一致と、メッシュシェーダーのペイロードと出力の大きさの合計の超過も報告する。
+  `[patchconstantfunc]` に指定した関数が多重定義されている場合と、大きさを式で指定した `groupshared` の配列も検査する
+- HL0355: 関数の仮引数を `GetAttributeAtVertex`・`EvaluateAttribute*` に渡しているコードも、呼び出し元が渡す値をたどって検査する
+- HL0376: 実行時に決まる条件によって異なる値になる変数を使用したオフセットも報告する
+- HL0394: シェーダーモデル 6.10 以降での、ノードシェーダーとノードの入出力の型の使用も報告する (DXC)
+- HL0379: ライブラリの `export` の関数で受け渡す、ノードの入出力の型も報告する。HL0358: 関数に付けた `static` と `export` の組も報告する (DXC)
+- CF0406: 構造体で定義した演算子の仮引数の型に、右辺の値を変換できない式も報告する (DXC)
 - HL0408: 列挙子に指定した整数の定数でない値と、違う列挙型の `case`、`enum class` の値の添字などの、列挙型の誤った使用 (DXC。[HL0408](docs/rules/HL0408.md))
 - HL0407: 1 つのエントリポイントでの、同じ `RWStructuredBuffer` への `IncrementCounter` と `DecrementCounter` の両方の使用 ([HL0407](docs/rules/HL0407.md))
 - HL0406: `RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS` を指定していない `RayQuery` での `RAY_FLAG_FORCE_OMM_2_STATE` の使用と、`Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0406](docs/rules/HL0406.md))

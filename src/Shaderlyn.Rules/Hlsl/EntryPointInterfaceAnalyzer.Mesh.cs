@@ -25,6 +25,9 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         /// <summary>頂点とプリミティブの出力の大きさの合計の上限。</summary>
         private const int MaxOutputBytes = 32768;
 
+        /// <summary>ペイロードと出力の大きさの合計の上限。</summary>
+        private const int MaxPayloadAndOutputBytes = 48128;
+
         /// <summary>メッシュシェーダーの属性、仮引数、出力の数の設定、出力の配列の使用を検査する。必要な属性と、配列でない出力は CF0303 が報告する。</summary>
         private void CheckMesh(FunctionDeclarationSyntax function)
         {
@@ -137,6 +140,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             }
 
             long primitive = 0;
+            long payload = function.ParameterList.Where(p => Has(p, "payload")).ToArray() is [{ } input] && !IsConditional(function, input) ? SizeOf(input.Type.Name, 0) ?? 0 : 0;
 
             if (primitives is not null)
             {
@@ -160,6 +164,11 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 {
                     Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, when, vertices.NameToken, HlslCompilerSet.Dxc,
                         $"頂点とプリミティブの出力の大きさの合計は {MaxOutputBytes} バイト以下にしてください ({total} バイトです)。配列の大きさは 32 の倍数に切り上げて計算します。");
+                }
+                else if (total + payload > MaxPayloadAndOutputBytes)
+                {
+                    Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, when, vertices.NameToken, HlslCompilerSet.Dxc,
+                        $"ペイロードと出力の大きさの合計は {MaxPayloadAndOutputBytes} バイト以下にしてください ({total + payload} バイトです)。配列の大きさは 32 の倍数に切り上げて計算します。");
                 }
             }
 
@@ -260,7 +269,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                     && WritesOutput(target, depth + 1)));
         }
 
-        /// <summary>仮引数の値を、出力への代入の式で直接使用しているか。</summary>
+        /// <summary>仮引数の値が、出力に影響するか。</summary>
         private bool IsRead(FunctionDeclarationSyntax function, ParameterSyntax parameter)
         {
             if (function.Body is not { } body)
@@ -268,16 +277,14 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 return false;
             }
 
-            HlslConstantEvaluator constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
+            HlslAggregateTypes types = new(compilation, program);
+            HlslValueUse use = new(compilation, program, new HlslConstantEvaluator(compilation, program, types), types, function);
 
             return body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(identifier => identifier.Name == parameter.Name
                 && _binder.ResolveName(identifier).Candidates is [{ Declarator: ParameterSyntax resolved }]
                 && ReferenceEquals(resolved, parameter)
                 && _conditions.GetCondition(identifier).Equals(_conditions.GetCondition(function))
-                && !StageRestrictedFeatureAnalyzer.MayBeRemoved(identifier, body, constants)
-                && identifier.Ancestors().OfType<AssignmentExpressionSyntax>().FirstOrDefault() is { Left: MemberAccessExpressionSyntax or ElementAccessExpressionSyntax } assignment
-                && RootOf(assignment.Left) is { } target
-                && function.ParameterList.Any(p => p.Name == target.Name && (Has(p, "vertices") || Has(p, "primitives"))));
+                && use.IsOutput(identifier, function, []));
         }
 
         /// <summary>メンバーと添字の参照をたどった先の変数。変数でない場合は <see langword="null"/>。</summary>
@@ -389,12 +396,32 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         }
 
         /// <summary>配列のすべての次元の大きさの積。配列でない場合は 1。大きさが決まらない場合は <see langword="null"/>。</summary>
-        private static long? CountOf(HlslAggregateTypes types, VariableDeclarationSyntax declaration, VariableDeclaratorSyntax variable)
+        private long? CountOf(HlslAggregateTypes types, VariableDeclarationSyntax declaration, VariableDeclaratorSyntax variable)
         {
             long count = 1;
 
-            foreach (int? length in variable.IsArray ? types.Declared(declaration.Type.Name, variable.AllArrayRanks).Dimensions : [])
+            if (!variable.IsArray)
             {
+                return count;
+            }
+
+            ImmutableArray<ImmutableArray<ShaderSyntaxToken>> sizes = ArraySizeAnalyzer.Split(variable.AllArrayRanks);
+            ImmutableArray<int?> dimensions = types.Declared(declaration.Type.Name, variable.AllArrayRanks).Dimensions;
+
+            for (int i = 0; i < dimensions.Length; i++)
+            {
+                long? length = dimensions[i];
+
+                // 大きさを式で指定した次元。
+                if (length is null
+                    && sizes.Length == dimensions.Length
+                    && sizes[i].Length > 3
+                    && HlslTokenExpression.Create(sizes[i][1..^1], variable, name => compilation.TypeSystem.TryDescribeNumeric(name, out _)) is { } size
+                    && new HlslConstantEvaluator(compilation, program, types).Evaluate(size) is { IsInteger: true, Value: > 0 and <= int.MaxValue } value)
+                {
+                    length = (long)value.Value;
+                }
+
                 if (length is not { } known)
                 {
                     return null;
@@ -585,6 +612,74 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             }
         }
 
+        /// <summary>パッチ定数関数の InputPatch と OutputPatch の要素の型を、ハルシェーダーの入出力の型と比較する。</summary>
+        /// <remarks>FXC は型の名前を比較する。DXC は、要素のセマンティクスがハルシェーダーの入出力に存在することだけを確認する。</remarks>
+        private void CheckPatchElements(FunctionDeclarationSyntax function, FunctionDeclarationSyntax patch, ParameterSyntax? input)
+        {
+            EntrySemantics semantics = new(compilation, program);
+
+            foreach (ParameterSyntax parameter in patch.ParameterList)
+            {
+                (string? declaredType, string subject) = parameter.Type.Name switch
+                {
+                    "InputPatch" when input is not null => (ElementOf(input), "InputPatch の要素"),
+                    "OutputPatch" => (function.ReturnType.Name, "戻り値"),
+                    _ => (null, string.Empty),
+                };
+
+                if (declaredType is null
+                    || ElementOf(parameter) is not { } written
+                    || written == declaredType
+                    || Resolve(declaredType) is not { } expected
+                    || Resolve(written) is not { } actual
+                    || (parameter.Type.Name == "OutputPatch" && actual == expected)
+                    || new[] { expected, actual }.Any(name => program.Structs.Where(s => s.Name == name).ToArray() is not [{ Parent: not TemplateDeclarationSyntax } structure] || !_conditions.GetCondition(structure).Equals(_conditions.GetCondition(patch)))
+                    || IsConditional(patch, parameter)
+                    || !_conditions.GetCondition(patch).Equals(_conditions.GetCondition(function)))
+                {
+                    continue;
+                }
+
+                EntryElement[] own = [.. semantics.ElementsOf(expected, function.NameToken)];
+                EntryElement? missing = semantics.ElementsOf(actual, parameter.NameToken).FirstOrDefault(e => !own.Any(o => o.Name == e.Name && o.Index == e.Index));
+
+                if (missing is not null && missing.Condition.IsAlways && own.All(o => o.IsSizeKnown))
+                {
+                    Report(HlslRuleDescriptors.InvalidEntryPointSignature, patch, SymbolCondition.Always, parameter.NameToken, HlslCompilerSet.Both,
+                        $"{parameter.Type.Name} の要素の型 {written} のセマンティクス '{missing.Semantic.Name}' が、'{function.Name}' の{subject}の型 {declaredType} に存在しません。");
+                }
+                else
+                {
+                    Report(HlslRuleDescriptors.InvalidEntryPointSignature, patch, SymbolCondition.Always, parameter.NameToken, HlslCompilerSet.Fxc,
+                        $"{parameter.Type.Name} の要素の型 {written} を、'{function.Name}' の{subject}の型 {declaredType} と同じにしてください。");
+                }
+            }
+
+            // 別名の指す構造体。
+            string? Resolve(string name)
+                => program.Structs.Any(s => s.Name == name) ? name
+                    : program.Tree.Root.Declarations.OfType<TypedefDeclarationSyntax>().Where(t => t.Tokens is [.., { } alias] && alias.Text == name).ToArray() is [{ Tokens: [{ } aliased, _] } typedef]
+                        && _conditions.GetCondition(typedef).Equals(_conditions.GetCondition(patch)) ? aliased.Text : null;
+
+            static string? ElementOf(ParameterSyntax parameter)
+                => parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } element, ..] ? element.Text : null;
+        }
+
+        /// <summary>[patchconstantfunc] で指定した名前の関数のうち、使用される関数。多重定義では、テッセレーション係数を出力する最後の関数。</summary>
+        private FunctionDeclarationSyntax? SelectPatchConstant(FunctionDeclarationSyntax[] targets)
+        {
+            if (targets is [{ } only])
+            {
+                return only;
+            }
+
+            EntrySemantics semantics = new(compilation, program);
+
+            return targets.All(t => _conditions.GetCondition(t).Equals(_conditions.GetCondition(targets[0])) && t.ParameterList.All(p => !Has(p, "out")))
+                ? targets.LastOrDefault(t => semantics.ElementsOf(t.ReturnType.Name, t.NameToken).Any(e => e.Name == "SV_TESSFACTOR"))
+                : null;
+        }
+
         /// <summary>ハルシェーダーとパッチ定数関数の、パッチの仮引数を検査する。</summary>
         private void CheckPatches(FunctionDeclarationSyntax function, FunctionDeclarationSyntax? patch)
         {
@@ -630,6 +725,8 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             {
                 return;
             }
+
+            CheckPatchElements(function, patch, input);
 
             foreach (ParameterSyntax parameter in patch.ParameterList)
             {

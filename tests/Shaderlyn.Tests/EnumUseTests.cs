@@ -52,6 +52,8 @@ public sealed class EnumUseTests
     [InlineData("enum class M { A = 2 };", "float x[(int)M::A];", 0)]
     [InlineData("enum M { A };", "int m = M.A;", 1)]
     [InlineData("enum M { A };", "int m = M::A;", 0)]
+    [InlineData("enum M { A };", "enum M m = A;", 0)]
+    [InlineData("enum M { A };", "enum K m;", 1)]
     public void 列挙型の値を使用できない場所を報告する(string declaration, string body, int expected)
         => Assert.Equal(expected, HlslFileAnalysis.Count($"{declaration}{Pixel}{body} return v; }}", "ps", fxc: false, "HL0408"));
 

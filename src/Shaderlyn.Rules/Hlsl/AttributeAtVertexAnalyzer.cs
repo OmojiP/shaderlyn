@@ -17,7 +17,7 @@ namespace Shaderlyn.Rules;
 /// DXC は補間ありの入力を型によらず拒否し、slangc はスカラーだけを拒否する。
 /// 局所変数経由の入力は DXC が受理し、slangc は拒否する。
 /// どちらもグローバル変数は拒否し、ベクトル成分は slangc だけが報告する。
-/// 検査はピクセルシェーダーのエントリポイントに直接書いた呼び出しに限る。
+/// HLSL では、エントリポイントから到達する関数の呼び出しも、仮引数に渡した値をたどって検査する。
 /// Slang の <c>pervertex</c> は <c>nointerpolation</c> と同様に扱う。
 /// </remarks>
 internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
@@ -25,6 +25,8 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
     /// <summary>スカラーの型。</summary>
     private static readonly ImmutableHashSet<string> Scalars =
         ["float", "half", "double", "int", "uint", "bool", "int16_t", "uint16_t", "int64_t", "uint64_t", "float16_t", "float64_t", "min16float", "min16int", "min16uint"];
+
+    private const string ConstantValue = "定数を渡しています";
 
     /// <summary>位置を指定して入力を補間する組み込み関数。</summary>
     internal static readonly ImmutableHashSet<string> Evaluations = ["EvaluateAttributeCentroid", "EvaluateAttributeAtSample", "EvaluateAttributeSnapped"];
@@ -57,7 +59,21 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
 
             foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
             {
-                if (stage == HlslShaderStage.Pixel && entry.Body is { } body && !compilation.IsSlang)
+                if (stage != HlslShaderStage.Pixel || entry.Body is null)
+                {
+                    continue;
+                }
+
+                Frame frame = new(entry, [], constants ??= new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)));
+                List<FunctionDeclarationSyntax> reached = [entry];
+
+                if (!compilation.IsSlang && functions.Any(f => !ReferenceEquals(f, entry) && f.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => c.TargetName is { } name && (name == "GetAttributeAtVertex" || Evaluations.Contains(name)))))
+                {
+                    (reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> sites) = StageRestrictedFeatureAnalyzer.ReachThroughTakenBranches(compilation, program, entry, SymbolCondition.Always);
+                    frame = frame with { CallSites = sites };
+                }
+
+                foreach (BlockStatementSyntax body in compilation.IsSlang ? [] : reached.Select(f => f.Body).OfType<BlockStatementSyntax>())
                 {
                     foreach (InvocationExpressionSyntax call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
                     {
@@ -68,8 +84,9 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                             || !compilation.IsReportable(value)
                             || value.GetLocation() is not { } location
                             || IsUnused(call)
-                            || StageRestrictedFeatureAnalyzer.MayBeRemoved(call, body, constants ??= new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)))
-                            || EvaluationProblem(compilation, binder ??= compilation.GetExpressionTypeBinder(program), constants, program, entry, value, [], 0) is not { } problem
+                            || StageRestrictedFeatureAnalyzer.MayBeRemoved(call, body, constants)
+                            || EvaluationProblem(compilation, binder ??= compilation.GetExpressionTypeBinder(program), frame, program, value, [], 0) is not { } problem
+                            || (problem == ConstantValue && DependsOnParameter(call, entry))
                             || !reported.Add(location))
                         {
                             continue;
@@ -80,20 +97,20 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                     }
                 }
 
-                if (stage != HlslShaderStage.Pixel
-                    || entry.Body is null
-                    || (!compilation.IsSlang && !SystemValueSemanticAnalyzer.CompilersOf(compilation, entry, program).Contains(SystemValueCompiler.Dxc)))
+                if ((!compilation.IsSlang && !SystemValueSemanticAnalyzer.CompilersOf(compilation, entry, program).Contains(SystemValueCompiler.Dxc)))
                 {
                     continue;
                 }
 
-                foreach (InvocationExpressionSyntax call in entry.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                foreach (InvocationExpressionSyntax call in reached.SelectMany(f => f.Body?.DescendantNodesAndSelf() ?? []).OfType<InvocationExpressionSyntax>())
                 {
                     if (call.TargetName != "GetAttributeAtVertex"
+                        || (!compilation.IsSlang && IsUnused(call))
                         || call.ArgumentExpressions.FirstOrDefault() is not { } value
                         || !compilation.IsReportable(value)
                         || value.GetLocation() is not { } location
-                        || Problem(binder ??= compilation.GetExpressionTypeBinder(program), program, entry, value, compilation.IsSlang) is not { } problem
+                        || Problem(binder ??= compilation.GetExpressionTypeBinder(program), program, frame, value, [], compilation.IsSlang, 0) is not { } problem
+                        || (problem == ConstantValue && DependsOnParameter(call, entry))
                         || !reported.Add(location))
                     {
                         continue;
@@ -108,6 +125,15 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
+
+    /// <summary>呼び出しを実行するかが、呼び出される関数の仮引数で決まるか。定数を渡した場合は、コンパイラが分岐を取り除く場合がある。</summary>
+    private static bool DependsOnParameter(InvocationExpressionSyntax call, FunctionDeclarationSyntax entry)
+        => HlslConstantEvaluator.FunctionOf(call) is { } function
+           && !ReferenceEquals(function, entry)
+           && call.Ancestors().TakeWhile(a => !ReferenceEquals(a, function))
+               .Select(a => a switch { IfStatementSyntax branch => branch.Condition, ConditionalExpressionSyntax conditional => conditional.Condition, _ => null })
+               .OfType<ExpressionSyntax>()
+               .Any(c => c.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => function.ParameterList.Any(p => p.Name == i.Name)));
 
     /// <summary>呼び出しの結果を使用していないか。DXC は、結果を使用しない呼び出しを検査の前に取り除く。</summary>
     internal static bool IsUnused(InvocationExpressionSyntax call)
@@ -136,23 +162,22 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
     /// <summary>入力を補間する関数に渡した値の問題。DXC と FXC の両方が誤りにすることを確認したものだけを返す。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="binder">式の型を取得する仕組み。</param>
-    /// <param name="constants">変数を書き換えるかを判定する仕組み。</param>
+    /// <param name="frame">エントリポイントと、到達する呼び出し。</param>
     /// <param name="program">対象の木。</param>
-    /// <param name="entry">エントリポイント。</param>
     /// <param name="value">渡した式。</param>
     /// <param name="members">式の値から参照するメンバー。</param>
     /// <param name="depth">局所変数の初期値をたどった回数。</param>
     private static string? EvaluationProblem(
         ShaderCompilation compilation,
         ExpressionTypeBinder binder,
-        HlslConstantEvaluator constants,
+        Frame frame,
         AnalyzedProgram program,
-        FunctionDeclarationSyntax entry,
         ExpressionSyntax value,
         ImmutableArray<string> members,
         int depth)
     {
-        string? Next(ExpressionSyntax inner, ImmutableArray<string> path) => EvaluationProblem(compilation, binder, constants, program, entry, inner, path, depth + 1);
+        string? Next(ExpressionSyntax inner, ImmutableArray<string> path) => EvaluationProblem(compilation, binder, frame, program, inner, path, depth + 1);
+        HlslConstantEvaluator constants = frame.Constants;
 
         if (depth > 16)
         {
@@ -167,8 +192,11 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
             case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member:
                 return Next(member.Target, members.Insert(0, member.Name));
 
+            case CastExpressionSyntax cast:
+                return Next(cast.Operand, members);
+
             case LiteralExpressionSyntax:
-                return "定数を渡しています";
+                return ConstantValue;
 
             case PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" }:
                 return "計算した値を渡しています";
@@ -190,11 +218,14 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
             case IdentifierExpressionSyntax identifier when binder.ResolveName(identifier).Candidates is [var candidate]:
                 switch (candidate.Declarator)
                 {
-                    case ParameterSyntax parameter when entry.ParameterList.Contains(parameter):
+                    case ParameterSyntax parameter when frame.Entry.ParameterList.Contains(parameter):
                         return InterpolationProblem(compilation, program, parameter, members);
 
+                    case ParameterSyntax parameter:
+                        return frame.ArgumentsOf(parameter).Select(a => Next(a, members)).FirstOrDefault(p => p is not null);
+
                     case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax }, IsArray: false, Initializer: { } initializer } variable
-                        when !constants.IsWritten(variable, entry.Body):
+                        when !constants.IsWritten(variable, HlslConstantEvaluator.FunctionOf(variable)?.Body):
                         return Next(initializer, members);
 
                     case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } global } variable
@@ -256,10 +287,10 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>渡した値の問題。問題がなければ (か判断できなければ) <see langword="null"/>。</summary>
-    private static string? Problem(ExpressionTypeBinder binder, AnalyzedProgram program, FunctionDeclarationSyntax entry, ExpressionSyntax value, bool slang)
+    private static string? Problem(ExpressionTypeBinder binder, AnalyzedProgram program, Frame frame, ExpressionSyntax value, ImmutableArray<string> path, bool slang, int depth)
     {
         // s.a.b のメンバーの並びを、根の名前から順に集める。
-        List<string> members = [];
+        List<string> members = [.. path];
         ExpressionSyntax root = value;
 
         while (root is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access)
@@ -268,15 +299,51 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
             root = access.Target;
         }
 
-        if (root is not IdentifierExpressionSyntax identifier || binder.ResolveName(identifier).Candidates is not [var candidate])
+        switch (value)
+        {
+            case ParenthesizedExpressionSyntax parenthesized when !slang && depth <= 16:
+                return Problem(binder, program, frame, parenthesized.Expression, path, slang, depth + 1);
+
+            case CastExpressionSyntax cast when !slang && depth <= 16:
+                return Problem(binder, program, frame, cast.Operand, path, slang, depth + 1);
+
+            case LiteralExpressionSyntax when !slang:
+                return ConstantValue;
+
+            case PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" } when !slang:
+                return "計算した値を渡しています";
+
+            // 1 倍や 0 の加減算は、DXC が取り除く場合がある。
+            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary when !slang && !IsNeutral(binary.Left) && !IsNeutral(binary.Right):
+                return "計算した値を渡しています";
+
+            case InvocationExpressionSyntax { TargetName: { } name } call when !slang && depth <= 16:
+                return !program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Name == name) && Computations.Contains(name) ? "計算した値を渡しています"
+                    : binder.TypeSystem.TryDescribeNumeric(name, out _) ? call.ArgumentExpressions.Select(a => Problem(binder, program, frame, a, [], slang, depth + 1)).FirstOrDefault(p => p is not null)
+                    : null;
+
+            default:
+                break;
+        }
+
+        bool IsNeutral(ExpressionSyntax operand) => frame.Constants.Evaluate(operand) is { Value: 0 or 1 or -1 };
+
+        if (depth > 16 || root is not IdentifierExpressionSyntax identifier || binder.ResolveName(identifier).Candidates is not [var candidate])
         {
             return null;
         }
 
         switch (candidate.Declarator)
         {
-            case ParameterSyntax parameter when entry.ParameterList.Contains(parameter):
+            case ParameterSyntax parameter when frame.Entry.ParameterList.Contains(parameter):
                 return InputProblem(program, parameter, members, slang);
+
+            case ParameterSyntax parameter when !slang:
+                return frame.ArgumentsOf(parameter).Select(a => Problem(binder, program, frame, a, [.. members], slang, depth + 1)).FirstOrDefault(p => p is not null);
+
+            case VariableDeclaratorSyntax { IsArray: false, Initializer: { } initializer, Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax } } local
+                when !slang && !frame.Constants.IsWritten(local, HlslConstantEvaluator.FunctionOf(local)?.Body):
+                return Problem(binder, program, frame, initializer, [.. members], slang, depth + 1);
 
             case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable:
                 return declaration.Parent switch
@@ -302,8 +369,13 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
         {
             if (program.Structs.FirstOrDefault(s => s.Keyword.Text is "struct" && s.Name == type) is not { } structure)
             {
-                // ベクトルの成分 (c.x)。slangc は誤りにする。
-                return slang ? $"入力 '{name}' の成分 '{member}' を渡しています" : null;
+                // ベクトルの成分 (c.x)。slangc は誤りにする。DXC は、ベクトルの補間を確認する。
+                if (slang)
+                {
+                    return $"入力 '{name}' の成分 '{member}' を渡しています";
+                }
+
+                break;
             }
 
             if (structure.Fields.FirstOrDefault(f => f.Variables.Any(v => v.Name == member)) is not { } field)
@@ -322,6 +394,38 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
         }
 
         return $"入力 '{name}' に nointerpolation がありません";
+    }
+
+    /// <summary>検査するエントリポイントと、そこから到達する呼び出し。</summary>
+    /// <param name="Entry">エントリポイント。</param>
+    /// <param name="CallSites">関数ごとの、到達する呼び出し。</param>
+    /// <param name="Constants">変数を書き換えるかを判定する仕組み。</param>
+    private sealed record Frame(FunctionDeclarationSyntax Entry, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CallSites, HlslConstantEvaluator Constants)
+    {
+        /// <summary>書き換えない仮引数に渡した、取り除かれない呼び出しの実引数。</summary>
+        public IEnumerable<ExpressionSyntax> ArgumentsOf(ParameterSyntax parameter)
+        {
+            if (parameter.Parent is not FunctionDeclarationSyntax { Body: { } body } function
+                || parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(t => t.Text is "out" or "inout")
+                || Constants.IsWritten(parameter.Name, body)
+                || !CallSites.TryGetValue(function, out List<InvocationExpressionSyntax>? calls))
+            {
+                yield break;
+            }
+
+            int index = function.ParameterList.ToList().IndexOf(parameter);
+
+            foreach (InvocationExpressionSyntax call in calls)
+            {
+                if (HlslConstantEvaluator.FunctionOf(call)?.Body is { } caller
+                    && !IsUnused(call)
+                    && !StageRestrictedFeatureAnalyzer.MayBeRemoved(call, caller, Constants)
+                    && call.ArgumentExpressions.ElementAtOrDefault(index) is { } argument)
+                {
+                    yield return argument;
+                }
+            }
+        }
     }
 
     private static bool IsNotInterpolated(IEnumerable<ShaderSyntaxToken> modifiers) => modifiers.Any(t => t.Text is "nointerpolation" or "pervertex");

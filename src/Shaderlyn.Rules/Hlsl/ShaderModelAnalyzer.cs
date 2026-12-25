@@ -82,6 +82,12 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
         ["GroupNodeOutputRecords"] = 68,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    /// <summary>ノードシェーダーを取り除いたシェーダーモデル (6.10)。</summary>
+    private const int WorkGraphsRemoved = 70;
+
+    /// <summary>ノードシェーダーの入出力の型か。</summary>
+    internal static bool IsNodeType(string type) => Types.TryGetValue(type, out int model) && model == 68;
+
     /// <summary>DXC の、リソースのメソッド。</summary>
     private static readonly FrozenDictionary<string, int> Methods = new Dictionary<string, int>(StringComparer.Ordinal)
     {
@@ -221,6 +227,14 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                 CheckGlobals();
             }
 
+            if (!isFxc && _model >= WorkGraphsRemoved)
+            {
+                foreach (FunctionDeclarationSyntax function in functions)
+                {
+                    CheckNode(function);
+                }
+            }
+
             IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> exported = target.Stage == HlslShaderStage.Library
                 ? functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export") || f.Attributes.Any(a => a.Name == "shader"))
                     .Select(f => (f, f.Attributes.Any(a => a.Name == "shader" && a.ArgumentTokens.Any(t => t.Text == "\"node\"")) && f.Attributes.Any(a => a.Name == "numthreads") ? "node" : string.Empty))
@@ -282,12 +296,25 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                 ? method
                 : null;
 
+        /// <summary>ノードシェーダーは、シェーダーモデル 6.10 で取り除かれた。</summary>
+        private void CheckNode(FunctionDeclarationSyntax function)
+        {
+            if (function.Attributes.FirstOrDefault(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase) && a.ArgumentTokens.Any(t => t.Text == "\"node\"")) is { } attribute)
+            {
+                Report(attribute, HlslRuleDescriptors.NewerShaderModel, $"ノードシェーダーは、シェーダーモデル 6.10 以降では使用できません ({target.Major}.{target.Minor} でコンパイルします)。6.8 か 6.9 でコンパイルしてください。");
+            }
+        }
+
         /// <summary>到達する関数の中に書いただけで誤りになる機能を検査する。</summary>
         private void CheckDeclared(FunctionDeclarationSyntax function)
         {
             foreach (ShaderSyntaxNode node in function.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
             {
-                if (FeatureOf(node, string.Empty) is { Exemption: Exemption.None } feature && feature.Model > _model)
+                if (_model >= WorkGraphsRemoved && node is TypeSyntax type && IsNodeType(type.QualifiedName) && !program.Structs.Any(s => s.Name == type.Name))
+                {
+                    Report(node, HlslRuleDescriptors.NewerShaderModel, $"{type.QualifiedName} は、シェーダーモデル 6.10 以降では使用できません ({target.Major}.{target.Minor} でコンパイルします)。ノードシェーダーは 6.8 か 6.9 でコンパイルしてください。");
+                }
+                else if (FeatureOf(node, string.Empty) is { Exemption: Exemption.None } feature && feature.Model > _model)
                 {
                     Report(node, feature);
                 }
@@ -362,6 +389,9 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
                 case TypeSyntax type when Types.TryGetValue(type.QualifiedName, out int model) && !program.Structs.Any(s => s.Name == type.Name):
                     return new Feature(type.QualifiedName, model, Exemption.None);
+
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "MaybeReorderThread", Target: IdentifierExpressionSyntax { Name: "dx" } } }:
+                    return new Feature("dx::MaybeReorderThread", 69, Exemption.None);
 
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "dx" } } builtin } when builtin.Name.StartsWith("__builtin_LinAlg_", StringComparison.Ordinal):
                     return new Feature($"dx::{builtin.Name}", 70, Exemption.None);

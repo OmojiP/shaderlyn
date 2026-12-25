@@ -142,6 +142,14 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
         yield return (true, [.. outputs]);
     }
 
+    /// <summary>構造体のフィールドのセマンティクスの並びを返す。</summary>
+    public ImmutableArray<EntryElement> ElementsOf(string structure, ShaderSyntaxToken origin)
+    {
+        List<EntryElement> elements = [];
+        Add(elements, null, structure, [], [], origin, SymbolCondition.Always, 0, origin, []);
+        return [.. elements];
+    }
+
     private static ImmutableArray<ShaderSyntaxToken> ModifiersOf(TypeSyntax type, ImmutableArray<ShaderSyntaxToken> modifiers)
         => [.. modifiers.Concat(type.ModifierTokens).Where(t => t.Text is "linear" or "centroid" or "sample" or "noperspective" or "nointerpolation").Distinct()];
 
