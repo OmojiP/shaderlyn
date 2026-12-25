@@ -620,6 +620,36 @@ internal static class SlangRuleDescriptors
         description: "値を設定していないインターフェイスの変数のメソッドを呼び出しているか (E50101)、常に none である Optional の value を使用しています (E41027)。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0373"));
 
+    /// <summary>両立しない [require(…)]。</summary>
+    public static DiagnosticDescriptor CapabilityConflict { get; } = new(
+        id: "SG0374",
+        title: "[require] の指定が両立しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "extension かそのメンバーの [require(…)] が対象の型の指定と両立しないか (E36100)、関数の [require(…)] が呼び出す関数に必要な機能と両立しません (E36108・E36117)。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0374"));
+
+    /// <summary>動的ディスパッチで使用できない型と参照。</summary>
+    public static DiagnosticDescriptor DynamicDispatchForm { get; } = new(
+        id: "SG0375",
+        title: "動的ディスパッチで使用できない型か参照です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "動的ディスパッチの値として格納できない型のフィールドがあるか (E41014)、インターフェイスを含む型の値を __ref・__constref の仮引数 (E52010) か ref の accessor (E52012) で参照しています。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0375"));
+
+    /// <summary>関数型の変数の、できない呼び出しと使用。</summary>
+    public static DiagnosticDescriptor FunctionValueUse { get; } = new(
+        id: "SG0376",
+        title: "関数型の変数の使用方法が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "関数型 (functype) の変数を呼び出しているか (E33070)、コンパイル時に関数が決まらない変数の値を使用しています (E55216)。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0376"));
+
     /// <summary>条件の中の代入。</summary>
     public static DiagnosticDescriptor AssignmentInCondition { get; } = new(
         id: "SG0343",

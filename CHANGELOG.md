@@ -348,6 +348,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0371: Slang の再帰。エントリポイントから到達し、取り除かれない呼び出しだけを報告する (slangc の E55201。[SG0371](docs/rules/SG0371.md))
 - SG0372: ジオメトリシェーダーの出力のストリームと `[maxvertexcount]` の不足 (slangc の E38045・E38046。[SG0372](docs/rules/SG0372.md))
 - SG0373: 値を設定していないインターフェイスの変数のメソッドの呼び出しと、`none` の `Optional` の `value` の使用 (slangc の E50101・E41027。[SG0373](docs/rules/SG0373.md))
+- SG0374: 両立しない `[require(…)]`。`extension` とそのメンバーの指定と対象の型の指定、関数の指定と呼び出す関数の指定を比較する (slangc の E36100・E36108・E36117。[SG0374](docs/rules/SG0374.md))
+- SG0375: Slang の動的ディスパッチで使用できない型と参照。`createDynamicObject` で使用する `export struct` の、テクスチャや `Atomic` などのフィールドと、
+  インターフェイスを含む型の `__ref`・`__constref` の仮引数、`ref` の accessor を報告する (slangc の E41014・E52010・E52012。[SG0375](docs/rules/SG0375.md))
+- SG0376: Slang の関数型 (`functype`) の変数の呼び出しと、コンパイル時に関数が決まらない変数の使用 (slangc の E33070・E55216。[SG0376](docs/rules/SG0376.md))
 - SG0304 (Slang): ハルシェーダーとドメインシェーダーの `[outputtopology]` の正しくない値と、`[raypayload]` の構造体の、アクセス修飾子のないフィールド (slangc の E50061・E40000)
 - SG0407 (Slang): エントリポイントの戻り値の配列・資源と、入力と出力のインターフェイス (slangc の E38012・E38011・E39028)
 - SG0359: インターフェイスの要件と `in`・`out`・`inout` が一致しないメソッド (slangc の E38108)
