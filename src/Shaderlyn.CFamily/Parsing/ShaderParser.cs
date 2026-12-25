@@ -103,7 +103,7 @@ internal abstract class ShaderParser
     /// <returns>書ければ <see langword="true"/>。</returns>
     /// <remarks>既定は HLSL の接尾辞 (<c>f</c> <c>h</c> <c>u</c> <c>l</c> の並び)。字句解析は GLSL の接尾辞 (<c>3s</c> など) も 1 つのトークンにする。</remarks>
     protected virtual bool IsNumericSuffixAccepted(string suffix, bool floating)
-        => suffix.All(c => c is 'f' or 'F' or 'h' or 'H' or 'u' or 'U' or 'l' or 'L');
+        => suffix.All(c => c is 'f' or 'F' or 'h' or 'H' or 'u' or 'U' or 'l' or 'L') || (floating && ShaderLiteral.SizedFloatSuffixes.Contains(suffix));
 
     /// <summary>文の先頭の、組み込みの型の名前に開き括弧が続く形 (<c>vec4(x);</c>) を、値の作成の式として読むか。</summary>
     /// <remarks>既定は宣言として読む。GLSL には括弧で囲んだ宣言子が無いので、式である。</remarks>

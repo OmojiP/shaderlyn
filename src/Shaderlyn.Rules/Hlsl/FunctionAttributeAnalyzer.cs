@@ -90,6 +90,14 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
             case FunctionDeclarationSyntax function when function.Parent is not TemplateDeclarationSyntax:
                 foreach (AttributeSyntax attribute in function.Attributes)
                 {
+                    if (attribute.Name.Equals("RootSignature", StringComparison.OrdinalIgnoreCase)
+                        && function.Attributes.FirstOrDefault(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)) is { ArgumentTokens: [{ } kind] }
+                        && kind.Text.Trim('"') is "raygeneration" or "intersection" or "anyhit" or "closesthit" or "miss" or "callable")
+                    {
+                        scope.Report(function, attribute.NameToken, HlslCompilerSet.Dxc,
+                            $"{kind.Text.Trim('"')} シェーダーに [RootSignature] は付けられません。GlobalRootSignature か LocalRootSignature のサブオブジェクトを宣言してください");
+                    }
+
                     CheckArguments(attribute, function, function, scope);
                 }
 

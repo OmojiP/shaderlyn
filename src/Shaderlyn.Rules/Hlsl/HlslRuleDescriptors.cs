@@ -211,12 +211,13 @@ internal static class HlslRuleDescriptors
     /// <summary>二項演算子の両辺が、揃えられない形のベクトルと行列である。</summary>
     public static DiagnosticDescriptor OperandShapeMismatch { get; } = new(
         id: "HL0364",
-        title: "演算子の両辺の形を揃えられません",
+        title: "演算子に使用した値の形を揃えられません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "二項演算子は、両辺の形を、成分の少ないほうに揃えてから計算します。"
-            + "行列と成分の数が違うベクトルや、どちらの行と列も相手以下にならない行列どうし (float1x2 と float2x1 など) は揃えられません。",
+            + "行列と成分の数が違うベクトルや、どちらの行と列も相手以下にならない行列どうし (float1x2 と float2x1 など) は揃えられません。"
+            + "条件演算子 (?:) は、条件と 2 つの値の成分の数を揃えて使用します。",
         helpLinkUri: DocumentationLinks.For("HL0364"));
 
     public static DiagnosticDescriptor NotWritableTarget { get; } = new(
@@ -355,7 +356,7 @@ internal static class HlslRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "dx::HitObject、線形代数の行列、成分が 5 つ以上のベクトルは、定数バッファやエントリポイントの入出力などに使用できません。これらをフィールドに持つ構造体も同じです。",
+        description: "dx::HitObject、線形代数の行列、成分が 5 つ以上のベクトルは、定数バッファやエントリポイントの入出力などに使用できません。これらをフィールドに持つ構造体も同じです。void の変数と仮引数、リソースの sizeof、構造体の中の typedef も使用できません。",
         helpLinkUri: DocumentationLinks.For("HL0379"));
 
     public static DiagnosticDescriptor ConstantBufferTooLarge { get; } = new(
@@ -1017,13 +1018,23 @@ internal static class HlslRuleDescriptors
         description: "auto (HLSL 202x) は、初期値を持つ変数と、関数の戻り値の型にだけ使用できます。文字列、サブオブジェクト、初期化リストなどからは型を推論できません。",
         helpLinkUri: DocumentationLinks.For("HL0405"));
 
-    /// <summary>HL0406: Barrier の、正しくない引数の組み合わせと、ステージで指定できない引数。</summary>
+    /// <summary>HL0406: Barrier と RayQuery の、正しくないフラグの組み合わせと、ステージで指定できないフラグ。</summary>
     public static DiagnosticDescriptor InvalidBarrier { get; } = new(
         id: "HL0406",
-        title: "Barrier の引数が正しくありません",
+        title: "Barrier か RayQuery のフラグが正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "Barrier (シェーダーモデル 6.8) に指定できるメモリの種類と同期の範囲の組み合わせは、決まっています。スレッドグループを持たないステージでは、グループの同期とグループの範囲を指定できません。",
+        description: "Barrier (シェーダーモデル 6.8) に指定できるメモリの種類と同期の範囲の組み合わせは、決まっています。スレッドグループを持たないステージでは、グループの同期とグループの範囲を指定できません。RayQuery に RAY_FLAG_FORCE_OMM_2_STATE を指定するには、RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS が必要です。",
         helpLinkUri: DocumentationLinks.For("HL0406"));
+
+    /// <summary>HL0407: 同じバッファのカウンターの、増加と減少の両方の使用。</summary>
+    public static DiagnosticDescriptor MixedCounterDirection { get; } = new(
+        id: "HL0407",
+        title: "カウンターの増加と減少を、同じシェーダーで使用しています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "1 つのシェーダーでは、同じ RWStructuredBuffer の IncrementCounter と DecrementCounter のうち、片方だけを使用できます。",
+        helpLinkUri: DocumentationLinks.For("HL0407"));
 }

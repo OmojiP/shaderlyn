@@ -199,7 +199,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             }
 
             string name = element.Variable.Text;
-            HlslUnusedValue unused = new(Constants);
+            HlslUnusedValue unused = new(Constants, program);
             ExpressionSyntax[] uses = [.. body.DescendantNodesAndSelf().OfType<ExpressionSyntax>().Where(e => e is IdentifierExpressionSyntax identifier ? identifier.Name == name : e is MemberAccessExpressionSyntax member && member.Name == name)];
 
             return !uses.Any(u => u.Parent is AssignmentExpressionSyntax assignment && ReferenceEquals(assignment.Left, u))

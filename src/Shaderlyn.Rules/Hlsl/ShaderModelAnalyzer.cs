@@ -350,10 +350,16 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        private bool IsNumeric(string type) => compilation.TypeSystem.TryDescribeNumeric(type, out _);
+
         private Feature? FeatureOf(ShaderSyntaxNode node, string stage)
         {
             switch (node)
             {
+                case TypeSyntax { NameToken.Text: "RayQuery", TemplateArguments.IsDefaultOrEmpty: false } query
+                    when RayQueryFlagAnalyzer.QueryFlagsOf(query.TemplateArguments, query, _constants, IsNumeric) is > 0:
+                    return new Feature("RayQuery の 2 つ目の型引数", 69, Exemption.None);
+
                 case TypeSyntax type when Types.TryGetValue(type.QualifiedName, out int model) && !program.Structs.Any(s => s.Name == type.Name):
                     return new Feature(type.QualifiedName, model, Exemption.None);
 

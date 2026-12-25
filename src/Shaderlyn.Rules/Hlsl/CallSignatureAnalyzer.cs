@@ -790,7 +790,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         if (compilation.MayLackOverloadsOf(access.Name, invocation)
             || !binder.Program.EnabledSymbols.IsDefaultOrEmpty
             || !condition.GetCondition(invocation).IsAlways
-            || binder.GetEvaluatorFor(invocation).Evaluate(access.Target) is not { } receiver
+            || binder.GetEvaluatorFor(invocation).EvaluateReceiver(access.Target) is not { } receiver
             || !binder.TryGetStructFunctions(receiver, access.Name, out ImmutableArray<FunctionDeclarationSyntax> overloads)
             || overloads.Any(o => o.Parent is TemplateDeclarationSyntax || !condition.GetCondition(o).IsAlways))
         {
@@ -1164,6 +1164,14 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return false;
         }
 
+        // 定数の 0 は、型の変換ごと取り除かれる。
+        if (parameter.Parent is FunctionDeclarationSyntax { Body: { } callee }
+            && callee.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>().Where(a => a.Left is IdentifierExpressionSyntax written && written.Name == parameter.Name).ToArray() is { Length: > 0 } writes
+            && (writes.All(IsZero) || (IsZero(writes[^1]) && writes[^1].Parent is ExpressionStatementSyntax { Parent: BlockStatementSyntax outer } && ReferenceEquals(outer, callee))))
+        {
+            return false;
+        }
+
         bool isLocal = function.ParameterList.Any(p => p.Name == variable.Name)
                        || body.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Any(v => v.Name == variable.Name);
 
@@ -1173,6 +1181,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             => reference.Name == variable.Name && reference != variable
                && reference.Parent is not (InvocationExpressionSyntax or AssignmentExpressionSyntax or ParenthesizedExpressionSyntax)
                && !reference.Ancestors().OfType<AssignmentExpressionSyntax>().Any(a => a.Left.DescendantNodesAndSelf().Contains(reference));
+
+        static bool IsZero(AssignmentExpressionSyntax write) => write is { OperatorToken.Text: "=", Right: LiteralExpressionSyntax { Token.Text: "0" or "0.0" or "0u" or "0.0f" } };
 
         static char? Category(string name) => name switch
         {

@@ -48,6 +48,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             HashSet<string> userFunctions = [.. functions.Select(f => f.Name)];
             ExpressionTypeBinder? binder = null;
             HlslConstantEvaluator? constants = null;
+            HlslUnusedValue? unused = null;
             bool isLibrary = program.Unit.Target is { Stage: HlslShaderStage.Library };
 
             foreach ((FunctionDeclarationSyntax entry, string stage) in Entries(program, functions).Concat(compilation.IsSlang ? [] : StageIntrinsicAnalyzer.Nodes(functions)).Concat(StageIntrinsicAnalyzer.Exported(program, functions)))
@@ -118,15 +119,16 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                         bool IsRemoved(ShaderSyntaxNode used, Feature kind, BlockStatementSyntax body)
                         {
                             constants ??= new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program));
+                            unused ??= new HlslUnusedValue(constants, program);
 
                             return MayBeRemoved(used, body, constants)
                                 || (kind is Feature.Derivative or Feature.ImplicitLod
                                     && used is InvocationExpressionSyntax call
                                     && !HasStatus(call)
-                                    && new HlslUnusedValue(constants).IsUnused(call, body))
+                                    && unused.IsUnused(call, body))
                                 || (kind == Feature.RasterizerOrdered
                                     && used is ElementAccessExpressionSyntax or InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Load" } }
-                                    && new HlslUnusedValue(constants).IsUnused((ExpressionSyntax)used, body));
+                                    && unused.IsUnused((ExpressionSyntax)used, body));
                         }
                     }
                 }

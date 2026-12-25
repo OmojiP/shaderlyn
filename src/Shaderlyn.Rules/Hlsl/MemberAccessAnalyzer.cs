@@ -185,7 +185,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         // 対象の型が分からないなら報告しない。
         // 分からないものを根拠に「メンバーが無い」と言ってはならない。
         // 構成によって型が変わる名前なら、構成ごとに型を求めて検査する。
-        if (binder.GetEvaluatorFor(access).Evaluate(access.Target) is not { } typeName)
+        if (binder.GetEvaluatorFor(access).EvaluateReceiver(access.Target) is not { } typeName)
         {
             if (program.AnalyzedCondition.IsAlways)
             {
@@ -204,6 +204,18 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             }
 
             AnalyzeStructMember(context, structs, typeName, structure, access, program, reported, reports);
+            return;
+        }
+
+        // レイトレーシングの組み込みの構造体。
+        if (binder.TypeSystem is HlslTypeSystem && !binder.IsStructType(typeName) && HlslBuiltInStructs.FieldsOf(typeName) is { } builtIn)
+        {
+            if (!builtIn.ContainsKey(access.Name) && access.GetLocation() is { } builtInLocation && reported.Add(builtInLocation))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    HlslRuleDescriptors.MemberNotFound, builtInLocation, $"構造体 '{typeName}'", $"メンバー '{access.Name}' ", DescribeCandidates(builtIn.Keys.ToHashSet(StringComparer.Ordinal), "メンバー")));
+            }
+
             return;
         }
 
@@ -347,7 +359,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         }
 
         if (access.DotToken.Kind != ShaderSyntaxKind.DotToken
-            || binder.GetEvaluatorFor(access).Evaluate(access.Target) is not { } typeName
+            || binder.GetEvaluatorFor(access).EvaluateReceiver(access.Target) is not { } typeName
             || !structs.TryGetValue(typeName, out StructInfo structure)
             || openTypes?.Contains(typeName) == true
             || FindMember(structs, structure, access.Name, depth: 0, includeMethods: true) != MemberLookup.Missing

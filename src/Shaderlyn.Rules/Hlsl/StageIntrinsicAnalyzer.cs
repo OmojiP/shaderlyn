@@ -88,7 +88,7 @@ internal sealed class StageIntrinsicAnalyzer : SemanticRuleAnalyzer
     {
         private readonly HlslNodeAnalyzer.Scope _stages = new(HlslRuleDescriptors.StageRestrictedFeature, compilation, program, compilers, reported);
         private readonly HlslNodeAnalyzer.Scope _barriers = new(HlslRuleDescriptors.InvalidBarrier, compilation, program, compilers, reported);
-        private readonly HlslUnusedValue _unused = new(new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)));
+        private readonly HlslUnusedValue _unused = new(new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)), program);
         private readonly HashSet<ShaderSyntaxNode> _found = new(ReferenceEqualityComparer.Instance);
 
         public void Run()

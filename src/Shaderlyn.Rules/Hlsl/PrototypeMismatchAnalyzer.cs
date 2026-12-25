@@ -2,12 +2,14 @@ using System.Globalization;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>同じ関数の 2 つの宣言で、戻り値の型・<c>static</c>・仮引数の既定値が一致しないことを報告する (HL0392)。</summary>
+/// <summary>同じ関数の 2 つの宣言で、戻り値の型・<c>static</c>・仮引数の既定値が一致しないことと、エントリポイントの多重定義 (DXC) を報告する (HL0392)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 の結果に基づく。FXC は、定義より後の宣言を検査しない。本体が 2 つ存在する場合は、CF0314 が報告する。</remarks>
 internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
 {
@@ -29,6 +31,19 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
 
         foreach (FunctionDeclarationSyntax earlier in scope.Program.Tree.Root.Declarations.TakeWhile(d => d != later).OfType<FunctionDeclarationSyntax>())
         {
+            if (earlier.Name == later.Name && earlier.QualifierTokens.IsEmpty && later.QualifierTokens.IsEmpty
+                && RedeclarationAnalyzer.DescribeShape(earlier, compilers, aliases) != shape
+                && FindEntryOverload(earlier, later, scope.Program) is { } overload)
+            {
+                SymbolCondition exists = PresenceOf(earlier, conditions).And(PresenceOf(later, conditions));
+
+                if (!exists.IsUnknown && conditions.IsPossible(exists))
+                {
+                    scope.Report(later, later.NameToken, HlslCompilerSet.Dxc, $"{overload} ({DescribeLine(earlier, later)}に別の宣言があります)", PresenceOf(earlier, conditions));
+                    return;
+                }
+            }
+
             if (earlier.Name != later.Name || !earlier.QualifierTokens.IsEmpty || (earlier.IsDefinition && later.IsDefinition)
                 || RedeclarationAnalyzer.DescribeShape(earlier, compilers, aliases) != shape)
             {
@@ -76,6 +91,20 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
         }
 
         static bool IsStatic(FunctionDeclarationSyntax function) => function.ModifierTokens.Any(m => m.Text == "static");
+    }
+
+    /// <summary>仮引数の異なる同じ名前の関数が、エントリポイントの多重定義になる場合に、その説明を返す。</summary>
+    /// <remarks>DXC は、ライブラリでは [shader] を付けた定義どうしだけを誤りにする。</remarks>
+    private static string? FindEntryOverload(FunctionDeclarationSyntax earlier, FunctionDeclarationSyntax later, AnalyzedProgram program)
+    {
+        if (program.Unit.Target is null or { Stage: HlslShaderStage.Library })
+        {
+            return IsShader(earlier) && IsShader(later) ? $"[shader] を付けた関数 '{later.Name}' が 2 つ以上存在します" : null;
+        }
+
+        return program.EntryPoints.Any(e => e.Name == later.Name) ? $"エントリポイント '{later.Name}' は、多重定義できません" : null;
+
+        static bool IsShader(FunctionDeclarationSyntax function) => function.IsDefinition && function.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>宣言の型がこの組み合わせになる条件。マクロで書いた型は、関数の一部だけが構成ごとに複製される。</summary>

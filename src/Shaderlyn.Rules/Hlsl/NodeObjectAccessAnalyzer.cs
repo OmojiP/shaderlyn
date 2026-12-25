@@ -61,7 +61,7 @@ internal sealed class NodeObjectAccessAnalyzer : HlslNodeAnalyzer
 
     /// <summary>式の値の、レコードか出力の型を求める。</summary>
     /// <returns>型と、その名前と、レコードの型の名前。該当しない場合は <see langword="null"/>。</returns>
-    private static (HlslNodeObjects.NodeObject Object, string Name, string? Record)? Find(ExpressionSyntax expression, Scope scope)
+    internal static (HlslNodeObjects.NodeObject Object, string Name, string? Record)? Find(ExpressionSyntax expression, Scope scope)
     {
         switch (expression)
         {

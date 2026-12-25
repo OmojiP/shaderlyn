@@ -59,7 +59,7 @@ public sealed class RuleFixtureTests
         // ワークグラフはシェーダーモデル 6.8 の機能。FunctionAttributeTests で、汎用の HLSL として確かめている。
         ["HL0404"] = "ワークグラフのノードの規則なので、Unity の .shader では起こせない",
         ["HL0405"] = "HLSL 202x だけの規則なので、Unity の .shader では起こせない",
-        ["HL0406"] = "シェーダーモデル 6.8 の Barrier の規則なので、Unity の .shader では起こせない",
+        ["HL0406"] = "シェーダーモデル 6.8 の Barrier と 6.9 の RayQuery の規則なので、Unity の .shader では起こせない",
 
         // Unity にはメッシュシェーダーを指定する #pragma が存在しない。SystemValueSemanticTests で、Slang と汎用の HLSL として確かめている。
         ["CF0303"] = "メッシュシェーダーの規則なので、Unity の .shader では起こせない",

@@ -115,7 +115,7 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                     $"{NameOf(declaration.Place)}に ': {semantic.Token.Text}' を付けることはできません。{semantic.Compilers.Suffix(compilers)}"));
             }
 
-            foreach ((ShaderSyntaxToken token, string message) in Check(compilation, declaration.Place, declaration.Modifiers, declaration.TypeName, compilers).Concat(CheckUnsigned(node, declaration.Modifiers, compilers)).Concat(CheckTrailing(node, compilers))
+            foreach ((ShaderSyntaxToken token, string message) in Check(compilation, declaration.Place, declaration.Modifiers, declaration.TypeName, compilers).Concat(CheckUnsigned(node, declaration.Modifiers, compilers)).Concat(CheckTrailing(node, compilers)).Concat(CheckGroupShared(node, compilers))
                 .Concat(node is TypedefDeclarationSyntax && declaration.TypeName is { } alias && program.Tree.Root.TypeAliases.ContainsKey(alias) ? CheckAlias(program, alias, declaration.Modifiers, compilers) : [])
                 .Concat(node is TypedefDeclarationSyntax typedef && declaration.TypeName is { } aliased
                     ? CheckElementModifiers(program, declaration.Modifiers, aliased, [.. typedef.Tokens.Skip(declaration.Modifiers.Length + 1).SkipWhile(t => t.Kind == ShaderSyntaxKind.LessThanToken)], compilers)
@@ -129,6 +129,15 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
+
+    /// <summary><c>export</c> か <c>[noinline]</c> を付けた関数の、<c>groupshared</c> の仮引数を探す。</summary>
+    private static IEnumerable<(ShaderSyntaxToken Token, string Message)> CheckGroupShared(ShaderSyntaxNode node, HlslCompilerSet compilers)
+        => compilers.HasFlag(HlslCompilerSet.Dxc)
+           && node is ParameterSyntax { Parent: FunctionDeclarationSyntax function } parameter
+           && parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).FirstOrDefault(m => m.Text == "groupshared") is { } modifier
+           && (function.ModifierTokens.Any(m => m.Text == "export") || function.Attributes.Any(a => a.Name == "noinline"))
+               ? [(modifier, $"export か [noinline] を付けた関数の仮引数に、'groupshared' は使用できません。{HlslCompilerSet.Dxc.Suffix(compilers)}")]
+               : [];
 
     /// <summary>局所変数か typedef に付けたセマンティクスを探す。DXC は、局所変数の <c>register</c> を無視する。</summary>
     private static (ShaderSyntaxToken Token, HlslCompilerSet Compilers)? FindSemantic(ShaderSyntaxNode node, Place place)

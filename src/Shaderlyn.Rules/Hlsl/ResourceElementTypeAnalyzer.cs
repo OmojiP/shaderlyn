@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>テクスチャとバッファの、使用できない要素の型 (<c>Buffer&lt;MyStruct&gt;</c>・<c>Texture2D&lt;double3&gt;</c> など) を報告する (HL0367)。</summary>
+/// <summary>テクスチャ・バッファ・<c>ConstantBuffer</c> の、使用できない要素の型 (<c>Buffer&lt;MyStruct&gt;</c>・<c>ConstantBuffer&lt;float4&gt;</c> など) を報告する (HL0367)。</summary>
 /// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。要素の型を特定できない場合は報告しない。</remarks>
 internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
 {
@@ -77,7 +77,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             if (node is not TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true } type
                 || program.Tree.Language is not HlslLanguageOptions language
                 || !compilation.IsReportable(node)
-                || (Describe(compilation, compilation.GetExpressionTypeBinder(program), type) ?? DescribeContained(compilation, program, conditions, type)) is not { } problem)
+                || (Describe(compilation, compilation.GetExpressionTypeBinder(program), type) ?? DescribeAlias(compilation, program, conditions, type) ?? DescribeContained(compilation, program, conditions, type)) is not { } problem)
             {
                 continue;
             }
@@ -127,6 +127,11 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             return (dxcOnly || RequiresArguments.Contains(resource)) && type.AliasOf is null && !binder.IsStructType(resource)
                 ? ($"{resource} の型引数を省略できません。{resource}<…> の形で型を指定してください。", dxcOnly ? HlslCompilerSet.Dxc : HlslCompilerSet.Both)
                 : null;
+        }
+
+        if (resource is "ConstantBuffer" or "TextureBuffer")
+        {
+            return DescribeBlock(compilation, type);
         }
 
         if (!typed && !StructuredResources.Contains(resource))
@@ -179,6 +184,109 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
+    /// <summary><c>ConstantBuffer</c> と <c>TextureBuffer</c> の要素が構造体でない場合、その内容を返す。</summary>
+    private static (string Message, HlslCompilerSet Rejecting)? DescribeBlock(ShaderCompilation compilation, TypeSyntax type)
+    {
+        string resource = type.NameToken.Text;
+        string element = type.TemplateArguments[0].Text;
+        string advice = "要素に使用できるのは構造体だけです。値をフィールドに持つ構造体を宣言して使用してください。";
+
+        if (type.TemplateArguments.Any(t => t.Kind == ShaderSyntaxKind.OpenBracketToken))
+        {
+            return ($"{resource} の要素に配列は使用できません。{resource}<{element}> の配列を宣言してください。", HlslCompilerSet.Both);
+        }
+
+        return element is "vector" or "matrix" || compilation.TypeSystem.TryDescribeNumeric(element, out _)
+                ? ($"{resource} の要素に {element} は使用できません。{advice}", HlslCompilerSet.Both)
+            : IsContainedObject(element)
+                ? ($"{resource} の要素に {element} は使用できません。{advice}", HlslCompilerSet.Fxc)
+                : null;
+    }
+
+    /// <summary>要素の型が、使用できない型の <c>typedef</c> の別名か、列挙型の場合に、その内容を返す。</summary>
+    private static (string Message, HlslCompilerSet Rejecting)? DescribeAlias(ShaderCompilation compilation, AnalyzedProgram program, ConditionMap conditions, TypeSyntax type)
+    {
+        string resource = type.NameToken.Text;
+        bool isBlock = resource is "ConstantBuffer" or "TextureBuffer";
+
+        if (type.TemplateArguments is not [{ Kind: ShaderSyntaxKind.IdentifierToken } element] || (!isBlock && !TypedResources.Contains(resource)))
+        {
+            return null;
+        }
+
+        if (isBlock && program.Tree.Root.Declarations.OfType<EnumDeclarationSyntax>().Any(e => e.NameToken?.Text == element.Text))
+        {
+            return ($"{resource} の要素に列挙型 ({element.Text}) は使用できません。要素に使用できるのは構造体だけです。", HlslCompilerSet.Dxc);
+        }
+
+        string name = element.Text;
+
+        for (int depth = 0; depth < 8; depth++)
+        {
+            if (program.Tree.Root.Declarations.OfType<TypedefDeclarationSyntax>().Where(t => IsAlias(t, name)).ToArray() is not [{ } typedef]
+                || !conditions.GetCondition(typedef).IsAlways)
+            {
+                break;
+            }
+
+            if (typedef.Tokens[^1].Kind == ShaderSyntaxKind.CloseBracketToken)
+            {
+                return ($"{resource} の要素に配列 ({element.Text}) は使用できません。{(isBlock ? "要素に使用できるのは構造体だけです。" : "要素に使用できるのはスカラーとベクトルだけです。")}", HlslCompilerSet.Both);
+            }
+
+            // const を付けた別名は、DXC が受け付ける。
+            if (typedef.Tokens is not [{ Kind: ShaderSyntaxKind.IdentifierToken } aliased, _])
+            {
+                return null;
+            }
+
+            name = aliased.Text;
+        }
+
+        // typedef struct S { … } T; の別名。
+        if (program.Tree.Root.TypeAliases.TryGetValue(name, out string? body)
+            && program.Structs.Where(s => s.Name == body).ToArray() is [{ } defined] && IsTypedef(defined) && conditions.GetCondition(defined).IsAlways)
+        {
+            name = body;
+        }
+
+        // typedef struct { … } T; と class は、宣言した名前のまま構造体として扱われる。
+        if (isBlock && name == element.Text
+            && program.Structs.Where(s => s.Name == name).ToArray() is [{ } structure]
+            && conditions.GetCondition(structure).IsAlways
+            && (IsTypedef(structure) || structure.Keyword.Text == "class"))
+        {
+            return ($"FXC は、{resource} の要素に{(IsTypedef(structure) ? "、typedef で名前を付けた構造体" : " class")} ({name}) を使用できません。struct {name} {{ … }}; の形で宣言してください。", HlslCompilerSet.Fxc);
+        }
+
+        if (name == element.Text || program.Structs.All(s => s.Name != name))
+        {
+            return isBlock && name != element.Text && compilation.TypeSystem.TryDescribeNumeric(name, out _)
+                ? ($"{resource} の要素に {element.Text} ({name}) は使用できません。要素に使用できるのは構造体だけです。", HlslCompilerSet.Both)
+                : null;
+        }
+
+        return isBlock
+            ? ($"FXC は、{resource} の要素に typedef の別名 ({element.Text}) を使用できません。構造体の名前 ({name}) を指定してください。", HlslCompilerSet.Fxc)
+            : ($"{resource} の要素に構造体 ({element.Text}) は使用できません。要素に使用できるのはスカラーとベクトルだけです。構造体には StructuredBuffer を使用してください。", HlslCompilerSet.Dxc);
+
+        static bool IsTypedef(StructDeclarationSyntax structure) => structure.Modifiers.Any(m => m.Text == "typedef");
+
+        static bool IsAlias(TypedefDeclarationSyntax typedef, string name)
+        {
+            int end = typedef.Tokens.Length;
+
+            while (end > 1 && typedef.Tokens[end - 1].Kind == ShaderSyntaxKind.CloseBracketToken)
+            {
+                while (end > 1 && typedef.Tokens[--end].Kind != ShaderSyntaxKind.OpenBracketToken)
+                {
+                }
+            }
+
+            return end > 1 && typedef.Tokens[end - 1].Text == name;
+        }
+    }
+
     /// <summary>要素の構造体がリソースを含むために使用できない場合、その内容を返す。</summary>
     /// <remarks>構成によって存在するフィールドは、型を使用する位置と条件が同じ場合だけ対象にする。</remarks>
     private static (string Message, HlslCompilerSet Rejecting)? DescribeContained(ShaderCompilation compilation, AnalyzedProgram program, ConditionMap conditions, TypeSyntax type)
@@ -199,9 +307,20 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             return ($"{resource} のレコードに{(next.Kind == ShaderSyntaxKind.OpenBracketToken ? "配列" : $" {outer.Text} ")}は使用できません。値をフィールドに持つ構造体を宣言して使用してください。", HlslCompilerSet.Dxc);
         }
 
+        if (NodeRecords.Contains(resource) && IsNotRecord(compilation, program, conditions, type.TemplateArguments) is { } value)
+        {
+            return ($"{resource} のレコードに {value} は使用できません。値をフィールドに持つ構造体を宣言して使用してください。", HlslCompilerSet.Dxc);
+        }
+
         if (type.TemplateArguments is not [{ } element])
         {
             return null;
+        }
+
+        if ((StructuredResources.Contains(resource) || TypedResources.Contains(resource) || resource is "ConstantBuffer" or "TextureBuffer")
+            && IsEmpty(program, conditions, type, element.Text, 0))
+        {
+            return ($"{resource} の要素に、フィールドの存在しない構造体 ({element.Text}) は使用できません。フィールドを 1 つ以上持つ構造体を使用してください。", HlslCompilerSet.Fxc);
         }
 
         if (StructuredResources.Contains(resource) || TypedResources.Contains(resource))
@@ -251,16 +370,29 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
             return "値をフィールドに持つ構造体を宣言して使用してください。";
         }
 
-        return IsEmpty(name, 0) ? "フィールドを 1 つ以上持つ構造体を使用してください。" : null;
-
-        bool IsEmpty(string type, int depth)
-            => depth <= 8
-                && program.Structs.Where(s => s.Name == type).ToArray() is [{ Parent: not TemplateDeclarationSyntax } structure]
-                && (conditions.GetCondition(structure).IsAlways || conditions.GetCondition(structure).Equals(conditions.GetCondition(use)))
-                && !structure.Members.OfType<StructDeclarationSyntax>().Any()
-                && structure.Fields.All(f => f.HasModifier("static") || (f.Type.TemplateArguments.IsEmpty && IsEmpty(f.Type.Name, depth + 1)))
-                && (structure.BaseTypeName is not { } parent || IsEmpty(parent, depth + 1));
+        return IsEmpty(program, conditions, use, name, 0) ? "フィールドを 1 つ以上持つ構造体を使用してください。" : null;
     }
+
+    /// <summary>値を持つフィールドが存在しない構造体か。</summary>
+    private static bool IsEmpty(AnalyzedProgram program, ConditionMap conditions, TypeSyntax use, string type, int depth)
+        => depth <= 8
+            && program.Structs.Where(s => s.Name == type).ToArray() is [{ Parent: not TemplateDeclarationSyntax } structure]
+            && (conditions.GetCondition(structure).IsAlways || conditions.GetCondition(structure).Equals(conditions.GetCondition(use)))
+            && !structure.Members.OfType<StructDeclarationSyntax>().Any()
+            && structure.Fields.All(f => f.HasModifier("static") || (f.Type.TemplateArguments.IsEmpty && IsEmpty(program, conditions, use, f.Type.Name, depth + 1)))
+            && (structure.BaseTypeName is not { } parent || IsEmpty(program, conditions, use, parent, depth + 1));
+
+    /// <summary>レコードに指定した型が <c>vector</c>・<c>matrix</c>・列挙型か、数値の型の別名の場合に、その名前を返す。</summary>
+    private static string? IsNotRecord(ShaderCompilation compilation, AnalyzedProgram program, ConditionMap conditions, ImmutableArray<ShaderSyntaxToken> arguments)
+        => arguments is [{ Text: "vector" or "matrix" } generic, { Kind: ShaderSyntaxKind.LessThanToken }, ..] ? generic.Text
+            : arguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } name]
+              && (program.Tree.Root.Declarations.OfType<EnumDeclarationSyntax>().Any(e => e.NameToken?.Text == name.Text)
+                  || (program.Tree.Root.Declarations.OfType<TypedefDeclarationSyntax>().Where(t => t.Tokens is [.., { } alias] && alias.Text == name.Text).ToArray()
+                          is [{ Tokens: [{ } aliased, _] } typedef]
+                      && conditions.GetCondition(typedef).IsAlways
+                      && compilation.TypeSystem.TryDescribeNumeric(aliased.Text, out _)))
+                ? name.Text
+                : null;
 
     /// <summary>型がリソースか、リソースのフィールドを含む構造体かを調べる。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>

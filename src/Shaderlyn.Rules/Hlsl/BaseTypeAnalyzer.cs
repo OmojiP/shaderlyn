@@ -7,6 +7,11 @@ namespace Shaderlyn.Rules;
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、継承元の型を変えてコンパイルした結果に基づく。</remarks>
 internal sealed class BaseTypeAnalyzer : HlslNodeAnalyzer
 {
+    /// <summary>継承できない、レイトレーシングの組み込みの型か。</summary>
+    private static bool IsFinal(string name) => name is "RayDesc" or "BuiltInTriangleIntersectionAttributes" or "BuiltInTrianglePositions" or "RaytracingAccelerationStructure" or "RayQuery"
+        or "GlobalRootSignature" or "LocalRootSignature" or "StateObjectConfig" or "SubobjectToExportsAssociation" or "RaytracingShaderConfig" or "RaytracingPipelineConfig" or "RaytracingPipelineConfig1"
+        or "TriangleHitGroup" or "ProceduralPrimitiveHitGroup";
+
     /// <inheritdoc/>
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.InvalidBaseType;
 
@@ -47,7 +52,7 @@ internal sealed class BaseTypeAnalyzer : HlslNodeAnalyzer
             {
                 scope.Report(structure, parent.NameToken, HlslCompilerSet.Both, $"構造体 '{structure.Name}' は、自分自身を継承できません");
             }
-            else if (scope.IsNumeric(parent.Name) || ResourceElementTypeAnalyzer.IsResource(parent.Name) || parent.Name is "void" or "string" or "sampler" || scope.Binder.TryGetEnum(parent.Name, out _))
+            else if (scope.IsNumeric(parent.Name) || ResourceElementTypeAnalyzer.IsResource(parent.Name) || parent.Name is "void" or "string" or "sampler" || (IsFinal(name) && !scope.Binder.IsStructType(name)) || scope.Binder.TryGetEnum(parent.Name, out _))
             {
                 scope.Report(structure, parent.NameToken, HlslCompilerSet.Both, $"'{name}' は継承できません。継承できるのは、構造体・クラス・インターフェイスだけです");
             }

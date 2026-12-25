@@ -32,6 +32,13 @@ internal sealed class InitializerFormAnalyzer : HlslNodeAnalyzer
                 scope.Report(call, target.Identifier, HlslCompilerSet.Both, $"'{element}[…](…)' のような、配列のコンストラクターは使用できません。{{ … }} で変数を初期化してください");
                 break;
 
+            case VariableDeclaratorSyntax { Initializer: InitializerListExpressionSyntax { Elements.IsEmpty: false } list, Parent: VariableDeclarationSyntax { Type: { ArrayRanks.IsEmpty: true, Name: { } element } } } variable
+                when variable.ArrayRankTokens is [{ Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }]
+                     && scope.Types.CountComponents(new HlslValueType(element, [])) is > 1 and { } size
+                     && CountOf(list, scope) is { } written && written % size != 0:
+                scope.Report(variable, variable.NameToken, HlslCompilerSet.Both, $"配列 '{variable.Name}' の初期化子の成分の数 ({written}) が、要素の型 {element} の成分の数 ({size}) の倍数ではないため、配列の大きさが決まりません");
+                break;
+
             case VariableDeclaratorSyntax { BraceInitializerToken: { } brace, Initializer: { } } variable:
                 scope.Report(variable, brace, HlslCompilerSet.Both, "型を付けた { … } は使用できません。型を省略してください");
                 break;
@@ -49,6 +56,24 @@ internal sealed class InitializerFormAnalyzer : HlslNodeAnalyzer
                 CheckDirectInitialization(function, scope);
                 break;
         }
+    }
+
+    /// <summary>初期化子の成分の数。特定できない場合は <see langword="null"/>。</summary>
+    private static int? CountOf(InitializerListExpressionSyntax list, Scope scope)
+    {
+        int total = 0;
+
+        foreach (ExpressionSyntax element in list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>())
+        {
+            if ((element is InitializerListExpressionSyntax nested ? CountOf(nested, scope) : scope.Types.CountComponents(element)) is not { } count)
+            {
+                return null;
+            }
+
+            total += count;
+        }
+
+        return total;
     }
 
     private static void CheckConstructor(InvocationExpressionSyntax call, IdentifierExpressionSyntax target, string type, Scope scope)

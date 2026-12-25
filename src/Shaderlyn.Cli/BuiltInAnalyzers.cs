@@ -67,6 +67,8 @@ public static class BuiltInAnalyzers
         new MemberAccessAnalyzer(),
         new CallSignatureAnalyzer(),
         new RestrictedTypePlacementAnalyzer(),
+        new TypeUseAnalyzer(),
+        new NodeRecordConversionAnalyzer(),
         new StructOperatorAnalyzer(),
 
         // GLSL にしか無いルール。
@@ -199,6 +201,9 @@ public static class BuiltInAnalyzers
         new NodeObjectAccessAnalyzer(),
         new AutoTypeAnalyzer(),
         new StageIntrinsicAnalyzer(),
+        new RayQueryFlagAnalyzer(),
+        new CounterDirectionAnalyzer(),
+        new GroupSharedArgumentAnalyzer(),
         new IntrinsicArgumentTypeAnalyzer(),
         new PayloadAccessQualifierAnalyzer(),
         new CastShapeAnalyzer(),

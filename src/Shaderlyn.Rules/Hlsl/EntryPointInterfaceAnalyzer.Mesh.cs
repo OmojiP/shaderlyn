@@ -651,13 +651,17 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 }
             }
 
-            if (function.Body is { } body
-                && body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().FirstOrDefault(c => c.TargetName == patch.Name) is { Target: IdentifierExpressionSyntax called } call
-                && _conditions.GetCondition(call).Equals(_conditions.GetCondition(function))
-                && declared.Count(f => f.IsDefinition && f.Name == patch.Name) == 1)
+            CheckReachable(function, patch, HlslCompilerSet.Dxc, $"パッチ定数関数 '{patch.Name}' を、ハルシェーダー '{function.Name}' から呼び出せません。");
+            CheckReachable(patch, function, HlslCompilerSet.Both, $"ハルシェーダー '{function.Name}' を、パッチ定数関数 '{patch.Name}' から呼び出せません。");
+
+            void CheckReachable(FunctionDeclarationSyntax from, FunctionDeclarationSyntax to, HlslCompilerSet rejecting, string message)
             {
-                Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, SymbolCondition.Always, called.Identifier, HlslCompilerSet.Dxc,
-                    $"パッチ定数関数 '{patch.Name}' を、ハルシェーダー '{function.Name}' から呼び出せません。");
+                if (declared.Count(f => f.IsDefinition && f.Name == to.Name) == 1
+                    && compilation.EnumerateCallees(from, program, int.MaxValue).FirstOrDefault(c => ReferenceEquals(c.Function, to)) is { Call.Target: IdentifierExpressionSyntax called } found
+                    && _conditions.IsPossible(found.When.And(_compiled)))
+                {
+                    Report(HlslRuleDescriptors.InvalidEntryPointSignature, from, found.When, called.Identifier, rejecting, message);
+                }
             }
 
             ImmutableArray<ConstantChoice>? CountOf(ParameterSyntax parameter)

@@ -86,6 +86,12 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
 
         foreach (ImmutableArray<ShaderSyntaxToken> argument in arguments.Skip(1))
         {
+            if (FindVariable(argument) is { } variable)
+            {
+                Report(variable.Token, SymbolCondition.Always, variable.Rejecting, $"{name} の{(name == "vector" ? "要素の数" : "行と列の数")}に、コンパイル時に決まらない値 '{variable.Token.Text}' は指定できません。リテラルか static const の整数を使用してください。");
+                continue;
+            }
+
             if (argument is [{ Text: "-" } sign, { Kind: ShaderSyntaxKind.NumericLiteralToken } negated])
             {
                 foreach (ConstantChoice choice in binder.GetLiteralValues(negated, node).Where(c => c.Value > 0))
@@ -110,6 +116,49 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+
+        // 型引数の中の、定数式に使用できない変数を探す。
+        (ShaderSyntaxToken Token, HlslCompilerSet Rejecting)? FindVariable(ImmutableArray<ShaderSyntaxToken> argument)
+        {
+            if (!argument.Any(t => t.Kind == ShaderSyntaxKind.IdentifierToken)
+                || argument.Any(t => t.Kind == ShaderSyntaxKind.ColonColonToken)
+                || node.Ancestors().OfType<TemplateDeclarationSyntax>().Any()
+                || HlslTokenExpression.Create(argument, node, t => compilation.TypeSystem.TryDescribeNumeric(t, out _)) is not { } expression)
+            {
+                return null;
+            }
+
+            foreach (IdentifierExpressionSyntax identifier in expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>())
+            {
+                if (binder.ResolveName(identifier) is not { Kind: var kind and (DeclaredNameKind.Local or DeclaredNameKind.Global), Candidates: [{ Declarator: { } declarator, Condition.IsAlways: true }] })
+                {
+                    continue;
+                }
+
+                if (!IsConstant(declarator, kind, 0))
+                {
+                    return (identifier.Identifier, HlslCompilerSet.Both);
+                }
+
+                // DXC は、const のベクトルの成分も定数式として扱わない。
+                if (identifier.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax)
+                {
+                    return (identifier.Identifier, HlslCompilerSet.Dxc);
+                }
+            }
+
+            return null;
+        }
+
+        // 値を特定できない書き方の初期化子は、定数として扱う。
+        bool IsConstant(ShaderSyntaxNode declarator, DeclaredNameKind kind, int depth)
+            => declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } declared
+               && declaration.HasModifier("const")
+               && (kind == DeclaredNameKind.Local || declaration.HasModifier("static"))
+               && (depth > 8 || declared.Initializer is not { } initializer
+                   || initializer is not IdentifierExpressionSyntax copied
+                   || binder.ResolveName(copied) is not { Kind: var source and (DeclaredNameKind.Local or DeclaredNameKind.Global), Candidates: [{ Declarator: { } next, Condition.IsAlways: true }] }
+                   || IsConstant(next, source, depth + 1));
 
         // テンプレートの仮引数の値は、呼び出しごとに異なる。
         long? ValueOf(ShaderSyntaxToken constant)

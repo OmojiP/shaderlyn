@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>二項演算子の両辺が、揃えられない形のベクトルと行列である式を報告する (HL0364)。</summary>
+/// <summary>二項演算子の両辺か、条件演算子の条件と値が、揃えられない形のベクトルと行列である式を報告する (HL0364)。</summary>
 /// <remarks>
 /// 揃え方は <see cref="HlslConversion.CombineOperandShapes"/> の規則による。
 /// FXC は、列が 1 つの行列 (<c>float2x1</c> など) とそれより長いベクトルの組も、エントリポイントから到達する関数の中でだけ誤りにする。DXC は受け付ける。
@@ -39,6 +39,12 @@ internal sealed class OperandShapeAnalyzer : SemanticRuleAnalyzer
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
+            if (node is ConditionalExpressionSyntax conditional && program.Tree.Language is HlslLanguageOptions options && compilation.IsReportable(conditional))
+            {
+                CheckConditional(conditional, options, compilation, program, reported);
+                continue;
+            }
+
             if (node is not BinaryExpressionSyntax binary
                 || !Operators.Contains(binary.OperatorToken.Text)
                 || program.Tree.Language is not HlslLanguageOptions language
@@ -103,6 +109,51 @@ internal sealed class OperandShapeAnalyzer : SemanticRuleAnalyzer
         {
             context.ReportDiagnostic(diagnostic);
         }
+    }
+
+    /// <summary>条件演算子の、条件と結果の形を検査する。</summary>
+    /// <remarks>ベクトルの条件を使用できない HLSL 2021 以降の DXC では HL0349 が報告するため、FXC と HLSL 2018 以前の DXC だけを対象にする。</remarks>
+    private static void CheckConditional(ConditionalExpressionSyntax conditional, HlslLanguageOptions language, ShaderCompilation compilation, AnalyzedProgram program, ReportedLocations reported)
+    {
+        ExpressionTypeEvaluator evaluator = compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(conditional);
+
+        if (ShapeOf(conditional.WhenTrue) is not { } first || ShapeOf(conditional.WhenFalse) is not { } second)
+        {
+            return;
+        }
+
+        HlslCompilerSet rejecting = HlslCompilerSet.None;
+        string message = string.Empty;
+
+        if (HlslConversion.CombineOperandShapes(first, second) is not { } result)
+        {
+            rejecting = HlslCompilerSet.Both;
+            message = "条件演算子 (?:) の 2 つの値の形を揃えられません。成分を選んで形を揃えてください。";
+        }
+        else if (ShapeOf(conditional.Condition) is { } condition
+                 && !IsSingle(condition) && !IsSingle(result)
+                 && (condition.Rows != result.Rows || condition.Columns != result.Columns))
+        {
+            rejecting = HlslCompilerSet.Fxc | (language.Dialects.Any(d => d.Compiler == HlslCompiler.Dxc && d.LanguageVersion < HlslLanguageVersion.Hlsl2021) ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
+            message = $"条件演算子 (?:) の条件 ({Describe(condition)}) と値 ({Describe(result)}) の成分の数が一致しません。条件と値の成分の数を揃えてください。";
+        }
+
+        HlslCompilerSet compilers = HlslCompilerSets.Of(language);
+
+        if ((rejecting & compilers) == HlslCompilerSet.None || conditional.QuestionToken.GetLocation() is not { } location)
+        {
+            return;
+        }
+
+        message += rejecting.Suffix(compilers);
+        reported.AddConditional(program, conditional, SymbolCondition.Always, HlslRuleDescriptors.OperandShapeMismatch, location, message, when => [ConditionalReports.Describe(when) + message]);
+
+        ShaderNumericShape? ShapeOf(ExpressionSyntax expression)
+            => evaluator.Evaluate(expression) is { } type && compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) ? shape : null;
+
+        static bool IsSingle(ShaderNumericShape shape) => shape.Rows * shape.Columns == 1;
+
+        static string Describe(ShaderNumericShape shape) => shape.Kind == ShaderNumericKind.Matrix ? $"{shape.BaseName}{shape.Rows}x{shape.Columns}" : $"{shape.BaseName}{shape.Columns}";
     }
 
     /// <summary><paramref name="vector"/> が、列が 1 つで 2 行以上の行列 <paramref name="column"/> の行より多い成分を持つベクトルか。</summary>

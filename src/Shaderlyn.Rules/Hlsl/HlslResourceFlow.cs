@@ -4,6 +4,7 @@ using System.Globalization;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
@@ -50,6 +51,8 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     private readonly bool _requiresLiteralIndex = program.Tree.Language is HlslLanguageOptions dialects
         && HlslCompilerSets.Of(dialects).HasFlag(HlslCompilerSet.Fxc)
         && program.Unit.Target is null or { Major: < 5 } or { Major: 5, Minor: 0 };
+
+    private readonly bool _usesDxc = program.Tree.Language is HlslLanguageOptions options && HlslCompilerSets.Of(options).HasFlag(HlslCompilerSet.Dxc);
 
     private readonly Dictionary<FunctionDeclarationSyntax, HashSet<string>> _changed = new(ReferenceEqualityComparer.Instance);
     private ImmutableHashSet<ShaderSyntaxNode> _selectedBy = [];
@@ -865,12 +868,12 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                     Use(element, element.Target, IsWritten(element), state, frame);
                 }
                 else if (!state.Uncertain
-                    && IsLiteralIndexRequired(element)
+                    && LiteralIndexRequiredBy(element) is { } rejecting and not HlslCompilerSet.None
                     && RuntimeIndex(element.Index, frame) is { } dependencies
                     && !dependencies.Overlaps(state.Path)
                     && !HoldsSameResource(Resolve(element.Target, state, frame)))
                 {
-                    Add(element.Index, element, [], HlslCompilerSet.Fxc, FindingKind.RuntimeArrayIndex, frame);
+                    Add(element.Index, element, [], rejecting, FindingKind.RuntimeArrayIndex, frame);
                 }
 
                 break;
@@ -1564,7 +1567,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 {
                     VariableDeclarationSyntax declaration => IsResourceHolder(declaration.Type.Name),
                     ConditionalExpressionSyntax conditional => HoldsResource(conditional.WhenTrue),
-                    ElementAccessExpressionSyntax element => IsLiteralIndexRequired(element),
+                    ElementAccessExpressionSyntax element => LiteralIndexRequiredBy(element) != HlslCompilerSet.None,
                     IdentifierExpressionSyntax identifier => IsStaticResource(identifier),
                     AssignmentExpressionSyntax assignment => assignment.OperatorToken.Kind == ShaderSyntaxKind.EqualsToken && HoldsResource(assignment.Left),
                     InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax } sampled => OffsetOf(sampled) is { } offset && Unwrap(offset) is not LiteralExpressionSyntax { Token.Text: ['0' or '1' or '2' or '3' or '4' or '5' or '6' or '7'] },
@@ -1698,12 +1701,69 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         }
     }
 
-    /// <summary>コンパイル時に決まる添字が必要な、2 つ以上の要素を持つリソースの配列の要素か。</summary>
-    private bool IsLiteralIndexRequired(ElementAccessExpressionSyntax element)
-        => _requiresLiteralIndex
-            && element.Index is not LiteralExpressionSyntax
-            && TypeOf(element.Target) is { Dimensions: [not 1, ..] } array
-            && (ResourceElementTypeAnalyzer.IsResource(array.Name) || array.Name.StartsWith("sampler", StringComparison.Ordinal));
+    /// <summary>2 つ以上の要素を持つリソースの配列の添字に、コンパイル時に決まる値が必要なコンパイラ。</summary>
+    /// <remarks>
+    /// DXC は、cbuffer の中のリソースと、グローバル変数の構造体に含まれるリソースの配列だけを検査する。
+    /// リソースを含む構造体の配列は、FXC ではシェーダーモデル 5.1 でも、どのフィールドを使用する場合でも検査する。
+    /// </remarks>
+    private HlslCompilerSet LiteralIndexRequiredBy(ElementAccessExpressionSyntax element)
+    {
+        if (element.Index is LiteralExpressionSyntax || TypeOf(element.Target) is not { Dimensions: [not 1, ..] } array)
+        {
+            return HlslCompilerSet.None;
+        }
+
+        bool isResource = IsResourceName(array.Name);
+
+        if (!isResource && !IsResourceHolder(array.Name))
+        {
+            return HlslCompilerSet.None;
+        }
+
+        return (isResource && !_requiresLiteralIndex ? HlslCompilerSet.None : _usesFxc && (isResource || IsInConstantBuffer(element.Target)) ? HlslCompilerSet.Fxc : HlslCompilerSet.None)
+            | (_usesDxc && (isResource || SelectsResource(element)) && IsInConstantBuffer(element.Target) ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
+
+        static bool IsResourceName(string type) => ResourceElementTypeAnalyzer.IsResource(type) || type.StartsWith("sampler", StringComparison.Ordinal);
+
+        // DXC は、要素のリソースを使用する場合だけ検査する。
+        bool SelectsResource(ExpressionSyntax value)
+        {
+            while (value.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax && value.Parent.ChildNodes().FirstOrDefault() == value)
+            {
+                value = (ExpressionSyntax)value.Parent;
+
+                if (TypeOf(value) is { } type && IsResourceName(type.Name))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>cbuffer の変数か、static でないグローバル変数の構造体のフィールドか。</summary>
+    private bool IsInConstantBuffer(ExpressionSyntax target)
+    {
+        ExpressionSyntax root = target;
+        bool isField = false;
+
+        while (root is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } or ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax)
+        {
+            isField |= root is MemberAccessExpressionSyntax;
+            root = root switch
+            {
+                MemberAccessExpressionSyntax member => member.Target,
+                ElementAccessExpressionSyntax element => element.Target,
+                _ => ((ParenthesizedExpressionSyntax)root).Expression,
+            };
+        }
+
+        return root is IdentifierExpressionSyntax identifier
+            && _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } }] }
+            && !declaration.HasModifier("static")
+            && (declaration.Parent is ConstantBufferDeclarationSyntax || isField || _binder.IsStructType(declaration.Type.Name));
+    }
 
     /// <summary>どの要素も同じリソースを指すローカルの配列か。FXC は、添字によらずリソースが決まるため受け付ける。</summary>
     private static bool HoldsSameResource(Contents? array)

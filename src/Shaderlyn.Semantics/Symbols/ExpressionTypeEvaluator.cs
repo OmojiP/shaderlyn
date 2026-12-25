@@ -199,10 +199,15 @@ public sealed class ExpressionTypeEvaluator
             return EvaluateTemplateCall(candidates, invocation);
         }
 
-        // ほかの型引数を書いた呼び出し (buffer.Load<float4>(i)) の型は主張しない。
+        // ほかの型引数を書いた呼び出しの型は、ByteAddressBuffer の Load<float4>(i) だけを主張する。
         if (invocation.HasTypeArguments)
         {
-            return null;
+            return TypeSystem is HlslTypeSystem
+                && invocation is { Target: MemberAccessExpressionSyntax { Name: "Load", Target: IdentifierExpressionSyntax buffer }, TypeArgumentTokens: [{ Kind: ShaderSyntaxKind.IdentifierToken, Text: var loaded }] }
+                && _resolve(buffer) is { IsArray: false, TypeName: "ByteAddressBuffer" or "RWByteAddressBuffer" }
+                && TypeSystem.TryDescribeNumeric(loaded, out _)
+                    ? loaded
+                    : null;
         }
 
         int count = invocation.ArgumentExpressions.Count();
@@ -217,7 +222,7 @@ public sealed class ExpressionTypeEvaluator
             // 構造体のメソッド (s.Get()、HLSL 2021)。
             if (StructFunctions.Count > 0
                 && access.DotToken.Kind == ShaderSyntaxKind.DotToken
-                && AsStruct(Evaluate(access.Target)) is { } receiver)
+                && AsStruct(EvaluateReceiver(access.Target)) is { } receiver)
             {
                 return EvaluateStructCall(receiver, access.Name, count, access.Target);
             }
@@ -921,6 +926,26 @@ public sealed class ExpressionTypeEvaluator
         }
     }
 
+    /// <summary>メンバーを参照する値の型を求める。<c>ConstantBuffer&lt;S&gt;</c> の値は、中の構造体として扱う。</summary>
+    internal string? EvaluateReceiver(ExpressionSyntax target)
+    {
+        string? type = Evaluate(target);
+
+        if (TypeSystem is not HlslTypeSystem || type is not ("ConstantBuffer" or "TextureBuffer"))
+        {
+            return type;
+        }
+
+        ExpressionSyntax root = target;
+
+        while (root is ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax)
+        {
+            root = root is ElementAccessExpressionSyntax element ? element.Target : ((ParenthesizedExpressionSyntax)root).Expression;
+        }
+
+        return root is IdentifierExpressionSyntax identifier && Resolve(identifier) is { TemplateArgument: { } structure } && _structFields.ContainsKey(structure) ? structure : type;
+    }
+
     /// <summary>スウィズルの結果の型を求める。</summary>
     /// <param name="member">対象のメンバーアクセス。</param>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
@@ -941,7 +966,7 @@ public sealed class ExpressionTypeEvaluator
                 : null;
         }
 
-        string? targetType = Evaluate(member.Target);
+        string? targetType = EvaluateReceiver(member.Target);
 
         if (!TypeSystem.TryDescribeNumeric(targetType, out ShaderNumericShape shape))
         {
@@ -952,7 +977,9 @@ public sealed class ExpressionTypeEvaluator
                    && fields.TryGetValue(member.Name, out ResolvedTypeName field)
                    && !field.IsArray
                 ? Specialize(targetType, field.TypeName, member.Target)
-                : null;
+                : TypeSystem is HlslTypeSystem && targetType is not null && !_structFields.ContainsKey(targetType)
+                    ? HlslBuiltInStructs.FieldsOf(targetType)?.GetValueOrDefault(member.Name)
+                    : null;
         }
 
         if (shape.Kind == ShaderNumericKind.Matrix)

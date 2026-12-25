@@ -51,7 +51,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0356: ステージが決まっている組み込み関数の、ほかのステージでの使用も報告する。グループの同期・`groupshared` の変数の読み取り・`QuadReadAcrossX` など・
   レイトレーシングの関数 (`TraceRay`・`ReportHit`・`WorldRayOrigin` など)・`SetMeshOutputCounts`・`DispatchMesh` を対象にする。
   レイトレーシングのシェーダーでの微分と、LOD を指定しないサンプリングも報告する
-- HL0406: `Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0406](docs/rules/HL0406.md))
+- HL0407: 1 つのエントリポイントでの、同じ `RWStructuredBuffer` への `IncrementCounter` と `DecrementCounter` の両方の使用 ([HL0407](docs/rules/HL0407.md))
+- HL0406: `RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS` を指定していない `RayQuery` での `RAY_FLAG_FORCE_OMM_2_STATE` の使用と、`Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0406](docs/rules/HL0406.md))
 - HL0405: HLSL 202x の `auto` の、初期値の不足・型を決められない初期値・使用できない場所での使用 ([HL0405](docs/rules/HL0405.md))
 - HL0402: `const` の `RayQuery` と `dx::HitObject` の値からの、状態を変更するメソッドの呼び出しも報告する
 - HL0372: 2 つ目の添字を付けていない `.mips[i]` と `.sample[i]` の値の使用も報告する
@@ -93,6 +94,23 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0369: ピクセルシェーダーの出力に使用できないセマンティクス、`SV_DepthGreaterEqual` などに必要な `centroid` の付け忘れ、テッセレーションの係数の不足と大きさ、
   入出力に使用した `double` と 64 ビットの整数も報告する ([HL0369](docs/rules/HL0369.md))
 - HL0356: ピクセルシェーダー以外での、`RasterizerOrdered` で始まるリソースの読み取りも報告する ([HL0356](docs/rules/HL0356.md))
+- HL0367: `ConstantBuffer`・`TextureBuffer` の要素に指定した、構造体でない型 (`ConstantBuffer<float4>` など) も報告する。
+  FXC では、`typedef` で名前を付けた構造体と、フィールドの存在しない構造体も報告する ([HL0367](docs/rules/HL0367.md))
+- HL0393: `cbuffer` の中のリソースの配列と、リソースを持つ構造体の配列の、実行時に決まる添字も報告する (DXC と FXC。[HL0393](docs/rules/HL0393.md))
+- HL0392: DXC でコンパイルする、エントリポイントの多重定義も報告する ([HL0392](docs/rules/HL0392.md))
+- HL0403: レイトレーシングのエントリポイントに付けた `[RootSignature]` も報告する ([HL0403](docs/rules/HL0403.md))
+- CF0401: `groupshared` の仮引数に渡した、`groupshared` でない値と型の異なる値も報告する ([CF0401](docs/rules/CF0401.md))
+- HL0379: `void` の変数・仮引数・フィールド、使用できない `sizeof`、構造体の中の `typedef`、`TraceRay` などに渡した構造体でない値も報告する ([HL0379](docs/rules/HL0379.md))
+- HL0364: 条件演算子 (`?:`) の条件と値の成分の数が一致しない式も報告する ([HL0364](docs/rules/HL0364.md))
+- HL0374: `vector`・`matrix` の要素の数に指定した、コンパイル時に決まらない変数も報告する ([HL0374](docs/rules/HL0374.md))
+- HL0383: 大きさを省略した配列の、初期化子の成分の過不足も報告する ([HL0383](docs/rules/HL0383.md))
+- HL0381: ノードシェーダーのレコードと出力を、型の異なる変数に代入しているコードも報告する ([HL0381](docs/rules/HL0381.md))
+- HL0358: `export` か `[noinline]` を付けた関数の、`groupshared` の仮引数も報告する ([HL0358](docs/rules/HL0358.md))
+- HL0379・HL0384: 整数でない型を基にした列挙型と、`RayDesc` などの組み込みの型の継承も報告する
+- CF0312・HL0402 など: `ConstantBuffer<T>`・`TextureBuffer<T>` の変数から参照した `T` のメンバーとメソッドも検査する。`RayDesc` などの組み込みの構造体のメンバーも対象にする
+- HL0386: 浮動小数の接尾辞 `f16`・`f32`・`f64` の誤りも報告する ([HL0386](docs/rules/HL0386.md))
+- HL0367: ノードシェーダーのレコードに指定した `vector`・`matrix`・列挙型も報告する
+- CF0410 など: 型引数を付けた `ByteAddressBuffer` の `Load<T>` の値の型も検査する
 - HL0379: ライブラリの `export` の関数の仮引数と戻り値に使用したリソースも報告する ([HL0379](docs/rules/HL0379.md))
 - HL0379: `ReportHit`・`DispatchMesh` などに渡す構造体、パッチ定数関数の仮引数と戻り値、`Load`・`Store` の型引数、`typedef`・`using` で付けた別名も検査する。
   成分が 5 つ以上のベクトルのスウィズルも報告する
@@ -169,6 +187,9 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- CF0402: 仮引数が存在しないことを表す `void f(void)` の関数を `f()` で呼び出すと、引数が 1 個必要だと報告していたのを修正した
+- CF0401: 整数の `out` の仮引数に浮動小数の変数を渡した呼び出しは、関数が定数の 0 だけを書き込む場合は報告しない (DXC)
+- HL0356: 微分とサンプリングの結果を、`out` の仮引数か戻り値で受け取った呼び出し元が使用しない場合は報告しない
 - CF0001: DXC だけでコンパイルする場合の名前のない宣言 (`float4 ;`) と、FXC でコンパイルする場合の `namespace A::B { }` を、構文の誤りと報告しない
 - HL0365: HLSL 202x の、`const` の値を通した `mutable` のメンバーへの書き込みを報告しない
 - HLSL: 型名の後ろに `const`・`static` を書いた宣言 (`float const x`) を、予約語の名前の誤り (HL0387) か構文の誤り (CF0001) として報告しない (DXC)

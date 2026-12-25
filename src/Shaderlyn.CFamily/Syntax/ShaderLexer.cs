@@ -644,6 +644,15 @@ public sealed class ShaderLexer
             }
         }
 
+        // ビット数を表す接尾辞 (HLSL の 1.0f16)。
+        if (_position < _text.Length && _text[_position] is 'f' or 'F'
+            && (Peek(1), Peek(2)) is ('1', '6') or ('3', '2') or ('6', '4')
+            && !IsIdentifierPart(Peek(3)))
+        {
+            _position += 3;
+            return;
+        }
+
         while (_position < _text.Length && _text[_position] is 'f' or 'F' or 'h' or 'H' or 'u' or 'U' or 'l' or 'L')
         {
             _position++;

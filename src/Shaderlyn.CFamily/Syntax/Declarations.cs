@@ -531,6 +531,9 @@ public sealed class ParameterSyntax(
     /// <summary>可変長テンプレートの仮引数のパック (HLSL 202x の <c>Rest... Others</c>) か。0 個以上の実引数を受け取る。</summary>
     internal bool IsPack { get; init; }
 
+    /// <summary>名前も配列の次元もない <c>void</c> か。</summary>
+    internal bool IsAbsenceMarker => Type.Name == "void" && (NameToken.IsMissing || NameToken.Text.Length == 0) && !Type.IsPointer && AllArrayRanks.IsEmpty;
+
     /// <summary>仮引数の属性 (ワークグラフの <c>[MaxRecords(2)]</c>)。</summary>
     internal ImmutableArray<AttributeSyntax> Attributes { get; init; } = [];
 
@@ -712,9 +715,9 @@ public sealed class FunctionDeclarationSyntax(
     /// </remarks>
     public bool IsDefinition => Body is not null || ModifierTokens.Any(m => m.Text == "spirv_instruction");
 
-    /// <summary>区切りのカンマを除いた仮引数。</summary>
+    /// <summary>区切りのカンマを除いた仮引数。仮引数が存在しないことを表す <c>(void)</c> の場合は空。</summary>
     public IEnumerable<ParameterSyntax> ParameterList
-        => Parameters.Select(p => p.Node).OfType<ParameterSyntax>();
+        => Parameters is [{ Node: ParameterSyntax { IsAbsenceMarker: true } }] ? [] : Parameters.Select(p => p.Node).OfType<ParameterSyntax>();
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()

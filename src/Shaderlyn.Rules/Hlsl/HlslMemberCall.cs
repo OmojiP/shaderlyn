@@ -34,7 +34,7 @@ internal sealed record HlslMemberCall(string Name, ImmutableArray<FunctionDeclar
         switch (invocation.Target)
         {
             case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access:
-                owner = binder.GetEvaluatorFor(invocation).Evaluate(access.Target);
+                owner = binder.GetEvaluatorFor(invocation).EvaluateReceiver(access.Target);
                 name = access.Name;
                 isInstance = true;
                 break;

@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Text.RegularExpressions;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Rules;
 
@@ -42,11 +43,31 @@ internal sealed partial class NumericLiteralAnalyzer : HlslNodeAnalyzer
         foreach (ShaderSyntaxToken token in tokens)
         {
             // 1 桁の数と、接尾辞も先頭の 0 も付かない短い数に誤りはない。
-            if (token.Kind == ShaderSyntaxKind.NumericLiteralToken && token.Text.Length > 1 && Classify(token.Text) is ({ } message, var rejecting))
+            if (token.Kind == ShaderSyntaxKind.NumericLiteralToken && token.Text.Length > 1 && (ClassifyWidth(token.Text, scope) ?? Classify(token.Text)) is ({ } message, var rejecting))
             {
                 scope.Report(node, token, rejecting, message);
             }
         }
+    }
+
+    [GeneratedRegex(@"^([0-9]+\.[0-9]*|\.[0-9]+|[0-9]+(?=[eE]))([eE][+-]?[0-9]+)?(?<suffix>[fF](16|32|64))$")]
+    private static partial Regex WidthSuffixPattern();
+
+    /// <summary>ビット数を表す接尾辞 (<c>1.0f16</c>) の誤り。該当しない場合は <see langword="null"/>。</summary>
+    private static (string? Message, HlslCompilerSet Rejecting)? ClassifyWidth(string text, Scope scope)
+    {
+        if (WidthSuffixPattern().Match(text) is not { Success: true } match)
+        {
+            return null;
+        }
+
+        string suffix = match.Groups["suffix"].Value;
+        bool disabled = suffix[1..] == "16"
+            && scope.Program.Tree.Language is HlslLanguageOptions language
+            && language.Dialects.Any(d => d.Compiler == HlslCompiler.Dxc && !d.Enable16BitTypes);
+        return disabled
+            ? ($"'{text}' の接尾辞 '{suffix}' を使用するには、16 ビットの型を有効にする (-enable-16bit-types) 必要があります", HlslCompilerSet.Both)
+            : ($"'{text}' の接尾辞 '{suffix}' は使用できません", HlslCompilerSet.Fxc);
     }
 
     private static (string? Message, HlslCompilerSet Rejecting) Classify(string text)
