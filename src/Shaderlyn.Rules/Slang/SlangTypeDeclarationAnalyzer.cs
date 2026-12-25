@@ -152,7 +152,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                 return false;
             }
 
-            CheckTokens(tokens, kinds, VariablesAt, UnconstrainedAt, (a, b) => Derives(a, b) || Derives(b, a), DeclarationSyntaxAnalyzer.IsSlang2026(root), Report, ReportFix);
+            CheckTokens(tokens, kinds, VariablesAt, UnconstrainedAt, (a, b) => Derives(a, b) || Derives(b, a), SlangLanguageVersion.Of(compilation, root) >= 2026, Report, ReportFix);
             // extension で足されうる型と、既定の実装を足されうるインターフェイスの名前 (extension NAME)。
             HashSet<string> extended = new(StringComparer.Ordinal);
 

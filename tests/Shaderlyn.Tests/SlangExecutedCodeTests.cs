@@ -112,6 +112,31 @@ public sealed class SlangExecutedCodeTests : IDisposable
     [InlineData("SG0374", "[require(glsl)] interface I { void f(); }\n[require(hlsl)] struct S : I { void f() {} }\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
     [InlineData("SG0379", "SubpassInput<float4> t0, t1;\n[shader(\"fragment\")]\nfloat main(bool b) : SV_Target {\n    return (b ? t0 : t1).SubpassLoad().x;\n}\n")]
     [InlineData("SG0379", "RaytracingAccelerationStructure t0, t1;\n[shader(\"fragment\")]\nfloat main(bool b) : SV_Target {\n    RayDesc r = { float3(0), 0, float3(1), 1 };\n    RayQuery<RAY_FLAG_NONE> q;\n    q.TraceRayInline(b ? t0 : t1, 0, 0xff, r);\n    q.Proceed();\n    return q.CommittedRayT();\n}\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I<T>\n{ int f(); }\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I\n{\nassociatedtype A;\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I\n{\n[mutating]\nvoid f();\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ninterface B{}\ndyn interface I : B\n{}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I\n{\n[Differentiable]\nfloat f(float x);\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I{ int f(); }\nstruct S<T> : I\n{ int f(){return 1;} }\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I{}\ninterface K{}\nextension<T:K> T : I {}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I\n{\nint f(int v)\n{return 1;}\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I{}\ninterface J{}\nstruct S{}\nextension S:J,I\n{}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I{}\nclass S : I\n{\nTexture2D v;\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2026\ndyn interface I{}\nstruct S : I\n{\nRayQuery<0> v;\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2025\ndyn interface I{}\nstruct S : I\n{ int v[]; }\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2025\ndyn interface I{}\nstruct S : I\n{\nTexture2D v;\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0381", "#language slang 2025\ndyn interface I{}\n[__NonCopyableType] struct N{ float v; }\nstruct S : I\n{\nN v;\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\nOpNop $n;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\nOpIAdd $$int %a $n %q;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%b : $$int = OpIAdd %a $n;\n%a : $$int = OpIAdd $n $n;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%foo = OpStore 1 2;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%foo =;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%foo : bar;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%bar : %wrong = OpTypeInt 32 0;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\nunknownOpCode;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nint r = spirv_asm {\nresult : $$int = OpIAdd $n $n;\nOpNop;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nint r = spirv_asm {\nOpNop;\n};\nob[0]=i; }\n")]
+    [InlineData("SG0383", "RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\nOpIAdd $$int %a $n $n\n%b : $$int = OpIAdd %a %a;\n};\nob[0]=i; }\n")]
     public async Task slangcが誤りにする書き方を報告する(string id, string code)
         => Assert.Contains(id, await AnalyzeAsync(code), StringComparison.Ordinal);
 
@@ -194,6 +219,28 @@ public sealed class SlangExecutedCodeTests : IDisposable
     [InlineData("[require(glsl, fragment)] void f() {}\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
     [InlineData("[require(glsl)] interface I { void f(); }\n[require(glsl)] struct S : I { void f() {} }\nRWStructuredBuffer<uint> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID)\n{\n    \n    o[0] = 1;\n}\n")]
     [InlineData("RaytracingAccelerationStructure t0, t1;\n[shader(\"fragment\")]\nfloat main(bool b) : SV_Target {\n    RayDesc r = { float3(0), 0, float3(1), 1 };\n    RayQuery<RAY_FLAG_NONE> q;\n    q.TraceRayInline(t0, 0, 0xff, r);\n    q.Proceed();\n    return q.CommittedRayT();\n}\n")]
+    [InlineData("#language slang 2026\ndyn interface B{}\ndyn interface I : B\n{}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("#language slang 2026\ndyn interface I{ int f(); }\ninterface J : I\n{ }\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("#language slang 2026\ndyn interface I{}\nstruct S : I\n{\nTexture2D.Handle v;\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("#language slang 2025\ndyn interface I<T>\n{ int f(); }\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("#language slang 2025\ndyn interface I\n{\n[mutating]\nvoid f();\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("#language slang 2025\ndyn interface I{ int f(); }\nstruct S<T> : I\n{ int f(){return 1;} }\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("#language slang 2026\ndyn interface I{}\ninterface J:I{}\nstruct S:J\n{\nTexture2D v;\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("#language slang 2026\ndyn interface I{}\nstruct S : I\n{\nTuple<Texture2D,int> v;\n}\nRWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main() { ob[0]=0; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\nOpNop;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\nOpIAdd $$int %a $n $n;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%a : $$int = OpIAdd $n $n;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%a = OpIAdd $$int $n $n;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%a : $$int = OpIAdd %a $n;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%bar = OpTypeInt 32 0;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nint r = spirv_asm {\nresult : $$int = OpIAdd $n $n;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nint r = spirv_asm {\nOpIAdd $$int result $n $n;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nint r = spirv_asm {\n%a : $$int = OpIAdd $n $n;\nresult : $$int = OpCopyObject %a;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\nOpCapability Shader;\nOpExtension \"SPV_KHR_ray_query\";\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%s:$$float = OpExtInst glsl450 Sqrt $(1.0);\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%c = OpConstant $$int 2;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<float> buf; RWStructuredBuffer<int> ob;\n[shader(\"compute\")] [numthreads(1,1,1)] void main(uint3 d : SV_DispatchThreadID) { int i=d.x; int n=ob[i];\nspirv_asm {\n%a = OpUndef $$int;\n};\nob[0]=i; }\n")]
+    [InlineData("RWStructuredBuffer<int> o;\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main()\n{\n    float4 v = o[1];\n    spirv_asm\n    {\n        __truncate $$float2 %a $$float4 $v;\n        OpFAdd $$float2 %b %a %a;\n    };\n    o[0] = 1;\n}\n")]
     public async Task slangcが通す書き方に誤りを出さない(string code)
         => Assert.DoesNotContain(" error ", await AnalyzeAsync(code), StringComparison.Ordinal);
 
@@ -219,5 +266,54 @@ public sealed class SlangExecutedCodeTests : IDisposable
         await Program.RunAsync([path], BuiltInAnalyzers.All, output, new StringWriter());
 
         Assert.Equal(reported, output.ToString().Contains("error SG0380", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"invalid\")]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"thread\")]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[NodeMaxDispatchGrid(2,2,2)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"thread\")]\n[NodeDispatchGrid(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\",\"x\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(1)]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nDispatchNodeInputRecord<G> i,\n[MaxRecords(1)] [NodeID()] NodeOutput<R> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\n[AllowSparseNodes] NodeOutput<R> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n__generic<let N:int>\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\n[MaxRecords(N)] NodeOutput<R> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\nint K;\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\n[MaxRecords(K)] NodeOutput<R> o)\n{\n\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> v)\n{\nBarrier((BarrierMemoryTypeFlags)(0x01 | 0x80), BarrierSemanticFlags.GROUP_SYNC);\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> v)\n{\nBarrier((BarrierMemoryTypeFlags)0, BarrierSemanticFlags.GROUP_SYNC);\n}\n")]
+    [InlineData(true, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> v)\n{\nBarrier((BarrierMemoryTypeFlags)v[0], BarrierSemanticFlags.GROUP_SYNC);\n}\n")]
+    [InlineData(false, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(false, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"thread\")]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(false, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"Broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> o)\n{\n\n}\n")]
+    [InlineData(false, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nDispatchNodeInputRecord<G> i,\n[MaxRecords(1)] [NodeArraySize(1)] [AllowSparseNodes] NodeOutputArray<R> o)\n{\n\n}\n")]
+    [InlineData(false, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nDispatchNodeInputRecord<G> i,\n[MaxRecords(1)] [NodeID(\"X\",1)] NodeOutput<R> o)\n{\n\n}\n")]
+    [InlineData(false, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\nstatic const int K=2;\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\n[MaxRecords(K)] NodeOutput<R> o)\n{\n\n}\n")]
+    [InlineData(false, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> v)\n{\nBarrier(BarrierMemoryTypeFlags.UAV_MEMORY, BarrierSemanticFlags.GROUP_SYNC);\n}\n")]
+    [InlineData(false, "import experimental.workgraph;\nstruct R{int v;}\nstruct G{uint3 g:SV_DispatchGrid;}\n[shader(\"node\")]\n[NodeLaunch(\"broadcasting\")]\n[NodeDispatchGrid(1,1,1)]\n[numthreads(1,1,1)]\nvoid main(\nRWBuffer<int> v)\n{\nBarrier((BarrierMemoryTypeFlags)1, (BarrierSemanticFlags)1);\n}\n")]
+    public async Task ワークグラフの属性とBarrierの引数を検査する(bool reported, string code)
+        => Assert.Equal(reported, (await AnalyzeWithConfigurationAsync("  experimental-features: true\n", code)).Contains("error SG0382", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData("2025", false, "")]
+    [InlineData("2026", true, "")]
+    [InlineData("202c", true, "")]
+    [InlineData("latest", true, "")]
+    [InlineData("2026", false, "#language slang 2025\n")]
+    [InlineData("2025", true, "#language slang 2026\n")]
+    public async Task 言語のバージョンはファイルの指令と設定ファイルの順に決める(string version, bool reported, string directive)
+        => Assert.Equal(reported, (await AnalyzeWithConfigurationAsync($"  version: {version}\n", directive + "dyn interface I<T>\n{\n    int f();\n}\n")).Contains("error SG0381", StringComparison.Ordinal));
+
+    private async Task<string> AnalyzeWithConfigurationAsync(string settings, string code)
+    {
+        File.WriteAllText(Path.Combine(_workDirectory, ".shaderlyn.yaml"), "slang:\n" + settings);
+        string path = Path.Combine(_workDirectory, "a.slang");
+        File.WriteAllText(path, code);
+        StringWriter output = new();
+        StringWriter error = new();
+        await Program.RunAsync([path], BuiltInAnalyzers.All, output, error);
+        Assert.True(error.ToString().Length == 0, error.ToString());
+        return output.ToString();
     }
 }

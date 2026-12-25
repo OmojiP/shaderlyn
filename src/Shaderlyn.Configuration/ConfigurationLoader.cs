@@ -56,10 +56,13 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownGlslTargets = ["vulkan", "vulkan1.0", "vulkan1.1", "vulkan1.2", "vulkan1.3", "vulkan1.4", "opengl"];
 
     /// <summary><c>slang:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownSlangKeys = ["target", "unscoped-enums", "experimental-features", "generic-entry-points"];
+    private static readonly string[] KnownSlangKeys = ["target", "version", "unscoped-enums", "experimental-features", "generic-entry-points"];
 
     /// <summary><c>slang: target</c> に書ける値 (slangc の <c>-target</c> の名前)。</summary>
     private static readonly string[] KnownSlangTargets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp"];
+
+    /// <summary><c>slang: version</c> に書ける値 (slangc の <c>-std</c> の名前)。</summary>
+    private static readonly string[] KnownSlangVersions = ["2018", "2025", "2026", "202a", "202b", "202c", "legacy", "latest"];
 
     /// <summary><c>godot:</c> の節で認識するキー。</summary>
     private static readonly string[] KnownGodotKeys = ["project", "renderer"];
@@ -243,7 +246,7 @@ internal static class ConfigurationLoader
                 ReportUnknownKeys(slang, KnownSlangKeys, "slang:");
             }
 
-            ReportNonScalars(slang, "slang: の ", "target", "unscoped-enums", "experimental-features", "generic-entry-points");
+            ReportNonScalars(slang, "slang: の ", "target", "version", "unscoped-enums", "experimental-features", "generic-entry-points");
 
             (ImmutableArray<ConfiguredSymbol> symbols, ImmutableArray<ConfiguredSymbolGroup> groups) = ReadSymbols();
 
@@ -280,7 +283,8 @@ internal static class ConfigurationLoader
                 GlslAutoMapBindings = ReadOptionalBoolean(glsl, "auto-map-bindings", "glsl:") ?? false,
                 GodotProjectPath = ResolvePath(ReadOptionalScalar(godot, "project")),
                 GodotRenderer = ReadGodotRenderer(godot),
-                SlangTarget = ReadSlangTarget(slang),
+                SlangTarget = ReadSlangName(slang, "target", KnownSlangTargets),
+                SlangVersion = ReadSlangName(slang, "version", KnownSlangVersions),
                 SlangUnscopedEnums = ReadOptionalBoolean(slang, "unscoped-enums", "slang:") ?? false,
                 SlangExperimentalFeatures = ReadOptionalBoolean(slang, "experimental-features", "slang:") ?? false,
                 SlangGenericEntryPoints = ReadOptionalBoolean(slang, "generic-entry-points", "slang:") ?? false,
@@ -632,25 +636,27 @@ internal static class ConfigurationLoader
             return null;
         }
 
-        /// <summary>Slang のコンパイル先 (<c>slang: target</c>) を読む。</summary>
-        /// <param name="slang"><c>slang:</c> の節。無ければ <see langword="null"/>。</param>
-        /// <returns>コンパイル先の名前。指定が無いか読めなければ <see langword="null"/>。</returns>
-        private string? ReadSlangTarget(YamlMapping? slang)
+        /// <summary><c>slang:</c> の節の、決まった名前から選ぶ項目を読み込む。</summary>
+        /// <param name="slang"><c>slang:</c> の節。存在しない場合は <see langword="null"/>。</param>
+        /// <param name="key">項目の名前。</param>
+        /// <param name="known">指定できる名前。</param>
+        /// <returns>小文字にした名前。指定が存在しないか、指定できない名前の場合は <see langword="null"/>。</returns>
+        private string? ReadSlangName(YamlMapping? slang, string key, string[] known)
         {
-            if (slang is null || !slang.TryGetScalar("target", out YamlScalar? target) || target.Value.Length == 0)
+            if (slang is null || !slang.TryGetScalar(key, out YamlScalar? name) || name.Value.Length == 0)
             {
                 return null;
             }
 
-            string value = target.Value.Trim().ToLowerInvariant();
+            string value = name.Value.Trim().ToLowerInvariant();
 
-            if (KnownSlangTargets.Contains(value))
+            if (known.Contains(value))
             {
                 return value;
             }
 
             problems.Add(new ConfigurationProblem(
-                target.Line, $"slang: の target には {string.Join(" / ", KnownSlangTargets)} のどれかを指定してください ('{target.Value}')。"));
+                name.Line, $"slang: の {key} には {string.Join(" / ", known)} のどれかを指定してください ('{name.Value}')。"));
             return null;
         }
 

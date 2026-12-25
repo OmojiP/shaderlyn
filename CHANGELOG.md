@@ -357,6 +357,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0378: Slang の GLSL の書き方の、`writeonly` のバッファと画像の値の読み取り (slangc の E30119・E30048。[SG0378](docs/rules/SG0378.md))
 - SG0379: Slang の、実行時の条件によって異なるテクスチャやサンプラーを指す変数と式の使用 (slangc の E56004。[SG0379](docs/rules/SG0379.md))
 - SG0380: 設定ファイルの `slang: target` のコンパイル先で使用できない関数か型に到達するエントリポイント (slangc の E36107。[SG0380](docs/rules/SG0380.md))
+- SG0381: `dyn interface` に書けないメンバーと、`dyn interface` を継承できない型 (slangc の E33072〜E33082。[SG0381](docs/rules/SG0381.md))
+- SG0382: ワークグラフのノードの属性の組み合わせと引数、`Barrier` の引数の誤り (slangc の E31113・E31115〜E31119・E31127・E31128 など。[SG0382](docs/rules/SG0382.md))
+- SG0383: `spirv_asm` の命令の書き方の誤りと、定義していない ID の使用 (slangc の E29100・E29101・E29105・E29114・E29117・E29118 など。[SG0383](docs/rules/SG0383.md))
+- Slang: 設定ファイルの `slang: version` で、言語のバージョン (slangc の `-std`) を指定できるようにした。`#language` を書いたファイルでは、その指定を優先する ([設定ファイル](docs/guide/configuration.md#slang))
 - SG0309: GLSL の書き方の `readonly` のバッファと画像への書き込みも報告する
 - SG0304 (Slang): ハルシェーダーとドメインシェーダーの `[outputtopology]` の正しくない値と、`[raypayload]` の構造体の、アクセス修飾子のないフィールド (slangc の E50061・E40000)
 - SG0407 (Slang): エントリポイントの戻り値の配列・資源と、入力と出力のインターフェイス (slangc の E38012・E38011・E39028)

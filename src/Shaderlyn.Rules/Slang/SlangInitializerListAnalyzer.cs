@@ -44,7 +44,7 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
 
             SlangOpenTypes open = SlangOpenTypes.Of(compilation);
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
-            bool since2026 = DeclarationSyntaxAnalyzer.IsSlang2026(root);
+            bool since2026 = SlangLanguageVersion.Of(compilation, root) >= 2026;
 
             void Report(ShaderSyntaxToken at, string message)
             {

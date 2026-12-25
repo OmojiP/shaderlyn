@@ -700,4 +700,34 @@ internal static class SlangRuleDescriptors
         description: "if・while・for・do の条件に、括弧で包まない代入 (if (a = 0)) を書いています。'==' の書き間違いを防ぐため、slangc はコンパイルの誤り (E30057) にします。"
             + "代入した値を条件に使用する場合は、括弧で包んでください (if ((a = 0)))。",
         helpLinkUri: DocumentationLinks.For("SG0343"));
+
+    /// <summary><c>dyn interface</c> の制約の違反。</summary>
+    public static DiagnosticDescriptor DynInterface { get; } = new(
+        id: "SG0381",
+        title: "dyn interface の制約に違反しています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "dyn interface に書けないメンバー (E33072〜E33077) か、dyn interface を継承できない型 (E33078〜E33082) です。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0381"));
+
+    /// <summary>ワークグラフの属性と <c>Barrier</c> の引数の誤り。</summary>
+    public static DiagnosticDescriptor WorkGraph { get; } = new(
+        id: "SG0382",
+        title: "ワークグラフの属性か Barrier の引数が誤っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ノードシェーダーの属性の組み合わせか引数 (E31001・E31113・E31115・E31118・E31119・E31127・E31128・E31202・E33071・E39999)、Barrier の引数 (E31116・E31117・E40012) が誤っています。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0382"));
+
+    /// <summary><c>spirv_asm</c> の命令の誤り。</summary>
+    public static DiagnosticDescriptor SpirvAssembly { get; } = new(
+        id: "SG0383",
+        title: "spirv_asm の命令が誤っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "spirv_asm の命令の書き方が誤っているか (E20001・E20003・E29100・E29105・E29117・E29118)、定義していない ID (E29114) か、最後の命令以外で result (E29101) を使用しています。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0383"));
 }

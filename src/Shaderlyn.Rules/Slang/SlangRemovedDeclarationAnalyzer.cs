@@ -11,7 +11,7 @@ namespace Shaderlyn.Rules.Slang;
 /// <summary>Slang の、取り除かれた宣言 (<c>[RemovedSince(版, "説明")]</c>) の使用を検査する (SG0341)。</summary>
 /// <remarks>
 /// <para>
-/// 版が、ファイルの言語のバージョン (<c>#language slang 2026</c>。書かなければ slangc 2026.19 の既定の 2025) 以下なら取り除かれている (slangc の E31207)。
+/// 版が、ファイルの言語のバージョン (<c>#language slang 2026</c>、設定ファイルの <c>slang: version</c>。どちらも書いていない場合は 2025) 以下なら取り除かれている (slangc の E31207)。
 /// <c>-1</c> はいつも取り除かれている。
 /// </para>
 /// <para>
@@ -21,8 +21,6 @@ namespace Shaderlyn.Rules.Slang;
 /// </remarks>
 internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
 {
-    private const int DefaultLanguageVersion = 2025;
-
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
@@ -41,7 +39,7 @@ internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
         {
             // 構造体の属性は木に残らないので、プリプロセスの後のトークンの並びから読む。
             ShaderSyntaxToken[] tokens = [.. program.Tree.PreprocessResult.Tokens.Where(t => !t.IsMissing)];
-            int version = LanguageVersion(program.Tree.PreprocessResult.Tokens) ?? DefaultLanguageVersion;
+            int version = SlangLanguageVersion.Of(compilation, program.Tree.Root);
             Dictionary<string, (ShaderSyntaxToken Declaration, int Since, string? Reason)> removed = new(StringComparer.Ordinal);
 
             for (int i = 0; i + 3 < tokens.Length; i++)
@@ -146,18 +144,5 @@ internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
         }
 
         return null;
-    }
-
-    /// <summary>ファイルの <c>#language slang 2026</c> の版。プリプロセス後のトークンには残らないので、テキストから読む。</summary>
-    private static int? LanguageVersion(ImmutableArray<ShaderSyntaxToken> tokens)
-    {
-        if (tokens.IsDefaultOrEmpty || tokens[0].Source is not { } source)
-        {
-            return null;
-        }
-
-        System.Text.RegularExpressions.Match match = System.Text.RegularExpressions.Regex.Match(
-            source.ToString(), @"^\s*#\s*(?:language|lang)\s+slang\s+(\d{4})", System.Text.RegularExpressions.RegexOptions.Multiline);
-        return match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null;
     }
 }

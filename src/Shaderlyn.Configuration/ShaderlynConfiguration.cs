@@ -190,6 +190,9 @@ internal sealed record ShaderlynConfiguration
     /// </summary>
     public string? SlangTarget { get; init; }
 
+    /// <summary>Slang の言語のバージョン (<c>slang: version</c>。slangc の <c>-std</c>)。<c>#language</c> を書いたファイルでは、その指定を優先する。</summary>
+    public string? SlangVersion { get; init; }
+
     /// <summary>
     /// Slang の列挙子を、どの列挙型でも型の名前で修飾せずに書けるか (<c>slang: unscoped-enums</c>。slangc の <c>-unscoped-enum</c>)。
     /// 既定は <see langword="false"/> (<c>[UnscopedEnum]</c> を付けた列挙型だけ)。

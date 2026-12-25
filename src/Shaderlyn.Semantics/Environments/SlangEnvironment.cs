@@ -26,7 +26,8 @@ namespace Shaderlyn.Semantics.Environments;
 /// <param name="unscopedEnums">どの列挙型の列挙子も修飾せずに書けるか (設定ファイルの <c>slang: unscoped-enums</c>)。</param>
 /// <param name="experimentalFeatures">実験中のモジュールを import できるか (設定ファイルの <c>slang: experimental-features</c>)。</param>
 /// <param name="genericEntryPoints">ジェネリックのエントリポイントを API で特殊化するものとして通すか (設定ファイルの <c>slang: generic-entry-points</c>)。</param>
-internal sealed class SlangEnvironment(VariantSpace? variants = null, string? target = null, bool unscopedEnums = false, bool experimentalFeatures = false, bool genericEntryPoints = false)
+/// <param name="version">言語のバージョン (設定ファイルの <c>slang: version</c>)。</param>
+internal sealed class SlangEnvironment(VariantSpace? variants = null, string? target = null, bool unscopedEnums = false, bool experimentalFeatures = false, bool genericEntryPoints = false, string? version = null)
     : IShaderEnvironment
 {
     /// <summary>実験中のモジュール (slang.neural など) を import できるか (slangc の <c>-experimental-feature</c>)。</summary>
@@ -36,6 +37,19 @@ internal sealed class SlangEnvironment(VariantSpace? variants = null, string? ta
     public bool GenericEntryPoints { get; } = genericEntryPoints;
 
     private readonly SlangLanguageOptions _language = unscopedEnums ? new SlangLanguageOptions { UnscopedEnums = true } : SlangLanguageOptions.Default;
+
+    /// <summary><c>#language</c> を書いていないファイルの言語のバージョン。<c>202c</c> は 2026 より新しいバージョンとして扱う。</summary>
+    public int LanguageVersion { get; } = NumberOf(version) ?? 2025;
+
+    /// <summary>バージョンの名前に当たる数。知らない名前は <see langword="null"/>。</summary>
+    public static int? NumberOf(string? version) => version switch
+    {
+        "2018" or "legacy" => 2018,
+        "2025" or "202a" => 2025,
+        "2026" or "202b" or "latest" => 2026,
+        "202c" => 2027,
+        _ => null,
+    };
 
     /// <summary>コンパイル先 (<c>spirv</c>・<c>cpp</c> など)。指定が無ければ <see langword="null"/>。</summary>
     public string? Target { get; } = target;

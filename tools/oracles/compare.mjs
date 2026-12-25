@@ -197,6 +197,11 @@ function configFor(language, commandLine, path) {
     const word = words[i];
     if (word === "-target" && targets.includes(words[i + 1])) {
       slang.push(`  target: ${words[++i]}`);
+    } else if (word === "-std" && words[i + 1]) {
+      const version = words[++i];
+      if (/^(2018|2025|2026|202[abc]|legacy|latest)$/.test(version)) {
+        slang.push(`  version: ${version}`);
+      }
     } else if (word === "-experimental-feature") {
       slang.push("  experimental-features: true");
     } else if (word === "-specialize") {
