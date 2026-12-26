@@ -228,6 +228,13 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             return written == required;
         }
 
+        // Slang では、1 つの値からの作成は型変換と同じ規則になる。
+        if (binder.TypeSystem is SlangTypeSystem && arguments.Length == 1)
+        {
+            return evaluator.Evaluate(arguments[0]) is not { } type || !binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape source)
+                   || Slang.SlangShapeConversion.IsConvertible(source, shape) is not false;
+        }
+
         // ほかの言語では、1 つだけ渡す形は、複製も切り捨ても許される。
         return arguments.Length == 1
             ? written == 1 || written >= required || IsMatrixFromMatrix(binder, shape, arguments[0], evaluator)

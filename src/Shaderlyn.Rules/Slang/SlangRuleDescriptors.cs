@@ -811,4 +811,35 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "組み込みの関数、テクスチャやバッファのメソッド、添字のどの多重定義も、渡している引数を受け付けません。slangc はコンパイルの誤り (E39999・E30019・E30013) にします。",
         helpLinkUri: DocumentationLinks.For("SG0391"));
+
+    /// <summary>配列・<c>Optional</c>・ポインターなどの、できない変換。</summary>
+    public static DiagnosticDescriptor ValueNotConvertible { get; } = new(
+        id: "SG0392",
+        title: "配列・Optional・ポインターなどの値を変換できません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "配列と数の間、長さか要素の型が異なる配列の間、Optional と別の型の間、none・nullptr と数や構造体の間、数とポインターか String の間は変換できません。"
+            + "slangc はコンパイルの誤り (E30019) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0392"));
+
+    /// <summary>初期値が存在しない <c>var</c> と <c>let</c>。</summary>
+    public static DiagnosticDescriptor InferredVariableWithoutInitializer { get; } = new(
+        id: "SG0393",
+        title: "var と let の変数には初期値か型が必要です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "var と let の変数の型は、初期値から決まります。初期値も型も書いていない場合、slangc はコンパイルの誤り (E30620) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0393"));
+
+    /// <summary>型の作成に渡す引数の数。</summary>
+    public static DiagnosticDescriptor ConstructionArgumentCount { get; } = new(
+        id: "SG0394",
+        title: "型の作成に渡す引数の数が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "数値の型の作成に引数が存在しないか、構造体の作成にフィールドより多くの引数を渡しています。slangc はコンパイルの誤り (E39999) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0394"));
 }

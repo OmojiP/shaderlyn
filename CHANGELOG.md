@@ -210,6 +210,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - CF0310 (Slang): `[numthreads(COUNT, 1, 1)]` などの、属性の引数の宣言されていない名前も報告する
 - SG0309: `set` を持つ property と `__subscript` を経由した、uniform・`const` の値と、`[mutating]` でないメソッドの中の自分への書き込みも報告する (slangc の E30011・E40017)
 - SG0352: `constexpr` を付けていない仮引数を使用したテクスチャのオフセットも報告する (slangc の E40013)
+- SG0392・SG0393・SG0394: Slang の配列・`Optional`・ポインターなどの変換、初期値が存在しない `var`・`let`、型の作成に渡す引数の数の誤り
+  ([SG0392](docs/rules/SG0392.md)・[SG0393](docs/rules/SG0393.md)・[SG0394](docs/rules/SG0394.md))
+- HL0363・CF0404: Slang で受け付けられない、ベクトルの成分を減らす型変換も報告する (`(float3)color4`・`float3(color4)` など)
+- HL0347 (Slang): 列挙型の値の計算の結果を、列挙型に代入したコードも報告する
 - SG0304: Slang の組み込みの属性の、引数の数と種類の誤りも報告する (`[ForceInline(1)]`・`[shader(compute)]`・`[format("r32ff")]`・`[require("spirv")]` など)
 - SG0321: 整数の定数にできない `case` の値 (関数の呼び出し、`static const float` の変数など) と、`switch` の値と型が異なる列挙型の値も報告する
 - SG0352・HL0382 (Slang): 整数の定数にできない式を使用した型引数と配列の大きさも報告する
@@ -218,6 +222,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- CF0404 (Slang): 1 つのベクトルか行列から行列を作成する書き方 (`float3x3(normal)` など) を報告しないようにした
+- HL0347 (Slang): 列挙型の値から `bool` と、基の型のベクトルへの変換を報告しないようにした
 - HL0381 (Slang): 関数と同じ名前のフィールドの使用を報告しないようにした
 - SG0102 (Slang): 引数が 2 つの `[vk::location(0, 1)]` を付けた資源を報告しないようにした
 - Slang: 型引数の中の `==` と `!=` を解析する (`f<N == 1>()`)

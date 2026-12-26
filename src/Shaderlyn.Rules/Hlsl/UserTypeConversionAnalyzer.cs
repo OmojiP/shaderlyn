@@ -258,7 +258,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
         }
 
         // Slang の enum の値は、基になる型 (書かなければ int) にだけ暗黙に変換される (slangc 2026.19 の E30019)。
-        if (valueEnum is not null && targetIsNumeric && binder.TypeSystem is SlangTypeSystem && target != (valueEnum.BaseType ?? "int"))
+        if (valueEnum is not null && targetIsNumeric && binder.TypeSystem is SlangTypeSystem && !IsUnderlying(binder, target, valueEnum.BaseType ?? "int"))
         {
             ReportEnum(context, value, $"{DescribeReceiver(receiver, target)} に {DescribeEnum(valueEnum)} の値は{DescribeVerb(receiver)}。Slang の enum の値は、基になる型 ({valueEnum.BaseType ?? "int"}) にだけ暗黙に変換されます。型変換 ({target}(x)) を書いてください。", reported);
             return;
@@ -287,6 +287,11 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             ReportStruct(context, receiver, value, valueType, different, reported);
         }
     }
+
+    /// <summary>Slang の列挙型の値を変換できる型か (基になる型と bool の、スカラーとベクトル)。</summary>
+    private static bool IsUnderlying(ExpressionTypeBinder binder, string target, string baseType)
+        => target == baseType
+           || (binder.TypeSystem.TryDescribeNumeric(target, out ShaderNumericShape shape) && shape.Kind != ShaderNumericKind.Matrix && (shape.BaseName == baseType || shape.BaseName == "bool"));
 
     /// <summary>構造体が関わる変換が成り立たない理由を返す (HLSL 2021)。</summary>
     /// <param name="binder">式の型を取得する仕組み。</param>
