@@ -269,7 +269,8 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            if (attribute.Text == "location" && resource)
+            // 引数が 2 つの場合は、slangc は誤りにしない。
+            if (attribute.Text == "location" && resource && !(at + 3 < tokens.Length && tokens[at + 3].Kind == ShaderSyntaxKind.CommaToken))
             {
                 report(SlangRuleDescriptors.ModifierNotAllowed, attribute,
                     $"[[vk::location]] は入出力にだけ書けます。{type.NameToken.Text} の配置は [[vk::binding(…)]] で書いてください。");

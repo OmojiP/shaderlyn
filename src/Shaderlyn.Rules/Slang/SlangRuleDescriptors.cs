@@ -229,7 +229,7 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "case か default を switch の本体の直下でない場所 (switch の外、case の中の { } の中) に書いているか、"
             + "break をループと switch の外に、continue をループの外に書いているか、1 つの switch に default を 2 つ、同じ値の case を 2 つ書いているか、"
-            + "switch の値が整数でも列挙型でもないか、case の値が定数でない変数です。slangc はコンパイルの誤り (E30003・E30004・E30602・E30605・E30607・E39999) にします。",
+            + "switch の値が整数でも列挙型でもないか、case の値が定数でないか、switch の値の型に変換できません。slangc はコンパイルの誤り (E30003・E30004・E30019・E30602・E30605・E30607・E39999) にします。",
         helpLinkUri: DocumentationLinks.For("SG0321"));
 
     /// <summary>属性の値が正しくない。</summary>
@@ -241,7 +241,8 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "[numthreads] に 1 より小さい値を、[WaveSize] に 4 から 128 までの 2 の累乗でない値を、[COM] に GUID でない文字列を、"
             + "[RemovedSince] に -1 から 9999 の外のバージョンを書いているか、[DerivativeGroupLinear] / [DerivativeGroupQuad] の [numthreads] のスレッドの数が合いません。"
-            + "slangc はコンパイルの誤り (E31102・E31103・E31123・E31209・E31211・E31210) にします。",
+            + "属性の引数の数と種類が正しくない場合も報告します。"
+            + "slangc はコンパイルの誤り (E31001・E31102・E31103・E31123・E31209・E31211・E31210 など) にします。",
         helpLinkUri: DocumentationLinks.For("SG0304"));
 
     /// <summary>初期値の無い static const。</summary>

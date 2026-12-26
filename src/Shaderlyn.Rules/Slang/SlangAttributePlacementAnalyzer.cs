@@ -90,21 +90,21 @@ internal sealed class SlangAttributePlacementAnalyzer : SemanticRuleAnalyzer
         foreach (AnalyzedProgram program in compilation.Programs)
         {
             ShaderSyntaxToken[] tokens = [.. program.Tree.PreprocessResult.Tokens.Where(t => !t.IsMissing)];
-            HashSet<string> userAttributes = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>()
-                .Select(s => s.Name).Where(n => n.EndsWith("Attribute", StringComparison.Ordinal)).Select(n => n[..^"Attribute".Length])];
             List<ShaderSyntaxToken> arguments = [];
 
-            for (int i = 0; i + 1 < tokens.Length; i++)
+            foreach (SlangAttribute attribute in SlangAttribute.Find(program, tokens))
             {
-                if (tokens[i].Kind != ShaderSyntaxKind.OpenBracketToken || !StartsAttribute(tokens, i) || Parse(tokens, i) is not { } attribute
-                    || !Allowed.TryGetValue(attribute.Name, out Target allowed) || userAttributes.Contains(attribute.Name))
+                if (!Allowed.TryGetValue(attribute.Name, out Target allowed))
                 {
                     continue;
                 }
 
                 if (CheckedArguments.Contains(attribute.Name))
                 {
-                    arguments.AddRange(attribute.Arguments.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken));
+                    arguments.AddRange(attribute.ArgumentTokens.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("true" or "false")
+                        // 関数・型・メンバーの名前は対象外。
+                        && attribute.ArgumentTokens[i + 1].Kind != ShaderSyntaxKind.OpenParenToken && !IsMemberAccess(attribute.ArgumentTokens[i - 1])
+                        && !compilation.TypeSystem.TryDescribeNumeric(t.Text, out _)));
                 }
 
                 Target target = TargetAt(tokens, attribute.End);
@@ -118,6 +118,8 @@ internal sealed class SlangAttributePlacementAnalyzer : SemanticRuleAnalyzer
             ReportUndeclared(context, compilation, tokens, arguments);
         }
     }
+
+    private static bool IsMemberAccess(ShaderSyntaxToken token) => token.Kind is ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken;
 
     /// <summary>属性の引数にだけ現れる名前を報告する。</summary>
     private static void ReportUndeclared(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, ShaderSyntaxToken[] tokens, List<ShaderSyntaxToken> arguments)
@@ -137,54 +139,6 @@ internal sealed class SlangAttributePlacementAnalyzer : SemanticRuleAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.UndeclaredIdentifier, location, argument.Text, "どこにも"));
             }
         }
-    }
-
-    /// <summary><c>[</c> が、添字ではなく属性の始まりになる位置か。</summary>
-    private static bool StartsAttribute(ShaderSyntaxToken[] tokens, int open)
-        => open == 0 || tokens[open - 1].Kind is ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.CloseBracketToken
-               or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.CloseParenToken or ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.ColonToken
-           || tokens[open - 1].Text == "else";
-
-    /// <summary><c>[名前(引数)]</c> か <c>[[名前(引数)]]</c> を解析する。</summary>
-    private static (string Name, ShaderSyntaxToken At, ShaderSyntaxToken[] Arguments, int End)? Parse(ShaderSyntaxToken[] tokens, int open)
-    {
-        bool isDoubled = tokens[open + 1].Kind == ShaderSyntaxKind.OpenBracketToken;
-        int at = open + (isDoubled ? 2 : 1);
-
-        if (at + 3 >= tokens.Length)
-        {
-            return null;
-        }
-
-        string name = tokens[at].Text;
-        int next = at + 1;
-
-        if (tokens[next].Kind == ShaderSyntaxKind.ColonColonToken)
-        {
-            name += "::" + tokens[next + 1].Text;
-            next += 2;
-        }
-
-        int start = next;
-
-        if (tokens[next].Kind == ShaderSyntaxKind.OpenParenToken)
-        {
-            int depth = 0;
-
-            for (; next < tokens.Length; next++)
-            {
-                depth += tokens[next].Kind == ShaderSyntaxKind.OpenParenToken ? 1 : tokens[next].Kind == ShaderSyntaxKind.CloseParenToken ? -1 : 0;
-
-                if (depth == 0)
-                {
-                    next++;
-                    break;
-                }
-            }
-        }
-
-        int end = next + (isDoubled ? 2 : 1);
-        return end < tokens.Length && tokens[next..end].All(t => t.Kind == ShaderSyntaxKind.CloseBracketToken) ? (name, tokens[at], tokens[start..next], end) : null;
     }
 
     /// <summary>属性の後ろの対象。特定できない場合は <see cref="Target.None"/>。</summary>

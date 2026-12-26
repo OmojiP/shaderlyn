@@ -1452,7 +1452,8 @@ internal sealed class SlangParser : ShaderParser
                 case ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.CommaToken
                     or ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken or ShaderSyntaxKind.AsteriskToken
                     or ShaderSyntaxKind.OpenBracketToken or ShaderSyntaxKind.CloseBracketToken or ShaderSyntaxKind.MinusToken
-                    or ShaderSyntaxKind.BarToken or ShaderSyntaxKind.AmpersandToken or ShaderSyntaxKind.PlusToken:
+                    or ShaderSyntaxKind.BarToken or ShaderSyntaxKind.AmpersandToken or ShaderSyntaxKind.PlusToken
+                    or ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken:
                     break;
 
                 default:

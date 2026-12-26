@@ -477,7 +477,7 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
                 case IdentifierExpressionSyntax identifier when _binder.ResolveName(identifier).Candidates is { IsDefaultOrEmpty: true }
                                                                 && compilation.GetFunctionDeclarations(identifier.Name, program) is { IsDefaultOrEmpty: false } named
-                                                                && (!compilation.IsSlang || (named.All(f => f.Parent is CompilationUnitSyntax) && !compilation.UnanalyzedIdentifiers.Contains(identifier.Name))):
+                                                                && (!compilation.IsSlang || (named.All(f => f.Parent is CompilationUnitSyntax) && !compilation.UnanalyzedIdentifiers.Contains(identifier.Name) && !IsMemberName(identifier))):
                     return new ValueType(Kind.Function, identifier.Name);
 
                 case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call
@@ -498,6 +498,10 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                 : _binder.IsStructType(evaluated) && !_binder.IsTemplateStruct(evaluated) ? new ValueType(Kind.Struct, evaluated)
                 : null;
         }
+
+        /// <summary>囲む構造体のフィールドの名前か。Slang では、関数と同じ名前のフィールドが優先される。</summary>
+        private static bool IsMemberName(IdentifierExpressionSyntax identifier)
+            => identifier.Ancestors().OfType<StructDeclarationSyntax>().Any(s => s.BaseType is not null || s.Fields.Any(f => f.Variables.Any(v => v.Name == identifier.Name)));
 
         /// <summary>変数・フィールド・配列の要素を宣言した型と、残っている配列の次元の数。</summary>
         private (TypeSyntax Type, int Dimensions)? DeclarationOf(ExpressionSyntax expression)

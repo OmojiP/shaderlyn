@@ -343,14 +343,14 @@ Slang 固有のものです。slangc 2026.19 がエラーにする箇所を、sl
 | [SG0102](SG0102.md) | 修飾子をそこに書けない (関数の外の static が存在しない const・constexpr、初期値つきの uniform、局所変数の groupshared、フィールドの __ref、属性と可視性の繰り返し、初期値の groupshared、ポインターの coherent、typedef の volatile、static の特殊化定数、[UnscopedEnum] の enum class、[[vk::offset]] と dyn の置き場所など) | エラー |
 | [SG0103](SG0103.md) | register(…) の書き方か、種類 (t・u・s・b) が資源の型と合わない | エラー |
 | [SG0301](SG0301.md) | 形 (ベクトルの長さ、行列の行と列) の違う値どうしか構造体の値に組み込みの演算子を使用したか、浮動小数にビット演算を使用したか、ポインターでない値に -> を、スカラーに添字を、関わりがない具体的な型どうしに is / as を使用した | エラー |
-| [SG0304](SG0304.md) | [numthreads]・[WaveSize]・[COM]・[RemovedSince] の値が正しくない | エラー |
+| [SG0304](SG0304.md) | 属性の引数の数・種類・値が正しくない ([numthreads]・[WaveSize]・[format]・[require] など) | エラー |
 | [SG0308](SG0308.md) | 大きさの決まらない型 (大きさを書かない配列と、それを含む構造体) を、使用できない場所に使用した | エラー |
 | [SG0309](SG0309.md) | [mutating] でないメソッドの中で自分のフィールドに書き込んだか、読み取り専用の資源の要素、定数バッファの変数、const と let の変数に書き込んだ | エラー |
 | [SG0311](SG0311.md) | if・while などの条件にスカラーでない値を書いた | エラー |
 | [SG0316](SG0316.md) | static const の初期値に、uniform・定数バッファーのメンバー・関数の呼び出しを使用した | エラー |
 | [SG0317](SG0317.md) | static const の初期値が、直接かほかの static const を通して自分自身に依っている | エラー |
 | [SG0318](SG0318.md) | static const に初期値を書いていない | エラー |
-| [SG0321](SG0321.md) | case と default を switch の本体の直下でない場所に、break / continue をループの外に書いた。default が 2 つ、値の同じ case が 2 つある。switch の値が整数でない | エラー |
+| [SG0321](SG0321.md) | case と default を switch の本体の直下でない場所に、break / continue をループの外に書いた。default が 2 つ、値の同じ case が 2 つある。switch の値が整数でない。case の値が定数でないか、switch の値の型に変換できない | エラー |
 | [SG0338](SG0338.md) | [NoDiscard] の関数の戻り値を捨てた | エラー |
 | [SG0341](SG0341.md) | [RemovedSince] で取り除かれた宣言を使用した | エラー |
 | [SG0342](SG0342.md) | インターフェイスに適合する型のフィールドが、同じインターフェイスへ循環して戻る | エラー |

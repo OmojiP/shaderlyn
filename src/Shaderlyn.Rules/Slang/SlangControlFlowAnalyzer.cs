@@ -78,7 +78,7 @@ internal sealed class SlangControlFlowAnalyzer : SemanticRuleAnalyzer
                         break;
 
                     case SwitchStatementSyntax statement:
-                        CheckSwitch(statement, constants, binder, Report);
+                        CheckSwitch(statement, constants, binder, compilation, program, Report);
                         break;
                 }
             }
@@ -94,23 +94,37 @@ internal sealed class SlangControlFlowAnalyzer : SemanticRuleAnalyzer
                 foreach (ImmutableArray<ShaderSyntaxToken> dimension in ArraySizeAnalyzer.Split(ranks).Where(d => d.Length > 2))
                 {
                     if (HlslTokenExpression.Create(dimension[1..^1], declaration, name => binder.TypeSystem.TryDescribeNumeric(name, out _)) is { } size
-                        && SlangNonConstants.Find(binder, size) is var (name, what))
+                        && SlangNonConstants.FindInvalidInteger(compilation, program, binder, size) is var (at, reason))
                     {
-                        Report(HlslRuleDescriptors.InvalidArraySize, name.Identifier, $"配列の大きさは、コンパイル時の定数でなければなりません ({what} '{name.Name}' は定数ではありません)。");
+                        Report(HlslRuleDescriptors.InvalidArraySize, at, $"配列の大きさは、コンパイル時の定数でなければなりません ({reason})。");
                     }
                 }
             }
         }
     }
 
-    private static void CheckSwitch(SwitchStatementSyntax statement, SlangConstants constants, ExpressionTypeBinder binder, Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
+    private static void CheckSwitch(SwitchStatementSyntax statement, SlangConstants constants, ExpressionTypeBinder binder, ShaderCompilation compilation, AnalyzedProgram program,
+        Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report)
     {
+        string? enumeration = EnumOf(statement.Expression);
+        string? integer = null;
+
         if (binder.GetTypesByConfiguration(statement.Expression) is [{ Type: { } type }]
-            && binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape)
-            && (shape.Kind != ShaderNumericKind.Scalar || shape.BaseName is "float" or "double" or "half" or "min16float" or "min10float"))
+            && binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape))
         {
-            report(SlangRuleDescriptors.SwitchStatement, statement.SwitchKeyword,
-                $"switch の値は整数か列挙型でなければなりません (今は {(shape.Kind == ShaderNumericKind.Scalar ? shape.BaseName : type)})。");
+            if (shape.Kind != ShaderNumericKind.Scalar || shape.BaseName is "float" or "double" or "half" or "min16float" or "min10float")
+            {
+                report(SlangRuleDescriptors.SwitchStatement, statement.SwitchKeyword,
+                    $"switch の値は整数か列挙型でなければなりません (今は {(shape.Kind == ShaderNumericKind.Scalar ? shape.BaseName : type)})。");
+            }
+            else
+            {
+                integer = shape.BaseName;
+            }
+        }
+        else if (enumeration is null && NonNumericOf(statement.Expression) is { } other)
+        {
+            report(SlangRuleDescriptors.SwitchStatement, statement.SwitchKeyword, $"switch の値は整数か列挙型でなければなりません (今は {other})。");
         }
 
         bool defaultSeen = false;
@@ -127,15 +141,80 @@ internal sealed class SlangControlFlowAnalyzer : SemanticRuleAnalyzer
 
                 defaultSeen = true;
             }
-            else if (constants.Evaluate(label.Value) is { } value && !values.Add(value))
+            else if (Mismatch(label.Value) is { } mismatch)
+            {
+                report(SlangRuleDescriptors.SwitchStatement, label.Keyword, mismatch);
+            }
+            else if (constants.Evaluate(label.Value) is { } raw && (integer is null ? raw : SlangConstants.TruncateTo(raw, integer)) is var value && !values.Add(value))
             {
                 report(SlangRuleDescriptors.SwitchStatement, label.Keyword, $"case の値 {value} が、同じ switch の前の case と重なっています。");
             }
-            else if (SlangNonConstants.Find(binder, label.Value) is var (name, what))
+            else if (SlangNonConstants.FindInvalidInteger(compilation, program, binder, label.Value) is var (at, reason))
             {
-                report(SlangRuleDescriptors.SwitchStatement, name.Identifier, $"case の値は、コンパイル時の定数でなければなりません ({what} '{name.Name}' は定数ではありません)。");
+                report(SlangRuleDescriptors.SwitchStatement, at, $"case の値は、コンパイル時の定数でなければなりません ({reason})。");
             }
         }
+
+        // 列挙型の値は、基の型と同じ整数にだけ変換される。整数は、列挙型に変換されない。
+        string? Mismatch(ExpressionSyntax value)
+        {
+            if (value is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken })
+            {
+                return "case の値に文字列は使用できません。";
+            }
+
+            string? label = EnumOf(value);
+
+            if (enumeration is not null)
+            {
+                return label == enumeration ? null
+                    : label is not null ? $"case の値の型 {label} が、switch の値の型 {enumeration} と一致しません。"
+                    : constants.Evaluate(value) is not null || value is LiteralExpressionSyntax ? $"case の値が列挙型ではありません。{enumeration} の列挙子を書くか、{enumeration} に型変換してください。"
+                    : null;
+            }
+
+            return label is not null && integer is not null and not "bool" && UnderlyingType(label) is { } underlying && underlying != integer
+                ? $"{label} は {integer} に暗黙に変換できません (基の型は {underlying})。({integer}) を付けて型変換してください。"
+                : null;
+        }
+
+        string? UnderlyingType(string name)
+            => program.Tree.Root.DescendantNodesAndSelf().OfType<EnumDeclarationSyntax>().Where(e => e.Name == name).ToArray() is [var declaration]
+                ? declaration.BaseTypeTokens.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken || char.IsAsciiLetter(t.Text[0])).ToArray() switch
+                {
+                    [] => "int",
+                    [var tag] when binder.TypeSystem.TryDescribeNumeric(tag.Text, out ShaderNumericShape shape) => shape.BaseName,
+                    [var tag] when SlangConstants.IsIntegerType(tag.Text) => tag.Text,
+                    _ => null,
+                }
+                : null;
+
+        // 式の列挙型の名前。型の別名は、元の列挙型の名前にする。
+        string? EnumOf(ExpressionSyntax value)
+        {
+            string? type = value switch
+            {
+                ParenthesizedExpressionSyntax parenthesized => EnumOf(parenthesized.Expression),
+                CastExpressionSyntax cast => cast.Type.Name,
+                InvocationExpressionSyntax { Target: IdentifierExpressionSyntax called } => called.Name,
+                MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax owner } => owner.Name,
+                IdentifierExpressionSyntax name when binder.ResolveName(name).Candidates is [{ Type.TypeName: var declared }] => declared,
+                IdentifierExpressionSyntax name when binder.ResolveName(name).Candidates.IsDefaultOrEmpty
+                    && program.Tree.Root.DescendantNodesAndSelf().OfType<EnumDeclarationSyntax>()
+                        .Where(e => !e.MembersNeedQualification && e.Members.Any(m => m.Name == name.Name)).ToArray() is [{ Name.Length: > 0 } unscoped] => unscoped.Name,
+                _ => null,
+            };
+
+            return type is not null && binder.TryGetEnum(type, out _) ? type : null;
+        }
+
+        // 構造体かリソースの型の名前。
+        string? NonNumericOf(ExpressionSyntax value)
+            => binder.GetTypesByConfiguration(value) is [{ Type: { } known }] && binder.IsStructType(known)
+               && program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Where(s => s.Name == known).ToArray() is [{ Keyword.Text: "struct" }] ? known
+                : value is IdentifierExpressionSyntax name && binder.ResolveName(name).Candidates is [{ Declarator: VariableDeclaratorSyntax { IsArray: false } } resource]
+                  && ResourceElementTypeAnalyzer.IsResource(resource.Type.TypeName) ? resource.Type.TypeName
+                : null;
     }
 
     /// <summary>関数の中で、ループ (と、<paramref name="loopOrSwitch"/> なら switch) の中にあるか。分からない書き方の中にあれば、中にあるものとする。</summary>

@@ -75,13 +75,40 @@ internal sealed partial class SlangConstantArgumentAnalyzer
             {
                 if (arguments[i].Kind == ShaderSyntaxKind.IdentifierToken
                     && (i == 0 || arguments[i - 1].Kind == ShaderSyntaxKind.CommaToken) && (i + 1 == arguments.Length || arguments[i + 1].Kind == ShaderSyntaxKind.CommaToken)
-                    && Describe(node, arguments[i].Text) is { } what
-                    && compilation.IsReportable(arguments[i]) && arguments[i].GetLocation() is { } location)
+                    && Describe(node, arguments[i].Text) is { } what)
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.ArgumentMustBeConstant, location,
-                        $"型引数は、コンパイル時の定数でなければなりません ({what}を使用しています)。static const の変数にしてください。"));
+                    if (compilation.IsReportable(arguments[i]) && arguments[i].GetLocation() is { } location)
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.ArgumentMustBeConstant, location,
+                            $"型引数は、コンパイル時の定数でなければなりません ({what}を使用しています)。static const の変数にしてください。"));
+                    }
+
+                    continue;
+                }
+
+                if ((i == 0 || arguments[i - 1].Kind == ShaderSyntaxKind.CommaToken) && FindInvalid(node, arguments, i) is var (at, reason)
+                    && compilation.IsReportable(at) && at.GetLocation() is { } reasonLocation)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.ArgumentMustBeConstant, reasonLocation, $"型引数は、コンパイル時の定数でなければなりません ({reason})。"));
                 }
             }
+        }
+
+        // 整数の定数にできない式 (関数の呼び出し、浮動小数点数の定数など)。
+        (ShaderSyntaxToken At, string Reason)? FindInvalid(ShaderSyntaxNode node, ImmutableArray<ShaderSyntaxToken> arguments, int start)
+        {
+            int end = start;
+
+            for (int depth = 0; end < arguments.Length && (depth > 0 || arguments[end].Kind != ShaderSyntaxKind.CommaToken); end++)
+            {
+                depth += arguments[end].Kind == ShaderSyntaxKind.OpenParenToken ? 1 : arguments[end].Kind == ShaderSyntaxKind.CloseParenToken ? -1 : 0;
+            }
+
+            ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            return HlslTokenExpression.Create(arguments[start..end], node, name => binder.TypeSystem.TryDescribeNumeric(name, out _)) is { } expression
+                   && SlangNonConstants.Find(binder, expression) is null
+                ? SlangNonConstants.FindInvalidInteger(compilation, program, binder, expression)
+                : null;
         }
 
         string? Describe(ShaderSyntaxNode node, string name)
