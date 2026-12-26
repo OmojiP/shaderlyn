@@ -770,4 +770,14 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "整数の割り算か剰余の割る数が、定数の 0 です。slangc はコンパイルの誤り (E30002) にします。",
         helpLinkUri: DocumentationLinks.For("SG0387"));
+
+    /// <summary>成り立たない static_assert。</summary>
+    public static DiagnosticDescriptor FailedStaticAssert { get; } = new(
+        id: "SG0388",
+        title: "static_assert の条件が成り立ちません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "static_assert の条件が成り立たないか、定数式ではないか、関数の外に書いています。slangc はコンパイルの誤り (E41400・E41402・E20001) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0388"));
 }

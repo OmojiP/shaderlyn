@@ -19,22 +19,45 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
     private const string Khronos = "spirv glsl";
     private const string Graphics = "spirv glsl hlsl";
 
+    /// <summary>ディスクリプタヒープを使用できるコンパイル先。</summary>
+    private const string Heap = Graphics + " wgsl";
+
     /// <summary>一部のコンパイル先だけで使用できる組み込みの関数と型。ステージごとの差は <see cref="SlangStageSupport"/> に記録する。slangc 2026.19 の結果から作成した。</summary>
     private static readonly Dictionary<string, int> Functions = Table(
         (Khronos, ["abort"]),
         ("hlsl cuda", ["WaveMultiPrefixCountBits"]),
         ("spirv hlsl", ["CheckAccessFullyMapped"]),
         ("glsl hlsl cpp cuda", ["debugBreak"]),
-        (Graphics + " cuda", ["WaveMultiPrefixSum", "WaveMultiPrefixProduct"]),
-        (Graphics + " cpp cuda", ["msad4", "getRealtimeClockLow"]));
+        ("hlsl metal", ["GetRenderTargetSamplePosition"]),
+        (Khronos + " cuda", ["WaveClusteredRotate"]),
+        (Khronos + " metal cuda", ["WaveRotate"]),
+        (Graphics + " metal wgsl cuda", ["WaveShuffle"]),
+        (Graphics + " metal cuda", ["WaveGetActiveMask"]),
+        (Graphics + " cuda",
+        [
+            "WaveMultiPrefixSum", "WaveMultiPrefixProduct", "WaveMultiPrefixBitAnd", "WaveMultiPrefixBitOr", "WaveMultiPrefixBitXor",
+            "WaveMultiPrefixExclusiveSum", "WaveMultiPrefixInclusiveSum", "WaveGetConvergedMask",
+        ]),
+        (Graphics + " cpp cuda", ["msad4", "getRealtimeClockLow", "asfloat16"]),
+        (Heap, ["UntypedResourceHandle", "UntypedSamplerHandle"]));
 
-    private static readonly int SubpassTargets = (Graphics + " metal").Split(' ').Sum(SlangSupport.TargetBit);
+    private static readonly int HeapTargets = Bits(Heap);
+    private static readonly int WideHandleTargets = Bits("spirv cuda");
+    private static readonly int AtomicTargets = Bits(Graphics + " metal cuda");
+    private static readonly int WideAtomicTargets = Bits(Graphics + " cuda");
+    private static readonly int SubpassTargets = Bits(Graphics + " metal");
 
     private static readonly Dictionary<string, int> Types = Table(
         (Graphics + " metal cpp", ["Buffer", "RWBuffer", "RasterizerOrderedBuffer"]),
         (Graphics + " metal", ["RayQuery"]),
         (Graphics + " cpp cuda", ["CoopVec"]),
+        ("spirv hlsl metal cuda", ["CoopMat"]),
         (Graphics + " metal wgsl cpp", ["Texture2DMS"]));
+
+    /// <summary>ポインターの型引数に指定する、データの配置の型。</summary>
+    private static readonly Dictionary<string, int> Layouts = Table(
+        (Khronos, ["Std430DataLayout"]),
+        ("spirv cpp cuda", ["CDataLayout"]));
 
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
@@ -65,9 +88,11 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
             SlangTypeContents types = new(program);
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
             SlangExecutedCode executed = new(compilation, program);
+            HlslOutputUse outputs = new(compilation);
             Dictionary<FunctionDeclarationSyntax, string?> missing = new(ReferenceEqualityComparer.Instance);
             Dictionary<FunctionDeclarationSyntax, string> stages = new(ReferenceEqualityComparer.Instance);
             bool importsGlsl = program.Tree.PreprocessResult.Tokens is var tokens && Enumerable.Range(0, Math.Max(0, tokens.Length - 1)).Any(i => tokens[i].Text == "import" && tokens[i + 1].Text == "glsl");
+            bool importsWorkgraph = tokens.Any(t => t.Text == "workgraph");
             string? stage = null;
             bool everywhere = false;
 
@@ -120,6 +145,13 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
 
                 foreach (ShaderSyntaxNode node in function.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
                 {
+                    if (node is InvocationExpressionSyntax or ElementAccessExpressionSyntax && !SlangCapabilityConflictAnalyzer.IsInTargetSwitch(node)
+                        && ((SlangTextureSupport.Find(node, TypeOf, ElementOf, target, stage is "raygeneration" or "closesthit" or "anyhit" or "intersection" or "miss" or "callable") is { } texture && (!texture.OnlyExecuted || IsGenerated((ExpressionSyntax)node)) ? texture.Feature : null)
+                            ?? MissingMember(function, (ExpressionSyntax)node)) is { } member)
+                    {
+                        return member;
+                    }
+
                     switch (node)
                     {
                         case TypeSyntax { NestedTypeTokens.IsEmpty: true } type when MissingType(type) is { } feature:
@@ -137,7 +169,8 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
                             when SlangStageSupport.NameOf(method, e => binder.GetEvaluatorFor(e).Evaluate(e)) is { } known && Lacks(known) && !SlangCapabilityConflictAnalyzer.IsInTargetSwitch(method):
                             return $"メソッド '{((MemberAccessExpressionSyntax)method.Target).Name}' ";
 
-                        case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "SubpassLoad" } } when (SubpassTargets & target) == 0:
+                        case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "SubpassLoad" } } when (SubpassTargets & target) == 0 || stage is not (null or "pixel"):
+                            everywhere = stage is not (null or "pixel");
                             return "SubpassInput のメソッド 'SubpassLoad' ";
 
                         case InvocationExpressionSyntax call when SlangExecutedCode.CalleeName(call) is { } callee && !SlangCapabilityConflictAnalyzer.IsInTargetSwitch(call):
@@ -145,6 +178,22 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
                             if (!declared.Contains(callee) && !(callee == "abort" && !call.ArgumentExpressions.Any()) && ((Functions.TryGetValue(callee, out int supported) && (supported & target) == 0) || Lacks(callee)))
                             {
                                 return $"組み込みの関数 '{callee}' ";
+                            }
+
+                            if (callee == "Barrier" && importsWorkgraph && !declared.Contains(callee) && (SlangSupport.TargetBit("hlsl") & target) == 0)
+                            {
+                                return $"組み込みの関数 '{callee}' ";
+                            }
+
+                            if (!declared.Contains(callee) && MissingOverload(call, callee) is { } overload)
+                            {
+                                return overload;
+                            }
+
+                            if (AllExclude(functions.Where(f => f.Name == callee && f.Parent is CompilationUnitSyntax))
+                                || (types.Find(callee) is { } constructed && AllExclude(constructed.Members.OfType<FunctionDeclarationSyntax>().Where(f => f.Name == "__init"))))
+                            {
+                                return $"'{callee}' ";
                             }
 
                             if (unique.TryGetValue(callee, out FunctionDeclarationSyntax? next) && (next.Parent is CompilationUnitSyntax || next.Parent == function.Parent) && FindMissing(next) is { } found)
@@ -159,6 +208,95 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
                 return null;
             }
 
+            string? TypeOf(ExpressionSyntax value) => binder.GetEvaluatorFor(value).Evaluate(value);
+
+            // テクスチャかテクスチャの配列の変数の、型引数に書いた要素の型。
+            string? ElementOf(ExpressionSyntax texture)
+            {
+                while (texture is ElementAccessExpressionSyntax element)
+                {
+                    texture = element.Target;
+                }
+
+                TypeSyntax? type = texture is IdentifierExpressionSyntax name && binder.ResolveName(name).Candidates is [{ Declarator: { } declarator }]
+                    ? declarator is ParameterSyntax parameter ? parameter.Type : (declarator.Parent as VariableDeclarationSyntax)?.Type
+                    : null;
+                return type is null || type.TemplateArguments.IsDefaultOrEmpty ? null : string.Concat(type.TemplateArguments.Select(t => t.Text));
+            }
+
+            // 組み込みの関数のうち、引数の型によって使用できなくなるもの。
+            string? MissingOverload(InvocationExpressionSyntax call, string callee)
+                => call.ArgumentExpressions.FirstOrDefault() is { } first
+                   && ((callee == "DescriptorHandle" && ((TypeOf(first) switch { "uint64_t" => WideHandleTargets, "uint2" => HeapTargets, _ => HeapTargets | WideHandleTargets }) & target) == 0)
+                       || (callee == "WaveRotate" && target == SlangSupport.TargetBit("metal")
+                            && TypeOf(first) is { } rotated && (rotated.StartsWith("bool", StringComparison.Ordinal) || SlangTextureSupport.ScalarOf(rotated) is "uint8_t" or "int8_t" or "uint64_t" or "int64_t" or "double")
+                            && IsGenerated(call))
+                       || (callee == "InterlockedAdd" && target == SlangSupport.TargetBit("hlsl") && TypeOf(first) == "float" && executed.IsExecuted(call)))
+                    ? $"第 1 引数が {TypeOf(first)} の組み込みの関数 '{callee}' " : null;
+
+            // 生成するコードに含まれるか。書き込みは、実行される場合に必ず含まれる。
+            bool IsGenerated(ExpressionSyntax use)
+                => executed.IsExecuted(use)
+                   && (use is InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Store" } }
+                       || (use.Parent is AssignmentExpressionSyntax assignment && assignment.Left == use)
+                       || outputs.IsOutput(program, use));
+
+            // コンパイル先で使用できない、組み込みの型のメソッドと添字、[require] を付けたメソッド。
+            string? MissingMember(FunctionDeclarationSyntax function, ExpressionSyntax use)
+            {
+                if (use is ElementAccessExpressionSyntax element)
+                {
+                    return element.Target is IdentifierExpressionSyntax { Name: "ResourceDescriptorHeap" or "SamplerDescriptorHeap" } heap ? (HeapTargets & target) == 0 ? $"'{heap.Name}' " : null
+                        : target == SlangSupport.TargetBit("metal") && IsCoopMat(TypeOf(element.Target)) ? "CoopMat の添字"
+                        : null;
+                }
+
+                if (use is not InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax access })
+                {
+                    return null;
+                }
+
+                string method = access.Name;
+
+                if (method is "getCount" or "copyFrom" && target == SlangSupport.TargetBit("metal") && IsCoopMat(TypeOf(access.Target)))
+                {
+                    return $"CoopMat のメソッド '{method}' ";
+                }
+
+                if (method.StartsWith("Interlocked", StringComparison.Ordinal))
+                {
+                    int supported = method.EndsWith("F16", StringComparison.Ordinal) ? Bits("spirv hlsl cuda")
+                        : method.EndsWith("64", StringComparison.Ordinal) || method.EndsWith("Float", StringComparison.Ordinal) || method.EndsWith("FloatBitwise", StringComparison.Ordinal) ? WideAtomicTargets
+                        : AtomicTargets;
+                    return (supported & target) == 0 && TypeOf(access.Target) == "RWByteAddressBuffer" ? $"RWByteAddressBuffer のメソッド '{method}' " : null;
+                }
+
+                if (method is "load" or "store" or "exchange" or "compareExchange" && target == SlangSupport.TargetBit("cpp")
+                    && TypeOf(access.Target)?.Split('<')[0] == "Atomic")
+                {
+                    return $"Atomic のメソッド '{method}' ";
+                }
+
+                if (!functions.Any(f => f.Name == method && f.Parent is StructDeclarationSyntax))
+                {
+                    return null;
+                }
+
+                string? owner = access.Target is IdentifierExpressionSyntax name && types.Find(name.Name) is not null ? name.Name : TypeOf(access.Target)?.Split('<')[0];
+
+                if (owner is null || types.Find(owner) is not { Keyword.Text: "struct" or "class" } structure)
+                {
+                    return null;
+                }
+
+                FunctionDeclarationSyntax[] methods = [.. structure.Members.OfType<FunctionDeclarationSyntax>().Where(f => f.Name == method)];
+                return AllExclude(methods) ? $"メソッド '{method}' "
+                    : methods is [{ Body: not null } single] && single != function ? FindMissing(single)
+                    : null;
+            }
+
+            bool AllExclude(IEnumerable<FunctionDeclarationSyntax> overloads) => overloads.ToArray() is { Length: > 0 } all && all.All(f => Excludes(f.Attributes));
+
             // どのコンパイル先でも使用できない clip と微分の一部は、StageRestrictedFeatureAnalyzer が報告する。
             bool Lacks(string function)
             {
@@ -172,8 +310,13 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
             }
 
             string? MissingType(TypeSyntax type)
-                => !declared.Contains(type.NameToken.Text) ? Types.TryGetValue(type.NameToken.Text, out int supported) && (supported & target) == 0 ? $"組み込みの型 '{type.NameToken.Text}' " : null
-                    : types.Find(type.NameToken.Text) is { Keyword.Text: "struct" or "class" } structure && Excludes(structure.LeadingAttributes) ? $"型 '{structure.Name}' "
+                => !declared.Contains(type.NameToken.Text) && Types.TryGetValue(type.NameToken.Text, out int supported) && (supported & target) == 0 ? $"組み込みの型 '{type.NameToken.Text}' "
+                    : type.DescendantTokens().Select(MissingTypeName).FirstOrDefault(n => n is not null);
+
+            // ConstantBuffer<T> のような型引数に書いた型も、使用した扱いになる。
+            string? MissingTypeName(ShaderSyntaxToken token)
+                => types.Find(token.Text) is { Keyword.Text: "struct" or "class" } structure ? Excludes(structure.LeadingAttributes) ? $"型 '{structure.Name}' " : null
+                    : Layouts.TryGetValue(token.Text, out int supported) && (supported & target) == 0 ? $"組み込みの型 '{token.Text}' "
                     : null;
 
             bool Excludes(ImmutableArray<AttributeSyntax> attributes) => SlangSupport.Of(attributes) is { } supports && supports.All(s => (s.Targets & target) == 0);
@@ -217,6 +360,10 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
         return false;
     }
 
+    private static bool IsCoopMat(string? type) => type?.Split('<')[0] == "CoopMat";
+
+    private static int Bits(string targets) => targets.Split(' ').Sum(SlangSupport.TargetBit);
+
     private static Dictionary<string, int> Table(params (string Targets, string[] Names)[] rows)
-        => rows.SelectMany(r => r.Names.Select(n => (n, r.Targets.Split(' ').Sum(SlangSupport.TargetBit)))).ToDictionary(r => r.n, r => r.Item2, StringComparer.Ordinal);
+        => rows.SelectMany(r => r.Names.Select(n => (n, Bits(r.Targets)))).ToDictionary(r => r.n, r => r.Item2, StringComparer.Ordinal);
 }

@@ -340,7 +340,7 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary><c>__target_switch</c>・<c>__stage_switch</c> の中の呼び出しか。分岐ごとに必要な機能が異なるため、比較しない。</summary>
-    internal static bool IsInTargetSwitch(InvocationExpressionSyntax call)
+    internal static bool IsInTargetSwitch(ShaderSyntaxNode call)
         => call.Ancestors().TakeWhile(n => n is not FunctionDeclarationSyntax)
             .Any(n => n is ShaderSyntaxNode node && node.DescendantTokens().FirstOrDefault()?.Text is "__target_switch" or "__stage_switch");
 }

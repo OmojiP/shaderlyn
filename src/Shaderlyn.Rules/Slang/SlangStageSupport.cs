@@ -98,7 +98,44 @@ internal static class SlangStageSupport
         ]),
         ("- - - - - - - sghu sghu sghu - -",
         [
-            "InstanceIndex", "InstanceID", "PrimitiveIndex", "ObjectToWorld3x4", "WorldToObject",
+            "InstanceIndex", "InstanceID", "PrimitiveIndex", "ObjectToWorld3x4", "ObjectToWorld4x3", "ObjectToWorld",
+            "WorldToObject3x4", "WorldToObject4x3", "WorldToObject",
+        ]),
+        ("- - - - - - sghu sghu - - sghu -",
+        [
+            "TraceRay",
+        ]),
+        ("- - - - - - sghu sghu - - sghu sghu",
+        [
+            "CallShader",
+        ]),
+        ("- - - - - - sghu - - - - -",
+        [
+            "ReorderThread",
+        ]),
+        ("- - - - - - - - - sghu - -",
+        [
+            "ReportHit",
+        ]),
+        ("- - - - - - - - sghu - - -",
+        [
+            "IgnoreHit", "AcceptHitAndEndSearch",
+        ]),
+        ("- - - - - - - sgh sghu sghu - -",
+        [
+            "ObjectRayDirection",
+        ]),
+        ("- - - - - - - sg sg sg sg -",
+        [
+            "RayCurrentTime",
+        ]),
+        ("- - - - - - - sg sg - - -",
+        [
+            "HitTriangleVertexPosition",
+        ]),
+        ("- - - - - sghm - - - - - -",
+        [
+            "DispatchMesh", "SetMeshOutputCounts",
         ]),
         ("- - - - - - - sghu sghu - - -",
         [
@@ -162,7 +199,7 @@ internal static class SlangStageSupport
         }
 
         return access.Name is "GetDimensions" or "Append" or "Consume" or "IncrementCounter" ? $"{access.Name}:{type.Split('<')[0]}"
-            : type.StartsWith("Texture", StringComparison.Ordinal) || type.StartsWith("Sampler", StringComparison.Ordinal) ? "Texture." + access.Name
+            : type.StartsWith("Texture", StringComparison.Ordinal) || type.StartsWith("DepthTexture", StringComparison.Ordinal) || type.StartsWith("Sampler", StringComparison.Ordinal) ? "Texture." + access.Name
             : null;
     }
 }

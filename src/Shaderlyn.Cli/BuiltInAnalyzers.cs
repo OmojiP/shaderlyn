@@ -75,6 +75,7 @@ public static class BuiltInAnalyzers
         new Rules.Slang.SlangLayoutQualifierAnalyzer(),
         new Rules.Slang.SlangComputeDerivativeAnalyzer(),
         new Rules.Slang.SlangDivisionAnalyzer(),
+        new Rules.Slang.SlangStaticAssertAnalyzer(),
         new ShaderStageAnalyzer(),
         new CompilerPragmaAnalyzer(),
         new Native16BitConstantBufferAnalyzer(),

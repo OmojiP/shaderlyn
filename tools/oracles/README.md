@@ -93,6 +93,7 @@ Slang では、コンパイラの警告と、試験のファイルにある 2 �
 - 2 つ目以降の指示の行の引数で、コンパイラが誤りか警告を出した行への指摘
 
 正解の誤り (見落としを数える対象) は、これまでどおり最初の指示の行の引数で出たものだけです。
+位置のない誤りと、組み込みのヘッダ (`hlsl.meta.slang` など) の行に出る誤りは、行を比較できないため、Shaderlyn がそのファイルにエラーを 1 つ以上報告していれば一致とします。
 
 `--use-args` を付けると、正解に記録したコンパイラの引数のうち設定ファイルに当たるもの (Slang の `-target`・`-experimental-feature`・`-specialize` と `-entry f<T>`・`-unscoped-enum`・`-D`・`-I`、
 HLSL の `-T`・`-E`・`-HV`・`-enable-16bit-types`・`-enable-payload-qualifiers`・`-disable-payload-qualifiers`・`-Gec`・`-D`・`-I`。FXC で記録したものは `hlsl: compiler: fxc`) を、
@@ -133,8 +134,8 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | GLSL | glslang 16.6.0 | opengl-es-sdk-for-android・LearnOpenGL | 393 | 0 | 0 | 0 | — |
 | WGSL | naga 30.0.1 | 誤りの試験・naga・wgpu・webgpu-samples・Bevy | 565 | 248 | 0 | 0 | 14 |
 | Godot | Godot 4.7.2 | 誤りの例・godot-demo-projects・godot-shaders | 618 | 414 | 0 | 0 | 0 |
-| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 444 | 15 |
-| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 155 | 2 |
+| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 395 | 15 |
+| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 146 | 2 |
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 653 | 0 |
@@ -153,7 +154,13 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   Falcor のアプリケーションが定義するマクロは渡していないので、slangc もそれによる誤りを報告します。Shaderlyn も同じ条件で比較します
 - Slang の Falcor の見落としは、ほとんどが、アプリケーションが渡すマクロ (`SCENE_GEOMETRY_TYPES`・`SAMPLE_GENERATOR_TYPE`・`GROUP_SIZE` など) と、実行時に作成するモジュールが存在しないことによるものです。
   Shaderlyn は、定義されていないマクロの `#if` を両方の場合で解析するため、マクロの定義を必要とするファイルを誤りにしません
-- Slang のほかの試験の見落としは、まだ分類していません
+- Slang の tests の見落とし 395 件のうち 147 件は、次の理由によるものです。残りの 248 件は、分類と検査の追加を進めています
+  - コマンドラインの指定の誤り (53 件): `-trace-coverage` や `-profile` など、設定ファイルに対応する項目がない引数を検査する試験です
+  - 存在しないモジュールとマクロ (27 件): neural の試験が、試験の実行環境で定義するマクロとモジュールを必要とします
+  - 言語サーバーの試験 (21 件): 書きかけのコードです。slangc は後ろの行にも誤りを出します
+  - slangc の内部の失敗と、後段のコンパイラの誤り (21 件): glslang や nvrtc の失敗など、Slang のコードの誤りとは限らないものです
+  - 前処理の結果の行の違い (15 件): マクロの展開や `#line` により、slangc が別の行か別の名前のファイルに誤りを出します
+  - 取り込んだモジュールの中の誤り (10 件): `import` した側の行にも誤りが出ます
 - HLSL の DXC の試験の誤報告 1 件は、実行されない分岐の中だけで参照するリソースのレジスタの重複 (HL0211) です (docs/guide/environments/hlsl.md の「DXC と違う所」)
 - HLSL の先走りは、値を返さない経路 (CF0501) を関数の名前の行に報告すること (DXC は閉じ括弧の行) と、意味の誤りがあるファイルで DXC がエントリポイントの不足 (CF0301) を報告しないこと、展開できないループ (HL0388) を DXC がループの属性でなく展開に失敗した命令の行に報告すること、DXC が最初の誤りで検査を終えるファイルで、その前の行の誤った Barrier (HL0406) も報告することなどによる差です
 - HLSL の見落としは、分類と検査の追加を進めています

@@ -22,7 +22,7 @@
 //   見落とし コンパイラの誤りの行に、Shaderlyn のエラーが無いもの。取り込んだファイルの中の誤りは、そのファイルの同じ行で探す
 //   先走り   コンパイラが誤りにするファイルで、コンパイラの最初の誤りより前の行に Shaderlyn が出したエラー。
 //            Godot のように最初の誤りで止まるコンパイラでは、その前は正しいはずなので、誤報告の疑いがある
-//   Godot のプリプロセッサの失敗 (最初の # の行に出る) は、行を比べず、ファイルにエラーがあれば合うとする
+//   Godot のプリプロセッサの失敗 (最初の # の行に出る)、位置のない誤り (naga・slangc)、slangc の組み込みのヘッダの行に出る誤りは、行を比べず、ファイルにエラーがあれば合うとする
 // 終了コードは、食い違いが無ければ 0、あれば 1、使い方の誤りは 2。
 
 import { execFile } from "node:child_process";
@@ -72,7 +72,7 @@ for (const oraclePath of oracles) {
   let failing = 0;
 
   for (const path of paths) {
-    const expected = oracle.files[path].errors.map(e => ({ ...e, path: e.file ? includedPath(path, e.file) : path }));
+    const expected = oracle.files[path].errors.map(e => ({ ...e, path: e.file && !anyLine(e) ? includedPath(path, e.file) : path }));
     const reported = ours.filter(d => d.analyzed === key(path));
     const row = { file: path, theirs: expected, ours: reported.map(({ analyzed, ...d }) => d), falsePositives: [], agreed: [], misses: [], early: [] };
 
@@ -329,7 +329,8 @@ function hlslConfigFor(compiler, commandLine, path, directive) {
  */
 function anyLine(error) {
   // naga は検証の誤りの一部 (型や入口の誤り) に位置を付けない (行 0)。
-  return error.message.startsWith("Tokenizer: Unknown character #35") || error.line === 0;
+  // slangc は、組み込みのヘッダの中の static_assert の誤りを、呼び出した行でなくヘッダの行に出す。
+  return error.message.startsWith("Tokenizer: Unknown character #35") || error.line === 0 || /\.meta\.slang$/.test(error.file ?? "");
 }
 
 /** 取り込んだファイルの誤り (Godot なら res://...) の、ディスクの上のパス。 */

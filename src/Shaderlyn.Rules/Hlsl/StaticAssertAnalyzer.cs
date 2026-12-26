@@ -67,7 +67,7 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
 
     /// <summary>括弧の中を、条件と文字列に分ける。</summary>
     /// <returns>条件と文字列のトークン。文字列を省略した場合、<c>Message</c> は <see langword="null"/>。括弧が閉じていない場合は <see langword="null"/>。</returns>
-    private static (ImmutableArray<ShaderSyntaxToken> Condition, ImmutableArray<ShaderSyntaxToken>? Message)? Split(ImmutableArray<ShaderSyntaxToken> tokens)
+    internal static (ImmutableArray<ShaderSyntaxToken> Condition, ImmutableArray<ShaderSyntaxToken>? Message)? Split(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         int depth = 0;
         int comma = -1;
