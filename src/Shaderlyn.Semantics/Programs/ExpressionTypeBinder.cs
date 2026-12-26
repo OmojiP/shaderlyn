@@ -856,12 +856,12 @@ public sealed partial class ExpressionTypeBinder
         return evaluator;
     }
 
-    /// <summary>関数の中に宣言が存在しない名前の型を取得する関数を返す。HLSL のメソッドの中では、構造体のフィールドを優先する。</summary>
+    /// <summary>関数の中に宣言が存在しない名前の型を取得する関数を返す。HLSL と Slang のメソッドの中では、構造体のフィールドを優先する。</summary>
     /// <param name="owner">メソッドを持つ構造体の名前。</param>
     /// <param name="global">関数の外の名前の型を取得する関数。</param>
     private Func<string, ResolvedTypeName?> OutsideFunction(string? owner, Func<string, ResolvedTypeName?> global)
     {
-        if (owner is null || TypeSystem is not HlslTypeSystem)
+        if (owner is null || TypeSystem is not (HlslTypeSystem or SlangTypeSystem))
         {
             return global;
         }
@@ -871,8 +871,15 @@ public sealed partial class ExpressionTypeBinder
 
         return name => fields is not null && fields.TryGetValue(name, out ResolvedTypeName field)
             ? field
-            : varying is not null && varying.ContainsKey(name) ? null : global(name);
+            : varying is not null && varying.ContainsKey(name) ? null
+            // Slang の property と、extension か関連型のメンバーは構文木に含まれないため、型を決めない。
+            : TypeSystem is SlangTypeSystem && Unanalyzed.Contains(name) ? null
+            : global(name);
     }
+
+    private FrozenSet<string> Unanalyzed => _unanalyzed ??= Program.Tree.UnanalyzedIdentifiers.Select(t => t.Text).ToFrozenSet(StringComparer.Ordinal);
+
+    private FrozenSet<string>? _unanalyzed;
 
     /// <summary>名前だけの呼び出しが、囲む構造体のメソッドの呼び出し (<c>this.</c> を省いた形) かを判定する (HLSL 2021)。</summary>
     /// <param name="invocation">呼び出し。</param>
@@ -923,11 +930,23 @@ public sealed partial class ExpressionTypeBinder
     /// <summary>関数を囲む <c>template</c> の型引数の名前を集める。</summary>
     /// <returns>型引数の名前。template の中でなければ空。</returns>
     /// <remarks>関数そのものの template と、関数を持つ構造体の template の両方を見る。</remarks>
-    private static FrozenSet<string> TemplateParametersOf(FunctionDeclarationSyntax function)
+    private FrozenSet<string> TemplateParametersOf(FunctionDeclarationSyntax function)
     {
-        string[] names = [.. function.Ancestors().OfType<TemplateDeclarationSyntax>().SelectMany(t => t.ParameterNames)];
+        string[] names =
+        [
+            .. function.Ancestors().OfType<TemplateDeclarationSyntax>().SelectMany(t => t.ParameterNames),
+            // Slang の仮引数は、同じ名前の構造体か型の別名と取り違える場合だけ、不明な型にする。
+            .. GenericNames(function.GenericParameterTokens)
+                .Concat(function.Ancestors().OfType<StructDeclarationSyntax>().SelectMany(s => GenericNames(s.GenericParameterTokens)))
+                .Where(n => _structFields.ContainsKey(n) || Program.Tree.Root.TypeAliases.ContainsKey(n)),
+        ];
         return names.Length == 0 ? FrozenSet<string>.Empty : names.ToFrozenSet(StringComparer.Ordinal);
     }
+
+    /// <summary>Slang のジェネリックの仮引数の名前。</summary>
+    private static IEnumerable<string> GenericNames(ImmutableArray<ShaderSyntaxToken> tokens)
+        => tokens.Where((t, i) => i > 0 && t.Kind == ShaderSyntaxKind.IdentifierToken
+            && (tokens[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken || tokens[i - 1].Text is "each" or "let")).Select(t => t.Text);
 
     /// <summary>型引数を含む型を、分からない型にする。</summary>
     /// <param name="type">宣言から引いた型。</param>

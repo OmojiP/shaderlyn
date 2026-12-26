@@ -144,6 +144,22 @@ public sealed class SwitchAndNameUseTests
     public void インターフェイスのメソッドの実装を検査する(string declarations, int dxc, int fxc)
         => AssertCount($"interface I {{ float f(); }}; {declarations} [numthreads(1, 1, 1)] void main() {{ }}", dxc, fxc, "HL0384");
 
+    [Theory]
+    [InlineData("struct A { int q; }; int f() { return q; }", 1)]
+    [InlineData("struct A { int q; }; struct B { int z() { return q; } };", 1)]
+    [InlineData("struct A { int w() { return 1; } }; int f() { return w(); }", 1)]
+    [InlineData("struct A { static const int q = 1; }; int f() { return q; }", 1)]
+    [InlineData("struct { int q; } g; int f() { return q; }", 1)]
+    [InlineData("struct A { int q; int z(); }; struct B { int r; }; int A::z() { return r; }", 1)]
+    [InlineData("struct A { int q; }; struct M : A { int r; }; struct B : M { int z() { return q + r; } };", 0)]
+    [InlineData("struct A { int z() { return q + w(); } int q; int w() { return 1; } };", 0)]
+    [InlineData("struct A { int q; int z(); }; int A::z() { return q; }", 0)]
+    [InlineData("struct A { int q; }; int f() { A q = (A)0; return q.q; }", 0)]
+    [InlineData("struct A { int q; }; static int q; int f() { return q; }", 0)]
+    [InlineData("struct A { int q; }; cbuffer C { int q; }; int f() { return q; }", 0)]
+    public void 構造体のメンバーの名前を_その構造体の外で参照できない(string declarations, int count)
+        => AssertCount($"{declarations} [numthreads(1, 1, 1)] void main() {{ }}", count, count, "CF0310");
+
     private static void AssertReports(string body, int dxc, int fxc, string id)
         => AssertCount($"{Globals}[numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID)\n{{\n{body}\n}}\n", dxc, fxc, id);
 

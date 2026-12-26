@@ -111,7 +111,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                 {
                     if (method.Body is null
                         || method.Name == "__init"
-                        || method.ModifierTokens.Any(t => t.Text is "static" or "__ref")
+                        || method.ModifierTokens.Any(t => t.Text is "static" or "__ref" or "mutating")
                         || method.Attributes.Any(a => a.Name is "mutating" or "__mutating" or "ref" || a.DescendantTokens().Any(t => t.Text is "mutating" or "__mutating"))
                         || IsMarkedMutating(method))
                     {

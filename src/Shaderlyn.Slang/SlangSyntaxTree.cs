@@ -42,6 +42,7 @@ internal static class SlangSyntaxTree
             UnscopedEnums = effective.Language is SlangLanguageOptions { UnscopedEnums: true },
         };
         CompilationUnitSyntax root = parser.ParseCompilationUnit(out ImmutableArray<Diagnostic> parseDiagnostics);
+        root = parser.AddExtensionMembers(root);
         SyntaxNode.WireParents(root);
 
         ImmutableArray<Diagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();

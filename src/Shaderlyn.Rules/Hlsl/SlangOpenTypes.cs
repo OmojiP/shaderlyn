@@ -42,6 +42,14 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
     /// <remarks><c>extension</c> と <c>property</c> などのどこにも現れない名前のメンバーは、追加されない。</remarks>
     public bool MayHaveMember(string type, string member) => Contains(type) && _mentioned?.Contains(member) != false;
 
+    /// <summary>構文木に含まれない宣言のトークンのうち、解析済みの関数の本体を除いたもの。本体で使用しただけの名前は、宣言ではないため。</summary>
+    internal static IEnumerable<ShaderSyntaxToken> OutsideFunctionBodies(IncompleteDeclarationSyntax declaration)
+    {
+        HashSet<ShaderSyntaxToken> bodies = [.. declaration.BodyMembers.OfType<FunctionDeclarationSyntax>().Concat(declaration.AccessorFunctions)
+            .SelectMany(f => f.Body?.DescendantTokens() ?? [])];
+        return declaration.Tokens.Where(t => !bodies.Contains(t));
+    }
+
     private static SlangOpenTypes Collect(ShaderCompilation compilation)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
@@ -57,7 +65,7 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
             {
                 if (node is IncompleteDeclarationSyntax skipped)
                 {
-                    mentioned.UnionWith(skipped.Tokens.Select(t => t.Text));
+                    mentioned.UnionWith(OutsideFunctionBodies(skipped).Select(t => t.Text));
 
                     // extension S : IFoo の IFoo。標準ライブラリのインターフェイスは、コンパイラがメンバーを追加しうる。
                     if (skipped.Tokens[0].Text is "extension" or "__extension")

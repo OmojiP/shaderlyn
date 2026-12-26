@@ -216,6 +216,9 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   `extension T : IFoo` と列挙型の適合も検査する ([SG0359](docs/rules/SG0359.md))
 - SG0347: 継承の並びに書いた組み込みの型・列挙型と、自分自身に戻る継承。SG0101: `const` を書いていないか、浮動小数点数の型の、インターフェイスの値の要件。
   CF0310: 宣言が存在しない型の `extension`
+- CF0310 (HLSL・Slang): 別の構造体のフィールドかメソッドとしてだけ宣言された名前を、修飾せずに使用している箇所 ([CF0310](docs/rules/CF0310.md))
+- Slang: `extension`・`property`・`__subscript` の本体を、関数の本体と同じように検査する。`extension` は、同じファイルのジェネリックでない構造体を拡張するものが対象
+- CF0410・CF0411 (Slang): 構造体のメソッドの中の代入・初期化・戻り値の型
 - HL0363・CF0404: Slang で受け付けられない、ベクトルの成分を減らす型変換も報告する (`(float3)color4`・`float3(color4)` など)
 - HL0347 (Slang): 列挙型の値の計算の結果を、列挙型に代入したコードも報告する
 - SG0304: Slang の組み込みの属性の、引数の数と種類の誤りも報告する (`[ForceInline(1)]`・`[shader(compute)]`・`[format("r32ff")]`・`[require("spirv")]` など)

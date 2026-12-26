@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
@@ -554,7 +555,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                             break;
 
                         case IncompleteDeclarationSyntax incomplete:
-                            cache.UnionWith(incomplete.Tokens.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+                            cache.UnionWith(SlangOpenTypes.OutsideFunctionBodies(incomplete).Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
                             break;
 
                         default:
@@ -782,6 +783,12 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             {
                 visible = true;
             }
+
+            // 別の構造体のメンバーとしてだけ宣言された名前は、修飾せずに参照できない。
+            if (visible && IsOnlyMemberOfOtherStruct(compilation, program, identifier))
+            {
+                visible = false;
+            }
         }
 
         // シンボルの名前は、有効な構成では値に置き換わる。有効でない構成で宣言されるかは環境で決まる。
@@ -826,6 +833,48 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         }
 
         return resolution.Candidates.IsEmpty ? null : present;
+    }
+
+    /// <summary>名前が、参照の位置を囲む構造体とその基底に含まれないメンバーとしてだけ宣言されているか。</summary>
+    private static bool IsOnlyMemberOfOtherStruct(ShaderCompilation compilation, AnalyzedProgram program, IdentifierExpressionSyntax identifier)
+    {
+        if (!compilation.MemberOnlyOwners.TryGetValue(identifier.Name, out FrozenSet<string>? owners)
+            || compilation.UnanalyzedIdentifiers.Contains(identifier.Name)
+            || compilation.GetExpressionTypeBinder(program).ResolveName(identifier).Kind != DeclaredNameKind.NotFound)
+        {
+            return false;
+        }
+
+        Stack<string> pending = new(identifier.Ancestors().Select(a => a switch
+        {
+            FunctionDeclarationSyntax { OwnerName: { } owner } => owner,
+            StructDeclarationSyntax structure => structure.Name,
+            _ => null,
+        }).OfType<string>());
+        HashSet<string> visited = new(StringComparer.Ordinal);
+
+        while (pending.TryPop(out string? name))
+        {
+            if (!visited.Add(name))
+            {
+                continue;
+            }
+
+            StructDeclarationSyntax[] structures = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Where(s => s.Name == name)];
+
+            // 宣言が見つからない基底は、どのメンバーを持つかを特定できない。
+            if (owners.Contains(name) || structures.Length == 0)
+            {
+                return false;
+            }
+
+            foreach (TypeSyntax inherited in structures.SelectMany(s => s.BaseTypes))
+            {
+                pending.Push(inherited.NameToken.Text);
+            }
+        }
+
+        return true;
     }
 
     /// <summary>1 つの木での、1 つの位置の使用。</summary>

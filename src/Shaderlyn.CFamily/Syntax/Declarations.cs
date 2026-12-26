@@ -882,6 +882,18 @@ public sealed class StructDeclarationSyntax(
     /// <summary>終端のセミコロン。</summary>
     public ShaderSyntaxToken SemicolonToken { get; } = semicolonToken;
 
+    /// <summary>メンバーだけを変更した宣言を作る。</summary>
+    internal StructDeclarationSyntax WithMembers(ImmutableArray<DeclarationSyntax> replaced)
+        => new(Keyword, NameToken, OpenBrace, replaced, CloseBrace, Declarators, SemicolonToken, ColonToken, BaseType, SpecializationTokens)
+        {
+            GenericParameterTokens = GenericParameterTokens,
+            BaseTypes = BaseTypes,
+            Attributes = Attributes,
+            Modifiers = Modifiers,
+            NameOverride = NameOverride,
+            LeadingAttributes = LeadingAttributes,
+        };
+
     /// <summary>メンバーのうち変数宣言であるもの。</summary>
     public IEnumerable<VariableDeclarationSyntax> Fields => Members.OfType<VariableDeclarationSyntax>();
 
@@ -1137,10 +1149,14 @@ public sealed class IncompleteDeclarationSyntax(ImmutableArray<ShaderSyntaxToken
 
     /// <summary>本体の中を宣言として読んだもの (Slang の <c>extension</c> の本体のメンバー)。読んでいなければ空。</summary>
     /// <remarks>
-    /// 子のノードにはしない。本体の中の名前は拡張する型のメンバーを指すが、意味の解析はそれを知らない。子にすると、木をたどる検査が本体の中の名前を「宣言されていない」と報告する。
-    /// 本体を見る検査 (メンバーの可視性など) だけが、このプロパティから読む。
+    /// 子のノードには含めない。拡張する構造体を特定できる場合は、本体の関数をその構造体のメンバーに追加するため、通常の検査の対象になる。
+    /// 特定できない場合に子に含めると、本体の中の名前を「宣言されていない」と誤って報告する。
     /// </remarks>
     public ImmutableArray<DeclarationSyntax> BodyMembers { get; init; } = [];
+
+    /// <summary>Slang の <c>property</c> と <c>__subscript</c> の、本体のある accessor を、同じ仮引数と戻り値の関数にしたもの。</summary>
+    /// <remarks>子のノードには含めない。構文解析が、同じ型のメンバーとして宣言の後ろに追加する。</remarks>
+    internal ImmutableArray<FunctionDeclarationSyntax> AccessorFunctions { get; init; } = [];
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()

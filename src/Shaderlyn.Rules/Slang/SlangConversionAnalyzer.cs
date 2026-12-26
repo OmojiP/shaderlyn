@@ -411,7 +411,7 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
             => IsNumeric(name) ? new Value(Kind.Numeric, name)
                 : _binder.TryGetEnum(name, out _) ? new Value(Kind.Enumeration, name)
                 : Structure(name) is not null ? new Value(Kind.Structure, name)
-                : name == "String" ? new Value(Kind.Text, name)
+                : name is "String" or "string" ? new Value(Kind.Text, "String")
                 : null;
 
         private bool IsNumeric(string name) => compilation.TypeSystem.TryDescribeNumeric(name, out _);

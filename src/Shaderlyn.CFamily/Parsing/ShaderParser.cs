@@ -1525,7 +1525,13 @@ internal abstract class ShaderParser
             }
 
             int positionBefore = _index;
-            members.Add(ParseDeclaration());
+            DeclarationSyntax member = ParseDeclaration();
+            members.Add(member);
+
+            if (member is IncompleteDeclarationSyntax { AccessorFunctions: { IsEmpty: false } accessors })
+            {
+                members.AddRange(accessors);
+            }
 
             if (_index == positionBefore)
             {

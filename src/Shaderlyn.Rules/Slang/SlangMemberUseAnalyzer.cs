@@ -109,7 +109,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
 
                     case ElementAccessExpressionSyntax element when element.Target is IdentifierExpressionSyntax indexed
                                                                     && binder.ResolveName(indexed).Candidates is [var candidate]
-                                                                    && !IsUnusedInitializer(root, element):
+                                                                    && !(candidate.Type.IsArray && IsUnusedInitializer(root, element)):
                         CheckIndex(element, indexed, candidate, binder, constants, Report, (location, name, length, index) =>
                         {
                             if (compilation.IsReportable(element.OpenBracket))
@@ -117,6 +117,17 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                                 context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, name, length, index, string.Empty));
                             }
                         });
+                        break;
+
+                    // メソッドの中で、this. を省いて参照したスカラーのフィールドの添字
+                    case ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax fieldName } element
+                        when binder.ResolveName(fieldName).Kind == DeclaredNameKind.NotFound
+                             && !compilation.UnanalyzedIdentifiers.Contains(fieldName.Name)
+                             && element.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault()?.Fields.Where(f => f.Variables.Any(v => v.Name == fieldName.Name)).ToArray() is [{ Type: { ArrayRanks.IsDefaultOrEmpty: true, IsPointer: false, TemplateArguments.IsDefaultOrEmpty: true } fieldType } field]
+                             && field.Variables.All(v => !v.IsArray)
+                             && binder.TypeSystem.TryDescribeNumeric(fieldType.Name, out ShaderNumericShape fieldShape)
+                             && fieldShape.Kind == ShaderNumericKind.Scalar:
+                        Report(SlangRuleDescriptors.WrongOperandTypes, element.OpenBracket, $"スカラーの値 '{fieldName.Name}' ({fieldType.Name}) に添字は使用できません。");
                         break;
 
                     // sizeof(func) (関数の名前)

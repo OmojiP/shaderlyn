@@ -6,6 +6,7 @@ using Shaderlyn.Core.Syntax;
 using Shaderlyn.Glsl.Parsing;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
+using Shaderlyn.Slang;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
@@ -101,7 +102,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>宣言に含まれる、本体を持つ関数を列挙する。HLSL では、構造体のメソッドと名前空間・template の中の関数を含む。</summary>
+    /// <summary>宣言に含まれる、本体を持つ関数を列挙する。HLSL と Slang では、構造体のメソッドと名前空間・template の中の関数を含む。</summary>
     private static IEnumerable<FunctionDeclarationSyntax> FunctionsIn(DeclarationSyntax declaration, AnalyzedProgram program)
     {
         if (declaration is FunctionDeclarationSyntax { Body: not null } function)
@@ -110,7 +111,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         }
 
         // 関数の中の構造体のメソッドは、囲む関数と一緒に検査する。
-        return program.Tree.Language is HlslLanguageOptions
+        return program.Tree.Language is HlslLanguageOptions or SlangLanguageOptions
             ? declaration.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
                 .Where(f => f.Body is not null && !f.Ancestors().OfType<FunctionDeclarationSyntax>().Any())
             : [];
@@ -1171,6 +1172,24 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             if (!isVoid && reported.Add(location))
             {
                 Report(context, function.Name, returnType, "値を返していません", location);
+            }
+
+            return;
+        }
+
+        // Slang の __init は、作成する構造体か、それから派生した構造体の値を返せる。
+        if (binder.TypeSystem is SlangTypeSystem && function.Name == "__init")
+        {
+            StructDeclarationSyntax? owner = function.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault();
+
+            if (owner is not null
+                && !owner.DescendantTokens().Any(t => t.Text == "__implicit_conversion")
+                && binder.GetEvaluatorFor(value).Evaluate(value) is { } created
+                && created != owner.Name
+                && (binder.TypeSystem.TryDescribeNumeric(created, out _) || (binder.IsStructType(created) && binder.IsDerivedFrom(created, owner.Name) is false))
+                && reported.Add(location))
+            {
+                Report(context, function.Name, owner.Name, $"{created} を返しています", location);
             }
 
             return;
