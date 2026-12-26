@@ -298,7 +298,7 @@ public sealed class SlangRuleTests : IDisposable
     // テクスチャの offset の実引数 (定数バッファーのメンバー、代入し直す変数、ループの変数)
     [InlineData("SG0352", "Texture2D t;\nSamplerState s;\ncbuffer U\n{\n    float2 uv;\n    int2 offset;\n};\nfloat4 f()\n{\n    return t.Sample(s, uv, offset);\n}\n")]
     [InlineData("SG0352", "Texture2D t;\nSamplerState s;\nfloat4 f(float2 uv)\n{\n    int ii = 0;\n    if (uv.x > 0.0f) { ii = 1; }\n    return t.Sample(s, uv, int2(ii, ii));\n}\n")]
-    [InlineData("SG0352", "Texture2D t;\nSamplerState s;\nfloat4 f(float2 uv)\n{\n    float4 r = 0;\n    for (int j = 0; j < 4; j++) { r += t.Sample(s, uv, int2(j, 0)); }\n    return r;\n}\n")]
+    [InlineData("SG0352", "Texture2D t;\nSamplerState s;\nfloat4 f(float2 uv)\n{\n    float4 r = 0;\n    for (int j = 0; j < uv.x; j++) { r += t.Sample(s, uv, int2(j, 0)); }\n    return r;\n}\n")]
     // 関わりの無い具体的な型どうしの is / as
     [InlineData("SG0301", "struct Dog { int bark; }\nstruct Cat { float meow; }\nvoid f()\n{\n    Dog d;\n    bool b = d is Cat;\n}\n")]
     // __floatAsInt の実引数 (浮動小数でない値と、定数でない値)

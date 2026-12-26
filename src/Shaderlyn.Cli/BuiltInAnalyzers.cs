@@ -182,6 +182,7 @@ public static class BuiltInAnalyzers
         new Rules.Slang.SlangConformanceAnalyzer(),
         new Rules.Slang.SlangDerivativeAnalyzer(),
         new Rules.Slang.SlangUserAttributeAnalyzer(),
+        new Rules.Slang.SlangAttributePlacementAnalyzer(),
         new Rules.Slang.SlangInitializerListAnalyzer(),
         new Rules.Slang.SlangConstantArgumentAnalyzer(),
         new Rules.Slang.SlangModuleErrorAnalyzer(),

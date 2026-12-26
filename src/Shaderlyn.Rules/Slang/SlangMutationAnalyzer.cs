@@ -100,7 +100,9 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                     }
                 }
 
-                if (fields.Count == 0)
+                bool hasAccessors = structure.Members.OfType<IncompleteDeclarationSyntax>().Any(m => m.Tokens.Any(t => t.Text == "property"));
+
+                if (fields.Count == 0 && !hasAccessors)
                 {
                     continue;
                 }
@@ -127,7 +129,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                         };
 
                         if (write is not var (at, target)
-                            || WrittenField(binder, types, userStructs, fields, target) is not { } name
+                            || (WrittenField(binder, types, userStructs, fields, target) ?? (hasAccessors ? WrittenProperty(binder, structure, target) : null)) is not { } name
                             || !compilation.IsReportable(at)
                             || at.GetLocation() is not { } location)
                         {
@@ -252,6 +254,15 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
+
+    /// <summary>書き込む先が、この構造体の値を書き換える property の場合は、その名前。</summary>
+    private static string? WrittenProperty(ExpressionTypeBinder binder, StructDeclarationSyntax structure, ExpressionSyntax target)
+        => target switch
+        {
+            MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "this" } } member => member.Name,
+            IdentifierExpressionSyntax identifier when binder.ResolveName(identifier).Candidates.IsDefaultOrEmpty => identifier.Name,
+            _ => null,
+        } is { } name && SlangWriteTarget.HasMutatingSetter(structure, name) ? name : null;
 
     /// <summary>書き込む先がこの構造体のフィールドなら、その名前。そう言い切れなければ <see langword="null"/>。</summary>
     private static string? WrittenField(

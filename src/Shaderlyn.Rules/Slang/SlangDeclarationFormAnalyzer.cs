@@ -400,7 +400,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
         return names;
     }
 
-    /// <summary>属性の値 ([numthreads]・[WaveSize]・[COM]・[RemovedSince])。トークンの並びから読む (関数の外の宣言の属性は構文木に残らない)。</summary>
+    /// <summary>属性の値 ([numthreads]・[WaveSize]・[COM]・[RemovedSince]・[anyValueSize])。トークンの並びから読む (関数の外の宣言の属性は構文木に残らない)。</summary>
     private static void CheckAttributes(ImmutableArray<ShaderSyntaxToken> tokens, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
         for (int i = 1; i + 1 < tokens.Length; i++)
@@ -408,7 +408,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
             ShaderSyntaxToken name = tokens[i];
 
             if (name.Kind != ShaderSyntaxKind.IdentifierToken
-                || name.Text is not ("numthreads" or "WaveSize" or "COM" or "RemovedSince")
+                || name.Text is not ("numthreads" or "WaveSize" or "COM" or "RemovedSince" or "anyValueSize")
                 || tokens[i - 1].Kind != ShaderSyntaxKind.OpenBracketToken
                 || tokens[i + 1].Kind != ShaderSyntaxKind.OpenParenToken)
             {
@@ -459,6 +459,10 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
 
                 case "COM" when arguments is [[{ Kind: ShaderSyntaxKind.StringLiteralToken } guid]] && !IsGuid(guid.Text):
                     report(SlangRuleDescriptors.InvalidAttributeValue, name, $"[COM] の GUID ({guid.Text}) の書き方が正しくありません。16 進数 32 桁を書いてください (- で区切れます)。");
+                    break;
+
+                case "anyValueSize" when values is [> 32767]:
+                    report(SlangRuleDescriptors.InvalidAttributeValue, name, $"[anyValueSize] の値 ({values[0]}) が、上限の 32767 を超えています。");
                     break;
 
                 case "RemovedSince" when values.Length > 0 && values[0] is { } version && version is < -1 or > 9999:

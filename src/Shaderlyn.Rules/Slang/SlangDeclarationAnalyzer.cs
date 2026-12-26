@@ -115,6 +115,19 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
                             $"{type.NameToken.Text} に資源の型 ({element.Text}{(IsResource(element.Text) ? "" : " が資源を含む")}) は包めません。");
                         break;
 
+                    // void f<T>(Optional<T> v) を f<Texture2D>(none) と呼び出す場合。none でない値を渡す呼び出しは、slangc が受け付ける。
+                    case InvocationExpressionSyntax generic
+                        when (generic.Target is GenericNameExpressionSyntax applied ? applied.TypeArguments : generic.TypeArgumentTokens) is { IsDefaultOrEmpty: false } written
+                             && ((generic.Target as GenericNameExpressionSyntax)?.Name ?? generic.TargetName) is { } name
+                             && written.Where((_, i) => i % 2 == 1).All(t => t.Kind == ShaderSyntaxKind.CommaToken)
+                             && root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Name == name).ToArray() is [{ GenericParameterTokens: [_, .. var names, _] } called]
+                             && written.Where((t, i) => i % 2 == 0 && i < names.Length && ContainsResource(structs, t.Text, 0)
+                                 && names.Where((_, n) => n % 2 == 1).All(n => n.Kind == ShaderSyntaxKind.CommaToken)
+                                 && called.ParameterList.Zip(generic.ArgumentExpressions).Any(p => p.Second is IdentifierExpressionSyntax { Name: "none" }
+                                     && p.First.Type is { NameToken.Text: "Optional", TemplateArguments: [var wrapped] } && wrapped.Text == names[i].Text)).FirstOrDefault() is { } resource:
+                        Report(SlangRuleDescriptors.ResourceInContainer, generic.FirstToken, $"Optional に資源の型 ({resource.Text}{(IsResource(resource.Text) ? "" : " が資源を含む")}) は包めません。");
+                        break;
+
                     // Texture2D<float4x4>・RWBuffer<Sampler1D>・Texture2D<S> (E38029)。テクスチャと型付きバッファーの要素は ITexelElement (bool でないスカラーとベクトル) に限る。
                     case TypeSyntax type when IsTexelContainer(type.NameToken.Text)
                                               && type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } texel, ..] arguments

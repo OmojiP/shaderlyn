@@ -7,9 +7,30 @@ using Shaderlyn.Semantics.Symbols;
 namespace Shaderlyn.Rules.Slang;
 
 /// <summary>Slang の式が、書き込めない変数 (定数バッファ・uniform・const・let・関数の外のリソース) か、書き込めない添字の要素を指すかを判定する。</summary>
-/// <remarks>リソース・ポインター・property を経由する書き込みは変数の書き換えではないため、書き込めるものとして扱う。</remarks>
+/// <remarks>
+/// リソース・ポインターを経由する書き込みは変数の書き換えではないため、書き込めるものとして扱う。
+/// <c>set</c> を呼び出す property と <c>__subscript</c> への書き込みは、<c>[nonmutating]</c> を付けていない場合に変数の書き換えになる。
+/// </remarks>
 internal static class SlangWriteTarget
 {
+    /// <summary>property (<paramref name="property"/> が <see langword="null"/> の場合は <c>__subscript</c>) への書き込みが、値を書き換える <c>set</c> を呼び出すか。</summary>
+    public static bool HasMutatingSetter(StructDeclarationSyntax structure, string? property)
+    {
+        ImmutableArray<ShaderSyntaxToken>[] accessors = AccessorsOf(structure, property);
+        return accessors.Length > 0 && accessors.All(a => a.Any(t => t.Text is "set" or "ref" or "__ref") && !a.Any(t => t.Text is "nonmutating" or "static"));
+    }
+
+    private static ImmutableArray<ShaderSyntaxToken>[] AccessorsOf(StructDeclarationSyntax structure, string? property)
+    {
+        return [.. structure.Members.OfType<IncompleteDeclarationSyntax>().Select(m => m.Tokens).Where(t => property is null ? t.Any(k => k.Text == "__subscript") : IsPropertyNamed(t, property))];
+
+        static bool IsPropertyNamed(ImmutableArray<ShaderSyntaxToken> tokens, string name)
+        {
+            ShaderSyntaxToken[] header = [.. tokens.TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken)];
+            return header.Any(t => t.Text == "property") && header.Any(t => t.Text == name);
+        }
+    }
+
     /// <summary>書き込めない理由 (「〜の」の形)。書き込めるか、判定できない場合は <see langword="null"/>。</summary>
     public static string? Describe(ExpressionTypeBinder binder, ExpressionSyntax target)
     {
@@ -37,7 +58,7 @@ internal static class SlangWriteTarget
                             return $"スウィズル '.{member.Name}' は同じ成分を 2 回以上含む";
                         }
                     }
-                    else if (FieldOf(evaluator, inner, member.Name) is null)
+                    else if (FieldOf(evaluator, inner, member.Name) is null && !HasMutatingSetter(StructOf(evaluator, inner), member.Name))
                     {
                         return null;
                     }
@@ -55,7 +76,13 @@ internal static class SlangWriteTarget
                         return index;
                     }
 
-                    if (!binder.TypeSystem.TryDescribeNumeric(TypeOf(evaluator, inner), out _) && !IsValueArray(evaluator, inner))
+                    // set には、値の全体だけを渡せる。
+                    if (inner is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } property && IsComposedProperty(StructOf(evaluator, HlslWriteTarget.Strip(property.Target)), property.Name))
+                    {
+                        return $"property '{property.Name}' の値の 1 つの要素である";
+                    }
+
+                    if (!binder.TypeSystem.TryDescribeNumeric(TypeOf(evaluator, inner), out _) && !IsValueArray(evaluator, inner) && !HasMutatingSetter(StructOf(evaluator, inner), property: null))
                     {
                         return null;
                     }
@@ -99,6 +126,28 @@ internal static class SlangWriteTarget
                 ? $"{type.TypeName} の添字が整数でない ({indexType}) "
                 : null;
 
+        // set を持つ property か、すべての __subscript (property が null の場合)。
+        bool HasMutatingSetter(string? type, string? property) => StructNamed(type) is { } structure && SlangWriteTarget.HasMutatingSetter(structure, property);
+
+        // ref を持たない、配列・ベクトル・行列の property。
+        bool IsComposedProperty(string? type, string property)
+            => AccessorsOf(type, property) is [var tokens] && !tokens.Any(t => t.Text is "ref" or "__ref")
+               && (PropertyType(type, property) is not null || Header(tokens).Any(t => t.Kind == ShaderSyntaxKind.OpenBracketToken));
+
+        // 数値の property の型。配列の場合は null。
+        string? PropertyType(string? type, string property)
+            => AccessorsOf(type, property) is [var tokens] && !Header(tokens).Any(t => t.Kind is ShaderSyntaxKind.OpenBracketToken or ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.AsteriskToken)
+                ? Header(tokens).FirstOrDefault(t => binder.TypeSystem.TryDescribeNumeric(t.Text, out _))?.Text
+                : null;
+
+        static IEnumerable<ShaderSyntaxToken> Header(ImmutableArray<ShaderSyntaxToken> tokens) => tokens.TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken);
+
+        ImmutableArray<ShaderSyntaxToken>[] AccessorsOf(string? type, string? property)
+            => StructNamed(type) is { } structure ? SlangWriteTarget.AccessorsOf(structure, property) : [];
+
+        StructDeclarationSyntax? StructNamed(string? type)
+            => type is not null && binder.Program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Where(s => s.Name == type).ToArray() is [{ BaseType: null } structure] ? structure : null;
+
         // 値を持つフィールド。ポインターとリソースのフィールドは除く。
         VariableDeclaratorSyntax? FieldOf(ExpressionTypeEvaluator types, ExpressionSyntax owner, string name)
             => StructOf(types, owner) is { } type
@@ -126,7 +175,7 @@ internal static class SlangWriteTarget
             => types.Evaluate(value)
                ?? (value is MemberAccessExpressionSyntax member && FieldOf(types, HlslWriteTarget.Strip(member.Target), member.Name) is { IsArray: false, Parent: VariableDeclarationSyntax declaration }
                    ? declaration.Type.Name
-                   : null);
+                   : value is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } accessed ? PropertyType(StructOf(types, HlslWriteTarget.Strip(accessed.Target)), accessed.Name) : null);
 
         bool IsValue(TypeSyntax type) => !type.IsPointer && (binder.TypeSystem.TryDescribeNumeric(type.Name, out _) || binder.TryGetEnum(type.Name, out _) || IsPlainStruct(type.Name));
 
@@ -153,7 +202,7 @@ internal static class SlangWriteTarget
                       && types.Evaluate(initial) is { } type && (binder.TypeSystem.TryDescribeNumeric(type, out _) || IsPlainStruct(type))
                         ? $"'{identifier.Name}' は let で宣言している"
                         : null
-                    : modifiers is ["const"] && IsValue(declaration.Type) ? $"'{identifier.Name}' は const で宣言している" : null;
+                    : modifiers.Contains("const") && modifiers.All(m => m is "const" or "static") && IsValue(declaration.Type) ? $"'{identifier.Name}' は const で宣言している" : null;
             }
 
             if (kind != DeclaredNameKind.Global
