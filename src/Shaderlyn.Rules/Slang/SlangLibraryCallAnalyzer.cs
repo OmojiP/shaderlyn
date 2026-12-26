@@ -53,6 +53,14 @@ internal sealed class SlangLibraryCallAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
+                if (name == "printf" && call.ArgumentExpressions.FirstOrDefault() is { } format && shapes.Describe(format) is { Shape: not null } numeric
+                    && compilation.IsReportable(call) && compilation.GetFunctionDeclarations(name).IsEmpty && !compilation.MayLackOverloadsOf(name, call)
+                    && target.GetLocation() is { } printLocation && reported.Add(printLocation))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.LibraryArgumentMismatch, printLocation, $"printf の最初の引数には、{numeric.Type} の値ではなく文字列のリテラルを渡してください。"));
+                    continue;
+                }
+
                 bool isInterlocked = Interlocked.Contains(name);
 
                 if ((isInterlocked ? [] : SlangFunctionSignatures.Find(name)) is var overloads && overloads.IsDefaultOrEmpty && !isInterlocked

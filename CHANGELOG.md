@@ -223,6 +223,12 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0392: Slang の構造体・配列・行列の作成 (`S(a, b)`) と初期化子 (`{ a, b }`) に指定した、変換できない型の要素、`__init` が受け付けない型の引数、ジェネリックの構造体のフィールド (`Box<int>` の `value`) と
   `ConstantBuffer<S>` の値の代入、ベクトルや構造体の添字。引数の数が `__init` の仮引数の数と一致しない作成は SG0394、配列のメンバー (`values.length`) と `ConstantBuffer<S>` に存在しないメンバーは CF0312 が報告する
 - SG0391: Slang の組み込み関数の、成分の型と構造体も検査する (`countbits` の `float`、`sin` の `bool`・列挙型・構造体、`min(float3, float2)`、`select` の一致しない型)。`ddx` などの微分と `WaveActiveSum` などの引数も検査する
+- Slang: 利用者が定義した演算子のどれも受け付けない型の演算 (SG0301)、`property`・`__subscript`・`AppendStructuredBuffer`・`ConsumeStructuredBuffer` の値の型 (SG0392)、
+  変数に代入したラムダ式と `fwd_diff(f)`・`bwd_diff(f)` の引数の数 (CF0402) と型 (SG0392)、`Optional`・`Tuple` に存在しないメンバー (CF0312) も検査する
+- SG0391: `StructuredBuffer.Load` と `ByteAddressBuffer` の `Load`・`Store` の引数の数と位置の型、`printf` の最初の引数も検査する
+- SG0345: `defer` の中から外へ移動する `return`・`break`・`continue` も報告する
+- SG0388: const でない関数の外の変数を条件に使用した `static_assert` も報告する
+- SG0309: Slang の関数が返した値への代入 (`f(x) = 1`) も報告する
 - SG0358: ジェネリックでない構造体と数値の型に書いた型引数 (`Light<int>`) も報告する
 - SG0392: ジェネリックの型の値と数値の間の代入・型変換、型引数を書いた呼び出し (`f<int>(x)`) の実引数、構造体から数値と別の構造体への型変換
 - SG0301: ジェネリックの型の値と数値の演算、構造体とスカラーの値の添字、関数でない値の呼び出し
@@ -238,6 +244,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 ### 修正
 
 - CF0404 (Slang): 行ごとに複製するスカラーからの行列の作成 (`float3x3(1, 2)`) を報告しないようにし、行の数か長さが一致しないベクトルからの作成 (`float3x3(row0, row1)`) は、警告ではなく誤りとして報告するようにした
+- SG0391: 構造体を要素とする `AppendStructuredBuffer<S>` の `Append` を報告しないようにした
 - CF0412 (Slang): 1 つの大きい行列による行列の初期化 (`float3x3 m = { world4x4 }`) を報告しないようにした
 - CF0404 (Slang): 1 つのベクトルか行列から行列を作成する書き方 (`float3x3(normal)` など) を報告しないようにした
 - HL0347 (Slang): 列挙型の値から `bool` と、基の型のベクトルへの変換を報告しないようにした

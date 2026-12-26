@@ -127,6 +127,10 @@ const worker = async () => {
 await Promise.all(Array.from({ length: 6 }, worker));
 rmSync(directory, { recursive: true, force: true });
 
+// 要素の型を受け取るメソッドは、測定した要素の型だけに制限しない。
+for (const row of [...rows].filter(r => r.startsWith("AppendStructuredBuffer.Append\t"))) rows.delete(row);
+rows.add("AppendStructuredBuffer.Append\t*");
+
 // 形を特定できない多重定義を持つメンバーは、? だけにする。
 const open = new Set([...rows].filter(r => r.endsWith("\t?")).map(r => r.split("\t")[0]));
 const kept = [...rows].filter(r => r.endsWith("\t?") || !open.has(r.split("\t")[0])).sort();

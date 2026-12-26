@@ -246,7 +246,7 @@ internal static class SlangFunctionSignatures
             'X' => new(ParameterKind.Opaque, [], inner, hasDefault),
             _ => new(ParameterKind.Any, [], null, hasDefault),
         };
-        return parameter with { Constraint = constraint, TypeParameter = typeParameter };
+        return parameter with { Constraint = constraint, TypeParameter = typeParameter, IsOut = text.StartsWith('&') };
     }
 
     /// <summary>仮引数。</summary>
@@ -258,6 +258,9 @@ internal static class SlangFunctionSignatures
     {
         /// <summary>値か成分の型の仮引数の名前。具体的な型の場合は <see langword="null"/>。</summary>
         public string? TypeParameter { get; init; }
+
+        /// <summary>書き込む仮引数 (<c>out</c> と <c>inout</c>) か。</summary>
+        public bool IsOut { get; init; }
 
         /// <summary>型の仮引数の制約の種類 (F 浮動小数、I 整数、A 組み込みの型、C インターフェイス、N 制約が存在しない)。</summary>
         public char Constraint { get; init; }

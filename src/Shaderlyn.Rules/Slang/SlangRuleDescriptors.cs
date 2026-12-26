@@ -300,7 +300,7 @@ internal static class SlangRuleDescriptors
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "throws を書いていない関数に、catch で受けない throw か try を書いているか、defer の中に catch で受けない throw か try を書いているか、"
-            + "関数の throws の列挙型と違う列挙型の値を throw しています。slangc はコンパイルの誤り (E30093・E30113・E30114・E30115・E30116) にします。",
+            + "関数の throws の列挙型と違う列挙型の値を throw しているか、defer の中から外へ return・break・continue で移動しています。slangc はコンパイルの誤り (E30108・E30110・E30093・E30113・E30114・E30115・E30116) にします。",
         helpLinkUri: DocumentationLinks.For("SG0345"));
 
     /// <summary>new を書かない class の作成。</summary>

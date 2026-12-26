@@ -72,6 +72,12 @@ internal sealed class SlangResourceMemberAnalyzer : SemanticRuleAnalyzer
                     return;
                 }
 
+                if (call is not null && DescribeAccess(owner, member.Name, call) is { } access)
+                {
+                    Report(SlangRuleDescriptors.LibraryArgumentMismatch, member.NameToken.GetLocation(), access);
+                    return;
+                }
+
                 if (call is null || call.HasTypeArguments || overloads.IsEmpty)
                 {
                     return;
@@ -94,11 +100,41 @@ internal sealed class SlangResourceMemberAnalyzer : SemanticRuleAnalyzer
 
                 SlangFunctionSignatures.Argument?[] described = [.. arguments.Select(shapes.Describe)];
 
+                if (Array.FindIndex(arguments, a => a is LiteralExpressionSyntax) is >= 0 and var literal
+                    && Enumerable.Range(literal, arguments.Length - literal).FirstOrDefault(i => arguments[i] is LiteralExpressionSyntax
+                        && overloads.Where(o => SlangFunctionSignatures.AcceptsCount(o, arguments.Length)).All(o => o[i].IsOut), -1) is >= 0 and var written)
+                {
+                    Report(SlangRuleDescriptors.LibraryArgumentMismatch, member.NameToken.GetLocation(), $"{owner} のメソッド '{member.Name}' の第 {written + 1} 引数は書き込み先なので、変数を渡してください。");
+                    return;
+                }
+
                 if (!overloads.Any(o => SlangFunctionSignatures.MayAccept(o, described, compilation.TypeSystem)))
                 {
                     Report(SlangRuleDescriptors.LibraryArgumentMismatch, member.NameToken.GetLocation(),
                         $"{owner} のメソッド '{member.Name}' に、型の組み合わせが ({SlangArguments.List(described)}) の引数は渡せません。引数の型と、座標などの成分の数を確認してください。");
                 }
+            }
+
+            // 型引数で決まる Load と Store の、引数の数と位置の型。
+            string? DescribeAccess(string owner, string name, InvocationExpressionSyntax call)
+            {
+                bool isBytes = owner.EndsWith("ByteAddressBuffer", StringComparison.Ordinal);
+
+                if (!(name == "Load" && (isBytes || owner is "StructuredBuffer" or "RWStructuredBuffer" or "RasterizerOrderedStructuredBuffer")) && !(name == "Store" && isBytes && owner != "ByteAddressBuffer"))
+                {
+                    return null;
+                }
+
+                ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
+                int required = name == "Load" ? 1 : 2;
+
+                return SlangArguments.ExpandsPack(arguments) ? null
+                    : arguments.Length < required ? $"{owner} のメソッド '{name}' に、引数を {arguments.Length} 個渡しています。{required} 個以上必要です。"
+                    : shapes.Describe(arguments[0]) is { } position
+                      && (position.Kind == SlangFunctionSignatures.ArgumentKind.Enumeration ? !isBytes || name == "Store"
+                          : position.Shape is not { } shape || shape.Rows * shape.Columns != 1 || (!isBytes && shape.BaseName is "float" or "half" or "double"))
+                        ? $"{owner} のメソッド '{name}' の位置に {position.Type} の値は使用できません。整数の値を渡してください。"
+                    : null;
             }
 
             void CheckSubscript(ElementAccessExpressionSyntax element, string owner)

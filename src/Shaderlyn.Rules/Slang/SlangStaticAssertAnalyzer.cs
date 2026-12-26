@@ -69,7 +69,7 @@ internal sealed class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                 }
                 else if (DependsOnInput(condition))
                 {
-                    Report(keyword, "static_assert の条件は、定数式にしてください。エントリポイントの入力の値は使用できません。");
+                    Report(keyword, "static_assert の条件は、定数式にしてください。エントリポイントの入力と、const でない変数の値は使用できません。");
                 }
             }
 
@@ -86,7 +86,16 @@ internal sealed class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                    && constants.Evaluate(condition) is null
                    && (IsInput(comparison.Left) || IsInput(comparison.Right));
 
-            bool IsInput(ExpressionSyntax value)
+            bool IsInput(ExpressionSyntax value) => IsMutableGlobal(value is MemberAccessExpressionSyntax member ? member.Target : value) || IsParameter(value);
+
+            // 関数の外の、const でない変数。
+            bool IsMutableGlobal(ExpressionSyntax value)
+                => value is IdentifierExpressionSyntax identifier && binder.ResolveName(identifier).Kind != DeclaredNameKind.Local && !compilation.UnanalyzedIdentifiers.Contains(identifier.Name)
+                   && root.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Where(v => v.Name == identifier.Name).ToArray() is [{ Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax } global } variable]
+                   && !global.ModifierTokens.Any(t => t.Text is "const" or "extern")
+                   && (variable.Initializer is null || global.HasModifier("static"));
+
+            bool IsParameter(ExpressionSyntax value)
                 => (value is MemberAccessExpressionSyntax member ? member.Target : value) is IdentifierExpressionSyntax identifier
                    && binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: ParameterSyntax { Parent: FunctionDeclarationSyntax function } }] }
                    && executed.IsEntry(function);

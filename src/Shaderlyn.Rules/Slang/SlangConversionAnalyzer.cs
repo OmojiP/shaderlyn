@@ -70,6 +70,8 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         HlslRuleDescriptors.InvalidCastShape,
         HlslRuleDescriptors.EnumValueMismatch,
         HlslRuleDescriptors.MemberNotFound,
+        HlslRuleDescriptors.ArgumentCountMismatch,
+        SlangRuleDescriptors.NotWritable,
     ];
 
     /// <inheritdoc/>
@@ -110,6 +112,29 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
 
         public void Check(ShaderSyntaxNode node)
         {
+            switch (node)
+            {
+                case AssignmentExpressionSyntax written:
+                    CheckResultWrite(written);
+
+                    if (written.OperatorToken.Kind != ShaderSyntaxKind.EqualsToken)
+                    {
+                        CheckUserOperator(written, written.OperatorToken, written.Left, written.Right);
+                    }
+
+                    break;
+
+                case BinaryExpressionSyntax operation:
+                    CheckUserOperator(operation, operation.OperatorToken, operation.Left, operation.Right);
+                    break;
+
+                case InvocationExpressionSyntax invocation:
+                    CheckAppended(invocation);
+                    CheckLambdaCall(invocation);
+                    CheckDerivativeCall(invocation);
+                    break;
+            }
+
             switch (node)
             {
                 case VariableDeclarationSyntax declaration:
@@ -171,6 +196,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 case MemberAccessExpressionSyntax member:
                     CheckGenericMember(member);
                     CheckMember(member);
+                    CheckBuiltInMember(member);
                     break;
 
                 case BinaryExpressionSyntax binary:
@@ -218,6 +244,11 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             }
 
             CheckIndexType(element, value);
+
+            if (value.Kind == Kind.Structure)
+            {
+                CheckUserSubscript(element, value);
+            }
 
             bool isInvalid = value.Kind switch
             {
@@ -661,6 +692,15 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 case ElementAccessExpressionSyntax element when TypeOf(element.Target) is { Kind: Kind.Array } array:
                     return array.Dimensions > 1 ? array with { Dimensions = array.Dimensions - 1, Length = null } : Classify(array.Name);
 
+                case ElementAccessExpressionSyntax subscript when TypeOf(subscript.Target) is { Kind: Kind.Structure } container:
+                    return SubscriptOf(container)?.Element;
+
+                case BinaryExpressionSyntax operation when TypeOfOperation(operation) is { } result:
+                    return result;
+
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Consume" } consume } when BufferOf(consume.Target) is ("ConsumeStructuredBuffer", var consumed):
+                    return Classify(consumed);
+
                 case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var owner } } qualified when _binder.TryGetEnum(owner, out _) && _binder.ResolveName((IdentifierExpressionSyntax)qualified.Target).Candidates.IsDefaultOrEmpty:
                     return new Value(Kind.Enumeration, owner);
 
@@ -676,6 +716,9 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 case MemberAccessExpressionSyntax swizzle when swizzle.Name.Length is 1 && "xyzwrgba".Contains(swizzle.Name, StringComparison.Ordinal) && TypeOf(swizzle.Target) is { Kind: Kind.Numeric } vector
                                                               && IsUnseen(swizzle) && ShapeOf(vector.Name) is { Kind: ShaderNumericKind.Vector } components:
                     return new Value(Kind.Numeric, components.BaseName);
+
+                case MemberAccessExpressionSyntax accessed when TypeOf(accessed.Target) is { Kind: Kind.Structure, Arguments: null } holder && TypeOfProperty(holder, accessed.Name) is { } property:
+                    return property;
 
                 case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax created }:
                     return Instantiate(created.Name, created.TypeArguments, expression);

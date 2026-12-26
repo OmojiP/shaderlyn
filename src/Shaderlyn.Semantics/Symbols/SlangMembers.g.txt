@@ -1,16 +1,6 @@
 # 元のデータ: slangc 2026.19 の診断 (候補の名前は slang のソースの source/slang/*.meta.slang から集める)。ライセンスは THIRD-PARTY-NOTICES.txt にある。
 # tools/slang/members.mjs が作る。手で書き換えない。
-AppendStructuredBuffer.Append	C<float2>
-AppendStructuredBuffer.Append	C<float3>
-AppendStructuredBuffer.Append	C<float4>
-AppendStructuredBuffer.Append	C<float>
-AppendStructuredBuffer.Append	C<int2>
-AppendStructuredBuffer.Append	C<int4>
-AppendStructuredBuffer.Append	C<int>
-AppendStructuredBuffer.Append	C<uint2>
-AppendStructuredBuffer.Append	C<uint3>
-AppendStructuredBuffer.Append	C<uint4>
-AppendStructuredBuffer.Append	C<uint>
+AppendStructuredBuffer.Append	*
 AppendStructuredBuffer.GetDimensions	&C<uint>;&C<uint>
 AppendStructuredBuffer.Handle	?
 AppendStructuredBuffer.descriptorAccess	?

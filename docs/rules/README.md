@@ -356,7 +356,7 @@ Slang 固有のものです。slangc 2026.19 がエラーにする箇所を、sl
 | [SG0342](SG0342.md) | インターフェイスに適合する型のフィールドが、同じインターフェイスへ循環して戻る | エラー |
 | [SG0343](SG0343.md) | if・while・for・do の条件に、括弧で包まない代入を書いた | エラー |
 | [SG0344](SG0344.md) | static のメソッドの中で this か static でないメンバーを使用したか、型の名前から static でないフィールドを使用した | エラー |
-| [SG0345](SG0345.md) | throws が存在しない関数か defer の中に、catch で受けない throw / try を書いたか、throws と違う型を投げた | エラー |
+| [SG0345](SG0345.md) | throws が存在しない関数か defer の中に、catch で受けない throw / try を書いたか、throws と違う型を投げたか、defer の外へ移動する return / break / continue を書いた | エラー |
 | [SG0346](SG0346.md) | class の値を new を書かずに作った | エラー |
 | [SG0347](SG0347.md) | 継承できない型を継承したか、2 つの構造体を継承したか、override を書き忘れたか、当たるメソッドが存在しないメソッドに override を書いた | エラー |
 | [SG0348](SG0348.md) | 戻り値の型が存在しない __subscript、property の accessor の仮引数の誤り | エラー |
