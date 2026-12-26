@@ -11,10 +11,10 @@ namespace Shaderlyn.Rules.Slang;
 
 /// <summary>
 /// Slang の、配列・<c>Optional</c>・ポインターなどの変換 (SG0392)、型変換の形 (HL0363)、初期値が存在しない <c>var</c> と <c>let</c> (SG0393)、
-/// 型の作成に渡す引数の数 (SG0394)、添字と呼び出しの対象とジェネリックの型の値の演算 (SG0301) を検査する。
+/// 型の作成に渡す引数の数 (SG0394) と型、構造体・配列・行列の初期化子の要素の型 (SG0392)、添字と呼び出しの対象とジェネリックの型の値の演算 (SG0301) を検査する。
 /// </summary>
 /// <remarks>規則は、slangc 2026.19 の結果に基づく。値か変換先の種類を特定できない場合は報告しない。</remarks>
-internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
 {
     /// <summary>値の種類。</summary>
     private enum Kind
@@ -44,8 +44,12 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="Length">1 次元の配列の長さ。</param>
     private readonly record struct Value(Kind Kind, string Name, int Dimensions = 0, int? Length = null)
     {
+        /// <summary>ジェネリックの構造体の、仮引数の名前と型引数。</summary>
+        public ImmutableDictionary<string, string>? Arguments { get; init; }
+
         public string Display => Kind switch
         {
+            Kind.Structure when Arguments is { } arguments => $"{Name}<{string.Join(", ", arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Value))}>",
             Kind.Array => Name + (Dimensions == 1 ? $"[{Length}]" : string.Concat(Enumerable.Repeat("[]", Dimensions))) + " の配列",
             Kind.Optional => $"Optional<{Name}>",
             Kind.Pointer => $"{Name}*",
@@ -65,6 +69,7 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
         SlangRuleDescriptors.WrongOperandTypes,
         HlslRuleDescriptors.InvalidCastShape,
         HlslRuleDescriptors.EnumValueMismatch,
+        HlslRuleDescriptors.MemberNotFound,
     ];
 
     /// <inheritdoc/>
@@ -86,7 +91,7 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    private sealed class Checker(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
+    private sealed partial class Checker(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program)
     {
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
         private readonly SlangConstants _constants = SlangConstants.Of(program.Tree.Root);
@@ -110,7 +115,14 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 case VariableDeclarationSyntax declaration:
                     foreach (VariableDeclaratorSyntax variable in declaration.Variables)
                     {
-                        if (variable.Initializer is { } initializer and not InitializerListExpressionSyntax)
+                        if (variable.Initializer is InitializerListExpressionSyntax list)
+                        {
+                            if (Declared(declaration.Type, variable.AllArrayRanks, variable) is { } listed)
+                            {
+                                CheckList(listed, list);
+                            }
+                        }
+                        else if (variable.Initializer is { } initializer)
                         {
                             CheckConversion(Declared(declaration.Type, variable.AllArrayRanks, variable), initializer);
                         }
@@ -123,12 +135,21 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     CheckConversion(TypeOf(assignment.Left), assignment.Right);
                     break;
 
+                case AssignmentExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.EqualsToken, Right: InitializerListExpressionSyntax assigned } listAssignment when TypeOf(listAssignment.Left) is { } assignedTo:
+                    CheckList(assignedTo, assigned);
+                    break;
+
                 case AssignmentExpressionSyntax compound when compound.OperatorToken.Kind != ShaderSyntaxKind.EqualsToken:
                     CheckGenericOperands(compound, compound.OperatorToken.Text, compound.Left, compound.Right);
                     break;
 
                 case ReturnStatementSyntax { Expression: { } returned and not InitializerListExpressionSyntax } when node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function:
                     CheckConversion(Declared(function.ReturnType, function.ReturnType.ArrayRanks, function), returned);
+                    break;
+
+                case ReturnStatementSyntax { Expression: InitializerListExpressionSyntax returnedList } when node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } owner
+                                                                                                      && Declared(owner.ReturnType, owner.ReturnType.ArrayRanks, owner) is { } returnType:
+                    CheckList(returnType, returnedList);
                     break;
 
                 case IfStatementSyntax { Condition: { } condition }:
@@ -149,6 +170,7 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
 
                 case MemberAccessExpressionSyntax member:
                     CheckGenericMember(member);
+                    CheckMember(member);
                     break;
 
                 case BinaryExpressionSyntax binary:
@@ -156,6 +178,12 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     break;
 
                 case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax generic } call:
+                    if (Instantiate(generic.Name, generic.TypeArguments, call) is { } instance)
+                    {
+                        CheckConstructed(call, instance);
+                        break;
+                    }
+
                     CheckGenericCall(call, generic);
                     break;
 
@@ -189,11 +217,13 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
+            CheckIndexType(element, value);
+
             bool isInvalid = value.Kind switch
             {
                 // float1x1 と float1 と、1 列の行列の行は添字を使用できる。
                 Kind.Numeric => ShapeOf(value.Name) is { Kind: ShaderNumericKind.Scalar } && !value.Name.EndsWith('1')
-                                && !(element.Target is ElementAccessExpressionSyntax row && TypeOf(row.Target) is { Kind: Kind.Numeric }),
+                                && !(element.Target is ElementAccessExpressionSyntax row && TypeOf(row.Target) is { Kind: Kind.Numeric } source && ShapeOf(source.Name) is not { Kind: ShaderNumericKind.Vector, Columns: > 1 }),
                 Kind.Structure => IsClosed(value.Name) && Structure(value.Name) is { BaseType: null } structure && structure.Members.All(m => m is not IncompleteDeclarationSyntax),
                 Kind.Generic => LacksSubscript(element, value.Name),
                 _ => false,
@@ -335,6 +365,13 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
             if (TypeOf(expression) is { } from && Mismatch(to, from, expression) is { } advice)
             {
                 Report(SlangRuleDescriptors.ValueNotConvertible, expression, $"{from.Display} は {to.Display} に変換できません。{advice}");
+            }
+            else if (TypeOf(expression) is { } value && IsNotConvertible(value, to) && !(value.Kind == Kind.Array && to.Kind == Kind.Array)
+                     // そのほかの数値と構造体の変換は、CF0410 が報告する。
+                     && (IsUnseen(expression) || (value.Arguments is not null && expression is InvocationExpressionSyntax) || (expression.Parent is AssignmentExpressionSyntax assignment && IsUnseen(assignment.Left))
+                         || (expression.Parent is VariableDeclaratorSyntax or AssignmentExpressionSyntax or ReturnStatementSyntax && DeclarationOf(to) is { } declaration && Initializers(declaration).Length > 0)))
+            {
+                Report(SlangRuleDescriptors.ValueNotConvertible, expression, $"{value.Display} は {to.Display} に変換できません。");
             }
         }
 
@@ -509,7 +546,13 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 if (count > fields)
                 {
                     Report(SlangRuleDescriptors.ConstructionArgumentCount, call, $"{name}(…) に引数を {count} 個渡していますが、フィールドは {fields} 個です。");
+                    return;
                 }
+            }
+
+            if (Structure(name) is not null)
+            {
+                CheckConstructed(call, new Value(Kind.Structure, name));
             }
         }
 
@@ -621,9 +664,21 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var owner } } qualified when _binder.TryGetEnum(owner, out _) && _binder.ResolveName((IdentifierExpressionSyntax)qualified.Target).Candidates.IsDefaultOrEmpty:
                     return new Value(Kind.Enumeration, owner);
 
-                case MemberAccessExpressionSyntax member when TypeOf(member.Target) is { Kind: Kind.Structure } structure && !_binder.IsTemplateStruct(structure.Name)
+                case MemberAccessExpressionSyntax member when TypeOf(member.Target) is { Kind: Kind.Structure, Arguments: null } structure && !_binder.IsTemplateStruct(structure.Name)
                                                               && _binder.TryGetStructField(structure.Name, member.Name, out VariableDeclaratorSyntax? field, out _):
                     return DeclaredBy(field) is { Kind: not Kind.Generic } declared ? declared : null;
+
+                case MemberAccessExpressionSyntax generic when TypeOf(generic.Target) is { Kind: Kind.Structure, Arguments: { } substitutions } owner && IsKnown(owner):
+                    return DeclarationOf(owner)?.Fields.SelectMany(f => f.Variables.Select(v => (Declaration: f, Variable: v))).FirstOrDefault(f => f.Variable.Name == generic.Name) is ({ } fieldDeclaration, { } fieldVariable)
+                        ? TypeOfField(fieldDeclaration, fieldVariable, substitutions)
+                        : null;
+
+                case MemberAccessExpressionSyntax swizzle when swizzle.Name.Length is 1 && "xyzwrgba".Contains(swizzle.Name, StringComparison.Ordinal) && TypeOf(swizzle.Target) is { Kind: Kind.Numeric } vector
+                                                              && IsUnseen(swizzle) && ShapeOf(vector.Name) is { Kind: ShaderNumericKind.Vector } components:
+                    return new Value(Kind.Numeric, components.BaseName);
+
+                case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax created }:
+                    return Instantiate(created.Name, created.TypeArguments, expression);
 
                 case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var name }, HasTypeArguments: false } call
                     when !_binder.CallsNonGlobalFunction(call, name) && !compilation.TypeSystem.IsKnownFunction(name, program.Tree)
@@ -691,6 +746,17 @@ internal sealed class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     ? _constants.Evaluate(size)
                     : null;
                 return Classify(type.Name) is { Kind: Kind.Numeric or Kind.Enumeration or Kind.Structure } ? new Value(Kind.Array, type.Name, dimensions.Length, (int?)length) : null;
+            }
+
+            // 定数バッファの値は、中の構造体の値として使用できる。
+            if (type.Name is "ConstantBuffer" or "ParameterBlock")
+            {
+                return type.TemplateArguments is [var content] && !IsGenericParameter(content.Text, context) && Structure(content.Text) is not null ? new Value(Kind.Structure, content.Text) : null;
+            }
+
+            if (!type.TemplateArguments.IsDefaultOrEmpty && _structures.Contains(type.Name))
+            {
+                return Instantiate(type.Name, type.TemplateArguments, context);
             }
 
             return type.Name == "Optional"

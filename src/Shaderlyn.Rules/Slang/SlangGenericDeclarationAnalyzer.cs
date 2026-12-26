@@ -305,18 +305,41 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                 Report(SlangRuleDescriptors.GenericParameterForm, name, $"'{name.Text}' はジェネリックの関数ではないので、型引数 (<…>) を書けません。");
             }
 
+            // ジェネリックでない構造体か、数値の型。
+            bool IsPlainStruct(string name)
+                => !arities.ContainsKey(name) && !root.TypeAliases.ContainsKey(name) && !compilation.UnanalyzedIdentifiers.Contains(name)
+                   && (compilation.TypeSystem.IsBuiltInTypeName(name)
+                       ? name is not ("vector" or "matrix") && compilation.TypeSystem.TryDescribeNumeric(name, out _)
+                       : program.Structs.Where(s => s.Name == name).ToArray() is [{ Keyword.Text: "struct", GenericParameterTokens.IsDefaultOrEmpty: true }]
+                         && compilation.GetFunctionDeclarations(name, program).IsDefaultOrEmpty);
+
             foreach (ShaderSyntaxNode node in root.DescendantNodesAndSelf())
             {
                 switch (node)
                 {
+                    case InvocationExpressionSyntax { HasTypeArguments: true, Target: IdentifierExpressionSyntax { Name: var constructed } plain } when IsPlainStruct(constructed):
+                        Report(SlangRuleDescriptors.GenericParameterForm, plain.Identifier, $"'{constructed}' はジェネリックの型ではないので、型引数 (<…>) を書けません。");
+                        break;
+
                     case InvocationExpressionSyntax { HasTypeArguments: true, Target: IdentifierExpressionSyntax typedTarget }:
                         CheckNotGeneric(typedTarget.Identifier);
                         CheckFunctionArity((InvocationExpressionSyntax)node, typedTarget.Identifier, ((InvocationExpressionSyntax)node).TypeArgumentTokens);
                         break;
 
+                    case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax { Name: var constructed } plain } when IsPlainStruct(constructed):
+                        Report(SlangRuleDescriptors.GenericParameterForm, plain.Identifier, $"'{constructed}' はジェネリックの型ではないので、型引数 (<…>) を書けません。");
+                        break;
+
                     case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax typedName }:
                         CheckNotGeneric(typedName.Identifier);
                         CheckFunctionArity((InvocationExpressionSyntax)node, typedName.Identifier, typedName.TypeArguments);
+                        break;
+
+                    // N<int> n; (N はジェネリックでない構造体)
+                    case TypeSyntax { OpenAngle: not null } typed
+                        when typed.QualifierTokens.IsDefaultOrEmpty
+                             && IsPlainStruct(typed.NameToken.Text):
+                        Report(SlangRuleDescriptors.GenericParameterForm, typed.NameToken, $"'{typed.NameToken.Text}' はジェネリックの型ではないので、型引数 (<…>) を書けません。");
                         break;
 
                     // interface I { static const int x = 0; }

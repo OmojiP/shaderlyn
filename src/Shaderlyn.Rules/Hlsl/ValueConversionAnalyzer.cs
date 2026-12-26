@@ -397,6 +397,15 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
+                // Slang は、1 つの行列から、行と列の少ない行列を初期化できる。
+                if (compilation.IsSlang && !variable.IsArray && list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>().ToArray() is [var only]
+                    && binder.TypeSystem.TryDescribeNumeric(declaration.Type.Name, out ShaderNumericShape matrix) && matrix.Kind == ShaderNumericKind.Matrix
+                    && binder.TypeSystem.TryDescribeNumeric(binder.GetEvaluatorFor(only).Evaluate(only), out ShaderNumericShape larger)
+                    && Slang.SlangShapeConversion.IsConvertible(larger, matrix) is not false)
+                {
+                    continue;
+                }
+
                 CheckInitializerList(
                     context, compilation, program, binder, list, declaration, variable, structs, target, reported);
                 continue;

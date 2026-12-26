@@ -45,8 +45,18 @@ internal sealed class SlangArguments(ShaderCompilation compilation, AnalyzedProg
             return new(type, shape);
         }
 
-        return !_convertsStructs && _binder.IsStructType(type) && !_binder.IsTemplateStruct(type) && !_binder.TryGetEnum(type, out _)
-            ? new(type, null)
-            : null;
+        if (_binder.TryGetEnum(type, out _))
+        {
+            return new(type, null, SlangFunctionSignatures.ArgumentKind.Enumeration);
+        }
+
+        if (_convertsStructs || !_binder.IsStructType(type) || _binder.IsTemplateStruct(type))
+        {
+            return null;
+        }
+
+        StructDeclarationSyntax[] structures = [.. program.Structs.Where(s => s.Name == type)];
+        bool isPlain = structures is [{ Keyword.Text: "struct", BaseType: null, GenericParameterTokens.IsDefaultOrEmpty: true }] && !SlangOpenTypes.Of(compilation).Contains(type);
+        return new(type, null, isPlain ? SlangFunctionSignatures.ArgumentKind.PlainStruct : SlangFunctionSignatures.ArgumentKind.Struct);
     }
 }

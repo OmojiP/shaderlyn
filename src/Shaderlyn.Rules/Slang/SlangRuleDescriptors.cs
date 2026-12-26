@@ -819,7 +819,7 @@ internal static class SlangRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "配列と数の間、長さか要素の型が異なる配列の間、Optional と別の型の間、none・nullptr と数や構造体の間、数とポインターか String の間は変換できません。"
+        description: "配列と数の間、長さか要素の型が異なる配列の間、Optional と別の型の間、none・nullptr と数や構造体の間、数とポインターか String の間は変換できません。構造体・配列・行列を作成する値も、要素の型に変換できる必要があります。"
             + "slangc はコンパイルの誤り (E30019) にします。",
         helpLinkUri: DocumentationLinks.For("SG0392"));
 

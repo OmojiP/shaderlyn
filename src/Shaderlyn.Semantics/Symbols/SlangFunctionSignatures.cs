@@ -73,6 +73,11 @@ internal static class SlangFunctionSignatures
             return false;
         }
 
+        if (!SatisfiesConstraints(overload, arguments))
+        {
+            return false;
+        }
+
         Dictionary<string, int> lengths = new(StringComparer.Ordinal);
 
         for (int i = 0; i < arguments.Count; i++)
@@ -86,7 +91,13 @@ internal static class SlangFunctionSignatures
 
             if (argument.Shape is not { } shape)
             {
-                if (parameter.Kind == ParameterKind.Opaque && (parameter.Type == argument.Type || !(IsSampler(parameter.Type) || IsSampler(argument.Type))))
+                // 列挙型の値は、基になる整数の型に変換できる。
+                if (parameter.Kind == ParameterKind.Concrete && argument.Kind == ArgumentKind.Enumeration)
+                {
+                    continue;
+                }
+
+                if (parameter.Kind == ParameterKind.Opaque && argument.Kind == ArgumentKind.Other && (parameter.Type == argument.Type || !(IsSampler(parameter.Type) || IsSampler(argument.Type))))
                 {
                     continue;
                 }
@@ -134,6 +145,46 @@ internal static class SlangFunctionSignatures
         }
     }
 
+    /// <summary>引数の型が、型の仮引数の制約を満たし、同じ型の仮引数を使用する引数どうしで 1 つの型に決まるか。</summary>
+    /// <remarks>
+    /// 整数の値は浮動小数の制約を満たすが、bool だけでは満たさない。浮動小数の値は整数の制約を満たさない (slangc 2026.19 で確認)。
+    /// </remarks>
+    private static bool SatisfiesConstraints(ImmutableArray<Parameter> overload, IReadOnlyList<Argument?> arguments)
+    {
+        foreach (IGrouping<string, int> group in Enumerable.Range(0, arguments.Count).Where(i => overload[i].TypeParameter is not null).GroupBy(i => overload[i].TypeParameter!, StringComparer.Ordinal))
+        {
+            Argument[] known = [.. group.Select(i => arguments[i]).OfType<Argument>()];
+            char constraint = overload[group.First()].Constraint;
+
+            if (constraint == 'I' && known.Any(a => a.Shape is { } shape && IsFloatingPoint(shape))
+                || (constraint == 'F' && known.Length == group.Count() && known.All(a => a.Shape is { BaseName: "bool" }))
+                || (constraint == 'C' && known.Any(a => a.Kind == ArgumentKind.PlainStruct)))
+            {
+                return false;
+            }
+
+            if (overload[group.First()].Kind != ParameterKind.Any)
+            {
+                continue;
+            }
+
+            // 型の仮引数そのものを型とする仮引数 (T x, T y)。
+            if (known.Any(a => a.Kind == ArgumentKind.PlainStruct) && known.Select(a => a.Type).Distinct(StringComparer.Ordinal).Count() > 1 && known.All(a => a.Kind == ArgumentKind.PlainStruct || a.Shape is not null))
+            {
+                return false;
+            }
+
+            if (known.Where(a => a.Shape is { } shape && shape.Rows * shape.Columns > 1).Select(a => (a.Shape!.Value.Rows, a.Shape.Value.Columns)).Distinct().Count() > 1)
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        static bool IsFloatingPoint(ShaderNumericShape shape) => shape.BaseName.Contains("float", StringComparison.Ordinal) || shape.BaseName is "half" or "double";
+    }
+
     private static FrozenDictionary<string, ImmutableArray<ImmutableArray<Parameter>>> Load(string resource)
     {
         Dictionary<string, List<ImmutableArray<Parameter>>> functions = new(StringComparer.Ordinal);
@@ -176,9 +227,17 @@ internal static class SlangFunctionSignatures
     {
         bool hasDefault = text.EndsWith('=');
         string form = text.TrimStart('&').TrimEnd('=');
+        char constraint = 'N';
+        string? typeParameter = null;
+
+        if (form.Split(':') is [var shape, [var kind], var name])
+        {
+            (form, constraint, typeParameter) = (shape, kind, name);
+        }
+
         string inner = form.IndexOf('<', StringComparison.Ordinal) is > 0 and var open ? form[(open + 1)..^1] : string.Empty;
 
-        return form[0] switch
+        Parameter parameter = form[0] switch
         {
             'S' => new(ParameterKind.Scalar, [], null, hasDefault),
             'V' => new(ParameterKind.Vector, [inner], null, hasDefault),
@@ -187,6 +246,7 @@ internal static class SlangFunctionSignatures
             'X' => new(ParameterKind.Opaque, [], inner, hasDefault),
             _ => new(ParameterKind.Any, [], null, hasDefault),
         };
+        return parameter with { Constraint = constraint, TypeParameter = typeParameter };
     }
 
     /// <summary>仮引数。</summary>
@@ -194,10 +254,34 @@ internal static class SlangFunctionSignatures
     /// <param name="Lengths">ベクトルの成分の数か、行列の行と列の数。数か、型の仮引数の名前。</param>
     /// <param name="Type"><see cref="ParameterKind.Concrete"/> と <see cref="ParameterKind.Opaque"/> の型。</param>
     /// <param name="HasDefault">既定値を持つか。</param>
-    internal readonly record struct Parameter(ParameterKind Kind, ImmutableArray<string> Lengths, string? Type, bool HasDefault);
+    internal readonly record struct Parameter(ParameterKind Kind, ImmutableArray<string> Lengths, string? Type, bool HasDefault)
+    {
+        /// <summary>値か成分の型の仮引数の名前。具体的な型の場合は <see langword="null"/>。</summary>
+        public string? TypeParameter { get; init; }
+
+        /// <summary>型の仮引数の制約の種類 (F 浮動小数、I 整数、A 組み込みの型、C インターフェイス、N 制約が存在しない)。</summary>
+        public char Constraint { get; init; }
+    }
+
+    /// <summary>数値でない引数の種類。</summary>
+    internal enum ArgumentKind
+    {
+        /// <summary>数値、テクスチャなどの組み込みの型、特定できない構造体。</summary>
+        Other,
+
+        /// <summary>列挙型。</summary>
+        Enumeration,
+
+        /// <summary>インターフェイスに適合しないことを宣言から特定できる構造体。</summary>
+        PlainStruct,
+
+        /// <summary>そのほかの、利用者の構造体。</summary>
+        Struct,
+    }
 
     /// <summary>引数。</summary>
     /// <param name="Type">型の名前。</param>
     /// <param name="Shape">数値の形。構造体・テクスチャ・文字列など、数値でない値は <see langword="null"/>。</param>
-    internal readonly record struct Argument(string Type, ShaderNumericShape? Shape);
+    /// <param name="Kind">数値でない引数の種類。</param>
+    internal readonly record struct Argument(string Type, ShaderNumericShape? Shape, ArgumentKind Kind = ArgumentKind.Other);
 }

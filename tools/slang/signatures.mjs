@@ -10,6 +10,8 @@
 //   C<型>  数値の型 (uint・float3)
 //   X<型>  数値でない型 (CoopVec・Texture2D・Ptr など)。数値を受け付けない
 //   *      そのほか。どの値も受け付けるものとして扱う
+// S・V・M と、型の仮引数そのものの * の後ろには、「:制約の種類:型の仮引数の名前」を付ける。
+//   F 浮動小数 (__BuiltinFloatingPointType)、I 整数 (__BuiltinIntegerType など)、A そのほかの組み込みの型だけの制約、C インターフェイスの制約、N 制約が存在しない
 // 仮引数の形を決められない多重定義 (可変長のもの、C++ のコードで組み立てるもの) は、「名前<TAB>?」とする。
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -19,7 +21,7 @@ const rows = new Set();
 const scalarOnly = /^__Builtin(FloatingPoint|Real|Arithmetic|SignedArithmetic|Integer|Logical|Int32|Int64)?Type$/;
 const numeric = /^(bool|half|float|double|int|uint|u?int(8|16|32|64)_t|float(16|32|64)_t)([1-4](x[1-4])?)?$/;
 
-const opaque = /^(CoopVec|CoopMat|Tensor\w*|Ptr|DescriptorHandle|(RW|RasterizerOrdered)?(Texture|StructuredBuffer|ByteAddressBuffer|Buffer)\w*|Sampler\w*|sampler\w+|image\w+|uimage\w+|iimage\w+|\w*texture\w*|DifferentialPair|RayDesc|HitObject|RaytracingAccelerationStructure|String|NativeString|__\w*Texture\w*|__TextureImpl|_Texture)$/;
+const opaque = /^(CoopVec|CoopMat|Tensor\w*|Ptr|DescriptorHandle|(RW|RasterizerOrdered)?(Texture|StructuredBuffer|ByteAddressBuffer|Buffer)\w*|Sampler\w*|sampler\w+|image\w+|uimage\w+|iimage\w+|\w*texture\w*|DifferentialPair|RayDesc|HitObject|RaytracingAccelerationStructure|String|NativeString|__none_t|__\w*Texture\w*|__TextureImpl|_Texture)$/;
 
 const split = source => {
   // 関数の型 (functype (A) -> B) の -> は、括弧ではない。
@@ -72,6 +74,15 @@ for (const file of ["core", "diff", "glsl", "hlsl"]) {
       start = i + 1;
     }
   }
+}
+
+// 名前を C++ の繰り返しで作る宣言 (dd$(xOrY) と WaveActive$(opName.name))。制約は __generic の並びと同じ。
+for (const [names, kind] of [
+  [["x", "y"].flatMap(a => ["", "_coarse", "_fine"].map(s => `dd${a}${s}`)), "F"],
+  [["BitAnd", "BitOr", "BitXor"].map(o => `WaveActive${o}`), "I"],
+  [["Min", "Max", "Product", "Sum"].map(o => `WaveActive${o}`), "A"],
+]) {
+  for (const name of names) for (const form of ["S", "V<N>", "M<N,M>"]) rows.add(`${name}\t${form}:${kind}:T`);
 }
 
 function declaration(head) {
@@ -128,7 +139,7 @@ function encode(parameter, generics) {
 }
 
 function shape(type, generics) {
-  if (generics.has(type)) return scalarOnly.test(generics.get(type)) ? "S" : "*";
+  if (generics.has(type)) return `${scalarOnly.test(generics.get(type)) ? "S" : "*"}${constraint(type, generics)}`;
   if (numeric.test(type)) return `C<${type}>`;
   const m = /^(vector|matrix)\s*<([\s\S]*)>$/.exec(type);
   if (!m) {
@@ -138,7 +149,14 @@ function shape(type, generics) {
 
   const [element, ...lengths] = split(m[2]);
   if (lengths.length !== (m[1] === "vector" ? 1 : 2) || lengths.some(l => !/^\d+$/.test(l) && generics.get(l) !== "value")) return "*";
-  return `${m[1] === "vector" ? "V" : "M"}<${lengths.join(",")}>`;
+  return `${m[1] === "vector" ? "V" : "M"}<${lengths.join(",")}>${generics.has(element) ? constraint(element, generics) : ""}`;
+}
+
+function constraint(name, generics) {
+  const text = generics.get(name);
+  if (text === "value" || text === "each") return "";
+  const kind = /^__BuiltinFloatingPointType$/.test(text) ? "F" : /^__Builtin(Integer|Int32|Int64)Type$/.test(text) ? "I" : scalarOnly.test(text) ? "A" : text ? "C" : "N";
+  return `:${kind}:${name}`;
 }
 
 const out = join("src", "Shaderlyn.Semantics", "Symbols", "SlangFunctions.g.txt");

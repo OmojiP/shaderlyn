@@ -179,9 +179,15 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         // Slang は、2 つ以上渡して足りない形のうち、ベクトルを含むもの (float4(v.xy, 1)) を非推奨の警告にとどめる (slangc 2026.19 の E31200)。
         // スカラーだけのもの (float4(1, 2, 3)) は、呼び出しが曖昧になるので誤りである。
         bool deprecated = slang
+                          && shape.Kind == ShaderNumericKind.Vector
                           && arguments.Length > 1
                           && written < required
                           && arguments.Any(a => CountComponents(binder, [a], evaluator) is > 1);
+
+        if (slang && shape.Kind == ShaderNumericKind.Matrix && arguments.Length > 1 && note.Length == 0)
+        {
+            note = $"行列は、{shape.Columns} 成分の行を {shape.Rows} 個か、スカラーを {required} 個渡して作成します。";
+        }
 
         if ((glsl ? invocation.CloseParen.GetLocation() : invocation.GetLocation()) is not { } location || !reported.Add(location))
         {
@@ -233,6 +239,12 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         {
             return evaluator.Evaluate(arguments[0]) is not { } type || !binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape source)
                    || Slang.SlangShapeConversion.IsConvertible(source, shape) is not false;
+        }
+
+        if (binder.TypeSystem is SlangTypeSystem && shape.Kind == ShaderNumericKind.Matrix)
+        {
+            ShaderNumericShape[] sources = [.. arguments.Select(a => binder.TypeSystem.TryDescribeNumeric(a is LiteralExpressionSyntax ? "int" : evaluator.Evaluate(a), out ShaderNumericShape source) ? source : default)];
+            return Slang.SlangMatrixConstruction.Accepts(shape, sources) is not false;
         }
 
         // ほかの言語では、1 つだけ渡す形は、複製も切り捨ても許される。
