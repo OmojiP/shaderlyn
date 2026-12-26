@@ -11,6 +11,13 @@ namespace Shaderlyn.Rules.Slang;
 /// <summary>微分する関数の戻り値に流れ込む、微分しない関数の呼び出し (E41022)。</summary>
 internal sealed partial class SlangCustomDerivativeAnalyzer
 {
+    /// <summary>微分しない組み込みの関数。slangc 2026.19 の結果から作成した。</summary>
+    private static readonly HashSet<string> NonDifferentiableBuiltins = new(StringComparer.Ordinal)
+    {
+        "ceil", "floor", "fract", "round", "trunc", "step", "smoothstep", "ldexp", "powr", "fdim", "nextafter", "cospi", "modf",
+        "ddx", "ddy", "fwidth", "QuadReadAcrossX", "QuadReadAcrossY", "QuadReadAcrossDiagonal", "WaveActiveSum", "WaveReadLaneFirst", "WavePrefixSum",
+    };
+
     /// <summary>微分可能な関数の戻り値に、必要な微分を提供しない利用者定義関数の結果が流れる場合を報告する。</summary>
     /// <remarks>
     /// slangc 2026.19 の E41022 に基づく。
@@ -49,6 +56,17 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
             foreach (InvocationExpressionSyntax call in FlowingCalls(body))
             {
+                if (call.Target is IdentifierExpressionSyntax { Name: var builtin } function && NonDifferentiableBuiltins.Contains(builtin) && !all.Any(f => f.Name == builtin))
+                {
+                    if (!call.ArgumentExpressions.All(IsLiteralValue) && !IsNoDiff(call, tokens, positions) && compilation.IsReportable(function) && function.GetLocation() is { } at)
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.CustomDerivative, at,
+                            $"微分する関数 '{caller.Name}' の戻り値に、微分しない組み込みの関数 '{builtin}' の結果が流れ込みます。微分しない場合は no_diff {builtin}(…) と書いてください。"));
+                    }
+
+                    continue;
+                }
+
                 if (call.Target is not IdentifierExpressionSyntax target
                     || compilation.ResolveCall(call, program).Declaration is not { Parent: CompilationUnitSyntax or NamespaceDeclarationSyntax } callee
                     || !callee.GenericParameterTokens.IsDefaultOrEmpty
@@ -167,14 +185,16 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
         return true;
 
-        static bool IsLiteral(ExpressionSyntax expression) => expression switch
-        {
-            LiteralExpressionSyntax => true,
-            PrefixUnaryExpressionSyntax { Operand: LiteralExpressionSyntax } => true,
-            ParenthesizedExpressionSyntax { Expression: var inner } => IsLiteral(inner),
-            _ => false,
-        };
+        static bool IsLiteral(ExpressionSyntax expression) => IsLiteralValue(expression);
     }
+
+    private static bool IsLiteralValue(ExpressionSyntax expression) => expression switch
+    {
+        LiteralExpressionSyntax => true,
+        PrefixUnaryExpressionSyntax { Operand: LiteralExpressionSyntax } => true,
+        ParenthesizedExpressionSyntax { Expression: var inner } => IsLiteralValue(inner),
+        _ => false,
+    };
 
     /// <summary>呼び出しの前に no_diff を書いたか (<c>no_diff g(x)</c>・<c>no_diff(g(x))</c>)。構文木は no_diff を残さないので、トークンを読む。</summary>
     private static bool IsNoDiff(InvocationExpressionSyntax call, ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<ShaderSyntaxToken, int> positions)

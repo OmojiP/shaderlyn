@@ -12,7 +12,7 @@ internal static partial class SlangLanguageVersion
     /// <remarks>指令はプリプロセス後のトークンに含まれないため、テキストから取得する。</remarks>
     public static int Of(ShaderCompilation compilation, ShaderSyntaxNode node)
         => (node.FirstToken?.Source is { } source && Directive().Match(source.ToString()) is { Success: true } match ? SlangEnvironment.NumberOf(match.Groups[1].Value) : null)
-           ?? (compilation.Environment as SlangEnvironment)?.LanguageVersion ?? 2025;
+           ?? (compilation.Environment as SlangEnvironment)?.LanguageVersion ?? 2018;
 
     [GeneratedRegex(@"^\s*#\s*lang(?:uage)?\s+(?:slang\s+)?(\w+)", RegexOptions.Multiline)]
     private static partial Regex Directive();

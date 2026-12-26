@@ -766,7 +766,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>宣言の前に、特殊化定数の属性 (vk::constant_id・vk::specialization_constant・SpecializationConstant) があるか。</summary>
-    private static bool IsSpecializationConstant(ImmutableArray<ShaderSyntaxToken> tokens, VariableDeclarationSyntax declaration)
+    internal static bool IsSpecializationConstant(ImmutableArray<ShaderSyntaxToken> tokens, VariableDeclarationSyntax declaration)
     {
         // layout(constant_id = 0) const int N = 1; の layout は宣言の修飾子に入る。
         if (declaration.ModifierTokens.Any(t => t.Text is "constant_id" or "specialization_constant"))

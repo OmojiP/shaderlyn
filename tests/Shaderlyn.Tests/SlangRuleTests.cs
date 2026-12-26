@@ -159,7 +159,7 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0403", "struct WithUnbounded { int data[]; }\nWithUnbounded many[3];\n")]
     // 取り除かれた宣言
     [InlineData("SG0341", "[RemovedSince(-1, \"This struct is removed\")]\nstruct RemovedStruct { int x; }\nvoid f()\n{\n    RemovedStruct s;\n}\n")]
-    [InlineData("SG0341", "[RemovedSince(2025, \"gone\")]\nint old() { return 1; }\nint f() { return old(); }\n")]
+    [InlineData("SG0341", "[RemovedSince(2018, \"gone\")]\nint old() { return 1; }\nint f() { return old(); }\n")]
     // [NoDiscard] の戻り値を捨てる
     [InlineData("SG0338", "struct T\n{\n    [NoDiscard]\n    float load() { return 1.0; }\n}\nvoid f(T t)\n{\n    t.load();\n}\n")]
     [InlineData("SG0338", "[NoDiscard]\nint g() { return 1; }\nvoid f(bool c)\n{\n    c && g() > 0;\n    for (int i = 0; i < 1; g()) { }\n}\n")]

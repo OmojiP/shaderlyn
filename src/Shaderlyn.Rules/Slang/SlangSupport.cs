@@ -11,6 +11,9 @@ internal readonly record struct SlangSupport(int Targets, int Stages)
 {
     private const int All = -1;
 
+    /// <summary>すべてのコンパイル先のビット。</summary>
+    public const int AllTargets = (1 << 7) - 1;
+
     private static readonly string[] TargetNames = ["glsl", "hlsl", "spirv", "metal", "wgsl", "cpp", "cuda"];
 
     private static readonly string[] StageNames =

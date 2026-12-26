@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
@@ -6,6 +7,7 @@ using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -14,6 +16,7 @@ namespace Shaderlyn.Rules.Slang;
 internal sealed class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
 {
     private const int MaximumDepth = 8;
+    private static readonly Regex VectorPattern = new(@"^(?:vector<)?(u?int(?:8|16|64)_t)(?:[2-4]|,[2-4]>)$", RegexOptions.CultureInvariant);
 
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
@@ -46,14 +49,23 @@ internal sealed class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
                     checker.CheckParameterBlocks();
                     checker.CheckSubpassInputs();
                     checker.CheckRayTracingEntries();
+                    checker.CheckMatrixDivisions();
                     break;
 
                 case "cpp":
                     checker.CheckRayTracingEntries();
+                    checker.CheckThreadCounts();
+                    break;
+
+                case "hlsl" or "dxil":
+                    checker.CheckThreadCounts();
                     break;
 
                 case "wgsl":
                     checker.CheckBufferArrays();
+                    checker.CheckMatrixDivisions();
+                    checker.CheckThreadCounts();
+                    checker.CheckVectorElements();
                     break;
 
                 case "spirv":
@@ -222,6 +234,66 @@ internal sealed class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
                     && (function.ParameterList.Any() || function.ReturnType.Name != "void"))
                 {
                     _report(function.NameToken, $"コンパイル先 {_target} では、{stage.Text.Trim('"')} シェーダー '{function.Name}' の引数と戻り値を使用できません。");
+                }
+            }
+        }
+
+        /// <summary>Metal と WGSL の、行列での割り算 (E56102)。</summary>
+        public void CheckMatrixDivisions()
+        {
+            ExpressionTypeBinder binder = _compilation.GetExpressionTypeBinder(_program);
+
+            foreach (ShaderSyntaxNode node in _reached.Value.SelectMany(f => f.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>()))
+            {
+                (ExpressionSyntax Right, ShaderSyntaxToken Operator)? division = node switch
+                {
+                    BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.SlashToken } binary => (binary.Right, binary.OperatorToken),
+                    AssignmentExpressionSyntax { OperatorToken.Text: "/=" } assignment => (assignment.Right, assignment.OperatorToken),
+                    _ => null,
+                };
+
+                // 使用しない変数の初期値は、検査の前に取り除かれる。
+                if (division is not { } found || binder.GetEvaluatorFor(found.Right).Evaluate(found.Right) is not { } type
+                    || !_compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) || shape.Kind != ShaderNumericKind.Matrix
+                    || (node.Ancestors().OfType<VariableDeclaratorSyntax>().FirstOrDefault() is { } variable
+                        && !HlslConstantEvaluator.FunctionOf(node)!.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == variable.Name)))
+                {
+                    continue;
+                }
+
+                _report(found.Operator, $"コンパイル先 {_target} では、行列 ({type}) で割れません。成分ごとに割るか、逆数を掛けてください。");
+            }
+        }
+
+        /// <summary>特殊化定数の <c>[numthreads]</c> (E55205)。</summary>
+        public void CheckThreadCounts()
+        {
+            HashSet<string> constants = [.. _globals.Where(g => SlangDeclarationAnalyzer.IsSpecializationConstant(_program.Tree.PreprocessResult.Tokens, g)).SelectMany(g => g.Variables).Select(v => v.Name)];
+
+            foreach (AttributeSyntax attribute in _functions.SelectMany(f => f.Attributes).Where(a => a.Name == "numthreads"))
+            {
+                if (attribute.ArgumentTokens.FirstOrDefault(t => constants.Contains(t.Text)) is { } constant)
+                {
+                    _report(attribute.NameToken, $"コンパイル先 {_target} では、[numthreads] に特殊化定数 '{constant.Text}' を使用できません。");
+                }
+            }
+        }
+
+        /// <summary>WGSL の、8・16・64 ビットの整数のベクトル (E38203)。</summary>
+        public void CheckVectorElements()
+        {
+            foreach (VariableDeclarationSyntax global in _program.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().Where(v => v.Parent is CompilationUnitSyntax or ConstantBufferDeclarationSyntax))
+            {
+                string type = string.Concat(global.Type.DescendantTokens().Select(t => t.Text));
+
+                if (VectorPattern.Match(type) is not { Success: true } match)
+                {
+                    continue;
+                }
+
+                foreach (IdentifierExpressionSyntax use in global.Variables.SelectMany(v => References(v.Name)))
+                {
+                    _report(use.Identifier, $"コンパイル先 wgsl では、'{use.Name}' の型のベクトルの要素に {match.Groups[1].Value} を使用できません。");
                 }
             }
         }

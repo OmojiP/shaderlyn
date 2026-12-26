@@ -10,8 +10,8 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の、スカラーでない型を要素にした <c>vector</c> の使用を検査する (SG0407)。</summary>
-/// <remarks>slangc は、最適化の後に残る値の型だけを検査する (E38203)。取り除かれないことを示せない場合は報告しない。</remarks>
+/// <summary>Slang の、スカラーでない型を要素にした <c>vector</c> と、要素の数が 5 以上の <c>vector</c> の使用を検査する (SG0407)。</summary>
+/// <remarks>slangc は、最適化の後に残る値の型だけを検査する (E38203・E38206)。取り除かれないことを示せない場合は報告しない。</remarks>
 internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
@@ -35,7 +35,7 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
         {
             CompilationUnitSyntax root = program.Tree.Root;
 
-            if (!root.DescendantNodesAndSelf().OfType<TypeSyntax>().Any(t => t.NameToken.Text == "vector" && !t.TemplateArguments.IsDefaultOrEmpty))
+            if (!root.DescendantNodesAndSelf().OfType<TypeSyntax>().Any(t => !t.TemplateArguments.IsDefaultOrEmpty && (t.NameToken.Text == "vector" || t.TemplateArguments.Any(a => a.Text == "vector"))))
             {
                 continue;
             }
@@ -55,6 +55,13 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
                     || at.GetLocation() is not { } location
                     || !reported.Add(location))
                 {
+                    continue;
+                }
+
+                if (char.IsAsciiDigit(element[0]))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.InvalidDeclarationType, location,
+                        $"'{variable.Name}' の型に含まれる vector の要素の数 ({element}) は、4 以下でなければなりません。"));
                     continue;
                 }
 
@@ -108,7 +115,7 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>型か、構造体のフィールドの型から、使用できない要素の型の名前を探す。</summary>
+    /// <summary>型か、構造体のフィールドの型から、使用できない要素の型の名前か、使用できない要素の数を探す。</summary>
     private static string? FindElement(ExpressionTypeBinder binder, CompilationUnitSyntax root, TypeSyntax type, int depth)
     {
         ImmutableArray<ShaderSyntaxToken> tokens = [type.NameToken, .. type.OpenAngle is { } open ? [open] : ImmutableArray<ShaderSyntaxToken>.Empty, .. type.TemplateArguments.IsDefault ? [] : type.TemplateArguments];
@@ -120,6 +127,12 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
                 && HasTwoOrMore(i) && (tokens[i + 2].Text != "vector" || HasTwoOrMore(i + 2)))
             {
                 return tokens[i + 2].Text;
+            }
+
+            if (tokens[i].Text == "vector" && tokens[i + 1].Text == "<" && !binder.IsStructType("vector") && tokens[i + 3].Kind == ShaderSyntaxKind.CommaToken
+                && i + 4 < tokens.Length && int.TryParse(tokens[i + 4].Text, out int length) && length > 4 && (i + 5 >= tokens.Length || tokens[i + 5].Text is ">" or ">>"))
+            {
+                return tokens[i + 4].Text;
             }
         }
 

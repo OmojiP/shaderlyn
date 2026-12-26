@@ -493,6 +493,15 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
                         evaluator ??= binder.GetEvaluatorFor(call);
 
+                        // 変換した一時的な値を渡すことになる (E30047)。
+                        if (evaluator.Evaluate(arguments[i]) is { } derived && derived != parameter.Type.Name && interfaces.ContainsKey(derived) && arguments[i] is IdentifierExpressionSyntax { Identifier: var variable }
+                            && compilation.IsReportable(variable) && variable.GetLocation() is { } variableLocation)
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArgumentNotConvertible, variableLocation, name, i + 1, derived, parameter.Type.Name,
+                                $"{string.Join(" ", parameter.ModifierTokens.Select(m => m.Text))} の仮引数には、同じインターフェイスの型の変数を渡してください。"));
+                            continue;
+                        }
+
                         if (evaluator.Evaluate(arguments[i]) is { } argument && IsStruct(argument) && arguments[i].FirstToken is { } at
                             && compilation.IsReportable(at) && at.GetLocation() is { } location)
                         {

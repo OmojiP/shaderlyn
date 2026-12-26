@@ -39,7 +39,7 @@ internal sealed class SlangEnvironment(VariantSpace? variants = null, string? ta
     private readonly SlangLanguageOptions _language = unscopedEnums ? new SlangLanguageOptions { UnscopedEnums = true } : SlangLanguageOptions.Default;
 
     /// <summary><c>#language</c> を書いていないファイルの言語のバージョン。<c>202c</c> は 2026 より新しいバージョンとして扱う。</summary>
-    public int LanguageVersion { get; } = NumberOf(version) ?? 2025;
+    public int LanguageVersion { get; } = NumberOf(version) ?? 2018;
 
     /// <summary>バージョンの名前に当たる数。知らない名前は <see langword="null"/>。</summary>
     public static int? NumberOf(string? version) => version switch

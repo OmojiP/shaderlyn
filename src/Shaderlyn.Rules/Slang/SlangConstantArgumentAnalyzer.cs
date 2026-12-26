@@ -14,7 +14,7 @@ namespace Shaderlyn.Rules.Slang;
 /// 通常の関数の仮引数は、展開後に定数になりうるため除く。
 /// テクスチャのオフセットと同様に <c>ByteAddressBuffer</c> のアラインメントも扱う。
 /// </remarks>
-internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
 {
     /// <summary>メソッドの名前と、実引数の数ごとの offset の位置 (0 から)。</summary>
     private static readonly Dictionary<string, Dictionary<int, int>> Offsets = new(StringComparer.Ordinal)
@@ -53,6 +53,9 @@ internal sealed class SlangConstantArgumentAnalyzer : SemanticRuleAnalyzer
         foreach (AnalyzedProgram program in compilation.Programs)
         {
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            CheckSwizzleIndices(context, compilation, program, binder);
+            CheckGenericArguments(context, compilation, program);
+            CheckStringHashes(context, compilation, program, binder);
 
             foreach (ForStatementSyntax loop in program.Tree.Root.DescendantNodesAndSelf().OfType<ForStatementSyntax>())
             {

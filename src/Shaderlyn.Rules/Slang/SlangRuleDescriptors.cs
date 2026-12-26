@@ -750,4 +750,24 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "slangc が受け付けない layout の名前か、値の過不足 (E20001・E20002・E20016・E31216・E31217)、atomic_uint の宣言の誤り (E00127・E00128) です。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0385"));
+
+    /// <summary>微分を使用するコンピュートシェーダーの指定の誤り。</summary>
+    public static DiagnosticDescriptor ComputeDerivative { get; } = new(
+        id: "SG0386",
+        title: "微分を使用するコンピュートシェーダーの指定が誤っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ddx・ddy・Sample など、微分を使用する関数を呼び出すコンピュートシェーダーの [numthreads] の X と Y が 2 の倍数でないか (E31210)、[DerivativeGroupQuad] と [DerivativeGroupLinear] の両方を指定しています (E31212)。slangc はコンパイルの誤りにします。",
+        helpLinkUri: DocumentationLinks.For("SG0386"));
+
+    /// <summary>整数の 0 での割り算。</summary>
+    public static DiagnosticDescriptor DivisionByZero { get; } = new(
+        id: "SG0387",
+        title: "整数を 0 で割っています",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "整数の割り算か剰余の割る数が、定数の 0 です。slangc はコンパイルの誤り (E30002) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0387"));
 }

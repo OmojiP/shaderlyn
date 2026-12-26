@@ -191,7 +191,7 @@ Slang のファイル (`.slang`) で使用する設定です。
 | キー | 内容 |
 | ---- | ---- |
 | `target` | コンパイル先。`spirv` / `glsl` / `hlsl` / `dxil` / `metal` / `wgsl` / `cuda` / `ptx` / `cpp` を指定します (slangc の `-target`) |
-| `version` | 言語のバージョン。`2018` / `2025` / `2026` / `202a` / `202b` / `202c` / `legacy` / `latest` を指定します (slangc の `-std`)。既定は `2025` です。`#language` を書いたファイルでは、その指定を優先します |
+| `version` | 言語のバージョン。`2018` / `2025` / `2026` / `202a` / `202b` / `202c` / `legacy` / `latest` を指定します (slangc の `-std`)。既定は `2018` です。`#language` を書いたファイルでは、その指定を優先します |
 | `unscoped-enums` | `true` の場合は、どの列挙型の列挙子も型の名前で修飾せずに書けるものとします (slangc の `-unscoped-enum`)。既定は `false` で、`[UnscopedEnum]` を付けた列挙型だけです |
 | `experimental-features` | `true` の場合は、実験中のモジュール (`slang.neural`・`slang.numerics`・`slang.functional`・`experimental.workgraph`) を import できるものとします (slangc の `-experimental-feature`)。既定は `false` で、その import を [SG0362](../rules/SG0362.md) にします |
 | `generic-entry-points` | `true` の場合は、ジェネリックのエントリポイント (`void main<T>(…)`) を、型引数を決めるもの (slangc の `-specialize` か `-entry main<Foo>`、Slang の API の `specialize`) として通します。ファイル全体のジェネリックの仮引数 (`type_param`) の型引数も、同じく決めるものとします。既定は `false` で、型引数を決めない slangc と同じく [SG0358](../rules/SG0358.md) にします |

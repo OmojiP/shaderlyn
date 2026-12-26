@@ -29,6 +29,9 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     private static readonly ImmutableHashSet<string> ImplicitLodIntrinsics =
         ["tex1D", "tex2D", "tex3D", "texCUBE", "tex1Dbias", "tex2Dbias", "tex3Dbias", "texCUBEbias", "tex1Dproj", "tex2Dproj", "tex3Dproj", "texCUBEproj"];
 
+    /// <summary>このアナライザーが Slang のステージを検査する、組み込みの関数か。</summary>
+    internal static bool ChecksStage(string name) => name == "clip" || Derivatives.Contains(name);
+
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
