@@ -74,6 +74,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         Dictionary<AnalyzedProgram, HashSet<string>> typeNames = [];
         Dictionary<AnalyzedProgram, Glsl.GlslExtensionTimeline> timelines = [];
         HashSet<string>? slangTypeNames = null;
+        HashSet<string>? slangTokenNames = null;
         HlslDeclaredTypes hlslTypes = new(compilation);
         Dictionary<AnalyzedProgram, Dictionary<ShaderSyntaxToken, int>>? slangPositions = null;
 
@@ -159,6 +160,23 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            // Slang の型引数 (StructuredBuffer<Foo>・f<Foo>(…)) と、typedef の元の型。
+            if (compilation.IsSlang && compilation.HasCompleteDependenciesAt(node))
+            {
+                foreach (ShaderSyntaxToken used in SlangTypeArguments(node))
+                {
+                    if (compilation.IsReportable(used)
+                        && !compilation.AllDeclaredNames.Contains(used.Text)
+                        && !compilation.TypeSystem.IsKnownConstant(used.Text)
+                        && IsUndeclaredSlangType(compilation, program, used.Text, ref slangTypeNames, ignoreUnanalyzed: node is GenericNameExpressionSyntax)
+                        && (node is not GenericNameExpressionSyntax || !(slangTokenNames ??= SlangTokenDeclaredNames(compilation)).Contains(used.Text))
+                        && used.GetLocation() is { } usedLocation)
+                    {
+                        undeclaredTypes.TryAdd((usedLocation.FilePath, usedLocation.Span.Start), (usedLocation, used.Text, "どこにも"));
+                    }
+                }
+            }
+
             // Slang の関数の throws の型と、ジェネリックの制約 (<T : IFoo>・where T : IFoo) の型。構文木に残らないので、トークンの並びから読む。
             if (compilation.IsSlang
                 && node is FunctionDeclarationSyntax slangFunction
@@ -182,6 +200,24 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 if ((compilation.IsGlsl || compilation.IsGodot) && FindDeclaredLater(compilation, program, identifier) is { } later)
                 {
                     declaredLater.TryAdd((later.FilePath, later.Span.Start), (later, identifier.Name));
+                }
+            }
+        }
+
+        // typealias X = Foo; は構文木に残らないため、宣言の外側のトークンの並びから解析する。
+        if (compilation.IsSlang && compilation.HasCompleteDependencies)
+        {
+            foreach (AnalyzedProgram program in compilation.Programs)
+            {
+                foreach (ShaderSyntaxToken aliased in SlangAliasedTypes(program.Tree.PreprocessResult.Tokens))
+                {
+                    if (compilation.IsReportable(aliased)
+                        && IsUndeclaredSlangType(compilation, program, aliased.Text, ref slangTypeNames, ignoreUnanalyzed: true)
+                        && !(slangTokenNames ??= SlangTokenDeclaredNames(compilation)).Contains(aliased.Text)
+                        && aliased.GetLocation() is { } aliasedLocation)
+                    {
+                        undeclaredTypes.TryAdd((aliasedLocation.FilePath, aliasedLocation.Span.Start), (aliasedLocation, aliased.Text, "どこにも"));
+                    }
                 }
             }
         }
@@ -347,6 +383,102 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         => parameters.IsDefaultOrEmpty ? [] : parameters.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("let" or "each")
                                                 && (i == 0 || parameters[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken || parameters[i - 1].Text is "let" or "each")).Select(t => t.Text);
 
+    /// <summary>Slang の型引数に、名前だけを書いたトークンと、typedef の元の型の名前のトークン。</summary>
+    private static IEnumerable<ShaderSyntaxToken> SlangTypeArguments(ShaderSyntaxNode node)
+    {
+        ImmutableArray<ShaderSyntaxToken> tokens = node switch
+        {
+            TypeSyntax type => type.TemplateArguments,
+            InvocationExpressionSyntax { HasTypeArguments: true } call => call.TypeArgumentTokens,
+            GenericNameExpressionSyntax generic => generic.TypeArguments,
+            TypedefDeclarationSyntax typedef => typedef.Tokens,
+            _ => [],
+        };
+
+        if (tokens.IsDefaultOrEmpty)
+        {
+            return [];
+        }
+
+        bool isTypedef = node is TypedefDeclarationSyntax;
+        return tokens.Where((_, i) => isTypedef
+            ? IsTypeArgument(tokens, i) || (i == 0 && tokens is [{ Kind: ShaderSyntaxKind.IdentifierToken, Text: not ("const" or "row_major" or "column_major" or "unsigned" or "signed" or "precise" or "volatile") }, { Kind: ShaderSyntaxKind.IdentifierToken }, ..])
+            : IsTypeArgument(tokens, i));
+    }
+
+    /// <summary>構文木に残らない Slang の宣言の名前 (typealias・associatedtype など) と、ジェネリックの仮引数の名前。</summary>
+    /// <remarks>宣言と使用を区別できない <c>&lt;</c> の並びの名前は、宣言したものとして扱う。</remarks>
+    private static HashSet<string> SlangTokenDeclaredNames(ShaderCompilation compilation)
+    {
+        HashSet<string> names = new(StringComparer.Ordinal);
+
+        foreach (AnalyzedProgram tree in compilation.Programs.Concat(compilation.SymbolVariants))
+        {
+            ImmutableArray<ShaderSyntaxToken> tokens = tree.Tree.PreprocessResult.Tokens;
+
+            for (int i = 1; i < tokens.Length; i++)
+            {
+                if (tokens[i].Kind == ShaderSyntaxKind.IdentifierToken
+                    && tokens[i - 1].Text is "typealias" or "associatedtype" or "type_param" or "typename" or "struct" or "class" or "interface" or "enum" or "let" or "each")
+                {
+                    names.Add(tokens[i].Text);
+                }
+
+                if (tokens[i].Kind != ShaderSyntaxKind.LessThanToken
+                    || !(tokens[i - 1].Text is "extension" or "__extension" or "__generic" or "__init" or "__subscript"
+                         || (i >= 2 && tokens[i - 2].Text is not ("return" or "else" or "case")
+                             && tokens[i - 2].Kind is not (ShaderSyntaxKind.EqualsToken or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.SemicolonToken
+                                 or ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.ColonToken or ShaderSyntaxKind.PlusToken))))
+                {
+                    continue;
+                }
+
+                int depth = 0;
+
+                for (int k = i; k < tokens.Length && k < i + 64; k++)
+                {
+                    depth += tokens[k].Kind switch { ShaderSyntaxKind.LessThanToken => 1, ShaderSyntaxKind.GreaterThanToken => -1, ShaderSyntaxKind.GreaterThanGreaterThanToken => -2, _ => 0 };
+
+                    if (tokens[k].Kind == ShaderSyntaxKind.IdentifierToken)
+                    {
+                        names.Add(tokens[k].Text);
+                    }
+
+                    if (depth <= 0)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>宣言の外側の <c>typealias X = Foo;</c> の、元の型の名前のトークン。</summary>
+    private static IEnumerable<ShaderSyntaxToken> SlangAliasedTypes(ImmutableArray<ShaderSyntaxToken> tokens)
+    {
+        int depth = 0;
+
+        for (int i = 0; i + 4 < tokens.Length; i++)
+        {
+            depth += tokens[i].Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+
+            if (depth == 0 && tokens[i].Text == "typealias" && tokens[i + 1].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i + 2].Kind == ShaderSyntaxKind.EqualsToken
+                && tokens[i + 3].Kind == ShaderSyntaxKind.IdentifierToken && tokens[i + 4].Kind == ShaderSyntaxKind.SemicolonToken)
+            {
+                yield return tokens[i + 3];
+            }
+        }
+    }
+
+    /// <summary>型引数の全体が 1 つの名前か、型引数を持つ型の名前か。</summary>
+    private static bool IsTypeArgument(ImmutableArray<ShaderSyntaxToken> tokens, int index)
+        => tokens[index].Kind == ShaderSyntaxKind.IdentifierToken
+           && tokens[index].Text is not ("true" or "false" or "none" or "nullptr")
+           && (index == 0 ? tokens.Length == 1 || tokens[1].Kind is ShaderSyntaxKind.CommaToken : tokens[index - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken)
+           && (index + 1 == tokens.Length || tokens[index + 1].Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken);
+
     /// <summary>Slang の型の名前が、どこにも宣言されていないか。</summary>
     /// <param name="compilation">対象のモデル。</param>
     /// <param name="program">型を使う木。</param>
@@ -399,7 +531,9 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                             break;
 
                         case TypedefDeclarationSyntax typedef:
-                            cache.UnionWith(typedef.Tokens.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text));
+                            // typedef Foo X; の Foo は宣言ではない。
+                            cache.UnionWith(typedef.Tokens.Skip(typedef.Tokens is [{ Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.LessThanToken }, ..] ? 1 : 0)
+                                .Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && !IsTypeArgument(typedef.Tokens, typedef.Tokens.IndexOf(t))).Select(t => t.Text));
                             break;
 
                         case TemplateDeclarationSyntax template:
@@ -412,6 +546,11 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
 
                         case ConstantBufferDeclarationSyntax { NameToken: { } bufferName }:
                             cache.Add(bufferName.Text);
+                            break;
+
+                        // typealias X = Foo; の Foo は宣言ではない。
+                        case IncompleteDeclarationSyntax { Tokens: [{ Text: "typealias" }, { } aliasName, { Kind: ShaderSyntaxKind.EqualsToken }, ..] }:
+                            cache.Add(aliasName.Text);
                             break;
 
                         case IncompleteDeclarationSyntax incomplete:

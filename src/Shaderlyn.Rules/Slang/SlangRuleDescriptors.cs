@@ -800,4 +800,14 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "宣言だけで本体が存在しない関数を呼び出しています。slangc はコンパイルの誤り (E45001) にします。",
         helpLinkUri: DocumentationLinks.For("SG0390"));
+
+    /// <summary>組み込みの関数・メソッド・添字が受け付けない引数。</summary>
+    public static DiagnosticDescriptor LibraryArgumentMismatch { get; } = new(
+        id: "SG0391",
+        title: "組み込みの関数やメソッドが受け付けない引数です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "組み込みの関数、テクスチャやバッファのメソッド、添字のどの多重定義も、渡している引数を受け付けません。slangc はコンパイルの誤り (E39999・E30019・E30013) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0391"));
 }

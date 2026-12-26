@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
@@ -17,8 +18,14 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
+    /// <summary>型引数を省略できない、組み込みのジェネリックの型。</summary>
+    private static readonly FrozenSet<string> BuiltinGenerics = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "Tuple", "Buffer", "RWBuffer", "RasterizerOrderedBuffer", "StructuredBuffer", "RWStructuredBuffer", "AppendStructuredBuffer", "ConsumeStructuredBuffer",
+        "RasterizerOrderedStructuredBuffer", "ConstantBuffer", "TextureBuffer", "ParameterBlock", "Optional", "Ptr", "Array", "Conditional", "DescriptorHandle");
+
     /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.GenericParameterForm, SlangRuleDescriptors.DeclarationNotAllowed];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [SlangRuleDescriptors.GenericParameterForm, SlangRuleDescriptors.DeclarationNotAllowed, HlslRuleDescriptors.ArgumentCountMismatch];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -51,6 +58,9 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                     kinds[name.Text] = kinds.ContainsKey(name.Text) ? "?" : type.Keyword.Text;
                 }
             }
+
+            // ジェネリックの関数の、型の仮引数の数 (多重定義のうち最も多いもの)。
+            Dictionary<string, int> functionTotals = new(StringComparer.Ordinal);
 
             // 既定の型引数の無いジェネリックの型 (利用者が宣言したもの)。
             Dictionary<string, bool> requiresArguments = new(StringComparer.Ordinal);
@@ -120,6 +130,12 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                 if (function && (close >= tokens.Length || tokens[close].Kind != ShaderSyntaxKind.OpenParenToken))
                 {
                     continue;
+                }
+
+                if (function)
+                {
+                    int total = parameters.Any(p => p.Pack) ? int.MaxValue : parameters.Count;
+                    functionTotals[token.Text] = Math.Max(functionTotals.GetValueOrDefault(token.Text), total);
                 }
 
                 if (typeDeclaration)
@@ -230,6 +246,47 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
 
             CheckArity(tokens, arities, typeParameters, packGroups, brokenDefaults, Report);
 
+            // f<float, int>(x) (f の型の仮引数は 1 つ。E39999)
+            void CheckFunctionArity(InvocationExpressionSyntax call, ShaderSyntaxToken name, ImmutableArray<ShaderSyntaxToken> arguments)
+            {
+                if (functionTotals.TryGetValue(name.Text, out int total) && !kinds.ContainsKey(name.Text) && !compilation.TypeSystem.FunctionNames.Contains(name.Text)
+                    && compilation.GetFunctionDeclarations(name.Text, program) is { IsEmpty: false } declarations && declarations.All(d => d.Parent is CompilationUnitSyntax)
+                    && !arguments.Any(t => t.Text is "expand" or "each"))
+                {
+                    int count = CountArguments(arguments);
+
+                    if (count > total)
+                    {
+                        Report(SlangRuleDescriptors.GenericParameterForm, name, $"'{name.Text}' の型の仮引数は {total} 個ですが、型引数を {count} 個書いています。");
+                    }
+                    else if (total != int.MaxValue && declarations.All(d => !CallCompatibility.AcceptsArgumentCount([.. d.ParameterList], call.ArgumentExpressions.Count()))
+                             && compilation.IsReportable(name) && call.GetLocation() is { } location)
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArgumentCountMismatch, location, name.Text, call.ArgumentExpressions.Count(), "この個数の引数を受け付ける宣言は存在しません", ""));
+                    }
+                }
+            }
+
+            static int CountArguments(ImmutableArray<ShaderSyntaxToken> arguments)
+            {
+                int depth = 0;
+                int count = arguments.IsDefaultOrEmpty ? 0 : 1;
+
+                foreach (ShaderSyntaxToken argument in arguments)
+                {
+                    depth += argument.Kind switch
+                    {
+                        ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.OpenBracketToken => 1,
+                        ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.CloseParenToken or ShaderSyntaxKind.CloseBracketToken => -1,
+                        ShaderSyntaxKind.GreaterThanGreaterThanToken => -2,
+                        _ => 0,
+                    };
+                    count += depth == 0 && argument.Kind == ShaderSyntaxKind.CommaToken ? 1 : 0;
+                }
+
+                return count;
+            }
+
             // nonGeneric<G>() (ジェネリックでない利用者の関数に型引数を書く。E39999)。同じ名前のジェネリックの宣言・型・標準ライブラリの関数があれば見ない。
             void CheckNotGeneric(ShaderSyntaxToken name)
             {
@@ -254,10 +311,12 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                 {
                     case InvocationExpressionSyntax { HasTypeArguments: true, Target: IdentifierExpressionSyntax typedTarget }:
                         CheckNotGeneric(typedTarget.Identifier);
+                        CheckFunctionArity((InvocationExpressionSyntax)node, typedTarget.Identifier, ((InvocationExpressionSyntax)node).TypeArgumentTokens);
                         break;
 
                     case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax typedName }:
                         CheckNotGeneric(typedName.Identifier);
+                        CheckFunctionArity((InvocationExpressionSyntax)node, typedName.Identifier, typedName.TypeArguments);
                         break;
 
                     // interface I { static const int x = 0; }
@@ -273,7 +332,8 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                     case TypeSyntax { OpenAngle: null, IsPointer: false } bare
                         when bare.Parent is VariableDeclarationSyntax or ParameterSyntax
                              && bare.NestedTypeTokens.IsDefaultOrEmpty && bare.QualifierTokens.IsDefaultOrEmpty
-                             && (bare.NameToken.Text is "Tuple" or "Buffer" or "RWBuffer"
+                             && !bare.Ancestors().OfType<FunctionDeclarationSyntax>().Any(f => !f.GenericParameterTokens.IsDefaultOrEmpty && f.GenericParameterTokens.Any(t => t.Text == bare.NameToken.Text))
+                             && (BuiltinGenerics.Contains(bare.NameToken.Text)
                                  || (requiresArguments.TryGetValue(bare.NameToken.Text, out bool required) && required))
                              && !program.Tree.Root.TypeAliases.ContainsKey(bare.NameToken.Text):
                         Report(SlangRuleDescriptors.GenericParameterForm, bare.NameToken, $"ジェネリックの型 {bare.NameToken.Text} には型引数を書いてください ({bare.NameToken.Text}<…>)。");

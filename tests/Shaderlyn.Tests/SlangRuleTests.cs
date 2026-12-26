@@ -143,7 +143,7 @@ public sealed class SlangRuleTests : IDisposable
     // ジェネリックの型の仮引数へ渡すと、動的なディスパッチの値に入る
     [InlineData("SG0342", "interface IT { float t(float x); }\nstruct C : IT { IT f0; float t(float x) { return f0.t(x); } }\nfloat g<T : IT>(T v) { return v.t(1); }\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\nvoid main(uniform RWStructuredBuffer<float> o) { C c; o[0] = g(c); }\n")]
     // 資源を包めない型、属性と可視性の繰り返し
-    [InlineData("SG0404", "StructuredBuffer<Texture2D> textures;\n")]
+    [InlineData("SG0404", "StructuredBuffer<Texture2D> textures;\nRWStructuredBuffer<float4> o;\n[shader(\"compute\")] [numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) { o[0] = textures[0].Load(int3(0)); }\n")]
     [InlineData("SG0404", "float f(Optional<SamplerState> s) { return 0; }\n")]
     [InlineData("SG0102", "[numthreads(1, 1, 1)]\n[numthreads(2, 1, 1)]\nvoid main() { }\n")]
     [InlineData("SG0102", "public internal int v() { return 0; }\n")]
@@ -966,7 +966,7 @@ public sealed class SlangRuleTests : IDisposable
     public async Task 資源を含む構造体のStructuredBufferはMetalとCPUで通る(string target, bool reported)
     {
         File.WriteAllText(Path.Combine(_workDirectory, ".shaderlyn.yaml"), $"slang:\n  target: {target}\n");
-        File.WriteAllText(Path.Combine(_workDirectory, "a.slang"), "struct M { Texture2D t; float v; }\nStructuredBuffer<M> b;\n");
+        File.WriteAllText(Path.Combine(_workDirectory, "a.slang"), "struct M { Texture2D t; float v; }\nStructuredBuffer<M> b;\nRWStructuredBuffer<float> o;\n[shader(\"compute\")] [numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) { o[0] = b[0].v; }\n");
         StringWriter output = new();
         await Program.RunAsync([Path.Combine(_workDirectory, "a.slang")], BuiltInAnalyzers.All, output, new StringWriter());
 
@@ -1124,7 +1124,7 @@ public sealed class SlangRuleTests : IDisposable
             File.WriteAllText(Path.Combine(_workDirectory, ".shaderlyn.yaml"), $"slang:\n  target: {target}\n");
         }
 
-        File.WriteAllText(Path.Combine(_workDirectory, "a.slang"), "struct WithTexture { Texture2D t; }\nStructuredBuffer<WithTexture> items;\n");
+        File.WriteAllText(Path.Combine(_workDirectory, "a.slang"), "struct WithTexture { Texture2D t; }\nStructuredBuffer<WithTexture> items;\nRWStructuredBuffer<float4> o;\n[shader(\"compute\")] [numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) { o[0] = items[0].t.Load(int3(0)); }\n");
         StringWriter output = new();
         StringWriter error = new();
 

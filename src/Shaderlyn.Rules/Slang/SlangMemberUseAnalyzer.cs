@@ -19,7 +19,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [SlangRuleDescriptors.NonStaticMemberFromStatic, SlangRuleDescriptors.WrongOperandTypes, HlslRuleDescriptors.ArrayIndexOutOfBounds];
+        [SlangRuleDescriptors.NonStaticMemberFromStatic, SlangRuleDescriptors.WrongOperandTypes, HlslRuleDescriptors.ArrayIndexOutOfBounds, HlslRuleDescriptors.MemberNotFound];
 
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
@@ -82,6 +82,23 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                             $"型の名前 {target.Name} からは、static でないフィールド '{access.NameToken.Text}' を使用できません。値 (変数) から使用してください。");
                         break;
 
+                    // Mode.Bad (Mode は列挙型)
+                    case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target, DotToken.Kind: ShaderSyntaxKind.DotToken } access
+                        when binder.TryGetEnum(target.Name, out EnumInfo? enumeration)
+                             && !enumeration.Members.Contains(access.Name)
+                             && !access.NameToken.IsMissing
+                             && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && !(access.Parent is InvocationExpressionSyntax method && ReferenceEquals(method.Target, access))
+                             && !access.Name.StartsWith("__", StringComparison.Ordinal)
+                             && !SlangOpenTypes.Of(compilation).MayHaveMember(target.Name, access.Name):
+                        if (compilation.IsReportable(access.NameToken) && access.NameToken.GetLocation() is { } memberLocation)
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, memberLocation,
+                                $"enum '{target.Name}'", $"列挙子 '{access.Name}' ", $"使用できる列挙子は {string.Join("・", enumeration.Members.Order(StringComparer.Ordinal).Take(10))} です。"));
+                        }
+
+                        break;
+
                     // val->member (val がポインターでない構造体)
                     case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.MinusToken } arrow
                         when binder.GetTypesByConfiguration(arrow.Target) is [{ Type: { } type }]
@@ -91,7 +108,8 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                         break;
 
                     case ElementAccessExpressionSyntax element when element.Target is IdentifierExpressionSyntax indexed
-                                                                    && binder.ResolveName(indexed).Candidates is [var candidate]:
+                                                                    && binder.ResolveName(indexed).Candidates is [var candidate]
+                                                                    && !IsUnusedInitializer(root, element):
                         CheckIndex(element, indexed, candidate, binder, constants, Report, (location, name, length, index) =>
                         {
                             if (compilation.IsReportable(element.OpenBracket))
@@ -113,6 +131,11 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
+
+    /// <summary>使用しない局所変数の初期値か。slangc は、その読み取りを取り除いてから添字を検査する。</summary>
+    internal static bool IsUnusedInitializer(CompilationUnitSyntax root, ElementAccessExpressionSyntax element)
+        => element.Parent is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax } } variable
+           && !root.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == variable.Name);
 
     private static void CheckIndex(
         ElementAccessExpressionSyntax element,

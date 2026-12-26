@@ -8,11 +8,11 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の、形の合わない値どうしの組み込みの演算子、浮動小数のビット演算・シフト、構造体の値への組み込みの演算子を検査する (SG0301)。条件の値 (SG0311) も見る。</summary>
+/// <summary>Slang の、形の合わない値どうしの組み込みの演算子、浮動小数のビット演算・シフト、構造体・リソース・配列・文字列・関数の名前への組み込みの演算子を検査する (SG0301)。条件の値 (SG0311) も見る。</summary>
 /// <remarks>
 /// 非スカラー同士では同じ形が必要。
 /// 単一成分とスカラーは他の形と組み合わせられる。
-/// 利用者定義演算子、構成依存・不明の型、配列、GLSL 形式、および <c>import glsl;</c> により行列積になる <c>*</c> は対象外。
+/// 利用者定義演算子、構成依存・不明の型、GLSL 形式、および <c>import glsl;</c> により行列積になる <c>*</c> は対象外。
 /// </remarks>
 internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
 {
@@ -58,6 +58,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
                 .Select(s => s.NameToken!.Text));
 
             SlangOpenTypes open = SlangOpenTypes.Of(compilation);
+            HlslAggregateTypes aggregates = new(compilation, program);
 
             // 列挙型と、その基になる型 (書かなければ int)。同じ名前が 2 つあれば決められないので外す。
             Dictionary<string, string?> enums = new(StringComparer.Ordinal);
@@ -72,6 +73,15 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
             }
             bool extendsOperators = program.Tree.Root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>()
                 .Any(d => d.Tokens.Any(t => t.Text == "operator" || t.Text.StartsWith("operator", StringComparison.Ordinal)));
+
+            // リソース・文字列などと、数値の枝。
+            string? DescribeObjectBranch(ConditionalExpressionSyntax branches)
+            {
+                (string? whenTrue, string? whenFalse) = (DescribeObject(compilation, binder, aggregates, branches.WhenTrue), DescribeObject(compilation, binder, aggregates, branches.WhenFalse));
+                return whenTrue is not null && ShapeOf(binder, types, branches.WhenFalse) is { } falseShape ? $"{whenTrue.Trim()} と {Describe(falseShape)}"
+                    : whenFalse is not null && ShapeOf(binder, types, branches.WhenTrue) is { } trueShape ? $"{Describe(trueShape)} と {whenFalse.Trim()}"
+                    : null;
+            }
 
             foreach (ShaderSyntaxNode node in program.Tree.Root.DescendantNodesAndSelf())
             {
@@ -108,7 +118,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
 
                 // ?: の 2 つの枝の型が合わない (E39999・E30019)。
                 if (node is ConditionalExpressionSyntax branches
-                    && DescribeBranchMismatch(binder, types, plainStructs, open, enums, branches) is { } mismatch
+                    && (DescribeBranchMismatch(binder, types, plainStructs, open, enums, branches) ?? DescribeObjectBranch(branches)) is { } mismatch
                     && compilation.IsReportable(branches.QuestionToken)
                     && branches.QuestionToken.GetLocation() is { } branchLocation)
                 {
@@ -119,8 +129,26 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
                 // 構造体の値への組み込みの演算子 (int += S、S * 2、S == S、-S)。利用者が演算子を定義していなければ誤り (E39999・E30019)。
                 // extension の本体は読んでいないので、そこで演算子を定義しうるファイル (operator を含む extension) と、メンバーを決められない型は見ない。
                 ShaderSyntaxToken? structOperator = operation is var (structToken, _, _) ? structToken
-                    : node is PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.MinusToken or ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.TildeToken } unary ? unary.OperatorToken
+                    : node is PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.MinusToken or ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.TildeToken or ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } unary ? unary.OperatorToken
+                    : node is PostfixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } postfix ? postfix.OperatorToken
                     : null;
+                ExpressionSyntax? onlyOperand = (node as PrefixUnaryExpressionSyntax)?.Operand ?? (node as PostfixUnaryExpressionSyntax)?.Operand;
+
+                // テクスチャ・サンプラー・配列・文字列・関数の名前には、どの組み込みの演算子も使用できない (E39999)。
+                if (structOperator is not null
+                    && !extendsOperators
+                    && !userOperators.Contains(structOperator.Text.TrimEnd('='))
+                    && !userOperators.Contains(structOperator.Text)
+                    && (operation is var (_, objectLeft, objectRight)
+                        ? DescribeObject(compilation, binder, aggregates, objectLeft) ?? DescribeObject(compilation, binder, aggregates, objectRight)
+                        : DescribeObject(compilation, binder, aggregates, onlyOperand!)) is { } operand
+                    && compilation.IsReportable(structOperator)
+                    && structOperator.GetLocation() is { } operandLocation)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.WrongOperandTypes, operandLocation,
+                        $"演算子 '{structOperator.Text}' は{operand}に使用できません。"));
+                    continue;
+                }
 
                 if (structOperator is not null
                     && !extendsOperators
@@ -128,7 +156,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
                     && !userOperators.Contains(structOperator.Text)
                     && (operation is var (_, structLeft, structRight)
                         ? StructOperand(binder, plainStructs, open, structLeft) ?? StructOperand(binder, plainStructs, open, structRight)
-                        : StructOperand(binder, plainStructs, open, ((PrefixUnaryExpressionSyntax)node).Operand)) is { } structName
+                        : StructOperand(binder, plainStructs, open, onlyOperand!)) is { } structName
                     && compilation.IsReportable(structOperator)
                     && structOperator.GetLocation() is { } structLocation)
                 {
@@ -153,6 +181,8 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
 
                 if (node is PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.TildeToken } complement
                     && !userOperators.Contains("~")
+                    // 定数の ~1.5 は、畳み込みで整数にしてから計算する。
+                    && !complement.Operand.DescendantNodesAndSelf().All(n => n is LiteralExpressionSyntax or ParenthesizedExpressionSyntax)
                     && FloatingOperand(binder, types, complement.Operand) is { } complemented
                     && compilation.IsReportable(complement.OperatorToken)
                     && complement.OperatorToken.GetLocation() is { } complementLocation)
@@ -245,6 +275,43 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
         => expression is IdentifierExpressionSyntax identifier
            && binder.ResolveName(identifier).Candidates is { IsEmpty: false } candidates
            && candidates.Any(c => c.Type.IsArray);
+
+    /// <summary>演算子を使用できない値 (リソース・配列・文字列・関数の名前) の説明。それ以外か、特定できない場合は <see langword="null"/>。</summary>
+    private static string? DescribeObject(ShaderCompilation compilation, ExpressionTypeBinder binder, HlslAggregateTypes aggregates, ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        if (expression is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken })
+        {
+            return "文字列";
+        }
+
+        if (expression is IdentifierExpressionSyntax name && binder.ResolveName(name).Candidates.IsDefaultOrEmpty)
+        {
+            return compilation.GetFunctionDeclarations(name.Name, binder.Program) is { IsDefaultOrEmpty: false } functions
+                   && functions.All(f => f.Parent is CompilationUnitSyntax) && !compilation.UnanalyzedIdentifiers.Contains(name.Name)
+                ? $"関数 '{name.Name}' "
+                : null;
+        }
+
+        return IsPointer(expression) || aggregates.TypeOf(expression) is not { } type ? null
+            : type.IsArray ? $"配列 ({type}) "
+            : SlangTypeContents.IsShaderResource(type.Name) || type.Name is "SamplerState" or "SamplerComparisonState" ? $" {type.Name} の値"
+            : null;
+
+        bool IsPointer(ExpressionSyntax value) => value switch
+        {
+            IdentifierExpressionSyntax identifier => binder.ResolveName(identifier).Candidates.Any(c => c.Declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type.IsPointer: true } } or ParameterSyntax { Type.IsPointer: true }),
+            ElementAccessExpressionSyntax element => IsPointer(element.Target),
+
+            // フィールドの宣言がポインターかは調べない。
+            MemberAccessExpressionSyntax => true,
+            _ => false,
+        };
+    }
 
     /// <summary>このファイルの構造体の値なら、その型の名前。</summary>
     private static string? StructOperand(ExpressionTypeBinder binder, HashSet<string> structs, SlangOpenTypes open, ExpressionSyntax expression)

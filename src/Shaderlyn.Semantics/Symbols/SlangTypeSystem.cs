@@ -12,7 +12,7 @@ namespace Shaderlyn.Semantics.Symbols;
 /// </para>
 /// <para>
 /// 標準ライブラリの関数は、HLSL の同じ名前の関数より多くの形を持つことがある (ジェネリック、<c>printf</c> の可変長の引数など)。
-/// その関数の引数の数は主張しない (<see cref="TryGetIntrinsicArity"/>)。
+/// 引数の数は、Slang の関数の表 (<see cref="SlangFunctionSignatures"/>) に存在する関数だけ主張する (<see cref="TryGetIntrinsicArity"/>)。
 /// </para>
 /// </remarks>
 internal sealed class SlangTypeSystem : ShaderTypeSystem
@@ -23,6 +23,9 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
 
     /// <summary>import した標準のモジュールの組ごとの型システム。</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SlangTypeSystem> ByImports = new(StringComparer.Ordinal);
+
+    /// <summary>木ごとの型システム。識別子ごとに参照するため、import を探した結果を保存する。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderSyntaxTree, SlangTypeSystem> ByTree = [];
 
     private readonly HlslTypeSystem _hlsl = HlslTypeSystem.Instance;
     private readonly FrozenSet<string> _types;
@@ -110,8 +113,11 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     internal override ShaderTypeSystem ForTree(ShaderSyntaxTree tree)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        ImmutableArray<string> imports = StandardImports(tree.PreprocessResult.Tokens);
-        return imports.IsEmpty ? Instance : ByImports.GetOrAdd(string.Join(";", imports), _ => new SlangTypeSystem(imports));
+        return ByTree.GetValue(tree, static t =>
+        {
+            ImmutableArray<string> imports = StandardImports(t.PreprocessResult.Tokens);
+            return imports.IsEmpty ? Instance : ByImports.GetOrAdd(string.Join(";", imports), _ => new SlangTypeSystem(imports));
+        });
     }
 
     /// <summary>import した標準のモジュールの名前 (区切りは /)。</summary>
@@ -273,6 +279,12 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     /// <remarks>標準ライブラリにある名前の関数は、HLSL より多くの形を持ちうるので、引数の数を主張しない。</remarks>
     internal override bool TryGetIntrinsicArity(string name, out IntrinsicArity arity)
     {
+        if (SlangFunctionSignatures.Find(name) is { IsDefaultOrEmpty: false } overloads)
+        {
+            arity = new([.. overloads.SelectMany(o => Enumerable.Range(o.Count(p => !p.HasDefault), o.Count(p => p.HasDefault) + 1)).Distinct().Order()], -1);
+            return true;
+        }
+
         if (_functions.Contains(name))
         {
             arity = default;

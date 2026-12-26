@@ -30,6 +30,10 @@
   <ItemGroup>
     <EmbeddedResource Include="Symbols\SlangStdlib.g.txt" LogicalName="Shaderlyn.Semantics.SlangStdlib.txt" />
     <EmbeddedResource Include="Symbols\SlangConformance.g.txt" LogicalName="Shaderlyn.Semantics.SlangConformance.txt" />
+    <!-- 標準ライブラリの関数の仮引数の形の表。tools/slang/signatures.mjs が作る -->
+    <EmbeddedResource Include="Symbols\SlangFunctions.g.txt" LogicalName="Shaderlyn.Semantics.SlangFunctions.txt" />
+    <!-- 組み込みの型のメンバーの表。tools/slang/members.mjs が slangc に掛けて作る -->
+    <EmbeddedResource Include="Symbols\SlangMembers.g.txt" LogicalName="Shaderlyn.Semantics.SlangMembers.txt" />
   </ItemGroup>
 
   <!-- システム値のセマンティクスを使用できるステージと受け渡しの形の表。tools/semantics/system-values.mjs が FXC・DXC・slangc に掛けて作る -->

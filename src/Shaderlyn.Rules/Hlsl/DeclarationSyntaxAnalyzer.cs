@@ -435,6 +435,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             || binder.ResolveName(target) is not { Kind: DeclaredNameKind.Local or DeclaredNameKind.Global } resolution
             || binder.GetArrayLengths(resolution) is not { IsEmpty: false } lengths
             || access.Index is not LiteralExpressionSyntax literal
+            || (binder.TypeSystem is SlangTypeSystem && Slang.SlangMemberUseAnalyzer.IsUnusedInitializer(binder.Program.Tree.Root, access))
             || binder.GetLiteralValues(literal.Token, access) is not { IsEmpty: false } indexes
             || access.GetLocation() is not { } location
             || reported.Contains(location))

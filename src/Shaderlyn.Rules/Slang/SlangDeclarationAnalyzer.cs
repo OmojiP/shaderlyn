@@ -90,6 +90,14 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
             bool host = compilation.Environment is Semantics.Environments.SlangEnvironment { AllowsResourcesInBuffers: true };
             HashSet<string> userFunctions = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Select(f => f.Name)];
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            HashSet<string> usedNames = [.. root.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Select(i => i.Name)];
+            usedNames.UnionWith(compilation.UnanalyzedIdentifiers);
+
+            // slangc は、使用しない変数の StructuredBuffer を、生成するコードから取り除いてから検査する。ParameterBlock だけは、宣言の時点で検査する (E30031)。
+            bool IsUnusedBuffer(TypeSyntax type, string element)
+                => !ContainsResource(structs, element, 0, name => name == "ParameterBlock")
+                   && type is { NameToken.Text: not "Optional", Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax } declaration }
+                   && !declaration.Variables.Any(v => usedNames.Contains(v.Name));
 
             foreach (ShaderSyntaxNode node in root.DescendantNodesAndSelf())
             {
@@ -101,7 +109,8 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
                                                    or "ConsumeStructuredBuffer" or "RasterizerOrderedStructuredBuffer"))
                                               && type.TemplateArguments.FirstOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken) is { } element
                                               && !IsHandle(type.TemplateArguments)
-                                              && ContainsResource(structs, element.Text, 0):
+                                              && ContainsResource(structs, element.Text, 0)
+                                              && !IsUnusedBuffer(type, element.Text):
                         Report(SlangRuleDescriptors.ResourceInContainer, type.NameToken,
                             $"{type.NameToken.Text} に資源の型 ({element.Text}{(IsResource(element.Text) ? "" : " が資源を含む")}) は包めません。");
                         break;
@@ -570,12 +579,12 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
            || name is "ParameterBlock" or "ConstantBuffer" or "TextureBuffer" || name.StartsWith("Sampler", StringComparison.Ordinal) && name.Length > 7 && char.IsDigit(name[7]);
 
     /// <summary>資源の型か、資源をメンバーに持つ構造体か。</summary>
-    private static bool ContainsResource(Dictionary<string, StructDeclarationSyntax> structs, string name, int depth)
-        => IsResource(name)
+    private static bool ContainsResource(Dictionary<string, StructDeclarationSyntax> structs, string name, int depth, Func<string, bool>? isResource = null)
+        => (isResource ?? IsResource)(name)
            || (depth < 16 && structs.TryGetValue(name, out StructDeclarationSyntax? structure)
                && structure.Members.OfType<VariableDeclarationSyntax>()
                    .Where(m => !m.ModifierTokens.Any(t => t.Text == "static"))
-                   .Any(m => m.Type.NestedTypeTokens.IsDefaultOrEmpty && ContainsResource(structs, m.Type.NameToken.Text, depth + 1)));
+                   .Any(m => m.Type.NestedTypeTokens.IsDefaultOrEmpty && ContainsResource(structs, m.Type.NameToken.Text, depth + 1, isResource)));
 
     /// <summary>資源への参照 (Texture2D.Handle・DescriptorHandle&lt;T&gt;) か。資源そのものではないので包める。</summary>
     private static bool IsHandle(ImmutableArray<ShaderSyntaxToken> arguments)

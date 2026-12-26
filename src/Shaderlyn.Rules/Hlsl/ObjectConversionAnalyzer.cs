@@ -12,7 +12,8 @@ using Shaderlyn.Semantics.Symbols;
 namespace Shaderlyn.Rules;
 
 /// <summary>テクスチャ・バッファ・サンプラー・文字列・関数の名前を、変換できない型として使用しているコードを報告する (HL0381)。</summary>
-/// <remarks>規則は、DXC 1.10 と FXC 10.1 で、変換元と変換先の組をコンパイルした結果に基づく。演算子での使用は HL0357 が報告する。</remarks>
+/// <remarks>規則は、DXC 1.10 と FXC 10.1 で、変換元と変換先の組をコンパイルした結果に基づく。演算子での使用は HL0357 が報告する。
+/// Slang の規則は slangc 2026.19 で同様に確認したもので、演算子での使用は SG0301 が報告する。</remarks>
 internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 {
     private const int MaxDepth = 8;
@@ -57,6 +58,9 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <inheritdoc/>
+    protected override bool AnalyzesSlang => true;
+
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.ObjectNotConvertible];
 
     /// <inheritdoc/>
@@ -67,14 +71,19 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
-            if (program.Tree.Language is not HlslLanguageOptions language || !compilation.IsReportable(node))
+            // Slang のコンパイラは 1 つだけなので、DXC と同じ扱いにする。
+            HlslCompilerSet compilers = compilation.IsSlang ? HlslCompilerSet.Dxc
+                : program.Tree.Language is HlslLanguageOptions language ? HlslCompilerSets.Of(language)
+                : HlslCompilerSet.None;
+
+            if (compilers == HlslCompilerSet.None || !compilation.IsReportable(node))
             {
                 continue;
             }
 
             if (!checkers.TryGetValue(program, out Checker? checker))
             {
-                checkers.Add(program, checker = new Checker(compilation, program, HlslCompilerSets.Of(language), reported));
+                checkers.Add(program, checker = new Checker(compilation, program, compilers, reported));
             }
 
             checker.Check(node);
@@ -91,11 +100,14 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
         private readonly HlslAggregateTypes _types = new(compilation, program);
 
+        /// <summary>Slang で、構造体とほかの型の間の暗黙の変換を宣言しうるか。</summary>
+        private readonly bool _convertsStructs = compilation.IsSlang && program.Tree.PreprocessResult.Tokens.Any(t => t.Text == "__implicit_conversion");
+
         /// <summary>型を特定できないまま使用した、<c>ResourceDescriptorHeap[i]</c>・<c>SamplerDescriptorHeap[i]</c> を報告する。</summary>
         private void CheckHeap(ExpressionSyntax? value)
         {
             if (value is ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "ResourceDescriptorHeap" or "SamplerDescriptorHeap" } heap }
-                && compilers.HasFlag(HlslCompilerSet.Dxc) && _binder.ResolveName(heap).Candidates.IsDefaultOrEmpty && value.GetLocation() is { } location)
+                && !compilation.IsSlang && compilers.HasFlag(HlslCompilerSet.Dxc) && _binder.ResolveName(heap).Candidates.IsDefaultOrEmpty && value.GetLocation() is { } location)
             {
                 string text = $"{heap.Name} の要素の型を特定できません。Texture2D・SamplerState など、使用する型の変数に代入してください。{HlslCompilerSet.Dxc.Suffix(compilers)}";
                 reported.AddConditional(program, value, SymbolCondition.Always, HlslRuleDescriptors.ObjectNotConvertible, location, text, when => [ConditionalReports.Describe(when) + text]);
@@ -200,6 +212,14 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
+            // 可変長の仮引数を持つ関数と、extension で多重定義を追加しうるメソッドは、どの多重定義を呼び出すかを特定できない。
+            if (compilation.IsSlang
+                && (declarations.Any(f => f.ParameterList.Any(p => p.ModifierTokens.Any(t => t.Text is "expand" or "each")) || f.GenericParameterTokens.Any(t => t.Text == "each"))
+                    || declarations.Any(f => f.Parent is StructDeclarationSyntax owner && SlangOpenTypes.Of(compilation).MayHaveMember(owner.Name, f.Name))))
+            {
+                return;
+            }
+
             (ExpressionSyntax Argument, ValueType Value, ValueType Target, HlslCompilerSet Rejecting)[] mismatches = [.. functions.Select(Mismatch).OfType<(ExpressionSyntax, ValueType, ValueType, HlslCompilerSet)>()];
 
             if (mismatches.Length == functions.Length)
@@ -256,6 +276,11 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
         /// <summary>変換を誤りにするコンパイラ。リソース・文字列・関数のどれも関わらない変換は、ほかの規則が検査する。</summary>
         private HlslCompilerSet Rejecting(ValueType target, ValueType value, bool isCast)
         {
+            if (compilation.IsSlang)
+            {
+                return IsRejectedBySlang(target, value, isCast) ? HlslCompilerSet.Dxc : HlslCompilerSet.None;
+            }
+
             if (target.Kind == Kind.String)
             {
                 return value.Kind == Kind.Numeric ? HlslCompilerSet.Both : HlslCompilerSet.None;
@@ -302,6 +327,22 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                 : HlslCompilerSet.None;
         }
 
+        /// <summary>slangc が変換を誤りにするか。</summary>
+        /// <remarks>型変換では、初期化関数とフィールドの値の指定も候補になるため、構造体への変換は判定しない。</remarks>
+        private bool IsRejectedBySlang(ValueType target, ValueType value, bool isCast)
+            => (value.Kind, target.Kind) switch
+            {
+                (Kind.String, Kind.Numeric or Kind.Object) => true,
+                (Kind.Function, Kind.Numeric or Kind.Object or Kind.String) => true,
+                (Kind.Object, Kind.String) => true,
+                (Kind.Object, Kind.Object) => value.Name != target.Name || (value.Element is not null && target.Element is not null && value.Element != target.Element),
+                (Kind.Object, Kind.Numeric) => true,
+                (Kind.Numeric, Kind.Object) => !(isCast && target.Name == "RaytracingAccelerationStructure"),
+                (Kind.Object, Kind.Struct) or (Kind.Struct, Kind.Object) => !isCast && !_convertsStructs,
+                (Kind.Struct, Kind.Numeric) => isCast && !_convertsStructs && !SlangOpenTypes.Of(compilation).Contains(target.Name),
+                _ => false,
+            };
+
         /// <summary>構造体の最初のフィールドが、リソースでないか。FXC と DXC は、変換に必要な数だけ前から取り出す。</summary>
         private bool StartsWithNumeric(string name)
             => program.Structs.FirstOrDefault(s => s.Name == name)?.Fields.FirstOrDefault(f => !f.HasModifier("static")) is not { } first || !ResourceElementTypeAnalyzer.IsResource(first.Type.Name);
@@ -344,6 +385,21 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
         {
             string name = type.Name;
 
+            if (compilation.IsSlang)
+            {
+                // ポインター、型の中の型 (Texture2D.Handle)、インターフェイスは、値の種類を特定できない。
+                if (type.IsPointer || !type.NestedTypeTokens.IsDefaultOrEmpty || !type.QualifierTokens.IsDefaultOrEmpty || !type.ArrayRanks.IsDefaultOrEmpty
+                    || program.Structs.Any(s => s.Name == name && s.Keyword.Text != "struct"))
+                {
+                    return null;
+                }
+
+                if (name == "String")
+                {
+                    return new ValueType(Kind.String, name);
+                }
+            }
+
             if (program.Structs.Any(s => s.Name == name) || _binder.IsStructType(name))
             {
                 return _binder.IsTemplateStruct(name) ? null : new ValueType(Kind.Struct, name);
@@ -371,7 +427,8 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
             if (tokens.IsDefaultOrEmpty)
             {
-                return type.Name.StartsWith("Texture", StringComparison.Ordinal) || type.Name == "Buffer" ? "float4" : null;
+                // slangc は、Buffer の要素の型の省略を認めない。
+                return type.Name.StartsWith("Texture", StringComparison.Ordinal) || (type.Name == "Buffer" && !compilation.IsSlang) ? "float4" : null;
             }
 
             ShaderSyntaxToken last = tokens[^1];
@@ -403,7 +460,8 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                     return new ValueType(Kind.String, "string");
 
                 case IdentifierExpressionSyntax identifier when _binder.ResolveName(identifier).Candidates is { IsDefaultOrEmpty: true }
-                                                                && compilation.GetFunctionDeclarations(identifier.Name, program) is { IsDefaultOrEmpty: false }:
+                                                                && compilation.GetFunctionDeclarations(identifier.Name, program) is { IsDefaultOrEmpty: false } named
+                                                                && (!compilation.IsSlang || (named.All(f => f.Parent is CompilationUnitSyntax) && !compilation.UnanalyzedIdentifiers.Contains(identifier.Name))):
                     return new ValueType(Kind.Function, identifier.Name);
 
                 case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call
@@ -419,7 +477,7 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                 return declaration.Dimensions == 0 ? TypeOf(declaration.Type) : null;
             }
 
-            return _binder.GetEvaluatorFor(expression).Evaluate(expression) is not { } evaluated ? null
+            return _binder.GetEvaluatorFor(expression).Evaluate(expression) is not { } evaluated || (compilation.IsSlang && program.Structs.Any(s => s.Name == evaluated && s.Keyword.Text != "struct")) ? null
                 : compilation.TypeSystem.TryDescribeNumeric(evaluated, out _) ? new ValueType(Kind.Numeric, evaluated)
                 : _binder.IsStructType(evaluated) && !_binder.IsTemplateStruct(evaluated) ? new ValueType(Kind.Struct, evaluated)
                 : null;

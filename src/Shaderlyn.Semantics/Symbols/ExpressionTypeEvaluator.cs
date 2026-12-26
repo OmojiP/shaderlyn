@@ -247,6 +247,13 @@ public sealed class ExpressionTypeEvaluator
                 return returned == "void" ? null : returned;
             }
 
+            // ByteAddressBuffer の Load・Load2・Load3・Load4。
+            if (TypeSystem is HlslTypeSystem or SlangTypeSystem && access is { Name: "Load" or "Load2" or "Load3" or "Load4", Target: IdentifierExpressionSyntax bytes }
+                && _resolve(bytes) is { IsArray: false, TypeName: "ByteAddressBuffer" or "RWByteAddressBuffer" })
+            {
+                return "uint" + access.Name["Load".Length..];
+            }
+
             // tex.Sample(...) のように、呼び出しの対象がメンバーの場合。
             return EvaluateTextureMethod(access);
         }

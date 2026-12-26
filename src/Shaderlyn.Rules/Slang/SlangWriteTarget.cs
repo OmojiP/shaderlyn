@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の式が、書き込めない変数 (定数バッファ・uniform・const・let) を指すかを判定する。</summary>
+/// <summary>Slang の式が、書き込めない変数 (定数バッファ・uniform・const・let・関数の外のリソース) か、書き込めない添字の要素を指すかを判定する。</summary>
 /// <remarks>リソース・ポインター・property を経由する書き込みは変数の書き換えではないため、書き込めるものとして扱う。</remarks>
 internal static class SlangWriteTarget
 {
@@ -15,6 +15,11 @@ internal static class SlangWriteTarget
     {
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(target);
         ExpressionSyntax expression = HlslWriteTarget.Strip(target);
+
+        if (DescribeResource(binder, expression) is { } resource)
+        {
+            return resource;
+        }
 
         while (true)
         {
@@ -45,6 +50,11 @@ internal static class SlangWriteTarget
                 {
                     ExpressionSyntax inner = HlslWriteTarget.Strip(element.Target);
 
+                    if (DescribeIndex(binder, evaluator, inner, element.Index) is { } index)
+                    {
+                        return index;
+                    }
+
                     if (!binder.TypeSystem.TryDescribeNumeric(TypeOf(evaluator, inner), out _) && !IsValueArray(evaluator, inner))
                     {
                         return null;
@@ -61,6 +71,33 @@ internal static class SlangWriteTarget
                     return null;
             }
         }
+
+        // 要素を書き換えるのではなく、リソースの変数そのものに代入する場合。
+        static string? DescribeResource(ExpressionTypeBinder binder, ExpressionSyntax expression)
+        {
+            bool indexed = expression is ElementAccessExpressionSyntax;
+
+            return (expression is ElementAccessExpressionSyntax element ? HlslWriteTarget.Strip(element.Target) : expression) is IdentifierExpressionSyntax identifier
+                   && binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type.IsPointer: false } declaration } variable, Condition.IsAlways: true }] }
+                   && variable.AllArrayRanks.Count(t => t.Kind == ShaderSyntaxKind.OpenBracketToken) == (indexed ? 1 : 0)
+                   && (SlangTypeContents.IsShaderResource(declaration.Type.NameToken.Text) || declaration.Type.NameToken.Text is "SamplerState" or "SamplerComparisonState")
+                   && declaration.Type.NestedTypeTokens.IsDefaultOrEmpty
+                   && declaration.ModifierTokens.Concat(declaration.Type.ModifierTokens).All(t => t.Text is "uniform" or "public" or "internal" or "private")
+                   && !identifier.Ancestors().OfType<StructDeclarationSyntax>().Any()
+                ? $"'{identifier.Name}' は関数の外で static を付けずに宣言したリソースである"
+                : null;
+        }
+
+        // slangc は、整数でない添字を付けた構造化バッファの要素を、読み取り専用として扱う。
+        static string? DescribeIndex(ExpressionTypeBinder binder, ExpressionTypeEvaluator evaluator, ExpressionSyntax buffer, ExpressionSyntax index)
+            => buffer is IdentifierExpressionSyntax identifier
+               && binder.ResolveName(identifier).Candidates is [{ Type: { TypeName: "RWStructuredBuffer" or "RasterizerOrderedStructuredBuffer", IsArray: false } type }]
+               && evaluator.Evaluate(index) is { } indexType
+               && (binder.TryGetEnum(indexType, out _)
+                   || (binder.TypeSystem.TryDescribeNumeric(indexType, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar
+                       && shape.BaseName is "float" or "half" or "double" or "bool" or "float16_t" or "float32_t" or "float64_t"))
+                ? $"{type.TypeName} の添字が整数でない ({indexType}) "
+                : null;
 
         // 値を持つフィールド。ポインターとリソースのフィールドは除く。
         VariableDeclaratorSyntax? FieldOf(ExpressionTypeEvaluator types, ExpressionSyntax owner, string name)
