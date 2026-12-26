@@ -18,10 +18,12 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
 
     private readonly bool _all;
     private readonly FrozenSet<string> _names;
+    private readonly FrozenSet<string>? _mentioned;
 
-    private SlangOpenTypes(bool all, IEnumerable<string> names)
+    private SlangOpenTypes(bool all, IEnumerable<string> names, HashSet<string>? mentioned)
     {
         _all = all;
+        _mentioned = mentioned?.ToFrozenSet(StringComparer.Ordinal);
         _names = names.ToFrozenSet(StringComparer.Ordinal);
     }
 
@@ -34,17 +36,38 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
         return Cache.GetValue(compilation, Collect);
     }
 
+    /// <summary>型が、構造体の宣言に存在しないメンバーを持ちうるか。</summary>
+    /// <param name="type">型の名前。</param>
+    /// <param name="member">メンバーの名前。</param>
+    /// <remarks><c>extension</c> と <c>property</c> などのどこにも現れない名前のメンバーは、追加されない。</remarks>
+    public bool MayHaveMember(string type, string member) => Contains(type) && _mentioned?.Contains(member) != false;
+
     private static SlangOpenTypes Collect(ShaderCompilation compilation)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
         bool all = false;
         List<StructDeclarationSyntax> structs = [];
         HashSet<string> extended = new(StringComparer.Ordinal);
+        HashSet<string> mentioned = new(StringComparer.Ordinal);
+        HashSet<string> conformed = new(StringComparer.Ordinal);
 
         foreach (AnalyzedProgram program in compilation.Programs.Concat(compilation.SymbolVariants))
         {
             foreach (SyntaxNode node in program.Tree.Root.DescendantNodesAndSelf())
             {
+                if (node is IncompleteDeclarationSyntax skipped)
+                {
+                    mentioned.UnionWith(skipped.Tokens.Select(t => t.Text));
+
+                    // extension S : IFoo の IFoo。標準ライブラリのインターフェイスは、コンパイラがメンバーを追加しうる。
+                    if (skipped.Tokens[0].Text is "extension" or "__extension")
+                    {
+                        conformed.UnionWith(skipped.Tokens.TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken)
+                            .Where(t => t.Text.StartsWith("__", StringComparison.Ordinal) || (t.Text.Length > 1 && t.Text[0] == 'I' && char.IsAsciiLetterUpper(t.Text[1])))
+                            .Select(t => t.Text));
+                    }
+                }
+
                 switch (node)
                 {
                     case IncompleteDeclarationSyntax { Tokens: [{ Text: "extension" or "__extension" }, ..] } extension:
@@ -95,7 +118,15 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
             }
         }
 
-        return new SlangOpenTypes(all, names);
+        conformed.Remove("__extension");
+
+        foreach (StructDeclarationSyntax type in structs.Where(s => s.Keyword.Text == "interface"))
+        {
+            conformed.Remove(type.Name);
+            mentioned.UnionWith(type.DescendantTokens().Select(t => t.Text));
+        }
+
+        return new SlangOpenTypes(all, names, conformed.Count > 0 ? null : mentioned);
     }
 
     /// <summary><c>extension</c> の対象の型の名前。ジェネリックの仮引数なら <see langword="null"/> (どの型でもありうる)。</summary>

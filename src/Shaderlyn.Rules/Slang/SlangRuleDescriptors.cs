@@ -780,4 +780,24 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "static_assert の条件が成り立たないか、定数式ではないか、関数の外に書いています。slangc はコンパイルの誤り (E41400・E41402・E20001) にします。",
         helpLinkUri: DocumentationLinks.For("SG0388"));
+
+    /// <summary>型の宣言の後ろの、セミコロンか改行の不足。</summary>
+    public static DiagnosticDescriptor MissingDeclarationTerminator { get; } = new(
+        id: "SG0389",
+        title: "型の宣言の後ろにセミコロンも改行も存在しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "struct・class・enum の宣言の後ろの ; は、改行で代用できます。同じ行に次のコードが続く場合は必要です。slangc はコンパイルの誤り (E20001) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0389"));
+
+    /// <summary>本体が存在しない関数の呼び出し。</summary>
+    public static DiagnosticDescriptor FunctionWithoutBody { get; } = new(
+        id: "SG0390",
+        title: "呼び出す関数の本体が存在しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "宣言だけで本体が存在しない関数を呼び出しています。slangc はコンパイルの誤り (E45001) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0390"));
 }

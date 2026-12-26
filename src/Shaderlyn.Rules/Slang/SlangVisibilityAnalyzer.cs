@@ -77,8 +77,13 @@ internal sealed class SlangVisibilityAnalyzer : SemanticRuleAnalyzer
                 privates = privatesByProgram[program] = CollectPrivates(program.Tree.Root, program.Tree.PreprocessResult.Tokens);
             }
 
+            // 型の名前からの使用 (S.staticMethod()) は、型の名前をそのまま使う。
+            ExpressionTypeBinder memberBinder = compilation.GetExpressionTypeBinder(program);
+
             if (privates.Count == 0
-                || compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(access.Target).Evaluate(access.Target) is not { } type
+                || (access.Target is IdentifierExpressionSyntax typeName && memberBinder.ResolveName(typeName).Kind == DeclaredNameKind.NotFound && privates.ContainsKey(typeName.Name)
+                    ? typeName.Name
+                    : memberBinder.GetEvaluatorFor(access.Target).Evaluate(access.Target)) is not { } type
                 || !privates.TryGetValue(type, out HashSet<string>? members)
                 || !members.Contains(access.Name)
                 || access.Ancestors().OfType<StructDeclarationSyntax>().Any(s => s.NameToken?.Text == type)

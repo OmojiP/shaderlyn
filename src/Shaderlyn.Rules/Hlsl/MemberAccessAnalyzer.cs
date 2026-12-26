@@ -152,7 +152,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         // メソッド呼び出しは形が違う。テクスチャの Sample などがこれに当たる。構造体のメソッドだけを見る。
         if (IsMethodCall(access))
         {
-            AnalyzeMethodCall(context, structs, binder, access, compilation.IsSlang ? SlangOpenTypes.Of(compilation) : null, reported);
+            AnalyzeMethodCall(context, compilation, structs, binder, access, reported);
             return;
         }
 
@@ -198,7 +198,8 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         if (structs.TryGetValue(typeName, out StructInfo structure))
         {
             // Slang の、メンバーが extension や property から来うる型は見ない (SlangOpenTypes)。
-            if (compilation.IsSlang && SlangOpenTypes.Of(compilation).Contains(typeName))
+            if (compilation.IsSlang && SlangOpenTypes.Of(compilation).MayHaveMember(typeName, access.Name)
+                && !Slang.SlangExtensionApplicability.CannotApply(compilation, binder, access))
             {
                 return;
             }
@@ -322,18 +323,18 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>構造体のメソッドの呼び出し (HLSL 2021 の <c>s.Get()</c>) で、そのメソッドがあるかを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="structs">このシェーダーが書いた構造体のうち、参照と同じコードブロックのもの。</param>
     /// <param name="binder">式の型を取得する仕組み。</param>
     /// <param name="access">呼び出しの対象の参照。</param>
-    /// <param name="openTypes">メンバーが extension などから来うるので、見ない型 (Slang)。Slang でなければ <see langword="null"/>。</param>
     /// <param name="reported">報告済みの位置。</param>
     /// <remarks>フィールドと同じ名前なら報告しない (フィールドを呼ぶ誤りは扱わない)。基底を引けない構造体では「無い」とは言わない。</remarks>
     private static void AnalyzeMethodCall(
         SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
         Dictionary<string, StructInfo> structs,
         ExpressionTypeBinder binder,
         MemberAccessExpressionSyntax access,
-        IReadOnlySet<string>? openTypes,
         ReportedLocations reported)
     {
         if (binder.TypeSystem is GlslTypeSystem glsl && access.Name == "length")
@@ -361,7 +362,8 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         if (access.DotToken.Kind != ShaderSyntaxKind.DotToken
             || binder.GetEvaluatorFor(access).EvaluateReceiver(access.Target) is not { } typeName
             || !structs.TryGetValue(typeName, out StructInfo structure)
-            || openTypes?.Contains(typeName) == true
+            || (compilation.IsSlang && SlangOpenTypes.Of(compilation).MayHaveMember(typeName, access.Name)
+                && !Slang.SlangExtensionApplicability.CannotApply(compilation, binder, access))
             || FindMember(structs, structure, access.Name, depth: 0, includeMethods: true) != MemberLookup.Missing
             || access.GetLocation() is not { } location
             || !reported.Add(location))

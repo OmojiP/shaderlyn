@@ -105,6 +105,15 @@ internal sealed class SlangMutatingCallAnalyzer : SemanticRuleAnalyzer
                              && mutating.TryGetValue(typeName, out HashSet<string>? methods) && methods.Contains(access.Name):
                         Report(access.NameToken, $"{what} '{receiver.Name}' は書き換えられないので、[mutating] のメソッド '{access.Name}' を呼べません。");
                         break;
+
+                    // sb[0].increment() と、const・let の変数の increment()
+                    case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access
+                        when binder.GetEvaluatorFor(access).Evaluate(access.Target) is { } valueType
+                             && mutating.TryGetValue(valueType, out HashSet<string>? methods) && methods.Contains(access.Name)
+                             && (SlangWriteTarget.Describe(binder, access.Target)
+                                 ?? (SlangMutationAnalyzer.ReadOnlyRoot(binder, access.Target) is { } resource ? $"'{resource.Name}' は読み取り専用の資源 ({resource.Type}) である" : null)) is { } reason:
+                        Report(access.NameToken, $"{reason}ため、[mutating] のメソッド '{access.Name}' を呼べません。");
+                        break;
                 }
             }
         }

@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の、書き換えられないメソッドの中でのフィールドへの書き込みと、読むだけの資源の要素への書き込みを検査する (SG0309)。</summary>
+/// <summary>Slang の、書き換えられないメソッドの中でのフィールド、読むだけの資源の要素、定数バッファと const の変数への書き込みを検査する (SG0309)。</summary>
 /// <remarks>
 /// <c>[mutating]</c> のないメソッドは、フィールドへの代入などで <c>this</c> を変更できない。
 /// コンストラクターと <c>static</c> メソッド・フィールドは除く。
@@ -178,6 +178,13 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                 InvocationExpressionSyntax { TargetName: { } name } call when name.StartsWith("Interlocked", StringComparison.Ordinal) && call.ArgumentExpressions.FirstOrDefault() is { } destination
                     => [(destination.FirstToken!, destination, "Interlocked の関数で書き込めません")],
                 InvocationExpressionSyntax { TargetName: { } name } call
+                    when !writes.Keys.Any(k => k.Name == name) && HlslIntrinsicSignatures.Functions.TryGetValue(name, out IntrinsicOverload[]? overloads)
+                    => Written(call, [.. overloads.Select(o => o.Parameters.Select(p => p.Usage).ToArray())], $"'{name}' の out の実引数に渡せません"),
+                InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax method } call
+                    when binder.GetEvaluatorFor(method).Evaluate(method.Target) is { } owner
+                         && HlslMethodSignatures.Types.TryGetValue(owner, out var methods) && methods.TryGetValue(method.Name, out MethodOverload[]? overloads)
+                    => Written(call, [.. overloads.Select(o => o.Parameters.Select(p => p.Usage).ToArray())], $"'{method.Name}' の out の実引数に渡せません"),
+                InvocationExpressionSyntax { TargetName: { } name } call
                     when writes.TryGetValue((name, call.ArgumentExpressions.Count()), out bool[]? flags)
                     => call.ArgumentExpressions.Select((argument, i) => (argument, i)).Where(a => flags[a.i]).Select(a => (a.argument.FirstToken!, a.argument, $"'{name}' の out / inout の実引数に渡せません")),
                 _ => [],
@@ -185,6 +192,12 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
 
             foreach ((ShaderSyntaxToken at, ExpressionSyntax target, string how) in targets)
             {
+                if (at is not null && SlangWriteTarget.Describe(binder, target) is { } reason && compilation.IsReportable(at) && at.GetLocation() is { } written)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotWritable, written, $"{reason}ため、{how}。"));
+                    continue;
+                }
+
                 if (at is null || ReadOnlyRoot(binder, target) is not { } resource || !compilation.IsReportable(at) || at.GetLocation() is not { } location)
                 {
                     continue;
@@ -196,8 +209,18 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>組み込みの関数とメソッドの、どの多重定義でも out である実引数。</summary>
+    private static IEnumerable<(ShaderSyntaxToken At, ExpressionSyntax Target, string How)> Written(InvocationExpressionSyntax call, IntrinsicParameterUsage[][] overloads, string how)
+    {
+        ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
+        IntrinsicParameterUsage[][] matching = [.. overloads.Where(o => o.Length == arguments.Length)];
+        return arguments.Select((argument, i) => (argument, i))
+            .Where(a => matching.Length > 0 && matching.All(o => o[a.i] is IntrinsicParameterUsage.Out or IntrinsicParameterUsage.InOut))
+            .Select(a => (a.argument.FirstToken!, a.argument, how));
+    }
+
     /// <summary>書き込む先が読むだけの資源の変数の添字なら、その変数。</summary>
-    private static (string Name, string Type)? ReadOnlyRoot(ExpressionTypeBinder binder, ExpressionSyntax target)
+    internal static (string Name, string Type)? ReadOnlyRoot(ExpressionTypeBinder binder, ExpressionSyntax target)
     {
         ExpressionSyntax current = target;
         bool indexed = false;

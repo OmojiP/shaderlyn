@@ -189,6 +189,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                 case HlslShaderStage.Geometry when modifiers.Any(GeometryInputSpecifiers.Contains):
                     CheckStruct(type, SystemValueShape.InArray, 0);
                     CheckSemantics(parameter.Semantics, parameter.NameToken, SystemValueShape.InArray);
+                    CheckArray(parameter.Semantics, parameter.NameToken, geometry: true);
                     return;
 
                 case HlslShaderStage.Geometry when GeometryStreams.Contains(type):
@@ -208,12 +209,24 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             if (input)
             {
                 CheckSemantics(parameter.Semantics, parameter.NameToken, SystemValueShape.In, parameter.IsArray ? null : type);
+
+                if (parameter.IsArray)
+                {
+                    CheckArray(parameter.Semantics, parameter.NameToken);
+                }
+
                 CheckStruct(type, SystemValueShape.In, 0);
             }
 
             if (output)
             {
                 CheckSemantics(parameter.Semantics, parameter.NameToken, SystemValueShape.Out, parameter.IsArray ? null : type);
+
+                if (parameter.IsArray)
+                {
+                    CheckArray(parameter.Semantics, parameter.NameToken);
+                }
+
                 CheckStruct(type, SystemValueShape.Out, 0);
             }
         }
@@ -239,11 +252,76 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
                 foreach (VariableDeclaratorSyntax declarator in field.Declarators.Select(d => d.Node).OfType<VariableDeclaratorSyntax>())
                 {
                     CheckSemantics(declarator.Semantics, declarator.NameToken, shape, declarator.IsArray ? null : field.Type.Name);
+
+                    if (declarator.IsArray && shape is SystemValueShape.In or SystemValueShape.Out)
+                    {
+                        CheckArray(declarator.Semantics, declarator.NameToken);
+                    }
                 }
 
                 CheckStruct(field.Type.Name, shape, depth + 1);
             }
         }
+
+        /// <summary>slangc が知らない名前の <c>SV_</c> のセマンティクスを報告する (E49999)。</summary>
+        private bool CheckUnknown(string semantic, ShaderSyntaxToken name)
+        {
+            if (!compilation.IsSlang
+                || SystemValueSemantics.IsKnown(SystemValueCompiler.Slang, semantic)
+                || _otherSlangSystemValues.Contains(semantic.ToUpperInvariant().TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')))
+            {
+                return false;
+            }
+
+            if (name.GetLocation() is { } location && reported.Add((location.FilePath, location.Span.Start, semantic)))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.SystemValueSemanticNotAllowed, location,
+                    $"'{semantic}' というシステム値は存在しません", NameOf(SystemValueCompiler.Slang)));
+            }
+
+            return true;
+        }
+
+        /// <summary>使用できるステージの表には存在しない、slangc のシステム値。</summary>
+        private static readonly HashSet<string> _otherSlangSystemValues =
+        [
+            "SV_BASEINSTANCEID", "SV_CULLPRIMITIVE", "SV_INTERSECTIONATTRIBUTES", "SV_RAYPAYLOAD", "SV_VULKANSAMPLEPOSITION",
+            "SV_WAVEINDEX", "SV_WAVELANECOUNT", "SV_WAVELANEINDEX", "SV_DEVICEINDEX", "SV_DRAWINDEX", "SV_BARYCENTRIC",
+        ];
+
+        /// <summary>Slang で、配列の値に指定できないシステム値のセマンティクスを検査する (E30701・E30702・E38024)。</summary>
+        /// <param name="semantics">セマンティクス。</param>
+        /// <param name="name">値の名前。</param>
+        /// <param name="geometry">ジオメトリシェーダーの頂点ごとの入力か。構造体のフィールドにはシステム値を指定できる。</param>
+        private void CheckArray(ImmutableArray<SemanticSyntax> semantics, ShaderSyntaxToken name, bool geometry = false)
+        {
+            foreach (SemanticSyntax semantic in compilation.IsSlang ? semantics : [])
+            {
+                string bare = semantic.Name.ToUpperInvariant().TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+
+                if (!_scalarSystemValues.Contains(bare) && !(geometry && bare is "SV_CLIPDISTANCE" or "SV_CULLDISTANCE"))
+                {
+                    continue;
+                }
+
+                string message = geometry
+                    ? $"'{semantic.Name}' は、頂点ごとの入力の配列に直接は指定できません。構造体のフィールドに指定してください"
+                    : $"'{semantic.Name}' は配列の値に指定できません";
+
+                if (name.GetLocation() is { } location && reported.Add((location.FilePath, location.Span.Start, string.Empty)))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.SystemValueSemanticNotAllowed, location, message, NameOf(SystemValueCompiler.Slang)));
+                }
+            }
+        }
+
+        /// <summary>配列の値に指定できないシステム値。</summary>
+        private static readonly HashSet<string> _scalarSystemValues =
+        [
+            "SV_POSITION", "SV_VERTEXID", "SV_INSTANCEID", "SV_PRIMITIVEID", "SV_RENDERTARGETARRAYINDEX", "SV_VIEWPORTARRAYINDEX",
+            "SV_COVERAGE", "SV_ISFRONTFACE", "SV_SAMPLEINDEX", "SV_VIEWID", "SV_DEPTH", "SV_BARYCENTRICS", "SV_POINTSIZE",
+            "SV_DISPATCHTHREADID", "SV_GROUPID", "SV_GROUPTHREADID", "SV_GROUPINDEX",
+        ];
 
         /// <summary>このステージのエントリポイントをコンパイルする構成の条件。</summary>
         private readonly SymbolCondition _compiled = program.GetStageCondition(stage);
@@ -256,6 +334,11 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             foreach (SemanticSyntax semantic in semantics)
             {
                 if (!semantic.Name.StartsWith("SV_", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (CheckUnknown(semantic.Name, name))
                 {
                     continue;
                 }

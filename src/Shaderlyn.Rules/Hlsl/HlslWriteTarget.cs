@@ -370,7 +370,7 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
     /// <param name="name">スウィズル。</param>
     /// <param name="shape">対象の形。</param>
     /// <returns>重複していれば <see langword="true"/>。成分の指定でない場合は <see langword="false"/>。</returns>
-    private static bool HasDuplicateComponents(string name, ShaderNumericShape shape)
+    internal static bool HasDuplicateComponents(string name, ShaderNumericShape shape)
     {
         string[] components;
 
@@ -391,7 +391,7 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
     }
 
     /// <summary>括弧を除く。</summary>
-    private static ExpressionSyntax Strip(ExpressionSyntax expression)
+    internal static ExpressionSyntax Strip(ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax { Expression: { } inner })
         {

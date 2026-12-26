@@ -310,7 +310,12 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             return null;
         }
 
-        // Slang のインターフェイス (適合する型の値が入る。extension で数も適合させられる) と、__init を持つ構造体 (__init で変換できる) は見ない。
+        if (binder.TypeSystem is SlangTypeSystem && DescribeInterfaceMismatch(binder, target, value, valueIsNumeric) is { } mismatch)
+        {
+            return mismatch;
+        }
+
+        // Slang の __init を持つ構造体 (__init で変換できる) は見ない。
         if (binder.TypeSystem is SlangTypeSystem && (IsSlangConvertible(binder, target) || IsSlangConvertible(binder, value)))
         {
             return null;
@@ -359,6 +364,36 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
             ? null
             : $"異なる構造体の間で変換できるのは、メンバーの型と数が順番どおりに一致する場合だけです。型変換 (({target}) x) を書くか、メンバーごとに代入してください。";
     }
+
+    /// <summary>Slang のインターフェイスが関わる変換が成り立たない理由を返す (E30019)。成り立つか、判断しないなら <see langword="null"/>。</summary>
+    private static string? DescribeInterfaceMismatch(ExpressionTypeBinder binder, string target, string value, bool valueIsNumeric)
+    {
+        CompilationUnitSyntax root = binder.Program.Tree.Root;
+        Slang.SlangConformanceModel model = _conformances.GetValue(root, _ => Slang.SlangConformanceModel.Build(binder.Program.Tree.PreprocessResult.Tokens, binder.TypeSystem));
+
+        if (!model.UserInterfaces.Contains(target))
+        {
+            // インターフェイスの値は、具体的な型へは戻せない。
+            return model.UserInterfaces.Contains(value)
+                   && (binder.TypeSystem.TryDescribeNumeric(target, out _) || (binder.IsStructType(target) && !IsSlangConvertible(binder, target)))
+                ? $"インターフェイス {value} の値は、{target} へ変換できません。"
+                : null;
+        }
+
+        if (root.TypeAliases.ContainsKey(value))
+        {
+            return null;
+        }
+
+        bool conforms = model.UserInterfaces.Contains(value)
+            ? model.ConformsThrough([value], target)
+            : !(valueIsNumeric || binder.IsStructType(value)) || model.Conforms(value, target) != false;
+
+        return conforms ? null : $"{value} はインターフェイス {target} に適合しません。{value} の継承の並びか extension {value} : {target} に、{target} を書いてください。";
+    }
+
+    /// <summary>ファイルごとの、型の適合の表。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CompilationUnitSyntax, Slang.SlangConformanceModel> _conformances = [];
 
     /// <summary>Slang で、暗黙の変換を宣言から決められない型か (インターフェイス、__init を持つ構造体、extension で足される型)。</summary>
     private static bool IsSlangConvertible(ExpressionTypeBinder binder, string name)
