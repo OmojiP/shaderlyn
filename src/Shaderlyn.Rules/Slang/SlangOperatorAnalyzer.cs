@@ -165,6 +165,23 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
+                // bool と列挙型の変数の算術の複合代入と、bool の増減 (E30019・E39999)。列挙型の増減は HL0347 が報告する。
+                if (((node as AssignmentExpressionSyntax)?.Left ?? onlyOperand) is { } modified
+                    && (node is AssignmentExpressionSyntax { OperatorToken.Text: "+=" or "-=" or "*=" or "/=" or "%=" or "<<=" or ">>=" } || structOperator?.Text is "++" or "--")
+                    && !extendsOperators
+                    && !userOperators.Contains(structOperator!.Text)
+                    && !userOperators.Contains(structOperator.Text.TrimEnd('='))
+                    && binder.GetTypesByConfiguration(modified) is [{ Type: { } modifiedType }]
+                    && (types.TryDescribeNumeric(modifiedType, out ShaderNumericShape modifiedShape) ? modifiedShape.BaseName == "bool" : enums.ContainsKey(modifiedType) && node is AssignmentExpressionSyntax)
+                    && !IsArrayValue(binder, modified)
+                    && compilation.IsReportable(structOperator)
+                    && structOperator.GetLocation() is { } modifiedLocation)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.WrongOperandTypes, modifiedLocation,
+                        $"演算子 '{structOperator.Text}' は {modifiedType} の変数に使用できません。計算の結果を {modifiedType} に型変換して代入してください。"));
+                    continue;
+                }
+
                 // ビット演算とシフトは整数 (と bool) に限る。二項の演算はどちらかが浮動小数なら、複合代入は左が浮動小数なら誤り (右は左の型へ変換される)。
                 if (operation is var (bitToken, bitLeft, bitRight)
                     && IsBitwise(bitToken.Kind)

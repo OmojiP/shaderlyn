@@ -372,6 +372,10 @@ internal sealed class SlangParser : ShaderParser
                 return ParseInitializerFunction(attributes, modifiers);
 
             // type_param T : IBase; と __generic_value_param N : int; (古い書き方の、ファイル全体のジェネリックの仮引数)
+            case "typealias" when IsUniqueFileAlias():
+                RecordUsingAlias();
+                return SkipToSemicolon(markNames: true);
+
             case "typealias" or "associatedtype" or "__constraint" or "precision" or "type_param" or "__generic_value_param":
                 return SkipToSemicolon(markNames: true);
 
@@ -1535,6 +1539,36 @@ internal sealed class SlangParser : ShaderParser
         }
 
         skipped.Add(Expect(ShaderSyntaxKind.CloseBraceToken, "'}'"));
+    }
+
+    /// <summary>ファイルの直下の <c>typealias</c> で、同じ名前の型とジェネリックの仮引数が、ほかに存在しないか。</summary>
+    private bool IsUniqueFileAlias()
+    {
+        string name = Peek(1).Text;
+        int depth = 0;
+
+        for (int i = 0; i < Position; i++)
+        {
+            depth += TokenAt(i).Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+        }
+
+        if (depth != 0)
+        {
+            return false;
+        }
+
+        for (int i = 1; i < TokenCount; i++)
+        {
+            if (i != Position + 1 && TokenAt(i).Text == name
+                && (TokenAt(i - 1).Text is "typealias" or "associatedtype" or "typename" or "struct" or "class" or "interface" or "enum" or "let" or "extension" or "each" or "<"
+                    || (i + 1 < TokenCount && TokenAt(i - 1).Kind == ShaderSyntaxKind.CommaToken && TokenAt(i + 1).Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.ColonToken)
+                    || (i + 1 < TokenCount && TokenAt(i + 1).Kind == ShaderSyntaxKind.SemicolonToken && TokenAt(i - 1).Kind == ShaderSyntaxKind.IdentifierToken)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary><c>;</c> まで読み飛ばす。</summary>

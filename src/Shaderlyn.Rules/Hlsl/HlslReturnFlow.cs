@@ -11,7 +11,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>HLSL の関数の末尾に、値を返さずに到達できる構成の条件を求める。</summary>
+/// <summary>HLSL と Slang の関数の末尾に、値を返さずに到達できる構成の条件を求める。</summary>
 /// <remarks>
 /// 規則は DXC 1.10 と FXC 10.1 の実測に基づく。値が定数かどうかを特定できない条件は、到達しないものとして扱う (報告しない)。
 /// FXC は、変数・仮引数・ループの値を展開してから判定するため、定数になりうる値の範囲が DXC より広い。
@@ -109,7 +109,10 @@ internal sealed class HlslReturnFlow(ShaderCompilation compilation, AnalyzedProg
                 return Loop(Complete(loop.Body, conditionOf), loop.Condition, runsFirst: false);
 
             case ForStatementSyntax loop:
-                return Loop(Complete(loop.Body, conditionOf), loop.Condition, runsFirst: false);
+                Completion repeated = Complete(loop.Body, conditionOf);
+
+                // slangc は、開始の値が定数の for の 1 回目の条件を計算する。
+                return Loop(repeated, loop.Condition, runsFirst: _binder.TypeSystem is SlangTypeSystem && repeated.Next.IsNever && repeated.Continue.IsNever);
 
             case DoWhileStatementSyntax loop:
                 return Loop(Complete(loop.Body, conditionOf), loop.Condition, runsFirst: true);
@@ -199,15 +202,16 @@ internal sealed class HlslReturnFlow(ShaderCompilation compilation, AnalyzedProg
             hasDefault = hasDefault.Or(conditionOf(label));
         }
 
-        // enum と bool の switch は、すべての値の case を持つ場合に default がなくても値を返す。
+        // enum と bool の switch は、すべての値の case を持つ場合に default がなくても値を返す。Slang の enum は対象外。
         SymbolCondition skipped = CoversEveryValue(statement.Expression) ? SymbolCondition.Never : hasDefault.Negate();
         return new Completion(sections.Next.Or(sections.Break).Or(skipped), SymbolCondition.Never, sections.Continue);
     }
 
     private bool CoversEveryValue(ExpressionSyntax value)
         => _binder.GetEvaluatorFor(value).Evaluate(value) is not { } type
-           || !compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape)
-           || shape.BaseName == "bool";
+           || (!compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape)
+               ? !(_binder.TypeSystem is SlangTypeSystem && _binder.TryGetEnum(type, out _))
+               : shape.BaseName == "bool");
 
     private ConditionValue Classify(ExpressionSyntax condition)
     {

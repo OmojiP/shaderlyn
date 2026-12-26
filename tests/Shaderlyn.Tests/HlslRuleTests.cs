@@ -3578,6 +3578,31 @@ public sealed class HlslRuleTests
         Assert.Contains("(構成：_A のとき)", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>ヘッダを条件付きで 2 回取り込み、構造体の写しがフィールドを条件ごとに分けて持つ場合に、存在しないメンバーを数えないことを検証する。</summary>
+    [Theory]
+    [InlineData("1, 2", 0)]
+    [InlineData("1, 2, 3", 1)]
+    public void 構造体の写しが複数ある関数の外の初期化子を検査する(string elements, int count)
+    {
+        string header = "#ifndef C_INCLUDED\n#define C_INCLUDED\nreal f(real c)\n{\n    return c;\n}\nstruct P\n{\n    real a;\n    real b;\n};\nstatic const P p = { " + elements + " };\n#endif\n";
+        const string Include = "#include \"P.hlsl\"\n";
+        SourceText text = SourceText.From(
+            "Shader \"T/A\" { SubShader { Pass {\nHLSLPROGRAM\n#pragma vertex vert\n#pragma fragment frag\n#pragma multi_compile _ _A\n#pragma multi_compile _ _B\n"
+            + "#ifdef _B\n#define real min16float\n#else\n#define real float\n#endif\n"
+            + "#ifdef _A\n" + Include + "#endif\n" + Include
+            + "float4 vert(float4 v : POSITION) : SV_POSITION { return v; }\nfloat4 frag() : SV_Target { return p.a; }\nENDHLSL\n} } }\n",
+            Path.Combine("Assets", "Test.shader"));
+        SemanticsOptions options = new()
+        {
+            IncludeResolver = new InMemoryIncludeResolver(new Dictionary<string, string>(StringComparer.Ordinal) { ["P.hlsl"] = header }),
+            IsUserInclude = _ => true,
+        };
+        ImmutableArray<Diagnostic> diagnostics = new AnalyzerDriver(Cli.BuiltInAnalyzers.All)
+            .Analyze(UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), options).CreateAnalysisTarget());
+
+        Assert.Equal(count, diagnostics.Count(d => d.Id == "CF0412"));
+    }
+
     /// <summary>型が構成で変わる名前が多い式でも、型が合わない構成を報告することを検証する。</summary>
     /// <remarks>5 つの名前の型の組み合わせは 32 通りある。</remarks>
     [Fact]

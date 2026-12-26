@@ -531,7 +531,7 @@ internal sealed partial class SlangConversionAnalyzer
             bool isMissing = value.Kind switch
             {
                 // glsl のモジュールは、配列に length() を追加する。
-                Kind.Array => name is not "getCount" && !(name == "length" && _binder.TypeSystem is SlangTypeSystem { EqualityComparesWholeValues: true }),
+                Kind.Array => !ImportsStandardModule && name is not "getCount" && !(name == "length" && _binder.TypeSystem is SlangTypeSystem { EqualityComparesWholeValues: true }),
                 Kind.Structure => IsUnseen(member.Target) && IsKnown(value) && DeclarationOf(value) is { BaseType: null } declaration && !declaration.DescendantTokens().Any(t => t.Text == name),
                 Kind.Numeric => IsUnseen(member.Target) && ShapeOf(value.Name) is { Kind: ShaderNumericKind.Scalar or ShaderNumericKind.Vector } shape && name.Length <= 4
                                 && (name.All("xyzw".Contains) || name.All("rgba".Contains)) && name.Any(c => Math.Max("xyzw".IndexOf(c, StringComparison.Ordinal), "rgba".IndexOf(c, StringComparison.Ordinal)) >= shape.Rows * shape.Columns),
@@ -543,6 +543,98 @@ internal sealed partial class SlangConversionAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, location, value.Display, $"メンバー '{name}' ",
                     value.Kind == Kind.Array ? "要素の数は getCount() で取得できます。要素のメンバーは、添字を付けて参照してください。" : string.Empty));
             }
+        }
+
+        private static Value ArrayOf(string element, string[] lengths)
+            => new(Kind.Array, element, lengths.Length, lengths is [var only] && int.TryParse(only, out int length) ? length : null) { Lengths = string.Join(',', lengths) };
+
+        /// <summary>多次元の配列の、先頭の添字を指定した値。</summary>
+        private static Value RowOf(Value array) => ArrayOf(array.Name, array.Lengths!.Split(',')[1..]);
+
+        private static bool HasOtherLengths(Value from, Value to)
+            => from.Lengths!.Split(',').Zip(to.Lengths!.Split(',')).Any(p => p.First != "?" && p.Second != "?" && p.First != p.Second);
+
+        /// <summary><c>[…]</c> の中に書いた配列の長さ。</summary>
+        private long? LengthOf(ImmutableArray<ShaderSyntaxToken> dimension, ShaderSyntaxNode context)
+            => dimension.Length > 2 && HlslTokenExpression.Create(dimension[1..^1], context, IsNumeric) is { } size
+               && SlangNonConstants.Find(_binder, size) is null && !size.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(n => IsGenericParameter(n.Name, context))
+                ? _constants.Evaluate(size)
+                : null;
+
+        private readonly HashSet<InitializerListExpressionSyntax> _counting = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>長さを省略した配列の要素の数。波括弧で囲んだ要素だけか、数値だけの並びを対象とする。</summary>
+        private int? CountElements(string element, InitializerListExpressionSyntax list)
+        {
+            ExpressionSyntax[] elements = ElementsOf(list);
+
+            if (elements.All(e => e is InitializerListExpressionSyntax))
+            {
+                return elements.Length > 0 ? elements.Length : null;
+            }
+
+            // 自分自身を参照する初期化子は、型を特定できない。
+            if (ShapeOf(element) is not { } shape || !_counting.Add(list))
+            {
+                return null;
+            }
+
+            int written = 0;
+
+            foreach (ExpressionSyntax value in elements)
+            {
+                ShaderNumericShape? found = value is LiteralExpressionSyntax ? null : TypeOf(value) is { Kind: Kind.Numeric } numeric ? ShapeOf(numeric.Name) : null;
+
+                if (found is null && value is not (LiteralExpressionSyntax or PrefixUnaryExpressionSyntax { Operand: LiteralExpressionSyntax }))
+                {
+                    written = -1;
+                    break;
+                }
+
+                written += found is { } known ? known.Rows * known.Columns : 1;
+            }
+
+            _counting.Remove(list);
+            int components = shape.Rows * shape.Columns;
+            return written > 0 && written % components == 0 ? written / components : null;
+        }
+
+        /// <summary>配列の範囲外の、定数の添字。</summary>
+        /// <remarks>長さを数で書いた 1 次元の配列の変数は、ほかの検査が報告する。slangc は、定数の条件で取り除かれるコードと、使用しない変数の初期値を検査しない。</remarks>
+        private void CheckIndexRange(ElementAccessExpressionSyntax element, Value array)
+        {
+            if (array is not { Kind: Kind.Array, Lengths: { } lengths } || !int.TryParse(lengths.Split(',')[0], out int length) || element.OpenBracket.IsMissing
+                || _constants.Evaluate(element.Index) is not { } index || (index >= 0 && index < length)
+                || SlangNonConstants.Find(_binder, element.Index) is not null
+                || (element.Target is IdentifierExpressionSyntax identifier && HasWrittenLength(identifier))
+                || SlangMemberUseAnalyzer.IsUnusedInitializer(program.Tree.Root, element)
+                || element.Index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => IsGenericParameter(i.Name, element))
+                || element.Ancestors().Any(a => a switch
+                {
+                    IfStatementSyntax branch => IsConstant(branch.Condition),
+                    ConditionalExpressionSyntax conditional => IsConstant(conditional.Condition),
+                    BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken } logical => IsConstant(logical.Left),
+                    WhileStatementSyntax loop => IsConstant(loop.Condition),
+                    ForStatementSyntax => true,
+                    _ => false,
+                })
+                || !compilation.IsReportable(element.OpenBracket) || element.OpenBracket.GetLocation() is not { } location)
+            {
+                return;
+            }
+
+            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, element.Target switch { IdentifierExpressionSyntax named => named.Name, MemberAccessExpressionSyntax field => field.Name, _ => array.Display }, length, index, string.Empty));
+
+            bool IsConstant(ExpressionSyntax condition)
+                => _constants.Evaluate(condition) is not null || condition.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().All(i => _binder.ResolveName(i).Candidates.IsDefaultOrEmpty);
+
+            bool HasWrittenLength(IdentifierExpressionSyntax name)
+                => (_binder.ResolveName(name).Candidates is [{ Declarator: var declarator }] ? declarator : FindOutside(name)) switch
+                {
+                    VariableDeclaratorSyntax variable => variable.ArrayDimensions <= 1 && variable.TryGetArrayLength(out _),
+                    ParameterSyntax parameter => parameter.ArrayDimensions <= 1 && parameter.TryGetArrayLength(out _),
+                    _ => false,
+                };
         }
 
         /// <summary>配列・ベクトル・行列の添字の型。</summary>

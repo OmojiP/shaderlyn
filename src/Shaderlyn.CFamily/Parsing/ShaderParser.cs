@@ -1635,11 +1635,19 @@ internal abstract class ShaderParser
         return new TypedefDeclarationSyntax(keyword, tokens.ToImmutable(), semicolon);
     }
 
-    /// <summary>今の位置が <c>using 名前 = 型;</c> の場合に、typedef と同じく別名を記録する。位置は進めない。</summary>
+    /// <summary>解析するトークンの数。</summary>
+    protected int TokenCount => _tokens.Length;
+
+    /// <summary>位置を指定してトークンを取得する。</summary>
+    protected ShaderSyntaxToken TokenAt(int index) => _tokens[index];
+
+    /// <summary>今の位置が <c>using 名前 = 型;</c> か <c>typealias 名前 = 型;</c> の場合に、typedef と同じく別名を記録する。位置は進めない。</summary>
     /// <remarks>テンプレートの引数で決まる型・関数の型・参照の型は、別名に写せないため記録しない。</remarks>
-    private void RecordUsingAlias()
+    protected void RecordUsingAlias()
     {
-        if (!CurrentTextIs("using") || Peek(1).Kind != ShaderSyntaxKind.IdentifierToken || Peek(2).Kind != ShaderSyntaxKind.EqualsToken
+        bool isTypealias = CurrentTextIs("typealias");
+
+        if (!(isTypealias || CurrentTextIs("using")) || Peek(1).Kind != ShaderSyntaxKind.IdentifierToken || Peek(2).Kind != ShaderSyntaxKind.EqualsToken
             || Peek(3).Kind != ShaderSyntaxKind.IdentifierToken || PeekTextIs(3, "typename"))
         {
             return;
@@ -1662,7 +1670,9 @@ internal abstract class ShaderParser
         string alias = Peek(1).Text;
         _index += 3;
 
-        if (ParseType() is { NameToken.IsMissing: false } target && Current.Kind == ShaderSyntaxKind.SemicolonToken)
+        if (ParseType() is { NameToken.IsMissing: false } target && Current.Kind == ShaderSyntaxKind.SemicolonToken
+            // 型引数は別名に写せない。
+            && !(isTypealias && !target.TemplateArguments.IsEmpty && target.Name == target.NameToken.Text))
         {
             _typeAliases[alias] = target.Name;
         }

@@ -125,7 +125,8 @@ internal sealed class SlangLibraryCallAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    private static bool ImportsStandardModule(ImmutableArray<ShaderSyntaxToken> tokens)
+    /// <summary>標準のモジュール (<c>import slang.functional;</c> など) を import しているか。その <c>extension</c> が追加するメンバーは解析しない。</summary>
+    internal static bool ImportsStandardModule(ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i + 2 < tokens.Length; i++)
         {

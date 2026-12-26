@@ -44,13 +44,16 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
     /// <param name="Length">1 次元の配列の長さ。</param>
     private readonly record struct Value(Kind Kind, string Name, int Dimensions = 0, int? Length = null)
     {
+        /// <summary>配列の次元ごとの長さ (<c>2,3</c>)。特定できない長さは <c>?</c>。</summary>
+        public string? Lengths { get; init; }
+
         /// <summary>ジェネリックの構造体の、仮引数の名前と型引数。</summary>
         public ImmutableDictionary<string, string>? Arguments { get; init; }
 
         public string Display => Kind switch
         {
             Kind.Structure when Arguments is { } arguments => $"{Name}<{string.Join(", ", arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Value))}>",
-            Kind.Array => Name + (Dimensions == 1 ? $"[{Length}]" : string.Concat(Enumerable.Repeat("[]", Dimensions))) + " の配列",
+            Kind.Array => Name + (Lengths is { } lengths ? string.Concat(lengths.Split(',').Select(l => l == "?" ? "[]" : $"[{l}]")) : string.Concat(Enumerable.Repeat("[]", Dimensions))) + " の配列",
             Kind.Optional => $"Optional<{Name}>",
             Kind.Pointer => $"{Name}*",
             _ => Name,
@@ -71,6 +74,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         HlslRuleDescriptors.EnumValueMismatch,
         HlslRuleDescriptors.MemberNotFound,
         HlslRuleDescriptors.ArgumentCountMismatch,
+        HlslRuleDescriptors.ArrayIndexOutOfBounds,
         SlangRuleDescriptors.NotWritable,
     ];
 
@@ -114,6 +118,10 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         {
             switch (node)
             {
+                case ParameterSyntax { DefaultValue: { } defaultValue and not InitializerListExpressionSyntax } parameter:
+                    CheckConversion(Declared(parameter.Type, parameter.AllArrayRanks, parameter), defaultValue);
+                    break;
+
                 case AssignmentExpressionSyntax written:
                     CheckResultWrite(written);
 
@@ -194,7 +202,9 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     break;
 
                 case MemberAccessExpressionSyntax member:
+                    CheckNumericMember(member);
                     CheckGenericMember(member);
+                    CheckInterfaceMember(member);
                     CheckMember(member);
                     CheckBuiltInMember(member);
                     break;
@@ -244,6 +254,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             }
 
             CheckIndexType(element, value);
+            CheckIndexRange(element, value);
 
             if (value.Kind == Kind.Structure)
             {
@@ -386,6 +397,12 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 CheckEnumArithmetic(to, expression);
             }
 
+            if (to.Kind == Kind.Numeric && EnumResultOf(expression) is { } enumeration && !AcceptsEnum(to.Name, enumeration))
+            {
+                Report(HlslRuleDescriptors.EnumValueMismatch, expression, $"列挙型 {enumeration} の値は {to.Name} に暗黙に変換されません。({to.Name})(…) で型変換してください。");
+                return;
+            }
+
             // ジェネリックの型の変数による数値の変数の初期化は、CF0410 (SlangGenericConversionAnalyzer) が報告する。
             if (to.Kind == Kind.Numeric && expression is IdentifierExpressionSyntax { Parent: VariableDeclaratorSyntax } && TypeOf(expression) is { Kind: Kind.Generic } parameter
                 && GenericParameterOf(parameter.Name, expression) is not [_, _, { Text: ['_', '_', ..] }, ..])
@@ -419,8 +436,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 Kind.Numeric or Kind.Array when to.Kind == Kind.Generic && !_declaresConversions => $"ジェネリックの型には、同じ型の値だけを代入できます。{to.Name}(…) で作成してください。",
                 Kind.Structure when to.Kind == Kind.Generic && !_declaresConversions && IsClosed(from.Name) => "ジェネリックの型には、同じ型の値だけを代入できます。",
                 Kind.Generic => to.Kind == Kind.Numeric && !_declaresConversions ? "ジェネリックの型の値は、数値に暗黙に変換されません。" : null,
-                Kind.Array when to.Kind == Kind.Array => from.Dimensions == to.Dimensions && from.Dimensions == 1
-                        && ((from.Length is { } a && to.Length is { } b && a != b) || (from.Name != to.Name && IsNumeric(from.Name) && IsNumeric(to.Name)))
+                Kind.Array when to.Kind == Kind.Array => from.Dimensions != to.Dimensions || HasOtherLengths(from, to) || (from.Name != to.Name && IsNumeric(from.Name) && IsNumeric(to.Name))
                     ? "長さと要素の型が同じ配列だけを代入できます。"
                     : null,
                 Kind.Array => isClosed ? "要素を 1 つずつ指定してください。" : null,
@@ -656,8 +672,9 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                // 配列どうしは CF0405 が報告する。
-                if (Declared(parameter.Type, parameter.AllArrayRanks, parameter) is { Kind: not Kind.Generic } target && !(target.Kind == Kind.Array && TypeOf(argument) is { Kind: Kind.Array }))
+                // 変数の名前だけの配列どうしは CF0405 が報告する。
+                if (Declared(parameter.Type, parameter.AllArrayRanks, parameter) is { Kind: not Kind.Generic } target
+                    && !(target.Kind == Kind.Array && argument is not ElementAccessExpressionSyntax && TypeOf(argument) is { Kind: Kind.Array }))
                 {
                     CheckConversion(target, argument);
                 }
@@ -690,7 +707,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     return candidates is [{ Declarator: { } declarator }] ? DeclaredBy(declarator) : null;
 
                 case ElementAccessExpressionSyntax element when TypeOf(element.Target) is { Kind: Kind.Array } array:
-                    return array.Dimensions > 1 ? array with { Dimensions = array.Dimensions - 1, Length = null } : Classify(array.Name);
+                    return array.Dimensions > 1 ? RowOf(array) : Classify(array.Name);
 
                 case ElementAccessExpressionSyntax subscript when TypeOf(subscript.Target) is { Kind: Kind.Structure } container:
                     return SubscriptOf(container)?.Element;
@@ -719,6 +736,11 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
 
                 case MemberAccessExpressionSyntax accessed when TypeOf(accessed.Target) is { Kind: Kind.Structure, Arguments: null } holder && TypeOfProperty(holder, accessed.Name) is { } property:
                     return property;
+
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax } } method
+                    when HlslMemberCall.Find(compilation, program, method) is { IsInstance: false, IsMethod: true, Declarations: [{ GenericParameterTokens.IsDefaultOrEmpty: true } resolved] }
+                         && !resolved.Ancestors().OfType<StructDeclarationSyntax>().Any(s => !s.GenericParameterTokens.IsDefaultOrEmpty):
+                    return Declared(resolved.ReturnType, resolved.ReturnType.ArrayRanks, resolved);
 
                 case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax created }:
                     return Instantiate(created.Name, created.TypeArguments, expression);
@@ -784,11 +806,20 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             if (!ranks.IsDefaultOrEmpty)
             {
                 ImmutableArray<ImmutableArray<ShaderSyntaxToken>> dimensions = ArraySizeAnalyzer.Split(ranks);
-                long? length = dimensions is [{ Length: > 2 } only] && HlslTokenExpression.Create(only[1..^1], context, IsNumeric) is { } size
-                               && SlangNonConstants.Find(_binder, size) is null && !size.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(n => IsGenericParameter(n.Name, context))
-                    ? _constants.Evaluate(size)
-                    : null;
-                return Classify(type.Name) is { Kind: Kind.Numeric or Kind.Enumeration or Kind.Structure } ? new Value(Kind.Array, type.Name, dimensions.Length, (int?)length) : null;
+
+                if (Classify(type.Name) is not { Kind: Kind.Numeric or Kind.Enumeration or Kind.Structure })
+                {
+                    return null;
+                }
+
+                long?[] lengths = [.. dimensions.Select(d => LengthOf(d, context))];
+
+                if (dimensions is [{ Length: 2 }] && context is VariableDeclaratorSyntax { Initializer: InitializerListExpressionSyntax list })
+                {
+                    lengths[0] = CountElements(type.Name, list);
+                }
+
+                return ArrayOf(type.Name, [.. lengths.Select(l => l is { } known ? known.ToString(System.Globalization.CultureInfo.InvariantCulture) : "?")]);
             }
 
             // 定数バッファの値は、中の構造体の値として使用できる。

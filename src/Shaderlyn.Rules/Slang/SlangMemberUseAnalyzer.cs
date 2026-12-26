@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
@@ -90,6 +91,24 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                              && Members(structure).Methods.Contains(access.NameToken.Text):
                         Report(SlangRuleDescriptors.NonStaticMemberFromStatic, access.NameToken,
                             $"型の名前 {target.Name} からは、static でないメソッド '{access.NameToken.Text}' を呼び出せません。値 (変数) から呼び出してください。");
+                        break;
+
+                    // Color.Bad・Color::Bad() (Color のどこにも存在しない名前)
+                    case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target, DotToken.Kind: ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken } access
+                        when structs.TryGetValue(target.Name, out StructDeclarationSyntax? structure) && structure is { BaseType: null, GenericParameterTokens.IsDefaultOrEmpty: true }
+                             && !access.NameToken.IsMissing
+                             && !access.Name.StartsWith("__", StringComparison.Ordinal)
+                             && !extended.MayHaveMember(target.Name, access.Name)
+                             && !extended.MayAddMethod(access.Name)
+                             && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && !root.DescendantNodesAndSelf().Any(n => n is NamespaceDeclarationSyntax space && space.Name == target.Name
+                                                                        || n is VariableDeclaratorSyntax variable && variable.Name == target.Name && variable.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is null)
+                             && !structure.DescendantTokens().Any(t => t.Text == access.Name):
+                        if (compilation.IsReportable(access.NameToken) && access.NameToken.GetLocation() is { } staticLocation)
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, staticLocation, $"構造体 '{target.Name}'", $"メンバー '{access.Name}' ", string.Empty));
+                        }
+
                         break;
 
                     // Mode.Bad (Mode は列挙型)

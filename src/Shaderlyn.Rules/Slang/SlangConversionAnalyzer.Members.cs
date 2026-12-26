@@ -258,6 +258,156 @@ internal sealed partial class SlangConversionAnalyzer
             }
         }
 
+        /// <summary>数値の型だけを対象とする <c>extension</c> の関数と、対象の型の名前。</summary>
+        private readonly Dictionary<FunctionDeclarationSyntax, string> _extensionFunctions = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary><c>extension</c> が宣言する名前と、対象の型の名前。1 つのトークンで書いた数値の型でない場合は <see langword="null"/>。</summary>
+        private ILookup<string, string?>? _extensionNames;
+
+        private ILookup<string, string?> ExtensionNames => _extensionNames ??= program.Tree.Root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>()
+            .Where(d => d.Tokens is [{ Text: "extension" or "__extension" }, ..])
+            .SelectMany(d =>
+            {
+                string? target = d.Tokens is [_, var type, { Kind: ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken }, ..] && IsNumeric(type.Text) ? type.Text : null;
+
+                foreach (FunctionDeclarationSyntax function in d.BodyMembers.OfType<FunctionDeclarationSyntax>().Where(_ => target is not null))
+                {
+                    _extensionFunctions[function] = target!;
+                }
+
+                return SlangOpenTypes.OutsideFunctionBodies(d).Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => (t.Text, target)).Distinct();
+            })
+            .ToLookup(p => p.Text, p => p.target, StringComparer.Ordinal);
+
+        private bool? _importsStandardModule;
+
+        private bool ImportsStandardModule => _importsStandardModule ??= SlangLibraryCallAnalyzer.ImportsStandardModule(program.Tree.PreprocessResult.Tokens);
+
+        /// <summary>数値の値 (<c>x.f()</c>) と型の名前 (<c>float.f</c>) に存在しないメンバーと、<c>extension</c> で追加したメソッドの引数。</summary>
+        private void CheckNumericMember(MemberAccessExpressionSyntax member)
+        {
+            string name = member.Name;
+            InvocationExpressionSyntax? call = member.Parent is InvocationExpressionSyntax parent && ReferenceEquals(parent.Target, member) ? parent : null;
+            bool isType = member.Target is IdentifierExpressionSyntax { Name: var typeName } identifier && IsNumeric(typeName) && _binder.ResolveName(identifier).Candidates.IsDefaultOrEmpty;
+
+            // 値のメンバーの参照は、共通の CF0312 が報告する。
+            if (member.NameToken.IsMissing || (call is null && !isType) || (!isType && (name.All("xyzwrgba".Contains) || name[0] == '_'))
+                || (isType ? new Value(Kind.Numeric, ((IdentifierExpressionSyntax)member.Target).Name) : TypeOf(member.Target)) is not { Kind: Kind.Numeric } value
+                || ShapeOf(value.Name) is not { } shape)
+            {
+                return;
+            }
+
+            string?[] targets = [.. ExtensionNames[name]];
+
+            // slang.functional は、数値に map・generate を追加する。
+            if (ImportsStandardModule || targets.Contains(null) || (targets.Length == 0 && compilation.UnanalyzedIdentifiers.Contains(name)) || (call is not null && compilation.MayLackOverloadsOf(name, call))
+                || !SlangFunctionSignatures.FindMember(shape.Kind switch { ShaderNumericKind.Vector => "$vector", ShaderNumericKind.Matrix => "$matrix", _ => "$scalar" }, name).IsDefault)
+            {
+                return;
+            }
+
+            if (!targets.Contains(value.Name))
+            {
+                if (compilation.IsReportable(member) && member.NameToken.GetLocation() is { } location)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, location, value.Name, $"メンバー '{name}' ",
+                        targets.Length > 0 ? $"extension の対象は {string.Join("・", targets.Order(StringComparer.Ordinal))} です。" : string.Empty));
+                }
+
+                return;
+            }
+
+            if (call is { HasTypeArguments: false } && _extensionFunctions.Where(f => f.Value == value.Name && f.Key.Name == name).Select(f => f.Key).ToArray() is [{ GenericParameterTokens.IsDefaultOrEmpty: true } method]
+                && targets.Length == 1 && !method.ParameterList.Any(p => p.ModifierTokens.Any(t => t.Text is "expand" or "each")))
+            {
+                int count = call.ArgumentExpressions.Count();
+                int total = method.ParameterList.Count();
+
+                if (count > total || count < method.ParameterList.Count(p => p.DefaultValue is null))
+                {
+                    ReportCount(call, $"{value.Name}.{name}", count, $"引数は {total} 個必要です");
+                    return;
+                }
+
+                foreach ((ParameterSyntax parameter, ExpressionSyntax argument) in method.ParameterList.Zip(call.ArgumentExpressions))
+                {
+                    if (!parameter.ModifierTokens.Any(t => t.Text is "out" or "inout") && Declared(parameter.Type, parameter.AllArrayRanks, parameter) is { } to && TypeOf(argument) is { } from && IsNotConvertible(from, to))
+                    {
+                        Report(SlangRuleDescriptors.ValueNotConvertible, argument, $"{from.Display} は、仮引数 '{parameter.Name}' の型 {to.Display} に変換できません。");
+                    }
+                }
+            }
+        }
+
+        /// <summary>結果が列挙型になる、列挙型の値どうしのビット演算・反転・選択の、列挙型の名前。変数と列挙子だけの式は HL0347 の共通の検査が報告する。</summary>
+        private string? EnumResultOf(ExpressionSyntax expression)
+        {
+            if (_declaresOperators || _declaresConversions)
+            {
+                return null;
+            }
+
+            return expression switch
+            {
+                ParenthesizedExpressionSyntax parenthesized => EnumResultOf(parenthesized.Expression),
+                BinaryExpressionSyntax { OperatorToken.Text: "&" or "|" or "^" } binary when EnumOf(binary.Left) is { } left && EnumOf(binary.Right) == left => left,
+                PrefixUnaryExpressionSyntax { OperatorToken.Text: "~" } complement => EnumOf(complement.Operand),
+                ConditionalExpressionSyntax conditional when EnumOf(conditional.WhenTrue) is { } whenTrue && EnumOf(conditional.WhenFalse) == whenTrue => whenTrue,
+                _ => null,
+            };
+
+            string? EnumOf(ExpressionSyntax operand) => EnumResultOf(operand) ?? (TypeOf(operand) is { Kind: Kind.Enumeration } value ? value.Name : null);
+        }
+
+        /// <summary>列挙型の値は、基の型 (書かない場合は <c>int</c>) と同じ成分の型と、<c>bool</c> に暗黙に変換される。</summary>
+        private bool AcceptsEnum(string type, string enumeration)
+        {
+            EnumDeclarationSyntax[] declarations = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<EnumDeclarationSyntax>().Where(e => e.NameToken?.Text == enumeration)];
+            return declarations is not [var declaration] || ShapeOf(type) is not { } shape || shape.BaseName == "bool"
+                || (declaration.BaseTypeTokens.FirstOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken)?.Text ?? "int") is var underlying
+                   && (ShapeOf(underlying) is not { } known || known.BaseName == shape.BaseName);
+        }
+
+        /// <summary>1 つのインターフェイスを制約とするジェネリックの型の値の、宣言が存在しないメンバーと、メソッドの引数の数。</summary>
+        private void CheckInterfaceMember(MemberAccessExpressionSyntax member)
+        {
+            if (_extends || _usesWhere || compilation.UnanalyzedIdentifiers.Contains(member.Name) || member.NameToken.IsMissing
+                || TypeOf(member.Target) is not { Kind: Kind.Generic } value
+                || GenericParameterOf(value.Name, member) is not [_, { Kind: ShaderSyntaxKind.ColonToken }, var constraint]
+                || _structures[constraint.Text].ToArray() is not [{ Keyword.Text: "interface", BaseType: null, ColonToken: null } declared])
+            {
+                return;
+            }
+
+            InvocationExpressionSyntax? call = member.Parent is InvocationExpressionSyntax parent && ReferenceEquals(parent.Target, member) ? parent : null;
+
+            if (call is null)
+            {
+                // 宣言が存在しないメソッドの呼び出しとスウィズルは、ほかの検査が報告する。
+                if (!(member.Name.Length <= 4 && member.Name.All("xyzwrgba".Contains)) && !declared.DescendantTokens().Any(t => t.Text == member.Name)
+                    && compilation.IsReportable(member) && member.NameToken.GetLocation() is { } location)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, location, value.Name, $"メンバー '{member.Name}' ", $"インターフェイス {declared.Name} が宣言したメンバーだけを使用できます。"));
+                }
+
+                return;
+            }
+
+            if (!call.HasTypeArguments && declared.Members.All(m => m is not IncompleteDeclarationSyntax incomplete || !incomplete.Tokens.Any(t => t.Text == member.Name))
+                && declared.Members.OfType<FunctionDeclarationSyntax>().Where(f => f.Name == member.Name).ToArray() is [{ GenericParameterTokens.IsDefaultOrEmpty: true } method]
+                && !method.ParameterList.Any(p => p.ModifierTokens.Any(t => t.Text is "expand" or "each")))
+            {
+                int count = call.ArgumentExpressions.Count();
+                int total = method.ParameterList.Count();
+
+                if (count > total || count < method.ParameterList.Count(p => p.DefaultValue is null))
+                {
+                    ReportCount(call, $"{declared.Name}.{member.Name}", count, $"引数は {total} 個必要です");
+                }
+            }
+        }
+
         /// <summary>関数が返した値への代入 (<c>f(x) = 1</c>)。</summary>
         private void CheckResultWrite(AssignmentExpressionSyntax assignment)
         {

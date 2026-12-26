@@ -255,7 +255,11 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                 {
                     int count = CountArguments(arguments);
 
-                    if (count > total)
+                    if (declarations is [{ GenericParameterTokens: var parameters }] && DescribeKindMismatch(parameters, arguments) is { } kind)
+                    {
+                        Report(SlangRuleDescriptors.GenericParameterForm, kind.At, kind.Message);
+                    }
+                    else if (count > total)
                     {
                         Report(SlangRuleDescriptors.GenericParameterForm, name, $"'{name.Text}' の型の仮引数は {total} 個ですが、型引数を {count} 個書いています。");
                     }
@@ -265,6 +269,24 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                         context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArgumentCountMismatch, location, name.Text, call.ArgumentExpressions.Count(), "この個数の引数を受け付ける宣言は存在しません", ""));
                     }
                 }
+            }
+
+            // f<float>() の仮引数が値 (let N : int) か、f<3>() の仮引数が型 (E30019・E30060)。1 つのトークンで書いた先頭の型引数だけを検査する。
+            (ShaderSyntaxToken At, string Message)? DescribeKindMismatch(ImmutableArray<ShaderSyntaxToken> declared, ImmutableArray<ShaderSyntaxToken> arguments)
+            {
+                if (declared is not [_, var first, var second, ..]
+                    || arguments.Where(t => t.Kind is not (ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken)).ToArray() is not [var argument, ..]
+                    || CountArguments(arguments) != 1 || arguments.Count(t => t.Kind is not (ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.GreaterThanToken)) != 1)
+                {
+                    return null;
+                }
+
+                // 値の仮引数は、let N : int と int N のどちらでも宣言できる。
+                bool isValue = first.Text is "let" || (first.Text is not ("each" or "typename") && second.Kind == ShaderSyntaxKind.IdentifierToken);
+                return isValue && compilation.TypeSystem.TryDescribeNumeric(argument.Text, out _) ? (argument, $"値の仮引数 {second.Text} に、型 {argument.Text} を指定しています。")
+                    : !isValue && first.Kind == ShaderSyntaxKind.IdentifierToken && first.Text is not ("each" or "typename") && argument.Kind == ShaderSyntaxKind.NumericLiteralToken
+                        ? (argument, $"型の仮引数 {first.Text} に、値 {argument.Text} を指定しています。")
+                    : null;
             }
 
             static int CountArguments(ImmutableArray<ShaderSyntaxToken> arguments)

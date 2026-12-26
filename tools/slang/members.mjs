@@ -6,6 +6,7 @@
 // 仮引数の形は signatures.mjs と同じで、添字 (型.[]) も 1 つの仮引数で表す。
 // メソッドでないメンバーと、仮引数の形を特定できないメソッドは「型.メンバー<TAB>?」とする。表に存在する型の、表に存在しないメンバーは存在しない。
 // 要素の型によって異なるメンバーは、どれかの要素の型で存在すれば表に加える。
+// 数値の型のメンバーは、スカラー・ベクトル・行列の種類ごとに「$scalar.メンバー<TAB>?」とする。値と型の名前のどちらかから参照できれば表に加える。
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -125,6 +126,18 @@ const worker = async () => {
   }
 };
 await Promise.all(Array.from({ length: 6 }, worker));
+
+const numericTypes = {
+  scalar: ["float", "half", "double", "int", "uint", "int64_t", "uint8_t", "bool"],
+  vector: ["float3", "half2", "int3", "uint4", "bool2"],
+  matrix: ["float3x3", "float2x4", "int4x4"],
+};
+for (const [kind, types] of Object.entries(numericTypes)) for (const type of types) for (const target of ["x", type]) {
+  const result = parse(await run("numeric", `void t(){${type} x;\n${members.map(m => `{let v=${target}.${m};}`).join("\n")}\n}\n`));
+  members.forEach((member, i) => {
+    if (!result.get(2 + i)?.codes.includes("E30027")) rows.add(`$${kind}.${member}\t?`);
+  });
+}
 rmSync(directory, { recursive: true, force: true });
 
 // 要素の型を受け取るメソッドは、測定した要素の型だけに制限しない。
