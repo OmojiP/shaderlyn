@@ -150,7 +150,7 @@ public sealed class ExpressionTypeEvaluator
         BinaryExpressionSyntax binary => EvaluateBinary(binary),
         // HLSL は、成分の数が違う 2 つの値を、少ない方に揃える。
         ConditionalExpressionSyntax conditional when TypeSystem is HlslTypeSystem => CombineOperands(Evaluate(conditional.WhenTrue), Evaluate(conditional.WhenFalse)),
-        ConditionalExpressionSyntax conditional => Combine(conditional.WhenTrue, conditional.WhenFalse),
+        ConditionalExpressionSyntax conditional => EvaluateSelection(conditional),
 
         // 代入の値は、代入した後の代入先である。a = b = 0 の b = 0 は b の型になる。
         AssignmentExpressionSyntax assignment => Evaluate(assignment.Left),
@@ -940,7 +940,7 @@ public sealed class ExpressionTypeEvaluator
     {
         string? type = Evaluate(target);
 
-        if (TypeSystem is not HlslTypeSystem || type is not ("ConstantBuffer" or "TextureBuffer"))
+        if (!(TypeSystem is HlslTypeSystem && type is "ConstantBuffer" or "TextureBuffer") && !(TypeSystem is SlangTypeSystem && type is "ConstantBuffer" or "ParameterBlock"))
         {
             return type;
         }
@@ -1266,6 +1266,18 @@ public sealed class ExpressionTypeEvaluator
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     private string? Combine(ExpressionSyntax left, ExpressionSyntax right)
         => Combine(Evaluate(left), Evaluate(right));
+
+    /// <summary>条件演算子の結果の型を求める。Slang では、条件がベクトルの場合にスカラーの値の成分を条件に揃える (slangc 2026.19)。</summary>
+    private string? EvaluateSelection(ConditionalExpressionSyntax conditional)
+    {
+        string? selected = Combine(conditional.WhenTrue, conditional.WhenFalse);
+
+        return TypeSystem is SlangTypeSystem
+               && TypeSystem.TryDescribeNumeric(selected, out ShaderNumericShape value) && value.Kind == ShaderNumericKind.Scalar
+               && TypeSystem.TryDescribeNumeric(Evaluate(conditional.Condition), out ShaderNumericShape condition) && condition.Kind == ShaderNumericKind.Vector && condition.Rows * condition.Columns > 1
+            ? TypeSystem.Compose(condition with { BaseName = value.BaseName })
+            : selected;
+    }
 
     /// <summary>2 つの型を突き合わせ、揃えた結果の型を求める。</summary>
     /// <param name="left">一方の型名。</param>

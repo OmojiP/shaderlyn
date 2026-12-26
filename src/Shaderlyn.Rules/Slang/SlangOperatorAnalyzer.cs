@@ -126,6 +126,15 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
                         $"?: の 2 つの枝の型 ({mismatch}) が合いません。片方をもう片方の型へ変換してください。"));
                 }
 
+                // ?: の条件と枝の成分の数が合わない (E30019・E39999)。
+                if (node is ConditionalExpressionSyntax selection
+                    && DescribeSelectionMismatch(binder, types, selection) is { } selected
+                    && compilation.IsReportable(selection.QuestionToken)
+                    && selection.QuestionToken.GetLocation() is { } selectionLocation)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.WrongOperandTypes, selectionLocation, $"?: の{selected}"));
+                }
+
                 // 構造体の値への組み込みの演算子 (int += S、S * 2、S == S、-S)。利用者が演算子を定義していなければ誤り (E39999・E30019)。
                 // extension の本体は読んでいないので、そこで演算子を定義しうるファイル (operator を含む extension) と、メンバーを決められない型は見ない。
                 ShaderSyntaxToken? structOperator = operation is var (structToken, _, _) ? structToken
@@ -231,6 +240,29 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
                     $"演算子 '{token.Text}' は {Describe(left)} と {Describe(right)} に使用できません。形 (成分の数) をそろえてください{(left.Kind != right.Kind ? " (行列の積は mul で書きます)" : "")}。"));
             }
         }
+    }
+
+    /// <summary>条件の成分の数が、枝の値と一致しない条件演算子の説明。</summary>
+    private static string? DescribeSelectionMismatch(ExpressionTypeBinder binder, ShaderTypeSystem types, ConditionalExpressionSyntax conditional)
+    {
+        if (Shape(conditional.Condition) is not { } condition || IsScalarLike(condition) || Shape(conditional.WhenTrue) is not { } whenTrue || Shape(conditional.WhenFalse) is not { } whenFalse)
+        {
+            return null;
+        }
+
+        if (condition.Kind == ShaderNumericKind.Matrix)
+        {
+            return IsScalarLike(whenTrue) && IsScalarLike(whenFalse) ? "条件が行列の場合は、同じ形の行列の値を指定してください。" : null;
+        }
+
+        int size = condition.Rows * condition.Columns;
+        ShaderNumericShape? other = Differs(whenTrue) ? whenTrue : Differs(whenFalse) ? whenFalse : null;
+        return other is { } branch ? $"条件は {size} 成分ですが、枝の値は {branch.Rows * branch.Columns} 成分です。成分の数を揃えるか、all・any で条件をスカラーにしてください。" : null;
+
+        bool Differs(ShaderNumericShape shape) => shape.Kind == ShaderNumericKind.Vector && !IsScalarLike(shape) && shape.Rows * shape.Columns != size;
+
+        ShaderNumericShape? Shape(ExpressionSyntax value)
+            => !IsArrayValue(binder, value) && binder.GetTypesByConfiguration(value) is [{ Type: { } type }] && types.TryDescribeNumeric(type, out ShaderNumericShape shape) ? shape : null;
     }
 
     /// <summary>?: の 2 つの枝の型が合わなければ、その 2 つの型。合うか分からなければ <see langword="null"/>。</summary>

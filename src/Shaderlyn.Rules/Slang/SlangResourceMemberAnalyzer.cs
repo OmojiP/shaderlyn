@@ -43,6 +43,15 @@ internal sealed class SlangResourceMemberAnalyzer : SemanticRuleAnalyzer
                         CheckMember(member, owner);
                         break;
 
+                    // 資源の配列には、要素の数を取得する getCount() だけがある。
+                    case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Name: not "getCount" } whole
+                        when types.TypeOf(whole.Target) is { IsArray: true } array && (SlangFunctionSignatures.KnowsMembersOf(array.Name) || array.Name is "ConstantBuffer" or "ParameterBlock") && compilation.IsReportable(whole.NameToken)
+                             && !whole.NameToken.IsMissing && !compilation.AllDeclaredNames.Contains(whole.Name) && !compilation.UnanalyzedIdentifiers.Contains(whole.Name)
+                             && !SlangLibraryCallAnalyzer.ImportsStandardModule(program.Tree.PreprocessResult.Tokens)
+                             && !(whole.Name == "length" && compilation.TypeSystem.ForTree(program.Tree) is SlangTypeSystem { EqualityComparesWholeValues: true }):
+                        Report(HlslRuleDescriptors.MemberNotFound, whole.NameToken.GetLocation(), $"{array.Name} の配列", $"メンバー '{whole.Name}' ", "要素のメンバーは、添字を付けて参照してください。");
+                        break;
+
                     case ElementAccessExpressionSyntax element when OwnerOf(element.Target) is { } owner && !IsExtended(owner, "__subscript"):
                         CheckSubscript(element, owner);
                         break;

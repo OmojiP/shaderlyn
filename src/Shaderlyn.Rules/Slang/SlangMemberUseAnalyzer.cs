@@ -137,13 +137,12 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                         break;
 
                     case ElementAccessExpressionSyntax element when element.Target is IdentifierExpressionSyntax indexed
-                                                                    && binder.ResolveName(indexed).Candidates is [var candidate]
-                                                                    && !(candidate.Type.IsArray && IsUnusedInitializer(root, element)):
+                                                                    && binder.ResolveName(indexed).Candidates is [var candidate]:
                         CheckIndex(element, indexed, candidate, constants, (location, name, length, index) =>
                         {
-                            if (compilation.IsReportable(element.OpenBracket))
+                            if (compilation.IsReportable(element.OpenBracket) && SlangLiveCode.SeverityOf(compilation, program, element) is { } severity)
                             {
-                                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, name, length, index, string.Empty));
+                                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, name, length, index, SlangLiveCode.NoteOf(severity)).WithSeverity(severity));
                             }
                         });
                         break;
@@ -160,11 +159,6 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
-
-    /// <summary>使用しない局所変数の初期値か。slangc は、その読み取りを取り除いてから添字を検査する。</summary>
-    internal static bool IsUnusedInitializer(CompilationUnitSyntax root, ElementAccessExpressionSyntax element)
-        => element.Parent is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax } } variable
-           && !root.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == variable.Name);
 
     private static void CheckIndex(
         ElementAccessExpressionSyntax element,

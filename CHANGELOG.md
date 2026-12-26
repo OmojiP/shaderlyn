@@ -232,6 +232,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - CF0410・CF0412: HLSL と Slang の、関数の外の変数の初期化子 (Slang ではフィールドも) と、仮引数の既定値の型と要素の数も検査する (`static const float3 c = float2(1, 0);`)
 - CF0501 (Slang): ループと `switch` を含む経路も判定する。`slang: target` が `spirv`・`glsl`・`wgsl` の場合は、エントリポイントから呼び出す関数を、slangc と同じくエラーとして報告する
 - CF0510 (Slang): 長さを定数の名前で書いた配列、長さを省略した配列、多次元の配列、フィールドの配列の範囲外の添字も報告する
+- CF0510 (Slang): 生成するコードに含まれることを特定できない添字 (呼び出されない関数の中、使用しない値の読み取り) を、エラーから情報に変更する。slangc がコンパイルするため
+- CF0410・SG0301・SG0391 (Slang): `ConstantBuffer<T>`・`ParameterBlock<T>` の値のメンバーを含む式も検査する (`mul(camera.viewProjection, camera.position)`)
+- CF0410 (Slang): 条件がベクトルの条件演算子の結果を、ベクトルとして検査する (`float a = normal > 0 ? 1 : 0;`)。条件と枝の成分の数の不一致は SG0301 が報告する
+- SG0391 (Slang): `InterlockedAdd` などの、元の値を受け取る引数に渡した、書き換えられない値と型の異なる変数も報告する
+- CF0312 (Slang): テクスチャやバッファの配列に、添字を付けずに書いたメンバーも報告する (`textures.Sample(…)`)
 - CF0312 (Slang): 型の名前を通して参照した、存在しない static のメンバー (`Light.Max`・`float.epsilon`)、数値に存在しないメソッド (`x.saturated()`)、
   インターフェイスを制約とする型の値の、存在しないメンバーも報告する。インターフェイスのメソッドと、数値の型を拡張する `extension` のメソッドの引数の数は CF0402 が報告する
 - SG0301 (Slang): `bool` の変数の算術の複合代入と増減 (`flag += 1`・`flag++`)、列挙型の変数の算術の複合代入も報告する

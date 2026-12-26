@@ -233,7 +233,7 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0301", "int foo()\n{\n    int x;\n    return x[0];\n}\n")]
     [InlineData("SG0301", "int func()\n{\n    return sizeof(func);\n}\n")]
     // 負の数の添字
-    [InlineData("CF0510", "int f()\n{\n    int a[3];\n    return a[-1];\n}\n")]
+    [InlineData("CF0510", "export int f()\n{\n    int a[3];\n    return a[-1];\n}\n")]
     // ファイルの直下の __init と、extension の中の仮引数の無い __init
     [InlineData("SG0101", "__init() {}\n")]
     [InlineData("SG0101", "struct S { int x; }\nextension S\n{\n    __init() { x = 0; }\n}\n")]

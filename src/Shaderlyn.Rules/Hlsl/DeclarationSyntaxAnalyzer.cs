@@ -81,7 +81,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
 
                 // HLSL の添字は IndexRangeAnalyzer が検査する。
                 case ElementAccessExpressionSyntax access when program.Tree.Language is not HlslLanguageOptions:
-                    AnalyzeIndex(context, compilation.GetExpressionTypeBinder(program), access, reported);
+                    AnalyzeIndex(context, compilation, program, compilation.GetExpressionTypeBinder(program), access, reported);
                     break;
 
                 // GLSL の 64 ビットの整数のリテラル (1l / 1ul、GL_ARB_gpu_shader_int64) は 32 ビットに収める必要が無い。
@@ -435,6 +435,8 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>配列の添字が範囲に収まっているかを検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>
+    /// <param name="compilation">コンパイル。</param>
+    /// <param name="program">解析対象のプログラム。</param>
     /// <param name="binder">名前が指す宣言を引く仕組み。</param>
     /// <param name="access">検査する添字の式。</param>
     /// <param name="reported">報告済みの位置。</param>
@@ -445,6 +447,8 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     /// </remarks>
     private static void AnalyzeIndex(
         SyntaxTreeAnalysisContext context,
+        ShaderCompilation compilation,
+        AnalyzedProgram program,
         ExpressionTypeBinder binder,
         ElementAccessExpressionSyntax access,
         ReportedLocations reported)
@@ -454,7 +458,6 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             || binder.ResolveName(target) is not { Kind: DeclaredNameKind.Local or DeclaredNameKind.Global } resolution
             || binder.GetArrayLengths(resolution) is not { IsEmpty: false } lengths
             || access.Index is not LiteralExpressionSyntax literal
-            || (binder.TypeSystem is SlangTypeSystem && Slang.SlangMemberUseAnalyzer.IsUnusedInitializer(binder.Program.Tree.Root, access))
             || binder.GetLiteralValues(literal.Token, access) is not { IsEmpty: false } indexes
             || access.GetLocation() is not { } location
             || reported.Contains(location))
@@ -472,8 +475,13 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
                 && index >= length)
             {
                 reported.Add(location);
-                context.ReportDiagnostic(Diagnostic.Create(
-                    HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, (int)length, index, string.Empty));
+
+                if ((compilation.IsSlang ? Slang.SlangLiveCode.SeverityOf(compilation, program, access) : DiagnosticSeverity.Error) is { } severity)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        HlslRuleDescriptors.ArrayIndexOutOfBounds, location, target.Name, (int)length, index, Slang.SlangLiveCode.NoteOf(severity)).WithSeverity(severity));
+                }
+
                 return;
             }
         }

@@ -607,30 +607,20 @@ internal sealed partial class SlangConversionAnalyzer
                 || _constants.Evaluate(element.Index) is not { } index || (index >= 0 && index < length)
                 || SlangNonConstants.Find(_binder, element.Index) is not null
                 || (element.Target is IdentifierExpressionSyntax identifier && HasWrittenLength(identifier))
-                || SlangMemberUseAnalyzer.IsUnusedInitializer(program.Tree.Root, element)
                 || element.Index.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => IsGenericParameter(i.Name, element))
-                || element.Ancestors().Any(a => a switch
-                {
-                    IfStatementSyntax branch => IsConstant(branch.Condition),
-                    ConditionalExpressionSyntax conditional => IsConstant(conditional.Condition),
-                    BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken } logical => IsConstant(logical.Left),
-                    WhileStatementSyntax loop => IsConstant(loop.Condition),
-                    ForStatementSyntax => true,
-                    _ => false,
-                })
-                || !compilation.IsReportable(element.OpenBracket) || element.OpenBracket.GetLocation() is not { } location)
+                || !compilation.IsReportable(element.OpenBracket) || element.OpenBracket.GetLocation() is not { } location
+                || SlangLiveCode.SeverityOf(compilation, program, element) is not { } severity)
             {
                 return;
             }
 
-            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, element.Target switch { IdentifierExpressionSyntax named => named.Name, MemberAccessExpressionSyntax field => field.Name, _ => array.Display }, length, index, string.Empty));
-
-            bool IsConstant(ExpressionSyntax condition)
-                => _constants.Evaluate(condition) is not null || condition.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().All(i => _binder.ResolveName(i).Candidates.IsDefaultOrEmpty);
+            context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, element.Target switch { IdentifierExpressionSyntax named => named.Name, MemberAccessExpressionSyntax field => field.Name, _ => array.Display }, length, index, SlangLiveCode.NoteOf(severity)).WithSeverity(severity));
 
             bool HasWrittenLength(IdentifierExpressionSyntax name)
                 => (_binder.ResolveName(name).Candidates is [{ Declarator: var declarator }] ? declarator : FindOutside(name)) switch
                 {
+                    // メソッドの中で名前だけを書いたフィールドは、共通の検査の対象にならない。
+                    { Parent.Parent: StructDeclarationSyntax } => false,
                     VariableDeclaratorSyntax variable => variable.ArrayDimensions <= 1 && variable.TryGetArrayLength(out _),
                     ParameterSyntax parameter => parameter.ArrayDimensions <= 1 && parameter.TryGetArrayLength(out _),
                     _ => false,
