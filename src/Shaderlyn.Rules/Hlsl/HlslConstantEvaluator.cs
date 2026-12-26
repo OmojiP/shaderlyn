@@ -270,7 +270,7 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
                         Add(postfix.Operand);
                         break;
 
-                    case InvocationExpressionSyntax invocation when invocation.TargetName is not { } name || !(compilation.TypeSystem.TryDescribeNumeric(name, out _) || name == "GetAttributeAtVertex" || AttributeAtVertexAnalyzer.Evaluations.Contains(name)):
+                    case InvocationExpressionSyntax invocation when invocation.TargetName is not { } name || !(compilation.TypeSystem.TryDescribeNumeric(name, out _) || name is "GetAttributeAtVertex" or "clip" || AttributeAtVertexAnalyzer.Evaluations.Contains(name)):
                         ImmutableArray<FunctionDeclarationSyntax> callees = invocation.TargetName is { } called ? compilation.GetFunctionDeclarations(called, program) : [];
                         int index = 0;
 

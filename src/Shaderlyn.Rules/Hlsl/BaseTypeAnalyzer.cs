@@ -1,9 +1,11 @@
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Conditional;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>構造体の継承元に使用できない型と、継承元の誤った組み合わせを報告する (HL0384)。</summary>
+/// <summary>構造体の継承元に使用できない型、継承元の誤った組み合わせ、インターフェイスのメソッドの実装の誤りを報告する (HL0384)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、継承元の型を変えてコンパイルした結果に基づく。</remarks>
 internal sealed class BaseTypeAnalyzer : HlslNodeAnalyzer
 {
@@ -32,6 +34,7 @@ internal sealed class BaseTypeAnalyzer : HlslNodeAnalyzer
         HashSet<string> dependent = [.. structure.Ancestors().OfType<TemplateDeclarationSyntax>().SelectMany(t => t.ParameterNames)];
         List<string> parents = [];
         bool hasConcrete = false;
+        List<StructDeclarationSyntax> interfaces = [];
 
         foreach (TypeSyntax parent in structure.BaseTypes)
         {
@@ -68,6 +71,8 @@ internal sealed class BaseTypeAnalyzer : HlslNodeAnalyzer
             {
                 if (declared.Keyword.Text == "interface")
                 {
+                    interfaces.Add(declared);
+
                     if (parents.Contains(name))
                     {
                         scope.Report(structure, parent.NameToken, HlslCompilerSet.Dxc, $"インターフェイス '{name}' を 2 回継承しています");
@@ -85,5 +90,53 @@ internal sealed class BaseTypeAnalyzer : HlslNodeAnalyzer
 
             parents.Add(name);
         }
+
+        // 継承した構造体のメソッドも、インターフェイスのメソッドの実装になる。
+        if (!hasConcrete && structure.BaseTypes.Length == interfaces.Count && dependent.Count == 0)
+        {
+            foreach (StructDeclarationSyntax contract in interfaces)
+            {
+                CheckMethods(structure, contract, scope);
+            }
+        }
+    }
+
+    /// <summary>インターフェイスのメソッドの実装を検査する。DXC は、実装が存在しない構造体を、使用するまで誤りにしない。</summary>
+    private static void CheckMethods(StructDeclarationSyntax structure, StructDeclarationSyntax contract, Scope scope)
+    {
+        FunctionDeclarationSyntax[] methods = [.. structure.Members.OfType<FunctionDeclarationSyntax>()];
+
+        // マクロやテンプレートのメンバーを含む場合は、メソッドの一覧を特定できない。
+        if (structure.Members.Concat(contract.Members).Any(m => m is not (FunctionDeclarationSyntax or VariableDeclarationSyntax)))
+        {
+            return;
+        }
+
+        ConditionMap conditions = scope.Compilation.GetConditionMap();
+
+        foreach (FunctionDeclarationSyntax required in contract.Members.OfType<FunctionDeclarationSyntax>())
+        {
+            FunctionDeclarationSyntax[] matching = [.. methods.Where(m => m.Name == required.Name && HasSameParameters(m, required))];
+
+            if (matching.Length == 0)
+            {
+                scope.Report(structure, structure.NameToken!, HlslCompilerSet.Fxc,
+                    $"'{structure.Name}' に、インターフェイス '{contract.Name}' のメソッド '{required.Name}' の実装が存在しません。", conditions.GetCondition(required));
+            }
+            else if (matching is [{ } method] && method.ReturnType.Name != required.ReturnType.Name && IsComparable(method.ReturnType) && IsComparable(required.ReturnType))
+            {
+                scope.Report(method, method.NameToken, HlslCompilerSet.Both, $"'{method.Name}' の戻り値の型が、インターフェイス '{contract.Name}' の宣言 ({required.ReturnType.Name}) と一致しません。");
+            }
+        }
+
+        bool HasSameParameters(FunctionDeclarationSyntax method, FunctionDeclarationSyntax required)
+        {
+            ParameterSyntax[] left = [.. method.ParameterList];
+            ParameterSyntax[] right = [.. required.ParameterList];
+            return left.Length == right.Length
+                && left.Zip(right).All(p => p.First.Type.Name == p.Second.Type.Name || !IsComparable(p.First.Type) || !IsComparable(p.Second.Type));
+        }
+
+        bool IsComparable(TypeSyntax type) => type.Name == "void" || scope.IsNumeric(type.Name);
     }
 }

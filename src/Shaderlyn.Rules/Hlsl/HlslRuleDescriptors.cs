@@ -998,6 +998,26 @@ internal static class HlslRuleDescriptors
         description: "列挙子の値には、コンパイル時に決まる整数を指定します。enum class の値は整数に暗黙に変換されないため、添字と配列の大きさに使用できません。case の値は、switch の値と同じ列挙型にします。",
         helpLinkUri: DocumentationLinks.For("HL0408"));
 
+    /// <summary>HL0409: switch の本体と case の値、break・continue の場所の誤り。</summary>
+    public static DiagnosticDescriptor InvalidSwitchStatement { get; } = new(
+        id: "HL0409",
+        title: "switch・break・continue の書き方が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "case の値には、重複しない整数の定数を指定します。break はループか switch の中に、continue はループの中に書きます。FXC では、文を書いた case を break か return で終える必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0409"));
+
+    /// <summary>HL0410: 変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前。</summary>
+    public static DiagnosticDescriptor InvalidNameUse { get; } = new(
+        id: "HL0410",
+        title: "変数・関数・型・定数バッファの名前の使い方が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "変数は呼び出せません。関数・型・定数バッファの名前は、値として使用できません。",
+        helpLinkUri: DocumentationLinks.For("HL0410"));
+
     /// <summary>HL0403: 関数の属性の、正しくない引数と、付けられない場所。</summary>
     public static DiagnosticDescriptor InvalidFunctionAttribute { get; } = new(
         id: "HL0403",

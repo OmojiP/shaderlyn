@@ -252,6 +252,8 @@ HLSL 固有のもの (セマンティクス、レジスタ、cbuffer、template�
 | [HL0406](HL0406.md) | `Barrier` に渡した、誤った組み合わせの値と、コンパイル時に決まらない値。`RayQuery` のフラグの不足 (DXC) | エラー |
 | [HL0407](HL0407.md) | 同じ `RWStructuredBuffer` への、`IncrementCounter` と `DecrementCounter` の両方の使用 | エラー |
 | [HL0408](HL0408.md) | 列挙子に指定した整数の定数でない値と、使用できない場所の列挙型の値 (違う列挙型の `case`、`enum class` の値の添字など) (DXC) | エラー |
+| [HL0409](HL0409.md) | `switch` の本体と `case` の値の誤り (重複、定数でない値、FXC での `break` の付け忘れなど) と、ループなどの外の `break`・`continue` | エラー |
+| [HL0410](HL0410.md) | 変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前 | エラー |
 
 ## GLSL
 

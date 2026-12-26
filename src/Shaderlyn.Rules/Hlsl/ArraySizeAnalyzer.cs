@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
@@ -12,6 +13,10 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
 {
     private const int MaxElements = 65536;
     private const int MaxDepth = 8;
+
+    /// <summary>FXC が、定数を渡しても整数の定数式として受け付けない組み込み関数。</summary>
+    private static readonly FrozenSet<string> NonConstantInFxc = FrozenSet.Create(
+        StringComparer.Ordinal, "asuint", "asint", "asfloat", "firstbithigh", "firstbitlow", "countbits", "reversebits", "mad");
 
     /// <inheritdoc/>
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.InvalidArraySize;
@@ -170,6 +175,13 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
     public static bool DependsOnVariable(ExpressionSyntax expression, ShaderSyntaxNode at, Scope scope)
         => Classify(expression, at, scope, 0) is { Reason: not null, Rejecting: HlslCompilerSet.Both };
 
+    /// <summary>式を、整数の定数式として受け付けないコンパイラ。</summary>
+    /// <param name="expression">式。</param>
+    /// <param name="at">式を書いたノード。</param>
+    /// <param name="scope">検査する木。</param>
+    internal static HlslCompilerSet RejectingCompilers(ExpressionSyntax expression, ShaderSyntaxNode at, Scope scope)
+        => Classify(expression, at, scope, 0).Rejecting;
+
     /// <summary>大きさを省略できる場所かを検査する。</summary>
     private static void CheckOmitted(ShaderSyntaxNode declaration, ShaderSyntaxToken at, bool isFirst, Scope scope)
     {
@@ -265,8 +277,14 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
 
             case InvocationExpressionSyntax { TargetName: { } name } call when scope.Compilation.GetFunctionDeclarations(name, scope.Program).IsDefaultOrEmpty:
                 (HlslCompilerSet Rejecting, string? Reason) arguments = call.ArgumentExpressions.Aggregate(((HlslCompilerSet, string?))default, (all, a) => Merge(all, Next(a)));
+
+                if (NonConstantInFxc.Contains(name))
+                {
+                    arguments = Merge(arguments, (HlslCompilerSet.Fxc, $"配列の大きさに、関数 '{name}' の呼び出しは使用できません"));
+                }
+
                 return scope.IsNumeric(name)
-                    || (name is "min" or "max" && call.ArgumentExpressions.All(a => a is LiteralExpressionSyntax))
+                    || (name is "min" or "max" or "asuint" && call.ArgumentExpressions.All(a => a is LiteralExpressionSyntax))
                     || !scope.Compilation.TypeSystem.TryGetIntrinsicArity(name, out _)
                     ? arguments
                     : Merge(arguments, (HlslCompilerSet.Dxc, $"配列の大きさに、関数 '{name}' の呼び出しは使用できません"));

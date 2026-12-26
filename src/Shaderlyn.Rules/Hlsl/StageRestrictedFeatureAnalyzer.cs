@@ -112,8 +112,14 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                             // FXC は、入力に依存しない値の微分を 0 に置き換える。
                             ImmutableArray<SystemValueCompiler> rejecting = feature.Kind == Feature.Derivative && compilers.Contains(SystemValueCompiler.Fxc)
                                     && !((InvocationExpressionSyntax)node).ArgumentExpressions.Any(a => VariesWithInput(a, function, compilation, program))
+                                || (node is InvocationExpressionSyntax { TargetName: "clip" } discarding && discarding.ArgumentExpressions.All(IsUnsigned))
                                 ? compilers.Remove(SystemValueCompiler.Fxc)
                                 : compilers;
+
+                            // FXC は、符号なしの値の clip を取り除く。
+                            bool IsUnsigned(ExpressionSyntax argument)
+                                => (binder ??= compilation.GetExpressionTypeBinder(program)).GetEvaluatorFor(argument).Evaluate(argument) is { } type
+                                   && compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) && shape.BaseName is "uint" or "bool";
 
                             ReportHlsl(reports, program, entry, stage, node, PathCondition(function, callSites, compilation, program, paths), feature, rejecting);
                         }
@@ -125,6 +131,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
                             unused ??= new HlslUnusedValue(constants, program);
 
                             return MayBeRemoved(used, body, constants)
+                                || (kind == Feature.Discard && used is InvocationExpressionSyntax clip && clip.ArgumentExpressions.All(a => IsNonNegative(a, constants)))
                                 || (kind is Feature.Derivative or Feature.ImplicitLod
                                     && used is InvocationExpressionSyntax call
                                     && !HasStatus(call)
@@ -143,6 +150,11 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             context.ReportDiagnostic(diagnostic);
         }
     }
+
+    /// <summary>コンパイル時に、すべての成分が 0 以上に決まる値か。</summary>
+    private static bool IsNonNegative(ExpressionSyntax value, HlslConstantEvaluator constants)
+        => constants.Evaluate(value) is { Value: >= 0 }
+           || (value is InvocationExpressionSyntax { TargetName: { } name } vector && name.StartsWith("float", StringComparison.Ordinal) && vector.ArgumentExpressions.All(a => IsNonNegative(a, constants)));
 
     /// <summary>エントリポイントから関数に到達する構成。特定できない場合はどの構成でも到達するものとする。</summary>
     private static SymbolCondition PathCondition(

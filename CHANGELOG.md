@@ -65,6 +65,12 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0394: シェーダーモデル 6.10 以降での、ノードシェーダーとノードの入出力の型の使用も報告する (DXC)
 - HL0379: ライブラリの `export` の関数で受け渡す、ノードの入出力の型も報告する。HL0358: 関数に付けた `static` と `export` の組も報告する (DXC)
 - CF0406: 構造体で定義した演算子の仮引数の型に、右辺の値を変換できない式も報告する (DXC)
+- HL0409: `switch`・`break`・`continue` の誤り。重複する `case`、定数でない `case` の値、ループなどの外の `break`・`continue`、
+  FXC での `break` の付け忘れと `switch` の中の `continue`、DXC での変数の初期化を飛び越す `case` を報告する ([HL0409](docs/rules/HL0409.md))
+- HL0410: 変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前 (`color * Brightness`、`Settings._Tint` など。[HL0410](docs/rules/HL0410.md))
+- HL0381: 片方だけがリソースの条件演算子も報告する
+- HL0384: インターフェイスのメソッドの、実装の不足 (FXC) と戻り値の型の不一致も報告する
+- HL0367・HL0382・HL0401: FXC が受け付けない構造体の要素、`asuint` などを使用した配列の大きさ、定数バッファの変数を対象にした `InterlockedAdd` も報告する
 - HL0408: 列挙子に指定した整数の定数でない値と、違う列挙型の `case`、`enum class` の値の添字などの、列挙型の誤った使用 (DXC。[HL0408](docs/rules/HL0408.md))
 - HL0407: 1 つのエントリポイントでの、同じ `RWStructuredBuffer` への `IncrementCounter` と `DecrementCounter` の両方の使用 ([HL0407](docs/rules/HL0407.md))
 - HL0406: `RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS` を指定していない `RayQuery` での `RAY_FLAG_FORCE_OMM_2_STATE` の使用と、`Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0406](docs/rules/HL0406.md))
@@ -203,6 +209,9 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- HL0356: 値が必ず 0 以上になる `clip` を、ピクセルシェーダー以外で報告しないようにした
+- HL0382: リテラルを渡した `asuint` を使用した配列の大きさを、DXC で報告しないようにした
+- HLSL: 成分の数が違う 2 つの値の条件演算子を、少ない方の成分の数の型として扱うようにした
 - SG0347: インターフェイスの既定の実装と、仮引数の `in`・`out` か型が異なる同じ名前のメソッドに、`override` を求めないようにした (slangc は別のメソッドとして扱う)
 - CF0510: `uint` の変数に入れた負の値を大きな正の値として扱い、実行されない `if` の中の添字を報告しないようにした (FXC)
 - HL0385: 1 回も繰り返さないループの、負の回数の `[unroll]` を DXC で報告しないようにした

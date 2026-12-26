@@ -149,6 +149,19 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                     CheckConversion(TypeOf(function.ReturnType), value, isCast: false);
                     break;
 
+                // リソースと数値から 1 つを選ぶ ?: は、値の型に関係なく誤りになる。
+                case ConditionalExpressionSyntax conditional when !compilation.IsSlang && TypeOf(conditional.WhenTrue) is { } chosen && TypeOf(conditional.WhenFalse) is { } other:
+                    if (chosen.Kind == Kind.Object && other.Kind == Kind.Numeric)
+                    {
+                        Report(conditional.WhenTrue, chosen, other, HlslCompilerSet.Both);
+                    }
+                    else if (chosen.Kind == Kind.Numeric && other.Kind == Kind.Object)
+                    {
+                        Report(conditional.WhenFalse, other, chosen, HlslCompilerSet.Both);
+                    }
+
+                    break;
+
                 case CastExpressionSyntax cast when cast.Type.ArrayRanks.IsDefaultOrEmpty:
                     CheckConversion(TypeOf(cast.Type), cast.Operand, isCast: true);
                     break;
@@ -455,6 +468,9 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
                 case BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.CommaToken } comma:
                     return TypeOf(comma.Right);
+
+                case ConditionalExpressionSyntax conditional when !compilation.IsSlang && TypeOf(conditional.WhenTrue) is { Kind: Kind.Object } chosen:
+                    return TypeOf(conditional.WhenFalse) == chosen ? chosen : null;
 
                 case LiteralExpressionSyntax literal when literal.DescendantTokens().All(t => t.Kind == ShaderSyntaxKind.StringLiteralToken):
                     return new ValueType(Kind.String, "string");

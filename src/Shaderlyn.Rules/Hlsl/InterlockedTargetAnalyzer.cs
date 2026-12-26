@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>InterlockedAdd</c> などの対象にできない変数と、複数の成分を持つ型付きのバッファ・テクスチャの成分を報告する (HL0401)。</summary>
+/// <summary><c>InterlockedAdd</c> などの対象にできない変数 (FXC では定数バッファの変数を含む) と、複数の成分を持つ型付きのバッファ・テクスチャの成分を報告する (HL0401)。</summary>
 /// <remarks>
 /// 規則は、DXC 1.10 と FXC 10.1 の結果に基づく。どちらも、エントリポイントから到達する関数の、実行される可能性がある場所でだけ誤りにする。
 /// 対象の型の誤りは HL0361 が報告する。
@@ -65,9 +65,16 @@ internal sealed class InterlockedTargetAnalyzer : HlslNodeAnalyzer
                     continue;
 
                 case IdentifierExpressionSyntax identifier:
-                    return scope.Binder.ResolveName(identifier).Candidates is { IsDefaultOrEmpty: false } candidates && candidates.All(c => IsPrivate(c.Declarator, isElement, scope))
-                        ? ($"{name} の対象に、変数 '{identifier.Name}' は使用できません。groupshared の変数か、RWStructuredBuffer・RWTexture2D などの要素を使用してください", HlslCompilerSet.Both)
-                        : null;
+                    if (scope.Binder.ResolveName(identifier).Candidates is not { IsDefaultOrEmpty: false } candidates)
+                    {
+                        return null;
+                    }
+
+                    // DXC では、定数バッファの変数への書き込みとして HL0365 が報告する。
+                    HlslCompilerSet rejecting = candidates.All(c => IsPrivate(c.Declarator, isElement, scope)) ? HlslCompilerSet.Both
+                        : candidates.All(c => IsConstant(c.Declarator, scope)) ? HlslCompilerSet.Fxc
+                        : HlslCompilerSet.None;
+                    return ($"{name} の対象に、変数 '{identifier.Name}' は使用できません。groupshared の変数か、RWStructuredBuffer・RWTexture2D などの要素を使用してください", rejecting);
 
                 default:
                     return null;
@@ -100,6 +107,12 @@ internal sealed class InterlockedTargetAnalyzer : HlslNodeAnalyzer
                 && (declaration.HasModifier("static") || declaration.Ancestors().OfType<FunctionDeclarationSyntax>().Any()),
             _ => false,
         };
+
+    /// <summary>定数バッファの変数か。</summary>
+    private static bool IsConstant(Core.Syntax.SyntaxNode declarator, Scope scope)
+        => declarator is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration }
+           && IsPlain(declaration.Type, isElement: true, scope) && !declaration.HasModifier("groupshared") && !declaration.HasModifier("static")
+           && !declaration.Ancestors().Any(a => a is FunctionDeclarationSyntax or StructDeclarationSyntax);
 
     private static bool IsPlain(TypeSyntax type, bool isElement, Scope scope) => scope.IsNumeric(type.Name) || (!isElement && scope.Binder.IsStructType(type.Name));
 }

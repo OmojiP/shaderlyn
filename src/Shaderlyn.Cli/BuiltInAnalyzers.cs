@@ -94,6 +94,8 @@ public static class BuiltInAnalyzers
         new RestrictedTypePlacementAnalyzer(),
         new TypeUseAnalyzer(),
         new EnumUseAnalyzer(),
+        new SwitchStatementAnalyzer(),
+        new NameUseAnalyzer(),
         new NodeRecordConversionAnalyzer(),
         new StructOperatorAnalyzer(),
 

@@ -148,6 +148,8 @@ public sealed class ExpressionTypeEvaluator
         MemberAccessExpressionSyntax member => EvaluateSwizzle(member),
         ElementAccessExpressionSyntax element => EvaluateElementAccess(element),
         BinaryExpressionSyntax binary => EvaluateBinary(binary),
+        // HLSL は、成分の数が違う 2 つの値を、少ない方に揃える。
+        ConditionalExpressionSyntax conditional when TypeSystem is HlslTypeSystem => CombineOperands(Evaluate(conditional.WhenTrue), Evaluate(conditional.WhenFalse)),
         ConditionalExpressionSyntax conditional => Combine(conditional.WhenTrue, conditional.WhenFalse),
 
         // 代入の値は、代入した後の代入先である。a = b = 0 の b = 0 は b の型になる。

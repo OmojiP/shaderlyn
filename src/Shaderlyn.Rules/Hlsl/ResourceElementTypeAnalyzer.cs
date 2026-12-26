@@ -180,8 +180,33 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         }
 
         return binder.IsStructType(element) && !binder.IsTemplateStruct(element)
-            ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", HlslCompilerSet.Dxc)
+            ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", FitsInFourValues(compilation, binder, element) ? HlslCompilerSet.Dxc : HlslCompilerSet.Both)
             : null;
+    }
+
+    /// <summary>構造体のフィールドが、同じ型の 4 つ以下の値か。FXC は、この構造体を要素として受け付ける。特定できない場合も受け付けるものとする。</summary>
+    private static bool FitsInFourValues(ShaderCompilation compilation, ExpressionTypeBinder binder, string element)
+    {
+        if (binder.Program.Structs.Where(s => s.Name == element).ToArray() is not [{ BaseType: null } structure])
+        {
+            return true;
+        }
+
+        int count = 0;
+        HashSet<string> names = new(StringComparer.Ordinal);
+
+        foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
+        {
+            if (!compilation.TypeSystem.TryDescribeNumeric(field.Type.Name, out ShaderNumericShape shape) || field.Variables.Any(v => v.IsArray))
+            {
+                return true;
+            }
+
+            names.Add(shape.BaseName);
+            count += shape.Rows * shape.Columns * field.Variables.Count() * (Is64Bit(shape.BaseName) ? 2 : 1);
+        }
+
+        return count <= 4 && names.Count <= 1;
     }
 
     /// <summary><c>ConstantBuffer</c> と <c>TextureBuffer</c> の要素が構造体でない場合、その内容を返す。</summary>
