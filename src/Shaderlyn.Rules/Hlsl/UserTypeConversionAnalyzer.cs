@@ -105,6 +105,11 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
                     CheckConversion(context, binder, returned, value, reported);
                     break;
 
+                // Slang で候補をすべて特定できるメソッド (this. を省いた呼び出しと、型の名前を通した呼び出しを含む)。
+                case InvocationExpressionSyntax known when binder.TypeSystem is SlangTypeSystem && HlslMemberCall.Find(compilation, program, known) is not null:
+                    CheckMemberCall(known);
+                    break;
+
                 case InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } invocation:
                     CheckArguments(context, compilation, binder, invocation, name, reported);
                     break;

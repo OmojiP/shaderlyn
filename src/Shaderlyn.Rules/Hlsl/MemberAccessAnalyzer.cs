@@ -520,7 +520,10 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
 
         string? error = shape.Kind == ShaderNumericKind.Matrix
             ? DescribeMatrixSwizzleError(access.Name, shape)
-            : DescribeSwizzleError(access.Name, shape.Columns, types.ComponentNameSets);
+            : DescribeSwizzleError(types is SlangTypeSystem && access.Name.All(c => "xyzwrgba".Contains(c, StringComparison.Ordinal))
+                // slangc は、位置と色の名前を混ぜたスウィズルも受け付ける。
+                ? string.Concat(access.Name.Select(c => c switch { 'r' => 'x', 'g' => 'y', 'b' => 'z', 'a' => 'w', _ => c }))
+                : access.Name, shape.Columns, types.ComponentNameSets);
 
         if (error is not { } reason || access.GetLocation() is not { } location)
         {

@@ -19,6 +19,7 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
     private readonly bool _all;
     private readonly FrozenSet<string> _names;
     private readonly FrozenSet<string>? _mentioned;
+    private FrozenSet<string> _extensionMethods = FrozenSet<string>.Empty;
 
     private SlangOpenTypes(bool all, IEnumerable<string> names, HashSet<string>? mentioned)
     {
@@ -50,6 +51,10 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
         return declaration.Tokens.Where(t => !bodies.Contains(t));
     }
 
+    /// <summary>構造体のメンバーに追加していない <c>extension</c> の関数の名前か。</summary>
+    /// <remarks>拡張する構造体に追加した関数は、通常のメソッドとして検査できる。</remarks>
+    public bool MayAddMethod(string name) => _extensionMethods.Contains(name);
+
     private static SlangOpenTypes Collect(ShaderCompilation compilation)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
@@ -57,6 +62,7 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
         List<StructDeclarationSyntax> structs = [];
         HashSet<string> extended = new(StringComparer.Ordinal);
         HashSet<string> mentioned = new(StringComparer.Ordinal);
+        HashSet<string> extensionMethods = new(StringComparer.Ordinal);
         HashSet<string> conformed = new(StringComparer.Ordinal);
 
         foreach (AnalyzedProgram program in compilation.Programs.Concat(compilation.SymbolVariants))
@@ -79,6 +85,9 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
                 switch (node)
                 {
                     case IncompleteDeclarationSyntax { Tokens: [{ Text: "extension" or "__extension" }, ..] } extension:
+                        HashSet<ShaderSyntaxToken> merged = [.. extension.BodyMembers.OfType<FunctionDeclarationSyntax>().Where(f => f.Parent is StructDeclarationSyntax).SelectMany(f => f.DescendantTokens())];
+                        extensionMethods.UnionWith(OutsideFunctionBodies(extension).Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken && !merged.Contains(t)).Select(t => t.Text));
+
                         if (ExtendedType(extension) is { } target)
                         {
                             extended.Add(target);
@@ -134,7 +143,7 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
             mentioned.UnionWith(type.DescendantTokens().Select(t => t.Text));
         }
 
-        return new SlangOpenTypes(all, names, conformed.Count > 0 ? null : mentioned);
+        return new SlangOpenTypes(all, names, conformed.Count > 0 ? null : mentioned) { _extensionMethods = extensionMethods.ToFrozenSet(StringComparer.Ordinal) };
     }
 
     /// <summary><c>extension</c> の対象の型の名前。ジェネリックの仮引数なら <see langword="null"/> (どの型でもありうる)。</summary>

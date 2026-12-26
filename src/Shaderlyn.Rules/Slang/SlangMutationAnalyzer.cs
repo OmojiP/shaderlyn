@@ -186,6 +186,9 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
                     when binder.GetEvaluatorFor(method).Evaluate(method.Target) is { } owner
                          && HlslMethodSignatures.Types.TryGetValue(owner, out var methods) && methods.TryGetValue(method.Name, out MethodOverload[]? overloads)
                     => Written(call, [.. overloads.Select(o => o.Parameters.Select(p => p.Usage).ToArray())], $"'{method.Name}' の out の実引数に渡せません"),
+                InvocationExpressionSyntax call when HlslMemberCall.Find(compilation, program, call) is { Declarations: var methods, Name: var called }
+                    => call.ArgumentExpressions.Where((_, i) => methods.All(m => m.ParameterList.ElementAtOrDefault(i) is { } p && CallCompatibility.IsWriteback(p)))
+                        .Select(a => (a.FirstToken!, a, $"'{called}' の out / inout の実引数に渡せません")),
                 InvocationExpressionSyntax { TargetName: { } name } call
                     when writes.TryGetValue((name, call.ArgumentExpressions.Count()), out bool[]? flags)
                     => call.ArgumentExpressions.Select((argument, i) => (argument, i)).Where(a => flags[a.i]).Select(a => (a.argument.FirstToken!, a.argument, $"'{name}' の out / inout の実引数に渡せません")),
@@ -194,7 +197,7 @@ internal sealed class SlangMutationAnalyzer : SemanticRuleAnalyzer
 
             foreach ((ShaderSyntaxToken at, ExpressionSyntax target, string how) in targets)
             {
-                if (at is not null && SlangWriteTarget.Describe(binder, target) is { } reason && compilation.IsReportable(at) && at.GetLocation() is { } written)
+                if (at is not null && (node is AssignmentExpressionSyntax { Left: LiteralExpressionSyntax } ? "リテラルである" : SlangWriteTarget.Describe(binder, target)) is { } reason && compilation.IsReportable(at) && at.GetLocation() is { } written)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.NotWritable, written, $"{reason}ため、{how}。"));
                     continue;

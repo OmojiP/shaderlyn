@@ -805,7 +805,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         }
 
         // Slang の extension (extension Test { … }・extension<T> T) は、型のメソッドの多重定義を足しうる。
-        if (compilation.IsSlang && MayBeExtended(binder.Program.Tree.PreprocessResult.Tokens, receiver))
+        if (compilation.IsSlang && MayBeExtended(binder.Program.Tree.PreprocessResult.Tokens, receiver) && HlslMemberCall.Find(compilation, binder.Program, invocation) is null)
         {
             return;
         }
@@ -813,7 +813,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         ReportArity(context, invocation, $"{receiver}.{access.Name}", [.. overloads], actual, SymbolCondition.Always, reported);
     }
 
-    /// <summary>HLSL のメソッドと名前空間の関数の呼び出しで、実引数の数と型を検査する。</summary>
+    /// <summary>HLSL と Slang のメソッドと名前空間の関数の呼び出しで、実引数の数と型を検査する。</summary>
     private static void AnalyzeMemberCall(
         SyntaxTreeAnalysisContext context,
         ShaderCompilation compilation,
@@ -858,7 +858,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         Mismatch problem = found.Mismatch;
 
-        if (problem.Kind == MismatchKind.NotAssignable && !IsRejectedByDxc(compilation, binder.Program, argument))
+        if (problem.Kind == MismatchKind.NotAssignable && !compilation.IsSlang && !IsRejectedByDxc(compilation, binder.Program, argument))
         {
             HlslCompilerSet compilers = HlslCompilerSets.Of(binder.Program.Tree.Hlsl());
 

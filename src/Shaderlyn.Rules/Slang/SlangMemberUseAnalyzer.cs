@@ -82,6 +82,16 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                             $"型の名前 {target.Name} からは、static でないフィールド '{access.NameToken.Text}' を使用できません。値 (変数) から使用してください。");
                         break;
 
+                    // Color.Get() (Get が static でないメソッド)
+                    case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target, DotToken.Kind: ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken } access }
+                        when structs.TryGetValue(target.Name, out StructDeclarationSyntax? structure) && structure is not null
+                             && !extended.Contains(target.Name)
+                             && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && Members(structure).Methods.Contains(access.NameToken.Text):
+                        Report(SlangRuleDescriptors.NonStaticMemberFromStatic, access.NameToken,
+                            $"型の名前 {target.Name} からは、static でないメソッド '{access.NameToken.Text}' を呼び出せません。値 (変数) から呼び出してください。");
+                        break;
+
                     // Mode.Bad (Mode は列挙型)
                     case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target, DotToken.Kind: ShaderSyntaxKind.DotToken } access
                         when binder.TryGetEnum(target.Name, out EnumInfo? enumeration)
@@ -110,24 +120,13 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                     case ElementAccessExpressionSyntax element when element.Target is IdentifierExpressionSyntax indexed
                                                                     && binder.ResolveName(indexed).Candidates is [var candidate]
                                                                     && !(candidate.Type.IsArray && IsUnusedInitializer(root, element)):
-                        CheckIndex(element, indexed, candidate, binder, constants, Report, (location, name, length, index) =>
+                        CheckIndex(element, indexed, candidate, constants, (location, name, length, index) =>
                         {
                             if (compilation.IsReportable(element.OpenBracket))
                             {
                                 context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArrayIndexOutOfBounds, location, name, length, index, string.Empty));
                             }
                         });
-                        break;
-
-                    // メソッドの中で、this. を省いて参照したスカラーのフィールドの添字
-                    case ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax fieldName } element
-                        when binder.ResolveName(fieldName).Kind == DeclaredNameKind.NotFound
-                             && !compilation.UnanalyzedIdentifiers.Contains(fieldName.Name)
-                             && element.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault()?.Fields.Where(f => f.Variables.Any(v => v.Name == fieldName.Name)).ToArray() is [{ Type: { ArrayRanks.IsDefaultOrEmpty: true, IsPointer: false, TemplateArguments.IsDefaultOrEmpty: true } fieldType } field]
-                             && field.Variables.All(v => !v.IsArray)
-                             && binder.TypeSystem.TryDescribeNumeric(fieldType.Name, out ShaderNumericShape fieldShape)
-                             && fieldShape.Kind == ShaderNumericKind.Scalar:
-                        Report(SlangRuleDescriptors.WrongOperandTypes, element.OpenBracket, $"スカラーの値 '{fieldName.Name}' ({fieldType.Name}) に添字は使用できません。");
                         break;
 
                     // sizeof(func) (関数の名前)
@@ -152,9 +151,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
         ElementAccessExpressionSyntax element,
         IdentifierExpressionSyntax indexed,
         DeclaredName candidate,
-        ExpressionTypeBinder binder,
         SlangConstants constants,
-        Action<DiagnosticDescriptor, ShaderSyntaxToken, string> report,
         Action<Location, string, int, long> outOfBounds)
     {
         if (candidate.Type.IsArray)
@@ -170,27 +167,6 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                 // 数のリテラルの添字が長さを超えるものは、C 系の共通の CF0510 の本体が報告する。負の数と定数の式の添字を足す。
                 outOfBounds(element.OpenBracket.GetLocation(), indexed.Name, length, index);
             }
-
-            return;
-        }
-
-        // typedef の別名 (typedef int[3] Arr3;) は、配列でありうるので見ない。
-        TypeSyntax? declared = candidate.Declarator switch
-        {
-            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } => declaration.Type,
-            ParameterSyntax parameter => parameter.Type,
-            _ => null,
-        };
-
-        if (declared is not null
-            && declared.NameToken.Text == candidate.Type.TypeName
-            && declared.ArrayRanks.IsDefaultOrEmpty
-            && candidate.Type.TemplateArgument is null
-            && binder.TypeSystem.TryDescribeNumeric(candidate.Type.TypeName, out ShaderNumericShape shape)
-            && shape.Kind == ShaderNumericKind.Scalar
-            && !candidate.Type.TypeName.Contains('*', StringComparison.Ordinal))
-        {
-            report(SlangRuleDescriptors.WrongOperandTypes, element.OpenBracket, $"スカラーの値 '{indexed.Name}' ({candidate.Type.TypeName}) に添字は使用できません。");
         }
     }
 
