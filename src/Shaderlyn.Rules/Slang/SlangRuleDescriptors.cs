@@ -40,7 +40,7 @@ internal static class SlangRuleDescriptors
         description: "型を書く位置 (仮引数・戻り値・型引数・typealias・as / is など) に構造体を定義しているか、"
             + "その入れ物の中に書けない宣言 (構造体の中の namespace・extension・interface、インターフェイスの中の enum・struct、"
             + "ファイルの直下の __init・associatedtype、関数の中の関数の定義、extension とインターフェイスの中の static でないフィールドなど) を書いているか、"
-            + "extension のジェネリックの仮引数に既定値を書いているか、名前が存在しない enum class か、型と extension の中の演算子 (operator() を除く) か、インターフェイスの __init と property の要件の本体か、[COM] のインターフェイスの associatedtype を書いています。slangc はコンパイルの誤りにします。",
+            + "extension のジェネリックの仮引数に既定値を書いているか、名前が存在しない enum class か、型と extension の中の演算子 (operator() を除く) か、インターフェイスの __init と property の要件の本体か、浮動小数点数の static const の要件か、[COM] のインターフェイスの associatedtype を書いています。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0101"));
 
     /// <summary>修飾子をその宣言に書けない。</summary>
@@ -322,8 +322,8 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "構造体が 2 つ以上の構造体を継承しているか、基底の構造体を継承の並びの最初に書いていないか、"
             + "インターフェイスの既定の実装を置き換えるメソッドに override を書いていないか、基底に当たるメソッドが存在しないメソッドに override を書いているか、構造体が class を、class が構造体を、#lang 2026 の構造体が構造体を継承しているか、"
-            + "インターフェイスの要件に override を書いているか、[COM] のインターフェイスを構造体や [COM] でないインターフェイスが継承しています。"
-            + "slangc はコンパイルの誤り (E30820・E30853・E30854・E30811・E30814・E30312・E31124・E31126) にします。",
+            + "インターフェイスの要件に override を書いているか、継承の並びに組み込みの型か列挙型を書いているか、継承が自分自身に戻っているか、[COM] のインターフェイスを構造体や [COM] でないインターフェイスが継承しています。"
+            + "slangc はコンパイルの誤り (E30820・E30853・E30854・E30810〜E30814・E30831・E30312・E31124・E31126 など) にします。",
         helpLinkUri: DocumentationLinks.For("SG0347"));
 
     /// <summary>property と __subscript の書き方の誤り。</summary>
@@ -463,9 +463,9 @@ internal static class SlangRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "インターフェイスに適合する型に、インターフェイスの要件 (本体が存在しないメソッド) が存在しないか、要件と [mutating]・static・throws・nonempty の制約・仮引数の in と out が合わないか要件より強い制約のメソッドで満たしているか、"
+        description: "インターフェイスに適合する型に、インターフェイスの要件 (メソッド・property・__subscript・static const・__init・associatedtype) が存在しないか、要件と型か仮引数の数が合わないメンバーで満たしているか、要件と [mutating]・static・throws・nonempty の制約・仮引数の in と out が合わないか要件より強い制約のメソッドで満たしているか、"
             + "[anyValueSize(N)] を超える大きさの型か、[require(…)] で許されない機能を使用するメソッドで適合しています。"
-            + "slangc はコンパイルの誤り (E38100・E38105・E38108・E41019・E36110) にします。",
+            + "slangc はコンパイルの誤り (E38100・E38105・E38106・E38029・E38108・E41019・E36110) にします。",
         helpLinkUri: DocumentationLinks.For("SG0359"));
 
     /// <summary>自分で書いた微分の関数と no_diff の書き方の誤り。</summary>

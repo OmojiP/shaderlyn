@@ -32,6 +32,9 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         public ImmutableArray<(int Index, string Member, string Kind, string Target)> Associated { get; init; } = [];
     }
 
+    private static readonly string[] Integers =
+        ["int", "uint", "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t", "intptr_t", "uintptr_t"];
+
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
 
@@ -105,6 +108,10 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 return model.Conforms(type, requirement) == false;
             }
 
+            // 実引数から決めたスカラーの型は、制約に適合する型に広がる (bool は整数、整数は別の整数と浮動小数点数)。
+            string[] Promotions(string type)
+                => type == "bool" ? Integers : Integers.Contains(type) ? [.. Integers, "half", "float", "double"] : [];
+
             void Report(ShaderSyntaxToken at, string type, string requirement, string parameter, string generic)
             {
                 if (!at.IsMissing && compilation.IsReportable(at) && at.GetLocation() is { } location)
@@ -115,7 +122,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
-            void CheckArguments(Generic generic, IReadOnlyList<string?> arguments, ShaderSyntaxToken at, ShaderSyntaxNode site)
+            void CheckArguments(Generic generic, IReadOnlyList<string?> arguments, ShaderSyntaxToken at, ShaderSyntaxNode site, bool inferred = false)
             {
                 // 呼び出しを書いた関数の、型の仮引数と制約 (where optional は数えない)。
                 Generic? enclosing = site.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } outer
@@ -163,7 +170,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
                     foreach (string requirement in generic.Constraints[i])
                     {
-                        if (Violates(argument, requirement))
+                        if (Violates(argument, requirement) && !(inferred && Promotions(argument).Any(p => !Violates(p, requirement))))
                         {
                             Report(at, argument, requirement, generic.Parameters[i], generic.Name);
                             return;
@@ -1166,7 +1173,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                         }
                         else if (Inferred(compilation, program, binder, call, generic, literals: !types.Keys.Any(t => binder.TypeSystem.TryDescribeNumeric(t, out _))) is { } inferred)
                         {
-                            CheckArguments(generic, WithDefaults(generic, inferred), call.Target.FirstToken ?? call.OpenParen, call);
+                            CheckArguments(generic, WithDefaults(generic, inferred), call.Target.FirstToken ?? call.OpenParen, call, inferred: true);
                         }
 
                         // リテラルは制約に合わせて型が変わりうるので、リテラルでない実引数から決めた型だけを見る。

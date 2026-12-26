@@ -1109,30 +1109,9 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
             // 継承の並びのどこかで本体を書いた (既定の実装のある) 要件は、満たしている。
             HashSet<string> implemented = [.. required.Where(r => r.Body is not null).Select(r => r.Name)];
             required = [.. required.Where(r => r.Body is not null || !implemented.Contains(r.Name))];
-            List<StructDeclarationSyntax> direct = bases;
             bases = all;
 
-            // 継承したインターフェイスの要件が無いときは、slangc と同じく、そのインターフェイスを継承の並びに書いた位置で伝える。
-            ShaderSyntaxToken MissingAt(FunctionDeclarationSyntax requirement)
-            {
-                if (requirement.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault() is not { NameToken: { } ownerName } owner || direct.Contains(owner))
-                {
-                    return type.NameToken!;
-                }
-
-                foreach (StructDeclarationSyntax inheritor in all)
-                {
-                    if (inheritor.DescendantTokens().TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken).SkipWhile(t => t.Kind != ShaderSyntaxKind.ColonToken)
-                        .FirstOrDefault(t => t.Text == ownerName.Text) is { } written)
-                    {
-                        return written;
-                    }
-                }
-
-                return type.NameToken!;
-            }
-
-            // インターフェイスの要件 (本体の無いメソッド) を、型が持っているか (E38100)。持っていれば、[mutating] と static が合うか (E38105)。
+            // インターフェイスの要件 (本体の無いメソッド) と、[mutating] と static が合うか (E38105)。要件の有無と型は SlangRequirementAnalyzer が検査する。
             // extension で足されうる型とインターフェイス、ジェネリックのインターフェイスは見ない。
             // どの型にも当たる extension (extension<T : IBar> T { … }) は、その制約に適合しうる型にだけ足しうる。
             if (!(extended.Contains("*") && model.MethodExtensionsMayApply(type.NameToken!.Text)) && !extended.Contains(type.NameToken!.Text) && type.Keyword.Text is "struct" or "class"
@@ -1143,12 +1122,6 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                 foreach (FunctionDeclarationSyntax requirement in required.Where(r => r.Body is null && r.Name != "__init"))
                 {
                     FunctionDeclarationSyntax[] candidates = [.. own.Where(m => m.Name == requirement.Name)];
-
-                    if (candidates.Length == 0)
-                    {
-                        report(SlangRuleDescriptors.InterfaceRequirement, MissingAt(requirement), $"{type.Name} に、インターフェイスの要件 '{requirement.Name}' がありません。");
-                        continue;
-                    }
 
                     if (candidates.FirstOrDefault(c => c.ParameterList.Count() == requirement.ParameterList.Count()) is not { } implementation || candidates.Length > 1)
                     {
@@ -1162,10 +1135,9 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                     {
                         report(SlangRuleDescriptors.InterfaceRequirement, implementation.NameToken, $"インターフェイスの要件 '{requirement.Name}' は [mutating] でないので、[mutating] のメソッドで満たせません。");
                     }
-                    else if (Static(implementation) != Static(requirement))
+                    else if (Static(requirement) && !Static(implementation))
                     {
-                        report(SlangRuleDescriptors.InterfaceRequirement, implementation.NameToken,
-                            Static(requirement) ? $"インターフェイスの要件 '{requirement.Name}' は static なので、static でないメソッドで満たせません。" : $"インターフェイスの要件 '{requirement.Name}' は static でないので、static のメソッドで満たせません。");
+                        report(SlangRuleDescriptors.InterfaceRequirement, implementation.NameToken, $"インターフェイスの要件 '{requirement.Name}' は static なので、static でないメソッドで満たせません。");
                     }
                     else if (MismatchedDirection(requirement, implementation) is { } mismatched)
                     {
