@@ -134,8 +134,8 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | GLSL | glslang 16.6.0 | opengl-es-sdk-for-android・LearnOpenGL | 393 | 0 | 0 | 0 | — |
 | WGSL | naga 30.0.1 | 誤りの試験・naga・wgpu・webgpu-samples・Bevy | 565 | 248 | 0 | 0 | 14 |
 | Godot | Godot 4.7.2 | 誤りの例・godot-demo-projects・godot-shaders | 618 | 414 | 0 | 0 | 0 |
-| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 266 | 14 |
-| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 101 | 4 |
+| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 254 | 14 |
+| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 97 | 4 |
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 650 | 0 |
@@ -154,7 +154,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   Falcor のアプリケーションが定義するマクロは渡していないので、slangc もそれによる誤りを報告します。Shaderlyn も同じ条件で比較します
 - Slang の Falcor の見落としは、ほとんどが、アプリケーションが渡すマクロ (`SCENE_GEOMETRY_TYPES`・`SAMPLE_GENERATOR_TYPE`・`GROUP_SIZE` など) と、実行時に作成するモジュールが存在しないことによるものです。
   Shaderlyn は、定義されていないマクロの `#if` を両方の場合で解析するため、マクロの定義を必要とするファイルを誤りにしません
-- Slang の tests の見落とし 266 件の内訳は、次のとおりです (tests/diagnostics の 101 件を含みます)
+- Slang の tests の見落とし 254 件の内訳は、次のとおりです (tests/diagnostics の 97 件を含みます)
   - コマンドラインの指定によるもの (55 件): `-trace-coverage` や `-profile` など、設定ファイルに対応する項目がない引数の試験です
   - 存在しないモジュールとマクロ (25 件): neural の試験が、試験の実行環境で定義するマクロとモジュールを必要とします
   - 言語サーバーの試験 (21 件): 書きかけのコードです。slangc は後ろの行にも誤りを出します
@@ -163,7 +163,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   - 取り込んだモジュールの中の誤り (8 件): `import` した側の行にも誤りが出ます
   - ジェネリック・多重定義・型引数の並びの検査 (31 件): 型引数の推論、制約を満たすかの判定、同じ順位の候補の曖昧さなど、一部の形をまだ検査していません
   - コンパイル先と能力による誤り (24 件): CUDA・OptiX・Metal・WGSL・LLVM などのコード生成の制限と、組み込み関数が必要とする能力の比較です
-  - 自動微分 (19 件): ジェネリックな関数やメソッドの微分、型を特定できない値の微分などです。呼び出しでない `__apply(f)` の 1 件は、`-experimental-feature` を指定した場合だけ誤りになるため報告しません
+  - 自動微分 (7 件): ジェネリックな関数の `CoopVec` の微分、取り込んだモジュールの微分の関数の公開範囲、CUDA・Torch 向けの宣言の誤りなどです。呼び出しでない `__apply(f)` の 1 件は、`-experimental-feature` を指定した場合だけ誤りになるため報告しません
   - `static_assert` の失敗 (6 件): 標準ライブラリの中の検査と、特殊化した後の値が必要なものです
   - リンク時に解決する宣言 (3 件): 値のない `extern static const` (E45001) は、別のモジュールとリンクして値を決めるための書き方です。1 つのファイルの解析では誤りと判断できないため、検査しません
   - そのほか (37 件): 多重定義と型変換の一部、GLSL の書き方の修飾子、ポインターのアドレス空間の違いなどです
