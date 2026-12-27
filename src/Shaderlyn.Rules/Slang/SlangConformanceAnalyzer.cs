@@ -1245,7 +1245,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                         break;
 
                     case InvocationExpressionSyntax { TargetName: { } name } call
-                        when functions.TryGetValue(name, out Generic? generic) && generic is not null:
+                        when functions.TryGetValue(name, out Generic? generic) && generic is not null && !binder.CallsNonGlobalFunction(call, name):
                         if (call.HasTypeArguments)
                         {
                             CheckArguments(generic, SimpleArguments(call.TypeArgumentTokens), call.Target.FirstToken ?? call.OpenParen, call);

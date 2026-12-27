@@ -143,6 +143,112 @@ internal sealed partial class SlangConversionAnalyzer
             }
         }
 
+        /// <summary>関数の型 (<c>functype(int) -&gt; float</c> と <c>IFunc&lt;float, int&gt;</c>) の仮引数に渡したラムダ式の、仮引数の数と型。</summary>
+        /// <remarks>ラムダ式の仮引数の型は、数値でも暗黙に変換されない。構文木に型の中身が残らないため、トークンの並びから取得する。</remarks>
+        private void CheckLambdaArguments(InvocationExpressionSyntax call, FunctionDeclarationSyntax function)
+        {
+            ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
+
+            if (!function.ParameterList.Any(p => p.DescendantTokens().Any(t => t.Text is "functype" or "IFunc"))
+                || SplitAt(function.OpenParen) is not { } parameters || SplitAt(call.OpenParen) is not { } arguments || parameters.Length != arguments.Length)
+            {
+                return;
+            }
+
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (FunctionTypeOf(parameters[i]) is not { } expected || LambdaOf(arguments[i]) is not { } actual)
+                {
+                    continue;
+                }
+
+                bool isMismatch = expected.Length != actual.Length
+                    || expected.Zip(actual).Any(p => p is ({ } to, { } from) && to != from && IsNumeric(to) && IsNumeric(from) && Canonical(to) != Canonical(from));
+
+                if (isMismatch && compilation.IsReportable(arguments[i][0]) && arguments[i][0].GetLocation() is { } location)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.ValueNotConvertible, location,
+                        $"ラムダ式の仮引数の型は、関数の型の仮引数 ({string.Join(", ", expected.Select(e => e ?? "?"))}) と一致させてください。"));
+                }
+            }
+
+            string Canonical(string name) => program.Tree.Root.TypeAliases.GetValueOrDefault(name, name) is var type && ShapeOf(type) is { } shape ? compilation.TypeSystem.Compose(shape with { BaseName = SlangConformanceModel.Canonical(shape.BaseName) }) ?? type : type;
+
+            ShaderSyntaxToken[][]? SplitAt(ShaderSyntaxToken open)
+            {
+                int start = tokens.IndexOf(open);
+                int depth = 0;
+
+                for (int i = start; i >= 0 && i < tokens.Length; i++)
+                {
+                    depth += tokens[i].Kind switch { ShaderSyntaxKind.OpenParenToken => 1, ShaderSyntaxKind.CloseParenToken => -1, _ => 0 };
+
+                    if (depth == 0)
+                    {
+                        return i == start + 1 ? [] : SplitTopLevel(tokens[(start + 1)..i]);
+                    }
+                }
+
+                return null;
+            }
+
+            // -> と => の > は、括弧として数えない。
+            static ShaderSyntaxToken[][] SplitTopLevel(ImmutableArray<ShaderSyntaxToken> tokens)
+            {
+                List<List<ShaderSyntaxToken>> parts = [[]];
+                int depth = 0;
+
+                for (int i = 0; i < tokens.Length; i++)
+                {
+                    bool isArrow = i > 0 && tokens[i].Kind == ShaderSyntaxKind.GreaterThanToken && tokens[i - 1].Kind is ShaderSyntaxKind.MinusToken or ShaderSyntaxKind.EqualsToken;
+                    depth += isArrow ? 0 : tokens[i].Text switch { "(" or "[" or "{" or "<" => 1, ")" or "]" or "}" or ">" => -1, ">>" => -2, _ => 0 };
+
+                    if (depth == 0 && tokens[i].Kind == ShaderSyntaxKind.CommaToken)
+                    {
+                        parts.Add([]);
+                    }
+                    else
+                    {
+                        parts[^1].Add(tokens[i]);
+                    }
+                }
+
+                return [.. parts.Select(p => p.ToArray())];
+            }
+
+            static string?[]? FunctionTypeOf(ShaderSyntaxToken[] parameter)
+            {
+                int at = Array.FindIndex(parameter, t => t.Text is "functype" or "IFunc");
+
+                if (at < 0 || at + 2 >= parameter.Length || parameter.Any(t => t.Text is "expand" or "each"))
+                {
+                    return null;
+                }
+
+                (string open, string close) = parameter[at].Text == "functype" ? ("(", ")") : ("<", ">");
+                int end = Array.FindIndex(parameter, at, t => t.Text == close);
+
+                if (parameter[at + 1].Text != open || end < 0 || parameter[(at + 2)..end].Any(t => t.Kind is not (ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.CommaToken)))
+                {
+                    return null;
+                }
+
+                string?[] types = end == at + 2 ? [] : [.. SplitTopLevel([.. parameter[(at + 2)..end]]).Select(p => p is [var only] ? only.Text : null)];
+                // IFunc の最初の型引数は、戻り値の型。
+                return parameter[at].Text == "IFunc" ? types[1..] : types;
+            }
+
+            static string?[]? LambdaOf(ShaderSyntaxToken[] argument)
+            {
+                int end = Array.FindIndex(argument, t => t.Kind == ShaderSyntaxKind.CloseParenToken);
+
+                return argument is [{ Kind: ShaderSyntaxKind.OpenParenToken }, ..] && end + 2 < argument.Length && argument[end + 1].Kind == ShaderSyntaxKind.EqualsToken && argument[end + 2].Kind == ShaderSyntaxKind.GreaterThanToken
+                       && !argument[1..end].Any(t => t.Kind == ShaderSyntaxKind.OpenParenToken || t.Text is "expand" or "each")
+                    ? end == 1 ? [] : [.. SplitTopLevel([.. argument[1..end]]).Select(TypeOfHeader)]
+                    : null;
+            }
+        }
+
         /// <summary>微分した関数の呼び出し (<c>fwd_diff(f)(…)</c> と <c>bwd_diff(f)(…)</c>) の引数の数と、微分の対の代わりに渡した数値。</summary>
         private void CheckDerivativeCall(InvocationExpressionSyntax call)
         {
@@ -372,6 +478,8 @@ internal sealed partial class SlangConversionAnalyzer
                 BinaryExpressionSyntax { OperatorToken.Text: "&" or "|" or "^" } binary when EnumOf(binary.Left) is { } left && EnumOf(binary.Right) == left => left,
                 PrefixUnaryExpressionSyntax { OperatorToken.Text: "~" } complement => EnumOf(complement.Operand),
                 ConditionalExpressionSyntax conditional when EnumOf(conditional.WhenTrue) is { } whenTrue && EnumOf(conditional.WhenFalse) == whenTrue => whenTrue,
+                InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "select" } } select when compilation.GetFunctionDeclarations("select").IsEmpty
+                    && select.ArgumentExpressions.ToArray() is [_, var first, var second] && EnumOf(first) is { } chosen && EnumOf(second) == chosen => chosen,
                 _ => null,
             };
 

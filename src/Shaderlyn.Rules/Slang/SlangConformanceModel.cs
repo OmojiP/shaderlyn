@@ -334,7 +334,8 @@ internal sealed partial class SlangConformanceModel
         }
     }
 
-    private static string Canonical(string name) => name switch
+    /// <summary>同じスカラーの型の別名 (<c>uint32_t</c> など) を、短い名前に揃える。</summary>
+    internal static string Canonical(string name) => name switch
     {
         "float32_t" => "float",
         "float16_t" => "half",

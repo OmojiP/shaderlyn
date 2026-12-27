@@ -39,7 +39,7 @@ internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
         {
             // 構造体の属性は木に残らないので、プリプロセスの後のトークンの並びから読む。
             ShaderSyntaxToken[] tokens = [.. program.Tree.PreprocessResult.Tokens.Where(t => !t.IsMissing)];
-            int version = SlangLanguageVersion.Of(compilation, program.Tree.Root);
+            int version = SlangLanguageVersion.Of(compilation, program.Tree.Text);
             Dictionary<string, (ShaderSyntaxToken Declaration, int Since, string? Reason)> removed = new(StringComparer.Ordinal);
 
             for (int i = 0; i + 3 < tokens.Length; i++)
@@ -61,12 +61,15 @@ internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
-            // 多重定義の一部だけが取り除かれた関数は、どれを呼ぶか決められないので見ない。
+            // 多重定義の一部だけが取り除かれた関数は、実引数の型と仮引数の型が一致する呼び出しだけを報告する。
+            Dictionary<string, FunctionDeclarationSyntax[]> partial = new(StringComparer.Ordinal);
+
             foreach (FunctionDeclarationSyntax function in program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>())
             {
                 if (removed.ContainsKey(function.Name) && !function.Attributes.Any(a => a.NameToken.Text == "RemovedSince"))
                 {
-                    removed.Remove(function.Name);
+                    partial[function.Name] = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
+                        .Where(f => f.Name == function.Name && f.Parent is CompilationUnitSyntax && ReferenceEquals(f.NameToken, removed[function.Name].Declaration))];
                 }
             }
 
@@ -75,9 +78,23 @@ internal sealed class SlangRemovedDeclarationAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+            HashSet<ShaderSyntaxToken> exact = new(ReferenceEqualityComparer.Instance);
+
+            foreach (InvocationExpressionSyntax call in program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+            {
+                if (call.Target is IdentifierExpressionSyntax target && partial.TryGetValue(target.Name, out FunctionDeclarationSyntax[]? overloads)
+                    && overloads is [{ GenericParameterTokens.IsDefaultOrEmpty: true } overload]
+                    && overload.ParameterList.Select(p => p.IsArray ? null : p.Type.Name).SequenceEqual(call.ArgumentExpressions.Select(a => binder.GetEvaluatorFor(a).Evaluate(a) ?? string.Empty)))
+                {
+                    exact.Add(target.Identifier);
+                }
+            }
+
             foreach (ShaderSyntaxToken token in tokens)
             {
                 if (token.Kind != ShaderSyntaxKind.IdentifierToken
+                    || (partial.ContainsKey(token.Text) && !exact.Contains(token))
                     || !removed.TryGetValue(token.Text, out (ShaderSyntaxToken Declaration, int Since, string? Reason) entry)
                     || ReferenceEquals(token, entry.Declaration)
                     || !compilation.IsReportable(token)

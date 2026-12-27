@@ -278,6 +278,14 @@ internal sealed class SlangParser : ShaderParser
     {
         int start = Position;
 
+        if (Current.Kind == ShaderSyntaxKind.OpenBraceToken && EndsFunctionPrototype(start - 1))
+        {
+            Position = start - 1;
+            ReportError("関数の宣言の ';' の後ろに本体があります。';' を削除してください。");
+            Position = start;
+            return new IncompleteDeclarationSyntax([.. SkipBalanced(ShaderSyntaxKind.OpenBraceToken, ShaderSyntaxKind.CloseBraceToken)]);
+        }
+
         // __generic<let N : int> の仮引数の並びは、続く宣言の前に読み飛ばす。
         if (CurrentTextIs("__generic") && Peek(1).Kind == ShaderSyntaxKind.LessThanToken)
         {
@@ -940,6 +948,30 @@ internal sealed class SlangParser : ShaderParser
 
         SkipDeclarationSuffix();
         return FinishFunction(attributes, [.. modifiers, keyword], returnType, name, openParen, parameters, closeParen);
+    }
+
+    /// <summary>位置のトークンが、本体のない関数の宣言 (<c>float f(float a);</c>) の <c>;</c> か。</summary>
+    private bool EndsFunctionPrototype(int position)
+    {
+        int start = Position;
+        bool isFunction = false;
+
+        for (int i = position; i >= 0; i--)
+        {
+            Position = i;
+
+            if (Current.Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.CloseBraceToken or ShaderSyntaxKind.EqualsToken || (Current.Kind == ShaderSyntaxKind.SemicolonToken) != (i == position))
+            {
+                // 仮引数の既定値の = は、括弧の中にある。
+                isFunction &= Current.Kind != ShaderSyntaxKind.EqualsToken;
+                break;
+            }
+
+            isFunction |= Current.Kind == ShaderSyntaxKind.OpenParenToken && i > 0;
+        }
+
+        Position = start;
+        return isFunction;
     }
 
     /// <summary><c>__init(…) { … }</c> (構造体の作り方) を読む。</summary>

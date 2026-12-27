@@ -4,6 +4,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -55,9 +56,23 @@ internal sealed class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                if (StaticAssertAnalyzer.Split(tokens) is not { Message: not null } parts
-                    || SlangCapabilityConflictAnalyzer.IsInTargetSwitch(declaration)
-                    || !executed.IsExecuted(declaration)
+                if (StaticAssertAnalyzer.Split(tokens) is not { Message: not null } parts)
+                {
+                    continue;
+                }
+
+                // static_assert(T is float) の T に、別の型を指定した呼び出し。
+                if (parts.Condition is [{ Kind: ShaderSyntaxKind.IdentifierToken } parameter, { Text: "is" }, { Kind: ShaderSyntaxKind.IdentifierToken } type])
+                {
+                    if (OtherArgument(declaration, parameter.Text, type.Text) is { } other)
+                    {
+                        Report(keyword, $"static_assert の条件が成り立ちません。{parameter.Text} が {other} の呼び出しがあります。");
+                    }
+
+                    continue;
+                }
+
+                if (!IsExecuted(declaration)
                     || HlslTokenExpression.Create(parts.Condition, declaration, type => compilation.TypeSystem.TryDescribeNumeric(type, out _)) is not { } condition)
                 {
                     continue;
@@ -71,6 +86,52 @@ internal sealed class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                 {
                     Report(keyword, "static_assert の条件は、定数式にしてください。エントリポイントの入力と、const でない変数の値は使用できません。");
                 }
+            }
+
+            bool IsExecuted(IncompleteDeclarationSyntax declaration)
+            {
+                if (SlangCapabilityConflictAnalyzer.IsInTargetSwitch(declaration))
+                {
+                    return false;
+                }
+
+                // 初期化子のない変数と、引数のない作成 (M()) は、引数のない __init で作成される。
+                return executed.IsExecuted(declaration)
+                    || (HlslConstantEvaluator.FunctionOf(declaration) is { Name: "__init", Parent: StructDeclarationSyntax structure, Body: { } body } initializer
+                        && !initializer.ParameterList.Any() && IsDirectlyIn(declaration, body)
+                        && root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Count(s => s.Name == structure.Name) == 1
+                        && root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().Any(v => v.Type.NameToken.Text == structure.Name && v.Type is { IsPointer: false, ArrayRanks.IsEmpty: true, QualifierTokens.IsEmpty: true, NestedTypeTokens.IsEmpty: true }
+                            && v.Variables.Any(d => IsCreatedWithoutArguments(d, structure.Name)) && executed.IsExecuted(v)));
+            }
+
+            static ShaderNumericShape Normalize(ShaderNumericShape shape) => shape with { BaseName = SlangConformanceModel.Canonical(shape.BaseName) };
+
+            static bool IsCreatedWithoutArguments(VariableDeclaratorSyntax variable, string type)
+                => variable is { Initializer: null, IsArray: false }
+                   || (variable.Initializer is InvocationExpressionSyntax { Target: IdentifierExpressionSyntax target } created && target.Name == type && !created.ArgumentExpressions.Any());
+
+            // 前に return などの文がない、関数の本体の直下の宣言。
+            static bool IsDirectlyIn(IncompleteDeclarationSyntax declaration, BlockStatementSyntax body)
+                => (ReferenceEquals(declaration.Parent, body) || ReferenceEquals(declaration.Parent?.Parent, body))
+                   && !body.Statements.TakeWhile(s => !ReferenceEquals(s, declaration.Parent)).SelectMany(s => s.DescendantNodesAndSelf()).Any(n => n is ReturnStatementSyntax or JumpStatementSyntax);
+
+            // ジェネリックの関数を呼び出す、型と異なる型引数。
+            string? OtherArgument(IncompleteDeclarationSyntax declaration, string parameter, string type)
+            {
+                if (HlslConstantEvaluator.FunctionOf(declaration) is not { Parent: CompilationUnitSyntax, Body: { } body } function || !IsDirectlyIn(declaration, body)
+                    || compilation.GetFunctionDeclarations(function.Name, program) is not [_]
+                    || Array.IndexOf(SlangGenericNames.Of(program, function), parameter) is var index && index < 0
+                    || !compilation.TypeSystem.TryDescribeNumeric(type, out var expected))
+                {
+                    return null;
+                }
+
+                return root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+                    .Where(c => c.Target is GenericNameExpressionSyntax generic && generic.Name == function.Name && executed.IsExecuted(c))
+                    .Select(c => ((GenericNameExpressionSyntax)c.Target).TypeArguments)
+                    .Where(a => a.All(t => t.Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.CommaToken || t.Text.All(char.IsAsciiDigit)) && (index * 2) < a.Length)
+                    .Select(a => a[index * 2].Text)
+                    .FirstOrDefault(a => compilation.TypeSystem.TryDescribeNumeric(a, out var actual) && Normalize(actual) != Normalize(expected));
             }
 
             // 負の値は、符号なし整数では大きな値になるため、符号なし整数を含む条件では判定しない。

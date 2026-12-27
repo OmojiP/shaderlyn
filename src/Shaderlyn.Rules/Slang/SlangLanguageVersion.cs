@@ -11,7 +11,11 @@ internal static partial class SlangLanguageVersion
     /// <summary>ノードのあるファイルの言語のバージョン。<c>#language</c>、設定ファイルの <c>slang: version</c> の順に優先する。</summary>
     /// <remarks>指令はプリプロセス後のトークンに含まれないため、テキストから取得する。</remarks>
     public static int Of(ShaderCompilation compilation, ShaderSyntaxNode node)
-        => (node.FirstToken?.Source is { } source && Directive().Match(source.ToString()) is { Success: true } match ? SlangEnvironment.NumberOf(match.Groups[1].Value) : null)
+        => Of(compilation, node.FirstToken?.Source);
+
+    /// <summary>ファイルの言語のバージョン。</summary>
+    public static int Of(ShaderCompilation compilation, Core.Text.SourceText? source)
+        => (source is not null && Directive().Match(source.ToString()) is { Success: true } match ? SlangEnvironment.NumberOf(match.Groups[1].Value) : null)
            ?? (compilation.Environment as SlangEnvironment)?.LanguageVersion ?? 2018;
 
     [GeneratedRegex(@"^\s*#\s*lang(?:uage)?\s+(?:slang\s+)?(\w+)", RegexOptions.Multiline)]

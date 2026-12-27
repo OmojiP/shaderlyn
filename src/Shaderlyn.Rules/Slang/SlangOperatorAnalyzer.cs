@@ -118,13 +118,28 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
 
                 // ?: の 2 つの枝の型が合わない (E39999・E30019)。
                 if (node is ConditionalExpressionSyntax branches
-                    && (DescribeBranchMismatch(binder, types, plainStructs, open, enums, branches) ?? DescribeObjectBranch(branches)) is { } mismatch
+                    && (DescribeBranchMismatch(binder, types, plainStructs, open, enums, branches.WhenTrue, branches.WhenFalse) ?? DescribeObjectBranch(branches)) is { } mismatch
                     && compilation.IsReportable(branches.QuestionToken)
                     && branches.QuestionToken.GetLocation() is { } branchLocation)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.WrongOperandTypes, branchLocation,
                         $"?: の 2 つの枝の型 ({mismatch}) が合いません。片方をもう片方の型へ変換してください。"));
                 }
+
+                // select(c, a, b) の列挙型の値は、?: の枝と同じ型だけを受け付ける。
+                if (node is InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "select" } selectName, HasTypeArguments: false } select
+                    && select.ArgumentExpressions.ToArray() is [_, var whenTrue, var whenFalse]
+                    && compilation.GetFunctionDeclarations("select").IsEmpty
+                    && (IsEnumeration(whenTrue) || IsEnumeration(whenFalse))
+                    && DescribeBranchMismatch(binder, types, plainStructs, open, enums, whenTrue, whenFalse) is { } choices
+                    && compilation.IsReportable(selectName.Identifier)
+                    && selectName.GetLocation() is { } selectLocation)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.WrongOperandTypes, selectLocation,
+                        $"select の 2 つの値の型 ({choices}) が合いません。片方をもう片方の型へ変換してください。"));
+                }
+
+                bool IsEnumeration(ExpressionSyntax value) => binder.GetTypesByConfiguration(value) is [{ Type: { } type }] && enums.ContainsKey(type);
 
                 // ?: の条件と枝の成分の数が合わない (E30019・E39999)。
                 if (node is ConditionalExpressionSyntax selection
@@ -276,13 +291,14 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
         HashSet<string> plainStructs,
         SlangOpenTypes open,
         Dictionary<string, string?> enums,
-        ConditionalExpressionSyntax conditional)
+        ExpressionSyntax first,
+        ExpressionSyntax second)
     {
-        if (binder.GetTypesByConfiguration(conditional.WhenTrue) is not [{ Type: { } whenTrue }]
-            || binder.GetTypesByConfiguration(conditional.WhenFalse) is not [{ Type: { } whenFalse }]
+        if (binder.GetTypesByConfiguration(first) is not [{ Type: { } whenTrue }]
+            || binder.GetTypesByConfiguration(second) is not [{ Type: { } whenFalse }]
             || whenTrue == whenFalse
-            || IsArrayValue(binder, conditional.WhenTrue)
-            || IsArrayValue(binder, conditional.WhenFalse))
+            || IsArrayValue(binder, first)
+            || IsArrayValue(binder, second))
         {
             return null;
         }

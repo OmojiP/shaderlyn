@@ -72,6 +72,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         SlangRuleDescriptors.WrongOperandTypes,
         HlslRuleDescriptors.InvalidCastShape,
         HlslRuleDescriptors.EnumValueMismatch,
+        HlslRuleDescriptors.InitializerCountMismatch,
         HlslRuleDescriptors.MemberNotFound,
         HlslRuleDescriptors.ArgumentCountMismatch,
         HlslRuleDescriptors.ArrayIndexOutOfBounds,
@@ -432,6 +433,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             {
                 Kind.None => isClosed || to.Kind is Kind.Array or Kind.Pointer ? "none は Optional の値だけに使用できます。" : null,
                 Kind.Null => isClosed || to.Kind == Kind.Array ? "nullptr はポインターだけに使用できます。" : null,
+                Kind.Optional when to.Kind == Kind.Optional => MismatchOptionals(to.Name, from.Name),
                 Kind.Optional => isClosed || to.Kind == Kind.Array ? "hasValue を確認してから、.value で値を取り出してください。" : null,
                 Kind.Numeric or Kind.Array when to.Kind == Kind.Generic && !_declaresConversions => $"ジェネリックの型には、同じ型の値だけを代入できます。{to.Name}(…) で作成してください。",
                 Kind.Structure when to.Kind == Kind.Generic && !_declaresConversions && IsClosed(from.Name) => "ジェネリックの型には、同じ型の値だけを代入できます。",
@@ -452,6 +454,12 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         /// <summary><c>Optional&lt;T&gt;</c> には、T と同じ型の値だけを代入できる。数値も暗黙に変換されない。</summary>
         private string? MismatchOptional(string element, Value from)
         {
+            // 構造体の値は、インターフェイスの Optional に暗黙に変換されない。
+            if (from.Kind == Kind.Structure && IsInterface(element) && IsClosed(from.Name) && !_declaresConversions)
+            {
+                return $"{element} の変数に代入してから渡してください。";
+            }
+
             bool isKnown = IsNumeric(element) || _binder.TryGetEnum(element, out _) || IsClosed(element);
 
             if (!isKnown || from.Name == element || (from.Kind == Kind.Structure && !IsClosed(from.Name)))
@@ -460,6 +468,29 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             }
 
             return ShapeOf(element) is { } to && ShapeOf(from.Name) is { } value && to == value ? null : $"Optional には、同じ型の値だけを代入できます。{element} に型変換してください。";
+        }
+
+        private bool IsInterface(string name) => _structures[name].ToArray() is [{ Keyword.Text: "interface", GenericParameterTokens.IsDefaultOrEmpty: true }];
+
+        private SlangConformanceModel? _conformance;
+
+        /// <summary><c>Optional&lt;A&gt;</c> から <c>Optional&lt;B&gt;</c> への変換。数値は成分の数が同じ場合、構造体はインターフェイスに適合する場合に変換できる。</summary>
+        private string? MismatchOptionals(string to, string from)
+        {
+            if (to == from || _declaresConversions)
+            {
+                return null;
+            }
+
+            if (ShapeOf(to) is { } target && ShapeOf(from) is { } source)
+            {
+                return target.Rows == source.Rows && target.Columns == source.Columns ? null : "成分の数を揃えてください。";
+            }
+
+            bool isMismatch = IsClosed(from) && !_extends
+                && (IsInterface(to) ? (_conformance ??= SlangConformanceModel.Build(program.Tree.PreprocessResult.Tokens, compilation.TypeSystem)).Conforms(from, to) == false
+                    : IsClosed(to) && Structure(from)?.BaseType is null);
+            return isMismatch ? $"{from} は {to} に変換できません。" : null;
         }
 
         /// <summary>列挙型の値の計算の結果は整数になる。ビット演算は、両辺が列挙型の値の場合だけ列挙型になる。</summary>
@@ -659,8 +690,25 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
 
         private void CheckArguments(InvocationExpressionSyntax call, FunctionDeclarationSyntax function, Dictionary<string, string>? substitutions = null)
         {
+            CheckLambdaArguments(call, function);
+
             foreach ((ParameterSyntax parameter, ExpressionSyntax argument) in function.ParameterList.Zip(call.ArgumentExpressions))
             {
+                if (argument is InitializerListExpressionSyntax list && substitutions is null && !parameter.ModifierTokens.Any(t => t.Text is "out" or "inout" or "expand" or "each")
+                    && Declared(parameter.Type, parameter.AllArrayRanks, parameter) is { Kind: Kind.Numeric or Kind.Array } listed)
+                {
+                    if (CountOf(listed) is { } required && CountOf(list) is { } written && written > required && compilation.IsReportable(list) && list.GetLocation() is { } location)
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.InitializerCountMismatch, location, listed.Display, written, required, string.Empty));
+                    }
+                    else
+                    {
+                        CheckList(listed, list);
+                    }
+
+                    continue;
+                }
+
                 if (argument is InitializerListExpressionSyntax || parameter.ModifierTokens.Any(t => t.Text is "out" or "inout" or "expand" or "each"))
                 {
                     continue;

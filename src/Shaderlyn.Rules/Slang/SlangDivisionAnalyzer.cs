@@ -36,6 +36,22 @@ internal sealed class SlangDivisionAnalyzer : SemanticRuleAnalyzer
             HlslConstantEvaluator evaluator = new(compilation, program, new HlslAggregateTypes(compilation, program));
             ILookup<string, GenericNameExpressionSyntax>? instances = null;
 
+            // int a[N / M] の要素数は、式の構文木を持たない。
+            foreach (VariableDeclaratorSyntax variable in root.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Where(v => v.IsArray))
+            {
+                ImmutableArray<ShaderSyntaxToken> ranks = variable.AllArrayRanks;
+
+                for (int i = 1; i + 2 < ranks.Length; i++)
+                {
+                    if (ranks[i].Kind is ShaderSyntaxKind.SlashToken or ShaderSyntaxKind.PercentToken && ranks[i + 2].Kind == ShaderSyntaxKind.CloseBracketToken
+                        && HlslConstantEvaluator.FunctionOf(variable) is { GenericParameterTokens: { IsDefaultOrEmpty: false } generics } owner
+                        && IsZeroArgument(owner, generics, ranks[i + 1].Text) && compilation.IsReportable(ranks[i]) && ranks[i].GetLocation() is { } place && reported.Add(place))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.DivisionByZero, place, "配列の要素数の計算で、整数を 0 で割っています。"));
+                    }
+                }
+            }
+
             foreach (ShaderSyntaxNode node in root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
             {
                 (ExpressionSyntax Left, ExpressionSyntax Right, ShaderSyntaxToken Operator)? division = node switch
@@ -73,7 +89,12 @@ internal sealed class SlangDivisionAnalyzer : SemanticRuleAnalyzer
                     right = inner;
                 }
 
-                if (right is not IdentifierExpressionSyntax { Name: var name } || root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Count(f => f.Name == function.Name) != 1)
+                return right is IdentifierExpressionSyntax { Name: var name } && IsZeroArgument(function, parameters, name);
+            }
+
+            bool IsZeroArgument(FunctionDeclarationSyntax function, ImmutableArray<ShaderSyntaxToken> parameters, string name)
+            {
+                if (root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Count(f => f.Name == function.Name) != 1)
                 {
                     return false;
                 }
