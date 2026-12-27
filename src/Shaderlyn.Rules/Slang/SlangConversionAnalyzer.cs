@@ -87,6 +87,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         HlslRuleDescriptors.ArgumentCountMismatch,
         HlslRuleDescriptors.ArrayIndexOutOfBounds,
         SlangRuleDescriptors.NotWritable,
+        HlslRuleDescriptors.AmbiguousCall,
     ];
 
     /// <inheritdoc/>
@@ -150,6 +151,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 case InvocationExpressionSyntax invocation:
                     CheckAppended(invocation);
                     CheckLambdaCall(invocation);
+                    CheckListOverloads(invocation);
                     CheckDerivativeCall(invocation);
                     break;
             }
@@ -741,6 +743,33 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             }
 
             CheckArguments(call, function);
+        }
+
+        /// <summary>初期化子の並びを渡す、多重定義した関数の呼び出し (E39999)。</summary>
+        /// <remarks>slangc は、並びの要素の数と型で多重定義を区別しない。</remarks>
+        private void CheckListOverloads(InvocationExpressionSyntax call)
+        {
+            ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
+
+            if (call.Target is not IdentifierExpressionSyntax { Name: var name } target || !arguments.Any(a => a is InitializerListExpressionSyntax)
+                || compilation.MayLackOverloadsOf(name, call) || _binder.CallsNonGlobalFunction(call, name) || compilation.TypeSystem.IsKnownFunction(name, program.Tree)
+                || compilation.GetFunctionDeclarations(name, program) is not { Length: > 1 } declarations
+                || declarations.Any(d => d.Parent is not CompilationUnitSyntax || !d.GenericParameterTokens.IsDefaultOrEmpty || d.Attributes.Any(a => a.Name is "OverloadRank" or "require")
+                    || !compilation.GetConditionMap().IsAlwaysPresent(d)))
+            {
+                return;
+            }
+
+            string[][] candidates = [.. declarations.Where(d => d.ParameterList.Count() >= arguments.Length && d.ParameterList.Skip(arguments.Length).All(p => p.DefaultValue is not null))
+                .Select(d => d.ParameterList.Select(p => p.Type.Name + string.Concat(p.Type.TemplateArguments.Select(t => t.Text)) + string.Concat(p.AllArrayRanks.Select(t => t.Text))).ToArray())
+                .DistinctBy(p => string.Join(",", p), StringComparer.Ordinal)];
+
+            // 並びでない実引数の仮引数の型が異なる場合は、その型で決まる可能性がある。
+            if (candidates.Length > 1 && arguments.Index().All(a => a.Item is InitializerListExpressionSyntax || candidates.All(c => c[a.Index] == candidates[0][a.Index]))
+                && compilation.IsReportable(target) && target.GetLocation() is { } location)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.AmbiguousCall, location, name, $"初期化子の並びを受け取る {candidates.Length} 個の多重定義", "。型を指定して作成した値を渡してください"));
+            }
         }
 
         /// <summary>ジェネリックの構造体のメソッドの呼び出し (<c>pair.Set(x)</c>) の、受け取る変数の型に書いた型引数。</summary>

@@ -258,7 +258,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
             ReportAmbiguousModuleGlobals(context, compilation, program, conditions);
 
             // 同じ形の関数の本体の 2 つ目 (E30201「function already has a body」)。ジェネリック・where・コンパイル先の指定のある関数は、制約と先で別のものになりうるので見ない。
-            ReportRedefinitions(context, compilation, root, conditions);
+            ReportRedefinitions(context, compilation, program, conditions);
             ReportTargetIntrinsicRedefinitions(context, compilation, root, conditions);
 
             foreach (VariableDeclarationSyntax declaration in root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>())
@@ -424,8 +424,10 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>同じ入れ物 (ファイル・名前空間・構造体) の、名前と仮引数の型が同じ関数の 2 つ目の本体を報告する。</summary>
-    private static void ReportRedefinitions(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, CompilationUnitSyntax root, Semantics.Conditional.ConditionMap conditions)
+    private static void ReportRedefinitions(SyntaxTreeAnalysisContext context, ShaderCompilation compilation, AnalyzedProgram program, Semantics.Conditional.ConditionMap conditions)
     {
+        CompilationUnitSyntax root = program.Tree.Root;
+        HlslConstantEvaluator constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
         Dictionary<(object Container, string Key), FunctionDeclarationSyntax> first = [];
 
         foreach (FunctionDeclarationSyntax function in root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>())
@@ -446,7 +448,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
             string key = (function.ModifierTokens.Any(t => t.Text == "__postfix") ? "postfix " : "") + function.Name + "(" + string.Join(",", function.ParameterList.Select(p =>
                 string.Join(" ", p.ModifierTokens.Select(t => t.Text).Where(t => t is "in" or "out" or "inout" or "ref" or "constref")).Replace("in out", "inout", StringComparison.Ordinal)
                 + " " + p.Type.Name + string.Concat(p.Type.TemplateArguments.Select(t => t.Text)) + string.Concat(p.Type.NestedTypeTokens.Select(t => t.Text))
-                + new string('[', p.ArrayDimensions))) + ")";
+                + Dimensions(p, constants))) + ")";
 
             if (!first.TryAdd((function.Parent, key), function)
                 && compilation.IsReportable(function.NameToken)
@@ -457,6 +459,30 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
                     (earlier.LineSpan.Start.Line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
         }
+    }
+
+    /// <summary>配列の次元ごとの長さ。長さの異なる配列を受け取る関数は、別の多重定義になる。</summary>
+    private static string Dimensions(ParameterSyntax parameter, HlslConstantEvaluator constants)
+    {
+        System.Text.StringBuilder result = new();
+        List<ShaderSyntaxToken> length = [];
+
+        foreach (ShaderSyntaxToken token in parameter.AllArrayRanks)
+        {
+            if (token.Kind == ShaderSyntaxKind.CloseBracketToken)
+            {
+                result.Append('[').Append(HlslTokenExpression.Create([.. length], parameter, _ => false) is { } size && constants.Evaluate(size) is { } value
+                    ? value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : string.Concat(length.Select(t => t.Text))).Append(']');
+                length.Clear();
+            }
+            else if (token.Kind != ShaderSyntaxKind.OpenBracketToken)
+            {
+                length.Add(token);
+            }
+        }
+
+        return result.ToString();
     }
 
     /// <summary>レイトレーシングのエントリポイントの仮引数の向きを検査する (slangc 2026.19 で確かめた)。</summary>

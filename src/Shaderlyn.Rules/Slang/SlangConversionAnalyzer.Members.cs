@@ -162,6 +162,17 @@ internal sealed partial class SlangConversionAnalyzer
                     continue;
                 }
 
+                if (parameters[i].Any(t => t.Text == "functype") && expected.Length == actual.Length && CapturedBy(call, arguments[i]) is { } captured)
+                {
+                    if (compilation.IsReportable(captured) && captured.GetLocation() is { } capturedAt)
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.ValueNotConvertible, capturedAt,
+                            $"'{captured.Text}' を取り込むラムダ式は、functype の仮引数に渡せません。仮引数の型を IFunc にしてください。"));
+                    }
+
+                    continue;
+                }
+
                 bool isMismatch = expected.Length != actual.Length
                     || expected.Zip(actual).Any(p => p is ({ } to, { } from) && to != from && IsNumeric(to) && IsNumeric(from) && Canonical(to) != Canonical(from));
 
@@ -247,6 +258,38 @@ internal sealed partial class SlangConversionAnalyzer
                     ? end == 1 ? [] : [.. SplitTopLevel([.. argument[1..end]]).Select(TypeOfHeader)]
                     : null;
             }
+        }
+
+        /// <summary>ラムダ式が取り込む、関数の局所変数・仮引数と、構造体のフィールド。</summary>
+        private static ShaderSyntaxToken? CapturedBy(InvocationExpressionSyntax call, ShaderSyntaxToken[] lambda)
+        {
+            if (call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { Body: { } body } function)
+            {
+                return null;
+            }
+
+            HashSet<Shaderlyn.Core.Syntax.SyntaxNode> scopes = [.. call.Ancestors()];
+            HashSet<string> outer =
+            [
+                .. function.ParameterList.Select(p => p.Name),
+                .. body.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Where(v => v.Ancestors().FirstOrDefault(a => a is StatementSyntax and not LocalDeclarationStatementSyntax) is { } scope && scopes.Contains(scope)).Select(v => v.Name),
+                .. function.Parent is StructDeclarationSyntax structure ? structure.Fields.Where(f => !f.HasModifier("static")).SelectMany(f => f.Variables).Select(v => v.Name) : [],
+            ];
+
+            // ラムダ式の仮引数と、本体で宣言した名前。
+            for (int i = 1; i + 1 < lambda.Length; i++)
+            {
+                if (lambda[i].Kind == ShaderSyntaxKind.IdentifierToken
+                    && (lambda[i - 1].Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.GreaterThanToken && lambda[i - 1].Text != "return" && lambda[i - 2].Kind != ShaderSyntaxKind.EqualsToken
+                        || lambda[i + 1].Kind == ShaderSyntaxKind.ColonToken))
+                {
+                    outer.Remove(lambda[i].Text);
+                }
+            }
+
+            int start = Array.FindIndex(lambda, t => t.Kind == ShaderSyntaxKind.CloseParenToken) + 3;
+            return lambda.Skip(start).Where((t, k) => t.Kind == ShaderSyntaxKind.IdentifierToken && outer.Contains(t.Text)
+                && lambda[start + k - 1].Kind is not (ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken)).FirstOrDefault();
         }
 
         /// <summary>微分した関数の呼び出し (<c>fwd_diff(f)(…)</c> と <c>bwd_diff(f)(…)</c>) の引数の数と、微分の対の代わりに渡した数値。</summary>

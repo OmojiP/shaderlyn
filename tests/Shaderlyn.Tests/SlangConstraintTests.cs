@@ -77,6 +77,44 @@ public sealed class SlangConstraintTests
         => Assert.Equal(expected, Count(Entry($"void s() {{ __target_switch {{ case {first}: b[0] = 1; break; case {second}: b[0] = 2; break; }} }}", "s();"), "SG0374"));
 
     [Theory]
+    [InlineData("int[3] a", "int[2] a", 0)]
+    [InlineData("int a[3]", "int a[2]", 0)]
+    [InlineData("int a[]", "int a[2]", 0)]
+    [InlineData("int a[2][3]", "int[3] a[2]", 1)]
+    [InlineData("int a[N]", "int a[3]", 1)]
+    [InlineData("int a[1 + 2]", "int a[3]", 1)]
+    public void 配列の長さが異なる関数は別の多重定義になる(string first, string second, int expected)
+        => Assert.Equal(expected, Count(Entry($"static const int N = 3;\nint o({first}) {{ return 1; }}\nint o({second}) {{ return 2; }}", ""), "CF0314"));
+
+    [Theory]
+    [InlineData("int o(int3 a) { return 1; }\nint o(int4 a) { return 2; }", "o({1, 2, 3})", 1)]
+    [InlineData("int o(int3 a) { return 1; }\nint o(int3 a, int c = 2) { return 2; }", "o({1, 2, 3})", 1)]
+    [InlineData("int o(int3 a) { return 1; }\nint o(int2 a, int c) { return 2; }", "o({1, 2, 3})", 0)]
+    [InlineData("int o(int3 a, int c) { return 1; }\nint o(int2 a, float c) { return 2; }", "o({1, 2}, id.x)", 0)]
+    [InlineData("int o(int3 a) { return 1; }\nint o<T>(T a) { return 2; }", "o({1, 2, 3})", 0)]
+    [InlineData("[OverloadRank(1)] int o(int3 a) { return 1; }\nint o(int4 a) { return 2; }", "o({1, 2, 3})", 0)]
+    public void 初期化子の並びで決まらない多重定義を報告する(string functions, string call, int expected)
+        => Assert.Equal(expected, Count(Entry(functions, $"b[0] = {call};"), "HL0378"));
+
+    [Theory]
+    [InlineData("float c = 1; b[0] = t((int x) => c);", 1)]
+    [InlineData("b[0] = t((int x) => float(id.x));", 1)]
+    [InlineData("float c = 1; b[0] = t((int x) => { return c; });", 1)]
+    [InlineData("float c = 1; b[0] = t((int x) => { float c = 2; return c; });", 0)]
+    [InlineData("float x = 1; b[0] = t((int x) => float(x));", 0)]
+    [InlineData("b[0] = t((int x) => sg);", 0)]
+    [InlineData("float c = 1; b[0] = ti((int x) => c);", 0)]
+    public void 局所変数を取り込むラムダ式の受け渡しを報告する(string body, int expected)
+        => Assert.Equal(expected, Count(Entry("static float sg = 1;\nfloat t(functype(int) -> float f) { return f(2); }\nfloat ti(IFunc<float, int> f) { return f(2); }", body), "SG0392"));
+
+    [Theory]
+    [InlineData("Se<int, float> s; s.f(1, 2.0);", 0)]
+    [InlineData("Se<int, float> s; s.f(1);", 1)]
+    [InlineData("Se<int, float> s; s.f();", 1)]
+    public void 並びを受け取るメソッドの引数の数を検査する(string body, int expected)
+        => Assert.Equal(expected, Count(Entry("struct Se<each T> { void f(expand each T v) {} void g(expand each T d) { f(expand each d); f(d); } }", body), "SG0354"));
+
+    [Theory]
     [InlineData("hlsl", "", "Sampler2D s = ResourceDescriptorHeap[id.x];", 1)]
     [InlineData("hlsl", "", "Sampler2D.Handle s = ResourceDescriptorHeap[1];", 1)]
     [InlineData("hlsl", "", "DescriptorHandle<Sampler2D> s = ResourceDescriptorHeap[1];", 1)]

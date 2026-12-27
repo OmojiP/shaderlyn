@@ -405,14 +405,14 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
     /// <summary>ファイルごとの、型の適合の表。</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CompilationUnitSyntax, Slang.SlangConformanceModel> _conformances = [];
 
-    /// <summary>Slang で、暗黙の変換を宣言から決められない型か (インターフェイス、__init を持つ構造体、extension で足される型)。</summary>
+    /// <summary>Slang で、暗黙の変換を宣言から決められない型か (インターフェイス、__init を持つ構造体、extension で __init を追加される型)。</summary>
     private static bool IsSlangConvertible(ExpressionTypeBinder binder, string name)
         => binder.Program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>()
                .Any(s => s.NameToken?.Text == name
                          && (s.Keyword.Text == "interface"
                              || s.Members.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == "__init")))
            || binder.Program.Tree.Root.Declarations.OfType<IncompleteDeclarationSyntax>()
-               .Any(d => d.Tokens is [{ Text: "extension" or "__extension" }, ..] && d.Tokens.Any(t => t.Text == name));
+               .Any(d => d.Tokens is [{ Text: "extension" or "__extension" }, ..] && d.Tokens.Any(t => t.Text == name) && d.Tokens.Any(t => t.Text == "__init"));
 
     /// <summary>関数の実引数を検査する。</summary>
     /// <param name="context">解析コンテキスト。</param>

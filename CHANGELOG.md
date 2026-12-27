@@ -317,6 +317,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0374: 呼び出す関数に必要な SPIR-V の機能がない `[require(…)]` と、両立しない機能を `case` に書いた `__target_switch` も報告する (slangc の E36104・E36120)
 - SG0349: 仮引数の型が `Foo<A, B>` の関数でも、変数の型引数から制約を検査する (slangc の E30442・E38029)
 - CF0312 (Slang): 型引数が制約 (`where A : IFoo`・`where int(A)`・`extension<each T>` など) を満たさない `extension` のメンバーも報告する (slangc の E30027)
+- HL0378 (Slang): 初期化子の並びを渡す、多重定義した関数の呼び出しも報告する (slangc の E39999)
+- SG0392: 局所変数を取り込むラムダ式を `functype` の仮引数に渡す呼び出しも報告する (slangc の E30019)
+- SG0354: 構造体の型の並びを受け取るメソッド (`void f(expand each T v)`) の、引数の数の不一致も報告する (slangc の E39999)
+- CF0410・CF0401・CF0411 (Slang): `extension` のある構造体でも、`extension` が `__init` を追加しない場合は、異なる構造体への変換を報告する (slangc の E30019)
 - SG0380: 微分の関数を経由した使用と、`String` の `getLength` も報告する
 - SG0384: 複数のシェーダーレコード (SPIR-V・GLSL)、メッシュシェーダーの出力の一部への書き込みと成分への `Interlocked` (Metal)、形式 `rgba16f` のテクスチャ (WGSL)、8・16 ビットの整数 (WGSL) と `double` (WGSL・Metal) も報告する
 - SG0391: `WTexture2D` などの書き込み専用のテクスチャの添字も報告する (E30013)
@@ -333,6 +337,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0404: リソースの `Optional` を戻り値の型とする関数のうち、`none` を返さないものを報告しないようにした
 - SG0379: 選択した `RaytracingAccelerationStructure` を `RayQuery` で使用する場合に、`RayQuery` の変数でなく、選択した変数の行に報告するようにした
 - HL0410 (Slang): 条件演算子で選んだ関数を、関数型の変数に代入する式を報告しないようにした
+- CF0314 (Slang): 配列の長さだけが異なる仮引数を持つ関数を、重複した定義として報告しないようにした
 - HL0378: `const` の変数など、書き込めない値を渡す呼び出しで、`out`・`inout` の多重定義とのあいまいな呼び出しとして報告しないようにした
 - HL0391: 成分の指定で型を変換した値 (`float4(uint(x), 0, 0, 0)`) の UAV への書き込みを、DXC の誤りとして報告しないようにした
 - SG0363: ジェネリックの関数と同じ名前の仮引数 (`functype(int)->float f`) の呼び出しを報告しないようにした

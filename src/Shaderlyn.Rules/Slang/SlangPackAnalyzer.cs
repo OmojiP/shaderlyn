@@ -163,6 +163,8 @@ internal sealed partial class SlangPackAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            CheckMemberPacks(compilation, program, Report);
+
             // expand (x + 1) (each の無い expand。E30105) と、each の無い型の仮引数の each T (E30103)。
             for (int i = 0; i + 1 < tokens.Length; i++)
             {
