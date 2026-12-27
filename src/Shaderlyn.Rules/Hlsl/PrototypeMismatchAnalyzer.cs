@@ -1,5 +1,6 @@
 using System.Globalization;
 using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
@@ -19,20 +20,20 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
     /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
-        if (node is not FunctionDeclarationSyntax { Parent: CompilationUnitSyntax, NameToken.IsMissing: false, IsOperator: false, IsMethodDefinition: false } later)
+        if (node is not FunctionDeclarationSyntax { Parent: CompilationUnitSyntax or NamespaceDeclarationSyntax, NameToken.IsMissing: false, IsOperator: false } later)
         {
             return;
         }
 
         HlslCompilerSet compilers = HlslCompilerSets.Of(scope.Program.Tree.Hlsl());
         HashSet<string> aliases = compilers == HlslCompilerSet.Fxc ? RedeclarationAnalyzer.AliasesOf(scope.Program.Tree) : [];
-        string shape = RedeclarationAnalyzer.DescribeShape(later, compilers, aliases);
+        string shape = ShapeOf(later);
         ConditionMap conditions = scope.Compilation.GetConditionMap();
 
-        foreach (FunctionDeclarationSyntax earlier in scope.Program.Tree.Root.Declarations.TakeWhile(d => d != later).OfType<FunctionDeclarationSyntax>())
+        foreach (FunctionDeclarationSyntax earlier in EarlierDeclarations(later, scope.Program))
         {
-            if (earlier.Name == later.Name && earlier.QualifierTokens.IsEmpty && later.QualifierTokens.IsEmpty
-                && RedeclarationAnalyzer.DescribeShape(earlier, compilers, aliases) != shape
+            if (earlier.Name == later.Name && earlier.Parent is CompilationUnitSyntax && earlier.QualifierTokens.IsEmpty && later.QualifierTokens.IsEmpty
+                && ShapeOf(earlier) != shape
                 && FindEntryOverload(earlier, later, scope.Program) is { } overload)
             {
                 SymbolCondition exists = PresenceOf(earlier, conditions).And(PresenceOf(later, conditions));
@@ -45,7 +46,7 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
             }
 
             if (earlier.Name != later.Name || !earlier.QualifierTokens.IsEmpty || (earlier.IsDefinition && later.IsDefinition)
-                || RedeclarationAnalyzer.DescribeShape(earlier, compilers, aliases) != shape)
+                || ShapeOf(earlier) != shape)
             {
                 continue;
             }
@@ -69,7 +70,8 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
 
             bool isStatic = IsStatic(later);
 
-            if (IsStatic(earlier) != isStatic)
+            // 構造体の外の定義には、static を付けない。
+            if (IsStatic(earlier) != isStatic && !later.IsMethodDefinition)
             {
                 scope.Report(later, later.NameToken, fxc | (isStatic ? HlslCompilerSet.Dxc : HlslCompilerSet.None), $"関数 '{later.Name}' の static の有無が、{place}の宣言と一致しません", when);
                 return;
@@ -90,7 +92,36 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
             }
         }
 
+        string ShapeOf(FunctionDeclarationSyntax function)
+            => RedeclarationAnalyzer.DescribeShape(function, compilers, aliases)[function.QualifierTokens.Sum(t => t.Text.Length)..];
+
         static bool IsStatic(FunctionDeclarationSyntax function) => function.ModifierTokens.Any(m => m.Text == "static");
+    }
+
+    /// <summary>同じ有効範囲の、先に書いた関数の宣言。構造体の外の定義の場合は、構造体の中の宣言。</summary>
+    private static IEnumerable<FunctionDeclarationSyntax> EarlierDeclarations(FunctionDeclarationSyntax later, AnalyzedProgram program)
+    {
+        if (later.IsMethodDefinition)
+        {
+            return later.Parent is CompilationUnitSyntax && later.QualifierTokens.Length == 2
+                && program.Structs.Where(s => s.Name == later.OwnerName).ToArray() is [{ GenericParameterTokens.IsEmpty: true, Parent: CompilationUnitSyntax } owner]
+                    ? owner.Members.OfType<FunctionDeclarationSyntax>()
+                    : [];
+        }
+
+        if (later.Parent is not NamespaceDeclarationSyntax inner)
+        {
+            return program.Tree.Root.Declarations.TakeWhile(d => d != later).OfType<FunctionDeclarationSyntax>();
+        }
+
+        string path = PathOf(inner);
+        return Namespaces(program.Tree.Root.Declarations).Where(n => PathOf(n) == path).SelectMany(n => n.Members).TakeWhile(d => d != later).OfType<FunctionDeclarationSyntax>();
+
+        static IEnumerable<NamespaceDeclarationSyntax> Namespaces(IEnumerable<DeclarationSyntax> declarations)
+            => declarations.OfType<NamespaceDeclarationSyntax>().SelectMany(n => Namespaces(n.Members).Prepend(n));
+
+        static string PathOf(NamespaceDeclarationSyntax space)
+            => string.Join("::", space.Ancestors().OfType<NamespaceDeclarationSyntax>().Prepend(space).Select(n => n.NameToken?.Text));
     }
 
     /// <summary>仮引数の異なる同じ名前の関数が、エントリポイントの多重定義になる場合に、その説明を返す。</summary>

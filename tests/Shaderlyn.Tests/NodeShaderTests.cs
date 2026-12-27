@@ -77,6 +77,8 @@ public sealed class NodeShaderTests
     [InlineData(D + "void f([MaxRecordsSharedWith(o)] NodeOutput<N> o) { }")]
     [InlineData(D + "void f([MaxRecordsSharedWith(q)] NodeOutput<N> o) { }")]
     [InlineData(D + "void f([MaxRecords(4)] [MaxRecordsSharedWith(p)] NodeOutput<N> o, [MaxRecords(4)] NodeOutput<N> p) { }")]
+    [InlineData(D + "void f([MaxRecords(4)] NodeOutput<N> p, [MaxRecords(4)] NodeOutput<N> q, [MaxRecords(3)] [MaxRecords(6)] NodeOutput<N> o) { }")]
+    [InlineData(D + "void f([MaxRecords(4)] NodeOutput<N> p, [MaxRecords(4)] NodeOutput<N> q, [MaxRecordsSharedWith(p)] [MaxRecordsSharedWith(q)] NodeOutput<N> o) { }")]
     public void ノードシェーダーの誤りを報告する(string function)
     {
         Assert.Single(Analyze(function), d => d.Id == "HL0377");
@@ -100,6 +102,9 @@ public sealed class NodeShaderTests
     [InlineData(D + "void f([MaxRecordsSharedWith(p)] NodeOutputArray<N> o, [MaxRecords(4)] [NodeID(\"x\")] EmptyNodeOutput p, [NodeArraySize(-1)] [UnboundedSparseNodes] EmptyNodeOutputArray q) { }")]
     [InlineData("[NodeDispatchGrid(1, 1, 1)] void f() { }")]
     [InlineData("void f([MaxRecords(1)] uint x, DispatchNodeInputRecord<N> y[2]) { }")]
+    [InlineData(D + "void f([MaxRecords(4)] NodeOutput<N> p, [MaxRecords(4)] NodeOutput<N> q, [MaxRecords(3)] [maxrecords(3)] NodeOutput<N> o) { }")]
+    [InlineData(D + "void f([MaxRecords(4)] NodeOutput<N> p, [MaxRecords(4)] NodeOutput<N> q, [MaxRecords(3)] [MaxRecords(1 + 2)] NodeOutput<N> o) { }")]
+    [InlineData(D + "void f([MaxRecords(4)] NodeOutput<N> p, [MaxRecords(4)] NodeOutput<N> q, [MaxRecordsSharedWith(p)] [MaxRecordsSharedWith(p)] NodeOutput<N> o) { }")]
     public void 正しいノードシェーダーは報告しない(string function)
         => Assert.DoesNotContain(Analyze(function), d => d.Id is "HL0377" or "HL0367");
 

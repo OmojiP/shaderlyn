@@ -518,7 +518,8 @@ internal abstract class ShaderParser
             while (depth > 0 && offset < 64 && Peek(offset).Kind is not (ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.EndOfFileToken));
         }
 
-        return Peek(offset).Kind == ShaderSyntaxKind.IdentifierToken;
+        // struct static P { … } は、構造体の定義の誤りである。
+        return Peek(offset).Kind == ShaderSyntaxKind.IdentifierToken && Peek(offset + 1).Kind != ShaderSyntaxKind.OpenBraceToken;
     }
 
     /// <summary>今の位置が、本体を持つ構造体の typedef (<c>typedef struct { … } S;</c>・<c>typedef struct Foo { … } S;</c>) かを判定する。</summary>

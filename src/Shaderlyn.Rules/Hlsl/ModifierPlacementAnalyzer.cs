@@ -100,6 +100,20 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            if (node is StructDeclarationSyntax { Modifiers.IsEmpty: false } structure)
+            {
+                foreach ((ShaderSyntaxToken token, string message) in CheckStruct(compilation, structure, compilers))
+                {
+                    if (token.GetLocation() is { } location && !reported.Contains(location))
+                    {
+                        reported.Add(location);
+                        context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ModifierNotAllowed, location, message));
+                    }
+                }
+
+                continue;
+            }
+
             if (Describe(node) is not { } declaration)
             {
                 continue;
@@ -128,6 +142,33 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>構造体の定義の前の修飾子を検査する。修飾子は、続けて宣言する変数に付く。</summary>
+    private static IEnumerable<(ShaderSyntaxToken Token, string Message)> CheckStruct(ShaderCompilation compilation, StructDeclarationSyntax structure, HlslCompilerSet compilers)
+    {
+        if (!structure.Declarators.IsEmpty)
+        {
+            Place place = structure.Parent switch
+            {
+                CompilationUnitSyntax => Place.Global,
+                StructDeclarationSyntax => Place.Field,
+                _ => Place.Local,
+            };
+
+            return structure.Parent is CompilationUnitSyntax or StructDeclarationSyntax || structure.Ancestors().Any(a => a is FunctionDeclarationSyntax)
+                ? structure.Modifiers.FirstOrDefault(m => m.Text is "row_major" or "column_major") is { } major
+                    ? [(major, $"'{major.Text}' は行列の型だけに使用できます。")]
+                    : Check(compilation, place, structure.Modifiers, null, compilers)
+                : [];
+        }
+
+        // DXC は、変数を宣言しない構造体の修飾子の多くを無視する。
+        HlslCompilerSet rejecting = HlslCompilerSet.Fxc | (structure.Modifiers.Any(m => m.Text is "inline" or "volatile") ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
+
+        return (rejecting & compilers) != 0
+            ? [(structure.Modifiers[0], $"変数を宣言しない構造体の定義に、'{structure.Modifiers[0].Text}' は使用できません。{rejecting.Suffix(compilers)}")]
+            : [];
     }
 
     /// <summary><c>export</c> か <c>[noinline]</c> を付けた関数の、<c>groupshared</c> の仮引数を探す。</summary>

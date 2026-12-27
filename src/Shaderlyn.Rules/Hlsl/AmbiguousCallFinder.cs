@@ -45,6 +45,7 @@ internal sealed class AmbiguousCallFinder(ShaderCompilation compilation)
     /// <param name="arguments">実引数。</param>
     /// <param name="argumentTypes">実引数の型。</param>
     /// <param name="isMethod">構造体のメソッドの呼び出しか。メソッドは、宣言の順序に関係なく候補になる。</param>
+    /// <param name="literalTargets">リテラルを <c>out</c>・<c>inout</c> の仮引数に渡すために、受け付けない宣言。FXC は、候補に含める。</param>
     /// <returns>あいまいな候補の組。あいまいでない場合と、優先順位を特定できない場合は空。</returns>
     public IEnumerable<AmbiguousCall> Find(
         ExpressionTypeBinder binder,
@@ -52,14 +53,17 @@ internal sealed class AmbiguousCallFinder(ShaderCompilation compilation)
         List<FunctionDeclarationSyntax> accepting,
         ImmutableArray<ExpressionSyntax> arguments,
         string?[] argumentTypes,
-        bool isMethod = false)
+        bool isMethod = false,
+        IEnumerable<FunctionDeclarationSyntax>? literalTargets = null)
     {
-        if (binder.TypeSystem is not HlslTypeSystem || accepting.Count < 2 || arguments.IsEmpty)
+        List<FunctionDeclarationSyntax> all = [.. accepting, .. literalTargets ?? []];
+
+        if (binder.TypeSystem is not HlslTypeSystem || all.Count < 2 || arguments.IsEmpty)
         {
             return [];
         }
 
-        List<FunctionDeclarationSyntax> visible = isMethod ? accepting : DeclaredBefore(binder.Program, invocation, accepting);
+        List<FunctionDeclarationSyntax> visible = isMethod ? all : DeclaredBefore(binder.Program, invocation, all);
 
         if (visible.Count < 2)
         {
@@ -71,7 +75,15 @@ internal sealed class AmbiguousCallFinder(ShaderCompilation compilation)
 
         foreach (HlslDialect dialect in language.Dialects)
         {
-            foreach (AmbiguousCall call in FindIn(binder, dialect, visible, arguments, argumentTypes))
+            HlslCompilerSet compiler = dialect.Compiler == HlslCompiler.Fxc ? HlslCompilerSet.Fxc : HlslCompilerSet.Dxc;
+            List<FunctionDeclarationSyntax> candidates = [.. visible.Where(f => (compiler == HlslCompilerSet.Fxc || accepting.Contains(f)) && CanWriteBack(binder, f, arguments, compiler))];
+
+            if (candidates.Count < 2)
+            {
+                continue;
+            }
+
+            foreach (AmbiguousCall call in FindIn(binder, dialect, candidates, arguments, argumentTypes))
             {
                 found[(call.First, call.Second)] = found.TryGetValue((call.First, call.Second), out AmbiguousCall? known)
                     ? known with { Compilers = known.Compilers | call.Compilers, Better = [.. known.Better.Union(call.Better)] }
@@ -81,6 +93,21 @@ internal sealed class AmbiguousCallFinder(ShaderCompilation compilation)
 
         return found.Values;
     }
+
+    /// <summary><c>out</c>・<c>inout</c> の仮引数に渡す実引数に、書き込めるか。const の変数などに書き込む候補は、選ばれない。</summary>
+    private bool CanWriteBack(ExpressionTypeBinder binder, FunctionDeclarationSyntax function, ImmutableArray<ExpressionSyntax> arguments, HlslCompilerSet compiler)
+        => function.ParameterList.Zip(arguments).All(p => CallCompatibility.DirectionOf(p.First).Length == 0
+            || IsLiteral(p.Second)
+            || new HlslWriteTarget(compilation, binder.Program).Describe(p.Second, operand: null) is not { } problem
+            || !problem.Rejecting.HasFlag(compiler));
+
+    /// <summary>符号も演算も付けていないリテラルか。</summary>
+    public static bool IsLiteral(ExpressionSyntax expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => IsLiteral(parenthesized.Expression),
+        LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.NumericLiteralToken } => true,
+        _ => false,
+    };
 
     private IEnumerable<AmbiguousCall> FindIn(
         ExpressionTypeBinder binder,
@@ -164,7 +191,7 @@ internal sealed class AmbiguousCallFinder(ShaderCompilation compilation)
 
         // out は書き戻す変換だけを、inout は渡す変換と書き戻す変換の両方を数える。
         ulong? pass = direction == "out" ? 0 : HlslOverloadCost.Of(value, isLiteral: literal is not null and not "uint", target, dialect);
-        ulong? writeBack = direction.Length == 0 ? 0 : HlslOverloadCost.Of(target, isLiteral: false, value, dialect);
+        ulong? writeBack = direction.Length == 0 || IsLiteral(argument) ? 0 : HlslOverloadCost.Of(target, isLiteral: false, value, dialect);
         return pass + writeBack;
     }
 

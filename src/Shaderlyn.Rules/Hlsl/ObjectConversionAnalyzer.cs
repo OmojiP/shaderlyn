@@ -162,6 +162,9 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
                     break;
 
+                case CastExpressionSyntax cast when !compilation.IsSlang && CheckArrayCast(cast):
+                    break;
+
                 case CastExpressionSyntax cast when cast.Type.ArrayRanks.IsDefaultOrEmpty:
                     CheckConversion(TypeOf(cast.Type), cast.Operand, isCast: true);
                     break;
@@ -187,6 +190,38 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                     break;
             }
         }
+
+        /// <summary>リソースの配列と数値の間の型変換と、複数のメンバーを持つ構造体へのリソースの型変換を検査する。</summary>
+        /// <returns>報告した場合は <see langword="true"/>。</returns>
+        private bool CheckArrayCast(CastExpressionSyntax cast)
+        {
+            if (_types.TypeOf(cast.Operand) is not { } from || cast.Operand.GetLocation() is not { } location)
+            {
+                return false;
+            }
+
+            HlslValueType to = _types.Declared(cast.Type.Name, cast.Type.ArrayRanks);
+            bool isRejected = from.IsArray || to.IsArray
+                ? (ResourceElementTypeAnalyzer.IsResource(from.Name) && IsNumeric(to.Name)) || (IsNumeric(from.Name) && ResourceElementTypeAnalyzer.IsResource(to.Name))
+                : ResourceElementTypeAnalyzer.IsResource(from.Name) && CountMembers(to.Name) > 1;
+
+            if (isRejected)
+            {
+                string text = $"{from} は {to} に変換できません。";
+                reported.AddConditional(program, cast, SymbolCondition.Always, HlslRuleDescriptors.ObjectNotConvertible, location, text, when => [ConditionalReports.Describe(when) + text]);
+            }
+
+            return isRejected;
+
+            bool IsNumeric(string name) => compilation.TypeSystem.TryDescribeNumeric(name, out _);
+        }
+
+        /// <summary>構造体のメンバーの数。特定できない場合は 0。</summary>
+        private int CountMembers(string name)
+            => program.Structs.Where(s => s.Name == name).ToArray() is [{ BaseTypeName: null } structure]
+                && structure.Fields.All(f => ResourceElementTypeAnalyzer.IsResource(f.Type.Name) || compilation.TypeSystem.TryDescribeNumeric(f.Type.Name, out _))
+                    ? structure.Fields.Where(f => !f.HasModifier("static")).Sum(f => f.Variables.Count())
+                    : 0;
 
         /// <summary>数値だけを受け取る初期化リストに書いたリソースを報告する。FXC は誤りにしない。</summary>
         private void CheckLists(VariableDeclarationSyntax declaration)

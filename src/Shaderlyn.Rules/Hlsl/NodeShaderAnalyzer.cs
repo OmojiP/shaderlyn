@@ -463,6 +463,18 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
+            // DXC は、同じ値の重複を受け付ける。
+            foreach (AttributeSyntax first in new[] { maximum, shared }.OfType<AttributeSyntax>())
+            {
+                if (parameter.Attributes.FirstOrDefault(a => a != first && a.Name.Equals(first.Name, StringComparison.OrdinalIgnoreCase)
+                    && (first == maximum
+                        ? ValueOf([.. a.ArgumentTokens]) is { } value && ValueOf([.. first.ArgumentTokens]) is { } known && value != known
+                        : a.ArgumentTokens is [{ } other] && first.ArgumentTokens is [{ } name] && other.Text != name.Text)) is { } conflicting)
+                {
+                    Report(conflicting.NameToken, $"同じ仮引数に、値の異なる [{first.Name}] を付けることはできません。");
+                }
+            }
+
             if (maximum is not null && shared is not null)
             {
                 Report(shared.NameToken, "[MaxRecords] と [MaxRecordsSharedWith] を、同じ仮引数に付けることはできません。");

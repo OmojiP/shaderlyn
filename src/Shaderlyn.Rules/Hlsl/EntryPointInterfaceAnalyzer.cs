@@ -53,10 +53,17 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             }
 
             HashSet<FunctionDeclarationSyntax> entries = new(ReferenceEqualityComparer.Instance);
+            HashSet<ShaderSyntaxToken> pixelOutputs = new(ReferenceEqualityComparer.Instance);
 
             foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
             {
                 entries.Add(function);
+
+                if (stage == HlslShaderStage.Pixel)
+                {
+                    pixelOutputs.UnionWith(new EntrySemantics(compilation, program).SignaturesOf(function, stage).Where(s => s.IsOutput).SelectMany(s => s.Elements).Select(e => e.Semantic.NameToken));
+                }
+
                 HlslCompilerSet compilers = SystemValueSemanticAnalyzer.CompilersOf(compilation, function, program)
                     .Aggregate(HlslCompilerSet.None, (all, c) => all | (c == SystemValueCompiler.Fxc ? HlslCompilerSet.Fxc : c == SystemValueCompiler.Dxc ? HlslCompilerSet.Dxc : HlslCompilerSet.None));
 
@@ -73,6 +80,17 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                     foreach (FunctionDeclarationSyntax function in functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export")))
                     {
                         CheckExportedResources(compilation, program, function, reported);
+                    }
+                }
+
+                foreach (SemanticSyntax semantic in declared.SelectMany(f => f.Semantics.Concat(f.ParameterList.SelectMany(p => p.Semantics)))
+                    .Concat(program.Structs.SelectMany(s => s.Fields).SelectMany(f => f.Variables).SelectMany(v => v.Semantics)))
+                {
+                    // エントリポイントの出力は、番号の範囲を配列の要素まで含めて検査する。
+                    if (semantic.Name.StartsWith("SV_Target", StringComparison.OrdinalIgnoreCase) && int.TryParse(semantic.Name.AsSpan("SV_Target".Length), out int index) && index > 7
+                        && !pixelOutputs.Contains(semantic.NameToken))
+                    {
+                        ReportDxc(compilation, program, semantic, semantic.NameToken, $"SV_Target の番号は 0 から 7 までです ('{semantic.Name}' を指定しています)。", reported);
                     }
                 }
 

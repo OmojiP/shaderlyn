@@ -94,6 +94,11 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                     rejecting &= HlslCompilerSet.Fxc;
                 }
 
+                if (rejecting.HasFlag(HlslCompilerSet.Dxc) && IsGuarded(identifier, body, [name, .. CopiesOf(name)]))
+                {
+                    rejecting &= HlslCompilerSet.Fxc;
+                }
+
                 if (rejecting.HasFlag(HlslCompilerSet.Fxc) && IsAssignedInBranchLater(identifier))
                 {
                     rejecting &= HlslCompilerSet.Dxc;
@@ -186,20 +191,23 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                     return HlslCompilerSet.None;
                 }
 
-                bool folds = !IsDxcOperation(compound.OperatorToken.Text.TrimEnd('='), access, compound.Right)
+                string symbol = compound.OperatorToken.Text.TrimEnd('=');
+                bool folds = !IsDxcOperation(symbol, access, compound.Right)
                     || compound.Ancestors().OfType<ForStatementSyntax>().Any(l => !IsUnrolledByDxc(compound, l));
 
                 return compound.Parent is ExpressionStatementSyntax statement && IsOutputLater(statement, name, value, access, 0)
-                    ? HlslCompilerSet.Fxc | (folds ? HlslCompilerSet.None : HlslCompilerSet.Dxc)
+                    ? HlslCompilerSet.Fxc | (folds && !(access is IdentifierExpressionSyntax && KeepsUndefined(symbol, access, compound.Right) && StoresUndefined(statement, name, [name])) ? HlslCompilerSet.None : HlslCompilerSet.Dxc)
                     : HlslCompilerSet.None;
             }
 
             if (access.Parent is PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } or PostfixUnaryExpressionSyntax)
             {
-                return access.Parent.Parent is ExpressionStatementSyntax statement && IsOutputLater(statement, name, value, access, 0) ? HlslCompilerSet.Fxc : HlslCompilerSet.None;
+                return access.Parent.Parent is ExpressionStatementSyntax statement && IsOutputLater(statement, name, value, access, 0)
+                    ? HlslCompilerSet.Fxc | (access is IdentifierExpressionSyntax && IsInteger(access) && StoresUndefined(statement, name, [name]) ? HlslCompilerSet.Dxc : HlslCompilerSet.None)
+                    : HlslCompilerSet.None;
             }
 
-            (ShaderSyntaxNode? user, HlslCompilerSet operated, bool isFolded) = Climb(access);
+            (ShaderSyntaxNode? user, HlslCompilerSet operated, bool isUndefined) = Climb(access);
 
             if (user is null)
             {
@@ -211,14 +219,13 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                 && accumulated.Ancestors().OfType<ForStatementSyntax>().Any(l => !IsUnrolledByDxc(accumulated, l)))
             {
                 operated &= HlslCompilerSet.Fxc;
+                isUndefined = false;
             }
 
             // 不定の値は、演算をしなくても UAV に書き込めない。
-            if (user is AssignmentExpressionSyntax { OperatorToken.Text: "=", Parent: ExpressionStatementSyntax, Left: ElementAccessExpressionSyntax } stored && IsWriteToResource(stored))
+            if (user is AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } stored && IsWriteToResource(stored))
             {
-                return operated != HlslCompilerSet.None ? operated
-                    : isFolded || scope.Types.TypeOf(stored.Left) is not { } element || !IsSameScalar(element, access) ? HlslCompilerSet.Fxc
-                    : HlslCompilerSet.Both;
+                return HlslCompilerSet.Fxc | operated | (isUndefined && WritesUndefined(stored, access) ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
             }
 
             // FXC は、値で決まる経路から値を返すと、演算をしなくても誤りにする。
@@ -227,23 +234,35 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                 return HlslCompilerSet.Fxc;
             }
 
+            if (isUndefined && StoresUndefined(user, access, [name]))
+            {
+                return HlslCompilerSet.Both;
+            }
+
+            // sum += x の結果は、sum の値がコンパイル時に決まる場合に DXC で定数になる。
+            if (user is AssignmentExpressionSyntax { OperatorToken.Text: "+=" or "-=" or "*=" or "/=", Left: IdentifierExpressionSyntax sum, Parent: ExpressionStatementSyntax } combined
+                && (combined.OperatorToken.Text is "+=" or "-=" || !IsInteger(sum)))
+            {
+                operated = HlslCompilerSet.Fxc;
+            }
+
             if (operated == HlslCompilerSet.None && user is VariableDeclaratorSyntax { IsArray: false } or AssignmentExpressionSyntax { OperatorToken.Text: "=", Left: IdentifierExpressionSyntax, Parent: ExpressionStatementSyntax })
             {
-                return OutputOfCopy(user, access);
+                return OutputOfCopy(user, access, 0);
             }
 
             return operated != HlslCompilerSet.None && IsOutputBy(user, 0) ? operated : HlslCompilerSet.None;
         }
 
         /// <summary>不定の値をそのまま入れた変数を、続けて演算に使用する場合に、誤りにするコンパイラ。</summary>
-        private HlslCompilerSet OutputOfCopy(ShaderSyntaxNode user, ExpressionSyntax access)
+        private HlslCompilerSet OutputOfCopy(ShaderSyntaxNode user, ExpressionSyntax access, int depth)
         {
             string? copy = user is VariableDeclaratorSyntax declarator ? declarator.Name : ((IdentifierExpressionSyntax)((AssignmentExpressionSyntax)user).Left).Name;
 
-            // 1 回だけ書き込み、1 回だけ使用する変数。
-            if (copy is null || !IsUnique(copy) || function.ParameterList.Any(p => p.Name == copy)
+            // コピーした後に書き込まず、1 回だけ使用する変数。
+            if (copy is null || depth > MaxDepth || !IsUnique(copy) || function.ParameterList.Any(p => p.Name == copy)
                 || user.Ancestors().TakeWhile(a => a != body).Any(a => a is not (LocalDeclarationStatementSyntax or VariableDeclarationSyntax or ExpressionStatementSyntax))
-                || _writes.Count(w => HlslWrite.RootOf(w.Target)?.Name == copy) > (user is VariableDeclaratorSyntax ? 0 : 1)
+                || _writes.Any(w => HlslWrite.RootOf(w.Target)?.Name == copy && _order[w.Node] > _order[user])
                 || body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Where(i => i.Name == copy && _order[i] > _order[user] && !i.Ancestors().Contains(user)).ToArray() is not [{ } use]
                 || AccessOf(use) != use
                 || IndexRangeAnalyzer.IsDead(use, scope.Constants, HlslConstantForm.Propagated))
@@ -251,37 +270,135 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                 return HlslCompilerSet.None;
             }
 
-            (ShaderSyntaxNode? next, HlslCompilerSet operated, bool isFolded) = Climb(use);
+            (ShaderSyntaxNode? next, HlslCompilerSet operated, _) = Climb(use);
+            HlslCompilerSet rejecting = scope.Types.TypeOf(use) is { } type && IsSameScalar(type, access) ? HlslCompilerSet.Both : HlslCompilerSet.Fxc;
 
-            if (scope.Types.TypeOf(use) is not { } type || !IsSameScalar(type, access))
+            if (operated == HlslCompilerSet.None && next is AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } stored && IsWriteToResource(stored))
             {
-                operated &= HlslCompilerSet.Fxc;
-            }
-            else if (operated == HlslCompilerSet.None && !isFolded
-                && next is AssignmentExpressionSyntax { OperatorToken.Text: "=", Left: ElementAccessExpressionSyntax } stored && IsWriteToResource(stored)
-                && scope.Types.TypeOf(stored.Left) is { } element && IsSameScalar(element, use))
-            {
-                return HlslCompilerSet.Both;
+                return HlslCompilerSet.Fxc;
             }
 
+            if (operated == HlslCompilerSet.None && next is VariableDeclaratorSyntax { IsArray: false } or AssignmentExpressionSyntax { OperatorToken.Text: "=", Left: IdentifierExpressionSyntax, Parent: ExpressionStatementSyntax })
+            {
+                return OutputOfCopy(next, use, depth + 1) & rejecting;
+            }
+
+            operated &= rejecting;
             return next is not null && operated != HlslCompilerSet.None && IsOutputBy(next, 0) ? operated : HlslCompilerSet.None;
         }
 
+        /// <summary>DXC で不定のままの値を、書き換えずに UAV に書き込むか。</summary>
+        /// <param name="user">値を入れる宣言か代入。</param>
+        /// <param name="source">不定の値。</param>
+        /// <param name="names">不定の値を持つ変数。</param>
+        private bool StoresUndefined(ShaderSyntaxNode user, ExpressionSyntax source, ImmutableArray<string> names)
+        {
+            (StatementSyntax? statement, string? name) = user switch
+            {
+                VariableDeclaratorSyntax { IsArray: false } variable => ((StatementSyntax?)variable.Ancestors().OfType<LocalDeclarationStatementSyntax>().FirstOrDefault(), (string?)variable.Name),
+                AssignmentExpressionSyntax { OperatorToken.Text: "=", Left: IdentifierExpressionSyntax target, Parent: ExpressionStatementSyntax assigned } => (assigned, target.Name),
+                AssignmentExpressionSyntax { OperatorToken.Text: "+=" or "-=" or "^=", Left: IdentifierExpressionSyntax target, Parent: ExpressionStatementSyntax added } when IsInteger(target) && IsInteger(source) => (added, target.Name),
+                _ => (null, null),
+            };
+
+            return statement is not null && name is not null && TypeOfLocal(name) is { } type && IsSameScalar(type, source) && StoresUndefined(statement, name, names.Add(name));
+        }
+
+        /// <summary>文で変数に入れた不定の値を、書き換えずに UAV に書き込むか。</summary>
+        private bool StoresUndefined(StatementSyntax statement, string name, ImmutableArray<string> names)
+        {
+            // 一部の経路だけで不定になる値は、DXC がほかの経路の値に置き換える。
+            if (names.Length > MaxDepth || !IsUnique(name) || statement.Parent is not BlockStatementSyntax block
+                || _writes.Any(w => HlslWrite.RootOf(w.Target)?.Name == name && _order[w.Node] > _order[statement] && !w.Node.Ancestors().Contains(statement)
+                    && !(w.Node is AssignmentExpressionSyntax { OperatorToken.Text: "+=" or "-=", Left: IdentifierExpressionSyntax added, Parent: { } parent } && parent.Parent == block && IsInteger(added))))
+            {
+                return false;
+            }
+
+            return block.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>()
+                .Where(i => i.Name == name && _order[i] > _order[statement] && !i.Ancestors().Contains(statement) && AccessOf(i) == i)
+                .Any(use => !IndexRangeAnalyzer.IsDead(use, scope.Constants, HlslConstantForm.Propagated)
+                    && Climb(use) is ({ } next, _, true)
+                    && !IsGuarded(next, block, names)
+                    && (next is AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } stored && IsWriteToResource(stored)
+                        ? WritesUndefined(stored, use)
+                        : StoresUndefined(next, use, names)));
+        }
+
+        /// <summary>変数の値を使用して宣言するか代入する変数。</summary>
+        private IEnumerable<string> CopiesOf(string name)
+            => body.DescendantNodesAndSelf().Select(n => n switch
+            {
+                VariableDeclaratorSyntax { Initializer: { } initializer } variable when Mentions(initializer, name) => variable.Name,
+                AssignmentExpressionSyntax assignment when Mentions(assignment.Right, name) => HlslWrite.RootOf(assignment.Left)?.Name,
+                _ => null,
+            }).OfType<string>();
+
+        /// <summary>不定の値で決まる条件の中か。DXC は、このような経路を削除する。</summary>
+        private static bool IsGuarded(ShaderSyntaxNode node, ShaderSyntaxNode within, ImmutableArray<string> names)
+            => node.Ancestors().TakeWhile(a => a != within).OfType<ShaderSyntaxNode>().Any(a => a switch
+            {
+                IfStatementSyntax branch => !node.Ancestors().Contains(branch.Condition) && names.Any(n => Mentions(branch.Condition, n)),
+                ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax or SwitchStatementSyntax => a.ChildNodesAndTokens().Any(c => c.Node is ExpressionSyntax condition && !node.Ancestors().Contains(condition) && names.Any(n => Mentions(condition, n))),
+                _ => false,
+            });
+
+        /// <summary>UAV への代入が、不定の値を型を変換せずに書き込むか。</summary>
+        private bool WritesUndefined(AssignmentExpressionSyntax stored, ExpressionSyntax value)
+            => scope.Types.TypeOf(stored.Left) is { } element && IsSameScalar(element, value)
+               && (stored.OperatorToken.Text is "=" or "+=" or "-=" || stored.OperatorToken.Text == (IsInteger(value) ? "^=" : "*="));
+
+        /// <summary>局所変数の型。</summary>
+        private HlslValueType? TypeOfLocal(string name)
+            => body.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().SelectMany(d => d.Variables.Select(v => (d, v))).FirstOrDefault(p => p.v.Name == name) is ({ } declaration, { } variable)
+                ? scope.Types.Declared(declaration.Type.Name, variable.AllArrayRanks)
+                : null;
+
+        /// <summary>DXC が、不定の値との演算の結果も不定とみなす、整数の演算か。</summary>
+        private bool KeepsUndefined(string symbol, ExpressionSyntax value, ExpressionSyntax other) => symbol is "+" or "-" or "^" && IsInteger(value) && IsInteger(other);
+
+        private bool IsInteger(ExpressionSyntax expression)
+            => scope.Types.TypeOf(expression) is { IsArray: false } type
+               && scope.Compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape)
+               && shape.BaseName is "int" or "uint";
+
+        /// <summary>もう一方の値によって、不定の値に関係なく結果が決まるビット演算か。</summary>
+        private bool IsFixedBitOperation(BinaryExpressionSyntax binary, ExpressionSyntax other)
+            => scope.Constants.Evaluate(other) is { } constant && binary.OperatorToken.Text switch
+            {
+                "&" => constant.Value == 0,
+                "|" => constant.Value is -1 or uint.MaxValue,
+                "%" => constant.Value is 1 or -1 or 0,
+                "<<" or ">>" => binary.Left == other && constant.Value == 0,
+                _ => false,
+            };
+
         /// <summary>必ず実行する、リソースの要素への代入か。</summary>
         private bool IsWriteToResource(AssignmentExpressionSyntax assignment)
-            => assignment.Left is ElementAccessExpressionSyntax { Target: var resource }
+            => ElementOf(assignment.Left) is ElementAccessExpressionSyntax { Target: var resource }
                && scope.Types.TypeOf(resource) is { IsArray: false } type
                && ResourceElementTypeAnalyzer.IsResource(type.Name)
                && !assignment.Ancestors().TakeWhile(a => a != body).Any(a => a is WhileStatementSyntax or DoWhileStatementSyntax or SwitchStatementSyntax)
                && !IndexRangeAnalyzer.IsDead(assignment, scope.Constants, HlslConstantForm.Propagated)
                && !StageRestrictedFeatureAnalyzer.MayBeRemoved(assignment, body, scope.Constants);
 
-        /// <summary>成分の型を変換せずに、式の値を入れられる型か。</summary>
+        /// <summary>要素のメンバーへの代入 (<c>buffer[i].color.x</c>) の、要素を表す部分。</summary>
+        private static ExpressionSyntax ElementOf(ExpressionSyntax target)
+        {
+            while (target is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member)
+            {
+                target = member.Target;
+            }
+
+            return target;
+        }
+
+        /// <summary>成分の型を変換せずに、式の値を入れられる型か。int と uint の間の変換は、値を変えない。</summary>
         private bool IsSameScalar(HlslValueType target, ExpressionSyntax value)
             => scope.Types.TypeOf(value) is { IsArray: false } type
                && scope.Compilation.TypeSystem.TryDescribeNumeric(target.Name, out ShaderNumericShape to)
                && scope.Compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape from)
-               && to.BaseName == from.BaseName && to.BaseName != "bool";
+               && (to.BaseName == from.BaseName ? to.BaseName != "bool" : to.BaseName is "int" or "uint" && from.BaseName is "int" or "uint");
 
         /// <summary>DXC が、不定の値を使用しても定数にしない演算か。</summary>
         private bool IsDxcOperation(string symbol, ExpressionSyntax value, ExpressionSyntax other)
@@ -303,7 +420,7 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
             ExpressionStatementSyntax { Expression: InvocationExpressionSyntax { TargetName: "clip" } } => true,
             IfStatementSyntax branch => branch.ThenStatement is JumpStatementSyntax or BlockStatementSyntax { Statements: [JumpStatementSyntax] }
                                         && branch.ThenStatement.DescendantTokens().Any(t => t.Text == "discard"),
-            AssignmentExpressionSyntax { OperatorToken.Text: "=", Left: ElementAccessExpressionSyntax } stored when IsWriteToResource(stored) => true,
+            AssignmentExpressionSyntax stored when IsWriteToResource(stored) => true,
             AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax statement } assignment
                 => HlslWrite.RootOf(assignment.Left) is { } target && IsOutputLater(statement, target.Name, null, assignment.Left, depth),
             VariableDeclaratorSyntax { IsArray: false } variable when variable.Ancestors().OfType<LocalDeclarationStatementSyntax>().FirstOrDefault() is { } statement
@@ -312,12 +429,14 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
         };
 
         /// <summary>結果を、値を捨てない式だけを通して使用する文か代入。</summary>
-        private (ShaderSyntaxNode? User, HlslCompilerSet Operated, bool IsFolded) Climb(ExpressionSyntax access, int depth = 0)
+        /// <returns>文か代入、演算を誤りにするコンパイラ、DXC で値が不定のままか。</returns>
+        private (ShaderSyntaxNode? User, HlslCompilerSet Operated, bool IsUndefined) Climb(ExpressionSyntax access, int depth = 0)
         {
             HlslCompilerSet operated = HlslCompilerSet.None;
 
             // DXC は、最初の演算で不定の値が定数になる場合に、誤りにしない。
             bool isFolded = false;
+            bool isNegated = false;
             ShaderSyntaxNode child = access;
 
             while (child.Parent is ShaderSyntaxNode parent)
@@ -329,6 +448,21 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
 
                     case CastExpressionSyntax cast when scope.IsNumeric(cast.Type.Name):
                         isFolded |= !operated.HasFlag(HlslCompilerSet.Dxc) && !IsSameScalar(new HlslValueType(cast.Type.Name, []), cast.Operand);
+                        break;
+
+                    case BinaryExpressionSyntax binary when binary.OperatorToken.Text is "+" or "-" or "^"
+                                                            && (binary.OperatorToken.Text == "+" || !HaveSameTokens(binary.Left, binary.Right))
+                                                            && KeepsUndefined(binary.OperatorToken.Text, (ExpressionSyntax)child, binary.Left == child ? binary.Right : binary.Left):
+                        operated |= HlslCompilerSet.Fxc;
+                        break;
+
+                    case PrefixUnaryExpressionSyntax { OperatorToken.Text: "~" }:
+                        operated |= HlslCompilerSet.Fxc;
+                        break;
+
+                    case BinaryExpressionSyntax binary when binary.OperatorToken.Text is "&" or "|" or "%" or "<<" or ">>"
+                                                            && !HaveSameTokens(binary.Left, binary.Right) && !IsFixedBitOperation(binary, binary.Left == child ? binary.Right : binary.Left):
+                        Operate(false);
                         break;
 
                     // x - x と x == x は、値に関係なく結果が決まる。
@@ -347,6 +481,7 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
 
                     case PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" or "!" }:
                         operated |= HlslCompilerSet.Fxc;
+                        isNegated |= !IsInteger((ExpressionSyntax)child);
                         break;
 
                     case ConditionalExpressionSyntax conditional when scope.Constants.Evaluate(conditional.Condition) is null:
@@ -362,14 +497,19 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                     case InvocationExpressionSyntax { TargetName: { } called } invocation when child != invocation.Target:
                         if (scope.IsNumeric(called))
                         {
+                            isFolded |= !operated.HasFlag(HlslCompilerSet.Dxc) && !IsSameScalar(new HlslValueType(called, []), (ExpressionSyntax)child);
                             break;
                         }
 
                         if (depth < MaxDepth && ClimbCallee(invocation, child, depth) is { } inner)
                         {
-                            if (inner != HlslCompilerSet.None)
+                            if (inner.IsUndefined)
                             {
-                                Operate(inner.HasFlag(HlslCompilerSet.Dxc) && IsFloat((ExpressionSyntax)child) && AreVariables(invocation, child));
+                                operated |= inner.Operated;
+                            }
+                            else if (inner.Operated != HlslCompilerSet.None)
+                            {
+                                Operate(inner.Operated.HasFlag(HlslCompilerSet.Dxc) && IsFloat((ExpressionSyntax)child) && AreVariables(invocation, child));
                             }
 
                             break;
@@ -401,7 +541,7 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                         return (null, HlslCompilerSet.None, false);
 
                     default:
-                        return (parent, operated, isFolded);
+                        return (parent, operated, !isFolded && !isNegated && !operated.HasFlag(HlslCompilerSet.Dxc));
                 }
 
                 child = parent;
@@ -421,8 +561,8 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
             => invocation.ArgumentExpressions.Where(a => a != argument).All(a => scope.Constants.Evaluate(a) is null
                 && !argument.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => Mentions(a, i.Name)));
 
-        /// <summary>式を返すだけの利用者の関数が、仮引数の値を演算に使用して返す場合に、誤りにするコンパイラ。特定できない場合は <see langword="null"/>。</summary>
-        private HlslCompilerSet? ClimbCallee(InvocationExpressionSyntax invocation, ShaderSyntaxNode argument, int depth)
+        /// <summary>式を返すだけの利用者の関数が、仮引数の値を演算に使用して返す場合に、誤りにするコンパイラと、DXC で値が不定のままか。特定できない場合は <see langword="null"/>。</summary>
+        private (HlslCompilerSet Operated, bool IsUndefined)? ClimbCallee(InvocationExpressionSyntax invocation, ShaderSyntaxNode argument, int depth)
         {
             int index = invocation.ArgumentExpressions.TakeWhile(a => a != argument).Count();
 
@@ -434,9 +574,11 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                 return null;
             }
 
-            (ShaderSyntaxNode? user, HlslCompilerSet operated, _) = Climb(use, depth + 1);
+            (ShaderSyntaxNode? user, HlslCompilerSet operated, bool isUndefined) = Climb(use, depth + 1);
 
-            return user == statement ? operated : null;
+            return user != statement ? null
+                : (operated, isUndefined && argument is ExpressionSyntax given && IsSameScalar(new HlslValueType(parameter.Type.Name, []), given)
+                    && callee.ReturnType.ArrayRanks.IsDefaultOrEmpty && IsSameScalar(new HlslValueType(callee.ReturnType.Name, []), given));
         }
 
         /// <summary>文で変数に書き込んだ値が、その後に書き換えられずに出力されるか。</summary>

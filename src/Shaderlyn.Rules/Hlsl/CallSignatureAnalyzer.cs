@@ -274,7 +274,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        ReportAmbiguity(compilation, condition, binder, invocation, name, call, ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes), reported);
+        ReportAmbiguity(compilation, condition, binder, invocation, name, call, ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes, literalTargets: LiteralTargets(rejecting, arguments)), reported);
 
         // 受け付ける宣言が、呼び出しのあるすべての構成に存在するか。個数と同じ理由で、1 つあれば通すのでは足りない。
         // 個数の合う宣言がある構成だけで比べる。個数の合わない構成は上で報告している。
@@ -294,6 +294,10 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         AddMismatch(reported, binder.Program, arguments[rejected.Mismatch.Index], typeMissing, location, name, rejected.Declaration, rejected.Mismatch);
     }
+
+    /// <summary>リテラルを <c>out</c>・<c>inout</c> の仮引数に渡すことだけが理由で、受け付けない宣言。</summary>
+    private static IEnumerable<FunctionDeclarationSyntax> LiteralTargets(List<(FunctionDeclarationSyntax Declaration, Mismatch Mismatch)> rejecting, ImmutableArray<ExpressionSyntax> arguments)
+        => rejecting.Where(r => r.Mismatch.Kind == MismatchKind.NotAssignable && AmbiguousCallFinder.IsLiteral(arguments[r.Mismatch.Index])).Select(r => r.Declaration);
 
     /// <summary>実引数の型が構成によって変わる呼び出しを、仮定ごとに検査する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
@@ -353,7 +357,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
-            ReportAmbiguity(compilation, condition, binder, invocation, name, under, ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes), reported);
+            ReportAmbiguity(compilation, condition, binder, invocation, name, under, ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes, literalTargets: LiteralTargets(rejecting, arguments)), reported);
 
             if (PresentCondition(condition, present) is not { } presentCondition
                 || FindUncovered(compilation, binder.Program, condition, under.And(presentCondition), accepting) is not { } typeMissing
