@@ -111,6 +111,17 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
                                               && !IsHandle(type.TemplateArguments)
                                               && ContainsResource(structs, element.Text, 0)
                                               && !IsUnusedBuffer(type, element.Text):
+                        // 戻り値の型の Optional は、none を返す場合だけ誤りになる。
+                        if (type is { NameToken.Text: "Optional", ArrayRanks.IsEmpty: true, Parent: FunctionDeclarationSyntax returning } && returning.ReturnType == type)
+                        {
+                            foreach (ReturnStatementSyntax none in returning.Body?.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Where(r => r.Expression is IdentifierExpressionSyntax { Name: "none" }) ?? [])
+                            {
+                                Report(SlangRuleDescriptors.ResourceInContainer, none.Expression!.FirstToken!, $"資源の型 ({element.Text}) を包む Optional に、none は使用できません。");
+                            }
+
+                            break;
+                        }
+
                         Report(SlangRuleDescriptors.ResourceInContainer, type.NameToken,
                             $"{type.NameToken.Text} に資源の型 ({element.Text}{(IsResource(element.Text) ? "" : " が資源を含む")}) は包めません。");
                         break;

@@ -5,6 +5,7 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Environments;
+using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -28,6 +29,14 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
 
         HashSet<Location> reported = [];
 
+        void Report(ShaderSyntaxToken at, string message)
+        {
+            if (compilation.IsReportable(at) && at.GetLocation() is { } location && reported.Add(location))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.AmbiguousLocalResource, location, message));
+            }
+        }
+
         foreach (AnalyzedProgram program in compilation.Programs)
         {
             CompilationUnitSyntax root = program.Tree.Root;
@@ -35,6 +44,8 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
             // 指すリソースを選べる、名前が 1 つの宣言に決まるグローバル変数。
             HashSet<string> opaque = [.. root.Declarations.OfType<VariableDeclarationSyntax>().Where(d => IsOpaque(d.Type)).SelectMany(d => d.Variables).Select(v => v.Name)
                 .GroupBy(n => n, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Key)];
+
+            CheckEmptyOptionals(compilation, program, Report);
 
             if (opaque.Count < 2)
             {
@@ -66,6 +77,48 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>ジェネリックな構造体のメンバーが常に <c>none</c> を返す場合の、リソースの <c>Optional</c> の値の使用。</summary>
+    /// <remarks>宣言の型だけで決まるものは <see cref="SlangDeclarationAnalyzer"/> が検査する。</remarks>
+    private static void CheckEmptyOptionals(ShaderCompilation compilation, AnalyzedProgram program, Action<ShaderSyntaxToken, string> report)
+    {
+        CompilationUnitSyntax root = program.Tree.Root;
+        SlangTypeContents types = new(program);
+        SlangExecutedCode? executed = null;
+
+        foreach (MemberAccessExpressionSyntax value in root.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>().Where(m => m.Name == "value"))
+        {
+            // 引数のない添字 (x[]) は、解析を省略した式になる。
+            (string? receiver, string? member) = value.Target switch
+            {
+                InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax name } method } => (name.Name, method.Name),
+                ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax name } => (name.Name, null),
+                IncompleteExpressionSyntax { Tokens: [{ Kind: ShaderSyntaxKind.IdentifierToken } name, { Kind: ShaderSyntaxKind.OpenBracketToken }, _] } => (name.Text, null),
+                _ => ((string?)null, (string?)null),
+            };
+
+            if (receiver is null
+                || root.DescendantNodesAndSelf().Where(n => (n is VariableDeclaratorSyntax variable && variable.Name == receiver) || (n is ParameterSyntax parameter && parameter.Name == receiver)).ToArray()
+                    is not [VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax, Type: { } type } }]
+                || type.TemplateArguments is not [{ Kind: ShaderSyntaxKind.IdentifierToken } resource]
+                || types.Find(type.NameToken.Text) is not { GenericParameterTokens: [_, var typeParameter, _] } structure
+                || !types.Contains([resource], n => IsOpaqueName(n)))
+            {
+                continue;
+            }
+
+            // __subscript の accessor は、同じ戻り値の関数として構文木に含まれる。
+            FunctionDeclarationSyntax[] members = [.. structure.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
+                .Where(f => f.Body is not null && (member is null ? f.Name.StartsWith("__subscript", StringComparison.Ordinal) : f.Name == member))];
+
+            if (members is [{ ReturnType: { NameToken.Text: "Optional", TemplateArguments: [var wrapped] } } only] && wrapped.Text == typeParameter.Text
+                && only.Body!.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().ToArray() is [{ Expression: IdentifierExpressionSyntax { Name: "none", Identifier: var none } }]
+                && (executed ??= new(compilation, program)).IsExecuted(value))
+            {
+                report(none, $"'{structure.Name}<{resource.Text}>' では、リソースを含む {resource.Text} の none の値を使用できません。");
+            }
+        }
+    }
+
     /// <summary>slangc が誤りを報告する位置。局所変数の宣言か、リソースを選ぶ式か、リソースを返す関数の呼び出し。</summary>
     private static ShaderSyntaxNode? Origin(ShaderSyntaxNode access, ImmutableArray<FunctionDeclarationSyntax> functions)
     {
@@ -80,7 +133,8 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
                 return selected;
             }
 
-            if (variable is not null)
+            // 使用する側のオブジェクト (RayQuery) は、選んだリソースではない。
+            if (variable is not null and not { Parent: VariableDeclarationSyntax { Type.NameToken.Text: "RayQuery" } })
             {
                 return variable;
             }
@@ -108,7 +162,10 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
 
     private static bool IsOpaque(TypeSyntax type)
         => type is { IsPointer: false, NestedTypeTokens.IsEmpty: true }
-           && type.NameToken.Text is "SamplerState" or "SamplerComparisonState" or "Buffer" or "RWBuffer" or "RaytracingAccelerationStructure" or "SubpassInput" or "SubpassInputMS"
+           && IsOpaqueName(type.NameToken.Text);
+
+    private static bool IsOpaqueName(string name)
+        => name is "SamplerState" or "SamplerComparisonState" or "Buffer" or "RWBuffer" or "RaytracingAccelerationStructure" or "SubpassInput" or "SubpassInputMS"
                or "Texture1D" or "Texture2D" or "Texture3D" or "TextureCube" or "Texture1DArray" or "Texture2DArray" or "TextureCubeArray" or "Texture2DMS" or "Texture2DMSArray"
                or "RWTexture1D" or "RWTexture2D" or "RWTexture3D" or "RWTexture1DArray" or "RWTexture2DArray" or "Sampler1D" or "Sampler2D" or "Sampler3D" or "SamplerCube";
 }

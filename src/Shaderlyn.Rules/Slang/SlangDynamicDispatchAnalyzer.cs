@@ -52,6 +52,7 @@ internal sealed partial class SlangDynamicDispatchAnalyzer : SemanticRuleAnalyze
 
             CheckParameters(root, types, executed, Report);
             CheckSpecializedCalls(compilation, program, types, executed, Report);
+            CheckErasedTypes(compilation, program, types, Report);
             CheckAccessors(program.Tree.PreprocessResult.Tokens, types, Report);
             CheckImplementations(program.Tree.PreprocessResult.Tokens, root, types, executed, allowsResources, Report);
         }
