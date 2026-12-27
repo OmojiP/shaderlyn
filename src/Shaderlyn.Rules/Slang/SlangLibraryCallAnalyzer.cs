@@ -112,7 +112,11 @@ internal sealed class SlangLibraryCallAnalyzer : SemanticRuleAnalyzer
 
                 SlangFunctionSignatures.Argument?[] described = [.. arguments.Select(shapes.Describe)];
 
-                if (overloads.Any(o => SlangFunctionSignatures.MayAccept(o, described, compilation.TypeSystem))
+                // diffPair は、整数のスカラーを浮動小数点数に変換するが、整数のベクトルと bool だけの引数は受け付けない。
+                bool isIntegerPair = name == "diffPair" && described.All(a => a?.Shape is { } shape
+                    && (shape.BaseName == "bool" || (shape.Kind != ShaderNumericKind.Scalar && shape.BaseName is "int" or "uint")));
+
+                if ((!isIntegerPair && overloads.Any(o => SlangFunctionSignatures.MayAccept(o, described, compilation.TypeSystem)))
                     || target.GetLocation() is not { } location
                     || !reported.Add(location))
                 {

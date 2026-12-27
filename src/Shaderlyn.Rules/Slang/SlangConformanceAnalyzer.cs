@@ -1279,6 +1279,20 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     }
                 }
             }
+
+            // DifferentialPair の型引数が、整数の値とその CoopVec・ベクトル・行列か、IDifferentiable に適合しない構造体か。
+            bool IsNotDifferentiable(ImmutableArray<ShaderSyntaxToken> arguments) => arguments switch
+            {
+                [{ Text: "CoopVec" or "vector" or "matrix" }, { Kind: ShaderSyntaxKind.LessThanToken }, { } element, ..]
+                    => binder.TypeSystem.TryDescribeNumeric(element.Text, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar && Violates(element.Text, "IDifferentiable"),
+                [{ } element, { Kind: ShaderSyntaxKind.OpenBracketToken }, ..]
+                    => binder.TypeSystem.TryDescribeNumeric(element.Text, out _) && Violates(element.Text, "IDifferentiable"),
+                [{ Kind: ShaderSyntaxKind.IdentifierToken } single]
+                    => types.TryGetValue(single.Text, out HashSet<string>? bases) && bases is not null && !interfaces.ContainsKey(single.Text) ? !extended.Contains(single.Text) && model.Conforms(single.Text, "IDifferentiable") == false
+                        : binder.TypeSystem.TryDescribeNumeric(single.Text, out _) && Violates(single.Text, "IDifferentiable"),
+                _ => false,
+            };
+
             foreach (ShaderSyntaxNode node in root.DescendantNodesAndSelf())
             {
                 switch (node)
@@ -1313,6 +1327,11 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                         break;
 
                     // f<X>(…) (構文解析が型引数つきの名前の式にしたもの)
+                    // DifferentialPair<int>(1, 0)
+                    case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax { Name: "DifferentialPair" } pair } when !structs.ContainsKey(pair.Name) && IsNotDifferentiable(pair.TypeArguments):
+                        Report(pair.Identifier, string.Concat(pair.TypeArguments.Select(t => t.Text)), "IDifferentiable", "T", pair.Name);
+                        break;
+
                     case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax named } genericCall
                         when functions.TryGetValue(named.Name, out Generic? explicitGeneric) && explicitGeneric is not null:
                         CheckArguments(explicitGeneric, SimpleArguments(named.TypeArguments), named.Identifier, genericCall);
@@ -1329,10 +1348,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     // DescriptorHandle<ParameterBlock<U>> (標準ライブラリのジェネリックの型の、型の仮引数の制約)
                     case TypeSyntax type when type.OpenAngle is not null && !type.TemplateArguments.IsDefaultOrEmpty
                                               && !structs.ContainsKey(type.NameToken.Text) && !interfaces.ContainsKey(type.NameToken.Text):
-                        // 整数の CoopVec は、IDifferentiable に適合しない。
-                        if (type.NameToken.Text == "DifferentialPair" && type.TemplateArguments is [{ Text: "CoopVec" }, _, { } element, ..]
-                            && binder.TypeSystem.TryDescribeNumeric(element.Text, out ShaderNumericShape elementShape) && elementShape.Kind == ShaderNumericKind.Scalar
-                            && Violates(element.Text, "IDifferentiable"))
+                        if (type.NameToken.Text == "DifferentialPair" && IsNotDifferentiable(type.TemplateArguments))
                         {
                             Report(type.NameToken, string.Concat(type.TemplateArguments.Select(t => t.Text)), "IDifferentiable", "T", type.NameToken.Text);
                             break;

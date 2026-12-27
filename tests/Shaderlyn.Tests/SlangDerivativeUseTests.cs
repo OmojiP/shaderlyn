@@ -38,6 +38,75 @@ public sealed class SlangDerivativeUseTests
         => Assert.Equal(expected, Count($"[Differentiable] float f(float x) {{ {statement} return x; }}", "", "SG0360"));
 
     [Theory]
+    [InlineData("[Differentiable] float k(float x) { return x; }", "s = k(v);", 1)]
+    [InlineData("[Differentiable] float k(no_diff float x) { return x; }", "s = k(1.0);", 1)]
+    [InlineData("[Differentiable] float k<T : IFloat>(T x) { return 1; }", "s = k(v);", 1)]
+    [InlineData("struct M { [Differentiable] static float k(float x) { return x; } }", "s = M.k(v);", 1)]
+    [InlineData("[ForwardDifferentiable] float k(float x) { return x; }", "s = k(v);", 0)]
+    [InlineData("[__readNone][Differentiable] float k(float x) { return x; }", "s = k(v);", 1)]
+    [InlineData("[__readNone] void d(inout DifferentialPair<float> x, float y) { }\n[__readNone][BackwardDerivative(d)] float k(float x) { return x; }", "s = k(v);", 0)]
+    [InlineData("[__readNone] void d(inout DifferentialPair<float> x, float y) { }\n[__readNone][BackwardDerivative(d)] float k(float x) { return x; }", "s = k(w);", 1)]
+    [InlineData("void d(inout DifferentialPair<float> x, float y) { }\n[__readNone][BackwardDerivative(d)] float k(float x) { return x; }", "s = k(v);", 1)]
+    [InlineData("float k(float x) { return x; }", "s = k(v);", 0)]
+    [InlineData("[Differentiable] float k(float x) { return x; }", "s = no_diff k(v);", 0)]
+    [InlineData("[Differentiable] float k(float x) { return x; }", "if (false) s = k(v);", 0)]
+    [InlineData("", "s = sin(v);", 0)]
+    [InlineData("", "s = length(float2(w, 1));", 1)]
+    [InlineData("", "s += w;", 1)]
+    [InlineData("", "s = detach(w);", 0)]
+    [InlineData("", "s = round(w);", 0)]
+    public void no_diffの出力の仮引数への微分する値の書き込みを報告する(string declarations, string statement, int expected)
+        => Assert.Equal(expected, Count($"{declarations}\n[Differentiable] void f(no_diff float v, float w, no_diff inout float s) {{ {statement} }}", "", "SG0360"));
+
+    [Theory]
+    [InlineData("[Differentiable] float p(float v) { return v; }\n[Differentiable] float p(float2 v) { return v.x; }\n[PrimalSubstituteOf(p)] float q(float v) { return v; }", 1)]
+    [InlineData("[Differentiable] float p(float v) { return v; }\nfloat p(float2 v) { return v.x; }\n[PrimalSubstituteOf(p)] float q(float2 v) { return v.x; }", 0)]
+    [InlineData("[Differentiable] T p<T : IFloat>(T v) { return v; }\n" + VectorOverload + "__generic<T : __BuiltinFloatingPointType, let N : int>\n[PrimalSubstituteOf(p)][Differentiable] vector<T, N> q(vector<T, N> v) { return v; }", 1)]
+    [InlineData(VectorOverload + "__generic<T : __BuiltinFloatingPointType, let N : int>\n[PrimalSubstituteOf(p)][Differentiable] vector<T, N> q(vector<T, N> v) { return v; }", 0)]
+    public void 多重定義に対する微分の属性を検査する(string declarations, int expected)
+        => Assert.Equal(expected, Count(declarations, "", "SG0360"));
+
+    private const string VectorOverload = "__generic<T : __BuiltinFloatingPointType, let N : int>\n[Differentiable] vector<T, N> p(vector<T, N> v) { return v; }\n";
+
+    [Theory]
+    [InlineData("nope", "", 1)]
+    [InlineData("nope<float>", "", 1)]
+    [InlineData("k", "", 0)]
+    [InlineData("sin", "", 0)]
+    [InlineData("k<float>", "let x = fwd_diff(k<int>)(diffPair(3, 1));", 1)]
+    [InlineData("k<float>", "let x = fwd_diff(k<float>)(diffPair(3.0, 1.0));", 0)]
+    public void 微分を追加する対象の関数を検査する(string target, string body, int expected)
+        => Assert.Equal(expected, Count($"T k<T : IArithmetic>(T x) {{ return x; }}\n__func_extension fwd_diff({target})(DifferentialPair<float> x) -> DifferentialPair<float> {{ return x; }}", body, "SG0360"));
+
+    [Theory]
+    [InlineData("inout P p", "float", Forward, 1)]
+    [InlineData("P p", "float", Forward, 0)]
+    [InlineData("inout P p", "float", "b[0] = f(1);", 0)]
+    public void 微分するポインターの出力と微分する値の混在を報告する(string parameter, string type, string body, int expected)
+        => Assert.Equal(expected, Count($"struct P : IDifferentiablePtrType {{ typealias Differential = P; uint o; }}\n[Differentiable] {type} m({parameter}, float x) {{ return x; }}\n"
+            + "[Differentiable] float f(float x) { P p; p.o = 1; return m(p, x); }", body, "SG0360"));
+
+    [Theory]
+    [InlineData("let p = DifferentialPair<CoopVec<uint, 4>>(CoopVec<uint, 4>(1), CoopVec<uint, 4>(0));", 1)]
+    [InlineData("let p = DifferentialPair<CoopVec<float, 4>>(CoopVec<float, 4>(1), CoopVec<float, 4>(0));", 0)]
+    [InlineData("DifferentialPair<vector<int, 4>> p;", 1)]
+    [InlineData("DifferentialPair<int[3]> p;", 1)]
+    [InlineData("DifferentialPair<float[3]> p;", 0)]
+    [InlineData("DifferentialPair<E> p;", 1)]
+    [InlineData("DifferentialPair<F> p;", 0)]
+    [InlineData("DifferentialPair<G> p;", 0)]
+    public void DifferentialPairの型引数を検査する(string body, int expected)
+        => Assert.Equal(expected, Count("struct E { int a; }\nstruct F : IDifferentiable { float a; }\nstruct G { int a; }\nextension G : IDifferentiable { }", body, "SG0349"));
+
+    [Theory]
+    [InlineData("int2 i = 1; let x = diffPair(i, i);", 1)]
+    [InlineData("let x = diffPair(true);", 1)]
+    [InlineData("let x = diffPair(3, 1);", 0)]
+    [InlineData("int2 i = 1; let x = diffPair(float2(i), i);", 0)]
+    public void diffPairに渡す整数のベクトルを報告する(string body, int expected)
+        => Assert.Equal(expected, Count("", body, "SG0391"));
+
+    [Theory]
     [InlineData("float f(float x) { return x; }", Forward, 1)]
     [InlineData("[ForwardDifferentiable] float f(float x) { return x; }", Forward, 0)]
     [InlineData("[ForwardDifferentiable] float f(float x) { return x; }", Backward, 1)]

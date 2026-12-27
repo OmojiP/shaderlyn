@@ -330,6 +330,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0392: `BFloat16`・`FloatE4M3`・`FloatE5M2` とほかの数値の型の暗黙の変換も報告する
 - HL0347: Slang の列挙型の値の仮引数に渡した、数値とほかの列挙型の値も報告する
 - SG0304: `[shader]` のないハルシェーダーの `[outputtopology]` も検査する
+- SG0360: `no_diff` の `out`・`inout` の仮引数への微分する値の書き込みと、`no_diff` の値だけを渡した微分する関数の結果の書き込み (E41031)、宣言が存在しない関数の `__func_extension fwd_diff(f)` (E30015)、
+  微分するポインターの出力と微分する値を持つ関数の呼び出し (E30118)、多重定義を指す `[PrimalSubstituteOf]`・`[BackwardDerivativeOf]` (E31148・E31158) も報告する
+- SG0349・SG0391: `DifferentialPair` の型引数に書いた整数の `CoopVec`・配列と `IDifferentiable` でない構造体、`diffPair` に渡す整数のベクトルと `bool` も報告する
+- Slang: `__generic<…>` の後ろに書いた関数の属性も解析する
 
 ### 修正
 

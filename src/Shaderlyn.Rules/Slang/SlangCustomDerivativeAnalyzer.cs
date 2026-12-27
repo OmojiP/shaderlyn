@@ -65,6 +65,13 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                 return found.Length == 1 || (found.Length == 2 && found.Count(f => f.Body is not null) == 1) ? found.First(f => f.Body is not null || found.Length == 1) : null;
             }
 
+            // 多重定義がある場合は、仮引数の型が同じものを、存在しない場合は微分の属性が最も弱いものを選ぶ。
+            FunctionDeclarationSyntax? FindSubstituted(string name, FunctionDeclarationSyntax substitute)
+                => Find(name, substitute.Parent) is { } single ? single
+                    : all.Where(f => f.Name == name && ReferenceEquals(f.Parent, substitute.Parent))
+                        .OrderBy(f => f.ParameterList.Select(p => TypeText(p.Type)).SequenceEqual(substitute.ParameterList.Select(p => TypeText(p.Type))) ? 0 : 1)
+                        .ThenBy(DifferentiabilityLevel).FirstOrDefault();
+
             // 微分の属性で指した関数の名前 (微分の関数として微分の文脈で使う)。
             HashSet<string> derivatives = [.. all.SelectMany(f => f.Attributes)
                 .Where(a => a.Name.Contains("Derivative", StringComparison.Ordinal) || a.Name.Contains("PrimalSubstitute", StringComparison.Ordinal))
@@ -99,6 +106,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
             CheckLostDerivatives(compilation, program, all, tokens, context);
             CheckDifferentiatedFunctions(compilation, program, all, tokens, Report);
             CheckFunctionExtensions(all, tokens, Report);
+            CheckExtensionTargets(compilation, program, all, tokens, Report);
 
             foreach (FunctionDeclarationSyntax function in all)
             {
@@ -112,12 +120,19 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                     // [PrimalSubstituteOf(f)] の関数は、f と同じか強い微分の属性が必要 (前向き < 後ろ向き。E31158)。
                     if (attribute.Name == "PrimalSubstituteOf"
                         && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.IdentifierToken } substituted]
-                        && Find(substituted.Text, function.Parent) is { } original
+                        && FindSubstituted(substituted.Text, function) is { } original
                         && DifferentiabilityLevel(original) is var required and > 0 and < 3
                         && DifferentiabilityLevel(function) < required)
                     {
                         Report(attribute.NameToken,
                             $"'{original.Name}' は{(required == 2 ? "後ろ向き" : "前向き")}に微分する関数なので、置き換える関数 '{function.Name}' にも [{(required == 2 ? "Differentiable" : "ForwardDifferentiable")}] を書いてください。");
+                        continue;
+                    }
+
+                    // vector<T, N> と T のどちらの多重定義も候補になる、ジェネリックの関数 (E31148)。
+                    if (attribute is { Name: "BackwardDerivativeOf" or "PrimalSubstituteOf", ArgumentTokens: [{ Kind: ShaderSyntaxKind.IdentifierToken } overloaded] } && AcceptsVectorAndAny(program, all, overloaded.Text, function))
+                    {
+                        Report(attribute.NameToken, $"'{overloaded.Text}' には、ジェネリックの多重定義が複数存在するため、対象の関数を特定できません。関数の名前を分けてください。");
                         continue;
                     }
 

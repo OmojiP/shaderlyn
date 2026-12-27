@@ -179,7 +179,7 @@ internal abstract class ShaderParser
     /// <summary>言語に固有の宣言を読む。属性を読んだ後に呼ぶ。既定は <see cref="TryParseLanguageDeclaration()"/> を呼ぶ。</summary>
     /// <param name="attributes">宣言の前の属性 (Slang の <c>[shader("compute")]</c> など)。</param>
     /// <returns>読んだ宣言。その言語の宣言でなければ <see langword="null"/>。</returns>
-    protected virtual DeclarationSyntax? TryParseLanguageDeclaration(ImmutableArray<AttributeSyntax> attributes) => TryParseLanguageDeclaration();
+    protected virtual DeclarationSyntax? TryParseLanguageDeclaration(ref ImmutableArray<AttributeSyntax> attributes) => TryParseLanguageDeclaration();
 
     /// <summary>修飾子と同じ綴りの語 (<c>out</c>・<c>point</c>・<c>buffer</c>、HLSL の <c>sample</c>・<c>precise</c>) を、後ろに名前が続かないときは変数の名前として読むか (Slang・HLSL)。</summary>
     protected virtual bool ModifierWordsCanBeNames => false;
@@ -394,7 +394,7 @@ internal abstract class ShaderParser
         }
 
         ImmutableArray<AttributeSyntax> attributes = ParseAttributes();
-        DeclarationSyntax declaration = ParseDeclaration(attributes);
+        DeclarationSyntax declaration = ParseDeclaration(ref attributes);
 
         if (!attributes.IsEmpty && declaration is not FunctionDeclarationSyntax)
         {
@@ -404,7 +404,7 @@ internal abstract class ShaderParser
         return declaration;
     }
 
-    private DeclarationSyntax ParseDeclaration(ImmutableArray<AttributeSyntax> attributes)
+    private DeclarationSyntax ParseDeclaration(ref ImmutableArray<AttributeSyntax> attributes)
     {
         // enum は DXC 2017 から使える。どのコンパイラと HLSL のバージョンでも使えなければ、報告して読み飛ばす (FXC / DXC 2016)。
         if (CurrentTextIs("enum") && !IsElaboratedEnum())
@@ -434,7 +434,7 @@ internal abstract class ShaderParser
             return ParseStaticAssert();
         }
 
-        if (TryParseLanguageDeclaration(attributes) is { } languageDeclaration)
+        if (TryParseLanguageDeclaration(ref attributes) is { } languageDeclaration)
         {
             return languageDeclaration;
         }

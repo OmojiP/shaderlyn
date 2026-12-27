@@ -274,7 +274,7 @@ internal sealed class SlangParser : ShaderParser
     }
 
     /// <inheritdoc/>
-    protected override DeclarationSyntax? TryParseLanguageDeclaration(ImmutableArray<AttributeSyntax> attributes)
+    protected override DeclarationSyntax? TryParseLanguageDeclaration(ref ImmutableArray<AttributeSyntax> attributes)
     {
         int start = Position;
 
@@ -291,7 +291,7 @@ internal sealed class SlangParser : ShaderParser
         {
             Advance();
             _ = TryParseGenericParameters();
-            _ = ParseAttributes();
+            attributes = [.. attributes, .. ParseAttributes()];
             start = Position;
         }
 
@@ -300,7 +300,7 @@ internal sealed class SlangParser : ShaderParser
         // 修飾子の後ろの属性 (__target_intrinsic(cpp, "…") [__readNone] int f();)。属性を読んだら、そこから先を宣言として読む (前の修飾子は残らない)。
         while (Current.Kind == ShaderSyntaxKind.OpenBracketToken && Peek(1).Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.OpenBracketToken && !modifiers.IsEmpty)
         {
-            _ = ParseAttributes();
+            attributes = [.. attributes, .. ParseAttributes()];
             modifiers = [.. modifiers, .. ParseModifiers()];
             start = Position;
         }

@@ -15,7 +15,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
     private static readonly HashSet<string> DifferentiableBuiltins = new(StringComparer.Ordinal)
     {
         "abs", "acos", "asin", "atan", "atan2", "cos", "cosh", "exp", "exp2", "frac", "log", "log2", "log10", "rcp", "rsqrt", "saturate", "sin", "sinh", "sqrt", "tan", "tanh",
-        "pow", "min", "max", "clamp", "lerp", "mad", "float", "float2", "float3", "float4", "half", "half2", "half3", "half4",
+        "pow", "min", "max", "clamp", "lerp", "mad", "fma", "fmod", "length", "distance", "dot", "cross", "normalize", "reflect", "refract", "mul", "degrees", "radians", "float", "float2", "float3", "float4", "half", "half2", "half3", "half4",
     };
 
     private static void CheckLostDerivatives(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax[] all, ImmutableArray<ShaderSyntaxToken> tokens, SyntaxTreeAnalysisContext context)
@@ -46,7 +46,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
             foreach (AssignmentExpressionSyntax assignment in assignments)
             {
-                if (assignment.OperatorToken.Text is "=" or "+=" or "-=" or "*=" or "/=" && LosesDerivative(assignment.Left) && Carries(assignment.Right, []))
+                if (assignment.OperatorToken.Text is "=" or "+=" or "-=" or "*=" or "/=" && LosesDerivative(assignment.Left) && Carries(assignment.Right, []) && !IsNeverExecuted(assignment))
                 {
                     Report(assignment.Left.LastToken, "微分する値を、微分を保持しない場所に書き込んでいます。微分しない場合は detach(…) を使用してください。");
                 }
@@ -69,7 +69,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                 }
             }
 
-            // 微分を保持しない場所か。IDifferentiable でない構造体のフィールド、no_diff のフィールド、関数の外の変数、構造化バッファの要素が当てはまる。
+            // 微分を保持しない場所か。IDifferentiable でない構造体のフィールド、no_diff のフィールドと out の仮引数、関数の外の変数、構造化バッファの要素が当てはまる。
             bool LosesDerivative(ExpressionSyntax target)
             {
                 bool hasLost = false;
@@ -104,13 +104,29 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
                         case IdentifierExpressionSyntax root:
                             return (hasLost && binder.ResolveName(root) is { Kind: DeclaredNameKind.Local })
-                                   || (IsOutside(root, hasIndex) && binder.GetEvaluatorFor(target).Evaluate(target) is { } written && DifferentiableType().IsMatch(written));
+                                   || ((IsOutside(root, hasIndex) || IsUndifferentiatedOutput(root)) && binder.GetEvaluatorFor(target).Evaluate(target) is { } written && DifferentiableType().IsMatch(written));
 
                         default:
                             return false;
                     }
                 }
             }
+
+            // no_diff を付けた out・inout の仮引数か。
+            bool IsUndifferentiatedOutput(IdentifierExpressionSyntax root)
+                => binder.ResolveName(root) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: ParameterSyntax parameter }] }
+                   && parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Select(t => t.Text).ToArray() is var modifiers && modifiers.Contains("no_diff") && modifiers.Any(m => m is "out" or "inout");
+
+            // 結果の微分が、実引数の微分だけで決まるか。ほかの微分する関数の結果は、no_diff の値を渡す場合も微分を持つ。
+            bool DependsOnlyOnArguments(FunctionDeclarationSyntax function, FunctionDeclarationSyntax? backward, FunctionDeclarationSyntax? forward)
+                => IsReadNone(function) && (backward is null || IsReadNone(backward)) && (forward is null || IsReadNone(forward))
+                   && (!function.GenericParameterTokens.IsDefaultOrEmpty || DifferentiabilityLevel(function) == 0);
+
+            // 属性は、前方宣言にだけ書いたものも有効になる。
+            bool IsReadNone(FunctionDeclarationSyntax function)
+                => all.Any(f => f.Name == function.Name && ReferenceEquals(f.Parent, function.Parent) && (f == function || f.Body is null) && f.Attributes.Any(a => a.Name == "__readNone"));
+
+            static bool IsNeverExecuted(ShaderSyntaxNode node) => node.Ancestors().OfType<IfStatementSyntax>().Any(b => b.Condition is LiteralExpressionSyntax { Token.Text: "0" or "false" } or IdentifierExpressionSyntax { Name: "false" } && node.Ancestors().Contains(b.ThenStatement));
 
             // groupshared・static の変数か、構造化バッファか。
             bool IsOutside(IdentifierExpressionSyntax root, bool hasIndex)
@@ -156,10 +172,24 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                     case MemberAccessExpressionSyntax { Target: var target } when binder.GetEvaluatorFor(target).Evaluate(target) is { } type && DifferentiableType().IsMatch(type):
                         return Carries(target, visited);
 
-                    case InvocationExpressionSyntax { TargetName: { } name } call when !IsNoDiff(call, tokens, positions):
+                    case InvocationExpressionSyntax call when !IsNoDiff(call, tokens, positions):
+                        if ((compilation.ResolveCall(call, program).Declaration ?? (HlslMemberCall.Find(compilation, program, call) is { Declarations: [var method] } ? method : null)) is { } differentiated
+                            && DifferentiableType().IsMatch(differentiated.ReturnType.Name)
+                            && !differentiated.ReturnType.ModifierTokens.Concat(differentiated.ModifierTokens).Any(t => t.Text == "no_diff")
+                            && !differentiated.Attributes.Any(a => a.Name == "TreatAsDifferentiable"))
+                        {
+                            FunctionDeclarationSyntax? backward = DerivativeOf(differentiated, backward: true, all);
+                            FunctionDeclarationSyntax? forward = DerivativeOf(differentiated, backward: false, all);
+                            int level = Math.Max(DifferentiabilityLevel(differentiated), backward is not null ? 2 : forward is not null ? 1 : 0);
+
+                            return level >= DifferentiabilityLevel(caller)
+                                   && (!DependsOnlyOnArguments(differentiated, backward, forward)
+                                       || call.ArgumentExpressions.Zip(differentiated.ParameterList).Any(p => !p.Second.ModifierTokens.Concat(p.Second.Type.ModifierTokens).Any(t => t.Text == "no_diff") && Carries(p.First, visited)));
+                        }
+
                         return (compilation.ResolveCall(call, program).Declaration is { } callee
-                                   ? callee.GenericParameterTokens.IsDefaultOrEmpty && DifferentiableType().IsMatch(callee.ReturnType.Name) && DifferentiabilityLevel(callee) is 1 or 2
-                                   : call.Target is IdentifierExpressionSyntax && DifferentiableBuiltins.Contains(name))
+                                   ? DifferentiableType().IsMatch(callee.ReturnType.Name) && DifferentiabilityLevel(callee) == 3
+                                   : call.Target is IdentifierExpressionSyntax { Name: var name } && DifferentiableBuiltins.Contains(name))
                                && call.ArgumentExpressions.Any(a => Carries(a, visited));
 
                     case IdentifierExpressionSyntax identifier:

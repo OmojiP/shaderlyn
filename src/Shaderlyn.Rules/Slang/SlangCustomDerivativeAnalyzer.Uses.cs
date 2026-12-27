@@ -42,6 +42,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
         ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
         SlangExecutedCode executed = new(compilation, program);
+        SlangTypeContents types = new(program);
         Dictionary<ShaderSyntaxToken, int> positions = new(ReferenceEqualityComparer.Instance);
         HashSet<string> extended = new(StringComparer.Ordinal);
         HashSet<ShaderSyntaxToken> reported = new(ReferenceEqualityComparer.Instance);
@@ -53,7 +54,10 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
             // __func_extension fwd_diff(f)(…) で、微分の関数を追加した関数。
             if (tokens[i].Text == "__func_extension" && ExtensionTarget(tokens, i) is var kind && kind + 2 < tokens.Length)
             {
-                extended.Add(tokens[kind + 2].Text);
+                // __func_extension fwd_diff(f<float>) は、その型引数の関数だけに追加する。
+                bool isSpecialized = kind == i + 1 && kind + 5 < tokens.Length && tokens[kind + 3].Kind == ShaderSyntaxKind.LessThanToken && tokens[kind + 5].Kind == ShaderSyntaxKind.GreaterThanToken
+                                     && binder.TypeSystem.TryDescribeNumeric(tokens[kind + 4].Text, out _);
+                extended.Add(tokens[kind + 2].Text + (isSpecialized ? $"<{tokens[kind + 4].Text}>" : ""));
             }
         }
 
@@ -63,6 +67,8 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
             if (all.Where(f => f.Name == name).ToArray() is not [{ Parent: CompilationUnitSyntax, Body: not null } function]
                 || extended.Contains(name)
+                || (extended.Any(e => e.StartsWith(name + "<", StringComparison.Ordinal))
+                    && !(target is GenericNameExpressionSyntax { TypeArguments: [var argument] } && binder.TypeSystem.TryDescribeNumeric(argument.Text, out _) && !extended.Contains($"{name}<{argument.Text}>")))
                 || (target is IdentifierExpressionSyntax identifier && binder.ResolveName(identifier).Kind is DeclaredNameKind.Local or DeclaredNameKind.Global))
             {
                 continue;
@@ -71,6 +77,11 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
             if (!CanDifferentiate(function, backward, all))
             {
                 report(target.FirstToken!, $"関数 '{name}' は{(backward ? "後ろ向き" : "前向き")}に微分できません。'{name}' に [{(backward ? "Differentiable" : "ForwardDifferentiable")}] を付けてください。");
+            }
+            else if (DerivativeOf(function, backward, all) is null && executed.IsExecuted(use)
+                     && function.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().FirstOrDefault(ReturnsPointerAndValue) is { } mixed && reported.Add(mixed.FirstToken!))
+            {
+                report(mixed.FirstToken!, $"微分するポインターの型の out・inout の仮引数を持つ関数 '{mixed.TargetName}' は、微分する値を返せません。関数を分けてください。");
             }
             else if (backward && DifferentiabilityLevel(function) == 2 && DerivativeOf(function, backward: true, all) is null && executed.IsExecuted(use)
                      && !all.Any(f => f.Name == "abort"))
@@ -81,6 +92,12 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                 }
             }
         }
+
+        // IDifferentiablePtrType の型の out・inout の仮引数を持ち、微分する値を返す関数の呼び出しか (E30118)。
+        bool ReturnsPointerAndValue(InvocationExpressionSyntax call)
+            => compilation.ResolveCall(call, program).Declaration is { } callee && DifferentiabilityLevel(callee) is 1 or 2 && DifferentiableType().IsMatch(callee.ReturnType.Name)
+               && callee.ParameterList.Any(p => p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(t => t.Text is "out" or "inout")
+                   && types.Find(p.Type.Name) is { } structure && structure.BaseTypes.Any(b => b.Name == "IDifferentiablePtrType"));
 
         IEnumerable<ShaderSyntaxToken> Aborts(FunctionDeclarationSyntax function, HashSet<FunctionDeclarationSyntax> visited)
         {
@@ -196,6 +213,40 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
         }
 
         return at;
+    }
+
+    /// <summary>存在しない関数の微分を追加する <c>__func_extension fwd_diff(f)</c> (E30015)。</summary>
+    private static void CheckExtensionTargets(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax[] all, ImmutableArray<ShaderSyntaxToken> tokens, Action<ShaderSyntaxToken, string> report)
+    {
+        if (tokens.Any(t => t.Text is "import" or "__include" or "using"))
+        {
+            return;
+        }
+
+        for (int i = 0; i + 4 < tokens.Length; i++)
+        {
+            if (tokens[i].Text == "__func_extension" && ExtensionTarget(tokens, i) is var at && at + 3 < tokens.Length && tokens[at].Text is "fwd_diff" or "bwd_diff" && tokens[at + 1].Kind == ShaderSyntaxKind.OpenParenToken
+                && tokens[at + 2] is { Kind: ShaderSyntaxKind.IdentifierToken } name && tokens[at + 3].Kind is ShaderSyntaxKind.CloseParenToken or ShaderSyntaxKind.LessThanToken
+                && all.All(f => f.Name != name.Text) && !compilation.AllDeclaredNames.Contains(name.Text) && !MayBeDeclared(name.Text)
+                && !compilation.TypeSystem.IsKnownFunction(name.Text, program.Tree) && !compilation.TypeSystem.IsBuiltInTypeName(name.Text))
+            {
+                report(name, $"{tokens[at].Text} の対象の関数 '{name.Text}' は、宣言されていません。");
+            }
+        }
+
+        // 解析を省略した宣言の可能性がある、型の名前の後ろの名前か。
+        bool MayBeDeclared(string name)
+            => Enumerable.Range(1, tokens.Length - 1).Any(i => tokens[i].Text == name && tokens[i - 1].Kind != ShaderSyntaxKind.OpenParenToken);
+    }
+
+    /// <summary><c>vector&lt;T, N&gt;</c> と <c>T</c> をそれぞれ受け取る、ジェネリックの多重定義があるか。</summary>
+    private static bool AcceptsVectorAndAny(AnalyzedProgram program, FunctionDeclarationSyntax[] all, string name, FunctionDeclarationSyntax derivative)
+    {
+        FunctionDeclarationSyntax[] overloads = [.. all.Where(f => f.Name == name && ReferenceEquals(f.Parent, derivative.Parent))];
+        return overloads.Length > 1 && overloads.All(f => f.ParameterList.Count() == 1 && SlangGenericNames.Of(program, f).Length > 0)
+               && SlangGenericNames.Of(program, derivative).Length == 2 && derivative.ParameterList.FirstOrDefault() is { } first && first.Type.DescendantTokens().Any(t => t.Text == "vector")
+               && overloads.Any(f => f.ParameterList.First().Type.NameToken.Text == "vector")
+               && overloads.Any(f => f.ParameterList.First().Type is { OpenAngle: null } type && SlangGenericNames.Of(program, f) is [var only] && only == type.NameToken.Text);
     }
 
     /// <summary><c>__func_extension</c> の対象と戻り値、<c>__apply</c> の使用箇所。</summary>
