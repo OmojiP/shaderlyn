@@ -116,9 +116,38 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         return ByTree.GetValue(tree, static t =>
         {
             ImmutableArray<string> imports = StandardImports(t.PreprocessResult.Tokens);
+
+            if (!imports.Contains("glsl") && EnablesGlsl(t))
+            {
+                imports = [.. imports.Add("glsl").Order(StringComparer.Ordinal)];
+            }
+
             return imports.IsEmpty ? Instance : ByImports.GetOrAdd(string.Join(";", imports), _ => new SlangTypeSystem(imports));
         });
     }
+
+    /// <summary>GLSL の名前と演算子を使用できるファイルか (<c>import glsl;</c>・<c>#version</c>・slangc の <c>-allow-glsl</c> と <c>-lang glsl</c>)。</summary>
+    /// <remarks>slangc はモジュールごとに決めるが、どれかのファイルに書いた場合は、すべてのファイルで使用できるものとする。</remarks>
+    internal static bool UsesGlsl(ShaderSyntaxTree tree) => ((SlangTypeSystem)Instance.ForTree(tree)).Imports.Contains("glsl");
+
+    /// <summary>GLSL の書き方を有効にした場合だけ使用できる名前。</summary>
+    internal static FrozenSet<string> GlslNames => GlslOnly.Value;
+
+    private static readonly Lazy<FrozenSet<string>> GlslOnly = new(() =>
+    {
+        using Stream stream = typeof(SlangTypeSystem).Assembly.GetManifestResourceStream("Shaderlyn.Semantics.SlangGlslNames.txt")
+                              ?? throw new InvalidOperationException("埋め込みのリソース Shaderlyn.Semantics.SlangGlslNames.txt がありません。");
+        using StreamReader reader = new(stream);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => l[0] != '#').ToFrozenSet(StringComparer.Ordinal);
+    });
+
+    private static readonly System.Text.RegularExpressions.Regex VersionDirective = new(
+        @"^\s*#\s*version\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    private static bool EnablesGlsl(ShaderSyntaxTree tree)
+        => tree.Language is Slang.SlangLanguageOptions { AllowGlsl: true }
+           || VersionDirective.IsMatch(tree.Text.ToString())
+           || tree.PreprocessResult.Tokens.Select(t => t.Source).Distinct().Any(s => s != tree.Text && VersionDirective.IsMatch(s.ToString()));
 
     /// <summary>import した標準のモジュールの名前 (区切りは /)。</summary>
     private static ImmutableArray<string> StandardImports(ImmutableArray<ShaderSyntaxToken> tokens)
@@ -129,6 +158,19 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
         {
             if (tokens[i] is not { Kind: ShaderSyntaxKind.IdentifierToken, Text: "import" or "__import" })
             {
+                continue;
+            }
+
+            // import "glsl"; は import glsl; と同じ。
+            if (tokens[i + 1].Kind == ShaderSyntaxKind.StringLiteralToken)
+            {
+                string path = Path.ChangeExtension(tokens[i + 1].Text.Trim('"'), null).Replace('\\', '/');
+
+                if (Instance._modules.Contains(path))
+                {
+                    imports.Add(path);
+                }
+
                 continue;
             }
 

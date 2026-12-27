@@ -5,8 +5,8 @@
 //
 //   node tools/oracles/compare.mjs .work/v0.3.4/oracle/godot/*.json --details
 //
-// --use-args: 正解に記録したコンパイラの引数 (Slang の試験の -target・-experimental-feature・-specialize と -entry f<T>・-entry と -stage・-unscoped-enum・-D・-I) を、
-//   ファイルごとの一時の設定ファイル (slang: target / experimental-features / generic-entry-points / unscoped-enums と defines・include-paths・units の entry と stage) にして Shaderlyn に渡す。
+// --use-args: 正解に記録したコンパイラの引数 (Slang の試験の -target・-experimental-feature・-specialize と -entry f<T>・-entry と -stage・-unscoped-enum・-allow-glsl・-lang glsl・-D・-I) を、
+//   ファイルごとの一時の設定ファイル (slang: target / experimental-features / generic-entry-points / unscoped-enums / allow-glsl と defines・include-paths・units の entry と stage) にして Shaderlyn に渡す。
 //   -I のパスは、試験を動かすフォルダー (ファイルの上のフォルダーのどれか) からの相対として探す。
 //   HLSL は、-T と -E (units の target と entry)・-HV (version)・-enable-16bit-types・-enable-payload-qualifiers・-disable-payload-qualifiers・-Gec・-D・-I を渡す。FXC で記録したものは compiler: fxc にする。
 //   SHADERLYN_HLSL_GENERATED に shaderlyn --dxc-generate で書き出したフォルダーを渡すと、DXC で記録したものに hlsl: generated を付ける。
@@ -224,6 +224,8 @@ function configFor(language, commandLine, path) {
       }
     } else if (word === "-unscoped-enum") {
       slang.push("  unscoped-enums: true");
+    } else if (word === "-allow-glsl" || (word === "-lang" && words[i + 1] === "glsl")) {
+      slang.push("  allow-glsl: true");
     } else if (word === "-D" && words[i + 1]) {
       defines.push(words[++i]);
     } else if (word.startsWith("-D") && word.length > 2) {

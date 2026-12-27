@@ -17,6 +17,12 @@ internal sealed record SlangLanguageOptions : ShaderLanguageOptions
     /// </summary>
     public bool UnscopedEnums { get; init; }
 
+    /// <summary>
+    /// GLSL の関数・型・変数の名前を、<c>import glsl;</c> と <c>#version</c> を書かずに使用できるか (slangc の <c>-allow-glsl</c>、設定ファイルの <c>slang: allow-glsl</c>)。
+    /// 既定は <see langword="false"/>。
+    /// </summary>
+    public bool AllowGlsl { get; init; }
+
     /// <inheritdoc/>
     public override string DescribeUnavailable() => "Slang";
 

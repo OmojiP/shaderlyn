@@ -27,7 +27,8 @@ namespace Shaderlyn.Semantics.Environments;
 /// <param name="experimentalFeatures">実験中のモジュールを import できるか (設定ファイルの <c>slang: experimental-features</c>)。</param>
 /// <param name="genericEntryPoints">ジェネリックのエントリポイントを API で特殊化するものとして通すか (設定ファイルの <c>slang: generic-entry-points</c>)。</param>
 /// <param name="version">言語のバージョン (設定ファイルの <c>slang: version</c>)。</param>
-internal sealed class SlangEnvironment(VariantSpace? variants = null, string? target = null, bool unscopedEnums = false, bool experimentalFeatures = false, bool genericEntryPoints = false, string? version = null)
+/// <param name="allowGlsl">GLSL の名前を、宣言せずに使用できるか (設定ファイルの <c>slang: allow-glsl</c>)。</param>
+internal sealed class SlangEnvironment(VariantSpace? variants = null, string? target = null, bool unscopedEnums = false, bool experimentalFeatures = false, bool genericEntryPoints = false, string? version = null, bool allowGlsl = false)
     : IShaderEnvironment
 {
     /// <summary>実験中のモジュール (slang.neural など) を import できるか (slangc の <c>-experimental-feature</c>)。</summary>
@@ -36,7 +37,7 @@ internal sealed class SlangEnvironment(VariantSpace? variants = null, string? ta
     /// <summary>ジェネリックのエントリポイントを、API (<c>specialize</c>) で特殊化するものとして通すか。</summary>
     public bool GenericEntryPoints { get; } = genericEntryPoints;
 
-    private readonly SlangLanguageOptions _language = unscopedEnums ? new SlangLanguageOptions { UnscopedEnums = true } : SlangLanguageOptions.Default;
+    private readonly SlangLanguageOptions _language = unscopedEnums || allowGlsl ? new SlangLanguageOptions { UnscopedEnums = unscopedEnums, AllowGlsl = allowGlsl } : SlangLanguageOptions.Default;
 
     /// <summary><c>#language</c> を書いていないファイルの言語のバージョン。<c>202c</c> は 2026 より新しいバージョンとして扱う。</summary>
     public int LanguageVersion { get; } = NumberOf(version) ?? 2018;

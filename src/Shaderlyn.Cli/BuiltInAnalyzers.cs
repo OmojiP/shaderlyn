@@ -57,6 +57,7 @@ public static class BuiltInAnalyzers
         new DefaultParameterOrderAnalyzer(),
         new Rules.Slang.SlangEntryPointVaryingAnalyzer(),
         new Rules.Slang.SlangVectorElementAnalyzer(),
+        new Rules.Slang.SlangGlslNameAnalyzer(),
         new Rules.Slang.SlangBuiltinArgumentAnalyzer(),
         new Rules.Slang.SlangOptionalConstraintAnalyzer(),
         new Rules.Slang.SlangRecursionAnalyzer(),

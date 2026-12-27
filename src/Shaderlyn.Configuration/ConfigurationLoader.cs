@@ -56,7 +56,7 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownGlslTargets = ["vulkan", "vulkan1.0", "vulkan1.1", "vulkan1.2", "vulkan1.3", "vulkan1.4", "opengl"];
 
     /// <summary><c>slang:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownSlangKeys = ["target", "version", "unscoped-enums", "experimental-features", "generic-entry-points"];
+    private static readonly string[] KnownSlangKeys = ["target", "version", "unscoped-enums", "allow-glsl", "experimental-features", "generic-entry-points"];
 
     /// <summary><c>slang: target</c> に書ける値 (slangc の <c>-target</c> の名前)。</summary>
     private static readonly string[] KnownSlangTargets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp"];
@@ -246,7 +246,7 @@ internal static class ConfigurationLoader
                 ReportUnknownKeys(slang, KnownSlangKeys, "slang:");
             }
 
-            ReportNonScalars(slang, "slang: の ", "target", "version", "unscoped-enums", "experimental-features", "generic-entry-points");
+            ReportNonScalars(slang, "slang: の ", "target", "version", "unscoped-enums", "allow-glsl", "experimental-features", "generic-entry-points");
 
             (ImmutableArray<ConfiguredSymbol> symbols, ImmutableArray<ConfiguredSymbolGroup> groups) = ReadSymbols();
 
@@ -286,6 +286,7 @@ internal static class ConfigurationLoader
                 SlangTarget = ReadSlangName(slang, "target", KnownSlangTargets),
                 SlangVersion = ReadSlangName(slang, "version", KnownSlangVersions),
                 SlangUnscopedEnums = ReadOptionalBoolean(slang, "unscoped-enums", "slang:") ?? false,
+                SlangAllowGlsl = ReadOptionalBoolean(slang, "allow-glsl", "slang:") ?? false,
                 SlangExperimentalFeatures = ReadOptionalBoolean(slang, "experimental-features", "slang:") ?? false,
                 SlangGenericEntryPoints = ReadOptionalBoolean(slang, "generic-entry-points", "slang:") ?? false,
                 Symbols = symbols,

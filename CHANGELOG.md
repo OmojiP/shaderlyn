@@ -237,6 +237,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - CF0410 (Slang): 条件がベクトルの条件演算子の結果を、ベクトルとして検査する (`float a = normal > 0 ? 1 : 0;`)。条件と枝の成分の数の不一致は SG0301 が報告する
 - SG0391 (Slang): `InterlockedAdd` などの、元の値を受け取る引数に渡した、書き換えられない値と型の異なる変数も報告する
 - CF0312 (Slang): テクスチャやバッファの配列に、添字を付けずに書いたメンバーも報告する (`textures.Sample(…)`)
+- CF0310 (Slang): `import glsl;` と `#version` を書いていないファイルで使用した、GLSL だけの名前 (`mix`・`vec3`・`texture`・`gl_FragCoord` など) も報告する。
+  slangc に `-allow-glsl` か `-lang glsl` を渡す場合は、設定ファイルに `slang: allow-glsl: true` を指定する
 - CF0312 (Slang): 型の名前を通して参照した、存在しない static のメンバー (`Light.Max`・`float.epsilon`)、数値に存在しないメソッド (`x.saturated()`)、
   インターフェイスを制約とする型の値の、存在しないメンバーも報告する。インターフェイスのメソッドと、数値の型を拡張する `extension` のメソッドの引数の数は CF0402 が報告する
 - SG0301 (Slang): `bool` の変数の算術の複合代入と増減 (`flag += 1`・`flag++`)、列挙型の変数の算術の複合代入も報告する
@@ -257,6 +259,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- CF0410 (Slang): `#version` を書いたファイルの、ベクトルどうしの `==` と `!=` の結果を `bool` として扱い、報告しないようにした (`import glsl;` を書いた場合と同じ)
 - CF0404 (Slang): 行ごとに複製するスカラーからの行列の作成 (`float3x3(1, 2)`) を報告しないようにし、行の数か長さが一致しないベクトルからの作成 (`float3x3(row0, row1)`) は、警告ではなく誤りとして報告するようにした
 - SG0391: 構造体を要素とする `AppendStructuredBuffer<S>` の `Append` を報告しないようにした
 - CF0412 (Slang): 1 つの大きい行列による行列の初期化 (`float3x3 m = { world4x4 }`) を報告しないようにした

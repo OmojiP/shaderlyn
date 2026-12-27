@@ -11,6 +11,7 @@ SG のルールは、slangc 2026.19 がエラーにするものを、slangc と�
 - 変数・仮引数・戻り値・フィールドの型、構造体の基底、ジェネリックの制約 (`<T : IFoo>`・`where T : IFoo`)、`throws` の型に書いた、どこにも宣言されていない型の名前を [CF0310](../../rules/CF0310.md) にします。
   名前空間などで修飾した名前 (`ns::T`・`T.Differential`) はまだ見ません
 - 列挙子は、`[UnscopedEnum]` を付けた列挙型のものだけを修飾せずに書けるものとします (`Fruit.Apple`)。slangc に `-unscoped-enum` を渡す場合は、[`slang: unscoped-enums`](../configuration.md#slang) を `true` にしてください
+- GLSL の関数・型・変数の名前 (`mix`・`vec3`・`gl_FragCoord` など) は、`import glsl;` か `#version` を書いたファイルでだけ使用できるものとします ([CF0310](../../rules/CF0310.md))。slangc に `-allow-glsl` か `-lang glsl` を渡す場合は、[`slang: allow-glsl`](../configuration.md#slang) を `true` にしてください
 - 実験中のモジュール (`slang.neural` など) の import は、slangc の既定と同じく誤り ([SG0362](../../rules/SG0362.md)) にします。slangc に `-experimental-feature` を渡す場合は、[`slang: experimental-features`](../configuration.md#slang) を `true` にしてください
 - ジェネリックのエントリポイントは、型引数を決めない slangc と同じく誤り ([SG0358](../../rules/SG0358.md)) にします。slangc の `-specialize` か `-entry main<Foo>`、Slang の API (`specialize`) で型引数を決める場合は、[`slang: generic-entry-points`](../configuration.md#slang) を `true` にしてください
 - slangc に合わせて、変数の初期値の中では、宣言しているその変数はまだ参照できません (`int e = e;` の右の `e` は外側の `e`)。`for` の初期化の変数は、ループの外では参照できません。`if (let a = x)` の `a` は、then の側でだけ参照できます

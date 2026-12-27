@@ -200,6 +200,12 @@ internal sealed record ShaderlynConfiguration
     public bool SlangUnscopedEnums { get; init; }
 
     /// <summary>
+    /// Slang のファイルで、GLSL の関数・型・変数の名前を、<c>import glsl;</c> と <c>#version</c> を書かずに使用できるか
+    /// (<c>slang: allow-glsl</c>。slangc の <c>-allow-glsl</c>)。既定は <see langword="false"/>。
+    /// </summary>
+    public bool SlangAllowGlsl { get; init; }
+
+    /// <summary>
     /// Slang の実験中のモジュール (<c>slang.neural</c>・<c>slang.numerics</c>・<c>slang.functional</c>・<c>experimental.workgraph</c>) を import できるか
     /// (<c>slang: experimental-features</c>。slangc の <c>-experimental-feature</c>)。既定は <see langword="false"/>。
     /// </summary>
