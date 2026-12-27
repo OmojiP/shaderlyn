@@ -291,6 +291,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0378: リテラルを渡す呼び出しの、`out`・`inout` の有無だけが違う多重定義も報告する (FXC)
 - HL0377: 同じ仮引数に付けた、値の異なる `[MaxRecords]`・`[MaxRecordsSharedWith]` の重複も報告する
 - CF0001 (HLSL): `struct static Data { … }` のように、`struct` と名前の間に余分な単語が存在する定義も報告する
+- HL0413: `[RootSignature("…")]` と `GlobalRootSignature`・`LocalRootSignature` の、ルート署名の文字列の誤り (書き方、値の範囲、レジスタの重複など。[HL0413](docs/rules/HL0413.md))
+- HL0414: エントリポイントが使用する定数バッファ・リソース・サンプラーのうち、`[RootSignature("…")]` で参照できないもの ([HL0414](docs/rules/HL0414.md))
+- HL0359: ピクセルシェーダーの `SV_Target` と同じ番号を指定した、書き込み可能なリソース (`register(u0)` など) も報告する (FXC のシェーダーモデル 5.0 以前)
+- HL0403: `[RootSignature]` の引数の数と種類の誤りも報告する (DXC)
+- HL0211: サンプラーの配列、`InterlockedAdd` などの対象、`IncrementCounter` を使用するバッファも検査する
 
 ### 修正
 

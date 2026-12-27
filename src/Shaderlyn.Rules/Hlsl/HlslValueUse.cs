@@ -172,7 +172,7 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
                                && sites.Any(s => s.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } caller && Reaches(s, caller, calls, isPartial, depth + 1)));
 
                 case IfStatementSyntax branch when ReferenceEquals(branch.Condition, child):
-                    return !HaveSameTokens(branch.ThenStatement, branch.ElseStatement) && (HasEffect(branch.ThenStatement) || HasEffect(branch.ElseStatement));
+                    return !MayBeEquivalent(branch, body) && (HasEffect(branch.ThenStatement) || HasEffect(branch.ElseStatement));
 
                 case ForStatementSyntax loop when ReferenceEquals(loop.Condition, child):
                     return HasEffect(loop.Body);
@@ -204,6 +204,20 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
                 JumpStatementSyntax jump => jump.Keyword.Text == "discard",
                 _ => false,
             });
+    }
+
+    /// <summary>条件が成り立つ場合と成り立たない場合に、同じ結果になる可能性があるか。</summary>
+    /// <remarks>名前の違う関数が同じ計算をする場合があるため、両側に処理があり、利用者の関数を呼び出す分岐は区別できないものとする。</remarks>
+    private bool MayBeEquivalent(IfStatementSyntax branch, BlockStatementSyntax body)
+    {
+        ReturnStatementSyntax[] returned = [.. branch.ThenStatement.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>()];
+
+        return HaveSameTokens(branch.ThenStatement, branch.ElseStatement)
+               || ((branch.ElseStatement is not null || returned.Length > 0)
+                   && branch.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+                       .Any(c => !ContainsNode(branch.Condition, c) && c.TargetName is { } name && !compilation.GetFunctionDeclarations(name, program).IsEmpty))
+               || (returned.Length > 0
+                   && body.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>().Where(r => !ContainsNode(branch, r)).Any(r => returned.Any(t => HaveSameTokens(t, r))));
     }
 
     /// <summary>代入先が、出力に影響するか。</summary>
@@ -298,6 +312,8 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
             ExpressionSyntax? target = n switch
             {
                 AssignmentExpressionSyntax { OperatorToken.Text: "=" } assignment => assignment.Left,
+                // t *= 0 など、前の値によらない結果になる複合代入。
+                AssignmentExpressionSyntax compound when !Combines(compound.OperatorToken.Text[..^1], compound.Left, compound.Right) => compound.Left,
                 InvocationExpressionSyntax call when !IsReadOnly(call) => call.ArgumentExpressions.FirstOrDefault(a => HlslWrite.RootOf(a)?.Name == name),
                 _ => null,
             };

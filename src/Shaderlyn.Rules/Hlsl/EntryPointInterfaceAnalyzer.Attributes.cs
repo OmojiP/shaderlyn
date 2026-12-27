@@ -176,9 +176,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 }
 
                 // FXC は、属性の名前の大文字と小文字を区別する。
-                if (attribute.Name is "numthreads" or "earlydepthstencil" or "maxvertexcount" or "instance" or "clipplanes"
-                        or "domain" or "partitioning" or "outputtopology" or "outputcontrolpoints" or "patchconstantfunc" or "maxtessfactor"
-                    && function.Attributes.Take(i).FirstOrDefault(a => a.Name == attribute.Name) is { } first
+                if (function.Attributes.Take(i).FirstOrDefault(a => a.Name == attribute.Name) is { } first
                     && _conditions.GetCondition(first).And(when) is var both
                     && _conditions.IsPossible(both))
                 {

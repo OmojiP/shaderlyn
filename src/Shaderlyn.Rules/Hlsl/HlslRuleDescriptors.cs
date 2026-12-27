@@ -1038,6 +1038,26 @@ internal static class HlslRuleDescriptors
         description: "FXC では、ベクトルの成分と行列の行に書き込む添字は、コンパイル時に決まる必要があります。",
         helpLinkUri: DocumentationLinks.For("HL0412"));
 
+    /// <summary>HL0413: ルート署名の文字列の誤り。</summary>
+    public static DiagnosticDescriptor InvalidRootSignature { get; } = new(
+        id: "HL0413",
+        title: "ルート署名の文字列が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "[RootSignature(\"…\")] と GlobalRootSignature・LocalRootSignature の文字列は、コンパイラがルート署名の文法に従って解析します。",
+        helpLinkUri: DocumentationLinks.For("HL0413"));
+
+    /// <summary>HL0414: ルート署名に含まれないリソースの使用。</summary>
+    public static DiagnosticDescriptor ResourceNotInRootSignature { get; } = new(
+        id: "HL0414",
+        title: "使用するリソースが、ルート署名に含まれていません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "エントリポイントが使用するすべての定数バッファ・リソース・サンプラーを、[RootSignature(\"…\")] で参照できる必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0414"));
+
     /// <summary>HL0403: 関数の属性の、正しくない引数と、付けられない場所。</summary>
     public static DiagnosticDescriptor InvalidFunctionAttribute { get; } = new(
         id: "HL0403",

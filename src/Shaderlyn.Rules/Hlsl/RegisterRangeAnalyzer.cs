@@ -149,7 +149,7 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>リソースから読み取った値が出力に影響するか、リソースに書き込むか。</summary>
-    private static bool IsUsed(
+    internal static bool IsUsed(
         IdentifierExpressionSyntax identifier, FunctionDeclarationSyntax function, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> calls, HlslValueUse use, HlslConstantEvaluator constants)
     {
         ExpressionSyntax value = identifier;
@@ -161,27 +161,84 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
 
         if (value.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } method && ReferenceEquals(call.Target, method))
         {
-            if (method.Name.StartsWith("Store", StringComparison.Ordinal) || method.Name.StartsWith("Interlocked", StringComparison.Ordinal) || method.Name == "Append")
+            if (method.Name.StartsWith("Store", StringComparison.Ordinal) || method.Name.StartsWith("Interlocked", StringComparison.Ordinal) || method.Name is "Append" or "IncrementCounter" or "DecrementCounter")
             {
                 return IsKept(call);
             }
 
             value = call;
         }
-        else if (ReferenceEquals(value, identifier) && value.Parent is InvocationExpressionSyntax)
+        else if (value is ElementAccessExpressionSyntax && value.Parent is InvocationExpressionSyntax { TargetName: { } name } atomic && name.StartsWith("Interlocked", StringComparison.Ordinal))
+        {
+            return IsKept(atomic);
+        }
+        else if (ReferenceEquals(value, identifier) && value.Parent is InvocationExpressionSyntax outer)
+        {
+            // サンプラーは、テクスチャのメソッドの結果を使用する場合に使用される。
+            if (outer.Target is not MemberAccessExpressionSyntax sampling
+                || !(sampling.Name.StartsWith("Sample", StringComparison.Ordinal) || sampling.Name.StartsWith("Gather", StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            value = outer;
+        }
+
+        // 同じ要素への代入は、コンパイラが取り除く。
+        if (value.Parent is AssignmentExpressionSyntax { OperatorToken.Text: "=" } copy
+            && copy.Left.DescendantTokens().Select(t => t.Text).SequenceEqual(copy.Right.DescendantTokens().Select(t => t.Text)))
         {
             return false;
         }
 
-        return value.Parent is AssignmentExpressionSyntax assignment && ReferenceEquals(assignment.Left, value) ? IsKept(value) : use.IsOutput(value, function, calls);
+        return value.Parent is AssignmentExpressionSyntax assignment && ReferenceEquals(assignment.Left, value) ? IsKept(assignment) : use.IsOutput(value, function, calls);
 
         bool IsKept(ExpressionSyntax written)
             => !StageRestrictedFeatureAnalyzer.MayBeRemoved(written, function.Body!, constants)
-                && !written.Ancestors().Any(a => a is IfStatementSyntax or ForStatementSyntax or WhileStatementSyntax or SwitchStatementSyntax);
+                && IsReached(written, function, calls, constants, 0);
+    }
+
+    /// <summary>条件によらず実行されるか、実行時の値だけで決まる 1 つの条件で実行されるか。</summary>
+    private static bool IsReached(ShaderSyntaxNode node, FunctionDeclarationSyntax function, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> calls, HlslConstantEvaluator constants, int depth)
+    {
+        SyntaxNode[] branches = [.. node.Ancestors().TakeWhile(a => !ReferenceEquals(a, function)).Where(a => a is IfStatementSyntax or ForStatementSyntax or WhileStatementSyntax or SwitchStatementSyntax)];
+
+        if (!calls.TryGetValue(function, out List<InvocationExpressionSyntax>? sites) || sites.Count == 0)
+        {
+            return branches.Length == 0 || (branches is [IfStatementSyntax branch] && IsRuntimeCondition(branch.Condition, function, constants));
+        }
+
+        return branches.Length == 0 && depth < 8
+            && sites.Any(c => c.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } caller && IsReached(c, caller, calls, constants, depth + 1));
+    }
+
+    /// <summary>入力の値と定数の比較で、コンパイル時に結果が決まらないものか。</summary>
+    /// <remarks>符号なしの値の範囲で結果が決まる比較 (<c>i &gt;= 0</c> など) を除く。</remarks>
+    private static bool IsRuntimeCondition(ExpressionSyntax condition, FunctionDeclarationSyntax entry, HlslConstantEvaluator constants)
+        => condition is BinaryExpressionSyntax { OperatorToken.Text: "==" or "!=" or ">" or "<=", Right: LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.NumericLiteralToken } } comparison
+            && constants.Evaluate(comparison.Right) is { Value: >= 0 and < int.MaxValue } limit
+            && (comparison.OperatorToken.Text is ">" or "<=" || limit.Value == Math.Floor(limit.Value))
+            && comparison.Left.DescendantNodesAndSelf().All(n => n is IdentifierExpressionSyntax or MemberAccessExpressionSyntax)
+            && comparison.Left.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().ToArray() is [{ } input]
+            && entry.ParameterList.Any(p => p.NameToken?.Text == input.Name && !p.ModifierTokens.Any(m => m.Text is "out" or "inout"))
+            && !entry.Body!.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(n => n.Name == input.Name && !IsRead(n));
+
+    /// <summary>変数の値を変更しないことを、書き方から確認できるか。</summary>
+    private static bool IsRead(IdentifierExpressionSyntax identifier)
+    {
+        ExpressionSyntax value = identifier;
+
+        while (value.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax)
+        {
+            value = (ExpressionSyntax)value.Parent;
+        }
+
+        return value.Parent is BinaryExpressionSyntax or ReturnStatementSyntax or ParenthesizedExpressionSyntax
+            || (value.Parent is AssignmentExpressionSyntax assignment && ReferenceEquals(assignment.Right, value));
     }
 
     /// <summary>リソースの宣言が使用するレジスタ。書き方を特定できないものは返さない。</summary>
-    private static IEnumerable<Resource> ResourcesOf(ShaderCompilation compilation, AnalyzedProgram program, VariableDeclarationSyntax declaration)
+    internal static IEnumerable<Resource> ResourcesOf(ShaderCompilation compilation, AnalyzedProgram program, VariableDeclarationSyntax declaration)
     {
         string type = declaration.Type.Name;
 
@@ -226,7 +283,7 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary><c>register(t0)</c>・<c>register(t0, space1)</c>・<c>register(space1)</c> の番号と空間。</summary>
-    private static (long? Start, string Space)? Parse(SemanticSyntax annotation, char letter)
+    internal static (long? Start, string Space)? Parse(SemanticSyntax annotation, char letter)
     {
         (string register, string space) = annotation.ArgumentTokens switch
         {
@@ -252,5 +309,5 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
     /// <param name="Length">使用する番号の数。</param>
     /// <param name="IsUnbounded">大きさを指定しない配列か。</param>
     /// <param name="Condition">宣言が存在する構成。</param>
-    private sealed record Resource(VariableDeclaratorSyntax Variable, SemanticSyntax? Annotation, char Letter, string Space, long? Start, long Length, bool IsUnbounded, SymbolCondition Condition);
+    internal sealed record Resource(VariableDeclaratorSyntax Variable, SemanticSyntax? Annotation, char Letter, string Space, long? Start, long Length, bool IsUnbounded, SymbolCondition Condition);
 }

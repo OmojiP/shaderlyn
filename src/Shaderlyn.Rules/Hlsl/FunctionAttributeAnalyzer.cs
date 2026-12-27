@@ -49,6 +49,7 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
         ["clipplanes"] = new(1, 6, ArgumentKind.ClipPlane),
         ["earlydepthstencil"] = new(0, 0),
         ["shader"] = new(1, 1, ArgumentKind.Text),
+        ["rootsignature"] = new(1, 1, ArgumentKind.Text),
         ["wavesize"] = new(0, int.MaxValue),
         ["nodelaunch"] = new(1, 1, ArgumentKind.Text),
         ["nodeisprogramentry"] = new(0, 0),
