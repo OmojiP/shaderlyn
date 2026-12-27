@@ -196,6 +196,7 @@ Slang のファイル (`.slang`) で使用する設定です。
 | `allow-glsl` | `true` の場合は、GLSL の関数・型・変数の名前 (`mix`・`vec3`・`gl_FragCoord` など) を、`import glsl;` と `#version` を書かないファイルでも使用できるものとします (slangc の `-allow-glsl` と `-lang glsl`)。既定は `false` で、その名前を [CF0310](../rules/CF0310.md) にします |
 | `experimental-features` | `true` の場合は、実験中のモジュール (`slang.neural`・`slang.numerics`・`slang.functional`・`experimental.workgraph`) を import できるものとします (slangc の `-experimental-feature`)。既定は `false` で、その import を [SG0362](../rules/SG0362.md) にします |
 | `generic-entry-points` | `true` の場合は、ジェネリックのエントリポイント (`void main<T>(…)`) を、型引数を決めるもの (slangc の `-specialize` か `-entry main<Foo>`、Slang の API の `specialize`) として通します。ファイル全体のジェネリックの仮引数 (`type_param`) の型引数も、同じく決めるものとします。既定は `false` で、型引数を決めない slangc と同じく [SG0358](../rules/SG0358.md) にします |
+| `capabilities` | コンパイル先に追加する能力の並び (slangc の `-capability`)。`spvDescriptorHeapEXT` と `spvBindlessTextureNV` を指定すると、`ResourceDescriptorHeap` の要素のうち、その能力では変換できないものを [SG0388](../rules/SG0388.md) にします。ほかの名前は、検査に影響しません |
 
 `target` を省略すると、GPU のコンパイル先 (SPIR-V や HLSL) とみなします。
 `cpp` / `cuda` / `ptx` を指定すると、GPU のコンパイル先でだけ誤りになる書き方 (`StructuredBuffer` に資源を含む構造体を格納するなど。[SG0404](../rules/SG0404.md)) を報告しません。`metal` も、`StructuredBuffer` に資源を含む構造体を格納することを報告しません (slangc と同じ)。
@@ -209,6 +210,8 @@ slang:
   allow-glsl: true      # slangc -allow-glsl でコンパイルする
   experimental-features: true  # slangc -experimental-feature でコンパイルする
   generic-entry-points: true   # エントリポイントの型引数を slangc -specialize か Slang の API で決める
+  capabilities:                # slangc -capability spvDescriptorHeapEXT でコンパイルする
+    - spvDescriptorHeapEXT
 ```
 
 `[shader("…")]` を書かずに、slangc の `-entry` と `-stage` でエントリポイントを選ぶ場合は、[units](#units) に `entry` と `stage` を書きます。

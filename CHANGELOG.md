@@ -312,6 +312,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - SG0376: 条件演算子で選んだ関数を直接渡す呼び出しと、`groupshared` の関数型の変数を渡す呼び出しも報告する (slangc の E55216)
 - SG0380: SPIR-V・C++・CUDA 以外のコンパイル先での、アドレスを取得する `&` も報告する (slangc の E36107)
 - SG0384: CUDA の `ReportHit` に渡せない属性も報告する (slangc の E55217・E55218)
+- Slang: 設定ファイルの `slang: capabilities` で、コンパイル先に追加する能力 (slangc の `-capability`) を指定できる
+- SG0388: `ResourceDescriptorHeap` の 1 つの添字から作成できない、組み合わせたサンプラーとハンドルも報告する (slangc の E41400)
+- SG0374: 呼び出す関数に必要な SPIR-V の機能がない `[require(…)]` と、両立しない機能を `case` に書いた `__target_switch` も報告する (slangc の E36104・E36120)
+- SG0349: 仮引数の型が `Foo<A, B>` の関数でも、変数の型引数から制約を検査する (slangc の E30442・E38029)
+- CF0312 (Slang): 型引数が制約 (`where A : IFoo`・`where int(A)`・`extension<each T>` など) を満たさない `extension` のメンバーも報告する (slangc の E30027)
 - SG0380: 微分の関数を経由した使用と、`String` の `getLength` も報告する
 - SG0384: 複数のシェーダーレコード (SPIR-V・GLSL)、メッシュシェーダーの出力の一部への書き込みと成分への `Interlocked` (Metal)、形式 `rgba16f` のテクスチャ (WGSL)、8・16 ビットの整数 (WGSL) と `double` (WGSL・Metal) も報告する
 - SG0391: `WTexture2D` などの書き込み専用のテクスチャの添字も報告する (E30013)

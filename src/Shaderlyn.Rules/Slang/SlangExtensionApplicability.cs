@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
@@ -8,9 +9,12 @@ using Shaderlyn.Semantics.Symbols;
 namespace Shaderlyn.Rules.Slang;
 
 /// <summary>ジェネリックの型の <c>extension</c> が、変数の型の型引数に適用されるかを判定する。</summary>
-/// <remarks><c>extension F&lt;int&gt;</c> と <c>extension&lt;T, U&gt; F&lt;T, U&gt; where T == U</c> だけを判定する。ほかの条件は、適用されうるものとする。</remarks>
+/// <remarks>型引数の一致と、名前 1 つの型どうしの <c>:</c>・<c>==</c>・変換 (<c>where int(T)</c>) の制約だけを判定する。ほかの制約は、満たしうるものとする。</remarks>
 internal static class SlangExtensionApplicability
 {
+    /// <summary>木ごとの、型の適合の表。</summary>
+    private static readonly ConditionalWeakTable<CompilationUnitSyntax, SlangConformanceModel> _conformances = new();
+
     /// <summary>メンバーを追加する extension のどれもが、変数の型に適用されないか。</summary>
     /// <param name="compilation">対象のモデル。</param>
     /// <param name="binder">参照のある木の、式の型を取得する仕組み。</param>
@@ -46,10 +50,10 @@ internal static class SlangExtensionApplicability
         }
 
         IncompleteDeclarationSyntax[] providers = [.. root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>().Where(d => d.Tokens.Any(t => t.Text == access.Name))];
-        return providers.Length > 0 && providers.All(p => !MayApply(p.Tokens, type.Name, actual, root));
+        return providers.Length > 0 && providers.All(p => !MayApply(p.Tokens, type.Name, actual, root, () => _conformances.GetValue(root, _ => SlangConformanceModel.Build(binder.Program.Tree.PreprocessResult.Tokens, compilation.TypeSystem.ForTree(binder.Program.Tree)))));
     }
 
-    private static bool MayApply(ImmutableArray<ShaderSyntaxToken> tokens, string type, string[] actual, CompilationUnitSyntax root)
+    private static bool MayApply(ImmutableArray<ShaderSyntaxToken> tokens, string type, string[] actual, CompilationUnitSyntax root, Func<SlangConformanceModel> model)
     {
         if (tokens[0].Text is not ("extension" or "__extension"))
         {
@@ -58,13 +62,27 @@ internal static class SlangExtensionApplicability
 
         int i = 1;
         HashSet<string> parameters = [];
+        List<(string Left, string Kind, string Right)> constraints = [];
+        string? pack = null;
 
-        // <T, U>。制約と値の仮引数があれば判定しない。
+        // <T, U : I>・<each T>。値の仮引数と、2 つ以上の制約があれば判定しない。
         if (tokens[i].Text == "<")
         {
             for (i++; i + 1 < tokens.Length; i += 2)
             {
+                if (tokens[i].Text == "each" && parameters.Count == 0 && tokens[i + 2].Text == ">")
+                {
+                    i++;
+                    pack = tokens[i].Text;
+                }
+
                 parameters.Add(tokens[i].Text);
+
+                if (tokens[i + 1].Text == ":" && i + 3 < tokens.Length)
+                {
+                    constraints.Add((tokens[i].Text, ":", tokens[i + 2].Text));
+                    i += 2;
+                }
 
                 if (tokens[i].Kind != ShaderSyntaxKind.IdentifierToken || tokens[i + 1].Text is not ("," or ">"))
                 {
@@ -92,7 +110,34 @@ internal static class SlangExtensionApplicability
             end++;
         }
 
-        if (end >= tokens.Length || Arguments([.. tokens[start..end]]) is not { } expected || expected.Length != actual.Length)
+        if (end >= tokens.Length || Arguments([.. tokens[start..end]]) is not { } expected)
+        {
+            return true;
+        }
+
+        for (int k = end + 1; k + 4 < tokens.Length && tokens[k].Text == "where";)
+        {
+            // where T == int、where T : I、where int(T)
+            bool conversion = tokens[k + 2].Text == "(" && tokens[k + 4].Text == ")";
+            int next = k + (conversion ? 5 : 4);
+
+            if (next < tokens.Length && (conversion || tokens[k + 2].Text is "==" or ":") && tokens[next].Text is "where" or "{")
+            {
+                constraints.Add(conversion ? (tokens[k + 3].Text, "()", tokens[k + 1].Text) : (tokens[k + 1].Text, tokens[k + 2].Text, tokens[k + 3].Text));
+            }
+
+            for (k++; k < tokens.Length && tokens[k].Text is not ("where" or "{"); k++)
+            {
+            }
+        }
+
+        // 可変長の並びの制約は、すべての型引数が満たす必要がある。
+        if (pack is not null)
+        {
+            return expected is not [var only] || only != pack || !actual.Any(a => constraints.Any(c => Violates(c, name => name == pack ? a : name)));
+        }
+
+        if (expected.Length != actual.Length)
         {
             return true;
         }
@@ -114,11 +159,39 @@ internal static class SlangExtensionApplicability
             }
         }
 
-        return !(end + 5 < tokens.Length
-                 && tokens[end + 1].Text == "where" && tokens[end + 3].Text == "==" && tokens[end + 5].Kind == ShaderSyntaxKind.OpenBraceToken
-                 && AreDistinct(Resolve(tokens[end + 2].Text), Resolve(tokens[end + 4].Text)));
+        return !constraints.Any(c => Violates(c, name => bound.GetValueOrDefault(name, name)));
 
-        string Resolve(string name) => bound.GetValueOrDefault(name, name);
+        // 制約を満たさないと判定できるか。
+        bool Violates((string Left, string Kind, string Right) constraint, Func<string, string> resolve)
+        {
+            string left = resolve(constraint.Left);
+            string right = resolve(constraint.Right);
+
+            return IsDecided(left) && constraint.Kind switch
+            {
+                "==" => AreDistinct(left, right),
+                ":" => model().Conforms(left, right) == false,
+                _ => IsDecided(right) && !IsExtended(right) && (IsNumeric(right) ? StructureOf(left) is not null : HasOtherField(right, left)),
+            };
+        }
+
+        // フィールドが 1 つだけで、その型が source と異なる数の構造体。
+        bool HasOtherField(string name, string source)
+            => IsNumeric(source) && StructureOf(name) is { } structure
+               && structure.DescendantTokens().TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken).All(t => t.Kind != ShaderSyntaxKind.ColonToken)
+               && !structure.DescendantTokens().Any(t => t.Text == "__init")
+               && structure.Fields.ToArray() is [var field] && field.Variables.All(v => !v.IsArray) && field.Variables.Count() == 1 && IsNumeric(field.Type.Name)
+               && SlangConformanceModel.Canonical(field.Type.Name) != SlangConformanceModel.Canonical(source);
+
+        StructDeclarationSyntax? StructureOf(string name)
+            => root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Where(s => s.Name == name).ToArray() is [{ Keyword.Text: "struct" } structure] ? structure : null;
+
+        // 初期化を追加しうる extension があるか。
+        bool IsExtended(string name)
+            => root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>().Any(d => d.Tokens is [{ Text: "extension" or "__extension" }, var target, ..]
+                && (target.Text == name || (target.Text == "<" && d.Tokens.Any(t => t.Text == "__init"))));
+
+        static bool IsNumeric(string name) => SlangConformanceModel.IsNumeric(name);
 
         // uint32_t と uint のような別名と、定数の名前は、同じものを指しうるので区別しない。
         bool AreDistinct(string left, string right) => left != right && IsDecided(left) && IsDecided(right);

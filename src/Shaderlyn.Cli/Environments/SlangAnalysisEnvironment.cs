@@ -31,7 +31,8 @@ internal sealed class SlangAnalysisEnvironment(ShaderlynConfiguration configurat
         configuration.SlangExperimentalFeatures,
         configuration.SlangGenericEntryPoints,
         configuration.SlangVersion,
-        configuration.SlangAllowGlsl);
+        configuration.SlangAllowGlsl,
+        configuration.SlangCapabilities);
 
     /// <inheritdoc/>
     public string Name => SlangEnvironment.EnvironmentName;

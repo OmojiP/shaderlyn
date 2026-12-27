@@ -10,7 +10,7 @@
 //   -I のパスは、試験を動かすフォルダー (ファイルの上のフォルダーのどれか) からの相対として探す。
 //   HLSL は、-T と -E (units の target と entry)・-HV (version)・-enable-16bit-types・-enable-payload-qualifiers・-disable-payload-qualifiers・-Gec・-D・-I を渡す。FXC で記録したものは compiler: fxc にする。
 //   SHADERLYN_HLSL_GENERATED に shaderlyn --dxc-generate で書き出したフォルダーを渡すと、DXC で記録したものに hlsl: generated を付ける。
-//   設定に当たる項目の無い引数 (-capability・-O3 など) は渡さない。付けなければ、どのファイルも --no-config で解析する。
+//   設定に当たる項目の無い引数 (-profile・-O3 など) は渡さない。付けなければ、どのファイルも --no-config で解析する。
 //
 // --jobs: 同時に解析するファイルの数 (既定は 4)。
 //
@@ -222,6 +222,8 @@ function configFor(language, commandLine, path) {
       } else {
         leadingStage = stage;
       }
+    } else if (word === "-capability" && words[i + 1]) {
+      slang.push(`  capabilities:\n${words[++i].split("+").map(c => `    - ${c}`).join("\n")}`);
     } else if (word === "-unscoped-enum") {
       slang.push("  unscoped-enums: true");
     } else if (word === "-allow-glsl" || (word === "-lang" && words[i + 1] === "glsl")) {

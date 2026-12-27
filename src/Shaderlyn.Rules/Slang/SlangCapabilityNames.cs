@@ -87,6 +87,9 @@ internal static class SlangCapabilityNames
         texturefootprintclamp vertex vk_mem_model wgsl
         """.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToFrozenSet(StringComparer.Ordinal);
 
+    /// <summary>一覧に存在する名前か。</summary>
+    public static bool IsKnown(string name) => Known.Contains(name) || Known.Contains("_" + name);
+
     /// <summary>存在しない名前の、書き間違いと考えられる元の名前。</summary>
     /// <param name="name"><c>[require(…)]</c> に書いた名前。</param>
     /// <returns>元の名前。存在する名前か、似た名前が存在しない場合は <see langword="null"/>。</returns>

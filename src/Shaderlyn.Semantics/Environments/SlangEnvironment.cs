@@ -28,9 +28,13 @@ namespace Shaderlyn.Semantics.Environments;
 /// <param name="genericEntryPoints">ジェネリックのエントリポイントを API で特殊化するものとして通すか (設定ファイルの <c>slang: generic-entry-points</c>)。</param>
 /// <param name="version">言語のバージョン (設定ファイルの <c>slang: version</c>)。</param>
 /// <param name="allowGlsl">GLSL の名前を、宣言せずに使用できるか (設定ファイルの <c>slang: allow-glsl</c>)。</param>
-internal sealed class SlangEnvironment(VariantSpace? variants = null, string? target = null, bool unscopedEnums = false, bool experimentalFeatures = false, bool genericEntryPoints = false, string? version = null, bool allowGlsl = false)
+/// <param name="capabilities">コンパイル先に追加する能力 (設定ファイルの <c>slang: capabilities</c>)。</param>
+internal sealed class SlangEnvironment(VariantSpace? variants = null, string? target = null, bool unscopedEnums = false, bool experimentalFeatures = false, bool genericEntryPoints = false, string? version = null, bool allowGlsl = false, ImmutableArray<string> capabilities = default)
     : IShaderEnvironment
 {
+    /// <summary>コンパイル先に追加する能力 (slangc の <c>-capability</c>)。</summary>
+    public ImmutableArray<string> Capabilities { get; } = capabilities.IsDefault ? [] : capabilities;
+
     /// <summary>実験中のモジュール (slang.neural など) を import できるか (slangc の <c>-experimental-feature</c>)。</summary>
     public bool ExperimentalFeatures { get; } = experimentalFeatures;
 

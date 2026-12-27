@@ -31,7 +31,7 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
         {
             ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
 
-            if (!tokens.Any(t => t.Text == "require"))
+            if (!tokens.Any(t => t.Text is "require" or "__target_switch"))
             {
                 continue;
             }
@@ -376,7 +376,7 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        // 呼び出す関数が必要とする、指定にないバージョン。指定のない関数は、その中の呼び出しを調べる。
+        // 呼び出す関数が必要とする、指定にないバージョンか SPIR-V の機能。指定のない関数は、その中の呼び出しを調べる。
         (string Name, string Version)? RequiredVersion(ImmutableArray<AttributeSyntax> attributes, FunctionDeclarationSyntax function, HashSet<FunctionDeclarationSyntax> visited)
         {
             foreach (InvocationExpressionSyntax call in visited.Add(function) && function.Body is { } body ? body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>() : [])
@@ -388,7 +388,7 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
                 }
 
                 (string Name, string Version)? found = callee.Attributes.Any(a => a.Name == "require")
-                    ? SlangCapabilityVersion.Missing(attributes, callee.Attributes) is { } version ? (name, version) : null
+                    ? (SlangCapabilityVersion.Missing(attributes, callee.Attributes) ?? SlangCapabilityImplications.Missing(attributes, callee.Attributes)) is { } version ? (name, version) : null
                     : RequiredVersion(attributes, callee, visited);
 
                 if (found is not null)
@@ -493,6 +493,7 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
             }
 
             List<SlangSupport> cases = [];
+            List<string> features = [];
             bool hasDefault = false;
             int depth = 0;
 
@@ -503,6 +504,16 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
                 if (depth == 0)
                 {
                     break;
+                }
+
+                if (depth == 1 && tokens[k].Text == "case")
+                {
+                    if (features.Find(f => SlangCapabilityImplications.AreIndependent(f, tokens[k + 1].Text)) is { } earlier)
+                    {
+                        report(tokens[k + 1], $"case {earlier} と case {tokens[k + 1].Text} は、一方が他方を含まないため、同じ __target_switch に書けません。");
+                    }
+
+                    features.Add(tokens[k + 1].Text);
                 }
 
                 if (depth == 1 && tokens[k].Text == "default")

@@ -358,6 +358,12 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     string parameter = generic.Parameters[index];
                     string? message = kind switch
                     {
+                        // where A == B
+                        "==" when generic.Parameters.IndexOf(target) is var other and >= 0
+                            => other < arguments.Count && arguments[other] is { } equal && argument != equal && (IsStruct(argument) || IsNumber(argument)) && (IsStruct(equal) || IsNumber(equal))
+                               && SlangConformanceModel.Canonical(argument) != SlangConformanceModel.Canonical(equal)
+                                ? $"{argument} と {equal} は異なる型なので、{generic.Name} の制約 where {parameter} == {target} を満たしません。"
+                                : null,
                         "==" when argument != target && ((IsStruct(argument) && (IsStruct(target) || IsNumber(target))) || (IsNumber(argument) && (IsNumber(target) || IsStruct(target))))
                             => $"{argument} は {target} ではないので、{generic.Name} の制約 where {parameter} == {target} を満たしません。",
                         "()" or "implicit" when generic.Parameters.IndexOf(target) is var to and >= 0
@@ -1810,6 +1816,12 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         {
             int index = generic.Parameters.IndexOf(parameters[i].Type.NameToken.Text);
 
+            // Foo<A, B> x に、Foo<int, float> と宣言した変数。
+            if (index < 0 && !InferFromStructure(parameters[i], arguments[i]))
+            {
+                return null;
+            }
+
             if (index < 0 || parameters[i].IsArray || parameters[i].Type.OpenAngle is not null || !parameters[i].Type.NestedTypeTokens.IsDefaultOrEmpty)
             {
                 continue;
@@ -1830,6 +1842,43 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         }
 
         return [.. inferred];
+
+        // 型引数が一致しない場合は false。
+        bool InferFromStructure(ParameterSyntax parameter, ExpressionSyntax argument)
+        {
+            if (parameter.IsArray || argument is not IdentifierExpressionSyntax identifier
+                || binder.ResolveName(identifier) is not { Candidates: [{ Condition.IsAlways: true, Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax variable } }] }
+                || variable.Type.NameToken.Text != parameter.Type.NameToken.Text || !IsSimple(variable.Type) || !IsSimple(parameter.Type)
+                || variable.Type.TemplateArguments.Length != parameter.Type.TemplateArguments.Length)
+            {
+                return true;
+            }
+
+            for (int k = 0; k < parameter.Type.TemplateArguments.Length; k += 2)
+            {
+                int index = generic.Parameters.IndexOf(parameter.Type.TemplateArguments[k].Text);
+                string type = variable.Type.TemplateArguments[k].Text;
+
+                if (index < 0 || program.Tree.Root.TypeAliases.ContainsKey(type))
+                {
+                    continue;
+                }
+
+                if (inferred[index] is { } earlier && earlier != type)
+                {
+                    return false;
+                }
+
+                inferred[index] = type;
+            }
+
+            return true;
+        }
+
+        // 型引数が、すべて名前 1 つの型。
+        static bool IsSimple(TypeSyntax type)
+            => type is { IsPointer: false, NestedTypeTokens.IsEmpty: true, QualifierTokens.IsEmpty: true, TemplateArguments: { IsDefaultOrEmpty: false } arguments } && arguments.Length % 2 == 1
+               && arguments.Select((t, k) => t.Kind == (k % 2 == 0 ? ShaderSyntaxKind.IdentifierToken : ShaderSyntaxKind.CommaToken)).All(m => m);
     }
 
     /// <summary>トークンの並びから、インターフェイス・型の継承の並びと、ジェネリックの関数と構造体の制約を集める。2 度宣言した名前は null にする。</summary>

@@ -217,6 +217,9 @@ internal sealed record ShaderlynConfiguration
     /// </summary>
     public bool SlangGenericEntryPoints { get; init; }
 
+    /// <summary>Slang のコンパイル先に追加する能力の名前 (<c>slang: capabilities</c>。slangc の <c>-capability</c>)。</summary>
+    public ImmutableArray<string> SlangCapabilities { get; init; } = [];
+
     /// <summary>構成を切り替えるシンボル (<c>symbols:</c> の <c>name</c>)。</summary>
     /// <remarks>Unity の環境では使わない (Unity は <c>#pragma multi_compile</c> から読む)。</remarks>
     public ImmutableArray<ConfiguredSymbol> Symbols { get; init; } = [];

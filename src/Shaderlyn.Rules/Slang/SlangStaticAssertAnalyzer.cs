@@ -8,9 +8,9 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>成り立たない <c>static_assert</c> と、関数の外に書いた <c>static_assert</c> を検査する (SG0388)。</summary>
+/// <summary>成り立たない <c>static_assert</c> (標準ライブラリのものを含む) と、関数の外に書いた <c>static_assert</c> を検査する (SG0388)。</summary>
 /// <remarks>slangc は、生成するコードに含まれる <c>static_assert</c> だけを、定数を伝播したあとに検査する。</remarks>
-internal sealed class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
 {
     private const string Name = "static_assert";
 
@@ -33,6 +33,11 @@ internal sealed class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
         foreach (AnalyzedProgram program in compilation.Programs)
         {
             CompilationUnitSyntax root = program.Tree.Root;
+
+            if (program.Tree.PreprocessResult.Tokens.Any(t => t.Text is "ResourceDescriptorHeap" or "SamplerDescriptorHeap"))
+            {
+                CheckHeapConversions(compilation, program, compilation.GetExpressionTypeBinder(program), new SlangExecutedCode(compilation, program), Report);
+            }
 
             if (!program.Tree.PreprocessResult.Tokens.Any(t => t.Text == Name) || root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Name == Name))
             {
