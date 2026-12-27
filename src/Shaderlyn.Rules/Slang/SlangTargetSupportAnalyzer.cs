@@ -173,6 +173,17 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
                             everywhere = stage is not (null or "pixel");
                             return "SubpassInput のメソッド 'SubpassLoad' ";
 
+                        // 自分で書いた微分の関数は、元の関数と微分の関数の両方の機能を使用する。
+                        case InvocationExpressionSyntax derivative when SlangCustomDerivativeAnalyzer.DifferentiatedFunction(derivative) is { } differentiated && !SlangCapabilityConflictAnalyzer.IsInTargetSwitch(derivative):
+                            if (unique.TryGetValue(differentiated.Name, out FunctionDeclarationSyntax? original)
+                                && SlangCustomDerivativeAnalyzer.DerivativeOf(original, differentiated.Backward, functions) is { } custom
+                                && (FindMissing(custom) ?? FindMissing(original)) is { } required)
+                            {
+                                return required;
+                            }
+
+                            break;
+
                         case InvocationExpressionSyntax call when SlangExecutedCode.CalleeName(call) is { } callee && !SlangCapabilityConflictAnalyzer.IsInTargetSwitch(call):
                             // 引数のない abort() は、どのコンパイル先でも使用できる別の関数。
                             if (!declared.Contains(callee) && !(callee == "abort" && !call.ArgumentExpressions.Any()) && ((Functions.TryGetValue(callee, out int supported) && (supported & target) == 0) || Lacks(callee)))
@@ -257,6 +268,12 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
                 }
 
                 string method = access.Name;
+
+                if (method == "getLength" && (Bits("cpp cuda") & target) == 0
+                    && (access.Target is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken } || TypeOf(access.Target) == "String"))
+                {
+                    return "String のメソッド 'getLength' ";
+                }
 
                 if (method is "getCount" or "copyFrom" && target == SlangSupport.TargetBit("metal") && IsCoopMat(TypeOf(access.Target)))
                 {

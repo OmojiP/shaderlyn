@@ -13,7 +13,7 @@ namespace Shaderlyn.Rules.Slang;
 
 /// <summary>設定ファイルの <c>slang: target</c> のコンパイル先で使用できない型の宣言と、エントリポイントの入出力を検査する (SG0384)。</summary>
 /// <remarks>関数と型の機能の不足は <see cref="SlangTargetSupportAnalyzer"/> が検査する。</remarks>
-internal sealed class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
 {
     private const int MaximumDepth = 8;
     private static readonly Regex VectorPattern = new(@"^(?:vector<)?(u?int(?:8|16|64)_t)(?:[2-4]|,[2-4]>)$", RegexOptions.CultureInvariant);
@@ -50,6 +50,9 @@ internal sealed class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
                     checker.CheckSubpassInputs();
                     checker.CheckRayTracingEntries();
                     checker.CheckMatrixDivisions();
+                    checker.CheckMeshOutputWrites();
+                    checker.CheckComponentAtomics();
+                    checker.CheckScalars(["double"]);
                     break;
 
                 case "cpp":
@@ -66,10 +69,18 @@ internal sealed class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
                     checker.CheckMatrixDivisions();
                     checker.CheckThreadCounts();
                     checker.CheckVectorElements();
+                    checker.CheckRayTracingEntries();
+                    checker.CheckStorageFormats();
+                    checker.CheckScalars(["int8_t", "uint8_t", "int16_t", "uint16_t", "double"]);
                     break;
 
                 case "spirv":
                     checker.CheckVaryings();
+                    checker.CheckShaderRecords();
+                    break;
+
+                case "glsl":
+                    checker.CheckShaderRecords();
                     break;
             }
 
@@ -85,7 +96,7 @@ internal sealed class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    private sealed class Checker
+    private sealed partial class Checker
     {
         private readonly ShaderCompilation _compilation;
         private readonly AnalyzedProgram _program;

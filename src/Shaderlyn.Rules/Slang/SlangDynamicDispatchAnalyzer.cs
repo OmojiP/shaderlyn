@@ -10,7 +10,7 @@ using Shaderlyn.Semantics.Programs;
 namespace Shaderlyn.Rules.Slang;
 
 /// <summary>Slang の動的ディスパッチで、値を格納できない型と、インターフェイスの値への参照を検査する (SG0375)。</summary>
-internal sealed class SlangDynamicDispatchAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangDynamicDispatchAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
@@ -32,6 +32,8 @@ internal sealed class SlangDynamicDispatchAnalyzer : SemanticRuleAnalyzer
         {
             CompilationUnitSyntax root = program.Tree.Root;
 
+            CheckStringReinterpretations(compilation, program, Report);
+
             if (!root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Any(s => s.Keyword.Text == "interface"))
             {
                 continue;
@@ -49,6 +51,7 @@ internal sealed class SlangDynamicDispatchAnalyzer : SemanticRuleAnalyzer
             }
 
             CheckParameters(root, types, executed, Report);
+            CheckSpecializedCalls(compilation, program, types, executed, Report);
             CheckAccessors(program.Tree.PreprocessResult.Tokens, types, Report);
             CheckImplementations(program.Tree.PreprocessResult.Tokens, root, types, executed, allowsResources, Report);
         }

@@ -11,7 +11,7 @@ namespace Shaderlyn.Rules.Slang;
 /// <remarks>
 /// ジェネリック仮引数と <c>where</c> は構文木に含まれないため、トークン列から <c>nonempty</c> の制約と、空になりうる値の先頭・末尾の使用を調べる。
 /// </remarks>
-internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
+internal sealed partial class SlangPackAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
@@ -147,6 +147,7 @@ internal sealed class SlangPackAnalyzer : SemanticRuleAnalyzer
             }
 
             CheckCountConstraints(tokens, Report);
+            CheckConstraints(program, compilation, tokens, Report);
 
             // foo() (nonempty を求める並びが実引数から空に決まる呼び出し。E30440)
             for (int i = 1; i + 1 < tokens.Length; i++)

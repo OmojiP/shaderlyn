@@ -97,11 +97,14 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
             CheckDifferentiableRequirements(compilation, program, context);
             CheckNonDifferentiableCalls(compilation, program, all, tokens, context);
             CheckLostDerivatives(compilation, program, all, tokens, context);
+            CheckDifferentiatedFunctions(compilation, program, all, tokens, Report);
+            CheckFunctionExtensions(all, tokens, Report);
 
             foreach (FunctionDeclarationSyntax function in all)
             {
                 CheckRequirementDerivatives(function, requirements, IsRequirement(function), Report);
                 CheckConstRef(function, Report);
+                CheckDerivativeGenerics(function, all, Report);
                 CheckBackwardCalls(function, tokens, differentiated, Report);
 
                 foreach (AttributeSyntax attribute in function.Attributes)

@@ -52,11 +52,27 @@ internal sealed class SlangResourceMemberAnalyzer : SemanticRuleAnalyzer
                         Report(HlslRuleDescriptors.MemberNotFound, whole.NameToken.GetLocation(), $"{array.Name} の配列", $"メンバー '{whole.Name}' ", "要素のメンバーは、添字を付けて参照してください。");
                         break;
 
+                    // WTexture2D などの書き込み専用のテクスチャは、Store だけで書き込む。
+                    case ElementAccessExpressionSyntax written when WriteOnlyOwner(written.Target) is { } writeOnly && !IsExtended(writeOnly, "__subscript"):
+                        Report(SlangRuleDescriptors.LibraryArgumentMismatch, written.OpenBracket.GetLocation(), $"{writeOnly} は添字を使用できません。Store(…) で書き込んでください。");
+                        break;
+
+                    case MemberAccessExpressionSyntax { Name: "Load" } read when WriteOnlyOwner(read.Target) is { } writeOnly && !IsExtended(writeOnly, "Load"):
+                        Report(HlslRuleDescriptors.MemberNotFound, read.NameToken.GetLocation(), writeOnly, "メソッド 'Load' ", "書き込み専用のテクスチャは読み取れません。");
+                        break;
+
                     case ElementAccessExpressionSyntax element when OwnerOf(element.Target) is { } owner && !IsExtended(owner, "__subscript"):
                         CheckSubscript(element, owner);
                         break;
                 }
             }
+
+            string? WriteOnlyOwner(ExpressionSyntax target)
+                => compilation.GetExpressionTypeBinder(program) is var binder && target is IdentifierExpressionSyntax name
+                   && binder.ResolveName(name).Candidates is [{ Declarator: ParameterSyntax { IsArray: false } or VariableDeclaratorSyntax { IsArray: false } } only] && only.Declarator is var declarator
+                   && (declarator is ParameterSyntax parameter ? parameter.Type : (declarator.Parent as VariableDeclarationSyntax)?.Type)?.NameToken.Text is { } type
+                   && type is "WTexture1D" or "WTexture2D" or "WTexture3D" or "WTexture1DArray" or "WTexture2DArray"
+                   && !compilation.AllDeclaredNames.Contains(type) ? type : null;
 
             string? OwnerOf(ExpressionSyntax target)
                 => types.TypeOf(target) is { IsArray: false } type && SlangFunctionSignatures.KnowsMembersOf(type.Name) ? type.Name : null;

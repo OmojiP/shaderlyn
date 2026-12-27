@@ -18,6 +18,7 @@ internal sealed partial class SlangConformanceModel
 
     private readonly Dictionary<string, HashSet<string>?> _interfaces = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>?> _types = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _enums = new(StringComparer.Ordinal);
     private readonly HashSet<string> _undecided = new(StringComparer.Ordinal);
     private readonly List<(ImmutableArray<string> Constraints, ImmutableArray<string> Interfaces)> _blankets = [];
     private readonly Func<string, bool> _isImported;
@@ -46,7 +47,15 @@ internal sealed partial class SlangConformanceModel
         model.Collect(tokens);
 
         // 標準のモジュール (slang.numerics など) は、組み込みの型の適合を C++ の部分で足す (表に出てこない)。取り込んだファイルでは、適合しないと言わない。
-        model._undecidedEverything |= typeSystem is SlangTypeSystem { Imports.IsEmpty: false };
+        if (typeSystem is SlangTypeSystem { Imports.IsEmpty: false } imported)
+        {
+            model._undecidedEverything = true;
+
+            // slang.numerics だけなら、計測した分類で判定できる。
+            model._numericsOnly = !model._undecidedByExtension && imported.Imports.All(i => i is "slang/numerics" or "slang/numerics/differentiable" or "glsl")
+                                  && imported.Imports.Any(i => i != "glsl");
+        }
+
         return model;
     }
 
@@ -55,8 +64,15 @@ internal sealed partial class SlangConformanceModel
     /// <param name="requirement">インターフェイスの名前。</param>
     public bool? Conforms(string type, string requirement)
     {
+        if (_numericsOnly && SlangNumericsConformance.Contains(requirement))
+        {
+            return ConformsToNumerics(type, requirement);
+        }
+
         (HashSet<string> set, bool complete) = ConformanceOf(type, 0);
-        return set.Contains(requirement) ? true : (complete || ClosedStandardLacks(type, requirement)) && !_undecidedEverything ? false : null;
+        // slang.numerics は、ほかのインターフェイスへの適合を追加しない。
+        bool undecided = _undecidedEverything && !(_numericsOnly && _blankets.Count == 0);
+        return set.Contains(requirement) ? true : (complete || ClosedStandardLacks(type, requirement)) && !undecided ? false : null;
     }
 
     /// <summary>
@@ -427,6 +443,7 @@ internal sealed partial class SlangConformanceModel
                 {
                     // 列挙型の継承の並びは基の型 (enum E : int)。適合は標準ライブラリが決める (__EnumType など)。
                     _types[name] = null;
+                    _enums.Add(name);
                 }
                 else if (token.Text == "interface")
                 {
@@ -465,6 +482,7 @@ internal sealed partial class SlangConformanceModel
                     // 何に適合するか決められないので、どの型の適合も決めない。
                     _blankets.Add(([], ["\u0001"]));
                     _undecidedEverything = true;
+                    _undecidedByExtension = true;
                 }
                 else if (target.Constraints.Count > 0)
                 {
@@ -532,6 +550,59 @@ internal sealed partial class SlangConformanceModel
 
     /// <summary>何に適合するか決められない、どの型にも当たる extension があるか。あれば、どの型の適合も決めない。</summary>
     private bool _undecidedEverything;
+
+    /// <summary>適合を特定できない extension があるか。</summary>
+    private bool _undecidedByExtension;
+
+    /// <summary>取り込んだ標準のモジュールが <c>slang.numerics</c> だけか (<c>glsl</c> は適合を追加しない)。</summary>
+    private bool _numericsOnly;
+
+    /// <summary>型が <c>slang.numerics</c> のインターフェイスに適合するか。決められなければ <see langword="null"/>。</summary>
+    private bool? ConformsToNumerics(string type, string requirement)
+    {
+        if (_interfaces.ContainsKey(requirement) || _blankets.Count > 0)
+        {
+            return null;
+        }
+
+        if (NumericShape().Match(type) is { Success: true } shape)
+        {
+            bool vector = shape.Groups["rows"].Success;
+            bool matrix = shape.Groups["columns"].Success;
+
+            // extension で適合を追加した型は判定対象外にする。
+            return _types.ContainsKey(type) || (vector && (_undecided.Contains(matrix ? "matrix" : "vector") || _types.ContainsKey(matrix ? "matrix" : "vector")))
+                ? null
+                : SlangNumericsConformance.Conforms(Canonical(shape.Groups["base"].Value), vector && !matrix, matrix, requirement);
+        }
+
+        if (type is "void" or "BFloat16" or "FloatE4M3" or "FloatE5M2" && !_types.ContainsKey(type))
+        {
+            return false;
+        }
+
+        if (!_types.ContainsKey(type))
+        {
+            return null;
+        }
+
+        // 利用者の構造体と列挙型は、組み込みのスカラーだけのインターフェイスに適合できない。
+        if (SlangNumericsConformance.IsBuiltinOnly(requirement))
+        {
+            return false;
+        }
+
+        (HashSet<string> set, bool complete) = ConformanceOf(type, 0);
+        return set.Contains(requirement) ? true
+            : !complete || (SlangNumericsConformance.IsComposite(requirement) && set.Any(SlangNumericsConformance.Contains)) || set.Any(SlangNumericsConformance.IsComposite) ? null
+            : false;
+    }
+
+    /// <summary>利用者の列挙型か。</summary>
+    public bool IsUserEnum(string name) => _enums.Contains(name);
+
+    /// <summary>組み込みの数の型か (<c>int8_t</c> など、HLSL にない型を含む)。</summary>
+    public static bool IsNumeric(string name) => NumericShape().IsMatch(name);
 
     /// <summary>どの型の適合も決められないか。</summary>
     public bool IsUndecided => _undecidedEverything;

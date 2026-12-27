@@ -638,7 +638,7 @@ internal static class SlangRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "動的ディスパッチの値として格納できない型のフィールドがあるか (E41014)、インターフェイスを含む型の値を __ref・__constref の仮引数 (E52010) か ref の accessor (E52012) で参照しています。slangc はコンパイルの誤りにします。",
+        description: "動的ディスパッチの値として格納できない型のフィールドがあるか (E41014)、インターフェイスを含む型の値を __ref・__constref の仮引数 (E52010) か ref の accessor (E52012) で参照しているか、[Specialize] のインターフェイスを動的に呼び出しています (E52008)。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0375"));
 
     /// <summary>関数型の変数の、できない呼び出しと使用。</summary>
@@ -739,7 +739,7 @@ internal static class SlangRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "設定ファイルの slang: target のコンパイル先で使用できない型を宣言しているか (E41404・E55215・E56101・E56105・E56108・E56109)、エントリポイントの入出力 (E38051・E39032) か、そのコンパイル先では使用できないと宣言された関数 (E55204) を使用しています。slangc はコンパイルの誤りにします。",
+        description: "設定ファイルの slang: target のコンパイル先で使用できない型か書き込みがあるか (E39020・E41404・E55215・E56101・E56103・E56104・E56105・E56106・E56108・E56109)、エントリポイントの入出力 (E38051・E39032) か、そのコンパイル先では使用できないと宣言された関数 (E55204) を使用しています。slangc はコンパイルの誤りにします。",
         helpLinkUri: DocumentationLinks.For("SG0384"));
 
     /// <summary><c>layout</c> の修飾子の誤り。</summary>
@@ -842,4 +842,14 @@ internal static class SlangRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "数値の型の作成に引数が存在しないか、構造体の作成にフィールドより多くの引数を渡しています。slangc はコンパイルの誤り (E39999) にします。",
         helpLinkUri: DocumentationLinks.For("SG0394"));
+
+    /// <summary>複数の名前空間から取り込んだ、同じ名前の宣言の使用。</summary>
+    public static DiagnosticDescriptor AmbiguousNamespaceMember { get; } = new(
+        id: "SG0395",
+        title: "複数の名前空間に同じ名前の宣言があります",
+        messageFormat: "{0} は名前空間 {1} と {2} の両方にあるので、どちらを指すか決まりません。{1}::{0} のように、名前空間を書いてください。",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "using namespace で取り込んだ複数の名前空間に、同じ名前の宣言があります。slangc はコンパイルの誤り (E39999) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0395"));
 }

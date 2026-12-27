@@ -46,6 +46,9 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
             }
 
             SlangExecutedCode? executed = null;
+            FunctionDeclarationSyntax[] all = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()];
+            ILookup<string, InvocationExpressionSyntax> differentiated = program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+                .Where(c => SlangCustomDerivativeAnalyzer.DifferentiatedFunction(c) is not null).ToLookup(c => SlangCustomDerivativeAnalyzer.DifferentiatedFunction(c)!.Value.Name);
 
             // slangc は、循環の外から呼び出された関数の中の呼び出しだけに誤りを出力する。
 
@@ -54,7 +57,7 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
                 if (calls[function].Where(c => Reaches(c.Callee, function, calls)).Select(c => c.Call).FirstOrDefault() is not { } recursive
                     || !compilation.IsReportable(recursive)
                     || recursive.GetLocation() is not { } location
-                    || !(executed ??= new(compilation, program)).IsCalled(function, caller => !Reaches(function, caller, calls)))
+                    || (!(executed ??= new(compilation, program)).IsCalled(function, caller => !Reaches(function, caller, calls)) && !IsDifferentiated(function)))
                 {
                     continue;
                 }
@@ -62,6 +65,11 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.Recursion, location,
                     $"関数 '{function.Name}' が、直接または間接に自分自身を呼び出しています。Slang では再帰を使用できません。"));
             }
+
+            // fwd_diff(f)・bwd_diff(f) は、自分で書いた微分の関数が存在しない場合に、f の中の呼び出しを微分する。
+            bool IsDifferentiated(FunctionDeclarationSyntax function)
+                => differentiated[function.Name].Any(c => SlangCustomDerivativeAnalyzer.DerivativeOf(function, SlangCustomDerivativeAnalyzer.DifferentiatedFunction(c)!.Value.Backward, all) is null
+                                                          && executed!.IsExecuted(c));
         }
     }
 

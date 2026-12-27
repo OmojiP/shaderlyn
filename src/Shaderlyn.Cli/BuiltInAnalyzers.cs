@@ -190,6 +190,7 @@ public static class BuiltInAnalyzers
         new Rules.Slang.SlangConstantArgumentAnalyzer(),
         new Rules.Slang.SlangModuleErrorAnalyzer(),
         new Rules.Slang.SlangPackAnalyzer(),
+        new Rules.Slang.SlangNamespaceAmbiguityAnalyzer(),
         new Rules.Slang.SlangPointerAnalyzer(),
         new Rules.Slang.SlangLambdaAnalyzer(),
         new Rules.Slang.SlangMutatingCallAnalyzer(),

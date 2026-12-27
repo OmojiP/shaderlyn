@@ -232,6 +232,12 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
     {
         bool isEntry = false;
 
+        // ハルシェーダーだけの属性があれば、[shader] がなくてもハルシェーダーとする (ステージはコマンドラインで指定できる)。
+        if (function.Attributes.All(a => a.Name != "shader") && function.Attributes.Any(a => a.Name is "partitioning" or "patchconstantfunc" or "outputcontrolpoints"))
+        {
+            CheckPatchTopology();
+        }
+
         foreach (AttributeSyntax attribute in function.Attributes)
         {
             if (attribute.Name == "numthreads")
@@ -251,11 +257,9 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
                     report(SlangRuleDescriptors.InvalidAttributeValue, topology, $"メッシュシェーダーの [outputtopology({topology.Text})] は使用できません。triangle・line・point のどれかを指定してください。");
                 }
 
-                if (name is "hull" or "domain"
-                    && function.Attributes.FirstOrDefault(a => a.Name == "outputtopology") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } patchTopology] }
-                    && patchTopology.Text.Trim('"').ToLowerInvariant() is not ("point" or "line" or "triangle_cw" or "triangle_ccw"))
+                if (name is "hull" or "domain")
                 {
-                    report(SlangRuleDescriptors.InvalidAttributeValue, patchTopology, $"[outputtopology({patchTopology.Text})] は使用できません。point・line・triangle_cw・triangle_ccw のどれかを指定してください。");
+                    CheckPatchTopology();
                 }
 
                 // _ を含む名前 (_raygen・ser_motion_raygen) は、ステージを含む能力の名前として書ける。
@@ -273,6 +277,15 @@ internal sealed partial class SlangBuiltinFormAnalyzer : SemanticRuleAnalyzer
         if (!isEntry)
         {
             return;
+        }
+
+        void CheckPatchTopology()
+        {
+            if (function.Attributes.FirstOrDefault(a => a.Name == "outputtopology") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } topology] }
+                && topology.Text.Trim('"').ToLowerInvariant() is not ("point" or "line" or "triangle_cw" or "triangle_ccw"))
+            {
+                report(SlangRuleDescriptors.InvalidAttributeValue, topology, $"[outputtopology({topology.Text})] は使用できません。point・line・triangle_cw・triangle_ccw のどれかを指定してください。");
+            }
         }
 
         // ) と { の間の throws

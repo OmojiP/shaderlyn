@@ -36,7 +36,7 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
 
             foreach (StructDeclarationSyntax structure in root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>())
             {
-                if (structure.NameToken is { } name && structure.Keyword.Text is "struct")
+                if (structure.NameToken is { } name && structure.Keyword.Text is "struct" or "interface")
                 {
                     structs[name.Text] = structs.ContainsKey(name.Text) ? null : structure;
                 }
@@ -80,6 +80,25 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            // S()・(S)0・return {}; (並びを書かない既定の値)。
+            foreach (ShaderSyntaxNode node in since2026 ? root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>() : [])
+            {
+                (string? created, ShaderSyntaxToken? at) = node switch
+                {
+                    InvocationExpressionSyntax { TargetName: { } target, HasTypeArguments: false } call when !call.ArgumentExpressions.Any() => (target, call.Target.FirstToken),
+                    CastExpressionSyntax { Operand: LiteralExpressionSyntax { Token.Text: "0" }, Type: { OpenAngle: null, IsPointer: false } to } cast when to.ArrayRanks.IsDefaultOrEmpty => (to.Name, cast.FirstToken),
+                    ReturnStatementSyntax { Expression: InitializerListExpressionSyntax { Elements: [] } empty } when node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is
+                        { ReturnType: { OpenAngle: null, IsPointer: false } returned } owner && owner.ReturnType.ArrayRanks.IsDefaultOrEmpty && !owner.GenericParameterTokens.Any(t => t.Text == returned.Name)
+                        => (returned.Name, empty.OpenBrace),
+                    _ => (null, null),
+                };
+
+                if (created is not null && at is not null && !open.Contains(created) && !root.TypeAliases.ContainsKey(created) && !IsInterface(structs, created) && LacksDefault(structs, created, 0))
+                {
+                    Report(at, $"{created} には、既定の値が存在しないインターフェイスのフィールドがあるので、値を渡さずに作成できません。");
+                }
+            }
+
             foreach (VariableDeclarationSyntax declaration in root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>())
             {
                 TypeSyntax type = declaration.Type;
@@ -114,6 +133,12 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
                     if (IsResource(type.Name))
                     {
                         Report(list.OpenBrace, $"資源の型 {type.Name} の変数には、初期化子の並びを使用できません。");
+                        continue;
+                    }
+
+                    if (since2026 && count == 0 && type.OpenAngle is null && IsInterface(structs, type.Name) && !root.TypeAliases.ContainsKey(type.Name))
+                    {
+                        Report(list.OpenBrace, $"インターフェイス {type.Name} の変数は、空の並びで初期化できません。適合する型の値を代入してください。");
                         continue;
                     }
 
@@ -187,6 +212,11 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
 
             foreach (VariableDeclaratorSyntax variable in field.Variables)
             {
+                if (since2026 && variable.Initializer is null && index >= count && field.Type.OpenAngle is null && LacksDefault(structs, field.Type.Name, 0))
+                {
+                    return $"{name} のフィールド '{variable.Name}' ({field.Type.Name}) には、インターフェイスの既定の値が存在しないので、初期化子の並びで設定してください。";
+                }
+
                 if (IsResource(field.Type.Name) && !variable.IsArray && variable.Initializer is null && index >= count)
                 {
                     return $"{name} の資源の型のフィールド '{variable.Name}' ({field.Type.Name}) には既定の値が存在しないので、初期化子の並びで埋めてください。";
@@ -223,6 +253,17 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
 
         return $"{structure.Name} の __init はスカラーを 1 つ受け取るので、要素が {count} 個の並びは渡せません。";
     }
+
+    private static bool IsInterface(Dictionary<string, StructDeclarationSyntax?> structs, string name)
+        => structs.TryGetValue(name, out StructDeclarationSyntax? type) && type is { Keyword.Text: "interface" };
+
+    /// <summary>インターフェイスか、初期値が存在しないインターフェイスのフィールドを持つ構造体か。2026 では、既定の値で初期化できない。</summary>
+    private static bool LacksDefault(Dictionary<string, StructDeclarationSyntax?> structs, string name, int depth)
+        => IsInterface(structs, name)
+           || (depth < 8 && structs.TryGetValue(name, out StructDeclarationSyntax? type) && type is { BaseTypeName: null, GenericParameterTokens.IsDefaultOrEmpty: true }
+               && !type.Members.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == "__init")
+               && type.Members.OfType<VariableDeclarationSyntax>().Any(f => !f.ModifierTokens.Any(t => t.Text is "static" or "const") && f.Type.OpenAngle is null
+                                                                            && f.Variables.Any(v => v.Initializer is null) && LacksDefault(structs, f.Type.Name, depth + 1)));
 
     /// <summary>作られる __init の仮引数になるフィールドの数と、ならないフィールドの数。決められなければ <see langword="null"/>。</summary>
     private static (int Total, int Hidden)? VisibleFields(Dictionary<string, StructDeclarationSyntax?> structs, StructDeclarationSyntax structure, Func<StructDeclarationSyntax, string> visibilityOf, bool since2026, int depth)

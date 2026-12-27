@@ -89,6 +89,9 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
                 s => s.NameToken is { } name && index.TryGetValue(name, out int from) && index.TryGetValue(s.OpenBrace, out int to) && tokens[from..to].Any(t => t.Text == "where"),
                 Report);
 
+            // Differential の型をコンパイラが作成する構造体。
+            Dictionary<string, StructDeclarationSyntax> synthesized = new(StringComparer.Ordinal);
+
             foreach (StructDeclarationSyntax type in structs)
             {
                 if (type.Keyword.Text is not ("struct" or "class") || !index.TryGetValue(type.OpenBrace, out int open) || !index.TryGetValue(type.CloseBrace, out int close))
@@ -106,6 +109,13 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
 
                 // typealias Differential = D; (型の直下)
                 string? differentialName = DifferentialName(tokens, open, close);
+
+                if (differentiable && differentialName is null && type.Keyword.Text == "struct" && type.GenericParameterTokens.IsDefaultOrEmpty && byName[type.Name] == type
+                    && !tokens.Skip(open).Take(close - open).Any(t => t.Text == "Differential")
+                    && !structs.Any(s => s.Keyword.Text == "extension"))
+                {
+                    synthesized[type.Name] = type;
+                }
 
                 StructDeclarationSyntax? differential = differentialName is not null && byName.TryGetValue(differentialName, out StructDeclarationSyntax? d) ? d : null;
 
@@ -161,6 +171,8 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
                     }
                 }
             }
+
+            CheckSynthesizedMembers(compilation, program, synthesized, Report);
 
             // 関数の外の変数の [DerivativeMember]。
             foreach (VariableDeclarationSyntax global in root.Declarations.OfType<VariableDeclarationSyntax>())

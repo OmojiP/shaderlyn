@@ -22,7 +22,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
     /// <remarks>
     /// slangc 2026.19 の E41022 に基づく。
     /// <c>no_diff</c>、微分対象の実引数がすべてリテラル相当の場合、カスタム微分や <c>PrimalSubstitute</c> がある場合は除く。
-    /// 対象は組み込みの微分可能な型を返す非ジェネリックのグローバル関数。
+    /// 対象は組み込みの微分可能な型を返すグローバル関数。
     /// </remarks>
     private static void CheckNonDifferentiableCalls(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax[] all, ImmutableArray<ShaderSyntaxToken> tokens, SyntaxTreeAnalysisContext context)
     {
@@ -44,6 +44,8 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                 customOf[target.Text] = customOf.GetValueOrDefault(target.Text) | (attribute.Name switch { "ForwardDerivativeOf" => 1, "BackwardDerivativeOf" => 2, _ => 4 });
             }
         }
+
+        ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
 
         foreach (FunctionDeclarationSyntax caller in all)
         {
@@ -67,10 +69,13 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                     continue;
                 }
 
-                if (call.Target is not IdentifierExpressionSyntax target
-                    || compilation.ResolveCall(call, program).Declaration is not { Parent: CompilationUnitSyntax or NamespaceDeclarationSyntax } callee
-                    || !callee.GenericParameterTokens.IsDefaultOrEmpty
-                    || !DifferentiableType().IsMatch(callee.ReturnType.Name)
+                FunctionDeclarationSyntax? generic = FindGeneric(call);
+
+                if (call.Target is not (IdentifierExpressionSyntax or GenericNameExpressionSyntax) || call.Target.FirstToken is not { } target
+                    || (generic ?? compilation.ResolveCall(call, program).Declaration) is not { Parent: CompilationUnitSyntax or NamespaceDeclarationSyntax } callee
+                    || callee != generic && !callee.GenericParameterTokens.IsDefaultOrEmpty
+                    || !(DifferentiableType().IsMatch(callee.ReturnType.Name)
+                        || (callee == generic && GenericParameters(callee).Contains(callee.ReturnType.Name) && callee.ParameterList.All(p => p.Type.Name == callee.ReturnType.Name)))
                     || callee.Attributes.Any(a => a.Name is "ForwardDerivative" or "BackwardDerivative" or "PrimalSubstitute"))
                 {
                     continue;
@@ -79,7 +84,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                 int custom = customOf.GetValueOrDefault(callee.Name);
 
                 if ((custom & 4) != 0 || Math.Max(DifferentiabilityLevel(callee), (custom & 2) != 0 ? 2 : custom & 1) >= required
-                    || OnlyLiterals(call, callee, body)
+                    || OnlyLiterals(call, callee, body, binder)
                     || IsNoDiff(call, tokens, positions)
                     || !compilation.IsReportable(target)
                     || target.GetLocation() is not { } location)
@@ -93,6 +98,11 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                     + $"'{callee.Name}' に [{(required == 2 ? "Differentiable" : "ForwardDifferentiable")}] を書くか、微分しない場合は no_diff {callee.Name}(…) と書いてください。"));
             }
         }
+
+        // 名前が 1 つの関数に決まる、ジェネリックな関数の呼び出し。
+        FunctionDeclarationSyntax? FindGeneric(InvocationExpressionSyntax call)
+            => SlangExecutedCode.CalleeName(call) is { } name && all.Where(f => f.Name == name).ToArray() is [{ Parent: CompilationUnitSyntax, Body: not null, GenericParameterTokens.IsDefaultOrEmpty: false } function]
+               && function.ParameterList.Count() == call.ArgumentExpressions.Count() ? function : null;
     }
 
     /// <summary>戻り値に流れ込む式の中の呼び出し (比較・条件・添字・整数への変換の中のものを除く)。</summary>
@@ -160,8 +170,8 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
         return true;
     }
 
-    /// <summary>微分する仮引数への実引数が、どれもリテラル (か、リテラルで初期化して代入し直さない局所変数) か。</summary>
-    private static bool OnlyLiterals(InvocationExpressionSyntax call, FunctionDeclarationSyntax callee, BlockStatementSyntax body)
+    /// <summary>微分する型の仮引数への実引数が、どれもリテラル (か、リテラルで初期化して代入し直さない局所変数) か。</summary>
+    private static bool OnlyLiterals(InvocationExpressionSyntax call, FunctionDeclarationSyntax callee, BlockStatementSyntax body, ExpressionTypeBinder binder)
     {
         ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
         ParameterSyntax[] parameters = [.. callee.ParameterList];
@@ -169,6 +179,14 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
         for (int i = 0; i < arguments.Length; i++)
         {
             if (i < parameters.Length && (parameters[i].ModifierTokens.Any(t => t.Text == "no_diff") || parameters[i].Type.ModifierTokens.Any(t => t.Text == "no_diff")))
+            {
+                continue;
+            }
+
+            // 整数の仮引数と、ジェネリックな型の仮引数に渡す整数は、微分しない。
+            if (i < parameters.Length && (PlainType().IsMatch(parameters[i].Type.Name)
+                || (!callee.GenericParameterTokens.IsDefaultOrEmpty && !DifferentiableType().IsMatch(parameters[i].Type.Name)
+                    && !(binder.GetEvaluatorFor(arguments[i]).Evaluate(arguments[i]) is { } type && DifferentiableType().IsMatch(type)))))
             {
                 continue;
             }

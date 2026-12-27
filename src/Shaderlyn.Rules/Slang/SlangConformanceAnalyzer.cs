@@ -87,7 +87,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
             {
                 // 適合を全部表に書いた標準ライブラリの型 (RWBuffer など) も、組み込みの数の型と同じく、宣言を読み飛ばした型ではない。
                 bool builtin = binder.TypeSystem.TryDescribeNumeric(type, out _) || type is "bool" or "void";
-                builtin |= SlangStandardConformance.Instance.Closed.ContainsKey(type);
+                builtin |= SlangStandardConformance.Instance.Closed.ContainsKey(type) || SlangConformanceModel.IsNumeric(type) || model.IsUserEnum(type);
 
                 // インターフェイスの型 (存在型。別に見る)・型の別名・読み飛ばした宣言の型は決めない。
                 if (interfaces.ContainsKey(type) || root.TypeAliases.ContainsKey(type) || (!builtin && compilation.UnanalyzedIdentifiers.Contains(type) && !types.ContainsKey(type)))
@@ -360,7 +360,9 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     {
                         "==" when argument != target && ((IsStruct(argument) && (IsStruct(target) || IsNumber(target))) || (IsNumber(argument) && (IsNumber(target) || IsStruct(target))))
                             => $"{argument} は {target} ではないので、{generic.Name} の制約 where {parameter} == {target} を満たしません。",
-                        "()" when IsStruct(argument) && IsNumber(target) && !extended.Contains(target) && blanket.Count == 0
+                        "()" or "implicit" when generic.Parameters.IndexOf(target) is var to and >= 0
+                            => to < arguments.Count && arguments[to] is { } written ? DescribeConversion(generic, parameter, target, argument, written, kind == "implicit") : null,
+                        "()" or "implicit" when IsStruct(argument) && IsNumber(target) && !extended.Contains(target) && blanket.Count == 0
                             => $"構造体 {argument} は {target} に変換できないので、{generic.Name} の制約 where {target}({parameter}) を満たしません。",
                         "diff" when IsStruct(argument) && model.Conforms(argument, "IDifferentiable") == false
                             => $"構造体 {argument} は IDifferentiable に適合しないので、{generic.Name} の制約 where __hasDiffTypeInfo({parameter}) を満たしません。",
@@ -373,6 +375,41 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                         return;
                     }
                 }
+            }
+
+            // convert<Target, Source>(s) (where ToType(FromType) の、変換できない型の組)
+            string? DescribeConversion(Generic generic, string from, string to, string source, string target, bool isImplicit)
+            {
+                if (source == target || !IsStruct(source) || extended.Contains(source) || extended.Contains(target) || blanket.Count > 0 || types[source] is { Count: > 0 })
+                {
+                    return null;
+                }
+
+                if (!IsNumber(target))
+                {
+                    if (!IsStruct(target) || types[target] is { Count: > 0 }
+                        || root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Where(s => s.Name == target).ToArray() is not [{ GenericParameterTokens.IsDefaultOrEmpty: true } structure])
+                    {
+                        return null;
+                    }
+
+                    // 構造体を受け取るフィールドか __init があれば、変換できる場合がある。
+                    FunctionDeclarationSyntax[] initializers = [.. structure.Members.OfType<FunctionDeclarationSyntax>().Where(f => f.Name == "__init")];
+                    bool accepts = initializers.Any(i => i.ParameterList.FirstOrDefault() is { } first && (first.IsArray || first.Type.OpenAngle is not null || !IsNumber(first.Type.Name)))
+                                   || structure.Members.OfType<VariableDeclarationSyntax>().FirstOrDefault(f => !f.ModifierTokens.Any(m => m.Text is "static" or "const")) is { } field
+                                      && (field.Type.OpenAngle is not null || !IsNumber(field.Type.Name));
+
+                    // implicit は、__implicit_conversion を付けた __init だけを使用する。
+                    bool onlyExplicit = isImplicit && initializers.Any(i => i.ParameterList.FirstOrDefault()?.Type.Name == source)
+                                        && !tokens.Any(t => t.Text == "__implicit_conversion");
+
+                    if (accepts && !onlyExplicit)
+                    {
+                        return null;
+                    }
+                }
+
+                return $"{source} は {target} に{(isImplicit ? "暗黙に" : "")}変換できないので、{generic.Name} の制約 where {to}({from}){(isImplicit ? " implicit" : "")} を満たしません。";
             }
 
             // RequiresIntElement<FloatContainer> (where T.Element == int の T に、Element が float の型を渡す)
@@ -1286,6 +1323,15 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     // DescriptorHandle<ParameterBlock<U>> (標準ライブラリのジェネリックの型の、型の仮引数の制約)
                     case TypeSyntax type when type.OpenAngle is not null && !type.TemplateArguments.IsDefaultOrEmpty
                                               && !structs.ContainsKey(type.NameToken.Text) && !interfaces.ContainsKey(type.NameToken.Text):
+                        // 整数の CoopVec は、IDifferentiable に適合しない。
+                        if (type.NameToken.Text == "DifferentialPair" && type.TemplateArguments is [{ Text: "CoopVec" }, _, { } element, ..]
+                            && binder.TypeSystem.TryDescribeNumeric(element.Text, out ShaderNumericShape elementShape) && elementShape.Kind == ShaderNumericKind.Scalar
+                            && Violates(element.Text, "IDifferentiable"))
+                        {
+                            Report(type.NameToken, string.Concat(type.TemplateArguments.Select(t => t.Text)), "IDifferentiable", "T", type.NameToken.Text);
+                            break;
+                        }
+
                         List<string?> standardArguments = SimpleArguments(type.TemplateArguments);
 
                         foreach ((int index, string standardParameter, string constraint) in model.StandardConstraints(type.NameToken.Text, synthesized: true))
@@ -2186,7 +2232,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                      && tokens[i + 4].Kind == ShaderSyntaxKind.CloseParenToken && parameters.IndexOf(tokens[i + 3].Text) is var inner and >= 0
                      && tokens[i + 1].Text != "nonempty")
             {
-                special.Add((inner, tokens[i + 1].Text == "__hasDiffTypeInfo" ? "diff" : "()", tokens[i + 1].Text));
+                special.Add((inner, tokens[i + 1].Text == "__hasDiffTypeInfo" ? "diff" : i + 5 < tokens.Length && tokens[i + 5].Text == "implicit" ? "implicit" : "()", tokens[i + 1].Text));
             }
         }
 

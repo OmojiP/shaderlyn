@@ -38,6 +38,9 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
 
         /// <summary><c>nullptr</c>。</summary>
         Null,
+
+        /// <summary>数値と暗黙に変換されない、小さい浮動小数点数の型 (<c>BFloat16</c> など)。</summary>
+        Packed,
     }
 
     /// <summary>値の型。</summary>
@@ -150,6 +153,8 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     CheckDerivativeCall(invocation);
                     break;
             }
+
+            CheckValueParameters(node);
 
             switch (node)
             {
@@ -460,6 +465,8 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 Kind.Optional => isClosed || to.Kind == Kind.Array ? "hasValue を確認してから、.value で値を取り出してください。" : null,
                 Kind.Numeric or Kind.Array when to.Kind == Kind.Generic && !_declaresConversions => $"ジェネリックの型には、同じ型の値だけを代入できます。{to.Name}(…) で作成してください。",
                 Kind.Structure when to.Kind == Kind.Generic && !_declaresConversions && IsClosed(from.Name) => "ジェネリックの型には、同じ型の値だけを代入できます。",
+                Kind.Numeric or Kind.Generic or Kind.Packed when to.Kind == Kind.Packed => from != to && !_declaresConversions ? $"{to.Name}(…) で型変換してください。" : null,
+                Kind.Packed => to.Kind == Kind.Numeric && !_declaresConversions ? $"{to.Name}(…) で型変換してください。" : null,
                 Kind.Generic => to.Kind == Kind.Numeric && !_declaresConversions ? "ジェネリックの型の値は、数値に暗黙に変換されません。" : null,
                 Kind.Array when to.Kind == Kind.Array => from.Dimensions != to.Dimensions || HasOtherLengths(from, to) || (from.Name != to.Name && IsNumeric(from.Name) && IsNumeric(to.Name))
                     ? "長さと要素の型が同じ配列だけを代入できます。"
@@ -984,6 +991,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 : _binder.TryGetEnum(name, out _) ? new Value(Kind.Enumeration, name)
                 : Structure(name) is not null ? new Value(Kind.Structure, name)
                 : name is "String" or "string" ? new Value(Kind.Text, "String")
+                : name is "BFloat16" or "FloatE4M3" or "FloatE5M2" && !_structures.Contains(name) ? new Value(Kind.Packed, name)
                 : null;
 
         private bool IsNumeric(string name) => compilation.TypeSystem.TryDescribeNumeric(name, out _);

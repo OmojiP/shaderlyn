@@ -1,0 +1,184 @@
+using System.Collections.Immutable;
+using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Hlsl.Syntax;
+using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Programs;
+
+namespace Shaderlyn.Rules.Slang;
+
+internal sealed partial class SlangTargetDeclarationAnalyzer
+{
+    private sealed partial class Checker
+    {
+        /// <summary>SPIR-V と GLSL の、2 つ以上のシェーダーレコードの定数バッファー (E39020)。使用していない宣言も数える。</summary>
+        public void CheckShaderRecords()
+        {
+            ImmutableArray<ShaderSyntaxToken> tokens = _program.Tree.PreprocessResult.Tokens;
+
+            if (_reached.Value.Count == 0)
+            {
+                return;
+            }
+
+            int count = 0;
+
+            for (int i = 1; i < tokens.Length; i++)
+            {
+                // [[vk::shader_record]]・[shader_record]・layout(shaderRecordEXT) に続く宣言。
+                if (tokens[i].Text is "shader_record" or "shaderRecordNV" or "shaderRecordEXT"
+                    && tokens[i - 1].Kind is ShaderSyntaxKind.OpenBracketToken or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.ColonColonToken or ShaderSyntaxKind.CommaToken
+                    && tokens.Skip(i + 1).Take(8).Any(t => t.Text is "cbuffer" or "ConstantBuffer" or "buffer" or "uniform")
+                    && ++count == 2)
+                {
+                    _report(tokens[i], $"コンパイル先 {_target} では、シェーダーレコードの定数バッファーは 1 つだけ宣言できます。");
+                }
+            }
+        }
+
+        /// <summary>WGSL の、読み書きできない形式のテクスチャ (E56106)。</summary>
+        public void CheckStorageFormats()
+        {
+            ImmutableArray<ShaderSyntaxToken> tokens = _program.Tree.PreprocessResult.Tokens;
+
+            foreach (VariableDeclarationSyntax global in _globals.Where(g => g.Type.NameToken.Text is "RWTexture1D" or "RWTexture2D" or "RWTexture2DArray" or "RWTexture3D" && IsUsed(g)))
+            {
+                int start = tokens.IndexOf(global.Type.NameToken);
+
+                // [format("rgba16f")] か [[vk::image_format("rgba16f")]]。
+                for (int i = start - 1; i > 1 && tokens[i].Kind is not (ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken); i--)
+                {
+                    if (tokens[i].Text is "\"rgba16f\"" && tokens[i - 2].Text is "format" or "image_format")
+                    {
+                        _report(global.Variables.FirstOrDefault()?.NameToken, "コンパイル先 wgsl では、形式 rgba16f の読み書きできるテクスチャを使用できません。rgba32f などの形式を指定してください。");
+                    }
+                }
+            }
+        }
+
+        /// <summary>出力に影響するコードの、コンパイル先に存在しないスカラーの型 (E56103)。</summary>
+        /// <remarks>slangc は、使用しない値と定数を取り除いた後に検査する。</remarks>
+        public void CheckScalars(ImmutableArray<string> missing)
+        {
+            HlslOutputUse outputs = new(_compilation);
+            ExpressionTypeBinder binder = _compilation.GetExpressionTypeBinder(_program);
+
+            foreach (FunctionDeclarationSyntax function in _reached.Value)
+            {
+                foreach (ExpressionSyntax node in function.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
+                {
+                    switch (node)
+                    {
+                        case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var name } target } conversion
+                            when missing.Contains(name) && conversion.ArgumentExpressions.ToArray() is [not LiteralExpressionSyntax and var value] && IsGenerated(conversion, value):
+                            _report(target.Identifier, Describe(name));
+                            break;
+
+                        case CastExpressionSyntax cast when missing.Contains(cast.Type.Name) && cast.Operand is not LiteralExpressionSyntax && IsGenerated(cast, cast.Operand):
+                            _report(cast.Type.NameToken, Describe(cast.Type.Name));
+                            break;
+                    }
+                }
+            }
+
+            foreach (VariableDeclarationSyntax global in _program.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().Where(v => v.Parent is CompilationUnitSyntax))
+            {
+                Check(global, global.Variables);
+            }
+
+            // cbuffer は、どのメンバーを使用しても全体が生成される。
+            foreach (ConstantBufferDeclarationSyntax buffer in _program.Tree.Root.DescendantNodesAndSelf().OfType<ConstantBufferDeclarationSyntax>())
+            {
+                VariableDeclarationSyntax[] members = [.. buffer.Members.OfType<VariableDeclarationSyntax>()];
+
+                foreach (VariableDeclarationSyntax member in members)
+                {
+                    Check(member, members.SelectMany(m => m.Variables));
+                }
+            }
+
+            string Describe(string name) => $"コンパイル先 {_target} では、型 {name} を使用できません。";
+
+            // 仮引数と、定数でない関数の外の変数からの変換は、定数に置き換えられない。
+            bool IsGenerated(ExpressionSyntax use, ExpressionSyntax operand)
+                => operand.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => binder.ResolveName(i).Candidates is [{ Declarator: var declarator }]
+                       && (declarator is ParameterSyntax || declarator.Parent is VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } global
+                           && !global.HasModifier("const") && !global.HasModifier("static")))
+                   && !IsUnreachable(use) && outputs.IsOutput(_program, use);
+
+            void Check(VariableDeclarationSyntax declaration, IEnumerable<VariableDeclaratorSyntax> used)
+            {
+                string? found = null;
+                ShaderSyntaxToken[] type = [.. declaration.Type.DescendantTokens()];
+
+                // バッファーは、要素の型を検査する。
+                if (type.Length > 3 && type[1].Kind == ShaderSyntaxKind.LessThanToken && type[0].Text is "ConstantBuffer" or "ParameterBlock" or "StructuredBuffer" or "RWStructuredBuffer")
+                {
+                    type = type[2..^1];
+                }
+
+                if ((declaration.HasModifier("const") && !declaration.Variables.Any(v => v.IsArray))
+                    || !_types.Contains(type, n => missing.Contains(n) && (found = n) is not null))
+                {
+                    return;
+                }
+
+                if (used.SelectMany(v => References(v.Name)).Any(r => !IsUnreachable(r) && ((IsWritten(r) && declaration.Type.NameToken.Text.EndsWith("Buffer", StringComparison.Ordinal)) || outputs.IsOutput(_program, r))))
+                {
+                    _report(declaration.Variables.FirstOrDefault()?.NameToken, Describe(found!));
+                }
+            }
+
+            // 変数への書き込みは、読み取らなければ取り除かれる。バッファーへの書き込みは残る。
+            static bool IsWritten(IdentifierExpressionSyntax reference)
+                => reference.Parent is ElementAccessExpressionSyntax { Parent: AssignmentExpressionSyntax assignment } element && assignment.Left == element;
+        }
+
+        /// <summary>Metal の、メッシュシェーダーの出力の一部への書き込み (E56104)。</summary>
+        public void CheckMeshOutputWrites()
+        {
+            ExpressionTypeBinder binder = _compilation.GetExpressionTypeBinder(_program);
+
+            foreach (AssignmentExpressionSyntax assignment in _reached.Value.SelectMany(f => f.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>()))
+            {
+                for (ExpressionSyntax? current = assignment.Left; current is not null;)
+                {
+                    ExpressionSyntax? target = current switch { MemberAccessExpressionSyntax member => member.Target, ElementAccessExpressionSyntax element => element.Target, _ => null };
+
+                    if (target is IdentifierExpressionSyntax root && current is ElementAccessExpressionSyntax && current != assignment.Left && !IsUnreachable(assignment)
+                        && binder.ResolveName(root) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: ParameterSyntax parameter }] }
+                        && (parameter.Type.Name is "OutputVertices" or "OutputIndices" or "OutputPrimitives"
+                            || parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(m => m.Text is "vertices" or "indices" or "primitives")))
+                    {
+                        _report(root.Identifier, $"コンパイル先 metal では、メッシュシェーダーの出力 '{root.Name}' の要素の一部だけに書き込めません。要素全体を 1 回で書き込んでください。");
+                    }
+
+                    current = target;
+                }
+            }
+        }
+
+        /// <summary>Metal の、テクスチャと型付きバッファーの 1 成分に対する <c>Interlocked</c> の関数 (E55204)。</summary>
+        public void CheckComponentAtomics()
+        {
+            SlangExecutedCode executed = new(_compilation, _program);
+
+            foreach (InvocationExpressionSyntax call in _reached.Value.SelectMany(f => f.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()))
+            {
+                if (call.Target is IdentifierExpressionSyntax { Name: var name } target && name.StartsWith("Interlocked", StringComparison.Ordinal) && !_functions.Any(f => f.Name == name)
+                    && (call.ArgumentExpressions.FirstOrDefault() switch { MemberAccessExpressionSyntax member => member.Target, ElementAccessExpressionSyntax outer => outer.Target, _ => null })
+                        is ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax resource }
+                    && FindGlobal(resource.Name) is { } global && !global.Declaration.Variables.Any(v => v.IsArray)
+                    && global.Declaration.Type.NameToken.Text is "RWBuffer" or "RWTexture1D" or "RWTexture2D" or "RWTexture3D" or "RWTexture1DArray" or "RWTexture2DArray"
+                    && executed.IsExecuted(call))
+                {
+                    _report(target.Identifier, $"コンパイル先 metal では、'{resource.Name}' の要素の 1 成分に {name} を使用できません。");
+                }
+            }
+        }
+
+        /// <summary>条件が定数の分岐の中か。</summary>
+        private static bool IsUnreachable(ShaderSyntaxNode node)
+            => node.Ancestors().Any(a => a is IfStatementSyntax { Condition: LiteralExpressionSyntax or IdentifierExpressionSyntax { Name: "true" or "false" } }
+                or ConditionalExpressionSyntax { Condition: LiteralExpressionSyntax or IdentifierExpressionSyntax { Name: "true" or "false" } });
+    }
+}

@@ -69,16 +69,18 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                 }
             }
 
-            // 微分を保持しない場所か。IDifferentiable でない構造体のフィールドと、no_diff のフィールドが当てはまる。
+            // 微分を保持しない場所か。IDifferentiable でない構造体のフィールド、no_diff のフィールド、関数の外の変数、構造化バッファの要素が当てはまる。
             bool LosesDerivative(ExpressionSyntax target)
             {
                 bool hasLost = false;
+                bool hasIndex = false;
 
                 for (ExpressionSyntax current = target; ;)
                 {
                     switch (current)
                     {
                         case ElementAccessExpressionSyntax element:
+                            hasIndex = true;
                             current = element.Target;
                             continue;
 
@@ -101,13 +103,35 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
                             continue;
 
                         case IdentifierExpressionSyntax root:
-                            return hasLost && binder.ResolveName(root) is { Kind: DeclaredNameKind.Local };
+                            return (hasLost && binder.ResolveName(root) is { Kind: DeclaredNameKind.Local })
+                                   || (IsOutside(root, hasIndex) && binder.GetEvaluatorFor(target).Evaluate(target) is { } written && DifferentiableType().IsMatch(written));
 
                         default:
                             return false;
                     }
                 }
             }
+
+            // groupshared・static の変数か、構造化バッファか。
+            bool IsOutside(IdentifierExpressionSyntax root, bool hasIndex)
+            {
+                if (binder.ResolveName(root) is not { Kind: DeclaredNameKind.Local or DeclaredNameKind.Global, Candidates: [{ Declarator: { } declarator }] })
+                {
+                    return false;
+                }
+
+                (TypeSyntax? type, ImmutableArray<ShaderSyntaxToken> modifiers) = declarator switch
+                {
+                    ParameterSyntax parameter => (parameter.Type, []),
+                    { Parent: VariableDeclarationSyntax declaration } => (declaration.Type, declaration.ModifierTokens.AddRange(declaration.Type.ModifierTokens)),
+                    _ => (null, []),
+                };
+
+                return modifiers.Any(m => m.Text is "groupshared" or "static")
+                       || (hasIndex && type?.NameToken.Text is "RWStructuredBuffer" or "RasterizerOrderedStructuredBuffer");
+            }
+
+            bool IsReassigned(string name) => assignments.Any(a => a.Left is IdentifierExpressionSyntax left && left.Name == name && a.OperatorToken.Text == "=");
 
             bool IsDifferentiableField(VariableDeclarationSyntax field)
                 => DifferentiableType().IsMatch(field.Type.Name) || types.Find(field.Type.Name) is { Keyword.Text: "struct" };
@@ -146,11 +170,11 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
 
                         return declarator switch
                         {
-                            ParameterSyntax parameter => DifferentiableType().IsMatch(parameter.Type.Name) && !parameter.IsArray
+                            ParameterSyntax parameter => DifferentiableType().IsMatch(parameter.Type.Name) && !parameter.IsArray && !IsReassigned(parameter.Name)
                                                          && !parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(t => t.Text is "no_diff" or "out"),
                             VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable => DifferentiableType().IsMatch(declaration.Type.Name)
                                                          && !declaration.ModifierTokens.Concat(declaration.Type.ModifierTokens).Any(t => t.Text == "no_diff")
-                                                         && variable.Initializer is { } initializer && visited.Add(variable.Name) && locals.Count(l => l.Name == variable.Name) == 1
+                                                         && !IsReassigned(variable.Name) && variable.Initializer is { } initializer && visited.Add(variable.Name) && locals.Count(l => l.Name == variable.Name) == 1
                                                          && Carries(initializer, visited),
                             _ => false,
                         };
