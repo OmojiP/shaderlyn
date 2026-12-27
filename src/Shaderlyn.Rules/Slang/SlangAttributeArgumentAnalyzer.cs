@@ -111,6 +111,22 @@ internal sealed class SlangAttributeArgumentAnalyzer : SemanticRuleAnalyzer
                     context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.InvalidAttributeValue, location, $"[{attribute.Name}] {message}"));
                 }
             }
+
+            // 能力を必要とすることを示す文も、[require(…)] と同じ名前を使用する。
+            for (int i = 0; i + 3 < tokens.Length; i++)
+            {
+                if (tokens[i] is { Text: "__requireCapability" } && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken && compilation.IsReportable(tokens[i]))
+                {
+                    foreach (ShaderSyntaxToken name in tokens.Skip(i + 2).TakeWhile(t => t.Kind != ShaderSyntaxKind.CloseParenToken).Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken))
+                    {
+                        if (SlangCapabilityNames.FindIntended(name.Text) is { } intended && name.GetLocation() is { } location)
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.InvalidAttributeValue, location,
+                                $"__requireCapability の能力 '{name.Text}' は存在しません。'{intended}' の書き間違いではありませんか。"));
+                        }
+                    }
+                }
+            }
         }
     }
 

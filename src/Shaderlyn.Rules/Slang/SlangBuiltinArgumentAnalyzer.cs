@@ -64,6 +64,13 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
                         break;
 
                     case InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "abort" } } call when !functions.Any(f => f.Name == "abort"):
+                        if (call.ArgumentExpressions.FirstOrDefault() is ConditionalExpressionSyntax { WhenTrue: LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.StringLiteralToken } one } } format
+                            && format.WhenFalse is LiteralExpressionSyntax { Token: { Kind: ShaderSyntaxKind.StringLiteralToken } two } && one.Text != two.Text)
+                        {
+                            Report(SlangRuleDescriptors.InvalidAbortArgument, format, call, "abort の書式は、文字列のリテラルでなければなりません。条件によって書式を変える場合は、if で abort の呼び出しを分けてください");
+                            break;
+                        }
+
                         foreach (ExpressionSyntax argument in call.ArgumentExpressions.Skip(1))
                         {
                             if (DescribeAbortArgument(binder, argument) is { } type)
@@ -159,6 +166,10 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             AssignmentExpressionSyntax assignment when assignment.Left == value => assignment.OperatorToken.Kind != ShaderSyntaxKind.EqualsToken,
             PostfixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } => true,
             PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusPlusToken or ShaderSyntaxKind.MinusMinusToken } => true,
+
+            // メソッドの呼び出しは、要素の全体を読み取って渡す。
+            InvocationExpressionSyntax call when call.Target == value && value is MemberAccessExpressionSyntax method
+                => functions.Where(f => f.Name == method.Name && f.Parent is StructDeclarationSyntax).ToArray() is [{ } called] && !called.ModifierTokens.Any(t => t.Text == "static"),
 
             // out の仮引数に渡した場合は、値を読み取らない。
             InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var name } } call when call.ArgumentExpressions.Contains(value)

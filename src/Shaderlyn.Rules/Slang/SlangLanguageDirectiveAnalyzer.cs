@@ -10,7 +10,7 @@ namespace Shaderlyn.Rules.Slang;
 
 /// <summary>Slang の言語を選ぶ指令 (<c>#language</c>・<c>#lang</c>・GLSL の <c>#version</c>) を検査する (SG0366)。</summary>
 /// <remarks>
-/// slangc 2026.19 のバージョン指定と別名に基づく。
+/// slangc 2026.19 のバージョン指定と別名に基づく。202c の <c>import glsl;</c> も報告する。
 /// <c>#include</c> を含む翻訳単位内で、Slang と GLSL の指令の混在や異なるバージョン指定を報告する。
 /// <c>__include</c> の別ファイル間の不一致は対象外。
 /// </remarks>
@@ -89,6 +89,20 @@ internal sealed class SlangLanguageDirectiveAnalyzer : SemanticRuleAnalyzer
                 else
                 {
                     firstVersion ??= (directive, version);
+                }
+            }
+
+            // 202c では、組み込みのモジュール glsl を取り込めない (E00124)。
+            if (firstVersion is { Version: "202c" })
+            {
+                ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
+
+                for (int i = 0; i + 2 < tokens.Length; i++)
+                {
+                    if (tokens[i].Text == "import" && tokens[i + 1].Text == "glsl" && tokens[i + 2].Text == ";")
+                    {
+                        Report(tokens[i + 1], "Slang 202c 以降では、import glsl; は使用できません。GLSL のコードは、GLSL のファイルとしてコンパイルしてください。");
+                    }
                 }
             }
         }

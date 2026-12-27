@@ -296,6 +296,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0359: ピクセルシェーダーの `SV_Target` と同じ番号を指定した、書き込み可能なリソース (`register(u0)` など) も報告する (FXC のシェーダーモデル 5.0 以前)
 - HL0403: `[RootSignature]` の引数の数と種類の誤りも報告する (DXC)
 - HL0211: サンプラーの配列、`InterlockedAdd` などの対象、`IncrementCounter` を使用するバッファも検査する
+- SG0304: `__requireCapability` に書いた能力の名前の書き間違いも報告する
+- SG0366: `#language 202c` のファイルの `import glsl;` も報告する
+- SG0368: メッシュシェーダーの出力の要素に対するメソッドの呼び出しも報告する
+- SG0369: 条件によって変わる `abort` の書式も報告する
 
 ### 修正
 
