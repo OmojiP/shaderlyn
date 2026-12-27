@@ -21,6 +21,8 @@ namespace Shaderlyn.Rules;
 /// <param name="Interpolation">値か、値を含む構造体に付けた補間の修飾子。</param>
 /// <param name="IsInteger">整数か真偽値の、スカラー・ベクトル・行列か。</param>
 /// <param name="IsSizeKnown">配列の大きさをすべて特定できるか。配列でない場合は <see langword="true"/>。</param>
+/// <param name="IsMatrix">行列か、行列の配列か。</param>
+/// <param name="Columns">番号 1 つで使用する成分の数。型を特定できない場合は 1。</param>
 internal sealed record EntryElement(
     string Name,
     int Index,
@@ -32,7 +34,9 @@ internal sealed record EntryElement(
     ShaderSyntaxToken Variable,
     ImmutableArray<ShaderSyntaxToken> Interpolation,
     bool IsInteger,
-    bool IsSizeKnown)
+    bool IsSizeKnown,
+    bool IsMatrix,
+    int Columns)
 {
     /// <summary>使用する番号の範囲が重なるか。</summary>
     public bool Overlaps(EntryElement other)
@@ -209,6 +213,9 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
             rows = type?.ModifierTokens.Any(t => t.Text == "row_major") == true ? shape.Rows : Math.Min(shape.Rows, shape.Columns);
         }
 
+        int matrixRows = rows;
+
+
         foreach (int? length in ranks.IsEmpty ? [] : _types.Declared(name, ranks).Dimensions)
         {
             rows *= Math.Clamp(length ?? 1, 1, 1024);
@@ -219,7 +226,9 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
         {
             int index = text.Length == semantic.Name.Length ? 0 : int.Parse(semantic.Name[text.Length..], System.Globalization.CultureInfo.InvariantCulture);
             elements.Add(new EntryElement(text.ToUpperInvariant(), index, rows, semantic, origin, condition, described && shape.Kind != ShaderNumericKind.Matrix ? shape : null, variable, interpolation,
-                described && shape.BaseName is "int" or "uint" or "dword" or "bool" or "min16int" or "min12int" or "min16uint" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t", isSizeKnown));
+                described && shape.BaseName is "int" or "uint" or "dword" or "bool" or "min16int" or "min12int" or "min16uint" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t", isSizeKnown,
+                described && shape.Kind == ShaderNumericKind.Matrix,
+                !described ? 1 : shape.Kind != ShaderNumericKind.Matrix ? shape.Columns : matrixRows == shape.Rows ? shape.Columns : shape.Rows));
         }
     }
 }

@@ -245,6 +245,7 @@ public static class BuiltInAnalyzers
         new CastShapeAnalyzer(),
         new OperandShapeAnalyzer(),
         new WriteTargetAnalyzer(),
+        new PartialElementWriteAnalyzer(),
         new RecursiveCallAnalyzer(),
         new ResourceElementTypeAnalyzer(),
         new EntryPointInterfaceAnalyzer(),

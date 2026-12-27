@@ -4,6 +4,7 @@ using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
@@ -81,7 +82,7 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
 
             sizes.Add(size);
 
-            (HlslCompilerSet rejecting, string? reason) = Classify(size, declaration, scope, 0);
+            (HlslCompilerSet rejecting, string? reason) = Merge(Classify(size, declaration, scope, 0), ClassifyShape(size, declaration, scope));
 
             if (reason is not null)
             {
@@ -227,6 +228,18 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
         }
     }
 
+    /// <summary>大きさの式の型が、ベクトルか行列かを調べる。1 成分の <c>uint1</c> も使用できない。</summary>
+    /// <remarks>FXC は、演算の結果のベクトルを受け付ける。</remarks>
+    private static (HlslCompilerSet Rejecting, string? Reason) ClassifyShape(ExpressionSyntax size, ShaderSyntaxNode declaration, Scope scope)
+        => IsVector(size, declaration, scope)
+            ? (size is IdentifierExpressionSyntax or CastExpressionSyntax or InvocationExpressionSyntax ? HlslCompilerSet.Both : HlslCompilerSet.Dxc, "配列の大きさに、ベクトルと行列は使用できません。スカラーの整数にしてください")
+            : default;
+
+    private static bool IsVector(ExpressionSyntax expression, ShaderSyntaxNode declaration, Scope scope)
+        => scope.Binder.GetEvaluatorFor(declaration).Evaluate(expression) is { } type
+           && scope.Compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape)
+           && shape.Kind is ShaderNumericKind.Vector or ShaderNumericKind.Matrix;
+
     /// <summary>定数式として使用できない部分を探す。</summary>
     /// <returns>誤りにするコンパイラと、誤りの説明。定数式の場合は <see langword="null"/>。</returns>
     private static (HlslCompilerSet Rejecting, string? Reason) Classify(ExpressionSyntax expression, ShaderSyntaxNode declaration, Scope scope, int depth)
@@ -245,10 +258,14 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
                 return Next(unary.Operand);
 
             case CastExpressionSyntax cast:
-                return Next(cast.Operand);
+                return Merge(Next(cast.Operand), IsVector(cast.Operand, declaration, scope) ? (HlslCompilerSet.Dxc, "配列の大きさに、ベクトルからの型変換は使用できません") : default);
 
             case BinaryExpressionSyntax binary:
-                return Merge(Next(binary.Left), Next(binary.Right));
+                return Merge(
+                    Merge(Next(binary.Left), Next(binary.Right)),
+                    IsVector(binary.Left, declaration, scope) || IsVector(binary.Right, declaration, scope)
+                        ? (HlslCompilerSet.Dxc, "配列の大きさに、ベクトルの演算は使用できません")
+                        : default);
 
             // DXC は、選ばれない側の値を検査しない。FXC は、名前を使用した条件演算子を定数式として扱わない。
             case ConditionalExpressionSyntax conditional:

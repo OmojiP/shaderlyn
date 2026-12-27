@@ -88,6 +88,9 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         /// <summary>リソースの配列の添字が、実行時に決まる。</summary>
         RuntimeArrayIndex,
+
+        /// <summary>書き込むベクトルか行列の成分の添字が、実行時に決まる。</summary>
+        RuntimeComponentIndex,
     }
 
     /// <summary>リソースの値 1 つ。</summary>
@@ -884,6 +887,13 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 {
                     Add(element.Index, element, [], rejecting, FindingKind.RuntimeArrayIndex, frame);
                 }
+                else if (!state.Uncertain
+                    && WritesComponent(element)
+                    && RuntimeIndex(element.Index, frame) is { } index
+                    && !index.Overlaps(state.Path))
+                {
+                    Add(element.Index, element, [], HlslCompilerSet.Fxc, FindingKind.RuntimeComponentIndex, frame);
+                }
 
                 break;
 
@@ -898,6 +908,87 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
                 break;
         }
+    }
+
+    /// <summary>FXC でコンパイルするコードの、リテラルでない添字での、ベクトルの成分か行列の行への書き込みか。</summary>
+    private bool WritesComponent(ElementAccessExpressionSyntax element)
+        => _usesFxc && element.Index is not LiteralExpressionSyntax && SelectsVariableComponent(element) && IsStored(element);
+
+    /// <summary>添字が、変数のベクトルの成分・行列の行・構造体の配列のフィールドの要素を選ぶか。リソースと groupshared の変数は対象にしない。</summary>
+    private bool SelectsVariableComponent(ElementAccessExpressionSyntax element)
+    {
+        ExpressionSyntax root = element.Target;
+        bool isFieldArray = IsFieldArray(root);
+
+        if (!isFieldArray
+            && (_binder.GetEvaluatorFor(element).Evaluate(root) is not { } type
+                || !compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape)
+                || !(shape is { Kind: ShaderNumericKind.Vector, Columns: > 1 } or { Kind: ShaderNumericKind.Matrix, Rows: > 1 })))
+        {
+            return false;
+        }
+
+        while (root is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax)
+        {
+            root = root switch
+            {
+                MemberAccessExpressionSyntax member => member.Target,
+                ElementAccessExpressionSyntax outer => outer.Target,
+                ParenthesizedExpressionSyntax parenthesized => parenthesized.Expression,
+                _ => root,
+            };
+
+            if (IsResource(root))
+            {
+                return false;
+            }
+        }
+
+        return root is IdentifierExpressionSyntax identifier
+            && _binder.ResolveName(identifier) is { Candidates: [{ Declarator: { } declarator }] }
+            && (declarator is ParameterSyntax parameter
+                    ? !parameter.ModifierTokens.Any(m => m.Text is "groupshared" or "ref")
+                    : declarator.Parent is VariableDeclarationSyntax declaration
+                        && !declaration.HasModifier("groupshared")
+                        && (declaration.HasModifier("static") || declaration.Ancestors().OfType<FunctionDeclarationSyntax>().Any()));
+
+        // 配列の変数の要素を経由する場合 (s[0].values[i]) は、誤りにならないことがある。
+        bool IsFieldArray(ExpressionSyntax target)
+        {
+            if (target is not MemberAccessExpressionSyntax || TypeOf(target) is not { Dimensions: [not 1, ..] } array || !compilation.TypeSystem.TryDescribeNumeric(array.Name, out _))
+            {
+                return false;
+            }
+
+            while (target is MemberAccessExpressionSyntax member)
+            {
+                target = member.Target;
+            }
+
+            return target is IdentifierExpressionSyntax && TypeOf(target) is { IsArray: false };
+        }
+    }
+
+    /// <summary>要素に、代入・増減・<c>out</c> の仮引数で値を書き込むか。</summary>
+    private bool IsStored(ExpressionSyntax expression)
+    {
+        ExpressionSyntax written = expression;
+
+        while (written.Parent is MemberAccessExpressionSyntax or ParenthesizedExpressionSyntax
+            || (written.Parent is ElementAccessExpressionSyntax outer && ReferenceEquals(outer.Target, written)))
+        {
+            written = (ExpressionSyntax)written.Parent;
+        }
+
+        SyntaxNode? user = written.Parent;
+
+        // 呼び出しの実引数は、引数の並びのノードを挟む。
+        while (user is not null and not (ExpressionSyntax or StatementSyntax))
+        {
+            user = user.Parent;
+        }
+
+        return user is ShaderSyntaxNode node && WriteTargetAnalyzer.FindWritten(compilation, program, node).Any(w => ReferenceEquals(w, written));
     }
 
     private static bool IsWrite(string method)
@@ -1443,7 +1534,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 called.Parameters[parameter] = dependencies;
             }
 
-            if (_requiresLiteralIndex && !IsOutput(parameter) && RuntimeIndex(arguments[i], frame) is { } index)
+            if ((_usesFxc || _requiresLiteralIndex) && !IsOutput(parameter) && RuntimeIndex(arguments[i], frame) is { } index)
             {
                 called.Indices[parameter] = index;
             }
@@ -1555,7 +1646,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
     private static bool IsOutput(ParameterSyntax parameter) => parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(m => m.Text is "out" or "inout");
 
-    /// <summary>関数か、そこから呼び出す関数が、リソースを変数へ代入するか、条件で選ぶか。</summary>
+    /// <summary>関数か、そこから呼び出す関数が、リソースを変数へ代入するか、条件で選ぶか、変数の添字で成分に書き込むか。</summary>
     private bool Selects(FunctionDeclarationSyntax function, HashSet<FunctionDeclarationSyntax> visiting)
     {
         if (_selects.TryGetValue(function, out bool known))
@@ -1576,7 +1667,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 {
                     VariableDeclarationSyntax declaration => IsResourceHolder(declaration.Type.Name),
                     ConditionalExpressionSyntax conditional => HoldsResource(conditional.WhenTrue),
-                    ElementAccessExpressionSyntax element => LiteralIndexRequiredBy(element) != HlslCompilerSet.None,
+                    ElementAccessExpressionSyntax element => LiteralIndexRequiredBy(element) != HlslCompilerSet.None || WritesComponent(element),
                     IdentifierExpressionSyntax identifier => IsStaticResource(identifier),
                     AssignmentExpressionSyntax assignment => assignment.OperatorToken.Kind == ShaderSyntaxKind.EqualsToken && HoldsResource(assignment.Left),
                     InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax } sampled => OffsetOf(sampled) is { } offset && Unwrap(offset) is not LiteralExpressionSyntax { Token.Text: ['0' or '1' or '2' or '3' or '4' or '5' or '6' or '7'] },

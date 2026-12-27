@@ -268,6 +268,15 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
             && Flatten(to) is { } target
             && target.Sum(p => p.Count) < matrix.Rows * matrix.Columns;
 
+    /// <summary>配列か構造体から、それより成分の少ない、行が 2 つ以上ある行列への明示の型変換か。FXC だけが誤りにする。</summary>
+    public bool ExceedsMatrix(HlslValueType from, HlslValueType to)
+        => !to.IsArray
+            && IsAggregate(from)
+            && compilation.TypeSystem.TryDescribeNumeric(to.Name, out ShaderNumericShape matrix)
+            && matrix is { Kind: ShaderNumericKind.Matrix, Rows: > 1 }
+            && Flatten(from) is { } source
+            && source.Sum(p => p.Count) > matrix.Rows * matrix.Columns;
+
     /// <summary>値をスカラーに分解した成分の数。特定できない場合は <see langword="null"/>。</summary>
     public int? CountComponents(ExpressionSyntax expression)
         => TypeOf(expression) is { } type ? CountComponents(type) : null;

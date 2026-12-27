@@ -848,8 +848,7 @@ public sealed class ExpressionTypeEvaluator
         }
 
         // バッファとテクスチャは、それ自体の型と取り出したものの型が別物である。名前の宣言を先に見る。
-        if (element.Target is IdentifierExpressionSyntax identifier
-            && _resolve(identifier) is { IsArray: false } resolved)
+        if (ResolveContainer(element.Target) is { } resolved)
         {
             if (resolved.TypeName is "InputPatch" or "OutputPatch")
             {
@@ -859,6 +858,14 @@ public sealed class ExpressionTypeEvaluator
             if (TypeSystem is HlslTypeSystem && HlslNodeObjects.Find(resolved.TypeName) is { HasSubscript: true, HasRecord: true })
             {
                 return resolved.TemplateArgument;
+            }
+
+            // 分類を持たない 1 次元のテクスチャと、順序付きのリソース。
+            if (TypeSystem is HlslTypeSystem
+                && (resolved.TypeName is "Texture1D" or "Texture1DArray" or "RWTexture1D" or "RWTexture1DArray"
+                    || resolved.TypeName.StartsWith("RasterizerOrdered", StringComparison.Ordinal)))
+            {
+                return resolved.TemplateArgument ?? (resolved.TypeName.StartsWith("Texture", StringComparison.Ordinal) ? "float4" : null);
             }
 
             switch (TypeSystem.Classify(resolved.TypeName))
@@ -904,6 +911,41 @@ public sealed class ExpressionTypeEvaluator
             ShaderNumericKind.Vector => shape.BaseName,
             _ => null,
         };
+    }
+
+    /// <summary>添字の対象がリソースの変数・リソースの配列の要素・構造体のメンバーの場合に、その宣言の型を求める。</summary>
+    private ResolvedTypeName? ResolveContainer(ExpressionSyntax target)
+    {
+        if (target is IdentifierExpressionSyntax identifier)
+        {
+            return _resolve(identifier) is { IsArray: false } resolved ? resolved : null;
+        }
+
+        if (TypeSystem is not HlslTypeSystem)
+        {
+            return null;
+        }
+
+        if (target is MemberAccessExpressionSyntax member)
+        {
+            return Evaluate(member.Target) is { } structure
+                && _structFields.TryGetValue(structure, out FrozenDictionary<string, ResolvedTypeName>? fields)
+                && fields.TryGetValue(member.Name, out ResolvedTypeName field)
+                && !field.IsArray
+                    ? field
+                    : null;
+        }
+
+        int depth = 0;
+        ExpressionSyntax root = target;
+
+        while (root is ElementAccessExpressionSyntax inner)
+        {
+            depth++;
+            root = inner.Target;
+        }
+
+        return depth > 0 && ResolveArray(root) is { } array && Math.Max(1, array.ArrayDimensions) == depth ? array : null;
     }
 
     /// <summary>名前の宣言の型を引く。宣言が見つからなければ、組み込み変数 (GLSL の <c>gl_FragCoord</c> など) を引く。</summary>

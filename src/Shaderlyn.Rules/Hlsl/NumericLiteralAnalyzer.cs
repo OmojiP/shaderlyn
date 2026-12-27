@@ -77,9 +77,9 @@ internal sealed partial class NumericLiteralAnalyzer : HlslNodeAnalyzer
             return ClassifyInteger(text, integer.Groups["digits"].Value, integer.Groups["suffix"].Value);
         }
 
-        if (text.Contains("#IND", StringComparison.Ordinal) || text.Contains("#QNAN", StringComparison.Ordinal))
+        if (text.IndexOf('#', StringComparison.Ordinal) is > 0 and var mark)
         {
-            return ($"'{text}' は使用できません。asfloat(0x7FC00000) などで作成してください", HlslCompilerSet.Dxc);
+            return ClassifySpecial(text, text[..mark], isInfinity: text.AsSpan(mark).StartsWith("#INF", StringComparison.Ordinal));
         }
 
         if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
@@ -100,6 +100,15 @@ internal sealed partial class NumericLiteralAnalyzer : HlslNodeAnalyzer
             _ => HlslCompilerSet.Both,
         };
         return rejecting == HlslCompilerSet.None || IsReportedByParser(suffix) ? default : ($"'{text}' の接尾辞 '{suffix}' は、浮動小数には使用できません", rejecting);
+    }
+
+    /// <summary>無限大と非数の書き方の誤り。FXC は <c>1.</c> の後ろだけ、DXC は 0 で始まらない浮動小数の後ろの <c>#INF</c> だけを受け付ける。</summary>
+    private static (string? Message, HlslCompilerSet Rejecting) ClassifySpecial(string text, string number, bool isInfinity)
+    {
+        HlslCompilerSet rejecting = (number == "1." ? HlslCompilerSet.None : HlslCompilerSet.Fxc)
+            | (isInfinity && number.Contains('.', StringComparison.Ordinal) && number[0] != '0' ? HlslCompilerSet.None : HlslCompilerSet.Dxc);
+        return rejecting == HlslCompilerSet.None ? default
+            : (isInfinity ? $"'{text}' は使用できません。無限大は 1.#INF と書いてください" : $"'{text}' は使用できません。asfloat(0x7FC00000) などで作成してください", rejecting);
     }
 
     private static (string? Message, HlslCompilerSet Rejecting) ClassifyInteger(string text, string digits, string suffix)

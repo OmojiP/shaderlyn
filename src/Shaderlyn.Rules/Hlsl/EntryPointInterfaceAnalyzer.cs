@@ -332,6 +332,11 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             CheckInterpolation(function);
             CheckValueTypes(function, isPatchConstant: false);
 
+            if (stage is HlslShaderStage.Vertex or HlslShaderStage.Pixel or HlslShaderStage.Hull or HlslShaderStage.Domain or HlslShaderStage.Geometry)
+            {
+                CheckSignatures(function);
+            }
+
             switch (stage)
             {
                 case HlslShaderStage.Mesh:
@@ -345,6 +350,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 case HlslShaderStage.Pixel:
                     CheckCoverage(function);
                     CheckPixelOutputs(function);
+                    CheckDepthOutputs(function);
                     CheckConservativeDepth(function);
                     CheckBarycentrics(function);
                     break;

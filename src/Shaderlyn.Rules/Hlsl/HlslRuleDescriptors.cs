@@ -1018,6 +1018,26 @@ internal static class HlslRuleDescriptors
         description: "変数は呼び出せません。関数・型・定数バッファの名前は、値として使用できません。",
         helpLinkUri: DocumentationLinks.For("HL0410"));
 
+    /// <summary>HL0411: 型付きの書き込み可能なリソースの要素の、一部の成分だけへの書き込み。</summary>
+    public static DiagnosticDescriptor PartialElementWrite { get; } = new(
+        id: "HL0411",
+        title: "リソースの要素の一部の成分だけを書き込んでいます",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "FXC では、RWTexture2D<float4> や RWBuffer<float4> などの要素に、すべての成分を一度に書き込む必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0411"));
+
+    /// <summary>HL0412: 実行時に決まる添字での、ベクトルと行列の成分への書き込み。</summary>
+    public static DiagnosticDescriptor RuntimeComponentWrite { get; } = new(
+        id: "HL0412",
+        title: "実行時に決まる添字で、ベクトルか行列の成分に書き込んでいます",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "FXC では、ベクトルの成分と行列の行に書き込む添字は、コンパイル時に決まる必要があります。",
+        helpLinkUri: DocumentationLinks.For("HL0412"));
+
     /// <summary>HL0403: 関数の属性の、正しくない引数と、付けられない場所。</summary>
     public static DiagnosticDescriptor InvalidFunctionAttribute { get; } = new(
         id: "HL0403",

@@ -275,6 +275,15 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0410: Slang のファイルも検査する
 - SG0304・SG0404: `[anyValueSize]` の上限を超える値と、`Optional` の仮引数に資源の型を指定した `none` の呼び出しも報告する
 
+- HL0411: FXC でコンパイルするコードの、`RWTexture2D<float4>`・`RWBuffer<float4>` などの要素の、一部の成分だけへの書き込み (`_Result[id.xy].a = 1`。[HL0411](docs/rules/HL0411.md))
+- HL0412: FXC でコンパイルするコードの、実行時に決まる添字での、ベクトルと行列の成分への書き込み (`color[_Channel] = 1`。[HL0412](docs/rules/HL0412.md))
+- HL0369: 入出力のレジスタの数の上限 (32 個)、`SV_ClipDistance` と `SV_CullDistance` の上限、存在しないシステム値、番号を付けられないシステム値の番号、2 つ以上の深度の出力、行列の `SV_Target` (DXC) も報告する
+- HL0401: 型変換した値や計算した値を対象にした、`InterlockedAdd` などの呼び出しも報告する
+- HL0363: 配列や構造体から、それより成分の少ない行列への明示的な型変換も報告する (FXC)
+- HL0382: `uint1`・`uint2` などのベクトルを使用した配列の大きさも報告する
+- HL0386: `1#INF` など、コンパイラが受け付けない無限大と非数の書き方も報告する
+- HLSL: `RWTexture1D`・`RWTexture2D<unorm float4>`・リソースの配列・構造体のリソースのフィールドの要素の型も求め、式の型を使用する検査の対象にする
+
 ### 修正
 
 - SG0363: ジェネリックの関数と同じ名前の仮引数 (`functype(int)->float f`) の呼び出しを報告しないようにした

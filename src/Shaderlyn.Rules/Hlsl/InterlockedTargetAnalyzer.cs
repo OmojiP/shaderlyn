@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
+using Shaderlyn.Rules.Slang;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Symbols;
 
@@ -42,6 +43,27 @@ internal sealed class InterlockedTargetAnalyzer : HlslNodeAnalyzer
         ExpressionSyntax current = target;
         bool isElement = false;
 
+        while (current is ParenthesizedExpressionSyntax outer)
+        {
+            current = outer.Expression;
+        }
+
+        if (current is CastExpressionSyntax cast)
+        {
+            HlslCompilerSet converting = RejectsCast(cast, name, scope);
+            (string Message, HlslCompilerSet Rejecting)? operand = Describe(cast.Operand, name, scope);
+            return operand is { } inner && (inner.Rejecting | converting) == inner.Rejecting ? inner
+                : converting == HlslCompilerSet.None ? null
+                : ($"{name} の対象には、型変換した値を使用できません。変数の型を変更するか、型変換を削除してください", converting | (operand?.Rejecting ?? HlslCompilerSet.None));
+        }
+
+        if (current is LiteralExpressionSyntax
+            || (current is InvocationExpressionSyntax { TargetName: { } called } && (scope.IsNumeric(called) || called is "asint" or "asuint" or "asfloat")
+                && scope.Compilation.GetFunctionDeclarations(called).IsEmpty))
+        {
+            return ($"{name} の対象に、計算した値は使用できません。groupshared の変数か、RWStructuredBuffer・RWTexture2D などの要素を使用してください", HlslCompilerSet.Both);
+        }
+
         while (true)
         {
             switch (current)
@@ -80,6 +102,22 @@ internal sealed class InterlockedTargetAnalyzer : HlslNodeAnalyzer
                     return null;
             }
         }
+    }
+
+    /// <summary>対象の型変換を誤りにするコンパイラ。DXC は型が変わる変換を、FXC は整数でない値の変換を誤りにする。</summary>
+    private static HlslCompilerSet RejectsCast(CastExpressionSyntax cast, string name, Scope scope)
+    {
+        if (!cast.Type.ArrayRanks.IsDefaultOrEmpty
+            || scope.Binder.GetEvaluatorFor(cast).Evaluate(cast.Operand) is not { } type
+            || !scope.Compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape from)
+            || !scope.Compilation.TypeSystem.TryDescribeNumeric(cast.Type.Name, out ShaderNumericShape to)
+            || from.Kind != ShaderNumericKind.Scalar || to.Kind != ShaderNumericKind.Scalar
+            || SlangConformanceModel.Canonical(from.BaseName) == SlangConformanceModel.Canonical(to.BaseName))
+        {
+            return HlslCompilerSet.None;
+        }
+
+        return from.BaseName is "float" && !name.Contains("Exchange", StringComparison.Ordinal) ? HlslCompilerSet.Both : HlslCompilerSet.Dxc;
     }
 
     /// <summary>複数の成分を持つ型付きのリソースの、1 つの成分を対象にしているか。成分を選んでいない場合は HL0361 が報告する。</summary>

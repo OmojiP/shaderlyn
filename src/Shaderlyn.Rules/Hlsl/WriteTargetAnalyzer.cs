@@ -139,6 +139,40 @@ internal sealed class WriteTargetAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>代入・増減・呼び出しが値を書き込む式。</summary>
+    internal static IEnumerable<ExpressionSyntax> FindWritten(ShaderCompilation compilation, AnalyzedProgram program, ShaderSyntaxNode node)
+    {
+        switch (node)
+        {
+            case AssignmentExpressionSyntax assignment:
+                return [assignment.Left];
+
+            case PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } prefix:
+                return [prefix.Operand];
+
+            case PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } postfix:
+                return [postfix.Operand];
+
+            case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax method } call:
+                ExpressionSyntax[] passed = [.. call.ArgumentExpressions];
+
+                if (HlslMemberCall.Find(compilation, program, call) is { } member)
+                {
+                    return passed.Where((_, i) => member.Declarations.All(d => d.ParameterList.ElementAtOrDefault(i) is { } parameter && CallCompatibility.IsWriteback(parameter)));
+                }
+
+                MethodOverload[] overloads = FindMethodOverloads(compilation, program, method, passed.Length);
+                return passed.Where((_, i) => overloads.Length > 0 && overloads.All(o => o.Parameters[i].Usage == IntrinsicParameterUsage.Out));
+
+            case InvocationExpressionSyntax { TargetName: { } name } call:
+                ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
+                return arguments.Where((_, i) => IsWrittenArgument(compilation, program, call, name, arguments.Length, i));
+
+            default:
+                return [];
+        }
+    }
+
     /// <summary>リソースのメソッドの多重定義のうち、引数の数が同じもの。</summary>
     private static MethodOverload[] FindMethodOverloads(ShaderCompilation compilation, AnalyzedProgram program, MemberAccessExpressionSyntax method, int count)
         => compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(method).Evaluate(method.Target) is { } owner

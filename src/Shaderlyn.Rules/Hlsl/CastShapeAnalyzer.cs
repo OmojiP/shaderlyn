@@ -83,6 +83,20 @@ internal sealed class CastShapeAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
+            if (types.ExceedsMatrix(sourceValue, targetValue))
+            {
+                // 列が 1 つの行列への変換は、コードの生成で失敗するので、エントリポイントから到達する関数の中だけで誤りになる。
+                if (HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Fxc)
+                    && cast.Type.GetLocation() is { } exceeding
+                    && (!compilation.TypeSystem.TryDescribeNumeric(targetValue.Name, out ShaderNumericShape narrow) || narrow.Columns > 1 || fxc.IsCompiled(program, cast)))
+                {
+                    Report(cast, program, SymbolCondition.Always, exceeding,
+                        $"{sourceValue} の値は {targetValue} に型変換できません。値の成分の数が、行列の成分の数より多くなっています。{HlslCompilerSet.Fxc.Suffix(HlslCompilerSets.Of(language))}");
+                }
+
+                continue;
+            }
+
             if (sourceValue.IsArray
                 || targetValue.IsArray
                 || !compilation.TypeSystem.TryDescribeNumeric(targetValue.Name, out ShaderNumericShape target)

@@ -57,6 +57,10 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                     {
                         ReportElement(function, element, SymbolCondition.Always, HlslCompilerSet.Both, $"SV_Target の番号は 0 から 7 までです ('{name}' を指定しています)。");
                     }
+                    else if (element.IsMatrix)
+                    {
+                        ReportElement(function, element, SymbolCondition.Always, HlslCompilerSet.Dxc, "行列は SV_Target に出力できません。行ごとに float4 などのベクトルで出力してください。");
+                    }
 
                     continue;
                 }
@@ -69,6 +73,27 @@ internal sealed partial class EntryPointInterfaceAnalyzer
 
                 ReportElement(function, element, SymbolCondition.Always, HlslCompilerSet.Both,
                     $"ピクセルシェーダーの出力には、'{name}' を使用できません。{(element.Name == "DEPTH" ? "SV_Depth" : "SV_Target")} を使用してください。");
+            }
+        }
+
+        /// <summary>ピクセルシェーダーの、2 つ以上の深度の出力と、0 でない番号の深度の出力を検査する。</summary>
+        /// <remarks>DXC での種類の違う深度の組み合わせは CF0302 が、同じセマンティクスの重複は HL0210 が報告する。</remarks>
+        private void CheckDepthOutputs(FunctionDeclarationSyntax function)
+        {
+            EntryElement[] depths = [.. ElementsOf(function, isOutput: true).Where(e => e.Name is "SV_DEPTH" or "SV_DEPTHGREATEREQUAL" or "SV_DEPTHLESSEQUAL")];
+
+            for (int i = 1; i < depths.Length; i++)
+            {
+                if (!depths[0].Overlaps(depths[i]))
+                {
+                    ReportElement(function, depths[i], depths[0].Condition, HlslCompilerSet.Fxc,
+                        $"深度の出力は 1 つだけです。'{depths[0].Semantic.Name}' と '{depths[i].Semantic.Name}' のどちらかを削除してください。");
+                }
+            }
+
+            if (depths is [{ Index: > 0 } numbered])
+            {
+                ReportElement(function, numbered, SymbolCondition.Always, HlslCompilerSet.Both, $"深度の出力の番号は 0 だけです ('{numbered.Semantic.Name}' を指定しています)。");
             }
         }
 

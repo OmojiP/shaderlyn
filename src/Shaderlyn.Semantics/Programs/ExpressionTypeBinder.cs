@@ -1850,9 +1850,12 @@ public sealed partial class ExpressionTypeBinder
     internal static string? GetTemplateArgument(TypeSyntax type)
         => type is { Name: "InputPatch" or "OutputPatch", TemplateArguments: [{ Kind: ShaderSyntaxKind.IdentifierToken } point, { Kind: ShaderSyntaxKind.CommaToken }, ..] }
             ? point.Text
-            : type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } single]
-            ? single.Text
-            : null;
+            : type.TemplateArguments switch
+            {
+                [{ Kind: ShaderSyntaxKind.IdentifierToken } single] => single.Text,
+                [{ Text: "unorm" or "snorm" }, { Kind: ShaderSyntaxKind.IdentifierToken } normalized] => normalized.Text,
+                _ => null,
+            };
 }
 
 /// <summary>構成と、その構成での式の型 (<see cref="ExpressionTypeBinder.GetTypesByConfiguration"/>)。</summary>
