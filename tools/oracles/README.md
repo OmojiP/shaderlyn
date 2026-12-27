@@ -134,7 +134,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | GLSL | glslang 16.6.0 | opengl-es-sdk-for-android・LearnOpenGL | 393 | 0 | 0 | 0 | — |
 | WGSL | naga 30.0.1 | 誤りの試験・naga・wgpu・webgpu-samples・Bevy | 565 | 248 | 0 | 0 | 14 |
 | Godot | Godot 4.7.2 | 誤りの例・godot-demo-projects・godot-shaders | 618 | 414 | 0 | 0 | 0 |
-| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 365 | 12 |
+| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 354 | 12 |
 | Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 137 | 2 |
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
@@ -154,7 +154,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   Falcor のアプリケーションが定義するマクロは渡していないので、slangc もそれによる誤りを報告します。Shaderlyn も同じ条件で比較します
 - Slang の Falcor の見落としは、ほとんどが、アプリケーションが渡すマクロ (`SCENE_GEOMETRY_TYPES`・`SAMPLE_GENERATOR_TYPE`・`GROUP_SIZE` など) と、実行時に作成するモジュールが存在しないことによるものです。
   Shaderlyn は、定義されていないマクロの `#if` を両方の場合で解析するため、マクロの定義を必要とするファイルを誤りにしません
-- Slang の tests の見落とし 365 件のうち 145 件は、次の理由によるものです。残りの 220 件は、分類と検査の追加を進めています
+- Slang の tests の見落とし 354 件のうち 145 件は、次の理由によるものです。残りの 209 件は、分類と検査の追加を進めています
   - コマンドラインの指定の誤り (53 件): `-trace-coverage` や `-profile` など、設定ファイルに対応する項目がない引数を検査する試験です
   - 存在しないモジュールとマクロ (25 件): neural の試験が、試験の実行環境で定義するマクロとモジュールを必要とします
   - 言語サーバーの試験 (21 件): 書きかけのコードです。slangc は後ろの行にも誤りを出します

@@ -66,6 +66,7 @@ internal readonly record struct SlangSupport(int Targets, int Stages)
         name = name switch { "pixel" => "fragment", "raygeneration" => "raygen", _ => name };
 
         return name is "glsl_spirv" or "hlsl_spirv" ? support with { Targets = support.Targets & (TargetBit(name[..4]) | TargetBit("spirv")) }
+            : name.StartsWith("spirv_1_", StringComparison.Ordinal) ? support with { Targets = support.Targets & TargetBit("spirv") }
             : TargetBit(name) is not 0 and var target && name is not ("ptx" or "dxil") ? support with { Targets = support.Targets & target }
             : Array.IndexOf(StageNames, name) is >= 0 and var stage ? support with { Stages = support.Stages & (1 << stage) }
             : support;
