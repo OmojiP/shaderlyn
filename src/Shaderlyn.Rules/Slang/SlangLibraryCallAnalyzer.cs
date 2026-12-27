@@ -45,6 +45,7 @@ internal sealed class SlangLibraryCallAnalyzer : SemanticRuleAnalyzer
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
 
             SlangArguments shapes = new(compilation, program);
+            bool usesGlsl = SlangTypeSystem.UsesGlsl(program.Tree);
 
             foreach (InvocationExpressionSyntax call in program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
@@ -63,7 +64,7 @@ internal sealed class SlangLibraryCallAnalyzer : SemanticRuleAnalyzer
 
                 bool isInterlocked = Interlocked.Contains(name);
 
-                if ((isInterlocked ? [] : SlangFunctionSignatures.Find(name)) is var overloads && overloads.IsDefaultOrEmpty && !isInterlocked && name is not ("InterlockedExchange" or "InterlockedCompareExchange")
+                if ((isInterlocked ? [] : SlangFunctionSignatures.Find(name, usesGlsl)) is var overloads && overloads.IsDefaultOrEmpty && !isInterlocked && name is not ("InterlockedExchange" or "InterlockedCompareExchange")
                     || !compilation.IsReportable(call)
                     || compilation.MayLackOverloadsOf(name, call)
                     || !compilation.GetFunctionDeclarations(name).IsEmpty
@@ -90,6 +91,17 @@ internal sealed class SlangLibraryCallAnalyzer : SemanticRuleAnalyzer
                         context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.LibraryArgumentMismatch, interlockedLocation, $"組み込み関数 '{name}' の{problem}。"));
                     }
 
+                    continue;
+                }
+
+                // atan(y, x) のように、GLSL の書き方を有効にした場合だけ使用できる多重定義。ほかの引数の数の誤りは CF0402 が報告する。
+                if (!usesGlsl && !overloads.IsDefaultOrEmpty && !SlangArguments.ExpandsPack(arguments)
+                    && !overloads.Any(o => SlangFunctionSignatures.AcceptsCount(o, arguments.Length))
+                    && SlangFunctionSignatures.Find(name).Any(o => SlangFunctionSignatures.AcceptsCount(o, arguments.Length))
+                    && target.GetLocation() is { } glslLocation && reported.Add(glslLocation))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.LibraryArgumentMismatch, glslLocation,
+                        $"組み込み関数 '{name}' に引数を {arguments.Length} 個渡せるのは、GLSL の書き方を有効にした場合 (import glsl;) だけです。{(name == "atan" ? "atan2 を使用してください。" : string.Empty)}"));
                     continue;
                 }
 

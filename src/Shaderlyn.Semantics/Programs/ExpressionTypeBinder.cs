@@ -922,6 +922,12 @@ public sealed partial class ExpressionTypeBinder
             return owner;
         }
 
+        // Slang の、数値の型の extension のメソッド。
+        if (function.Parent is IncompleteDeclarationSyntax { Tokens: [_, { Kind: ShaderSyntaxKind.IdentifierToken } extended, { Kind: ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken }, ..] })
+        {
+            return extended.Text;
+        }
+
         return function.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault() is { Name.Length: > 0 } structure
             ? structure.Name
             : null;

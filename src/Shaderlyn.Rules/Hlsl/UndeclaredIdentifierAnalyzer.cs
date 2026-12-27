@@ -205,6 +205,31 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        // using X; と using namespace X; の X が、ほかの場所に現れない名前の場合は、名前空間も宣言されていない。
+        if (compilation.IsSlang && compilation.HasCompleteDependencies)
+        {
+            foreach (AnalyzedProgram program in compilation.Programs)
+            {
+                ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
+
+                for (int i = 0; i + 2 < tokens.Length; i++)
+                {
+                    if ((tokens[i].Text == "using" || (tokens[i].Text == "namespace" && i > 0 && tokens[i - 1].Text == "using"))
+                        && (i == 0 || tokens[i - 1].Kind is ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.CloseBraceToken || tokens[i - 1].Text == "using")
+                        && tokens[i + 1] is { Kind: ShaderSyntaxKind.IdentifierToken } space && tokens[i + 2].Kind == ShaderSyntaxKind.SemicolonToken
+                        && compilation.IsReportable(space)
+                        && !tokens.Where((t, k) => t.Text == space.Text && (k == 0 || !(tokens[k - 1].Text == "using" || (k > 1 && tokens[k - 2].Text == "using")))).Any()
+                        && !compilation.TypeSystem.IsKnownConstant(space.Text) && !compilation.TypeSystem.IsKnownFunction(space.Text, program.Tree)
+                        // 標準ライブラリの名前空間。
+                        && space.Text is not ("vk" or "linalg")
+                        && space.GetLocation() is { } spaceLocation)
+                    {
+                        undeclaredTypes.TryAdd((spaceLocation.FilePath, spaceLocation.Span.Start), (spaceLocation, space.Text, "どこにも"));
+                    }
+                }
+            }
+        }
+
         // typealias X = Foo; は構文木に残らないため、宣言の外側のトークンの並びから解析する。
         if (compilation.IsSlang && compilation.HasCompleteDependencies)
         {
@@ -307,7 +332,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// </summary>
     /// <remarks>
     /// 構文解析はこれらを解析を省略した宣言の名前に入れる (<see cref="ShaderCompilation.UnanalyzedIdentifiers"/>) ので、宣言されているかは読み飛ばした名前を除いて確かめる。
-    /// 関数と、囲む型のジェネリックの仮引数の名前は除く。<c>where</c> の型の側 (T) は見ず、<c>:</c> の後ろだけを見る。
+    /// 関数と、囲む型のジェネリックの仮引数の名前は除く。
     /// </remarks>
     private static IEnumerable<ShaderSyntaxToken> SlangSignatureTypes(AnalyzedProgram program, FunctionDeclarationSyntax function, ref Dictionary<AnalyzedProgram, Dictionary<ShaderSyntaxToken, int>>? positions)
     {
@@ -368,6 +393,12 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 if (tokens[i].Text == "where")
                 {
                     constraint = true;
+
+                    // where U : IFoo の U。
+                    if (next && i + 2 < tokens.Length && tokens[i + 2].Kind == ShaderSyntaxKind.ColonToken)
+                    {
+                        found.Add(tokens[i + 1]);
+                    }
                 }
                 else if (next && (tokens[i].Text == "throws" || (constraint && tokens[i].Kind == ShaderSyntaxKind.ColonToken)))
                 {
@@ -381,8 +412,8 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>ジェネリックの仮引数の並び (<c>&lt;T : IFoo, let N : int&gt;</c>) の、仮引数の名前 (T・N)。: の後ろの型の名前は含まない。</summary>
     private static IEnumerable<string> ParameterNames(ImmutableArray<ShaderSyntaxToken> parameters)
-        => parameters.IsDefaultOrEmpty ? [] : parameters.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("let" or "each")
-                                                && (i == 0 || parameters[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken || parameters[i - 1].Text is "let" or "each")).Select(t => t.Text);
+        => parameters.IsDefaultOrEmpty ? [] : parameters.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("let" or "each" or "typename")
+                                                && (i == 0 || parameters[i - 1].Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.CommaToken || parameters[i - 1].Text is "let" or "each" or "typename")).Select(t => t.Text);
 
     /// <summary>Slang の型引数に、名前だけを書いたトークンと、typedef の元の型の名前のトークン。</summary>
     private static IEnumerable<ShaderSyntaxToken> SlangTypeArguments(ShaderSyntaxNode node)
@@ -409,7 +440,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>構文木に残らない Slang の宣言の名前 (typealias・associatedtype など) と、ジェネリックの仮引数の名前。</summary>
     /// <remarks>宣言と使用を区別できない <c>&lt;</c> の並びの名前は、宣言したものとして扱う。</remarks>
-    private static HashSet<string> SlangTokenDeclaredNames(ShaderCompilation compilation)
+    internal static HashSet<string> SlangTokenDeclaredNames(ShaderCompilation compilation)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
 

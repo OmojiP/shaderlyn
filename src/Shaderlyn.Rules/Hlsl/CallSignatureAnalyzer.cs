@@ -1335,10 +1335,19 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return $"{elementType}[{actualLength}] を渡しています";
         }
 
-        return string.Equals(elementType, parameter.Type.Name, StringComparison.Ordinal)
+        return string.Equals(elementType, parameter.Type.Name, StringComparison.Ordinal) || HasGenericElement(parameter)
             ? null
             : $"{elementType}[{actualLength}] を渡しています";
     }
+
+    /// <summary>要素の型が、Slang の関数か型のジェネリックの仮引数か (<c>void f&lt;T&gt;(T a[2])</c>)。</summary>
+    private static bool HasGenericElement(ParameterSyntax parameter)
+        => parameter.Ancestors().Any(a => a switch
+        {
+            FunctionDeclarationSyntax function => function.GenericParameterTokens,
+            StructDeclarationSyntax structure => structure.GenericParameterTokens,
+            _ => default,
+        } is { IsDefaultOrEmpty: false } generic && generic.Any(t => t.Text == parameter.Type.Name));
 
     /// <summary>構造体のフィールドを配列の仮引数へ渡す実引数を検査する。</summary>
     /// <param name="parameter">配列の仮引数。</param>
@@ -1390,7 +1399,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return $"{elementType}[{actualLength}] を渡しています";
         }
 
-        return string.Equals(elementType, parameter.Type.Name, StringComparison.Ordinal)
+        return string.Equals(elementType, parameter.Type.Name, StringComparison.Ordinal) || HasGenericElement(parameter)
             ? null
             : $"{elementType}[{actualLength}] を渡しています";
     }

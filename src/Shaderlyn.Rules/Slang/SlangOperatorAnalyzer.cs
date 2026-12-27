@@ -320,7 +320,7 @@ internal sealed class SlangOperatorAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
-    private static bool IsArrayValue(ExpressionTypeBinder binder, ExpressionSyntax expression)
+    internal static bool IsArrayValue(ExpressionTypeBinder binder, ExpressionSyntax expression)
         => expression is IdentifierExpressionSyntax identifier
            && binder.ResolveName(identifier).Candidates is { IsEmpty: false } candidates
            && candidates.Any(c => c.Type.IsArray);

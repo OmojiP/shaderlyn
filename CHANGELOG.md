@@ -239,6 +239,13 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - CF0312 (Slang): テクスチャやバッファの配列に、添字を付けずに書いたメンバーも報告する (`textures.Sample(…)`)
 - CF0310 (Slang): `import glsl;` と `#version` を書いていないファイルで使用した、GLSL だけの名前 (`mix`・`vec3`・`texture`・`gl_FragCoord` など) も報告する。
   slangc に `-allow-glsl` か `-lang glsl` を渡す場合は、設定ファイルに `slang: allow-glsl: true` を指定する
+- CF0310・CF0312・CF0411・SG0309 (Slang): 数値の型などを拡張する `extension` のメソッドの本体も検査する (`extension float3 { float sum() { return x + this.w; } }`)。
+  宣言されていない名前、`this` に存在しない成分、戻り値の型、`[mutating]` のないメソッドでの `this` への書き込みを報告する
+- CF0310 (Slang): `where` の左側の宣言されていない型の名前 (`where U : IFloat`) と、宣言されていない名前空間の `using` も報告する
+- CF0312 (Slang): 関数が返した `Tuple` と `Optional` の、存在しないメンバーも報告する (`f()._2`)
+- SG0363: 形の異なる値を同じ型の仮引数に渡した呼び出し (`pick(uv, normal)`) と、配列の大きさやベクトルの成分の数を決められない値を渡した呼び出しも報告する
+- SG0391: GLSL の書き方を有効にした場合だけ使用できる引数の数の呼び出しも報告する (`atan(y, x)`)
+- Slang: `typedef` で宣言した配列の別名 (`typedef float Weights[4];`) を、配列として検査する (CF0410・CF0412・CF0510)
 - CF0312 (Slang): 型の名前を通して参照した、存在しない static のメンバー (`Light.Max`・`float.epsilon`)、数値に存在しないメソッド (`x.saturated()`)、
   インターフェイスを制約とする型の値の、存在しないメンバーも報告する。インターフェイスのメソッドと、数値の型を拡張する `extension` のメソッドの引数の数は CF0402 が報告する
 - SG0301 (Slang): `bool` の変数の算術の複合代入と増減 (`flag += 1`・`flag++`)、列挙型の変数の算術の複合代入も報告する
@@ -259,6 +266,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- CF0405 (Slang): 要素の型がジェネリックの仮引数である配列 (`f<T>(T a[2])`) に渡した配列を報告しないようにした
 - CF0410 (Slang): `#version` を書いたファイルの、ベクトルどうしの `==` と `!=` の結果を `bool` として扱い、報告しないようにした (`import glsl;` を書いた場合と同じ)
 - CF0404 (Slang): 行ごとに複製するスカラーからの行列の作成 (`float3x3(1, 2)`) を報告しないようにし、行の数か長さが一致しないベクトルからの作成 (`float3x3(row0, row1)`) は、警告ではなく誤りとして報告するようにした
 - SG0391: 構造体を要素とする `AppendStructuredBuffer<S>` の `Append` を報告しないようにした

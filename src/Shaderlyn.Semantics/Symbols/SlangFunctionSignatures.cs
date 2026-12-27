@@ -14,9 +14,12 @@ internal static class SlangFunctionSignatures
     /// <summary>添字による参照を表す、メンバーの名前。</summary>
     public const string Subscript = "[]";
 
-    private static readonly Lazy<FrozenDictionary<string, ImmutableArray<ImmutableArray<Parameter>>>> Functions = new(() => Load("Shaderlyn.Semantics.SlangFunctions.txt"));
+    private static readonly Lazy<FrozenDictionary<string, ImmutableArray<ImmutableArray<Parameter>>>> Functions = new(() => Load("Shaderlyn.Semantics.SlangFunctions.txt", glsl: true));
 
-    private static readonly Lazy<FrozenDictionary<string, ImmutableArray<ImmutableArray<Parameter>>>> Members = new(() => Load("Shaderlyn.Semantics.SlangMembers.txt"));
+    /// <summary>GLSL の書き方を有効にした場合だけ使用できる多重定義を除いた、関数の表。</summary>
+    private static readonly Lazy<FrozenDictionary<string, ImmutableArray<ImmutableArray<Parameter>>>> FunctionsWithoutGlsl = new(() => Load("Shaderlyn.Semantics.SlangFunctions.txt", glsl: false));
+
+    private static readonly Lazy<FrozenDictionary<string, ImmutableArray<ImmutableArray<Parameter>>>> Members = new(() => Load("Shaderlyn.Semantics.SlangMembers.txt", glsl: true));
 
     private static readonly Lazy<FrozenSet<string>> MemberTypes = new(() => Members.Value.Keys.Select(k => k[..k.IndexOf('.', StringComparison.Ordinal)]).ToFrozenSet(StringComparer.Ordinal));
 
@@ -44,8 +47,10 @@ internal static class SlangFunctionSignatures
 
     /// <summary>関数の多重定義。</summary>
     /// <param name="name">関数の名前。</param>
+    /// <param name="glsl">GLSL の書き方を有効にした場合だけ使用できる多重定義を含めるか。</param>
     /// <returns>多重定義ごとの仮引数。表に存在しない関数は既定値、形を特定できない多重定義を持つ関数は空。</returns>
-    public static ImmutableArray<ImmutableArray<Parameter>> Find(string name) => Functions.Value.GetValueOrDefault(name);
+    public static ImmutableArray<ImmutableArray<Parameter>> Find(string name, bool glsl = true)
+        => (glsl ? Functions : FunctionsWithoutGlsl).Value.GetValueOrDefault(name);
 
     /// <summary>メンバーを表にした組み込みの型か。</summary>
     /// <param name="type">型の名前。</param>
@@ -185,7 +190,7 @@ internal static class SlangFunctionSignatures
         static bool IsFloatingPoint(ShaderNumericShape shape) => shape.BaseName.Contains("float", StringComparison.Ordinal) || shape.BaseName is "half" or "double";
     }
 
-    private static FrozenDictionary<string, ImmutableArray<ImmutableArray<Parameter>>> Load(string resource)
+    private static FrozenDictionary<string, ImmutableArray<ImmutableArray<Parameter>>> Load(string resource, bool glsl)
     {
         Dictionary<string, List<ImmutableArray<Parameter>>> functions = new(StringComparer.Ordinal);
         HashSet<string> unknown = new(StringComparer.Ordinal);
@@ -196,7 +201,7 @@ internal static class SlangFunctionSignatures
 
         while (reader.ReadLine() is { } line)
         {
-            if (line.Length == 0 || line[0] == '#' || line.Split('\t') is not [var name, var parameters])
+            if (line.Length == 0 || line[0] == '#' || line.Split('\t') is not [var name, var parameters, .. var only] || (only is ["glsl"] && !glsl))
             {
                 continue;
             }

@@ -233,9 +233,27 @@ internal sealed partial class SlangConversionAnalyzer
         /// <summary>組み込みの型 (<c>Optional</c>・<c>Tuple</c>・<c>DifferentialPair</c>) に存在しないメンバー。</summary>
         private void CheckBuiltInMember(MemberAccessExpressionSyntax member)
         {
-            if (member.Target is not IdentifierExpressionSyntax identifier || _extends || compilation.UnanalyzedIdentifiers.Contains(member.Name)
-                || _binder.ResolveName(identifier).Candidates is not [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Type: { IsPointer: false } type } } variable }]
-                || !type.NestedTypeTokens.IsDefaultOrEmpty)
+            VariableDeclaratorSyntax? variable = null;
+            TypeSyntax? type = null;
+
+            if (_extends || compilation.UnanalyzedIdentifiers.Contains(member.Name))
+            {
+                return;
+            }
+
+            if (member.Target is IdentifierExpressionSyntax identifier
+                && _binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Type: var declared } } only }])
+            {
+                (variable, type) = (only, declared);
+            }
+            else if (member.Target is InvocationExpressionSyntax { HasTypeArguments: false, Target: IdentifierExpressionSyntax { Name: var called } } call
+                     && !_binder.CallsNonGlobalFunction(call, called) && !compilation.MayLackOverloadsOf(called, call)
+                     && compilation.GetFunctionDeclarations(called, program) is [{ GenericParameterTokens.IsDefaultOrEmpty: true } function])
+            {
+                type = function.ReturnType;
+            }
+
+            if (type is not { IsPointer: false, ArrayRanks.IsEmpty: true } || !type.NestedTypeTokens.IsDefaultOrEmpty)
             {
                 return;
             }
@@ -246,7 +264,7 @@ internal sealed partial class SlangConversionAnalyzer
                 "Tuple" when !type.TemplateArguments.IsDefaultOrEmpty && !type.TemplateArguments.Any(t => t.Text is "expand" or "each")
                              && member.Name.Length is > 1 and < 6 && member.Name[0] == '_' && int.TryParse(member.Name.AsSpan(1), out int position) && position >= SplitArguments(type.TemplateArguments).Length
                     => $"要素は {SplitArguments(type.TemplateArguments).Length} 個なので、_0 から _{SplitArguments(type.TemplateArguments).Length - 1} を使用できます。",
-                "var" or "let" when variable.Initializer is InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "diffPair" } }
+                "var" or "let" when variable?.Initializer is InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "diffPair" } }
                                     && !compilation.AllDeclaredNames.Contains("diffPair") && member.Name is not ("p" or "d" or "v" or "getPrimal" or "getDifferential") && !member.Name.StartsWith('_')
                     => "p と d (v) を使用できます。",
                 _ => null,

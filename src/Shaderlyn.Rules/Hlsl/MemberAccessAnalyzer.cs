@@ -513,19 +513,7 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
         string note = "",
         (AnalyzedProgram Program, ConditionMap Conditions)? copy = null)
     {
-        if (!types.TryDescribeNumeric(typeName, out ShaderNumericShape shape))
-        {
-            return false;
-        }
-
-        string? error = shape.Kind == ShaderNumericKind.Matrix
-            ? DescribeMatrixSwizzleError(access.Name, shape)
-            : DescribeSwizzleError(types is SlangTypeSystem && access.Name.All(c => "xyzwrgba".Contains(c, StringComparison.Ordinal))
-                // slangc は、位置と色の名前を混ぜたスウィズルも受け付ける。
-                ? string.Concat(access.Name.Select(c => c switch { 'r' => 'x', 'g' => 'y', 'b' => 'z', 'a' => 'w', _ => c }))
-                : access.Name, shape.Columns, types.ComponentNameSets);
-
-        if (error is not { } reason || access.GetLocation() is not { } location)
+        if (DescribeComponentError(types, typeName, access.Name) is not { } reason || access.GetLocation() is not { } location)
         {
             return false;
         }
@@ -552,6 +540,15 @@ internal sealed class MemberAccessAnalyzer : SemanticRuleAnalyzer
             HlslRuleDescriptors.MemberNotFound, location, typeName, $"成分 {access.Name} ", note + reason));
         return true;
     }
+
+    /// <summary>数値の型の成分の取り出しとして成り立たない理由。成り立つ場合と、数値の型でない場合は <see langword="null"/>。</summary>
+    internal static string? DescribeComponentError(ShaderTypeSystem types, string typeName, string name)
+        => !types.TryDescribeNumeric(typeName, out ShaderNumericShape shape) ? null
+            : shape.Kind == ShaderNumericKind.Matrix ? DescribeMatrixSwizzleError(name, shape)
+            : DescribeSwizzleError(types is SlangTypeSystem && name.All(c => "xyzwrgba".Contains(c, StringComparison.Ordinal))
+                // slangc は、位置と色の名前を混ぜたスウィズルも受け付ける。
+                ? string.Concat(name.Select(c => c switch { 'r' => 'x', 'g' => 'y', 'b' => 'z', 'a' => 'w', _ => c }))
+                : name, shape.Columns, types.ComponentNameSets);
 
     /// <summary>行列の成分の取り出しとして成り立たない理由を返す。</summary>
     /// <param name="name">取り出そうとしている成分名。</param>

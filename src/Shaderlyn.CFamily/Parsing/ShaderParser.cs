@@ -1598,7 +1598,8 @@ internal abstract class ShaderParser
             ReportError("typedef には、型の後ろに別名の名前が必要です。");
         }
 
-        if (AcceptsTypedefDeclarators && target is not null && !target.NameToken.IsMissing)
+        if (AcceptsTypedefDeclarators && target is not null && !target.NameToken.IsMissing
+            && (!AllowsOmittedTypeSemicolon || Peek(1).Kind is ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenBracketToken))
         {
             ParseTypedefDeclarators(target);
         }

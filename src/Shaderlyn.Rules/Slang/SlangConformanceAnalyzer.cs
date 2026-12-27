@@ -200,6 +200,13 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(call);
                 Dictionary<int, string> seen = [];
 
+                if (DescribeShapeMismatch(generic, parameters, arguments, evaluator) is { } mismatch
+                    && compilation.IsReportable(target.Identifier) && target.Identifier.GetLocation() is { } mismatchLocation)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.GenericArgumentNotInferred, mismatchLocation, mismatch));
+                    return;
+                }
+
                 for (int i = 0; i < parameters.Length; i++)
                 {
                     ParameterSyntax parameter = parameters[i];
@@ -244,6 +251,79 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     }
 
                     seen.TryAdd(index, found);
+                }
+            }
+
+            // arr(k) の float a[N] にスカラー、vec(m) の vector<float, N> に行列、pick(v2, v3) の T に形の異なるベクトル。
+            string? DescribeShapeMismatch(Generic generic, ParameterSyntax[] parameters, ExpressionSyntax[] arguments, ExpressionTypeEvaluator evaluator)
+            {
+                Dictionary<string, (string Type, ShaderNumericShape Shape)> shapes = new(StringComparer.Ordinal);
+
+                for (int i = 0; i < parameters.Length; i++)
+                {
+                    // vec(a) の vector<float, N> に配列。
+                    if (!parameters[i].IsArray && parameters[i].Type is { NameToken.Text: "vector" or "matrix", TemplateArguments: [.., { Kind: ShaderSyntaxKind.IdentifierToken } count] } && generic.Parameters.Contains(count.Text)
+                        && SlangOperatorAnalyzer.IsArrayValue(binder, arguments[i]))
+                    {
+                        return $"配列は{(parameters[i].Type.NameToken.Text == "vector" ? "ベクトル" : "行列")}ではないので、{generic.Name} の仮引数 {count.Text} が決まりません。";
+                    }
+
+                    if (evaluator.Evaluate(arguments[i]) is not { } type || !binder.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape)
+                        || SlangOperatorAnalyzer.IsArrayValue(binder, arguments[i]))
+                    {
+                        continue;
+                    }
+
+                    TypeSyntax declared = parameters[i].Type;
+
+                    if (parameters[i].IsArray)
+                    {
+                        if (parameters[i].ArrayRankTokens is [_, { Kind: ShaderSyntaxKind.IdentifierToken } size, _] && generic.Parameters.Contains(size.Text))
+                        {
+                            return $"{type} の値は配列ではないので、{generic.Name} の仮引数 {size.Text} (配列の大きさ) が決まりません。";
+                        }
+
+                        continue;
+                    }
+
+                    if (declared.NameToken.Text is "vector" or "matrix" && declared.NestedTypeTokens.IsDefaultOrEmpty
+                        && declared.TemplateArguments.LastOrDefault() is { Kind: ShaderSyntaxKind.IdentifierToken } length && generic.Parameters.Contains(length.Text))
+                    {
+                        // スカラーは、1 成分のベクトルになる。
+                        if (declared.NameToken.Text == "vector" ? shape.Kind == ShaderNumericKind.Matrix : shape.Kind != ShaderNumericKind.Matrix)
+                        {
+                            return $"{type} の値は{(declared.NameToken.Text == "vector" ? "ベクトル" : "行列")}ではないので、{generic.Name} の仮引数 {length.Text} が決まりません。";
+                        }
+
+                        if (shape.Kind == ShaderNumericKind.Vector && declared.TemplateArguments.Length == 3 && Conflicts(length.Text, type, shape) is { } size)
+                        {
+                            return size;
+                        }
+                    }
+                    else if (declared.OpenAngle is null && declared.NestedTypeTokens.IsDefaultOrEmpty && generic.Parameters.Contains(declared.NameToken.Text)
+                             && Conflicts(declared.NameToken.Text, type, shape) is { } conflict)
+                    {
+                        return conflict;
+                    }
+                }
+
+                return null;
+
+                // スカラーはベクトルに変換できる。行列は、同じ大きさの行列だけと一致する。
+                string? Conflicts(string parameter, string type, ShaderNumericShape shape)
+                {
+                    if (!shapes.TryGetValue(parameter, out var earlier))
+                    {
+                        shapes[parameter] = (type, shape);
+                        return null;
+                    }
+
+                    bool scalar = shape.Rows * shape.Columns == 1 || earlier.Shape.Rows * earlier.Shape.Columns == 1;
+                    bool matrix = shape.Kind == ShaderNumericKind.Matrix || earlier.Shape.Kind == ShaderNumericKind.Matrix;
+
+                    return (shape.Kind == earlier.Shape.Kind && shape.Rows == earlier.Shape.Rows && shape.Columns == earlier.Shape.Columns) || (scalar && !matrix)
+                        ? null
+                        : $"{generic.Name} の仮引数 {parameter} に、形の異なる型 ({earlier.Type} と {type}) が当たるので、決まりません。";
                 }
             }
 

@@ -13,11 +13,14 @@
 // S・V・M と、型の仮引数そのものの * の後ろには、「:制約の種類:型の仮引数の名前」を付ける。
 //   F 浮動小数 (__BuiltinFloatingPointType)、I 整数 (__BuiltinIntegerType など)、A そのほかの組み込みの型だけの制約、C インターフェイスの制約、N 制約が存在しない
 // 仮引数の形を決められない多重定義 (可変長のもの、C++ のコードで組み立てるもの) は、「名前<TAB>?」とする。
+// GLSL の書き方を有効にした場合だけ使用できる多重定義 (glsl.meta.slang だけにあるもの) は、3 列目に glsl を付ける。
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(process.argv[2] ?? join(".work", "corpus", "slang-tests"));
 const rows = new Set();
+const glslRows = new Set();
+let current = rows;
 const scalarOnly = /^__Builtin(FloatingPoint|Real|Arithmetic|SignedArithmetic|Integer|Logical|Int32|Int64)?Type$/;
 const numeric = /^(bool|half|float|double|int|uint|u?int(8|16|32|64)_t|float(16|32|64)_t)([1-4](x[1-4])?)?$/;
 
@@ -53,6 +56,7 @@ const close = (text, open) => {
 };
 
 for (const file of ["core", "diff", "glsl", "hlsl"]) {
+  current = file === "glsl" ? glslRows : rows;
   let text = readFileSync(join(root, "source", "slang", `${file}.meta.slang`), "utf8");
   text = text.replace(/\$\{\{\{\{[\s\S]*?\}\}\}\}/g, " ").replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
   text = text.replace(/\$\([^)]*\)/g, "§").replace(/^\s*#.*$/gm, " ");
@@ -75,6 +79,8 @@ for (const file of ["core", "diff", "glsl", "hlsl"]) {
     }
   }
 }
+
+for (const row of glslRows) if (!rows.has(row)) rows.add(`${row}\tglsl`);
 
 // 名前を C++ の繰り返しで作る宣言 (dd$(xOrY) と WaveActive$(opName.name))。制約は __generic の並びと同じ。
 for (const [names, kind] of [
@@ -120,11 +126,11 @@ function declaration(head) {
   // where の制約は、受け付ける型を狭めるだけなので使わない。
   const parameters = split(rest.slice(open + 1, end)).filter(p => p !== "void");
   if (parameters.some(p => /\b(expand|each)\b/.test(p)) || rest.slice(open, end).includes("...") || [...generics.values()].includes("each")) {
-    rows.add(`${m[2]}\t?`);
+    current.add(`${m[2]}\t?`);
     return;
   }
 
-  rows.add(`${m[2]}\t${parameters.map(p => encode(p, generics)).join(";")}`);
+  current.add(`${m[2]}\t${parameters.map(p => encode(p, generics)).join(";")}`);
 }
 
 function encode(parameter, generics) {

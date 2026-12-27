@@ -75,6 +75,9 @@ internal sealed class SlangParser : ShaderParser
     protected override bool RequiresTypedefName => true;
 
     /// <inheritdoc/>
+    protected override bool AcceptsTypedefDeclarators => true;
+
+    /// <inheritdoc/>
     /// <remarks>Slang の列挙子は、[UnscopedEnum] を付けなければ型の名前で修飾して書く (enum Fruit { Apple } の Apple は Fruit.Apple)。</remarks>
     protected override bool EnumMembersNeedQualificationByDefault => !UnscopedEnums;
 
@@ -1229,6 +1232,20 @@ internal sealed class SlangParser : ShaderParser
     }
 
     private readonly List<IncompleteDeclarationSyntax> _extensions = [];
+
+    /// <summary>構造体のメンバーに追加していない <c>extension</c> のメンバーの親を、その <c>extension</c> にする。</summary>
+    /// <remarks>子のノードには含まれないため、構文木の親の設定では設定されない。</remarks>
+    public void WireExtensionMembers()
+    {
+        foreach (IncompleteDeclarationSyntax extension in _extensions)
+        {
+            foreach (DeclarationSyntax member in extension.BodyMembers.Where(m => m.Parent is null))
+            {
+                member.SetParent(extension);
+                Core.Syntax.SyntaxNode.WireParents(member);
+            }
+        }
+    }
 
     /// <summary><c>extension S { … }</c> の関数を、同じファイルで 1 度だけ宣言した構造体 S のメンバーに追加する。</summary>
     /// <param name="root">構文木の根。</param>

@@ -44,6 +44,7 @@ internal static class SlangSyntaxTree
         CompilationUnitSyntax root = parser.ParseCompilationUnit(out ImmutableArray<Diagnostic> parseDiagnostics);
         root = parser.AddExtensionMembers(root);
         SyntaxNode.WireParents(root);
+        parser.WireExtensionMembers();
 
         ImmutableArray<Diagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
         diagnostics.AddRange(preprocessed.Diagnostics);
