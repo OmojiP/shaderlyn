@@ -3,6 +3,7 @@ using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
@@ -174,6 +175,78 @@ internal sealed partial class SlangTargetDeclarationAnalyzer
                     _report(target.Identifier, $"コンパイル先 metal では、'{resource.Name}' の要素の 1 成分に {name} を使用できません。");
                 }
             }
+        }
+
+        /// <summary>CUDA (OptiX) の <c>ReportHit</c> に渡す属性の、使用できない型 (E55217) と大きさ (E55218)。</summary>
+        public void CheckHitAttributes()
+        {
+            const int MaximumRegisters = 8;
+            SlangExecutedCode executed = new(_compilation, _program);
+            ExpressionTypeBinder binder = _compilation.GetExpressionTypeBinder(_program);
+
+            foreach (InvocationExpressionSyntax call in _reached.Value.SelectMany(f => f.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()))
+            {
+                if (SlangExecutedCode.CalleeName(call) != "ReportHit" || _functions.Any(f => f.Name == "ReportHit") || call.ArgumentExpressions.ToArray() is not [_, _, IdentifierExpressionSyntax value]
+                    || binder.ResolveName(value) is not { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Type: { } type } } }] }
+                    || !executed.IsExecuted(call))
+                {
+                    continue;
+                }
+
+                if (type.IsPointer || _types.Contains(type.DescendantTokens(), n => SlangTextureSupport.ScalarOf(n) is "double" or "half" or "int64_t" or "uint64_t"))
+                {
+                    _report(call.Target.FirstToken, $"コンパイル先 {_target} では、ReportHit の属性にポインターと、16 ビットの浮動小数・64 ビットの数値を使用できません。");
+                }
+                else if (CountRegisters(type, 0) is > MaximumRegisters and var count)
+                {
+                    _report(call.Target.FirstToken, $"コンパイル先 {_target} では、ReportHit の属性は 32 ビットの値 {MaximumRegisters} 個までです ({count} 個)。");
+                }
+            }
+        }
+
+        // 型が使用する 32 ビットの値の数。特定できない場合は null。
+        private int? CountRegisters(TypeSyntax type, int depth)
+        {
+            if (type.IsPointer || !type.ArrayRanks.IsEmpty || !type.NestedTypeTokens.IsEmpty || depth > MaximumDepth)
+            {
+                return null;
+            }
+
+            if (_compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape))
+            {
+                return shape.Kind switch
+                {
+                    ShaderNumericKind.Scalar => 1,
+                    ShaderNumericKind.Vector or ShaderNumericKind.Matrix => shape.Rows * shape.Columns,
+                    _ => null,
+                };
+            }
+
+            if (_types.Find(type.Name) is not { Keyword.Text: "struct", GenericParameterTokens.IsDefaultOrEmpty: true, BaseType: null } structure)
+            {
+                return null;
+            }
+
+            int total = 0;
+
+            foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
+            {
+                foreach (VariableDeclaratorSyntax variable in field.Variables)
+                {
+                    int? length = variable.IsArray
+                        ? variable.ArrayRankTokens is [_, { Kind: ShaderSyntaxKind.NumericLiteralToken } size, _] && int.TryParse(size.Text, out int parsed) ? parsed : null
+                        : 1;
+
+                    if (CountRegisters(field.Type, depth + 1) is not { } inner || length is not { } count)
+                    {
+                        return null;
+                    }
+
+                    total += inner * count;
+                }
+            }
+
+            return total;
         }
 
         /// <summary>条件が定数の分岐の中か。</summary>

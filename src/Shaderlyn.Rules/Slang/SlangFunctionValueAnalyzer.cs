@@ -77,6 +77,16 @@ internal sealed class SlangFunctionValueAnalyzer : SemanticRuleAnalyzer
                     Report(member.NameToken, $"関数型のフィールド '{member.Name}' は呼び出せません。関数を直接呼び出すか、関数型の仮引数に渡してください。");
                 }
 
+                // 条件演算子で選んだ関数を、そのまま渡す呼び出し。
+                foreach (ConditionalExpressionSyntax choice in call.ArgumentExpressions.OfType<ConditionalExpressionSyntax>())
+                {
+                    if (target is not (null or "hlsl" or "dxil") && choice is { WhenTrue: IdentifierExpressionSyntax first, WhenFalse: IdentifierExpressionSyntax second } && first.Name != second.Name
+                        && functions.Contains(first.Name) && functions.Contains(second.Name) && SlangExecutedCode.CalleeName(call) is { } receiver && functions.Contains(receiver) && executed.IsExecuted(call))
+                    {
+                        Report(first.Identifier, "条件によって変わる関数は渡せません。条件ごとに分けて、関数を直接渡してください。");
+                    }
+                }
+
                 foreach (IdentifierExpressionSyntax argument in call.ArgumentExpressions.OfType<IdentifierExpressionSyntax>())
                 {
                     if (FunctionVariable(argument) is { Parent: VariableDeclarationSyntax declaration } passed && executed.IsExecuted(call))
@@ -105,7 +115,8 @@ internal sealed class SlangFunctionValueAnalyzer : SemanticRuleAnalyzer
             {
                 if (binder.ResolveName(argument) is { Kind: DeclaredNameKind.Global })
                 {
-                    if (declaration.HasModifier("static") && !declaration.HasModifier("const"))
+                    if ((declaration.HasModifier("static") && !declaration.HasModifier("const"))
+                        || (declaration.HasModifier("groupshared") && target is not (null or "hlsl" or "dxil")))
                     {
                         Report(variable.NameToken, $"関数型のグローバル変数 '{variable.Name}' の値は、コンパイル時に決まりません。const を付けるか、関数を直接渡してください。");
                     }

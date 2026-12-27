@@ -73,7 +73,7 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
 
                         foreach (ExpressionSyntax argument in call.ArgumentExpressions.Skip(1))
                         {
-                            if (DescribeAbortArgument(binder, argument) is { } type)
+                            if (DescribeAbortArgument(binder, argument, program.Tree.PreprocessResult.Tokens) is { } type)
                             {
                                 Report(SlangRuleDescriptors.InvalidAbortArgument, argument, call, $"abort の引数に{type}は使用できません。スカラーかベクトルの値を渡してください。");
                                 break;
@@ -93,7 +93,7 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    private static string? DescribeAbortArgument(ExpressionTypeBinder binder, ExpressionSyntax argument)
+    private static string? DescribeAbortArgument(ExpressionTypeBinder binder, ExpressionSyntax argument, ImmutableArray<ShaderSyntaxToken> tokens)
     {
         if (argument is IdentifierExpressionSyntax name
             && binder.ResolveName(name).Candidates is [{ Declarator: VariableDeclaratorSyntax { IsArray: true } }])
@@ -112,6 +112,13 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             if (declaration.Type.IsPointer)
             {
                 return "ポインター";
+            }
+
+            // typealias M = linalg::CoopMat<…>;
+            if (tokens.Where((_, i) => i > 1 && i + 1 < tokens.Length && tokens[i - 1].Text == declaration.Type.NameToken.Text && tokens[i - 2].Text == "typealias").FirstOrDefault() is { } equals
+                && tokens.Skip(tokens.IndexOf(equals) + 1).TakeWhile(t => t.Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.ColonColonToken).LastOrDefault() is { Text: "CoopVec" or "CoopMat" } aliased)
+            {
+                return $" {aliased.Text} の値";
             }
 
             if (declaration.Type.NameToken.Text is "CoopVec" or "CoopMat" or "SamplerState" or "SamplerComparisonState" || SlangTypeContents.IsShaderResource(declaration.Type.NameToken.Text))

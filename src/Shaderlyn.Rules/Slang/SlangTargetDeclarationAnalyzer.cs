@@ -42,6 +42,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
             {
                 case "cuda" or "ptx":
                     checker.CheckMultisampledTextures();
+                    checker.CheckHitAttributes();
                     break;
 
                 case "metal":
@@ -387,6 +388,12 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
                 {
                     int open = Enumerable.Range(i + 6, Math.Min(12, tokens.Length - i - 6)).FirstOrDefault(j => tokens[j].Kind is ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.LessThanToken);
 
+                    // 続けて書いた別のコンパイル先の __target_intrinsic の後ろにある、関数の名前。
+                    while (open > 0 && tokens[open - 1].Text == "__target_intrinsic")
+                    {
+                        open = Enumerable.Range(open + 1, Math.Min(16, tokens.Length - open - 1)).FirstOrDefault(j => tokens[j].Kind == ShaderSyntaxKind.OpenParenToken);
+                    }
+
                     if (open > 0 && tokens[open - 1].Kind == ShaderSyntaxKind.IdentifierToken)
                     {
                         unsupported.Add(tokens[open - 1].Text);
@@ -414,7 +421,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
                 }
             }
 
-            static bool IsMarker(ShaderSyntaxToken token) => token.Text is "\"<invalid intrinsic>\"" or "\"<invalid intrinsics>\"" or "\"<Not supported>\"" or "\"invalid texture shape\"";
+            static bool IsMarker(ShaderSyntaxToken token) => token.Text.StartsWith("\"<invalid intrinsic", StringComparison.Ordinal) || token.Text is "\"<Not supported>\"" or "\"invalid texture shape\"";
         }
 
         private (VariableDeclarationSyntax Declaration, ShaderSyntaxToken Name)? FindGlobal(string name)

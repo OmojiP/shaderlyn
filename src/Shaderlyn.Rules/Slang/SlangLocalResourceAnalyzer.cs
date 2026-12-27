@@ -97,7 +97,7 @@ internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
             };
 
             if (receiver is null
-                || root.DescendantNodesAndSelf().Where(n => (n is VariableDeclaratorSyntax variable && variable.Name == receiver) || (n is ParameterSyntax parameter && parameter.Name == receiver)).ToArray()
+                || root.DescendantNodesAndSelf().Where(n => (n is VariableDeclaratorSyntax { Parent: not VariableDeclarationSyntax { Parent: StructDeclarationSyntax } } variable && variable.Name == receiver) || (n is ParameterSyntax parameter && parameter.Name == receiver)).ToArray()
                     is not [VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax, Type: { } type } }]
                 || type.TemplateArguments is not [{ Kind: ShaderSyntaxKind.IdentifierToken } resource]
                 || types.Find(type.NameToken.Text) is not { GenericParameterTokens: [_, var typeParameter, _] } structure

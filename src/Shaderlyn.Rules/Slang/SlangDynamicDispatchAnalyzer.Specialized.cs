@@ -14,16 +14,22 @@ internal sealed partial class SlangDynamicDispatchAnalyzer
     {
         SlangExecutedCode? executed = null;
         ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
+        SlangTypeContents types = new(program);
 
         foreach (InvocationExpressionSyntax call in program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
         {
             if (SlangExecutedCode.CalleeName(call) == "reinterpret" && !compilation.AllDeclaredNames.Contains("reinterpret") && call.ArgumentExpressions.ToArray() is [var value]
-                && (value is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken } || binder.GetEvaluatorFor(value).Evaluate(value) == "String")
+                && (value is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken } || binder.GetEvaluatorFor(value).Evaluate(value) == "String" || HoldsString(value))
                 && (executed ??= new(compilation, program)).IsExecuted(call))
             {
-                report(call.Target.FirstToken!, "String の値は、reinterpret で別の型に変換できません。");
+                report(call.Target.FirstToken!, "String の値と String を含む構造体の値は、reinterpret で別の型に変換できません。");
             }
         }
+
+        bool HoldsString(ExpressionSyntax value)
+            => value is IdentifierExpressionSyntax identifier
+               && binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Type: { } type } } }]
+               && types.Contains(type.DescendantTokens(), n => n == "String");
     }
 
     /// <summary>具体的な型が 2 つ以上になる値での、<c>[Specialize]</c> のインターフェイスのメソッドの呼び出し (E52008)。</summary>

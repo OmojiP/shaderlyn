@@ -45,6 +45,7 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
     private static readonly int WideHandleTargets = Bits("spirv cuda");
     private static readonly int AtomicTargets = Bits(Graphics + " metal cuda");
     private static readonly int WideAtomicTargets = Bits(Graphics + " cuda");
+    private static readonly int PointerTargets = Bits("spirv cpp cuda");
     private static readonly int SubpassTargets = Bits(Graphics + " metal");
 
     private static readonly Dictionary<string, int> Types = Table(
@@ -154,6 +155,9 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
 
                     switch (node)
                     {
+                        case PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AmpersandToken } address when (PointerTargets & target) == 0 && !SlangCapabilityConflictAnalyzer.IsInTargetSwitch(address):
+                            return "アドレスの取得 (&) ";
+
                         case TypeSyntax { NestedTypeTokens.IsEmpty: true } type when MissingType(type) is { } feature:
                             return feature;
 
@@ -269,7 +273,7 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
 
                 string method = access.Name;
 
-                if (method == "getLength" && (Bits("cpp cuda") & target) == 0
+                if (method == "getLength" && target != SlangSupport.AllTargets
                     && (access.Target is LiteralExpressionSyntax { Token.Kind: ShaderSyntaxKind.StringLiteralToken } || TypeOf(access.Target) == "String"))
                 {
                     return "String のメソッド 'getLength' ";

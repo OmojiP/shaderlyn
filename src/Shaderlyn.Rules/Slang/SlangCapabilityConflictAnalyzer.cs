@@ -54,6 +54,9 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>型付きバッファー (<c>Buffer</c>・<c>RWBuffer</c>) を使用できないコンパイル先。</summary>
+    private static readonly int UntypedTargets = SlangSupport.TargetBit("wgsl") | SlangSupport.TargetBit("cuda");
+
     /// <summary>1 つの [require(…)] に、両立しないコンパイル先かステージを並べたもの (E36111)。</summary>
     private static void CheckNames(ImmutableArray<ShaderSyntaxToken> tokens, Action<ShaderSyntaxToken, string> report)
     {
@@ -325,6 +328,12 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
 
         foreach (StructDeclarationSyntax type in root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Where(t => t.NameToken is not null))
         {
+            if (type.Keyword.Text == "struct" && AllowsMoreThanTypedBuffers(type.LeadingAttributes)
+                && type.Fields.FirstOrDefault(f => !f.HasModifier("static") && f.Type.NameToken.Text is "Buffer" or "RWBuffer") is { } buffer)
+            {
+                report(type.NameToken!, $"'{type.Name}' の [require(…)] は、{buffer.Type.NameToken.Text} を使用できないコンパイル先 (WGSL か CUDA) を含みます。");
+            }
+
             if (SlangSupport.Of(type.LeadingAttributes) is { } allowed)
             {
                 foreach (FunctionDeclarationSyntax method in type.Members.OfType<FunctionDeclarationSyntax>()
@@ -340,6 +349,13 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
         {
             if (SlangSupport.Of(function.Attributes) is not { } declared)
             {
+                return;
+            }
+
+            if (AllowsMoreThanTypedBuffers(function.Attributes)
+                && function.DescendantNodesAndSelf().OfType<TypeSyntax>().FirstOrDefault(t => t.NameToken.Text is "Buffer" or "RWBuffer" && t != function.ReturnType && !IsInTargetSwitch(t)) is { } typed)
+            {
+                report(function.NameToken, $"'{function.Name}' の [require(…)] は、{typed.NameToken.Text} を使用できないコンパイル先 (WGSL か CUDA) を含みます。");
                 return;
             }
 
@@ -383,6 +399,12 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
 
             return null;
         }
+
+        // Buffer と RWBuffer を使用できないコンパイル先を許すか。コンパイル先を限定するかが不明な機能の名前がある場合は false。
+        static bool AllowsMoreThanTypedBuffers(ImmutableArray<AttributeSyntax> attributes)
+            => attributes.Where(a => a.Name == "require").ToArray() is { Length: > 0 } requires
+               && requires.SelectMany(a => a.ArgumentTokens).All(t => t.Kind == ShaderSyntaxKind.CommaToken || SlangSupport.IsKnown(t.Text) || t.Text == "any_target" || t.Text.StartsWith("sm_", StringComparison.Ordinal))
+               && SlangSupport.Of(attributes) is { } supports && supports.Any(s => (s.Targets & UntypedTargets) != 0);
 
         static string? Compare(ImmutableArray<AttributeSyntax> attributes, List<SlangSupport> declared, ImmutableArray<AttributeSyntax> used)
             => SlangSupport.Of(used) is not { } required ? null

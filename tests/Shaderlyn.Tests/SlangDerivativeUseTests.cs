@@ -129,8 +129,9 @@ public sealed class SlangDerivativeUseTests
 
     [Theory]
     [InlineData("spirv", "String s = \"a\"; b[0] = s.getLength();", 1)]
-    [InlineData("cpp", "String s = \"a\"; b[0] = s.getLength();", 0)]
-    public void StringのgetLengthを使用できないコンパイル先を報告する(string target, string body, int expected)
+    [InlineData("cpp", "String s = \"a\"; b[0] = s.getLength();", 1)]
+    [InlineData(null, "String s = \"a\"; b[0] = s.getLength();", 0)]
+    public void StringのgetLengthを使用できないコンパイル先を報告する(string? target, string body, int expected)
         => Assert.Equal(expected, Count("", body, "SG0380", target));
 
     [Theory]

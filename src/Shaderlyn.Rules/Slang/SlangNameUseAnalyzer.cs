@@ -75,10 +75,25 @@ internal sealed class SlangNameUseAnalyzer : SemanticRuleAnalyzer
                         : null;
                 }
 
-                return (IsOperand(identifier) || IsBuiltinArgument(identifier)) && compilation.GetFunctionDeclarations(name, program) is { IsDefaultOrEmpty: false } functions && functions.All(f => f.Parent is CompilationUnitSyntax)
+                return (IsOperand(identifier) || IsBuiltinArgument(identifier)) && !IsFunctionChoice(identifier) && compilation.GetFunctionDeclarations(name, program) is { IsDefaultOrEmpty: false } functions && functions.All(f => f.Parent is CompilationUnitSyntax)
                     ? $"'{name}' は関数です。呼び出す場合は、() を付けてください。"
                     : null;
             }
+
+            // 条件演算子で関数を選び、関数型の値として使用する式。
+            bool IsFunctionChoice(IdentifierExpressionSyntax identifier)
+                => Outermost(identifier).Parent is ConditionalExpressionSyntax { WhenTrue: IdentifierExpressionSyntax first, WhenFalse: IdentifierExpressionSyntax second } choice
+                   && !compilation.GetFunctionDeclarations(first.Name, program).IsDefaultOrEmpty && !compilation.GetFunctionDeclarations(second.Name, program).IsDefaultOrEmpty
+                   && OutermostOf(choice) is var value
+                   && value.Parent switch
+                   {
+                       // let で宣言した変数を呼び出す場合は、関数の名前を報告する。
+                       VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable => !compilation.TypeSystem.TryDescribeNumeric(declaration.Type.Name, out _)
+                           && !(declaration.Type.Name is "let" or "var" && nodes.OfType<InvocationExpressionSyntax>().Any(c => c.Target is IdentifierExpressionSyntax called && called.Name == variable.Name)),
+                       AssignmentExpressionSyntax assignment => ReferenceEquals(assignment.Right, value) && binder.GetEvaluatorFor(assignment.Left).Evaluate(assignment.Left) is null or "functype",
+                       InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: var called } } call => !ReferenceEquals(call.Target, value) && !compilation.GetFunctionDeclarations(called, program).IsDefaultOrEmpty,
+                       _ => false,
+                   };
 
             // 型の名前を書けない関数の実引数。型を受け取る組み込み関数 (sizeof など) と、ジェネリックの関数は対象外。
             bool IsArgument(IdentifierExpressionSyntax identifier)
@@ -142,9 +157,11 @@ internal sealed class SlangNameUseAnalyzer : SemanticRuleAnalyzer
            && !(child.Parent is AssignmentExpressionSyntax assignment && !ReferenceEquals(assignment.Left, child));
 
     /// <summary>名前を囲む括弧の、いちばん外側の式。</summary>
-    private static ShaderSyntaxNode Outermost(IdentifierExpressionSyntax identifier)
+    private static ShaderSyntaxNode Outermost(IdentifierExpressionSyntax identifier) => OutermostOf(identifier);
+
+    private static ShaderSyntaxNode OutermostOf(ShaderSyntaxNode expression)
     {
-        ShaderSyntaxNode child = identifier;
+        ShaderSyntaxNode child = expression;
 
         while (child.Parent is ParenthesizedExpressionSyntax parenthesized)
         {
