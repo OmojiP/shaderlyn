@@ -37,6 +37,46 @@ public sealed class SlangFunctionValueTests
         => Check($"interface IFoo {{ }}\ninterface IBar {{ }}\nstruct SF : IFoo {{ }}\nstruct S0 {{ }}\nstruct S1 {{ }}\n{declaration}", "", expected);
 
     [Theory]
+    [InlineData("IP<float> o = PF();", null)]
+    [InlineData("IP<float> o = PF(); o = PI();", "SG0392")]
+    [InlineData("IP<float> o = PB();", null)]
+    [InlineData("IP<float> o = PN();", "SG0392")]
+    [InlineData("IP<Fl> o = PF();", null)]
+    [InlineData("IP<float32_t> o = PF();", null)]
+    [InlineData("IP<float> o = PD();", null)]
+    [InlineData("IP<int> o = PI(); IP<float> q = o;", "SG0392")]
+    [InlineData("PI a; one(a);", "SG0392")]
+    [InlineData("PF a; one(a);", null)]
+    [InlineData("IO<float> o = PO();", null)]
+    [InlineData("int* p = __getAddress(gs[1]);", "SG0392")]
+    [InlineData("int* p = __getAddress(ri[1]);", null)]
+    [InlineData("let p = __getAddress(gs[1]);", null)]
+    [InlineData("Ptr<int, Access::ReadWrite, AddressSpace::GroupShared> p = __getAddress(gs[1]);", null)]
+    public void ジェネリックのインターフェイスとポインターへの変換を検査する(string statement, string? expected) => Check("""
+        typealias Fl = float;
+        interface IP<T> { T p(T i); }
+        interface IQ<T> : IP<T> { }
+        interface IO<T, U = int> { T p(T i); }
+        struct PF : IP<float> { float p(float i) { return i; } }
+        struct PI : IP<int> { int p(int i) { return i; } }
+        struct PB : IP<int>, IP<float> { int p(int i) { return i; } float p(float i) { return i; } }
+        struct PD : IQ<float> { float p(float i) { return i; } }
+        struct PO : IO<float> { float p(float i) { return i; } }
+        struct PN { }
+        float one(IP<float> z) { return z.p(1); }
+        groupshared int gs[4];
+        RWStructuredBuffer<int> ri;
+        """, statement, expected);
+
+    [Theory]
+    [InlineData("extern const int c;", "SG0102")]
+    [InlineData("extern static const int c;", null)]
+    [InlineData("[push_constant] static const int c = 2;", "SG0102")]
+    [InlineData("[vk::constant_id(1)] const int c[2] = { 1, 2 };", "SG0407")]
+    [InlineData("[vk::constant_id(1)] const int c = 2;", null)]
+    public void リンク時の定数と特殊化定数の宣言を検査する(string declaration, string? expected) => Check(declaration, "", expected);
+
+    [Theory]
     [InlineData("uint q = select(k > 0, E.B, 0u);", "SG0301")]
     [InlineData("uint q = select(k > 0, E.B, 0);", null)]
     [InlineData("E q = select(k > 0, E.B, E.A);", null)]

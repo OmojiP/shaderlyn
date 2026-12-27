@@ -233,6 +233,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - CF0412・SG0392 (Slang): 実引数に書いた並び (`f({ a, b })`) の、要素の数と型も検査する
 - SG0301 (Slang): `select` の列挙型の値と、ほかの型の値の組み合わせも報告する
 - SG0341: 実引数の型が、取り除かれた多重定義の仮引数の型と一致する呼び出しも報告する
+- SG0392: 型引数が一致しないジェネリックのインターフェイス (`IProcessor<float>`) への代入と、`groupshared` の変数のアドレスの `int*` への代入も報告する
+- SG0102・SG0407: `static` のない `extern const`・`export const`、`static` の push constant、配列の特殊化定数も報告する
 - SG0374: `[require(…)]` に指定したシェーダーモデル・SPIR-V・GLSL のバージョンの不足、使用する型と `public` のインターフェイスの要件との不一致、
   `__target_switch` の `case` の不一致も報告する
 - SG0101 (Slang): `where` の制約に書いた構造体の定義も報告する

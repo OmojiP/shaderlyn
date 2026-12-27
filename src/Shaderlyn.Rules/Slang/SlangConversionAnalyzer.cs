@@ -30,6 +30,9 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         /// <summary>ジェネリックの仮引数の型。</summary>
         Generic,
 
+        /// <summary>型引数を書いたジェネリックのインターフェイス (<c>IProcessor&lt;float&gt;</c>)。</summary>
+        Interface,
+
         /// <summary><c>none</c>。</summary>
         None,
 
@@ -50,12 +53,16 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         /// <summary>ジェネリックの構造体の、仮引数の名前と型引数。</summary>
         public ImmutableDictionary<string, string>? Arguments { get; init; }
 
+        /// <summary>ジェネリックのインターフェイスの型引数。</summary>
+        public string? TypeArguments { get; init; }
+
         public string Display => Kind switch
         {
             Kind.Structure when Arguments is { } arguments => $"{Name}<{string.Join(", ", arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Value))}>",
             Kind.Array => Name + (Lengths is { } lengths ? string.Concat(lengths.Split(',').Select(l => l == "?" ? "[]" : $"[{l}]")) : string.Concat(Enumerable.Repeat("[]", Dimensions))) + " の配列",
             Kind.Optional => $"Optional<{Name}>",
             Kind.Pointer => $"{Name}*",
+            Kind.Interface => $"{Name}<{TypeArguments}>",
             _ => Name,
         };
     }
@@ -398,6 +405,22 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 CheckEnumArithmetic(to, expression);
             }
 
+            if (to.Kind == Kind.Pointer && expression is InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "__getAddress" } } address && address.ArgumentExpressions.ToArray() is [var place] && IsGroupShared(place))
+            {
+                Report(SlangRuleDescriptors.ValueNotConvertible, expression, $"groupshared の変数のアドレスは {to.Display} に変換できません。Ptr<{to.Name}, Access::ReadWrite, AddressSpace::GroupShared> を使用してください。");
+                return;
+            }
+
+            if (to.Kind == Kind.Interface)
+            {
+                if (TypeOf(expression) is { } implementation && LacksInterface(implementation, to))
+                {
+                    Report(SlangRuleDescriptors.ValueNotConvertible, expression, $"{implementation.Display} は {to.Display} に適合しないため、変換できません。");
+                }
+
+                return;
+            }
+
             if (to.Kind == Kind.Numeric && EnumResultOf(expression) is { } enumeration && !AcceptsEnum(to.Name, enumeration))
             {
                 Report(HlslRuleDescriptors.EnumValueMismatch, expression, $"列挙型 {enumeration} の値は {to.Name} に暗黙に変換されません。({to.Name})(…) で型変換してください。");
@@ -469,6 +492,68 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
 
             return ShapeOf(element) is { } to && ShapeOf(from.Name) is { } value && to == value ? null : $"Optional には、同じ型の値だけを代入できます。{element} に型変換してください。";
         }
+
+        /// <summary>型引数の並びを、別名を取り除いた名前で表したもの。名前だけでない型引数と、ジェネリックの仮引数がある場合は <see langword="null"/>。</summary>
+        private string? ArgumentsOf(ImmutableArray<ShaderSyntaxToken> arguments, ShaderSyntaxNode context)
+            => arguments.All(t => t.Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.CommaToken && !IsGenericParameter(t.Text, context))
+               && arguments.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).All(t => IsNumeric(Unaliased(t.Text)) || Structure(t.Text) is not null)
+                ? string.Join(", ", arguments.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => Unaliased(t.Text)))
+                : null;
+
+        private string Unaliased(string name)
+            => SlangConformanceModel.Canonical(program.Tree.Root.TypeAliases.GetValueOrDefault(name, name));
+
+        /// <summary>値の型が、型引数を書いたジェネリックのインターフェイスに適合しないか。基底をすべて特定できる場合だけ判定する。</summary>
+        private bool LacksInterface(Value from, Value to)
+        {
+            if (_extends || _declaresConversions)
+            {
+                return false;
+            }
+
+            if (from.Kind == Kind.Interface)
+            {
+                return from.Name == to.Name && from.TypeArguments != to.TypeArguments;
+            }
+
+            if (from is not { Kind: Kind.Structure, Arguments: null } || Structure(from.Name) is not { NameToken: { } name } structure)
+            {
+                return from.Kind is Kind.Numeric or Kind.Array;
+            }
+
+            ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
+            ShaderSyntaxToken[] header = [.. tokens.Skip(tokens.IndexOf(name) + 1).TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken && t.Text != "where")];
+
+            if (header is [])
+            {
+                return true;
+            }
+
+            foreach (ShaderSyntaxToken[] parent in SplitArguments([.. header.Skip(1)]))
+            {
+                bool isTarget = parent is [var first, ..] && first.Text == to.Name;
+
+                // ほかのインターフェイスは、基底を持たない場合だけ、対象のインターフェイスと関係しないとわかる。
+                if (!isTarget && (parent is not [var other, ..] || _structures[other.Text].ToArray() is not [{ Keyword.Text: "interface", BaseTypes.IsEmpty: true }]))
+                {
+                    return false;
+                }
+
+                if (isTarget && (parent is not [_, { Kind: ShaderSyntaxKind.LessThanToken }, .. var arguments, { Kind: ShaderSyntaxKind.GreaterThanToken }]
+                                 || ArgumentsOf([.. arguments], structure) is not { } written || written == to.TypeArguments))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary><c>groupshared</c> の変数か、その要素か。</summary>
+        private bool IsGroupShared(ExpressionSyntax place)
+            => (place is ElementAccessExpressionSyntax element ? element.Target : place) is IdentifierExpressionSyntax identifier
+               && _binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax } declaration } variable }]
+               && (place == identifier || variable.IsArray) && declaration.HasModifier("groupshared");
 
         private bool IsInterface(string name) => _structures[name].ToArray() is [{ Keyword.Text: "interface", GenericParameterTokens.IsDefaultOrEmpty: true }];
 
@@ -874,6 +959,12 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             if (type.Name is "ConstantBuffer" or "ParameterBlock")
             {
                 return type.TemplateArguments is [var content] && !IsGenericParameter(content.Text, context) && Structure(content.Text) is not null ? new Value(Kind.Structure, content.Text) : null;
+            }
+
+            if (!type.TemplateArguments.IsDefaultOrEmpty && _structures[type.Name].ToArray() is [{ Keyword.Text: "interface", GenericParameterTokens: { IsDefaultOrEmpty: false } parameters }])
+            {
+                // 省略できる型引数がある場合は、書いた型引数だけでは比較できない。
+                return !parameters.Any(t => t.Kind == ShaderSyntaxKind.EqualsToken) && ArgumentsOf(type.TemplateArguments, context) is { } arguments ? new Value(Kind.Interface, type.Name) { TypeArguments = arguments } : null;
             }
 
             if (!type.TemplateArguments.IsDefaultOrEmpty && _structures.Contains(type.Name))

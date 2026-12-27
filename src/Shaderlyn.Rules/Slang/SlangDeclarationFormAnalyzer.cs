@@ -218,14 +218,24 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
             CheckBindingAttributes(type, placed, tokens, positions, report);
         }
 
+        if (global && !isStatic && modifiers.Any(t => t.Text == "const") && modifiers.FirstOrDefault(t => t.Text is "extern" or "export") is { } linkage)
+        {
+            report(SlangRuleDescriptors.ModifierNotAllowed, linkage, $"{linkage.Text} の定数は、{linkage.Text} static const と書いてください。");
+        }
+
+        if (global && isStatic && AttributesBefore(tokens, positions, declaration) is { Count: > 0 } pushed && pushed.FirstOrDefault(a => a.Text == "push_constant") is { } push)
+        {
+            report(SlangRuleDescriptors.ModifierNotAllowed, push, "push constant は static にできません。");
+        }
+
         if (global && AttributesBefore(tokens, positions, declaration) is { Count: > 0 } attributes
             && attributes.FirstOrDefault(a => a.Text is "constant_id" or "specialization_constant" or "SpecializationConstant") is { } specialization)
         {
             bool scalar = enums.Contains(type.Name) || (types.TryDescribeNumeric(type.Name, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Scalar);
 
-            if (!scalar && !type.IsPointer)
+            if ((!scalar && !type.IsPointer) || declaration.Variables.Any(v => v.IsArray))
             {
-                report(SlangRuleDescriptors.InvalidDeclarationType, specialization, $"特殊化定数の型は、スカラーか列挙型でなければなりません ({type.Name} は使用できません)。");
+                report(SlangRuleDescriptors.InvalidDeclarationType, specialization, $"特殊化定数の型は、スカラーか列挙型でなければなりません ({(scalar ? "配列" : type.Name)} は使用できません)。");
             }
 
             foreach (VariableDeclaratorSyntax variable in declaration.Variables)
