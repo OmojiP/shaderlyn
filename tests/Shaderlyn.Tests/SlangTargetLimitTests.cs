@@ -21,6 +21,63 @@ public sealed class SlangTargetLimitTests
     private static string Entry(string declarations, string body)
         => $"RWStructuredBuffer<float> b;\n{declarations}\n[shader(\"compute\")][numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) {{ {body} }}";
 
+    // 呼び出しの経路は 12 の 10 乗個ある。経路ごとに調べると終わらない。
+    [Fact(Timeout = 60_000)]
+    public async Task 呼び出しの多い関数の解析が終わる()
+    {
+        string functions = "float f0(float x) { return x; }\n" + string.Concat(Enumerable.Range(1, 10)
+            .Select(i => $"float f{i}(float x) {{ return {string.Join(" + ", Enumerable.Repeat($"f{i - 1}(x)", 12))}; }}\n"));
+
+        Assert.Equal(0, await Task.Run(() => Count(Entry(functions, "b[0] = id.x > 0 && id.y > 0 ? f10(1.0f) : 0.0f;"), "SG0376", "spirv")));
+    }
+
+    [Theory]
+    [InlineData("int* p = &b[0]; if (id.x == 0) p = u; o[0] = *p;", 1)]
+    [InlineData("int* p = &b[0]; if (id.x == 0) p = (int*)(0x1000ull); o[0] = *p;", 1)]
+    [InlineData("int* p = id.x == 0 ? &b[0] : u; o[0] = *p;", 1)]
+    [InlineData("int* p = &b[0]; if (id.x == 0) p = u; *p = 1;", 1)]
+    [InlineData("int* p = &b[0]; if (id.x == 0) p = &o[1]; o[0] = *p;", 0)]
+    [InlineData("int* p = &b[0]; p = u; o[0] = *p;", 0)]
+    [InlineData("int* p = &b[0]; if (id.x == 0) p = u;", 0)]
+    [InlineData("int* p = &b[0]; if (false) p = u; o[0] = *p;", 0)]
+    [InlineData("int* p = &b[0]; if (id.x == 0) p = u; else p = u + 1; o[0] = *p;", 0)]
+    [InlineData("int* p = &b[0]; if (id.x == 0) { p = u; return; } o[0] = *p;", 0)]
+    public void アドレス空間が混在するポインターを報告する(string body, int expected)
+        => Assert.Equal(expected, Count($"RWStructuredBuffer<int> b;\nRWStructuredBuffer<int> o;\nuniform int* u;\n[shader(\"compute\")][numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) {{ {body} }}", "SG0384", "spirv"));
+
+    [Theory]
+    [InlineData("uniform int u[];", "b[0] = k(u);", 1)]
+    [InlineData("uniform int u[];\nint j(int a[]) { return k(a); }", "b[0] = j(u);", 1)]
+    [InlineData("uniform int u[4];", "b[0] = k(u);", 0)]
+    [InlineData("", "int l[3]; b[0] = k(l);", 0)]
+    [InlineData("uniform int u[];", "", 0)]
+    public void 大きさのない配列を渡した関数のgetCountを報告する(string declarations, string body, int expected)
+        => Assert.Equal(expected, Count(Entry("int k(int a[]) { return a.getCount(); }\n" + declarations, body), "SG0308"));
+
+    [Theory]
+    [InlineData("b[0] = a(s(id.x), 1);", 1)]
+    [InlineData("I p = A(); if (id.x > 0) p = B(); b[0] = a(p, 1);", 1)]
+    [InlineData("b[0] = a(A(), 1) + a(B(), 1);", 0)]
+    [InlineData("I p = A(); b[0] = a(p, 1);", 0)]
+    [InlineData("", 0)]
+    public void Specializeのインターフェイスの仮引数の動的ディスパッチを報告する(string body, int expected)
+        => Assert.Equal(expected, Count(Entry("[Specialize]\ninterface I { float r(float x); }\nstruct A : I { float r(float x) { return x; } }\nstruct B : I { float r(float x) { return x * 2; } }\n"
+            + "float a(I p, float v) { return p.r(v); }\nI s(uint i) { if (i == 0) return A(); return B(); }", body), "SG0375"));
+
+    [Theory]
+    [InlineData("spirv", 1)]
+    [InlineData("hlsl", 1)]
+    [InlineData("cpp", 0)]
+    [InlineData(null, 0)]
+    public void NativeStringのgetLengthを使用できないコンパイル先を報告する(string? target, int expected)
+        => Assert.Equal(expected, Count(Entry("", "NativeString s = \"123\"; b[0] = s.getLength();"), "SG0380", target));
+
+    [Theory]
+    [InlineData("hlsl", 0)]
+    [InlineData("wgsl", 1)]
+    public void 関数型のstaticの変数を使用できないコンパイル先を報告する(string target, int expected)
+        => Assert.Equal(expected, Count(Entry(Functions + "static functype(int) -> int g;", "g = (id.y > 0) ? one : two; b[0] = ap(g, 1);"), "SG0376", target));
+
     [Theory]
     [InlineData("spirv", "[5]", "[2]", 1)]
     [InlineData("glsl", "[4]", "[3]", 1)]

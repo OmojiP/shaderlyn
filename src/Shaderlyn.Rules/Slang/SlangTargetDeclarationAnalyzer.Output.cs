@@ -56,6 +56,83 @@ internal sealed partial class SlangTargetDeclarationAnalyzer
             }
         }
 
+        /// <summary>
+        /// SPIR-V の、構造化バッファの要素のアドレスと、デバイスのメモリのアドレスのどちらにもなる局所変数のポインター (E58003)。
+        /// </summary>
+        public void CheckPointerSpaces()
+        {
+            SlangExecutedCode executed = new(_compilation, _program);
+            ExpressionTypeBinder binder = _compilation.GetExpressionTypeBinder(_program);
+            HlslOutputUse outputs = new(_compilation);
+
+            foreach (FunctionDeclarationSyntax function in _reached.Value)
+            {
+                foreach (VariableDeclaratorSyntax variable in function.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>()
+                    .Where(v => !v.IsArray && v.Parent is VariableDeclarationSyntax { Type: { IsPointer: true, PointerTokens.Length: 1 } }))
+                {
+                    AssignmentExpressionSyntax[] assignments = [.. function.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>()
+                        .Where(a => a.Left is IdentifierExpressionSyntax left && left.Name == variable.Name)];
+                    // if と else の両方で代入する場合は、その前の値が残らない。
+                    int replaced = function.DescendantNodesAndSelf().OfType<IfStatementSyntax>()
+                        .Where(b => b.Parent == function.Body && b.ElseStatement is not null && Assigns(b.ThenStatement) && Assigns(b.ElseStatement))
+                        .Select(b => Array.FindIndex(assignments, a => a.Ancestors().Contains(b))).DefaultIfEmpty(-1).Max();
+                    int last = Math.Max(replaced, Array.FindLastIndex(assignments, a => !IsConditional(a)));
+                    List<ExpressionSyntax> values = [.. assignments.Skip(Math.Max(last, 0)).Select(a => a.Right)];
+
+                    if (last < 0 && variable.Initializer is { } initializer)
+                    {
+                        values.Add(initializer);
+                    }
+
+                    // 分岐の中で関数を終える場合は、その値が分岐の後ろに到達しない。
+                    if (assignments.Any(a => a.OperatorToken.Text != "=" || a.Ancestors().OfType<StatementSyntax>().TakeWhile(s => s != function.Body).Any(s => s.DescendantNodesAndSelf().Any(n => n is ReturnStatementSyntax or JumpStatementSyntax))))
+                    {
+                        continue;
+                    }
+
+                    // 条件が定数の分岐は、取り除かれる。
+                    if (assignments.Any(a => a.Ancestors().OfType<IfStatementSyntax>().Any(b => !b.Condition.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => binder.ResolveName(i).Kind == DeclaredNameKind.Local))))
+                    {
+                        continue;
+                    }
+
+                    bool Assigns(ShaderSyntaxNode node) => assignments.Any(a => a.Ancestors().Contains(node));
+
+                    int spaces = values.Aggregate(0, (all, value) => all | SpacesOf(value));
+                    int end = assignments.Select(a => a.Span.End).Append(variable.Span.End).Max();
+
+                    if (spaces == 3 && function.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>()
+                        .Any(i => i.Name == variable.Name && i.Span.Start >= end && binder.ResolveName(i) is { Kind: DeclaredNameKind.Local } && executed.IsExecuted(i) && (IsWrittenThrough(i) || outputs.IsOutput(_program, i.Parent is PrefixUnaryExpressionSyntax or ElementAccessExpressionSyntax ? (ExpressionSyntax)i.Parent : i))))
+                    {
+                        _report(variable.NameToken, $"コンパイル先 {_target} では、ポインター '{variable.Name}' に、構造化バッファの要素のアドレスと、ほかのメモリのアドレスの両方を格納できません。");
+                    }
+                }
+            }
+
+            // *p = 1 と p[0] = 1 の p。
+            static bool IsWrittenThrough(IdentifierExpressionSyntax pointer)
+                => pointer.Parent is PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AsteriskToken, Parent: AssignmentExpressionSyntax written } dereference && written.Left == dereference
+                   || pointer.Parent is ElementAccessExpressionSyntax { Parent: AssignmentExpressionSyntax stored } element && stored.Left == element;
+
+            static bool IsConditional(ShaderSyntaxNode node)
+                => node.Ancestors().TakeWhile(a => a is not FunctionDeclarationSyntax).Any(a => a is StatementSyntax and not (BlockStatementSyntax or ExpressionStatementSyntax or LocalDeclarationStatementSyntax));
+
+            // 1 は構造化バッファの要素、2 はデバイスのメモリ、4 は特定できない値。
+            int SpacesOf(ExpressionSyntax value) => value switch
+            {
+                ParenthesizedExpressionSyntax inner => SpacesOf(inner.Expression),
+                ConditionalExpressionSyntax choice => SpacesOf(choice.WhenTrue) | SpacesOf(choice.WhenFalse),
+                BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken } offset => SpacesOf(offset.Left),
+                PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AmpersandToken, Operand: ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax buffer } }
+                    when binder.GetEvaluatorFor(buffer).Evaluate(buffer) is { } type && type.StartsWith("RWStructuredBuffer", StringComparison.Ordinal) => 1,
+                CastExpressionSyntax { Operand: LiteralExpressionSyntax or ParenthesizedExpressionSyntax { Expression: LiteralExpressionSyntax } } => 2,
+                IdentifierExpressionSyntax { Name: "nullptr" } => 2,
+                IdentifierExpressionSyntax global when binder.ResolveName(global) is { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Type.IsPointer: true } declaration } }] }
+                                                       && !declaration.HasModifier("static") && !declaration.HasModifier("groupshared") => 2,
+                _ => 4,
+            };
+        }
+
         /// <summary>WGSL の、読み書きできない形式のテクスチャ (E56106)。</summary>
         public void CheckStorageFormats()
         {

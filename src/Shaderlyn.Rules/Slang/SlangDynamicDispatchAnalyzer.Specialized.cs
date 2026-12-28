@@ -49,11 +49,30 @@ internal sealed partial class SlangDynamicDispatchAnalyzer
         {
             if (call.Target is MemberAccessExpressionSyntax { Target: var receiver } method && binder.GetEvaluatorFor(receiver).Evaluate(receiver) is { } name
                 && types.Find(name) is { } face && IsSpecialized(face) && executed.IsExecuted(call)
-                && ConcreteTypes(receiver, call, 0) is { Count: > 1 } found)
+                && (ConcreteTypes(receiver, call, 0) ?? PassedTypes(receiver)) is { Count: > 1 } found)
             {
                 report(method.NameToken, $"[Specialize] のインターフェイス '{name}' の値が、実行時に {string.Join("・", found.Order(StringComparer.Ordinal))} のどれかになります。"
                     + "[Specialize] のインターフェイスでは、動的ディスパッチを使用できません。");
             }
+        }
+
+        // 仮引数の値の具体的な型。型が 1 つに決まる呼び出しでは、関数が特殊化される。
+        HashSet<string>? PassedTypes(ExpressionSyntax receiver)
+        {
+            if (receiver is not IdentifierExpressionSyntax identifier
+                || binder.ResolveName(identifier) is not { Candidates: [{ Declarator: ParameterSyntax { Parent: FunctionDeclarationSyntax { Parent: CompilationUnitSyntax } function } parameter }] }
+                || parameter.ModifierTokens.Any(t => t.Text is "out" or "inout")
+                || functions.Count(f => f.Name == function.Name) != 1
+                || function.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>().Any(a => a.Left is IdentifierExpressionSyntax left && left.Name == parameter.Name))
+            {
+                return null;
+            }
+
+            int index = function.ParameterList.ToList().IndexOf(parameter);
+            return root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+                .Where(c => SlangExecutedCode.CalleeName(c) == function.Name && executed.IsExecuted(c))
+                .Select(c => c.ArgumentExpressions.ElementAtOrDefault(index) is { } argument ? ConcreteTypes(argument, c, 0) : null)
+                .FirstOrDefault(t => t is { Count: > 1 });
         }
 
         // 値の具体的な型。特定できない場合は null。
@@ -83,7 +102,7 @@ internal sealed partial class SlangDynamicDispatchAnalyzer
                     // 分岐の中の代入と、引数で受け渡す変数の値は、分岐の外の呼び出しだけで特定できる。
                     if (use.Ancestors().Any(a => a is IfStatementSyntax or SwitchStatementSyntax)
                         || assignments.Any(a => a.Span.Start > use.Span.Start || a.Ancestors().OfType<IfStatementSyntax>().Any(b => b.Condition is LiteralExpressionSyntax))
-                        || function.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().SelectMany(c => c.ArgumentExpressions).Any(a => a is IdentifierExpressionSyntax passed && passed.Name == identifier.Name))
+                        || function.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(c => c != use).SelectMany(c => c.ArgumentExpressions).Any(a => a is IdentifierExpressionSyntax passed && passed.Name == identifier.Name))
                     {
                         return null;
                     }

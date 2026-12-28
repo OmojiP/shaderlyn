@@ -79,6 +79,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
 
             // 微分する関数 (fwd_diff(f)・bwd_diff(f) で微分するもの)。
             ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
+            ShaderSyntaxToken[] noDiffs = [.. tokens.Where(t => t.Text == "no_diff")];
             HashSet<string> differentiated = new(StringComparer.Ordinal);
 
             for (int i = 0; i + 3 < tokens.Length; i++)
@@ -167,7 +168,7 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                     }
                 }
 
-                CheckNoDiff(function, program.Tree.PreprocessResult.Tokens, derivatives.Contains(function.Name), Report);
+                CheckNoDiff(function, program.Tree.PreprocessResult.Tokens, noDiffs, derivatives.Contains(function.Name), Report);
             }
         }
     }
@@ -607,15 +608,14 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
 
     /// <summary>関数の本体の no_diff を見る。</summary>
     /// <remarks>構文木は no_diff を残さないので、本体の範囲のトークンを読む。</remarks>
-    private static void CheckNoDiff(FunctionDeclarationSyntax function, ImmutableArray<ShaderSyntaxToken> all, bool isDerivative, Action<ShaderSyntaxToken, string> report)
+    private static void CheckNoDiff(FunctionDeclarationSyntax function, ImmutableArray<ShaderSyntaxToken> all, ShaderSyntaxToken[] noDiffs, bool isDerivative, Action<ShaderSyntaxToken, string> report)
     {
-        if (function.Body is not { } body || !all.Any(t => t.Text == "no_diff"))
+        if (function.Body is not { } body || !noDiffs.Any(IsInBody))
         {
             return;
         }
 
-        ShaderSyntaxToken[] tokens = [.. all.Where(t => ReferenceEquals(t.Source, body.OpenBrace.Source)
-                                                         && t.Span.Start > body.OpenBrace.Span.Start && t.Span.Start < body.CloseBrace.Span.Start)];
+        ShaderSyntaxToken[] tokens = [.. all.Where(IsInBody)];
         // 微分する関数・微分の関数 (属性で微分を書いたもの、ほかの関数の微分の属性で指したもの)・微分するとみなす関数。
         bool differentiable = isDerivative
                               || function.Attributes.Any(a => a.Name.Contains("Differentiable", StringComparison.Ordinal) || a.Name.Contains("Derivative", StringComparison.Ordinal)
@@ -657,5 +657,8 @@ internal sealed partial class SlangCustomDerivativeAnalyzer : SemanticRuleAnalyz
                 report(tokens[i], $"微分しない関数 '{function.Name}' の中では、no_diff は使用できません。");
             }
         }
+
+        bool IsInBody(ShaderSyntaxToken token)
+            => ReferenceEquals(token.Source, body.OpenBrace.Source) && token.Span.Start > body.OpenBrace.Span.Start && token.Span.Start < body.CloseBrace.Span.Start;
     }
 }

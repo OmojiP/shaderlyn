@@ -13,6 +13,7 @@
 //   設定に当たる項目の無い引数 (-profile・-O3 など) は渡さない。付けなければ、どのファイルも --no-config で解析する。
 //
 // --jobs: 同時に解析するファイルの数 (既定は 4)。
+// --slowest: 解析に時間がかかったファイルを、指定した数だけ標準エラー出力に表示する。
 //
 // Shaderlyn の CLI の場所は環境変数 SHADERLYN_CLI で渡す (無ければ src/Shaderlyn.Cli.App の Release のビルドの出力)。
 //
@@ -36,6 +37,8 @@ const details = args.includes("--details");
 const jsonOut = args.find(a => a.startsWith("--json="))?.slice("--json=".length);
 const useArgs = args.includes("--use-args");
 const jobs = Math.max(1, Number(args.find(a => a.startsWith("--jobs="))?.slice("--jobs=".length)) || 4);
+const slowest = Number(args.find(a => a.startsWith("--slowest="))?.slice("--slowest=".length)) || 0;
+const times = [];
 const configDirectory = useArgs ? mkdtempSync(join(tmpdir(), "shaderlyn-oracle-")) : null;
 const configs = new Map();
 const oracles = args.filter(a => !a.startsWith("--"));
@@ -117,6 +120,10 @@ for (const oraclePath of oracles) {
     + (agreed > 0 ? ` (コンパイラも警告するか、試験のほかの指示で報告するもの ${agreed} 件は誤報告に含めない)` : ""));
 }
 
+for (const { path, seconds } of times.sort((a, b) => b.seconds - a.seconds).slice(0, slowest)) {
+  console.error(`${seconds.toFixed(1)} 秒 ${path}`);
+}
+
 if (jsonOut) {
   writeFileSync(jsonOut, JSON.stringify(rows, null, 1));
 }
@@ -144,7 +151,9 @@ async function analyze(paths, language, configOf, withTestEntry) {
     const analyzed = copy ?? path;
     // 取り込んだファイルの指摘も、解析したファイルごとに分けたいので、1 ファイルずつ渡す。
     const config = configOf(path, analyzed);
+    const started = performance.now();
     const run = await execute([...(config ? ["--config", config] : ["--no-config"]), "--environment", language, "--format", "json", "--include-trace", "none", analyzed]);
+    times.push({ path, seconds: (performance.now() - started) / 1000 });
     if (copy) {
       rmSync(copy, { force: true });
     }

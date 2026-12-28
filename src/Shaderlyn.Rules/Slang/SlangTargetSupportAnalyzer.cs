@@ -279,6 +279,11 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
                     return "String のメソッド 'getLength' ";
                 }
 
+                if (method == "getLength" && target != SlangSupport.AllTargets && target != SlangSupport.TargetBit("cpp") && TypeOf(access.Target) == "NativeString")
+                {
+                    return "NativeString のメソッド 'getLength' ";
+                }
+
                 if (method is "getCount" or "copyFrom" && target == SlangSupport.TargetBit("metal") && IsCoopMat(TypeOf(access.Target)))
                 {
                     return $"CoopMat のメソッド '{method}' ";

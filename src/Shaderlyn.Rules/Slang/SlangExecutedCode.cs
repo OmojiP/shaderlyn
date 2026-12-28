@@ -15,6 +15,9 @@ internal sealed class SlangExecutedCode
     private readonly ILookup<string, FunctionDeclarationSyntax> _functions;
     private readonly ILookup<string, InvocationExpressionSyntax> _calls;
 
+    /// <summary>関数の本体が実行されるかの、呼び出しの深さごとの結果。記録しないと、呼び出し元の数の積だけ調べ直す。</summary>
+    private readonly Dictionary<(FunctionDeclarationSyntax Function, int Depth), bool> _bodies = [];
+
     public SlangExecutedCode(ShaderCompilation compilation, AnalyzedProgram program)
     {
         CompilationUnitSyntax root = program.Tree.Root;
@@ -23,6 +26,12 @@ internal sealed class SlangExecutedCode
         _functions = functions.ToLookup(f => f.Name);
         _calls = root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(c => CalleeName(c) is not null).ToLookup(c => CalleeName(c)!);
         _entries = [.. StageRestrictedFeatureAnalyzer.Entries(program, [.. EntryPointAnalyzer.EnumerateFunctions(root.Declarations).Where(f => f.IsDefinition)]).Select(e => e.Function)];
+
+        // units: の entry で指定した関数。レイトレーシングのステージは、属性がない場合も実行される。
+        if (!program.Unit.EntryPoints.IsDefaultOrEmpty)
+        {
+            _entries.UnionWith(functions.Where(f => f.Parent is CompilationUnitSyntax && program.Unit.EntryPoints.Any(e => e.Name == f.Name)));
+        }
 
         // slangc は、エントリポイントを指定しない場合、[numthreads] だけを付けた関数もエントリポイントとして扱う。
         if (program.Unit.Target is null)
@@ -74,16 +83,27 @@ internal sealed class SlangExecutedCode
                     return false;
 
                 case FunctionDeclarationSyntax function:
-                    return _entries.Contains(function)
-                        || (depth < 8
-                            && function.Parent is CompilationUnitSyntax
-                            && _functions[function.Name].Count() == 1
-                            && function.GenericParameterTokens.IsDefaultOrEmpty
-                            && _calls[function.Name].Any(c => IsExecuted(c, depth + 1)));
+                    return IsBodyExecuted(function, depth);
             }
         }
 
         return false;
+    }
+
+    private bool IsBodyExecuted(FunctionDeclarationSyntax function, int depth)
+    {
+        if (!_bodies.TryGetValue((function, depth), out bool executed))
+        {
+            executed = _entries.Contains(function)
+                || (depth < 8
+                    && function.Parent is CompilationUnitSyntax
+                    && _functions[function.Name].Count() == 1
+                    && function.GenericParameterTokens.IsDefaultOrEmpty
+                    && _calls[function.Name].Any(c => IsExecuted(c, depth + 1)));
+            _bodies.Add((function, depth), executed);
+        }
+
+        return executed;
     }
 
     /// <summary>条件が、エントリポイントの入力と定数との 1 つの比較か。</summary>

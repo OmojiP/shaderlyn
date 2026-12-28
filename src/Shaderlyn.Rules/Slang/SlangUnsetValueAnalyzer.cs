@@ -42,6 +42,57 @@ internal sealed class SlangUnsetValueAnalyzer : SemanticRuleAnalyzer
                 .Where(g => g.Count() == 1 && g.First().GenericParameterTokens.IsDefaultOrEmpty && !g.First().Members.OfType<FunctionDeclarationSyntax>().Any(m => m.Name == "__init"))
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
+            foreach (InvocationExpressionSyntax count in root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+            {
+                // int f(int a[]) { return a.getCount(); } に渡した、大きさを決めないグローバル変数の配列。
+                if (count.Target is MemberAccessExpressionSyntax { Name: "getCount", Target: IdentifierExpressionSyntax counted } measured
+                    && binder.ResolveName(counted) is { Candidates: [{ Declarator: ParameterSyntax parameter }] }
+                    && UnsizedSource(parameter, 0) is { } source
+                    && compilation.IsReportable(measured.NameToken) && measured.NameToken.GetLocation() is { } countLocation
+                    && (executed ??= new(compilation, program)).IsExecuted(count))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.UnsizedType, countLocation,
+                        $"仮引数 '{parameter.Name}' には、大きさを決めない配列 '{source}' が渡されます。その要素の数は、getCount で求められません。"));
+                }
+            }
+
+            // 大きさのない配列の仮引数に、呼び出しをたどって渡される、大きさを決めないグローバル変数の名前。
+            string? UnsizedSource(ParameterSyntax parameter, int depth)
+            {
+                if (depth > 8 || !IsUnsized(parameter.AllArrayRanks) || parameter.Parent is not FunctionDeclarationSyntax { Parent: CompilationUnitSyntax } function)
+                {
+                    return null;
+                }
+
+                int index = function.ParameterList.ToList().IndexOf(parameter);
+
+                foreach (InvocationExpressionSyntax call in root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                {
+                    if (SlangExecutedCode.CalleeName(call) != function.Name || compilation.ResolveCall(call, program).Declaration != function
+                        || call.ArgumentExpressions.ElementAtOrDefault(index) is not IdentifierExpressionSyntax argument
+                        || !(executed ??= new(compilation, program)).IsExecuted(call))
+                    {
+                        continue;
+                    }
+
+                    string? found = binder.ResolveName(argument) switch
+                    {
+                        { Kind: DeclaredNameKind.Global, Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: null } global }] } when IsUnsized(global.AllArrayRanks) => global.Name,
+                        { Candidates: [{ Declarator: ParameterSyntax outer }] } => UnsizedSource(outer, depth + 1),
+                        _ => null,
+                    };
+
+                    if (found is not null)
+                    {
+                        return found;
+                    }
+                }
+
+                return null;
+            }
+
+            static bool IsUnsized(ImmutableArray<ShaderSyntaxToken> ranks) => ranks is [{ Kind: ShaderSyntaxKind.OpenBracketToken }, { Kind: ShaderSyntaxKind.CloseBracketToken }];
+
             foreach (MemberAccessExpressionSyntax access in root.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
             {
                 if (access.Target is not IdentifierExpressionSyntax identifier

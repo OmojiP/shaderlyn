@@ -115,7 +115,7 @@ internal sealed class SlangFunctionValueAnalyzer : SemanticRuleAnalyzer
             {
                 if (binder.ResolveName(argument) is { Kind: DeclaredNameKind.Global })
                 {
-                    if ((declaration.HasModifier("static") && !declaration.HasModifier("const"))
+                    if ((declaration.HasModifier("static") && !declaration.HasModifier("const") && target is not ("hlsl" or "dxil"))
                         || (declaration.HasModifier("groupshared") && target is not (null or "hlsl" or "dxil")))
                     {
                         Report(variable.NameToken, $"関数型のグローバル変数 '{variable.Name}' の値は、コンパイル時に決まりません。const を付けるか、関数を直接渡してください。");

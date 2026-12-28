@@ -43,11 +43,13 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
             ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(root.Declarations).Where(f => f.IsDefinition)];
             HashSet<FunctionDeclarationSyntax> entries = [.. StageRestrictedFeatureAnalyzer.Entries(program, functions).Select(e => e.Function)];
+            ILookup<string?, StructDeclarationSyntax> structs = root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().ToLookup(s => s.NameToken?.Text);
+            Dictionary<TypeSyntax, string?> elements = [];
 
             foreach (IdentifierExpressionSyntax identifier in root.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>())
             {
                 if (binder.ResolveName(identifier) is not { Kind: var kind, Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable, Condition.IsAlways: true }] }
-                    || FindElement(binder, root, declaration.Type, 0) is not { } element
+                    || ElementOf(declaration.Type) is not { } element
                     || !(kind == DeclaredNameKind.Global ? IsGlobalUse(declaration, program, identifier) : kind == DeclaredNameKind.Local && IsLocalUse(program, binder, entries, identifier))
                     // slangc は、局所変数は宣言に、グローバル変数は使用した位置に誤りを出力する。
                     || (kind == DeclaredNameKind.Global ? identifier.Identifier : variable.NameToken) is not { } at
@@ -67,6 +69,17 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
 
                 context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.InvalidDeclarationType, location,
                     $"'{variable.Name}' の型に含まれる vector の要素に {element} は使用できません。要素にはスカラーの型を使用してください。"));
+            }
+
+            string? ElementOf(TypeSyntax type)
+            {
+                if (!elements.TryGetValue(type, out string? element))
+                {
+                    element = FindElement(binder, structs, type, 0);
+                    elements.Add(type, element);
+                }
+
+                return element;
             }
         }
 
@@ -116,7 +129,7 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>型か、構造体のフィールドの型から、使用できない要素の型の名前か、使用できない要素の数を探す。</summary>
-    private static string? FindElement(ExpressionTypeBinder binder, CompilationUnitSyntax root, TypeSyntax type, int depth)
+    private static string? FindElement(ExpressionTypeBinder binder, ILookup<string?, StructDeclarationSyntax> structs, TypeSyntax type, int depth)
     {
         ImmutableArray<ShaderSyntaxToken> tokens = [type.NameToken, .. type.OpenAngle is { } open ? [open] : ImmutableArray<ShaderSyntaxToken>.Empty, .. type.TemplateArguments.IsDefault ? [] : type.TemplateArguments];
 
@@ -137,14 +150,14 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
         }
 
         if (depth > 8 || tokens.Length != 1
-            || root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Where(s => s.NameToken?.Text == type.Name).ToArray() is not [{ Keyword.Text: "struct" } structure])
+            || structs[type.Name].ToArray() is not [{ Keyword.Text: "struct" } structure])
         {
             return null;
         }
 
         return structure.Members.OfType<VariableDeclarationSyntax>()
             .Where(f => !f.ModifierTokens.Any(t => t.Text is "static" or "const"))
-            .Select(f => FindElement(binder, root, f.Type, depth + 1))
+            .Select(f => FindElement(binder, structs, f.Type, depth + 1))
             .FirstOrDefault(e => e is not null);
 
         // start の vector の、要素の数が 2 以上のリテラルか。

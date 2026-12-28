@@ -116,7 +116,18 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
     private static IEnumerable<FunctionDeclarationSyntax> FindCalledFunctions(ShaderCompilation compilation, AnalyzedProgram program)
     {
         Slang.SlangExecutedCode executed = new(compilation, program);
-        bool IsReached(FunctionDeclarationSyntax function, int depth) => executed.IsCalled(function, caller => depth < 8 && IsReached(caller, depth + 1));
+        Dictionary<(FunctionDeclarationSyntax, int), bool> reached = [];
+
+        bool IsReached(FunctionDeclarationSyntax function, int depth)
+        {
+            if (!reached.TryGetValue((function, depth), out bool result))
+            {
+                result = executed.IsCalled(function, caller => depth < 8 && IsReached(caller, depth + 1));
+                reached.Add((function, depth), result);
+            }
+
+            return result;
+        }
 
         return program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
             .Where(f => f.Body is { } body && IsReached(f, 0)

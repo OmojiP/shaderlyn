@@ -79,6 +79,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
                     checker.CheckVaryings();
                     checker.CheckShaderRecords();
                     checker.CheckTessellationFactors();
+                    checker.CheckPointerSpaces();
                     break;
 
                 case "glsl":
