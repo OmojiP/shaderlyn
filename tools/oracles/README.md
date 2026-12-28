@@ -134,8 +134,8 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | GLSL | glslang 16.6.0 | opengl-es-sdk-for-android・LearnOpenGL | 393 | 0 | 0 | 0 | — |
 | WGSL | naga 30.0.1 | 誤りの試験・naga・wgpu・webgpu-samples・Bevy | 565 | 248 | 0 | 0 | 14 |
 | Godot | Godot 4.7.2 | 誤りの例・godot-demo-projects・godot-shaders | 618 | 414 | 0 | 0 | 0 |
-| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 254 | 14 |
-| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 97 | 4 |
+| Slang | slangc 2026.19 | slang の tests (`--use-args`) | 4,453 | 965 | 0 | 249 | 13 |
+| Slang | slangc 2026.19 | slang の tests/diagnostics (`--use-args`) | 568 | 448 | 0 | 93 | 3 |
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 650 | 0 |
@@ -154,7 +154,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   Falcor のアプリケーションが定義するマクロは渡していないので、slangc もそれによる誤りを報告します。Shaderlyn も同じ条件で比較します
 - Slang の Falcor の見落としは、ほとんどが、アプリケーションが渡すマクロ (`SCENE_GEOMETRY_TYPES`・`SAMPLE_GENERATOR_TYPE`・`GROUP_SIZE` など) と、実行時に作成するモジュールが存在しないことによるものです。
   Shaderlyn は、定義されていないマクロの `#if` を両方の場合で解析するため、マクロの定義を必要とするファイルを誤りにしません
-- Slang の tests の見落とし 254 件の内訳は、次のとおりです (tests/diagnostics の 97 件を含みます)
+- Slang の tests の見落とし 249 件の内訳は、次のとおりです (tests/diagnostics の 93 件を含みます)
   - コマンドラインの指定によるもの (55 件): `-trace-coverage` や `-profile` など、設定ファイルに対応する項目がない引数の試験です
   - 存在しないモジュールとマクロ (25 件): neural の試験が、試験の実行環境で定義するマクロとモジュールを必要とします
   - 言語サーバーの試験 (21 件): 書きかけのコードです。slangc は後ろの行にも誤りを出します
@@ -166,7 +166,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   - 自動微分 (7 件): ジェネリックな関数の `CoopVec` の微分、取り込んだモジュールの微分の関数の公開範囲、CUDA・Torch 向けの宣言の誤りなどです。呼び出しでない `__apply(f)` の 1 件は、`-experimental-feature` を指定した場合だけ誤りになるため報告しません
   - `static_assert` の失敗 (6 件): 標準ライブラリの中の検査と、特殊化した後の値が必要なものです
   - リンク時に解決する宣言 (3 件): 値のない `extern static const` (E45001) は、別のモジュールとリンクして値を決めるための書き方です。1 つのファイルの解析では誤りと判断できないため、検査しません
-  - そのほか (37 件): 多重定義と型変換の一部、GLSL の書き方の修飾子、ポインターのアドレス空間の違いなどです
+  - そのほか (32 件): 多重定義と型変換の一部、GLSL の書き方の修飾子、ポインターのアドレス空間の違いなどです
 - HLSL の DXC の試験の誤報告 1 件は、実行されない分岐の中だけで参照するリソースのレジスタの重複 (HL0211) です (docs/guide/environments/hlsl.md の「DXC と違う所」)
 - HLSL の先走りは、値を返さない経路 (CF0501) を関数の名前の行に報告すること (DXC は閉じ括弧の行) と、意味の誤りがあるファイルで DXC がエントリポイントの不足 (CF0301) を報告しないこと、展開できないループ (HL0388) を DXC がループの属性でなく展開に失敗した命令の行に報告すること、DXC が最初の誤りで検査を終えるファイルで、その前の行の誤った Barrier (HL0406) も報告することなどによる差です
 - HLSL の DXC の試験の見落とし 628 件の内訳は、次のとおりです
