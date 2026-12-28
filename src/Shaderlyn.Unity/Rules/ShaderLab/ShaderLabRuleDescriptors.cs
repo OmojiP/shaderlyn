@@ -93,10 +93,9 @@ internal static class ShaderLabRuleDescriptors
         title: "レンダーステートの値が不正です",
         messageFormat: "'{0}' に指定された値 '{1}' は不正です。指定できる値: {2}",
         category: CorrectnessCategory,
-        defaultSeverity: DiagnosticSeverity.Warning,
+        defaultSeverity: DiagnosticSeverity.Error,
         description: "レンダーステート命令に、その命令が受け付けない値が指定されています。"
-            + "Unity は不正な値を既定値へ倒して動作を続けるため、"
-            + "意図した描画設定になっていないことに実行するまで気づけません。",
+            + "Unity は構文エラー (Parse error) にし、シェーダーを読み込みません。",
         helpLinkUri: DocumentationLinks.For("SL1021"));
 
     /// <summary>プロパティ名の命名規約違反。</summary>

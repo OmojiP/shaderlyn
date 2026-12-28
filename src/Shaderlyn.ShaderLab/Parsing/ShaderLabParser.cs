@@ -44,7 +44,7 @@ internal sealed class ShaderLabParser
         "Cull", "ZWrite", "ZTest", "ZClip", "Blend", "BlendOp", "ColorMask", "Offset",
         "AlphaToMask", "Conservative", "Lighting", "LOD", "Fog",
         // 宣言・参照
-        "Name", "Fallback", "CustomEditor", "UsePass", "Dependency",
+        "Name", "Fallback", "CustomEditor", "UsePass", "Dependency", "SubShader", "Category", "Tags", "Stencil",
         // ステンシル
         "Ref", "ReadMask", "WriteMask",
         "Comp", "CompBack", "CompFront",

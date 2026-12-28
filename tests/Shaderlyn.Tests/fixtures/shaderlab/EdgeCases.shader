@@ -10,8 +10,8 @@
         [KeywordEnum(None, Add, Multiply)] _Blend ("Blend Mode", Float) = 0
         [Enum(Off, 0, On, 1)] _ZWrite ("ZWrite", Float) = 1
 
-        // 指数表記と符号付き
-        _Tiny ("Tiny", Float) = 1e-5
+        // 小数と符号付き
+        _Tiny ("Tiny", Float) = 0.00001
         _Negative ("Negative", Range(-1, 1)) = -0.5
 
         /* 宣言の途中に複数行コメント */ _Mid /* ここにも */ ("Mid", Float) = 0

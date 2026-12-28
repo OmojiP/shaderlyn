@@ -64,6 +64,18 @@ public sealed class ShaderLabSyntaxTree
         diagnostics.AddRange(parseDiagnostics);
         diagnostics.Sort(Diagnostic.DocumentOrderComparer);
 
+        // 構文木を作るための解析は、Unity と規則が違う。エラーにするかどうかは Unity の文法で決める。
+        if (ShaderLabGrammar.FindError(text, tokens) is not { } error)
+        {
+            diagnostics.Clear();
+        }
+        else if (!error.IsValue && !diagnostics.Any(d => d.Location.Span.Start <= error.Span.Start || LineOf(d.Location.Span.Start) == LineOf(error.Span.Start)))
+        {
+            diagnostics.Insert(0, Diagnostic.Create(ShaderLabDescriptors.SyntaxError, Location.Create(text, error.Span), error.Message));
+        }
+
+        int LineOf(int position) => text.GetLinePosition(position).Line;
+
         return new ShaderLabSyntaxTree(text, root, tokens, diagnostics.ToImmutable());
     }
 

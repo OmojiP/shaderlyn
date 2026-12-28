@@ -278,14 +278,14 @@ public sealed class ProgramTests : IDisposable
         Assert.DoesNotContain("CF0314", output, StringComparison.Ordinal);
     }
 
-    /// <summary>警告 (SL1021: Cull の不正な値) を 1 件出すシェーダー。</summary>
+    /// <summary>警告 (SL1010: タグの名前の誤り) を 1 件出すシェーダー。</summary>
     private const string ShaderWithWarning = """
         Shader "Test/Warning"
         {
             SubShader
             {
-                Tags { "Queue" = "Geometry" }
-                Pass { Cull Sideways }
+                Tags { "RendrType" = "Opaque" }
+                Pass { Cull Off }
             }
         }
         """;
@@ -299,7 +299,7 @@ public sealed class ProgramTests : IDisposable
         (ExitCode code, string output, _) = await RunAsync(_workDirectory, "--no-config", "--min-severity", "error");
 
         Assert.Equal(ExitCode.DiagnosticsFound, code);
-        Assert.DoesNotContain("SL1021", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("SL1010", output, StringComparison.Ordinal);
         Assert.Contains("ほかに 1 件を出力していません", output, StringComparison.Ordinal);
     }
 
@@ -319,10 +319,10 @@ public sealed class ProgramTests : IDisposable
         (_, string json, _) = await RunAsync(Path.Combine(_workDirectory, "A.shader"), "--format", "json");
         (_, string commandLine, _) = await RunAsync(Path.Combine(_workDirectory, "A.shader"), "--min-severity", "info");
 
-        Assert.DoesNotContain("SL1021", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("SL1010", text, StringComparison.Ordinal);
         Assert.Contains("'jsn'", text, StringComparison.Ordinal);
-        Assert.Contains("SL1021", json, StringComparison.Ordinal);
-        Assert.Contains("SL1021", commandLine, StringComparison.Ordinal);
+        Assert.Contains("SL1010", json, StringComparison.Ordinal);
+        Assert.Contains("SL1010", commandLine, StringComparison.Ordinal);
     }
 
     [Theory]

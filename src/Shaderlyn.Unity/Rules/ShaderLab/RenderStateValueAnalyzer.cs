@@ -8,7 +8,7 @@ using Shaderlyn.Rules;
 namespace Shaderlyn.Unity.Rules;
 
 /// <summary>レンダーステート命令の引数の値を検査する (SL1021)。</summary>
-/// <remarks> Unity は不正な値を指定してもエラーにせず既定値へ倒して動作を続けるため、スペルミスは「設定したつもりが効いていない」という形でしか現れない。</remarks>
+/// <remarks>Unity は構文エラーにする。最初の 1 つで解析を終えるが、このルールはすべての誤りを報告する。</remarks>
 internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
 {
     /// <inheritdoc/>
@@ -90,7 +90,7 @@ internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
     {
         foreach (CommandArgumentSyntax argument in command.ValueArguments)
         {
-            if (argument is LiteralArgumentSyntax literal && literal.Token.TextIs("Off"))
+            if (argument is LiteralArgumentSyntax literal && (literal.Token.TextIs("Off") || literal.Token.TextIs("False")))
             {
                 continue;
             }
@@ -106,7 +106,7 @@ internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
     /// <param name="allowed">許容される値の集合。</param>
     /// <remarks>
     ///
-    /// プロパティ参照と数値は検証しない。
+    /// プロパティ参照と数値は検証しない。値にできない数値は SL0001 が報告する。
     /// <c>Cull [_Cull]</c> の実際の値はマテリアル側で決まるため静的には分からず、
     /// 数値はレンダーターゲット番号やマスク値など命令ごとに意味が異なる。
     /// 判断できないものを誤りとして報告しないことが、誤検出を出さないための原則である。
@@ -129,7 +129,10 @@ internal sealed class RenderStateValueAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (allowed.Contains(literal.Text))
+        // Off と同じ意味の False と、ZTest の On・True は、Unity は受け付けるが、指定できる値としては案内しない。
+        if (allowed.Contains(literal.Text)
+            || (allowed.Contains("Off") && literal.Token.TextIs("False"))
+            || (allowed == ShaderLabKnownValues.DepthTestFunctions && (literal.Token.TextIs("On") || literal.Token.TextIs("True"))))
         {
             return;
         }

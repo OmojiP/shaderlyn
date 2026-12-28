@@ -109,7 +109,7 @@ shaderlyn Shaders Packages/com.mycompany.shaders
 ## 3. 出力の読み方
 
 ```
-Assets/Shaders/Lit.shader(24:18): warning SL1021: 'Cull' に指定された値 'Sideways' は不正です。指定できる値: Back, Front, Off
+Assets/Shaders/Lit.shader(24:18): error SL1021: 'Cull' に指定された値 'Sideways' は不正です。指定できる値: Back, Front, Off
  24 |             Cull Sideways
     |                  ^^^^^^^^
 ```
@@ -117,7 +117,7 @@ Assets/Shaders/Lit.shader(24:18): warning SL1021: 'Cull' に指定された値 '
 | 部分                               | 意味                                   |
 | ---------------------------------- | -------------------------------------- |
 | `Assets/Shaders/Lit.shader(24:18)` | ファイル、行、桁（いずれも 1 始まり）  |
-| `warning`                          | 重要度                                 |
+| `error`                            | 重要度                                 |
 | `SL1021`                           | ルール ID                              |
 | 続く文                             | 何が問題か                             |
 | 下の 2 行                          | 該当箇所のコードと、指摘範囲を示す下線 |
