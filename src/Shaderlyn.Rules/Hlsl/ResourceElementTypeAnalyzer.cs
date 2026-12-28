@@ -172,7 +172,7 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
 
             if (shape.Kind == ShaderNumericKind.Matrix)
             {
-                return ($"{resource} の要素に行列 ({element}) は使用できません。{scalarOrVector}行列には StructuredBuffer を使用してください。", bytes > 16 ? HlslCompilerSet.Both : HlslCompilerSet.Dxc);
+                return ($"{resource} の要素に行列 ({element}) は使用できません。{scalarOrVector}行列には StructuredBuffer を使用してください。", bytes > 16 ? HlslCompilerSet.Both : RejectingSmallAggregates());
             }
 
             return bytes > 16
@@ -181,10 +181,10 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         }
 
         return binder.IsStructType(element) && !binder.IsTemplateStruct(element)
-            ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", FitsInFourValues(compilation, binder, element) ? RejectingSmallStructures() : HlslCompilerSet.Both)
+            ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", FitsInFourValues(compilation, binder, element) ? RejectingSmallAggregates() : HlslCompilerSet.Both)
             : null;
 
-        HlslCompilerSet RejectingSmallStructures()
+        HlslCompilerSet RejectingSmallAggregates()
             => resource is "Buffer" or "RWBuffer" && compilation.Environment is IHlslEnvironment { SupportsStructuresInTypedBuffers: true } ? HlslCompilerSet.None : HlslCompilerSet.Dxc;
     }
 

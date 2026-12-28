@@ -1416,8 +1416,10 @@ Shaderlyn.Semantics.Environments.HlslShaderTarget :: virtual System.Int32 GetHas
 Shaderlyn.Semantics.Environments.HlslShaderTarget :: virtual System.String ToString()
 Shaderlyn.Semantics.Environments.IHlslEnvironment : interface (Shaderlyn.Semantics.Environments.IShaderEnvironment)
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean KnowsAllMacros(Shaderlyn.Semantics.AnalyzedProgram)
+Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean LacksBuiltIn(System.String)
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsLongVectors { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsNodeShaders { get; }
+Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsNonMemberOperators { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsStructuresInTypedBuffers { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Collections.Generic.IEnumerable`1[System.ValueTuple`2[System.Int32,Shaderlyn.Core.Syntax.SymbolCondition]] GetShaderModels(Shaderlyn.Semantics.AnalyzedProgram, Shaderlyn.Hlsl.Parsing.HlslCompileTarget)
 Shaderlyn.Semantics.Environments.IShaderEnvironment : interface

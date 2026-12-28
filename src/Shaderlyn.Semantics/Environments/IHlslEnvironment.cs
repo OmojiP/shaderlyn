@@ -27,8 +27,16 @@ public interface IHlslEnvironment : IShaderEnvironment
     /// <summary>環境の DXC が、要素が 5 つ以上のベクトル (シェーダーモデル 6.9) に対応しているか。</summary>
     bool SupportsLongVectors => true;
 
-    /// <summary>環境の DXC が、構造体を <c>Buffer</c> と <c>RWBuffer</c> の要素に使用できるか。</summary>
+    /// <summary>環境の DXC が、16 バイト以下の構造体と行列を <c>Buffer</c> と <c>RWBuffer</c> の要素に使用できるか。</summary>
     bool SupportsStructuresInTypedBuffers => false;
+
+    /// <summary>環境の DXC が、構造体の外で定義した演算子を使用できるか。</summary>
+    bool SupportsNonMemberOperators => false;
+
+    /// <summary>公開されている DXC に存在し、環境の DXC に存在しない名前か。</summary>
+    /// <param name="name">関数か定数の名前。名前空間の場合は、その名前 (<c>dx</c> など)。</param>
+    /// <returns>存在しないと確認できている場合は <see langword="true"/>。</returns>
+    bool LacksBuiltIn(string name) => false;
 
     /// <summary>コンパイル先が使用するシェーダーモデル (5.0 → 50)。</summary>
     /// <param name="program">解析したコード。</param>

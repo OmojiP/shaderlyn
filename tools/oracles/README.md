@@ -19,6 +19,7 @@ SHADERLYN_GLSLANG=<glslang の場所> node tools/oracles/check.mjs glsl .work/co
 | `SHADERLYN_DXC` | DXC | PATH から `dxc` を探す |
 | `SHADERLYN_FXC` | FXC | PATH から `fxc` を探す |
 | `SHADERLYN_UNITY` | Unity Editor (`unity/unity.mjs` だけが使用) | 探さない (指定が必要) |
+| `SHADERLYN_SCW` | Unreal Engine の `ShaderCompileWorker.exe` (`unreal/unreal.mjs` だけが使用) | 探さない (指定が必要) |
 
 `check.mjs` はファイルごとに `ok` / `error` / `skip` のいずれかを1行で表示し、最後に状態ごとの件数を集計します。`--failures` を指定すると、`error` のファイルだけを表示します。
 
@@ -85,6 +86,18 @@ node tools/oracles/compare.mjs .work/oracle/unity/6.3.json --details
 - シェーダーのコンパイラのプロセスが異常終了すると後ろの結果がずれるため、そこで止めて、次のファイルから起動し直します
 - サンプラーの名前や頂点の入力の誤り (UN0302〜UN0304) と DXIL の検証の誤りは、Unity が宣言の行を出さないため、Shaderlyn がそのファイルにエラーを 1 つ以上報告していれば一致とします
 
+Unreal Engine は `unreal/unreal.mjs` で記録します。`record.mjs` で記録した DXC・FXC の試験を `.usf` に写し、エンジンに付属する `ShaderCompileWorker` で直接コンパイルします (Windows だけ)。
+
+```sh
+SHADERLYN_SCW=<エンジン>/Binaries/Win64/ShaderCompileWorker.exe node tools/oracles/unreal/unreal.mjs .work/oracle/hlsl/dxc-tests.json --cases=.work/unreal/dxc --out=.work/oracle/unreal/dxc-sm6.json
+node tools/oracles/compare.mjs .work/oracle/unreal/dxc-sm6.json --details
+```
+
+- `--format` でシェーダーフォーマットを指定します。既定の `PCD3D_SM6` は DXC、`PCD3D_SM5` は FXC でコンパイルします
+- 直接のコンパイルは前処理済みのコードを受け取るので、`#include` と `-D`・`-I` を使用する試験は除きます。UE 5 が使用しないハルシェーダーとドメインシェーダー、ライブラリの試験も除きます
+- `ShaderCompileWorker` は、終了コードでも標準出力でも誤りを伝えません。デバッグ出力 (`OutputDebugString`) を集めるため、記録中は DebugView などの同じ出力を読み取るツールを終了してください
+- エンジンはコメントと空行を取り除いてからコンパイルするので、報告された行を元のファイルの行に戻して記録します
+
 Godot には誤りの試験の集まりが存在しないので、誤りを報告する所ごとに最小の例を作って使用します (`godot-errors/make.mjs`)。
 
 ```sh
@@ -134,12 +147,13 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | DXC | 1.10.2611 | [microsoft/DirectXShaderCompiler のリリース](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611) |
 | FXC | 10.1 | Windows SDK 10.0.26100 |
 | Unity | 2022.3.62f2・6000.3.26f1・6000.6.4f1 | Unity Hub |
+| Unreal Engine | 5.5.4 | Epic Games Launcher |
 
 ## コーパスでの結果 (2026-12-24)
 
 `tools/corpus/fetch.mjs` で取得したコーパスを、Release の CLI でコンパイラと比較した結果です。
 誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
-GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を記録し直し、HLSL と Slang は 2026-12-28 に比較した結果です。Unity は 2026-12-29 に記録して比較した結果です。
+GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を記録し直し、HLSL と Slang は 2026-12-28 に比較した結果です。Unity と Unreal Engine は 2026-12-29 に記録して比較した結果です。
 
 | 言語 | コンパイラ | コーパス | ファイル | コンパイラの誤り | 誤報告 | 見落とし | 先走り |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -161,6 +175,8 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | Unity | Unity 6.3 | 同上 | 260 | 164 | 1 | 10 | 5 |
 | Unity | Unity 6.6 | 同上 | 260 | 168 | 1 | 10 | 5 |
 | Unity | Unity 6.3 | DXC の試験を `.shader` と `.compute` に書き換えたもの | 1,473 | 655 | 1 | 545 | 89 |
+| Unreal Engine | UE 5.5.4 (SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 284 | 1 | 227 | 36 |
+| Unreal Engine | UE 5.5.4 (SM5) | DXC の試験の FXC の注記を持つものを `.usf` に写したもの | 50 | 35 | 116 | 131 | 311 |
 
 残っているものの理由:
 
@@ -234,5 +250,16 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   - 取り込まれるファイルの中の誤り (3 件): Shaderlyn は、原因の行 (無効な `#pragma once` と、UTF-16 のファイルを取り込む `#include`) に報告します
   - `interface` 型の変数を使用する行 (1 件): 変数の宣言に報告します
   - `#pragma use_dxc` を書いたパスの、テンプレートの関数を呼び出す行 (1 件): テンプレートの宣言に報告します
+- Unreal Engine (SM6) の誤報告 1 件は、HLSL の DXC の試験と同じファイルの、レジスタの重複 (HL0211) です
+- Unreal Engine (SM6) の見落とし 227 件の内訳は、次のとおりです
+  - 同じファイルに Shaderlyn も誤りを報告する、ほかの行 (180 件): 誤りを報告する行の違いと、付属する DXC に存在しない構文 (`__builtin_LinAlgMatrix` など) から続けて出る誤りです
+  - Shaderlyn が誤りを報告しないファイル (22 ファイル、47 件)
+    - DXC の内部の誤りと、DXIL の検証の誤り (11 ファイル)
+    - `TextureBuffer` の配列 (3 ファイル): エンジンのコンパイラが異常終了します
+    - ループの展開と、複雑な分岐を経由するリソースの選択 (5 ファイル): HLSL の見落としと同じ理由です
+    - `sizeof` に渡した `enum` と、`__builtin_LinAlgMatrix` の型と、値が定数になる変数を渡した `EvaluateAttributeAtSample` (1 ファイルずつ)
+- Unreal Engine (SM5) の誤報告は、4 ファイルの、FXC でエラーになるコードです。エンジンは、FXC が失敗すると DXC を経由してコンパイルし直すため、`int64_t` などを使用したシェーダーも成功する場合があります。
+  FXC でコンパイルできないことを伝えるため、意図して報告しています
+- Unreal Engine (SM5) の見落としと先走りは、どちらのコンパイラでも失敗したファイルで、エンジンが DXC の誤りを表示することによる差です。Shaderlyn は FXC の誤りを報告します
 - FXC でエントリポイントを指定せずに記録した試験は、Shaderlyn にも、末尾に同じ空のエントリポイントを加えたファイルを解析させます
 - DirectX-Graphics-Samples は、エントリポイントとターゲットがファイルごとに異なるので、すべてをライブラリ (`SHADERLYN_HLSL_ARGS="-T lib_6_6"`) として記録しました

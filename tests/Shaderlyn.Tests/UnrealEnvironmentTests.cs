@@ -2688,6 +2688,78 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Null(UnrealGenerationStamp.Check(Path.Combine(_workDirectory, "Missing")));
     }
 
+    /// <summary>付属する DXC に存在しない名前を、確認した 5.5 だけで報告する。<c>vk::</c> はバージョンを問わない。使用しない関数はエンジンが取り除くため、その中は報告しない。</summary>
+    [Theory]
+    [InlineData(5, "3: UE0004, 4: UE0004, 5: UE0004, 6: UE0004, 7: HL0374")]
+    [InlineData(6, "4: UE0004, 7: HL0374")]
+    public async Task 付属するコンパイラに存在しない名前を報告する(int minor, string expected)
+    {
+        Write("Engine/Build/Build.version", $"{{ \"MajorVersion\": 5, \"MinorVersion\": {minor}, \"PatchVersion\": 0 }}");
+        Write("Engine/Shaders/Public/Platform.ush", "");
+        Write(".shaderlyn.yaml", """
+            version: 1
+            environment: unreal
+            unreal:
+              engine: Engine
+            hlsl:
+              version: 2021
+            units:
+              - files: "Engine/Shaders/*.usf"
+                entry: MainPS
+                target: ps_6_6
+            """);
+        Write("Engine/Shaders/New.usf", """
+            float Unused(float x) { return isnormal(x) ? 1 : 0; }
+            float4 MainPS(float2 uv : TEXCOORD0) : SV_Target0 {
+                float a = isnormal(uv.x) ? 1 : 0;
+                a += vk::RawBufferLoad<float>(0);
+                auto b = uv.x;
+                RayQuery<RAY_FLAG_NONE, RAYQUERY_FLAG_NONE> query;
+                vector<float, 5> c = 1;
+                return a + b;
+            }
+            """);
+
+        (_, string output, _) = await RunAsync("--format", "json", Path.Combine(_workDirectory, "Engine", "Shaders", "New.usf"));
+        using System.Text.Json.JsonDocument json = System.Text.Json.JsonDocument.Parse(output);
+
+        Assert.Equal(expected, string.Join(", ", json.RootElement.GetProperty("diagnostics").EnumerateArray()
+            .Where(d => d.GetProperty("severity").GetString() == "error")
+            .Select(d => $"{d.GetProperty("line").GetInt32()}: {d.GetProperty("id").GetString()}")));
+    }
+
+    /// <summary>付属する DXC は、構造体の外で定義した演算子と、<c>Buffer</c> の要素の 16 バイト以下の構造体・行列を受け付ける。</summary>
+    [Fact]
+    public async Task 付属するコンパイラだけが受け付ける書き方を報告しない()
+    {
+        Write(".shaderlyn.yaml", """
+            version: 1
+            environment: unreal
+            hlsl:
+              version: 2021
+            units:
+              - files: "*.usf"
+                entry: MainPS
+                target: ps_6_6
+            """);
+        Write("Accepted.usf", """
+            struct Pair { float a; float b; };
+            Pair operator+(Pair x, Pair y) { x.a += y.a; return x; }
+            float operator-(Pair x) { return x.a; }
+            Pair operator++(Pair x) { return x; }
+            Buffer<Pair> Pairs;
+            Buffer<float2x2> Matrices;
+            float4 MainPS(float2 uv : TEXCOORD0) : SV_Target0 {
+                Pair p = Pairs.Load(0);
+                p++;
+                return -p + (p + p).a + Matrices.Load(0)[0].x;
+            }
+            """);
+
+        (_, string output, _) = await RunAsync(Path.Combine(_workDirectory, "Accepted.usf"));
+        Assert.Contains("エラー 0 件", output, StringComparison.Ordinal);
+    }
+
     private void Write(string relativePath, string content)
     {
         string path = Path.Combine(_workDirectory, relativePath);

@@ -704,6 +704,12 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
         private void Report(ShaderSyntaxNode node, Feature feature)
         {
+            // 環境の DXC に存在しない名前は、環境のルールが報告する。シェーダーモデルを上げても使用できない。
+            if (compilation.Environment is IHlslEnvironment environment && environment.LacksBuiltIn(feature.Name.Split("::")[0]))
+            {
+                return;
+            }
+
             string model = feature.Model == 70 ? "6.10" : string.Create(CultureInfo.InvariantCulture, $"{feature.Model / 10}.{feature.Model % 10}");
             string message = feature.Model == Never
                 ? $"{feature.Name} は、{(isFxc ? "FXC" : "DXC")} のどのシェーダーモデルでも使用できません。"

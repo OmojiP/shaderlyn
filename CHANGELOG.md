@@ -344,6 +344,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - UN0303: Unity が認識しない、頂点シェーダーの入力のセマンティクス (`TEXCOORD8`・`COLOR1`・`BINORMAL` など) を報告する
 - UN0304: Unity が値を設定できない、構造体の変数・`Texture1D`・`tbuffer` を報告する。Vulkan では、`double` の変数と 0 以外のレジスタースペースも報告する
 - UN0305: Unity に付属するコンパイラが対応していない機能を報告する。`#pragma require` を書かない `WaveActiveSum`、整数の行列、`GatherCmpGreen` など、Vulkan 向けのコンパイルでエラーになるものが中心
+- UE0004: Unreal Engine に付属する DXC に存在しない名前を報告する。5.5 の `isnormal`・`auto`・`RAYQUERY_FLAG_NONE`・`dx::HitObject` などと、Direct3D 向けのコードの `vk::` ([UE0004](docs/rules/UE0004.md))
+- CF0406・HL0367: Unreal Engine では、付属する DXC が受け付ける、構造体の外の演算子の定義と、`Buffer` の要素の 16 バイト以下の構造体・行列を報告しない
+- HL0374: Unreal Engine 5.5 では、要素が 5 つ以上のベクトルをシェーダーモデルに関わらず報告する
+- HL0367: Unity 6.3 以前では、`Buffer` の要素の 16 バイト以下の行列も報告しない
+- HL0387: シェーダーモデル 6.6 以降の DXC での、`ResourceDescriptorHeap`・`SamplerDescriptorHeap` と同じ名前の変数と関数も報告する
 - HL0394: Unity のシェーダーも検査する。DX11 と DX12 のシェーダーモデルを、`#pragma target` と `#pragma require` から求める
 - HL0394: シェーダーモデルが対応していないシステム値 (`SV_Barycentrics`・`SV_ViewID`・`SV_ShadingRate` など) も報告する (DXC)
 - CF0412: 関数の中で宣言した構造体の初期化も検査する

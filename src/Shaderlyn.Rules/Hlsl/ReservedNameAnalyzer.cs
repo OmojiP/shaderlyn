@@ -77,7 +77,7 @@ internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
 
         if (rejecting != HlslCompilerSet.None)
         {
-            scope.Report(node, token, rejecting, $"'{name}' は{(IsTypeName(name) ? "組み込みの型の名前" : "予約語")}なので、ここで宣言する名前には使用できません");
+            scope.Report(node, token, rejecting, $"'{name}' は{(name.EndsWith("DescriptorHeap", StringComparison.Ordinal) ? "ディスクリプタヒープの名前" : IsTypeName(name) ? "組み込みの型の名前" : "予約語")}なので、ここで宣言する名前には使用できません");
         }
     }
 
@@ -112,6 +112,12 @@ internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
         }
 
         if ((name == "static_assert" && !has202x) || (AllowedIn202x.Contains(name) && !hasOlder))
+        {
+            dxc = Reach.None;
+        }
+
+        // ディスクリプタヒープの名前は、シェーダーモデル 6.6 で追加された。
+        if (name is "ResourceDescriptorHeap" or "SamplerDescriptorHeap" && HlslShaderModels.Of(program) is null or < 66)
         {
             dxc = Reach.None;
         }
@@ -202,6 +208,7 @@ internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
         Add(Reach.File, Reach.None, "ConstantBuffer DispatchNodeInputRecord dx FeedbackTexture2D int8_t4_packed NodeOutput RayQuery RWTexture2DMS std TextureBuffer uint8_t4_packed");
         Add(Reach.FileType, Reach.All, "ByteAddressBuffer RasterizerOrderedByteAddressBuffer RWByteAddressBuffer SamplerComparisonState SamplerState");
         Add(Reach.FileType, Reach.None, "BuiltInTriangleIntersectionAttributes EmptyNodeInput GlobalRootSignature RayDesc RaytracingAccelerationStructure RaytracingShaderConfig StateObjectConfig");
+        Add(Reach.FileValue | Reach.BufferValue, Reach.None, "ResourceDescriptorHeap SamplerDescriptorHeap");
         Add(Reach.Tag, Reach.None, "center globallycoherent indices payload precise primitives reordercoherent sample vertices");
 
         return names.ToFrozenDictionary(StringComparer.Ordinal);

@@ -66,6 +66,7 @@ for (const oraclePath of oracles) {
   const ours = await analyze(paths, oracle.language, (path, analyzed) => oracle.language === "hlsl"
     ? hlslConfigFor(oracle.compiler, oracle.files[path].args, analyzed, oracle.files[path].directive)
     : oracle.language === "unity" ? unityConfig(oracle.apis)
+    : oracle.language === "unreal" ? unrealConfig(oracle, path)
     : configFor(oracle.language, oracle.files[path].args, path),
     path => appendsTestEntry(oracle, path),
     // Unity で記録したものは、同じプロジェクトの設定とパッケージで解析する。
@@ -301,6 +302,24 @@ function configFor(language, commandLine, path) {
   ].join("\n") + "\n";
 
   return configFile(text);
+}
+
+/** Unreal Engine で記録したものの設定。直接のコンパイルと同じエントリポイントと HLSL のバージョンにする。SM5 は FXC の 5.0、SM6 は DXC の 6.6 でコンパイルされる。 */
+function unrealConfig(oracle, path) {
+  const { entry, stage, version, realTypes } = oracle.files[path];
+  const legacy = oracle.format.endsWith("_SM5");
+  return configFile([
+    "environment: unreal",
+    "unreal:",
+    `  engine: "${oracle.engine}"`,
+    "hlsl:",
+    ...(legacy ? ["  compiler: fxc"] : [`  version: ${version}`]),
+    ...(realTypes ? ["  enable-16bit-types: true"] : []),
+    "units:",
+    `  - files: "${relative(configDirectory, resolve(path)).replaceAll("\\", "/")}"`,
+    `    entry: ${entry}`,
+    `    target: ${stage}_${legacy ? "5_0" : "6_6"}`,
+  ].join("\n") + "\n");
 }
 
 /** 同じ内容の設定ファイルは 1 つだけ作り、そのパスを返す。 */

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Text.Json;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Shaderlyn.CFamily.Preprocessing;
@@ -999,6 +1000,36 @@ public sealed partial record UnrealOptions
         return macros.ToImmutable();
     }
 
+    /// <summary>エンジンのバージョン。エンジンの場所か <c>Build.version</c> を特定できない場合は <see langword="null"/>。</summary>
+    internal (int Major, int Minor)? EngineVersion
+    {
+        get
+        {
+            try
+            {
+                if (EngineDirectory is { } engine && Path.Combine(engine, "Build", "Build.version") is var path && File.Exists(path))
+                {
+                    using JsonDocument version = JsonDocument.Parse(File.ReadAllText(path));
+                    return (version.RootElement.GetProperty("MajorVersion").GetInt32(), version.RootElement.GetProperty("MinorVersion").GetInt32());
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+            {
+                // 読み取れない場合は、バージョンが不明なものとして扱う。
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>公開されている DXC に存在し、UE 5.5 に付属する DXC に存在しない関数・定数・型・名前空間 (5.5.4 で確認)。</summary>
+    private static readonly ImmutableHashSet<string> MissingIn5_5 = ImmutableHashSet.Create(
+        StringComparer.Ordinal,
+        "isnormal", "DebugBreak", "GetGroupWaveIndex", "GetGroupWaveCount", "TriangleObjectPositions", "ClusterID", "dx", "auto",
+        "REORDER_SCOPE", "CLUSTER_ID_INVALID", "RAY_FLAG_FORCE_OMM_2_STATE",
+        "RAYQUERY_FLAG_NONE", "RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS", "RAYQUERY_FLAG_ALLOW_CLUSTERED_GEOMETRY",
+        "RAYTRACING_PIPELINE_FLAG_ALLOW_OPACITY_MICROMAPS", "RAYTRACING_PIPELINE_FLAG_ALLOW_CLUSTERED_GEOMETRY");
+
     /// <summary>この設定の、意味解析に渡す環境を作る。</summary>
     /// <param name="variants">どの単位にも共通する構成の空間 (パーミュテーション)。</param>
     /// <returns>環境。</returns>
@@ -1006,6 +1037,7 @@ public sealed partial record UnrealOptions
     {
         int? engineDefault = EngineHlsl2021Default;
         UnrealUniformBufferSelection? uniformBuffers = UnrealUniformBufferSelection.Create(GeneratedDirectory);
+        ImmutableHashSet<string> missing = EngineVersion is (5, 5) ? MissingIn5_5 : ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
 
         return new(new HlslEnvironmentOptions
         {
@@ -1036,6 +1068,14 @@ public sealed partial record UnrealOptions
             PredefinedMacros = DefaultPredefinedMacros,
             EngineDefinedMacros = ReadEngineDefinedMacros().Union(PreprocessorDefinedNames),
             EngineDefinedFunctions = EngineDefinedFunctions,
+
+            // 付属する DXC の制限は、確認した 5.5 だけで検査する。受け付けるものは、ほかのバージョンでも受け付けるものとして扱う。
+            SupportsLongVectors = EngineVersion is not (5, 5),
+            SupportsStructuresInTypedBuffers = true,
+            SupportsNonMemberOperators = true,
+
+            // vk:: は、SPIR-V を出力する場合だけ宣言される。
+            MissingBuiltIns = Compiler == HlslCompiler.Dxc && ShaderPlatform.StartsWith("PCD3D", StringComparison.Ordinal) ? missing.Add("vk") : missing,
         });
     }
 

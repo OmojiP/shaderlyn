@@ -78,6 +78,7 @@ public sealed class RuleFixtureTests
         ["UE0001"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
         ["UE0002"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
         ["UE0003"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
+        ["UE0004"] = "Unreal の環境だけの規則なので、Unity の .shader では起こせない",
 
         // GLSL だけの規則。GlslRuleTests で、GLSL のファイルとして確かめている。
         ["GL0001"] = "GLSL だけの規則なので、Unity の .shader では起こせない",

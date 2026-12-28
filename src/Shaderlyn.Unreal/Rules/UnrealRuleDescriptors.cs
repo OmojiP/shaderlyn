@@ -4,7 +4,7 @@ namespace Shaderlyn.Unreal.Rules;
 
 /// <summary>Unreal Engine の環境だけのルールの定義。</summary>
 /// <remarks>
-/// どちらも「検査していない」ことを伝えるルールである (<c>CF0101</c> と同じ考え方)。
+/// UE0001〜UE0003 は「検査していない」ことを伝えるルールである (<c>CF0101</c> と同じ考え方)。
 /// 原因と直し方が Unreal に固有なので、<c>CF0101</c> から分けて別の ID にしている。
 /// 分けておくと、直せないもの (<see cref="MaterialGeneratedFilesUnknown"/>) だけを設定で止められる。
 /// </remarks>
@@ -54,4 +54,15 @@ internal static class UnrealRuleDescriptors
             + "(モバイルだけ、コンソールだけのシェーダーなど) は、エンジンも PC ではコンパイルしません。"
             + "既定の構成で解析すると、実在しない構成の誤りを報告することになるので、解析しません。",
         helpLinkUri: DocumentationLinks.For("UE0003"));
+
+    /// <summary>エンジンに付属する DXC に存在しない関数・定数・名前空間。</summary>
+    public static DiagnosticDescriptor MissingBuiltIn { get; } = new(
+        id: "UE0004",
+        title: "Unreal Engine に付属するコンパイラに存在しない名前です",
+        messageFormat: "{0}",
+        category: "Correctness",
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "Unreal Engine に付属する DXC は、公開されている最新の DXC より古いため、新しい組み込み関数と定数が存在しません。"
+            + "vk:: で始まる名前は、Vulkan 向けにコンパイルする場合だけ使用できます。",
+        helpLinkUri: DocumentationLinks.For("UE0004"));
 }

@@ -114,6 +114,18 @@ public sealed record HlslEnvironmentOptions
     /// <summary>エンジンのシェーダーコンパイラが、どのシェーダーにも定義を足す関数の名前。</summary>
     /// <remarks><see cref="IShaderEnvironment.IsFunctionDefinedByEngine"/> を見ること。</remarks>
     public ImmutableHashSet<string> EngineDefinedFunctions { get; init; } = ImmutableHashSet<string>.Empty;
+
+    /// <inheritdoc cref="IHlslEnvironment.SupportsLongVectors"/>
+    internal bool SupportsLongVectors { get; init; } = true;
+
+    /// <inheritdoc cref="IHlslEnvironment.SupportsStructuresInTypedBuffers"/>
+    internal bool SupportsStructuresInTypedBuffers { get; init; }
+
+    /// <inheritdoc cref="IHlslEnvironment.SupportsNonMemberOperators"/>
+    internal bool SupportsNonMemberOperators { get; init; }
+
+    /// <summary>公開されている DXC に存在し、環境の DXC に存在しない関数・定数・名前空間の名前。</summary>
+    internal ImmutableHashSet<string> MissingBuiltIns { get; init; } = ImmutableHashSet<string>.Empty;
 }
 
 /// <summary>汎用の HLSL 環境。DXC で直接コンパイルする構成 (DirectX 12 のエンジン、独自エンジン) に使う。</summary>
@@ -270,6 +282,18 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
 
     /// <inheritdoc/>
     public bool IsFunctionDefinedByEngine(string name) => Options.EngineDefinedFunctions.Contains(name);
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsLongVectors => Options.SupportsLongVectors;
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsStructuresInTypedBuffers => Options.SupportsStructuresInTypedBuffers;
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.SupportsNonMemberOperators => Options.SupportsNonMemberOperators;
+
+    /// <inheritdoc/>
+    bool IHlslEnvironment.LacksBuiltIn(string name) => Options.MissingBuiltIns.Contains(name);
 
     /// <inheritdoc/>
     public ImmutableArray<string>? GetFunctionsDeclaredIn(string path)

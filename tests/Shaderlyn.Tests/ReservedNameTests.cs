@@ -41,6 +41,18 @@ public sealed class ReservedNameTests
         Assert.Equal(fxc, string.Concat(codes.Select(c => HlslFileAnalysis.Count(c, "ps", fxc: true, "HL0387") == 1 ? 'x' : '-')));
     }
 
+    /// <summary>ディスクリプタヒープの名前は、シェーダーモデル 6.6 以降の DXC で、関数・構造体・名前空間の外の変数と関数に使用できない。</summary>
+    [Theory]
+    [InlineData("Texture2D ResourceDescriptorHeap[];", "ps_6_6", 1)]
+    [InlineData("SamplerState SamplerDescriptorHeap;", "ps_6_9", 1)]
+    [InlineData("float ResourceDescriptorHeap() { return 1; }", "ps_6_6", 1)]
+    [InlineData("cbuffer C { float ResourceDescriptorHeap; }", "ps_6_6", 1)]
+    [InlineData("Texture2D ResourceDescriptorHeap[];", "ps_6_5", 0)]
+    [InlineData("struct ResourceDescriptorHeap { float a; };", "ps_6_6", 0)]
+    [InlineData("float f(float ResourceDescriptorHeap) { return 1; }", "ps_6_6", 0)]
+    public void ディスクリプタヒープの名前の宣言を報告する(string declaration, string target, int expected)
+        => Assert.Equal(expected, HlslFileAnalysis.Count(declaration + " float4 main() : SV_Target { return 0; }", target, fxc: false, "HL0387"));
+
     /// <summary>同じ修飾子の重複は、FXC ではすべて、DXC では仮引数の <c>in</c>・<c>out</c>・<c>inout</c> だけが誤りになる。</summary>
     [Theory]
     [InlineData("static const const float a = 1;", 0, 1)]

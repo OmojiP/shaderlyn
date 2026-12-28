@@ -155,9 +155,9 @@ public sealed class ExpressionTypeEvaluator
         // 代入の値は、代入した後の代入先である。a = b = 0 の b = 0 は b の型になる。
         AssignmentExpressionSyntax assignment => Evaluate(assignment.Left),
 
-        // 符号の反転は型を変えない。
-        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken }
-            unary => Evaluate(unary.Operand),
+        // 符号の反転は、数値の型を変えない。構造体では、多重定義した演算子が別の型を返す場合がある。
+        PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.PlusToken or ShaderSyntaxKind.MinusToken } unary
+            => EvaluateStep(unary.Operand),
 
         // 論理否定は成分ごとに bool を返す。
         PrefixUnaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.ExclamationToken }
