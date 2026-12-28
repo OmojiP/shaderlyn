@@ -79,11 +79,24 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     bool IHlslEnvironment.SupportsLongVectors => false;
 
     /// <inheritdoc/>
+    /// <remarks>6.6 に付属する DXC からエラーになる。</remarks>
+    bool IHlslEnvironment.SupportsStructuresInTypedBuffers => _options.VersionBand is UnityVersionBand.Unity2022_3 or UnityVersionBand.Unity2023_2To6_3;
+
+    /// <inheritdoc/>
     /// <remarks>Unity のバージョンが不明な場合は <c>UNITY_VERSION</c> の値が、取り込みを解決できない場合はヘッダのマクロが、実際と違う。</remarks>
     bool IHlslEnvironment.KnowsAllMacros(AnalyzedProgram program)
         => _options.VersionBand is not null
            && (!program.EntryPoints.IsDefaultOrEmpty || program.Tree.Pragmas.Any(p => p.Name == "raytracing"))
            && program.UnresolvedIncludes.IsDefaultOrEmpty;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// 2022.3・6.3・6.6 の実測による。シェーダーモデルで命令を制限するのは DX11 と DX12 だけで、Vulkan では制限しない。
+    /// </remarks>
+    IEnumerable<(int Model, SymbolCondition When)> IHlslEnvironment.GetShaderModels(AnalyzedProgram program, HlslCompileTarget target)
+        => program.EntryPoints.IsDefaultOrEmpty || !Rules.ShaderVariableAnalyzer.IsDirect3D(target) || program.Tree.Pragmas.Any(p => p.Name == "raytracing")
+            ? []
+            : UnityShaderFeatures.ShaderModelsOf(program.Tree.Pragmas, target, _options.VersionBand);
 
     /// <inheritdoc/>
     /// <remarks>

@@ -29,13 +29,23 @@ public static class ShaderlynOracle
             string[] platforms = Argument("-oraclePlatforms").Split(',');
             List<string> files = new List<string>();
 
-            foreach (string path in paths)
+            paths = paths.Concat(AssetDatabase.FindAssets("t:ComputeShader", new[] { Argument("-oracleFolder") })
+                .Select(AssetDatabase.GUIDToAssetPath).Where(p => p.EndsWith(".compute", StringComparison.OrdinalIgnoreCase)).Distinct().OrderBy(p => p, StringComparer.Ordinal)).ToArray();
+
+            // コンパイラのプロセスが落ちると、それからあとの結果が別のファイルのものになる。そこで止めて、unity.mjs が続きから起動し直す。
+            foreach (string path in paths.Skip(int.Parse(Argument("-oracleSkip"))))
             {
-                files.Add(Quote(path) + ": [" + string.Join(",\n  ", Compile(path, platforms)) + "]");
+                string[] messages = (path.EndsWith(".compute", StringComparison.OrdinalIgnoreCase) ? CompileCompute(path) : Compile(path, platforms)).ToArray();
+                files.Add(Quote(path) + ": [" + string.Join(",\n  ", messages) + "]");
+
+                if (messages.Any(m => m.Contains("Internal error") && !m.Contains("\"import\"")))
+                {
+                    break;
+                }
             }
 
             File.WriteAllText(Argument("-oracleOut"),
-                "{ \"tool\": " + Quote("Unity " + Application.unityVersion) + ", \"platforms\": [" + string.Join(", ", platforms.Select(Quote)) + "], \"files\": {\n" + string.Join(",\n", files) + "\n} }\n",
+                "{ \"tool\": " + Quote("Unity " + Application.unityVersion) + ", \"total\": " + paths.Length + ", \"platforms\": [" + string.Join(", ", platforms.Select(Quote)) + "], \"files\": {\n" + string.Join(",\n", files) + "\n} }\n",
                 new UTF8Encoding(false));
         }
         catch (Exception e)
@@ -45,6 +55,34 @@ public static class ShaderlynOracle
         }
 
         EditorApplication.Exit(exitCode);
+    }
+
+    /// <summary>コンピュートシェーダーを、起動した API でコンパイルする。キーワードは既定の構成だけ。</summary>
+    /// <remarks>カーネルは使用するときにコンパイルされるので、<c>#pragma kernel</c> のカーネルを 1 つずつ問い合わせる。</remarks>
+    private static IEnumerable<string> CompileCompute(string path)
+    {
+        ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(path);
+        HashSet<string> messages = new HashSet<string>();
+
+        if (shader == null)
+        {
+            return new[] { Message("D3D", "", "Error", "シェーダーを読み込めません", "", 0) };
+        }
+
+        foreach (Match match in Regex.Matches(File.ReadAllText(path), @"^[ \t]*#[ \t]*pragma[ \t]+kernel[ \t]+(\w+)", RegexOptions.Multiline))
+        {
+            if (shader.HasKernel(match.Groups[1].Value))
+            {
+                shader.IsSupported(shader.FindKernel(match.Groups[1].Value));
+            }
+        }
+
+        foreach (ShaderMessage m in ShaderUtil.GetComputeShaderMessages(shader))
+        {
+            messages.Add(Message("D3D", "", m.severity.ToString(), m.message, m.file, m.line));
+        }
+
+        return messages;
     }
 
     private static IEnumerable<string> Compile(string path, string[] platforms)
@@ -71,7 +109,7 @@ public static class ShaderlynOracle
             for (int p = 0; p < subshader.PassCount; p++)
             {
                 ShaderData.Pass pass = subshader.GetPass(p);
-                List<string[]> variants = Variants(pass.SourceCode);
+                List<string[]> variants = Variants(pass.SourceCode, shader.keywordSpace.keywords.Where(k => k.type == ShaderKeywordType.UserDefined).Select(k => k.name));
 
                 foreach (ShaderType stage in Stages.Where(pass.HasShaderStage))
                 {
@@ -102,8 +140,8 @@ public static class ShaderlynOracle
     }
 
     /// <summary>パスのキーワードの組み合わせ。#pragma の 1 行から 1 つずつ選ぶ。</summary>
-    /// <remarks>多すぎる場合は、既定の構成から 1 行ずつ変えたものにする。取り込んだファイルの #pragma は対象にしない。</remarks>
-    private static List<string[]> Variants(string source)
+    /// <remarks>多すぎる場合は、既定の構成から 1 行ずつ変えたものにする。取り込んだファイルで宣言したキーワード (<paramref name="declared"/> だけに含まれるもの) は、1 つずつ有効にする。</remarks>
+    private static List<string[]> Variants(string source, IEnumerable<string> declared)
     {
         List<string[]> sets = new List<string[]>();
 
@@ -130,6 +168,8 @@ public static class ShaderlynOracle
                 sets.Add(names);
             }
         }
+
+        sets.AddRange(declared.Where(n => !sets.Any(s => s.Contains(n))).Select(n => new[] { "", n }).ToList());
 
         IEnumerable<string[]> variants = new[] { new string[0] };
         long count = sets.Aggregate(1L, (n, s) => Math.Min(n * s.Length, int.MaxValue));

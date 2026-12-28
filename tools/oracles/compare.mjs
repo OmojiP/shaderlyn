@@ -39,7 +39,7 @@ const useArgs = args.includes("--use-args");
 const jobs = Math.max(1, Number(args.find(a => a.startsWith("--jobs="))?.slice("--jobs=".length)) || 4);
 const slowest = Number(args.find(a => a.startsWith("--slowest="))?.slice("--slowest=".length)) || 0;
 const times = [];
-const configDirectory = useArgs ? mkdtempSync(join(tmpdir(), "shaderlyn-oracle-")) : null;
+const configDirectory = mkdtempSync(join(tmpdir(), "shaderlyn-oracle-"));
 const configs = new Map();
 const oracles = args.filter(a => !a.startsWith("--"));
 
@@ -65,6 +65,7 @@ for (const oraclePath of oracles) {
   const paths = Object.keys(oracle.files);
   const ours = await analyze(paths, oracle.language, (path, analyzed) => oracle.language === "hlsl"
     ? hlslConfigFor(oracle.compiler, oracle.files[path].args, analyzed, oracle.files[path].directive)
+    : oracle.language === "unity" ? unityConfig(oracle.apis)
     : configFor(oracle.language, oracle.files[path].args, path),
     path => appendsTestEntry(oracle, path),
     // Unity で記録したものは、同じプロジェクトの設定とパッケージで解析する。
@@ -134,9 +135,7 @@ if (jsonOut) {
   writeFileSync(jsonOut, JSON.stringify(rows, null, 1));
 }
 
-if (configDirectory) {
-  rmSync(configDirectory, { recursive: true, force: true });
-}
+rmSync(configDirectory, { recursive: true, force: true });
 
 process.exit(anyDifference ? 1 : 0);
 
@@ -189,6 +188,15 @@ function execute(commandLine) {
 function appendsTestEntry(oracle, path) {
   const file = oracle.files[path];
   return useArgs && oracle.compiler === "fxc" && file.directive === "FXC_VERIFY" && !file.args;
+}
+
+/** Unity で記録した API だけを Windows 向けに解析する設定ファイルのパス。 */
+function unityConfig(apis) {
+  const file = join(configDirectory, `unity-${apis.join("-")}.shaderlyn.yaml`);
+  if (!existsSync(file)) {
+    writeFileSync(file, `version: 1\nenvironment: unity\nunity:\n  platforms: [windows]\n  graphics-apis: [${apis.join(", ")}]\n`);
+  }
+  return file;
 }
 
 /**
@@ -355,7 +363,12 @@ function hlslConfigFor(compiler, commandLine, path, directive) {
 function anyLine(error) {
   // naga は検証の誤りの一部 (型や入口の誤り) に位置を付けない (行 0)。
   // slangc は、組み込みのヘッダの中の static_assert の誤りを、呼び出した行でなくヘッダの行に出す。
-  return error.message.startsWith("Tokenizer: Unknown character #35") || error.line === 0 || /\.meta\.slang$/.test(error.file ?? "");
+  return error.message.startsWith("Tokenizer: Unknown character #35") || error.line <= 0
+    // Unity は、最適化と検証の段の誤り (FXC の internal error、DXIL の検証) を、コードブロックの先頭か、関係のない行に出す。
+    || /^Program '\w+', |^Opcode \w+ not valid in|^Entry function performs|^Input signature parameter/.test(error.message)
+    // Unity がコンパイルの後で検査する変数と入力の誤り (UN0302〜UN0304) は、宣言の行ではなく、コードブロックの先頭の行に出る。
+    || /^(Vertex|Fragment|Geometry|Hull|Domain) program '|^Unrecognized sampler |: Unrecognized sampler /.test(error.message)
+    || /\.meta\.slang$/.test(error.file ?? "");
 }
 
 /** 取り込んだファイルの誤り (Godot なら res://...) の、ディスクの上のパス。 */

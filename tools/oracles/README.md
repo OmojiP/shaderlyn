@@ -18,6 +18,7 @@ SHADERLYN_GLSLANG=<glslang の場所> node tools/oracles/check.mjs glsl .work/co
 | `SHADERLYN_GODOT` | Godot (コンソール版の実行ファイル) | PATH から `godot` を探す |
 | `SHADERLYN_DXC` | DXC | PATH から `dxc` を探す |
 | `SHADERLYN_FXC` | FXC | PATH から `fxc` を探す |
+| `SHADERLYN_UNITY` | Unity Editor (`unity/unity.mjs` だけが使用) | 探さない (指定が必要) |
 
 `check.mjs` はファイルごとに `ok` / `error` / `skip` のいずれかを1行で表示し、最後に状態ごとの件数を集計します。`--failures` を指定すると、`error` のファイルだけを表示します。
 
@@ -71,6 +72,19 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/godot/*.json --details
 | `dxc` | DXC の試験の RUN 行 (`// RUN: %dxc …`) の引数で DXC に掛けます。`-verify`・出力のファイルの引数・パイプの後ろは除きます。DXIL の検証を止める `-Vd` と、最適化と検証の前で止める `-fcgl` も、対応する設定が Shaderlyn に存在しないため除きます (検証の誤りも記録します)。プリプロセッサだけを動かす RUN 行 (`-P`) など、ファイルをコンパイルしない RUN 行は使用しません。RUN 行の無いファイルは、`SHADERLYN_HLSL_ARGS` の引数 (`-T lib_6_6` など) で掛けます |
 | `fxc` | FXC の結果の注記 (`fxc-error {{…}}`) を持つ DXC の試験を、DXC の `utils/hct/VerifierHelper.py` と同じ手順で FXC に掛けます。試験の RUN 行にステージを持つターゲットがあればそのエントリポイントをシェーダーモデル 5.1 で、無ければ末尾に空の `cs_5_1` のエントリポイントを加えて掛けます。最初の誤りの文をコメントにして掛け直すことを繰り返し、出た誤りをすべて記録します。そのほかのファイルは、RUN 行のシェーダーモデル 5 までのターゲットで掛けます |
 
+Unity は `record.mjs` ではなく `unity/unity.mjs` で記録します。Unity Editor をバッチモードで起動し、シェーダーをプロジェクトに写して、DX11・DX12・Vulkan のすべてのパスとキーワードの組み合わせをコンパイルします。
+`compare.mjs` は、記録したプロジェクトの設定とパッケージで解析し、Unity の警告を誤報告と分けて数えます。
+
+```sh
+SHADERLYN_UNITY=<Unity.exe の場所> node tools/oracles/unity/unity.mjs <シェーダーのフォルダー> --project=<専用のプロジェクト> --out=.work/oracle/unity/6.3.json
+node tools/oracles/compare.mjs .work/oracle/unity/6.3.json --details
+```
+
+- プロジェクトの `Assets/ShaderlynOracle` を作り直すため、専用のプロジェクトを使用してください。エディターは、プロジェクトと同じバージョンを指定します
+- コンピュートシェーダーは DX11 と DX12 だけを記録します
+- シェーダーのコンパイラのプロセスが異常終了すると後ろの結果がずれるため、そこで止めて、次のファイルから起動し直します
+- サンプラーの名前や頂点の入力の誤り (UN0302〜UN0304) と DXIL の検証の誤りは、Unity が宣言の行を出さないため、Shaderlyn がそのファイルにエラーを 1 つ以上報告していれば一致とします
+
 Godot には誤りの試験の集まりが存在しないので、誤りを報告する所ごとに最小の例を作って使用します (`godot-errors/make.mjs`)。
 
 ```sh
@@ -119,12 +133,13 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | Godot | 4.7.2-stable | [godotengine/godot のリリース](https://github.com/godotengine/godot/releases/tag/4.7.2-stable) |
 | DXC | 1.10.2611 | [microsoft/DirectXShaderCompiler のリリース](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611) |
 | FXC | 10.1 | Windows SDK 10.0.26100 |
+| Unity | 2022.3.62f2・6000.3.26f1・6000.6.4f1 | Unity Hub |
 
 ## コーパスでの結果 (2026-12-24)
 
 `tools/corpus/fetch.mjs` で取得したコーパスを、Release の CLI でコンパイラと比較した結果です。
 誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
-GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を記録し直し、HLSL と Slang は 2026-12-28 に比較した結果です。
+GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を記録し直し、HLSL と Slang は 2026-12-28 に比較した結果です。Unity は 2026-12-29 に記録して比較した結果です。
 
 | 言語 | コンパイラ | コーパス | ファイル | コンパイラの誤り | 誤報告 | 見落とし | 先走り |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -139,9 +154,13 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 650 | 0 |
-| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 575 | 1 | 628 | 80 |
+| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 575 | 1 | 622 | 81 |
 | HLSL | DXC 1.10.2611 | DirectX-Graphics-Samples (`-T lib_6_6`) | 359 | 31 | 0 | 36 | 0 |
 | HLSL | FXC 10.1 | DXC の試験の FXC の注記を持つもの (`--use-args`) | 85 | 57 | 0 | 538 | 1 |
+| Unity | Unity 2022.3 | Shaderlyn のテスト用のシェーダー・ShaderProbePack | 260 | 163 | 2 | 10 | 5 |
+| Unity | Unity 6.3 | 同上 | 260 | 164 | 1 | 10 | 5 |
+| Unity | Unity 6.6 | 同上 | 260 | 168 | 1 | 10 | 5 |
+| Unity | Unity 6.3 | DXC の試験を `.shader` と `.compute` に書き換えたもの | 1,473 | 655 | 1 | 545 | 89 |
 
 残っているものの理由:
 
@@ -183,7 +202,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
     - 1 件ずつ異なる検査 (5 件): アトミック操作の対象、特殊化定数の型、`spirv_asm` の構文などです
 - HLSL の DXC の試験の誤報告 1 件は、実行されない分岐の中だけで参照するリソースのレジスタの重複 (HL0211) です (docs/guide/environments/hlsl.md の「DXC と違う所」)
 - HLSL の先走りは、値を返さない経路 (CF0501) を関数の名前の行に報告すること (DXC は閉じ括弧の行) と、意味の誤りがあるファイルで DXC がエントリポイントの不足 (CF0301) を報告しないこと、展開できないループ (HL0388) を DXC がループの属性でなく展開に失敗した命令の行に報告すること、DXC が最初の誤りで検査を終えるファイルで、その前の行の誤った Barrier (HL0406) も報告することなどによる差です
-- HLSL の DXC の試験の見落とし 628 件の内訳は、次のとおりです
+- HLSL の DXC の試験の見落とし 622 件の内訳は、次のとおりです (内訳は、628 件のときに分類したものです)
   - `_Static_assert`・`__decltype` の中の式 (166 件): 式の型を確認するための、試験用の書き方です。1 行に複数の誤りがあり、DXC の組み込みの型の名前を使用します
   - 警告だけのもの (53 件): `-Werror` などで誤りになった、`[-W…]` の付いた警告です
   - 検証器のバージョンによる失敗 (25 件): 試験が指定した検証器のバージョンが古いことによるものです。コードの誤りではありません
@@ -197,5 +216,23 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   - 前の行の誤りの巻き添え (64 件): 誤りのある宣言の名前を、後ろの行で使用した箇所です
   - 警告だけのもの (36 件) と、`_Static_assert`・`__decltype` の中の式 (9 件)
   - そのほか (65 件): DXC だけの構文を使用した行、別の名前の宣言の誤りの巻き添え、FXC と DXC で候補の数が違う多重定義の選択などです
+- Unity の誤報告は、次の 3 件です
+  - エントリポイントの `#pragma` が存在しないパス ([UN0301](../../docs/rules/UN0301.md))。Unity はエラーを表示せずに SubShader を使用できなくするため、意図して報告しています
+  - 2022.3 のレイトレーシングのパス。Unity のスクリプトからコンパイル結果を取得できず、エラーを記録できません
+  - DXC の試験のうち、シェーダーモデル 6.5 が必要なパス。Unity はエラーを返さず、使用できないシェーダーとして扱います。ほとんど同じ内容の別の試験では、エラーになります
+- Unity の先走りは、ほとんどが UN0302〜UN0304 です。Unity は、ほかのエラーが存在するとこれらを検査しません。残りは、HLSL の先走りと同じ理由です
+- Unity の見落とし 545 件 (DXC の試験を書き換えたもの) の内訳は、次のとおりです
+  - 1 つの誤りから続けて出る「64-bit atomic operations」の行 (208 件): Shaderlyn も同じファイルに誤りを報告します
+  - 同じファイルに Shaderlyn も誤りを報告する、ほかの行 (195 件): 誤りを報告する行の違いと、`<dx/linalg.h>` の行列の型の検査などです
+  - Shaderlyn が誤りを報告しないファイル (83 ファイル、142 件)
+    - Vulkan 向けのコードの生成と検証の誤り (54 件): DXC の変換の制限と不具合です
+    - Unity が値を設定できない変数 (28 件): 値が出力に影響することを確認できない変数と、構造体・定数バッファの中のサンプラーとテクスチャです
+    - DXIL の検証の誤りと、そのほか (60 件)
+- Unity の見落とし 10 件 (3 つのバージョンに共通) は、次のとおりです
+  - 前の行の誤りの巻き添えと、報告する行の違い (4 件)
+  - 比較に使用したプロジェクトに URP のパッケージが存在しないことによるもの (1 件)
+  - 取り込まれるファイルの中の誤り (3 件): Shaderlyn は、原因の行 (無効な `#pragma once` と、UTF-16 のファイルを取り込む `#include`) に報告します
+  - `interface` 型の変数を使用する行 (1 件): 変数の宣言に報告します
+  - `#pragma use_dxc` を書いたパスの、テンプレートの関数を呼び出す行 (1 件): テンプレートの宣言に報告します
 - FXC でエントリポイントを指定せずに記録した試験は、Shaderlyn にも、末尾に同じ空のエントリポイントを加えたファイルを解析させます
 - DirectX-Graphics-Samples は、エントリポイントとターゲットがファイルごとに異なるので、すべてをライブラリ (`SHADERLYN_HLSL_ARGS="-T lib_6_6"`) として記録しました

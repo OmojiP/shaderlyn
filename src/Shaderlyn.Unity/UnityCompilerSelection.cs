@@ -183,7 +183,13 @@ public static class UnityCompilerSelection
     {
         string platform = UnityGraphicsApis.GetName(api);
 
-        if (pragmas.ExcludesRenderer(api, band) is { } excluded)
+        // require framebufferfetch のパスは、DX11・DX12・Vulkan ではコンパイルされない (2022.3・6.3・6.6 で確認)。
+        string? excluded = pragmas.ExcludesRenderer(api, band)
+            ?? (!isCompute && api is UnityGraphicsApi.Direct3D11 or UnityGraphicsApi.Direct3D12 or UnityGraphicsApi.Vulkan && pragmas.UnconditionalRequirements.Contains("framebufferfetch")
+                ? "#pragma require framebufferfetch はこの API でコンパイルされない"
+                : null);
+
+        if (excluded is not null)
         {
             return [.. DecideCompiled(pragmas, isCompute, options, api, band, platform).Select(t => t with { IsUsable = false, Reason = excluded })];
         }

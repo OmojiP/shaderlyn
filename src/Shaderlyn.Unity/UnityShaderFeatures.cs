@@ -1,7 +1,10 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
+using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Unity;
 
@@ -138,6 +141,72 @@ internal static class UnityShaderFeatures
             : features.Contains("mrt4") || Target30.All(features.Contains) ? 30
             : features.Contains("derivatives") ? 25
             : 20;
+
+    /// <summary>DX11 と DX12 のコンパイラに渡されるシェーダーモデルを求める。</summary>
+    /// <param name="pragmas">コードの <c>#pragma</c>。</param>
+    /// <param name="target">コンパイル先。</param>
+    /// <param name="band">Unity のバージョンの範囲。</param>
+    /// <returns>シェーダーモデル (5.0 → 50) と、そのモデルになる構成の条件。</returns>
+    /// <remarks>キーワードを添えた <c>#pragma target</c> と <c>#pragma require</c> は、書いたキーワードのどれかが有効な構成で有効になる。</remarks>
+    public static IEnumerable<(int Model, SymbolCondition When)> ShaderModelsOf(ImmutableArray<PragmaDirective> pragmas, HlslCompileTarget target, UnityVersionBand? band)
+    {
+        int highest = ShaderModelOf(pragmas, target, band);
+        int lowest = ShaderModelOf([.. pragmas.Where(p => KeywordsOf(p).IsEmpty)], target, band);
+
+        if (highest == lowest)
+        {
+            return [(highest, SymbolCondition.Always)];
+        }
+
+        string[] keywords = [.. pragmas.SelectMany(p => KeywordsOf(p)).Distinct()];
+        return
+        [
+            (lowest, keywords.Aggregate(SymbolCondition.Always, (c, k) => c.And(SymbolCondition.Symbol(k, isDefined: false)))),
+            (highest, keywords.Aggregate(SymbolCondition.Never, (c, k) => c.Or(SymbolCondition.Symbol(k)))),
+        ];
+    }
+
+    /// <summary><c>#pragma target</c> か <c>#pragma require</c> に添えたキーワード。否定 (<c>!A</c>) を含む場合は、常に有効なものとして扱い、空を返す。</summary>
+    private static ImmutableArray<string> KeywordsOf(PragmaDirective pragma)
+    {
+        ShaderSyntaxToken[] arguments = [.. pragma.Arguments];
+        IEnumerable<ShaderSyntaxToken> keywords = pragma.Name switch
+        {
+            "target" => arguments.Skip(1).Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken),
+            "require" => arguments.SkipWhile(t => t.Text != ":").Skip(1).Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken),
+            _ => [],
+        };
+
+        return arguments.Any(t => t.Text == "!") ? [] : [.. keywords.Select(t => t.Text)];
+    }
+
+    /// <summary><c>#pragma</c> がすべて有効な構成のシェーダーモデル。</summary>
+    /// <remarks>DXC では <c>#pragma target</c> を参照せず、<c>require</c> の値だけで決まる。</remarks>
+    private static int ShaderModelOf(ImmutableArray<PragmaDirective> pragmas, HlslCompileTarget target, UnityVersionBand? band)
+    {
+        HashSet<string> required = [.. pragmas.Where(p => p.Name == "require").SelectMany(p => p.Arguments).Select(t => t.Text.ToLowerInvariant())];
+
+        if (target.Dialect.Compiler == HlslCompiler.Dxc)
+        {
+            // 2022.3 は require inlineraytracing を認識しない。
+            return required.Overlaps(["int64bufferatomics", "int64groupsharedatomics"]) ? 66
+                : required.Contains("wavemultiprefix")
+                  || (band != UnityVersionBand.Unity2022_3 && (required.Contains(UnityCompilerSelection.InlineRayTracingRequirement) || target.WhenAnySymbol.Contains(UnityCompilerSelection.InlineRayTracingKeyword))) ? 65
+                : target.Dialect.Enable16BitTypes ? 62
+                : required.Contains("barycentrics") ? 61
+                : 60;
+        }
+
+        return pragmas.Any(p => p.Name is "kernel" or "hull" or "domain" || (p.Name == "surface" && p.Arguments.Any(a => a.Text == "tessellate")) || (p.Name == "target" && !IsBefore45(p)))
+               || required.Overlaps(Model50Requirements) ? 50 : 40;
+
+        static bool IsBefore45(PragmaDirective pragma)
+            => pragma.Arguments.FirstOrDefault()?.Text is { } value && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && number < 4.5;
+    }
+
+    /// <summary>FXC のシェーダーモデルを 5.0 にする <c>#pragma require</c> の値。</summary>
+    private static readonly FrozenSet<string> Model50Requirements =
+        Set("compute randomwrite uav cubearray msaatex tesshw sparsetex setrtarrayindexfromanyshader framebufferfetch");
 
     /// <summary>機能を要求している構成で定義されるマクロの名前。コンピュートシェーダーでは定義されない。</summary>
     /// <param name="feature">機能。</param>

@@ -176,7 +176,7 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
         {
             // サンプラーは、テクスチャのメソッドの結果を使用する場合に使用される。
             if (outer.Target is not MemberAccessExpressionSyntax sampling
-                || !(sampling.Name.StartsWith("Sample", StringComparison.Ordinal) || sampling.Name.StartsWith("Gather", StringComparison.Ordinal)))
+                || !(sampling.Name.StartsWith("Sample", StringComparison.Ordinal) || sampling.Name.StartsWith("Gather", StringComparison.Ordinal) || sampling.Name.StartsWith("CalculateLevelOfDetail", StringComparison.Ordinal)))
             {
                 return false;
             }

@@ -131,7 +131,8 @@ internal sealed class EntrySemantics(ShaderCompilation compilation, AnalyzedProg
 
             ImmutableArray<ShaderSyntaxToken> ranks = perVertex ? [] : parameter.AllArrayRanks;
 
-            if (!modifiers.Contains("out"))
+            // in out と書いた仮引数は、inout と同じく入力でもある。
+            if (!modifiers.Contains("out") || modifiers.Contains("in"))
             {
                 Add(inputs, parameter.Type, parameter.Type.Name, ranks, parameter.Semantics, parameter.NameToken, condition, 0, parameter.NameToken, interpolation);
             }

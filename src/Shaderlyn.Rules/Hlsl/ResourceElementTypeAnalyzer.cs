@@ -8,6 +8,7 @@ using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
 
@@ -180,8 +181,11 @@ internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
         }
 
         return binder.IsStructType(element) && !binder.IsTemplateStruct(element)
-            ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", FitsInFourValues(compilation, binder, element) ? HlslCompilerSet.Dxc : HlslCompilerSet.Both)
+            ? ($"{resource} の要素に構造体 ({element}) は使用できません。{scalarOrVector}構造体には StructuredBuffer を使用してください。", FitsInFourValues(compilation, binder, element) ? RejectingSmallStructures() : HlslCompilerSet.Both)
             : null;
+
+        HlslCompilerSet RejectingSmallStructures()
+            => resource is "Buffer" or "RWBuffer" && compilation.Environment is IHlslEnvironment { SupportsStructuresInTypedBuffers: true } ? HlslCompilerSet.None : HlslCompilerSet.Dxc;
     }
 
     /// <summary>構造体のフィールドが、同じ型の 4 つ以下の値か。FXC は、この構造体を要素として受け付ける。特定できない場合も受け付けるものとする。</summary>

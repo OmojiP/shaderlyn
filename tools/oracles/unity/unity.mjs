@@ -10,14 +10,14 @@
 // 構成は、パスの #pragma multi_compile・shader_feature の組み合わせ。64 を超える場合は、既定の構成から 1 行ずつ変えたものだけにする。
 // D3D の結果は起動したときの API で決まるので、dx11 と dx12 は 1 回ずつ起動する。
 // 6.6 からは API を指定してコンパイルできるが、dx11 と dx12 がコンパイル結果のキャッシュを共有し、先にコンパイルした API の結果になる。このため、起動のたびにキャッシュを消す。
-// 2022.3 は、バッチモードの DX12 で起動できない場合がある。
+// 2022.3 は、レイトレーシングのパスのコンパイル結果を取得できない。
 // 色空間は、既定ではプロジェクトの設定のまま。2 つ以上を指定した場合、2 つ目からは最後の API の起動だけで記録する。記録したあとは、プロジェクトの設定を元に戻す。
 // Unity は、プリプロセッサのエラーを実際より 1 行前に、#pragma で指定した関数が存在しないエラーを HLSLPROGRAM の行に出すので、実際の行に合わせる。
 // 終了コードは、記録できれば 0、Unity が失敗した場合は 1、使い方の誤りは 2。
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
@@ -42,7 +42,7 @@ rmSync(root, { recursive: true, force: true });
 mkdirSync(join(root, "Editor"), { recursive: true });
 copyFileSync(join(dirname(fileURLToPath(import.meta.url)), "ShaderlynOracle.cs"), join(root, "Editor", "ShaderlynOracle.cs"));
 
-const kept = [".shader", ".hlsl", ".cginc", ".hlslinc", ".glslinc"];
+const kept = [".shader", ".compute", ".hlsl", ".cginc", ".hlslinc", ".glslinc"];
 folders.forEach((folder, index) => cpSync(folder, join(root, "Cases", String(index)), {
   recursive: true,
   filter: source => extname(source) === "" || kept.includes(extname(source).toLowerCase()),
@@ -91,8 +91,14 @@ const files = {};
 
 for (const [path, messages] of all) {
   const absolute = join(project, path);
-  const of = severity => merge(messages.filter(m => m.severity === severity), absolute);
-  files[absolute] = { errors: of("Error"), warnings: of("Warning"), notCompiled: of("NotCompiled") };
+  // Windows の Vulkan は、レイトレーシングのパスをコンパイルの対象にしない。
+  const unsupported = m => m.message.startsWith("Ray Tracing Shader compilation is not supported on this platform");
+  // 展開に失敗したコードでは、関数が存在しないエラーも出る。
+  const broken = messages.some(m => /^Unexpected #\w+ directive|macro name|Unterminated conditional/.test(m.message));
+  // コンパイラが落ちたファイルは、コードの誤りとは限らないので、コンパイルの対象にならなかったものとして記録する。
+  const crashed = m => m.message.startsWith("Internal error");
+  const of = (severity, also = () => false) => merge(messages.filter(m => also(m) || (m.severity === severity && !unsupported(m) && !crashed(m) && !(broken && /^Did not find shader kernel/.test(m.message)))), absolute);
+  files[absolute] = { errors: of("Error"), warnings: of("Warning"), notCompiled: of("NotCompiled", m => unsupported(m) || crashed(m)) };
 }
 
 writeFileSync(out, JSON.stringify({ language: "unity", tool, project, apis, files }, null, 1));
@@ -111,23 +117,60 @@ function positionOf({ line, message }, file) {
   }
 
   const preprocessor = /open include file|Unexpected #|macro name|conditional expression|single identifier/.test(message)
+    || /recursively included/.test(message)
     || (/^\s*#\s*error\b/.test(next) && next.includes(message.trim()));
-  return { line: preprocessor && /^\s*#/.test(next) ? line + 1 : line };
+
+  if (preprocessor && /^\s*#/.test(next)) {
+    return { line: line + 1 };
+  }
+
+  // 展開に失敗したあとのエラーは、Unity がコードの前に加えた行の分だけ後ろの行に出る。手前にある、その指令の行を lines に加える。
+  const directive = /^Unexpected #(\w+) directive/.exec(message)?.[1]
+    ?? (/macro name/.test(message) ? "ifn?def" : /Unterminated conditional/.test(message) ? "if\\w*" : null);
+
+  if (directive) {
+    const at = lines.findLastIndex((l, i) => i < line && new RegExp(`^\\s*#\\s*${directive}\\b`).test(l));
+    return { line, lines: at >= 0 ? [at + 1] : [] };
+  }
+
+  return { line };
 }
 
-/** Unity を 1 回起動してコンパイルし、メッセージを返す。 */
+/** Unity を起動してコンパイルし、メッセージを返す。コンパイラのプロセスが落ちたら、その次のファイルから起動し直す。 */
 function compile(device, platforms) {
+  const files = {};
+  let part;
+
+  do {
+    part = compileFrom(device, platforms, Object.keys(files).length);
+
+    for (const [path, messages] of Object.entries(part.files)) {
+      // 読み込みのときのメッセージは、落ちたあとのものがほかのファイルのものになる。
+      files[path] = messages.filter(m => m.platform !== "import" || !belongsToOther(m, path));
+    }
+  } while (Object.keys(files).length < part.total);
+
+  return { tool: part.tool, files };
+}
+
+function belongsToOther({ message }, path) {
+  const name = /program '([^']+\.shader)'/.exec(message)?.[1];
+  return name !== undefined && name !== basename(path);
+}
+
+/** Unity を 1 回起動し、先頭の skip 個のファイルを除いてコンパイルする。 */
+function compileFrom(device, platforms, skip) {
   const raw = resolve(`${out}.${device}.raw.json`);
   const log = resolve(`${out}.${device}.log`);
   rmSync(raw, { force: true });
 
-  for (const cache of ["ShaderCache", "ShaderCache.db"]) {
+  for (const cache of skip === 0 ? ["ShaderCache", "ShaderCache.db"] : []) {
     rmSync(join(project, "Library", cache), { recursive: true, force: true });
   }
 
   const run = spawnSync(unity, [
     "-batchmode", device === "dx12" ? "-force-d3d12" : "-force-d3d11", "-projectPath", project, "-executeMethod", "ShaderlynOracle.Run", "-logFile", log,
-    "-oracleFolder", "Assets/ShaderlynOracle/Cases", "-oraclePlatforms", platforms.join(","), "-oracleOut", raw,
+    "-oracleFolder", "Assets/ShaderlynOracle/Cases", "-oraclePlatforms", platforms.join(","), "-oracleSkip", String(skip), "-oracleOut", raw,
   ], { stdio: "inherit" });
 
   if (run.status !== 0 || !existsSync(raw)) {
@@ -146,7 +189,7 @@ function merge(messages, shader) {
     const file = m.file && resolve(isAbsolute(m.file) ? m.file : join(project, m.file));
     const other = file && file.toLowerCase() !== shader.toLowerCase() ? file : undefined;
     const id = `${other ?? ""}|${m.line}|${m.message}`;
-    const entry = found.get(id) ?? { ...positionOf(m, file ?? shader), message: m.message, ...(other ? { file: other } : {}), configurations: [] };
+    const entry = found.get(id) ?? { ...positionOf(m, file || shader), message: m.message, ...(other ? { file: other } : {}), configurations: [] };
     entry.configurations.push(`${m.platform}${m.keywords ? ` ${m.keywords}` : ""}`);
     found.set(id, entry);
   }

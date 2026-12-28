@@ -49,9 +49,6 @@ public sealed class RuleFixtureTests
         // Hlsl2021TemplateTests で、汎用の HLSL 環境の .hlsl として確かめている。
         ["HL0345"] = "HLSL 2021 の template の呼び出しなので、Unity の .shader では起こせない",
 
-        // Unity はターゲットをコンパイル単位に指定しない。ShaderModelTests で、汎用の HLSL として確かめている。
-        ["HL0394"] = "ターゲットを指定した場合だけの規則なので、Unity の .shader では起こせない",
-
         // ビットフィールドは HLSL 2021、const のメソッドは HLSL 202x の構文。StringAndSubobjectTests と ConstMethodTests で、汎用の HLSL として確かめている。
         ["HL0400"] = "HLSL 2021 のビットフィールドの宣言なので、Unity の .shader では起こせない",
         ["HL0402"] = "HLSL 202x だけの規則なので、Unity の .shader では起こせない",

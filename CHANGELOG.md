@@ -340,6 +340,15 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Unity: Unity のプリプロセッサがエラーにする書き方を報告する (2022.3・6.3・6.6 で測定)
   - `#ifdef A || B` のような余分な記述 (CF0003) は、警告ではなくエラーにした。通らない分岐の中のものも報告する
   - 可変長のマクロ、条件式の `?`・`%`・単項の `+`、`#include` のパスの後ろの記述、引数が存在しない指令を CF0002 で報告する
+- UN0302: 名前から設定を決められないサンプラーを報告する。`sampler` とテクスチャの名前を組み合わせた名前か、フィルターとラップを含む名前 (`sampler_LinearClamp` など) でなければ、Unity はエラーにする
+- UN0303: Unity が認識しない、頂点シェーダーの入力のセマンティクス (`TEXCOORD8`・`COLOR1`・`BINORMAL` など) を報告する
+- UN0304: Unity が値を設定できない、構造体の変数・`Texture1D`・`tbuffer` を報告する。Vulkan では、`double` の変数と 0 以外のレジスタースペースも報告する
+- UN0305: Unity に付属するコンパイラが対応していない機能を報告する。`#pragma require` を書かない `WaveActiveSum`、整数の行列、`GatherCmpGreen` など、Vulkan 向けのコンパイルでエラーになるものが中心
+- HL0394: Unity のシェーダーも検査する。DX11 と DX12 のシェーダーモデルを、`#pragma target` と `#pragma require` から求める
+- HL0394: シェーダーモデルが対応していないシステム値 (`SV_Barycentrics`・`SV_ViewID`・`SV_ShadingRate` など) も報告する (DXC)
+- CF0412: `struct { … } s;` の形で宣言したメンバーを数えず、正しい初期化を誤りとして報告していたのを修正した
+- HL0367: Unity 6.3 以前では、`Buffer` の要素の構造体を報告しない。付属する DXC が受け付ける
+- Unity: `#pragma require framebufferfetch` を書いたパスを、DX11・DX12・Vulkan のコンパイル先から除く。Unity はこの API でコンパイルしない
 - UN0101: `#pragma once` を書いたファイルを実際に 2 度取り込んでいて、関数か構造体が再定義になる場合はエラーにした
 - HL0374: Unity では、`vector<float, 8>` のような要素が 5 つ以上のベクトルを DXC でも報告する。Unity に付属する DXC は対応していない
 - Unity: レイトレーシングのパスを、DX12 の構成だけで解析する。これまでは、コンパイルされない DX11・Vulkan などの構成の誤りも報告していた

@@ -3,6 +3,8 @@ using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Text;
 using Shaderlyn.Hlsl;
+using Shaderlyn.Hlsl.Parsing;
+using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Semantics.Environments;
 
@@ -24,6 +26,15 @@ public interface IHlslEnvironment : IShaderEnvironment
 
     /// <summary>環境の DXC が、要素が 5 つ以上のベクトル (シェーダーモデル 6.9) に対応しているか。</summary>
     bool SupportsLongVectors => true;
+
+    /// <summary>環境の DXC が、構造体を <c>Buffer</c> と <c>RWBuffer</c> の要素に使用できるか。</summary>
+    bool SupportsStructuresInTypedBuffers => false;
+
+    /// <summary>コンパイル先が使用するシェーダーモデル (5.0 → 50)。</summary>
+    /// <param name="program">解析したコード。</param>
+    /// <param name="target">コンパイル先。</param>
+    /// <returns>シェーダーモデルと、そのモデルになる構成の条件。特定できない場合と、シェーダーモデルの制限を受けないコンパイル先では空。</returns>
+    IEnumerable<(int Model, SymbolCondition When)> GetShaderModels(AnalyzedProgram program, HlslCompileTarget target) => [];
 
     /// <summary>環境が必ずコンパイルするコードで、定義されるマクロがすべて特定できているか。</summary>
     /// <param name="program">解析したコード。</param>

@@ -27,6 +27,19 @@ public sealed class ArrayValueTests
             fxc);
 
     [Theory]
+    [InlineData("float2 a; struct { float b; } s;", "l, l, l", false)]
+    [InlineData("float2 a; struct { float b; } s;", "l, l", true)]
+    [InlineData("float a; struct V { float2 b; } s[2];", "l, l, l, l, l", false)]
+    [InlineData("float a; struct V { float2 b; } s[2];", "l, l, l", true)]
+    public void 構造体の中で宣言した構造体のメンバーも数える(string members, string values, bool reported)
+    {
+        string source = "struct T { " + members + " };\nRWBuffer<float> o;\n[numthreads(1, 1, 1)] void main(uint l : SV_GroupIndex) { T t = { " + values + " }; o[0] = t.a.x; }\n";
+
+        Assert.Equal(reported, HlslFileAnalysis.Analyze(source, "cs", false).Any(d => d.Id == "CF0412"));
+        Assert.Equal(reported, HlslFileAnalysis.Analyze(source, "cs", true).Any(d => d.Id == "CF0412"));
+    }
+
+    [Theory]
     [InlineData("arr = a3;")]
     [InlineData("arr = i2;")]
     [InlineData("arr = m22;")]

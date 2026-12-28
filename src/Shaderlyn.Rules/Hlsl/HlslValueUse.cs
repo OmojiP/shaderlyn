@@ -104,6 +104,10 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
                     isPartial = false;
                     break;
 
+                // ジオメトリシェーダーの出力。
+                case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Append" } stream } when IsOutputStream(stream.Target):
+                    return true;
+
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax method } invocation when !ReferenceEquals(method, child):
                     if (!IsResource(method.Target))
                     {
@@ -205,6 +209,11 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
                 _ => false,
             });
     }
+
+    private bool IsOutputStream(ExpressionSyntax target)
+        => target is IdentifierExpressionSyntax identifier
+           && _binder.ResolveName(identifier).Candidates is [{ Type.TypeName: { } type }]
+           && type.Split('<')[0] is "PointStream" or "LineStream" or "TriangleStream";
 
     /// <summary>条件が成り立つ場合と成り立たない場合に、同じ結果になる可能性があるか。</summary>
     /// <remarks>名前の違う関数が同じ計算をする場合があるため、両側に処理があり、利用者の関数を呼び出す分岐は区別できないものとする。</remarks>
@@ -382,7 +391,7 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
                || (compilation.GetFunctionDeclarations(name, program) is { IsEmpty: false } declarations
                    ? declarations.All(d => !d.ParameterList.Any(p => p.ModifierTokens.Any(m => m.Text is "out" or "inout")))
                    : name is not ("sincos" or "modf" or "frexp" or "asuint") && !name.StartsWith("Interlocked", StringComparison.Ordinal)))
-           || (call.Target is MemberAccessExpressionSyntax method && (method.Name.StartsWith("Store", StringComparison.Ordinal) || (method.Name.StartsWith("Sample", StringComparison.Ordinal) && call.ArgumentExpressions.Count() < 4)));
+           || (call.Target is MemberAccessExpressionSyntax method && (method.Name == "Append" || method.Name.StartsWith("Store", StringComparison.Ordinal) || (method.Name.StartsWith("Sample", StringComparison.Ordinal) && call.ArgumentExpressions.Count() < 4)));
 
     private static bool IsWriteTarget(IdentifierExpressionSyntax identifier)
     {

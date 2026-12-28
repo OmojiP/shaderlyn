@@ -18,6 +18,7 @@ ShaderLab (`.shader`) とコンピュートシェーダー (`.compute`) を、�
 - [レンダーパイプライン](#レンダーパイプライン)
 - [シェーダーのコンパイラ](#シェーダーのコンパイラ)
 - [Unity だけのルール](#unity-だけのルール)
+- [Unity のコンパイル結果との比較](#unity-のコンパイル結果との比較)
 - [設定ファイルの例](#設定ファイルの例)
 
 ## 解析するファイル
@@ -276,6 +277,29 @@ ShaderLab のルール (`SL`)、Unity のルール (`UN`)、URP のルール (`U
 
 構成を切り替えるシンボルは `#pragma multi_compile` / `shader_feature` / `dynamic_branch` から、エントリポイントは `#pragma vertex` / `fragment` / `kernel` などから取得します。
 設定ファイルの `symbols:` と `units:` は使用しません。
+
+HLSL として正しくても Unity でエラーになるコードは、次のルールで報告します。
+
+- [UN0302](../../rules/UN0302.md): Unity が認識しないサンプラーの名前
+- [UN0303](../../rules/UN0303.md): Unity が認識しない、頂点シェーダーの入力のセマンティクス
+- [UN0304](../../rules/UN0304.md): Unity が値を設定できない変数 (構造体、`Texture1D`、`tbuffer` など)
+- [UN0305](../../rules/UN0305.md): Unity に付属するコンパイラが対応していない機能 (Vulkan の `Wave…` など)
+- [HL0394](../../rules/HL0394.md): `#pragma target` と `#pragma require` で決まるシェーダーモデルが対応していない機能
+
+## Unity のコンパイル結果との比較
+
+2022.3・6.3・6.6 の Unity Editor で、DX11・DX12・Vulkan 向けにコンパイルした結果と比較しています。
+比較の方法と結果は [tools/oracles/README.md](../../../tools/oracles/README.md) にあります。
+
+### まだ見つけられないもの
+
+Unity でエラーになるもののうち、次のものはまだ報告しません。
+
+- DXC が Vulkan 向けに生成したコード (SPIR-V) の検証の誤り。`firstbitlow` に 64 ビットの値を渡した場合など、DXC の変換の不具合によるものです
+- 構造体と定数バッファの中に宣言したサンプラーの名前と、`Texture1D`
+- コンピュートシェーダーの Vulkan だけの誤り。比較に使用した記録は DX11・DX12 だけです
+- 解析する構成の上限 (`--max-symbol-variants`) を超えて、解析しなかったキーワードの組み合わせだけで起きる誤り ([CF0102](../../rules/CF0102.md))
+- Metal・OpenGL・コンソール機のコンパイラだけの誤り
 
 ## 設定ファイルの例
 

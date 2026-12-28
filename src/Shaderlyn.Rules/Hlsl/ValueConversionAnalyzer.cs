@@ -895,10 +895,26 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             return counts;
         }
 
-        if (depth >= MaxStructDepth || !structs.TryGetValue(typeName, out StructDeclarationSyntax? structure))
+        return structs.TryGetValue(typeName, out StructDeclarationSyntax? structure)
+            ? CountStructureComponents(types, conditions, binder, structure, structs, depth)
+            : null;
+    }
+
+    /// <summary>構造体 1 つの成分の個数を、出現条件ごとに求める。求められない場合は <see langword="null"/>。</summary>
+    private static Dictionary<SymbolCondition, int>? CountStructureComponents(
+        ShaderTypeSystem types,
+        ConditionMap conditions,
+        ExpressionTypeBinder binder,
+        StructDeclarationSyntax structure,
+        IReadOnlyDictionary<string, StructDeclarationSyntax> structs,
+        int depth)
+    {
+        if (depth >= MaxStructDepth)
         {
             return null;
         }
+
+        Dictionary<SymbolCondition, int> counts = [];
 
         // 基底構造体のフィールドを先に数える。基底を解決できない場合、派生型の成分数も不明。
         if (structure.BaseTypeName is { } baseName)
@@ -914,8 +930,21 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        foreach (VariableDeclarationSyntax field in structure.Fields.Where(f => !f.HasModifier("static")))
+        foreach (DeclarationSyntax field in structure.Members)
         {
+            // struct { … } s; のように、型の宣言に続けて書いたメンバーも数える。
+            ImmutableArray<VariableDeclaratorSyntax> members = field switch
+            {
+                VariableDeclarationSyntax variables when !variables.HasModifier("static") => [.. variables.Variables],
+                StructDeclarationSyntax inline => [.. inline.Declarators.Select(d => d.ToNodeOrToken().Node).OfType<VariableDeclaratorSyntax>()],
+                _ => [],
+            };
+
+            if (members.IsEmpty)
+            {
+                continue;
+            }
+
             SymbolCondition condition = conditions.GetCondition(field);
 
             if (condition.IsUnknown)
@@ -923,12 +952,14 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                 return null;
             }
 
-            if (CountElementComponents(types, conditions, binder, field.Type.Name, structs, depth + 1) is not { } perMember)
+            if ((field is StructDeclarationSyntax nested
+                    ? CountStructureComponents(types, conditions, binder, nested, structs, depth + 1)
+                    : CountElementComponents(types, conditions, binder, ((VariableDeclarationSyntax)field).Type.Name, structs, depth + 1)) is not { } perMember)
             {
                 return null;
             }
 
-            foreach (VariableDeclaratorSyntax member in field.Variables)
+            foreach (VariableDeclaratorSyntax member in members)
             {
                 // 長さは構成ごとに求める (条件ごとの定数)。値の条件は個数の条件に掛ける。
                 ImmutableArray<ConstantChoice> lengths = member.IsArray

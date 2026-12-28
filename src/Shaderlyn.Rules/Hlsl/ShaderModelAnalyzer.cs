@@ -12,12 +12,13 @@ using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
 /// <summary>コンパイルするシェーダーモデルより新しい、組み込みの関数・メソッド・型の使用 (HL0394) と、DXC の微分に必要な <c>[numthreads]</c> の誤り (HL0356) を報告する。</summary>
 /// <remarks>
-/// 表は DXC 1.10 と FXC 10.1 の実測と、DXC の組み込み関数の表 (min_sm) に基づく。シェーダーモデルを <c>target</c> で指定したコンパイル単位だけを検査する。
+/// 表は DXC 1.10 と FXC 10.1 の実測と、DXC の組み込み関数の表 (min_sm) に基づく。シェーダーモデルを <c>target</c> で指定したコンパイル単位と、環境がコンパイル先ごとに特定できるコードを検査する。
 /// </remarks>
 internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 {
@@ -110,6 +111,16 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
         ["InterlockedCompareStore64"] = 66,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    /// <summary>DXC の、システム値のセマンティクス。</summary>
+    private static readonly FrozenDictionary<string, int> Semantics = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["SV_Barycentrics"] = 61,
+        ["SV_ViewID"] = 61,
+        ["SV_ShadingRate"] = 64,
+        ["SV_StartVertexLocation"] = 68,
+        ["SV_StartInstanceLocation"] = 68,
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>FXC の関数。</summary>
     private static readonly FrozenDictionary<string, int> FxcFunctions = new Dictionary<string, int>(StringComparer.Ordinal)
     {
@@ -189,14 +200,35 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs.Concat(compilation.SymbolVariants))
         {
-            // lib_6_x のシェーダーモデルは、リンクするまで決まらない。
-            if (program.Tree.Language is not HlslLanguageOptions language || program.Unit.Target is not { IsOfflineLibrary: false } target)
+            if (program.Tree.Language is not HlslLanguageOptions language)
             {
                 continue;
             }
 
-            Check check = new(compilation, program, target, HlslCompilerSets.Of(language) == HlslCompilerSet.Fxc, reported);
-            check.Run();
+            if (program.Unit.Target is { } target)
+            {
+                // lib_6_x のシェーダーモデルは、リンクするまで決まらない。
+                if (!target.IsOfflineLibrary)
+                {
+                    new Check(compilation, program, target, HlslCompilerSets.Of(language) == HlslCompilerSet.Fxc, [], reported).Run();
+                }
+
+                continue;
+            }
+
+            if (compilation.Environment is not IHlslEnvironment environment || language.CompileTargets.IsDefaultOrEmpty)
+            {
+                continue;
+            }
+
+            foreach (var group in language.CompileTargets
+                         .Where(t => t.IsUsable)
+                         .SelectMany(t => environment.GetShaderModels(program, t).Select(m => (Target: t, m.Model, m.When)))
+                         .GroupBy(t => (t.Target.Dialect.Compiler, t.Model)))
+            {
+                HlslShaderTarget model = new(default, group.Key.Model / 10, group.Key.Model % 10);
+                new Check(compilation, program, model, group.Key.Compiler == HlslCompiler.Fxc, [.. group.Select(t => (t.Target, t.When))], reported).Run();
+            }
         }
 
         foreach (Diagnostic diagnostic in reported.BuildConditional())
@@ -205,8 +237,16 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    private sealed class Check(ShaderCompilation compilation, AnalyzedProgram program, HlslShaderTarget target, bool isFxc, ReportedLocations reported)
+    /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
+    /// <param name="program">木。</param>
+    /// <param name="target">ターゲット。</param>
+    /// <param name="isFxc">FXC でコンパイルするか。</param>
+    /// <param name="compileTargets">このシェーダーモデルになる、環境のコンパイル先と構成の条件。コンパイル単位のターゲットを検査する場合は空。</param>
+    /// <param name="reported">報告を集める先。</param>
+    private sealed class Check(
+        ShaderCompilation compilation, AnalyzedProgram program, HlslShaderTarget target, bool isFxc, ImmutableArray<(HlslCompileTarget Target, SymbolCondition When)> compileTargets, ReportedLocations reported)
     {
+        private HlslShaderStage _stage = target.Stage;
         private readonly int _model = (target.Major * 10) + target.Minor;
         private readonly HlslAggregateTypes _types = new(compilation, program);
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
@@ -235,6 +275,13 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            Dictionary<FunctionDeclarationSyntax, HlslShaderStage> stages = new(ReferenceEqualityComparer.Instance);
+
+            foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
+            {
+                stages.TryAdd(function, stage);
+            }
+
             IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> exported = target.Stage == HlslShaderStage.Library
                 ? functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export") || f.Attributes.Any(a => a.Name == "shader"))
                     .Select(f => (f, f.Attributes.Any(a => a.Name == "shader" && a.ArgumentTokens.Any(t => t.Text == "\"node\"")) && f.Attributes.Any(a => a.Name == "numthreads") ? "node" : string.Empty))
@@ -242,10 +289,26 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
             foreach ((FunctionDeclarationSyntax entry, string stage) in StageRestrictedFeatureAnalyzer.Entries(program, functions).Concat(exported).DistinctBy(e => e.Function))
             {
+                // 環境がエントリポイントを指定する場合は、[shader] を付けただけの関数はコンパイルされない。
+                if (!compileTargets.IsEmpty && !program.EntryPoints.Any(e => e.Name == entry.Name))
+                {
+                    continue;
+                }
+
                 (List<FunctionDeclarationSyntax> reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> callSites) =
                     StageRestrictedFeatureAnalyzer.ReachThroughTakenBranches(compilation, program, entry, SymbolCondition.Always);
 
                 HlslValueUse use = new(compilation, program, _constants, _types, entry);
+
+                if (!compileTargets.IsEmpty)
+                {
+                    _stage = stages.GetValueOrDefault(entry);
+                }
+
+                if (!isFxc && stages.TryGetValue(entry, out HlslShaderStage entryStage))
+                {
+                    CheckSemantics(entry, entryStage);
+                }
 
                 foreach (FunctionDeclarationSyntax function in reached)
                 {
@@ -257,7 +320,20 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                     foreach (FunctionDeclarationSyntax function in ReachThroughMethods(entry))
                     {
                         CheckDeclared(function);
+                        CheckWaveSize(function);
                     }
+                }
+            }
+        }
+
+        /// <summary>入出力のシステム値のセマンティクスを検査する。使用しない値でも誤りになる。</summary>
+        private void CheckSemantics(FunctionDeclarationSyntax entry, HlslShaderStage stage)
+        {
+            foreach (EntryElement element in new EntrySemantics(compilation, program).SignaturesOf(entry, stage).SelectMany(s => s.Elements))
+            {
+                if (Semantics.TryGetValue(element.Semantic.Name.TrimEnd('0', '1'), out int model) && model > _model)
+                {
+                    Report(element.Semantic, new Feature(element.Semantic.Name, model, Exemption.None));
                 }
             }
         }
@@ -329,6 +405,20 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                 {
                     Report(variable.Type, feature);
                 }
+            }
+        }
+
+        /// <summary>エントリポイントから到達する関数の、環境が決めるシェーダーモデルが対応していない <c>[WaveSize]</c>。ターゲットを指定した場合は EntryPointInterfaceAnalyzer が検査する。</summary>
+        private void CheckWaveSize(FunctionDeclarationSyntax function)
+        {
+            if (_model >= 66 || compileTargets.IsEmpty)
+            {
+                return;
+            }
+
+            foreach (AttributeSyntax attribute in function.Attributes.Where(a => a.Name.Equals("WaveSize", StringComparison.OrdinalIgnoreCase)))
+            {
+                Report(attribute, new Feature("[WaveSize]", 66, Exemption.None));
             }
         }
 
@@ -492,6 +582,11 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } method } invocation
                     when _types.TypeOf(method.Target) is { IsArray: false } owner && ResourceElementTypeAnalyzer.IsResource(owner.Name):
+                    if (owner.Name is "Texture2DMS" or "Texture2DMSArray" && method.Name == "Load" && _model < 41 && IsSampleCountOmitted(method.Target))
+                    {
+                        return new Feature($"サンプルの数を省略した {owner.Name}", 41, Exemption.Unused);
+                    }
+
                     if (method.Name.StartsWith("Interlocked", StringComparison.Ordinal) || method.Name is "Append" or "Consume" or "IncrementCounter" or "DecrementCounter")
                     {
                         return new Feature($"{owner.Name} の {method.Name}", 50, Exemption.DeadCode);
@@ -514,11 +609,11 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                     }
 
                     // シェーダーモデル 4.1 で Gather を使用できるのは、ピクセルシェーダーだけ。
-                    return new Feature($"{owner.Name} の {method.Name}", target.Stage == HlslShaderStage.Compute ? 50 : added, Exemption.Unused);
+                    return new Feature($"{owner.Name} の {method.Name}", _stage == HlslShaderStage.Compute ? 50 : added, Exemption.Unused);
 
-                case ElementAccessExpressionSyntax element when target.Stage != HlslShaderStage.Compute && _model < 50
+                case ElementAccessExpressionSyntax element when _stage != HlslShaderStage.Compute && _model < 50
                                                                 && _types.TypeOf(element.Target) is { IsArray: false } view && (view.Name.StartsWith("RW", StringComparison.Ordinal) || view.Name.StartsWith("Rasterizer", StringComparison.Ordinal)) && ResourceElementTypeAnalyzer.IsResource(view.Name):
-                    return new Feature($"{StageName(target.Stage)}の {view.Name}", 50, IsWritten(element) ? Exemption.DeadCode : Exemption.Unused);
+                    return new Feature($"{StageName(_stage)}の {view.Name}", 50, IsWritten(element) ? Exemption.DeadCode : Exemption.Unused);
 
                 case CastExpressionSyntax cast when IsDouble(cast.Type.Name):
                     return new Feature(cast.Type.Name, 50, Exemption.Unused);
@@ -526,8 +621,10 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                 case IdentifierExpressionSyntax identifier when _model < 50 && _types.TypeOf(identifier) is { } value && IsDouble(value.Name):
                     return new Feature(value.Name, 50, Exemption.Unused);
 
-                case VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } global when IsDouble(global.Type.Name) && !global.HasModifier("static"):
-                    return new Feature(global.Type.Name, 50, Exemption.None);
+                case VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } global when !global.HasModifier("static"):
+                    return IsDouble(global.Type.Name) || (compilation.TypeSystem.TryDescribeNumeric(global.Type.Name, out ShaderNumericShape shape) && shape.BaseName == "double")
+                        ? new Feature(global.Type.Name, 50, Exemption.None)
+                        : HoldsResource(global.Type.Name, 0) ? new Feature($"テクスチャかサンプラーを持つ構造体 {global.Type.Name} の変数", 50, Exemption.None) : null;
 
                 default:
                     return null;
@@ -546,6 +643,20 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
             return node.Parent is AssignmentExpressionSyntax assignment && ReferenceEquals(assignment.Left, node);
         }
+
+        /// <summary>関数の外で宣言した <c>Texture2DMS&lt;float4&gt;</c> のように、サンプルの数を省略したテクスチャか。</summary>
+        private bool IsSampleCountOmitted(ExpressionSyntax texture)
+            => texture is IdentifierExpressionSyntax { Name: var name } identifier
+               && _binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Global }
+               && program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>().Where(d => d.Variables.Any(v => v.Name == name)).ToArray() is [{ } declaration]
+               && !declaration.Type.TemplateArguments.IsDefaultOrEmpty
+               && !declaration.Type.TemplateArguments.Any(t => t.Kind == ShaderSyntaxKind.CommaToken || char.IsAsciiDigit(t.Text[0]));
+
+        /// <summary>テクスチャかサンプラーのフィールドを持つ構造体か。このシェーダーモデルのコンパイル先に存在しない構造体は除く。</summary>
+        private bool HoldsResource(string type, int depth)
+            => depth < 8 && program.Structs.Where(s => s.Name == type).ToArray() is [{ } structure]
+               && (compileTargets.IsEmpty || CompileTargets.Reaching(compilation, structure, program).Any(t => compileTargets.Any(c => c.Target == t)))
+               && structure.Fields.Any(f => f.Type.Name.StartsWith("Texture", StringComparison.Ordinal) || f.Type.Name is "SamplerState" or "SamplerComparisonState" || HoldsResource(f.Type.Name, depth + 1));
 
         private static bool IsDouble(string type) => type is "double" or "double1" or "double2" or "double3" or "double4";
 
@@ -603,9 +714,22 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
         private void Report(ShaderSyntaxNode node, DiagnosticDescriptor descriptor, string message)
         {
+            SymbolCondition compiled = SymbolCondition.Always;
+
+            if (!compileTargets.IsEmpty)
+            {
+                HlslCompileTarget[] reaching = [.. CompileTargets.Reaching(compilation, node, program)];
+                compiled = compileTargets.Where(t => reaching.Contains(t.Target)).Aggregate(SymbolCondition.Never, (c, t) => c.Or(t.When.And(t.Target.Condition)));
+
+                if (compiled.IsNever || !compilation.GetConditionMap().IsPossible(compiled.And(compilation.GetEffectiveCondition(node, program))))
+                {
+                    return;
+                }
+            }
+
             if (compilation.IsReportable(node) && node.GetLocation() is { } location)
             {
-                reported.AddConditional(program, node, SymbolCondition.Always, descriptor, location, message, when => [ConditionalReports.Describe(when) + message]);
+                reported.AddConditional(program, node, compiled, descriptor, location, message, when => [ConditionalReports.Describe(when) + message]);
             }
         }
     }
