@@ -6,15 +6,18 @@ namespace Shaderlyn.CFamily.Preprocessing;
 /// <summary><c>#if</c> と <c>#elif</c> の条件式を、成り立つ構成の集合として読む。</summary>
 /// <param name="expander">マクロの展開。</param>
 /// <param name="space">構成の範囲。</param>
-/// <param name="glslRules">GLSL の規則で評価するか。</param>
-internal sealed class ConditionReader(MacroExpander expander, ConfigurationSpace space, bool glslRules)
+/// <param name="options">前処理の設定。</param>
+internal sealed class ConditionReader(MacroExpander expander, ConfigurationSpace space, PreprocessorOptions options)
 {
     /// <summary>マクロの本体を値として読む入れ子の上限。</summary>
     private const int MaxDepth = 32;
 
     private readonly MacroExpander _expander = expander;
     private readonly ConfigurationSpace _space = space;
-    private readonly bool _glslRules = glslRules;
+    private readonly bool _glslRules = options.GlslRules;
+    private readonly bool _unityRules = options.UnityRules;
+    private readonly bool _fxcRules = !options.UnityRules && options.Language?.UsesFxcDirectiveRules == true;
+    private readonly bool _allowsCharacters = !options.GlslRules && options.Language?.RejectsExtraDirectiveTokens != true;
     private int _depth;
 
     /// <summary>条件式が成り立つ構成を求める。</summary>
@@ -36,8 +39,9 @@ internal sealed class ConditionReader(MacroExpander expander, ConfigurationSpace
         List<ExpandedChoice> choices = _expander.ExpandCondition(line, at, operands);
         Presence holds = Presence.Never;
 
-        foreach (ExpandedChoice choice in choices)
+        foreach (ExpandedChoice expanded in choices)
         {
+            ExpandedChoice choice = expanded with { Tokens = Normalize(expanded.Tokens, ref error) };
             Presence truth;
 
             if (choice.Tokens.Any(t => operands.ValueOf(t) is not null))
@@ -61,6 +65,51 @@ internal sealed class ConditionReader(MacroExpander expander, ConfigurationSpace
         }
 
         return holds;
+    }
+
+    /// <summary>文字の定数を値に置き換え、対応していない演算子を報告する。</summary>
+    private ImmutableArray<ShaderSyntaxToken> Normalize(ImmutableArray<ShaderSyntaxToken> tokens, ref string? error)
+    {
+        ImmutableArray<ShaderSyntaxToken>.Builder? result = null;
+
+        for (int i = 0; i < tokens.Length; i++)
+        {
+            ShaderSyntaxToken token = tokens[i];
+
+            if (_allowsCharacters && token.Kind == ShaderSyntaxKind.CharacterLiteralToken && token.ValueText is [var character])
+            {
+                result ??= tokens[..i].ToBuilder();
+                result.Add(MacroExpander.CreateNumber(token, character));
+                continue;
+            }
+
+            // Unity は、定義されていない名前の空の呼び出しを 0 として扱う。
+            if (_unityRules && token.Kind == ShaderSyntaxKind.OpenParenToken && i > 0 && tokens[i - 1].Kind == ShaderSyntaxKind.IdentifierToken
+                && i + 1 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.CloseParenToken)
+            {
+                result ??= tokens[..i].ToBuilder();
+                i++;
+                continue;
+            }
+
+            bool unsupported = token.Kind switch
+            {
+                ShaderSyntaxKind.PercentToken => _unityRules || _fxcRules,
+                ShaderSyntaxKind.QuestionToken => _unityRules,
+                ShaderSyntaxKind.PlusToken => _unityRules && (i == 0 || tokens[i - 1].Kind == ShaderSyntaxKind.OpenParenToken || ConditionalExpressionEvaluator.IsOperator(tokens[i - 1].Kind)),
+                ShaderSyntaxKind.TildeToken or ShaderSyntaxKind.LessThanLessThanToken or ShaderSyntaxKind.GreaterThanGreaterThanToken => _fxcRules,
+                _ => false,
+            };
+
+            if (unsupported)
+            {
+                error ??= $"{(_unityRules ? "Unity" : "FXC")} のプリプロセッサは、条件式の{(token.Kind == ShaderSyntaxKind.PlusToken ? "単項の " : " ")}'{token.Text}' に対応していません。";
+            }
+
+            result?.Add(token);
+        }
+
+        return result?.ToImmutable() ?? tokens;
     }
 
     private ConditionValue? ReadDefinition(MacroDefinition definition, Presence at)

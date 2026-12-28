@@ -64,7 +64,8 @@ public sealed class ShaderLexer
     /// <summary>字句解析の過程で検出した問題。</summary>
     /// <param name="Span">問題のある範囲。</param>
     /// <param name="Message">問題の内容。</param>
-    public readonly record struct LexerDiagnostic(TextSpan Span, string Message);
+    /// <param name="Quote">閉じられていないリテラルの引用符。ほかの問題では <see langword="null"/>。</param>
+    public readonly record struct LexerDiagnostic(TextSpan Span, string Message, char? Quote = null);
 
     /// <summary>ソーステキスト全体をトークン列へ分解する。</summary>
     /// <param name="diagnostics">字句解析の過程で検出した問題。</param>
@@ -475,7 +476,8 @@ public sealed class ShaderLexer
         {
             _diagnostics.Add(new LexerDiagnostic(
                 TextSpan.FromBounds(start, _position),
-                $"リテラルが '{quote}' で閉じられていません。"));
+                $"リテラルが '{quote}' で閉じられていません。",
+                quote));
         }
 
         return (kind, _text.ToString(TextSpan.FromBounds(Math.Min(start + 1, _position), _position)));

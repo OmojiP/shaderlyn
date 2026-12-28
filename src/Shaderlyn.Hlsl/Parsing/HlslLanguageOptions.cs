@@ -69,6 +69,9 @@ public sealed record HlslLanguageOptions : ShaderLanguageOptions
     /// </remarks>
     public string? DialectName { get; init; }
 
+    /// <inheritdoc/>
+    public override bool UsesFxcDirectiveRules => Dialects.All(d => d.Compiler == HlslCompiler.Fxc);
+
     /// <summary>HL0003 の文に入れる、どこで使えないかを伝える名前。<see cref="DialectName"/> が無ければコンパイラと HLSL のバージョンで言う。</summary>
     /// <returns>名前。</returns>
     public override string DescribeUnavailable() => DialectName ?? HlslLanguageFeatures.Describe(Dialects);

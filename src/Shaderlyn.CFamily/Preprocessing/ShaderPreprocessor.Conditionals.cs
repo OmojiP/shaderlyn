@@ -47,7 +47,7 @@ internal sealed partial class ShaderPreprocessor
 
             if (chain.SeenElse)
             {
-                ReportError(directive, "1 つの #if に #else は 1 つしか書けません。");
+                ReportRepeatedElse(directive);
             }
 
             chain.SeenElse = true;
@@ -76,6 +76,13 @@ internal sealed partial class ShaderPreprocessor
     private Presence ReadExpressionLine(ShaderSyntaxToken directive, ImmutableArray<ShaderSyntaxToken> line, Presence at)
     {
         RecordConditionalIdentifiers(line);
+
+        // Unity は評価しない #elif も、Slang は #if だけをエラーにする。
+        if (line.IsEmpty && (_options.UnityRules || (_space.IsPossible(at) && (directive.TextIs("if") || !RejectsExtraTokens || _options.GlslRules))))
+        {
+            ReportError(directive, $"#{directive.Text} には条件式が必要です。");
+            return Presence.Never;
+        }
 
         if (!_space.IsPossible(at) || NoteIfNeverTrue(line, directive))
         {
@@ -215,6 +222,7 @@ internal sealed partial class ShaderPreprocessor
             if (nested.Count == 0 && name is "elif" or "else" or "endif")
             {
                 ShaderSyntaxToken end = reader.Tokens[reader.Index + 1];
+                _skippedSpans?.Add(TextSpan.FromBounds(directive.Span.End, end.Span.Start));
 
                 if (IsInRootFile(end) && end.Span.Start > directive.Span.End)
                 {
@@ -240,6 +248,7 @@ internal sealed partial class ShaderPreprocessor
 
                     nested.Push(false);
                     RecordConditionalIdentifiers(line[1..]);
+                    CheckSkippedCondition(nameToken, line[1..]);
                     break;
                 case "elif":
                     if (nested.TryPeek(out bool seenElse) && seenElse)
@@ -248,6 +257,7 @@ internal sealed partial class ShaderPreprocessor
                     }
 
                     RecordConditionalIdentifiers(line[1..]);
+                    CheckSkippedCondition(nameToken, line[1..]);
                     break;
                 case "else":
                     CheckBareDirective("else", line[1..]);
@@ -256,7 +266,7 @@ internal sealed partial class ShaderPreprocessor
                     {
                         if (seen)
                         {
-                            ReportError(nameToken, "1 つの #if に #else は 1 つしか書けません。");
+                            ReportRepeatedElse(nameToken);
                         }
 
                         nested.Push(true);
@@ -268,6 +278,11 @@ internal sealed partial class ShaderPreprocessor
                     nested.TryPop(out _);
                     break;
                 default:
+                    if (_options.UnityRules && line.Length == 1 && name is "define" or "undef" or "include" or "line")
+                    {
+                        ReportError(nameToken, $"#{name} には引数が必要です。");
+                    }
+
                     foreach (ShaderSyntaxToken token in line)
                     {
                         RecordSkipped(token);
@@ -276,6 +291,43 @@ internal sealed partial class ShaderPreprocessor
                     break;
             }
         }
+    }
+
+    /// <summary>通らない分岐の中の条件の行を検査する。C の規則では検査しない。</summary>
+    private void CheckSkippedCondition(ShaderSyntaxToken directive, ImmutableArray<ShaderSyntaxToken> line)
+    {
+        if (_options.GlslRules || !RejectsExtraTokens)
+        {
+            return;
+        }
+
+        bool named = directive.Text is "ifdef" or "ifndef";
+
+        if (line.IsEmpty)
+        {
+            if (_options.UnityRules)
+            {
+                ReportError(directive, named ? "#ifdef / #ifndef にはマクロ名が必要です。" : $"#{directive.Text} には条件式が必要です。");
+            }
+        }
+        else if (named && line.Length > 1 && line[0].Kind == ShaderSyntaxKind.IdentifierToken)
+        {
+            ReportExtraTokensAfterConditionName(directive, line, directive.TextIs("ifdef"));
+        }
+    }
+
+    /// <summary>2 つ目の <c>#else</c> を報告する。Unity はエラーにせず、最初の <c>#else</c> だけを使用する。</summary>
+    private void ReportRepeatedElse(ShaderSyntaxToken directive)
+    {
+        const string Message = "1 つの #if に #else は 1 つしか書けません。";
+
+        if (_options.UnityRules)
+        {
+            Report(ShaderDescriptors.ExtraTokensAfterConditionName, directive.GetLocation(), Message + "2 つ目からの #else の中は無視されます。");
+            return;
+        }
+
+        ReportError(directive, Message);
     }
 
     private void RecordSkipped(ShaderSyntaxToken token)
@@ -308,7 +360,13 @@ internal sealed partial class ShaderPreprocessor
         ReportError(chain.Directive, "#if に対応する #endif が存在しません。");
     }
 
-    /// <summary><c>#else</c> と <c>#endif</c> の後ろの記述を報告する。書いても無視されるので、意図した対応が失われる。</summary>
+    /// <summary>指令の余分な記述を、コンパイラがエラーにするか。FXC と DXC は無視する。</summary>
+    private bool RejectsExtraTokens => _options.UnityRules || _options.GlslRules || _options.Language?.RejectsExtraDirectiveTokens == true;
+
+    /// <summary>通らない分岐の範囲 (<see cref="ProcessFile"/>)。閉じていない引用符が存在しないファイルでは記録しない。</summary>
+    private List<TextSpan>? _skippedSpans;
+
+    /// <summary><c>#else</c> と <c>#endif</c> の後ろの記述を報告する。</summary>
     private void CheckBareDirective(string directive, ImmutableArray<ShaderSyntaxToken> line)
     {
         if (line.IsEmpty)
@@ -316,7 +374,15 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
-        ReportError(line[0], $"#{directive} の後には何も書けません: '{line[0].Text}'。コメントにする場合は // を付けてください。");
+        if (RejectsExtraTokens)
+        {
+            ReportError(line[0], $"#{directive} の後には何も書けません: '{line[0].Text}'。コメントにする場合は // を付けてください。");
+        }
+        else
+        {
+            Report(ShaderDescriptors.ExtraTokensAfterConditionName, line[0].GetLocation(),
+                $"#{directive} の後ろの '{line[0].Text}' は無視されます。コメントにする場合は // を付けてください。");
+        }
 
         foreach (ShaderSyntaxToken token in line)
         {
@@ -340,7 +406,16 @@ internal sealed partial class ShaderPreprocessor
                 ? "複数シンボル条件を書く場合は次のように書いてください：'#if defined(A) || defined(B)'"
                 : "複数シンボル条件を書く場合は次のように書いてください：'#if !defined(A) && !defined(B)'";
 
-        Diagnostic diagnostic = Diagnostic.Create(ShaderDescriptors.ExtraTokensAfterConditionName, location, directive.Text, ignored, guidance);
+        Diagnostic diagnostic = Diagnostic.Create(
+            ShaderDescriptors.ExtraTokensAfterConditionName,
+            location,
+            $"#{directive.Text} の後ろに指定できるシンボルは 1 つです。'{ignored}' は{(RejectsExtraTokens ? "コンパイルエラーになります" : "無視されます")}。{guidance}");
+
+        if (RejectsExtraTokens)
+        {
+            diagnostic = diagnostic.WithSeverity(DiagnosticSeverity.Error);
+        }
+
         _records.Diagnostics.Add(expression is not null ? diagnostic.WithSuggestedReplacement($"if {expression}") : diagnostic);
     }
 

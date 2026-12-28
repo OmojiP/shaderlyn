@@ -88,6 +88,14 @@ public sealed record PreprocessorOptions
     /// </remarks>
     public bool GlslRules { get; init; }
 
+    /// <summary>Unity のプリプロセッサの規則で前処理するか。既定は C の規則。</summary>
+    /// <remarks>
+    /// Unity は、コンパイラに渡す前に自前のプリプロセッサで展開する。2022.3・6.3・6.6 のコンパイル結果に基づく。
+    /// 指令の余分な記述と、引数が存在しない指令は、通らない分岐の中でもエラーにする。可変長のマクロと、条件式の <c>?</c>・<c>%</c>・単項の <c>+</c> には対応しない。
+    /// 2 つ目の <c>#else</c> と、名前として扱えない <c>#define</c> はエラーにせずに無視する。
+    /// </remarks>
+    public bool UnityRules { get; init; }
+
     /// <summary>行末に <c>\</c> を書いた <c>//</c> のコメントを、次の行へ続けるか。既定は続ける。</summary>
     /// <remarks>行の継続の無い GLSL のバージョンでは、コメントは行の終わりで終わる (<see cref="ShaderLexer.CommentLineContinuation"/>)。</remarks>
     public bool CommentLineContinuation { get; init; } = true;
@@ -245,13 +253,7 @@ public sealed record PreprocessorOptions
 
     /// <summary>使えない指令として報告する名前。</summary>
     /// <remarks>
-    /// <para>
-    /// 環境が受け付けない指令のためにある。Unity のシェーダーのコンパイルは <c>#line</c> をエラーにする
-    /// ("syntax error: unexpected token 'line'")。DXC はそのまま受け付ける。
-    /// </para>
-    /// <para>
-    /// 既定は空で、どれも報告しない。<c>#line</c> は形だけを検査し、行番号は付け替えない。
-    /// </para>
+    /// 環境が受け付けない指令のためにある。既定は空で、どれも報告しない。
     /// </remarks>
     public ImmutableHashSet<string> UnsupportedDirectives { get; init; } =
         ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
@@ -334,6 +336,8 @@ public sealed record PreprocessorOptions
             {
                 hash.Add(macro, StringComparer.Ordinal);
             }
+
+            hash.Add(UnityRules);
 
             // 取り込みとして扱う指令と、報告する指令が違えば、ヘッダの展開結果と診断が変わる。
             foreach (ImmutableHashSet<string> directives in (ImmutableHashSet<string>[])[AdditionalIncludeDirectives, UnsupportedDirectives])

@@ -23,6 +23,13 @@ public abstract record ShaderLanguageOptions
     /// <summary>行番号を書かない <c>#line</c> を許すか (Slang。行番号の付け替えを元に戻す)。既定は <see langword="false"/>。</summary>
     public virtual bool AllowsBareLineDirective => false;
 
+    /// <summary><c>#ifdef</c>・<c>#else</c>・<c>#endif</c> の余分な記述を、コンパイラがエラーにするか (Slang)。既定は <see langword="false"/> (FXC と DXC は無視する)。</summary>
+    public virtual bool RejectsExtraDirectiveTokens => false;
+
+    /// <summary>FXC のプリプロセッサの規則で検査するか。既定は <see langword="false"/>。</summary>
+    /// <remarks>FXC は、可変長のマクロ、条件式の <c>%</c>・<c>~</c>・<c>&lt;&lt;</c>・<c>&gt;&gt;</c>、<c>#</c> だけの行、<c>#include</c> の余分な記述をエラーにする。</remarks>
+    public virtual bool UsesFxcDirectiveRules => false;
+
     /// <summary>関数形式マクロの実引数を、中のマクロを展開してから区切るか (FXC)。既定は <see langword="false"/> (C の規則。展開する前に区切る)。</summary>
     /// <remarks>
     /// FXC は、実引数の中のマクロを先に展開し、展開で出てきたカンマも実引数の区切りにする。

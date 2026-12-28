@@ -72,12 +72,20 @@ internal sealed partial class ShaderPreprocessor
         return hash;
     }
 
+    private static ShaderSyntaxToken? ExtraIncludeToken(ImmutableArray<ShaderSyntaxToken> line)
+        => line is [{ Kind: ShaderSyntaxKind.StringLiteralToken }, { } extra, ..] ? extra : null;
+
     private void ProcessInclude(ShaderSyntaxToken directive, ImmutableArray<ShaderSyntaxToken> line, NodeBuilder output)
     {
         if (ExtractIncludePath(line) is not { } path)
         {
             ReportError(directive, "#include のパスを解釈できません。");
             return;
+        }
+
+        if ((_options.UnityRules || _options.Language?.UsesFxcDirectiveRules == true) && ExtraIncludeToken(line) is { } extra)
+        {
+            ReportError(extra, $"#{directive.Text} のパスの後には何も書けません: '{extra.Text}'。");
         }
 
         IncludeReference reference = new(path, GetIncludePathLocation(directive, line), ResolvedFilePath: null) { Directive = directive.Text };

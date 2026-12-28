@@ -46,7 +46,7 @@ public sealed class HlslErrorCoverageTests
         { "1510", "CF0002", "#endif" },
         { "1511", "CF0002", "#define M(a, a) a" },
         { "1513", "CF0002", "#if 1\n#else\n#elif 0\n#endif" },
-        { "1514", "CF0002", "#if 1\n#else\n#else\n#endif" },
+        { "1514", "CF0003", "#if 1\n#else\n#else\n#endif" },
         { "1516", "CF0002", "#define M(a, b) (a + b)\nstatic const int x = M(1);" },
         { "1518", "CF0002", "#if \"text\"\n#endif" },
 

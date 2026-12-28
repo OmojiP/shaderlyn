@@ -43,7 +43,7 @@ internal sealed partial class ShaderPreprocessor
             OnTooManyChoices = _records.SymbolsToFix.Add,
             OnConditionName = _records.ConditionalIdentifiers.Add,
         };
-        _conditions = new ConditionReader(_expander, _space, options.GlslRules);
+        _conditions = new ConditionReader(_expander, _space, options);
     }
 
     /// <summary>ソーステキストを前処理する。</summary>

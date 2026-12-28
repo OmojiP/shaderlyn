@@ -94,6 +94,12 @@ internal static class ConditionalExpressionEvaluator
         _ => -1,
     };
 
+    /// <summary>条件式の演算子か。</summary>
+    /// <param name="kind">トークンの種類。</param>
+    /// <returns>単項か二項の演算子なら <see langword="true"/>。</returns>
+    internal static bool IsOperator(ShaderSyntaxKind kind)
+        => kind is ShaderSyntaxKind.ExclamationToken or ShaderSyntaxKind.TildeToken || GetPrecedence(kind) >= 0;
+
     /// <summary>二項演算を計算する。計算できない組み合わせ (0 による除算など) は 0 にする。</summary>
     /// <param name="operation">演算子の種類。</param>
     /// <param name="left">左の値。</param>

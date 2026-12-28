@@ -72,17 +72,17 @@ internal static class ShaderDescriptors
             + "コンパイラ (FXC / DXC) と HLSL のバージョンによってはエラーになります。FXC (Unity の既定) はどれも使用できず、DXC は enum を 2017 から、ほかを 2021 から使用できます。"
             + "int64_t / float32_t / float16_t などの型と、interface 型のグローバル変数も、コンパイラと HLSL のバージョンで使用できるかが変わります。"
             + "1 つのコードが API ごとに別のコンパイラや HLSL のバージョンでコンパイルされるときは、使用できない API とコンパイラを添えます。"
-            + "#line 指令は Unity のシェーダーのコンパイルでエラーになります。class / interface の宣言はどのコンパイラと HLSL のバージョンでも使用できます。"
+            + "class / interface の宣言はどのコンパイラと HLSL のバージョンでも使用できます。"
             + "構文は解析を省略し、そのコードブロックでは「宣言が見つからない」ことを根拠とする検査を行いません (CF0101)。"
             + "struct・定数・通常の関数で書き換えてください。",
         helpLinkUri: DocumentationLinks.For("HL0003"));
 
-    /// <summary><c>#ifdef</c> / <c>#ifndef</c> の名前の後ろに記述がある。</summary>
+    /// <summary>プリプロセッサ指令に、無視される余分な記述がある。</summary>
     /// <remarks>
     /// <para>
     /// 名前の後ろは、何も伝えられずに捨てられる。
     /// <c>#ifdef A0 || A1</c> は <c>#ifdef A0</c> と同じ意味になり、<c>A1</c> はどこにも効かない。
-    /// コンパイルは通るので、書いた本人は「A0 か A1 のとき」のつもりのまま気づけない。
+    /// FXC と DXC はコンパイルを続けるので、書いた本人は「A0 か A1 のとき」のつもりのまま気づけない。Unity・Slang・GLSL ではエラーなので、重要度をエラーにして報告する。
     /// </para>
     /// <para>
     /// 捨てた名前は、条件で参照したものとして数えない。見られていない以上、
@@ -93,12 +93,13 @@ internal static class ShaderDescriptors
     /// </remarks>
     public static DiagnosticDescriptor ExtraTokensAfterConditionName { get; } = new(
         id: "CF0003",
-        title: "#ifdef / #ifndef の後ろの記述は無視されます",
-        messageFormat: "#{0} の後ろに指定できるシンボルは 1 つです。'{1}' は無視されます。{2}",
+        title: "プリプロセッサ指令の余分な記述は無視されます",
+        messageFormat: "{0}",
         category: "Correctness",
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "#ifdef / #ifndef は直後の名前 1 つだけを条件にし、その後ろの記述を無視します。"
             + "#ifdef A || B は #ifdef A と解釈されます。"
+            + "#else / #endif の後ろの記述も無視します。Unity・Slang・GLSL・Godot ではコンパイルエラーになります。"
             + "複数の名前を条件にするときは #if defined(A) || defined(B) と書いてください。",
         helpLinkUri: DocumentationLinks.For("CF0003"));
 

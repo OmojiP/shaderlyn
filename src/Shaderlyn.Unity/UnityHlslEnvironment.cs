@@ -18,7 +18,7 @@ namespace Shaderlyn.Unity;
 /// <remarks>
 /// <para>
 /// 構成の空間は <c>#pragma multi_compile</c> / <c>shader_feature</c> / <c>dynamic_branch</c> から読む (<see cref="ShaderSymbols"/>)。
-/// <c>#include_with_pragmas</c> を取り込みとし、<c>#line</c> を使えない指令とする (<see cref="UnityPreprocessorDirectives"/>)。
+/// <c>#include_with_pragmas</c> を取り込みとし、Unity のプリプロセッサの規則で前処理する (<see cref="UnityPreprocessorDirectives"/>)。
 /// </para>
 /// <para>
 /// 単位ごとに、<c>#pragma target</c>・<c>require</c>・ステージの指定から <c>SHADER_TARGET</c> と <c>SHADER_REQUIRE_*</c> を定義し (<see cref="UnityShaderFeatures"/>)、

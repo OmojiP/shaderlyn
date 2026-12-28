@@ -406,12 +406,11 @@ public sealed class HlslDeclarationParsingTests
         Assert.Contains(tree.Root.Declarations, d => d is FunctionDeclarationSyntax { Name: "f" });
     }
 
-    /// <summary><c>#line</c> を、Unity で使えない構文として報告することを検証する。</summary>
-    /// <remarks>Unity は "syntax error: unexpected token 'line'" で拒む。</remarks>
+    /// <summary>環境が受け付けない指令を、使えない構文として報告することを検証する。</summary>
     [Fact]
-    public void LineはUnityで使えない構文として報告する()
+    public void 環境が受け付けない指令を使えない構文として報告する()
     {
-        PreprocessorOptions options = Unity.UnityPreprocessorDirectives.Apply(PreprocessorOptions.Default);
+        PreprocessorOptions options = PreprocessorOptions.Default with { UnsupportedDirectives = ["line"] };
         ShaderSyntaxTree tree = HlslSyntaxTree.Parse(
             SourceText.From("#line 100\nfloat4 f(float4 x) { return x; }\n", "test.hlsl"), options);
 

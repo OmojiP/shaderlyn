@@ -57,13 +57,70 @@ public sealed class MacroExpansionTests
     [Theory]
     [InlineData("#if 0\n#if 1\n#else\n#else\n#endif\n#endif\n", "#else は 1 つしか")]
     [InlineData("#if 0\n#if 1\n#else\n#elif 1\n#endif\n#endif\n", "#else より後に #elif")]
-    [InlineData("#if 0\n#ifdef M\n#else extra\n#endif\n#endif\n", "#else の後には何も書けません")]
-    [InlineData("#if 0\n#ifdef M\n#endif extra\n#endif\n", "#endif の後には何も書けません")]
     public void 読み飛ばす分岐の中の指令の並びも検査する(string content, string message)
     {
         Diagnostic diagnostic = Assert.Single(PreprocessorHarness.Run(content).Diagnostics, d => d.Id == "CF0002");
 
         Assert.Contains(message, diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>指令の余分な記述を、環境のコンパイラに合わせた重要度で報告することを検証する。</summary>
+    [Theory]
+    [InlineData("#ifdef M\n#else x\n#endif\n", "CF0003 Warning", "CF0002 Error", "CF0002 Error")]
+    [InlineData("#ifdef M\n#endif x\n", "CF0003 Warning", "CF0002 Error", "CF0002 Error")]
+    [InlineData("#if 0\n#ifdef M\n#endif x\n#endif\n", "CF0003 Warning", "CF0002 Error", "CF0002 Error")]
+    [InlineData("#ifdef A || B\n#endif\n", "CF0003 Warning", "CF0003 Error", "CF0003 Error")]
+    [InlineData("#if 0\n#ifdef A || B\n#endif\n#endif\n", "", "CF0003 Error", "CF0003 Error")]
+    [InlineData("#if 0\n#if\n#endif\n#endif\n", "", "CF0002 Error", "")]
+    [InlineData("#if 0\n#define\n#endif\n", "", "CF0002 Error", "")]
+    [InlineData("#if\n#endif\n", "CF0002 Error", "CF0002 Error", "CF0002 Error")]
+    [InlineData("#if 1\n#elif\n#endif\n", "", "CF0002 Error", "")]
+    [InlineData("#if 0\n#else\n#else\n#endif\n", "CF0002 Error", "CF0003 Warning", "CF0002 Error")]
+    [InlineData("#define 1A 2\n", "CF0002 Error", "CF0003 Warning", "CF0002 Error")]
+    [InlineData("#undef 1\n", "CF0002 Error", "CF0003 Warning", "CF0002 Error")]
+    [InlineData("#define P(a,) a\n", "CF0002 Error", "CF0002 Error", "CF0002 Error")]
+    [InlineData("#define P(...) 1\n", "", "CF0002 Error", "")]
+    [InlineData("#if 'a' == 97\n#endif\n", "", "", "CF0002 Error")]
+    [InlineData("#if 1 ? 1 : 0\n#endif\n", "", "CF0002 Error", "")]
+    [InlineData("#if 5 % 2\n#endif\n", "", "CF0002 Error", "")]
+    [InlineData("#if +1 > 0\n#endif\n", "", "CF0002 Error", "")]
+    [InlineData("#if 1 + 1 == 2 && ~0 == -1\n#endif\n", "", "", "")]
+    [InlineData("#if FOO()\n#endif\n", "CF0002 Error", "", "CF0002 Error")]
+    [InlineData("#line 5 x\n", "", "", "")]
+    [InlineData("#if 0\ndon't\n#endif\n", "", "", "")]
+    [InlineData("#if 1\ndon't\n#endif\n", "CF0001 Error", "CF0001 Error", "CF0001 Error")]
+    public void 指令の誤りは環境のコンパイラに合わせる(string content, string dxc, string unity, string slang)
+    {
+        Assert.Equal(dxc, Describe(Dxc));
+        Assert.Equal(unity, Describe(Dxc with { UnityRules = true }));
+        Assert.Equal(slang, Describe(new() { Language = new Shaderlyn.Slang.SlangLanguageOptions() }));
+
+        string Describe(PreprocessorOptions options)
+            => string.Join(", ", PreprocessorHarness.Run(content, options).Diagnostics.Select(d => $"{d.Id} {d.Severity}"));
+    }
+
+    /// <summary>FXC のプリプロセッサが対応していない書き方を報告することを検証する。</summary>
+    [Theory]
+    [InlineData("#define P(...) 1\n")]
+    [InlineData("#if 5 % 2\n#endif\n")]
+    [InlineData("#if ~0\n#endif\n")]
+    [InlineData("#if 1 << 2\n#endif\n")]
+    [InlineData("#\n")]
+    public void FXCが対応していない書き方を報告する(string content)
+    {
+        Assert.Contains(PreprocessorHarness.Run(content, Fxc).Diagnostics, d => d.Id == "CF0002");
+        Assert.Empty(PreprocessorHarness.Run(content, Dxc).Diagnostics);
+    }
+
+    /// <summary>Unity は、取り込んだファイルの閉じていない引用符を、通らない分岐の中でもエラーにすることを検証する。</summary>
+    [Fact]
+    public void 取り込んだファイルの閉じていない引用符はUnityだけがエラーにする()
+    {
+        InMemoryIncludeResolver resolver = new(new Dictionary<string, string> { ["A.hlsl"] = "#if 0\ndon't\n#endif\n" });
+        PreprocessorOptions options = Dxc with { IncludeResolver = resolver };
+
+        Assert.Empty(PreprocessorHarness.Run("#include \"A.hlsl\"\n", options).Diagnostics);
+        Assert.Contains(PreprocessorHarness.Run("#include \"A.hlsl\"\n", options with { UnityRules = true }).Diagnostics, d => d.Id == "CF0001");
     }
 
     /// <summary>FXC の規則 (Unity の既定) で読む設定。</summary>

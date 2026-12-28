@@ -36,4 +36,7 @@ internal sealed record SlangLanguageOptions : ShaderLanguageOptions
 
     /// <inheritdoc/>
     public override bool AllowsBareLineDirective => true;
+
+    /// <inheritdoc/>
+    public override bool RejectsExtraDirectiveTokens => true;
 }

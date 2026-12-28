@@ -139,6 +139,7 @@ Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean NestedBloc
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean RecordUndefinedConditionIdentifiers { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean ReportUnresolvedIncludes { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean ReportsUnterminatedComment { get; set; }
+Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Boolean UnityRules { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableDictionary`2[System.String,System.Collections.Immutable.ImmutableArray`1[System.Int32]] ValueSymbols { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableDictionary`2[System.String,System.String] PredefinedMacros { get; set; }
 Shaderlyn.CFamily.Preprocessing.PreprocessorOptions :: System.Collections.Immutable.ImmutableHashSet`1[System.String] AdditionalIncludeDirectives { get; set; }
@@ -185,6 +186,8 @@ Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean 
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean Equals(System.Object)
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean ExpandsMacroArgumentsBeforeSplitting { get; }
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean IsLanguageDirective(System.String)
+Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean RejectsExtraDirectiveTokens { get; }
+Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Boolean UsesFxcDirectiveRules { get; }
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Int32 GetHashCode()
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.Nullable`1[System.Boolean] HasFeature(System.String)
 Shaderlyn.CFamily.Preprocessing.ShaderLanguageOptions :: virtual System.String ToString()
@@ -491,11 +494,12 @@ Shaderlyn.CFamily.Syntax.ShaderLexer :: System.Boolean NestedBlockComments { get
 Shaderlyn.CFamily.Syntax.ShaderLexer :: System.Boolean ReportsUnterminatedComment { get; set; }
 Shaderlyn.CFamily.Syntax.ShaderLexer :: System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken] Lex(out System.Collections.Immutable.ImmutableArray`1[Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic])
 Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic : struct (System.IEquatable`1[Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic])
-Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: .ctor(Shaderlyn.Core.Text.TextSpan, System.String)
+Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: .ctor(Shaderlyn.Core.Text.TextSpan, System.String, System.Nullable`1[System.Char] = null)
 Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: Shaderlyn.Core.Text.TextSpan Span { get; set; }
 Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: System.Boolean Equals(Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic)
+Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: System.Nullable`1[System.Char] Quote { get; set; }
 Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: System.String Message { get; set; }
-Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: System.Void Deconstruct(out Shaderlyn.Core.Text.TextSpan, out System.String)
+Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: System.Void Deconstruct(out Shaderlyn.Core.Text.TextSpan, out System.String, out System.Nullable`1[System.Char])
 Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: static System.Boolean op_Equality(Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic, Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic)
 Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: static System.Boolean op_Inequality(Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic, Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic)
 Shaderlyn.CFamily.Syntax.ShaderLexer+LexerDiagnostic :: virtual System.Boolean Equals(System.Object)
@@ -1177,6 +1181,7 @@ Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: static System.Boolean op_Inequalit
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual Shaderlyn.Hlsl.Parsing.HlslLanguageOptions <Clone>$()
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean Equals(System.Object)
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean ExpandsMacroArgumentsBeforeSplitting { get; }
+Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Boolean UsesFxcDirectiveRules { get; }
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Int32 GetHashCode()
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.Nullable`1[System.Boolean] HasFeature(System.String)
 Shaderlyn.Hlsl.Parsing.HlslLanguageOptions :: virtual System.String DescribeUnavailable()
@@ -2220,7 +2225,6 @@ Shaderlyn.Unity.UnityOptions :: virtual System.String ToString()
 Shaderlyn.Unity.UnityPreprocessorDirectives : static class
 Shaderlyn.Unity.UnityPreprocessorDirectives :: static Shaderlyn.CFamily.Preprocessing.PreprocessorOptions Apply(Shaderlyn.CFamily.Preprocessing.PreprocessorOptions)
 Shaderlyn.Unity.UnityPreprocessorDirectives :: static System.Collections.Immutable.ImmutableHashSet`1[System.String] IncludeDirectives { get; }
-Shaderlyn.Unity.UnityPreprocessorDirectives :: static System.Collections.Immutable.ImmutableHashSet`1[System.String] UnsupportedDirectives { get; }
 Shaderlyn.Unity.UnityProgramBlock : sealed class (System.IEquatable`1[Shaderlyn.Unity.UnityProgramBlock])
 Shaderlyn.Unity.UnityProgramBlock :: .ctor(Shaderlyn.ShaderLab.Syntax.ProgramBlockSyntax, System.Collections.Immutable.ImmutableArray`1[Shaderlyn.ShaderLab.Syntax.ProgramBlockSyntax], Shaderlyn.ShaderLab.Syntax.PassSyntax, Shaderlyn.Core.Text.SourceText, Shaderlyn.Core.Text.TextSpan, System.Collections.Immutable.ImmutableDictionary`2[System.String,System.String] = null, System.String = null)
 Shaderlyn.Unity.UnityProgramBlock :: Shaderlyn.Core.Text.SourceText IncludeText { get; set; }
