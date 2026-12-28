@@ -98,6 +98,16 @@ node tools/oracles/compare.mjs .work/oracle/unreal/dxc-sm6.json --details
 - `ShaderCompileWorker` は、終了コードでも標準出力でも誤りを伝えません。デバッグ出力 (`OutputDebugString`) を集めるため、記録中は DebugView などの同じ出力を読み取るツールを終了してください
 - エンジンはコメントと空行を取り除いてからコンパイルするので、報告された行を元のファイルの行に戻して記録します
 
+`--unreal-generate` が C++ から求めたマクロの値は、`unreal/defines.mjs` で、エンジンが実際に定義した値と比較します。
+`r.DumpShaderDebugInfo=1` でグローバルシェーダーをコンパイルすると (`-run=CookGlobalShaders`)、エンジンはシェーダーごとに、定義したすべてのマクロを出力します。
+
+```sh
+node tools/oracles/unreal/defines.mjs <ShaderDebugInfo>/PCD3D_SM6/Global Generated --engine=<エンジン> --details
+```
+
+UE 5.5.4 の結果 (2026-12-29): シェーダー 1,246 種類 (7,909 件) の 84,201 か所の定義で、値の違うものと、コンパイルされるのにコンパイルされないと判定したクラスは 0 です。
+値を求めていないものは、C++ の構造体の大きさ、構造体を返す関数、初期値の後で変わる変数から決まる定義と、クラスの宣言を特定できないシェーダー (186 種類) の定義です。
+
 Godot には誤りの試験の集まりが存在しないので、誤りを報告する所ごとに最小の例を作って使用します (`godot-errors/make.mjs`)。
 
 ```sh
@@ -175,7 +185,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | Unity | Unity 6.3 | 同上 | 260 | 164 | 1 | 10 | 5 |
 | Unity | Unity 6.6 | 同上 | 260 | 168 | 1 | 10 | 5 |
 | Unity | Unity 6.3 | DXC の試験を `.shader` と `.compute` に書き換えたもの | 1,473 | 655 | 1 | 545 | 89 |
-| Unreal Engine | UE 5.5.4 (SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 284 | 1 | 227 | 36 |
+| Unreal Engine | UE 5.5.4 (SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 284 | 0 | 223 | 36 |
 | Unreal Engine | UE 5.5.4 (SM5) | DXC の試験の FXC の注記を持つものを `.usf` に写したもの | 50 | 35 | 116 | 131 | 311 |
 
 残っているものの理由:
@@ -253,12 +263,12 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
   - 取り込まれるファイルの中の誤り (3 件): Shaderlyn は、原因の行 (無効な `#pragma once` と、UTF-16 のファイルを取り込む `#include`) に報告します
   - `interface` 型の変数を使用する行 (1 件): 変数の宣言に報告します
   - `#pragma use_dxc` を書いたパスの、テンプレートの関数を呼び出す行 (1 件): テンプレートの宣言に報告します
-- Unreal Engine (SM6) の見落とし 227 件の内訳は、次のとおりです
+- Unreal Engine (SM6) の見落とし 223 件の内訳は、次のとおりです
   - 同じファイルに Shaderlyn も誤りを報告する、ほかの行 (180 件): 誤りを報告する行の違いと、付属する DXC に存在しない構文 (`__builtin_LinAlgMatrix` など) から続けて出る誤りです
-  - Shaderlyn が誤りを報告しないファイル (22 ファイル、47 件)
+  - Shaderlyn が誤りを報告しないファイル (20 ファイル、43 件)
     - DXC の内部の誤りと、DXIL の検証の誤り (11 ファイル)
     - `TextureBuffer` の配列 (3 ファイル): エンジンのコンパイラが異常終了します
-    - ループの展開と、複雑な分岐を経由するリソースの選択 (5 ファイル): HLSL の見落としと同じ理由です
+    - ループの展開と、複雑な分岐を経由するリソースの選択 (3 ファイル): HLSL の見落としと同じ理由です
     - `sizeof` に渡した `enum` と、`__builtin_LinAlgMatrix` の型と、値が定数になる変数を渡した `EvaluateAttributeAtSample` (1 ファイルずつ)
 - Unreal Engine (SM5) の誤報告は、4 ファイルの、FXC でエラーになるコードです。エンジンは、FXC が失敗すると DXC を経由してコンパイルし直すため、`int64_t` などを使用したシェーダーも成功する場合があります。
   FXC でコンパイルできないことを伝えるため、意図して報告しています

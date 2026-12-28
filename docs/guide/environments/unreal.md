@@ -75,7 +75,8 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
 
 ## 解析時の前提
 - エディタがプロジェクトの `Intermediate/ShaderAutogen/<プラットフォーム>` に生成する GBuffer の取り込み
-  (`/Engine/Generated/ShaderAutogen/AutogenShaderHeaders.ush`) は、そのフォルダーがあれば読み込みます。エディタで一度プロジェクトを開くと作られます
+  (`/Engine/Generated/ShaderAutogen/AutogenShaderHeaders.ush`) は、そのフォルダーがあれば読み込み、エンジンと同じく `GBUFFER_REFACTOR=1` を定義します。
+  エディタで一度プロジェクトを開くと作られます。存在しない場合は、`GBUFFER_REFACTOR=0` の分岐を解析します
 - マテリアルのシェーダーには、エンジンと同じく `IS_MATERIAL_SHADER=1` を定義します
 - シェーダーコンパイラのマクロは、PC の Direct3D 12 を想定して `COMPILER_HLSL=1` / `COMPILER_DXC=1` / `SM6_PROFILE=1` を定義します。
   ほかのプラットフォームに合わせるときは `defines` で上書きしてください
@@ -96,7 +97,7 @@ uniform buffer の宣言や `Material.ush` / `VertexFactory.ush` の代わりと
 - エンジンは、シェーダーごとにエントリポイントの名前をマクロとして定義します。`#ifdef LightGridInjectionCS` のように
   エントリポイントの名前で分けたコードは、そのエントリポイントの単位で解析します (レイトレーシングのヒットグループを除く)。
 - エンジンの C++ がコンパイルのときに定義するマクロのうち、PC の Direct3D で値の決まる `HAS_INVERTED_Z_BUFFER=1` は既定で定義します。
-  プロジェクトの設定で値の変わるもの（`UE_LWC_RENDER_TILE_SIZE_*`、作業色空間の行列 `WORKING_COLOR_SPACE_*` など）と、
+  値を C++ から求められないもの（`UE_LWC_RENDER_TILE_SIZE_*`、作業色空間の行列 `WORKING_COLOR_SPACE_*` など）と、
   パーミュテーションの `DIM_*` は定義しません。使用している場合は `defines` / `symbols:` に書いてください。
   C++ から生成されるファイルがあれば、これらの名前は値を特定できない状態でも「宣言されている」ものとして扱います (CF0310 にしません)
 - マテリアルから生成される `/Engine/Generated/Material.ush` が定義するマクロ（`INPUT_POSITION_QUALIFIERS`、`OPTIONAL_IsFrontFace` など）は、
@@ -203,4 +204,5 @@ SM5 (`hlsl: compiler: fxc`) では、FXC の誤りを報告します。エンジ
 - DXC の内部の誤りと、DXIL の検証の誤りの一部
 - ループを展開した後の値と、複雑な分岐を経由するリソースの選択が必要な誤り ([HLSL の「まだ見つけられないもの」](hlsl.md#まだ見つけられないもの))
 - マテリアルのノードが生成するコードと、有効にしていないパーミュテーションだけで起きる誤り
+- C++ から値を求められないマクロ (構造体の大きさから決まるもの、値が途中で変わる変数から決まるものなど) の値で決まる誤り
 - Vulkan・Metal・コンソール機のコンパイラだけの誤り

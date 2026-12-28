@@ -391,6 +391,10 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 - UN0103: どの構成でも到達する `#error` を、Unity のバージョンが特定でき、すべての include を解決できた場合はエラーにした。これまでは CF0104 (情報) で伝えていた
 - SL1021: 既定の重要度を警告からエラーに変更した。Unity は不正な値を構文エラーにし、シェーダーを読み込まない
+- Unreal: `--unreal-generate` が値を求めるマクロを増やした。引数のない関数、クラスの中の定数、整数の演算、`FMath` の式、
+  `FAutoConsoleVariableRef` の変数、ターゲットプラットフォームの設定 (`USE_DBUFFER` など) から決まる値を求める。生成したファイルは再生成が必要
+- Unreal: エディタが生成した `AutogenShaderHeaders.ush` が存在する場合は、エンジンと同じく `GBUFFER_REFACTOR=1` を定義する
+- Unreal: PC でコンパイルされる `FResolveSingleSamplePS` を、コンパイルされないシェーダーと判定していたのを修正した
 - HL0377: Unity 6.5 以前では報告しないようにした。付属する DXC がノードシェーダーに対応しておらず、属性を無視する
 - SL0001: 引用符のないタグ (`Tags { LightMode = Always }`)、`Color (1,1,1,1)`、`[Header(a (b))]` など、Unity が受け付ける書き方を報告しないようにした
 - Slang: 呼び出しの多い関数を含むファイルと、大きなモジュールを `import` するファイルの解析に、数十秒から数分かかる問題を修正した

@@ -9,6 +9,9 @@ namespace Shaderlyn.Unreal;
 /// </remarks>
 public static class UnrealConsoleVariables
 {
+    /// <summary>作業用の色空間の設定 (<c>/Script/Engine.RendererSettings</c>) のキー。</summary>
+    internal const string WorkingColorSpaceKey = "WorkingColorSpaceChoice";
+
     /// <summary>コンソール変数を書く節。</summary>
     private static readonly string[] Sections =
     [
@@ -90,7 +93,8 @@ public static class UnrealConsoleVariables
             string key = line[..equals].Trim();
 
             // コンソール変数は r.Substrate のように、名前に点を含む。設定の項目 (MaxSkinBones) は読まない。
-            if (key.Contains('.', StringComparison.Ordinal))
+            // 作業用の色空間だけは、WORKING_COLOR_SPACE_IS_SRGB を決めるために読み込む。
+            if (key.Contains('.', StringComparison.Ordinal) || key.Equals(WorkingColorSpaceKey, StringComparison.OrdinalIgnoreCase))
             {
                 values[key] = line[(equals + 1)..].Trim().Trim('"');
             }

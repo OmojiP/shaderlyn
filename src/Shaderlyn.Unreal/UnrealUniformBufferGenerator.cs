@@ -211,6 +211,10 @@ public static partial class UnrealUniformBufferGenerator
                 && !text.Contains("PermutationDomain", StringComparison.Ordinal)
                 && !text.Contains("enum class", StringComparison.Ordinal)
                 && !text.Contains("FStaticShaderPlatform", StringComparison.Ordinal)
+                && !text.Contains("AutoConsoleVariable", StringComparison.Ordinal)
+                && !UnrealShaderClasses.DeclaresShaderClass(text)
+                && !text.Contains("FTargetPlatformSettingsBase::", StringComparison.Ordinal)
+                && !text.Contains("FTargetPlatformBase::", StringComparison.Ordinal)
                 && !IsSharedShaderHeader(path))
             {
                 // ほかのファイルの列挙は、メンバーを 1 つずつマクロにするものがあるので、宣言だけを読む (DebugViewModeHelpers.h)。

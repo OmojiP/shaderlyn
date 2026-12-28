@@ -939,6 +939,13 @@ public sealed partial record UnrealOptions
                 macros = UnrealShaderClasses.ReadGlobalDefines(generated).WithComparers(StringComparer.Ordinal).SetItems(macros);
             }
 
+            // エンジンはどのシェーダーにも定義する (ApplyDerivedDefines)。定義すると DeferredShadingCommon.ush が、エディタが書き出すヘッダを取り込む。
+            if (pc && GetVirtualPathMappings().TryGetValue(ShaderAutogenVirtualPath, out string? autogen)
+                && File.Exists(Path.Combine(autogen, "AutogenShaderHeaders.ush")))
+            {
+                macros = macros.SetItem("GBUFFER_REFACTOR", "1");
+            }
+
             return EngineDirectory is { } engine && UnrealShaderLanguageVersions.ReadShaderPlatformSettings(engine, ShaderPlatform) is { } settings
                 ? macros.SetItems(CreateDataDrivenMacros(settings))
                 : macros;
