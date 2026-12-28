@@ -1,14 +1,17 @@
 // シェーダーを Unity でコンパイルし、エラーの行を JSON に記録する。compare.mjs が正解として読み込む。
 //
 // 使い方 (リポジトリのルートで):
-//   node tools/oracles/unity/unity.mjs <フォルダー>... --project=<Unity のプロジェクト> --out=<JSON のパス> [--apis=dx11,dx12,vulkan]
+//   node tools/oracles/unity/unity.mjs <フォルダー>... --project=<Unity のプロジェクト> --out=<JSON のパス> [--apis=dx11,dx12,vulkan] [--color-spaces=linear,gamma]
 //
 // Unity.exe の場所は環境変数 SHADERLYN_UNITY で渡す。プロジェクトと同じバージョンのエディターを指定する。
 // フォルダーの中身を、プロジェクトの Assets/ShaderlynOracle/Cases/<番号> に写してコンパイルする。
 // 写したファイルは、compare.mjs がプロジェクトの設定と合わせて解析するために残す。次の記録の前に作り直すので、専用のプロジェクトを使用する。
 //
 // 構成は、パスの #pragma multi_compile・shader_feature の組み合わせ。64 を超える場合は、既定の構成から 1 行ずつ変えたものだけにする。
-// D3D の結果は起動したときの API で決まるので、dx11 と dx12 は 1 回ずつ起動する。2022.3 は、バッチモードの DX12 で起動できない場合がある。
+// D3D の結果は起動したときの API で決まるので、dx11 と dx12 は 1 回ずつ起動する。
+// 6.6 からは API を指定してコンパイルできるが、dx11 と dx12 がコンパイル結果のキャッシュを共有し、先にコンパイルした API の結果になる。このため、起動のたびにキャッシュを消す。
+// 2022.3 は、バッチモードの DX12 で起動できない場合がある。
+// 色空間は、既定ではプロジェクトの設定のまま。2 つ以上を指定した場合、2 つ目からは最後の API の起動だけで記録する。記録したあとは、プロジェクトの設定を元に戻す。
 // Unity は、プリプロセッサのエラーを実際より 1 行前に、#pragma で指定した関数が存在しないエラーを HLSLPROGRAM の行に出すので、実際の行に合わせる。
 // 終了コードは、記録できれば 0、Unity が失敗した場合は 1、使い方の誤りは 2。
 
@@ -25,7 +28,7 @@ const out = option("out");
 const project = option("project") && resolve(option("project"));
 
 if (folders.length === 0 || !out || !project || !unity) {
-  console.error("使い方: SHADERLYN_UNITY=<Unity.exe> node tools/oracles/unity/unity.mjs <フォルダー>... --project=<Unity のプロジェクト> --out=<JSON のパス> [--apis=dx11,dx12,vulkan]");
+  console.error("使い方: SHADERLYN_UNITY=<Unity.exe> node tools/oracles/unity/unity.mjs <フォルダー>... --project=<Unity のプロジェクト> --out=<JSON のパス> [--apis=dx11,dx12,vulkan] [--color-spaces=linear,gamma]");
   process.exit(2);
 }
 
@@ -53,13 +56,33 @@ const devices = apis.filter(a => a === "dx11" || a === "dx12");
 const all = new Map();
 let tool = "";
 
-for (const [index, device] of (devices.length > 0 ? devices : ["dx11"]).entries()) {
-  const platforms = [...(devices.length > 0 ? ["D3D"] : []), ...(vulkan && index === 0 ? ["Vulkan"] : [])];
+const settingsFile = join(project, "ProjectSettings", "ProjectSettings.asset");
+const settings = readFileSync(settingsFile, "utf8");
+const spaces = option("color-spaces")?.split(",") ?? [undefined];
+const [, major, minor] = /m_EditorVersion: (\d+)\.(\d+)/.exec(readFileSync(join(project, "ProjectSettings", "ProjectVersion.txt"), "utf8")).map(Number);
+const hasD3D12 = major > 6000 || (major === 6000 && minor >= 6);
+const boots = devices.length === 0
+  ? [{ device: "dx11", platforms: ["Vulkan"] }]
+  : devices.map((device, i) => ({ device, platforms: [hasD3D12 && device === "dx12" ? "D3D12" : "D3D", ...(vulkan && i === devices.length - 1 ? ["Vulkan"] : [])] }));
+const starts = spaces.flatMap((space, s) => boots.slice(s === 0 ? 0 : -1).map(boot => ({ space, ...boot })));
+
+if (spaces.some(space => space !== undefined && space !== "linear" && space !== "gamma") || !/^\s*m_ActiveColorSpace: \d/m.test(settings)) {
+  console.error("--color-spaces には linear と gamma を指定します。");
+  process.exit(2);
+}
+
+process.on("exit", () => writeFileSync(settingsFile, settings));
+
+for (const { space, device, platforms } of starts) {
+  if (space) {
+    writeFileSync(settingsFile, settings.replace(/(m_ActiveColorSpace: )\d/, `$1${space === "linear" ? 1 : 0}`));
+  }
+
   const recorded = compile(device, platforms);
   tool = recorded.tool;
 
   for (const [path, messages] of Object.entries(recorded.files)) {
-    const named = messages.map(m => ({ ...m, platform: m.platform === "Vulkan" ? "vulkan" : m.platform === "D3D" ? device : `${m.platform} (${device})` }));
+    const named = messages.map(m => ({ ...m, keywords: [m.keywords, spaces.length > 1 && space].filter(Boolean).join(" "), platform: m.platform === "Vulkan" ? "vulkan" : m.platform.startsWith("D3D") ? device : `${m.platform} (${device})` }));
     all.set(path, [...(all.get(path) ?? []), ...named]);
   }
 }
@@ -97,6 +120,10 @@ function compile(device, platforms) {
   const raw = resolve(`${out}.${device}.raw.json`);
   const log = resolve(`${out}.${device}.log`);
   rmSync(raw, { force: true });
+
+  for (const cache of ["ShaderCache", "ShaderCache.db"]) {
+    rmSync(join(project, "Library", cache), { recursive: true, force: true });
+  }
 
   const run = spawnSync(unity, [
     "-batchmode", device === "dx12" ? "-force-d3d12" : "-force-d3d11", "-projectPath", project, "-executeMethod", "ShaderlynOracle.Run", "-logFile", log,

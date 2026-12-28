@@ -3,6 +3,7 @@ using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules;
 
@@ -10,7 +11,7 @@ namespace Shaderlyn.Rules;
 /// <remarks>
 /// Unreal と汎用 HLSL では除外される構成の情報として扱う。
 /// Unity のキーワード構成は UN0103、GLSL で全構成が到達する場合は GL0003 がエラーを報告する。
-/// Unity のキーワードによらない到達は、解析時のマクロ設定の差も考慮し情報として報告する。
+/// Unity でどの構成でも到達するものは、マクロがすべて特定できている場合だけ UN0103 にする。
 /// </remarks>
 internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
 {
@@ -39,7 +40,7 @@ internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
 
         foreach (ErrorConfigurationReport report in Describe(compilation))
         {
-            if (unity && !report.Condition.IsAlways || compilation.IsGlsl && report.Condition.IsAlways)
+            if (unity && (!report.Condition.IsAlways || report.KnowsAllMacros) || compilation.IsGlsl && report.Condition.IsAlways)
             {
                 continue;
             }
@@ -59,12 +60,14 @@ internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
     /// <param name="ErrorFile">到達した <c>#error</c> のファイルの名前。</param>
     /// <param name="ErrorLine">到達した <c>#error</c> の行 (1 から)。</param>
     /// <param name="Location">報告の位置。</param>
+    /// <param name="KnowsAllMacros">定義されるマクロがすべて特定できているか (<see cref="IHlslEnvironment.KnowsAllMacros"/>)。</param>
     public readonly record struct ErrorConfigurationReport(
         SymbolCondition Condition,
         string Configuration,
         string ErrorFile,
         int ErrorLine,
-        Location Location);
+        Location Location,
+        bool KnowsAllMacros);
 
     /// <summary><c>#error</c> に到達した構成ごとに、報告の内容を求める。同じ <c>#error</c> と同じ条件は 1 件にする。</summary>
     /// <returns>報告の内容。</returns>
@@ -91,9 +94,11 @@ internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
             // 索引の制約はどの単位でも成り立つものだけなので、その単位の制約でも確かめる (ShaderCompilation.IsPossibleIn と同じ)。
             // Unreal の GPUFastFourierTransform.usf は、MIXED_RADIX == 1 と SCAN_LINE_LENGTH == 2・4・8 の組をコンパイルしない。
             // 別の単位 (SCAN_LINE_LENGTH の値を比較から作る単位) があるので、索引の制約にはこの組が入らない。
+            AnalyzedProgram? program = compilation.Programs.FirstOrDefault(p => p.BlockKey == configuration.BlockKey);
+
             if (condition.IsNever
                 || !compilation.GetConditionMap().IsPossible(condition)
-                || compilation.Programs.FirstOrDefault(p => p.BlockKey == configuration.BlockKey) is { } program
+                || program is not null
                    && !program.Variants.Constraints.IsPossible(condition))
             {
                 continue;
@@ -114,7 +119,8 @@ internal sealed class ErrorConfigurationAnalyzer : SemanticRuleAnalyzer
                 condition.IsAlways ? string.Empty : $"構成：{condition} は ",
                 Path.GetFileName(error.FilePath),
                 error.LineSpan.Start.Line + 1,
-                location);
+                location,
+                program is not null && compilation.Environment is IHlslEnvironment environment && environment.KnowsAllMacros(program));
         }
     }
 }

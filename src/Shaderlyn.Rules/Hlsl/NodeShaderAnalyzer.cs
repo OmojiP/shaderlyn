@@ -47,6 +47,11 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
     /// <inheritdoc/>
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
+        if (compilation.Environment is IHlslEnvironment { SupportsNodeShaders: false })
+        {
+            return;
+        }
+
         ReportedLocations reported = new(compilation);
 
         foreach (AnalyzedProgram program in compilation.Programs)

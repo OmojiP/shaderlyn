@@ -56,7 +56,7 @@ internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
     private static readonly FrozenSet<string> AllowedIn202x = Words("interface sampler_state shared technique Technique technique10 technique11 uniform");
 
     /// <summary>FXC が大文字と小文字を区別しない予約語。</summary>
-    private static readonly FrozenSet<string> CaseInsensitiveInFxc = new[] { "asm", "pass", "technique" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+    private static readonly FrozenSet<string> CaseInsensitiveInFxc = new[] { "asm", "decl", "pass", "technique" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     protected override DiagnosticDescriptor Descriptor => HlslRuleDescriptors.ReservedName;
@@ -193,9 +193,10 @@ internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
         Add(Reach.Tag | Reach.FileValue | Reach.Other, Reach.All, "const");
         Add(Reach.All, Reach.None, "char long short this typeid wchar_t static_assert _Static_assert __asm __declspec __inline");
         Add(Reach.None, Reach.All, "asm_fragment BlendState compile compile_fragment CompileShader ComputeShader DepthStencilState DepthStencilView DomainShader fxgroup GeometryShader "
-            + "HullShader NULL pixelfragment pixelshader PixelShader RasterizerState RenderTargetView sampler1D sampler2D sampler3D samplerCUBE stateblock stateblock_state texture texture1D texture2D texture3D "
+            + "HullShader NULL pixelfragment pixelshader PixelShader RasterizerState RenderTargetView sampler1D sampler2D sampler3D samplerCUBE stateblock stateblock_state String texture texture1D texture2D texture3D "
             + "textureCUBE vertexfragment vertexshader VertexShader");
-        Add(Reach.File, Reach.All, "AppendStructuredBuffer Buffer ConsumeStructuredBuffer InputPatch LineStream matrix OutputPatch PointStream RasterizerOrderedBuffer RasterizerOrderedTexture2D "
+        Add(Reach.File, Reach.All, "AppendStructuredBuffer Buffer ConsumeStructuredBuffer InputPatch LineStream matrix OutputPatch PointStream RasterizerOrderedBuffer RasterizerOrderedStructuredBuffer RasterizerOrderedTexture1D "
+            + "RasterizerOrderedTexture1DArray RasterizerOrderedTexture2D RasterizerOrderedTexture2DArray RasterizerOrderedTexture3D "
             + "RWBuffer RWStructuredBuffer RWTexture1D RWTexture1DArray RWTexture2D RWTexture2DArray RWTexture3D sampler string StructuredBuffer Texture1D Texture1DArray Texture2D Texture2DArray "
             + "Texture2DMS Texture2DMSArray Texture3D TextureCube TextureCubeArray TriangleStream vector");
         Add(Reach.File, Reach.None, "ConstantBuffer DispatchNodeInputRecord dx FeedbackTexture2D int8_t4_packed NodeOutput RayQuery RWTexture2DMS std TextureBuffer uint8_t4_packed");

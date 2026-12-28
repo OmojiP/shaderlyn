@@ -213,7 +213,7 @@ Unity はコードブロックをステージごとにコンパイルし、そ�
 - インスタンシングは Windows・macOS・Android の DX11・DX12・Vulkan・Metal の構成でだけ、マルチビューは Windows と Android の OpenGL 系と Vulkan の構成でだけ有効にします。対応する構成が存在しなければ、定義しません
 - `SHADER_API_*` は、プロジェクトのグラフィックス API（[設定](configuration.md#unity) の `graphics-apis`）が 2 つ以上ある場合に、エントリポイントを指定したコードで、API ごとの構成を解析します。どれか 1 つが必ず有効になります。DX11 と DX12 はどちらも `SHADER_API_D3D11` です。
   API が 1 つの場合は、その API のマクロを定義します
-- `SHADER_API_DX12` は、Unity 6.6 の DX12 の構成で定義します。DX11 と DX12 の両方がある場合は、定義された構成と定義されない構成の両方を解析し、DX11 と DX12 の構成を見分けます。バージョンが不明な場合も両方を解析します
+- `SHADER_API_DX12` は、Unity 6.6 の DX12 の構成で定義します。`SHADER_API_DX11` は、Unity 6.6 の DX11 の構成で定義します。DX11 と DX12 の両方がある場合は、定義された構成と定義されない構成の両方を解析し、DX11 と DX12 の構成を見分けます。バージョンが不明な場合も両方を解析します
 - 解析するプラットフォーム（[設定](configuration.md#unity) の `platforms`）に同じ API が 2 つ以上ある場合（Windows と Android の Vulkan など）は、`UNITY_PLATFORM_*` もプラットフォームごとの構成を解析します。
   `SHADER_API_MOBILE` やライトマップの符号化など、プラットフォーム・API・設定で決まるほかのマクロは、そのプラットフォームと API の構成で定義します（[プラットフォームと設定のマクロ](environments/unity.md#プラットフォームと設定のマクロ)）。
   tier によって変わるマクロ（モバイルの `UNITY_PBS_USE_BRDF2`・`UNITY_PBS_USE_BRDF3` など）は、定義された構成と定義されない構成の両方を解析します
@@ -221,8 +221,13 @@ Unity はコードブロックをステージごとにコンパイルし、そ�
 - `UNITY_COMPILER_DXC` は、DXC でコンパイルされる構成で定義します（[シェーダーのコンパイラ](environments/unity.md#シェーダーのコンパイラ)）。
   同じ構成が DXC と FXC の両方でコンパイルされる場合（バージョンが不明で、バージョンによってコンパイラが変わる場合など）は、定義された構成と定義されない構成の両方を解析します。
   `UNITY_COMPILER_HLSL` は定義しません（HLSLPROGRAM では Unity が定義しません。CGPROGRAM では `HLSLSupport.cginc` が定義します）
-- `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`SHADER_TARGET` が 45 以上の構成と、Vulkan・Metal の構成で定義します。Unity 6.6 からは、DX12 の構成と、DX12 のコンパイラが FXC (既定) のときの DX11 の構成でも、`SHADER_TARGET` に関係なく定義します（Unity 2022.3・6.3・6.6 で確認）。
-- `SHADER_TARGET` は `#pragma target` の値です (3.5 なら 35)。4.5 より高い指定 (4.6・5.0) でも 45 になります (Unity 2022.3〜6.6 で確認)
+- `SHADER_TARGET` は、`#pragma target`・`#pragma require`・ステージの指定が要求する機能で決まります（Unity 2022.3・6.3・6.6 で確認）
+  - `#pragma target` の `2.0` は 20、`3.0` は 30、`3.5`・`4.0` は 35、`4.5`・`4.6`・`5.0` は 45 です。指定が存在しない場合と、ほかの値（`4.1`・`6.0` など）では 25 です
+  - `#pragma require compute` では 45 以上、`#pragma geometry` では 40 以上、`#pragma hull`・`domain` では 46 以上（`#pragma target` が `4.5`・`5.0` の場合は 50）になります
+  - コンピュートシェーダーでは定義しません。include ファイルを単体で解析する場合は 45 として扱います
+- `SHADER_REQUIRE_*`（`SHADER_REQUIRE_COMPUTE` など）は、要求している機能ごとに定義します。コンピュートシェーダーでは定義しません
+- `SHADER_AVAILABLE_*` は、要求している機能と、その API が対応する機能ごとに定義します。`SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、`#pragma target` が 4.5 以上の構成（`4.6` は `SHADER_AVAILABLE_MSAATEX` だけ）と、Vulkan・Metal・Unity 6.6 以降の DX12 の構成で定義します
+- キーワードを指定した `#pragma target 4.5 キーワード` と `#pragma require 機能 : キーワード` は、そのキーワードが有効な構成でだけ、これらのマクロに反映します
 - 同じ名前を `multi_compile` などで宣言している場合は、その宣言に従います
 
 ### 3.2 両方の分岐を並べる（方法 A）

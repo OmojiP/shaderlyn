@@ -336,6 +336,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Slang: `__generic<…>` の後ろに書いた関数の属性も解析する
 - SL0001: Unity が `Parse error` にする ShaderLab の書き方をすべて報告する。命令の値に書けない数値 (`Cull 0`)、不足している引数 (`Blend One`)、既定値の指数表記 (`1e-5`)、
   属性に使用できない文字 (`[Header(日本語)]`)、存在しない命令と型、書ける順序の誤りなど。Unity 2022.3・6.3・6.6 の結果に合わせた
+- HL0387: FXC の予約語 `decl` (大文字と小文字を区別しない)・`String` と、`RasterizerOrderedTexture1D` などの型の名前を追加した
 - SG0384: `spirv` で、構造化バッファの要素のアドレスとほかのメモリのアドレスの両方を格納するポインター (E58003) も報告する
 - SG0308: 大きさを決めない配列を渡した関数の中の `getCount()` も報告する (E56002)
 - SG0375: `[Specialize]` のインターフェイスの仮引数に、具体的な型が 2 つ以上になる値を渡す呼び出しも報告する (E52008)
@@ -346,7 +347,9 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- UN0103: どの構成でも到達する `#error` を、Unity のバージョンが特定でき、すべての include を解決できた場合はエラーにした。これまでは CF0104 (情報) で伝えていた
 - SL1021: 既定の重要度を警告からエラーに変更した。Unity は不正な値を構文エラーにし、シェーダーを読み込まない
+- HL0377: Unity 6.5 以前では報告しないようにした。付属する DXC がノードシェーダーに対応しておらず、属性を無視する
 - SL0001: 引用符のないタグ (`Tags { LightMode = Always }`)、`Color (1,1,1,1)`、`[Header(a (b))]` など、Unity が受け付ける書き方を報告しないようにした
 - Slang: 呼び出しの多い関数を含むファイルと、大きなモジュールを `import` するファイルの解析に、数十秒から数分かかる問題を修正した
 - SG0376: コンパイル先が `hlsl` の場合に、関数型の `static` の変数を報告しないようにした
@@ -411,10 +414,11 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HLSL: 形の違うベクトルや行列どうしの演算 (`float4 + float2` など) の型を、DXC と同じく成分の少ないほうの形として扱う。
   これまでは型を特定できないものとして扱っていたため、結果を成分の多い変数に代入する誤り (CF0410) などを報告していなかった
 - HLSL: `unsigned int`・`unsigned int2`・`unsigned int2x2` を、DXC と同じく `uint`・`uint2`・`uint2x2` として扱う。これまでは宣言した変数を `int` として扱っていた
-- Unity: `#pragma target 4.6` / `5.0` のときも、`SHADER_TARGET` を 45 として定義する (Unity 2022.3〜6.6 で測定)。
-  これまでは 46・50 と定義し、Unity がコンパイルしない `#if SHADER_TARGET >= 46` の中を検査していた
-- Unity: 6.6 でビルドプロファイルの DX12 のコンパイラを DXC にしたプロジェクトでは、DX11 の構成で `#pragma target` が 4.5 未満のとき、
-  `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` を定義しない (0.3.7 は定義していた。Unity 6.6 で測定)
+- Unity: `SHADER_TARGET` を、Unity と同じく `#pragma target`・`#pragma require`・ステージの指定から決める (Unity 2022.3・6.3・6.6 で測定)。
+  `#pragma target` が存在しない場合は 25、`4.0` は 35、`4.6`・`5.0` は 45、`#pragma geometry` は 40 以上、`#pragma hull`・`domain` は 46 以上になる。
+  これまでは指定の値をそのまま使用し、存在しない場合は 45 としていた。コンピュートシェーダーでは、Unity と同じく定義しない
+- Unity: すべての `SHADER_AVAILABLE_*`・`SHADER_REQUIRE_*` と、`SHADER_TARGET_AVAILABLE`、6.6 の DX11 の `SHADER_API_DX11` を定義する。
+  これまで定義していた `SHADER_AVAILABLE_COMPUTE`・`SHADER_AVAILABLE_RANDOMWRITE`・`SHADER_AVAILABLE_MSAATEX` は、6.6 の DX11 の構成で `#pragma target` が 4.5 未満のときは定義しない (0.3.7 は定義していた)
 - Slang: SG0342 (インターフェイスの適合の循環) を、slangc と同じく、エントリポイントから到達するコードで使用される適合だけで判定する。
   これまでは、宣言しただけで使用しない構造体 (アプリケーションから適合を指定するものなど) も報告していた
 - HLSL: DXC 1.10 の試験と比較して見つかった、DXC が受け付けるコードの誤報告を修正する。

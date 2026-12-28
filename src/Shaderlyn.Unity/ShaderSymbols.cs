@@ -318,7 +318,7 @@ public static class ShaderSymbols
     /// <summary>展開する前のトークン列から、<c>#pragma</c> の名前と引数を読む。</summary>
     /// <param name="tokens">字句解析しただけのトークン列。</param>
     /// <returns>名前のトークンと、行の終わりまでの引数のトークン。</returns>
-    private static IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> EnumeratePragmaLines(
+    internal static IEnumerable<(ShaderSyntaxToken Name, IEnumerable<ShaderSyntaxToken> Arguments)> EnumeratePragmaLines(
         ImmutableArray<ShaderSyntaxToken> tokens)
     {
         for (int i = 0; i + 2 < tokens.Length; i++)

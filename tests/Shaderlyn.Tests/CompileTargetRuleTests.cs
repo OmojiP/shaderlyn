@@ -335,6 +335,22 @@ public sealed class CompileTargetRuleTests
             Analyze("#pragma require int64", "return 1;", new UnityOptions { EditorVersion = "6.3", GraphicsApis = [UnityGraphicsApi.Direct3D12] }),
             d => d.Id is "UN0203");
 
+    /// <summary>どの構成でも到達する <c>#error</c> は、マクロがすべて特定できている場合だけ誤りにする。</summary>
+    [Theory]
+    [InlineData("6.3", "", "UN0103")]
+    [InlineData(null, "", "CF0104")]
+    [InlineData("6.3", "#include \"Missing.hlsl\"\n", "CF0104")]
+    public void どの構成でも到達するerrorはマクロが特定できている場合だけ誤りにする(string? version, string include, string expected)
+        => Assert.Equal([expected], Analyze(include + "#if UNITY_VERSION != 1\n#error unsupported\n#endif", "return 1;", new UnityOptions { EditorVersion = version })
+            .Where(d => d.Id is "UN0103" or "CF0104").Select(d => d.Id).Distinct());
+
+    /// <summary>Unity 6.5 以前に付属する DXC は、ノードシェーダーの属性を無視する。</summary>
+    [Theory]
+    [InlineData("6.3", 0)]
+    [InlineData("6.6", 1)]
+    public void ノードシェーダーはUnity6_6以降で検査する(string version, int count)
+        => Assert.Equal(count, Analyze("#pragma use_dxc\n[NodeDispatchGrid(0, 1, 1)] void Node() { }", "return 1;", new UnityOptions { EditorVersion = version, GraphicsApis = [UnityGraphicsApi.Direct3D12] }).Count(d => d.Id == "HL0377"));
+
     private static ImmutableArray<Diagnostic> Analyze(string pragma, string body, string version, string declarations = "")
         => Analyze(pragma, body, new UnityOptions { EditorVersion = version }, declarations);
 
