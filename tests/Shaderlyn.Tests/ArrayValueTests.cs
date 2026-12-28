@@ -27,6 +27,17 @@ public sealed class ArrayValueTests
             fxc);
 
     [Theory]
+    [InlineData("struct T { float2 a; float b; }; T t = { l, l, l };", false)]
+    [InlineData("struct T { float2 a; float b; }; T t = { l, l };", true)]
+    [InlineData("struct S2 { float3 a; }; S2 t = { l, l, l };", false)]
+    [InlineData("{ struct S2 { float3 a; }; } S2 t = { l, l };", false)]
+    public void 関数の中で宣言した構造体のメンバーを数える(string statement, bool reported)
+    {
+        Assert.Equal(reported, Analyze(statement, fxc: false).Any(d => d.Id == "CF0412"));
+        Assert.Equal(reported, Analyze(statement, fxc: true).Any(d => d.Id == "CF0412"));
+    }
+
+    [Theory]
     [InlineData("float2 a; struct { float b; } s;", "l, l, l", false)]
     [InlineData("float2 a; struct { float b; } s;", "l, l", true)]
     [InlineData("float a; struct V { float2 b; } s[2];", "l, l, l, l, l", false)]

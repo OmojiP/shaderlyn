@@ -194,6 +194,8 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         ProgramStructs structs,
         ReportedLocations reported)
     {
+        StructDeclarationSyntax[] locals = [.. function.DescendantNodesAndSelf().OfType<LocalDeclarationStatementSyntax>().Select(s => s.Declaration).OfType<StructDeclarationSyntax>().Where(s => s.Name.Length > 0)];
+
         foreach (SyntaxNode node in function.DescendantNodesAndSelf())
         {
             if (!compilation.IsReportable((ShaderSyntaxNode)node))
@@ -204,7 +206,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
             switch (node)
             {
                 case VariableDeclarationSyntax declaration:
-                    AnalyzeInitializers(context, compilation, program, conditions, binder, declaration, structs.For(declaration, conditions), reported);
+                    AnalyzeInitializers(context, compilation, program, conditions, binder, declaration, WithLocalStructures(structs.For(declaration, conditions), locals, declaration), reported);
                     break;
 
                 case AssignmentExpressionSyntax assignment:
@@ -220,6 +222,30 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                     break;
             }
         }
+    }
+
+    /// <summary>宣言から参照できる、関数の中で宣言した構造体を加える。同じ名前の構造体を 2 つ以上参照できる場合は、どれを指すかを特定できないため除く。</summary>
+    private static IReadOnlyDictionary<string, StructDeclarationSyntax> WithLocalStructures(
+        IReadOnlyDictionary<string, StructDeclarationSyntax> structs, StructDeclarationSyntax[] locals, VariableDeclarationSyntax declaration)
+    {
+        if (locals.Length == 0)
+        {
+            return structs;
+        }
+
+        Dictionary<string, StructDeclarationSyntax> visible = new(structs, StringComparer.Ordinal);
+
+        foreach (IGrouping<string, StructDeclarationSyntax> named in locals.Where(s => s.Parent?.Parent is { } block && declaration.Ancestors().Contains(block)).GroupBy(s => s.Name, StringComparer.Ordinal))
+        {
+            _ = visible.Remove(named.Key);
+
+            if (named.Count() == 1)
+            {
+                visible.Add(named.Key, named.First());
+            }
+        }
+
+        return visible;
     }
 
     /// <summary>template の関数のうち、実体化されるか、戻り値の型が void になるかを特定できないもの。</summary>

@@ -346,7 +346,9 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - UN0305: Unity に付属するコンパイラが対応していない機能を報告する。`#pragma require` を書かない `WaveActiveSum`、整数の行列、`GatherCmpGreen` など、Vulkan 向けのコンパイルでエラーになるものが中心
 - HL0394: Unity のシェーダーも検査する。DX11 と DX12 のシェーダーモデルを、`#pragma target` と `#pragma require` から求める
 - HL0394: シェーダーモデルが対応していないシステム値 (`SV_Barycentrics`・`SV_ViewID`・`SV_ShadingRate` など) も報告する (DXC)
+- CF0412: 関数の中で宣言した構造体の初期化も検査する
 - CF0412: `struct { … } s;` の形で宣言したメンバーを数えず、正しい初期化を誤りとして報告していたのを修正した
+- HL0003: `[[vk::binding(1, 0)]]` のような二重角括弧の属性を、FXC でコンパイルする場合に報告する
 - HL0367: Unity 6.3 以前では、`Buffer` の要素の構造体を報告しない。付属する DXC が受け付ける
 - Unity: `#pragma require framebufferfetch` を書いたパスを、DX11・DX12・Vulkan のコンパイル先から除く。Unity はこの API でコンパイルしない
 - UN0101: `#pragma once` を書いたファイルを実際に 2 度取り込んでいて、関数か構造体が再定義になる場合はエラーにした

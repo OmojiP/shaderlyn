@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily;
+using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
@@ -29,11 +30,14 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
     {
         // 位置ごとに、使えないコンパイル先を集めてから 1 度だけ報告する。同じコードが構成ごとに何度も渡る。
         Dictionary<(string File, int Start), (ShaderSyntaxToken Token, string Construct, SortedSet<string> Subjects)> found = [];
+        HashSet<AnalyzedProgram> programs = new(ReferenceEqualityComparer.Instance);
 
         // エントリ関数の uniform 引数は、そのコードブロックのエントリポイントで決まる。
         // 同じステージの単位でもエントリポイントは違うので、前のコードブロックの繰り返しも歩く。
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes(includeRepeated: true))
         {
+            programs.Add(program);
+
             // 1 つのノードに複数の構文が当てはまることがあるので (エントリ関数の uniform 引数と、uniform 修飾子)、コンパイル先ごとに使用できないものを選ぶ。
             Construct? versioned = DescribeVersionedSyntax(node, compilation.GetExpressionTypeBinder(program));
             Construct? general = Describe(node, program) ?? DescribeNestedAngles(node);
@@ -67,19 +71,19 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                (string File, int Start) position = (construct.Token.Source.FilePath, construct.Token.Span.Start);
-
-                if (!found.TryGetValue(position, out var entry))
-                {
-                    entry = (construct.Token, construct.Name, new SortedSet<string>(StringComparer.Ordinal));
-                    found[position] = entry;
-                }
-
-                entry.Subjects.Add(target.Subject);
+                Add(construct.Token, construct.Name, target);
             }
 
             bool IsUnavailable(Construct? candidate, HlslCompileTarget target)
                 => candidate is not null && (candidate.CheckWithoutTargets || !withoutTargets) && !candidate.IsAvailable(target.Dialect);
+        }
+
+        foreach (AnalyzedProgram program in programs)
+        {
+            foreach ((ShaderSyntaxToken token, HlslCompileTarget target) in FindAnnotations(compilation, program))
+            {
+                Add(token, "二重角括弧の属性 ([[…]])", target);
+            }
         }
 
         foreach ((ShaderSyntaxToken token, string name, SortedSet<string> subjects) in found.Values)
@@ -88,6 +92,64 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             {
                 context.ReportDiagnostic(Diagnostic.Create(
                     ShaderDescriptors.UnsupportedDeclaration, location, name, string.Join("・", subjects)));
+            }
+        }
+
+        void Add(ShaderSyntaxToken token, string name, HlslCompileTarget target)
+        {
+            (string File, int Start) position = (token.Source.FilePath, token.Span.Start);
+
+            if (!found.TryGetValue(position, out var entry))
+            {
+                entry = (token, name, new SortedSet<string>(StringComparer.Ordinal));
+                found[position] = entry;
+            }
+
+            entry.Subjects.Add(target.Subject);
+        }
+    }
+
+    /// <summary>FXC が構文の誤りにする <c>[[vk::binding(1, 0)]]</c> などの属性と、そこに到達する FXC のコンパイル先を列挙する。</summary>
+    /// <remarks>
+    /// パーサーは属性を構文木に残さないため、トークンの並びから見つける。
+    /// 属性だけを <c>#ifdef</c> で囲むことが多いので、条件は続く宣言ではなく、属性のトークンの範囲から求める。
+    /// </remarks>
+    private static IEnumerable<(ShaderSyntaxToken Token, HlslCompileTarget Target)> FindAnnotations(ShaderCompilation compilation, AnalyzedProgram program)
+    {
+        ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
+        HlslLanguageOptions options = program.Tree.Hlsl();
+        bool withoutTargets = options.CompileTargets.IsDefaultOrEmpty;
+
+        if (!(withoutTargets ? options.Dialects : options.CompileTargets.Select(t => t.Dialect)).Any(d => d.Compiler == HlslCompiler.Fxc))
+        {
+            yield break;
+        }
+
+        for (int i = 0; i + 1 < tokens.Length; i++)
+        {
+            if (tokens[i].Kind != ShaderSyntaxKind.OpenBracketToken || tokens[i + 1].Kind != ShaderSyntaxKind.OpenBracketToken || !compilation.IsReportable(tokens[i]))
+            {
+                continue;
+            }
+
+            SymbolCondition condition = program.AnalyzedCondition;
+
+            foreach (ConditionalTokenRange range in program.Tree.PreprocessResult.ConditionalRegions)
+            {
+                if (range.Start <= i && i < range.Start + range.Length)
+                {
+                    condition = condition.And(range.Condition);
+                }
+            }
+
+            // コンパイル先が不明な場合は、どの構成にも存在する属性だけを報告する。
+            IEnumerable<HlslCompileTarget> targets = !withoutTargets ? CompileTargets.Reaching(compilation, condition, program)
+                : condition.IsAlways ? options.Dialects.Select(d => new HlslCompileTarget(string.Empty, d))
+                : [];
+
+            foreach (HlslCompileTarget target in targets.Where(t => t.Dialect.Compiler == HlslCompiler.Fxc))
+            {
+                yield return (tokens[i], target);
             }
         }
     }
@@ -379,6 +441,10 @@ internal static class CompileTargets
     /// <returns>届く、使えるコンパイル先。コンパイル先が分からなければ空。</returns>
     /// <remarks>ノードの出現条件と、コンパイル先の構成の条件が両立するなら届く。出現条件が分からなければ、木を解析した構成で決める。</remarks>
     public static IEnumerable<HlslCompileTarget> Reaching(ShaderCompilation compilation, ShaderSyntaxNode node, AnalyzedProgram program)
+        => program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty ? [] : Reaching(compilation, compilation.GetEffectiveCondition(node, program), program);
+
+    /// <summary>条件が成り立つ構成で到達するコンパイル先を求める。</summary>
+    public static IEnumerable<HlslCompileTarget> Reaching(ShaderCompilation compilation, SymbolCondition condition, AnalyzedProgram program)
     {
         ImmutableArray<HlslCompileTarget> targets = program.Tree.Hlsl().CompileTargets;
 
@@ -387,7 +453,6 @@ internal static class CompileTargets
             yield break;
         }
 
-        SymbolCondition condition = compilation.GetEffectiveCondition(node, program);
         Semantics.Conditional.ConditionMap? map = null;
 
         foreach (HlslCompileTarget target in targets)

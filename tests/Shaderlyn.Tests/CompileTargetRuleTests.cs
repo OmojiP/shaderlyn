@@ -24,6 +24,25 @@ public sealed class CompileTargetRuleTests
     }
 
     [Theory]
+    [InlineData("", "[[vk::binding(1, 0)]] Texture2D t;", true)]
+    [InlineData("", "#ifdef UNITY_COMPILER_DXC\n[[vk::binding(1, 0)]]\n#endif\nTexture2D t;", false)]
+    [InlineData("", "float f([[vk::ext_literal]] float a) { return a; }", true)]
+    [InlineData("#pragma use_dxc", "[[vk::binding(1, 0)]] Texture2D t;", false)]
+    public void FXCに到達する二重角括弧の属性を報告する(string pragma, string declarations, bool reported)
+        => Assert.Equal(reported, Analyze(pragma, "return 1;", "6.3", declarations).Any(d => d.Id == "HL0003" && d.GetMessage().StartsWith("二重角括弧", StringComparison.Ordinal)));
+
+    [Theory]
+    [InlineData("", "二重角括弧の属性 ([[…]]) は 環境：vulkan (FXC) では使用できません。")]
+    [InlineData("#pragma use_dxc", null)]
+    public void 二重角括弧の属性は囲む条件が成り立つコンパイル先だけを報告する(string pragma, string? expected)
+    {
+        UnityOptions options = new() { EditorVersion = "6.3", GraphicsApis = [UnityGraphicsApi.Direct3D12, UnityGraphicsApi.Vulkan] };
+        ImmutableArray<Diagnostic> diagnostics = Analyze(pragma, "return 1;", options, "#ifdef SHADER_API_VULKAN\n[[vk::binding(1, 0)]]\n#endif\nTexture2D t;");
+
+        Assert.Equal(expected, diagnostics.SingleOrDefault(d => d.Id == "HL0003")?.GetMessage());
+    }
+
+    [Theory]
     [InlineData("float32_t3 v = 1; return v.x;", "型 float32_t3")]
     [InlineData("vector<uint32_t, 2> v = 1; return v.x;", "型 uint32_t")]
     [InlineData("float16_t v = 1; return v;", "型 float16_t")]

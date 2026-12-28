@@ -110,7 +110,7 @@ internal sealed partial class ShaderVariableAnalyzer : SemanticRuleAnalyzer
                     isRejected = t => !fxcOnly || t.Dialect.Compiler == HlslCompiler.Fxc;
                 }
 
-                foreach ((IdentifierExpressionSyntax identifier, FunctionDeclarationSyntax function) in references[candidate.Variable.Name])
+                foreach ((IdentifierExpressionSyntax identifier, FunctionDeclarationSyntax function) in references[candidate.Variable.Name].Concat(FindCopies(candidate.Variable.Name).SelectMany(copy => references[copy])))
                 {
                     if (!paths.TryGetValue(function, out SymbolCondition path)
                         // 構造体の宣言に続けて宣言した変数は、名前の解決では見つからない。
@@ -132,6 +132,17 @@ internal sealed partial class ShaderVariableAnalyzer : SemanticRuleAnalyzer
                     reported.AddConditional(program, candidate.Declaration, when, candidate.Descriptor, location, message, condition => [ConditionalReports.Describe(condition) + message]);
                 }
             }
+
+            // 変数の値をそのまま初期値にした、書き換えない static の変数 (static Light s = _Light;)。
+            IEnumerable<string> FindCopies(string name)
+                => program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>()
+                    .Where(d => d.HasModifier("static") && compilation.GetEffectiveCondition(d, program).IsAlways)
+                    .SelectMany(d => d.Variables)
+                    .Where(v => v.Initializer is IdentifierExpressionSyntax value && value.Name == name && !references[v.Name].Any(r => IsWritten(r.Identifier)))
+                    .Select(v => v.Name);
+
+            static bool IsWritten(IdentifierExpressionSyntax identifier)
+                => identifier.Ancestors().Any(a => (a is AssignmentExpressionSyntax assignment && ReferenceEquals(HlslWrite.RootOf(assignment.Left), identifier)) || a is InvocationExpressionSyntax);
 
             // 仮引数に渡す場合は、呼び出す関数の中で使用されるかを調べる。
             bool IsUsed(IdentifierExpressionSyntax identifier, FunctionDeclarationSyntax function, int depth)
