@@ -66,25 +66,29 @@ for (const oraclePath of oracles) {
   const ours = await analyze(paths, oracle.language, (path, analyzed) => oracle.language === "hlsl"
     ? hlslConfigFor(oracle.compiler, oracle.files[path].args, analyzed, oracle.files[path].directive)
     : configFor(oracle.language, oracle.files[path].args, path),
-    path => appendsTestEntry(oracle, path));
+    path => appendsTestEntry(oracle, path),
+    // Unity で記録したものは、同じプロジェクトの設定とパッケージで解析する。
+    oracle.project ? ["--unity-project", oracle.project] : []);
 
   let falsePositives = 0;
   let misses = 0;
   let early = 0;
   let agreed = 0;
+  let advice = 0;
   let failing = 0;
 
   for (const path of paths) {
     const expected = oracle.files[path].errors.map(e => ({ ...e, path: e.file && !anyLine(e) ? includedPath(path, e.file) : path }));
     const reported = ours.filter(d => d.analyzed === key(path));
-    const row = { file: path, theirs: expected, ours: reported.map(({ analyzed, ...d }) => d), falsePositives: [], agreed: [], misses: [], early: [] };
+    const row = { file: path, theirs: expected, ours: reported.map(({ analyzed, ...d }) => d), falsePositives: [], agreed: [], advice: [], misses: [], early: [] };
 
     if (expected.length === 0) {
       // コンパイラも同じ行に警告を出したもの (Shaderlyn も警告の場合) と、試験のほかの指示の引数で誤りか警告が出た行のものは、誤報告にしない。
       const sameLine = (d, list) => (list ?? []).some(e => d.line === e.line && key(d.file) === key(e.file ? includedPath(path, e.file) : path));
       for (const d of reported.filter(d => d.severity !== "info")) {
         const agrees = (d.severity === "warning" && sameLine(d, oracle.files[path].warnings)) || sameLine(d, oracle.files[path].others);
-        (agrees ? row.agreed : row.falsePositives).push(d);
+        // Unity の警告は、コンパイラが指摘しない書き方への助言なので、誤報告と分けて数える。
+        (oracle.language === "unity" && d.severity === "warning" ? row.advice : agrees ? row.agreed : row.falsePositives).push(d);
       }
     } else {
       failing++;
@@ -97,6 +101,7 @@ for (const oraclePath of oracles) {
 
     falsePositives += row.falsePositives.length;
     agreed += row.agreed.length;
+    advice += row.advice.length;
     misses += row.misses.length;
     early += row.early.length;
     rows.push(row);
@@ -117,7 +122,8 @@ for (const oraclePath of oracles) {
   anyDifference ||= falsePositives + misses + early > 0;
   console.log(`${oraclePath} (${oracle.tool}): ${paths.length} ファイル、コンパイラが誤りにする ${failing}。`
     + `誤報告 ${falsePositives} 件、見落とし ${misses} 件、先走り ${early} 件`
-    + (agreed > 0 ? ` (コンパイラも警告するか、試験のほかの指示で報告するもの ${agreed} 件は誤報告に含めない)` : ""));
+    + (agreed > 0 ? ` (コンパイラも警告するか、試験のほかの指示で報告するもの ${agreed} 件は誤報告に含めない)` : "")
+    + (advice > 0 ? `。警告 ${advice} 件は誤報告に含めない` : ""));
 }
 
 for (const { path, seconds } of times.sort((a, b) => b.seconds - a.seconds).slice(0, slowest)) {
@@ -138,7 +144,7 @@ process.exit(anyDifference ? 1 : 0);
  * Shaderlyn に掛け、指摘に「どのファイルを解析したときのものか」を付けて返す。
  * withTestEntry が真のファイルは、コンパイラに掛けたものと同じく末尾に空のエントリポイントを加えた写しを、同じフォルダーに作って解析する。
  */
-async function analyze(paths, language, configOf, withTestEntry) {
+async function analyze(paths, language, configOf, withTestEntry, options) {
   const results = new Array(paths.length);
   let next = 0;
 
@@ -152,7 +158,7 @@ async function analyze(paths, language, configOf, withTestEntry) {
     // 取り込んだファイルの指摘も、解析したファイルごとに分けたいので、1 ファイルずつ渡す。
     const config = configOf(path, analyzed);
     const started = performance.now();
-    const run = await execute([...(config ? ["--config", config] : ["--no-config"]), "--environment", language, "--format", "json", "--include-trace", "none", analyzed]);
+    const run = await execute([...(config ? ["--config", config] : ["--no-config"]), "--environment", language, "--format", "json", "--include-trace", "none", ...options, analyzed]);
     times.push({ path, seconds: (performance.now() - started) / 1000 });
     if (copy) {
       rmSync(copy, { force: true });

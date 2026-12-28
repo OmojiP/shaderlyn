@@ -1,0 +1,128 @@
+// シェーダーを Unity でコンパイルし、エラーの行を JSON に記録する。compare.mjs が正解として読み込む。
+//
+// 使い方 (リポジトリのルートで):
+//   node tools/oracles/unity/unity.mjs <フォルダー>... --project=<Unity のプロジェクト> --out=<JSON のパス> [--apis=dx11,dx12,vulkan]
+//
+// Unity.exe の場所は環境変数 SHADERLYN_UNITY で渡す。プロジェクトと同じバージョンのエディターを指定する。
+// フォルダーの中身を、プロジェクトの Assets/ShaderlynOracle/Cases/<番号> に写してコンパイルする。
+// 写したファイルは、compare.mjs がプロジェクトの設定と合わせて解析するために残す。次の記録の前に作り直すので、専用のプロジェクトを使用する。
+//
+// 構成は、パスの #pragma multi_compile・shader_feature の組み合わせ。64 を超える場合は、既定の構成から 1 行ずつ変えたものだけにする。
+// D3D の結果は起動したときの API で決まるので、dx11 と dx12 は 1 回ずつ起動する。2022.3 は、バッチモードの DX12 で起動できない場合がある。
+// Unity は、プリプロセッサのエラーを実際より 1 行前に、#pragma で指定した関数が存在しないエラーを HLSLPROGRAM の行に出すので、実際の行に合わせる。
+// 終了コードは、記録できれば 0、Unity が失敗した場合は 1、使い方の誤りは 2。
+
+import { spawnSync } from "node:child_process";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const args = process.argv.slice(2);
+const option = name => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const folders = args.filter(a => !a.startsWith("--"));
+const unity = process.env.SHADERLYN_UNITY;
+const out = option("out");
+const project = option("project") && resolve(option("project"));
+
+if (folders.length === 0 || !out || !project || !unity) {
+  console.error("使い方: SHADERLYN_UNITY=<Unity.exe> node tools/oracles/unity/unity.mjs <フォルダー>... --project=<Unity のプロジェクト> --out=<JSON のパス> [--apis=dx11,dx12,vulkan]");
+  process.exit(2);
+}
+
+if (!existsSync(join(project, "ProjectSettings", "ProjectVersion.txt"))) {
+  console.error(`Unity のプロジェクトではありません (${project})。`);
+  process.exit(2);
+}
+
+const root = join(project, "Assets", "ShaderlynOracle");
+rmSync(root, { recursive: true, force: true });
+mkdirSync(join(root, "Editor"), { recursive: true });
+copyFileSync(join(dirname(fileURLToPath(import.meta.url)), "ShaderlynOracle.cs"), join(root, "Editor", "ShaderlynOracle.cs"));
+
+const kept = [".shader", ".hlsl", ".cginc", ".hlslinc", ".glslinc"];
+folders.forEach((folder, index) => cpSync(folder, join(root, "Cases", String(index)), {
+  recursive: true,
+  filter: source => extname(source) === "" || kept.includes(extname(source).toLowerCase()),
+}));
+
+mkdirSync(dirname(resolve(out)), { recursive: true });
+
+const apis = (option("apis") ?? "dx11,dx12,vulkan").split(",");
+const vulkan = apis.includes("vulkan");
+const devices = apis.filter(a => a === "dx11" || a === "dx12");
+const all = new Map();
+let tool = "";
+
+for (const [index, device] of (devices.length > 0 ? devices : ["dx11"]).entries()) {
+  const platforms = [...(devices.length > 0 ? ["D3D"] : []), ...(vulkan && index === 0 ? ["Vulkan"] : [])];
+  const recorded = compile(device, platforms);
+  tool = recorded.tool;
+
+  for (const [path, messages] of Object.entries(recorded.files)) {
+    const named = messages.map(m => ({ ...m, platform: m.platform === "Vulkan" ? "vulkan" : m.platform === "D3D" ? device : `${m.platform} (${device})` }));
+    all.set(path, [...(all.get(path) ?? []), ...named]);
+  }
+}
+
+const files = {};
+
+for (const [path, messages] of all) {
+  const absolute = join(project, path);
+  const of = severity => merge(messages.filter(m => m.severity === severity), absolute);
+  files[absolute] = { errors: of("Error"), warnings: of("Warning"), notCompiled: of("NotCompiled") };
+}
+
+writeFileSync(out, JSON.stringify({ language: "unity", tool, project, apis, files }, null, 1));
+console.log(`${out}: ${Object.keys(files).length} ファイル、エラーのあるもの ${Object.values(files).filter(f => f.errors.length > 0).length}`);
+
+/** メッセージの行。関数が存在しないエラーは、その関数を指定した #pragma の行も lines に加える。 */
+function positionOf({ line, message }, file) {
+  const lines = existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/) : [];
+  const next = lines[line] ?? "";
+  const kernel = /^Did not find shader kernel '(\w+)' to compile/.exec(message)?.[1];
+
+  if (kernel) {
+    const pragma = new RegExp(`^\\s*#\\s*pragma\\s+\\w+\\s+${kernel}\\b`);
+    const end = lines.findIndex((l, i) => i >= line && /^\s*END(HLSL|CG)\b/.test(l));
+    return { line, lines: lines.flatMap((l, i) => i >= line && i < end && pragma.test(l) ? [i + 1] : []) };
+  }
+
+  const preprocessor = /open include file|Unexpected #|macro name|conditional expression|single identifier/.test(message)
+    || (/^\s*#\s*error\b/.test(next) && next.includes(message.trim()));
+  return { line: preprocessor && /^\s*#/.test(next) ? line + 1 : line };
+}
+
+/** Unity を 1 回起動してコンパイルし、メッセージを返す。 */
+function compile(device, platforms) {
+  const raw = resolve(`${out}.${device}.raw.json`);
+  const log = resolve(`${out}.${device}.log`);
+  rmSync(raw, { force: true });
+
+  const run = spawnSync(unity, [
+    "-batchmode", device === "dx12" ? "-force-d3d12" : "-force-d3d11", "-projectPath", project, "-executeMethod", "ShaderlynOracle.Run", "-logFile", log,
+    "-oracleFolder", "Assets/ShaderlynOracle/Cases", "-oraclePlatforms", platforms.join(","), "-oracleOut", raw,
+  ], { stdio: "inherit" });
+
+  if (run.status !== 0 || !existsSync(raw)) {
+    console.error(`Unity が記録できませんでした (終了コード ${run.status})。ログ: ${log}`);
+    process.exit(1);
+  }
+
+  return JSON.parse(readFileSync(raw, "utf8"));
+}
+
+/** 同じ行の同じメッセージを 1 つにまとめ、出たプラットフォームとキーワードを並べる。行の順に返す。 */
+function merge(messages, shader) {
+  const found = new Map();
+
+  for (const m of messages) {
+    const file = m.file && resolve(isAbsolute(m.file) ? m.file : join(project, m.file));
+    const other = file && file.toLowerCase() !== shader.toLowerCase() ? file : undefined;
+    const id = `${other ?? ""}|${m.line}|${m.message}`;
+    const entry = found.get(id) ?? { ...positionOf(m, file ?? shader), message: m.message, ...(other ? { file: other } : {}), configurations: [] };
+    entry.configurations.push(`${m.platform}${m.keywords ? ` ${m.keywords}` : ""}`);
+    found.set(id, entry);
+  }
+
+  return [...found.values()].sort((a, b) => a.line - b.line);
+}
