@@ -5,6 +5,7 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
 using Shaderlyn.Hlsl.Parsing;
 using Shaderlyn.Semantics;
+using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Analysis;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
@@ -82,7 +83,7 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
         }
 
         // シェーダーモデル 6.9 以降の DXC は、長いベクトルを受け付ける。シェーダーモデルが不明な場合は、受け付けるものとして扱う。
-        int dxcMaximum = name == "vector" && program.Unit.Target is null or { Major: > 6 } or { Major: 6, Minor: >= 9 } ? MaxLongVector : 4;
+        int dxcMaximum = name == "vector" && compilation.Environment is not IHlslEnvironment { SupportsLongVectors: false } && program.Unit.Target is null or { Major: > 6 } or { Major: 6, Minor: >= 9 } ? MaxLongVector : 4;
 
         foreach (ImmutableArray<ShaderSyntaxToken> argument in arguments.Skip(1))
         {

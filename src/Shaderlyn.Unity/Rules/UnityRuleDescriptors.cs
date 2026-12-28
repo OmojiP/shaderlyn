@@ -141,7 +141,7 @@ internal static class UnityRuleDescriptors
     public static DiagnosticDescriptor PragmaOnceIgnored { get; } = new(
         id: "UN0101",
         title: "Unity では #pragma once が無効です",
-        messageFormat: "Unity では #pragma once が無効です。このファイルを 2 度取り込むと、中の宣言が再定義のエラーになります。#ifndef / #define / #endif のインクルードガードで囲んでください。",
+        messageFormat: "Unity では #pragma once が無効です。{0}#ifndef / #define / #endif のインクルードガードで囲んでください。",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Warning,
         description: "Unity のシェーダーのプリプロセッサは #pragma once を無視します (Unity 2022.3 / 6.3 / 6.6 で確認しました)。"

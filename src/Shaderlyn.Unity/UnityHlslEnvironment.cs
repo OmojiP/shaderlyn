@@ -75,9 +75,15 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     bool IHlslEnvironment.SupportsNodeShaders => _options.VersionBand is null or UnityVersionBand.Unity6_6OrLater;
 
     /// <inheritdoc/>
+    /// <remarks>2022.3・6.3・6.6 のどれでもエラーになる。</remarks>
+    bool IHlslEnvironment.SupportsLongVectors => false;
+
+    /// <inheritdoc/>
     /// <remarks>Unity のバージョンが不明な場合は <c>UNITY_VERSION</c> の値が、取り込みを解決できない場合はヘッダのマクロが、実際と違う。</remarks>
     bool IHlslEnvironment.KnowsAllMacros(AnalyzedProgram program)
-        => _options.VersionBand is not null && !program.EntryPoints.IsDefaultOrEmpty && program.UnresolvedIncludes.IsDefaultOrEmpty;
+        => _options.VersionBand is not null
+           && (!program.EntryPoints.IsDefaultOrEmpty || program.Tree.Pragmas.Any(p => p.Name == "raytracing"))
+           && program.UnresolvedIncludes.IsDefaultOrEmpty;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -298,9 +304,16 @@ public sealed class UnityHlslEnvironment(UnityOptions options) : IHlslEnvironmen
     /// <returns>組。</returns>
     private ImmutableArray<UnityGraphicsTarget> ReadGraphicsTargets(ShaderCompilationUnit unit, UnityCompilerPragmas? included, UnityCompilerPragmas? includedWithPragmas)
     {
-        UnityCompilerPragmas pragmas = UnityCompilerPragmas.Read(WithIncludeTokens(unit, new ShaderLexer(unit.Text).Lex(out _)));
+        ImmutableArray<ShaderSyntaxToken> tokens = WithIncludeTokens(unit, new ShaderLexer(unit.Text).Lex(out _));
+        UnityCompilerPragmas pragmas = UnityCompilerPragmas.Read(tokens);
         ImmutableArray<UnityGraphicsTarget> configured = _options.Targets;
         UnityGraphicsTarget[] compiled = [.. configured.Where(t => !Excluded(t.Api))];
+
+        // レイトレーシングのパスは DX12 でだけコンパイルされる。
+        if (compiled.Any(t => t.Api == UnityGraphicsApi.Direct3D12) && ShaderSymbols.EnumeratePragmaLines(tokens).Any(line => line.Name.Text == "raytracing"))
+        {
+            compiled = [.. compiled.Where(t => t.Api == UnityGraphicsApi.Direct3D12)];
+        }
 
         return compiled.Length == 0 ? configured : [.. compiled];
 

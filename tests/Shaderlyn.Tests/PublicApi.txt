@@ -1416,6 +1416,7 @@ Shaderlyn.Semantics.Environments.HlslShaderTarget :: virtual System.Int32 GetHas
 Shaderlyn.Semantics.Environments.HlslShaderTarget :: virtual System.String ToString()
 Shaderlyn.Semantics.Environments.IHlslEnvironment : interface (Shaderlyn.Semantics.Environments.IShaderEnvironment)
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean KnowsAllMacros(Shaderlyn.Semantics.AnalyzedProgram)
+Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsLongVectors { get; }
 Shaderlyn.Semantics.Environments.IHlslEnvironment :: virtual System.Boolean SupportsNodeShaders { get; }
 Shaderlyn.Semantics.Environments.IShaderEnvironment : interface
 Shaderlyn.Semantics.Environments.IShaderEnvironment :: abstract Shaderlyn.CFamily.Preprocessing.PreprocessorOptions ConfigurePreprocessor(Shaderlyn.CFamily.Preprocessing.PreprocessorOptions, Shaderlyn.Semantics.SemanticsOptions)

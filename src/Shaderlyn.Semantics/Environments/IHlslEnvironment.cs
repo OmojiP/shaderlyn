@@ -22,6 +22,9 @@ public interface IHlslEnvironment : IShaderEnvironment
     /// <summary>環境の DXC が、ワークグラフのノードシェーダー (DXC 1.8 で追加) に対応しているか。対応していない場合は、属性が無視される。</summary>
     bool SupportsNodeShaders => true;
 
+    /// <summary>環境の DXC が、要素が 5 つ以上のベクトル (シェーダーモデル 6.9) に対応しているか。</summary>
+    bool SupportsLongVectors => true;
+
     /// <summary>環境が必ずコンパイルするコードで、定義されるマクロがすべて特定できているか。</summary>
     /// <param name="program">解析したコード。</param>
     /// <returns>特定できている場合は、どの構成でも到達する <c>#error</c> を誤りとして報告できる。</returns>

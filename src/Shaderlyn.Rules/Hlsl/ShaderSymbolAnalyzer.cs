@@ -117,6 +117,7 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
     /// 判定はプリプロセッサが行い、このファイルに書かれた条件だけを記録している
     /// (<see cref="PreprocessResult.NeverTrueConditions"/>)。
     /// 同じ指令は既定の構成とバリアントの両方で読まれるので、位置ごとに 1 回だけ報告する。
+    /// 共通コード片 (<c>HLSLINCLUDE</c>) の条件は、宣言の異なるほかのパスで成り立つことがあるので、どのパスでも成り立たないものだけを報告する。
     /// </remarks>
     private static void ReportNeverTrue(
         SyntaxTreeAnalysisContext context,
@@ -126,7 +127,9 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
     {
         foreach (NeverTrueCondition condition in result.NeverTrueConditions)
         {
-            if (!compilation.IsWrittenHere(condition.Directive) || !reported.Add((condition.Directive.Source.FilePath, condition.Directive.Span)))
+            if (!compilation.IsWrittenHere(condition.Directive)
+                || compilation.Programs.Any(p => MayHold(p.Tree.PreprocessResult, condition.Directive))
+                || !reported.Add((condition.Directive.Source.FilePath, condition.Directive.Span)))
             {
                 continue;
             }
@@ -134,6 +137,15 @@ internal sealed class ShaderSymbolAnalyzer : SemanticRuleAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(
                 ShaderDescriptors.NeverTrueCondition, condition.Directive.GetLocation(), condition.Text));
         }
+    }
+
+    /// <summary>そのパスが条件を評価していて、成り立たないとは判定していないかを返す。</summary>
+    private static bool MayHold(PreprocessResult result, ShaderSyntaxToken directive)
+    {
+        int line = directive.GetLocation().LineSpan.Start.Line;
+
+        return result.ConditionalIdentifiers.Any(t => t.Source.FilePath == directive.Source.FilePath && t.GetLocation().LineSpan.Start.Line == line)
+               && result.NeverTrueConditions.All(c => c.Directive.Source.FilePath != directive.Source.FilePath || c.Directive.GetLocation().LineSpan.Start.Line != line);
     }
 
     /// <summary>宣言されていないシンボルを報告する。</summary>

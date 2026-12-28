@@ -414,6 +414,21 @@ public sealed class HlslRuleTests
         Assert.Contains("_A == 2", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>共通コード片の条件は、どのパスでも成り立たない場合だけ報告することを検証する。</summary>
+    [Theory]
+    [InlineData("#pragma multi_compile _ _X _Y", true)]
+    [InlineData("#pragma multi_compile _ _X\n#pragma multi_compile _ _Y", false)]
+    public void 共通コード片の条件はどのパスでも成り立たない場合だけ報告する(string second, bool expected)
+    {
+        string Pass(string pragmas) => $"Pass {{ HLSLPROGRAM\n{pragmas}\n{string.Join("\n", ValidProgram)}\nENDHLSL }}\n";
+
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            "Shader \"T\" { SubShader {\nHLSLINCLUDE\n#if defined(_X) && defined(_Y)\nfloat _Never;\n#endif\nENDHLSL\n"
+            + Pass("#pragma multi_compile _ _X _Y") + Pass(second) + "} }\n");
+
+        Assert.True(expected == diagnostics.Any(d => d.Id == "CF0203"), Describe(diagnostics));
+    }
+
     [Fact]
     public void 取り込んだヘッダの成り立たない条件は報告しない()
     {
@@ -940,6 +955,22 @@ public sealed class HlslRuleTests
         Assert.Contains("sampleTexture", diagnostic.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("!SHADER_DEBUG", diagnostic.GetMessage(), StringComparison.Ordinal);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+    }
+
+    /// <summary>組み込み関数と同じ名前の関数は、定義が存在しない構成では組み込み関数を呼び出すので報告しないことを検証する。</summary>
+    /// <remarks>6.6 の URP の Common.hlsl は、DXC の構成でだけ tex2D を定義する。</remarks>
+    [Fact]
+    public void 組み込み関数と同じ名前の定義が一部の構成にだけある場合は報告しない()
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(Shader(
+            "#pragma multi_compile _ _EMULATE",
+            "sampler2D _Tex;",
+            "#ifdef _EMULATE",
+            "half4 tex2D(sampler2D s, float2 uv, int lod) { return 1; }",
+            "#endif",
+            "half4 frag() : SV_Target { return tex2D(_Tex, float2(0, 0)); }"));
+
+        Assert.False(Has(diagnostics, "CF0311"), Describe(diagnostics));
     }
 
     [Fact]
