@@ -117,7 +117,7 @@ internal sealed class StageIntrinsicAnalyzer : SemanticRuleAnalyzer
                     StageRestrictedFeatureAnalyzer.ReachThroughTakenBranches(compilation, program, entry, compiled);
                 HlslValueUse values = new(compilation, program, _stages.Constants, _stages.Types, entry);
 
-                foreach (FunctionDeclarationSyntax function in stage == Library ? [entry] : reached)
+                foreach (FunctionDeclarationSyntax function in reached)
                 {
                     foreach (ShaderSyntaxNode node in uses[function])
                     {

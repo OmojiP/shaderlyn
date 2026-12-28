@@ -53,11 +53,11 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
         "ThreadNodeOutputRecords", "GroupNodeOutputRecords");
 
     /// <summary>コンパイラに組み込まれた名前空間。</summary>
-    private static readonly FrozenSet<string> BuiltInNamespaces = Set("dx", "vk", "hlsl", "linalg");
+    internal static readonly FrozenSet<string> BuiltInNamespaces = Set("dx", "vk", "hlsl", "linalg");
 
     private HashSet<string>? _declared;
     private readonly Dictionary<(AnalyzedProgram, string), ImmutableArray<ShaderSyntaxNode>> _declarations = [];
-    private readonly Dictionary<AnalyzedProgram, bool> _usesUsing = [];
+    private readonly Dictionary<AnalyzedProgram, HlslNamespaces> _namespaces = [];
 
     /// <summary>型を使用できない場合に、その範囲を表す言葉を返す。</summary>
     /// <param name="program">型を使用する木。</param>
@@ -118,25 +118,22 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
             return "どこにも";
         }
 
-        return HlslKeywords.IsKnownTypeName(name) || CommonTypes.Contains(name) || MayComeFromBuiltInNamespace(program, name) ? null : "どこにも";
+        return HlslKeywords.IsKnownTypeName(name) || CommonTypes.Contains(name) || MayComeFromBuiltInNamespace(program, token) ? null : "どこにも";
     }
 
     /// <summary><c>using namespace</c> で取り込んだ組み込みの名前空間の型か。<c>dx</c> 以外の名前空間の型は特定できない。</summary>
-    private static bool MayComeFromBuiltInNamespace(AnalyzedProgram program, string name)
-    {
-        ImmutableArray<ShaderSyntaxToken> tokens = [.. program.Tree.PreprocessResult.Tokens];
+    private bool MayComeFromBuiltInNamespace(AnalyzedProgram program, ShaderSyntaxToken token)
+        => BuiltInNamespaces.Any(n => (n != "dx" || token.Text == "HitObject") && NamespacesOf(program).Imports(n, token));
 
-        return Enumerable.Range(0, Math.Max(tokens.Length - 2, 0)).Any(i => tokens[i].Text == "using"
-            && tokens[i + 1].Text == "namespace"
-            && BuiltInNamespaces.Contains(tokens[i + 2].Text)
-            && (tokens[i + 2].Text != "dx" || name == "HitObject"));
-    }
-
-    /// <summary><c>using namespace</c> で、名前空間を取り込んでいるか。</summary>
-    public static bool UsesNamespace(AnalyzedProgram program, string name)
+    /// <summary>木の名前空間の有効範囲。</summary>
+    public HlslNamespaces NamespacesOf(AnalyzedProgram program)
     {
-        ImmutableArray<ShaderSyntaxToken> tokens = [.. program.Tree.PreprocessResult.Tokens];
-        return Enumerable.Range(0, Math.Max(tokens.Length - 2, 0)).Any(i => tokens[i].Text == "using" && tokens[i + 1].Text == "namespace" && tokens[i + 2].Text == name);
+        if (!_namespaces.TryGetValue(program, out HlslNamespaces? namespaces))
+        {
+            _namespaces[program] = namespaces = new HlslNamespaces(compilation, program);
+        }
+
+        return namespaces;
     }
 
     /// <summary><c>struct T</c> の形で書いた名前。仮引数の型に書いた場合は、前方宣言を兼ねる。</summary>
@@ -246,19 +243,9 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
             return false;
         }
 
-        if (!_usesUsing.TryGetValue(program, out bool usesUsing))
-        {
-            _usesUsing.Add(program, usesUsing = program.Tree.PreprocessResult.Tokens.Any(t => t.Text == "using"));
-        }
-
-        // 名前空間の関数を外で定義した場合と、基底の構造体の中の型は、囲む構文だけでは判定できない。
-        if (usesUsing || type.Ancestors().Any(a => a is FunctionDeclarationSyntax { QualifierTokens.IsEmpty: false } or StructDeclarationSyntax { BaseType: not null }))
-        {
-            return false;
-        }
-
-        HashSet<string> enclosing = [.. type.Ancestors().OfType<NamespaceDeclarationSyntax>().Select(n => n.NameToken?.Text).OfType<string>()];
-        return declarations.All(d => d.Parent is NamespaceDeclarationSyntax { NameToken: { } name } && !enclosing.Contains(name.Text));
+        // 基底の構造体の中の型は、囲む構文だけでは判定できない。
+        return !type.Ancestors().Any(a => a is StructDeclarationSyntax { BaseType: not null })
+            && NamespacesOf(program).IsOutside(token, type, [.. declarations.Select(d => ((NamespaceDeclarationSyntax)d.Parent!).Name)]);
     }
 
     /// <summary>木の中で、名前を型として宣言しているノード。</summary>

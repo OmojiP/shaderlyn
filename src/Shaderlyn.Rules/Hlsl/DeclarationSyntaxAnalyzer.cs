@@ -62,7 +62,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         // レジスタは宣言をまたいで衝突する。コードブロックごとに 1 つの表を持つ。
         // 別の Pass は別々にコンパイルされるので、そこで同じ番号を使っても衝突しない。
         Dictionary<(int Start, string? Kernel), Dictionary<string, List<RegisterOwner>>> registers = [];
-        Dictionary<(int Start, string? Kernel), HashSet<string>> used = [];
+        Dictionary<(int Start, string? Kernel), ImmutableArray<HashSet<string>>> used = [];
 
         // 報告できるのは利用者が書いたコードだけである。
         // 展開後の木の大半はヘッダで、そこを歩いても 1 件も見つからない。
@@ -487,7 +487,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>同じレジスタを、同一構成で参照するリソースが複数使用していないか検査する。</summary>
+    /// <summary>同じレジスタを、1 つのエントリポイントが同一構成で参照する複数のリソースに指定していないか検査する。</summary>
     /// <remarks>
     /// 未使用のリソースはコンパイラが割り当て前に除く。レジスタの種類が異なる場合や、宣言が同時に成立しない場合は衝突しない。
     /// 宣言の条件には展開元の木の構成を含める。条件が不明な組は報告しない。
@@ -498,7 +498,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         AnalyzedProgram program,
         VariableDeclarationSyntax declaration,
         Dictionary<string, List<RegisterOwner>> registers,
-        Func<HashSet<string>> usedNames,
+        Func<ImmutableArray<HashSet<string>>> usedNames,
         ReportedLocations reported)
     {
         SymbolCondition? present = null;
@@ -508,8 +508,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             foreach (SemanticSyntax annotation in variable.Semantics)
             {
                 if (!string.Equals(annotation.Name, RegisterAnnotation, StringComparison.OrdinalIgnoreCase)
-                    || DescribeRegister(annotation) is not { } register
-                    || !usedNames().Contains(variable.Name))
+                    || DescribeRegister(annotation) is not { } register)
                 {
                     continue;
                 }
@@ -530,7 +529,8 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
                     !string.Equals(owner.Name, variable.Name, StringComparison.Ordinal)
                     && !owner.Condition.IsUnknown
                     && !here.IsUnknown
-                    && compilation.GetConditionMap().IsPossible(owner.Condition.And(here)));
+                    && compilation.GetConditionMap().IsPossible(owner.Condition.And(here))
+                    && usedNames().Any(names => names.Contains(owner.Name) && names.Contains(variable.Name)));
                 RegisterOwner? conflict = conflictIndex >= 0 ? owners[conflictIndex] : null;
 
                 owners.Add(new RegisterOwner(variable.Name, here));
@@ -553,13 +553,28 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
     /// <param name="Condition">宣言が存在する構成。</param>
     private readonly record struct RegisterOwner(string Name, SymbolCondition Condition);
 
-    /// <summary>コードブロックのコードが名前として使っている識別子を集める。</summary>
+    /// <summary>コードブロックのコードが参照する名前を、エントリポイントごとに集める。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">対象のコードブロックの木。</param>
-    /// <returns>同じコードブロックのどの構成の木かで使われている名前。</returns>
+    /// <returns>エントリポイントごとの、同じコードブロックのどれかの構成の木で参照する名前。エントリポイントを特定できない場合は、すべての名前の 1 組。</returns>
     /// <remarks>ヘッダのコードも数える。ヘッダの関数から使われるリソースも割り当てられる。</remarks>
-    private static HashSet<string> CollectUsedNames(ShaderCompilation compilation, AnalyzedProgram program)
+    private static ImmutableArray<HashSet<string>> CollectUsedNames(ShaderCompilation compilation, AnalyzedProgram program)
     {
+        Dictionary<string, HashSet<string>> byEntry = new(StringComparer.Ordinal);
+
+        foreach (AnalyzedProgram tree in compilation.Programs.Concat(compilation.SymbolVariants).Where(t => t.BlockKey == program.BlockKey))
+        {
+            foreach ((string entry, HashSet<string> used) in HlslUsedNames.ByEntryPoint(compilation, tree))
+            {
+                GetOrAdd(byEntry, entry, static () => new(StringComparer.Ordinal)).UnionWith(used);
+            }
+        }
+
+        if (byEntry.Count > 0)
+        {
+            return [.. byEntry.Values];
+        }
+
         HashSet<string> names = new(StringComparer.Ordinal);
 
         foreach (AnalyzedProgram tree in compilation.Programs.Concat(compilation.SymbolVariants))
@@ -578,7 +593,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        return names;
+        return [names];
     }
 
     /// <summary>辞書から値を引き、無ければ作って入れる。</summary>

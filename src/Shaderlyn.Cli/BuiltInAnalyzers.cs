@@ -253,6 +253,8 @@ public static class BuiltInAnalyzers
         new PixelOutputSlotAnalyzer(),
         new RootSignatureAnalyzer(),
         new RootSignatureBindingAnalyzer(),
+        new LibraryStaticAnalyzer(),
+        new SharedWriteRaceAnalyzer(),
         new RecursiveCallAnalyzer(),
         new ResourceElementTypeAnalyzer(),
         new EntryPointInterfaceAnalyzer(),

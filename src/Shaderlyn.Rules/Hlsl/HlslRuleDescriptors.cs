@@ -1058,6 +1058,26 @@ internal static class HlslRuleDescriptors
         description: "エントリポイントが使用するすべての定数バッファ・リソース・サンプラーを、[RootSignature(\"…\")] で参照できる必要があります。",
         helpLinkUri: DocumentationLinks.For("HL0414"));
 
+    /// <summary>HL0415: ライブラリで使用できない static のグローバル変数。</summary>
+    public static DiagnosticDescriptor LibraryStatic { get; } = new(
+        id: "HL0415",
+        title: "ライブラリで使用できない static のグローバル変数です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "ライブラリ (lib_6_x) のエクスポートする関数は、static のリソースを使用できません。static のグローバル変数の初期値では、定義が存在しない関数を呼び出せません。",
+        helpLinkUri: DocumentationLinks.For("HL0415"));
+
+    /// <summary>HL0416: すべてのスレッドによる、同じ位置への異なる値の書き込み。</summary>
+    public static DiagnosticDescriptor SharedWriteRace { get; } = new(
+        id: "HL0416",
+        title: "すべてのスレッドが、同じ位置に異なる値を書き込みます",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "コンピュートシェーダーの複数のスレッドが、共有するリソースか groupshared の変数の同じ位置に、異なる値を書き込みます。結果が定まらないため、FXC はエラーにします。",
+        helpLinkUri: DocumentationLinks.For("HL0416"));
+
     /// <summary>HL0403: 関数の属性の、正しくない引数と、付けられない場所。</summary>
     public static DiagnosticDescriptor InvalidFunctionAttribute { get; } = new(
         id: "HL0403",

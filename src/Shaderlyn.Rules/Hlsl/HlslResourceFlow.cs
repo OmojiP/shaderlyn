@@ -355,7 +355,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return known ? Execute(branch.ThenStatement, state, frame) : branch.ElseStatement is { } other ? Execute(other, state, frame) : state;
         }
 
-        ImmutableHashSet<ShaderSyntaxNode>? dependencies = Runtime(branch.Condition, frame);
+        ImmutableHashSet<ShaderSyntaxNode>? dependencies = Undecided(branch.Condition, Runtime(branch.Condition, frame), state);
         State then = Enter(state, dependencies);
         State otherwise = Enter(state, dependencies);
         State? afterThen = ExecuteBranch(branch, branch.ThenStatement, then, frame);
@@ -369,6 +369,15 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             _ => null,
         };
     }
+
+    /// <summary>条件が依存する変数のうち、すでに経由した条件で値の範囲が限られていないもの。2 つの変数の比較は、片方の範囲が決まっても結果が決まらない。</summary>
+    private static ImmutableHashSet<ShaderSyntaxNode>? Undecided(ExpressionSyntax condition, ImmutableHashSet<ShaderSyntaxNode>? dependencies, State state)
+        => dependencies is not null
+            && dependencies.Overlaps(state.Path)
+            && Unwrap(condition) is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "==" or "!=", Left: IdentifierExpressionSyntax, Right: IdentifierExpressionSyntax }
+            && dependencies.Except(state.Path) is { IsEmpty: false } free
+                ? free
+                : dependencies;
 
     /// <summary>条件の片方の経路を実行する。</summary>
     /// <remarks>
@@ -481,8 +490,10 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         ShaderSyntaxNode loop, ImmutableArray<AttributeSyntax> attributes, ExpressionSyntax? condition, StatementSyntax body, bool runsFirst, State state, Frame frame)
     {
         bool isUnrolled = attributes.Any(a => a.Name == "unroll");
+        VariableDeclaratorSyntax? stepped = isUnrolled || loop is ForStatementSyntax ? null : SteppedVariable(condition, body, frame);
         ImmutableHashSet<ShaderSyntaxNode>? dependencies = condition is null || isUnrolled
             ? null
+            : stepped is not null ? Runtime(((BinaryExpressionSyntax)Unwrap(condition)).Right, frame)
             : Runtime(condition, frame, loop) ?? (IsKeptAsLoop(loop, attributes) ? [] : null);
 
         if (dependencies is null)
@@ -521,7 +532,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             }
         }
 
-        if (loop is ForStatementSyntax counted && CounterOf(counted) is { } kept && IsNeverUnrolled(counted, kept, frame))
+        if ((CounterOf(loop as ForStatementSyntax) ?? stepped) is { } kept && IsNeverUnrolled(attributes, condition, body, kept, frame))
         {
             frame.KeptCounters.Add(kept);
         }
@@ -584,20 +595,48 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
     /// <summary>どのコンパイラでも展開されないループか。</summary>
     /// <remarks>FXC は、<c>[loop]</c> を付けていないループを、抜ける文か、繰り返しの変数で参照する配列の長さから回数を決めて展開する場合がある。</remarks>
-    private bool IsNeverUnrolled(ForStatementSyntax loop, VariableDeclaratorSyntax counter, Frame frame)
+    private bool IsNeverUnrolled(ImmutableArray<AttributeSyntax> attributes, ExpressionSyntax? limit, StatementSyntax body, VariableDeclaratorSyntax counter, Frame frame)
     {
-        if (loop.Body.DescendantNodesAndSelf().Any(n => n is JumpStatementSyntax or ReturnStatementSyntax))
+        if (body.DescendantNodesAndSelf().Any(n => n is JumpStatementSyntax or ReturnStatementSyntax))
         {
             return false;
         }
 
-        return loop.Attributes.Any(a => a.Name == "loop")
+        return attributes.Any(a => a.Name == "loop")
             || !_usesFxc
-            || (loop.Condition is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "!=" } condition
+            || (limit is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "!=" } condition
                 && ((IsCounter(condition.Left) && Runtime(condition.Right, frame) is not null) || (IsCounter(condition.Right) && Runtime(condition.Left, frame) is not null))
-                && !loop.Body.DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>().Any(e => NamesIn(e.Index).Contains(counter.Name)));
+                && !body.DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>().Any(e => NamesIn(e.Index).Contains(counter.Name)));
 
         bool IsCounter(ExpressionSyntax expression) => Unwrap(expression) is IdentifierExpressionSyntax identifier && identifier.Name == counter.Name;
+    }
+
+    /// <summary><c>int i = 0; while (i &lt; count) { …; i++; }</c> の形のループの、繰り返しの変数。<c>count</c> は、実行時に決まる値。</summary>
+    private VariableDeclaratorSyntax? SteppedVariable(ExpressionSyntax? condition, StatementSyntax body, Frame frame)
+    {
+        if (condition is null
+            || Unwrap(condition) is not BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=", Left: IdentifierExpressionSyntax counter } limit
+            || body is not BlockStatementSyntax block
+            || _binder.ResolveName(counter) is not { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Initializer: LiteralExpressionSyntax } variable }] }
+            || ChangedIn(frame.Function).Contains(counter.Name)
+            || Runtime(limit.Right, frame) is null)
+        {
+            return null;
+        }
+
+        ShaderSyntaxNode[] steps = [.. frame.Function.Body!.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(n => n switch
+        {
+            PostfixUnaryExpressionSyntax postfix => RootOf(postfix.Operand)?.Name == counter.Name,
+            PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } prefix => RootOf(prefix.Operand)?.Name == counter.Name,
+            AssignmentExpressionSyntax assignment => RootOf(assignment.Left)?.Name == counter.Name,
+            _ => false,
+        })];
+
+        return steps is [{ Parent: ExpressionStatementSyntax statement } step]
+            && step is PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" } or PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" } or AssignmentExpressionSyntax { OperatorToken.Text: "+=" }
+            && ReferenceEquals(statement.Parent, block)
+                ? variable
+                : null;
     }
 
     /// <summary>回数が決まっていても、展開されないループか。<c>[loop]</c> を付けた場合と、回数が多い場合。</summary>
@@ -1774,7 +1813,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
             case ConditionalExpressionSyntax conditional
                 when LiteralOffset(conditional.WhenTrue) is { } first && LiteralOffset(conditional.WhenFalse) is { } second && first != second:
-                return Runtime(conditional.Condition, frame);
+                return Runtime(conditional.Condition, frame) ?? ComparedCounter(conditional.Condition, frame);
 
             case PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" } unary:
                 return RuntimeOffset(unary.Operand, frame);
@@ -1782,6 +1821,15 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" } binary
                 when IsNonZeroLiteral(binary.Right) || IsNonZeroLiteral(binary.Left):
                 return RuntimeOffset(IsNonZeroLiteral(binary.Right) ? binary.Left : binary.Right, frame);
+
+            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" } binary:
+                ImmutableHashSet<ShaderSyntaxNode>? left = RuntimeOffset(binary.Left, frame);
+                ImmutableHashSet<ShaderSyntaxNode>? right = RuntimeOffset(binary.Right, frame);
+
+                // 展開されるループの変数は、繰り返しごとに値が決まる。
+                return left is null != right is null && IsUnrolledCounter(left is null ? binary.Left : binary.Right, frame) ? left ?? right
+                    : left is not null && right is not null && binary.OperatorToken.Text != "*" && !left.Overlaps(right) ? left.Union(right)
+                    : Runtime(expression, frame);
 
             case IdentifierExpressionSyntax counter
                 when _binder.ResolveName(counter) is { Candidates: [{ } kept] } && frame.KeptCounters.Contains(kept.Declarator):
@@ -1803,6 +1851,25 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 return Runtime(expression, frame);
         }
     }
+
+    /// <summary>2 回以上の決まった回数を繰り返し、展開されるループの変数か。</summary>
+    private bool IsUnrolledCounter(ExpressionSyntax expression, Frame frame)
+        => Unwrap(expression) is IdentifierExpressionSyntax identifier
+            && _binder.ResolveName(identifier) is { Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent.Parent: ForStatementSyntax loop } counter }] }
+            && !frame.KeptCounters.Contains(counter)
+            && ReferenceEquals(CounterOf(loop), counter)
+            && CountOf(loop) >= 2;
+
+    /// <summary>展開されないループの変数と、最初の値より後の定数の比較か。結果は繰り返しごとに異なる。</summary>
+    private ImmutableHashSet<ShaderSyntaxNode>? ComparedCounter(ExpressionSyntax condition, Frame frame)
+        => Unwrap(condition) is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "==" or "!=", Left: IdentifierExpressionSyntax identifier, Right: LiteralExpressionSyntax limit } comparison
+            && _binder.ResolveName(identifier) is { Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: LiteralExpressionSyntax start } counter }] }
+            && frame.KeptCounters.Contains(counter)
+            && _binder.GetLiteralValues(start.Token, counter) is [{ } first]
+            && _binder.GetLiteralValues(limit.Token, comparison) is [{ } last]
+            && (last.Value > first.Value || (last.Value == first.Value && comparison.OperatorToken.Text is "==" or "!="))
+                ? [counter]
+                : null;
 
     /// <summary>局所変数の値が、使用する前の <c>if</c> の条件によって異なるリテラルになる場合の、その <c>if</c>。</summary>
     private IfStatementSyntax? BranchOf(IdentifierExpressionSyntax identifier, FunctionDeclarationSyntax function)

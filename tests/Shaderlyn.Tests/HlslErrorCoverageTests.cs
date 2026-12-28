@@ -84,7 +84,7 @@ public sealed class HlslErrorCoverageTests
         { "3083", "HL0358", "float e(point line float4 v[1]) { return 0; }" },
         { "3085", "HL0358", "snorm int g;" },
         { "3091", "HL0360", "float4 _Offset : packoffset(c0);" },
-        { "3115", "HL0211", "Texture2D _A : register(t0);\nTexture2D _B : register(t0);\nstatic const float4 u = _A.Load(int3(0,0,0)) + _B.Load(int3(0,0,0));" },
+        { "3115", "HL0211", "Texture2D _A : register(t0);\nTexture2D _B : register(t0);\nhalf4 g() { return _A.Load(int3(0,0,0)) + _B.Load(int3(0,0,0)); }\n#define COVERAGE_CALL g()" },
         { "3504", "CF0510", "half4 g() { float arr[2] = {1,2}; return arr[9]; }\n#define COVERAGE_CALL g()" },
         { "3510", "CF0311", "half4 decl(float2 a);\nstatic const float u = decl(float2(0,0)).x;" },
         { "3515", "HL0359", "cbuffer CoverageBuffer : register(ps, b1) { float4 _Value; };" },

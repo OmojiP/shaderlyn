@@ -88,6 +88,17 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 && access.Target.GetLocation() is { } qualifier)
             {
                 qualifiers.Add((qualifier.FilePath, qualifier.Span.Start));
+
+                if (program.Tree.Language is HlslLanguageOptions
+                    && !compilation.IsSlang
+                    && compilation.IsReportable(access.NameToken)
+                    && compilation.HasCompleteDependenciesAt(access)
+                    && hlslTypes.NamespacesOf(program).LacksMember(access)
+                    && access.NameToken.GetLocation() is { } memberLocation)
+                {
+                    undeclaredTypes.TryAdd((memberLocation.FilePath, memberLocation.Span.Start), (memberLocation, access.Name, "この名前空間に"));
+                }
+
                 continue;
             }
 
@@ -194,9 +205,36 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            if (node is VariableDeclaratorSyntax { IsArray: true } array && program.Tree.Language is HlslLanguageOptions && !compilation.IsSlang)
+            {
+                foreach (ShaderSyntaxToken length in array.AllArrayRanks.Where((t, i) => i == 0 || array.AllArrayRanks[i - 1].Kind != ShaderSyntaxKind.ColonColonToken))
+                {
+                    if (compilation.IsReportable(length)
+                        && compilation.HasCompleteDependenciesAt(array)
+                        && hlslTypes.NamespacesOf(program).HidesLength(length, array)
+                        && length.GetLocation() is { } lengthLocation)
+                    {
+                        undeclaredTypes.TryAdd((lengthLocation.FilePath, lengthLocation.Span.Start), (lengthLocation, length.Text, "この位置から参照できる範囲に"));
+                    }
+                }
+
+                continue;
+            }
+
             if (node is IdentifierExpressionSyntax identifier)
             {
-                AnalyzeIdentifier(compilation, program, declared, identifier, qualifiers, uses);
+                if (program.Tree.Language is HlslLanguageOptions
+                    && !compilation.IsSlang
+                    && compilation.IsReportable(identifier)
+                    && compilation.HasCompleteDependenciesAt(identifier)
+                    && hlslTypes.NamespacesOf(program).Hides(identifier)
+                    && identifier.GetLocation() is { } hiddenLocation)
+                {
+                    undeclaredTypes.TryAdd((hiddenLocation.FilePath, hiddenLocation.Span.Start), (hiddenLocation, identifier.Name, "この位置から参照できる範囲に"));
+                    continue;
+                }
+
+                AnalyzeIdentifier(compilation, program, declared, hlslTypes, identifier, qualifiers, uses);
 
                 if ((compilation.IsGlsl || compilation.IsGodot) && FindDeclaredLater(compilation, program, identifier) is { } later)
                 {
@@ -731,6 +769,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="program">識別子がある木。</param>
     /// <param name="declared">宣言されている名前。</param>
+    /// <param name="hlslTypes">HLSL の型と名前空間の宣言。</param>
     /// <param name="identifier">検査する識別子。</param>
     /// <param name="qualifiers">名前空間の修飾として現れた識別子の位置。</param>
     /// <param name="uses">位置ごとの、木ごとの使用。</param>
@@ -738,6 +777,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         ShaderCompilation compilation,
         AnalyzedProgram program,
         DeclaredNames declared,
+        HlslDeclaredTypes hlslTypes,
         IdentifierExpressionSyntax identifier,
         HashSet<(string File, int Start)> qualifiers,
         Dictionary<(string File, int Start), Uses> uses)
@@ -750,10 +790,10 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
         // 組み込みは、その木の言語のバージョンとステージで使えるものだけを見る (GLSL の gl_FragCoord は頂点シェーダーに無い)。
         ShaderTypeSystem types = compilation.TypeSystem.ForTree(program.Tree);
 
-        // DXC の dx 名前空間の名前は、dx:: か using namespace dx がなければ参照できない。
+        // DXC の dx 名前空間の名前は、dx:: か、その位置で有効な using namespace dx がなければ参照できない。
         bool lacksNamespace = program.Tree.Language is HlslLanguageOptions
                               && identifier.Name is "HitObject" or "MaybeReorderThread"
-                              && !HlslDeclaredTypes.UsesNamespace(program, "dx");
+                              && !hlslTypes.NamespacesOf(program).Imports("dx", identifier.Identifier);
 
         // GLSL の、この構成に無い組み込みの関数の呼び出しと変数は、GL0001 / GL0002 が伝える (GlslBuiltinCallAnalyzer、GlslBuiltinRequirementAnalyzer)。
         if ((!lacksNamespace && types.IsKnownFunction(identifier.Name, program.Tree))

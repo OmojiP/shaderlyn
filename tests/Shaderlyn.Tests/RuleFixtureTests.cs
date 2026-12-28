@@ -45,6 +45,10 @@ public sealed class RuleFixtureTests
         // これは HL0320_の循環はCF0101の中に現れる で確かめている。
         ["CF0020"] = "循環は取り込み先で起きるため、報告が CF0101 のメッセージの中に入る",
 
+        // Unity の .shader では、ライブラリとコンピュートシェーダーをコンパイルできない。
+        ["HL0415"] = "ライブラリ (lib_6_x) だけの規則。LibraryStaticTests で確認している",
+        ["HL0416"] = "コンピュートシェーダーだけの規則。SharedWriteRaceTests で確認している",
+
         // template は HLSL 2021 の構文で、Unity (HLSL 2018) の .shader では HL0003 になる。
         // Hlsl2021TemplateTests で、汎用の HLSL 環境の .hlsl として確かめている。
         ["HL0345"] = "HLSL 2021 の template の呼び出しなので、Unity の .shader では起こせない",

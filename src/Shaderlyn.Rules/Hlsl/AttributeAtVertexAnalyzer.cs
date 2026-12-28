@@ -27,6 +27,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
         ["float", "half", "double", "int", "uint", "bool", "int16_t", "uint16_t", "int64_t", "uint64_t", "float16_t", "float64_t", "min16float", "min16int", "min16uint"];
 
     private const string ConstantValue = "定数を渡しています";
+    private const string SelectedValue = "条件によって異なる値を渡しています";
 
     /// <summary>位置を指定して入力を補間する組み込み関数。</summary>
     internal static readonly ImmutableHashSet<string> Evaluations = ["EvaluateAttributeCentroid", "EvaluateAttributeAtSample", "EvaluateAttributeSnapped"];
@@ -215,6 +216,9 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                     ? call.ArgumentExpressions.Select(a => Next(a, [])).FirstOrDefault(p => p is not null)
                     : null;
 
+            case ConditionalExpressionSyntax conditional when IsRuntimeCondition(conditional.Condition) && !IsSame(conditional.WhenTrue, conditional.WhenFalse):
+                return SelectedValue;
+
             case IdentifierExpressionSyntax identifier when binder.ResolveName(identifier).Candidates is [var candidate]:
                 switch (candidate.Declarator)
                 {
@@ -227,6 +231,10 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
                     case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax }, IsArray: false, Initializer: { } initializer } variable
                         when !constants.IsWritten(variable, HlslConstantEvaluator.FunctionOf(variable)?.Body):
                         return Next(initializer, members);
+
+                    case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax }, IsArray: false, Initializer: { } first } variable
+                        when IsReplacedInBranch(identifier, variable, first):
+                        return SelectedValue;
 
                     case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } global } variable
                         when !global.HasModifier("static") && !global.HasModifier("groupshared")
@@ -242,6 +250,61 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
         }
 
         bool IsNeutral(ExpressionSyntax operand) => constants.Evaluate(operand) is { Value: 0 or 1 or -1 };
+
+        // 結果がコンパイル時に決まらないことを確認できる、入力か定数バッファの変数とリテラルの比較。
+        bool IsRuntimeCondition(ExpressionSyntax condition)
+            => condition is BinaryExpressionSyntax { OperatorToken.Text: "==" or "!=" or "<" or ">" or "<=" or ">=", Right: LiteralExpressionSyntax } comparison
+                && constants.Evaluate(condition) is null
+                && (comparison.OperatorToken.Text is "==" or "!=" || constants.Evaluate(comparison.Right) is { Value: > 0 })
+                && comparison.Left.DescendantNodesAndSelf().All(n => n is IdentifierExpressionSyntax or MemberAccessExpressionSyntax)
+                && comparison.Left.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().ToArray() is [{ } compared]
+                && binder.ResolveName(compared).Candidates is [var source]
+                && (source.Declarator is ParameterSyntax parameter
+                    ? frame.Entry.ParameterList.Contains(parameter) && !constants.IsWritten(parameter.Name, frame.Entry.Body)
+                    : source.Declarator is VariableDeclaratorSyntax { Initializer: null, Parent: VariableDeclarationSyntax { Parent: CompilationUnitSyntax or ConstantBufferDeclarationSyntax } shared }
+                        && !shared.HasModifier("static") && !shared.HasModifier("groupshared"));
+
+        // float2 v = a; if (条件) { v = b; } の後で使用しているか。
+        bool IsReplacedInBranch(IdentifierExpressionSyntax used, VariableDeclaratorSyntax variable, ExpressionSyntax first)
+        {
+            IdentifierExpressionSyntax[] written =
+            [
+                .. (HlslConstantEvaluator.FunctionOf(variable)?.Body?.DescendantNodesAndSelf() ?? []).OfType<IdentifierExpressionSyntax>()
+                    .Where(i => i.Name == variable.Name && !IsReadOnly(i)),
+            ];
+
+            if (written is not [{ Parent: AssignmentExpressionSyntax { OperatorToken.Text: "=", Parent: ExpressionStatementSyntax statement } assignment } target]
+                || !ReferenceEquals(assignment.Left, target)
+                || IsSame(first, assignment.Right)
+                || (statement.Parent is BlockStatementSyntax ? statement.Parent.Parent : statement.Parent) is not IfStatementSyntax { Parent: BlockStatementSyntax outer } branch
+                || !IsRuntimeCondition(branch.Condition)
+                || branch.DescendantNodesAndSelf().Any(n => n is ReturnStatementSyntax or JumpStatementSyntax))
+            {
+                return false;
+            }
+
+            return used.Ancestors().Contains(outer)
+                && !used.Ancestors().Contains(branch)
+                && used.Identifier.Span.Start > target.Identifier.Span.Start
+                && ReferenceEquals(used.Identifier.Source, target.Identifier.Source);
+        }
+
+        static bool IsReadOnly(IdentifierExpressionSyntax identifier)
+        {
+            ExpressionSyntax value = identifier;
+
+            while (value.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax)
+            {
+                value = (ExpressionSyntax)value.Parent;
+            }
+
+            return value.Parent is not (PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax)
+                && !(value.Parent is AssignmentExpressionSyntax assignment && ReferenceEquals(assignment.Left, value))
+                && !(value.Parent is InvocationExpressionSyntax { TargetName: { } name } && !Evaluations.Contains(name));
+        }
+
+        static bool IsSame(ExpressionSyntax first, ExpressionSyntax second)
+            => first.DescendantTokens().Select(t => t.Text).SequenceEqual(second.DescendantTokens().Select(t => t.Text));
     }
 
     /// <summary>補間しない入力の問題。</summary>

@@ -36,7 +36,7 @@ public sealed class ComponentWriteAndSignatureTests
     [InlineData("RWBuffer<uint2> t; void f(out uint a) { a = 1; }", "f(t[k].x);", true)]
     [InlineData("RWBuffer<uint2> t; RWBuffer<uint> u;", "InterlockedAdd(u[0], 1, t[k].x);", true)]
     [InlineData("RWStructuredBuffer<float4> t;", "t[k].x = 1;", false)]
-    [InlineData("RWTexture2D<float4> t; RWBuffer<float> u;", "u[0] = t[k.xx].x;", false)]
+    [InlineData("RWTexture2D<float4> t; RWBuffer<float> u;", "u[k] = t[k.xx].x;", false)]
     [InlineData("RWTexture2D<float4> t; void f() { t[uint2(0, 0)].x = 1; }", "", false)]
     [InlineData("RWTexture2D<float4> t;", "if (false) { t[k.xx].x = 1; }", false)]
     public void 要素の一部の成分への書き込み(string declarations, string body, bool rejected)
