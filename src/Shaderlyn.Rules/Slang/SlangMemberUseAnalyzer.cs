@@ -93,6 +93,15 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                             $"型の名前 {target.Name} からは、static でないメソッド '{access.NameToken.Text}' を呼び出せません。値 (変数) から呼び出してください。");
                         break;
 
+                    // Table::__subscript::get() (添字の accessor は、値を必要とする)
+                    case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "__subscript", Target: IdentifierExpressionSyntax target } subscript, Name: var accessor } }
+                        when structs.TryGetValue(target.Name, out StructDeclarationSyntax? structure) && structure is not null
+                             && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && DeclaresSubscriptAccessor(program.Tree.PreprocessResult.Tokens, structure, accessor):
+                        Report(SlangRuleDescriptors.NonStaticMemberFromStatic, subscript.NameToken,
+                            $"型の名前 {target.Name} からは、static でない添字の {accessor} を呼び出せません。値 (変数) に [ ] を付けて使用してください。");
+                        break;
+
                     // Color.Bad・Color::Bad() (Color のどこにも存在しない名前)
                     case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax target, DotToken.Kind: ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken } access
                         when structs.TryGetValue(target.Name, out StructDeclarationSyntax? structure) && structure is { BaseType: null, GenericParameterTokens.IsDefaultOrEmpty: true }
@@ -184,6 +193,45 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>構造体の static でないメソッドとフィールドの名前と、static のメンバーの名前。</summary>
+    /// <summary>構造体が、指定した accessor (<c>get</c> など) を持つ、static でない <c>__subscript</c> を 1 つだけ宣言しているか。</summary>
+    private static bool DeclaresSubscriptAccessor(ImmutableArray<ShaderSyntaxToken> tokens, StructDeclarationSyntax structure, string accessor)
+    {
+        int start = structure.NameToken is { } name ? tokens.IndexOf(name) : -1;
+
+        while (start >= 0 && start < tokens.Length && tokens[start].Kind != ShaderSyntaxKind.OpenBraceToken)
+        {
+            start++;
+        }
+
+        if (start < 0)
+        {
+            return false;
+        }
+
+        int depth = 0;
+        int found = 0;
+        bool hasAccessor = false;
+
+        for (int i = start; i < tokens.Length; i++)
+        {
+            depth += tokens[i].Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
+
+            if (depth == 0)
+            {
+                break;
+            }
+
+            if (depth == 1 && tokens[i].Text == "__subscript" && tokens[i + 1].Kind == ShaderSyntaxKind.OpenParenToken)
+            {
+                found += tokens[i - 1].Text == "static" ? 2 : 1;
+            }
+
+            hasAccessor |= depth == 2 && found == 1 && tokens[i].Text == accessor && tokens[i + 1].Kind is ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken or ShaderSyntaxKind.OpenParenToken;
+        }
+
+        return found == 1 && hasAccessor;
+    }
+
     private static (HashSet<string> Methods, HashSet<string> Fields, HashSet<string> Statics) Members(StructDeclarationSyntax structure)
     {
         HashSet<string> methods = new(StringComparer.Ordinal);

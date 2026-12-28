@@ -22,6 +22,48 @@ public sealed class SlangTargetLimitTests
         => $"RWStructuredBuffer<float> b;\n{declarations}\n[shader(\"compute\")][numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) {{ {body} }}";
 
     [Theory]
+    [InlineData("spirv", "[5]", "[2]", 1)]
+    [InlineData("glsl", "[4]", "[3]", 1)]
+    [InlineData("spirv", "[5]", "[3]", 2)]
+    [InlineData("spirv", "[4]", "[2]", 0)]
+    [InlineData("spirv", "[3]", "", 0)]
+    [InlineData("hlsl", "[5]", "[3]", 0)]
+    [InlineData(null, "[5]", "[3]", 0)]
+    public void 大きすぎるテッセレーション係数の配列を報告する(string? target, string edges, string insides, int expected)
+        => Assert.Equal(expected, Count($"struct H {{ float4 p : SV_Position; }}\nstruct C {{ float e{edges} : SV_TessFactor; float i{insides} : SV_InsideTessFactor; }}\n"
+            + "[domain(\"quad\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(4)][patchconstantfunc(\"pc\")][shader(\"hull\")]\n"
+            + "H main(InputPatch<H, 4> p, uint i : SV_OutputControlPointID) { return p[i]; }\nC pc() { C c; c = {}; return c; }", "SG0384", target));
+
+    [Theory]
+    [InlineData("Ptr<int> p = __getAddress(g[1]);", 1)]
+    [InlineData("Ptr<int, Access::ReadWrite, AddressSpace::GroupShared> p = __getAddress(g[1]);", 0)]
+    [InlineData("let p = __getAddress(g[1]);", 0)]
+    public void groupsharedのアドレスをデバイスのポインターに代入するコードを報告する(string body, int expected)
+        => Assert.Equal(expected, Count(Entry("groupshared int g[4];", body), "CF0410"));
+
+    [Theory]
+    [InlineData("out groupshared T[4] v", 1)]
+    [InlineData("T* v", 0)]
+    public void groupsharedの仮引数のアドレスの代入を検査する(string parameter, int expected)
+        => Assert.Equal(expected, Count(Entry($"void k<T : __BuiltinIntegerType>({parameter}) {{ T* p = __getAddress(v[1]); }}", ""), "CF0410"));
+
+    [Theory]
+    [InlineData("R::__subscript::get(0);", "SG0344", 1)]
+    [InlineData("R r; r.v = 1; b[0] = r[0];", "SG0344", 0)]
+    [InlineData("b[0] = L::__subscript();", "SG0344", 0)]
+    [InlineData("b[0] = L::__subscript();", "SG0348", 0)]
+    public void 型の名前からの添字の呼び出しを報告する(string body, string id, int expected)
+        => Assert.Equal(expected, Count(Entry("struct R { float v; __subscript(int i) -> float { get { return v; } } }\nstruct L { static int __subscript() { return 1; } }", body), id));
+
+    [Theory]
+    [InlineData("zz", 1)]
+    [InlineData("__subscript::zz", 1)]
+    [InlineData("m", 0)]
+    [InlineData("__subscript::get", 0)]
+    public void 微分を追加する対象のメンバーを検査する(string member, int expected)
+        => Assert.Equal(expected, Count($"struct R {{ __subscript(int i) -> float {{ get {{ return 1; }} }}\nint m() {{ return 1; }} }}\n__func_extension fwd_diff(R::{member})() -> void {{ }}", "SG0360"));
+
+    [Theory]
     [InlineData("hlsl", "int k = 1; int* p = &k; b[0] = *p;", 1)]
     [InlineData("wgsl", "int k = 1; int* p = &k; b[0] = *p;", 1)]
     [InlineData("spirv", "int k = 1; int* p = &k; b[0] = *p;", 0)]

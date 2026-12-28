@@ -36,6 +36,26 @@ internal sealed partial class SlangTargetDeclarationAnalyzer
             }
         }
 
+        /// <summary>SPIR-V と GLSL の、パッチ定数関数の出力のうち、大きすぎるテッセレーション係数の配列 (E30024)。</summary>
+        public void CheckTessellationFactors()
+        {
+            HashSet<string> patchFunctions = [.. _functions.SelectMany(f => f.Attributes)
+                .Where(a => a.Name == "patchconstantfunc" && a.ArgumentTokens.Length == 1).Select(a => a.ArgumentTokens[0].Text.Trim('"'))];
+
+            foreach (FunctionDeclarationSyntax function in _functions.Where(f => patchFunctions.Contains(f.Name)))
+            {
+                foreach (VariableDeclaratorSyntax factor in _types.Find(function.ReturnType.Name)?.Fields.SelectMany(f => f.Variables) ?? [])
+                {
+                    int maximum = factor.Semantics.FirstOrDefault()?.Name.ToUpperInvariant() switch { "SV_TESSFACTOR" => 4, "SV_INSIDETESSFACTOR" => 2, _ => 0 };
+
+                    if (maximum > 0 && factor.AllArrayRanks is [_, { } size, _] && int.TryParse(size.Text, out int length) && length > maximum)
+                    {
+                        _report(factor.NameToken, $"コンパイル先 {_target} では、{factor.Semantics[0].Name} の配列の大きさは {maximum} 以下にしてください ({length} が指定されています)。");
+                    }
+                }
+            }
+        }
+
         /// <summary>WGSL の、読み書きできない形式のテクスチャ (E56106)。</summary>
         public void CheckStorageFormats()
         {

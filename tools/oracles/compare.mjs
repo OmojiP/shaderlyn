@@ -192,11 +192,15 @@ function configFor(language, commandLine, path) {
   const entries = [];
   let leadingStage = null;
   const targets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp"];
+  // 出力の形式だけが違うコンパイル先。
+  const targetAliases = { "spirv-asm": "spirv", "spirv-assembly": "spirv", "dxil-asm": "dxil", "dxil-assembly": "dxil", "metallib": "metal" };
 
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
-    if (word === "-target" && targets.includes(words[i + 1])) {
-      slang.push(`  target: ${words[++i]}`);
+    const codeTarget = targetAliases[words[i + 1]] ?? words[i + 1];
+    if (word === "-target" && targets.includes(codeTarget)) {
+      slang.push(`  target: ${codeTarget}`);
+      i++;
     } else if (word === "-std" && words[i + 1]) {
       const version = words[++i];
       if (/^(2018|2025|2026|202[abc]|legacy|latest)$/.test(version)) {

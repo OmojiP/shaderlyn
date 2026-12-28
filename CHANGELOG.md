@@ -334,9 +334,13 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   微分するポインターの出力と微分する値を持つ関数の呼び出し (E30118)、多重定義を指す `[PrimalSubstituteOf]`・`[BackwardDerivativeOf]` (E31148・E31158) も報告する
 - SG0349・SG0391: `DifferentialPair` の型引数に書いた整数の `CoopVec`・配列と `IDifferentiable` でない構造体、`diffPair` に渡す整数のベクトルと `bool` も報告する
 - Slang: `__generic<…>` の後ろに書いた関数の属性も解析する
+- SG0384: `spirv`・`glsl` で大きすぎる `SV_TessFactor`・`SV_InsideTessFactor` の配列 (E30024) も報告する
+- SG0344: 型の名前からの添字の accessor の呼び出し (`Table::__subscript::get(0)`) も報告する
+- CF0410: Slang の `groupshared` の変数のアドレスを、`Ptr<T>` とジェネリックの `T*` の変数に代入するコードも報告する
 
 ### 修正
 
+- SG0348: `__subscript` という名前のメソッド (`static int __subscript()`) を報告しないようにした
 - SG0360: 整数の仮引数だけを受け取る関数に、整数へ変換した値を渡す呼び出しを報告しないようにした (`h(int(x))`)
 - SG0404: リソースの `Optional` を戻り値の型とする関数のうち、`none` を返さないものを報告しないようにした
 - SG0379: 選択した `RaytracingAccelerationStructure` を `RayQuery` で使用する場合に、`RayQuery` の変数でなく、選択した変数の行に報告するようにした

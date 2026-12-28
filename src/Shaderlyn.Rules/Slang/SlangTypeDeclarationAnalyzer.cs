@@ -383,7 +383,9 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
             // __subscript(int x) { … } (-> で戻り値の型を書いていない)。
             if (token.Text == "__subscript" && next?.Kind == ShaderSyntaxKind.OpenParenToken
                 && Matching(tokens, i + 1) is { } close && close + 1 < tokens.Length
-                && tokens[close + 1].Kind == ShaderSyntaxKind.OpenBraceToken)
+                && tokens[close + 1].Kind == ShaderSyntaxKind.OpenBraceToken
+                // int __subscript() { … } は、__subscript という名前のメソッド。
+                && !(i > 0 && (tokens[i - 1].Kind == ShaderSyntaxKind.GreaterThanToken || (tokens[i - 1].Kind == ShaderSyntaxKind.IdentifierToken && !Shaderlyn.Slang.Parsing.SlangKeywords.IsDeclarationModifier(tokens[i - 1].Text)))))
             {
                 report(SlangRuleDescriptors.AccessorForm, token, "__subscript には、-> で戻り値の型を書いてください (__subscript(int i) -> float)。");
             }

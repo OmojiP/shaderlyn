@@ -78,10 +78,12 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
                 case "spirv":
                     checker.CheckVaryings();
                     checker.CheckShaderRecords();
+                    checker.CheckTessellationFactors();
                     break;
 
                 case "glsl":
                     checker.CheckShaderRecords();
+                    checker.CheckTessellationFactors();
                     break;
             }
 

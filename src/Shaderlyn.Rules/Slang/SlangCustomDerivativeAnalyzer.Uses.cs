@@ -232,6 +232,16 @@ internal sealed partial class SlangCustomDerivativeAnalyzer
             {
                 report(name, $"{tokens[at].Text} の対象の関数 '{name.Text}' は、宣言されていません。");
             }
+
+            // fwd_diff(S::m)・fwd_diff(S::__subscript::m) の m が、ほかのどこにも存在しない場合。
+            if (tokens[i].Text == "__func_extension" && ExtensionTarget(tokens, i) is var kind && kind + 5 < tokens.Length && tokens[kind].Text is "fwd_diff" or "bwd_diff" && tokens[kind + 1].Kind == ShaderSyntaxKind.OpenParenToken
+                && tokens[kind + 3].Kind is ShaderSyntaxKind.ColonColonToken or ShaderSyntaxKind.DotToken
+                && (tokens[kind + 4].Text == "__subscript" && kind + 7 < tokens.Length ? kind + 6 : kind + 4) is var last
+                && tokens[last] is { Kind: ShaderSyntaxKind.IdentifierToken } member && tokens[last + 1].Kind == ShaderSyntaxKind.CloseParenToken && tokens.Count(t => t.Text == member.Text) == 1
+                && program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Count(s => s.Name == tokens[kind + 2].Text && s.Keyword.Text is "struct" or "class" && s.BaseType is null) == 1)
+            {
+                report(member, $"型 '{tokens[kind + 2].Text}' に、{tokens[kind].Text} の対象の '{member.Text}' は存在しません。");
+            }
         }
 
         // 解析を省略した宣言の可能性がある、型の名前の後ろの名前か。

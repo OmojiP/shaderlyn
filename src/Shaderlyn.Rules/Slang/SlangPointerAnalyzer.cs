@@ -125,6 +125,20 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
                     }
                     : null;
 
+            static bool IsTypeParameter(ShaderSyntaxNode node, string name)
+                => node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { GenericParameterTokens: { IsDefaultOrEmpty: false } parameters } && parameters.Any(t => t.Text == name);
+
+            // groupshared の変数か、その配列の要素か。
+            bool IsGroupShared(ExpressionSyntax place)
+                => (place is ElementAccessExpressionSyntax element ? element.Target : place) is IdentifierExpressionSyntax identifier
+                   && binder.ResolveName(identifier).Candidates is [var candidate] && (place == identifier || candidate.Type.IsArray)
+                   && (candidate.Declarator switch
+                   {
+                       VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } => declaration.ModifierTokens.AddRange(declaration.Type.ModifierTokens),
+                       ParameterSyntax parameter => parameter.ModifierTokens.AddRange(parameter.Type.ModifierTokens),
+                       _ => [],
+                   }).Any(t => t.Text == "groupshared");
+
             HashSet<string> interfaceNames = [.. root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>()
                 .Where(t => t.Keyword.Text == "interface" && t.NameToken is not null).Select(t => t.NameToken!.Text)];
 
@@ -165,6 +179,15 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
                             {
                                 Report(HlslRuleDescriptors.ValueNotConvertible, variable.Initializer, target.ToString(), $"&{existential.Name}",
                                     $"インターフェイスの型 {existentialType.NameToken.Text} の値のアドレスは、ポインターにできません。");
+                                continue;
+                            }
+
+                            // T* と Ptr<int> は、デバイスのメモリを指す。int* などの組み込みの型と構造体は、SG0392 が報告する。
+                            if (target.Space == "Device" && !variable.IsArray && (!declaration.Type.IsPointer || IsTypeParameter(declaration, target.Element))
+                                && variable.Initializer is InvocationExpressionSyntax { TargetName: "__getAddress" } taken && taken.ArgumentExpressions.ToArray() is [var place] && IsGroupShared(place))
+                            {
+                                Report(HlslRuleDescriptors.ValueNotConvertible, taken, target.ToString(), new PointerType(target.Element, "ReadWrite", "GroupShared").ToString(),
+                                    "groupshared の変数のアドレスには、AddressSpace::GroupShared のポインターを使用してください。");
                                 continue;
                             }
 
