@@ -142,7 +142,7 @@ internal sealed class DeclarationSyntaxAnalyzer : SemanticRuleAnalyzer
         }
 
         int required = shape.Rows * shape.Columns;
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
 
         if (arguments.IsEmpty)
         {

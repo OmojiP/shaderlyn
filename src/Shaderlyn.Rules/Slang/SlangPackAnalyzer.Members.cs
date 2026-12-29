@@ -29,7 +29,7 @@ internal sealed partial class SlangPackAnalyzer
             {
                 case IdentifierExpressionSyntax inner when binder.ResolveName(inner).Kind == DeclaredNameKind.NotFound && compilation.GetFunctionDeclarations(inner.Name, program).IsDefaultOrEmpty
                                                            && !compilation.TypeSystem.IsKnownFunction(inner.Name, program.Tree):
-                    structure = inner.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault();
+                    structure = inner.FirstAncestorOrDefault<StructDeclarationSyntax>();
                     break;
 
                 case MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax value }

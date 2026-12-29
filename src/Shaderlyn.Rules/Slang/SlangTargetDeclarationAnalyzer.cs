@@ -270,7 +270,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
                 // 使用しない変数の初期値は、検査の前に取り除かれる。
                 if (division is not { } found || binder.GetEvaluatorFor(found.Right).Evaluate(found.Right) is not { } type
                     || !_compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) || shape.Kind != ShaderNumericKind.Matrix
-                    || (node.Ancestors().OfType<VariableDeclaratorSyntax>().FirstOrDefault() is { } variable
+                    || (node.FirstAncestorOrDefault<VariableDeclaratorSyntax>() is { } variable
                         && !HlslConstantEvaluator.FunctionOf(node)!.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == variable.Name)))
                 {
                     continue;

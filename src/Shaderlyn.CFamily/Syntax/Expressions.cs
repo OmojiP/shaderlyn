@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace Shaderlyn.CFamily.Syntax;
 
@@ -307,7 +308,13 @@ public sealed class InvocationExpressionSyntax(
 
     /// <summary>区切りのカンマを除いた引数の式。</summary>
     public IEnumerable<ExpressionSyntax> ArgumentExpressions
-        => Arguments.Select(a => a.Node).OfType<ExpressionSyntax>();
+        => _argumentExpressions ??= Arguments.Select(a => a.Node).OfType<ExpressionSyntax>().ToArray();
+
+    /// <summary><see cref="ArgumentExpressions"/> を、複製せずに配列として返す。</summary>
+    internal ImmutableArray<ExpressionSyntax> ArgumentArray
+        => ImmutableCollectionsMarshal.AsImmutableArray(_argumentExpressions ??= Arguments.Select(a => a.Node).OfType<ExpressionSyntax>().ToArray());
+
+    private ExpressionSyntax[]? _argumentExpressions;
 
     /// <summary>呼び出し対象が単純な名前の場合、その名前。それ以外は <see langword="null"/>。</summary>
     /// <remarks>「この関数は使わない」というルールが対象を特定するために使う。</remarks>

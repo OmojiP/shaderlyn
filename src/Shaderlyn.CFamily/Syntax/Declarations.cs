@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace Shaderlyn.CFamily.Syntax;
 
@@ -717,7 +718,15 @@ public sealed class FunctionDeclarationSyntax(
 
     /// <summary>区切りのカンマを除いた仮引数。仮引数が存在しないことを表す <c>(void)</c> の場合は空。</summary>
     public IEnumerable<ParameterSyntax> ParameterList
-        => Parameters is [{ Node: ParameterSyntax { IsAbsenceMarker: true } }] ? [] : Parameters.Select(p => p.Node).OfType<ParameterSyntax>();
+        => _parameterList ??= FindParameters();
+
+    /// <summary><see cref="ParameterList"/> を、複製せずに配列として返す。</summary>
+    internal ImmutableArray<ParameterSyntax> ParameterArray => ImmutableCollectionsMarshal.AsImmutableArray(_parameterList ??= FindParameters());
+
+    private ParameterSyntax[]? _parameterList;
+
+    private ParameterSyntax[] FindParameters()
+        => Parameters is [{ Node: ParameterSyntax { IsAbsenceMarker: true } }] ? [] : Parameters.Select(p => p.Node).OfType<ParameterSyntax>().ToArray();
 
     /// <inheritdoc/>
     public override IEnumerable<ShaderNodeOrToken> ChildNodesAndTokens()

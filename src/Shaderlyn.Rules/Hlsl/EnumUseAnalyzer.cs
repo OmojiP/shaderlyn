@@ -33,7 +33,7 @@ internal sealed class EnumUseAnalyzer : HlslNodeAnalyzer
                 scope.Report(variable, variable.Type.NameToken, HlslCompilerSet.Dxc, $"列挙型 '{variable.Type.Name}' が宣言されていません。");
                 break;
 
-            case SwitchLabelStatementSyntax { Value: { } value } label when label.Ancestors().OfType<SwitchStatementSyntax>().FirstOrDefault() is { } parent:
+            case SwitchLabelStatementSyntax { Value: { } value } label when label.FirstAncestorOrDefault<SwitchStatementSyntax>() is { } parent:
                 CheckLabel(value, parent.Expression, scope);
                 break;
 

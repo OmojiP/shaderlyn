@@ -214,7 +214,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
                     break;
 
                 // ローカル構造体のメソッドは、外側の関数とは戻り値の型が異なりうる。
-                case ReturnStatementSyntax statement when ReferenceEquals(statement.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault(), function):
+                case ReturnStatementSyntax statement when ReferenceEquals(statement.FirstAncestorOrDefault<FunctionDeclarationSyntax>(), function):
                     AnalyzeReturn(context, conditions, binder, function, statement, reported);
                     break;
 
@@ -1356,7 +1356,7 @@ internal sealed class ValueConversionAnalyzer : SemanticRuleAnalyzer
         // Slang の __init は、作成する構造体か、それから派生した構造体の値を返せる。
         if (binder.TypeSystem is SlangTypeSystem && function.Name == "__init")
         {
-            StructDeclarationSyntax? owner = function.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault();
+            StructDeclarationSyntax? owner = function.FirstAncestorOrDefault<StructDeclarationSyntax>();
 
             if (owner is not null
                 && !owner.DescendantTokens().Any(t => t.Text == "__implicit_conversion")

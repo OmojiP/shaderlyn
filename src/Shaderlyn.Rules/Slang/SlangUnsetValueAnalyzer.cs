@@ -138,6 +138,6 @@ internal sealed class SlangUnsetValueAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>宣言から使用までの間に、同じ名前の参照があるか。</summary>
     private static bool IsMentionedBefore(IdentifierExpressionSyntax use, VariableDeclaratorSyntax variable)
-        => use.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { Body: { } body }
+        => use.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { Body: { } body }
            || body.DescendantTokens().SkipWhile(t => t != variable.NameToken).Skip(1).TakeWhile(t => t != use.Identifier).Any(t => t.Text == variable.Name);
 }

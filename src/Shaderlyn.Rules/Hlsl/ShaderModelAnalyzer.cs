@@ -569,7 +569,7 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
             {
                 case InvocationExpressionSyntax { TargetName: { } name } when compilation.GetFunctionDeclarations(name, program).IsEmpty:
                     // 入力に依存しない値の微分は、0 に置き換わる。
-                    if (name.StartsWith("dd", StringComparison.Ordinal) && node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } caller
+                    if (name.StartsWith("dd", StringComparison.Ordinal) && node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } caller
                         && !((InvocationExpressionSyntax)node).ArgumentExpressions.Any(a => StageRestrictedFeatureAnalyzer.VariesWithInput(a, caller, compilation, program)))
                     {
                         return null;

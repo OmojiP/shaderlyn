@@ -211,7 +211,7 @@ internal sealed class SlangGenericConversionAnalyzer : SemanticRuleAnalyzer
                     || !binder.TypeSystem.TryDescribeNumeric(target.Name, out _)
                     || binder.ResolveName(identifier).Candidates is not [{ Declarator: var declarator, Type.IsArray: false }]
                     || (declarator switch { ParameterSyntax parameter => parameter.Type, VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax d } => d.Type, _ => null }) is not { IsPointer: false, OpenAngle: null } source
-                    || value.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function
+                    || value.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function
                     || !TypeParameters(function).Contains(source.NameToken.Text)
                     || !compilation.IsReportable(value) || value.GetLocation() is not { } location)
                 {

@@ -417,7 +417,7 @@ internal sealed class GodotStageAnalyzer : SemanticRuleAnalyzer
         /// <summary>varying を out / inout / in の仮引数に渡せるかを、その時点の状態で調べる。</summary>
         private void CheckVaryingArguments(InvocationExpressionSyntax invocation, string name)
         {
-            ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+            ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
             FunctionDeclarationSyntax[] candidates = [.. _functions.Where(f => f.Name == name && f.ParameterList.Count() == arguments.Length)];
 
             for (int i = 0; i < arguments.Length; i++)

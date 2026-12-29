@@ -65,7 +65,7 @@ internal sealed class SlangExtensionBodyAnalyzer : SemanticRuleAnalyzer
                         break;
 
                     case ReturnStatementSyntax { Expression: { } value } statement
-                        when target is not null && ReferenceEquals(statement.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault(), function)
+                        when target is not null && ReferenceEquals(statement.FirstAncestorOrDefault<FunctionDeclarationSyntax>(), function)
                              && function.ReturnType is { ArrayRanks.IsEmpty: true, IsPointer: false, Name: var returnType } && binder.TypeSystem.TryDescribeNumeric(returnType, out _)
                              && function.GenericParameterTokens.IsDefaultOrEmpty && !SlangOperatorAnalyzer.IsArrayValue(binder, value)
                              && binder.GetEvaluatorFor(value).Evaluate(value) is { } type && !binder.TypeSystem.IsConvertible(type, returnType):

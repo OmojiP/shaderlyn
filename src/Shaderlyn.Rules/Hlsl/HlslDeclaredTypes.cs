@@ -57,6 +57,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
 
     private HashSet<string>? _declared;
     private readonly Dictionary<(AnalyzedProgram, string), ImmutableArray<ShaderSyntaxNode>> _declarations = [];
+    private readonly Dictionary<AnalyzedProgram, ShaderSyntaxNode[]> _typeDeclarations = [];
     private readonly Dictionary<AnalyzedProgram, HlslNamespaces> _namespaces = [];
 
     /// <summary>型を使用できない場合に、その範囲を表す言葉を返す。</summary>
@@ -255,15 +256,31 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
         {
             found =
             [
-                .. program.Tree.Root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(node => node switch
+                .. TypeDeclarationsOf(program).Where(node => node switch
                 {
                     StructDeclarationSyntax { NameToken: { } declared } => declared.Text == name,
-                    EnumDeclarationSyntax or TypedefDeclarationSyntax or IncompleteDeclarationSyntax => node.DescendantTokens().Any(t => t.Text == name),
                     TemplateDeclarationSyntax template => template.ParameterNames.Contains(name),
-                    _ => false,
+                    _ => node.DescendantTokens().Any(t => t.Text == name),
                 }),
             ];
             _declarations.Add((program, name), found);
+        }
+
+        return found;
+    }
+
+    /// <summary>木の中の、型の名前を宣言できるノード。</summary>
+    private ShaderSyntaxNode[] TypeDeclarationsOf(AnalyzedProgram program)
+    {
+        if (!_typeDeclarations.TryGetValue(program, out ShaderSyntaxNode[]? found))
+        {
+            found =
+            [
+                .. program.Tree.Root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(node => node
+                    is StructDeclarationSyntax { NameToken: not null }
+                    or EnumDeclarationSyntax or TypedefDeclarationSyntax or IncompleteDeclarationSyntax or TemplateDeclarationSyntax),
+            ];
+            _typeDeclarations.Add(program, found);
         }
 
         return found;

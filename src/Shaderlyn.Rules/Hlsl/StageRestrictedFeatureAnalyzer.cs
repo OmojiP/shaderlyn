@@ -176,7 +176,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (InvocationExpressionSyntax call in callSites.GetValueOrDefault(function) ?? [])
         {
-            SymbolCondition caller = call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } from
+            SymbolCondition caller = call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } from
                 ? PathCondition(from, callSites, compilation, program, known)
                 : SymbolCondition.Always;
 
@@ -203,7 +203,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
             }
 
             if (candidates is not [{ Declarator: VariableDeclaratorSyntax variable }]
-                || variable.Ancestors().OfType<VariableDeclarationSyntax>().FirstOrDefault() is not { } declaration
+                || variable.FirstAncestorOrDefault<VariableDeclarationSyntax>() is not { } declaration
                 || declaration.HasModifier("groupshared"))
             {
                 return true;

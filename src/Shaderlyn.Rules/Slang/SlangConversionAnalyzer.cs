@@ -191,11 +191,11 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     CheckGenericOperands(compound, compound.OperatorToken.Text, compound.Left, compound.Right);
                     break;
 
-                case ReturnStatementSyntax { Expression: { } returned and not InitializerListExpressionSyntax } when node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function:
+                case ReturnStatementSyntax { Expression: { } returned and not InitializerListExpressionSyntax } when node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function:
                     CheckConversion(Declared(function.ReturnType, function.ReturnType.ArrayRanks, function), returned);
                     break;
 
-                case ReturnStatementSyntax { Expression: InitializerListExpressionSyntax returnedList } when node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } owner
+                case ReturnStatementSyntax { Expression: InitializerListExpressionSyntax returnedList } when node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } owner
                                                                                                       && Declared(owner.ReturnType, owner.ReturnType.ArrayRanks, owner) is { } returnType:
                     CheckList(returnType, returnedList);
                     break;
@@ -933,7 +933,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 return null;
             }
 
-            StructDeclarationSyntax? enclosing = identifier.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault();
+            StructDeclarationSyntax? enclosing = identifier.FirstAncestorOrDefault<StructDeclarationSyntax>();
 
             if (enclosing?.Fields.SelectMany(f => f.Variables).FirstOrDefault(v => v.Name == name) is { } field)
             {

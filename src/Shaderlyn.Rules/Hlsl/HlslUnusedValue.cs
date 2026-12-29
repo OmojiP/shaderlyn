@@ -99,7 +99,7 @@ internal sealed class HlslUnusedValue(HlslConstantEvaluator constants, AnalyzedP
                : null;
 
     private static BlockStatementSyntax? BodyOf(ShaderSyntaxNode node)
-        => node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault()?.Body;
+        => node.FirstAncestorOrDefault<FunctionDeclarationSyntax>()?.Body;
 
     private bool Leave(ExpressionSyntax node, bool result)
     {
@@ -141,6 +141,6 @@ internal sealed class HlslUnusedValue(HlslConstantEvaluator constants, AnalyzedP
     }
 
     private static bool IsWriteTarget(IdentifierExpressionSyntax identifier)
-        => identifier.Ancestors().OfType<AssignmentExpressionSyntax>().FirstOrDefault() is { Parent: ExpressionStatementSyntax } assignment
+        => identifier.FirstAncestorOrDefault<AssignmentExpressionSyntax>() is { Parent: ExpressionStatementSyntax } assignment
            && ReferenceEquals(HlslWrite.RootOf(assignment.Left), identifier);
 }

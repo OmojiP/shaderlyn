@@ -1668,7 +1668,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
         return joined;
 
-        static ExpressionSyntax? ConditionOf(ShaderSyntaxNode? statement) => statement?.Ancestors().OfType<IfStatementSyntax>().FirstOrDefault()?.Condition;
+        static ExpressionSyntax? ConditionOf(ShaderSyntaxNode? statement) => statement?.FirstAncestorOrDefault<IfStatementSyntax>()?.Condition;
     }
 
     private static int Depth(Frame frame)

@@ -442,7 +442,7 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
             }
 
             List<ShaderSyntaxNode> members = [.. (functions.GetValueOrDefault(access.Name) ?? [])
-                .Where(f => f.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault()?.Name == space.Name)];
+                .Where(f => f.FirstAncestorOrDefault<NamespaceDeclarationSyntax>()?.Name == space.Name)];
 
             // ns.f_a の f_a が、どの namespace ns にも無い (E30027)。ns が型の名前でもあれば見ない。
             if (members.Count == 0 && namespaceMembers.TryGetValue(space.Name, out HashSet<string>? declared) && !typeNames.Contains(space.Name)
@@ -492,7 +492,7 @@ internal sealed class SlangImportScopeAnalyzer : SemanticRuleAnalyzer
             }
 
             // 名前空間の中の宣言 (どの宣言も、using していない名前空間の中にある)。
-            if (candidates.All(c => c.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault() is { NameToken: { } space } && !used.Contains(space.Text)))
+            if (candidates.All(c => c.FirstAncestorOrDefault<NamespaceDeclarationSyntax>() is { NameToken: { } space } && !used.Contains(space.Text)))
             {
                 string space = candidates[0].Ancestors().OfType<NamespaceDeclarationSyntax>().First().Name;
                 Diagnose(context, compilation, at, identifier.Name, $"名前空間 {space} の中にしか");

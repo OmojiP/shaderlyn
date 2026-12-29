@@ -129,7 +129,7 @@ internal sealed class GlslCallLocationAnalyzer : SemanticRuleAnalyzer
     /// <summary>呼んだ場所の問題。glslang の checkLocation が最初に出す誤りに当たるもの。</summary>
     private static string? Problem(IdentifierExpressionSyntax callee, State state)
     {
-        FunctionDeclarationSyntax? function = callee.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault();
+        FunctionDeclarationSyntax? function = callee.FirstAncestorOrDefault<FunctionDeclarationSyntax>();
         bool inMain = function is { Name: "main", Body: not null };
         bool nested = IsInFlowControl(callee);
         bool afterReturn = inMain && function!.Body!.DescendantNodesAndSelf()

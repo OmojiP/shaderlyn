@@ -361,7 +361,7 @@ internal sealed class HlslReturnFlow(ShaderCompilation compilation, AnalyzedProg
 
         switch (candidate.Declarator)
         {
-            case ParameterSyntax parameter when parameter.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function:
+            case ParameterSyntax parameter when parameter.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function:
                 // すべての呼び出しが定数を渡す仮引数は、FXC が値を展開する。
                 int index = function.ParameterList.TakeWhile(p => !ReferenceEquals(p, parameter)).Count();
                 InvocationExpressionSyntax[] calls = [.. (_calls ??= FindCalls())[function.Name]];
@@ -381,7 +381,7 @@ internal sealed class HlslReturnFlow(ShaderCompilation compilation, AnalyzedProg
                     return true;
                 }
 
-                return declarator.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } owner
+                return declarator.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } owner
                        && owner.DescendantNodesAndSelf().Any(node => node switch
                        {
                            AssignmentExpressionSyntax assignment => RootName(assignment.Left) == declarator.Name && IsDynamic(assignment.Right, depth),

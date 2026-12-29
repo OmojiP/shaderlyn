@@ -100,7 +100,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
                     break;
 
                 case ReturnStatementSyntax { Expression: { } value } statement
-                    when statement.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function:
+                    when statement.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function:
                     Receiver returned = new(ReceiverKind.Return, function.ReturnType.Name, $"関数 '{function.Name}' の戻り値", function.Name);
                     CheckConversion(context, binder, returned, value, reported);
                     break;
@@ -827,7 +827,7 @@ internal sealed class UserTypeConversionAnalyzer : SemanticRuleAnalyzer
 
         // 呼び出しを書いた関数の型の仮引数と、その制約 (Shape<T> の T が外の関数の型の仮引数なら、その制約から届くインターフェイスにだけ適合する)。
         (List<string> Names, Dictionary<string, List<string>> Constraints, Dictionary<string, string> Equalities)? enclosing =
-            invocation.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } outer ? ReadGeneric(outer, tokens) : null;
+            invocation.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } outer ? ReadGeneric(outer, tokens) : null;
 
         bool? ElementConforms(string element, string requirement)
             => enclosing is { } e && e.Names.Contains(element)

@@ -157,7 +157,7 @@ internal sealed class WgslConstantAnalyzer : SemanticRuleAnalyzer
             // naga は、const の初期値の中のあふれだけを誤りにする (関数の中の 31li - … + -0x7fffffffffffffffli は通す)。
             foreach ((ExpressionSyntax expression, string message) in constants.Overflows)
             {
-                if (expression.Ancestors().OfType<VariableDeclarationSyntax>().FirstOrDefault() is { } declaration && WgslConstants.Keyword(declaration) == "const")
+                if (expression.FirstAncestorOrDefault<VariableDeclarationSyntax>() is { } declaration && WgslConstants.Keyword(declaration) == "const")
                 {
                     Report(WgslRuleDescriptors.ArithmeticOverflow, expression, null, $"定数式の {message}。");
                 }

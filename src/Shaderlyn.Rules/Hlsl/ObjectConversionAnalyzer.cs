@@ -144,7 +144,7 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
                     CheckConversion(TypeOf(assignment.Left), assignment.Right, isCast: false);
                     break;
 
-                case ReturnStatementSyntax { Expression: { } value } statement when statement.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+                case ReturnStatementSyntax { Expression: { } value } statement when statement.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
                                                                                     && function.ReturnType.ArrayRanks.IsDefaultOrEmpty:
                     CheckConversion(TypeOf(function.ReturnType), value, isCast: false);
                     break;
@@ -252,8 +252,8 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
         /// <summary>どの多重定義の仮引数にも変換できない実引数を報告する。</summary>
         private void CheckArguments(InvocationExpressionSyntax call, ImmutableArray<FunctionDeclarationSyntax> declarations)
         {
-            ImmutableArray<ExpressionSyntax> arguments = [.. call.ArgumentExpressions];
-            FunctionDeclarationSyntax[] functions = [.. declarations.Where(f => f.ParameterList.Count() >= arguments.Length)];
+            ImmutableArray<ExpressionSyntax> arguments = call.ArgumentArray;
+            FunctionDeclarationSyntax[] functions = [.. declarations.Where(f => f.ParameterArray.Length >= arguments.Length)];
 
             if (arguments.IsEmpty || functions.Length == 0 || functions.Any(f => f.Parent is TemplateDeclarationSyntax))
             {
@@ -278,7 +278,7 @@ internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 
             (ExpressionSyntax, ValueType, ValueType, HlslCompilerSet)? Mismatch(FunctionDeclarationSyntax function)
             {
-                ParameterSyntax[] parameters = [.. function.ParameterList];
+                ImmutableArray<ParameterSyntax> parameters = function.ParameterArray;
 
                 for (int i = 0; i < arguments.Length; i++)
                 {

@@ -1188,7 +1188,7 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
     /// <summary>構造体のメソッドの中かを判定する。メソッドの中では <c>this</c> が使える (DXC で確かめた)。</summary>
     /// <returns>構造体の中のメソッドか、構造体の外で定義したメソッド (<c>uint Wave::GetIndex()</c>) の中なら <see langword="true"/>。</returns>
     private static bool IsInsideMethod(SyntaxNode node)
-        => node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+        => node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
            && (function.IsMethodDefinition || function.Ancestors().Any(a => a is StructDeclarationSyntax));
 
     /// <summary>変数の宣言が関数の中の変数かを判定する。構造体のフィールドは変数ではない。</summary>

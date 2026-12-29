@@ -79,7 +79,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+            ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
             IntrinsicOverload[] candidates = [.. overloads.Where(o => o.Parameters.Length == arguments.Length)];
 
             if (candidates.Length == 0)

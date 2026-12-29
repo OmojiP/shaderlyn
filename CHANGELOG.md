@@ -531,6 +531,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Unity: ヘッダを取り込めない場合のための既定のマクロは、ヘッダが定義しない名前にだけ使用する。
   ヘッダが `#if !defined(…)` で確認してから定義するマクロ (`UNITY_VERTEX_INPUT_INSTANCE_ID` など) に既定の空の定義が残り、インスタンシングの構成で CF0312 と報告していた
 - HLSL の多重定義を、引数の変換の優先順位から選ぶ (`PositivePow(x, 2.2)` など)。FXC と DXC で約 870 通りの呼び出しを測定した結果に合わせた
+- 解析時間を短縮した。Unreal Engine 5.5 のエンジンのシェーダー (`Engine/Shaders` の `.usf` 522 個) の解析は、8 コアの PC で 13〜14 分から約 4 分になる
+- **破壊的変更:** `ShaderSyntaxNode` の `WireChildren` (protected) を削除した
 - 型を求められる式を増やした (`~`・`++`・`--`、`asuint16` などの関数、`RAY_FLAG_*` などの定数)
 - HL0356: 仮引数を条件にした分岐のうち、定数の実引数で実行されない側の使用は報告しない
 - Unreal Engine: `--unreal-generate` の生成物の形式を変えた。**0.3.6 までの生成物は、`--unreal-generate` で生成し直す必要がある**。

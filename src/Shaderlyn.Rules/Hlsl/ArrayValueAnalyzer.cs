@@ -80,7 +80,7 @@ internal sealed class ArrayValueAnalyzer : SemanticRuleAnalyzer
             case AssignmentExpressionSyntax compound:
                 return One(Operator(types, compound.OperatorToken, [compound.Left, compound.Right], string.Empty));
 
-            case ReturnStatementSyntax { Expression: { } value } when node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function:
+            case ReturnStatementSyntax { Expression: { } value } when node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function:
                 return One(Conversion(types, value, types.Declared(function.ReturnType.Name, function.ReturnType.ArrayRanks)));
 
             case BinaryExpressionSyntax { OperatorToken.Kind: not ShaderSyntaxKind.CommaToken } binary:

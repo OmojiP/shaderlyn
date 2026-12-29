@@ -118,7 +118,7 @@ internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyz
                 };
 
                 if (slot is not { } found
-                    || call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function
+                    || call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function
                     || IsNeverExecuted(call)
                     || (FindNonConstant(binder, function, arguments[found.Position], 0, LoopVariables.Counted)
                         ?? (access.Name is "Store" or "StoreAligned" ? null : NonConstexprParameter(binder, function, arguments[found.Position]))) is not { } nonConstant
@@ -160,7 +160,7 @@ internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyz
         HashSet<string> variables = [.. loop.Initializer?.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Select(v => v.Name) ?? []];
 
         if (loop.Condition is not BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanToken or ShaderSyntaxKind.GreaterThanEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken } comparison
-            || loop.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function)
+            || loop.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function)
         {
             return;
         }
@@ -187,7 +187,7 @@ internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyz
         ExpressionSyntax[] arguments = [.. call.ArgumentExpressions];
         ParameterSyntax[] parameters = [.. callee.ParameterList];
 
-        if (call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } caller)
+        if (call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } caller)
         {
             return;
         }

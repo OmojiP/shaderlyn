@@ -66,7 +66,7 @@ internal sealed partial class SlangStaticAssertAnalyzer
         };
 
         TypeSyntax? ParameterOf(ElementAccessExpressionSyntax element)
-            => element.Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault() is { Target: IdentifierExpressionSyntax called } call
+            => element.FirstAncestorOrDefault<InvocationExpressionSyntax>() is { Target: IdentifierExpressionSyntax called } call
                && call.ArgumentExpressions.ToList().FindIndex(a => ReferenceEquals(a, element)) is var index && index >= 0
                && compilation.GetFunctionDeclarations(called.Name, program) is [{ GenericParameterTokens.IsDefaultOrEmpty: true } function]
                && function.ParameterList.ElementAtOrDefault(index) is { IsArray: false } parameter

@@ -327,7 +327,7 @@ internal sealed class HlslWriteTarget(ShaderCompilation compilation, AnalyzedPro
     /// <param name="identifier">名前。</param>
     /// <returns>同じ名前のフィールドがあるか、基底の型を持つ構造体のメソッドの中なら <see langword="true"/>。</returns>
     private static bool MayBeField(IdentifierExpressionSyntax identifier)
-        => identifier.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault() is { } structure
+        => identifier.FirstAncestorOrDefault<StructDeclarationSyntax>() is { } structure
            && (structure.DescendantTokens().TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken).Any(t => t.Kind == ShaderSyntaxKind.ColonToken)
                || structure.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>().Any(v => v.Name == identifier.Name));
 

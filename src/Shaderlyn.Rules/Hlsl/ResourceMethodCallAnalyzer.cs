@@ -219,7 +219,7 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
 
         /// <summary>エントリポイントから到達する関数の中の呼び出しか。DXC は、変数でない値への書き込みなどを、到達する関数の中でだけ誤りにする。</summary>
         private readonly Lazy<bool> _isReached = new(() => compilation.GetReachableFunctions(program) is { } reachable
-            && invocation.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+            && invocation.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
             && reachable.Contains(function));
 
         /// <summary>要素の型。宣言から特定できない場合は <see langword="null"/>。</summary>

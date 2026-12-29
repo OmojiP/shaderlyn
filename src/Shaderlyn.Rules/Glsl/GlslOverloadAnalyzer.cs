@@ -67,7 +67,7 @@ internal sealed class GlslOverloadAnalyzer : SemanticRuleAnalyzer
         InvocationExpressionSyntax invocation,
         string name)
     {
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
         ExpressionTypeEvaluator evaluator = compilation.GetExpressionTypeBinder(program).GetEvaluatorFor(invocation);
         List<ShaderNumericShape> argumentShapes = [];
 
@@ -91,7 +91,7 @@ internal sealed class GlslOverloadAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            ImmutableArray<ParameterSyntax> parameters = [.. declaration.ParameterList];
+            ImmutableArray<ParameterSyntax> parameters = declaration.ParameterArray;
 
             if (parameters.Length != arguments.Length)
             {

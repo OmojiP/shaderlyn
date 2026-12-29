@@ -289,7 +289,7 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
     private static Construct? DescribeUniformParameter(ParameterSyntax parameter, AnalyzedProgram program)
     {
         if (!parameter.ModifierTokens.Any(t => t.Text == "uniform")
-            || parameter.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function
+            || parameter.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function
             || !program.EntryPoints.Any(e => e.Name == function.Name))
         {
             return null;

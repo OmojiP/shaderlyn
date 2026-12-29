@@ -263,7 +263,7 @@ internal sealed partial class SlangConversionAnalyzer
         /// <summary>ラムダ式が取り込む、関数の局所変数・仮引数と、構造体のフィールド。</summary>
         private static ShaderSyntaxToken? CapturedBy(InvocationExpressionSyntax call, ShaderSyntaxToken[] lambda)
         {
-            if (call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { Body: { } body } function)
+            if (call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { Body: { } body } function)
             {
                 return null;
             }

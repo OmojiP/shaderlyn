@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Core.Diagnostics;
@@ -98,6 +99,12 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
         static bool IsStatic(FunctionDeclarationSyntax function) => function.ModifierTokens.Any(m => m.Text == "static");
     }
 
+    /// <summary>木ごとの、名前空間と構造体の外で宣言した関数。名前ごとに、書いた順に並べる。</summary>
+    private static readonly ConditionalWeakTable<AnalyzedProgram, ILookup<string, FunctionDeclarationSyntax>> FileScopeFunctions = [];
+
+    private static ILookup<string, FunctionDeclarationSyntax> FindFileScopeFunctions(AnalyzedProgram program)
+        => program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().ToLookup(f => f.Name, StringComparer.Ordinal);
+
     /// <summary>同じ有効範囲の、先に書いた関数の宣言。構造体の外の定義の場合は、構造体の中の宣言。</summary>
     private static IEnumerable<FunctionDeclarationSyntax> EarlierDeclarations(FunctionDeclarationSyntax later, AnalyzedProgram program)
     {
@@ -111,7 +118,7 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
 
         if (later.Parent is not NamespaceDeclarationSyntax inner)
         {
-            return program.Tree.Root.Declarations.TakeWhile(d => d != later).OfType<FunctionDeclarationSyntax>();
+            return FileScopeFunctions.GetValue(program, FindFileScopeFunctions)[later.Name].TakeWhile(f => f != later);
         }
 
         string path = PathOf(inner);

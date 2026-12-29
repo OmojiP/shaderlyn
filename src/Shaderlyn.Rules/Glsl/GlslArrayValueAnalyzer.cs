@@ -351,7 +351,7 @@ internal sealed class GlslArrayValueAnalyzer : SemanticRuleAnalyzer
     private static VariableDeclaratorSyntax? FindBlockMember(MemberAccessExpressionSyntax member)
     {
         if ((member.Target is ElementAccessExpressionSyntax { Target: var indexed } ? indexed : member.Target) is not IdentifierExpressionSyntax instance
-            || member.Ancestors().OfType<CompilationUnitSyntax>().FirstOrDefault() is not { } unit)
+            || member.FirstAncestorOrDefault<CompilationUnitSyntax>() is not { } unit)
         {
             return null;
         }

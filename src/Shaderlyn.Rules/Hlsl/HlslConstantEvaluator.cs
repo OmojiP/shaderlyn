@@ -324,7 +324,7 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
     }
 
     /// <summary>ノードを含む関数。</summary>
-    public static FunctionDeclarationSyntax? FunctionOf(ShaderSyntaxNode node) => node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault();
+    public static FunctionDeclarationSyntax? FunctionOf(ShaderSyntaxNode node) => node.FirstAncestorOrDefault<FunctionDeclarationSyntax>();
 
     private static HlslConstant? Combine(string symbol, HlslConstant left, HlslConstant right)
     {

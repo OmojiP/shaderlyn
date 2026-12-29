@@ -114,7 +114,7 @@ internal sealed class ConstMethodAnalyzer : HlslNodeAnalyzer
 
     /// <summary>式を囲むメソッドの構造体の名前。構造体の外でのメソッドの定義では、関数名の前の修飾。</summary>
     private static string? OwnerOf(ShaderSyntaxNode node)
-        => node.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault()?.Name ?? (HlslConstantEvaluator.FunctionOf(node) is { QualifierTokens: [{ } owner, _] } ? owner.Text : null);
+        => node.FirstAncestorOrDefault<StructDeclarationSyntax>()?.Name ?? (HlslConstantEvaluator.FunctionOf(node) is { QualifierTokens: [{ } owner, _] } ? owner.Text : null);
 
     /// <summary>名前が、囲む構造体のフィールドを指す場合に、フィールドを返す。</summary>
     private static VariableDeclaratorSyntax? FieldOf(IdentifierExpressionSyntax identifier, Scope scope)

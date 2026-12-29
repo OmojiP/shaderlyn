@@ -180,7 +180,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
 
         List<FunctionDeclarationSyntax> fitting =
             [.. candidates.Where(c => AcceptsArgumentCount(binder, c, arguments.Length))];
@@ -264,7 +264,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (FunctionDeclarationSyntax declaration in fitting)
         {
-            if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is { } mismatch)
+            if (FindMismatch(compilation, declaration.ParameterArray, arguments, argumentTypes, binder, declaresArrays) is { } mismatch)
             {
                 rejecting.Add((declaration, mismatch));
             }
@@ -347,7 +347,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
             foreach (FunctionDeclarationSyntax declaration in present)
             {
-                if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays, (assumption, condition)) is { } mismatch)
+                if (FindMismatch(compilation, declaration.ParameterArray, arguments, argumentTypes, binder, declaresArrays, (assumption, condition)) is { } mismatch)
                 {
                     rejecting.Add((declaration, mismatch));
                 }
@@ -389,7 +389,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     /// </remarks>
     private static bool AcceptsArgumentCount(ExpressionTypeBinder binder, FunctionDeclarationSyntax declaration, int count)
         => HonorsDefaults(binder)
-            ? CallCompatibility.AcceptsArgumentCount([.. declaration.ParameterList], count)
+            ? CallCompatibility.AcceptsArgumentCount(declaration.ParameterArray, count)
             : declaration.ParameterList.Count() == count;
 
     /// <summary>バリアントの木の呼び出しを、その木を 1 つの構成として検査する。</summary>
@@ -446,7 +446,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (FunctionDeclarationSyntax declaration in fitting)
         {
-            if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is { } mismatch)
+            if (FindMismatch(compilation, declaration.ParameterArray, arguments, argumentTypes, binder, declaresArrays) is { } mismatch)
             {
                 first ??= (declaration, mismatch);
             }
@@ -706,7 +706,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         // 型引数を書いた呼び出しは、template の関数だけが候補になる。
         TemplateFunctionCandidate[] pool = invocation.HasTypeArguments ? [.. candidates.Where(c => c.IsTemplate)] : [.. candidates];
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
 
         if (pool.Length == 0 || invocation.GetLocation() is not { } location || reported.Contains(location))
         {
@@ -827,7 +827,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         bool declaresArrays,
         ReportedLocations reported)
     {
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
         FunctionDeclarationSyntax[] fitting = [.. member.Declarations.Where(d => AcceptsArgumentCount(binder, d, arguments.Length))];
 
         if (fitting.Length == 0)
@@ -847,7 +847,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (FunctionDeclarationSyntax declaration in fitting)
         {
-            if (FindMismatch(compilation, [.. declaration.ParameterList], arguments, argumentTypes, binder, declaresArrays) is not { } mismatch)
+            if (FindMismatch(compilation, declaration.ParameterArray, arguments, argumentTypes, binder, declaresArrays) is not { } mismatch)
             {
                 return;
             }
@@ -885,7 +885,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
     private static bool IsRejectedByDxc(ShaderCompilation compilation, AnalyzedProgram program, ExpressionSyntax argument)
         => Unwrap(argument) is LiteralExpressionSyntax or PrefixUnaryExpressionSyntax or InvocationExpressionSyntax
            && compilation.GetReachableFunctions(program) is { } reachable
-           && argument.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+           && argument.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
            && reachable.Contains(function);
 
     /// <summary>構造体のメソッドの呼び出しが、どの多重定義を選ぶかを決められないものかを検査する。</summary>
@@ -912,14 +912,14 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
         ExpressionTypeEvaluator evaluator = binder.GetEvaluatorFor(invocation);
         string?[] argumentTypes = [.. arguments.Select(evaluator.Evaluate)];
         List<FunctionDeclarationSyntax> accepting =
         [
             .. overloads.Where(o => o.Parent is StructDeclarationSyntax
                                     && AcceptsArgumentCount(binder, o, arguments.Length)
-                                    && FindMismatch(compilation, [.. o.ParameterList], arguments, argumentTypes, binder, declaresArrays) is null),
+                                    && FindMismatch(compilation, o.ParameterArray, arguments, argumentTypes, binder, declaresArrays) is null),
         ];
 
         if (ambiguous.Find(binder, invocation, accepting, arguments, argumentTypes, isMethod: true).FirstOrDefault(f => f.Better.Count == 0) is { } found)
@@ -1162,7 +1162,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             || to.Kind != ShaderNumericKind.Scalar
             || Category(from.BaseName) is not { } source || Category(to.BaseName) is not { } target || source == target
             || Unwrap(argument) is not IdentifierExpressionSyntax variable
-            || argument.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { Body: { } body } function
+            || argument.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { Body: { } body } function
             || compilation.GetReachableFunctions(binder.Program)?.Contains(function) != true)
         {
             return false;
@@ -1498,7 +1498,7 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (FunctionDeclarationSyntax declaration in fitting)
         {
-            ImmutableArray<ParameterSyntax> parameters = [.. declaration.ParameterList];
+            ImmutableArray<ParameterSyntax> parameters = declaration.ParameterArray;
 
             for (int i = 0; i < parameters.Length && i < arguments.Length; i++)
             {

@@ -62,7 +62,7 @@ internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
             }
 
             if (compilation.TypeSystem.ForTree(program.Tree) is not GodotTypeSystem types
-                || node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } function)
+                || node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } function)
             {
                 continue;
             }
@@ -100,7 +100,7 @@ internal sealed class GodotAccessAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
 
         // 利用者の関数。同じ名前の多重定義があれば、実引数の数の合うものがすべて同じ修飾子のときだけ調べる。
         FunctionDeclarationSyntax[] functions = [.. root.Declarations.OfType<FunctionDeclarationSyntax>()

@@ -90,7 +90,7 @@ internal sealed class SlangMutatingCallAnalyzer : SemanticRuleAnalyzer
                 {
                     // [mutating] でないメソッドの中の increment()
                     case IdentifierExpressionSyntax { Name: var name } identifier
-                        when call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { Parent: StructDeclarationSyntax { NameToken: { } owner } } method
+                        when call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { Parent: StructDeclarationSyntax { NameToken: { } owner } } method
                              && mutating.TryGetValue(owner.Text, out HashSet<string>? own) && own.Contains(name)
                              && !method.Attributes.Any(a => a.Name == "mutating") && !method.ModifierTokens.Any(t => t.Text is "mutating" or "static")
                              && method.Name != "__init"

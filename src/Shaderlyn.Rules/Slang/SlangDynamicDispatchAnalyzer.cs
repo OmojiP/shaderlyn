@@ -165,7 +165,7 @@ internal sealed partial class SlangDynamicDispatchAnalyzer : SemanticRuleAnalyze
             }
 
             IEnumerable<InvocationExpressionSyntax> CallsOn(string variable)
-                => creation.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault()?.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+                => creation.FirstAncestorOrDefault<FunctionDeclarationSyntax>()?.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
                     .Where(c => c.Target is MemberAccessExpressionSyntax { Target: IdentifierExpressionSyntax receiver } && receiver.Name == variable) ?? [];
         }
 

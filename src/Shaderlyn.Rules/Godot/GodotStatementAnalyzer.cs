@@ -189,7 +189,7 @@ internal sealed class GodotStatementAnalyzer : SemanticRuleAnalyzer
     /// <summary>その名前の const の変数を、switch の外側の関数の中と、関数の外から探す。</summary>
     private static VariableDeclaratorSyntax? FindConstant(string name, SwitchStatementSyntax statement, CompilationUnitSyntax root)
     {
-        IEnumerable<VariableDeclarationSyntax> locals = statement.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { Body: { } body }
+        IEnumerable<VariableDeclarationSyntax> locals = statement.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { Body: { } body }
             ? body.DescendantNodesAndSelf().OfType<LocalDeclarationStatementSyntax>().Select(l => l.Declaration).OfType<VariableDeclarationSyntax>()
             : [];
 

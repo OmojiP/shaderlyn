@@ -156,7 +156,7 @@ internal sealed class AttributeAtVertexAnalyzer : SemanticRuleAnalyzer
 
         return target is not null
                && (target.Length == 0
-                   || call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { Body: { } body }
+                   || call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { Body: { } body }
                    || !body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == target && i.Parent is not AssignmentExpressionSyntax { OperatorToken.Text: "=" }));
     }
 

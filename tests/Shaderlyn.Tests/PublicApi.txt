@@ -607,7 +607,6 @@ Shaderlyn.CFamily.Syntax.ShaderSyntaxNode :: Shaderlyn.Core.Text.SourceText Sour
 Shaderlyn.CFamily.Syntax.ShaderSyntaxNode :: System.Collections.Generic.IEnumerable`1[Shaderlyn.CFamily.Syntax.ShaderSyntaxToken] DescendantTokens()
 Shaderlyn.CFamily.Syntax.ShaderSyntaxNode :: abstract System.Collections.Generic.IEnumerable`1[Shaderlyn.CFamily.Syntax.ShaderNodeOrToken] ChildNodesAndTokens()
 Shaderlyn.CFamily.Syntax.ShaderSyntaxNode :: protected .ctor()
-Shaderlyn.CFamily.Syntax.ShaderSyntaxNode :: protected virtual System.Void WireChildren(System.Collections.Generic.Stack`1[Shaderlyn.Core.Syntax.SyntaxNode])
 Shaderlyn.CFamily.Syntax.ShaderSyntaxNode :: virtual Shaderlyn.Core.Text.TextSpan FullSpan { get; }
 Shaderlyn.CFamily.Syntax.ShaderSyntaxNode :: virtual Shaderlyn.Core.Text.TextSpan Span { get; }
 Shaderlyn.CFamily.Syntax.ShaderSyntaxNode :: virtual System.Collections.Generic.IEnumerable`1[Shaderlyn.Core.Syntax.SyntaxNode] ChildNodes()

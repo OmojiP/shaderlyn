@@ -320,7 +320,7 @@ internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
 
         // 構造体のメンバーは、グローバル変数より優先される。
         if (resolved.Kind != DeclaredNameKind.Local
-            && declaration.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault() is { } structure)
+            && declaration.FirstAncestorOrDefault<StructDeclarationSyntax>() is { } structure)
         {
             if (structure.Fields.FirstOrDefault(f => f.Variables.Any(v => v.Name == identifier.Name)) is { } field)
             {

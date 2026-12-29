@@ -65,7 +65,19 @@ public static class ShaderSyntaxFacts
     /// <param name="rankTokens">配列の次元を表すトークン列 (<c>[4][8]</c> なら 6 個)。</param>
     /// <returns>次元の数。配列でなければ 0。</returns>
     public static int CountArrayDimensions(ImmutableArray<ShaderSyntaxToken> rankTokens)
-        => rankTokens.Count(token => token.Kind == ShaderSyntaxKind.OpenBracketToken);
+    {
+        int count = 0;
+
+        foreach (ShaderSyntaxToken token in rankTokens)
+        {
+            if (token.Kind == ShaderSyntaxKind.OpenBracketToken)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
 
     /// <summary>角括弧の並びが表す要素の総数を求める。</summary>
     /// <param name="rankTokens">角括弧のトークン。</param>

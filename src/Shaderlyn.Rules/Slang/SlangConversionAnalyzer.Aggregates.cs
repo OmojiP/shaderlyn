@@ -214,7 +214,7 @@ internal sealed partial class SlangConversionAnalyzer
                 return;
             }
 
-            FunctionDeclarationSyntax[] accepting = [.. initializers.Where(f => CallCompatibility.AcceptsArgumentCount([.. f.ParameterList], arguments.Length))];
+            FunctionDeclarationSyntax[] accepting = [.. initializers.Where(f => CallCompatibility.AcceptsArgumentCount(f.ParameterArray, arguments.Length))];
 
             if (accepting.Length == 0)
             {

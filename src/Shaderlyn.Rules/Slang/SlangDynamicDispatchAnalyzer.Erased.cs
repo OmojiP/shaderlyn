@@ -132,7 +132,7 @@ internal sealed partial class SlangDynamicDispatchAnalyzer
             => binder.ResolveName(identifier) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: { } declarator }] } ? declarator : null;
 
         bool IsModified(ShaderSyntaxNode declarator, string name)
-            => declarator.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is not { } owner
+            => declarator.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is not { } owner
                || owner.DescendantNodesAndSelf().Any(n => n switch
                {
                    AssignmentExpressionSyntax { Left: IdentifierExpressionSyntax left } => left.Name == name,
@@ -189,7 +189,7 @@ internal sealed partial class SlangDynamicDispatchAnalyzer
                     // value.E x の型。
                     if (declarator is VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax { Type: { } written } }
                         && written.DescendantTokens().ToArray() is [var owner, { Kind: ShaderSyntaxKind.DotToken }, var associatedName]
-                        && declarator.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault()?.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>()
+                        && declarator.FirstAncestorOrDefault<FunctionDeclarationSyntax>()?.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>()
                             .Where(n => n is VariableDeclaratorSyntax or ParameterSyntax && NameOf(n) == owner.Text).ToArray() is [var only]
                         && InterfaceVariable(only, 0) is { Stable: true } ownerVariable && AssociatedTypes(program.Tree.PreprocessResult.Tokens, ownerVariable.Interface).Contains(associatedName.Text))
                     {

@@ -128,9 +128,23 @@ public sealed class ExpressionTypeEvaluator
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
     public string? Evaluate(ExpressionSyntax? expression)
     {
-        string? type = EvaluateCore(expression);
-        return type is not null && UnknownTypeNames.Contains(type) ? null : type;
+        if (expression is null)
+        {
+            return null;
+        }
+
+        if (!_evaluated.TryGetValue(expression, out string? type))
+        {
+            type = EvaluateCore(expression);
+            type = type is not null && UnknownTypeNames.Contains(type) ? null : type;
+            _evaluated[expression] = type;
+        }
+
+        return type;
     }
+
+    /// <summary><see cref="Evaluate"/> の結果。多くのルールが同じ式の型を求め、大きな式は部分式ごとにも求める。</summary>
+    private readonly Dictionary<ExpressionSyntax, string?> _evaluated = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>式の型名を求める。型引数による絞り込みの前の値。</summary>
     /// <returns>型名。判定できない場合は <see langword="null"/>。</returns>
@@ -287,7 +301,7 @@ public sealed class ExpressionTypeEvaluator
             return EvaluateStructCall(callable, "operator()", count, callee);
         }
 
-        ImmutableArray<ExpressionSyntax> arguments = [.. invocation.ArgumentExpressions];
+        ImmutableArray<ExpressionSyntax> arguments = invocation.ArgumentArray;
 
         if (_functionOverrides?.TryGetValue(name, out ImmutableArray<FunctionSignature> visible) == true)
         {
@@ -446,7 +460,7 @@ public sealed class ExpressionTypeEvaluator
                 continue;
             }
 
-            ImmutableArray<ParameterSyntax> parameters = [.. declaration.ParameterList];
+            ImmutableArray<ParameterSyntax> parameters = declaration.ParameterArray;
             bool exact = true;
 
             for (int i = 0; i < arguments.Length && exact; i++)

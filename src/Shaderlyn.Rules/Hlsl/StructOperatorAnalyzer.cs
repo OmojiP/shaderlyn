@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
@@ -160,8 +161,18 @@ internal sealed class StructOperatorAnalyzer : SemanticRuleAnalyzer
                PostfixUnaryExpressionSyntax postfix => postfix.OperatorToken.Text,
                _ => null,
            } is { } symbol
-           && program.Tree.Root.Declarations.Select(d => d is TemplateDeclarationSyntax template ? template.Declaration : d)
-               .OfType<FunctionDeclarationSyntax>().Any(f => f.IsOperator && string.Concat(f.OperatorTokens.Select(t => t.Text)) == symbol);
+           && NonMemberOperators.GetValue(program, FindNonMemberOperators).Contains(symbol);
+
+    /// <summary>木ごとの、構造体の外で定義した演算子の記号。</summary>
+    private static readonly ConditionalWeakTable<AnalyzedProgram, HashSet<string>> NonMemberOperators = [];
+
+    /// <summary>構造体の外で定義した演算子の記号を集める。</summary>
+    private static HashSet<string> FindNonMemberOperators(AnalyzedProgram program)
+        =>
+        [
+            .. program.Tree.Root.Declarations.Select(d => d is TemplateDeclarationSyntax template ? template.Declaration : d)
+                .OfType<FunctionDeclarationSyntax>().Where(f => f.IsOperator).Select(f => string.Concat(f.OperatorTokens.Select(t => t.Text))),
+        ];
 
     /// <summary>多重定義できない演算子の定義と、構造体の外の演算子の定義を報告する。</summary>
     /// <param name="context">解析コンテキスト。</param>

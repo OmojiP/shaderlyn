@@ -47,6 +47,9 @@ public sealed partial class ShaderCompilation
     private Dictionary<(SourceText Source, int Start, string Shape), HashSet<(int Start, string? Kernel)>>? _functionBlocks;
     private Dictionary<AnalyzedProgram, ExpressionTypeBinder>? _binders;
 
+    /// <summary>木と名前ごとの関数の宣言 (<see cref="GetFunctionDeclarations(string, AnalyzedProgram)"/>)。</summary>
+    private Dictionary<AnalyzedProgram, Dictionary<string, ImmutableArray<FunctionDeclarationSyntax>>>? _functionsByName;
+
     /// <summary>木ごとの、位置から関数の宣言への対応。同じ位置に条件の違う複製があれば、すべて持つ。</summary>
     private Dictionary<AnalyzedProgram, Dictionary<(SourceText Source, int Start, string Shape), List<FunctionDeclarationSyntax>>>? _ownFunctions;
 
@@ -892,6 +895,25 @@ public sealed partial class ShaderCompilation
             return all;
         }
 
+        _functionsByName ??= [];
+
+        if (!_functionsByName.TryGetValue(program, out Dictionary<string, ImmutableArray<FunctionDeclarationSyntax>>? byName))
+        {
+            _functionsByName[program] = byName = new(StringComparer.Ordinal);
+        }
+
+        if (!byName.TryGetValue(name, out ImmutableArray<FunctionDeclarationSyntax> found))
+        {
+            byName[name] = found = FindFunctionDeclarations(all, program);
+        }
+
+        return found;
+    }
+
+    /// <summary>木の宣言に置き換えた、同じ名前の関数を求める (<see cref="GetFunctionDeclarations(string, AnalyzedProgram)"/>)。</summary>
+    private ImmutableArray<FunctionDeclarationSyntax> FindFunctionDeclarations(ImmutableArray<FunctionDeclarationSyntax> all, AnalyzedProgram program)
+    {
+
         _ownFunctions ??= [];
 
         if (!_ownFunctions.TryGetValue(program, out Dictionary<(SourceText Source, int Start, string Shape), List<FunctionDeclarationSyntax>>? own))
@@ -1462,6 +1484,17 @@ public sealed partial class ShaderCompilation
     /// <returns>宣言と、それを含むコードブロック。</returns>
     /// <remarks><see cref="EnumerateRuleDeclarations()"/> を見ること。</remarks>
     public IEnumerable<(DeclarationSyntax Declaration, AnalyzedProgram Program)> EnumerateRuleDeclarations(bool includeRepeated)
+        => includeRepeated
+            ? _allRuleDeclarations ??= [.. FindRuleDeclarations(includeRepeated)]
+            : _ruleDeclarations ??= [.. FindRuleDeclarations(includeRepeated)];
+
+    /// <summary><see cref="EnumerateRuleDeclarations(bool)"/> の結果。多くのルールが同じ列挙を繰り返す。</summary>
+    private (DeclarationSyntax Declaration, AnalyzedProgram Program)[]? _ruleDeclarations;
+
+    private (DeclarationSyntax Declaration, AnalyzedProgram Program)[]? _allRuleDeclarations;
+
+    /// <summary>規則が検査する宣言を探す (<see cref="EnumerateRuleDeclarations(bool)"/>)。</summary>
+    private IEnumerable<(DeclarationSyntax Declaration, AnalyzedProgram Program)> FindRuleDeclarations(bool includeRepeated)
     {
         HashSet<ShaderSyntaxNode> covered = CoveredNodes;
         FrozenSet<DeclarationSyntax> repeated = includeRepeated ? FrozenSet<DeclarationSyntax>.Empty : RepeatedDeclarations;
@@ -1936,7 +1969,7 @@ public sealed partial class ShaderCompilation
             foreach (SyntaxNode node in declaration.DescendantNodesAndSelf())
             {
                 // バリアントの構成でしか存在しない分岐は、そのバリアントの木で渡る (EnumerateRuleDeclarations)。
-                if (node is ShaderSyntaxNode hlsl && !covered.Contains(hlsl))
+                if (node is ShaderSyntaxNode hlsl && (covered.Count == 0 || !covered.Contains(hlsl)))
                 {
                     yield return (hlsl, program);
                 }

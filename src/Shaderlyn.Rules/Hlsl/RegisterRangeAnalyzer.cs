@@ -209,7 +209,7 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
         }
 
         return branches.Length == 0 && depth < 8
-            && sites.Any(c => c.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } caller && IsReached(c, caller, calls, constants, depth + 1));
+            && sites.Any(c => c.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } caller && IsReached(c, caller, calls, constants, depth + 1));
     }
 
     /// <summary>入力の値と定数の比較で、コンパイル時に結果が決まらないものか。</summary>

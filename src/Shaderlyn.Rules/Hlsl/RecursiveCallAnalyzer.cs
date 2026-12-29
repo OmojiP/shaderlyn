@@ -248,14 +248,14 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
                 return Instantiates(caller, call, template) ? (FunctionDeclarationSyntax)template.Declaration : null;
             }
 
-            if (!isGlobal && call.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault() is { } space && InNamespace(space.Name, name, call) is { } sibling)
+            if (!isGlobal && call.FirstAncestorOrDefault<NamespaceDeclarationSyntax>() is { } space && InNamespace(space.Name, name, call) is { } sibling)
             {
                 return sibling;
             }
 
             if (_binder.IsEnclosingStructFunction(call, name))
             {
-                string? owner = caller.OwnerName ?? caller.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault()?.Name;
+                string? owner = caller.OwnerName ?? caller.FirstAncestorOrDefault<StructDeclarationSyntax>()?.Name;
                 return owner is null ? null : MethodOf(owner, name, call);
             }
 

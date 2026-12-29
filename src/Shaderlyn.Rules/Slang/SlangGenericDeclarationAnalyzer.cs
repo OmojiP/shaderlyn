@@ -263,7 +263,7 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                     {
                         Report(SlangRuleDescriptors.GenericParameterForm, name, $"'{name.Text}' の型の仮引数は {total} 個ですが、型引数を {count} 個書いています。");
                     }
-                    else if (total != int.MaxValue && declarations.All(d => !CallCompatibility.AcceptsArgumentCount([.. d.ParameterList], call.ArgumentExpressions.Count()))
+                    else if (total != int.MaxValue && declarations.All(d => !CallCompatibility.AcceptsArgumentCount(d.ParameterArray, call.ArgumentExpressions.Count()))
                              && compilation.IsReportable(name) && call.GetLocation() is { } location)
                     {
                         context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.ArgumentCountMismatch, location, name.Text, call.ArgumentExpressions.Count(), "この個数の引数を受け付ける宣言は存在しません", ""));

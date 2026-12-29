@@ -126,7 +126,7 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
                     : null;
 
             static bool IsTypeParameter(ShaderSyntaxNode node, string name)
-                => node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { GenericParameterTokens: { IsDefaultOrEmpty: false } parameters } && parameters.Any(t => t.Text == name);
+                => node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { GenericParameterTokens: { IsDefaultOrEmpty: false } parameters } && parameters.Any(t => t.Text == name);
 
             // groupshared の変数か、その配列の要素か。
             bool IsGroupShared(ExpressionSyntax place)

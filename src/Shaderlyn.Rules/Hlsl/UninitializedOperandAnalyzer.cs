@@ -295,7 +295,7 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
         {
             (StatementSyntax? statement, string? name) = user switch
             {
-                VariableDeclaratorSyntax { IsArray: false } variable => ((StatementSyntax?)variable.Ancestors().OfType<LocalDeclarationStatementSyntax>().FirstOrDefault(), (string?)variable.Name),
+                VariableDeclaratorSyntax { IsArray: false } variable => ((StatementSyntax?)variable.FirstAncestorOrDefault<LocalDeclarationStatementSyntax>(), (string?)variable.Name),
                 AssignmentExpressionSyntax { OperatorToken.Text: "=", Left: IdentifierExpressionSyntax target, Parent: ExpressionStatementSyntax assigned } => (assigned, target.Name),
                 AssignmentExpressionSyntax { OperatorToken.Text: "+=" or "-=" or "^=", Left: IdentifierExpressionSyntax target, Parent: ExpressionStatementSyntax added } when IsInteger(target) && IsInteger(source) => (added, target.Name),
                 _ => (null, null),
@@ -423,7 +423,7 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
             AssignmentExpressionSyntax stored when IsWriteToResource(stored) => true,
             AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax statement } assignment
                 => HlslWrite.RootOf(assignment.Left) is { } target && IsOutputLater(statement, target.Name, null, assignment.Left, depth),
-            VariableDeclaratorSyntax { IsArray: false } variable when variable.Ancestors().OfType<LocalDeclarationStatementSyntax>().FirstOrDefault() is { } statement
+            VariableDeclaratorSyntax { IsArray: false } variable when variable.FirstAncestorOrDefault<LocalDeclarationStatementSyntax>() is { } statement
                 => IsOutputLater(statement, variable.Name, null, null, depth),
             _ => false,
         };

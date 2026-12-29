@@ -111,7 +111,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                              && !extended.MayAddMethod(access.Name)
                              && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
                              && !root.DescendantNodesAndSelf().Any(n => n is NamespaceDeclarationSyntax space && space.Name == target.Name
-                                                                        || n is VariableDeclaratorSyntax variable && variable.Name == target.Name && variable.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is null)
+                                                                        || n is VariableDeclaratorSyntax variable && variable.Name == target.Name && variable.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is null)
                              && !structure.DescendantTokens().Any(t => t.Text == access.Name):
                         if (compilation.IsReportable(access.NameToken) && access.NameToken.GetLocation() is { } staticLocation)
                         {

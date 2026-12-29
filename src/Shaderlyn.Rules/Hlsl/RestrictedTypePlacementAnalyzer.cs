@@ -264,7 +264,17 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
         private Dictionary<string, ImmutableArray<ShaderSyntaxToken>?>? _aliases;
 
-        public Restricted? Find(TypeSyntax type) => Find(type, NoArguments, 0);
+        private readonly Dictionary<TypeSyntax, Restricted?> _found = new(ReferenceEqualityComparer.Instance);
+
+        public Restricted? Find(TypeSyntax type)
+        {
+            if (!_found.TryGetValue(type, out Restricted? found))
+            {
+                _found[type] = found = Find(type, NoArguments, 0);
+            }
+
+            return found;
+        }
 
         /// <summary>typedef と using の別名が指す型。同じ名前の別名が複数ある場合は <see langword="null"/>。</summary>
         private ImmutableArray<ShaderSyntaxToken>? AliasOf(string name)
@@ -366,7 +376,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                 return FindTokens(aliased, bound, depth + 1);
             }
 
-            StructDeclarationSyntax[] structures = [.. _structs[name].Where(s => qualifier is null || s.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault()?.Name == qualifier)];
+            StructDeclarationSyntax[] structures = [.. _structs[name].Where(s => qualifier is null || s.FirstAncestorOrDefault<NamespaceDeclarationSyntax>()?.Name == qualifier)];
 
             // 特殊化がある場合は、どの定義も使用できる場所の限られた型を含むときだけ、最初の定義で説明する。
             if (structures.Count(s => s.SpecializationTokens.IsEmpty) != 1)

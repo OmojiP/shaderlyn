@@ -173,7 +173,7 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
                 case ReturnStatementSyntax:
                     return ReferenceEquals(function, entry)
                            || (calls.TryGetValue(function, out List<InvocationExpressionSyntax>? sites)
-                               && sites.Any(s => s.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } caller && Reaches(s, caller, calls, isPartial, depth + 1)));
+                               && sites.Any(s => s.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } caller && Reaches(s, caller, calls, isPartial, depth + 1)));
 
                 case IfStatementSyntax branch when ReferenceEquals(branch.Condition, child):
                     return !MayBeEquivalent(branch, body) && (HasEffect(branch.ThenStatement) || HasEffect(branch.ElseStatement));

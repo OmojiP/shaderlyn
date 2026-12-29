@@ -125,7 +125,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
             void CheckArguments(Generic generic, IReadOnlyList<string?> arguments, ShaderSyntaxToken at, ShaderSyntaxNode site, bool inferred = false)
             {
                 // 呼び出しを書いた関数の、型の仮引数と制約 (where optional は数えない)。
-                Generic? enclosing = site.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } outer
+                Generic? enclosing = site.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } outer
                                      && functions.TryGetValue(outer.Name, out Generic? found) ? found : null;
 
                 for (int i = 0; i < generic.Parameters.Length && i < arguments.Count; i++)
@@ -1069,14 +1069,14 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     // let x = …・IFoo x = … (右辺の値の出どころ)。インターフェイスの型の仮引数は、#lang slang 2025 ではジェネリック (some IFoo) と同じなので、存在型でない。
                     case IdentifierExpressionSyntax identifier
                         when binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { Initializer: { } initializer } declarator }]
-                             && declarator.Ancestors().OfType<VariableDeclarationSyntax>().FirstOrDefault() is { } declaration
+                             && declarator.FirstAncestorOrDefault<VariableDeclarationSyntax>() is { } declaration
                              && (declaration.Type.Name is "let" or "var" || IsUserInterface(declaration.Type.Name)):
                         return Existential(initializer, evaluator, depth + 1);
 
                     // IFoo obj (インターフェイスの型の仮引数)。呼び出しのどれかが、どの型か決まらない値を渡すとき。
                     case IdentifierExpressionSyntax parameterUse
                         when binder.ResolveName(parameterUse).Candidates is [{ Declarator: ParameterSyntax parameter }] && IsUserInterface(parameter.Type.Name) && parameter.Type.OpenAngle is null
-                             && parameter.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } owner
+                             && parameter.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } owner
                              && compilation.GetFunctionDeclarations(owner.Name, program) is [_]
                              && owner.ParameterList.ToList().IndexOf(parameter) is var position and >= 0:
                         foreach (InvocationExpressionSyntax caller in root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(c => c.TargetName == owner.Name && !c.HasTypeArguments))
@@ -1170,7 +1170,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     }
                 }
 
-                return site.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function && reachableFunctions.Contains(function);
+                return site.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function && reachableFunctions.Contains(function);
             }
 
             // 存在型の値で特殊化するメソッドの呼び出し (E33180)。

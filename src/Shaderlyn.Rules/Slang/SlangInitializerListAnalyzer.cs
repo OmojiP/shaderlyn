@@ -87,7 +87,7 @@ internal sealed class SlangInitializerListAnalyzer : SemanticRuleAnalyzer
                 {
                     InvocationExpressionSyntax { TargetName: { } target, HasTypeArguments: false } call when !call.ArgumentExpressions.Any() => (target, call.Target.FirstToken),
                     CastExpressionSyntax { Operand: LiteralExpressionSyntax { Token.Text: "0" }, Type: { OpenAngle: null, IsPointer: false } to } cast when to.ArrayRanks.IsDefaultOrEmpty => (to.Name, cast.FirstToken),
-                    ReturnStatementSyntax { Expression: InitializerListExpressionSyntax { Elements: [] } empty } when node.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is
+                    ReturnStatementSyntax { Expression: InitializerListExpressionSyntax { Elements: [] } empty } when node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is
                         { ReturnType: { OpenAngle: null, IsPointer: false } returned } owner && owner.ReturnType.ArrayRanks.IsDefaultOrEmpty && !owner.GenericParameterTokens.Any(t => t.Text == returned.Name)
                         => (returned.Name, empty.OpenBrace),
                     _ => (null, null),

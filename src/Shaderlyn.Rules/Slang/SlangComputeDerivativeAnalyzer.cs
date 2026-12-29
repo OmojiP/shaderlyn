@@ -93,7 +93,7 @@ internal sealed class SlangComputeDerivativeAnalyzer : SemanticRuleAnalyzer
             return false;
         }
 
-        return call.Ancestors().OfType<VariableDeclaratorSyntax>().FirstOrDefault() is not { } variable
+        return call.FirstAncestorOrDefault<VariableDeclaratorSyntax>() is not { } variable
                || (HlslConstantEvaluator.FunctionOf(call)?.Body is { } body && body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == variable.Name));
     }
 

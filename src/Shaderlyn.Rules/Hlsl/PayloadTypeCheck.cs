@@ -38,7 +38,7 @@ internal static class PayloadTypeCheck
             case InvocationExpressionSyntax call
                 when IsTrace(call, scope)
                      && call.ArgumentExpressions.LastOrDefault() is IdentifierExpressionSyntax payload
-                     && call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } function
+                     && call.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } function
                      && EntryStageOf(function) is not null
                      && IsSurelyReached(call):
                 if (scope.Binder.GetEvaluatorFor(call).Evaluate(payload) is { } name)

@@ -165,7 +165,7 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
 
     /// <summary>条件の名前が、表明を含む構造体のメンバーを指す可能性があるか。メンバーは、同じ名前のグローバル変数より優先される。</summary>
     private static bool UsesMember(ExpressionSyntax condition)
-        => condition.Ancestors().OfType<StructDeclarationSyntax>().FirstOrDefault() is { } structure
+        => condition.FirstAncestorOrDefault<StructDeclarationSyntax>() is { } structure
            && condition.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => structure.BaseType is not null || structure.Fields.Any(f => f.Variables.Any(v => v.Name == i.Name)));
 
     /// <summary>名前が指す変数と仮引数。構造体のメンバーの可能性がある場合は空。</summary>
