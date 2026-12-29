@@ -39,7 +39,7 @@ public sealed class SlangExtensionBodyTests
     public void 形の合わない値から型引数は決まらない(string head, string statement, string? expected) => Check(head, statement, expected);
 
     [Theory]
-    [InlineData("typedef float A4[4];", "A4 a; a[0] = 1; float c = a;", "SG0392")]
+    [InlineData("typedef float A4[4];", "A4 a; a[0] = 1; float c = a;", "SG0510")]
     [InlineData("typedef float A4[4];", "A4 a = { 1, 2, 3, 4, 5 };", "CF0412")]
     [InlineData("typedef float[4] A4;", "A4 a = { 1, 2, 3, 4, 5 };", "CF0412")]
     [InlineData("typedef float A4[4]; float s(A4 a) { return a[3]; }", "A4 a = { 1, 2, 3, 4 }; A4 b[2]; b[1][3] = 1; s(a);", null)]
@@ -50,7 +50,7 @@ public sealed class SlangExtensionBodyTests
     [InlineData("namespace N { float q() { return 1; } } using namespace N;", "q();", null)]
     [InlineData("Tuple<float, int> t2() { return makeTuple(1.0f, 2); }", "float c = t2()._2;", "CF0312")]
     [InlineData("Tuple<float, int> t2() { return makeTuple(1.0f, 2); }", "float c = t2()._1;", null)]
-    [InlineData("", "float c = atan(k, k);", "SG0391")]
+    [InlineData("", "float c = atan(k, k);", "SG0509")]
     [InlineData("import glsl;", "float c = atan(k, k);", null)]
     public void 配列の別名と名前空間とタプルを検査する(string head, string statement, string? expected) => Check(head, statement, expected);
 

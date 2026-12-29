@@ -1,12 +1,12 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>使用できる場所の限られた型 (HL0379) の検証。</summary>
+/// <summary>使用できる場所の限られた型 (HL0405) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 でコンパイルして確認したもの。</remarks>
 public sealed class RestrictedTypePlacementTests
 {
     private const string Declarations = "struct H { float a; dx::HitObject h; }; struct HD : H { }; struct L { vector<float, 8> v; }; template<typename T> struct W { T v; }; template<int N> struct VN { vector<float, N> v; }; ";
 
-    private static bool Reports(string code) => HlslFileAnalysis.Count(Declarations + code, "lib", fxc: false, "HL0379") > 0;
+    private static bool Reports(string code) => HlslFileAnalysis.Count(Declarations + code, "lib", fxc: false, "HL0405") > 0;
 
     [Theory]
     [InlineData("dx::HitObject g;")]

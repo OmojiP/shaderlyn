@@ -109,10 +109,10 @@ ShaderProbePack で実測した 2022.3〜6.6 (10 プロジェクト、DX11 / DX1
 | `dxc` | DXC の場所。DXC のフォルダー・dxc の実行ファイル・dxcompiler のどれかを書きます。`--dxc-generate` が組み込みのヘッダを取り出す元にします。省略すると PATH の dxc を使用します |
 | `generated` | `--dxc-generate` で DXC の組み込みのヘッダを書き出したフォルダー。取り込みを探す場所の最後に加えます |
 | `enable-16bit-types` | 16 ビットの型を使用する (DXC の `-enable-16bit-types`)。`true` で `__HLSL_ENABLE_16_BIT=1` を定義します。既定は `false`。`compiler: fxc`、`version` が `2018` より前、`units:` の `target` がシェーダーモデル 6.2 より前のときは使用できず、`TOOL0003` を報告します (DXC が受け付けないため) |
-| `payload-qualifiers` | レイトレーシングのペイロードに `[raypayload]` とアクセス修飾子を必須にする (DXC の `-enable-payload-qualifiers`)。`false` は `-disable-payload-qualifiers` に当たります。省略すると、DXC と同じく、シェーダーモデル 6.7 以上で必須にします ([HL0362](../rules/HL0362.md)) |
-| `backwards-compatibility` | 互換モード (DXC の `-Gec`、FXC の `/Gec`) でコンパイルする。`true` で、定数バッファの変数への書き込みを報告しません ([HL0365](../rules/HL0365.md))。既定は `false` |
+| `payload-qualifiers` | レイトレーシングのペイロードに `[raypayload]` とアクセス修飾子を必須にする (DXC の `-enable-payload-qualifiers`)。`false` は `-disable-payload-qualifiers` に当たります。省略すると、DXC と同じく、シェーダーモデル 6.7 以上で必須にします ([HL0402](../rules/HL0402.md)) |
+| `backwards-compatibility` | 互換モード (DXC の `-Gec`、FXC の `/Gec`) でコンパイルする。`true` で、定数バッファの変数への書き込みを報告しません ([HL0505](../rules/HL0505.md))。既定は `false` |
 
-使用できる構文はコンパイラと HLSL のバージョンで決まります ([HL0003 の表](../rules/HL0003.md#環境による違い))。
+使用できる構文はコンパイラと HLSL のバージョンで決まります ([HL0003 の表](../rules/HL0003.md#対象の環境))。
 
 汎用の HLSL 環境は、DXC が定義するマクロ (`__HLSL_VERSION`、`__SHADER_TARGET_STAGE`、`__SHADER_TARGET_MAJOR`、
 `__SHADER_TARGET_MINOR`、`__SHADER_STAGE_PIXEL` などのステージの番号、`__hlsl_dx_compiler`) を定義します。
@@ -196,11 +196,11 @@ Slang のファイル (`.slang`) で使用する設定です。
 | `allow-glsl` | `true` の場合は、GLSL の関数・型・変数の名前 (`mix`・`vec3`・`gl_FragCoord` など) を、`import glsl;` と `#version` を書かないファイルでも使用できるものとします (slangc の `-allow-glsl` と `-lang glsl`)。既定は `false` で、その名前を [CF0310](../rules/CF0310.md) にします |
 | `experimental-features` | `true` の場合は、実験中のモジュール (`slang.neural`・`slang.numerics`・`slang.functional`・`experimental.workgraph`) を import できるものとします (slangc の `-experimental-feature`)。既定は `false` で、その import を [SG0362](../rules/SG0362.md) にします |
 | `generic-entry-points` | `true` の場合は、ジェネリックのエントリポイント (`void main<T>(…)`) を、型引数を決めるもの (slangc の `-specialize` か `-entry main<Foo>`、Slang の API の `specialize`) として通します。ファイル全体のジェネリックの仮引数 (`type_param`) の型引数も、同じく決めるものとします。既定は `false` で、型引数を決めない slangc と同じく [SG0358](../rules/SG0358.md) にします |
-| `capabilities` | コンパイル先に追加する能力の並び (slangc の `-capability`)。`spvDescriptorHeapEXT` と `spvBindlessTextureNV` を指定すると、`ResourceDescriptorHeap` の要素のうち、その能力では変換できないものを [SG0388](../rules/SG0388.md) にします。ほかの名前は、検査に影響しません |
+| `capabilities` | コンパイル先に追加する能力の並び (slangc の `-capability`)。`spvDescriptorHeapEXT` と `spvBindlessTextureNV` を指定すると、`ResourceDescriptorHeap` の要素のうち、その能力では変換できないものを [SG0413](../rules/SG0413.md) にします。ほかの名前は、検査に影響しません |
 
 `target` を省略すると、GPU のコンパイル先 (SPIR-V や HLSL) とみなします。
 `cpp` / `cuda` / `ptx` を指定すると、GPU のコンパイル先でだけ誤りになる書き方 (`StructuredBuffer` に資源を含む構造体を格納するなど。[SG0404](../rules/SG0404.md)) を報告しません。`metal` も、`StructuredBuffer` に資源を含む構造体を格納することを報告しません (slangc と同じ)。
-`target` を指定すると、そのコンパイル先で使用できない組み込みの関数と型、`[require(…)]` の関数の使用も報告します ([SG0380](../rules/SG0380.md))。
+`target` を指定すると、そのコンパイル先で使用できない組み込みの関数と型、`[require(…)]` の関数の使用も報告します ([SG0703](../rules/SG0703.md))。
 
 ```yaml
 slang:

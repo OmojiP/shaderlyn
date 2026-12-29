@@ -4,8 +4,8 @@ using Shaderlyn.Hlsl.Syntax;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>string</c> を使用できない場所と、文字列の変数に使用できない初期値を報告する (HL0398)。</summary>
-/// <remarks>規則は、DXC 1.10 と FXC 10.1 の結果に基づく。文字列とほかの型の間の変換は HL0381 が報告する。</remarks>
+/// <summary><c>string</c> を使用できない場所と、文字列の変数に使用できない初期値を報告する (HL0414)。</summary>
+/// <remarks>規則は、DXC 1.10 と FXC 10.1 の結果に基づく。文字列とほかの型の間の変換は HL0512 が報告する。</remarks>
 internal sealed class StringTypeAnalyzer : HlslNodeAnalyzer
 {
     private const string GlobalOnly = "DXC で string を使用できるのは、グローバル変数だけです";

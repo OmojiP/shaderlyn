@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Conditional;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>構造体の継承元に使用できない型、継承元の誤った組み合わせ、インターフェイスのメソッドの実装の誤りを報告する (HL0384)。</summary>
+/// <summary>構造体の継承元に使用できない型、継承元の誤った組み合わせ、インターフェイスのメソッドの実装の誤りを報告する (HL0408)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、継承元の型を変えてコンパイルした結果に基づく。</remarks>
 internal sealed class BaseTypeAnalyzer : HlslNodeAnalyzer
 {

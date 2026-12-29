@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>変換できない形への明示的な型変換を報告する (HL0363)。</summary>
+/// <summary>変換できない形への明示的な型変換を報告する (HL0503)。</summary>
 /// <remarks>
 /// 明示的な型変換で変換できる形は、暗黙の変換 (<see cref="HlslConversion"/>) と同じである。DXC 1.10 と FXC 10.1 で、成分が 1 から 4 のすべての形の組を確認した。
 /// FXC は、列が 1 つの行列 (<c>float2x1</c> など) をそれより長いベクトルから作る変換を、エントリポイントから到達する関数の中でだけ誤りにする。DXC は受け付ける。

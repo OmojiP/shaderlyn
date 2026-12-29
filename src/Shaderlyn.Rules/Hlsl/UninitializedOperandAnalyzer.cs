@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>値を代入していない変数を演算に使用し、その結果をエントリポイントが出力する場合に報告する (HL0391)。</summary>
+/// <summary>値を代入していない変数を演算に使用し、その結果をエントリポイントが出力する場合に報告する (HL0607)。</summary>
 /// <remarks>
 /// DXC は、不定の値の多くを最適化で定数にするため、浮動小数の加算・減算・乗算、テクスチャの座標、配列の添字、UAV への書き込みに使用した場合だけ誤りにする。
 /// FXC は、結果を使用しない演算と、演算をせずにコピーするだけの値を誤りにしない。一部の経路で代入している変数も、多くの場合は誤りにしない。
@@ -49,7 +49,7 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
             }
         }
 
-        // エントリポイントの出力は HL0390 が検査する。
+        // エントリポイントの出力は HL0606 が検査する。
         foreach (ParameterSyntax parameter in function.ParameterList.Where(p => p.ModifierTokens.Any(m => m.Text == "out") && !p.ModifierTokens.Any(m => m.Text is "in" or "inout")))
         {
             if (!checkedBody.IsEntry && HlslComponent.Create(scope.Types.Declared(parameter.Type.Name, parameter.AllArrayRanks), scope) is { } value

@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>コンピュートシェーダーのすべてのスレッドが、同じ位置に異なる値を書き込むコードを報告する (HL0416)。</summary>
+/// <summary>コンピュートシェーダーのすべてのスレッドが、同じ位置に異なる値を書き込むコードを報告する (HL0613)。</summary>
 /// <remarks>
 /// FXC 10.1 の X3694・X3695 の条件に合わせている。DXC は検査しない。
 /// FXC は、スレッドごとに結果の異なる条件の中と、展開されないループの中の書き込みを検査しない。

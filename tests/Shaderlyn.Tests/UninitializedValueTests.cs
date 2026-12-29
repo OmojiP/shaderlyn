@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>値を代入していない <c>out</c> の仮引数 (HL0390) と、値を代入していない変数の演算 (HL0391) の検証。</summary>
+/// <summary>値を代入していない <c>out</c> の仮引数 (HL0606) と、値を代入していない変数の演算 (HL0607) の検証。</summary>
 /// <remarks>期待値は、FXC 10.1 (シェーダーモデル 5.0) の結果。DXC 1.10.2611 は、どの例も誤りにしない。</remarks>
 public sealed class UninitializedValueTests
 {
@@ -33,7 +33,7 @@ public sealed class UninitializedValueTests
     [InlineData("AR", "x.a[0] = 1; x.b = 1;", true)]
     [InlineData("AR", "for (int i = 0; i < 2; i++) x.a[i] = 1; x.b = 1;", false)]
     public void 代入していないoutの仮引数を報告する(string type, string body, bool expected)
-        => AssertReported("HL0390", $"{type} q; f(q); return 0;", expected, $"void f(out {type} x) {{ {body} }}");
+        => AssertReported("HL0606", $"{type} q; f(q); return 0;", expected, $"void f(out {type} x) {{ {body} }}");
 
     /// <summary>エントリポイントから実行されない関数は、FXC がコンパイルしない。</summary>
     [Theory]
@@ -43,12 +43,12 @@ public sealed class UninitializedValueTests
     [InlineData("float q; if (k) f(q); return 0;", true)]
     [InlineData("float q; h(q); return 0;", true)]
     public void 呼び出される関数だけを報告する(string body, bool expected)
-        => AssertReported("HL0390", body, expected, "void f(out float x) {} void h(out float x) { f(x); }");
+        => AssertReported("HL0606", body, expected, "void f(out float x) {} void h(out float x) { f(x); }");
 
     /// <summary>報告するメッセージに、代入していない成分を含める。</summary>
     [Fact]
     public void 代入していない成分を示す()
-        => Assert.Contains(HlslFileAnalysis.Analyze(Wrap("Q q; f(q); return 0;", "void f(out Q x) { x.a = 1; x.b.x = 1; }"), "ps", fxc: true), d => d.Id == "HL0390" && d.GetMessage().Contains("'x' の 'b.y' に", StringComparison.Ordinal));
+        => Assert.Contains(HlslFileAnalysis.Analyze(Wrap("Q q; f(q); return 0;", "void f(out Q x) { x.a = 1; x.b.x = 1; }"), "ps", fxc: true), d => d.Id == "HL0606" && d.GetMessage().Contains("'x' の 'b.y' に", StringComparison.Ordinal));
 
     /// <summary>結果を出力する演算だけを報告する。</summary>
     [Theory]
@@ -80,7 +80,7 @@ public sealed class UninitializedValueTests
     [InlineData("for (int i = 0; i < k; i++) q += 1; return q.xyxy;", false)]
     [InlineData("Out(q); return q.x + 1;", false)]
     [InlineData("T.GetDimensions(q.x, q.y); return q.x + 1;", false)]
-    public void 代入していない変数の演算を報告する(string body, bool expected) => Assert.Equal(expected ? 1 : 0, HlslFileAnalysis.Count(Wrap("float2 q; " + body, string.Empty), "ps", fxc: true, "HL0391"));
+    public void 代入していない変数の演算を報告する(string body, bool expected) => Assert.Equal(expected ? 1 : 0, HlslFileAnalysis.Count(Wrap("float2 q; " + body, string.Empty), "ps", fxc: true, "HL0607"));
 
     /// <summary>DXC が誤りにする使用だけを報告する。期待値は DXC 1.10.2611 の結果。</summary>
     [Theory]
@@ -113,14 +113,14 @@ public sealed class UninitializedValueTests
     public void DXC_が誤りにする演算を報告する(string body, bool expected)
         => Assert.Equal(
             expected ? 1 : 0,
-            HlslFileAnalysis.Count($"RWBuffer<float4> U : register(u1); float Add(float x, float y) {{ return x + y; }} float4 main(float4 v : V) : SV_Target {{ {body} }}", "ps", fxc: false, "HL0391"));
+            HlslFileAnalysis.Count($"RWBuffer<float4> U : register(u1); float Add(float x, float y) {{ return x + y; }} float4 main(float4 v : V) : SV_Target {{ {body} }}", "ps", fxc: false, "HL0607"));
 
     /// <summary>後の <c>if</c> で値を代入する変数は、FXC では報告しない。</summary>
     [Fact]
     public void 後の分岐で代入する変数は_FXC_では報告しない()
         => Assert.Equal(
             0,
-            HlslFileAnalysis.Count("int c; float4 main(float4 v : V) : SV_Target { float a; float b = a + v.x; if (c) a = 1; return a > 3 ? b : v.y; }", "ps", fxc: true, "HL0391"));
+            HlslFileAnalysis.Count("int c; float4 main(float4 v : V) : SV_Target { float a; float b = a + v.x; if (c) a = 1; return a > 3 ? b : v.y; }", "ps", fxc: true, "HL0607"));
 
     private static void AssertReported(string id, string body, bool expected, string functions = "")
     {

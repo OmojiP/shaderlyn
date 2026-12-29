@@ -10,7 +10,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>構造体のフィールドに付けたペイロードのアクセス修飾子 (<c>: read(…)</c>・<c>: write(…)</c>) の誤りと、必要な修飾子と属性の不足を報告する (HL0362)。</summary>
+/// <summary>構造体のフィールドに付けたペイロードのアクセス修飾子 (<c>: read(…)</c>・<c>: write(…)</c>) の誤りと、必要な修飾子と属性の不足を報告する (HL0402)。</summary>
 /// <remarks>
 /// 規則は DXC 1.10 の SemaHLSL.cpp (DiagnosePayloadAccessQualifierAnnotations) と同じである。
 /// DXC はシェーダーモデルや <c>-enable-payload-qualifiers</c> に関わらず、修飾子を付けたフィールドをすべて検査する。

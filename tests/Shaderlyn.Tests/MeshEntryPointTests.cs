@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>メッシュ・増幅・ハルシェーダーの属性、仮引数、呼び出しの誤り (HL0369) の検証。</summary>
+/// <summary>メッシュ・増幅・ハルシェーダーの属性、仮引数、呼び出しの誤り (HL0701) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class MeshEntryPointTests
 {
@@ -101,5 +101,5 @@ public sealed class MeshEntryPointTests
     }
 
     private static void AssertReports(string code, string stage, bool fxc, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count(Declarations + code, stage, fxc, "HL0369"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count(Declarations + code, stage, fxc, "HL0701"));
 }

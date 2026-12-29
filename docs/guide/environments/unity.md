@@ -284,7 +284,7 @@ HLSL として正しくても Unity でエラーになるコードは、次の�
 - [UN0303](../../rules/UN0303.md): Unity が認識しない、頂点シェーダーの入力のセマンティクス
 - [UN0304](../../rules/UN0304.md): Unity が値を設定できない変数 (構造体、`Texture1D`、`tbuffer` など)
 - [UN0305](../../rules/UN0305.md): Unity に付属するコンパイラが対応していない機能 (Vulkan の `Wave…` など)
-- [HL0394](../../rules/HL0394.md): `#pragma target` と `#pragma require` で決まるシェーダーモデルが対応していない機能
+- [HL0703](../../rules/HL0703.md): `#pragma target` と `#pragma require` で決まるシェーダーモデルが対応していない機能
 
 ## Unity のコンパイル結果との比較
 

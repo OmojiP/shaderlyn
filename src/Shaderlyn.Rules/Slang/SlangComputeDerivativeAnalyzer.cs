@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>微分を使用するコンピュートシェーダーの、スレッドのグループの大きさと、微分の方式の指定を検査する (SG0386)。</summary>
+/// <summary>微分を使用するコンピュートシェーダーの、スレッドのグループの大きさと、微分の方式の指定を検査する (SG0705)。</summary>
 /// <remarks>slangc は、SPIR-V と GLSL で、方式の指定が存在しない場合に 2x2 の組で微分する (E31210)。方式を 2 つ指定すると、どのコンパイル先でも誤りになる (E31212)。</remarks>
 internal sealed class SlangComputeDerivativeAnalyzer : SemanticRuleAnalyzer
 {

@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>書き込めない先 (const の変数・定数バッファの変数・読み取り専用の資源の要素・演算の結果など) への書き込みを報告する (HL0365)。</summary>
+/// <summary>書き込めない先 (const の変数・定数バッファの変数・読み取り専用の資源の要素・演算の結果など) への書き込みを報告する (HL0505)。</summary>
 /// <remarks>
 /// 代入・複合代入・増減と、<c>out</c> / <c>inout</c> の仮引数に渡す実引数を対象にする。
 /// 演算や呼び出しの結果を <c>out</c> の仮引数に渡す呼び出しは CF0403 が報告する。

@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>システム値の型 (CF0302)、入出力の決まり (HL0369)、代入していない出力 (HL0390) の検証。</summary>
+/// <summary>システム値の型 (CF0302)、入出力の決まり (HL0701)、代入していない出力 (HL0606) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class EntryPointValueTests
 {
@@ -34,8 +34,8 @@ public sealed class EntryPointValueTests
     [InlineData("hs", Hull + "struct K0 { float e[3] : SV_TessFactor; }; K0 K() { K0 o; o.e[0] = o.e[1] = o.e[2] = 1; return o; }", 1, 1)]
     public void ステージの決まりに合わない入出力を報告する(string stage, string code, int dxc, int fxc)
     {
-        Assert.Equal(dxc, HlslFileAnalysis.Count(code, stage, fxc: false, "HL0369"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(code, stage, fxc: true, "HL0369"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(code, stage, fxc: false, "HL0701"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(code, stage, fxc: true, "HL0701"));
     }
 
     [Theory]
@@ -49,8 +49,8 @@ public sealed class EntryPointValueTests
     [InlineData("ps", "void main(out float d : SV_DepthGreaterEqual) { }", 1, 0)]
     public void 値を代入していないシステム値の出力を報告する(string stage, string code, int dxc, int fxc)
     {
-        Assert.Equal(dxc, HlslFileAnalysis.Count(code, stage, fxc: false, "HL0390"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(code, stage, fxc: true, "HL0390"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(code, stage, fxc: false, "HL0606"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(code, stage, fxc: true, "HL0606"));
     }
 
     [Theory]

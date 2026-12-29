@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>リソースの配列の添字 (HL0393) と、配列・static の変数・ループを経由したリソースの使用 (HL0373) の検証。</summary>
+/// <summary>リソースの配列の添字 (HL0608) と、配列・static の変数・ループを経由したリソースの使用 (HL0602) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 (シェーダーモデル 6.0) と FXC 10.1 (5.0) の結果。</remarks>
 public sealed class ResourceArrayIndexTests
 {
@@ -30,7 +30,7 @@ public sealed class ResourceArrayIndexTests
     [InlineData("uint i = k; i++; r = T[i].Load(int3(0, 0, 0));")]
     [InlineData("for (uint i = 0; i < 3; i++) r += T[i + k].Load(int3(0, 0, 0));")]
     [InlineData("[loop] for (uint i = 0; i < 4; i++) r += T[i].Load(int3(0, 0, 0));")]
-    public void 実行時に決まる添字はFXCだけが誤りにする(string statement) => AssertReported("HL0393", statement, dxc: false, fxc: true);
+    public void 実行時に決まる添字はFXCだけが誤りにする(string statement) => AssertReported("HL0608", statement, dxc: false, fxc: true);
 
     [Theory]
     [InlineData("r = T[1].Load(int3(0, 0, 0));")]
@@ -47,8 +47,8 @@ public sealed class ResourceArrayIndexTests
     [InlineData("RWByteAddressBuffer s[2] = { A, A }; s[k].Store(0, 1);")]
     public void コンパイル時に決まる添字は報告しない(string statement)
     {
-        AssertReported("HL0393", statement, dxc: false, fxc: false);
-        AssertReported("HL0373", statement, dxc: false, fxc: false);
+        AssertReported("HL0608", statement, dxc: false, fxc: false);
+        AssertReported("HL0602", statement, dxc: false, fxc: false);
     }
 
     /// <summary>DXC は、ローカルの配列の添字がコンパイル時に決まらない場合に、リソースを 1 つに決められない。</summary>
@@ -67,7 +67,7 @@ public sealed class ResourceArrayIndexTests
     [InlineData("[unroll] for (uint i = 0; i < 3; i++) if (k == i) { b[i].Store(0, 1); break; }", false)]
     [InlineData("[loop] for (uint i = 0; i < 3; i++) if (k == i) { b[i].Store(0, 1); break; }", true)]
     [InlineData("[loop] for (uint i = 0; i < 3; i++) { b[i].Store(0, 1); break; }", false)]
-    public void ローカルの配列の要素の使用をDXCで検査する(string statement, bool reported) => Assert.Equal(reported ? 1 : 0, Count("HL0373", statement, fxc: false));
+    public void ローカルの配列の要素の使用をDXCで検査する(string statement, bool reported) => Assert.Equal(reported ? 1 : 0, Count("HL0602", statement, fxc: false));
 
     /// <summary>関数の外の <c>static</c> の変数は、呼び出す関数で代入する場合がある。</summary>
     [Theory]
@@ -78,7 +78,7 @@ public sealed class ResourceArrayIndexTests
     [InlineData("Set(); r = g.Load(int3(0, 0, 0));", false)]
     [InlineData("SetTo(g); r = g.Load(int3(0, 0, 0));", false)]
     [InlineData("for (uint i = 0; i < 2; i++) Set(); r = g.Load(int3(0, 0, 0));", false)]
-    public void staticのリソースの使用を検査する(string statement, bool reported) => AssertReported("HL0373", statement, dxc: reported, fxc: reported);
+    public void staticのリソースの使用を検査する(string statement, bool reported) => AssertReported("HL0602", statement, dxc: reported, fxc: reported);
 
     /// <summary>書き込みのメソッドに渡した値は、結果に影響する。</summary>
     [Theory]
@@ -86,7 +86,7 @@ public sealed class ResourceArrayIndexTests
     [InlineData("Texture2D q = T1; if (k > 1) q = T1; A.Store4(0, asuint(q.Load(int3(0, 0, 0))));", false)]
     [InlineData("Texture2D q = T1; if (k > 1) q = T2; A.Store4(0, asuint(q.Load(int3(0, 0, 0)) * 0));", false)]
     [InlineData("Texture2D q = T1; if (k > 1) q = T2; if (n > 1) { r = q.Load(int3(0, 0, 0)); return 0; }", false)]
-    public void 書き込みに使用する値を検査する(string statement, bool reported) => AssertReported("HL0373", statement, dxc: reported, fxc: reported);
+    public void 書き込みに使用する値を検査する(string statement, bool reported) => AssertReported("HL0602", statement, dxc: reported, fxc: reported);
 
     [Theory]
     [InlineData("[shader(\"raygeneration\")] void f()", true)]
@@ -95,7 +95,7 @@ public sealed class ResourceArrayIndexTests
     public void ライブラリのシェーダーとexportの関数を検査する(string function, bool reported)
     {
         string code = $"Texture2D T1, T2; RWByteAddressBuffer A; uint k; {function} {{ Texture2D q = T1; if (k > 1) q = T2; A.Store4(0, asuint(q.Load(int3(0, 0, 0)))); }}";
-        Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0373"));
+        Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0602"));
     }
 
     private static void AssertReported(string id, string statement, bool dxc, bool fxc)

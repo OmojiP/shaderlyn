@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>定数バッファの大きさの上限 (HL0380) の検証。</summary>
+/// <summary>定数バッファの大きさの上限 (HL0216) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class ConstantBufferSizeTests
 {
@@ -31,13 +31,13 @@ public sealed class ConstantBufferSizeTests
     {
         string code = $"{declarations}\nfloat4 main(uint i:I):SV_Target{{{body}}}";
 
-        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0380"));
-        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0380"));
+        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0216"));
+        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0216"));
     }
 
     [Theory]
     [InlineData("return C.a[i];", 1)]
     [InlineData("return 0;", 0)]
     public void ConstantBuffer_の要素の大きさを検査する(string body, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count($"struct S{{float4 a[4097];}};ConstantBuffer<S> C;float4 main(uint i:I):SV_Target{{{body}}}", "ps", fxc: false, "HL0380"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"struct S{{float4 a[4097];}};ConstantBuffer<S> C;float4 main(uint i:I):SV_Target{{{body}}}", "ps", fxc: false, "HL0216"));
 }

@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>ノードシェーダーの属性と仮引数 (HL0377) と、レコードの型 (HL0367) の検証。</summary>
+/// <summary>ノードシェーダーの属性と仮引数 (HL0702) と、レコードの型 (HL0403) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 の lib_6_8 でコンパイルして確認したもの。</remarks>
 public sealed class NodeShaderTests
 {
@@ -81,8 +81,8 @@ public sealed class NodeShaderTests
     [InlineData(D + "void f([MaxRecords(4)] NodeOutput<N> p, [MaxRecords(4)] NodeOutput<N> q, [MaxRecordsSharedWith(p)] [MaxRecordsSharedWith(q)] NodeOutput<N> o) { }")]
     public void ノードシェーダーの誤りを報告する(string function)
     {
-        Assert.Single(Analyze(function), d => d.Id == "HL0377");
-        Assert.DoesNotContain(Analyze(function, fxc: true), d => d.Id == "HL0377");
+        Assert.Single(Analyze(function), d => d.Id == "HL0702");
+        Assert.DoesNotContain(Analyze(function, fxc: true), d => d.Id == "HL0702");
     }
 
     [Theory]
@@ -106,7 +106,7 @@ public sealed class NodeShaderTests
     [InlineData(D + "void f([MaxRecords(4)] NodeOutput<N> p, [MaxRecords(4)] NodeOutput<N> q, [MaxRecords(3)] [MaxRecords(1 + 2)] NodeOutput<N> o) { }")]
     [InlineData(D + "void f([MaxRecords(4)] NodeOutput<N> p, [MaxRecords(4)] NodeOutput<N> q, [MaxRecordsSharedWith(p)] [MaxRecordsSharedWith(p)] NodeOutput<N> o) { }")]
     public void 正しいノードシェーダーは報告しない(string function)
-        => Assert.DoesNotContain(Analyze(function), d => d.Id is "HL0377" or "HL0367");
+        => Assert.DoesNotContain(Analyze(function), d => d.Id is "HL0702" or "HL0403");
 
     [Theory]
     [InlineData("NodeOutput<int>")]
@@ -115,5 +115,5 @@ public sealed class NodeShaderTests
     [InlineData("NodeOutput<N[2]>")]
     [InlineData("NodeOutput<NodeOutput<N> >")]
     public void レコードに使用できない型を報告する(string type)
-        => Assert.Single(Analyze($"{D}void f({type} i) {{ }}"), d => d.Id == "HL0367");
+        => Assert.Single(Analyze($"{D}void f({type} i) {{ }}"), d => d.Id == "HL0403");
 }

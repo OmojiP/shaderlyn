@@ -7,10 +7,9 @@ Shader "Rules/HL0403"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 5.0
+            Buffer<double3> _Values;
             float4 vert(float4 pos : POSITION) : SV_POSITION { return pos; }
-            [earlydepthstencil()]
-            float4 frag(float4 pos : SV_POSITION) : SV_Target { return pos; }
+            float4 frag(float4 pos : SV_POSITION) : SV_Target { return 0; }
             ENDHLSL
         }
     }

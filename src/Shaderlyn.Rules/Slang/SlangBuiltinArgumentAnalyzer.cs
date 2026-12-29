@@ -10,7 +10,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の組み込みの機能のうち、生成するコードに含まれる場合だけ誤りになる使い方を検査する (SG0367・SG0368・SG0369)。</summary>
+/// <summary>Slang の組み込みの機能のうち、生成するコードに含まれる場合だけ誤りになる使い方を検査する (SG0501・SG0502・SG0503)。</summary>
 internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>

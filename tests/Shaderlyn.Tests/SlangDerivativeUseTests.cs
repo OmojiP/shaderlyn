@@ -104,7 +104,7 @@ public sealed class SlangDerivativeUseTests
     [InlineData("let x = diffPair(3, 1);", 0)]
     [InlineData("int2 i = 1; let x = diffPair(float2(i), i);", 0)]
     public void diffPairに渡す整数のベクトルを報告する(string body, int expected)
-        => Assert.Equal(expected, Count("", body, "SG0391"));
+        => Assert.Equal(expected, Count("", body, "SG0509"));
 
     [Theory]
     [InlineData("float f(float x) { return x; }", Forward, 1)]
@@ -173,7 +173,7 @@ public sealed class SlangDerivativeUseTests
     [InlineData(Forward, 1)]
     [InlineData("", 0)]
     public void 微分した関数の再帰を報告する(string body, int expected)
-        => Assert.Equal(expected, Count("[Differentiable] float f(float x) { if (x <= 0) return 0.0; return x + f(x - 1); }", body, "SG0371"));
+        => Assert.Equal(expected, Count("[Differentiable] float f(float x) { if (x <= 0) return 0.0; return x + f(x - 1); }", body, "SG0601"));
 
     [Theory]
     [InlineData("int", 1)]
@@ -189,31 +189,31 @@ public sealed class SlangDerivativeUseTests
     [InlineData("I o = mk(id.x);", 0)]
     public void Specializeのインターフェイスの動的ディスパッチを報告する(string body, int expected)
         => Assert.Equal(expected, Count("[Specialize] interface I { float c(float x); }\nstruct A : I { float c(float x) { return x; } }\nstruct D : I { float c(float x) { return x * 2; } }\n"
-            + "I mk(uint i) { if (i == 0) return A(); return D(); }", body, "SG0375"));
+            + "I mk(uint i) { if (i == 0) return A(); return D(); }", body, "SG0409"));
 
     [Theory]
     [InlineData("String s = \"a\"; b[0] = reinterpret<int>(s);", 1)]
     [InlineData("b[0] = reinterpret<int>(1.0f);", 0)]
-    public void Stringのreinterpretを報告する(string body, int expected) => Assert.Equal(expected, Count("", body, "SG0375"));
+    public void Stringのreinterpretを報告する(string body, int expected) => Assert.Equal(expected, Count("", body, "SG0409"));
 
     [Theory]
     [InlineData("spirv", "String s = \"a\"; b[0] = s.getLength();", 1)]
     [InlineData("cpp", "String s = \"a\"; b[0] = s.getLength();", 1)]
     [InlineData(null, "String s = \"a\"; b[0] = s.getLength();", 0)]
     public void StringのgetLengthを使用できないコンパイル先を報告する(string? target, string body, int expected)
-        => Assert.Equal(expected, Count("", body, "SG0380", target));
+        => Assert.Equal(expected, Count("", body, "SG0703", target));
 
     [Theory]
     [InlineData("hlsl", 1)]
     [InlineData("spirv", 0)]
     public void 微分の関数のコンパイル先を検査する(string target, int expected)
-        => Assert.Equal(expected, Count("[ForwardDerivative(fw)] float f(float x) { return x; }\n[require(spirv)]" + ForwardFunction, Forward, "SG0380", target));
+        => Assert.Equal(expected, Count("[ForwardDerivative(fw)] float f(float x) { return x; }\n[require(spirv)]" + ForwardFunction, Forward, "SG0703", target));
 
     [Theory]
     [InlineData("WTexture2D<float4> t;", "t[id.xy] = 1;", 1)]
     [InlineData("WTexture2D<float4> t;", "t.Store(id.xy, 1);", 0)]
     public void 書き込み専用のテクスチャの添字を報告する(string declarations, string body, int expected)
-        => Assert.Equal(expected, Count(declarations, body, "SG0391"));
+        => Assert.Equal(expected, Count(declarations, body, "SG0509"));
 
     [Theory]
     [InlineData("wgsl", "[format(\"rgba16f\")] RWTexture2D<float4> t;", "t[id.xy] = 1;", 1)]
@@ -233,7 +233,7 @@ public sealed class SlangDerivativeUseTests
     [InlineData("spirv", "[[vk::shader_record]] cbuffer A { uint x; }\n[[vk::shader_record]] cbuffer B { uint y; }", "", 1)]
     [InlineData("spirv", "[[vk::shader_record]] cbuffer A { uint x; }", "", 0)]
     public void コンパイル先で使用できない型と形式を報告する(string target, string declarations, string body, int expected)
-        => Assert.Equal(expected, Count(declarations, body, "SG0384", target));
+        => Assert.Equal(expected, Count(declarations, body, "SG0411", target));
 
     [Theory]
     [InlineData("metal", "v[0].p = 1;", 1)]
@@ -242,5 +242,5 @@ public sealed class SlangDerivativeUseTests
     [InlineData("spirv", "v[0].p = 1;", 0)]
     public void Metalのメッシュシェーダーの出力の一部への書き込みを報告する(string target, string statement, int expected)
         => Assert.Equal(expected, Count("struct V { float4 p : SV_Position; };\n[shader(\"mesh\")][numthreads(1, 1, 1)][outputtopology(\"triangle\")]\n"
-            + $"void ms(out vertices V v[3], out indices uint3 t[1]) {{ SetMeshOutputCounts(3, 1); {statement} t[0] = uint3(0, 1, 2); }}", "", "SG0384", target));
+            + $"void ms(out vertices V v[3], out indices uint3 t[1]) {{ SetMeshOutputCounts(3, 1); {statement} t[0] = uint3(0, 1, 2); }}", "", "SG0411", target));
 }

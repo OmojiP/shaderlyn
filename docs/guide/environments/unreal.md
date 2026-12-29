@@ -173,7 +173,7 @@ unreal:
     - one-of: [MATERIALBLENDING_SOLID, MATERIALBLENDING_MASKED, MATERIALBLENDING_TRANSLUCENT, MATERIALBLENDING_ADDITIVE, MATERIALBLENDING_MODULATE]
   ```
 
-  UE 5.5 のエンジンのシェーダーを Modulate か Alpha Holdout で解析すると、パストレーシングのシェーダーに HL0396 が報告されます。
+  UE 5.5 のエンジンのシェーダーを Modulate か Alpha Holdout で解析すると、パストレーシングのシェーダーに HL0412 が報告されます。
   この 2 つは Unlit のシェーディングモデルが必要なので、`MATERIAL_SHADINGMODEL_UNLIT=1` も定義してください
 - 生成ファイルが存在しない場合、マテリアルのシェーダーでは従来どおり宣言の検査を行いません (UE0002。不要な場合は `rules:` で `UE0002: none` に設定します)
 - マテリアルの「使用する対象」のフラグ (Used with Geometry Cache など) は C++ から決められないので、`unreal: permutations: true` では、どのフラグも立ちうるものとして頂点ファクトリを選びます。
@@ -203,9 +203,9 @@ UE 5.5.4 の `ShaderCompileWorker` で、PC の Direct3D 12 (`PCD3D_SM6`) と Di
 | 書き方 | 付属する DXC (5.5) |
 | --- | --- |
 | `isnormal`・`auto`・`dx::`・`RAYQUERY_FLAG_…` など | 使用できません ([UE0004](../../rules/UE0004.md)) |
-| 要素が 5 つ以上の `vector` | 使用できません ([HL0374](../../rules/HL0374.md)) |
+| 要素が 5 つ以上の `vector` | 使用できません ([HL0404](../../rules/HL0404.md)) |
 | 構造体の外で定義した演算子 | 使用できます ([CF0406](../../rules/CF0406.md)) |
-| `Buffer` の要素の、16 バイト以下の構造体と行列 | 使用できます ([HL0367](../../rules/HL0367.md)) |
+| `Buffer` の要素の、16 バイト以下の構造体と行列 | 使用できます ([HL0403](../../rules/HL0403.md)) |
 
 使用できない書き方は、確認した 5.5 だけで報告します。使用できる書き方は、ほかのバージョンでも報告しません。
 

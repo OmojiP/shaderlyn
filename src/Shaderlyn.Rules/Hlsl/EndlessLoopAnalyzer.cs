@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>条件が真のまま変わらず、抜ける文も存在しないループを報告する (HL0389)。</summary>
+/// <summary>条件が真のまま変わらず、抜ける文も存在しないループを報告する (HL0605)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 の結果に基づく。<c>discard</c> は、ループを抜ける文として扱われない。</remarks>
 internal sealed class EndlessLoopAnalyzer : HlslNodeAnalyzer
 {

@@ -7,11 +7,9 @@ Shader "Rules/HL0414"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 5.0
-            cbuffer Params : register(b1) { float4 _Color; }
+            string GetName() { return "main"; }
             float4 vert(float4 pos : POSITION) : SV_POSITION { return pos; }
-            [RootSignature("CBV(b0)")]
-            float4 frag(float4 pos : SV_POSITION) : SV_Target { return _Color; }
+            float4 frag(float4 pos : SV_POSITION) : SV_Target { return 1; }
             ENDHLSL
         }
     }

@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS</c> を指定していない <c>RayQuery</c> での、<c>RAY_FLAG_FORCE_OMM_2_STATE</c> の使用を報告する (HL0406)。</summary>
+/// <summary><c>RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS</c> を指定していない <c>RayQuery</c> での、<c>RAY_FLAG_FORCE_OMM_2_STATE</c> の使用を報告する (HL0706)。</summary>
 /// <remarks>規則は DXC 1.10 の実測に基づく。型引数は到達しない関数でも検査し、<c>TraceRayInline</c> の引数は到達する関数だけで検査する。</remarks>
 internal sealed class RayQueryFlagAnalyzer : HlslNodeAnalyzer
 {

@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>関数呼び出しを、その構成で有効な宣言のシグネチャと照合する (CF0401 / CF0402 / CF0403 / CF0405 / HL0345 / HL0378)。</summary>
+/// <summary>関数呼び出しを、その構成で有効な宣言のシグネチャと照合する (CF0401 / CF0402 / CF0403 / CF0405 / HL0345 / HL0511)。</summary>
 /// <remarks>
 /// 検査で宣言候補の絞り込みを共有する。
 /// 別の構成の宣言を候補にすると型や個数の不一致を見逃す。

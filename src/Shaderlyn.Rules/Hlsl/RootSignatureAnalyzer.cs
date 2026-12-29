@@ -6,7 +6,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ルート署名の文字列の誤りを報告する (HL0413)。</summary>
+/// <summary>ルート署名の文字列の誤りを報告する (HL0217)。</summary>
 /// <remarks>コンパイラは、エントリポイントの <c>[RootSignature]</c> とサブオブジェクトの文字列だけを解析する。</remarks>
 internal sealed partial class RootSignatureAnalyzer : HlslNodeAnalyzer
 {

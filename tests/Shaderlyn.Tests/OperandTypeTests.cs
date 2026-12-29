@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>演算子を使用できない型の値に使用した式 (HL0357) の検証。</summary>
+/// <summary>演算子を使用できない型の値に使用した式 (HL0501) の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 と FXC 10.1 が誤りにすることを、報告しない例は誤りにしないことを確かめたもの。</remarks>
 public sealed class OperandTypeTests(ITestOutputHelper output)
 {
@@ -170,9 +170,9 @@ public sealed class OperandTypeTests(ITestOutputHelper output)
         Assert.Equal([.. Enumerable.Range(8, 13), 27], Lines(Analyze(Objects, fxc: true)));
     }
 
-    /// <summary>HL0357 を報告した行。</summary>
+    /// <summary>HL0501 を報告した行。</summary>
     private static int[] Lines(ImmutableArray<Diagnostic> diagnostics)
-        => [.. diagnostics.Where(d => d.Id == "HL0357").Select(d => d.Location.LineSpan.Start.Line + 1).Order()];
+        => [.. diagnostics.Where(d => d.Id == "HL0501").Select(d => d.Location.LineSpan.Start.Line + 1).Order()];
 
     /// <summary>汎用の HLSL 環境で、コンピュートシェーダーの main をエントリポイントにして解析する。</summary>
     private ImmutableArray<Diagnostic> Analyze(string code, bool fxc)

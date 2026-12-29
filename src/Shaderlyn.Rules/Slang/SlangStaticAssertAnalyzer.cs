@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>成り立たない <c>static_assert</c> (標準ライブラリのものを含む) と、関数の外に書いた <c>static_assert</c> を検査する (SG0388)。</summary>
+/// <summary>成り立たない <c>static_assert</c> (標準ライブラリのものを含む) と、関数の外に書いた <c>static_assert</c> を検査する (SG0413)。</summary>
 /// <remarks>slangc は、生成するコードに含まれる <c>static_assert</c> だけを、定数を伝播したあとに検査する。</remarks>
 internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
 {

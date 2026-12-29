@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>演算子を、その演算子を使用できない型の値に使用している式を報告する (HL0357)。</summary>
+/// <summary>演算子を、その演算子を使用できない型の値に使用している式を報告する (HL0501)。</summary>
 /// <remarks>
 /// 規則は DXC 1.10 と FXC 10.1 の実測に基づく。被演算子の型が不明な場合は報告しない。
 /// FXC は、double の <c>%</c> と最小精度の符号付き整数の <c>/</c>・<c>%</c> を、エントリポイントから到達する関数の中の、値を使用する式でだけ誤りにする。

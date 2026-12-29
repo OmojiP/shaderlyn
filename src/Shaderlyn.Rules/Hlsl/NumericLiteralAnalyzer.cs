@@ -8,7 +8,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>コンパイラが受け付けない数値リテラルの書き方を報告する (HL0386)。</summary>
+/// <summary>コンパイラが受け付けない数値リテラルの書き方を報告する (HL0409)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、進数と接尾辞の組をコンパイルした結果に基づく。</remarks>
 internal sealed partial class NumericLiteralAnalyzer : HlslNodeAnalyzer
 {

@@ -16,7 +16,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>コンパイルするシェーダーモデルより新しい、組み込みの関数・メソッド・型の使用 (HL0394) と、DXC の微分に必要な <c>[numthreads]</c> の誤り (HL0356) を報告する。</summary>
+/// <summary>コンパイルするシェーダーモデルより新しい、組み込みの関数・メソッド・型の使用 (HL0703) と、DXC の微分に必要な <c>[numthreads]</c> の誤り (HL0356) を報告する。</summary>
 /// <remarks>
 /// 表は DXC 1.10 と FXC 10.1 の実測と、DXC の組み込み関数の表 (min_sm) に基づく。シェーダーモデルを <c>target</c> で指定したコンパイル単位と、環境がコンパイル先ごとに特定できるコードを検査する。
 /// </remarks>

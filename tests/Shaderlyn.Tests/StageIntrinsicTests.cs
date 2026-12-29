@@ -3,7 +3,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>ステージの決まっている組み込み関数 (HL0356)、Barrier の引数 (HL0406)、auto (HL0405) と、レイトレーシングの型のメソッドの検証。</summary>
+/// <summary>ステージの決まっている組み込み関数 (HL0356)、Barrier の引数 (HL0706)、auto (HL0418) と、レイトレーシングの型のメソッドの検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class StageIntrinsicTests
 {
@@ -100,7 +100,7 @@ public sealed class StageIntrinsicTests
     [InlineData("lib_6_9", RayGeneration + "Barrier(UAV_MEMORY, REORDER_SCOPE); }", false)]
     [InlineData("lib_6_9", ClosestHit + "Barrier(UAV_MEMORY, REORDER_SCOPE); }", true)]
     public void Barrierの引数(string target, string code, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Count(Header + code, target, fxc: false, "HL0406") > 0);
+        => Assert.Equal(rejected, HlslFileAnalysis.Count(Header + code, target, fxc: false, "HL0706") > 0);
 
     [Theory]
     [InlineData("auto a = 2.0f; return a;", false)]
@@ -109,13 +109,13 @@ public sealed class StageIntrinsicTests
     [InlineData("auto a = 1.0f, b = 2; return 0;", true)]
     [InlineData("return (auto)1;", true)]
     public void autoの推論(string body, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Analyze("float4 main() : SV_Target { " + body + " }", "ps", fxc: false, version: HlslLanguageVersion.Hlsl202x).Any(d => d.Id == "HL0405"));
+        => Assert.Equal(rejected, HlslFileAnalysis.Analyze("float4 main() : SV_Target { " + body + " }", "ps", fxc: false, version: HlslLanguageVersion.Hlsl202x).Any(d => d.Id == "HL0418"));
 
     [Theory]
     [InlineData("q.Proceed();", "CF0312", false)]
     [InlineData("q.Advance();", "CF0312", true)]
-    [InlineData("q.CommitProceduralPrimitiveHit(1.0f);", "HL0375", false)]
-    [InlineData("q.CommitProceduralPrimitiveHit();", "HL0375", true)]
+    [InlineData("q.CommitProceduralPrimitiveHit(1.0f);", "HL0509", false)]
+    [InlineData("q.CommitProceduralPrimitiveHit();", "HL0509", true)]
     public void RayQueryのメソッド(string call, string id, bool rejected)
         => Assert.Equal(rejected, HlslFileAnalysis.Count("[numthreads(1, 1, 1)] void main() { RayQuery<0> q; " + call + " }", "cs_6_5", fxc: false, id) > 0);
 
@@ -123,7 +123,7 @@ public sealed class StageIntrinsicTests
     [InlineData("cs_6_9", true)]
     [InlineData("cs_6_10", false)]
     public void クラスターのメソッドはシェーダーモデル6の10から使用できる(string target, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Count("RWBuffer<uint> O; [numthreads(1, 1, 1)] void main() { RayQuery<0> q; O[0] = q.CommittedClusterID(); }", target, fxc: false, "HL0394") > 0);
+        => Assert.Equal(rejected, HlslFileAnalysis.Count("RWBuffer<uint> O; [numthreads(1, 1, 1)] void main() { RayQuery<0> q; O[0] = q.CommittedClusterID(); }", target, fxc: false, "HL0703") > 0);
 
     [Theory]
     [InlineData("T.mips[0][uint2(0, 0)]", false)]
@@ -131,7 +131,7 @@ public sealed class StageIntrinsicTests
     public void 二つ目の添字のないmips(string value, bool rejected)
     {
         string code = "Texture2D<float> T; float4 main() : SV_Target { return " + value + "; }";
-        Assert.Equal(rejected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0372") > 0);
-        Assert.Equal(rejected, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0372") > 0);
+        Assert.Equal(rejected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0508") > 0);
+        Assert.Equal(rejected, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0508") > 0);
     }
 }

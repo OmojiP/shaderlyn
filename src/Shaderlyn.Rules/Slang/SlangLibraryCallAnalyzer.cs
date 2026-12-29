@@ -10,7 +10,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の標準ライブラリの関数に、どの多重定義も受け付けない型の引数を渡している呼び出しを検査する (SG0391)。</summary>
+/// <summary>Slang の標準ライブラリの関数に、どの多重定義も受け付けない型の引数を渡している呼び出しを検査する (SG0509)。</summary>
 /// <remarks>引数の数の誤りは CF0402 が報告する。</remarks>
 internal sealed class SlangLibraryCallAnalyzer : SemanticRuleAnalyzer
 {

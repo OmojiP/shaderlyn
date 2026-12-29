@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>register の指定 (HL0359) と packoffset の指定 (HL0360) の検証。</summary>
+/// <summary>register の指定 (HL0212) と packoffset の指定 (HL0213) の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 と FXC 10.1 が誤りにすることを、報告しない例は誤りにしないことを、1 行ずつ確認したもの。</remarks>
 public sealed class RegisterBindingTests(ITestOutputHelper output)
 {
@@ -74,8 +74,8 @@ public sealed class RegisterBindingTests(ITestOutputHelper output)
     {
         ImmutableArray<Diagnostic> diagnostics = Analyze(Rejected, target);
 
-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], Lines(diagnostics, "HL0359"));
-        Assert.Equal([15, 16, 17, 18, 19, 20, 21, 22, 23], Lines(diagnostics, "HL0360"));
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], Lines(diagnostics, "HL0212"));
+        Assert.Equal([15, 16, 17, 18, 19, 20, 21, 22, 23], Lines(diagnostics, "HL0213"));
     }
 
     /// <summary>片方のコンパイラだけが誤りにするものは、そのコンパイラでコンパイルする場合だけ報告する。</summary>
@@ -85,8 +85,8 @@ public sealed class RegisterBindingTests(ITestOutputHelper output)
     [InlineData("cs_5_0", new[] { 2 }, new[] { 3, 4, 5 })]
     public void 片方のコンパイラだけが誤りにするものはそのコンパイラでだけ報告する(string target, int[] dxcOnly, int[] fxcOnly)
     {
-        Assert.Equal(dxcOnly, Lines(Analyze(DxcOnly, target), "HL0359", "HL0360"));
-        Assert.Equal(fxcOnly, Lines(Analyze(FxcOnly, target), "HL0359", "HL0360"));
+        Assert.Equal(dxcOnly, Lines(Analyze(DxcOnly, target), "HL0212", "HL0213"));
+        Assert.Equal(fxcOnly, Lines(Analyze(FxcOnly, target), "HL0212", "HL0213"));
     }
 
     /// <summary>DXC と FXC が受け付ける register と packoffset は報告しない。</summary>
@@ -115,7 +115,7 @@ public sealed class RegisterBindingTests(ITestOutputHelper output)
             [numthreads(1, 1, 1)] void main() { u0[0] = t0.Load(int3(0, 0, 0)).x + t1.Load(int3(0, 0, 0)).x + t2.Load(int3(0, 0, 0)).x + t3[0].Load(int3(0, 0, 0)).x + t0.SampleLevel(s0, 0, 0).x + t0.SampleLevel(s1, 0, 0).x + c.x + d + e.x + f.x + g.x + h.x + k.x + st.a + v.x + w.x; }
             """;
 
-        Assert.Empty(Lines(Analyze(code, target), "HL0359", "HL0360", "CF0001"));
+        Assert.Empty(Lines(Analyze(code, target), "HL0212", "HL0213", "CF0001"));
     }
 
     /// <summary>括弧を伴う注釈は register・packoffset・read・write だけで、名前は小文字だけを受け付ける (DXC と FXC の構文の誤り)。</summary>

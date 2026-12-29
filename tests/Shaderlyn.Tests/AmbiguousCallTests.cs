@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>あいまいな呼び出し (HL0378) と、値を渡す向きの違う多重定義 (CF0314) の検証。</summary>
+/// <summary>あいまいな呼び出し (HL0511) と、値を渡す向きの違う多重定義 (CF0314) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class AmbiguousCallTests
 {
@@ -13,8 +13,8 @@ public sealed class AmbiguousCallTests
             $"RWBuffer<float> O; {declarations} [numthreads(1, 1, 1)] void main() {{ bool b = true; int i = 1; uint u = 1; half h = 1; float v = 1; float3 v3 = 1; float4 v4 = 1; float2x2 m = 1; {statement} O[0] = v; }}\n",
             "cs",
             fxc);
-        Assert.All(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error), d => Assert.Equal("HL0378", d.Id));
-        return diagnostics.Any(d => d.Id == "HL0378");
+        Assert.All(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error), d => Assert.Equal("HL0511", d.Id));
+        return diagnostics.Any(d => d.Id == "HL0511");
     }
 
     /// <summary>2 つの多重定義の、仮引数の型と実引数。</summary>

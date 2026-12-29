@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>テクスチャのメソッドのオフセット (HL0376) の検証。</summary>
+/// <summary>テクスチャのメソッドのオフセット (HL0510) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class TextureOffsetTests
 {
@@ -47,8 +47,8 @@ public sealed class TextureOffsetTests
     [InlineData("for (int i = 0; i < ci; i++) r += t.SampleLevel(S, uv, 0, int2(i, 1));")]
     public void 定数でないか範囲外のオフセットを報告する(string statement)
     {
-        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0376");
-        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0376");
+        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0510");
+        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0510");
     }
 
     [Theory]
@@ -68,7 +68,7 @@ public sealed class TextureOffsetTests
     [InlineData("r = lerp(r, t.Sample(S, uv, v), 0);")]
     public void コンパイラが受け付けるオフセットは報告しない(string statement)
     {
-        Assert.DoesNotContain(Analyze(statement, fxc: false), d => d.Id == "HL0376");
-        Assert.DoesNotContain(Analyze(statement, fxc: true), d => d.Id == "HL0376");
+        Assert.DoesNotContain(Analyze(statement, fxc: false), d => d.Id == "HL0510");
+        Assert.DoesNotContain(Analyze(statement, fxc: true), d => d.Id == "HL0510");
     }
 }

@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary><c>spirv_asm</c> の命令の書き方を検査する (SG0383)。</summary>
+/// <summary><c>spirv_asm</c> の命令の書き方を検査する (SG0507)。</summary>
 /// <remarks>命令ごとのオペランドの表は持たないため、オペランドの個数は、一部の命令だけを検査する。</remarks>
 internal sealed class SlangSpirvAssemblyAnalyzer : SemanticRuleAnalyzer
 {

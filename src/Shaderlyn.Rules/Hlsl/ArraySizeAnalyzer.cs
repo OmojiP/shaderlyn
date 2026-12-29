@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>定数でないか、範囲外か、省略できない場所で省略した配列の大きさを報告する (HL0382)。</summary>
+/// <summary>定数でないか、範囲外か、省略できない場所で省略した配列の大きさを報告する (HL0406)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、大きさの式と宣言の場所を変えてコンパイルした結果に基づく。</remarks>
 internal sealed class ArraySizeAnalyzer : HlslNodeAnalyzer
 {

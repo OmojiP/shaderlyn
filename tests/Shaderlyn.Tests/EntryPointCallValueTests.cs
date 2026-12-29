@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>パッチ定数関数の型、ペイロードの大きさ、関数を経由する入力の補間 (HL0369・HL0355) と、条件で変わるオフセット (HL0376) などの検証。</summary>
+/// <summary>パッチ定数関数の型、ペイロードの大きさ、関数を経由する入力の補間 (HL0701・HL0355) と、条件で変わるオフセット (HL0510) などの検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class EntryPointCallValueTests
 {
@@ -23,8 +23,8 @@ public sealed class EntryPointCallValueTests
     [InlineData("float4 pf() { return 1; } T pf(InputPatch<A, 3> i) BODY", 0, 0)]
     public void パッチ定数関数の仮引数の型を検査する(string declarations, int dxc, int fxc)
     {
-        Assert.Equal(dxc, HlslFileAnalysis.Count(Hull(declarations), "hs", fxc: false, "HL0369"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(Hull(declarations), "hs", fxc: true, "HL0369"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(Hull(declarations), "hs", fxc: false, "HL0701"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(Hull(declarations), "hs", fxc: true, "HL0701"));
     }
 
     [Theory]
@@ -40,7 +40,7 @@ public sealed class EntryPointCallValueTests
             "struct V { float4 p : SV_Position; float c[4] : C; }; struct P { float n : N; float4 m[14] : M; int l[6] : L; }; "
             + $"struct Y {{ float n; float m[{payload}]; int l[4]; }}; [numthreads(32,1,1)] [outputtopology(\"triangle\")] "
             + $"void main(out indices uint3 i[{primitives}], out vertices V v[{vertices}], out primitives P q[{primitives}], in payload Y y, uint t : SV_GroupIndex) "
-            + $"{{ SetMeshOutputCounts({vertices}, {primitives}); V o = (V)0; v[t] = o; q[t] = (P)0; {body} i[t] = uint3(0,1,2); }}", "ms", fxc: false, "HL0369"));
+            + $"{{ SetMeshOutputCounts({vertices}, {primitives}); V o = (V)0; v[t] = o; q[t] = (P)0; {body} i[t] = uint3(0,1,2); }}", "ms", fxc: false, "HL0701"));
 
     [Theory]
     [InlineData("8 * 1024", 0)]
@@ -48,7 +48,7 @@ public sealed class EntryPointCallValueTests
     [InlineData("N + 1", 1)]
     public void 大きさを式で指定したgroupsharedを数える(string size, int expected)
         => Assert.Equal(expected, HlslFileAnalysis.Count(
-            $"static const int N = 8192; groupshared float g[{size}]; RWBuffer<float> U; [numthreads(8,1,1)] void main(uint t : SV_GroupIndex) {{ g[t] = t; U[t] = g[t + 2]; }}", "cs", fxc: false, "HL0369"));
+            $"static const int N = 8192; groupshared float g[{size}]; RWBuffer<float> U; [numthreads(8,1,1)] void main(uint t : SV_GroupIndex) {{ g[t] = t; U[t] = g[t + 2]; }}", "cs", fxc: false, "HL0701"));
 
     [Theory]
     [InlineData("float f(float3 v) { return CALL(v, 0).x; }", "a", 1, 0)]
@@ -81,9 +81,9 @@ public sealed class EntryPointCallValueTests
     public void 条件で変わるオフセットを報告する(string body, int expected)
     {
         string code = $"Texture2D T; SamplerState S; float4 main(float4 v : V, nointerpolation int i : I) : SV_Target {{ {body} return T.Sample(S, v.xy, lo); }}";
-        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0376"));
-        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0376"));
-        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps_6_7", fxc: false, "HL0376"));
+        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0510"));
+        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0510"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps_6_7", fxc: false, "HL0510"));
     }
 
     [Theory]
@@ -103,7 +103,7 @@ public sealed class EntryPointCallValueTests
     [InlineData("lib_6_10", 1)]
     public void 取り除かれたノードシェーダーを報告する(string target, int expected)
         => Assert.Equal(expected, HlslFileAnalysis.Count(
-            "struct R { uint a; }; [Shader(\"node\")] [NodeLaunch(\"broadcasting\")] [NodeDispatchGrid(1,1,1)] [NumThreads(1,1,1)] void n(DispatchNodeInputRecord<R> o) { }", target, fxc: false, "HL0394"));
+            "struct R { uint a; }; [Shader(\"node\")] [NodeLaunch(\"broadcasting\")] [NodeDispatchGrid(1,1,1)] [NumThreads(1,1,1)] void n(DispatchNodeInputRecord<R> o) { }", target, fxc: false, "HL0703"));
 
     /// <summary><c>lib_6_x</c> は、リンクするまで関数の仮引数と戻り値を検査しない。</summary>
     [Theory]
@@ -112,17 +112,17 @@ public sealed class EntryPointCallValueTests
     [InlineData("lib_6_x", 0)]
     public void ライブラリの対象に合わせてexportの関数を検査する(string target, int expected)
     {
-        Assert.Equal(expected, HlslFileAnalysis.Count("export float4 f(Buffer<float4> b) { return b[0]; }", target, fxc: false, "HL0379"));
-        Assert.Equal(expected, HlslFileAnalysis.Count("struct S { Texture2D t; }; export float4 f(S s) { return s.t.Load(0); }", target, fxc: false, "HL0379"));
+        Assert.Equal(expected, HlslFileAnalysis.Count("export float4 f(Buffer<float4> b) { return b[0]; }", target, fxc: false, "HL0405"));
+        Assert.Equal(expected, HlslFileAnalysis.Count("struct S { Texture2D t; }; export float4 f(S s) { return s.t.Load(0); }", target, fxc: false, "HL0405"));
     }
 
     [Fact]
     public void ライブラリのexportの関数を検査する()
     {
-        Assert.Equal(1, HlslFileAnalysis.Count("struct R { uint a; }; export void n(NodeOutput<R> o) { }", "lib_6_8", fxc: false, "HL0379"));
-        Assert.Equal(0, HlslFileAnalysis.Count("struct R { uint a; }; export void n(NodeOutput<R> o) { }", "lib_6_x", fxc: false, "HL0379"));
-        Assert.Equal(0, HlslFileAnalysis.Count("struct R { uint a; }; void n(NodeOutput<R> o) { }", "lib_6_8", fxc: false, "HL0379"));
-        Assert.Equal(1, HlslFileAnalysis.Count("static export float f(float a) { return a; }", "lib_6_8", fxc: false, "HL0358"));
-        Assert.Equal(1, HlslFileAnalysis.Count("[shader(\"raygeneration\")] void m() { dx::MaybeReorderThread(15u, 4u); }", "lib_6_8", fxc: false, "HL0394"));
+        Assert.Equal(1, HlslFileAnalysis.Count("struct R { uint a; }; export void n(NodeOutput<R> o) { }", "lib_6_8", fxc: false, "HL0405"));
+        Assert.Equal(0, HlslFileAnalysis.Count("struct R { uint a; }; export void n(NodeOutput<R> o) { }", "lib_6_x", fxc: false, "HL0405"));
+        Assert.Equal(0, HlslFileAnalysis.Count("struct R { uint a; }; void n(NodeOutput<R> o) { }", "lib_6_8", fxc: false, "HL0405"));
+        Assert.Equal(1, HlslFileAnalysis.Count("static export float f(float a) { return a; }", "lib_6_8", fxc: false, "HL0401"));
+        Assert.Equal(1, HlslFileAnalysis.Count("[shader(\"raygeneration\")] void m() { dx::MaybeReorderThread(15u, 4u); }", "lib_6_8", fxc: false, "HL0703"));
     }
 }

@@ -553,143 +553,143 @@ internal static class SlangRuleDescriptors
 
     /// <summary>2 のべき乗でないアラインメント。</summary>
     public static DiagnosticDescriptor InvalidAlignment { get; } = new(
-        id: "SG0367",
+        id: "SG0501",
         title: "ByteAddressBuffer のアラインメントの値が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ByteAddressBuffer の LoadAligned と Store に指定するアラインメントは、2 のべき乗でなければなりません。読み書きする位置は、アラインメントの倍数にします。slangc はコンパイルの誤り (E41301・E41303) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0367"));
+        helpLinkUri: DocumentationLinks.For("SG0501"));
 
     /// <summary>メッシュシェーダーの出力の読み取り。</summary>
     public static DiagnosticDescriptor MeshOutputRead { get; } = new(
-        id: "SG0368",
+        id: "SG0502",
         title: "メッシュシェーダーの出力は読み取れません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "メッシュシェーダーの頂点・インデックス・プリミティブの出力は、書き込みだけに使用できます。値を読み取るか、+= や ++ で更新すると、slangc はコンパイルの誤り (E54005) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0368"));
+        helpLinkUri: DocumentationLinks.For("SG0502"));
 
     /// <summary>abort に渡せない型の引数。</summary>
     public static DiagnosticDescriptor InvalidAbortArgument { get; } = new(
-        id: "SG0369",
+        id: "SG0503",
         title: "abort の引数に使用できない型です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "abort の書式の後の引数には、スカラーとベクトルを使用できます。構造体・行列・配列を渡すと、slangc はコンパイルの誤り (E55211) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0369"));
+        helpLinkUri: DocumentationLinks.For("SG0503"));
 
     /// <summary>where optional の制約と __constraint の誤った使用。</summary>
     public static DiagnosticDescriptor InvalidConstraintUse { get; } = new(
-        id: "SG0370",
+        id: "SG0408",
         title: "制約の対象か使い方が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "where optional の制約が提供するメソッドは、is で確認した後でなければ使用できません (E30403)。__constraint の対象に This は使用できません (E30427)。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0370"));
+        helpLinkUri: DocumentationLinks.For("SG0408"));
 
     /// <summary>エントリポイントから到達する再帰。</summary>
     public static DiagnosticDescriptor Recursion { get; } = new(
-        id: "SG0371",
+        id: "SG0601",
         title: "関数が自分自身を呼び出しています (再帰)",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "エントリポイントから到達する関数が、直接または間接に自分自身を呼び出しています。slangc はコンパイルの誤り (E55201) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0371"));
+        helpLinkUri: DocumentationLinks.For("SG0601"));
 
     /// <summary>ジオメトリシェーダーの出力と [maxvertexcount] の不足。</summary>
     public static DiagnosticDescriptor GeometryDeclarationMissing { get; } = new(
-        id: "SG0372",
+        id: "SG0701",
         title: "ジオメトリシェーダーに必要な宣言が存在しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ジオメトリシェーダーには、出力のストリーム (TriangleStream など) の仮引数と [maxvertexcount(N)] が必要です。slangc はコンパイルの誤り (E38045・E38046) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0372"));
+        helpLinkUri: DocumentationLinks.For("SG0701"));
 
     /// <summary>値を設定していないインターフェイスの変数と、none の Optional の使用。</summary>
     public static DiagnosticDescriptor UnsetValueUse { get; } = new(
-        id: "SG0373",
+        id: "SG0602",
         title: "値を設定していない変数を使用しています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "値を設定していないインターフェイスの変数のメソッドを呼び出しているか (E50101)、常に none である Optional の value を使用しています (E41027)。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0373"));
+        helpLinkUri: DocumentationLinks.For("SG0602"));
 
     /// <summary>両立しない [require(…)]。</summary>
     public static DiagnosticDescriptor CapabilityConflict { get; } = new(
-        id: "SG0374",
+        id: "SG0702",
         title: "[require] の指定が両立しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "同時に満たせない名前を 1 つの [require(…)] に並べているか (E36111)、extension かそのメンバー、基底のインターフェイスの [require(…)] が対象の型の指定と両立しないか (E36100・E36118)、関数の [require(…)] が呼び出す関数に必要な機能と両立しません (E36108・E36117)。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0374"));
+        helpLinkUri: DocumentationLinks.For("SG0702"));
 
     /// <summary>動的ディスパッチで使用できない型と参照。</summary>
     public static DiagnosticDescriptor DynamicDispatchForm { get; } = new(
-        id: "SG0375",
+        id: "SG0409",
         title: "動的ディスパッチで使用できない型か参照です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "動的ディスパッチの値として格納できない型のフィールドがあるか (E41014)、インターフェイスを含む型の値を __ref・__constref の仮引数 (E52010) か ref の accessor (E52012) で参照しているか、[Specialize] のインターフェイスを動的に呼び出しています (E52008)。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0375"));
+        helpLinkUri: DocumentationLinks.For("SG0409"));
 
     /// <summary>関数型の変数の、できない呼び出しと使用。</summary>
     public static DiagnosticDescriptor FunctionValueUse { get; } = new(
-        id: "SG0376",
+        id: "SG0504",
         title: "関数型の変数の使用方法が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "関数型 (functype) の変数を呼び出しているか (E33070)、コンパイル時に関数が決まらない変数の値を使用しています (E55216)。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0376"));
+        helpLinkUri: DocumentationLinks.For("SG0504"));
 
     /// <summary>アトミック操作の対象にできない変数。</summary>
     public static DiagnosticDescriptor InvalidAtomicTarget { get; } = new(
-        id: "SG0377",
+        id: "SG0505",
         title: "アトミック操作の対象にできない変数です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "InterlockedAdd や atomicAdd などの対象に、ほかのスレッドと共有されない変数を渡しています。slangc はコンパイルの誤り (E41403) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0377"));
+        helpLinkUri: DocumentationLinks.For("SG0505"));
 
     /// <summary>writeonly のメンバーの読み取り。</summary>
     public static DiagnosticDescriptor WriteOnlyRead { get; } = new(
-        id: "SG0378",
+        id: "SG0506",
         title: "writeonly のバッファの値を読み取っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "GLSL の書き方の buffer のブロックのメンバーか画像で、writeonly を付けたものの値を読み取っています。slangc はコンパイルの誤り (E30119・E30048) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0378"));
+        helpLinkUri: DocumentationLinks.For("SG0506"));
 
     /// <summary>実行時の条件によって異なるリソースの使用。</summary>
     public static DiagnosticDescriptor AmbiguousLocalResource { get; } = new(
-        id: "SG0379",
+        id: "SG0603",
         title: "使用するテクスチャやサンプラーが 1 つに決まりません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "実行時の条件によって、異なるテクスチャやサンプラーを指す変数か式を使用しています。slangc は、SPIR-V・GLSL・WGSL のコンパイル先でコンパイルの誤り (E56004) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0379"));
+        helpLinkUri: DocumentationLinks.For("SG0603"));
 
     /// <summary>コンパイル先で使用できない機能。</summary>
     public static DiagnosticDescriptor UnsupportedOnTarget { get; } = new(
-        id: "SG0380",
+        id: "SG0703",
         title: "コンパイル先で使用できない機能です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "設定ファイルの slang: target のコンパイル先で使用できない関数か型に、エントリポイントから到達します。slangc はコンパイルの誤り (E36107) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0380"));
+        helpLinkUri: DocumentationLinks.For("SG0703"));
 
     /// <summary>条件の中の代入。</summary>
     public static DiagnosticDescriptor AssignmentInCondition { get; } = new(
@@ -704,152 +704,152 @@ internal static class SlangRuleDescriptors
 
     /// <summary><c>dyn interface</c> の制約の違反。</summary>
     public static DiagnosticDescriptor DynInterface { get; } = new(
-        id: "SG0381",
+        id: "SG0410",
         title: "dyn interface の制約に違反しています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "dyn interface に書けないメンバー (E33072〜E33077) か、dyn interface を継承できない型 (E33078〜E33082) です。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0381"));
+        helpLinkUri: DocumentationLinks.For("SG0410"));
 
     /// <summary>ワークグラフの属性と <c>Barrier</c> の引数の誤り。</summary>
     public static DiagnosticDescriptor WorkGraph { get; } = new(
-        id: "SG0382",
+        id: "SG0704",
         title: "ワークグラフの属性か Barrier の引数が誤っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ノードシェーダーの属性の組み合わせか引数 (E31001・E31113・E31115・E31118・E31119・E31127・E31128・E31202・E33071・E39999)、Barrier の引数 (E31116・E31117・E40012) が誤っています。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0382"));
+        helpLinkUri: DocumentationLinks.For("SG0704"));
 
     /// <summary><c>spirv_asm</c> の命令の誤り。</summary>
     public static DiagnosticDescriptor SpirvAssembly { get; } = new(
-        id: "SG0383",
+        id: "SG0507",
         title: "spirv_asm の命令が誤っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "spirv_asm の命令の書き方が誤っているか (E20001・E20003・E29100・E29105・E29117・E29118)、定義していない ID (E29114) か、最後の命令以外で result (E29101) を使用しています。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0383"));
+        helpLinkUri: DocumentationLinks.For("SG0507"));
 
     /// <summary>コンパイル先で使用できない宣言。</summary>
     public static DiagnosticDescriptor UnsupportedDeclaration { get; } = new(
-        id: "SG0384",
+        id: "SG0411",
         title: "コンパイル先で使用できない宣言です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "設定ファイルの slang: target のコンパイル先で使用できない型か書き込みがあるか (E39020・E41404・E55215・E56101・E56103・E56104・E56105・E56106・E56108・E56109)、エントリポイントの入出力 (E38051・E39032) か、そのコンパイル先では使用できないと宣言された関数 (E55204) を使用しています。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0384"));
+        helpLinkUri: DocumentationLinks.For("SG0411"));
 
     /// <summary><c>layout</c> の修飾子の誤り。</summary>
     public static DiagnosticDescriptor LayoutQualifier { get; } = new(
-        id: "SG0385",
+        id: "SG0412",
         title: "layout の修飾子が誤っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "slangc が受け付けない layout の名前か、値の過不足 (E20001・E20002・E20016・E31216・E31217)、atomic_uint の宣言の誤り (E00127・E00128) です。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0385"));
+        helpLinkUri: DocumentationLinks.For("SG0412"));
 
     /// <summary>微分を使用するコンピュートシェーダーの指定の誤り。</summary>
     public static DiagnosticDescriptor ComputeDerivative { get; } = new(
-        id: "SG0386",
+        id: "SG0705",
         title: "微分を使用するコンピュートシェーダーの指定が誤っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ddx・ddy・Sample など、微分を使用する関数を呼び出すコンピュートシェーダーの [numthreads] の X と Y が 2 の倍数でないか (E31210)、[DerivativeGroupQuad] と [DerivativeGroupLinear] の両方を指定しています (E31212)。slangc はコンパイルの誤りにします。",
-        helpLinkUri: DocumentationLinks.For("SG0386"));
+        helpLinkUri: DocumentationLinks.For("SG0705"));
 
     /// <summary>整数の 0 での割り算。</summary>
     public static DiagnosticDescriptor DivisionByZero { get; } = new(
-        id: "SG0387",
+        id: "SG0604",
         title: "整数を 0 で割っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "整数の割り算か剰余の割る数が、定数の 0 です。slangc はコンパイルの誤り (E30002) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0387"));
+        helpLinkUri: DocumentationLinks.For("SG0604"));
 
     /// <summary>成り立たない static_assert。</summary>
     public static DiagnosticDescriptor FailedStaticAssert { get; } = new(
-        id: "SG0388",
+        id: "SG0413",
         title: "static_assert の条件が成り立ちません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "static_assert の条件が成り立たないか、定数式ではないか、関数の外に書いています。slangc はコンパイルの誤り (E41400・E41402・E20001) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0388"));
+        helpLinkUri: DocumentationLinks.For("SG0413"));
 
     /// <summary>型の宣言の後ろの、セミコロンか改行の不足。</summary>
     public static DiagnosticDescriptor MissingDeclarationTerminator { get; } = new(
-        id: "SG0389",
+        id: "SG0104",
         title: "型の宣言の後ろにセミコロンも改行も存在しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "struct・class・enum の宣言の後ろの ; は、改行で代用できます。同じ行に次のコードが続く場合は必要です。slangc はコンパイルの誤り (E20001) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0389"));
+        helpLinkUri: DocumentationLinks.For("SG0104"));
 
     /// <summary>本体が存在しない関数の呼び出し。</summary>
     public static DiagnosticDescriptor FunctionWithoutBody { get; } = new(
-        id: "SG0390",
+        id: "SG0508",
         title: "呼び出す関数の本体が存在しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "宣言だけで本体が存在しない関数を呼び出しています。slangc はコンパイルの誤り (E45001) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0390"));
+        helpLinkUri: DocumentationLinks.For("SG0508"));
 
     /// <summary>組み込みの関数・メソッド・添字が受け付けない引数。</summary>
     public static DiagnosticDescriptor LibraryArgumentMismatch { get; } = new(
-        id: "SG0391",
+        id: "SG0509",
         title: "組み込みの関数やメソッドが受け付けない引数です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "組み込みの関数、テクスチャやバッファのメソッド、添字のどの多重定義も、渡している引数を受け付けません。slangc はコンパイルの誤り (E39999・E30019・E30013) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0391"));
+        helpLinkUri: DocumentationLinks.For("SG0509"));
 
     /// <summary>配列・<c>Optional</c>・ポインターなどの、できない変換。</summary>
     public static DiagnosticDescriptor ValueNotConvertible { get; } = new(
-        id: "SG0392",
+        id: "SG0510",
         title: "配列・Optional・ポインターなどの値を変換できません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "配列と数の間、長さか要素の型が異なる配列の間、Optional と別の型の間、none・nullptr と数や構造体の間、数とポインターか String の間は変換できません。構造体・配列・行列を作成する値も、要素の型に変換できる必要があります。"
             + "slangc はコンパイルの誤り (E30019) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0392"));
+        helpLinkUri: DocumentationLinks.For("SG0510"));
 
     /// <summary>初期値が存在しない <c>var</c> と <c>let</c>。</summary>
     public static DiagnosticDescriptor InferredVariableWithoutInitializer { get; } = new(
-        id: "SG0393",
+        id: "SG0414",
         title: "var と let の変数には初期値か型が必要です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "var と let の変数の型は、初期値から決まります。初期値も型も書いていない場合、slangc はコンパイルの誤り (E30620) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0393"));
+        helpLinkUri: DocumentationLinks.For("SG0414"));
 
     /// <summary>型の作成に渡す引数の数。</summary>
     public static DiagnosticDescriptor ConstructionArgumentCount { get; } = new(
-        id: "SG0394",
+        id: "SG0511",
         title: "型の作成に渡す引数の数が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "数値の型の作成に引数が存在しないか、構造体の作成にフィールドより多くの引数を渡しています。slangc はコンパイルの誤り (E39999) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0394"));
+        helpLinkUri: DocumentationLinks.For("SG0511"));
 
     /// <summary>複数の名前空間から取り込んだ、同じ名前の宣言の使用。</summary>
     public static DiagnosticDescriptor AmbiguousNamespaceMember { get; } = new(
-        id: "SG0395",
+        id: "SG0415",
         title: "複数の名前空間に同じ名前の宣言があります",
         messageFormat: "{0} は名前空間 {1} と {2} の両方にあるので、どちらを指すか決まりません。{1}::{0} のように、名前空間を書いてください。",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "using namespace で取り込んだ複数の名前空間に、同じ名前の宣言があります。slangc はコンパイルの誤り (E39999) にします。",
-        helpLinkUri: DocumentationLinks.For("SG0395"));
+        helpLinkUri: DocumentationLinks.For("SG0415"));
 }

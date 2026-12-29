@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary><c>struct</c>・<c>class</c>・<c>enum</c> の宣言の後ろに、<c>;</c> も改行も存在しない場合を検査する (SG0389)。</summary>
+/// <summary><c>struct</c>・<c>class</c>・<c>enum</c> の宣言の後ろに、<c>;</c> も改行も存在しない場合を検査する (SG0104)。</summary>
 internal sealed class SlangDeclarationTerminatorAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>

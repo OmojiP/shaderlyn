@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>Slang の <c>[require(…)]</c> の指定の比較 (SG0374) と、構文木に残らない部分の構造体の定義 (SG0101) の検証。</summary>
+/// <summary>Slang の <c>[require(…)]</c> の指定の比較 (SG0702) と、構文木に残らない部分の構造体の定義 (SG0101) の検証。</summary>
 /// <remarks>期待値は slangc 2026.19 の結果。</remarks>
 public sealed class SlangCapabilityTests
 {
@@ -35,7 +35,7 @@ public sealed class SlangCapabilityTests
     [InlineData("[require(hlsl)] [require(spirv)] float s() { __target_switch { case spirv: return 1; default: return 2; } return 0; }", false)]
     [InlineData("float s() { __target_switch { case glsl: return 1; } return 0; }\n[require(spirv)] float u() { return s(); }", true)]
     [InlineData("float s() { __target_switch { case glsl: return 1; default: return 1; } return 0; }\n[require(spirv)] float u() { return s(); }", false)]
-    public void require_の指定を比較する(string source, bool isReported) => Check(source, isReported ? "SG0374" : null);
+    public void require_の指定を比較する(string source, bool isReported) => Check(source, isReported ? "SG0702" : null);
 
     [Theory]
     [InlineData("func f<T>() -> int\n    where T : struct X { }\n{ return 0; }")]

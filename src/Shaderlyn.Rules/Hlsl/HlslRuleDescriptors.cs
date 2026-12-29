@@ -131,7 +131,7 @@ internal static class HlslRuleDescriptors
 
     /// <summary>演算子を、その演算子を使用できない型の値に使用している。</summary>
     public static DiagnosticDescriptor OperandTypeNotAvailable { get; } = new(
-        id: "HL0357",
+        id: "HL0501",
         title: "演算子を使用できない型の値に使用しています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
@@ -139,11 +139,11 @@ internal static class HlslRuleDescriptors
         description: "ビット演算 (&・|・^・~・<<・>>) は浮動小数の値に、算術の複合代入と増減は bool の変数に、% は double の値に、"
             + "/ と % は最小精度の符号付き整数 (min16int・min12int) どうしに使用できません。"
             + "FXC は X3082・X3020・X3684・X3706、DXC は同じ内容の誤りでコンパイルに失敗します。",
-        helpLinkUri: DocumentationLinks.For("HL0357"));
+        helpLinkUri: DocumentationLinks.For("HL0501"));
 
     /// <summary>宣言の場所や型に使用できない修飾子か、一緒に使用できない修飾子の組を付けている。</summary>
     public static DiagnosticDescriptor ModifierNotAllowed { get; } = new(
-        id: "HL0358",
+        id: "HL0401",
         title: "その宣言には使用できない修飾子です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
@@ -151,66 +151,66 @@ internal static class HlslRuleDescriptors
         description: "修飾子には、付けられる宣言の場所 (グローバル変数・局所変数・構造体のフィールド・関数・仮引数・typedef) と型が決まっています。"
             + "たとえば groupshared と uniform は局所変数に、in と out は仮引数の外に、row_major は行列でない型に使用できません。"
             + "nointerpolation と linear のように、一緒に使用できない組もあります。FXC と DXC はコンパイルに失敗します。",
-        helpLinkUri: DocumentationLinks.For("HL0358"));
+        helpLinkUri: DocumentationLinks.For("HL0401"));
 
     /// <summary>宣言の型に合わないレジスタの種類か、誤った register の書き方を指定している。</summary>
     public static DiagnosticDescriptor InvalidRegister { get; } = new(
-        id: "HL0359",
+        id: "HL0212",
         title: "register の指定が誤っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "レジスタの種類は宣言の型で決まります。サンプラーは s、テクスチャと読み取り専用のバッファーは t、書き込みのできる資源は u、cbuffer は b を使用します。"
             + "同じ種類のレジスタを 1 つの宣言に 2 つ指定すること、cbuffer にシェーダーの種類を指定すること、空間の誤った書き方もコンパイルの誤りになります。",
-        helpLinkUri: DocumentationLinks.For("HL0359"));
+        helpLinkUri: DocumentationLinks.For("HL0212"));
 
     /// <summary>誤った packoffset を指定している。</summary>
     public static DiagnosticDescriptor InvalidPackOffset { get; } = new(
-        id: "HL0360",
+        id: "HL0213",
         title: "packoffset の指定が誤っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "packoffset は cbuffer と tbuffer の中の変数にだけ、c のレジスタと 1 つの成分で指定できます。"
             + "変数がレジスタの 4 成分の境界をまたぐ位置や、配列・行列・構造体をレジスタの途中から置く位置は使用できません。",
-        helpLinkUri: DocumentationLinks.For("HL0360"));
+        helpLinkUri: DocumentationLinks.For("HL0213"));
 
     /// <summary>組み込み関数の、変換を許さない仮引数に、受け付けない型の値を渡している。</summary>
     public static DiagnosticDescriptor IntrinsicArgumentTypeMismatch { get; } = new(
-        id: "HL0361",
+        id: "HL0502",
         title: "組み込み関数の引数の型が一致しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "Interlocked の関数・asuint・WaveActiveBitAnd などの組み込み関数には、暗黙の変換をせずに特定の型の値だけを受け付ける引数があります。"
             + "Interlocked の関数の操作の対象には、ベクトルや行列でなくスカラーの変数を渡す必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0361"));
+        helpLinkUri: DocumentationLinks.For("HL0502"));
 
     /// <summary>ペイロードのアクセス修飾子 (read・write) の指定が誤っている。</summary>
     public static DiagnosticDescriptor InvalidPayloadAccessQualifier { get; } = new(
-        id: "HL0362",
+        id: "HL0402",
         title: "ペイロードのアクセス修飾子の指定が誤っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "レイトレーシングのペイロードのフィールドに付ける read と write には、値を書き込むステージと読み取るステージが揃うように指定する必要があります。"
             + "miss・closesthit・anyhit で読み取る値は caller か anyhit が書き込み、miss と closesthit で書き込む値は caller が読み取る必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0362"));
+        helpLinkUri: DocumentationLinks.For("HL0402"));
 
     /// <summary>数値型の値を、変換できない形の数値型へ明示的に型変換している。</summary>
     public static DiagnosticDescriptor InvalidCastShape { get; } = new(
-        id: "HL0363",
+        id: "HL0503",
         title: "値をその形の型へ型変換できません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "明示的な型変換では、ベクトルの成分や行列の行と列を減らすことはできますが、増やすことはできません。"
             + "ベクトルと行列の間は、成分の数が同じ場合と、1 行か 1 列の行列とベクトルの間で成分を減らす場合だけ変換できます。",
-        helpLinkUri: DocumentationLinks.For("HL0363"));
+        helpLinkUri: DocumentationLinks.For("HL0503"));
 
     /// <summary>二項演算子の両辺が、揃えられない形のベクトルと行列である。</summary>
     public static DiagnosticDescriptor OperandShapeMismatch { get; } = new(
-        id: "HL0364",
+        id: "HL0504",
         title: "演算子に使用した値の形を揃えられません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
@@ -218,272 +218,272 @@ internal static class HlslRuleDescriptors
         description: "二項演算子は、両辺の形を、成分の少ないほうに揃えてから計算します。"
             + "行列と成分の数が違うベクトルや、どちらの行と列も相手以下にならない行列どうし (float1x2 と float2x1 など) は揃えられません。"
             + "条件演算子 (?:) は、条件と 2 つの値の成分の数を揃えて使用します。",
-        helpLinkUri: DocumentationLinks.For("HL0364"));
+        helpLinkUri: DocumentationLinks.For("HL0504"));
 
     public static DiagnosticDescriptor NotWritableTarget { get; } = new(
-        id: "HL0365",
+        id: "HL0505",
         title: "書き込めない先に書き込んでいます",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "const の変数、定数バッファの変数 (関数の外で static を付けずに宣言した変数)、読み取り専用の資源の要素、"
             + "同じ成分を 2 回以上含むスウィズル、演算や関数の呼び出しの結果には書き込めません。",
-        helpLinkUri: DocumentationLinks.For("HL0365"));
+        helpLinkUri: DocumentationLinks.For("HL0505"));
 
     public static DiagnosticDescriptor RecursiveCall { get; } = new(
-        id: "HL0366",
+        id: "HL0601",
         title: "関数が自分自身を呼び出しています (再帰)",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "HLSL では、直接または間接に自分自身を呼び出す関数を、エントリポイントから呼び出せません。",
-        helpLinkUri: DocumentationLinks.For("HL0366"));
+        helpLinkUri: DocumentationLinks.For("HL0601"));
 
     public static DiagnosticDescriptor InvalidResourceElement { get; } = new(
-        id: "HL0367",
+        id: "HL0403",
         title: "テクスチャやバッファに使用できない要素の型です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "Buffer とテクスチャの要素に使用できるのは、16 バイトまでのスカラーとベクトルです。"
             + "StructuredBuffer を含むどの資源も、サンプラーやテクスチャを要素にできません。",
-        helpLinkUri: DocumentationLinks.For("HL0367"));
+        helpLinkUri: DocumentationLinks.For("HL0403"));
 
     public static DiagnosticDescriptor MissingSemantic { get; } = new(
-        id: "HL0368",
+        id: "HL0214",
         title: "エントリポイントの入出力にセマンティクスを付けていません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "エントリポイントの仮引数と戻り値、そこで使用する構造体のフィールドには、どれもセマンティクスが必要です。",
-        helpLinkUri: DocumentationLinks.For("HL0368"));
+        helpLinkUri: DocumentationLinks.For("HL0214"));
 
     public static DiagnosticDescriptor InvalidEntryPointSignature { get; } = new(
-        id: "HL0369",
+        id: "HL0701",
         title: "エントリポイントの属性か仮引数が、ステージの条件を満たしていません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "コンピュート・ジオメトリ・ハル・ドメインシェーダーには、ステージごとに必要な属性と、使用できる仮引数の形があります。",
-        helpLinkUri: DocumentationLinks.For("HL0369"));
+        helpLinkUri: DocumentationLinks.For("HL0701"));
 
     public static DiagnosticDescriptor NonScalarCondition { get; } = new(
-        id: "HL0370",
+        id: "HL0506",
         title: "条件の値がスカラーではありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "if・while・do・for の条件と switch の値に使用できるのは、スカラーの値だけです。",
-        helpLinkUri: DocumentationLinks.For("HL0370"));
+        helpLinkUri: DocumentationLinks.For("HL0506"));
 
     public static DiagnosticDescriptor InvalidArrayValue { get; } = new(
-        id: "HL0371",
+        id: "HL0507",
         title: "配列か添字の使い方が誤っています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "配列の値には、演算子・条件演算子・組み込み関数を使用できません。代入できるのは、要素の型と総数が一致する配列だけです。添字は、配列・ベクトル・行列・バッファーなどに使用できます。",
-        helpLinkUri: DocumentationLinks.For("HL0371"));
+        helpLinkUri: DocumentationLinks.For("HL0507"));
 
     public static DiagnosticDescriptor InvalidIndex { get; } = new(
-        id: "HL0372",
+        id: "HL0508",
         title: "添字の成分の数が対象と一致しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "テクスチャとバッファの添字には、型ごとに決まった数の成分が必要です。配列・ベクトル・行列の添字はスカラーです。",
-        helpLinkUri: DocumentationLinks.For("HL0372"));
+        helpLinkUri: DocumentationLinks.For("HL0508"));
 
     public static DiagnosticDescriptor AmbiguousResource { get; } = new(
-        id: "HL0373",
+        id: "HL0602",
         title: "使用するリソースが 1 つに決まりません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "リソースの変数は、コンパイル時に 1 つのグローバルなリソースに決まる必要があります。実行時の条件でリソースを選ぶことはできません。",
-        helpLinkUri: DocumentationLinks.For("HL0373"));
+        helpLinkUri: DocumentationLinks.For("HL0602"));
 
     public static DiagnosticDescriptor RuntimeResourceIndex { get; } = new(
-        id: "HL0393",
+        id: "HL0608",
         title: "リソースの配列の添字がコンパイル時に決まりません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "FXC のシェーダーモデル 5.0 以前では、テクスチャ・サンプラー・バッファの配列の添字は、コンパイル時に決まる必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0393"));
+        helpLinkUri: DocumentationLinks.For("HL0608"));
 
     public static DiagnosticDescriptor InvalidVectorArgument { get; } = new(
-        id: "HL0374",
+        id: "HL0404",
         title: "vector・matrix の型引数が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "vector と matrix の要素にはスカラーの型だけを使用できます。要素の数と、行と列の数は 1 以上 4 以下です。シェーダーモデル 6.9 以降の vector は 1024 以下です。",
-        helpLinkUri: DocumentationLinks.For("HL0374"));
+        helpLinkUri: DocumentationLinks.For("HL0404"));
 
     /// <summary>リソースのメソッドに、どの多重定義も受け付けない引数を渡している。</summary>
     public static DiagnosticDescriptor InvalidMethodArgument { get; } = new(
-        id: "HL0375",
+        id: "HL0509",
         title: "メソッドに渡した引数が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "テクスチャ・バッファ・ストリームのメソッドに渡した引数の数か型が、どの多重定義とも一致しません。Texture2D の Load には、ミップマップの番号を含む 3 成分の値が必要です。",
-        helpLinkUri: DocumentationLinks.For("HL0375"));
+        helpLinkUri: DocumentationLinks.For("HL0509"));
 
     /// <summary>テクスチャのメソッドのオフセットが、コンパイル時に決まらないか、範囲外である。</summary>
     public static DiagnosticDescriptor InvalidTextureOffset { get; } = new(
-        id: "HL0376",
+        id: "HL0510",
         title: "テクスチャのオフセットが定数でないか、範囲外です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "Sample や Load のオフセットには、コンパイル時に決まる -8 以上 7 以下の値だけを使用できます。DXC のシェーダーモデル 6.7 以降では、どの値も使用できます。",
-        helpLinkUri: DocumentationLinks.For("HL0376"));
+        helpLinkUri: DocumentationLinks.For("HL0510"));
 
     public static DiagnosticDescriptor InvalidNodeShader { get; } = new(
-        id: "HL0377",
+        id: "HL0702",
         title: "ノードシェーダーの属性か仮引数が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ワークグラフのノードシェーダーには、[NodeLaunch] に指定した値 (broadcasting・coalescing・thread) ごとに、必要な属性と、使用できる入力の型が決められています。",
-        helpLinkUri: DocumentationLinks.For("HL0377"));
+        helpLinkUri: DocumentationLinks.For("HL0702"));
 
     public static DiagnosticDescriptor RestrictedTypePlacement { get; } = new(
-        id: "HL0379",
+        id: "HL0405",
         title: "この場所には使用できない型です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "dx::HitObject、線形代数の行列、成分が 5 つ以上のベクトルは、定数バッファやエントリポイントの入出力などに使用できません。これらをフィールドに持つ構造体も同じです。void の変数と仮引数、リソースの sizeof、構造体の中の typedef も使用できません。",
-        helpLinkUri: DocumentationLinks.For("HL0379"));
+        helpLinkUri: DocumentationLinks.For("HL0405"));
 
     public static DiagnosticDescriptor ConstantBufferTooLarge { get; } = new(
-        id: "HL0380",
+        id: "HL0216",
         title: "定数バッファが大きすぎます",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "定数バッファの大きさは 65536 バイト以下にする必要があります。大きな配列は StructuredBuffer か ByteAddressBuffer に移してください。",
-        helpLinkUri: DocumentationLinks.For("HL0380"));
+        helpLinkUri: DocumentationLinks.For("HL0216"));
 
     public static DiagnosticDescriptor ObjectNotConvertible { get; } = new(
-        id: "HL0381",
+        id: "HL0512",
         title: "リソース・文字列・関数の名前を、ほかの型に変換できません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "テクスチャ・バッファ・サンプラーは、同じ型の変数にだけ代入できます。数値や構造体との間は、明示的な型変換でも変換できません。文字列と関数の名前も同じです。",
-        helpLinkUri: DocumentationLinks.For("HL0381"));
+        helpLinkUri: DocumentationLinks.For("HL0512"));
 
     public static DiagnosticDescriptor InvalidArraySize { get; } = new(
-        id: "HL0382",
+        id: "HL0406",
         title: "配列の大きさが正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "配列の大きさには、コンパイル時に決まる正の整数を指定します。大きさを省略できるのは、初期化子を書いた変数の、最初の次元だけです。",
-        helpLinkUri: DocumentationLinks.For("HL0382"));
+        helpLinkUri: DocumentationLinks.For("HL0406"));
 
     public static DiagnosticDescriptor InvalidInitializerForm { get; } = new(
-        id: "HL0383",
+        id: "HL0407",
         title: "初期化の書き方が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "{ … } は変数の初期化子としてだけ使用できます。構造体と配列のコンストラクターと、float2 v(1, 2); の形の初期化は使用できません。",
-        helpLinkUri: DocumentationLinks.For("HL0383"));
+        helpLinkUri: DocumentationLinks.For("HL0407"));
 
     public static DiagnosticDescriptor InvalidBaseType { get; } = new(
-        id: "HL0384",
+        id: "HL0408",
         title: "継承できない型です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "継承できるのは、構造体・クラス・インターフェイスだけです。数値・リソース・enum の型と、自分自身は継承できません。",
-        helpLinkUri: DocumentationLinks.For("HL0384"));
+        helpLinkUri: DocumentationLinks.For("HL0408"));
 
     public static DiagnosticDescriptor InvalidStatementAttribute { get; } = new(
-        id: "HL0385",
+        id: "HL0603",
         title: "ループと分岐の属性が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "[loop] と [unroll]、[branch] と [flatten] などは、同じ文に一緒に使用できません。",
-        helpLinkUri: DocumentationLinks.For("HL0385"));
+        helpLinkUri: DocumentationLinks.For("HL0603"));
 
     public static DiagnosticDescriptor InvalidNumericLiteral { get; } = new(
-        id: "HL0386",
+        id: "HL0409",
         title: "数値リテラルの書き方が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "接尾辞・進数・桁数のいずれかが、コンパイラの受け付けない書き方です。1f は 1.0f と書いてください。",
-        helpLinkUri: DocumentationLinks.For("HL0386"));
+        helpLinkUri: DocumentationLinks.For("HL0409"));
 
     public static DiagnosticDescriptor ReservedName { get; } = new(
-        id: "HL0387",
+        id: "HL0410",
         title: "予約語や組み込みの型の名前を、宣言する名前に使用しています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "コンパイラの予約語と組み込みの型の名前は、変数・関数・構造体などの名前に使用できません。別の名前に変更してください。",
-        helpLinkUri: DocumentationLinks.For("HL0387"));
+        helpLinkUri: DocumentationLinks.For("HL0410"));
 
     public static DiagnosticDescriptor UnknownUnrollCount { get; } = new(
-        id: "HL0388",
+        id: "HL0604",
         title: "回数を特定できないため、[unroll] でループを展開できません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "繰り返しの回数がコンパイル時に決まらないループは、[unroll] で展開できません。[unroll(n)] で最大の回数を指定するか、[unroll] を削除してください。",
-        helpLinkUri: DocumentationLinks.For("HL0388"));
+        helpLinkUri: DocumentationLinks.For("HL0604"));
 
     public static DiagnosticDescriptor EndlessLoop { get; } = new(
-        id: "HL0389",
+        id: "HL0605",
         title: "ループが終わりません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "条件が常に真で、break も return も存在しないループは、コンパイルに失敗します。",
-        helpLinkUri: DocumentationLinks.For("HL0389"));
+        helpLinkUri: DocumentationLinks.For("HL0605"));
 
     public static DiagnosticDescriptor UnwrittenOutput { get; } = new(
-        id: "HL0390",
+        id: "HL0606",
         title: "出力に値を代入していません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "呼び出される関数の out の仮引数 (FXC) か、エントリポイントのシステム値の出力 (DXC と FXC) に、一度も値を代入しない成分が存在すると、コンパイルに失敗します。",
-        helpLinkUri: DocumentationLinks.For("HL0390"));
+        helpLinkUri: DocumentationLinks.For("HL0606"));
 
     public static DiagnosticDescriptor UninitializedOperand { get; } = new(
-        id: "HL0391",
+        id: "HL0607",
         title: "値を代入していない変数を演算に使用しています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "値を一度も代入していない変数を演算に使用し、その結果を出力すると、コンパイルに失敗します。DXC では、浮動小数の演算と UAV への書き込みなどに使用した場合に失敗します。",
-        helpLinkUri: DocumentationLinks.For("HL0391"));
+        helpLinkUri: DocumentationLinks.For("HL0607"));
 
     public static DiagnosticDescriptor PrototypeMismatch { get; } = new(
-        id: "HL0392",
+        id: "HL0411",
         title: "関数の宣言どうしが一致しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "同じ関数の宣言 (プロトタイプ) と定義で、戻り値の型か static の有無が異なるか、仮引数の既定値を後の宣言に指定すると、コンパイルに失敗します。",
-        helpLinkUri: DocumentationLinks.For("HL0392"));
+        helpLinkUri: DocumentationLinks.For("HL0411"));
 
     public static DiagnosticDescriptor AmbiguousCall { get; } = new(
-        id: "HL0378",
+        id: "HL0511",
         title: "呼び出す多重定義を 1 つに決められません",
         messageFormat: "'{0}' の呼び出しがあいまいです。{1} の優先順位が同じです{2}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "実引数の型からの変換の優先順位が同じ多重定義が複数あると、コンパイラはどれを呼び出すかを決められません。実引数を、呼び出す多重定義の型へ変換してください。",
-        helpLinkUri: DocumentationLinks.For("HL0378"));
+        helpLinkUri: DocumentationLinks.For("HL0511"));
 
     /// <summary>呼んでいる関数の定義が、その構成には存在しない。</summary>
     /// <remarks>
@@ -894,237 +894,237 @@ internal static class HlslRuleDescriptors
             + "ふつうの enum の値は数として使用できますが、++ / -- は使用できません。",
         helpLinkUri: DocumentationLinks.For("HL0347"));
 
-    /// <summary>HL0394: コンパイルするシェーダーモデルより新しい機能の使用。</summary>
+    /// <summary>HL0703: コンパイルするシェーダーモデルより新しい機能の使用。</summary>
     public static DiagnosticDescriptor NewerShaderModel { get; } = new(
-        id: "HL0394",
+        id: "HL0703",
         title: "シェーダーモデルが対応していない機能です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "組み込みの関数・メソッド・型には、使用できるシェーダーモデルの下限があります。"
             + "ターゲットのシェーダーモデルを上げるか、その機能を使用しない処理に書き換えてください。",
-        helpLinkUri: DocumentationLinks.For("HL0394"));
+        helpLinkUri: DocumentationLinks.For("HL0703"));
 
-    /// <summary>HL0395: 入出力の値に使用できない、補間の修飾子。</summary>
+    /// <summary>HL0215: 入出力の値に使用できない、補間の修飾子。</summary>
     public static DiagnosticDescriptor InvalidInterpolation { get; } = new(
-        id: "HL0395",
+        id: "HL0215",
         title: "この値には補間の修飾子を使用できません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "整数の値は補間できないため、linear・centroid・sample・noperspective を付けられません。"
             + "SV_Position など、補間の方法が決まっているシステム値には nointerpolation を付けられません。",
-        helpLinkUri: DocumentationLinks.For("HL0395"));
+        helpLinkUri: DocumentationLinks.For("HL0215"));
 
-    /// <summary>HL0396: 成り立たない _Static_assert。</summary>
+    /// <summary>HL0412: 成り立たない _Static_assert。</summary>
     public static DiagnosticDescriptor FailedStaticAssert { get; } = new(
-        id: "HL0396",
+        id: "HL0412",
         title: "_Static_assert の条件が成り立ちません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "_Static_assert の条件は、0 以外の値になる定数式にする必要があります。"
             + "条件が前提にしている定数か構造体を修正してください。",
-        helpLinkUri: DocumentationLinks.For("HL0396"));
+        helpLinkUri: DocumentationLinks.For("HL0412"));
 
-    /// <summary>HL0397: 初期値か定義が存在しない const の変数と静的なメンバー。</summary>
+    /// <summary>HL0413: 初期値か定義が存在しない const の変数と静的なメンバー。</summary>
     public static DiagnosticDescriptor MissingInitialValue { get; } = new(
-        id: "HL0397",
+        id: "HL0413",
         title: "変数の初期値か定義が存在しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "FXC では、const の局所変数に初期値が、構造体の静的なメンバーに構造体の外での定義が必要です。"
             + "DXC では、ベクトルや配列の静的なメンバーを、構造体の中では初期化できません。",
-        helpLinkUri: DocumentationLinks.For("HL0397"));
+        helpLinkUri: DocumentationLinks.For("HL0413"));
 
-    /// <summary>HL0398: 使用できない場所の string と、文字列の変数の正しくない初期値。</summary>
+    /// <summary>HL0414: 使用できない場所の string と、文字列の変数の正しくない初期値。</summary>
     public static DiagnosticDescriptor StringNotAvailable { get; } = new(
-        id: "HL0398",
+        id: "HL0414",
         title: "string をこの場所では使用できません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "DXC で string を使用できるのは、グローバル変数だけです。関数の戻り値と配列には使用できません。",
-        helpLinkUri: DocumentationLinks.For("HL0398"));
+        helpLinkUri: DocumentationLinks.For("HL0414"));
 
-    /// <summary>HL0399: DXR のサブオブジェクトの、正しくない宣言。</summary>
+    /// <summary>HL0415: DXR のサブオブジェクトの、正しくない宣言。</summary>
     public static DiagnosticDescriptor InvalidSubobject { get; } = new(
-        id: "HL0399",
+        id: "HL0415",
         title: "サブオブジェクトの宣言が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "GlobalRootSignature・TriangleHitGroup などのサブオブジェクトはグローバルに宣言し、{ } の中に決まった数の値を書く必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0399"));
+        helpLinkUri: DocumentationLinks.For("HL0415"));
 
-    /// <summary>HL0400: ビットフィールドの、正しくない宣言。</summary>
+    /// <summary>HL0416: ビットフィールドの、正しくない宣言。</summary>
     public static DiagnosticDescriptor InvalidBitfield { get; } = new(
-        id: "HL0400",
+        id: "HL0416",
         title: "ビットフィールドの宣言が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ビットフィールドは、構造体のスカラーの整数のメンバーにだけ使用できます。ビット数は、型のビット数以下にする必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0400"));
+        helpLinkUri: DocumentationLinks.For("HL0416"));
 
-    /// <summary>HL0401: Interlocked の関数の対象にできない値。</summary>
+    /// <summary>HL0513: Interlocked の関数の対象にできない値。</summary>
     public static DiagnosticDescriptor InvalidInterlockedTarget { get; } = new(
-        id: "HL0401",
+        id: "HL0513",
         title: "Interlocked の関数の対象にできない値です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "Interlocked の関数の対象には、groupshared の変数か、RWStructuredBuffer・RWByteAddressBuffer・要素がスカラーの型付きのバッファとテクスチャの要素を使用します。",
-        helpLinkUri: DocumentationLinks.For("HL0401"));
+        helpLinkUri: DocumentationLinks.For("HL0513"));
 
-    /// <summary>HL0402: HLSL 202x の const のメソッドと const の値の、正しくない使い方。</summary>
+    /// <summary>HL0417: HLSL 202x の const のメソッドと const の値の、正しくない使い方。</summary>
     public static DiagnosticDescriptor ConstMethodMisuse { get; } = new(
-        id: "HL0402",
+        id: "HL0417",
         title: "const のメソッドか const の値の使い方が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "HLSL 202x では、const の値と定数バッファの値から呼び出せるのは、const のメソッドだけです。const のメソッドの中では、mutable でないメンバーに書き込めません。",
-        helpLinkUri: DocumentationLinks.For("HL0402"));
+        helpLinkUri: DocumentationLinks.For("HL0417"));
 
-    /// <summary>HL0408: 列挙子の値の誤りと、列挙型の値を使用できない場所。</summary>
+    /// <summary>HL0419: 列挙子の値の誤りと、列挙型の値を使用できない場所。</summary>
     public static DiagnosticDescriptor InvalidEnumUse { get; } = new(
-        id: "HL0408",
+        id: "HL0419",
         title: "列挙型の使い方が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "列挙子の値には、コンパイル時に決まる整数を指定します。enum class の値は整数に暗黙に変換されないため、添字と配列の大きさに使用できません。case の値は、switch の値と同じ列挙型にします。",
-        helpLinkUri: DocumentationLinks.For("HL0408"));
+        helpLinkUri: DocumentationLinks.For("HL0419"));
 
-    /// <summary>HL0409: switch の本体と case の値、break・continue の場所の誤り。</summary>
+    /// <summary>HL0610: switch の本体と case の値、break・continue の場所の誤り。</summary>
     public static DiagnosticDescriptor InvalidSwitchStatement { get; } = new(
-        id: "HL0409",
+        id: "HL0610",
         title: "switch・break・continue の書き方が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "case の値には、重複しない整数の定数を指定します。break はループか switch の中に、continue はループの中に書きます。FXC では、文を書いた case を break か return で終える必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0409"));
+        helpLinkUri: DocumentationLinks.For("HL0610"));
 
-    /// <summary>HL0410: 変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前。</summary>
+    /// <summary>HL0420: 変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前。</summary>
     public static DiagnosticDescriptor InvalidNameUse { get; } = new(
-        id: "HL0410",
+        id: "HL0420",
         title: "変数・関数・型・定数バッファの名前の使い方が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "変数は呼び出せません。関数・型・定数バッファの名前は、値として使用できません。",
-        helpLinkUri: DocumentationLinks.For("HL0410"));
+        helpLinkUri: DocumentationLinks.For("HL0420"));
 
-    /// <summary>HL0411: 型付きの書き込み可能なリソースの要素の、一部の成分だけへの書き込み。</summary>
+    /// <summary>HL0611: 型付きの書き込み可能なリソースの要素の、一部の成分だけへの書き込み。</summary>
     public static DiagnosticDescriptor PartialElementWrite { get; } = new(
-        id: "HL0411",
+        id: "HL0611",
         title: "リソースの要素の一部の成分だけを書き込んでいます",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "FXC では、RWTexture2D<float4> や RWBuffer<float4> などの要素に、すべての成分を一度に書き込む必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0411"));
+        helpLinkUri: DocumentationLinks.For("HL0611"));
 
-    /// <summary>HL0412: 実行時に決まる添字での、ベクトルと行列の成分への書き込み。</summary>
+    /// <summary>HL0612: 実行時に決まる添字での、ベクトルと行列の成分への書き込み。</summary>
     public static DiagnosticDescriptor RuntimeComponentWrite { get; } = new(
-        id: "HL0412",
+        id: "HL0612",
         title: "実行時に決まる添字で、ベクトルか行列の成分に書き込んでいます",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "FXC では、ベクトルの成分と行列の行に書き込む添字は、コンパイル時に決まる必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0412"));
+        helpLinkUri: DocumentationLinks.For("HL0612"));
 
-    /// <summary>HL0413: ルート署名の文字列の誤り。</summary>
+    /// <summary>HL0217: ルート署名の文字列の誤り。</summary>
     public static DiagnosticDescriptor InvalidRootSignature { get; } = new(
-        id: "HL0413",
+        id: "HL0217",
         title: "ルート署名の文字列が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "[RootSignature(\"…\")] と GlobalRootSignature・LocalRootSignature の文字列は、コンパイラがルート署名の文法に従って解析します。",
-        helpLinkUri: DocumentationLinks.For("HL0413"));
+        helpLinkUri: DocumentationLinks.For("HL0217"));
 
-    /// <summary>HL0414: ルート署名に含まれないリソースの使用。</summary>
+    /// <summary>HL0218: ルート署名に含まれないリソースの使用。</summary>
     public static DiagnosticDescriptor ResourceNotInRootSignature { get; } = new(
-        id: "HL0414",
+        id: "HL0218",
         title: "使用するリソースが、ルート署名に含まれていません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "エントリポイントが使用するすべての定数バッファ・リソース・サンプラーを、[RootSignature(\"…\")] で参照できる必要があります。",
-        helpLinkUri: DocumentationLinks.For("HL0414"));
+        helpLinkUri: DocumentationLinks.For("HL0218"));
 
-    /// <summary>HL0415: ライブラリで使用できない static のグローバル変数。</summary>
+    /// <summary>HL0421: ライブラリで使用できない static のグローバル変数。</summary>
     public static DiagnosticDescriptor LibraryStatic { get; } = new(
-        id: "HL0415",
+        id: "HL0421",
         title: "ライブラリで使用できない static のグローバル変数です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ライブラリ (lib_6_x) のエクスポートする関数は、static のリソースを使用できません。static のグローバル変数の初期値では、定義が存在しない関数を呼び出せません。",
-        helpLinkUri: DocumentationLinks.For("HL0415"));
+        helpLinkUri: DocumentationLinks.For("HL0421"));
 
-    /// <summary>HL0416: すべてのスレッドによる、同じ位置への異なる値の書き込み。</summary>
+    /// <summary>HL0613: すべてのスレッドによる、同じ位置への異なる値の書き込み。</summary>
     public static DiagnosticDescriptor SharedWriteRace { get; } = new(
-        id: "HL0416",
+        id: "HL0613",
         title: "すべてのスレッドが、同じ位置に異なる値を書き込みます",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "コンピュートシェーダーの複数のスレッドが、共有するリソースか groupshared の変数の同じ位置に、異なる値を書き込みます。結果が定まらないため、FXC はエラーにします。",
-        helpLinkUri: DocumentationLinks.For("HL0416"));
+        helpLinkUri: DocumentationLinks.For("HL0613"));
 
-    /// <summary>HL0403: 関数の属性の、正しくない引数と、付けられない場所。</summary>
+    /// <summary>HL0704: 関数の属性の、正しくない引数と、付けられない場所。</summary>
     public static DiagnosticDescriptor InvalidFunctionAttribute { get; } = new(
-        id: "HL0403",
+        id: "HL0704",
         title: "関数の属性の引数か、属性を付ける場所が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "[numthreads]・[domain]・[maxvertexcount]・[clipplanes] などの属性には、決められた数と種類の引数を指定し、関数にだけ付けます。",
-        helpLinkUri: DocumentationLinks.For("HL0403"));
+        helpLinkUri: DocumentationLinks.For("HL0704"));
 
-    /// <summary>HL0404: ワークグラフのノードのレコードと出力に存在しない、メソッド・メンバー・添字の使用。</summary>
+    /// <summary>HL0705: ワークグラフのノードのレコードと出力に存在しない、メソッド・メンバー・添字の使用。</summary>
     public static DiagnosticDescriptor InvalidNodeObjectAccess { get; } = new(
-        id: "HL0404",
+        id: "HL0705",
         title: "ノードのレコードか出力に存在しないメンバーを使用しています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ワークグラフのノードの入力と出力で使用できるメソッドと添字は、型によって決まっています。レコードのメンバーは、Get() か添字で取得したレコードから参照します。",
-        helpLinkUri: DocumentationLinks.For("HL0404"));
+        helpLinkUri: DocumentationLinks.For("HL0705"));
 
-    /// <summary>HL0405: auto の、使用できない場所と、型を推論できない値。</summary>
+    /// <summary>HL0418: auto の、使用できない場所と、型を推論できない値。</summary>
     public static DiagnosticDescriptor InvalidAutoType { get; } = new(
-        id: "HL0405",
+        id: "HL0418",
         title: "auto を使用できない場所か、型を推論できない値です",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "auto (HLSL 202x) は、初期値を持つ変数と、関数の戻り値の型にだけ使用できます。文字列、サブオブジェクト、初期化リストなどからは型を推論できません。",
-        helpLinkUri: DocumentationLinks.For("HL0405"));
+        helpLinkUri: DocumentationLinks.For("HL0418"));
 
-    /// <summary>HL0406: Barrier と RayQuery の、正しくないフラグの組み合わせと、ステージで指定できないフラグ。</summary>
+    /// <summary>HL0706: Barrier と RayQuery の、正しくないフラグの組み合わせと、ステージで指定できないフラグ。</summary>
     public static DiagnosticDescriptor InvalidBarrier { get; } = new(
-        id: "HL0406",
+        id: "HL0706",
         title: "Barrier か RayQuery のフラグが正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "Barrier (シェーダーモデル 6.8) に指定できるメモリの種類と同期の範囲の組み合わせは、決まっています。スレッドグループを持たないステージでは、グループの同期とグループの範囲を指定できません。RayQuery に RAY_FLAG_FORCE_OMM_2_STATE を指定するには、RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS が必要です。",
-        helpLinkUri: DocumentationLinks.For("HL0406"));
+        helpLinkUri: DocumentationLinks.For("HL0706"));
 
-    /// <summary>HL0407: 同じバッファのカウンターの、増加と減少の両方の使用。</summary>
+    /// <summary>HL0609: 同じバッファのカウンターの、増加と減少の両方の使用。</summary>
     public static DiagnosticDescriptor MixedCounterDirection { get; } = new(
-        id: "HL0407",
+        id: "HL0609",
         title: "カウンターの増加と減少を、同じシェーダーで使用しています",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
         description: "1 つのシェーダーでは、同じ RWStructuredBuffer の IncrementCounter と DecrementCounter のうち、片方だけを使用できます。",
-        helpLinkUri: DocumentationLinks.For("HL0407"));
+        helpLinkUri: DocumentationLinks.For("HL0609"));
 }

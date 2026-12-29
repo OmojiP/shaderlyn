@@ -29,8 +29,8 @@ public sealed class ConstantBufferIndexTests
     public void 負の展開の回数を報告する(int count, int dxc, int fxc)
     {
         string code = $"float4 main(float4 v : V) : SV_Target {{ float r = 0; [unroll(-1)] for (int k = 0; k < {count}; k++) r += sin(v.x + k); return r; }}";
-        Assert.Equal(dxc, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0385"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0385"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0603"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0603"));
     }
 
     /// <summary>パッチ定数関数も、ハルシェーダーとして検査する。</summary>

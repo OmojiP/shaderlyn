@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Analysis;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>宣言の型に合わないレジスタの種類と、誤った register の書き方を報告する (HL0359)。</summary>
+/// <summary>宣言の型に合わないレジスタの種類と、誤った register の書き方を報告する (HL0212)。</summary>
 /// <remarks>
 /// 決まりは DXC 1.10 と FXC 10.1 の実測に基づく。木をコンパイルするコンパイラのどれかが誤りにするものを報告し、片方だけが誤りにするものはそのコンパイラを添える。
 /// 1 つの register の注釈には、最初に見つけた誤りだけを報告する。

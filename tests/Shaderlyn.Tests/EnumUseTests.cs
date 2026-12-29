@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>列挙型の値と名前 (HL0408・CF0314) と、<c>enum</c> を付けた型の構文の検証。</summary>
+/// <summary>列挙型の値と名前 (HL0419・CF0314) と、<c>enum</c> を付けた型の構文の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 の結果。</remarks>
 public sealed class EnumUseTests
 {
@@ -26,8 +26,8 @@ public sealed class EnumUseTests
     [InlineData("1 / 0", 1, 1)]
     public void 列挙子の値を検査する(string value, int plain, int scoped)
     {
-        Assert.Equal(plain, HlslFileAnalysis.Count($"{Constants}enum M {{ A, X = {value}, B }};{Pixel}return v; }}", "ps", fxc: false, "HL0408"));
-        Assert.Equal(scoped, HlslFileAnalysis.Count($"{Constants}enum class M {{ A, X = {value}, B }};{Pixel}return v; }}", "ps", fxc: false, "HL0408"));
+        Assert.Equal(plain, HlslFileAnalysis.Count($"{Constants}enum M {{ A, X = {value}, B }};{Pixel}return v; }}", "ps", fxc: false, "HL0419"));
+        Assert.Equal(scoped, HlslFileAnalysis.Count($"{Constants}enum class M {{ A, X = {value}, B }};{Pixel}return v; }}", "ps", fxc: false, "HL0419"));
     }
 
     [Theory]
@@ -38,7 +38,7 @@ public sealed class EnumUseTests
     [InlineData("enum class M", "2147483647", 1)]
     [InlineData("enum class M", "4294967295", 0)]
     public void 値を省略した列挙子の範囲を検査する(string type, string value, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count($"{type} {{ X = {value}, Y }};{Pixel}return v; }}", "ps", fxc: false, "HL0408"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"{type} {{ X = {value}, Y }};{Pixel}return v; }}", "ps", fxc: false, "HL0419"));
 
     [Theory]
     [InlineData("enum M { A, B };", "switch ((M)n) { case A: v = 0; break; }", 0)]
@@ -55,7 +55,7 @@ public sealed class EnumUseTests
     [InlineData("enum M { A };", "enum M m = A;", 0)]
     [InlineData("enum M { A };", "enum K m;", 1)]
     public void 列挙型の値を使用できない場所を報告する(string declaration, string body, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count($"{declaration}{Pixel}{body} return v; }}", "ps", fxc: false, "HL0408"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"{declaration}{Pixel}{body} return v; }}", "ps", fxc: false, "HL0419"));
 
     [Theory]
     [InlineData("enum M { A, A };", 1)]

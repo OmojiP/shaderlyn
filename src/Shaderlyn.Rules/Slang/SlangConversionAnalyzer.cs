@@ -10,8 +10,8 @@ using Shaderlyn.Semantics.Symbols;
 namespace Shaderlyn.Rules.Slang;
 
 /// <summary>
-/// Slang の、配列・<c>Optional</c>・ポインターなどの変換 (SG0392)、型変換の形 (HL0363)、初期値が存在しない <c>var</c> と <c>let</c> (SG0393)、
-/// 型の作成に渡す引数の数 (SG0394) と型、構造体・配列・行列の初期化子の要素の型 (SG0392)、添字と呼び出しの対象とジェネリックの型の値の演算 (SG0301) を検査する。
+/// Slang の、配列・<c>Optional</c>・ポインターなどの変換 (SG0510)、型変換の形 (HL0503)、初期値が存在しない <c>var</c> と <c>let</c> (SG0414)、
+/// 型の作成に渡す引数の数 (SG0511) と型、構造体・配列・行列の初期化子の要素の型 (SG0510)、添字と呼び出しの対象とジェネリックの型の値の演算 (SG0301) を検査する。
 /// </summary>
 /// <remarks>規則は、slangc 2026.19 の結果に基づく。値か変換先の種類を特定できない場合は報告しない。</remarks>
 internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
@@ -306,7 +306,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             if (program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Name == name) || compilation.TypeSystem.IsKnownFunction(name, program.Tree)
                 || compilation.TypeSystem.IsBuiltInTypeName(name) || _structures.Contains(name)
                 || TypeOf(call.Target) is not { } value
-                // 数値の変数の名前だけの呼び出しは、HL0410 が報告する。
+                // 数値の変数の名前だけの呼び出しは、HL0420 が報告する。
                 || !((value.Kind == Kind.Numeric && call.Target is MemberAccessExpressionSyntax) || (value.Kind == Kind.Structure && IsClosed(value.Name) && Structure(value.Name) is { BaseType: null } structure
                     && !structure.DescendantTokens().Any(t => t.Text == "operator"))))
             {

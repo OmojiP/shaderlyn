@@ -11,10 +11,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>関数の属性 (<c>[numthreads]</c>・<c>[domain]</c> など) の、引数の数・種類・値と、属性を付ける場所の誤りを報告する (HL0403)。</summary>
+/// <summary>関数の属性 (<c>[numthreads]</c>・<c>[domain]</c> など) の、引数の数・種類・値と、属性を付ける場所の誤りを報告する (HL0704)。</summary>
 /// <remarks>
 /// 規則は DXC 1.10 と FXC 10.1 の実測に基づく。DXC は呼び出していない関数の属性も検査し、FXC はエントリポイントの属性だけを検査する。
-/// 属性の有無、ステージ、リテラルで指定した大きさは HL0368、<c>[WaveSize]</c> は HL0368、文の属性どうしの関係は HL0385 が報告する。
+/// 属性の有無、ステージ、リテラルで指定した大きさは HL0214、<c>[WaveSize]</c> は HL0214、文の属性どうしの関係は HL0603 が報告する。
 /// </remarks>
 internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
 {
@@ -207,7 +207,7 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
 
         if (arguments.Length < form.Minimum || arguments.Length > form.Maximum)
         {
-            // リテラルだけの引数の数は、HL0368 (エントリポイントの numthreads と earlydepthstencil) か HL0377 (ノードの大きさ) が報告する。
+            // リテラルだけの引数の数は、HL0214 (エントリポイントの numthreads と earlydepthstencil) か HL0702 (ノードの大きさ) が報告する。
             bool onlyLiterals = attribute.ArgumentTokens.All(t => t.Kind is ShaderSyntaxKind.NumericLiteralToken or ShaderSyntaxKind.CommaToken);
 
             if ((name == "earlydepthstencil" && function is { IsDefinition: true })
@@ -269,7 +269,7 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
             {
                 string value = string.Concat(argument.Select(t => t.Text.Trim('"')));
 
-                // エントリポイントの値の誤りは HL0368 が報告する。
+                // エントリポイントの値の誤りは HL0214 が報告する。
                 if (form.Choices.Length > 0 && !form.Choices.Contains(value, StringComparer.Ordinal)
                     && !(argument.Length == 1 && stage.Value is HlslShaderStage.Hull or HlslShaderStage.Domain && name != "outputtopology")
                     && !(argument.Length == 1 && stage.Value is HlslShaderStage.Hull))
@@ -311,7 +311,7 @@ internal sealed class FunctionAttributeAnalyzer : HlslNodeAnalyzer
 
         void CheckIntegers()
         {
-            // リテラルの値は、エントリポイントでは HL0368 が、ノードでは HL0377 が検査する。
+            // リテラルの値は、エントリポイントでは HL0214 が、ノードでは HL0702 が検査する。
             bool isSimple = arguments.All(a => a is [{ Kind: ShaderSyntaxKind.NumericLiteralToken }] or [{ Kind: ShaderSyntaxKind.MinusToken }, { Kind: ShaderSyntaxKind.NumericLiteralToken }]);
             double?[] values = new double?[arguments.Length];
 

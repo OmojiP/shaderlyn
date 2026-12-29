@@ -193,7 +193,7 @@ internal sealed class SlangErrorHandlingAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>位置を囲む最も内側の <c>defer</c> の外へ移動するか。ループの外の <c>break</c> と <c>continue</c> は HL0409 が報告する。</summary>
+    /// <summary>位置を囲む最も内側の <c>defer</c> の外へ移動するか。ループの外の <c>break</c> と <c>continue</c> は HL0610 が報告する。</summary>
     private static bool LeavesDefer(ImmutableArray<ShaderSyntaxToken> tokens, int open, int index, bool isReturn)
     {
         int depth = 0;

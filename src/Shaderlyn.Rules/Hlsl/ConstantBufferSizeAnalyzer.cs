@@ -15,7 +15,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>大きさの上限を超える定数バッファを報告する (HL0380)。</summary>
+/// <summary>大きさの上限を超える定数バッファを報告する (HL0216)。</summary>
 /// <remarks>
 /// 規則は DXC 1.10 と FXC 10.1 の実測に基づく。DXC は、使用するバッファの末尾の位置を検査する。
 /// FXC は、使用しないバッファも含めて <c>cbuffer</c> の変数 1 つずつの大きさを検査し、使用する変数の末尾の位置も検査する。

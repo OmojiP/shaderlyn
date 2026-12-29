@@ -11,7 +11,7 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>同じ関数の 2 つの宣言で、戻り値の型・<c>static</c>・仮引数の既定値が一致しないことと、エントリポイントの多重定義 (DXC) を報告する (HL0392)。</summary>
+/// <summary>同じ関数の 2 つの宣言で、戻り値の型・<c>static</c>・仮引数の既定値が一致しないことと、エントリポイントの多重定義 (DXC) を報告する (HL0411)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 の結果に基づく。FXC は、定義より後の宣言を検査しない。本体が 2 つ存在する場合は、CF0314 が報告する。</remarks>
 internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
 {

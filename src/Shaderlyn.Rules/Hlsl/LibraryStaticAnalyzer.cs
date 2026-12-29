@@ -14,7 +14,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ライブラリ (<c>lib_6_x</c>) で使用できない <c>static</c> のグローバル変数を報告する (HL0415)。</summary>
+/// <summary>ライブラリ (<c>lib_6_x</c>) で使用できない <c>static</c> のグローバル変数を報告する (HL0421)。</summary>
 /// <remarks>DXC 1.10 の結果に合わせている。リンクする前には、エクスポートする関数の <c>static</c> のリソースと、定義の存在しない関数による初期値を決められない。</remarks>
 internal sealed class LibraryStaticAnalyzer : SemanticRuleAnalyzer
 {

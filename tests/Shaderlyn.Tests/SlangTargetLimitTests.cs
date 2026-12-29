@@ -28,7 +28,7 @@ public sealed class SlangTargetLimitTests
         string functions = "float f0(float x) { return x; }\n" + string.Concat(Enumerable.Range(1, 10)
             .Select(i => $"float f{i}(float x) {{ return {string.Join(" + ", Enumerable.Repeat($"f{i - 1}(x)", 12))}; }}\n"));
 
-        Assert.Equal(0, await Task.Run(() => Count(Entry(functions, "b[0] = id.x > 0 && id.y > 0 ? f10(1.0f) : 0.0f;"), "SG0376", "spirv")));
+        Assert.Equal(0, await Task.Run(() => Count(Entry(functions, "b[0] = id.x > 0 && id.y > 0 ? f10(1.0f) : 0.0f;"), "SG0504", "spirv")));
     }
 
     [Theory]
@@ -43,7 +43,7 @@ public sealed class SlangTargetLimitTests
     [InlineData("int* p = &b[0]; if (id.x == 0) p = u; else p = u + 1; o[0] = *p;", 0)]
     [InlineData("int* p = &b[0]; if (id.x == 0) { p = u; return; } o[0] = *p;", 0)]
     public void アドレス空間が混在するポインターを報告する(string body, int expected)
-        => Assert.Equal(expected, Count($"RWStructuredBuffer<int> b;\nRWStructuredBuffer<int> o;\nuniform int* u;\n[shader(\"compute\")][numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) {{ {body} }}", "SG0384", "spirv"));
+        => Assert.Equal(expected, Count($"RWStructuredBuffer<int> b;\nRWStructuredBuffer<int> o;\nuniform int* u;\n[shader(\"compute\")][numthreads(1, 1, 1)]\nvoid main(uint3 id : SV_DispatchThreadID) {{ {body} }}", "SG0411", "spirv"));
 
     [Theory]
     [InlineData("uniform int u[];", "b[0] = k(u);", 1)]
@@ -62,7 +62,7 @@ public sealed class SlangTargetLimitTests
     [InlineData("", 0)]
     public void Specializeのインターフェイスの仮引数の動的ディスパッチを報告する(string body, int expected)
         => Assert.Equal(expected, Count(Entry("[Specialize]\ninterface I { float r(float x); }\nstruct A : I { float r(float x) { return x; } }\nstruct B : I { float r(float x) { return x * 2; } }\n"
-            + "float a(I p, float v) { return p.r(v); }\nI s(uint i) { if (i == 0) return A(); return B(); }", body), "SG0375"));
+            + "float a(I p, float v) { return p.r(v); }\nI s(uint i) { if (i == 0) return A(); return B(); }", body), "SG0409"));
 
     [Theory]
     [InlineData("spirv", 1)]
@@ -70,13 +70,13 @@ public sealed class SlangTargetLimitTests
     [InlineData("cpp", 0)]
     [InlineData(null, 0)]
     public void NativeStringのgetLengthを使用できないコンパイル先を報告する(string? target, int expected)
-        => Assert.Equal(expected, Count(Entry("", "NativeString s = \"123\"; b[0] = s.getLength();"), "SG0380", target));
+        => Assert.Equal(expected, Count(Entry("", "NativeString s = \"123\"; b[0] = s.getLength();"), "SG0703", target));
 
     [Theory]
     [InlineData("hlsl", 0)]
     [InlineData("wgsl", 1)]
     public void 関数型のstaticの変数を使用できないコンパイル先を報告する(string target, int expected)
-        => Assert.Equal(expected, Count(Entry(Functions + "static functype(int) -> int g;", "g = (id.y > 0) ? one : two; b[0] = ap(g, 1);"), "SG0376", target));
+        => Assert.Equal(expected, Count(Entry(Functions + "static functype(int) -> int g;", "g = (id.y > 0) ? one : two; b[0] = ap(g, 1);"), "SG0504", target));
 
     [Theory]
     [InlineData("spirv", "[5]", "[2]", 1)]
@@ -89,7 +89,7 @@ public sealed class SlangTargetLimitTests
     public void 大きすぎるテッセレーション係数の配列を報告する(string? target, string edges, string insides, int expected)
         => Assert.Equal(expected, Count($"struct H {{ float4 p : SV_Position; }}\nstruct C {{ float e{edges} : SV_TessFactor; float i{insides} : SV_InsideTessFactor; }}\n"
             + "[domain(\"quad\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(4)][patchconstantfunc(\"pc\")][shader(\"hull\")]\n"
-            + "H main(InputPatch<H, 4> p, uint i : SV_OutputControlPointID) { return p[i]; }\nC pc() { C c; c = {}; return c; }", "SG0384", target));
+            + "H main(InputPatch<H, 4> p, uint i : SV_OutputControlPointID) { return p[i]; }\nC pc() { C c; c = {}; return c; }", "SG0411", target));
 
     [Theory]
     [InlineData("Ptr<int> p = __getAddress(g[1]);", 1)]
@@ -128,7 +128,7 @@ public sealed class SlangTargetLimitTests
     [InlineData("hlsl", "b[0] = id.x & 3;", 0)]
     [InlineData(null, "int k = 1; int* p = &k; b[0] = *p;", 0)]
     public void アドレスの取得を使用できないコンパイル先を報告する(string? target, string body, int expected)
-        => Assert.Equal(expected, Count(Entry("", body), "SG0380", target));
+        => Assert.Equal(expected, Count(Entry("", body), "SG0703", target));
 
     [Theory]
     [InlineData("functype(int) -> int l = (id.x > 0) ? one : two; b[0] = ap(l, 4);", 0)]
@@ -138,7 +138,7 @@ public sealed class SlangTargetLimitTests
     [InlineData("int l = (id.x > 0) ? one : two;", 2)]
     [InlineData("b[0] = (id.x > 0) ? one : two;", 2)]
     public void 条件演算子で選んだ関数の値の使用を検査する(string body, int expected)
-        => Assert.Equal(expected, Count(Entry(Functions, body), "HL0410", "hlsl"));
+        => Assert.Equal(expected, Count(Entry(Functions, body), "HL0420", "hlsl"));
 
     [Theory]
     [InlineData("spirv", "b[0] = ap((id.x > 0) ? one : two, 4);", 1)]
@@ -147,7 +147,7 @@ public sealed class SlangTargetLimitTests
     [InlineData("hlsl", "g = one; b[0] = ap(g, 1);", 0)]
     [InlineData("spirv", "b[0] = ap(one, 4);", 0)]
     public void コンパイル時に決まらない関数の受け渡しを報告する(string target, string body, int expected)
-        => Assert.Equal(expected, Count(Entry(Functions + "groupshared functype(int) -> int g;", body), "SG0376", target));
+        => Assert.Equal(expected, Count(Entry(Functions + "groupshared functype(int) -> int g;", body), "SG0504", target));
 
     [Theory]
     [InlineData("cuda", "struct T { float v[9]; };", 1)]
@@ -157,7 +157,7 @@ public sealed class SlangTargetLimitTests
     [InlineData("cuda", "struct T { int64_t v; };", 1)]
     [InlineData("spirv", "struct T { half v; };", 0)]
     public void OptiXのReportHitの属性を検査する(string target, string type, int expected)
-        => Assert.Equal(expected, Count($"{type}\n[shader(\"intersection\")]\nvoid main() {{ T a = {{}}; ReportHit(1.0f, 1u, a); }}", "SG0384", target));
+        => Assert.Equal(expected, Count($"{type}\n[shader(\"intersection\")]\nvoid main() {{ T a = {{}}; ReportHit(1.0f, 1u, a); }}", "SG0411", target));
 
     [Theory]
     [InlineData("cuda", "RWBuffer<float>", 1)]
@@ -167,15 +167,15 @@ public sealed class SlangTargetLimitTests
     [InlineData("hlsl", "RWBuffer<float>", 0)]
     [InlineData("cuda", "float", 0)]
     public void 型付きバッファーを使用できないコンパイル先を許す指定を報告する(string capability, string type, int expected)
-        => Assert.Equal(expected, Count(Entry($"[require({capability})] struct S {{ {type} t; }};", ""), "SG0374"));
+        => Assert.Equal(expected, Count(Entry($"[require({capability})] struct S {{ {type} t; }};", ""), "SG0702"));
 
     [Theory]
     [InlineData("String", 1)]
     [InlineData("float", 0)]
     public void Stringを含む構造体のreinterpretを報告する(string type, int expected)
-        => Assert.Equal(expected, Count(Entry("struct G<T> { T p; }", $"G<{type}> v; b[0] = reinterpret<int>(v);"), "SG0375"));
+        => Assert.Equal(expected, Count(Entry("struct G<T> { T p; }", $"G<{type}> v; b[0] = reinterpret<int>(v);"), "SG0409"));
 
     [Fact]
     public void 別名のCoopMatをabortに渡す呼び出しを報告する()
-        => Assert.Equal(1, Count(Entry("typealias Z = linalg::CoopMat<float, MemoryScope::Subgroup, 1, 1, linalg::CoopMatMatrixUse::MatrixA>;", "Z m = Z(1.0); abort(\"m=%f\", m);"), "SG0369", "spirv"));
+        => Assert.Equal(1, Count(Entry("typealias Z = linalg::CoopMat<float, MemoryScope::Subgroup, 1, 1, linalg::CoopMatMatrixUse::MatrixA>;", "Z m = Z(1.0); abort(\"m=%f\", m);"), "SG0503", "spirv"));
 }

@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>DXR のサブオブジェクト (<c>GlobalRootSignature</c>・<c>TriangleHitGroup</c> など) の、正しくない宣言を報告する (HL0399)。</summary>
+/// <summary>DXR のサブオブジェクト (<c>GlobalRootSignature</c>・<c>TriangleHitGroup</c> など) の、正しくない宣言を報告する (HL0415)。</summary>
 /// <remarks>規則は、DXC 1.10 の結果に基づく。シェーダーモデルにはよらない。FXC にはサブオブジェクトが存在しない。</remarks>
 internal sealed class SubobjectAnalyzer : HlslNodeAnalyzer
 {

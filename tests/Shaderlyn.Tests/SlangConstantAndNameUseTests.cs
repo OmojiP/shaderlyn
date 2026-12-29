@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>Slang の属性の引数 (SG0304)、case の値 (SG0321)、配列の大きさと型引数の定数 (HL0382・SG0352)、名前の使い方 (HL0410) の検証。</summary>
+/// <summary>Slang の属性の引数 (SG0304)、case の値 (SG0321)、配列の大きさと型引数の定数 (HL0406・SG0352)、名前の使い方 (HL0420) の検証。</summary>
 /// <remarks>期待値は、slangc 2026.19 の結果。</remarks>
 public sealed class SlangConstantAndNameUseTests
 {
@@ -136,7 +136,7 @@ public sealed class SlangConstantAndNameUseTests
     [InlineData("ii(1)", 1)]
     public void 配列の大きさと型引数の定数を検査する(string value, int expected)
     {
-        Assert.Equal(expected, Count(Compute($"int a[{value}];"), "HL0382"));
+        Assert.Equal(expected, Count(Compute($"int a[{value}];"), "HL0406"));
         Assert.Equal(expected, Count(Compute($"dst[0] = gen<{value}>();"), "SG0352"));
     }
 
@@ -167,7 +167,7 @@ public sealed class SlangConstantAndNameUseTests
     [InlineData("var f = sq;", 0)]
     [InlineData("dst[0] = hof(ii);", 0)]
     [InlineData("sq;", 0)]
-    public void 名前の使い方を検査する(string body, int expected) => Assert.Equal(expected, Count(Compute(body), "HL0410"));
+    public void 名前の使い方を検査する(string body, int expected) => Assert.Equal(expected, Count(Compute(body), "HL0420"));
 
     [Theory]
     [InlineData("struct S { int sq; int V; int r() { return V + 1; } int q() { return sq; } }")]
@@ -175,8 +175,8 @@ public sealed class SlangConstantAndNameUseTests
     [InlineData("int fh<let EC : int>() { return EC + 1; }")]
     public void 同じ名前の別の宣言を指す場合は報告しない(string declaration)
     {
-        Assert.Equal(0, Count(Compute(string.Empty, declaration), "HL0410"));
-        Assert.Equal(0, Count(Compute(string.Empty, declaration), "HL0381"));
+        Assert.Equal(0, Count(Compute(string.Empty, declaration), "HL0420"));
+        Assert.Equal(0, Count(Compute(string.Empty, declaration), "HL0512"));
     }
 
     private static string Compute(string body, string declarations = "")

@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>書いた場所で使用できない型 (HL0379)、接尾辞 (HL0386)、使用しない微分 (HL0356) の検証。</summary>
+/// <summary>書いた場所で使用できない型 (HL0405)、接尾辞 (HL0409)、使用しない微分 (HL0356) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class TypeUseTests
 {
@@ -22,8 +22,8 @@ public sealed class TypeUseTests
     [InlineData("", "return sizeof(T); }", 1, 1)]
     public void 使用できない場所の型を報告する(string declaration, string body, int dxc, int fxc)
     {
-        Assert.Equal(dxc, HlslFileAnalysis.Count(declaration + Pixel + body, "ps", fxc: false, "HL0379"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(declaration + Pixel + body, "ps", fxc: true, "HL0379"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(declaration + Pixel + body, "ps", fxc: false, "HL0405"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(declaration + Pixel + body, "ps", fxc: true, "HL0405"));
     }
 
     [Theory]
@@ -38,8 +38,8 @@ public sealed class TypeUseTests
     [InlineData("1.0f", 0, 0)]
     public void ビット数を表す接尾辞を検査する(string literal, int dxc, int fxc)
     {
-        Assert.Equal(dxc, HlslFileAnalysis.Count(Pixel + $"return {literal}; }}", "ps", fxc: false, "HL0386"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(Pixel + $"return {literal}; }}", "ps", fxc: true, "HL0386"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(Pixel + $"return {literal}; }}", "ps", fxc: false, "HL0409"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(Pixel + $"return {literal}; }}", "ps", fxc: true, "HL0409"));
     }
 
     [Theory]

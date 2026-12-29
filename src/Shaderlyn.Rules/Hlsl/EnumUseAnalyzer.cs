@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>列挙子の値の誤りと、使用できない場所の列挙型の値を報告する (HL0408)。</summary>
+/// <summary>列挙子の値の誤りと、使用できない場所の列挙型の値を報告する (HL0419)。</summary>
 /// <remarks>規則は DXC 1.10 の実測に基づく。基になる型を指定した列挙型と <c>enum class</c> は、値の変換の決まりが <c>enum</c> より厳しい。</remarks>
 internal sealed class EnumUseAnalyzer : HlslNodeAnalyzer
 {

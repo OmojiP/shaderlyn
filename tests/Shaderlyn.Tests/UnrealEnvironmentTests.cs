@@ -2856,8 +2856,8 @@ public sealed class UnrealEnvironmentTests : IDisposable
 
     /// <summary>付属する DXC に存在しない名前を、確認した 5.5 だけで報告する。<c>vk::</c> はバージョンを問わない。使用しない関数はエンジンが取り除くため、その中は報告しない。</summary>
     [Theory]
-    [InlineData(5, "3: UE0004, 4: UE0004, 5: UE0004, 6: UE0004, 7: HL0374")]
-    [InlineData(6, "4: UE0004, 7: HL0374")]
+    [InlineData(5, "3: UE0004, 4: UE0004, 5: UE0004, 6: UE0004, 7: HL0404")]
+    [InlineData(6, "4: UE0004, 7: HL0404")]
     public async Task 付属するコンパイラに存在しない名前を報告する(int minor, string expected)
     {
         Write("Engine/Build/Build.version", $"{{ \"MajorVersion\": 5, \"MinorVersion\": {minor}, \"PatchVersion\": 0 }}");

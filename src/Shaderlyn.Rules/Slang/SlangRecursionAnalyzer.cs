@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の、エントリポイントから到達する再帰を検査する (SG0371)。</summary>
+/// <summary>Slang の、エントリポイントから到達する再帰を検査する (SG0601)。</summary>
 /// <remarks>呼び出しが取り除かれないことと、呼び出す関数は <see cref="SlangExecutedCode"/> で判定する。</remarks>
 internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
 {

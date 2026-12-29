@@ -111,7 +111,7 @@ public sealed class SlangConstraintUseTests
     [InlineData("BFloat16 q(BFloat16 t) { BFloat16 x = t; return x; }", 0)]
     [InlineData("BFloat16 q<T : IFloatingPointCoopElement>(T t) { return t; }", 1)]
     public void 小さい浮動小数点数の型の暗黙の変換を報告する(string code, int expected)
-        => Assert.Equal(expected, Count(code, "SG0392"));
+        => Assert.Equal(expected, Count(code, "SG0510"));
 
     [Theory]
     [InlineData("uint q() { return 1; }", "uint q() { return 2; }", "", "q();", 1)]
@@ -121,7 +121,7 @@ public sealed class SlangConstraintUseTests
     [InlineData("uint q() { return 1; } namespace C { uint q() { return 3; } }", "uint r() { return 2; }", "", "using namespace A::C; q();", 0)]
     [InlineData("struct Q { int x; };", "struct Q { int x; };", "", "Q q;", 1)]
     public void 複数の名前空間にある名前の使用を報告する(string first, string second, string outside, string body, int expected)
-        => Assert.Equal(expected, Count(Entry($"namespace A {{ {first} }}\nnamespace B {{ {second} }}\n{outside}", "using namespace A; using namespace B; " + body), "SG0395"));
+        => Assert.Equal(expected, Count(Entry($"namespace A {{ {first} }}\nnamespace B {{ {second} }}\n{outside}", "using namespace A; using namespace B; " + body), "SG0415"));
 
     [Theory]
     [InlineData("triangle", 1)]

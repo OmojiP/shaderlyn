@@ -9,7 +9,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>予約語か組み込みの型の名前を、宣言する名前に使用している箇所を報告する (HL0387)。</summary>
+/// <summary>予約語か組み込みの型の名前を、宣言する名前に使用している箇所を報告する (HL0410)。</summary>
 /// <remarks>表は、DXC 1.10 (HLSL 2018・2021・202x) と FXC 10.1 で、名前と宣言の場所の組をコンパイルした結果に基づく。</remarks>
 internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
 {

@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary><c>[unroll]</c> で展開できないループ (HL0388) と、終わらないループ (HL0389) の検証。</summary>
+/// <summary><c>[unroll]</c> で展開できないループ (HL0604) と、終わらないループ (HL0605) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 (シェーダーモデル 6.0、HLSL 2021) と FXC 10.1 (5.0) の結果。</remarks>
 public sealed class LoopIterationTests
 {
@@ -73,8 +73,8 @@ public sealed class LoopIterationTests
     [InlineData("if (false) { while (true) { r += 0.5; } }", false, false)]
     public void 終わらないループを報告する(string body, bool dxc, bool fxc)
     {
-        Assert.Equal(dxc, Count(body, fxc: false, "HL0389") == 1);
-        Assert.Equal(fxc, Count(body, fxc: true, "HL0389") == 1);
+        Assert.Equal(dxc, Count(body, fxc: false, "HL0605") == 1);
+        Assert.Equal(fxc, Count(body, fxc: true, "HL0605") == 1);
     }
 
     /// <summary>外側のループを展開しない場合に、その変数で回数が変わる内側のループを報告する。</summary>
@@ -100,8 +100,8 @@ public sealed class LoopIterationTests
     [InlineData("for (int i = 0; i < 4; ) { i = 9; r += 0.5; }", false, false)]
     public void 変数が変わらないループを報告する(string body, bool dxc, bool fxc)
     {
-        Assert.Equal(dxc, Count(body, fxc: false, "HL0389") == 1);
-        Assert.Equal(fxc, Count(body, fxc: true, "HL0389") == 1);
+        Assert.Equal(dxc, Count(body, fxc: false, "HL0605") == 1);
+        Assert.Equal(fxc, Count(body, fxc: true, "HL0605") == 1);
     }
 
     /// <summary>条件の値が変わらないループは、DXC だけが誤りにする。</summary>
@@ -118,14 +118,14 @@ public sealed class LoopIterationTests
     public void 条件の値が変わらないループを報告する(string body, int expected)
     {
         string code = $"RWBuffer<float> U : register(u1); float g; float4 main(float4 v : V) : SV_Target {{ {body} return 0; }}";
-        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0389"));
-        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0389"));
+        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0605"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0605"));
     }
 
     private static void AssertUnroll(string body, bool dxc, bool fxc, string functions = "")
     {
-        Assert.Equal(dxc, Count(body, fxc: false, "HL0388", functions) == 1);
-        Assert.Equal(fxc, Count(body, fxc: true, "HL0388", functions) == 1);
+        Assert.Equal(dxc, Count(body, fxc: false, "HL0604", functions) == 1);
+        Assert.Equal(fxc, Count(body, fxc: true, "HL0604", functions) == 1);
     }
 
     private static int Count(string body, bool fxc, string id, string functions = "")

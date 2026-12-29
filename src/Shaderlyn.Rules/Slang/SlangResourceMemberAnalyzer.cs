@@ -10,7 +10,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang のテクスチャ・バッファ・サンプラーについて、存在しないメンバー (CF0312) と、メソッドや添字が受け付けない引数 (SG0391) を検査する。</summary>
+/// <summary>Slang のテクスチャ・バッファ・サンプラーについて、存在しないメンバー (CF0312) と、メソッドや添字が受け付けない引数 (SG0509) を検査する。</summary>
 internal sealed class SlangResourceMemberAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>

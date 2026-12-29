@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>switch</c> の本体と <c>case</c> の値、<c>break</c>・<c>continue</c> の場所の誤りを報告する (HL0409)。</summary>
+/// <summary><c>switch</c> の本体と <c>case</c> の値、<c>break</c>・<c>continue</c> の場所の誤りを報告する (HL0610)。</summary>
 /// <remarks>
 /// 規則は、DXC 1.10 と FXC 10.1 の結果に基づく。FXC は、構文と <c>case</c> の値の種類のほかは、エントリポイントから到達する関数の、
 /// 実行される可能性がある場所だけを検査する。

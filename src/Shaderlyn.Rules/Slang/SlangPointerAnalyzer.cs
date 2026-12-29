@@ -182,7 +182,7 @@ internal sealed class SlangPointerAnalyzer : SemanticRuleAnalyzer
                                 continue;
                             }
 
-                            // T* と Ptr<int> は、デバイスのメモリを指す。int* などの組み込みの型と構造体は、SG0392 が報告する。
+                            // T* と Ptr<int> は、デバイスのメモリを指す。int* などの組み込みの型と構造体は、SG0510 が報告する。
                             if (target.Space == "Device" && !variable.IsArray && (!declaration.Type.IsPointer || IsTypeParameter(declaration, target.Element))
                                 && variable.Initializer is InvocationExpressionSyntax { TargetName: "__getAddress" } taken && taken.ArgumentExpressions.ToArray() is [var place] && IsGroupShared(place))
                             {

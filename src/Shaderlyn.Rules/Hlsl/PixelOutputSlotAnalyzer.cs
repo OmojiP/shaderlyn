@@ -4,7 +4,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ピクセルシェーダーの出力と同じ番号のレジスタを指定した、書き込み可能なリソースを報告する (HL0359)。</summary>
+/// <summary>ピクセルシェーダーの出力と同じ番号のレジスタを指定した、書き込み可能なリソースを報告する (HL0212)。</summary>
 /// <remarks>シェーダーモデル 5.0 以前の FXC では、<c>SV_Target</c> と書き込み可能なリソースが番号を共有する (X4509)。<c>SV_Depth</c> と <c>SV_Coverage</c> だけの出力も 0 番を使用する (X8000)。互換モードの <c>COLOR</c> は <c>SV_Target</c> と同じである。</remarks>
 internal sealed class PixelOutputSlotAnalyzer : HlslNodeAnalyzer
 {

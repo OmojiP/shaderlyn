@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>複数の成分を持つ、型付きの書き込み可能なリソースの要素の、一部の成分だけへの書き込みを報告する (HL0411)。</summary>
+/// <summary>複数の成分を持つ、型付きの書き込み可能なリソースの要素の、一部の成分だけへの書き込みを報告する (HL0611)。</summary>
 /// <remarks>FXC だけが、エントリポイントから到達する関数の、実行される場所で誤りにする。規則は FXC 10.1 の結果に基づく。</remarks>
 internal sealed class PartialElementWriteAnalyzer : HlslNodeAnalyzer
 {
@@ -83,7 +83,7 @@ internal sealed class PartialElementWriteAnalyzer : HlslNodeAnalyzer
                 || type.StartsWith("RasterizerOrderedTexture", StringComparison.Ordinal)
                 || type.StartsWith("RasterizerOrderedBuffer", StringComparison.Ordinal));
 
-    /// <summary>Interlocked の関数の操作の対象か。HL0401 が報告する。</summary>
+    /// <summary>Interlocked の関数の操作の対象か。HL0513 が報告する。</summary>
     private static bool IsInterlockedTarget(ShaderSyntaxNode node, ExpressionSyntax written)
         => node is InvocationExpressionSyntax { TargetName: { } name } call
            && name.StartsWith("Interlocked", StringComparison.Ordinal)

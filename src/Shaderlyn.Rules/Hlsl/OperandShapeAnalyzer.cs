@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>二項演算子の両辺か、条件演算子の条件と値が、揃えられない形のベクトルと行列である式を報告する (HL0364)。</summary>
+/// <summary>二項演算子の両辺か、条件演算子の条件と値が、揃えられない形のベクトルと行列である式を報告する (HL0504)。</summary>
 /// <remarks>
 /// 揃え方は <see cref="HlslConversion.CombineOperandShapes"/> の規則による。
 /// FXC は、列が 1 つの行列 (<c>float2x1</c> など) とそれより長いベクトルの組も、エントリポイントから到達する関数の中でだけ誤りにする。DXC は受け付ける。

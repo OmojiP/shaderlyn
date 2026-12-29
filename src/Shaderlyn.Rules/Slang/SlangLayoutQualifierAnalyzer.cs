@@ -7,7 +7,7 @@ using Shaderlyn.Semantics;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang で GLSL の書き方の <c>layout(…)</c> に使用できない名前と、<c>atomic_uint</c> の宣言を検査する (SG0385)。</summary>
+/// <summary>Slang で GLSL の書き方の <c>layout(…)</c> に使用できない名前と、<c>atomic_uint</c> の宣言を検査する (SG0412)。</summary>
 /// <remarks>slangc が受け付ける名前は GLSL より少ない (<c>row_major</c> や <c>shared</c> も誤りになる)。</remarks>
 internal sealed partial class SlangLayoutQualifierAnalyzer : SemanticRuleAnalyzer
 {

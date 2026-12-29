@@ -8,10 +8,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang で、変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前を報告する (HL0410)。</summary>
+/// <summary>Slang で、変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前を報告する (HL0420)。</summary>
 /// <remarks>
 /// 規則は、slangc 2026.19 の結果に基づく (E30015・E30016・E30019・E39999)。
-/// Slang では関数を値として渡せるため、関数の実引数と <c>var</c> の初期化は対象外。変換できない代入と初期化は HL0381 が報告する。
+/// Slang では関数を値として渡せるため、関数の実引数と <c>var</c> の初期化は対象外。変換できない代入と初期化は HL0512 が報告する。
 /// </remarks>
 internal sealed class SlangNameUseAnalyzer : SemanticRuleAnalyzer
 {

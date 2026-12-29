@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>再帰 (HL0366) の検証。</summary>
+/// <summary>再帰 (HL0601) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class RecursiveCallTests
 {
@@ -13,8 +13,8 @@ public sealed class RecursiveCallTests
     [InlineData("float f(float a) { if (false) return f(a - 1); return a; }", "o[0] = f(id.x);", 1, 0)]
     public void 到達する再帰を報告する(string declarations, string body, int dxc, int fxc)
     {
-        Assert.Equal(dxc, HlslFileAnalysis.Count(declarations + Main + body + " }", "cs", fxc: false, "HL0366"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(declarations + Main + body + " }", "cs", fxc: true, "HL0366"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(declarations + Main + body + " }", "cs", fxc: false, "HL0601"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(declarations + Main + body + " }", "cs", fxc: true, "HL0601"));
     }
 
     /// <summary>到達しない再帰と、同じ名前の別の多重定義や組み込み関数の呼び出しは報告しない。</summary>
@@ -25,7 +25,7 @@ public sealed class RecursiveCallTests
     [InlineData("float saturate(float a, float b) { return saturate(a) * b; }", "o[0] = saturate(id.x, 2);")]
     public void 再帰でない呼び出しは報告しない(string declarations, string body)
     {
-        Assert.Equal(0, HlslFileAnalysis.Count(declarations + Main + body + " }", "cs", fxc: false, "HL0366"));
-        Assert.Equal(0, HlslFileAnalysis.Count(declarations + Main + body + " }", "cs", fxc: true, "HL0366"));
+        Assert.Equal(0, HlslFileAnalysis.Count(declarations + Main + body + " }", "cs", fxc: false, "HL0601"));
+        Assert.Equal(0, HlslFileAnalysis.Count(declarations + Main + body + " }", "cs", fxc: true, "HL0601"));
     }
 }

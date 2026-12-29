@@ -2,7 +2,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>条件演算子と初期化子の成分の数 (HL0364・HL0383)、型引数の値 (HL0374)、組み込みの型 (CF0312・HL0379・HL0384 など) の検証。</summary>
+/// <summary>条件演算子と初期化子の成分の数 (HL0504・HL0407)、型引数の値 (HL0404)、組み込みの型 (CF0312・HL0405・HL0408 など) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class ValueShapeTests
 {
@@ -20,9 +20,9 @@ public sealed class ValueShapeTests
     public void 条件演算子の条件と値の成分の数を検査する(string condition, string value, int expected)
     {
         string code = $"{condition} C; {value} X; {value} Y; {Pixel}C ? X : Y; return v; }}";
-        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0364"));
-        Assert.Equal(expected, HlslFileAnalysis.Analyze(code, "ps", fxc: false, version: HlslLanguageVersion.Hlsl2018).Count(d => d.Id == "HL0364"));
-        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0364"));
+        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0504"));
+        Assert.Equal(expected, HlslFileAnalysis.Analyze(code, "ps", fxc: false, version: HlslLanguageVersion.Hlsl2018).Count(d => d.Id == "HL0504"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0504"));
     }
 
     [Theory]
@@ -35,8 +35,8 @@ public sealed class ValueShapeTests
     public void 大きさを省略した配列の初期化子の成分の数を検査する(string declaration, int expected)
     {
         string code = "struct S { float a; float4 b; }; " + Pixel + declaration + " return v; }";
-        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0383"));
-        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0383"));
+        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0407"));
+        Assert.Equal(expected, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0407"));
     }
 
     [Theory]
@@ -46,7 +46,7 @@ public sealed class ValueShapeTests
     [InlineData("static const uint A = 2; static const uint K = A;", "vector<float, K> q = 0;", 0)]
     [InlineData("enum M { K = 3 };", "vector<float, K> q = 0;", 0)]
     public void 型引数の値がコンパイル時に決まるかを検査する(string declaration, string body, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count(declaration + Pixel + body + " return v; }", "ps", fxc: false, "HL0374"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count(declaration + Pixel + body + " return v; }", "ps", fxc: false, "HL0404"));
 
     [Theory]
     [InlineData("b.g(1)", 0, 0)]
@@ -70,12 +70,12 @@ public sealed class ValueShapeTests
         => Assert.Equal(expected, HlslFileAnalysis.Count($"RWBuffer<float> O; [shader(\"raygeneration\")] void F() {{ RayDesc r = (RayDesc)0; O[0] = {expression}; }}", "lib", fxc: false, "CF0312"));
 
     [Theory]
-    [InlineData("enum E : float { A };", "HL0379", 1)]
-    [InlineData("enum E : uint { A };", "HL0379", 0)]
-    [InlineData("struct S : RayDesc { };", "HL0384", 1)]
-    [InlineData("export void F(groupshared int a) { a = 1; }", "HL0358", 1)]
-    [InlineData("[noinline] void F(groupshared int a) { a = 1; }", "HL0358", 1)]
-    [InlineData("void F(groupshared int a) { a = 1; }", "HL0358", 0)]
+    [InlineData("enum E : float { A };", "HL0405", 1)]
+    [InlineData("enum E : uint { A };", "HL0405", 0)]
+    [InlineData("struct S : RayDesc { };", "HL0408", 1)]
+    [InlineData("export void F(groupshared int a) { a = 1; }", "HL0401", 1)]
+    [InlineData("[noinline] void F(groupshared int a) { a = 1; }", "HL0401", 1)]
+    [InlineData("void F(groupshared int a) { a = 1; }", "HL0401", 0)]
     public void 宣言に使用できない型と修飾子を報告する(string code, string id, int expected)
         => Assert.Equal(expected, HlslFileAnalysis.Count(code, "lib", fxc: false, id));
 
@@ -87,7 +87,7 @@ public sealed class ValueShapeTests
     {
         string code = "struct A { uint a; }; struct B { uint b; }; [shader(\"node\")] [NodeLaunch(\"broadcasting\")] [NodeDispatchGrid(1, 1, 1)] [numthreads(1, 1, 1)] "
             + $"void F([MaxRecords(4)] NodeOutput<A> o) {{ {body} x.OutputComplete(); }}";
-        Assert.Equal(expected, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0381"));
+        Assert.Equal(expected, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0512"));
     }
 
     [Theory]

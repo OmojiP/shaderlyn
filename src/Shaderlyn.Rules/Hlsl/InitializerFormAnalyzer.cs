@@ -4,7 +4,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>HLSL では使用できない、初期化とコンストラクターの書き方を報告する (HL0383)。</summary>
+/// <summary>HLSL では使用できない、初期化とコンストラクターの書き方を報告する (HL0407)。</summary>
 /// <remarks>規則は、C++ で使用できる書き方を DXC 1.10 と FXC 10.1 でコンパイルした結果に基づく。</remarks>
 internal sealed class InitializerFormAnalyzer : HlslNodeAnalyzer
 {

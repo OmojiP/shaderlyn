@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の、値を設定していないインターフェイスの変数のメソッドの呼び出しと、<c>none</c> の <c>Optional</c> の <c>value</c> の使用を検査する (SG0373)。</summary>
+/// <summary>Slang の、値を設定していないインターフェイスの変数のメソッドの呼び出しと、<c>none</c> の <c>Optional</c> の <c>value</c> の使用を検査する (SG0602)。</summary>
 /// <remarks>宣言から使用までの間に、変数を参照するほかの式がある場合は、値を設定した可能性があるため報告しない。</remarks>
 internal sealed class SlangUnsetValueAnalyzer : SemanticRuleAnalyzer
 {

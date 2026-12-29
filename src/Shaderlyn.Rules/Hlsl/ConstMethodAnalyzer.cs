@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>HLSL 202x の const のメソッドの、正しくない宣言と、const の値を変更する可能性のある使い方を報告する (HL0402)。</summary>
+/// <summary>HLSL 202x の const のメソッドの、正しくない宣言と、const の値を変更する可能性のある使い方を報告する (HL0417)。</summary>
 /// <remarks>規則は、DXC 1.10 の結果に基づく。HLSL 2021 以前では、const のメソッドを宣言できず (HL0003)、const の値からどのメソッドも呼び出せる。</remarks>
 internal sealed class ConstMethodAnalyzer : HlslNodeAnalyzer
 {

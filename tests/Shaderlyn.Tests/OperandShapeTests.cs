@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>形を揃えられない値どうしの二項演算 (HL0364) と、形の違う値どうしの演算の型の検証。</summary>
+/// <summary>形を揃えられない値どうしの二項演算 (HL0504) と、形の違う値どうしの演算の型の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 と FXC 10.1 が誤りにすることを、報告しない例は誤りにしないことを確かめたもの。</remarks>
 public sealed class OperandShapeTests(ITestOutputHelper output)
 {
@@ -45,14 +45,14 @@ public sealed class OperandShapeTests(ITestOutputHelper output)
     [Fact]
     public void DXCでは形を揃えられない演算を報告する()
     {
-        Assert.Equal([4, 5, 6, 7, 19], Lines(Analyze(Code, fxc: false), "HL0364"));
+        Assert.Equal([4, 5, 6, 7, 19], Lines(Analyze(Code, fxc: false), "HL0504"));
     }
 
     /// <summary>FXC は、長いベクトルと列が 1 つの行列の演算も、到達する関数の中では誤りにする。</summary>
     [Fact]
     public void FXCでは到達する関数の中の列が1つの行列との演算も報告する()
     {
-        Assert.Equal([4, 5, 6, 7, 8, 19], Lines(Analyze(Code, fxc: true), "HL0364"));
+        Assert.Equal([4, 5, 6, 7, 8, 19], Lines(Analyze(Code, fxc: true), "HL0504"));
     }
 
     /// <summary>形の違う値どうしの演算は、成分の少ないほうの形になる。代入先より成分が少なければ CF0410 になる。</summary>

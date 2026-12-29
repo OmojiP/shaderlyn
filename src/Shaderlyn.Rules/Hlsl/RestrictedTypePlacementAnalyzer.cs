@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>dx::HitObject</c>・線形代数の行列・成分が 5 つ以上のベクトル・リソースを、使用できない場所に使用しているコードを報告する (HL0379)。</summary>
+/// <summary><c>dx::HitObject</c>・線形代数の行列・成分が 5 つ以上のベクトル・リソースを、使用できない場所に使用しているコードを報告する (HL0405)。</summary>
 /// <remarks>規則は DXC 1.10 の実測に基づく。FXC にはどの型も存在しない。</remarks>
 internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 {

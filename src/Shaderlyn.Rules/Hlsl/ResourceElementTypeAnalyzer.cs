@@ -14,7 +14,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>テクスチャ・バッファ・<c>ConstantBuffer</c> の、使用できない要素の型 (<c>Buffer&lt;MyStruct&gt;</c>・<c>ConstantBuffer&lt;float4&gt;</c> など) を報告する (HL0367)。</summary>
+/// <summary>テクスチャ・バッファ・<c>ConstantBuffer</c> の、使用できない要素の型 (<c>Buffer&lt;MyStruct&gt;</c>・<c>ConstantBuffer&lt;float4&gt;</c> など) を報告する (HL0403)。</summary>
 /// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。要素の型を特定できない場合は報告しない。</remarks>
 internal sealed class ResourceElementTypeAnalyzer : SemanticRuleAnalyzer
 {

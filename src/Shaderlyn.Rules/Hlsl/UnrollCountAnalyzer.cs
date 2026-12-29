@@ -5,7 +5,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>回数を特定できないため、<c>[unroll]</c> で展開できないループを報告する (HL0388)。</summary>
+/// <summary>回数を特定できないため、<c>[unroll]</c> で展開できないループを報告する (HL0604)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、条件・本体・呼び出し方の組をコンパイルした結果に基づく。</remarks>
 internal sealed class UnrollCountAnalyzer : HlslNodeAnalyzer
 {

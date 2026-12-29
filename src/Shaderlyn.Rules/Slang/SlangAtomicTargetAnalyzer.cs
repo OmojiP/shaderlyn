@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang のアトミック操作の関数 (<c>InterlockedAdd</c>・<c>atomicAdd</c> など) の対象にできない変数を検査する (SG0377)。</summary>
+/// <summary>Slang のアトミック操作の関数 (<c>InterlockedAdd</c>・<c>atomicAdd</c> など) の対象にできない変数を検査する (SG0505)。</summary>
 /// <remarks>仮引数は、共有される変数を渡した場合に対象にできるため検査しない。</remarks>
 internal sealed class SlangAtomicTargetAnalyzer : SemanticRuleAnalyzer
 {

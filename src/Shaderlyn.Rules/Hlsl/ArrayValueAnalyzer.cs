@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>配列の値の誤った使用と、添字を使用できない値への添字を報告する (HL0371)。</summary>
+/// <summary>配列の値の誤った使用と、添字を使用できない値への添字を報告する (HL0507)。</summary>
 /// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。型か要素の数を特定できない場合は報告しない。</remarks>
 internal sealed class ArrayValueAnalyzer : SemanticRuleAnalyzer
 {

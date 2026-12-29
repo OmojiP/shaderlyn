@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>宣言の重複 (CF0314)、宣言どうしの不一致 (HL0392)、組み込み関数の引数の形 (HL0361) と初期化リストのリソース (HL0381) の検証。</summary>
+/// <summary>宣言の重複 (CF0314)、宣言どうしの不一致 (HL0411)、組み込み関数の引数の形 (HL0502) と初期化リストのリソース (HL0512) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 (シェーダーモデル 6.0、HLSL 2021) と FXC 10.1 (5.0) の結果。</remarks>
 public sealed class DeclarationConflictTests
 {
@@ -61,7 +61,7 @@ public sealed class DeclarationConflictTests
     [InlineData("int f(int a) { return a; } int f(int a = 3);", false, false)]
     [InlineData("int f(int a); float f(float a) { return a; }", false, false)]
     [InlineData("int f(int a); int f(int b) { return b; }", false, false)]
-    public void 宣言どうしの不一致を報告する(string declarations, bool dxc, bool fxc) => AssertReported("HL0392", declarations, "return 0;", dxc, fxc);
+    public void 宣言どうしの不一致を報告する(string declarations, bool dxc, bool fxc) => AssertReported("HL0411", declarations, "return 0;", dxc, fxc);
 
     /// <summary>DXC は、既定値を複数の宣言に分けて指定することを認める。</summary>
     [Fact]
@@ -94,7 +94,7 @@ public sealed class DeclarationConflictTests
     [InlineData("sin(ar[0])", false, false)]
     [InlineData("sin(z.a)", false, false)]
     public void 組み込み関数の引数の形を検査する(string call, bool dxc, bool fxc)
-        => AssertReported("HL0361", "Texture2D T; SamplerState S; struct Z { float a; }; float2 v2; float3 v3; float4 v4; float4x4 m; Z z; float ar[2];", $"{call}; return 0;", dxc, fxc);
+        => AssertReported("HL0502", "Texture2D T; SamplerState S; struct Z { float a; }; float2 v2; float3 v3; float4 v4; float4x4 m; Z z; float ar[2];", $"{call}; return 0;", dxc, fxc);
 
     /// <summary>FXC は、初期化リストの中のリソースを誤りにしない。</summary>
     [Theory]
@@ -105,7 +105,7 @@ public sealed class DeclarationConflictTests
     [InlineData("Y q = { T, 1 };", false)]
     [InlineData("float2 q = { T[uint2(0, 0)].x, 1 };", false)]
     public void 初期化リストのリソースを報告する(string statement, bool dxc)
-        => AssertReported("HL0381", "Texture2D T; struct Z { float a; float b; }; struct Y { Texture2D t; float b; };", statement + " return 0;", dxc, fxc: false);
+        => AssertReported("HL0512", "Texture2D T; struct Z { float a; float b; }; struct Y { Texture2D t; float b; };", statement + " return 0;", dxc, fxc: false);
 
     private static void AssertReported(string id, string declarations, string body, bool dxc, bool fxc)
     {

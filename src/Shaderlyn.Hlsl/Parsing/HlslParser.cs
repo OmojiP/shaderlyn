@@ -83,7 +83,7 @@ internal sealed class HlslParser : ShaderParser
     protected override bool IsDeclarationModifier(string text) => HlslKeywords.DeclarationModifiers.Contains(text);
 
     /// <inheritdoc/>
-    /// <remarks>DXC は、<c>const</c>・<c>static</c> などのほかは誤りにする (HL0358)。変数の名前にも使用できる <c>precise</c>・<c>sample</c> などは含めない。</remarks>
+    /// <remarks>DXC は、<c>const</c>・<c>static</c> などのほかは誤りにする (HL0401)。変数の名前にも使用できる <c>precise</c>・<c>sample</c> などは含めない。</remarks>
     private protected override bool IsTrailingTypeModifier(string text)
         => text is "const" or "static" or "extern" or "inline" or "unsigned" or "shared" or "groupshared" or "uniform" or "export" or "in" or "out" or "inout"
             or "linear" or "centroid" or "noperspective" or "nointerpolation" or "row_major" or "column_major" or "snorm" or "unorm";

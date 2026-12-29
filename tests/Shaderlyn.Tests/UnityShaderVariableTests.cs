@@ -8,7 +8,7 @@ using Shaderlyn.Unity;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>Unity が値を設定できない変数と入力 (UN0302〜UN0304)・対応していない機能 (UN0305・HL0394) の検証。期待する結果は、Unity 2022.3・6.3・6.6 のコンパイル結果による。</summary>
+/// <summary>Unity が値を設定できない変数と入力 (UN0302〜UN0304)・対応していない機能 (UN0305・HL0703) の検証。期待する結果は、Unity 2022.3・6.3・6.6 のコンパイル結果による。</summary>
 public sealed class UnityShaderVariableTests
 {
     private const string Texture = "Texture2D _T; Texture2D _U; ";
@@ -204,7 +204,7 @@ public sealed class UnityShaderVariableTests
     [InlineData("#pragma multi_compile A\n#pragma target 5.0 A", false)]
     [InlineData("#pragma use_dxc", false)]
     public void FXCのシェーダーモデルをpragmaから求める(string pragma, bool reported)
-        => Assert.Equal(reported, Reports("HL0394", Texture + "SamplerState sampler_T;", "return _T.GatherGreen(sampler_T, i.p.xy);", pragma: pragma));
+        => Assert.Equal(reported, Reports("HL0703", Texture + "SamplerState sampler_T;", "return _T.GatherGreen(sampler_T, i.p.xy);", pragma: pragma));
 
     [Theory]
     [InlineData("return pack_u8((uint4)i.p);", "", true)]
@@ -213,14 +213,14 @@ public sealed class UnityShaderVariableTests
     [InlineData("return WaveMatch(i.p.x);", "WaveBasic", true)]
     [InlineData("return WaveMatch(i.p.x);", "WaveMultiPrefix", false)]
     public void DXCのシェーダーモデルをrequireから求める(string statement, string require, bool reported)
-        => Assert.Equal(reported, Reports("HL0394", "", statement, pragma: "#pragma use_dxc\n#pragma target 5.0\n" + (require.Length > 0 ? "#pragma require " + require : "")));
+        => Assert.Equal(reported, Reports("HL0703", "", statement, pragma: "#pragma use_dxc\n#pragma target 5.0\n" + (require.Length > 0 ? "#pragma require " + require : "")));
 
     [Theory]
     [InlineData("uint v : SV_ViewID", "", true)]
     [InlineData("uint v : SV_ViewID", "Barycentrics", false)]
     [InlineData("uint v : SV_InstanceID", "", false)]
     public void システム値が必要とするシェーダーモデルを検査する(string input, string require, bool reported)
-        => Assert.Equal(reported, Reports("HL0394", "", "return 1;", input: input, pragma: "#pragma use_dxc\n" + (require.Length > 0 ? "#pragma require " + require : "")));
+        => Assert.Equal(reported, Reports("HL0703", "", "return 1;", input: input, pragma: "#pragma use_dxc\n" + (require.Length > 0 ? "#pragma require " + require : "")));
 
     [Theory]
     [InlineData("Buffer", "2022.3", false)]
@@ -228,7 +228,7 @@ public sealed class UnityShaderVariableTests
     [InlineData("Buffer", "6.6", true)]
     [InlineData("Texture2D", "6.3", true)]
     public void バッファの要素の構造体はバージョンで変わる(string resource, string version, bool reported)
-        => Assert.Equal(reported, Reports("HL0367", "struct E { float2 a; }; " + resource + "<E> _B;", "return _B[0].a.xyxy;", pragma: "#pragma use_dxc", version: version));
+        => Assert.Equal(reported, Reports("HL0403", "struct E { float2 a; }; " + resource + "<E> _B;", "return _B[0].a.xyxy;", pragma: "#pragma use_dxc", version: version));
 
     private static bool Reports(
         string id, string declarations, string statement, string input = "", string vertex = "o.p = p;", string pragma = "", string apis = "dx11,dx12,vulkan", string? version = "6.3")

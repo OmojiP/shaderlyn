@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>変換できない形の型への明示的な型変換 (HL0363) の検証。</summary>
+/// <summary>変換できない形の型への明示的な型変換 (HL0503) の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 と FXC 10.1 が誤りにすることを、報告しない例は誤りにしないことを確かめたもの。</remarks>
 public sealed class CastShapeTests(ITestOutputHelper output)
 {
@@ -55,9 +55,9 @@ public sealed class CastShapeTests(ITestOutputHelper output)
         Assert.Equal([4, 5, 6, 7, 8, 19], Lines(Analyze(Code, fxc: true)));
     }
 
-    /// <summary>HL0363 を報告した行。</summary>
+    /// <summary>HL0503 を報告した行。</summary>
     private static int[] Lines(ImmutableArray<Diagnostic> diagnostics)
-        => [.. diagnostics.Where(d => d.Id == "HL0363").Select(d => d.Location.LineSpan.Start.Line + 1).Order()];
+        => [.. diagnostics.Where(d => d.Id == "HL0503").Select(d => d.Location.LineSpan.Start.Line + 1).Order()];
 
     /// <summary>汎用の HLSL 環境で、コンピュートシェーダーの main をエントリポイントにして解析する。</summary>
     private ImmutableArray<Diagnostic> Analyze(string code, bool fxc)

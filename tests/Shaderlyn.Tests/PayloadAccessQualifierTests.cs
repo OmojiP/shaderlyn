@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>ペイロードのアクセス修飾子の誤り (HL0362) の検証。</summary>
+/// <summary>ペイロードのアクセス修飾子の誤り (HL0402) の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 が誤りにすることを、報告しない例は誤りにしないことを確かめたもの。</remarks>
 public sealed class PayloadAccessQualifierTests(ITestOutputHelper output)
 {
@@ -68,7 +68,7 @@ public sealed class PayloadAccessQualifierTests(ITestOutputHelper output)
     [InlineData("struct [raypayload] Q { float a : read(caller) : write(miss); }; struct [raypayload] P { Q q[2]; }; void f(P p) { }", "lib_6_7", 1)]
     [InlineData("struct [raypayload] P { float a; }; static void f(P p) { }", "lib_6_7", 0)]
     public void 必須の属性と修飾子の不足を報告する(string code, string target, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count(code, target, fxc: false, "HL0362"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count(code, target, fxc: false, "HL0402"));
 
     /// <summary><c>TraceRay</c> は、エントリポイントに直接書いた、必ず到達する呼び出しだけを検査する。</summary>
     [Theory]
@@ -79,11 +79,11 @@ public sealed class PayloadAccessQualifierTests(ITestOutputHelper output)
     [InlineData("void h() { P p; TraceRay(rs, 0, 255, 0, 1, 0, r, p); }", 0)]
     [InlineData("void TraceRay(P p) { } [shader(\"raygeneration\")] void rg() { P p; TraceRay(p); }", 0)]
     public void TraceRayに渡す構造体を検査する(string code, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count("RaytracingAccelerationStructure rs; static RayDesc r; struct P { float a; }; " + code, "lib_6_7", fxc: false, "HL0362"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count("RaytracingAccelerationStructure rs; static RayDesc r; struct P { float a; }; " + code, "lib_6_7", fxc: false, "HL0402"));
 
-    /// <summary>HL0362 を報告した行。</summary>
+    /// <summary>HL0402 を報告した行。</summary>
     private static int[] Lines(ImmutableArray<Diagnostic> diagnostics)
-        => [.. diagnostics.Where(d => d.Id == "HL0362").Select(d => d.Location.LineSpan.Start.Line + 1).Distinct().Order()];
+        => [.. diagnostics.Where(d => d.Id == "HL0402").Select(d => d.Location.LineSpan.Start.Line + 1).Distinct().Order()];
 
     /// <summary>汎用の HLSL 環境で解析する。</summary>
     private ImmutableArray<Diagnostic> Analyze(string code, HlslCompiler compiler)

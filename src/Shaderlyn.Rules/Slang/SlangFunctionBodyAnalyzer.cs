@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>宣言だけで本体が存在しない関数の呼び出しを検査する (SG0390)。</summary>
+/// <summary>宣言だけで本体が存在しない関数の呼び出しを検査する (SG0508)。</summary>
 /// <remarks>slangc は、生成するコードに含まれる呼び出しだけを検査し、関数の宣言の位置に誤りを出力する。</remarks>
 internal sealed class SlangFunctionBodyAnalyzer : SemanticRuleAnalyzer
 {

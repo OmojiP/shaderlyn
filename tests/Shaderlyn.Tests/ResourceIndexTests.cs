@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>添字の値の形 (HL0372) の検証。</summary>
+/// <summary>添字の値の形 (HL0508) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class ResourceIndexTests
 {
@@ -49,8 +49,8 @@ public sealed class ResourceIndexTests
     [InlineData("r = v[arr];")]
     public void 添字の形の誤りを報告する(string statement)
     {
-        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0372");
-        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0372");
+        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0508");
+        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0508");
     }
 
     [Theory]
@@ -70,9 +70,9 @@ public sealed class ResourceIndexTests
     [Fact]
     public void 一成分のベクトルの添字を対象によって報告する()
     {
-        Assert.Single(Analyze("r = arr[one];", fxc: false), d => d.Id == "HL0372");
+        Assert.Single(Analyze("r = arr[one];", fxc: false), d => d.Id == "HL0508");
         Assert.DoesNotContain(Analyze("r = b[one];", fxc: false), d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Single(Analyze("r = b[one];", fxc: true), d => d.Id == "HL0372");
+        Assert.Single(Analyze("r = b[one];", fxc: true), d => d.Id == "HL0508");
     }
 
     [Theory]
@@ -82,7 +82,7 @@ public sealed class ResourceIndexTests
     [InlineData("unsigned q = 0;", 0)]
     public void 整数でない型のunsignedを報告する(string statement, int expected)
     {
-        Assert.Equal(expected, Analyze(statement, fxc: false).Count(d => d.Id == "HL0358"));
-        Assert.Equal(expected, Analyze(statement, fxc: true).Count(d => d.Id == "HL0358"));
+        Assert.Equal(expected, Analyze(statement, fxc: false).Count(d => d.Id == "HL0401"));
+        Assert.Equal(expected, Analyze(statement, fxc: true).Count(d => d.Id == "HL0401"));
     }
 }

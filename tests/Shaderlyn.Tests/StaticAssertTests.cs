@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary><c>_Static_assert</c> (HL0396)、テンプレートと名前空間の再帰 (HL0366)、<c>ConstantBuffer&lt;T&gt;</c> の変換 (HL0381) の検証。</summary>
+/// <summary><c>_Static_assert</c> (HL0412)、テンプレートと名前空間の再帰 (HL0601)、<c>ConstantBuffer&lt;T&gt;</c> の変換 (HL0512) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class StaticAssertTests
 {
@@ -39,8 +39,8 @@ public sealed class StaticAssertTests
     [InlineData("enum E { X = 1, Y };", "Y == 3", true)]
     public void 条件の値を検査する(string globals, string condition, bool reported)
     {
-        Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count($"{globals} _Static_assert({condition}, \"m\"); {Main}", "ps", fxc: false, "HL0396"));
-        Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count($"{globals} void unused() {{ _Static_assert({condition}, \"m\"); }} {Main}", "ps", fxc: false, "HL0396"));
+        Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count($"{globals} _Static_assert({condition}, \"m\"); {Main}", "ps", fxc: false, "HL0412"));
+        Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count($"{globals} void unused() {{ _Static_assert({condition}, \"m\"); }} {Main}", "ps", fxc: false, "HL0412"));
     }
 
     [Theory]
@@ -53,7 +53,7 @@ public sealed class StaticAssertTests
     [InlineData("template<int N> void f() { const int M = N; _Static_assert(M == 2, \"m\"); }", false)]
     [InlineData("void f(int x) { const int A = x; _Static_assert(A == 2, \"m\"); }", true)]
     public void 表明の書き方と場所を検査する(string code, bool reported)
-        => Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: false, "HL0396"));
+        => Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: false, "HL0412"));
 
     [Fact]
     public void 使用できない環境の表明を報告する()
@@ -81,7 +81,7 @@ public sealed class StaticAssertTests
     [InlineData("template<int N> int f(int x) { return f<N>(x - 1); }", "f<3>(k)", 1)]
     [InlineData("template<int N> int f(int x) { return f<N - 1>(x); } template<> int f<0>(int x) { return x; }", "f<3>(k)", 0)]
     public void 名前空間と静的なメソッドとテンプレートの再帰を報告する(string functions, string call, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count($"{functions} float4 main(uint k : K) : SV_Target {{ return {call}; }}", "ps", fxc: false, "HL0366"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"{functions} float4 main(uint k : K) : SV_Target {{ return {call}; }}", "ps", fxc: false, "HL0601"));
 
     [Theory]
     [InlineData("A s = c;", false, false)]
@@ -99,18 +99,18 @@ public sealed class StaticAssertTests
     {
         string code = "struct A { float a; float b; }; struct A2 { float a; float b; }; struct B { float3 a; }; struct F { float4 a; };"
             + $" ConstantBuffer<A> c; ConstantBuffer<F> f; void g(A2 x) {{ }} float4 main() : SV_Target {{ {statement} return 0; }}";
-        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0381"));
-        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps_5_1", fxc: true, "HL0381"));
+        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0512"));
+        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps_5_1", fxc: true, "HL0512"));
     }
 
     [Theory]
-    [InlineData("c + 1", "HL0357")]
-    [InlineData("c == 1", "HL0357")]
+    [InlineData("c + 1", "HL0501")]
+    [InlineData("c == 1", "HL0501")]
     [InlineData("c.a + 1", null)]
     public void ConstantBufferへの演算子を報告する(string expression, string? id)
     {
         string code = $"struct A {{ float a; }}; ConstantBuffer<A> c; float4 main() : SV_Target {{ return {expression}; }}";
-        Assert.Equal(id is null ? 0 : 1, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0357"));
-        Assert.Equal(id is null ? 0 : 1, HlslFileAnalysis.Count(code, "ps_5_1", fxc: true, "HL0357"));
+        Assert.Equal(id is null ? 0 : 1, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0501"));
+        Assert.Equal(id is null ? 0 : 1, HlslFileAnalysis.Count(code, "ps_5_1", fxc: true, "HL0501"));
     }
 }

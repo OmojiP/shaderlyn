@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>添字の値の形が、添字を付ける対象と一致しない式を報告する (HL0372)。</summary>
+/// <summary>添字の値の形が、添字を付ける対象と一致しない式を報告する (HL0508)。</summary>
 /// <remarks>表は、DXC 1.10 と FXC 10.1 で資源の型と添字の形の組をすべて確認したもの。型を特定できない場合は報告しない。</remarks>
 internal sealed class ResourceIndexAnalyzer : SemanticRuleAnalyzer
 {

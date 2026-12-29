@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>すべてのスレッドによる同じ位置への書き込み (HL0416) の検証。</summary>
+/// <summary>すべてのスレッドによる同じ位置への書き込み (HL0613) の検証。</summary>
 /// <remarks>期待値は、FXC 10.1 の X3694・X3695 の有無。</remarks>
 public sealed class SharedWriteRaceTests
 {
@@ -50,11 +50,11 @@ public sealed class SharedWriteRaceTests
     [Fact]
     public void スレッドが1つの場合とDXCでは報告しない()
     {
-        Assert.Equal(0, HlslFileAnalysis.Count(Code("b[0] = id.x;", "1, 1, 1"), "cs", fxc: true, "HL0416"));
-        Assert.Equal(0, HlslFileAnalysis.Count(Code("b[0] = id.x;", "8, 8, 1"), "cs", fxc: false, "HL0416"));
+        Assert.Equal(0, HlslFileAnalysis.Count(Code("b[0] = id.x;", "1, 1, 1"), "cs", fxc: true, "HL0613"));
+        Assert.Equal(0, HlslFileAnalysis.Count(Code("b[0] = id.x;", "8, 8, 1"), "cs", fxc: false, "HL0613"));
     }
 
-    private static void Check(string body, int expected) => Assert.Equal(expected, HlslFileAnalysis.Count(Code(body, "8, 8, 1"), "cs", fxc: true, "HL0416"));
+    private static void Check(string body, int expected) => Assert.Equal(expected, HlslFileAnalysis.Count(Code(body, "8, 8, 1"), "cs", fxc: true, "HL0613"));
 
     private static string Code(string body, string threads) => $$"""
         groupshared float g; groupshared float ga[64]; groupshared uint gi;

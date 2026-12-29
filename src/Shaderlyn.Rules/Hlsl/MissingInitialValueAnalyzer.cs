@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>初期値か定義が存在しない <c>const</c> の変数と静的なメンバー、構造体の中では初期化できない静的なメンバーを報告する (HL0397)。</summary>
+/// <summary>初期値か定義が存在しない <c>const</c> の変数と静的なメンバー、構造体の中では初期化できない静的なメンバーを報告する (HL0413)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、宣言の場所・型・修飾子を変えてコンパイルした結果に基づく。</remarks>
 internal sealed class MissingInitialValueAnalyzer : HlslNodeAnalyzer
 {

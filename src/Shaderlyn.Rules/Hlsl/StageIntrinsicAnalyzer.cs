@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ステージで使用できない、同期・クアッド・レイトレーシング・メッシュシェーダーの組み込み関数と <c>groupshared</c> の変数 (HL0356) と、<c>Barrier</c> の引数の誤り (HL0406) を報告する。</summary>
+/// <summary>ステージで使用できない、同期・クアッド・レイトレーシング・メッシュシェーダーの組み込み関数と <c>groupshared</c> の変数 (HL0356) と、<c>Barrier</c> の引数の誤り (HL0706) を報告する。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、関数とステージのすべての組をコンパイルした結果に基づく。破棄・微分・暗黙の LOD は <see cref="StageRestrictedFeatureAnalyzer"/> が報告する。</remarks>
 internal sealed class StageIntrinsicAnalyzer : SemanticRuleAnalyzer
 {

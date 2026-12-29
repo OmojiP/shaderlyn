@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>Slang の型変換の形 (HL0363・CF0404)、配列・Optional などの変換 (SG0392)、var の初期値 (SG0393)、型の作成 (SG0394)、列挙型の変換 (HL0347) の検証。</summary>
+/// <summary>Slang の型変換の形 (HL0503・CF0404)、配列・Optional などの変換 (SG0510)、var の初期値 (SG0414)、型の作成 (SG0511)、列挙型の変換 (HL0347) の検証。</summary>
 /// <remarks>期待値は、slangc 2026.19 の結果。</remarks>
 public sealed class SlangConversionTests
 {
@@ -47,7 +47,7 @@ public sealed class SlangConversionTests
     [InlineData("float2x2", "f4", 0)]
     public void 型変換と_1_つの値からの作成は同じ規則にする(string type, string value, int expected)
     {
-        Assert.Equal(expected, Count($"{type} q = ({type}){value};", "HL0363"));
+        Assert.Equal(expected, Count($"{type} q = ({type}){value};", "HL0503"));
         Assert.Equal(expected, Count($"{type} q = {type}({value});", "CF0404"));
     }
 
@@ -70,7 +70,7 @@ public sealed class SlangConversionTests
     [InlineData("float3 q = (float3)fa;", 1)]
     [InlineData("float q[2] = (float[2])0;", 0)]
     [InlineData("if (fa) { }", 1)]
-    public void 配列の変換を検査する(string body, int expected) => Assert.Equal(expected, Count(body, "SG0392"));
+    public void 配列の変換を検査する(string body, int expected) => Assert.Equal(expected, Count(body, "SG0510"));
 
     [Theory]
     [InlineData("Optional<int> q = 1;", 0)]
@@ -92,7 +92,7 @@ public sealed class SlangConversionTests
     [InlineData("int* q = 0;", 1)]
     [InlineData("String q = 1;", 1)]
     [InlineData("String q = \"a\";", 0)]
-    public void Optional_とポインターと文字列の変換を検査する(string body, int expected) => Assert.Equal(expected, Count(body, "SG0392"));
+    public void Optional_とポインターと文字列の変換を検査する(string body, int expected) => Assert.Equal(expected, Count(body, "SG0510"));
 
     [Theory]
     [InlineData("var q;", 1)]
@@ -100,7 +100,7 @@ public sealed class SlangConversionTests
     [InlineData("var q : int;", 0)]
     [InlineData("var q = 1;", 0)]
     [InlineData("for (var q;;) { break; }", 1)]
-    public void 初期値が存在しない_var_を検査する(string body, int expected) => Assert.Equal(expected, Count(body, "SG0393"));
+    public void 初期値が存在しない_var_を検査する(string body, int expected) => Assert.Equal(expected, Count(body, "SG0414"));
 
     [Theory]
     [InlineData("float3 q = float3();", 1)]
@@ -111,7 +111,7 @@ public sealed class SlangConversionTests
     [InlineData("X q = X(1, 2);", 0)]
     [InlineData("X q = X(1, 2, 3);", 1)]
     [InlineData("Y q = Y(1);", 0)]
-    public void 型の作成の引数の数を検査する(string body, int expected) => Assert.Equal(expected, Count(body, "SG0394"));
+    public void 型の作成の引数の数を検査する(string body, int expected) => Assert.Equal(expected, Count(body, "SG0511"));
 
     [Theory]
     [InlineData("bool q = e;", 0)]
@@ -132,7 +132,7 @@ public sealed class SlangConversionTests
 
     [Fact]
     public void 型の仮引数と同じ名前の構造体は報告しない()
-        => Assert.Equal(0, Count(string.Empty, "SG0392", "T g<T>(T x) { T r = x; return r; } struct G<V> { V a; V h() { return none; } }"));
+        => Assert.Equal(0, Count(string.Empty, "SG0510", "T g<T>(T x) { T r = x; return r; } struct G<V> { V a; V h() { return none; } }"));
 
     private static int Count(string body, string id, string declarations = "")
     {

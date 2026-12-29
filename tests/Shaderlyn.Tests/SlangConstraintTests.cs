@@ -67,14 +67,14 @@ public sealed class SlangConstraintTests
     [InlineData("subgroup_basic", "spirv, subgroup_arithmetic", 1)]
     [InlineData("spvAtomicFloat32AddEXT", "spirv, atomicfloat", 0)]
     public void 呼び出す関数に必要なSpirvの機能がない指定を報告する(string required, string declared, int expected)
-        => Assert.Equal(expected, Count(Entry($"[require({required})] int q() {{ return 1; }}", "b[0] = q();", $"[require({declared})]"), "SG0374"));
+        => Assert.Equal(expected, Count(Entry($"[require({required})] int q() {{ return 1; }}", "b[0] = q();", $"[require({declared})]"), "SG0702"));
 
     [Theory]
     [InlineData("spvDeviceGroup", "spvBindlessTextureNV", 1)]
     [InlineData("spvDeviceGroup", "spirv", 0)]
     [InlineData("spirv_1_4", "spirv_1_5", 0)]
     public void 両立しないcaseを報告する(string first, string second, int expected)
-        => Assert.Equal(expected, Count(Entry($"void s() {{ __target_switch {{ case {first}: b[0] = 1; break; case {second}: b[0] = 2; break; }} }}", "s();"), "SG0374"));
+        => Assert.Equal(expected, Count(Entry($"void s() {{ __target_switch {{ case {first}: b[0] = 1; break; case {second}: b[0] = 2; break; }} }}", "s();"), "SG0702"));
 
     [Theory]
     [InlineData("int[3] a", "int[2] a", 0)]
@@ -94,7 +94,7 @@ public sealed class SlangConstraintTests
     [InlineData("int o(int3 a) { return 1; }\nint o<T>(T a) { return 2; }", "o({1, 2, 3})", 0)]
     [InlineData("[OverloadRank(1)] int o(int3 a) { return 1; }\nint o(int4 a) { return 2; }", "o({1, 2, 3})", 0)]
     public void 初期化子の並びで決まらない多重定義を報告する(string functions, string call, int expected)
-        => Assert.Equal(expected, Count(Entry(functions, $"b[0] = {call};"), "HL0378"));
+        => Assert.Equal(expected, Count(Entry(functions, $"b[0] = {call};"), "HL0511"));
 
     [Theory]
     [InlineData("float c = 1; b[0] = t((int x) => c);", 1)]
@@ -105,7 +105,7 @@ public sealed class SlangConstraintTests
     [InlineData("b[0] = t((int x) => sg);", 0)]
     [InlineData("float c = 1; b[0] = ti((int x) => c);", 0)]
     public void 局所変数を取り込むラムダ式の受け渡しを報告する(string body, int expected)
-        => Assert.Equal(expected, Count(Entry("static float sg = 1;\nfloat t(functype(int) -> float f) { return f(2); }\nfloat ti(IFunc<float, int> f) { return f(2); }", body), "SG0392"));
+        => Assert.Equal(expected, Count(Entry("static float sg = 1;\nfloat t(functype(int) -> float f) { return f(2); }\nfloat ti(IFunc<float, int> f) { return f(2); }", body), "SG0510"));
 
     [Theory]
     [InlineData("Se<int, float> s; s.f(1, 2.0);", 0)]
@@ -128,5 +128,5 @@ public sealed class SlangConstraintTests
     [InlineData("spirv", "spvBindlessTextureNV", "SamplerState.Handle t = SamplerDescriptorHeap[1];", 1)]
     [InlineData("spirv", "spvBindlessTextureNV", "RWStructuredBuffer<float>.Handle t = ResourceDescriptorHeap[1];", 0)]
     public void ヒープの1つの添字から作成できない型を報告する(string target, string capability, string body, int expected)
-        => Assert.Equal(expected, Count(Entry("", body), "SG0388", target, capability.Length == 0 ? [] : [capability]));
+        => Assert.Equal(expected, Count(Entry("", body), "SG0413", target, capability.Length == 0 ? [] : [capability]));
 }

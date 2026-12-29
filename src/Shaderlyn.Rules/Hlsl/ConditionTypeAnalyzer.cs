@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>if・while・do・for の条件と switch の値が、スカラーでない文を報告する (HL0370)。</summary>
+/// <summary>if・while・do・for の条件と switch の値が、スカラーでない文を報告する (HL0506)。</summary>
 /// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。値の型を特定できない場合は報告しない。</remarks>
 internal sealed class ConditionTypeAnalyzer : SemanticRuleAnalyzer
 {

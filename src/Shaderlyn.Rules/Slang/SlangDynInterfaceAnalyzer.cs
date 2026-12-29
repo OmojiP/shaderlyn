@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary><c>dyn interface</c> の宣言と、それを継承する型の制約を検査する (SG0381)。</summary>
+/// <summary><c>dyn interface</c> の宣言と、それを継承する型の制約を検査する (SG0410)。</summary>
 /// <remarks>フィールドの制約はすべてのバージョンにあり、ほかの制約は言語のバージョン 2026 以降だけにある。</remarks>
 internal sealed class SlangDynInterfaceAnalyzer : SemanticRuleAnalyzer
 {

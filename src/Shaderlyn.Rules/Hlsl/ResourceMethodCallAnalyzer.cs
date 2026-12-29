@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>テクスチャやバッファなどのメソッドについて、存在しないメソッドの呼び出し (CF0312) と、どの多重定義も受け付けない引数 (HL0375) を報告する。</summary>
+/// <summary>テクスチャやバッファなどのメソッドについて、存在しないメソッドの呼び出し (CF0312) と、どの多重定義も受け付けない引数 (HL0509) を報告する。</summary>
 /// <remarks>
 /// 多重定義の表は DXC のもの (<see cref="HlslMethodSignatures"/>)。FXC の多重定義は、存在しないメソッドを除いて同じである。
 /// 引数の型を受け付けるかの規則は、DXC 1.10 と FXC 10.1 で仮引数の種類と引数の型の組を確認したもの。型を特定できない引数は、受け付けるものとして扱う。
@@ -149,7 +149,7 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
 
     /// <summary>値の型に存在しないメンバーか、括弧を付けずに書いたメソッドかを判定する。</summary>
     /// <returns>修正の候補と、誤りにするコンパイラ。正しいか、特定できない場合は <see langword="null"/>。</returns>
-    /// <remarks>配列のメンバーは HL0371、呼び出しでない <c>.mips</c> と <c>.sample</c> は HL0372、数値の成分は <see cref="MemberAccessAnalyzer"/> が報告する。</remarks>
+    /// <remarks>配列のメンバーは HL0507、呼び出しでない <c>.mips</c> と <c>.sample</c> は HL0508、数値の成分は <see cref="MemberAccessAnalyzer"/> が報告する。</remarks>
     private static (string Hint, HlslCompilerSet Rejecting)? FindMissing(ShaderCompilation compilation, HlslValueType owner, MemberAccessExpressionSyntax member, bool called)
     {
         string name = member.Name;
@@ -337,7 +337,7 @@ internal sealed class ResourceMethodCallAnalyzer : SemanticRuleAnalyzer
 
             if (written && _writes.Describe(_arguments[index], null) is { } problem)
             {
-                // const の変数などへの書き込みは HL0365 が報告する。DXC の IsValue は、変数でない値をどの形でも含む。
+                // const の変数などへの書き込みは HL0505 が報告する。DXC の IsValue は、変数でない値をどの形でも含む。
                 return !problem.IsValue || (compiler == HlslCompilerSet.Fxc ? !problem.Rejecting.HasFlag(HlslCompilerSet.Fxc) : !_isReached.Value);
             }
 

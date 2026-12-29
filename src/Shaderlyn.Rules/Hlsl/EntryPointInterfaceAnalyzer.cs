@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>エントリポイントの、セマンティクスを付けていない入出力 (HL0368) と、ステージに必要な属性・仮引数の誤り (HL0369) を報告する。</summary>
+/// <summary>エントリポイントの、セマンティクスを付けていない入出力 (HL0214) と、ステージに必要な属性・仮引数の誤り (HL0701) を報告する。</summary>
 /// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。メッシュシェーダーの <c>[outputtopology]</c> の有無と、配列でない出力は CF0303 が報告する。</remarks>
 internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
 {

@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>設定ファイルの <c>slang: target</c> のコンパイル先で使用できない機能に、エントリポイントから到達するかを検査する (SG0380)。</summary>
+/// <summary>設定ファイルの <c>slang: target</c> のコンパイル先で使用できない機能に、エントリポイントから到達するかを検査する (SG0703)。</summary>
 /// <remarks>
 /// どのコンパイル先でもステージで使用できない関数は、コンパイル先を指定していない場合も報告する (SG0365)。
 /// slangc は、実行されない分岐の中の使用も誤りにする。<c>__target_switch</c> の中は、分岐ごとにコンパイル先が異なるため検査しない。

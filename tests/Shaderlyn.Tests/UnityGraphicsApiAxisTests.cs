@@ -186,7 +186,7 @@ public sealed class UnityGraphicsApiAxisTests
     /// <summary>Unity に付属する DXC が対応していない長いベクトルを報告することを検証する。</summary>
     [Fact]
     public void Unityでは要素が5つ以上のベクトルをDXCでも報告する()
-        => Assert.Contains(Analyze("dx12", "#pragma use_dxc", "#if 1", "vector<float, 8> w; return v.x;"), d => d.Id == "HL0374");
+        => Assert.Contains(Analyze("dx12", "#pragma use_dxc", "#if 1", "vector<float, 8> w; return v.x;"), d => d.Id == "HL0404");
 
     /// <summary>6.6 の DX11 の構成で <c>SHADER_API_DX11</c> を定義することを検証する。</summary>
     [Theory]

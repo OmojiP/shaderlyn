@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>組み込み関数に、受け付けない型の値を渡した呼び出し (HL0361) の検証。</summary>
+/// <summary>組み込み関数に、受け付けない型の値を渡した呼び出し (HL0502) の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 と FXC 10.1 が誤りにすることを、報告しない例は誤りにしないことを確かめたもの。</remarks>
 public sealed class IntrinsicArgumentTypeTests(ITestOutputHelper output)
 {
@@ -175,9 +175,9 @@ public sealed class IntrinsicArgumentTypeTests(ITestOutputHelper output)
         Assert.Empty(Lines(Analyze(code, "cs_6_0")));
     }
 
-    /// <summary>HL0361 を報告した行。</summary>
+    /// <summary>HL0502 を報告した行。</summary>
     private static int[] Lines(ImmutableArray<Diagnostic> diagnostics)
-        => [.. diagnostics.Where(d => d.Id == "HL0361").Select(d => d.Location.LineSpan.Start.Line + 1).Order()];
+        => [.. diagnostics.Where(d => d.Id == "HL0502").Select(d => d.Location.LineSpan.Start.Line + 1).Order()];
 
     /// <summary>汎用の HLSL 環境で、コンピュートシェーダーの main をエントリポイントにして解析する。</summary>
     private ImmutableArray<Diagnostic> Analyze(string code, string target, HlslCompiler compiler = HlslCompiler.Dxc, bool enable16BitTypes = false)
@@ -209,5 +209,5 @@ public sealed class IntrinsicArgumentTypeTests(ITestOutputHelper output)
     [InlineData("uint3", 1)]
     [InlineData("uint4", 0)]
     public void AddUint64の成分の数を検査する(string type, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count($"RWBuffer<uint> o; [numthreads(1, 1, 1)] void main(uint3 i : SV_GroupID) {{ {type} a = ({type})i.x; o[0] = AddUint64(a, a).x; }}", "cs", fxc: false, "HL0361"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"RWBuffer<uint> o; [numthreads(1, 1, 1)] void main(uint3 i : SV_GroupID) {{ {type} a = ({type})i.x; o[0] = AddUint64(a, a).x; }}", "cs", fxc: false, "HL0502"));
 }

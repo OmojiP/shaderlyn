@@ -2,7 +2,7 @@ using Shaderlyn.Core.Syntax;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>エントリポイントのセマンティクスの付け忘れ (HL0368) と、属性・仮引数の誤り (HL0369) の検証。</summary>
+/// <summary>エントリポイントのセマンティクスの付け忘れ (HL0214) と、属性・仮引数の誤り (HL0701) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class EntryPointInterfaceTests
 {
@@ -43,7 +43,7 @@ public sealed class EntryPointInterfaceTests
     [InlineData("cs_5_0", "[numthreads(1.0,1,1)]void main(){}", 1)]
     [InlineData("lib_6_8", "[shader(\"vertex\")][earlydepthstencil]float4 m():SV_Position{return 0;}", 1)]
     public void 属性の引数とステージを検査する(string target, string code, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count(code, target, fxc: target.EndsWith("5_0", StringComparison.Ordinal), "HL0369"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count(code, target, fxc: target.EndsWith("5_0", StringComparison.Ordinal), "HL0701"));
 
     private const string Declarations = """
         struct V{float4 p:SV_Position;float2 u:TEXCOORD0;}; struct N{float4 p:SV_Position;float2 u;}; struct NO{float4 p;float2 u;}; struct NN{ V v; float z; }; struct T{float e[3]:SV_TessFactor;float i:SV_InsideTessFactor;}; T pf(){T t=(T)0;return t;}
@@ -55,82 +55,82 @@ public sealed class EntryPointInterfaceTests
 
     public static TheoryData<string, string, string, bool, bool> Errors => new()
     {
-        { "HL0368", "ps", "float4 main(){return 1;}", true, true },
-        { "HL0368", "ps", "void main(out float4 c){c=1;}", true, true },
-        { "HL0368", "ps", "NO main(){return (NO)0;}", true, true },
-        { "HL0368", "ps", "float4 main(float2 uv):SV_Target{return 1;}", true, true },
-        { "HL0368", "ps", "float4 main(N n):SV_Target{return n.u.x;}", true, true },
-        { "HL0368", "vs", "N main(){return (N)0;}", true, true },
-        { "HL0368", "vs", "NN main(){return (NN)0;}", true, true },
-        { "HL0368", "vs", "float4 main(float4 p):SV_Position{return p;}", true, true },
-        { "HL0368", "cs", "[numthreads(1,1,1)]void main(uint3 i){}", true, true },
-        { "HL0368", "gs", "[maxvertexcount(3)]void main(triangle V i[3],inout TriangleStream<N> s){}", true, false },
-        { "HL0368", "gs", "[maxvertexcount(3)]void main(triangle N i[3],inout TriangleStream<V> s){}", true, true },
-        { "HL0368", "gs", "[maxvertexcount(3)]void main(triangle V i[3],uint p,inout TriangleStream<V> s){}", true, true },
-        { "HL0368", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pfs\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0368", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pfn\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0368", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<N,3> i,uint k:SV_OutputControlPointID){return (V)0;}", true, true },
-        { "HL0368", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]N main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return (N)0;}", true, true },
-        { "HL0368", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k){return (V)0;}", true, true },
-        { "HL0368", "ds", "[domain(\"tri\")]V main(T t,float3 b:SV_DomainLocation,const OutputPatch<N,3> p){return (V)0;}", true, true },
-        { "HL0368", "ds", "[domain(\"tri\")]V main(Tn t,float3 b:SV_DomainLocation,const OutputPatch<V,3> p){return p[0];}", true, true },
-        { "HL0368", "vs", "void main(inout N n){}", true, true },
-        { "HL0368", "ps", "float4 main(float2 u:TEXCOORD):SV_Target;\nfloat4 main(float2 u){return 1;}", true, true },
-        { "HL0369", "cs", "void main(){}", true, true },
-        { "HL0369", "cs", "[numthreads(1,1,1)]float main():X{return 1;}", true, true },
-        { "HL0369", "cs", "[numthreads(1,1,1)]void main(out float a:X){a=1;}", true, true },
-        { "HL0369", "cs", "[numthreads(1,1,1)]void main(out uint3 v:SV_DispatchThreadID){v=0;}", false, true },
-        { "HL0369", "cs", "[numthreads(1,1,1)]V main(){return (V)0;}", false, true },
-        { "HL0369", "cs", "[numthreads(1,1,1)]void main(uint v:X){}", true, true },
-        { "HL0369", "cs", "[numthreads(0,1,1)]void main(){}", true, true },
-        { "HL0369", "cs", "[numthreads(8,8)]void main(){}", true, true },
-        { "HL0369", "cs", "[numthreads(64,64,1)]void main(){}", true, true },
-        { "HL0369", "cs", "[numthreads(1,1,65)]void main(){}", true, true },
-        { "HL0369", "cs", "[numthreads(-1,1,1)]void main(){}", true, true },
-        { "HL0369", "gs", "void main(triangle V i[3],inout TriangleStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(V i[3],inout TriangleStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(inout TriangleStream<V> s){}", false, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(uint p:SV_PrimitiveID,inout PointStream<V> s){}", false, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(float4 i[1]:X,inout PointStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(triangle V i[3],TriangleStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(triangle V i[3],out TriangleStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(triangle V i[2],inout TriangleStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(point V i[2],inout PointStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(point V i,inout PointStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(triangleadj V i[3],inout TriangleStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(0)]void main(point V i[1],inout PointStream<V> s){}", false, true },
-        { "HL0369", "gs", "[maxvertexcount(171)]void main(point V i[1],inout PointStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(line V i[2],lineadj V j[4],inout PointStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(line V i[2],V j[2],inout PointStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(point V i[1],uint q:X,inout PointStream<V> s){}", true, true },
-        { "HL0369", "gs", "struct P{uint p:SV_PrimitiveID;}; [maxvertexcount(3)]void main(point V i[1],P p,inout PointStream<V> s){}", false, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(point V i[1],inout PointStream<V> s,inout LineStream<V> t){}", true, false },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(point V i[1]){}", true, false },
-        { "HL0369", "gs", "[maxvertexcount(3)]float4 main(point V i[1],inout PointStream<V> s):SV_Position{return 0;}", true, true },
-        { "HL0369", "vs", "void main():X{}", false, true },
-        { "HL0369", "ps", "[shader(\"vertex\")]void main(){}", true, false },
-        { "HL0369", "ps", "void f(LineStream<V> s){} void main(){}", true, false },
-        { "HL0369", "ps", "float4 main(uint a:SV_Coverage,uint b:SV_InnerCoverage):SV_Target{return 0;}", true, true },
-        { "HL0369", "ps", "void main():SV_Target{}", false, true },
-        { "HL0369", "ps", "void main():X{}", true, true },
-        { "HL0369", "ps", "void f():X{} void main(){}", false, true },
-        { "HL0369", "gs", "[maxvertexcount(1025)]void main(point V i[1],inout PointStream<V> s){}", true, true },
-        { "HL0369", "gs", "[maxvertexcount(3)]void main(point V i[1],inout PointStream<V> s,out float q:X){q=1;}", true, true },
-        { "HL0369", "hs", "[partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"nope\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"foo\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][partitioning(\"foo\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"line\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(33)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
-        { "HL0369", "ds", "V main(T t,float3 b:SV_DomainLocation,const OutputPatch<V,3> p){return p[0];}", true, true },
-        { "HL0369", "ds", "[domain(\"TRI\")]V main(T t,float3 b:SV_DomainLocation,const OutputPatch<V,3> p){return p[0];}", true, true },
-        { "HL0369", "ps", "float4 main(SamplerState t):SV_Target{return 0;}", true, false },
-        { "HL0369", "ps", "float4 main(Texture2D t:register(t0)):SV_Target{return t.Load(0);}", true, false },
+        { "HL0214", "ps", "float4 main(){return 1;}", true, true },
+        { "HL0214", "ps", "void main(out float4 c){c=1;}", true, true },
+        { "HL0214", "ps", "NO main(){return (NO)0;}", true, true },
+        { "HL0214", "ps", "float4 main(float2 uv):SV_Target{return 1;}", true, true },
+        { "HL0214", "ps", "float4 main(N n):SV_Target{return n.u.x;}", true, true },
+        { "HL0214", "vs", "N main(){return (N)0;}", true, true },
+        { "HL0214", "vs", "NN main(){return (NN)0;}", true, true },
+        { "HL0214", "vs", "float4 main(float4 p):SV_Position{return p;}", true, true },
+        { "HL0214", "cs", "[numthreads(1,1,1)]void main(uint3 i){}", true, true },
+        { "HL0214", "gs", "[maxvertexcount(3)]void main(triangle V i[3],inout TriangleStream<N> s){}", true, false },
+        { "HL0214", "gs", "[maxvertexcount(3)]void main(triangle N i[3],inout TriangleStream<V> s){}", true, true },
+        { "HL0214", "gs", "[maxvertexcount(3)]void main(triangle V i[3],uint p,inout TriangleStream<V> s){}", true, true },
+        { "HL0214", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pfs\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0214", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pfn\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0214", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<N,3> i,uint k:SV_OutputControlPointID){return (V)0;}", true, true },
+        { "HL0214", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]N main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return (N)0;}", true, true },
+        { "HL0214", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k){return (V)0;}", true, true },
+        { "HL0214", "ds", "[domain(\"tri\")]V main(T t,float3 b:SV_DomainLocation,const OutputPatch<N,3> p){return (V)0;}", true, true },
+        { "HL0214", "ds", "[domain(\"tri\")]V main(Tn t,float3 b:SV_DomainLocation,const OutputPatch<V,3> p){return p[0];}", true, true },
+        { "HL0214", "vs", "void main(inout N n){}", true, true },
+        { "HL0214", "ps", "float4 main(float2 u:TEXCOORD):SV_Target;\nfloat4 main(float2 u){return 1;}", true, true },
+        { "HL0701", "cs", "void main(){}", true, true },
+        { "HL0701", "cs", "[numthreads(1,1,1)]float main():X{return 1;}", true, true },
+        { "HL0701", "cs", "[numthreads(1,1,1)]void main(out float a:X){a=1;}", true, true },
+        { "HL0701", "cs", "[numthreads(1,1,1)]void main(out uint3 v:SV_DispatchThreadID){v=0;}", false, true },
+        { "HL0701", "cs", "[numthreads(1,1,1)]V main(){return (V)0;}", false, true },
+        { "HL0701", "cs", "[numthreads(1,1,1)]void main(uint v:X){}", true, true },
+        { "HL0701", "cs", "[numthreads(0,1,1)]void main(){}", true, true },
+        { "HL0701", "cs", "[numthreads(8,8)]void main(){}", true, true },
+        { "HL0701", "cs", "[numthreads(64,64,1)]void main(){}", true, true },
+        { "HL0701", "cs", "[numthreads(1,1,65)]void main(){}", true, true },
+        { "HL0701", "cs", "[numthreads(-1,1,1)]void main(){}", true, true },
+        { "HL0701", "gs", "void main(triangle V i[3],inout TriangleStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(V i[3],inout TriangleStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(inout TriangleStream<V> s){}", false, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(uint p:SV_PrimitiveID,inout PointStream<V> s){}", false, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(float4 i[1]:X,inout PointStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(triangle V i[3],TriangleStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(triangle V i[3],out TriangleStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(triangle V i[2],inout TriangleStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(point V i[2],inout PointStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(point V i,inout PointStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(triangleadj V i[3],inout TriangleStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(0)]void main(point V i[1],inout PointStream<V> s){}", false, true },
+        { "HL0701", "gs", "[maxvertexcount(171)]void main(point V i[1],inout PointStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(line V i[2],lineadj V j[4],inout PointStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(line V i[2],V j[2],inout PointStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(point V i[1],uint q:X,inout PointStream<V> s){}", true, true },
+        { "HL0701", "gs", "struct P{uint p:SV_PrimitiveID;}; [maxvertexcount(3)]void main(point V i[1],P p,inout PointStream<V> s){}", false, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(point V i[1],inout PointStream<V> s,inout LineStream<V> t){}", true, false },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(point V i[1]){}", true, false },
+        { "HL0701", "gs", "[maxvertexcount(3)]float4 main(point V i[1],inout PointStream<V> s):SV_Position{return 0;}", true, true },
+        { "HL0701", "vs", "void main():X{}", false, true },
+        { "HL0701", "ps", "[shader(\"vertex\")]void main(){}", true, false },
+        { "HL0701", "ps", "void f(LineStream<V> s){} void main(){}", true, false },
+        { "HL0701", "ps", "float4 main(uint a:SV_Coverage,uint b:SV_InnerCoverage):SV_Target{return 0;}", true, true },
+        { "HL0701", "ps", "void main():SV_Target{}", false, true },
+        { "HL0701", "ps", "void main():X{}", true, true },
+        { "HL0701", "ps", "void f():X{} void main(){}", false, true },
+        { "HL0701", "gs", "[maxvertexcount(1025)]void main(point V i[1],inout PointStream<V> s){}", true, true },
+        { "HL0701", "gs", "[maxvertexcount(3)]void main(point V i[1],inout PointStream<V> s,out float q:X){q=1;}", true, true },
+        { "HL0701", "hs", "[partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"nope\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"foo\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][partitioning(\"foo\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"line\")][outputcontrolpoints(3)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "hs", "[domain(\"tri\")][partitioning(\"integer\")][outputtopology(\"triangle_cw\")][outputcontrolpoints(33)][patchconstantfunc(\"pf\")]V main(InputPatch<V,3> i,uint k:SV_OutputControlPointID){return i[k];}", true, true },
+        { "HL0701", "ds", "V main(T t,float3 b:SV_DomainLocation,const OutputPatch<V,3> p){return p[0];}", true, true },
+        { "HL0701", "ds", "[domain(\"TRI\")]V main(T t,float3 b:SV_DomainLocation,const OutputPatch<V,3> p){return p[0];}", true, true },
+        { "HL0701", "ps", "float4 main(SamplerState t):SV_Target{return 0;}", true, false },
+        { "HL0701", "ps", "float4 main(Texture2D t:register(t0)):SV_Target{return t.Load(0);}", true, false },
     };
 
     public static TheoryData<string, string> Valid => new()
@@ -187,7 +187,7 @@ public sealed class EntryPointInterfaceTests
     [InlineData("export void f(Texture2D t);", false)]
     [InlineData("void f(Texture2D t) { }", false)]
     public void ライブラリの関数の仮引数を検査する(string code, bool expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count("struct P { float a; }; struct A { float2 b; }; struct R { Texture2D t; }; " + code, "lib", fxc: false, "HL0369") > 0);
+        => Assert.Equal(expected, HlslFileAnalysis.Count("struct P { float a; }; struct A { float2 b; }; struct R { Texture2D t; }; " + code, "lib", fxc: false, "HL0701") > 0);
 
     /// <summary>値を持つシンボルで書いた属性と配列の大きさを、値の構成ごとに検査する (既定の値は正しい)。</summary>
     [Theory]
@@ -199,8 +199,8 @@ public sealed class EntryPointInterfaceTests
 
         Assert.Contains(
             HlslFileAnalysis.Analyze(source, stage, fxc: false, VariantSpace.ForValues("COUNT", [2, 4])),
-            d => d.Id == "HL0369" && d.GetMessage().Contains("COUNT == 4", StringComparison.Ordinal));
-        Assert.DoesNotContain(HlslFileAnalysis.Analyze(source, stage, fxc: false, VariantSpace.ForValues("COUNT", [1, 2])), d => d.Id == "HL0369" && stage == "cs");
+            d => d.Id == "HL0701" && d.GetMessage().Contains("COUNT == 4", StringComparison.Ordinal));
+        Assert.DoesNotContain(HlslFileAnalysis.Analyze(source, stage, fxc: false, VariantSpace.ForValues("COUNT", [1, 2])), d => d.Id == "HL0701" && stage == "cs");
     }
 
     [Theory]
@@ -209,7 +209,7 @@ public sealed class EntryPointInterfaceTests
     {
         foreach (bool fxc in new[] { false, true })
         {
-            Assert.DoesNotContain(HlslFileAnalysis.Analyze(Declarations + code, stage, fxc), d => d.Id is "HL0368" or "HL0369");
+            Assert.DoesNotContain(HlslFileAnalysis.Analyze(Declarations + code, stage, fxc), d => d.Id is "HL0214" or "HL0701");
         }
     }
 }

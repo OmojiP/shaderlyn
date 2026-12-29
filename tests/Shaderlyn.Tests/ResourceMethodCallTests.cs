@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>リソースのメソッドの呼び出し (HL0375・CF0312) の検証。</summary>
+/// <summary>リソースのメソッドの呼び出し (HL0509・CF0312) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class ResourceMethodCallTests
 {
@@ -20,7 +20,7 @@ public sealed class ResourceMethodCallTests
     private static ImmutableArray<Diagnostic> Analyze(string statement, bool fxc)
         => HlslFileAnalysis.Analyze(Head + statement + "\no[0] = r.x + uv.x + u + f + i + p.a.x + q.b + pair.x + m._11 + ps[0].a.x;\n}\n", "cs", fxc);
 
-    private static void Check(string statement, bool dxc, bool fxc, string id = "HL0375")
+    private static void Check(string statement, bool dxc, bool fxc, string id = "HL0509")
     {
         Assert.Equal(dxc ? [id] : [], Analyze(statement, fxc: false).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id));
         Assert.Equal(fxc ? [id] : [], Analyze(statement, fxc: true).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id));
@@ -89,7 +89,7 @@ public sealed class ResourceMethodCallTests
     public void 追加された時期の新しいメソッドは_DXC_ではシェーダーモデルを報告する()
     {
         const string call = "r = t2.SampleCmpLevel(C, uv, 0, 0);";
-        Assert.Equal(["HL0394"], Analyze(call, fxc: false).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id));
+        Assert.Equal(["HL0703"], Analyze(call, fxc: false).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id));
         Assert.Equal(["CF0312"], Analyze(call, fxc: true).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id));
     }
 
@@ -97,7 +97,7 @@ public sealed class ResourceMethodCallTests
     [InlineData("const uint x = 0; t2.GetDimensions(x, n);")]
     [InlineData("rw.InterlockedAdd(0, 1, limit);")]
     [InlineData("t2.GetDimensions(readOnly[0].x, n);")]
-    public void 書き込めない変数に結果を書き込む呼び出し(string statement) => Check(statement, dxc: true, fxc: true, "HL0365");
+    public void 書き込めない変数に結果を書き込む呼び出し(string statement) => Check(statement, dxc: true, fxc: true, "HL0505");
 
     [Theory]
     [InlineData("raw.Load<SamplerState>(0);")]
@@ -107,7 +107,7 @@ public sealed class ResourceMethodCallTests
     [InlineData("raw.Load<float>(pair);")]
     [InlineData("rw.Store<P>(0, q);")]
     public void 型引数の誤りを報告する(string statement)
-        => Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0375");
+        => Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0509");
 
     [Theory]
     [InlineData("r = raw.Load<float4>(0); p = raw.Load<P>(0); rw.Store<P>(0, p); rw.Store(0, p); rw.Store(0, m);")]
@@ -121,15 +121,15 @@ public sealed class ResourceMethodCallTests
     {
         const string Source = "Texture2D<float4> t; void Unused() { t.GetDimensions(0, 1, 1, 1); }\n[numthreads(1, 1, 1)] void main() { }\n";
 
-        Assert.DoesNotContain(HlslFileAnalysis.Analyze(Source, "cs", fxc: false), d => d.Id == "HL0375");
-        Assert.Single(HlslFileAnalysis.Analyze(Source, "cs", fxc: true), d => d.Id == "HL0375");
+        Assert.DoesNotContain(HlslFileAnalysis.Analyze(Source, "cs", fxc: false), d => d.Id == "HL0509");
+        Assert.Single(HlslFileAnalysis.Analyze(Source, "cs", fxc: true), d => d.Id == "HL0509");
     }
 
     [Fact]
     public void 期待する型をメッセージに示す()
         => Assert.Equal(
             "Texture2D のメソッド 'Load' の第 1 引数に uint2 の値を渡すことはできません。3 成分のベクトルを渡してください。",
-            Assert.Single(Analyze("r = t2.Load(id.xy);", fxc: false), d => d.Id == "HL0375").GetMessage());
+            Assert.Single(Analyze("r = t2.Load(id.xy);", fxc: false), d => d.Id == "HL0509").GetMessage());
 
     [Theory]
     [InlineData("Load<float>(0)", 0)]
@@ -139,5 +139,5 @@ public sealed class ResourceMethodCallTests
     [InlineData("Load<float, float>(0)", 1)]
     [InlineData("Load2<float>(0)", 1)]
     public void 型引数を検査する(string call, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count($"ByteAddressBuffer b; [shader(\"raygeneration\")] void main() {{ b.{call}; }}", "lib", fxc: false, "HL0375"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count($"ByteAddressBuffer b; [shader(\"raygeneration\")] void main() {{ b.{call}; }}", "lib", fxc: false, "HL0509"));
 }

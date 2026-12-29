@@ -19,215 +19,215 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HLSL: `units:` の `target` に、リンクするまでシェーダーモデルを決めないライブラリ `lib_6_x` を書ける
 - HLSL: `hlsl: version: 202x` (DXC 1.10 の確定前の次のバージョン) に対応する。可変長テンプレート (`typename... T`・`args...`・`sizeof...`)、const のメソッド、`mutable`、
   条件式の `__has_feature` / `__has_extension` を読み、`__HLSL_VERSION` を 2029 として定義する
-- HL0357: 演算子を使用できない型の値に使用した式。浮動小数のビット演算、bool の変数への算術の複合代入と増減、`double` の `%`、
+- HL0501: 演算子を使用できない型の値に使用した式。浮動小数のビット演算、bool の変数への算術の複合代入と増減、`double` の `%`、
   最小精度の符号付き整数 (`min16int`・`min12int`) の `/`・`%`、サンプラー・テクスチャ・バッファの値への演算子と、それらを条件にした条件演算子を報告する
-  (FXC の X3082・X3020・X3022・X3684・X3706 と、DXC の同じ内容の誤り。[HL0357](docs/rules/HL0357.md))
-- HL0358: 宣言の場所や型に使用できない修飾子と、一緒に使用できない修飾子の組 (局所変数の `groupshared`、構造体のフィールドの `const`、仮引数の外の `in`・`out`、
-  行列でない型の `row_major`、`nointerpolation` と `linear` など)。DXC と FXC で決まりが違うものは、コンパイルするコンパイラのどれかが誤りにする場合に報告する ([HL0358](docs/rules/HL0358.md))
-- HL0359: 宣言の型に合わない種類のレジスタ (サンプラーの `c`、書き込みのできる資源の `t` など) と、誤った `register` の書き方 (cbuffer へのシェーダーの種類の指定、
-  同じ種類のレジスタの重複、誤った空間、FXC のシェーダーモデル 5.1 より前での空間など。[HL0359](docs/rules/HL0359.md))
-- HL0360: 誤った `packoffset` (cbuffer・tbuffer の外の変数、4 成分の境界をまたぐ位置、`c` 以外のレジスタ、重なり、FXC での指定の有無の混在など。[HL0360](docs/rules/HL0360.md))
-- HL0361: 組み込み関数の、暗黙の変換をせずに特定の型だけを受け付ける引数に、ほかの型の値を渡している呼び出し (Interlocked の関数の `float` やベクトルの対象、
-  `asuint` の `double`、`WaveActiveBitAnd` の `int`、`fma` の `float` など)。引数の型の表は DXC の組み込み関数の表から作る ([HL0361](docs/rules/HL0361.md))
-- HL0362: レイトレーシングのペイロードのアクセス修飾子 (`: read(…)`・`: write(…)`) の誤り。値を書き込むステージか読み取るステージが存在しない組み合わせ、
-  同じ修飾子の重複、caller・anyhit・closesthit・miss 以外のステージ ([HL0362](docs/rules/HL0362.md))
-- HL0363: ベクトルや行列の値を、変換できない形の型へ明示的に型変換している式 (`(float4)uv`・`(float2)m2x2` など)。
-  規則は DXC と FXC で、成分が 1 から 4 のすべての形の組を確認したもの ([HL0363](docs/rules/HL0363.md))
-- HL0364: 二項演算子の両辺が、形を揃えられないベクトルと行列である式 (`float2 + float2x2`・`float1x2 + float2x1` など。[HL0364](docs/rules/HL0364.md))
-- HL0365: 書き込めない先への代入・複合代入・増減と、それらを `out` / `inout` の仮引数に渡す呼び出し。`const` の変数、定数バッファの変数、
+  (FXC の X3082・X3020・X3022・X3684・X3706 と、DXC の同じ内容の誤り。[HL0501](docs/rules/HL0501.md))
+- HL0401: 宣言の場所や型に使用できない修飾子と、一緒に使用できない修飾子の組 (局所変数の `groupshared`、構造体のフィールドの `const`、仮引数の外の `in`・`out`、
+  行列でない型の `row_major`、`nointerpolation` と `linear` など)。DXC と FXC で決まりが違うものは、コンパイルするコンパイラのどれかが誤りにする場合に報告する ([HL0401](docs/rules/HL0401.md))
+- HL0212: 宣言の型に合わない種類のレジスタ (サンプラーの `c`、書き込みのできる資源の `t` など) と、誤った `register` の書き方 (cbuffer へのシェーダーの種類の指定、
+  同じ種類のレジスタの重複、誤った空間、FXC のシェーダーモデル 5.1 より前での空間など。[HL0212](docs/rules/HL0212.md))
+- HL0213: 誤った `packoffset` (cbuffer・tbuffer の外の変数、4 成分の境界をまたぐ位置、`c` 以外のレジスタ、重なり、FXC での指定の有無の混在など。[HL0213](docs/rules/HL0213.md))
+- HL0502: 組み込み関数の、暗黙の変換をせずに特定の型だけを受け付ける引数に、ほかの型の値を渡している呼び出し (Interlocked の関数の `float` やベクトルの対象、
+  `asuint` の `double`、`WaveActiveBitAnd` の `int`、`fma` の `float` など)。引数の型の表は DXC の組み込み関数の表から作る ([HL0502](docs/rules/HL0502.md))
+- HL0402: レイトレーシングのペイロードのアクセス修飾子 (`: read(…)`・`: write(…)`) の誤り。値を書き込むステージか読み取るステージが存在しない組み合わせ、
+  同じ修飾子の重複、caller・anyhit・closesthit・miss 以外のステージ ([HL0402](docs/rules/HL0402.md))
+- HL0503: ベクトルや行列の値を、変換できない形の型へ明示的に型変換している式 (`(float4)uv`・`(float2)m2x2` など)。
+  規則は DXC と FXC で、成分が 1 から 4 のすべての形の組を確認したもの ([HL0503](docs/rules/HL0503.md))
+- HL0504: 二項演算子の両辺が、形を揃えられないベクトルと行列である式 (`float2 + float2x2`・`float1x2 + float2x1` など。[HL0504](docs/rules/HL0504.md))
+- HL0505: 書き込めない先への代入・複合代入・増減と、それらを `out` / `inout` の仮引数に渡す呼び出し。`const` の変数、定数バッファの変数、
   読み取り専用の資源の要素 (`StructuredBuffer`・`Texture2D` など)、成分が重複するスウィズル、演算の結果を対象にする。
-  Unity と Unreal の FXC は定数バッファの変数への書き込みを受け付けるため、その場合は DXC でもコンパイルするコードだけを報告する ([HL0365](docs/rules/HL0365.md))
-- HL0366: エントリポイントから到達する関数の再帰。ほかの関数を経由する呼び出しと構造体のメソッドを含む ([HL0366](docs/rules/HL0366.md))
-- HL0367: テクスチャやバッファの、使用できない要素の型 (`Buffer` の構造体・行列・16 バイトを超えるベクトル、`StructuredBuffer` のサンプラーなど。[HL0367](docs/rules/HL0367.md))
-- HL0368: エントリポイントの仮引数・戻り値と、そこで使用する構造体のフィールドの、セマンティクスの付け忘れ ([HL0368](docs/rules/HL0368.md))
-- HL0369: コンピュート・ジオメトリ・ハル・ドメインシェーダーの、属性と仮引数の誤り。`[numthreads]` などの不足と範囲外の値、
-  `triangle` などの入力の配列の大きさ、値を返せないステージの戻り値など ([HL0369](docs/rules/HL0369.md))
-- HL0370: スカラーでない値を、`if`・`while`・`do`・`for` の条件か `switch` の値に使用している文 (`if (color > 0)` など。[HL0370](docs/rules/HL0370.md))
-- HL0371: 配列の値の誤った使用 (要素の型か総数が一致しない代入、演算子・条件演算子・組み込み関数での使用、`.x` などのメンバー) と、スカラーか構造体に付けた添字 (`v[0][0]` など。[HL0371](docs/rules/HL0371.md))
-- HL0372: 成分の数がテクスチャやバッファの次元と一致しない添字 (`RWTexture2D` に `uint3` の `SV_DispatchThreadID` を指定するなど) と、添字・`.mips`・`.sample` を使用できない型での使用 ([HL0372](docs/rules/HL0372.md))
-- HL0373: 実行時の条件によって異なるグローバルなリソースを指す変数や式の使用と、リソースを代入していない変数の使用 ([HL0373](docs/rules/HL0373.md))
-- HL0374: `vector`・`matrix` に指定した、使用できない要素の型と範囲外の要素の数 ([HL0374](docs/rules/HL0374.md))
-- HL0375: テクスチャ・バッファ・ストリームのメソッドに渡した、数か型がどの多重定義とも一致しない引数と、要素の型によって使用できないメソッド ([HL0375](docs/rules/HL0375.md))
+  Unity と Unreal の FXC は定数バッファの変数への書き込みを受け付けるため、その場合は DXC でもコンパイルするコードだけを報告する ([HL0505](docs/rules/HL0505.md))
+- HL0601: エントリポイントから到達する関数の再帰。ほかの関数を経由する呼び出しと構造体のメソッドを含む ([HL0601](docs/rules/HL0601.md))
+- HL0403: テクスチャやバッファの、使用できない要素の型 (`Buffer` の構造体・行列・16 バイトを超えるベクトル、`StructuredBuffer` のサンプラーなど。[HL0403](docs/rules/HL0403.md))
+- HL0214: エントリポイントの仮引数・戻り値と、そこで使用する構造体のフィールドの、セマンティクスの付け忘れ ([HL0214](docs/rules/HL0214.md))
+- HL0701: コンピュート・ジオメトリ・ハル・ドメインシェーダーの、属性と仮引数の誤り。`[numthreads]` などの不足と範囲外の値、
+  `triangle` などの入力の配列の大きさ、値を返せないステージの戻り値など ([HL0701](docs/rules/HL0701.md))
+- HL0506: スカラーでない値を、`if`・`while`・`do`・`for` の条件か `switch` の値に使用している文 (`if (color > 0)` など。[HL0506](docs/rules/HL0506.md))
+- HL0507: 配列の値の誤った使用 (要素の型か総数が一致しない代入、演算子・条件演算子・組み込み関数での使用、`.x` などのメンバー) と、スカラーか構造体に付けた添字 (`v[0][0]` など。[HL0507](docs/rules/HL0507.md))
+- HL0508: 成分の数がテクスチャやバッファの次元と一致しない添字 (`RWTexture2D` に `uint3` の `SV_DispatchThreadID` を指定するなど) と、添字・`.mips`・`.sample` を使用できない型での使用 ([HL0508](docs/rules/HL0508.md))
+- HL0602: 実行時の条件によって異なるグローバルなリソースを指す変数や式の使用と、リソースを代入していない変数の使用 ([HL0602](docs/rules/HL0602.md))
+- HL0404: `vector`・`matrix` に指定した、使用できない要素の型と範囲外の要素の数 ([HL0404](docs/rules/HL0404.md))
+- HL0509: テクスチャ・バッファ・ストリームのメソッドに渡した、数か型がどの多重定義とも一致しない引数と、要素の型によって使用できないメソッド ([HL0509](docs/rules/HL0509.md))
 - HL0356: ステージが決まっている組み込み関数の、ほかのステージでの使用も報告する。グループの同期・`groupshared` の変数の読み取り・`QuadReadAcrossX` など・
   レイトレーシングの関数 (`TraceRay`・`ReportHit`・`WorldRayOrigin` など)・`SetMeshOutputCounts`・`DispatchMesh` を対象にする。
   レイトレーシングのシェーダーでの微分と、LOD を指定しないサンプリングも報告する
-- HL0391: DXC でコンパイルする場合も、値を代入していない変数の演算と、UAV への書き込みを報告する。FXC では、`if` の条件・UAV への書き込み・関数の引数での使用も報告する
-- HLSL: 構造体のメソッドと名前空間の関数を、エントリポイントから到達する関数に含める。HL0389・HL0391・HL0407・HL0416 などが、これらの関数の中も検査する
-- HLSL: 関数の仮引数に、どの呼び出しも同じ定数を渡す場合は、その値を使用して範囲外の添字 (CF0510) と終わらないループ (HL0389) を検査する
-- HLSL: 条件が定数の分岐では、実行される側のコードを検査し、実行されない側だけを除く。HL0211・HL0394・HL0407・HL0416 などが対象になる
+- HL0607: DXC でコンパイルする場合も、値を代入していない変数の演算と、UAV への書き込みを報告する。FXC では、`if` の条件・UAV への書き込み・関数の引数での使用も報告する
+- HLSL: 構造体のメソッドと名前空間の関数を、エントリポイントから到達する関数に含める。HL0605・HL0607・HL0609・HL0613 などが、これらの関数の中も検査する
+- HLSL: 関数の仮引数に、どの呼び出しも同じ定数を渡す場合は、その値を使用して範囲外の添字 (CF0510) と終わらないループ (HL0605) を検査する
+- HLSL: 条件が定数の分岐では、実行される側のコードを検査し、実行されない側だけを除く。HL0211・HL0703・HL0609・HL0613 などが対象になる
 - HL0211: 定数の実引数によって必ず `return` する関数の、その後のコードだけで参照するリソースを報告しない
-- HL0391: エントリポイントから呼び出される関数の中の変数と、代入する前に読み取った `out` の仮引数も報告する
-- HL0389: 変数が条件から遠ざかるループ (`for (int i = 0; i < 10; i--)` など) も報告する (DXC)
-- HL0373: グローバルな配列の、異なる要素を選択するコードも報告する (FXC)
-- HL0396: 実引数の型から決まるテンプレートの引数を使用した条件も検査する
-- SG0387: ベクトルの成分・配列の要素と、ループの最初の繰り返しで 0 になる値での割り算も報告する
-- SG0388: 実引数の型から決まる型引数と、`sizeof(T)` を使用した条件も検査する
-- SG0371: `property`・`__subscript`・演算子・`extension` のメソッドの再帰も報告する
-- SG0373: メソッドと名前空間の関数の中の、`none` の `Optional` の `value` も報告する
-- SG0383: `Op` で始まる、存在しない命令の名前も報告する
-- SG0392: `Tuple` の値の変換も検査する
+- HL0607: エントリポイントから呼び出される関数の中の変数と、代入する前に読み取った `out` の仮引数も報告する
+- HL0605: 変数が条件から遠ざかるループ (`for (int i = 0; i < 10; i--)` など) も報告する (DXC)
+- HL0602: グローバルな配列の、異なる要素を選択するコードも報告する (FXC)
+- HL0412: 実引数の型から決まるテンプレートの引数を使用した条件も検査する
+- SG0604: ベクトルの成分・配列の要素と、ループの最初の繰り返しで 0 になる値での割り算も報告する
+- SG0413: 実引数の型から決まる型引数と、`sizeof(T)` を使用した条件も検査する
+- SG0601: `property`・`__subscript`・演算子・`extension` のメソッドの再帰も報告する
+- SG0602: メソッドと名前空間の関数の中の、`none` の `Optional` の `value` も報告する
+- SG0507: `Op` で始まる、存在しない命令の名前も報告する
+- SG0510: `Tuple` の値の変換も検査する
 - Slang: `let x = 1, y = 2;` のように、1 つの `let`・`var` で 2 つ以上の変数を宣言したコードを、構文の誤りとして報告する (CF0001)
-- HL0389: 変数の値が変わらない `for`、`uint` の変数の `i >= 0`、値の変わらない入力を条件にしたループも報告する
+- HL0605: 変数の値が変わらない `for`、`uint` の変数の `i >= 0`、値の変わらない入力を条件にしたループも報告する
 - HLSL: 構造体の値を含む波括弧の初期化子の、成分の数の不一致も報告する。`Load<S>(offset)` で読み取った構造体と配列の、誤った使用も報告する
-- HL0388: `[unroll]` を付けていない外側のループの変数で回数が変わる、内側のループの `[unroll]` も報告する (DXC)
+- HL0604: `[unroll]` を付けていない外側のループの変数で回数が変わる、内側のループの `[unroll]` も報告する (DXC)
 - HL0356: `[patchconstantfunc]` に指定した関数も、ハルシェーダーとして検査する
 - CF0510: 定数バッファのベクトルと配列に、範囲を超える値を持つ変数を添字として使用した式も報告する (DXC)
 - HL0211: DXC と FXC のシェーダーモデル 5.1 で、リソースの配列が使用する番号の範囲と、空間を指定した宣言の重なりも報告する。DXC では、大きさを指定しない配列と、ほかの宣言の衝突も報告する
-- HL0369: パッチ定数関数の `InputPatch`・`OutputPatch` の要素の型の不一致と、メッシュシェーダーのペイロードと出力の大きさの合計の超過も報告する。
+- HL0701: パッチ定数関数の `InputPatch`・`OutputPatch` の要素の型の不一致と、メッシュシェーダーのペイロードと出力の大きさの合計の超過も報告する。
   `[patchconstantfunc]` に指定した関数が多重定義されている場合と、大きさを式で指定した `groupshared` の配列も検査する
 - HL0355: 関数の仮引数を `GetAttributeAtVertex`・`EvaluateAttribute*` に渡しているコードも、呼び出し元が渡す値をたどって検査する
 - CF0310 (HLSL): `Settings::_Tint` のように、定数バッファか変数の名前で修飾した式も報告する
-- HL0376: 実行時に決まる条件によって異なる値になる変数を使用したオフセットも報告する
-- HL0394: シェーダーモデル 6.10 以降での、ノードシェーダーとノードの入出力の型の使用も報告する (DXC)
-- HL0379: ライブラリの `export` の関数で受け渡す、ノードの入出力の型も報告する。HL0358: 関数に付けた `static` と `export` の組も報告する (DXC)
+- HL0510: 実行時に決まる条件によって異なる値になる変数を使用したオフセットも報告する
+- HL0703: シェーダーモデル 6.10 以降での、ノードシェーダーとノードの入出力の型の使用も報告する (DXC)
+- HL0405: ライブラリの `export` の関数で受け渡す、ノードの入出力の型も報告する。HL0401: 関数に付けた `static` と `export` の組も報告する (DXC)
 - CF0406: 構造体で定義した演算子の仮引数の型に、右辺の値を変換できない式も報告する (DXC)
-- HL0409: `switch`・`break`・`continue` の誤り。重複する `case`、定数でない `case` の値、ループなどの外の `break`・`continue`、
-  FXC での `break` の付け忘れと `switch` の中の `continue`、DXC での変数の初期化を飛び越す `case` を報告する ([HL0409](docs/rules/HL0409.md))
-- HL0410: 変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前 (`color * Brightness`、`Settings._Tint` など。[HL0410](docs/rules/HL0410.md))
-- HL0381: 片方だけがリソースの条件演算子も報告する
-- HL0384: インターフェイスのメソッドの、実装の不足 (FXC) と戻り値の型の不一致も報告する
-- HL0367・HL0382・HL0401: FXC が受け付けない構造体の要素、`asuint` などを使用した配列の大きさ、定数バッファの変数を対象にした `InterlockedAdd` も報告する
-- HL0408: 列挙子に指定した整数の定数でない値と、違う列挙型の `case`、`enum class` の値の添字などの、列挙型の誤った使用 (DXC。[HL0408](docs/rules/HL0408.md))
-- HL0407: 1 つのエントリポイントでの、同じ `RWStructuredBuffer` への `IncrementCounter` と `DecrementCounter` の両方の使用 ([HL0407](docs/rules/HL0407.md))
-- HL0406: `RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS` を指定していない `RayQuery` での `RAY_FLAG_FORCE_OMM_2_STATE` の使用と、`Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0406](docs/rules/HL0406.md))
-- HL0405: `auto` の、初期値の不足・型を決められない初期値・使用できない場所での使用 ([HL0405](docs/rules/HL0405.md))
-- HL0402: `const` の `RayQuery` と `dx::HitObject` の値からの、状態を変更するメソッドの呼び出しも報告する
-- HL0372: 2 つ目の添字を付けていない `.mips[i]` と `.sample[i]` の値の使用も報告する
-- HL0358: `vector<…>`・`matrix<…>` に付けた `snorm`・`unorm` の誤りも報告する
-- CF0312・HL0375: `RayQuery` と `dx::HitObject` の、存在しないメソッドと、受け付けない引数も報告する
-- HL0394: `RayQuery` と `dx::HitObject` の、シェーダーモデル 6.10 で追加されたメソッドも報告する
-- HL0376: テクスチャの `Sample`・`Load` などに渡したオフセットのうち、コンパイル時に決まらない値と、-8 以上 7 以下でない値 ([HL0376](docs/rules/HL0376.md))
-- HL0377: ワークグラフのノードシェーダーの、`[NodeLaunch]` と組み合わせられない属性と入力・グリッドの大きさ・入力と出力の属性・`SV_DispatchGrid` の誤り ([HL0377](docs/rules/HL0377.md))
-- HL0378: 優先順位が同じ多重定義が複数あり、呼び出す関数を 1 つに決められない呼び出し (FXC の X3067、DXC の `call to … is ambiguous`)。
-  `f(half)` と `f(float)` に対する `f(0.5)` や、FXC での、プロトタイプと定義で `const` の有無が違う関数の呼び出しなど。優先順位の規則は FXC と DXC で測定したもの ([HL0378](docs/rules/HL0378.md))
+- HL0610: `switch`・`break`・`continue` の誤り。重複する `case`、定数でない `case` の値、ループなどの外の `break`・`continue`、
+  FXC での `break` の付け忘れと `switch` の中の `continue`、DXC での変数の初期化を飛び越す `case` を報告する ([HL0610](docs/rules/HL0610.md))
+- HL0420: 変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前 (`color * Brightness`、`Settings._Tint` など。[HL0420](docs/rules/HL0420.md))
+- HL0512: 片方だけがリソースの条件演算子も報告する
+- HL0408: インターフェイスのメソッドの、実装の不足 (FXC) と戻り値の型の不一致も報告する
+- HL0403・HL0406・HL0513: FXC が受け付けない構造体の要素、`asuint` などを使用した配列の大きさ、定数バッファの変数を対象にした `InterlockedAdd` も報告する
+- HL0419: 列挙子に指定した整数の定数でない値と、違う列挙型の `case`、`enum class` の値の添字などの、列挙型の誤った使用 (DXC。[HL0419](docs/rules/HL0419.md))
+- HL0609: 1 つのエントリポイントでの、同じ `RWStructuredBuffer` への `IncrementCounter` と `DecrementCounter` の両方の使用 ([HL0609](docs/rules/HL0609.md))
+- HL0706: `RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS` を指定していない `RayQuery` での `RAY_FLAG_FORCE_OMM_2_STATE` の使用と、`Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0706](docs/rules/HL0706.md))
+- HL0418: `auto` の、初期値の不足・型を決められない初期値・使用できない場所での使用 ([HL0418](docs/rules/HL0418.md))
+- HL0417: `const` の `RayQuery` と `dx::HitObject` の値からの、状態を変更するメソッドの呼び出しも報告する
+- HL0508: 2 つ目の添字を付けていない `.mips[i]` と `.sample[i]` の値の使用も報告する
+- HL0401: `vector<…>`・`matrix<…>` に付けた `snorm`・`unorm` の誤りも報告する
+- CF0312・HL0509: `RayQuery` と `dx::HitObject` の、存在しないメソッドと、受け付けない引数も報告する
+- HL0703: `RayQuery` と `dx::HitObject` の、シェーダーモデル 6.10 で追加されたメソッドも報告する
+- HL0510: テクスチャの `Sample`・`Load` などに渡したオフセットのうち、コンパイル時に決まらない値と、-8 以上 7 以下でない値 ([HL0510](docs/rules/HL0510.md))
+- HL0702: ワークグラフのノードシェーダーの、`[NodeLaunch]` と組み合わせられない属性と入力・グリッドの大きさ・入力と出力の属性・`SV_DispatchGrid` の誤り ([HL0702](docs/rules/HL0702.md))
+- HL0511: 優先順位が同じ多重定義が複数あり、呼び出す関数を 1 つに決められない呼び出し (FXC の X3067、DXC の `call to … is ambiguous`)。
+  `f(half)` と `f(float)` に対する `f(0.5)` や、FXC での、プロトタイプと定義で `const` の有無が違う関数の呼び出しなど。優先順位の規則は FXC と DXC で測定したもの ([HL0511](docs/rules/HL0511.md))
 - CF0405: 配列を宣言していないシェーダーでも、配列の仮引数に配列でない値を渡す呼び出しを報告する (HLSL)
-- HL0367: ノードシェーダーのレコードに指定した、構造体でない型と、フィールドを持たない構造体も報告する
+- HL0403: ノードシェーダーのレコードに指定した、構造体でない型と、フィールドを持たない構造体も報告する
 - CF0510: ベクトル・行列・多次元の配列・構造体の配列のフィールドの、範囲を超えた添字と、負の添字も報告する (HLSL)。
   添字には定数どうしの計算・`static const` の変数・列挙子を使用でき、FXC では書き換えていない変数と、回数の決まったループの変数の値も確認する
 - HLSL: typedef で名前を付けた配列 (`typedef float Pair[2];`) を、元の配列として検査する。1 つの typedef に複数の名前を書いたもの (`typedef int A[2], B;`) にも対応する
-- HL0363: 行列から、成分の少ない配列や構造体への明示的な型変換も報告する (FXC)
+- HL0503: 行列から、成分の少ない配列や構造体への明示的な型変換も報告する (FXC)
 - CF0312: テクスチャ・バッファ・サンプラー・数値に存在しないメソッドの呼び出しと、括弧を付けずに書いたメソッドの名前 (HLSL)
-- HL0365: `GetDimensions` などのメソッドが結果を書き込む引数に渡した、`const` の変数・定数バッファの変数・読み取り専用のリソースの要素
+- HL0505: `GetDimensions` などのメソッドが結果を書き込む引数に渡した、`const` の変数・定数バッファの変数・読み取り専用のリソースの要素
 - HLSL: 宣言されていない型の名前 (`Float3 color;`・`ulong count;`・`Buffer<Foo>` など) を CF0310 で報告する。これまでは変数と関数の名前だけを確認していた。
   使用する位置より後ろで宣言した構造体、名前空間を指定していない型、コンパイラに存在しない型 (FXC の `RayDesc` など) も対象にする
 - HLSL: `int64_t`・`float32_t`・`float16_t` などを使用できない設定 (`enable-16bit-types` の指定がない場合など) での使用を、汎用の HLSL と Unreal でも HL0003 で報告する
-- HL0367: `RWTexture2D`・`StructuredBuffer`・`ConstantBuffer` などの、省略できない要素の型の省略も報告する
-- HL0367: リソースをフィールドに持つ構造体を、`StructuredBuffer`・ノードシェーダーのレコード・`ConstantBuffer` の配列の要素に指定した場合と、`groupshared` の変数に指定した場合 (FXC) も報告する
-- HL0365: グローバルなテクスチャ・バッファ・サンプラーへの代入を、DXC でも報告する
-- HL0369: `[shader("…")]` の誤った値と、値の異なる `[shader]`・`[WaveSize]` の重複も報告する (DXC)
-- HL0379: `dx::HitObject`・線形代数の行列・成分が 5 つ以上のベクトルを、定数バッファ、エントリポイントの入出力、`groupshared` の変数などの使用できない場所で使用しているコード (DXC。[HL0379](docs/rules/HL0379.md))
-- HL0380: 大きさの上限 (65536 バイト) を超える `cbuffer`・`ConstantBuffer<T>`・グローバル変数。FXC では使用しない `cbuffer` も報告する ([HL0380](docs/rules/HL0380.md))
-- HL0381: テクスチャ・バッファ・サンプラー・文字列・関数の名前の、変換できない型への代入・初期化・型変換と、実引数・戻り値での使用。
-  要素の型が違うリソース (`Texture2D<float4>` と `Texture2D<float>` など) の間の代入も報告する ([HL0381](docs/rules/HL0381.md))
-- HL0382: 配列の大きさの誤り。定数ではない変数 (定数バッファの変数や仮引数) を使用した大きさ、負の値、範囲外の値と、省略できない場所での省略を報告する ([HL0382](docs/rules/HL0382.md))
-- HL0383: HLSL では使用できない初期化の書き方。構造体と配列のコンストラクター、変数の初期化子以外の `{ … }`、`float2 v(1, 2);`、`float3()`、
-  構造体のフィールドの既定の値を報告する ([HL0383](docs/rules/HL0383.md))
-- HL0384: 数値・リソース・`enum` の型か、自分自身を継承している構造体と、継承元の誤った組み合わせ ([HL0384](docs/rules/HL0384.md))
-- HL0385: ループと分岐の属性の、一緒に使用できない組み合わせ (`[loop][unroll]`・`[branch][flatten]` など) と、誤った引数 ([HL0385](docs/rules/HL0385.md))
-- HL0369: `[WaveSize]` の誤った値とシェーダーモデル、コンパイルするステージでは使用できない属性 (ピクセルシェーダーの `[numthreads]` など)、FXC での属性の重複と大文字・小文字の違いも報告する ([HL0369](docs/rules/HL0369.md))
-- HL0362: シェーダーモデル 6.7 以上で必須になる、ペイロードの `[raypayload]` とアクセス修飾子の不足も報告する。設定 `hlsl: payload-qualifiers` で、必須にするかを指定できる ([HL0362](docs/rules/HL0362.md))
+- HL0403: `RWTexture2D`・`StructuredBuffer`・`ConstantBuffer` などの、省略できない要素の型の省略も報告する
+- HL0403: リソースをフィールドに持つ構造体を、`StructuredBuffer`・ノードシェーダーのレコード・`ConstantBuffer` の配列の要素に指定した場合と、`groupshared` の変数に指定した場合 (FXC) も報告する
+- HL0505: グローバルなテクスチャ・バッファ・サンプラーへの代入を、DXC でも報告する
+- HL0701: `[shader("…")]` の誤った値と、値の異なる `[shader]`・`[WaveSize]` の重複も報告する (DXC)
+- HL0405: `dx::HitObject`・線形代数の行列・成分が 5 つ以上のベクトルを、定数バッファ、エントリポイントの入出力、`groupshared` の変数などの使用できない場所で使用しているコード (DXC。[HL0405](docs/rules/HL0405.md))
+- HL0216: 大きさの上限 (65536 バイト) を超える `cbuffer`・`ConstantBuffer<T>`・グローバル変数。FXC では使用しない `cbuffer` も報告する ([HL0216](docs/rules/HL0216.md))
+- HL0512: テクスチャ・バッファ・サンプラー・文字列・関数の名前の、変換できない型への代入・初期化・型変換と、実引数・戻り値での使用。
+  要素の型が違うリソース (`Texture2D<float4>` と `Texture2D<float>` など) の間の代入も報告する ([HL0512](docs/rules/HL0512.md))
+- HL0406: 配列の大きさの誤り。定数ではない変数 (定数バッファの変数や仮引数) を使用した大きさ、負の値、範囲外の値と、省略できない場所での省略を報告する ([HL0406](docs/rules/HL0406.md))
+- HL0407: HLSL では使用できない初期化の書き方。構造体と配列のコンストラクター、変数の初期化子以外の `{ … }`、`float2 v(1, 2);`、`float3()`、
+  構造体のフィールドの既定の値を報告する ([HL0407](docs/rules/HL0407.md))
+- HL0408: 数値・リソース・`enum` の型か、自分自身を継承している構造体と、継承元の誤った組み合わせ ([HL0408](docs/rules/HL0408.md))
+- HL0603: ループと分岐の属性の、一緒に使用できない組み合わせ (`[loop][unroll]`・`[branch][flatten]` など) と、誤った引数 ([HL0603](docs/rules/HL0603.md))
+- HL0701: `[WaveSize]` の誤った値とシェーダーモデル、コンパイルするステージでは使用できない属性 (ピクセルシェーダーの `[numthreads]` など)、FXC での属性の重複と大文字・小文字の違いも報告する ([HL0701](docs/rules/HL0701.md))
+- HL0402: シェーダーモデル 6.7 以上で必須になる、ペイロードの `[raypayload]` とアクセス修飾子の不足も報告する。設定 `hlsl: payload-qualifiers` で、必須にするかを指定できる ([HL0402](docs/rules/HL0402.md))
 - HL0003: 入れ子の型引数を閉じる `>>` (`Buffer<vector<float, 4>>`) を報告する。HLSL 202x より前の DXC と FXC は受け付けない ([HL0003](docs/rules/HL0003.md))
 - CF0302: システム値の型を、DXC と FXC のすべてのステージと型の組を確認した結果で検査する。最小精度の型・`half`・`bool` と、`SV_ClipDistance` の配列も対象にする ([CF0302](docs/rules/CF0302.md))
-- HL0369: ピクセルシェーダーの出力に使用できないセマンティクス、`SV_DepthGreaterEqual` などに必要な `centroid` の付け忘れ、テッセレーションの係数の不足と大きさ、
-  入出力に使用した `double` と 64 ビットの整数も報告する ([HL0369](docs/rules/HL0369.md))
+- HL0701: ピクセルシェーダーの出力に使用できないセマンティクス、`SV_DepthGreaterEqual` などに必要な `centroid` の付け忘れ、テッセレーションの係数の不足と大きさ、
+  入出力に使用した `double` と 64 ビットの整数も報告する ([HL0701](docs/rules/HL0701.md))
 - HL0356: ピクセルシェーダー以外での、`RasterizerOrdered` で始まるリソースの読み取りも報告する ([HL0356](docs/rules/HL0356.md))
-- HL0367: `ConstantBuffer`・`TextureBuffer` の要素に指定した、構造体でない型 (`ConstantBuffer<float4>` など) も報告する。
-  FXC では、`typedef` で名前を付けた構造体と、フィールドの存在しない構造体も報告する ([HL0367](docs/rules/HL0367.md))
-- HL0393: `cbuffer` の中のリソースの配列と、リソースを持つ構造体の配列の、実行時に決まる添字も報告する (DXC と FXC。[HL0393](docs/rules/HL0393.md))
-- HL0392: DXC でコンパイルする、エントリポイントの多重定義も報告する ([HL0392](docs/rules/HL0392.md))
-- HL0403: レイトレーシングのエントリポイントに付けた `[RootSignature]` も報告する ([HL0403](docs/rules/HL0403.md))
+- HL0403: `ConstantBuffer`・`TextureBuffer` の要素に指定した、構造体でない型 (`ConstantBuffer<float4>` など) も報告する。
+  FXC では、`typedef` で名前を付けた構造体と、フィールドの存在しない構造体も報告する ([HL0403](docs/rules/HL0403.md))
+- HL0608: `cbuffer` の中のリソースの配列と、リソースを持つ構造体の配列の、実行時に決まる添字も報告する (DXC と FXC。[HL0608](docs/rules/HL0608.md))
+- HL0411: DXC でコンパイルする、エントリポイントの多重定義も報告する ([HL0411](docs/rules/HL0411.md))
+- HL0704: レイトレーシングのエントリポイントに付けた `[RootSignature]` も報告する ([HL0704](docs/rules/HL0704.md))
 - CF0401: `groupshared` の仮引数に渡した、`groupshared` でない値と型の異なる値も報告する ([CF0401](docs/rules/CF0401.md))
-- HL0379: `void` の変数・仮引数・フィールド、使用できない `sizeof`、構造体の中の `typedef`、`TraceRay` などに渡した構造体でない値も報告する ([HL0379](docs/rules/HL0379.md))
-- HL0364: 条件演算子 (`?:`) の条件と値の成分の数が一致しない式も報告する ([HL0364](docs/rules/HL0364.md))
-- HL0374: `vector`・`matrix` の要素の数に指定した、コンパイル時に決まらない変数も報告する ([HL0374](docs/rules/HL0374.md))
-- HL0383: 大きさを省略した配列の、初期化子の成分の過不足も報告する ([HL0383](docs/rules/HL0383.md))
-- HL0381: ノードシェーダーのレコードと出力を、型の異なる変数に代入しているコードも報告する ([HL0381](docs/rules/HL0381.md))
-- HL0358: `export` か `[noinline]` を付けた関数の、`groupshared` の仮引数も報告する ([HL0358](docs/rules/HL0358.md))
-- HL0379・HL0384: 整数でない型を基にした列挙型と、`RayDesc` などの組み込みの型の継承も報告する
-- CF0312・HL0402 など: `ConstantBuffer<T>`・`TextureBuffer<T>` の変数から参照した `T` のメンバーとメソッドも検査する。`RayDesc` などの組み込みの構造体のメンバーも対象にする
-- HL0386: 浮動小数の接尾辞 `f16`・`f32`・`f64` の誤りも報告する ([HL0386](docs/rules/HL0386.md))
-- HL0367: ノードシェーダーのレコードに指定した `vector`・`matrix`・列挙型も報告する
+- HL0405: `void` の変数・仮引数・フィールド、使用できない `sizeof`、構造体の中の `typedef`、`TraceRay` などに渡した構造体でない値も報告する ([HL0405](docs/rules/HL0405.md))
+- HL0504: 条件演算子 (`?:`) の条件と値の成分の数が一致しない式も報告する ([HL0504](docs/rules/HL0504.md))
+- HL0404: `vector`・`matrix` の要素の数に指定した、コンパイル時に決まらない変数も報告する ([HL0404](docs/rules/HL0404.md))
+- HL0407: 大きさを省略した配列の、初期化子の成分の過不足も報告する ([HL0407](docs/rules/HL0407.md))
+- HL0512: ノードシェーダーのレコードと出力を、型の異なる変数に代入しているコードも報告する ([HL0512](docs/rules/HL0512.md))
+- HL0401: `export` か `[noinline]` を付けた関数の、`groupshared` の仮引数も報告する ([HL0401](docs/rules/HL0401.md))
+- HL0405・HL0408: 整数でない型を基にした列挙型と、`RayDesc` などの組み込みの型の継承も報告する
+- CF0312・HL0417 など: `ConstantBuffer<T>`・`TextureBuffer<T>` の変数から参照した `T` のメンバーとメソッドも検査する。`RayDesc` などの組み込みの構造体のメンバーも対象にする
+- HL0409: 浮動小数の接尾辞 `f16`・`f32`・`f64` の誤りも報告する ([HL0409](docs/rules/HL0409.md))
+- HL0403: ノードシェーダーのレコードに指定した `vector`・`matrix`・列挙型も報告する
 - CF0410 など: 型引数を付けた `ByteAddressBuffer` の `Load<T>` の値の型も検査する
-- HL0379: ライブラリの `export` の関数の仮引数と戻り値に使用したリソースも報告する ([HL0379](docs/rules/HL0379.md))
-- HL0379: `ReportHit`・`DispatchMesh` などに渡す構造体、パッチ定数関数の仮引数と戻り値、`Load`・`Store` の型引数、`typedef`・`using` で付けた別名も検査する。
+- HL0405: ライブラリの `export` の関数の仮引数と戻り値に使用したリソースも報告する ([HL0405](docs/rules/HL0405.md))
+- HL0405: `ReportHit`・`DispatchMesh` などに渡す構造体、パッチ定数関数の仮引数と戻り値、`Load`・`Store` の型引数、`typedef`・`using` で付けた別名も検査する。
   成分が 5 つ以上のベクトルのスウィズルも報告する
-- HL0394: シェーダーモデル 6.10 で追加された線形代数の関数 (`dx::__builtin_LinAlg_…`) も報告する
+- HL0703: シェーダーモデル 6.10 で追加された線形代数の関数 (`dx::__builtin_LinAlg_…`) も報告する
 - HLSL: `using Name = Type;` で付けた別名を、`typedef` と同じく元の型として検査する
 - HLSL: `defines` と `--define` で指定したマクロを展開したコードの誤りを、マクロを使用した位置に報告する。`##` で連結した名前の誤りも、マクロを呼び出した位置に報告する
 - HL0356: `#if` の条件によって使用する箇所では、報告する構成をメッセージに表示する
-- HL0375: `Load<string>`・`Load<dx::HitObject>` など、使用できない型引数も報告する ([HL0375](docs/rules/HL0375.md))
+- HL0509: `Load<string>`・`Load<dx::HitObject>` など、使用できない型引数も報告する ([HL0509](docs/rules/HL0509.md))
 - CF0310: `dx::` も `using namespace dx` も付けていない `HitObject::…` と `MaybeReorderThread` の呼び出しを報告する (HLSL)
-- HL0387: 予約語や組み込みの型の名前を使用した、変数・仮引数・関数・構造体などの名前 (`float point`・`int new`、FXC での `sampler`・`texture`・`pass` など。[HL0387](docs/rules/HL0387.md))
-- HL0388: 繰り返しの回数がコンパイル時に決まらないループの `[unroll]` (`[unroll] for (uint i = 0; i < _Count; i++)` など)。FXC では、1024 回以上のループの `[unroll]` も報告する ([HL0388](docs/rules/HL0388.md))
-- HL0389: 条件が常に真で、`break` も `return` も存在しないループ ([HL0389](docs/rules/HL0389.md))
-- HL0390: 値を代入していない成分が存在する、`out` の仮引数 (FXC) と、エントリポイントのシステム値の出力 (`SV_Position`・`SV_Depth` など。DXC と FXC。[HL0390](docs/rules/HL0390.md))
-- HL0391: FXC でコンパイルするエントリポイントの、値を代入していない変数の演算 (`float3 color; color += light;` など) ([HL0391](docs/rules/HL0391.md))
-- HL0392: 同じ関数の宣言と定義で一致しない、戻り値の型・`static` の有無・仮引数の既定値 ([HL0392](docs/rules/HL0392.md))
-- HL0393: 実行時に決まる値を使用した、テクスチャ・サンプラー・バッファの配列の添字 (FXC のシェーダーモデル 5.0 以前の X3512。[HL0393](docs/rules/HL0393.md))
-- HL0394: ターゲットのシェーダーモデルが対応していない、組み込みの関数・メソッド・型 ([HL0394](docs/rules/HL0394.md))
-- HL0395: 整数の値に付けた `centroid`・`linear` など、値に使用できない補間の修飾子 ([HL0395](docs/rules/HL0395.md))
-- HL0396: DXC でコンパイルするコードの、条件が成り立たないか、条件が定数式でない `_Static_assert` ([HL0396](docs/rules/HL0396.md))
-- HL0397: 初期値のない `const` の局所変数 (FXC) と、定義が存在しないか、構造体の中では初期化できない静的なメンバー ([HL0397](docs/rules/HL0397.md))
-- HL0398: `string` を使用できない場所 (関数の戻り値、DXC では仮引数・局所変数・構造体のメンバー・配列など) での使用と、`string` の変数の正しくない初期値 ([HL0398](docs/rules/HL0398.md))
-- HL0399: DXR のサブオブジェクト (`GlobalRootSignature`・`TriangleHitGroup` など) の、値の数と種類、宣言する場所の誤り ([HL0399](docs/rules/HL0399.md))
-- HL0400: ビットフィールドの、型のビット数を超えるビット数、整数でない型、構造体のメンバー以外での指定 ([HL0400](docs/rules/HL0400.md))
-- HL0401: `InterlockedAdd` などの対象に、局所変数・`static` の変数・仮引数か、`RWTexture2D<uint2>` などの成分を指定した呼び出し ([HL0401](docs/rules/HL0401.md))
-- HL0402: HLSL 202x の、`const` の値からの `const` でないメソッドの呼び出しと、`const` のメソッドの中での書き込み ([HL0402](docs/rules/HL0402.md))
-- HL0403: `[numthreads]`・`[domain]`・`[maxvertexcount]`・`[clipplanes]` などの属性の、正しくない数と種類の引数と、変数・文・構造体などに付けた関数の属性 ([HL0403](docs/rules/HL0403.md))
-- HL0404: ワークグラフのノードのレコードと出力の型に存在しない、メソッド・メンバー・添字の使用と、`[NodeTrackRWInputSharing]` を付けていないレコードの `FinishedCrossGroupSharing` の呼び出し ([HL0404](docs/rules/HL0404.md))
-- HL0365: 読み取り専用のノードのレコード (`ThreadNodeInputRecord` など) のメンバーへの書き込みも報告する
-- HL0377: `[NodeTrackRWInputSharing]` を付けたレコードを `RWDispatchNodeInputRecord` 以外の入力に使用した場合も報告する。1 つの仮引数に複数の誤りがある場合は、すべて報告する
-- HL0385: 回数に文字列を指定した `[unroll("2")]` も報告する (DXC)
+- HL0410: 予約語や組み込みの型の名前を使用した、変数・仮引数・関数・構造体などの名前 (`float point`・`int new`、FXC での `sampler`・`texture`・`pass` など。[HL0410](docs/rules/HL0410.md))
+- HL0604: 繰り返しの回数がコンパイル時に決まらないループの `[unroll]` (`[unroll] for (uint i = 0; i < _Count; i++)` など)。FXC では、1024 回以上のループの `[unroll]` も報告する ([HL0604](docs/rules/HL0604.md))
+- HL0605: 条件が常に真で、`break` も `return` も存在しないループ ([HL0605](docs/rules/HL0605.md))
+- HL0606: 値を代入していない成分が存在する、`out` の仮引数 (FXC) と、エントリポイントのシステム値の出力 (`SV_Position`・`SV_Depth` など。DXC と FXC。[HL0606](docs/rules/HL0606.md))
+- HL0607: FXC でコンパイルするエントリポイントの、値を代入していない変数の演算 (`float3 color; color += light;` など) ([HL0607](docs/rules/HL0607.md))
+- HL0411: 同じ関数の宣言と定義で一致しない、戻り値の型・`static` の有無・仮引数の既定値 ([HL0411](docs/rules/HL0411.md))
+- HL0608: 実行時に決まる値を使用した、テクスチャ・サンプラー・バッファの配列の添字 (FXC のシェーダーモデル 5.0 以前の X3512。[HL0608](docs/rules/HL0608.md))
+- HL0703: ターゲットのシェーダーモデルが対応していない、組み込みの関数・メソッド・型 ([HL0703](docs/rules/HL0703.md))
+- HL0215: 整数の値に付けた `centroid`・`linear` など、値に使用できない補間の修飾子 ([HL0215](docs/rules/HL0215.md))
+- HL0412: DXC でコンパイルするコードの、条件が成り立たないか、条件が定数式でない `_Static_assert` ([HL0412](docs/rules/HL0412.md))
+- HL0413: 初期値のない `const` の局所変数 (FXC) と、定義が存在しないか、構造体の中では初期化できない静的なメンバー ([HL0413](docs/rules/HL0413.md))
+- HL0414: `string` を使用できない場所 (関数の戻り値、DXC では仮引数・局所変数・構造体のメンバー・配列など) での使用と、`string` の変数の正しくない初期値 ([HL0414](docs/rules/HL0414.md))
+- HL0415: DXR のサブオブジェクト (`GlobalRootSignature`・`TriangleHitGroup` など) の、値の数と種類、宣言する場所の誤り ([HL0415](docs/rules/HL0415.md))
+- HL0416: ビットフィールドの、型のビット数を超えるビット数、整数でない型、構造体のメンバー以外での指定 ([HL0416](docs/rules/HL0416.md))
+- HL0513: `InterlockedAdd` などの対象に、局所変数・`static` の変数・仮引数か、`RWTexture2D<uint2>` などの成分を指定した呼び出し ([HL0513](docs/rules/HL0513.md))
+- HL0417: HLSL 202x の、`const` の値からの `const` でないメソッドの呼び出しと、`const` のメソッドの中での書き込み ([HL0417](docs/rules/HL0417.md))
+- HL0704: `[numthreads]`・`[domain]`・`[maxvertexcount]`・`[clipplanes]` などの属性の、正しくない数と種類の引数と、変数・文・構造体などに付けた関数の属性 ([HL0704](docs/rules/HL0704.md))
+- HL0705: ワークグラフのノードのレコードと出力の型に存在しない、メソッド・メンバー・添字の使用と、`[NodeTrackRWInputSharing]` を付けていないレコードの `FinishedCrossGroupSharing` の呼び出し ([HL0705](docs/rules/HL0705.md))
+- HL0505: 読み取り専用のノードのレコード (`ThreadNodeInputRecord` など) のメンバーへの書き込みも報告する
+- HL0702: `[NodeTrackRWInputSharing]` を付けたレコードを `RWDispatchNodeInputRecord` 以外の入力に使用した場合も報告する。1 つの仮引数に複数の誤りがある場合は、すべて報告する
+- HL0603: 回数に文字列を指定した `[unroll("2")]` も報告する (DXC)
 - HL0003: HLSL 2021 以前での `const` のメソッド・`mutable`・可変個の型引数、DXC での `namespace A::B` と `cbuffer` の中の `typedef` など、HLSL 202x で取り除かれた `shared`・`uniform`・`interface` なども報告する
-- HL0374・HL0367: 要素の型に指定した `string` と、`static const` の変数で指定した範囲外の要素の数も報告する
-- HL0381: 数値から `string` への変換と、`auto` か数値の変数に代入した `ResourceDescriptorHeap[i]` も報告する
-- HL0358: `row_major` と `column_major` の組、型引数と型変換の修飾子 (`vector<row_major float, 2>` など)、typedef の別名と一致しない修飾子、型名の後ろに書いた修飾子 (`float4 row_major m`)、`precise const` の関数 (FXC) も報告する
+- HL0404・HL0403: 要素の型に指定した `string` と、`static const` の変数で指定した範囲外の要素の数も報告する
+- HL0512: 数値から `string` への変換と、`auto` か数値の変数に代入した `ResourceDescriptorHeap[i]` も報告する
+- HL0401: `row_major` と `column_major` の組、型引数と型変換の修飾子 (`vector<row_major float, 2>` など)、typedef の別名と一致しない修飾子、型名の後ろに書いた修飾子 (`float4 row_major m`)、`precise const` の関数 (FXC) も報告する
 - HL0003: FXC での `_Static_assert` と、HLSL 202x より前の `static_assert` も報告する
-- HL0357 / HL0381: `ConstantBuffer<T>`・`TextureBuffer<T>` の値への演算子と、`T` 以外の型への変換も報告する
-- HL0366: `S::f` と書いて呼び出す静的なメソッド、名前空間の関数、テンプレートの関数の再帰も報告する
-- HL0369: ノード以外のエントリポイントに付けたノードの属性 (DXC)、属性の重複 (FXC)、メッシュシェーダーの `primitives` に付けた `centroid`・`sample` も報告する
+- HL0501 / HL0512: `ConstantBuffer<T>`・`TextureBuffer<T>` の値への演算子と、`T` 以外の型への変換も報告する
+- HL0601: `S::f` と書いて呼び出す静的なメソッド、名前空間の関数、テンプレートの関数の再帰も報告する
+- HL0701: ノード以外のエントリポイントに付けたノードの属性 (DXC)、属性の重複 (FXC)、メッシュシェーダーの `primitives` に付けた `centroid`・`sample` も報告する
 - HL0003: FXC が宣言しない組み込み関数 (`WaveActiveSum`・`TraceRay`・`select` など) と型 (`FeedbackTexture2D`・シェーダーモデル 5.0 以前の `ConstantBuffer<T>` など) も報告する
 - HL0356: `GetRenderTargetSampleCount`・`GetRenderTargetSamplePosition` のピクセルシェーダー以外での使用と、DXC のコンピュートシェーダーの微分に必要な `[numthreads]` の条件
 - CF0302: セマンティクス (`SV_Barycentrics`・`SV_ViewID`・`SV_ShadingRate` など) に対応していない、DXC のシェーダーモデル
-- HL0373: 書き込みのメソッド (`Store` など) に渡した値、`static` の変数、配列の仮引数、レイトレーシングのシェーダーでの、1 つに決まらないリソースの使用
-- HL0386: コンパイラが受け付けない数値リテラル (`1f`・`1.0lf`・`09` と、FXC での `0b11`・`1ull` など。[HL0386](docs/rules/HL0386.md))
+- HL0602: 書き込みのメソッド (`Store` など) に渡した値、`static` の変数、配列の仮引数、レイトレーシングのシェーダーでの、1 つに決まらないリソースの使用
+- HL0409: コンパイラが受け付けない数値リテラル (`1f`・`1.0lf`・`09` と、FXC での `0b11`・`1ull` など。[HL0409](docs/rules/HL0409.md))
 - HL0210: エントリポイントの、別々の仮引数・戻り値・基底の構造体での重複と、番号を省略した場合・配列・行列の番号の重なりも報告する。FXC でも、型の違う入力の重複と、1 つのレジスターに収まらない出力の重複はエラーにする (X3536・X4503・X4574)
-- HL0369: レイトレーシングのエントリポイントの仮引数の数・修飾子・型と戻り値、コンパイルするステージと一致しない `[shader("…")]`、エントリポイント以外の関数の `inout` のないストリーム、
+- HL0701: レイトレーシングのエントリポイントの仮引数の数・修飾子・型と戻り値、コンパイルするステージと一致しない `[shader("…")]`、エントリポイント以外の関数の `inout` のないストリーム、
   `export` の関数で受け渡すリソース (DXC) と、`SV_Coverage` と `SV_InnerCoverage` の両方の使用も報告する
 - HL0355 / HL0356: `EvaluateAttributeCentroid`・`EvaluateAttributeAtSample`・`EvaluateAttributeSnapped` に渡した補間する入力でない値と、ピクセルシェーダー以外での使用
-- HL0358: 局所変数と typedef に付けたセマンティクスと、局所変数に付けた `register` (FXC)
-- HL0361: `AddUint64` に渡した、成分が 1 つか 3 つの値 (DXC)、組み込み関数に渡した文字列、Interlocked の関数に渡したビットフィールド (DXC)
-- HL0361: 組み込み関数が受け付けない形の引数 (`cross` の 2 成分のベクトル、`transpose` のベクトル、`max` に渡したベクトルと行列の組など) と、リソース・構造体・配列
-- HL0376: 条件演算子で選択したベクトルと、展開されないループの変数を使用したオフセット
-- HL0381: 数値を初期化するリスト (`float2 v = { tex, 1 };`) に書いたテクスチャ・バッファ・サンプラー (DXC)
+- HL0401: 局所変数と typedef に付けたセマンティクスと、局所変数に付けた `register` (FXC)
+- HL0502: `AddUint64` に渡した、成分が 1 つか 3 つの値 (DXC)、組み込み関数に渡した文字列、Interlocked の関数に渡したビットフィールド (DXC)
+- HL0502: 組み込み関数が受け付けない形の引数 (`cross` の 2 成分のベクトル、`transpose` のベクトル、`max` に渡したベクトルと行列の組など) と、リソース・構造体・配列
+- HL0510: 条件演算子で選択したベクトルと、展開されないループの変数を使用したオフセット
+- HL0512: 数値を初期化するリスト (`float2 v = { tex, 1 };`) に書いたテクスチャ・バッファ・サンプラー (DXC)
 - CF0314: 列挙型と列挙子の名前の重複も報告する (HLSL。[CF0314](docs/rules/CF0314.md))
 - CF0314: `cbuffer` のメンバー・構造体のフィールドとメソッド・typedef の名前の重複と、変数と関数の同じ名前 (HLSL)。FXC では、構造体と同じ名前の変数・関数も報告する
-- CF0401 / CF0402 / CF0403 / HL0365: 構造体のメソッド (`s.f(x)`・`S::f(x)`) と名前空間の関数 (`n::f(x)`) に渡した引数も検査する (HLSL)
+- CF0401 / CF0402 / CF0403 / HL0505: 構造体のメソッド (`s.f(x)`・`S::f(x)`) と名前空間の関数 (`n::f(x)`) に渡した引数も検査する (HLSL)
 - CF0401: `out` / `inout` のベクトルか行列の仮引数に渡した、スカラーの変数 (FXC)
 - CF0501: FXC だけでコンパイルする場合に、呼び出されるメソッドと名前空間の関数の、値を返さない経路も報告する
-- HL0358: 符号なしの型に付けた `unsigned` (`unsigned uint`。FXC)、同じ修飾子の重複、型の直前に書いていない `snorm`・`unorm`・`unsigned` (FXC)
+- HL0401: 符号なしの型に付けた `unsigned` (`unsigned uint`。FXC)、同じ修飾子の重複、型の直前に書いていない `snorm`・`unorm`・`unsigned` (FXC)
 - CF0401 / CF0403: `out` / `inout` のスカラーの仮引数に渡したベクトルと行列、符号を反転した値、`x++` の結果、`true`・`false` (HLSL)
-- HL0365 などの式の型を使用する検査: `InputPatch`・`OutputPatch` の要素の型も求める
-- HL0369: メッシュシェーダーと増幅シェーダーの誤り (`SetMeshOutputCounts`・`DispatchMesh` の不足・重複・条件の中の呼び出し、出力の配列の大きさとインデックスの型、
+- HL0505 などの式の型を使用する検査: `InputPatch`・`OutputPatch` の要素の型も求める
+- HL0701: メッシュシェーダーと増幅シェーダーの誤り (`SetMeshOutputCounts`・`DispatchMesh` の不足・重複・条件の中の呼び出し、出力の配列の大きさとインデックスの型、
   出力の読み取り、ペイロードと出力の大きさの上限など)、`groupshared` の配列の大きさの合計、ハルシェーダーとパッチ定数関数の `InputPatch`・`OutputPatch` の誤りも報告する
 - HL0210: メッシュシェーダーの頂点の出力と、プリミティブの出力の中での重複も、エラーとして報告する
-- HL0369: ジオメトリシェーダーの、種類の一致しない入力 (`line` と `lineadj` など)、`point` などを付けていない頂点の入力、出力する頂点の成分の合計が 1024 を超える `[maxvertexcount]`、
+- HL0701: ジオメトリシェーダーの、種類の一致しない入力 (`line` と `lineadj` など)、`point` などを付けていない頂点の入力、出力する頂点の成分の合計が 1024 を超える `[maxvertexcount]`、
   出力ストリームの不足と `PointStream` 以外の複数のストリーム (DXC) も報告する。値を返さない関数に付けたセマンティクス (`void main() : SV_Target`) も報告する
 - HL0356: ピクセルシェーダー以外での、`RasterizerOrderedTexture2D` などへの書き込みも報告する
 - HLSL: 前方宣言だけの構造体 (`struct S;`) を変数・仮引数・要素の型などに使用した箇所を CF0310 で報告する (DXC)。FXC は前方宣言を受け付けないため、HL0003 で報告する
 - HLSL: 可変長引数 (`void f(int a, ...)`) を、DXC でも CF0001 で報告する
-- HL0358: 整数でない型の `unsigned` (`unsigned float2`) と、`signed` も報告する
+- HL0401: 整数でない型の `unsigned` (`unsigned float2`) と、`signed` も報告する
 - HLSL: 構造体が関わる暗黙の変換 (CF0401・CF0410・CF0411) を、FXC と HLSL 2018 以前の DXC でも検査する。`out`・`inout` の構造体の仮引数も対象にする
 - HLSL: 数値型のコンストラクタに値を 1 つだけ渡し、成分の数が一致しないもの (`float3(1)`・`float2(color)`) と、配列や構造体を渡して一致しないものを CF0404 で報告する
-- HL0363: 構造体と配列の明示的な型変換で、値の成分の数が不足しているものも報告する
+- HL0503: 構造体と配列の明示的な型変換で、値の成分の数が不足しているものも報告する
 - HLSL: 設定ファイルの `hlsl:` に `backwards-compatibility` を追加する。`true` で互換モード (DXC の `-Gec`、FXC の `/Gec`) でコンパイルするものとして扱い、定数バッファの変数への書き込みを報告しない
 - HLSL: 括弧を伴う注釈を `register`・`packoffset` とペイロードのアクセス修飾子 (`read`・`write`) だけに限り、ほかの注釈の括弧 (`registers(u3)`・`REGISTER(t0)` など) と括弧を付けていない `register` を構文の誤り (CF0001) にする
 - SG0102: 組み込みの属性を、付けられない対象に付けたコード (構造体の `[numthreads]`、`if` の `[unroll]` など) も報告する (slangc の E31002)
 - CF0310 (Slang): `[numthreads(COUNT, 1, 1)]` などの、属性の引数の宣言されていない名前も報告する
 - SG0309: `set` を持つ property と `__subscript` を経由した、uniform・`const` の値と、`[mutating]` でないメソッドの中の自分への書き込みも報告する (slangc の E30011・E40017)
 - SG0352: `constexpr` を付けていない仮引数を使用したテクスチャのオフセットも報告する (slangc の E40013)
-- SG0392・SG0393・SG0394: Slang の配列・`Optional`・ポインターなどの変換、初期値が存在しない `var`・`let`、型の作成に渡す引数の数の誤り
-  ([SG0392](docs/rules/SG0392.md)・[SG0393](docs/rules/SG0393.md)・[SG0394](docs/rules/SG0394.md))
+- SG0510・SG0414・SG0511: Slang の配列・`Optional`・ポインターなどの変換、初期値が存在しない `var`・`let`、型の作成に渡す引数の数の誤り
+  ([SG0510](docs/rules/SG0510.md)・[SG0414](docs/rules/SG0414.md)・[SG0511](docs/rules/SG0511.md))
 - SG0359: `property`・`__subscript`・`static const`・`__init`・`associatedtype` の要件と、要件と仮引数の数・仮引数の型・戻り値の型・ジェネリックの仮引数の数が合わないメソッド。
   `extension T : IFoo` と列挙型の適合も検査する ([SG0359](docs/rules/SG0359.md))
 - SG0347: 継承の並びに書いた組み込みの型・列挙型と、自分自身に戻る継承。SG0101: `const` を書いていないか、浮動小数点数の型の、インターフェイスの値の要件。
@@ -236,33 +236,33 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Slang: `extension`・`property`・`__subscript` の本体を、関数の本体と同じように検査する。`extension` は、同じファイルのジェネリックでない構造体を拡張するものが対象
 - CF0410・CF0411 (Slang): 構造体のメソッドの中の代入・初期化・戻り値の型
 - CF0401〜CF0403・SG0309・HL0347 (Slang): 構造体のメソッドと名前空間の関数の呼び出しの、実引数の数と型。`this.` を省いた呼び出しと、型の名前を通した呼び出しも対象
-- SG0392: Slang の構造体・配列・行列の作成 (`S(a, b)`) と初期化子 (`{ a, b }`) に指定した、変換できない型の要素、`__init` が受け付けない型の引数、ジェネリックの構造体のフィールド (`Box<int>` の `value`) と
-  `ConstantBuffer<S>` の値の代入、ベクトルや構造体の添字。引数の数が `__init` の仮引数の数と一致しない作成は SG0394、配列のメンバー (`values.length`) と `ConstantBuffer<S>` に存在しないメンバーは CF0312 が報告する
-- SG0391: Slang の組み込み関数の、成分の型と構造体も検査する (`countbits` の `float`、`sin` の `bool`・列挙型・構造体、`min(float3, float2)`、`select` の一致しない型)。`ddx` などの微分と `WaveActiveSum` などの引数も検査する
-- Slang: 利用者が定義した演算子のどれも受け付けない型の演算 (SG0301)、`property`・`__subscript`・`AppendStructuredBuffer`・`ConsumeStructuredBuffer` の値の型 (SG0392)、
-  変数に代入したラムダ式と `fwd_diff(f)`・`bwd_diff(f)` の引数の数 (CF0402) と型 (SG0392)、`Optional`・`Tuple` に存在しないメンバー (CF0312) も検査する
-- SG0391: `StructuredBuffer.Load` と `ByteAddressBuffer` の `Load`・`Store` の引数の数と位置の型、`printf` の最初の引数も検査する
+- SG0510: Slang の構造体・配列・行列の作成 (`S(a, b)`) と初期化子 (`{ a, b }`) に指定した、変換できない型の要素、`__init` が受け付けない型の引数、ジェネリックの構造体のフィールド (`Box<int>` の `value`) と
+  `ConstantBuffer<S>` の値の代入、ベクトルや構造体の添字。引数の数が `__init` の仮引数の数と一致しない作成は SG0511、配列のメンバー (`values.length`) と `ConstantBuffer<S>` に存在しないメンバーは CF0312 が報告する
+- SG0509: Slang の組み込み関数の、成分の型と構造体も検査する (`countbits` の `float`、`sin` の `bool`・列挙型・構造体、`min(float3, float2)`、`select` の一致しない型)。`ddx` などの微分と `WaveActiveSum` などの引数も検査する
+- Slang: 利用者が定義した演算子のどれも受け付けない型の演算 (SG0301)、`property`・`__subscript`・`AppendStructuredBuffer`・`ConsumeStructuredBuffer` の値の型 (SG0510)、
+  変数に代入したラムダ式と `fwd_diff(f)`・`bwd_diff(f)` の引数の数 (CF0402) と型 (SG0510)、`Optional`・`Tuple` に存在しないメンバー (CF0312) も検査する
+- SG0509: `StructuredBuffer.Load` と `ByteAddressBuffer` の `Load`・`Store` の引数の数と位置の型、`printf` の最初の引数も検査する
 - SG0345: `defer` の中から外へ移動する `return`・`break`・`continue` も報告する
-- SG0388: const でない関数の外の変数を条件に使用した `static_assert` も報告する
-- SG0388: 変数の作成で呼び出される `__init` の中の `static_assert` と、`T` に別の型を指定した呼び出しがある `static_assert(T is float)` も報告する
-- SG0392: 関数の型と `IFunc` の仮引数に渡した、仮引数の数か型が一致しないラムダ式、変換できない `Optional` どうしの代入、構造体から `Optional<インターフェイス>` への代入も報告する
-- CF0412・SG0392 (Slang): 実引数に書いた並び (`f({ a, b })`) の、要素の数と型も検査する
+- SG0413: const でない関数の外の変数を条件に使用した `static_assert` も報告する
+- SG0413: 変数の作成で呼び出される `__init` の中の `static_assert` と、`T` に別の型を指定した呼び出しがある `static_assert(T is float)` も報告する
+- SG0510: 関数の型と `IFunc` の仮引数に渡した、仮引数の数か型が一致しないラムダ式、変換できない `Optional` どうしの代入、構造体から `Optional<インターフェイス>` への代入も報告する
+- CF0412・SG0510 (Slang): 実引数に書いた並び (`f({ a, b })`) の、要素の数と型も検査する
 - SG0301 (Slang): `select` の列挙型の値と、ほかの型の値の組み合わせも報告する
 - SG0341: 実引数の型が、取り除かれた多重定義の仮引数の型と一致する呼び出しも報告する
-- SG0392: 型引数が一致しないジェネリックのインターフェイス (`IProcessor<float>`) への代入と、`groupshared` の変数のアドレスの `int*` への代入も報告する
+- SG0510: 型引数が一致しないジェネリックのインターフェイス (`IProcessor<float>`) への代入と、`groupshared` の変数のアドレスの `int*` への代入も報告する
 - SG0102・SG0407: `static` のない `extern const`・`export const`、`static` の push constant、配列の特殊化定数も報告する
-- SG0374: `[require(…)]` に指定したシェーダーモデル・SPIR-V・GLSL のバージョンの不足、使用する型と `public` のインターフェイスの要件との不一致、
+- SG0702: `[require(…)]` に指定したシェーダーモデル・SPIR-V・GLSL のバージョンの不足、使用する型と `public` のインターフェイスの要件との不一致、
   `__target_switch` の `case` の不一致も報告する
 - SG0101 (Slang): `where` の制約に書いた構造体の定義も報告する
-- SG0387: ジェネリックの関数の中の、配列の要素数の計算での 0 での割り算も報告する
+- SG0604: ジェネリックの関数の中の、配列の要素数の計算での 0 での割り算も報告する
 - SG0309: Slang の関数が返した値への代入 (`f(x) = 1`) も報告する
 - CF0410・CF0412: HLSL と Slang の、関数の外の変数の初期化子 (Slang ではフィールドも) と、仮引数の既定値の型と要素の数も検査する (`static const float3 c = float2(1, 0);`)
 - CF0501 (Slang): ループと `switch` を含む経路も判定する。`slang: target` が `spirv`・`glsl`・`wgsl` の場合は、エントリポイントから呼び出す関数を、slangc と同じくエラーとして報告する
 - CF0510 (Slang): 長さを定数の名前で書いた配列、長さを省略した配列、多次元の配列、フィールドの配列の範囲外の添字も報告する
 - CF0510 (Slang): 生成するコードに含まれることを特定できない添字 (呼び出されない関数の中、使用しない値の読み取り) を、エラーから情報に変更する。slangc がコンパイルするため
-- CF0410・SG0301・SG0391 (Slang): `ConstantBuffer<T>`・`ParameterBlock<T>` の値のメンバーを含む式も検査する (`mul(camera.viewProjection, camera.position)`)
+- CF0410・SG0301・SG0509 (Slang): `ConstantBuffer<T>`・`ParameterBlock<T>` の値のメンバーを含む式も検査する (`mul(camera.viewProjection, camera.position)`)
 - CF0410 (Slang): 条件がベクトルの条件演算子の結果を、ベクトルとして検査する (`float a = normal > 0 ? 1 : 0;`)。条件と枝の成分の数の不一致は SG0301 が報告する
-- SG0391 (Slang): `InterlockedAdd` などの、元の値を受け取る引数に渡した、書き換えられない値と型の異なる変数も報告する
+- SG0509 (Slang): `InterlockedAdd` などの、元の値を受け取る引数に渡した、書き換えられない値と型の異なる変数も報告する
 - CF0312 (Slang): テクスチャやバッファの配列に、添字を付けずに書いたメンバーも報告する (`textures.Sample(…)`)
 - CF0310 (Slang): `import glsl;` と `#version` を書いていないファイルで使用した、GLSL だけの名前 (`mix`・`vec3`・`texture`・`gl_FragCoord` など) も報告する。
   slangc に `-allow-glsl` か `-lang glsl` を渡す場合は、設定ファイルに `slang: allow-glsl: true` を指定する
@@ -271,92 +271,92 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - CF0310 (Slang): `where` の左側の宣言されていない型の名前 (`where U : IFloat`) と、宣言されていない名前空間の `using` も報告する
 - CF0312 (Slang): 関数が返した `Tuple` と `Optional` の、存在しないメンバーも報告する (`f()._2`)
 - SG0363: 形の異なる値を同じ型の仮引数に渡した呼び出し (`pick(uv, normal)`) と、配列の大きさやベクトルの成分の数を決められない値を渡した呼び出しも報告する
-- SG0391: GLSL の書き方を有効にした場合だけ使用できる引数の数の呼び出しも報告する (`atan(y, x)`)
+- SG0509: GLSL の書き方を有効にした場合だけ使用できる引数の数の呼び出しも報告する (`atan(y, x)`)
 - Slang: `typedef` で宣言した配列の別名 (`typedef float Weights[4];`) を、配列として検査する (CF0410・CF0412・CF0510)
 - CF0312 (Slang): 型の名前を通して参照した、存在しない static のメンバー (`Light.Max`・`float.epsilon`)、数値に存在しないメソッド (`x.saturated()`)、
   インターフェイスを制約とする型の値の、存在しないメンバーも報告する。インターフェイスのメソッドと、数値の型を拡張する `extension` のメソッドの引数の数は CF0402 が報告する
 - SG0301 (Slang): `bool` の変数の算術の複合代入と増減 (`flag += 1`・`flag++`)、列挙型の変数の算術の複合代入も報告する
 - HL0347 (Slang): 列挙型の値どうしのビット演算と条件演算子の結果を、基の型でない数値に代入したコードも報告する
-- SG0392 (Slang): 多次元の配列の行と、次元の数か長さの異なる配列の代入も報告する
+- SG0510 (Slang): 多次元の配列の行と、次元の数か長さの異なる配列の代入も報告する
 - Slang: `typealias` で宣言した別名を、元の型として検査する
 - SG0358: ジェネリックでない構造体と数値の型に書いた型引数 (`Light<int>`) と、種類が異なる型引数 (値の仮引数に指定した型と、型の仮引数に指定した値) も報告する
-- SG0392: ジェネリックの型の値と数値の間の代入・型変換、型引数を書いた呼び出し (`f<int>(x)`) の実引数、構造体から数値と別の構造体への型変換
+- SG0510: ジェネリックの型の値と数値の間の代入・型変換、型引数を書いた呼び出し (`f<int>(x)`) の実引数、構造体から数値と別の構造体への型変換
 - SG0301: ジェネリックの型の値と数値の演算、構造体とスカラーの値の添字、関数でない値の呼び出し
 - SG0344: 型の名前を通した、`static` でないメソッドの呼び出し
-- HL0363・CF0404: Slang で受け付けられない、ベクトルの成分を減らす型変換も報告する (`(float3)color4`・`float3(color4)` など)
+- HL0503・CF0404: Slang で受け付けられない、ベクトルの成分を減らす型変換も報告する (`(float3)color4`・`float3(color4)` など)
 - HL0347 (Slang): 列挙型の値の計算の結果を、列挙型に代入したコードも報告する
 - SG0304: Slang の組み込みの属性の、引数の数と種類の誤りも報告する (`[ForceInline(1)]`・`[shader(compute)]`・`[format("r32ff")]`・`[require("spirv")]` など)
 - SG0321: 整数の定数にできない `case` の値 (関数の呼び出し、`static const float` の変数など) と、`switch` の値と型が異なる列挙型の値も報告する
-- SG0352・HL0382 (Slang): 整数の定数にできない式を使用した型引数と配列の大きさも報告する
-- HL0410: Slang のファイルも検査する
+- SG0352・HL0406 (Slang): 整数の定数にできない式を使用した型引数と配列の大きさも報告する
+- HL0420: Slang のファイルも検査する
 - SG0304・SG0404: `[anyValueSize]` の上限を超える値と、`Optional` の仮引数に資源の型を指定した `none` の呼び出しも報告する
 
-- HL0411: FXC でコンパイルするコードの、`RWTexture2D<float4>`・`RWBuffer<float4>` などの要素の、一部の成分だけへの書き込み (`_Result[id.xy].a = 1`。[HL0411](docs/rules/HL0411.md))
-- HL0412: FXC でコンパイルするコードの、実行時に決まる添字での、ベクトルと行列の成分への書き込み (`color[_Channel] = 1`。[HL0412](docs/rules/HL0412.md))
-- HL0369: 入出力のレジスタの数の上限 (32 個)、`SV_ClipDistance` と `SV_CullDistance` の上限、存在しないシステム値、番号を付けられないシステム値の番号、2 つ以上の深度の出力、行列の `SV_Target` (DXC) も報告する
-- HL0401: 型変換した値や計算した値を対象にした、`InterlockedAdd` などの呼び出しも報告する
-- HL0363: 配列や構造体から、それより成分の少ない行列への明示的な型変換も報告する (FXC)
-- HL0382: `uint1`・`uint2` などのベクトルを使用した配列の大きさも報告する
-- HL0386: `1#INF` など、コンパイラが受け付けない無限大と非数の書き方も報告する
+- HL0611: FXC でコンパイルするコードの、`RWTexture2D<float4>`・`RWBuffer<float4>` などの要素の、一部の成分だけへの書き込み (`_Result[id.xy].a = 1`。[HL0611](docs/rules/HL0611.md))
+- HL0612: FXC でコンパイルするコードの、実行時に決まる添字での、ベクトルと行列の成分への書き込み (`color[_Channel] = 1`。[HL0612](docs/rules/HL0612.md))
+- HL0701: 入出力のレジスタの数の上限 (32 個)、`SV_ClipDistance` と `SV_CullDistance` の上限、存在しないシステム値、番号を付けられないシステム値の番号、2 つ以上の深度の出力、行列の `SV_Target` (DXC) も報告する
+- HL0513: 型変換した値や計算した値を対象にした、`InterlockedAdd` などの呼び出しも報告する
+- HL0503: 配列や構造体から、それより成分の少ない行列への明示的な型変換も報告する (FXC)
+- HL0406: `uint1`・`uint2` などのベクトルを使用した配列の大きさも報告する
+- HL0409: `1#INF` など、コンパイラが受け付けない無限大と非数の書き方も報告する
 - HLSL: `RWTexture1D`・`RWTexture2D<unorm float4>`・リソースの配列・構造体のリソースのフィールドの要素の型も求め、式の型を使用する検査の対象にする
-- HL0391: 整数の演算の結果を UAV に書き込むコード (DXC)、整数の `%`・`&`・`|`・`^`・`<<`・`>>`・`~` での使用 (FXC)、2 回以上コピーした値、`buffer[i] += x` と `buffer[i].x = y` の形の書き込みも報告する
-- HL0381: リソースの配列と数値の間の型変換と、メンバーが 2 つ以上存在する構造体へのリソースの型変換も報告する
-- HL0369: エントリポイント以外の関数と構造体のフィールドの、番号が 7 を超える `SV_Target` も報告する (DXC)
-- HL0358: 構造体の定義に付けた修飾子 (`static struct Data { … };` など) も検査する
-- HL0392: 名前空間の関数と、構造体の外に書いたメソッドの定義も、宣言と比較する
-- HL0378: リテラルを渡す呼び出しの、`out`・`inout` の有無だけが違う多重定義も報告する (FXC)
-- HL0377: 同じ仮引数に付けた、値の異なる `[MaxRecords]`・`[MaxRecordsSharedWith]` の重複も報告する
+- HL0607: 整数の演算の結果を UAV に書き込むコード (DXC)、整数の `%`・`&`・`|`・`^`・`<<`・`>>`・`~` での使用 (FXC)、2 回以上コピーした値、`buffer[i] += x` と `buffer[i].x = y` の形の書き込みも報告する
+- HL0512: リソースの配列と数値の間の型変換と、メンバーが 2 つ以上存在する構造体へのリソースの型変換も報告する
+- HL0701: エントリポイント以外の関数と構造体のフィールドの、番号が 7 を超える `SV_Target` も報告する (DXC)
+- HL0401: 構造体の定義に付けた修飾子 (`static struct Data { … };` など) も検査する
+- HL0411: 名前空間の関数と、構造体の外に書いたメソッドの定義も、宣言と比較する
+- HL0511: リテラルを渡す呼び出しの、`out`・`inout` の有無だけが違う多重定義も報告する (FXC)
+- HL0702: 同じ仮引数に付けた、値の異なる `[MaxRecords]`・`[MaxRecordsSharedWith]` の重複も報告する
 - CF0001 (HLSL): `struct static Data { … }` のように、`struct` と名前の間に余分な単語が存在する定義も報告する
-- HL0413: `[RootSignature("…")]` と `GlobalRootSignature`・`LocalRootSignature` の、ルート署名の文字列の誤り (書き方、値の範囲、レジスタの重複など。[HL0413](docs/rules/HL0413.md))
-- HL0414: エントリポイントが使用する定数バッファ・リソース・サンプラーのうち、`[RootSignature("…")]` で参照できないもの ([HL0414](docs/rules/HL0414.md))
-- HL0415: ライブラリ (`lib_6_x`) で使用できない `static` のグローバル変数。`export` を付けた関数が使用する `static` のリソースと、定義の存在しない関数を呼び出す初期値 ([HL0415](docs/rules/HL0415.md))
-- HL0416: コンピュートシェーダーのすべてのスレッドが、共有するリソースか `groupshared` の変数の同じ位置に、異なる値を書き込むコード (FXC の X3694・X3695。[HL0416](docs/rules/HL0416.md))
+- HL0217: `[RootSignature("…")]` と `GlobalRootSignature`・`LocalRootSignature` の、ルート署名の文字列の誤り (書き方、値の範囲、レジスタの重複など。[HL0217](docs/rules/HL0217.md))
+- HL0218: エントリポイントが使用する定数バッファ・リソース・サンプラーのうち、`[RootSignature("…")]` で参照できないもの ([HL0218](docs/rules/HL0218.md))
+- HL0421: ライブラリ (`lib_6_x`) で使用できない `static` のグローバル変数。`export` を付けた関数が使用する `static` のリソースと、定義の存在しない関数を呼び出す初期値 ([HL0421](docs/rules/HL0421.md))
+- HL0613: コンピュートシェーダーのすべてのスレッドが、共有するリソースか `groupshared` の変数の同じ位置に、異なる値を書き込むコード (FXC の X3694・X3695。[HL0613](docs/rules/HL0613.md))
 - CF0310 (HLSL): 名前空間の中の関数・変数・列挙子を、修飾せずに外から使用する式と、名前空間に存在しない名前の使用 (`M::Unknown`) も報告する。`using namespace` と `using M::X` は、書いた範囲だけで有効になる
-- HL0376: 実行時に回数が決まるループの変数に、展開されるループの変数を加えたオフセットと、`while`・`do` のループの変数を使用したオフセットも報告する
+- HL0510: 実行時に回数が決まるループの変数に、展開されるループの変数を加えたオフセットと、`while`・`do` のループの変数を使用したオフセットも報告する
 - HL0355: 条件によって異なる値を代入した変数を渡す `EvaluateAttribute*` も報告する
-- HL0373: 範囲が決まっている変数と、ほかの変数の比較によるリソースの選択も報告する
+- HL0602: 範囲が決まっている変数と、ほかの変数の比較によるリソースの選択も報告する
 - HL0356: ライブラリの `export` を付けた関数から間接に呼び出す `IgnoreHit`・`GetGroupWaveIndex` なども報告する
-- HL0359: ピクセルシェーダーの `SV_Target` と同じ番号を指定した、書き込み可能なリソース (`register(u0)` など) も報告する (FXC のシェーダーモデル 5.0 以前)
-- HL0403: `[RootSignature]` の引数の数と種類の誤りも報告する (DXC)
+- HL0212: ピクセルシェーダーの `SV_Target` と同じ番号を指定した、書き込み可能なリソース (`register(u0)` など) も報告する (FXC のシェーダーモデル 5.0 以前)
+- HL0704: `[RootSignature]` の引数の数と種類の誤りも報告する (DXC)
 - HL0211: サンプラーの配列、`InterlockedAdd` などの対象、`IncrementCounter` を使用するバッファも検査する
 - HL0211: エントリポイントごとに、実行されるコードが参照するリソースだけを比較する。別のエントリポイントや、定数の条件で実行されない分岐だけで参照するリソースの組は報告しない
 - SG0304: `__requireCapability` に書いた能力の名前の書き間違いも報告する
 - SG0366: `#language 202c` のファイルの `import glsl;` も報告する
-- SG0368: メッシュシェーダーの出力の要素に対するメソッドの呼び出しも報告する
-- SG0369: 条件によって変わる `abort` の書式も報告する
-- SG0395: `using namespace` で取り込んだ複数の名前空間に同じ名前の宣言があり、どちらを指すか決まらない使用 ([SG0395](docs/rules/SG0395.md))
+- SG0502: メッシュシェーダーの出力の要素に対するメソッドの呼び出しも報告する
+- SG0503: 条件によって変わる `abort` の書式も報告する
+- SG0415: `using namespace` で取り込んだ複数の名前空間に同じ名前の宣言があり、どちらを指すか決まらない使用 ([SG0415](docs/rules/SG0415.md))
 - SG0360: 微分する値の `groupshared`・`static` の変数と構造化バッファへの書き込み (slangc の E41031)、微分できない関数の `fwd_diff`・`bwd_diff` (E30027)、後ろ向きに微分する関数の `abort` (E55212)、
   微分しないジェネリックな関数の呼び出し (E41022)、特定できない型引数を持つ微分の関数 (E31151)、`__func_extension` と `__apply` の書式 (E30126・E30127・E30129・E30130) も報告する
 - SG0361: コンパイラが作成する `S.Differential` の、存在しないフィールドと、多すぎる引数も報告する (E30027・E39999)
-- SG0371: `fwd_diff(f)`・`bwd_diff(f)` で微分する関数の再帰も報告する
-- SG0375: `[Specialize]` のインターフェイスの動的ディスパッチ (E52008) と、`String` の `reinterpret` (E41014) も報告する
-- SG0375: インターフェイスの値のメソッドに渡した、具体的な型が一致しない `This`・関連型の値と、関連型の値の数値の型への変換も報告する (slangc の E30019)
-- SG0379: ジェネリックな構造体のメンバーが返す、リソースの `Optional` の `none` の使用も報告する (slangc の E56004)
-- SG0374: `Buffer`・`RWBuffer` を使用できないコンパイル先を許す `[require(…)]` も報告する (slangc の E36108)
-- SG0376: 条件演算子で選んだ関数を直接渡す呼び出しと、`groupshared` の関数型の変数を渡す呼び出しも報告する (slangc の E55216)
-- SG0380: SPIR-V・C++・CUDA 以外のコンパイル先での、アドレスを取得する `&` も報告する (slangc の E36107)
-- SG0384: CUDA の `ReportHit` に渡せない属性も報告する (slangc の E55217・E55218)
+- SG0601: `fwd_diff(f)`・`bwd_diff(f)` で微分する関数の再帰も報告する
+- SG0409: `[Specialize]` のインターフェイスの動的ディスパッチ (E52008) と、`String` の `reinterpret` (E41014) も報告する
+- SG0409: インターフェイスの値のメソッドに渡した、具体的な型が一致しない `This`・関連型の値と、関連型の値の数値の型への変換も報告する (slangc の E30019)
+- SG0603: ジェネリックな構造体のメンバーが返す、リソースの `Optional` の `none` の使用も報告する (slangc の E56004)
+- SG0702: `Buffer`・`RWBuffer` を使用できないコンパイル先を許す `[require(…)]` も報告する (slangc の E36108)
+- SG0504: 条件演算子で選んだ関数を直接渡す呼び出しと、`groupshared` の関数型の変数を渡す呼び出しも報告する (slangc の E55216)
+- SG0703: SPIR-V・C++・CUDA 以外のコンパイル先での、アドレスを取得する `&` も報告する (slangc の E36107)
+- SG0411: CUDA の `ReportHit` に渡せない属性も報告する (slangc の E55217・E55218)
 - Slang: 設定ファイルの `slang: capabilities` で、コンパイル先に追加する能力 (slangc の `-capability`) を指定できる
-- SG0388: `ResourceDescriptorHeap` の 1 つの添字から作成できない、組み合わせたサンプラーとハンドルも報告する (slangc の E41400)
-- SG0374: 呼び出す関数に必要な SPIR-V の機能がない `[require(…)]` と、両立しない機能を `case` に書いた `__target_switch` も報告する (slangc の E36104・E36120)
+- SG0413: `ResourceDescriptorHeap` の 1 つの添字から作成できない、組み合わせたサンプラーとハンドルも報告する (slangc の E41400)
+- SG0702: 呼び出す関数に必要な SPIR-V の機能がない `[require(…)]` と、両立しない機能を `case` に書いた `__target_switch` も報告する (slangc の E36104・E36120)
 - SG0349: 仮引数の型が `Foo<A, B>` の関数でも、変数の型引数から制約を検査する (slangc の E30442・E38029)
 - CF0312 (Slang): 型引数が制約 (`where A : IFoo`・`where int(A)`・`extension<each T>` など) を満たさない `extension` のメンバーも報告する (slangc の E30027)
-- HL0378 (Slang): 初期化子の並びを渡す、多重定義した関数の呼び出しも報告する (slangc の E39999)
-- SG0392: 局所変数を取り込むラムダ式を `functype` の仮引数に渡す呼び出しも報告する (slangc の E30019)
+- HL0511 (Slang): 初期化子の並びを渡す、多重定義した関数の呼び出しも報告する (slangc の E39999)
+- SG0510: 局所変数を取り込むラムダ式を `functype` の仮引数に渡す呼び出しも報告する (slangc の E30019)
 - SG0354: 構造体の型の並びを受け取るメソッド (`void f(expand each T v)`) の、引数の数の不一致も報告する (slangc の E39999)
 - CF0410・CF0401・CF0411 (Slang): `extension` のある構造体でも、`extension` が `__init` を追加しない場合は、異なる構造体への変換を報告する (slangc の E30019)
-- SG0380: 微分の関数を経由した使用と、`String` の `getLength` も報告する
-- SG0384: 複数のシェーダーレコード (SPIR-V・GLSL)、メッシュシェーダーの出力の一部への書き込みと成分への `Interlocked` (Metal)、形式 `rgba16f` のテクスチャ (WGSL)、8・16 ビットの整数 (WGSL) と `double` (WGSL・Metal) も報告する
-- SG0391: `WTexture2D` などの書き込み専用のテクスチャの添字も報告する (E30013)
+- SG0703: 微分の関数を経由した使用と、`String` の `getLength` も報告する
+- SG0411: 複数のシェーダーレコード (SPIR-V・GLSL)、メッシュシェーダーの出力の一部への書き込みと成分への `Interlocked` (Metal)、形式 `rgba16f` のテクスチャ (WGSL)、8・16 ビットの整数 (WGSL) と `double` (WGSL・Metal) も報告する
+- SG0509: `WTexture2D` などの書き込み専用のテクスチャの添字も報告する (E30013)
 - SG0349: `slang.numerics` のインターフェイスの制約と、型の仮引数どうしの変換の制約 (`where To(From)`) も検査する
 - SG0351: 言語のバージョンが 2026 以降の、既定の値が存在しないインターフェイスのフィールドを持つ構造体の `{}` も報告する
 - SG0354: 構造体の空の型引数、`__first(args)`、`where countof(T) == N` と一致しない並びの数も報告する
-- SG0392: `BFloat16`・`FloatE4M3`・`FloatE5M2` とほかの数値の型の暗黙の変換も報告する
+- SG0510: `BFloat16`・`FloatE4M3`・`FloatE5M2` とほかの数値の型の暗黙の変換も報告する
 - HL0347: Slang の列挙型の値の仮引数に渡した、数値とほかの列挙型の値も報告する
 - SG0304: `[shader]` のないハルシェーダーの `[outputtopology]` も検査する
 - SG0360: `no_diff` の `out`・`inout` の仮引数への微分する値の書き込みと、`no_diff` の値だけを渡した微分する関数の結果の書き込み (E41031)、宣言が存在しない関数の `__func_extension fwd_diff(f)` (E30015)、
   微分するポインターの出力と微分する値を持つ関数の呼び出し (E30118)、多重定義を指す `[PrimalSubstituteOf]`・`[BackwardDerivativeOf]` (E31148・E31158) も報告する
-- SG0349・SG0391: `DifferentialPair` の型引数に書いた整数の `CoopVec`・配列と `IDifferentiable` でない構造体、`diffPair` に渡す整数のベクトルと `bool` も報告する
+- SG0349・SG0509: `DifferentialPair` の型引数に書いた整数の `CoopVec`・配列と `IDifferentiable` でない構造体、`diffPair` に渡す整数のベクトルと `bool` も報告する
 - Slang: `__generic<…>` の後ろに書いた関数の属性も解析する
 - SL0001: Unity が `Parse error` にする ShaderLab の書き方をすべて報告する。命令の値に書けない数値 (`Cull 0`)、不足している引数 (`Blend One`)、既定値の指数表記 (`1e-5`)、
   属性に使用できない文字 (`[Header(日本語)]`)、存在しない命令と型、書ける順序の誤りなど。Unity 2022.3・6.3・6.6 の結果に合わせた
@@ -369,19 +369,19 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - UN0304: Unity が値を設定できない、構造体の変数・`Texture1D`・`tbuffer` を報告する。Vulkan では、`double` の変数と 0 以外のレジスタースペースも報告する
 - UN0305: Unity に付属するコンパイラが対応していない機能を報告する。`#pragma require` を書かない `WaveActiveSum`、整数の行列、`GatherCmpGreen` など、Vulkan 向けのコンパイルでエラーになるものが中心
 - UE0004: Unreal Engine に付属する DXC に存在しない名前を報告する。5.5 の `isnormal`・`auto`・`RAYQUERY_FLAG_NONE`・`dx::HitObject` などと、Direct3D 向けのコードの `vk::` ([UE0004](docs/rules/UE0004.md))
-- CF0406・HL0367: Unreal Engine では、付属する DXC が受け付ける、構造体の外の演算子の定義と、`Buffer` の要素の 16 バイト以下の構造体・行列を報告しない
-- HL0374: Unreal Engine 5.5 では、要素が 5 つ以上のベクトルをシェーダーモデルに関わらず報告する
-- HL0367: Unity 6.3 以前では、`Buffer` の要素の 16 バイト以下の行列も報告しない
-- HL0387: シェーダーモデル 6.6 以降の DXC での、`ResourceDescriptorHeap`・`SamplerDescriptorHeap` と同じ名前の変数と関数も報告する
-- HL0394: Unity のシェーダーも検査する。DX11 と DX12 のシェーダーモデルを、`#pragma target` と `#pragma require` から求める
-- HL0394: シェーダーモデルが対応していないシステム値 (`SV_Barycentrics`・`SV_ViewID`・`SV_ShadingRate` など) も報告する (DXC)
+- CF0406・HL0403: Unreal Engine では、付属する DXC が受け付ける、構造体の外の演算子の定義と、`Buffer` の要素の 16 バイト以下の構造体・行列を報告しない
+- HL0404: Unreal Engine 5.5 では、要素が 5 つ以上のベクトルをシェーダーモデルに関わらず報告する
+- HL0403: Unity 6.3 以前では、`Buffer` の要素の 16 バイト以下の行列も報告しない
+- HL0410: シェーダーモデル 6.6 以降の DXC での、`ResourceDescriptorHeap`・`SamplerDescriptorHeap` と同じ名前の変数と関数も報告する
+- HL0703: Unity のシェーダーも検査する。DX11 と DX12 のシェーダーモデルを、`#pragma target` と `#pragma require` から求める
+- HL0703: シェーダーモデルが対応していないシステム値 (`SV_Barycentrics`・`SV_ViewID`・`SV_ShadingRate` など) も報告する (DXC)
 - CF0412: 関数の中で宣言した構造体の初期化も検査する
 - CF0412: `struct { … } s;` の形で宣言したメンバーを数えず、正しい初期化を誤りとして報告していたのを修正した
 - HL0003: `[[vk::binding(1, 0)]]` のような二重角括弧の属性を、FXC でコンパイルする場合に報告する
-- HL0367: Unity 6.3 以前では、`Buffer` の要素の構造体を報告しない。付属する DXC が受け付ける
+- HL0403: Unity 6.3 以前では、`Buffer` の要素の構造体を報告しない。付属する DXC が受け付ける
 - Unity: `#pragma require framebufferfetch` を書いたパスを、DX11・DX12・Vulkan のコンパイル先から除く。Unity はこの API でコンパイルしない
 - UN0101: `#pragma once` を書いたファイルを実際に 2 度取り込んでいて、関数か構造体が再定義になる場合はエラーにした
-- HL0374: Unity では、`vector<float, 8>` のような要素が 5 つ以上のベクトルを DXC でも報告する。Unity に付属する DXC は対応していない
+- HL0404: Unity では、`vector<float, 8>` のような要素が 5 つ以上のベクトルを DXC でも報告する。Unity に付属する DXC は対応していない
 - Unity: レイトレーシングのパスを、DX12 の構成だけで解析する。これまでは、コンパイルされない DX11・Vulkan などの構成の誤りも報告していた
 - Unity: `shader_feature_raytracing` など、対象のステージがそのパスに存在しないキーワードは、定義されないものとして解析する
 - Unity: 同じキーワードを `shader_feature_vertex` と `shader_feature_fragment` のように複数のステージ向けに宣言した場合に、キーワードが有効な構成を解析していなかった問題を修正
@@ -394,19 +394,74 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   - `#if 'a' == 97` のような、条件式の文字の定数を解析する
 - CF0002: 条件式が存在しない `#if`・`#elif`、名前が存在しないマクロの仮引数 (`#define P(a,) a`)、FXC が対応していない書き方 (可変長のマクロなど) を報告する
 - Slang・GLSL: `#ifdef A B` (CF0003) を、コンパイラと同じくエラーにした
-- HL0387: FXC の予約語 `decl` (大文字と小文字を区別しない)・`String` と、`RasterizerOrderedTexture1D` などの型の名前を追加した
-- SG0384: `spirv` で、構造化バッファの要素のアドレスとほかのメモリのアドレスの両方を格納するポインター (E58003) も報告する
+- HL0410: FXC の予約語 `decl` (大文字と小文字を区別しない)・`String` と、`RasterizerOrderedTexture1D` などの型の名前を追加した
+- SG0411: `spirv` で、構造化バッファの要素のアドレスとほかのメモリのアドレスの両方を格納するポインター (E58003) も報告する
 - SG0308: 大きさを決めない配列を渡した関数の中の `getCount()` も報告する (E56002)
-- SG0375: `[Specialize]` のインターフェイスの仮引数に、具体的な型が 2 つ以上になる値を渡す呼び出しも報告する (E52008)
-- SG0380: `NativeString` の `getLength()` を使用できないコンパイル先も報告する (E36107)
-- SG0384: `spirv`・`glsl` で大きすぎる `SV_TessFactor`・`SV_InsideTessFactor` の配列 (E30024) も報告する
+- SG0409: `[Specialize]` のインターフェイスの仮引数に、具体的な型が 2 つ以上になる値を渡す呼び出しも報告する (E52008)
+- SG0703: `NativeString` の `getLength()` を使用できないコンパイル先も報告する (E36107)
+- SG0411: `spirv`・`glsl` で大きすぎる `SV_TessFactor`・`SV_InsideTessFactor` の配列 (E30024) も報告する
 - SG0344: 型の名前からの添字の accessor の呼び出し (`Table::__subscript::get(0)`) も報告する
 - CF0410: Slang の `groupshared` の変数のアドレスを、`Ptr<T>` とジェネリックの `T*` の変数に代入するコードも報告する
+- Unreal Engine: `defines` か `symbols` でマテリアルのブレンドモード (`MATERIALBLENDING_*`) を選ぶと、既定の `MATERIALBLENDING_SOLID=1` を定義しないようにした
+- SG0501: `ByteAddressBuffer` の `LoadAligned`・`Store` の、2 のべき乗でないアラインメントと、アラインメントの倍数でない位置 (slangc の E41301・E41303。[SG0501](docs/rules/SG0501.md))
+- SG0502: メッシュシェーダーの出力の値の読み取り。`+=`・`++` による更新と、関数の引数を含む (slangc の E54005。[SG0502](docs/rules/SG0502.md))
+- SG0503: `abort` の引数に渡した構造体・行列・配列・文字列・ポインター・リソースなど (slangc の E55211。[SG0503](docs/rules/SG0503.md))
+- SG0408: `where optional` の制約のメソッドを `is` で確認しない呼び出しと、`__constraint` の対象の `This` (slangc の E30403・E30427。[SG0408](docs/rules/SG0408.md))
+- SG0601: Slang の再帰。エントリポイントから到達し、取り除かれない呼び出しだけを報告する (slangc の E55201。[SG0601](docs/rules/SG0601.md))
+- SG0701: ジオメトリシェーダーの出力のストリームと `[maxvertexcount]` の不足 (slangc の E38045・E38046。[SG0701](docs/rules/SG0701.md))
+- SG0602: 値を設定していないインターフェイスの変数のメソッドの呼び出しと、`none` の `Optional` の `value` の使用 (slangc の E50101・E41027。[SG0602](docs/rules/SG0602.md))
+- SG0702: 両立しない `[require(…)]`。`extension` とそのメンバーの指定と対象の型の指定、基底のインターフェイスの指定、関数の指定と呼び出す関数の指定を比較する。
+  1 つの `[require(…)]` に同時に満たせない名前を並べたものも報告する (slangc の E36100・E36108・E36111・E36117・E36118。[SG0702](docs/rules/SG0702.md))
+- SG0409: Slang の動的ディスパッチで使用できない型と参照。`createDynamicObject` で使用する `export struct` の、テクスチャや `Atomic` などのフィールドと、
+  インターフェイスを含む型の `__ref`・`__constref` の仮引数、`ref` の accessor を報告する (slangc の E41014・E52010・E52012。[SG0409](docs/rules/SG0409.md))
+- SG0504: Slang の関数型 (`functype`) の変数の呼び出しと、コンパイル時に関数が決まらない変数の使用 (slangc の E33070・E55216。[SG0504](docs/rules/SG0504.md))
+- SG0505: Slang のアトミック操作の関数 (`InterlockedAdd`・`atomicAdd` など) の対象に渡した、共有されない変数 (slangc の E41403。[SG0505](docs/rules/SG0505.md))
+- SG0506: Slang の GLSL の書き方の、`writeonly` のバッファと画像の値の読み取り (slangc の E30119・E30048。[SG0506](docs/rules/SG0506.md))
+- SG0603: Slang の、実行時の条件によって異なるテクスチャやサンプラーを指す変数と式の使用 (slangc の E56004。[SG0603](docs/rules/SG0603.md))
+- SG0703: 設定ファイルの `slang: target` のコンパイル先で使用できない関数・型・テクスチャのメソッドに到達するエントリポイント (slangc の E36107・E41400。[SG0703](docs/rules/SG0703.md))
+- SG0410: `dyn interface` に書けないメンバーと、`dyn interface` を継承できない型 (slangc の E33072〜E33082。[SG0410](docs/rules/SG0410.md))
+- SG0704: ワークグラフのノードの属性の組み合わせと引数、`Barrier` の引数の誤り (slangc の E31113・E31115〜E31119・E31127・E31128 など。[SG0704](docs/rules/SG0704.md))
+- SG0507: `spirv_asm` の命令の書き方の誤りと、定義していない ID の使用 (slangc の E29100・E29101・E29105・E29114・E29117・E29118 など。[SG0507](docs/rules/SG0507.md))
+- SG0411: 設定ファイルの `slang: target` のコンパイル先で使用できない型の宣言と、エントリポイントの入出力 (slangc の E38051・E39032・E41404・E55204・E55215・E56101・E56105・E56108・E56109。[SG0411](docs/rules/SG0411.md))
+- SG0412: `layout(…)` の名前と値の誤り、`atomic_uint` の宣言の誤り (slangc の E00127・E00128・E20001・E20016・E31216・E31217 など。[SG0412](docs/rules/SG0412.md))
+- SG0705: 微分を使用するコンピュートシェーダーの `[numthreads]` の大きさと、微分の方式の指定の誤り (slangc の E31210・E31212。[SG0705](docs/rules/SG0705.md))
+- SG0604: 整数の 0 での割り算と剰余 (slangc の E30002。[SG0604](docs/rules/SG0604.md))
+- SG0413: 成り立たない `static_assert` と、関数の外に書いた `static_assert` (slangc の E41400・E41402・E20001。[SG0413](docs/rules/SG0413.md))
+- SG0104: `struct`・`class`・`enum` の宣言と同じ行に、`;` を書かずに続けたコード (slangc の E20001。[SG0104](docs/rules/SG0104.md))
+- SG0508: 本体が存在しない関数の呼び出し (slangc の E45001。[SG0508](docs/rules/SG0508.md))
+- SG0509: 組み込みの関数・テクスチャとバッファのメソッド・添字が受け付けない引数 (slangc の E39999・E30019・E30013。[SG0509](docs/rules/SG0509.md))
+- CF0402 (Slang): 組み込みの関数と、型引数を書いたジェネリックの関数の、引数の個数の誤り (slangc の E39999)
+- CF0310 (Slang): 型引数・`typedef`・`typealias` に書いた、宣言されていない型 (slangc の E30015)
+- CF0312 (Slang): テクスチャ・バッファ・サンプラーの存在しないメソッドと、列挙型の存在しない列挙子 (slangc の E30027)
+- CF0314 (Slang): 関数・変数・型の、種類の違う宣言の間の重複と、`cbuffer` の名前の重複 (slangc の E30200)
+- HL0512 (Slang): リソース・文字列・関数の名前の、変換できない型への変換 (slangc の E30019)
+- HL0406 (Slang): 定数でない変数を使用した配列の大きさ (slangc の E39999)
+- SG0301: リソース・配列・文字列・関数の名前を対象にした演算と、構造体の値への `++`・`--` (slangc の E39999)
+- SG0309: リソースのグローバル変数への代入 (slangc の E30011)
+- CF0410 / CF0401 / CF0411 (Slang): 適合しない型の値からインターフェイスへの変換と、インターフェイスの値から具体的な型への変換 (slangc の E30019)
+- CF0302 (Slang): 配列の値と、ジオメトリシェーダーの頂点ごとの入力の配列に付けた `SV_Position` などのセマンティクス (slangc の E30701・E30702)
+- CF0302 (Slang): 存在しない名前の `SV_` のセマンティクス (slangc の E49999)
+- CF0312 (Slang): `extension` と `property` を持つ構造体の、存在しないメンバー。型引数が一致せず適用されない `extension` のメンバーも報告する (slangc の E30027)
+- SG0309: 定数バッファの変数・`uniform`・`const`・`let` の変数への書き込みと `out` / `inout` の実引数への受け渡し、成分が重複するスウィズルへの書き込み (slangc の E30011・E30047)
+- SG0401: 型の名前からの private の静的なメンバーの使用 (`S.f()`。slangc の E30600)
+- Slang: 設定ファイルの `slang: version` で、言語のバージョン (slangc の `-std`) を指定できるようにした。`#language` を書いたファイルでは、その指定を優先する ([設定ファイル](docs/guide/configuration.md#slang))
+- SG0309: GLSL の書き方の `readonly` のバッファと画像への書き込みも報告する
+- SG0304 (Slang): ハルシェーダーとドメインシェーダーの `[outputtopology]` の正しくない値と、`[raypayload]` の構造体の、アクセス修飾子のないフィールド (slangc の E50061・E40000)
+- SG0407 (Slang): エントリポイントの戻り値の配列・資源と、入力と出力のインターフェイス (slangc の E38012・E38011・E39028)
+- SG0359: インターフェイスの要件と `in`・`out`・`inout` が一致しないメソッド (slangc の E38108)
+- SG0308: 大きさを決めない配列の `getCount` (slangc の E56002)
+- SG0304 (Slang): 2 つ以上のステージを指定した `[shader("compute_fragment")]` と、メッシュシェーダーの `[outputtopology]` の正しくない値 (slangc の E36116・E50060)
+- SG0407 (Slang): スカラーでない型を要素にした `vector` (slangc の E38203)
+
+### 変更
+
+- 解析時間を短縮した。Unreal Engine 5.5 のエンジンのシェーダー (`Engine/Shaders` の `.usf` 522 個) の解析は、8 コアの PC で 13〜14 分から約 4 分になる
+- **破壊的変更:** `ShaderSyntaxNode` の `WireChildren` (protected) を削除した
 
 ### 修正
 
 - SG0363: 式か数値の既定値を持つ型の仮引数 (`int f<let N : int = 0>(int a)`) を省略した呼び出しを、報告しないようにした
-- CF0312・CF0404・HL0371 (HLSL): ベクトルの条件でスカラーの値を選択する条件演算子 (`(uv > 0 ? 1 : 0).xy`) の型を、ベクトルとして扱うようにした
+- CF0312・CF0404・HL0507 (HLSL): ベクトルの条件でスカラーの値を選択する条件演算子 (`(uv > 0 ? 1 : 0).xy`) の型を、ベクトルとして扱うようにした
 - CF0310 (HLSL): FXC でコンパイルするコードで、名前空間の中の `cbuffer` のメンバーを `N::x` と参照する式を、報告しないようにした
 - UN0103: どの構成でも到達する `#error` を、Unity のバージョンが特定でき、すべての include を解決できた場合はエラーにした。これまでは CF0104 (情報) で伝えていた
 - SL1021: 既定の重要度を警告からエラーに変更した。Unity は不正な値を構文エラーにし、シェーダーを読み込まない
@@ -414,50 +469,50 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   `FAutoConsoleVariableRef` の変数、ターゲットプラットフォームの設定 (`USE_DBUFFER` など) から決まる値を求める。生成したファイルは再生成が必要
 - Unreal: エディタが生成した `AutogenShaderHeaders.ush` が存在する場合は、エンジンと同じく `GBUFFER_REFACTOR=1` を定義する
 - Unreal: PC でコンパイルされる `FResolveSingleSamplePS` を、コンパイルされないシェーダーと判定していたのを修正した
-- HL0377: Unity 6.5 以前では報告しないようにした。付属する DXC がノードシェーダーに対応しておらず、属性を無視する
+- HL0702: Unity 6.5 以前では報告しないようにした。付属する DXC がノードシェーダーに対応しておらず、属性を無視する
 - SL0001: 引用符のないタグ (`Tags { LightMode = Always }`)、`Color (1,1,1,1)`、`[Header(a (b))]` など、Unity が受け付ける書き方を報告しないようにした
 - Slang: 呼び出しの多い関数を含むファイルと、大きなモジュールを `import` するファイルの解析に、数十秒から数分かかる問題を修正した
-- SG0376: コンパイル先が `hlsl` の場合に、関数型の `static` の変数を報告しないようにした
+- SG0504: コンパイル先が `hlsl` の場合に、関数型の `static` の変数を報告しないようにした
 - Slang: `units:` の `entry` で指定したレイトレーシングの関数を、エントリポイントとして扱うようにした
 - SG0348: `__subscript` という名前のメソッド (`static int __subscript()`) を報告しないようにした
 - SG0360: 整数の仮引数だけを受け取る関数に、整数へ変換した値を渡す呼び出しを報告しないようにした (`h(int(x))`)
 - SG0404: リソースの `Optional` を戻り値の型とする関数のうち、`none` を返さないものを報告しないようにした
-- SG0379: 選択した `RaytracingAccelerationStructure` を `RayQuery` で使用する場合に、`RayQuery` の変数でなく、選択した変数の行に報告するようにした
-- HL0410 (Slang): 条件演算子で選んだ関数を、関数型の変数に代入する式を報告しないようにした
+- SG0603: 選択した `RaytracingAccelerationStructure` を `RayQuery` で使用する場合に、`RayQuery` の変数でなく、選択した変数の行に報告するようにした
+- HL0420 (Slang): 条件演算子で選んだ関数を、関数型の変数に代入する式を報告しないようにした
 - CF0314 (Slang): 配列の長さだけが異なる仮引数を持つ関数を、重複した定義として報告しないようにした
-- HL0378: `const` の変数など、書き込めない値を渡す呼び出しで、`out`・`inout` の多重定義とのあいまいな呼び出しとして報告しないようにした
-- HL0391: 成分の指定で型を変換した値 (`float4(uint(x), 0, 0, 0)`) の UAV への書き込みを、DXC の誤りとして報告しないようにした
+- HL0511: `const` の変数など、書き込めない値を渡す呼び出しで、`out`・`inout` の多重定義とのあいまいな呼び出しとして報告しないようにした
+- HL0607: 成分の指定で型を変換した値 (`float4(uint(x), 0, 0, 0)`) の UAV への書き込みを、DXC の誤りとして報告しないようにした
 - SG0363: ジェネリックの関数と同じ名前の仮引数 (`functype(int)->float f`) の呼び出しを報告しないようにした
 - CF0405 (Slang): 要素の型がジェネリックの仮引数である配列 (`f<T>(T a[2])`) に渡した配列を報告しないようにした
 - CF0410 (Slang): `#version` を書いたファイルの、ベクトルどうしの `==` と `!=` の結果を `bool` として扱い、報告しないようにした (`import glsl;` を書いた場合と同じ)
 - CF0404 (Slang): 行ごとに複製するスカラーからの行列の作成 (`float3x3(1, 2)`) を報告しないようにし、行の数か長さが一致しないベクトルからの作成 (`float3x3(row0, row1)`) は、警告ではなく誤りとして報告するようにした
-- SG0391: 構造体を要素とする `AppendStructuredBuffer<S>` の `Append` を報告しないようにした
+- SG0509: 構造体を要素とする `AppendStructuredBuffer<S>` の `Append` を報告しないようにした
 - CF0412 (Slang): 1 つの大きい行列による行列の初期化 (`float3x3 m = { world4x4 }`) を報告しないようにした
 - CF0404 (Slang): 1 つのベクトルか行列から行列を作成する書き方 (`float3x3(normal)` など) を報告しないようにした
 - HL0347 (Slang): 列挙型の値から `bool` と、基の型のベクトルへの変換を報告しないようにした
-- HL0381 (Slang): 関数と同じ名前のフィールドの使用を報告しないようにした
+- HL0512 (Slang): 関数と同じ名前のフィールドの使用を報告しないようにした
 - SG0102 (Slang): 引数が 2 つの `[vk::location(0, 1)]` を付けた資源を報告しないようにした
 - Slang: 型引数の中の `==` と `!=` を解析する (`f<N == 1>()`)
 - SG0352: 回数が定数で決まるループの変数を使用したテクスチャのオフセットを、報告しないようにした
 - HL0356: 値が必ず 0 以上になる `clip` を、ピクセルシェーダー以外で報告しないようにした
-- HL0382: リテラルを渡した `asuint` を使用した配列の大きさを、DXC で報告しないようにした
+- HL0406: リテラルを渡した `asuint` を使用した配列の大きさを、DXC で報告しないようにした
 - HLSL: 成分の数が違う 2 つの値の条件演算子を、少ない方の成分の数の型として扱うようにした
 - SG0347: インターフェイスの既定の実装と、仮引数の `in`・`out` か型が異なる同じ名前のメソッドに、`override` を求めないようにした (slangc は別のメソッドとして扱う)
 - CF0510: `uint` の変数に入れた負の値を大きな正の値として扱い、実行されない `if` の中の添字を報告しないようにした (FXC)
-- HL0385: 1 回も繰り返さないループの、負の回数の `[unroll]` を DXC で報告しないようにした
-- HL0391: 後の `if` の中で値を代入する変数を、FXC で報告しないようにした
+- HL0603: 1 回も繰り返さないループの、負の回数の `[unroll]` を DXC で報告しないようにした
+- HL0607: 後の `if` の中で値を代入する変数を、FXC で報告しないようにした
 - CF0001: 型の名前の前に `enum` を付けた宣言 (`enum Mode m;`) と、列挙型の宣言に続けて書いた変数 (`enum Mode { … } m;`) を、構文の誤りと報告していたのを修正した (HLSL)
 - CF0402: 仮引数が存在しないことを表す `void f(void)` の関数を `f()` で呼び出すと、引数が 1 個必要だと報告していたのを修正した
 - CF0401: 整数の `out` の仮引数に浮動小数の変数を渡した呼び出しは、関数が定数の 0 だけを書き込む場合は報告しない (DXC)
 - HL0356: 微分とサンプリングの結果を、`out` の仮引数か戻り値で受け取った呼び出し元が使用しない場合は報告しない
 - CF0001: DXC だけでコンパイルする場合の名前のない宣言 (`float4 ;`) と、FXC でコンパイルする場合の `namespace A::B { }` を、構文の誤りと報告しない
-- HL0365: HLSL 202x の、`const` の値を通した `mutable` のメンバーへの書き込みを報告しない
-- HLSL: 型名の後ろに `const`・`static` を書いた宣言 (`float const x`) を、予約語の名前の誤り (HL0387) か構文の誤り (CF0001) として報告しない (DXC)
+- HL0505: HLSL 202x の、`const` の値を通した `mutable` のメンバーへの書き込みを報告しない
+- HLSL: 型名の後ろに `const`・`static` を書いた宣言 (`float const x`) を、予約語の名前の誤り (HL0410) か構文の誤り (CF0001) として報告しない (DXC)
 - HLSL: テンプレートの関数が、本体の中で自分の名前を型引数付きで呼び出すコード (`f<N - 1>()`) を、構文の誤り (CF0001) として報告しない
-- HL0369: `SetMeshOutputCounts` の呼び出しと出力への書き込みが、同じ条件の中にあるメッシュシェーダーを報告しない
+- HL0701: `SetMeshOutputCounts` の呼び出しと出力への書き込みが、同じ条件の中にあるメッシュシェーダーを報告しない
 - HL0356: 結果を使用しない微分とサンプリング、条件が定数の分岐の中の `discard`、FXC でコンパイルするコンピュートシェーダーの微分を報告しない
 - HL0356: FXC でコンパイルする場合に、入力に依存しない値 (定数バッファの変数など) の微分を誤って報告する不具合
-- `buffer.Load<>(0)` のような空の型引数を、構文エラー (CF0001) か誤った型引数 (HL0375) と報告していたのを修正した (HLSL)
+- `buffer.Load<>(0)` のような空の型引数を、構文エラー (CF0001) か誤った型引数 (HL0509) と報告していたのを修正した (HLSL)
 - `f<Box<float>>(x)` のように `>>` で閉じた型引数を、比較の式として解析していたのを修正した (HLSL 202x)
 - `struct A : Base, IFoo` のように、継承元を 2 つ以上書いた構造体を、構文エラー (CF0001) と報告していたのを修正した (HLSL)
 - CF0510: DXC が受け付ける配列の範囲外の添字 (`if (false)` の中や `return` の後ろ、`points[5].x` のように要素のメンバーを使用する式など) を報告していたのを修正した
@@ -500,9 +555,9 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   - CF0511: DXC では、64 ビットの型へ渡すリテラル (`uint64_t x = 0x100000000ULL;`) とリテラルどうしの演算を報告しない
   - CF0310: `AddUint64` などの組み込み関数と、サブオブジェクトのフラグ (`STATE_OBJECT_FLAG_ALLOW_STATE_OBJECT_ADDITIONS` など) を、宣言されていない名前と報告しない
   - HL0003: 利用者が定義した `tex2D` などの関数の呼び出しを、DX9 の組み込み関数と報告しない
-  - CF0403 / HL0365: 基底の型を変えない型変換 (`(float2)v = uv`、`f((float4)v)`) への書き込みを報告しない
+  - CF0403 / HL0505: 基底の型を変えない型変換 (`(float2)v = uv`、`f((float4)v)`) への書き込みを報告しない
   - HL0210: `static` のフィールドを重複と数えない。仮引数のセマンティクスで上書きされるフィールドの重複を、エラーではなく警告にする
-  - HL0369: `[maxvertexcount(0)]` を報告しない (FXC では誤りになるため報告する)
+  - HL0701: `[maxvertexcount(0)]` を報告しない (FXC では誤りになるため報告する)
   - HL0211: 空間だけを指定したレジスタ (`register(space1)`) を重複と報告しない
   - 構文: effect の構文の注釈 (`Texture2D t < string Name = "t"; >;`)、並べた文字列のリテラル (`"a" "b"`)、大きさを書いた浮動小数の接尾辞 (`1.0f32`)、重ねた `const` (`int f() const const`)
 - 汎用の HLSL・Unreal: 関数の外に構文の誤りがあるファイルでも、その誤りを含む宣言より前の位置では、宣言が存在しないことを根拠にする検査 (CF0310 など) を行う
@@ -510,6 +565,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   DXC の HLSL 2016 だけでコンパイルする場合は、CF0510 を警告にする (DXC と同じ)
 - SG0349: 関数の実引数から決まるスカラーの型引数 (`IFloat` の仮引数へ渡した `int`、`IArithmetic` の仮引数へ渡した `bool` など) を報告しない (slangc は、制約に適合する型に変換する)
 - SG0359: `static` でない要件を `static` のメソッドで満たしている箇所を報告しない
+- CF0004: 取り込んだファイルの `#if`・`#else` の両方で再定義するマクロを、どの構成でも起きる再定義と同じく報告しないようにした
 
 ## [0.3.7] - 2026-12-21
 
@@ -550,10 +606,6 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Unity: ヘッダを取り込めない場合のための既定のマクロは、ヘッダが定義しない名前にだけ使用する。
   ヘッダが `#if !defined(…)` で確認してから定義するマクロ (`UNITY_VERTEX_INPUT_INSTANCE_ID` など) に既定の空の定義が残り、インスタンシングの構成で CF0312 と報告していた
 - HLSL の多重定義を、引数の変換の優先順位から選ぶ (`PositivePow(x, 2.2)` など)。FXC と DXC で約 870 通りの呼び出しを測定した結果に合わせた
-- Unreal Engine: `defines` か `symbols` でマテリアルのブレンドモード (`MATERIALBLENDING_*`) を選ぶと、既定の `MATERIALBLENDING_SOLID=1` を定義しないようにした
-- CF0004: 取り込んだファイルの `#if`・`#else` の両方で再定義するマクロを、どの構成でも起きる再定義と同じく報告しないようにした
-- 解析時間を短縮した。Unreal Engine 5.5 のエンジンのシェーダー (`Engine/Shaders` の `.usf` 522 個) の解析は、8 コアの PC で 13〜14 分から約 4 分になる
-- **破壊的変更:** `ShaderSyntaxNode` の `WireChildren` (protected) を削除した
 - 型を求められる式を増やした (`~`・`++`・`--`、`asuint16` などの関数、`RAY_FLAG_*` などの定数)
 - HL0356: 仮引数を条件にした分岐のうち、定数の実引数で実行されない側の使用は報告しない
 - Unreal Engine: `--unreal-generate` の生成物の形式を変えた。**0.3.6 までの生成物は、`--unreal-generate` で生成し直す必要がある**。
@@ -587,55 +639,6 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   `[shader("…")]` を書かないエントリポイントも、システム値のセマンティクス (CF0302) とステージで使用できない機能 (SG0365) を検査する ([設定ファイル](docs/guide/configuration.md#units))
 - SG0366: Slang の `#language` の指令の誤り (知らないバージョン・言語の名前、バージョンを書いていない) と、1 つの翻訳単位に `#language` と GLSL の `#version`、
   または違うバージョンの `#language` を書いたもの (slangc の E15206・E15207・E15208・E00121・E00126。[SG0366](docs/rules/SG0366.md))
-- SG0367: `ByteAddressBuffer` の `LoadAligned`・`Store` の、2 のべき乗でない揃えと、揃えの倍数でない位置 (slangc の E41301・E41303。[SG0367](docs/rules/SG0367.md))
-- SG0368: メッシュシェーダーの出力の値の読み取り。`+=`・`++` による更新と、関数の引数を含む (slangc の E54005。[SG0368](docs/rules/SG0368.md))
-- SG0369: `abort` の引数に渡した構造体・行列・配列・文字列・ポインター・リソースなど (slangc の E55211。[SG0369](docs/rules/SG0369.md))
-- SG0370: `where optional` の制約のメソッドを `is` で確認しない呼び出しと、`__constraint` の対象の `This` (slangc の E30403・E30427。[SG0370](docs/rules/SG0370.md))
-- SG0371: Slang の再帰。エントリポイントから到達し、取り除かれない呼び出しだけを報告する (slangc の E55201。[SG0371](docs/rules/SG0371.md))
-- SG0372: ジオメトリシェーダーの出力のストリームと `[maxvertexcount]` の不足 (slangc の E38045・E38046。[SG0372](docs/rules/SG0372.md))
-- SG0373: 値を設定していないインターフェイスの変数のメソッドの呼び出しと、`none` の `Optional` の `value` の使用 (slangc の E50101・E41027。[SG0373](docs/rules/SG0373.md))
-- SG0374: 両立しない `[require(…)]`。`extension` とそのメンバーの指定と対象の型の指定、基底のインターフェイスの指定、関数の指定と呼び出す関数の指定を比較する。
-  1 つの `[require(…)]` に同時に満たせない名前を並べたものも報告する (slangc の E36100・E36108・E36111・E36117・E36118。[SG0374](docs/rules/SG0374.md))
-- SG0375: Slang の動的ディスパッチで使用できない型と参照。`createDynamicObject` で使用する `export struct` の、テクスチャや `Atomic` などのフィールドと、
-  インターフェイスを含む型の `__ref`・`__constref` の仮引数、`ref` の accessor を報告する (slangc の E41014・E52010・E52012。[SG0375](docs/rules/SG0375.md))
-- SG0376: Slang の関数型 (`functype`) の変数の呼び出しと、コンパイル時に関数が決まらない変数の使用 (slangc の E33070・E55216。[SG0376](docs/rules/SG0376.md))
-- SG0377: Slang のアトミック操作の関数 (`InterlockedAdd`・`atomicAdd` など) の対象に渡した、共有されない変数 (slangc の E41403。[SG0377](docs/rules/SG0377.md))
-- SG0378: Slang の GLSL の書き方の、`writeonly` のバッファと画像の値の読み取り (slangc の E30119・E30048。[SG0378](docs/rules/SG0378.md))
-- SG0379: Slang の、実行時の条件によって異なるテクスチャやサンプラーを指す変数と式の使用 (slangc の E56004。[SG0379](docs/rules/SG0379.md))
-- SG0380: 設定ファイルの `slang: target` のコンパイル先で使用できない関数・型・テクスチャのメソッドに到達するエントリポイント (slangc の E36107・E41400。[SG0380](docs/rules/SG0380.md))
-- SG0381: `dyn interface` に書けないメンバーと、`dyn interface` を継承できない型 (slangc の E33072〜E33082。[SG0381](docs/rules/SG0381.md))
-- SG0382: ワークグラフのノードの属性の組み合わせと引数、`Barrier` の引数の誤り (slangc の E31113・E31115〜E31119・E31127・E31128 など。[SG0382](docs/rules/SG0382.md))
-- SG0383: `spirv_asm` の命令の書き方の誤りと、定義していない ID の使用 (slangc の E29100・E29101・E29105・E29114・E29117・E29118 など。[SG0383](docs/rules/SG0383.md))
-- SG0384: 設定ファイルの `slang: target` のコンパイル先で使用できない型の宣言と、エントリポイントの入出力 (slangc の E38051・E39032・E41404・E55204・E55215・E56101・E56105・E56108・E56109。[SG0384](docs/rules/SG0384.md))
-- SG0385: `layout(…)` の名前と値の誤り、`atomic_uint` の宣言の誤り (slangc の E00127・E00128・E20001・E20016・E31216・E31217 など。[SG0385](docs/rules/SG0385.md))
-- SG0386: 微分を使用するコンピュートシェーダーの `[numthreads]` の大きさと、微分の方式の指定の誤り (slangc の E31210・E31212。[SG0386](docs/rules/SG0386.md))
-- SG0387: 整数の 0 での割り算と剰余 (slangc の E30002。[SG0387](docs/rules/SG0387.md))
-- SG0388: 成り立たない `static_assert` と、関数の外に書いた `static_assert` (slangc の E41400・E41402・E20001。[SG0388](docs/rules/SG0388.md))
-- SG0389: `struct`・`class`・`enum` の宣言と同じ行に、`;` を書かずに続けたコード (slangc の E20001。[SG0389](docs/rules/SG0389.md))
-- SG0390: 本体が存在しない関数の呼び出し (slangc の E45001。[SG0390](docs/rules/SG0390.md))
-- SG0391: 組み込みの関数・テクスチャとバッファのメソッド・添字が受け付けない引数 (slangc の E39999・E30019・E30013。[SG0391](docs/rules/SG0391.md))
-- CF0402 (Slang): 組み込みの関数と、型引数を書いたジェネリックの関数の、引数の個数の誤り (slangc の E39999)
-- CF0310 (Slang): 型引数・`typedef`・`typealias` に書いた、宣言されていない型 (slangc の E30015)
-- CF0312 (Slang): テクスチャ・バッファ・サンプラーの存在しないメソッドと、列挙型の存在しない列挙子 (slangc の E30027)
-- CF0314 (Slang): 関数・変数・型の、種類の違う宣言の間の重複と、`cbuffer` の名前の重複 (slangc の E30200)
-- HL0381 (Slang): リソース・文字列・関数の名前の、変換できない型への変換 (slangc の E30019)
-- HL0382 (Slang): 定数でない変数を使用した配列の大きさ (slangc の E39999)
-- SG0301: リソース・配列・文字列・関数の名前を対象にした演算と、構造体の値への `++`・`--` (slangc の E39999)
-- SG0309: リソースのグローバル変数への代入 (slangc の E30011)
-- CF0410 / CF0401 / CF0411 (Slang): 適合しない型の値からインターフェイスへの変換と、インターフェイスの値から具体的な型への変換 (slangc の E30019)
-- CF0302 (Slang): 配列の値と、ジオメトリシェーダーの頂点ごとの入力の配列に付けた `SV_Position` などのセマンティクス (slangc の E30701・E30702)
-- CF0302 (Slang): 存在しない名前の `SV_` のセマンティクス (slangc の E49999)
-- CF0312 (Slang): `extension` と `property` を持つ構造体の、存在しないメンバー。型引数が一致せず適用されない `extension` のメンバーも報告する (slangc の E30027)
-- SG0309: 定数バッファの変数・`uniform`・`const`・`let` の変数への書き込みと `out` / `inout` の実引数への受け渡し、成分が重複するスウィズルへの書き込み (slangc の E30011・E30047)
-- SG0401: 型の名前からの private の静的なメンバーの使用 (`S.f()`。slangc の E30600)
-- Slang: 設定ファイルの `slang: version` で、言語のバージョン (slangc の `-std`) を指定できるようにした。`#language` を書いたファイルでは、その指定を優先する ([設定ファイル](docs/guide/configuration.md#slang))
-- SG0309: GLSL の書き方の `readonly` のバッファと画像への書き込みも報告する
-- SG0304 (Slang): ハルシェーダーとドメインシェーダーの `[outputtopology]` の正しくない値と、`[raypayload]` の構造体の、アクセス修飾子のないフィールド (slangc の E50061・E40000)
-- SG0407 (Slang): エントリポイントの戻り値の配列・資源と、入力と出力のインターフェイス (slangc の E38012・E38011・E39028)
-- SG0359: インターフェイスの要件と `in`・`out`・`inout` が一致しないメソッド (slangc の E38108)
-- SG0308: 大きさを決めない配列の `getCount` (slangc の E56002)
-- SG0304 (Slang): 2 つ以上のステージを指定した `[shader("compute_fragment")]` と、メッシュシェーダーの `[outputtopology]` の正しくない値 (slangc の E36116・E50060)
-- SG0407 (Slang): スカラーでない型を要素にした `vector` (slangc の E38203)
 - HL0356 / SG0365: エントリポイントから、そのステージでは使用できない機能に届くもの。
   HLSL は、ピクセルシェーダー以外の `discard`・`clip` と、頂点・ジオメトリ・ハル・ドメインのシェーダーの微分 (`ddx` など) と LOD を指定しないサンプリング
   (`Sample`・`tex2D` など。FXC はコンピュートシェーダーも) を、使用した箇所に報告する (FXC の X4532、DXC の「Opcode … not valid」)。

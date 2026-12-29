@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>予約語と組み込みの型の名前を使用した宣言 (HL0387) と、修飾子の重複 (HL0358) の検証。</summary>
+/// <summary>予約語と組み込みの型の名前を使用した宣言 (HL0410) と、修飾子の重複 (HL0401) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 (シェーダーモデル 6.0、HLSL 2021) と FXC 10.1 (5.0) の結果。</remarks>
 public sealed class ReservedNameTests
 {
@@ -37,8 +37,8 @@ public sealed class ReservedNameTests
             $"struct S {{ float {name}; }}; float4 main() : SV_Target {{ return 0; }}",
         ];
 
-        Assert.Equal(dxc, string.Concat(codes.Select(c => HlslFileAnalysis.Count(c, "ps", fxc: false, "HL0387") == 1 ? 'x' : '-')));
-        Assert.Equal(fxc, string.Concat(codes.Select(c => HlslFileAnalysis.Count(c, "ps", fxc: true, "HL0387") == 1 ? 'x' : '-')));
+        Assert.Equal(dxc, string.Concat(codes.Select(c => HlslFileAnalysis.Count(c, "ps", fxc: false, "HL0410") == 1 ? 'x' : '-')));
+        Assert.Equal(fxc, string.Concat(codes.Select(c => HlslFileAnalysis.Count(c, "ps", fxc: true, "HL0410") == 1 ? 'x' : '-')));
     }
 
     /// <summary>ディスクリプタヒープの名前は、シェーダーモデル 6.6 以降の DXC で、関数・構造体・名前空間の外の変数と関数に使用できない。</summary>
@@ -51,7 +51,7 @@ public sealed class ReservedNameTests
     [InlineData("struct ResourceDescriptorHeap { float a; };", "ps_6_6", 0)]
     [InlineData("float f(float ResourceDescriptorHeap) { return 1; }", "ps_6_6", 0)]
     public void ディスクリプタヒープの名前の宣言を報告する(string declaration, string target, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count(declaration + " float4 main() : SV_Target { return 0; }", target, fxc: false, "HL0387"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count(declaration + " float4 main() : SV_Target { return 0; }", target, fxc: false, "HL0410"));
 
     /// <summary>同じ修飾子の重複は、FXC ではすべて、DXC では仮引数の <c>in</c>・<c>out</c>・<c>inout</c> だけが誤りになる。</summary>
     [Theory]
@@ -63,8 +63,8 @@ public sealed class ReservedNameTests
     public void 修飾子の重複を報告する(string declaration, int dxc, int fxc)
     {
         string code = declaration + " float4 main() : SV_Target { return 0; }";
-        Assert.Equal(dxc, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0358"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0358"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0401"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0401"));
     }
 
     /// <summary>FXC では、<c>snorm</c>・<c>unorm</c>・<c>unsigned</c> を型の直前に書く必要がある。</summary>
@@ -76,7 +76,7 @@ public sealed class ReservedNameTests
     public void 型の直前に書いていない修飾子はFXCでだけ報告する(string declaration, int fxc)
     {
         string code = declaration + " float4 main() : SV_Target { return 0; }";
-        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0358"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0358"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0401"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0401"));
     }
 }

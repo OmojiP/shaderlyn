@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>整数の 0 での割り算と剰余を検査する (SG0387)。</summary>
+/// <summary>整数の 0 での割り算と剰余を検査する (SG0604)。</summary>
 /// <remarks>
 /// slangc は、定数を伝播したあとに残るスカラーの割り算を誤りにする (E30002)。ループの中の割り算は、最初の繰り返しでの値で判定する。
 /// 使用しない値の計算も誤りになるが、ベクトルの割り算は誤りにならない。

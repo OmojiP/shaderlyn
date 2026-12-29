@@ -3,7 +3,7 @@ using Shaderlyn.Hlsl.Parsing;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>HLSL 202x の const のメソッド (HL0402) と、202x で追加または削除された構文 (HL0003) の検証。</summary>
+/// <summary>HLSL 202x の const のメソッド (HL0417) と、202x で追加または削除された構文 (HL0003) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 の <c>-HV 202x</c> の結果。</remarks>
 public sealed class ConstMethodTests
 {
@@ -39,7 +39,7 @@ public sealed class ConstMethodTests
     [InlineData("int g() const { return 1; }", true)]
     public void constの値とメソッド(string code, bool rejected)
     {
-        Assert.Equal(rejected, IsRejected(code, "HL0402"));
+        Assert.Equal(rejected, IsRejected(code, "HL0417"));
         Assert.Equal(rejected, IsRejected(code));
     }
 

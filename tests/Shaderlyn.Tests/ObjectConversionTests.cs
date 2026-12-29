@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>リソース・文字列・関数の名前の変換 (HL0381) の検証。</summary>
+/// <summary>リソース・文字列・関数の名前の変換 (HL0512) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class ObjectConversionTests
 {
@@ -62,7 +62,7 @@ public sealed class ObjectConversionTests
     {
         string code = $"{Declarations}float4 main():SV_Target{{{body}return 0;}}";
 
-        Assert.Equal(dxc, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0381"));
-        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0381"));
+        Assert.Equal(dxc, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0512"));
+        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0512"));
     }
 }

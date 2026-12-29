@@ -53,8 +53,8 @@ public sealed class HlslMemberCallTests
         const string declarations = "struct S { void f(out float x) { x = 1; } };";
         const string body = "S s; const float c = 1; s.f(c); return 0;";
 
-        Assert.Equal(0, Count(declarations, body, fxc: false, "HL0365"));
-        Assert.Equal(1, Count(declarations, body, fxc: true, "HL0365"));
+        Assert.Equal(0, Count(declarations, body, fxc: false, "HL0505"));
+        Assert.Equal(1, Count(declarations, body, fxc: true, "HL0505"));
     }
 
     /// <summary><c>out</c>・<c>inout</c> の成分の数が一致しない引数は、コンパイラによって扱いが異なる。</summary>
@@ -76,7 +76,7 @@ public sealed class HlslMemberCallTests
     [InlineData(false)]
     [InlineData(true)]
     public void 組み込み関数に渡した文字列を報告する(bool fxc)
-        => Assert.Equal(1, Count(string.Empty, "return saturate(\"a\");", fxc, "HL0361"));
+        => Assert.Equal(1, Count(string.Empty, "return saturate(\"a\");", fxc, "HL0502"));
 
     /// <summary>Interlocked の関数は、ビットフィールドを操作の対象にできない。</summary>
     [Theory]
@@ -84,7 +84,7 @@ public sealed class HlslMemberCallTests
     [InlineData("b", 0)]
     public void Interlockedに渡したビットフィールドを報告する(string field, int expected)
         => Assert.Equal(expected, HlslFileAnalysis.Count(
-            $"struct B {{ uint a : 4; uint b; }}; RWStructuredBuffer<B> r; [numthreads(1, 1, 1)] void main() {{ InterlockedAdd(r[0].{field}, 1); }}", "cs_6_6", fxc: false, "HL0361"));
+            $"struct B {{ uint a : 4; uint b; }}; RWStructuredBuffer<B> r; [numthreads(1, 1, 1)] void main() {{ InterlockedAdd(r[0].{field}, 1); }}", "cs_6_6", fxc: false, "HL0502"));
 
     /// <summary>符号なしの型に付けた <c>unsigned</c> は、FXC だけが誤りにする。</summary>
     [Theory]
@@ -92,8 +92,8 @@ public sealed class HlslMemberCallTests
     [InlineData("unsigned int g;", 0)]
     public void 符号なしの型に付けたunsignedはFXCでだけ報告する(string declaration, int fxc)
     {
-        Assert.Equal(0, Count(declaration, "return 0;", fxc: false, "HL0358"));
-        Assert.Equal(fxc, Count(declaration, "return 0;", fxc: true, "HL0358"));
+        Assert.Equal(0, Count(declaration, "return 0;", fxc: false, "HL0401"));
+        Assert.Equal(fxc, Count(declaration, "return 0;", fxc: true, "HL0401"));
     }
 
     /// <summary>FXC は、呼び出されるメソッドと名前空間の関数だけで、値を返さない経路を誤りにする。</summary>

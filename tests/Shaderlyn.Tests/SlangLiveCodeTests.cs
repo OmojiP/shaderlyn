@@ -50,7 +50,7 @@ public sealed class SlangLiveCodeTests
         => Assert.Contains(Analyze(string.Empty, "rf[0] = ls[0].bad();"), d => d.Id == "CF0510" && d.Severity == DiagnosticSeverity.Error);
 
     [Theory]
-    [InlineData("float4 c = mul(cam.vp, cam.eye);", "SG0391")]
+    [InlineData("float4 c = mul(cam.vp, cam.eye);", "SG0509")]
     [InlineData("float4 c = mul(cam.vp, float4(cam.eye, 1));", null)]
     [InlineData("float3 c = cam.eye * cam.vp;", "SG0301")]
     [InlineData("float c = dir > 0 ? 1 : 0;", "CF0410")]
@@ -59,14 +59,14 @@ public sealed class SlangLiveCodeTests
     [InlineData("float2x2 c = m2 ? 1 : 0;", "SG0301")]
     [InlineData("float2x2 c = m2 ? m2 : m2;", null)]
     [InlineData("int o; InterlockedAdd(ri[0], 1, o);", null)]
-    [InlineData("uint o; InterlockedAdd(ri[0], 1, o);", "SG0391")]
+    [InlineData("uint o; InterlockedAdd(ri[0], 1, o);", "SG0509")]
     [InlineData("int o; InterlockedAdd(ru[0], 1, o);", null)]
-    [InlineData("InterlockedAdd(ri[0], 1, n);", "SG0391")]
-    [InlineData("InterlockedMax(ri[0], 1, 2);", "SG0391")]
+    [InlineData("InterlockedAdd(ri[0], 1, n);", "SG0509")]
+    [InlineData("InterlockedMax(ri[0], 1, 2);", "SG0509")]
     [InlineData("int o; InterlockedExchange(ri[0], 1, o);", null)]
-    [InlineData("float o; InterlockedExchange(ri[0], 1, o);", "SG0391")]
+    [InlineData("float o; InterlockedExchange(ri[0], 1, o);", "SG0509")]
     [InlineData("int o; InterlockedCompareExchange(ri[0], 1, 2, o);", null)]
-    [InlineData("uint o; InterlockedCompareExchange(ri[0], 1, 2, o);", "SG0391")]
+    [InlineData("uint o; InterlockedCompareExchange(ri[0], 1, 2, o);", "SG0509")]
     [InlineData("float4 c = tex.SampleLevel(ss, float2(1, 2), 0);", "CF0312")]
     [InlineData("int c = tex.getCount();", null)]
     public void 資源と条件演算子とアトミック操作の値を検査する(string statement, string? expected)

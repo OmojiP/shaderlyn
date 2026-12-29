@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>void</c>・<c>sizeof</c> の対象・組み込み関数に渡す構造体など、書いた場所で使用できない型を報告する (HL0379)。</summary>
+/// <summary><c>void</c>・<c>sizeof</c> の対象・組み込み関数に渡す構造体など、書いた場所で使用できない型を報告する (HL0405)。</summary>
 /// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。</remarks>
 internal sealed class TypeUseAnalyzer : HlslNodeAnalyzer
 {

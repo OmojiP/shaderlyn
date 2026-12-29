@@ -27,7 +27,7 @@ public sealed class SlangDeclarationValueTests
     [InlineData("struct A { static const int N = 4; };\nfloat g() { return A.N + A::N; }", null)]
     [InlineData("struct A { static const int N = 4; };\nfloat g() { return A.M; }", "CF0312")]
     [InlineData("struct A { static float z() { return 1; } };\nfloat g() { return A::y(); }", "CF0312")]
-    [InlineData("struct A { static float2 z() { return 1; } };\nfloat g() { float3 q = A.z(); return q.x; }", "SG0392")]
+    [InlineData("struct A { static float2 z() { return 1; } };\nfloat g() { float3 q = A.z(); return q.x; }", "SG0510")]
     [InlineData("float g() { return float.maxValue + float.getPi(); }", null)]
     [InlineData("float g() { return float.epsilon; }", "CF0312")]
     [InlineData("float g() { float x = 1; return x.trp(); }", "CF0312")]
@@ -63,7 +63,7 @@ public sealed class SlangDeclarationValueTests
     [InlineData("float g() { float s[2][3] = { { 1, 2, 3 }, { 4, 5, 6 } }; return s[1][3]; }", "CF0510")]
     [InlineData("struct A { float v[3]; };\nfloat g() { A a = {}; return a.v[3]; }", "CF0510")]
     [InlineData("float g() { float a[2][3] = { { 1, 2, 3 }, { 4, 5, 6 } }; float c[3] = a[1]; return c[0]; }", null)]
-    [InlineData("float g() { float a[2][3] = { { 1, 2, 3 }, { 4, 5, 6 } }; float c[2] = a[1]; return c[0]; }", "SG0392")]
+    [InlineData("float g() { float a[2][3] = { { 1, 2, 3 }, { 4, 5, 6 } }; float c[2] = a[1]; return c[0]; }", "SG0510")]
     public void 配列の長さと添字の範囲を検査する(string code, string? expected) => AssertErrors(code, expected);
 
     [Theory]

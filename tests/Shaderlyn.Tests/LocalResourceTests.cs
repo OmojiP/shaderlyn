@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>1 つに決まらないリソースの使用 (HL0373) の検証。</summary>
+/// <summary>1 つに決まらないリソースの使用 (HL0602) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class LocalResourceTests
 {
@@ -40,7 +40,7 @@ public sealed class LocalResourceTests
 
         """;
 
-    private static int Count(string statement, bool fxc) => HlslFileAnalysis.Count(Head + statement + "\n}\n", "cs", fxc, "HL0373");
+    private static int Count(string statement, bool fxc) => HlslFileAnalysis.Count(Head + statement + "\n}\n", "cs", fxc, "HL0602");
 
     [Theory]
     [InlineData("t = A; if (cb > 2) t = B; O[0] = use(t);")]
@@ -121,7 +121,7 @@ public sealed class LocalResourceTests
     [InlineData("if (false) A = B; O[0] = 1;", false)]
     [InlineData("ST = B; O[0] = use(ST);", false)]
     public void グローバルなリソースへの代入をDXCでも報告する(string statement, bool reported)
-        => Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count(Head + statement + "\n}\n", "cs", fxc: false, "HL0365"));
+        => Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count(Head + statement + "\n}\n", "cs", fxc: false, "HL0505"));
 
     [Fact]
     public void メンバー関数がフィールドへ代入する場合は報告しない()
@@ -132,8 +132,8 @@ public sealed class LocalResourceTests
             [numthreads(1, 1, 1)] void main() { H h; h.Init(); O[0] = h.t.Load(int3(0, 0, 0)).x; }
             """;
 
-        Assert.Equal(0, HlslFileAnalysis.Count(code, "cs", fxc: false, "HL0373"));
-        Assert.Equal(0, HlslFileAnalysis.Count(code, "cs", fxc: true, "HL0373"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "cs", fxc: false, "HL0602"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "cs", fxc: true, "HL0602"));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class LocalResourceTests
     {
         var diagnostic = Assert.Single(
             HlslFileAnalysis.Analyze(Head + "t = A;\nif (cb > 2)\n t = B;\nO[0] = use(t); O[1] = use(t);\n}\n", "cs", fxc: false),
-            d => d.Id == "HL0373");
+            d => d.Id == "HL0602");
 
         Assert.Equal("if (cb > 2)", diagnostic.Location.GetLineText().Trim());
     }

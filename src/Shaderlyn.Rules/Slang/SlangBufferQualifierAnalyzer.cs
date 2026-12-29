@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>GLSL の書き方の <c>buffer</c> のブロックと画像の、<c>readonly</c> の値への書き込み (SG0309) と、<c>writeonly</c> の値の読み取り (SG0378) を検査する。</summary>
+/// <summary>GLSL の書き方の <c>buffer</c> のブロックと画像の、<c>readonly</c> の値への書き込み (SG0309) と、<c>writeonly</c> の値の読み取り (SG0506) を検査する。</summary>
 /// <remarks>slangc が誤りにするブロックのメンバーの読み取りは、変数の初期値か <c>=</c> の右辺に直接書いたものだけである。</remarks>
 internal sealed class SlangBufferQualifierAnalyzer : SemanticRuleAnalyzer
 {

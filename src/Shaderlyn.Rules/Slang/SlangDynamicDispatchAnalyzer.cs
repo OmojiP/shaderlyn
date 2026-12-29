@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の動的ディスパッチで、値を格納できない型と、インターフェイスの値への参照を検査する (SG0375)。</summary>
+/// <summary>Slang の動的ディスパッチで、値を格納できない型と、インターフェイスの値への参照を検査する (SG0409)。</summary>
 internal sealed partial class SlangDynamicDispatchAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>

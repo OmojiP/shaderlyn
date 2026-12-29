@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>条件の値の型 (HL0370) と、条件に書いた変数の宣言の検証。</summary>
+/// <summary>条件の値の型 (HL0506) と、条件に書いた変数の宣言の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class ConditionTypeTests
 {
@@ -33,8 +33,8 @@ public sealed class ConditionTypeTests
     [InlineData("switch (id) { case 0: o[1] = 1; break; }")]
     public void スカラーでない条件を報告する(string statement)
     {
-        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0370");
-        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0370");
+        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0506");
+        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0506");
     }
 
     [Theory]
@@ -55,8 +55,8 @@ public sealed class ConditionTypeTests
     public void 一成分のベクトルのswitchはDXCの場合だけ報告する()
     {
         const string statement = "switch ((uint1)n) { case 0: o[1] = 1; break; }";
-        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0370");
-        Assert.DoesNotContain(Analyze(statement, fxc: true), d => d.Id == "HL0370");
+        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0506");
+        Assert.DoesNotContain(Analyze(statement, fxc: true), d => d.Id == "HL0506");
     }
 
     /// <summary>DXC は条件に変数の宣言を受け付ける。FXC は構文の誤りにする。</summary>
@@ -74,5 +74,5 @@ public sealed class ConditionTypeTests
 
     [Fact]
     public void 条件に書いたベクトルの宣言を報告する()
-        => Assert.Single(Analyze("if (float2 q = v) o[1] = 1;", fxc: false), d => d.Id == "HL0370");
+        => Assert.Single(Analyze("if (float2 q = v) o[1] = 1;", fxc: false), d => d.Id == "HL0506");
 }

@@ -5,8 +5,8 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ワークグラフのノードのレコードと出力 (<c>DispatchNodeInputRecord</c>・<c>NodeOutput</c> など) に存在しない、メソッド・メンバー・添字の使用を報告する (HL0404)。</summary>
-/// <remarks>規則は DXC 1.10 の実測に基づく。読み取り専用のレコードへの書き込みは HL0365 が報告する。</remarks>
+/// <summary>ワークグラフのノードのレコードと出力 (<c>DispatchNodeInputRecord</c>・<c>NodeOutput</c> など) に存在しない、メソッド・メンバー・添字の使用を報告する (HL0705)。</summary>
+/// <remarks>規則は DXC 1.10 の実測に基づく。読み取り専用のレコードへの書き込みは HL0505 が報告する。</remarks>
 internal sealed class NodeObjectAccessAnalyzer : HlslNodeAnalyzer
 {
     /// <inheritdoc/>

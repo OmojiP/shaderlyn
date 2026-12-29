@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>auto</c> の、使用できない場所と、型を推論できない値を報告する (HL0405)。</summary>
+/// <summary><c>auto</c> の、使用できない場所と、型を推論できない値を報告する (HL0418)。</summary>
 /// <remarks>規則は、DXC 1.10 の結果に基づく。DXC 1.10 は、HLSL 2021 以前でも警告だけで <c>auto</c> を受け付ける。FXC では <c>auto</c> を使用できない (HL0003)。</remarks>
 internal sealed class AutoTypeAnalyzer : HlslNodeAnalyzer
 {

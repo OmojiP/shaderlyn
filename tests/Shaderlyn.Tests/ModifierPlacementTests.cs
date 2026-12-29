@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>宣言に使用できない修飾子と、一緒に使用できない修飾子の組 (HL0358) の検証。</summary>
+/// <summary>宣言に使用できない修飾子と、一緒に使用できない修飾子の組 (HL0401) の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 と FXC 10.1 が誤りにすることを、報告しない例は誤りにしないことを確かめたもの。</remarks>
 public sealed class ModifierPlacementTests(ITestOutputHelper output)
 {
@@ -59,8 +59,8 @@ public sealed class ModifierPlacementTests(ITestOutputHelper output)
     [InlineData("static float4 g : S; float4 main(float a : S) : SV_Target { return 0; }", false, false)]
     public void 局所変数のセマンティクスを報告する(string code, bool dxc, bool fxc)
     {
-        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0358"));
-        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0358"));
+        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: false, "HL0401"));
+        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count(code, "ps", fxc: true, "HL0401"));
     }
 
     /// <summary>どちらのコンパイラも誤りにする宣言を報告する。</summary>
@@ -123,9 +123,9 @@ public sealed class ModifierPlacementTests(ITestOutputHelper output)
         Assert.Equal(fxc, Lines(Analyze(code, fxc: true)).Length > 0);
     }
 
-    /// <summary>HL0358 を報告した行。</summary>
+    /// <summary>HL0401 を報告した行。</summary>
     private static int[] Lines(ImmutableArray<Diagnostic> diagnostics)
-        => [.. diagnostics.Where(d => d.Id == "HL0358").Select(d => d.Location.LineSpan.Start.Line + 1).Distinct().Order()];
+        => [.. diagnostics.Where(d => d.Id == "HL0401").Select(d => d.Location.LineSpan.Start.Line + 1).Distinct().Order()];
 
     /// <summary>汎用の HLSL 環境で、コンピュートシェーダーの main をエントリポイントにして解析する。</summary>
     private ImmutableArray<Diagnostic> Analyze(string code, bool fxc)

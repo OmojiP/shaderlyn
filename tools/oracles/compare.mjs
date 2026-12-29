@@ -363,7 +363,7 @@ function hlslConfigFor(compiler, commandLine, path, directive) {
     ...(includes.length > 0 ? ["include-paths:", ...includes.map(d => `  - "${d}"`)] : []),
     ...(defines.length > 0 ? ["defines:", ...defines.map(d => `  - "${d.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`)] : []),
     // -rootsig-define は [RootSignature] を置き換える。設定ファイルに対応する項目がないので、属性の検査を無効にする。
-    ...(words.some(w => /^[-/]rootsig-define$/.test(w)) ? ["rules:", "  HL0413: none", "  HL0414: none"] : []),
+    ...(words.some(w => /^[-/]rootsig-define$/.test(w)) ? ["rules:", "  HL0217: none", "  HL0218: none"] : []),
     ...(target
       ? ["units:",
           `  - files: "${relative(configDirectory, resolve(path)).replaceAll("\\", "/")}"`,

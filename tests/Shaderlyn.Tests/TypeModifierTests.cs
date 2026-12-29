@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>型名の後ろと型引数の修飾子 (HL0358) と、初期値か定義が存在しない変数 (HL0397) の検証。</summary>
+/// <summary>型名の後ろと型引数の修飾子 (HL0401) と、初期値か定義が存在しない変数 (HL0413) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class TypeModifierTests
 {
@@ -29,8 +29,8 @@ public sealed class TypeModifierTests
     [InlineData("groupshared uniform float x;", false, true)]
     public void 修飾子の組と型引数の修飾子を検査する(string code, bool dxc, bool fxc)
     {
-        Assert.Equal(dxc, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: false, "HL0358") > 0);
-        Assert.Equal(fxc, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: true, "HL0358") > 0);
+        Assert.Equal(dxc, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: false, "HL0401") > 0);
+        Assert.Equal(fxc, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: true, "HL0401") > 0);
     }
 
     [Theory]
@@ -47,13 +47,13 @@ public sealed class TypeModifierTests
     [InlineData("typedef float2x3 row_major X;", true)]
     public void 型名の後ろの修飾子はconstなどのほかを誤りにする(string code, bool dxc)
     {
-        Assert.Equal(dxc ? ["HL0358"] : [], HlslFileAnalysis.Analyze($"{code} {Main}", "ps", fxc: false).Where(d => d.Id is "HL0358" or "HL0387" or "CF0001").Select(d => d.Id));
-        Assert.NotEqual(0, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: true, "HL0358"));
+        Assert.Equal(dxc ? ["HL0401"] : [], HlslFileAnalysis.Analyze($"{code} {Main}", "ps", fxc: false).Where(d => d.Id is "HL0401" or "HL0410" or "CF0001").Select(d => d.Id));
+        Assert.NotEqual(0, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: true, "HL0401"));
     }
 
     [Fact]
     public void 型名の後ろのconstも書き込みを禁止する()
-        => Assert.Equal(1, HlslFileAnalysis.Count($"void f() {{ float const x = 1; x = 2; }} {Main}", "ps", fxc: false, "CF0405") + HlslFileAnalysis.Count($"void f() {{ float const x = 1; x = 2; }} {Main}", "ps", fxc: false, "HL0365"));
+        => Assert.Equal(1, HlslFileAnalysis.Count($"void f() {{ float const x = 1; x = 2; }} {Main}", "ps", fxc: false, "CF0405") + HlslFileAnalysis.Count($"void f() {{ float const x = 1; x = 2; }} {Main}", "ps", fxc: false, "HL0505"));
 
     [Theory]
     [InlineData("void f() { const float x; }", false, true)]
@@ -72,7 +72,7 @@ public sealed class TypeModifierTests
     [InlineData("struct S { static float x = 1; };", true, true)]
     public void 初期値と定義を検査する(string code, bool dxc, bool fxc)
     {
-        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: false, "HL0397"));
-        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: true, "HL0397"));
+        Assert.Equal(dxc ? 1 : 0, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: false, "HL0413"));
+        Assert.Equal(fxc ? 1 : 0, HlslFileAnalysis.Count($"{code} {Main}", "ps", fxc: true, "HL0413"));
     }
 }

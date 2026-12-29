@@ -11,8 +11,8 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>テクスチャ・バッファ・サンプラー・文字列・関数の名前を、変換できない型として使用しているコードを報告する (HL0381)。</summary>
-/// <remarks>規則は、DXC 1.10 と FXC 10.1 で、変換元と変換先の組をコンパイルした結果に基づく。演算子での使用は HL0357 が報告する。
+/// <summary>テクスチャ・バッファ・サンプラー・文字列・関数の名前を、変換できない型として使用しているコードを報告する (HL0512)。</summary>
+/// <remarks>規則は、DXC 1.10 と FXC 10.1 で、変換元と変換先の組をコンパイルした結果に基づく。演算子での使用は HL0501 が報告する。
 /// Slang の規則は slangc 2026.19 で同様に確認したもので、演算子での使用は SG0301 が報告する。</remarks>
 internal sealed class ObjectConversionAnalyzer : SemanticRuleAnalyzer
 {

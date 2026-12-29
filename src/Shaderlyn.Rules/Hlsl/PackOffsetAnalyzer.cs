@@ -12,7 +12,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>誤った packoffset の指定を報告する (HL0360)。</summary>
+/// <summary>誤った packoffset の指定を報告する (HL0213)。</summary>
 /// <remarks>
 /// 決まりは DXC 1.10 と FXC 10.1 の実測に基づく。木をコンパイルするコンパイラのどれかが誤りにするものを報告し、片方だけが誤りにするものはそのコンパイラを添える。
 /// 重なりの条件は、コンパイラによって異なる。DXC は、開始の位置が異なる変数の、配列や行列の余白を数えない範囲を比較する。

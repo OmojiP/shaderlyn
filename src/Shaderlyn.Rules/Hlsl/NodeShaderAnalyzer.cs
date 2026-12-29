@@ -14,8 +14,8 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ワークグラフのノードシェーダーの、属性と仮引数の誤り (HL0377) を報告する。</summary>
-/// <remarks>規則は DXC 1.10 の実測に基づく。レコードに使用できない型は HL0367 が報告する。</remarks>
+/// <summary>ワークグラフのノードシェーダーの、属性と仮引数の誤り (HL0702) を報告する。</summary>
+/// <remarks>規則は DXC 1.10 の実測に基づく。レコードに使用できない型は HL0403 が報告する。</remarks>
 internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
 {
     private const string Broadcasting = "broadcasting";

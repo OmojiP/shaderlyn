@@ -2,7 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>不定の値の受け渡し (HL0391)、リソースの配列の型変換 (HL0381)、構造体の修飾子 (HL0358)、名前空間の宣言 (HL0392)、out の多重定義 (HL0378) の検証。</summary>
+/// <summary>不定の値の受け渡し (HL0607)、リソースの配列の型変換 (HL0512)、構造体の修飾子 (HL0401)、名前空間の宣言 (HL0411)、out の多重定義 (HL0511) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class UndefinedValueFlowTests
 {
@@ -56,7 +56,7 @@ public sealed class UndefinedValueFlowTests
             cbuffer C { uint k; float4 c; };
             uint Add(uint a, uint b) { return a + b; }
             [numthreads(1, 1, 1)] void main(uint3 id : SV_DispatchThreadID) { {{statements}} }
-            """, "HL0391", dxc, fxc);
+            """, "HL0607", dxc, fxc);
 
     [Theory]
     [InlineData("Texture2D t[2];", "r = (float4)t;", true)]
@@ -71,26 +71,26 @@ public sealed class UndefinedValueFlowTests
             {{declarations}}
             RWStructuredBuffer<float4> o;
             [numthreads(1, 1, 1)] void main() { float4 r = 0; {{statements}} o[0] = r; }
-            """, "HL0381", rejected, rejected);
+            """, "HL0512", rejected, rejected);
 
     [Theory]
-    [InlineData("static struct P { float a; };", "HL0358", false, true)]
-    [InlineData("static struct P { float a; } p;", "HL0358", false, false)]
-    [InlineData("inline struct P { float a; };", "HL0358", true, true)]
-    [InlineData("point struct P { float a; } p;", "HL0358", true, true)]
-    [InlineData("linear struct P { float a; } p;", "HL0358", true, false)]
-    [InlineData("row_major struct P { float a; } p;", "HL0358", true, true)]
+    [InlineData("static struct P { float a; };", "HL0401", false, true)]
+    [InlineData("static struct P { float a; } p;", "HL0401", false, false)]
+    [InlineData("inline struct P { float a; };", "HL0401", true, true)]
+    [InlineData("point struct P { float a; } p;", "HL0401", true, true)]
+    [InlineData("linear struct P { float a; } p;", "HL0401", true, false)]
+    [InlineData("row_major struct P { float a; } p;", "HL0401", true, true)]
     [InlineData("struct static P { float a; };", "CF0001", true, true)]
-    [InlineData("float4 Shade() : SV_Target8 { return 0; }", "HL0369", true, false)]
-    [InlineData("struct Q { float4 a : SV_Target8; };", "HL0369", true, false)]
-    [InlineData("float4 Shade() : SV_Target7 { return 0; }", "HL0369", false, false)]
-    [InlineData("namespace n { float g(float a); float g(float a = 1) { return a; } }", "HL0392", false, true)]
-    [InlineData("namespace n { float g(float a = 1); } namespace n { float g(float a = 1) { return a; } }", "HL0392", true, true)]
-    [InlineData("namespace n { float g(float a); float2 g(float a) { return a; } }", "HL0392", true, true)]
-    [InlineData("namespace n { float g(float a); } namespace m { float2 g(float a) { return a; } }", "HL0392", false, false)]
-    [InlineData("struct S { float g(float a); }; float2 S::g(float a) { return a; }", "HL0392", true, true)]
-    [InlineData("struct S { float g(float a); }; float S::g(float a = 1) { return a; }", "HL0392", false, true)]
-    [InlineData("struct S { float g(float a = 1); }; float S::g(float a) { return a; }", "HL0392", false, false)]
+    [InlineData("float4 Shade() : SV_Target8 { return 0; }", "HL0701", true, false)]
+    [InlineData("struct Q { float4 a : SV_Target8; };", "HL0701", true, false)]
+    [InlineData("float4 Shade() : SV_Target7 { return 0; }", "HL0701", false, false)]
+    [InlineData("namespace n { float g(float a); float g(float a = 1) { return a; } }", "HL0411", false, true)]
+    [InlineData("namespace n { float g(float a = 1); } namespace n { float g(float a = 1) { return a; } }", "HL0411", true, true)]
+    [InlineData("namespace n { float g(float a); float2 g(float a) { return a; } }", "HL0411", true, true)]
+    [InlineData("namespace n { float g(float a); } namespace m { float2 g(float a) { return a; } }", "HL0411", false, false)]
+    [InlineData("struct S { float g(float a); }; float2 S::g(float a) { return a; }", "HL0411", true, true)]
+    [InlineData("struct S { float g(float a); }; float S::g(float a = 1) { return a; }", "HL0411", false, true)]
+    [InlineData("struct S { float g(float a = 1); }; float S::g(float a) { return a; }", "HL0411", false, false)]
     public void 宣言を検査する(string declarations, string id, bool dxc, bool fxc)
         => Check($$"""
             {{declarations}}
@@ -109,5 +109,5 @@ public sealed class UndefinedValueFlowTests
             void g({{type}} u) { }
             void g(out {{type}} u) { u = 1; }
             [numthreads(1, 1, 1)] void main(uint3 id : SV_DispatchThreadID) { {{statements}} }
-            """, "HL0378", dxc, fxc);
+            """, "HL0511", dxc, fxc);
 }

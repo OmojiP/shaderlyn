@@ -14,7 +14,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>エントリポイントから到達する、直接または間接に自分自身を呼び出す関数を報告する (HL0366)。</summary>
+/// <summary>エントリポイントから到達する、直接または間接に自分自身を呼び出す関数を報告する (HL0601)。</summary>
 /// <remarks>
 /// DXC と FXC のどちらも、到達しない関数の再帰は誤りにしない。エントリポイントが不明な場合は報告しない。
 /// FXC は、実行されないことがコンパイル時に決まる呼び出しを除いてから判定する。

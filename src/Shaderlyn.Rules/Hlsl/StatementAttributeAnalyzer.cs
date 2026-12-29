@@ -6,7 +6,7 @@ using Shaderlyn.Semantics.Conditional;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ループと分岐の属性 (<c>[loop]</c>・<c>[unroll]</c>・<c>[branch]</c>・<c>[flatten]</c> など) の、誤った組み合わせと引数を報告する (HL0385)。</summary>
+/// <summary>ループと分岐の属性 (<c>[loop]</c>・<c>[unroll]</c>・<c>[branch]</c>・<c>[flatten]</c> など) の、誤った組み合わせと引数を報告する (HL0603)。</summary>
 /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、属性のすべての組をコンパイルした結果に基づく。DXC だけが、属性の名前の大文字と小文字を区別しない。</remarks>
 internal sealed class StatementAttributeAnalyzer : HlslNodeAnalyzer
 {

@@ -7,7 +7,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ビットフィールドの、正しくない宣言を報告する (HL0400)。</summary>
+/// <summary>ビットフィールドの、正しくない宣言を報告する (HL0416)。</summary>
 /// <remarks>規則は、DXC 1.10 の結果に基づく。FXC と、HLSL 2021 より前の DXC にはビットフィールドが存在しない (CF0001)。</remarks>
 internal sealed class BitfieldAnalyzer : HlslNodeAnalyzer
 {

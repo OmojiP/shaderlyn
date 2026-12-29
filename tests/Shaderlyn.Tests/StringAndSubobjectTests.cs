@@ -2,7 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>文字列 (HL0398・HL0381)、サブオブジェクト (HL0399)、ビットフィールド (HL0400)、不可分操作の対象 (HL0401) の検証。</summary>
+/// <summary>文字列 (HL0414・HL0512)、サブオブジェクト (HL0415)、ビットフィールド (HL0416)、不可分操作の対象 (HL0513) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class StringAndSubobjectTests
 {
@@ -37,25 +37,25 @@ public sealed class StringAndSubobjectTests
     [InlineData("uniform string x;", true, false)]
     [InlineData("string s; void f() { bool b = true; b ? s : s; }", true, false)]
     [InlineData("string s; bool f() { return s == s; }", false, false)]
-    public void 文字列を使用できない場所(string code, bool dxc, bool fxc) => Check(code + Main, "ps", "HL0398", dxc, fxc);
+    public void 文字列を使用できない場所(string code, bool dxc, bool fxc) => Check(code + Main, "ps", "HL0414", dxc, fxc);
 
     [Theory]
     [InlineData("static const string s = \"a\"; static const string x = s;", false)]
     [InlineData("static const string s = \"a\"; static const bool x = s;", true)]
     [InlineData("static const string x = 10;", true)]
     [InlineData("static const string s = \"a\"; void f() { float x = (float)s; }", true)]
-    public void 文字列の変換(string code, bool rejected) => Check(code + Main, "ps", "HL0381", rejected, rejected);
+    public void 文字列の変換(string code, bool rejected) => Check(code + Main, "ps", "HL0512", rejected, rejected);
 
     [Theory]
-    [InlineData("vector<string, 4> x;", "HL0374")]
-    [InlineData("matrix<string, 2, 2> x;", "HL0374")]
-    [InlineData("static const int N = 1025; static vector<float, N> x;", "HL0374")]
-    [InlineData("Texture2D<string> x;", "HL0367")]
-    [InlineData("StructuredBuffer<string> x;", "HL0367")]
-    [InlineData("string s; void f() { s + s; }", "HL0357")]
-    [InlineData("void f(int a[const 4]) { }", "HL0382")]
-    [InlineData("static int a[*];", "HL0382")]
-    [InlineData("struct V { float4 p : A; }; struct G : InputPatch<V, 3> { };", "HL0384")]
+    [InlineData("vector<string, 4> x;", "HL0404")]
+    [InlineData("matrix<string, 2, 2> x;", "HL0404")]
+    [InlineData("static const int N = 1025; static vector<float, N> x;", "HL0404")]
+    [InlineData("Texture2D<string> x;", "HL0403")]
+    [InlineData("StructuredBuffer<string> x;", "HL0403")]
+    [InlineData("string s; void f() { s + s; }", "HL0501")]
+    [InlineData("void f(int a[const 4]) { }", "HL0406")]
+    [InlineData("static int a[*];", "HL0406")]
+    [InlineData("struct V { float4 p : A; }; struct G : InputPatch<V, 3> { };", "HL0408")]
     public void 型引数と演算子(string code, string id) => Check(code + Main, "ps", id, dxc: true, fxc: true);
 
     [Theory]
@@ -85,7 +85,7 @@ public sealed class StringAndSubobjectTests
     [InlineData("TriangleHitGroup g = { \"a\", 10 };", true)]
     [InlineData("ProceduralPrimitiveHitGroup g = { \"a\", \"b\", \"\" };", true)]
     public void サブオブジェクト(string code, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0399") > 0);
+        => Assert.Equal(rejected, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0415") > 0);
 
     [Theory]
     [InlineData("struct S { uint a : 32; bool b : 2; min16uint c : 4; uint64_t d : 64; uint : 0; };", false)]
@@ -110,7 +110,7 @@ public sealed class StringAndSubobjectTests
     [InlineData("Texture2D : register(t0);", true)]
     public void ビットフィールド(string code, bool rejected)
     {
-        Assert.Equal(rejected, HlslFileAnalysis.Count(code + Main, "ps", fxc: false, "HL0400") > 0);
+        Assert.Equal(rejected, HlslFileAnalysis.Count(code + Main, "ps", fxc: false, "HL0416") > 0);
         Assert.Equal(rejected, HlslFileAnalysis.Analyze(code + Main, "ps", fxc: false).Any(d => d.Severity == DiagnosticSeverity.Error));
     }
 
@@ -129,7 +129,7 @@ public sealed class StringAndSubobjectTests
     [InlineData("static uint b;", "InterlockedAdd(b, 1);", true)]
     [InlineData("groupshared uint g; void f(inout uint a) { InterlockedAdd(a, 1); }", "f(g);", true)]
     public void 不可分操作の対象(string declarations, string body, bool rejected)
-        => Check($"{declarations} [numthreads(1, 1, 1)] void main(uint k : SV_GroupIndex) {{ {body} }}", "cs", "HL0401", rejected, rejected);
+        => Check($"{declarations} [numthreads(1, 1, 1)] void main(uint k : SV_GroupIndex) {{ {body} }}", "cs", "HL0513", rejected, rejected);
 
     [Theory]
     [InlineData("float4 ;", false, true)]
@@ -155,5 +155,5 @@ public sealed class StringAndSubobjectTests
     [InlineData("ResourceDescriptorHeap[0].Load(0);", true)]
     [InlineData("Texture2D t = ResourceDescriptorHeap[0];", false)]
     public void 記述子ヒープの要素の型(string statement, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Count($"void f() {{ {statement} }}{Main}", "ps_6_6", fxc: false, "HL0381") > 0);
+        => Assert.Equal(rejected, HlslFileAnalysis.Count($"void f() {{ {statement} }}{Main}", "ps_6_6", fxc: false, "HL0512") > 0);
 }

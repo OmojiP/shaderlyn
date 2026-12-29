@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary><c>vector</c>・<c>matrix</c> の型引数 (HL0374) と、ステージを表す属性 (HL0369) の検証。</summary>
+/// <summary><c>vector</c>・<c>matrix</c> の型引数 (HL0404) と、ステージを表す属性 (HL0701) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class VectorTypeArgumentTests
 {
@@ -22,8 +22,8 @@ public sealed class VectorTypeArgumentTests
     [InlineData("static const int K = 4; void f() { vector<float, K> v; vector<float, 2+2> w; }", 0)]
     public void 使用できない型引数を報告する(string code, int expected)
     {
-        Assert.Equal(expected, Count(code, fxc: false, "HL0374"));
-        Assert.Equal(expected, Count(code, fxc: true, "HL0374"));
+        Assert.Equal(expected, Count(code, fxc: false, "HL0404"));
+        Assert.Equal(expected, Count(code, fxc: true, "HL0404"));
     }
 
     [Theory]
@@ -35,5 +35,5 @@ public sealed class VectorTypeArgumentTests
     [InlineData("[shader(\"compute\")][shader(\"compute\")][numthreads(1,1,1)] void f() { }", 0)]
     [InlineData("[shader(\"compute\")][WaveSize(4)][WaveSize(4)][numthreads(1,1,1)] void f() { }", 0)]
     public void ステージを表す属性の誤りを報告する(string code, int expected)
-        => Assert.Equal(expected, Count(code, fxc: false, "HL0369"));
+        => Assert.Equal(expected, Count(code, fxc: false, "HL0701"));
 }

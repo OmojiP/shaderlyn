@@ -32,7 +32,7 @@ public sealed class SlangMemberBodyTests
         { "return a[0];", "SG0301" },
         { "i = 1; return 1;", "SG0309" },
         { "Foo q; return 1;", "CF0310" },
-        { "string q = 1; return 1;", "SG0392" },
+        { "string q = 1; return 1;", "SG0510" },
         { "int q = a[0]; return 1;", "SG0301" },
         { "return this.a;", null },
         { "return a;", null },

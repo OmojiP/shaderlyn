@@ -10,7 +10,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>1 つのエントリポイントでの、同じバッファの <c>IncrementCounter</c> と <c>DecrementCounter</c> の使用を報告する (HL0407)。</summary>
+/// <summary>1 つのエントリポイントでの、同じバッファの <c>IncrementCounter</c> と <c>DecrementCounter</c> の使用を報告する (HL0609)。</summary>
 /// <remarks>規則は FXC 10.1 と DXC 1.10 の実測に基づく。DXC は、シェーダーモデル 6.6 以降とライブラリでは誤りにしない。配列の要素は、FXC では別のバッファとして扱い、DXC では同じバッファとして扱う。</remarks>
 internal sealed class CounterDirectionAnalyzer : HlslNodeAnalyzer
 {

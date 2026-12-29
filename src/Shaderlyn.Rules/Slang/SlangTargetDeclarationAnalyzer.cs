@@ -11,7 +11,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>設定ファイルの <c>slang: target</c> のコンパイル先で使用できない型の宣言と、エントリポイントの入出力を検査する (SG0384)。</summary>
+/// <summary>設定ファイルの <c>slang: target</c> のコンパイル先で使用できない型の宣言と、エントリポイントの入出力を検査する (SG0411)。</summary>
 /// <remarks>関数と型の機能の不足は <see cref="SlangTargetSupportAnalyzer"/> が検査する。</remarks>
 internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
 {

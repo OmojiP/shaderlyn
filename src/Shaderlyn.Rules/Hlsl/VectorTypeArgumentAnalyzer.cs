@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>vector&lt;T, N&gt;</c> と <c>matrix&lt;T, R, C&gt;</c> の、使用できない要素の型と要素の数を報告する (HL0374)。</summary>
+/// <summary><c>vector&lt;T, N&gt;</c> と <c>matrix&lt;T, R, C&gt;</c> の、使用できない要素の型と要素の数を報告する (HL0404)。</summary>
 /// <remarks>規則は DXC 1.10 と FXC 10.1 の実測に基づく。要素の数がリテラルでない場合は報告しない。</remarks>
 internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
 {

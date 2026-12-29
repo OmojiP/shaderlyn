@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>配列の値と添字 (HL0371)、配列と構造体が関わる型変換 (HL0363・CF0410・CF0401) の検証。</summary>
+/// <summary>配列の値と添字 (HL0507)、配列と構造体が関わる型変換 (HL0503・CF0410・CF0401) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
 public sealed class ArrayValueTests
 {
@@ -73,8 +73,8 @@ public sealed class ArrayValueTests
     [InlineData("l = s[0];")]
     public void 配列と添字の誤りを報告する(string statement)
     {
-        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0371");
-        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0371");
+        Assert.Single(Analyze(statement, fxc: false), d => d.Id == "HL0507");
+        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0507");
     }
 
     [Theory]
@@ -107,8 +107,8 @@ public sealed class ArrayValueTests
 
     /// <summary>FXC は、配列の増減と、中身の並びが一致する配列と構造体の間の代入を受け付ける。</summary>
     [Theory]
-    [InlineData("arr++;", "HL0371")]
-    [InlineData("a2 = arr;", "HL0371")]
+    [InlineData("arr++;", "HL0507")]
+    [InlineData("a2 = arr;", "HL0507")]
     [InlineData("s2 = sb;", "CF0410")]
     [InlineData("takeS2(sb);", "CF0401")]
     public void DXCだけが誤りにする(string statement, string id)
@@ -127,7 +127,7 @@ public sealed class ArrayValueTests
     {
         string code = "RWBuffer<float> o;\nfloat ret()[2] { float r[2] = { 1, 2 }; return r; }\n[numthreads(1, 1, 1)] void main() { " + statement + " }\n";
         ImmutableArray<Diagnostic> diagnostics = HlslFileAnalysis.Analyze(code, "cs", fxc: false);
-        Assert.Equal(expected, diagnostics.Count(d => d.Id == "HL0371"));
+        Assert.Equal(expected, diagnostics.Count(d => d.Id == "HL0507"));
         Assert.Equal(expected, diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error));
     }
 
@@ -139,13 +139,13 @@ public sealed class ArrayValueTests
     [InlineData("C a = 1; o[0] = a;", null)]
     [InlineData("A2 a = (A2)0; o[0] = a[1];", null)]
     [InlineData("o[0] = fa()[1];", null)]
-    [InlineData("o[0] = fa();", "HL0371")]
-    [InlineData("A2 a = 0;", "HL0371")]
-    [InlineData("A2 a = { 1, 2 }; o[0] = a.x;", "HL0371")]
-    [InlineData("A2 a = { 1, 2 }; o[0] = a + 1;", "HL0371")]
+    [InlineData("o[0] = fa();", "HL0507")]
+    [InlineData("A2 a = 0;", "HL0507")]
+    [InlineData("A2 a = { 1, 2 }; o[0] = a.x;", "HL0507")]
+    [InlineData("A2 a = { 1, 2 }; o[0] = a + 1;", "HL0507")]
     [InlineData("A2 a = { 1 };", "CF0412")]
     [InlineData("A2 a = { 1, 2 }; ta3(a);", "CF0405")]
-    [InlineData("float x = 1; A2 a = (A2)float1x1(x); A3 c = (A3)a;", "HL0363")]
+    [InlineData("float x = 1; A2 a = (A2)float1x1(x); A3 c = (A3)a;", "HL0503")]
     public void typedefの配列を配列として扱う(string statement, string? id)
     {
         string code = "typedef float A2[2], A3[3], C; typedef A2 B[3]; RWBuffer<float> o; A2 fa() { A2 a = { 1, 2 }; return a; } void ta3(A3 a) { }\n[numthreads(1, 1, 1)] void main() { " + statement + " }\n";
@@ -189,7 +189,7 @@ public sealed class ArrayValueTests
     public void 行列の成分を減らす型変換はFXCだけが誤りにする(string statement)
     {
         Assert.DoesNotContain(Analyze(statement, fxc: false), d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0363");
+        Assert.Single(Analyze(statement, fxc: true), d => d.Id == "HL0503");
     }
 
     /// <summary>派生した構造体の値を、基底の構造体に代入できるのは DXC だけである。</summary>
@@ -209,10 +209,10 @@ public sealed class ArrayValueTests
     [InlineData("l = ov(s);", "CF0401")]
     [InlineData("l = ov(l);", "CF0401")]
     [InlineData("takeArr(v);", "CF0405")]
-    [InlineData("s2 = (S2)s;", "HL0363")]
-    [InlineData("v3 = (float3)s2;", "HL0363")]
-    [InlineData("a3 = (float[3])arr;", "HL0363")]
-    [InlineData("v3 = (float3)arr;", "HL0363")]
+    [InlineData("s2 = (S2)s;", "HL0503")]
+    [InlineData("v3 = (float3)s2;", "HL0503")]
+    [InlineData("a3 = (float[3])arr;", "HL0503")]
+    [InlineData("v3 = (float3)arr;", "HL0503")]
     [InlineData("l = s ? 1 : 0;", "CF0406")]
     public void 構造体と配列の変換の誤りを報告する(string statement, string id)
     {

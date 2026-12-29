@@ -64,10 +64,10 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
 
     /// <summary>配列と構造体の変換の誤りを、値の構成ごとに報告することを検証する。</summary>
     [Theory]
-    [InlineData("HL0371", "[numthreads(1, 1, 1)] void CS() { uint a[N]; uint b[2]; b = a; }")]
-    [InlineData("HL0371", "[numthreads(1, 1, 1)] void CS() { uint a[N]; uint2 b[2]; b = a; }")]
-    [InlineData("HL0371", "struct S { uint v[N]; }; [numthreads(1, 1, 1)] void CS() { S s; uint b[2]; b = s.v; }")]
-    [InlineData("HL0363", "struct S { uint v[N]; }; [numthreads(1, 1, 1)] void CS() { uint2 v = 0; S s = (S)v; }")]
+    [InlineData("HL0507", "[numthreads(1, 1, 1)] void CS() { uint a[N]; uint b[2]; b = a; }")]
+    [InlineData("HL0507", "[numthreads(1, 1, 1)] void CS() { uint a[N]; uint2 b[2]; b = a; }")]
+    [InlineData("HL0507", "struct S { uint v[N]; }; [numthreads(1, 1, 1)] void CS() { S s; uint b[2]; b = s.v; }")]
+    [InlineData("HL0503", "struct S { uint v[N]; }; [numthreads(1, 1, 1)] void CS() { uint2 v = 0; S s = (S)v; }")]
     public void 変換の誤りを値の構成で報告する(string rule, string source)
     {
         (ImmutableArray<string> separate, ImmutableArray<string> oneTree, ShaderCompilation compilation) = AnalyzeBoth(Prefix + source + "\n");
@@ -222,7 +222,7 @@ public sealed class ValueConstantTests(ITestOutputHelper output)
             MacroPrefix + "float G()\n{\n    vector<float, S> v = 0;\n    return v.x;\n}\n" + UnhoistableLoop);
 
         Assert.Equal(separate.Select(StripCondition).ToArray(), oneTree.Select(StripCondition).ToArray());
-        Assert.Contains(oneTree, d => d.StartsWith("HL0379", StringComparison.Ordinal) && d.Contains("構成：N == 4 のとき", StringComparison.Ordinal));
+        Assert.Contains(oneTree, d => d.StartsWith("HL0405", StringComparison.Ordinal) && d.Contains("構成：N == 4 のとき", StringComparison.Ordinal));
         Assert.Empty(compilation.SymbolVariants);
     }
 

@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ワークグラフのノードのレコードと出力を、型の異なる変数に代入しているコードを報告する (HL0381)。</summary>
+/// <summary>ワークグラフのノードのレコードと出力を、型の異なる変数に代入しているコードを報告する (HL0512)。</summary>
 /// <remarks>規則は DXC 1.10 の実測に基づく。DXC は、レコードの構造体が同じでも、グループの出力とスレッドの出力を変換しない。</remarks>
 internal sealed class NodeRecordConversionAnalyzer : HlslNodeAnalyzer
 {

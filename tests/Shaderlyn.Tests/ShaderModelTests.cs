@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>シェーダーモデルが対応していない機能 (HL0394) と、FXC が宣言しない関数と型 (HL0003)、微分の条件 (HL0356) の検証。</summary>
+/// <summary>シェーダーモデルが対応していない機能 (HL0703) と、FXC が宣言しない関数と型 (HL0003)、微分の条件 (HL0356) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class ShaderModelTests
 {
@@ -41,8 +41,8 @@ public sealed class ShaderModelTests
     public void 使用する結果だけを報告する(string statement, bool reported)
     {
         string code = Globals + statement.Replace("@", "pack_u8(uint4(k, k, k, k))", StringComparison.Ordinal) + " }";
-        Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count(code, "cs_6_5", fxc: false, "HL0394"));
-        Assert.Equal(0, HlslFileAnalysis.Count(code, "cs_6_6", fxc: false, "HL0394"));
+        Assert.Equal(reported ? 1 : 0, HlslFileAnalysis.Count(code, "cs_6_5", fxc: false, "HL0703"));
+        Assert.Equal(0, HlslFileAnalysis.Count(code, "cs_6_6", fxc: false, "HL0703"));
     }
 
     [Theory]
@@ -56,8 +56,8 @@ public sealed class ShaderModelTests
     [InlineData("ByteAddressBuffer b = ResourceDescriptorHeap[0]; A.Store(0, b.Load(0));", "cs_6_5", "cs_6_6")]
     public void 必要なシェーダーモデルより古い場合に報告する(string statement, string older, string supported)
     {
-        Assert.Equal(1, HlslFileAnalysis.Count(Globals + statement + " }", older, fxc: false, "HL0394"));
-        Assert.Equal(0, HlslFileAnalysis.Count(Globals + statement + " }", supported, fxc: false, "HL0394"));
+        Assert.Equal(1, HlslFileAnalysis.Count(Globals + statement + " }", older, fxc: false, "HL0703"));
+        Assert.Equal(0, HlslFileAnalysis.Count(Globals + statement + " }", supported, fxc: false, "HL0703"));
     }
 
     [Theory]
@@ -65,7 +65,7 @@ public sealed class ShaderModelTests
     [InlineData("template<typename V> void f(V v) { Barrier(1, 1); } [numthreads(1, 1, 1)] void main() { f<uint>(1); }", 1)]
     [InlineData("void f() { Barrier(1, 1); } [numthreads(1, 1, 1)] void main() { }", 0)]
     [InlineData("void Barrier(uint a, uint b) { } [numthreads(1, 1, 1)] void main() { Barrier(1, 1); }", 0)]
-    public void 到達する関数を検査する(string code, int count) => Assert.Equal(count, HlslFileAnalysis.Count(code, "cs_6_7", fxc: false, "HL0394"));
+    public void 到達する関数を検査する(string code, int count) => Assert.Equal(count, HlslFileAnalysis.Count(code, "cs_6_7", fxc: false, "HL0703"));
 
     [Theory]
     [InlineData("r = T.Gather(S, uv);", "ps_4_0", "ps_4_1")]
@@ -77,8 +77,8 @@ public sealed class ShaderModelTests
     public void FXCの古いシェーダーモデルを検査する(string statement, string older, string supported)
     {
         string code = $"Texture2D T; SamplerState S; RWTexture2D<float4> W; float4 main(float2 uv : TEXCOORD0) : SV_Target {{ float4 r = 0; {statement} return r; }}";
-        Assert.True(HlslFileAnalysis.Count(code, older, fxc: true, "HL0394") > 0);
-        Assert.Equal(0, HlslFileAnalysis.Count(code, supported, fxc: true, "HL0394"));
+        Assert.True(HlslFileAnalysis.Count(code, older, fxc: true, "HL0703") > 0);
+        Assert.Equal(0, HlslFileAnalysis.Count(code, supported, fxc: true, "HL0703"));
     }
 
     /// <summary>FXC は、呼び出さない関数の中でも、宣言しない名前を誤りにする。</summary>

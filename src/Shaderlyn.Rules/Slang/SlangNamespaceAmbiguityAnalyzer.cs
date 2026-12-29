@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary><c>using namespace</c> で取り込んだ複数の名前空間に同じ宣言があり、名前の指すものが決まらない使用を検査する (SG0395)。</summary>
+/// <summary><c>using namespace</c> で取り込んだ複数の名前空間に同じ宣言があり、名前の指すものが決まらない使用を検査する (SG0415)。</summary>
 /// <remarks>slangc は入れ子の浅い名前空間を優先するため、関数の外に直接書いた名前空間どうしだけを比較する。</remarks>
 internal sealed class SlangNamespaceAmbiguityAnalyzer : SemanticRuleAnalyzer
 {

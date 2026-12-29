@@ -7,10 +7,10 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary><c>InterlockedAdd</c> などの対象にできない変数 (FXC では定数バッファの変数を含む) と、複数の成分を持つ型付きのバッファ・テクスチャの成分を報告する (HL0401)。</summary>
+/// <summary><c>InterlockedAdd</c> などの対象にできない変数 (FXC では定数バッファの変数を含む) と、複数の成分を持つ型付きのバッファ・テクスチャの成分を報告する (HL0513)。</summary>
 /// <remarks>
 /// 規則は、DXC 1.10 と FXC 10.1 の結果に基づく。どちらも、エントリポイントから到達する関数の、実行される可能性がある場所でだけ誤りにする。
-/// 対象の型の誤りは HL0361 が報告する。
+/// 対象の型の誤りは HL0502 が報告する。
 /// </remarks>
 internal sealed class InterlockedTargetAnalyzer : HlslNodeAnalyzer
 {
@@ -92,7 +92,7 @@ internal sealed class InterlockedTargetAnalyzer : HlslNodeAnalyzer
                         return null;
                     }
 
-                    // DXC では、定数バッファの変数への書き込みとして HL0365 が報告する。
+                    // DXC では、定数バッファの変数への書き込みとして HL0505 が報告する。
                     HlslCompilerSet rejecting = candidates.All(c => IsPrivate(c.Declarator, isElement, scope)) ? HlslCompilerSet.Both
                         : candidates.All(c => IsConstant(c.Declarator, scope)) ? HlslCompilerSet.Fxc
                         : HlslCompilerSet.None;
@@ -120,7 +120,7 @@ internal sealed class InterlockedTargetAnalyzer : HlslNodeAnalyzer
         return from.BaseName is "float" && !name.Contains("Exchange", StringComparison.Ordinal) ? HlslCompilerSet.Both : HlslCompilerSet.Dxc;
     }
 
-    /// <summary>複数の成分を持つ型付きのリソースの、1 つの成分を対象にしているか。成分を選んでいない場合は HL0361 が報告する。</summary>
+    /// <summary>複数の成分を持つ型付きのリソースの、1 つの成分を対象にしているか。成分を選んでいない場合は HL0502 が報告する。</summary>
     private static (string Message, HlslCompilerSet Rejecting)? DescribeElement(ExpressionSyntax target, ElementAccessExpressionSyntax element, string container, Scope scope)
     {
         ExpressionTypeEvaluator evaluator = scope.Binder.GetEvaluatorFor(element);

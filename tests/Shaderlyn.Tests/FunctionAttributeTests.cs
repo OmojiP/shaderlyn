@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>関数の属性の引数と場所 (HL0403)、ノードのレコードと出力のメンバー (HL0404) の検証。</summary>
+/// <summary>関数の属性の引数と場所 (HL0704)、ノードのレコードと出力のメンバー (HL0705) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class FunctionAttributeTests
 {
@@ -30,13 +30,13 @@ public sealed class FunctionAttributeTests
     [InlineData("vs", "[clipplanes(1)] float4 main() : SV_Position { return 0; }", true)]
     [InlineData("ps", "[earlydepthstencil()] float4 main() : SV_Target { return 0; }", false)]
     public void DXCの属性の引数と場所(string stage, string code, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Count(code, stage, fxc: false, "HL0403") > 0);
+        => Assert.Equal(rejected, HlslFileAnalysis.Count(code, stage, fxc: false, "HL0704") > 0);
 
     [Theory]
     [InlineData("[earlydepthstencil()]", true)]
     [InlineData("[earlydepthstencil]", false)]
     public void FXCは空の括弧を受け付けない(string attribute, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Count(attribute + " float4 main() : SV_Target { return 0; }", "ps", fxc: true, "HL0403") > 0);
+        => Assert.Equal(rejected, HlslFileAnalysis.Count(attribute + " float4 main() : SV_Target { return 0; }", "ps", fxc: true, "HL0704") > 0);
 
     [Theory]
     [InlineData(Record + Thread + "void N(ThreadNodeInputRecord<R> r) { uint x = r.Get().a; }", false)]
@@ -50,15 +50,15 @@ public sealed class FunctionAttributeTests
     [InlineData(Record + Broadcasting + "void N(RWDispatchNodeInputRecord<R> r) { r.FinishedCrossGroupSharing(); }", true)]
     [InlineData(SharedRecord + Broadcasting + "void N(RWDispatchNodeInputRecord<R> r) { r.FinishedCrossGroupSharing(); }", false)]
     public void ノードのレコードと出力のメンバー(string code, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0404") > 0);
+        => Assert.Equal(rejected, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0705") > 0);
 
     [Theory]
     [InlineData("ThreadNodeInputRecord", true)]
     [InlineData("RWThreadNodeInputRecord", false)]
     public void 読み取り専用のレコードへの書き込み(string type, bool rejected)
-        => Assert.Equal(rejected, HlslFileAnalysis.Count(Record + Thread + $"void N({type}<R> r) {{ r.Get().a = 1; }}", "lib", fxc: false, "HL0365") > 0);
+        => Assert.Equal(rejected, HlslFileAnalysis.Count(Record + Thread + $"void N({type}<R> r) {{ r.Get().a = 1; }}", "lib", fxc: false, "HL0505") > 0);
 
     [Fact]
     public void 共有を追跡するレコードはRWDispatchNodeInputRecordだけに使用できる()
-        => Assert.True(HlslFileAnalysis.Count(SharedRecord + Thread + "void N(ThreadNodeInputRecord<R> r) { }", "lib", fxc: false, "HL0377") > 0);
+        => Assert.True(HlslFileAnalysis.Count(SharedRecord + Thread + "void N(ThreadNodeInputRecord<R> r) { }", "lib", fxc: false, "HL0702") > 0);
 }

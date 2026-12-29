@@ -7,10 +7,10 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前を報告する (HL0410)。</summary>
+/// <summary>変数の呼び出しと、値の代わりに使用した関数・型・定数バッファの名前を報告する (HL0420)。</summary>
 /// <remarks>
 /// 規則は、DXC 1.10 と FXC 10.1 の結果に基づく。どちらも、実行されない場所でも誤りにする。
-/// 関数の名前を代入・初期化・実引数などに使用したコードは HL0381 が、列挙型の名前に . を付けたコードは HL0408 が報告する。
+/// 関数の名前を代入・初期化・実引数などに使用したコードは HL0512 が、列挙型の名前に . を付けたコードは HL0419 が報告する。
 /// </remarks>
 internal sealed class NameUseAnalyzer : HlslNodeAnalyzer
 {

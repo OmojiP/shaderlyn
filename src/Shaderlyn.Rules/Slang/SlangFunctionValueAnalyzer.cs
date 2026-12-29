@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の関数型 (<c>functype</c>) の変数の、できない呼び出しと使用を検査する (SG0376)。</summary>
+/// <summary>Slang の関数型 (<c>functype</c>) の変数の、できない呼び出しと使用を検査する (SG0504)。</summary>
 /// <remarks>関数型の値を呼び出せるのは仮引数だけであり、値はコンパイル時に 1 つの関数に決まる必要がある。</remarks>
 internal sealed class SlangFunctionValueAnalyzer : SemanticRuleAnalyzer
 {

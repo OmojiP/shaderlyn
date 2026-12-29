@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>書き込めない先への書き込み (HL0365) の検証。</summary>
+/// <summary>書き込めない先への書き込み (HL0505) の検証。</summary>
 /// <remarks>報告する例は DXC 1.10.2611 と FXC 10.1 が誤りにすることを、報告しない例は誤りにしないことを確かめたもの。</remarks>
 public sealed class WriteTargetTests(ITestOutputHelper output)
 {
@@ -36,7 +36,7 @@ public sealed class WriteTargetTests(ITestOutputHelper output)
     {
         string code = Declarations + statements + "\no[0] = l + v.x + s.a + m._11 + g_st;\n}\n";
         string[] lines = code.Split('\n');
-        return [.. Analyze(code, fxc, compatible).Where(d => d.Id == "HL0365").Select(d => lines[d.Location.LineSpan.Start.Line].Trim()).Distinct()];
+        return [.. Analyze(code, fxc, compatible).Where(d => d.Id == "HL0505").Select(d => lines[d.Location.LineSpan.Start.Line].Trim()).Distinct()];
     }
 
     private const string Common = """
@@ -115,7 +115,7 @@ public sealed class WriteTargetTests(ITestOutputHelper output)
         SourceText text = SourceText.From(code, Path.Combine("Assets", "Write.shader"));
         ShaderCompilation compilation = UnityCompilation.Create(text, ShaderLabSyntaxTree.Parse(text), new SemanticsOptions(), new UnityOptions());
         ImmutableArray<Diagnostic> diagnostics = new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget());
-        Assert.Equal([10], diagnostics.Where(d => d.Id == "HL0365").Select(d => d.Location.LineSpan.Start.Line + 1));
+        Assert.Equal([10], diagnostics.Where(d => d.Id == "HL0505").Select(d => d.Location.LineSpan.Start.Line + 1));
     }
 
     /// <summary>FXC は、定数の const の変数への定数の複合代入と、型変換・値の作成への書き込みを受け付ける。</summary>

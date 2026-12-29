@@ -11,7 +11,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>条件が成り立たないか、条件が定数式ではない <c>_Static_assert</c> を報告する (HL0396)。</summary>
+/// <summary>条件が成り立たないか、条件が定数式ではない <c>_Static_assert</c> を報告する (HL0412)。</summary>
 /// <remarks>規則は、DXC 1.10 の結果に基づく。DXC は、呼び出さない関数の中の表明も検査する。FXC は <c>_Static_assert</c> を認識しない (HL0003)。</remarks>
 internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
 {

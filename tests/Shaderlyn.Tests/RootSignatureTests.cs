@@ -2,7 +2,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>ルート署名の文字列 (HL0413)、使用するリソースとの照合 (HL0414)、ピクセルシェーダーの出力と UAV の番号 (HL0359)、属性の重複 (HL0369) と引数 (HL0403) の検証。</summary>
+/// <summary>ルート署名の文字列 (HL0217)、使用するリソースとの照合 (HL0218)、ピクセルシェーダーの出力と UAV の番号 (HL0212)、属性の重複 (HL0701) と引数 (HL0704) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 の結果。</remarks>
 public sealed class RootSignatureTests
 {
@@ -63,15 +63,15 @@ public sealed class RootSignatureTests
     [InlineData("CBV(b0, visibility = SHADER_VISIBILITY_PIXEL), CBV(b0, visibility = SHADER_VISIBILITY_VERTEX)", false, false)]
     [InlineData("CBV(b0), CBV(b0, space = 1)", false, false)]
     public void ルート署名の文字列を検査する(string signature, bool dxc, bool fxc)
-        => Check($"[RootSignature(\"{signature}\")] [numthreads(1, 1, 1)] void main() {{ }}", "cs", "HL0413", dxc, fxc);
+        => Check($"[RootSignature(\"{signature}\")] [numthreads(1, 1, 1)] void main() {{ }}", "cs", "HL0217", dxc, fxc);
 
     [Fact]
     public void エントリポイントの属性だけを連結した文字列で検査する()
     {
         const string Main = "[numthreads(1, 1, 1)] void main() { }\n";
-        Check("[RootSignature(\"XX\")] void g() { }\n" + Main, "cs", "HL0413", false, false);
-        Check("#define RS \"CBV(b0),\" \\\n \"SRV(t0)\"\n[RootSignature(RS)] " + Main, "cs", "HL0413", false, false);
-        Check("#define RS \"CBV(b0)\" \\\n \"SRV(t0)\"\n[RootSignature(RS)] " + Main, "cs", "HL0413", true, true);
+        Check("[RootSignature(\"XX\")] void g() { }\n" + Main, "cs", "HL0217", false, false);
+        Check("#define RS \"CBV(b0),\" \\\n \"SRV(t0)\"\n[RootSignature(RS)] " + Main, "cs", "HL0217", false, false);
+        Check("#define RS \"CBV(b0)\" \\\n \"SRV(t0)\"\n[RootSignature(RS)] " + Main, "cs", "HL0217", true, true);
     }
 
     [Theory]
@@ -81,7 +81,7 @@ public sealed class RootSignatureTests
     [InlineData("LocalRootSignature g = { \"RootFlags(LOCAL_ROOT_SIGNATURE)\" };", 0)]
     [InlineData("LocalRootSignature g = { \"XX\" };", 1)]
     public void サブオブジェクトの文字列を検査する(string code, int expected)
-        => Assert.Equal(expected, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0413"));
+        => Assert.Equal(expected, HlslFileAnalysis.Count(code, "lib", fxc: false, "HL0217"));
 
     [Theory]
     [InlineData("CBV(b0)", "cbuffer C : register(b0) { float4 c; };", "return c;", false, false)]
@@ -106,7 +106,7 @@ public sealed class RootSignatureTests
     [InlineData("UAV(u1)", "AppendStructuredBuffer<float4> a : register(u1);", "a.Append(1); return 0;", true, false)]
     [InlineData("UAV(u1)", "RWStructuredBuffer<float4> a : register(u1);", "a.IncrementCounter(); return 0;", true, true)]
     public void 使用するリソースとルート署名を照合する(string signature, string declarations, string body, bool dxc, bool fxc)
-        => Check($"{declarations} [RootSignature(\"{signature}\")] float4 main() : SV_Target {{ {body} }}", "ps", "HL0414", dxc, fxc);
+        => Check($"{declarations} [RootSignature(\"{signature}\")] float4 main() : SV_Target {{ {body} }}", "ps", "HL0218", dxc, fxc);
 
     [Theory]
     [InlineData("RWBuffer<float> a : register(u0); " + Input + " { a[0] = 1; return 0; }", true)]
@@ -126,7 +126,7 @@ public sealed class RootSignatureTests
     [InlineData("RWBuffer<float> a : register(u1); struct O { float4 x : SV_Target0; float4 y : SV_Target1; }; O main() { a[0] = 1; return (O)0; }", true)]
     [InlineData("RWBuffer<float> a : register(u2); struct O { float4 x : SV_Target0; float4 y : SV_Target1; }; O main() { a[0] = 1; return (O)0; }", false)]
     public void 出力と同じ番号の書き込み可能なリソースを報告する(string code, bool fxc)
-        => Check(code, "ps", "HL0359", dxc: false, fxc);
+        => Check(code, "ps", "HL0212", dxc: false, fxc);
 
     [Theory]
     [InlineData("[RootSignature(\"\")] [RootSignature(\"\")] [numthreads(1, 1, 1)] void main() { }", false, true)]
@@ -135,5 +135,5 @@ public sealed class RootSignatureTests
     [InlineData("[RootSignature(1)] [numthreads(1, 1, 1)] void main() { }", true, false)]
     [InlineData("#if A\n[numthreads(1, 1, 1)]\n#else\n[numthreads(2, 1, 1)]\n#endif\nvoid main() { }", false, false)]
     public void 属性の重複とルート署名の引数を検査する(string code, bool dxc, bool fxc)
-        => Check(code, "cs", dxc ? "HL0403" : "HL0369", dxc, fxc);
+        => Check(code, "cs", dxc ? "HL0704" : "HL0701", dxc, fxc);
 }

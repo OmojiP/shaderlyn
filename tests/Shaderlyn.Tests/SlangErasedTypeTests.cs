@@ -41,14 +41,14 @@ public sealed class SlangErasedTypeTests
     [InlineData("let o = mk(0); let x = o.get(); b[0] = float(x);", 1)]
     [InlineData("let o = mk(0); float x = o.get(); b[0] = x;", 1)]
     public void インターフェイスの値の型の不一致を報告する(string body, int expected)
-        => Assert.Equal(expected, Count($"RWStructuredBuffer<float> b;\n{Interface}\n[shader(\"compute\")][numthreads(1, 1, 1)]\nvoid main() {{ {body} }}", "SG0375"));
+        => Assert.Equal(expected, Count($"RWStructuredBuffer<float> b;\n{Interface}\n[shader(\"compute\")][numthreads(1, 1, 1)]\nvoid main() {{ {body} }}", "SG0409"));
 
     [Theory]
     [InlineData("float q(I o) { return o.same(o) ? 1 : 0; }", 1)]
     [InlineData("float q<T : I>(T o) { T c = o.clone(); return o.same(c) ? 1 : 0; }", 0)]
     [InlineData("float q<T : I>(T o, T p) { return p.put(o.get()); }", 0)]
     public void 仮引数のインターフェイスの値の型を検査する(string function, int expected)
-        => Assert.Equal(expected, Count(Interface + "\n" + function, "SG0375"));
+        => Assert.Equal(expected, Count(Interface + "\n" + function, "SG0409"));
 
     [Theory]
     [InlineData("Optional<Texture2D> q() { return none; }", 1)]
@@ -68,5 +68,5 @@ public sealed class SlangErasedTypeTests
     [InlineData("float4", "w.m().value", "spirv", 0)]
     public void ジェネリックな構造体がnoneを返すリソースを報告する(string type, string value, string target, int expected)
         => Assert.Equal(expected, Count("struct W<T> { T v; Optional<T> m() { return none; } Optional<T> k() { return v; } __subscript(" + (value.Contains("[]", StringComparison.Ordinal) ? "" : "int i") + ") -> Optional<T> { get { return none; } } }\n"
-            + $"W<{type}> w;\n[shader(\"fragment\")] float4 main() : SV_Target {{ return {value}; }}", "SG0379", target));
+            + $"W<{type}> w;\n[shader(\"fragment\")] float4 main() : SV_Target {{ return {value}; }}", "SG0603", target));
 }

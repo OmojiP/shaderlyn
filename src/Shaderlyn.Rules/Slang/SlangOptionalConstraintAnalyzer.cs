@@ -8,7 +8,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の、<c>where optional</c> の制約の使用と、<c>__constraint</c> の対象を検査する (SG0370)。</summary>
+/// <summary>Slang の、<c>where optional</c> の制約の使用と、<c>__constraint</c> の対象を検査する (SG0408)。</summary>
 /// <remarks><c>is</c> の条件の中と、同じ仮引数にほかの制約があるものは、どの制約がメソッドを提供するかを特定できないため報告しない。</remarks>
 internal sealed class SlangOptionalConstraintAnalyzer : SemanticRuleAnalyzer
 {

@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>ワークグラフのノードシェーダーの属性と、<c>Barrier</c> の引数を検査する (SG0382)。</summary>
+/// <summary>ワークグラフのノードシェーダーの属性と、<c>Barrier</c> の引数を検査する (SG0704)。</summary>
 internal sealed class SlangWorkGraphAnalyzer : SemanticRuleAnalyzer
 {
     /// <summary>属性の引数の個数。</summary>

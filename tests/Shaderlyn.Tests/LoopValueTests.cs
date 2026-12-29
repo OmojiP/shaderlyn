@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>ループと分岐を経由する値の検査 (HL0355・HL0373・HL0376) の検証。</summary>
+/// <summary>ループと分岐を経由する値の検査 (HL0355・HL0602・HL0510) の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 の結果。</remarks>
 public sealed class LoopValueTests
 {
@@ -14,12 +14,12 @@ public sealed class LoopValueTests
     [InlineData("int x = 0; while (x < 3) { r += t.Sample(s, uv, int2(x, 0)); x++; }", 0)]
     [InlineData("int x = 0; while (x < n) { r += t.Sample(s, uv, int2(x, 0)); x++; if (x > 3) break; }", 0)]
     [InlineData("int x = 0; do { r += t.Sample(s, uv, int2(x, 0)); x++; } while (x < n);", 1)]
-    public void ループの変数を使用したオフセット(string body, int expected) => Check("float4 r = 0; " + body + " return r;", "HL0376", expected);
+    public void ループの変数を使用したオフセット(string body, int expected) => Check("float4 r = 0; " + body + " return r;", "HL0510", expected);
 
     [Theory]
     [InlineData("if (n > 2) { if (n < k) a = B; return a.Load(0); } return 0;", 1)]
     [InlineData("if (n > 2) { if (n > 2) a = B; return a.Load(0); } return 0;", 0)]
-    public void 範囲の決まった変数との比較(string body, int expected) => Check("Texture2D a = A; " + body, "HL0373", expected);
+    public void 範囲の決まった変数との比較(string body, int expected) => Check("Texture2D a = A; " + body, "HL0602", expected);
 
     [Theory]
     [InlineData("float2 v = 0; if (n > 1) v = uv; return EvaluateAttributeCentroid(v).xyxy;", 1)]

@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の、実行時の条件によって異なるテクスチャやサンプラーを指す変数と式の使用を検査する (SG0379)。</summary>
+/// <summary>Slang の、実行時の条件によって異なるテクスチャやサンプラーを指す変数と式の使用を検査する (SG0603)。</summary>
 /// <remarks>HLSL・Metal・CPU・CUDA のコンパイル先では、slangc は誤りにしない。</remarks>
 internal sealed class SlangLocalResourceAnalyzer : SemanticRuleAnalyzer
 {

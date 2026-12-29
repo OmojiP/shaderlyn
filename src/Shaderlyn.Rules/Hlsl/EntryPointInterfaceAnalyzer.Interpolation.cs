@@ -9,7 +9,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
 {
     private sealed partial class Checker
     {
-        /// <summary>入出力の値に使用できない、補間の修飾子を検査する (HL0395)。</summary>
+        /// <summary>入出力の値に使用できない、補間の修飾子を検査する (HL0215)。</summary>
         /// <remarks>
         /// 整数の値は補間できない。FXC は <c>linear</c> だけを付けた整数を受け付け、出力の修飾子は検査しない。
         /// どちらのコンパイラも、補間しない頂点の入力 (DXC) とピクセルシェーダーの出力の修飾子は検査しない。

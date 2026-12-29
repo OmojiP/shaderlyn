@@ -36,7 +36,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
 
         private HlslConstantEvaluator Constants => _constants ??= new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program));
 
-        /// <summary>システム値の型と、入出力に使用できない 64 ビットの型を検査する (CF0302・HL0369)。</summary>
+        /// <summary>システム値の型と、入出力に使用できない 64 ビットの型を検査する (CF0302・HL0701)。</summary>
         /// <remarks>規則は、DXC 1.10 と FXC 10.1 で、システム値・ステージ・型のすべての組をコンパイルした結果に基づく。</remarks>
         private void CheckValueTypes(FunctionDeclarationSyntax function, bool isPatchConstant)
         {

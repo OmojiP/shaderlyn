@@ -13,7 +13,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>組み込み関数に、変換を許さない仮引数が受け付けない型の値を渡している呼び出しを報告する (HL0361)。</summary>
+/// <summary>組み込み関数に、変換を許さない仮引数が受け付けない型の値を渡している呼び出しを報告する (HL0502)。</summary>
 /// <remarks>
 /// DXC の組み込み関数の表 (<see cref="HlslIntrinsicSignatures"/>) のうち、成分の型の分類が <c>_only</c> の仮引数 (DXC の NOCAST) と、
 /// スカラーだけを受け付ける <c>ref</c> の仮引数の型を検査する。ほかの仮引数は、文字列と、受け付けない形 (<see cref="HlslIntrinsicShapes"/>) を検査する。

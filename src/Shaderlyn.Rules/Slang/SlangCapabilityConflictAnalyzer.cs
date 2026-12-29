@@ -9,7 +9,7 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>Slang の <c>[require(…)]</c> に指定したコンパイル先とステージが、対象の型や呼び出す関数の指定と両立するかを検査する (SG0374)。</summary>
+/// <summary>Slang の <c>[require(…)]</c> に指定したコンパイル先とステージが、対象の型や呼び出す関数の指定と両立するかを検査する (SG0702)。</summary>
 /// <remarks>コンパイル先とステージの名前と、シェーダーモデルなどのバージョンだけを比較する。ほかの機能の名前は、条件を狭めるだけなので無視する。</remarks>
 internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
 {

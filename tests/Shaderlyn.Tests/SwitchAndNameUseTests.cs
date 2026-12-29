@@ -1,6 +1,6 @@
 namespace Shaderlyn.Tests;
 
-/// <summary>switch・break・continue の書き方 (HL0409)、名前の使い方 (HL0410) と、それらに関係する規則の検証。</summary>
+/// <summary>switch・break・continue の書き方 (HL0610)、名前の使い方 (HL0420) と、それらに関係する規則の検証。</summary>
 /// <remarks>期待値は、DXC 1.10.2611 と FXC 10.1 (<c>/Gec</c>) の結果。</remarks>
 public sealed class SwitchAndNameUseTests
 {
@@ -23,7 +23,7 @@ public sealed class SwitchAndNameUseTests
     [InlineData("for (int i = 0; i < 4; i++) { if (id.x) continue; switch (id.x) { case 0: break; } }", 0, 0)]
     [InlineData("while (id.x) { switch (id.x) { default: continue; } }", 0, 1)]
     [InlineData("for (int i = 0; i < 4; i++) { switch (id.x) { case 0: if (0) continue; break; } }", 0, 0)]
-    public void break_と_continue_の場所を検査する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0409");
+    public void break_と_continue_の場所を検査する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0610");
 
     [Theory]
     [InlineData("case SK: break;", 0, 0)]
@@ -44,7 +44,7 @@ public sealed class SwitchAndNameUseTests
     [InlineData("case -1: break; case 0xffffffff: break;", 1, 1)]
     [InlineData("default: break; default: break;", 1, 1)]
     [InlineData("case 0: default: break;", 0, 0)]
-    public void case_の値を検査する(string cases, int dxc, int fxc) => AssertReports($"switch (id.x) {{ {cases} }}", dxc, fxc, "HL0409");
+    public void case_の値を検査する(string cases, int dxc, int fxc) => AssertReports($"switch (id.x) {{ {cases} }}", dxc, fxc, "HL0610");
 
     [Theory]
     [InlineData("", 0, 1)]
@@ -61,20 +61,20 @@ public sealed class SwitchAndNameUseTests
     [InlineData("case 0: static const int r = 1; break; case 1: break;", 0, 0)]
     [InlineData("case 0: int r; break; case 1: break;", 0, 0)]
     [InlineData("case 0: break; default: float4 r = 1; break;", 0, 0)]
-    public void switch_の本体を検査する(string cases, int dxc, int fxc) => AssertReports($"switch (id.x) {{ {cases} }}", dxc, fxc, "HL0409");
+    public void switch_の本体を検査する(string cases, int dxc, int fxc) => AssertReports($"switch (id.x) {{ {cases} }}", dxc, fxc, "HL0610");
 
     [Fact]
     public void エントリポイントから到達しない関数の本体は_DXC_だけが検査する()
     {
         const string Main = "[numthreads(1, 1, 1)] void main() { }";
 
-        AssertCount("void u(uint a) { switch (a) { default: break; default: break; } }" + Main, 1, 0, "HL0409");
-        AssertCount("void u(uint a) { switch (a) { case 0: a++; case 1: break; } }" + Main, 0, 0, "HL0409");
+        AssertCount("void u(uint a) { switch (a) { default: break; default: break; } }" + Main, 1, 0, "HL0610");
+        AssertCount("void u(uint a) { switch (a) { case 0: a++; case 1: break; } }" + Main, 0, 0, "HL0610");
     }
 
     [Fact]
     public void 構成によって片方だけが残る_case_は重複として報告しない()
-        => AssertReports("switch (id.x) {\n#ifdef A\ncase 0: break;\n#else\ncase 0: break;\n#endif\n}", 0, 0, "HL0409");
+        => AssertReports("switch (id.x) {\n#ifdef A\ncase 0: break;\n#else\ncase 0: break;\n#endif\n}", 0, 0, "HL0610");
 
     [Theory]
     [InlineData("float r = 1; r();", 1, 1)]
@@ -99,19 +99,19 @@ public sealed class SwitchAndNameUseTests
     [InlineData("float V = 1; dst[0] = V;", 0, 0)]
     [InlineData("ByteAddressBuffer raw = ResourceDescriptorHeap[0]; dst[0] = raw.Load<float4>(0) + raw.Load<Mat>(0).color;", 0, 0)]
     [InlineData("dst[0] = sizeof(Mat[2]);", 0, 0)]
-    public void 名前の使い方を検査する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0410");
+    public void 名前の使い方を検査する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0420");
 
     [Theory]
     [InlineData("dst[0] = id.x ? tex : tint;", 1, 1)]
     [InlineData("dst[0] = id.x ? 1 : tex;", 1, 1)]
     [InlineData("dst[0] = id.x ? tint : 1;", 0, 0)]
-    public void 条件演算子の一方だけがリソースの式を報告する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0381");
+    public void 条件演算子の一方だけがリソースの式を報告する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0512");
 
     [Theory]
     [InlineData("float a[asuint(3)];", 0, 1)]
     [InlineData("float a[countbits(3)];", 1, 1)]
     [InlineData("float a[max(1, 2)];", 0, 0)]
-    public void 配列の大きさに使用した組み込み関数を検査する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0382");
+    public void 配列の大きさに使用した組み込み関数を検査する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0406");
 
     [Theory]
     [InlineData("clip(-1);", 1, 1)]
@@ -126,14 +126,14 @@ public sealed class SwitchAndNameUseTests
     [InlineData("InterlockedAdd(count, 1);", 0, 1)]
     [InlineData("InterlockedAdd(gs[0], 1);", 0, 0)]
     [InlineData("InterlockedAdd(du[0], 1);", 0, 0)]
-    public void Interlocked_の対象の定数バッファの変数を報告する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0401");
+    public void Interlocked_の対象の定数バッファの変数を報告する(string body, int dxc, int fxc) => AssertReports(body, dxc, fxc, "HL0513");
 
     [Theory]
     [InlineData("struct S { float4 a; }; Texture2D<S> t;", 1, 0)]
     [InlineData("struct S { float4 a; float b; }; Texture2D<S> t;", 1, 1)]
     [InlineData("struct S { int a; float b; }; Texture2D<S> t;", 1, 1)]
     public void FXC_が受け付けない構造体の要素を報告する(string declarations, int dxc, int fxc)
-        => AssertCount($"{declarations} [numthreads(1, 1, 1)] void main() {{ }}", dxc, fxc, "HL0367");
+        => AssertCount($"{declarations} [numthreads(1, 1, 1)] void main() {{ }}", dxc, fxc, "HL0403");
 
     [Theory]
     [InlineData("struct Q : I { float f() { return 1; } };", 0, 0)]
@@ -142,7 +142,7 @@ public sealed class SwitchAndNameUseTests
     [InlineData("struct Q : I { int f() { return 1; } };", 1, 1)]
     [InlineData("struct B { float f() { return 1; } }; struct Q : B, I { };", 0, 0)]
     public void インターフェイスのメソッドの実装を検査する(string declarations, int dxc, int fxc)
-        => AssertCount($"interface I {{ float f(); }}; {declarations} [numthreads(1, 1, 1)] void main() {{ }}", dxc, fxc, "HL0384");
+        => AssertCount($"interface I {{ float f(); }}; {declarations} [numthreads(1, 1, 1)] void main() {{ }}", dxc, fxc, "HL0408");
 
     [Theory]
     [InlineData("struct A { int q; }; int f() { return q; }", 1)]

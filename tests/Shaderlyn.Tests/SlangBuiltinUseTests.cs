@@ -5,7 +5,7 @@ using Shaderlyn.Semantics.Environments;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>Slang の組み込みの機能の使い方 (SG0304・SG0366・SG0368・SG0369) の検証。</summary>
+/// <summary>Slang の組み込みの機能の使い方 (SG0304・SG0366・SG0502・SG0503) の検証。</summary>
 /// <remarks>期待値は、slangc 2026.19 の結果。</remarks>
 public sealed class SlangBuiltinUseTests
 {
@@ -28,12 +28,12 @@ public sealed class SlangBuiltinUseTests
             void main(uint t : SV_GroupIndex, OutputIndices<uint3, 1> tri, OutputVertices<V, 3> verts)
             {
                 SetMeshOutputCounts(3, 1);
-            """ + body + " }", "SG0368"));
+            """ + body + " }", "SG0502"));
 
     [Theory]
-    [InlineData("abort(id.x > 1 ? \"a\" : \"b\");", "SG0369", 1)]
-    [InlineData("abort(true ? \"a\" : \"b\");", "SG0369", 1)]
-    [InlineData("abort(\"a=%u\", id.x);", "SG0369", 0)]
+    [InlineData("abort(id.x > 1 ? \"a\" : \"b\");", "SG0503", 1)]
+    [InlineData("abort(true ? \"a\" : \"b\");", "SG0503", 1)]
+    [InlineData("abort(\"a=%u\", id.x);", "SG0503", 0)]
     [InlineData("__requireCapability(SM_6_0);", "SG0304", 1)]
     [InlineData("__requireCapability(sm_6_0);", "SG0304", 0)]
     [InlineData("__requireCapability(spirv, glsl);", "SG0304", 0)]
