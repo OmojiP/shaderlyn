@@ -55,7 +55,7 @@ public sealed class DxcHeaderGeneratorTests
         }
     }
 
-    /// <summary>文字列を NUL で区切り、揃えの NUL を挟んで書いたファイルを作る。</summary>
+    /// <summary>文字列を NUL で区切り、アラインメントの NUL を挟んで書いたファイルを作る。</summary>
     private static string WriteBinary(params string[] strings)
     {
         string path = Path.GetTempFileName();

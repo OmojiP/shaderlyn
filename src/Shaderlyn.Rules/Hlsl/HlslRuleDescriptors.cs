@@ -260,11 +260,11 @@ internal static class HlslRuleDescriptors
 
     public static DiagnosticDescriptor InvalidEntryPointSignature { get; } = new(
         id: "HL0369",
-        title: "エントリポイントの属性か仮引数が、ステージの決まりに合っていません",
+        title: "エントリポイントの属性か仮引数が、ステージの条件を満たしていません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "コンピュート・ジオメトリ・ハル・ドメインシェーダーには、ステージごとに必要な属性と、仮引数の形の決まりがあります。",
+        description: "コンピュート・ジオメトリ・ハル・ドメインシェーダーには、ステージごとに必要な属性と、使用できる仮引数の形があります。",
         helpLinkUri: DocumentationLinks.For("HL0369"));
 
     public static DiagnosticDescriptor NonScalarCondition { get; } = new(
@@ -343,11 +343,11 @@ internal static class HlslRuleDescriptors
 
     public static DiagnosticDescriptor InvalidNodeShader { get; } = new(
         id: "HL0377",
-        title: "ノードシェーダーの属性か仮引数が、起動の種類の決まりに合っていません",
+        title: "ノードシェーダーの属性か仮引数が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "ワークグラフのノードシェーダーには、起動の種類 (broadcasting・coalescing・thread) ごとに、必要な属性と、使用できる入力の決まりがあります。",
+        description: "ワークグラフのノードシェーダーには、[NodeLaunch] に指定した値 (broadcasting・coalescing・thread) ごとに、必要な属性と、使用できる入力の型が決められています。",
         helpLinkUri: DocumentationLinks.For("HL0377"));
 
     public static DiagnosticDescriptor RestrictedTypePlacement { get; } = new(

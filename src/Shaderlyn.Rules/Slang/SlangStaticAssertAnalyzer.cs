@@ -70,7 +70,7 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                 // static_assert(T is float) の T に、別の型を指定した呼び出し。
                 if (parts.Condition is [{ Kind: ShaderSyntaxKind.IdentifierToken } parameter, { Text: "is" }, { Kind: ShaderSyntaxKind.IdentifierToken } type])
                 {
-                    if (OtherArgument(declaration, parameter.Text, type.Text) is { } other)
+                    if (IsExecuted(declaration) && OtherArgument(declaration, parameter.Text, type.Text) is { } other)
                     {
                         Report(keyword, $"static_assert の条件が成り立ちません。{parameter.Text} が {other} の呼び出しがあります。");
                     }
@@ -84,7 +84,7 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                if (Fails(condition, ImmutableDictionary<string, double>.Empty))
+                if (Fails(condition, null))
                 {
                     Report(keyword, "static_assert の条件が成り立ちません。");
                 }
@@ -92,7 +92,7 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                 {
                     if (generics.Of(declaration).FirstOrDefault(v => Fails(condition, v)) is { } values)
                     {
-                        Report(keyword, $"static_assert の条件が成り立ちません。{string.Join("・", values.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key} が {v.Value}"))} の呼び出しがあります。");
+                        Report(keyword, $"static_assert の条件が成り立ちません。{SlangGenericValues.Describe(values)} の呼び出しがあります。");
                     }
                 }
                 else if (DependsOnInput(condition))
@@ -128,27 +128,15 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                 => (ReferenceEquals(declaration.Parent, body) || ReferenceEquals(declaration.Parent?.Parent, body))
                    && !body.Statements.TakeWhile(s => !ReferenceEquals(s, declaration.Parent)).SelectMany(s => s.DescendantNodesAndSelf()).Any(n => n is ReturnStatementSyntax or JumpStatementSyntax);
 
-            // ジェネリックの関数を呼び出す、型と異なる型引数。
+            // 関数か構造体に渡される、型と異なる型引数。
             string? OtherArgument(IncompleteDeclarationSyntax declaration, string parameter, string type)
-            {
-                if (HlslConstantEvaluator.FunctionOf(declaration) is not { Parent: CompilationUnitSyntax, Body: { } body } function || !IsDirectlyIn(declaration, body)
-                    || compilation.GetFunctionDeclarations(function.Name, program) is not [_]
-                    || Array.IndexOf(SlangGenericNames.Of(program, function), parameter) is var index && index < 0
-                    || !compilation.TypeSystem.TryDescribeNumeric(type, out var expected))
-                {
-                    return null;
-                }
-
-                return root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
-                    .Where(c => c.Target is GenericNameExpressionSyntax generic && generic.Name == function.Name && executed.IsExecuted(c))
-                    .Select(c => ((GenericNameExpressionSyntax)c.Target).TypeArguments)
-                    .Where(a => a.All(t => t.Kind is ShaderSyntaxKind.IdentifierToken or ShaderSyntaxKind.CommaToken || t.Text.All(char.IsAsciiDigit)) && (index * 2) < a.Length)
-                    .Select(a => a[index * 2].Text)
-                    .FirstOrDefault(a => compilation.TypeSystem.TryDescribeNumeric(a, out var actual) && Normalize(actual) != Normalize(expected));
-            }
+                => !compilation.TypeSystem.TryDescribeNumeric(type, out var expected) ? null
+                    : generics.Of(declaration).Where(a => a.Types.TryGetValue(parameter, out HlslValueType other)
+                            && (other.IsArray || !compilation.TypeSystem.TryDescribeNumeric(other.Name, out var actual) || Normalize(actual) != Normalize(expected)))
+                        .Select(a => a.Types[parameter].ToString()).FirstOrDefault();
 
             // 負の値は、符号なし整数では大きな値になるため、符号なし整数を含む条件では判定しない。
-            bool Fails(ExpressionSyntax condition, ImmutableDictionary<string, double> values)
+            bool Fails(ExpressionSyntax condition, HlslTemplateArguments? values)
                 => generics.Evaluate(condition, values) is { Value: 0 }
                    && condition.DescendantNodesAndSelf().OfType<ExpressionSyntax>().ToArray() is var parts
                    && !(parts.Any(p => generics.Evaluate(p, values) is { Value: < 0 })

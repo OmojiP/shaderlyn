@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Syntax;
+using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Programs;
 
@@ -13,6 +14,9 @@ public sealed partial class ShaderCompilation
     /// <summary>木ごとの、エントリポイントから届く関数 (<see cref="GetReachableFunctions"/>)。</summary>
     private Dictionary<AnalyzedProgram, FrozenSet<FunctionDeclarationSyntax>?>? _reachableFunctions;
 
+    /// <summary>木ごとの、メソッドの名前と、名前空間の関数。</summary>
+    private Dictionary<AnalyzedProgram, (HashSet<string> Methods, ILookup<string, FunctionDeclarationSyntax> Scoped)>? _memberFunctions;
+
     /// <summary>関数から呼ばれる関数を、呼び出しをたどって列挙する。</summary>
     /// <param name="function">たどり始める関数。</param>
     /// <param name="program">関数のある木。</param>
@@ -22,7 +26,7 @@ public sealed partial class ShaderCompilation
     /// </returns>
     /// <remarks>
     /// <para>
-    /// 呼び出しは <see cref="ResolveCall"/> で解決する。多重定義が 1 つに決まらなければ、名前と引数の個数の合う候補をすべてたどる
+    /// 呼び出しは <see cref="ResolveCall"/> で解決する。HLSL では、構造体のメソッドと名前空間の関数もたどる。多重定義が 1 つに決まらなければ、名前と引数の個数の合う候補をすべてたどる
     /// (届くかもしれない関数を落とさないため)。組み込み関数と、宣言の見つからない呼び出しはたどらない。
     /// </para>
     /// <para>
@@ -50,11 +54,7 @@ public sealed partial class ShaderCompilation
 
             foreach (InvocationExpressionSyntax call in current.Function.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
-                OverloadResolution resolution = ResolveCall(call, program);
-                IEnumerable<FunctionDeclarationSyntax> callees = resolution.Declaration is { } declaration
-                    ? [declaration]
-                    : resolution.Candidates;
-
+                IEnumerable<FunctionDeclarationSyntax> callees = ResolveCallees(call, program);
                 SymbolCondition reached = current.When.And(conditions.GetCondition(call));
 
                 foreach (FunctionDeclarationSyntax callee in callees)
@@ -70,6 +70,78 @@ public sealed partial class ShaderCompilation
                 }
             }
         }
+    }
+
+    /// <summary>呼び出す可能性のある関数。HLSL では、構造体のメソッドと名前空間の関数を含む。</summary>
+    internal IEnumerable<FunctionDeclarationSyntax> ResolveCallees(InvocationExpressionSyntax call, AnalyzedProgram program)
+    {
+        if (GetExpressionTypeBinder(program).TypeSystem is Symbols.HlslTypeSystem && ResolveMembers(call, program) is { Length: > 0 } members)
+        {
+            return members;
+        }
+
+        OverloadResolution resolution = ResolveCall(call, program);
+        return resolution.Declaration is { } declaration ? [declaration] : resolution.Candidates;
+    }
+
+    /// <summary>呼び出す関数。1 つに特定できない場合は <see langword="null"/>。</summary>
+    internal FunctionDeclarationSyntax? ResolveCallee(InvocationExpressionSyntax call, AnalyzedProgram program)
+        => ResolveCallees(call, program).Take(2).ToArray() is [var only] ? only : null;
+
+    private FunctionDeclarationSyntax[] ResolveMembers(InvocationExpressionSyntax call, AnalyzedProgram program)
+    {
+        _memberFunctions ??= [];
+
+        if (!_memberFunctions.TryGetValue(program, out (HashSet<string> Methods, ILookup<string, FunctionDeclarationSyntax> Scoped) members))
+        {
+            members = ([.. program.Structs.SelectMany(s => s.Members).OfType<FunctionDeclarationSyntax>().Select(f => f.Name)],
+                program.Tree.Root.DescendantNodesAndSelf().OfType<NamespaceDeclarationSyntax>().SelectMany(n => n.Members)
+                    .Select(m => m as FunctionDeclarationSyntax ?? (m as TemplateDeclarationSyntax)?.Declaration as FunctionDeclarationSyntax).OfType<FunctionDeclarationSyntax>().ToLookup(f => f.Name, StringComparer.Ordinal));
+            _memberFunctions[program] = members;
+        }
+
+        string? name = call.Target switch
+        {
+            MemberAccessExpressionSyntax member => member.Name,
+            IdentifierExpressionSyntax identifier => identifier.Name,
+            _ => null,
+        };
+
+        if (name is null || !(members.Methods.Contains(name) || members.Scoped.Contains(name)))
+        {
+            return [];
+        }
+
+        ExpressionTypeBinder binder = GetExpressionTypeBinder(program);
+        IEnumerable<FunctionDeclarationSyntax> found = [];
+
+        switch (call.Target)
+        {
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } access:
+                found = MethodsOf(binder.GetEvaluatorFor(call).EvaluateReceiver(access.Target));
+                break;
+
+            // S::f() と A::B::f()。
+            case MemberAccessExpressionSyntax qualified:
+                string? scope = (qualified.Target as IdentifierExpressionSyntax)?.Name ?? (qualified.Target as MemberAccessExpressionSyntax)?.Name;
+                found = MethodsOf(scope).Concat(members.Scoped[name].Where(f => f.Ancestors().OfType<NamespaceDeclarationSyntax>().FirstOrDefault()?.Name == scope));
+                break;
+
+            case IdentifierExpressionSyntax when binder.IsEnclosingStructFunction(call, name):
+                found = MethodsOf(ExpressionTypeBinder.EnclosingStructOf(call));
+                break;
+
+            // 同じ名前空間の関数と、using namespace で参照できる関数。
+            case IdentifierExpressionSyntax when ResolveCall(call, program) is { Declaration: null, Candidates.IsDefaultOrEmpty: true }:
+                found = members.Scoped[name];
+                break;
+        }
+
+        int count = call.ArgumentExpressions.Count();
+        return [.. found.Where(f => f.Body is not null && CallCompatibility.AcceptsArgumentCount(f.ParameterList, count))];
+
+        IEnumerable<FunctionDeclarationSyntax> MethodsOf(string? type)
+            => type is not null && binder.TryGetStructFunctions(type.Split('<')[0], name, out ImmutableArray<FunctionDeclarationSyntax> methods) ? methods : [];
     }
 
     /// <summary>木のエントリポイントから届く関数を返す。エントリポイントが分からなければ <see langword="null"/>。</summary>

@@ -237,24 +237,34 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
     {
         for (SyntaxNode child = node; !ReferenceEquals(child, body) && child.Parent is { } parent; child = parent)
         {
-            ExpressionSyntax? condition = parent switch
+            bool isRemoved = parent switch
             {
-                ConditionalExpressionSyntax conditional when !ReferenceEquals(child, conditional.Condition) => conditional.Condition,
-                IfStatementSyntax statement when !ReferenceEquals(child, statement.Condition) => statement.Condition,
-                WhileStatementSyntax statement when !ReferenceEquals(child, statement.Condition) => statement.Condition,
-                _ => null,
+                ConditionalExpressionSyntax choice when !ReferenceEquals(child, choice.Condition) => IsNotChosen(choice.Condition, ReferenceEquals(child, choice.WhenTrue)),
+                IfStatementSyntax branch when !ReferenceEquals(child, branch.Condition) => IsNotChosen(branch.Condition, ReferenceEquals(child, branch.ThenStatement)),
+                WhileStatementSyntax loop when !ReferenceEquals(child, loop.Condition) => IsNotChosen(loop.Condition, whenTrue: true),
+                ForStatementSyntax { Condition: { } condition } loop when ReferenceEquals(child, loop.Body)
+                    => IsNotChosen(condition, whenTrue: true) || IndexRangeAnalyzer.ValuesOf(loop, constants) is { Count: 0 },
+                BlockStatementSyntax block => block.Statements.TakeWhile(s => !ReferenceEquals(s, child)).Any(Leaves),
+                _ => false,
             };
 
-            // 必ず実行する側のコードは、取り除かない。
-            if ((condition is not null && constants.Evaluate(condition) is { } value && !(value.Value != 0 && parent is IfStatementSyntax taken && ReferenceEquals(child, taken.ThenStatement)))
-                || (parent is BlockStatementSyntax block && block.Statements.TakeWhile(s => !ReferenceEquals(s, child)).Any(s => s is JumpStatementSyntax or ReturnStatementSyntax
-                        || (s is IfStatementSyntax exit && constants.Evaluate(exit.Condition) is not null && exit.DescendantNodesAndSelf().Any(n => n is JumpStatementSyntax or ReturnStatementSyntax)))))
+            if (isRemoved)
             {
                 return true;
             }
         }
 
         return false;
+
+        bool IsNotChosen(ExpressionSyntax condition, bool whenTrue) => constants.Evaluate(condition) is { } value && value.Value != 0 != whenTrue;
+
+        bool Leaves(ShaderSyntaxNode statement) => statement switch
+        {
+            JumpStatementSyntax or ReturnStatementSyntax => true,
+            IfStatementSyntax exit when constants.Evaluate(exit.Condition) is { } value
+                => (value.Value != 0 ? exit.ThenStatement : exit.ElseStatement)?.DescendantNodesAndSelf().Any(n => n is JumpStatementSyntax or ReturnStatementSyntax) == true,
+            _ => false,
+        };
     }
 
     /// <summary>エントリポイントから到達するすべての呼び出しで実行されない分岐かを判定する。</summary>
@@ -467,8 +477,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
                     if (!resolved.TryGetValue(call, out IEnumerable<FunctionDeclarationSyntax>? callees))
                     {
-                        OverloadResolution resolution = compilation.ResolveCall(call, program);
-                        callees = resolution.Declaration is { } declaration ? [declaration] : [.. resolution.Candidates];
+                        callees = [.. compilation.ResolveCallees(call, program)];
                         resolved[call] = callees;
                     }
 

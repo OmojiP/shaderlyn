@@ -5,55 +5,88 @@ using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary>ジェネリックの関数と構造体に渡された型引数の値を、エントリポイントからの呼び出しをたどって求める。</summary>
-internal sealed class SlangGenericValues(ShaderCompilation compilation, AnalyzedProgram program, SlangExecutedCode executed)
+/// <summary>ジェネリックの関数と構造体に渡された型引数の型と値を、エントリポイントからの呼び出しをたどって求める。</summary>
+internal sealed class SlangGenericValues
 {
     /// <summary>1 つの関数について求める、値の組の上限。</summary>
     private const int MaxInstances = 64;
 
-    private readonly HlslConstantEvaluator _constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
-    private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
-    private readonly Dictionary<FunctionDeclarationSyntax, IReadOnlyList<ImmutableDictionary<string, double>>> _instances = [];
+    private static readonly HlslTemplateArguments None = new(ImmutableDictionary<string, HlslValueType>.Empty, ImmutableDictionary<string, double>.Empty);
+
+    private readonly ShaderCompilation _compilation;
+    private readonly AnalyzedProgram _program;
+    private readonly SlangExecutedCode _executed;
+    private readonly HlslAggregateTypes _types;
+    private readonly HlslConstantEvaluator _constants;
+    private readonly ExpressionTypeBinder _binder;
+    private readonly Dictionary<FunctionDeclarationSyntax, IReadOnlyList<HlslTemplateArguments>> _instances = [];
+
+    public SlangGenericValues(ShaderCompilation compilation, AnalyzedProgram program, SlangExecutedCode executed)
+    {
+        _compilation = compilation;
+        _program = program;
+        _executed = executed;
+        _types = new HlslAggregateTypes(compilation, program);
+        _constants = new HlslConstantEvaluator(compilation, program, _types) { ResolvesComponents = true };
+        _binder = compilation.GetExpressionTypeBinder(program);
+    }
 
     /// <summary>ノードを含む関数か構造体が、ジェネリックの仮引数を持つか。</summary>
     public bool IsGeneric(ShaderSyntaxNode node)
         => HlslConstantEvaluator.FunctionOf(node) is { } function && NamesOf(function).Any();
 
-    /// <summary>ノードを含む関数が呼び出される場合の、型引数の値の組。値を特定できない型引数は含めない。</summary>
-    public IReadOnlyList<ImmutableDictionary<string, double>> Of(ShaderSyntaxNode node)
+    /// <summary>ノードを含む関数が呼び出される場合の、型引数の組。特定できない型引数は含めない。</summary>
+    public IReadOnlyList<HlslTemplateArguments> Of(ShaderSyntaxNode node)
         => HlslConstantEvaluator.FunctionOf(node) is { } function ? OfFunction(function) : [];
 
-    /// <summary>型引数の値を仮定して、式の値を求める。</summary>
-    public HlslConstant? Evaluate(ExpressionSyntax expression, ImmutableDictionary<string, double> values)
+    /// <summary>型引数を仮定して、式の値を求める。</summary>
+    public HlslConstant? Evaluate(ExpressionSyntax expression, HlslTemplateArguments? arguments = null)
     {
-        _constants.AssumedNames = values;
+        _constants.AssumedNames = (arguments ?? None).Values;
+        _constants.AssumedTypes = (arguments ?? None).Types;
         HlslConstant? result = _constants.Evaluate(expression);
-        _constants.AssumedNames = ImmutableDictionary<string, double>.Empty;
+        _constants.AssumedNames = None.Values;
+        _constants.AssumedTypes = None.Types;
         return result;
     }
 
-    private IReadOnlyList<ImmutableDictionary<string, double>> OfFunction(FunctionDeclarationSyntax function)
+    private IReadOnlyList<HlslTemplateArguments> OfFunction(FunctionDeclarationSyntax function)
     {
         if (!NamesOf(function).Any())
         {
-            return [ImmutableDictionary<string, double>.Empty];
+            return [None];
         }
 
-        if (_instances.TryGetValue(function, out IReadOnlyList<ImmutableDictionary<string, double>>? known))
+        if (_instances.TryGetValue(function, out IReadOnlyList<HlslTemplateArguments>? known))
         {
             return known;
         }
 
         // 循環する呼び出しは、循環の外から渡された値だけを使用する。
         _instances[function] = [];
-        List<ImmutableDictionary<string, double>> found = [];
+        List<HlslTemplateArguments> found = [];
 
-        foreach (InvocationExpressionSyntax call in executed.CallsTo(function))
+        foreach (InvocationExpressionSyntax call in _executed.CallsTo(function))
         {
-            foreach (ImmutableDictionary<string, double> outer in Of(call))
+            foreach (HlslTemplateArguments outer in Of(call))
             {
-                ImmutableDictionary<string, double>.Builder values = ImmutableDictionary.CreateBuilder<string, double>(StringComparer.Ordinal);
-                Add(SlangGenericNames.Of(program, function), ArgumentsOf(call), call, outer, values);
+                string[] own = SlangGenericNames.Of(_program, function);
+                Builder values = new();
+                Add(own, ArgumentsOf(call), call, outer, values);
+
+                // 書いていない型引数は、実引数の型から決まる。
+                if (own.Any(n => !values.Contains(n)) && HlslTemplateArguments.Infer(own, function, call, _types, _compilation) is { } inferred)
+                {
+                    foreach ((string name, HlslValueType type) in inferred.Types.Where(t => !values.Contains(t.Key)))
+                    {
+                        AddType(name, type, call, outer, values);
+                    }
+
+                    foreach ((string name, double value) in inferred.Values.Where(v => !values.Contains(v.Key)))
+                    {
+                        values.Values[name] = value;
+                    }
+                }
 
                 // 実引数の型から決まる仮引数には、既定値を使用しない。
                 if (ArgumentsOf(call).IsDefaultOrEmpty && !function.GenericParameterTokens.IsDefaultOrEmpty)
@@ -74,32 +107,38 @@ internal sealed class SlangGenericValues(ShaderCompilation compilation, Analyzed
                     {
                         Add(names, type, call, outer, values);
                     }
+                    // S<4>(…)
+                    else if (function.Name == "__init" && call.Target is GenericNameExpressionSyntax created)
+                    {
+                        Add(names, created.TypeArguments, call, outer, values);
+                    }
                     else if (call.FirstAncestorOrDefault<StructDeclarationSyntax>() == function.Parent)
                     {
-                        values.AddRange(outer.Where(p => names.Contains(p.Key) && !values.ContainsKey(p.Key)));
+                        values.Types.AddRange(outer.Types.Where(p => names.Contains(p.Key) && !values.Contains(p.Key)));
+                        values.Values.AddRange(outer.Values.Where(p => names.Contains(p.Key) && !values.Contains(p.Key)));
                     }
                 }
 
-                ImmutableDictionary<string, double> instance = values.ToImmutable();
+                HlslTemplateArguments instance = values.ToArguments();
 
-                if (found.Count < MaxInstances && !found.Any(f => f.Count == instance.Count && f.All(p => instance.TryGetValue(p.Key, out double value) && value == p.Value)))
+                if (found.Count < MaxInstances && !found.Any(f => Describe(f) == Describe(instance)))
                 {
                     found.Add(instance);
                 }
             }
         }
 
-        // S<4> s; は、引数のない __init を呼び出す。
-        foreach (VariableDeclarationSyntax created in executed.CreationsBy(function))
+        // S<4> s; と S<4> s = { … }; は、__init を呼び出す。
+        foreach (VariableDeclarationSyntax created in _executed.CreationsBy(function))
         {
-            foreach (ImmutableDictionary<string, double> outer in Of(created))
+            foreach (HlslTemplateArguments outer in Of(created))
             {
-                ImmutableDictionary<string, double>.Builder values = ImmutableDictionary.CreateBuilder<string, double>(StringComparer.Ordinal);
+                Builder values = new();
                 Add(SlangGenericNames.Of(((StructDeclarationSyntax)function.Parent!).GenericParameterTokens), created.Type.TemplateArguments, created, outer, values);
 
                 if (found.Count < MaxInstances)
                 {
-                    found.Add(values.ToImmutable());
+                    found.Add(values.ToArguments());
                 }
             }
         }
@@ -109,7 +148,12 @@ internal sealed class SlangGenericValues(ShaderCompilation compilation, Analyzed
     }
 
     private IEnumerable<string> NamesOf(FunctionDeclarationSyntax function)
-        => SlangGenericNames.Of(program, function).Concat(function.Parent is StructDeclarationSyntax structure ? SlangGenericNames.Of(structure.GenericParameterTokens) : []);
+        => SlangGenericNames.Of(_program, function).Concat(function.Parent is StructDeclarationSyntax structure ? SlangGenericNames.Of(structure.GenericParameterTokens) : []);
+
+    /// <summary>型引数の一覧 (<c>N が 4・T が float</c>)。</summary>
+    public static string Describe(HlslTemplateArguments arguments)
+        => string.Join("・", arguments.Values.Select(v => (v.Key, Text: v.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            .Concat(arguments.Types.Select(t => (t.Key, Text: t.Value.ToString()))).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key} が {p.Text}"));
 
     private static ImmutableArray<ShaderSyntaxToken> ArgumentsOf(InvocationExpressionSyntax call)
         => call.Target is GenericNameExpressionSyntax generic ? generic.TypeArguments : call.TypeArgumentTokens;
@@ -126,7 +170,7 @@ internal sealed class SlangGenericValues(ShaderCompilation compilation, Analyzed
             }
             : null;
 
-    private void Add(string[] names, ImmutableArray<ShaderSyntaxToken> arguments, ShaderSyntaxNode at, ImmutableDictionary<string, double> outer, ImmutableDictionary<string, double>.Builder values)
+    private void Add(string[] names, ImmutableArray<ShaderSyntaxToken> arguments, ShaderSyntaxNode at, HlslTemplateArguments outer, Builder values)
     {
         if (arguments.IsDefaultOrEmpty)
         {
@@ -154,14 +198,46 @@ internal sealed class SlangGenericValues(ShaderCompilation compilation, Analyzed
                 }
             }
 
-            if (HlslTokenExpression.Create(arguments[start..i], at, type => compilation.TypeSystem.TryDescribeNumeric(type, out _)) is { } argument
+            if (arguments[start..i] is [{ Kind: ShaderSyntaxKind.IdentifierToken, Text: var single }] && !outer.Values.ContainsKey(single)
+                && AddType(names[index], new HlslValueType(single, []), at, outer, values))
+            {
+            }
+            else if (HlslTokenExpression.Create(arguments[start..i], at, type => _compilation.TypeSystem.TryDescribeNumeric(type, out _)) is { } argument
                 && Evaluate(argument, outer) is { IsInteger: true } value)
             {
-                values[names[index]] = value.Value;
+                values.Values[names[index]] = value.Value;
             }
 
             index++;
             start = i + 1;
         }
+    }
+
+    /// <summary>型引数の型を追加する。呼び出し元の型引数は、その型に置き換える。</summary>
+    /// <returns>型を特定できた場合は <see langword="true"/>。</returns>
+    private bool AddType(string name, HlslValueType type, ShaderSyntaxNode at, HlslTemplateArguments outer, Builder values)
+    {
+        HlslValueType? found = outer.Types.TryGetValue(type.Name, out HlslValueType passed) ? type.IsArray || passed.IsArray ? null : passed
+            : HlslConstantEvaluator.FunctionOf(at) is { } caller && NamesOf(caller).Contains(type.Name) ? null
+            : _compilation.TypeSystem.TryDescribeNumeric(type.Name, out _) || _binder.IsStructType(type.Name) ? type
+            : null;
+
+        if (found is { } known)
+        {
+            values.Types[name] = known;
+        }
+
+        return found is not null;
+    }
+
+    private sealed class Builder
+    {
+        public ImmutableDictionary<string, HlslValueType>.Builder Types { get; } = ImmutableDictionary.CreateBuilder<string, HlslValueType>(StringComparer.Ordinal);
+
+        public ImmutableDictionary<string, double>.Builder Values { get; } = ImmutableDictionary.CreateBuilder<string, double>(StringComparer.Ordinal);
+
+        public bool Contains(string name) => Types.ContainsKey(name) || Values.ContainsKey(name);
+
+        public HlslTemplateArguments ToArguments() => new(Types.ToImmutable(), Values.ToImmutable());
     }
 }

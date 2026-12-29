@@ -51,11 +51,11 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
             {
                 if ((constants ??= new(compilation, program, new HlslAggregateTypes(compilation, program))).Evaluate(offset) is { IsInteger: true } position && (long)position.Value % alignment != 0)
                 {
-                    Report(SlangRuleDescriptors.InvalidAlignment, offset, call, $"{name} の位置 {(long)position.Value} は、揃え (alignment) の {alignment} の倍数ではありません。");
+                    Report(SlangRuleDescriptors.InvalidAlignment, offset, call, $"{name} の位置 {(long)position.Value} は、アラインメントの {alignment} の倍数ではありません。");
                 }
             }
 
-            // 揃えを省略した場合は、型の大きさを使用する。大きさが 2 のべき乗でない型は、成分の大きさだけを要求する。
+            // アラインメントを省略した場合は、型の大きさを使用する。大きさが 2 のべき乗でない型は、成分の大きさだけを要求する。
             long? NaturalAlignment(string type)
             {
                 if (!compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape))
@@ -99,7 +99,7 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
                         if ((constants ??= new(compilation, program, new HlslAggregateTypes(compilation, program))).Evaluate(arguments[^1]) is { IsInteger: true } known
                             && (long)known.Value is > 2 and var alignment && !BitOperations.IsPow2(alignment))
                         {
-                            Report(SlangRuleDescriptors.InvalidAlignment, arguments[^1], call, $"{method.Name} の揃え (alignment) に {alignment} は指定できません。2 のべき乗の値を指定してください。");
+                            Report(SlangRuleDescriptors.InvalidAlignment, arguments[^1], call, $"{method.Name} のアラインメントに {alignment} は指定できません。2 のべき乗の値を指定してください。");
                         }
                         else if (constants.Evaluate(arguments[^1]) is { IsInteger: true, Value: > 1 } given)
                         {

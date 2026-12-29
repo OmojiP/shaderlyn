@@ -81,7 +81,7 @@ internal static class HlslUsedNames
                     InvocationExpressionSyntax call = (InvocationExpressionSyntax)node;
                     string? name = call.Target is MemberAccessExpressionSyntax method ? method.Name : call.TargetName;
 
-                    if (compilation.ResolveCall(call, program).Declaration is { } resolved)
+                    if (compilation.ResolveCallee(call, program) is { } resolved)
                     {
                         if (!followed.Contains(code))
                         {

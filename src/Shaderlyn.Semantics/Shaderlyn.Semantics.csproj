@@ -36,6 +36,8 @@
     <EmbeddedResource Include="Symbols\SlangMembers.g.txt" LogicalName="Shaderlyn.Semantics.SlangMembers.txt" />
     <!-- GLSL の書き方を有効にした場合だけ使用できる名前の表。tools/slang/glsl-names.mjs が slangc に掛けて作る -->
     <EmbeddedResource Include="Symbols\SlangGlslNames.g.txt" LogicalName="Shaderlyn.Semantics.SlangGlslNames.txt" />
+    <!-- spirv_asm に書ける命令の名前の表。tools/slang/spirv-instructions.mjs が slangc に掛けて作る -->
+    <EmbeddedResource Include="Symbols\SpirvInstructions.g.txt" LogicalName="Shaderlyn.Semantics.SpirvInstructions.txt" />
   </ItemGroup>
 
   <!-- システム値のセマンティクスを使用できるステージと受け渡しの形の表。tools/semantics/system-values.mjs が FXC・DXC・slangc に掛けて作る -->

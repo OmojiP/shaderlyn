@@ -178,8 +178,7 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
                 return HlslCompilerSet.Both;
             }
 
-            if (!isWhole || compilation.GetFunctionDeclarations(owner.Name, program).Count(f => f.Body is not null) != 1
-                || compilation.GetReachableFunctions(program) is not { } reachable)
+            if (!isWhole || compilation.GetReachableFunctions(program) is not { } reachable)
             {
                 return null;
             }
@@ -189,7 +188,7 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
             // 呼び出しごとに展開されるため、1 つでも実行時の値を渡していれば回数を特定できない。
             foreach (FunctionDeclarationSyntax caller in reachable.Where(f => f != owner))
             {
-                foreach (InvocationExpressionSyntax call in caller.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(c => c.TargetName == owner.Name))
+                foreach (InvocationExpressionSyntax call in caller.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(c => compilation.ResolveCallee(c, program) == owner))
                 {
                     List<(ShaderSyntaxNode, string)> passed = [];
 

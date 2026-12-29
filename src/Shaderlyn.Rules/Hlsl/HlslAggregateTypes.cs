@@ -288,8 +288,12 @@ internal sealed class HlslAggregateTypes(ShaderCompilation compilation, Analyzed
     /// <summary><c>sizeof</c> の値。特定できない場合と、成分の大きさがコンパイラの設定で変わる場合は <see langword="null"/>。</summary>
     public int? SizeOf(ExpressionSyntax operand)
     {
-        HlslValueType? type = operand is IdentifierExpressionSyntax { Name: var name } && IsKnown(name) ? new HlslValueType(name, []) : TypeOf(operand);
+        return SizeOf(operand is IdentifierExpressionSyntax { Name: var name } && IsKnown(name) ? new HlslValueType(name, []) : TypeOf(operand));
+    }
 
+    /// <summary>型の、<c>sizeof</c> の値。</summary>
+    public int? SizeOf(HlslValueType? type)
+    {
         if (type is not { } known || !(IsNumeric(known) || IsAggregate(known)) || HasBitfield(known.Name, 0) || Flatten(known) is not { } parts)
         {
             return null;

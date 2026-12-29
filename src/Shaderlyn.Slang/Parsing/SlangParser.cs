@@ -1157,6 +1157,12 @@ internal sealed class SlangParser : ShaderParser
                 break;
             }
 
+            // slangc は、コンマを構文の誤り (E20001) にする。
+            if (declarators.Count == 1)
+            {
+                ReportError($"{keyword.Text} では、1 つの宣言で 1 つの変数だけを宣言できます。変数ごとに宣言を分けてください。");
+            }
+
             declarators.Add(ShaderNodeOrTokenEntry.FromToken(Advance()));
         }
 

@@ -76,7 +76,7 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
 
                 case ConditionalExpressionSyntax conditional when ReferenceEquals(conditional.Condition, child)
                     ? isPartial || HaveSameTokens(conditional.WhenTrue, conditional.WhenFalse)
-                    : constants.Evaluate(conditional.Condition) is not null:
+                    : constants.Evaluate(conditional.Condition) is { } chosen && chosen.Value != 0 != ReferenceEquals(conditional.WhenTrue, child):
                     return false;
 
                 case ConditionalExpressionSyntax:
@@ -417,7 +417,7 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
     {
         int index = call.ArgumentExpressions.TakeWhile(a => !ReferenceEquals(a, argument)).Count();
 
-        return compilation.ResolveCall(call, program).Declaration is { Body: not null } callee
+        return compilation.ResolveCallee(call, program) is { Body: not null } callee
                && callee.ParameterList.ElementAtOrDefault(index) is { } parameter && !parameter.ModifierTokens.Any(m => m.Text is "out" or "inout")
             ? (callee, parameter)
             : null;

@@ -40,11 +40,17 @@ internal sealed partial class UnwrittenOutputAnalyzer : HlslNodeAnalyzer
 
             foreach (HlslWrite write in HlslWrite.Enumerate(body, scope).Where(w => HlslWrite.RootOf(w.Target)?.Name == parameter.Name))
             {
-                if (!IndexRangeAnalyzer.IsDead(write.Node, scope.Constants, HlslConstantForm.Propagated))
+                if (!IndexRangeAnalyzer.IsDead(write.Node, scope.Constants, HlslConstantForm.Propagated) && !CopiesUnwritten(write.Node))
                 {
                     written.UnionWith(value.Select(write.Target, scope).Leaves);
                 }
             }
+
+            // v.x = v.y のように、まだ代入していない成分をそのまま入れても、代入したことにならない。
+            bool CopiesUnwritten(ExpressionSyntax node)
+                => node is AssignmentExpressionSyntax { OperatorToken.Text: "=", Right: MemberAccessExpressionSyntax or IdentifierExpressionSyntax or ElementAccessExpressionSyntax } copy
+                   && copy.Parent?.Parent == body && HlslWrite.RootOf(copy.Right)?.Name == parameter.Name
+                   && value.Select(copy.Right, scope) is ({ } copied, true) && copied.All(c => !written.Contains(c));
 
             if (value.FindUnwritten(written) is { } missing)
             {
@@ -91,7 +97,7 @@ internal sealed partial class UnwrittenOutputAnalyzer : HlslNodeAnalyzer
     }
 
     /// <summary>呼び出し先を、この関数 1 つに特定できるか。</summary>
-    private static bool Calls(InvocationExpressionSyntax call, FunctionDeclarationSyntax function, Scope scope)
+    internal static bool Calls(InvocationExpressionSyntax call, FunctionDeclarationSyntax function, Scope scope)
     {
         int count = function.ParameterList.Count();
 

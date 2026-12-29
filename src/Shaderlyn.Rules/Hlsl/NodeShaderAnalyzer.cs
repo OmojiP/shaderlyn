@@ -14,7 +14,7 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>ワークグラフのノードシェーダーの、起動の種類・属性・仮引数の誤り (HL0377) を報告する。</summary>
+/// <summary>ワークグラフのノードシェーダーの、属性と仮引数の誤り (HL0377) を報告する。</summary>
 /// <remarks>規則は DXC 1.10 の実測に基づく。レコードに使用できない型は HL0367 が報告する。</remarks>
 internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
 {
@@ -22,7 +22,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
     private const string Coalescing = "coalescing";
     private const string Thread = "thread";
 
-    /// <summary>入力の型と、使用できる起動の種類。</summary>
+    /// <summary>入力の型と、使用できる <c>[NodeLaunch]</c> の値。</summary>
     private static readonly FrozenDictionary<string, string> Inputs = new Dictionary<string, string>
     {
         ["DispatchNodeInputRecord"] = Broadcasting,
@@ -250,7 +250,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
             CheckInputs(launch);
         }
 
-        /// <summary>起動の種類と、グリッドとスレッドの数の属性の組み合わせを検査する。</summary>
+        /// <summary><c>[NodeLaunch]</c> の値と、グリッドとスレッドの数の属性の組み合わせを検査する。</summary>
         private void CheckLaunch(string launch)
         {
             AttributeSyntax[] fixedGrids = Find("nodedispatchgrid");
@@ -259,7 +259,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
 
             if (launch != Thread && threads.Length == 0)
             {
-                Report(function.NameToken, $"起動の種類が {launch} のノードシェーダー '{function.Name}' に、[NumThreads(x, y, z)] の属性がありません。");
+                Report(function.NameToken, $"[NodeLaunch(\"{launch}\")] のノードシェーダー '{function.Name}' に、[NumThreads(x, y, z)] の属性がありません。");
             }
 
             if (launch != Thread && threads is [{ } group] && ValuesOf(group) is [{ } x, { } y, { } z] && (x < 1 || y < 1 || z < 1 || x * y * z > 1024))
@@ -269,19 +269,19 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
 
             if (launch == Thread && threads is [{ } single] && ValuesOf(single) is { Length: 3 } sizes && sizes.Any(s => s is not (null or 1)))
             {
-                Report(single.NameToken, "起動の種類が thread のノードシェーダーの [NumThreads] に指定できるのは、(1, 1, 1) だけです。");
+                Report(single.NameToken, "[NodeLaunch(\"thread\")] のノードシェーダーの [NumThreads] に指定できるのは、(1, 1, 1) だけです。");
             }
 
             if (launch != Broadcasting)
             {
                 if (fixedGrids.Concat(maximumGrids).FirstOrDefault() is { } grid)
                 {
-                    Report(grid.NameToken, $"[{grid.Name}] を使用できるのは、起動の種類が {Broadcasting} のノードシェーダーだけです (この関数の起動の種類は {launch} です)。");
+                    Report(grid.NameToken, $"[{grid.Name}] を使用できるのは、[NodeLaunch(\"{Broadcasting}\")] のノードシェーダーだけです (この関数の [NodeLaunch] の値は {launch} です)。");
                 }
             }
             else if (fixedGrids.Length == 0 && maximumGrids.Length == 0)
             {
-                Report(function.NameToken, $"起動の種類が {Broadcasting} のノードシェーダー '{function.Name}' には、[NodeDispatchGrid(x, y, z)] か [NodeMaxDispatchGrid(x, y, z)] のどちらかが必要です。");
+                Report(function.NameToken, $"[NodeLaunch(\"{Broadcasting}\")] のノードシェーダー '{function.Name}' には、[NodeDispatchGrid(x, y, z)] か [NodeMaxDispatchGrid(x, y, z)] のどちらかが必要です。");
             }
             else if (fixedGrids.Length > 0 && maximumGrids.Length > 0)
             {
@@ -289,7 +289,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        /// <summary>仮引数のセマンティクスを、起動の種類に対して検査する。</summary>
+        /// <summary>仮引数のセマンティクスを、<c>[NodeLaunch]</c> の値に対して検査する。</summary>
         private void CheckSystemValues(string launch)
         {
             string[] allowed = launch switch
@@ -301,7 +301,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
 
             foreach (ParameterSyntax parameter in function.ParameterList.Where(p => compilation.TypeSystem.TryDescribeNumeric(p.Type.Name, out _)))
             {
-                string choices = allowed.Length == 0 ? "この起動の種類では、システム値を使用できません。" : $"使用できるのは {string.Join("・", allowed)} だけです。";
+                string choices = allowed.Length == 0 ? "この [NodeLaunch] の値では、システム値を使用できません。" : $"使用できるのは {string.Join("・", allowed)} だけです。";
 
                 if (parameter.Semantics.IsEmpty)
                 {
@@ -309,7 +309,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 }
                 else if (parameter.Semantics is [{ } semantic] && !allowed.Contains(semantic.Name, StringComparer.OrdinalIgnoreCase))
                 {
-                    Report(semantic.NameToken, $"起動の種類が {launch} のノードシェーダーの入力に、'{semantic.Name}' は使用できません。{choices}");
+                    Report(semantic.NameToken, $"[NodeLaunch(\"{launch}\")] のノードシェーダーの入力に、'{semantic.Name}' は使用できません。{choices}");
                 }
             }
         }
@@ -321,7 +321,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
 
             if (inputs.FirstOrDefault(p => Inputs[p.Type.Name] != launch) is { } incompatible)
             {
-                Report(incompatible.Type.NameToken, $"起動の種類が {launch} のノードシェーダーの入力に、{incompatible.Type.Name} は使用できません。"
+                Report(incompatible.Type.NameToken, $"[NodeLaunch(\"{launch}\")] のノードシェーダーの入力に、{incompatible.Type.Name} は使用できません。"
                     + $"使用できるのは {string.Join("・", Inputs.Where(i => i.Value == launch).Select(i => i.Key).Order(StringComparer.Ordinal))} だけです。");
                 return;
             }
@@ -487,7 +487,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
 
             if (maximum is not null && !output && parameter.Type.Name is not ("GroupNodeInputRecords" or "RWGroupNodeInputRecords" or "EmptyNodeInput"))
             {
-                Report(maximum.NameToken, $"[{maximum.Name}] を付けられるのは、ノードの出力と、起動の種類が {Coalescing} の入力だけです。");
+                Report(maximum.NameToken, $"[{maximum.Name}] を付けられるのは、ノードの出力と、[NodeLaunch(\"{Coalescing}\")] の入力だけです。");
             }
 
             foreach (AttributeSyntax attribute in new[] { shared, Find(parameter, "allowsparsenodes"), size, unbounded }.OfType<AttributeSyntax>())

@@ -100,7 +100,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary><c>[numthreads(x, y, z)]</c> の値。リテラルと、リテラルで初期化した <c>static const</c> の変数だけを扱う。</summary>
+    /// <summary><c>[numthreads(x, y, z)]</c> の値。リテラルと、定数で初期化した <c>static const</c> の変数だけを扱う。</summary>
     private static long[]? ThreadsOf(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax entry)
     {
         AttributeSyntax[] attributes = [.. entry.Attributes.Where(a => a.Name.Equals("numthreads", StringComparison.OrdinalIgnoreCase))];
@@ -118,7 +118,8 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
             if (token.Kind == ShaderSyntaxKind.IdentifierToken)
             {
                 return program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>().Where(d => d.HasModifier("const")).SelectMany(d => d.Variables)
-                    .Where(v => v.Name == token.Text).ToArray() is [{ Initializer: LiteralExpressionSyntax literal }] ? ValueOf(literal.Token) : null;
+                    .Where(v => v.Name == token.Text).ToArray() is [{ Initializer: { } initializer }]
+                    && new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)).Evaluate(initializer) is { IsInteger: true } constant ? (long)constant.Value : null;
             }
 
             return compilation.GetExpressionTypeBinder(program).GetLiteralValues(token, entry) is [{ } value] ? value.Value : null;
@@ -130,6 +131,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
     {
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
         private readonly HlslAggregateTypes _types = new(compilation, program);
+        private readonly HlslConstantEvaluator _constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
         private readonly List<(ExpressionSyntax Node, string Target, bool IsMemory)> _found = [];
 
         /// <summary>関数の仮引数の値。</summary>
@@ -188,9 +190,9 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                         _found.Add((store, buffer.Name, false));
                         break;
 
-                    case InvocationExpressionSyntax { TargetName: not null } call
+                    case InvocationExpressionSyntax call
                         when frame.Depth < MaxDepth
-                            && compilation.ResolveCall(call, program).Declaration is { Body: not null } callee
+                            && compilation.ResolveCallee(call, program) is { Body: not null } callee
                             && IsAlwaysExecuted(call, frame):
                         Visit(Enter(callee, call, frame));
                         break;
@@ -262,6 +264,18 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
             {
                 switch (parent)
                 {
+                    case IfStatementSyntax fixedBranch when !ReferenceEquals(child, fixedBranch.Condition) && _constants.Evaluate(fixedBranch.Condition) is { } chosen:
+                        if (chosen.Value != 0 != ReferenceEquals(child, fixedBranch.ThenStatement))
+                        {
+                            return false;
+                        }
+
+                        break;
+
+                    // 1 回だけ実行するループ。
+                    case DoWhileStatementSyntax once when _constants.Evaluate(once.Condition) is { Value: 0 }:
+                        break;
+
                     case IfStatementSyntax branch when !ReferenceEquals(child, branch.Condition):
                         if (Classify(branch.Condition, frame) != Variance.Uniform)
                         {
@@ -284,20 +298,23 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                 child = parent;
             }
 
+            SyntaxNode[] enclosing = [.. node.Ancestors()];
+
             // 前にある return は、スレッドで共通の条件の中の場合だけ、残りをすべてのスレッドが実行する。
             return frame.Function.Body!.DescendantNodesAndSelf()
-                .Where(n => (n is ReturnStatementSyntax or JumpStatementSyntax { Keyword.Text: "discard" } || LeavesSwitch(n)) && ((ShaderSyntaxNode)n).FirstToken is { } first
-                    && node.FirstToken is { } start && first.Span.Start < start.Span.Start)
-                .All(n => n.Ancestors().TakeWhile(a => !ReferenceEquals(a, frame.Function)).All(a => a is not (ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax or SwitchStatementSyntax))
-                    && n.Ancestors().OfType<IfStatementSyntax>().ToArray() is { Length: > 0 } branches
+                .Where(n => (n is ReturnStatementSyntax or JumpStatementSyntax { Keyword.Text: "discard" } || LeavesEnclosing(n)) && ((ShaderSyntaxNode)n).FirstToken is { } first
+                    && node.FirstToken is { } start && first.Span.Start < start.Span.Start
+                    && !StageRestrictedFeatureAnalyzer.MayBeRemoved((ShaderSyntaxNode)n, frame.Function.Body!, _constants))
+                .All(n => n.Ancestors().TakeWhile(a => !ReferenceEquals(a, frame.Function)).All(a => a is not (ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax or SwitchStatementSyntax) || (a is DoWhileStatementSyntax && enclosing.Contains(a)))
+                    && n.Ancestors().OfType<IfStatementSyntax>().Where(b => !enclosing.Contains(b)).ToArray() is { Length: > 0 } branches
                     && branches.All(b => Classify(b.Condition, frame) == Variance.Uniform));
 
-            // if の中の break は、囲む switch の残りを実行しない。
-            bool LeavesSwitch(SyntaxNode jump)
-                => jump is JumpStatementSyntax { Keyword.Text: "break" }
-                    && jump.Ancestors().FirstOrDefault(a => a is ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax or SwitchStatementSyntax) is SwitchStatementSyntax selection
-                    && node.Ancestors().Contains(selection)
-                    && jump.Ancestors().TakeWhile(a => !ReferenceEquals(a, selection)).Any(a => a is IfStatementSyntax);
+            // break と continue は、囲む switch と do の残りを実行しない。
+            bool LeavesEnclosing(SyntaxNode jump)
+                => jump is JumpStatementSyntax { Keyword.Text: "break" or "continue" }
+                    && jump.Ancestors().FirstOrDefault(a => a is ForStatementSyntax or WhileStatementSyntax or DoWhileStatementSyntax or SwitchStatementSyntax) is { } left
+                    && enclosing.Contains(left)
+                    && (left is DoWhileStatementSyntax || jump.Ancestors().TakeWhile(a => !ReferenceEquals(a, left)).Any(a => a is IfStatementSyntax));
         }
 
         /// <summary>値の変化する変数の計算でも、結果が決まる場合のある式か (<c>c - c</c>、符号なし整数の <c>c &lt; 0</c> など)。</summary>
@@ -368,7 +385,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                     if (!compilation.GetFunctionDeclarations(name, program).IsEmpty)
                     {
                         return frame.Depth < MaxDepth
-                            && compilation.ResolveCall(call, program).Declaration is { Body.Statements: [ReturnStatementSyntax { Expression: { } returned }] } callee
+                            && compilation.ResolveCallee(call, program) is { Body.Statements: [ReturnStatementSyntax { Expression: { } returned }] } callee
                                 ? Classify(returned, Enter(callee, call, frame), depth + 1)
                                 : Variance.Unknown;
                     }
@@ -534,7 +551,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
 
         /// <summary>どの仮引数にも <c>out</c> と <c>inout</c> が付いていない、ユーザー定義の関数の呼び出しか。</summary>
         private bool IsInputOnly(InvocationExpressionSyntax call)
-            => compilation.ResolveCall(call, program).Declaration is { } callee && !callee.ParameterList.Any(p => p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(m => m.Text is "out" or "inout"));
+            => compilation.ResolveCallee(call, program) is { } callee && !callee.ParameterList.Any(p => p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(m => m.Text is "out" or "inout"));
 
         /// <summary>比較の結果が、すべてのスレッドで同じになる可能性のある条件か。</summary>
         private static bool IsBoundary(ExpressionSyntax condition) => condition is not IdentifierExpressionSyntax;

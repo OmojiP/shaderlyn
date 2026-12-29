@@ -5,11 +5,12 @@ using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
+using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules.Slang;
 
 /// <summary><c>spirv_asm</c> の命令の書き方を検査する (SG0383)。</summary>
-/// <remarks>命令の名前の表は持たないため、知らない命令とオペランドの個数は、一部だけを検査する。</remarks>
+/// <remarks>命令ごとのオペランドの表は持たないため、オペランドの個数は、一部の命令だけを検査する。</remarks>
 internal sealed class SlangSpirvAssemblyAnalyzer : SemanticRuleAnalyzer
 {
     /// <summary>オペランドを持たない命令。</summary>
@@ -176,7 +177,7 @@ internal sealed class SlangSpirvAssemblyAnalyzer : SemanticRuleAnalyzer
         ShaderSyntaxToken op = tokens[opcode];
 
         // __truncate は、'=' を使用しない形だけで書ける slangc の命令。
-        if (!op.Text.StartsWith("Op", StringComparison.Ordinal) && (assigns || op.Text != "__truncate"))
+        if (!SpirvInstructions.Contains(op.Text) && (assigns || op.Text != "__truncate"))
         {
             report(op, $"'{op.Text}' は SPIR-V の命令ではありません。");
             return;

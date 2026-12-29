@@ -3,7 +3,7 @@ using Shaderlyn.Core.Diagnostics;
 
 namespace Shaderlyn.Tests;
 
-/// <summary>ノードシェーダーの起動の種類・属性・仮引数 (HL0377) と、レコードの型 (HL0367) の検証。</summary>
+/// <summary>ノードシェーダーの属性と仮引数 (HL0377) と、レコードの型 (HL0367) の検証。</summary>
 /// <remarks>期待する結果は、DXC 1.10.2611 の lib_6_8 でコンパイルして確認したもの。</remarks>
 public sealed class NodeShaderTests
 {
@@ -26,7 +26,7 @@ public sealed class NodeShaderTests
         => HlslFileAnalysis.Analyze(Head + function + "\n[numthreads(1, 1, 1)] void main() { }\n", "cs", fxc);
 
     [Theory]
-    // 起動の種類と属性
+    // [NodeLaunch] の値と属性
     [InlineData(B + "void f() { }")]
     [InlineData("[Shader(\"node\")] [NumThreads(1, 1, 1)] void f() { }")]
     [InlineData("[Shader(\"node\")] [NodeDispatchGrid(1, 1, 1)] void f() { }")]

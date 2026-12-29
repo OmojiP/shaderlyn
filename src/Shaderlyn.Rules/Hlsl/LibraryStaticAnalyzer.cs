@@ -119,7 +119,7 @@ internal sealed class LibraryStaticAnalyzer : SemanticRuleAnalyzer
     {
         foreach (InvocationExpressionSyntax call in code.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
         {
-            if (call.TargetName is not { } name || compilation.ResolveCall(call, program).Declaration is not { } callee)
+            if (call.TargetName is not { } name || compilation.ResolveCallee(call, program) is not { } callee)
             {
                 continue;
             }

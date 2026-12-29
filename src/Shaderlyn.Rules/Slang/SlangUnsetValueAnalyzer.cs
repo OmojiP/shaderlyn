@@ -34,6 +34,7 @@ internal sealed class SlangUnsetValueAnalyzer : SemanticRuleAnalyzer
             CompilationUnitSyntax root = program.Tree.Root;
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
             SlangExecutedCode? executed = null;
+            (HlslValueUse[] Uses, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> Calls)? methods = null;
 
             // 値を持たない変数のメソッドを呼び出せるインターフェイス。
             Dictionary<string, StructDeclarationSyntax> interfaces = root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>()
@@ -54,6 +55,25 @@ internal sealed class SlangUnsetValueAnalyzer : SemanticRuleAnalyzer
                     context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.UnsizedType, countLocation,
                         $"仮引数 '{parameter.Name}' には、大きさを決めない配列 '{source}' が渡されます。その要素の数は、getCount で求められません。"));
                 }
+            }
+
+            // HlslOutputUse がたどらない、メソッドと名前空間の関数の呼び出しを経由して、出力に影響するか。
+            bool IsOutputOfMethod(MemberAccessExpressionSyntax access)
+            {
+                if (HlslConstantEvaluator.FunctionOf(access) is not { } function)
+                {
+                    return false;
+                }
+
+                if (methods is null)
+                {
+                    executed ??= new(compilation, program);
+                    HlslAggregateTypes types = new(compilation, program);
+                    HlslConstantEvaluator constants = new(compilation, program, types);
+                    methods = ([.. executed.Entries.Select(e => new HlslValueUse(compilation, program, constants, types, e))], executed.CallsByCallee());
+                }
+
+                return methods.Value.Uses.Any(u => u.IsOutput(access, function, methods.Value.Calls));
             }
 
             // 大きさのない配列の仮引数に、呼び出しをたどって渡される、大きさを決めないグローバル変数の名前。
@@ -114,7 +134,7 @@ internal sealed class SlangUnsetValueAnalyzer : SemanticRuleAnalyzer
                     }
                     else if (call is null && access.Name == "value" && declaration.Type.Name == "Optional"
                              && variable.Initializer is { } initializer && initializer.DescendantTokens().ToArray() is [{ Text: "none" }]
-                             && outputs.IsOutput(program, access))
+                             && (outputs.IsOutput(program, access) || IsOutputOfMethod(access)))
                     {
                         problem = (SlangRuleDescriptors.UnsetValueUse, $"Optional の変数 '{variable.Name}' は常に none なので、value を使用できません。hasValue で確認するか、値を設定してください。");
                     }

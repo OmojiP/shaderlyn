@@ -10,7 +10,10 @@ using Shaderlyn.Semantics.Programs;
 namespace Shaderlyn.Rules.Slang;
 
 /// <summary>整数の 0 での割り算と剰余を検査する (SG0387)。</summary>
-/// <remarks>slangc は、定数を伝播したあとに残るスカラーの割り算を誤りにする (E30002)。使用しない値の計算も誤りになるが、ベクトルの割り算は通る。</remarks>
+/// <remarks>
+/// slangc は、定数を伝播したあとに残るスカラーの割り算を誤りにする (E30002)。ループの中の割り算は、最初の繰り返しでの値で判定する。
+/// 使用しない値の計算も誤りになるが、ベクトルの割り算は誤りにならない。
+/// </remarks>
 internal sealed class SlangDivisionAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
@@ -33,7 +36,6 @@ internal sealed class SlangDivisionAnalyzer : SemanticRuleAnalyzer
         {
             CompilationUnitSyntax root = program.Tree.Root;
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
-            HlslConstantEvaluator evaluator = new(compilation, program, new HlslAggregateTypes(compilation, program));
             SlangExecutedCode executed = new(compilation, program);
             SlangGenericValues generics = new(compilation, program, executed);
 
@@ -62,7 +64,7 @@ internal sealed class SlangDivisionAnalyzer : SemanticRuleAnalyzer
                     _ => null,
                 };
 
-                if (division is not { } found || !compilation.IsReportable(found.Operator) || found.Operator.GetLocation() is not { } location || !IsZero(found.Left, found.Right) || !executed.IsKept(node) || !reported.Add(location))
+                if (division is not { } found || !compilation.IsReportable(found.Operator) || found.Operator.GetLocation() is not { } location || !IsZero(node, found.Left, found.Right) || !reported.Add(location))
                 {
                     continue;
                 }
@@ -71,10 +73,11 @@ internal sealed class SlangDivisionAnalyzer : SemanticRuleAnalyzer
             }
 
             // 型引数の値で割る場合は、0 を渡す呼び出しがあるかを確認する。
-            bool IsZero(ExpressionSyntax left, ExpressionSyntax right)
-                => generics.IsGeneric(right)
-                    ? (IsInteger(left) || UsesOnlyConstants(left)) && generics.Of(right).Any(v => generics.Evaluate(right, v) is { IsInteger: true, Value: 0 })
-                    : IsInteger(left) && IsInteger(right) && evaluator.Evaluate(right) is { IsInteger: true, Value: 0 };
+            bool IsZero(ShaderSyntaxNode division, ExpressionSyntax left, ExpressionSyntax right)
+                => (generics.IsGeneric(right)
+                        && (IsInteger(left) || UsesOnlyConstants(left)) && generics.Of(right).Any(v => generics.Evaluate(right, v) is { IsInteger: true, Value: 0 }) && executed.IsKept(division))
+                    || (IsInteger(left) && IsInteger(right)
+                        && ((generics.Evaluate(right) is { IsInteger: true, Value: 0 } && executed.IsKept(division)) || executed.FirstValueOf(right, division) is { IsInteger: true, Value: 0 }));
 
             bool IsInteger(ExpressionSyntax expression) => binder.GetEvaluatorFor(expression).Evaluate(expression) is { } type && SlangConstants.IsIntegerType(type);
 

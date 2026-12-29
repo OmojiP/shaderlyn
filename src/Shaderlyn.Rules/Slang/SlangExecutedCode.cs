@@ -14,6 +14,8 @@ namespace Shaderlyn.Rules.Slang;
 internal sealed class SlangExecutedCode
 {
     private const int MaxDepth = 8;
+    private const string Operator = "operator";
+    private const string Subscript = "__subscript";
 
     private readonly ExpressionTypeBinder _binder;
     private readonly HashSet<FunctionDeclarationSyntax> _entries;
@@ -22,7 +24,10 @@ internal sealed class SlangExecutedCode
     private readonly HlslConstantEvaluator _constants;
     private readonly ShaderCompilation _compilation;
     private readonly AnalyzedProgram _program;
+    private readonly HashSet<string> _accessors;
+    private readonly HashSet<string> _operators;
     private readonly Dictionary<FunctionDeclarationSyntax, (InvocationExpressionSyntax Call, FunctionDeclarationSyntax Callee)[]> _calls = [];
+    private readonly Dictionary<FunctionDeclarationSyntax, (ExpressionSyntax Use, FunctionDeclarationSyntax Callee)[]> _uses = [];
 
     private readonly Dictionary<FunctionDeclarationSyntax, List<VariableDeclarationSyntax>> _creations = [];
 
@@ -34,11 +39,13 @@ internal sealed class SlangExecutedCode
         _compilation = compilation;
         _program = program;
         CompilationUnitSyntax root = program.Tree.Root;
-        FunctionDeclarationSyntax[] functions = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.IsDefinition)];
+        FunctionDeclarationSyntax[] functions = [.. FunctionsOf(root).Where(f => f.IsDefinition)];
         _binder = compilation.GetExpressionTypeBinder(program);
-        _functions = functions.ToLookup(f => f.Name);
+        _functions = functions.ToLookup(f => NameOf(f));
+        _accessors = [.. functions.Where(f => f.Name.EndsWith(".get", StringComparison.Ordinal) || f.Name.EndsWith(".set", StringComparison.Ordinal)).Select(f => f.Name[..^4])];
+        _operators = [.. functions.Select(NameOf).Where(n => n.StartsWith(Operator, StringComparison.Ordinal)).Select(n => n[Operator.Length..])];
         _structures = [.. root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>().Select(s => s.Name).OfType<string>()];
-        _constants = new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program));
+        _constants = new HlslConstantEvaluator(compilation, program, new HlslAggregateTypes(compilation, program)) { ResolvesComponents = true };
         _entries = [.. StageRestrictedFeatureAnalyzer.Entries(program, [.. EntryPointAnalyzer.EnumerateFunctions(root.Declarations).Where(f => f.IsDefinition)]).Select(e => e.Function)];
 
         // units: の entry で指定した関数。レイトレーシングのステージは、属性がない場合も実行される。
@@ -54,6 +61,15 @@ internal sealed class SlangExecutedCode
         }
     }
 
+    /// <summary>木の中の関数。数値の型の <c>extension</c> の関数を含む。</summary>
+    public static IEnumerable<FunctionDeclarationSyntax> FunctionsOf(CompilationUnitSyntax root)
+        => root.DescendantNodesAndSelf().SelectMany(n => n switch
+        {
+            FunctionDeclarationSyntax function => [function],
+            IncompleteDeclarationSyntax { BodyMembers.IsDefaultOrEmpty: false } extension => extension.BodyMembers.OfType<FunctionDeclarationSyntax>().Where(f => f.Parent == extension),
+            _ => Enumerable.Empty<FunctionDeclarationSyntax>(),
+        });
+
     /// <summary>呼び出す関数の名前。メンバーの呼び出しの場合は <see langword="null"/>。</summary>
     public static string? CalleeName(InvocationExpressionSyntax call) => call.Target switch
     {
@@ -61,6 +77,13 @@ internal sealed class SlangExecutedCode
         GenericNameExpressionSyntax generic => generic.Name,
         _ => null,
     };
+
+    /// <summary>エントリポイント。</summary>
+    public IReadOnlyCollection<FunctionDeclarationSyntax> Entries => _entries;
+
+    /// <summary>エントリポイントから到達する関数の、取り除かれない呼び出し。</summary>
+    public Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> CallsByCallee()
+        => Reached.SelectMany(CallsIn).GroupBy(c => c.Callee, c => c.Call).ToDictionary(g => g.Key, g => g.ToList());
 
     /// <summary>関数がエントリポイントか。</summary>
     public bool IsEntry(FunctionDeclarationSyntax function) => _entries.Contains(function);
@@ -76,14 +99,92 @@ internal sealed class SlangExecutedCode
     public IEnumerable<InvocationExpressionSyntax> CallsTo(FunctionDeclarationSyntax function)
         => Reached.SelectMany(CallsIn).Where(c => c.Callee == function).Select(c => c.Call);
 
-    /// <summary>初期値を書かずに宣言して、<c>__init</c> を呼び出す変数。</summary>
+    /// <summary>初期化子がないか、初期化子の並びで宣言して、<c>__init</c> を呼び出す変数。</summary>
     public IReadOnlyList<VariableDeclarationSyntax> CreationsBy(FunctionDeclarationSyntax initializer)
         => Reached.Contains(initializer) && _creations.TryGetValue(initializer, out List<VariableDeclarationSyntax>? declarations) ? declarations : [];
 
     /// <summary>関数がエントリポイントか、条件を満たす関数の中に、取り除かれない呼び出しがあるか。</summary>
     public bool IsCalled(FunctionDeclarationSyntax function, Func<FunctionDeclarationSyntax, bool> from)
         => _entries.Contains(function)
-           || Reached.Any(caller => from(caller) && CallsIn(caller).Any(c => c.Callee == function));
+           || Reached.Any(caller => from(caller) && UsesIn(caller).Any(c => c.Callee == function))
+           || CreationsBy(function).Any(d => HlslConstantEvaluator.FunctionOf(d) is { } creator && from(creator));
+
+    /// <summary>関数の中の、取り除かれない呼び出し、プロパティと添字の参照、演算子と、実行される関数。</summary>
+    public IEnumerable<(ExpressionSyntax Use, FunctionDeclarationSyntax Callee)> UsesIn(FunctionDeclarationSyntax function)
+    {
+        if (!_uses.TryGetValue(function, out (ExpressionSyntax, FunctionDeclarationSyntax)[]? uses))
+        {
+            uses = [.. CallsIn(function).Select(c => ((ExpressionSyntax)c.Call, c.Callee))];
+
+            if (_accessors.Count + _operators.Count > 0 && function.Body is { } body)
+            {
+                uses = [.. uses, .. body.DescendantNodesAndSelf().OfType<ExpressionSyntax>().SelectMany(e => CalleesOf(e, function).Select(c => (Use: e, Callee: c))).Where(u => IsKept(u.Use, function))];
+            }
+
+            _uses.Add(function, uses);
+        }
+
+        return uses;
+    }
+
+    /// <summary>関数を最初に実行するときの、式の値。値を特定できない場合と、その値ではノードが実行されない場合は <see langword="null"/>。</summary>
+    /// <remarks>slangc は、ループの最初の繰り返しに、ループの前の変数の値を伝播する。</remarks>
+    public HlslConstant? FirstValueOf(ExpressionSyntax value, ShaderSyntaxNode node)
+    {
+        if (HlslConstantEvaluator.FunctionOf(node) is not { Body: { } body } function)
+        {
+            return null;
+        }
+
+        // for (i = 0; …) の、ループに入るときの代入。
+        AssignmentExpressionSyntax[] entered = [.. node.Ancestors().OfType<ForStatementSyntax>().Reverse()
+            .SelectMany(l => l.Initializer?.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>() ?? []).Where(a => a is { Left: IdentifierExpressionSyntax, OperatorToken.Text: "=" })];
+        List<ShaderSyntaxNode> before = [];
+        int end = node.DescendantTokens().Last().Span.End;
+
+        foreach (ShaderSyntaxNode written in body.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(n => n is AssignmentExpressionSyntax or PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } or PostfixUnaryExpressionSyntax or InvocationExpressionSyntax))
+        {
+            // 繰り返しの最後に実行する式は、最初の値に影響しない。
+            if (written.DescendantTokens().First().Span.Start < end && !entered.Contains(written)
+                && !node.Ancestors().OfType<ForStatementSyntax>().Any(l => l.Incrementors.Any(s => s.Node is { } step && (step == written || written.Ancestors().Contains(step)))))
+            {
+                before.Add(written);
+            }
+        }
+
+        try
+        {
+            foreach (VariableDeclaratorSyntax variable in body.DescendantNodesAndSelf().OfType<VariableDeclaratorSyntax>()
+                         .Where(v => v is { IsArray: false, Initializer: not null } && v.NameToken is { } name && name.Span.End < end && _constants.IsWritten(v, function)))
+            {
+                if (!before.Any(b => _constants.IsWritten(variable.Name, b)) && variable.Parent is VariableDeclarationSyntax declaration
+                    && _constants.Evaluate(variable.Initializer!) is { } initial && (declaration.Type.Name is "let" or "var" ? initial : _constants.Convert(initial, declaration.Type.Name, literal: false)) is { IsInteger: true } first)
+                {
+                    _constants.Assumed[variable] = first.Value;
+                }
+            }
+
+            foreach (AssignmentExpressionSyntax assignment in entered)
+            {
+                if (_binder.ResolveName((IdentifierExpressionSyntax)assignment.Left) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false, Parent: VariableDeclarationSyntax declaration } variable }] })
+                {
+                    _constants.Assumed.Remove(variable);
+
+                    if (!before.Any(b => _constants.IsWritten(variable.Name, b)) && _constants.Evaluate(assignment.Right) is { } entering
+                        && _constants.Convert(entering, declaration.Type.Name, literal: false) is { IsInteger: true } first)
+                    {
+                        _constants.Assumed[variable] = first.Value;
+                    }
+                }
+            }
+
+            return _constants.Assumed.Count > 0 && _constants.Evaluate(value) is { } known && IsKept(node, function) ? known : null;
+        }
+        finally
+        {
+            _constants.Assumed.Clear();
+        }
+    }
 
     /// <summary>関数の中の、取り除かれない呼び出しと、呼び出す関数。</summary>
     public IEnumerable<(InvocationExpressionSyntax Call, FunctionDeclarationSyntax Callee)> CallsIn(FunctionDeclarationSyntax function)
@@ -111,10 +212,11 @@ internal sealed class SlangExecutedCode
 
                 while (pending.TryDequeue(out FunctionDeclarationSyntax? function))
                 {
-                    // S s; は、引数のない __init を呼び出す。
+                    // S s; は、引数のない __init を、S s = { a, b }; は、引数が 2 つの __init を呼び出す。
                     foreach (VariableDeclarationSyntax declaration in function.Body?.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>() ?? [])
                     {
-                        if (_structures.Contains(declaration.Type.Name) && declaration.Type is { IsPointer: false, ArrayRanks.IsEmpty: true } && declaration.Variables.Any(v => v is { Initializer: null, IsArray: false }) && Initializer(declaration.Type.Name, 0) is { } initializer && IsKept(declaration, function))
+                        if (_structures.Contains(declaration.Type.Name) && declaration.Type is { IsPointer: false, ArrayRanks.IsEmpty: true } && declaration.Variables.FirstOrDefault(v => v is { Initializer: null or InitializerListExpressionSyntax, IsArray: false }) is { } created
+                            && Initializer(declaration.Type.Name, (created.Initializer as InitializerListExpressionSyntax)?.Elements.Count(e => e.Node is ExpressionSyntax) ?? 0) is { } initializer && IsKept(declaration, function))
                         {
                             if (!_creations.TryGetValue(initializer, out List<VariableDeclarationSyntax>? declarations))
                             {
@@ -125,9 +227,9 @@ internal sealed class SlangExecutedCode
                         }
                     }
 
-                    IEnumerable<FunctionDeclarationSyntax> created = _creations.Where(c => c.Value.Any(d => HlslConstantEvaluator.FunctionOf(d) == function)).Select(c => c.Key);
+                    IEnumerable<FunctionDeclarationSyntax> initializers = _creations.Where(c => c.Value.Any(d => HlslConstantEvaluator.FunctionOf(d) == function)).Select(c => c.Key);
 
-                    foreach (FunctionDeclarationSyntax callee in CallsIn(function).Select(c => c.Callee).Concat([.. created]))
+                    foreach (FunctionDeclarationSyntax callee in UsesIn(function).Select(c => c.Callee).Concat([.. initializers]))
                     {
                         if (_reached.Add(callee))
                         {
@@ -176,11 +278,9 @@ internal sealed class SlangExecutedCode
             case MemberAccessExpressionSyntax { Name: { } method } access:
                 string? type = access.Target switch
                 {
-                    IdentifierExpressionSyntax { Name: "this" } => access.FirstAncestorOrDefault<StructDeclarationSyntax>()?.Name,
-
                     // R.f() と N::f()。
-                    IdentifierExpressionSyntax identifier when _binder.ResolveName(identifier).Candidates.IsDefaultOrEmpty => identifier.Name,
-                    { } receiver => _binder.GetEvaluatorFor(receiver).Evaluate(receiver) is { } evaluated ? evaluated.Split('<')[0] : null,
+                    IdentifierExpressionSyntax { Name: not "this" } identifier when _binder.ResolveName(identifier).Candidates.IsDefaultOrEmpty => identifier.Name,
+                    { } receiver => TypeOf(receiver),
                 };
 
                 return type is null ? null
@@ -191,14 +291,68 @@ internal sealed class SlangExecutedCode
                 return null;
         }
 
-        static string? OwnerName(FunctionDeclarationSyntax function) => function.Parent switch
-        {
-            StructDeclarationSyntax structure => structure.Keyword.Text == "interface" ? null : structure.Name,
-            NamespaceDeclarationSyntax space => space.Name,
-            _ => null,
-        };
-
     }
+
+    private static string? OwnerName(FunctionDeclarationSyntax function) => function.Parent switch
+    {
+        StructDeclarationSyntax structure => structure.Keyword.Text == "interface" ? null : structure.Name,
+        NamespaceDeclarationSyntax space => space.Name,
+        IncompleteDeclarationSyntax { Tokens: [_, { Kind: ShaderSyntaxKind.IdentifierToken } extended, { Kind: ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.ColonToken }, ..] } => extended.Text,
+        _ => null,
+    };
+
+    private static string NameOf(FunctionDeclarationSyntax function)
+        => function.Name.StartsWith(Operator, StringComparison.Ordinal) ? Operator + function.Name[Operator.Length..].Trim() : function.Name;
+
+    /// <summary>式が実行する、プロパティと添字の <c>get</c>・<c>set</c> と、利用者が定義した演算子の関数。1 つに特定できない場合は空。</summary>
+    private IEnumerable<FunctionDeclarationSyntax> CalleesOf(ExpressionSyntax expression, FunctionDeclarationSyntax function)
+    {
+        switch (expression)
+        {
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } member when _accessors.Contains(member.Name):
+                return Accessors(member.Name, TypeOf(member.Target));
+
+            // this を省略したプロパティ。
+            case IdentifierExpressionSyntax identifier when _accessors.Contains(identifier.Name) && _binder.ResolveName(identifier).Kind != DeclaredNameKind.Local:
+                return Accessors(identifier.Name, OwnerName(function));
+
+            case ElementAccessExpressionSyntax element when _accessors.Contains(Subscript):
+                return Accessors(Subscript, TypeOf(element.Target));
+
+            case BinaryExpressionSyntax binary when _operators.Contains(binary.OperatorToken.Text):
+                return Operators(binary.OperatorToken.Text, [binary.Left, binary.Right]);
+
+            case PrefixUnaryExpressionSyntax unary when _operators.Contains(unary.OperatorToken.Text):
+                return Operators(unary.OperatorToken.Text, [unary.Operand]);
+
+            default:
+                return [];
+        }
+
+        IEnumerable<FunctionDeclarationSyntax> Accessors(string name, string? type)
+        {
+            (bool isRead, bool isWritten) = expression.Parent switch
+            {
+                AssignmentExpressionSyntax assignment when assignment.Left == expression => (assignment.OperatorToken.Text != "=", true),
+                PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } or PostfixUnaryExpressionSyntax => (true, true),
+                _ => (true, false),
+            };
+
+            return type is null ? [] : (isRead ? Named(".get") : []).Concat(isWritten ? Named(".set") : []);
+
+            FunctionDeclarationSyntax[] Named(string accessor)
+                => _functions[name + accessor].Where(f => OwnerName(f) == type).ToArray() is [var only] ? [only] : [];
+        }
+
+        FunctionDeclarationSyntax[] Operators(string symbol, ExpressionSyntax[] operands)
+            => _functions[Operator + symbol].Where(f => f.Parent is CompilationUnitSyntax && f.GenericParameterTokens.IsDefaultOrEmpty && f.ParameterList.Count() == operands.Length
+                && f.ParameterList.Zip(operands).All(p => TypeOf(p.Second) == p.First.Type.Name)).ToArray() is [var only] ? [only] : [];
+    }
+
+    /// <summary>式の型の、型引数を除いた名前。</summary>
+    private string? TypeOf(ExpressionSyntax expression)
+        => expression is IdentifierExpressionSyntax { Name: "this" } && HlslConstantEvaluator.FunctionOf(expression) is { } function ? OwnerName(function)
+            : _binder.GetEvaluatorFor(expression).Evaluate(expression)?.Split('<')[0];
 
     private static bool Accepts(FunctionDeclarationSyntax function, int count)
         => count <= function.ParameterList.Count() && function.ParameterList.Skip(count).All(p => p.DefaultValue is not null);
@@ -225,7 +379,7 @@ internal sealed class SlangExecutedCode
                 WhileStatementSyntax loop => child == loop.Condition || Selects(loop.Condition, true, function),
                 DoWhileStatementSyntax => true,
                 SwitchStatementSyntax selection => child == selection.Expression
-                    || (Varies(selection.Expression, function, 0)
+                    || (_constants.Evaluate(selection.Expression) is null && Varies(selection.Expression, function, 0)
                         && selection.Statements.TakeWhile(s => s != child).Reverse().TakeWhile(s => s is not SwitchLabelStatementSyntax).All(s => Continues(s, function))),
                 IncompleteStatementSyntax or IncompleteExpressionSyntax => false,
                 _ => true,
@@ -333,6 +487,9 @@ internal sealed class SlangExecutedCode
                     { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: ParameterSyntax parameter }] } => !parameter.ModifierTokens.Any(t => t.Text == "constexpr") && AssignsVarying(identifier.Name, function, depth),
                     { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: VariableDeclaratorSyntax { IsArray: false } variable }] }
                         => IsCounter(variable) || (variable.Initializer is { } initializer && Varies(initializer, function, depth + 1) && AssignsVarying(identifier.Name, function, depth)),
+
+                    // メソッドを呼び出す値は、仮引数と同様に、メソッドの中に伝播しない。
+                    { Kind: not DeclaredNameKind.Local } when IsOwnValue(identifier.Name, function) => AssignsVarying(identifier.Name, function, depth),
                     _ => false,
                 };
 
@@ -340,6 +497,12 @@ internal sealed class SlangExecutedCode
                 return false;
         }
     }
+
+    /// <summary><c>this</c>、メソッドを持つ構造体のフィールド、<c>set</c> の <c>newValue</c> のどれかの名前か。</summary>
+    private static bool IsOwnValue(string name, FunctionDeclarationSyntax function)
+        => name == "this" ? OwnerName(function) is not null
+            : (function.Parent is StructDeclarationSyntax structure && structure.Fields.Any(f => !f.HasModifier("static") && !f.HasModifier("const") && f.Variables.Any(v => v.Name == name)))
+              || (name == "newValue" && function.Name.EndsWith(".set", StringComparison.Ordinal));
 
     /// <summary>2 回以上繰り返すループの変数か。</summary>
     private bool IsCounter(VariableDeclaratorSyntax variable)

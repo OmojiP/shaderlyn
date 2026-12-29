@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Syntax;
@@ -34,6 +35,9 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
 
     private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
     private readonly Dictionary<ShaderSyntaxNode, HashSet<string>> _written = [];
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AnalyzedProgram, ILookup<string, InvocationExpressionSyntax>> CallsByName = [];
+
+    private readonly Dictionary<ParameterSyntax, HlslConstant?> _arguments = [];
     private ImmutableArray<EnumDeclarationSyntax>? _enumerations;
 
     /// <summary>ループの変数など、値を仮定する宣言。</summary>
@@ -41,6 +45,12 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
 
     /// <summary>ジェネリックとテンプレートの仮引数に仮定する値。</summary>
     public ImmutableDictionary<string, double> AssumedNames { get; set; } = ImmutableDictionary<string, double>.Empty;
+
+    /// <summary>ジェネリックとテンプレートの仮引数に仮定する型。</summary>
+    public ImmutableDictionary<string, HlslValueType> AssumedTypes { get; set; } = ImmutableDictionary<string, HlslValueType>.Empty;
+
+    /// <summary>ベクトルの成分と配列の要素の値を、初期化子から求めるか。Slang の、定数を伝播したあとの検査で使用する。</summary>
+    public bool ResolvesComponents { get; init; }
 
     /// <summary>式の値を求める。</summary>
     /// <returns>値。コンパイル時に決まらない場合は <see langword="null"/>。</returns>
@@ -80,6 +90,12 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
                 when compilation.IsSlang && _binder.ResolveName(type).Candidates.IsDefaultOrEmpty:
                 return Enumerator(member.Name, type.Name, depth);
 
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Name: [var component] } member when ResolvesComponents:
+                return Component(member.Target, ComponentIndex(component), depth);
+
+            case ElementAccessExpressionSyntax element when ResolvesComponents && Evaluate(element.Index, depth + 1) is { IsInteger: true, Value: >= 0 and < 65536 and var index }:
+                return Component(element.Target, (int)index, depth);
+
             case PrefixUnaryExpressionSyntax unary when Evaluate(unary.Operand, depth + 1) is { } operand:
                 return unary.OperatorToken.Text switch
                 {
@@ -118,7 +134,9 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
 
         if (name == "sizeof")
         {
-            return arguments is [{ } operand] && types.SizeOf(operand) is { } size ? Integer(size) : null;
+            return arguments is not [{ } operand] ? null
+                : (operand is IdentifierExpressionSyntax parameter && AssumedTypes.TryGetValue(parameter.Name, out HlslValueType assumed) ? types.SizeOf(assumed) : types.SizeOf(operand)) is { } size ? Integer(size)
+                : null;
         }
 
         // DXC も、min と max は定数式として計算する。
@@ -159,6 +177,11 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
             return new HlslConstant(assumed, true, HlslConstantForm.Propagated);
         }
 
+        if (candidate.Declarator is ParameterSyntax parameter)
+        {
+            return ArgumentOf(parameter, depth);
+        }
+
         if (candidate.Declarator is not VariableDeclaratorSyntax { IsArray: false, Initializer: { } initializer, Parent: VariableDeclarationSyntax declaration } variable
             || !IsScalar(declaration.Type.Name))
         {
@@ -186,7 +209,128 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
         bool Has(string modifier) => declaration.HasModifier(modifier) || declaration.Type.ModifierTokens.Any(t => t.Text == modifier);
     }
 
+    private static int ComponentIndex(char component) => "xyzw".IndexOf(component, StringComparison.Ordinal) is >= 0 and var index ? index : "rgba".IndexOf(component, StringComparison.Ordinal);
+
+    /// <summary>その名前の関数かメソッドの呼び出し。</summary>
+    public static IEnumerable<InvocationExpressionSyntax> CallsTo(AnalyzedProgram program, string name)
+        => CallsByName.GetValue(program, p => p.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+            .Select(c => (Name: c.Target is MemberAccessExpressionSyntax member ? member.Name : c.TargetName, Call: c)).Where(c => c.Name is not null).ToLookup(c => c.Name!, c => c.Call, StringComparer.Ordinal))[name];
+
+    /// <summary>HLSL の仮引数の値。エントリポイントから到達するどの呼び出しも、同じ定数を渡す場合だけ求める。</summary>
+    /// <remarks>FXC と DXC は、呼び出しを展開してから値を調べる。</remarks>
+    private HlslConstant? ArgumentOf(ParameterSyntax parameter, int depth)
+    {
+        if (_arguments.TryGetValue(parameter, out HlslConstant? known))
+        {
+            return known;
+        }
+
+        _arguments.Add(parameter, null);
+
+        if (_binder.TypeSystem is not HlslTypeSystem || parameter.Parent is not FunctionDeclarationSyntax { Body: not null } function || !IsScalar(parameter.Type.Name) || !parameter.AllArrayRanks.IsEmpty
+            || program.EntryPoints.IsDefaultOrEmpty || program.EntryPoints.Any(e => e.Name == function.Name)
+            || parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(m => m.Text is "out" or "inout") || IsWritten(parameter.Name, function))
+        {
+            return null;
+        }
+
+        int index = function.ParameterList.ToList().IndexOf(parameter);
+        KeyValuePair<ShaderSyntaxNode, double>[] assumed = [.. Assumed];
+        Assumed.Clear();
+        HlslConstant? found = null;
+
+        FrozenSet<FunctionDeclarationSyntax>? reachable = compilation.GetReachableFunctions(program);
+
+        foreach (InvocationExpressionSyntax call in CallsTo(program, function.Name))
+        {
+            // 実行されない関数の中の呼び出しは、値に影響しない。
+            if (reachable is not null && call.Ancestors().OfType<FunctionDeclarationSyntax>().FirstOrDefault() is { } caller && !reachable.Contains(caller))
+            {
+                continue;
+            }
+
+            if (call.ArgumentExpressions.ElementAtOrDefault(index) is not { } argument || Evaluate(argument, depth + 1) is not { } value
+                || Convert(value, parameter.Type.Name, literal: false) is not { } converted || (found is { } other && other.Value != converted.Value))
+            {
+                found = null;
+                break;
+            }
+
+            found = converted with { Form = HlslConstantForm.Propagated };
+        }
+
+        foreach ((ShaderSyntaxNode variable, double value) in assumed)
+        {
+            Assumed[variable] = value;
+        }
+
+        _arguments[parameter] = found;
+        return found;
+    }
+
+    /// <summary>整数のベクトルか配列の、番号で指定した要素の値を求める。</summary>
+    /// <remarks>変数は、書き換えないもののうち、要素を並べた初期化子があるものだけを対象にする。</remarks>
+    private HlslConstant? Component(ExpressionSyntax target, int index, int depth)
+    {
+        if (depth > MaxDepth || index < 0)
+        {
+            return null;
+        }
+
+        switch (target)
+        {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return Component(parenthesized.Expression, index, depth + 1);
+
+            // v.yx.x
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Name: { Length: > 1 and <= 4 } swizzle } member:
+                return index < swizzle.Length ? Component(member.Target, ComponentIndex(swizzle[index]), depth + 1) : null;
+
+            case InvocationExpressionSyntax created:
+                return Element(created, index, depth);
+        }
+
+        if (target is not IdentifierExpressionSyntax name || _binder.ResolveName(name) is not { Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: { } initializer, Parent: VariableDeclarationSyntax declaration } variable }] } resolved
+            || (resolved.Kind == DeclaredNameKind.Global && !(declaration.HasModifier("static") && declaration.HasModifier("const")))
+            || (resolved.Kind != DeclaredNameKind.Global && (FunctionOf(variable) is not { } function || IsWritten(variable, function)
+                || function.DescendantNodesAndSelf().Any(n => (n switch
+                {
+                    AssignmentExpressionSyntax assignment => assignment.Left,
+                    PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } unary => unary.Operand,
+                    PostfixUnaryExpressionSyntax postfix => postfix.Operand,
+                    _ => null,
+                }) is { } target && HlslWrite.RootOf(target)?.Name == name.Name))))
+        {
+            return null;
+        }
+
+        // let v = …; の型は、初期化子から決まる。
+        return declaration.Type.Name is "let" or "var" ? Element(initializer, index, depth)
+            : compilation.TypeSystem.TryDescribeNumeric(declaration.Type.Name, out ShaderNumericShape shape) && Element(initializer, index, depth) is { } value
+                && Convert(value, shape.BaseName, literal: false) is { IsInteger: true } converted ? converted with { Form = HlslConstantForm.Propagated }
+            : null;
+    }
+
+    /// <summary>要素を並べた初期化子か、ベクトルの作成の、番号で指定した要素の値。</summary>
+    private HlslConstant? Element(ExpressionSyntax initializer, int index, int depth)
+    {
+        (ExpressionSyntax[] Elements, string? Type)? list = initializer switch
+        {
+            InitializerListExpressionSyntax listed => ([.. listed.Elements.Select(e => e.Node).OfType<ExpressionSyntax>()], null),
+            InvocationExpressionSyntax { TargetName: { } type } created when compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) && shape.Kind == ShaderNumericKind.Vector
+                && created.ArgumentExpressions.Count() == shape.Columns => ([.. created.ArgumentExpressions], shape.BaseName),
+            _ => null,
+        };
+
+        return list is ({ } elements, var element) && index < elements.Length && (element is not null || elements.All(e => Evaluate(e, depth + 1) is not null))
+            && Evaluate(elements[index], depth + 1) is { } value && (element is null ? value : Convert(value, element, literal: false)) is { IsInteger: true } converted
+                ? converted with { Form = HlslConstantForm.Propagated }
+                : null;
+    }
+
     /// <summary><c>型::名前</c> の、列挙子か <c>static const</c> のメンバーの値を求める。</summary>
+    public HlslConstant? Member(string type, string name) => Member(type, name, 0);
+
     private HlslConstant? Member(string type, string name, int depth)
     {
         if (program.Structs.Where(s => s.Name == type).ToArray() is not [{ } structure])
@@ -397,7 +541,7 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
     /// <param name="value">値。</param>
     /// <param name="type">型の名前。</param>
     /// <param name="literal">リテラルを直接変換しているか。DXC は、浮動小数のリテラルを直接整数にした値を整数の定数式とみなす。</param>
-    private HlslConstant? Convert(HlslConstant value, string type, bool literal)
+    public HlslConstant? Convert(HlslConstant value, string type, bool literal)
     {
         if (!compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape) || shape.Kind != ShaderNumericKind.Scalar)
         {

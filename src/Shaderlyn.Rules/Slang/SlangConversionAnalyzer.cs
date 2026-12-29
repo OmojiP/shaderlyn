@@ -27,6 +27,9 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         Pointer,
         Text,
 
+        /// <summary><c>Tuple</c>。名前は、要素の型を並べたもの。特定できない要素は <c>?</c>。</summary>
+        Tuple,
+
         /// <summary>ジェネリックの仮引数の型。</summary>
         Generic,
 
@@ -65,6 +68,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             Kind.Array => Name + (Lengths is { } lengths ? string.Concat(lengths.Split(',').Select(l => l == "?" ? "[]" : $"[{l}]")) : string.Concat(Enumerable.Repeat("[]", Dimensions))) + " の配列",
             Kind.Optional => $"Optional<{Name}>",
             Kind.Pointer => $"{Name}*",
+            Kind.Tuple => $"Tuple<{Name}>",
             Kind.Interface => $"{Name}<{TypeArguments}>",
             _ => Name,
         };
@@ -469,6 +473,8 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 Kind.Structure when to.Kind == Kind.Generic && !_declaresConversions && IsClosed(from.Name) => "ジェネリックの型には、同じ型の値だけを代入できます。",
                 Kind.Numeric or Kind.Generic or Kind.Packed when to.Kind == Kind.Packed => from != to && !_declaresConversions ? $"{to.Name}(…) で型変換してください。" : null,
                 Kind.Packed => to.Kind == Kind.Numeric && !_declaresConversions ? $"{to.Name}(…) で型変換してください。" : null,
+                Kind.Tuple when to.Kind == Kind.Tuple => from.Name != to.Name && !_declaresConversions && !from.Name.Contains('?', StringComparison.Ordinal) && !to.Name.Contains('?', StringComparison.Ordinal) ? "要素の型が同じ Tuple だけを代入できます。" : null,
+                Kind.Tuple => (isClosed || to.Kind == Kind.Array) && !_declaresConversions ? "_0 などで要素を指定してください。" : null,
                 Kind.Generic => to.Kind == Kind.Numeric && !_declaresConversions ? "ジェネリックの型の値は、数値に暗黙に変換されません。" : null,
                 Kind.Array when to.Kind == Kind.Array => from.Dimensions != to.Dimensions || HasOtherLengths(from, to) || (from.Name != to.Name && IsNumeric(from.Name) && IsNumeric(to.Name))
                     ? "長さと要素の型が同じ配列だけを代入できます。"
@@ -613,7 +619,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
 
         private void CheckCondition(ExpressionSyntax condition)
         {
-            if (TypeOf(condition) is { Kind: Kind.Array or Kind.Optional or Kind.None or Kind.Null } value)
+            if (TypeOf(condition) is { Kind: Kind.Array or Kind.Optional or Kind.Tuple or Kind.None or Kind.Null } value)
             {
                 Report(SlangRuleDescriptors.ValueNotConvertible, condition,
                     $"{value.Display} は bool に変換できません。{(value.Kind == Kind.Optional ? "hasValue を使用するか、if (let x = …) と書いてください。" : "条件には bool の値を書いてください。")}");
@@ -645,9 +651,9 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
-            if (value.Kind is Kind.Array or Kind.Optional)
+            if (value.Kind is Kind.Array or Kind.Optional or Kind.Tuple)
             {
-                Report(SlangRuleDescriptors.ValueNotConvertible, cast.Operand, $"{value.Display} は {cast.Type.Name} に型変換できません。{(value.Kind == Kind.Array ? "要素を指定してください。" : ".value で値を取り出してください。")}");
+                Report(SlangRuleDescriptors.ValueNotConvertible, cast.Operand, $"{value.Display} は {cast.Type.Name} に型変換できません。{(value.Kind == Kind.Optional ? ".value で値を取り出してください。" : "要素を指定してください。")}");
             }
             else if (value.Kind == Kind.Numeric && ShapeOf(value.Name) is { } source && SlangShapeConversion.IsConvertible(source, target) is false)
             {
@@ -698,7 +704,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             }
 
             // 1 つの値からの作成は、型変換と同じ規則になる。数値の値は CF0404 が報告する。
-            if (count == 1 && IsNumeric(name) && call.ArgumentExpressions.First() is var only && TypeOf(only) is { Kind: Kind.Array or Kind.Optional or Kind.None or Kind.Null or Kind.Generic } value && !(value.Kind == Kind.Generic && _declaresConversions))
+            if (count == 1 && IsNumeric(name) && call.ArgumentExpressions.First() is var only && TypeOf(only) is { Kind: Kind.Array or Kind.Optional or Kind.Tuple or Kind.None or Kind.Null or Kind.Generic } value && !(value.Kind == Kind.Generic && _declaresConversions))
             {
                 Report(SlangRuleDescriptors.ValueNotConvertible, only, $"{value.Display} は {name} に変換できません。");
                 return;
@@ -884,6 +890,10 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 case BinaryExpressionSyntax operation when TypeOfOperation(operation) is { } result:
                     return result;
 
+                case InvocationExpressionSyntax { HasTypeArguments: false, Target: IdentifierExpressionSyntax { Name: "makeTuple" } } tuple when !compilation.AllDeclaredNames.Contains("makeTuple"):
+                    return tuple.DescendantTokens().Any(t => t.Text is "expand" or "each") ? null
+                        : new Value(Kind.Tuple, string.Join(", ", tuple.ArgumentExpressions.Select(a => TypeOf(a) is { Kind: Kind.Numeric, Name: var element } ? Unaliased(element) : "?")));
+
                 case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "Consume" } consume } when BufferOf(consume.Target) is ("ConsumeStructuredBuffer", var consumed):
                     return Classify(consumed);
 
@@ -1006,6 +1016,12 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             if (!type.TemplateArguments.IsDefaultOrEmpty && _structures.Contains(type.Name))
             {
                 return Instantiate(type.Name, type.TemplateArguments, context);
+            }
+
+            if (type.Name == "Tuple" && !_structures.Contains("Tuple"))
+            {
+                return type.TemplateArguments.IsDefaultOrEmpty || type.TemplateArguments.Any(t => t.Text is "expand" or "each") ? null
+                    : new Value(Kind.Tuple, ArgumentsOf(type.TemplateArguments, context) ?? "?");
             }
 
             return type.Name == "Optional"

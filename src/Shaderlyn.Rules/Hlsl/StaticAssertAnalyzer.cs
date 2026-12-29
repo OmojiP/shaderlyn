@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Globalization;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Syntax;
@@ -50,9 +51,18 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
             return;
         }
 
-        if (HlslTokenExpression.Create(parts.Condition, declaration, scope.IsNumeric) is not { } condition
-            || UsesMember(condition))
+        if (HlslTokenExpression.Create(parts.Condition, declaration, scope.IsNumeric) is not { } condition)
         {
+            return;
+        }
+
+        if (UsesMember(condition))
+        {
+            if (dependent.Count == 0 && ValuesOfMembers(condition, scope) is { } members && Fails(condition, scope, new HlslTemplateArguments(ImmutableDictionary<string, HlslValueType>.Empty, members)))
+            {
+                scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の条件が成り立ちません");
+            }
+
             return;
         }
 
@@ -89,6 +99,18 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
 
         foreach (ShaderSyntaxNode use in root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(n => !n.Ancestors().Any(a => a is TemplateDeclarationSyntax)))
         {
+            // f(v) は、実引数の型から引数が決まる。
+            if (use is InvocationExpressionSyntax { HasTypeArguments: false, Target: IdentifierExpressionSyntax called } deduced && called.Name == name && templated is FunctionDeclarationSyntax function
+                && HlslTokenExpression.Create(condition, declaration, scope.IsNumeric) is { } general
+                && root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Count(f => f.Name == name) == 1
+                && HlslTemplateArguments.Infer(template.ParameterNames, function, deduced, scope.Types, scope.Compilation) is { } inferred
+                && Fails(general, scope, inferred))
+            {
+                string written = string.Join(", ", template.ParameterNames.Select(p => inferred.Types.TryGetValue(p, out HlslValueType type) ? type.ToString() : inferred.Values.TryGetValue(p, out double value) ? value.ToString(CultureInfo.InvariantCulture) : p));
+                scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の条件が成り立ちません。{name}<{written}> を使用しています");
+                return;
+            }
+
             ImmutableArray<ShaderSyntaxToken> arguments = use switch
             {
                 GenericNameExpressionSyntax generic when generic.Name == name && templated is FunctionDeclarationSyntax => generic.TypeArguments,
@@ -142,6 +164,38 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
         }
 
         return null;
+    }
+
+    /// <summary>テンプレートの引数を当てはめると、条件が成り立たないか。</summary>
+    private static bool Fails(ExpressionSyntax condition, Scope scope, HlslTemplateArguments arguments)
+    {
+        (scope.Constants.AssumedNames, scope.Constants.AssumedTypes) = (arguments.Values, arguments.Types);
+        bool fails = Fails(condition, scope);
+        (scope.Constants.AssumedNames, scope.Constants.AssumedTypes) = (ImmutableDictionary<string, double>.Empty, ImmutableDictionary<string, HlslValueType>.Empty);
+        return fails;
+    }
+
+    /// <summary>表明を含む構造体の <c>static const</c> のメンバーの値。値を特定できないメンバーを使用する場合は <see langword="null"/>。</summary>
+    private static ImmutableDictionary<string, double>? ValuesOfMembers(ExpressionSyntax condition, Scope scope)
+    {
+        ImmutableDictionary<string, double> values = ImmutableDictionary<string, double>.Empty;
+
+        if (condition.FirstAncestorOrDefault<StructDeclarationSyntax>() is not { BaseType: null, Name: { } owner } structure)
+        {
+            return null;
+        }
+
+        foreach (IdentifierExpressionSyntax identifier in condition.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Where(i => structure.Fields.Any(f => f.Variables.Any(v => v.Name == i.Name))))
+        {
+            if (!scope.Binder.ResolveName(identifier).Candidates.IsDefaultOrEmpty || scope.Constants.Member(owner, identifier.Name) is not { IsInteger: true } value)
+            {
+                return null;
+            }
+
+            values = values.SetItem(identifier.Name, value.Value);
+        }
+
+        return values;
     }
 
     private static bool Fails(ExpressionSyntax condition, Scope scope)

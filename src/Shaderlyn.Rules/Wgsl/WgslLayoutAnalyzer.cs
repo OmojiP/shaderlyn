@@ -10,7 +10,7 @@ namespace Shaderlyn.Rules.Wgsl;
 /// <summary>WGSL の型のメモリの配置 (WG0103) と大きさ (WG0339) を検査する。</summary>
 /// <remarks>
 /// <para>
-/// WG0103: 構造体のメンバーの <c>@align(n)</c> は 2 の累乗で、型の揃え以上でなければならない。<c>@size(n)</c> は型の大きさ以上でなければならない。
+/// WG0103: 構造体のメンバーの <c>@align(n)</c> は 2 の累乗で、型のアラインメント以上でなければならない。<c>@size(n)</c> は型の大きさ以上でなければならない。
 /// <c>var&lt;uniform&gt;</c> の配列 (構造体のメンバーの中も) の要素の間隔は 16 の倍数でなければならない。
 /// </para>
 /// <para>
@@ -100,7 +100,7 @@ internal sealed class WgslLayoutAnalyzer : SemanticRuleAnalyzer
                 }
                 else if (natural is { } required && align < required.Align)
                 {
-                    report(WgslRuleDescriptors.InvalidLayout, alignAttribute.Arguments.FirstOrDefault(), $"メンバー '{name}' の @align({align}) は、型の揃え ({required.Align}) 以上でなければなりません。");
+                    report(WgslRuleDescriptors.InvalidLayout, alignAttribute.Arguments.FirstOrDefault(), $"メンバー '{name}' の @align({align}) は、型のアラインメント ({required.Align}) 以上でなければなりません。");
                 }
             }
 

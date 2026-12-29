@@ -1079,14 +1079,17 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     }
 
     /// <summary>候補の組を誤りにするコンパイラ。</summary>
-    /// <remarks>DXC は、シェーダーモデル 6.6 以降では、代入していないリソースの使用を受け付ける。FXC は、一部の経路だけで代入していない場合に受け付けることがある。</remarks>
+    /// <remarks>
+    /// DXC は、同じ配列の要素どうしの選択と、シェーダーモデル 6.6 以降で代入していないリソースの使用を受け付ける。
+    /// FXC は、一部の経路だけで代入していない場合に受け付けることがある。
+    /// </remarks>
     private HlslCompilerSet RejectingOf(ImmutableSortedSet<string> roots)
     {
         int named = roots.Count(r => r != Unassigned);
 
         if (named > 1)
         {
-            return HlslCompilerSet.Both;
+            return roots.Where(r => r != Unassigned).Select(r => r.Split('[')[0]).Distinct().Count() > 1 ? HlslCompilerSet.Both : HlslCompilerSet.Fxc;
         }
 
         if (named == roots.Count)
@@ -1424,11 +1427,12 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             case MemberAccessExpressionSyntax member when IsResourceHolder(TypeName(member.Target)):
                 return Resolve(member.Target, state, frame)?.Under("." + member.Name);
 
-            // グローバルな配列は、どの要素も同じリソースとして扱われる。
             case ElementAccessExpressionSyntax element when Resolve(element.Target, state, frame) is { } array:
                 if (array.TryGetValue(string.Empty, out Value? whole))
                 {
-                    return Contents.Of(whole);
+                    return Contents.Of(whole.Roots is { Count: 1 } roots && !roots.Contains(Unassigned) && TypeOf(element.Target) is { IsArray: true }
+                        ? whole with { Roots = [$"{roots[0]}[{(_constants.Evaluate(element.Index) is { } constant ? constant.Value.ToString(CultureInfo.InvariantCulture) : string.Concat(element.Index.DescendantTokens().Select(t => t.Text)))}]"] }
+                        : whole);
                 }
 
                 if (IndexOf(element) is { } index)

@@ -28,7 +28,7 @@ internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyz
         ["Load"] = new() { [2] = 1 },
     };
 
-    /// <summary>ByteAddressBuffer のメソッドの名前と、実引数の数ごとの、揃え (alignment) の位置 (0 から)。</summary>
+    /// <summary>ByteAddressBuffer のメソッドの名前と、実引数の数ごとの、アラインメントの位置 (0 から)。</summary>
     private static readonly Dictionary<string, Dictionary<int, int>> Alignments = new(StringComparer.Ordinal)
     {
         ["LoadAligned"] = new() { [2] = 1 },
@@ -113,7 +113,7 @@ internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyz
                     not null when receiver.StartsWith("Texture", StringComparison.Ordinal) && !receiver.Contains("MS", StringComparison.Ordinal)
                                   && Offsets.TryGetValue(access.Name, out Dictionary<int, int>? offsets) && offsets.TryGetValue(arguments.Length, out int o) => (o, "offset"),
                     not null when receiver.EndsWith("ByteAddressBuffer", StringComparison.Ordinal)
-                                  && Alignments.TryGetValue(access.Name, out Dictionary<int, int>? alignments) && alignments.TryGetValue(arguments.Length, out int a) => (a, "揃え (alignment)"),
+                                  && Alignments.TryGetValue(access.Name, out Dictionary<int, int>? alignments) && alignments.TryGetValue(arguments.Length, out int a) => (a, "アラインメント"),
                     _ => null,
                 };
 

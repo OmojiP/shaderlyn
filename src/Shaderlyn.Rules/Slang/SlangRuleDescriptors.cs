@@ -382,7 +382,7 @@ internal static class SlangRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "テクスチャの Sample・SampleLevel・SampleGrad・Load などの offset の実引数か、ByteAddressBuffer の LoadAligned・Store の揃えの実引数に、定数でない値 (定数バッファーのメンバー、uniform、ループの変数、代入し直す局所変数、エントリポイントの仮引数) を使用しています。"
+        description: "テクスチャの Sample・SampleLevel・SampleGrad・Load などの offset の実引数か、ByteAddressBuffer の LoadAligned・Store のアラインメントの実引数に、定数でない値 (定数バッファーのメンバー、uniform、ループの変数、代入し直す局所変数、エントリポイントの仮引数) を使用しています。"
             + "offset は命令に埋め込むので、slangc はコンパイルの誤り (E40012) にします。__floatAsInt の実引数も、浮動小数のリテラルでなければなりません (E30084・E30085)。",
         helpLinkUri: DocumentationLinks.For("SG0352"));
 
@@ -551,14 +551,14 @@ internal static class SlangRuleDescriptors
             + "slangc はコンパイルの誤り (E00121・E00126・E15206・E15207・E15208) にします。",
         helpLinkUri: DocumentationLinks.For("SG0366"));
 
-    /// <summary>2 のべき乗でない揃え。</summary>
+    /// <summary>2 のべき乗でないアラインメント。</summary>
     public static DiagnosticDescriptor InvalidAlignment { get; } = new(
         id: "SG0367",
-        title: "ByteAddressBuffer の揃え (alignment) の値が正しくありません",
+        title: "ByteAddressBuffer のアラインメントの値が正しくありません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "ByteAddressBuffer の LoadAligned と Store に指定する揃え (alignment) は、2 のべき乗でなければなりません。読み書きする位置は、揃えの倍数にします。slangc はコンパイルの誤り (E41301・E41303) にします。",
+        description: "ByteAddressBuffer の LoadAligned と Store に指定するアラインメントは、2 のべき乗でなければなりません。読み書きする位置は、アラインメントの倍数にします。slangc はコンパイルの誤り (E41301・E41303) にします。",
         helpLinkUri: DocumentationLinks.For("SG0367"));
 
     /// <summary>メッシュシェーダーの出力の読み取り。</summary>

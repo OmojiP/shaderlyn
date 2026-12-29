@@ -31,9 +31,9 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
         {
             SlangExecutedCode executed = new(compilation, program);
             SlangGenericValues generics = new(compilation, program, executed);
-            FunctionDeclarationSyntax[] all = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()];
-            Dictionary<FunctionDeclarationSyntax, (InvocationExpressionSyntax Call, FunctionDeclarationSyntax Callee)[]> calls = all.Where(f => f.Body is not null)
-                .ToDictionary(f => f, f => executed.CallsIn(f).Where(c => IsSameInstance(c.Call, f, c.Callee, generics)).ToArray());
+            FunctionDeclarationSyntax[] all = [.. SlangExecutedCode.FunctionsOf(program.Tree.Root)];
+            Dictionary<FunctionDeclarationSyntax, (ExpressionSyntax Call, FunctionDeclarationSyntax Callee)[]> calls = all.Where(f => f.Body is not null)
+                .ToDictionary(f => f, f => executed.UsesIn(f).Where(c => IsSameInstance(c.Use, f, c.Callee, generics)).ToArray());
 
             // 循環に含まれない関数を取り除く。
             while (calls.Where(c => !c.Value.Any(v => calls.ContainsKey(v.Callee))).Select(c => c.Key).ToArray() is { Length: > 0 } leaves)
@@ -64,7 +64,7 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
                 }
 
                 context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.Recursion, location,
-                    $"関数 '{function.Name}' が、直接または間接に自分自身を呼び出しています。Slang では再帰を使用できません。"));
+                    $"{Describe(function)}が、直接または間接に自分自身を呼び出しています。Slang では再帰を使用できません。"));
             }
 
             // fwd_diff(f)・bwd_diff(f) は、自分で書いた微分の関数が存在しない場合に、f の中の呼び出しを微分する。
@@ -75,8 +75,16 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>ジェネリックでない関数の呼び出しか、自分の仮引数をそのまま型引数にした自分自身の呼び出しか。型引数が変わる呼び出しは、別の関数を呼び出す。</summary>
-    private static bool IsSameInstance(InvocationExpressionSyntax call, FunctionDeclarationSyntax caller, FunctionDeclarationSyntax callee, SlangGenericValues generics)
+    private static bool IsSameInstance(ExpressionSyntax use, FunctionDeclarationSyntax caller, FunctionDeclarationSyntax callee, SlangGenericValues generics)
     {
+        // プロパティ・添字・演算子。
+        if (use is not InvocationExpressionSyntax call)
+        {
+            ExpressionSyntax? receiver = (use as MemberAccessExpressionSyntax)?.Target ?? (use as ElementAccessExpressionSyntax)?.Target;
+            return callee.Parent is not StructDeclarationSyntax { GenericParameterTokens.IsDefaultOrEmpty: false }
+                   || (callee.Parent == caller.Parent && receiver is null or IdentifierExpressionSyntax { Name: "this" });
+        }
+
         if (callee.Parent is StructDeclarationSyntax { GenericParameterTokens: { IsDefaultOrEmpty: false } parameters }
             && (callee.Parent != caller.Parent
                 || (call.Target is MemberAccessExpressionSyntax { Target: not IdentifierExpressionSyntax { Name: "this" } }
@@ -106,10 +114,15 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
             && positions.Zip(positions.Skip(1)).All(p => p.First < p.Second);
     }
 
+    private static string Describe(FunctionDeclarationSyntax function)
+        => !function.Name.EndsWith(".get", StringComparison.Ordinal) && !function.Name.EndsWith(".set", StringComparison.Ordinal) ? $"関数 '{function.Name}' "
+            : function.Name.StartsWith("__subscript.", StringComparison.Ordinal) ? $"__subscript の {function.Name[^3..]} "
+            : $"プロパティ '{function.Name[..^4]}' の {function.Name[^3..]} ";
+
     private static bool Reaches(
         FunctionDeclarationSyntax from,
         FunctionDeclarationSyntax target,
-        Dictionary<FunctionDeclarationSyntax, (InvocationExpressionSyntax Call, FunctionDeclarationSyntax Callee)[]> calls)
+        Dictionary<FunctionDeclarationSyntax, (ExpressionSyntax Call, FunctionDeclarationSyntax Callee)[]> calls)
     {
         HashSet<FunctionDeclarationSyntax> seen = [from];
         Queue<FunctionDeclarationSyntax> queue = new(seen);
