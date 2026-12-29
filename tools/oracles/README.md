@@ -93,7 +93,7 @@ SHADERLYN_SCW=<エンジン>/Binaries/Win64/ShaderCompileWorker.exe node tools/o
 node tools/oracles/compare.mjs .work/oracle/unreal/dxc-sm6.json --details
 ```
 
-- `--format` でシェーダーフォーマットを指定します。既定の `PCD3D_SM6` は DXC、`PCD3D_SM5` は FXC でコンパイルします
+- `--format` でシェーダーフォーマットを指定します。既定の `PCD3D_SM6` は DXC、`PCD3D_SM5` は FXC でコンパイルします。`SF_VULKAN_SM6` は、DXC で SPIR-V を出力します
 - 直接のコンパイルは前処理済みのコードを受け取るので、`#include` と `-D`・`-I` を使用する試験は除きます。UE 5 が使用しないハルシェーダーとドメインシェーダー、ライブラリの試験も除きます
 - `ShaderCompileWorker` は、終了コードでも標準出力でも誤りを伝えません。デバッグ出力 (`OutputDebugString`) を集めるため、記録中は DebugView などの同じ出力を読み取るツールを終了してください
 - エンジンはコメントと空行を取り除いてからコンパイルするので、報告された行を元のファイルの行に戻して記録します
@@ -159,11 +159,35 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | Unity | 2022.3.62f2・6000.3.26f1・6000.6.4f1 | Unity Hub |
 | Unreal Engine | 5.5.4 | Epic Games Launcher |
 
-## コーパスでの結果 (2026-12-24)
+## コーパスでの結果 (2026-12-29)
+
+### まとめて比較し直す
+
+`regress.mjs` は、一覧に書いた比較を 1 つずつ実行し、前回の件数と比較します。誤報告・見落とし・先走りのどれかが増えるか、比較したファイルの数が変わると、増えた行を表示して終了コード 1 で終了します。
+リリースの前に実行してください。
+
+```sh
+node tools/oracles/regress.mjs .work/oracle/regress.json            # すべて
+node tools/oracles/regress.mjs .work/oracle/regress.json --only=hlsl  # 名前に hlsl を含むものだけ
+node tools/oracles/regress.mjs .work/oracle/regress.json --update     # 今回の件数を一覧に書き込む
+```
+
+一覧は、記録した正解の場所に合わせて作ります。`counts` は `--update` が書き込みます。
+
+```json
+{
+  "comparisons": [
+    { "name": "slang-tests", "args": [".work/oracle/slang/tests.json", "--use-args"] },
+    { "name": "glsl-ogl-samples", "tool": "compare-glsl.mjs", "args": [".work/corpus/ogl-samples/data"], "env": { "SHADERLYN_GLSLANG": "<glslang の場所>" } }
+  ]
+}
+```
+
+### 結果
 
 `tools/corpus/fetch.mjs` で取得したコーパスを、Release の CLI でコンパイラと比較した結果です。
 誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
-GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を記録し直し、HLSL と Slang は 2026-12-28 に比較した結果です。Unity と Unreal Engine は 2026-12-29 に記録して比較した結果です。
+正解は、WGSL と Godot は 2026 年 11 月、Slang と HLSL は 2026-12-22、Unity と Unreal Engine は 2026-12-29 に記録したものです。GLSL は、比較のたびに glslang を実行します (glslang の Test は付属の正解を使用します)。どの行も 2026-12-29 に比較した結果です。
 
 | 言語 | コンパイラ | コーパス | ファイル | コンパイラの誤り | 誤報告 | 見落とし | 先走り |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -186,6 +210,7 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
 | Unity | Unity 6.6 | 同上 | 260 | 168 | 1 | 10 | 5 |
 | Unity | Unity 6.3 | DXC の試験を `.shader` と `.compute` に書き換えたもの | 1,473 | 655 | 1 | 545 | 89 |
 | Unreal Engine | UE 5.5.4 (SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 284 | 0 | 223 | 36 |
+| Unreal Engine | UE 5.5.4 (Vulkan SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 429 | 121 | 768 | 31 |
 | Unreal Engine | UE 5.5.4 (SM5) | DXC の試験の FXC の注記を持つものを `.usf` に写したもの | 50 | 35 | 116 | 131 | 311 |
 
 残っているものの理由:
@@ -270,6 +295,8 @@ GLSL・WGSL・Godot は 2026-12-21、Slang と HLSL は 2026-12-22 に正解を�
     - `TextureBuffer` の配列 (3 ファイル): エンジンのコンパイラが異常終了します
     - ループの展開と、複雑な分岐を経由するリソースの選択 (3 ファイル): HLSL の見落としと同じ理由です
     - `sizeof` に渡した `enum` と、`__builtin_LinAlgMatrix` の型と、値が定数になる変数を渡した `EvaluateAttributeAtSample` (1 ファイルずつ)
+- Unreal Engine (Vulkan SM6) の誤報告と見落としは、Direct3D 12 を前提に検査することによる差です。Direct3D 12 だけで失敗するシェーダーが 73 個、Vulkan だけで失敗するシェーダーが 218 個あります
+  ([Vulkan (SM6) との違い](../../docs/guide/environments/unreal.md#vulkan-sm6-との違い))
 - Unreal Engine (SM5) の誤報告は、4 ファイルの、FXC でエラーになるコードです。エンジンは、FXC が失敗すると DXC を経由してコンパイルし直すため、`int64_t` などを使用したシェーダーも成功する場合があります。
   FXC でコンパイルできないことを伝えるため、意図して報告しています
 - Unreal Engine (SM5) の見落としと先走りは、どちらのコンパイラでも失敗したファイルで、エンジンが DXC の誤りを表示することによる差です。Shaderlyn は FXC の誤りを報告します

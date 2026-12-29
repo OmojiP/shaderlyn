@@ -209,6 +209,27 @@ UE 5.5.4 の `ShaderCompileWorker` で、PC の Direct3D 12 (`PCD3D_SM6`) と Di
 
 使用できない書き方は、確認した 5.5 だけで報告します。使用できる書き方は、ほかのバージョンでも報告しません。
 
+### Vulkan (SM6) との違い
+
+Shaderlyn は、PC の Direct3D 12 でコンパイルした場合の誤りを報告します。Vulkan 向けのコンパイルでも同じ DXC を使用しますが、SPIR-V を出力するため、結果が異なる場合があります。
+1,824 個の同じシェーダーを UE 5.5.4 でそれぞれの向けにコンパイルした結果では、Direct3D 12 だけで失敗したものが 73 個、Vulkan だけで失敗したものが 218 個でした。
+
+Direct3D 12 だけでエラーになるもの (Vulkan 向けでは成功しても、Shaderlyn は多くを報告します):
+
+- DXIL の検証の誤り (シェーダーモデル 6.7 以降の `RWTexture2DMS`、メッシュシェーダーの出力の大きさと `SetMeshOutputCounts` の呼び出し方など)
+- 回数の決まらないループの `[unroll]`、レジスタの重複、テクスチャのオフセットの範囲、ジオメトリシェーダーの入力の配列の大きさ
+- `vk::` の名前空間と `printf`
+
+Vulkan だけでエラーになるもの (Shaderlyn は報告しません):
+
+- `ResourceDescriptorHeap`・`SamplerDescriptorHeap`
+- `EvaluateAttributeCentroid`・`EvaluateAttributeAtSample`・`GetRenderTargetSampleCount`・`WaveMatch`・`QuadAny`・`WaveMultiPrefix…`・`dot2add`・`AddUint64` などの組み込み関数
+- 状態を受け取る `Load` (`ByteAddressBuffer`・`StructuredBuffer`) と、`GatherCmpGreen`・`GatherCmpBlue`・`GatherCmpAlpha`・`GatherRaw`・`SampleCmpBias`・`SampleCmpGrad`・`WriteSamplerFeedback`、バッファの 64 ビットと浮動小数のアトミック操作のメソッド
+- `groupshared` の変数そのものではない値 (変数のフィールドなど) を渡した `DispatchMesh`、リソースと値の両方を持つ構造体の、関数の外の変数、`Sample` などに渡した定数でないオフセット
+- SPIR-V の検証の誤り
+
+### Direct3D 11 (SM5)
+
 SM5 (`hlsl: compiler: fxc`) では、FXC の誤りを報告します。エンジンは、FXC が失敗すると DXC を経由してコンパイルし直すため、Shaderlyn が報告したコードのコンパイルが成功する場合があります。
 
 ### まだ見つけられないもの
