@@ -62,6 +62,10 @@ public sealed record HlslEnvironmentOptions
     /// <remarks>設定で同じ名前を定義していれば、そちらを使う。Unreal Engine は、マテリアルのシェーダーに <c>IS_MATERIAL_SHADER=1</c> を定義する。</remarks>
     public Func<string, IIncludeResolver?, ImmutableDictionary<string, string>>? SelectUnitMacros { get; init; }
 
+    /// <summary><see cref="SelectUnitMacros"/> のマクロのうち、どれか 1 つだけを定義する組の接頭辞。</summary>
+    /// <remarks>設定の <c>defines</c> か <c>symbols</c> が組のほかの名前を選んでいる場合は、既定の名前を定義しない。</remarks>
+    internal string? ExclusiveUnitMacroPrefix { get; init; }
+
     /// <summary>単位ごとに取り込みの解決を差し替える手続き。引数は単位のファイルのパスと、取り込みを解決する手続き。</summary>
     /// <remarks>
     /// Unreal Engine は、uniform buffer の宣言を取り込む生成ファイル (<c>GeneratedUniformBuffers.ush</c>) の中身を、単位が名前で参照する uniform buffer だけにする。
@@ -208,9 +212,13 @@ public sealed class HlslEnvironment(HlslEnvironmentOptions? options = null) : IH
         {
             ImmutableDictionary<string, string> macros = options.PredefinedMacros;
 
+            bool selected = Options.ExclusiveUnitMacroPrefix is { } prefix
+                && (macros.Any(m => m.Key.StartsWith(prefix, StringComparison.Ordinal) && m.Value != "0")
+                    || VariantsOf(unit).Declarations.Any(d => d.Name.StartsWith(prefix, StringComparison.Ordinal)));
+
             foreach ((string name, string value) in unitMacros)
             {
-                if (!macros.ContainsKey(name))
+                if (!macros.ContainsKey(name) && !(selected && name.StartsWith(Options.ExclusiveUnitMacroPrefix!, StringComparison.Ordinal)))
                 {
                     macros = macros.Add(name, value);
                 }

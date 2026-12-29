@@ -33,6 +33,9 @@ internal sealed class PreprocessRecords
     /// <summary>解析しているファイルの、どの構成も通らない分岐。</summary>
     public List<InactiveRegion> InactiveRegions { get; } = [];
 
+    /// <summary>一部の構成で起きる、ファイルをまたぐマクロの再定義と、その構成。</summary>
+    public List<(string Name, Presence When, Diagnostic Diagnostic)> CrossFileRedefinitions { get; } = [];
+
     /// <summary>解析しているファイルに書かれた定義と、その条件。</summary>
     public List<(MacroDefinition Definition, SymbolCondition Condition)> WrittenDefinitions { get; } = [];
 
@@ -115,6 +118,7 @@ internal sealed class PreprocessRecords
         new RecordList<string>(records.ValueSymbols),
         new RecordList<string>(records.SymbolsToFix),
         new RecordList<Presence>(records.ErrorPaths),
+        new RecordList<(string, Presence, Diagnostic)>(records.CrossFileRedefinitions),
     ];
 
     private abstract class RecordList

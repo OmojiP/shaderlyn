@@ -531,6 +531,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Unity: ヘッダを取り込めない場合のための既定のマクロは、ヘッダが定義しない名前にだけ使用する。
   ヘッダが `#if !defined(…)` で確認してから定義するマクロ (`UNITY_VERTEX_INPUT_INSTANCE_ID` など) に既定の空の定義が残り、インスタンシングの構成で CF0312 と報告していた
 - HLSL の多重定義を、引数の変換の優先順位から選ぶ (`PositivePow(x, 2.2)` など)。FXC と DXC で約 870 通りの呼び出しを測定した結果に合わせた
+- Unreal Engine: `defines` か `symbols` でマテリアルのブレンドモード (`MATERIALBLENDING_*`) を選ぶと、既定の `MATERIALBLENDING_SOLID=1` を定義しないようにした
+- CF0004: 取り込んだファイルの `#if`・`#else` の両方で再定義するマクロを、どの構成でも起きる再定義と同じく報告しないようにした
 - 解析時間を短縮した。Unreal Engine 5.5 のエンジンのシェーダー (`Engine/Shaders` の `.usf` 522 個) の解析は、8 コアの PC で 13〜14 分から約 4 分になる
 - **破壊的変更:** `ShaderSyntaxNode` の `WireChildren` (protected) を削除した
 - 型を求められる式を増やした (`~`・`++`・`--`、`asuint16` などの関数、`RAY_FLAG_*` などの定数)

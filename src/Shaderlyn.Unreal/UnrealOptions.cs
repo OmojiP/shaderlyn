@@ -1053,6 +1053,7 @@ public sealed partial record UnrealOptions
             LanguageVersion = engineDefault is { } value ? UnrealShaderLanguageVersions.EnvironmentLanguageVersion(value) : LanguageVersion,
             SelectUnitLanguageVersion = engineDefault is { } mode ? UnrealShaderLanguageVersions.CreateSelector(mode) : null,
             SelectUnitMacros = CreateMaterialMacroSelector(),
+            ExclusiveUnitMacroPrefix = "MATERIALBLENDING_",
 
             // エンジンと同じく、単位が名前で参照する uniform buffer だけを取り込む (UnrealUniformBufferSelection)。
             SelectUnitIncludeResolver = uniformBuffers is null ? null : uniformBuffers.Wrap,

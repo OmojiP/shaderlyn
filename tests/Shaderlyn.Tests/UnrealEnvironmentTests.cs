@@ -655,6 +655,34 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.DoesNotContain("GlobalPass.usf(2:", output, StringComparison.Ordinal);
     }
 
+    /// <summary>設定でほかのブレンドモードを選んだ場合は、不透明の既定値を定義しない。</summary>
+    [Theory]
+    [InlineData("defines: [MATERIALBLENDING_TRANSLUCENT=1]", false, true)]
+    [InlineData("defines: [MATERIALBLENDING_TRANSLUCENT=0]", true, false)]
+    [InlineData("symbols:\n  - one-of: [MATERIALBLENDING_SOLID, MATERIALBLENDING_TRANSLUCENT]", true, true)]
+    public async Task ブレンドモードは設定で切り替えられる(string setting, bool solid, bool translucent)
+    {
+        Write(".shaderlyn.yaml", $"version: 1\nenvironment: unreal\nunreal:\n  engine: Engine\n  project: .\n{setting}\n");
+        Write("Shaders/Private/MaterialPass.usf", """
+            #include "/Engine/Generated/Material.ush"
+            #if MATERIALBLENDING_SOLID
+            float MarkerSolid = ;
+            #endif
+            #if MATERIALBLENDING_TRANSLUCENT
+            float MarkerTranslucent = ;
+            #endif
+            #if MATERIALBLENDING_SOLID && MATERIALBLENDING_TRANSLUCENT
+            float MarkerBoth = ;
+            #endif
+            """);
+
+        (_, string output, _) = await RunAsync(_workDirectory);
+
+        Assert.Equal(solid, output.Contains("MaterialPass.usf(3:", StringComparison.Ordinal));
+        Assert.Equal(translucent, output.Contains("MaterialPass.usf(6:", StringComparison.Ordinal));
+        Assert.DoesNotContain("MaterialPass.usf(9:", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void エディタが書き出したGBufferの取り込みと生成した取り込みを割り当てる()
     {

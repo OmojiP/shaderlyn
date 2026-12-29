@@ -159,7 +159,22 @@ unreal:
 - **仮想テクスチャのサンプル数は、既定のマテリアルと同じ 0 にします** (`NUM_VIRTUALTEXTURE_SAMPLES=0`、`NUM_VIRTUALTEXTURE_FEEDBACK_REQUESTS=0`)。
   エンジンはマテリアルごとにサンプル数を定義します。仮想テクスチャを使用するマテリアルでだけ有効になる分岐は解析しません
 - **マテリアルのブレンドモードは、既定のマテリアルと同じ不透明にします** (`MATERIALBLENDING_SOLID=1`)。
-  エンジンはマテリアルごとに `MATERIALBLENDING_*` のどれか 1 つを定義します。半透明などのマテリアルでだけ有効になる分岐は解析しません
+  エンジンは、マテリアルのブレンドモードに合わせて `MATERIALBLENDING_*` を定義します。半透明などのマテリアルでだけ有効になる分岐は、既定では解析しません。
+  ほかのブレンドモードで解析する場合は、`defines` か `symbols` に書いてください。その場合は、不透明の既定値を定義しません
+
+  ```yaml
+  # 1 つのブレンドモードで解析する (Alpha Composite と Alpha Holdout では、MATERIALBLENDING_TRANSLUCENT=1 も定義する)
+  defines: [MATERIALBLENDING_TRANSLUCENT=1]
+  ```
+
+  ```yaml
+  # まとめて解析する
+  symbols:
+    - one-of: [MATERIALBLENDING_SOLID, MATERIALBLENDING_MASKED, MATERIALBLENDING_TRANSLUCENT, MATERIALBLENDING_ADDITIVE, MATERIALBLENDING_MODULATE]
+  ```
+
+  UE 5.5 のエンジンのシェーダーを Modulate か Alpha Holdout で解析すると、パストレーシングのシェーダーに HL0396 が報告されます。
+  この 2 つは Unlit のシェーディングモデルが必要なので、`MATERIAL_SHADINGMODEL_UNLIT=1` も定義してください
 - 生成ファイルが存在しない場合、マテリアルのシェーダーでは従来どおり宣言の検査を行いません (UE0002。不要な場合は `rules:` で `UE0002: none` に設定します)
 - マテリアルの「使用する対象」のフラグ (Used with Geometry Cache など) は C++ から決められないので、`unreal: permutations: true` では、どのフラグも立ちうるものとして頂点ファクトリを選びます。
   UE 5.5 のエンジンでは `VolumetricFogVoxelization.usf` に CF0313 が報告されます。ボリュームのマテリアルに Geometry Cache・Beam/Trail・ランドスケープ・スケルタルメッシュ (APEX クロスを含む) のフラグが立つと、
@@ -205,5 +220,6 @@ SM5 (`hlsl: compiler: fxc`) では、FXC の誤りを報告します。エンジ
 - DXC の内部の誤りと、DXIL の検証の誤りの一部
 - ループを展開した後の値と、複雑な分岐を経由するリソースの選択が必要な誤り ([HLSL の「まだ見つけられないもの」](hlsl.md#まだ見つけられないもの))
 - マテリアルのノードが生成するコードと、有効にしていないパーミュテーションだけで起きる誤り
+- 不透明でないブレンドモードや、既定と違うシェーディングモデル・ドメインのマテリアルだけで起きる誤り。`defines` か `symbols` で切り替えると検査します ([解析時の前提](#解析時の前提))
 - C++ から値を求められないマクロ (構造体の大きさから決まるもの、値が途中で変わる変数から決まるものなど) の値で決まる誤り
 - Vulkan・Metal・コンソール機のコンパイラだけの誤り

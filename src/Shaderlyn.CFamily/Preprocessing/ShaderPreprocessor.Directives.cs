@@ -250,6 +250,9 @@ internal sealed partial class ShaderPreprocessor
             return;
         }
 
+        Diagnostic? reported = null;
+        Presence redefined = Presence.Never;
+
         foreach (MacroChoice previous in _table.Lookup(name.Text, _path))
         {
             if (previous.Definition is not { IsSymbolValue: false } written
@@ -259,20 +262,52 @@ internal sealed partial class ShaderPreprocessor
                 continue;
             }
 
-            SymbolCondition both = _space.ToCondition(_space.And(_path, previous.When));
+            Presence when = _space.And(_path, previous.When);
+            SymbolCondition both = _space.ToCondition(when);
+            bool isInRoot = IsInRootSource(name) && IsInRootSource(written.NameToken);
 
             // どの構成でも起きる再定義は、解析しているファイルの中で完結する場合だけ報告する。
-            if (both.IsAlways && !(IsInRootSource(name) && IsInRootSource(written.NameToken)))
+            if (both.IsAlways && !isInRoot)
             {
                 continue;
             }
 
-            Report(ShaderDescriptors.MacroRedefinition, name.GetLocation(),
+            reported ??= Diagnostic.Create(ShaderDescriptors.MacroRedefinition, name.GetLocation(),
                 $"マクロ '{name.Text}' を中身を変えて再定義しています"
                 + (both.IsAlways ? string.Empty : $" ({both} のとき)")
                 + "。#undef してから定義してください。");
-            return;
+
+            if (isInRoot)
+            {
+                _records.Diagnostics.Add(reported);
+                return;
+            }
+
+            redefined = _space.Or(redefined, when);
         }
+
+        if (reported is not null)
+        {
+            _records.Diagnostics.Add(reported);
+            _records.CrossFileRedefinitions.Add((name.Text, redefined, reported));
+        }
+    }
+
+    /// <summary>ファイルをまたぐ再定義のうち、分岐ごとの再定義を合わせるとどの構成でも起きるものの報告を除く。</summary>
+    /// <remarks>どの構成でも起きる再定義は、取り込んだファイルの定義を意図して差し替えるものとして扱う。</remarks>
+    private void RemoveUnconditionalRedefinitions()
+    {
+        HashSet<Diagnostic> removed = new(ReferenceEqualityComparer.Instance);
+
+        foreach (IGrouping<string, (string Name, Presence When, Diagnostic Diagnostic)> macro in _records.CrossFileRedefinitions.GroupBy(r => r.Name, StringComparer.Ordinal))
+        {
+            if (macro.Aggregate(Presence.Always, (rest, r) => _space.And(rest, r.When.Not())).Kind == PresenceKind.Never)
+            {
+                removed.UnionWith(macro.Select(r => r.Diagnostic));
+            }
+        }
+
+        _records.Diagnostics.RemoveAll(removed.Contains);
     }
 
     private void ProcessUndef(ShaderSyntaxToken directive, ImmutableArray<ShaderSyntaxToken> line)

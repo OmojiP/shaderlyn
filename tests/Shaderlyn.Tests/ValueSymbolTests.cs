@@ -343,6 +343,24 @@ public sealed class ValueSymbolTests(ITestOutputHelper output)
         Assert.True(wide.AnalyzedCondition.IsSatisfiedBy(s => s is "WIDE==1" or "REAL==1"), condition);
     }
 
+    /// <summary>ヘッダの分岐のすべてで再定義する場合は、常に再定義する場合と同じく報告しない (Unreal の MobileBasePassPixelShader.usf と BasePassCommon.ush の形)。</summary>
+    [Theory]
+    [InlineData("#else\n#define DATA 3", false)]
+    [InlineData("", true)]
+    public void ヘッダのすべての分岐で起きる再定義は報告しない(string rest, bool reported)
+    {
+        ImmutableArray<Diagnostic> diagnostics = Analyze(
+            """
+            #define DATA 1
+            #include "Pass.hlsl"
+            float4 main() : SV_Target { return DATA; }
+            """,
+            VariantSpace.ForValues("MODE", [0, 1, 2]),
+            new(StringComparer.Ordinal) { ["Pass.hlsl"] = $"#if MODE\n#define DATA 2\n{rest}\n#endif\n" });
+
+        Assert.Equal(reported, diagnostics.Any(d => d.Id == "CF0004"));
+    }
+
     [Fact]
     public void ヘッダのifndefで与える既定の値は定義し直しにならない()
     {

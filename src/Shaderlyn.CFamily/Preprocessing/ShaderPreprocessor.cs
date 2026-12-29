@@ -72,6 +72,7 @@ internal sealed partial class ShaderPreprocessor
 
     private PreprocessResult CreateResult(NodeSequence nodes)
     {
+        RemoveUnconditionalRedefinitions();
         AddWholeRecords();
         UnitNormalizer normalizer = new(_space, CompiledConfigurations());
         ConditionalOutput output = ConditionalOutput.Create(normalizer.Normalize(nodes), _space);
@@ -252,6 +253,7 @@ internal sealed partial class ShaderPreprocessor
 
         ShaderPreprocessor whole = new(_options with { BothBranchSymbols = _options.DeclaredSymbols.Union(_options.BothBranchSymbols), IncludeCache = null });
         whole.CollectBranches(_root!);
+        whole.RemoveUnconditionalRedefinitions();
 
         // 同時に有効なときだけ起きる再定義は、この木では見つからない。
         _records.Diagnostics.AddRange(whole._records.Diagnostics
