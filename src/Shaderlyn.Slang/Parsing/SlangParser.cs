@@ -276,6 +276,9 @@ internal sealed class SlangParser : ShaderParser
     /// <inheritdoc/>
     protected override DeclarationSyntax? TryParseLanguageDeclaration(ref ImmutableArray<AttributeSyntax> attributes)
     {
+        // __generic<T> extension M<T> { } の仮引数を、次の宣言に付けない。
+        _ = TakeGenericParameters();
+
         int start = Position;
 
         if (Current.Kind == ShaderSyntaxKind.OpenBraceToken && EndsFunctionPrototype(start - 1))

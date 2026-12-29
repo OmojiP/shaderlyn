@@ -558,7 +558,7 @@ internal static class SlangRuleDescriptors
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "ByteAddressBuffer の LoadAligned と Store に指定する揃え (alignment) は、2 のべき乗でなければなりません。slangc はコンパイルの誤り (E41301) にします。",
+        description: "ByteAddressBuffer の LoadAligned と Store に指定する揃え (alignment) は、2 のべき乗でなければなりません。読み書きする位置は、揃えの倍数にします。slangc はコンパイルの誤り (E41301・E41303) にします。",
         helpLinkUri: DocumentationLinks.For("SG0367"));
 
     /// <summary>メッシュシェーダーの出力の読み取り。</summary>

@@ -59,7 +59,12 @@ internal sealed class HlslComponent(ShaderNumericKind? kind, ImmutableArray<(str
                 return Find(cast.Operand, scope) with { IsExact = false };
 
             case MemberAccessExpressionSyntax member:
-                return Narrow(Find(member.Target, scope), c => c.Member(member.Name));
+                (IReadOnlyList<HlslComponent> Found, bool IsExact) owner = Find(member.Target, scope);
+
+                // v.xy.yx は、選んだ成分の並びから、さらに成分を選ぶ。
+                return owner is { IsExact: true, Found.Count: > 1 and <= 4 } && owner.Found.All(c => c.IsScalar)
+                    ? new HlslComponent(ShaderNumericKind.Vector, [.. owner.Found.Select(c => (string.Empty, c))]).Member(member.Name) is { } chosen ? (chosen, true) : owner with { IsExact = false }
+                    : Narrow(owner, c => c.Member(member.Name));
 
             case ElementAccessExpressionSyntax element:
                 double? index = scope.Constants.Evaluate(element.Index)?.Value;
@@ -222,4 +227,6 @@ internal sealed class HlslComponent(ShaderNumericKind? kind, ImmutableArray<(str
     }
 
     private ImmutableArray<(string Name, HlslComponent Value)> Children => children;
+
+    private bool IsScalar => kind == ShaderNumericKind.Scalar;
 }

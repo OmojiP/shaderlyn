@@ -54,6 +54,7 @@ internal abstract class HlslNodeAnalyzer : SemanticRuleAnalyzer
     {
         private HlslAggregateTypes? _types;
         private HlslConstantEvaluator? _constants;
+        private HlslConsumedVariables? _consumed;
 
         public ShaderCompilation Compilation => compilation;
 
@@ -64,6 +65,8 @@ internal abstract class HlslNodeAnalyzer : SemanticRuleAnalyzer
         public HlslAggregateTypes Types => _types ??= new HlslAggregateTypes(compilation, program);
 
         public HlslConstantEvaluator Constants => _constants ??= new HlslConstantEvaluator(compilation, program, Types);
+
+        public HlslConsumedVariables Consumed => _consumed ??= new HlslConsumedVariables(compilation, program);
 
         /// <summary>型の名前が、数値のスカラー・ベクトル・行列を表すか。</summary>
         public bool IsNumeric(string type) => compilation.TypeSystem.TryDescribeNumeric(type, out _);

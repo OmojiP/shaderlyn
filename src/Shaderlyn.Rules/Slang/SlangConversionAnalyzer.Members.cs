@@ -402,6 +402,19 @@ internal sealed partial class SlangConversionAnalyzer
                 type = function.ReturnType;
             }
 
+            // let t = makeTuple(…) と makeTuple(…)._0。
+            if ((type is null ? member.Target : type.Name is "var" or "let" ? variable?.Initializer : null) is InvocationExpressionSyntax { Target: IdentifierExpressionSyntax { Name: "makeTuple" } } tuple
+                && !compilation.AllDeclaredNames.Contains("makeTuple") && !tuple.DescendantTokens().Any(t => t.Text is "expand" or "each")
+                && member.Name is ['_', _, ..] && int.TryParse(member.Name.AsSpan(1), out int element) && tuple.ArgumentExpressions.Count() is var elements && element >= elements && member.Name.Length < 6)
+            {
+                if (compilation.IsReportable(member) && member.NameToken.GetLocation() is { } place)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.MemberNotFound, place, "Tuple", $"メンバー '{member.Name}' ", $"要素は {elements} 個なので、_0 から _{elements - 1} を使用できます。"));
+                }
+
+                return;
+            }
+
             if (type is not { IsPointer: false, ArrayRanks.IsEmpty: true } || !type.NestedTypeTokens.IsDefaultOrEmpty)
             {
                 return;

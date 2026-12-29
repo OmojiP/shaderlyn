@@ -224,6 +224,12 @@ internal sealed partial class RegisterBindingAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        if (!RegisterPattern().IsMatch(register))
+        {
+            yield return (kind is null ? HlslCompilerSet.Dxc : HlslCompilerSet.Both, $"'{register}' はレジスタとして使用できません。種類の文字の後ろには、番号だけを指定してください ({letter}0 など)。");
+            yield break;
+        }
+
         if (binding.Number is { } number && !uint.TryParse(number, out _))
         {
             yield return (HlslCompilerSet.Dxc, $"レジスタの番号 '{number}' が大きすぎます。4294967295 以下にしてください。");

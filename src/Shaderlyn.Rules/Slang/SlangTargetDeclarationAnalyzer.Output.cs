@@ -102,7 +102,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer
                     int end = assignments.Select(a => a.Span.End).Append(variable.Span.End).Max();
 
                     if (spaces == 3 && function.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>()
-                        .Any(i => i.Name == variable.Name && i.Span.Start >= end && binder.ResolveName(i) is { Kind: DeclaredNameKind.Local } && executed.IsExecuted(i) && (IsWrittenThrough(i) || outputs.IsOutput(_program, i.Parent is PrefixUnaryExpressionSyntax or ElementAccessExpressionSyntax ? (ExpressionSyntax)i.Parent : i))))
+                        .Any(i => i.Name == variable.Name && i.Span.Start >= end && !i.Ancestors().OfType<IfStatementSyntax>().Any(Assigns) && binder.ResolveName(i) is { Kind: DeclaredNameKind.Local } && executed.IsExecuted(i) && (IsWrittenThrough(i) || outputs.IsOutput(_program, i.Parent is PrefixUnaryExpressionSyntax or ElementAccessExpressionSyntax ? (ExpressionSyntax)i.Parent : i))))
                     {
                         _report(variable.NameToken, $"コンパイル先 {_target} では、ポインター '{variable.Name}' に、構造化バッファの要素のアドレスと、ほかのメモリのアドレスの両方を格納できません。");
                     }

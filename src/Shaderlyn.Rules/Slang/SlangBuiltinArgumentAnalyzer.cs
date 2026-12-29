@@ -47,10 +47,51 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
+            void CheckOffset(ExpressionSyntax offset, long alignment, InvocationExpressionSyntax call, string name)
+            {
+                if ((constants ??= new(compilation, program, new HlslAggregateTypes(compilation, program))).Evaluate(offset) is { IsInteger: true } position && (long)position.Value % alignment != 0)
+                {
+                    Report(SlangRuleDescriptors.InvalidAlignment, offset, call, $"{name} の位置 {(long)position.Value} は、揃え (alignment) の {alignment} の倍数ではありません。");
+                }
+            }
+
+            // 揃えを省略した場合は、型の大きさを使用する。大きさが 2 のべき乗でない型は、成分の大きさだけを要求する。
+            long? NaturalAlignment(string type)
+            {
+                if (!compilation.TypeSystem.TryDescribeNumeric(type, out ShaderNumericShape shape))
+                {
+                    return null;
+                }
+
+                int? width = shape.BaseName switch
+                {
+                    "int" or "uint" or "float" or "int32_t" or "uint32_t" or "float32_t" => 4,
+                    "double" or "int64_t" or "uint64_t" or "float64_t" => 8,
+                    "half" or "float16_t" or "int16_t" or "uint16_t" => 2,
+                    _ => null,
+                };
+                long? size = width * shape.Rows * shape.Columns;
+                return size is { } known && BitOperations.IsPow2(known) ? known : null;
+            }
+
             foreach (ShaderSyntaxNode node in program.Tree.Root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
             {
                 switch (node)
                 {
+                    case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "LoadAligned" or "StoreAligned" } method } call
+                        when call.ArgumentExpressions.ToArray() is [var offset, ..] written
+                             && written.Length == (method.Name == "LoadAligned" ? 1 : 2)
+                             && binder.GetEvaluatorFor(method.Target).Evaluate(method.Target)?.EndsWith("ByteAddressBuffer", StringComparison.Ordinal) == true:
+                        string? stored = call.TypeArgumentTokens is [var argumentType] ? argumentType.Text
+                            : method.Target.Parent is MemberAccessExpressionSyntax && written.Length == 2 && !call.HasTypeArguments ? binder.GetEvaluatorFor(written[1]).Evaluate(written[1]) : null;
+
+                        if (stored is not null && NaturalAlignment(stored) is { } natural)
+                        {
+                            CheckOffset(offset, natural, call, method.Name);
+                        }
+
+                        break;
+
                     case InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { Name: "LoadAligned" or "Store" } method } call
                         when call.ArgumentExpressions.ToArray() is var arguments
                              && arguments.Length == (method.Name == "Store" ? 3 : 2)
@@ -59,6 +100,10 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
                             && (long)known.Value is > 2 and var alignment && !BitOperations.IsPow2(alignment))
                         {
                             Report(SlangRuleDescriptors.InvalidAlignment, arguments[^1], call, $"{method.Name} の揃え (alignment) に {alignment} は指定できません。2 のべき乗の値を指定してください。");
+                        }
+                        else if (constants.Evaluate(arguments[^1]) is { IsInteger: true, Value: > 1 } given)
+                        {
+                            CheckOffset(arguments[0], (long)given.Value, call, method.Name);
                         }
 
                         break;
@@ -137,9 +182,17 @@ internal sealed class SlangBuiltinArgumentAnalyzer : SemanticRuleAnalyzer
         => parameter.Type.Name is "OutputVertices" or "OutputIndices" or "OutputPrimitives"
            || (parameter.ModifierTokens.Any(t => t.Text == "out") && parameter.ModifierTokens.Any(t => t.Text is "vertices" or "indices" or "primitives"));
 
-    /// <summary>値を、別の出力にそのまま代入するか。</summary>
+    /// <summary>値か、値を使用した計算の結果を、別の出力に代入するか。</summary>
     private static bool IsCopiedToOutput(ExpressionTypeBinder binder, ExpressionSyntax value)
     {
+        while (value.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax
+               || value.Parent is BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "/" }
+               || (value.Parent is BinaryExpressionSyntax { OperatorToken.Text: "*" } product && (product.Left == value ? product.Right : product.Left) is not LiteralExpressionSyntax { Token.Text: "0" or "0.0" or "0.0f" })
+               || (value.Parent is InvocationExpressionSyntax { Target: IdentifierExpressionSyntax constructor } && binder.TypeSystem.TryDescribeNumeric(constructor.Name, out _)))
+        {
+            value = (ExpressionSyntax)value.Parent;
+        }
+
         if (value.Parent is not AssignmentExpressionSyntax assignment || assignment.Right != value)
         {
             return false;

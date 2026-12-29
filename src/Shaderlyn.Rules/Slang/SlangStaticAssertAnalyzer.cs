@@ -47,6 +47,7 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
             HlslConstantEvaluator constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
             SlangExecutedCode executed = new(compilation, program);
+            SlangGenericValues generics = new(compilation, program, executed);
 
             foreach (IncompleteDeclarationSyntax declaration in root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>())
             {
@@ -83,9 +84,16 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
                     continue;
                 }
 
-                if (Fails(condition))
+                if (Fails(condition, ImmutableDictionary<string, double>.Empty))
                 {
                     Report(keyword, "static_assert の条件が成り立ちません。");
+                }
+                else if (generics.IsGeneric(declaration))
+                {
+                    if (generics.Of(declaration).FirstOrDefault(v => Fails(condition, v)) is { } values)
+                    {
+                        Report(keyword, $"static_assert の条件が成り立ちません。{string.Join("・", values.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key} が {v.Value}"))} の呼び出しがあります。");
+                    }
                 }
                 else if (DependsOnInput(condition))
                 {
@@ -140,10 +148,10 @@ internal sealed partial class SlangStaticAssertAnalyzer : SemanticRuleAnalyzer
             }
 
             // 負の値は、符号なし整数では大きな値になるため、符号なし整数を含む条件では判定しない。
-            bool Fails(ExpressionSyntax condition)
-                => constants.Evaluate(condition) is { Value: 0 }
+            bool Fails(ExpressionSyntax condition, ImmutableDictionary<string, double> values)
+                => generics.Evaluate(condition, values) is { Value: 0 }
                    && condition.DescendantNodesAndSelf().OfType<ExpressionSyntax>().ToArray() is var parts
-                   && !(parts.Any(p => constants.Evaluate(p) is { Value: < 0 })
+                   && !(parts.Any(p => generics.Evaluate(p, values) is { Value: < 0 })
                         && parts.Any(p => p is LiteralExpressionSyntax literal ? literal.Token.Text.Contains('u', StringComparison.OrdinalIgnoreCase)
                             : binder.GetEvaluatorFor(p).Evaluate(p)?.StartsWith("uint", StringComparison.Ordinal) == true));
 

@@ -39,6 +39,9 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
     /// <summary>ループの変数など、値を仮定する宣言。</summary>
     public Dictionary<ShaderSyntaxNode, double> Assumed { get; } = [];
 
+    /// <summary>ジェネリックとテンプレートの仮引数に仮定する値。</summary>
+    public ImmutableDictionary<string, double> AssumedNames { get; set; } = ImmutableDictionary<string, double>.Empty;
+
     /// <summary>式の値を求める。</summary>
     /// <returns>値。コンパイル時に決まらない場合は <see langword="null"/>。</returns>
     public HlslConstant? Evaluate(ExpressionSyntax expression) => Evaluate(expression, 0);
@@ -71,6 +74,11 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
 
             case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken, Target: IdentifierExpressionSyntax type } member:
                 return Member(type.Name, member.Name, depth);
+
+            // Slang の列挙子は、E.A とも書ける。
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken, Target: IdentifierExpressionSyntax type } member
+                when compilation.IsSlang && _binder.ResolveName(type).Candidates.IsDefaultOrEmpty:
+                return Enumerator(member.Name, type.Name, depth);
 
             case PrefixUnaryExpressionSyntax unary when Evaluate(unary.Operand, depth + 1) is { } operand:
                 return unary.OperatorToken.Text switch
@@ -130,6 +138,11 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
     private HlslConstant? Variable(IdentifierExpressionSyntax identifier, int depth)
     {
         NameResolution resolved = _binder.ResolveName(identifier);
+
+        if (resolved.Candidates.IsDefaultOrEmpty && AssumedNames.TryGetValue(identifier.Name, out double argument))
+        {
+            return new HlslConstant(argument, true, HlslConstantForm.Integer);
+        }
 
         if (resolved.Kind == DeclaredNameKind.NotFound)
         {
@@ -220,12 +233,19 @@ internal sealed class HlslConstantEvaluator(ShaderCompilation compilation, Analy
 
             if (member.Name == name)
             {
-                return value;
+                return compilation.IsSlang && MayDiffer(enumeration, value.Value) ? null : value;
             }
         }
 
         return null;
     }
+
+    /// <summary>Slang の列挙子の値が、前の値に 1 を加えた値にならない可能性があるか。</summary>
+    /// <remarks><c>[Flags]</c> の列挙子は 2 倍ずつ増え、基になる型を指定した列挙子は、型の範囲を超えると先頭に戻る。</remarks>
+    private bool MayDiffer(EnumDeclarationSyntax enumeration, double value)
+        => (!enumeration.BaseTypeTokens.IsDefaultOrEmpty && (enumeration.BaseTypeTokens.Any(t => t.Text == "bool") || value is < 0 or > sbyte.MaxValue))
+           || value is < int.MinValue or > int.MaxValue
+           || (enumeration.Members.Any(m => m.Value is null) && program.Tree.PreprocessResult.Tokens.Any(t => t.Text == "Flags"));
 
     /// <summary>定数式に使用できる変数か。初期化子の値を特定できない場合は、使用できるものとして扱う。</summary>
     internal static bool IsConstantVariable(ExpressionTypeBinder binder, ShaderSyntaxNode declarator, DeclaredNameKind kind, int depth = 0)

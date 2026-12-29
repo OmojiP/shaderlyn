@@ -18,7 +18,7 @@ namespace Shaderlyn.Rules;
 /// <summary>大きさの上限を超える定数バッファを報告する (HL0380)。</summary>
 /// <remarks>
 /// 規則は DXC 1.10 と FXC 10.1 の実測に基づく。DXC は、使用するバッファの末尾の位置を検査する。
-/// FXC は、使用しないバッファも含めて、<c>cbuffer</c> の変数 1 つずつの大きさを検査する。
+/// FXC は、使用しないバッファも含めて <c>cbuffer</c> の変数 1 つずつの大きさを検査し、使用する変数の末尾の位置も検査する。
 /// </remarks>
 internal sealed partial class ConstantBufferSizeAnalyzer : SemanticRuleAnalyzer
 {
@@ -59,7 +59,8 @@ internal sealed partial class ConstantBufferSizeAnalyzer : SemanticRuleAnalyzer
         private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
         private readonly bool _sixteenBit = language.Dialects.IsDefaultOrEmpty || language.Dialects.Any(d => d.Enable16BitTypes);
 
-        private HashSet<VariableDeclaratorSyntax>? _used;
+        private readonly HlslConstantEvaluator _constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
+        private readonly HlslConsumedVariables _used = new(compilation, program);
 
         public void Check()
         {
@@ -115,7 +116,9 @@ internal sealed partial class ConstantBufferSizeAnalyzer : SemanticRuleAnalyzer
                             yield break;
                         }
 
+                        long size = Place(0, field, variable, 0);
                         long placed = Place(offset < 0 ? end : offset, field, variable, 0);
+                        bool exceeds = placed > MaxRegisters * RegisterBytes && (placed - size >= MaxRegisters * RegisterBytes ? _used.Contains(variable) : UsesEnd(variable, field.Type.Name));
                         end = Math.Max(end, placed);
 
                         if (end > MaxRegisters * RegisterBytes)
@@ -123,14 +126,15 @@ internal sealed partial class ConstantBufferSizeAnalyzer : SemanticRuleAnalyzer
                             exceeding ??= variable.NameToken;
                         }
 
-                        if (perVariable && Place(0, field, variable, 0) / RegisterBytes > MaxRegisters)
+                        // FXC は、使用する変数がバッファの上限を超える場合に、出力したコードの検証で誤りにする。
+                        if ((perVariable && size / RegisterBytes > MaxRegisters) || exceeds)
                         {
                             rejecting |= HlslCompilerSet.Fxc;
                         }
                     }
                 }
 
-                if (exceeding is not null && (compilers & HlslCompilerSet.Dxc) != 0 && fields.Any(f => f.Variables.Any(Used.Contains)))
+                if (exceeding is not null && (compilers & HlslCompilerSet.Dxc) != 0 && fields.Any(f => f.Variables.Any(_used.Contains)))
                 {
                     rejecting |= HlslCompilerSet.Dxc;
                 }
@@ -149,11 +153,33 @@ internal sealed partial class ConstantBufferSizeAnalyzer : SemanticRuleAnalyzer
                 foreach ((SymbolCondition when, long size) in _types.Find(declaration, () => StructureEnd(0, element, 0) is { } end ? [end] : Array.Empty<long>()))
                 {
                     HlslCompilerSet rejecting = (size / RegisterBytes > MaxRegisters ? HlslCompilerSet.Fxc : HlslCompilerSet.None)
-                                                | (size > MaxRegisters * RegisterBytes && Used.Contains(variable) ? HlslCompilerSet.Dxc : HlslCompilerSet.None);
+                                                | (size > MaxRegisters * RegisterBytes && _used.Contains(variable) ? HlslCompilerSet.Dxc : HlslCompilerSet.None)
+                                                | (size > MaxRegisters * RegisterBytes && UsesEnd(variable, element) ? HlslCompilerSet.Fxc : HlslCompilerSet.None);
                     Report(declaration, when, variable.NameToken, $"定数バッファ '{variable.Name}'", size, rejecting);
                 }
             }
         }
+
+        /// <summary>FXC が、上限を超えた位置の値を使用するとみなすか。定数の添字で参照する場合は、参照した位置だけを使用する。</summary>
+        private bool UsesEnd(VariableDeclaratorSyntax variable, string type)
+            => _used.UsesOf(variable).Any(use =>
+                {
+                    ExpressionSyntax access = use;
+                    string? last = program.Structs.Where(s => s.Name == type).ToArray() is [var structure] ? structure.Fields.LastOrDefault()?.Variables.LastOrDefault()?.Name : null;
+                    bool isLast = use.Parent is MemberAccessExpressionSyntax field && field.Target == use && field.Name == last && field.Parent is not ElementAccessExpressionSyntax;
+
+                    while (access.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax && (access.Parent as ElementAccessExpressionSyntax)?.Index != access)
+                    {
+                        access = (ExpressionSyntax)access.Parent;
+
+                        if (access is ElementAccessExpressionSyntax element && _constants.Evaluate(element.Index) is null)
+                        {
+                            return true;
+                        }
+                    }
+
+                    return isLast;
+                });
 
         private void Report(ShaderSyntaxNode node, SymbolCondition when, ShaderSyntaxToken at, string subject, long size, HlslCompilerSet rejecting)
         {
@@ -276,87 +302,5 @@ internal sealed partial class ConstantBufferSizeAnalyzer : SemanticRuleAnalyzer
         };
 
         private static long Align(long value, int alignment) => (value + alignment - 1) / alignment * alignment;
-
-        /// <summary>エントリポイントから到達する関数の、削除されない式で使用する変数。</summary>
-        private HashSet<VariableDeclaratorSyntax> Used
-        {
-            get
-            {
-                if (_used is not null)
-                {
-                    return _used;
-                }
-
-                _used = new(ReferenceEqualityComparer.Instance);
-                HlslConstantEvaluator constants = new(compilation, program, _types);
-
-                foreach (FunctionDeclarationSyntax function in compilation.GetReachableFunctions(program) ?? [])
-                {
-                    if (function.Body is not { } body)
-                    {
-                        continue;
-                    }
-
-                    foreach (IdentifierExpressionSyntax identifier in body.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>())
-                    {
-                        if (IsConsumed(identifier, body)
-                            && _binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax variable }]
-                            && _conditions.GetCondition(identifier).Equals(_conditions.GetCondition(function))
-                            && !StageRestrictedFeatureAnalyzer.MayBeRemoved(identifier, body, constants))
-                        {
-                            _used.Add(variable);
-                        }
-                    }
-                }
-
-                return _used;
-            }
-        }
-
-        /// <summary>読み取った値を、戻り値か、別の場所で参照する変数の計算に使用しているか。</summary>
-        private bool IsConsumed(IdentifierExpressionSyntax identifier, BlockStatementSyntax body)
-        {
-            for (SyntaxNode child = identifier; !ReferenceEquals(child, body) && child.Parent is { } parent; child = parent)
-            {
-                switch (parent)
-                {
-                    // 利用者の関数は、引数を使用しない場合がある。
-                    case InvocationExpressionSyntax { TargetName: { } called } when !compilation.GetFunctionDeclarations(called, program).IsDefaultOrEmpty:
-                        return false;
-
-                    // 0 を掛けた値は、最適化で定数になる。
-                    case BinaryExpressionSyntax { OperatorToken.Text: "*" } product when new[] { product.Left, product.Right }.Any(o => o is LiteralExpressionSyntax zero && zero.DescendantTokens().First().Text.All(c => c is '0' or '.' or 'f')):
-                        return false;
-
-                    case ReturnStatementSyntax:
-                        return true;
-
-                    case AssignmentExpressionSyntax assignment:
-                        ExpressionSyntax target = assignment.Left;
-
-                        while (target is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax)
-                        {
-                            target = target is MemberAccessExpressionSyntax member ? member.Target : ((ElementAccessExpressionSyntax)target).Target;
-                        }
-
-                        return target is IdentifierExpressionSyntax written
-                               && (IsReadAfter(written.Name, assignment)
-                                   || (_binder.ResolveName(written).Candidates is [{ Type.TypeName: { } type }] && type.StartsWith("RW", StringComparison.Ordinal)));
-
-                    case VariableDeclaratorSyntax variable:
-                        return IsReadAfter(variable.Name, variable);
-                }
-            }
-
-            return false;
-
-            // 後の文で、値を上書きせずに参照しているか。
-            bool IsReadAfter(string name, SyntaxNode definition)
-            {
-                IdentifierExpressionSyntax? next = body.DescendantNodesAndSelf().SkipWhile(n => !ReferenceEquals(n, definition))
-                    .OfType<IdentifierExpressionSyntax>().FirstOrDefault(i => i.Name == name && !i.Ancestors().Contains(definition));
-                return next is not null && next.Ancestors().OfType<ReturnStatementSyntax>().Any();
-            }
-        }
     }
 }

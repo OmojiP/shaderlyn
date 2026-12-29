@@ -20,6 +20,7 @@ internal sealed class HlslNamespaces
     private readonly HashSet<string> _spaces = new(StringComparer.Ordinal);
     private readonly HashSet<string> _scopedTypes = new(StringComparer.Ordinal);
     private HlslAggregateTypes? _types;
+    private HashSet<string>? _valueNames;
 
     /// <summary>木の名前空間の宣言と <c>using</c> を集める。</summary>
     public HlslNamespaces(ShaderCompilation compilation, AnalyzedProgram program)
@@ -120,6 +121,76 @@ internal sealed class HlslNamespaces
                 _ => false,
             });
 
+    /// <summary><c>C::X</c> の <c>C</c> が、定数バッファか変数だけの名前か。</summary>
+    public bool IsValueOnly(IdentifierExpressionSyntax identifier)
+    {
+        string name = identifier.Name;
+
+        if (_spaces.Contains(name) || _scopedTypes.Contains(name) || HlslDeclaredTypes.BuiltInNamespaces.Contains(name)
+            || _compilation.UnanalyzedIdentifiers.Contains(name) || _program.Tree.PreprocessResult.Macros.ContainsKey(name))
+        {
+            return false;
+        }
+
+        _valueNames ??= ValueNames();
+        return _valueNames.Contains(name);
+
+        HashSet<string> ValueNames()
+        {
+            HashSet<string> values = [];
+            HashSet<string> types = [];
+
+            foreach (SyntaxNode node in _program.Tree.Root.DescendantNodesAndSelf())
+            {
+                switch (node)
+                {
+                    case ConstantBufferDeclarationSyntax { NameToken: { } buffer }:
+                        values.Add(buffer.Text);
+                        break;
+
+                    case VariableDeclaratorSyntax variable:
+                        values.Add(variable.Name);
+                        break;
+
+                    case StructDeclarationSyntax { Name: { } type }:
+                        types.Add(type);
+                        break;
+
+                    case TemplateDeclarationSyntax template:
+                        types.UnionWith(template.ParameterNames);
+                        break;
+                }
+            }
+
+            // enum と typedef の名前は、構文木の種類に関係なくトークンから集める。
+            ShaderSyntaxToken[] tokens = [.. _program.Tree.Root.DescendantTokens()];
+
+            bool isTypedef = false;
+
+            for (int i = 1; i < tokens.Length; i++)
+            {
+                isTypedef |= tokens[i - 1].Text == "typedef";
+
+                if (tokens[i - 1].Text is "enum" or "class" or "struct" or "interface" or "using")
+                {
+                    types.Add(tokens[i].Text);
+                }
+                else if (tokens[i].Kind == ShaderSyntaxKind.SemicolonToken)
+                {
+                    if (isTypedef)
+                    {
+                        types.Add(tokens[i - 1].Text);
+                    }
+
+                    isTypedef = false;
+                }
+            }
+
+            values.ExceptWith(types);
+            return values;
+        }
+    }
+
     /// <summary><c>M::X</c> の <c>X</c> が、名前空間 <c>M</c> に存在しないか。</summary>
     public bool LacksMember(MemberAccessExpressionSyntax access)
     {
@@ -138,8 +209,16 @@ internal sealed class HlslNamespaces
             && !_usings.Any(u => u.Scope.Namespace == space)
             && !_compilation.UnanalyzedIdentifiers.Contains(access.Name)
             && !_program.Tree.PreprocessResult.Macros.ContainsKey(access.Name)
-            && !(_owners.TryGetValue(access.Name, out HashSet<string>? owners) && owners.Contains(space));
+            && !(_owners.TryGetValue(access.Name, out HashSet<string>? owners) && owners.Contains(space))
+            && !(IsFxcOnly && IsBufferMember(space, access.Name));
     }
+
+    /// <summary>FXC だけが、名前空間の中の <c>cbuffer</c> のメンバーを <c>N::x</c> で参照できる。</summary>
+    private bool IsFxcOnly => _program.Tree.Language is HlslLanguageOptions options && HlslCompilerSets.Of(options) == HlslCompilerSet.Fxc;
+
+    private bool IsBufferMember(string space, string name)
+        => _program.Tree.Root.DescendantNodesAndSelf().OfType<ConstantBufferDeclarationSyntax>()
+            .Any(b => b.Ancestors().OfType<NamespaceDeclarationSyntax>().Any(n => n.Name == space) && b.Fields.Any(f => f.Variables.Any(v => v.Name == name)));
 
     /// <summary>宣言しなくても参照できる名前か、宣言の位置を特定できない名前か。</summary>
     private bool IsPredefined(string name)

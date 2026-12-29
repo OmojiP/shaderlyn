@@ -9,8 +9,8 @@ using Shaderlyn.Semantics.Symbols;
 
 namespace Shaderlyn.Rules;
 
-/// <summary>HLSL 202x の <c>auto</c> の、使用できない場所と、型を推論できない値を報告する (HL0405)。</summary>
-/// <remarks>規則は、DXC 1.10 の結果に基づく。HLSL 2021 以前と FXC では、<c>auto</c> を使用できない (HL0003)。</remarks>
+/// <summary><c>auto</c> の、使用できない場所と、型を推論できない値を報告する (HL0405)。</summary>
+/// <remarks>規則は、DXC 1.10 の結果に基づく。DXC 1.10 は、HLSL 2021 以前でも警告だけで <c>auto</c> を受け付ける。FXC では <c>auto</c> を使用できない (HL0003)。</remarks>
 internal sealed class AutoTypeAnalyzer : HlslNodeAnalyzer
 {
     /// <inheritdoc/>
@@ -19,11 +19,6 @@ internal sealed class AutoTypeAnalyzer : HlslNodeAnalyzer
     /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
-        if (!scope.Program.Tree.Hlsl().Dialects.Any(d => d.LanguageVersion >= HlslLanguageVersion.Hlsl202x))
-        {
-            return;
-        }
-
         switch (node)
         {
             case VariableDeclarationSyntax { Type.NameToken: { Text: "auto" } type } declaration:

@@ -26,7 +26,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   行列でない型の `row_major`、`nointerpolation` と `linear` など)。DXC と FXC で決まりが違うものは、コンパイルするコンパイラのどれかが誤りにする場合に報告する ([HL0358](docs/rules/HL0358.md))
 - HL0359: 宣言の型に合わない種類のレジスタ (サンプラーの `c`、書き込みのできる資源の `t` など) と、誤った `register` の書き方 (cbuffer へのシェーダーの種類の指定、
   同じ種類のレジスタの重複、誤った空間、FXC のシェーダーモデル 5.1 より前での空間など。[HL0359](docs/rules/HL0359.md))
-- HL0360: 誤った `packoffset` (cbuffer・tbuffer の外の変数、4 成分の境界をまたぐ位置、`c` 以外のレジスタ、DXC での重なり、FXC での指定の有無の混在など。[HL0360](docs/rules/HL0360.md))
+- HL0360: 誤った `packoffset` (cbuffer・tbuffer の外の変数、4 成分の境界をまたぐ位置、`c` 以外のレジスタ、重なり、FXC での指定の有無の混在など。[HL0360](docs/rules/HL0360.md))
 - HL0361: 組み込み関数の、暗黙の変換をせずに特定の型だけを受け付ける引数に、ほかの型の値を渡している呼び出し (Interlocked の関数の `float` やベクトルの対象、
   `asuint` の `double`、`WaveActiveBitAnd` の `int`、`fma` の `float` など)。引数の型の表は DXC の組み込み関数の表から作る ([HL0361](docs/rules/HL0361.md))
 - HL0362: レイトレーシングのペイロードのアクセス修飾子 (`: read(…)`・`: write(…)`) の誤り。値を書き込むステージか読み取るステージが存在しない組み合わせ、
@@ -61,6 +61,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0369: パッチ定数関数の `InputPatch`・`OutputPatch` の要素の型の不一致と、メッシュシェーダーのペイロードと出力の大きさの合計の超過も報告する。
   `[patchconstantfunc]` に指定した関数が多重定義されている場合と、大きさを式で指定した `groupshared` の配列も検査する
 - HL0355: 関数の仮引数を `GetAttributeAtVertex`・`EvaluateAttribute*` に渡しているコードも、呼び出し元が渡す値をたどって検査する
+- CF0310 (HLSL): `Settings::_Tint` のように、定数バッファか変数の名前で修飾した式も報告する
 - HL0376: 実行時に決まる条件によって異なる値になる変数を使用したオフセットも報告する
 - HL0394: シェーダーモデル 6.10 以降での、ノードシェーダーとノードの入出力の型の使用も報告する (DXC)
 - HL0379: ライブラリの `export` の関数で受け渡す、ノードの入出力の型も報告する。HL0358: 関数に付けた `static` と `export` の組も報告する (DXC)
@@ -74,7 +75,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - HL0408: 列挙子に指定した整数の定数でない値と、違う列挙型の `case`、`enum class` の値の添字などの、列挙型の誤った使用 (DXC。[HL0408](docs/rules/HL0408.md))
 - HL0407: 1 つのエントリポイントでの、同じ `RWStructuredBuffer` への `IncrementCounter` と `DecrementCounter` の両方の使用 ([HL0407](docs/rules/HL0407.md))
 - HL0406: `RAYQUERY_FLAG_ALLOW_OPACITY_MICROMAPS` を指定していない `RayQuery` での `RAY_FLAG_FORCE_OMM_2_STATE` の使用と、`Barrier` に渡した、メモリの種類と同期の範囲の誤った組み合わせ、コンパイル時に決まらない値、ステージで指定できない値 (DXC。[HL0406](docs/rules/HL0406.md))
-- HL0405: HLSL 202x の `auto` の、初期値の不足・型を決められない初期値・使用できない場所での使用 ([HL0405](docs/rules/HL0405.md))
+- HL0405: `auto` の、初期値の不足・型を決められない初期値・使用できない場所での使用 ([HL0405](docs/rules/HL0405.md))
 - HL0402: `const` の `RayQuery` と `dx::HitObject` の値からの、状態を変更するメソッドの呼び出しも報告する
 - HL0372: 2 つ目の添字を付けていない `.mips[i]` と `.sample[i]` の値の使用も報告する
 - HL0358: `vector<…>`・`matrix<…>` に付けた `snorm`・`unorm` の誤りも報告する
@@ -389,6 +390,9 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 
 ### 修正
 
+- SG0363: 式か数値の既定値を持つ型の仮引数 (`int f<let N : int = 0>(int a)`) を省略した呼び出しを、報告しないようにした
+- CF0312・CF0404・HL0371 (HLSL): ベクトルの条件でスカラーの値を選択する条件演算子 (`(uv > 0 ? 1 : 0).xy`) の型を、ベクトルとして扱うようにした
+- CF0310 (HLSL): FXC でコンパイルするコードで、名前空間の中の `cbuffer` のメンバーを `N::x` と参照する式を、報告しないようにした
 - UN0103: どの構成でも到達する `#error` を、Unity のバージョンが特定でき、すべての include を解決できた場合はエラーにした。これまでは CF0104 (情報) で伝えていた
 - SL1021: 既定の重要度を警告からエラーに変更した。Unity は不正な値を構文エラーにし、シェーダーを読み込まない
 - Unreal: `--unreal-generate` が値を求めるマクロを増やした。引数のない関数、クラスの中の定数、整数の演算、`FMath` の式、
@@ -568,7 +572,7 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
   `[shader("…")]` を書かないエントリポイントも、システム値のセマンティクス (CF0302) とステージで使用できない機能 (SG0365) を検査する ([設定ファイル](docs/guide/configuration.md#units))
 - SG0366: Slang の `#language` の指令の誤り (知らないバージョン・言語の名前、バージョンを書いていない) と、1 つの翻訳単位に `#language` と GLSL の `#version`、
   または違うバージョンの `#language` を書いたもの (slangc の E15206・E15207・E15208・E00121・E00126。[SG0366](docs/rules/SG0366.md))
-- SG0367: `ByteAddressBuffer` の `LoadAligned`・`Store` の、2 のべき乗でない揃え (slangc の E41301。[SG0367](docs/rules/SG0367.md))
+- SG0367: `ByteAddressBuffer` の `LoadAligned`・`Store` の、2 のべき乗でない揃えと、揃えの倍数でない位置 (slangc の E41301・E41303。[SG0367](docs/rules/SG0367.md))
 - SG0368: メッシュシェーダーの出力の値の読み取り。`+=`・`++` による更新と、関数の引数を含む (slangc の E54005。[SG0368](docs/rules/SG0368.md))
 - SG0369: `abort` の引数に渡した構造体・行列・配列・文字列・ポインター・リソースなど (slangc の E55211。[SG0369](docs/rules/SG0369.md))
 - SG0370: `where optional` の制約のメソッドを `is` で確認しない呼び出しと、`__constraint` の対象の `This` (slangc の E30403・E30427。[SG0370](docs/rules/SG0370.md))

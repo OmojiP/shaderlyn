@@ -1,0 +1,65 @@
+namespace Shaderlyn.Tests;
+
+/// <summary>HLSL の規則が、書き方の違いに関係なく、測定した条件のとおりに報告することの検証。</summary>
+/// <remarks>期待する結果は、DXC 1.10.2611 と FXC 10.1 でコンパイルして確認したもの。</remarks>
+public sealed class HlslRuleConditionTests
+{
+    [Theory]
+    [InlineData("HL0360", false, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float4 a:packoffset(c0);float b:packoffset(c0);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a.x+b;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float3 a:packoffset(c0);float b:packoffset(c0);float c:packoffset(c0.y);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a.x+b+c;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float2 b:packoffset(c0.z);float3 a:packoffset(c0);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a.x+b.x;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float4 a[2]:packoffset(c0);float b:packoffset(c1.y);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a[1].x+b;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{S a:packoffset(c0);float4 b:packoffset(c1);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a.x+b.x;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float3 a:packoffset(c0);float2 b:packoffset(c0.z);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a.x;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float3 a:packoffset(c0);float2 b:packoffset(c0.z);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn b.x;\n}\n")]
+    [InlineData("HL0360", false, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float a:packoffset(c0.x);float b:packoffset(c0.x);float c:packoffset(c4);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn c;\n}\n")]
+    [InlineData("HL0360", true, false, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float a[4]:packoffset(c0);float b:packoffset(c0.w);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a[1]+b;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float x;float4 y;};struct D{float2 a[2];float b;};cbuffer A{float4 r0:packoffset(c0);float4 r1:packoffset(c1);float4x4 m:packoffset(c0);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn m[0].x+r0.x+r1.x;\n}\n")]
+    [InlineData("HL0360", false, false, "cbuffer C{float3 a:packoffset(c0.y);float b:packoffset(c0.x);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a.x+b;\n}\n")]
+    [InlineData("HL0360", true, false, "cbuffer C{int2 a[3]:packoffset(c2);int b:packoffset(c3.x);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a[idx].x+b;\n}\n")]
+    [InlineData("HL0360", false, false, "cbuffer C{int2 a[3]:packoffset(c2);int b:packoffset(c5);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a[idx].x+b;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float2 x;float y;};cbuffer A{float2 a[3]:packoffset(c0);float b:packoffset(c1.x);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn b;\n}\n")]
+    [InlineData("HL0360", true, false, "struct S{float2 x;float y;};cbuffer A{float2 a[3]:packoffset(c0);float b:packoffset(c1.x);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a[idx].x+a[1].x+b;\n}\n")]
+    [InlineData("HL0360", false, true, "struct S{float2 x;float y;};cbuffer A{float a:packoffset(c0);float b:packoffset(c0.x);float2 k[3]:packoffset(c5);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn k[idx].x+b;\n}\n")]
+    [InlineData("HL0360", true, true, "struct S{float2 x;float y;};cbuffer A{float2 a[3]:packoffset(c0);float b:packoffset(c1.x);float4 q[4]:packoffset(c9);};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn q[idx].x+b;\n}\n")]
+    [InlineData("HL0376", false, false, "Texture2D t;SamplerState s;\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn t.Sample(s,uv,int2(7,-8));\n}\n")]
+    [InlineData("HL0376", true, true, "Texture2D t;SamplerState s;\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nconst int2 k=int2(1,20)/2;return t.Sample(s,uv,k);\n}\n")]
+    [InlineData("HL0376", true, true, "Texture2D t;SamplerState s;\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nstatic const int2 k[2]={int2(0,1),int2(0,12)};return t.Sample(s,uv,k[1]);\n}\n")]
+    [InlineData("HL0376", false, false, "Texture2D t;SamplerState s;\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nstatic const int2 k[2]={int2(0,1),int2(0,12)};return t.Sample(s,uv,k[0]);\n}\n")]
+    [InlineData("HL0380", true, true, "cbuffer C{float4 w[4096];float z;};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn z;\n}\n")]
+    [InlineData("HL0380", true, false, "float4 w[4096];float z;\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn w[idx];\n}\n")]
+    [InlineData("HL0380", false, false, "cbuffer C{float w[4096];float z;};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn w[idx]+z;\n}\n")]
+    [InlineData("HL0380", false, false, "struct Z{float4x4 m[1000];float4 q[90];};cbuffer C{Z z;};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn z.q[idx%90];\n}\n")]
+    [InlineData("HL0380", false, false, "cbuffer C{float4 a[4000];float4 b[96];};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a[idx]+b[idx];\n}\n")]
+    [InlineData("HL0380", true, true, "cbuffer C{float4 a[4000];float4 b[97];};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn a[idx]+b[idx];\n}\n")]
+    [InlineData("HL0397", true, true, "struct S{static float n;};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nS::n=2;return 1;\n}\n")]
+    [InlineData("HL0397", true, true, "struct S{static float n;};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nS s;return s.n;\n}\n")]
+    [InlineData("HL0397", true, true, "struct S{static int n;};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nS::n=1;return S::n;\n}\n")]
+    [InlineData("HL0410", true, true, "struct S{float z;};\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn S::z;\n}\n")]
+    [InlineData("HL0359", true, true, "Texture2D t:register(tt);\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn 1;\n}\n")]
+    [InlineData("HL0359", false, false, "Texture2D t:register(t);\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn 1;\n}\n")]
+    [InlineData("HL0359", true, true, "float q:register(cc);\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn q;\n}\n")]
+    [InlineData("HL0359", true, false, "struct S{float a;};S q:register(bb);\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn q.a;\n}\n")]
+    [InlineData("HL0359", false, false, "Texture2D t:register(T1);\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn 1;\n}\n")]
+    [InlineData("CF0310", true, true, "cbuffer C{float z;};\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn C::z;\n}\n")]
+    [InlineData("CF0310", false, false, "namespace N{float z;}\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn N::z;\n}\n")]
+    [InlineData("CF0310", false, false, "cbuffer C{float z;};float C;\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn z;\n}\n")]
+    [InlineData("CF0310", true, false, "namespace N{cbuffer C{float z;};}\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn N::z;\n}\n")]
+    [InlineData("CF0310", true, true, "float v;\nfloat4 main(float4 pos : SV_Position) : SV_Target\n{\nreturn v::z;\n}\n")]
+    [InlineData("HL0391", false, true, "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nfloat2 t;t*=2;return t.y;\n}\n")]
+    [InlineData("HL0391", false, true, "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nfloat3 t;t+=1;return t.xy.xyxy;\n}\n")]
+    [InlineData("HL0391", false, false, "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nfloat2 t;t.x*=2;return t.y;\n}\n")]
+    [InlineData("HL0391", false, false, "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nfloat2 t;t.y=1;t*=2;return t.y;\n}\n")]
+    [InlineData("HL0391", false, false, "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nfloat2 t;t.y=1;t=t+uv;return t.y;\n}\n")]
+    [InlineData("HL0391", false, false, "struct W{float a;float b;};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nW w;w.a=1;return w.a+1;\n}\n")]
+    [InlineData("HL0391", false, false, "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nfloat3 t;t.x=1;t.y=t.x;t*=2;return t.xyxy;\n}\n")]
+    [InlineData("HL0391", false, true, "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nfloat3 t;t.x=1;t.y=t.x;t*=2;return t.xyzx;\n}\n")]
+    [InlineData("HL0391", false, false, "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nfloat v;for(int i=0;i<2;i++)v+=i;return v;\n}\n")]
+    [InlineData("HL0396", false, false, "template<int N>float f(){_Static_assert(N>2,\"x\");return N;}\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nreturn 1;\n}\n")]
+    [InlineData("HL0396", true, false, "template<int N>struct Q{_Static_assert(N>2,\"x\");float v;};\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0, nointerpolation uint idx : TEXCOORD1) : SV_Target\n{\nQ<1> q;q.v=1;return q.v;\n}\n")]
+    public void コンパイラと同じ条件で報告する(string id, bool dxc, bool fxc, string code)
+    {
+        Assert.Equal(dxc, HlslFileAnalysis.Count(code, "ps", fxc: false, id) > 0);
+        Assert.Equal(fxc, HlslFileAnalysis.Count(code, "ps", fxc: true, id) > 0);
+    }
+}

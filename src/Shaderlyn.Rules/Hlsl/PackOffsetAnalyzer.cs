@@ -15,7 +15,8 @@ namespace Shaderlyn.Rules;
 /// <summary>誤った packoffset の指定を報告する (HL0360)。</summary>
 /// <remarks>
 /// 決まりは DXC 1.10 と FXC 10.1 の実測に基づく。木をコンパイルするコンパイラのどれかが誤りにするものを報告し、片方だけが誤りにするものはそのコンパイラを添える。
-/// 重なりは、配列でないスカラーとベクトルの変数どうしだけを比較する。
+/// 重なりの条件は、コンパイラによって異なる。DXC は、開始の位置が異なる変数の、配列や行列の余白を数えない範囲を比較する。
+/// FXC は、使用する <c>cbuffer</c> だけについて、実際に配置される成分を比較する。実行時に決まる添字で参照する変数の重なりは、誤りにしない。
 /// </remarks>
 internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
 {
@@ -26,6 +27,7 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
     protected override void Analyze(SyntaxTreeAnalysisContext context, ShaderCompilation compilation)
     {
         ReportedLocations reported = new(compilation);
+        Dictionary<AnalyzedProgram, Layout> layouts = [];
 
         void Report(Location? location, string message)
         {
@@ -54,7 +56,12 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
 
                     break;
                 case ConstantBufferDeclarationSyntax buffer:
-                    CheckBuffer(compilation, program, buffer, compilers, Report);
+                    if (!layouts.TryGetValue(program, out Layout? layout))
+                    {
+                        layouts.Add(program, layout = new Layout(compilation, program, language));
+                    }
+
+                    CheckBuffer(compilation, program, buffer, compilers, layout, Report);
                     break;
             }
         }
@@ -69,16 +76,19 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
     /// <param name="program">木。</param>
     /// <param name="buffer">cbuffer・tbuffer。</param>
     /// <param name="compilers">木をコンパイルするコンパイラ。</param>
+    /// <param name="layout">変数の配置。</param>
     /// <param name="report">報告する関数。</param>
     private static void CheckBuffer(
         ShaderCompilation compilation,
         AnalyzedProgram program,
         ConstantBufferDeclarationSyntax buffer,
         HlslCompilerSet compilers,
+        Layout layout,
         Action<Location?, string> report)
     {
         List<(VariableDeclaratorSyntax Variable, bool Packed)> members = [];
-        List<(string Name, int Start, int End)> ranges = [];
+        List<(string Name, int Start, int? Count, HashSet<int>? Components)> placed = [];
+        bool isUsed = buffer.Keyword.Text == "cbuffer" && buffer.Fields.Any(f => f.Variables.Any(layout.IsUsed));
 
         foreach (VariableDeclarationSyntax field in buffer.Fields.Where(f => !f.HasModifier("static")))
         {
@@ -100,15 +110,36 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
                 members.Add((variable, variable.Semantics.Any(IsPackOffset)));
 
                 // DXC は最後の packoffset を使用する。
-                if ((compilers & HlslCompilerSet.Dxc) != 0 && last is not null && RangeOf(compilation, field, variable, last) is { } range)
+                if (last is null || StartOf(last) is not { } start)
                 {
-                    if (ranges.FirstOrDefault(r => r.Start < range.End && range.Start < r.End) is { Name: { } other })
+                    continue;
+                }
+
+                int? count = layout.CountOf(field, variable);
+                HashSet<int>? components = isUsed && !layout.IsIndexedDynamically(variable) ? layout.ComponentsOf(start, field, variable) : null;
+
+                foreach ((string name, int otherStart, int? otherCount, HashSet<int>? otherComponents) in placed)
+                {
+                    HlslCompilerSet rejecting = HlslCompilerSet.None;
+
+                    if (start != otherStart && count is { } length && otherCount is { } otherLength && start < otherStart + otherLength && otherStart < start + length)
                     {
-                        report(last.GetLocation(), $"'{variable.Name}' の packoffset が '{other}' と重なっています。{HlslCompilerSet.Dxc.Suffix(compilers)}");
+                        rejecting |= HlslCompilerSet.Dxc;
                     }
 
-                    ranges.Add((variable.Name, range.Start, range.End));
+                    if (components is not null && otherComponents?.Overlaps(components) == true)
+                    {
+                        rejecting |= HlslCompilerSet.Fxc;
+                    }
+
+                    if ((rejecting & compilers) != HlslCompilerSet.None)
+                    {
+                        report(last.GetLocation(), $"'{variable.Name}' の packoffset が '{name}' と重なっています。{rejecting.Suffix(compilers)}");
+                        break;
+                    }
                 }
+
+                placed.Add((variable.Name, start, count, components));
             }
         }
 
@@ -177,22 +208,18 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
             : null;
     }
 
-    /// <summary>packoffset が占める成分の範囲 (c1.y → 5 から)。</summary>
-    /// <returns>範囲。配列でないスカラーとベクトルでないか、読み取れない場合は <see langword="null"/>。</returns>
-    private static (int Start, int End)? RangeOf(ShaderCompilation compilation, VariableDeclarationSyntax field, VariableDeclaratorSyntax variable, SemanticSyntax annotation)
+    /// <summary>packoffset の位置を、成分の番号で表した値 (c1.y → 5)。読み取れない場合は <see langword="null"/>。</summary>
+    private static int? StartOf(SemanticSyntax annotation)
     {
         Match match = OffsetPattern().Match(string.Concat(annotation.ArgumentTokens.Select(t => t.Text)));
 
-        if (!match.Success || variable.IsArray
-            || !compilation.TypeSystem.TryDescribeNumeric(field.Type.Name, out ShaderNumericShape shape) || shape.Kind == ShaderNumericKind.Matrix
-            || !int.TryParse(match.Groups["register"].ValueSpan[1..], out int index))
+        if (!match.Success || !int.TryParse(match.Groups["register"].ValueSpan[1..], out int index))
         {
             return null;
         }
 
         int offset = match.Groups["component"].Success ? Math.Max("xyzw".IndexOf(match.Groups["component"].Value[0]), "rgba".IndexOf(match.Groups["component"].Value[0])) : 0;
-        int start = (index * 4) + offset;
-        return (start, start + shape.Columns);
+        return (index * 4) + offset;
     }
 
     /// <summary>木の中で宣言された構造体の名前か。</summary>
@@ -202,4 +229,169 @@ internal sealed partial class PackOffsetAnalyzer : SemanticRuleAnalyzer
     /// <summary>packoffset の引数 (<c>c0</c>・<c>c1.y</c>)。</summary>
     [GeneratedRegex(@"^(?<register>[A-Za-z]\d+)(\.(?<component>[A-Za-z]+))?$")]
     private static partial Regex OffsetPattern();
+
+    /// <summary>定数バッファの変数の配置。</summary>
+    private sealed class Layout(ShaderCompilation compilation, AnalyzedProgram program, HlslLanguageOptions language)
+    {
+        private const int MaxDepth = 8;
+        private const int MaxComponents = 16384;
+
+        private readonly HlslAggregateTypes _types = new(compilation, program);
+        private readonly HlslConstantEvaluator _constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
+        private readonly HlslConsumedVariables _used = new(compilation, program);
+        private readonly bool _sixteenBit = language.Dialects.IsDefaultOrEmpty || language.Dialects.Any(d => d.Enable16BitTypes);
+
+        private HashSet<string>? _indexed;
+
+        /// <summary>出力するコードで変数を使用するか。</summary>
+        public bool IsUsed(VariableDeclaratorSyntax variable) => _used.Contains(variable);
+
+        /// <summary>実行時に決まる添字で、変数の要素を参照するか。</summary>
+        public bool IsIndexedDynamically(VariableDeclaratorSyntax variable)
+        {
+            _indexed ??= [.. program.Tree.Root.DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>()
+                .Where(e => _constants.Evaluate(e.Index) is null)
+                .SelectMany(e => e.Target.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>())
+                .Select(i => i.Name)];
+            return _indexed.Contains(variable.Name);
+        }
+
+        /// <summary>余白を数えない、4 バイト単位の成分の数。特定できない場合は <see langword="null"/>。</summary>
+        public int? CountOf(VariableDeclarationSyntax field, VariableDeclaratorSyntax variable, int depth = 0)
+        {
+            if (ElementsOf(field, variable) is not { } elements)
+            {
+                return null;
+            }
+
+            if (compilation.TypeSystem.TryDescribeNumeric(field.Type.Name, out ShaderNumericShape shape))
+            {
+                return WidthOf(shape.BaseName) is { } width ? elements * shape.Rows * shape.Columns * width : null;
+            }
+
+            int total = 0;
+
+            foreach ((VariableDeclarationSyntax member, VariableDeclaratorSyntax inner) in MembersOf(field.Type.Name, depth) ?? [(field, variable)])
+            {
+                if (ReferenceEquals(inner, variable) || CountOf(member, inner, depth + 1) is not { } count)
+                {
+                    return null;
+                }
+
+                total += count;
+            }
+
+            return total * elements;
+        }
+
+        /// <summary>FXC が変数を配置する成分の番号。特定できない場合は <see langword="null"/>。</summary>
+        public HashSet<int>? ComponentsOf(int start, VariableDeclarationSyntax field, VariableDeclaratorSyntax variable)
+        {
+            HashSet<int> components = [];
+            return Place(components, start, field, variable, 0) is null ? null : components;
+        }
+
+        private int? Place(HashSet<int> components, int offset, VariableDeclarationSyntax field, VariableDeclaratorSyntax variable, int depth)
+        {
+            if (ElementsOf(field, variable) is not { } elements)
+            {
+                return null;
+            }
+
+            bool isNumeric = compilation.TypeSystem.TryDescribeNumeric(field.Type.Name, out ShaderNumericShape shape);
+            (VariableDeclarationSyntax, VariableDeclaratorSyntax)[]? members = isNumeric ? null : MembersOf(field.Type.Name, depth);
+
+            if (isNumeric ? WidthOf(shape.BaseName) != 1 : members is null)
+            {
+                return null;
+            }
+
+            (int Registers, int Columns)? matrix = null;
+
+            if (isNumeric && shape.Kind == ShaderNumericKind.Matrix)
+            {
+                bool isRowMajor = Has("row_major");
+
+                // 行と列のどちらを優先するかは、コンパイラの指定や #pragma pack_matrix で変わる。
+                if (!isRowMajor && !Has("column_major") && shape.Rows != shape.Columns)
+                {
+                    return null;
+                }
+
+                matrix = isRowMajor ? (shape.Rows, shape.Columns) : (shape.Columns, shape.Rows);
+            }
+
+            for (int i = 0; i < elements; i++)
+            {
+                int length = shape.Rows * shape.Columns;
+
+                if (variable.IsArray || field.Type.ArrayRanks.Length > 0 || !isNumeric || matrix is not null || (offset % 4) + length > 4)
+                {
+                    offset = (offset + 3) / 4 * 4;
+                }
+
+                if (members is not null)
+                {
+                    foreach ((VariableDeclarationSyntax member, VariableDeclaratorSyntax inner) in members)
+                    {
+                        if (Place(components, offset, member, inner, depth + 1) is not { } end)
+                        {
+                            return null;
+                        }
+
+                        offset = end;
+                    }
+                }
+                else if (matrix is { } order)
+                {
+                    for (int register = 0; register < order.Registers; register++)
+                    {
+                        components.UnionWith(Enumerable.Range(offset + (register * 4), order.Columns));
+                    }
+
+                    offset += ((order.Registers - 1) * 4) + order.Columns;
+                }
+                else
+                {
+                    components.UnionWith(Enumerable.Range(offset, length));
+                    offset += length;
+                }
+            }
+
+            return offset;
+
+            bool Has(string modifier) => field.HasModifier(modifier) || field.Type.ModifierTokens.Any(t => t.Text == modifier);
+        }
+
+        /// <summary>配列の要素の総数。配列でない場合は 1、特定できない場合は <see langword="null"/>。</summary>
+        private int? ElementsOf(VariableDeclarationSyntax field, VariableDeclaratorSyntax variable)
+        {
+            long total = 1;
+
+            foreach (int? length in _types.Declared(field.Type.Name, variable.AllArrayRanks).Dimensions)
+            {
+                if (length is not > 0 || (total *= length.Value) > MaxComponents)
+                {
+                    return null;
+                }
+            }
+
+            return (int)total;
+        }
+
+        /// <summary>構造体のフィールド。構造体を特定できない場合は <see langword="null"/>。</summary>
+        private (VariableDeclarationSyntax, VariableDeclaratorSyntax)[]? MembersOf(string type, int depth)
+            => depth > MaxDepth || program.Structs.Where(s => s.Name == type).ToArray() is not [{ BaseType: null, Parent: not TemplateDeclarationSyntax } structure]
+                ? null
+                : [.. structure.Fields.Where(f => !f.HasModifier("static")).SelectMany(f => f.Variables.Select(v => (f, v)))];
+
+        /// <summary>スカラーの大きさ (4 バイト単位)。4 バイトの倍数でない場合は <see langword="null"/>。</summary>
+        private int? WidthOf(string name) => name switch
+        {
+            "float" or "int" or "uint" or "bool" or "dword" or "float32_t" or "int32_t" or "uint32_t" => 1,
+            "half" or "min16float" or "min10float" or "min16int" or "min12int" or "min16uint" => _sixteenBit ? null : 1,
+            "double" or "float64_t" or "int64_t" or "uint64_t" => 2,
+            _ => null,
+        };
+    }
 }

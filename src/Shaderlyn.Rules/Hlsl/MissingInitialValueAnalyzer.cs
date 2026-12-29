@@ -57,7 +57,9 @@ internal sealed class MissingInitialValueAnalyzer : HlslNodeAnalyzer
             {
                 if (structure.Name.Length > 0 && structure.Parent is not TemplateDeclarationSyntax && !IsDefined(structure.Name, variable.Name, scope))
                 {
-                    scope.Report(variable, variable.NameToken, HlslCompilerSet.Fxc,
+                    // DXC は、出力するコードで使用する場合だけ、検証で誤りにする。
+                    HlslCompilerSet rejecting = !variable.IsArray && scope.Consumed.Contains(variable) ? HlslCompilerSet.Both : HlslCompilerSet.Fxc;
+                    scope.Report(variable, variable.NameToken, rejecting,
                         $"静的なメンバー '{structure.Name}::{variable.Name}' の定義が存在しません。構造体の外に 'static {declaration.Type.NameToken.Text} {structure.Name}::{variable.Name} = …;' と書いてください");
                 }
             }

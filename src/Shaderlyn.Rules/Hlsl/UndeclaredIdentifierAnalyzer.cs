@@ -98,6 +98,15 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                 {
                     undeclaredTypes.TryAdd((memberLocation.FilePath, memberLocation.Span.Start), (memberLocation, access.Name, "この名前空間に"));
                 }
+                else if (program.Tree.Language is HlslLanguageOptions
+                         && !compilation.IsSlang
+                         && access.Target is IdentifierExpressionSyntax value
+                         && compilation.IsReportable(value.Identifier)
+                         && compilation.HasCompleteDependenciesAt(access)
+                         && hlslTypes.NamespacesOf(program).IsValueOnly(value))
+                {
+                    undeclaredTypes.TryAdd((qualifier.FilePath, qualifier.Span.Start), (qualifier, value.Name, ":: の左に使用できる型か名前空間として"));
+                }
 
                 continue;
             }

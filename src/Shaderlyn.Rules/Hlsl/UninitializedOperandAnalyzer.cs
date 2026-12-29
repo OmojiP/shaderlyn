@@ -87,7 +87,7 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                     continue;
                 }
 
-                HlslCompilerSet rejecting = OutputOf(access, name, value) & compilers;
+                HlslCompilerSet rejecting = OutputOf(access, name, value, [.. read.Where(c => !written.Contains(c))]) & compilers;
 
                 if (rejecting.HasFlag(HlslCompilerSet.Dxc) && IsAssignedConstantLater(identifier))
                 {
@@ -181,7 +181,11 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
         private static bool HasAttribute(ForStatementSyntax loop, string name) => HlslLoop.Create(loop) is { } created && created.Attributes.Any(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>値を演算に使用し、その結果を出力する場合に、誤りにするコンパイラ。</summary>
-        private HlslCompilerSet OutputOf(ExpressionSyntax access, string name, HlslComponent value)
+        /// <param name="access">変数の値。</param>
+        /// <param name="name">変数の名前。</param>
+        /// <param name="value">変数の成分。</param>
+        /// <param name="missing">値を代入していない成分。</param>
+        private HlslCompilerSet OutputOf(ExpressionSyntax access, string name, HlslComponent value, HashSet<HlslComponent> missing)
         {
             // color.rgb += x は、color の値を使用する演算。
             if (access.Parent is AssignmentExpressionSyntax { OperatorToken.Text: not "=" } compound && compound.Left == access)
@@ -195,14 +199,14 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                 bool folds = !IsDxcOperation(symbol, access, compound.Right)
                     || compound.Ancestors().OfType<ForStatementSyntax>().Any(l => !IsUnrolledByDxc(compound, l));
 
-                return compound.Parent is ExpressionStatementSyntax statement && IsOutputLater(statement, name, value, access, 0)
+                return compound.Parent is ExpressionStatementSyntax statement && IsOutputLater(statement, name, value, access, 0, missing)
                     ? HlslCompilerSet.Fxc | (folds && !(access is IdentifierExpressionSyntax && KeepsUndefined(symbol, access, compound.Right) && StoresUndefined(statement, name, [name])) ? HlslCompilerSet.None : HlslCompilerSet.Dxc)
                     : HlslCompilerSet.None;
             }
 
             if (access.Parent is PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" or "--" } or PostfixUnaryExpressionSyntax)
             {
-                return access.Parent.Parent is ExpressionStatementSyntax statement && IsOutputLater(statement, name, value, access, 0)
+                return access.Parent.Parent is ExpressionStatementSyntax statement && IsOutputLater(statement, name, value, access, 0, missing)
                     ? HlslCompilerSet.Fxc | (access is IdentifierExpressionSyntax && IsInteger(access) && StoresUndefined(statement, name, [name]) ? HlslCompilerSet.Dxc : HlslCompilerSet.None)
                     : HlslCompilerSet.None;
             }
@@ -249,6 +253,14 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
             if (operated == HlslCompilerSet.None && user is VariableDeclaratorSyntax { IsArray: false } or AssignmentExpressionSyntax { OperatorToken.Text: "=", Left: IdentifierExpressionSyntax, Parent: ExpressionStatementSyntax })
             {
                 return OutputOfCopy(user, access, 0);
+            }
+
+            // t = t + x は、成分ごとの演算の結果を同じ変数に入れる。
+            if (operated != HlslCompilerSet.None && access is IdentifierExpressionSyntax
+                && user is AssignmentExpressionSyntax { OperatorToken.Text: "=", Left: IdentifierExpressionSyntax self, Parent: ExpressionStatementSyntax renewed } && self.Name == name
+                && access.Ancestors().TakeWhile(a => a != user).All(a => a is BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } or ParenthesizedExpressionSyntax))
+            {
+                return IsOutputLater(renewed, name, value, self, 0, missing) ? operated : HlslCompilerSet.None;
             }
 
             return operated != HlslCompilerSet.None && IsOutputBy(user, 0) ? operated : HlslCompilerSet.None;
@@ -587,7 +599,8 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
         /// <param name="value">変数の成分。<see langword="null"/> の場合は宣言から求める。</param>
         /// <param name="target">書き込み先の式。変数の全体の場合は <see langword="null"/>。</param>
         /// <param name="depth">値を受け渡した変数の数。</param>
-        private bool IsOutputLater(StatementSyntax statement, string name, HlslComponent? value, ExpressionSyntax? target, int depth)
+        /// <param name="missing">結果も不定になる成分。どの成分かを特定できない場合は <see langword="null"/>。</param>
+        private bool IsOutputLater(StatementSyntax statement, string name, HlslComponent? value, ExpressionSyntax? target, int depth, HashSet<HlslComponent>? missing = null)
         {
             if (depth > MaxDepth || !IsUnique(name) || (value ?? Declared(name)) is not { } components || LeavesBody(statement))
             {
@@ -626,7 +639,7 @@ internal sealed class UninitializedOperandAnalyzer : HlslNodeAnalyzer
                 ExpressionSyntax access = AccessOf(i);
                 (ImmutableArray<HlslComponent> read, bool isReadExact) = components.Select(access, scope);
 
-                return isReadExact && stored.All(read.Contains)
+                return isReadExact && (missing is null ? stored.All(read.Contains) : read.Any(missing.Contains))
                        && !IndexRangeAnalyzer.IsDead(i, scope.Constants, HlslConstantForm.Propagated)
                        && Climb(access).User is { } user && IsOutputBy(user, depth + 1);
             });

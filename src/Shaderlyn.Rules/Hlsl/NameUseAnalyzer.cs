@@ -20,6 +20,30 @@ internal sealed class NameUseAnalyzer : HlslNodeAnalyzer
     /// <inheritdoc/>
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
+        // メソッドの中の S::x は、自分のフィールドを指す。
+        if (node is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken, Target: IdentifierExpressionSyntax type } member)
+        {
+            if (scope.Program.Structs.Where(s => s.Name == type.Name).ToArray() is [{ BaseTypeName: null, Parent: not TemplateDeclarationSyntax } structure]
+                && structure.Fields.Any(f => !f.HasModifier("static") && f.Variables.Any(v => v.Name == member.Name))
+                && !structure.Members.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == member.Name)
+                && !member.Ancestors().Any(a => a is StructDeclarationSyntax or FunctionDeclarationSyntax { QualifierTokens.IsEmpty: false }))
+            {
+                scope.Report(member, member.NameToken, HlslCompilerSet.Both, $"'{member.Name}' は構造体 '{type.Name}' の static でないフィールドなので、{type.Name}:: では参照できません。変数から '.' で参照してください。");
+            }
+
+            return;
+        }
+
+        if (node is InvocationExpressionSyntax { HasTypeArguments: false, Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } called })
+        {
+            if (scope.Types.TypeOf(called.Target) is { IsArray: false } owner && IsCallableField(owner.Name, called.Name, scope, 0) == false)
+            {
+                scope.Report(called, called.NameToken, HlslCompilerSet.Both, $"'{called.Name}' は構造体 '{owner.Name}' のフィールドなので、呼び出せません。");
+            }
+
+            return;
+        }
+
         if (node is not IdentifierExpressionSyntax { Name: { } name } identifier
             || scope.Compilation.UnanalyzedIdentifiers.Contains(name)
             || scope.Compilation.Environment.IsDefinedByEngine(name))
@@ -54,6 +78,20 @@ internal sealed class NameUseAnalyzer : HlslNodeAnalyzer
         {
             CheckTypeOrBuffer(identifier, name, scope);
         }
+    }
+
+    /// <summary>構造体のメンバーを呼び出せるか。数値のフィールドの場合は <see langword="false"/>、メソッドか、特定できない場合は <see langword="null"/>。</summary>
+    private static bool? IsCallableField(string type, string name, Scope scope, int depth)
+    {
+        if (depth > 8 || scope.Program.Structs.Where(s => s.Name == type).ToArray() is not [{ Parent: not TemplateDeclarationSyntax } structure]
+            || structure.Members.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == name))
+        {
+            return null;
+        }
+
+        return structure.Fields.FirstOrDefault(f => f.Variables.Any(v => v.Name == name)) is { } field
+            ? scope.IsNumeric(field.Type.Name) ? false : null
+            : structure.BaseTypeName is { } parent ? IsCallableField(parent, name, scope, depth + 1) : null;
     }
 
     /// <summary>どの構成でも、呼び出せない変数を指すか。</summary>

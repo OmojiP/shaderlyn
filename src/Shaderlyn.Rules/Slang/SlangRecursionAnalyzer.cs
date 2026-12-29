@@ -10,7 +10,7 @@ using Shaderlyn.Semantics.Programs;
 namespace Shaderlyn.Rules.Slang;
 
 /// <summary>Slang の、エントリポイントから到達する再帰を検査する (SG0371)。</summary>
-/// <remarks>slangc は、呼び出しが取り除かれる場合は誤りにしない。取り除かれないことを確認できない呼び出しは報告しない。</remarks>
+/// <remarks>呼び出しが取り除かれないことと、呼び出す関数は <see cref="SlangExecutedCode"/> で判定する。</remarks>
 internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
@@ -29,35 +29,36 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
-            Dictionary<string, FunctionDeclarationSyntax> functions = program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
-                .Where(f => f.IsDefinition && f.Body is not null)
-                .GroupBy(f => f.Name, StringComparer.Ordinal)
-                // 組み込み関数と同じ名前の関数の中の呼び出しは、組み込み関数を呼び出す場合がある。
-                .Where(g => g.Count() == 1 && g.First().Parent is CompilationUnitSyntax && !compilation.TypeSystem.FunctionNames.Contains(g.Key))
-                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-            Dictionary<FunctionDeclarationSyntax, (InvocationExpressionSyntax Call, FunctionDeclarationSyntax Callee)[]> calls = [];
+            SlangExecutedCode executed = new(compilation, program);
+            SlangGenericValues generics = new(compilation, program, executed);
+            FunctionDeclarationSyntax[] all = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()];
+            Dictionary<FunctionDeclarationSyntax, (InvocationExpressionSyntax Call, FunctionDeclarationSyntax Callee)[]> calls = all.Where(f => f.Body is not null)
+                .ToDictionary(f => f, f => executed.CallsIn(f).Where(c => IsSameInstance(c.Call, f, c.Callee, generics)).ToArray());
 
-            foreach (FunctionDeclarationSyntax function in functions.Values)
+            // 循環に含まれない関数を取り除く。
+            while (calls.Where(c => !c.Value.Any(v => calls.ContainsKey(v.Callee))).Select(c => c.Key).ToArray() is { Length: > 0 } leaves)
             {
-                calls[function] = [.. function.Body!.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
-                    .Select(c => (c, Callee: CalleeOf(c, functions)))
-                    .Where(c => c.Callee is not null && IsKept(c.c, function) && IsSameInstance(c.c, function, c.Callee))
-                    .Select(c => (c.c, c.Callee!))];
+                foreach (FunctionDeclarationSyntax leaf in leaves)
+                {
+                    calls.Remove(leaf);
+                }
             }
 
-            SlangExecutedCode? executed = null;
-            FunctionDeclarationSyntax[] all = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()];
+            if (calls.Count == 0)
+            {
+                continue;
+            }
+
             ILookup<string, InvocationExpressionSyntax> differentiated = program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
                 .Where(c => SlangCustomDerivativeAnalyzer.DifferentiatedFunction(c) is not null).ToLookup(c => SlangCustomDerivativeAnalyzer.DifferentiatedFunction(c)!.Value.Name);
 
             // slangc は、循環の外から呼び出された関数の中の呼び出しだけに誤りを出力する。
-
-            foreach (FunctionDeclarationSyntax function in functions.Values)
+            foreach (FunctionDeclarationSyntax function in calls.Keys)
             {
                 if (calls[function].Where(c => Reaches(c.Callee, function, calls)).Select(c => c.Call).FirstOrDefault() is not { } recursive
                     || !compilation.IsReportable(recursive)
                     || recursive.GetLocation() is not { } location
-                    || (!(executed ??= new(compilation, program)).IsCalled(function, caller => !Reaches(function, caller, calls)) && !IsDifferentiated(function)))
+                    || (!executed.IsCalled(function, caller => !Reaches(function, caller, calls)) && !IsDifferentiated(function)))
                 {
                     continue;
                 }
@@ -69,19 +70,21 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
             // fwd_diff(f)・bwd_diff(f) は、自分で書いた微分の関数が存在しない場合に、f の中の呼び出しを微分する。
             bool IsDifferentiated(FunctionDeclarationSyntax function)
                 => differentiated[function.Name].Any(c => SlangCustomDerivativeAnalyzer.DerivativeOf(function, SlangCustomDerivativeAnalyzer.DifferentiatedFunction(c)!.Value.Backward, all) is null
-                                                          && executed!.IsExecuted(c));
+                                                          && executed.IsExecuted(c));
         }
     }
 
-    private static FunctionDeclarationSyntax? CalleeOf(InvocationExpressionSyntax call, Dictionary<string, FunctionDeclarationSyntax> functions)
+    /// <summary>ジェネリックでない関数の呼び出しか、自分の仮引数をそのまま型引数にした自分自身の呼び出しか。型引数が変わる呼び出しは、別の関数を呼び出す。</summary>
+    private static bool IsSameInstance(InvocationExpressionSyntax call, FunctionDeclarationSyntax caller, FunctionDeclarationSyntax callee, SlangGenericValues generics)
     {
-        return SlangExecutedCode.CalleeName(call) is { } name && functions.TryGetValue(name, out FunctionDeclarationSyntax? callee)
-            && callee.ParameterList.Count() == call.ArgumentExpressions.Count() ? callee : null;
-    }
+        if (callee.Parent is StructDeclarationSyntax { GenericParameterTokens: { IsDefaultOrEmpty: false } parameters }
+            && (callee.Parent != caller.Parent
+                || (call.Target is MemberAccessExpressionSyntax { Target: not IdentifierExpressionSyntax { Name: "this" } }
+                    && !(generics.ReceiverType(call) is { } type && type.Where(t => t.Kind != ShaderSyntaxKind.CommaToken).Select(t => t.Text).SequenceEqual(SlangGenericNames.Of(parameters))))))
+        {
+            return false;
+        }
 
-    /// <summary>ジェネリックでない関数の呼び出しか、自分の仮引数をそのまま型引数にした自分自身の呼び出しか。</summary>
-    private static bool IsSameInstance(InvocationExpressionSyntax call, FunctionDeclarationSyntax caller, FunctionDeclarationSyntax callee)
-    {
         if (callee.GenericParameterTokens.IsDefaultOrEmpty)
         {
             return caller.GenericParameterTokens.IsDefaultOrEmpty;
@@ -118,7 +121,7 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
                 return true;
             }
 
-            foreach ((_, FunctionDeclarationSyntax callee) in calls[current])
+            foreach ((_, FunctionDeclarationSyntax callee) in calls.GetValueOrDefault(current) ?? [])
             {
                 if (seen.Add(callee))
                 {
@@ -128,50 +131,5 @@ internal sealed class SlangRecursionAnalyzer : SemanticRuleAnalyzer
         }
 
         return false;
-    }
-
-    /// <summary>呼び出しを囲む条件と、前にある <c>return</c> の条件が、どれも関数の仮引数と 0 でない範囲の比較か。</summary>
-    private static bool IsKept(InvocationExpressionSyntax call, FunctionDeclarationSyntax function)
-    {
-        SyntaxNode child = call;
-
-        for (SyntaxNode? parent = call.Parent; parent is not null && parent != function; child = parent, parent = parent.Parent)
-        {
-            switch (parent)
-            {
-                case BlockStatementSyntax block:
-                    foreach (StatementSyntax previous in block.Statements.TakeWhile(s => s != child))
-                    {
-                        if (previous.DescendantNodesAndSelf().Any(n => n is ReturnStatementSyntax or JumpStatementSyntax or IncompleteStatementSyntax)
-                            && previous is not IfStatementSyntax { ElseStatement: null } | !DependsOnParameter((previous as IfStatementSyntax)?.Condition, function))
-                        {
-                            return false;
-                        }
-                    }
-
-                    break;
-
-                case IfStatementSyntax branch when child != branch.Condition && !DependsOnParameter(branch.Condition, function):
-                case ConditionalExpressionSyntax conditional when child != conditional.Condition && !DependsOnParameter(conditional.Condition, function):
-                case StatementSyntax and not (IfStatementSyntax or ExpressionStatementSyntax or LocalDeclarationStatementSyntax or ReturnStatementSyntax):
-                case BinaryExpressionSyntax { OperatorToken.Kind: ShaderSyntaxKind.AmpersandAmpersandToken or ShaderSyntaxKind.BarBarToken }:
-                    return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool DependsOnParameter(ExpressionSyntax? condition, FunctionDeclarationSyntax function)
-    {
-        while (condition is ParenthesizedExpressionSyntax parenthesized)
-        {
-            condition = parenthesized.Expression;
-        }
-
-        return condition is BinaryExpressionSyntax { Left: IdentifierExpressionSyntax name, Right: LiteralExpressionSyntax } comparison
-            && comparison.OperatorToken.Kind is ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.LessThanEqualsToken or ShaderSyntaxKind.GreaterThanToken
-                or ShaderSyntaxKind.GreaterThanEqualsToken or ShaderSyntaxKind.EqualsEqualsToken or ShaderSyntaxKind.ExclamationEqualsToken
-            && function.ParameterList.Any(p => p.Name == name.Name && p.Type.Name is "int" or "float" or "half" or "double");
     }
 }

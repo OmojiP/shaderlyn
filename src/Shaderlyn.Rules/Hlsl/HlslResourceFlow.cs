@@ -38,6 +38,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
 
     private readonly ExpressionTypeBinder _binder = compilation.GetExpressionTypeBinder(program);
     private readonly HlslAggregateTypes _types = new(compilation, program);
+    private readonly HlslConstantEvaluator _constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
     private readonly HlslWriteTarget _writes = new(compilation, program);
     private readonly ConditionMap _conditions = compilation.GetConditionMap();
     private readonly Dictionary<string, bool> _holdsResource = new(StringComparer.Ordinal);
@@ -1778,7 +1779,8 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 Add(offset, invocation, [], rejecting, FindingKind.RuntimeOffset, frame);
             }
         }
-        else if (!truncated && IsOutOfRange(offset, frame))
+        else if (!truncated && (IsOutOfRange(offset, frame)
+                                || ValuesOf(offset, 0)?.Take(TypeName(((MemberAccessExpressionSyntax)invocation.Target).Target)?.StartsWith("Texture3D", StringComparison.Ordinal) == true ? 3 : 2).Any(v => unchecked((int)(long)v) is < -8 or > 7) == true))
         {
             _selectedBy = [];
 
@@ -2096,6 +2098,77 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
         => _binder.ResolveName(array) is { Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: InitializerListExpressionSyntax list } }] }
             && list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>().Select(e => string.Concat(e.DescendantTokens().Select(t => t.Text))).ToArray() is { Length: > 1 } texts
             && texts.Distinct().Count() == texts.Length;
+
+    /// <summary>コンパイル時に決まる整数のベクトルの、成分ごとの値。特定できない場合は <see langword="null"/>。</summary>
+    private double[]? ValuesOf(ExpressionSyntax expression, int depth)
+    {
+        if (depth > 16)
+        {
+            return null;
+        }
+
+        if (_constants.Evaluate(expression) is { } scalar)
+        {
+            return scalar.IsInteger ? [scalar.Value] : null;
+        }
+
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return ValuesOf(parenthesized.Expression, depth + 1);
+
+            case PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" } unary:
+                return ValuesOf(unary.Operand, depth + 1) is { } negated ? [.. negated.Select(v => -v)] : null;
+
+            case InvocationExpressionSyntax { TargetName: { } name } constructor when compilation.TypeSystem.TryDescribeNumeric(name, out ShaderNumericShape shape) && shape.BaseName is "int":
+                return Join(constructor.ArgumentExpressions);
+
+            case InitializerListExpressionSyntax list:
+                return Join(list.Elements.Select(e => e.Node).OfType<ExpressionSyntax>());
+
+            case BinaryExpressionSyntax { OperatorToken.Text: "+" or "-" or "*" or "/" } binary
+                when ValuesOf(binary.Left, depth + 1) is { Length: > 0 } left && ValuesOf(binary.Right, depth + 1) is { Length: > 0 } right:
+                int length = left.Length == 1 ? right.Length : right.Length == 1 ? left.Length : Math.Min(left.Length, right.Length);
+                return [.. Enumerable.Range(0, length).Select(i => (left[left.Length == 1 ? 0 : i], right[right.Length == 1 ? 0 : i]) switch
+                {
+                    var (a, b) => binary.OperatorToken.Text switch { "+" => a + b, "-" => a - b, "*" => a * b, _ => b == 0 ? 0 : Math.Truncate(a / b) },
+                })];
+
+            case MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } swizzle when ValuesOf(swizzle.Target, depth + 1) is { } vector:
+                int[] components = [.. swizzle.Name.Select(c => Math.Max("xyzw".IndexOf(c), "rgba".IndexOf(c)))];
+                return components.All(c => c >= 0 && c < vector.Length) ? [.. components.Select(c => vector[c])] : null;
+
+            case ElementAccessExpressionSyntax { Target: IdentifierExpressionSyntax array } element
+                when _constants.Evaluate(element.Index) is { IsInteger: true, Value: >= 0 } index && ConstantVariable(array) is { IsArray: true, Initializer: InitializerListExpressionSyntax rows }:
+                ExpressionSyntax[] elements = [.. rows.Elements.Select(e => e.Node).OfType<ExpressionSyntax>()];
+                return TypeOf(element) is { IsArray: false } row && compilation.TypeSystem.TryDescribeNumeric(row.Name, out ShaderNumericShape each)
+                       && index.Value < elements.Length && ValuesOf(elements[(int)index.Value], depth + 1) is { } values && values.Length == each.Rows * each.Columns
+                    ? values : null;
+
+            case IdentifierExpressionSyntax identifier when ConstantVariable(identifier) is { IsArray: false, Initializer: { } initializer }
+                                                            && TypeOf(identifier) is { } type && compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape declared) && declared.BaseName is "int":
+                return ValuesOf(initializer, depth + 1) is not { } initial ? null
+                    : initial.Length == 1 ? [.. Enumerable.Repeat(initial[0], declared.Rows * declared.Columns)]
+                    : initial;
+
+            default:
+                return null;
+        }
+
+        double[]? Join(IEnumerable<ExpressionSyntax> parts)
+        {
+            double[]?[] joined = [.. parts.Select(p => ValuesOf(p, depth + 1))];
+            return joined.Contains(null) ? null : [.. joined.SelectMany(p => p!)];
+        }
+    }
+
+    /// <summary>値を書き換えない、初期値を持つ変数。</summary>
+    private VariableDeclaratorSyntax? ConstantVariable(IdentifierExpressionSyntax identifier)
+        => _binder.ResolveName(identifier) is { Kind: var kind, Candidates: [{ Declarator: VariableDeclaratorSyntax { Initializer: not null, Parent: VariableDeclarationSyntax declaration } variable }] }
+           && (kind == DeclaredNameKind.Local || (kind == DeclaredNameKind.Global && declaration.HasModifier("static")))
+           && (declaration.HasModifier("const") || !_constants.IsWritten(variable, kind == DeclaredNameKind.Global ? program.Tree.Root : HlslConstantEvaluator.FunctionOf(variable)))
+            ? variable
+            : null;
 
     /// <summary>オフセットの成分のどれかが、どの構成でも -8 以上 7 以下でない値か。</summary>
     private bool IsOutOfRange(ExpressionSyntax expression, Frame frame, bool negative = false) => expression switch

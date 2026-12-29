@@ -22,6 +22,9 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         /// <summary>仮引数ごとの既定の型引数 (名前 1 つのもの)。無ければ <see langword="null"/>。</summary>
         public ImmutableArray<ShaderSyntaxToken?> Defaults { get; init; } = [];
 
+        /// <summary>式や、型引数を持つ型も含めて、既定値を持つ仮引数の名前。</summary>
+        public ImmutableHashSet<string> Defaulted { get; init; } = [];
+
         /// <summary>仮引数ごとの、関数の仮引数の並び (型と配列の大きさ) に出てくるか。関数でなければ空。</summary>
         public ImmutableArray<bool> Mentioned { get; init; } = [];
 
@@ -575,7 +578,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
                 for (int i = 0; i < generic.Parameters.Length; i++)
                 {
-                    if (!generic.Mentioned[i] && (i >= generic.Defaults.Length || generic.Defaults[i] is null)
+                    if (!generic.Mentioned[i] && !generic.Defaulted.Contains(generic.Parameters[i])
                         && compilation.IsReportable(target.Identifier) && target.Identifier.GetLocation() is { } location)
                     {
                         context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.GenericArgumentNotInferred, location,
@@ -2061,7 +2064,8 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 && token.Text is not ("struct" or "class" or "interface" or "extension"))
             {
                 List<ShaderSyntaxToken?> functionDefaults = [];
-                (List<string> parameters, List<List<string>> constraints, int close) = ReadGenericParameters(tokens, i + 1, functionDefaults);
+                HashSet<string> defaultedNames = [];
+                (List<string> parameters, List<List<string>> constraints, int close) = ReadGenericParameters(tokens, i + 1, functionDefaults, defaultedNames);
 
                 if (parameters.Count == 0 || close >= tokens.Length || tokens[close].Kind != ShaderSyntaxKind.OpenParenToken)
                 {
@@ -2108,6 +2112,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     : new Generic(token.Text, [.. parameters], [.. constraints.Select(c => c.ToImmutableArray())])
                     {
                         Defaults = [.. functionDefaults],
+                        Defaulted = [.. defaultedNames],
                         Mentioned = [.. parameters.Select(mentioned.Contains)],
                         Special = ReadSpecial(tokens, end + 1, parameters),
                     };
@@ -2146,7 +2151,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         => ReadGenericParameters(tokens, start, []);
 
     /// <summary><c>&lt;T : I = D&gt;</c> を読む。<paramref name="defaults"/> に、仮引数ごとの既定の型引数 (名前 1 つのもの) を足す。</summary>
-    private static (List<string> Parameters, List<List<string>> Constraints, int Next) ReadGenericParameters(ImmutableArray<ShaderSyntaxToken> tokens, int start, List<ShaderSyntaxToken?> defaults)
+    private static (List<string> Parameters, List<List<string>> Constraints, int Next) ReadGenericParameters(ImmutableArray<ShaderSyntaxToken> tokens, int start, List<ShaderSyntaxToken?> defaults, HashSet<string>? defaulted = null)
     {
         List<string> parameters = [];
         List<List<string>> constraints = [];
@@ -2228,6 +2233,11 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 defaults.Add(null);
                 expectName = false;
                 continue;
+            }
+
+            if (token.Kind == ShaderSyntaxKind.EqualsToken && parameters.Count > 0)
+            {
+                defaulted?.Add(parameters[^1]);
             }
 
             // = Default (名前 1 つで、続きが , か > のもの)

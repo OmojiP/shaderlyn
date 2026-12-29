@@ -154,6 +154,12 @@ internal static class SlangFunctionSignatures
     /// <remarks>
     /// 整数の値は浮動小数の制約を満たすが、bool だけでは満たさない。浮動小数の値は整数の制約を満たさない (slangc 2026.19 で確認)。
     /// </remarks>
+    private static bool IsResource(Argument argument)
+        => argument is { Shape: null, Kind: ArgumentKind.Other }
+           && (argument.Type is "SamplerState" or "SamplerComparisonState" or "ByteAddressBuffer" or "RWByteAddressBuffer"
+               || argument.Type.StartsWith("Texture", StringComparison.Ordinal) || argument.Type.StartsWith("RWTexture", StringComparison.Ordinal)
+               || argument.Type.StartsWith("StructuredBuffer", StringComparison.Ordinal) || argument.Type.StartsWith("RWStructuredBuffer", StringComparison.Ordinal));
+
     private static bool SatisfiesConstraints(ImmutableArray<Parameter> overload, IReadOnlyList<Argument?> arguments)
     {
         foreach (IGrouping<string, int> group in Enumerable.Range(0, arguments.Count).Where(i => overload[i].TypeParameter is not null).GroupBy(i => overload[i].TypeParameter!, StringComparer.Ordinal))
@@ -163,7 +169,7 @@ internal static class SlangFunctionSignatures
 
             if (constraint == 'I' && known.Any(a => a.Shape is { } shape && IsFloatingPoint(shape))
                 || (constraint == 'F' && known.Length == group.Count() && known.All(a => a.Shape is { BaseName: "bool" }))
-                || (constraint == 'C' && known.Any(a => a.Kind == ArgumentKind.PlainStruct)))
+                || (constraint == 'C' && known.Any(a => a.Kind == ArgumentKind.PlainStruct || IsResource(a))))
             {
                 return false;
             }
