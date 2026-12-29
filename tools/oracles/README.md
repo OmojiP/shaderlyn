@@ -159,7 +159,7 @@ node tools/oracles/compare.mjs .work/v0.3.4/oracle/slang/tests.json --use-args
 | Unity | 2022.3.62f2・6000.3.26f1・6000.6.4f1 | Unity Hub |
 | Unreal Engine | 5.5.4 | Epic Games Launcher |
 
-## コーパスでの結果 (2026-12-29)
+## コーパスでの結果 (2026-12-30)
 
 ### まとめて比較し直す
 
@@ -187,7 +187,7 @@ node tools/oracles/regress.mjs .work/oracle/regress.json --update     # 今回�
 
 `tools/corpus/fetch.mjs` で取得したコーパスを、Release の CLI でコンパイラと比較した結果です。
 誤報告・見落とし・先走りの数え方は上の各節のとおりです。GLSL の見落としは行の数、ほかはファイルの誤りの行の数です。
-正解は、WGSL と Godot は 2026 年 11 月、Slang と HLSL は 2026-12-22、Unity と Unreal Engine は 2026-12-29 に記録したものです。GLSL は、比較のたびに glslang を実行します (glslang の Test は付属の正解を使用します)。どの行も 2026-12-29 に比較した結果です。
+正解は、WGSL と Godot は 2026 年 11 月、Slang と HLSL は 2026-12-22、Unity と Unreal Engine は 2026-12-29 に記録したものです。GLSL は、比較のたびに glslang を実行します (glslang の Test は付属の正解を使用します)。どの行も 2026-12-30 に比較した結果です。
 
 | 言語 | コンパイラ | コーパス | ファイル | コンパイラの誤り | 誤報告 | 見落とし | 先走り |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -202,16 +202,16 @@ node tools/oracles/regress.mjs .work/oracle/regress.json --update     # 今回�
 | Slang | slangc 2026.19 | slang の examples (`--use-args`) | 48 | 5 | 0 | 4 | 0 |
 | Slang | slangc 2026.19 | SaschaWillems/Vulkan (`--use-args`) | 176 | 3 | 0 | 0 | 0 |
 | Slang | slangc 2026.19 | Falcor (`--use-args`) | 441 | 189 | 0 | 650 | 0 |
-| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 575 | 0 | 615 | 81 |
+| HLSL | DXC 1.10.2611 | DXC の試験 (CodeGenSPIRV を除く。`--use-args`) | 2,980 | 575 | 0 | 613 | 81 |
 | HLSL | DXC 1.10.2611 | DirectX-Graphics-Samples (`-T lib_6_6`) | 359 | 31 | 0 | 36 | 0 |
-| HLSL | FXC 10.1 | DXC の試験の FXC の注記を持つもの (`--use-args`) | 85 | 57 | 0 | 538 | 1 |
+| HLSL | FXC 10.1 | DXC の試験の FXC の注記を持つもの (`--use-args`) | 85 | 57 | 0 | 537 | 1 |
 | Unity | Unity 2022.3 | Shaderlyn のテスト用のシェーダー・ShaderProbePack | 260 | 163 | 2 | 10 | 5 |
 | Unity | Unity 6.3 | 同上 | 260 | 164 | 1 | 10 | 5 |
 | Unity | Unity 6.6 | 同上 | 260 | 168 | 1 | 10 | 5 |
-| Unity | Unity 6.3 | DXC の試験を `.shader` と `.compute` に書き換えたもの | 1,473 | 655 | 1 | 545 | 89 |
-| Unreal Engine | UE 5.5.4 (SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 284 | 0 | 223 | 36 |
-| Unreal Engine | UE 5.5.4 (Vulkan SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 429 | 121 | 768 | 31 |
-| Unreal Engine | UE 5.5.4 (SM5) | DXC の試験の FXC の注記を持つものを `.usf` に写したもの | 50 | 35 | 116 | 131 | 311 |
+| Unity | Unity 6.3 | DXC の試験を `.shader` と `.compute` に書き換えたもの | 1,473 | 655 | 1 | 544 | 89 |
+| Unreal Engine | UE 5.5.4 (SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 284 | 0 | 222 | 36 |
+| Unreal Engine | UE 5.5.4 (Vulkan SM6) | DXC の試験を `.usf` に写したもの | 1,824 | 429 | 121 | 767 | 31 |
+| Unreal Engine | UE 5.5.4 (SM5) | DXC の試験の FXC の注記を持つものを `.usf` に写したもの | 50 | 35 | 116 | 129 | 311 |
 
 残っているものの理由:
 
@@ -252,11 +252,11 @@ node tools/oracles/regress.mjs .work/oracle/regress.json --update     # 今回�
     - ベクトルとバッファの要素の型 (3 件)
     - 1 件ずつ異なる検査 (5 件): アトミック操作の対象、特殊化定数の型、`spirv_asm` の構文などです
 - HLSL の先走りは、値を返さない経路 (CF0501) を関数の名前の行に報告すること (DXC は閉じ括弧の行) と、意味の誤りがあるファイルで DXC がエントリポイントの不足 (CF0301) を報告しないこと、展開できないループ (HL0604) を DXC がループの属性でなく展開に失敗した命令の行に報告すること、DXC が最初の誤りで検査を終えるファイルで、その前の行の誤った Barrier (HL0706) も報告することなどによる差です
-- HLSL の DXC の試験の見落とし 615 件の内訳は、次のとおりです
+- HLSL の DXC の試験の見落とし 613 件の内訳は、次のとおりです
   - `_Static_assert`・`__decltype` の中の式 (158 件): 式の型を確認するための、試験用の書き方です。1 行に複数の誤りがあり、DXC の組み込みの型の名前を使用します
   - 警告だけのもの (53 件): `-Werror` などで誤りになった、`[-W…]` の付いた警告です
   - 検証器のバージョンによる失敗 (25 件): 試験が指定した検証器のバージョンが古いことによるものです。コードの誤りではありません
-  - 構文の誤りを含むファイル (81 件): Shaderlyn も構文の誤りを報告します。宣言を特定できないため、同じファイルのほかの検査を省略します
+  - 構文の誤りを含むファイル (79 件): Shaderlyn も構文の誤りを報告します。宣言を特定できないため、同じファイルのほかの検査を省略します
   - 同じファイルに Shaderlyn も誤りを報告するもの (183 件): 1 つの誤りを報告する行の違いと、1 つの宣言に複数の誤りを並べた試験です
   - Shaderlyn が誤りを報告しないファイル (54 ファイル、115 件)
     - `-default-linkage external` でエクスポートされる関数のリソースと再帰 (15 ファイル): 設定ファイルに対応する項目がありません
@@ -265,22 +265,22 @@ node tools/oracles/regress.mjs .work/oracle/regress.json --update     # 今回�
     - `-rootsig-define`・`-exports`・`-spirv`・ペイロードの修飾子の有無など、設定ファイルに対応する項目がない引数の試験と、SPIR-V 向けの検査 (13 ファイル)
     - テンプレートを特殊化した後の型と、条件を満たさないテンプレートの候補 (3 ファイル)
     - DXIL の検証だけで分かる値と、1 件ずつ異なる検査 (8 ファイル)
-- HLSL の FXC の試験と DirectX-Graphics-Samples の見落とし 574 件の内訳は、次のとおりです
+- HLSL の FXC の試験と DirectX-Graphics-Samples の見落とし 573 件の内訳は、次のとおりです
   - C++ のキーワードと構文を並べた試験 (400 件): Shaderlyn もファイルの誤りを報告します。FXC は、構文の誤りの後ろの行にも続けて誤りを出します
   - 前の行の誤りの巻き添え (64 件): 誤りのある宣言の名前を、後ろの行で使用した箇所です
   - 警告だけのもの (36 件) と、`_Static_assert`・`__decltype` の中の式 (9 件)
-  - そのほか (65 件): DXC だけの構文を使用した行、別の名前の宣言の誤りの巻き添え、FXC と DXC で候補の数が違う多重定義の選択などです
+  - そのほか (64 件): DXC だけの構文を使用した行、別の名前の宣言の誤りの巻き添え、FXC と DXC で候補の数が違う多重定義の選択などです
 - Unity の誤報告は、次の 3 件です
   - エントリポイントの `#pragma` が存在しないパス ([UN0301](../../docs/rules/UN0301.md))。Unity はエラーを表示せずに SubShader を使用できなくするため、意図して報告しています
   - 2022.3 のレイトレーシングのパス。Unity のスクリプトからコンパイル結果を取得できず、エラーを記録できません
   - DXC の試験のうち、シェーダーモデル 6.5 が必要なパス。Unity はエラーを返さず、使用できないシェーダーとして扱います。ほとんど同じ内容の別の試験では、エラーになります
 - Unity の先走りは、ほとんどが UN0302〜UN0304 です。Unity は、ほかのエラーが存在するとこれらを検査しません。残りは、HLSL の先走りと同じ理由です
-- Unity の見落とし 545 件 (DXC の試験を書き換えたもの) の内訳は、次のとおりです
+- Unity の見落とし 544 件 (DXC の試験を書き換えたもの) の内訳は、次のとおりです
   - 1 つの誤りから続けて出る「64-bit atomic operations」の行 (208 件): Shaderlyn も同じファイルに誤りを報告します
   - 同じファイルに Shaderlyn も誤りを報告する、ほかの行 (195 件): 誤りを報告する行の違いと、`<dx/linalg.h>` の行列の型の検査などです
-  - Shaderlyn が誤りを報告しないファイル (83 ファイル、142 件)
+  - Shaderlyn が誤りを報告しないファイル (82 ファイル、141 件)
     - Vulkan 向けのコードの生成と検証の誤り (54 件): DXC の変換の制限と不具合です
-    - Unity が値を設定できない変数 (28 件): 値が出力に影響することを確認できない変数と、構造体・定数バッファの中のサンプラーとテクスチャです
+    - Unity が値を設定できない変数 (27 件): 値が出力に影響することを確認できない変数と、構造体・定数バッファの中のサンプラーとテクスチャです
     - DXIL の検証の誤りと、そのほか (60 件)
 - Unity の見落とし 10 件 (3 つのバージョンに共通) は、次のとおりです
   - 前の行の誤りの巻き添えと、報告する行の違い (4 件)
@@ -288,13 +288,13 @@ node tools/oracles/regress.mjs .work/oracle/regress.json --update     # 今回�
   - 取り込まれるファイルの中の誤り (3 件): Shaderlyn は、原因の行 (無効な `#pragma once` と、UTF-16 のファイルを取り込む `#include`) に報告します
   - `interface` 型の変数を使用する行 (1 件): 変数の宣言に報告します
   - `#pragma use_dxc` を書いたパスの、テンプレートの関数を呼び出す行 (1 件): テンプレートの宣言に報告します
-- Unreal Engine (SM6) の見落とし 223 件の内訳は、次のとおりです
-  - 同じファイルに Shaderlyn も誤りを報告する、ほかの行 (180 件): 誤りを報告する行の違いと、付属する DXC に存在しない構文 (`__builtin_LinAlgMatrix` など) から続けて出る誤りです
-  - Shaderlyn が誤りを報告しないファイル (20 ファイル、43 件)
+- Unreal Engine (SM6) の見落とし 222 件の内訳は、次のとおりです
+  - 同じファイルに Shaderlyn も誤りを報告する、ほかの行 (183 件): 誤りを報告する行の違いと、付属する DXC に存在しない構文 (`__builtin_LinAlgMatrix` など) から続けて出る誤りです
+  - Shaderlyn が誤りを報告しないファイル (19 ファイル、39 件)
     - DXC の内部の誤りと、DXIL の検証の誤り (11 ファイル)
     - `TextureBuffer` の配列 (3 ファイル): エンジンのコンパイラが異常終了します
     - ループの展開と、複雑な分岐を経由するリソースの選択 (3 ファイル): HLSL の見落としと同じ理由です
-    - `sizeof` に渡した `enum` と、`__builtin_LinAlgMatrix` の型と、値が定数になる変数を渡した `EvaluateAttributeAtSample` (1 ファイルずつ)
+    - `sizeof` に渡した `enum` と、値が定数になる変数を渡した `EvaluateAttributeAtSample` (1 ファイルずつ)
 - Unreal Engine (Vulkan SM6) の誤報告と見落としは、Direct3D 12 を前提に検査することによる差です。Direct3D 12 だけで失敗するシェーダーが 73 個、Vulkan だけで失敗するシェーダーが 218 個あります
   ([Vulkan (SM6) との違い](../../docs/guide/environments/unreal.md#vulkan-sm6-との違い))
 - Unreal Engine (SM5) の誤報告は、4 ファイルの、FXC でエラーになるコードです。エンジンは、FXC が失敗すると DXC を経由してコンパイルし直すため、`int64_t` などを使用したシェーダーも成功する場合があります。

@@ -134,4 +134,41 @@ public sealed class SlangConstraintUseTests
             [domain("tri")] [partitioning("integer")] [outputtopology("{{topology}}")] [outputcontrolpoints(3)] [patchconstantfunc("pc")]
             O main(InputPatch<O, 3> p, uint i : SV_OutputControlPointID) { return p[i]; }
             """, "SG0304"));
+
+    /// <summary>前の仮引数とその関連型を指す既定の型引数 (slangc 2026.19 の E38029)。</summary>
+    [Theory]
+    [InlineData(1, "void g<T : IElement = El, U : IData = T.DataType, V : IStrong = U>() { }", "g();")]
+    [InlineData(1, "void g<T : IElement, V : IStrong = T.DataType>() { }", "g<El>();")]
+    [InlineData(1, "void g<T : IElement, V : IStrong = T.DataType>(T t) { }", "El e; g(e);")]
+    [InlineData(1, "void g<T : IMid = Mid, V : IStrong = T.E.DataType>() { }", "g();")]
+    [InlineData(1, "void g<T : IElement = ElNested, V : IStrong = T.DataType>() { }", "g();")]
+    [InlineData(1, "void h<T : IElement, V : IStrong = T.DataType>() { }\nvoid g<U : IElement>() { h<U>(); }", "g<ElS>();")]
+    [InlineData(1, "void h<T : IData, V : IStrong = T>() { }\nvoid g<U : IData>() { h<U>(); }", "g<Strong>();")]
+    [InlineData(1, "struct G<T : IElement, V : IStrong = T.DataType> { int x; }", "G<El> a;")]
+    [InlineData(1, "struct G<T : IData = Good, V : IStrong = T> { int x; }", "G a;")]
+    // 型引数を書かない型では、T の制約だけで判定する
+    [InlineData(1, "struct G<T : IElement = ElS, V : IStrong = T.DataType> { int x; }", "G a;")]
+    [InlineData(0, "struct G<T : IElement = ElS, V : IStrong = T.DataType> { int x; }", "G<ElS> a; G<El, Strong> b;")]
+    [InlineData(0, "void g<T : IElement = ElS, U : IData = T.DataType, V : IStrong = U>() { }", "g(); g<ElS>(); g<El, Good, Strong>(); g<El, Strong>();")]
+    [InlineData(0, "void g<T : IElement, V : IStrong = T.DataType>(T t) { }", "ElS e; g(e);")]
+    [InlineData(0, "extension Good : IStrong { }\nvoid g<T : IElement = El, V : IStrong = T.DataType>() { }", "g();")]
+    [InlineData(0, "void h<T : IElement, V : IStrong = T.DataType>() { }\nvoid g<U : IElement>() { h<U, Strong>(); }", "g<El>();")]
+    [InlineData(0, "void h<T : IData, V : IData = T>() { }\nvoid g<U : IData>() { h<U>(); }", "g<Good>();")]
+    public void 既定の型引数が指す型の制約を検査する(int expected, string declaration, string body)
+        => Assert.Equal(expected, Count(Entry("""
+            interface IData { }
+            interface IStrong { }
+            interface IElement { associatedtype DataType : IData; }
+            interface IMid { associatedtype E : IElement; }
+            struct Good : IData { }
+            struct Strong : IData, IStrong { }
+            struct El : IElement { typealias DataType = Good; }
+            struct ElS : IElement { typealias DataType = Strong; }
+            struct ElNested : IElement
+            {
+                struct DataType : IData { }
+            }
+            struct Mid : IMid { typealias E = El; }
+
+            """ + declaration, body), "SG0349"));
 }

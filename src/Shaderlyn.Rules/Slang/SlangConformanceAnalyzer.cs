@@ -19,11 +19,8 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
     /// <summary>ジェネリックの宣言の仮引数と、その制約 (利用者のインターフェイスの名前)。</summary>
     private sealed record Generic(string Name, ImmutableArray<string> Parameters, ImmutableArray<ImmutableArray<string>> Constraints)
     {
-        /// <summary>仮引数ごとの既定の型引数 (名前 1 つのもの)。無ければ <see langword="null"/>。</summary>
-        public ImmutableArray<ShaderSyntaxToken?> Defaults { get; init; } = [];
-
-        /// <summary>式や、型引数を持つ型も含めて、既定値を持つ仮引数の名前。</summary>
-        public ImmutableHashSet<string> Defaulted { get; init; } = [];
+        /// <summary>既定値を持つ仮引数の名前と、既定値のトークン (<c>D</c>・<c>T.Element</c>)。名前だけでない既定値は空。</summary>
+        public ImmutableDictionary<string, ImmutableArray<ShaderSyntaxToken>> DefaultPaths { get; init; } = ImmutableDictionary<string, ImmutableArray<ShaderSyntaxToken>>.Empty;
 
         /// <summary>仮引数ごとの、関数の仮引数の並び (型と配列の大きさ) に出てくるか。関数でなければ空。</summary>
         public ImmutableArray<bool> Mentioned { get; init; } = [];
@@ -85,6 +82,8 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
             // 型の適合の表 (利用者の宣言と標準ライブラリ)。どの型にも当たる extension (extension<T : IBar> T : IFoo) も、制約を確かめて足す。
             SlangConformanceModel model = SlangConformanceModel.Build(tokens, compilation.TypeSystem.ForTree(program.Tree));
 
+            (Dictionary<string, Dictionary<string, string?>> returns, Dictionary<string, Dictionary<string, string?>> associatedTypes, HashSet<(string, string)> singleBounds) = CollectInterfaceMembers(tokens, interfaces);
+
             // 型が、インターフェイスに適合しないと言えるか。
             bool Violates(string type, string requirement)
             {
@@ -125,15 +124,95 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 }
             }
 
-            void CheckArguments(Generic generic, IReadOnlyList<string?> arguments, ShaderSyntaxToken at, ShaderSyntaxNode site, bool inferred = false)
+            // 関連型 T.Element の制約。T の制約 bounds と、そのインターフェイスの継承元から検索する。1 つに決まらなければ null。
+            string? AssociatedBound(IEnumerable<string> bounds, string member)
+            {
+                HashSet<string> seen = new(StringComparer.Ordinal);
+                Queue<string> pending = new(bounds);
+                HashSet<string?> found = [];
+
+                while (pending.TryDequeue(out string? name))
+                {
+                    if (!seen.Add(name))
+                    {
+                        continue;
+                    }
+
+                    if (associatedTypes.TryGetValue(name, out Dictionary<string, string?>? members) && members.TryGetValue(member, out string? bound))
+                    {
+                        found.Add(singleBounds.Contains((name, member)) ? bound : null);
+                    }
+
+                    foreach (string inherited in interfaces.GetValueOrDefault(name) ?? [])
+                    {
+                        pending.Enqueue(inherited);
+                    }
+                }
+
+                return found is { Count: 1 } ? found.Single() : null;
+            }
+
+            // 既定の型引数の型。前の仮引数 (V = U) とその関連型 (U = T.Element) は、渡された型引数から求める。
+            // 外の関数の型の仮引数の関連型は、型の代わりに制約 Bounds を返す。
+            (string? Type, ImmutableArray<string> Bounds) DefaultArgument(Generic generic, int index, IReadOnlyList<(string? Type, ImmutableArray<string> Bounds)> before, Generic? outer)
+            {
+                if (generic.DefaultPaths.GetValueOrDefault(generic.Parameters[index]) is not { IsDefaultOrEmpty: false } path)
+                {
+                    return (null, []);
+                }
+
+                int parameter = generic.Parameters.IndexOf(path[0].Text);
+                (string? type, ImmutableArray<string> bounds) = parameter < 0 ? (path[0].Text, []) : parameter < index ? before[parameter] : (null, []);
+
+                foreach (ShaderSyntaxToken member in path.Skip(1))
+                {
+                    if (type is not null && outer?.Parameters.IndexOf(type) is int outerIndex and >= 0)
+                    {
+                        // where T.Element : I で追加した制約は、関連型の宣言には含まれない。
+                        bounds = outer.Associated.IsDefaultOrEmpty ? outer.Constraints[outerIndex] : [];
+                        type = null;
+                    }
+
+                    if (type is not null)
+                    {
+                        type = aliases.GetValueOrDefault((type, member.Text));
+                        bounds = [];
+                    }
+                    else
+                    {
+                        bounds = AssociatedBound(bounds, member.Text) is { } bound ? [bound] : [];
+                    }
+                }
+
+                return (type, bounds);
+            }
+
+            void CheckArguments(Generic generic, IReadOnlyList<string?> given, ShaderSyntaxToken at, ShaderSyntaxNode site, bool inferred = false)
             {
                 // 呼び出しを書いた関数の、型の仮引数と制約 (where optional は数えない)。
                 Generic? enclosing = site.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } outer
                                      && functions.TryGetValue(outer.Name, out Generic? found) ? found : null;
 
-                for (int i = 0; i < generic.Parameters.Length && i < arguments.Count; i++)
+                List<(string? Type, ImmutableArray<string> Bounds)> arguments = [];
+
+                for (int i = 0; i < generic.Parameters.Length; i++)
                 {
-                    if (arguments[i] is not { } argument)
+                    // 実引数の型が不明な仮引数には、既定値を使用しない。
+                    bool usesDefault = i >= given.Count || (inferred && given[i] is null && !generic.Mentioned[i]);
+                    arguments.Add(usesDefault ? DefaultArgument(generic, i, arguments, enclosing) : (given[i], []));
+
+                    if (arguments[i].Bounds is { IsEmpty: false } bounds)
+                    {
+                        if (generic.Constraints[i].FirstOrDefault(r => interfaces.GetValueOrDefault(r) is not null && !model.ConformsThrough(bounds, r)) is { } missing)
+                        {
+                            Report(at, string.Join(".", generic.DefaultPaths[generic.Parameters[i]].Select(t => t.Text)), missing, generic.Parameters[i], generic.Name);
+                            return;
+                        }
+
+                        continue;
+                    }
+
+                    if (arguments[i].Type is not { } argument)
                     {
                         continue;
                     }
@@ -161,7 +240,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     // 実引数から決めたインターフェイスの型は、値の出どころで見る (CheckExistentialFunctionCall)。
                     if (interfaces.TryGetValue(argument, out HashSet<string>? existential) && existential is not null)
                     {
-                        if (versioned && site is InvocationExpressionSyntax { HasTypeArguments: true } or InvocationExpressionSyntax { Target: GenericNameExpressionSyntax } && Reachable(site)
+                        if (!usesDefault && versioned && site is InvocationExpressionSyntax { HasTypeArguments: true } or InvocationExpressionSyntax { Target: GenericNameExpressionSyntax } && Reachable(site)
                             && !at.IsMissing && compilation.IsReportable(at) && at.GetLocation() is { } existentialLocation)
                         {
                             context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.ConstraintNotSatisfied, existentialLocation,
@@ -578,7 +657,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
                 for (int i = 0; i < generic.Parameters.Length; i++)
                 {
-                    if (!generic.Mentioned[i] && !generic.Defaulted.Contains(generic.Parameters[i])
+                    if (!generic.Mentioned[i] && !generic.DefaultPaths.ContainsKey(generic.Parameters[i])
                         && compilation.IsReportable(target.Identifier) && target.Identifier.GetLocation() is { } location)
                     {
                         context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.GenericArgumentNotInferred, location,
@@ -1038,7 +1117,6 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 }
             }
             // インターフェイスの本体のメソッドの戻り値の型と関連型、どの型にも当たる extension のメソッド、ジェネリックのメソッドの形。
-            (Dictionary<string, Dictionary<string, string?>> returns, Dictionary<string, Dictionary<string, string?>> associatedTypes) = CollectInterfaceMembers(tokens, interfaces);
             (HashSet<string> blanketMethods, HashSet<string> declaredMethods) = CollectExtensionMethods(tokens);
 
             // ジェネリックでないメソッドと関数の名前 (R name( の形の宣言)。
@@ -1313,7 +1391,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                         }
                         else if (Inferred(compilation, program, binder, call, generic, literals: !types.Keys.Any(t => binder.TypeSystem.TryDescribeNumeric(t, out _))) is { } inferred)
                         {
-                            CheckArguments(generic, WithDefaults(generic, inferred), call.Target.FirstToken ?? call.OpenParen, call, inferred: true);
+                            CheckArguments(generic, inferred, call.Target.FirstToken ?? call.OpenParen, call, inferred: true);
                         }
 
                         // リテラルは制約に合わせて型が変わりうるので、リテラルでない実引数から決めた型だけを見る。
@@ -1377,14 +1455,23 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
                     // GenStruct gs (型引数を書かない、既定の型引数を使う型)。既定の型引数が制約に合わなければ、既定の値の位置で伝える。
                     case TypeSyntax { OpenAngle: null } bare when structs.TryGetValue(bare.NameToken.Text, out Generic? defaulted) && defaulted is not null
-                                                                  && defaulted.Defaults.Length == defaulted.Parameters.Length && defaulted.Defaults.All(d => d is not null):
+                                                                  && defaulted.Parameters.All(p => defaulted.DefaultPaths.GetValueOrDefault(p) is { IsDefaultOrEmpty: false }):
                         for (int d = 0; d < defaulted.Parameters.Length; d++)
                         {
-                            ShaderSyntaxToken defaultToken = defaulted.Defaults[d]!;
+                            // slangc は、前の仮引数を指す既定値 (V = T) に型を代入せず、T に宣言した制約だけで判定する。
+                            ImmutableArray<ShaderSyntaxToken> path = defaulted.DefaultPaths[defaulted.Parameters[d]];
+                            (string? defaultType, ImmutableArray<string> bounds) = DefaultArgument(defaulted, d, [.. defaulted.Parameters.Select(p => ((string?)p, ImmutableArray<string>.Empty))], defaulted);
 
-                            if (defaulted.Constraints[d].FirstOrDefault(r => Violates(defaultToken.Text, r)) is { } broken)
+                            if (defaultType is not null && defaulted.Parameters.IndexOf(defaultType) is var own and >= 0)
                             {
-                                Report(defaultToken, defaultToken.Text, broken, defaulted.Parameters[d], defaulted.Name);
+                                bounds = defaulted.Constraints[own];
+                            }
+
+                            if (defaulted.Constraints[d].FirstOrDefault(r => bounds.IsDefaultOrEmpty
+                                    ? defaultType is not null && Violates(defaultType, r)
+                                    : interfaces.GetValueOrDefault(r) is not null && !model.ConformsThrough(bounds, r)) is { } broken)
+                            {
+                                Report(path[^1], string.Join(".", path.Select(t => t.Text)), broken, defaulted.Parameters[d], defaulted.Name);
                             }
                         }
 
@@ -1469,6 +1556,10 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 {
                     aliases[(type, tokens[k + 2].Text)] = tokens[k + 1].Text;
                 }
+                else if (tokens[k].Text == "struct" && tokens[k + 1].Kind == ShaderSyntaxKind.IdentifierToken && tokens[k + 2].Kind is ShaderSyntaxKind.ColonToken or ShaderSyntaxKind.OpenBraceToken)
+                {
+                    aliases[(type, tokens[k + 1].Text)] = tokens[k + 1].Text;
+                }
             }
         }
 
@@ -1499,12 +1590,13 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
         return associated.ToImmutable();
     }
-    /// <summary>利用者のインターフェイスの本体の深さ 1 の、メソッドの名前と戻り値の型 (名前 1 つのもの) と、関連型の名前と最初の制約。2 度出てくる名前は null。</summary>
-    private static (Dictionary<string, Dictionary<string, string?>> Returns, Dictionary<string, Dictionary<string, string?>> Associated) CollectInterfaceMembers(
+    /// <summary>利用者のインターフェイスの本体の深さ 1 の、メソッドの名前と戻り値の型 (名前 1 つのもの) と、関連型の名前と最初の制約 (2 度出てくる名前は null)、制約が 1 つだけの関連型。</summary>
+    private static (Dictionary<string, Dictionary<string, string?>> Returns, Dictionary<string, Dictionary<string, string?>> Associated, HashSet<(string, string)> SingleBounds) CollectInterfaceMembers(
         ImmutableArray<ShaderSyntaxToken> tokens, Dictionary<string, HashSet<string>?> interfaces)
     {
         Dictionary<string, Dictionary<string, string?>> returns = new(StringComparer.Ordinal);
         Dictionary<string, Dictionary<string, string?>> associated = new(StringComparer.Ordinal);
+        HashSet<(string, string)> singleBounds = [];
 
         for (int i = 0; i + 2 < tokens.Length; i++)
         {
@@ -1555,6 +1647,12 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                         ? tokens[k + 3].Text
                         : null;
                     types[tokens[k + 1].Text] = types.ContainsKey(tokens[k + 1].Text) ? null : bound;
+
+                    if (bound is not null && k + 4 < tokens.Length && tokens[k + 4].Kind == ShaderSyntaxKind.SemicolonToken)
+                    {
+                        singleBounds.Add((tokens[i + 1].Text, tokens[k + 1].Text));
+                    }
+
                     continue;
                 }
 
@@ -1569,7 +1667,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
             }
         }
 
-        return (returns, associated);
+        return (returns, associated, singleBounds);
     }
 
     /// <summary>
@@ -1745,19 +1843,6 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         }
 
         return kept.ToImmutable();
-    }
-
-    /// <summary>推論できなかった仮引数に、既定の型引数を当てる。</summary>
-    private static List<string?> WithDefaults(Generic generic, List<string?> inferred)
-    {
-        List<string?> result = [.. inferred];
-
-        for (int i = 0; i < result.Count && i < generic.Defaults.Length; i++)
-        {
-            result[i] ??= generic.Defaults[i]?.Text;
-        }
-
-        return result;
     }
 
     /// <summary>インターフェイス <paramref name="name"/> が、<paramref name="requirement"/> そのものか、それを継承したものか。</summary>
@@ -1941,7 +2026,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
             {
                 string name = tokens[i + 1].Text;
                 int j = i + 2;
-                List<ShaderSyntaxToken?> typeDefaults = [];
+                Dictionary<string, ImmutableArray<ShaderSyntaxToken>> typeDefaults = [];
                 (List<string> parameters, List<List<string>> constraints, j) = ReadGenericParameters(tokens, j, typeDefaults);
 
                 // __generic<T : I = D> struct S (仮引数を型の名前の前に書いたもの)
@@ -2033,7 +2118,7 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                         {
                             structs[name] = structs.ContainsKey(name)
                                 ? null
-                                : new Generic(name, [.. parameters], [.. constraints.Select(c => c.ToImmutableArray())]) { Defaults = [.. typeDefaults], Associated = ReadAssociated(tokens, j, parameters) };
+                                : new Generic(name, [.. parameters], [.. constraints.Select(c => c.ToImmutableArray())]) { DefaultPaths = typeDefaults.ToImmutableDictionary(), Associated = ReadAssociated(tokens, j, parameters) };
                         }
 
                         break;
@@ -2045,13 +2130,13 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
             // typealias W<T : I> = Wrapper<T>; (型引数の制約のある別名)
             if (token.Text == "typealias" && tokens[i + 1].Kind == ShaderSyntaxKind.IdentifierToken && i + 2 < tokens.Length && tokens[i + 2].Kind == ShaderSyntaxKind.LessThanToken)
             {
-                List<ShaderSyntaxToken?> aliasDefaults = [];
+                Dictionary<string, ImmutableArray<ShaderSyntaxToken>> aliasDefaults = [];
                 (List<string> aliasParameters, List<List<string>> aliasConstraints, int _) = ReadGenericParameters(tokens, i + 2, aliasDefaults);
 
                 if (aliasParameters.Count > 0)
                 {
                     string alias = tokens[i + 1].Text;
-                    structs[alias] = structs.ContainsKey(alias) ? null : new Generic(alias, [.. aliasParameters], [.. aliasConstraints.Select(c => c.ToImmutableArray())]) { Defaults = [.. aliasDefaults] };
+                    structs[alias] = structs.ContainsKey(alias) ? null : new Generic(alias, [.. aliasParameters], [.. aliasConstraints.Select(c => c.ToImmutableArray())]) { DefaultPaths = aliasDefaults.ToImmutableDictionary() };
                 }
 
                 continue;
@@ -2063,9 +2148,8 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 && tokens[i - 1].Text is not ("return" or "case" or "else" or "throw" or "new" or "in" or "out" or "inout" or "typealias" or "typedef")
                 && token.Text is not ("struct" or "class" or "interface" or "extension"))
             {
-                List<ShaderSyntaxToken?> functionDefaults = [];
-                HashSet<string> defaultedNames = [];
-                (List<string> parameters, List<List<string>> constraints, int close) = ReadGenericParameters(tokens, i + 1, functionDefaults, defaultedNames);
+                Dictionary<string, ImmutableArray<ShaderSyntaxToken>> functionDefaults = [];
+                (List<string> parameters, List<List<string>> constraints, int close) = ReadGenericParameters(tokens, i + 1, functionDefaults);
 
                 if (parameters.Count == 0 || close >= tokens.Length || tokens[close].Kind != ShaderSyntaxKind.OpenParenToken)
                 {
@@ -2111,8 +2195,8 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                     ? null
                     : new Generic(token.Text, [.. parameters], [.. constraints.Select(c => c.ToImmutableArray())])
                     {
-                        Defaults = [.. functionDefaults],
-                        Defaulted = [.. defaultedNames],
+                        DefaultPaths = functionDefaults.ToImmutableDictionary(),
+                        Associated = ReadAssociated(tokens, end + 1, parameters),
                         Mentioned = [.. parameters.Select(mentioned.Contains)],
                         Special = ReadSpecial(tokens, end + 1, parameters),
                     };
@@ -2150,8 +2234,8 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
     private static (List<string> Parameters, List<List<string>> Constraints, int Next) ReadGenericParameters(ImmutableArray<ShaderSyntaxToken> tokens, int start)
         => ReadGenericParameters(tokens, start, []);
 
-    /// <summary><c>&lt;T : I = D&gt;</c> を読む。<paramref name="defaults"/> に、仮引数ごとの既定の型引数 (名前 1 つのもの) を足す。</summary>
-    private static (List<string> Parameters, List<List<string>> Constraints, int Next) ReadGenericParameters(ImmutableArray<ShaderSyntaxToken> tokens, int start, List<ShaderSyntaxToken?> defaults, HashSet<string>? defaulted = null)
+    /// <summary><c>&lt;T : I = D&gt;</c> を読む。<paramref name="defaults"/> に、仮引数の既定値を追加する (<see cref="Generic.DefaultPaths"/>)。</summary>
+    private static (List<string> Parameters, List<List<string>> Constraints, int Next) ReadGenericParameters(ImmutableArray<ShaderSyntaxToken> tokens, int start, Dictionary<string, ImmutableArray<ShaderSyntaxToken>> defaults)
     {
         List<string> parameters = [];
         List<List<string>> constraints = [];
@@ -2230,21 +2314,13 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
                 parameters.Add(token.Text);
                 constraints.Add([]);
-                defaults.Add(null);
                 expectName = false;
                 continue;
             }
 
             if (token.Kind == ShaderSyntaxKind.EqualsToken && parameters.Count > 0)
             {
-                defaulted?.Add(parameters[^1]);
-            }
-
-            // = Default (名前 1 つで、続きが , か > のもの)
-            if (token.Kind == ShaderSyntaxKind.EqualsToken && defaults.Count > 0 && i + 2 < tokens.Length && tokens[i + 1].Kind == ShaderSyntaxKind.IdentifierToken
-                && tokens[i + 2].Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.GreaterThanToken)
-            {
-                defaults[^1] = tokens[i + 1];
+                defaults[parameters[^1]] = ReadPath(tokens, i + 1);
                 continue;
             }
 
@@ -2258,6 +2334,29 @@ internal sealed class SlangConformanceAnalyzer : SemanticRuleAnalyzer
         }
 
         return (parameters, constraints, i);
+    }
+
+    /// <summary>既定値の名前のトークン (<c>D</c>・<c>T.Element</c>)。区切りは含めない。名前だけでない場合は空。</summary>
+    private static ImmutableArray<ShaderSyntaxToken> ReadPath(ImmutableArray<ShaderSyntaxToken> tokens, int start)
+    {
+        ImmutableArray<ShaderSyntaxToken>.Builder path = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
+
+        for (int i = start; i + 1 < tokens.Length && tokens[i].Kind == ShaderSyntaxKind.IdentifierToken; i += 2)
+        {
+            path.Add(tokens[i]);
+
+            if (tokens[i + 1].Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.GreaterThanToken)
+            {
+                return path.ToImmutable();
+            }
+
+            if (tokens[i + 1].Kind is not (ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken))
+            {
+                break;
+            }
+        }
+
+        return [];
     }
 
     /// <summary><c>where T : I</c> の並びを読み、仮引数の制約に足す。</summary>
