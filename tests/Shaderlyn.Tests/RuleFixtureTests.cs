@@ -184,6 +184,8 @@ public sealed class RuleFixtureTests
         ["SG0414"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangConversionTests で確認している",
         ["SG0415"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangConstraintUseTests で確認している",
         ["SG0511"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangConversionTests で確認している",
+        ["SG0512"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangDeclarationUseTests で確認している",
+        ["SG0513"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangDeclarationUseTests で確認している",
         ["SG0604"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
         ["SG0705"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",
         ["SG0412"] = "Slang だけの規則なので、Unity の .shader では起こせない。SlangExecutedCodeTests で確かめている",

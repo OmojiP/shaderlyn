@@ -30,7 +30,15 @@ internal sealed class HlslOutputUse(ShaderCompilation compilation)
         HlslConstantEvaluator constants = new(compilation, program, types);
         ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
 
-        foreach (FunctionDeclarationSyntax entry in StageRestrictedFeatureAnalyzer.Entries(program, functions).Select(e => e.Function).Distinct())
+        FunctionDeclarationSyntax[] roots = [.. StageRestrictedFeatureAnalyzer.Entries(program, functions).Select(e => e.Function).Distinct()];
+
+        // slangc は、コンパイル先だけを指定した場合、[numthreads] だけを付けた関数もエントリポイントにする。
+        if (program.Unit.Target is null && compilation.Environment is Semantics.Environments.SlangEnvironment { Target: not null })
+        {
+            roots = [.. roots.Union(functions.Where(f => f.Attributes.Any(a => a.Name == "numthreads")))];
+        }
+
+        foreach (FunctionDeclarationSyntax entry in roots)
         {
             (List<FunctionDeclarationSyntax> reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> calls) =
                 StageRestrictedFeatureAnalyzer.ReachThroughTakenBranches(compilation, program, entry, SymbolCondition.Always);

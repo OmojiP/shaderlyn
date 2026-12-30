@@ -148,7 +148,7 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
 
                     if (member is { } attribute)
                     {
-                        if (PlainType().IsMatch(typeName))
+                        if (PlainType().IsMatch(typeName) || ResourceElementTypeAnalyzer.IsResource(typeName) || IsPlainStructure(typeName))
                         {
                             Report(attribute.Name, $"[DerivativeMember] を書いたフィールドの型 ({typeName}) は、微分しない型です。");
                         }
@@ -171,6 +171,11 @@ internal sealed partial class SlangDifferentialTypeAnalyzer : SemanticRuleAnalyz
                     }
                 }
             }
+
+            // 微分するインターフェイスに適合しない構造体。extension で適合させた型は除く。
+            bool IsPlainStructure(string name)
+                => byName.GetValueOrDefault(name) is { Keyword.Text: "struct" } plain && !Bases(plain, tokens, index).Any()
+                   && !root.DescendantNodesAndSelf().OfType<IncompleteDeclarationSyntax>().Any(d => d.Tokens is [{ Text: "extension" or "__extension" }, ..] && d.Tokens.TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBraceToken).Any(t => t.Text == name || t.Kind == ShaderSyntaxKind.LessThanToken));
 
             CheckSynthesizedMembers(compilation, program, synthesized, Report);
 

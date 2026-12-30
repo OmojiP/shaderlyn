@@ -85,6 +85,23 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                                               && body.OpenBrace.Span.Start < token.Span.Start && token.Span.Start < body.CloseBrace.Span.Start);
 
             // 関数の、制約の無いジェネリックの型の仮引数 (<T> の T。where で制約を足したものは除く)。
+            // 型の仮引数の唯一の制約が、このファイルで宣言した基底のないインターフェイスの場合、その名前。
+            string? UserConstraintOf(ShaderSyntaxToken token, string parameter)
+            {
+                if (FunctionAt(token).Function is not { GenericParameterTokens: { IsDefaultOrEmpty: false } generic } function
+                    || tokens.Skip(tokens.IndexOf(function.CloseParen)).TakeWhile(t => t.Kind is not (ShaderSyntaxKind.OpenBraceToken or ShaderSyntaxKind.SemicolonToken)).Any(t => t.Text == "where"))
+                {
+                    return null;
+                }
+
+                int at = generic.Select(t => t.Text).ToList().IndexOf(parameter);
+
+                return at >= 0 && at + 3 < generic.Length && generic[at + 1].Kind == ShaderSyntaxKind.ColonToken && generic[at + 3].Kind is ShaderSyntaxKind.CommaToken or ShaderSyntaxKind.GreaterThanToken
+                    && types.Where(t => t.Name == generic[at + 2].Text).ToArray() is [{ Keyword.Text: "interface", BaseTypes.IsDefaultOrEmpty: true, ColonToken: null } declared]
+                    ? declared.Name
+                    : null;
+            }
+
             HashSet<string> UnconstrainedAt(ShaderSyntaxToken token)
             {
                 HashSet<string> names = new(StringComparer.Ordinal);
@@ -179,7 +196,9 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                     || tokens[i - 1].Kind != ShaderSyntaxKind.IdentifierToken || tokens[i + 1].Kind != ShaderSyntaxKind.IdentifierToken
                     || (i > 1 && tokens[i - 2].Kind is ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken)
                     || tokens[i + 2].Kind is ShaderSyntaxKind.DotToken or ShaderSyntaxKind.OpenParenToken or ShaderSyntaxKind.OpenBracketToken or ShaderSyntaxKind.LessThanToken or ShaderSyntaxKind.ColonColonToken
-                    || UnconstrainedAt(tokens[i]) is not { Count: > 0 } unconstrained || VariablesAt(tokens[i]) is not { } variables)
+                    || VariablesAt(tokens[i]) is not { } variables
+                    // 利用者が同じ演算子を定義している場合は、その定義が使用されることがある。
+                    || Enumerable.Range(1, tokens.Length - 1).Any(k => tokens[k].Kind == tokens[i].Kind && tokens[k - 1].Text == "operator"))
                 {
                     continue;
                 }
@@ -187,10 +206,20 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
                 string? left = variables.GetValueOrDefault(tokens[i - 1].Text);
                 string? right = variables.GetValueOrDefault(tokens[i + 1].Text);
 
-                if (left is not null && right is not null && unconstrained.Contains(left) && left == right)
+                if (left is null || left != right)
+                {
+                    continue;
+                }
+
+                if (UnconstrainedAt(tokens[i]).Contains(left))
                 {
                     Report(SlangRuleDescriptors.WrongOperandTypes, tokens[i],
                         $"制約が存在しないジェネリックの型 {left} の値に、{tokens[i].Text} は使用できません。{left} に IArithmetic などの制約を付けてください。");
+                }
+                else if (UserConstraintOf(tokens[i], left) is { } constraint)
+                {
+                    Report(SlangRuleDescriptors.WrongOperandTypes, tokens[i],
+                        $"{constraint} を制約とするジェネリックの型 {left} の値に、{tokens[i].Text} は使用できません。{left} に IArithmetic などの制約を付けてください。");
                 }
             }
         }

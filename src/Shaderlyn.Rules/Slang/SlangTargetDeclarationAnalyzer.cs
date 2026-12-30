@@ -16,7 +16,7 @@ namespace Shaderlyn.Rules.Slang;
 internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnalyzer
 {
     private const int MaximumDepth = 8;
-    private static readonly Regex VectorPattern = new(@"^(?:vector<)?(u?int(?:8|16|64)_t)(?:[2-4]|,[2-4]>)$", RegexOptions.CultureInvariant);
+    private static readonly Regex VectorPattern = new(@"(?<![A-Za-z0-9_])(?:vector<)?(u?int(?:8|16|64)_t)(?:[2-4](?![0-9A-Za-z_])|,[2-4]>)", RegexOptions.CultureInvariant);
 
     /// <inheritdoc/>
     protected override bool AnalyzesSlang => true;
@@ -43,6 +43,10 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
                 case "cuda" or "ptx":
                     checker.CheckMultisampledTextures();
                     checker.CheckHitAttributes();
+                    break;
+
+                case "torch":
+                    checker.CheckTorchEntries();
                     break;
 
                 case "metal":
@@ -294,23 +298,78 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
             }
         }
 
+        /// <summary>PyTorch の、本体が存在しない <c>[TorchEntryPoint]</c> の関数 (E55103)。</summary>
+        public void CheckTorchEntries()
+        {
+            foreach (FunctionDeclarationSyntax function in _program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => !f.IsDefinition && f.Attributes.Any(a => a.Name == "TorchEntryPoint")))
+            {
+                _report(function.NameToken, $"コンパイル先 {_target} では、[TorchEntryPoint] を付けた関数 '{function.Name}' に本体が必要です。");
+            }
+        }
+
         /// <summary>WGSL の、8・16・64 ビットの整数のベクトル (E38203)。</summary>
+        /// <remarks>定数バッファは、使用したメンバーの型にかかわらず、宣言したすべてのメンバーを検査する。</remarks>
         public void CheckVectorElements()
         {
-            foreach (VariableDeclarationSyntax global in _program.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().Where(v => v.Parent is CompilationUnitSyntax or ConstantBufferDeclarationSyntax))
+            foreach (ConstantBufferDeclarationSyntax buffer in _program.Tree.Root.DescendantNodesAndSelf().OfType<ConstantBufferDeclarationSyntax>().Where(b => b.NameToken is not null))
             {
-                string type = string.Concat(global.Type.DescendantTokens().Select(t => t.Text));
+                VariableDeclarationSyntax[] members = [.. buffer.Members.OfType<VariableDeclarationSyntax>()];
 
-                if (VectorPattern.Match(type) is not { Success: true } match)
+                if (members.Select(m => SmallVectorOf(m.Type, 0)).FirstOrDefault(e => e is not null) is { } element
+                    && members.Where(m => m.Variables.Any(v => References(v.Name).Any())).ToArray() is { Length: > 0 } used)
+                {
+                    // 使用したメンバーの型が原因の場合は、使用した位置に報告する。
+                    (IdentifierExpressionSyntax Use, string Element)[] causes =
+                    [
+                        .. used.Select(m => (Member: m, Element: SmallVectorOf(m.Type, 0))).Where(m => m.Element is not null)
+                            .SelectMany(m => m.Member.Variables.SelectMany(v => References(v.Name)).Select(u => (u, m.Element!))),
+                    ];
+
+                    foreach ((IdentifierExpressionSyntax cause, string found) in causes)
+                    {
+                        _report(cause.Identifier, $"コンパイル先 wgsl では、'{cause.Name}' の型のベクトルの要素に {found} を使用できません。");
+                    }
+
+                    if (causes.Length > 0)
+                    {
+                        continue;
+                    }
+
+                    _report(buffer.NameToken!, $"コンパイル先 wgsl では、'{buffer.NameToken!.Text}' のメンバーのベクトルの要素に {element} を使用できません。");
+                }
+            }
+
+            foreach (VariableDeclarationSyntax global in _program.Tree.Root.DescendantNodesAndSelf().OfType<VariableDeclarationSyntax>().Where(v => v.Parent is CompilationUnitSyntax))
+            {
+                if (SmallVectorOf(global.Type, 0) is not { } element)
                 {
                     continue;
                 }
 
                 foreach (IdentifierExpressionSyntax use in global.Variables.SelectMany(v => References(v.Name)))
                 {
-                    _report(use.Identifier, $"コンパイル先 wgsl では、'{use.Name}' の型のベクトルの要素に {match.Groups[1].Value} を使用できません。");
+                    _report(use.Identifier, $"コンパイル先 wgsl では、'{use.Name}' の型のベクトルの要素に {element} を使用できません。");
                 }
             }
+        }
+
+        /// <summary>型・型引数・構造体のフィールドに含まれる、WGSL で使用できないベクトルの要素の型。</summary>
+        private string? SmallVectorOf(TypeSyntax type, int depth)
+        {
+            string text = string.Concat(type.DescendantTokens().Where(t => !type.ModifierTokens.Contains(t)).Select(t => t.Text));
+
+            if (VectorPattern.Match(text) is { Success: true } match)
+            {
+                return match.Groups[1].Value;
+            }
+
+            string[] names = type.TemplateArguments.IsDefaultOrEmpty ? [type.Name] : [.. type.TemplateArguments.Where(t => t.Kind == ShaderSyntaxKind.IdentifierToken).Select(t => t.Text)];
+            return depth > 8 ? null : _program.Tree.Root.DescendantNodesAndSelf().OfType<StructDeclarationSyntax>()
+                .Where(s => names.Contains(s.Name) && s.GenericParameterTokens.IsDefaultOrEmpty)
+                .SelectMany(s => s.Fields)
+                .Where(f => !f.ModifierTokens.Any(t => t.Text is "static" or "const"))
+                .Select(f => SmallVectorOf(f.Type, depth + 1))
+                .FirstOrDefault(e => e is not null);
         }
 
         /// <summary>WGSL の、バッファの配列 (E56105)。</summary>

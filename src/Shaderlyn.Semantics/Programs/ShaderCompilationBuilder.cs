@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Shaderlyn.CFamily.Preprocessing;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
@@ -17,6 +18,7 @@ using Shaderlyn.Semantics.Conditional;
 using Shaderlyn.Semantics.Environments;
 using Shaderlyn.Semantics.Programs;
 using Shaderlyn.Semantics.Symbols;
+using Shaderlyn.Slang;
 
 namespace Shaderlyn.Semantics;
 
@@ -35,7 +37,7 @@ namespace Shaderlyn.Semantics;
 /// 以降の道が分かれていないので、片方だけ検査が抜けることがない。
 /// </para>
 /// </remarks>
-internal static class ShaderCompilationBuilder
+internal static partial class ShaderCompilationBuilder
 {
     /// <summary>取り出したコードブロックからセマンティックモデルを組み立てる。</summary>
     /// <param name="text">解析対象のソーステキスト。</param>
@@ -357,7 +359,7 @@ internal static class ShaderCompilationBuilder
 
     /// <summary>解析した木のどれにも現れず、読み飛ばした場所やマクロの本体にだけ現れた名前を集める。</summary>
     /// <remarks>シェーダー全体の分と、コードブロックごとの分を同じ手順で作る (<see cref="DeclarationIndex"/>)。</remarks>
-    private sealed class SkippedNames
+    private sealed partial class SkippedNames
     {
         /// <summary>取り込んだ解析結果。読み飛ばした位置を、別の構成が解析したかを確認するのに使う。</summary>
         private readonly List<(ShaderSyntaxTree Tree, VariantSpace Variants)> _trees = [];
@@ -393,9 +395,15 @@ internal static class ShaderCompilationBuilder
 
             if (!result.SkippedRootIdentifiers.IsDefaultOrEmpty)
             {
+                // 列挙型の名前で修飾する列挙子は、修飾しない名前の宣言にならない。
+                IReadOnlyList<(int Start, int End)> qualified = tree.Language is SlangLanguageOptions slang ? ScopedEnumerators(tree.Text.ToString(), slang.UnscopedEnums) : [];
+
                 foreach (ShaderSyntaxToken token in result.SkippedRootIdentifiers)
                 {
-                    _skippedRootIdentifiers[(token.Source.FilePath, token.Span.Start)] = token.Text;
+                    if (!qualified.Any(q => q.Start <= token.Span.Start && token.Span.Start < q.End))
+                    {
+                        _skippedRootIdentifiers[(token.Source.FilePath, token.Span.Start)] = token.Text;
+                    }
                 }
             }
 
@@ -410,6 +418,15 @@ internal static class ShaderCompilationBuilder
 
             CollectMacroBodyIdentifiers(result.Macros, Inactive);
         }
+
+        /// <summary>Slang の、列挙型の名前で修飾する必要がある列挙子の範囲。</summary>
+        private static List<(int Start, int End)> ScopedEnumerators(string text, bool unscoped)
+            => [.. ScopedEnum().Matches(text)
+                .Where(m => m.Groups["class"].Success || !(unscoped || m.Groups["attribute"].Success))
+                .Select(m => (m.Groups["body"].Index, m.Groups["body"].Index + m.Groups["body"].Length))];
+
+        [GeneratedRegex(@"(?<attribute>\[\s*UnscopedEnum\s*\]\s*)?\benum\s+(?<class>class\s+)?\w+\s*(:\s*\w+\s*)?\{(?<body>[^{}]*)\}", RegexOptions.CultureInvariant)]
+        private static partial Regex ScopedEnum();
 
         /// <summary>すべての構成を取り込んだあとで、どの構成でも解析されなかった場所の名前を確定する。</summary>
         /// <param name="filePath">解析しているファイルのパス。</param>

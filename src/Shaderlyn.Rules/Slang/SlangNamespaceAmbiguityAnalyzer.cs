@@ -1,15 +1,15 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
 using Shaderlyn.Core.Diagnostics;
-using Shaderlyn.Hlsl.Syntax;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Programs;
 
 namespace Shaderlyn.Rules.Slang;
 
-/// <summary><c>using namespace</c> で取り込んだ複数の名前空間に同じ宣言があり、名前の指すものが決まらない使用を検査する (SG0415)。</summary>
-/// <remarks>slangc は入れ子の浅い名前空間を優先するため、関数の外に直接書いた名前空間どうしだけを比較する。</remarks>
+/// <summary>同じ範囲に同じ名前の宣言が 2 つ以上あり、名前の指す宣言が 1 つに決まらない使用を検査する (SG0415)。</summary>
+/// <remarks>候補は <see cref="SlangNamespaceScopes"/> で求める。関数は、<c>using namespace</c> で取り込んだ、仮引数の並びが同じ関数どうしだけを比較する。</remarks>
 internal sealed class SlangNamespaceAmbiguityAnalyzer : SemanticRuleAnalyzer
 {
     /// <inheritdoc/>
@@ -26,118 +26,162 @@ internal sealed class SlangNamespaceAmbiguityAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
+        HashSet<Location> reported = [];
+
         foreach (AnalyzedProgram program in compilation.Programs)
         {
-            ImmutableArray<ShaderSyntaxToken> tokens = program.Tree.PreprocessResult.Tokens;
-            List<(string Namespace, int Start, int End)> imports = CollectImports(tokens);
+            CompilationUnitSyntax root = program.Tree.Root;
+            SlangNamespaceScopes scopes = new(root, program.Tree.PreprocessResult.Tokens, compilation.GetConditionMap());
 
-            if (imports.Count < 2)
+            // 宣言と同じ数だけ走査しないよう、2 回以上宣言した名前だけを対象にする。
+            HashSet<string> repeated = scopes.RepeatedNames;
+
+            if (repeated.Count == 0)
             {
                 continue;
-            }
-
-            CompilationUnitSyntax root = program.Tree.Root;
-            ILookup<string, (string Namespace, DeclarationSyntax Member)> members = root.Declarations.OfType<NamespaceDeclarationSyntax>().Where(n => n.NameToken is not null)
-                .SelectMany(n => n.Members.SelectMany(m => NamesOf(m).Select(name => (name, Entry: (n.Name, m))))).ToLookup(x => x.name, x => x.Entry, StringComparer.Ordinal);
-            HashSet<string> outside = [.. root.Declarations.Where(m => m is not NamespaceDeclarationSyntax).SelectMany(NamesOf), .. root.TypeAliases.Keys];
-            ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
-            Dictionary<ShaderSyntaxToken, int> index = new(ReferenceEqualityComparer.Instance);
-
-            for (int i = 0; i < tokens.Length; i++)
-            {
-                index[tokens[i]] = i;
             }
 
             foreach (ShaderSyntaxNode node in root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>())
             {
-                ShaderSyntaxToken? name = node switch
+                foreach ((ShaderSyntaxToken name, bool isType, bool hasArguments) in NamesOf(node))
                 {
-                    IdentifierExpressionSyntax identifier when !IsLocal(binder, identifier) => identifier.Identifier,
-                    TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true } type => type.NameToken,
-                    _ => null,
-                };
+                    if (!repeated.Contains(name.Text) || scopes.IsQualified(name)
+                        || FindAmbiguity(scopes.Find(node, name), node, isType, hasArguments) is not ({ } first, { } second)
+                        // 名前空間の外で宣言した同じ形の関数があれば、slangc はその関数を選ぶ。
+                        || (first.Declaration is FunctionDeclarationSyntax chosen && root.Declarations.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == name.Text && IsSameForm(f, chosen)))
+                        // 取り込んだモジュールとの重複は、CF0314 が報告する。
+                        || (first.Namespace.Length == 0 && second.Namespace.Length == 0 && first.Name.Source.FilePath != second.Name.Source.FilePath)
+                        || !compilation.IsReportable(name) || name.GetLocation() is not { } location || !reported.Add(location))
+                    {
+                        continue;
+                    }
 
-                if (name is null || !members.Contains(name.Text) || outside.Contains(name.Text) || !index.TryGetValue(name, out int at)
-                    || (at > 0 && tokens[at - 1].Kind is ShaderSyntaxKind.DotToken or ShaderSyntaxKind.ColonColonToken)
-                    || node.Ancestors().Any(a => a is NamespaceDeclarationSyntax or StructDeclarationSyntax))
-                {
-                    continue;
-                }
-
-                // using を書いた位置の深さは、優先順位に影響しない。
-                HashSet<string> visible = [.. imports.Where(i => at > i.Start && at < i.End).Select(i => i.Namespace)];
-                (string Namespace, DeclarationSyntax Member)[] candidates = [.. members[name.Text].Where(m => visible.Contains(m.Namespace))];
-
-                if (candidates.Select(c => c.Namespace).Distinct(StringComparer.Ordinal).Count() == candidates.Length && candidates is [var first, var second, ..]
-                    && candidates.All(c => IsSameForm(first.Member, c.Member)) && compilation.IsReportable(name) && name.GetLocation() is { } location)
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.AmbiguousNamespaceMember, location, name.Text, first.Namespace, second.Namespace));
+                    context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.AmbiguousNamespaceMember, location, name.Text, Describe(first), Describe(second)));
                 }
             }
         }
     }
 
-    /// <summary>名前が、名前空間の外の変数か仮引数を指すか。</summary>
-    private static bool IsLocal(ExpressionTypeBinder binder, IdentifierExpressionSyntax identifier)
-        => binder.ResolveName(identifier).Candidates is { IsDefaultOrEmpty: false } candidates && candidates.Any(c => !c.Declarator.Ancestors().OfType<NamespaceDeclarationSyntax>().Any());
+    private static string Describe(SlangNamespaceScopes.Candidate candidate)
+        => candidate.Namespace.Length > 0 ? $"名前空間 {candidate.Namespace} "
+            : candidate.Name.GetLocation() is { } location ? $" {(location.LineSpan.Start.Line + 1).ToString(CultureInfo.InvariantCulture)} 行目"
+            : "名前空間の外";
 
-    private static IEnumerable<string> NamesOf(DeclarationSyntax member) => member switch
+    /// <summary>ノードが使用する、修飾しない名前。</summary>
+    private static IEnumerable<(ShaderSyntaxToken Name, bool IsType, bool HasArguments)> NamesOf(ShaderSyntaxNode node)
     {
-        FunctionDeclarationSyntax function => [function.Name],
-        VariableDeclarationSyntax variable => variable.Variables.Select(v => v.Name),
-        StructDeclarationSyntax { NameToken: { } name } => [name.Text],
-        EnumDeclarationSyntax { NameToken: { } name } => [name.Text],
-        _ => [],
-    };
-
-    /// <summary>呼び出し方で区別できない宣言か。関数は、仮引数の並びが同じ場合だけ区別できない。</summary>
-    private static bool IsSameForm(DeclarationSyntax left, DeclarationSyntax right)
-        => (left, right) switch
+        switch (node)
         {
-            (FunctionDeclarationSyntax first, FunctionDeclarationSyntax second) => first.GenericParameterTokens.IsDefaultOrEmpty && second.GenericParameterTokens.IsDefaultOrEmpty
-                                                                                   && Signature(first).SequenceEqual(Signature(second), StringComparer.Ordinal),
-            (FunctionDeclarationSyntax, _) or (_, FunctionDeclarationSyntax) => false,
-            _ => true,
+            case IdentifierExpressionSyntax identifier:
+                yield return (identifier.Identifier, false, false);
+                break;
+
+            case TypeSyntax type:
+                yield return (type.NameToken, true, !type.TemplateArguments.IsDefaultOrEmpty);
+
+                foreach ((ShaderSyntaxToken, bool, bool) argument in Arguments(type.TemplateArguments))
+                {
+                    yield return argument;
+                }
+
+                break;
+
+            case GenericNameExpressionSyntax generic:
+                foreach ((ShaderSyntaxToken, bool, bool) argument in Arguments(generic.TypeArguments))
+                {
+                    yield return argument;
+                }
+
+                break;
+
+            case InvocationExpressionSyntax { HasTypeArguments: true } call:
+                foreach ((ShaderSyntaxToken, bool, bool) argument in Arguments(call.TypeArgumentTokens))
+                {
+                    yield return argument;
+                }
+
+                break;
+        }
+
+        // struct G<T : I = S> の I と S。
+        ImmutableArray<ShaderSyntaxToken> parameters = node switch
+        {
+            StructDeclarationSyntax structure => structure.GenericParameterTokens,
+            FunctionDeclarationSyntax function => function.GenericParameterTokens,
+            _ => [],
         };
+
+        for (int i = 1; !parameters.IsDefault && i < parameters.Length; i++)
+        {
+            if (parameters[i].Kind == ShaderSyntaxKind.IdentifierToken && parameters[i - 1].Kind is ShaderSyntaxKind.EqualsToken or ShaderSyntaxKind.ColonToken)
+            {
+                yield return (parameters[i], true, i + 1 < parameters.Length && parameters[i + 1].Kind == ShaderSyntaxKind.LessThanToken);
+            }
+        }
+
+        static IEnumerable<(ShaderSyntaxToken, bool, bool)> Arguments(ImmutableArray<ShaderSyntaxToken> arguments)
+        {
+            for (int i = 0; !arguments.IsDefault && i < arguments.Length; i++)
+            {
+                if (arguments[i].Kind == ShaderSyntaxKind.IdentifierToken)
+                {
+                    yield return (arguments[i], true, i + 1 < arguments.Length && arguments[i + 1].Kind == ShaderSyntaxKind.LessThanToken);
+                }
+            }
+        }
+    }
+
+    /// <summary>候補のうち、どちらを指すか決まらない 2 つ。1 つに決まる場合は <see langword="null"/>。</summary>
+    private static (SlangNamespaceScopes.Candidate First, SlangNamespaceScopes.Candidate Second)? FindAmbiguity(
+        IReadOnlyList<SlangNamespaceScopes.Candidate> candidates, ShaderSyntaxNode node, bool isType, bool hasArguments)
+    {
+        if (candidates.Count < 2)
+        {
+            return null;
+        }
+
+        if (isType)
+        {
+            // 変数と関数は、型の名前の候補にならない。型引数の有無が合わない型も候補から外れる。
+            SlangNamespaceScopes.Candidate[] types = [.. candidates.Where(c => c.Declaration is not (VariableDeclaratorSyntax or FunctionDeclarationSyntax or EnumMemberSyntax))];
+            SlangNamespaceScopes.Candidate[] generic = [.. types.Where(c => c.Declaration is StructDeclarationSyntax { GenericParameterTokens.IsDefaultOrEmpty: false })];
+            SlangNamespaceScopes.Candidate[] plain = [.. types.Except(generic)];
+
+            return (hasArguments || plain.Length == 0 ? generic : plain) is [var one, var other, ..] ? (one, other) : null;
+        }
+
+        SlangNamespaceScopes.Candidate[] functions = [.. candidates.Where(c => c.Declaration is FunctionDeclarationSyntax)];
+        SlangNamespaceScopes.Candidate[] others = [.. candidates.Where(c => c.Declaration is not FunctionDeclarationSyntax)];
+
+        if (node.Parent is InvocationExpressionSyntax call && ReferenceEquals(call.Target, node))
+        {
+            // 同じ範囲の関数が優先され、名前空間の中の名前空間の関数は後回しになる。
+            functions = [.. functions.Where(f => !f.Namespace.Contains('.', StringComparison.Ordinal))];
+
+            return others.Length == 0 && functions.Length > 1 && functions.All(f => f.Namespace.Length > 0)
+                && functions.Select(f => f.Namespace).Distinct(StringComparer.Ordinal).Count() == functions.Length
+                && functions.All(f => IsSameForm((FunctionDeclarationSyntax)functions[0].Declaration, (FunctionDeclarationSyntax)f.Declaration))
+                ? (functions[0], functions[1])
+                : null;
+        }
+
+        if (others.Length == 0)
+        {
+            return null;
+        }
+
+        // S.member は、どちらの型のメンバーかを後で決める。
+        if (node.Parent is MemberAccessExpressionSyntax access && ReferenceEquals(access.Target, node) && others.Any(c => c.Declaration is not VariableDeclaratorSyntax))
+        {
+            return null;
+        }
+
+        return (candidates[0], candidates[1]);
+    }
+
+    private static bool IsSameForm(FunctionDeclarationSyntax first, FunctionDeclarationSyntax second)
+        => first.GenericParameterTokens.IsDefaultOrEmpty && second.GenericParameterTokens.IsDefaultOrEmpty && Signature(first).SequenceEqual(Signature(second), StringComparer.Ordinal);
 
     private static IEnumerable<string> Signature(FunctionDeclarationSyntax function)
         => function.ParameterList.Select(p => string.Concat(p.Type.DescendantTokens().Select(t => t.Text)) + string.Concat(p.ArrayRankTokens.Select(t => t.Text)) + (p.DefaultValue is null ? "" : "="));
-
-    /// <summary><c>using namespace A;</c>・<c>using A;</c> と、有効な範囲 (囲む波括弧の終わりまで)。</summary>
-    private static List<(string Namespace, int Start, int End)> CollectImports(ImmutableArray<ShaderSyntaxToken> tokens)
-    {
-        List<(string, int, int)> imports = [];
-
-        for (int i = 0; i + 2 < tokens.Length; i++)
-        {
-            if (tokens[i].Text != "using")
-            {
-                continue;
-            }
-
-            int name = tokens[i + 1].Text == "namespace" ? i + 2 : i + 1;
-
-            if (name + 1 >= tokens.Length || tokens[name].Kind != ShaderSyntaxKind.IdentifierToken || tokens[name + 1].Kind != ShaderSyntaxKind.SemicolonToken)
-            {
-                continue;
-            }
-
-            int depth = 0;
-            int end = name + 1;
-
-            for (; end < tokens.Length; end++)
-            {
-                depth += tokens[end].Kind switch { ShaderSyntaxKind.OpenBraceToken => 1, ShaderSyntaxKind.CloseBraceToken => -1, _ => 0 };
-
-                if (depth < 0)
-                {
-                    break;
-                }
-            }
-
-            imports.Add((tokens[name].Text, name + 1, end));
-        }
-
-        return imports;
-    }
 }

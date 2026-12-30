@@ -488,7 +488,7 @@ public sealed class SlangRuleTests : IDisposable
     [InlineData("SG0358", "int plain() { return 1; }\nstruct G {}\nint m() { return plain<G>(); }\n")]
     [InlineData("SG0358", "interface IM {}\nstruct Bad<each T> where expand each __trimFirst(T) : IM {}\n")]
     [InlineData("SG0358", "struct Two<let each A : int, let each B : int> {}\nTwo<1, 2, 3> bad;\n")]
-    [InlineData("SG0358", "struct Foo<T, let N : int = T.missing> { T value; }\nvoid m() { Foo<int> b; }\n")]
+    [InlineData("CF0312", "struct Foo<T, let N : int = T.missing> { T value; }\nvoid m() { Foo<int> b; }\n")]
     [InlineData("SG0317", "struct Loop<let x : int>\n{\n    static const int value = Loop<x + 1>::value;\n}\nint use = Loop<0>::value;\n")]
     [InlineData("CF0401", "interface IThing { void g(); }\nstruct T1 : IThing { void g() {} }\nvoid f(inout IThing x) { x.g(); }\nvoid m() { T1 c; f(c); }\n")]
     [InlineData("CF0401", "interface IScalar {}\ninterface IShaped {}\nstruct Shape<T> { T value; }\nextension<T : IScalar> Shape<T> : IShaped {}\nT choose<T : IShaped>(T l, T r) { return l; }\nint choose(int l, int r) { return l; }\nShape<T> g<T>(Shape<T> l, Shape<T> r) { return choose(l, r); }\n")]

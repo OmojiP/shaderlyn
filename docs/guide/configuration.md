@@ -190,7 +190,7 @@ Slang のファイル (`.slang`) で使用する設定です。
 
 | キー | 内容 |
 | ---- | ---- |
-| `target` | コンパイル先。`spirv` / `glsl` / `hlsl` / `dxil` / `metal` / `wgsl` / `cuda` / `ptx` / `cpp` を指定します (slangc の `-target`) |
+| `target` | コンパイル先。`spirv` / `glsl` / `hlsl` / `dxil` / `metal` / `wgsl` / `cuda` / `ptx` / `cpp` / `torch` を指定します (slangc の `-target`) |
 | `version` | 言語のバージョン。`2018` / `2025` / `2026` / `202a` / `202b` / `202c` / `legacy` / `latest` を指定します (slangc の `-std`)。既定は `2018` です。`#language` を書いたファイルでは、その指定を優先します |
 | `unscoped-enums` | `true` の場合は、どの列挙型の列挙子も型の名前で修飾せずに書けるものとします (slangc の `-unscoped-enum`)。既定は `false` で、`[UnscopedEnum]` を付けた列挙型だけです |
 | `allow-glsl` | `true` の場合は、GLSL の関数・型・変数の名前 (`mix`・`vec3`・`gl_FragCoord` など) を、`import glsl;` と `#version` を書かないファイルでも使用できるものとします (slangc の `-allow-glsl` と `-lang glsl`)。既定は `false` で、その名前を [CF0310](../rules/CF0310.md) にします |

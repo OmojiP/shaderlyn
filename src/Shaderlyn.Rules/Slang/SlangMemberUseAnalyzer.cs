@@ -110,6 +110,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                              && !extended.MayHaveMember(target.Name, access.Name)
                              && !extended.MayAddMethod(access.Name)
                              && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
+                             && !binder.TryGetEnum(target.Name, out _)
                              && !root.DescendantNodesAndSelf().Any(n => n is NamespaceDeclarationSyntax space && space.Name == target.Name
                                                                         || n is VariableDeclaratorSyntax variable && variable.Name == target.Name && variable.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is null)
                              && !structure.DescendantTokens().Any(t => t.Text == access.Name):

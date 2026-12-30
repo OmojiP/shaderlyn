@@ -215,7 +215,7 @@ function configFor(language, commandLine, path) {
   const includes = [];
   const entries = [];
   let leadingStage = null;
-  const targets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp"];
+  const targets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp", "torch"];
   // 出力の形式だけが違うコンパイル先。
   const targetAliases = { "spirv-asm": "spirv", "spirv-assembly": "spirv", "dxil-asm": "dxil", "dxil-assembly": "dxil", "metallib": "metal" };
 

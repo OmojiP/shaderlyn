@@ -90,7 +90,17 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
         // 要素への代入、実行時に決まる添字、ほかの関数への引数は、変数を値に置き換えられない。
         bool IsLocalUse(AnalyzedProgram program, ExpressionTypeBinder binder, HashSet<FunctionDeclarationSyntax> entries, IdentifierExpressionSyntax identifier)
         {
-            if (HlslConstantEvaluator.FunctionOf(identifier) is not { } function || !entries.Contains(function))
+            if (HlslConstantEvaluator.FunctionOf(identifier) is not { } function)
+            {
+                return false;
+            }
+
+            if (IsUnresolvedRead(program, binder, function, identifier))
+            {
+                return true;
+            }
+
+            if (!entries.Contains(function))
             {
                 return false;
             }
@@ -100,17 +110,6 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
                 && program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>().Count(f => f.Name == call.TargetName) == 1)
             {
                 return outputs.IsOutput(program, call);
-            }
-
-            // すべての要素が同じ値の変数は、実行時に決まる添字でも値に置き換わる。
-            if (identifier.Parent is ElementAccessExpressionSyntax access && access.Target == identifier
-                && binder.ResolveName(identifier).Candidates is [{ Declarator: VariableDeclaratorSyntax { Initializer: { } initial } }]
-                && initial.ChildNodes().OfType<ShaderSyntaxNode>().Select(e => string.Concat(e.DescendantTokens().Select(t => t.Text))).Distinct().Count() > 1
-                && access.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Where(i => i != identifier).ToArray() is { Length: > 0 } indices
-                && indices.All(i => binder.ResolveName(i) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: ParameterSyntax }] })
-                && outputs.IsOutput(program, access))
-            {
-                return true;
             }
 
             ShaderSyntaxNode target = identifier;
@@ -126,6 +125,44 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
                 && statement.Parent == function.Body
                 && !function.Body!.Statements.TakeWhile(s => s != statement).SelectMany(s => s.DescendantNodesAndSelf()).Any(n => n is ReturnStatementSyntax);
         }
+
+        // 出力に影響する読み取りのうち、slangc が初期値に置き換えないもの。
+        bool IsUnresolvedRead(AnalyzedProgram program, ExpressionTypeBinder binder, FunctionDeclarationSyntax function, IdentifierExpressionSyntax identifier)
+        {
+            if (binder.ResolveName(identifier).Candidates is not [{ Declarator: VariableDeclaratorSyntax variable }])
+            {
+                return false;
+            }
+
+            ExpressionSyntax read = identifier;
+
+            while (read.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax && read.Parent.ChildNodes().First() == read)
+            {
+                read = (ExpressionSyntax)read.Parent;
+            }
+
+            if (read.Parent is AssignmentExpressionSyntax written && written.Left == read)
+            {
+                return false;
+            }
+
+            bool isRead = variable.Initializer switch
+            {
+                // 変数全体への代入がある場合は、その値に置き換わることがある。
+                null => !function.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>().Any(a => a.Left is IdentifierExpressionSyntax left && left.Name == identifier.Name),
+                InitializerListExpressionSyntax { } list when !list.ChildNodes().Any() => identifier.Parent is MemberAccessExpressionSyntax && !IsDynamic(binder, read, 0),
+                _ => identifier.Parent is ElementAccessExpressionSyntax element && IsDynamic(binder, element.Index, 0),
+            };
+
+            return isRead && outputs.IsOutput(program, read);
+        }
+
+        // 仮引数の値で決まる、定数でない式か。
+        static bool IsDynamic(ExpressionTypeBinder binder, ExpressionSyntax expression, int depth)
+            => depth < 8 && expression.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => binder.ResolveName(i) is { Kind: DeclaredNameKind.Local, Candidates: [{ Declarator: { } declarator }] }
+                && (declarator is ParameterSyntax
+                    || (declarator is VariableDeclaratorSyntax { Initializer: { } initial, Parent.Parent: { } scope } && IsDynamic(binder, initial, depth + 1)
+                        && !scope.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>().Any(a => a.Left is IdentifierExpressionSyntax left && left.Name == i.Name))));
     }
 
     /// <summary>型か、構造体のフィールドの型から、使用できない要素の型の名前か、使用できない要素の数を探す。</summary>
@@ -180,6 +217,7 @@ internal sealed class SlangVectorElementAnalyzer : SemanticRuleAnalyzer
 
         bool IsInvalid(string name)
             => name is "vector" or "matrix"
+               || structs[name].ToArray() is [{ Keyword.Text: "struct" }]
                || (binder.TypeSystem.TryDescribeNumeric(name, out ShaderNumericShape shape) ? shape.Kind != ShaderNumericKind.Scalar && shape.Rows * shape.Columns > 1 : ResourceElementTypeAnalyzer.IsResource(name));
     }
 }

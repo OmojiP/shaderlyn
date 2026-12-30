@@ -843,13 +843,33 @@ internal static class SlangRuleDescriptors
         description: "数値の型の作成に引数が存在しないか、構造体の作成にフィールドより多くの引数を渡しています。slangc はコンパイルの誤り (E39999) にします。",
         helpLinkUri: DocumentationLinks.For("SG0511"));
 
+    /// <summary>メモリの修飾子が仮引数と一致しない実引数。</summary>
+    public static DiagnosticDescriptor MemoryQualifierMismatch { get; } = new(
+        id: "SG0512",
+        title: "メモリの修飾子が仮引数と一致しません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "globallycoherent・readonly・writeonly などを付けた変数を、同じ修飾子を付けていない仮引数に渡しています。slangc はコンパイルの誤り (E30048) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0512"));
+
+    /// <summary>入力の変数を直接渡す必要がある、GLSL の補間の関数の引数。</summary>
+    public static DiagnosticDescriptor InputVariableRequired { get; } = new(
+        id: "SG0513",
+        title: "補間の関数に、入力の変数でない値を渡しています",
+        messageFormat: "{0} の最初の引数には、関数の外の in の変数を直接指定してください。成分・配列の要素・局所変数・仮引数は指定できません。",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "interpolateAtCentroid・interpolateAtSample・interpolateAtOffset の最初の引数が、関数の外の in の変数ではありません。slangc はコンパイルの誤り (E31208) にします。",
+        helpLinkUri: DocumentationLinks.For("SG0513"));
+
     /// <summary>複数の名前空間から取り込んだ、同じ名前の宣言の使用。</summary>
     public static DiagnosticDescriptor AmbiguousNamespaceMember { get; } = new(
         id: "SG0415",
-        title: "複数の名前空間に同じ名前の宣言があります",
-        messageFormat: "{0} は名前空間 {1} と {2} の両方にあるので、どちらを指すか決まりません。{1}::{0} のように、名前空間を書いてください。",
+        title: "名前の指す宣言が 1 つに決まりません",
+        messageFormat: "{0} は{1}と{2}の両方に宣言されているため、どちらを指すか決まりません。名前空間を指定するか、一方の名前を変更してください。",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
-        description: "using namespace で取り込んだ複数の名前空間に、同じ名前の宣言があります。slangc はコンパイルの誤り (E39999) にします。",
+        description: "using namespace で取り込んだ名前空間などの同じ範囲に、同じ名前の宣言が 2 つ以上あります。slangc はコンパイルの誤り (E39999) にします。",
         helpLinkUri: DocumentationLinks.For("SG0415"));
 }

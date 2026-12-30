@@ -144,7 +144,8 @@ internal sealed class SlangTypeSystem : ShaderTypeSystem
     private static readonly System.Text.RegularExpressions.Regex VersionDirective = new(
         @"^\s*#\s*version\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Multiline);
 
-    private static bool EnablesGlsl(ShaderSyntaxTree tree)
+    /// <summary>GLSL の書き方と組み込み関数を使用できるファイルか。</summary>
+    internal static bool EnablesGlsl(ShaderSyntaxTree tree)
         => tree.Language is Slang.SlangLanguageOptions { AllowGlsl: true }
            || VersionDirective.IsMatch(tree.Text.ToString())
            || tree.PreprocessResult.Tokens.Select(t => t.Source).Distinct().Any(s => s != tree.Text && VersionDirective.IsMatch(s.ToString()));

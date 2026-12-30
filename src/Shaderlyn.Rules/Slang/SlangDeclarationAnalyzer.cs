@@ -450,10 +450,15 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
                 + " " + p.Type.Name + string.Concat(p.Type.TemplateArguments.Select(t => t.Text)) + string.Concat(p.Type.NestedTypeTokens.Select(t => t.Text))
                 + Dimensions(p, constants))) + ")";
 
-            if (!first.TryAdd((function.Parent, key), function)
+            // 同じ名前の名前空間は、分けて書いても 1 つの範囲になる。
+            object container = function.Parent is NamespaceDeclarationSyntax
+                ? string.Concat(function.Ancestors().OfType<NamespaceDeclarationSyntax>().Reverse().Select(n => SlangNamespaceScopes.PathOf(n, program.Tree.PreprocessResult.Tokens)))
+                : function.Parent;
+
+            if (!first.TryAdd((container, key), function)
                 && compilation.IsReportable(function.NameToken)
                 && function.NameToken.GetLocation() is { } location
-                && first[(function.Parent, key)].NameToken.GetLocation() is { } earlier)
+                && first[(container, key)].NameToken.GetLocation() is { } earlier)
             {
                 context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.Redeclaration, location, function.Name,
                     (earlier.LineSpan.Start.Line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));

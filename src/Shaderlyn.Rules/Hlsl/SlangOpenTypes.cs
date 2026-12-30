@@ -147,7 +147,7 @@ internal sealed class SlangOpenTypes : IReadOnlySet<string>
     }
 
     /// <summary><c>extension</c> の対象の型の名前。ジェネリックの仮引数なら <see langword="null"/> (どの型でもありうる)。</summary>
-    private static string? ExtendedType(IncompleteDeclarationSyntax extension)
+    internal static string? ExtendedType(IncompleteDeclarationSyntax extension)
     {
         int i = 1;
         HashSet<string> parameters = new(StringComparer.Ordinal);

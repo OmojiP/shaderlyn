@@ -164,6 +164,10 @@ internal sealed class HlslValueUse(ShaderCompilation compilation, AnalyzedProgra
                     return callee.Body is { } inner && _visiting.Add(parameter)
                            && IsVariableRead(parameter.Name, null, null, inner, callee, OnlyFrom(calls, callee, invocation), false, depth + 1) & _visiting.Remove(parameter);
 
+                case InitializerListExpressionSyntax list:
+                    isPartial |= list.ChildNodes().Count() > 1;
+                    break;
+
                 case VariableDeclaratorSyntax declarator:
                     return IsVariableRead(declarator.Name, null, child, body, function, calls, isPartial, depth);
 

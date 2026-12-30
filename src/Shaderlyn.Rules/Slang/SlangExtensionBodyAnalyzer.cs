@@ -92,6 +92,9 @@ internal sealed class SlangExtensionBodyAnalyzer : SemanticRuleAnalyzer
                 && !Declared().Contains(name)
                 && (!compilation.AllDeclaredNames.Contains(name) || compilation.LocalOnlyDeclaredNames.Contains(name))
                 && !MayBeMember(binder, extension, target, name)
+                // 列挙型の extension の中では、列挙子を修飾せずに使用できる。
+                && !(SlangOpenTypes.ExtendedType(extension) is { } extended
+                     && program.Tree.Root.DescendantNodesAndSelf().OfType<EnumDeclarationSyntax>().Any(e => e.Name == extended && e.Members.Any(m => m.Name == name)))
                 && binder.ResolveName(identifier).Kind == DeclaredNameKind.NotFound;
         }
 

@@ -169,6 +169,8 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     {
                         if (variable.Initializer is InitializerListExpressionSyntax list)
                         {
+                            CheckEmptyPair(declaration.Type, variable.AllArrayRanks, list);
+
                             if (Declared(declaration.Type, variable.AllArrayRanks, variable) is { } listed)
                             {
                                 CheckList(listed, list);
@@ -202,6 +204,10 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 case ReturnStatementSyntax { Expression: InitializerListExpressionSyntax returnedList } when node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } owner
                                                                                                       && Declared(owner.ReturnType, owner.ReturnType.ArrayRanks, owner) is { } returnType:
                     CheckList(returnType, returnedList);
+                    break;
+
+                case ReturnStatementSyntax { Expression: InitializerListExpressionSyntax emptyList } when node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } pairOwner:
+                    CheckEmptyPair(pairOwner.ReturnType, pairOwner.ReturnType.ArrayRanks, emptyList);
                     break;
 
                 case IfStatementSyntax { Condition: { } condition }:
@@ -359,7 +365,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         }
 
         /// <summary>型の仮引数の名前と、対応する型引数。1 つのトークンで書いた型引数だけを返す。</summary>
-        private static Dictionary<string, string> TypeArguments(ImmutableArray<ShaderSyntaxToken> parameters, ImmutableArray<ShaderSyntaxToken> arguments)
+        private Dictionary<string, string> TypeArguments(ImmutableArray<ShaderSyntaxToken> parameters, ImmutableArray<ShaderSyntaxToken> arguments)
         {
             Dictionary<string, string> result = new(StringComparer.Ordinal);
             ShaderSyntaxToken[][] names = SplitParameters(parameters);
@@ -370,6 +376,20 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 if (names[i] is [{ Kind: ShaderSyntaxKind.IdentifierToken } parameter, .. var rest] && rest is [] or [{ Kind: ShaderSyntaxKind.ColonToken or ShaderSyntaxKind.EqualsToken }, ..] && values[i] is [var value])
                 {
                     result[parameter.Text] = value.Text;
+                }
+                else if (_findsMembers && names[i] is [{ Kind: ShaderSyntaxKind.IdentifierToken } nested, ..] && values[i] is [{ Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.LessThanToken }, ..])
+                {
+                    // 末尾の >> は、外側の型引数の > を含む。
+                    string text = string.Concat(values[i].Select(t => t.Text)).TrimEnd('>');
+                    result[nested.Text] = text + new string('>', text.Count(c => c == '<') - text.Count(c => c == '>'));
+                }
+            }
+
+            foreach (ShaderSyntaxToken[] parameter in _findsMembers ? names : [])
+            {
+                if (parameter is [{ Kind: ShaderSyntaxKind.IdentifierToken } omitted, .., { Kind: ShaderSyntaxKind.EqualsToken }, { Kind: ShaderSyntaxKind.IdentifierToken } value])
+                {
+                    result.TryAdd(omitted.Text, value.Text);
                 }
             }
 
@@ -856,6 +876,22 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
             }
         }
 
+        /// <summary>空の <c>{}</c> による <c>DifferentialPair</c> と、それをフィールドに持つ構造体の初期化。</summary>
+        private void CheckEmptyPair(TypeSyntax type, ImmutableArray<ShaderSyntaxToken> ranks, InitializerListExpressionSyntax list)
+        {
+            if (!list.ChildNodes().Any() && ranks.IsDefaultOrEmpty && !_structures.Contains("DifferentialPair") && HasPair(type, 0))
+            {
+                Report(SlangRuleDescriptors.ConstructionArgumentCount, list, "DifferentialPair は空の {} で初期化できません。diffPair(値, 微分の値) で作成してください。");
+            }
+
+            bool HasPair(TypeSyntax type, int depth)
+                => depth < 8 && !type.IsPointer && type.ArrayRanks.IsDefaultOrEmpty && type.QualifierTokens.IsDefaultOrEmpty && type.NestedTypeTokens.IsDefaultOrEmpty
+                   && (type.Name == "DifferentialPair"
+                       || (IsClosed(type.Name) && Structure(type.Name)!.Fields
+                           .Where(f => !f.ModifierTokens.Any(t => t.Text is "static" or "const"))
+                           .Any(f => f.Variables.Any(v => !v.IsArray && v.Initializer is null) && HasPair(f.Type, depth + 1))));
+        }
+
         private Value? TypeOf(ExpressionSyntax expression)
         {
             switch (expression)
@@ -920,6 +956,11 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                     when HlslMemberCall.Find(compilation, program, method) is { IsInstance: false, IsMethod: true, Declarations: [{ GenericParameterTokens.IsDefaultOrEmpty: true } resolved] }
                          && !resolved.Ancestors().OfType<StructDeclarationSyntax>().Any(s => !s.GenericParameterTokens.IsDefaultOrEmpty):
                     return Declared(resolved.ReturnType, resolved.ReturnType.ArrayRanks, resolved);
+
+                case InvocationExpressionSyntax { HasTypeArguments: false, Target: MemberAccessExpressionSyntax accessor } when _findsMembers && TypeOf(accessor.Target) is { Kind: Kind.Structure } receiver && IsKnown(receiver):
+                    return DeclarationOf(receiver)!.Members.OfType<FunctionDeclarationSyntax>().Where(f => f.Name == accessor.Name).ToArray() is [{ GenericParameterTokens.IsDefaultOrEmpty: true } called]
+                        ? receiver.Arguments is { } passed ? TypeOfMember(called.ReturnType, called.ReturnType.ArrayRanks, called, passed) : Declared(called.ReturnType, called.ReturnType.ArrayRanks, called)
+                        : null;
 
                 case InvocationExpressionSyntax { Target: GenericNameExpressionSyntax created }:
                     return Instantiate(created.Name, created.TypeArguments, expression);
@@ -1013,7 +1054,7 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
                 return !parameters.Any(t => t.Kind == ShaderSyntaxKind.EqualsToken) && ArgumentsOf(type.TemplateArguments, context) is { } arguments ? new Value(Kind.Interface, type.Name) { TypeArguments = arguments } : null;
             }
 
-            if (!type.TemplateArguments.IsDefaultOrEmpty && _structures.Contains(type.Name))
+            if ((!type.TemplateArguments.IsDefaultOrEmpty || (_findsMembers && _structures[type.Name].Any(s => !s.GenericParameterTokens.IsDefaultOrEmpty))) && _structures.Contains(type.Name))
             {
                 return Instantiate(type.Name, type.TemplateArguments, context);
             }
@@ -1032,12 +1073,44 @@ internal sealed partial class SlangConversionAnalyzer : SemanticRuleAnalyzer
         }
 
         private Value? Classify(string name)
-            => IsNumeric(name) ? new Value(Kind.Numeric, name)
+            => name.IndexOf('<', StringComparison.Ordinal) is > 0 and var open ? ClassifyGeneric(name[..open], name[(open + 1)..^1])
+                : IsNumeric(name) ? new Value(Kind.Numeric, name)
                 : _binder.TryGetEnum(name, out _) ? new Value(Kind.Enumeration, name)
                 : Structure(name) is not null ? new Value(Kind.Structure, name)
                 : name is "String" or "string" ? new Value(Kind.Text, "String")
                 : name is "BFloat16" or "FloatE4M3" or "FloatE5M2" && !_structures.Contains(name) ? new Value(Kind.Packed, name)
                 : null;
+
+        /// <summary>型引数の文字列 (<c>G&lt;A&gt;</c> の <c>A</c>) を当てはめた、ジェネリックの構造体。</summary>
+        private Value? ClassifyGeneric(string name, string arguments)
+        {
+            if (_structures[name].ToArray() is not [{ Keyword.Text: "struct", GenericParameterTokens: { IsDefaultOrEmpty: false } parameters }])
+            {
+                return null;
+            }
+
+            ShaderSyntaxToken[][] names = SplitParameters(parameters);
+            List<string> values = [string.Empty];
+            int depth = 0;
+
+            foreach (char c in arguments)
+            {
+                depth += c switch { '<' => 1, '>' => -1, _ => 0 };
+
+                if (c == ',' && depth == 0)
+                {
+                    values.Add(string.Empty);
+                }
+                else
+                {
+                    values[^1] += c;
+                }
+            }
+
+            return names.Length == values.Count && names.All(n => n[0].Text != "let") && values.All(v => Classify(v) is not null)
+                ? new Value(Kind.Structure, name) { Arguments = names.Zip(values).ToImmutableDictionary(n => n.First[0].Text, n => n.Second) }
+                : null;
+        }
 
         private bool IsNumeric(string name) => compilation.TypeSystem.TryDescribeNumeric(name, out _);
 

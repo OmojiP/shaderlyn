@@ -57,13 +57,13 @@ internal sealed partial class SlangConversionAnalyzer
         /// <summary>型引数を書いたジェネリックの構造体。型引数を 1 つでも特定できない場合は <see langword="null"/>。</summary>
         private Value? Instantiate(string name, ImmutableArray<ShaderSyntaxToken> arguments, ShaderSyntaxNode context)
         {
-            if (arguments.IsDefaultOrEmpty || _structures[name].ToArray() is not [{ Keyword.Text: "struct", GenericParameterTokens: { IsDefaultOrEmpty: false } parameters }]
+            if ((arguments.IsDefaultOrEmpty && !_findsMembers) || _structures[name].ToArray() is not [{ Keyword.Text: "struct", GenericParameterTokens: { IsDefaultOrEmpty: false } parameters }]
                 || parameters.Any(t => t.Text is "each" or "expand" or "let"))
             {
                 return null;
             }
 
-            ImmutableDictionary<string, string> substitutions = TypeArguments(parameters, arguments).ToImmutableDictionary();
+            ImmutableDictionary<string, string> substitutions = TypeArguments(parameters, arguments.IsDefault ? [] : arguments).ToImmutableDictionary();
             return substitutions.Count == SplitParameters(parameters).Length && substitutions.Values.All(v => !IsGenericParameter(v, context) && Classify(v) is not null)
                 ? new Value(Kind.Structure, name) { Arguments = substitutions }
                 : null;
@@ -71,12 +71,14 @@ internal sealed partial class SlangConversionAnalyzer
 
         /// <summary>構造体のフィールドの型。型引数を当てはめる。</summary>
         private Value? TypeOfField(VariableDeclarationSyntax declaration, VariableDeclaratorSyntax variable, ImmutableDictionary<string, string>? substitutions)
-        {
-            TypeSyntax type = declaration.Type;
+            => TypeOfMember(declaration.Type, variable.AllArrayRanks, variable, substitutions);
 
+        /// <summary>構造体のフィールドかメソッドの戻り値の型。型引数を当てはめる。</summary>
+        private Value? TypeOfMember(TypeSyntax type, ImmutableArray<ShaderSyntaxToken> ranks, ShaderSyntaxNode variable, ImmutableDictionary<string, string>? substitutions)
+        {
             if (substitutions is null)
             {
-                return Declared(type, variable.AllArrayRanks, variable) is { Kind: not Kind.Generic } declared ? declared : null;
+                return Declared(type, ranks, variable) is { Kind: not Kind.Generic } declared ? declared : null;
             }
 
             if (!type.NestedTypeTokens.IsDefaultOrEmpty || !type.QualifierTokens.IsDefaultOrEmpty || type.IsPointer)
@@ -86,10 +88,12 @@ internal sealed partial class SlangConversionAnalyzer
 
             if (substitutions.TryGetValue(type.Name, out string? substituted))
             {
-                return variable.AllArrayRanks.IsDefaultOrEmpty ? Classify(substituted) : null;
+                return ranks.IsDefaultOrEmpty ? Classify(substituted)
+                    : _findsMembers && Classify(substituted) is not null ? ArrayOf(substituted, [.. ArraySizeAnalyzer.Split(ranks).Select(_ => "?")])
+                    : null;
             }
 
-            if (!type.TemplateArguments.IsDefaultOrEmpty && variable.AllArrayRanks.IsDefaultOrEmpty
+            if (!type.TemplateArguments.IsDefaultOrEmpty && ranks.IsDefaultOrEmpty
                 && _structures[type.Name].ToArray() is [{ GenericParameterTokens: { IsDefaultOrEmpty: false } parameters }])
             {
                 ImmutableDictionary<string, string> inner = TypeArguments(parameters, type.TemplateArguments)
@@ -99,7 +103,7 @@ internal sealed partial class SlangConversionAnalyzer
                     : null;
             }
 
-            return Declared(type, variable.AllArrayRanks, variable) is { Kind: not Kind.Generic } known ? known : null;
+            return Declared(type, ranks, variable) is { Kind: not Kind.Generic } known ? known : null;
         }
 
         /// <summary>作成するときに値を指定するフィールド。基底のフィールドから始まる。特定できない場合は <see langword="null"/>。</summary>
@@ -520,6 +524,16 @@ internal sealed partial class SlangConversionAnalyzer
 
         /// <summary>配列と、評価器が型を特定できない値のメンバー。</summary>
         private void CheckMember(MemberAccessExpressionSyntax member)
+        {
+            _findsMembers = true;
+            CheckMemberOfValue(member);
+            _findsMembers = false;
+        }
+
+        /// <summary>入れ子の型引数、省略した既定の型引数、メソッドの戻り値の型も求めるか。型の比較には使用しない。</summary>
+        private bool _findsMembers;
+
+        private void CheckMemberOfValue(MemberAccessExpressionSyntax member)
         {
             string name = member.Name;
 

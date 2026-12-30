@@ -59,7 +59,7 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownSlangKeys = ["target", "version", "unscoped-enums", "allow-glsl", "experimental-features", "generic-entry-points", "capabilities"];
 
     /// <summary><c>slang: target</c> に書ける値 (slangc の <c>-target</c> の名前)。</summary>
-    private static readonly string[] KnownSlangTargets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp"];
+    private static readonly string[] KnownSlangTargets = ["spirv", "glsl", "hlsl", "dxil", "metal", "wgsl", "cuda", "ptx", "cpp", "torch"];
 
     /// <summary><c>slang: version</c> に書ける値 (slangc の <c>-std</c> の名前)。</summary>
     private static readonly string[] KnownSlangVersions = ["2018", "2025", "2026", "202a", "202b", "202c", "legacy", "latest"];
