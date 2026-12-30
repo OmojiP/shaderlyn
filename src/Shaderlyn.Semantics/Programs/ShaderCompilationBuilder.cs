@@ -756,7 +756,7 @@ internal static partial class ShaderCompilationBuilder
     /// <summary>構成ごとの値を持つリテラルとして残したマクロとシンボルのうち、値によって型が変わる位置で使用したものを集める。</summary>
     /// <param name="tree">展開した木。</param>
     /// <returns>値ごとに文を複製する必要がある名前。</returns>
-    /// <remarks>型の引数と、条件ごとに複数回宣言した構造体のフィールドの長さを対象とする。</remarks>
+    /// <remarks>型の引数と、テンプレートの宣言の中と、条件ごとに複数回宣言した構造体のフィールドの長さを対象とする。</remarks>
     private static HashSet<string> ConstantMacrosNotInOneTree(ShaderSyntaxTree tree)
     {
         HashSet<string> excluded = new(StringComparer.Ordinal);
@@ -771,6 +771,14 @@ internal static partial class ShaderCompilationBuilder
                 {
                     excluded.Add(macro);
                 }
+            }
+        }
+
+        foreach (ShaderSyntaxToken token in nodes.OfType<TemplateDeclarationSyntax>().SelectMany(t => t.DescendantTokens()))
+        {
+            if ((token.ConstantMacro ?? token.ValueSymbol) is { } macro)
+            {
+                excluded.Add(macro);
             }
         }
 

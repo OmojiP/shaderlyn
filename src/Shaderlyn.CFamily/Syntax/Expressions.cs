@@ -66,6 +66,9 @@ public sealed class GenericNameExpressionSyntax(
     /// <summary>型引数のトークン (区切りのカンマを含む)。</summary>
     public ImmutableArray<ShaderSyntaxToken> TypeArguments { get; } = typeArguments;
 
+    /// <summary>名前の前の修飾 (<c>hlsl::is_same&lt;T, U&gt;</c> の <c>hlsl</c> と <c>::</c>)。無ければ空。子のトークンには含めない。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> QualifierTokens { get; init; } = [];
+
     /// <summary>閉じ山括弧。</summary>
     public ShaderSyntaxToken CloseAngle { get; } = closeAngle;
 

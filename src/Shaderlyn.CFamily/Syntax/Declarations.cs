@@ -103,6 +103,9 @@ public sealed class TypeSyntax(
     /// <summary><see cref="ArrayRanks"/> の末尾のうち、typedef の宣言から写したトークンの数。この型の構文には含まれない。</summary>
     internal int AliasedRankCount { get; init; }
 
+    /// <summary>型の後ろに書いた二重角括弧の属性 (DXC の <c>__builtin_LinAlgMatrix [[__LinAlgMatrix_Attributes(…)]]</c>)。無ければ空。子のトークンには含めない。</summary>
+    internal ImmutableArray<ShaderSyntaxToken> AnnotationTokens { get; init; } = [];
+
     /// <summary>型の後ろに書いたポインターの <c>*</c> (Slang の <c>float4* p</c>)。無ければ空。</summary>
     /// <remarks>HLSL・GLSL では書けないので、それらの木では常に空である。名前 (<see cref="Name"/>) には含めない。</remarks>
     public ImmutableArray<ShaderSyntaxToken> PointerTokens { get; init; } = [];

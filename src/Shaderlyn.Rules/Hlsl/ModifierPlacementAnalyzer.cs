@@ -300,6 +300,9 @@ internal sealed class ModifierPlacementAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>書き込みのできない、globallycoherent を付けられないリソースの型の名前か。</summary>
+    internal static bool IsReadOnlyResource(string type) => ReadOnlyResources.Contains(type);
+
     /// <summary>型によって使用できない修飾子を判定する。</summary>
     /// <param name="compilation">対象シェーダーのセマンティックモデル。</param>
     /// <param name="place">宣言の場所。</param>

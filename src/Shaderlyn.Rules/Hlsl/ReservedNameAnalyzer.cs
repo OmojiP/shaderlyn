@@ -170,7 +170,7 @@ internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
                 return (semantic.NameToken, Reach.Tag);
 
             case TypedefDeclarationSyntax typedef:
-                return (typedef.Tokens.TakeWhile(t => t.Kind != ShaderSyntaxKind.OpenBracketToken).LastOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken),
+                return (HlslTemplates.AliasNameToken(typedef.Tokens),
                     IsAtFileScope(typedef) ? Reach.Typedef | Reach.FileType : Reach.Typedef);
 
             default:
@@ -181,7 +181,7 @@ internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
     private static bool IsAtFileScope(ShaderSyntaxNode declaration)
         => declaration.Parent is CompilationUnitSyntax || (declaration.Parent is TemplateDeclarationSyntax template && template.Parent is CompilationUnitSyntax);
 
-    private static bool IsTypeName(string name) => char.IsUpper(name[0]) || NumericTypePattern().IsMatch(name) || name.StartsWith("sampler", StringComparison.Ordinal);
+    private static bool IsTypeName(string name) => char.IsUpper(name[0]) || name == "__builtin_LinAlgMatrix" || NumericTypePattern().IsMatch(name) || name.StartsWith("sampler", StringComparison.Ordinal);
 
     private static FrozenSet<string> Words(string text) => text.Split(' ').ToFrozenSet(StringComparer.Ordinal);
 
@@ -205,7 +205,7 @@ internal sealed partial class ReservedNameAnalyzer : HlslNodeAnalyzer
             + "RasterizerOrderedTexture1DArray RasterizerOrderedTexture2D RasterizerOrderedTexture2DArray RasterizerOrderedTexture3D "
             + "RWBuffer RWStructuredBuffer RWTexture1D RWTexture1DArray RWTexture2D RWTexture2DArray RWTexture3D sampler string StructuredBuffer Texture1D Texture1DArray Texture2D Texture2DArray "
             + "Texture2DMS Texture2DMSArray Texture3D TextureCube TextureCubeArray TriangleStream vector");
-        Add(Reach.File, Reach.None, "ConstantBuffer DispatchNodeInputRecord dx FeedbackTexture2D int8_t4_packed NodeOutput RayQuery RWTexture2DMS std TextureBuffer uint8_t4_packed");
+        Add(Reach.File, Reach.None, "__builtin_LinAlgMatrix ConstantBuffer DispatchNodeInputRecord dx FeedbackTexture2D int8_t4_packed NodeOutput RayQuery RWTexture2DMS std TextureBuffer uint8_t4_packed");
         Add(Reach.FileType, Reach.All, "ByteAddressBuffer RasterizerOrderedByteAddressBuffer RWByteAddressBuffer SamplerComparisonState SamplerState");
         Add(Reach.FileType, Reach.None, "BuiltInTriangleIntersectionAttributes EmptyNodeInput GlobalRootSignature RayDesc RaytracingAccelerationStructure RaytracingShaderConfig StateObjectConfig");
         Add(Reach.FileValue | Reach.BufferValue, Reach.None, "ResourceDescriptorHeap SamplerDescriptorHeap");

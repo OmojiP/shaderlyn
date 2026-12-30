@@ -56,6 +56,11 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>DXC が受け付ける、ベクトルの要素の数の上限。</summary>
+    /// <remarks>シェーダーモデル 6.9 以降の DXC は、長いベクトルを受け付ける。シェーダーモデルが不明な場合は、受け付けるものとして扱う。</remarks>
+    internal static int MaximumLength(ShaderCompilation compilation, AnalyzedProgram program)
+        => compilation.Environment is not IHlslEnvironment { SupportsLongVectors: false } && program.Unit.Target is null or { Major: > 6 } or { Major: 6, Minor: >= 9 } ? MaxLongVector : 4;
+
     private static void Check(
         ShaderCompilation compilation,
         AnalyzedProgram program,
@@ -82,8 +87,7 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        // シェーダーモデル 6.9 以降の DXC は、長いベクトルを受け付ける。シェーダーモデルが不明な場合は、受け付けるものとして扱う。
-        int dxcMaximum = name == "vector" && compilation.Environment is not IHlslEnvironment { SupportsLongVectors: false } && program.Unit.Target is null or { Major: > 6 } or { Major: 6, Minor: >= 9 } ? MaxLongVector : 4;
+        int dxcMaximum = name == "vector" ? MaximumLength(compilation, program) : 4;
 
         foreach (ImmutableArray<ShaderSyntaxToken> argument in arguments.Skip(1))
         {
@@ -187,7 +191,8 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
     }
 
     /// <summary>山括弧の中の引数を、カンマで分けて返す。</summary>
-    private static List<ImmutableArray<ShaderSyntaxToken>> ReadArguments(ImmutableArray<ShaderSyntaxToken> tokens, int start)
+    /// <remarks>入れ子の型引数を <c>&gt;&gt;</c> で閉じた場合、内側の引数の末尾のトークンも <c>&gt;&gt;</c> になる。</remarks>
+    internal static List<ImmutableArray<ShaderSyntaxToken>> ReadArguments(ImmutableArray<ShaderSyntaxToken> tokens, int start)
     {
         List<ImmutableArray<ShaderSyntaxToken>> arguments = [];
         ImmutableArray<ShaderSyntaxToken>.Builder current = ImmutableArray.CreateBuilder<ShaderSyntaxToken>();
@@ -210,8 +215,14 @@ internal sealed class VectorTypeArgumentAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            depth += text is "<" or "(" ? 1 : text is ">" or ")" ? -1 : 0;
+            depth += text switch { "<" or "(" => 1, ">" or ")" => -1, ">>" => -2, _ => 0 };
             current.Add(tokens[i]);
+
+            if (depth < 0)
+            {
+                arguments.Add(current.ToImmutable());
+                break;
+            }
         }
 
         return arguments;

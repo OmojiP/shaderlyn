@@ -720,7 +720,8 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        if (pool is not [{ IsTemplate: true } single])
+        // 呼び出し先が決まる場合は、TemplateInstanceAnalyzer が検査する。
+        if (pool is not [{ IsTemplate: true } single] || HlslTemplates.For(compilation, binder.Program)?.IsResolved(invocation) == true)
         {
             return;
         }
@@ -729,7 +730,10 @@ internal sealed class CallSignatureAnalyzer : SemanticRuleAnalyzer
         TemplateDeductionResult deduced = TemplateDeduction.Deduce(
             single, invocation, argument => TemplateDeduction.ArgumentType(evaluator, argument));
 
-        if (!deduced.Fails || !reported.Add(location))
+        // HLSL 202x のリテラルの型は、テンプレートの引数を決めるときも int か float である。
+        bool isTypedLiteral = deduced.Conflict is { } literal && (TemplateDeduction.IsLiteral(literal.FirstType) || TemplateDeduction.IsLiteral(literal.SecondType)) && HlslTemplates.HasTypedLiterals(binder.Program);
+
+        if (!deduced.Fails || isTypedLiteral || !reported.Add(location))
         {
             return;
         }

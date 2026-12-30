@@ -203,7 +203,7 @@ internal sealed class HlslDeclaredTypes(ShaderCompilation compilation)
         => node is IncompleteDeclarationSyntax { Tokens: [{ Text: "struct" or "class" }, { Kind: ShaderSyntaxKind.IdentifierToken }, { Kind: ShaderSyntaxKind.SemicolonToken }] };
 
     /// <summary>構造体の中身の宣言が必要な位置か。本体のない関数の宣言と <c>typedef</c> には必要でない。</summary>
-    private static bool RequiresCompleteType(ShaderSyntaxNode type) => type is TypeSyntax && type.Parent switch
+    internal static bool RequiresCompleteType(ShaderSyntaxNode type) => type is TypeSyntax && type.Parent switch
     {
         VariableDeclarationSyntax or CastExpressionSyntax or StructDeclarationSyntax => true,
         FunctionDeclarationSyntax function => function.IsDefinition,

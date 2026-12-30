@@ -289,10 +289,7 @@ public sealed class Hlsl2021StructTests
     /// <summary>構造体の暗黙の変換を、DXC と同じに扱うことを検証する (G7)。</summary>
     /// <param name="statement">main の中に書く文。</param>
     /// <param name="expected">報告されるはずの規則。正しいなら <see langword="null"/>。</param>
-    /// <remarks>
-    /// template の構造体は型引数が違えば別の型だが、名前だけでは区別できないので見ない
-    /// (<c>Box&lt;float4&gt;</c> から <c>Box&lt;float3&gt;</c> は DXC ではエラーだが報告しない)。
-    /// </remarks>
+    /// <remarks>template の構造体は、型引数が違えば別の型である。</remarks>
     [Theory]
     [InlineData("Q q = (Q)0; P p = q", "CF0410")]
     [InlineData("R r = (R)0; P p = r", "CF0410")]
@@ -304,7 +301,7 @@ public sealed class Hlsl2021StructTests
     [InlineData("D d = (D)0; P p = d", null)]
     [InlineData("E e = (E)0; P p = e", null)]
     [InlineData("P p = (P)0; D d = p", "CF0410")]
-    [InlineData("Box<float4> b = (Box<float4>)0; Box<float3> c = b", null)]
+    [InlineData("Box<float4> b = (Box<float4>)0; Box<float3> c = b", "CF0410")]
     [InlineData("PAlias a = (P)0; P p = a", null)]
     [InlineData("Q q = (Q)0; P p = MakeP(); p = q", "CF0410")]
     [InlineData("Q q = (Q)0; float r = TakeP(q)", "CF0401")]

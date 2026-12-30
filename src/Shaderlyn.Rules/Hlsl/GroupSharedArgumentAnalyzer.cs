@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Analysis;
@@ -16,6 +17,12 @@ namespace Shaderlyn.Rules;
 /// <remarks>規則は DXC 1.10 の実測に基づく。DXC は型を変換せず、配列と行列の要素も受け付けない。多重定義が存在する場合は報告しない。</remarks>
 internal sealed class GroupSharedArgumentAnalyzer : SemanticRuleAnalyzer
 {
+    /// <summary>行列を <c>groupshared</c> の配列へ読み書きする組み込み関数 (シェーダーモデル 6.10)。</summary>
+    private static readonly FrozenSet<string> MatrixMemoryFunctions = new[]
+    {
+        "__builtin_LinAlg_MatrixLoadFromMemory", "__builtin_LinAlg_MatrixStoreToMemory", "__builtin_LinAlg_MatrixAccumulateToMemory",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HlslRuleDescriptors.ArgumentNotConvertible];
 
@@ -27,6 +34,18 @@ internal sealed class GroupSharedArgumentAnalyzer : SemanticRuleAnalyzer
 
         foreach ((ShaderSyntaxNode node, AnalyzedProgram program) in compilation.EnumerateRuleNodes())
         {
+            if (node is InvocationExpressionSyntax { Target: MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken, Name: var builtIn }, ArgumentExpressions: var given }
+                && MatrixMemoryFunctions.Contains(builtIn)
+                && compilation.IsReportable(node)
+                && given.Skip(1).FirstOrDefault() is { } memory
+                && DescribeMemory(memory, compilation, program) is { } rejected
+                && memory.GetLocation() is { } at)
+            {
+                reported.AddConditional(program, node, SymbolCondition.Always, HlslRuleDescriptors.ArgumentNotConvertible, at, rejected,
+                    when => [builtIn, 2, rejected, "groupshared の配列", ConditionalReports.Describe(when) + "要素の型がスカラーかベクトルの、groupshared の配列を指定してください"]);
+                continue;
+            }
+
             if (node is not InvocationExpressionSyntax { TargetName: { } name, HasTypeArguments: false } call
                 || program.Tree.Language is not HlslLanguageOptions language
                 || !HlslCompilerSets.Of(language).HasFlag(HlslCompilerSet.Dxc)
@@ -78,6 +97,41 @@ internal sealed class GroupSharedArgumentAnalyzer : SemanticRuleAnalyzer
     }
 
     private static bool IsGroupShared(ParameterSyntax parameter) => parameter.ModifierTokens.Concat(parameter.Type.ModifierTokens).Any(m => m.Text == "groupshared");
+
+    /// <summary>行列をメモリへ読み書きする組み込み関数に渡せない値の説明。渡せるか、特定できない場合は <see langword="null"/>。</summary>
+    private static string? DescribeMemory(ExpressionSyntax argument, ShaderCompilation compilation, AnalyzedProgram program)
+    {
+        while (argument is ParenthesizedExpressionSyntax parenthesized)
+        {
+            argument = parenthesized.Expression;
+        }
+
+        HlslAggregateTypes types = new(compilation, program);
+
+        if (argument is not IdentifierExpressionSyntax identifier)
+        {
+            return types.TypeOf(argument) is { IsArray: false } value ? value.ToString() : null;
+        }
+
+        if (compilation.GetExpressionTypeBinder(program).ResolveName(identifier) is not { Candidates: [{ Declarator: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } variable }] }
+            || !declaration.Type.TemplateArguments.IsEmpty)
+        {
+            return null;
+        }
+
+        HlslValueType type = types.Declared(declaration.Type.Name, variable.AllArrayRanks);
+
+        if (!declaration.HasModifier("groupshared") && declaration.Type.ModifierTokens.All(m => m.Text != "groupshared"))
+        {
+            return "groupshared でない値";
+        }
+
+        bool isScalarOrVector = compilation.TypeSystem.TryDescribeNumeric(type.Name, out ShaderNumericShape shape) && shape.Kind != ShaderNumericKind.Matrix && shape.BaseName != "bool";
+
+        return type.IsArray && isScalarOrVector ? null
+            : isScalarOrVector || shape.BaseName is not null || types.IsAggregate(type) || program.Tree.Root.Declarations.OfType<EnumDeclarationSyntax>().Any(e => e.NameToken?.Text == type.Name) ? $"groupshared {type}"
+            : null;
+    }
 
     /// <summary>渡せない値の説明。渡せるか、特定できない場合は <see langword="null"/>。</summary>
     private static string? Describe(ExpressionSyntax argument, HlslValueType type, HlslValueType expected, ExpressionTypeBinder binder, HlslAggregateTypes types)

@@ -39,10 +39,12 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             programs.Add(program);
 
             // 1 つのノードに複数の構文が当てはまることがあるので (エントリ関数の uniform 引数と、uniform 修飾子)、コンパイル先ごとに使用できないものを選ぶ。
-            Construct? versioned = DescribeVersionedSyntax(node, compilation.GetExpressionTypeBinder(program));
-            Construct? general = Describe(node, program) ?? DescribeNestedAngles(node);
+            Construct[] constructs =
+            [
+                .. new[] { DescribeVersionedSyntax(node, compilation.GetExpressionTypeBinder(program)), Describe(node, program), DescribeNestedAngles(node) }.OfType<Construct>(),
+            ];
 
-            if ((versioned is null && general is null) || !compilation.IsReportable(node))
+            if (constructs.Length == 0 || !compilation.IsReportable(node))
             {
                 continue;
             }
@@ -58,7 +60,7 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
             // コンパイル先が分からなければ (汎用の HLSL)、コンパイラと HLSL のバージョンを 1 つのコンパイル先として見る。
             IEnumerable<HlslCompileTarget> targets = !program.Tree.Hlsl().CompileTargets.IsDefaultOrEmpty
                 ? CompileTargets.Reaching(compilation, node, program)
-                : versioned is { CheckWithoutTargets: true } || general is { CheckWithoutTargets: true }
+                : constructs.Any(c => c.CheckWithoutTargets)
                     ? program.Tree.Hlsl().Dialects.Select(d => new HlslCompileTarget(string.Empty, d))
                     : [];
 
@@ -66,16 +68,13 @@ internal sealed class CompileTargetAnalyzer : SemanticRuleAnalyzer
 
             foreach (HlslCompileTarget target in targets)
             {
-                if ((IsUnavailable(versioned, target) ? versioned : IsUnavailable(general, target) ? general : null) is not { } construct)
+                if (constructs.FirstOrDefault(c => (c.CheckWithoutTargets || !withoutTargets) && !c.IsAvailable(target.Dialect)) is not { } construct)
                 {
                     continue;
                 }
 
                 Add(construct.Token, construct.Name, target);
             }
-
-            bool IsUnavailable(Construct? candidate, HlslCompileTarget target)
-                => candidate is not null && (candidate.CheckWithoutTargets || !withoutTargets) && !candidate.IsAvailable(target.Dialect);
         }
 
         foreach (AnalyzedProgram program in programs)

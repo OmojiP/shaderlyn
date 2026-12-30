@@ -165,6 +165,19 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
                     undeclaredTypes.TryAdd((hlslLocation.FilePath, hlslLocation.Span.Start), (hlslLocation, hlslType.Text, missingType));
                 }
 
+                foreach (ShaderSyntaxToken used in HlslTemplateArgumentNames(node))
+                {
+                    if (compilation.IsReportable(used)
+                        && !compilation.AllDeclaredNames.Contains(used.Text)
+                        && !compilation.TypeSystem.IsKnownConstant(used.Text)
+                        && compilation.HasCompleteDependenciesAt(node)
+                        && hlslTypes.DescribeMissing(program, used, node) is { } missingArgument
+                        && used.GetLocation() is { } usedLocation)
+                    {
+                        undeclaredTypes.TryAdd((usedLocation.FilePath, usedLocation.Span.Start), (usedLocation, used.Text, missingArgument));
+                    }
+                }
+
                 continue;
             }
 
@@ -317,6 +330,14 @@ internal sealed class UndeclaredIdentifierAnalyzer : SemanticRuleAnalyzer
             }
         }
     }
+
+    /// <summary>利用者が宣言したテンプレートの引数に、名前だけを書いたトークン。</summary>
+    private static IEnumerable<ShaderSyntaxToken> HlslTemplateArgumentNames(ShaderSyntaxNode node)
+        => node is TypeSyntax { QualifierTokens.IsDefaultOrEmpty: true, OpenAngle: not null } type && !HlslKeywords.IsKnownTypeName(type.NameToken.Text) && type.NameToken.Text is not ("vector" or "matrix" or "TextureBuffer")
+            ? type.TemplateArguments.Where((t, i) => t.Kind == ShaderSyntaxKind.IdentifierToken && t.Text is not ("true" or "false")
+                && (i == 0 || type.TemplateArguments[i - 1].Kind == ShaderSyntaxKind.CommaToken)
+                && (i == type.TemplateArguments.Length - 1 || type.TemplateArguments[i + 1].Kind == ShaderSyntaxKind.CommaToken))
+            : [];
 
     /// <summary>HLSL の型の構文か <c>typedef</c> から、宣言を確認する型の名前を取り出す。</summary>
     /// <returns><c>Buffer&lt;T&gt;</c> や <c>vector&lt;T, N&gt;</c> では、要素の型の名前。名前空間を指定した型の場合は <see langword="null"/>。</returns>

@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using Shaderlyn.CFamily.Syntax;
 using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Hlsl.Parsing;
@@ -77,8 +78,11 @@ internal sealed class ConstMethodAnalyzer : HlslNodeAnalyzer
             return;
         }
 
-        if (HlslMemberCall.Find(scope.Compilation, scope.Program, call) is not { IsMethod: true } member
-            || member.Declarations.Any(d => d.IsConstMethod || d.ModifierTokens.Any(m => m.Text == "static")))
+        (string name, ImmutableArray<FunctionDeclarationSyntax> declarations) = HlslMemberCall.Find(scope.Compilation, scope.Program, call) is { IsMethod: true } member ? (member.Name, member.Declarations)
+            : call.Target is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.DotToken } instance && HlslTemplates.For(scope.Compilation, scope.Program)?.MethodsOf(instance) is { } found ? ($"{found.Owner}::{instance.Name}", found.Methods)
+            : (string.Empty, []);
+
+        if (declarations.IsEmpty || declarations.Any(d => d.IsConstMethod || d.ModifierTokens.Any(m => m.Text == "static")))
         {
             return;
         }
@@ -90,7 +94,7 @@ internal sealed class ConstMethodAnalyzer : HlslNodeAnalyzer
         if (isConst)
         {
             scope.Report(call, (call.Target as MemberAccessExpressionSyntax)?.NameToken ?? call.Target.DescendantTokens().First(), HlslCompilerSet.Dxc,
-                $"const の値から、const を付けていないメソッド '{member.Name}' は呼び出せません。値を変更しないメソッドには、仮引数の後ろに const を付けてください");
+                $"const の値から、const を付けていないメソッド '{name}' は呼び出せません。値を変更しないメソッドには、仮引数の後ろに const を付けてください");
         }
     }
 
@@ -170,9 +174,10 @@ internal sealed class ConstMethodAnalyzer : HlslNodeAnalyzer
     }
 
     /// <summary>定数バッファの変数か。static を付けていないグローバル変数を含む。</summary>
+    /// <remarks>DXC は、テンプレートの構造体の変数を const として扱わない。</remarks>
     private static bool IsConstantBufferData(VariableDeclarationSyntax declaration, DeclaredNameKind kind, Scope scope)
         => kind == DeclaredNameKind.Global && !declaration.HasModifier("static") && !declaration.HasModifier("groupshared")
-           && (scope.IsNumeric(declaration.Type.Name) || scope.Binder.IsStructType(declaration.Type.Name) || declaration.Type.Name is "ConstantBuffer" or "TextureBuffer");
+           && (scope.IsNumeric(declaration.Type.Name) || (scope.Binder.IsStructType(declaration.Type.Name) && !scope.Binder.IsTemplateStruct(declaration.Type.NameToken.Text)) || declaration.Type.NameToken.Text is "ConstantBuffer" or "TextureBuffer");
 
     private static bool IsMutable(VariableDeclaratorSyntax field) => field.Parent is VariableDeclarationSyntax declaration && declaration.HasModifier("mutable");
 }

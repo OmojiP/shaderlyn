@@ -308,7 +308,7 @@ internal sealed class IntrinsicArgumentTypeAnalyzer : SemanticRuleAnalyzer
     /// <summary>DXC で 16 ビットの型を使用するか。</summary>
     /// <param name="language">木の言語の設定。</param>
     /// <returns>DXC の方言のすべてで同じならその値。DXC の方言が存在しないか、方言によって異なる場合は <see langword="null"/>。</returns>
-    private static bool? SixteenBitTypes(HlslLanguageOptions language)
+    internal static bool? SixteenBitTypes(HlslLanguageOptions language)
     {
         if (language.Dialects.IsDefaultOrEmpty)
         {

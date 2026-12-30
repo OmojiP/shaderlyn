@@ -52,6 +52,8 @@ public sealed class RuleFixtureTests
         // template は HLSL 2021 の構文で、Unity (HLSL 2018) の .shader では HL0003 になる。
         // Hlsl2021TemplateTests で、汎用の HLSL 環境の .hlsl として確かめている。
         ["HL0345"] = "HLSL 2021 の template の呼び出しなので、Unity の .shader では起こせない",
+        ["HL0422"] = "HLSL 2021 の template の引数なので、Unity の .shader では起こせない",
+        ["HL0423"] = "HLSL 2021 の template の中の型なので、Unity の .shader では起こせない",
 
         // ビットフィールドは HLSL 2021、const のメソッドは HLSL 202x の構文。StringAndSubobjectTests と ConstMethodTests で、汎用の HLSL として確かめている。
         ["HL0416"] = "HLSL 2021 のビットフィールドの宣言なので、Unity の .shader では起こせない",

@@ -45,9 +45,9 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
 
         HashSet<string> dependent = [.. declaration.Ancestors().OfType<TemplateDeclarationSyntax>().SelectMany(t => t.ParameterNames)];
 
+        // テンプレートの引数を使用する条件は、TemplateInstanceAnalyzer が検査する。
         if (parts.Condition.Any(t => dependent.Contains(t.Text)))
         {
-            CheckInstances(declaration, keyword, parts.Condition, (tokens[1], tokens.Last(t => t.Kind == ShaderSyntaxKind.CloseParenToken)), scope);
             return;
         }
 
@@ -77,65 +77,6 @@ internal sealed class StaticAssertAnalyzer : HlslNodeAnalyzer
         foreach ((SymbolCondition when, bool _) in scope.Types.Find(declaration, () => Fails(condition, scope) ? [true] : Array.Empty<bool>()))
         {
             scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の条件が成り立ちません{message}", when);
-        }
-    }
-
-    /// <summary>テンプレートの引数を書いた使用のそれぞれについて、引数を条件に当てはめて検査する。</summary>
-    private static void CheckInstances(IncompleteDeclarationSyntax declaration, ShaderSyntaxToken keyword, ImmutableArray<ShaderSyntaxToken> condition, (ShaderSyntaxToken Open, ShaderSyntaxToken Close) parentheses, Scope scope)
-    {
-        if (declaration.Ancestors().OfType<TemplateDeclarationSyntax>().ToArray() is not [{ Declaration: { } templated } template])
-        {
-            return;
-        }
-
-        string? name = (templated as FunctionDeclarationSyntax)?.Name ?? (templated as StructDeclarationSyntax)?.Name;
-        CompilationUnitSyntax root = scope.Program.Tree.Root;
-
-        // 特殊化した宣言は、別の本体を持つ。
-        if (name is null || root.DescendantNodesAndSelf().OfType<TemplateDeclarationSyntax>().Count(t => ((t.Declaration as FunctionDeclarationSyntax)?.Name ?? (t.Declaration as StructDeclarationSyntax)?.Name) == name) != 1)
-        {
-            return;
-        }
-
-        foreach (ShaderSyntaxNode use in root.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(n => !n.Ancestors().Any(a => a is TemplateDeclarationSyntax)))
-        {
-            // f(v) は、実引数の型から引数が決まる。
-            if (use is InvocationExpressionSyntax { HasTypeArguments: false, Target: IdentifierExpressionSyntax called } deduced && called.Name == name && templated is FunctionDeclarationSyntax function
-                && HlslTokenExpression.Create(condition, declaration, scope.IsNumeric) is { } general
-                && root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Count(f => f.Name == name) == 1
-                && HlslTemplateArguments.Infer(template.ParameterNames, function, deduced, scope.Types, scope.Compilation) is { } inferred
-                && Fails(general, scope, inferred))
-            {
-                string written = string.Join(", ", template.ParameterNames.Select(p => inferred.Types.TryGetValue(p, out HlslValueType type) ? type.ToString() : inferred.Values.TryGetValue(p, out double value) ? value.ToString(CultureInfo.InvariantCulture) : p));
-                scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の条件が成り立ちません。{name}<{written}> を使用しています");
-                return;
-            }
-
-            ImmutableArray<ShaderSyntaxToken> arguments = use switch
-            {
-                GenericNameExpressionSyntax generic when generic.Name == name && templated is FunctionDeclarationSyntax => generic.TypeArguments,
-                InvocationExpressionSyntax { HasTypeArguments: true } call when call.TargetName == name && templated is FunctionDeclarationSyntax => call.TypeArgumentTokens,
-                TypeSyntax type when type.NameToken.Text == name && templated is StructDeclarationSyntax => type.TemplateArguments,
-                _ => [],
-            };
-
-            // 引数が 1 つのトークンの場合だけ当てはめる。
-            ShaderSyntaxToken[] values = [.. arguments.IsDefault ? [] : arguments.Where(t => t.Kind != ShaderSyntaxKind.CommaToken)];
-
-            if (values.Length == 0 || values.Length != template.ParameterNames.Length || arguments.Length != (values.Length * 2) - 1)
-            {
-                continue;
-            }
-
-            ImmutableArray<ShaderSyntaxToken> substituted = [.. condition.SelectMany(t => template.ParameterNames.IndexOf(t.Text) is >= 0 and var index
-                ? values[index].Kind == ShaderSyntaxKind.IdentifierToken || scope.IsNumeric(values[index].Text) ? [values[index]] : new[] { parentheses.Open, values[index], parentheses.Close }
-                : [t])];
-
-            if (HlslTokenExpression.Create(substituted, use, scope.IsNumeric) is { } instance && Fails(instance, scope))
-            {
-                scope.Report(declaration, keyword, HlslCompilerSet.Dxc, $"{keyword.Text} の条件が成り立ちません。{name}<{string.Join(", ", values.Select(v => v.Text))}> を使用しています");
-                return;
-            }
         }
     }
 

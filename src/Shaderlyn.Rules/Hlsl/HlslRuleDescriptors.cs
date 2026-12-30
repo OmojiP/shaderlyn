@@ -807,11 +807,11 @@ internal static class HlslRuleDescriptors
             + "配列でない値を渡すこともできません。",
         helpLinkUri: DocumentationLinks.For("CF0405"));
 
-    /// <summary>template の型引数を、実引数から 1 つに決められない (HLSL 2021)。</summary>
+    /// <summary>HL0345: テンプレートの関数とメソッドの、どの宣言にも当てはまらない呼び出し (HLSL 2021)。</summary>
     /// <remarks>同じ型引数に当たる実引数の型は完全に一致しなければならない。接尾辞の無い数 (<c>1.0</c>) は <c>float</c> とは別の型として推論される。DXC で確かめた。</remarks>
     public static DiagnosticDescriptor TemplateArgumentConflict { get; } = new(
         id: "HL0345",
-        title: "template の型引数を実引数から決められません",
+        title: "テンプレートの関数の呼び出しに、当てはまる宣言が存在しません",
         messageFormat: "{0}",
         category: CorrectnessCategory,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -1067,6 +1067,26 @@ internal static class HlslRuleDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         description: "ライブラリ (lib_6_x) のエクスポートする関数は、static のリソースを使用できません。static のグローバル変数の初期値では、定義が存在しない関数を呼び出せません。",
         helpLinkUri: DocumentationLinks.For("HL0421"));
+
+    /// <summary>HL0422: テンプレートの引数の数か種類の誤り。</summary>
+    public static DiagnosticDescriptor InvalidTemplateArgument { get; } = new(
+        id: "HL0422",
+        title: "テンプレートの引数が正しくありません",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "テンプレートの引数の数と、型と値の種類は、template<…> の仮引数と一致する必要があります。値には、コンパイル時に決まる整数か列挙子を指定します。",
+        helpLinkUri: DocumentationLinks.For("HL0422"));
+
+    /// <summary>HL0423: テンプレートの引数によって決まる型の前の、typename の不足。</summary>
+    public static DiagnosticDescriptor MissingTypename { get; } = new(
+        id: "HL0423",
+        title: "型の名前の前に typename が必要です",
+        messageFormat: "{0}",
+        category: CorrectnessCategory,
+        defaultSeverity: DiagnosticSeverity.Error,
+        description: "T::type や G<T>::type のように、テンプレートの引数によって決まる型の中の型には、前に typename を付ける必要があります。付けない場合、DXC は値の名前とみなします。",
+        helpLinkUri: DocumentationLinks.For("HL0423"));
 
     /// <summary>HL0613: すべてのスレッドによる、同じ位置への異なる値の書き込み。</summary>
     public static DiagnosticDescriptor SharedWriteRace { get; } = new(

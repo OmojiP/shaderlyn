@@ -21,14 +21,21 @@ internal sealed class NameUseAnalyzer : HlslNodeAnalyzer
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
         // メソッドの中の S::x は、自分のフィールドを指す。
-        if (node is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken, Target: IdentifierExpressionSyntax type } member)
+        if (node is MemberAccessExpressionSyntax { DotToken.Kind: ShaderSyntaxKind.ColonColonToken, Target: IdentifierExpressionSyntax or GenericNameExpressionSyntax { QualifierTokens.IsEmpty: true } } member)
         {
-            if (scope.Program.Structs.Where(s => s.Name == type.Name).ToArray() is [{ BaseTypeName: null, Parent: not TemplateDeclarationSyntax } structure]
+            GenericNameExpressionSyntax? generic = member.Target as GenericNameExpressionSyntax;
+            string type = generic?.Name ?? ((IdentifierExpressionSyntax)member.Target).Name;
+
+            StructDeclarationSyntax[] structures = generic is null
+                ? [.. scope.Program.Structs.Where(s => s.Name == type && s.Parent is not TemplateDeclarationSyntax)]
+                : [.. ExpressionTypeBinder.TemplateStructsOf(scope.Program.Tree.Root.Declarations).Select(t => t.Structure).Where(s => s.Name == type)];
+
+            if (structures is [{ BaseTypeName: null } structure]
                 && structure.Fields.Any(f => !f.HasModifier("static") && f.Variables.Any(v => v.Name == member.Name))
                 && !structure.Members.OfType<FunctionDeclarationSyntax>().Any(f => f.Name == member.Name)
                 && !member.Ancestors().Any(a => a is StructDeclarationSyntax or FunctionDeclarationSyntax { QualifierTokens.IsEmpty: false }))
             {
-                scope.Report(member, member.NameToken, HlslCompilerSet.Both, $"'{member.Name}' は構造体 '{type.Name}' の static でないフィールドなので、{type.Name}:: では参照できません。変数から '.' で参照してください。");
+                scope.Report(member, member.NameToken, HlslCompilerSet.Both, $"'{member.Name}' は構造体 '{type}' の static でないフィールドなので、{type}:: では参照できません。変数から '.' で参照してください。");
             }
 
             return;
