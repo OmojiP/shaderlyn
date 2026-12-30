@@ -42,7 +42,7 @@ internal sealed class SlangNameUseAnalyzer : SemanticRuleAnalyzer
 
             foreach (IdentifierExpressionSyntax identifier in nodes.OfType<IdentifierExpressionSyntax>())
             {
-                if (compilation.IsReportable(identifier) && !compilation.UnanalyzedIdentifiers.Contains(identifier.Name) && !generics.Contains(identifier.Name)
+                if (compilation.IsReportable(identifier) && !compilation.UnanalyzedIdentifiers.Contains(identifier.Name) && !generics.Contains(identifier.Name) && !binder.NamesOfSeveralKinds.Contains(identifier.Name)
                     && Describe(identifier) is { } message && identifier.GetLocation() is { } location)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(HlslRuleDescriptors.InvalidNameUse, location, message));

@@ -1688,6 +1688,40 @@ public sealed class UnrealEnvironmentTests : IDisposable
         Assert.Contains("IMPLEMENT_GLOBAL_SHADER", output, StringComparison.Ordinal);
     }
 
+    /// <summary>エンジンは、ワークグラフのシェーダーだけをシェーダーモデル 6.8 でコンパイルする。</summary>
+    [Theory]
+    [InlineData("WorkGraphRoot", false)]
+    [InlineData("WorkGraphComputeNode", false)]
+    [InlineData("RayGen", true)]
+    public async Task ワークグラフのシェーダーモデルを区別する(string frequency, bool reported)
+    {
+        Write(".shaderlyn.yaml", """
+            version: 1
+            environment: unreal
+            unreal:
+              engine: Engine
+              generated: Generated
+            """);
+        Write("Engine/Shaders/Private/Graph.usf", """
+            struct FRecord { uint GridSize : SV_DispatchGrid; };
+            [Shader("node")]
+            [NodeLaunch("broadcasting")]
+            [NodeMaxDispatchGrid(8, 1, 1)]
+            [numthreads(8, 1, 1)]
+            void MainNode(DispatchNodeInputRecord<FRecord> Input) {}
+            """);
+        Write("Generated/" + UnrealShaderRegistrations.FileName, $"""
+            # 仮想パス	エントリポイント	ステージ	クラス	マクロ	C++ のファイル
+            /Engine/Private/Graph.usf	MainNode	{frequency}	FGraph	IMPLEMENT_GLOBAL_SHADER	Graph.cpp
+            """);
+
+        WriteGenerationStamp();
+        (_, string output, _) = await RunAsync(Path.Combine(_workDirectory, "Engine", "Shaders"));
+
+        Assert.Equal(reported, output.Contains("HL0703", StringComparison.Ordinal));
+        Assert.Contains("1 ファイルを解析", output, StringComparison.Ordinal);
+    }
+
     /// <summary>エンジンは、エントリポイントの名前を同じ名前のマクロとして定義する。<c>#ifdef</c> で分けたコードは、その単位だけで解析する。</summary>
     [Fact]
     public async Task エントリポイントの名前をマクロとして定義する()

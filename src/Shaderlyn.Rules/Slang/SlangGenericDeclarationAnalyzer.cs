@@ -395,7 +395,7 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
                              && !bare.Ancestors().OfType<FunctionDeclarationSyntax>().Any(f => !f.GenericParameterTokens.IsDefaultOrEmpty && f.GenericParameterTokens.Any(t => t.Text == bare.NameToken.Text))
                              && (BuiltinGenerics.Contains(bare.NameToken.Text)
                                  || (requiresArguments.TryGetValue(bare.NameToken.Text, out bool required) && required))
-                             && !program.Tree.Root.TypeAliases.ContainsKey(bare.NameToken.Text):
+                             && !program.Tree.Root.TypeAliases.ContainsKey(bare.NameToken.Text) && !binder.NamesOfSeveralKinds.Contains(bare.NameToken.Text):
                         Report(SlangRuleDescriptors.GenericParameterForm, bare.NameToken, $"ジェネリックの型 {bare.NameToken.Text} には型引数を書いてください ({bare.NameToken.Text}<…>)。");
                         break;
                 }

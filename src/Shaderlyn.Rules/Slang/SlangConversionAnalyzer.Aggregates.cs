@@ -160,7 +160,7 @@ internal sealed partial class SlangConversionAnalyzer
         /// <summary>構造体を作成する呼び出し (<c>S(a, b)</c>) の引数の型。</summary>
         private void CheckConstructed(InvocationExpressionSyntax call, Value structure)
         {
-            if (!IsKnown(structure) || DeclarationOf(structure) is not { } declaration || !compilation.GetFunctionDeclarations(structure.Name, program).IsDefaultOrEmpty)
+            if (!IsKnown(structure) || DeclarationOf(structure) is not { } declaration || !compilation.GetFunctionDeclarations(structure.Name, program).IsDefaultOrEmpty || _binder.NamesOfSeveralKinds.Contains(structure.Name))
             {
                 return;
             }

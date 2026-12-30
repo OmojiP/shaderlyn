@@ -170,6 +170,13 @@ internal sealed class SlangNamespaceAmbiguityAnalyzer : SemanticRuleAnalyzer
             return null;
         }
 
+        // 値として使用する名前は、別の名前空間の型と関数より、変数と列挙子が優先される。
+        if (others.Where(c => c.Declaration is VariableDeclaratorSyntax or EnumMemberSyntax).Take(2).ToArray() is [var value]
+            && candidates.Count(c => c.Namespace == value.Namespace) == 1)
+        {
+            return null;
+        }
+
         // S.member は、どちらの型のメンバーかを後で決める。
         if (node.Parent is MemberAccessExpressionSyntax access && ReferenceEquals(access.Target, node) && others.Any(c => c.Declaration is not VariableDeclaratorSyntax))
         {

@@ -409,7 +409,9 @@ public sealed partial record UnrealOptions
             ExtraMacros = macros,
             Variants = baseVariants?.Union(classVariants),
             EntryPoints = [.. functions.Select(f => new ShaderEntryPoint(f, origin, Stage: stage is HlslShaderStage.Library ? null : stage))],
-            Target = stage is { } s ? new HlslShaderTarget(s, 6, 6) : null,
+
+            // エンジンは、ワークグラフのシェーダーだけをシェーダーモデル 6.8 でコンパイルする (ShaderFormatD3D.cpp の IsSM68)。
+            Target = stage is { } s ? new HlslShaderTarget(s, 6, registration.Frequency is "WorkGraphRoot" or "WorkGraphComputeNode" ? 8 : 6) : null,
 
             // ライブラリ (レイトレーシングなど) は、ほかの単位とリンクするので、宣言だけの関数を誤りにしない (CF0311)。
             AllowsExternalDefinitions = stage is null or HlslShaderStage.Library,

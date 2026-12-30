@@ -1,4 +1,5 @@
 using Shaderlyn.Core.Analysis;
+using Shaderlyn.Core.Diagnostics;
 using Shaderlyn.Core.Text;
 using Shaderlyn.Semantics;
 using Shaderlyn.Semantics.Environments;
@@ -120,8 +121,30 @@ public sealed class SlangConstraintUseTests
     [InlineData("uint q() { return 1; }", "uint q() { return 2; }", "", "A::q();", 0)]
     [InlineData("uint q() { return 1; } namespace C { uint q() { return 3; } }", "uint r() { return 2; }", "", "using namespace A::C; q();", 0)]
     [InlineData("struct Q { int x; };", "struct Q { int x; };", "", "Q q;", 1)]
+    [InlineData("static const uint q = 1;", "static const uint q = 2;", "", "uint v = q;", 1)]
     public void 複数の名前空間にある名前の使用を報告する(string first, string second, string outside, string body, int expected)
         => Assert.Equal(expected, Count(Entry($"namespace A {{ {first} }}\nnamespace B {{ {second} }}\n{outside}", "using namespace A; using namespace B; " + body), "SG0415"));
+
+    /// <summary>名前空間ごとに宣言の種類が違う名前は、使用する位置に合う宣言を指す (slangc 2026.19 で確認)。</summary>
+    [Theory]
+    [InlineData("uint q() { return 1; }", "struct q { int x; };", "b[0] = q();")]
+    [InlineData("uint q() { return 1; }", "struct q { int x; __init(int a) { x = a; } };", "b[0] = q();")]
+    [InlineData("uint q() { return 1; }", "static const uint q = 1;", "b[0] = q();")]
+    [InlineData("uint q() { return 1; }", "static const uint q = 1;", "b[0] = q;")]
+    [InlineData("struct q { int x; };", "static const uint q = 1;", "b[0] = q;")]
+    [InlineData("struct q { int x; };", "uint q() { return 1; }", "q v;")]
+    [InlineData("namespace q { static const uint z = 1; }", "static const uint q = 1;", "b[0] = q.z;")]
+    [InlineData("namespace q { static const uint z = 1; }", "enum q { K };", "b[0] = q.z;")]
+    [InlineData("struct q<T> { T x; };", "typealias q = float;", "q v;")]
+    public void 種類が違う同じ名前の宣言を取り違えない(string first, string second, string use)
+    {
+        foreach ((string a, string b) in new[] { (first, second), (second, first) })
+        {
+            SourceText text = SourceText.From(Entry($"namespace A {{ {a} }}\nnamespace B {{ {b} }}\nRWStructuredBuffer<uint> b;", "using namespace A; using namespace B; " + use) + "\n", "a.slang");
+            ShaderCompilation compilation = ShaderCompilation.Create(text, [SlangEnvironment.WholeFile(text)], text, new SlangEnvironment(), ShaderSourceInfo.None);
+            Assert.DoesNotContain(new AnalyzerDriver(Cli.BuiltInAnalyzers.All).Analyze(compilation.CreateAnalysisTarget()), d => d.Severity == DiagnosticSeverity.Error);
+        }
+    }
 
     [Theory]
     [InlineData("triangle", 1)]

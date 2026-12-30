@@ -129,6 +129,7 @@ internal sealed class SlangMemberUseAnalyzer : SemanticRuleAnalyzer
                              && binder.ResolveName(target).Kind == DeclaredNameKind.NotFound
                              && !(access.Parent is InvocationExpressionSyntax method && ReferenceEquals(method.Target, access))
                              && !access.Name.StartsWith("__", StringComparison.Ordinal)
+                             && !binder.NamesOfSeveralKinds.Contains(target.Name)
                              && !SlangOpenTypes.Of(compilation).MayHaveMember(target.Name, access.Name):
                         if (compilation.IsReportable(access.NameToken) && access.NameToken.GetLocation() is { } memberLocation)
                         {

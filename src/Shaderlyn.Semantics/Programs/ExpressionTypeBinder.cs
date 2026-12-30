@@ -833,7 +833,7 @@ public sealed partial class ExpressionTypeBinder
         if (!_byFunction.TryGetValue(function, out ExpressionTypeEvaluator? evaluator))
         {
             LocalScopes scopes = GetScopes(function);
-            FrozenSet<string> unknown = TemplateParametersOf(function);
+            FrozenSet<string> unknown = UnknownNamesIn(function);
             Func<string, ResolvedTypeName?> outside = OutsideFunction(OwnerOf(function), LookupGlobal);
 
             evaluator = _byFunction[function] = new ExpressionTypeEvaluator(
@@ -932,6 +932,58 @@ public sealed partial class ExpressionTypeBinder
             ? structure.Name
             : null;
     }
+
+    /// <summary>Slang の、名前空間ごとに宣言の種類 (型・関数・変数など) が違う名前。</summary>
+    /// <remarks>slangc は、<c>using namespace</c> で取り込んだ宣言から、使用する位置に合う種類のものを選ぶ。名前だけでは、どの宣言を指すか決まらない。</remarks>
+    internal FrozenSet<string> NamesOfSeveralKinds => _namesOfSeveralKinds ??= FindNamesOfSeveralKinds();
+
+    private FrozenSet<string>? _namesOfSeveralKinds;
+
+    private FrozenSet<string> FindNamesOfSeveralKinds()
+    {
+        if (TypeSystem is not SlangTypeSystem)
+        {
+            return FrozenSet<string>.Empty;
+        }
+
+        NamespaceDeclarationSyntax[] namespaces = [.. Program.Tree.Root.DescendantNodesAndSelf().OfType<NamespaceDeclarationSyntax>()];
+
+        if (namespaces.Length == 0)
+        {
+            return FrozenSet<string>.Empty;
+        }
+
+        Dictionary<string, int> kinds = new(StringComparer.Ordinal);
+        HashSet<string> several = new(StringComparer.Ordinal);
+
+        foreach ((string? name, int kind) in Program.Tree.Root.Declarations.Concat(namespaces.SelectMany(n => n.Members)).SelectMany(KindsOf))
+        {
+            if (!string.IsNullOrEmpty(name) && !kinds.TryAdd(name, kind) && kinds[name] != kind)
+            {
+                several.Add(name);
+            }
+        }
+
+        return several.ToFrozenSet(StringComparer.Ordinal);
+
+        static IEnumerable<(string? Name, int Kind)> KindsOf(DeclarationSyntax declaration) => declaration switch
+        {
+            FunctionDeclarationSyntax { OwnerName: null } function => [(function.Name, 0)],
+            VariableDeclarationSyntax variables => variables.Variables.Select(v => ((string?)v.Name, 1)),
+            StructDeclarationSyntax structure => [(structure.Name, structure.GenericParameterTokens.IsDefaultOrEmpty ? 2 : 3)],
+            EnumDeclarationSyntax enumeration => [(enumeration.NameToken?.Text, 4)],
+            NamespaceDeclarationSyntax inner => [(inner.Name, 5)],
+            TypedefDeclarationSyntax typedef => [(typedef.Tokens.LastOrDefault(t => t.Kind == ShaderSyntaxKind.IdentifierToken)?.Text, 6)],
+            IncompleteDeclarationSyntax { Tokens: [{ Text: "typealias" }, { } alias, ..] } => [(alias.Text, 6)],
+            _ => [],
+        };
+    }
+
+    /// <summary>関数の中で、指す型が決まらない名前。</summary>
+    private FrozenSet<string> UnknownNamesIn(FunctionDeclarationSyntax function)
+        => TemplateParametersOf(function) is { Count: > 0 } parameters
+            ? NamesOfSeveralKinds.Count == 0 ? parameters : parameters.Union(NamesOfSeveralKinds).ToFrozenSet(StringComparer.Ordinal)
+            : NamesOfSeveralKinds;
 
     /// <summary>関数を囲む <c>template</c> の型引数の名前を集める。</summary>
     /// <returns>型引数の名前。template の中でなければ空。</returns>
@@ -1491,7 +1543,7 @@ public sealed partial class ExpressionTypeBinder
                                          && conditions.IsPossible(assumption.And(declared)))];
 
         FrozenSet<string> unknown = node.FirstAncestorOrDefault<FunctionDeclarationSyntax>() is { } enclosing
-            ? TemplateParametersOf(enclosing)
+            ? UnknownNamesIn(enclosing)
             : FrozenSet<string>.Empty;
         // 条件ごとに違う型で宣言した uniform も、仮定の下で見える宣言だけから型を決める。
         ResolvedTypeName? Global(string name)
