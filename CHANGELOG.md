@@ -339,6 +339,8 @@ CLI、VS Code 拡張、NuGet パッケージは、同じタグで同じバージ
 - Slang: 設定ファイルの `slang: capabilities` で、コンパイル先に追加する能力 (slangc の `-capability`) を指定できる
 - SG0413: `ResourceDescriptorHeap` の 1 つの添字から作成できない、組み合わせたサンプラーとハンドルも報告する (slangc の E41400)
 - SG0702: 呼び出す関数に必要な SPIR-V の機能がない `[require(…)]` と、両立しない機能を `case` に書いた `__target_switch` も報告する (slangc の E36104・E36120)
+- SG0349: メソッド・名前空間の関数・`__generic<…>` の関数の呼び出し、構造体の型の仮引数を渡した型、型の別名、型引数を持つ型 (`Box<int>`)・配列・ポインター、可変長の型の仮引数でも、型引数の制約を検査する。
+  `where T : IA, IB` の 2 つ目以降の制約と、外側の宣言の型の仮引数に必要な標準ライブラリの制約 (`IFloat` など) も検査する (slangc の E38029)
 - SG0349: 前の型の仮引数やその関連型を指す既定の型引数 (`U : IStrong = T.DataType`) の制約も検査する (slangc の E38029)
 - SG0349: 仮引数の型が `Foo<A, B>` の関数でも、変数の型引数から制約を検査する (slangc の E30442・E38029)
 - CF0312 (Slang): 型引数が制約 (`where A : IFoo`・`where int(A)`・`extension<each T>` など) を満たさない `extension` のメンバーも報告する (slangc の E30027)
