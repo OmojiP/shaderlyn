@@ -264,7 +264,7 @@ internal sealed partial class SlangConstantArgumentAnalyzer : SemanticRuleAnalyz
 
             // エントリポイントの仮引数 (SV_DispatchThreadID など)。ほかの関数の仮引数は、展開すれば定数になりうるので見ない。
             if (candidate.Declarator is ParameterSyntax parameter && function.ParameterList.Contains(parameter)
-                && function.Attributes.Any(a => a.Name is "shader" or "numthreads"))
+                && function.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))
             {
                 return ($"エントリポイントの仮引数 '{parameter.Name}' ", expression);
             }

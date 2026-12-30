@@ -47,7 +47,7 @@ internal static class ConfigurationLoader
     private static readonly string[] KnownUnrealKeys = ["engine", "project", "generated", "virtual-paths", "permutations"];
 
     /// <summary><c>hlsl:</c> の節で認識するキー。</summary>
-    private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types", "payload-qualifiers", "backwards-compatibility", "dxc", "generated"];
+    private static readonly string[] KnownHlslKeys = ["compiler", "version", "enable-16bit-types", "payload-qualifiers", "default-linkage", "backwards-compatibility", "dxc", "generated"];
 
     /// <summary><c>glsl:</c> の節で認識するキー。</summary>
     private static readonly string[] KnownGlslKeys = ["compiler", "target", "spirv", "auto-map-locations", "auto-map-bindings"];
@@ -219,7 +219,7 @@ internal static class ConfigurationLoader
             ReportNonScalars(root, string.Empty, "version", "environment", "profile");
             ReportNonScalars(unity, "unity: の ", "profile", "project", "editor", "generated", "version", "shader-compiler-backend");
             ReportNonScalars(unreal, "unreal: の ", "engine", "project");
-            ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types", "payload-qualifiers", "backwards-compatibility", "dxc", "generated");
+            ReportNonScalars(hlsl, "hlsl: の ", "compiler", "version", "enable-16bit-types", "payload-qualifiers", "default-linkage", "backwards-compatibility", "dxc", "generated");
 
             YamlMapping? glsl = ReadSection("glsl");
 
@@ -273,6 +273,7 @@ internal static class ConfigurationLoader
                 HlslVersion = ReadHlslVersion(hlsl),
                 HlslEnable16BitTypes = ReadHlslEnable16BitTypes(hlsl),
                 HlslPayloadQualifiers = ReadHlslPayloadQualifiers(hlsl),
+                HlslExternalLinkage = ReadHlslExternalLinkage(hlsl),
                 HlslBackwardsCompatibility = ReadOptionalBoolean(hlsl, "backwards-compatibility", "hlsl:"),
                 HlslDxcPath = ResolvePath(ReadOptionalScalar(hlsl, "dxc")),
                 HlslGeneratedDirectory = ResolvePath(ReadOptionalScalar(hlsl, "generated")),
@@ -541,6 +542,28 @@ internal static class ConfigurationLoader
             problems.Add(new ConfigurationProblem(
                 value.Line, $"hlsl: の payload-qualifiers には true か false を指定してください ('{value.Value}')。"));
             return null;
+        }
+
+        private bool? ReadHlslExternalLinkage(YamlMapping? hlsl)
+        {
+            if (hlsl is null || !hlsl.TryGetScalar("default-linkage", out YamlScalar? linkage) || linkage.Value.Length == 0)
+            {
+                return null;
+            }
+
+            switch (linkage.Value.Trim().ToLowerInvariant())
+            {
+                case "external":
+                    return true;
+
+                case "internal":
+                    return false;
+
+                default:
+                    problems.Add(new ConfigurationProblem(
+                        linkage.Line, $"hlsl: の default-linkage には internal か external を指定してください ('{linkage.Value}')。"));
+                    return null;
+            }
         }
 
         /// <summary>16 ビットの型を使う設定で、シェーダーモデル 6.2 より前のターゲットの単位を報告する。</summary>

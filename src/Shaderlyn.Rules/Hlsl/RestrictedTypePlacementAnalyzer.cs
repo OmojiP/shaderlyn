@@ -146,9 +146,9 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
 
     private static HashSet<FunctionDeclarationSyntax> EntriesOf(AnalyzedProgram program)
     {
-        ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+        ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
         return new HashSet<FunctionDeclarationSyntax>(
-            functions.Where(f => f.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)))
+            functions.Where(f => f.Attributes.Any(a => a.Is("shader")))
                 .Concat(SystemValueSemanticAnalyzer.EntryFunctions(program, functions).Select(e => e.Function))
                 // パッチ定数の関数にも、エントリポイントと同じ制限がある。
                 .SelectMany(entry => functions.Where(f => IsPatchConstantFunctionOf(f, entry)).Prepend(entry)),
@@ -156,7 +156,7 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
     }
 
     private static bool IsPatchConstantFunctionOf(FunctionDeclarationSyntax function, FunctionDeclarationSyntax entry)
-        => entry.Attributes.Any(a => a.Name.Equals("patchconstantfunc", StringComparison.OrdinalIgnoreCase) && a.ArgumentTokens is [{ } name] && name.Text.Trim('"') == function.Name);
+        => entry.Attributes.Any(a => a.Is("patchconstantfunc") && a.ArgumentTokens is [{ } name] && name.Text.Trim('"') == function.Name);
 
     /// <summary>型を書いた場所で使用できない型と、その場所の説明を返す。</summary>
     private static (Restricted Found, string Place)? Describe(RestrictedTypes types, HashSet<FunctionDeclarationSyntax> entries, TypeSyntax type)
@@ -220,18 +220,17 @@ internal sealed class RestrictedTypePlacementAnalyzer : SemanticRuleAnalyzer
                 : null;
     }
 
-    /// <summary>ライブラリの <c>export</c> の関数の仮引数と戻り値に使用した、リソースかそれを含む構造体を返す。</summary>
+    /// <summary>ライブラリの外部へ公開する関数の仮引数と戻り値に使用した、リソースかそれを含む構造体を返す。</summary>
     private static (Restricted Found, string Place)? DescribeExport(ShaderCompilation compilation, AnalyzedProgram program, TypeSyntax type)
     {
         FunctionDeclarationSyntax? function = type.Parent as FunctionDeclarationSyntax ?? (type.Parent as ParameterSyntax)?.Parent as FunctionDeclarationSyntax;
 
         // lib_6_x は、リンクするまで関数の仮引数と戻り値を検査しない。
         return program.Unit.Target is { Stage: HlslShaderStage.Library, Minor: < 15 }
-            && function is { IsDefinition: true }
-            && function.ModifierTokens.Any(m => m.Text == "export")
-            && !function.ModifierTokens.Any(m => m.Text == "static")
-            && ((ShaderModelAnalyzer.IsNodeType(type.Name) && !function.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)) ? (type.Name, null) : ResourceElementTypeAnalyzer.FindResource(compilation, program, type, type.Name.Split('<')[0])) is { } resource)
-                ? (new Restricted(RestrictedKind.Resource, resource.Type, resource.Field), "export の関数の仮引数と戻り値")
+            && function is not null
+            && HlslExports.IsExported(program, function)
+            && ((ShaderModelAnalyzer.IsNodeType(type.Name) && !function.Attributes.Any(a => a.Is("shader")) ? (type.Name, null) : ResourceElementTypeAnalyzer.FindResource(compilation, program, type, type.Name.Split('<')[0])) is { } resource)
+                ? (new Restricted(RestrictedKind.Resource, resource.Type, resource.Field), "外部へ公開する関数の仮引数と戻り値")
                 : null;
     }
 

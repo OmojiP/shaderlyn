@@ -350,6 +350,7 @@ function hlslConfigFor(compiler, commandLine, path, directive) {
     ...(words.some(w => /^[-/]enable-16bit-types$/.test(w)) ? ["  enable-16bit-types: true"] : []),
     ...(words.some(w => /^[-/]enable-payload-qualifiers$/.test(w)) ? ["  payload-qualifiers: true"] : []),
     ...(words.some(w => /^[-/]disable-payload-qualifiers$/.test(w)) ? ["  payload-qualifiers: false"] : []),
+    ...(words.some((w, i) => w === "external" && /^[-/]default-linkage$/.test(words[i - 1] ?? "")) ? ["  default-linkage: external"] : []),
     ...(words.some(w => /^[-/]Gec$/.test(w)) ? ["  backwards-compatibility: true"] : []),
     // DXC の組み込みのヘッダ (shaderlyn --dxc-generate で書き出したフォルダー)。
     ...(compiler !== "fxc" && process.env.SHADERLYN_HLSL_GENERATED ? [`  generated: "${resolve(process.env.SHADERLYN_HLSL_GENERATED).replaceAll("\\", "/")}"`] : []),

@@ -36,7 +36,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
 
             foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in EntryFunctions(program, functions))
             {
@@ -66,7 +66,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
         // ステージを 1 つ指定してコンパイルする場合は、[shader] を付けたほかの関数をエントリポイントとして扱わない。
         foreach (FunctionDeclarationSyntax function in program.Unit.Target is null or { Stage: HlslShaderStage.Library } ? functions : [])
         {
-            if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
+            if (function.Attributes.FirstOrDefault(a => a.Is("shader")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
                 && StageOfAttribute(literal.Text.Trim('"')) is { } stage
                 && seen.Add(function))
             {
@@ -74,7 +74,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
             }
 
             // [outputtopology] と out vertices などを持つ関数は、[shader("mesh")] が無くてもメッシュシェーダーである (slangc も検査する)。
-            if (function.Attributes.Any(a => string.Equals(a.Name, "outputtopology", StringComparison.OrdinalIgnoreCase))
+            if (function.Attributes.Any(a => a.Is("outputtopology"))
                 && function.ParameterList.Any(p => p.ModifierTokens.Concat(p.Type.ModifierTokens).Any(t => t.Text is "vertices" or "indices" or "primitives")
                                                    || p.Type.Name is "OutputVertices" or "OutputIndices" or "OutputPrimitives")
                 && seen.Add(function))
@@ -147,7 +147,7 @@ internal sealed class SystemValueSemanticAnalyzer : SemanticRuleAnalyzer
 
             // ハルシェーダーのパッチ定数の関数の戻り値。
             if (stage == HlslShaderStage.Hull
-                && function.Attributes.FirstOrDefault(a => a.Name == "patchconstantfunc") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
+                && function.Attributes.FirstOrDefault(a => a.Is("patchconstantfunc")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
                 && functions.Where(f => f.Name == literal.Text.Trim('"')).ToArray() is [var patchConstant])
             {
                 CheckSemantics(patchConstant.Semantics, patchConstant.NameToken, SystemValueShape.OutPatchConstant, patchConstant.ReturnType.Name);

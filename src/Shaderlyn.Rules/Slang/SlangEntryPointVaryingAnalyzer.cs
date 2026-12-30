@@ -41,7 +41,7 @@ internal sealed class SlangEntryPointVaryingAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
 
             foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
             {
@@ -75,7 +75,7 @@ internal sealed class SlangEntryPointVaryingAnalyzer : SemanticRuleAnalyzer
                         $"エントリポイント '{function.Name}' の戻り値に、{value}は使用できません。"));
                 }
 
-                if (stage == HlslShaderStage.Geometry && function.Attributes.Any(a => a.Name == "shader"))
+                if (stage == HlslShaderStage.Geometry && function.Attributes.Any(a => a.Is("shader")))
                 {
                     CheckGeometry(context, compilation, program, function);
                 }
@@ -131,7 +131,7 @@ internal sealed class SlangEntryPointVaryingAnalyzer : SemanticRuleAnalyzer
             return;
         }
 
-        if (!function.Attributes.Any(a => a.Name.Equals("maxvertexcount", StringComparison.OrdinalIgnoreCase)))
+        if (!function.Attributes.Any(a => a.Is("maxvertexcount")))
         {
             context.ReportDiagnostic(Diagnostic.Create(SlangRuleDescriptors.GeometryDeclarationMissing, location,
                 $"ジオメトリシェーダー '{function.Name}' に [maxvertexcount(N)] が必要です。"));

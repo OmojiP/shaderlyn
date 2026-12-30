@@ -115,6 +115,13 @@ internal sealed class EntryPointAnalyzer : SemanticRuleAnalyzer
         }
     }
 
+    /// <summary>解析する単位の、エントリポイントになれる関数を列挙する。</summary>
+    /// <remarks>ライブラリでは、名前空間の中の関数も外部へ公開できる。</remarks>
+    internal static IEnumerable<FunctionDeclarationSyntax> EnumerateFunctions(AnalyzedProgram program)
+        => EnumerateFunctions(program.Tree.Root.Declarations).Concat(program.Unit.Target is { Stage: HlslShaderStage.Library }
+            ? program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Parent is NamespaceDeclarationSyntax)
+            : []);
+
     /// <summary>関数の宣言を列挙する。cbuffer の中に書いた関数も含む。</summary>
     /// <param name="declarations">宣言の並び。</param>
     /// <returns>関数の宣言。</returns>

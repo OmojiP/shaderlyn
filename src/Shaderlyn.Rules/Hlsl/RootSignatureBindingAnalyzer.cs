@@ -24,7 +24,7 @@ internal sealed class RootSignatureBindingAnalyzer : HlslNodeAnalyzer
             || RootSignatureAnalyzer.Find(function) is not { } attribute
             || RootSignatureAnalyzer.TextOf(attribute.ArgumentTokens) is not { } text
             || scope.Program.Unit.Target is { Stage: HlslShaderStage.Library }
-            || (scope.Program.Unit.Target is null && function.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)))
+            || (scope.Program.Unit.Target is null && function.Attributes.Any(a => a.Is("shader")))
             || !scope.Program.UnresolvedIncludes.IsDefaultOrEmpty)
         {
             return;

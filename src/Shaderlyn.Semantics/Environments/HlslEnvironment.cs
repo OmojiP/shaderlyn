@@ -37,6 +37,7 @@ public sealed record HlslEnvironmentOptions
         {
             Enable16BitTypes = Enable16BitTypes,
             PayloadQualifiers = PayloadQualifiers,
+            ExternalLinkage = ExternalLinkage,
             AcceptsHlsl2021Declarations = AcceptHlsl2021DeclarationsIn2018 && languageVersion < HlslLanguageVersion.Hlsl2021,
         };
 
@@ -91,6 +92,9 @@ public sealed record HlslEnvironmentOptions
 
     /// <summary>ペイロードのアクセス修飾子を必須にするか (<see cref="HlslDialect.PayloadQualifiers"/>)。</summary>
     internal bool? PayloadQualifiers { get; init; }
+
+    /// <summary>ライブラリの、修飾子のない関数を外部へ公開するか (<see cref="HlslDialect.ExternalLinkage"/>)。</summary>
+    internal bool ExternalLinkage { get; init; }
 
     /// <summary>互換モードでコンパイルするか (DXC の <c>-Gec</c>、FXC の <c>/Gec</c>)。立っていれば、定数バッファの変数への書き込みを受け付けるものとして扱う。</summary>
     public bool BackwardsCompatibility { get; init; }

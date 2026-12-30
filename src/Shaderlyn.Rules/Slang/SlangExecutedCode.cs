@@ -57,7 +57,7 @@ internal sealed class SlangExecutedCode
         // slangc は、エントリポイントを指定しない場合、[numthreads] だけを付けた関数もエントリポイントとして扱う。
         if (program.Unit.Target is null)
         {
-            _entries.UnionWith(functions.Where(f => f.Parent is CompilationUnitSyntax && f.Attributes.Any(a => a.Name == "numthreads")));
+            _entries.UnionWith(functions.Where(f => f.Parent is CompilationUnitSyntax && f.Attributes.Any(a => a.Is("numthreads"))));
         }
     }
 

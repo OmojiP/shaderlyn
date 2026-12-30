@@ -60,7 +60,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
 
             foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
             {
@@ -103,7 +103,7 @@ internal sealed class SharedWriteRaceAnalyzer : SemanticRuleAnalyzer
     /// <summary><c>[numthreads(x, y, z)]</c> の値。リテラルと、定数で初期化した <c>static const</c> の変数だけを扱う。</summary>
     private static long[]? ThreadsOf(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax entry)
     {
-        AttributeSyntax[] attributes = [.. entry.Attributes.Where(a => a.Name.Equals("numthreads", StringComparison.OrdinalIgnoreCase))];
+        AttributeSyntax[] attributes = [.. entry.Attributes.Where(a => a.Is("numthreads"))];
 
         if (attributes is not [{ ArgumentTokens: [{ } x, { Kind: ShaderSyntaxKind.CommaToken }, { } y, { Kind: ShaderSyntaxKind.CommaToken }, { } z] }])
         {

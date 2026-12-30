@@ -37,6 +37,7 @@ public sealed class HlslConfigurationTests : IDisposable
               enable-16bit-types: true
               payload-qualifiers: false
               backwards-compatibility: true
+              default-linkage: external
             symbols:
               - name: QUALITY
                 values: [0, 1, 2]
@@ -55,6 +56,8 @@ public sealed class HlslConfigurationTests : IDisposable
         Assert.True(configuration.HlslEnable16BitTypes);
         Assert.False(configuration.HlslPayloadQualifiers);
         Assert.True(configuration.HlslBackwardsCompatibility);
+        Assert.True(configuration.HlslExternalLinkage);
+        Assert.False(ParseWithoutProblems("hlsl:\n  default-linkage: internal\n").HlslExternalLinkage);
         Assert.Null(configuration.UnrealPermutations);
         Assert.True(ParseWithoutProblems("unreal:\n  permutations: true\n").UnrealPermutations);
         Assert.Equal(2029, ParseWithoutProblems("hlsl:\n  version: 202x\n").HlslVersion);

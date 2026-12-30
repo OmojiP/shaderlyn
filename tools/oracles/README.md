@@ -133,7 +133,7 @@ Slang では、コンパイラの警告と、試験のファイルにある 2 �
 位置のない誤りと、組み込みのヘッダ (`hlsl.meta.slang` など) の行に出る誤りは、行を比較できないため、Shaderlyn がそのファイルにエラーを 1 つ以上報告していれば一致とします。
 
 `--use-args` を付けると、正解に記録したコンパイラの引数のうち設定ファイルに当たるもの (Slang の `-target`・`-experimental-feature`・`-specialize` と `-entry f<T>`・`-unscoped-enum`・`-allow-glsl`・`-lang glsl`・`-D`・`-I`、
-HLSL の `-T`・`-E`・`-HV`・`-enable-16bit-types`・`-enable-payload-qualifiers`・`-disable-payload-qualifiers`・`-Gec`・`-D`・`-I`。FXC で記録したものは `hlsl: compiler: fxc`) を、
+HLSL の `-T`・`-E`・`-HV`・`-enable-16bit-types`・`-enable-payload-qualifiers`・`-disable-payload-qualifiers`・`-default-linkage`・`-Gec`・`-D`・`-I`。FXC で記録したものは `hlsl: compiler: fxc`) を、
 ファイルごとの一時の設定ファイルにして Shaderlyn に渡します。コマンドラインの指定によって出る誤りも、同じ指定で比較できます。付けなければ、どのファイルも `--no-config` で解析します。
 HLSL では、環境変数 `SHADERLYN_HLSL_GENERATED` に `shaderlyn --dxc-generate` で書き出したフォルダーを渡すと、DXC で記録したものに `hlsl: generated` を付けます (DXC に組み込まれたヘッダを解決します)。
 

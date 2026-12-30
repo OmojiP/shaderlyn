@@ -255,7 +255,7 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
 
         public void Run()
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
 
             if (_model < 66)
             {
@@ -283,8 +283,8 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
             }
 
             IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> exported = target.Stage == HlslShaderStage.Library
-                ? functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export") || f.Attributes.Any(a => a.Name == "shader"))
-                    .Select(f => (f, f.Attributes.Any(a => a.Name == "shader" && a.ArgumentTokens.Any(t => t.Text == "\"node\"")) && f.Attributes.Any(a => a.Name == "numthreads") ? "node" : string.Empty))
+                ? functions.Where(f => HlslExports.IsExported(program, f) || f.Attributes.Any(a => a.Is("shader")))
+                    .Select(f => (f, f.Attributes.Any(a => a.Is("shader") && a.ArgumentTokens.Any(t => t.Text == "\"node\"")) && f.Attributes.Any(a => a.Is("numthreads")) ? "node" : string.Empty))
                 : [];
 
             foreach ((FunctionDeclarationSyntax entry, string stage) in StageRestrictedFeatureAnalyzer.Entries(program, functions).Concat(exported).DistinctBy(e => e.Function))
@@ -375,7 +375,7 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
         /// <summary>ノードシェーダーは、シェーダーモデル 6.10 で取り除かれた。</summary>
         private void CheckNode(FunctionDeclarationSyntax function)
         {
-            if (function.Attributes.FirstOrDefault(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase) && a.ArgumentTokens.Any(t => t.Text == "\"node\"")) is { } attribute)
+            if (function.Attributes.FirstOrDefault(a => a.Is("shader") && a.ArgumentTokens.Any(t => t.Text == "\"node\"")) is { } attribute)
             {
                 Report(attribute, HlslRuleDescriptors.NewerShaderModel, $"ノードシェーダーは、シェーダーモデル 6.10 以降では使用できません ({target.Major}.{target.Minor} でコンパイルします)。6.8 か 6.9 でコンパイルしてください。");
             }
@@ -416,7 +416,7 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
                 return;
             }
 
-            foreach (AttributeSyntax attribute in function.Attributes.Where(a => a.Name.Equals("WaveSize", StringComparison.OrdinalIgnoreCase)))
+            foreach (AttributeSyntax attribute in function.Attributes.Where(a => a.Is("WaveSize")))
             {
                 Report(attribute, new Feature("[WaveSize]", 66, Exemption.None));
             }
@@ -693,7 +693,7 @@ internal sealed class ShaderModelAnalyzer : SemanticRuleAnalyzer
         /// <summary><c>[numthreads]</c> の値。特定できない場合は空。</summary>
         private long[] ThreadGroup(FunctionDeclarationSyntax entry)
         {
-            if (entry.Attributes.FirstOrDefault(a => a.Name.Equals("numthreads", StringComparison.OrdinalIgnoreCase)) is not { } attribute)
+            if (entry.Attributes.FirstOrDefault(a => a.Is("numthreads")) is not { } attribute)
             {
                 return [];
             }

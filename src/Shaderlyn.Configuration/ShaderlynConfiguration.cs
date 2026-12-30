@@ -130,6 +130,9 @@ internal sealed record ShaderlynConfiguration
     /// <summary>ペイロードのアクセス修飾子を必須にするか (<c>hlsl: payload-qualifiers</c>)。指定が無い場合は <see langword="null"/>。</summary>
     internal bool? HlslPayloadQualifiers { get; init; }
 
+    /// <summary>ライブラリの、修飾子のない関数を外部へ公開するか (<c>hlsl: default-linkage</c> が <c>external</c>)。指定が無い場合は <see langword="null"/>。</summary>
+    internal bool? HlslExternalLinkage { get; init; }
+
     /// <summary>互換モードでコンパイルするか (<c>hlsl: backwards-compatibility</c>、DXC の <c>-Gec</c> と FXC の <c>/Gec</c>)。指定が無い場合は <see langword="null"/>。</summary>
     public bool? HlslBackwardsCompatibility { get; init; }
 

@@ -40,7 +40,7 @@ internal sealed class EndlessLoopAnalyzer : HlslNodeAnalyzer
                 reason = "ループの変数が条件から遠ざかる向きに変わり";
             }
 
-            if (endless == HlslCompilerSet.None && node is not DoWhileStatementSyntax && loop.Attributes.All(a => a.Name != "unroll") && IsUnchanged(loop, condition, scope) && HasEffect(loop.Body, scope))
+            if (endless == HlslCompilerSet.None && node is not DoWhileStatementSyntax && !loop.Attributes.Any(a => a.Is("unroll")) && IsUnchanged(loop, condition, scope) && HasEffect(loop.Body, scope))
             {
                 endless = HlslCompilerSet.Dxc;
                 reason = "ループの条件の値が本体で変わらず";

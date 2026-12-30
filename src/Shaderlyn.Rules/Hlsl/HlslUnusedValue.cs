@@ -93,7 +93,7 @@ internal sealed class HlslUnusedValue(HlslConstantEvaluator constants, AnalyzedP
         => body.Parent is FunctionDeclarationSyntax { Parent: CompilationUnitSyntax } function
            && program.EntryPoints.All(e => e.Name != function.Name)
            && function.Attributes.IsEmpty
-           && !function.ModifierTokens.Any(m => m.Text == "export")
+           && !HlslExports.IsExported(program, function)
            && _calls.Value[function.Name].ToArray() is { Length: > 0 } callers
                ? callers
                : null;

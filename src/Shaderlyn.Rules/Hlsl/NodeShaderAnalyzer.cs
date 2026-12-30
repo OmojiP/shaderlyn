@@ -63,7 +63,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            foreach (FunctionDeclarationSyntax function in EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations))
+            foreach (FunctionDeclarationSyntax function in EntryPointAnalyzer.EnumerateFunctions(program))
             {
                 if (function.IsDefinition && !function.Attributes.IsEmpty && compilation.IsReportable(function.NameToken))
                 {
@@ -221,7 +221,7 @@ internal sealed class NodeShaderAnalyzer : SemanticRuleAnalyzer
                 if (Inputs.ContainsKey(parameter.Type.Name) && parameter.Type.Name != "RWDispatchNodeInputRecord"
                     && parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } record]
                     && program.Structs.Where(s => s.Name == record.Text).ToArray() is [{ } structure]
-                    && structure.Attributes.Any(a => a.Name.Equals("NodeTrackRWInputSharing", StringComparison.OrdinalIgnoreCase)))
+                    && structure.Attributes.Any(a => a.Is("NodeTrackRWInputSharing")))
                 {
                     Report(parameter.NameToken, $"[NodeTrackRWInputSharing] を付けた構造体 {record.Text} は、RWDispatchNodeInputRecord 以外の入力のレコードには使用できません。");
                 }

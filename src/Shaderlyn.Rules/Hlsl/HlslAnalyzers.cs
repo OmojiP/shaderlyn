@@ -49,7 +49,7 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
         // 誤りになる重複を先に報告し、構造体ごとの検査では残りを警告として報告する。
         foreach (AnalyzedProgram program in compilation.Programs.Where(p => p.Tree.Language is HlslLanguageOptions))
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
             EntrySemantics semantics = new(compilation, program);
 
             foreach ((FunctionDeclarationSyntax function, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions))
@@ -128,7 +128,7 @@ internal sealed class DuplicateSemanticAnalyzer : SemanticRuleAnalyzer
             // コンピュートシェーダーの入力の重複は、どちらのコンパイラも受け付ける。
             foreach (ShaderEntryPoint entryPoint in program.EntryPoints.Where(e => e.Stage != HlslShaderStage.Compute))
             {
-                foreach (FunctionDeclarationSyntax function in EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations))
+                foreach (FunctionDeclarationSyntax function in EntryPointAnalyzer.EnumerateFunctions(program))
                 {
                     if (function.IsMethodDefinition || function.Name != entryPoint.Name || !CompiledByDxc(compilation, program, function))
                     {

@@ -248,7 +248,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
         {
             foreach (FunctionDeclarationSyntax function in _functions)
             {
-                if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is { ArgumentTokens: [{ } stage] }
+                if (function.Attributes.FirstOrDefault(a => a.Is("shader")) is { ArgumentTokens: [{ } stage] }
                     && stage.Text.Trim('"') is "callable" or "closesthit" or "anyhit" or "miss"
                     && (function.ParameterList.Any() || function.ReturnType.Name != "void"))
                 {
@@ -289,7 +289,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer : SemanticRuleAnaly
         {
             HashSet<string> constants = [.. _globals.Where(g => SlangDeclarationAnalyzer.IsSpecializationConstant(_program.Tree.PreprocessResult.Tokens, g)).SelectMany(g => g.Variables).Select(v => v.Name)];
 
-            foreach (AttributeSyntax attribute in _functions.SelectMany(f => f.Attributes).Where(a => a.Name == "numthreads"))
+            foreach (AttributeSyntax attribute in _functions.SelectMany(f => f.Attributes).Where(a => a.Is("numthreads")))
             {
                 if (attribute.ArgumentTokens.FirstOrDefault(t => constants.Contains(t.Text)) is { } constant)
                 {

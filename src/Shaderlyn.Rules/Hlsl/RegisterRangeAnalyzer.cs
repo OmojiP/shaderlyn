@@ -118,7 +118,7 @@ internal sealed class RegisterRangeAnalyzer : SemanticRuleAnalyzer
     /// <summary>エントリポイントごとの、使用が確実なリソース。書いた順に並べる。</summary>
     private static IEnumerable<Resource[]> UsedIn(ShaderCompilation compilation, AnalyzedProgram program, Resource[] resources)
     {
-        ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+        ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
         ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);
         HlslAggregateTypes types = new(compilation, program);
         HlslConstantEvaluator constants = new(compilation, program, types);

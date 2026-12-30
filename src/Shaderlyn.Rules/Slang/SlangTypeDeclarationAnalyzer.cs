@@ -668,7 +668,7 @@ internal sealed class SlangTypeDeclarationAnalyzer : SemanticRuleAnalyzer
         bool module = tokens.Select((t, i) => (t, i)).Any(x => x.t.Text == "module" && x.i + 2 < tokens.Length && tokens[x.i + 1].Kind == ShaderSyntaxKind.IdentifierToken
                                                                 && tokens[x.i + 2].Kind == ShaderSyntaxKind.SemicolonToken);
 
-        if (!module && !root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Body is not null && f.Attributes.Any(a => a.Name is "shader" or "numthreads")))
+        if (!module && !root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Any(f => f.Body is not null && f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads"))))
         {
             return;
         }

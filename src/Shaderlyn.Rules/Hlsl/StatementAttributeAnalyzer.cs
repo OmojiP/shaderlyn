@@ -33,7 +33,7 @@ internal sealed class StatementAttributeAnalyzer : HlslNodeAnalyzer
         {
             foreach (AttributeSyntax attribute in other.LeadingAttributes)
             {
-                if (attribute.Name.Equals("unroll", StringComparison.OrdinalIgnoreCase) && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.StringLiteralToken }])
+                if (attribute.Is("unroll") && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.StringLiteralToken }])
                 {
                     scope.Report(node, attribute.NameToken, HlslCompilerSet.Dxc, "[unroll] の回数は整数の定数にしてください");
                 }
@@ -46,18 +46,22 @@ internal sealed class StatementAttributeAnalyzer : HlslNodeAnalyzer
         {
             AttributeSyntax attribute = attributes[i];
 
-            if (attribute is { Name: "unroll", ArgumentTokens: [{ Kind: ShaderSyntaxKind.MinusToken }, { Kind: ShaderSyntaxKind.NumericLiteralToken }] })
+            bool isUnroll = attribute.Is("unroll");
+            // FXC は、大文字を含む名前の属性を無視する。
+            HlslCompilerSet known = attribute.Name == "unroll" ? HlslCompilerSet.Both : HlslCompilerSet.Dxc;
+
+            if (isUnroll && attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.MinusToken }, { Kind: ShaderSyntaxKind.NumericLiteralToken }])
             {
                 // DXC は、1 回も繰り返さないループを、属性を調べる前に取り除く。
                 bool isRemoved = node is ForStatementSyntax loop && IndexRangeAnalyzer.ValuesOf(loop, scope.Constants) is { Count: 0 };
-                scope.Report(attribute, attribute.NameToken, isRemoved ? HlslCompilerSet.Fxc : HlslCompilerSet.Both, "[unroll] の回数を負の値にはできません");
+                scope.Report(attribute, attribute.NameToken, known & (isRemoved ? HlslCompilerSet.Fxc : HlslCompilerSet.Both), "[unroll] の回数を負の値にはできません");
             }
-            else if (attribute is { Name: "unroll", ArgumentTokens.IsEmpty: false }
+            else if (isUnroll && !attribute.ArgumentTokens.IsEmpty
                      && HlslTokenExpression.Create(attribute.ArgumentTokens, attribute, scope.IsNumeric) is { } count)
             {
                 if (ArraySizeAnalyzer.DependsOnVariable(count, attribute, scope))
                 {
-                    scope.Report(attribute, attribute.NameToken, HlslCompilerSet.Fxc, "[unroll] の回数は定数にしてください");
+                    scope.Report(attribute, attribute.NameToken, known & HlslCompilerSet.Fxc, "[unroll] の回数は定数にしてください");
                 }
                 // DXC は、名前で始まる引数を、名前 1 つとして解析する。
                 else if (attribute.ArgumentTokens is [{ Kind: ShaderSyntaxKind.IdentifierToken } first, { Kind: not ShaderSyntaxKind.CommaToken }, ..]

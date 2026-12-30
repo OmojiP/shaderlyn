@@ -106,7 +106,7 @@ internal sealed class SlangTargetSupportAnalyzer : SemanticRuleAnalyzer
             {
                 missing.Clear();
                 everywhere = false;
-                stage = stages.GetValueOrDefault(entry) ?? (entry.Attributes.Any(a => a.Name == "numthreads") ? "compute" : null);
+                stage = stages.GetValueOrDefault(entry) ?? (entry.Attributes.Any(a => a.Is("numthreads")) ? "compute" : null);
 
                 if (FindMissing(entry) is { } feature && compilation.IsReportable(entry.NameToken) && entry.NameToken.GetLocation() is { } location)
                 {

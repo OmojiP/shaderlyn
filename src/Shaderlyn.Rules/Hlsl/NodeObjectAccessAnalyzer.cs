@@ -53,7 +53,7 @@ internal sealed class NodeObjectAccessAnalyzer : HlslNodeAnalyzer
         }
         else if (member.Name == "FinishedCrossGroupSharing" && record is not null
                  && scope.Program.Structs.Where(s => s.Name == record).ToArray() is [{ } structure]
-                 && !structure.Attributes.Any(a => a.Name.Equals("NodeTrackRWInputSharing", StringComparison.OrdinalIgnoreCase)))
+                 && !structure.Attributes.Any(a => a.Is("NodeTrackRWInputSharing")))
         {
             scope.Report(member, member.NameToken, HlslCompilerSet.Dxc, $"FinishedCrossGroupSharing を呼び出すには、レコードの構造体 {record} に [NodeTrackRWInputSharing] を付けてください");
         }

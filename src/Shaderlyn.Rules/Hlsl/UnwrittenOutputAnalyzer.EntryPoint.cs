@@ -149,7 +149,7 @@ internal sealed partial class UnwrittenOutputAnalyzer
             }
 
             if (stage == HlslShaderStage.Hull
-                && entry.Attributes.Any(a => a.Name.Equals("patchconstantfunc", StringComparison.OrdinalIgnoreCase) && a.ArgumentTokens is [{ } name] && name.Text.Trim('"') == function.Name))
+                && entry.Attributes.Any(a => a.Is("patchconstantfunc") && a.ArgumentTokens is [{ } name] && name.Text.Trim('"') == function.Name))
             {
                 return stage;
             }

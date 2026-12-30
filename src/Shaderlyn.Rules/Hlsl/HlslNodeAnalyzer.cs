@@ -60,6 +60,9 @@ internal abstract class HlslNodeAnalyzer : SemanticRuleAnalyzer
 
         public AnalyzedProgram Program => program;
 
+        /// <summary>木をコンパイルするコンパイラ。</summary>
+        public HlslCompilerSet Compilers => compilers;
+
         public ExpressionTypeBinder Binder { get; } = compilation.GetExpressionTypeBinder(program);
 
         public HlslAggregateTypes Types => _types ??= new HlslAggregateTypes(compilation, program);

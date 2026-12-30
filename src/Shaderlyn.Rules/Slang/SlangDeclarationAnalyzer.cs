@@ -500,7 +500,7 @@ internal sealed class SlangDeclarationAnalyzer : SemanticRuleAnalyzer
     /// </remarks>
     private static void CheckRayTracingParameters(FunctionDeclarationSyntax function, Action<DiagnosticDescriptor, ShaderSyntaxToken?, string> report)
     {
-        if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is not { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] })
+        if (function.Attributes.FirstOrDefault(a => a.Is("shader")) is not { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] })
         {
             return;
         }

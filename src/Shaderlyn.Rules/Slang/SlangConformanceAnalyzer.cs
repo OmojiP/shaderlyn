@@ -779,7 +779,7 @@ internal sealed partial class SlangConformanceAnalyzer : SemanticRuleAnalyzer
 
                 // 大きさは、インターフェイスの型の値を作るコード (エントリポイントから届く関数か、グローバルの宣言) があるときに見る。
                 FunctionDeclarationSyntax[] entries = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
-                    .Where(f => f.Body is not null && f.Attributes.Any(a => a.Name is "shader" or "numthreads"))];
+                    .Where(f => f.Body is not null && f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))];
                 HashSet<FunctionDeclarationSyntax> reachable = [.. entries];
 
                 foreach (FunctionDeclarationSyntax entry in entries)
@@ -1273,7 +1273,7 @@ internal sealed partial class SlangConformanceAnalyzer : SemanticRuleAnalyzer
                 if (reachableFunctions is null)
                 {
                     FunctionDeclarationSyntax[] entries = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
-                        .Where(f => f.Body is not null && f.Attributes.Any(a => a.Name is "shader" or "numthreads"))];
+                        .Where(f => f.Body is not null && f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))];
                     reachableFunctions = [.. entries];
 
                     foreach (FunctionDeclarationSyntax entry in entries)

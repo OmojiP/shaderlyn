@@ -407,6 +407,7 @@ internal static partial class EnvironmentReport
                 : $"  言語のバージョン: {(configuration.HlslVersion == 2029 ? "202x" : (configuration.HlslVersion ?? defaultVersion).ToString(System.Globalization.CultureInfo.InvariantCulture))}{(configuration.HlslVersion is null ? " (既定)" : string.Empty)}");
         Line(builder, $"  16 ビットの型 (enable-16bit-types): {(configuration.HlslEnable16BitTypes == true ? "使う (__HLSL_ENABLE_16_BIT=1)" : "使わない")}");
         Line(builder, $"  互換モード (backwards-compatibility): {(configuration.HlslBackwardsCompatibility == true ? "使用する" : "使用しない")}");
+        Line(builder, $"  ライブラリの既定のリンケージ (default-linkage): {(configuration.HlslExternalLinkage == true ? "external" : "internal")}");
         WriteSymbols(builder, configuration);
 
         if (configuration.Units.IsEmpty)

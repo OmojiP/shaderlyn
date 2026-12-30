@@ -142,7 +142,7 @@ internal sealed class PrototypeMismatchAnalyzer : HlslNodeAnalyzer
 
         return program.EntryPoints.Any(e => e.Name == later.Name) ? $"エントリポイント '{later.Name}' は、多重定義できません" : null;
 
-        static bool IsShader(FunctionDeclarationSyntax function) => function.IsDefinition && function.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase));
+        static bool IsShader(FunctionDeclarationSyntax function) => function.IsDefinition && function.Attributes.Any(a => a.Is("shader"));
     }
 
     /// <summary>宣言の型がこの組み合わせになる条件。マクロで書いた型は、関数の一部だけが構成ごとに複製される。</summary>

@@ -305,7 +305,7 @@ internal sealed class SlangCapabilityConflictAnalyzer : SemanticRuleAnalyzer
         FunctionDeclarationSyntax[] functions = [.. root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()];
 
         // slangc が関数の機能を確認するのは、module の宣言かエントリポイントがあるファイルだけである。
-        if (!functions.Any(f => f.Body is not null && f.Attributes.Any(a => a.Name is "shader" or "numthreads"))
+        if (!functions.Any(f => f.Body is not null && f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))
             && !StageRestrictedFeatureAnalyzer.Entries(program, [.. functions.Where(f => f.Body is not null && f.Parent is CompilationUnitSyntax)]).Any()
             && !tokens.Where((t, i) => t.Text == "module" && i + 2 < tokens.Length && tokens[i + 2].Kind == ShaderSyntaxKind.SemicolonToken).Any())
         {

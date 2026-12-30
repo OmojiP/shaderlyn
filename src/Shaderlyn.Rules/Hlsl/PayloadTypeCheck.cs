@@ -115,10 +115,10 @@ internal static class PayloadTypeCheck
         => scope.Program.Structs.Where(s => s.Name == name).ToArray() is [{ Parent: not TemplateDeclarationSyntax } only] ? only : null;
 
     private static bool IsAnnotated(StructDeclarationSyntax structure)
-        => structure.Attributes.Any(a => a.Name.Equals("raypayload", StringComparison.OrdinalIgnoreCase));
+        => structure.Attributes.Any(a => a.Is("raypayload"));
 
     private static string? EntryStageOf(FunctionDeclarationSyntax function)
-        => function.Attributes.FirstOrDefault(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase))?.ArgumentTokens is [{ } stage]
+        => function.Attributes.FirstOrDefault(a => a.Is("shader"))?.ArgumentTokens is [{ } stage]
             ? stage.Text.Trim('"')
             : null;
 

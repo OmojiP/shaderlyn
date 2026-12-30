@@ -620,10 +620,23 @@ internal sealed partial class EntryPointInterfaceAnalyzer
 
             foreach (ParameterSyntax parameter in patch.ParameterList)
             {
+                if (parameter.Type.Name is "InputPatch" or "OutputPatch" && ElementOf(parameter) is { } element && Provides(parameter.Type.Name) == false)
+                {
+                    if (semantics.ElementsOf(element, parameter.NameToken).FirstOrDefault(e => e.Condition.IsAlways) is { } unavailable && !IsConditional(patch, parameter))
+                    {
+                        string absent = parameter.Type.Name == "InputPatch" ? "InputPatch の仮引数" : "出力";
+                        Report(HlslRuleDescriptors.InvalidEntryPointSignature, patch, SymbolCondition.Always, parameter.NameToken, HlslCompilerSet.Dxc,
+                            $"ハルシェーダー '{function.Name}' に{absent}が存在しないため、{parameter.Type.Name} の要素のセマンティクス '{unavailable.Semantic.Name}' を受け取れません。");
+                    }
+
+                    continue;
+                }
+
                 (string? declaredType, string subject) = parameter.Type.Name switch
                 {
                     "InputPatch" when input is not null => (ElementOf(input), "InputPatch の要素"),
-                    "OutputPatch" => (function.ReturnType.Name, "戻り値"),
+                    "OutputPatch" when function.ReturnType.Name != "void" => (function.ReturnType.Name, "戻り値"),
+                    "OutputPatch" when function.ParameterList.Where(p => Has(p, "out") || Has(p, "inout")).ToArray() is [{ } output] => (output.Type.Name, $"出力 '{output.Name}' "),
                     _ => (null, string.Empty),
                 };
 
@@ -655,6 +668,12 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 }
             }
 
+            // ハルシェーダーが、パッチの要素になる値を宣言しているか。
+            bool Provides(string type)
+                => type == "InputPatch"
+                    ? function.ParameterList.Any(p => p.Type.Name == "InputPatch")
+                    : function.ReturnType.Name != "void" || function.ParameterList.Any(p => Has(p, "out") || Has(p, "inout"));
+
             // 別名の指す構造体。
             string? Resolve(string name)
                 => program.Structs.Any(s => s.Name == name) ? name
@@ -663,6 +682,37 @@ internal sealed partial class EntryPointInterfaceAnalyzer
 
             static string? ElementOf(ParameterSyntax parameter)
                 => parameter.Type.TemplateArguments is [{ Kind: ShaderSyntaxKind.IdentifierToken } element, ..] ? element.Text : null;
+        }
+
+        /// <summary>パッチ定数関数の入力に使用できないセマンティクスを報告する。</summary>
+        /// <remarks>FXC は、使用できない一部のシステム値を、値を使用しない場合だけ受け付ける。</remarks>
+        private void CheckPatchInputs(FunctionDeclarationSyntax patch)
+        {
+            EntrySemantics semantics = new(compilation, program);
+
+            foreach (ParameterSyntax parameter in patch.ParameterList.Where(p => p.Type.Name is not ("InputPatch" or "OutputPatch") && !Has(p, "out") && !Has(p, "uniform")))
+            {
+                IEnumerable<(string Name, SymbolCondition When)> inputs = parameter.Semantics.IsEmpty
+                    ? semantics.ElementsOf(parameter.Type.Name, parameter.NameToken).Select(e => (e.Semantic.Name, e.Condition))
+                    : parameter.Semantics.Where(s => !s.Name.Equals("register", StringComparison.OrdinalIgnoreCase)).Select(s => (s.Name, SymbolCondition.Always));
+
+                foreach ((string name, SymbolCondition when) in inputs)
+                {
+                    HlslCompilerSet rejecting = name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').ToUpperInvariant() switch
+                    {
+                        "SV_PRIMITIVEID" => HlslCompilerSet.None,
+                        "SV_VIEWID" => HlslCompilerSet.Fxc,
+                        "SV_POSITION" or "SV_CLIPDISTANCE" or "SV_CULLDISTANCE" or "SV_RENDERTARGETARRAYINDEX" or "SV_VIEWPORTARRAYINDEX" => HlslCompilerSet.Dxc,
+                        _ => HlslCompilerSet.Both,
+                    };
+
+                    if (rejecting != HlslCompilerSet.None)
+                    {
+                        Report(HlslRuleDescriptors.InvalidEntryPointSignature, patch, when, parameter.NameToken, rejecting,
+                            $"パッチ定数関数 '{patch.Name}' の入力 '{parameter.Name}' には、セマンティクス '{name}' を使用できません。InputPatch・OutputPatch 以外の入力に使用できるのは SV_PrimitiveID と SV_ViewID (DXC だけ) です。");
+                    }
+                }
+            }
         }
 
         /// <summary>[patchconstantfunc] で指定した名前の関数のうち、使用される関数。多重定義では、テッセレーション係数を出力する最後の関数。</summary>
@@ -684,6 +734,17 @@ internal sealed partial class EntryPointInterfaceAnalyzer
         private void CheckPatches(FunctionDeclarationSyntax function, FunctionDeclarationSyntax? patch)
         {
             ParameterSyntax? input = function.ParameterList.Where(p => p.Type.Name == "InputPatch").ToArray() is [{ } own] && !IsConditional(function, own) ? own : null;
+
+            if (function.ParameterList.FirstOrDefault(p => p.Type.Name is not ("InputPatch" or "OutputPatch") && (Has(p, "out") || Has(p, "inout"))) is { } output)
+            {
+                Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, SymbolCondition.Always, output.NameToken, HlslCompilerSet.Fxc,
+                    $"ハルシェーダー '{function.Name}' の出力は、仮引数 '{output.Name}' でなく戻り値で返してください。");
+            }
+            else if (function.ReturnType.Name == "void" && !function.ParameterList.Any(p => p.Type.Name == "InputPatch"))
+            {
+                Report(HlslRuleDescriptors.InvalidEntryPointSignature, function, SymbolCondition.Always, function.NameToken, HlslCompilerSet.Fxc,
+                    $"値を返さないハルシェーダー '{function.Name}' には、InputPatch の仮引数が必要です。");
+            }
 
             foreach (FunctionDeclarationSyntax current in patch is null ? [function] : new[] { function, patch })
             {
@@ -726,6 +787,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
                 return;
             }
 
+            CheckPatchInputs(patch);
             CheckPatchElements(function, patch, input);
 
             foreach (ParameterSyntax parameter in patch.ParameterList)

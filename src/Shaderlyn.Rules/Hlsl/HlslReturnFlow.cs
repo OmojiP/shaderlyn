@@ -401,7 +401,7 @@ internal sealed class HlslReturnFlow(ShaderCompilation compilation, AnalyzedProg
             && !declaration.HasModifier("const") && !declaration.HasModifier("static"));
 
     private IEnumerable<FunctionDeclarationSyntax> FunctionsNamed(string name)
-        => (_functions ??= EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).ToLookup(f => f.Name, StringComparer.Ordinal))[name];
+        => (_functions ??= EntryPointAnalyzer.EnumerateFunctions(program).ToLookup(f => f.Name, StringComparer.Ordinal))[name];
 
     private ILookup<string, InvocationExpressionSyntax> FindCalls()
         => program.Tree.Root.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()

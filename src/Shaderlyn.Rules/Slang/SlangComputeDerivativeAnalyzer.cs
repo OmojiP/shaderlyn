@@ -56,7 +56,7 @@ internal sealed class SlangComputeDerivativeAnalyzer : SemanticRuleAnalyzer
 
             // 関数の中の微分は、呼び出すエントリポイントを特定できる場合だけ検査する。
             if (!checksSize || entries is not [{ } single] || single.Attributes.Any(a => a.Name is "DerivativeGroupQuad" or "DerivativeGroupLinear")
-                || (single.Attributes.FirstOrDefault(a => a.Name == "shader") is { } shader && !shader.ArgumentTokens.Any(t => t.Text == "\"compute\""))
+                || (single.Attributes.FirstOrDefault(a => a.Is("shader")) is { } shader && !shader.ArgumentTokens.Any(t => t.Text == "\"compute\""))
                 || SizeOf(single, constants) is not { } size || (size.X % 2 == 0 && size.Y % 2 == 0))
             {
                 continue;
@@ -99,7 +99,7 @@ internal sealed class SlangComputeDerivativeAnalyzer : SemanticRuleAnalyzer
 
     private static (long X, long Y)? SizeOf(FunctionDeclarationSyntax entry, SlangConstants constants)
     {
-        if (entry.Attributes.FirstOrDefault(a => a.Name == "numthreads") is not { } attribute)
+        if (entry.Attributes.FirstOrDefault(a => a.Is("numthreads")) is not { } attribute)
         {
             return null;
         }

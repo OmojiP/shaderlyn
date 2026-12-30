@@ -93,7 +93,7 @@ internal sealed class StageIntrinsicAnalyzer : SemanticRuleAnalyzer
 
         public void Run()
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
             ILookup<FunctionDeclarationSyntax, ShaderSyntaxNode> uses = functions
                 .SelectMany(f => f.Body?.DescendantNodesAndSelf().OfType<ShaderSyntaxNode>().Where(IsCandidate).Select(node => (f, node)) ?? [])
                 .ToLookup(u => u.f, u => u.node, (IEqualityComparer<FunctionDeclarationSyntax>)ReferenceEqualityComparer.Instance);
@@ -340,15 +340,16 @@ internal sealed class StageIntrinsicAnalyzer : SemanticRuleAnalyzer
     /// <summary><c>[shader("node")]</c> の関数。</summary>
     internal static IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> Nodes(ImmutableArray<FunctionDeclarationSyntax> functions)
         => functions.Where(f => HasShaderAttribute(f, "\"node\""))
-            .Select(f => (f, f.Attributes.Any(a => a.Name.Equals("NodeLaunch", StringComparison.OrdinalIgnoreCase) && a.ArgumentTokens.Any(t => t.Text == "\"thread\"")) ? "node-thread" : "node"));
+            .Select(f => (f, f.Attributes.Any(a => a.Is("NodeLaunch") && a.ArgumentTokens.Any(t => t.Text == "\"thread\"")) ? "node-thread" : "node"));
 
     private static bool HasShaderAttribute(FunctionDeclarationSyntax function, string? stage)
-        => function.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase) && (stage is null || a.ArgumentTokens.Any(t => t.Text == stage)));
+        => function.Attributes.Any(a => a.Is("shader") && (stage is null || a.ArgumentTokens.Any(t => t.Text == stage)));
 
-    /// <summary>ライブラリをコンパイルする場合に、ステージを指定せずに <c>export</c> を付けた関数。</summary>
+    /// <summary>ライブラリをコンパイルする場合に、ステージを指定せずに外部へ公開する関数。</summary>
+    /// <remarks><c>lib_6_x</c> は、リンクするまで検査しない。</remarks>
     internal static IEnumerable<(FunctionDeclarationSyntax Function, string Stage)> Exported(AnalyzedProgram program, ImmutableArray<FunctionDeclarationSyntax> functions)
-        => program.Unit.Target is { Stage: HlslShaderStage.Library }
-            ? functions.Where(f => f.Parent is CompilationUnitSyntax && !HasShaderAttribute(f, null) && f.ModifierTokens.Any(m => m.Text == "export")).Select(f => (f, Library))
+        => program.Unit.Target is { IsOfflineLibrary: false }
+            ? functions.Where(f => !HasShaderAttribute(f, null) && HlslExports.IsExported(program, f)).Select(f => (f, Library))
             : [];
 
     private static Rule? RuleOf(string name)

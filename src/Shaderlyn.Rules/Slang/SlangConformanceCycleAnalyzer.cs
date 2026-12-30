@@ -114,7 +114,7 @@ internal sealed class SlangConformanceCycleAnalyzer : SemanticRuleAnalyzer
         HashSet<string> used = new(StringComparer.Ordinal);
         FunctionDeclarationSyntax[] functions = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>().Where(f => f.Body is not null)];
         HashSet<string> entryNames = [.. program.EntryPoints.Select(e => e.Name)];
-        FunctionDeclarationSyntax[] entries = [.. functions.Where(f => entryNames.Contains(f.Name) || f.Attributes.Any(a => a.Name is "shader" or "numthreads"))];
+        FunctionDeclarationSyntax[] entries = [.. functions.Where(f => entryNames.Contains(f.Name) || f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))];
 
         if (entries.Length == 0)
         {

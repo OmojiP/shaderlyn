@@ -87,14 +87,14 @@ internal sealed class SlangWorkGraphAnalyzer : SemanticRuleAnalyzer
         }
 
         AttributeSyntax[] grids = [.. function.Attributes.Where(a => a.Name is "NodeDispatchGrid" or "NodeMaxDispatchGrid")];
-        AttributeSyntax? threads = function.Attributes.FirstOrDefault(a => a.Name == "numthreads");
+        AttributeSyntax? threads = function.Attributes.FirstOrDefault(a => a.Is("numthreads"));
 
         if (grids.Length > 1 && grids[0].Name != grids[1].Name)
         {
             report(grids[1].NameToken, $"[{grids[1].Name}] は、[{grids[0].Name}] と同時に指定できません。");
         }
 
-        if (function.Attributes.FirstOrDefault(a => a.Name == "NodeLaunch") is not { } launch)
+        if (function.Attributes.FirstOrDefault(a => a.Is("NodeLaunch")) is not { } launch)
         {
             report(function.NameToken, $"ノードシェーダー '{function.Name}' に、[NodeLaunch(\"…\")] が必要です。");
             return;

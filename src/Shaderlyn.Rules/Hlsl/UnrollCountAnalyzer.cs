@@ -19,9 +19,11 @@ internal sealed class UnrollCountAnalyzer : HlslNodeAnalyzer
     protected override void Check(ShaderSyntaxNode node, Scope scope)
     {
         if (HlslLoop.Create(node) is not { Condition: { } condition } loop
-            || loop.Attributes.FirstOrDefault(a => a.Name.Equals("unroll", StringComparison.OrdinalIgnoreCase)) is not { } unroll
+            || loop.Attributes.FirstOrDefault(a => a.Is("unroll")) is not { } unroll
             || !(unroll.ArgumentTokens.IsEmpty || unroll.ArgumentTokens is [{ Text: "0" }])
-            || !loop.IsReached(scope))
+            || !loop.IsReached(scope)
+            // FXC は、大文字を含む名前の属性を無視する。
+            || (unroll.Name != "unroll" && !scope.Compilers.HasFlag(HlslCompilerSet.Dxc)))
         {
             return;
         }
@@ -93,7 +95,7 @@ internal sealed class UnrollCountAnalyzer : HlslNodeAnalyzer
                 && declaration.Variables.Any(v => v.Name == bound)
                 && HlslLoop.Create(outer) is { } kept
                 && kept.DirectionOf(comparison.Right is BinaryExpressionSyntax sum ? sum.Left : comparison.Right) != 0
-                && !kept.Attributes.Any(a => a.Name.Equals("unroll", StringComparison.OrdinalIgnoreCase)))
+                && !kept.Attributes.Any(a => a.Is("unroll")))
             ? bound
             : null;
     }

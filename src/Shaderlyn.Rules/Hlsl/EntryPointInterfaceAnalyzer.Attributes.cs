@@ -39,7 +39,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
     {
         foreach (AttributeSyntax attribute in function.Attributes)
         {
-            if (attribute.Name.Equals("earlydepthstencil", StringComparison.OrdinalIgnoreCase) && !attribute.ArgumentTokens.IsEmpty)
+            if (attribute.Is("earlydepthstencil") && !attribute.ArgumentTokens.IsEmpty)
             {
                 ReportDxc(compilation, program, attribute, attribute.NameToken, "[earlydepthstencil] に引数は指定できません。", reported);
             }
@@ -49,7 +49,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
             {
                 ReportDxc(compilation, program, attribute, attribute.NameToken, $"[{attribute.Name}] は、{stage} シェーダーには使用できません。", reported);
             }
-            else if (attribute.Name.Equals("WaveSize", StringComparison.OrdinalIgnoreCase)
+            else if (attribute.Is("WaveSize")
                      && (FindWaveSizeError(compilation, program, attribute) ?? FindWaveSizeModelError(program, function, attribute)) is { } message)
             {
                 ReportDxc(compilation, program, attribute, attribute.NameToken, message, reported);
@@ -98,7 +98,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
 
         if (HlslShaderModels.Of(program) is not { } model
             || program.Unit.Target is { IsOfflineLibrary: true }
-            || !(isLibrary ? function.Attributes.Any(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)) : program.EntryPoints.Any(e => e.Name == function.Name)))
+            || !(isLibrary ? function.Attributes.Any(a => a.Is("shader")) : program.EntryPoints.Any(e => e.Name == function.Name)))
         {
             return null;
         }
@@ -114,7 +114,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer
     }
 
     private static string? StageOf(FunctionDeclarationSyntax function)
-        => function.Attributes.FirstOrDefault(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } name] } ? name.Text.Trim('"') : null;
+        => function.Attributes.FirstOrDefault(a => a.Is("shader")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } name] } ? name.Text.Trim('"') : null;
 
     /// <summary>属性の引数を <c>,</c> で分ける。</summary>
     internal static ImmutableArray<ImmutableArray<ShaderSyntaxToken>> SplitArguments(AttributeSyntax attribute)

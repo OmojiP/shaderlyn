@@ -7,7 +7,7 @@ namespace Shaderlyn.Rules;
 
 /// <summary>式の値が、実行するまで決まらないことを判定する。</summary>
 /// <remarks>
-/// 定数バッファの変数とエントリポイントの入力から計算した値だけを対象にする。
+/// 定数バッファの変数、エントリポイントの入力、<c>GetDimensions</c> で受け取ったリソースの大きさから計算した値だけを対象にする。
 /// 値の範囲が狭くなる演算 (<c>%</c>・<c>&amp;</c>・<c>?:</c> など) は、コンパイラがループの回数を特定できる可能性があるため対象にしない。
 /// </remarks>
 internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedProgram program, HlslConstantEvaluator constants)
@@ -162,6 +162,7 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
         return declared.Declarator switch
         {
             ParameterSyntax parameter when function.ParameterList.Contains(parameter) => Parameter(function, parameter, root == expression),
+            VariableDeclaratorSyntax { IsArray: false } when Dimension(body, expression, identifier.Name) is { } dimension => dimension,
             VariableDeclaratorSyntax { IsArray: false, Initializer: { } initializer } when root == expression => Classify(initializer, static _ => false, sources, depth + 1),
             _ => null,
         };
@@ -204,6 +205,30 @@ internal sealed class HlslRuntimeValues(ShaderCompilation compilation, AnalyzedP
 
             return null;
         }
+    }
+
+    /// <summary>リソースの <c>GetDimensions</c> だけが値を代入する変数か、そのメンバーの場合に、値を特定できないコンパイラ。</summary>
+    /// <remarks>FXC は、構造化バッファの要素の大きさを定数として扱う。</remarks>
+    private HlslCompilerSet? Dimension(BlockStatementSyntax body, ExpressionSyntax expression, string variable)
+    {
+        InvocationExpressionSyntax[] writers = [.. body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+            .Where(c => c.ArgumentExpressions.Any(a => a.DescendantNodesAndSelf().OfType<IdentifierExpressionSyntax>().Any(i => i.Name == variable)))];
+
+        if (writers is not [{ Target: MemberAccessExpressionSyntax { Name: "GetDimensions" } access } call]
+            || call.DescendantTokens().Last().Span.Start > expression.DescendantTokens().First().Span.Start
+            || _binder.GetEvaluatorFor(call).Evaluate(access.Target)?.Split('<')[0] is not { } resource
+            || !IsResource(resource))
+        {
+            return null;
+        }
+
+        int index = call.ArgumentExpressions.ToList().FindIndex(a => TextOf(a) == TextOf(expression));
+
+        return index < 0 ? null
+            : index == 1 && resource.EndsWith("StructuredBuffer", StringComparison.Ordinal) ? HlslCompilerSet.Dxc
+            : HlslCompilerSet.Both;
+
+        static string TextOf(ExpressionSyntax value) => string.Concat(value.DescendantTokens().Select(t => t.Text));
     }
 
     /// <summary>変数か、そのメンバーを書き換える可能性があるか。</summary>

@@ -28,14 +28,14 @@ internal sealed class HlslOutputUse(ShaderCompilation compilation)
         _entries[program] = entries = [];
         HlslAggregateTypes types = new(compilation, program);
         HlslConstantEvaluator constants = new(compilation, program, types);
-        ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+        ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
 
         FunctionDeclarationSyntax[] roots = [.. StageRestrictedFeatureAnalyzer.Entries(program, functions).Select(e => e.Function).Distinct()];
 
         // slangc は、コンパイル先だけを指定した場合、[numthreads] だけを付けた関数もエントリポイントにする。
         if (program.Unit.Target is null && compilation.Environment is Semantics.Environments.SlangEnvironment { Target: not null })
         {
-            roots = [.. roots.Union(functions.Where(f => f.Attributes.Any(a => a.Name == "numthreads")))];
+            roots = [.. roots.Union(functions.Where(f => f.Attributes.Any(a => a.Is("numthreads"))))];
         }
 
         foreach (FunctionDeclarationSyntax entry in roots)

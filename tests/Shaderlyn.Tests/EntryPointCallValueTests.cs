@@ -100,7 +100,7 @@ public sealed class EntryPointCallValueTests
 
     [Theory]
     [InlineData("lib_6_9", 0)]
-    [InlineData("lib_6_10", 1)]
+    [InlineData("lib_6_10", 2)]
     public void 取り除かれたノードシェーダーを報告する(string target, int expected)
         => Assert.Equal(expected, HlslFileAnalysis.Count(
             "struct R { uint a; }; [Shader(\"node\")] [NodeLaunch(\"broadcasting\")] [NodeDispatchGrid(1,1,1)] [NumThreads(1,1,1)] void n(DispatchNodeInputRecord<R> o) { }", target, fxc: false, "HL0703"));

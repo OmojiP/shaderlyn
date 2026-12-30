@@ -61,6 +61,12 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
             .Where(f => f.Body is not null && f.Parent is NamespaceDeclarationSyntax)
             .ToLookup(f => (((NamespaceDeclarationSyntax)f.Parent!).Name, f.Name)));
 
+        /// <summary>構造体の外で定義したメソッド。</summary>
+        private readonly Lazy<ILookup<(string Owner, string Name), FunctionDeclarationSyntax>> _methodDefinitions = new(() => program.Tree.Root.DescendantNodesAndSelf()
+            .OfType<FunctionDeclarationSyntax>()
+            .Where(f => f.Body is not null && f.OwnerName is not null)
+            .ToLookup(f => (f.OwnerName!, f.Name)));
+
         /// <summary>再帰する関数を報告する。</summary>
         public void Run()
         {
@@ -145,14 +151,14 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
                 : program.EntryPoints;
 
             FunctionDeclarationSyntax[] roots = program.Unit.Target is { Stage: HlslShaderStage.Library }
-                ? [.. functions.Where(f => f.Attributes.Any(a => a.Name == "shader") || f.ModifierTokens.Any(m => m.TextIs("export")))]
+                ? [.. HlslExports.RecursionRoots(program)]
                 : [.. functions.Where(f => entries.Any(e => e.Name == f.Name))];
 
             // ハルシェーダーのパッチ定数関数は、属性で指定する別の起点である。
             string[] patches =
             [
                 .. roots.SelectMany(f => f.Attributes)
-                    .Where(a => a.Name == "patchconstantfunc")
+                    .Where(a => a.Is("patchconstantfunc"))
                     .SelectMany(a => a.ArgumentTokens)
                     .Where(t => t.Kind == ShaderSyntaxKind.StringLiteralToken)
                     .Select(t => t.Text.Trim('"')),
@@ -287,11 +293,13 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
         private FunctionDeclarationSyntax? MethodOf(string type, string name, InvocationExpressionSyntax call)
             => _binder.TryGetStructFunctions(type, name, out ImmutableArray<FunctionDeclarationSyntax> overloads)
                && overloads.Where(o => CallCompatibility.AcceptsArgumentCount(o.ParameterList, call.ArgumentExpressions.Count())).ToList() is [{ } single]
-                ? single
+                ? DefinitionOf(single, type)
                 : null;
 
         /// <summary>前方宣言から、同じ形の定義を探す。候補が 1 つでない場合は、宣言をそのまま返す。</summary>
-        private FunctionDeclarationSyntax DefinitionOf(FunctionDeclarationSyntax declaration)
+        /// <param name="declaration">宣言。</param>
+        /// <param name="owner">メソッドの場合は、構造体の名前。</param>
+        private FunctionDeclarationSyntax DefinitionOf(FunctionDeclarationSyntax declaration, string? owner = null)
         {
             if (declaration.Body is not null)
             {
@@ -301,7 +309,11 @@ internal sealed class RecursiveCallAnalyzer : SemanticRuleAnalyzer
             string[] Shape(FunctionDeclarationSyntax f) => [.. f.ParameterList.Select(p => $"{p.Type.Name}{p.ArrayDimensions}")];
 
             string[] shape = Shape(declaration);
-            return compilation.GetFunctionDeclarations(declaration.Name, program).Where(f => f.Body is not null && Shape(f).SequenceEqual(shape)).ToList() is [{ } single]
+            IEnumerable<FunctionDeclarationSyntax> candidates = owner is null
+                ? compilation.GetFunctionDeclarations(declaration.Name, program)
+                : _methodDefinitions.Value[(owner, declaration.Name)];
+
+            return candidates.Where(f => f.Body is not null && Shape(f).SequenceEqual(shape)).ToList() is [{ } single]
                 ? single
                 : declaration;
         }

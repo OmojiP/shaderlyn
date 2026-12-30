@@ -51,8 +51,8 @@ internal sealed class FxcReachability(ShaderCompilation compilation)
             {
                 HashSet<FunctionDeclarationSyntax> found = [];
 
-                foreach (FunctionDeclarationSyntax root in program.Tree.Root.Declarations.OfType<FunctionDeclarationSyntax>()
-                             .Where(f => f.Attributes.Any(a => a.Name == "shader") || f.ModifierTokens.Any(m => m.Text == "export")))
+                foreach (FunctionDeclarationSyntax root in EntryPointAnalyzer.EnumerateFunctions(program)
+                             .Where(f => f.Attributes.Any(a => a.Is("shader")) || HlslExports.IsExported(program, f)))
                 {
                     found.Add(root);
                     found.UnionWith(compilation.EnumerateCallees(root, program, int.MaxValue).Select(c => c.Function));

@@ -40,7 +40,7 @@ internal sealed partial class SlangTargetDeclarationAnalyzer
         public void CheckTessellationFactors()
         {
             HashSet<string> patchFunctions = [.. _functions.SelectMany(f => f.Attributes)
-                .Where(a => a.Name == "patchconstantfunc" && a.ArgumentTokens.Length == 1).Select(a => a.ArgumentTokens[0].Text.Trim('"'))];
+                .Where(a => a.Is("patchconstantfunc") && a.ArgumentTokens.Length == 1).Select(a => a.ArgumentTokens[0].Text.Trim('"'))];
 
             foreach (FunctionDeclarationSyntax function in _functions.Where(f => patchFunctions.Contains(f.Name)))
             {

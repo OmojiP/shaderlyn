@@ -60,7 +60,7 @@ internal sealed class LibraryStaticAnalyzer : SemanticRuleAnalyzer
 
         void FindExportedResources(AnalyzedProgram program, VariableDeclaratorSyntax[] statics)
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
             HlslAggregateTypes types = new(compilation, program);
             HlslConstantEvaluator constants = new(compilation, program, types);
             ExpressionTypeBinder binder = compilation.GetExpressionTypeBinder(program);

@@ -47,7 +47,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
         foreach (AnalyzedProgram program in compilation.Programs)
         {
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
             HashSet<string> userFunctions = [.. functions.Select(f => f.Name)];
             ExpressionTypeBinder? binder = null;
             HlslConstantEvaluator? constants = null;
@@ -708,7 +708,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
         // ステージを 1 つ指定してコンパイルする場合は、[shader] を付けたほかの関数をエントリポイントとして扱わない。
         foreach (FunctionDeclarationSyntax function in program.Unit.Target is null or { Stage: HlslShaderStage.Library } ? functions : [])
         {
-            if (function.Attributes.FirstOrDefault(a => a.Name == "shader") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
+            if (function.Attributes.FirstOrDefault(a => a.Is("shader")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
                 && literal.Text.Trim('"') is var name
                 && name is "raygeneration" or "intersection" or "anyhit" or "closesthit" or "miss" or "callable"
                 && seen.Add(function))
@@ -736,7 +736,7 @@ internal sealed class StageRestrictedFeatureAnalyzer : SemanticRuleAnalyzer
 
             // パッチ定数関数も、ハルシェーダーとしてコンパイルする。
             if (stage == HlslShaderStage.Hull
-                && function.Attributes.FirstOrDefault(a => a.Name.Equals("patchconstantfunc", StringComparison.OrdinalIgnoreCase)) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } patch] }
+                && function.Attributes.FirstOrDefault(a => a.Is("patchconstantfunc")) is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } patch] }
                 && functions.Where(f => f.Name == patch.Text.Trim('"')).ToArray() is [{ } constant]
                 && seen.Add(constant))
             {

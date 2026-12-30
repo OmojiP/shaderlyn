@@ -490,7 +490,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
     private State? Loop(
         ShaderSyntaxNode loop, ImmutableArray<AttributeSyntax> attributes, ExpressionSyntax? condition, StatementSyntax body, bool runsFirst, State state, Frame frame)
     {
-        bool isUnrolled = attributes.Any(a => a.Name == "unroll");
+        bool isUnrolled = Has(attributes, "unroll");
         VariableDeclaratorSyntax? stepped = isUnrolled || loop is ForStatementSyntax ? null : SteppedVariable(condition, body, frame);
         ImmutableHashSet<ShaderSyntaxNode>? dependencies = condition is null || isUnrolled
             ? null
@@ -603,7 +603,7 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
             return false;
         }
 
-        return attributes.Any(a => a.Name == "loop")
+        return Has(attributes, "loop")
             || !_usesFxc
             || (limit is BinaryExpressionSyntax { OperatorToken.Text: "<" or "<=" or ">" or ">=" or "!=" } condition
                 && ((IsCounter(condition.Left) && Runtime(condition.Right, frame) is not null) || (IsCounter(condition.Right) && Runtime(condition.Left, frame) is not null))
@@ -640,11 +640,14 @@ internal sealed class HlslResourceFlow(ShaderCompilation compilation, AnalyzedPr
                 : null;
     }
 
+    /// <summary>ループの属性を付けているか。FXC は、属性の名前の大文字と小文字を区別する。</summary>
+    private bool Has(ImmutableArray<AttributeSyntax> attributes, string name) => attributes.Any(a => _usesFxc ? a.Name == name : a.Is(name));
+
     /// <summary>回数が決まっていても、展開されないループか。<c>[loop]</c> を付けた場合と、回数が多い場合。</summary>
     private bool IsKeptAsLoop(ShaderSyntaxNode loop, ImmutableArray<AttributeSyntax> attributes)
         => loop is ForStatementSyntax { Incrementors: [{ Node: PostfixUnaryExpressionSyntax { OperatorToken.Text: "++" } or PrefixUnaryExpressionSyntax { OperatorToken.Text: "++" } }] } counted
             && CountOf(counted) is { } count
-            && count >= (attributes.Any(a => a.Name == "loop") ? 2 : 100);
+            && count >= (Has(attributes, "loop") ? 2 : 100);
 
     private State? Switch(SwitchStatementSyntax body, State state, Frame frame)
     {

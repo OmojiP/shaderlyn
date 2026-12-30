@@ -33,13 +33,13 @@ internal sealed class LocalResourceAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+            ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
             HlslResourceFlow? flow = null;
             HlslCompilerSet compilers = HlslCompilerSets.Of(language);
 
-            // DXC は、シェーダーモデル 6.3 以降のライブラリの export を付けた関数とレイトレーシングのシェーダーもコンパイルする。lib_6_x は、リンクするまで判定しない。
+            // DXC は、シェーダーモデル 6.3 以降のライブラリの外部へ公開する関数とレイトレーシングのシェーダーもコンパイルする。lib_6_x は、リンクするまで判定しない。
             IEnumerable<(FunctionDeclarationSyntax Function, HlslShaderStage Stage)> exported = program.Unit.Target is { Stage: HlslShaderStage.Library, Major: 6, Minor: >= 3 and < 15 }
-                ? functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export") || f.Attributes.Any(a => a.Name == "shader")).Select(f => (f, HlslShaderStage.Library))
+                ? functions.Where(f => HlslExports.IsExported(program, f) || f.Attributes.Any(a => a.Is("shader"))).Select(f => (f, HlslShaderStage.Library))
                 : [];
 
             foreach ((FunctionDeclarationSyntax entry, HlslShaderStage stage) in SystemValueSemanticAnalyzer.EntryFunctions(program, functions).Concat(exported).DistinctBy(e => e.Function))

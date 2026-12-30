@@ -110,6 +110,7 @@ ShaderProbePack で実測した 2022.3〜6.6 (10 プロジェクト、DX11 / DX1
 | `generated` | `--dxc-generate` で DXC の組み込みのヘッダを書き出したフォルダー。取り込みを探す場所の最後に加えます |
 | `enable-16bit-types` | 16 ビットの型を使用する (DXC の `-enable-16bit-types`)。`true` で `__HLSL_ENABLE_16_BIT=1` を定義します。既定は `false`。`compiler: fxc`、`version` が `2018` より前、`units:` の `target` がシェーダーモデル 6.2 より前のときは使用できず、`TOOL0003` を報告します (DXC が受け付けないため) |
 | `payload-qualifiers` | レイトレーシングのペイロードに `[raypayload]` とアクセス修飾子を必須にする (DXC の `-enable-payload-qualifiers`)。`false` は `-disable-payload-qualifiers` に当たります。省略すると、DXC と同じく、シェーダーモデル 6.7 以上で必須にします ([HL0402](../rules/HL0402.md)) |
+| `default-linkage` | ライブラリ (`lib_6_x`) の既定のリンケージ (DXC の `-default-linkage`): `internal` (既定) / `external`。`external` では、`export` を付けていない関数も外部へ公開するものとして検査します。`static`・`inline` の関数とテンプレートは除きます。`target` が `lib_6_x` そのものの場合は、DXC と同じく常に `external` です |
 | `backwards-compatibility` | 互換モード (DXC の `-Gec`、FXC の `/Gec`) でコンパイルする。`true` で、定数バッファの変数への書き込みを報告しません ([HL0505](../rules/HL0505.md))。既定は `false` |
 
 使用できる構文はコンパイラと HLSL のバージョンで決まります ([HL0003 の表](../rules/HL0003.md#対象の環境))。

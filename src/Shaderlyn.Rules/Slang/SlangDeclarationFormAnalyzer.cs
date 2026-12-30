@@ -100,7 +100,7 @@ internal sealed class SlangDeclarationFormAnalyzer : SemanticRuleAnalyzer
                         break;
 
                     // [raypayload] の構造体の、アクセス修飾子を付けていないフィールド (E40000)。
-                    case StructDeclarationSyntax payload when payload.Attributes.Any(a => a.Name == "raypayload")
+                    case StructDeclarationSyntax payload when payload.Attributes.Any(a => a.Is("raypayload"))
                         || (positions.TryGetValue(payload.Keyword, out int keyword) && keyword >= 3
                             && tokens[keyword - 1].Kind == ShaderSyntaxKind.CloseBracketToken && tokens[keyword - 2].Text == "raypayload"
                             && tokens[keyword - 3].Kind == ShaderSyntaxKind.OpenBracketToken):

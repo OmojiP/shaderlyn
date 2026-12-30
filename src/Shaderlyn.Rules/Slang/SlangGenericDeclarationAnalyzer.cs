@@ -436,7 +436,7 @@ internal sealed class SlangGenericDeclarationAnalyzer : SemanticRuleAnalyzer
         }
 
         FunctionDeclarationSyntax[] entries = [.. program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
-            .Where(f => f.Body is not null && f.Attributes.Any(a => a.Name is "shader" or "numthreads"))];
+            .Where(f => f.Body is not null && f.Attributes.Any(a => a.Is("shader") || a.Is("numthreads")))];
         HashSet<FunctionDeclarationSyntax> reachable = [.. entries];
 
         foreach (FunctionDeclarationSyntax entry in entries)

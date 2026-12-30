@@ -39,7 +39,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 continue;
             }
 
-            ImmutableArray<FunctionDeclarationSyntax> declared = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations)];
+            ImmutableArray<FunctionDeclarationSyntax> declared = [.. EntryPointAnalyzer.EnumerateFunctions(program)];
             ImmutableArray<FunctionDeclarationSyntax> functions = [.. declared.Where(f => f.IsDefinition)];
 
             if (HlslCompilerSets.Of((HlslLanguageOptions)program.Tree.Language).HasFlag(HlslCompilerSet.Dxc))
@@ -77,9 +77,25 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
             {
                 if (program.Unit.Target is { Stage: HlslShaderStage.Library, IsOfflineLibrary: false })
                 {
-                    foreach (FunctionDeclarationSyntax function in functions.Where(f => f.ModifierTokens.Any(m => m.Text == "export")))
+                    foreach (FunctionDeclarationSyntax function in functions.Where(f => HlslExports.IsExported(program, f)))
                     {
-                        CheckExportedResources(compilation, program, function, reported);
+                        CheckExportedResources(compilation, program, function, "外部へ公開する関数", reported);
+                    }
+
+                    foreach (FunctionDeclarationSyntax function in UndefinedCallees(compilation, program, functions))
+                    {
+                        CheckExportedResources(compilation, program, function, "定義が存在しない関数", reported);
+                    }
+                }
+
+                if (program.Unit.Target is { Stage: HlslShaderStage.Library })
+                {
+                    foreach (FunctionDeclarationSyntax function in functions.Where(f => !entries.Contains(f) && !f.Attributes.Any(a => a.Is("shader"))))
+                    {
+                        if (InferredStageOf(function) is { } stage)
+                        {
+                            new Checker(compilation, program, stage, HlslCompilerSet.Dxc, declared, reported).CheckInferred(function, functions);
+                        }
                     }
                 }
 
@@ -149,19 +165,81 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         }
     }
 
-    /// <summary>ライブラリの外へ公開する関数で受け渡すリソースを報告する。</summary>
-    private static void CheckExportedResources(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax function, ReportedLocations reported)
+    /// <summary><c>[shader]</c> のない関数を、属性から DXC がエントリポイントとして扱うステージ。</summary>
+    private static HlslShaderStage? InferredStageOf(FunctionDeclarationSyntax function)
+    {
+        foreach ((string name, HlslShaderStage stage) in InferringAttributes)
+        {
+            if (function.Attributes.Any(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return stage;
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly (string Name, HlslShaderStage Stage)[] InferringAttributes =
+    [
+        ("patchconstantfunc", HlslShaderStage.Hull),
+        ("domain", HlslShaderStage.Domain),
+        ("maxvertexcount", HlslShaderStage.Geometry),
+        ("instance", HlslShaderStage.Geometry),
+        ("clipplanes", HlslShaderStage.Vertex),
+        ("earlydepthstencil", HlslShaderStage.Pixel),
+    ];
+
+    /// <summary>ライブラリに含まれる関数から呼び出す、定義の存在しない関数の宣言。リンクするまで外部の関数として扱われる。</summary>
+    /// <remarks>DXC は、どこからも呼び出されない関数の中の呼び出しも対象にする。</remarks>
+    private static HashSet<FunctionDeclarationSyntax> UndefinedCallees(ShaderCompilation compilation, AnalyzedProgram program, ImmutableArray<FunctionDeclarationSyntax> functions)
+    {
+        HashSet<FunctionDeclarationSyntax> found = new(ReferenceEqualityComparer.Instance);
+        FunctionDeclarationSyntax[] undefined = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => !f.IsDefinition)];
+
+        if (undefined.Length == 0)
+        {
+            return found;
+        }
+
+        HlslConstantEvaluator constants = new(compilation, program, new HlslAggregateTypes(compilation, program));
+
+        foreach (FunctionDeclarationSyntax root in functions.Where(f => !f.ModifierTokens.Any(m => m.Text is "static" or "inline")))
+        {
+            (List<FunctionDeclarationSyntax> reached, Dictionary<FunctionDeclarationSyntax, List<InvocationExpressionSyntax>> calls) =
+                StageRestrictedFeatureAnalyzer.ReachThroughTakenBranches(compilation, program, root, SymbolCondition.Always);
+
+            foreach (FunctionDeclarationSyntax function in reached.Where(f => f.Body is not null))
+            {
+                foreach (InvocationExpressionSyntax call in function.Body!.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                {
+                    if (undefined.Any(f => f.Name == call.TargetName)
+                        && compilation.ResolveCallee(call, program) is { IsDefinition: false } callee
+                        && !functions.Any(f => f.Name == callee.Name)
+                        && !StageRestrictedFeatureAnalyzer.MayBeRemoved(call, function.Body!, constants)
+                        && !StageRestrictedFeatureAnalyzer.IsInBranchNotTaken(call, function, calls, () => compilation.GetExpressionTypeBinder(program)))
+                    {
+                        found.Add(callee);
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>ライブラリの外部から参照できる関数で受け渡すリソースを報告する。</summary>
+    private static void CheckExportedResources(ShaderCompilation compilation, AnalyzedProgram program, FunctionDeclarationSyntax function, string kind, ReportedLocations reported)
     {
         if (Find(function, function.ReturnType) is { } returned)
         {
-            ReportDxc(compilation, program, function, function.NameToken, $"export を付けた関数 '{function.Name}' の戻り値では、リソース ({returned}) を受け渡せません。", reported);
+            ReportDxc(compilation, program, function, function.NameToken, $"{kind} '{function.Name}' の戻り値では、リソース ({returned}) を受け渡せません。", reported);
         }
 
         foreach (ParameterSyntax parameter in function.ParameterList)
         {
             if (Find(parameter, parameter.Type) is { } resource)
             {
-                ReportDxc(compilation, program, parameter, parameter.NameToken, $"export を付けた関数 '{function.Name}' の仮引数 '{parameter.Name}' では、リソース ({resource}) を受け渡せません。", reported);
+                ReportDxc(compilation, program, parameter, parameter.NameToken, $"{kind} '{function.Name}' の仮引数 '{parameter.Name}' では、リソース ({resource}) を受け渡せません。", reported);
             }
         }
 
@@ -175,7 +253,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
         ConditionMap conditions = compilation.GetConditionMap();
         SymbolCondition condition = conditions.GetCondition(function);
 
-        if (function.Attributes.Where(a => a.Name.Equals("shader", StringComparison.OrdinalIgnoreCase)).ToArray() is not [{ ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] } attribute]
+        if (function.Attributes.Where(a => a.Is("shader")).ToArray() is not [{ ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] } attribute]
             || !conditions.GetCondition(attribute).Equals(condition)
             || function.ParameterList.Any(p => !conditions.GetCondition(p).Equals(condition)))
         {
@@ -396,6 +474,34 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                     break;
             }
         }
+
+        /// <summary><c>[shader]</c> のない関数で、属性からステージが決まる場合に、DXC が検査する範囲だけを検査する。</summary>
+        public void CheckInferred(FunctionDeclarationSyntax function, ImmutableArray<FunctionDeclarationSyntax> functions)
+        {
+            if (!compilation.IsReportable(function.NameToken))
+            {
+                return;
+            }
+
+            CheckSemantics(function);
+
+            if (stage == HlslShaderStage.Vertex)
+            {
+                CheckClipPlanes(function);
+            }
+            else if (stage == HlslShaderStage.Hull)
+            {
+                CheckPatches(function, PatchConstantOf(function, functions));
+            }
+        }
+
+        /// <summary><c>[patchconstantfunc]</c> で指定した関数。</summary>
+        private FunctionDeclarationSyntax? PatchConstantOf(FunctionDeclarationSyntax function, ImmutableArray<FunctionDeclarationSyntax> functions)
+            => Find(function, "patchconstantfunc") is { ArgumentTokens: [{ Kind: ShaderSyntaxKind.StringLiteralToken } literal] }
+               && SelectPatchConstant([.. functions.Where(f => f.Name == literal.Text.Trim('"'))]) is { } target
+               && compilation.IsReportable(target.NameToken)
+                   ? target
+                   : null;
 
         /// <summary><c>SV_Coverage</c> と <c>SV_InnerCoverage</c> の両方の入力を報告する。</summary>
         private void CheckCoverage(FunctionDeclarationSyntax function)
@@ -835,7 +941,7 @@ internal sealed partial class EntryPointInterfaceAnalyzer : SemanticRuleAnalyzer
                 {
                     ReportSignature(function, patch.NameToken, $"[patchconstantfunc] に指定した関数 {literal.Text} が存在しません。");
                 }
-                else if (SelectPatchConstant(targets) is { } target && compilation.IsReportable(target.NameToken))
+                else if (PatchConstantOf(function, functions) is { } target)
                 {
                     CheckSemantics(target);
                     CheckValueTypes(target, isPatchConstant: true);

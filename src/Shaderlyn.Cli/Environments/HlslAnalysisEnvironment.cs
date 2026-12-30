@@ -39,6 +39,7 @@ internal sealed class HlslAnalysisEnvironment : IAnalysisEnvironment
                 LanguageVersion = (HlslLanguageVersion)(configuration?.HlslVersion ?? 2021),
                 Enable16BitTypes = configuration?.HlslEnable16BitTypes == true,
                 PayloadQualifiers = configuration?.HlslPayloadQualifiers,
+                ExternalLinkage = configuration?.HlslExternalLinkage == true,
                 BackwardsCompatibility = configuration?.HlslBackwardsCompatibility == true,
                 Variants = BuildVariants(configuration!, null),
             }),

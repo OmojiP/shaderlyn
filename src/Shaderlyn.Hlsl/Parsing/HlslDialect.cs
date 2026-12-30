@@ -42,6 +42,9 @@ public sealed record HlslDialect(HlslCompiler Compiler, HlslLanguageVersion? Lan
     /// <remarks><see langword="null"/> の場合は DXC の既定に従う (シェーダーモデル 6.7 以上で必須)。</remarks>
     internal bool? PayloadQualifiers { get; init; }
 
+    /// <summary>ライブラリの、修飾子のない関数を外部へ公開するか (DXC の <c>-default-linkage external</c>)。</summary>
+    internal bool ExternalLinkage { get; init; }
+
     /// <summary>DX9 の書き方 (<c>sampler2D</c> / <c>tex2D</c> / <c>sampler_state</c>) を受け付けるか。</summary>
     /// <remarks>FXC は受け付け、単体の DXC は受け付けない。Unity の DXC は受け付ける (Unity がコンパイラへ渡す前に変換していると考えられる)。</remarks>
     public bool AcceptsLegacySamplerSyntax { get; init; } = Compiler == HlslCompiler.Fxc;

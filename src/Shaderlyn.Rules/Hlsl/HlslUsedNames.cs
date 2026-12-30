@@ -26,7 +26,7 @@ internal static class HlslUsedNames
             yield break;
         }
 
-        ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program.Tree.Root.Declarations).Where(f => f.IsDefinition)];
+        ImmutableArray<FunctionDeclarationSyntax> functions = [.. EntryPointAnalyzer.EnumerateFunctions(program).Where(f => f.IsDefinition)];
         ILookup<string, FunctionDeclarationSyntax> definitions = program.Tree.Root.DescendantNodesAndSelf().OfType<FunctionDeclarationSyntax>()
             .Where(f => f.IsDefinition).ToLookup(f => f.IsOperator ? string.Empty : f.Name, StringComparer.Ordinal);
         ILookup<string, VariableDeclaratorSyntax> statics = program.Tree.Root.Declarations.OfType<VariableDeclarationSyntax>()
@@ -44,7 +44,7 @@ internal static class HlslUsedNames
 
             // パッチ定数関数のリソースは、ハルシェーダーの本体と同じレジスタの空間に割り当てられる。
             IEnumerable<FunctionDeclarationSyntax> patches = entry.Attributes
-                .Where(a => a.Name.Equals("patchconstantfunc", StringComparison.OrdinalIgnoreCase) && a.ArgumentTokens.Length == 1)
+                .Where(a => a.Is("patchconstantfunc") && a.ArgumentTokens.Length == 1)
                 .SelectMany(a => definitions[a.ArgumentTokens[0].Text.Trim('"')]);
             Queue<SyntaxNode> pending = new(reached.Concat(definitions[string.Empty]).Concat(patches));
 
